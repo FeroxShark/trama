@@ -1,6 +1,7 @@
 // El socket local del motor (electron/motor.ts): `$XDG_RUNTIME_DIR/trama/motor.sock`, en una carpeta
 // 0700 de este usuario. Los mismos pedidos y eventos que trama por red (`crearCanal`, remoto.ts), sin
-// los chequeos de Host, Origin ni Tailscale: llegar al socket ya dice que es esta máquina y este usuario.
+// los chequeos de Host, Origin ni Tailscale: llegar al socket ya dice que es esta máquina y este usuario. Quién de este usuario (la
+// ventana, o `pa` con su MCP) lo dice la llave (llave.ts): sin una buena, 401 en todo.
 // Nunca TCP (ni loopback): cualquier proceso de la máquina podría conectarse.
 // El socket es también el candado: si conectar anda, ya hay un motor y el nuevo no arranca.
 // Sin `electron`: lo prueba tests/local.test.ts.
@@ -10,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { crearCanal, negar, type OpcionesCanal } from "./remoto.js";
 import { errorT } from "./errores.ts";
+import { CABECERA_LLAVE, crearLlaves, SIN_LLAVE, type RolLocal } from "./llave.ts";
 import { hayMotor } from "./motor-socket.ts";
 import { carpetaMotor, esPipe, esWindows, socketMotor } from "./rutas.ts";
 
@@ -99,15 +101,29 @@ export type Local = {
   cerrar(): Promise<void>;
 };
 
+/** Un rechazo con el motivo en el mismo JSON que un `/rpc`: el cliente de antes lo muestra tal cual en vez de quedar mudo. */
+function rechazar(req: http.IncomingMessage, res: http.ServerResponse, codigo: number, error: string) {
+  req.resume();
+  res.writeHead(codigo, { "content-type": "application/json", "cache-control": "no-store" });
+  res.end(JSON.stringify({ ok: false, error }));
+}
+
+/** Lo que atiende el socket: `llamar` recibe además el rol que dice la llave (nunca llega un pedido sin una). */
+export type OpcionesLocal = Omit<OpcionesCanal, "conOrigen" | "llamar"> & {
+  llamar(canal: string, args: unknown[], cliente: string, rol: RolLocal): Promise<unknown>;
+  carpeta?: string;
+};
+
 /**
  * Abre el socket. `null`: ya hay un motor escuchando (quien llama sale con 3). Si quedó el archivo de
  * uno que murió (SIGKILL no lo borra), se lo quita y se escucha.
  */
-export async function abrirLocal(o: Omit<OpcionesCanal, "conOrigen"> & { carpeta?: string }): Promise<Local | null> {
+export async function abrirLocal(o: OpcionesLocal): Promise<Local | null> {
   const carpeta = o.carpeta ?? carpetaLocal();
   prepararCarpeta(carpeta);
   const ruta = socketDe(carpeta);
-  const canal = crearCanal({ ...o, conOrigen: false });
+  const llaves = crearLlaves(carpeta);
+  const canal = crearCanal({ ...o, conOrigen: false, llamar: (c, args, cliente, _ip, rol) => o.llamar(c, args, cliente, rol === "ventana" ? "ventana" : "pa") });
   const servidor = http.createServer((req, res) => {
     let url: URL;
     try {
@@ -115,8 +131,19 @@ export async function abrirLocal(o: Omit<OpcionesCanal, "conOrigen"> & { carpeta
     } catch {
       return negar(res, 400);
     }
-    if (url.pathname === "/rpc") return void canal.rpc(req, res).catch(() => negar(res, 500));
-    if (url.pathname === "/eventos" && req.method === "GET") return canal.eventos(req, res, url);
+    const llave = req.headers[CABECERA_LLAVE];
+    const rol = llaves.rolDe(llave);
+    if (!rol) {
+      // La ventana de antes de las llaves, que seguía abierta cuando el motor se actualizó: con el 401 diría "Reconectando" para
+      // siempre. `resinc` (y nada más: ni un evento, ni queda anotada) hace que mire el build nuevo y se relance sola.
+      if (llave === undefined && url.pathname === "/eventos" && url.searchParams.get("desde")) {
+        res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
+        return void res.end("event: resinc\ndata: 1\n\n");
+      }
+      return rechazar(req, res, 401, llave ? SIN_LLAVE.otra : SIN_LLAVE.falta);
+    }
+    if (url.pathname === "/rpc") return void canal.rpc(req, res, undefined, undefined, rol).catch(() => negar(res, 500));
+    if (url.pathname === "/eventos" && req.method === "GET") return rol === "ventana" ? canal.eventos(req, res, url) : rechazar(req, res, 403, "los eventos son sólo de la ventana de Trama");
     negar(res, 404);
   });
   const escuchar = () =>
@@ -124,7 +151,13 @@ export async function abrirLocal(o: Omit<OpcionesCanal, "conOrigen"> & { carpeta
       servidor.once("error", mal);
       servidor.listen(ruta, () => {
         servidor.off("error", mal);
-        ok();
+        // Acá y no después: el socket ya es nuestro y todavía no se atendió a nadie.
+        try {
+          llaves.guardar();
+          ok();
+        } catch (e) {
+          mal(e);
+        }
       });
     });
   try {
@@ -145,6 +178,8 @@ export async function abrirLocal(o: Omit<OpcionesCanal, "conOrigen"> & { carpeta
     // del cartel del build nuevo) se perdía al cerrar las conexiones, y la ventana no se enteraba de que el motor se iba.
     cerrar: async () => {
       await new Promise((ok) => setTimeout(ok, 50));
+      // Antes de soltar el socket: el motor que sigue escribe las suyas apenas lo toma.
+      llaves.borrar();
       await new Promise<void>((ok) => {
         servidor.close(() => ok());
         servidor.closeAllConnections();

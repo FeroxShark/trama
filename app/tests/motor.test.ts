@@ -5,6 +5,7 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import { esperarHasta } from "./esperar.ts";
+import { CABECERA_LLAVE, leerLlave } from "../electron/llave.ts";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -74,9 +75,12 @@ async function hasta(cond: () => boolean, ms = 15_000) {
   await esperarHasta(cond, { tope: ms, cada: 10 });
 }
 
+/** La llave de la ventana del motor de ahora (cada motor escribe otra). */
+const llave = () => ({ [CABECERA_LLAVE]: leerLlave("ventana", path.dirname(sock)) });
+
 function rpc(canal: string, args: unknown[]): Promise<{ ok: boolean; valor?: unknown; error?: string }> {
   return new Promise((ok, mal) => {
-    const r = http.request({ socketPath: sock, path: "/rpc", method: "POST", headers: { "content-type": "application/json", "x-trama-cliente": "c0ffee01" } }, (res) => {
+    const r = http.request({ socketPath: sock, path: "/rpc", method: "POST", headers: { "content-type": "application/json", "x-trama-cliente": "c0ffee01", ...llave() } }, (res) => {
       let t = "";
       res.setEncoding("utf8");
       res.on("data", (d) => (t += d));
@@ -89,7 +93,7 @@ function rpc(canal: string, args: unknown[]): Promise<{ ok: boolean; valor?: unk
 
 function oir(ruta: string, listo: (t: string) => boolean): Promise<{ texto: string; cortar(): void }> {
   return new Promise((ok, mal) => {
-    const r = http.get({ socketPath: sock, path: ruta }, (res) => {
+    const r = http.get({ socketPath: sock, path: ruta, headers: llave() }, (res) => {
       let t = "";
       res.setEncoding("utf8");
       res.on("data", (d) => {

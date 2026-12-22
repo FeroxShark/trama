@@ -20,6 +20,7 @@ import { vigilarPrivado } from "./privado-ventana.js";
 import { pedirBloqueo, privadoAbierta } from "./privado/estado.js";
 import { abrirEnlace } from "./enlace.js";
 import { contenidoDe, servirPantalla } from "./pantalla.js";
+import { leerLlave } from "./llave.js";
 import { carpetaLocal, motorVivo, socketDe } from "./local.js";
 import { log, logAparte } from "./log.js";
 import { ESTADO } from "./estado.js";
@@ -548,6 +549,7 @@ async function arrancar() {
     const huellaInicial = huellaProceso(raizBuild);
     cliente = await armarCliente({
       sock,
+      llave: () => leerLlave("ventana", carpetaLocal()),
       recargar: () => recargarVentana(),
       irse: irseDelTodo,
       // La huella del build con que arrancó este proceso (la misma raíz que mira el cartel de build nuevo, reinicio.ts).

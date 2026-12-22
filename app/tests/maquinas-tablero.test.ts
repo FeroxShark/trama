@@ -112,7 +112,7 @@ test("dos tableros: items de ambos con el mismo número, cada acción al tablero
   after(() => nucleo.correrSalida());
   const eventos: [string, unknown][] = [];
   nucleo.escuchar((c, d) => void eventos.push([c, d]));
-  const pedir = (canal: string, ...args: unknown[]) => nucleo.llamarLocal(canal, args, "prueba");
+  const pedir = (canal: string, ...args: unknown[]) => nucleo.llamarLocal(canal, args, "prueba", "ventana");
   const leer = async () => (await pedir("tablero:leer")) as Crudo;
   const titulos = (c: Crudo, col: string) => (c.vista.columnas[col] ?? []).map((i) => i.titulo);
 

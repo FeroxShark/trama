@@ -77,12 +77,20 @@ async function hastaQue(cond, ms) {
   }
   return false;
 }
-/** Un pedido al motor como otro cliente del socket (no la ventana). */
+/** La llave de la ventana (electron/llave.ts): nueva en cada motor. */
+const leerLlave = () => {
+  try {
+    return readFileSync(path.join(carpetaSock, "ventana.llave"), "utf8").trim();
+  } catch {
+    return "";
+  }
+};
+/** Un pedido al motor como otra ventana del socket. */
 function rpc(canal, args) {
   return new Promise((ok, mal) => {
     const cuerpo = JSON.stringify({ canal, args });
     const req = http.request(
-      { socketPath: sock, path: "/rpc", method: "POST", headers: { "content-type": "application/json", "x-trama-cliente": "abcdef0123456789" } },
+      { socketPath: sock, path: "/rpc", method: "POST", headers: { "content-type": "application/json", "x-trama-cliente": "abcdef0123456789", "x-trama-llave": leerLlave() } },
       (res) => {
         let t = "";
         res.on("data", (d) => (t += d));

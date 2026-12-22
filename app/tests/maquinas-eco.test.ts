@@ -123,7 +123,7 @@ test("dos motores que se apuntan: cada fila de allá sale una sola vez, con un p
   nucleo.escuchar(r.difundir);
   await r.escuchar("127.0.0.1", pcPuerto);
 
-  const pedir = (canal: string, ...args: unknown[]) => nucleo.llamarLocal(canal, args, "prueba");
+  const pedir = (canal: string, ...args: unknown[]) => nucleo.llamarLocal(canal, args, "prueba", "ventana");
   const hilos = async (): Promise<H[]> => ((await pedir("hilos:completa")) as { datos?: { hilos: H[] } }).datos?.hilos ?? [];
   const lideres = async (): Promise<L[]> =>
     ((await pedir("statusline:leer")) as { lideres: { lideres: L[] } }).lideres.lideres;

@@ -6,6 +6,16 @@ Salieron de `AGENTS.md` (sección «Cómo se trabaja» y «Mapa rápido»): van 
 
 - **Build nuevo con motor:** la ventana cliente compara la huella del build (`selloDe`) al arrancar; un `resinc` sin `saliendo` con build cambiado relanza la ventana (`vueltaDelMotor`, `electron/relanzar.ts`), y si no se puede saber, sólo recarga la página. Un canal nuevo del main que la ventana vieja no tiene hace rechazar el pedido: `resultadoCarpeta` lo distingue de «no es una carpeta» y dice que hay que reiniciar Trama.
 
+## La llave del socket local (2026-12-21)
+
+- **Todo pedido a `motor.sock` lleva `x-trama-llave`** (`app/electron/llave.ts`; en Windows, a la named pipe). Dos archivos 0600 en la carpeta del socket, nuevos en cada
+  arranque del motor: `ventana.llave` (la ventana: todos los canales y `/eventos`) y `pa.llave` (`pa` y el MCP de Trama: sólo `CANALES_PA`). Sin una buena, 401 en todo,
+  con el motivo en el JSON de siempre (`{ ok: false, error }`): un cliente viejo lo muestra en vez de quedar mudo.
+- **Quién es ventana lo dice la llave de cada pedido** (`{ local, ventana: true }` en el origen), nunca haber pedido `local:canales` ni el id del cliente. Sin rol, `llamarLocal` trata como `pa`.
+- **Un canal nuevo que use `cli/` va a `CANALES_PA`**; `tests/llave.test.ts` falla si falta o sobra. Un script que hable con el socket (`scripts/prueba-*.mjs`) manda la de la ventana.
+- **La ventana de antes de las llaves** que seguía abierta al actualizar recibe un `resinc` en `/eventos` y se relanza sola con el build nuevo.
+- Límite: un proceso del mismo usuario puede leer esos archivos. No es una frontera contra algo que ya corre como la persona; por eso lo delicado pide además la contraseña.
+
 ## El `.pid` de una corrida
 
 - **`<id>.pid` de una corrida:** nunca preguntes `kill0`/`vivo` sobre ese número a secas: pasa por `pidDeCorrida` (`app/electron/cli/base/proc.ts`;

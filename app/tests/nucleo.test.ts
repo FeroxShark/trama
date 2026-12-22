@@ -199,7 +199,7 @@ test("actualizadores: la tailnet no puede actualizar herramientas; la PC sí", a
       nucleo.manejar(canal, () => "actualizado");
       await assert.rejects(nucleo.llamarRemoto(canal, [], "cel", "192.0.2.2"), /main\.soloPc/, canal);
       await assert.rejects(nucleo.llamarRemoto(canal, [], "cel", "127.0.0.1", { tailnet: true }), /main\.soloPc/, canal);
-      assert.equal(await nucleo.llamarLocal(canal, [], "prueba"), "actualizado", canal);
+      assert.equal(await nucleo.llamarLocal(canal, [], "prueba", "ventana"), "actualizado", canal);
       assert.equal(await nucleo.llamarRemoto(canal, [], "pc", "127.0.0.1"), "actualizado", canal);
     }
   } finally {
@@ -240,7 +240,7 @@ test("salud:eventos usa siete días para entradas inválidas y limita el histori
   const eventos = [366, 365, 30, 8, 7, 1, 0].map((dias) => ({ t: ahora - dias * 86_400_000, tipo: "reinicio", ms: dias }));
   mkdirSync(path.dirname(archivo), { recursive: true });
   writeFileSync(archivo, eventos.map((e) => JSON.stringify(e)).join("\n"));
-  const leer = async (dias: unknown) => (await nucleo.llamarLocal("salud:eventos", [dias], "prueba") as { ms: number }[]).map((e) => e.ms);
+  const leer = async (dias: unknown) => (await nucleo.llamarLocal("salud:eventos", [dias], "prueba", "ventana") as { ms: number }[]).map((e) => e.ms);
   try {
     for (const dias of [undefined, null, "", "30", false, true, 0, -1, 0.5, NaN, -Infinity, {}, []])
       assert.deepEqual(await leer(dias), [7, 1, 0], String(dias));
@@ -255,7 +255,7 @@ test("salud:eventos usa siete días para entradas inválidas y limita el histori
 
 test("orq:auditar sin argumento rechaza el proyecto antes de acceder al pedido", async () => {
   for (const args of [[], [undefined], [null]]) {
-    await assert.rejects(nucleo.llamarLocal("orq:auditar", args, "prueba"), (e: unknown) => {
+    await assert.rejects(nucleo.llamarLocal("orq:auditar", args, "prueba", "ventana"), (e: unknown) => {
       assert.ok(e instanceof Error);
       assert.equal(e instanceof TypeError, false);
       assert.match(e.message, /main\.proyectoRaro/);
@@ -519,7 +519,7 @@ test("modelos: por loopback se guardan sin TRAMA_LOCAL; 100.x y x-forwarded-for 
 test("rutas: la tabla cubre todos los canales (núcleo, ventana, preload) y nada más", async () => {
   // armarNucleo ya corrió en "armado".
   const raiz = path.join(import.meta.dirname, "..");
-  const nucleoCanales = (await nucleo.llamarLocal(nucleo.CANALES, [], "prueba")) as string[];
+  const nucleoCanales = (await nucleo.llamarLocal(nucleo.CANALES, [], "prueba", "ventana")) as string[];
   const fuente = (f: string) => readFileSync(path.join(raiz, "electron", f), "utf8");
   const deIpc = ["ventana-canales.ts", "ventana-cliente.ts", "bench.ts"].flatMap((f) => [...fuente(f).matchAll(/ipcMain\.handle\("([^"]+)"/g)].map((m) => m[1]));
   const dePreload = [...fuente("preload.cts").matchAll(/\binvocar\("([^"]+)"/g)].map((m) => m[1]);
@@ -570,7 +570,7 @@ test("presets y orquestador: leer y listar andan; guardar y encargar se bloquean
   assert.ok(nucleo.SOLO_PC_TAILNET.has("presets:guardar"));
   assert.ok(nucleo.SOLO_PC_TAILNET.has("orquestador:encargar"));
 
-  const estado = (await nucleo.llamarLocal("presets:leer", [], "prueba")) as {
+  const estado = (await nucleo.llamarLocal("presets:leer", [], "prueba", "ventana")) as {
     version: number;
     existe: boolean;
     config: { presets: Record<string, { modo: string; skills: string[] }>; por_tipo: Record<string, string> };
@@ -590,15 +590,16 @@ test("presets y orquestador: leer y listar andan; guardar y encargar se bloquean
     "presets:guardar",
     [{ ...estado.config, por_tipo: { ...estado.config.por_tipo, debug: "minimo" } }],
     "prueba",
+    "ventana",
   )) as typeof estado;
   assert.equal(guardado.existe, true);
   assert.equal(guardado.config.por_tipo.debug, "minimo");
 
-  const lista = (await nucleo.llamarLocal("orquestador:listar", [], "prueba")) as unknown[];
+  const lista = (await nucleo.llamarLocal("orquestador:listar", [], "prueba", "ventana")) as unknown[];
   assert.ok(Array.isArray(lista));
-  const filtrada = (await nucleo.llamarLocal("orquestador:listar", ["sid-inexistente"], "prueba")) as unknown[];
+  const filtrada = (await nucleo.llamarLocal("orquestador:listar", ["sid-inexistente"], "prueba", "ventana")) as unknown[];
   assert.deepEqual(filtrada, []);
-  await assert.rejects(nucleo.llamarLocal("orquestador:encargar", [null], "prueba"), /inválido/i);
+  await assert.rejects(nucleo.llamarLocal("orquestador:encargar", [null], "prueba", "ventana"), /inválido/i);
 });
 
 test("dictado:transcribir: por el RPC (con los bytes en base64 de la tailnet) pasa por el handy falso y no deja el archivo", async () => {
@@ -838,7 +839,7 @@ test("workers entre máquinas: nodo ajeno, par incompatible y la ventana no entr
   d.quien.nodo = "nLaptop0001";
   // la ventana: ni como canal del IPC, ni en la lista que anota la ventana cliente, ni desde un navegador local
   assert.ok(!nucleo.manejadoresAnotados().some(([c]) => c === nucleo.CANAL_WORKERS));
-  assert.ok(!((await nucleo.llamarLocal(nucleo.CANALES, [], "ventana")) as string[]).includes(nucleo.CANAL_WORKERS));
+  assert.ok(!((await nucleo.llamarLocal(nucleo.CANALES, [], "ventana", "ventana")) as string[]).includes(nucleo.CANAL_WORKERS));
   await assert.rejects(nucleo.llamarRemoto(nucleo.CANAL_WORKERS, [lanzar], "web", "127.0.0.1", { local: true }), /canal desconocido/);
   await assert.rejects(nucleo.llamarRemoto(nucleo.CANAL_WORKERS, [lanzar], "web", "127.0.0.1"), /canal desconocido/);
   // el socket local es sólo el origen: no atiende las operaciones entre máquinas

@@ -11,6 +11,7 @@ import http from "node:http";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { entornoPa, resolverComando } from "../binario.ts";
+import { CABECERA_LLAVE, leerLlave } from "../llave.ts";
 import { carpetaMotor, estadoHilos, homeDe, socketMotor } from "../rutas.ts";
 import { sudoHabilitado } from "../sudo-habilitado.ts";
 import { esPrincipal } from "./base/principal.ts";
@@ -99,19 +100,23 @@ export function varDeWorker(nombre: string, pid = process.ppid, proc = "/proc"):
   return "";
 }
 
-/** Un pedido al motor de Trama por su socket local (el mismo `/rpc` que la ventana: electron/remoto.ts). */
+/** Un pedido al motor de Trama por su socket local (el mismo `/rpc` que la ventana: electron/remoto.ts), con la llave de `pa` (llave.ts). */
 export function motorReal(env: Env = process.env): Deps["motor"] {
-  const sock = socketMotor(carpetaMotor(env), env);
+  const carpeta = carpetaMotor(env);
+  const sock = socketMotor(carpeta, env);
   const cliente = randomBytes(8).toString("hex");
-  return (canal, args, ms = 15_000) =>
+  const pedir = (canal: string, args: unknown[], ms: number, llave: string, reintento = false): Promise<unknown> =>
     new Promise((resolve, reject) => {
       const cuerpo = JSON.stringify({ canal, args });
       const req = http.request(
-        { socketPath: sock, path: "/rpc", method: "POST", headers: { "content-type": "application/json", "x-trama-cliente": cliente, "content-length": Buffer.byteLength(cuerpo) } },
+        { socketPath: sock, path: "/rpc", method: "POST", headers: { "content-type": "application/json", "x-trama-cliente": cliente, [CABECERA_LLAVE]: llave, "content-length": Buffer.byteLength(cuerpo) } },
         (res) => {
           let t = "";
           res.on("data", (b: Buffer) => (t += b.toString("utf8")));
           res.on("end", () => {
+            // Con un 401 el motor no hizo nada: si se reinició justo y la llave ya es otra, se prueba una vez más.
+            const nueva = res.statusCode === 401 && !reintento ? leerLlave("pa", carpeta) : "";
+            if (nueva && nueva !== llave) return void pedir(canal, args, ms, nueva, true).then(resolve, reject);
             try {
               const r = JSON.parse(t) as { ok?: boolean; valor?: unknown; error?: string };
               if (r.ok) resolve(r.valor);
@@ -129,6 +134,7 @@ export function motorReal(env: Env = process.env): Deps["motor"] {
       );
       req.end(cuerpo);
     });
+  return (canal, args, ms = 15_000) => pedir(canal, args, ms, leerLlave("pa", carpeta));
 }
 
 // ---------------------------------------------------------------- herramientas

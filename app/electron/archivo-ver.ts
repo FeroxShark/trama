@@ -23,7 +23,7 @@ export function esSecreto(ruta: string): boolean {
     nombre === ".env" ||
     nombre.startsWith(".env.") ||
     /^id_(rsa|dsa|ecdsa|ed25519)/.test(nombre) ||
-    /\.(pem|key|p12|pfx|ppk)$/.test(nombre) ||
+    /\.(pem|key|p12|pfx|ppk|llave)$/.test(nombre) ||
     /^(credentials?|secrets?)(\.|$)/.test(nombre)
   );
 }

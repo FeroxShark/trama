@@ -154,6 +154,7 @@ import { workersRemotosActivos } from "./cli/pa/async.ts";
 import type { Env } from "./cli/pa/entorno.ts";
 import { ENV_PROTEGER_JUEGO } from "./cli/pa/juego-worker.ts";
 import { SOLO_VENTANA as SOLO_VENTANA_CONTRATO, SOLO_VENTANA_LOCAL as SOLO_VENTANA_LOCAL_CONTRATO } from "./canales/contrato.ts";
+import { CANALES_PA, type RolLocal } from "./llave.ts";
 import { crearMaquinas, type Maquinas, type RespuestaBusqueda } from "./maquinas.ts";
 import { crearPc, type Pc } from "./pc-estado.ts";
 import { leer as leerEventosSalud } from "./salud-eventos.ts";
@@ -260,16 +261,12 @@ export const soltarRemoto = (cliente: string) => {
 /** El pedido por el socket local que devuelve los canales del núcleo (no es un canal: por red no existe). */
 export const CANALES = "local:canales";
 
-/** Clientes del socket local que son ventanas de la app (preguntaron `local:canales`), no procesos MCP. */
-const ventanasLocales = new Set<string>();
-
 /**
  * Quién puede listar, aprobar o rechazar pedidos de sudo:
  * - la ventana todo-en-uno (`ipc.ts`: sin `remoto` ni `local`),
- * - la ventana conectada al motor (`ventana-cliente.ts`: `local` anotado al pedir `local:canales`),
+ * - la ventana conectada al motor (`ventana-cliente.ts`: `local` con `ventana: true`, que sale de su llave en cada pedido, llave.ts),
  * - un cliente tailnet identificado (el celular vía `remoto-armar.ts`: `remoto` sin `navegador`, con `tailnet: true` o IP no-loopback).
- * Nunca el navegador sin identidad (`navegador: true` o loopback sin `tailnet`) ni el motor/MCP (`local` sin ser ventana).
- * Límite conocido: cualquier proceso del mismo usuario puede pedir `local:canales` y pasar por ventana. No gana nada sin la contraseña de sudo, que es la barrera real (igual que con `sudo` en una terminal).
+ * Nunca el navegador sin identidad (`navegador: true` o loopback sin `tailnet`) ni `pa` o el MCP (`local` sin ser ventana).
  */
 function esOrigenSudoHumano(e: Origen): boolean {
   if ("remoto" in e) {
@@ -278,32 +275,29 @@ function esOrigenSudoHumano(e: Origen): boolean {
     const ip = "ip" in e && typeof e.ip === "string" ? e.ip : null;
     return ip !== null && !esLoopback(ip);
   }
-  if ("local" in e) return ventanasLocales.has(String(e.local));
+  if ("local" in e) return "ventana" in e && e.ventana === true;
   return true;
 }
 
-/** Quién puede abrir un pedido de sudo (`sudo:pedir`): sólo el motor/MCP por el socket local (`local.ts`). */
-const esOrigenSudoMotor = (e: Origen): boolean => "local" in e && !("remoto" in e);
+/** Quién puede abrir un pedido de sudo (`sudo:pedir`): sólo `pa` o el MCP por el socket local (`local.ts`), nunca una ventana. */
+const esOrigenSudoMotor = (e: Origen): boolean => "local" in e && !("remoto" in e) && !("ventana" in e);
 
 /**
- * Un pedido por el socket local (local.ts: sólo esta máquina y este usuario, la ventana en modo cliente):
- * todo canal del núcleo, también los de `SOLO_VENTANA` que viven acá (borradores, consumo). Los que son
+ * Un pedido por el socket local (local.ts: sólo esta máquina y este usuario, con una llave buena). `rol` es el de la llave: `pa` y el
+ * MCP sólo llegan a `CANALES_PA` (sin rol, lo mismo: falla cerrado). La ventana en modo cliente, a todo canal del núcleo, también los de `SOLO_VENTANA` que viven acá (borradores, consumo). Los que son
  * de la pantalla de la PC (`app:salir`, `volver:*`, `lider:ir`…) no están en el núcleo: "canal desconocido".
  */
-export async function llamarLocal(canal: string, args: unknown[], cliente: string): Promise<unknown> {
+export async function llamarLocal(canal: string, args: unknown[], cliente: string, rol?: RolLocal): Promise<unknown> {
+  if (rol !== "ventana" && !CANALES_PA.has(canal)) throw new Error(`este canal es sólo de la ventana de Trama: ${canal}`);
   // La ventana cliente (ventana-cliente.ts) pregunta qué canales anotar en su IPC.
-  if (canal === CANALES) {
-    ventanasLocales.add(cliente);
-    return [...manejadores.keys()];
-  }
+  if (canal === CANALES) return [...manejadores.keys()];
   // Tampoco está en la lista de arriba: la ventana cliente no lo anota en su IPC.
   if (canal === CANAL_WORKERS && cableadoWorkers) return cableadoWorkers.local(args[0]);
   const fn = manejadores.get(canal);
   if (!fn) throw new Error(`canal desconocido: ${canal}`);
-  return fn({ local: cliente }, ...args);
+  return fn({ local: cliente, ...(rol === "ventana" ? { ventana: true } : {}) }, ...args);
 }
 export const soltarLocal = (cliente: string) => {
-  ventanasLocales.delete(cliente);
   void mirarTranscript(quien({ local: cliente }), null);
   pasos.soltar(quien({ local: cliente }));
   maquinas?.soltar(quien({ local: cliente }));

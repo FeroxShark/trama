@@ -11,6 +11,7 @@ import { ipcMain } from "electron";
 import { randomBytes } from "node:crypto";
 import http from "node:http";
 import { cerrarDelTodo } from "./cierre.js";
+import { CABECERA_LLAVE } from "./llave.js";
 import { log, silencio } from "./log.js";
 import { privadoAbierta } from "./privado/estado.js";
 import { vueltaDelMotor } from "./relanzar.js";
@@ -50,7 +51,7 @@ function binarios(this: Record<string, unknown>, k: string, v: unknown) {
  * `sello` (la huella del build, relanzar.ts `selloDe`) se toma acá, al arrancar: si el motor vuelve con `resinc` sin
  * haber dicho `saliendo` y el build en disco ya no es ése, se toma igual que con un build nuevo (`vueltaDelMotor`).
  */
-export async function armarCliente(o: { sock: string; recargar: () => void; irse: () => void; motorSaliendo?: () => void; motorNuevo?: () => "recargar" | "relanzar" | void; sello?: () => string | null }): Promise<Cliente> {
+export async function armarCliente(o: { sock: string; /** La llave de la ventana (llave.ts), leída de nuevo cada vez. */ llave: () => string; recargar: () => void; irse: () => void; motorSaliendo?: () => void; motorNuevo?: () => "recargar" | "relanzar" | void; sello?: () => string | null }): Promise<Cliente> {
   const id = randomBytes(12).toString("hex");
   let selloAlArrancar = o.sello?.() ?? null;
   // `motorNuevo` eligió recargar la página (main y preload no cambiaron): este proceso sigue, y cuando contesta el motor
@@ -77,7 +78,22 @@ export async function armarCliente(o: { sock: string; recargar: () => void; irse
     for (const v of ventanas()) v.webContents.send("remoto:conexion", !c);
   };
 
-  function pedirUna(canal: string, args: unknown[]): Promise<unknown> {
+  // La llave cambia con cada motor: se guarda y, si el motor la rechaza, se vuelve a leer.
+  let llave = o.llave();
+  let dicho = false;
+  /** El motor contestó 401: `true` si en el archivo hay otra llave (vale la pena reintentar). */
+  function releerLlave(): boolean {
+    const nueva = o.llave();
+    const cambio = nueva !== "" && nueva !== llave;
+    if (cambio) llave = nueva;
+    else if (!dicho) {
+      dicho = true;
+      log.escribir("error", "cliente", "el motor no acepta la llave de esta ventana (ventana.llave, en la carpeta del socket)");
+    }
+    return cambio;
+  }
+
+  function pedirUna(canal: string, args: unknown[], reintento = false): Promise<unknown> {
     return new Promise((ok, mal) => {
       let cuerpo: string;
       try {
@@ -86,12 +102,14 @@ export async function armarCliente(o: { sock: string; recargar: () => void; irse
         return mal(e);
       }
       const req = http.request(
-        { socketPath: o.sock, path: "/rpc", method: "POST", headers: { "content-type": "application/json", "x-trama-cliente": id, "content-length": Buffer.byteLength(cuerpo) } },
+        { socketPath: o.sock, path: "/rpc", method: "POST", headers: { "content-type": "application/json", "x-trama-cliente": id, [CABECERA_LLAVE]: llave, "content-length": Buffer.byteLength(cuerpo) } },
         (res) => {
           const partes: Buffer[] = [];
           res.on("data", (b: Buffer) => partes.push(b));
           res.on("error", mal);
           res.on("end", () => {
+            // Sin la llave buena el motor no hizo nada: se puede repetir.
+            if (res.statusCode === 401 && !reintento && releerLlave()) return void pedirUna(canal, args, true).then(ok, mal);
             let j: { ok?: boolean; valor?: unknown; error?: string } | null = null;
             try {
               j = JSON.parse(Buffer.concat(partes).toString("utf8"));
@@ -240,8 +258,9 @@ export async function armarCliente(o: { sock: string; recargar: () => void; irse
   }
 
   function conectar() {
-    const req = http.get({ socketPath: o.sock, path: `/eventos?c=${id}${ultimo ? `&desde=${encodeURIComponent(ultimo)}` : ""}` }, (res) => {
+    const req = http.get({ socketPath: o.sock, path: `/eventos?c=${id}${ultimo ? `&desde=${encodeURIComponent(ultimo)}` : ""}`, headers: { [CABECERA_LLAVE]: llave } }, (res) => {
       if (res.statusCode !== 200) {
+        if (res.statusCode === 401) releerLlave();
         res.resume();
         return perdida(false);
       }

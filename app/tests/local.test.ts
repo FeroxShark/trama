@@ -1,9 +1,10 @@
 // electron/local.ts: el socket local del motor. La carpeta queda 0700 (y el socket 0600), el socket es el
 // candado (otro que abre en la misma carpeta recibe null; un archivo que quedó de un motor muerto no
-// frena), y por ahí andan los mismos /rpc y /eventos que por red, sin Origin ni Tailscale.
+// frena), y por ahí andan los mismos /rpc y /eventos que por red, sin Origin ni Tailscale, con la llave de la ventana (llave.test.ts: sin ella).
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import { esperarHasta } from "./esperar.ts";
+import { CABECERA_LLAVE, leerLlave } from "../electron/llave.ts";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -28,13 +29,15 @@ process.env.HILOS_STATE = path.join(tmp, "estado");
 
 const { abrirLocal, arranqueDe, carpetaLocal, hayMotor, motorVivo } = await import("../electron/local.ts");
 
+/** La llave de la ventana del motor que escucha ahí. */
+const llave = (sock: string) => ({ [CABECERA_LLAVE]: leerLlave("ventana", path.dirname(sock)) });
 const modo = (p: string) => statSync(p).mode & 0o777;
 
 /** Un pedido por el socket. */
 function pedir(sock: string, ruta: string, o: { metodo?: string; cuerpo?: unknown; cliente?: string } = {}): Promise<{ codigo: number; cuerpo: string }> {
   return new Promise((ok, mal) => {
     const cuerpo = o.cuerpo === undefined ? undefined : JSON.stringify(o.cuerpo);
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = llave(sock);
     if (cuerpo !== undefined) headers["content-type"] = "application/json";
     if (o.cliente) headers["x-trama-cliente"] = o.cliente;
     const r = http.request({ socketPath: sock, path: ruta, method: o.metodo ?? "GET", headers }, (res) => {
@@ -51,7 +54,7 @@ function pedir(sock: string, ruta: string, o: { metodo?: string; cuerpo?: unknow
 /** Abre /eventos y junta lo que llega hasta que `listo` diga que alcanza; devuelve el texto y con qué cortar. */
 function oir(sock: string, ruta: string, listo: (t: string) => boolean): Promise<{ texto: string; cortar(): void }> {
   return new Promise((ok, mal) => {
-    const r = http.get({ socketPath: sock, path: ruta }, (res) => {
+    const r = http.get({ socketPath: sock, path: ruta, headers: llave(sock) }, (res) => {
       let t = "";
       res.setEncoding("utf8");
       res.on("data", (d) => {
@@ -103,8 +106,8 @@ test("/rpc sin Origin: llama al núcleo con quién pide; sin cliente no", async 
   const vistos: unknown[] = [];
   const l = await abrirLocal({
     carpeta,
-    llamar: async (canal, args, cliente) => {
-      vistos.push([canal, args, cliente]);
+    llamar: async (canal, args, cliente, rol) => {
+      vistos.push([canal, args, cliente, rol]);
       if (canal === "falla") throw new Error("no");
       return { eco: args };
     },
@@ -115,7 +118,7 @@ test("/rpc sin Origin: llama al núcleo con quién pide; sin cliente no", async 
     const r = await pedir(l.ruta, "/rpc", { metodo: "POST", cliente: "abcdef12", cuerpo: { canal: "hilos:leer", args: [1, "x"] } });
     assert.equal(r.codigo, 200);
     assert.deepEqual(JSON.parse(r.cuerpo), { ok: true, valor: { eco: [1, "x"] } });
-    assert.deepEqual(vistos, [["hilos:leer", [1, "x"], "abcdef12"]]);
+    assert.deepEqual(vistos, [["hilos:leer", [1, "x"], "abcdef12", "ventana"]]);
     const f = await pedir(l.ruta, "/rpc", { metodo: "POST", cliente: "abcdef12", cuerpo: { canal: "falla", args: [] } });
     assert.deepEqual(JSON.parse(f.cuerpo), { ok: false, error: "no" });
     assert.equal((await pedir(l.ruta, "/rpc", { metodo: "POST", cuerpo: { canal: "x", args: [] } })).codigo, 403);
@@ -181,7 +184,7 @@ test("cerrar: lo último que se difundió le llega a quien oía, aunque se cierr
   const antes = await visto;
   let todo = antes.texto;
   const fin = new Promise<string>((ok) => {
-    const r = http.get({ socketPath: l.ruta, path: "/eventos?c=abcdef34" }, (res) => {
+    const r = http.get({ socketPath: l.ruta, path: "/eventos?c=abcdef34", headers: llave(l.ruta) }, (res) => {
       let t = "";
       res.setEncoding("utf8");
       res.on("data", (d) => (t += d));

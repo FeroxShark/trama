@@ -111,7 +111,7 @@ test("el motor: apagado no hace nada; prendido indexa, busca, federa y se las ar
   const nucleo = await import("../electron/nucleo.ts");
   nucleo.armarNucleo();
   after(() => nucleo.correrSalida());
-  const pedir = <T = any>(canal: string, ...args: unknown[]) => nucleo.llamarLocal(canal, args, "prueba") as Promise<T>;
+  const pedir = <T = any>(canal: string, ...args: unknown[]) => nucleo.llamarLocal(canal, args, "prueba", "ventana") as Promise<T>;
   const base = path.join(PC.HILOS_STATE, "memoria.sqlite");
   assert.deepEqual(await pedir("memoria:buscar", { consulta: "torniquete" }), { activa: false, modo: "palabras", resultados: [], sin_respuesta: [] });
   assert.deepEqual(await pedir("memoria:reindexar"), { ok: false, activa: false });

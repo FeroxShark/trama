@@ -133,7 +133,7 @@ test("tocar Ahorrar por el núcleo deja el mismo estado que `pa --plan ahorrar-h
     process.env.PA_STATE = dirUi;
     process.env.REPARTO_STATE = path.join(dirUi, "reparto");
     nucleo.armarNucleo();
-    const trasFijar = await nucleo.llamarLocal("planDia:fijar", ["ahorrar"], "prueba");
+    const trasFijar = await nucleo.llamarLocal("planDia:fijar", ["ahorrar"], "prueba", "ventana");
     assert.deepEqual(trasFijar, { modo: "ahorrar", ausente: [] });
 
     const jsonPa = JSON.parse(readFileSync(path.join(dirPa, "reparto", "plan.json"), "utf8"));
@@ -143,7 +143,7 @@ test("tocar Ahorrar por el núcleo deja el mismo estado que `pa --plan ahorrar-h
     assert.deepEqual(jsonUi.hoy, jsonPa.hoy);
 
     // Simula recargar la vista: `planDia:leer` devuelve el modo guardado.
-    assert.deepEqual(await nucleo.llamarLocal("planDia:leer", [], "prueba"), { modo: "ahorrar", ausente: [] });
+    assert.deepEqual(await nucleo.llamarLocal("planDia:leer", [], "prueba", "ventana"), { modo: "ahorrar", ausente: [] });
 
     // Por tailnet (celular): leer se puede, fijar se rechaza como SOLO_PC_TAILNET.
     assert.deepEqual(await nucleo.llamarRemoto("planDia:leer", [], "cel"), { modo: "ahorrar", ausente: [] });

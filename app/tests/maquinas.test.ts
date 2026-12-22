@@ -94,7 +94,7 @@ test("dos motores: filas de ambos, eventos de allá, su conversación se lee, su
   after(() => nucleo.correrSalida());
   const eventos: [string, unknown][] = [];
   nucleo.escuchar((c, d) => void eventos.push([c, d]));
-  const pedir = (canal: string, ...args: unknown[]) => nucleo.llamarLocal(canal, args, "prueba");
+  const pedir = (canal: string, ...args: unknown[]) => nucleo.llamarLocal(canal, args, "prueba", "ventana");
   type H = { id: string; jefe_id?: string; maquina?: string };
   const lista = async () => ((await pedir("hilos:completa")) as { datos?: { hilos: H[] } }).datos?.hilos ?? [];
 

@@ -239,6 +239,7 @@ const etapas = {
     const motor = path.join(APP, "dist-electron", "motor.js");
     assert.ok(existsSync(motor), "falta dist-electron/motor.js: correr antes `npx tsc -p tsconfig.electron.json`");
     const { carpetaMotor, socketMotor } = await mod("../electron/rutas.ts");
+    const { leerLlave } = await mod("../electron/llave.ts");
     const env = entorno({
       HILOS_SESIONES: path.join(tmp, "sesiones"),
       CLAUDE_CONFIG_DIR: path.join(tmp, "claude"),
@@ -264,7 +265,7 @@ const etapas = {
     };
     const rpc = (canal, args = []) =>
       new Promise((ok, mal) => {
-        const r = http.request({ socketPath: sock, path: "/rpc", method: "POST", headers: { "content-type": "application/json", "x-trama-cliente": "c0ffee01" }, timeout: 5000 }, (res) => {
+        const r = http.request({ socketPath: sock, path: "/rpc", method: "POST", headers: { "content-type": "application/json", "x-trama-cliente": "c0ffee01", "x-trama-llave": leerLlave("ventana", carpetaMotor(env)) }, timeout: 5000 }, (res) => {
           let t = "";
           res.setEncoding("utf8");
           res.on("data", (d) => (t += d));

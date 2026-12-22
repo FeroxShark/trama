@@ -254,10 +254,12 @@ test("orígenes: ventana y tailnet identificada aprueban/rechazan; MCP y navegad
   const p1 = nucleo.llamarLocal("sudo:pedir", [{ lider: "sid-1", maquina: "local", comando: "pacman -Syu", motivo: "actualizar" }], "mcp-1");
   const id1 = falso.instancia.pendientes()[0]!.id;
 
-  // Origen MCP (`llamarLocal` sin haberse registrado como ventana vía `local:canales`) NO puede listar, aprobar ni rechazar.
-  await assert.rejects(nucleo.llamarLocal("sudo:pendientes", [], "mcp-1"), /origen no autorizado/);
-  await assert.rejects(nucleo.llamarLocal("sudo:aprobar", [id1, "pacman -Syu", "clave-prueba-XYZ"], "mcp-1"), /origen no autorizado/);
-  await assert.rejects(nucleo.llamarLocal("sudo:rechazar", [id1], "mcp-1"), /origen no autorizado/);
+  // Origen MCP (la llave de `pa`, o ninguna) NO puede listar, aprobar ni rechazar; y pedir `local:canales` ya no lo vuelve ventana.
+  await assert.rejects(nucleo.llamarLocal(nucleo.CANALES, [], "mcp-1", "pa"), /sólo de la ventana/);
+  await assert.rejects(nucleo.llamarLocal(nucleo.CANALES, [], "mcp-1"), /sólo de la ventana/);
+  await assert.rejects(nucleo.llamarLocal("sudo:pendientes", [], "mcp-1", "pa"), /sólo de la ventana/);
+  await assert.rejects(nucleo.llamarLocal("sudo:aprobar", [id1, "pacman -Syu", "clave-prueba-XYZ"], "mcp-1", "pa"), /sólo de la ventana/);
+  await assert.rejects(nucleo.llamarLocal("sudo:rechazar", [id1], "mcp-1", "pa"), /sólo de la ventana/);
 
   // Origen navegador sin identidad (modo local `navegador: true`, loopback sin `tailnet`, o sin IP ni `tailnet`) NO puede listar, aprobar ni rechazar.
   await assert.rejects(nucleo.llamarRemoto("sudo:pendientes", [], "web", "127.0.0.1", { local: true }), /origen no autorizado/);
@@ -275,14 +277,16 @@ test("orígenes: ventana y tailnet identificada aprueban/rechazan; MCP y navegad
   assert.equal(await mapa.get("sudo:rechazar")!(ventana, id1), true);
   assert.deepEqual(await p1, { ok: false, rechazado: true });
 
-  // La ventana cliente conectada al motor (`ventana-cliente.ts`: pidió `local:canales`) SÍ puede aprobar; al desconectarse ya no.
+  // La ventana cliente conectada al motor (`ventana-cliente.ts`, con la llave de ventana) SÍ puede aprobar. El rol es del pedido, no del
+  // cliente: otro que repite su mismo id con la llave de `pa` no puede. Y una ventana no abre pedidos.
   const p2 = nucleo.llamarLocal("sudo:pedir", [{ lider: "sid-2", maquina: "local", comando: "id", motivo: "ver" }], "mcp-2");
   const id2 = falso.instancia.pendientes()[0]!.id;
-  await nucleo.llamarLocal(nucleo.CANALES, [], "ventana-cliente-1");
-  await nucleo.llamarLocal("sudo:aprobar", [id2, "id", "clave-ok"], "ventana-cliente-1");
+  await nucleo.llamarLocal(nucleo.CANALES, [], "ventana-cliente-1", "ventana");
+  await assert.rejects(nucleo.llamarLocal("sudo:aprobar", [id2, "id", "clave-ok"], "ventana-cliente-1", "pa"), /sólo de la ventana/);
+  await assert.rejects(nucleo.llamarLocal("sudo:pedir", [{ lider: "x", comando: "id" }], "ventana-cliente-1", "ventana"), /sólo disponible para el motor\/MCP/);
+  await nucleo.llamarLocal("sudo:aprobar", [id2, "id", "clave-ok"], "ventana-cliente-1", "ventana");
   assert.deepEqual(await p2, { ok: true, id: id2, comando: "id" });
   nucleo.soltarLocal("ventana-cliente-1");
-  await assert.rejects(nucleo.llamarLocal("sudo:pendientes", [], "ventana-cliente-1"), /origen no autorizado/);
 
   // Cliente tailnet identificado (celular) SÍ puede rechazar.
   const p3 = nucleo.llamarLocal("sudo:pedir", [{ lider: "sid-3", maquina: "local", comando: "id", motivo: "celu" }], "mcp-3");

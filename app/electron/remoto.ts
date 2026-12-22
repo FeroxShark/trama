@@ -16,6 +16,7 @@ import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import path from "node:path";
 import { escapar, icono, iconoPng, manifest, type Identidad } from "./identidad.ts";
+import type { RolLocal } from "./llave.ts";
 import { cliente, type ConfigCliente } from "./remoto-cliente.ts";
 import { ipLimpia } from "./tailnet.ts";
 import { cookieValida, mismoToken } from "./token.ts";
@@ -153,8 +154,8 @@ const PROPIOS = new Set(["/manifest.webmanifest", "/favicon.svg", "/icon.png", "
 const esCliente = (c: unknown): c is string => typeof c === "string" && /^[0-9a-f]{8,64}$/.test(c);
 
 export type OpcionesCanal = {
-  /** Corre el manejador de un canal del núcleo. `ip` es la dirección real del socket (nunca `X-Forwarded-For`). */
-  llamar(canal: string, args: unknown[], cliente: string, ip?: string): Promise<unknown>;
+  /** Corre el manejador de un canal del núcleo. `ip`: la dirección real del socket (nunca `X-Forwarded-For`); `rol`: el de la llave, en el socket local (llave.ts). */
+  llamar(canal: string, args: unknown[], cliente: string, ip?: string, rol?: RolLocal): Promise<unknown>;
   /** Un cliente se fue hace rato: se suelta lo que tenía tomado. */
   seFue(cliente: string): void;
   /** Si el `/rpc` exige `Origin` (un navegador siempre lo manda: CSRF). El socket local no lo trae. */
@@ -294,7 +295,7 @@ export function crearCanal(o: OpcionesCanal) {
   }
 
   /** `vale`: si quien pidió sigue pudiendo; se pregunta antes de despachar y antes de entregar. */
-  async function rpc(req: IncomingMessage, res: ServerResponse, ip?: string, vale?: () => boolean) {
+  async function rpc(req: IncomingMessage, res: ServerResponse, ip?: string, vale?: () => boolean, rol?: RolLocal) {
     const c = req.headers["x-trama-cliente"];
     // Con `Origin` (un POST de navegador siempre lo trae) y una cabecera propia: nada de formularios de otro sitio.
     if (req.method !== "POST" || !esCliente(c) || (o.conOrigen && req.headers.origin === undefined)) return negar(res, 403);
@@ -313,7 +314,7 @@ export function crearCanal(o: OpcionesCanal) {
     tocar(c);
     let cuerpo: string;
     try {
-      cuerpo = JSON.stringify({ ok: true, valor: await o.llamar(canal, args, c, ip) });
+      cuerpo = JSON.stringify({ ok: true, valor: await (rol ? o.llamar(canal, args, c, ip, rol) : o.llamar(canal, args, c, ip)) });
     } catch (e) {
       cuerpo = JSON.stringify({ ok: false, error: String((e as Error)?.message ?? e) });
     }

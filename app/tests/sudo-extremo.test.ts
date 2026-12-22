@@ -74,11 +74,10 @@ const deps = {
 };
 
 async function pedidosVentana(): Promise<{ id: string; comando: string }[]> {
-  return (await nucleo.llamarLocal("sudo:pendientes", [], "ventana-e2e")) as { id: string; comando: string }[];
+  return (await nucleo.llamarLocal("sudo:pendientes", [], "ventana-e2e", "ventana")) as { id: string; comando: string }[];
 }
 
 test("A: camino feliz con edición: la herramienta devuelve ejecutado, el comando editado y ninguna clave", async (t) => {
-  await nucleo.llamarLocal("local:canales", [], "ventana-e2e");
   const piezas = armarPiezas();
   nucleo.ponerSudoPedidos(piezas.instancia, { plataforma: () => "linux" });
   t.after(() => nucleo.ponerSudoPedidos(null));
@@ -88,7 +87,7 @@ test("A: camino feliz con edición: la herramienta devuelve ejecutado, el comand
   const [pedido] = await pedidosVentana();
   assert.equal(pedido!.comando, "id", "el pedido llega con el comando original");
 
-  await nucleo.llamarLocal("sudo:aprobar", [pedido!.id, "id -u", CLAVE], "ventana-e2e");
+  await nucleo.llamarLocal("sudo:aprobar", [pedido!.id, "id -u", CLAVE], "ventana-e2e", "ventana");
   const texto = await tool;
 
   assert.match(texto, /^estado: ejecutado$/m);
@@ -101,7 +100,6 @@ test("A: camino feliz con edición: la herramienta devuelve ejecutado, el comand
 });
 
 test("B: comando bloqueado por la guardia: la herramienta devuelve bloqueado con motivo y no corre nada", async (t) => {
-  await nucleo.llamarLocal("local:canales", [], "ventana-e2e");
   const piezas = armarPiezas();
   nucleo.ponerSudoPedidos(piezas.instancia, { plataforma: () => "linux" });
   t.after(() => nucleo.ponerSudoPedidos(null));
@@ -114,7 +112,6 @@ test("B: comando bloqueado por la guardia: la herramienta devuelve bloqueado con
 });
 
 test("C: la ventana rechaza el pedido: la herramienta devuelve rechazado", async (t) => {
-  await nucleo.llamarLocal("local:canales", [], "ventana-e2e");
   const piezas = armarPiezas();
   nucleo.ponerSudoPedidos(piezas.instancia, { plataforma: () => "linux" });
   t.after(() => nucleo.ponerSudoPedidos(null));
@@ -122,7 +119,7 @@ test("C: la ventana rechaza el pedido: la herramienta devuelve rechazado", async
   const tool = llamarHerramienta("pedir_sudo", { comando: "id", motivo: "probar", maquina: "local" }, deps, { PA_JEFE_ID: SID });
   await esperarHasta(async () => (await pedidosVentana()).length === 1);
   const [pedido] = await pedidosVentana();
-  await nucleo.llamarLocal("sudo:rechazar", [pedido!.id], "ventana-e2e");
+  await nucleo.llamarLocal("sudo:rechazar", [pedido!.id], "ventana-e2e", "ventana");
   const texto = await tool;
 
   assert.match(texto, /^estado: rechazado$/m);
@@ -130,7 +127,6 @@ test("C: la ventana rechaza el pedido: la herramienta devuelve rechazado", async
 });
 
 test("D: un cliente MCP que no pidió local:canales no puede aprobar; el pedido sigue y se cierra por la ventana", async (t) => {
-  await nucleo.llamarLocal("local:canales", [], "ventana-e2e");
   const piezas = armarPiezas();
   nucleo.ponerSudoPedidos(piezas.instancia, { plataforma: () => "linux" });
   t.after(() => nucleo.ponerSudoPedidos(null));
@@ -139,10 +135,10 @@ test("D: un cliente MCP que no pidió local:canales no puede aprobar; el pedido 
   await esperarHasta(async () => (await pedidosVentana()).length === 1);
   const [pedido] = await pedidosVentana();
 
-  await assert.rejects(nucleo.llamarLocal("sudo:aprobar", [pedido!.id, "id", CLAVE], "mcp-e2e"), /origen no autorizado/);
+  await assert.rejects(nucleo.llamarLocal("sudo:aprobar", [pedido!.id, "id", CLAVE], "mcp-e2e"), /sólo de la ventana/);
   assert.equal(piezas.corridas.length, 0, "correr no se puede llamar");
 
-  await nucleo.llamarLocal("sudo:rechazar", [pedido!.id], "ventana-e2e");
+  await nucleo.llamarLocal("sudo:rechazar", [pedido!.id], "ventana-e2e", "ventana");
   assert.match(await tool, /^estado: rechazado$/m);
 });
 
@@ -178,7 +174,6 @@ async function pedirYVer(maquina: string, comando = "id") {
 }
 
 test("F: con maquinas-sudo.json el núcleo arma la instancia real: el pedido queda pendiente, la guardia frena y rechazar lo cierra", async (t) => {
-  await nucleo.llamarLocal("local:canales", [], "ventana-e2e");
   prender(t, { local: {} });
 
   const frenado = await pedirYVer("local", "rm -rf /");
@@ -190,7 +185,7 @@ test("F: con maquinas-sudo.json el núcleo arma la instancia real: el pedido que
   const { pedido, pendientes } = await pedirYVer("local");
   if (!pendientes.length) assert.fail(`el pedido no quedó pendiente: ${await pedido}`);
   assert.equal(pendientes[0]!.comando, "id");
-  await nucleo.llamarLocal("sudo:rechazar", [pendientes[0]!.id], "ventana-e2e");
+  await nucleo.llamarLocal("sudo:rechazar", [pendientes[0]!.id], "ventana-e2e", "ventana");
   assert.match(await pedido, /^estado: rechazado$/m);
   assert.deepEqual(await pedidosVentana(), []);
 
@@ -199,7 +194,6 @@ test("F: con maquinas-sudo.json el núcleo arma la instancia real: el pedido que
 });
 
 test("G: un cambio en maquinas-sudo.json vale sin reiniciar, y al borrarlo no se acepta ninguna máquina", async (t) => {
-  await nucleo.llamarLocal("local:canales", [], "ventana-e2e");
   const archivo = prender(t, { local: {} });
 
   const antes = await pedirYVer("servidor");
@@ -209,7 +203,7 @@ test("G: un cambio en maquinas-sudo.json vale sin reiniciar, y al borrarlo no se
   archivo.escribir({ local: {}, servidor: { host: "servidor.invalid" } });
   const { pedido, pendientes } = await pedirYVer("servidor");
   if (!pendientes.length) assert.fail(`el pedido no quedó pendiente: ${await pedido}`);
-  await nucleo.llamarLocal("sudo:rechazar", [pendientes[0]!.id], "ventana-e2e");
+  await nucleo.llamarLocal("sudo:rechazar", [pendientes[0]!.id], "ventana-e2e", "ventana");
   assert.match(await pedido, /^estado: rechazado$/m);
 
   archivo.borrar();

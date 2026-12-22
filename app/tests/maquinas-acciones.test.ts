@@ -106,7 +106,7 @@ test("desde la PC se crea un líder en el Dell, se le escribe y se le integra un
   const nucleo = await import("../electron/nucleo.ts");
   nucleo.armarNucleo();
   after(() => nucleo.correrSalida());
-  const pedir = (canal: string, ...args: unknown[]) => nucleo.llamarLocal(canal, args, "prueba");
+  const pedir = (canal: string, ...args: unknown[]) => nucleo.llamarLocal(canal, args, "prueba", "ventana");
   const lista = async () => ((await pedir("hilos:completa")) as { datos?: { hilos: { id: string }[] } }).datos?.hilos ?? [];
   await pedir("hilos:leer");
   await hasta(async () => (await lista()).some((h) => h.id === "dell:20261003-100000-11111"));

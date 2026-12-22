@@ -120,7 +120,7 @@ test("dos motores que se apuntan: un cambio del tablero no rebota sin fin, y 20 
   await r.escuchar("127.0.0.1", pcPuerto);
   const cambios: number[] = [];
   nucleo.escuchar((c) => void (c === "tablero:cambio" && cambios.push(Date.now())));
-  const pedir = (canal: string, ...args: unknown[]) => nucleo.llamarLocal(canal, args, "prueba");
+  const pedir = (canal: string, ...args: unknown[]) => nucleo.llamarLocal(canal, args, "prueba", "ventana");
   type Crudo = { vista: { columnas: Record<string, { id: unknown; maquina?: string }[]> } };
 
   // Las dos se conectaron y cada una ya leyó el tablero de la otra (eso arma el watcher de vista.json de cada lado).
