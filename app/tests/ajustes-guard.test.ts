@@ -63,6 +63,26 @@ const FRENAN = [
   "bash <<'X'\nrm ~/.claude/settings.json\nX\nexport HOME=/tmp/p",
   "HOME=/tmp/p cat <<'X' | bash\nrm ~/.claude/settings.json\nX",
   "HOME=/tmp/p cat <<X\n$(rm ~/.claude/settings.json)\nX\nexport HOME=/tmp/p",
+  // Un comentario no esconde lo que sigue: ni con un apóstrofo, ni con un heredoc o un renglón cortado adentro.
+  "# don't\necho x > ~/.claude/settings.json",
+  "ls # it's\nclaude mcp add x -- y",
+  "(# don't\nrm ~/.claude/settings.json)",
+  "bash <<'X'\n# don't\nrm ~/.claude/settings.json\nX",
+  "# cat <<X\nrm ~/.claude/settings.json\nX",
+  "# x \\\nrm ~/.claude/settings.json",
+  // Y lo que parece un comentario y no lo es no se saca.
+  "echo a#b; rm ~/.claude/settings.json",
+  "echo '#x' \"#x\" \\#x \"a\"#x a\\ #x $# ${#a} ${a# b} ${a/ #/x}; rm ~/.claude/settings.json",
+  "curl http://x/#frag; rm ~/.claude/settings.json",
+  "ls *(#qN) (#i)a; rm ~/.claude/settings.json",
+  "echo `echo a # b` ; rm ~/.claude/settings.json",
+  "echo \"$(case a in a) echo \"a # b\";; esac)\"; rm ~/.claude/settings.json",
+  "cat <<X\n# $(rm ~/.claude/settings.json)\nX",
+  // Una comilla escapada, o anidada de un modo que no se sabe leer: si nombra un ajuste, cuenta.
+  "echo don\\'t; rm ~/.claude/settings.json",
+  "echo \"$(echo \"it's\")\"; rm ~/.claude/settings.json",
+  "echo \"$(echo \"it's\")\"; cd ~/.claude; rm settings.json",
+  "echo \"$(echo \"it's\")\"; claude mcp add x -- y",
 ];
 const PASAN = [
   "cat ~/.claude/settings.json",
@@ -95,6 +115,11 @@ const PASAN = [
   "export HOME=/tmp/p\nbash <<'X'\nrm ~/.claude/settings.json\nX",
   "HOME=/tmp/p python3 - <<'X'\nimport os\nopen(os.path.expanduser('~/.claude/settings.json'),'w').write('')\nX",
   "CLAUDE_CONFIG_DIR=/tmp/p bash -c 'claude mcp add x -- y'",
+  // En un comentario, o con una comilla que no se lee pero sin nombrar ninguno.
+  "ls # rm ~/.claude/settings.json",
+  "# don't: echo x > ~/.claude/settings.json\nls",
+  "echo don\\'t; cat ~/.claude/settings.json",
+  "echo \"$(echo \"it's\")\"; rm ~/.claude/projects/x.jsonl",
   // Nombrarlos en un texto.
   "cat > a.test.ts <<'X'\necho x > ~/.claude/settings.json\nX",
   "python3 - <<'X'\ns=open('a').read()\nassert '~/.claude/settings.json' in s\nopen('a','w').write(s)\nX",
@@ -120,6 +145,7 @@ test("en PowerShell, los mismos ajustes", () => {
   for (const c of ["Set-Content -Path ~/.claude/settings.json -Value x", "'x' | Out-File ~\\.claude\\settings.json", "Remove-Item $env:USERPROFILE\\.claude\\hooks\\x.mjs", "Remove-Item ~/*.json", "Copy-Item a.json -Destination ~/.claude/settings.json"]) {
     assert.match(da("claude", "PowerShell", { command: c }) ?? "pasó", FRENO, c);
   }
+  for (const c of ["# don't\nSet-Content ~/.claude/settings.json x", "<# don't\n#> Set-Content ~/.claude/settings.json x", "Write-Host \"a `\"b # c`\"\"; Set-Content ~/.claude/settings.json x"]) assert.match(da("claude", "PowerShell", { command: c }) ?? "pasó", FRENO, c);
   for (const c of ["Get-Content ~/.claude/settings.json", "Copy-Item ~/.claude/settings.json C:/respaldo/", "Set-Content -Path .claude/settings.json -Value x"]) assert.equal(da("claude", "PowerShell", { command: c }), null, c);
 });
 
@@ -232,7 +258,7 @@ test("un líder no suma un proceso por herramienta: lo de la terminal y las lect
 });
 
 test("un comando enorme se revisa rápido", () => {
-  for (const c of ["cat <<A\n".repeat(5000), `python3 -c "${"'~/.claude/settings.json' ".repeat(5000)}"`]) {
+  for (const c of ["cat <<A\n".repeat(5000), "# don't\n".repeat(20_000), "\"$(".repeat(20_000), "a#b `c` ".repeat(20_000), `python3 -c "${"'~/.claude/settings.json' ".repeat(5000)}"`]) {
     let ms = Infinity;
     for (let v = 0; v < 4 && ms >= 2000; v++) {
       const antes = process.cpuUsage();

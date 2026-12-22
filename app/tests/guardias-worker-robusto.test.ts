@@ -36,3 +36,17 @@ test("si la guardia falla y el comando nombra un secreto, niega con motivo de er
   const motivo = sinCaer({ tool_name: "Bash", tool_input: entrada });
   assert.equal(motivo, "error interno de la guardia");
 });
+
+test("un apóstrofo en un comentario no apaga las demás guardias", () => {
+  for (const antes of ["# don't\n", "ls # it's\n", "echo don\\'t\n"]) {
+    for (const [c, motivo] of [["cat ~/.secretos/x", /secretos/], ["git stash", /stash/], ["git add -A", /add/], ["git commit -m 'x\n\nCo-Authored-By: a <b>'", /Co-Authored-By|firma/i]] as const) {
+      assert.match(sinCaer(bash(antes + c)) ?? "pasó", motivo, antes + c);
+    }
+    assert.equal(sinCaer(bash(`${antes}git status`)), null);
+  }
+  // Un script para otra terminal, con el comentario adentro, y lo que corre un heredoc sin comillas.
+  for (const c of ["bash <<'X'\n# don't\ncat ~/.secretos/x\nX", "bash -c \"# don't\ncat ~/.secretos/x\"", "cat > a <<'X'\ndon't\nX\ncat ~/.secretos/x", "cat <<X\n# $(cat ~/.secretos/x)\nX"]) {
+    assert.match(sinCaer(bash(c)) ?? "pasó", /secretos/, c);
+  }
+  assert.equal(sinCaer(bash("ls # cat ~/.secretos/x")), null);
+});

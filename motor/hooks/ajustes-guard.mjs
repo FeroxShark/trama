@@ -127,6 +127,150 @@ function escribeElCodigo(codigo, casa, carpetas, env, lista) {
   return null;
 }
 
+const ABRE_HEREDOC = /<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([\w.+-]+))/y;
+const PALABRA_CASE = /(?:(case)(?=\s)|(esac)(?![\w-]))/y;
+/** `(#i)a`, `*(#qN)`: en zsh es una opción del comodín, no un comentario. */
+const OPCION_ZSH = /#[^\s()]*\)/y;
+/** Letras que no cambian nada: se saltean juntas. */
+const COMUN = /[^\s\\'"\x60$()<#;&|]+/y;
+
+/**
+ * Recorre un comando como la terminal, siguiendo comillas, `$(…)`, `${…}` y heredocs, y devuelve los tramos `[desde, hasta]` de sus comentarios.
+ * Ante la duda no es un comentario: sacar de más escondería un comando. Por eso, si algo queda sin cerrar, sólo valen los de antes de eso.
+ */
+function comentariosDe(c, powershell) {
+  const comentarios = [];
+  // `tipo`: "(" lee comandos (la raíz también), "`" lo mismo hasta la otra comilla invertida, '"' un texto, "{" un `${…}`.
+  // `sin`: en "`echo \"a # b\"`" las comillas valen aunque lleven barra; ahí no se saca nada.
+  const pila = [];
+  const abrir = (tipo, desde) => {
+    const de = pila.at(-1);
+    return { tipo, desde, inicio: true, casos: 0, heredocs: [], dobles: tipo === '"' || (tipo === "{" && de.dobles), sin: !!de && (de.sin || (tipo === "\x60" && de.dobles)) };
+  };
+  pila.push(abrir("(", 0));
+  const escape = powershell ? "\x60" : "\\";
+  let renglones; // de cada renglón, dónde empieza cada vez que aparece
+  const finDeHeredoc = (desde, { guion, palabra }) => {
+    if (!renglones) {
+      renglones = new Map();
+      for (let i = 0; i <= c.length; ) {
+        const j = c.indexOf("\n", i);
+        const r = c.slice(i, j < 0 ? c.length : j).replace(/\r$/, "");
+        for (const clave of r[0] === "\t" ? [r, `\t-${r.replace(/^\t+/, "")}`] : [r]) renglones.get(clave)?.push(i) ?? renglones.set(clave, [i]);
+        i = j < 0 ? c.length + 1 : j + 1;
+      }
+    }
+    // Los heredocs se leen en orden: lo que quedó atrás no vuelve a servir.
+    const proximo = (clave) => {
+      const lista = renglones.get(clave) ?? [];
+      while (lista.length && lista[0] < desde) lista.shift();
+      return lista[0] ?? Infinity;
+    };
+    const en = Math.min(proximo(palabra), guion ? proximo(`\t-${palabra}`) : Infinity);
+    if (en === Infinity) return desde; // sin su final no se sabe qué es texto
+    const j = c.indexOf("\n", en);
+    return j < 0 ? c.length : j + 1;
+  };
+  let i = 0;
+  while (i < c.length) {
+    const x = pila.at(-1);
+    const ch = c[i];
+    const lee = x.tipo === "(" || x.tipo === "\x60"; // acá se leen comandos
+    if (ch === escape) {
+      if (c[i + 1] !== "\n") x.inicio = false;
+      i += 2;
+    } else if (ch === '"') {
+      if (x.tipo === '"') pila.pop();
+      else pila.push(abrir('"', i));
+      x.inicio = pila.at(-1).inicio = false;
+      i++;
+    } else if (ch === "$" && (c[i + 1] === "(" || c[i + 1] === "{")) {
+      x.inicio = false;
+      pila.push(abrir(c[i + 1], i));
+      i += 2;
+    } else if (ch === "\x60") {
+      if (x.tipo === "\x60") pila.pop();
+      else pila.push(abrir("\x60", i));
+      x.inicio = false;
+      i++;
+    } else if (x.tipo === "{" && ch === "}") {
+      pila.pop();
+      i++;
+    } else if (ch === "'" && !x.dobles) {
+      x.inicio = false;
+      const ansi = !powershell && c[i - 1] === "$" && c[i - 2] !== "$";
+      let j = i + 1;
+      // `@'` y el renglón siguiente, en PowerShell: hasta un `'@` al principio de otro.
+      if (powershell && c[i - 1] === "@" && /^\r?\n/.test(c.slice(j, j + 2))) j = c.indexOf("\n'@", j) + 1 || c.length;
+      while (j < c.length && c[j] !== "'") j += ansi && c[j] === "\\" ? 2 : 1;
+      if (j >= c.length) {
+        pila.push(abrir("'", i));
+        break;
+      }
+      i = j + 1;
+    } else if (!lee) i++;
+    else if (ch === "(") {
+      x.inicio = false;
+      pila.push(abrir("(", i));
+      i++;
+    } else if (ch === ")") {
+      if (x.tipo === "(" && pila.length > 1 && x.casos <= 0) pila.pop();
+      else x.inicio = true; // el de `case x in a)`
+      i++;
+    } else if (powershell && ch === "<" && c[i + 1] === "#") {
+      const j = c.indexOf("#>", i + 2);
+      if (j < 0) break;
+      comentarios.push([i, (i = j + 2)]);
+    } else if (ch === "#" && x.inicio && !x.sin && !(c[i - 1] === "(" && ((OPCION_ZSH.lastIndex = i), OPCION_ZSH.test(c)))) {
+      // Entre comillas invertidas termina con ellas, aunque siga el renglón.
+      const acento = pila.some((p) => p.tipo === "\x60");
+      let j = i;
+      while (j < c.length && c[j] !== "\n" && !(acento && c[j] === "\x60")) j += acento && c[j] === "\\" ? 2 : 1;
+      comentarios.push([i, (i = Math.min(j, c.length))]);
+    } else if (ch === "\n") {
+      i++;
+      for (const h of x.heredocs) i = finDeHeredoc(i, h);
+      x.heredocs = [];
+      x.inicio = true;
+    } else if (!powershell && ch === "<" && c[i + 1] === "<") {
+      ABRE_HEREDOC.lastIndex = i;
+      const m = c[i + 2] === "<" ? null : ABRE_HEREDOC.exec(c);
+      if (m) x.heredocs.push({ guion: m[1] !== "", palabra: m[2] ?? m[3] ?? m[4] });
+      i += m ? m[0].length : c[i + 2] === "<" ? 3 : 2;
+      x.inicio = false;
+    } else if (/[ \t;&|]/.test(ch)) {
+      x.inicio = true;
+      i++;
+    } else {
+      if (x.inicio) {
+        PALABRA_CASE.lastIndex = i;
+        const m = PALABRA_CASE.exec(c);
+        if (m) x.casos += m[1] ? 1 : -1;
+      }
+      x.inicio = false;
+      COMUN.lastIndex = i;
+      i += COMUN.exec(c)?.[0].length ?? 1;
+    }
+  }
+  const roto = pila[1]?.desde ?? Infinity;
+  return comentarios.filter(([desde]) => desde < roto);
+}
+
+/**
+ * Un comando sin sus comentarios: un apóstrofo en uno (`# don't`) parece una comilla que abre y tapa todo lo que sigue. El `#` de `a#b`, el que
+ * va entre comillas y el del cuerpo de un heredoc quedan.
+ */
+export function sinComentarios(comando, powershell = false) {
+  if (!comando.includes("#")) return comando;
+  let texto = "";
+  let fin = 0;
+  for (const [desde, hasta] of comentariosDe(comando, powershell)) {
+    texto += comando.slice(fin, desde);
+    fin = hasta;
+  }
+  return texto + comando.slice(fin);
+}
+
 /** Los comandos que la terminal corre adentro de un heredoc sin comillas: `$(…)` y las comillas invertidas. */
 const EXPANDE = /(?<!\\)(?:\$\(((?:[^()]|\([^()]*\))*)\)|\x60([^\x60]*)\x60)/g;
 /** La marca que deja en el comando un heredoc que se lee como código: dice de qué programa es. */
@@ -190,12 +334,12 @@ export function sinHeredocs(comando, marcado = false) {
 
 /** Lo que de verdad corre la terminal en un comando: él sin el texto de sus heredocs y, aparte, los que lee una terminal. */
 export function loQueCorre(comando, nivel = 0) {
-  const { texto, codigos } = sinHeredocs(comando);
+  const { texto, codigos } = sinHeredocs(sinComentarios(comando));
   return [texto, ...(nivel < 3 ? codigos.filter((c) => c.shell).flatMap((c) => loQueCorre(c.cuerpo, nivel + 1)) : [])];
 }
 
 /**
- * El ajuste que cambiaría esta llamada, o null. `partir(texto, casa)` separa un comando en grupos de palabras (`separar` de guardias-worker.mjs),
+ * El ajuste que cambiaría esta llamada, o null. `partir(texto, casa, powershell)` separa un comando en grupos de palabras (`separar` de guardias-worker.mjs),
  * cada uno con las carpetas donde puede estar parado.
  */
 export function ajusteQueCambia(herramienta, entrada, cwd, env, partir) {
@@ -215,7 +359,7 @@ export function ajusteQueCambia(herramienta, entrada, cwd, env, partir) {
  */
 function enComando(comando, fijo, { home, otraConfig: configDeAntes, nivel }) {
   const { powershell, lista, casa, cwd, env, partir } = fijo;
-  const { texto, codigos } = sinHeredocs(comando.replace(/>\||>&(?![\d-])/g, ">"), true);
+  const { texto, codigos } = sinHeredocs(sinComentarios(comando, powershell).replace(/>\||>&(?![\d-])/g, ">"), true);
   const adentro = (command, suya, otraConfig) => (nivel < 2 ? enComando(command, { ...fijo, powershell: false }, { home: suya, otraConfig, nivel: nivel + 1 }) : null);
   const conPunto = powershell || /\bdotglob\b|glob_?dots/i.test(comando);
   const vistos = new Set();
@@ -226,7 +370,9 @@ function enComando(comando, fijo, { home, otraConfig: configDeAntes, nivel }) {
     return shell ? adentro(cuerpo, suya, otraConfig) : escribeElCodigo(cuerpo, suya, carpetas, env, lista);
   };
   // Afuera de los programas, `home` cambia con `HOME=/tmp/prueba; …` y `export HOME=…`.
-  for (const { args: conMarcas, carpetas } of partir(texto, home ?? "/nonexistent")) {
+  const homeAlEmpezar = home;
+  const grupos = partir(texto, home ?? "/nonexistent", powershell);
+  for (const { args: conMarcas, carpetas } of grupos) {
     const palabras = conMarcas.filter((p) => !MARCA_CODIGO.test(p));
     const suyos = conMarcas.map((p) => Number(MARCA_CODIGO.exec(p)?.[1] ?? -1)).filter((n) => codigos[n]);
     const todos = powershell ? palabras.map((p) => p.replaceAll("\\", "/")) : palabras;
@@ -292,6 +438,18 @@ function enComando(comando, fijo, { home, otraConfig: configDeAntes, nivel }) {
     const que = vistos.has(n) ? null : elCodigo(n, home, configDeAntes, [cwd]);
     if (que) return que;
   }
+  if (!grupos.cortado) return null;
+  // No se pudo leer hasta el final (comillas anidadas): si nombra un ajuste, cuenta como que lo cambia.
+  const palabras = texto.split(/[\s'"\x60;&|()<>=]+/).filter(Boolean);
+  const borra = palabras.some((p) => SACA.test(nombre(p)) || MUEVE.test(nombre(p)));
+  const carpetas = [cwd, ...palabras.flatMap((p, i) => (/^(?:cd|pushd|set-location|sl)$/i.test(palabras[i - 1] ?? "") ? rutas(p, homeAlEmpezar, [cwd], env) : []))].slice(0, 16);
+  for (const [i, p] of palabras.entries()) {
+    const que = rutas(p, homeAlEmpezar, carpetas, env).map((r) => tocaA(r, lista, borra, conPunto)).find(Boolean);
+    if (que) return que;
+    const programa = nombre(p);
+    const args = palabras.slice(i + 1, i + 4).filter((a) => !a.startsWith("-")).join(" ");
+    if (Object.hasOwn(CLI, programa) && homeAlEmpezar === casa && !configDeAntes && CLI[programa].test(args)) return `${programa} ${args.split(" ").slice(0, 2).join(" ")}`;
+  }
   return null;
 }
 
@@ -336,12 +494,12 @@ export async function paraLider(doc, env = process.env) {
     // Recién acá: guardias-worker.mjs carga este módulo.
     const { anotarSenuelo, separar, tocaSenuelo } = await import("./guardias-worker.mjs");
     const { mensaje } = await import("./reglas-worker.mjs");
-    const grupos = typeof entrada.command === "string" ? separar(entrada.command, cwd, env).map((g) => g.args) : [];
+    const grupos = typeof entrada.command === "string" ? separar(entrada.command, cwd, env, doc.tool_name === "PowerShell").map((g) => g.args) : [];
     if (tocaSenuelo("claude", doc.tool_name, entrada, cwd, env, grupos)) {
       anotarSenuelo(doc, env);
       return decir("deny", mensaje("claude", "senuelo"));
     }
-    const que = ajusteQueCambia(doc.tool_name, entrada, cwd, env, (t, casa) => separar(t, cwd, { ...env, HOME: casa }));
+    const que = ajusteQueCambia(doc.tool_name, entrada, cwd, env, (t, casa, ps) => separar(t, cwd, { ...env, HOME: casa }, ps));
     if (!que) return "";
     const frena = doc.permission_mode === "bypassPermissions" && noPreguntaria(que, entrada);
     return decir(frena ? "deny" : "ask", mensaje("claude", "ajustes", { que: aLaVista(que, env) }, frena ? "mensajeSinPreguntar" : "mensajeLider"));

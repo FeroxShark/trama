@@ -7,12 +7,12 @@ import { pathToFileURL } from "node:url";
 // Los módulos de reglas se cargan acá adentro: con un `import` común, uno que falta tira el hook con código 1, y para Claude Code y Codex
 // eso es «seguí». Sin las reglas no pasa nada: `guardiasWorker` devuelve el motivo.
 let sinReglas = "";
-let revisarPrivado, ajusteQueCambia, aLaVista, loQueCorre, coincide, mensaje, patron, revisarLectura;
+let revisarPrivado, ajusteQueCambia, aLaVista, loQueCorre, sinComentarios, coincide, mensaje, patron, revisarLectura;
 let ABRE, CIERRA, MARCA, MARCA_ESCRITA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar;
 try {
   ({ coincide, mensaje, patron } = await import("./reglas-worker.mjs"));
   ({ revisarPrivado } = await import("./privado-guard.mjs"));
-  ({ ajusteQueCambia, aLaVista, loQueCorre } = await import("./ajustes-guard.mjs"));
+  ({ ajusteQueCambia, aLaVista, loQueCorre, sinComentarios } = await import("./ajustes-guard.mjs"));
   ({ ABRE, CIERRA, MARCA, MARCA_ESCRITA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar, revisarLectura } = await import("./lectura.mjs"));
 } catch (e) {
   sinReglas = `no cargaron las reglas de los workers (${e?.message ?? e}), así que no dejo pasar nada. Cómo seguir: restaurá motor/hooks de Trama o reinstalá Trama.`;
@@ -40,8 +40,9 @@ const TOPE_DISCO = 20_000;
 /**
  * Lo que hace falta para saber qué archivos nombra un comando: en qué carpetas puede estar parado (null: no se sabe), las variables que
  * asignó, y lo que queda de cada tope, que es uno para todo el comando. `siempre`: un comodín que puede ser `.secretos` frena sin mirar el disco.
+ * `powershell`: la barra separa carpetas y no escapa nada.
  */
-const contexto = (cwd, casa, siempre = false) => ({ carpetas: [cwd], casa, siempre, variables: new Map(), llaves: TOPE_LLAVES, disco: TOPE_DISCO });
+const contexto = (cwd, casa, siempre = false, powershell = false) => ({ carpetas: [cwd], casa, siempre, powershell, variables: new Map(), llaves: TOPE_LLAVES, disco: TOPE_DISCO });
 
 /**
  * ¿El trozo `t`, con sus comodines, puede ser `nombre` (en minúsculas)? -1 si no; si puede, cuántas letras de `nombre` están escritas.
@@ -201,13 +202,18 @@ function seguir(todos, ctx) {
   ctx.carpetas = nuevas && nuevas.length <= 16 ? nuevas : null;
 }
 
+// `${x##*:}` y `${x%/*}` recortan un valor: su `*` no busca archivos. En `don\'t` la barra escapa la comilla; en PowerShell es una carpeta.
+const piezasCon = (palabra) => new RegExp(String.raw`\$\{\w+(?:[#%^,]|\/|:\d)[^{}'"\n]*\}|\$'(?:\\.|[^'\\])*'|'(?:[^']|'')*'|"(?:\\.|[^"\\])*"|\\[ \t'"]|${palabra}|[\n;&|()<>]|[=]|[ \t\r]+`, "gs");
+const PIEZAS = piezasCon(String.raw`(?:[^\s'";&|()<>=\\]|\\\\|\\(?![\\ \t'"]))+`);
+const PIEZAS_PS = piezasCon(String.raw`[^\s'";&|()<>=]+`);
+
 /**
  * Separa comandos y conserva los valores entre comillas, sin expandir ni ejecutar nada. `sinBarras` lee la barra (y la comilla invertida)
  * como la terminal: `.secr\etos` es `.secretos`. Va aparte porque en Windows la barra separa carpetas.
  */
 function comandos(texto, ctx, sinBarras = false, vacios = false) {
-  // `${x##*:}` y `${x%/*}` recortan un valor: su `*` no busca archivos.
-  const piezas = /\$\{\w+(?:[#%^,]|\/|:\d)[^{}'"\n]*\}|\$'(?:\\.|[^'\\])*'|'(?:[^']|'')*'|"(?:\\.|[^"\\])*"|\\[ \t'"]|[^\s'";&|()<>=]+|[\n;&|()<>]|[=]|[ \t\r]+/gs;
+  texto = sinComentarios(texto, ctx.powershell);
+  const piezas = ctx.powershell ? PIEZAS_PS : PIEZAS;
   const grupos = [[]];
   let palabra = "";
   let hayPalabra = false;
@@ -218,11 +224,9 @@ function comandos(texto, ctx, sinBarras = false, vacios = false) {
     hayPalabra = false;
   };
   for (const pieza of texto.matchAll(piezas)) {
-    if (pieza.index !== fin) {
-      ctx.cortado = true;
-      break;
-    }
-    fin += pieza[0].length;
+    // Una comilla que no cierra: se saltea y se sigue, para no perder de vista lo que viene después.
+    if (pieza.index !== fin) ctx.cortado = true;
+    fin = pieza.index + pieza[0].length;
     const t = pieza[0];
     if (/^[\n;&|()]$/.test(t)) {
       guardar();
@@ -244,14 +248,15 @@ function comandos(texto, ctx, sinBarras = false, vacios = false) {
       else palabra += marcar(sinBarras ? t.replace(/[\\\x60](?=.)/g, "") : t);
     }
   }
-  if (!ctx.cortado) guardar();
+  if (fin !== texto.length) ctx.cortado = true;
+  guardar();
   return vacios ? grupos : grupos.filter((g) => g.length > 0);
 }
 
-/** El comando separado, con las carpetas donde puede estar parado cada pedazo (null: no se sabe). `cortado`: no se pudo leer hasta el final. */
-export function separar(texto, cwd, env) {
+/** El comando separado, con las carpetas donde puede estar parado cada pedazo (null: no se sabe). `cortado`: quedó una comilla sin cerrar. */
+export function separar(texto, cwd, env, powershell = false) {
   if (sinReglas) throw new Error(sinReglas);
-  const ctx = { ...contexto(cwd, env.HOME || env.USERPROFILE || homedir()), lugares: [] };
+  const ctx = { ...contexto(cwd, env.HOME || env.USERPROFILE || homedir(), false, powershell), lugares: [] };
   const args = comandos(texto, ctx, false, true);
   const grupos = args.map((a, i) => ({ args: a, carpetas: i < ctx.lugares.length ? ctx.lugares[i] : ctx.carpetas })).filter((g) => g.args.length > 0);
   return Object.assign(grupos, { cortado: !!ctx.cortado });
@@ -439,6 +444,8 @@ function lecturaDeSecreto(motor, comando, cwd, ctx, sinBarras = false, nivel = 0
   const nombra = (t) => esSecreto(motor, t, cwd, casa) || [...t.matchAll(/\$\{?(\w+)/g)].some((m) => variables.has(m[1]));
   const lector = (a) => coincide(motor, "secretos", "lector", binario(a.replace(/^[$`]+/, "")));
   const otroComando = (c) => nivel < 3 && lecturaDeSecreto(motor, c, cwd, ctx, sinBarras, nivel + 1);
+  // Las comillas del cuerpo de un heredoc no son del comando: se mira también sin él, y aparte lo que corre una terminal.
+  if (comando.includes("<<") && loQueCorre(comando).some((c) => c !== comando && otroComando(c))) return true;
   for (const args of grupos) {
     const [programa = "", ...resto] = args;
     const bin = binario(programa);
@@ -489,7 +496,7 @@ function guardiaSecretos(motor, herramienta, entrada, cwd, env, siempre = false)
   const rutas = [entrada.file_path, entrada.path, entrada.glob, herramienta === "Glob" ? entrada.pattern : ""]
     .filter((r) => typeof r === "string" && r);
   const niega = rutas.some((r) => esSecreto(motor, r, cwd, casa)) ||
-    (typeof entrada.command === "string" && [false, true].some((sinBarras) => lecturaDeSecreto(motor, entrada.command, cwd, contexto(cwd, casa, siempre), sinBarras)));
+    (typeof entrada.command === "string" && [false, true].some((sinBarras) => lecturaDeSecreto(motor, entrada.command, cwd, contexto(cwd, casa, siempre, herramienta === "PowerShell"), sinBarras)));
   return niega ? mensaje(motor, "secretos") : null;
 }
 
@@ -660,10 +667,11 @@ function evaluarGuardias(motor, doc, env) {
   // Escrita en el comando, una marca se confunde con las de `marcar`: `~/.secr{etos,\ue004y}` pasaría por un nombre cualquiera.
   if (typeof entrada.command === "string" && MARCA.test(entrada.command)) return `el comando tiene ${MARCA_ESCRITA}.`;
   const esShell = herramienta === "Bash" || herramienta === "PowerShell";
-  const ctx = contexto(cwd, env.HOME || env.USERPROFILE || homedir());
-  // Un renglón cortado con \ (o con ` en PowerShell) es un solo comando.
-  const corte = herramienta === "PowerShell" ? /\x60\r?\n/g : /\\\r?\n/g;
-  const comando = typeof entrada.command === "string" ? entrada.command.replace(corte, " ") : "";
+  const powershell = herramienta === "PowerShell";
+  const ctx = contexto(cwd, env.HOME || env.USERPROFILE || homedir(), false, powershell);
+  // Un renglón cortado con \ (o con ` en PowerShell) es un solo comando; el de un comentario, no.
+  const corte = powershell ? /\x60\r?\n/g : /\\\r?\n/g;
+  const comando = typeof entrada.command === "string" ? sinComentarios(entrada.command, powershell).replace(corte, " ") : "";
   const grupos = comandos(comando, ctx);
 
   const privado = revisarPrivado(herramienta, entrada, cwd, env);
@@ -672,7 +680,7 @@ function evaluarGuardias(motor, doc, env) {
   const secreto = guardiaSecretos(motor, herramienta, entrada, cwd, env);
   if (secreto) return secreto;
 
-  const ajuste = ajusteQueCambia(herramienta, { ...entrada, command: comando }, cwd, env, (t, casa) => separar(t, cwd, { ...env, HOME: casa }));
+  const ajuste = ajusteQueCambia(herramienta, { ...entrada, command: comando }, cwd, env, (t, casa, ps) => separar(t, cwd, { ...env, HOME: casa }, ps));
   if (ajuste) return mensaje(motor, "ajustes", { que: aLaVista(ajuste, env) });
 
   if (tocaSenuelo(motor, herramienta, entrada, cwd, env, grupos)) return mensaje(motor, "senuelo");
@@ -695,7 +703,7 @@ function evaluarGuardias(motor, doc, env) {
   // El cuerpo de un heredoc que escribe un archivo es texto: un renglón `git add .` ahí no corre.
   let cortado = "";
   for (const trozo of esShell ? (herramienta === "Bash" ? loQueCorre(comando) : [comando]) : []) {
-    const suCtx = trozo === comando ? ctx : contexto(cwd, ctx.casa);
+    const suCtx = trozo === comando ? ctx : contexto(cwd, ctx.casa, false, powershell);
     for (const grupo of trozo === comando ? grupos : comandos(trozo, suCtx)) {
       const args = argumentosDeGit(grupo);
       // En PowerShell no hay heredocs: si igual vino uno en un mensaje, lo que sigue es texto y no opciones.

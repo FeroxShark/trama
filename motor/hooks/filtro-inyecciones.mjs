@@ -63,14 +63,14 @@ function duenoDelRepo(ruta) {
 }
 
 /** ¿El comando corre algo que baja de la red, y no sólo lo nombra (`rg curl src`)? Si no se puede leer entero, sí. */
-async function bajaAlgo(comando, cwd) {
+async function bajaAlgo(comando, cwd, powershell) {
   if (!RED_LEE.test(comando)) return false;
   try {
     const { separar } = await import("./guardias-worker.mjs");
     const nombre = (p) => path.win32.basename(p).toLowerCase().replace(/\.(?:exe|cmd)$/, "");
     const esRed = (args, i) => BAJA.test(nombre(args[i])) || (nombre(args[i]) === "gh" && BAJA_GH.test(args.slice(i + 1).join(" ")));
     const corre = (texto, nivel) => {
-      const grupos = separar(texto, cwd, process.env);
+      const grupos = separar(texto, cwd, process.env, powershell);
       return grupos.cortado || grupos.some(({ args }) => {
         if (nivel < 3 && args.some((a) => [...a.matchAll(/\$\(([^()]*)\)|\x60([^\x60]*)\x60/g)].some((m) => corre(m[1] ?? m[2], nivel + 1)))) return true;
         // En PowerShell, `$r = Invoke-RestMethod …`.
@@ -92,7 +92,7 @@ async function origen(nombre, entrada, cwd) {
   if (nombre === "WebFetch" || nombre === "WebSearch") return "web";
   if (nombre.startsWith("mcp__")) return nombre.startsWith("mcp__trama__") ? "" : nombre.split("__")[1] || "mcp";
   if (nombre === "Bash" || nombre === "PowerShell") {
-    if (typeof entrada?.command !== "string" || !(await bajaAlgo(entrada.command, typeof cwd === "string" && cwd ? cwd : process.cwd()))) return "";
+    if (typeof entrada?.command !== "string" || !(await bajaAlgo(entrada.command, typeof cwd === "string" && cwd ? cwd : process.cwd(), nombre === "PowerShell"))) return "";
     const sitios = [...entrada.command.matchAll(URL)].map((m) => m[1]);
     return sitios.length && sitios.every((s) => DE_ACA.test(s)) ? "" : "web";
   }
