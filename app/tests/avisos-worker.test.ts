@@ -345,7 +345,20 @@ test("compactarResultado: con el chequeo en rojo lo dice primero, antes que la i
     const t = compactarResultado(`RESULTADO: ${largo}\nverificado por pa: FALLA rc 1 · ${largo}\nVERIFICACION: ${largo}\nDECISION: ${largo}\nSIGUE: ${largo}${extra}`);
     assert.ok(t.texto.startsWith("EN ROJO, ") && t.recortado && t.texto.length <= TOPE_RESUMEN, `pesa ${t.texto.length}`);
   }
-  assert.ok(!compactarResultado("RESULTADO: ok\nverificado por pa: no lo pude repetir (falta un programa)\nDECISION: nada").texto.includes("EN ROJO"));
+  assert.ok(!compactarResultado("RESULTADO: ok\nverificado por pa: no se pudo comprobar (falta un programa)\nDECISION: nada").texto.includes("EN ROJO"));
+});
+
+test("compactarResultado: lo que pa vio que no cierra va en su renglón, después del rojo, sin pasarse del tope; sin bloque, se dice", () => {
+  const rev = "revisado por pa: falta SIGUE · tocó y no nombra: a.ts";
+  assert.equal(compactarResultado(`RESULTADO: listo.\nverificado por pa: ok (rc 0)\n${rev}\nmás.\nDECISION: nada`).texto, `${rev}\nRESULTADO: listo.\nverificado por pa: ok (rc 0)\nmás.\nDECISION: nada`);
+  const largo = "palabra ".repeat(400);
+  for (const extra of ["", `\nHALLAZGO: ${largo}\nFALTA: ${largo}`]) {
+    const r = compactarResultado(`RESULTADO: ${largo}\nverificado por pa: FALLA rc 1 · ${largo}\nrevisado por pa: ${largo}\nVERIFICACION: ${largo}\nDECISION: ${largo}\nSIGUE: ${largo}${extra}`);
+    const l = r.texto.split("\n");
+    assert.ok(l[0]!.startsWith("EN ROJO, ") && l.some((x) => x.startsWith("revisado por pa: ")) && r.recortado && r.texto.length <= TOPE_RESUMEN, `pesa ${r.texto.length}`);
+    assert.ok(l.every((x) => x.length > 20), "ninguna parte queda vacía");
+  }
+  assert.deepEqual(resultadoEnAviso("hice cosas, sin bloque"), { resumen: "revisado por pa: falta el bloque RESULTADO", recortado: true });
 });
 
 test("compactarResultado: con FALTA arranca con «Frenó: le faltó información», FALTA primero y HALLAZGO después", () => {

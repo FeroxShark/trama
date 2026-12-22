@@ -146,7 +146,7 @@ test("el líder de la rama es el de cualquiera de sus corridas: un --actualizar 
 
 const ROJO = "la prueba que pedía el encargo sigue fallando";
 
-test("verificacion: en rojo la rama no entra y dice por qué; en verde, ausente o «no lo pude repetir» entra como siempre", () => {
+test("verificacion: en rojo la rama no entra y dice por qué; en verde, ausente o «no se pudo comprobar» entra como siempre", () => {
   assert.equal(motivoNoSeguro(h({ verificacion: "rojo" }), undefined, ctx), ROJO);
   assert.equal(motivoAlTerminar(h({ verificacion: "rojo" }), undefined, ctx), ROJO);
   assert.deepEqual(seguras([h({ verificacion: "rojo" })], ctx), []);

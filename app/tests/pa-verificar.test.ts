@@ -1,6 +1,7 @@
-// Lo que pa hace con la verificación de un worker: la repite en la carpeta que corresponde, distingue «no lo pude repetir» de «falla» y, si da
+// Lo que pa hace con la verificación de un worker: la repite en la carpeta que corresponde, distingue «no se pudo comprobar» de «falla» y, si da
 // rojo de verdad, se lo devuelve una sola vez, con cualquier motor. Todo en carpetas temporales y con un worker de mentira.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,7 +10,8 @@ import { cmdEstado } from "../electron/cli/pa/async.ts";
 import { conDevolucion } from "../electron/cli/pa/devolver.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { lanzarClaude, type Corrida, type Lanzamiento, type OpcionesLanzar } from "../electron/cli/pa/lanzar.ts";
-import { avisoVerificacion, carpetaDelComando, comandoDelBrief, motivoPropio, repetirVerificacion } from "../electron/cli/pa/verificar.ts";
+import { cotejarArchivos, partesQueFaltan, sinSalidaPegada } from "../electron/cli/pa/revisar-resultado.ts";
+import { avisoVerificacion, carpetaDelComando, comandoDelBrief, motivoPropio, repetirVerificacion, verificarBrief } from "../electron/cli/pa/verificar.ts";
 import { plataformaActual } from "../electron/rutas.ts";
 
 const NODE = `"${process.execPath}"`;
@@ -65,17 +67,17 @@ test("«npm run x desde app/» sin comillas: la carpeta no pasa como argumento",
   assert.equal(comandoDelBrief('Cómo verificar: git log --grep="algo desde x"'), 'git log --grep="algo desde x"');
 });
 
-test("«no lo pude repetir» cuando el motivo es de pa o del entorno; «FALLA» sólo si el chequeo dio mal", async (t) => {
+test("«no se pudo comprobar» cuando el motivo es de pa o del entorno; «FALLA» sólo si el chequeo dio mal", async (t) => {
   const s = sandbox(t);
   s.escribir("lento.mjs", "setInterval(() => {}, 1000);");
   s.escribir("rojo.mjs", 'console.log("✖ suma (3.1ms)"); process.exit(1);');
   const aviso = async (cmd: string, resultado = "VERIFICACION: ninguna", env = {}) =>
     avisoVerificacion(await repetirVerificacion({ ...s.pa, env: { ...s.pa.env, ...env } }, `Cómo verificar: ${cmd}`, s.wt, resultado, ""), resultado);
-  assert.match(await aviso("npm run check:changed"), /^verificado por pa: no lo pude repetir \(no encontré el script «check:changed»\)$/);
-  assert.match(await aviso(`${NODE} lento.mjs`.replace(NODE, `./falta-esto`)), /no lo pude repetir \(no encontré el archivo/);
+  assert.match(await aviso("npm run check:changed"), /^verificado por pa: no se pudo comprobar \(no encontré el script «check:changed»\)$/);
+  assert.match(await aviso(`${NODE} lento.mjs`.replace(NODE, `./falta-esto`)), /no se pudo comprobar \(no encontré el archivo/);
   assert.match(await aviso("git no-existe-ese-comando"), /^verificado por pa: FALLA rc 1 /);
   assert.match(await aviso(`${NODE} rojo.mjs`, `VERIFICACION: node rojo.mjs\n✖ suma (12ms)\nDECISION: nada`), /^verificado por pa: FALLA rc 1 · coincide con VERIFICACION\n    │ ✖ suma/, "lo que tardó no cuenta para comparar");
-  assert.match(await aviso(`${NODE} lento.mjs`, undefined, { PA_VERIFICAR_TOPE_S: "0.3" }), /no lo pude repetir \(pasó el tope de 0 s\)$/);
+  assert.match(await aviso(`${NODE} lento.mjs`, undefined, { PA_VERIFICAR_TOPE_S: "0.3" }), /no se pudo comprobar \(pasó el tope de 0 s\)$/);
   for (const [rc, salida, re] of [
     [254, "npm error code ENOENT\nnpm error enoent Could not read package.json: Error: ENOENT", /package\.json/],
     [1, 'npm error Missing script: "x"', /no existe el script «x»/],
@@ -83,6 +85,75 @@ test("«no lo pude repetir» cuando el motivo es de pa o del entorno; «FALLA» 
     [124, "", /se venció el tiempo/],
     [1, "1 fail", /^$/],
   ] as const) assert.match(motivoPropio(rc, salida), re, String(rc));
+});
+
+test("los dos casos reales del 22/12: «desde `app/`, …» corre en app/ y da ok (antes, en la raíz: FALLA rc 254)", async (t) => {
+  const s = sandbox(t);
+  s.escribir("ok.mjs", 'console.log("check:changed: verde");');
+  s.paquete("app", { "check:changed": "node ../ok.mjs" });
+  s.paquete("windows", { test: "x" });
+  const casos = [
+    ["Cómo verificar: desde `app/`, `npm run check:changed` en segundo plano y esperalo (con la máquina cargada roza los 10 minutos). Si da un solo rojo, arreglalo.", "VERIFICACION: desde `app/`, `npm run check:changed`; después `npx vite build`:\n```\ncheck:changed: verde\n```"],
+    ["Cómo verificar: desde `app/`, los pasos de `npm run check:changed` por separado y a la vez (los dos `tsc`, `node scripts/test.mjs` completo).", "VERIFICACION: después del último rebase, a la vez y desde `app/`: los dos `tsc --noEmit`:\n```\ncheck:changed: verde\n```"],
+  ] as const;
+  for (const [brief, resultado] of casos) {
+    const v = await repetirVerificacion(s.pa, brief, s.wt, resultado, "");
+    assert.deepEqual([v?.cmd, v?.cwd], ["npm run check:changed", path.join(s.wt, "app")]);
+    assert.equal(avisoVerificacion(v, resultado), "verificado por pa: ok (rc 0) · coincide con VERIFICACION");
+  }
+  const falta = await repetirVerificacion(s.pa, "Cómo verificar: `cd no-esta && npm test`", s.wt, "", "");
+  assert.equal(avisoVerificacion(falta, ""), "verificado por pa: no se pudo comprobar (no existe la carpeta del comando)");
+});
+
+// ---------------------------------------------------------------- el bloque, revisado
+
+const bloque = (archivos: string, verificacion = "npm test\n# pass 3") => `RESULTADO: listo.\nARCHIVOS: ${archivos}\nVERIFICACION: ${verificacion}\nDECISION: nada\nSIGUE: nada\nFRENÓ: nada`;
+
+test("revisar: qué partes faltan y si VERIFICACION no pega salida", () => {
+  assert.deepEqual(partesQueFaltan(bloque("a")), []);
+  assert.deepEqual(partesQueFaltan("**RESULTADO:** x\nARCHIVOS (2 commits): a\n- DECISIÓN: nada"), ["VERIFICACION", "SIGUE", "FRENÓ"]);
+  for (const [v, sin] of [
+    ["`npm test`", true],
+    ["desde app/, `npm test`\n```\n$ npm test\n```", true],
+    ["`npm test`\n```\n# pass 3\n```", false],
+    ["\n```\n# pass 3\n```", false],
+    ["`npm test` → `# pass 3`", false],
+    ["ninguna, no hay nada que correr", false],
+  ] as const) assert.equal(sinSalidaPegada(bloque("a", v)), sin, v);
+});
+
+test("revisar: ARCHIVOS contra lo que tocó la rama, sin avisar de más con las listas como las escriben", () => {
+  const t = { rama: ["app/src/barra/X.tsx", "app/src/i18n/es.ts", "app/tests/x-largo.test.ts", "docs/reglas/a.md"], corrida: ["app/src/barra/X.tsx", "app/src/i18n/es.ts", "app/tests/x-largo.test.ts"] };
+  const de = (a: string) => cotejarArchivos(bloque(a), t, "/r/wt");
+  const nada = { sobran: [], faltan: [] };
+  assert.deepEqual(de("`app/src/barra/X.tsx`, `app/src/i18n/es.ts`, `app/tests/x-largo.test.ts`"), nada);
+  assert.deepEqual(de("\n- En `app/src/`: `barra/X.tsx` (nuevo), `i18n/{es,otro}.ts`\n- En `app/tests/`: `x-largo`"), { sobran: ["i18n/otro.ts"], faltan: [] });
+  assert.deepEqual(de("app/src/barra/X.tsx, app/src/i18n/es.ts y app/tests/"), nada, "una carpeta sola cubre lo que tiene");
+  assert.deepEqual(de("/r/wt/app/src/barra/X.tsx:12, `es.ts`, `x-*.test.ts`, docs/reglas/a.md"), nada, "lo de una corrida anterior se puede nombrar");
+  assert.deepEqual(de("`app/src/barra/X.tsx`, `app/src/inventado.ts`"), { sobran: ["app/src/inventado.ts"], faltan: ["app/src/i18n/es.ts", "app/tests/x-largo.test.ts"] });
+  assert.deepEqual(de("los principales: `X.tsx`"), nada, "la lista dice que no está entera");
+  assert.deepEqual(de("`X.tsx`, `es.ts`, `x-largo.test.ts`\n- Capturas y `medir.mjs` en `~/.cache/x/`\n- No toqué `lanzar.ts`"), nada);
+  assert.deepEqual(de("ninguno").faltan, t.corrida);
+});
+
+test("revisar: sale en el cierre con lo que dice git; lo traído de otra rama no se reclama y, si todo cierra, no dice nada", async (t) => {
+  const s = sandbox(t);
+  const git = (dir: string, fecha: string, ...a: string[]) =>
+    execFileSync("git", ["-C", dir, "-c", "user.name=x", "-c", "user.email=x@x", "-c", "commit.gpgsign=false", ...a], { env: { ...process.env, GIT_AUTHOR_DATE: fecha }, stdio: "pipe" });
+  const repo = path.join(s.raiz, "repo");
+  mkdirSync(repo);
+  git(repo, "2026-12-01T00:00:00Z", "init", "-q", "-b", "main");
+  git(repo, "2026-12-01T00:00:00Z", "commit", "-q", "--allow-empty", "-m", "base");
+  rmSync(s.wt, { recursive: true });
+  git(repo, "2026-12-01T00:00:00Z", "worktree", "add", "-q", "-b", "rama", s.wt);
+  const commit = (rel: string, fecha: string) => (s.escribir(rel, rel), git(s.wt, fecha, "add", rel), git(s.wt, fecha, "commit", "-q", "-m", rel));
+  commit("traido.ts", "2026-12-02T00:00:00Z");
+  commit("src/ñandú.ts", "2026-12-24T00:00:00Z");
+  commit("src/b.ts", "2026-12-24T00:00:00Z");
+  const pa = { ...s.pa, env: { ...s.pa.env, PA_CORRIDA: "20261222-000000-1" } } as Pa;
+  const aviso = (r: string) => verificarBrief(pa, "Objetivo: x", s.wt, r, "");
+  assert.equal(await aviso(bloque("src/ñandú.ts, src/b.ts")), "sin comando verificable");
+  assert.equal(await aviso(bloque("src/b.ts, src/no.ts", "npm test").replace("\nSIGUE: nada", "")), "sin comando verificable\nrevisado por pa: falta SIGUE · VERIFICACION sin salida pegada · nombra y la rama no tocó: src/no.ts · tocó y no nombra: src/ñandú.ts");
 });
 
 // ---------------------------------------------------------------- devolverlo una vez
@@ -161,7 +232,7 @@ test("no gasta otra vuelta: verde, lectura, sin comando, no repetible, sin turno
   const casos: [string, Partial<Corrida>, () => Record<string, unknown>, RegExp][] = [
     ["lectura", { leer: true, usaWorktree: false }, nada, /sin comando verificable/],
     ["sin comando", { tareaJefe: "Objetivo: x" }, nada, /sin comando verificable/],
-    ["no repetible", { tareaJefe: "Cómo verificar: npm run no-esta" }, nada, /no lo pude repetir/],
+    ["no repetible", { tareaJefe: "Cómo verificar: npm run no-esta" }, nada, /no se pudo comprobar/],
     ["sin turnos", { maxTurns: "22" }, nada, /FALLA rc 1 · no se lo devolví: no le quedan turnos/],
     ["falta información", {}, () => ({ result: `${BLOQUE}\nFALTA: la clave del servidor` }), /FALLA rc 1 · no se lo devolví: frenó por falta de información/],
   ];

@@ -81,7 +81,7 @@ export function lideresPorRama(hilos: readonly HiloSeguro[]): Map<string, string
 
 /**
  * Las ramas con la prueba del encargo fallando (`verificacion=rojo`, cli/pa/devolver.ts). Manda el último veredicto: un verde posterior la
- * saca. Una corrida sin veredicto (ausente, «no lo pude repetir») no dice nada: ni pone un rojo ni tapa el de antes (un `--actualizar` no
+ * saca. Una corrida sin veredicto (ausente, «no se pudo comprobar») no dice nada: ni pone un rojo ni tapa el de antes (un `--actualizar` no
  * trae prueba que repetir). Un rojo que alguien integró igual a mano ya está resuelto.
  */
 export function ramasEnRojo(hilos: readonly HiloSeguro[]): Set<string> {

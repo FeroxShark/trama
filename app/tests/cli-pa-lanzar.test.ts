@@ -125,13 +125,13 @@ test("el aviso de la verificación del worktree queda en la salida y en el resul
   const cmd = `"${process.execPath}" verificar.mjs`;
   const tarea = `Objetivo: probar\nCómo verificar: ${cmd}`;
   const c = corrida(raiz, { rutaTrabajo: trabajo, usaWorktree: true, async: true, tarea, tareaJefe: tarea });
-  const verificacion = `VERIFICACION: ${cmd}\nsalida del worktree\nDECISION: nada`;
+  const verificacion = `VERIFICACION: ${cmd}\nsalida del worktree\nDECISION: nada\nSIGUE: nada\nFRENÓ: nada`;
   let salida = "";
   pa.io.out = (s) => { salida += s; };
   const opciones = {
     senalesProceso: false,
     ejecutar: async (l: ReturnType<typeof armarLanzamiento>) => {
-      writeFileSync(l.out, JSON.stringify({ result: `RESULTADO: hecho\n${verificacion}` }));
+      writeFileSync(l.out, JSON.stringify({ result: `RESULTADO: hecho\nARCHIVOS: ninguno\n${verificacion}` }));
       return 0;
     },
   };
@@ -142,7 +142,7 @@ test("el aviso de la verificación del worktree queda en la salida y en el resul
   const archivo = /^salida=(.+)$/m.exec(listo)![1]!;
   assert.match(listo, /^rc=0$/m);
   assert.equal(JSON.parse(readFileSync(archivo, "utf8")).result,
-    `RESULTADO: hecho\n${aviso}\n    │ salida del worktree\n${verificacion}`);
+    `RESULTADO: hecho\n${aviso}\n    │ salida del worktree\nARCHIVOS: ninguno\n${verificacion}`);
 
   salida = "";
   pa.env.PA_INTENTO_OBJETIVO = "1";

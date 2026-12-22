@@ -1,6 +1,6 @@
 // Repetir la verificación de una corrida: el comando sale de «Cómo verificar» del brief (nunca del texto del worker), la carpeta de lo que
 // dice su VERIFICACION («desde `app/`»), y el aviso «verificado por pa: …» va al RESULTADO. Tres finales: ok, FALLA (rojo de verdad) y
-// «no lo pude repetir» (no existe el script, falta un programa, se venció el tiempo): eso no es una falla del worker.
+// «no se pudo comprobar» (no existe el script, falta un programa, se venció el tiempo): eso no es una falla del worker.
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -11,6 +11,7 @@ import type { Pa } from "./entorno.ts";
 import { VAR_CORRIDA } from "./procesos-corrida.ts";
 import { aislarEnv } from "./ramas.ts";
 import { verificacionDe, verificadoDe } from "./resultado-lanzar.ts";
+import { revisarResultado } from "./revisar-resultado.ts";
 
 /** Cuántas líneas de la salida del verificador se le pasan al worker (y van al RESULTADO). */
 export const LINEAS_VERIFICADOR = 80;
@@ -213,7 +214,7 @@ export function motivoPropio(rc: number, salida: string): string {
   if (/^npm (?:error|ERR!).*(?:enoent.*package\.json|package\.json.*ENOENT)/im.test(cola)) return "no hay un package.json en esa carpeta";
   const falta = /^npm (?:error|ERR!) Missing script: "?([^"\n]+?)"?$/im.exec(cola);
   if (falta) return `no existe el script «${falta[1]}»`;
-  if (/^\S*sh: .*\bcd: /m.test(cola)) return "no existe la carpeta del comando";
+  if (/^\S*sh: .*\bcd: |^(?:The system cannot find the path specified|El sistema no puede encontrar la ruta especificada)\.?\s*$/im.test(cola)) return "no existe la carpeta del comando";
   if (/code: 'MODULE_NOT_FOUND',\s*requireStack: \[\]/.test(cola)) return "no existe el archivo que corre";
   if (rc === 126 || rc === 127 || rc === 9009 || /is not recognized as an internal or external command|no se reconoce como un comando/i.test(cola)) {
     const linea = cola.split("\n").reverse().find((l) => /not found|no encontrad|not recognized|no se reconoce|denied|denegado/i.test(l));
@@ -262,7 +263,7 @@ export function avisoVerificacion(verificado: Verificado | null, resultado: stri
   if (!verificado) return "sin comando verificable";
   const { rc, salida, noRepetible, nota } = verificado;
   const dicho = nota ? ` · ${nota}` : "";
-  if (noRepetible) return `verificado por pa: no lo pude repetir (${noRepetible.replace(/\s+/g, " ")})${dicho}`;
+  if (noRepetible) return `verificado por pa: no se pudo comprobar (${noRepetible.replace(/\s+/g, " ")})${dicho}`;
   const lineas = (s: string) => s.split(/\r?\n/).map(comparable).filter(Boolean);
   const reales = lineas(salida);
   const evidencia = verificadoDe(resultado) ? lineas(verificacionDe(resultado)).filter((l) => !l.startsWith("```")).slice(1) : [];
@@ -282,13 +283,15 @@ export function avisoVerificacion(verificado: Verificado | null, resultado: stri
 const hechas = new Map<string, Verificado | null>();
 export const anotarVerificacion = (ts: string, v: Verificado | null): void => void hechas.set(ts, v);
 
-/** El aviso del cierre de una corrida: con lo que ya se repitió, o repitiéndolo ahora. */
+/** El aviso del cierre de una corrida: con lo que ya se repitió, o repitiéndolo ahora; y, si hay algo que decir, lo que no cierra del bloque. */
 export async function verificarBrief(pa: Pa, brief: string, cwd: string, resultado: string, guardia: string): Promise<string> {
   const ts = pa.env[VAR_CORRIDA] ?? "";
+  // Antes de repetir nada: el comando puede dejar archivos en el worktree.
+  const revisado = await revisarResultado(pa, cwd, resultado);
+  let v: Verificado | null;
   if (ts && hechas.has(ts)) {
-    const v = hechas.get(ts)!;
+    v = hechas.get(ts)!;
     hechas.delete(ts);
-    return avisoVerificacion(v, resultado);
-  }
-  return avisoVerificacion(await repetirVerificacion(pa, brief, cwd, resultado, guardia), resultado);
+  } else v = await repetirVerificacion(pa, brief, cwd, resultado, guardia);
+  return [avisoVerificacion(v, resultado), revisado].filter(Boolean).join("\n");
 }

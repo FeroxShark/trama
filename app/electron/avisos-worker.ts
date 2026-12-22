@@ -500,6 +500,10 @@ const RENGLON_ROJO = /^(verificado por pa: FALLA [^\n]*)((?:\n {4}│ [^\n]*)*)\
 /** Lo que ocupa ese renglón en el resumen, y de qué partes sale (la suma sigue dentro de `TOPE_RESUMEN`). */
 const TOPE_ROJO = 240;
 const LUGAR_ROJO: Readonly<Record<string, number>> = { RESULTADO: 141, VERIFICACION: 100 };
+/** El renglón que `pa` agrega cuando el bloque no cierra: partes que faltan, sin salida pegada, archivos que no coinciden (cli/pa/revisar-resultado.ts). */
+const RENGLON_REVISADO = /^revisado por pa: [^\n]*\n?/m;
+const TOPE_REVISADO = 180;
+const LUGAR_REVISADO: Readonly<Record<string, number>> = { RESULTADO: 131, VERIFICACION: 50 };
 /** Cualquier encabezado del bloque del worker (`RESULTADO:`, `ARCHIVOS:`, `FRENÓ:`…): corta la parte anterior. */
 const ENCABEZADO = /^\s*\**(RESULTADO|ARCHIVOS|VERIFICACI[OÓ]N|DECISI[OÓ]N|SIGUE|FREN[OÓ]|HALLAZGO|FALTA|PROBAR|PREGUNTA|MOTIVO|CONTEXTO|OPCI[OÓ]N|DEFECTO)\**:\**[ \t]*/;
 
@@ -507,7 +511,7 @@ const ENCABEZADO = /^\s*\**(RESULTADO|ARCHIVOS|VERIFICACI[OÓ]N|DECISI[OÓ]N|SIG
  * El bloque que dejó un worker (`result` de su `.json`) en poco: RESULTADO, VERIFICACION, DECISION y SIGUE, cada uno con su tope
  * (juntos, `TOPE_RESUMEN`); lo que se pasa se corta con «…» y `recortado` lo dice. Sin bloque RESULTADO: vacío. Si trae FALTA o
  * HALLAZGO (no «nada»), van primero (FALTA antes), y con FALTA el resumen arranca con `FRENO_FALTA`. Si `pa` repitió el chequeo y dio
- * rojo, eso va antes que todo (`EN_ROJO`).
+ * rojo, eso va antes que todo (`EN_ROJO`). Lo que `pa` vio que no cierra en el bloque («revisado por pa: …») va en su renglón, antes de las partes.
  */
 export function compactarResultado(result: string): { texto: string; recortado: boolean } {
   const partes = new Map<string, string[]>();
@@ -515,6 +519,8 @@ export function compactarResultado(result: string): { texto: string; recortado: 
   let limpio = result.replace(/\x1b\[[0-9;]*m/g, "");
   const rojo = RENGLON_ROJO.exec(limpio);
   if (rojo) limpio = limpio.slice(0, rojo.index) + limpio.slice(rojo.index + rojo[0].length);
+  const revisado = RENGLON_REVISADO.exec(limpio);
+  if (revisado) limpio = limpio.slice(0, revisado.index) + limpio.slice(revisado.index + revisado[0].length);
   for (let linea of limpio.split("\n")) {
     const m = linea.match(ENCABEZADO);
     if (m) {
@@ -541,16 +547,24 @@ export function compactarResultado(result: string): { texto: string; recortado: 
     if (dicho.length > TOPE_ROJO) recortado = true;
     lineas.unshift(dicho.length > TOPE_ROJO ? dicho.slice(0, TOPE_ROJO - 1).trimEnd() + "…" : dicho);
   }
+  if (revisado) {
+    const dicho = revisado[0].trim();
+    if (dicho.length > TOPE_REVISADO) recortado = true;
+    lineas.push(dicho.length > TOPE_REVISADO ? dicho.slice(0, TOPE_REVISADO - 1).trimEnd() + "…" : dicho);
+  }
   for (const [nombre, tope] of conAvisos ? PARTES_CON_AVISOS : PARTES_RESUMEN) {
     const cuerpo = cuerpoDe(nombre);
     if (!cuerpo || ((nombre === "SIGUE" || nombre === "FALTA" || nombre === "HALLAZGO") && !vale(nombre))) continue;
     const encabezado = `${nombre}: `;
-    const lugar = tope - encabezado.length - (rojo ? (LUGAR_ROJO[nombre] ?? 0) : 0);
+    const lugar = tope - encabezado.length - (rojo ? (LUGAR_ROJO[nombre] ?? 0) : 0) - (revisado ? (LUGAR_REVISADO[nombre] ?? 0) : 0);
     if (cuerpo.length > lugar) recortado = true;
     lineas.push(encabezado + (cuerpo.length > lugar ? cuerpo.slice(0, lugar - 1).trimEnd() + "…" : cuerpo));
   }
   return { texto: lineas.join("\n"), recortado };
 }
+
+/** Lo que dice el aviso de un worker que terminó sin el bloque del contrato. */
+export const SIN_BLOQUE = "revisado por pa: falta el bloque RESULTADO";
 
 type ResultadoEnAviso = Pick<AvisoWorker, "resumen" | "recortado" | "decision" | "decisionLider" | "decisionTexto">;
 
@@ -560,7 +574,9 @@ type ResultadoEnAviso = Pick<AvisoWorker, "resumen" | "recortado" | "decision" |
  */
 export function resultadoEnAviso(raw: string): ResultadoEnAviso {
   if (!raw) return {};
-  const r = compactarResultado(raw);
+  const compacto = compactarResultado(raw);
+  // Sin bloque no hay nada para resumir, pero el líder tiene que saberlo (y de dónde leer lo que dejó: `recortado`).
+  const r = compacto.texto ? compacto : { texto: SIN_BLOQUE, recortado: true };
   const dl = decisionParaLiderDe(raw);
   return {
     ...(r.texto ? { resumen: r.texto, ...(r.recortado ? { recortado: true } : {}) } : {}),
@@ -605,13 +621,14 @@ const seguirEnRemoto = (a: Pick<AvisoWorker, "id" | "proyecto" | "maquina">) =>
 /** Las líneas de más de un aviso `fin` con resultado: su integración y su resultado compacto, con sangría (así no se confunden con la línea del worker). */
 function detalleDe(a: AvisoWorker, sangria: string, yaExplicado?: AvisoWorker): string[] {
   const extra: string[] = [];
-  const resumen = a.resumen ? a.resumen.split("\n") : [];
+  const sinBloque = a.resumen === SIN_BLOQUE && !!a.maquina; // el de otra máquina lo dice con su propia línea, más abajo
+  const resumen = a.resumen && !sinBloque ? a.resumen.split("\n") : [];
   if (resumen[0]?.startsWith(EN_ROJO)) extra.push(resumen.shift()!); // lo primero que lee el líder, antes que «integrada sola»
   if (a.integracion) extra.push(`Integración: ${a.integracion}`);
   extra.push(...resumen);
   // De otra máquina no hay nada acá para revisar: sin resumen, se dice igual de dónde leerlo.
-  if (a.tipo === "fin" && a.maquina && !a.resumen) extra.push(`(sin bloque RESULTADO; lo que dejó: ${resultadoEntero(a)})`);
-  if (a.resumen && a.recortado) extra.push(`(recortado; entero: ${resultadoEntero(a)})`);
+  if (a.tipo === "fin" && a.maquina && (!a.resumen || sinBloque)) extra.push(`(sin bloque RESULTADO; lo que dejó: ${resultadoEntero(a)})`);
+  if (a.resumen && !sinBloque && a.recortado) extra.push(`(recortado; entero: ${resultadoEntero(a)})`);
   // Una lectura no se integra: lo que dice el líder (`bien`) es lo único que le dice al reparto si rindió.
   if (a.leer && a.tipo === "fin") extra.push(`¿Sirvió? \`pa --bien ${a.id} si|no|parcial\``);
   // Frenó por falta de información: lo resuelve el líder que lo lanzó, no el dueño (no entra al tablero: `faltaParaLider`, ganchos.ts).
