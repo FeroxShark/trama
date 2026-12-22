@@ -39,6 +39,13 @@
   .hoja-cel[data-con-caja] .hoja-c {
     bottom: calc(var(--hoja-piso, 0px) + var(--esp-2));
   }
+  /* Debajo de una pregunta o un permiso, la caja y la píldora se apagan: asomaban por los bordes de la hoja. */
+  .hilo .caja-zona {
+    transition: opacity 0.16s ease-out;
+  }
+  .hilo:has(> .hoja-cel[data-abierta]:not([data-con-caja])) .caja-zona {
+    opacity: 0;
+  }
   /* Con movimiento reducido no se desliza: se funde. */
   .hoja-cel[data-fundida] :is(.hoja-c, .hoja-velo) {
     opacity: 0 !important;
@@ -173,7 +180,7 @@
     background: none;
     box-shadow: none;
   }
-  .hoja-pedido :is(.tp-q, .pide-t) {
+  .hoja-pedido .pide :is(.tp-q, .pide-t):is(h3, p, div, span) {
     display: block;
     color: var(--texto-1);
     font-size: var(--cifra-3);
@@ -182,7 +189,7 @@
     line-height: 1.25;
     text-wrap: balance;
   }
-  .hoja-pedido .tp-q[data-larga] {
+  .hoja-pedido .pide h3.tp-q[data-larga] {
     font-size: var(--letra-8);
     text-wrap: pretty;
   }
@@ -275,6 +282,7 @@
     width: 100%;
     height: auto;
     min-height: 3rem;
+    justify-content: center;
     border-radius: 1.5rem;
     font-size: var(--letra-7);
     font-weight: 600;
@@ -495,6 +503,12 @@
     font-weight: 700;
     line-height: 1.25rem;
     text-align: center;
+  }
+  .app .hilo > .migas:has(.cab-lider) .ruta b {
+    font-size: var(--letra-7);
+  }
+  .app .hilo > .migas:has(.cab-lider) .ruta-sub {
+    font-size: var(--letra-6);
   }
   .app .hilo > .migas:has(.cab-lider) .cab-mas {
     margin-left: 0;

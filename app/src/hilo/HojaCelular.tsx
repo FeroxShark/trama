@@ -82,7 +82,8 @@ export function HojaCelular(p: Props) {
   const velo = useRef<HTMLDivElement>(null);
   const [casa, setCasa] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => setCasa(marca.current?.closest<HTMLElement>(".hilo") ?? null), []);
-  const abierta = p.abierta && useALaVista(casa);
+  const alaVista = useALaVista(casa);
+  const abierta = p.abierta && alaVista;
   const [montada, setMontada] = useState(false);
   if (abierta && !montada) setMontada(true);
   // Al bajar sigue mostrando lo último: vaciarla en el camino se vería como un salto.
