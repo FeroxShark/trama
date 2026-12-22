@@ -14,7 +14,7 @@ import { t, type ClaveSola } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { Boton } from "../ui/componentes";
-import "./repasar.css";
+import "./repaso-vista.css";
 
 /** Cuánto queda a la vista «Deshacer» (con el puntero o el foco encima, espera). */
 const DESHACER_MS = 8000;
@@ -137,8 +137,13 @@ export function Repasar({ datos, ideas }: { datos: Tablero; ideas: Item[] }) {
     <section className="rp" aria-label={t("rp.tab")}>
       <header className="rp-cab">
         <div className="rp-cab-t">
-          <h2 className="rp-h">{enTiradas ? t("rp.tiradasT") : t(ideas.length === 1 ? "rp.queda1" : "rp.quedanN", { n: ideas.length })}</h2>
-          <p className="rp-sub">{t(enTiradas ? "rp.tiradasQue" : "rp.que")}</p>
+          {/* Sin nada para repasar lo dice el estado vacío, no un «Quedan 0». */}
+          {enTiradas || ideas.length ? (
+            <>
+              <h2 className="rp-h">{enTiradas ? t("rp.tiradasT") : t(ideas.length === 1 ? "rp.queda1" : "rp.quedanN", { n: ideas.length })}</h2>
+              <p className="rp-sub">{t(enTiradas ? "rp.tiradasQue" : "rp.que")}</p>
+            </>
+          ) : null}
         </div>
         {enTiradas ? (
           <Boton className="rp-cambia" onClick={() => setEnTiradas(false)}>
