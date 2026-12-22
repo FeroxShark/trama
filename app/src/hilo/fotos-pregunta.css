@@ -112,7 +112,7 @@
   flex: 1 1 calc(100% - 2rem);
 }
 .fp-op > .pq-op > .pd-def {
-  margin-inline-start: calc(var(--esp-4) + var(--esp-2));
+  margin-inline-start: calc(0.75rem + var(--esp-2)); /* la marca y su hueco */
 }
 .fp-op > .fp-marco + :is(.tp-op, .pq-op) {
   border-top: 1px solid var(--contorno-isla);
@@ -153,7 +153,8 @@
 .tp-mensaje:has(:is(.fp-unica, .fp-op)) {
   width: 100%;
 }
-.tp-mensaje .tp-cuerpo[data-con-opciones]:has(:is(.fp-unica, .fp-op)) {
+/* Clases repetidas: le tiene que ganar a la regla en fila de tarjeta-pregunta.css (en fila, el grupo medido por su ancho queda en cero). */
+.tp-mensaje.tp-mensaje .tp-cuerpo.tp-cuerpo[data-con-opciones]:has(:is(.fp-unica, .fp-op)) {
   flex-direction: column;
   flex-wrap: nowrap;
   align-items: stretch;
