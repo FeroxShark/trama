@@ -9,7 +9,7 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { cpuOcupada, pcCargada } from "../electron/cli/pa/carga.ts";
-import { cmdComprimir, type Resultado } from "../electron/cli/pa/comprimir.ts";
+import { cmdComprimir, cmdDescomprimir, type Resultado } from "../electron/cli/pa/comprimir.ts";
 import { idCorrida } from "../electron/cli/pa/corridas.ts";
 import { prologo } from "../electron/cli/pa/entorno.ts";
 import { cmdHilo } from "../electron/cli/pa/hilo.ts";
@@ -624,6 +624,42 @@ test("comprimir: no sale de projects/ por una carpeta que es un enlace", async (
   symlinkSync(afuera, x.carpeta, process.platform === "win32" ? "junction" : "dir");
   assert.equal((await x.comprimir()).archivos, 0);
   assert.deepEqual(readdirSync(afuera), [path.basename(w.f)]);
+});
+
+// ---------------------------------------------------------------- la vuelta atrás
+
+test("pa --descomprimir: --todo o una (por corrida o por sesión) quedan como estaban, y no se borra nada por viejo", async () => {
+  const x = escenario();
+  const ws = ["a", "b", "c"].map((s) => x.worker(`sesion-${s}`));
+  const antes = ws.map((w) => ({ datos: readFileSync(w.f), ms: statSync(w.f).mtimeMs }));
+  assert.equal((await x.comprimir()).archivos, 3);
+  // aunque pase mucho, la pasada no borra ningún comprimido
+  assert.equal((await x.comprimir(["--si", "--json"], () => Date.now() + 5000 * DIA)).archivos, 0);
+  assert.equal(readdirSync(x.carpeta).length, 3);
+  x.salida();
+  assert.equal(await cmdDescomprimir(x.pa, [ws[0]!.id]), 0);
+  assert.equal(await cmdDescomprimir(x.pa, ["sesion-b"]), 0);
+  assert.deepEqual(readdirSync(x.carpeta).sort(), ["sesion-a.jsonl", "sesion-b.jsonl", "sesion-c.jsonl.zst"]);
+  assert.equal(await cmdDescomprimir(x.pa, ["--todo"]), 0);
+  assert.match(x.salida(), /1 conversación\(es\) como estaban[^]*Comprimir conversaciones/);
+  assert.deepEqual(readdirSync(x.carpeta).sort(), ["sesion-a.jsonl", "sesion-b.jsonl", "sesion-c.jsonl"]);
+  ws.forEach((w, i) => {
+    assert.deepEqual(readFileSync(w.f), antes[i]!.datos);
+    assert.ok(Math.abs(statSync(w.f).mtimeMs - antes[i]!.ms) < 1);
+  });
+  // sin nada para hacer, mal pedido, o una que no está
+  assert.equal(await cmdDescomprimir(x.pa, ["--todo"]), 0);
+  assert.equal(await cmdDescomprimir(x.pa, ["sesion-a"]), 0);
+  assert.match(x.salida(), /no hay ninguna[^]*no está comprimida/);
+  assert.equal(await cmdDescomprimir(x.pa, ["no-esta"]), 1);
+  for (const mal of [[], ["--si"], ["../x"], ["a", "b"]]) assert.equal(await cmdDescomprimir(x.pa, mal), 2);
+  // una rota: lo dice, queda, y las demás salen
+  await x.comprimir();
+  const z = comprimidoDe(ws[0]!.f);
+  writeFileSync(z, readFileSync(z).subarray(0, 200));
+  assert.equal(await cmdDescomprimir(x.pa, ["--todo"]), 1);
+  assert.match(x.errores(), /sesion-a\.jsonl: .*El comprimido quedó como estaba/);
+  assert.deepEqual(readdirSync(x.carpeta).sort(), ["sesion-a.jsonl.zst", "sesion-b.jsonl", "sesion-c.jsonl"]);
 });
 
 // ---------------------------------------------------------------- de fondo

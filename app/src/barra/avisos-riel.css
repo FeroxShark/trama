@@ -55,6 +55,19 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+/* Un aviso que se contesta ahí mismo (AvisoLimpieza.tsx): el texto entero y sus dos botones, sin globito. */
+.riel-avisos .avl {
+  padding: var(--esp-1) var(--esp-4) var(--esp-1-5);
+}
+.avl .avc-n {
+  margin: 0;
+  color: var(--texto);
+  text-wrap: pretty;
+}
+.avl .avc-a {
+  justify-content: flex-start;
+  margin-top: var(--esp-1-5);
+}
 .avc-ya {
   flex: none;
   min-height: 1.5rem;

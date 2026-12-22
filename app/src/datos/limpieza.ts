@@ -2,7 +2,7 @@
 // lo que se quitaría y quitarlo. Del main o, en bench y capturas, de fixtures.
 import { MODO } from "../modo";
 import { main, mensaje } from "../puente";
-import { CONFIG_LIMPIEZA_DEFAULT, type ConfigLimpieza, type PlanLimpieza, type UltimaLimpieza, type UltimaTarea } from "../../electron/limpieza-pa";
+import { CONFIG_LIMPIEZA_DEFAULT, configLimpieza, type ConfigLimpieza, type PlanLimpieza, type UltimaLimpieza, type UltimaTarea } from "../../electron/limpieza-pa";
 
 export { CONFIG_LIMPIEZA_DEFAULT };
 export type { ConfigLimpieza, PlanLimpieza, UltimaLimpieza, UltimaTarea };
@@ -36,7 +36,8 @@ const planFalso = (dias: number, aplicado: boolean): PlanLimpieza => ({
   bytes: 5.4 * GB,
 });
 
-let guardadoFalso: ConfigLimpieza = { ...CONFIG_LIMPIEZA_DEFAULT };
+// En las capturas ya está contestado, salvo en la del aviso (`HILOS_VARIANTE=aviso-limpieza`).
+let guardadoFalso: ConfigLimpieza = MODO.variante?.includes("aviso-limpieza") ? { ...CONFIG_LIMPIEZA_DEFAULT } : { ...CONFIG_LIMPIEZA_DEFAULT, auto: true, comprimir: true, contestado: true };
 const fija: FuenteLimpieza = {
   async config() {
     const t = Date.now() - 26 * 3600_000;
@@ -44,7 +45,7 @@ const fija: FuenteLimpieza = {
   },
   async guardar(cambio) {
     await espera(100);
-    guardadoFalso = { ...guardadoFalso, ...cambio };
+    guardadoFalso = configLimpieza(guardadoFalso, cambio);
     return { ...guardadoFalso };
   },
   async ver(dias) {
@@ -77,4 +78,17 @@ const conMain = (m: NonNullable<typeof main>): FuenteLimpieza => ({
   },
 });
 
-export const fuenteLimpieza: FuenteLimpieza = MODO.fixtures || !main ? fija : conMain(main);
+const cruda: FuenteLimpieza = MODO.fixtures || !main ? fija : conMain(main);
+
+const oyentes = new Set<(c: ConfigLimpieza) => void>();
+/** Avisa cuando la config cambia: se elige en Ajustes, en Ramas y en el aviso de la barra, y los tres dicen lo mismo. Devuelve cómo soltarse. */
+export const alCambiarLimpieza = (f: (c: ConfigLimpieza) => void): (() => void) => (oyentes.add(f), () => void oyentes.delete(f));
+
+export const fuenteLimpieza: FuenteLimpieza = {
+  ...cruda,
+  async guardar(cambio) {
+    const c = await cruda.guardar(cambio);
+    for (const f of oyentes) f(c);
+    return c;
+  },
+};

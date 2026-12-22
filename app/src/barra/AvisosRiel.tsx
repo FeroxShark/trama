@@ -6,6 +6,7 @@ import { memo, useCallback, useEffect, useRef, useState, type RefObject } from "
 import { MODO } from "../modo";
 import { soloCierra } from "../toque-afuera";
 import { AvisoClaude } from "./AvisoClaude";
+import { AvisoLimpieza } from "./AvisoLimpieza";
 import { AvisoNovedades } from "./AvisoNovedades";
 import { AvisoPath } from "./AvisoPath";
 import { AvisoProgramados } from "./AvisoProgramados";
@@ -37,6 +38,7 @@ export const AvisosRiel = memo(function AvisosRiel({ trama }: { trama: boolean }
         <AvisoWorkers />
         <AvisoProgramados />
         <AvisoVuelta />
+        <AvisoLimpieza />
         <AvisoPath />
         <AvisoSetup />
       </div>

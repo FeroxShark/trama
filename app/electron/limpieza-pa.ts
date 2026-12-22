@@ -1,7 +1,8 @@
 // La limpieza de worktrees y ramas viejos de `pa` (`pa --limpiar`, motor/bin/pa y electron/cli/pa/limpiar.ts) vista desde la app:
-// Ajustes > Proyectos muestra qué se quitaría (`--ver --json`), pide confirmación y lo aplica (`--si`). Además corre sola una vez por semana, de
+// Ajustes > Proyectos muestra qué se quitaría (`--ver --json`), pide confirmación y lo aplica (`--si`). Además, si la persona dijo que sí, corre sola una vez por semana, de
 // fondo y sin la PC cargada (`--fondo`): lo mismo que el botón y, aparte, comprimir las conversaciones viejas de los workers (`pa --comprimir`,
-// cli/pa/comprimir.ts). Cada cosa tiene su interruptor y queda anotado cómo le fue. Node puro: `pa` entra por `correr`, así se prueba con uno falso.
+// cli/pa/comprimir.ts). Hasta que conteste el aviso de la barra (barra/AvisoLimpieza.tsx) no
+// corre nada. Cada cosa tiene su interruptor y queda anotado cómo le fue. Node puro: `pa` entra por `correr`, así se prueba con uno falso.
 // Lo seguro lo decide `pa` (puestos libres, sin trabajo sin integrar, ramas ya enteras en main); acá sólo se piden los días.
 import { errorT } from "./errores.ts";
 
@@ -11,10 +12,10 @@ export const LIMPIEZA_DIAS_MAX = 365;
 
 /**
  * Lo que el usuario deja dicho: si la pasada semanal limpia worktrees y ramas (`auto`, desde cuántos `dias` de antigüedad) y si comprime las
- * conversaciones de los workers (`comprimir`). Las dos vienen prendidas: sólo tocan lo que `pa` ya considera seguro.
+ * conversaciones de los workers (`comprimir`). `contestado`: ya dijo que sí o que no; mientras sea falso no corre ninguna de las dos.
  */
-export type ConfigLimpieza = { auto: boolean; dias: number; comprimir: boolean };
-export const CONFIG_LIMPIEZA_DEFAULT: ConfigLimpieza = { auto: true, dias: LIMPIEZA_DIAS_DEFAULT, comprimir: true };
+export type ConfigLimpieza = { auto: boolean; dias: number; comprimir: boolean; contestado: boolean };
+export const CONFIG_LIMPIEZA_DEFAULT: ConfigLimpieza = { auto: false, dias: LIMPIEZA_DIAS_DEFAULT, comprimir: false, contestado: false };
 
 export type BuildViejo = { puesto: string; dir: string; bytes: number };
 export type WorktreeViejo = { puesto: string; dias: number; bytes: number };
@@ -37,14 +38,25 @@ export function diasLimpieza(x: unknown): number | null {
   return typeof n === "number" && Number.isInteger(n) && n >= LIMPIEZA_DIAS_MIN && n <= LIMPIEZA_DIAS_MAX ? n : null;
 }
 
-/** La config que se guarda a partir de lo que mande la página: lo que no vale se ignora (queda lo que había). */
+/** La config que se guarda a partir de lo que mande la página: lo que no vale se ignora (queda lo que había). Elegir una de las dos es contestar. */
 export function configLimpieza(actual: ConfigLimpieza, cambio: unknown): ConfigLimpieza {
   const c = (cambio && typeof cambio === "object" ? cambio : {}) as { auto?: unknown; dias?: unknown; comprimir?: unknown };
   return {
     auto: typeof c.auto === "boolean" ? c.auto : actual.auto,
     dias: diasLimpieza(c.dias) ?? actual.dias,
     comprimir: typeof c.comprimir === "boolean" ? c.comprimir : actual.comprimir,
+    contestado: actual.contestado || typeof c.auto === "boolean" || typeof c.comprimir === "boolean",
   };
+}
+
+/**
+ * Lo que quedó guardado en las preferencias. Lo de una versión que todavía no preguntaba (sin `contestado`): quien tenía la limpieza apagada ya
+ * dijo que no, y vale para las dos cosas; a quien la tenía prendida se le pregunta, porque ahora además comprime.
+ */
+export function limpiezaGuardada(j: unknown): ConfigLimpieza {
+  const c = configLimpieza(CONFIG_LIMPIEZA_DEFAULT, j);
+  const dicho = (j as { contestado?: unknown } | null)?.contestado;
+  return typeof dicho === "boolean" ? { ...c, contestado: dicho } : { ...c, comprimir: false, contestado: !c.auto };
 }
 
 const lista = <T>(x: unknown, ok: (f: Record<string, unknown>) => T | null): T[] =>
@@ -103,6 +115,8 @@ export type UltimaTarea = {
   bytes: number;
   /** La PC se cargó en el medio: sigue en la próxima vuelta, sin esperar una semana. */
   aMedias?: true;
+  /** Cuántas no se pudieron hacer; quedaron como estaban. */
+  fallos?: number;
   /** Falló, con lo que dijo `pa`. Se reintenta al día siguiente. */
   error?: string;
 };
@@ -126,25 +140,26 @@ export function ultimaDe(texto: string | null): UltimaLimpieza {
   for (const k of ["worktrees", "comprimir"] as const) {
     const x = j?.[k] as Record<string, unknown> | undefined;
     if (!x || typeof x !== "object" || num(x.t) === null) continue;
-    r[k] = { t: x.t as number, n: num(x.n) ?? 0, bytes: num(x.bytes) ?? 0, ...(x.aMedias === true ? { aMedias: true as const } : null), ...(txt(x.error) ? { error: x.error as string } : null) };
+    r[k] = { t: x.t as number, n: num(x.n) ?? 0, bytes: num(x.bytes) ?? 0, ...(x.aMedias === true ? { aMedias: true as const } : null), ...(num(x.fallos) ? { fallos: x.fallos as number } : null), ...(txt(x.error) ? { error: x.error as string } : null) };
   }
   return r;
 }
 
-/** Lo que dice `pa --comprimir --json`: cuántos comprimió y cuánto liberó. */
-function comprimidoDe(salida: string): { n: number; bytes: number; cortado: boolean } {
+type Hecho = { n: number; bytes: number; cortado: boolean; fallos?: number };
+/** Lo que dice `pa --comprimir --json`: cuántos comprimió, cuánto liberó y cuántos no pudo. */
+function comprimidoDe(salida: string): Hecho {
   const j = JSON.parse(salida.trim().split("\n").pop() ?? "") as Record<string, unknown>;
   if (num(j?.archivos) === null) throw errorT("main.limpiezaSalida");
-  return { n: j.archivos as number, bytes: Math.max(0, (num(j.antes) ?? 0) - (num(j.despues) ?? 0)), cortado: j.cortado === "carga" };
+  return { n: j.archivos as number, bytes: Math.max(0, (num(j.antes) ?? 0) - (num(j.despues) ?? 0)), cortado: j.cortado === "carga", fallos: num(j.fallos) ?? 0 };
 }
-function limpiadoDe(salida: string): { n: number; bytes: number; cortado: boolean } {
+function limpiadoDe(salida: string): Hecho {
   const p = planDe(salida);
   const cortado = (JSON.parse(salida.trim().split("\n").pop() ?? "") as { cortado?: unknown }).cortado === "carga";
   return { n: p.builds.length + p.worktrees.length + p.ramas.length, bytes: p.bytes, cortado };
 }
 
 /**
- * Una vuelta del reloj: corre cada tarea prendida a la que le toque, de a una, y anota cómo le fue. Con la PC cargada `pa` no hace nada y se
+ * Una vuelta del reloj: si la persona todavía no contestó el aviso, nada. Si no, corre cada tarea prendida a la que le toque, de a una, y anota cómo le fue. Con la PC cargada `pa` no hace nada y se
  * vuelve a probar en la próxima vuelta. Nunca rechaza por una tarea que falla.
  */
 export async function pasadaSemanal(d: {
@@ -157,7 +172,8 @@ export async function pasadaSemanal(d: {
   const ahora = d.ahora ?? Date.now;
   const cfg = await d.config();
   let u = ultimaDe(await d.leer());
-  const tarea = async (k: keyof UltimaLimpieza, prendida: boolean, args: string[], leer: typeof limpiadoDe) => {
+  if (!cfg.contestado) return u;
+  const tarea = async (k: keyof UltimaLimpieza, prendida: boolean, args: string[], leer: (salida: string) => Hecho) => {
     const antes = u[k];
     if (!prendida || !leToca(antes, ahora())) return;
     let queda: UltimaTarea;
@@ -167,7 +183,7 @@ export async function pasadaSemanal(d: {
       const x = leer(r.out);
       if (x.cortado && !x.n) return; // no llegó a hacer nada
       const suma = antes?.aMedias ? antes : { n: 0, bytes: 0 };
-      queda = { t: ahora(), n: suma.n + x.n, bytes: suma.bytes + x.bytes, ...(x.cortado ? { aMedias: true as const } : null) };
+      queda = { t: ahora(), n: suma.n + x.n, bytes: suma.bytes + x.bytes, ...(x.cortado ? { aMedias: true as const } : null), ...(x.fallos ? { fallos: x.fallos } : null) };
     } catch (e) {
       queda = { t: ahora(), n: 0, bytes: 0, error: (e instanceof Error ? e.message : String(e)).slice(0, 300) };
     }

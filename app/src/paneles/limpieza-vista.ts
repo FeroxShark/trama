@@ -28,5 +28,5 @@ export function textoUltima(u: UltimaTarea | undefined, que: "lmp.nCosas" | "lmp
   const c = cuando(u.t / 1000);
   if (u.error) return t("lmp.ultimaFallo", { cuando: c, e: u.error });
   const hizo = u.n ? t("lmp.ultimaHizo", { cuando: c, n: t(que, { n: u.n }), tam: tamano(u.bytes, coma) }) : t("lmp.ultimaNada", { cuando: c });
-  return u.aMedias ? `${hizo} ${t("lmp.ultimaAMedias")}` : hizo;
+  return [hizo, u.fallos ? t("lmp.ultimaFallos", { n: u.fallos }) : "", u.aMedias ? t("lmp.ultimaAMedias") : ""].filter(Boolean).join(" ");
 }

@@ -5,16 +5,17 @@
 //  · su sesión figura en un `<proyecto>/<id>.sid` de `pa` y no es de un líder de Trama (`lideres.json`) ni está abierta en un proceso;
 //  · todas las corridas de esa sesión son de hace más de N días, ninguna viva ni en cola, y ninguna con una rama sin integrar;
 //  · el archivo no se tocó en N días (ni se restauró en el último) y nadie siguió la conversación después de la última corrida.
+// Lo comprimido no vence: acá no se borra nunca un `.zst`. `pa --descomprimir [--todo|<id>]` los devuelve como estaban.
 // Sin --si sólo muestra. `--fondo`: prioridad mínima, y con la PC cargada no arranca (o para donde está y sigue la próxima).
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { estadoHilos, registroProyectos } from "../../rutas.ts";
-import { comprimirTranscript, comprimidoDe, esTemporal, limpiarTemporal, quietoDesde, SUFIJO_APARTADO, SUFIJO_ZST, terminarApartado } from "../../transcript-zst.ts";
+import { apartadoDe, comprimirTranscript, comprimidoDe, esTemporal, estadoTranscriptSync, hayTranscriptSync, limpiarTemporal, nombresTranscript, quietoDesde, restaurarTranscript, SUFIJO_APARTADO, SUFIJO_ZST, terminarApartado } from "../../transcript-zst.ts";
 import { git } from "../base/git.ts";
 import { tomar } from "../base/lock.ts";
 import { resolverProyecto } from "../proyecto-ruta.ts";
 import { pcCargada } from "./carga.ts";
-import { carpetasDeProyecto, corridaEnCola, kill0, leerCampo, listar, nombreRegistry, runningVivo } from "./corridas.ts";
+import { carpetasDeProyecto, corridaEnCola, kill0, leerCampo, listar, nombreRegistry, proyectoDeId, runningVivo } from "./corridas.ts";
 import type { Pa } from "./entorno.ts";
 import { numfmtIec } from "./limpiar.ts";
 import { irAlFondo } from "./prioridad.ts";
@@ -357,4 +358,67 @@ async function pasada(pa: Pa, op: { aplicar: boolean; dias: number; fondo: boole
       }
     }
   }
+}
+
+/** `pa --descomprimir [--todo|<id>]`: devuelve los `.jsonl` como estaban. El id es el de la corrida o el de la sesión. */
+export async function cmdDescomprimir(pa: Pa, args: string[]): Promise<number> {
+  const { io } = pa;
+  const [que = ""] = args;
+  if (args.length !== 1 || (que !== "--todo" && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(que))) {
+    io.err("uso: pa --descomprimir [--todo|<id>]   (el id de la corrida o el de la sesión)\n");
+    return 2;
+  }
+  const todo = que === "--todo";
+  let sid = que;
+  const slug = todo ? "" : proyectoDeId(pa.state, que);
+  try {
+    if (slug) sid = readFileSync(path.join(pa.state, slug, `${que}.sid`), "utf8").trim() || que;
+  } catch {
+    /* sin `.sid`: se prueba como id de sesión */
+  }
+  const cand = await tomar(path.join(pa.lockdir, "@comprimir"), { plat: pa.plat, env: pa.env });
+  if (!cand) {
+    io.err("pa --descomprimir: hay una pasada de compresión corriendo; probá cuando termine.\n");
+    return 75;
+  }
+  let n = 0;
+  let bytes = 0;
+  let conFechaDeHoy = 0;
+  let fallos = 0;
+  let entero = false;
+  try {
+    for (const dir of carpetasDeTranscripts(carpetaProyectosClaude(pa))) {
+      for (const nombre of todo ? nombresTranscript(listar(dir)) : [`${sid}.jsonl`]) {
+        const f = path.join(dir, nombre);
+        if (!existsSync(comprimidoDe(f)) && !existsSync(apartadoDe(f))) {
+          entero ||= hayTranscriptSync(f);
+          continue;
+        }
+        try {
+          const antes = estadoTranscriptSync(f);
+          await restaurarTranscript(f);
+          n++;
+          bytes += antes.size;
+          if (mtime(f) - antes.mtimeMs > DIA) conFechaDeHoy++;
+        } catch (e) {
+          fallos++;
+          io.err(`pa --descomprimir: ${nombre}: ${e instanceof Error ? e.message : String(e)}. El comprimido quedó como estaba.\n`);
+        }
+      }
+    }
+  } finally {
+    await cand.liberar();
+  }
+  if (!n && !fallos) {
+    if (!todo && !entero) {
+      io.err(`pa --descomprimir: no encuentro la conversación de '${que}'.\n`);
+      return 1;
+    }
+    io.out(`pa --descomprimir: ${todo ? "no hay ninguna conversación comprimida" : "esa conversación no está comprimida"}.\n`);
+    return 0;
+  }
+  if (n) io.out(`pa --descomprimir: ${n} conversación(es) como estaban (${numfmtIec(bytes)}).\n`);
+  if (conFechaDeHoy) io.out(`    A ${conFechaDeHoy} de más de 20 días les quedó la fecha de hoy: Claude Code borra al arrancar lo que no se tocó en 30.\n`);
+  if (todo && n) io.out("    Para que no se vuelvan a comprimir: Ajustes > Proyectos > «Comprimir conversaciones», Apagada.\n");
+  return fallos ? 1 : 0;
 }

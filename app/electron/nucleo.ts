@@ -2350,7 +2350,7 @@ export function armarNucleo() {
     lanzarRama({ accion: x?.accion, id: x?.id, proyecto: x?.proyecto, modelo: x?.modelo, effort: x?.effort, texto: x?.texto, verificar: x?.verificar }),
   );
   // La orquestación de `pa` (orquestacion.ts): lecciones que piden poda, auditar una rama y la plantilla de AGENTS.md.
-  // La limpieza de worktrees y ramas viejos de `pa` (limpieza-pa.ts): lo que se quitaría, quitarlo, la config y cómo le fue a la pasada semanal.
+  // La limpieza de worktrees y ramas viejos de `pa` (limpieza-pa.ts): lo que se quitaría, quitarlo, la config (con el aviso contestado o no) y cómo le fue a la pasada semanal.
   const ULTIMA_LIMPIEZA = path.join(ESTADO, "limpieza.json");
   const leerUltima = () => readFile(ULTIMA_LIMPIEZA, "utf8").catch(() => null);
   manejar("limpieza:leer", async () => ({ ...(await leerLimpieza()), ultima: ultimaDe(await leerUltima()) }));

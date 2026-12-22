@@ -60,6 +60,8 @@ export interface Globales {
   limpiar: Subcomando;
   /** `pa --comprimir`: los transcripts de workers viejos (comprimir.ts). */
   comprimir: Subcomando;
+  /** `pa --descomprimir`: los devuelve como estaban. */
+  descomprimir: Subcomando;
 }
 
 /** Un proyecto ya resuelto (`fijar_proyecto`): las rutas de estado de `pa <proyecto> …`. */
@@ -351,6 +353,7 @@ const GLOBALES: Record<string, keyof Globales> = {
   "--renombrar": "renombrar",
   "--limpiar": "limpiar",
   "--comprimir": "comprimir",
+  "--descomprimir": "descomprimir",
 };
 /** Los que no reciben argumentos (el bash no hace `shift; cmd "$@"`). */
 const SIN_ARGS = new Set(["--estado", "--traspaso"]);

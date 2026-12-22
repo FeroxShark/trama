@@ -12,6 +12,7 @@ import {
   diasLimpieza,
   hayAlgo,
   leToca,
+  limpiezaGuardada,
   pasadaSemanal,
   planDe,
   programarPasadas,
@@ -34,8 +35,23 @@ const JSON_PA = JSON.stringify({
   bytes: 3055,
 });
 
-test("limpieza: por defecto la pasada semanal está prendida, a los 7 días, y comprime", () => {
-  assert.deepEqual(CONFIG_LIMPIEZA_DEFAULT, { auto: true, dias: 7, comprimir: true });
+test("limpieza: hasta que la persona conteste no hay nada prendido", () => {
+  assert.deepEqual(CONFIG_LIMPIEZA_DEFAULT, { auto: false, dias: 7, comprimir: false, contestado: false });
+});
+
+test("limpieza: elegir una de las dos es contestar; cambiar los días, no", () => {
+  const d = CONFIG_LIMPIEZA_DEFAULT;
+  assert.deepEqual(configLimpieza(d, { auto: true, comprimir: true }), { auto: true, dias: 7, comprimir: true, contestado: true });
+  assert.deepEqual(configLimpieza(d, { auto: false, comprimir: false }), { auto: false, dias: 7, comprimir: false, contestado: true });
+  assert.deepEqual(configLimpieza(d, { comprimir: true }), { auto: false, dias: 7, comprimir: true, contestado: true });
+  assert.deepEqual(configLimpieza(d, { dias: 14 }), { ...d, dias: 14 });
+  assert.deepEqual(configLimpieza(d, { contestado: true }), d, "no se contesta por otro lado");
+});
+
+test("limpieza: lo guardado por una versión que no preguntaba: apagada sigue apagada en las dos cosas; prendida, se pregunta", () => {
+  assert.deepEqual(limpiezaGuardada({ auto: false, dias: 14 }), { auto: false, dias: 14, comprimir: false, contestado: true });
+  assert.deepEqual(limpiezaGuardada({ auto: true, dias: 14 }), { auto: true, dias: 14, comprimir: false, contestado: false });
+  for (const c of [{ auto: true, dias: 3, comprimir: false, contestado: true }, { ...CONFIG_LIMPIEZA_DEFAULT, dias: 30 }]) assert.deepEqual(limpiezaGuardada(JSON.parse(JSON.stringify(c))), c);
 });
 
 test("limpieza: los días valen de 1 a 365, enteros", () => {
@@ -44,10 +60,10 @@ test("limpieza: los días valen de 1 a 365, enteros", () => {
 });
 
 test("limpieza: la config ignora lo que no vale y deja lo que había", () => {
-  const a = { auto: true, dias: 14, comprimir: true };
-  assert.deepEqual(configLimpieza(a, { auto: false }), { auto: false, dias: 14, comprimir: true });
-  assert.deepEqual(configLimpieza(a, { dias: 30 }), { auto: true, dias: 30, comprimir: true });
-  assert.deepEqual(configLimpieza(a, { comprimir: false }), { auto: true, dias: 14, comprimir: false });
+  const a = { auto: true, dias: 14, comprimir: true, contestado: true };
+  assert.deepEqual(configLimpieza(a, { auto: false }), { ...a, auto: false });
+  assert.deepEqual(configLimpieza(a, { dias: 30 }), { ...a, dias: 30 });
+  assert.deepEqual(configLimpieza(a, { comprimir: false }), { ...a, comprimir: false });
   assert.deepEqual(configLimpieza(a, { dias: 0, auto: "si" }), a);
   assert.deepEqual(configLimpieza(a, null), a);
   assert.deepEqual(configLimpieza(a, "x"), a);
@@ -98,7 +114,7 @@ function semanal(cfg: Partial<ConfigLimpieza> = {}) {
     comprimir: { rc: 0, out: JSON.stringify({ archivos: 3, antes: 1000, despues: 200, cortado: "" }), dijo: "" },
     pasar: () =>
       pasadaSemanal({
-        config: async () => ({ ...CONFIG_LIMPIEZA_DEFAULT, ...cfg }),
+        config: async () => ({ auto: true, dias: 7, comprimir: true, contestado: true, ...cfg }),
         correr: async (a) => (pedidos.push(a), a[0] === "--limpiar" ? x.limpiar : x.comprimir),
         leer: async () => x.guardado,
         guardar: async (t) => void (x.guardado = t),
@@ -122,6 +138,25 @@ test("limpieza: corre sola una vez por semana, de fondo, y anota cómo le fue", 
   x.ahora += 1;
   await x.pasar();
   assert.deepEqual(x.cuales(), ["--limpiar", "--comprimir"]);
+});
+
+test("limpieza: sin contestar el aviso no corre nada, ni la primera vez ni las siguientes", async () => {
+  const x = semanal({ contestado: false });
+  for (let i = 0; i < 3; i++) {
+    assert.deepEqual(await x.pasar(), {});
+    x.ahora += SEMANA_MS;
+  }
+  assert.deepEqual([x.cuales(), x.guardado], [[], null]);
+});
+
+test("limpieza: las que no se pudieron comprimir se anotan y se dicen", async () => {
+  cambiarIdioma("es");
+  const x = semanal({ auto: false });
+  x.comprimir = { ...x.comprimir, out: JSON.stringify({ archivos: 3, antes: 1000, despues: 200, cortado: "", fallos: 2 }) };
+  const u = await x.pasar();
+  assert.equal(u.comprimir!.fallos, 2);
+  assert.deepEqual(ultimaDe(x.guardado), u);
+  assert.match(textoUltima(u.comprimir, "lmp.nConvs"), /comprimidas: 3.* No se pudo con 2: quedaron como estaban\.$/);
 });
 
 test("limpieza: cada tarea tiene su interruptor", async () => {

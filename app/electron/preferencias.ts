@@ -11,7 +11,7 @@ import { silencio } from "./log.ts";
 import { esModeloDictado } from "./dictado-modelos.ts";
 import { aplicarOpGuias, normalizarGuias, type EstadoGuias } from "./guias-estado.ts";
 import type { ModoAvisoLider } from "./avisos-worker.ts";
-import { CONFIG_LIMPIEZA_DEFAULT, configLimpieza, type ConfigLimpieza } from "./limpieza-pa.ts";
+import { CONFIG_LIMPIEZA_DEFAULT, configLimpieza, limpiezaGuardada, type ConfigLimpieza } from "./limpieza-pa.ts";
 import { esPrefCache, type PrefCache } from "./cache-pregunta.ts";
 import { CONFIG_SIN_CONTESTAR, configSinContestar, type ConfigSinContestar } from "./sin-contestar.ts";
 import { compararVersiones, versionNormal } from "./novedades-cambios.ts";
@@ -92,7 +92,7 @@ export type Preferencias = {
   novedades?: string;
   /** `guias`: qué guías de pantalla ya se vieron (versión por id) y si están apagadas (src/guia); sin el campo, todas por ver. */
   guias?: EstadoGuias;
-  /** `limpieza`: la limpieza de worktrees y ramas viejos de `pa` (limpieza-pa.ts): la pasada semanal (prendida), los días de antigüedad (7) y si comprime las conversaciones de workers (prendido). */
+  /** `limpieza`: la limpieza de worktrees y ramas viejos de `pa` (limpieza-pa.ts): la pasada semanal, los días de antigüedad (7), si comprime las conversaciones de workers y si la persona ya contestó el aviso (hasta entonces no corre nada). */
   limpieza?: ConfigLimpieza;
   /** `sinContestar`: el aviso al panel del celular de un líder sin contestar (sin-contestar.ts); sin el campo, prendido a los 30 min y sin dirección (no manda nada). */
   sinContestar?: ConfigSinContestar;
@@ -157,7 +157,7 @@ function desde(j: {
   if (typeof j.bienvenida === "boolean") p.bienvenida = j.bienvenida;
   if (versionNormal(j.novedades)) p.novedades = versionNormal(j.novedades)!;
   if (j.guias && typeof j.guias === "object") p.guias = normalizarGuias(j.guias);
-  if (j.limpieza && typeof j.limpieza === "object") p.limpieza = configLimpieza(CONFIG_LIMPIEZA_DEFAULT, j.limpieza);
+  if (j.limpieza && typeof j.limpieza === "object") p.limpieza = limpiezaGuardada(j.limpieza);
   if (j.sinContestar && typeof j.sinContestar === "object") p.sinContestar = configSinContestar(CONFIG_SIN_CONTESTAR, j.sinContestar);
   return p;
 }
@@ -349,7 +349,7 @@ export async function guardarAvisoLider(v: unknown) {
   await guardar(p);
 }
 
-/** La limpieza de `pa` (Ajustes > Proyectos): sin nada guardado, prendida y a los 7 días. */
+/** La limpieza de `pa` (Ajustes > Proyectos): sin nada guardado, apagada, a los 7 días y con el aviso sin contestar. */
 export async function leerLimpieza(): Promise<ConfigLimpieza> {
   return { ...CONFIG_LIMPIEZA_DEFAULT, ...(await leerPreferencias()).limpieza };
 }
@@ -359,7 +359,7 @@ export async function guardarLimpieza(cambio: unknown): Promise<ConfigLimpieza> 
   const p = await leerPreferencias();
   const actual = { ...CONFIG_LIMPIEZA_DEFAULT, ...p.limpieza };
   const nueva = configLimpieza(actual, cambio);
-  if (nueva.auto !== actual.auto || nueva.dias !== actual.dias || nueva.comprimir !== actual.comprimir) {
+  if (nueva.auto !== actual.auto || nueva.dias !== actual.dias || nueva.comprimir !== actual.comprimir || nueva.contestado !== actual.contestado) {
     p.limpieza = nueva;
     await guardar(p);
   }

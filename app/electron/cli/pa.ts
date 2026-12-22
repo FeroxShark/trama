@@ -15,7 +15,7 @@ import { cmdHilos } from "./pa/hilos.ts";
 import { cmdBien, cmdBienAuto } from "./pa/medicion.ts";
 import { cmdLeccion, cmdLecciones, cmdLeccionesPodar } from "./pa/lecciones.ts";
 import { cmdLimpiar } from "./pa/limpiar.ts";
-import { cmdComprimir } from "./pa/comprimir.ts";
+import { cmdComprimir, cmdDescomprimir } from "./pa/comprimir.ts";
 import { cmdParar, matarProyecto } from "./pa/matar.ts";
 import { cmdAgentsMd, cmdUnificarMd } from "./pa/md-proyecto.ts";
 import { lanzarProyecto } from "./pa/orquesta.ts";
@@ -60,6 +60,7 @@ export const deps: Deps = {
     proyectos: (a, pa) => cmdProyectos(pa, a),
     limpiar: (a, pa) => cmdLimpiar(pa, a),
     comprimir: (a, pa) => cmdComprimir(pa, a),
+    descomprimir: (a, pa) => cmdDescomprimir(pa, a),
     bien: (a, pa) => cmdBien(pa, a),
     bienAuto: (_a, pa) => cmdBienAuto(pa),
     rinde: (a, pa) => cmdRinde(pa, a),

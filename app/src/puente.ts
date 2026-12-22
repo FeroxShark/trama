@@ -282,7 +282,7 @@ export type Main = {
     /** Los proyectos con `lecciones.necesita-poda` (electron/orquestacion.ts), sin validar. */
     leccionesPendientes(): Promise<unknown>;
     /** La instrucción de `pa <proy> --lecciones-podar` para que un agente reescriba las lecciones. */
-    /** La limpieza de worktrees y ramas viejos de `pa`: la config, guardarla, lo que se quitaría y quitarlo (limpieza-pa.ts). */
+    /** La limpieza de worktrees y ramas viejos de `pa`: la config (elegir `auto` o `comprimir` contesta el aviso), guardarla, lo que se quitaría y quitarlo (limpieza-pa.ts). */
     limpieza(): Promise<unknown>;
     guardarLimpieza(cambio: { auto?: boolean; dias?: number; comprimir?: boolean }): Promise<unknown>;
     verLimpieza(dias: number): Promise<unknown>;

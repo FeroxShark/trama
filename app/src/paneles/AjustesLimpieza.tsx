@@ -4,7 +4,7 @@
 // Lo seguro lo decide `pa --limpiar`; acá no se arma ninguna ruta ni se borra nada por cuenta propia.
 import { useEffect, useState } from "react";
 import { Check, Trash2, X } from "lucide-react";
-import { CONFIG_LIMPIEZA_DEFAULT, fuenteLimpieza, type ConfigLimpieza, type PlanLimpieza, type UltimaLimpieza } from "../datos/limpieza";
+import { alCambiarLimpieza, CONFIG_LIMPIEZA_DEFAULT, fuenteLimpieza, type ConfigLimpieza, type PlanLimpieza, type UltimaLimpieza } from "../datos/limpieza";
 import { t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { mensaje } from "../puente";
@@ -28,8 +28,10 @@ export function LimpiezaPa() {
       setCfg(c);
       setUltima(u ?? {});
     }, () => {});
+    const soltar = alCambiarLimpieza(setCfg);
     return () => {
       vivo = false;
+      soltar();
     };
   }, []);
 
@@ -68,24 +70,28 @@ export function LimpiezaPa() {
     }
   };
 
+  // Sin contestar el aviso no corre nada, diga lo que diga lo guardado de antes.
+  const auto = cfg.contestado && cfg.auto;
+  const comprimir = cfg.contestado && cfg.comprimir;
   const hay = plan ? cuantas(plan) : 0;
   return (
     <>
       <h2 className="pn-h">{t("lmp.titulo")}</h2>
       <p className="pn-nota">{t("lmp.intro")}</p>
+      {ultima && !cfg.contestado ? <p className="pn-nota" data-limpieza-espera>{t("lmp.espera")}</p> : null}
       <div data-opc="lmp.auto" className="lmp-fila">
         <span className="lmp-etq" id="lmp-auto">{t("lmp.auto")}</span>
         <div className="pn-chips" role="group" aria-labelledby="lmp-auto">
-          <button type="button" className="pn-chip-f" aria-pressed={!cfg.auto} onClick={() => guardar({ auto: false })}>
+          <button type="button" className="pn-chip-f" aria-pressed={!auto} onClick={() => guardar({ auto: false })}>
             {t("lmp.autoNo")}
           </button>
-          <button type="button" className="pn-chip-f" aria-pressed={cfg.auto} onClick={() => guardar({ auto: true })}>
+          <button type="button" className="pn-chip-f" aria-pressed={auto} onClick={() => guardar({ auto: true })}>
             {t("lmp.autoSi")}
           </button>
         </div>
       </div>
       <p className="pn-nota">{t("lmp.autoQue")}</p>
-      {ultima && cfg.auto ? <p className="pn-nota" data-ultima-limpieza="worktrees">{textoUltima(ultima.worktrees, "lmp.nCosas", coma)}</p> : null}
+      {ultima && auto ? <p className="pn-nota" data-ultima-limpieza="worktrees">{textoUltima(ultima.worktrees, "lmp.nCosas", coma)}</p> : null}
       <div data-opc="lmp.dias" className="lmp-fila">
         <span className="lmp-etq" id="lmp-dias">{t("lmp.dias")}</span>
         <div className="pn-chips" role="group" aria-labelledby="lmp-dias">
@@ -99,16 +105,16 @@ export function LimpiezaPa() {
       <div data-opc="lmp.comprimir" className="lmp-fila">
         <span className="lmp-etq" id="lmp-comprimir">{t("lmp.comprimir")}</span>
         <div className="pn-chips" role="group" aria-labelledby="lmp-comprimir">
-          <button type="button" className="pn-chip-f" aria-pressed={!cfg.comprimir} onClick={() => guardar({ comprimir: false })}>
+          <button type="button" className="pn-chip-f" aria-pressed={!comprimir} onClick={() => guardar({ comprimir: false })}>
             {t("lmp.autoNo")}
           </button>
-          <button type="button" className="pn-chip-f" aria-pressed={cfg.comprimir} onClick={() => guardar({ comprimir: true })}>
+          <button type="button" className="pn-chip-f" aria-pressed={comprimir} onClick={() => guardar({ comprimir: true })}>
             {t("lmp.autoSi")}
           </button>
         </div>
       </div>
       <p className="pn-nota">{t("lmp.comprimirQue")}</p>
-      {ultima && cfg.comprimir ? <p className="pn-nota" data-ultima-limpieza="comprimir">{textoUltima(ultima.comprimir, "lmp.nConvs", coma)}</p> : null}
+      {ultima && comprimir ? <p className="pn-nota" data-ultima-limpieza="comprimir">{textoUltima(ultima.comprimir, "lmp.nConvs", coma)}</p> : null}
       <div className="pry-acc">
         <button type="button" className="mini" data-ver-limpieza disabled={fase !== "quieto"} onClick={() => void ver()}>
           <Trash2 size={13} strokeWidth={1.8} aria-hidden="true" />

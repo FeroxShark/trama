@@ -154,9 +154,9 @@ testPosix("la ayuda es la del encabezado de motor/bin/pa (salvo el tope de turno
   const sinFreno = (ls: string[]) => {
     const i = ls.findIndex((l) => l.includes("--no-integrar <id>"));
     const r = i < 0 ? ls : [...ls.slice(0, i), ...ls.slice(i + 4)];
-    // ni `--comprimir` (sólo TS)
+    // ni `--comprimir` y `--descomprimir` (sólo TS)
     const c = r.findIndex((l) => l.includes("pa --comprimir [--ver|--si]"));
-    if (c >= 0) r.splice(c, 3);
+    if (c >= 0) r.splice(c, 4);
     return r.join("\n").replace("74 --integrar se negó: la rama está frenada (--no-integrar) ·\n                   ", "").split("\n");
   };
   // tampoco las líneas de `--integrar --tests` sobre bash/cmd (CTX-60) ni sobre lo que elige correr: el bash congelado no las trae
