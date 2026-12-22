@@ -15,11 +15,14 @@ import contextlib
 import fcntl
 import functools
 import glob
+import hashlib
 import json
 import os
 import re
 import shutil
 import socket
+import stat
+import struct
 import subprocess
 import sys
 import time
@@ -27,6 +30,7 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from datetime import date, datetime, timedelta
 
 COLUMNAS = ["bandeja", "sigue", "en-curso", "espera-dueno", "espera-externo", "ideas", "hecho", "tirado"]
@@ -548,8 +552,331 @@ def tipo_de(it):
 
 
 def publico(it):
-    """El item como sale en JSON (--json y vista.json): con `tipo` siempre. Al archivo no se escribe."""
-    return dict(it, tipo=tipo_de(it))
+    """El item como sale en JSON (--json y vista.json): con `tipo` siempre y la ruta entera de sus fotos. Al archivo no se escribe."""
+    return con_rutas(dict(it, tipo=tipo_de(it)))
+
+
+# ---- las fotos de una pregunta (--imagen, --opcion-imagen): la misma regla que app/electron/cli/tablero-fotos.ts ----
+
+FOTOS = os.path.join(DIR, "imagenes")
+FOTO_ENTRADA_MAX = 20 * 1024 * 1024
+FOTO_COPIA_MAX = 3 * 1024 * 1024
+FOTO_LADO_MAX = 1600
+FOTO_LADO_MIN = 400
+FOTO_PIXELES_MAX = 50_000_000
+# 12-a-1f2e3d4c5b6a.png: el item, la opción (p = la pregunta entera) y la huella del original
+NOMBRE_FOTO = re.compile(r"[0-9]+-[a-z]-[0-9a-f]{12}\.(?:png|jpg|gif|webp|bmp)")
+RE_NOMBRA_FOTO = re.compile(r"[^\s/\\]\.(?:png|jpe?g|webp)(?![A-Za-z0-9_-])", re.I)
+
+
+class ErrorFoto(Exception):
+    pass
+
+
+def foto_tipo(b):
+    """La extensión según los primeros bytes; None si no es una imagen."""
+    if b.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if b.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if b.startswith(b"GIF8"):
+        return "gif"
+    if b.startswith(b"RIFF") and b[8:11] == b"WEB":
+        return "webp"
+    return "bmp" if b.startswith(b"BM") else None
+
+
+def foto_medida(b, tipo):
+    """(ancho, alto) según el encabezado; None si no se entiende."""
+    m = None
+    try:
+        if tipo == "png":
+            m = struct.unpack_from(">II", b, 16)
+        elif tipo == "gif":
+            m = struct.unpack_from("<HH", b, 6)
+        elif tipo == "bmp":
+            if struct.unpack_from("<I", b, 14)[0] == 12:
+                m = struct.unpack_from("<HH", b, 18)
+            else:
+                w, h = struct.unpack_from("<ii", b, 18)
+                m = (w, abs(h))
+        elif tipo == "webp":
+            clase = b[12:16]
+            if clase == b"VP8X" and len(b) >= 30:
+                m = (int.from_bytes(b[24:27], "little") + 1, int.from_bytes(b[27:30], "little") + 1)
+            elif clase == b"VP8L":
+                n = struct.unpack_from("<I", b, 21)[0]
+                m = ((n & 0x3FFF) + 1, ((n >> 14) & 0x3FFF) + 1)
+            elif clase == b"VP8 ":
+                w, h = struct.unpack_from("<HH", b, 26)
+                m = (w & 0x3FFF, h & 0x3FFF)
+        elif tipo == "jpg":
+            i = 2
+            while i < len(b):
+                if b[i] != 0xFF:
+                    return None
+                marca = b[i + 1]
+                if marca == 0xFF:
+                    i += 1
+                    continue
+                if 0xC0 <= marca <= 0xCF and marca not in (0xC4, 0xC8, 0xCC):
+                    h, w = struct.unpack_from(">HH", b, i + 5)
+                    m = (w, h)
+                    break
+                i += 2 + struct.unpack_from(">H", b, i + 2)[0]
+    except (struct.error, IndexError):
+        return None   # se cortó antes del dato
+    return m if m and m[0] > 0 and m[1] > 0 else None
+
+
+def achicar_png(b, lado):
+    """(datos, ancho, alto) de un PNG achicado a `lado` px de lado más largo (promedio por área); None si no se puede leer."""
+    ancho = alto = bits = color = 0
+    paleta = trans = None
+    idat, i = [], 8
+    while i + 8 <= len(b):
+        largo, tipo = struct.unpack_from(">I", b, i)[0], b[i + 4:i + 8]
+        d = b[i + 8:i + 8 + largo]
+        if len(d) < largo:
+            return None
+        if tipo == b"IHDR":
+            if largo < 13 or d[12] != 0:
+                return None
+            ancho, alto, bits, color = struct.unpack_from(">IIBB", d)
+        elif tipo == b"PLTE":
+            paleta = d
+        elif tipo == b"tRNS":
+            trans = d
+        elif tipo == b"IDAT":
+            idat.append(d)
+        elif tipo == b"IEND":
+            break
+        i += 12 + largo
+    canales = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}.get(color)
+    if not ancho or not alto or not canales or bits not in (1, 2, 4, 8, 16) or (bits < 8 and canales > 1) \
+            or (color == 3 and (not paleta or bits == 16)):
+        return None
+    renglon = (ancho * canales * bits + 7) // 8
+    try:
+        crudo = zlib.decompressobj().decompress(b"".join(idat), (renglon + 1) * alto)
+    except zlib.error:
+        return None
+    if len(crudo) < (renglon + 1) * alto:
+        return None
+    escala = min(1, lado / max(ancho, alto))
+    W, H = max(1, int(ancho * escala + 0.5)), max(1, int(alto * escala + 0.5))
+    con_alfa = color in (4, 6) or (color == 3 and trans is not None)
+    paso, byte = max(1, canales * bits >> 3), 2 if bits == 16 else 1
+    tope = (1 << min(bits, 8)) - 1
+    cortes = [X * ancho // W for X in range(W + 1)]
+    tramos = list(zip(cortes, cortes[1:]))
+    previo, filas, y = bytes(renglon), [], 0
+    for Y in range(H):
+        hasta = (Y + 1) * alto // H
+        sumas = [[0] * W for _ in range(4)]
+        n = hasta - y
+        while y < hasta:
+            base = y * (renglon + 1)
+            f = crudo[base]
+            r = bytearray(crudo[base + 1:base + 1 + renglon])
+            if f > 4:
+                return None
+            if f == 1:
+                for i in range(paso, renglon):
+                    r[i] = (r[i] + r[i - paso]) & 255
+            elif f == 2:
+                r = bytearray((x + u) & 255 for x, u in zip(r, previo))
+            elif f == 3:
+                for i in range(renglon):
+                    r[i] = (r[i] + (((r[i - paso] if i >= paso else 0) + previo[i]) >> 1)) & 255
+            elif f == 4:
+                for i in range(renglon):
+                    a, c = (r[i - paso], previo[i - paso]) if i >= paso else (0, 0)
+                    u = previo[i]
+                    pa, pb, pc = abs(u - c), abs(a - c), abs(a + u - 2 * c)
+                    r[i] = (r[i] + (a if pa <= pb and pa <= pc else u if pb <= pc else c)) & 255
+            previo = r
+            y += 1
+            if bits < 8:
+                k = [(r[x * bits >> 3] >> (8 - bits - (x * bits & 7))) & tope for x in range(ancho)]
+            else:
+                k = r[0::paso]
+            A = None
+            if color == 3:
+                cs = [[paleta[v * 3 + c] if v * 3 + c < len(paleta) else 0 for v in k] for c in range(3)]
+                if trans is not None:
+                    A = [trans[v] if v < len(trans) else 255 for v in k]
+            elif canales < 3:
+                g = [v * 255 // tope for v in k] if bits < 8 else k
+                cs = [g, g, g]
+                if canales == 2:
+                    A = r[byte::paso]
+            else:
+                cs = [k, r[byte::paso], r[2 * byte::paso]]
+                if canales == 4:
+                    A = r[3 * byte::paso]
+            if A is not None:
+                cs = [[v * al for v, al in zip(c, A)] for c in cs] + [A]
+            for s, c in zip(sumas, cs):
+                for X, (x0, x1) in enumerate(tramos):
+                    s[X] += sum(c[x0:x1])
+        fila = bytearray()
+        for X, (x0, x1) in enumerate(tramos):
+            area = n * (x1 - x0)
+            total = sumas[3][X] if con_alfa else area
+            fila += bytes(int(sumas[c][X] / total + 0.5) if total else 0 for c in range(3))
+            if con_alfa:
+                fila.append(int(total / area + 0.5))
+        filas.append(bytes(fila))
+    # Cada renglón como la diferencia con el de arriba (filtro 2), que comprime bien una captura.
+    salida, arriba = [], bytes(len(filas[0]))
+    for fila in filas:
+        salida.append(b"\x02" + bytes((x - u) & 255 for x, u in zip(fila, arriba)))
+        arriba = fila
+
+    def trozo(tipo, d):
+        return struct.pack(">I", len(d)) + tipo + d + struct.pack(">I", zlib.crc32(tipo + d))
+    ihdr = struct.pack(">IIBBBBB", W, H, 8, 6 if con_alfa else 2, 0, 0, 0)
+    return b[:8] + trozo(b"IHDR", ihdr) + trozo(b"IDAT", zlib.compress(b"".join(salida), 9)) + trozo(b"IEND", b""), W, H
+
+
+def preparar_foto(ruta):
+    """La foto de `ruta` lista para guardar. ErrorFoto con el motivo si no sirve: nunca sigue un enlace ni un `..`."""
+    r = os.path.join(HOME, ruta[2:]) if ruta.startswith("~/") else ruta
+    if ".." in re.split(r"[\\/]", ruta):
+        raise ErrorFoto(f"la ruta de la foto no puede llevar «..»: {ruta}")
+    try:
+        st = os.lstat(r)
+        if stat.S_ISLNK(st.st_mode):
+            raise ErrorFoto(f"la foto es un enlace; pasá el archivo de verdad: {ruta}")
+        if not stat.S_ISREG(st.st_mode):
+            raise ErrorFoto(f"la foto no es un archivo: {ruta}")
+        if st.st_size > FOTO_ENTRADA_MAX:
+            raise ErrorFoto(f"la foto pesa más de {FOTO_ENTRADA_MAX >> 20} MB: {ruta}")
+        with open(r, "rb") as f:
+            b = f.read()
+    except (OSError, ValueError):
+        raise ErrorFoto(f"no pude leer la foto: {ruta}")
+    tipo = foto_tipo(b)
+    if not tipo:
+        raise ErrorFoto(f"no es una imagen (PNG, JPG, WebP, GIF o BMP): {ruta}")
+    m = foto_medida(b, tipo)
+    if not m or m[0] * m[1] > FOTO_PIXELES_MAX:
+        raise ErrorFoto(f"la foto está dañada o es demasiado grande: {ruta}")
+    datos, (ancho, alto), lado = b, m, FOTO_LADO_MAX
+    while tipo == "png" and lado >= FOTO_LADO_MIN and (max(ancho, alto) > FOTO_LADO_MAX or len(datos) > FOTO_COPIA_MAX):
+        x = achicar_png(b, lado)
+        if x is None:
+            break
+        datos, ancho, alto = x
+        lado = int(lado * 0.75)
+    if len(datos) > FOTO_COPIA_MAX:
+        raise ErrorFoto(f"la foto pesa más de {FOTO_COPIA_MAX >> 20} MB y no la puedo achicar; guardala más chica: {ruta}")
+    return {"datos": datos, "ext": tipo, "ancho": ancho, "alto": alto, "huella": hashlib.sha256(b).hexdigest()[:12]}
+
+
+def leer_fotos(a):
+    """--imagen y --opcion-imagen, ya leídas y achicadas (antes del lock: es lo que tarda). Una ruta que no sirve corta acá."""
+    def una(ruta):
+        if not ruta.strip():
+            return None
+        try:
+            return preparar_foto(ruta.strip())
+        except ErrorFoto as e:
+            morir(f"{a.cmd}: {e}", 2)
+    f = {"opciones": []}
+    if a.imagen is not None:
+        f["entera"] = una(a.imagen)
+    for x in a.opcion_imagen or []:
+        letra, sep, ruta = x.partition("=")
+        if not sep or not letra:
+            morir(f"{a.cmd}: --opcion-imagen va como <letra>=<ruta> (vino '{x}')", 2)
+        f["opciones"].append((letra, una(ruta)))
+    return f
+
+
+def poner_fotos(it, f, cmd, guardar):
+    """Pone las fotos en el item (una ruta vacía la saca). Con `guardar`, además deja las copias en la carpeta."""
+    def poner(o, letra, x):
+        if x is None:
+            o.pop("imagen", None)
+            return
+        ruta = f"{it.get('id')}-{letra}-{x['huella']}.{x['ext']}"
+        if guardar:
+            guardar_foto(ruta, x["datos"])
+        o["imagen"] = {"ruta": ruta, "ancho": x["ancho"], "alto": x["alto"]}
+    ops = it.get("opciones") or []
+    pares = []
+    for letra, x in f["opciones"]:
+        i = id_opcion(ops, letra)
+        if i is None:
+            hay = ", ".join(o["id"] for o in ops) or "ninguna"
+            morir(f"{cmd}: --opcion-imagen '{letra}' no es una de las opciones ({hay})", 2)
+        pares.append((next(o for o in ops if o.get("id") == i), x))
+    if "entera" in f:
+        poner(it, "p", f["entera"])
+    for o, x in pares:
+        poner(o, o["id"], x)
+
+
+def _ruta_foto(o):
+    """El nombre de archivo (sin carpeta) de la foto de un item o de una opción; None si no es una foto nuestra."""
+    x = o.get("imagen") if isinstance(o, dict) else None
+    r = x.get("ruta") if isinstance(x, dict) else None
+    return r if isinstance(r, str) and NOMBRE_FOTO.fullmatch(r) else None
+
+
+def fotos_de(it):
+    ops = it.get("opciones")
+    return [r for r in map(_ruta_foto, [it] + (ops if isinstance(ops, list) else [])) if r]
+
+
+def _en_cada(it, f):
+    """Aplica `f` al item y a cada una de sus opciones que tengan foto."""
+    def una(o):
+        return f(o) if isinstance(o, dict) and "imagen" in o else o
+    x = una(it)
+    return dict(x, opciones=[una(o) for o in x["opciones"]]) if isinstance(x.get("opciones"), list) else x
+
+
+def _sin_imagen(o):
+    return {k: v for k, v in o.items() if k != "imagen"}
+
+
+def con_rutas(it):
+    """La ruta entera de cada foto (en el archivo va sólo el nombre: el tablero se puede mudar de carpeta)."""
+    def f(o):
+        r = _ruta_foto(o)
+        return dict(o, imagen=dict(o["imagen"], ruta=os.path.join(FOTOS, r))) if r else _sin_imagen(o)
+    return _en_cada(it, f)
+
+
+def sin_fotos(it):
+    return _en_cada(it, _sin_imagen)
+
+
+def guardar_foto(nombre, datos):
+    os.makedirs(FOTOS, exist_ok=True)
+    # El tablero es un repo git: las fotos se purgan, así que no entran a su historia.
+    gi = os.path.join(FOTOS, ".gitignore")
+    if not os.path.exists(gi):
+        with open(gi, "w") as f:
+            f.write("*\n")
+    with open(os.path.join(FOTOS, nombre), "wb") as f:
+        f.write(datos)
+
+
+def borrar_fotos(nombres, quedan):
+    """Borra las fotos de `nombres` (con None, todas) que no estén en `quedan`. Nunca toca un archivo con otro nombre."""
+    if nombres is None:
+        try:
+            nombres = os.listdir(FOTOS)
+        except OSError:
+            return   # sin carpeta no hay fotos
+    for n in nombres:
+        if NOMBRE_FOTO.fullmatch(n) and n not in quedan:
+            with contextlib.suppress(OSError):
+                os.unlink(os.path.join(FOTOS, n))
 
 
 def armar_opciones(textos, cmd):
@@ -617,6 +944,9 @@ def flags_pregunta(p):
     p.add_argument("--contexto", metavar="T", help="una o dos líneas de contexto")
     p.add_argument("--opcion", action="append", metavar="T", help="una opción de respuesta; repetible (ids a, b, c… en orden)")
     p.add_argument("--defecto", metavar="ID|N", help="la opción por defecto: su id o su número de orden")
+    p.add_argument("--imagen", metavar="F", help="una foto para toda la pregunta (se guarda una copia)")
+    p.add_argument("--opcion-imagen", action="append", metavar="LETRA=F",
+                   help="la foto de una opción (`a=ruta.png`); repetible. Si hay que elegir algo que se ve, cada opción lleva la suya")
 
 
 def texto_respuesta(r):
@@ -1173,6 +1503,7 @@ def cmd_agregar(a):
     hasta = fecha_arg(a.hasta) if a.hasta is not None else None
     a.detalle, a.prueba = texto_o_archivo(a, "detalle"), texto_o_archivo(a, "prueba")
     col_dest = a.columna or "bandeja"
+    fotos, viejas = leer_fotos(a), []
     unido, parecidos = False, []
     with escritura() as tx:
         ts = ahora()
@@ -1182,6 +1513,7 @@ def cmd_agregar(a):
         elif it is None:
             tmp = {"columna": col_dest, "prueba": a.prueba or ""}
             poner_pregunta(tmp, a)  # valida antes de gastar un id o fusionar
+            poner_fotos(tmp, fotos, a.cmd, False)
             validar_pregunta_espera(tmp, a)
             parecido = None
             if col_dest == "espera-dueno" and proy and not a.igual_va:
@@ -1213,11 +1545,14 @@ def cmd_agregar(a):
                     "clave": a.clave or "", "head": None, "creado": ts, "tocado": ts, "cerrado": None, "hasta": hasta}
                 poner_columna(it, col_dest, ts)
                 poner_pregunta(it, a)
+                poner_fotos(it, fotos, a.cmd, True)
                 tx.items.append(it)
                 validar_pregunta_espera(it, a)
                 tx.cambio = True
         else:
+            viejas = fotos_de(it)
             poner_pregunta(it, a)
+            poner_fotos(it, fotos, a.cmd, True)
             # Clave que ya está: se actualiza, no se duplica. Si estaba cerrada vuelve a abrirse
             # (un FAIL del doctor que reaparece) y la edad arranca de nuevo.
             if not abierto(it):
@@ -1245,6 +1580,12 @@ def cmd_agregar(a):
         aviso(f"ya existe un item parecido abierto (#{it['id']} «{it['titulo']}»); sumé el detalle ahí")
     if parecidos:
         aviso(f"#{it['id']} se parece a " + ", ".join(f"#{x['id']} ({x['columna']}) «{recorte(x['titulo'], 80)}»" for x in parecidos))
+    if unido and (fotos.get("entera") or fotos["opciones"]):
+        aviso(f"las fotos no se sumaron; van con `tablero editar {it['id']} --imagen <ruta>` o `--opcion-imagen a=<ruta>`")
+    elif not fotos_de(it) and any(RE_NOMBRA_FOTO.search(x or "") for x in [a.simple, a.contexto] + (a.opcion or [])):
+        aviso("el texto nombra una imagen y no pasaste ninguna foto: quien contesta no la ve. Sumala con "
+              f"`tablero editar {it['id']} --imagen <ruta>` (una para toda la pregunta) o `--opcion-imagen a=<ruta>` (una por opción)")
+    borrar_fotos(viejas, fotos_de(it))
     print(it["id"])
     if not unido:
         mandar_al_panel(it)
@@ -1292,19 +1633,24 @@ def cmd_posponer(a):
 
 def cmd_editar(a):
     a.detalle, a.prueba, a.sumar = texto_o_archivo(a, "detalle"), texto_o_archivo(a, "prueba"), texto_o_archivo(a, "sumar")
-    if all(x is None for x in (a.titulo, a.detalle, a.prueba, a.sumar, a.tipo, a.simple, a.contexto, a.opcion, a.defecto)) \
+    if all(x is None for x in (a.titulo, a.detalle, a.prueba, a.sumar, a.tipo, a.simple, a.contexto, a.opcion, a.defecto,
+                             a.imagen, a.opcion_imagen)) \
             and not a.sin_opciones:
         morir("editar: pasá --titulo, --detalle, --prueba, --sumar (o su -archivo), --tipo, --simple, --contexto, "
-              "--opcion, --defecto o --sin-opciones", 2)
+              "--opcion, --defecto, --imagen, --opcion-imagen o --sin-opciones", 2)
     if a.titulo is not None and not a.titulo.strip():
         morir("editar: el título está vacío", 2)
     if a.sumar is not None and not a.sumar.strip():
         morir("editar: --sumar está vacío", 2)
+    fotos = leer_fotos(a)
     with escritura() as tx:
         it = buscar(tx.items, a.id)
         campos_pregunta = ("titulo", "titulo_simple", "tipo", "opciones")
-        antes = tuple(it.get(k) for k in campos_pregunta)
+        # Sin las fotos: al panel de casa van sólo los textos.
+        antes = tuple(sin_fotos(it).get(k) for k in campos_pregunta)
+        viejas = fotos_de(it)
         poner_pregunta(it, a)
+        poner_fotos(it, fotos, a.cmd, True)
         for k in ("titulo", "detalle", "prueba"):
             if getattr(a, k) is not None:
                 it[k] = getattr(a, k).strip() if k == "titulo" else getattr(a, k)
@@ -1312,8 +1658,9 @@ def cmd_editar(a):
             # al final de lo que haya (también de un --detalle de esta misma llamada)
             it["detalle"] = (it["detalle"].rstrip("\n") + "\n" if it.get("detalle") else "") + a.sumar
         it["tocado"] = ahora()
-        cambio_pregunta = antes != tuple(it.get(k) for k in campos_pregunta)
+        cambio_pregunta = antes != tuple(sin_fotos(it).get(k) for k in campos_pregunta)
         tx.cambio = True
+    borrar_fotos(viejas, fotos_de(it))
     print(linea(it))
     if cambio_pregunta:
         mandar_al_panel(it)
@@ -1547,13 +1894,15 @@ def cmd_archivar(a):
         # un item repetido en el archivo, no uno perdido.
         for mes, its in por_mes.items():
             with open(os.path.join(ARCHIVO, f"{mes}.jsonl"), "a", encoding="utf-8") as f:
-                f.write("".join(json.dumps(it, ensure_ascii=False) + "\n" for it in its))
+                f.write("".join(json.dumps(sin_fotos(it), ensure_ascii=False) + "\n" for it in its))
                 f.flush()
                 os.fsync(f.fileno())
             n += len(its)
         if n:
             tx.items[:] = quedan
             tx.cambio = True
+        # Acá se purgan las fotos (nunca al cerrar): las de lo archivado y las que ningún item nombra.
+        borrar_fotos(None, {r for it in quedan for r in fotos_de(it)})
     print(f"archivados: {n}")
 
 
@@ -1667,10 +2016,14 @@ def cmd_ver(a):
     for k in ("titulo_simple", "contexto", "detalle", "prueba"):
         if it.get(k):
             print(f"{k}: {it[k]}")
-    if it.get("opciones"):
+    x = con_rutas(it)
+    if x.get("imagen"):
+        print(f"imagen: {x['imagen']['ruta']}")
+    if x.get("opciones"):
         print("opciones:")
-        for o in it["opciones"]:
-            print(f"  {o.get('id')}) {o.get('texto')}" + ("  (por defecto)" if o.get("id") == it.get("por_defecto") else ""))
+        for o in x["opciones"]:
+            print(f"  {o.get('id')}) {o.get('texto')}" + ("  (por defecto)" if o.get("id") == it.get("por_defecto") else "")
+                  + (f"  [foto: {o['imagen']['ruta']}]" if o.get("imagen") else ""))
     if it.get("respuesta"):
         print(f"respuesta: {texto_respuesta(it['respuesta'])}")
     for k in ("origen", "clave", "head", "creado", "tocado", "cerrado", "hasta"):
@@ -1942,6 +2295,8 @@ texto por archivo: --detalle-archivo F, --prueba-archivo F (y --sumar-archivo F 
   `-` = stdin: para un texto que no puede ir como argumento de un comando de Bash.
 pregunta o prueba (lo que Trama le muestra a {{D}} en espera-dueno): --tipo, --simple (título en
   palabras simples), --contexto, --opcion repetible (ids a, b, c…) y --defecto (id o número).
+  --imagen F (una foto para toda la pregunta) y --opcion-imagen a=F (una por opción) se ven en la
+  tarjeta donde contesta; se guarda una copia en TABLERO_DIR/imagenes. Con "" se saca.
   `responder` guarda la respuesta en el item y NO lo cierra ni lo mueve.
 salida:   una línea por item: id  columna  proyecto  título  (edad).
 

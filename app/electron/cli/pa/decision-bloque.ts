@@ -13,6 +13,9 @@ export interface Pregunta {
   d: string;
   /** Motivo válido (`MOTIVO: publicar | borrar | plata | alcance | se-ve`), o `undefined` si falta o no es uno de los 5. */
   m?: MotivoPregunta;
+  /** Las rutas de `IMAGEN:`: la de la pregunta entera (`f`) y las de sus opciones (`fo`, por posición). Sólo si vinieron; que sirvan lo mira ganchos.ts. */
+  f?: string;
+  fo?: Record<number, string>;
 }
 
 export interface Bloque {
@@ -40,9 +43,15 @@ export function motivoPreguntaDe(v: string): MotivoPregunta | null {
   return (MOTIVOS_PREGUNTA as readonly string[]).includes(t) ? (t as MotivoPregunta) : null;
 }
 
-/** `bloque_de`: las PREGUNTA/MOTIVO/CONTEXTO/OPCION/DEFECTO y los PROBAR del RESULTADO. No rompe bloques viejos sin MOTIVO. */
+/** La ruta de un `IMAGEN:` sin comillas ni acentos graves; "" si no trae ninguna («nada», «ninguna», «-»). */
+const rutaDeImagen = (v: string): string => {
+  const r = v.trim().replace(/^[`"'<]+|[`"'>]+$/g, "").trim();
+  return /^(?:nada|ninguna?|no|-)?[.]?$/i.test(r) ? "" : r;
+};
+
+/** `bloque_de`: las PREGUNTA/MOTIVO/CONTEXTO/OPCION/DEFECTO (con su IMAGEN) y los PROBAR del RESULTADO. No rompe bloques viejos sin MOTIVO. */
 export function bloqueDe(res: string): Bloque {
-  const ps: { p: string; c: string; o: string[]; d: string; m?: MotivoPregunta }[] = [];
+  const ps: Pregunta[] = [];
   const pruebas: string[] = [];
   let q: (typeof ps)[number] | null = null;
   let enctx = false;
@@ -74,7 +83,7 @@ export function bloqueDe(res: string): Bloque {
       else entest = 2;
       continue;
     }
-    if (entest && !/^(PREGUNTA|MOTIVO|CONTEXTO|OPCI(O|Ó)N|DEFECTO)[ \t*_]*:/.test(h)) {
+    if (entest && !/^(PREGUNTA|MOTIVO|CONTEXTO|IMAGEN|OPCI(O|Ó)N|DEFECTO)[ \t*_]*:/.test(h)) {
       const v = limpio(s);
       if (entest === 2 || /^[ \t]*[-*•][ \t]/.test(linea)) pruebas.push(v);
       continue;
@@ -91,6 +100,14 @@ export function bloqueDe(res: string): Bloque {
       const m = motivoPreguntaDe(valor(s));
       if (m) q.m = m;
       else delete q.m;
+      continue;
+    }
+    if (/^IMAGEN[ \t*_]*:/.test(h)) {
+      cierra();
+      // Debajo de una OPCION es de esa opción; antes de la primera, de la pregunta entera. Una vacía o de más no rompe el bloque.
+      const r = rutaDeImagen(s.replace(/^[^:]*:[*_]*/, ""));
+      if (r && q.o.length) q.fo = { ...q.fo, [q.o.length - 1]: r };
+      else if (r) q.f = r;
       continue;
     }
     if (/^CONTEXTO[ \t*_]*:/.test(h)) {
@@ -132,13 +149,15 @@ export function bloqueDe(res: string): Bloque {
           o: x.o,
           d: x.d === "" ? "" : defecto(x.d, x),
           ...(x.m ? { m: x.m } : {}),
+          ...(x.f ? { f: x.f } : {}),
+          ...(x.fo ? { fo: x.fo } : {}),
         }))
       : null,
     pruebas,
   };
 }
 
-const OTRO_ENC = /^[*#> \t-]*(RESULTADO|ARCHIVOS|DECISI(O|Ó)N|SIGUE|FREN(O|Ó)|HALLAZGO|FALTA|PREGUNTA|MOTIVO|CONTEXTO|OPCI(O|Ó)N|DEFECTO|PROBAR)[*]*:/i;
+const OTRO_ENC = /^[*#> \t-]*(RESULTADO|ARCHIVOS|DECISI(O|Ó)N|SIGUE|FREN(O|Ó)|HALLAZGO|FALTA|PREGUNTA|MOTIVO|CONTEXTO|IMAGEN|OPCI(O|Ó)N|DEFECTO|PROBAR)[*]*:/i;
 
 function campoPuro(re: string, texto: string, todo = false): string {
   const l = texto.split("\n");

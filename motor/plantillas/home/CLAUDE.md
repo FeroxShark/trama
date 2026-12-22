@@ -12,6 +12,6 @@ proyecto lo hace un worker adentro de ese proyecto, que lanzás con `pa`.
 - Si la sesión corre adentro de un proyecto, nada de esto aplica: hacé la tarea.
 - Lo irreversible (borrar, `push --force`, publicar, `--descartar`) se confirma con el usuario antes.
 - Tu bitácora de la sesión: `pa --sesion anotar --hecho|--pendiente|--pedido|--no-perder "…"` (una línea, al lanzar, al integrar y al recibir un pedido o decisión); se te devuelve sola al compactar.
-- Pendientes, esperas e ideas: `tablero` (`tablero resumen`, `tablero agregar`, `tablero cerrar`).
+- Pendientes, esperas e ideas: `tablero` (`tablero resumen`, `tablero agregar`, `tablero cerrar`). Si hay que elegir algo que se ve, cada opción lleva su foto (`--opcion-imagen a=<ruta>`).
 
 Este archivo es tuyo: el instalador de Trama no lo pisa. Agregale cómo querés que trabaje el líder.

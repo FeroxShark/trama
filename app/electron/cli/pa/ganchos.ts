@@ -11,6 +11,7 @@ import type { Pa } from "./entorno.ts";
 import type { Ganchos, Lanzamiento } from "./lanzar.ts";
 import type { Llamada } from "./politica.ts";
 import { isoSegundos, tableroMudo } from "./ramas.ts";
+import { prepararFoto } from "../tablero-fotos.ts";
 import { bloqueDe, decisionEmpiezaConNada, MOTIVOS_PREGUNTA, motivoPreguntaDe, type Bloque, type MotivoPregunta, type Pregunta } from "./decision-bloque.ts";
 import { textoCorte } from "./dato-medicion.ts";
 import { frenoEsNada } from "./decision-nada.ts";
@@ -216,6 +217,26 @@ export function faltaParaLider(res: string, jefeId: string): boolean {
 }
 
 /**
+ * Los argumentos de las fotos de una pregunta (`IMAGEN:`). Una ruta relativa es del árbol donde trabajó el worker. La que no sirve se
+ * saltea y el motivo queda en el log de la corrida: la pregunta sale igual, sin esa foto.
+ */
+export function argsFotos(q: Pregunta, base: string, home: string, log: (s: string) => void): string[] {
+  const a: string[] = [];
+  const sumar = (ruta: string, flag: string) => {
+    const r = /^(?:[\\/]|~\/|[A-Za-z]:[\\/])/.test(ruta) ? ruta : `${base}${path.sep}${ruta}`;
+    try {
+      prepararFoto(r, home);
+      a.push(flag + r);
+    } catch (e) {
+      log(`pa: la pregunta «${corte(q.p, 60)}» va sin una foto: ${(e as Error).message}\n`);
+    }
+  };
+  if (q.f) sumar(q.f, "--imagen=");
+  for (const [k, ruta] of Object.entries(q.fo ?? {})) sumar(ruta, `--opcion-imagen=${"abcd"[Number(k)]}=`);
+  return a;
+}
+
+/**
  * `anotar_tablero`: lo que la corrida dejó abierto entra solo al tablero.
  * - Si frenó por falta de información y tiene líder, no (`faltaParaLider`).
  * - Una DECISION que empieza con «nada» (+ puntuación o fin) nunca crea item.
@@ -249,7 +270,13 @@ export async function anotarTablero(pa: Pa, l: Lanzamiento, opts: { sesionExiste
       if (q.c) a.push(`--contexto=${q.c}`);
       for (const o of q.o) a.push(`--opcion=${o}`);
       if (q.d) a.push(`--defecto=${q.d}`);
-      if (await t(5, ["agregar", corte(q.p, 90), "--columna", "espera-dueno", "--proyecto", c.slug, "--origen", "pa", "--clave", `${clave}:${n}`, "--tipo", "pregunta", ...a])) ok++;
+      const anotar = (topeS: number, fotos: string[]) => t(topeS, ["agregar", corte(q.p, 90), "--columna", "espera-dueno", "--proyecto", c.slug, "--origen", "pa", "--clave", `${clave}:${n}`, "--tipo", "pregunta", ...a, ...fotos]);
+      const fotos = argsFotos(q, c.rutaTrabajo, pa.home, pa.io.err);
+      if (fotos.length && (await anotar(20, fotos))) ok++;
+      else {
+        if (fotos.length) pa.io.err(`pa: el tablero no tomó las fotos de «${corte(q.p, 60)}»; la anoto sin ellas\n`);
+        if (await anotar(5, [])) ok++;
+      }
     }
     if (ok) {
       await t(5, ["cerrar", "--clave", clave]);

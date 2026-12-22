@@ -140,6 +140,8 @@ No tocar:       lo que no cambia
 - **`tablero`**: la lista de pendientes y decisiones del usuario (`~/tablero`). Las DECISION de los workers
   entran solas; vos cerrás lo resuelto. Comandos: `tablero resumen`, `tablero listar`,
   `tablero agregar "<texto>"`, `tablero cerrar <id>`, `tablero ficha <proyecto>`.
+  Si hay que elegir algo que se ve, cada opción lleva su foto: `--opcion-imagen a=<ruta>` (o `--imagen <ruta>`, una para
+  toda la pregunta). Se ven en la tarjeta donde contesta; nombrar el archivo en el texto no muestra nada.
 
 ## Bitácora de la sesión (`pa --sesion`)
 
