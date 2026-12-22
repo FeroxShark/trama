@@ -94,7 +94,8 @@ function correr(carpeta: string, archivo: string, g: Pick<Guardia, "args" | "env
   const programa = archivo.endsWith(".sh") ? "bash" : process.execPath;
   const input = typeof entrada === "string" ? entrada : JSON.stringify(entrada);
   const r = spawnSync(programa, [path.join(carpeta, archivo), ...(g.args ?? [])], { input, encoding: "utf8", env: { ...env, ...g.env }, cwd: casa, windowsHide: true });
-  assert.ifError(r.error);
+  // Un hook que termina sin leer la entrada da EPIPE, y su código vale igual.
+  if ((r.error as NodeJS.ErrnoException | undefined)?.code !== "EPIPE") assert.ifError(r.error);
   return { rc: r.status, salida: r.stdout, error: r.stderr };
 }
 
