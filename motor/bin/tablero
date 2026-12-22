@@ -70,6 +70,46 @@ def titulos_casi_iguales(a, b):
     inter = len(sa & sb)
     union = len(sa | sb)
     return union > 0 and (inter / union) >= 0.75
+
+
+# `agregar`: la misma regla que app/electron/tablero-parecido.ts (la paridad los compara).
+HECHO_RECIENTE_DIAS = 30
+PARECIDOS_MAX = 3
+ORIGENES_AUTOMATICOS = ("nightloop-ausente", "modelo-local", "hook", "doctor", "reparto", "repos-empujar")
+CLAVE_AUTOMATICA = re.compile(r"(?:nlausente|hook|doctor|pa):")
+
+
+def es_idea_automatica(columna, origen, clave):
+    if columna == "ideas":
+        return origen in ORIGENES_AUTOMATICOS or bool(CLAVE_AUTOMATICA.match(clave))
+    return columna != "espera-dueno" and clave.startswith("nlausente:idea-")
+
+
+def normal(t):
+    s = "".join(c for c in unicodedata.normalize("NFD", str(t)) if not "\u0300" <= c <= "\u036f").lower()
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def titulos_iguales(a, b):
+    return normal(a) != "" and normal(a) == normal(b)
+
+
+def palabras(t):
+    return {w for w in normal(t).split(" ") if w and w not in STOP_TITULO}
+
+
+def son_parecidas(a, b):
+    comunes = len(a & b)
+    return comunes >= 3 and (comunes / len(a | b) >= 0.5 or comunes / min(len(a), len(b)) >= 0.75)
+
+
+def sumar_detalle(it, extra):
+    """Suma un renglón al detalle, salvo que ya lo diga: agregar dos veces lo mismo no lo repite."""
+    antes = str(it.get("detalle") or "")
+    if extra and extra not in antes:
+        it["detalle"] = (antes.rstrip("\n") + "\n" if antes else "") + extra
+
+
 # Orígenes cuyo espera-dueno es texto libre que el dueño lee, no una pregunta con botones: sin
 # opciones entran igual. pa: la DECISION de una corrida (y sus preguntas, si el worker dio opciones).
 # reparto: aviso de una cuenta (agy sin sesión). repos-empujar: repo con main divergido.
@@ -1105,6 +1145,23 @@ def validar_pregunta_espera(it, a):
               "anotalo en --columna ideas o sin columna", 2)
 
 
+def parecidos_de(items, titulo, proy):
+    """Lo abierto y lo hecho hace poco de ese proyecto que dice lo mismo (el abierto manda) o algo muy parecido, lo más nuevo primero."""
+    corte = time.time() - HECHO_RECIENTE_DIAS * 86400
+
+    def reciente(x):
+        try:
+            return datetime.fromisoformat(x.get("cerrado") or "").timestamp() >= corte
+        except ValueError:
+            return False
+    cuentan = [x for x in items if (x.get("proyecto") or "") == proy and (abierto(x) or (x.get("columna") == "hecho" and reciente(x)))]
+    iguales = [x for x in cuentan if titulos_iguales(x.get("titulo") or "", titulo)]
+    mias = palabras(titulo)
+    otros = [x for x in cuentan if x not in iguales and son_parecidas(palabras(x.get("titulo") or ""), mias)]
+    otros.sort(key=lambda x: -(x.get("id") or 0))
+    return next((x for x in iguales if abierto(x)), iguales[-1] if iguales else None), otros
+
+
 def cmd_agregar(a):
     titulo = a.titulo.strip()
     if not titulo:
@@ -1116,25 +1173,35 @@ def cmd_agregar(a):
     hasta = fecha_arg(a.hasta) if a.hasta is not None else None
     a.detalle, a.prueba = texto_o_archivo(a, "detalle"), texto_o_archivo(a, "prueba")
     col_dest = a.columna or "bandeja"
-    unido = False
+    unido, parecidos = False, []
     with escritura() as tx:
         ts = ahora()
         it = por_clave(tx.items, a.clave) if a.clave else None
-        if it is None:
+        if it is None and es_idea_automatica(col_dest, a.origen or "", a.clave or ""):
+            pass
+        elif it is None:
             tmp = {"columna": col_dest, "prueba": a.prueba or ""}
             poner_pregunta(tmp, a)  # valida antes de gastar un id o fusionar
             validar_pregunta_espera(tmp, a)
             parecido = None
-            if col_dest == "espera-dueno" and proy:
+            if col_dest == "espera-dueno" and proy and not a.igual_va:
                 for x in tx.items:
                     if abierto(x) and x.get("columna") == "espera-dueno" and x.get("proyecto") == proy and titulos_casi_iguales(x.get("titulo") or "", titulo):
                         parecido = x
                         break
             if parecido is not None:
-                extra = (a.detalle or "").strip() or (titulo if titulo != parecido.get("titulo") else "")
-                if extra:
-                    prev = parecido.get("detalle") or ""
-                    parecido["detalle"] = (prev.rstrip("\n") + "\n" if prev else "") + extra
+                sumar_detalle(parecido, (a.detalle or "").strip() or (titulo if titulo != parecido.get("titulo") else ""))
+            elif not a.igual_va and col_dest not in CERRADAS:
+                igual, otros = parecidos_de(tx.items, titulo, proy or "")
+                # Con clave el item es de una fuente que después lo busca por ella, y una pregunta tiene que llegarle a la persona: entran igual.
+                if igual is not None and not a.clave and col_dest != "espera-dueno":
+                    parecido = igual
+                    sumar_detalle(igual, (a.detalle or "").strip())
+                    prueba = (a.prueba or "").strip()
+                    sumar_detalle(igual, f"probar: {prueba}" if prueba and a.prueba != igual.get("prueba") else "")
+                else:
+                    parecidos = (([igual] if igual is not None else []) + otros)[:PARECIDOS_MAX]
+            if parecido is not None:
                 parecido["tocado"] = ts
                 it = parecido
                 unido = True
@@ -1170,8 +1237,14 @@ def cmd_agregar(a):
             it["tocado"] = ts
             validar_pregunta_espera(it, a)
             tx.cambio = True
-    if unido:
+    if it is None:
+        return aviso(f"no la anoto: lo que corre solo no crea ideas ({a.origen or a.clave}); una idea la anota una persona, un líder o un worker con `tablero agregar`")
+    if unido and it["columna"] == "hecho":
+        aviso(f"ya está hecho (#{it['id']} «{it['titulo']}»); sumé el detalle ahí. Si hay que hacerlo de nuevo, --igual-va lo anota aparte")
+    elif unido:
         aviso(f"ya existe un item parecido abierto (#{it['id']} «{it['titulo']}»); sumé el detalle ahí")
+    if parecidos:
+        aviso(f"#{it['id']} se parece a " + ", ".join(f"#{x['id']} ({x['columna']}) «{recorte(x['titulo'], 80)}»" for x in parecidos))
     print(it["id"])
     if not unido:
         mandar_al_panel(it)
@@ -1915,6 +1988,7 @@ def main():
     p.add_argument("--origen", help="quién lo anotó (pa, doctor, shark…)")
     p.add_argument("--clave", help="si ya hay un item con esa clave lo actualiza (o lo reabre)")
     p.add_argument("--hasta", metavar="FECHA", help="posponer hasta ese día")
+    p.add_argument("--igual-va", action="store_true", help="lo anota aunque ya haya uno igual o parecido, sin avisar")
     flags_pregunta(p)
 
     p = cmd("listar", cmd_listar, "abiertos (sin hecho, tirado ni pospuestos), una línea por item", True)

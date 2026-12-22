@@ -20,6 +20,7 @@ import { pidDeCorrida, pidDeRunning } from "./base/proc.ts";
 import { jsonPy } from "./trama-estado.ts";
 import { rutaReal } from "./proyecto-ruta.ts";
 import { MARCA_DUENO } from "./tablero-ayuda.ts";
+import { palabras, sonParecidas, titulosIguales } from "../tablero-parecido.ts";
 import { ErrorTipo, Salida, enteroPy, parsear, reprPy, type Accion, type Io, type Parser } from "./tablero-args.ts";
 
 type Env = Record<string, string | undefined>;
@@ -72,6 +73,18 @@ export function titulosCasiIguales(a: string, b: string): boolean {
   for (const w of sa) if (sb.has(w)) inter++;
   const union = sa.size + sb.size - inter;
   return union > 0 && inter / union >= 0.75;
+}
+// `agregar` mira también lo hecho en estos días, y nombra hasta tantos parecidos.
+export const HECHO_RECIENTE_DIAS = 30;
+const PARECIDOS_MAX = 3;
+// Lo que corre solo (el modelo local, un hook, el cierre de un worker, un chequeo) no anota ideas por su cuenta: las ideas las anota una
+// persona, un líder o un worker con `tablero agregar`. De acá salieron las cuatro iguales de «modelo local, sin revisar».
+const ORIGENES_AUTOMATICOS = ["nightloop-ausente", "modelo-local", "hook", "doctor", "reparto", "repos-empujar"];
+const RE_CLAVE_AUTOMATICA = /^(?:nlausente|hook|doctor|pa):/;
+/** Una idea que nadie pidió: va a `ideas`, o es la tarea de «ideas de producto» del modelo local (que llegaba por la bandeja). */
+export function esIdeaAutomatica(columna: string, origen: string, clave: string): boolean {
+  if (columna === "ideas") return ORIGENES_AUTOMATICOS.includes(origen) || RE_CLAVE_AUTOMATICA.test(clave);
+  return columna !== "espera-dueno" && clave.startsWith("nlausente:idea-");
 }
 // Orígenes cuyo espera-dueno es texto libre que el dueño lee, no una pregunta con botones: sin
 // opciones entran igual. pa: la DECISION de una corrida (y sus preguntas, si el worker dio opciones).
@@ -284,6 +297,12 @@ function ponerColumna(it: Item, col: string, ts: string) {
   it.columna = col;
   if (CERRADAS.includes(col)) it.cerrado = verdad(it.cerrado) ? it.cerrado : ts;
   else it.cerrado = null;
+}
+
+/** Suma un renglón al detalle, salvo que ya lo diga: agregar dos veces lo mismo no lo repite. */
+function sumarDetalle(it: Item, extra: string) {
+  const antes = verdad(it.detalle) ? String(it.detalle) : "";
+  if (extra && !antes.includes(extra)) it.detalle = (antes ? antes.replace(/\n+$/, "") + "\n" : "") + extra;
 }
 
 /** El item de esa clave: el abierto si hay; si no, el último cerrado (para reabrirlo). */
@@ -1117,6 +1136,16 @@ export class Tablero {
         "anotalo en --columna ideas o sin columna", 2);
   }
 
+  /** Lo abierto y lo hecho hace poco de ese proyecto que dice lo mismo (el abierto manda) o algo muy parecido, lo más nuevo primero. */
+  private parecidosDe(items: Item[], titulo: string, proy: string): { igual: Item | null; otros: Item[] } {
+    const corte = Date.now() / 1000 - HECHO_RECIENTE_DIAS * 86400;
+    const cuentan = items.filter((x) => (x.proyecto || "") === proy && (abierto(x) || (x.columna === "hecho" && (leerIso(x.cerrado)?.seg ?? 0) >= corte)));
+    const iguales = cuentan.filter((x) => titulosIguales(strPyVacio(x.titulo), titulo));
+    const mias = palabras(titulo);
+    const otros = cuentan.filter((x) => !iguales.includes(x) && sonParecidas(palabras(strPyVacio(x.titulo)), mias)).sort((x, y) => idNum(y) - idNum(x));
+    return { igual: iguales.find(abierto) ?? iguales.at(-1) ?? null, otros };
+  }
+
   async cmdAgregar(a: Item) {
     const titulo = strip(a.titulo);
     if (!titulo) this.morir("agregar: el título está vacío", 2);
@@ -1127,23 +1156,36 @@ export class Tablero {
     a.detalle = this.textoOArchivo(a, "detalle");
     a.prueba = this.textoOArchivo(a, "prueba");
     const colDest = a.columna || "bandeja";
-    const { it, unido } = await this.escritura((tx) => {
+    const { it, unido, parecidos } = await this.escritura((tx): { it: Item | null; unido: boolean; parecidos: Item[] } => {
       const ts = isoLocal();
       let it = verdad(a.clave) ? porClave(tx.items, a.clave) : null;
+      let parecidos: Item[] = [];
       if (it === null) {
+        if (esIdeaAutomatica(colDest, a.origen || "", a.clave || "")) return { it: null, unido: false, parecidos };
         const tmp: Item = { columna: colDest, prueba: a.prueba || "" };
         this.poner_pregunta(tmp, a); // valida antes de gastar un id o fusionar
         this.validarPreguntaEspera(tmp, a);
         const parecido =
-          colDest === "espera-dueno" && proy
+          colDest === "espera-dueno" && proy && !a.igual_va
             ? tx.items.find((x) => abierto(x) && x.columna === "espera-dueno" && x.proyecto === proy && titulosCasiIguales(String(x.titulo ?? ""), titulo)) ?? null
             : null;
         if (parecido !== null) {
-          const extra = strip(a.detalle ?? "") || (titulo !== parecido.titulo ? titulo : "");
-          if (extra) parecido.detalle = (verdad(parecido.detalle) ? String(parecido.detalle).replace(/\n+$/, "") + "\n" : "") + extra;
+          sumarDetalle(parecido, strip(a.detalle ?? "") || (titulo !== parecido.titulo ? titulo : ""));
           parecido.tocado = ts;
           tx.cambio = true;
-          return { it: parecido, unido: true };
+          return { it: parecido, unido: true, parecidos };
+        }
+        if (!a.igual_va && !CERRADAS.includes(colDest)) {
+          const cerca = this.parecidosDe(tx.items, titulo, proy || "");
+          // Con clave el item es de una fuente que después lo busca por ella, y una pregunta tiene que llegarle a la persona: ésos se avisan y entran igual.
+          if (cerca.igual && !verdad(a.clave) && colDest !== "espera-dueno") {
+            sumarDetalle(cerca.igual, strip(a.detalle ?? ""));
+            sumarDetalle(cerca.igual, strip(a.prueba ?? "") && a.prueba !== cerca.igual.prueba ? `probar: ${strip(a.prueba)}` : "");
+            cerca.igual.tocado = ts;
+            tx.cambio = true;
+            return { it: cerca.igual, unido: true, parecidos };
+          }
+          parecidos = [...(cerca.igual ? [cerca.igual] : []), ...cerca.otros].slice(0, PARECIDOS_MAX);
         }
         it = { id: this.nuevoId(tx.items), columna: null, proyecto: proy || "", titulo, detalle: a.detalle || "", prueba: a.prueba || "", origen: a.origen || "", clave: a.clave || "", head: null, creado: ts, tocado: ts, cerrado: null, hasta };
         ponerColumna(it, colDest, ts);
@@ -1165,9 +1207,13 @@ export class Tablero {
       }
       this.validarPreguntaEspera(it, a);
       tx.cambio = true;
-      return { it, unido: false };
+      return { it, unido: false, parecidos };
     });
-    if (unido) this.aviso(`ya existe un item parecido abierto (#${strPy(it.id)} «${strPy(it.titulo)}»); sumé el detalle ahí`);
+    // Sin id en la salida y con código 0: el que llama solo no lo toma como una falla ni reintenta.
+    if (it === null) return this.aviso(`no la anoto: lo que corre solo no crea ideas (${a.origen || a.clave}); una idea la anota una persona, un líder o un worker con \`tablero agregar\``);
+    if (unido && it.columna === "hecho") this.aviso(`ya está hecho (#${strPy(it.id)} «${strPy(it.titulo)}»); sumé el detalle ahí. Si hay que hacerlo de nuevo, --igual-va lo anota aparte`);
+    else if (unido) this.aviso(`ya existe un item parecido abierto (#${strPy(it.id)} «${strPy(it.titulo)}»); sumé el detalle ahí`);
+    if (parecidos.length) this.aviso(`#${strPy(it.id)} se parece a ${parecidos.map((x) => `#${strPy(x.id)} (${strPy(x.columna)}) «${recorte(x.titulo, 80)}»`).join(", ")}`);
     this.print(String(it.id));
     if (!unido) await this.mandarAlPanel(it);
   }
@@ -1831,7 +1877,7 @@ function parsers(t: Tablero): Record<string, Parser> {
   const json = (): Accion => bandera("--json");
   return {
     respuestas: ajuste("respuestas", []),
-    agregar: ajuste("agregar", [pos("titulo", "<título>"), col("--columna"), val("--proyecto"), val("--detalle"), val("--detalle-archivo"), val("--prueba"), val("--prueba-archivo"), val("--origen"), val("--clave"), val("--hasta"), ...preguntas()]),
+    agregar: ajuste("agregar", [pos("titulo", "<título>"), col("--columna"), val("--proyecto"), val("--detalle"), val("--detalle-archivo"), val("--prueba"), val("--prueba-archivo"), val("--origen"), val("--clave"), val("--hasta"), bandera("--igual-va"), ...preguntas()]),
     listar: ajuste("listar", [json(), val("--proyecto"), val("--columna"), bandera("--todo"), bandera("--pospuestos")]),
     ver: ajuste("ver", [json(), pos("id", "id", { conv: conv.id })]),
     mover: ajuste("mover", [pos("id", "id", { conv: conv.id }), col("--columna"), val("--proyecto"), val("--hasta")]),

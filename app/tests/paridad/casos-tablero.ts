@@ -90,6 +90,17 @@ const casosDeTablero: Caso[] = [
   tb("agregar y listar", [p(["agregar", "primero pendiente"], 0), p(["agregar", "segundo pendiente", "--columna", "ideas"], 0), p(["listar"], 0), p(["listar", "--json"], 0)]),
   tb("agregar: título vacío", [p(["agregar", "  "], 2)]),
   tb("agregar: título de menos de 8 letras", [p(["agregar", "nada."], 2), p(["agregar", "¿Sí o no?"], 2), p(["agregar", "Un título"], 0)]),
+  tb("agregar: lo igual suma el detalle, lo parecido avisa, --igual-va entra y lo que corre solo no crea ideas", [
+    p(["agregar", "Dar acceso familiar a Immich", "--columna", "ideas", "--detalle", "uno"], 0),
+    p(["agregar", "dar ACCESO familiar a immich.", "--detalle", "dos", "--prueba", "npm test"], 0),
+    p(["agregar", "Armar acceso familiar a Immich con Tailscale", "--columna", "ideas"], 0),
+    p(["agregar", "Dar acceso familiar a Immich", "--igual-va"], 0),
+    p(["agregar", "Dar acceso familiar a Immich", "--clave", "vigia:x"], 0),
+    p(["cerrar", "1", "2", "3", "4"], 0),
+    p(["agregar", "Dar acceso familiar a Immich", "--detalle", "tres"], 0),
+    p(["agregar", "Ideas de producto para demo", "--columna", "ideas", "--origen", "nightloop-ausente", "--clave", "nlausente:idea-demo-1:ideas"], 0),
+    p(["listar", "--todo", "--json"], 0),
+  ]),
   tb("agregar: pregunta a espera-dueno sin opciones o sin defecto", [
     p(["agregar", "Pregunta sin botones", "--columna", "espera-dueno", "--tipo", "pregunta"], 2),
     p(["agregar", "Pregunta con una opción", "--columna", "espera-dueno", "--opcion", "a", "--defecto", "a"], 2),
