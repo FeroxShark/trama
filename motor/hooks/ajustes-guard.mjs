@@ -56,19 +56,29 @@ function protegidos(env) {
   return { archivos: [...new Set([...archivos, ...archivos.map(real)])], carpetas, deClaude: new Set([...deClaude, ...deClaude.map(real), ...hooks]) };
 }
 
+/** Un comodín al principio de un nombre, en el patrón de `tocaA`: en Windows lo de antes es una barra invertida. */
+const EMPIEZA_NOMBRE = win ? /(?<=[/\\])(?=\[\^)/g : /(?<=\/)(?=\[\^)/g;
+
 /**
  * El protegido que se escribiría al escribir en `ruta`, o null. `borra`: también cuenta llevarse la carpeta que lo tiene adentro. `conPunto`: el
- * comodín del principio de un nombre agarra también los que empiezan con punto (en bash y zsh, no; en PowerShell, sí).
+ * comodín del principio de un nombre agarra también los que empiezan con punto (en bash y zsh, no; en PowerShell y cmd, sí).
  */
 function tocaA(ruta, lista, borra = false, conPunto = true) {
-  const comodin = /[*?]/.test(ruta) && new RegExp(`^${ruta.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*+/g, "[^/\\\\]*").replace(/\?/g, "[^/\\\\]").replace(/(?<=\/)(?=\[\^)/g, conPunto ? "" : "(?!\\.)")}$`, win ? "i" : "");
-  const carpeta = path.join(real(path.dirname(ruta)), path.basename(ruta)); // la carpeta puede ser un enlace; el archivo final, aparte
+  const comodin = /[*?]/.test(ruta) && new RegExp(`^${ruta.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*+/g, "[^/\\\\]*").replace(/\?/g, "[^/\\\\]").replace(EMPIEZA_NOMBRE, conPunto ? "" : "(?!\\.)")}$`, win ? "i" : "");
+  const carpeta = path.join(carpetaReal(path.dirname(ruta), lista), path.basename(ruta)); // la carpeta puede ser un enlace; el archivo final, aparte
   const formas = [...new Set([ruta, carpeta])];
   return (
     lista.archivos.find((a) => formas.some((r) => dentro(a, r) && (borra || comparable(a) === comparable(r))) || (comodin && comodin.test(a))) ??
     lista.carpetas.find((c) => formas.some((r) => dentro(r, c) || (borra && dentro(c, r))) || (comodin && comodin.test(c))) ??
     null
   );
+}
+
+/** `real`, una vez por carpeta en cada revisión: las palabras de un comando están casi todas en la misma, y en Windows cada ida al disco se paga. */
+function carpetaReal(carpeta, lista) {
+  const reales = (lista.reales ??= new Map());
+  if (!reales.has(carpeta)) reales.set(carpeta, real(carpeta));
+  return reales.get(carpeta);
 }
 
 const nombre = (s) => path.win32.basename(typeof s === "string" ? s : "").toLowerCase().replace(/\.(exe|cmd)$/, "");
@@ -83,6 +93,7 @@ const MUEVE = /^(?:mv|move|move-item|mi|rename-item|rni|ren)$/;
 /** Escriben sólo en el destino: copiar un ajuste para afuera es un respaldo. */
 const COPIA = /^(?:cp|install|ln|rsync|scp|copy|copy-item|cpi|xcopy|robocopy)$/;
 const SHELL = /^(?:bash|sh|zsh|dash|fish|eval|pwsh|powershell)$/;
+const ES_POWERSHELL = /^(?:pwsh|powershell)$/;
 const INTERPRETE = /^(?:python[0-9.]*|py|node|bun|deno|ruby|perl)$/;
 /** Los comandos de cada CLI que cambian su lista de MCP, sus permisos o sus plugins (que traen hooks). */
 const CLI = {
@@ -332,7 +343,7 @@ export function sinHeredocs(comando, marcado = false) {
   const ultimo = new Map(renglones.map((r, i) => [r.trim(), i]));
   const quedan = [];
   const poner = (programa, cuerpo, alArmar = false) => {
-    codigos.push({ shell: SHELL.test(programa), cuerpo, alArmar });
+    codigos.push({ shell: SHELL.test(programa), cuerpo, alArmar, conPunto: ES_POWERSHELL.test(programa) });
     return marcado ? ` \x01${codigos.length - 1} ` : " ";
   };
   for (let i = 0; i < renglones.length; i++) {
@@ -385,9 +396,10 @@ export function loQueCorre(comando, nivel = 0) {
 
 /**
  * El ajuste que cambiaría esta llamada, o null. `partir(texto, casa, powershell)` separa un comando en grupos de palabras (`separar` de guardias-worker.mjs),
- * cada uno con las carpetas donde puede estar parado.
+ * cada uno con las carpetas donde puede estar parado. `conPunto`: lo corre una terminal donde `*` agarra también los que empiezan con punto, o no se
+ * sabe cuál es.
  */
-export function ajusteQueCambia(herramienta, entrada, cwd, env, partir) {
+export function ajusteQueCambia(herramienta, entrada, cwd, env, partir, conPunto = false) {
   const lista = protegidos(env);
   const casa = casaDe(env);
   if (/^(?:Edit|Write|MultiEdit|NotebookEdit)$/.test(herramienta)) {
@@ -395,7 +407,7 @@ export function ajusteQueCambia(herramienta, entrada, cwd, env, partir) {
     return typeof f === "string" && f ? rutas(f, casa, [cwd], env).map((r) => tocaA(r, lista)).find(Boolean) ?? null : null;
   }
   if (!/^(?:Bash|PowerShell)$/.test(herramienta) || typeof entrada?.command !== "string") return null;
-  return enComando(entrada.command, { powershell: herramienta === "PowerShell", lista, casa, cwd, env, partir }, { home: casa, otraConfig: false, nivel: 0 });
+  return enComando(entrada.command, { powershell: herramienta === "PowerShell", conPunto, lista, casa, cwd, env, partir }, { home: casa, otraConfig: false, nivel: 0 });
 }
 
 /**
@@ -406,14 +418,15 @@ function enComando(comando, fijo, { home, otraConfig: configDeAntes, nivel }) {
   const { powershell, lista, casa, cwd, env, partir } = fijo;
   const { texto: sinCuerpos, codigos } = sinHeredocs(sinComentarios(comando, powershell).replace(/>\||>&(?![\d-])/g, ">"), true);
   const texto = marcarLoQueCorren(sinCuerpos, codigos, powershell);
-  const adentro = (command, suya, otraConfig, ps = false) => (nivel < 4 ? enComando(command, { ...fijo, powershell: ps }, { home: suya, otraConfig, nivel: nivel + 1 }) : null);
-  const conPunto = powershell || /\bdotglob\b|glob_?dots/i.test(comando);
+  const adentro = (command, suya, otraConfig, ps = false, suPunto = false) =>
+    nivel < 4 ? enComando(command, { ...fijo, powershell: ps, conPunto: fijo.conPunto || suPunto }, { home: suya, otraConfig, nivel: nivel + 1 }) : null;
+  const conPunto = fijo.conPunto || powershell || /\bdotglob\b|glob_?dots/i.test(comando);
   const vistos = new Set();
   const elCodigo = (n, suya, otraConfig, carpetas) => {
     vistos.add(n);
-    const { shell, cuerpo, alArmar, powershell: ps } = codigos[n];
+    const { shell, cuerpo, alArmar, powershell: ps, conPunto: suPunto } = codigos[n];
     if (alArmar) suya = home; // lo corre la terminal, antes de que arranque el programa
-    return shell ? adentro(cuerpo, suya, otraConfig, ps) : escribeElCodigo(cuerpo, suya, carpetas, env, lista);
+    return shell ? adentro(cuerpo, suya, otraConfig, ps, suPunto) : escribeElCodigo(cuerpo, suya, carpetas, env, lista);
   };
   // Afuera de los programas, `home` cambia con `HOME=/tmp/prueba; …` y `export HOME=…`.
   const homeAlEmpezar = home;
@@ -476,7 +489,7 @@ function enComando(comando, fijo, { home, otraConfig: configDeAntes, nivel }) {
       const o = args.findIndex((a) => /^(?:-[a-zA-Z]*[oO]|--output|--output-document)$/.test(a));
       if (o >= 0 && args[o + 1]) que = ver(args[o + 1]);
     } else if (programa === "find" && args.some((a) => a === "-delete" || (/^-(?:exec|execdir|ok)$/.test(a) && args.some((b) => SACA.test(nombre(b)) || MUEVE.test(nombre(b)) || CAMBIA.test(nombre(b)))))) que = ver(args[0] ?? "");
-    else if (SHELL.test(programa)) que = args.filter((a) => /\s/.test(a)).map((a) => adentro(a, suya, otraConfig)).find(Boolean);
+    else if (SHELL.test(programa)) que = args.filter((a) => /\s/.test(a)).map((a) => adentro(a, suya, otraConfig, false, ES_POWERSHELL.test(programa))).find(Boolean);
     else if (INTERPRETE.test(programa)) que = args.filter((a) => /[(\s]/.test(a)).map((a) => escribeElCodigo(a, suya, carpetas, env, lista)).find(Boolean);
     else if (Object.hasOwn(CLI, programa) && suya === casa && !otraConfig && CLI[programa].test(sueltos.join(" "))) que = `${programa} ${sueltos.slice(0, 2).join(" ")}`;
     if (que) return que;
