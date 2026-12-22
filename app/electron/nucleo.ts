@@ -40,7 +40,7 @@ import { actualizarAgy, alCambiarAvisoAgy, descartarAgy, leerAvisoAgy } from "./
 import { actualizarCodex, alCambiarAvisoCodex, descartarCodex, leerAvisoCodex } from "./actualizacion-codex.js";
 import { alCambiarActualizacionTrama, alCambiarAvisoTrama, armarActualizacionTrama, buscarTrama, cancelarEsperaTrama, descartarTrama, estadoActualizacionTrama, leerAvisoTrama, limpiarTrama, ocupacionTrama, pedirTrama, retomarTrama, type Ocupacion } from "./actualizacion-trama.js";
 import { crearCompactando } from "./compactando.js";
-import { crearCompactaQuieto } from "./compacta-quieto.ts";
+import { crearCompactaQuieto, crearEscribiendo } from "./compacta-quieto.ts";
 import { anotarSigue, jefeVigente, leerSigue, quitarSigue } from "./jefe-vigente.ts";
 import { textoLimpio, type WorkerLimpio } from "./chat-limpio.ts";
 import { tokensDeUso } from "./uso-contexto.ts";
@@ -540,8 +540,8 @@ const sinContestar = crearSinContestar({
 });
 /** Los que se están compactando quietos: su turno no los pone en «te espera». `hecho`: ya terminó; el próximo turno es otra cosa. */
 const compactandoQuieto = new Map<string, "corre" | "hecho">();
-/** En qué chats dijo una vista (la ventana de otra máquina, el celular) que hay algo escrito sin mandar: sus borradores no están en este disco. */
-const escribiendo = new Set<string>();
+/** Lo que se está escribiendo en el celular o en la ventana de otra máquina. */
+const escribiendo = crearEscribiendo(() => Date.now());
 /** Compactar un chat quieto antes de que venza su caché (compacta-quieto.ts): una vez, y sólo si se espera ahorrar más de lo que cuesta. */
 const quieto = crearCompactaQuieto({
   ahora: () => Date.now(),
@@ -558,7 +558,7 @@ const quieto = crearCompactaQuieto({
       ocupado: base.ocupado || m.ocupado,
       tokens: c.compactada ? null : tokensDeUso(c.usage),
       dejo: c.dejo ?? null,
-      borrador: hay || escribiendo.has(sid),
+      borrador: hay || escribiendo.hay(sid),
       pregunta: lider.preguntasChat.haySueltas(sid) || lider.preguntasChat.delTablero(sid).length > 0 || (m.ultimo?.rol === "assistant" && pideRespuesta(m.ultimo.texto)),
       workers: m.workers,
       fondo: m.fondo,
@@ -580,7 +580,6 @@ const mirarQuieto = (sid: string) => void lider.quietoDe(sid).then((q) => (q && 
 function escribioPersona(sid: string) {
   cierreChats.duenoEscribio(sid);
   lider.personaEscribio(sid);
-  escribiendo.delete(sid);
   quieto.soltar(sid);
 }
 /** «Seguir en un chat limpio» (chat-limpio.ts): todo lo que esperaba al chat viejo pasa al nuevo antes de contestar. */
@@ -596,9 +595,14 @@ async function seguirLimpio(sid: string): Promise<string> {
       anotarSigue(ESTADO, { de: sid, a: d.nuevo, ts: Math.floor(Date.now() / 1000) });
       const suyos = (ultimosHilos as readonly FilaHilo[]).filter((h) => h.jefe_id === sid && !h.archivado && (vivo(h) || ["listo", "decision", "falta-info", "entregado"].includes(h.estado)));
       const workers: WorkerLimpio[] = suyos.map((h) => ({ id: h.id, proyecto: h.proyecto, titulo: h.titulo || tareaCorta(h.tarea), estado: h.en_cola ? "en cola" : h.estado }));
+      workers.push(...(cableadoWorkers?.abiertosDe(sid) ?? []));
+      await cableadoWorkers?.mover(sid, d.nuevo);
       return textoLimpio({ sid, titulo: d.titulo, dueno: dueno(), datos: d.datos, bitacora, nota: d.nota, workers, preguntas: d.preguntas });
     },
-    deshacer: (n) => quitarSigue(ESTADO, n),
+    deshacer: (n) => {
+      quitarSigue(ESTADO, n);
+      void cableadoWorkers?.mover(n, sid).catch(silencio("chat-limpio"));
+    },
   });
   avisosL.mover(sid, nuevo);
   cola.mover(sid, nuevo);
@@ -689,7 +693,7 @@ const avisosL = crearAvisosPendientes({
   emitir: (a) => enviar("workers:aviso", a),
   guardarResultado: (maquina, corrida, texto) => guardarResultadoRemoto(path.join(ESTADO, "workers-resultados"), maquina, corrida, texto),
   proceso: (sid) => lider.seleccionDe(sid),
-  vigente: (jefe, worker) => jefeVigente(leerSigue(ESTADO), jefe, worker),
+  vigente: (jefe, worker) => cableadoWorkers?.jefeDeCorrida(worker) ?? jefeVigente(leerSigue(ESTADO), jefe, worker),
   existeLider: (sid) => lider.existeLider(sid),
   alTablero: (a) => tablero.agregarDecisionPa(a).catch(silencio("tablero-fallback")),
   puedeEnTurno: (sid) => lider.puedeEnTurno(sid),
@@ -1396,7 +1400,8 @@ const FINALES: ReadonlySet<string> = new Set(["terminado", "rechazado", "cancela
 /** Con esto la otra máquina no lo va a aceptar nunca: no se reintenta. */
 const SIN_VUELTA: ReadonlySet<string> = new Set(["invalido", "proyecto-desconocido", "pedido-distinto", "no-es-tuyo", "revocado"]);
 
-type Anotado = Omit<Encargo, "pedido" | "proyecto" | "jefe_id"> & { pedido: PedidoRemoto; cerrado: boolean };
+/** `jefe_ahora`: el chat limpio en que siguió el que lo encargó (chat-limpio.ts); el pedido no cambia, que es lo que la otra máquina comprueba. */
+type Anotado = Omit<Encargo, "pedido" | "proyecto" | "jefe_id"> & { pedido: PedidoRemoto; cerrado: boolean; jefe_ahora?: string };
 type RespuestaWorkers<T> = { ok: true; valor: T } | { ok: false; motivo: MotivoWorkers };
 
 /** Una sola corrida de `f` a la vez; lo que se pide mientras tanto hace una más al terminar. */
@@ -1468,11 +1473,13 @@ export function cablearWorkers(d: DepsWorkers) {
     return escribirAtomico(archivo, JSON.stringify({ version: 1, encargos: [...anotados.values()] }));
   };
   const pendientes = () => [...anotados.values()].filter((e) => !e.cerrado);
+  /** El líder al que hoy le corresponde: el que lo encargó, o el chat limpio en que siguió. A la otra máquina se le dice siempre el primero. */
+  const jefeDe = (e: Anotado) => e.jefe_ahora ?? e.pedido.jefe.sid;
   const vista = (e: Anotado): Encargo => ({
     maquina: e.maquina,
     pedido: e.pedido.id,
     proyecto: e.pedido.proyecto,
-    jefe_id: e.pedido.jefe.sid,
+    jefe_id: jefeDe(e),
     corrida: e.corrida,
     estado: e.estado,
     actualizado: e.actualizado,
@@ -1552,7 +1559,7 @@ export function cablearWorkers(d: DepsWorkers) {
   async function rechazado(e: Anotado, motivo: string) {
     const clave = `${e.pedido.id}:rechazado`;
     const claves = await d.avisos.importar(e.maquina, [
-      { clave, tipo: "rechazado", corrida: e.pedido.id, pedido: e.pedido.id, proyecto: e.pedido.proyecto, jefe_id: e.pedido.jefe.sid, rc: null, resultado: "", falta: "", motivo, ts: Date.now() },
+      { clave, tipo: "rechazado", corrida: e.pedido.id, pedido: e.pedido.id, proyecto: e.pedido.proyecto, jefe_id: jefeDe(e), rc: null, resultado: "", falta: "", motivo, ts: Date.now() },
     ]);
     if (!claves.length) return;
     Object.assign(e, { estado: "rechazado", cerrado: true, actualizado: Date.now() });
@@ -1577,7 +1584,10 @@ export function cablearWorkers(d: DepsWorkers) {
     const b = await pedir<AvisoRemoto[]>(x, { op: "bandeja" });
     if (!b.ok) return;
     // Sólo lo de un encargo anotado acá y para el líder que lo encargó: la otra máquina no elige a quién le habla.
-    const mios = b.valor.filter((a) => anotados.get(claveDe(maquina, a?.pedido))?.pedido.jefe.sid === a?.jefe_id);
+    const mios = b.valor.flatMap((a) => {
+      const e = anotados.get(claveDe(maquina, a?.pedido));
+      return e && e.pedido.jefe.sid === a.jefe_id ? [{ ...a, jefe_id: jefeDe(e) }] : [];
+    });
     // En este orden: importar (queda en disco), acusar y recién entonces entregar.
     const claves = mios.length ? await d.avisos.importar(maquina, mios) : [];
     const acusado = !claves.length || (await pedir<number>(x, { op: "acusar", claves })).ok;
@@ -1625,11 +1635,14 @@ export function cablearWorkers(d: DepsWorkers) {
       return { ok: false, motivo: "invalido" };
     if (!(await d.esLider(sid))) return { ok: false, motivo: "no-es-lider" };
     const seguir = typeof p.seguir === "string" ? p.seguir.replace(`${maquina}:`, "") : undefined;
+    // Seguir una corrida heredada de otro chat: la otra máquina sólo se la deja seguir a quien la encargó.
+    const original = seguir ? [...anotados.values()].find((e) => e.maquina === maquina && e.corrida === seguir && jefeDe(e) === sid) : undefined;
+    const firma = original?.pedido.jefe.sid ?? sid;
     const pedido: PedidoRemoto = {
       id,
       proyecto: p.proyecto,
       tarea: p.tarea,
-      jefe: { sid, nombre: typeof p.jefe?.nombre === "string" ? p.jefe.nombre : "" },
+      jefe: { sid: firma, nombre: typeof p.jefe?.nombre === "string" ? p.jefe.nombre : "" },
       ...(p.modelo ? { modelo: p.modelo } : {}),
       ...(p.effort ? { effort: p.effort } : {}),
       ...(p.leer ? { leer: true } : {}),
@@ -1640,7 +1653,7 @@ export function cablearWorkers(d: DepsWorkers) {
     const previo = anotados.get(clave);
     if (previo && igual(previo.pedido) !== igual(pedido)) return { ok: false, motivo: "pedido-distinto" };
     if (previo && (previo.cerrado || previo.corrida)) return { ok: true, valor: vista(previo) };
-    const e: Anotado = previo ?? { maquina, pedido, corrida: "", estado: "confirmacion-pendiente", actualizado: Date.now(), cerrado: false };
+    const e: Anotado = previo ?? { maquina, pedido, ...(firma === sid ? {} : { jefe_ahora: sid }), corrida: "", estado: "confirmacion-pendiente", actualizado: Date.now(), cerrado: false };
     anotados.set(clave, e);
     enviando.add(e);
     let x: Conexion;
@@ -1670,7 +1683,7 @@ export function cablearWorkers(d: DepsWorkers) {
   async function local(x: unknown): Promise<RespuestaWorkers<Encargo | Encargo[]>> {
     const o = (x ?? {}) as { op?: unknown; maquina?: unknown; pedido?: unknown; jefe?: unknown };
     if (o.op === "enviar" && typeof o.maquina === "string") return enviar(o.maquina, o.pedido);
-    if (o.op === "encargos") return { ok: true, valor: [...anotados.values()].filter((e) => !o.jefe || e.pedido.jefe.sid === o.jefe).map(vista) };
+    if (o.op === "encargos") return { ok: true, valor: [...anotados.values()].filter((e) => !o.jefe || jefeDe(e) === o.jefe).map(vista) };
     if (o.op === "estado" && typeof o.maquina === "string" && typeof o.pedido === "string") {
       const clave = claveDe(o.maquina, o.pedido);
       if (anotados.get(clave)?.cerrado === false) await vuelta();
@@ -1678,6 +1691,29 @@ export function cablearWorkers(d: DepsWorkers) {
       return e ? { ok: true, valor: vista(e) } : { ok: false, motivo: "no-existe" };
     }
     return { ok: false, motivo: "invalido" };
+  }
+
+  /** De quién es hoy una corrida de otra máquina (`laptop:<id>`); `null`: no se encargó desde acá. */
+  function jefeDeCorrida(id: string): string | null {
+    const e = [...anotados.values()].find((x) => x.corrida && id === `${x.maquina}:${x.corrida}`);
+    return e ? jefeDe(e) : null;
+  }
+
+  /** Los que un líder tiene sin terminar en otras máquinas, como los nombra el mensaje del chat limpio. */
+  const abiertosDe = (sid: string): WorkerLimpio[] =>
+    pendientes()
+      .filter((e) => jefeDe(e) === sid && !FINALES.has(e.estado))
+      .map((e) => ({ id: e.corrida ? `${e.maquina}:${e.corrida}` : e.pedido.id, proyecto: e.pedido.proyecto, titulo: tareaCorta(e.pedido.tarea), estado: `${e.estado}, en ${e.maquina}` }));
+
+  /** El chat `de` siguió en `a` (chat-limpio.ts): lo que encargó a otras máquinas es de ése. */
+  async function mover(de: string, a: string): Promise<void> {
+    const suyos = [...anotados.values()].filter((e) => jefeDe(e) === de);
+    if (!suyos.length) return;
+    for (const e of suyos) {
+      if (e.pedido.jefe.sid === a) delete e.jefe_ahora;
+      else e.jefe_ahora = a;
+    }
+    await guardar();
   }
 
   function cerrar() {
@@ -1693,7 +1729,7 @@ export function cablearWorkers(d: DepsWorkers) {
   void revisar();
   void vuelta();
 
-  return { deOtraMaquina, local, vuelta, revisar, cerrar };
+  return { deOtraMaquina, local, vuelta, revisar, mover, jefeDeCorrida, abiertosDe, cerrar };
 }
 
 /** El cableado armado de este motor; `null` con la capacidad apagada. Lo usan `llamarRemoto` y `llamarLocal`. */
@@ -2739,7 +2775,7 @@ export function armarNucleo() {
     return revisoresPermitidos(lista, excluirGuardado(), lista.some((i) => claseDeModelo(i) === "codex") && (await codexListo()));
   });
   manejar("lider:limpio", (_e, sid: unknown) => seguirLimpio(String(sid)));
-  manejar("lider:escribiendo", (_e, x: { sid?: unknown; hay?: unknown }) => void (x?.hay === true ? escribiendo.add(String(x?.sid)) : escribiendo.delete(String(x?.sid))));
+  manejar("lider:escribiendo", (_e, x: { sid?: unknown; vista?: unknown; hay?: unknown }) => escribiendo.anotar(String(x?.sid), String(x?.vista ?? "").slice(0, 64), x?.hay === true));
   manejar("lider:seguirCon", (_e, x: { sid: string; modelo: string; effort: string }) => lider.seguirCon({ sid: x?.sid, modelo: x?.modelo, effort: x?.effort }));
   // Puntos de control por turno (#1787): los de una conversación, el diff de uno y volver a antes de él (puntos.ts).
   manejar("lider:puntos", (_e, sid: string) => lider.puntosDe(String(sid)));
@@ -2879,9 +2915,11 @@ export function armarNucleo() {
   // con el modelo y el esfuerzo del líder (los de su proceso, o los guardados si no tiene).
   // `clave` (acá y en `lider:abrirAgente`): única por llamada; repetida (un reintento) devuelve lo de la primera.
   const unaVezAgente = porClaveUnica();
-  manejar("lider:encolarAgente", (_e, x: { sid?: unknown; lider?: unknown; texto?: unknown; clave?: unknown }) => unaVezAgente(x?.clave, async () => {
+  // `corrida`: lo manda ese worker, y va al líder que hoy lo tiene. Otro líder que sólo sabe el `sid` de un chat que siguió en uno limpio llega al nuevo.
+  manejar("lider:encolarAgente", (_e, x: { sid?: unknown; lider?: unknown; corrida?: unknown; texto?: unknown; clave?: unknown }) => unaVezAgente(x?.clave, async () => {
     // Por nombre (`lider`): si no es uno solo, tira con los candidatos y no sale nada. Por `sid`, lo de la bóveda no existe.
-    const sid = x?.lider === undefined ? String(x?.sid) : (await lideresMcp.resolverLider(depsLideres, x.lider)).sid;
+    const pedido = x?.lider === undefined ? String(x?.sid) : (await lideresMcp.resolverLider(depsLideres, x.lider)).sid;
+    const sid = typeof x?.corrida === "string" ? jefeVigente(leerSigue(ESTADO), pedido, x.corrida) : x?.lider === undefined ? lider.ultimoDe(pedido) : pedido;
     if (lideresMcp.enBoveda((await lider.lideresApp()).find((l) => l.sid === sid)?.cwd, depsLideres.boveda)) throw errorT("main.mcpLiderDesconocido", { v: sid.slice(0, 40) });
     // Desde el celular (Remote Control): no se le escribe desde Trama. Sin este error la cola lo dejaría esperando para siempre.
     if (await lider.seguidoDesdeCelular(sid)) throw errorT("main.mcpLiderCelular", { v: sid.slice(0, 40) });
@@ -2907,6 +2945,7 @@ export function armarNucleo() {
           {
             sid: l.id,
             nombre: n.titulos[l.id] || l.nombre || g?.nombre || "",
+            ...(g?.sigueEn ? { sigue: g.sigueEn.sid } : {}),
             proyecto: n.proyectos[l.id] || n.fijadas[l.id] || (g?.cwd ? l.proyecto : l.inferido || l.proyecto),
             modelo: g?.modelo ?? l.modelo ?? "",
             cwd: g?.cwd ?? l.cwd,

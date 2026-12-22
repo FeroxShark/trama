@@ -9,6 +9,7 @@
 import { agregarAdjuntos, esArchivo, esImagen, fotoArchivos, fotoImagenes, leerAdjuntos } from "./hilo/adjuntos";
 import { fotoBorradores, ponerBorrador, restaurarBorrador } from "./hilo/borradores";
 import { alHaberCambios, huboCambio } from "./hilo/cambios";
+import { crearEscribiendo } from "./hilo/escribiendo";
 import { crearImagenesGuardadas, type ImagenRef } from "./hilo/imagenes-guardadas";
 import { fotoScrolls, ponerScrolls } from "./hilo/scrollGuardado";
 import { MODO } from "./modo";
@@ -106,6 +107,16 @@ function aplicarBorradores(x: unknown, imagenes: ReturnType<typeof crearImagenes
 export function traerVuelta(): Promise<void> | null {
   const m = window.hilos;
   if (MODO.datosFijos || !m?.volver) return null;
+  // Qué chats tienen algo escrito sin mandar en esta vista (hilo/escribiendo.ts): el motor no los compacta mientras tanto.
+  const vista = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  alHaberCambios(
+    crearEscribiendo({
+      claves: () => [...fotoBorradores().map(([k]) => k), ...Object.keys(fotoArchivos()), ...Object.keys(fotoImagenes())],
+      decir: (sid, hay) => void m.lider.escribiendo?.({ sid, vista, hay })?.catch(() => {}),
+      poner: (ms, f) => setTimeout(f, ms),
+      soltar: (r) => clearTimeout(r as ReturnType<typeof setTimeout>),
+    }),
+  );
   if (!ventana) {
     try {
       const crudo = sessionStorage.getItem(CLAVE);

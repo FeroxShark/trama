@@ -259,6 +259,8 @@ export type Lider = {
   fast?: boolean;
   /** «Me voy a dormir» en un líder de la app: hasta cuándo no está la persona y qué dejó decidir solo. */
   ausencia?: Ausencia;
+  /** El chat limpio en que siguió éste («Seguir en un chat limpio», electron/chat-limpio.ts) y cuándo (epoch s). */
+  sigueEn?: { sid: string; ts: number };
   /** El proyecto (slug) que nombra su primer mensaje: su carpeta mientras no tenga workers (B20). */
   inferido?: string | null;
   /** Es la sesión de Shark (su cwd es `$SHARK_HOME`): va a la carpeta `SHARK`. Sin venir, no. */

@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { crearAvisosPendientes, type FilaHilo } from "../electron/avisos-pendientes.ts";
 import type { AvisoWorker } from "../electron/avisos-worker.ts";
-import { leerLimpio, ofrecerLimpio, textoLimpio } from "../electron/chat-limpio.ts";
+import { leerLimpio, nombresLimpio, ofrecerLimpio, textoLimpio } from "../electron/chat-limpio.ts";
 import { crearCola } from "../electron/cola.ts";
 import { anotarSigue, jefeVigente, leerSigue, quitarSigue, tsDeCorrida } from "../electron/jefe-vigente.ts";
 
@@ -87,4 +87,14 @@ test("lo que esperaba en la cola del viejo sale en el nuevo, con sus avisos", as
   assert.equal(c.lista(VIEJO).length, 0);
   assert.deepEqual(c.lista(NUEVO).map((e) => [e.texto, e.avisos]), [["seguí", ["w1:fin"]]]);
   c.vaciar(NUEVO);
+});
+
+test("los dos chats nunca se llaman igual, y el nombre se lo queda el nuevo", () => {
+  assert.deepEqual(nombresLimpio("Catálogo", [], "es"), { nuevo: "Catálogo", viejo: "Catálogo (anterior)" });
+  assert.deepEqual(nombresLimpio("Catálogo", ["Catálogo (anterior)"], "es"), { nuevo: "Catálogo", viejo: "Catálogo (anterior 2)" });
+  assert.deepEqual(nombresLimpio("Catalog", [], "en"), { nuevo: "Catalog", viejo: "Catalog (previous)" });
+  // Seguir otra vez desde el de antes: «Catálogo» es de otro.
+  assert.deepEqual(nombresLimpio("Catálogo (anterior)", ["Catálogo"], "es"), { nuevo: "Catálogo (2)", viejo: "Catálogo (anterior)" });
+  const largo = nombresLimpio("x".repeat(400), [], "es");
+  assert.ok(largo.viejo.length <= 200 && largo.viejo.endsWith("(anterior)") && largo.viejo.startsWith(largo.nuevo));
 });

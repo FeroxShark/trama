@@ -16,6 +16,27 @@ export function ofrecerLimpio(c: { compactaciones?: number | null; dejo?: number
   return n >= LIMPIO_COMPACTACIONES || (n >= LIMPIO_MINIMO && (c.dejo ?? 0) >= LIMPIO_DEJO);
 }
 
+const ANTERIOR = { es: "anterior", en: "previous" } as const;
+const SUFIJO = / \((?:anterior|previous)(?: \d+)?\)$/;
+/** Lugar para el sufijo sin pasar el tope de un título (nombres.ts, 200). */
+const TOPE_NOMBRE = 180;
+
+/**
+ * Cómo se llaman los dos chats: el nuevo se queda con el nombre y el de antes pasa a «… (anterior)», así el nombre lleva siempre al nuevo.
+ * Desde uno que ya es «… (anterior)» (el nombre lo tiene otro) el nuevo es «… (2)». `tomados`: los títulos de los demás chats.
+ */
+export function nombresLimpio(titulo: string, tomados: readonly string[], idioma: "es" | "en"): { nuevo: string; viejo: string } {
+  const usados = new Set(tomados);
+  const libre = (de: (k: number) => string) => {
+    let k = 1;
+    while (usados.has(de(k))) k++;
+    return de(k);
+  };
+  if (SUFIJO.test(titulo)) return { nuevo: libre((k) => titulo.replace(SUFIJO, k === 1 ? "" : ` (${k})`)), viejo: titulo };
+  const base = [...titulo].slice(0, TOPE_NOMBRE).join("").trim();
+  return { nuevo: base, viejo: libre((k) => `${base} (${ANTERIOR[idioma]}${k === 1 ? "" : ` ${k}`})`) };
+}
+
 export type WorkerLimpio = { id: string; proyecto: string; titulo: string; estado: string };
 export type EntradaLimpio = {
   /** El chat del que sigue: su sesión y el título que se veía. */

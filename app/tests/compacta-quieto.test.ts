@@ -1,7 +1,7 @@
 // Cuándo se compacta un chat quieto y cuándo no (electron/compacta-quieto.ts), con el reloj y las lecturas inyectadas.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AUSENTE_S, crearCompactaQuieto, cuentaCompactar, decidirQuieto, MARGEN_S, type Quieto } from "../electron/compacta-quieto.ts";
+import { AUSENTE_S, crearCompactaQuieto, crearEscribiendo, cuentaCompactar, decidirQuieto, ESCRIBIENDO_MS, MARGEN_S, type Quieto } from "../electron/compacta-quieto.ts";
 import { debeAutoCompactar, limiteAuto } from "../electron/nota-compactar-main.ts";
 
 const VISTO = 1_000_000;
@@ -101,4 +101,20 @@ test("#2598: si la compactación anterior dejó el contexto alto, no se repite e
   const e = { uso: 210_000, umbrales, notaMs: 2, compactadoMs: 1, yaEncolado: false };
   assert.equal(debeAutoCompactar({ ...e, dejo: 60_000 }), true);
   assert.equal(debeAutoCompactar({ ...e, dejo: 112_000 }), false);
+});
+
+test("lo que se escribe en el celular o en otra máquina frena hasta que esa misma vista lo suelta", () => {
+  let ahora = 0;
+  const e = crearEscribiendo(() => ahora);
+  e.anotar("s", "celular", true);
+  e.anotar("s", "laptop", true);
+  e.anotar("s", "laptop", false);
+  assert.equal(e.hay("s"), true);
+  assert.equal(e.hay("otro"), false);
+  e.anotar("s", "celular", false);
+  assert.equal(e.hay("s"), false);
+  // Una vista que se fue sin avisar no frena para siempre.
+  e.anotar("s", "celular", true);
+  ahora = ESCRIBIENDO_MS;
+  assert.equal(e.hay("s"), false);
 });

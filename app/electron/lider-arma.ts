@@ -48,7 +48,7 @@ export type Rama = { de: string; hasta: string };
  * tenía entonces. Vive para siempre en `lideres.json` (`rama` se borra con el primer turno): con él la barra distingue a la rama de
  * su origen, que si no tendrían el mismo título (el del primer mensaje) y se confundirían tras un reinicio.
  */
-export type Origen = { sid: string; titulo: string };
+export type Origen = { sid: string; titulo: string; /** Es un chat limpio que sigue a ése (chat-limpio.ts), no una rama. */ limpio?: true };
 
 export type ArmarLider = {
   modelo: string;
@@ -1144,7 +1144,7 @@ export function leerGuardados(texto: string): Guardado[] {
         ...(Number(l.dormido) > 0 ? { dormido: Number(l.dormido) } : {}),
         ...(Number(l.corriendo) > 0 ? { corriendo: Number(l.corriendo) } : {}),
         ...(SID.test(String(l.rama?.de)) && SID.test(String(l.rama?.hasta)) ? { rama: { de: String(l.rama.de), hasta: String(l.rama.hasta) } } : {}),
-        ...(SID.test(String(l.origen?.sid)) ? { origen: { sid: String(l.origen.sid), titulo: String(l.origen.titulo ?? "").slice(0, 300) } } : {}),
+        ...(SID.test(String(l.origen?.sid)) ? { origen: { sid: String(l.origen.sid), titulo: String(l.origen.titulo ?? "").slice(0, 300), ...(l.origen.limpio === true ? { limpio: true as const } : {}) } } : {}),
         ...(cambiosDe(l.cambios).length ? { cambios: cambiosDe(l.cambios) } : {}),
         ...(cortesDe(l.cortes).length ? { cortes: cortesDe(l.cortes) } : {}),
         ...(SID.test(String(l.heredado?.de)) && SID.test(String(l.heredado?.hasta)) ? { heredado: { de: String(l.heredado.de), hasta: String(l.heredado.hasta) } } : {}),

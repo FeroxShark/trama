@@ -11,7 +11,7 @@
 // Sin otra máquina configurada no se arma (`crearMaquinas` da null): ni sockets ni relojes ni nada que recorrer.
 // Sin `electron`: lo prueba tests/maquinas.test.ts con un segundo motor de verdad en 127.0.0.2.
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { armarClienteMaquina, type ClienteMaquina, type EstadoMaquina, type OpcionesMaquina } from "./maquina-cliente.ts";
 import type { ConfigMaquinas, Maquina } from "./maquinas-config.ts";
@@ -24,6 +24,7 @@ import type { ResultadoMemoria } from "./memoria-hibrida.ts";
 import { esperanJuntas, esPropia, juntarTableros, propias } from "./tablero-junto.ts";
 import { errorT } from "./errores.ts";
 import { estadoHilos } from "./rutas.ts";
+import { jefeVigente, leerSigue, type Sigue } from "./jefe-vigente.ts";
 import { workersRemotosActivos } from "./cli/pa/async.ts";
 import { log, silencio } from "./log.ts";
 
@@ -97,6 +98,17 @@ export function crearMaquinas(o: OpcionesMaquinas) {
   // Workers en otra máquina (`TRAMA_WORKERS_REMOTOS=1` o `workers-remotos.json`): sólo con la capacidad encendida se proyecta el jefe remoto.
   // Sin ella no cambia nada de lo de siempre y no se mira `jefe_maquina`.
   const proyectar = workersRemotosActivos(process.env);
+  /** Los chats de esa máquina que siguieron en uno limpio (chat-limpio.ts), como los cuenta su lista de líderes. */
+  const sigueDe = (m: string): Sigue[] =>
+    propias<Fila>(otras.get(m)?.sl?.lideres.lideres).flatMap((l) => {
+      const s = l.sigueEn as { sid?: unknown; ts?: unknown } | undefined;
+      return typeof s?.sid === "string" && typeof s.ts === "number" ? [{ de: l.id, a: s.sid, ts: s.ts }] : [];
+    });
+  /** El líder de acá al que hoy le corresponde la corrida `id` de la máquina `m`: lo dice el encargo, y si ya no está, la hora de su id. */
+  const jefeDeAca = (m: string | null, jefe: string, id: string): string => {
+    const e = m === null ? undefined : encargos().find((x) => x.maquina === m && x.corrida === id);
+    return e?.jefe_ahora ?? (e ? jefe : jefeVigente(leerSigue(estadoHilos()), jefe, id));
+  };
   /**
    * `jefe_id` en la vista juntada. Con jefe de otra máquina (`jefe_maquina`, el nombre que le da el motor que corre la
    * corrida): va con el prefijo de esa máquina, o sin prefijo si es esta (el líder es de acá). Lo demás, como antes:
@@ -104,21 +116,30 @@ export function crearMaquinas(o: OpcionesMaquinas) {
    */
   const jefeEn = (f: Fila, quien: string | null): unknown => {
     const jm = proyectar && typeof f.jefe_maquina === "string" ? f.jefe_maquina : "";
-    if (jm && typeof f.jefe_id === "string" && f.jefe_id) return jm === o.config.esta ? f.jefe_id : `${jm}:${f.jefe_id}`;
+    if (jm && typeof f.jefe_id === "string" && f.jefe_id) return jm === o.config.esta ? jefeDeAca(quien, f.jefe_id, f.id) : `${jm}:${jefeVigente(sigueDe(jm), f.jefe_id, f.id)}`;
     return quien ? pre(quien, f.jefe_id) : f.jefe_id;
   };
   /** Las filas de acá con su jefe remoto proyectado; el resto, tal cual. */
   const localesProy = (hs: unknown): unknown => (Array.isArray(hs) ? hs.map((h) => (esObjeto(h) && proyectar && typeof h.jefe_maquina === "string" && h.jefe_maquina ? { ...h, jefe_id: jefeEn(h as Fila, null) } : h)) : hs);
   /** La fila de allá con su máquina y los ids con prefijo. */
   const fila = (m: string, f: Fila): Fila => ({ ...f, id: pre(m, f.id) as string, ...("jefe_id" in f ? { jefe_id: jefeEn(f, m) } : {}), maquina: m });
+  /** El enlace al chat limpio en que siguió un líder de allá, con el prefijo de su máquina. */
+  const enlace = (m: string, l: Fila) => (esObjeto(l.sigueEn) ? { sigueEn: { ...l.sigueEn, sid: pre(m, l.sigueEn.sid) } } : {});
   /** Se ven sus filas: conectada (o reconectando en silencio tras un corte) y con un saludo que se entiende. */
   const visible = (x: Otra) => x.e.fase !== "caida" && x.e.acceso !== "no";
   const visibles = () => [...otras.values()].filter(visible);
   /** Lo anotado de los encargos a otras máquinas (lo escribe nucleo.ts). Sin archivo, o roto: nada. */
+  let leidos: { marca: string; lista: Anotado[] } | null = null;
   const encargos = (): Anotado[] => {
     try {
-      const j = JSON.parse(readFileSync(path.join(estadoHilos(), "workers-encargos.json"), "utf8")) as { version?: unknown; encargos?: unknown };
-      return j?.version === 1 && Array.isArray(j.encargos) ? (j.encargos as Anotado[]) : [];
+      const archivo = path.join(estadoHilos(), "workers-encargos.json");
+      const s = statSync(archivo);
+      const marca = `${archivo}|${s.ino}|${s.mtimeMs}|${s.size}`;
+      if (leidos?.marca === marca) return leidos.lista;
+      const j = JSON.parse(readFileSync(archivo, "utf8")) as { version?: unknown; encargos?: unknown };
+      const lista = j?.version === 1 && Array.isArray(j.encargos) ? (j.encargos as Anotado[]) : [];
+      leidos = { marca, lista };
+      return lista;
     } catch {
       return [];
     }
@@ -498,7 +519,7 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       for (const x of visibles()) {
         if (!x.sl) continue;
         // Su pid es de allá: acá no sirve para nada (ni Ir a la ventana).
-        lideres = [...lideres, ...propias<Fila>(x.sl.lideres.lideres).map((l) => ({ ...fila(x.m.id, l), pid: null }))];
+        lideres = [...lideres, ...propias<Fila>(x.sl.lideres.lideres).map((l) => ({ ...fila(x.m.id, l), ...enlace(x.m.id, l), pid: null }))];
         const cs = propias<Fila>(x.sl.lideres.caidos);
         if (cs.length) caidos = [...(caidos ?? []), ...cs.map((c) => fila(x.m.id, c))];
       }
@@ -618,7 +639,7 @@ export function crearMaquinas(o: OpcionesMaquinas) {
 export type Maquinas = NonNullable<ReturnType<typeof crearMaquinas>>;
 
 /** Un encargo como está en `workers-encargos.json` (`Anotado` de nucleo.ts), lo que se usa para pintar su fila. */
-type Anotado = Pick<Encargo, "maquina" | "corrida" | "estado" | "actualizado"> & { pedido: PedidoRemoto };
+type Anotado = Pick<Encargo, "maquina" | "corrida" | "estado" | "actualizado"> & { pedido: PedidoRemoto; jefe_ahora?: string };
 
 /** La fila de un encargo del que no se llegó a ver ninguna: lo anotado y lo demás vacío. */
 function anotada(m: string, e: Anotado, esta: string): Fila {
@@ -633,7 +654,7 @@ function anotada(m: string, e: Anotado, esta: string): Fila {
     effort: p.effort ?? "",
     origen: "jefe",
     jefe: p.jefe.nombre || null,
-    jefe_id: p.jefe.sid,
+    jefe_id: e.jefe_ahora ?? p.jefe.sid,
     jefe_maquina: esta,
     sigue_de: p.seguir ?? null,
     estado,

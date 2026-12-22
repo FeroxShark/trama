@@ -183,6 +183,10 @@ export type Main = {
     modo(x: { sid: string; modo: string }): Promise<void>;
     cuenta(x: { sid: string; cuenta: string }): Promise<void>;
     /** Ultracode y Fast de un líder de la app (electron/lider.ts, `cambiarExtras`): `{ ok, motivo? }`, sin validar. */
+    /** «Seguir en un chat limpio»: el id del nuevo. */
+    limpio(sid: string): Promise<string>;
+    /** Hay algo escrito sin mandar en ese chat, en esta vista (electron/compacta-quieto.ts no lo compacta). */
+    escribiendo(x: { sid: string; vista: string; hay: boolean }): Promise<unknown>;
     ausencia(x: { sid: string; ausencia: { hasta: number; puede: string[] } | null }): Promise<unknown>;
     extras(x: { sid: string; ultracode?: boolean; fast?: boolean }): Promise<unknown>;
     /** Contestar un pedido de permiso (`can_use_tool`): permitir, o negar con un mensaje para el modelo. */

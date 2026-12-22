@@ -148,3 +148,16 @@ test("sin `TRAMA_WORKERS_REMOTOS=1` la caída borra todas las filas, como siempr
     assert.deepEqual(guardados(), []);
   });
 });
+
+test("el chat siguió en uno limpio: las filas de la PC son del nuevo, con la PC a la vista y caída", async () => {
+  const movido = { ...encargo("pc", "c-mia"), jefe_ahora: "sid-limpio" };
+  await caso("1", [movido, encargo("pc", "c-otra")], [hilo("c-mia"), hilo("c-otra")], async ({ pc, leer }) => {
+    pc.poner(SANO);
+    await tick();
+    await tick();
+    const jefes = () => Object.fromEntries(leer().map((h) => [h.id, h.jefe_id]));
+    assert.deepEqual(jefes(), { "pc:c-mia": "sid-limpio", "pc:c-otra": "sid-laptop" });
+    pc.poner(CAIDA);
+    assert.deepEqual(jefes(), { "pc:c-mia": "sid-limpio", "pc:c-otra": "sid-laptop" });
+  });
+});

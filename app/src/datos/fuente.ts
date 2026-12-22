@@ -208,6 +208,8 @@ export interface Fuente {
   /** La cuenta de Claude de un líder de la app (`""`: la de siempre). La elige la persona; se aplica en el próximo mensaje y nada la cambia sola. */
   liderCuenta(sid: string, cuenta: string): Promise<void>;
   /** «Me voy a dormir» (hasta cuándo, epoch s, y qué puede decidir solo) o, con `null`, «ya volví». */
+  /** «Seguir en un chat limpio» (electron/chat-limpio.ts): abre el nuevo con lo pendiente y devuelve su id. El de antes queda enlazado. */
+  liderLimpio(sid: string): Promise<string>;
   liderAusencia(sid: string, x: Pick<Ausencia, "hasta" | "puede"> | null): Promise<void>;
   /**
    * Prender o apagar Ultracode (flujos de varios agentes de Claude Code) y Fast (modo rápido) de un líder de la app con un modelo oficial de Anthropic.
@@ -2659,6 +2661,9 @@ const fija: Fuente = {
     emitir(sid, { tipo: "modo", modo });
   },
   async liderCuenta() {},
+  async liderLimpio(sid) {
+    return sid;
+  },
   async liderAusencia() {},
   async liderExtras() {
     return { ok: true };
@@ -3596,6 +3601,11 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   },
   async liderCuenta(sid, cuenta) {
     await m.lider.cuenta({ sid, cuenta }).catch((e) => {
+      throw new Error(mensaje(e));
+    });
+  },
+  async liderLimpio(sid) {
+    return m.lider.limpio(sid).catch((e) => {
       throw new Error(mensaje(e));
     });
   },

@@ -47,6 +47,16 @@ test("por nombre: igual sin mayúsculas ni tildes, o único que lo contiene; con
   await assert.rejects(resolverLider(dos, "Igual"), /ambiguo/);
 });
 
+test("un chat que siguió en uno limpio: el nombre lleva siempre al nuevo", async () => {
+  const viejo = lider(1, { nombre: "Canto Estudio (anterior)", sigue: sid(2) });
+  const d = deps([viejo, lider(2, { nombre: "Canto Estudio" })]);
+  assert.equal((await resolverLider(d, "Canto Estudio")).sid, sid(2));
+  assert.equal((await resolverLider(d, "canto")).sid, sid(2), "por un pedazo del nombre, también");
+  assert.equal((await resolverLider(d, "Canto Estudio (anterior)")).sid, sid(1), "nombrado entero, el de antes");
+  // Con el mismo nombre (se le puso a mano), también.
+  assert.equal((await resolverLider(deps([{ ...viejo, nombre: "Canto Estudio" }, lider(2, { nombre: "Canto Estudio" })]), "canto estudio")).sid, sid(2));
+});
+
 test("leer: los últimos n, con autor y tope de texto, sin mensajes que eran sólo herramientas", async () => {
   const ms: MensajeCrudo[] = [
     ...Array.from({ length: 8 }, (_, i) => ({ rol: "user", texto: `m${i}`, ts: hace(20 - i) })),

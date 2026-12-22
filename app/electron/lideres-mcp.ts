@@ -18,7 +18,7 @@ export const enBoveda = (cwd: string | null | undefined, boveda: string): boolea
 
 /** Un líder de la app como lo sabe el motor. `actividad` en epoch s. */
 /** `remota`: se maneja desde el celular (Remote Control): se lee, no se le escribe. */
-export type LiderVisto = { sid: string; nombre: string; proyecto: string; modelo: string; cwd?: string; ocupado: boolean; pide: boolean; vivo: boolean; actividad: number; remota?: boolean };
+export type LiderVisto = { sid: string; nombre: string; proyecto: string; modelo: string; cwd?: string; ocupado: boolean; pide: boolean; vivo: boolean; actividad: number; remota?: boolean; /** El chat limpio en que siguió (chat-limpio.ts). */ sigue?: string };
 
 /** Un mensaje de `conversacionLider`. */
 /** `origen`: el `origin.kind` del transcript (`peer`: lo mandó otra sesión, no el dueño). */
@@ -120,7 +120,9 @@ export async function resolverLider(d: DepsLideres, quien: unknown): Promise<Lid
   }
   const n = plano(pedido);
   const iguales = todos.filter((l) => plano(l.nombre) === n);
-  const hallados = iguales.length ? iguales : n ? todos.filter((l) => plano(l.nombre).includes(n)) : [];
+  const crudos = iguales.length ? iguales : n ? todos.filter((l) => plano(l.nombre).includes(n)) : [];
+  // Un chat y el limpio en que siguió se llaman casi igual: el nombre lleva al nuevo.
+  const hallados = crudos.filter((l) => !l.sigue || !crudos.some((x) => x.sid === l.sigue));
   if (hallados.length === 1) return hallados[0]!;
   const corto = pedido.slice(0, 60);
   if (!hallados.length) throw new Error(`ningún líder se llama «${corto}». Los que hay:${candidatos(todos)}`);

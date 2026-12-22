@@ -731,7 +731,7 @@ async function dosMotores(t: TestContext) {
     nucleo.cablearWorkers({
       env,
       red: { yo: async () => null, quien: async () => null },
-      esLider: async (sid) => sid === SID_LIDER,
+      esLider: async (sid) => sid === SID_LIDER || sid === SID_LIMPIO,
       avisos: { importar: (m, b) => avisos.importarRemotos(m, b), entregar: () => avisos.entregar() },
       cliente: (o) => {
         const c = armarClienteMaquina({ ...o, pausasMs: [20], esperaMs: 100 });
@@ -758,6 +758,8 @@ async function dosMotores(t: TestContext) {
   return { pcH, lapH, quien, laptop, armar, bajarPc, subirPc, terminar, lanzados, encolados, clientes, leer, pc, envComun };
 }
 
+/** El chat limpio en que sigue SID_LIDER (chat-limpio.ts). */
+const SID_LIMPIO = "77777777-7777-4777-8777-777777777777";
 type Cable = NonNullable<ReturnType<typeof nucleo.cablearWorkers>>;
 const enviarDe = (m: Cable, extra: Record<string, unknown> = {}) =>
   m.local({ op: "enviar", maquina: "pc", pedido: { id: "p-1", proyecto: "demo", tarea: "hacé la tarea", jefe: { sid: SID_LIDER, nombre: "Líder" }, ...extra } }) as Promise<any>;
@@ -820,6 +822,33 @@ test("workers entre máquinas: sin la PC queda «confirmación pendiente» y se 
   await d.subirPc();
   await esperarHasta(async () => (await m.vuelta(), ((await m.local({ op: "estado", maquina: "pc", pedido: "p-1" })) as any).valor.estado === "corriendo"), { tope: 8000 });
   assert.equal(d.lanzados.length, 1);
+});
+
+test("workers entre máquinas: el chat que siguió en uno limpio le deja los suyos, y el nuevo los puede seguir", async (t) => {
+  const d = await dosMotores(t);
+  const m = d.armar();
+  const corrida = (await enviarDe(m)).valor.corrida as string;
+  await m.mover(SID_LIDER, SID_LIMPIO);
+  const de = async (x: Cable, sid: string) => ((await x.local({ op: "encargos", jefe: sid })) as any).valor.map((e: any) => [e.corrida, e.jefe_id]);
+  assert.deepEqual(await de(m, SID_LIDER), []);
+  assert.deepEqual(await de(m, SID_LIMPIO), [[corrida, SID_LIMPIO]]);
+  assert.equal(m.jefeDeCorrida(`pc:${corrida}`), SID_LIMPIO);
+  assert.deepEqual(m.abiertosDe(SID_LIMPIO).map((w) => w.id), [`pc:${corrida}`]);
+  // reiniciada la laptop, sigue siendo del nuevo; el aviso de que terminó le llega a él
+  m.cerrar();
+  const n = d.armar();
+  assert.deepEqual(await de(n, SID_LIMPIO), [[corrida, SID_LIMPIO]]);
+  await d.terminar(corrida, "RESULTADO: a medias.\nFALTA: el color");
+  await esperarHasta(async () => (await n.vuelta(), d.encolados.length > 0), { tope: 8000 });
+  assert.deepEqual(d.encolados.map((e) => e.sid), [SID_LIMPIO]);
+  // le contesta: para la PC sigue siendo del que lo encargó, acá es del nuevo
+  const r = (await enviarDe(n, { id: "p-2", tarea: "azul", seguir: corrida, jefe: { sid: SID_LIMPIO, nombre: "Líder" } })) as any;
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.valor.jefe_id, SID_LIMPIO);
+  assert.equal(n.jefeDeCorrida(`pc:${r.valor.corrida}`), SID_LIMPIO);
+  // si el chat nuevo no se pudo abrir, vuelven
+  await n.mover(SID_LIMPIO, SID_LIDER);
+  assert.equal((await de(n, SID_LIDER)).length, 2);
 });
 
 test("workers entre máquinas: nodo ajeno, par incompatible y la ventana no entran", async (t) => {

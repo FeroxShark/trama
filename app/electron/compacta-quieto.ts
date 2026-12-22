@@ -96,6 +96,27 @@ export function decidirQuieto(q: Quieto, activo: boolean, ahora: number): Decisi
   return q.workers === null ? { que: "esperar", hasta: ahora + LUEGO_MS / 1000 } : { que: "compactar" };
 }
 
+/** Cuánto vale lo que dijo una vista que se fue sin avisar (un celular que se apagó): después ya no frena nada. */
+export const ESCRIBIENDO_MS = 24 * 3600_000;
+
+/**
+ * En qué chats dijo una vista (el celular, la ventana de otra máquina) que hay algo escrito sin mandar: sus borradores no están en este
+ * disco. Por vista: que una vacíe su caja no tapa lo que dejó escrito otra. Las vistas lo repiten mientras siga (src/hilo/escribiendo.ts).
+ */
+export function crearEscribiendo(ahora: () => number) {
+  const chats = new Map<string, Map<string, number>>();
+  return {
+    anotar(sid: string, vista: string, hay: boolean) {
+      const vs = chats.get(sid) ?? new Map<string, number>();
+      if (hay) vs.set(vista, ahora());
+      else vs.delete(vista);
+      if (vs.size) chats.set(sid, vs);
+      else chats.delete(sid);
+    },
+    hay: (sid: string): boolean => [...(chats.get(sid)?.values() ?? [])].some((ts) => ahora() - ts < ESCRIBIENDO_MS),
+  };
+}
+
 export type DepsQuieto = {
   /** Epoch ms. */
   ahora: () => number;

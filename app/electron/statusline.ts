@@ -60,6 +60,8 @@ type Lider = {
   remota?: boolean;
   /** La carpeta de la sesión (para abrir sus rutas relativas); sin ella, no. */
   cwd?: string;
+  /** El chat limpio en que siguió éste (chat-limpio.ts) y cuándo. */
+  sigueEn?: { sid: string; ts: number };
   pid: number | null;
   vivo: boolean;
   ocupado: boolean;
@@ -174,12 +176,15 @@ async function caidosDe(muertas: Sesion[], vivas: Set<string>, ahora: number): P
 
 const nombrar = generadorDeNombres(titulosFijos);
 
+/** El chat limpio en que siguió, para el enlace. */
+const enlacesDe = (g: { sigueEn?: { sid: string; ts: number } } | undefined) => (g?.sigueEn ? { sigueEn: g.sigueEn } : {});
+
 /**
  * El título y el proyecto que nombra un líder, de su transcript (electron/tema.ts):
  * el de uno de la app está en el home (`null`); el de uno de la terminal, o de uno
  * que se retomó desde la app, en su `cwd`.
  */
-async function deQueTrata(sid: string, cwd: string | null, sesion: string, regs: Proyecto[], home: string, origen?: { titulo: string }, modelo?: string | null) {
+async function deQueTrata(sid: string, cwd: string | null, sesion: string, regs: Proyecto[], home: string, origen?: { titulo: string; limpio?: true }, modelo?: string | null) {
   // Un líder de Gemini (o de dsh) no escribe en `~/.claude/projects`: su puente guarda el transcript en `$HILOS_STATE/gemini/` (agy-puente.ts) o `$HILOS_STATE/dsh/` (dsh-puente.ts).
   // `modelo`: el de con que empezó la conversación (si cambió de motor, el título sale del primer transcript, no del último).
   const clase = modelo ? claseDeModelo(modelo) : "claude";
@@ -193,7 +198,7 @@ async function deQueTrata(sid: string, cwd: string | null, sesion: string, regs:
   const titulo = aMano || (await titulosFijos.titulo(sid, t, sesion, corto));
   // El nombre lo escribe un modelo barato, una vez y sin esperarlo (nombre-modelo.ts). Lo de un líder local no sale de la máquina.
   if (!aMano && clase !== "ollama" && !(modelo && localDe(modelo))) void nombrar(sid, t.pedidos ?? [], t.respuesta, proyectos);
-  return { nombre: aMano || tituloDeRama(titulo, origen), inferido: (t.primero ? proyectoEnTexto(t.primero, regs, home) : null) ?? (cwd === null || cwd === home ? proyectoPorUso(t.usos, regs, home) : null), creado: t.creado };
+  return { nombre: aMano || tituloDeRama(titulo, origen?.limpio ? undefined : origen), inferido: (t.primero ? proyectoEnTexto(t.primero, regs, home) : null) ?? (cwd === null || cwd === home ? proyectoPorUso(t.usos, regs, home) : null), creado: t.creado };
 }
 
 
@@ -330,6 +335,7 @@ export async function leerStatusline(): Promise<Statusline> {
       modelo,
       effort: mia ? g.effort : null,
       ...(mia ? { modo: g.modo, ...(g.cuenta ? { cuenta: g.cuenta } : {}), ...(g.ultracode ? { ultracode: true } : {}), ...(g.fast ? { fast: true } : {}), ...(g.ausencia ? { ausencia: g.ausencia } : {}) } : {}),
+      ...enlacesDe(g),
       inferido: t.inferido,
       ...(await sharkDe((g ? (g.cwd ?? null) : s.cwd))),
       ...cwdDe(g ? g.cwd : s.cwd),
@@ -361,6 +367,7 @@ export async function leerStatusline(): Promise<Statusline> {
       ...(g.cuenta ? { cuenta: g.cuenta } : {}),
       ...(g.ultracode ? { ultracode: true } : {}),
       ...(g.fast ? { fast: true } : {}), ...(g.ausencia ? { ausencia: g.ausencia } : {}),
+      ...enlacesDe(g),
       inferido: t.inferido,
       ...(await sharkDe(g.cwd)),
       ...cwdDe(g.cwd),

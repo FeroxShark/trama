@@ -108,12 +108,13 @@ import { archivoUsoCuenta, cuentaConConversacion, cuentasClaude, entornoCuenta, 
 import { esElProceso, sesionesVivas, type Sesion } from "./sesiones.js";
 import { log, silencio } from "./log.js";
 import { anotar as anotarSalud } from "./salud-eventos.js";
-import { temaDe, tituloLider } from "./tema.js";
+import { temaDe, tituloDeRama, tituloLider } from "./tema.js";
+import { nombresLimpio } from "./chat-limpio.ts";
 import { nombresChats, titulosFijos } from "./titulo-fijo.js";
 import { extraerDatosDeMensajes, resumenDeMensajes, resumenDeTranscript, type Datos } from "./resumen-traspaso.ts";
 import type { Quieto } from "./compacta-quieto.ts";
 import type { Origen } from "./lider-arma.ts";
-import { terminalAgentesGuardada } from "./preferencias.js";
+import { idiomaGuardado, terminalAgentesGuardada } from "./preferencias.js";
 import { envTerminalAgentes, lineaChat, lineaSistemaLider } from "./terminal-agentes.ts";
 import { anotarCarpeta, anotarCarpetas } from "./proyectos-auto.ts";
 import { carpetaAuto } from "./carpeta-auto.ts";
@@ -2227,14 +2228,18 @@ export async function seguirLimpio(sid: string, x: { preparar: (d: ParaLimpio) =
     const todo = conVista(g) ? await convUnida(g) : await convDe(`${sid}#${familiaDeModelo(g.modelo)}`, t);
     if (!todo.todos.some((m) => !m.marcas.meta && (m.texto || m.det.length))) throw errorT("main.traspasoVacio");
     await titulosFijos.cargar();
-    const titulo = titulosFijos.visto(sid) ?? tituloLider(await temaDe(sid, t), g.nombre);
+    // El que se ve en la barra, sin lo que lo distingue de otro: lo lleva el nuevo, y el de antes pasa a «… (anterior)».
+    const puestos = (await nombresChats.leer()).titulos;
+    const visto = puestos[sid] || tituloDeRama(titulosFijos.visto(sid) ?? tituloLider(await temaDe(sid, t), g.nombre), g.origen?.limpio ? undefined : g.origen);
+    const nombres = nombresLimpio(visto, Object.entries(puestos).flatMap(([id, n]) => (id === sid ? [] : [n])), idiomaGuardado() ?? "es");
+    const titulo = nombres.nuevo;
     const nuevoSid = randomUUID();
     const preguntas = preguntasChat.sueltas(sid).flatMap((p) => (p.preguntas ?? []).filter((q) => !p.contestadas?.[q.question]).map((q) => q.question));
     const texto = await x.preparar({ nuevo: nuevoSid, titulo, datos: extraerDatosDeMensajes(todo.todos), nota: leerNotaGuardada(ESTADO, sid), preguntas });
     try {
       await nuevo(
         { modelo: g.modelo, effort: g.effort, texto, modo: g.modo, carpeta: g.cwd, cuenta: g.cuenta ?? "claude", ultracode: g.ultracode, fast: g.fast, permisoAuto: g.permisoAuto === true },
-        { sid: nuevoSid, origen: { sid, titulo }, ausencia: g.ausencia },
+        { sid: nuevoSid, origen: { sid, titulo: nombres.viejo, limpio: true }, ausencia: g.ausencia },
       );
     } catch (e) {
       x.deshacer(nuevoSid);
@@ -2243,7 +2248,11 @@ export async function seguirLimpio(sid: string, x: { preparar: (d: ParaLimpio) =
     g.sigueEn = { sid: nuevoSid, ts: Math.floor(Date.now() / 1000) };
     delete g.ausencia;
     await guardar();
-    await seguirNombre(sid, nuevoSid);
+    // A mano los dos: el nombre lleva siempre al nuevo (`mandar_mensaje`, la barra) y ningún título automático los vuelve a juntar.
+    for (const x of preguntasChat.mover(sid, nuevoSid)) avisarPregunta(sid, x);
+    await nombresChats.titulo(sid, nombres.viejo);
+    await nombresChats.titulo(nuevoSid, nombres.nuevo);
+    alCambio();
     log.escribir("info", "lider", `chat limpio: ${sid} → ${nuevoSid}`);
     return nuevoSid;
   } finally {
@@ -2279,6 +2288,16 @@ export async function quietoDe(sid: string): Promise<Pick<Quieto, "sirve" | "ocu
 export function sigueEnDe(sid: string): string | null {
   const g = guardados?.find((l) => l.sid === sid);
   return g?.sigueEn && g.ultimo <= g.sigueEn.ts && guardados!.some((l) => l.sid === g.sigueEn!.sid) ? g.sigueEn.sid : null;
+}
+
+/** El último de la cadena de chats limpios que siguieron a `sid`, o él mismo. */
+export function ultimoDe(sid: string): string {
+  let quien = sid;
+  for (const visto = new Set<string>(); !visto.has(quien); ) {
+    visto.add(quien);
+    quien = sigueEnDe(quien) ?? quien;
+  }
+  return quien;
 }
 
 /** Busca también un `.git` de worktree (archivo) en las carpetas padre, hasta home o la raíz. */

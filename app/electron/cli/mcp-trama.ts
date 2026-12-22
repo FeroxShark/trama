@@ -684,7 +684,8 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     if (sid && lider) falla("va `sid` o `lider`, no los dos");
     if (!lider && !SID.test(sid)) falla("sid inválido: tiene que ser el id de sesión de un líder (para usar su nombre, pasalo en `lider`)");
     if (!cuerpo) falla("falta el texto");
-    const pedido = { ...(lider ? { lider } : { sid }), texto: conRotulo(cuerpo, env, d) };
+    const corrida = esWorker(env, d) ? texto(env[VAR_CORRIDA]) || d.varDeWorker?.(VAR_CORRIDA) || "" : "";
+    const pedido = { ...(lider ? { lider } : { sid }), ...(corrida ? { corrida } : {}), texto: conRotulo(cuerpo, env, d) };
     const u = unaVez(nombre, pedido, d, env, () => randomUUID());
     const r = (await crearEnMotor(d, u, "lider:encolarAgente", { ...pedido, clave: u.clave }, {
       corte: `el mensaje puede haber quedado en la cola de ${lider || sid} (pedido ${u.clave})`,
