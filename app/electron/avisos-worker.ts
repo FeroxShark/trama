@@ -505,6 +505,8 @@ export function avisoDeRemoto(maquina: string, r: AvisoRemoto, ts: number): Avis
  * historial, donde no hay metadato: el texto no cambia.
  */
 export const MARCA_AVISO_TRAMA = "[Aviso automático de Trama]";
+/** Cómo empieza el que recibe un chat al volver el cupo (electron/cierre-chats.ts). Puede llevar adentro otro aviso, que ya se vio. */
+export const MARCA_VOLVIO_CUPO = `${MARCA_AVISO_TRAMA} Volvió el cupo`;
 
 /** Lo más que ocupa el resultado de un worker en el aviso al líder. */
 export const TOPE_RESUMEN = 1500;
@@ -709,7 +711,7 @@ function textoTerminados(a: AvisoWorker): string {
 export type EstadoAviso = "termino" | "decision" | "sinResumen" | "faltaInfo" | "falla";
 
 /** Lo que la vista saca de un aviso ya escrito: qué workers, cuáles fallaron. Una tanda trae una entrada por worker. */
-export type AvisoTexto = { tanda: boolean; falla: boolean; trabajos: { id: string; tarea: string; falla: boolean; estado: EstadoAviso }[] };
+export type AvisoTexto = { tanda: boolean; falla: boolean; /** No es de un worker: volvió el cupo y el chat sigue solo (electron/cierre-chats.ts). */ volvioCupo?: boolean; trabajos: { id: string; tarea: string; falla: boolean; estado: EstadoAviso }[] };
 
 /** El estado de un worker a partir de lo que dice su aviso («terminó», «terminó pidiendo una decisión», «terminó sin resumen», «falló»). */
 const estadoDe = (dicho: string): EstadoAviso => (dicho === "falló" ? "falla" : dicho.includes("decisión") ? "decision" : dicho.includes("sin resumen") ? "sinResumen" : dicho.startsWith("frenó") ? "faltaInfo" : "termino");
@@ -726,6 +728,7 @@ export const esAvisoTrama = (texto: string): boolean => texto.trimStart().starts
 export function avisoDeTexto(texto: string): AvisoTexto | null {
   if (!esAvisoTrama(texto)) return null;
   const t = texto.trim();
+  if (t.startsWith(MARCA_VOLVIO_CUPO)) return { tanda: false, falla: false, volvioCupo: true, trabajos: [] };
   const lineas = [...t.matchAll(new RegExp(`^- «(.*?)» \\(([^)\\s]+)\\): ${DICHO}`, "gm"))].map((m) => ({ tarea: m[1], id: m[2], falla: m[3] === "falló", estado: estadoDe(m[3]) }));
   if (lineas.length) return { tanda: true, falla: lineas.some((l) => l.falla), trabajos: lineas };
   const uno = t.match(new RegExp(`^\\[Aviso automático de Trama\\] Worker «(.*?)» ${DICHO}[\\s\\S]*? Id: (\\S+?)\\.(?=\\s|$)`));

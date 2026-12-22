@@ -80,7 +80,8 @@ import { ponerEspera, quitarEspera, tomarEspera } from "./cli/pa/espera-cupo.ts"
 import { cierreDeModelo, cierresVigentes } from "./cli/cierre-cupo-lectura.ts";
 import { crearCierreCupo } from "./cierre-cupo-disco.ts";
 import { CONFIRMAR_VOLVIO_S } from "./cierre-cupo.ts";
-import { crearCierreChats, type Deps as DepsCierreChats } from "./cierre-chats.ts";
+import { crearCierreChats, MAX_RETOMAS, rechazoDeTurno, type Deps as DepsCierreChats, type RechazoVisto } from "./cierre-chats.ts";
+import { epochReset } from "./cli/pa/resultado-lanzar.ts";
 import { avisarLideres, carpetaHooksCierre } from "./cierre-cupo-texto.ts";
 import { asesorDeOrquestador, autocompactLiderGuardado, chatLimpioGuardado, compactarQuietoGuardado, cierreGuardado, claseDeModelo, efectivoDePa, excluirGuardado, guardarModelos, leerModelos, modelosConfig, orquestacionGuardada, sondearOllama, topeDeOrquestador, topeEntorno, vistaModelos } from "./modelos-config.ts";
 import { estadoPresets, guardarPresets } from "./presets.ts";
@@ -717,7 +718,8 @@ async function contextoReanudar(): Promise<import("./lider.js").ContextoReanudar
   const l = await Promise.race([leerHilos().catch(() => null), tope]);
   const datos = l && "datos" in l ? (l.datos as { version?: unknown; hilos?: unknown }) : null;
   const hilos = datos?.version === 1 && Array.isArray(datos.hilos) ? (datos.hilos as readonly { estado?: unknown; en_cola?: unknown; jefe_id?: unknown }[]) : null;
-  const con = hilos ? new Set(lideresConWorkers(hilos, hilos.map((h) => h.jefe_id).filter((j): j is string => typeof j === "string"))) : null;
+  // También el que sólo tiene workers que esperan cupo: cuando sigan y terminen, le toca a él.
+  const con = hilos ? new Set(hilos.filter((h) => h.estado === "trabajando" || h.estado === "colgado" || h.en_cola === true).map((h) => h.jefe_id)) : null;
   return { conWorkers: (sid) => (con ? con.has(sid) : undefined), enCola: (sid) => cola.lista(sid).length > 0 || cola.camino(sid).length > 0 };
 }
 /** Lo guardado de la vez anterior (avisos y cola de mensajes), leído una sola vez; lo encolado que ya no está en la cola vuelve a pendiente. */
@@ -1203,9 +1205,24 @@ export const cierreChats = crearCierreChats({
       tipo: "aviso",
       aviso: { clase: "limite", rechazado: false, ventana: ventanaDeCierre(e.ventana), hasta: e.vuelve, uso: (100 - e.restante) / 100, cierre: { suscripcion: e.proveedor, restante: e.restante } },
     }),
+  avisoAgotado: (sid) => lider.emitir(sid, { tipo: "aviso", aviso: { clase: "nota", texto: textoT("main.cupoAgotoRetomas", { n: MAX_RETOMAS }), grave: true } }),
   poner: (ms, fn) => setTimeout(fn, ms).unref(),
   cancelar: (h) => clearTimeout(h as NodeJS.Timeout),
 });
+/** El `rate_limit_event` que rechazó el turno en curso de cada chat: dice la ventana y la hora exacta. */
+const rechazos = new Map<string, RechazoVisto>();
+/** Lo que un turno deja para el cierre: si el límite de Claude lo cortó, lo que no se contestó vuelve a salir cuando se renueve el cupo. */
+function mirarRechazo(sid: string, e: Parameters<Parameters<typeof lider.alEvento>[0]>[1]) {
+  if (e.tipo === "aviso" && e.aviso.clase === "limite" && e.aviso.rechazado) rechazos.set(sid, { ventana: e.aviso.ventana, hasta: e.aviso.hasta });
+  if (e.tipo === "salio") rechazos.delete(sid);
+  if (e.tipo !== "fin") return;
+  const visto = rechazos.get(sid) ?? null;
+  rechazos.delete(sid);
+  if (e.error === null) return cierreChats.turnoBien(sid);
+  const turno = lider.turnoDe(sid);
+  const r = rechazoDeTurno({ error: e.error, limite: e.limite === true, visto, turno, horaSuelta: epochReset(e.error, process.env), ahoraMs: Date.now() });
+  if (r) cierreChats.alRechazo(sid, r);
+}
 cierreCupo.alCierreCupo((e) => {
   try {
     cierreChats.alCierre(e);
@@ -2706,6 +2723,11 @@ export function armarNucleo() {
       quieto.soltar(sid);
     }
     if (e.tipo === "aviso" && e.aviso.clase === "limite" && !e.aviso.cierre) revisarCierrePronto();
+    try {
+      mirarRechazo(sid, e);
+    } catch (err) {
+      silencio("cierre-chats")(err);
+    }
     // Terminó el turno de un chat que cerraba por cupo: la tarjeta pasa de «Cerrando…» a «cerré en este punto».
     if (e.tipo === "estado" || e.tipo === "salio") cierreChats.revisar();
     // Quedó libre (fin del turno, Parar, el proceso salió): sale lo que esperaba en la cola.

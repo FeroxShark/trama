@@ -9,6 +9,7 @@ import type { EstadoPregunta } from "./preguntas-chat.ts";
 import { notaDeOtroChat, textoDeNota } from "./mensajes-otro-chat.ts";
 import path from "node:path";
 import { ttlDeUso } from "./cache.ts";
+import { esLimiteDeClaude } from "./limite-claude.ts";
 import { clavePath, pathConLocal } from "./binario.ts";
 import { errorT, textoT } from "./errores.ts";
 import { deDueno } from "./dueno.ts";
@@ -612,7 +613,8 @@ export type Evento =
   | { tipo: "mensaje"; mid: string | null; texto: string; herramientas: string[]; modelo: string | null; det: Det[]; pensado?: string }
   /** Lo que devolvió una herramienta (el final): va a su `det` por `id` (src/hilo/vivo.ts). */
   | { tipo: "resultado"; id: string; texto: string; error: boolean; imagenes?: Imagen[]; ts?: string; /** Una AskUserQuestion que sigue abierta, o contestada por el chat (preguntas-chat.ts). */ chat?: EstadoPregunta }
-  | { tipo: "fin"; error: string | null; ttl: number | null }
+  /** `limite`: el turno terminó rechazado por el límite de uso de Claude. */
+  | { tipo: "fin"; error: string | null; ttl: number | null; limite?: true }
   /** El eco de un mensaje del usuario (`--replay-user-messages`): el CLI lo entregó al modelo. Sólo el texto; lo cruza `lider.ts` con lo que mandó. */
   | { tipo: "replay"; texto: string }
   /** La respuesta a un `control_request` de la app; `error`: el motivo, si no salió. */
@@ -958,7 +960,7 @@ export function parsearLinea(linea: string): Evento[] {
     const errores = Array.isArray(o.errors) ? o.errors.filter((e: unknown) => typeof e === "string" && e) : [];
     const error = o.is_error ? errores.join(" · ") || String(o.result || o.subtype || textoT("main.fallo")) : null;
     const ventanas = ventanasDe(o.modelUsage);
-    return [...(ventanas ? [{ tipo: "contexto" as const, ventanas }] : []), { tipo: "fin", error, ttl }];
+    return [...(ventanas ? [{ tipo: "contexto" as const, ventanas }] : []), { tipo: "fin", error, ttl, ...(error !== null && esLimiteDeClaude(error, o) ? { limite: true as const } : {}) }];
   }
   if (o.type === "control_response" && typeof o.response?.request_id === "string") {
     const ok = o.response.subtype === "success";

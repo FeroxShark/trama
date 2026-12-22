@@ -71,7 +71,7 @@ export function AjustesCierre({ Dato, b, cambiar }: { Dato: FilaDato; b: Borrado
       </Dato>
       <Dato nombre="ajustes.cierreRetomar" que="ajustes.cierreRetomarQue">
         <div className="pn-sel">
-          <Interruptor activo={c.retomar_solo} disabled={!c.activo} aria-label={t("ajustes.cierreRetomar")} alCambiar={(v) => cambiar(ponerCierre(b, "retomar_solo", v))} />
+          <Interruptor activo={c.retomar_solo} aria-label={t("ajustes.cierreRetomar")} alCambiar={(v) => cambiar(ponerCierre(b, "retomar_solo", v))} />
         </div>
       </Dato>
     </section>

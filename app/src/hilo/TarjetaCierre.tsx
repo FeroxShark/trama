@@ -59,11 +59,17 @@ export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor
     : cupo
       ? t("cierre.bajo", { s, pct })
       : t(c?.fase === "retomado" ? "cierre.titulo.retomado" : "cierre.titulo.volvio");
-  const sub = cupo
-    ? t(borrador ? "cierre.borrador" : nuevo ? "cierre.elegir" : c?.fase === "cerrando" ? "cierre.enCurso" : c?.fase === "cerrado" ? "cierre.guardado" : "cierre.historial")
-    : t(c?.fase === "retomado" ? "cierre.sub.retomado" : "cierre.sub.volvio", { s });
-  const Icono = cupo?.sin ? Ban : cupo ? TriangleAlert : RotateCcw;
   const retomarHora = c?.vuelve == null ? null : hora(c.vuelve);
+  // Un turno que rechazó el límite: se dice qué pasa con lo que quedó sin contestar.
+  const rechazado = c && (c.sinContestar || c.sinResumen);
+  const sub = c?.agotado && !borrador
+    ? t("cierre.sub.agotado")
+    : cupo
+      ? rechazado && !borrador
+        ? t(c.retomar && !c.duenoEscribio && c.vuelve !== null ? "cierre.sinContestar" : "cierre.sinContestarManual", { h: retomarHora ?? "" })
+        : t(borrador ? "cierre.borrador" : nuevo ? "cierre.elegir" : c?.fase === "cerrando" ? "cierre.enCurso" : c?.fase === "cerrado" ? "cierre.guardado" : "cierre.historial")
+      : t(rechazado ? (c.fase === "retomado" ? "cierre.sub.retomadoPendiente" : "cierre.sub.volvioPendiente") : c?.fase === "retomado" ? "cierre.sub.retomado" : "cierre.sub.volvio", { s });
+  const Icono = cupo?.sin ? Ban : cupo ? TriangleAlert : RotateCcw;
   return (
     <section className="cq isla" data-fase={c?.fase} data-cupo={cupo?.sin ? "sin" : cupo ? "poco" : undefined} aria-label={titulo}>
       <div className="cq-cab" role="status">
@@ -90,11 +96,13 @@ export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor
         ) : null}
         {c ? (
           <div className="cq-sec">
-            <button type="button" className="cq-enlace" onClick={() => void fuente.archivoAbrir(c.relevo).then((ok) => setNoAbrio(!ok), () => setNoAbrio(true))}>
-              <FileText size={14} strokeWidth={2} aria-hidden="true" />
-              {t("cierre.resumen")}
-            </button>
-            {cupo && retomarHora && !c.duenoEscribio && (c.fase === "cerrando" || c.fase === "cerrado") ? (
+            {c.sinResumen ? null : (
+              <button type="button" className="cq-enlace" onClick={() => void fuente.archivoAbrir(c.relevo).then((ok) => setNoAbrio(!ok), () => setNoAbrio(true))}>
+                <FileText size={14} strokeWidth={2} aria-hidden="true" />
+                {t("cierre.resumen")}
+              </button>
+            )}
+            {cupo && retomarHora && !c.duenoEscribio && !c.agotado && (c.fase === "cerrando" || c.fase === "cerrado") ? (
               <label className="cq-retomar" data-tip={t("cierre.retomarHora", { h: retomarHora })}>
                 <Interruptor activo={c.retomar} alCambiar={(v) => ponerRetomar(c.sid, v)} aria-label={t("cierre.retomarHora", { h: retomarHora })} />
                 <span>{t("cierre.retomar")}</span>

@@ -240,6 +240,8 @@ type Proc = {
   ocupado: boolean;
   /** Los textos de "Mandar ya" que el CLI todavía no entregó (el eco con `isReplay` los saca de acá). */
   directos: string[];
+  /** Lo que se le mandó y entró en el turno en curso: si el límite lo rechaza, es lo que quedó sin contestar (cierre-chats.ts). */
+  turno: string[];
   /** Cuándo contestó su último pedido (epoch s; 0, ninguno todavía): cada uno renueva el caché, también a mitad de un turno. */
   pedido: number;
   /** El `pedido` con el que se avisó por última vez a la barra (`AVISO_CACHE_S`). */
@@ -464,6 +466,8 @@ export function procDe(sid: string): { pid: number | null; ocupado: boolean; ped
   return p ? { pid: p.p.pid ?? null, ocupado: p.ocupado, pedido: p.pedido, pide: p.pedidos.size > 0 || preguntasChat.haySueltas(sid), directos: p.directos.length } : null;
 }
 
+/** Los mensajes que entraron en el turno en curso (en el evento `fin`, los del que termina). */
+export const turnoDe = (sid: string): readonly string[] => procs.get(sid)?.turno ?? [];
 export const ocupados = () => [...procs.values()].filter((p) => p.ocupado).length;
 export const vivos = () => procs.size;
 /** Los líderes con proceso de la app y qué son (modelo, clase, si responden): el aviso de cierre por cupo elige a quiénes mandarlo. */
@@ -856,7 +860,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_AGY_PREFACIO: undefined, TRAMA_AGY_PREFACIO_ARCHIVO: prefacioArchivo, TRAMA_AGY_RELEVO: relevo } },
         )
       : spawnClaude(argvLider({ modelo: g.modelo, effort: g.effort, sid: g.sid, nombre: g.nombre, resume, modo: g.modo, local, ollama: extra.ollama, desde: extra.desde, rama: g.rama, relevo, mcpConfig: mcpClaude, cierreCupo, autocompact: tope, advisor: asesor, fast: g.fast, permisoAuto: g.permisoAuto, lineaSistema }), { ...opciones, env: { ...opciones.env, ...envTerminalAgentes(plat, terminal) } }, nacer);
-  const x: Proc = { p, etiqueta, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && oficial ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], pedido: 0, avisado: 0, resto: "", stderr: "", adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
+  const x: Proc = { p, etiqueta, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && oficial ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], turno: [], pedido: 0, avisado: 0, resto: "", stderr: "", adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
   procs.set(g.sid, x);
   // Ultracode va tras el arranque, por el mismo canal que el cambio en vivo (el argv no lo lleva): si Claude Code no lo acepta, queda apagado.
   if (x.ultracode)
@@ -924,6 +928,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           const k = x.directos.indexOf(dicho.trim());
           if (k >= 0) {
             x.directos.splice(k, 1);
+            x.turno.push(dicho);
             alEv(g.sid, { tipo: "entregado", texto: dicho });
           }
         } else if (e.tipo === "fin") {
@@ -939,6 +944,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           // Punto de control: lo que tocó el turno. Los eventos del fin salen cuando está lista la foto, para que la vista ya lo encuentre.
           void puntos.despues(ESTADO, g.sid).finally(() => alEv(g.sid, { tipo: "puntos" }));
           alEv(g.sid, e);
+          x.turno = [];
           alEv(g.sid, { tipo: "estado", ocupado: false, vivo: true });
           alCambio();
           for (const f of x.libre.splice(0)) f();
@@ -1798,6 +1804,7 @@ async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; mod
   }
   p.ocupado = true;
   p.directos.length = 0;
+  p.turno = [texto];
   // Recién traído de una terminal: se cortaron sus esperas, y sus workers siguen sin quien los recoja.
   const origen = recienTraidos.get(g.sid);
   recienTraidos.delete(g.sid);
