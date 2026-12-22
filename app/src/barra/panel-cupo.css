@@ -400,6 +400,17 @@
   text-wrap: pretty;
 }
 
+/* En Ajustes la sección ya es la tarjeta: sin otra adentro, y con la letra de sus vecinas. */
+.pc-plan-ajustes .pc-plan-dia {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.pc-plan-ajustes :is(.pc-marcha, .pc-plan-que, .pc-vence-tit, .pc-vence-dia, .pc-vence-cuando) {
+  font-size: var(--letra-4);
+}
+
 @media (pointer: coarse) {
   .pc-plan-dia .pc-marcha,
   .pc-vence-dia {

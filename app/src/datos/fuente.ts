@@ -1586,7 +1586,7 @@ const crecido = new Map<string, number>();
  * sabido (`uso-sin-dato`, o `HILOS_VARIANTE=sin-uso` para lo mismo en otra captura).
  */
 const medianoche = (dias: number) => new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + dias).getTime() / 1000;
-const REINICIO_FIJO = { nombre: "Claude", en: medianoche(3) + 14.5 * 3600 };
+const REINICIO_FIJO = { nombre: "Claude", en: medianoche(3) + 9.5 * 3600 };
 const enDias = (dias: number) => {
   const d = new Date(medianoche(dias) * 1000);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
