@@ -16,6 +16,7 @@ import path from "node:path";
 import { baseConsulta, crearConsulta } from "./consulta.js";
 import { vigilarProceso } from "./contencion.js";
 import { prepararComandos } from "./comandos-instalar.js";
+import { versionInstalada } from "./actualizacion-trama.js";
 import { abrirLocal, arranqueDe } from "./local.js";
 import { log, silencio } from "./log.js";
 import { armarNucleo, contarClientes, correrSalida, escuchar, esperarSalida, llamarLocal, soltarLocal, TOPE_SALIDA_MS } from "./nucleo.js";
@@ -87,7 +88,7 @@ async function arrancar() {
   // Sin terminal: que se cierre la que lo lanzó no lo baja.
   process.on("SIGHUP", () => {});
 
-  local = await abrirLocal({ llamar: llamarLocal, seFue: soltarLocal });
+  local = await abrirLocal({ llamar: llamarLocal, seFue: soltarLocal, version: versionInstalada() });
   if (!local) {
     console.error("[motor] ya hay un motor escuchando: éste no arranca");
     process.exit(3);

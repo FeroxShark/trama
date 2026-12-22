@@ -293,7 +293,10 @@ function crearVentana() {
   if (residente) ventana.on("close", esconderAlCerrar(ventana, () => saliendo));
 
   // Una página que carga con el motor caído se entera ya (el aviso de la caída le llegó a la anterior).
-  if (cliente) ventana.webContents.on("did-finish-load", () => void (cliente?.caida() && ventana.webContents.send("remoto:conexion", false)));
+  if (cliente) ventana.webContents.on("did-finish-load", () => {
+    const c = cliente?.conexion() ?? true;
+    if (c !== true) ventana.webContents.send("remoto:conexion", c);
+  });
 
   marcar("ventana", "ventana-creada");
   ventana.webContents.once("did-finish-load", () => {

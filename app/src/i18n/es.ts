@@ -1696,6 +1696,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "comun.aLista": "Volver a la lista",
   "remoto.reconectando": "Reconectando con la PC…",
   "remoto.reconectandoMotor": "Reconectando con el motor de trama…",
+  "remoto.ventanaVieja": "Trama se actualizó: cerrá y abrí Trama",
   "lider.ajenoOcupado": "Abierto en una terminal, a mitad de un turno. Lo que mandes espera en la cola y sale cuando termine.",
   "lider.ajenoEspera": "En cola: cuando termine su turno en la terminal, se cierra ahí y tu mensaje sale desde acá.",
   "lider.ajenoCortarYa": "Cortar y enviar ahora",

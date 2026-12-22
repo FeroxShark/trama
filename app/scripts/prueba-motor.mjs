@@ -147,7 +147,7 @@ function lanzarMotor(unidad = false) {
   return p;
 }
 function lanzarVentana() {
-  const p = spawn(electron, [raiz, "--escondida", `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });
+  const p = spawn(electron, [raiz, "--escondida", `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], { env, stdio: "ignore" });
   ventanasMias.add(p.pid);
   return p;
 }

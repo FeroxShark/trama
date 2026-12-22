@@ -43,12 +43,15 @@ export function leerLlave(rol: RolLocal, carpeta: string): string {
   }
 }
 
+/** Lo que lleva `remoto:conexion` (que si no es `true` o `false`) cuando reintentar no alcanza: hay que cerrar y abrir Trama. */
+export const VENTANA_VIEJA = "vieja";
+
 /**
  * Lo que se le contesta a quien no trae una llave buena. En palabras y no como clave de i18n: lo lee un `pa` o una ventana de antes,
- * que no tienen la traducción.
+ * que no tienen la traducción (por eso `falta`, que es la que les llega, va en los dos idiomas).
  */
 export const SIN_LLAVE = {
-  falta: "Trama se actualizó y este programa quedó viejo: habla con el motor sin la llave nueva. Cerralo y volvé a abrirlo (si es un chat o un worker, abrí uno nuevo)",
+  falta: "Trama se actualizó: cerrá y abrí Trama. Si esto es un chat o un worker, abrí uno nuevo. / Trama was updated: close and reopen Trama. If this is a chat or a worker, start a new one.",
   otra: "la llave no es la de este motor de Trama: se reinició hace un momento. Probá de nuevo",
 } as const;
 

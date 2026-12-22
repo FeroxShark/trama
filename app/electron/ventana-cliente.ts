@@ -11,7 +11,7 @@ import { ipcMain } from "electron";
 import { randomBytes } from "node:crypto";
 import http from "node:http";
 import { cerrarDelTodo } from "./cierre.js";
-import { CABECERA_LLAVE } from "./llave.js";
+import { CABECERA_LLAVE, VENTANA_VIEJA } from "./llave.js";
 import { log, silencio } from "./log.js";
 import { privadoAbierta } from "./privado/estado.js";
 import { vueltaDelMotor } from "./relanzar.js";
@@ -26,9 +26,14 @@ const LATIDO_MS = 20_000;
 /** Cuánto espera un pedido hecho con el motor caído a que vuelva, antes de fallar. */
 const ESPERA_MS = 15_000;
 
+/** `false`: se reintenta sola. `VENTANA_VIEJA`: el motor no acepta a esta ventana y no va a cambiar; hay que cerrar y abrir Trama. */
+type Conexion = boolean | typeof VENTANA_VIEJA;
+/** Rechazos seguidos, sin una llave nueva para leer, hasta decirlo. */
+const RECHAZOS_MAX = 3;
+
 export type Cliente = {
-  /** Si está conectado ahora (para quien carga la página: si está caída, se lo dice enseguida). */
-  caida(): boolean;
+  /** Cómo está la conexión, lo mismo que sale por `remoto:conexion` (para quien carga la página: si no es `true`, se lo dice enseguida). */
+  conexion(): Conexion;
 };
 
 /** Un error de conexión que garantiza que el pedido no llegó: se puede reintentar sin hacerlo dos veces. */
@@ -61,7 +66,8 @@ export async function armarCliente(o: { sock: string; /** La llave de la ventana
     seQueda = o.motorNuevo?.() === "recargar";
   };
   let conectado = false;
-  let caida = false;
+  let conexion: Conexion = true;
+  let rechazos = 0;
   let fallos = 0;
   let ultimo = "";
   let motorSeVa = false;
@@ -71,11 +77,11 @@ export async function armarCliente(o: { sock: string; /** La llave de la ventana
   let esperan: (() => void)[] = [];
   const anotados = new Set<string>();
 
-  const avisar = (c: boolean) => {
-    if (c === caida) return;
-    caida = c;
-    log.escribir(c ? "aviso" : "info", "cliente", c ? "se perdió el motor: reconectando" : "motor de vuelta");
-    for (const v of ventanas()) v.webContents.send("remoto:conexion", !c);
+  const avisar = (c: Conexion) => {
+    if (c === conexion) return;
+    conexion = c;
+    log.escribir(c === true ? "info" : "aviso", "cliente", c === true ? "motor de vuelta" : c ? "el motor no acepta a esta ventana: hay que cerrar y abrir Trama" : "se perdió el motor: reconectando");
+    for (const v of ventanas()) v.webContents.send("remoto:conexion", c);
   };
 
   // La llave cambia con cada motor: se guarda y, si el motor la rechaza, se vuelve a leer.
@@ -185,7 +191,8 @@ export async function armarCliente(o: { sock: string; /** La llave de la ventana
     f.destroy();
     conectado = false;
     fallos++;
-    if (silencioso || fallos > 1) avisar(true);
+    if (rechazos >= RECHAZOS_MAX) avisar(VENTANA_VIEJA);
+    else if (silencioso || fallos > 1) avisar(false);
     clearTimeout(guardia);
     guardia = setTimeout(conectar, fallos === 1 ? 300 : Math.min(fallos - 1, 5) * 1000);
   }
@@ -208,8 +215,9 @@ export async function armarCliente(o: { sock: string; /** La llave de la ventana
     vigilar(LATIDO_MS * 2.5);
     if (tipo === "hola") {
       fallos = 0;
+      rechazos = 0;
       conectado = true;
-      avisar(false);
+      avisar(true);
       for (const f of esperan.splice(0)) f();
       void anotar().catch(silencio("cliente"));
       return;
@@ -260,7 +268,7 @@ export async function armarCliente(o: { sock: string; /** La llave de la ventana
   function conectar() {
     const req = http.get({ socketPath: o.sock, path: `/eventos?c=${id}${ultimo ? `&desde=${encodeURIComponent(ultimo)}` : ""}`, headers: { [CABECERA_LLAVE]: llave } }, (res) => {
       if (res.statusCode !== 200) {
-        if (res.statusCode === 401) releerLlave();
+        rechazos = res.statusCode === 401 && !releerLlave() ? rechazos + 1 : 0;
         res.resume();
         return perdida(false);
       }
@@ -283,7 +291,10 @@ export async function armarCliente(o: { sock: string; /** La llave de la ventana
     // Hasta el `hola` se espera poco: un intento colgado no se queda ahí.
     vigilar(8000);
     req.on("error", () => {
-      if (flujo === req) perdida(false);
+      if (flujo !== req) return;
+      // No hay motor (no es que rechace): otra vez a esperarlo.
+      rechazos = 0;
+      perdida(false);
     });
   }
 
@@ -305,5 +316,5 @@ export async function armarCliente(o: { sock: string; /** La llave de la ventana
   await anotar();
   conectar();
   log.escribir("info", "cliente", `ventana cliente del motor (${o.sock})`);
-  return { caida: () => caida };
+  return { conexion: () => conexion };
 }

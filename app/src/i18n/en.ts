@@ -1708,6 +1708,7 @@ export const en = {
   "comun.aLista": "Back to the list",
   "remoto.reconectando": "Reconnecting to the PC…",
   "remoto.reconectandoMotor": "Reconnecting to trama's engine…",
+  "remoto.ventanaVieja": "Trama was updated: close and reopen Trama",
   "lider.ajenoOcupado": "Open in a terminal, in the middle of a turn. What you send waits in the queue and goes when it finishes.",
   "lider.ajenoEspera": "Queued: when it finishes its turn in the terminal, it closes there and your message goes from here.",
   "lider.ajenoCortarYa": "Cut and send now",

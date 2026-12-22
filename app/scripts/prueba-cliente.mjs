@@ -4,11 +4,12 @@
 // propia: `HILOS_LOCAL`) y una ventana offscreen con el mismo `HILOS_STATE`, que lo encuentra y se hace
 // cliente. Mira que un pedido pase (y llegue al motor: lo que escribe queda en su estado), que un adjunto
 // binario llegue entero, que un evento que difunde el motor (pedido por otro cliente del socket) le llegue
-// a la página, y que matar el motor (SIGKILL) muestre "Reconectando" y que con un motor nuevo vuelva sola.
+// a la página, y que matar el motor (SIGKILL) muestre "Reconectando" y que con un motor nuevo vuelva sola. Y que con uno que no acepta a
+// esta ventana (401 a todo) diga que hay que cerrar y abrir Trama, en vez de reconectar para siempre.
 // Nunca contra la trama ni el motor del usuario: estado, socket, perfil y registry son temporales.
 //   npm run build && node scripts/prueba-cliente.mjs
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -107,7 +108,7 @@ let app = null;
 try {
   ok(await hastaQue(() => existsSync(sock) && !!leer("dueno"), 15_000), "el motor abre el socket y anota dueno");
 
-  app = spawn(electron, [raiz, `--remote-debugging-port=${puerto}`], {
+  app = spawn(electron, [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], {
     env: { ...env, HILOS_PRUEBA: "90", HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil") },
     stdio: "ignore",
   });
@@ -178,6 +179,15 @@ try {
   ok(await hasta(() => document.querySelector(".cx")?.hasAttribute("data-caida"), 10), `motor muerto: la página dice Reconectando (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
   const texto = await en(() => document.querySelector(".cx")?.innerText);
   ok(/Reconnecting to trama/.test(texto ?? ""), `el aviso habla del motor: "${texto}"`);
+
+  // En el socket contesta un motor que no la acepta, y en el archivo no hay otra llave: reconectar no alcanza.
+  rmSync(sock, { force: true });
+  const noAcepta = http.createServer((req, res) => (req.resume(), void res.writeHead(401, { "content-type": "application/json" }).end('{"ok":false,"error":"no"}')));
+  await new Promise((r) => noAcepta.listen(sock, r));
+  ok(await hasta(() => /close and reopen Trama/.test(document.querySelector(".cx[data-caida]")?.innerText ?? ""), 20), "un motor que no acepta a esta ventana: dice que hay que cerrar y abrir Trama");
+  noAcepta.closeAllConnections();
+  await new Promise((r) => noAcepta.close(r));
+  ok(await hasta(() => /Reconnecting to trama/.test(document.querySelector(".cx[data-caida]")?.innerText ?? ""), 20), "y si ése se va, vuelve a decir Reconectando");
 
   // Vuelve un motor: la ventana se reconecta sola y la página se pone al día.
   await espera(1500);

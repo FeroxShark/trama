@@ -9,7 +9,7 @@ import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CABECERA_LLAVE, CANALES_PA, crearLlaves, leerLlave, rutaLlave, SIN_LLAVE } from "../electron/llave.ts";
+import { CABECERA_LLAVE, CANALES_PA, crearLlaves, leerLlave, rutaLlave, SIN_LLAVE, VENTANA_VIEJA } from "../electron/llave.ts";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -70,7 +70,7 @@ test("sin llave, o con una mala, ningún canal del núcleo contesta ni llega al 
       assert.deepEqual([mala.codigo, mala.ok, mala.error], [401, false, SIN_LLAVE.otra], canal);
     }
     assert.deepEqual(llegaron, [], "el núcleo no se enteró de ninguno");
-    for (const ruta of ["/eventos?c=abcdef0123456789", "/", "/otra"]) assert.equal((await pedir(l.ruta, ruta, undefined)).codigo, 401, ruta);
+    for (const ruta of ["/eventos", "/", "/otra"]) assert.equal((await pedir(l.ruta, ruta, undefined)).codigo, 401, ruta);
     assert.equal(l.conectados(), 0);
   } finally {
     await l.cerrar();
@@ -163,15 +163,29 @@ test("el cliente de pa (motorReal) manda su llave, relee la de un motor nuevo y,
   }
 });
 
-test("una ventana de antes de las llaves que vuelve a escuchar recibe `resinc` (se relanza sola) y nada más", async () => {
+test("una ventana de antes de las llaves: con `desde` recibe `resinc` (se relanza sola); si vuelve sin él, el aviso de cerrar y abrir, y nada del núcleo", async () => {
   const carpeta = path.join(tmp, "vieja", "trama");
-  const l = await abrirLocal({ carpeta, llamar: async () => null, seFue() {} });
+  const l = await abrirLocal({ carpeta, llamar: async () => null, seFue() {}, version: "9.9.9" });
   assert.ok(l);
   try {
     const vieja = await pedir(l.ruta, "/eventos?c=abcdef0123456789&desde=otra-7", undefined);
     assert.deepEqual([vieja.codigo, vieja.cuerpo], [200, "event: resinc\ndata: 1\n\n"]);
-    await esperarHasta(() => l.conectados() === 0);
     assert.equal((await pedir(l.ruta, "/eventos?c=abcdef0123456789&desde=otra-7", "mala")).codigo, 401, "la ventana nueva siempre manda la cabecera");
+    assert.equal((await pedir(l.ruta, "/eventos?c=abcdef0123456789", "mala")).codigo, 401);
+
+    // Recargó y vuelve sin `desde`: con el 401 decía «Reconectando» para siempre.
+    const res = await new Promise<http.IncomingMessage>((ok, mal) => http.get({ socketPath: l.ruta, path: "/eventos?c=abcdef0123456789" }, ok).on("error", mal));
+    assert.equal(res.statusCode, 200);
+    let texto = "";
+    res.setEncoding("utf8").on("data", (d) => (texto += d));
+    const avisos = () => [...texto.matchAll(/^data: (\{.*\})$/gm)].map((m) => JSON.parse(m[1]) as { c: string; d: unknown });
+    await esperarHasta(() => avisos().length >= 4); // se repite: recién recargada, la página todavía no escuchaba
+    l.difundir("hilos:cambio", { secreto: 1 });
+    assert.match(texto, /^event: hola\ndata: 1\n\n/, "sin `id`: si se corta, vuelve a caer acá");
+    assert.deepEqual(avisos().slice(0, 2), [{ c: "remoto:conexion", d: VENTANA_VIEJA }, { c: "trama:actualizacion", d: { fase: "hecho", version: "9.9.9" } }]);
+    assert.deepEqual([...new Set(avisos().map((a) => a.c))], ["remoto:conexion", "trama:actualizacion"]);
+    assert.equal(l.conectados(), 0, "no cuenta como una ventana");
+    res.destroy();
   } finally {
     await l.cerrar();
   }

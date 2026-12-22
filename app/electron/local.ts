@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { crearCanal, negar, type OpcionesCanal } from "./remoto.js";
 import { errorT } from "./errores.ts";
-import { CABECERA_LLAVE, crearLlaves, SIN_LLAVE, type RolLocal } from "./llave.ts";
+import { CABECERA_LLAVE, crearLlaves, SIN_LLAVE, VENTANA_VIEJA, type RolLocal } from "./llave.ts";
 import { hayMotor } from "./motor-socket.ts";
 import { carpetaMotor, esPipe, esWindows, socketMotor } from "./rutas.ts";
 
@@ -108,10 +108,32 @@ function rechazar(req: http.IncomingMessage, res: http.ServerResponse, codigo: n
   res.end(JSON.stringify({ ok: false, error }));
 }
 
+/** Cuándo se le repite el aviso a una ventana vieja, después del primero: recién recargada, la página todavía no escucha. Después, cada `REPETIR_MS`. */
+const REPETIR_PRONTO_MS = [1000, 3000, 8000];
+const REPETIR_MS = 20_000;
+
+/**
+ * La ventana de antes de las llaves que no se pudo relanzar sola (una AppImage: el build que ve en su disco es el suyo) vuelve sin
+ * `desde`. Con un 401 decía «Reconectando» para siempre. Se le contesta un flujo que sólo trae este aviso, nada del núcleo:
+ * `trama:actualizacion` es lo que su página ya sabe mostrar («Trama X instalada. Reiniciá la ventana», con su botón, en su idioma), y
+ * `remoto:conexion` en `VENTANA_VIEJA` lo entiende la página nueva cargada en un proceso viejo (src/Conexion.tsx).
+ */
+function avisarVieja(res: http.ServerResponse, version: string | null) {
+  const aviso = [{ c: "remoto:conexion", d: VENTANA_VIEJA }, ...(version ? [{ c: "trama:actualizacion", d: { fase: "hecho", version } }] : [])].map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");
+  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
+  // Sin `id`: si se corta, vuelve otra vez sin `desde` y cae acá.
+  res.write(`event: hola\ndata: 1\n\n${aviso}`);
+  const relojes = [...REPETIR_PRONTO_MS.map((ms) => setTimeout(() => res.write(aviso), ms)), setInterval(() => res.write(aviso), REPETIR_MS)];
+  for (const r of relojes) r.unref();
+  res.on("close", () => relojes.forEach((r) => clearTimeout(r)));
+}
+
 /** Lo que atiende el socket: `llamar` recibe además el rol que dice la llave (nunca llega un pedido sin una). */
 export type OpcionesLocal = Omit<OpcionesCanal, "conOrigen" | "llamar"> & {
   llamar(canal: string, args: unknown[], cliente: string, rol: RolLocal): Promise<unknown>;
   carpeta?: string;
+  /** La versión de este motor, para decírsela a una ventana vieja. */
+  version?: string | null;
 };
 
 /**
@@ -136,7 +158,8 @@ export async function abrirLocal(o: OpcionesLocal): Promise<Local | null> {
     if (!rol) {
       // La ventana de antes de las llaves, que seguía abierta cuando el motor se actualizó: con el 401 diría "Reconectando" para
       // siempre. `resinc` (y nada más: ni un evento, ni queda anotada) hace que mire el build nuevo y se relance sola.
-      if (llave === undefined && url.pathname === "/eventos" && url.searchParams.get("desde")) {
+      if (llave === undefined && req.method === "GET" && url.pathname === "/eventos" && url.searchParams.get("c")) {
+        if (!url.searchParams.get("desde")) return avisarVieja(res, o.version ?? null);
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store" });
         return void res.end("event: resinc\ndata: 1\n\n");
       }

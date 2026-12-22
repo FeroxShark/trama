@@ -553,7 +553,7 @@ export type Main = {
     /** Deja a esa cuenta como la que se usa primero en su proveedor (`cuentas preferir`). */
     preferir(id: string): Promise<unknown>;
   };
-  /** Por la tailnet (el celular): `false` cuando se cae la conexión con la PC, `true` al volver. En la ventana no avisa nunca. */
+  /** `false` cuando se cae la conexión con la PC (el celular) o con el motor (la ventana), `true` al volver; `"vieja"`: hay que cerrar y abrir Trama. */
   conexion: {
     alCambiar(fn: (conectado: unknown) => void): Soltar;
   };

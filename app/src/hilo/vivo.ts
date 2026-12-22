@@ -489,7 +489,7 @@ export function suscribir(sid: string, fn: () => void) {
     suscripto = true;
     fuente.alEventoLider(alEvento);
     fuente.alColaLider(alCola);
-    main?.conexion?.alCambiar((ok) => ok && alVolver());
+    main?.conexion?.alCambiar((ok) => ok === true && alVolver());
     // Otra máquina que vuelve (su motor se reinició o estuvo sin red) no repite lo que avisó mientras no estaba.
     main?.maquinas?.alCambiar?.(alVolver);
     void fuente.liderColas().then((cs) => cs.forEach((a) => espejo.poner(a)));
