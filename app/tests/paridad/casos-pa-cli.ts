@@ -9,7 +9,10 @@ const M = "claude-sonnet-5-5";
 const RUB = "A=chico B=ejecutar C=completo D=bajo E=si";
 
 /** Un caso del CLI. */
-const cli = (nombre: string, args: Caso["args"], rc: number, extra: Partial<Caso> = {}): Caso => ({ herramienta: "pa-cli", nombre: `pa-cli: ${nombre}`, args, rc, ...extra });
+/** La tarea «x» no dice de qué tipo es y el TS pide `--tipo` (el bash no): va por `PA_TIPO`, igual en los dos, salvo que el caso ponga el suyo. */
+const conTipo = (args: Caso["args"], env: Caso["env"]): Caso["env"] =>
+  !Array.isArray(args) || args.at(-1) !== "x" || args.includes("--tipo") ? env : typeof env === "function" ? (c) => ({ PA_TIPO: "codigo-acotado", ...env(c) }) : { PA_TIPO: "codigo-acotado", ...env };
+const cli = (nombre: string, args: Caso["args"], rc: number, extra: Partial<Caso> = {}): Caso => ({ herramienta: "pa-cli", nombre: `pa-cli: ${nombre}`, args, rc, ...extra, env: conTipo(args, extra.env) });
 
 /** Escribe un modelos.json en el sandbox y devuelve el env que lo apunta. */
 const conModelos = (conf: unknown) => (c: Contexto) => {
