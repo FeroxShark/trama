@@ -1045,7 +1045,7 @@ const NUM_SENAL: Record<string, number> = { SIGHUP: 1, SIGINT: 2, SIGQUIT: 3, SI
 export function correrClaude(l: Lanzamiento, o: { claude?: string; alArrancar?: (pid: number) => void } = {}): Promise<number> {
   const env = entornoClaude(l);
   if (l.c.leer && (JSON.parse(l.settings) as { sandbox?: unknown }).sandbox) {
-    l.temporal ||= crearTemporal();
+    l.temporal ||= crearTemporal(l.pa);
     if (l.temporal) env.CLAUDE_CODE_TMPDIR = l.temporal;
   }
   const bin = o.claude ?? resolverClaude(env, l.pa.home, l.pa.esEjecutable ?? ((f) => esEjecutable(f, l.pa.plat)), l.pa.plat);
