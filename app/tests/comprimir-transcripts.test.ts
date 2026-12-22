@@ -3,7 +3,7 @@
 // pierda nada. Conversaciones inventadas, en un tmp; las fechas se corren con el reloj inyectado (`ahora`), nada espera.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -24,7 +24,7 @@ import { leerTranscript } from "../electron/contexto-jsonl.ts";
 import { convDe, olvidarConv } from "../electron/conv-cache.ts";
 import { crearHistorial } from "../electron/historial.ts";
 import { crearPasos } from "../electron/pasos-worker.ts";
-import { abrirTranscript, comprimidoDe, comprimirTranscript, estadoTranscript, hayTranscript, leerTranscriptSync, nombresTranscript, restaurarPorSid, restaurarTranscript, tamanoOriginal, type Paso } from "../electron/transcript-zst.ts";
+import { abrirTranscript, apartadoDe, comprimidoDe, comprimirTranscript, estadoTranscript, hayTranscript, juntar, leerTranscriptSync, nombresTranscript, restaurarPorSid, restaurarTranscript, tamanoOriginal, type Paso } from "../electron/transcript-zst.ts";
 
 const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-zst-")));
 after(() => rmSync(raiz, { recursive: true, force: true }));
@@ -306,10 +306,14 @@ function cortarEn(que: "comprimirTranscript" | "restaurarTranscript", f: string,
   assert.doesNotMatch(r.stderr, /Error/, r.stderr);
 }
 
-const PASOS: Paso[] = ["leido", "temporal", "comprobado", "nombrado", "borrado"];
+const PASOS_DE: Record<"comprimirTranscript" | "restaurarTranscript", Paso[]> = {
+  comprimirTranscript: ["leido", "temporal", "comprobado", "nombrado", "apartado", "comparado", "borrando", "borrado"],
+  restaurarTranscript: ["leido", "temporal", "comprobado", "nombrado", "borrado"],
+};
 for (const que of ["comprimirTranscript", "restaurarTranscript"] as const) {
   test(`un corte de luz en cualquier paso de ${que} no pierde nada y la próxima pasada lo termina`, async () => {
     const x = escenario();
+    const PASOS = PASOS_DE[que];
     for (const paso of PASOS) {
       const w = x.worker(`corte-${paso}`);
       const original = readFileSync(w.f);
@@ -349,12 +353,12 @@ test("si el original cambió, el comprimido salió mal o hay otro distinto, no s
   };
   await assert.rejects(comprimirTranscript(b, { enPaso: enElMedio }));
   assert.ok(existsSync(b) && !existsSync(comprimidoDe(b)));
-  // un comprimido de otra conversación con el mismo nombre
-  const c = nuevo("distinta");
-  assert.equal((await comprimirTranscript(c)).ok, true);
-  writeFileSync(c, conversacion("otra", "/jardin"));
-  assert.deepEqual(await comprimirTranscript(c), { ok: false, motivo: "distinto" });
-  assert.ok(existsSync(c) && existsSync(comprimidoDe(c)));
+  // un comprimido que no se puede leer al lado del original: no se pisa
+  const c = nuevo("con-roto");
+  writeFileSync(comprimidoDe(c), "esto no es zstd");
+  assert.deepEqual(await comprimirTranscript(c), { ok: false, motivo: "roto" });
+  assert.deepEqual(leerTranscriptSync(c), readFileSync(c));
+  assert.equal(readFileSync(comprimidoDe(c), "utf8"), "esto no es zstd");
   // y uno que creció después de un corte: gana el original, entero
   const d = nuevo("crecio");
   assert.equal((await comprimirTranscript(d)).ok, true);
@@ -393,6 +397,162 @@ test("transcript-zst: el tamaño sale de la cabecera, los permisos se conservan 
   assert.throws(() => leerTranscriptSync(no), { code: "ENOENT" });
   assert.equal(await restaurarTranscript(no), false);
   assert.deepEqual(nombresTranscript(["a.jsonl", "a.jsonl.zst", "b.jsonl.zst", "c.json", "d.jsonl.zst.tmp-1"]), ["a.jsonl", "b.jsonl"]);
+});
+
+// ---------------------------------------------------------------- alguien escribe o la abre mientras tanto
+
+test("lo que se escriba en cualquier momento de la compresión queda: ni una línea se pierde", async () => {
+  const dir = path.join(raiz, "escriben");
+  mkdirSync(dir);
+  const linea = (p: string) => `{"type":"user","uuid":"tarde-${p}"}\n`;
+  for (const paso of ["leido", "temporal", "comprobado", "nombrado", "apartado", "comparado", "borrando", "borrado"] as Paso[]) {
+    // como escribe Claude Code: abre por el nombre, agrega y cierra
+    const f = path.join(dir, `nombre-${paso}.jsonl`);
+    const original = conversacion(paso, "/jardin");
+    writeFileSync(f, original);
+    let paso1 = 0;
+    await comprimirTranscript(f, { enPaso: (p) => p === paso && (paso1++, appendFileSync(f, linea(paso))) });
+    assert.equal(paso1, 1, `pasó por ${paso}`);
+    assert.equal(leerTranscriptSync(f).toString(), original + linea(paso), `por nombre, en ${paso}`);
+    // o un proceso que ya tenía el archivo abierto (no ve que le cambiaron el nombre)
+    const g = path.join(dir, `abierto-${paso}.jsonl`);
+    writeFileSync(g, original);
+    const fd = openSync(g, "a");
+    try {
+      if (paso !== "borrado") await comprimirTranscript(g, { enPaso: (p) => p === paso && void writeSync(fd, linea(paso)) });
+    } finally {
+      closeSync(fd);
+    }
+    if (paso !== "borrado") assert.equal(leerTranscriptSync(g).toString(), original + linea(paso), `con el archivo abierto, en ${paso}`);
+    // retomar deja un solo archivo, entero
+    assert.equal(await restaurarTranscript(f), true);
+    assert.equal(readFileSync(f, "utf8"), original + linea(paso));
+    assert.deepEqual(readdirSync(dir).filter((x) => x.startsWith(`nombre-${paso}.jsonl`)), [`nombre-${paso}.jsonl`]);
+  }
+});
+
+test("comprimir: si se abre como líder o con --resume en plena pasada, no se toca", async () => {
+  for (const como of ["lider", "abierta"]) {
+    const x = escenario();
+    const w = x.worker("sesion-a");
+    const original = readFileSync(w.f);
+    let abrio = false;
+    // el reloj se pide al mirar cada archivo: a esa altura las listas del principio ya están leídas
+    const ahora = () => {
+      if (!abrio) {
+        abrio = true;
+        if (como === "lider") writeFileSync(path.join(x.env.HILOS_STATE, "lideres.json"), JSON.stringify({ version: 1, lideres: [{ sid: "sesion-a" }] }));
+        else {
+          mkdirSync(path.join(x.env.CLAUDE_CONFIG_DIR, "sessions"), { recursive: true });
+          writeFileSync(path.join(x.env.CLAUDE_CONFIG_DIR, "sessions", `${process.pid}.json`), JSON.stringify({ sessionId: "sesion-a" }));
+        }
+      }
+      return EN_UN_MES();
+    };
+    const r = await x.comprimir(["--si", "--json"], ahora);
+    assert.ok(abrio);
+    assert.equal(r.archivos, 0, como);
+    assert.deepEqual(readFileSync(w.f), original, como);
+    assert.deepEqual(readdirSync(x.carpeta), ["sesion-a.jsonl"], como);
+  }
+});
+
+test("si alguien la abre justo antes de apartar el original, o de borrarlo, vuelve a su lugar", async () => {
+  const dir = path.join(raiz, "la-abren");
+  mkdirSync(dir);
+  for (const paso of ["leido", "nombrado", "apartado", "comparado"] as Paso[]) {
+    const f = path.join(dir, `${paso}.jsonl`);
+    const original = conversacion(paso, "/jardin");
+    writeFileSync(f, original);
+    let abierta = false;
+    const r = await comprimirTranscript(f, { enPaso: (p) => void (abierta ||= p === paso), enUso: () => abierta });
+    assert.deepEqual(r, { ok: false, motivo: "cambio" }, paso);
+    assert.equal(readFileSync(f, "utf8"), original, paso);
+    assert.deepEqual(readdirSync(dir).filter((n) => n.startsWith(paso)), [`${paso}.jsonl`]);
+  }
+  // si no se puede saber quién la tiene, también queda
+  const g = path.join(dir, "no-se-sabe.jsonl");
+  writeFileSync(g, conversacion("g", "/jardin"));
+  let k = 0;
+  await assert.rejects(comprimirTranscript(g, { enUso: () => (++k === 3 ? Promise.reject(new Error("lideres.json roto")) : false) }), /lideres.json roto/);
+  assert.ok(readFileSync(g, "utf8").includes("plantas de g ñandú"));
+  assert.ok(existsSync(g) && !existsSync(apartadoDe(g)));
+});
+
+test("juntar: sigue, contiene, se pisa a medias o no tiene nada que ver, sin perder ni repetir mensajes", () => {
+  const m = (...n: number[]) => n.map((i) => `{"uuid":"u${i}"}\n`).join("");
+  const j = (a: string, b: string) => juntar(Buffer.from(a), Buffer.from(b)).toString();
+  const nada = '{"type":"last-prompt"}\n';
+  assert.equal(j(m(1, 2), m(1, 2, 3)), m(1, 2, 3));
+  assert.equal(j(m(1, 2, 3), m(1, 2)), m(1, 2, 3));
+  assert.equal(j(m(1, 2, 3), m(2, 3, 4)), m(1, 2, 3, 4));
+  assert.equal(j(m(1, 2, 3), m(2)), m(1, 2, 3));
+  assert.equal(j(m(1, 2, 3), m(3, 1, 4)), m(1, 2, 3, 4), "en otro orden: sólo lo que falta");
+  assert.equal(j(m(1), m(2)), m(1, 2));
+  assert.equal(j(m(1) + nada, nada + m(2)), m(1) + nada + nada + m(2), "lo que se repite de verdad se deja");
+  assert.equal(j(m(1).trimEnd(), m(2)), m(1, 2), "una última línea sin cerrar no se pega con la que sigue");
+  assert.equal(j("", m(1)), m(1));
+  assert.equal(j(m(1), ""), m(1));
+});
+
+test("un corte con la conversación en tres pedazos: se lee entera y la próxima pasada, o retomarla, los junta", async () => {
+  const x = escenario();
+  for (const como of ["pasada", "retomar"]) {
+    const w = x.worker(`tres-${como}`);
+    const entera = readFileSync(w.f, "utf8");
+    const u = (i: string) => `{"type":"user","uuid":"${i}"}\n`;
+    assert.equal((await comprimirTranscript(w.f)).ok, true);
+    writeFileSync(apartadoDe(w.f), entera + u("a"));
+    writeFileSync(w.f, u("b"));
+    const todo = entera + u("a") + u("b");
+    assert.equal(leerTranscriptSync(w.f).toString(), todo);
+    assert.equal((await estadoTranscript(w.f)).size, todo.length + Buffer.byteLength(entera) - entera.length);
+    if (como === "pasada") assert.equal((await x.comprimir()).fallos, 0);
+    else assert.equal(await restaurarTranscript(w.f), true);
+    assert.equal(leerTranscriptSync(w.f).toString(), todo);
+    assert.deepEqual(readdirSync(x.carpeta).filter((n) => n.startsWith(`tres-${como}`)), [`tres-${como}.jsonl${como === "pasada" ? ".zst" : ""}`]);
+  }
+  // retomar una con un `.jsonl` corto, y que se corte en cualquier paso
+  for (const paso of PASOS_DE.restaurarTranscript) {
+    const w = x.worker(`corto-${paso}`);
+    const entera = readFileSync(w.f, "utf8");
+    assert.equal((await comprimirTranscript(w.f)).ok, true);
+    writeFileSync(w.f, '{"uuid":"corta"}\n');
+    cortarEn("restaurarTranscript", w.f, paso);
+    assert.equal(leerTranscriptSync(w.f).toString(), `${entera}{"uuid":"corta"}\n`, paso);
+    assert.equal(await restaurarTranscript(w.f), true);
+    assert.equal(readFileSync(w.f, "utf8"), `${entera}{"uuid":"corta"}\n`, paso);
+    assert.ok(!existsSync(comprimidoDe(w.f)) && !existsSync(apartadoDe(w.f)));
+  }
+});
+
+test("un .jsonl corto que reaparece al lado del comprimido se junta: se lee entero, y al retomar o en la próxima pasada queda uno solo", async () => {
+  const x = escenario();
+  const original = conversacion("sesion-a", x.repo);
+  const nuevas = `{"type":"last-prompt"}\n${JSON.stringify({ type: "user", uuid: "z1", message: { role: "user", content: "seguimos" } })}\n{"type":"last-prompt"}\n`;
+  const w = x.worker("sesion-a");
+  writeFileSync(w.f, original);
+  const corto = async () => {
+    assert.equal((await comprimirTranscript(w.f)).ok, true);
+    writeFileSync(w.f, nuevas);
+  };
+  await corto();
+  assert.equal(leerTranscriptSync(w.f).toString(), original + nuevas);
+  assert.equal((await estadoTranscript(w.f)).size, Buffer.byteLength(original + nuevas));
+  const a = await abrirTranscript(w.f);
+  assert.equal((await a.stat()).size, Buffer.byteLength(original + nuevas));
+  await a.close();
+  assert.equal(await cmdHilo(x.pa, [w.id, "--json", "--tope", "0"]), 0);
+  assert.match(x.salida(), /Regar las plantas[^]*seguimos/);
+  assert.equal(await restaurarPorSid(x.proyectos, "sesion-a"), w.f);
+  assert.equal(readFileSync(w.f, "utf8"), original + nuevas);
+  assert.deepEqual(readdirSync(x.carpeta), ["sesion-a.jsonl"]);
+  // en la pasada
+  writeFileSync(w.f, original);
+  await corto();
+  assert.equal((await x.comprimir()).archivos, 1);
+  assert.deepEqual(readdirSync(x.carpeta), ["sesion-a.jsonl.zst"]);
+  assert.equal(leerTranscriptSync(w.f).toString(), original + nuevas);
 });
 
 // ---------------------------------------------------------------- de fondo

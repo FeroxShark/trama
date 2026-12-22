@@ -109,7 +109,7 @@ import { argvFast, esClaudeOficial, fastDesfasado } from "./esfuerzo-extras.ts";
 import { archivoUsoCuenta, cuentaConConversacion, cuentasClaude, entornoCuenta, preferidaClaude, usoParaReparto } from "./uso-cuentas.ts";
 import { esElProceso, sesionesVivas, type Sesion } from "./sesiones.js";
 import { log, silencio } from "./log.js";
-import { restaurarPorSid } from "./transcript-zst.js";
+import { comprimidoDe, restaurarPorSid, restaurarTranscript } from "./transcript-zst.js";
 import { anotar as anotarSalud } from "./salud-eventos.js";
 import { temaDe, tituloDeRama, tituloLider } from "./tema.js";
 import { nombresLimpio } from "./chat-limpio.ts";
@@ -3056,7 +3056,7 @@ export async function transcriptDe(sid: string, cwd?: string): Promise<string | 
     const actual = await transcriptFamilia(sid, familiaDeModelo(g.modelo), cwd ?? g.cwd);
     if (actual) return actual;
   }
-  if (await hay(directa)) return directa;
+  if (await hay(directa)) return enteroDe(directa);
   // Un líder de Gemini guarda el suyo aparte (agy-puente.ts): no entra al consumo ni al historial de Claude.
   const gemini = transcriptGemini(sid);
   if (await hay(gemini)) return gemini;
@@ -3069,13 +3069,19 @@ export async function transcriptDe(sid: string, cwd?: string): Promise<string | 
   if (await hay(codex)) return codex;
   for (const d of await readdir(PROYECTOS).catch(() => [] as string[])) {
     const f = path.join(PROYECTOS, d, `${sid}.jsonl`);
-    if (await hay(f)) return f;
+    if (await hay(f)) return enteroDe(f);
   }
   return deWorkerComprimido(sid);
 }
 
+const sinDescomprimir = (sid: string) => (e: unknown) => (log.escribir("error", "lider", `no pude descomprimir ${sid}: ${e instanceof Error ? e.message : e}`), null);
+/** Con un comprimido al lado, el `.jsonl` es sólo lo último (Claude lo volvió a crear al escribir): `claude --resume` los necesita juntos. */
+const enteroDe = async (f: string): Promise<string> => {
+  if (await access(comprimidoDe(f)).then(() => true, () => false)) await restaurarTranscript(f).catch(sinDescomprimir(path.basename(f, ".jsonl")));
+  return f;
+};
 /** Un worker viejo que se abre como líder: su transcript puede estar sólo comprimido, y `claude --resume` necesita el de verdad (transcript-zst.ts). */
-const deWorkerComprimido = (sid: string) => restaurarPorSid(PROYECTOS, sid).catch((e) => (log.escribir("error", "lider", `no pude descomprimir ${sid}: ${e instanceof Error ? e.message : e}`), null));
+const deWorkerComprimido = (sid: string) => restaurarPorSid(PROYECTOS, sid).catch(sinDescomprimir(sid));
 
 /** El transcript de un motor en un líder (`null`: ese motor todavía no habló en él). El de Claude vive en `projects/` de su carpeta, o en la que aparezca. */
 export async function transcriptFamilia(sid: string, familia: Familia, cwd?: string): Promise<string | null> {
@@ -3084,10 +3090,10 @@ export async function transcriptFamilia(sid: string, familia: Familia, cwd?: str
   const propio = familia === "gemini" ? transcriptGemini(sid) : familia === "dsh" ? transcriptDsh(sid) : familia === "opencode" ? transcriptOpencode(sid) : familia === "codex" ? transcriptCodex(sid) : null;
   if (propio) return (await hay(propio)) ? propio : null;
   const directa = path.join(PROYECTOS, dirProyecto(cwd ?? HOME), `${sid}.jsonl`);
-  if (await hay(directa)) return directa;
+  if (await hay(directa)) return enteroDe(directa);
   for (const d of await readdir(PROYECTOS).catch(() => [] as string[])) {
     const f = path.join(PROYECTOS, d, `${sid}.jsonl`);
-    if (await hay(f)) return f;
+    if (await hay(f)) return enteroDe(f);
   }
   return deWorkerComprimido(sid);
 }

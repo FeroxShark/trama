@@ -6,15 +6,15 @@
 //  · todas las corridas de esa sesión son de hace más de N días, ninguna viva ni en cola, y ninguna con una rama sin integrar;
 //  · el archivo no se tocó en N días (ni se restauró en el último) y nadie siguió la conversación después de la última corrida.
 // Sin --si sólo muestra. `--fondo`: prioridad mínima, y con la PC cargada no arranca (o para donde está y sigue la próxima).
-import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { estadoHilos, registroProyectos } from "../../rutas.ts";
-import { comprimirTranscript, comprimidoDe, esTemporal, quietoDesde, SUFIJO_ZST } from "../../transcript-zst.ts";
+import { comprimirTranscript, comprimidoDe, esTemporal, limpiarTemporal, quietoDesde, SUFIJO_APARTADO, SUFIJO_ZST, terminarApartado } from "../../transcript-zst.ts";
 import { git } from "../base/git.ts";
 import { tomar } from "../base/lock.ts";
 import { resolverProyecto } from "../proyecto-ruta.ts";
 import { pcCargada } from "./carga.ts";
-import { carpetasDeProyecto, corridaEnCola, esCarpeta, kill0, leerCampo, listar, nombreRegistry, runningVivo } from "./corridas.ts";
+import { carpetasDeProyecto, corridaEnCola, kill0, leerCampo, listar, nombreRegistry, runningVivo } from "./corridas.ts";
 import type { Pa } from "./entorno.ts";
 import { numfmtIec } from "./limpiar.ts";
 import { irAlFondo } from "./prioridad.ts";
@@ -55,6 +55,25 @@ const mtime = (f: string): number => {
     return 0;
   }
 };
+
+const tocado = (f: string): number => {
+  try {
+    // `ctime`: un temporal lleva la fecha del transcript, que es vieja
+    return lstatSync(f).ctimeMs;
+  } catch {
+    return Infinity;
+  }
+};
+
+/** Las carpetas de `projects/`, sin seguir enlaces: uno puede salir de ahí. */
+export const carpetasDeTranscripts = (proyectos: string): string[] =>
+  listar(proyectos, (n) => {
+    try {
+      return lstatSync(path.join(proyectos, n)).isDirectory();
+    } catch {
+      return false;
+    }
+  }).map((n) => path.join(proyectos, n));
 
 /** `AAAAMMDD-HHMMSS-pid` → ms (hora local); null si no es el id de una corrida. */
 function nacio(id: string): number | null {
@@ -245,35 +264,52 @@ export async function cmdComprimir(pa: Pa, args: string[], o: { ahora?: () => nu
 }
 
 async function pasada(pa: Pa, op: { aplicar: boolean; dias: number; fondo: boolean }, r: Resultado, ahora: () => number, cargada: () => Promise<boolean>): Promise<void> {
-  const lideres = sidsDeLideres(pa);
-  const abiertos = sidsAbiertos(pa);
   const corridas = new Corridas(pa);
-  const proyectos = carpetaProyectosClaude(pa);
   let miro = Date.now();
 
+  /** ¿La tiene alguien ahora? Se lee todo de nuevo cada vez: la pasada puede durar horas y en ese rato se abre cualquier cosa. */
+  const enUso = (sid: string, cs: Corrida[]): Motivo | null => {
+    if (sidsDeLideres(pa).has(sid)) return "lider";
+    corridas.mirarVivas();
+    return sidsAbiertos(pa).has(sid) || cs.some(corridas.enCurso) ? "enCurso" : null;
+  };
   /** Por qué no se comprime `f` (la sesión `sid`), o null si sí. */
   const motivo = async (f: string, sid: string, cs: Corrida[]): Promise<Motivo | null> => {
-    if (lideres.has(sid)) return "lider";
-    if (abiertos.has(sid) || cs.some(corridas.enCurso)) return "enCurso";
     const limite = ahora() - op.dias * DIA;
+    const uso = enUso(sid, cs);
+    if (uso) return uso;
     if (cs.some((c) => (nacio(c.id) ?? Infinity) >= limite) || !quietoDesde(f, limite, ahora() - USO_RECIENTE_MS)) return "reciente";
     const fin = Math.max(...cs.map((c) => corridas.fin(c)));
     if (!fin || mtime(f) > fin + DESPUES_DE_LA_CORRIDA_MS) return "seguida";
     for (const c of cs) if (await corridas.sinIntegrar(c)) return "sinIntegrar";
     return null;
   };
+  const fallo = (nombre: string, que: unknown) => {
+    r.fallos++;
+    pa.io.err(`pa --comprimir: ${nombre}: ${que instanceof Error ? que.message : String(que)}\n`);
+  };
+  sidsDeLideres(pa); // si no se puede leer, no se toca nada: ni los restos
 
-  for (const d of listar(proyectos, (n) => esCarpeta(path.join(proyectos, n)))) {
-    const dir = path.join(proyectos, d);
+  for (const dir of carpetasDeTranscripts(carpetaProyectosClaude(pa))) {
     let entradas;
     try {
       entradas = readdirSync(dir, { withFileTypes: true });
     } catch {
       continue;
     }
+    // Lo que dejó un corte, primero: un temporal, o un original apartado que no se llegó a borrar.
+    for (const e of op.aplicar ? entradas : []) {
+      const f = path.join(dir, e.name);
+      try {
+        if (e.isFile() && esTemporal(e.name) && ahora() - tocado(f) > TEMPORAL_VIEJO_MS) {
+          if ((await limpiarTemporal(f)) === "unico") fallo(e.name, "quedó de un corte y es la única copia: no la borro");
+        } else if (e.isFile() && e.name.endsWith(`.jsonl${SUFIJO_APARTADO}`)) await terminarApartado(f.slice(0, -SUFIJO_APARTADO.length));
+      } catch (err) {
+        fallo(e.name, err);
+      }
+    }
     for (const e of entradas) {
       const f = path.join(dir, e.name);
-      if (op.aplicar && e.isFile() && esTemporal(e.name) && ahora() - mtime(f) > TEMPORAL_VIEJO_MS) rmSync(f, { force: true });
       if (!e.name.endsWith(".jsonl")) continue;
       const sid = e.name.slice(0, -".jsonl".length);
       const cs = corridas.porSid.get(sid);
@@ -283,7 +319,7 @@ async function pasada(pa: Pa, op: { aplicar: boolean; dias: number; fondo: boole
         r.saltados.enlace++;
         continue;
       }
-      // Uno que quedó a medias (están los dos) se termina aunque sea chico.
+      // Uno que quedó en pedazos (hay un comprimido al lado) se termina aunque sea chico.
       if (st.size < MINIMO_BYTES && !existsSync(comprimidoDe(f))) {
         r.saltados.chico++;
         continue;
@@ -307,19 +343,17 @@ async function pasada(pa: Pa, op: { aplicar: boolean; dias: number; fondo: boole
       }
       try {
         const c = await comprimirTranscript(f, {
-          sigueSirviendo: async () => {
-            corridas.mirarVivas();
-            return (await motivo(f, sid, cs)) === null;
-          },
+          sigueSirviendo: async () => (await motivo(f, sid, cs)) === null,
+          enUso: () => enUso(sid, cs) !== null,
         });
         if (c.ok) {
           r.archivos++;
           r.antes += c.antes;
           r.despues += c.despues;
-        } else if (c.motivo === "distinto") r.fallos++;
+        } else if (c.motivo === "roto") fallo(`${e.name}${SUFIJO_ZST}`, "no se puede leer; no lo piso");
+        else if (c.motivo === "sin-disco") fallo(e.name, "el disco no confirma los cambios; no borro el original");
       } catch (err) {
-        r.fallos++;
-        pa.io.err(`pa --comprimir: ${e.name}${SUFIJO_ZST}: ${err instanceof Error ? err.message : String(err)}\n`);
+        fallo(`${e.name}${SUFIJO_ZST}`, err);
       }
     }
   }
