@@ -2212,7 +2212,7 @@ export type ParaLimpio = { nuevo: string; titulo: string; datos: Datos; nota: st
 
 /**
  * «Seguir en un chat limpio»: un líder nuevo con el mismo modelo, esfuerzo, modo, carpeta y cuenta, que arranca con lo que arma `preparar` (y deja
- * listo lo suyo antes de que exista: a quién van los avisos, la bitácora). El de antes queda como está, sin proceso y enlazado (`sigueEn`). Si el
+ * listo lo suyo antes de que exista: a quién van los avisos, la bitácora). El de antes queda como está (si tenía proceso, lo conserva) y enlazado (`sigueEn`). Si el
  * nuevo no se puede abrir, `deshacer`.
  */
 export async function seguirLimpio(sid: string, x: { preparar: (d: ParaLimpio) => Promise<string>; deshacer: (nuevo: string) => void }): Promise<string> {
@@ -2265,7 +2265,8 @@ export async function quietoDe(sid: string): Promise<Pick<Quieto, "sirve" | "ocu
   if (!g) return null;
   const p = procs.get(sid);
   return {
-    sirve: !!p && p.clase === "claude" && !p.local && esClaudeOficial(g.modelo) && g.rol !== "analista",
+    // Uno que ya sigue en un chat limpio no se compacta: nadie lo espera.
+    sirve: !!p && p.clase === "claude" && !p.local && esClaudeOficial(g.modelo) && g.rol !== "analista" && !g.sigueEn,
     ocupado: !!p?.ocupado || mandando.has(sid),
     ttl: g.cache_ttl_s,
     visto: Math.max(p?.pedido ?? 0, g.ultimo),
