@@ -55,9 +55,12 @@ function protegidos(env) {
   return { archivos: [...new Set([...archivos, ...archivos.map(real)])], carpetas };
 }
 
-/** El protegido que se escribiría al escribir en `ruta`, o null. `borra`: también cuenta llevarse la carpeta que lo tiene adentro. */
-function tocaA(ruta, lista, borra = false) {
-  const comodin = /[*?]/.test(ruta) && new RegExp(`^${ruta.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*+/g, "[^/\\\\]*").replace(/\?/g, "[^/\\\\]")}$`, win ? "i" : "");
+/**
+ * El protegido que se escribiría al escribir en `ruta`, o null. `borra`: también cuenta llevarse la carpeta que lo tiene adentro. `conPunto`: el
+ * comodín del principio de un nombre agarra también los que empiezan con punto (en bash y zsh, no; en PowerShell, sí).
+ */
+function tocaA(ruta, lista, borra = false, conPunto = true) {
+  const comodin = /[*?]/.test(ruta) && new RegExp(`^${ruta.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*+/g, "[^/\\\\]*").replace(/\?/g, "[^/\\\\]").replace(/(?<=\/)(?=\[\^)/g, conPunto ? "" : "(?!\\.)")}$`, win ? "i" : "");
   const carpeta = path.join(real(path.dirname(ruta)), path.basename(ruta)); // la carpeta puede ser un enlace; el archivo final, aparte
   const formas = [...new Set([ruta, carpeta])];
   return (
@@ -214,6 +217,7 @@ function enComando(comando, fijo, { home, otraConfig: configDeAntes, nivel }) {
   const { powershell, lista, casa, cwd, env, partir } = fijo;
   const { texto, codigos } = sinHeredocs(comando.replace(/>\||>&(?![\d-])/g, ">"), true);
   const adentro = (command, suya, otraConfig) => (nivel < 2 ? enComando(command, { ...fijo, powershell: false }, { home: suya, otraConfig, nivel: nivel + 1 }) : null);
+  const conPunto = powershell || /\bdotglob\b|glob_?dots/i.test(comando);
   const vistos = new Set();
   const elCodigo = (n, suya, otraConfig, carpetas) => {
     vistos.add(n);
@@ -226,7 +230,7 @@ function enComando(comando, fijo, { home, otraConfig: configDeAntes, nivel }) {
     const palabras = conMarcas.filter((p) => !MARCA_CODIGO.test(p));
     const suyos = conMarcas.map((p) => Number(MARCA_CODIGO.exec(p)?.[1] ?? -1)).filter((n) => codigos[n]);
     const todos = powershell ? palabras.map((p) => p.replaceAll("\\", "/")) : palabras;
-    const ver = (t, borra) => rutas(t, home, carpetas, env).map((r) => tocaA(r, lista, borra)).find(Boolean) ?? null;
+    const ver = (t, borra) => rutas(t, home, carpetas, env).map((r) => tocaA(r, lista, borra, conPunto)).find(Boolean) ?? null;
     let que = null;
     for (let i = 0; i < todos.length - 1 && !que; i++) if (todos[i] === ">" && todos[i + 1] !== ">") que = ver(todos[i + 1]);
     if (que) return que;

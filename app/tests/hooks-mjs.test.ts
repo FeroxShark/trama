@@ -251,8 +251,11 @@ test("git que se lleva lo ajeno: ni un comando antes ni las opciones de git lo e
     ["git add -- .", /git add -A/],
     ["git -c user.name=x commit -am x", /git commit -a/],
     ["git commit -m x -a", /git commit -a/],
+    ["git commit -mlisto -a", /git commit -a/],
+    ["git commit -auall -m x", /git commit -a/],
   ];
   const pasan = [
+    "git commit -uall -m x", "git commit -m x -uno", "git commit -qunormal -m a", "git commit -Sabc -m x",
     "git stash list", "git stash list; git stash show -p", "git -c user.name=x stash list", "git -c user.name=x add archivo.ts", "git -c a=b commit -m 'x -a'",
     `git commit -m "$(cat <<'EOF'\nel "grep -a" y -a\nEOF\n)"`, "git log --all -S stash", "git -c a=b log -- stash",
   ];
@@ -287,7 +290,7 @@ test("git que se lleva lo ajeno: ni un comando antes ni las opciones de git lo e
   conTemporal((dir) => {
     const rc = (cmd: string) => correr("latido", [path.join(dir, "w1.heartbeat"), "pre"], bash(cmd), entorno(dir)).rc;
     for (const cmd of ["git stash list; git stash", "git -c user.name=x stash", "git -c user.name=x add -A"]) assert.equal(rc(cmd), 2, cmd);
-    for (const cmd of ["git stash list", "git -c user.name=x add archivo.ts"]) assert.equal(rc(cmd), 0, cmd);
+    for (const cmd of ["git stash list", "git -c user.name=x add archivo.ts", "git commit -uall -m x"]) assert.equal(rc(cmd), 0, cmd);
   });
 });
 

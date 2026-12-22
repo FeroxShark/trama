@@ -1,8 +1,9 @@
 // La configuración de Trama y las sesiones guardadas sólo las lee su dueño: 700 las carpetas y 600 los archivos (idea 94). Se corrige lo viejo
 // al arrancar el motor y se crea bien lo nuevo. En Windows no aplica: %LOCALAPPDATA% ya es de la persona.
 //
-// Sólo esas tres carpetas, sin seguir enlaces, y nunca `<estado de pa>/worktrees`: son copias de los proyectos, con sus ejecutables.
-import { chmodSync, constants, lstatSync, mkdirSync } from "node:fs";
+// Sólo esas tres carpetas, sin seguir enlaces, y nunca una copia de un proyecto, con sus ejecutables: `<estado de pa>/worktrees` y cualquier otra
+// carpeta de ahí que tenga un `.git`.
+import { chmodSync, constants, existsSync, lstatSync, mkdirSync } from "node:fs";
 import { lstat, open, opendir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -19,11 +20,15 @@ export function carpetasPropias(env: Env = process.env, home = env.HOME || os.ho
   return [...new Set(raices)].filter((d) => casa !== d && !casa.startsWith(d.endsWith(path.sep) ? d : d + path.sep));
 }
 
+/** ¿`carpeta` es un repo o un worktree de git? (en un worktree `.git` es un archivo) */
+const esDeGit = (carpeta: string): boolean => existsSync(path.join(carpeta, ".git"));
+
 /** ¿`ruta` es algo que Trama guarda para sí (y no un worktree)? */
 export function esPropia(ruta: string, env: Env = process.env): boolean {
   const r = path.resolve(ruta);
   const pa = path.resolve(estadoPa(env));
   if (AFUERA.some((d) => r === path.join(pa, d) || r.startsWith(path.join(pa, d) + path.sep))) return false;
+  if (r.startsWith(pa + path.sep)) for (let d = r; d !== pa; d = path.dirname(d)) if (esDeGit(d)) return false;
   return carpetasPropias(env).some((d) => r === d || r.startsWith(d + path.sep));
 }
 
@@ -57,7 +62,8 @@ export async function cerrarPermisos(env: Env = process.env, plat: Plataforma = 
   if (plat === "win32") return 0;
   cerrarRaices(env, plat);
   const yo = process.getuid?.();
-  const saltar = new Set(AFUERA.map((d) => path.join(path.resolve(estadoPa(env)), d)));
+  const pa = path.resolve(estadoPa(env));
+  const saltar = new Set(AFUERA.map((d) => path.join(pa, d)));
   let cambiados = 0;
   const pendientes = carpetasPropias(env);
   while (pendientes.length) {
@@ -66,7 +72,7 @@ export async function cerrarPermisos(env: Env = process.env, plat: Plataforma = 
       if (!(await lstat(carpeta)).isDirectory()) continue; // la raíz misma puede ser un enlace
       for await (const e of await opendir(carpeta)) {
         const ruta = path.join(carpeta, e.name);
-        if (saltar.has(ruta) || (!e.isDirectory() && !e.isFile())) continue;
+        if (saltar.has(ruta) || (!e.isDirectory() && !e.isFile()) || (e.isDirectory() && ruta.startsWith(pa + path.sep) && esDeGit(ruta))) continue;
         try {
           const st = await lstat(ruta);
           if (st.isDirectory()) pendientes.push(ruta);

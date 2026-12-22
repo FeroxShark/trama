@@ -59,7 +59,7 @@ const GUARDIAS: Record<string, Guardia> = {
 };
 
 /** Un hook que carga otro archivo de la carpeta: cómo hacer que llegue a cargarlo (deja su estado en `estado` y devuelve la entrada). */
-type ConModulo = { carga: string; preparar: (estado: string) => Entrada };
+type ConModulo = { carga: string; preparar: (estado: string) => Entrada; /** Sin el módulo avisa de más, en vez de callarse. */ sinEl?: "avisa" };
 /** Avisan, miden o guardan estado: nunca frenan, ni con una entrada rota ni sin el módulo que cargan. */
 const AVISOS: Record<string, ConModulo | null> = {
   "cierre-cupo.mjs": {
@@ -70,7 +70,8 @@ const AVISOS: Record<string, ConModulo | null> = {
       return { session_id: "s1", hook_event_name: "PostToolUse" };
     },
   },
-  "filtro-inyecciones.mjs": null,
+  // Con el módulo sabe que `curl` acá no corre; sin él, ante la duda, marca la salida.
+  "filtro-inyecciones.mjs": { carga: "guardias-worker.mjs", sinEl: "avisa", preparar: () => ({ ...bash("rg curl src"), tool_response: "src/a.ts" }) },
   "hook-compactando.mjs": null,
   "nota-compactar.mjs": {
     carga: "nota-compactar-textos.mjs",
@@ -170,11 +171,12 @@ for (const [nombre, modulo] of Object.entries(AVISOS)) {
         const entrada = modulo.preparar(estado);
         return correr(carpeta, nombre, { env: { PA_STATE: estado, HILOS_STATE: estado } }, entrada);
       };
-      assert.match(conEstado("entero", HOOKS).salida, /additionalContext/, "con el módulo tiene que avisar: si no, la prueba de abajo no lo carga");
+      const avisa = (salida: string) => /additionalContext/.test(salida);
+      assert.equal(avisa(conEstado("entero", HOOKS).salida), !modulo.sinEl, "con el módulo tiene que dar lo contrario que sin él: si no, la prueba de abajo no lo carga");
       for (const como of COMO) {
         const r = conEstado(como, sinModulo(nombre, modulo.carga, como));
         assert.equal(dio(nombre, r), "pasa", `${modulo.carga} ${como}: ${r.error}`);
-        assert.doesNotMatch(r.salida, /additionalContext/, `${modulo.carga} ${como}: no lo cargó`);
+        assert.equal(avisa(r.salida), !!modulo.sinEl, `${modulo.carga} ${como}: no lo cargó`);
       }
     }
     filas.push([nombre, "nunca (avisa)", "todo", "pasa", modulo ? "pasa" : "—"]);

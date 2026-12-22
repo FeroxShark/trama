@@ -248,12 +248,13 @@ function comandos(texto, ctx, sinBarras = false, vacios = false) {
   return vacios ? grupos : grupos.filter((g) => g.length > 0);
 }
 
-/** El comando separado, con las carpetas donde puede estar parado cada pedazo (null: no se sabe). */
+/** El comando separado, con las carpetas donde puede estar parado cada pedazo (null: no se sabe). `cortado`: no se pudo leer hasta el final. */
 export function separar(texto, cwd, env) {
   if (sinReglas) throw new Error(sinReglas);
   const ctx = { ...contexto(cwd, env.HOME || env.USERPROFILE || homedir()), lugares: [] };
   const args = comandos(texto, ctx, false, true);
-  return args.map((a, i) => ({ args: a, carpetas: i < ctx.lugares.length ? ctx.lugares[i] : ctx.carpetas })).filter((g) => g.args.length > 0);
+  const grupos = args.map((a, i) => ({ args: a, carpetas: i < ctx.lugares.length ? ctx.lugares[i] : ctx.carpetas })).filter((g) => g.args.length > 0);
+  return Object.assign(grupos, { cortado: !!ctx.cortado });
 }
 
 // Sólo texto: un valor ausente o no textual no tira el hook (`path.basename` rechaza `undefined`).
@@ -290,9 +291,10 @@ export function guardiaTrabajoAjeno(motor, args) {
     else if (a === "--all") return mensaje(motor, "commit-all");
     else if (a.startsWith("--")) continue;
     else if (a.startsWith("-")) {
-      const antes = a.split(/[mFCct]/)[0]; // lo que queda antes de la primera letra que lleva valor
-      if (coincide(motor, "commit-all", "argv", antes)) return mensaje(motor, "commit-all");
-      if (/[mFCct]$/.test(a)) salta = true;
+      // Cuenta lo que queda antes de la primera letra que lleva valor: `-mlisto`, `-uall`, `-Sclave`.
+      const valor = a.search(/[mFCctuS]/);
+      if (coincide(motor, "commit-all", "argv", valor < 0 ? a : a.slice(0, valor))) return mensaje(motor, "commit-all");
+      if (valor === a.length - 1 && !/[uS]$/.test(a)) salta = true; // el de -u y -S va siempre pegado
     }
   }
   return null;

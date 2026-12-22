@@ -93,7 +93,7 @@
       "codex"
     ],
     "patron": {
-      "comando": "(^|[;&|\\s])git\\s+(((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){0,10}commit\\s+(-[A-Zb-z]*a[A-Za-z]*|--all)(\\s|$)|((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){11})",
+      "comando": "(^|[;&|\\s])git\\s+(((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){0,10}commit\\s+(-[ABDEG-RT-Zbd-ln-sv-z]*a[A-Za-z]*|--all)(\\s|$)|((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){11})",
       "argv": "a"
     },
     "mensaje": "nada de 'git commit -a' en un worker: commitea todo lo modificado, incluido lo de otra sesión. Agregá tus archivos con git add <archivo> y commiteá sin -a.",

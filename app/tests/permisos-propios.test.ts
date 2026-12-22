@@ -30,6 +30,14 @@ test("lo viejo se corrige: 700 las carpetas, 600 los archivos, y no se toca nada
   const corrida = poner(path.join(pa, "trama", "1.json"), 0o644);
   // Afuera, o de otro: un worktree con su ejecutable, un vecino, el destino de un enlace y un archivo con dos nombres.
   const ejecutable = poner(path.join(pa, "worktrees", "trama@1", "correr.sh"), 0o755);
+  // Otro worktree de git suelto en el estado de `pa` (su `.git` es un archivo), y uno adentro de una carpeta propia.
+  const sueltos = ["sudo-apagado", path.join("trama", "wt")].map((d) => {
+    poner(path.join(pa, d, ".git"), 0o644);
+    writeFileSync(path.join(pa, d, ".git"), "gitdir: /x/.git/worktrees/y\n");
+    const f = poner(path.join(pa, d, "bin", "correr.sh"), 0o755);
+    for (const c of [path.join(pa, d), path.dirname(f)]) chmodSync(c, 0o755);
+    return f;
+  });
   const vecino = poner(path.join(casa, ".config", "otra", "a"), 0o644);
   const dotfile = poner(path.join(casa, "dotfiles", "perfil.json"), 0o644);
   symlinkSync(dotfile, path.join(config, "perfil.json"));
@@ -41,6 +49,8 @@ test("lo viejo se corrige: 700 las carpetas, 600 los archivos, y no se toca nada
   for (const d of [config, hilos, pa, path.join(hilos, "sesiones"), path.join(pa, "trama"), path.dirname(guion)]) assert.equal(modo(d), "700", d);
   assert.equal(modo(guion), "700", "sigue siendo ejecutable");
   assert.equal(modo(ejecutable), "755");
+  for (const f of sueltos) for (const x of [f, path.dirname(f), path.dirname(path.dirname(f))]) assert.equal(modo(x), "755", x);
+  for (const f of sueltos) assert.equal(modo(path.join(path.dirname(path.dirname(f)), ".git")), "644");
   assert.equal(modo(path.join(pa, "worktrees")), modo(path.join(casa, ".config")), "la carpeta de worktrees queda como estaba");
   for (const f of [vecino, dotfile]) assert.equal(modo(f), "644", f);
   assert.equal(await cerrarPermisos(env), 0, "la segunda vez no cambia nada");
@@ -63,7 +73,9 @@ test("lo nuevo nace cerrado, y reescribir uno viejo no lo vuelve a abrir", { ski
   assert.equal(modo(path.join(config, "a.json")), "700", "un modo pedido manda");
   // Un proyecto y un worktree siguen con la umask de siempre.
   const normal = 0o666 & ~process.umask();
-  for (const f of [path.join(casa, "proyecto", "a.md"), path.join(pa, "worktrees", "p@1", "a.md")]) {
+  mkdirSync(path.join(pa, "sudo-apagado"));
+  writeFileSync(path.join(pa, "sudo-apagado", ".git"), "gitdir: /x/.git/worktrees/y\n");
+  for (const f of [path.join(casa, "proyecto", "a.md"), path.join(pa, "worktrees", "p@1", "a.md"), path.join(pa, "sudo-apagado", "docs", "a.md")]) {
     await escribirAtomico(f, "x");
     assert.equal(modo(f), normal.toString(8), f);
   }

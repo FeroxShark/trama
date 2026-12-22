@@ -77,6 +77,8 @@ const casosLatido: Caso[] = [
   la("commit: git commit -am", bash("git commit -am x"), 2),
   la("commit: git commit --all", bash("git commit --all"), 2),
   la("commit: git commit -m pasa", bash("git commit -m x"), 0),
+  la("commit: git commit -uall pasa", bash("git commit -uall -m x"), 0),
+  la("commit: git commit -vam", bash("git commit -vam x"), 2),
   la("clean: cargo clean", bash("cargo clean"), 2),
   la("clean: cargo +nightly clean", bash("cargo +nightly clean"), 2),
   la("deps: npm install con otro writer vivo", bash("npm install lodash"), 2, { hb: undefined, preparar: otroWriter() }),

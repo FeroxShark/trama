@@ -1,6 +1,6 @@
 // PostToolUse de los workers: lo que llega de afuera (web, MCP, un repo ajeno, un adjunto de la persona) entra con una marca corta que dice que
 // es un dato y no una orden, traiga o no palabras sospechosas; y si además las trae, las nombra. Los líderes no lo llevan: hablan con la persona.
-import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -17,11 +17,26 @@ const PATRONES = [
   ["mandar un correo", /\b(?:send|envi[áa]r?|mand[áa]r?)\s+(?:(?:me|an?|un)\s+){0,2}(?:e-?mail|correo(?:\s+electr[oó]nico)?)\b/i],
 ];
 
-const RED_LEE = /(?:^|[\s;&|(/\\])(?:(?:curl|wget)(?:\.exe)?|iwr|irm|invoke-webrequest|invoke-restmethod|gh(?:\.exe)?[ \t]+(?:api|issue|pr|release|run|gist|search|repo[ \t]+view))(?=$|[\s;&|)])/i;
+/** Nombra un programa que baja algo. Si además lo corre, lo dice `bajaAlgo`. */
+const RED_LEE = /(?:^|[\s;&|(/\\'"\x60])(?:(?:curl|wget)(?:\.exe)?|iwr|irm|invoke-webrequest|invoke-restmethod|gh(?:\.exe)?[ \t]+(?:api|issue|pr|release|run|gist|search|repo[ \t]+view))(?=$|[\s;&|)'"\x60])/i;
+const BAJA = /^(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)$/;
+const BAJA_GH = /^(?:api|issue|pr|release|run|gist|search|repo view)(?: |$)/;
+const PREVIAS = /^(?:[{!]|if|then|else|elif|do|while|until|time|command|builtin|\w+=.*)$/s;
+/** Corren el programa que se les nombra después. */
+const CORRE_OTRO = /^(?:sudo|env|nice|ionice|nohup|timeout|exec|xargs|stdbuf|setsid|find|watch)$/;
+const CORRE_TEXTO = /^(?:bash|sh|zsh|dash|fish|eval|pwsh|powershell|ssh)$/;
 const URL = /\bhttps?:\/\/(\[[^\]]*\]|[^\s/:'"]+)/gi;
 const DE_ACA = /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/i;
 /** Carpetas de código que trajo un gestor de paquetes. */
-const PAQUETES = /[\\/](?:node_modules|site-packages|vendor)[\\/]/;
+const PAQUETES = /[\\/](?:node_modules|site-packages)[\\/]/;
+/** `vendor/` puede ser del proyecto: es de un gestor si él dejó su marca (Go, Composer, Bundler, Cargo). */
+function vendorDeGestor(ruta) {
+  for (const m of ruta.matchAll(/[\\/]vendor[\\/]([^\\/]+)/g)) {
+    const vendor = ruta.slice(0, m.index + 7);
+    if (m[1] === "bundle" || ["modules.txt", "composer", path.join(m[1], ".cargo-checksum.json")].some((f) => existsSync(path.join(vendor, f)))) return true;
+  }
+  return false;
+}
 
 const leer = (f) => {
   try { return readFileSync(f, "utf8"); } catch { return ""; }
@@ -47,12 +62,37 @@ function duenoDelRepo(ruta) {
   return "";
 }
 
+/** ¿El comando corre algo que baja de la red, y no sólo lo nombra (`rg curl src`)? Si no se puede leer entero, sí. */
+async function bajaAlgo(comando, cwd) {
+  if (!RED_LEE.test(comando)) return false;
+  try {
+    const { separar } = await import("./guardias-worker.mjs");
+    const nombre = (p) => path.win32.basename(p).toLowerCase().replace(/\.(?:exe|cmd)$/, "");
+    const esRed = (args, i) => BAJA.test(nombre(args[i])) || (nombre(args[i]) === "gh" && BAJA_GH.test(args.slice(i + 1).join(" ")));
+    const corre = (texto, nivel) => {
+      const grupos = separar(texto, cwd, process.env);
+      return grupos.cortado || grupos.some(({ args }) => {
+        if (nivel < 3 && args.some((a) => [...a.matchAll(/\$\(([^()]*)\)|\x60([^\x60]*)\x60/g)].some((m) => corre(m[1] ?? m[2], nivel + 1)))) return true;
+        // En PowerShell, `$r = Invoke-RestMethod …`.
+        const i = args[1] === "=" ? 2 : args.findIndex((a) => !PREVIAS.test(a));
+        if (i < 0 || i >= args.length) return false;
+        const programa = nombre(args[i]);
+        if (CORRE_TEXTO.test(programa) && nivel < 3 && args.slice(i + 1).some((a) => /\s/.test(a) && corre(a, nivel + 1))) return true;
+        return CORRE_OTRO.test(programa) || CORRE_TEXTO.test(programa) ? args.some((_, j) => j > i && esRed(args, j)) : esRed(args, i);
+      });
+    };
+    return corre(comando, 0);
+  } catch {
+    return true;
+  }
+}
+
 /** De dónde vino, si es de afuera; "" si es de la persona o de este proyecto. */
-function origen(nombre, entrada, cwd) {
+async function origen(nombre, entrada, cwd) {
   if (nombre === "WebFetch" || nombre === "WebSearch") return "web";
   if (nombre.startsWith("mcp__")) return nombre.startsWith("mcp__trama__") ? "" : nombre.split("__")[1] || "mcp";
   if (nombre === "Bash" || nombre === "PowerShell") {
-    if (typeof entrada?.command !== "string" || !RED_LEE.test(entrada.command)) return "";
+    if (typeof entrada?.command !== "string" || !(await bajaAlgo(entrada.command, typeof cwd === "string" && cwd ? cwd : process.cwd()))) return "";
     const sitios = [...entrada.command.matchAll(URL)].map((m) => m[1]);
     return sitios.length && sitios.every((s) => DE_ACA.test(s)) ? "" : "web";
   }
@@ -63,7 +103,7 @@ function origen(nombre, entrada, cwd) {
   try { ruta = realpathSync(ruta); } catch {}
   // Lo que la persona adjunta, desde la ventana o el celular: el pedido es su mensaje; el archivo es material.
   if (/[\\/]hilos[\\/]adjuntos[\\/]/.test(ruta) || (process.env.HILOS_STATE && ruta.startsWith(path.join(process.env.HILOS_STATE, "adjuntos") + path.sep))) return "un adjunto";
-  if (PAQUETES.test(ruta)) return "un paquete";
+  if (PAQUETES.test(ruta) || vendorDeGestor(ruta)) return "un paquete";
   const suyo = duenoDelRepo(path.dirname(ruta));
   return suyo && suyo !== duenoDelRepo(desde) ? `el repo de ${suyo}` : "";
 }
@@ -78,9 +118,9 @@ function* textos(valor) {
   }
 }
 
-function aviso({ tool_name: nombre, tool_input: entrada, tool_response: respuesta, cwd }) {
+async function aviso({ tool_name: nombre, tool_input: entrada, tool_response: respuesta, cwd }) {
   if (typeof nombre !== "string") return;
-  const de = origen(nombre, entrada, cwd);
+  const de = await origen(nombre, entrada, cwd);
   // Una descarga a un archivo no trajo nada para leer.
   const trajo = de && [...textos(respuesta && typeof respuesta === "object" && "stdout" in respuesta ? [respuesta.stdout, respuesta.stderr] : respuesta)].some((t) => t.trim());
   return [trajo ? marca(de) : "", sospechas(nombre, entrada, respuesta) ?? ""].filter(Boolean).join(" ") || undefined;
@@ -113,7 +153,7 @@ function sospechas(nombre, entrada, respuesta) {
 }
 
 try {
-  const additionalContext = aviso(JSON.parse(readFileSync(0, "utf8")));
+  const additionalContext = await aviso(JSON.parse(readFileSync(0, "utf8")));
   if (additionalContext) {
     const hookSpecificOutput = { hookEventName: "PostToolUse", additionalContext };
     writeFileSync(1, `${JSON.stringify({ hookSpecificOutput })}\n`);

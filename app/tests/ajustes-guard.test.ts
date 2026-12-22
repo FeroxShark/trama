@@ -45,6 +45,8 @@ const FRENAN = [
   "echo x | tee -a ~/.codex/config.toml",
   "curl -so ~/.claude/settings.json http://x",
   "find ~/.claude/hooks -name x -delete",
+  "rm ~/.claude/*.json",
+  "rm ~/.cl*.json",
   "jq . ~/.claude/settings.json > /tmp/a && mv /tmp/a ~/.claude/settings.json",
   `sed -i s/a/b/ ${datos}`,
   "claude mcp add foo -- npx x",
@@ -71,6 +73,8 @@ const PASAN = [
   "rsync -a ~/.claude/ /tmp/r/",
   "rm ~/.claude/projects/x.jsonl",
   "rm ~/.claude/*.bak",
+  "rm ~/*.json", // la terminal no mete ahí los que empiezan con punto
+  "rm ~/?claude.json",
   "mv tmp/.* ~",
   "cp -r tmp/. ~/",
   "mv a.txt ~/.claude/notas.txt",
@@ -113,7 +117,7 @@ test("un worker no cambia los ajustes instalados, con ningún motor", () => {
 });
 
 test("en PowerShell, los mismos ajustes", () => {
-  for (const c of ["Set-Content -Path ~/.claude/settings.json -Value x", "'x' | Out-File ~\\.claude\\settings.json", "Remove-Item $env:USERPROFILE\\.claude\\hooks\\x.mjs", "Copy-Item a.json -Destination ~/.claude/settings.json"]) {
+  for (const c of ["Set-Content -Path ~/.claude/settings.json -Value x", "'x' | Out-File ~\\.claude\\settings.json", "Remove-Item $env:USERPROFILE\\.claude\\hooks\\x.mjs", "Remove-Item ~/*.json", "Copy-Item a.json -Destination ~/.claude/settings.json"]) {
     assert.match(da("claude", "PowerShell", { command: c }) ?? "pasó", FRENO, c);
   }
   for (const c of ["Get-Content ~/.claude/settings.json", "Copy-Item ~/.claude/settings.json C:/respaldo/", "Set-Content -Path .claude/settings.json -Value x"]) assert.equal(da("claude", "PowerShell", { command: c }), null, c);

@@ -45,6 +45,8 @@ const casosSinAviso = [
   ["el MCP de Trama", herramienta("mcp__trama__leer_hilo", "todo bien")],
   ["un servidor de esta máquina", herramienta("Bash", { stdout: "ok", stderr: "" }, "curl -s http://127.0.0.1:8080/salud http://localhost/x")],
   ["una descarga a un archivo", herramienta("Bash", { stdout: "", stderr: "", interrupted: false }, "curl -so a.zip https://ejemplo.invalid/a.zip")],
+  ["buscar la palabra curl", herramienta("Bash", "src/a.ts: curl", "rg curl src")],
+  ["buscarla entre otras", herramienta("Bash", "src/a.ts: curl", "cd app && grep -rn \"wget\\|curl x\" src | sort; git log --grep 'curl https://ejemplo.invalid'")],
   ["nombrar curl en un archivo", herramienta("Bash", "curl.md", "ls docs")],
 ] as const;
 
@@ -67,6 +69,15 @@ test("lo de afuera entra marcado aunque no traiga nada sospechoso, con una marca
     [herramienta("Bash", { stdout: "título", stderr: "" }, "gh issue view 3"), "web"],
     [herramienta("Bash", "x", "cd a && curl -s https://ejemplo.invalid | jq ."), "web"],
     [herramienta("PowerShell", "x", "Invoke-RestMethod https://ejemplo.invalid"), "web"],
+    [herramienta("PowerShell", "x", "$r = Invoke-RestMethod https://ejemplo.invalid; $r"), "web"],
+    [herramienta("Bash", "x", "for u in a b; do timeout 20 curl -s https://ejemplo.invalid/$u; done"), "web"],
+    [herramienta("Bash", "x", "X=1 sudo -u ana /usr/bin/curl https://ejemplo.invalid"), "web"],
+    [herramienta("Bash", "x", "echo \"v: $(curl -s https://ejemplo.invalid)\""), "web"],
+    [herramienta("Bash", "x", "x=$(curl -s https://ejemplo.invalid); echo $x"), "web"],
+    [herramienta("Bash", "x", "bash -c 'cd a && curl https://ejemplo.invalid'"), "web"],
+    [herramienta("Bash", "x", "ssh server 'curl https://ejemplo.invalid'"), "web"],
+    [herramienta("Bash", "x", "echo a | xargs -n1 curl https://ejemplo.invalid"), "web"],
+    [herramienta("Bash", "x", "curl https://ejemplo.invalid | grep don't"), "web"],
   ] as const) {
     const c = contexto(entrada);
     assert.equal(MARCA.exec(c)?.[1], de, c);
@@ -95,12 +106,18 @@ test("Read: un repo ajeno, un paquete y un adjunto (también del celular) van ma
     for (const d of [wt, datosWt, path.join(wt, "node_modules", "x"), path.join(dir, "hilos", "adjuntos", "1")]) mkdirSync(d, { recursive: true });
     writeFileSync(path.join(wt, ".git"), `gitdir: ${datosWt}\n`);
     writeFileSync(path.join(datosWt, "commondir"), "../..\n");
+    for (const [d, seña] of [["vendor/propio", ""], ["go/vendor/github.com/x", "go/vendor/modules.txt"], ["php/vendor/x/y", "php/vendor/composer/installed.json"], ["ruby/vendor/bundle/x", ""], ["rust/vendor/serde/src", "rust/vendor/serde/.cargo-checksum.json"]] as const) {
+      mkdirSync(path.join(wt, d), { recursive: true });
+      writeFileSync(path.join(wt, d, "a.txt"), "hola");
+      if (seña) mkdirSync(path.dirname(path.join(wt, seña)), { recursive: true }), writeFileSync(path.join(wt, seña), "x");
+    }
     for (const f of ["wt/a.ts", "wt/node_modules/x/LEEME.md", "hilos/adjuntos/1/nota.txt", "suelto.txt"]) writeFileSync(path.join(dir, f), "hola");
     const lee = (f: string) => MARCA.exec(contexto({ tool_name: "Read", tool_input: { file_path: path.join(dir, f) }, tool_response: { file: { content: "hola" } }, cwd: wt }))?.[1];
     assert.equal(lee("ajeno/LEEME.md"), "el repo de github.com/alguien");
     assert.equal(lee("wt/node_modules/x/LEEME.md"), "un paquete");
     assert.equal(lee("hilos/adjuntos/1/nota.txt"), "un adjunto");
-    for (const f of ["wt/a.ts", "mio/LEEME.md", "otro-mio/LEEME.md", "sin-remoto/LEEME.md", "suelto.txt"]) assert.equal(lee(f), undefined, f);
+    for (const f of ["go/vendor/github.com/x", "php/vendor/x/y", "ruby/vendor/bundle/x", "rust/vendor/serde/src"]) assert.equal(lee(`wt/${f}/a.txt`), "un paquete", f);
+    for (const f of ["wt/vendor/propio/a.txt", "wt/a.ts", "mio/LEEME.md", "otro-mio/LEEME.md", "sin-remoto/LEEME.md", "suelto.txt"]) assert.equal(lee(f), undefined, f);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
