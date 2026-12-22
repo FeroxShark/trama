@@ -18,6 +18,7 @@ import {
   type DepsBorrar,
   type ResultadoPapelera,
 } from "../electron/historial-chats.ts";
+import { comprimidoDe, comprimirTranscript } from "../electron/transcript-zst.ts";
 import { esperarHasta } from "./esperar.ts";
 
 // El nativo: en Windows expande el nombre corto de la carpeta temporal (RUNNER~1).
@@ -152,6 +153,33 @@ test("borrar manda a la papelera sólo el transcript de esa sesión y saca el ch
   assert.ok(existsSync(f2), "el de otra sesión sigue");
   assert.ok(existsSync(otroDeLaCarpeta), "lo que no es ese archivo sigue");
   assert.ok(existsSync(path.dirname(f1)), "la carpeta sigue");
+});
+
+test("borrar uno comprimido (o en pedazos) manda a la papelera todo lo suyo y nada más", async () => {
+  const largo = (f: string) => (writeFileSync(f, '{"type":"user"}\n'.repeat(500)), f);
+  const solo = largo(transcript(11));
+  await comprimirTranscript(solo);
+  assert.ok(!existsSync(solo) && existsSync(comprimidoDe(solo)));
+  const a = deps({ rutas: { [SID(11)]: solo } });
+  assert.deepEqual(await borrarDelHistorial(SID(11), a.d), { ok: true });
+  assert.deepEqual([a.mandado, a.quitados], [[comprimidoDe(solo)], [SID(11)]]);
+  // uno que siguió después de comprimido
+  const dos = largo(transcript(12));
+  await comprimirTranscript(dos);
+  writeFileSync(dos, "{}\n");
+  const b = deps({ rutas: { [SID(12)]: dos } });
+  assert.deepEqual(await borrarDelHistorial(SID(12), b.d), { ok: true });
+  assert.deepEqual(b.mandado, [dos, comprimidoDe(dos)]);
+  // el comprimido es un enlace a otro lado: no se toca nada
+  const tres = transcript(13);
+  try {
+    symlinkSync(transcript(14), comprimidoDe(tres));
+  } catch {
+    return; // Windows sin permiso
+  }
+  const c = deps({ rutas: { [SID(13)]: tres } });
+  assert.deepEqual(await borrarDelHistorial(SID(13), c.d), { ok: false, motivo: "noEsta" });
+  assert.deepEqual(c.mandado, []);
 });
 
 test("no borra un chat en curso ni uno que volvió a la barra", async () => {

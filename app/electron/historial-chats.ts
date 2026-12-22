@@ -13,6 +13,7 @@ import path from "node:path";
 import type { VistaConv } from "./claude-code.ts";
 import { claveRuta } from "./proyectos-auto.ts";
 import { plataformaActual, type Plataforma } from "./rutas.ts";
+import { apartadoDe, comprimidoDe } from "./transcript-zst.ts";
 
 /** Cómo salió el chat de la barra: «Archivar» (o limpiar) lo archiva; Cerrar, Borrar y Quitar lo cierran. */
 export type ComoSalio = "archivado" | "cerrado";
@@ -143,17 +144,21 @@ export type DepsBorrar = {
   plat?: Plataforma;
 };
 
+/** Los archivos donde puede estar un transcript: el de siempre y, si es de un worker viejo, el comprimido (transcript-zst.ts). */
+const pedazos = (ruta: string): string[] => [ruta, comprimidoDe(ruta), apartadoDe(ruta)];
+
 /**
- * La ruta del transcript si es seguro tocarla, o `null`: un archivo común (no un enlace) llamado `<sid>.jsonl`, directo adentro de una carpeta
+ * La ruta del transcript si es seguro tocarla, o `null`: un archivo común (no un enlace) llamado `<sid>.jsonl` (o su comprimido), directo adentro de una carpeta
  * que cuelga de una raíz de transcripts (`<raíz>/<carpeta>/<sid>.jsonl`), mirado con `realpath` en las dos puntas (un enlace que saca de la
  * raíz, o una raíz que es un enlace, no engañan).
  */
 export async function transcriptSeguro(ruta: string, sid: string, raices: readonly string[], plat: Plataforma = plataformaActual()): Promise<string | null> {
-  if (!SID.test(sid) || !path.isAbsolute(ruta) || path.basename(ruta) !== `${sid}.jsonl`) return null;
+  const nombre = path.basename(ruta);
+  if (!SID.test(sid) || !path.isAbsolute(ruta) || !pedazos(`${sid}.jsonl`).includes(nombre)) return null;
   const s = await lstat(ruta).catch(() => null);
   if (!s || !s.isFile() || s.isSymbolicLink()) return null;
   const real = await realpath(ruta).catch(() => null);
-  if (!real || path.basename(real) !== `${sid}.jsonl`) return null;
+  if (!real || path.basename(real) !== nombre) return null;
   const carpeta = claveRuta(path.dirname(path.dirname(real)), plat);
   for (const r of raices) {
     const raiz = await realpath(r).catch(() => null);
@@ -168,10 +173,18 @@ export async function borrarDelHistorial(sid: unknown, deps: DepsBorrar): Promis
   const estado = await deps.estado(sid);
   if (estado !== "libre") return { ok: false, motivo: estado };
   const dado = await deps.rutaDe(sid);
-  const ruta = dado ? await transcriptSeguro(dado, sid, deps.raices(), deps.plat) : null;
-  if (!ruta) return { ok: false, motivo: "noEsta" };
-  const r = await deps.papelera(ruta);
-  if (r !== "ok") return { ok: false, motivo: r === "sin" ? "sinPapelera" : "fallo" };
+  const rutas: string[] = [];
+  for (const f of dado ? pedazos(dado) : []) {
+    if (!(await lstat(f).catch(() => null))) continue;
+    const segura = await transcriptSeguro(f, sid, deps.raices(), deps.plat);
+    if (!segura) return { ok: false, motivo: "noEsta" };
+    rutas.push(segura);
+  }
+  if (!rutas.length) return { ok: false, motivo: "noEsta" };
+  for (const ruta of rutas) {
+    const r = await deps.papelera(ruta);
+    if (r !== "ok") return { ok: false, motivo: r === "sin" ? "sinPapelera" : "fallo" };
+  }
   await deps.quitar(sid);
   return { ok: true };
 }
