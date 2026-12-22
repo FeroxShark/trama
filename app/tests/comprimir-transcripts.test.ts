@@ -378,6 +378,17 @@ test("si el original cambió, el comprimido salió mal o hay otro distinto, no s
   assert.ok(existsSync(z) && !existsSync(d));
 });
 
+test("pa --hilo: un comprimido roto se dice, no sale como una conversación vacía", async () => {
+  const x = escenario();
+  const w = x.worker("sesion-a");
+  assert.equal((await comprimirTranscript(w.f)).ok, true);
+  writeFileSync(comprimidoDe(w.f), readFileSync(comprimidoDe(w.f)).subarray(0, 200));
+  x.salida();
+  assert.equal(await cmdHilo(x.pa, [w.id, "--json"]), 1);
+  assert.equal(x.salida(), "");
+  assert.match(x.errores(), /no puedo leer la conversación de '[^']+' \([^)]*sesion-a\.jsonl\.zst\)/);
+});
+
 test("transcript-zst: el tamaño sale de la cabecera, los permisos se conservan y lo que no está no está", async () => {
   const dir = path.join(raiz, "cabeceras");
   mkdirSync(dir);

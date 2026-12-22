@@ -73,6 +73,9 @@ test("cuentaConConversacion: encuentra la cuenta que tiene el transcript, sin co
     const cuentas = [{ id: "b", dir: agregada }];
     assert.equal(cuentaConConversacion(sid, cuentas, raiz, "claude", "linux"), "b");
     assert.equal(cuentaConConversacion(sid, cuentas, raiz, "b", "linux"), null);
+    // una comprimida cuenta igual (transcript-zst.ts)
+    writeFileSync(path.join(agregada, "projects", "-proy", "comprimida.jsonl.zst"), "x");
+    assert.equal(cuentaConConversacion("comprimida", cuentas, raiz, "claude", "linux"), "b");
     writeFileSync(path.join(raiz, ".claude", "projects", `x.jsonl`), "{}\n");
     mkdirSync(path.join(raiz, ".claude", "projects", "-otro"));
     writeFileSync(path.join(raiz, ".claude", "projects", "-otro", `${sid}.jsonl`), "{}\n");

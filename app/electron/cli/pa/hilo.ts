@@ -11,7 +11,7 @@ import type { Pa } from "./entorno.ts";
 import { leerLineaSid } from "./hilo-sid.ts";
 import { comoString, cortar, ruta, transcriptDe, type J } from "./hilos.ts";
 import { contextoDeThread } from "../../codex-rollout.ts";
-import { leerTranscriptSync } from "../../transcript-zst.ts";
+import { comprimidoDe, leerTranscriptSync } from "../../transcript-zst.ts";
 import { mensajesDeStream } from "./hilo-stream.ts";
 
 // El uso no nombra --tope: es del TS y el texto tiene que seguir igual al del bash congelado (paridad).
@@ -172,8 +172,12 @@ export function cmdHilo(pa: Pa, args: string[]): number {
   if (fuente) {
     try {
       texto = leerTranscriptSync(fuente).toString("utf8");
-    } catch {
-      texto = "";
+    } catch (e) {
+      // Un comprimido roto no es una conversación vacía.
+      if (t && (e as NodeJS.ErrnoException).code !== "ENOENT") {
+        io.err(`pa: no puedo leer la conversación de '${id}' (${existsSync(t) ? t : comprimidoDe(t)}): ${e instanceof Error ? e.message : e}\n`);
+        return 1;
+      }
     }
   }
   const hilo = path.join(d, `${id}.hilo`);
