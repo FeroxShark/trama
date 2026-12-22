@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.88
 
 - **Continue in a clean chat:** once a chat has been compacted many times, a line under the message box offers to open a new one. It takes the summary, the workers, queued messages, scheduled items, open questions and whatever you had typed; the old one is kept, marked as the previous one.
 - **A large chat left idle compacts by itself** before coming back to it gets more expensive. Turn it off in Settings > Models, same as the one above.
