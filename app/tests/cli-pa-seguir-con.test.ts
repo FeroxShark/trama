@@ -250,6 +250,19 @@ testPosix("--seguir en caché frío: la sesión nueva recibe el resumen de trasp
   assert.ok(caliente.includes("--resume"), "caliente: retoma la sesión");
   assert.ok(!caliente.join("\n").includes("# Traspaso"), "caliente: sin resumen");
 
+  // comprimida y no se puede descomprimir (disco lleno, archivo roto): lo dice y no lanza nada, en vez de seguir sin memoria o cortarse con un ENOENT
+  const texto0 = readFileSync(transcript, "utf8");
+  rmSync(transcript);
+  writeFileSync(`${transcript}.zst`, "esto no es zstd");
+  const ioR = captura();
+  assert.equal(await main(["demo", "--sin-jefe", "--seguir", "--id", id1, "Seguí con el test."], { ...env, PA_TS: "20261101-130000-9" }, ioR, { ...depsReales, reparto: () => repartoFalso() }), 1, ioR.e);
+  assert.match(ioR.e, /no pude descomprimir la conversación de esa sesión, así que no la sigo \([^)]*\.jsonl\.zst: /);
+  assert.doesNotMatch(ioR.e, /ENOENT/);
+  assert.equal(argvs().length, 2, "no lanzó nada");
+  assert.equal(readFileSync(`${transcript}.zst`, "utf8"), "esto no es zstd");
+  rmSync(`${transcript}.zst`);
+  writeFileSync(transcript, texto0);
+
   // en frío (la sesión pasó la hora): sesión nueva con el resumen y el pedido al final
   const vieja = new Date(Date.now() - 3 * 3600 * 1000);
   utimesSync(transcript, vieja, vieja);

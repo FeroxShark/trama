@@ -31,7 +31,7 @@ import { armarActualizar } from "./auditar.ts";
 import { armarSeguirCon, secretoDelResumen } from "./seguir-con.ts";
 import { esArchivo, idCorrida, leerCampo, leerTexto, listar } from "./corridas.ts";
 import { avisarFalta, type Env, type Pa } from "./entorno.ts";
-import { estadoTranscriptSync, hayTranscriptSync, restaurarTranscript } from "../../transcript-zst.ts";
+import { comprimidoDe, estadoTranscriptSync, hayTranscriptSync, restaurarTranscript } from "../../transcript-zst.ts";
 import { advisorDe, presetDe, carpetaProyectos, claudeFalla, claudeRc, correrClaude, escapar, limiteDe, lanzarClaude, llevaWeb, type Corrida, type Ganchos, type OpcionesLanzar } from "./lanzar.ts";
 import { TIPOS_VALIDOS } from "./modelos.ts";
 import { topeDeTurnos } from "./opciones.ts";
@@ -574,12 +574,19 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     const transcript = path.join(carpetaProyectos(pa), escapar(t.rutaTrabajo), `${sid}.jsonl`);
     // `claude --resume` lee el archivo de verdad: si estaba comprimido se descomprime ahora (y queda marcado como en uso, transcript-zst.ts).
     if (resume) {
+      let fallo = "";
       for (const f of transcriptsDe(pa, sid)) {
         try {
           await restaurarTranscript(f);
         } catch (e) {
-          io.err(`pa: no pude descomprimir el transcript de la sesión (${e instanceof Error ? e.message : e}).\n`);
+          // Aunque haya un `.jsonl`, con el comprimido al lado es sólo lo último: seguir así sería seguir sin memoria.
+          fallo ||= `${comprimidoDe(f)}: ${e instanceof Error ? e.message : e}`;
         }
+      }
+      if (fallo) {
+        io.err(`pa: no pude descomprimir la conversación de esa sesión, así que no la sigo (${fallo}).\n`);
+        io.err("    El comprimido quedó como estaba. Si falta lugar en el disco, liberalo y repetí el comando; para empezar de cero, sin --seguir.\n");
+        return await salidaTemprana(1);
       }
     }
     if (resume && !hay(transcript)) {
