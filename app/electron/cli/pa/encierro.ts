@@ -6,6 +6,8 @@
 // sockets siguen abiertos (por D-Bus se puede pedir que algo corra afuera) y habría que escribir el filtro, reescribir cada comando y rehacer el
 // `cd` que Claude Code recuerda. A cambio cuesta más por comando. La comparación entera: docs/reglas/internet-workers.md.
 //
+// Al armarlo, Claude Code deja carpetas y archivos vacíos en `.git` y `.claude` del proyecto (los usa para montar): git los ignora.
+//
 // No cubre Read, Grep ni Glob (no pasan por la terminal: siguen con su guardia), ni Windows, ni macOS, ni los otros motores.
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, realpathSync } from "node:fs";

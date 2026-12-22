@@ -124,7 +124,7 @@ test("adentro del encierro no se ven los procesos de afuera: vale el .running", 
 
 // ---------------------------------------------------------------- con el claude de verdad
 
-const claude = POSIX && process.platform === "linux" ? hallarClaude(process.env) : null;
+const claude = POSIX && process.platform === "linux" ? hallarClaude(process.env, os.homedir()) : null;
 const noSePuede = process.platform !== "linux" ? "sólo Linux" : !claude ? "sin claude instalado" : faltaParaEncierro(process.env) || false;
 const shells = noSePuede ? [] : ["zsh", "bash"].map((s) => spawnSync("which", [s], { encoding: "utf8" }).stdout.trim()).filter(Boolean);
 
@@ -138,6 +138,15 @@ const corrida = (c: ReturnType<typeof casa>, o: Partial<Corrida> = {}): Corrida 
 const envDe = (home: string, shell: string, temporal: string): Record<string, string | undefined> => ({
   PATH: process.env.PATH, HOME: home, SHELL: shell, LANG: "C.UTF-8", USER: "ana", CLAUDE_CODE_TMPDIR: temporal, PA_STATE: path.join(home, "estado"), PA_WORKER: "1",
 });
+
+/**
+ * Lo que deja el propio Claude Code (no el comando) al armar el encierro: carpetas vacías y archivos de cero letras en `.git` y `.claude`, donde
+ * después monta lo que protege, y su renglón en el `ignore` global de git. No se puede apagar. Cualquier otra cosa es un escape.
+ */
+const VACIO = createHash("sha1").digest("hex");
+const DE_CLAUDE = new RegExp(
+  String.raw`^(?:\.config/(?:anthropic/|git/(?:ignore .*)?)|proyecto/(?:sub/)?\.claude/(?:\.cc-writes/)?|proyecto/\.git/(?:(?:NOTES_MERGE_WORKTREE|branches|glab-cli|remotes|worktrees|lfs|lfs/tmp|objects/info/commit-graphs)/|(?:[\w/-]+/)?\.claude-sandbox-noreplace/|(?:config\.worktree|objects/info/alternates) ${VACIO}))$`,
+);
 
 /** Cada archivo de la casa con lo que tiene. Lo que Claude Code guarda para sí no cuenta. */
 function foto(home: string): string[] {
@@ -154,7 +163,7 @@ function foto(home: string): string[] {
     }
   };
   andar(home);
-  return r.sort();
+  return r.filter((x) => !DE_CLAUDE.test(x)).sort();
 }
 
 /** Un programa de afuera que hace lo que le piden (como el motor o D-Bus): cuenta quién le habló. */
@@ -300,6 +309,11 @@ test("las lecturas de todos los días dan lo mismo, con los hooks puestos", { sk
   assert.match(preso.find((v) => v.comando === "pa --hilos")!.salida, /trabajando/, "la corrida viva se ve viva");
   assert.deepEqual(preso.filter((v) => v.error).map((v) => v.comando), ["cat ./no-hay"]);
   assert.deepEqual(foto(c.home), antes);
+  // Lo vacío que deja Claude Code en `.git` no le molesta a git.
+  for (const a of [["fsck", "--strict"], ["-c", "user.name=Ana", "-c", "user.email=ana@ejemplo.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "segundo", "--", "a.txt"], ["worktree", "add", "-q", path.join(c.home, "wt")], ["gc", "-q"]]) {
+    const g = spawnSync("git", a, { cwd: c.proyecto, encoding: "utf8" });
+    assert.equal(g.status, 0, `${a.join(" ")}: ${g.stderr}`);
+  }
   t.diagnostic(`por comando (con los hooks): ${Math.round(mediana(libre.map((v) => v.ms)))} ms sin el encierro, ${Math.round(mediana(preso.map((v) => v.ms)))} ms con él`);
 });
 
