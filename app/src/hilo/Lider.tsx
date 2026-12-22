@@ -90,6 +90,7 @@ import { revisionViva } from "./revision-logica";
 import { TarjetaRevision } from "./TarjetaRevision";
 import { leerLimpio } from "../../electron/chat-limpio";
 import { OfertaLimpio, TarjetaLimpio } from "./ChatLimpio";
+import { pasarBorrador } from "./pasar-borrador";
 import { TarjetaConclusionDebate, TarjetaDebate } from "./TarjetaDebate";
 import { TarjetasSudo } from "./TarjetaSudo";
 import { debateVivo, resumenDebate } from "./debate-logica";
@@ -1742,12 +1743,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const seguirLimpio = async () => {
     if (!l) return;
     const nuevo = await fuente.liderLimpio(l.id);
-    const destino = `lider:${nuevo}`;
-    const { texto: escrito } = leerBorrador(clave);
-    if (escrito) ponerBorrador(destino, { texto: escrito });
-    agregarAdjuntos(destino, leerAdjuntos(clave));
+    pasarBorrador(clave, `lider:${nuevo}`);
     escribir("");
-    vaciarAdjuntos(clave);
     alCreado(nuevo, { texto: "", modelo, effort, de: l.id });
     alAbrirLider?.(nuevo);
   };

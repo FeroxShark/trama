@@ -146,6 +146,8 @@ function anotar(o) {
 }
 const out = (o) => {
   if (o.type === "assistant" || (o.type === "user" && !o.isReplay)) anotar({ type: o.type, message: o.message });
+  // La compactación también queda en el transcript, como la escribe el real.
+  if (o.subtype === "compact_boundary") anotar({ type: "system", subtype: o.subtype, compactMetadata: { trigger: o.compact_metadata.trigger, preTokens: o.compact_metadata.pre_tokens } });
   process.stdout.write(JSON.stringify({ ...o, session_id: sid }) + "\n");
 };
 const espera = (t) => new Promise((r) => setTimeout(r, t));

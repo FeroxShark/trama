@@ -584,7 +584,8 @@ function escribioPersona(sid: string) {
 }
 /** «Seguir en un chat limpio» (chat-limpio.ts): todo lo que esperaba al chat viejo pasa al nuevo antes de contestar. */
 async function seguirLimpio(sid: string): Promise<string> {
-  await leerAvisos();
+  // La lista al día: un worker recién lanzado también se nombra en el primer mensaje.
+  await Promise.all([leerAvisos(), leerHilos()]);
   const mensajes = await FUENTES_SIN_CONTESTAR.mensajes(sid);
   if (lider.seleccionDe(sid) && (fondoAbierto(mensajes) || (await subagentes.corriendo(sid)))) throw errorT("main.limpioFondo");
   const ruta = (id: string) => path.join(ESTADO, "sesiones", `${id}.md`);
