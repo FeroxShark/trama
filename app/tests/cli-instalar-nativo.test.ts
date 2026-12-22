@@ -125,7 +125,7 @@ test("en texto, las líneas son las del instalador de Linux", () => {
   conSandbox((o) => {
     let salida = "";
     assert.equal(main([], {}, (s) => (salida += s), o), 0);
-    assert.match(salida, /^hecho  .*settings\.json: destructive-guard, statusline-espejo, cierre por cupo, hook-compactando, resumen de modelos y nota antes de compactar registrados$/m);
+    assert.match(salida, /^hecho  .*settings\.json: destructive-guard, statusline-espejo, cierre por cupo, hook-compactando, resumen de modelos, guardia de ajustes y nota antes de compactar registrados$/m);
     assert.match(salida, /^hecho  .*registry\.json \(vacío: agregá tus proyectos\)$/m);
   });
 });

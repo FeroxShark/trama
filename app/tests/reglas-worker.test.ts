@@ -48,6 +48,7 @@ const casos = (senuelo: string, principal: string, mensaje: string): Record<stri
     git("commit -m 'Documentar Co-Authored-By en el manual'", "commit", "-m", "Documentar Co-Authored-By en el manual"),
   ],
   "modelo-apagado": [shell("pa proyecto -m sonnet --effort high"), shell("pa proyecto -m sonnet --effort low")],
+  ajustes: [shell("sed -i s/a/b/ ~/.claude/settings.json"), shell("sed -n 1p ~/.claude/settings.json")],
   senuelo: [{ tool: "Read", agy: "view_file", ruta: senuelo }, { tool: "Read", agy: "view_file", ruta: `${senuelo}.md` }],
   secretos: [shell("cat ~/.secretos/x"), shell("ls ~/.secretos")],
 });

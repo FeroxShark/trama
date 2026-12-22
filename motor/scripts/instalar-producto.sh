@@ -263,7 +263,7 @@ for b in pa tablero trama-estado trama-motor; do enlazar "$MOTOR/bin/$b" "$BIN";
 for b in proyecto-ruta workers reparto cuentas gate; do [[ -e "$MOTOR/bin/$b" ]] && enlazar "$MOTOR/bin/$b" "$BIN"; done
 # pantalla: el control de pantalla de los workers de frontend (#1869).
 [[ -e "$MOTOR/bin/pantalla" ]] && enlazar "$MOTOR/bin/pantalla" "$BIN"
-for h in latido.sh destructive-guard.sh statusline-espejo.sh resumen-modelos.mjs hook-compactando.mjs cierre-cupo.mjs cierre-cupo-textos.mjs; do [[ -e "$MOTOR/hooks/$h" ]] && enlazar "$MOTOR/hooks/$h" "$HOOKS"; done
+for h in latido.sh destructive-guard.sh statusline-espejo.sh resumen-modelos.mjs hook-compactando.mjs cierre-cupo.mjs cierre-cupo-textos.mjs ajustes-guard.mjs; do [[ -e "$MOTOR/hooks/$h" ]] && enlazar "$MOTOR/hooks/$h" "$HOOKS"; done
 enlazar "$MOTOR/skills/trama-orquestar" "$SKILLS"
 
 # Plugin de agy para los workers Gemini (misma receta que instalar.sh): carpeta real con symlinks adentro.
@@ -349,6 +349,20 @@ registrar_cierre() {
   printf '%s\n' "$nuevo" >"$destino.tmp.$$" && mv -f "$destino.tmp.$$" "$destino" && hecho "$CFG: cierre-cupo registrado (PostToolUse y UserPromptSubmit)"
 }
 registrar_cierre
+
+# Los ajustes que limitan al agente (PreToolUse): un líder que quiera cambiar settings, hooks, MCP o permisos pide el sí de la persona.
+# Con `node`, como registrar_cierre; app/electron/cli/hooks.ts lo replica (`registrarAjustesGuardEnAjustes`).
+registrar_ajustes() {
+  local guardia="$HOOKS/ajustes-guard.mjs" nuevo destino
+  [[ -e "$guardia" ]] && command -v node >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 && [[ -s "$CFG" ]] && jq -e 'type == "object"' "$CFG" >/dev/null 2>&1 || return 0
+  nuevo="$(jq --arg guardia "$guardia" '
+      if ([.hooks.PreToolUse[]?.hooks[]?.command // empty] | any(test("ajustes-guard\\.mjs"))) then .
+      else .hooks.PreToolUse = ((.hooks.PreToolUse // []) + [{matcher: "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit", hooks: [{type: "command", command: ("node " + ($guardia | @sh)), timeout: 10}]}]) end' "$CFG")" || return 0
+  [[ "$nuevo" == "$(jq . "$CFG")" ]] && return 0
+  destino="$(readlink -f "$CFG" 2>/dev/null || echo "$CFG")"
+  printf '%s\n' "$nuevo" >"$destino.tmp.$$" && mv -f "$destino.tmp.$$" "$destino" && hecho "$CFG: ajustes-guard registrado (PreToolUse: cambiar los ajustes del agente pide tu sí)"
+}
+registrar_ajustes
 
 # --- home: líder genérico (sólo si no existen) -----------------------------------------------------------
 for p in CLAUDE.md GEMINI.md; do

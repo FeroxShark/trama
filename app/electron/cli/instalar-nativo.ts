@@ -116,9 +116,9 @@ export function instalar(o: OpcionesInstalar): { lineas: Linea[]; mal: boolean }
     const modelos = o.modelos ?? path.join(configTrama(process.env, o.home, plataformaActual()), "modelos.json");
     const nota = existsSync(path.join(hooks, "nota-compactar.mjs")) ? notaDeModelos(modelos) : undefined;
     const r = registrarEnArchivo(settings, { carpeta: hooks, variante: "mjs", node: o.node, plataforma: o.plataforma, nota });
-    if (r.estado === "invalido") out.push({ tipo: "aviso", texto: `${r.motivo}: no lo toqué (registrá a mano destructive-guard.mjs, statusline-espejo.mjs, cierre-cupo.mjs, hook-compactando.mjs, resumen-modelos.mjs y nota-compactar.mjs)` });
+    if (r.estado === "invalido") out.push({ tipo: "aviso", texto: `${r.motivo}: no lo toqué (registrá a mano destructive-guard.mjs, statusline-espejo.mjs, cierre-cupo.mjs, hook-compactando.mjs, resumen-modelos.mjs, ajustes-guard.mjs y nota-compactar.mjs)` });
     else if (r.estado === "ya") out.push({ tipo: "ok", texto: `${settings} ya engancha los hooks` });
-    else out.push({ tipo: "hecho", texto: `${settings}: destructive-guard, statusline-espejo, cierre por cupo, hook-compactando, resumen de modelos y nota antes de compactar registrados${r.copia ? ` (copia: ${r.copia})` : ""}` });
+    else out.push({ tipo: "hecho", texto: `${settings}: destructive-guard, statusline-espejo, cierre por cupo, hook-compactando, resumen de modelos, guardia de ajustes y nota antes de compactar registrados${r.copia ? ` (copia: ${r.copia})` : ""}` });
   }
 
   // --- skills del líder ---

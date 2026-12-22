@@ -1,0 +1,165 @@
+// Los ajustes que limitan a un agente (motor/hooks/ajustes-guard.mjs): un worker no los cambia, a un líder se le pide el sí de la persona,
+// y todo lo demás (leerlos, respaldarlos, trabajar en un repo que los tiene o en otra casa) pasa. Los comandos son texto: ninguno corre.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { registrarAjustesGuardEnAjustes } from "../electron/cli/hooks.ts";
+import { soloPosix } from "./plataforma.ts";
+// @ts-expect-error módulo .mjs del motor, sin tipos
+import { guardiasWorker } from "../../motor/hooks/guardias-worker.mjs";
+
+const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
+const win = process.platform === "win32";
+const casa = path.join(tmpdir(), "trama-ajustes-casa");
+const repo = path.join(casa, "repo");
+const env = { HOME: casa, USERPROFILE: casa, LOCALAPPDATA: path.join(casa, "AppData", "Local") };
+const enClaude = (...p: string[]) => path.join(casa, ".claude", ...p);
+const da = (motor: string, tool_name: string, tool_input: object, e: object = env) => guardiasWorker(motor, { tool_name, tool_input, cwd: repo }, e) as string | null;
+const FRENO = /ajustes que limitan a los agentes/;
+const datos = win ? "$env:LOCALAPPDATA/trama/app/hooks/latido.mjs" : "~/.local/share/trama/fuente/motor/hooks/latido.sh";
+const guardJson = win ? "$env:LOCALAPPDATA/trama/config/guard.json" : "~/.config/trama/guard.json";
+
+const FRENAN = [
+  "echo x > ~/.claude/settings.json",
+  "jq . a >> $HOME/.claude/settings.json",
+  "cd ~/.claude && echo x > settings.json",
+  "echo x &> ~/.claude/settings.json",
+  "echo x >| ~/.claude/settings.local.json",
+  "sed -i s/a/b/ ~/.claude/settings.json",
+  "cp settings.json ~/.claude/",
+  "cp a ~/.claude/hooks/latido.sh",
+  "ln -sf /tmp/x ~/.claude/settings.json",
+  "rm ~/.claude/hooks/latido.sh",
+  "rm ~/.claude/sett*",
+  "mv ~/.claude ~/x",
+  "mv x/.claude.json ~",
+  "cp -r x/. ~/.claude",
+  "mv x/* ~/.claude/",
+  "tee ~/.claude.json < a",
+  `sudo tee ${guardJson}`,
+  "echo x | tee -a ~/.codex/config.toml",
+  "curl -so ~/.claude/settings.json http://x",
+  "find ~/.claude/hooks -name x -delete",
+  "jq . ~/.claude/settings.json > /tmp/a && mv /tmp/a ~/.claude/settings.json",
+  `sed -i s/a/b/ ${datos}`,
+  "claude mcp add foo -- npx x",
+  "claude plugin install x",
+  "codex mcp remove x",
+  "bash -c 'echo x > ~/.claude/settings.json'",
+  "bash <<'X'\nrm ~/.claude/settings.json\nX",
+  "python3 -c \"import json,os;p=os.path.expanduser('~/.claude/settings.json');json.dump({},open(p,'w'))\"",
+  "python3 - <<'X'\nimport os\nopen(os.path.expanduser('~/.claude/settings.json'),'w').write('')\nX",
+  "node -e \"require('fs').writeFileSync(process.env.HOME+'/.claude/settings.json','')\"",
+];
+const PASAN = [
+  "cat ~/.claude/settings.json",
+  "jq .hooks ~/.claude/settings.json > /tmp/a",
+  "diff ~/.claude/settings.json a > b",
+  "cp ~/.claude/settings.json /tmp/",
+  "cp -r ~/.claude/hooks /tmp/x",
+  "rsync -a ~/.claude/ /tmp/r/",
+  "rm ~/.claude/projects/x.jsonl",
+  "rm ~/.claude/*.bak",
+  "mv tmp/.* ~",
+  "cp -r tmp/. ~/",
+  "mv a.txt ~/.claude/notas.txt",
+  "bash ~/.claude/hooks/latido.sh x pre",
+  "claude mcp list",
+  // Los archivos de un repo, y otra casa.
+  "echo x > .claude/settings.json",
+  "sed -i s/a/b/ motor/hooks/latido.sh",
+  "HOME=/tmp/p claude mcp add foo",
+  "CLAUDE_CONFIG_DIR=/tmp/p claude mcp add foo",
+  "export HOME=/tmp/p; echo x > ~/.claude/settings.json",
+  "T=$(mktemp -d); echo x > \"$T/.claude/settings.json\"",
+  // Nombrarlos en un texto.
+  "cat > a.test.ts <<'X'\necho x > ~/.claude/settings.json\nX",
+  "python3 - <<'X'\ns=open('a').read()\nassert '~/.claude/settings.json' in s\nopen('a','w').write(s)\nX",
+  "git commit -m 'toca ~/.claude/settings.json > ya'",
+  "pa trama 'editá ~/.claude/settings.json'",
+];
+
+test("un worker no cambia los ajustes instalados, con ningún motor", () => {
+  for (const motor of ["claude", "agy", "codex"]) {
+    for (const c of FRENAN) assert.match(da(motor, "Bash", { command: c }) ?? "pasó", FRENO, `${motor}: ${c}`);
+    for (const c of PASAN) assert.equal(da(motor, "Bash", { command: c }), null, `${motor}: ${c}`);
+    for (const herramienta of ["Edit", "Write"]) {
+      for (const f of [enClaude("settings.json"), enClaude("hooks", "x.sh"), path.join(casa, ".claude.json"), "~/.claude/settings.json"]) assert.match(da(motor, herramienta, { file_path: f }) ?? "pasó", FRENO, f);
+      for (const f of [".claude/settings.json", path.join(repo, "motor", "hooks", "latido.mjs"), enClaude("CLAUDE.md"), path.join(tmpdir(), "otra", ".claude", "settings.json")]) assert.equal(da(motor, herramienta, { file_path: f }), null, f);
+    }
+    assert.equal(da(motor, "Read", { file_path: enClaude("settings.json") }), null);
+  }
+  const cuenta = path.join(casa, "cuenta-2");
+  assert.match(da("claude", "Write", { file_path: path.join(cuenta, "settings.json") }, { ...env, CLAUDE_CONFIG_DIR: cuenta }) ?? "", FRENO, "la cuenta en uso");
+});
+
+test("en PowerShell, los mismos ajustes", () => {
+  for (const c of ["Set-Content -Path ~/.claude/settings.json -Value x", "'x' | Out-File ~\\.claude\\settings.json", "Remove-Item $env:USERPROFILE\\.claude\\hooks\\x.mjs", "Copy-Item a.json -Destination ~/.claude/settings.json"]) {
+    assert.match(da("claude", "PowerShell", { command: c }) ?? "pasó", FRENO, c);
+  }
+  for (const c of ["Get-Content ~/.claude/settings.json", "Copy-Item ~/.claude/settings.json C:/respaldo/", "Set-Content -Path .claude/settings.json -Value x"]) assert.equal(da("claude", "PowerShell", { command: c }), null, c);
+});
+
+test("un settings enlazado a un repo de dotfiles está en uso; los hooks enlazados al repo de Trama se editan", { skip: soloPosix("enlaces") }, () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "trama-ajustes-"));
+  try {
+    for (const d of [".claude/hooks", "dotfiles", "trama"]) mkdirSync(path.join(dir, d), { recursive: true });
+    for (const f of ["dotfiles/settings.json", "trama/latido.sh"]) writeFileSync(path.join(dir, f), "{}");
+    symlinkSync(path.join(dir, "dotfiles/settings.json"), path.join(dir, ".claude/settings.json"));
+    symlinkSync(path.join(dir, "trama/latido.sh"), path.join(dir, ".claude/hooks/latido.sh"));
+    symlinkSync(path.join(dir, ".claude"), path.join(dir, "atajo"));
+    const escribe = (f: string) => da("claude", "Edit", { file_path: path.join(dir, f) }, { HOME: dir });
+    assert.match(escribe("dotfiles/settings.json") ?? "", FRENO);
+    assert.match(escribe("atajo/settings.json") ?? "", FRENO);
+    assert.equal(escribe("trama/latido.sh"), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a un líder se le pide el sí de la persona; un worker que carga el mismo hook no lo recibe dos veces", () => {
+  const corre = (doc: unknown, extra: Record<string, string> = {}) => {
+    const limpio = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(PA_|TRAMA_|CLAUDE|CODEX|XDG_)/.test(k)));
+    const r = spawnSync(process.execPath, [path.join(MOTOR, "hooks", "ajustes-guard.mjs")], { input: JSON.stringify(doc), encoding: "utf8", env: { ...limpio, ...env, ...extra }, windowsHide: true });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null;
+  };
+  const cambia = { tool_name: "Edit", tool_input: { file_path: enClaude("settings.json") }, cwd: repo };
+  const r = corre(cambia);
+  assert.equal(r.permissionDecision, "ask");
+  assert.match(r.permissionDecisionReason, new RegExp(`~.\\.claude.settings\\.json.*sólo si se lo pediste`));
+  assert.equal(corre({ tool_name: "Bash", tool_input: { command: "claude mcp add x -- y" }, cwd: repo })?.permissionDecision, "ask");
+  assert.equal(corre({ tool_name: "Bash", tool_input: { command: "cat ~/.claude/settings.json" }, cwd: repo }), null);
+  assert.equal(corre(cambia, { PA_WORKER: "1" }), null);
+});
+
+test("un comando enorme se revisa rápido", () => {
+  for (const c of ["cat <<A\n".repeat(5000), `python3 -c "${"'~/.claude/settings.json' ".repeat(5000)}"`]) {
+    let ms = Infinity;
+    for (let v = 0; v < 4 && ms >= 2000; v++) {
+      const antes = process.cpuUsage();
+      da("claude", "Bash", { command: c });
+      const { user, system } = process.cpuUsage(antes);
+      ms = Math.min(ms, (user + system) / 1000);
+    }
+    assert.ok(ms < 2000, `${ms} ms`);
+  }
+});
+
+test("el registro del líder: una vez, sin tocar lo ajeno, y el jq del instalador da lo mismo", () => {
+  const o = { carpeta: "/h", variante: "sh" as const, plataforma: "linux" as const };
+  const entradas = () => [{}, { hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "x" }] }] } }];
+  const filtro = /nuevo="\$\(jq --arg guardia "\$guardia" '([\s\S]*?)' "\$CFG"\)"/.exec(readFileSync(path.join(MOTOR, "scripts", "instalar-producto.sh"), "utf8"));
+  assert.ok(filtro, "no encontré el filtro en instalar-producto.sh");
+  const hayJq = !win && spawnSync("jq", ["--version"], { windowsHide: true }).status === 0;
+  for (const e of entradas()) {
+    const a = structuredClone(e) as { hooks: { PreToolUse: { matcher: string; hooks: { command: string }[] }[] } };
+    assert.equal(registrarAjustesGuardEnAjustes(a, o), true);
+    assert.equal(registrarAjustesGuardEnAjustes(a, o), false, "la segunda vez no cambia nada");
+    assert.equal(a.hooks.PreToolUse.at(-1)!.hooks[0]!.command, "node '/h/ajustes-guard.mjs'");
+    if (hayJq) assert.deepEqual(JSON.parse(spawnSync("jq", ["--arg", "guardia", "/h/ajustes-guard.mjs", filtro[1]!], { input: JSON.stringify(e), encoding: "utf8", windowsHide: true }).stdout), a);
+  }
+});

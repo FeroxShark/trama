@@ -108,7 +108,7 @@ function sacarHooks(ajustes, raiz) {
     const cmd = comandoTrama(h, raiz);
     if (!cmd) return false;
     if (cmd.nombre === "nota-compactar.mjs") return /^(?: --(?:umbral|umbral-tarea|base) \d+)*$/.test(cmd.args ? " " + cmd.args : "");
-    return !cmd.args && ["destructive-guard.mjs", "cierre-cupo.mjs", "hook-compactando.mjs", "resumen-modelos.mjs"].includes(cmd.nombre);
+    return !cmd.args && ["destructive-guard.mjs", "cierre-cupo.mjs", "hook-compactando.mjs", "resumen-modelos.mjs", "ajustes-guard.mjs"].includes(cmd.nombre);
   };
   let cambio = false;
   for (const [evento, grupos] of Object.entries(ajustes?.hooks ?? {})) {

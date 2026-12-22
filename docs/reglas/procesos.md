@@ -180,6 +180,13 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 
 - **Git que se lleva lo ajeno (2026-12-22):** `stash`, `add` de todo y `commit -a` los decide `guardiaTrabajoAjeno` (`guardias-worker.mjs`) con los argumentos ya separados, comando por comando: ni `git stash list;` antes ni `git -c x=y` lo esconden. La usan los hooks y el `git` de los workers de Codex. Las reglas por texto de `latido` siguen como segunda red.
 
+## Un agente no cambia los ajustes que lo limitan (2026-12-22)
+
+- **`motor/hooks/ajustes-guard.mjs`:** settings de Claude, `~/.claude/hooks`, `~/.claude.json`, y sus pares de Codex, Gemini, OpenCode y Trama (`guard.json`, `modelos.json`, la app instalada). A un worker se le niega (lo llama `guardias-worker.mjs`, con cualquier motor); a un líder se le pregunta a la persona (`permissionDecision: "ask"`, regla `ajustes`, `mensajeLider`), porque los cambia cuando ella se lo pide. En una corrida `-p` sin nadie que conteste, Claude Code toma la pregunta como un no.
+- **Se protege lo instalado y en uso, no el nombre del archivo:** un `.claude/settings.json` de un repo, `motor/hooks/` y otra casa (`HOME=/tmp/x …`) se editan. Un settings enlazado desde un repo de dotfiles sí cuenta. Leer y copiar para afuera pasa siempre.
+- **Cubre los caminos comunes, no todos:** Edit, Write, redirecciones, `cp`, `mv`, `rm`, `sed -i`, `open(…, "w")` en Python o Node, `claude mcp add` y parecidos. Un script aparte que escriba ahí no se ve, y por eso `pa` y los instaladores siguen andando. Codex edita con `apply_patch`, que su hook no mira: ahí sólo cubre la terminal.
+- **Registro del líder:** `registrarAjustesGuardEnAjustes` (`cli/hooks.ts`) y `registrar_ajustes` (`instalar-producto.sh`), con el mismo resultado (lo compara `tests/ajustes-guard.test.ts`); en Windows lo saca `manifiesto-nativo.js`. Si le faltan sus módulos pregunta, no niega: la persona tiene que poder arreglarlo desde el chat.
+
 ## Un lector sólo corre lo que la guardia lee igual que la terminal (2026-12-22)
 
 - **La regla (`motor/hooks/lectura.mjs`):** si bash, zsh, PowerShell o cmd podrían leer otra cosa, el comando no pasa y el mensaje dice cómo escribirlo. Va por lista de lo permitido, no por caso:

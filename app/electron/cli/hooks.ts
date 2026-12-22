@@ -15,7 +15,7 @@ import path from "node:path";
 import { escribirAtomicoSync } from "./base/archivo.ts";
 
 export type VarianteHook = "sh" | "mjs";
-export type NombreHook = "latido" | "destructive-guard" | "statusline-espejo" | "agy-pa" | "cierre-cupo" | "nota-compactar" | "hook-compactando" | "resumen-modelos" | "filtro-inyecciones";
+export type NombreHook = "latido" | "destructive-guard" | "statusline-espejo" | "agy-pa" | "cierre-cupo" | "nota-compactar" | "hook-compactando" | "resumen-modelos" | "filtro-inyecciones" | "ajustes-guard";
 
 /** Los hooks que `instalar-producto.sh` enlaza en `~/.claude/hooks`. */
 export const HOOKS_DE_CLAUDE: readonly NombreHook[] = ["latido", "destructive-guard", "statusline-espejo"];
@@ -77,6 +77,13 @@ export const comandoCompactando = (carpeta: string, o: OpcionesComando = {}): st
  */
 export const MATCHER_RESUMEN_MODELOS = "startup|compact";
 export const comandoResumenModelos = (carpeta: string, o: OpcionesComando = {}): string => comandoHook("resumen-modelos", "mjs", carpeta, o);
+
+/**
+ * Los ajustes que limitan al agente (`ajustes-guard.mjs`): en un líder, cambiar settings, hooks, MCP o permisos pide el sí de la persona.
+ * Los workers ya lo tienen en `latido`, donde es un no. Va con `node` en todas las plataformas.
+ */
+export const MATCHER_AJUSTES = "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit";
+export const comandoAjustesGuard = (carpeta: string, o: OpcionesComando = {}): string => comandoHook("ajustes-guard", "mjs", carpeta, o);
 
 export type OpcionesComando = {
   /** El intérprete de la variante `.mjs` (default `node`; el instalador de Windows pasa el `node.exe` empaquetado). */
@@ -351,6 +358,13 @@ export function registrarCompactacionEnAjustes(ajustes: Json, o: OpcionesRegistr
   return cambio;
 }
 
+/** La guardia de ajustes de los líderes, en PreToolUse. Aparte, como `registrar_ajustes` de instalar-producto.sh. Devuelve true si cambió algo. */
+export function registrarAjustesGuardEnAjustes(ajustes: Json, o: OpcionesRegistro): boolean {
+  if (ajustes.hooks !== undefined && ajustes.hooks !== null && !esObjeto(ajustes.hooks)) throw new Error("hooks no es un objeto");
+  const hooks = (ajustes.hooks && esObjeto(ajustes.hooks) ? ajustes.hooks : (ajustes.hooks = {})) as Json;
+  return asegurarComando(hooks, "PreToolUse", { marca: marca("ajustes-guard"), comando: comandoAjustesGuard(o.carpeta, o), matcher: MATCHER_AJUSTES, timeout: 10 });
+}
+
 export type ResultadoRegistro =
   | { estado: "registrado"; destino: string; copia?: string }
   | { estado: "ya"; destino: string }
@@ -385,7 +399,9 @@ export function registrarEnArchivo(settings: string, o: OpcionesRegistro, ahora:
     const a = registrarEnAjustes(ajustes, o);
     const b = registrarCierreEnAjustes(ajustes, o);
     const c = registrarCompactacionEnAjustes(ajustes, o);
-    if (!(a || b || c) || JSON.stringify(ajustes) === antes) return { estado: "ya", destino: real };
+    // Sólo si el archivo está: una instalación de antes sin él tendría un hook que falla en cada herramienta.
+    const d = existsSync(path.join(o.carpeta, "ajustes-guard.mjs")) && registrarAjustesGuardEnAjustes(ajustes, o);
+    if (!(a || b || c || d) || JSON.stringify(ajustes) === antes) return { estado: "ya", destino: real };
   } catch (e) {
     return { estado: "invalido", motivo: `${settings}: ${(e as Error).message}` };
   }

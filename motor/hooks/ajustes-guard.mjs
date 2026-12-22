@@ -1,0 +1,255 @@
+#!/usr/bin/env node
+// Los ajustes que limitan a un agente (settings, hooks, lista de MCP y permisos) no los cambia él por su cuenta. A un worker se le niega
+// (lo llama `guardias-worker.mjs`); a un líder se le pide el sí a la persona (este archivo como hook PreToolUse de `~/.claude/settings.json`).
+//
+// Se protege lo INSTALADO y en uso. Los mismos archivos en un repo, o en un HOME de prueba, se editan como cualquiera. Cubre los caminos
+// comunes (Edit, Write, redirecciones, cp, sed -i, un open() de Python…), no es una caja cerrada: `pa`, Trama y sus instaladores son
+// programas aparte y siguen escribiendo ahí. Leer y copiar para respaldo pasa siempre.
+import { readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const win = process.platform === "win32";
+const comparable = (p) => (win || process.platform === "darwin" ? p.toLowerCase() : p);
+const real = (p) => {
+  try { return realpathSync(p); } catch { return p; }
+};
+/** ¿`hijo` es `padre` o está adentro? */
+const dentro = (hijo, padre) => {
+  const [h, p] = [comparable(hijo), comparable(padre)];
+  return h === p || h.startsWith(p.endsWith(path.sep) ? p : p + path.sep);
+};
+
+const casaDe = (env) => env.HOME || env.USERPROFILE || homedir();
+
+/** Lo que no se toca: archivos sueltos y carpetas enteras, sólo de esta instalación. */
+function protegidos(env) {
+  const casa = casaDe(env);
+  const claude = [...new Set([path.join(casa, ".claude"), env.CLAUDE_CONFIG_DIR].filter(Boolean))];
+  const codex = env.CODEX_HOME || path.join(casa, ".codex");
+  const gemini = path.join(casa, ".gemini");
+  const local = env.LOCALAPPDATA || path.join(casa, "AppData", "Local");
+  const config = win ? path.join(local, "trama", "config") : path.join(env.XDG_CONFIG_HOME || path.join(casa, ".config"), "trama");
+  const opencode = path.join(env.XDG_CONFIG_HOME || path.join(casa, ".config"), "opencode");
+  const datos = win ? path.join(local, "trama") : path.join(env.XDG_DATA_HOME || path.join(casa, ".local", "share"), "trama");
+  const archivos = [
+    path.join(casa, ".claude.json"),
+    ...claude.flatMap((d) => ["settings.json", "settings.local.json", ".claude.json"].map((f) => path.join(d, f))),
+    ...["hooks.json", "config.toml"].map((f) => path.join(codex, f)),
+    ...["settings.json", path.join("config", "mcp_config.json"), path.join("antigravity-cli", "settings.json")].map((f) => path.join(gemini, f)),
+    ...["opencode.json", "opencode.jsonc"].map((f) => path.join(opencode, f)),
+    ...["guard.json", "modelos.json", "apagados-claude.json", "senuelos"].map((f) => path.join(config, f)),
+  ];
+  const carpetas = [
+    ...claude.map((d) => path.join(d, "hooks")),
+    path.join(gemini, "config", "plugins", "pa-worker"),
+    ...(win ? ["app", "bin", "node"] : ["app", "fuente"]).map((d) => path.join(datos, d)),
+  ];
+  // Un settings enlazado desde un repo de dotfiles está en uso: vale también su archivo de verdad. Las carpetas no se siguen: `hooks/` puede
+  // tener enlaces al repo de Trama, y ahí se trabaja.
+  return { archivos: [...new Set([...archivos, ...archivos.map(real)])], carpetas };
+}
+
+/** El protegido que se escribiría al escribir en `ruta`, o null. `borra`: también cuenta llevarse la carpeta que lo tiene adentro. */
+function tocaA(ruta, lista, borra = false) {
+  const comodin = /[*?]/.test(ruta) && new RegExp(`^${ruta.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*+/g, "[^/\\\\]*").replace(/\?/g, "[^/\\\\]")}$`, win ? "i" : "");
+  const carpeta = path.join(real(path.dirname(ruta)), path.basename(ruta)); // la carpeta puede ser un enlace; el archivo final, aparte
+  const formas = [...new Set([ruta, carpeta])];
+  return (
+    lista.archivos.find((a) => formas.some((r) => dentro(a, r) && (borra || comparable(a) === comparable(r))) || (comodin && comodin.test(a))) ??
+    lista.carpetas.find((c) => formas.some((r) => dentro(r, c) || (borra && dentro(c, r))) || (comodin && comodin.test(c))) ??
+    null
+  );
+}
+
+const nombre = (s) => path.win32.basename(typeof s === "string" ? s : "").toLowerCase().replace(/\.(exe|cmd)$/, "");
+const PREVIAS = /^(?:[{!]|if|then|else|elif|do|while|until|time|command|builtin)$/;
+const ENVOLTORIO = /^(?:sudo|env|nice|ionice|nohup|timeout|exec|xargs|stdbuf|setsid)$/;
+const ASIGNACION = /^([A-Za-z_]\w*)=([^]*)$/;
+/** Cambian (o sacan) los archivos que se les nombra. */
+const CAMBIA = /^(?:tee|sponge|truncate|touch|chmod|chown|patch|nano|vi|vim|nvim|ed|ex|dos2unix|set-content|sc|add-content|ac|clear-content|clc|out-file|new-item|ni)$/;
+const SACA = /^(?:rm|unlink|shred|rmdir|del|erase|remove-item|ri|rd)$/;
+/** Sacan el origen y escriben el destino. */
+const MUEVE = /^(?:mv|move|move-item|mi|rename-item|rni|ren)$/;
+/** Escriben sólo en el destino: copiar un ajuste para afuera es un respaldo. */
+const COPIA = /^(?:cp|install|ln|rsync|scp|copy|copy-item|cpi|xcopy|robocopy)$/;
+const SHELL = /^(?:bash|sh|zsh|dash|fish|eval|pwsh|powershell)$/;
+const INTERPRETE = /^(?:python[0-9.]*|py|node|bun|deno|ruby|perl)$/;
+/** Los comandos de cada CLI que cambian su lista de MCP, sus permisos o sus plugins (que traen hooks). */
+const CLI = {
+  claude: /^(?:mcp (?:add|add-json|add-from-claude-desktop|remove|reset-project-choices)|config (?:set|add|remove|rm)|plugins? (?:install|i|uninstall|remove|enable|disable|update|marketplace (?:add|remove|rm|update)))(?: |$)/,
+  codex: /^(?:mcp (?:add|remove)|features (?:enable|disable)|plugin (?:add|remove|install))(?: |$)/,
+  gemini: /^(?:mcp (?:add|remove|enable|disable)|extensions (?:install|uninstall|enable|disable))(?: |$)/,
+  agy: /^(?:mcp (?:add|remove|enable|disable)|plugins? (?:install|uninstall|enable|disable))(?: |$)/,
+  opencode: /^mcp (?:add|remove)(?: |$)/,
+};
+
+/** Las rutas absolutas que puede ser una palabra del comando; vacía si no se sabe (una variable sin valor conocido). */
+function rutas(palabra, casa, carpetas, env) {
+  const fijas = { HOME: casa, USERPROFILE: casa, LOCALAPPDATA: env.LOCALAPPDATA, CLAUDE_CONFIG_DIR: env.CLAUDE_CONFIG_DIR, CODEX_HOME: env.CODEX_HOME, XDG_CONFIG_HOME: env.XDG_CONFIG_HOME, XDG_DATA_HOME: env.XDG_DATA_HOME };
+  let falta = false;
+  const poner = (m, a, b, c) => {
+    const v = fijas[(a ?? b ?? c).toUpperCase()];
+    if (!v) falta = true;
+    return v ?? "";
+  };
+  const t = palabra.replace(/^~(?=$|[/\\])/, () => casa ?? ((falta = true), "")).replace(/\$(?:env:)?(?:\{(\w+)\}|(\w+))|%(\w+)%/gi, poner);
+  if (falta || !t || /[$\x60\n]/.test(t)) return [];
+  if (path.isAbsolute(t)) return [path.resolve(t)];
+  return (carpetas ?? []).map((d) => path.resolve(d, t));
+}
+
+/** Las rutas de un programa en línea (`python -c`, un heredoc) que escribe: el literal va adentro de la llamada o en una variable que ella usa. */
+function escribeElCodigo(codigo, casa, carpetas, env, lista) {
+  for (const m of codigo.matchAll(/(["'\x60])((?:~|\/|[A-Za-z]:|\$\{?\w|\{)[^"'\x60\n]{1,300})\1/g)) {
+    // `f"{home}/.claude/…"`, `${process.env.HOME}/…`: lo de adelante cuenta como la casa sólo si nombra a la casa.
+    const antes = codigo.slice(Math.max(0, m.index - 80), m.index);
+    let texto = m[2].replace(/^\$?\{[^}]*(?:home|casa)[^}]*\}/i, "~");
+    if (/^\/\./.test(texto) && /(?:HOME|home\(\)|homedir\(\)|expanduser\([^)]*\))[^\n]{0,12}$/.test(antes)) texto = `~${texto}`;
+    const que = rutas(texto, casa, carpetas, env).map((r) => tocaA(r, lista)).find(Boolean);
+    if (!que) continue;
+    const despues = codigo.slice(m.index + m[0].length, m.index + m[0].length + 80);
+    const variable = /(?:^|[\n;])\s*(?:const |let |var )?(\w+)\s*=[^\n;=]*$/.exec(codigo.slice(Math.max(0, m.index - 160), m.index))?.[1];
+    const LLAMADA = String.raw`(?:(?:write|append|copy|rename|rm|unlink|truncate|chmod)\w*|os\.(?:remove|unlink|replace|rename)|shutil\.\w+)\(`;
+    if (/open\([^\n]{0,60}$/.test(antes) && /^\)*\s*,\s*(?:mode\s*=\s*)?["'][rb]*[wax+]/.test(despues)) return que;
+    if (new RegExp(`${LLAMADA}[^\\n;]{0,60}$`).test(antes)) return que;
+    if (/^\)*\.(?:write_text|write_bytes|unlink|rename|replace)\(/.test(despues)) return que;
+    if (variable && new RegExp(String.raw`open\(\s*${variable}\b[^\n)]*,\s*(?:mode\s*=\s*)?["'][rb]*[wax+]|\b${variable}\.(?:write_|unlink|rename|replace\()|${LLAMADA}\s*(?:[^\n;()]*,\s*)?${variable}\b`).test(codigo)) return que;
+  }
+  return null;
+}
+
+/** El cuerpo de un heredoc es texto: se saca del comando. Los que lee un intérprete o una terminal vuelven aparte, como código. */
+function sinHeredocs(comando) {
+  if (!comando.includes("<<")) return { texto: comando, codigos: [] };
+  const codigos = [];
+  const renglones = comando.split("\n");
+  const ultimo = new Map(renglones.map((r, i) => [r.trim(), i]));
+  const quedan = [];
+  for (let i = 0; i < renglones.length; i++) {
+    quedan.push(renglones[i]);
+    const m = /^((?:[^<]|<(?!<))*)<<-?[ \t]*(["']?)([\w.-]+)\2/.exec(renglones[i]);
+    if (!m || !(ultimo.get(m[3]) > i)) continue;
+    const desde = i + 1;
+    while (renglones[++i].trim() !== m[3]);
+    const programa = m[1].split(/[|;&(]/).at(-1).trim().split(/\s+/).map(nombre).find((p) => SHELL.test(p) || INTERPRETE.test(p));
+    if (programa) codigos.push({ shell: SHELL.test(programa), cuerpo: renglones.slice(desde, i).join("\n") });
+    quedan[quedan.length - 1] = renglones[desde - 1].slice(0, m[1].length) + " " + renglones[desde - 1].slice(m[0].length);
+  }
+  return { texto: quedan.join("\n"), codigos };
+}
+
+/**
+ * El ajuste que cambiaría esta llamada, o null. `partir` separa un comando en grupos de palabras (`separar` de guardias-worker.mjs), cada uno
+ * con las carpetas donde puede estar parado.
+ */
+export function ajusteQueCambia(herramienta, entrada, cwd, env, partir, nivel = 0) {
+  const lista = protegidos(env);
+  const casa = casaDe(env);
+  if (/^(?:Edit|Write|MultiEdit|NotebookEdit)$/.test(herramienta)) {
+    const f = entrada?.file_path ?? entrada?.notebook_path;
+    return typeof f === "string" && f ? rutas(f, casa, [cwd], env).map((r) => tocaA(r, lista)).find(Boolean) ?? null : null;
+  }
+  if (!/^(?:Bash|PowerShell)$/.test(herramienta) || typeof entrada?.command !== "string") return null;
+  const { texto, codigos } = sinHeredocs(entrada.command.replace(/>\||>&(?![\d-])/g, ">"));
+  let home = casa; // `HOME=/tmp/prueba; …` y `export HOME=…` cambian qué es `~`; una prueba en otra casa no toca nada
+  const adentro = (command, otraCasa) => (nivel < 2 ? ajusteQueCambia("Bash", { command }, cwd, { ...env, HOME: otraCasa ?? home ?? "/nonexistent" }, partir, nivel + 1) : null);
+  for (const { args: palabras, carpetas } of partir(texto)) {
+    const todos = herramienta === "PowerShell" ? palabras.map((p) => p.replaceAll("\\", "/")) : palabras;
+    const ver = (t, borra) => rutas(t, home, carpetas, env).map((r) => tocaA(r, lista, borra)).find(Boolean) ?? null;
+    let que = null;
+    for (let i = 0; i < todos.length - 1 && !que; i++) if (todos[i] === ">" && todos[i + 1] !== ">") que = ver(todos[i + 1]);
+    if (que) return que;
+
+    let i = 0;
+    let suya = home; // la casa de ESTE programa: `HOME=/tmp/prueba claude mcp add …`
+    let otraConfig = false;
+    for (; i < todos.length; i++) {
+      const asignada = ASIGNACION.exec(todos[i]);
+      if (asignada) {
+        const valor = rutas(asignada[2], home, carpetas, env)[0] ?? null;
+        if (asignada[1] === "HOME") suya = valor;
+        if (/^(?:CLAUDE_CONFIG_DIR|CODEX_HOME)$/.test(asignada[1]) && valor !== path.join(casa, ".claude") && valor !== env[asignada[1]]) otraConfig = true;
+      } else if (!(PREVIAS.test(todos[i]) || ENVOLTORIO.test(nombre(todos[i])) || (i > 0 && /^(?:-|\d+[smh]?$)/.test(todos[i])))) break;
+    }
+    if (i >= todos.length) {
+      home = suya;
+      continue;
+    }
+    const programa = nombre(todos[i]);
+    const args = todos.slice(i + 1);
+    if (programa === "export") {
+      for (const a of args) if (a.startsWith("HOME=")) home = rutas(a.slice(5), home, carpetas, env)[0] ?? null;
+      continue;
+    }
+    const sueltos = args.filter((a) => !a.startsWith("-"));
+    const enLugar = (programa === "sed" && args.some((a) => /^(?:-[a-zA-Z]*i|--in-place)/.test(a))) || (programa === "perl" && args.some((a) => /^-[a-zA-Z]*i/.test(a))) || (/awk$/.test(programa) && args.includes("inplace"));
+    if (CAMBIA.test(programa) || enLugar) que = sueltos.map((a) => ver(a)).find(Boolean);
+    else if (SACA.test(programa)) que = sueltos.map((a) => ver(a, true)).find(Boolean);
+    else if (COPIA.test(programa) || MUEVE.test(programa)) {
+      const t = args.findIndex((a) => /^(?:-t|--target-directory|-destination)$/i.test(a));
+      const pegado = args.map((a) => /^--target-directory=([^]+)$/.exec(a)?.[1]).find(Boolean);
+      const destino = pegado ?? (t >= 0 ? args[t + 1] : sueltos.length > 1 ? sueltos.at(-1) : undefined);
+      if (MUEVE.test(programa)) que = sueltos.filter((a) => a !== destino).map((a) => ver(a, true)).find(Boolean);
+      if (destino && !que) {
+        que = ver(destino);
+        // `mv tmp/* ~`: en la casa hay de todo, y no se sabe qué trae el comodín.
+        const enLaCasa = rutas(destino, home, carpetas, env).some((r) => dentro(casa, r));
+        for (const o of que ? [] : sueltos.filter((a) => a !== destino)) {
+          // `cp x/settings.json ~/.claude/` cae en `~/.claude/settings.json`; `cp -r x/. ~/.claude` puede pisar todo.
+          if (enLaCasa && /[*?]|(?:^|[/\\])\.?$/.test(o)) continue;
+          que = /(?:[/\\]|^)(?:\.|\*)?$/.test(o) ? ver(destino, true) : ver(`${destino}/${path.win32.basename(o)}`);
+          if (que) break;
+        }
+      }
+    } else if (programa === "dd") que = args.map((a) => /^of=([^]+)$/.exec(a)?.[1]).filter(Boolean).map((a) => ver(a)).find(Boolean);
+    else if (programa === "curl" || programa === "wget") {
+      const o = args.findIndex((a) => /^(?:-[a-zA-Z]*[oO]|--output|--output-document)$/.test(a));
+      if (o >= 0 && args[o + 1]) que = ver(args[o + 1]);
+    } else if (programa === "find" && args.some((a) => a === "-delete" || (/^-(?:exec|execdir|ok)$/.test(a) && args.some((b) => SACA.test(nombre(b)) || MUEVE.test(nombre(b)) || CAMBIA.test(nombre(b)))))) que = ver(args[0] ?? "");
+    else if (SHELL.test(programa)) que = args.filter((a) => /\s/.test(a)).map((a) => adentro(a, suya)).find(Boolean);
+    else if (INTERPRETE.test(programa)) que = args.filter((a) => /[(\s]/.test(a)).map((a) => escribeElCodigo(a, suya, carpetas, env, lista)).find(Boolean);
+    else if (Object.hasOwn(CLI, programa) && suya === casa && !otraConfig && CLI[programa].test(sueltos.join(" "))) que = `${programa} ${sueltos.slice(0, 2).join(" ")}`;
+    if (que) return que;
+  }
+  for (const { shell, cuerpo } of codigos) {
+    const que = shell ? adentro(cuerpo) : escribeElCodigo(cuerpo, home, [cwd], env, lista);
+    if (que) return que;
+  }
+  return null;
+}
+
+/** Cómo se le nombra a la persona: `~/.claude/settings.json`. */
+export const aLaVista = (que, env) => {
+  const casa = casaDe(env);
+  return path.isAbsolute(que) && dentro(que, casa) ? `~${que.slice(casa.length)}` : que;
+};
+
+/** Como hook de un líder: pide el sí de la persona. Un worker ya lo tiene en `latido`, y ahí es un no. */
+async function lider() {
+  const env = process.env;
+  if (env.PA_WORKER === "1") return;
+  const pedir = (permissionDecisionReason) =>
+    process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason } })}\n`);
+  let doc;
+  try {
+    doc = JSON.parse(readFileSync(0, "utf8"));
+  } catch {
+    return; // una entrada rota la frena destructive-guard, si es de la terminal
+  }
+  if (typeof doc?.tool_name !== "string") return;
+  try {
+    // Recién acá: guardias-worker.mjs carga este módulo.
+    const { separar } = await import("./guardias-worker.mjs");
+    const { mensaje } = await import("./reglas-worker.mjs");
+    const cwd = typeof doc.cwd === "string" && doc.cwd ? doc.cwd : process.cwd();
+    const que = ajusteQueCambia(doc.tool_name, doc.tool_input, cwd, env, (t) => separar(t, cwd, env));
+    if (que) pedir(mensaje("claude", "ajustes", { que: aLaVista(que, env) }, "mensajeLider"));
+  } catch (e) {
+    // Sin poder revisar no se niega (la persona tiene que poder arreglarlo desde el mismo chat), pero tampoco pasa callado.
+    pedir(`Trama no pudo revisar si esto cambia los ajustes que limitan al agente (${e?.message ?? e}). Reinstalá Trama; mientras tanto, decidí vos.`);
+  }
+}
+
+if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) void lider();

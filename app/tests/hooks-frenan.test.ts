@@ -40,7 +40,7 @@ const lee = (file_path: string): Entrada => ({ tool_name: "Read", tool_input: { 
 const agy = (CommandLine: string): Entrada => ({ toolCall: { name: "run_command", args: { CommandLine } } });
 const hb = path.join(casa, "w.heartbeat");
 const conAgy = { PA_AGY_HB: hb, PA_AGY_RAIZ: casa };
-const REGLAS = ["reglas-worker.mjs", "reglas-worker.json", "guardias-worker.mjs", "privado-guard.mjs", "lectura.mjs"];
+const REGLAS = ["reglas-worker.mjs", "reglas-worker.json", "guardias-worker.mjs", "privado-guard.mjs", "lectura.mjs", "ajustes-guard.mjs"];
 
 const GUARDIAS: Record<string, Guardia> = {
   "destructive-guard.mjs": { frena: ["borrar la carpeta personal", bash("rm -rf ~/Documentos")], pasa: ["borrar un temporal", bash("rm -rf /tmp/trama-x")], rota: "frena" },
@@ -52,6 +52,8 @@ const GUARDIAS: Record<string, Guardia> = {
   "latido.mjs": { args: [hb, "pre"], frena: ["git add de todo", bash("git add -A")], pasa: ["git add de un archivo", bash("git add a.ts")], rota: "pasa", carga: REGLAS },
   "latido.sh": { args: [hb, "pre"], frena: ["git add de todo", bash("git add -A")], pasa: ["git add de un archivo", bash("git add a.ts")], rota: "pasa", carga: [...REGLAS, "reglas-worker.sh"], soloPosix: true },
   "lectura.mjs": { con: "latido.mjs", args: [hb, "pre", "leer"], frena: ["un lector que escribe", bash("wc -l a.ts > b")], pasa: ["un lector que mide", bash("wc -l a.ts | sort -n")], rota: "frena", carga: ["lectura.mjs"] },
+  // El único que pregunta en vez de negar: un líder sí los cambia si la persona se lo pidió.
+  "ajustes-guard.mjs": { frena: ["cambiar los ajustes instalados (pregunta)", bash("claude mcp add x -- y")], pasa: ["leerlos", bash("cat ~/.claude/settings.json")], rota: "pasa", carga: REGLAS.filter((r) => r !== "ajustes-guard.mjs") },
   "agy-pa.mjs": { args: ["pre"], env: conAgy, frena: ["empujar la rama", agy("git push")], pasa: ["mirar el estado", agy("git status")], rota: "frena", carga: ["destructive-guard.mjs", "latido.mjs", ...REGLAS] },
   "agy-pa.sh": { args: ["pre"], env: conAgy, frena: ["empujar la rama", agy("git push")], pasa: ["mirar el estado", agy("git status")], rota: "frena", carga: ["destructive-guard.sh", "latido.sh", "reglas-worker.sh", ...REGLAS], soloPosix: true },
 };
@@ -100,9 +102,9 @@ function correr(carpeta: string, archivo: string, g: Pick<Guardia, "args" | "env
   return { rc: r.status, salida: r.stdout, error: r.stderr };
 }
 
-/** Cómo lo toma quien llama: Claude Code frena con código 2 o un `deny`; agy, además, con cualquier código distinto de 0. */
+/** Cómo lo toma quien llama: Claude Code frena con código 2 o un `deny`, y con un `ask` pregunta; agy, además, con cualquier código distinto de 0. */
 function dio(archivo: string, r: { rc: number | null; salida: string }): Resultado {
-  if (r.rc === 2 || /"(?:permissionDecision|decision)":\s*"deny"/.test(r.salida)) return "frena";
+  if (r.rc === 2 || /"(?:permissionDecision|decision)":\s*"(?:deny|ask)"/.test(r.salida)) return "frena";
   return archivo.startsWith("agy-pa") && r.rc !== 0 ? "frena" : "pasa";
 }
 

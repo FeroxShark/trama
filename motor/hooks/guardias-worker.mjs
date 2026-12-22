@@ -7,11 +7,12 @@ import { pathToFileURL } from "node:url";
 // Los módulos de reglas se cargan acá adentro: con un `import` común, uno que falta tira el hook con código 1, y para Claude Code y Codex
 // eso es «seguí». Sin las reglas no pasa nada: `guardiasWorker` devuelve el motivo.
 let sinReglas = "";
-let revisarPrivado, coincide, mensaje, patron, revisarLectura;
+let revisarPrivado, ajusteQueCambia, aLaVista, coincide, mensaje, patron, revisarLectura;
 let ABRE, CIERRA, MARCA, MARCA_ESCRITA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar;
 try {
   ({ coincide, mensaje, patron } = await import("./reglas-worker.mjs"));
   ({ revisarPrivado } = await import("./privado-guard.mjs"));
+  ({ ajusteQueCambia, aLaVista } = await import("./ajustes-guard.mjs"));
   ({ ABRE, CIERRA, MARCA, MARCA_ESCRITA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar, revisarLectura } = await import("./lectura.mjs"));
 } catch (e) {
   sinReglas = `no cargaron las reglas de los workers (${e?.message ?? e}), así que no dejo pasar nada. Cómo seguir: restaurá motor/hooks de Trama o reinstalá Trama.`;
@@ -204,7 +205,7 @@ function seguir(todos, ctx) {
  * Separa comandos y conserva los valores entre comillas, sin expandir ni ejecutar nada. `sinBarras` lee la barra (y la comilla invertida)
  * como la terminal: `.secr\etos` es `.secretos`. Va aparte porque en Windows la barra separa carpetas.
  */
-function comandos(texto, ctx, sinBarras = false) {
+function comandos(texto, ctx, sinBarras = false, vacios = false) {
   // `${x##*:}` y `${x%/*}` recortan un valor: su `*` no busca archivos.
   const piezas = /\$\{\w+(?:[#%^,]|\/|:\d)[^{}'"\n]*\}|\$'(?:\\.|[^'\\])*'|'(?:[^']|'')*'|"(?:\\.|[^"\\])*"|\\[ \t'"]|[^\s'";&|()<>=]+|[\n;&|()<>]|[=]|[ \t\r]+/gs;
   const grupos = [[]];
@@ -219,12 +220,13 @@ function comandos(texto, ctx, sinBarras = false) {
   for (const pieza of texto.matchAll(piezas)) {
     if (pieza.index !== fin) {
       ctx.cortado = true;
-      return grupos.filter((g) => g.length > 0);
+      break;
     }
     fin += pieza[0].length;
     const t = pieza[0];
     if (/^[\n;&|()]$/.test(t)) {
       guardar();
+      ctx.lugares?.push(ctx.carpetas);
       if (grupos.at(-1).length) seguir(grupos.at(-1), ctx);
       grupos.push([]);
     } else if (/^\s+$/.test(t)) {
@@ -242,8 +244,16 @@ function comandos(texto, ctx, sinBarras = false) {
       else palabra += marcar(sinBarras ? t.replace(/[\\\x60](?=.)/g, "") : t);
     }
   }
-  guardar();
-  return grupos.filter((g) => g.length > 0);
+  if (!ctx.cortado) guardar();
+  return vacios ? grupos : grupos.filter((g) => g.length > 0);
+}
+
+/** El comando separado, con las carpetas donde puede estar parado cada pedazo (null: no se sabe). */
+export function separar(texto, cwd, env) {
+  if (sinReglas) throw new Error(sinReglas);
+  const ctx = { ...contexto(cwd, env.HOME || env.USERPROFILE || homedir()), lugares: [] };
+  const args = comandos(texto, ctx, false, true);
+  return args.map((a, i) => ({ args: a, carpetas: i < ctx.lugares.length ? ctx.lugares[i] : ctx.carpetas })).filter((g) => g.args.length > 0);
 }
 
 // Sólo texto: un valor ausente o no textual no tira el hook (`path.basename` rechaza `undefined`).
@@ -619,6 +629,9 @@ function evaluarGuardias(motor, doc, env) {
 
   const secreto = guardiaSecretos(motor, herramienta, entrada, cwd, env);
   if (secreto) return secreto;
+
+  const ajuste = ajusteQueCambia(herramienta, { ...entrada, command: comando }, cwd, env, (t) => separar(t, cwd, env));
+  if (ajuste) return mensaje(motor, "ajustes", { que: aLaVista(ajuste, env) });
 
   if (coincide(motor, "senuelo", "herramienta", herramienta)) {
     const rutas = [entrada.file_path, entrada.path, ...grupos.flatMap((args) => rutasLeidas(motor, args))].filter((r) => typeof r === "string" && r);

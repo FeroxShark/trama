@@ -235,6 +235,17 @@
     "mensaje": "ese modelo o esfuerzo está apagado en Ajustes de Trama."
   },
   {
+    "id": "ajustes",
+    "motores": [
+      "claude",
+      "agy",
+      "codex"
+    ],
+    "patron": {},
+    "mensaje": "{que} es parte de los ajustes que limitan a los agentes (settings, hooks, MCP o permisos) y un worker no los cambia. Lo hace la persona, desde Ajustes de Trama o con /config, /hooks, /permissions y /mcp en su sesión. Si hace falta, decilo en DECISION. En el repo y en un HOME de prueba sí podés trabajar.",
+    "mensajeLider": "Esto cambia {que}: es parte de los ajustes que limitan al agente (settings, hooks, MCP o permisos). Decí que sí sólo si se lo pediste."
+  },
+  {
     "id": "senuelo",
     "motores": [
       "claude",
