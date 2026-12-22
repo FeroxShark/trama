@@ -42,7 +42,7 @@ export function esArchivoSecreto(ruta: string): boolean {
 }
 
 // Nombre de secretos con extensión de código (`secrets.py`, `credentials.ts`): ahí el nombre no alcanza, mira el contenido.
-const EXT_CODIGO = /\.(py|ts|tsx|js|jsx|mjs|cjs|rs|go|rb|java|kt|sh|qml)$/;
+export const EXT_CODIGO = /\.(py|ts|tsx|js|jsx|mjs|cjs|rs|go|rb|java|kt|sh|qml)$/;
 const PREFIJO_SECRETO_CODIGO = /(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{4,}|sk_live_[A-Za-z0-9]{4,}|gh[pousr]_[A-Za-z0-9]{6,}|github_pat_[A-Za-z0-9_]{6,}|AIza[0-9A-Za-z_-]{8,}|xox[abp]-[A-Za-z0-9-]{4,}|AKIA[0-9A-Z]{12,}|-----BEGIN[A-Z ]*PRIVATE KEY/;
 const ASIGNA_SECRETO = /(key|token|secret|password|pass)[A-Za-z0-9_]*["'`]?\s*[:=]\s*["'`][A-Za-z0-9+/=_-]{32,}["'`]/i;
 const BYTES_LEIDOS = 64 * 1024;

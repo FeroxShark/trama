@@ -12,12 +12,13 @@
 // No cubre Read, Grep ni Glob (no pasan por la terminal: siguen con su guardia), ni Windows, ni macOS, ni los otros motores.
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, unlinkSync, writeFileSync, type Dirent } from "node:fs";
 import path from "node:path";
 import { configTrama, registroProyectos } from "../../rutas.ts";
 import { tomar } from "../base/lock.ts";
 import { kill0 } from "./corridas.ts";
 import { avisarUnaVez, type Env, type Pa } from "./entorno.ts";
+import { esArchivoSecreto, EXT_CODIGO } from "./motores/privacidad.ts";
 
 /** Lo que Claude Code recibe en la clave `sandbox` de `--settings`. */
 export interface Encierro {
@@ -26,7 +27,7 @@ export interface Encierro {
   allowUnsandboxedCommands: false;
   enableWeakerNestedSandbox: false;
   network: { strictAllowlist: true; deniedDomains: string[]; allowAllUnixSockets: false };
-  filesystem: { disabled: false; denyWrite: string[]; denyRead: string[]; allowRead: string[] };
+  filesystem: { disabled: false; denyWrite: string[]; denyRead: string[] };
   credentials: { preset: "standard" };
 }
 
@@ -45,17 +46,17 @@ const CLAVES_DE_CASA = `
 /** Las claves que guarda Trama en su carpeta de configuración. */
 const CLAVES_DE_TRAMA = ["claves.env", "token", "cuentas", "maquinas-sudo*"];
 
-/** El formato de secretos de la casa: no se abre nunca. */
-const DE_LA_CASA = [".secretos", "*.secreto"];
+/** El formato de secretos de la casa. Con comodín: así queda tapado también uno que aparezca a mitad de la corrida. */
+const FORMATOS = [".secretos", "*.secreto"];
 
 /**
- * Los otros nombres de `esArchivoSecreto` (motores/privacidad.ts) que se pueden decir con un comodín: acá Claude Code sólo entiende `*` y `**`.
- * No están los que van por cómo empieza el nombre (`credentials*`, `secrets*`, `id_*`): taparían código, como `secrets.py`.
+ * ¿Se tapa por el nombre? La regla de `esArchivoSecreto`, salvo el código que se llama así (`secrets.py`, `credentials.ts`). Claude Code no la puede
+ * decir en su configuración (sólo entiende `*` y `**`, y recorre el proyecto por cada `**` en cada comando): `pa` busca los archivos al lanzar.
  */
-const POR_NOMBRE = [".env", ".env.*", ".netrc", "claves.env", "*.pem", "*.key", "*.p12", "*.pfx", "*.kdbx", "*.keystore", "*.llave", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"];
+const seTapa = (nombre: string): boolean => esArchivoSecreto(nombre) && !(/^(secrets|credentials)/.test(nombre) && EXT_CODIGO.test(nombre));
 
-/** Las plantillas, que no traen claves: `.env.example`, `.env.local.example`… */
-const PLANTILLAS = ["example", "sample", "template", "dist", "pub"].flatMap((x) => [`.env.${x}`, `.env.*.${x}`]);
+/** Más no entran en el argumento de `--settings` (128 KB en Linux). */
+const TOPE_ARCHIVOS = 300;
 
 /** Las carpetas de los proyectos del registry. */
 function proyectosDelRegistry(pa: Pa): string[] {
@@ -98,11 +99,54 @@ function clavesDeCuentas(pa: Pa): string[] {
   }
 }
 
-/** Dónde se tapan los secretos por nombre: el proyecto, en cualquier carpeta de adentro; y las de arriba y los otros proyectos, sin recorrerlos. */
-function dondeTapar(pa: Pa, cwd: string): string[] {
-  const r = new Set([path.join(cwd, "**"), pa.home, ...proyectosDelRegistry(pa)]);
+/** Las carpetas de arriba, la personal y las de los otros proyectos: se miran sin recorrerlas. */
+function alrededor(pa: Pa, cwd: string): string[] {
+  const r = new Set([pa.home, ...proyectosDelRegistry(pa)]);
   for (let d = cwd; d !== path.dirname(d); d = path.dirname(d)) r.add(d);
   return [...r];
+}
+
+/** Los archivos de `d` que se tapan por el nombre. `hondo`: también los de sus carpetas, menos los paquetes instalados y lo de git. Los de `FORMATOS` ya van. */
+function secretosPorNombre(d: string, hondo: boolean, r: string[] = []): string[] {
+  let hay: Dirent[] = [];
+  try {
+    hay = readdirSync(d, { withFileTypes: true });
+  } catch {
+    return r;
+  }
+  for (const e of hay) {
+    const f = path.join(d, e.name);
+    if (e.isDirectory()) {
+      if (hondo && !["node_modules", ".git", ".secretos"].includes(e.name)) secretosPorNombre(f, true, r);
+    } else if (seTapa(e.name) && !e.name.endsWith(".secreto")) r.push(f);
+  }
+  return r;
+}
+
+const git = (cwd: string, args: string[], input = ""): string => {
+  const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", input, timeout: 10_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  return r.status === 0 ? r.stdout : "";
+};
+
+/**
+ * De esos archivos, los que están igual en git (una clave de prueba, por ejemplo): taparlos no esconde nada, porque `git show` los muestra, y
+ * haría fallar todo `git diff` («unsupported file type»). Uno cambiado, o un enlace, se tapa igual.
+ */
+function igualesQueEnGit(cwd: string, archivos: string[]): Set<string> {
+  const buscados = new Set(archivos);
+  if (!buscados.size) return buscados;
+  const enGit = git(cwd, ["ls-files", "-s", "-z"]).split("\0").flatMap((l) => {
+    const m = /^100\d{3} ([0-9a-f]+) 0\t(.+)$/.exec(l);
+    const ruta = m ? path.join(cwd, m[2]!) : "";
+    try {
+      return m && buscados.has(ruta) && lstatSync(ruta).isFile() ? [{ sha: m[1]!, ruta }] : [];
+    } catch {
+      return [];
+    }
+  });
+  if (!enGit.length) return new Set();
+  const hay = git(cwd, ["hash-object", "--no-filters", "--stdin-paths"], enGit.map((x) => `${x.ruta}\n`).join("")).trim().split("\n");
+  return new Set(enGit.filter((x, i) => x.sha === hay[i]).map((x) => x.ruta));
 }
 
 /** Lo que la terminal del lector no puede leer. `cwd`: donde corre. */
@@ -116,39 +160,17 @@ export function tapados(pa: Pa, o: { cwd: string; configClaude: string }): strin
     ...clavesDeCuentas(pa),
   ]);
   if (pa.env.TRAMA_CLAVES) r.add(path.resolve(pa.env.TRAMA_CLAVES));
-  for (const d of dondeTapar(pa, o.cwd)) for (const f of [...DE_LA_CASA, ...POR_NOMBRE]) r.add(path.join(d, f));
+  // Los del proyecto, en cualquier carpeta de adentro; y los de las carpetas de arriba y de los otros proyectos, sin recorrerlos.
+  const cerca = alrededor(pa, o.cwd);
+  for (const d of [path.join(o.cwd, "**"), ...cerca]) for (const f of FORMATOS) r.add(path.join(d, f));
+  const propios = secretosPorNombre(o.cwd, true);
+  const iguales = igualesQueEnGit(o.cwd, propios);
+  const archivos = [...new Set([...propios.filter((f) => !iguales.has(f)), ...cerca.filter((d) => d !== o.cwd).flatMap((d) => secretosPorNombre(d, false))])].filter((f) => !r.has(f));
+  // Primero los `.env`: si no entran todos, son los que más importan.
+  archivos.sort((a, b) => Number(path.basename(b).startsWith(".env")) - Number(path.basename(a).startsWith(".env")));
+  if (archivos.length > TOPE_ARCHIVOS) avisarUnaVez(pa, "encierro-tope", `pa: hay ${archivos.length} archivos con nombre de secreto y el encierro de este lector tapa ${TOPE_ARCHIVOS}: los otros se pueden leer desde la terminal.\n`);
+  for (const f of archivos.slice(0, TOPE_ARCHIVOS)) r.add(f);
   return [...r];
-}
-
-const git = (cwd: string, args: string[], input = ""): string => {
-  const r = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", input, timeout: 10_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
-  return r.status === 0 ? r.stdout : "";
-};
-
-/**
- * Los archivos commiteados con nombre de secreto que están igual que en git (una clave de prueba, por ejemplo): taparlos no esconde nada, porque
- * `git show` los muestra, y haría fallar todo `git diff` («unsupported file type»). Uno cambiado, o un enlace, sigue tapado.
- */
-function igualesQueEnGit(cwd: string): string[] {
-  const enGit = git(cwd, ["ls-files", "-s", "-z", "--", ...POR_NOMBRE.map((f) => `:(glob)**/${f}`)]).split("\0").flatMap((l) => {
-    const m = /^100\d{3} ([0-9a-f]+) 0\t(.+)$/.exec(l);
-    // Un nombre con comodín se leería como patrón y podría abrir otro archivo.
-    if (!m || /[*?[\]{}\\]/.test(m[2]!)) return [];
-    const ruta = path.join(cwd, m[2]!);
-    try {
-      return lstatSync(ruta).isFile() ? [{ sha: m[1]!, ruta }] : [];
-    } catch {
-      return [];
-    }
-  });
-  if (!enGit.length) return [];
-  const hay = git(cwd, ["hash-object", "--no-filters", "--stdin-paths"], enGit.map((x) => `${x.ruta}\n`).join("")).trim().split("\n");
-  return enGit.filter((x, i) => x.sha === hay[i]).map((x) => x.ruta);
-}
-
-/** Lo que se puede leer aunque `tapados` lo nombre. */
-export function abiertos(pa: Pa, cwd: string): string[] {
-  return [...new Set([...dondeTapar(pa, cwd).flatMap((d) => PLANTILLAS.map((f) => path.join(d, f))), ...igualesQueEnGit(cwd)])];
 }
 
 /** `/tmp` no se nombra: ahí está la carpeta temporal de la corrida. Lo demás de `/tmp` igual no se puede escribir. */
@@ -242,7 +264,7 @@ export function encierroLector(pa: Pa, o: { cwd: string; configClaude: string },
     enableWeakerNestedSandbox: false,
     // Un lector busca en internet con WebSearch y WebFetch, que no pasan por la terminal.
     network: { strictAllowlist: true, deniedDomains: ["*"], allowAllUnixSockets: false },
-    filesystem: { disabled: false, denyWrite: noEscribibles(o.cwd), denyRead: tapados(pa, o), allowRead: abiertos(pa, o.cwd) },
+    filesystem: { disabled: false, denyWrite: noEscribibles(o.cwd), denyRead: tapados(pa, o) },
     credentials: { preset: "standard" },
   };
 }

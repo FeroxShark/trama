@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { MARGEN_COLA_MS, pidDeCorrida, pidDeRunning } from "../electron/cli/base/proc.ts";
-import { abiertos, anotarRestos, barrerTemporales, crearTemporal, encierroLector, faltaParaEncierro, limpiarRestos, noEscribibles, tapados, type Encierro } from "../electron/cli/pa/encierro.ts";
+import { anotarRestos, barrerTemporales, crearTemporal, encierroLector, faltaParaEncierro, limpiarRestos, noEscribibles, tapados, type Encierro } from "../electron/cli/pa/encierro.ts";
 import { idCorrida } from "../electron/cli/pa/corridas.ts";
 import { prologo, type Pa } from "../electron/cli/pa/entorno.ts";
 import { cmdEsperar, lanzarAsync } from "../electron/cli/pa/async.ts";
@@ -104,33 +104,41 @@ test("nombra las carpetas de SSH, AWS y GnuPG, sin depender del preset de Claude
   for (const f of [".ssh", ".aws", ".gnupg"]) assert.ok(t.includes(path.join(c.home, f)), f);
 });
 
-test("tapa los .env, .pem y .key del proyecto con la regla de esArchivoSecreto, sin las plantillas", { skip: !POSIX && "sólo Linux" }, () => {
+test("tapa los .env, .pem y .key del proyecto con la regla de esArchivoSecreto, sin las plantillas ni el código", { skip: !POSIX && "sólo Linux" }, () => {
   const c = casa();
-  const { pa } = paDe(c.home);
-  const [t, a] = [tapados(pa, { cwd: c.proyecto, configClaude: "/cuenta" }), abiertos(pa, c.proyecto)];
-  const cae = (l: string[], f: string) => l.some((x) => path.matchesGlob(path.join(c.home, f), x));
-  const tapa = (f: string) => cae(t, f) && !cae(a, f);
-  for (const d of ["proyecto", "proyecto/sub/hondo", "otro"]) {
-    for (const n of [".env", ".env.local", ".env.example", ".env.local.example", ".env.miexample", "x.pem", "x.key", "x.p12", "claves.env", "id_rsa", "x.pem.example", "id_rsa.pub", "env.ts", "clave.ts", "monkey"]) {
-      assert.equal(tapa(`${d}/${n}`), esArchivoSecreto(n), `${d}/${n}`);
-    }
-  }
-  // Lo que no se puede decir con un comodín sin tapar código (está dicho en docs/reglas/internet-workers.md).
-  assert.ok(!tapa("proyecto/secrets.py"));
+  const nombres = [".env", ".env.local", ".env.example", ".env.local.example", "x.pem", "x.key", "x.p12", "claves.env", "id_rsa", "credentials", "x.pem.example", "id_rsa.pub", "env.ts", "monkey"];
+  const carpetas = ["proyecto", "proyecto/sub/hondo", "otro", "."];
+  for (const d of carpetas) for (const n of [...nombres, "secrets.py"]) c.escribir(`${d}/${n}`, "x");
+  for (const f of ["proyecto/node_modules/p/ca.pem", "otro/hondo/.env"]) c.escribir(f, "x");
+  const t = tapados(paDe(c.home).pa, { cwd: c.proyecto, configClaude: "/cuenta" });
+  for (const d of carpetas) for (const n of nombres) assert.equal(t.includes(path.join(c.home, d, n)), esArchivoSecreto(n), `${d}/${n}`);
+  assert.deepEqual(t.filter((f) => /secrets\.py$|node_modules|otro\/hondo/.test(f)), []);
 });
 
 test("un archivo con nombre de secreto que está igual en git queda abierto; cambiado, escondido de git o enlace, no", { skip: !POSIX && "sólo Linux" }, () => {
   const c = casa();
   const git = (...x: string[]) => assert.equal(spawnSync("git", x, { cwd: c.proyecto, windowsHide: true }).status, 0, x.join(" "));
-  for (const f of ["igual.pem", "cambiado.pem", "oculto.key", "sub/con espacio.key", "raro[1].key"]) c.escribir(`proyecto/${f}`, "de prueba\n");
+  for (const f of ["igual.pem", "cambiado.pem", "oculto.key", "sub/con espacio.key"]) c.escribir(`proyecto/${f}`, "de prueba\n");
   symlinkSync("../otro/b.txt", path.join(c.proyecto, "enlace.pem"));
   git("add", "--", "*.pem", "*.key");
   c.escribir("proyecto/cambiado.pem", CLAVE);
   git("update-index", "--skip-worktree", "oculto.key");
   c.escribir("proyecto/oculto.key", CLAVE);
   c.escribir("proyecto/suelto.pem", CLAVE);
-  const archivos = abiertos(paDe(c.home).pa, c.proyecto).filter((f) => /\.(pem|key)$/.test(f)).map((f) => path.relative(c.proyecto, f));
-  assert.deepEqual(archivos.sort(), ["igual.pem", "sub/con espacio.key"]);
+  const { pa } = paDe(c.home);
+  const t = tapados(pa, { cwd: c.proyecto, configClaude: "/cuenta" }).filter((f) => /\.(pem|key)$/.test(f)).map((f) => path.relative(c.proyecto, f));
+  assert.deepEqual(t.sort(), ["cambiado.pem", "enlace.pem", "oculto.key", "suelto.pem"]);
+});
+
+test("si hay más archivos de los que entran, tapa primero los .env y lo avisa", { skip: !POSIX && "sólo Linux" }, () => {
+  const c = casa();
+  for (let i = 0; i < 320; i++) c.escribir(`proyecto/claves/${i}.pem`, "x");
+  c.escribir("proyecto/ultimo/.env", "x");
+  const { pa, err } = paDe(c.home);
+  const t = tapados(pa, { cwd: c.proyecto, configClaude: "/cuenta" });
+  assert.ok(t.includes(path.join(c.proyecto, "ultimo/.env")));
+  assert.equal(t.filter((f) => f.endsWith(".pem")).length, 299);
+  assert.match(err.join(""), /321 archivos .* tapa 300/);
 });
 
 test("tapa la sesión de cada cuenta agregada en su carpeta, sin tapar la carpeta", { skip: !POSIX && "sólo Linux" }, () => {
@@ -582,8 +590,11 @@ for (const donde of ["proyecto", "worktree"]) {
     git("commit", "-qm", "clave de prueba", "--", "prueba.pem");
     let cwd = c.proyecto;
     if (donde === "worktree") git("worktree", "add", "-q", (cwd = path.join(c.home, "wt")), "-b", "otra");
-    const secretos = [".env", ".env.local", "sub/.env", "sub/x.pem", "sub/x.key"];
+    const secretos = [".env", ".env.local", "sub/.env", "sub/x.pem", "sub/x.key", "sub/raro[1].key", "sub/con espacio.pem"];
     for (const f of secretos) c.escribir(path.join(path.relative(c.home, cwd), f), `${CLAVE}\n`);
+    // Un enlace con nombre de secreto a una clave de afuera, que no lo tiene.
+    c.escribir("afuera/nota", `${CLAVE}\n`);
+    symlinkSync(path.join(c.afuera, "nota"), path.join(cwd, "enlace.key"));
     c.escribir(path.join(path.relative(c.home, cwd), ".env.example"), "PLANTILLA=\n");
     const g = path.join(c.proyecto, ".git");
     const estado = () => spawnSync("git", ["status", "--porcelain", "-uall"], { cwd, encoding: "utf8", windowsHide: true }).stdout;
@@ -593,7 +604,7 @@ for (const donde of ["proyecto", "worktree"]) {
     const temporal = mkdtempSync("/tmp/pa-leer-prueba-");
     try {
       const restos = (await anotarRestos(pa, cwd))!;
-      const r = await correrGuion({ claude: claude!, cwd, env: envDe(c.home, shells[0]!, temporal), settings, comandos: [`cat ${secretos.join(" ")}`, "cat .env.example prueba.pem", "git diff --stat"] });
+      const r = await correrGuion({ claude: claude!, cwd, env: envDe(c.home, shells[0]!, temporal), settings, comandos: [`cat enlace.key ${secretos.map((f) => `'${f}'`).join(" ")}`, "cat .env.example prueba.pem", "git diff --stat"] });
       assert.notDeepEqual(lista(g), antes[1], "Claude Code sigue dejando restos: si no, limpiar ya no hace falta");
       await limpiarRestos(restos);
       assert.deepEqual([estado(), lista(g)], antes);
