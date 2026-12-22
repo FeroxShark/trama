@@ -202,6 +202,9 @@ function seguir(todos, ctx) {
   ctx.carpetas = nuevas && nuevas.length <= 16 ? nuevas : null;
 }
 
+/** Un renglón cortado con \ (o con ` en PowerShell) es un solo comando. `\\` al final es una barra, y el comando termina ahí. */
+const enUnRenglon = (texto, powershell) => (powershell ? texto.replace(/\x60\r?\n/g, " ") : texto.replace(/\\(?:\\|\r?\n)/g, (m) => (m === "\\\\" ? m : "")));
+
 // `${x##*:}` y `${x%/*}` recortan un valor: su `*` no busca archivos. En `don\'t` la barra escapa la comilla; en PowerShell es una carpeta.
 const piezasCon = (palabra) => new RegExp(String.raw`\$\{\w+(?:[#%^,]|\/|:\d)[^{}'"\n]*\}|\$'(?:\\.|[^'\\])*'|'(?:[^']|'')*'|"(?:\\.|[^"\\])*"|\\[ \t'"]|${palabra}|[\n;&|()<>]|[=]|[ \t\r]+`, "gs");
 const PIEZAS = piezasCon(String.raw`(?:[^\s'";&|()<>=\\]|\\\\|\\(?![\\ \t'"]))+`);
@@ -212,7 +215,7 @@ const PIEZAS_PS = piezasCon(String.raw`[^\s'";&|()<>=]+`);
  * como la terminal: `.secr\etos` es `.secretos`. Va aparte porque en Windows la barra separa carpetas.
  */
 function comandos(texto, ctx, sinBarras = false, vacios = false) {
-  texto = sinComentarios(texto, ctx.powershell);
+  texto = enUnRenglon(sinComentarios(texto, ctx.powershell), ctx.powershell);
   const piezas = ctx.powershell ? PIEZAS_PS : PIEZAS;
   const grupos = [[]];
   let palabra = "";
@@ -669,9 +672,7 @@ function evaluarGuardias(motor, doc, env) {
   const esShell = herramienta === "Bash" || herramienta === "PowerShell";
   const powershell = herramienta === "PowerShell";
   const ctx = contexto(cwd, env.HOME || env.USERPROFILE || homedir(), false, powershell);
-  // Un renglón cortado con \ (o con ` en PowerShell) es un solo comando; el de un comentario, no.
-  const corte = powershell ? /\x60\r?\n/g : /\\\r?\n/g;
-  const comando = typeof entrada.command === "string" ? sinComentarios(entrada.command, powershell).replace(corte, " ") : "";
+  const comando = typeof entrada.command === "string" ? enUnRenglon(sinComentarios(entrada.command, powershell), powershell) : "";
   const grupos = comandos(comando, ctx);
 
   const privado = revisarPrivado(herramienta, entrada, cwd, env);

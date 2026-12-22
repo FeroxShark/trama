@@ -50,3 +50,9 @@ test("un apóstrofo en un comentario no apaga las demás guardias", () => {
   }
   assert.equal(sinCaer(bash("ls # cat ~/.secretos/x")), null);
 });
+
+test("un renglón cortado con una barra es el mismo comando; con dos barras, no", () => {
+  for (const c of ["cat \\\n  ~/.secretos/x", "cat a \\\n\\\n ~/.secr\\\netos/x", "echo a\\\\\ncat ~/.secretos/x"]) assert.match(sinCaer(bash(c)) ?? "pasó", /secretos/, c);
+  for (const c of ["git \\\n  stash", "echo a\\\\\ngit stash"]) assert.match(sinCaer(bash(c)) ?? "pasó", /stash/, c);
+  assert.equal(sinCaer(bash("npm test \\\n  2>&1 | tail -5")), null);
+});

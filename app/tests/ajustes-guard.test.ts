@@ -81,6 +81,8 @@ const FRENAN = [
   "bash <<'X'\n# don't\nrm ~/.claude/settings.json\nX",
   "# cat <<X\nrm ~/.claude/settings.json\nX",
   "# x \\\nrm ~/.claude/settings.json",
+  "echo a\\\\\nrm ~/.claude/settings.json",
+  "rm \\\n  ~/.claude/sett\\\nings.json",
   // Y lo que parece un comentario y no lo es no se saca.
   "echo a#b; rm ~/.claude/settings.json",
   "echo '#x' \"#x\" \\#x \"a\"#x a\\ #x $# ${#a} ${a# b} ${a/ #/x}; rm ~/.claude/settings.json",
