@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  esSeguro, estadoLider, idLanzado, lideresPorRama, motivoAlTerminar, motivoNoSeguro, seguras, ultimasPorRama,
+  esSeguro, estadoLider, idLanzado, lideresPorRama, motivoAlTerminar, motivoNoReintentar, motivoNoSeguro, ramasEnRojo, seguras, ultimasPorRama,
   type Contexto, type EstadoLider, type HiloSeguro,
 } from "../electron/seguro.ts";
 
@@ -142,4 +142,44 @@ test("el líder de la rama es el de cualquiera de sus corridas: un --actualizar 
   assert.deepEqual(lideresPorRama([vieja, nueva]).get(vieja.rama!), ["reciente"]);
   // la corrida que continúa ya no está en la lista: no se sabe de quién era
   assert.deepEqual(seguras([nueva], ctx), []);
+});
+
+const ROJO = "la prueba que pedía el encargo sigue fallando";
+
+test("verificacion: en rojo la rama no entra y dice por qué; en verde, ausente o «no lo pude repetir» entra como siempre", () => {
+  assert.equal(motivoNoSeguro(h({ verificacion: "rojo" }), undefined, ctx), ROJO);
+  assert.equal(motivoAlTerminar(h({ verificacion: "rojo" }), undefined, ctx), ROJO);
+  assert.deepEqual(seguras([h({ verificacion: "rojo" })], ctx), []);
+  for (const v of ["ok", "no-repetida", null, undefined]) {
+    const x = h({ verificacion: v });
+    assert.equal(motivoNoSeguro(x, undefined, ctx), null, String(v));
+    assert.deepEqual(seguras([x], ctx), [x], String(v));
+  }
+});
+
+test("ramasEnRojo: manda el último veredicto de la rama; una corrida sin veredicto no tapa el rojo", () => {
+  const rama = "r/x";
+  const de = (...vs: (string | undefined)[]) => vs.map((verificacion, i) => h({ id: `20261003-10000${i}-1`, rama, inicio: 100 + i, verificacion }));
+  const enRojo = (...vs: (string | undefined)[]) => ramasEnRojo(de(...vs).reverse()).has(rama);
+  assert.equal(enRojo("rojo"), true);
+  assert.equal(enRojo("ok", "rojo"), true);
+  assert.equal(enRojo("rojo", "ok"), false);
+  assert.equal(enRojo("rojo", undefined), true, "un --actualizar no trae prueba que repetir");
+  assert.equal(enRojo("rojo", "no-repetida"), true);
+  assert.equal(enRojo("rojo", "ok", "no-repetida"), false);
+  assert.equal(enRojo("no-repetida"), false);
+  const [rojo, verde] = de("rojo", "ok");
+  assert.deepEqual(seguras([rojo!, verde!], ctx), [verde]);
+  const [r2, sin] = de("rojo", undefined);
+  assert.deepEqual(seguras([r2!, sin!], ctx), []);
+  assert.equal(ramasEnRojo([{ ...r2!, estado: "integrado" }, sin!]).size, 0, "si alguien la integró igual, ese rojo ya se resolvió");
+});
+
+test("motivoNoReintentar: la misma regla de la primera vez para el rojo y la DECISION del --actualizar", () => {
+  assert.equal(motivoNoReintentar(h()), null);
+  assert.equal(motivoNoReintentar(h({ verificacion: "no-repetida" })), null);
+  assert.equal(motivoNoReintentar(h({ verificacion: "rojo" })), ROJO);
+  assert.equal(motivoNoReintentar(h({ estado: "decision", decision_nada: false, decision: "Decidir si se borra la tabla vieja." })), "pide una decisión");
+  assert.equal(motivoNoReintentar(h({ rc: 1, decision_nada: false, decision: "Decidir si se publica." })), "pide una decisión");
+  assert.equal(motivoNoReintentar(h({ rc: 1, decision_nada: false, decision: null })), null, "salió mal sin pedir nada: se reintenta como siempre");
 });

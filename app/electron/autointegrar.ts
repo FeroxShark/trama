@@ -9,7 +9,8 @@
 // Lo integrado solo y lo que falló se recuerda en `~/.local/state/hilos/auto.json`.
 // La rama de un líder es de ese líder: sola entra sólo si está archivado o sin
 // actividad desde hace más de 48 h (`estadosDe`). Lo frenado con `pa
-// --no-integrar` no entra nunca.
+// --no-integrar` no entra nunca, ni lo que quedó con la prueba del encargo en
+// rojo hasta que otra corrida de la rama la deje en verde (`ramasEnRojo`).
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { frenoDe, RC_FRENADA } from "./cli/pa/freno.ts";
@@ -21,7 +22,7 @@ import { enCola, ejecutar } from "./paneles.js";
 import { registro } from "./registro.js";
 import { mientrasIntegra } from "./salud.js";
 import {
-  estadoLider, idLanzado, lideresPorRama, motivoAjena, motivoAlTerminar, RC_CONFLICTO, RC_OCUPADO, RESUELTO, seguras, ultimasPorRama, vivo,
+  estadoLider, idLanzado, lideresPorRama, motivoAjena, motivoAlTerminar, motivoNoReintentar, ramasEnRojo, RC_CONFLICTO, RC_OCUPADO, RESUELTO, seguras, ultimasPorRama, vivo,
   type Contexto, type EstadoLider, type HiloSeguro,
 } from "./seguro.js";
 import { sesiones } from "./sesiones.js";
@@ -141,8 +142,12 @@ async function estadosDe(sids: Iterable<string>): Promise<Map<string, EstadoLide
 /** La carpeta del proyecto en el estado de `pa` es su slug, que es lo que trae la lista. */
 const frenoDeHilo = (h: HiloSeguro) => frenoDe(path.join(PA_STATE, h.proyecto), h)?.motivo ?? null;
 
-/** Lo mismo que mira la barrida, vuelto a mirar justo antes de actuar: entre la lista y ahora pudo volver su líder o alguien pudo frenarla. */
-async function ajenaAhora(h: HiloAuto): Promise<string | null> {
+/**
+ * Lo mismo que mira la barrida, vuelto a mirar justo antes de actuar: entre la lista y ahora (en la cola del proyecto puede esperar un rato)
+ * pudo volver su líder, alguien pudo frenarla u otra corrida de la rama pudo terminar en rojo.
+ */
+async function frenadaAhora(h: HiloAuto): Promise<string | null> {
+  if (ramasEnRojo(ultimaLista ?? [h]).has(h.rama!)) return "en rojo";
   const lideres = lideresPorRama(ultimaLista ?? [h]).get(h.rama!) ?? (h.jefe_id ? [h.jefe_id] : []);
   const estados = await estadosDe(lideres);
   return motivoAjena(h, { tests: () => true, lider: (sid) => estados.get(sid) ?? "desconocido", freno: frenoDeHilo }, lideres);
@@ -172,7 +177,7 @@ async function integrar(h: HiloAuto, previo: Marcha | null) {
   enCurso.set(e.rama, e);
   emitir();
   const r = await enCola(h.proyecto, async () => {
-    if (await ajenaAhora(h)) return null;
+    if (await frenadaAhora(h)) return null;
     return mientrasIntegra(h.proyecto, async () => ejecutar(await argvIntegrarPa(h.proyecto, h.id), { ...ENV, PA_AUTO: "1" }));
   }).catch((err) => ({ rc: -1, out: "", dijo: String(err?.message ?? err) }));
   if (!r || r.rc === RC_FRENADA) return soltar(e.rama);
@@ -194,7 +199,7 @@ async function integrar(h: HiloAuto, previo: Marcha | null) {
   if (r.rc !== RC_CONFLICTO || previo) return fallo(e, r.rc, r.dijo);
   // Conflicto: que un worker rebasee la rama sobre main, y se reintenta cuando termine.
   const nombre = await nombrePa(h.proyecto);
-  const a = await enCola(h.proyecto, async () => ((await ajenaAhora(h)) ? null : ejecutar([nombre, "--actualizar", h.id, "--async"], { ...ENV, PA_AUTO: "1" })));
+  const a = await enCola(h.proyecto, async () => ((await frenadaAhora(h)) ? null : ejecutar([nombre, "--actualizar", h.id, "--async"], { ...ENV, PA_AUTO: "1" })));
   if (!a) return soltar(e.rama);
   if (a.rc !== 0) return fallo(e, a.rc, a.dijo);
   enCurso.set(e.rama, { ...e, fase: "actualizando", desde: ahora(), lanzada: idLanzado(a.out) });
@@ -210,6 +215,7 @@ export async function barrer(hilos: HiloAuto[]) {
   if (apagado()) return;
   prendido = (await leerPreferencias()).autoIntegrar !== false;
   const ultimas = ultimasPorRama(hilos);
+  const rojas = ramasEnRojo(hilos);
 
   for (const e of [...enCurso.values()]) {
     if (e.fase !== "actualizando") continue;
@@ -218,6 +224,12 @@ export async function barrer(hilos: HiloAuto[]) {
     if (!lanzada || vivo(lanzada)) continue;
     if (lanzada.estado === "murio") {
       await fallo(e, -1, `--actualizar ${lanzada.id}: murio`);
+      continue;
+    }
+    // Si después del `--actualizar` ya terminó otra corrida de la rama, la que vale es ésa.
+    const cierre = u && !vivo(u) ? u : lanzada;
+    if (motivoNoReintentar(cierre, rojas.has(e.rama))) {
+      soltar(e.rama);
       continue;
     }
     const original = hilos.find((h) => h.id === e.id);
@@ -265,6 +277,6 @@ export function integracionDe(id: string): string {
   if (apagado() || !prendido) return "espera integración: integrar solo está apagado";
   const h = ultimaLista?.find((x) => x.id === id);
   const rama = h?.rama ?? "";
-  const motivo = h && ultimoContexto ? motivoAlTerminar(h, ultimasPorRama(ultimaLista!).get(rama), ultimoContexto, lideresPorRama(ultimaLista!).get(rama)) : null;
+  const motivo = h && ultimoContexto ? motivoAlTerminar(h, ultimasPorRama(ultimaLista!).get(rama), ultimoContexto, lideresPorRama(ultimaLista!).get(rama), ramasEnRojo(ultimaLista!).has(rama)) : null;
   return `espera integración: ${motivo ?? (h ? "la barrida todavía no la tomó" : "la integra el líder (`pa --integrar`)")}`;
 }

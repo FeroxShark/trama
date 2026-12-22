@@ -78,6 +78,8 @@ test("un pa que lanza un worker es delegar; los demás pa son un comando", () =>
   assert.equal(delegaPa('pa hilos --tipo mecanico "arreglar el índice"'), "hilos · arreglar el índice");
   assert.equal(clasificar(herr("Bash", 'cd ~ && pa hilos "hacer algo"')).tipo, "delegando");
   assert.equal(delegaPa("pa --integrar hilos"), null);
+  assert.equal(delegaPa('pa hilos --no-integrar 20261003-100000-1 "la auditoría la rechazó"'), null);
+  assert.equal(clasificar(herr("Bash", 'pa hilos --no-integrar 20261003-100000-1 "no va"')).tipo, "comando");
   assert.equal(delegaPa("pa --hilos"), null);
   assert.equal(delegaPa("pa --esperar"), null);
   assert.equal(clasificar(herr("Bash", "pa --hilos")).tipo, "comando");

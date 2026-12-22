@@ -120,10 +120,12 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 ## Integrar solo lo seguro y frenar una rama (2026-12-22, sólo en el TS)
 
 - **La rama de un líder la integra ese líder** (`electron/seguro.ts`, `estadosDe` en `autointegrar.ts`). Sola entra sólo si ninguno de los líderes de sus corridas está vivo y todos están archivados o sin actividad desde hace más de 48 h. La actividad sale de lo que ya se guarda (`lideres.json` con `dormido`, las sesiones de Claude Code, el statusline y el transcript); si no se puede saber, no se integra. Al reiniciar la PC ningún líder está vivo todavía: mirar sólo el proceso integró una rama que su líder tenía entre manos.
-- **Un `--actualizar` que lanza Trama no tiene líder propio:** cuenta el de cualquier corrida de la rama (`lideresPorRama`). Todo se vuelve a mirar justo antes de integrar, de lanzar el `--actualizar` y del reintento (`ajenaAhora`).
+- **Un `--actualizar` que lanza Trama no tiene líder propio:** cuenta el de cualquier corrida de la rama (`lideresPorRama`). Todo se vuelve a mirar justo antes de integrar, de lanzar el `--actualizar` y del reintento (`frenadaAhora`).
+- **Con la prueba del encargo en rojo no entra sola** (`ramasEnRojo`, `electron/seguro.ts`). `pa --hilos --json` trae `verificacion` del `.hilo` (`ok`, `rojo`, `no-repetida`; sin la clave si no había qué repetir) y el motivo es «la prueba que pedía el encargo sigue fallando». Manda el último veredicto de la rama: sólo una corrida posterior en `ok` la habilita. Ausente o `no-repetida` no es un rojo, pero tampoco tapa uno anterior (un `--actualizar` no trae «Cómo verificar»). `pa --integrar` a mano no lo mira.
+- **El reintento tras `--actualizar`** pasa por la misma regla (`motivoNoReintentar`): si esa corrida dejó la rama en rojo o pide una DECISION (cualquiera que no sea «nada», como la primera vez), Trama la suelta sin anotar una falla. Si salió con error y sin pedir nada, reintenta igual y otro conflicto queda como falla.
 - **`pa <proyecto> --no-integrar <id> "<motivo>"`** (`cli/pa/freno.ts`) deja `<id>.no-integrar` al lado de la corrida y vale para la rama, aunque haya corridas más nuevas. `--integrar` sale 74 con el motivo (lo mira al empezar y otra vez después de los tests), la automática la saltea y `--ramas` la marca FRENADA. `--no-integrar <id> --sacar` lo deshace; `--descartar` lo borra con la rama.
 - **Una integración por proyecto:** todo `--integrar` toma el candado del puesto `@integrar` hasta el final, rebasee donde rebasee (antes, sólo si la rama no estaba en un worktree, y dos a la vez chocaban en el ff-only). Espera `PA_INTEGRAR_ESPERA_S` (60) y sale 75; para la automática un 75 no es una falla: vuelve a barrer al minuto.
-- Tests: `autointegrar-lider`, `seguro`, `cli-pa-no-integrar`.
+- Tests: `autointegrar-lider`, `seguro`, `cli-pa-no-integrar`, `cli-pa` (la clave en `--hilos`).
 
 ## Instalar al integrar (2026-12-09)
 

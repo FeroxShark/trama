@@ -569,6 +569,8 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
     fallo: estado === "entregado" && fallo,
     sigue: noVacio(H.sigue),
     verificado: noVacio(H.verificado) === null ? null : H.verificado === "1",
+    // cómo le fue a `pa` al repetir la prueba del encargo (devolver.ts): ok, rojo o no-repetida; la clave no aparece si no había qué repetir
+    ...(noVacio(H.verificacion) === null ? {} : { verificacion: H.verificacion }),
     resultado,
     archivado: noVacio(H.archivado),
     leer: esLeer,

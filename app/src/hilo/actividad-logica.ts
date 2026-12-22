@@ -116,7 +116,7 @@ export function dominio(url: string): string {
 }
 
 // `pa <proyecto> "<tarea>"` lanza un worker: es delegar. Las demás formas (integrar, ver la lista, esperar…) son un comando más.
-const PA_GESTION = new Set(["--integrar", "--hilos", "--hilo", "--esperar", "--parar", "--revertir", "--nota", "--rinde", "--leer", "--tests", "--archivar", "--descartar", "--retomar", "--ayuda", "-h", "--help", "--json"]);
+const PA_GESTION = new Set(["--integrar", "--no-integrar", "--hilos", "--hilo", "--esperar", "--parar", "--revertir", "--nota", "--rinde", "--leer", "--tests", "--archivar", "--descartar", "--retomar", "--ayuda", "-h", "--help", "--json"]);
 const PA_VALOR = new Set(["--tipo", "--modelo", "--model", "--effort", "--esfuerzo", "--jefe", "--rama", "--en"]);
 
 /** A quién delega un `pa …` del Bash ("hilos · arreglar el índice"), o `null` si no es lanzar un worker. */

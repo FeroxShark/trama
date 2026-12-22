@@ -243,6 +243,26 @@ test("--hilos: un resultado con FALTA (no vacía ni «nada») queda en falta-inf
   assert.equal(est.get(casos[2]![0]), "decision", "FALTA vacía no cuenta");
 });
 
+test("--hilos: `verificacion` del .hilo sale tal cual, y sin ella la clave no aparece", async () => {
+  const { env, estado } = sandbox({ TZ: "UTC" });
+  const dia = new Date().toISOString().slice(0, 10).replaceAll("-", "");
+  const dir = path.join(estado, "demo");
+  mkdirSync(dir, { recursive: true });
+  const ahora = Math.floor(Date.now() / 1000);
+  const casos: [string, string | undefined][] = [["rojo", "rojo"], ["ok", "ok"], ["no-repetida", "no-repetida"], ["", undefined]];
+  const ids = casos.map((_, i) => `${dia}-00030${i}-460${i}`);
+  casos.forEach(([v], i) => {
+    writeFileSync(path.join(dir, `${ids[i]}.hilo`), `inicio=${ahora - 60}\ntarea=t\n${v ? `verificacion=${v}\n` : ""}`);
+    writeFileSync(path.join(dir, `${ids[i]}.json`), JSON.stringify({ type: "result", is_error: false, result: "RESULTADO: x\nDECISION: nada\n", duration_ms: 1000 }));
+    writeFileSync(path.join(dir, `${ids[i]}.listo`), "salida=x\nrc=0\n");
+  });
+  const r = await pa(["--hilos", "--json"], env, { globales: { hilos: (a, x) => cmdHilos(x, a) } });
+  assert.equal(r.rc, 0, r.e);
+  const hs = new Map((JSON.parse(r.o) as { hilos: { id: string; verificacion?: string }[] }).hilos.map((h) => [h.id, h]));
+  casos.forEach(([, espera], i) => assert.equal(hs.get(ids[i]!)!.verificacion, espera));
+  assert.equal("verificacion" in hs.get(ids[3]!)!, false);
+});
+
 test("--hilos: el código de salida durable manda: una corrida con rc≠0 o is_error no queda lista ni con decisión, y cobrarla no cambia su rc (B081, B085)", async () => {
   const { env, estado } = sandbox({ TZ: "UTC" });
   const d = new Date();

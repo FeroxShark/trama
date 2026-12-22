@@ -11,6 +11,10 @@ export type HiloSeguro = {
   rama: string | null;
   commits: number | null;
   decision_nada: boolean | null;
+  /** El texto de su DECISION; `null`: no dijo ninguna. */
+  decision?: string | null;
+  /** Cómo le fue a `pa` al repetir la prueba del encargo: "ok", "rojo" o "no-repetida". Sin venir: no había nada para repetir. */
+  verificacion?: string | null;
   en_cola?: boolean;
   jefe_id?: string | null;
   /** La corrida que continúa (`--seguir`, `--actualizar`). */
@@ -75,6 +79,24 @@ export function lideresPorRama(hilos: readonly HiloSeguro[]): Map<string, string
   return new Map([...m].map(([r, s]) => [r, [...s]]));
 }
 
+/**
+ * Las ramas con la prueba del encargo fallando (`verificacion=rojo`, cli/pa/devolver.ts). Manda el último veredicto: un verde posterior la
+ * saca. Una corrida sin veredicto (ausente, «no lo pude repetir») no dice nada: ni pone un rojo ni tapa el de antes (un `--actualizar` no
+ * trae prueba que repetir). Un rojo que alguien integró igual a mano ya está resuelto.
+ */
+export function ramasEnRojo(hilos: readonly HiloSeguro[]): Set<string> {
+  const r = new Set<string>();
+  for (const h of [...hilos].sort((a, b) => a.inicio - b.inicio)) {
+    if (!h.rama) continue;
+    if (h.estado === "integrado" || h.verificacion === "ok") r.delete(h.rama);
+    else if (h.verificacion === "rojo") r.add(h.rama);
+  }
+  return r;
+}
+
+const MOTIVO_ROJO = "la prueba que pedía el encargo sigue fallando";
+const MOTIVO_DECISION = "pide una decisión";
+
 export type Contexto = {
   /** El proyecto (la carpeta de `pa --hilos`) tiene `tests` en el registry. */
   tests: (proyecto: string) => boolean;
@@ -97,9 +119,16 @@ export function motivoAjena(h: HiloSeguro, ctx: Contexto, lideres: readonly stri
 
 /**
  * Por qué una rama NO se integra sola, en pocas palabras (`null`: es segura). Es la fuente de `esSeguro`: un solo lugar para la
- * regla y para decírsela al líder (electron/autointegrar.ts, `integracionDe`). `lideres`: los de la rama (`lideresPorRama`).
+ * regla y para decírsela al líder (electron/autointegrar.ts, `integracionDe`). `lideres`: los de la rama (`lideresPorRama`); `rojo`: si
+ * la rama está en rojo (`ramasEnRojo`; sin la lista, lo que diga la corrida).
  */
-export function motivoNoSeguro(h: HiloSeguro, ultima: HiloSeguro | undefined, ctx: Contexto, lideres?: readonly string[]): string | null {
+export function motivoNoSeguro(
+  h: HiloSeguro,
+  ultima: HiloSeguro | undefined,
+  ctx: Contexto,
+  lideres?: readonly string[],
+  rojo = h.verificacion === "rojo",
+): string | null {
   if (!h.rama) return "no tiene rama";
   const freno = motivoAjena(h, ctx, []);
   if (freno) return freno;
@@ -108,7 +137,8 @@ export function motivoNoSeguro(h: HiloSeguro, ultima: HiloSeguro | undefined, ct
   // `--esperar` cobra el resultado (`.listo` pasa a `.entregado`) y la fila queda «entregado»: con rc 0 durable el éxito no se pierde por haberlo leído
   const evaluable = h.estado === "listo" || h.estado === "decision" || (h.estado === "entregado" && h.rc === 0);
   if (!evaluable) return h.estado === "entregado" ? "ya se entregó y no se sabe si terminó bien" : "no terminó bien";
-  if (h.decision_nada !== true) return "pide una decisión";
+  if (rojo) return MOTIVO_ROJO;
+  if (h.decision_nada !== true) return MOTIVO_DECISION;
   if (!((h.commits ?? 0) > 0)) return "no tiene commits";
   if (vivo(h)) return "sigue corriendo";
   if (!ctx.tests(h.proyecto)) return "el proyecto no tiene tests registrados";
@@ -116,30 +146,41 @@ export function motivoNoSeguro(h: HiloSeguro, ultima: HiloSeguro | undefined, ct
 }
 
 /**
+ * Por qué NO se reintenta después de un `--actualizar` que terminó (`null`: se reintenta). Es la misma regla de la primera vez para el rojo
+ * y la DECISION. Si salió mal sin pedir nada se reintenta igual: `pa` ve si la rama quedó bien, y otro conflicto queda como falla.
+ */
+export function motivoNoReintentar(actualizada: HiloSeguro, rojo = actualizada.verificacion === "rojo"): string | null {
+  if (rojo) return MOTIVO_ROJO;
+  if (actualizada.rc != null && actualizada.rc !== 0 && !actualizada.decision) return null;
+  return actualizada.decision_nada === true ? null : MOTIVO_DECISION;
+}
+
+/**
  * El motivo para el aviso de fin de un worker (autointegrar.ts, `integracionDe`). La fila es de la última barrida: si ahí el worker
  * seguía, su motivo de entonces («no terminó bien», «sigue corriendo») ya no vale, porque el aviso llega justo porque terminó.
  */
-export function motivoAlTerminar(h: HiloSeguro, ultima: HiloSeguro | undefined, ctx: Contexto, lideres?: readonly string[]): string | null {
+export function motivoAlTerminar(h: HiloSeguro, ultima: HiloSeguro | undefined, ctx: Contexto, lideres?: readonly string[], rojo?: boolean): string | null {
   if (vivo(h)) return motivoAjena(h, ctx, lideres) ?? "la barrida todavía no la tomó";
-  return motivoNoSeguro(h, ultima, ctx, lideres);
+  return motivoNoSeguro(h, ultima, ctx, lideres, rojo);
 }
 
 /**
  * Seguro = terminó bien y no pide nada (listo o decision con "DECISION: nada"),
- * rc 0 si se sabe, con commits, el worker ya no corre, el proyecto tiene `tests`
+ * sin la prueba del encargo en rojo, rc 0 si se sabe, con commits, el worker ya no corre, el proyecto tiene `tests`
  * (`--integrar --tests` es la red), nadie la frenó a mano y no la tiene entre
  * manos un líder (`EstadoLider`: vivo, activo hace menos de 48 h, o no se sabe).
  * Se mira la última corrida de su rama (`ultima`): si es otra, tiene que ser ella.
  */
-export const esSeguro = (h: HiloSeguro, ultima: HiloSeguro | undefined, ctx: Contexto, lideres?: readonly string[]): boolean =>
-  motivoNoSeguro(h, ultima, ctx, lideres) === null;
+export const esSeguro = (h: HiloSeguro, ultima: HiloSeguro | undefined, ctx: Contexto, lideres?: readonly string[], rojo?: boolean): boolean =>
+  motivoNoSeguro(h, ultima, ctx, lideres, rojo) === null;
 
 /** Las ramas que se pueden integrar solas, en orden de llegada (lo más viejo primero). */
 export function seguras<H extends HiloSeguro>(hilos: H[], ctx: Contexto): H[] {
   const ultimas = ultimasPorRama(hilos);
   const lideres = lideresPorRama(hilos);
+  const rojas = ramasEnRojo(hilos);
   return [...ultimas.values()]
-    .filter((h) => !RESUELTO.has(h.estado) && esSeguro(h, ultimas.get(h.rama!), ctx, lideres.get(h.rama!)))
+    .filter((h) => !RESUELTO.has(h.estado) && esSeguro(h, ultimas.get(h.rama!), ctx, lideres.get(h.rama!), rojas.has(h.rama!)))
     .sort((a, b) => a.inicio - b.inicio);
 }
 

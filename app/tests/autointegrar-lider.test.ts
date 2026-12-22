@@ -1,5 +1,6 @@
 // electron/autointegrar.ts de punta a punta, con un `pa` falso que anota lo que le piden y un estado de prueba: «Integrar solo lo
-// seguro» no toca la rama de un líder reciente (tampoco recién arrancado Trama, con las sesiones sin retomar) ni una frenada a mano.
+// seguro» no toca la rama de un líder reciente (tampoco recién arrancado Trama, con las sesiones sin retomar) ni una frenada a mano,
+// ni una con la prueba del encargo en rojo.
 // 22/12/2026: la PC se reinició, ningún líder estaba vivo todavía y se integró una rama que su líder estaba por integrar.
 import { registerHooks } from "node:module";
 import { beforeEach } from "node:test";
@@ -154,4 +155,43 @@ test("con otra integración corriendo (75) no queda como falla: se intenta de nu
   await esperarHasta(async () => !(await auto.estadoAuto()).enCurso.length);
   assert.deepEqual((await auto.estadoAuto()).fallas, []);
   assert.deepEqual(await barrer(r), [r.id, r.id]);
+});
+
+const actualizando = async (r: HiloSeguro) => {
+  writeFileSync(path.join(RCS, r.id), "80\n");
+  assert.deepEqual(await barrer(r), [r.id]);
+  await esperarHasta(async () => (await auto.estadoAuto()).enCurso.some((e) => e.rama === r.rama && e.fase === "actualizando"));
+  rmSync(LLAMADAS, { force: true });
+};
+const actualizada = (r: HiloSeguro, x: Partial<HiloSeguro> = {}) => h({ id: "20261222-020000-9", rama: r.rama, inicio: S - 1, sigue_de: r.id, ...x });
+
+test("con la prueba del encargo en rojo no se integra sola y dice por qué; una corrida posterior en verde la habilita", async () => {
+  const r = h({ verificacion: "rojo" });
+  assert.deepEqual(await barrer(r), []);
+  assert.equal(auto.integracionDe(r.id), "espera integración: la prueba que pedía el encargo sigue fallando");
+  // un --actualizar a mano no trae prueba que repetir: el rojo sigue
+  const sin = h({ rama: r.rama, sigue_de: r.id });
+  assert.deepEqual(await barrer(r, sin), []);
+  assert.equal(auto.integracionDe(sin.id), "espera integración: la prueba que pedía el encargo sigue fallando");
+  const verde = h({ rama: r.rama, sigue_de: r.id, verificacion: "ok" });
+  assert.deepEqual(await barrer(r, sin, verde), [verde.id]);
+});
+
+test("si pa no pudo repetir la prueba, se integra sola como siempre", async () => {
+  const r = h({ verificacion: "no-repetida" });
+  assert.deepEqual(await barrer(r), [r.id]);
+});
+
+test("el reintento después del --actualizar: con la DECISION en nada va; en rojo o pidiendo una decisión, no", async () => {
+  const bien = h();
+  await actualizando(bien);
+  assert.deepEqual(await barrer(bien, actualizada(bien)), [bien.id]);
+  for (const x of [{ verificacion: "rojo" }, { estado: "decision", decision_nada: false, decision: "Decidir si se borra la tabla vieja." }]) {
+    const r = h();
+    await actualizando(r);
+    assert.deepEqual(await barrer(r, actualizada(r, x)), [], JSON.stringify(x));
+    const e = await auto.estadoAuto();
+    assert.equal(e.enCurso.some((y) => y.rama === r.rama), false, "no queda esperando para siempre");
+    assert.equal(e.fallas.some((y) => y.rama === r.rama), false, "no es una falla: espera a alguien");
+  }
 });
