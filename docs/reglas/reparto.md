@@ -139,3 +139,13 @@ Reemplaza lo de 5 h de la sección anterior (presión de 5 h, `libre5` en la hol
 - **En rojo se devuelve UNA vez (`cli/pa/devolver.ts`, idea 70):** va alrededor de `ejecutar` (`orquesta.ts`), por donde pasan todos los motores, así que no depende de hooks. Claude y los locales retoman la sesión con la salida; agy, codex y opencode arrancan con la tarea, su RESULTADO y la salida (si parece traer un secreto, no se manda). La segunda vuelta lleva los turnos y la plata que quedaban; el `.json` suma los dos usos. Si se corta, vale el resultado que ya había dado.
 - **No se devuelve:** lecturas, sin comando, lo que no se pudo repetir, `--objetivo` (tiene su bucle), un cierre por tope de turnos, menos de 5 turnos libres, sin plata, o si frenó con FALTA.
 - **Si sigue en rojo:** `verificacion=rojo` en el `.hilo` (`ok` y `no-repetida` son los otros), `EN ROJO` en `pa --estado`, y el aviso al líder arranca con «EN ROJO, …» antes que la integración (`compactarResultado`, `avisos-worker.ts`). La rama no se integra sola (`procesos.md`, «Integrar solo lo seguro»). El código de salida sigue siendo 0. Lo cubre `tests/pa-verificar.test.ts`.
+
+## Modo de gasto: ahorrar, normal, gastar (2026-12-22, sólo en el TS)
+
+- **Un solo lugar:** `<estado>/reparto/plan.json` (`hoy`), por `app/electron/cli/modo-gasto.ts` (`planLeer`, `ponerModo`, `planGrabar`). Nadie más escribe el modo. `{fecha, modo}` vale sólo ese día; con `hasta` (ISO), hasta esa hora; con `reinicio`, hasta que se reinicie el cupo semanal (el de Claude si se sabe; si no, el primero que vuelve). Vencido es normal, sin que nadie lo toque. Un reinicio adelantado (vuelve 12 h o más después, o lo usado bajó 10 puntos) también lo termina.
+- **Elegirlo:** `pa --plan ahorrar|gastar [hoy|<AAAA-MM-DD>|reinicio]`, `pa --plan normal`. `gastar-hoy` y `ahorrar-hoy` siguen andando.
+- **Ahorrar:** perfil `ahorro` (si ya era `agresivo`, sigue) y el effort más bajo que cumple el piso del tipo; la mitad de workers a la vez por grupo (sin tope, 2) y en toda la PC.
+- **Gastar:** perfil `rendimiento`, entre los que quedan a `MARGEN` de la mejor calidad, con el mejor effort medido hasta xhigh; el doble de workers por grupo. RAM, CPU y el tope de la PC frenan igual, y de la ventana de 5 h de Claude queda libre un 10 % para el chat (o `reserva_lider_5h`).
+- **A mano le gana:** con `-m` o `--effort`, `pa` dice en una línea que se sale del modo (`cli/pa/aviso-modo.ts`).
+- **El líder lo ve** en una línea al arrancar, después de compactar y cuando cambia (`motor/hooks/cierre-cupo.mjs`); en normal, nada. Sólo los líderes de Claude: los demás lo leen en lo que imprime `pa` al lanzar.
+- Lo cubren `tests/modo-gasto.test.ts`, `tests/plan-dia.test.ts` y `tests/cierre-cupo-hook.test.ts`.

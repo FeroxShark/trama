@@ -71,7 +71,7 @@ export function normalizar(texto: string, raices: Raices): string {
       .replace(/^ *(?:pa|reparto) --plan ahorrar\|gastar \[[^\n]*\n(?: {30,}[^\n]*\n)*/gm, "")
       .replace(/^ *reparto --plan normal [^\n]*\n/gm, "")
       .replace(/^( *(?:pa|reparto) --plan gastar-hoy \| ahorrar-hoy +)[^\n]*$/gm, "$1<MODO>")
-      .replace(/^(uso: (?:pa|reparto) --plan [^\n]*?\| )(?:ahorrar\|gastar \[[^\]\n]*\] \| normal|ahorrar \[[^\]\n]*\] \| gastar \[[^\]\n]*\] \| normal \| gastar-hoy \| ahorrar-hoy|gastar-hoy \| ahorrar-hoy) \| /gm, "$1<MODO> | ")
+      .replace(/^((?:reparto: )?uso: (?:pa|reparto) --plan [^\n]*?\| )(?:ahorrar\|gastar \[[^\]\n]*\] \| normal|ahorrar \[[^\]\n]*\] \| gastar \[[^\]\n]*\] \| normal \| gastar-hoy \| ahorrar-hoy|gastar-hoy \| ahorrar-hoy) \| /gm, "$1<MODO> | ")
       // La ayuda: --integrar-si-pasa (en --objetivo) existe sólo en el pa de TypeScript (el bash está congelado): se borra de los dos.
       .replace(/ \[--integrar-si-pasa\]/g, "")
       .replace(/ Con --integrar-si-pasa, [\s\S]*?Sin el flag no integra\. /g, " ")

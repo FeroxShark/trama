@@ -2,6 +2,7 @@
 // (`app/electron/cli/reparto.ts`) sin lanzar ningún subproceso y conservando intactos los días de ausencia vigentes.
 import { errorT } from "./errores.ts";
 import { planGrabar, planLeer, rutaPlan } from "./cli/reparto.ts";
+import { ponerModo } from "./cli/modo-gasto.ts";
 import { fechaLocal } from "./cli/reparto-py.ts";
 
 export const MODOS_PLAN_DIA = ["ahorrar", "normal", "gastar"] as const;
@@ -59,7 +60,7 @@ export function fijarPlanDia(modo: unknown, opts?: { now?: Date; ruta?: string }
   const now = opts?.now ?? new Date();
   const ruta = opts?.ruta ?? rutaPlan();
   const plan = planLeer(now, ruta);
-  plan.hoy = modo === "normal" ? null : modo;
-  planGrabar(plan, now, ruta);
+  // Repetir el modo que ya está no lo acorta (puede valer hasta una fecha); cambiarlo sí olvida el vencimiento del anterior.
+  if (modo !== (plan.hoy ?? "normal")) planGrabar(ponerModo(plan, modo), now, ruta);
   return leerPlanDia({ now, ruta });
 }

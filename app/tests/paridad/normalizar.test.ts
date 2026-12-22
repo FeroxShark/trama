@@ -32,3 +32,13 @@ test("normalizar: el pid del claude que baja --matar/--parar", () => {
 test("normalizar: el sha corto de «commit(s) sobre»", () => {
   assert.equal(normalizar("1 commit(s) sobre 09b9128. NO está en main", { tmp: [] }), "1 commit(s) sobre <SHA>. NO está en main");
 });
+
+test("normalizar: el modo de gasto en la ayuda y el uso (sólo en el TS) no tapa el resto", () => {
+  const n = (t: string) => normalizar(t, { tmp: [] });
+  assert.equal(
+    n("reparto: uso: reparto --plan ausente F | ahorrar [hoy|F] | gastar [hoy|F] | normal | gastar-hoy | ahorrar-hoy | ver | borrar"),
+    n("reparto: uso: reparto --plan ausente F | gastar-hoy | ahorrar-hoy | ver | borrar"),
+  );
+  assert.equal(n("uso: pa --plan [pro|max] | ahorrar|gastar [hoy|F] | normal | ver"), n("uso: pa --plan [pro|max] | gastar-hoy | ahorrar-hoy | ver"));
+  assert.notEqual(n("uso: pa --plan [pro|max] | gastar-hoy | ahorrar-hoy | ver"), n("uso: pa --plan [pro|max] | gastar-hoy | ahorrar-hoy | borrar"));
+});

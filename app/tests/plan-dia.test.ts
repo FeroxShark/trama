@@ -72,6 +72,20 @@ test("fijar ahorrar, gastar y normal (borrar) escribe y limpia plan.json", () =>
   assert.deepEqual(leerPlanDia({ now: AHORA, ruta }), { modo: "normal", ausente: [] });
 });
 
+test("un modo con fecha: repetirlo no lo acorta y cambiarlo olvida su vencimiento", () => {
+  const ruta = path.join(tmp, "con-fecha", "plan.json");
+  const hasta = new Date(2026, 10, 20).toISOString();
+  mkdirSync(path.dirname(ruta), { recursive: true });
+  writeFileSync(ruta, JSON.stringify({ version: 1, ausente: [], hoy: { fecha: "2026-11-12", modo: "gastar", hasta } }));
+  const manana = new Date(2026, 10, 14, 9, 0, 0);
+
+  assert.equal(fijarPlanDia("gastar", { now: AHORA, ruta }).modo, "gastar");
+  assert.equal(leerPlanDia({ now: manana, ruta }).modo, "gastar", "sigue valiendo al otro día");
+
+  assert.equal(fijarPlanDia("ahorrar", { now: AHORA, ruta }).modo, "ahorrar");
+  assert.equal(leerPlanDia({ now: manana, ruta }).modo, "normal", "ahorrar es sólo por hoy: no hereda la fecha de gastar");
+});
+
 test("vence solo a medianoche y conserva días ausentes vigentes sin tocarlos", () => {
   const ruta = path.join(tmp, "ausente", "plan.json");
   mkdirSync(path.dirname(ruta), { recursive: true });
