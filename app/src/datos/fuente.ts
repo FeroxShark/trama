@@ -983,7 +983,13 @@ function debateFijo(sid: string): EstadoDebate | null {
   }
   return { id: "f-debate", sid, rondas: 2, ronda: 2, fase: vivo ? "corriendo" : "hecho", participantes, lineas, pregunta: null, motivo: vivo ? null : "tope", error: null, inicio: Date.now() - 101_000, fin: vivo ? null : Date.now() };
 }
+/** Los pedidos abiertos de cada líder de ejemplo, como los lleva el motor: la vista los relee y reemplaza los suyos. */
+const abiertosFijos = new Map<string, Extract<EventoLider, { tipo: "permiso" }>[]>();
 const emitir = (sid: string, e: EventoLider) => {
+  const suyos = abiertosFijos.get(sid) ?? [];
+  if (e.tipo === "permiso") abiertosFijos.set(sid, [...suyos.filter((p) => p.id !== e.id), e]);
+  else if (e.tipo === "permisoFuera") abiertosFijos.set(sid, suyos.filter((p) => p.id !== e.id));
+  else if (e.tipo === "fin" || e.tipo === "salio") abiertosFijos.set(sid, suyos.filter((p) => p.suelta));
   if (e.tipo === "estado") {
     if (e.ocupado) ocupadosFijos.add(sid);
     else ocupadosFijos.delete(sid);
@@ -1832,6 +1838,12 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
       });
       return;
     }
+    if (MODO.variante === "larga") {
+      // Una pregunta con todo largo (texto, opciones y aclaraciones): se tiene que leer entera, en la ventana y en el celular.
+      ev({ tipo: "hace", hace: { que: "herramienta", nombre: "AskUserQuestion", detalle: null } });
+      ev({ tipo: "permiso", id: "f-preguntas-larga", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: PREGUNTA_LARGA, tool_use_id: "toolu_f3l" });
+      return;
+    }
     if (MODO.variante === "tres") {
       // Tanda de tres preguntas: con la captura estática abre en la 2.ª (flechas ‹ y › habilitadas); con `pantalla` arranca en la 1.ª.
       ev({ tipo: "hace", hace: { que: "herramienta", nombre: "AskUserQuestion", detalle: null } });
@@ -1932,6 +1944,19 @@ const PREGUNTAS_FIJAS = [
   },
 ];
 
+const PREGUNTA_LARGA = [
+  {
+    header: "Copias de seguridad",
+    question:
+      "El disco donde van las copias de las fotos quedó al 91 % y con el ritmo de este mes se llena en unas tres semanas. Puedo borrar las copias diarias de hace más de 60 días (libera unos 380 GB y quedan las semanales y las mensuales), pasarlas al disco externo que hoy está apagado, o dejar todo como está y avisarte cuando llegue al 97 %. Ninguna toca las fotos originales. ¿Qué hago?",
+    multiSelect: false,
+    options: [
+      { label: "Borrar las diarias de hace más de 60 días y dejar las semanales y las mensuales (Recommended)", description: "Libera unos 380 GB hoy mismo. Para volver a un día puntual de septiembre u octubre vas a tener sólo la copia de esa semana." },
+      { label: "Pasarlas al disco externo", description: "No se pierde ninguna, pero hay que prenderlo y dejarlo enchufado unas cinco horas; mientras tanto las copias de esta noche esperan." },
+      { label: "Dejar todo como está", description: "Te aviso cuando llegue al 97 %. Si se llena antes, las copias nuevas fallan hasta que haya lugar." },
+    ],
+  },
+];
 const PREGUNTAS_TRES = [
   PREGUNTAS_FIJAS[0],
   {
@@ -2617,12 +2642,12 @@ const fija: Fuente = {
     if (id === "f-preguntas" || id === "f-preguntas-b") emitir(sid, { tipo: "estado", ocupado: false, vivo: true });
     if (ok && id === "f-plan") emitir(sid, { tipo: "modo", modo: "bypassPermissions" });
   },
-  async liderPendientes() {
+  async liderPendientes(sid) {
     // Captura `mision`: el líder tiene una pregunta abierta en su chat («Tu turno»); con `vacio`, nada.
     // En la real la pregunta es del tablero, no del chat.
     if (MODO.captura === "mision" && !MODO.real && MODO.variante !== "vacio" && MODO.variante !== "quieto")
       return [{ tipo: "permiso" as const, id: "f-mision", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: PREGUNTAS_FIJAS, tool_use_id: "toolu_m1" }];
-    return [];
+    return abiertosFijos.get(sid) ?? [];
   },
   async liderComandos() {
     return COMANDOS_FIJOS;

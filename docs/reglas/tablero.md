@@ -61,4 +61,5 @@ y el caso «ficha: tope por columna…» de `tests/paridad/casos-tablero.ts`.
   `editar` intenta mandarlas únicamente si cambia el título, título simple, tipo explícito u opciones. El título del aviso incluye el proyecto si existe y se recorta a 120 caracteres.
   `cerrar`, `tirar`, `responder` con respuesta y `mover` fuera de `espera-dueno` quitan la marca y piden al panel retirar la decisión, fuera del lock.
   Si el panel cae, el cambio local queda guardado igual. Al reabrir una pregunta sin respuesta, Trama puede volver a intentar mandarla. El servidor actual deduplica por origen e id incluso después de retirar.
+  Lo contestado en el panel lo trae el motor solo (`programarRespuestasDelPanel`, `electron/tablero.ts`): cada 30 s corre `tablero respuestas`, únicamente si hay una pregunta con `panel: enviado` sin respuesta.
   Lo cubre `tests/tablero-decisiones.test.ts` con un panel y tablero locales temporales.

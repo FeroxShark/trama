@@ -15,7 +15,7 @@ El riel ubica a un líder por worker, primer mensaje o lo movido a mano, nunca p
 mensaje (`juntar`), nunca uno por turno. Por defecto se entrega a mitad del turno, sin interrumpir, en el próximo límite de
 herramienta (`lider.mandarDirecto`, tras `AGRUPAR_MS`, 8 s, que deja editar antes de que salga y se reinicia con cada cambio); los motores sin ese canal (locales) lo entregan al
 terminar el turno. Ya no hay "Mandar ya" aparte: Ctrl+Enter es un Enter más. El mensaje no está en el chat hasta que entra: vive en la solapa de arriba de la caja, con Editar, Borrar y «Enviar ahora» (corta el paso, siempre preguntando).
-Nunca se pierde: en disco está todo lo que no entró, con su error e imágenes (`camino`, cada imagen en su archivo). Lo ya pasado al stdin no se puede retirar: queda en la solapa como «En camino». Detalle en `motor/docs/traspaso.md`.
+Nunca se pierde: en disco está todo lo que no entró, con su error e imágenes (`camino`, cada imagen en su archivo). Lo ya pasado al stdin no se puede retirar: queda en la solapa como «Enviado». Detalle en `motor/docs/traspaso.md`.
 
 ## Cuenta de cada chat
 
@@ -74,6 +74,9 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Decide el líder que preguntó**, nunca la interfaz: con preguntas abiertas, cada mensaje de la persona le llega con una nota adelante (`[trama] Nota interna…` hasta la primera línea en blanco; `notaDePreguntas` en `app/electron/preguntas-chat.ts`) con id, texto y opciones. `sinAviso`, `limpiarTextoUsuario` y `tema.ts` la sacan de todo lo que se ve.
 - **Cierra con `contestar_pregunta`** (MCP de Trama, canal `lider:contestarAgente`): id abierto en ese chat y una cita con palabras enteras de un mensaje posterior a la pregunta; si no, se rechaza. Un worker no puede usarla. Nada se cierra por tiempo, por parecido ni con otro modelo.
 - **`AskUserQuestion` frena al CLI:** un mensaje escrito con la pregunta abierta sólo entra con el próximo resultado de herramienta. Por eso se escribe el mensaje y después un `deny` con el texto `SUELTA`. La pregunta queda «suelta»: abierta para la persona, sin nadie esperándola; tocarla después le manda la respuesta al líder como un mensaje por la cola.
+- **Qué está abierto lo dice sólo el motor:** la vista (ventana, celular) reemplaza su lista con `lider:pendientes` (`ponerPedidosAlDia`, `src/hilo/vivo.ts`) al abrir el chat, al volver la conexión y cuando una respuesta no salió; si el stream trajo un cambio mientras la lista viajaba, la pide de nuevo. Contestar algo que ya no está abierto se rechaza (`main.pedidoYaCerrado`; en el tablero, con `siAbierta`): nunca se pinta «contestaste» de una respuesta que no llegó.
+- **Se va sin respuesta** («No se contestó») cuando el líder la retira (`contestar_pregunta` con `retirar: true`), al cerrar el chat y, en el chat de antes, cuando sigue en otro líder. `/compact` no la toca.
+- **Entera siempre:** la entrada y las respuestas de `AskUserQuestion` no pasan por los recortes de herramientas (`detDe`, `colaDe`); título, opciones y aclaraciones van completos y el contexto largo se pliega con «ver más». Lo cubre `tests/preguntas-reportes.test.ts`; captura `HILOS_VARIANTE=larga scripts/captura.sh lider-preguntas`.
 - **Estado en `preguntas-chat.json`:** sobrevive a reinicios y a la compactación. Lo cubren `tests/preguntas-chat.test.ts`, `tests/preguntas-chat-nucleo.test.ts` y, de punta a punta, `app/scripts/prueba-preguntas.mjs` (requiere build).
 
 ## Aviso al celular de un líder sin contestar
