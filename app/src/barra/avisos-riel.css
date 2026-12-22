@@ -301,7 +301,7 @@
   color: var(--texto);
 }
 @media (pointer: coarse) {
-  .riel .riel-avisos :is(.avc-b, .avc-ya, .maq-av, .rei-p, .ra-ocultar) {
+  .riel .riel-avisos :is(.avc-b, .avc-ya, .maq-av, .rei-p, .ra-ocultar, .avl button) {
     min-height: 2.75rem;
   }
 }
