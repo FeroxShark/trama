@@ -236,9 +236,9 @@ test("agy en Windows (no se sabe qué terminal corre): nada especial, ni entre c
 test("lo que la terminal lee distinto de la guardia no pasa: modificadores de zsh, comodines que se vuelven dos palabras, números pegados", () => {
   frenan([
     // zsh cambia el valor: con `:s` le entrega `-delete` a find. También entre comillas, y con subíndices.
-    "find . $HOME:s,/home/ferox,-delete,",
-    'find . "$HOME:s,/home/ferox,-delete,"',
-    "sort $HOME:s,/home/ferox,-ox, a",
+    "find . $HOME:s,/home/ana,-delete,",
+    'find . "$HOME:s,/home/ana,-delete,"',
+    "sort $HOME:s,/home/ana,-ox, a",
     "find . $HOME[1]",
     'find . "$HOME[1,3]"',
     "cat $HOME:h",
