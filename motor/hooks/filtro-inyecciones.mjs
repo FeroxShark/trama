@@ -42,7 +42,22 @@ const leer = (f) => {
   try { return readFileSync(f, "utf8"); } catch { return ""; }
 };
 
-/** El dueño del repo de `ruta` («github.com/alguien»), o "" si no está en uno o no tiene remoto. */
+/** El servidor de verdad de un alias de `~/.ssh/config` (`git@github-personal:yo/x`); el mismo nombre si no hay ninguno. */
+function servidorSsh(nombre) {
+  const casa = process.env.HOME || process.env.USERPROFILE || homedir();
+  let vale = false;
+  for (const renglon of leer(path.join(casa, ".ssh", "config")).split(/\r?\n/)) {
+    const [, clave, valor] = /^\s*(\w+)(?:\s*=\s*|\s+)(.*?)\s*$/.exec(renglon) ?? [];
+    if (/^(?:host|match)$/i.test(clave ?? "")) {
+      const es = (p) => new RegExp(`^${p.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*+/g, ".*").replace(/\?/g, ".")}$`, "i").test(nombre);
+      const patrones = /^host$/i.test(clave) ? valor.replaceAll('"', "").split(/\s+/) : [];
+      vale = patrones.some((p) => p[0] !== "!" && es(p)) && !patrones.some((p) => p[0] === "!" && es(p.slice(1)));
+    } else if (vale && /^hostname$/i.test(clave ?? "")) return valor.replaceAll('"', "").replaceAll("%h", nombre);
+  }
+  return nombre;
+}
+
+/** El dueño del repo de `ruta` («github.com/alguien»; «/alguien» si el servidor es un alias que no se conoce), o "" si no está en uno o no tiene remoto. */
 function duenoDelRepo(ruta) {
   for (let d = ruta, antes = ""; d !== antes; antes = d, d = path.dirname(d)) {
     let git = path.join(d, ".git");
@@ -56,11 +71,17 @@ function duenoDelRepo(ruta) {
       continue;
     }
     const url = /\[remote "origin"\][^[]*?\burl\s*=\s*(\S+)/.exec(leer(path.join(git, "config")))?.[1] ?? "";
-    const m = /^(?:\w+:\/\/)?(?:[^@/\s]+@)?([\w.-]+)(?::\d+)?[:/]([^/\s]+)\//.exec(url);
-    return m ? `${m[1]}/${m[2]}`.toLowerCase() : "";
+    const m = /^(?:(\w+):\/\/)?(?:[^@/\s]+@)?([\w.-]+)(?::\d+)?[:/]([^/\s]+)\//.exec(url);
+    if (!m) return "";
+    // Por SSH el servidor puede ser un alias; y `ssh.github.com` es github.com por el puerto 443.
+    const servidor = !m[1] || m[1] === "ssh" ? servidorSsh(m[2]).replace(/^(?:alt)?ssh\./i, "") : m[2];
+    return `${servidor.includes(".") || servidor === "localhost" ? servidor : ""}/${m[3]}`.toLowerCase();
   }
   return "";
 }
+
+/** ¿Son del mismo dueño? Con un alias que no se conoce, decide el nombre. */
+const mismoDueno = (a, b) => a === b || ((a[0] === "/" || b[0] === "/") && a.slice(a.indexOf("/")) === b.slice(b.indexOf("/")));
 
 /** ¿El comando corre algo que baja de la red, y no sólo lo nombra (`rg curl src`)? Si no se puede leer entero, sí. */
 async function bajaAlgo(comando, cwd, powershell) {
@@ -105,7 +126,7 @@ async function origen(nombre, entrada, cwd) {
   if (/[\\/]hilos[\\/]adjuntos[\\/]/.test(ruta) || (process.env.HILOS_STATE && ruta.startsWith(path.join(process.env.HILOS_STATE, "adjuntos") + path.sep))) return "un adjunto";
   if (PAQUETES.test(ruta) || vendorDeGestor(ruta)) return "un paquete";
   const suyo = duenoDelRepo(path.dirname(ruta));
-  return suyo && suyo !== duenoDelRepo(desde) ? `el repo de ${suyo}` : "";
+  return suyo && !mismoDueno(suyo, duenoDelRepo(desde)) ? `el repo de ${suyo.replace(/^\//, "")}` : "";
 }
 
 /** La marca. Corta: va en cada lectura de afuera. */

@@ -13,8 +13,9 @@ const herramienta = (tool_name: string, tool_response: unknown, command?: string
   tool_name, tool_response, tool_input: { command },
 });
 
-function correr(input: string): string {
-  const r = spawnSync(process.execPath, [HOOK], { input, encoding: "utf8", windowsHide: true });
+function correr(input: string, casa?: string): string {
+  const env = casa ? { ...process.env, HOME: casa, USERPROFILE: casa } : process.env;
+  const r = spawnSync(process.execPath, [HOOK], { input, encoding: "utf8", env, windowsHide: true });
   assert.equal(r.status, 0, r.error?.message ?? r.stderr);
   assert.equal(r.stderr, "");
   return r.stdout;
@@ -118,6 +119,31 @@ test("Read: un repo ajeno, un paquete y un adjunto (también del celular) van ma
     assert.equal(lee("hilos/adjuntos/1/nota.txt"), "un adjunto");
     for (const f of ["go/vendor/github.com/x", "php/vendor/x/y", "ruby/vendor/bundle/x", "rust/vendor/serde/src"]) assert.equal(lee(`wt/${f}/a.txt`), "un paquete", f);
     for (const f of ["wt/vendor/propio/a.txt", "wt/a.ts", "mio/LEEME.md", "otro-mio/LEEME.md", "sin-remoto/LEEME.md", "suelto.txt"]) assert.equal(lee(f), undefined, f);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Read: un repo propio clonado con un alias de SSH no es ajeno", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "trama-filtro-ssh-"));
+  try {
+    mkdirSync(path.join(dir, ".ssh"));
+    writeFileSync(path.join(dir, ".ssh", "config"), "# mis cuentas\nHost github.com-personal gh-*\n  User git\n  HostName github.com\n\nHost trabajo.git\n\tHostname=gitlab.com\n");
+    const urls = {
+      mio: "https://github.com/Ana/mio.git", conAlias: "git@github.com-personal:ana/a.git", conComodin: "ssh://git@gh-dos/ana/b.git", sinConfig: "git@personal:Ana/c.git", puerto443: "ssh://git@ssh.github.com:443/ana/d.git",
+      ajeno: "git@github.com-personal:alguien/e.git", otroServidor: "git@gitlab.com:ana/f.git", aliasAOtro: "git@trabajo.git:ana/g.git", parecido: "https://github.com-personal/ana/h.git",
+    };
+    for (const [nombre, url] of Object.entries(urls)) {
+      mkdirSync(path.join(dir, nombre, ".git"), { recursive: true });
+      writeFileSync(path.join(dir, nombre, ".git", "config"), `[remote "origin"]\n\turl = ${url}\n`);
+      writeFileSync(path.join(dir, nombre, "a.txt"), "hola");
+    }
+    const lee = (f: string, desde = "mio") => correr(JSON.stringify({ tool_name: "Read", tool_input: { file_path: path.join(dir, f, "a.txt") }, tool_response: "hola", cwd: path.join(dir, desde) }), dir);
+    for (const f of ["conAlias", "conComodin", "sinConfig", "puerto443"]) {
+      assert.equal(lee(f), "", f);
+      assert.equal(lee("mio", f), "", `desde ${f}`);
+    }
+    for (const f of ["ajeno", "otroServidor", "aliasAOtro", "parecido"]) assert.match(lee(f), /viene de afuera \(el repo de /, f);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
