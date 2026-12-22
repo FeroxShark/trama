@@ -467,7 +467,7 @@ export async function archivosAjenos(x: Proyecto, wt: string, ppal: string): Pro
     try {
       dir = lstatSync(abs).isDirectory(); // un enlace no se sigue: cuenta como archivo
     } catch {
-      return;
+      return void ajenos.push(rel); // no se pudo mirar (en Linux, un nombre que no es UTF-8): puede ser de alguien
     }
     if (!dir) return void ajenos.push(rel);
     // una carpeta ignorada entera sale en un solo renglón: adentro puede haber sólo lo de pa (`.claude/settings.local.json`)

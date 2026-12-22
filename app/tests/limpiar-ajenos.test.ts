@@ -91,6 +91,15 @@ test("la automática no toca un puesto con un archivo nuevo o ignorado que no pu
   assert.equal(m.conArchivos, undefined);
 });
 
+// En Linux un nombre es una tira de bytes; en Windows y macOS no se puede crear uno así.
+test("la automática no toca un puesto con un archivo ignorado que no puede mirar (un nombre que no es UTF-8)", { skip: process.platform !== "linux" }, async () => {
+  const raro = (wt: string) => Buffer.concat([Buffer.from(`${wt}/a`), Buffer.from([0xf1]), Buffer.from("o.db")]);
+  const x = escenario([(wt) => writeFileSync(raro(wt), "mío\n")]);
+  const o = await x.limpiar("--si", "--fondo");
+  assert.ok(existsSync(raro(x.wts[0]!)), o);
+  assert.match(o, /jardin@2: tiene archivos que no puso pa/);
+});
+
 test("la automática ve los archivos nuevos aunque git esté configurado para no mostrarlos", async () => {
   const x = escenario([pon("notas.txt")]);
   git(x.repo, "config", "status.showUntrackedFiles", "no");
