@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { atender } from "../electron/cli/mcp-trama.ts";
 import { argsHijo } from "../electron/cli/pa/async.ts";
 import { deducirTipo } from "../electron/cli/pa/tipo-tarea.ts";
-import { tipoAlSalir } from "./entorno-pa.ts";
+import { tipoAlSalir } from "./tipo-al-salir.ts";
 
 registerHooks({
   resolve: (spec, ctx, next) => (spec.startsWith(".") && spec.endsWith(".js") && ctx.parentURL?.includes("/electron/") ? next(`${spec.slice(0, -3)}.ts`, ctx) : next(spec, ctx)),
@@ -87,7 +87,7 @@ test("toda prueba que corre el `pa` de verdad arma su entorno con entorno-pa.ts:
   const corren = readdirSync(import.meta.dirname)
     .filter((f) => f.endsWith(".test.ts") && f !== path.basename(import.meta.filename))
     .map((f) => [f, readFileSync(path.join(import.meta.dirname, f), "utf8")] as const)
-    .filter(([, t]) => /spawn(?:Sync)?\(path\.join\(MOTOR, "bin", "pa"\)/.test(t));
+    .filter(([, t]) => /^[^'"`\n]*spawn(?:Sync)?\(path\.join\(MOTOR, "bin", "pa"\)/m.test(t));
   assert.ok(corren.length >= 8, `sólo ${corren.length}: ¿cambió la forma de lanzarlo?`);
   assert.deepEqual(corren.filter(([, t]) => !t.includes('from "./entorno-pa.ts"')).map(([f]) => f), []);
 });

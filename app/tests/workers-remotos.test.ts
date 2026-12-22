@@ -12,7 +12,7 @@ import type { Env } from "../electron/cli/pa/entorno.ts";
 import { opcionesIniciales, parsearOpciones } from "../electron/cli/pa/opciones.ts";
 import { llamadaDe } from "../electron/cli/pa/politica.ts";
 import type { ParAutorizado } from "../electron/tailnet.ts";
-import { tipoAlSalir } from "./entorno-pa.ts";
+import { tipoAlSalir } from "./tipo-al-salir.ts";
 import { pedidosRemotos, type PedidoRemoto, type Respuesta } from "../electron/workers-remotos.ts";
 
 const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "workers-remotos-")));

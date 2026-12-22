@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { tipoAlSalir } from "./entorno-pa.ts";
+import { tipoAlSalir } from "./tipo-al-salir.ts";
 import { testPosix } from "./plataforma.ts";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
 import type { Env, Io } from "../electron/cli/pa/entorno.ts";
