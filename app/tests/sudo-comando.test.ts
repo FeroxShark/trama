@@ -4,13 +4,15 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { testPosix } from "./plataforma.ts";
-import { correSolo, escaparDireccion, escaparInvisibles, sinSudo, tieneInvisibles } from "../electron/sudo-comando.ts";
+import { correSolo, escaparDireccion, escaparInvisibles, partesDeComando, sinSudo, tieneInvisibles, tieneParecidas } from "../electron/sudo-comando.ts";
 import { correrSudo, crearSudoPedidos, type Registro } from "../electron/sudo-pedidos.ts";
 
-const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-sudo-comando-")));
+// Fuera de `/tmp`: de ahí no se corre nada.
+const raiz = path.join(import.meta.dirname, "..", "bench-resultados");
+mkdirSync(raiz, { recursive: true });
+const tmp = realpathSync(mkdtempSync(path.join(raiz, "prueba-sudo-")));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const casa = path.join(tmp, "casa");
 const bin = path.join(tmp, "bin");
@@ -60,9 +62,14 @@ test("del tablero se corre sólo lo que da igual en qué carpeta corra", () => {
     ...["sudo /home/ana/x/instalar.sh datos", "sudo /home/ana/x/instalar.sh --de=datos"],
     // Lo que el shell cambia, y lo que no corre entero como root.
     ...["cd x && sudo ./y", "sudo cat ~/x", "sudo cat $HOME/x", 'sudo cat "$HOME/x"', "sudo cat /a > /b", "sudo cat /a | tee /b", "sudo cat /a & sudo cat /b", "sudo cat $(b)", "sudo cat {/a,/b}", "sudo cat /a\nsudo cat /b"],
-    ...["sudo cat /a;", "sudo -u ana id", "sudo su", "sudo bash", "sudo sh -c 'a; b'", "sudo sudo id", "sudo cd /", "id", ""],
+    ...["sudo cat /a;", "sudo -u ana id", "sudo /tmp/x.sh", "sudo /home/../tmp/x.sh", "sudo su", "sudo bash", "sudo sh -c 'a; b'", "sudo sudo id", "sudo cd /", "id", ""],
   ];
   for (const c of no) assert.ok(!correSolo(c), c);
+});
+
+test("`/proc` y `/dev/fd` no van en ningún argumento: son otro nombre de la carpeta donde corre o de la entrada", () => {
+  for (const c of ["sudo rm -r /proc/self/x/Documentos", "sudo cat /proc/self/fd/0", "sudo cat /dev/fd/0", "sudo tee -a /dev/stdin", "sudo cp /srv/a /proc/1/b", "sudo chown -R ana /proc", "sudo /home/ana/x.sh /dev/fd/3", "sudo id && sudo ls /proc/self", "sudo journalctl '--output=a /proc/x'"]) assert.ok(!correSolo(c), c);
+  for (const c of ["sudo rm -r /srv/proc/x", "sudo ls /home/ana/dev/fd"]) assert.ok(correSolo(c), c);
 });
 
 test("el sudo de cada tramo se saca; si no se puede sacar, no corre", () => {
@@ -107,13 +114,21 @@ testPosix("el programa ve SUDO_USER, SUDO_UID y SUDO_GID de la persona, en la ca
 
 test("los caracteres que no se ven o dan vuelta el texto se ven escapados", () => {
   assert.equal(escaparInvisibles(INVERTIDO), "systemctl restart caddy \\u202Egnp.oediv\\u202C");
-  for (const c of ["\u200B", "\u202E", "\u2066", "\u00A0", "\u3164", "\u2028", "\u{E0041}", "\uFEFF", "\u0007", "\r", "\u115F", "\u2800"]) {
+  for (const c of ["\u200B", "\u202E", "\u2066", "\u00A0", "\u3164", "\u2028", "\u{E0041}", "\uFEFF", "\u0007", "\r", "\u115F", "\u2800", "\uFFF0", "\uFFF8", "\u{E0080}", "\u{E0FFF}", "\u2065", "\u{1BCA0}"]) {
     assert.ok(tieneInvisibles(`rm${c} x`), JSON.stringify(c));
     assert.match(escaparInvisibles(c), /^\\u(\{[0-9A-F]+\}|[0-9A-F]{4})$/);
     assert.ok(!correSolo(`sudo systemctl restart${c} caddy`));
   }
   for (const c of ["echo 'año ñandú → listo'", "a\n\tb"]) assert.ok(!tieneInvisibles(c), c);
   assert.equal(escaparDireccion("Cuidado ⚠️ \u202Eodot"), "Cuidado ⚠️ \\u202Eodot", "un emoji queda como es");
+});
+
+test("una letra de otro alfabeto que se ve como una latina queda señalada con su código", () => {
+  const cirilica = "systemctl r\u0435start caddy";
+  assert.deepEqual(partesDeComando(cirilica), [{ texto: "systemctl r" }, { texto: "\\u0435", parecida: true }, { texto: "start caddy" }]);
+  for (const c of ["\u0430", "\u03BF", "\u0578", "\uFF52", "\u{1D69B}", "\u217C", "\u0261", "\u037E"]) assert.ok(tieneParecidas(`rm${c}`), c);
+  for (const c of ["echo 'año ñandú → listo ⚠️' 1º", "echo 漢字", "a\n\tb"]) assert.ok(!tieneParecidas(c), c);
+  assert.equal(partesDeComando(INVERTIDO).map((p) => p.texto).join(""), escaparInvisibles(INVERTIDO), "lo que no se ve sigue escapado");
 });
 
 const tick = async () => {
@@ -128,6 +143,7 @@ test("un pedido de un líder con caracteres invisibles se ve y se puede rechazar
     guardia: () => null,
     auditar: (r) => audit.push(r),
     maquinas: { local: {} },
+    archivos: async () => ({ archivos: [] }),
     comprobar: async (_m, c) => (claves.push(c), { ok: true }),
     correr: async (_m, c) => (corridos.push(c), { codigo: 0, salida: "", stderr: "" }),
   });

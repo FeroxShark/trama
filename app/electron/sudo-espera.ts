@@ -9,12 +9,14 @@
 //  - `ssh <host> '…'` va a la máquina del panel con ese host, nunca a la que se llama así en el panel. Si pueden ser dos, a ninguna;
 //  - un comando con caracteres que no se ven no se corre ni se copia, y el de un texto cortado tampoco se corre;
 //  - aprobar lleva el texto que la persona leyó: si el item cambió desde entonces, no corre;
+//  - un guion de una carpeta temporal se copia, y de los demás se muestra lo que hay en el archivo (sudo-archivos.ts);
 //  - una vez corrido o rechazado no vuelve a la lista: la respuesta queda en el item, que no se cierra.
-import { correSolo, escaparInvisibles, tieneInvisibles } from "./sudo-comando.ts";
+import { correSolo, escaparInvisibles, porQueNoCorre, tieneInvisibles } from "./sudo-comando.ts";
+import type { VistaArchivos } from "./sudo-archivos.ts";
 import type { ResultadoAprobar, OrigenSudo } from "./sudo-pedidos.ts";
 
-/** Por qué un comando del tablero se copia y no se corre desde acá. `suelto`: no está entre comillas invertidas. `dudosa`: puede ser más de una máquina. */
-export type PorqueCopiar = "windows" | "mezcla" | "maquina" | "suelto" | "cortado" | "invisibles" | "dudosa";
+/** Por qué un comando del tablero se copia y no se corre desde acá. `suelto`: no está entre comillas invertidas. `dudosa`: puede ser más de una máquina. `temporal`: corre un archivo de una carpeta temporal. */
+export type PorqueCopiar = "windows" | "mezcla" | "maquina" | "suelto" | "cortado" | "invisibles" | "dudosa" | "temporal";
 export type EsperaTablero = {
   /** `<item>:<n>`: un item puede traer varios. */
   id: string;
@@ -98,6 +100,7 @@ export function esperaDelTablero(vista: unknown, o: { win: boolean; encendido: b
     if (o.win && !remoto) return copiar(comando.replace(/^sudo\s+(?!-)/, ""), "windows");
     if (cortado) return copiar(comando, "cortado");
     if (!entero) return copiar(comando, "suelto");
+    if (porQueNoCorre(remoto?.comando ?? comando) === "temporal") return copiar(comando, "temporal");
     if (remoto) {
       // Por el host, que es lo que dice el comando: el nombre es sólo cómo se la llama en el panel, y otra puede tener ese host.
       const m = aca.filter((n) => o.maquinas[n]!.host && pelado(o.maquinas[n]!.host) === pelado(remoto.host));
@@ -125,7 +128,9 @@ export type DepEspera<P> = {
   vista: () => Promise<unknown>;
   pedidos: () => P[];
   frenado: () => Promise<number | null>;
-  correr: (x: { id: string; origen: OrigenSudo; maquina: string; comando: string; clave: string }) => Promise<ResultadoAprobar>;
+  correr: (x: { id: string; origen: OrigenSudo; maquina: string; comando: string; clave: string; leido?: unknown }) => Promise<ResultadoAprobar>;
+  /** Los guiones que corre un comando en esa máquina. */
+  archivos: (maquina: string, comando: string) => Promise<VistaArchivos>;
   /** Deja la respuesta en el item (que sigue abierto). */
   contestar: (item: number, r: { anda: boolean; nota: string }) => Promise<unknown>;
   /** Cambió la lista. */
@@ -171,8 +176,13 @@ export function crearSudoEspera<P>(d: DepEspera<P>) {
       const modo = d.win && !Object.keys(hosts).length ? "copiar" : "correr";
       return { modo, pedidos: d.pedidos(), tablero: (await todos()).filter((e) => !resuelto(e)), frenado: await d.frenado().catch(() => null), hosts };
     },
-    /** Corre un comando del tablero. `leido`: el que la persona tuvo a la vista, que es el único que corre. */
-    async aprobar(id: string, leido: string, maquina: string, clave: string): Promise<ResultadoTablero> {
+    /** Los guiones que corre un comando del tablero; `null` si ya no está o no se corre ahí. */
+    async archivos(id: string, leido: string, maquina: string): Promise<VistaArchivos | null> {
+      const e = await buscar(id, leido);
+      return "error" in e || !e.maquinas.includes(maquina) ? null : d.archivos(maquina, e.comando);
+    },
+    /** Corre un comando del tablero. `leido`: el que la persona tuvo a la vista, que es el único que corre; `visto`: a dónde iba y sus guiones. */
+    async aprobar(id: string, leido: string, maquina: string, clave: string, visto?: unknown): Promise<ResultadoTablero> {
       const e = await buscar(id, leido);
       if ("error" in e) return e;
       if (!e.maquinas.includes(maquina)) return { error: "no se corre desde acá" };
@@ -181,7 +191,7 @@ export function crearSudoEspera<P>(d: DepEspera<P>) {
       enCurso.add(id);
       try {
         // Sin comprobar: el item lo pudo escribir cualquiera.
-        const r = await d.correr({ id: `tablero-${id}`, origen: { comprobado: false, nombre: `tablero #${e.item}`, proyecto: e.proyecto }, maquina, comando: e.comando, clave });
+        const r = await d.correr({ id: `tablero-${id}`, origen: { comprobado: false, nombre: `tablero #${e.item}`, proyecto: e.proyecto }, maquina, comando: e.comando, clave, leido: visto });
         if ("estado" in r && r.estado === "ejecutado") await cerrar(e, { bien: r.codigo === 0, nota: `Corrió con sudo en ${maquina}, código ${r.codigo}` });
         return r;
       } finally {

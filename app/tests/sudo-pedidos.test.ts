@@ -51,7 +51,7 @@ function armar(over: Partial<Parameters<typeof crearSudoPedidos>[0]> = {}, sudo?
   const llamadas: { maquina: string; comando: string }[] = [];
   let ahora = 1_000_000;
   const correr = sudo ? correrSudo(MAQUINAS, { sudo, plataforma: "linux" }) : async (maquina: string, comando: string) => (llamadas.push({ maquina, comando }), { codigo: 0, salida: "ok\n", stderr: "" });
-  const d = crearSudoPedidos({ ahora: () => ahora, correr, auditar: (r) => audit.push(r), guardia: () => null, comprobar: async () => ({ ok: true }), maquinas: MAQUINAS, ...over });
+  const d = crearSudoPedidos({ ahora: () => ahora, correr, auditar: (r) => audit.push(r), guardia: () => null, archivos: async () => ({ archivos: [] }), comprobar: async () => ({ ok: true }), maquinas: MAQUINAS, ...over });
   return { d, audit, llamadas, avanzar: (ms: number) => (ahora += ms) };
 }
 
@@ -69,7 +69,7 @@ test("(a) aprobar con el comando editado corre el texto editado: salida, código
   assert.equal(audit.at(-1)?.estado, "ejecutado");
   assert.equal(audit.at(-1)?.editado, true);
   assert.equal(audit.at(-1)?.comandoFinal, "echo editado-ok");
-  assert.match(leer(path.join(casa, "a"), "argv"), /^-S\n-k\n-p\n\n--\ntimeout\n-k\n5\n900\nsh\n-c\necho editado-ok$/m);
+  assert.match(leer(path.join(casa, "a"), "argv"), /^-S\n-k\n-p\n\n--\n\/bin\/sh\n-c\n[\s\S]*\nsh\n900\ntrama-[\w-]+\necho editado-ok\n$/);
 });
 
 test("(b) clave mal: clave_incorrecta, un solo intento y el pedido sigue pendiente con error en la vista", CON_SH, async () => {
@@ -243,21 +243,23 @@ function sshFalso(): string {
   return bin;
 }
 
-test("(g) local: args con timeout -k 5 900 sh -c <comando> y env con LC_ALL=C", CON_SH, async () => {
+test("(g) local: /bin/sh y timeout por su ruta entera, y un entorno mínimo con LC_ALL=C", CON_SH, async () => {
   const sudo = sudoFalso("g");
   const r = await correrSudo(MAQUINAS, { sudo, plataforma: "linux" })("local", "echo x", CLAVE);
   assert.equal(r.codigo, 0);
-  assert.match(leer(path.join(casa, "g"), "argv"), /^--\ntimeout\n-k\n5\n900\nsh\n-c\necho x$/m);
+  assert.match(leer(path.join(casa, "g"), "argv"), /exec \/usr\/bin\/timeout -k 5 "\$s" \/bin\/sh -c "\$1"\nsh\n900\ntrama-[\w-]+\necho x\n$/);
+  assert.deepEqual(leer(path.join(casa, "g"), "env").split("\n").map((l) => l.replace(/=.*/, "")).filter((k) => !/^(HOME|USER|LOGNAME|PATH|LC_ALL|LANG|PWD|OLDPWD|SHLVL|_|)$/.test(k)), []);
   assert.match(leer(path.join(casa, "g"), "env"), /^LC_ALL=C$/m);
 });
 
-test("(h) remoto: el comando empieza con LC_ALL=C LANG=C /usr/bin/sudo y lleva timeout dentro del string", CON_SH, async () => {
+test("(h) remoto: el comando empieza con LC_ALL=C LANG=C /usr/bin/sudo y lleva lo mismo que acá", CON_SH, async () => {
   const ssh = sshFalso();
   const comando = "echo 'hola'";
   const r = await correrSudo(MAQUINAS, { ssh, plataforma: "linux" })("laptop", comando, CLAVE);
   assert.equal(r.codigo, 0);
   const remoto = leer(path.join(casa, "ssh"), "remoto");
-  assert.equal(remoto, `LC_ALL=C LANG=C /usr/bin/sudo -S -k -p "" -- timeout -k 5 900 sh -c ${citado(comando)}`);
+  assert.ok(remoto.startsWith("LC_ALL=C LANG=C /usr/bin/sudo '-S' '-k' '-p' '' '--' '/bin/sh' '-c' 'PATH=/usr/local/sbin:"), remoto);
+  assert.ok(remoto.includes("/usr/bin/timeout -k 5") && remoto.endsWith(citado(comando)));
   assert.ok(!remoto.includes(CLAVE));
 });
 

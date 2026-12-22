@@ -69,8 +69,9 @@ test("sudo:historial: lo que corrió, lo rechazado y la contraseña mala quedan 
   const s = crearSudoPedidos({
     ahora: () => Date.now(),
     guardia: () => null,
-    comprobar: async () => ({ ok: true }),
-    correr: async (_m, _c, clave) => (clave === "buena-XYZ" ? { codigo: 0, salida: "ok", stderr: "" } : { codigo: 1, salida: "", stderr: "Sorry, try again." }),
+    archivos: async () => ({ archivos: [] }),
+    comprobar: async (_m, clave) => (clave === "buena-XYZ" ? { ok: true } : { ok: false, motivo: "mal", quedan: 1, minutos: 15 }),
+    correr: async () => ({ codigo: 0, salida: "ok", stderr: "" }),
     auditar: auditorEnDisco(),
     maquinas: { local: {} },
   });

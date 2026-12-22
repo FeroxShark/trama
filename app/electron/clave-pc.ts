@@ -14,6 +14,8 @@
 // cerrado anota DOS fallos (el de la contraseña y el del segundo intento que se queda sin leer nada; medido con sudo 1.9.16 en un
 // contenedor), así que dos errores desde el celular bloqueaban la cuenta. `unix_chkpwd` no anota ninguno. Sin él no se comprueba nada.
 //
+// Una que el 2 dio por buena y sudo no aceptó también cuenta: sudo ya le anotó el fallo a la cuenta.
+//
 // Tope: `MAX_FALLOS` cada `VENTANA_MS`, en disco (reiniciar el motor no lo pone en cero) y anotado ANTES de comprobar; de a un intento.
 // El tiempo se cuenta desde que prendió la máquina (`relojReal`) y no con la hora: adelantarla o atrasarla no regala intentos ni deja el
 // tope trabado. Un fallo de antes de reiniciar la máquina cuenta como hecho al prenderla: no se sabe cuánto pasó, y así nunca vence antes.
@@ -105,6 +107,13 @@ function correr(bin: string, args: string[], entrada: string, topeMs: number, en
 
 export function crearClavePc(d: DepClave) {
   let ocupado = false;
+  /** Los fallos sin contar el intento que se está comprobando, que ya está en disco y todavía no se sabe si es malo. `vuelta` cambia con él. */
+  let sinElDeAhora: number[] | null = null;
+  let vuelta = 0;
+  const enPrueba = (lista: number[] | null) => {
+    sinElDeAhora = lista;
+    vuelta++;
+  };
   const reloj = d.reloj ?? relojReal;
 
   /** Uno de los tres pasos, acá o en `destino`. ssh necesita el entorno de la persona (su agente y su carpeta). */
@@ -141,6 +150,15 @@ export function crearClavePc(d: DepClave) {
     if (!bien) await anotar(guardados).catch(() => {});
     return guardados.filter((x) => ms - x < VENTANA_MS);
   }
+  /** Los que cuentan, vistos desde afuera: con una comprobación andando, los de antes de ella. */
+  async function vigentes(): Promise<number[]> {
+    for (;;) {
+      const antes = vuelta;
+      const { ms } = reloj();
+      const lista = sinElDeAhora?.filter((x) => ms - x < VENTANA_MS) ?? (await fallos());
+      if (antes === vuelta) return lista;
+    }
+  }
   async function anotar(lista: number[]): Promise<void> {
     await mkdir(path.dirname(d.archivo), { recursive: true });
     const tmp = `${d.archivo}.${process.pid}.tmp`;
@@ -152,7 +170,7 @@ export function crearClavePc(d: DepClave) {
   /** ¿Se puede comprobar una contraseña acá? `null` si sí. No gasta intentos ni manda ninguna. */
   async function impedimento(destino?: DestinoClave): Promise<Exclude<ResultadoClave, { ok: true }> | null> {
     if (!destino && (!d.sudo || !d.chkpwd)) return { ok: false, motivo: "sin-sudo" };
-    const lista = await fallos();
+    const lista = await vigentes();
     if (lista.length >= MAX_FALLOS) return { ok: false, motivo: "tope", minutos: faltan(lista) };
     const r = await paso("noPide", "", destino);
     if (r.codigo === 0) return { ok: false, motivo: "sin-clave" };
@@ -167,6 +185,7 @@ export function crearClavePc(d: DepClave) {
     // Una contraseña no lleva saltos ni NUL: con uno, lo que lee cada programa no es lo mismo que se escribió.
     const mala = clave.length > 400 || /[\n\r\0]/.test(clave);
     const antes = await fallos();
+    enPrueba(antes);
     // Se anota antes de probar: si el motor se cae en el medio, ese intento cuenta.
     await anotar([...antes, reloj().ms]);
     const chk = mala ? { codigo: 7 } : await paso("chkpwd", `${clave}\0`, destino);
@@ -176,8 +195,8 @@ export function crearClavePc(d: DepClave) {
       return { ok: false, motivo: "mal", quedan: Math.max(0, MAX_FALLOS - ahora.length), minutos: faltan(ahora) };
     }
     const sudo = chk.codigo === 0 ? await paso("sudo", `${clave}\n`, destino) : null;
-    // La contraseña era buena, o el programa no pudo decir nada: no fue un fallo de la persona.
-    await anotar(antes);
+    // Era buena, o `unix_chkpwd` no pudo decir nada: no fue un fallo. Si llegó a sudo y no la aceptó, queda anotado.
+    if (!sudo || sudo.codigo === 0) await anotar(antes);
     if (sudo?.codigo === 0) return { ok: true };
     return { ok: false, motivo: sudo && sudo.codigo !== null ? "sin-sudo" : "fallo" };
   }
@@ -186,7 +205,7 @@ export function crearClavePc(d: DepClave) {
     impedimento,
     /** Los minutos que faltan si está frenado; `null` si se puede probar una contraseña. No corre ningún programa. */
     async frenado(): Promise<number | null> {
-      const lista = await fallos();
+      const lista = await vigentes();
       return lista.length >= MAX_FALLOS ? faltan(lista) : null;
     },
     /** Comprueba la contraseña, acá o en `destino`. Nunca rechaza ni nombra la contraseña. */
@@ -199,6 +218,7 @@ export function crearClavePc(d: DepClave) {
         // No se pudo anotar el intento (disco lleno, permisos): sin cuenta no hay tope, así que no se comprueba.
         return { ok: false, motivo: "fallo" };
       } finally {
+        enPrueba(null);
         ocupado = false;
       }
     },

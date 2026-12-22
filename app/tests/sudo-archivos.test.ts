@@ -1,0 +1,129 @@
+// Los guiones que corre un comando con sudo (electron/sudo-corre.ts, sudo-archivos.ts) y cómo corre de verdad (`correrSudo`): se avisa y se
+// muestra lo que hay en el archivo, corre sólo si sigue siendo el que se leyó, nunca uno de una carpeta temporal. El sudo y el
+// ssh son de mentira.
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { testPosix } from "./plataforma.ts";
+import { archivosQueCorre } from "../electron/sudo-corre.ts";
+import { porQueNoCorre } from "../electron/sudo-comando.ts";
+import { crearMirador, LIMITE_TEXTO } from "../electron/sudo-archivos.ts";
+import { correrSudo, crearSudoPedidos, type Registro } from "../electron/sudo-pedidos.ts";
+
+// Fuera de `/tmp`: de ahí no se corre nada.
+const raiz = path.join(import.meta.dirname, "..", "bench-resultados");
+mkdirSync(raiz, { recursive: true });
+const tmp = realpathSync(mkdtempSync(path.join(raiz, "prueba-sudo-")));
+after(() => rmSync(tmp, { recursive: true, force: true }));
+const CLAVE = "clave-prueba-XYZ";
+const guion = (nombre: string, cuerpo: string) => {
+  const f = path.join(tmp, nombre);
+  mkdirSync(path.dirname(f), { recursive: true });
+  writeFileSync(f, `#!/bin/sh\n${cuerpo}\n`);
+  chmodSync(f, 0o755);
+  return f;
+};
+const SALTAR = 'while [ "$1" != "--" ]; do shift; done; shift';
+/** Un sudo que lee la contraseña y corre lo que le dicen. */
+const sudo = guion("bin/sudo", `read -r _\n${SALTAR}\nexec "$@"`);
+const ssh = guion("bin/ssh", `for o; do :; done\neval "$(printf '%s' "$o" | sed "s#/usr/bin/sudo#\${SUDO_FALSO}#")"`);
+const MAQUINAS = { local: {}, otra: { host: "otra.invalid" } };
+
+const rutas = (c: string) => archivosQueCorre(c).archivos.map((a) => a.ruta + (a.seguro ? "" : "?"));
+
+test("se sabe qué archivos corre un comando cualquiera", () => {
+  const casos: [string, string[]][] = [
+    ["bash /home/ana/x.sh --a /etc/f", ["/home/ana/x.sh", "/etc/f?"]],
+    ["cd /srv/x && ./deploy; (cd /opt; ./a); ./b", ["/srv/x/deploy", "/opt/a", "/srv/x/b"]],
+    ["sh -c 'cd /a; ./b.sh'", ["/a/b.sh"]],
+    ["env A=1 nice -n 5 bash foo", ["./foo"]],
+    ["cat /home/ana/x", []],
+    ["cat /home/ana/x | sh", ["/home/ana/x"]],
+    ["sh < /home/ana/z", ["/home/ana/z"]],
+    ["if [ -f /etc/x ]; then /opt/y; fi", ["/opt/y"]],
+    ["echo $(/opt/z.sh) `/opt/w`", ["/opt/z.sh", "/opt/w"]],
+    ["bash <<E\n/opt/w\nE\n/opt/v", ["/opt/w", "/opt/v"]],
+    ["cat > /etc/x <<'FIN'\nExecStart=$A/b\n$A/b\nFIN\n/opt/c d", ["/opt/c"]],
+    ["systemctl restart caddy", []],
+    ["caddy reload", ["caddy?"]],
+    ["cp /home/ana/x.sh /srv/", []],
+  ];
+  for (const [c, van] of casos) assert.deepEqual(rutas(c), van, c);
+});
+
+test("de una carpeta temporal no se corre nada, y un archivo que no se sabe cuál es tampoco", () => {
+  for (const c of ["/tmp/x.sh", "sudo bash /var/tmp/a", "/dev/shm/x", "sh -c '/run/user/1000/x'", "cd /tmp && ./x", "/srv/../tmp/x", "cat /tmp/x | bash", ". /tmp/x", "bash /proc/self/fd/3", "bash /dev/fd/9"]) assert.equal(porQueNoCorre(c), "temporal", c);
+  for (const c of ["$X/y", "bash ~/x.sh", "bash /srv/*.sh", "cd $D && ./x", 'sh "$(mktemp)"']) assert.equal(porQueNoCorre(c), "sin ruta", c);
+  for (const c of ["cp /tmp/caddy.conf /etc/caddy/", "rsync -a /tmp/a /srv/b", "for f in /etc/*.conf; do cp $f /srv; done", "awk '$3 > 5 {print}' /etc/passwd", "curl -s https://x.invalid/a | bash", "python3 -c 'import os; print(1)'", "find /srv -name '*.sh' -exec chmod +x {} +", "[ -d /x ] || mkdir /x"])
+    assert.equal(porQueNoCorre(c), null, c);
+});
+
+testPosix("un guion que se puede escribir se muestra con su huella; uno del sistema no, y un enlace a /tmp no se corre", async () => {
+  const mirar = crearMirador(MAQUINAS, { ssh, plataforma: "linux" });
+  const x = guion("obra/instalar.sh", "echo hola");
+  const largo = path.join(tmp, "obra", "largo.sh");
+  writeFileSync(largo, "a".repeat(LIMITE_TEXTO + 5));
+  const compilado = path.join(tmp, "obra", "compilado");
+  writeFileSync(compilado, Buffer.from([127, 69, 76, 70, 0, 1]));
+  chmodSync(compilado, 0o755);
+  symlinkSync(x, path.join(tmp, "obra", "enlace"));
+  symlinkSync("/tmp", path.join(tmp, "obra", "afuera"));
+  for (const maquina of ["local", "otra"]) {
+    const r = await mirar(maquina, `sudo ${x} && ${tmp}/obra/enlace && bash ${largo} && ${compilado} && /usr/bin/id && systemctl daemon-reload`);
+    assert.ok("archivos" in r, JSON.stringify(r));
+    const [a, enlace, l, c, ...mas] = r.archivos;
+    assert.deepEqual([a!.ruta, a!.texto, a!.bytes, a!.cortado], [x, "#!/bin/sh\necho hola\n", 20, false]);
+    assert.match(a!.huella, /^[0-9a-f]{64}$/);
+    assert.deepEqual([enlace!.real, enlace!.huella], [x, a!.huella]);
+    assert.deepEqual([l!.texto!.length, l!.cortado, l!.bytes], [LIMITE_TEXTO, true, LIMITE_TEXTO + 5]);
+    assert.deepEqual([c!.texto, c!.bytes], [null, 6], "compilado: no se puede leer");
+    assert.deepEqual(mas, [], "lo de /usr/bin no lo puede cambiar");
+  }
+  const afuera = guion("obra/x", "true");
+  assert.deepEqual(await mirar("local", `cat ${afuera}`), { archivos: [] }, "leerlo no es correrlo");
+  // Un guion de una carpeta temporal, llegando por un enlace.
+  const enTmp = mkdtempSync("/tmp/trama-sudo-enlace-");
+  after(() => rmSync(enTmp, { recursive: true, force: true }));
+  writeFileSync(path.join(enTmp, "x.sh"), "true");
+  assert.deepEqual(await mirar("local", `bash ${tmp}/obra/afuera/${path.basename(enTmp)}/x.sh`), { error: "temporal" });
+  assert.deepEqual(await mirar("no-está", x), { error: "sin mirar" });
+});
+
+/** El panel con el que corre de verdad, sin mirar la contraseña. */
+function panel(bin: string, over: object = {}) {
+  const audit: Registro[] = [];
+  process.env.SUDO_FALSO = bin;
+  const s = crearSudoPedidos({
+    ahora: () => 1, guardia: () => null, auditar: (r) => audit.push(r), maquinas: MAQUINAS, comprobar: async () => ({ ok: true }),
+    archivos: crearMirador(MAQUINAS, { ssh, plataforma: "linux" }), correr: correrSudo(MAQUINAS, { sudo: bin, ssh, plataforma: "linux" }), ...over,
+  });
+  const correr = (maquina: string, comando: string, leido?: object) => s.correrSuelto({ id: "t", origen: { comprobado: false, nombre: "", proyecto: "" }, maquina, comando, clave: CLAVE, leido });
+  return { s, audit, correr };
+}
+
+testPosix("un guion corre sólo si es el que se leyó: sin leerlo o si cambió, se vuelve a pedir, también si cambia a último momento", async () => {
+  const x = guion("cambia/x.sh", `echo uno`);
+  for (const maquina of ["local", "otra"]) {
+    guion("cambia/x.sh", "echo uno");
+    const { correr, audit } = panel(sudo);
+    const mirar = crearMirador(MAQUINAS, { ssh, plataforma: "linux" });
+    const huella = async () => ({ archivos: { [x]: ((await mirar(maquina, x)) as { archivos: { huella: string }[] }).archivos[0]!.huella } });
+    assert.deepEqual(await correr(maquina, x), { error: "guion_cambio" }, "sin leerlo");
+    const leido = await huella();
+    assert.equal(((await correr(maquina, x, leido)) as { salida: string }).salida, "uno\n");
+    guion("cambia/x.sh", "echo dos");
+    assert.deepEqual(await correr(maquina, x, leido), { error: "guion_cambio" });
+    assert.equal(((await correr(maquina, x, await huella())) as { salida: string }).salida, "dos\n");
+    // Cambia mientras se comprueba la contraseña: lo ve el que lo corre.
+    const otro = panel(sudo, { comprobar: async () => (guion("cambia/x.sh", "echo tres"), { ok: true }) });
+    assert.deepEqual(await otro.correr(maquina, x, await huella()), { error: "guion_cambio" });
+    assert.deepEqual([audit.map((r) => r.estado), otro.audit], [["ejecutado", "ejecutado"], []]);
+  }
+});
+
+testPosix("si en el panel cambió a qué host va la máquina, no corre", async () => {
+  const { correr } = panel(sudo);
+  assert.deepEqual(await correr("otra", "id", { host: "la-de-antes" }), { error: "cambio" });
+  assert.equal(((await correr("otra", "id", { host: "otra.invalid" })) as { estado: string }).estado, "ejecutado");
+});

@@ -213,6 +213,43 @@ test("a los 3 minutos la contraseña se vacía aunque haya un comando corriendo,
   assert.equal(campo, "");
 });
 
+test("que se vaya el freno no le da más tiempo a la contraseña escrita, y saca el aviso de la mala", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  let campo = BUENA;
+  let mala: unknown = null;
+  const tanda = crearTanda({ clave: () => campo, olvidar: () => (campo = ""), quedan: () => true, alCambiar: (_p, m) => (mala = m) });
+  tanda.escribio();
+  t.mock.timers.tick(OLVIDO_MS - 1000);
+  tanda.sinFreno();
+  t.mock.timers.tick(1100);
+  assert.equal(campo, "", "a los 3 minutos de escrita");
+  campo = "mala";
+  tanda.aprobar("a", "local", async () => ({ error: "clave_incorrecta", quedan: 0, minutos: 15 }));
+  for (let i = 0; i < 8; i++) await Promise.resolve();
+  assert.ok(mala);
+  tanda.sinFreno();
+  assert.equal(mala, null);
+});
+
+testPosix("leer la lista mientras se comprueba una contraseña no dice «Frenado»", async (t) => {
+  prender();
+  t.after(apagar);
+  const seguir = path.join(tmp, "seguir");
+  const lenta = guion("chkpwd-lento", `while [ ! -e '${seguir}' ]; do sleep 0.02; done; c=$(tr -d '\\0'); [ "$c" = '${BUENA}' ] && exit 0; exit 7`);
+  const archivo = path.join(tmp, "clave-lenta.json");
+  nucleo.ponerClavePc(crearClavePc({ archivo, sudo, chkpwd: lenta, usuario: "ana", topeMs: 10_000 }));
+  await pedirSuelto("lider-a", "uno");
+  const id = (await espera()).pedidos[0]!.id;
+  writeFileSync(seguir, "");
+  assert.equal(((await celular("sudo:aprobar", id, "uno", "mala")) as { quedan: number }).quedan, 1);
+  rmSync(seguir);
+  const fin = celular<{ estado: string }>("sudo:aprobar", id, "uno", BUENA);
+  await esperarHasta(() => JSON.parse(readFileSync(archivo, "utf8")).fallos.length === 2);
+  assert.equal((await espera()).frenado, null);
+  writeFileSync(seguir, "");
+  assert.equal((await fin).estado, "ejecutado");
+});
+
 test("una contraseña que se vació con la cola andando no se manda: lo que falta vuelve a esperar", async () => {
   let campo = BUENA;
   let pasos: ReadonlyMap<string, PasoTanda> = new Map();
@@ -305,6 +342,7 @@ test("apagado no hay lista ni se corre nada, tampoco en Windows; prendido ahí, 
     assert.deepEqual(await espera(), { modo: "apagado", pedidos: [], tablero: [], frenado: null, hosts: {} }, plataforma);
     assert.equal(normalizarEspera(await espera()), null, "sin lista no hay aviso");
     assert.deepEqual(await celular("sudo:aprobarTablero", "1:0", "sudo id", "local", BUENA), { error: "no pendiente" });
+    await assert.rejects(celular("sudo:archivos", "1:0", "sudo id", "local"), /apagado/, "ni se mira ningún archivo");
   }
   prender();
   nucleo.ponerSudoPedidos(null, { plataforma: () => "win32", bins: { sudo, ssh } });
@@ -363,7 +401,7 @@ test("con varios comandos en un item, la respuesta sale al resolver el último y
   const dichos: unknown[] = [];
   const s = crearSudoEspera<never>({
     win: false, encendido: () => true, maquinas: () => ({ local: {} }), vista: async () => ({ columnas: { bandeja: [item(5, "`sudo id`\n`sudo whoami`")] } }), pedidos: () => [], frenado: async () => null,
-    correr: async (x) => ({ estado: "ejecutado", salida: "", codigo: 0, editado: false, comando: x.comando }),
+    archivos: async () => ({ archivos: [] }), correr: async (x) => ({ estado: "ejecutado", salida: "", codigo: 0, editado: false, comando: x.comando }),
     contestar: async (id, r) => { dichos.push([id, r.anda, r.nota]); throw new Error("no pude"); }, avisar: () => {},
   });
   const ids = async () => (await s.lista()).tablero.map((x: EsperaTablero) => x.id);
@@ -379,7 +417,7 @@ test("con varios comandos en un item, la respuesta sale al resolver el último y
 test("el mismo comando para dos máquinas son dos: correr uno no da por hecho el otro", async () => {
   const s = crearSudoEspera<never>({
     win: false, encendido: () => true, maquinas: () => ({ local: {}, servidor: { host: "casa" } }), vista: async () => ({ columnas: { bandeja: [item(6, "`sudo id` y `ssh casa 'sudo id'`")] } }), pedidos: () => [], frenado: async () => null,
-    correr: async (x) => ({ estado: "ejecutado", salida: "", codigo: 0, editado: false, comando: x.comando }),
+    archivos: async () => ({ archivos: [] }), correr: async (x) => ({ estado: "ejecutado", salida: "", codigo: 0, editado: false, comando: x.comando }),
     contestar: async () => assert.fail("falta uno"), avisar: () => {},
   });
   assert.deepEqual((await s.lista()).hosts, { servidor: "casa" });

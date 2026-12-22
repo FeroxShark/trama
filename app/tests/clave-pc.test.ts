@@ -10,6 +10,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { esperarHasta } from "./esperar.ts";
 import { crearClavePc, programasDeClave, relojReal, VENTANA_MS, type Instante } from "../electron/clave-pc.ts";
 
 registerHooks({
@@ -32,7 +33,7 @@ for (const k of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STAT
 const BUENA = "la-buena-ñ 1";
 let n = 0;
 /** Una máquina de mentira: `visto` junta cada llamada con sus argumentos, su entorno y si trajo la contraseña por stdin. */
-function maquina(o: { sinClave?: boolean; sinPermiso?: boolean; /** Lo que dice `sudo -n` y con qué código sale. */ dice?: string; codigo?: number; /** El reloj de verdad y no el de mentira. */ relojDeVerdad?: boolean } = {}) {
+function maquina(o: { sinClave?: boolean; sinPermiso?: boolean; /** Un archivo sin el que `unix_chkpwd` no contesta. */ espera?: string; /** Lo que dice `sudo -n` y con qué código sale. */ dice?: string; codigo?: number; /** El reloj de verdad y no el de mentira. */ relojDeVerdad?: boolean } = {}) {
   const d = path.join(tmp, `m${++n}`);
   mkdirSync(d);
   const visto = path.join(d, "visto");
@@ -45,7 +46,7 @@ function maquina(o: { sinClave?: boolean; sinPermiso?: boolean; /** Lo que dice 
   };
   const sudo = guion("sudo", `case "$*" in *-n*) ${o.sinClave ? "exit 0" : `echo '${o.dice ?? "sudo: a password is required"}' >&2; exit ${o.codigo ?? 1}`};; esac
 read -r c; [ "$c" = '${BUENA}' ] || { echo MALA-EN-SUDO >> '${visto}'; exit 1; }\nexit ${o.sinPermiso ? 1 : 0}`);
-  const chkpwd = guion("chkpwd", `c=$(tr -d '\\0'); [ "$c" = '${BUENA}' ] && exit 0; exit 7`);
+  const chkpwd = guion("chkpwd", `${o.espera ? `while [ ! -e '${o.espera}' ]; do sleep 0.02; done; ` : ""}c=$(tr -d '\\0'); [ "$c" = '${BUENA}' ] && exit 0; exit 7`);
   let ahora: Instante = { arranque: "uno", ms: 3_600_000 };
   const archivo = path.join(d, "estado", "clave.json");
   const nueva = () => crearClavePc({ archivo, sudo, chkpwd, usuario: "ana", ...(o.relojDeVerdad ? {} : { reloj: () => ahora }), topeMs: 10_000 });
@@ -149,6 +150,33 @@ test("de a un intento; sin contraseña en sudo, sin permiso, en Windows o sin lo
   assert.deepEqual(programasDeClave("win32"), { sudo: null, chkpwd: null });
   const sin = crearClavePc({ archivo: path.join(tmp, "x.json"), sudo: null, chkpwd: null, usuario: "ana", topeMs: 1000 });
   assert.deepEqual(await sin.comprobar(BUENA), { ok: false, motivo: "sin-sudo" });
+});
+
+test("si unix_chkpwd la acepta y sudo no, el intento se cuenta: a los dos se frena, aunque sea la buena", async () => {
+  const m = maquina({ dice: "otra forma", sinPermiso: true });
+  assert.equal(await motivo(m.nueva().comprobar(BUENA)), "sin-sudo");
+  assert.equal(m.guardado().fallos.length, 1);
+  assert.equal(await motivo(m.nueva().comprobar(BUENA)), "sin-sudo");
+  const antes = m.visto().length;
+  assert.deepEqual(await m.nueva().comprobar(BUENA), { ok: false, motivo: "tope", minutos: 15 });
+  assert.equal(m.visto().length, antes, "sudo no vuelve a verla");
+});
+
+test("con una mala anotada, mirar si está frenado durante una comprobación no dice que sí; el intento está en disco igual", async () => {
+  const espera = path.join(tmp, "seguir");
+  const m = maquina({ espera });
+  writeFileSync(espera, "");
+  const c = m.nueva();
+  assert.equal(await motivo(c.comprobar("mala")), "mal");
+  rmSync(espera);
+  const fin = c.comprobar(BUENA);
+  await esperarHasta(() => m.guardado().fallos.length === 2);
+  assert.deepEqual([await c.frenado(), await c.impedimento()], [null, null]);
+  writeFileSync(espera, "");
+  assert.deepEqual(await fin, { ok: true });
+  assert.deepEqual([await c.frenado(), m.guardado().fallos.length], [null, 1]);
+  assert.equal(await motivo(c.comprobar("mala")), "mal");
+  assert.equal(await c.frenado(), 15, "recién con dos malas de verdad");
 });
 
 test("trama:actualizar por la tailnet: sin la contraseña buena no llega a instalar; la página vieja recibe un motivo; la PC, igual que siempre", async () => {

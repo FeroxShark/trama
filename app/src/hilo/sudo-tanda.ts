@@ -128,6 +128,12 @@ export function crearTanda(d: DepTanda) {
       avisar();
     },
     mirar,
+    /** Se fue el freno por contraseñas malas: el aviso ya no corre. Lo escrito sigue venciendo cuando vencía. */
+    sinFreno() {
+      if (!claveMala) return;
+      claveMala = null;
+      avisar();
+    },
     /** ¿Hay algo corriendo o en la cola? */
     ocupada: () => corriendo || cola.length > 0,
     /** Fin de la tanda: la contraseña se olvida y lo que no empezó no corre. */

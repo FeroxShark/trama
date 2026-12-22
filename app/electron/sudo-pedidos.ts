@@ -9,7 +9,8 @@
 // los tres la cuenta queda bloqueada. El tope es el mismo de actualizar desde el celular.
 //
 // Todo corre adentro de un solo sudo (sudo-comando.ts): el programa ve el `SUDO_USER` de la persona, y el comando que no se puede dejar así,
-// o que no se lee como es (caracteres invisibles), no se corre.
+// o que no se lee como es (caracteres invisibles), no se corre. Lo que corre como root no puede leer la contraseña (la entrada es `/dev/null` y
+// lo que sudo no haya leído se tira antes), usa el PATH del sistema y, si es un guion, es el que se leyó (sudo-archivos.ts).
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
@@ -20,7 +21,8 @@ import { resolverMotor } from "./cli/pa/entorno.ts";
 import { recursosDe } from "./comandos-instalar.ts";
 import { configTrama } from "./rutas.ts";
 import type { ResultadoClave } from "./clave-pc.ts";
-import { porQueNoCorre, sinSudo } from "./sudo-comando.ts";
+import { cambioAlguno, leidoDe, type Leido, type Mirador, type VistaArchivos } from "./sudo-archivos.ts";
+import { porQueNoCorre, sinSudo, type NoCorre } from "./sudo-comando.ts";
 import { cerrarAuditoria, rutaAuditoria } from "./sudo-historial.ts";
 
 export type Maquina = { host?: string };
@@ -32,9 +34,10 @@ const maquinaDe = (f: FuenteMaquinas, nombre: string): Maquina | null => {
   return Object.hasOwn(m, nombre) ? m[nombre]! : null;
 };
 
-/** Lo que devuelve el ejecutor (un sudo que terminó, o que no se pudo lanzar: `error`). */
+/** Lo que devuelve el ejecutor: un comando que corrió, o por qué no llegó a correr (`error`). */
 export type Salida = { codigo: number; salida: string; stderr: string; error?: string };
-export type Ejecutor = (maquina: string, comando: string, clave: string) => Promise<Salida>;
+/** `huellas`: los guiones que corre (ruta → sha256). Si alguno cambió, no corre. */
+export type Ejecutor = (maquina: string, comando: string, clave: string, huellas?: Record<string, string>) => Promise<Salida>;
 /** La guardia: el motivo si bloquea, `null` si el comando pasa. */
 export type Guardia = (comando: string) => Promise<string | null> | string | null;
 /**
@@ -66,11 +69,12 @@ export function errorDeClave(r: ResultadoClave): ErrorClave | null {
   return { error: `clave_${r.motivo}` };
 }
 
-export type PedidoSudoVista = { id: string; lider: string; maquina: string; comando: string; motivo: string; creado: number; vence: number; origen: OrigenSudo; error?: string };
+/** `host`: a dónde va la máquina, si no es ésta. */
+export type PedidoSudoVista = { id: string; lider: string; maquina: string; host?: string; comando: string; motivo: string; creado: number; vence: number; origen: OrigenSudo; error?: string };
 
 type Pendiente = PedidoSudoVista & { comandoPedido: string; resolver: (r: ResultadoSudo) => void; timer: ReturnType<typeof setTimeout>; enCurso: boolean };
 
-/** Frases con las que sudo -S avisa de clave mal (en stderr, con código distinto de 0). */
+/** Frases con las que sudo -S avisa de clave mal. Valen sólo si el comando no llegó a correr: después, lo que diga lo escribió él. */
 const CLAVE_MAL = /incorrect password|Sorry, try again|no password was provided/i;
 
 /** Comillas POSIX seguras para pasar un comando a `sh -c` en el otro lado de ssh. */
@@ -107,10 +111,19 @@ const LIMITE_SEG_DEFAULT = 900;
 const LIMITE_SALIDA_DEFAULT = 1_000_000;
 const MARCA_CORTE = "\n[salida cortada]";
 
+/** El PATH de lo que corre como root: el del sistema, sin nada que la persona pueda escribir. */
+export const PATH_ROOT = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 /**
- * El ejecutor real. `local`: `sudo -S -k -p "" -- timeout -k 5 <seg> sh -c <comando>` con LC_ALL=C; otra máquina: lo mismo por ssh con
- * BatchMode y el comando remoto empieza con `LC_ALL=C LANG=C /usr/bin/sudo`. La clave va sólo por stdin (+ salto de línea) y se cierra
- * stdin. `timeout` corta desde adentro de sudo (un proceso sin root no mata a sudo). Cada salida guarda hasta `limiteSalida` caracteres.
+ * Lo primero que corre como root: `sh -c ADENTRO sh <segundos> <marca> [<guion> <huella>]… <comando>`. Tira lo que sudo no leyó de la entrada
+ * (la contraseña, si no la pidió), mira que cada guion sea el que se leyó, avisa por stderr si el comando corre (`<marca>:corre`) o no
+ * (`<marca>:cambio`) y lo corre con la entrada en `/dev/null`. `timeout` corta desde adentro de sudo: un proceso sin root no lo mata.
+ */
+const ADENTRO = `PATH=${PATH_ROOT}; export PATH; /usr/bin/cat >/dev/null; exec </dev/null; s=$1; m=$2; shift 2; while [ $# -gt 1 ]; do [ "$(/usr/bin/sha256sum <"$1" | /usr/bin/cut -c1-64)" = "$2" ] || { echo "$m:cambio" >&2; exit 97; }; shift 2; done; echo "$m:corre" >&2; exec /usr/bin/timeout -k 5 "$s" /bin/sh -c "$1"`;
+
+/**
+ * El ejecutor real. `local`: `sudo -S -k -p "" -- /bin/sh -c ADENTRO …` con un entorno mínimo; otra máquina: lo mismo por ssh con BatchMode, y
+ * el comando remoto empieza con `LC_ALL=C LANG=C /usr/bin/sudo`. La clave va sólo por stdin (+ salto de línea) y se cierra stdin. Cada
+ * salida guarda hasta `limiteSalida` caracteres.
  * Del comando se saca el `sudo` de cada tramo (`sinSudo`) y corre en la carpeta personal (`CARPETA_SUDO`), acá y donde deja ssh.
  * En Windows no hay `local` (no se ejecuta sudo ahí).
  */
@@ -119,7 +132,7 @@ export function correrSudo(maquinas: FuenteMaquinas, bins: { sudo?: string; ssh?
   const porDefecto = binariosPorDefecto(plat);
   const seg = bins.limiteSeg ?? LIMITE_SEG_DEFAULT;
   const tope = bins.limiteSalida ?? LIMITE_SALIDA_DEFAULT;
-  return (maquina, comando, clave) => {
+  return (maquina, comando, clave, huellas = {}) => {
     const m = maquinaDe(maquinas, maquina);
     if (!m) return Promise.resolve({ codigo: -1, salida: "", stderr: "", error: "maquina desconocida" });
     if (!m.host && plat === "win32") return Promise.resolve({ codigo: -1, salida: "", stderr: "", error: "no disponible" });
@@ -127,9 +140,13 @@ export function correrSudo(maquinas: FuenteMaquinas, bins: { sudo?: string; ssh?
     const raiz = sinSudo(comando);
     const no = porQueNoCorre(comando);
     if (raiz === null || no) return Promise.resolve({ codigo: -1, salida: "", stderr: "", error: no ?? "sudo adentro" });
+    const marca = `trama-${randomUUID()}`;
+    const deSudo = ["-S", "-k", "-p", "", "--", "/bin/sh", "-c", ADENTRO, "sh", String(seg), marca, ...Object.entries(huellas).flat(), raiz];
+    // Lo justo del entorno: sin `env_reset`, sudo le pasa al comando el que recibe.
+    const suyo = Object.fromEntries(["HOME", "USER", "LOGNAME"].flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : [])));
     const [bin, args, env] = m.host
-      ? [bins.ssh ?? porDefecto.ssh, ["-T", "-o", "BatchMode=yes", m.host, `LC_ALL=C LANG=C /usr/bin/sudo -S -k -p "" -- timeout -k 5 ${seg} sh -c ${citado(raiz)}`], undefined]
-      : [bins.sudo ?? porDefecto.sudo, ["-S", "-k", "-p", "", "--", "timeout", "-k", "5", String(seg), "sh", "-c", raiz], { ...process.env, LC_ALL: "C", LANG: "C" }];
+      ? [bins.ssh ?? porDefecto.ssh, ["-T", "-o", "BatchMode=yes", m.host, `LC_ALL=C LANG=C /usr/bin/sudo ${deSudo.map(citado).join(" ")}`], undefined]
+      : [bins.sudo ?? porDefecto.sudo, deSudo, { ...suyo, PATH: PATH_ROOT, LC_ALL: "C", LANG: "C" }];
     return new Promise<Salida>((resolver) => {
       let salida = "";
       let stderr = "";
@@ -151,7 +168,15 @@ export function correrSudo(maquinas: FuenteMaquinas, bins: { sudo?: string; ssh?
       p.stdout.setEncoding("utf8").on("data", (d: string) => (salida = añadir(salida, d)));
       p.stderr.setEncoding("utf8").on("data", (d: string) => (stderr = añadir(stderr, d)));
       p.on("error", (e) => fin({ codigo: -1, salida: salidaFinal(), stderr: e.message }));
-      p.on("close", (codigo) => fin({ codigo: codigo ?? -1, salida: salidaFinal(), stderr }));
+      p.on("close", (c) => {
+        const codigo = c ?? -1;
+        // La primera marca es la de `ADENTRO`: lo que escriba el comando viene después.
+        const dice = new RegExp(`${marca}:(corre|cambio)\\n`).exec(stderr)?.[1];
+        const deEllos = stderr.replace(`${marca}:${dice}\n`, "");
+        if (dice === "cambio") fin({ codigo, salida: "", stderr: "", error: "guion_cambio" });
+        else if (dice === "corre" || codigo === 0) fin({ codigo, salida: salidaFinal(), stderr: deEllos });
+        else fin({ codigo, salida: "", stderr: deEllos, error: CLAVE_MAL.test(deEllos) ? "clave_incorrecta" : "no llegó a correr" });
+      });
       p.stdin.on("error", () => {});
       p.stdin.end(clave + "\n");
       clave = "";
@@ -233,6 +258,8 @@ export type DepSudo = {
   correr: Ejecutor;
   auditar: (r: Registro) => void;
   guardia: Guardia;
+  /** Los guiones que corre un comando en esa máquina. */
+  archivos: Mirador;
   /** Comprueba la contraseña en esa máquina antes de llamar a sudo. */
   comprobar: (maquina: string, clave: string) => Promise<ResultadoClave>;
   maquinas: FuenteMaquinas;
@@ -243,14 +270,18 @@ export type DepSudo = {
 export const MAX_PENDIENTES = 5;
 
 /** Lo que se le contesta al líder: lo puede escribir de nuevo. */
-const SUDO_ADENTRO = "el comando ya corre entero como root: mandalo sin `sudo` adentro (ni con opciones, ni entre comillas)";
+const SE_DEVUELVE: Partial<Record<NoCorre, string>> = {
+  "sudo adentro": "el comando ya corre entero como root: mandalo sin `sudo` adentro (ni con opciones, ni entre comillas)",
+  "sin ruta": "no se puede saber qué archivo corre: escribí su ruta entera, sin variables, comodines ni `~` (como root es otra carpeta)",
+};
 
 export function crearSudoPedidos(d: DepSudo) {
   const venceMs = d.venceMs ?? 10 * 60_000;
   const pendientes_ = new Map<string, Pendiente>();
   const oyentes = new Set<(v: PedidoSudoVista[]) => void>();
 
-  const vista = (p: Pendiente): PedidoSudoVista => ({ id: p.id, lider: p.lider, maquina: p.maquina, comando: p.comando, motivo: p.motivo, creado: p.creado, vence: p.vence, origen: p.origen, ...(p.error ? { error: p.error } : {}) });
+  const hostDe = (maquina: string) => maquinaDe(d.maquinas, maquina)?.host;
+  const vista = (p: Pendiente): PedidoSudoVista => ({ id: p.id, lider: p.lider, maquina: p.maquina, ...(hostDe(p.maquina) ? { host: hostDe(p.maquina) } : {}), comando: p.comando, motivo: p.motivo, creado: p.creado, vence: p.vence, origen: p.origen, ...(p.error ? { error: p.error } : {}) });
   const avisar = () => {
     const v = pendientes();
     for (const cb of oyentes) cb(v);
@@ -270,6 +301,14 @@ export function crearSudoPedidos(d: DepSudo) {
     cerrar(p, { estado: "vencido" }, "vencido");
   };
 
+  /** Que lo que va a correr sea lo que se leyó: el mismo host y los mismos guiones. Da sus huellas, o por qué no corre. */
+  async function revisar(maquina: string, comando: string, leido: Leido): Promise<{ huellas: Record<string, string> } | { error: string }> {
+    if (leido.host !== undefined && leido.host !== (hostDe(maquina) ?? "")) return { error: "cambio" };
+    const v = await d.archivos(maquina, comando);
+    if ("error" in v) return v;
+    return cambioAlguno(v.archivos, leido) ? { error: "guion_cambio" } : { huellas: Object.fromEntries(v.archivos.map((a) => [a.ruta, a.huella])) };
+  }
+
   function pendientes(): PedidoSudoVista[] {
     return [...pendientes_.values()].map(vista);
   }
@@ -278,8 +317,10 @@ export function crearSudoPedidos(d: DepSudo) {
     /** Un líder pide correr `comando` con sudo en `maquina`. Resuelve cuando el pedido termina (una sola vez). */
     pedir(p: { lider: string; comando: string; motivo: string; maquina: string; origen?: OrigenSudo }): Promise<ResultadoSudo> {
       return (async (): Promise<ResultadoSudo> => {
-        // Uno con caracteres invisibles entra igual: la persona lo ve con ellos escapados y sólo lo puede rechazar.
-        if (porQueNoCorre(p.comando) === "sudo adentro") return { estado: "error", motivo: SUDO_ADENTRO };
+        // Uno con caracteres invisibles, o que corre algo de una carpeta temporal, entra igual: la persona lo ve y no lo puede aprobar.
+        const no = porQueNoCorre(p.comando);
+        const devuelto = no && SE_DEVUELVE[no];
+        if (devuelto) return { estado: "error", motivo: devuelto };
         let motivoBloqueo: string | null;
         try {
           motivoBloqueo = await d.guardia(p.comando);
@@ -314,8 +355,14 @@ export function crearSudoPedidos(d: DepSudo) {
 
     pendientes,
 
-    /** La persona aprueba (con el comando como lo dejó, o editado) y pone su clave. Un error con clave mal deja el pedido pendiente. */
-    async aprobar(id: string, comandoFinal: string, clave: string): Promise<ResultadoAprobar> {
+    /** Los guiones que corre ese pedido, con el comando como lo dejó la persona. */
+    async archivos(id: string, comando: string): Promise<VistaArchivos | null> {
+      const p = pendientes_.get(id);
+      return p ? d.archivos(p.maquina, comando) : null;
+    },
+
+    /** La persona aprueba (con el comando como lo dejó, o editado) lo que leyó (`leido`) y pone su clave. Un error con clave mal deja el pedido pendiente. */
+    async aprobar(id: string, comandoFinal: string, clave: string, leido?: unknown): Promise<ResultadoAprobar> {
       const p = pendientes_.get(id);
       if (!p) return { error: "no pendiente" };
       if (p.enCurso) return { error: "en curso" };
@@ -354,6 +401,13 @@ export function crearSudoPedidos(d: DepSudo) {
       p.error = undefined;
       let r: Salida;
       try {
+        const visto = await revisar(p.maquina, final, leidoDe(leido));
+        if ("error" in visto) {
+          clave = "";
+          soltar();
+          avisar();
+          return visto;
+        }
         const mal = errorDeClave(await d.comprobar(p.maquina, clave));
         if (mal) {
           clave = "";
@@ -366,26 +420,19 @@ export function crearSudoPedidos(d: DepSudo) {
           avisar();
           return mal;
         }
-        r = await d.correr(p.maquina, final, clave);
+        r = await d.correr(p.maquina, final, clave, visto.huellas);
       } catch {
         clave = "";
         return noLanzo();
       }
       clave = "";
       if (r.error) {
-        // No se llegó a correr (Windows sin `local`, o un lanzamiento que falló): el pedido sigue pendiente.
+        // No llegó a correr (sudo no lo dejó, cambió un guion, Windows sin `local`): el pedido sigue pendiente, sin reintento automático.
         p.error = r.error;
+        if (r.error === "clave_incorrecta") auditar(p, "clave_incorrecta", final, r.codigo);
         soltar();
         avisar();
         return { error: r.error };
-      }
-      if (r.codigo !== 0 && CLAVE_MAL.test(r.stderr)) {
-        p.error = "clave_incorrecta";
-        auditar(p, "clave_incorrecta", final, r.codigo);
-        // Sin reintento automático. Si el plazo venció mientras corría el intento, se cierra ahora.
-        soltar();
-        avisar();
-        return { error: "clave_incorrecta" };
       }
       // La salida que ve el líder: stdout y, si hay, stderr (si no, un comando que falla no explica por qué).
       const salida = r.stderr ? `${r.salida}\n${r.stderr}` : r.salida;
@@ -398,7 +445,7 @@ export function crearSudoPedidos(d: DepSudo) {
      * Un comando que no pidió un líder (uno del tablero, sudo-espera.ts): la misma guardia, la misma contraseña y la misma auditoría, sin
      * pedido pendiente. La persona ya lo leyó y lo aprobó.
      */
-    async correrSuelto(x: { id: string; origen: OrigenSudo; maquina: string; comando: string; clave: string }): Promise<ResultadoAprobar> {
+    async correrSuelto(x: { id: string; origen: OrigenSudo; maquina: string; comando: string; clave: string; leido?: unknown }): Promise<ResultadoAprobar> {
       let { clave } = x;
       const anotar = (estado: string, codigo: number | null) =>
         d.auditar({ id: x.id, lider: "", origen: x.origen, maquina: x.maquina, comandoPedido: x.comando, comandoFinal: x.comando, editado: false, estado, codigo, ts: d.ahora() });
@@ -409,16 +456,17 @@ export function crearSudoPedidos(d: DepSudo) {
       try {
         const motivo = await d.guardia(x.comando);
         if (motivo) return { estado: "bloqueado", motivo };
+        const visto = await revisar(x.maquina, x.comando, leidoDe(x.leido));
+        if ("error" in visto) return visto;
         const mal = errorDeClave(await d.comprobar(x.maquina, clave));
         if (mal) {
           if (mal.error === "clave_incorrecta") anotar("clave_incorrecta", null);
           return mal;
         }
-        const r = await d.correr(x.maquina, x.comando, clave);
-        if (r.error) return { error: r.error };
-        if (r.codigo !== 0 && CLAVE_MAL.test(r.stderr)) {
-          anotar("clave_incorrecta", r.codigo);
-          return { error: "clave_incorrecta" };
+        const r = await d.correr(x.maquina, x.comando, clave, visto.huellas);
+        if (r.error) {
+          if (r.error === "clave_incorrecta") anotar("clave_incorrecta", r.codigo);
+          return { error: r.error };
         }
         anotar("ejecutado", r.codigo);
         return { estado: "ejecutado", salida: r.stderr ? `${r.salida}\n${r.stderr}` : r.salida, codigo: r.codigo, editado: false, comando: x.comando };

@@ -115,6 +115,7 @@ import { crearLectorTabla, leerTabla } from "./reparto-tabla.ts";
 import { modelosClaudeCuenta } from "./claude-catalogo.ts";
 import { sudoHabilitado } from "./sudo-habilitado.ts";
 import { crearSudoEspera } from "./sudo-espera.ts";
+import { crearMirador, type VistaArchivos } from "./sudo-archivos.ts";
 import { cerrarAuditoria, COMANDO_CELULAR, leerHistorialSudo } from "./sudo-historial.ts";
 import { auditorEnDisco, binariosPorDefecto, correrSudo, crearSudoPedidos, guardiaDestructiva, leerMaquinas as leerMaquinasSudo, type OrigenSudo, type PedidoSudoVista, type ResultadoAprobar } from "./sudo-pedidos.ts";
 import { actualizarOpencode, effortsOpencode, modelosOpencode, vistaOpencode } from "./opencode-ajustes.ts";
@@ -887,10 +888,12 @@ export type EntradaSudoPedir = {
 export type SudoPedidos = {
   pedir(x: { lider: string; comando: string; motivo: string; maquina: string; origen?: OrigenSudo }): Promise<unknown>;
   pendientes(): PedidoSudoVista[];
-  aprobar(id: string, comandoFinal: string, clave: string): Promise<unknown>;
+  aprobar(id: string, comandoFinal: string, clave: string, leido?: unknown): Promise<unknown>;
   rechazar(id: string): unknown;
+  /** Los guiones que corre un pedido (sudo-archivos.ts); un doble de las pruebas puede no traerlo. */
+  archivos?(id: string, comando: string): Promise<VistaArchivos | null>;
   /** Un comando del tablero (sudo-espera.ts); un doble de las pruebas puede no traerlo. */
-  correrSuelto?(x: { id: string; origen: OrigenSudo; maquina: string; comando: string; clave: string }): Promise<ResultadoAprobar>;
+  correrSuelto?(x: { id: string; origen: OrigenSudo; maquina: string; comando: string; clave: string; leido?: unknown }): Promise<ResultadoAprobar>;
   alCambiar(cb: () => void): (() => void) | void;
 };
 
@@ -900,6 +903,7 @@ function vistaSudo(p: PedidoSudoVista): PedidoSudoVista {
     id: String(p.id),
     lider: String(p.lider),
     maquina: String(p.maquina),
+    ...(typeof p.host === "string" && p.host ? { host: p.host } : {}),
     comando: String(p.comando),
     motivo: String(p.motivo),
     creado: Number(p.creado),
@@ -927,6 +931,8 @@ let plataformaSudo: () => Plataforma = plataformaActual;
 /** Los programas de sudo; las pruebas ponen los suyos, de mentira. */
 let binsSudo: { sudo?: string; ssh?: string } = {};
 const maquinasSudo = () => (sudoHabilitado() ? leerMaquinasSudo() : {});
+/** Los guiones que corre un comando con sudo, mirados sin sudo en la máquina donde va a correr. */
+const mirarArchivosSudo = (maquina: string, comando: string): Promise<VistaArchivos> => crearMirador(maquinasSudo, { ssh: binsSudo.ssh ?? binariosPorDefecto().ssh, plataforma: esWindows(plataformaSudo()) ? "win32" : undefined })(maquina, comando);
 
 function vincularSudo(s: SudoPedidos) {
   soltarSudo?.();
@@ -946,7 +952,7 @@ function obtenerSudoPedidos(): SudoPedidos | null {
   if (sudoInstancia) return sudoInstancia;
   if (!sudoHabilitado()) return null;
   const maquinas = maquinasSudo;
-  vincularSudo(crearSudoPedidos({ ahora: () => Date.now(), guardia: guardiaDestructiva(), comprobar: comprobarClaveSudo, correr: correrSudo(maquinas, binsSudo), auditar: auditorEnDisco(), maquinas }));
+  vincularSudo(crearSudoPedidos({ ahora: () => Date.now(), guardia: guardiaDestructiva(), archivos: mirarArchivosSudo, comprobar: comprobarClaveSudo, correr: correrSudo(maquinas, binsSudo), auditar: auditorEnDisco(), maquinas }));
   return sudoInstancia;
 }
 
@@ -3102,7 +3108,16 @@ export function armarNucleo() {
     if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
     return leerHistorialSudo(sudoHabilitado());
   });
-  manejar("sudo:aprobar", async (e, id: unknown, comando: unknown, clave: unknown) => {
+  // Lo que hay en los guiones que corre un pedido o un comando del tablero: sólo de lo que está esperando, nunca de una ruta suelta.
+  manejar("sudo:archivos", async (e, id: unknown, comando: unknown, maquina: unknown) => {
+    if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
+    const s = obtenerSudoPedidos();
+    if (!s || !sudoHabilitado()) throw new Error("el panel de sudo está apagado");
+    const [idStr, cmdStr] = [String(id ?? ""), String(comando ?? "").slice(0, 4000)];
+    return (await s.archivos?.(idStr, cmdStr)) ?? (await espera.archivos(idStr, cmdStr, String(maquina ?? ""))) ?? { error: "no pendiente" };
+  });
+  // `leido`: a qué host iba y la huella de cada guion que la persona tuvo a la vista.
+  manejar("sudo:aprobar", async (e, id: unknown, comando: unknown, clave: unknown, leido: unknown) => {
     if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
     const s = obtenerSudoPedidos();
     if (!s) throw new Error("el panel de sudo está apagado");
@@ -3114,7 +3129,7 @@ export function armarNucleo() {
       if (pendiente?.maquina === "local") throw new Error("sudo local no disponible en Windows");
     }
     try {
-      return await s.aprobar(idStr, cmdStr, claveStr);
+      return await s.aprobar(idStr, cmdStr, claveStr, leido);
     } catch (err) {
       throw errorSinClave(err, claveStr);
     }
@@ -3130,6 +3145,7 @@ export function armarNucleo() {
     pedidos: () => obtenerSudoPedidos()?.pendientes().map(vistaSudo) ?? [],
     frenado: () => laClavePc().frenado(),
     correr: async (x) => (await obtenerSudoPedidos()?.correrSuelto?.(x)) ?? { error: "el panel de sudo está apagado" },
+    archivos: mirarArchivosSudo,
     // Un item puede ser pregunta aunque traiga qué probar: ahí la respuesta va en palabras.
     contestar: (id, r) => escribe(tablero.responder(id, { tipo: "prueba", ...r }).catch(() => tablero.responder(id, { tipo: "pregunta", texto: r.nota }))),
     avisar: () => enviar("sudo:cambio", obtenerSudoPedidos()?.pendientes().map(vistaSudo) ?? []),
@@ -3139,11 +3155,11 @@ export function armarNucleo() {
     mirarVista();
     return espera.lista();
   });
-  manejar("sudo:aprobarTablero", async (e, id: unknown, leido: unknown, maquina: unknown, clave: unknown) => {
+  manejar("sudo:aprobarTablero", async (e, id: unknown, leido: unknown, maquina: unknown, clave: unknown, visto: unknown) => {
     if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
     const claveStr = typeof clave === "string" ? clave : "";
     try {
-      return await espera.aprobar(String(id ?? ""), String(leido ?? ""), String(maquina ?? ""), claveStr);
+      return await espera.aprobar(String(id ?? ""), String(leido ?? ""), String(maquina ?? ""), claveStr, visto);
     } catch (err) {
       throw errorSinClave(err, claveStr);
     }

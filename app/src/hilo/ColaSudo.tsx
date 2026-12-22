@@ -131,7 +131,7 @@ function ColaSudo({ alCerrar }: { alCerrar: () => void }) {
     if (espera?.frenado != null) setHabiaFreno(true);
     else if (habiaFreno) {
       setHabiaFreno(false);
-      tanda.escribio();
+      tanda.sinFreno();
     }
   }, [espera, habiaFreno, tanda]);
   // Una contraseña mala no cambia la lista de otro modo: se relee para saber si quedó frenado.

@@ -6,13 +6,17 @@
 //    ése, el programa recibe el `SUDO_USER`, `SUDO_UID` y `SUDO_GID` de la persona, como si lo hubiera escrito en una terminal.
 //  - `correSolo`: lo del tablero, que escribió cualquiera. Una lista de lo permitido, no de lo prohibido: lo que no esté se copia.
 import { CONTROL } from "./reportes-reglas.ts";
+import { archivosQueCorre, esGuion, esTemporal } from "./sudo-corre.ts";
 
 /** Dónde corre todo: la carpeta personal, acá (`correrSudo` la pone) y en otra máquina (donde deja ssh). */
 export const CARPETA_SUDO = "~";
 
 // --- Caracteres que no se ven o que dan vuelta lo que se lee ---
-/** Los de los reportes (reportes-reglas.ts) y lo demás que se ve como nada o como un espacio común sin serlo. */
-const NO_SE_VE = /[^\S \t\n]|[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cs}\u115F\u1160\u17B4\u17B5\u180B-\u180F\u2800\u3164\uFFA0]/gu;
+/**
+ * Los de los reportes (reportes-reglas.ts) y lo demás que se ve como nada o como un espacio común sin serlo. `Default_Ignorable_Code_Point`:
+ * los que Unicode manda no dibujar, también los que todavía no tienen dibujo (U+FFF0–FFF8 y casi todo U+E0000–E0FFF).
+ */
+const NO_SE_VE = /[^\S \t\n]|[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cs}\p{Default_Ignorable_Code_Point}\u2800\uFFF0-\uFFF8]/gu;
 const codigo = (c: string): string => {
   if (c === "\n" || c === "\t") return c;
   const n = c.codePointAt(0)!.toString(16).toUpperCase();
@@ -25,6 +29,21 @@ export const tieneInvisibles = (s: string): boolean => escaparInvisibles(s) !== 
 export const escaparDireccion = (s: string): string => s.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, codigo);
 
 // --- Un solo sudo ---
+/** Letras de alfabetos con dibujos iguales a los latinos, o que Unicode da por la misma letra (`ｒ`, `𝚛`, `ⅼ`): se leen como otra cosa. */
+const OTRO_ALFABETO = /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Armenian}\p{Script=Coptic}\p{Script=Cherokee}\p{Script=Lisu}\p{Script=Georgian}\u0131\u0237\u0251\u0261\u0269\u026A\u0274\u0280\u028F\u1D00-\u1D22]/u;
+const esParecida = (c: string): boolean => OTRO_ALFABETO.test(c) || (c > "\u007F" && !/[\s\u00AA\u00BA\u00B2\u00B3\u00B9]/.test(c) && /^[!-~]$/.test(c.normalize("NFKC")));
+export const tieneParecidas = (s: string): boolean => [...s].some(esParecida);
+/** El texto para mostrarlo: lo que no se ve, escapado; cada letra que parece latina sin serlo, aparte y también escapada (`\u0430`). */
+export function partesDeComando(s: string): { texto: string; parecida?: true }[] {
+  const partes: { texto: string; parecida?: true }[] = [];
+  for (const c of escaparInvisibles(s)) {
+    if (esParecida(c)) partes.push({ texto: codigo(c), parecida: true });
+    else if (partes.length && !partes.at(-1)!.parecida) partes.at(-1)!.texto += c;
+    else partes.push({ texto: c });
+  }
+  return partes;
+}
+
 /** Reciben «sudo» como dato (un paquete, algo que buscar): ahí la palabra no corre nada. */
 const LO_NOMBRAN = new Set(["grep", "egrep", "journalctl", "pacman", "apt", "apt-get", "dnf", "which", "pgrep"]);
 const PALABRA_SUDO = /(?:^|[\s'"`(;&|={]|\/bin\/)sudo(?=$|[\s'"`);&|}])/;
@@ -67,9 +86,16 @@ export function sinSudo(comando: string): string | null {
   return tramos.join("");
 }
 
-/** Por qué un comando no se corre, venga de donde venga; `null` si se puede. */
-export type NoCorre = "invisibles" | "sudo adentro";
-export const porQueNoCorre = (comando: string): NoCorre | null => (tieneInvisibles(comando) ? "invisibles" : sinSudo(comando) === null ? "sudo adentro" : null);
+/** Por qué un comando no se corre, venga de donde venga; `null` si se puede. `temporal`: corre un archivo de una carpeta temporal. `sin ruta`: no se sabe qué archivo corre. */
+export type NoCorre = "invisibles" | "sudo adentro" | "temporal" | "sin ruta";
+export function porQueNoCorre(comando: string): NoCorre | null {
+  if (tieneInvisibles(comando)) return "invisibles";
+  const raiz = sinSudo(comando);
+  if (raiz === null) return "sudo adentro";
+  const { archivos, dudoso } = archivosQueCorre(raiz);
+  if (archivos.some((a) => esGuion(a) && esTemporal(a.ruta))) return "temporal";
+  return dudoso === null ? null : "sin ruta";
+}
 
 // --- Lo del tablero ---
 /** Lo que se acepta de cada programa. Cada palabra tiene que calzar entera; una ruta, además, es absoluta y sin `.` ni `..`. */
@@ -160,6 +186,9 @@ function tramoSirve([sudo, programa, ...resto]: string[]): boolean {
   return !primera && rutas >= (p.rutas ?? 0);
 }
 
+/** Otro nombre de una carpeta o de algo abierto: en `/proc` está la carpeta donde corre, y `/dev/fd/0` es la entrada. */
+const ATAJO = /(?:^|[^\w.-])\/(?:proc|dev\/(?:fd|stdin|stdout|stderr))(?:\/|$)/;
+
 /** Las palabras de cada tramo, ya sin comillas; `null` con cualquier cosa que el shell cambie (comodines, `$`, `~`, redirecciones, `&`…). */
 function tramosDe(comando: string): string[][] | null {
   const tramos: string[][] = [[]];
@@ -175,5 +204,5 @@ function tramosDe(comando: string): string[][] | null {
 
 /** ¿Corrido entero como root, desde cualquier carpeta, hace lo mismo que pegado en una terminal? Ante la duda, no. */
 export function correSolo(comando: string): boolean {
-  return porQueNoCorre(comando) === null && (tramosDe(comando)?.every(tramoSirve) ?? false);
+  return porQueNoCorre(comando) === null && (tramosDe(comando)?.every((t) => !t.some((x) => ATAJO.test(x)) && tramoSirve(t)) ?? false);
 }
