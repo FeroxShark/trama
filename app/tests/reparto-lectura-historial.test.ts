@@ -26,10 +26,10 @@ const vent = [{ id: "5h", usado: 0.1, vuelve: en(3) }, { id: "7d", usado: 0.3, v
 const cupos = arch(JSON.stringify({ version: 1, leido: AHORA, suscripciones: [{ id: "claude", nombre: "Claude", proveedor: "claude", cuenta: "claude", ventanas: vent }] }));
 const modelos = arch(JSON.stringify({ version: 1 }));
 const HAIKU = "claude-haiku-5-5";
-/** medicion.tsv con `n` lecturas de Haiku: `fallas` con is_error=true y el resto con false, sin `bien`. */
-const medicion = (total: number, fallas: number) => {
+/** medicion.tsv con `n` lecturas de Haiku en `effort` (medium es el de lectura): `fallas` con is_error=true y el resto con false, sin `bien`. */
+const medicion = (total: number, fallas: number, effort = "medium") => {
   let t = "fecha\tid\tproyecto\tmodelo\teffort\tleer\tis_error\ttipo\tbien\tintegrada\tretrabajo\n";
-  for (let i = 0; i < total; i++) t += `2026-10-20T10:00:00+00:00\tl${i}\tp\t${HAIKU}\tsettings\t1\t${i < fallas ? "true" : "false"}\tlectura\t\t\t\n`;
+  for (let i = 0; i < total; i++) t += `2026-10-20T10:00:00+00:00\tl${i}\tp\t${HAIKU}\t${effort}\t1\t${i < fallas ? "true" : "false"}\tlectura\t\t\t\n`;
   return arch(t);
 };
 type Cand = { modelo: string; descartado_por: string | null; puntaje: number | null; historial?: { n: number; ok_pct: number | null } };
@@ -61,6 +61,13 @@ test("lectura con historial malo (is_error) resta puntaje; sin historial o con b
   assert.ok(malo.puntaje < sin.puntaje, `malo ${malo.puntaje} debería estar por debajo de sin historial ${sin.puntaje}`);
   assert.equal(bueno.puntaje, sin.puntaje);
   assert.equal(poco.puntaje, sin.puntaje);
+});
+
+test("el historial es de la combinación: lo que falló en otro effort no resta, y se junta recién con 5 del mismo", () => {
+  const sin = candidato(medicion(0, 0));
+  const otro = candidato(medicion(9, 9, "xhigh"));
+  assert.equal(otro.puntaje, sin.puntaje, "vale el puntaje general");
+  assert.equal(otro.historial, undefined);
 });
 
 // Lo que no gasta cupo (OpenCode gratis, local) entra en lectura y mecanico SIN datos, pero no con datos malos (perfiles ahorro y agresivo).

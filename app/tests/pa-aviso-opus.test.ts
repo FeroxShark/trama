@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { avisoOpusAMano, main, type Deps } from "../electron/cli/pa/cli.ts";
+import { avisoCaroAMano, avisoOpusAMano, main, type Deps } from "../electron/cli/pa/cli.ts";
 import type { Env } from "../electron/cli/pa/entorno.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
@@ -97,4 +97,27 @@ test("pa --seguir con Opus en frontend, o Opus en otro tipo, no avisa", async ()
   assert.doesNotMatch(a.e, /pediste claude-opus/);
   const b = await correr(["-m", "claude-opus-5-5", "--tipo", "debug", "--", "Objetivo: x\nListo cuando: y\nCómo verificar: z"]);
   assert.doesNotMatch(b.e, /pediste claude-opus/);
+});
+
+test("-m con el modelo que más gasta en diseño: una línea con lo medido, y lanza con ese; sin datos o con otro, nada", async () => {
+  const hoy = new Date().toISOString();
+  const fila = (m: string, usd: string, ok: boolean, i: number) => `${hoy}\tr${i}\tp\t${m}\thigh\t0\tfalse\t${usd}\tdiseno\t1\t${ok ? 0 : 1}\n`;
+  const cabeza = "fecha\tid\tproyecto\tmodelo\teffort\tleer\tis_error\tcosto_usd\ttipo\tintegrada\tretrabajo\n";
+  const f = path.join(raiz, "estado", "medicion.tsv");
+  mkdirSync(path.dirname(f), { recursive: true });
+  const con = (caros: number) => writeFileSync(f, cabeza + Array.from({ length: caros }, (_, i) => fila("modelo-caro", "7", i < 1, i)).join("") + Array.from({ length: 5 }, (_, i) => fila("modelo-barato", "1.5", i < 3, 50 + i)).join(""));
+  const pa = { state: path.dirname(f) } as unknown as Parameters<typeof avisoCaroAMano>[0];
+  con(6);
+  const a = avisoCaroAMano(pa, "modelo-caro", "diseno");
+  assert.equal(a, "pa: aviso: es el modelo que más gasta en diseno: modelo-caro salió bien 1 de 6 a US$ 7.00 por corrida; modelo-barato salió bien 3 de 5 a US$ 1.50 por corrida (30 días). Va igual con el que pediste.\n");
+  assert.equal(avisoCaroAMano(pa, "modelo-barato", "diseno"), "");
+  assert.equal(avisoCaroAMano(pa, "modelo-caro", "frontend"), "");
+  assert.equal(avisoCaroAMano(pa, "", "diseno"), "", "sin -m no hay nada que avisar");
+  con(4);
+  assert.equal(avisoCaroAMano(pa, "modelo-caro", "diseno"), "", "con menos de 5 corridas no opina");
+  writeFileSync(f, cabeza + Array.from({ length: 5 }, (_, i) => fila("claude-opus-5-5", "7", false, i)).join("") + Array.from({ length: 5 }, (_, i) => fila("claude-sonnet-5-5", "1.5", true, 50 + i)).join(""));
+  const r = await correr(["-m", "claude-opus-5-5", "--tipo", "diseno", "--", "Objetivo: x\nListo cuando: y\nCómo verificar: z"]);
+  rmSync(f);
+  assert.equal(r.e.match(/es el modelo que más gasta en diseno/g)?.length, 1);
+  assert.equal(r.modelo, "claude-opus-5-5", "no cambia el modelo");
 });

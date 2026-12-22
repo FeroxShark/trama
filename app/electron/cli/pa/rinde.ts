@@ -162,6 +162,31 @@ export function celdasPor(texto: string, desde: string, por: string): Celda[] {
   return celdas.sort((p, q) => cmpC(p.tipo, q.tipo) || cmpC(p.modelo, q.modelo) || cmpC(p.effort, q.effort) || cmpC(p.cuenta, q.cuenta));
 }
 
+/** Corridas con dato que tiene que tener un modelo para compararlo por su costo (lo mismo que pide el reparto para creerle al historial). */
+const CARO_MIN_N = 5;
+
+/**
+ * Lo medido en `tipo` si `modelo` es el que más US$ gasta por corrida ahí, con al menos otro para comparar; "" si no lo es o faltan datos.
+ * Suma los efforts y las cuentas de cada modelo. Es sólo el dato: no dice nada de un modelo por su nombre.
+ */
+export function datoDelMasCaro(texto: string, desde: string, tipo: string, modelo: string): string {
+  const g = new Map<string, { dato: number; ok: number; usd: number; n: number }>();
+  for (const v of filasDe(texto, desde)) {
+    if (v("tipo") !== tipo) continue;
+    const d = datoDe(v);
+    const usd = v("costo_usd");
+    if (!d.dato || !esNum(usd)) continue;
+    const m = canonico(v("modelo"), v("effort"), v("fecha")).modelo;
+    const a = g.get(m) ?? { dato: 0, ok: 0, usd: 0, n: 0 };
+    g.set(m, { dato: a.dato + 1, ok: a.ok + (d.ok ? 1 : 0), usd: a.usd + Number(usd), n: a.n + 1 });
+  }
+  const medidos = [...g].filter(([, a]) => a.dato >= CARO_MIN_N && a.usd > 0).sort((x, y) => y[1].usd / y[1].n - x[1].usd / x[1].n);
+  const caro = medidos[0];
+  if (medidos.length < 2 || !caro || caro[0] !== canonico(modelo, "").modelo) return "";
+  const dice = ([m, a]: (typeof medidos)[number]) => `${m} salió bien ${a.ok} de ${a.dato} a US$ ${fijo(a.usd / a.n, 2)} por corrida`;
+  return `${dice(caro)}; ${dice(medidos.at(-1)!)}`;
+}
+
 export interface CorteModelo {
   modelo: string;
   /** Cuántas veces se cortó por cupo. */

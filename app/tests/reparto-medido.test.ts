@@ -123,3 +123,27 @@ test("un modelo apagado en modelos.json nunca sale, aunque rinda mejor y lo dem�
   assert.ok(r.modelo, r.motivo);
   assert.match(r.motivo, /Ningún otro modelo tiene cupo/);
 });
+
+test("en diseño el modelo más caro no sale solo; con preferido de la persona sí, y vuelve si no queda otro con cupo", () => {
+  // Claude solo, y lo medido empuja al más caro: sin la regla saldría elegido
+  const soloClaude = { excluir: ["neon", "helium", "argon", "hydrogen", "agy:*", "haiku"], peso_costo: 0 };
+  const med = medicion([["claude-fable-5-2", "high", "diseno", 12, 12], ["claude-fable-5-2", "high", "debug", 12, 12]]);
+  const r = reparto("diseno", med, soloClaude);
+  assert.notEqual(r.modelo, "claude-fable-5-2", r.motivo);
+  assert.match(cand(r, "claude-fable-5-2").descartado_por ?? "", /^el más caro para diseno: .* cuesta 7\.1 veces lo que Claude Sonnet 5\.6/);
+  assert.equal(reparto("debug", med, soloClaude).modelo, "claude-fable-5-2", "los otros tipos, como siempre");
+  // sale del costo, no del nombre: con otros costos en modelos.json el que queda afuera es otro
+  const alReves = reparto("diseno", med, { ...soloClaude, costo: { fable: 0.3, opus: 3, sonnet: 0.35 } });
+  assert.equal(alReves.modelo, "claude-fable-5-2", alReves.motivo);
+  assert.match(cand(alReves, "claude-opus-5-6").descartado_por ?? "", /^el más caro para diseno/);
+  // lo que la persona puso de preferido se respeta
+  assert.equal(reparto("diseno", med, { ...soloClaude, preferido_por_tipo: { diseno: "fable" } }).modelo, "claude-fable-5-2");
+  // costos parecidos: nadie queda afuera
+  assert.ok(reparto("diseno", med, { ...soloClaude, costo: { fable: 0.5, opus: 0.5, sonnet: 0.35 } }).candidatos.every((c) => !/^el más caro/.test(c.descartado_por ?? "")));
+  // lo demás queda fuera: vuelve, y el motivo lo dice
+  const vuelve = reparto("diseno", medicion([["claude-opus-5-6", "high", "diseno", 12, 0], ["claude-sonnet-5-6", "high", "diseno", 12, 0]]), soloClaude);
+  assert.equal(vuelve.modelo, "claude-fable-5-2", vuelve.motivo);
+  assert.match(vuelve.motivo, /Ningún otro modelo tiene cupo: entra .* aunque es el más caro para diseno/);
+  // un solo modelo: no hay con qué comparar
+  assert.equal(reparto("diseno", SIN, { excluir: [...soloClaude.excluir, "sonnet", "opus"] }).modelo, "claude-fable-5-2");
+});

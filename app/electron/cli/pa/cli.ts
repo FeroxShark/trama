@@ -27,6 +27,7 @@ import { archivosDe, MAX_ARCHIVOS_PEDAZO, variasPartes } from "./tipo-tarea.ts";
 import { aplicarPolitica, exigirTipo, leerCampo, llamadaDe, modeloFlojo, slugDe, type DepsPolitica, type Llamada, type Motores } from "./politica.ts";
 import { entornoPrivado, esRutaPrivada, MENSAJE_PRIVADO } from "./privado.ts";
 import { cuentasProceso, repartoProceso, type Cuentas, type Reparto } from "./programas.ts";
+import { datoDelMasCaro } from "./rinde.ts";
 import { cmdRubrica } from "./rubrica.ts";
 
 // ------------------------------------------------------------------------------------------- puntos de entrada
@@ -224,6 +225,22 @@ export function avisoOpusAMano(modelo: string, tipo: string, o: { seguir?: boole
   if (o.seguir || o.seguirCon || o.actualizar) return "";
   if (!TIPOS_OPUS_CARO.includes(tipo) || !/^(agy:)?(claude-)?opus(-|$)/i.test(modelo)) return "";
   return `pa: aviso: pediste ${modelo} con --tipo ${tipo}: lo medido en 30 días es 17 a 30 % integrada sin retrabajo y US$ 21 a 47 por corrida buena (reparto lo descarta acá). No lo cambio ni te freno: partí la tarea o dejá que elija reparto (sin -m).\n`;
+}
+
+/**
+ * Una línea con el dato cuando `-m` pide para diseño el modelo que más gasta por corrida según medicion.tsv (30 días): el reparto no lo elige
+ * solo (`sacarElMasCaro`, cli/reparto.ts). Nunca cambia ni frena lo que eligió la persona.
+ */
+export function avisoCaroAMano(pa: Pa, modelo: string, tipo: string, ahora = new Date()): string {
+  if (!modelo || tipo !== "diseno") return "";
+  let texto: string;
+  try {
+    texto = readFileSync(path.join(pa.state, "medicion.tsv"), "utf8");
+  } catch {
+    return "";
+  }
+  const dato = datoDelMasCaro(texto, new Date(ahora.getTime() - 30 * 86400_000).toISOString().slice(0, 10), tipo, modelo);
+  return dato ? `pa: aviso: es el modelo que más gasta en ${tipo}: ${dato} (30 días). Va igual con el que pediste.\n` : "";
 }
 
 /** Rechaza la bóveda antes de lanzar procesos y conserva el momento en que se informa un error de resolución. */
@@ -605,6 +622,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
     if (!l.seguir && !l.retomaDe && (perfil === "ahorro" || perfil === "agresivo")) io.err(avisoPerfilAhorro(perfil));
     const opus = avisoOpusAMano(l.modeloPedido, l.tipo ?? "", { seguir: l.seguir, seguirCon: l.seguirCon, actualizar: l.actualizar });
     if (opus && !l.retomaDe) io.err(opus);
+    if (!l.seguir && !l.seguirCon && !l.retomaDe) io.err(avisoCaroAMano(pa, l.modeloPedido, l.tipo));
     if (calidad !== null)
       io.err(
         `pa: aviso: '${l.modelo}' tiene inteligencia ${calidad} (< ${env.PA_CALIDAD_BAJA || "46"}, reparto --tabla): dale pasos numerados, comandos explícitos, un solo archivo o área, y partí lo grande en varias tareas. El worker recibe además la consigna de trabajar en pasos chicos y verificar tras cada cambio.\n`,

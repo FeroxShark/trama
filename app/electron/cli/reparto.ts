@@ -195,9 +195,14 @@ const RELAJA_AHORRO: Obj = { lectura: 50, mecanico: 50 };
 const TIPOS_GRATIS_SIN_DATOS = ["lectura", "mecanico"];
 // Opus no arranca de cero en estos tipos (medido: US$ 5,7 por corrida y 12-26 % ok): sólo entra por -m o --seguir, que no pasan por reparto.
 const TIPOS_SIN_OPUS = ["frontend", "codigo-multi"];
+// El mal historial propio pesa desde RINDE_MIN_N corridas con dato de ESA combinación (tipo, modelo y effort); con menos vale el puntaje general.
 const RINDE_MIN_N = 5;
 const RINDE_MIN_OK = 50;
 const RINDE_DIAS = 60;
+// En estos tipos el modelo más caro de los que hay no sale solo si cuesta CARO_VECES o más que el más barato que cumple (medido en diseño: el más
+// caro salió bien menos veces que uno de un tercio de su costo). Entra con -m, si la persona lo puso de preferido o si no queda otro con cupo.
+const TIPOS_SIN_EL_MAS_CARO = ["diseno"];
+const CARO_VECES = 2.5;
 // Lo medido por (tipo, modelo, effort) (pa --rinde): con MEDIDO_MIN_N corridas con dato o más su ok% pesa en la elección; con menos, como siempre.
 // Por debajo de MEDIDO_FUERA_OK queda fuera de ese tipo (vuelve si no queda otro con cupo); uno medido que rinde MEDIDO_MARGEN_OK puntos menos que
 // el mejor medido que queda no compite; PESO_MEDIDO: los puntos por cada 50 % de ok arriba o abajo de RINDE_MIN_OK.
@@ -3135,9 +3140,9 @@ function rindeDeModelos(now: Date): Map<string, [number, number]> {
       // una lectura (`leer=1`) cuenta por `bien` o, sin él, por `is_error`; una escritura sin integración que falló cuenta como no ok; el python congelado la ignora (divergencia a propósito)
       const d = datoDeFila({ leer: v("leer") === "1", integrada: v("integrada"), retrabajo: v("retrabajo"), bien: v("bien"), is_error: v("is_error"), corte: v("corte") });
       if (!d.dato) continue;
-      // un solo nombre por modelo (sin el effort: la regla de historial es por modelo); el python congelado agrupa crudo
+      // un solo nombre por modelo; el python congelado agrupa crudo
       const cn = canonico(v("modelo"), v("effort"), v("fecha"));
-      // dos claves: `tipo\tmodelo` (la regla de historial, sin effort) y `tipo\tmodelo\teffort` (lo medido, MEDIDO_MIN_N)
+      // dos claves: `tipo\tmodelo` (la regla de lo que no gasta cupo, sin effort) y `tipo\tmodelo\teffort` (el mal historial, RINDE_MIN_N; lo medido, MEDIDO_MIN_N)
       for (const k of [`${v("tipo")}\t${cn.modelo}`, `${v("tipo")}\t${cn.modelo}\t${cn.effort}`]) {
         const [n, ok] = out.get(k) ?? [0, 0];
         out.set(k, [n + 1, ok + (d.ok ? 1 : 0)]);
@@ -3754,9 +3759,10 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       const lm = limiteDeModelo(get(claude, "modelos"), modelo, now);
       if (lm) cand.descartado_por = `límite semanal de ${lm[0]} agotado (100 % usado)${lm[1] ? `, vuelve en ${humano(horasHasta(lm[1], now))}` : ""}`;
     }
-    // Lo estimado y el mal historial (pa --rinde: 5 corridas o más con menos de la mitad sin retrabajo) no ganan por inteligencia:
+    // Lo estimado y el mal historial (pa --rinde: 5 corridas o más de ese tipo, modelo y effort, con menos de la mitad sin retrabajo) no ganan por inteligencia:
     // su calidad cuenta como si apenas pasara el piso, y además restan.
-    const [hd, hok] = rinde.get(`${tipo}\t${canonico(modelo, effortC).modelo}`) ?? [0, 0];
+    const cn = canonico(modelo, effortC);
+    const [hd, hok] = rinde.get(`${tipo}\t${cn.modelo}\t${cn.effort}`) ?? [0, 0];
     if (hd) cand.historial = { n: hd, ok_pct: pyRound((100 * hok) / hd, 0) };
     const malHistorial = hd >= RINDE_MIN_N && 100 * hok < RINDE_MIN_OK * hd;
     const utilBase = utilDe(Number(calidad), minimo);
@@ -3802,6 +3808,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     const costoPuntaje = typeof cand._costo_run === "number" ? (cand._costo_run as number) : costoFamilia;
     let pts = pyRound(util + cfg.peso_urgencia * urg - multCosto * cfg.peso_costo * costoPuntaje - cfg.peso_carga * cand.carga - castigo, 2);
     oculto(cand, "_costo_base", costoPuntaje);
+    oculto(cand, "_costo_familia", costoFamilia);
     oculto(cand, "_pierde", 0.0);
     if (rt) {
       const baseRitmo = urg7 !== null ? Math.min(urg, urg7) : urg;
@@ -3995,6 +4002,30 @@ function limpio(c: Obj): Obj {
   return copiarMarcas(c, o);
 }
 
+/** El modelo que la persona (o el default) prefiere para ese tipo, o null. */
+const preferidoDe = (cfg: Obj, tipo: string): unknown => Object.entries(cfg.preferido_por_tipo as Obj).find(([p]) => fnmatchcase(tipo, p))?.[1] ?? null;
+
+/**
+ * En TIPOS_SIN_EL_MAS_CARO, saca de la elección al modelo más caro de los que sirven para el tipo, si cuesta CARO_VECES o más que el más barato
+ * que cumple. Sale del costo de cada familia (modelos.json, la tabla o Artificial Analysis), nunca de un nombre. Lo apagado y lo gratis no
+ * cuentan; el que la persona puso de preferido se queda. Marca `_fuera_caro`: vuelve si no queda otro con cupo.
+ */
+function sacarElMasCaro(cands: Obj[], tipo: string, cfg: Obj): void {
+  if (!TIPOS_SIN_EL_MAS_CARO.includes(tipo)) return;
+  const costoDe = (c: Obj): number => (typeof c._costo_familia === "number" ? (c._costo_familia as number) : costoRelativo(c, cfg));
+  const sirven = cands.filter((c) => !c.duro && costoDe(c) > 0);
+  if (!sirven.length) return;
+  const max = Math.max(...sirven.map(costoDe));
+  const barato = minPor(sirven, (c) => [costoDe(c)]);
+  if (max < CARO_VECES * costoDe(barato) - 1e-9) return;
+  const pref = preferidoDe(cfg, tipo);
+  for (const c of sirven) {
+    if (c.descartado_por || costoDe(c) < max - 1e-9 || c.modelo === pref || c.familia === pref) continue;
+    c.descartado_por = `el más caro para ${tipo}: ${c.nombre} cuesta ${fmtG(pyRound(max / costoDe(barato), 1))} veces lo que ${barato.nombre}, que también sirve; entra con -m o si no queda otro con cupo`;
+    oculto(c, "_fuera_caro", true);
+  }
+}
+
 type Eleccion = Obj & { _reservar?: string };
 
 function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: string | null = null, soloCuenta: string | null = null, contra = false): Eleccion {
@@ -4037,6 +4068,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
     c.descartado_por = `rinde poco en ${tipo}: ${c.nombre}${c.effort ? ` ${c.effort}` : ""} salió bien ${ok} % de ${c.medido.n} corridas (pa --rinde), menos que el ${MEDIDO_FUERA_OK} % que pide; vuelve si no queda otro con cupo`;
     oculto(c, "_fuera_medido", true);
   }
+  sacarElMasCaro(cands, tipo, cfg);
   let relajado = false;
   if (!cands.some((c) => !c.duro)) {
     for (const c of cands) {
@@ -4052,6 +4084,13 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   else cands = soloLaPreferida(cands, cupos); // la cuenta la elige la persona (`cuentas preferir`), nunca el cupo
   let vivos = cands.filter((c) => !c.descartado_por);
   let volvioMedido: Obj[] = [];
+  let volvioCaro: Obj[] = [];
+  if (!vivos.length) {
+    // nada más tiene cupo: primero vuelve el más caro
+    volvioCaro = cands.filter((c) => c._fuera_caro === true);
+    for (const c of volvioCaro) c.descartado_por = null;
+    vivos = volvioCaro;
+  }
   if (!vivos.length) {
     // nada más tiene cupo: lo que quedó fuera por rendir poco vuelve a entrar (y el motivo lo dice)
     volvioMedido = cands.filter((c) => c._fuera_medido === true);
@@ -4099,13 +4138,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   }
   if (vivos.length) {
     pool = vivos;
-    let pref: string | null = null;
-    for (const [p, v] of Object.entries(cfg.preferido_por_tipo as Obj)) {
-      if (fnmatchcase(tipo, p)) {
-        pref = v;
-        break;
-      }
-    }
+    let pref = preferidoDe(cfg, tipo) as string | null;
     if (cfg._relajado || PERFILES[cfg.perfil]!.costo_primero) pref = null;
     // la banda se ancla en el preferido sólo si está vivo: uno agotado o sin cupo no puede dejar afuera
     // a los más baratos (un gratis de OpenCode sin cupo hacía ganar a Sonnet en vez de Haiku); sólo en el TS
@@ -4228,6 +4261,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   } else if (gana.medido) motivo += ` Medido en ${tipo} (pa --rinde): ${okMedido(gana)} % ok en ${gana.medido.n} corridas.`;
   if (dominados.length) motivo += ` Por lo medido en ${tipo} no compiten: ${dominados.map((c) => `${c.nombre} (${okMedido(c)} %)`).join(", ")}; rinden ${MEDIDO_MARGEN_OK} puntos o más por debajo del mejor medido (${mejorOk} %).`;
   if (volvioMedido.includes(gana)) motivo += ` Ningún otro modelo tiene cupo: entra ${gana.nombre} aunque rinde poco en ${tipo} (${okMedido(gana)} % ok).`;
+  if (volvioCaro.includes(gana)) motivo += ` Ningún otro modelo tiene cupo: entra ${gana.nombre} aunque es el más caro para ${tipo}.`;
   if (banda) motivo += ` Para ${tipo} se prefiere la calidad de ${banda}: los modelos más caros o menos parejos sólo entran si no queda cupo de esa banda.`;
   // Qué ventana frenó y cuándo vuelve: la de 5 h del que gana deja la tarea en cola con el mismo modelo; la llena de otra suscripción la
   // manda a éste («Claude semanal llena: vuelve lun 12:00, va con Gemini 4 Neon»).
