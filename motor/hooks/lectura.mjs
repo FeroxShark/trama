@@ -27,6 +27,9 @@ const ABIERTOS = "*?[]{},";
 export const marcar = (t) => t.replace(/[*?[\]{},]/g, (c) => String.fromCharCode(0xe000 + ABIERTOS.indexOf(c)));
 export const desmarcar = (t) => t.replace(/[\ue000-\ue006]/g, (c) => ABIERTOS[c.charCodeAt(0) - 0xe000]);
 export const [VARIOS, UNO, ABRE, CIERRA, LLAVE, FIN_LLAVE, COMA] = [...marcar(ABIERTOS)];
+/** Una marca escrita en el comando pasaría por un comodín o una llave que la terminal no ve (y taparía a los de verdad): se frena antes de marcar. */
+export const MARCA = /[\ue000-\ue006]/;
+export const MARCA_ESCRITA = "un carácter reservado (U+E000 a U+E006, no se ve en pantalla: sacalo)";
 
 /** `{1..3}` y `{a..c}`: las puntas de los números, o «cualquier letra» (zsh acepta también signos, y entonces puede ser un punto o una barra). */
 function rango(t) {
@@ -114,6 +117,9 @@ const no = (que) => {
  * PowerShell son dos (`'a'b`). Tira `NoVale` con lo que no se acepta en ningún lado.
  */
 export function partir(texto, ps) {
+  if (MARCA.test(texto)) no(MARCA_ESCRITA);
+  // Para bash y zsh el \r es una letra más: en `uniq a.txt ⏎` con CR+LF, un segundo archivo, que se escribe.
+  if (!ps && texto.includes("\r")) no("un retorno de carro (\\r: mandá los renglones cortados sólo con \\n)");
   const s = texto.replace(/\r\n/g, "\n");
   if (/[\0-\x08\x0b-\x1f\x7f]/.test(s)) no("un carácter de control");
   // PowerShell toma las comillas y las rayas tipográficas como las comunes.
@@ -137,6 +143,8 @@ export function partir(texto, ps) {
     if (!palabras) no(`llaves que dan más de ${TOPE_LLAVES} palabras (escribí menos por comando)`);
     if (palabras.length > 1) quedan -= palabras.length;
     p.llave = llave;
+    // `{x}>` y `{x[0]}>`: el nombre donde guardar el número de la salida. `{}` y `{a,b}` no son un nombre.
+    p.nombre = p.marcado.length > 2 && p.marcado.startsWith(LLAVE) && p.marcado.endsWith(FIN_LLAVE) && (!llave || p.marcado.includes(ABRE));
     // En PowerShell '$null' entre comillas es un archivo que se llama así.
     if (espera === "salida" && (p.t !== (ps ? "$null" : "/dev/null") || (ps && p.citada))) no("una redirección a un archivo");
     if (ps && p.t.startsWith("--%")) no("--% (PowerShell deja de leer las comillas: escribí el comando sin eso)");
@@ -144,6 +152,16 @@ export function partir(texto, ps) {
     if (!espera) pedazos.at(-1).push(p);
     espera = "";
     p = null;
+  };
+  /**
+   * Antes de una redirección sin número: la terminal se come la palabra que parece ser parte de ella, y lo que sigue ocupa su lugar
+   * (`xargs -I {x}>/dev/null cat sh`). zsh también se la come con un espacio en el medio.
+   */
+  const cerrarAntesDe = (que) => {
+    if (p && !p.citada && /^\d+$/.test(p.t)) no(`${p.t.slice(0, 40)} pegado a ${que} (dejá un espacio)`);
+    cerrar();
+    const ultima = pedazos.at(-1).at(-1);
+    if (ultima?.nombre) no(`${ultima.t.slice(0, 40)} antes de ${que} (la terminal lo toma como el nombre de esa salida: ponelo entre comillas)`);
   };
   const cortar = () => {
     cerrar();
@@ -249,7 +267,7 @@ export function partir(texto, ps) {
         cortar();
         i += 2;
       } else if (sig === ">" && !ps) {
-        cerrar();
+        cerrarAntesDe("&>"); // zsh lee `5&>` como la salida 5
         espera = "salida";
         i += s[i + 2] === ">" ? 3 : 2;
       } else no("un & suelto");
@@ -259,10 +277,9 @@ export function partir(texto, ps) {
       i += sig === "|" ? 2 : 1;
     } else if (c === ">" || c === "<") {
       if (/^<\d*-\d*>/.test(s.slice(i))) no("un rango <…> de zsh");
-      if (p && !p.citada && (/^\d$/.test(p.t) || (ps && p.t === "*"))) p = null; // el número de la salida
-      // `12>` es la salida 12 para bash y un argumento más para zsh.
-      else if (p && !p.citada && /^\d+$/.test(p.t)) no(`${p.t} pegado a ${c} (dejá un espacio)`);
-      cerrar();
+      // El número de la salida. `12>` es la salida 12 para bash y un argumento más para zsh; `7>`, un argumento para PowerShell.
+      if (p && !p.citada && (ps ? /^[1-6*]$/ : /^\d$/).test(p.t)) p = null;
+      else cerrarAntesDe(c);
       if (espera) no("dos redirecciones seguidas");
       if (c === "<") {
         if (ps || /[<(&>]/.test(sig ?? "")) no("esa redirección de entrada");
@@ -410,8 +427,8 @@ const PROGRAMAS = {
     const programa = args[i]?.t ?? "";
     sinComodin(args.slice(0, i + 1), "awk");
     // Sin `>` ni `|` no puede escribir ni abrir otro programa; `@` carga extensiones o llama por nombre. gawk abre una conexión si el
-    // archivo es /inet/…, y con ARGV el programa cambia qué archivos lee.
-    if (/system|getline|@|ARGV|\/inet/.test(programa)) no("un awk con system, getline, ARGV, @ o /inet");
+    // archivo es /inet/…, y con ARGV (también por SYMTAB, donde el nombre puede ir en pedazos) el programa cambia qué archivos lee.
+    if (/system|getline|@|ARGV|SYMTAB|\/inet/.test(programa)) no("un awk con system, getline, ARGV, SYMTAB, @ o /inet");
     if (args.some((a) => a.t.startsWith("/inet"))) no("awk con /inet (gawk abre una conexión)");
     if (/[>|]/.test(programa.replace(/\|\||>=/g, ""))) {
       const [, a, b] = /([$\w.]+)\s*>\s*([$\w.]+)/.exec(programa) ?? ["", "$3", "100"];
@@ -473,6 +490,12 @@ const negadaDeGit = (t) => {
   const n = nombreLargo(t);
   return /^-O/.test(t) || (n.length > 2 && n.startsWith("--") && !GIT_EXACTAS.has(n) && GIT_NEGADAS.some((x) => x.startsWith(n))) || /%[-+ ]?(?:G|\(\*?signature)/.test(t);
 };
+/** Ordenar por la firma corre gpg, igual que `%(signature)`: `--sort=-v:signature`, abreviada o con el valor aparte. */
+const ORDEN = /^--s(?:o|or|ort)?(?:=([^]*))?$/;
+const ordenaPorFirma = (textos) => textos.some((t, i) => {
+  const m = ORDEN.exec(t);
+  return m && /^-?(?:v(?:ersion)?:)?\*?signature/.test(m[1] ?? textos[i + 1] ?? "");
+});
 const RAMA_LISTA = /^--(?:list|all|remotes|verbose|show-current|merged|no-merged|contains|no-contains|points-at)(?:=.*)?$/;
 /** Con éstas un nombre suelto es un filtro; con `-v` o `--all`, git crea la rama. */
 const RAMA_CON_NOMBRE = /^--(?:list|merged|no-merged|contains|no-contains|points-at)(?:=.*)?$/;
@@ -498,6 +521,7 @@ function revisarGit(args) {
   // También después de `--`: en `git log -S -- --output=x` el `--` es el texto que busca -S.
   const mala = textos.find((t) => negadaDeGit(t) || (sub === "grep" && /^-[^-]*O/.test(t)));
   if (mala !== undefined) no(`git ${sub} ${mala.slice(0, 40)}`);
+  if (ordenaPorFirma(textos)) no(`git ${sub} --sort=signature (corre gpg)`);
   if (GIT_LEE.has(sub)) return;
   // Los que siguen también escriben: cuenta todo, y lo que va después de `--` es un nombre (`git branch -- nueva` crea la rama).
   if (sub === "branch" || sub === "tag") {
@@ -523,7 +547,9 @@ function revisarGit(args) {
 }
 
 /** Las opciones de git cuyo valor es la palabra que sigue: ahí un `--` no separa los archivos. */
-const CON_VALOR = /^-(?:[SGefCABUmLOlXx]|-(?!stat$|name-only$|name-status$|oneline$|cached$|staged$|all$|patch$|numstat$|shortstat$|summary$|follow$|reverse$|no-)[a-z-]+)$/;
+const CON_VALOR = /^-(?:[SGefCABUmLOlXxI]|-(?!stat$|name-only$|name-status$|oneline$|cached$|staged$|all$|patch$|numstat$|shortstat$|summary$|follow$|reverse$|no-)[a-z-]+)$/;
+/** ¿La opción en `j` toma la palabra que sigue? En `git grep`, -I no lleva valor (saltea los binarios). */
+const conValor = (args, j) => CON_VALOR.test(args[j]?.t ?? "") && !(args[j].t === "-I" && args.find((a, k) => !a.t.startsWith("-") && !/^-[Cc]$/.test(args[k - 1]?.t ?? ""))?.t === "grep");
 
 /** `\\\\servidor\\x` y `//servidor/x` son otra máquina en Windows: leerlos sale a la red. `// TODO` no. */
 const OTRA_MAQUINA = /(?:^|[=,]|::|^-\w+:)[\\/]{2}(?!\s|$)/;
@@ -564,7 +590,7 @@ function revisarLeido(palabras, terminal) {
   // Las herramientas de Git para Windows expanden los comodines ellas mismas, también los que venían entre comillas.
   if (terminal !== "posix") args = args.map((a) => (!a.glob && /[*?[]/.test(a.t) ? { ...a, glob: true, windows: true } : a));
   // Un comodín al principio puede volverse una opción (un archivo que se llame «-delete»); una llave o una carpeta con espacios, varias palabras.
-  const fin = programa === "git" ? args.findIndex((a, j) => a.t === "--" && !CON_VALOR.test(args[j - 1]?.t ?? "")) : -1;
+  const fin = programa === "git" ? args.findIndex((a, j) => a.t === "--" && !conValor(args, j - 1)) : -1;
   const antes = fin < 0 ? args : args.slice(0, fin);
   if (antes.some((a) => a.comodin || a.llave)) no(`${programa} con un comodín al principio o llaves sin comillas (usá ./* o comillas)`);
   if (antes.some((a) => a.varias)) no(`${programa} con $HOME o $PWD sin comillas (con un espacio en la carpeta son varias palabras: ponela entre comillas dobles)`);

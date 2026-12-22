@@ -65,8 +65,8 @@
       "codex"
     ],
     "patron": {
-      "comando": "(^|[;&|\\s])git\\s+((-C\\s+[^\\s]+|-[^\\s]+)\\s+)*stash(\\s|$)",
-      "excepcion": "git\\s+((-C\\s+[^\\s]+|-[^\\s]+)\\s+)*stash\\s+(list|show)",
+      "comando": "(^|[;&|\\s])git\\s+(((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){0,10}stash(\\s|$)|((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){11})",
+      "excepcion": "git\\s+((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){0,10}stash\\s+(list|show)",
       "argv": "^(list|show)$"
     },
     "mensaje": "nada de 'git stash' en un worker. Si te matan a mitad, el trabajo sin commitear de otra sesión queda en el stash y desaparece del working tree sin que nada falle. Trabajá encima de lo que haya y commiteá archivo por archivo.",
@@ -80,7 +80,7 @@
       "codex"
     ],
     "patron": {
-      "comando": "(^|[;&|\\s])git\\s+((-C\\s+[^\\s]+|-[^\\s]+)\\s+)*add\\s+(-A|--all|-u|--update|\\.)(\\s|$)",
+      "comando": "(^|[;&|\\s])git\\s+(((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){0,10}add\\s+(-A|--all|-u|--update|\\.)(\\s|$)|((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){11})",
       "argv": "^(\\.|--all|--update)$|^-[^-]*[Au]"
     },
     "mensaje": "nada de 'git add -A/-u' ni 'git add .' en un worker: te llevás cambios de otra sesión que no son tuyos. Agregá los archivos que tocaste, uno por uno.",
@@ -94,7 +94,7 @@
       "codex"
     ],
     "patron": {
-      "comando": "(^|[;&|\\s])git\\s+((-C\\s+[^\\s]+|-[^\\s]+)\\s+)*commit\\s+(-[A-Za-z]*a[A-Za-z]*|--all)(\\s|$)",
+      "comando": "(^|[;&|\\s])git\\s+(((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){0,10}commit\\s+(-[A-Zb-z]*a[A-Za-z]*|--all)(\\s|$)|((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){11})",
       "argv": "a"
     },
     "mensaje": "nada de 'git commit -a' en un worker: commitea todo lo modificado, incluido lo de otra sesión. Agregá tus archivos con git add <archivo> y commiteá sin -a.",
@@ -150,7 +150,7 @@
       "agy"
     ],
     "patron": {
-      "comando": "(^|[;&|\\s(])git\\s+((-C\\s+[^\\s]+|-c\\s+[^\\s]+|-[^\\s]+)\\s+)*push(\\s|$)"
+      "comando": "(^|[;&|\\s(])git\\s+(((-[Cc]\\s+[^\\s]+|-[Cc][^\\s]+|-[^Cc\\s][^\\s]*)\\s+){0,10}push(\\s|$)|((-[Cc]\\s+[^\\s]+|-[Cc][^\\s]+|-[^Cc\\s][^\\s]*)\\s+){11})"
     },
     "mensaje": "nada de 'git push' en un worker. La rama la integra el jefe y main se empuja solo al remoto."
   },
@@ -160,9 +160,9 @@
       "agy"
     ],
     "patron": {
-      "comando": "(^|[;&|\\s(])git\\s+((-C\\s+[^\\s]+|-c\\s+[^\\s]+|-[^\\s]+)\\s+)*((switch|merge|cherry-pick|update-ref|filter-branch|replace)(\\s|$)|reset\\s+([^;&|]*\\s)?--hard|branch\\s+([^;&|]*\\s)?(-[a-zA-Z]*[dDmMcCf][a-zA-Z]*|--delete|--move|--copy|--force)(\\s|$)|worktree\\s+(add|remove|move|prune|repair|lock|unlock)(\\s|$))",
-      "checkout": "(^|[;&|\\s(])git\\s+((-C\\s+[^\\s]+|-c\\s+[^\\s]+|-[^\\s]+)\\s+)*checkout(\\s|$)",
-      "rebase": "(^|[;&|\\s(])git\\s+((-C\\s+[^\\s]+|-c\\s+[^\\s]+|-[^\\s]+)\\s+)*rebase(\\s|$)"
+      "comando": "(^|[;&|\\s(])git\\s+(((-[Cc]\\s+[^\\s]+|-[Cc][^\\s]+|-[^Cc\\s][^\\s]*)\\s+){0,10}((switch|merge|cherry-pick|update-ref|filter-branch|replace)(\\s|$)|reset\\s+([^;&|]*\\s)?--hard|branch\\s+([^;&|]*\\s)?(-[a-zA-Z]*[dDmMcCf][a-zA-Z]*|--delete|--move|--copy|--force)(\\s|$)|worktree\\s+(add|remove|move|prune|repair|lock|unlock)(\\s|$))|((-[Cc]\\s+[^\\s]+|-[Cc][^\\s]+|-[^Cc\\s][^\\s]*)\\s+){11})",
+      "checkout": "(^|[;&|\\s(])git\\s+(((-[Cc]\\s+[^\\s]+|-[Cc][^\\s]+|-[^Cc\\s][^\\s]*)\\s+){0,10}checkout(\\s|$)|((-[Cc]\\s+[^\\s]+|-[Cc][^\\s]+|-[^Cc\\s][^\\s]*)\\s+){11})",
+      "rebase": "(^|[;&|\\s(])git\\s+(((-[Cc]\\s+[^\\s]+|-[Cc][^\\s]+|-[^Cc\\s][^\\s]*)\\s+){0,10}rebase(\\s|$)|((-[Cc]\\s+[^\\s]+|-[Cc][^\\s]+|-[^Cc\\s][^\\s]*)\\s+){11})"
     },
     "mensaje": "no cambies de rama, no mergees, no rebasees, no borres ramas, no toques worktrees ni hagas reset --hard: estás en la rama {rama} y la integra el jefe. Para descartar un cambio tuyo de un archivo: git checkout -- <archivo>."
   },

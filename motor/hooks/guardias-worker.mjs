@@ -8,11 +8,11 @@ import { pathToFileURL } from "node:url";
 // eso es «seguí». Sin las reglas no pasa nada: `guardiasWorker` devuelve el motivo.
 let sinReglas = "";
 let revisarPrivado, coincide, mensaje, patron, revisarLectura;
-let ABRE, CIERRA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar;
+let ABRE, CIERRA, MARCA, MARCA_ESCRITA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar;
 try {
   ({ coincide, mensaje, patron } = await import("./reglas-worker.mjs"));
   ({ revisarPrivado } = await import("./privado-guard.mjs"));
-  ({ ABRE, CIERRA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar, revisarLectura } = await import("./lectura.mjs"));
+  ({ ABRE, CIERRA, MARCA, MARCA_ESCRITA, TOPE_LLAVES, UNO, VARIOS, desmarcar, expandirLlaves, marcar, revisarLectura } = await import("./lectura.mjs"));
 } catch (e) {
   sinReglas = `no cargaron las reglas de los workers (${e?.message ?? e}), así que no dejo pasar nada. Cómo seguir: restaurá motor/hooks de Trama o reinstalá Trama.`;
 }
@@ -32,7 +32,6 @@ function configTrama(env) {
 
 // Un comodín o una llave sin comillas esconden el nombre de un secreto (`~/.secreto[s]/x`, `.{secretos,x}/y`). Mientras se arma la palabra van
 // marcados (lectura.mjs), para no confundirlos con los que están entre comillas (`grep '.*'`).
-const MARCADO = /[\ue000-\ue006]/;
 const COMODIN = /[\ue000-\ue002]/;
 /** Cuántos nombres de archivo se miran, como mucho, para saber qué agarra un comodín. */
 const TOPE_DISCO = 20_000;
@@ -176,7 +175,7 @@ function enOrden(palabra) {
 
 /** Las palabras que ve la terminal: sin llaves, y si con sus comodines una puede nombrar un secreto, sale nombrándolo. */
 function resolver(palabra, ctx) {
-  if (!MARCADO.test(palabra)) return [palabra];
+  if (!MARCA.test(palabra)) return [palabra];
   const { palabras } = expandirLlaves(palabra, ctx.llaves);
   if (!palabras) return [desmarcar(palabra) + (enOrden(palabra) ? "/.secretos" : "")];
   if (palabras.length > 1) ctx.llaves -= palabras.length;
@@ -546,6 +545,8 @@ function evaluarGuardias(motor, doc, env) {
   const entrada = doc?.tool_input ?? {};
   const cwd = [entrada.workdir, doc?.cwd].find((c) => typeof c === "string" && c) ?? process.cwd();
   const config = configTrama(env);
+  // Escrita en el comando, una marca se confunde con las de `marcar`: `~/.secr{etos,\ue004y}` pasaría por un nombre cualquiera.
+  if (typeof entrada.command === "string" && MARCA.test(entrada.command)) return `el comando tiene ${MARCA_ESCRITA}.`;
   const grupos = typeof entrada.command === "string" ? comandos(entrada.command, contexto(cwd, env.HOME || env.USERPROFILE || homedir())) : [];
 
   const privado = revisarPrivado(herramienta, entrada, cwd, env);

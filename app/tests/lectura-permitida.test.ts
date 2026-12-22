@@ -11,6 +11,8 @@ import { POSIX } from "./plataforma.ts";
 import { LARGO_MAXIMO, partir, revisarLectura } from "../../motor/hooks/lectura.mjs";
 // @ts-expect-error módulo .mjs del motor, sin tipos
 import { guardiaLectura, guardiasWorker } from "../../motor/hooks/guardias-worker.mjs";
+// @ts-expect-error módulo .mjs del motor, sin tipos
+import { coincide } from "../../motor/hooks/reglas-worker.mjs";
 
 type Opciones = { powershell?: boolean; estricto?: boolean; largo?: number };
 const motivo = (cmd: string, o?: Opciones) => revisarLectura(cmd, o) as string | null;
@@ -740,55 +742,261 @@ test("el bloque de la tercera revisión", () => {
   for (const [r, c, espera] of filas) assert.equal(r === null ? "PASA" : "FRENA", espera, c);
 });
 
-test("con bash y zsh de verdad, sin XDG_* ni TMPDIR: la guardia cuenta las mismas palabras que la terminal", { skip: !POSIX && "sólo Linux" }, () => {
+/** Lo que encontró la cuarta revisión, y lo que apareció al comparar con las terminales. Las marcas van escapadas: acá no se verían. */
+const CUARTA = {
+  redirecciones: [
+    "echo a | xargs -I {x}>/dev/null cat sh -c 'touch x'",
+    "echo a | xargs -I {x} >/dev/null cat sh -c 'touch x'", // zsh se la come también con un espacio
+    "echo a | xargs -I {x} \\\n >/dev/null cat sh -c 'touch x'",
+    "echo a | xargs -I {x[0]}>/dev/null cat sh -c 'touch x'", // bash: un elemento de una lista
+    "echo a | xargs -I {x[1,2]}>/dev/null cat sh -c 'touch x'",
+    "echo a | xargs -I {ñ}>/dev/null cat sh -c 'touch x'",
+    "echo a | xargs -I {5}>/dev/null cat sh -c 'touch x'",
+    "echo a | xargs -I {x}>&2 cat sh -c 'touch x'",
+    "echo a | xargs -I {x}</dev/null cat sh -c 'touch x'",
+    "echo a | xargs -I {x}&>/dev/null cat sh -c 'touch x'",
+    "echo a | xargs -I {x}>>/dev/null cat sh -c 'touch x'",
+    "echo a | xargs -I 5&>/dev/null cat sh -c 'touch x'",
+    "echo a | xargs -I 5&>>/dev/null cat sh -c 'touch x'",
+    "awk -F {x}>/dev/null 1 'BEGIN { system(\"touch x\") }'",
+    "git -C {x}>/dev/null log clone https://ejemplo.invalid/x /tmp/x",
+    "cat a 12&>/dev/null",
+  ],
+  marcas: [
+    "find {.,-maxdepth,0,-exec,touch,x,\\;,-name,\ue004z}",
+    "find {.,-delete,-name,\ue004z}",
+    "git log {--output=x,--,\ue004z}",
+    ...[0, 1, 2, 3, 4, 5, 6].flatMap((n) => [`cat ${String.fromCharCode(0xe000 + n)}`, `cat '${String.fromCharCode(0xe000 + n)}'`]),
+  ],
+  awk: ["awk '{ SYMTAB[\"AR\" \"GV\"][2]=\"/in\" \"et/tcp/0/h/80\" }' a b", "awk 'BEGIN { print SYMTAB[\"NR\"] }'"],
+  retorno: ["uniq a.txt \r\n", "uniq a.txt \r", "cat a\r\nwc -l b\r\n", "git log > /dev/null\r\n"],
+  git: [
+    "git for-each-ref --sort=signature",
+    "git for-each-ref --sort=-signature",
+    "git for-each-ref --sort signature",
+    "git for-each-ref --sort -signature:key",
+    "git for-each-ref --so=signature",
+    "git for-each-ref --sort=v:signature",
+    "git for-each-ref --sort=-version:*signature",
+    "git for-each-ref --sort '*signature'",
+    ...["branch", "tag"].flatMap((q) => ["--sort=signature", "--sort=-signature", "--sort signature", "--sort -signature"].map((o) => `git ${q} ${o}`)),
+    "git diff -I -- *",
+  ],
+};
+
+test("la cuarta revisión: palabras que la redirección se come, marcas escritas, SYMTAB, \\r y ordenar por firma", () => {
+  for (const lista of Object.values(CUARTA)) frenan(lista);
+  frenan(["git log 7>$null", "git log 0>$null"], PS); // para PowerShell sólo hay salidas del 1 al 6: el 7 es un argumento
+  // Lo de al lado: con un número suelto, comillas, `{}`, llaves que dan varias palabras o la palabra lejos de la redirección.
+  pasan([
+    "cat a 5>/dev/null",
+    "cat a 2>&1",
+    "cat 5 &>/dev/null",
+    "cat a5&>/dev/null",
+    "cat a &>/dev/null",
+    "cat a &>>/dev/null",
+    "cat '{x}' > /dev/null",
+    "cat {x} 2>/dev/null",
+    "cat {x} a >/dev/null",
+    "cat {a,b}.ts >/dev/null",
+    "cat {a,b} >/dev/null",
+    "ls | xargs -I{} cat {} 2>/dev/null",
+    "ls | xargs -I {} cat {} >/dev/null",
+    "git rev-parse @{u} >/dev/null",
+    "git rev-parse HEAD^{tree}>/dev/null",
+    "git for-each-ref --sort=contents:signature",
+    "git for-each-ref --sort -committerdate refs/heads/signature",
+    "git branch --sort=-committerdate",
+    "git diff -I '^#' -- *.md",
+    "git grep -n -e x -I -- *.ts",
+    "awk '{ print $1 }' SYMTAB.txt",
+  ]);
+  pasan(["git log 2>$null", "git log *>$null", "Get-Content a.txt\r\nGet-Content b.txt\r\n"], PS);
+});
+
+test("el bloque de la cuarta revisión", () => {
+  const filas: [string | null, string][] = [
+    "echo a | xargs -I {x}>/dev/null cat sh -c 'touch x'", "echo a | xargs -I 5&>/dev/null cat sh -c 'touch x'",
+    "awk -F {x}>/dev/null 1 'BEGIN { system(\"touch x\") }'", "git -C {x}>/dev/null log clone https://ejemplo.invalid/x /tmp/x",
+    "find {.,-maxdepth,0,-exec,touch,x,\\;,-name,\ue004z}", "git log {--output=x,--,\ue004z}", "uniq a.txt \r\n",
+    "git for-each-ref --sort=signature", "git diff -I -- *", "awk '{ SYMTAB[\"AR\" \"GV\"][2]=\"/in\" \"et/tcp/0/h/80\" }' a b",
+  ].map((c) => [motivo(c), c]);
+  filas.push([secretos("cat ~/.secr{etos,\ue004y}/x"), "secretos"]);
+  if (process.env.TRAMA_TABLA_HOOKS) console.log(filas.map(([r, c]) => `${r ?? "PASA"} | ${JSON.stringify(c)}`).join("\n"));
+  for (const [r, c] of filas) assert.notEqual(r, null, c);
+});
+
+test("una marca escrita en el comando frena también al que escribe, en todos los motores", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "trama-marcas-"));
+  try {
+    for (const motor of ["claude", "agy", "codex", "opencode"]) {
+      const da = (command: string) => guardiasWorker(motor, { tool_name: "Bash", tool_input: { command }, cwd: dir }, { HOME: dir }) as string | null;
+      for (let n = 0; n <= 6; n++) assert.match(da(`cat ~/.secr{etos,${String.fromCharCode(0xe000 + n)}y}/x`) ?? "", /carácter reservado/, `${motor} U+E00${n}`);
+      for (const c of ["echo '\ue0a0 rama' > a", "echo '\\ue004' > a", "cat a{b,c}*.ts > d"]) assert.equal(da(c), null, `${motor}: ${c}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** Los textos de git que más tardaban: con cada `-C` leído de dos maneras, 32 llevaban 224 ms y 42, minutos. */
+const REPETIDOS: Record<string, (n: number) => string> = {
+  "-C seguidos": (n) => `git ${"-C ".repeat(n)}x`,
+  "-C con carpeta": (n) => `git ${"-C a ".repeat(n)}x`,
+  "-c seguidos": (n) => `git ${"-c ".repeat(n)}x`,
+  "git -C": (n) => `${"git -C ".repeat(n)}x`,
+  "git -C a;": (n) => `${"git -C a;".repeat(n)}x`,
+  "stash al final": (n) => `${"git -C ".repeat(n)}stash add commit`,
+  "una opción larga": (n) => `git commit -${"a".repeat(n)}!`,
+};
+const DE_GIT: [string, string, string][] = [
+  ["claude", "stash", "comando"], ["claude", "stash", "excepcion"], ["claude", "add", "comando"], ["claude", "commit-all", "comando"],
+  ["agy", "agy-push", "comando"], ["agy", "agy-rama", "checkout"], ["agy", "agy-rama", "rebase"], ["agy", "agy-rama", "comando"],
+];
+
+test("las reglas de git: 5.000 -C en menos de 50 ms, y encuentran lo mismo que antes", () => {
+  for (const [forma, armar] of Object.entries(REPETIDOS)) {
+    for (const [motor, id, campo] of DE_GIT) {
+      const texto = armar(5000);
+      let ms = Infinity;
+      for (let vuelta = 0; vuelta < 12 && ms >= 50; vuelta++) ms = Math.min(ms, cuanto(() => coincide(motor, id, campo, texto), 1));
+      assert.ok(ms < 50, `${id}.${campo} / ${forma}: ${ms.toFixed(1)} ms`);
+    }
+  }
+  const da = (id: string, texto: string) => coincide("claude", id, "comando", texto) as boolean;
+  for (const g of ["git", "cd x && git", "git -C a", "git -C -a", "git -Ca", "git --no-pager -C 'a' -P", "git -C a -C b"]) {
+    for (const [id, frena, pasa] of [
+      ["stash", ["stash", "stash pop"], ["stashes", "log stash"]],
+      ["add", ["add -A", "add .", "add --all", "add -u"], ["add a", "add ./a", "add -N a"]],
+      ["commit-all", ["commit -a", "commit -am x", "commit -qam x", "commit --all"], ["commit -m a", "commit --amend", "commit a"]],
+    ] as const) {
+      for (const c of frena) assert.ok(da(id, `${g} ${c}`), `tendría que frenar: ${g} ${c}`);
+      for (const c of pasa) assert.ok(!da(id, `${g} ${c}`), `tendría que pasar: ${g} ${c}`);
+    }
+  }
+  assert.ok(coincide("claude", "stash", "excepcion", "git -C a stash list"));
+  // Más opciones de las que se cuentan no son una forma de pasar.
+  for (const n of [10, 11, 12, 30]) assert.ok(da("stash", `git ${"-C a ".repeat(n)}stash`), `${n} -C`);
+});
+
+test("las reglas de git en bash (latido.sh usa la misma tabla): 5.000 -C en menos de 50 ms", { skip: !POSIX && "sólo Linux" }, () => {
+  const hooks = path.join(import.meta.dirname, "..", "..", "motor", "hooks");
+  const guion = `source "$1/reglas-worker.sh"; cargar_reglas_worker "$1" claude
+while IFS= read -r t; do for r in "stash comando" "add comando" "commit-all comando"; do
+  mejor=999999
+  for v in 1 2 3 4 5 6; do
+    a=\${EPOCHREALTIME/[.,]/}; calza_regla $r "$t"; b=\${EPOCHREALTIME/[.,]/}
+    (( b - a < mejor )) && mejor=$((b - a)); (( mejor < 50000 )) && break
+  done
+  echo "$mejor $r"
+done; done`;
+  const formas = Object.entries(REPETIDOS);
+  const r = spawnSync("bash", ["-c", guion, "x", hooks], { input: formas.map(([, armar]) => `${armar(5000)}\n`).join(""), encoding: "utf8", windowsHide: true });
+  const filas = r.stdout.trim().split("\n");
+  assert.equal(filas.length, formas.length * 3, r.stderr);
+  filas.forEach((f, i) => assert.ok(parseInt(f) < 50_000, `${formas[Math.floor(i / 3)]![0]}: ${f} (µs)`));
+});
+
+/** Una palabra como la entiende la guardia (lectura.mjs, `partir`). */
+type Palabra = { t: string; glob: boolean; varias: boolean; llave: boolean; variable: boolean };
+
+/**
+ * Qué argumentos recibe `f` en cada comando, según la terminal: una lista por llamada, o nada si no lo entendió. `f` es una función que sólo
+ * los anota; sin PATH no hay ningún programa que correr, y la única redirección a un archivo es a /dev/null (`corrible`).
+ */
+function segunTerminal(terminal: string, comandos: string[], casa: string, idioma: string): string[][][] | null {
+  const salen: string[][][] = [];
+  // De a pocos: cada `{x}>` deja una salida abierta.
+  for (let desde = 0; desde < comandos.length; desde += 400) {
+    const parte = comandos.slice(desde, desde + 400);
+    const guion = [
+      `f() { r="$r$#"; for a in "$@"; do r="$r"$'\\037'"$a"; done; r="$r"$'\\036'; }`,
+      ...parte.map((c) => `r=; eval '${c.replaceAll("'", "'\\''")}' 2>/dev/null; printf '%s\\034' "$r"`),
+    ].join("\n");
+    const r = spawnSync(terminal, terminal.endsWith("zsh") ? ["-f", "-s"] : ["--norc", "--noprofile", "-s"], {
+      input: `${guion}\n`, cwd: casa, env: { HOME: casa, PATH: "/no-existe", LC_ALL: idioma }, encoding: "utf8", windowsHide: true,
+    });
+    if (r.error) return null; // no está instalada
+    const filas = r.stdout.split("\x1c").slice(0, -1);
+    assert.equal(filas.length, parte.length, `${terminal}: se cortó`);
+    salen.push(...filas.map((l) => l.split("\x1e").slice(0, -1).map((x) => x.split("\x1f").slice(1))));
+  }
+  return salen;
+}
+const corrible = (c: string) => !/\/dev\/null[^ \t\n;&|<>]/.test(c);
+
+/** Comandos de pedazos al azar, siempre los mismos: una falla se repite. */
+function alAzar(pedazos: string[], cuantos: number): string[] {
+  let estado = 20261222;
+  const azar = (n: number) => {
+    estado = (Math.imul(estado, 1664525) + 1013904223) >>> 0;
+    return Math.floor((estado / 2 ** 32) * n);
+  };
+  return Array.from({ length: cuantos }, () => Array.from({ length: 1 + azar(6) }, () => pedazos[azar(pedazos.length)]).join(""));
+}
+
+test("con bash y zsh de verdad, sin XDG_* ni TMPDIR: la guardia ve las mismas palabras que la terminal", { skip: !POSIX && "sólo Linux" }, () => {
   const dir = mkdtempSync(path.join(tmpdir(), "trama palabras -x "));
   try {
     const casa = path.join(dir, "casa con espacio");
     mkdirSync(casa);
-    // Son sólo argumentos de `printf`, que es interno: sin PATH no hay ningún programa que correr.
-    const contar = (terminal: string, listas: string[]) => {
-      const guion = listas.map((a, i) => `printf '<%s>' ${i} ${a}; printf '\\n'`).join("\n");
-      const r = spawnSync(terminal, terminal.endsWith("zsh") ? ["-f", "-s"] : ["--norc", "--noprofile", "-s"], {
-        input: `${guion}\n`, cwd: casa, env: { HOME: casa, PATH: "/no-existe" }, encoding: "utf8", windowsHide: true,
-      });
-      // Un renglón que la terminal no entiende no imprime nada: por eso cada uno lleva su número.
-      return new Map((r.stdout ?? "").split("\n").filter(Boolean).map((l) => l.slice(1).split("><")).map((l) => [parseInt(l[0]!), l.length - 1]));
-    };
     const trozos = [
       "$HOME", '"$HOME"', "${HOME}/x", "$PWD/a.txt", '"$PWD"', "$XDG_DATA_HOME", '"$XDG_DATA_HOME"', "${TMPDIR}", '"$TMPDIR/x"', '"${XDG_STATE_HOME}-x"', "$USER", '"$USER"',
       "a{b,c}", "{a,b}{c,d}", "@{u}..HEAD", "HEAD@{1}..HEAD@{0}", "HEAD^{tree}", "{0},x}", "{{0},x}", "{a{0},x}", "{a,{b,c}", "{1..3}", "{a..c}", "{a", "a}", "{}", "{},x", "{,}",
       "{a,b},c}", "'a b'", '"a b"', "a\\ b", "'{a,b}'", '{a,"b c"}', "-I", "-c", "'touch x'", "'BEGIN { system(\"touch x\") }'", "--format", "--list", "'%+G?'", "\\{a,b\\}", "''", '""',
       "'a'\"b\"c",
+      // Lo que se pega a una redirección, y los caracteres que la terminal no trata como la guardia.
+      "{x}", "{x[0]}", "{ñ}", "'{x}'", "5", "12", "'5'", ">/dev/null", "> /dev/null", ">>/dev/null", "&>/dev/null", "&>>/dev/null", "</dev/null", "2>/dev/null", "2>&1", ">&2",
+      "\r", "\ue000", "\ue004", "{a,\ue004z}",
     ];
     const listas = [
-      // Los argumentos de los casos de la revisión, tal cual.
+      // Los argumentos de los casos de las revisiones, tal cual.
       "-I $XDG_DATA_HOME cat sh -c 'touch x'",
       "-F $XDG_DATA_HOME 1 'BEGIN { system(\"touch x\") }'",
       "-C $XDG_DATA_HOME log clone https://ejemplo.invalid/x /tmp/x",
+      ...CUARTA.redirecciones.map((c) => c.replace(/^echo a \| /, "").replace(/^\S+ /, "")),
       ...trozos,
-      ...trozos.flatMap((a) => trozos.flatMap((b) => [`${a} ${b}`, `${a}${b}`])),
+      ...trozos.flatMap((a) => trozos.flatMap((b) => [`${a} ${b}`, `${a}${b}`, `${a}${b} x`])),
+      ...alAzar([
+        ...["{x}", "{x}", "{5}", "{x[0]}", "{ñ}", "{}", "{", "}", "{a,b}", ",", "..", "5", "12", "-", "x", "y ", " ", " ", " ", "\t", " \\\n", "[0]", "=", "^", "!", "%", "@", ":", "é"],
+        ...[">/dev/null", ">/dev/null ", "> /dev/null ", ">>/dev/null ", "&>/dev/null ", "&>>/dev/null ", "2>&1", "2>&1 ", ">&2 ", "2>/dev/null ", "</dev/null ", "< /dev/null ", "<", ">", "&"],
+        ...["\r", "\r\n", "\ue000", "\ue001", "\ue002", "\ue003", "\ue004", "\ue005", "\ue006", "\u00a0", "\u0085", "\v"],
+        ...["'a b'", '"c d"', "''", '""', "\\ ", "\\{", "\\5", "'5'", "'{x}'", '"{x}"', "$HOME", '"$HOME"', '"$TMPDIR"', "${PWD}", "; f ", " && f ", "\nf "],
+      ], 40_000),
     ];
+    // Lo que la guardia no deja pasar no se corre: no hay nada que comparar.
+    const vistos: [string, Palabra[][]][] = [];
+    for (const comando of new Set(listas.map((l) => `f ${l}`))) {
+      let pedazos: Palabra[][];
+      try {
+        pedazos = partir(comando, false);
+      } catch {
+        continue;
+      }
+      if (corrible(comando)) vistos.push([comando, pedazos]);
+    }
+    const VALEN: Record<string, string> = { HOME: casa, PWD: casa };
+    const texto = (w: Palabra) => (w.variable ? w.t.replace(/\$(HOME|PWD|USER|TMPDIR|XDG_(?:DATA|STATE)_HOME)/g, (_, nombre: string) => VALEN[nombre] ?? "") : w.t);
     let comparadas = 0;
     for (const terminal of ["/bin/bash", "/usr/bin/zsh"]) {
-      const de = contar(terminal, listas);
-      if (!de.size && terminal.endsWith("zsh")) continue; // no está instalada
-      if (process.env.TRAMA_TABLA_HOOKS) console.log(terminal, "contestó", de.size, "de", listas.length, "| no entendió, por ejemplo:", listas.filter((_, i) => !de.has(i)).slice(0, 6));
-      listas.forEach((a, i) => {
-        let palabras: { varias: boolean; llave: boolean }[];
-        try {
-          palabras = (partir(a, false) as (typeof palabras)[]).flat();
-        } catch {
-          return; // no pasa: no hay nada que comparar
-        }
-        // Las marcadas pueden dar varias: donde eso importa, la guardia las frena.
-        if (palabras.some((p) => p.varias || p.llave)) return;
-        if (!de.has(i)) return;
-        comparadas++;
-        assert.equal(palabras.length, de.get(i), `${terminal}: ${a}`);
-      });
+      for (const idioma of ["C.UTF-8", "C"]) {
+        const de = segunTerminal(terminal, vistos.map(([c]) => c), casa, idioma);
+        if (!de) continue;
+        vistos.forEach(([comando, pedazos], i) => {
+          // Un comando que la terminal no entiende no llega a `f`, o llega sólo en parte.
+          if (de[i]!.length !== pedazos.length) return;
+          pedazos.forEach(([, ...palabras], j) => {
+            // Las marcadas pueden dar varias: donde eso importa, la guardia las frena.
+            if (palabras.some((p) => p.varias || p.llave || p.glob)) return;
+            comparadas++;
+            assert.deepEqual(palabras.map(texto), de[i]![j], `${terminal} (${idioma}): ${JSON.stringify(comando)}`);
+          });
+        });
+        if (process.env.TRAMA_TABLA_HOOKS) console.log(terminal, idioma, "contestó", de.filter((x) => x.length).length, "de", vistos.length);
+      }
     }
     if (process.env.TRAMA_TABLA_HOOKS) console.log("comparadas", comparadas);
-    assert.ok(comparadas > 1000, `comparó ${comparadas}`);
+    assert.ok(comparadas > 10_000, `comparó ${comparadas}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

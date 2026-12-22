@@ -209,9 +209,12 @@ test("una guardia colgada frena el comando: el registro del worker lleva `timeou
 test("latido.sh corta solo a una guardia colgada, y dice por qué no corrió", { skip: !POSIX && "sólo Linux" }, () => {
   const copia = colgada("propio");
   for (const modo of [[], ["leer"]]) {
-    const r = correr(copia, "latido.sh", { args: [hb, "pre", ...modo], env: { PA_TOPE_GUARDIA: "1" } }, bash("ls"));
-    assert.equal(r.rc, 2);
-    assert.match(r.error, /no contestó en 1 s/);
+    // El aviso sirve también para una herramienta que no es la terminal.
+    for (const entrada of [bash("ls"), lee("/x")]) {
+      const r = correr(copia, "latido.sh", { args: [hb, "pre", ...modo], env: { PA_TOPE_GUARDIA: "1" } }, entrada);
+      assert.equal(r.rc, 2);
+      assert.match(r.error, /no contestó en 1 s.*Volvé a intentarlo/);
+    }
   }
 });
 

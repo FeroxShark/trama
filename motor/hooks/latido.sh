@@ -103,7 +103,7 @@ if [[ "$fase" == pre ]]; then
   printf '%s' "$entrada" | ${limite[@]+"${limite[@]}"} "${PA_NODE:-node}" "$aqui/guardias-worker.mjs" "$motor" "$modo"
   rc=$?
   if (( rc == 124 || rc == 137 )); then
-    printf 'BLOQUEADO: la guardia de los workers no contestó en %s s, así que el comando no corrió. Escribilo más corto o partilo en varios.\n' "$tope" >&2
+    printf 'BLOQUEADO: la guardia de los workers no contestó en %s s, así que esto no corrió. Volvé a intentarlo; si se repite con un comando largo, partilo en varios.\n' "$tope" >&2
   fi
   (( rc == 0 )) || exit 2
 fi
