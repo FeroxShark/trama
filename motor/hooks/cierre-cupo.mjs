@@ -57,6 +57,8 @@ export function cuentaDeSesion(e = env, plat = process.platform) {
   return null;
 }
 
+/** Los textos se cargan sólo cuando hay algo que decir. */
+const cargarTextos = () => import(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), "cierre-cupo-textos.mjs")).href);
 const SESION_OK = /^[A-Za-z0-9._-]{1,128}$/;
 
 /** Con la señal ya leída: lo que hay que inyectar (o `null`). Marca lo visto. Separado para probarlo sin stdin ni reloj. */
@@ -89,7 +91,7 @@ export async function decidir({ senal, sesion, evento, e = env, ahora = Math.flo
   // La que más tarda en volver manda en el texto (sin hora conocida, la más tarde de todas).
   const mayor = nuevas.reduce((a, b) => ((b.vuelve ?? Infinity) > (a.vuelve ?? Infinity) ? b : a));
   limpiarVistos(path.dirname(dirMarcas), ahora);
-  const { textoCierre } = await import(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), "cierre-cupo-textos.mjs")).href);
+  const { textoCierre } = await cargarTextos();
   const rol = e.PA_WORKER === "1" ? "worker" : "lider";
   return {
     hookSpecificOutput: {
@@ -137,7 +139,7 @@ export async function lineaDeModo({ plan, sesion, e = env, ahora = Math.floor(Da
     return ""; // sin dónde marcarlo saldría en cada herramienta
   }
   limpiarVistos(dir, ahora);
-  const { textoModoGasto } = await import(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), "cierre-cupo-textos.mjs")).href);
+  const { textoModoGasto } = await cargarTextos();
   return textoModoGasto({ modo: m, idioma: idioma ?? idiomaDeLaApp() });
 }
 
