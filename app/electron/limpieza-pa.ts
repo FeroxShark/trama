@@ -162,7 +162,8 @@ function limpiadoDe(salida: string): Hecho {
 }
 
 /**
- * Una vuelta del reloj: si la persona todavía no contestó el aviso, nada. Si no, corre cada tarea prendida a la que le toque, de a una, y anota cómo le fue. Con la PC cargada `pa` no hace nada y se
+ * Una vuelta del reloj: si la persona todavía no contestó el aviso, nada. Si no, corre cada tarea prendida a la que le toque, de a una, y anota cómo le fue.
+ * La config se relee antes de cada una: la primera puede tardar horas y en el medio pudieron apagar la otra. Con la PC cargada `pa` no hace nada y se
  * vuelve a probar en la próxima vuelta. Nunca rechaza por una tarea que falla.
  */
 export async function pasadaSemanal(d: {
@@ -173,12 +174,12 @@ export async function pasadaSemanal(d: {
   ahora?: () => number;
 }): Promise<UltimaLimpieza> {
   const ahora = d.ahora ?? Date.now;
-  const cfg = await d.config();
   let u = ultimaDe(await d.leer());
-  if (!cfg.contestado) return u;
-  const tarea = async (k: keyof UltimaLimpieza, prendida: boolean, args: string[], leer: (salida: string) => Hecho) => {
+  const tarea = async (k: keyof UltimaLimpieza, prendida: (c: ConfigLimpieza) => boolean, argv: (c: ConfigLimpieza) => string[], leer: (salida: string) => Hecho) => {
+    const cfg = await d.config();
     const antes = u[k];
-    if (!prendida || !leToca(antes, ahora())) return;
+    if (!cfg.contestado || !prendida(cfg) || !leToca(antes, ahora())) return;
+    const args = argv(cfg);
     let queda: UltimaTarea;
     try {
       const r = await d.correr(args);
@@ -193,8 +194,8 @@ export async function pasadaSemanal(d: {
     u = { ...u, [k]: queda };
     await d.guardar(JSON.stringify(u));
   };
-  await tarea("worktrees", cfg.auto, [...argvLimpieza("aplicar", cfg.dias), "--fondo"], limpiadoDe);
-  await tarea("comprimir", cfg.comprimir, ["--comprimir", "--si", "--json", "--fondo"], comprimidoDe);
+  await tarea("worktrees", (c) => c.auto, (c) => [...argvLimpieza("aplicar", c.dias), "--fondo"], limpiadoDe);
+  await tarea("comprimir", (c) => c.comprimir, () => ["--comprimir", "--si", "--json", "--fondo"], comprimidoDe);
   return u;
 }
 

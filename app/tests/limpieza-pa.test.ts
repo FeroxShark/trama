@@ -125,12 +125,13 @@ function semanal(cfg: Partial<ConfigLimpieza> = {}) {
     pedidos,
     ahora: 100 * SEMANA_MS,
     guardado: null as string | null,
+    alCorrer: (_a: string[]) => {},
     limpiar: { rc: 0, out: JSON_PA, dijo: "" },
     comprimir: { rc: 0, out: JSON.stringify({ archivos: 3, antes: 1000, despues: 200, cortado: "" }), dijo: "" },
     pasar: () =>
       pasadaSemanal({
         config: async () => ({ auto: true, dias: 7, comprimir: true, contestado: true, ...cfg }),
-        correr: async (a) => (pedidos.push(a), a[0] === "--limpiar" ? x.limpiar : x.comprimir),
+        correr: async (a) => (pedidos.push(a), x.alCorrer(a), a[0] === "--limpiar" ? x.limpiar : x.comprimir),
         leer: async () => x.guardado,
         guardar: async (t) => void (x.guardado = t),
         ahora: () => x.ahora,
@@ -184,6 +185,21 @@ test("limpieza: cada tarea tiene su interruptor", async () => {
   const c = semanal({ auto: false, comprimir: false });
   await c.pasar();
   assert.deepEqual([c.cuales(), c.guardado], [[], null]);
+});
+
+test("limpieza: lo que se cambia en Ajustes mientras corre una tarea vale para la que sigue", async () => {
+  const cfg: Partial<ConfigLimpieza> = {};
+  const x = semanal(cfg);
+  x.alCorrer = () => void (cfg.comprimir = false);
+  const u = await x.pasar();
+  assert.deepEqual(x.cuales(), ["--limpiar"], "se apagó «Comprimir» mientras limpiaba worktrees");
+  assert.equal(u.comprimir, undefined);
+  // y al revés: prenderla en el medio alcanza
+  const otra: Partial<ConfigLimpieza> = { comprimir: false };
+  const y = semanal(otra);
+  y.alCorrer = () => void (otra.comprimir = true);
+  await y.pasar();
+  assert.deepEqual(y.cuales(), ["--limpiar", "--comprimir"]);
 });
 
 test("limpieza: con la PC cargada prueba en la próxima vuelta; a medias suma; si falla, espera un día y lo dice", async () => {
