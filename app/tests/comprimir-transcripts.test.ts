@@ -3,7 +3,7 @@
 // pierda nada. Conversaciones inventadas, en un tmp; las fechas se corren con el reloj inyectado (`ahora`), nada espera.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -553,6 +553,66 @@ test("un .jsonl corto que reaparece al lado del comprimido se junta: se lee ente
   assert.equal((await x.comprimir()).archivos, 1);
   assert.deepEqual(readdirSync(x.carpeta), ["sesion-a.jsonl.zst"]);
   assert.equal(leerTranscriptSync(w.f).toString(), original + nuevas);
+});
+
+// ---------------------------------------------------------------- el disco
+
+test("sin la confirmación del disco no se borra nada", async () => {
+  const dir = path.join(raiz, "sin-fsync");
+  mkdirSync(dir);
+  const f = path.join(dir, "a.jsonl");
+  const original = conversacion("a", "/jardin");
+  writeFileSync(f, original);
+  const no = async () => false;
+  assert.deepEqual(await comprimirTranscript(f, { sincronizar: no }), { ok: false, motivo: "sin-disco" });
+  // anda al empezar y falla justo después de nombrar el comprimido
+  let k = 0;
+  assert.deepEqual(await comprimirTranscript(f, { sincronizar: async () => ++k === 1 }), { ok: false, motivo: "sin-disco" });
+  assert.equal(k, 2);
+  assert.equal(readFileSync(f, "utf8"), original);
+  assert.deepEqual(readdirSync(dir), ["a.jsonl"]);
+  // al restaurar tampoco: quedan los dos, y se lee una sola vez
+  assert.equal((await comprimirTranscript(f)).ok, true);
+  assert.equal(await restaurarTranscript(f, { sincronizar: no }), true);
+  assert.equal(readFileSync(f, "utf8"), original);
+  assert.ok(existsSync(comprimidoDe(f)));
+  assert.equal(leerTranscriptSync(f).toString(), original);
+  assert.equal(await restaurarTranscript(f), true);
+  assert.deepEqual(readdirSync(dir), ["a.jsonl"]);
+});
+
+test("un temporal viejo se borra sólo si la conversación está en otro lado; si es la única copia, se rescata o queda", async () => {
+  const x = escenario();
+  const de = (n: string) => path.join(x.carpeta, n);
+  const entera = conversacion("a", x.repo);
+  const base = de("molde.jsonl");
+  writeFileSync(base, entera);
+  assert.equal((await comprimirTranscript(base)).ok, true);
+  const zst = readFileSync(comprimidoDe(base));
+  // sobra: está el original (y con la fecha vieja que hereda, uno recién escrito no se toca)
+  writeFileSync(de("sobra.jsonl"), entera);
+  writeFileSync(de("sobra.jsonl.zst.tmp-1"), zst);
+  utimesSync(de("sobra.jsonl.zst.tmp-1"), 1, 1);
+  // únicas copias: una entera, una cortada y un .jsonl que no se sabe si está entero
+  writeFileSync(de("unica.jsonl.zst.tmp-1"), zst);
+  writeFileSync(de("cortada.jsonl.zst.tmp-1"), zst.subarray(0, 100));
+  writeFileSync(de("a-medias.jsonl.tmp-1"), entera.slice(0, 500));
+  assert.equal((await x.comprimir(["--si", "--json"], Date.now)).fallos, 0);
+  assert.ok(existsSync(de("sobra.jsonl.zst.tmp-1")), "de recién: puede ser de otro que está trabajando");
+  assert.equal((await x.comprimir()).fallos, 2);
+  assert.match(x.errores(), /cortada[^\n]*única copia/);
+  assert.deepEqual(readdirSync(x.carpeta).sort(), ["a-medias.jsonl.tmp-1", "cortada.jsonl.zst.tmp-1", "molde.jsonl.zst", "sobra.jsonl", "unica.jsonl.zst"]);
+  assert.equal(leerTranscriptSync(de("unica.jsonl")).toString(), entera);
+});
+
+test("comprimir: no sale de projects/ por una carpeta que es un enlace", async () => {
+  const x = escenario();
+  const w = x.worker("sesion-a");
+  const afuera = path.join(x.base, "afuera");
+  renameSync(x.carpeta, afuera);
+  symlinkSync(afuera, x.carpeta, process.platform === "win32" ? "junction" : "dir");
+  assert.equal((await x.comprimir()).archivos, 0);
+  assert.deepEqual(readdirSync(afuera), [path.basename(w.f)]);
 });
 
 // ---------------------------------------------------------------- de fondo
