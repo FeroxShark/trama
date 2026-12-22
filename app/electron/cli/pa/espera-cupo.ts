@@ -1,0 +1,64 @@
+// `<id>.cupo`: la corrida que cortó el límite de Claude y sigue sola cuando se renueva. La escribe `pa` al cortarse y es lo que sobrevive a
+// cerrar Trama y a apagar la máquina: `pa --hilos` la muestra «espera cupo» y Trama (electron/retomar-workers.ts) la relanza si no quedó ningún
+// `pa` esperando adentro. Lo prueba tests/espera-cupo.test.ts.
+import { closeSync, openSync, readFileSync, rmSync } from "node:fs";
+import path from "node:path";
+import { escribirAtomicoSync } from "../base/archivo.ts";
+import { ajustesCierreDe } from "../../cierre-cupo.ts";
+
+/** Cuántas veces sigue sola una corrida (con sus continuaciones) después de un corte: a la siguiente queda como fallo. */
+export const MAX_RETOMAS = 3;
+
+export type EsperaCupo = {
+  version: 1;
+  /** ¿Está esperando ahora? `false`: ya siguió, y el registro queda sólo por la cuenta de `retomas`. */
+  esperando: boolean;
+  /** Epoch s en que vuelve el cupo. */
+  vuelve: number;
+  /** Las veces que siguió (o va a seguir) sola, contando ésta. */
+  retomas: number;
+  modelo: string;
+  effort: string;
+};
+
+const archivo = (dir: string, id: string) => path.join(dir, `${id}.cupo`);
+/** La marca de que alguien ya se llevó ese corte (`retomas` lo identifica). */
+const toma = (dir: string, id: string, retomas: number) => path.join(dir, `${id}.cupo-toma${retomas}`);
+
+export function leerEspera(dir: string, id: string): EsperaCupo | null {
+  try {
+    const j = JSON.parse(readFileSync(archivo(dir, id), "utf8")) as Partial<EsperaCupo> | null;
+    return j && j.version === 1 && typeof j.esperando === "boolean" && typeof j.vuelve === "number" && typeof j.retomas === "number" && typeof j.modelo === "string" && typeof j.effort === "string"
+      ? (j as EsperaCupo)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function ponerEspera(dir: string, id: string, e: Omit<EsperaCupo, "version">): void {
+  escribirAtomicoSync(archivo(dir, id), JSON.stringify({ version: 1, ...e }) + "\n");
+}
+
+export function quitarEspera(dir: string, id: string): void {
+  for (const f of [archivo(dir, id), ...Array.from({ length: MAX_RETOMAS }, (_, i) => toma(dir, id, i + 1))]) rmSync(f, { force: true });
+}
+
+/** Se lleva ese corte para relanzarlo: true a uno solo, aunque lo pidan dos a la vez o Trama se reinicie en el medio. */
+export function tomarEspera(dir: string, id: string, retomas: number): boolean {
+  try {
+    closeSync(openSync(toma(dir, id, retomas), "wx"));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** `cierre.retomar_solo` de modelos.json: apagado a mano, nada sigue solo. Sin archivo, roto o sin la clave, lo de fábrica. */
+export function retomaSolo(archivoModelos: string): boolean {
+  try {
+    return ajustesCierreDe((JSON.parse(readFileSync(archivoModelos, "utf8")) as { cierre?: unknown } | null)?.cierre).retomar_solo;
+  } catch {
+    return ajustesCierreDe(undefined).retomar_solo;
+  }
+}

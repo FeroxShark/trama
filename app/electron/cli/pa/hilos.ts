@@ -13,6 +13,7 @@ import { git } from "../base/git.ts";
 import { resolverProyecto } from "../proyecto-ruta.ts";
 import { carpetasDeProyecto, corridaEnCola, esArchivo, leerCampo, listar, nombreRegistry, runningVivo } from "./corridas.ts";
 import type { Pa } from "./entorno.ts";
+import { leerEspera } from "./espera-cupo.ts";
 import { decisionEsNada } from "./decision-nada.ts";
 import { carpetaProyectosClaude } from "./worktrees.ts";
 
@@ -522,12 +523,16 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
   const reciente = h.listo && ini !== null && ahora - ini < 86400;
   // una corrida que falló (código de salida ≠ 0 o is_error) no está «lista» ni pide decisión aunque haya dejado un resultado parcial
   const fallo = (h.rc !== null && h.rc !== 0) || (Jo !== null && Jo.is_error === true);
+  // Cortada por el límite de Claude y sigue sola a su hora (con su `pa` esperando adentro, o sin proceso: la relanza Trama).
+  const espera = leerEspera(h.dir, h.id);
+  const esperaCupo = espera?.esperando === true;
   let estado: string;
-  if (h.vivo !== "") estado = h.vivo;
+  if (h.vivo !== "") estado = esperaCupo ? "espera-cupo" : h.vivo;
   else if (noVacio(H.archivado) !== null) estado = "archivado";
   else if (h.acc === "integrada") estado = "integrado";
   else if (h.acc === "revertida") estado = "revertido";
   else if (h.acc === "descartada") estado = "descartado";
+  else if (esperaCupo) estado = "espera-cupo";
   else if (Jo === null) estado = "murio";
   else if (fallo) estado = "entregado";
   else if (hayFalta(comoString(result ?? "")) && (reciente || (noVacio(H.lanzo) ?? "jefe") !== "jefe")) estado = "falta-info";
@@ -572,6 +577,8 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
     ...(remoto.jefe_maquina ? { jefe_maquina: remoto.jefe_maquina } : {}),
     estado,
     en_cola: h.enCola,
+    // sólo en las que esperan cupo: cuándo vuelve (epoch s) y si queda un `pa` esperando (si no, la relanza Trama)
+    ...(estado === "espera-cupo" ? { espera_cupo: espera!.vuelve, espera_viva: h.vivo !== "", espera_vez: espera!.retomas } : {}),
     murio_en: murioEn,
     murio_en_exacta: estado === "murio" ? fin !== null : null,
     inicio: ini,

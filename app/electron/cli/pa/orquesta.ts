@@ -29,7 +29,9 @@ import {
 } from "./async.ts";
 import { armarActualizar } from "./auditar.ts";
 import { armarSeguirCon, secretoDelResumen } from "./seguir-con.ts";
-import { esArchivo, idCorrida, leerCampo, leerTexto, listar } from "./corridas.ts";
+import { leerEspera, ponerEspera, quitarEspera } from "./espera-cupo.ts";
+import { isoSegundos } from "./ramas.ts";
+import { hiloPoner, esArchivo, idCorrida, leerCampo, leerTexto, listar } from "./corridas.ts";
 import { avisarFalta, type Env, type Pa } from "./entorno.ts";
 import { comprimidoDe, estadoTranscriptSync, hayTranscriptSync, restaurarTranscript } from "../../transcript-zst.ts";
 import { advisorDe, presetDe, carpetaProyectos, claudeFalla, claudeRc, correrClaude, escapar, limiteDe, lanzarClaude, llevaWeb, type Corrida, type Ganchos, type OpcionesLanzar } from "./lanzar.ts";
@@ -557,6 +559,14 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     if (t.codigo !== 0) return await salidaTemprana(t.codigo);
     if (!leer) avisarParalelo(xw, ts);
 
+    // --- la que sigue a una que esperaba cupo hereda la cuenta de cuántas veces siguió sola, y la ocupa: la vieja sale de la vista
+    const esperaba = tsRetomada && tsRetomada !== "-" ? leerEspera(dir, tsRetomada) : null;
+    if (esperaba?.esperando) {
+      ponerEspera(dir, ts, { ...esperaba, esperando: false });
+      await hiloPoner(dir, tsRetomada, "archivado", isoSegundos()).catch(() => {});
+      quitarEspera(dir, tsRetomada);
+    }
+
     // --- archivos sucios que ya había
     let sucios: string[] = [];
     if (!(l.seguir || l.sucioMio || leer)) sucios = await suciosDe(ruta, state, env);
@@ -737,7 +747,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       },
       // un relanzamiento por cupo o por fallback cambia el modelo (y quizá la cuenta): el lugar del tope pasa al grupo nuevo
       relanzarPorCupo: async (lz, intento) => {
-        const r = await relanzarPorCupo(pa, l)(lz, intento);
+        const r = await relanzarPorCupo(pa, l, undefined, undefined, (m) => adm.negativaRelanzo(m))(lz, intento);
         if (r) await adm.cambiarGrupo(lz.c.modelo, lz.c.cuenta);
         return r;
       },

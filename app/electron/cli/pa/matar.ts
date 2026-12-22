@@ -8,6 +8,7 @@
 // Windows no tiene SIGTERM (cualquier señal es TerminateProcess): al pa se le pide que pare por el canal de control de su lock de
 // puesto (`{ orden: "parar" }`, ver base/lock.ts), se le dan los mismos 3 s para que salga solo, y lo que quede se corta con
 // `taskkill /T /F`.
+import { leerEspera, quitarEspera } from "./espera-cupo.ts";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
@@ -267,9 +268,18 @@ export async function cmdParar(pa: Pa, id: string | undefined, o: OpcionesMatar 
   // se cierra con la hora de ahora para que la fila diga `murió` y no `trabajando` para siempre. No se señala a nadie.
   const viejo = runningObsoletoDeId(pa, p.slug, id);
   if (viejo) {
+    quitarEspera(p.dir, id);
     await cerrarRunningMuerto(p.dir, viejo, id, pa);
     await evento(pa, "parar", id, p.slug);
     pa.io.out(`pa: la corrida ${id} de '${p.slug}' ya no tenía ningún proceso (murió sin avisar); cerré su rastro.\n`);
+    return 0;
+  }
+  // Sin proceso, pero iba a seguir sola al renovarse el cupo: pararla es que no siga.
+  if (leerEspera(p.dir, id)?.esperando) {
+    anotarParada(p.dir, id, jefeNombre(pa), "pa --parar");
+    quitarEspera(p.dir, id);
+    await evento(pa, "parar", id, p.slug);
+    pa.io.out(`pa: la corrida ${id} de '${p.slug}' esperaba cupo; ya no sigue sola.\n`);
     return 0;
   }
   pa.io.err(`pa: la corrida ${id} de '${p.slug}' no está corriendo ni en cola.\n`);

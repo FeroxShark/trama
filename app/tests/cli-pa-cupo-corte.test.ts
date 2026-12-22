@@ -9,6 +9,7 @@ import path from "node:path";
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import { relanzarPorCupo } from "../electron/cli/pa/cupo.ts";
+import { leerEspera } from "../electron/cli/pa/espera-cupo.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { armarLanzamiento, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { llamadaDe, type Llamada } from "../electron/cli/pa/politica.ts";
@@ -24,7 +25,7 @@ const VUELVE = "2026-12-12T15:00:00Z";
 const LLENO = { modelo: "codex:gpt-6.2-sol-high", todo_lleno: true, vuelve_antes: VUELVE };
 
 /** Reparto de mentira: anota cada llamada y a cada `--tipo` contesta la siguiente oferta (la última se repite). */
-function armar(o: { motor: string; modelo: string; corte: string; ofertas?: object[]; async?: boolean; tipo?: string; sinCupo?: string; wt?: boolean }) {
+function armar(o: { motor: string; modelo: string; corte: string; ofertas?: object[]; async?: boolean; tipo?: string; sinCupo?: string; wt?: boolean; agotarMudo?: boolean }) {
   const dir = path.join(raiz, `c${n++}`);
   const proy = path.join(dir, "proy");
   mkdirSync(proy, { recursive: true });
@@ -46,7 +47,7 @@ function armar(o: { motor: string; modelo: string; corte: string; ofertas?: obje
   writeFileSync(rep, `#!/bin/sh
 echo "$*" >> '${dir}/llamadas'
 case "$1" in
---agotar) echo "grupo agotado hasta ${VUELVE}";;
+--agotar) ${o.agotarMudo || o.motor === "claude" ? ":" : `echo "grupo agotado hasta ${VUELVE}"`};;
 --enfriado) echo "${VUELVE}";;
 --tipo) k=$(grep -c '^--tipo' '${dir}/llamadas'); while [ "$k" -gt 1 ] && [ ! -f '${ofertas}/'"$k" ]; do k=$((k-1)); done; cat '${ofertas}/'"$k";;
 esac
@@ -78,7 +79,7 @@ esac
   } };
   const ok = async () => "";
   const hook = () => relanzarPorCupo(pa, l, { chequearCodex: ok, chequearDsh: ok, chequearGemini: ok }, reloj)(lz, 1);
-  return { c, lz, git, hook, avisos: () => avisos, colas, ahora: () => t, llamadas: () => readFileSync(path.join(dir, "llamadas"), "utf8") };
+  return { reloj, modelos: path.join(dir, "no"), c, lz, git, hook, avisos: () => avisos, colas, ahora: () => t, llamadas: () => readFileSync(path.join(dir, "llamadas"), "utf8") };
 }
 
 const CODEX = { motor: "codex", modelo: "codex:gpt-6.2-sol-high", corte: "You've hit your usage limit. Try again later." };
@@ -169,4 +170,68 @@ test("los servicios de systemd que arrancó el worker se avisan por nombre", () 
   assert.match(avisoServicios("X", s), /api-prueba\.service, run-u7\.service.*systemctl --user stop api-prueba\.service run-u7\.service/);
   assert.equal(avisoServicios("X", []), "");
   assert.deepEqual(serviciosDeCorrida(wt, { procDir: proc, plat: "win32" }), []);
+});
+
+// --- El límite de la suscripción de Claude (22/12/2026: quince workers cortados con «5-hour limit» salieron como un fallo y nadie los retomó).
+const CLAUDE = { motor: "claude", modelo: "claude-opus-5-6", corte: "You've hit your 5-hour limit · resets 3pm (UTC) · out of usage credits" };
+const espera = (t: ReturnType<typeof armar>) => leerEspera(t.lz.dir, t.c.ts);
+
+test("límite de 5 h de Claude con --async: espera la hora y sigue la misma corrida, con el mismo modelo y effort", async () => {
+  const t = armar({ ...CLAUDE, tipo: "", async: true });
+  t.c.esfuerzo = "high";
+  let vista: ReturnType<typeof espera> = null;
+  const dormir = t.reloj.dormir;
+  t.reloj.dormir = async (ms) => ((vista ??= espera(t)), dormir(ms));
+  assert.equal(await t.hook(), true);
+  assert.deepEqual(vista, { version: 1, esperando: true, vuelve: Date.parse(VUELVE) / 1000, retomas: 1, modelo: CLAUDE.modelo, effort: "high" });
+  assert.ok(t.ahora() >= Date.parse(VUELVE));
+  assert.deepEqual([t.c.modelo, t.c.esfuerzo, t.c.rama], [CLAUDE.modelo, "high", RAMA]);
+  assert.equal(espera(t)?.esperando, false, "ya siguió: no se vuelve a relanzar");
+});
+
+test("elegida por reparto y sin otro con cupo: a la vuelta sigue con el mismo modelo, no con el que ofrezca reparto", async () => {
+  const t = armar({ ...CLAUDE, async: true, ofertas: [{ ...LLENO, modelo: CLAUDE.modelo }, NEON] });
+  assert.equal(await t.hook(), true);
+  assert.equal(t.c.modelo, CLAUDE.modelo);
+});
+
+test("se corta otra vez enseguida: espera la próxima renovación, y a la cuarta no insiste y lo dice", async () => {
+  const t = armar({ ...CLAUDE, tipo: "", async: true });
+  for (const [i, hora] of ["8pm", "1am", "6am"].entries()) {
+    assert.equal(await t.hook(), true);
+    assert.equal(espera(t)?.retomas, i + 1);
+    writeFileSync(t.lz.out, JSON.stringify({ type: "result", is_error: true, result: `You've hit your 5-hour limit · resets ${hora} (UTC)` }));
+  }
+  const antes = t.ahora();
+  assert.equal(await t.hook(), false);
+  assert.equal(t.ahora(), antes, "no espera otra vez");
+  assert.equal(espera(t)?.esperando, false);
+  assert.match(t.avisos(), /ya siguió sola 3 veces y se volvió a cortar/);
+});
+
+test("«Retomar solo» apagado a mano: no espera ni queda anotada", async () => {
+  const t = armar({ ...CLAUDE, tipo: "", async: true });
+  writeFileSync(t.modelos, JSON.stringify({ version: 1, cierre: { retomar_solo: false } }));
+  assert.equal(await t.hook(), false);
+  assert.equal(t.ahora(), AHORA);
+  assert.equal(espera(t), null);
+  assert.match(t.avisos(), /«Retomar solo» está apagado/);
+});
+
+test("el semanal que vuelve en días: suelta el puesto y queda anotada para que la relance Trama", async () => {
+  const t = armar({ ...CLAUDE, corte: "You've hit your weekly limit · resets Dec 15, 8am (UTC)", tipo: "", async: true });
+  t.lz.c.ts = "20261212-1";
+  assert.equal(await t.hook(), false);
+  assert.equal(t.ahora(), AHORA);
+  assert.equal(t.lz.esperaCupo, true);
+  assert.equal(espera(t)?.esperando, true);
+  assert.equal(espera(t)?.vuelve, Date.parse("2026-12-15T08:00:00Z") / 1000);
+});
+
+test("en primer plano, o sin hora en el texto, queda como un fallo", async () => {
+  for (const x of [{ async: false }, { async: true, corte: "You've hit your 5-hour limit" }]) {
+    const t = armar({ ...CLAUDE, tipo: "", ...x, agotarMudo: true });
+    assert.equal(await t.hook(), false);
+    assert.equal(espera(t), null);
+  }
 });
