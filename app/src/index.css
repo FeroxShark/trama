@@ -3830,12 +3830,31 @@ ol[data-cifras][data-cifras] {
   }
 }
 .pide-detalle {
+  max-height: min(18rem, 30vh);
   margin: 0;
-  overflow-x: auto;
+  overflow: auto;
   color: var(--texto-3);
   font-family: var(--font-mono);
   font-size: var(--letra-4);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Por qué pregunta (lo dijo un hook): lo último que se lee antes de los botones. */
+.pide-motivo {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-1-5);
+  margin: 0;
+  color: var(--texto-1);
+  font-size: var(--letra-5);
+  line-height: 1.45;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.pide-motivo svg {
+  flex: none;
+  margin-top: 0.1875rem;
+  color: var(--ambar);
 }
 .pide-b {
   display: flex;

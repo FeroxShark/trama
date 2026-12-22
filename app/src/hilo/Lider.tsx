@@ -49,6 +49,7 @@ import { ContextoLocal } from "./ContextoLocal";
 import { idioma, t as tr, textoMain } from "../i18n";
 import { useCorrector } from "../paneles/ajustes-corrector";
 import { useIdioma } from "../i18n/react";
+import { escaparDireccion } from "../../electron/sudo-comando";
 import { contextoGasto, GastoSubagentesCtx, useGastoSubagentes } from "./gasto-sub";
 import { Selector, type Opcion } from "./Selector";
 import { AUTO, carpetaDeEnvio, ofrecidos, OTRA, opcionDe, PERSONAL, proyectosDeLaMaquina, rutaPedida } from "./carpeta-nueva";
@@ -2503,12 +2504,13 @@ const Yo = memo(function Yo({ texto, imagenes }: { texto: string; imagenes?: rea
   );
 });
 
-function PedidoPermiso({ sid, p, revisado = false }: { sid: string; p: Pedido; revisado?: boolean }) {
+export function PedidoPermiso({ sid, p, revisado = false }: { sid: string; p: Pedido; revisado?: boolean }) {
   const corrige = useCorrector();
   const [planear, setPlanear] = useState(false);
   const [nota, setNota] = useState("");
   const [error, setError] = useState<string | null>(null);
   const plan = p.herramienta === "ExitPlanMode";
+  const idMotivo = useId();
   const [mandando, setMandando] = useState(false);
   // «Revisar con otro modelo»: el selector de revisor (sólo Claude o Gemini no desactivados en Ajustes).
   const [revisando, setRevisando] = useState(plan && ((MODO.captura === "lider-plan" && MODO.variante === "revisar") || MODO.captura === "lider-revision-sin-sesion"));
@@ -2582,6 +2584,12 @@ function PedidoPermiso({ sid, p, revisado = false }: { sid: string; p: Pedido; r
       ) : p.detalle ? (
         <pre className="pide-detalle">{p.detalle}</pre>
       ) : null}
+      {p.motivo ? (
+        <p id={idMotivo} className="pide-motivo">
+          <TriangleAlert size={14} strokeWidth={2.2} aria-hidden="true" />
+          <span>{escaparDireccion(p.motivo)}</span>
+        </p>
+      ) : null}
       {acuerdo ? <QueSeAcordo r={acuerdo} ocupado={mandando || planear} alSeguir={() => setPlanear(true)} alAprobar={() => contestar(true)} /> : null}
       {planear ? (
         <div className="pide-nota">
@@ -2611,7 +2619,7 @@ function PedidoPermiso({ sid, p, revisado = false }: { sid: string; p: Pedido; r
         </div>
       ) : acuerdo ? null : (
         <div className="pide-b">
-          <button type="button" className="prim" data-texto="" disabled={mandando} onClick={() => contestar(true)}>
+          <button type="button" className="prim" data-texto="" aria-describedby={p.motivo ? idMotivo : undefined} disabled={mandando} onClick={() => contestar(true)}>
             {plan ? tr("plan.aprobar") : tr("permiso.permitir")}
           </button>
           <button type="button" className="btn2" disabled={mandando} onClick={() => (plan ? setPlanear(true) : contestar(false))}>

@@ -1799,6 +1799,14 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
     return;
   }
   if (escena === "permiso") {
+    // `ajustes`: en bypass, lo que pregunta la guardia de los ajustes (motor/hooks/ajustes-guard.mjs), con su motivo.
+    if (MODO.variante === "ajustes") {
+      const detalle = "jq '.permissions.allow += [\"Bash(git push *)\"]' ~/.claude/settings.json > /tmp/s.json && mv /tmp/s.json ~/.claude/settings.json";
+      ev({ tipo: "modo", modo: "bypassPermissions" });
+      ev({ tipo: "hace", hace: { que: "herramienta", nombre: "Bash", detalle } });
+      ev({ tipo: "permiso", id: "f-ajustes", herramienta: "Bash", detalle, motivo: "Esto cambia ~/.claude/settings.json: es parte de los ajustes que limitan al agente (settings, hooks, MCP o permisos). Decí que sí sólo si se lo pediste.", plan: null, preguntas: null, tool_use_id: "toolu_f2a" });
+      return;
+    }
     ev({ tipo: "modo", modo: "default" });
     ev({ tipo: "hace", hace: { que: "herramienta", nombre: "Bash", detalle: "npm run build" } });
     ev({ tipo: "permiso", id: "f-bash", herramienta: "Bash", detalle: "npm run build", plan: null, preguntas: null, tool_use_id: "toolu_f2" });
