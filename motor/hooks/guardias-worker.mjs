@@ -217,7 +217,10 @@ function comandos(texto, ctx, sinBarras = false) {
     hayPalabra = false;
   };
   for (const pieza of texto.matchAll(piezas)) {
-    if (pieza.index !== fin) return grupos.filter((g) => g.length > 0);
+    if (pieza.index !== fin) {
+      ctx.cortado = true;
+      return grupos.filter((g) => g.length > 0);
+    }
     fin += pieza[0].length;
     const t = pieza[0];
     if (/^[\n;&|()]$/.test(t)) {
@@ -258,6 +261,42 @@ export function subcomandoGit(args) {
     else break;
   }
   return { sub: args[i] ?? "", resto: args.slice(i + 1) };
+}
+
+/**
+ * Git que se lleva el trabajo sin commitear de otra sesión (stash, add de todo, commit -a): el motivo, o null. Mira los argumentos ya
+ * separados, así que las opciones globales (`-c`, `-C`, `--git-dir`) no lo esconden. Lo usan los hooks y el `git` de los workers de Codex.
+ */
+export function guardiaTrabajoAjeno(motor, args) {
+  const { sub, resto } = subcomandoGit(args);
+  if (sub === "stash") return coincide(motor, "stash", "argv", resto[0] ?? "") ? null : mensaje(motor, "stash");
+  if (sub === "add") return resto.some((a) => a !== "--" && coincide(motor, "add", "argv", a)) ? mensaje(motor, "add") : null;
+  if (sub !== "commit") return null;
+  let salta = false;
+  for (const a of resto) {
+    if (salta) { salta = false; continue; }
+    if (a === "--") break;
+    if (["-m", "-F", "-C", "-c", "--author", "--date", "--fixup", "--squash", "-t", "--template"].includes(a)) salta = true;
+    else if (a === "--all") return mensaje(motor, "commit-all");
+    else if (a.startsWith("--")) continue;
+    else if (a.startsWith("-")) {
+      const antes = a.split(/[mFCct]/)[0]; // lo que queda antes de la primera letra que lleva valor
+      if (coincide(motor, "commit-all", "argv", antes)) return mensaje(motor, "commit-all");
+      if (/[mFCct]$/.test(a)) salta = true;
+    }
+  }
+  return null;
+}
+
+const ENVOLTORIO = /^(?:sudo|env|nice|ionice|nohup|timeout|exec|xargs|stdbuf|setsid)$/;
+const ASIGNACION = /^[A-Za-z_]\w*=/;
+
+/** Los argumentos de git en un comando ya separado, también detrás de `X=1`, `if` o `timeout 60`; null si el programa no es git. */
+function argumentosDeGit(args) {
+  const desde = args.findIndex((a) => !PREVIAS.test(a) && !ASIGNACION.test(a));
+  if (desde < 0) return null;
+  const i = ENVOLTORIO.test(binario(args[desde])) ? args.findIndex((a, j) => j > desde && binario(a) === "git") : desde;
+  return i >= 0 && binario(args[i]) === "git" ? args.slice(i + 1) : null;
 }
 
 function rutaLocal(ruta, cwd, casa) {
@@ -547,7 +586,12 @@ function evaluarGuardias(motor, doc, env) {
   const config = configTrama(env);
   // Escrita en el comando, una marca se confunde con las de `marcar`: `~/.secr{etos,\ue004y}` pasaría por un nombre cualquiera.
   if (typeof entrada.command === "string" && MARCA.test(entrada.command)) return `el comando tiene ${MARCA_ESCRITA}.`;
-  const grupos = typeof entrada.command === "string" ? comandos(entrada.command, contexto(cwd, env.HOME || env.USERPROFILE || homedir())) : [];
+  const esShell = herramienta === "Bash" || herramienta === "PowerShell";
+  const ctx = contexto(cwd, env.HOME || env.USERPROFILE || homedir());
+  // Un renglón cortado con \ (o con ` en PowerShell) es un solo comando.
+  const corte = herramienta === "PowerShell" ? /\x60\r?\n/g : /\\\r?\n/g;
+  const comando = typeof entrada.command === "string" ? entrada.command.replace(corte, " ") : "";
+  const grupos = comandos(comando, ctx);
 
   const privado = revisarPrivado(herramienta, entrada, cwd, env);
   if (privado) return privado;
@@ -575,11 +619,16 @@ function evaluarGuardias(motor, doc, env) {
     if (ajustes && modelos.some(([modelo, esfuerzo]) => modeloApagado(ajustes, modelo, esfuerzo))) return mensaje(motor, "modelo-apagado");
   }
 
-  for (const [programa, ...args] of grupos) {
-    if (binario(programa) !== "git") continue;
-    const motivo = guardiaGitWorker(motor, args, cwd, env);
+  for (const grupo of grupos) {
+    const args = argumentosDeGit(grupo);
+    if (!args) continue;
+    // Un mensaje armado con `$(cat <<EOF …)` puede traer comillas adentro: lo que sigue es texto del mensaje, no opciones.
+    const heredoc = args.findIndex((a) => /\$\(\s*cat\s*<</.test(a));
+    const motivo = (esShell ? guardiaTrabajoAjeno(motor, heredoc < 0 ? args : args.slice(0, heredoc)) : null) ?? guardiaGitWorker(motor, args, cwd, env);
     if (motivo) return motivo;
   }
+  // Si una comilla sin cerrar cortó la lectura, un `git stash list` del principio no tapa el `git stash` de después (en Codex lo ve su `git`).
+  if (esShell && ctx.cortado && motor !== "codex" && coincide(motor, "stash", "comando", comando.replace(new RegExp(patron("stash", "excepcion"), "g"), " "))) return mensaje(motor, "stash");
   return null;
 }
 

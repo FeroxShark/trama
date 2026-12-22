@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { coincide, mensaje } from "../../hooks/reglas-worker.mjs";
-import { guardiaGitWorker, subcomandoGit } from "../../hooks/guardias-worker.mjs";
+import { guardiaGitWorker, guardiaTrabajoAjeno, subcomandoGit } from "../../hooks/guardias-worker.mjs";
 
 export { subcomandoGit };
 const calza = (id, campo, texto) => coincide("codex", id, campo, texto);
@@ -15,33 +15,7 @@ const motivo = (id) => mensaje("codex", id);
 
 /** null si git puede correr, o el motivo del bloqueo. */
 export function guardiaGit(args) {
-  const { sub, resto } = subcomandoGit(args);
-  if (sub === "stash") {
-    return calza("stash", "argv", resto[0] ?? "") ? null : motivo("stash");
-  }
-  if (sub === "add") {
-    for (const a of resto) {
-      if (a === "--") continue;
-      if (calza("add", "argv", a)) return motivo("add");
-    }
-    return null;
-  }
-  if (sub === "commit") {
-    let salta = false;
-    for (const a of resto) {
-      if (salta) { salta = false; continue; }
-      if (a === "--") break;
-      if (["-m", "-F", "-C", "-c", "--author", "--date", "--fixup", "--squash", "-t", "--template"].includes(a)) salta = true;
-      else if (a === "--all") return motivo("commit-all");
-      else if (a.startsWith("--")) continue;
-      else if (a.startsWith("-")) {
-        const antes = a.split(/[mFCct]/)[0]; // lo que queda antes de la primera letra que lleva valor
-        if (calza("commit-all", "argv", antes)) return motivo("commit-all");
-        if (/[mFCct]$/.test(a)) salta = true;
-      }
-    }
-  }
-  return guardiaGitWorker("codex", args);
+  return guardiaTrabajoAjeno("codex", args) ?? guardiaGitWorker("codex", args);
 }
 
 /** null si cargo puede correr, o el motivo del bloqueo. */

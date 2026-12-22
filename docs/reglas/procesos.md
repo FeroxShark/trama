@@ -178,6 +178,8 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 - **Entrada que no se entiende:** frenan `destructive-guard` (la terminal), `agy-pa`, `guardias-worker` de Codex y `latido` en `--leer`. `latido` de un escritor la deja pasar: la terminal ya la frenó `destructive-guard`. Los que sólo avisan (cupo, nota, línea de estado, filtro) nunca frenan.
 - **Si la guardia se cuelga o se cae, el comando no corre (2026-12-22):** `settingsWorker` registra `latido pre` con `timeout: 20` y `onFailure: "block"` (Claude Code 2.1.295 o más nuevo; probado con 2.1.354: sin eso, un hook que vence deja correr el comando). `latido.sh` además corta a `guardias-worker.mjs` a los 10 s (`PA_TOPE_GUARDIA`) y dice por qué y que se puede volver a intentar (sale con cualquier herramienta, no sólo la terminal), y vale también para agy, que no tiene `onFailure`. Un error adentro de `guardiasWorker` devuelve un motivo, nunca null.
 
+- **Git que se lleva lo ajeno (2026-12-22):** `stash`, `add` de todo y `commit -a` los decide `guardiaTrabajoAjeno` (`guardias-worker.mjs`) con los argumentos ya separados, comando por comando: ni `git stash list;` antes ni `git -c x=y` lo esconden. La usan los hooks y el `git` de los workers de Codex. Las reglas por texto de `latido` siguen como segunda red.
+
 ## Un lector sólo corre lo que la guardia lee igual que la terminal (2026-12-22)
 
 - **La regla (`motor/hooks/lectura.mjs`):** si bash, zsh, PowerShell o cmd podrían leer otra cosa, el comando no pasa y el mensaje dice cómo escribirlo. Va por lista de lo permitido, no por caso:

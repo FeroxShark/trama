@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { soloPosix } from "./plataforma.ts";
+// @ts-expect-error módulo .mjs del motor, sin tipos
+import { guardiasWorker } from "../../motor/hooks/guardias-worker.mjs";
 
 const HOOKS = path.join(import.meta.dirname, "..", "..", "motor", "hooks");
 const hook = (nombre: string) => path.join(HOOKS, `${nombre}.mjs`);
@@ -185,6 +187,47 @@ test("latido: las guardias de git, release, timeout y background bloquean con ex
     pasa("git add src/a.ts");
     pasa("git commit -m x");
     assert.equal(leerHb(hb).tool, "Bash", "el latido se escribe aunque la guardia bloquee");
+  });
+});
+
+test("git que se lleva lo ajeno: ni un comando antes ni las opciones de git lo esconden, en bash, PowerShell y agy", () => {
+  const frenan: [string, RegExp][] = [
+    ["git stash list; git stash", /git stash/],
+    ["git stash list && git stash pop", /git stash/],
+    ["git -c user.name=x stash", /git stash/],
+    ["git --git-dir .git --work-tree . stash", /git stash/],
+    ["X=1 git -c a=b stash", /git stash/],
+    ["if git -c a=b stash; then ls; fi", /git stash/],
+    ["timeout 60 git -c a=b stash", /git stash/],
+    ["git stash list # don't\ngit stash", /git stash/],
+    ["git -c user.name=x add -A", /git add -A/],
+    ["git -c user.name=x add .", /git add -A/],
+    ["git add a.ts -A", /git add -A/],
+    ["git add -- .", /git add -A/],
+    ["git -c user.name=x commit -am x", /git commit -a/],
+    ["git commit -m x -a", /git commit -a/],
+  ];
+  const pasan = [
+    "git stash list", "git stash list; git stash show -p", "git -c user.name=x stash list", "git -c user.name=x add archivo.ts", "git -c a=b commit -m 'x -a'",
+    `git commit -m "$(cat <<'EOF'\nel "grep -a" y -a\nEOF\n)"`, "git log --all -S stash", "git -c a=b log -- stash",
+  ];
+  for (const motor of ["claude", "agy", "codex"]) {
+    for (const tool_name of ["Bash", "PowerShell"]) {
+      const da = (command: string) => guardiasWorker(motor, { tool_name, tool_input: { command }, cwd: tmpdir() }, { HOME: tmpdir() }) as string | null;
+      for (const [cmd, trozo] of frenan) {
+        if (motor === "codex" && cmd.includes("don't")) continue; // ahí lo frena su `git`
+        assert.match(da(cmd) ?? "", trozo, `${motor} ${tool_name}: ${cmd}`);
+      }
+      for (const cmd of pasan) assert.equal(da(cmd), null, `${motor} ${tool_name}: ${cmd}`);
+    }
+    assert.match(guardiasWorker(motor, { tool_name: "Bash", tool_input: { command: "git -c a=b \\\n  stash" }, cwd: tmpdir() }, {}) ?? "", /git stash/);
+    assert.match(guardiasWorker(motor, { tool_name: "PowerShell", tool_input: { command: "git -c a=b `\n  stash" }, cwd: tmpdir() }, {}) ?? "", /git stash/);
+  }
+  // Por el hook entero, que además tiene la regla por texto.
+  conTemporal((dir) => {
+    const rc = (cmd: string) => correr("latido", [path.join(dir, "w1.heartbeat"), "pre"], bash(cmd), entorno(dir)).rc;
+    for (const cmd of ["git stash list; git stash", "git -c user.name=x stash", "git -c user.name=x add -A"]) assert.equal(rc(cmd), 2, cmd);
+    for (const cmd of ["git stash list", "git -c user.name=x add archivo.ts"]) assert.equal(rc(cmd), 0, cmd);
   });
 });
 
