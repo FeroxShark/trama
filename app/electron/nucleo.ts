@@ -78,6 +78,7 @@ import { codexListo, revisoresPermitidos } from "./revision-plan.ts";
 import { crearRetomarWorkers, type FilaEspera } from "./retomar-workers.ts";
 import { leerEspera, ponerEspera, quitarEspera, tomarEspera, volvioEspera } from "./cli/pa/espera-cupo.ts";
 import { archivoLimite, leerUsoClaude, volvioAntes } from "./cupo-volvio.ts";
+import { limpiarTomas, tomarUnaVez } from "./toma-unica.ts";
 import { cierreDeModelo, cierresVigentes } from "./cli/cierre-cupo-lectura.ts";
 import { crearCierreCupo } from "./cierre-cupo-disco.ts";
 import { CONFIRMAR_VOLVIO_S } from "./cierre-cupo.ts";
@@ -1171,6 +1172,8 @@ function revisarCierre(s: Statusline) {
  * `cierre-chats.json`; al pasar la hora de vuelta (o al abrir Trama si ya pasó) el mensaje de retomar entra por la cola del chat.
  */
 const ARCHIVO_CIERRE_CHATS = path.join(ESTADO, "cierre-chats.json");
+/** Una marca por corte ya retomado: dos Trama con este mismo estado no mandan las dos. */
+const TOMAS_CIERRE = path.join(ESTADO, "cierre-tomas");
 const ventanaDeCierre = (v: string) => (v === "5h" ? "five_hour" : v === "7d" ? "seven_day" : v);
 function identidadParaCierre(sid: string, guardados: Awaited<ReturnType<typeof lider.lideresApp>>) {
   const g = guardados.find((l) => l.sid === sid);
@@ -1210,6 +1213,7 @@ export const cierreChats = crearCierreChats({
     const uso = leerUsoClaude(PA_STATE, r.cuenta);
     return ventanas.length > 0 && ventanas.every((v) => volvioAntes(uso, { desde: v.desde, modelo, ventanas: [v] }, ahora));
   },
+  tomar: (sid, desde) => tomarUnaVez(TOMAS_CIERRE, `${sid}-${desde}`),
   encolar: (sid, texto, sigueVigente) => void retomarPorCupo(sid, texto, sigueVigente).catch(silencio("cierre-chats")),
   avisar: (l) => enviar("lider:cierre", l),
   avisoChat: (sid, e) =>
@@ -2143,6 +2147,7 @@ export function armarNucleo() {
   alSalir(() => cierreChats.parar());
   alSalir(() => retomarW.parar());
   void lider.lideresApp().then((guardados) => {
+    limpiarTomas(TOMAS_CIERRE, 30 * 86_400_000);
     if (!saliendo) cierreChats.arrancar((sid) => identidadParaCierre(sid, guardados));
   }).catch(silencio("cierre-chats"));
   // Lo programado que venció con trama cerrada sale ya; lo que falta se vuelve a programar.

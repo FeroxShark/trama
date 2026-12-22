@@ -85,6 +85,8 @@ export type Deps = {
   retomarSolo: () => boolean;
   /** ¿Una lectura posterior dice que esas ventanas de Claude ya tienen lugar, antes de la hora? (cupo-volvio.ts) */
   volvio?: (r: Pick<CierreChat, "cuenta">, modelo: string | null, ventanas: readonly VentanaCerrada[]) => boolean;
+  /** Se lleva este corte: true a una sola Trama, aunque dos tengan el mismo chat (toma-unica.ts). */
+  tomar?: (sid: string, desde: number) => boolean;
   /** Pone el mensaje en la cola del chat (sale cuando el chat pueda recibirlo, o lo retoma si no tiene proceso). */
   encolar: (sid: string, texto: string, sigueVigente: (identidad: IdentidadChat) => boolean) => void;
   /** Cambió algo que ve la tarjeta. */
@@ -181,6 +183,9 @@ export function leerRegistros(json: string | null): CierreChat[] {
   }
 }
 
+/** Un chat de otra máquina (`laptop:…`, maquinas.ts) lo retoma el motor de allá, que es donde corre: acá sólo se mira. */
+const deOtraMaquina = (sid: string): boolean => sid.includes(":");
+
 export function crearCierreChats(d: Deps) {
   const registros = new Map<string, CierreChat>(leerRegistros(d.leer()).map((r) => [r.sid, r]));
   const relojes = new Map<string, unknown>();
@@ -254,6 +259,8 @@ export function crearCierreChats(d: Deps) {
         const retomado = { ...ref, estado: "cerrado" as const, retomado: true, veces: (ref.veces ?? 0) + 1 };
         actualizar(r, retomado);
         guardar();
+        // Otra Trama con el mismo estado ya lo mandó: acá sólo queda la tarjeta.
+        if (d.tomar && !d.tomar(sid, ref.desde)) return;
         const texto = ref.pendientes ? textoPendiente(ref.pendientes, ref.sinResumen ? null : ref.relevo) : textoRetomar(ref.relevo);
         d.encolar(sid, texto, (actual) => registros.get(sid) === retomado && vigente(retomado, actual) === retomado);
       } else if (actualizar(r, ref)) {
@@ -311,6 +318,7 @@ export function crearCierreChats(d: Deps) {
   function alCierre(e: EntradaCierre): string[] {
     const tocados: string[] = [];
     for (const sid of d.trabajando()) {
+      if (deOtraMaquina(sid)) continue;
       const identidad = identidadActual(sid);
       if (!rigeAlChat(e, identidad)) continue;
       // El límite propio de un modelo (Fable) sólo cierra a los chats de ese modelo.
@@ -351,6 +359,7 @@ export function crearCierreChats(d: Deps) {
    * un mensaje de la persona, que también rebotó). Sin hora de vuelta no se puede retomar y queda como está.
    */
   function alRechazo(sid: string, x: Rechazo): void {
+    if (deOtraMaquina(sid)) return;
     const identidad = identidadActual(sid);
     if (x.vuelve === null || suscripcionDeModelo(identidad.modelo) !== "claude") return;
     const ahora = d.ahora();

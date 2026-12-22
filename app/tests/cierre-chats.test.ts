@@ -12,7 +12,7 @@ const VUELVE = T0 + 3600;
 const entrada = (p: Partial<EntradaCierre> = {}): EntradaCierre => ({ proveedor: "claude", cuenta: "claude", ventana: "5h", restante: 4, umbral: 5, vuelve: VUELVE, desde: T0, ...p });
 
 /** Un entorno de mentira: reloj, disco, cola y relojes a mano. */
-function armar(opc: { disco?: string | null; retomarSolo?: boolean; modelos?: Record<string, string>; cuentas?: Record<string, string>; trabajando?: string[] } = {}) {
+function armar(opc: { disco?: string | null; retomarSolo?: boolean; modelos?: Record<string, string>; cuentas?: Record<string, string>; trabajando?: string[]; tomas?: Set<string> } = {}) {
   const e = {
     ahora: T0,
     disco: opc.disco ?? (null as string | null),
@@ -38,6 +38,7 @@ function armar(opc: { disco?: string | null; retomarSolo?: boolean; modelos?: Re
     relevo: (sid) => `/relevos/${sid}.md`,
     retomarSolo: () => e.retomarSolo,
     volvio: () => e.volvio,
+    tomar: (sid, desde) => !opc.tomas?.has(`${sid}-${desde}`) && !!(opc.tomas ?? new Set()).add(`${sid}-${desde}`),
     encolar: (sid, texto) => void e.encolados.push({ sid, texto }),
     avisar: (l) => void e.vistas.push(l),
     avisoChat: (sid, ent) => void e.avisos.push({ sid, e: ent }),
@@ -645,4 +646,28 @@ test("volvió antes con «Seguir solo» apagado: la tarjeta lo dice y no manda n
   otro.e.volvio = true;
   otro.c.mirarVuelta();
   assert.equal(otro.c.de("a"), null);
+});
+
+test("el mismo chat en dos Trama con el mismo estado: el «Volvió el cupo» lo manda una sola, y un corte nuevo vuelve a salir", () => {
+  const tomas = new Set<string>();
+  const una = armar({ retomarSolo: true, trabajando: [], tomas });
+  una.c.alRechazo("a", { ventana: "5h", vuelve: VUELVE, pendientes: ["hola"] });
+  const otra = armar({ disco: una.e.disco, retomarSolo: true, trabajando: [], tomas });
+  otra.c.arrancar();
+  const mandaron = () => una.e.encolados.length + otra.e.encolados.length;
+  for (const t of [una, otra]) t.pasar(3600 + MARGEN_RETOMAR_S);
+  assert.equal(mandaron(), 1);
+  assert.deepEqual([una.c.de("a")?.fase, otra.c.de("a")?.fase], ["retomado", "retomado"]);
+  una.c.alRechazo("a", { ventana: "5h", vuelve: una.e.ahora + 3600, pendientes: [] });
+  una.pasar(3600 + MARGEN_RETOMAR_S);
+  assert.equal(mandaron(), 2);
+});
+
+test("PC y laptop: el chat que corre en la otra máquina lo retoma la de allá, acá no se anota", () => {
+  const { e, c, modelos, pasar } = armar({ retomarSolo: true, trabajando: ["laptop:a"], modelos: { "laptop:a": "claude-opus-5-6" } });
+  assert.ok(modelos["laptop:a"]);
+  assert.deepEqual(c.alCierre(entrada()), []);
+  c.alRechazo("laptop:a", { ventana: "5h", vuelve: VUELVE, pendientes: ["hola"] });
+  pasar(7200);
+  assert.deepEqual([c.lista(), e.encolados], [[], []]);
 });
