@@ -11,6 +11,12 @@ import { archivosQueCorre, esGuion, esTemporal } from "./sudo-corre.ts";
 /** Dónde corre todo: la carpeta personal, acá (`correrSudo` la pone) y en otra máquina (donde deja ssh). */
 export const CARPETA_SUDO = "~";
 
+/**
+ * Un argumento para el shell de entrada de la otra máquina, que puede ser fish: ahí `\\` y `\'` cambian también entre comillas simples. Las
+ * barras y las comillas van afuera, donde los dos leen lo mismo.
+ */
+export const citado = (s: string): string => `'${s.replace(/[\\']/g, "'\\$&'")}'`;
+
 // --- Caracteres que no se ven o que dan vuelta lo que se lee ---
 /**
  * Los de los reportes (reportes-reglas.ts) y lo demás que se ve como nada o como un espacio común sin serlo. `Default_Ignorable_Code_Point`:

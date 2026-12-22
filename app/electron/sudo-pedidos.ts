@@ -23,7 +23,7 @@ import { recursosDe } from "./comandos-instalar.ts";
 import { configTrama } from "./rutas.ts";
 import { SIN_PERMISO, type ResultadoClave } from "./clave-pc.ts";
 import { cambioAlguno, leidoDe, type Leido, type Mirador, type VistaArchivos } from "./sudo-archivos.ts";
-import { porQueNoCorre, sinSudo, type NoCorre } from "./sudo-comando.ts";
+import { citado, porQueNoCorre, sinSudo, type NoCorre } from "./sudo-comando.ts";
 import { cerrarAuditoria, rutaAuditoria } from "./sudo-historial.ts";
 
 export type Maquina = { host?: string };
@@ -77,8 +77,7 @@ export type PedidoSudoVista = { id: string; lider: string; maquina: string; host
 type Pendiente = PedidoSudoVista & { comandoPedido: string; resolver: (r: ResultadoSudo) => void; timer: ReturnType<typeof setTimeout>; enCurso: boolean };
 
 
-/** Comillas POSIX seguras para pasar un comando a `sh -c` en el otro lado de ssh. */
-export const citado = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
+export { citado };
 
 const HOST_OK = /^[A-Za-z0-9][\w.@:-]*$/;
 

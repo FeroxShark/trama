@@ -2,6 +2,7 @@
 // pendiente), rechazo y vencimiento, que la clave no quede en ningún lado, y que destructive-guard frene antes de la tarjeta.
 // El sudo real se reemplaza por uno falso (un script en un tmpdir); el reloj del vencimiento es mock.timers, nunca un sleep.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -232,6 +233,14 @@ test("(t) rutaGuardia encuentra el hook en el checkout, en ~/.local/share/trama 
 
 test("citado POSIX: el comando llega intacto al otro lado de ssh", () => {
   assert.equal(citado("echo 'hola'"), "'echo '\\''hola'\\'''");
+});
+
+const FISH = ["/usr/bin/fish", "/usr/local/bin/fish"].find((f) => existsSync(f));
+test("citado: a un sh y a un fish les llega lo mismo, con barras invertidas y comillas", CON_SH, () => {
+  const s = "printf '%s\\n' \"a\\\\b\" \\\\' \\' \\ $HOME `id` \\\n fin\\";
+  // Adentro de comillas simples fish cambia `\\` y `\'`: ahí no queda ninguna barra. Vale también sin fish instalado.
+  for (const [, adentro] of citado(s).matchAll(/'([^']*)'(?:\\.)?/g)) assert.ok(!adentro!.includes("\\"), adentro);
+  for (const bin of ["/bin/sh", ...(FISH ? [FISH] : [])]) assert.equal(execFileSync(bin, [...(bin === FISH ? ["--no-config"] : []), "-c", `/usr/bin/printf %s ${citado(s)}`], { encoding: "utf8" }), s, bin);
 });
 
 /** Un ssh falso: guarda el último argumento (el comando remoto) y no ejecuta nada. */

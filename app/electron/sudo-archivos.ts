@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { esSecreto } from "./archivo-ver.ts";
 import { archivosQueCorre, esGuion, esTemporal } from "./sudo-corre.ts";
-import { sinSudo } from "./sudo-comando.ts";
+import { citado, sinSudo } from "./sudo-comando.ts";
 
 /** Hasta dónde se muestra un guion, en bytes. */
 export const LIMITE_TEXTO = 128 * 1024;
@@ -68,8 +68,6 @@ for p; do
   echo "$n $x $(wc -c <"$r" 2>/dev/null || echo 0) \${h:--} $(printf %s "$q" | base64 -w0) $(printf %s "$r" | base64 -w0) $(head -c ${LIMITE_TEXTO} -- "$r" 2>/dev/null | base64 -w0)"
 done
 echo fin`;
-
-const citado = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`;
 
 function correr(bin: string, args: string[]): Promise<string | null> {
   return new Promise((listo) => {
