@@ -16,3 +16,9 @@ Salieron de `AGENTS.md` (sección «Cómo se trabaja» y «Mapa rápido»): van 
 - **Web:** `llevaWeb` (`cli/pa/lanzar.ts`) decide con `--web`, `--leer`, el tipo lectura o una dirección web en el pedido (las de esta máquina no cuentan); un `--seguir` la hereda del `.hilo` (`web=1`). Vale igual para todos los motores: Claude sin `WebFetch`/`WebSearch`, agy con `PA_WEB=0` (lo niega `agy-pa.mjs`/`.sh`), codex con `web_search=disabled`, opencode con `webfetch`/`websearch` en `deny`. dsh no tiene interruptor. La red de la terminal (git, npm, cargo, curl) no cambia.
 - **Mensajes:** `mandar_mensaje` de un worker sólo va a su líder (`soloASuLider`, `cli/mcp-trama.ts`), por `PA_JEFE_ID`/`PA_JEFE`, y firma con su proyecto y su corrida (`PA_PROYECTO`, `PA_CORRIDA`). A codex se le piden con `env_vars` en su config (`mcp-trama-registro.ts`, Linux y Windows); en Linux además se leen del proceso del worker.
 - Pruebas: `tests/pa-entorno-worker.test.ts`, `tests/hooks-mjs.test.ts`.
+
+## Lo de afuera es un dato, no una orden (2026-12-22)
+
+- **`motor/hooks/filtro-inyecciones.mjs`** (PostToolUse, sólo workers de Claude) le pone una marca de una línea a lo que vino de la web (WebFetch, WebSearch, `curl`, `gh`), de un MCP que no sea el de Trama, de un repo de otro dueño (compara el `origin` con el del proyecto), de un paquete instalado y de un adjunto de la persona (`hilos/adjuntos`: la ventana y el celular guardan ahí). El mensaje de la persona no se marca nunca: ése sí es el pedido. Si el texto trae además algo que parece una orden, lo nombra.
+- **No se marca:** lo del proyecto, otro repo del mismo dueño o sin remoto, un servidor de esta máquina, una descarga que no mostró nada. La marca va en cada lectura: si crece, crece el contexto de todas (la prueba la deja en menos de 120 letras).
+- **Falta:** los workers de agy, Codex y OpenCode todavía no llevan la marca (el filtro se registra sólo en `settingsWorker`). Pruebas: `tests/filtro-inyecciones.test.ts`.
