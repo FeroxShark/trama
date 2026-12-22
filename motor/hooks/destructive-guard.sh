@@ -26,9 +26,13 @@ if [[ $rc_lectura -ne 0 ]] && es_terminal; then
 fi
 # Privado (Bash, Read, Grep y Glob): la regla vive una sola vez, en privado-guard.mjs. Sin node se niega sólo lo que nombra
 # sus rutas; si el que falta o se rompe es el módulo, además no pasa ningún comando de terminal. Ese mismo node contesta por
-# stdout si un líder cambia los ajustes que lo limitan (ajustes-guard.mjs): vale sólo si de acá se sale con 0.
-printf '%s' "$input" | "${PA_NODE:-node}" "$aqui/privado-guard.mjs"
+# stdout si un líder cambia los ajustes que lo limitan (ajustes-guard.mjs): se imprime sólo si de acá se sale con 0.
+pregunta="$(printf '%s' "$input" | "${PA_NODE:-node}" "$aqui/privado-guard.mjs")"
 rc=$?
+salir() {
+  [[ $1 -eq 0 && -n $pregunta ]] && printf '%s\n' "$pregunta"
+  exit "$1"
+}
 [[ $rc -eq 2 ]] && exit 2
 if [[ $rc -ne 0 ]] && grep -qE '/proc/[^[:space:]"]*/(root|cwd)|nsenter|trama/boveda' <<<"$input"; then
   echo "BLOQUEADO: Privado: fuera del alcance de los agentes" >&2
@@ -949,10 +953,10 @@ for p in patterns:
 sys.exit(0)
 '
 rc=$?; }
-[[ $rc -eq 0 || $rc -eq 2 ]] && exit $rc
+[[ $rc -eq 0 || $rc -eq 2 ]] && salir $rc
 # Sin python3, o se rompió: las mismas reglas en Node.
 printf '%s' "$input" | "${PA_NODE:-node}" "$aqui/destructive-guard.mjs" sin-ajustes
 rc=$?
-[[ $rc -eq 0 || $rc -eq 2 ]] && exit $rc
-es_terminal || exit 0
+[[ $rc -eq 0 || $rc -eq 2 ]] && salir $rc
+es_terminal || salir 0
 sin_revisar "la guardia necesita python3 o node y ninguno de los dos pudo revisar el comando" "instalá python3 o node (o arreglá el PATH con el que arranca Claude); mientras tanto la persona puede correrlo en su propia terminal."
