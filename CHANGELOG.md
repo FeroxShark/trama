@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.87
 
 - **Seguir en un chat limpio:** cuando un chat ya se compactó muchas veces, una línea debajo de la caja ofrece abrir uno nuevo. Se lleva el resumen, los workers, los mensajes en cola, lo programado, las preguntas abiertas y lo que tenías escrito; el viejo queda guardado con «(anterior)» en el nombre.
 - **Un chat grande que queda quieto se compacta solo** antes de que retomarlo salga más caro. Se apaga en Ajustes > Modelos, igual que lo de arriba.
