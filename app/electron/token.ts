@@ -1,7 +1,7 @@
 // El secreto de cada instalación para el modo local (`TRAMA_LOCAL=1`): sin él, cualquier proceso que pueda abrir
 // 127.0.0.1:8791 (otro usuario del sistema, o en WSL2 cualquier programa de Windows por el reenvío de localhost)
-// manejaría agentes que corren comandos como el usuario. El navegador lo cambia por una cookie con un código de un solo uso
-// (`/?e=`): el token en sí no va en la dirección. El enlace viejo (`/?t=<token>`) sigue entrando.
+// manejaría agentes que corren comandos como el usuario. El navegador entra con un código de un solo uso (`/?e=`) y recibe una cookie
+// con una sesión propia (sesiones-web.ts): el token no va en la dirección ni en la cookie. El enlace viejo (`/?t=<token>`) sigue entrando.
 // Node puro (sin `electron`): lo prueba tests/modo-local.test.ts.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -46,13 +46,14 @@ export function mismoToken(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/** ¿La cabecera `Cookie` trae `trama=<token>`? */
-export function cookieValida(cabecera: string | undefined, token: string): boolean {
+/** Los valores de la cookie `trama` que trae la cabecera `Cookie` (casi siempre uno). */
+export function cookiesTrama(cabecera: string | undefined): string[] {
+  const valores: string[] = [];
   for (const par of (cabecera ?? "").split(";")) {
     const i = par.indexOf("=");
-    if (i > 0 && par.slice(0, i).trim() === "trama" && mismoToken(par.slice(i + 1).trim(), token)) return true;
+    if (i > 0 && par.slice(0, i).trim() === "trama") valores.push(par.slice(i + 1).trim());
   }
-  return false;
+  return valores;
 }
 
 /** Cuánto vale un código de entrada desde que se hizo. */
@@ -60,8 +61,8 @@ export const ENTRADA_MS = 2 * 60_000;
 /** Cuánto dura la cookie sin abrir Trama: se renueva en cada carga, así la dirección limpia que alguien guardó sigue andando. */
 export const COOKIE_S = 30 * 24 * 60 * 60;
 
-/** La cabecera `Set-Cookie` con el token: fuera del alcance de la página y de cualquier otro sitio. */
-export const cookieDe = (token: string) => `trama=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${COOKIE_S}`;
+/** La cabecera `Set-Cookie` con la sesión: fuera del alcance de la página y de cualquier otro sitio. */
+export const cookieDe = (sesion: string) => `trama=${sesion}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${COOKIE_S}`;
 
 // El token va al final: con SHA-256 y el secreto adelante, quien viera un código podría alargarlo.
 const firmaEntrada = (ts: string, azar: string, token: string) => createHash("sha256").update(`trama-entrada:${ts}:${azar}:${token}`).digest("hex");

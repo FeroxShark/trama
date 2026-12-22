@@ -18,8 +18,9 @@ import path from "node:path";
 import { escapar, icono, iconoPng, manifest, type Identidad } from "./identidad.ts";
 import type { RolLocal } from "./llave.ts";
 import { cliente, type ConfigCliente } from "./remoto-cliente.ts";
+import type { Sesiones } from "./sesiones-web.ts";
 import { ipLimpia } from "./tailnet.ts";
-import { cookieDe, cookieValida, mismoToken } from "./token.ts";
+import { cookieDe, cookiesTrama, mismoToken } from "./token.ts";
 
 export type ConfigRemoto = { puerto: number; dispositivos: string[] };
 
@@ -97,10 +98,12 @@ export type OpcionesRemoto = {
   /** Un cliente se fue hace rato: se suelta lo que tenía tomado. */
   seFue(cliente: string): void;
   changelog: string;
-  /** El secreto del modo local: si devuelve uno, todo pedido necesita la cookie `trama=<token>` (se la da `/?e=<código>`, o el enlace viejo `/?t=<token>`). Sin esto (la tailnet) no se pide nada más. */
+  /** El secreto del modo local: si devuelve uno, todo pedido necesita la cookie `trama=<sesión>` (se la da `/?e=<código>`, o el enlace viejo `/?t=<token>`). Sin esto (la tailnet) no se pide nada más. */
   token?(): string | null;
   /** Gasta un código de entrada de un solo uso (`crearEntradas`, token.ts). */
   entrada?(codigo: string): boolean;
+  /** Las sesiones que llevan las cookies (sesiones-web.ts). Va siempre con `token`: sin ellas, con token no entra nadie. */
+  sesiones?: Sesiones;
   /** Para probar. */
   latidoMs?: number;
   graciaMs?: number;
@@ -345,7 +348,7 @@ ${gastado ? '<p>Este enlace ya se usó o venció: cada uno sirve una sola vez, p
 <p lang="en">Open Trama from its launcher, or run <code>trama-motor abrir</code> in a terminal.</p>
 </body></html>`;
 
-/** `gastado`: vino con un código que ya no vale. La cabecera le dice al lanzador que este motor entiende `/?e=` (a uno viejo le da el enlace viejo). */
+/** `gastado`: vino con un código que ya no vale. La cabecera le dice al lanzador que acá contesta un motor que entiende `/?e=` (sin ella no le manda nada). */
 function sinToken(res: ServerResponse, pagina: boolean, gastado = false) {
   if (!pagina) return negar(res, 401);
   res.writeHead(401, { "content-type": TIPOS[".html"], "cache-control": "no-store", "referrer-policy": "no-referrer", "x-trama-entrada": "1" });
@@ -438,7 +441,8 @@ export function crearRemoto(o: OpcionesRemoto) {
     const reenviado = req.headers["x-forwarded-for"];
     const ip = o.propias.includes(de) && reenviado !== undefined ? ipLimpia(String(reenviado).trim()) : de;
     if (!(await o.entra(ip).catch(() => false))) return negar(res, 403);
-    const vale = () => !o.revocado?.(ip);
+    let sesion: string | undefined;
+    const vale = () => !o.revocado?.(ip) && (sesion === undefined || !!o.sesiones?.vale(sesion));
     if (!vale()) return negar(res, 403);
     if (o.revocado) {
       const s = req.socket;
@@ -449,13 +453,16 @@ export function crearRemoto(o: OpcionesRemoto) {
     // Modo local: sin la cookie del token no se entrega nada, salvo la página que explica cómo abrir Trama.
     const token = o.token?.() ?? null;
     if (token) {
-      const conCookie = cookieValida(req.headers.cookie, token);
+      const cookies = cookiesTrama(req.headers.cookie);
+      sesion = cookies.find((c) => o.sesiones?.vale(c));
+      // La cookie de antes era el token mismo: sigue entrando, y al cargar la página se cambia por una sesión.
+      const conCookie = sesion !== undefined || cookies.some((c) => mismoToken(c, token));
       const codigo = pagina ? url.searchParams.get("e") : null;
       const viejo = pagina ? url.searchParams.get("t") : null;
       // Con un código o un token bueno en la dirección: pasa a una cookie y se redirige a `/`, para que no quede en la barra ni en el
       // historial. El que ya tenía la cookie también va a la limpia (un acceso guardado con `?t=` dejaba el token a la vista).
       if ((codigo !== null && (o.entrada?.(codigo) ?? false)) || (viejo !== null && mismoToken(viejo, token)) || (conCookie && (codigo ?? viejo) !== null)) {
-        res.writeHead(303, { location: "/", "set-cookie": cookieDe(token), "cache-control": "no-store", "referrer-policy": "no-referrer" });
+        res.writeHead(303, { location: "/", "set-cookie": cookieDe(sesion ?? o.sesiones!.nueva()), "cache-control": "no-store", "referrer-policy": "no-referrer" });
         return void res.end();
       }
       if (!conCookie) return sinToken(res, pagina, codigo !== null);
@@ -464,7 +471,15 @@ export function crearRemoto(o: OpcionesRemoto) {
     // Al núcleo va la IP real del socket (`de`), nunca `X-Forwarded-For`: un pedido por la tailnet no puede hacerse pasar por loopback.
     if (url.pathname === "/rpc") return rpc(req, res, de, vale);
     if (req.method !== "GET" && req.method !== "HEAD") return negar(res, 405);
-    if (url.pathname === "/eventos") return eventos(req, res, url);
+    if (url.pathname === "/eventos") {
+      if (sesion !== undefined) {
+        // Los eventos quedan abiertos por horas: una sesión que se cortó también corta los suyos.
+        const mirar = setInterval(() => vale() || res.destroy(), latidoMs);
+        mirar.unref();
+        res.on("close", () => clearInterval(mirar));
+      }
+      return eventos(req, res, url);
+    }
     if (pagina) {
       let html: string;
       try {
@@ -472,7 +487,7 @@ export function crearRemoto(o: OpcionesRemoto) {
       } catch {
         return negar(res, 404);
       }
-      res.writeHead(200, { "content-type": TIPOS[".html"], "cache-control": "no-store", ...(token ? { "set-cookie": cookieDe(token) } : {}) });
+      res.writeHead(200, { "content-type": TIPOS[".html"], "cache-control": "no-store", ...(token ? { "set-cookie": cookieDe(sesion ?? o.sesiones!.nueva()) } : {}) });
       return void res.end(html);
     }
     if (url.pathname === "/remoto.js") {

@@ -12,7 +12,8 @@ import path from "node:path";
 import { resolverTailscale } from "../electron/binario.ts";
 import { capacidades, hayClaude } from "../electron/capacidades.ts";
 import { crearRemotoLocal, esLoopback, modoLocal, puertoLocal } from "../electron/modo-local.ts";
-import { codigoEntrada, crearEntradas, ENTRADA_MS } from "../electron/token.ts";
+import { crearSesiones, MAX_SESIONES } from "../electron/sesiones-web.ts";
+import { codigoEntrada, COOKIE_S, crearEntradas, ENTRADA_MS } from "../electron/token.ts";
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-local-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -49,6 +50,8 @@ const pedirEn = (puerto: number, host: string, ruta = "/", extra: http.OutgoingH
     r.on("error", reject);
     r.end(cuerpo);
   });
+/** La cookie que manda el servidor, como la devolvería el navegador. */
+const sesionDe = (r: Respuesta) => String(r.cabeceras["set-cookie"]).split(";")[0];
 const pedir = (host: string, ruta = "/", extra: http.OutgoingHttpHeaders = {}) => pedirEn(port, host, ruta, extra);
 
 test("escucha sólo en 127.0.0.1 y contesta 200 con la página", async () => {
@@ -182,7 +185,8 @@ test("token: /?t=malo da 401 y sin cookie; /?t=bueno da 303 + cookie HttpOnly Sa
   assert.equal(buena.codigo, 303);
   assert.equal(buena.cabeceras.location, "/");
   const cookie = String(buena.cabeceras["set-cookie"]);
-  assert.match(cookie, new RegExp(`^trama=${token};`));
+  assert.match(cookie, /^trama=[0-9a-f]{64};/);
+  assert.ok(!cookie.includes(token), "la cookie no lleva el token");
   assert.match(cookie, /HttpOnly/);
   assert.match(cookie, /SameSite=Strict/);
   assert.match(cookie, /Path=\//);
@@ -234,7 +238,67 @@ test("entrada: un acceso guardado con ?t= y la cookie ya puesta va a la direcci�
     assert.equal(r.codigo, 303, ruta.slice(0, 6));
     assert.equal(r.cabeceras.location, "/");
   }
-  assert.match(String((await pedirEn(pt, hostT, "/", { cookie })).cabeceras["set-cookie"]), /^trama=[0-9a-f]{64};.*Max-Age=\d+$/);
+  const renovada = async (c: string) => sesionDe(await pedirEn(pt, hostT, "/", { cookie: c }));
+  const sesion = await renovada(cookie);
+  assert.match(sesion, /^trama=[0-9a-f]{64}$/);
+  assert.notEqual(sesion, cookie, "la cookie de antes (el token) entra y se cambia por una sesión");
+  assert.equal(await renovada(sesion), sesion, "la misma, renovada");
+});
+
+test("sesiones: no sirven como token, sobreviven a un reinicio del motor y se cortan borrando el archivo, también los eventos abiertos", async () => {
+  const carpeta = path.join(tmp, "config-sesiones");
+  const env = { XDG_CONFIG_HOME: carpeta };
+  const archivo = path.join(carpeta, "trama", "sesiones-web.json");
+  const abrir = async () => {
+    const s = await crearRemotoLocal({ ...opciones, latidoMs: 20 }, env).escuchar(0);
+    after(() => s.closeAllConnections());
+    return (s.address() as net.AddressInfo).port;
+  };
+  const en = (p: number, ruta: string, extra: http.OutgoingHttpHeaders = {}) => pedirEn(p, `localhost:${p}`, ruta, extra);
+  const a = await abrir();
+  const suToken = readFileSync(path.join(carpeta, "trama", "token"), "utf8").trim();
+  const entrar = async (p: number) => sesionDe(await en(p, `/?e=${codigoEntrada(suToken)}`));
+  const cookie = await entrar(a);
+  const valor = cookie.slice("trama=".length);
+  assert.equal((await en(a, `/?t=${valor}`)).codigo, 401, "en la dirección no entra");
+  assert.equal((await en(a, `/?e=${codigoEntrada(valor)}`)).codigo, 401, "ni sirve para armar un código");
+  assert.equal(statSync(archivo).mode & 0o777, 0o600);
+  assert.ok(!readFileSync(archivo, "utf8").includes(valor), "en disco va sólo la huella");
+
+  const b = await abrir();
+  assert.equal((await en(b, "/", { cookie })).codigo, 200, "otro motor la reconoce");
+  // Con los eventos ya abiertos: se cortan solos.
+  const abiertos = await new Promise<http.IncomingMessage>((ok) => http.get({ host: "127.0.0.1", port: b, path: "/eventos?c=abcdef0123456789", headers: { host: `localhost:${b}`, cookie } }, ok));
+  assert.equal(abiertos.statusCode, 200);
+  const cortados = new Promise<void>((ok) => abiertos.on("error", () => {}).on("close", ok));
+  abiertos.resume();
+  rmSync(archivo);
+  await cortados;
+  for (const p of [a, b]) assert.equal((await en(p, "/", { cookie })).codigo, 401, "cortada");
+  assert.equal((await en(b, "/", { cookie: await entrar(b) })).codigo, 200, "y se puede volver a entrar");
+});
+
+test("sesiones: revocar una deja las otras; vencen a los 30 días sin uso; otro token las corta; hay un tope", () => {
+  let t = 1_800_000_000_000;
+  const archivo = path.join(tmp, "sesiones", "s.json");
+  const s = crearSesiones("uno", archivo, () => t);
+  const [a, b] = [s.nueva(), s.nueva()];
+  s.revocar(a);
+  assert.deepEqual([s.vale(a), s.vale(b), s.vale(""), s.vale("uno")], [false, true, false, false]);
+  t += COOKIE_S * 1000 - 1;
+  assert.equal(s.vale(b), true, "usarla la renueva");
+  t += COOKIE_S * 1000 - 1;
+  assert.equal(crearSesiones("uno", archivo, () => t).vale(b), true);
+  assert.equal(crearSesiones("dos", archivo, () => t).vale(b), false);
+  t += COOKIE_S * 1000;
+  assert.equal(s.vale(b), false);
+  const c = s.nueva();
+  t += 1;
+  for (let i = 0; i < MAX_SESIONES; i++) s.nueva();
+  assert.equal(s.vale(c), false);
+  const d = s.nueva();
+  s.revocarTodas();
+  assert.equal(s.vale(d), false);
 });
 
 test("trama-motor url: código de un solo uso con un motor nuevo; a otro que contesta 401 no le manda la clave y pide reiniciar; la dirección pelada sin token", async () => {
