@@ -135,11 +135,32 @@ const OPCION_ZSH = /#[^\s()]*\)/y;
 const COMUN = /[^\s\\'"\x60$()<#;&|]+/y;
 
 /**
- * Recorre un comando como la terminal, siguiendo comillas, `$(…)`, `${…}` y heredocs, y devuelve los tramos `[desde, hasta]` de sus comentarios.
- * Ante la duda no es un comentario: sacar de más escondería un comando. Por eso, si algo queda sin cerrar, sólo valen los de antes de eso.
+ * Recorre un comando como la terminal, siguiendo comillas, `$(…)`, `${…}` y heredocs. Devuelve los tramos `[desde, hasta]` de sus comentarios y lo
+ * que `corren` unas comillas dobles o invertidas (`cuerpo`, y en `fin` dónde termina la palabra que lo tiene). Ante la duda no es un comentario:
+ * sacar de más escondería un comando. Por eso, si algo queda sin cerrar, sólo valen los de antes de eso.
  */
-function comentariosDe(c, powershell) {
+function recorrer(c, powershell) {
   const comentarios = [];
+  const corren = [];
+  let dentro = null; // el que se está leyendo: lo de más adentro va con él
+  let deLaPalabra = [];
+  const cerrarPalabra = (i) => {
+    if (dentro) return;
+    for (const x of deLaPalabra) x.fin = i;
+    deLaPalabra = [];
+  };
+  /** Un contexto nuevo que corre comandos, o el final de uno. */
+  const entra = (x, desde) => {
+    if (!dentro) dentro = { x, desde };
+  };
+  const sale = (x, hasta) => {
+    if (dentro?.x !== x) return;
+    const cuerpo = c.slice(dentro.desde, hasta);
+    const corre = { cuerpo: x.tipo === "\x60" ? cuerpo.replace(/\\([\x60$\\])/g, "$1") : cuerpo, fin: c.length };
+    corren.push(corre);
+    deLaPalabra.push(corre);
+    dentro = null;
+  };
   // `tipo`: "(" lee comandos (la raíz también), "`" lo mismo hasta la otra comilla invertida, '"' un texto, "{" un `${…}`.
   // `sin`: en "`echo \"a # b\"`" las comillas valen aunque lleven barra; ahí no se saca nada.
   const pila = [];
@@ -187,10 +208,14 @@ function comentariosDe(c, powershell) {
     } else if (ch === "$" && (c[i + 1] === "(" || c[i + 1] === "{")) {
       x.inicio = false;
       pila.push(abrir(c[i + 1], i));
+      if (c[i + 1] === "(" && x.dobles) entra(pila.at(-1), i + 2);
       i += 2;
     } else if (ch === "\x60") {
-      if (x.tipo === "\x60") pila.pop();
-      else pila.push(abrir("\x60", i));
+      if (x.tipo === "\x60") sale(pila.pop(), i);
+      else {
+        pila.push(abrir("\x60", i));
+        entra(pila.at(-1), i + 1);
+      }
       x.inicio = false;
       i++;
     } else if (x.tipo === "{" && ch === "}") {
@@ -210,11 +235,13 @@ function comentariosDe(c, powershell) {
       i = j + 1;
     } else if (!lee) i++;
     else if (ch === "(") {
+      cerrarPalabra(i);
       x.inicio = false;
       pila.push(abrir("(", i));
       i++;
     } else if (ch === ")") {
-      if (x.tipo === "(" && pila.length > 1 && x.casos <= 0) pila.pop();
+      cerrarPalabra(i);
+      if (x.tipo === "(" && pila.length > 1 && x.casos <= 0) sale(pila.pop(), i);
       else x.inicio = true; // el de `case x in a)`
       i++;
     } else if (powershell && ch === "<" && c[i + 1] === "#") {
@@ -228,6 +255,7 @@ function comentariosDe(c, powershell) {
       while (j < c.length && c[j] !== "\n" && !(acento && c[j] === "\x60")) j += acento && c[j] === "\\" ? 2 : 1;
       comentarios.push([i, (i = Math.min(j, c.length))]);
     } else if (ch === "\n") {
+      cerrarPalabra(i);
       i++;
       for (const h of x.heredocs) i = finDeHeredoc(i, h);
       x.heredocs = [];
@@ -239,6 +267,7 @@ function comentariosDe(c, powershell) {
       i += m ? m[0].length : c[i + 2] === "<" ? 3 : 2;
       x.inicio = false;
     } else if (/[ \t;&|]/.test(ch)) {
+      cerrarPalabra(i);
       x.inicio = true;
       i++;
     } else {
@@ -253,7 +282,9 @@ function comentariosDe(c, powershell) {
     }
   }
   const roto = pila[1]?.desde ?? Infinity;
-  return comentarios.filter(([desde]) => desde < roto);
+  // Lo que quedó abierto también se mira: hasta donde llega.
+  if (dentro) corren.push({ cuerpo: c.slice(dentro.desde), fin: c.length });
+  return { comentarios: comentarios.filter(([desde]) => desde < roto), corren };
 }
 
 /**
@@ -264,7 +295,7 @@ export function sinComentarios(comando, powershell = false) {
   if (!comando.includes("#")) return comando;
   let texto = "";
   let fin = 0;
-  for (const [desde, hasta] of comentariosDe(comando, powershell)) {
+  for (const [desde, hasta] of recorrer(comando, powershell).comentarios) {
     texto += comando.slice(fin, desde);
     fin = hasta;
   }
@@ -332,6 +363,19 @@ export function sinHeredocs(comando, marcado = false) {
   return { texto: quedan.join("\n"), codigos };
 }
 
+/** Le agrega a `codigos` lo que corren las comillas dobles y las invertidas de `texto`, con su marca al final de la palabra. */
+function marcarLoQueCorren(texto, codigos, powershell) {
+  if (!/\$\(|\x60/.test(texto)) return texto;
+  let marcado = "";
+  let hasta = 0;
+  for (const { cuerpo, fin } of recorrer(texto, powershell).corren) {
+    codigos.push({ shell: true, cuerpo, alArmar: true, powershell });
+    marcado += `${texto.slice(hasta, fin)} \x01${codigos.length - 1} `;
+    hasta = fin;
+  }
+  return marcado + texto.slice(hasta);
+}
+
 /** Lo que de verdad corre la terminal en un comando: él sin el texto de sus heredocs y, aparte, los que lee una terminal. */
 export function loQueCorre(comando, nivel = 0) {
   const { texto, codigos } = sinHeredocs(sinComentarios(comando));
@@ -359,15 +403,16 @@ export function ajusteQueCambia(herramienta, entrada, cwd, env, partir) {
  */
 function enComando(comando, fijo, { home, otraConfig: configDeAntes, nivel }) {
   const { powershell, lista, casa, cwd, env, partir } = fijo;
-  const { texto, codigos } = sinHeredocs(sinComentarios(comando, powershell).replace(/>\||>&(?![\d-])/g, ">"), true);
-  const adentro = (command, suya, otraConfig) => (nivel < 2 ? enComando(command, { ...fijo, powershell: false }, { home: suya, otraConfig, nivel: nivel + 1 }) : null);
+  const { texto: sinCuerpos, codigos } = sinHeredocs(sinComentarios(comando, powershell).replace(/>\||>&(?![\d-])/g, ">"), true);
+  const texto = marcarLoQueCorren(sinCuerpos, codigos, powershell);
+  const adentro = (command, suya, otraConfig, ps = false) => (nivel < 4 ? enComando(command, { ...fijo, powershell: ps }, { home: suya, otraConfig, nivel: nivel + 1 }) : null);
   const conPunto = powershell || /\bdotglob\b|glob_?dots/i.test(comando);
   const vistos = new Set();
   const elCodigo = (n, suya, otraConfig, carpetas) => {
     vistos.add(n);
-    const { shell, cuerpo, alArmar } = codigos[n];
+    const { shell, cuerpo, alArmar, powershell: ps } = codigos[n];
     if (alArmar) suya = home; // lo corre la terminal, antes de que arranque el programa
-    return shell ? adentro(cuerpo, suya, otraConfig) : escribeElCodigo(cuerpo, suya, carpetas, env, lista);
+    return shell ? adentro(cuerpo, suya, otraConfig, ps) : escribeElCodigo(cuerpo, suya, carpetas, env, lista);
   };
   // Afuera de los programas, `home` cambia con `HOME=/tmp/prueba; …` y `export HOME=…`.
   const homeAlEmpezar = home;
@@ -379,6 +424,7 @@ function enComando(comando, fijo, { home, otraConfig: configDeAntes, nivel }) {
     const ver = (t, borra) => rutas(t, home, carpetas, env).map((r) => tocaA(r, lista, borra, conPunto)).find(Boolean) ?? null;
     let que = null;
     for (let i = 0; i < todos.length - 1 && !que; i++) if (todos[i] === ">" && todos[i + 1] !== ">") que = ver(todos[i + 1]);
+    que ??= suyos.filter((n) => codigos[n].alArmar).map((n) => elCodigo(n, home, configDeAntes, carpetas)).find(Boolean);
     if (que) return que;
 
     let i = 0;
@@ -396,7 +442,7 @@ function enComando(comando, fijo, { home, otraConfig: configDeAntes, nivel }) {
       home = suya;
       continue;
     }
-    que = suyos.map((n) => elCodigo(n, suya, otraConfig, carpetas)).find(Boolean);
+    que = suyos.filter((n) => !vistos.has(n)).map((n) => elCodigo(n, suya, otraConfig, carpetas)).find(Boolean);
     if (que) return que;
     const programa = nombre(todos[i]);
     const args = todos.slice(i + 1);

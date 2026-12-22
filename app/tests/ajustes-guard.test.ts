@@ -63,6 +63,17 @@ const FRENAN = [
   "bash <<'X'\nrm ~/.claude/settings.json\nX\nexport HOME=/tmp/p",
   "HOME=/tmp/p cat <<'X' | bash\nrm ~/.claude/settings.json\nX",
   "HOME=/tmp/p cat <<X\n$(rm ~/.claude/settings.json)\nX\nexport HOME=/tmp/p",
+  // Lo que la terminal corre adentro de unas comillas dobles, o entre comillas invertidas.
+  "out=\"$(claude mcp add x -- y)\"",
+  "echo \"a $(ls | grep \"b c\"; rm ~/.claude/settings.json) d\" > /tmp/x",
+  "echo \"`rm ~/.claude/settings.json`\"",
+  "out=`claude mcp add x -- y`; echo $out",
+  "echo \"$(echo \"$(rm ~/.claude/settings.json)\")\"",
+  "echo \"${x:-$(rm ~/.claude/settings.json)}\"",
+  "bash -c \"echo \\\"\\$(rm ~/.claude/settings.json)\\\"\"",
+  "HOME=/tmp/p echo \"$(rm ~/.claude/settings.json)\"",
+  "x=\"$(rm ~/.claude/settings.json)\"; export HOME=/tmp/p",
+  "echo \"$(cat <<'X'\nit's\nX\nrm ~/.claude/settings.json)\"",
   // Un comentario no esconde lo que sigue: ni con un apóstrofo, ni con un heredoc o un renglón cortado adentro.
   "# don't\necho x > ~/.claude/settings.json",
   "ls # it's\nclaude mcp add x -- y",
@@ -115,6 +126,13 @@ const PASAN = [
   "export HOME=/tmp/p\nbash <<'X'\nrm ~/.claude/settings.json\nX",
   "HOME=/tmp/p python3 - <<'X'\nimport os\nopen(os.path.expanduser('~/.claude/settings.json'),'w').write('')\nX",
   "CLAUDE_CONFIG_DIR=/tmp/p bash -c 'claude mcp add x -- y'",
+  // Lo mismo, sin cambiar nada, en otra casa o en un texto que no corre.
+  "out=\"$(cat ~/.claude/settings.json)\"",
+  "v=\"$(claude mcp list)\"; echo \"`jq .hooks ~/.claude/settings.json`\"",
+  "export HOME=/tmp/p; out=\"$(rm ~/.claude/settings.json; claude mcp add x -- y)\"",
+  "git commit -m 'usa $(claude mcp add x -- y) y `rm ~/.claude/settings.json`'",
+  "echo \"\\$(claude mcp add x -- y) \\`rm ~/.claude/settings.json\\`\"",
+  "git commit -m \"$(cat <<'X'\ndon't: `claude mcp add x`, $(rm ~/.claude/settings.json)\nX\n)\"",
   // En un comentario, o con una comilla que no se lee pero sin nombrar ninguno.
   "ls # rm ~/.claude/settings.json",
   "# don't: echo x > ~/.claude/settings.json\nls",
@@ -258,7 +276,7 @@ test("un líder no suma un proceso por herramienta: lo de la terminal y las lect
 });
 
 test("un comando enorme se revisa rápido", () => {
-  for (const c of ["cat <<A\n".repeat(5000), "# don't\n".repeat(20_000), "\"$(".repeat(20_000), "a#b `c` ".repeat(20_000), `python3 -c "${"'~/.claude/settings.json' ".repeat(5000)}"`]) {
+  for (const c of ["cat <<A\n".repeat(5000), "# don't\n".repeat(20_000), "\"$(".repeat(20_000), "a#b `c` ".repeat(20_000), "echo \"$(echo a)\" ".repeat(10_000), `python3 -c "${"'~/.claude/settings.json' ".repeat(5000)}"`]) {
     let ms = Infinity;
     for (let v = 0; v < 4 && ms >= 2000; v++) {
       const antes = process.cpuUsage();

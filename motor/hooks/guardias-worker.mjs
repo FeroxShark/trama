@@ -243,7 +243,7 @@ function comandos(texto, ctx, sinBarras = false, vacios = false) {
       if (/^\$\{\w+[^\w}][^]*\}$/.test(t)) palabra += t;
       else if (t.startsWith("$'")) palabra += t.slice(2, -1).replace(/\\[nr'\\]/g, (m) => ({ "\\n": "\n", "\\r": "\r", "\\'": "'", "\\\\": "\\" })[m]);
       else if (t.startsWith("'")) palabra += t.slice(1, -1).replaceAll("''", sinBarras ? "" : "'"); // en PowerShell '' es una comilla; en bash, nada
-      else if (t.startsWith('"')) palabra += t.slice(1, -1).replace(/\\(["\\])/g, "$1");
+      else if (t.startsWith('"')) palabra += t.slice(1, -1).replace(ctx.powershell ? /\\(["\\])/g : /\\(["\\$\x60])/g, "$1");
       else if (/^\\[ \t'"]$/.test(t)) palabra += t[1];
       else palabra += marcar(sinBarras ? t.replace(/[\\\x60](?=.)/g, "") : t);
     }
