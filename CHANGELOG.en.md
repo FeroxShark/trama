@@ -4,6 +4,7 @@
 
 - **Compacting a chat:** the summary keeps the running workers, the branches not merged yet and what not to do, and the lead comes back with “Resuming X, Y is left”.
 - **Copying a reply** no longer includes the compaction note.
+- **Less work when Trama is visible but not focused:** spinning rings and the light on cards no longer make the window redraw 60 times per second (or 200, depending on the monitor). They keep moving and, when you return to the window, pick up without a jump.
 
 ## 0.3.84
 
