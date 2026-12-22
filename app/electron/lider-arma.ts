@@ -484,15 +484,18 @@ export const lineaPermiso = (id: string, r: Respuesta, toolUseID: string | null)
 /** Lo que nunca se contesta solo: esperan a la persona (el plan, una pregunta) o, en plan, tocan archivos. */
 const SIEMPRE_PREGUNTA = ["ExitPlanMode", "AskUserQuestion"];
 const EDITAN = ["Edit", "MultiEdit", "Write", "NotebookEdit"];
+/** Lo que dicen los dos motivos con los que pregunta `motor/hooks/ajustes-guard.mjs`. */
+const DE_LA_GUARDIA = /ajustes que limitan al agente/;
 
 /**
  * En bypass, `claude` igual pide permiso para algunos Bash: se contestan solos.
  * ExitPlanMode y AskUserQuestion no: esperan una respuesta de verdad.
  * En plan, si el líder venía de bypass (`previo`, ver `modoPrevio`), también se contesta solo todo (Bash incluido) salvo esas dos
  * y las que editan archivos (Edit, Write, NotebookEdit): un líder que no venía de bypass sigue preguntando.
+ * `razon`: el motivo del pedido. Con el de la guardia de ajustes contesta siempre la persona, en cualquier modo.
  */
-export const autoaprueba = (modo: string, herramienta: string, previo?: string | null) => {
-  if (SIEMPRE_PREGUNTA.includes(herramienta)) return false;
+export const autoaprueba = (modo: string, herramienta: string, previo?: string | null, razon?: string | null) => {
+  if (SIEMPRE_PREGUNTA.includes(herramienta) || (razon && DE_LA_GUARDIA.test(razon))) return false;
   if (modo === "bypassPermissions") return true;
   return modo === "plan" && previo === "bypassPermissions" && !EDITAN.includes(herramienta);
 };
@@ -626,9 +629,9 @@ export type Evento =
    * se queda en el main. `plan`: el plan de ExitPlanMode. `preguntas`: las de
    * AskUserQuestion (electron/preguntas.ts; `null` si es otra o vino rara).
    * `razon`/`ruta`: `decision_reason` y `blocked_path` del pedido, si vinieron
-   * (qué regla del CLI lo disparó).
+   * (qué regla del CLI lo disparó). `motivo`: lo que dijo un hook al preguntar; la tarjeta lo muestra.
    */
-  | { tipo: "permiso"; id: string; herramienta: string; detalle: string | null; plan: string | null; preguntas: Pregunta[] | null; input: unknown; tool_use_id: string | null; razon?: string; ruta?: string }
+  | { tipo: "permiso"; id: string; herramienta: string; detalle: string | null; plan: string | null; preguntas: Pregunta[] | null; input: unknown; tool_use_id: string | null; razon?: string; motivo?: string; ruta?: string }
   /** `control_cancel_request`: `claude` retiró el pedido (lo interrumpieron). */
   | { tipo: "permisoFuera"; id: string }
   /** Los slash commands que ofrece la sesión (init: sólo nombres; initialize: con descripción). */
@@ -978,17 +981,21 @@ export function parsearLinea(linea: string): Evento[] {
     const nombre = String(r.tool_name ?? "?");
     const plan = nombre === "ExitPlanMode" && typeof r.input?.plan === "string" ? r.input.plan : null;
     const preguntas = nombre === HERRAMIENTA_PREGUNTAS ? preguntasDe(r.input) : null;
+    const motivo = r.decision_reason_type === "hook" ? str(r.decision_reason) : null;
+    const entera = motivo && detalle(r.input, true);
     return [
       {
         tipo: "permiso",
         id: o.request_id,
         herramienta: nombre,
-        detalle: plan === null && preguntas === null ? (str(r.description) ?? detalle(r.input)) : null,
+        // Con un motivo hay algo que decidir: va lo que corre de verdad, no cómo lo describe el modelo.
+        detalle: plan === null && preguntas === null ? (entera ? (entera.length < TOPE_DETALLE ? entera : `${entera}…`) : (str(r.description) ?? detalle(r.input))) : null,
         plan,
         preguntas,
         input: r.input ?? {},
         tool_use_id: str(r.tool_use_id),
         ...(str(r.decision_reason) ? { razon: str(r.decision_reason)! } : {}),
+        ...(motivo ? { motivo } : {}),
         ...(str(r.blocked_path) ? { ruta: str(r.blocked_path)! } : {}),
       },
     ];

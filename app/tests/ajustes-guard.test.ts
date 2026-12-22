@@ -2,11 +2,12 @@
 // y todo lo demás (leerlos, respaldarlos, trabajar en un repo que los tiene o en otra casa) pasa. Los comandos son texto: ninguno corre.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { registrarAjustesGuardEnAjustes } from "../electron/cli/hooks.ts";
+import { autoaprueba, parsearLinea } from "../electron/lider-arma.ts";
 import { soloPosix } from "./plataforma.ts";
 // @ts-expect-error módulo .mjs del motor, sin tipos
 import { guardiasWorker } from "../../motor/hooks/guardias-worker.mjs";
@@ -120,13 +121,14 @@ test("un settings enlazado a un repo de dotfiles está en uso; los hooks enlazad
   }
 });
 
+const limpio = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(PA_|TRAMA_|CLAUDE|CODEX|XDG_)/.test(k)));
+const corre = (doc: unknown, extra: Record<string, string> = {}, hook = path.join(MOTOR, "hooks", "ajustes-guard.mjs")) => {
+  const r = spawnSync(process.execPath, [hook], { input: JSON.stringify(doc), encoding: "utf8", env: { ...limpio, ...env, ...extra }, windowsHide: true });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null;
+};
+
 test("a un líder se le pide el sí de la persona; un worker que carga el mismo hook no lo recibe dos veces", () => {
-  const corre = (doc: unknown, extra: Record<string, string> = {}) => {
-    const limpio = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(PA_|TRAMA_|CLAUDE|CODEX|XDG_)/.test(k)));
-    const r = spawnSync(process.execPath, [path.join(MOTOR, "hooks", "ajustes-guard.mjs")], { input: JSON.stringify(doc), encoding: "utf8", env: { ...limpio, ...env, ...extra }, windowsHide: true });
-    assert.equal(r.status, 0, r.stderr);
-    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput : null;
-  };
   const cambia = { tool_name: "Edit", tool_input: { file_path: enClaude("settings.json") }, cwd: repo };
   const r = corre(cambia);
   assert.equal(r.permissionDecision, "ask");
@@ -134,6 +136,27 @@ test("a un líder se le pide el sí de la persona; un worker que carga el mismo 
   assert.equal(corre({ tool_name: "Bash", tool_input: { command: "claude mcp add x -- y" }, cwd: repo })?.permissionDecision, "ask");
   assert.equal(corre({ tool_name: "Bash", tool_input: { command: "cat ~/.claude/settings.json" }, cwd: repo }), null);
   assert.equal(corre(cambia, { PA_WORKER: "1" }), null);
+});
+
+test("Trama nunca contesta sola lo que pregunta esta guardia, ni en bypass ni en plan; lo demás sigue igual", () => {
+  // El hook sin sus reglas al lado: el otro motivo con el que pregunta.
+  const solo = mkdtempSync(path.join(tmpdir(), "trama-ajustes-solo-"));
+  try {
+    copyFileSync(path.join(MOTOR, "hooks", "ajustes-guard.mjs"), path.join(solo, "ajustes-guard.mjs"));
+    const bash = { tool_name: "Bash", tool_input: { command: "claude mcp add x -- y" }, cwd: repo };
+    for (const r of [corre(bash), corre({ tool_name: "Edit", tool_input: { file_path: enClaude("settings.json") }, cwd: repo }), corre(bash, {}, path.join(solo, "ajustes-guard.mjs"))]) {
+      assert.equal(r.permissionDecision, "ask");
+      // Así lo manda claude 2.1.354.
+      const [e] = parsearLinea(JSON.stringify({ type: "control_request", request_id: "a", request: { subtype: "can_use_tool", tool_name: "Bash", input: bash.tool_input, decision_reason: r.permissionDecisionReason, decision_reason_type: "hook", tool_use_id: "t" } })) as [{ razon?: string }];
+      assert.equal(autoaprueba("bypassPermissions", "Bash", null, e.razon), false, e.razon);
+      assert.equal(autoaprueba("bypassPermissions", "Edit", null, e.razon), false);
+      assert.equal(autoaprueba("plan", "Bash", "bypassPermissions", e.razon), false);
+    }
+  } finally {
+    rmSync(solo, { recursive: true, force: true });
+  }
+  // Otro motivo, o ninguno (Privado no lo pasa): como siempre.
+  for (const razon of [undefined, "regla x"]) assert.equal(autoaprueba("bypassPermissions", "Bash", null, razon), true);
 });
 
 test("un comando enorme se revisa rápido", () => {

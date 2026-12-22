@@ -14,7 +14,8 @@
 // set_permission_mode (y avisa con system/status). En plan, cada turno termina
 // pidiendo ExitPlanMode (can_use_tool con el plan): allow vuelve al modo de antes (si sigue en plan) y
 // contesta "plan aprobado: …"; deny contesta "sigo planeando: <message>". En default,
-// "herramienta" pide permiso para el Bash antes de usarlo.
+// "herramienta" pide permiso para el Bash antes de usarlo. Con TRAMA_FALSO_RAZON=<texto> lo pide en cualquier modo y con ese motivo, como
+// cuando un hook de PreToolUse contesta "ask" (claude 2.1.354: decision_reason y decision_reason_type "hook").
 // Un brief del analista de Ramas (líneas "- id: X") se contesta con veredictos en un bloque json.
 // "despacio" tarda 1,5 s antes de contestar (para encolar mientras responde).
 // "compactá" compacta antes de contestar, como el real: system/status compacting, 2,5 s
@@ -180,9 +181,9 @@ function ponerModo(m) {
 }
 
 /** Pide permiso como el real (`requires_user_interaction` en ExitPlanMode) y espera la respuesta. */
-function pedir(tool_name, input, tool_use_id) {
+function pedir(tool_name, input, tool_use_id, razon) {
   const request_id = `falso-${++pedidosN}`;
-  out({ type: "control_request", request_id, request: { subtype: "can_use_tool", tool_name, display_name: tool_name, input, tool_use_id, requires_user_interaction: tool_name === "ExitPlanMode" || tool_name === "AskUserQuestion" } });
+  out({ type: "control_request", request_id, request: { subtype: "can_use_tool", tool_name, display_name: tool_name, input, tool_use_id, requires_user_interaction: tool_name === "ExitPlanMode" || tool_name === "AskUserQuestion", ...(razon ? { decision_reason: razon, decision_reason_type: "hook", decision_reason_hook_event: "PreToolUse", decision_reason_hook_source: "settings" } : {}) } });
   return new Promise((r) => pendientes.set(request_id, r));
 }
 
@@ -389,8 +390,9 @@ async function turno(crudo) {
     if (absorbidos.length) return contestar(mid, `eco: ${[texto, ...absorbidos.splice(0)].join(" + ")}`);
   }
   if (/herramienta/.test(texto)) {
-    if (modo === "default") {
-      const r = await pedir("Bash", { command: "ls -la ~", description: "List home" }, "t1");
+    const razon = process.env.TRAMA_FALSO_RAZON;
+    if (modo === "default" || razon) {
+      const r = await pedir("Bash", { command: "ls -la ~", description: "List home" }, "t1", razon);
       if (r?.behavior !== "allow") return contestar(mid, `negado: ${r?.message ?? "cortado"}`);
     }
     out({
