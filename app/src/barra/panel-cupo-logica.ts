@@ -1,5 +1,6 @@
 // Lógica pura del panel acoplable de Cupo: arma las tarjetas de suscripciones y el ritmo semanal de Claude.
 // Sin React ni reloj propio; probado en `tests/panel-cupo.test.ts`.
+import { locale } from "../i18n/index.ts";
 import type { SuscripcionCupo, Uso, VentanaCupo } from "../datos/contrato.ts";
 import { filasDeCupos, type ListaCuentas } from "../datos/cuentas.ts";
 import { ritmoSemanal } from "../paneles/cupos-ritmo.ts";
@@ -9,6 +10,32 @@ import { renglonesDeGrupos } from "./cuposVista.ts";
 import { formatearHasta } from "./usoFila.ts";
 
 export const MARCHAS_PLAN_DIA = ["ahorrar", "normal", "gastar"] as const;
+
+const dos = (n: number) => String(n).padStart(2, "0");
+/** Un día local como AAAA-MM-DD. */
+export const diaLocal = (d: Date): string => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+const partesDia = (dia: string): [number, number, number] | null => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dia);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+};
+
+/** El último día (AAAA-MM-DD, local) que vale un modo que vence en `en` (epoch s): la medianoche es el fin del día anterior. */
+export const diaDeVence = (en: number): string => diaLocal(new Date(en * 1000 - 60_000));
+
+/** El día que sigue a uno (AAAA-MM-DD). */
+export function diaSiguiente(dia: string): string {
+  const p = partesDia(dia);
+  return p ? diaLocal(new Date(p[0], p[1] - 1, p[2] + 1)) : dia;
+}
+
+/** Un día escrito que se puede elegir: completo, de hoy en adelante y hasta el tope (sin tope sabido, lo decide el main). */
+export const diaValido = (dia: string, hoy: string, tope: string): boolean => !!partesDia(dia) && dia >= hoy && (!tope || dia <= tope);
+
+/** «jueves 24 de diciembre», en el idioma de la app; si no es un día, el texto tal cual. */
+export function nombreDia(dia: string): string {
+  const p = partesDia(dia);
+  return p ? new Date(p[0], p[1] - 1, p[2]).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" }).replace(",", "") : dia;
+}
 
 /** Formatea fechas YYYY-MM-DD de ausencia para mostrar en una línea del panel Cupo. */
 export function formatearAusente(fechas: readonly string[]): string {

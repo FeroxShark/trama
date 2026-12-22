@@ -23,6 +23,7 @@ import { mensaje } from "../puente";
 import { Acciones, type FilaDato } from "./AjustesEditar";
 import { Info, Pastilla, Tooltip } from "../ui/apoyo";
 import { AjustesCupos, CuposTarjetas } from "./AjustesCupos";
+import { TarjetaPlanDia } from "../barra/TarjetaPlanDia";
 import { Boton } from "../ui/componentes";
 import { Cat } from "./AjustesNav";
 import { PanelCargando } from "./PanelCargando";
@@ -786,6 +787,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
       <AjustesConectores />
 
       <Cat id="cupos" orden={1}>
+        <TarjetaPlanDia enAjustes />
         <CuposTarjetas b={b} uso={uso} plan={plan} />
       </Cat>
       <Cat id="cupos" orden={2}>

@@ -49,6 +49,7 @@ export const ITEMS: readonly Item[] = [
   { cat: "modelos", nombre: "ajustes.mdlAdvisor", que: "ajustes.mdlAdvisorQue", sin: "advisor asesor lider leader orquestador orchestrator workers heredar inherit" },
   { cat: "modelos", nombre: "ajustes.dictado", que: "ajustes.dictadoQue", sin: "dictar dictation voz voice microfono microphone transcribir transcribe stt whisper turbo handy" },
 
+  { cat: "cupos", nombre: "pcupo.planDiaTitulo", que: "pcupo.planDiaQue", sin: "modo mode gasto spending ahorrar ahorro save saving gastar spend normal ritmo pace workers cupo quota hoy today fecha date vence expire reinicio reset" },
   { cat: "cupos", nombre: "cu.claude", que: "cu.claudeQue", sin: "claude anthropic suscripcion subscription plan cupo quota ventana window 5h semana week conectar connect login" },
   { cat: "cupos", nombre: "cu.google", que: "cu.googleQue", sin: "google gemini agy ai pro suscripcion subscription plan cupo quota ventana window conectar connect login" },
   { cat: "cupos", nombre: "cu.opencode", que: "cu.opencodeQue", sin: "opencode open code gratis free cupo quota agotado exhausted limite limit compartido shared cuenta account conectar connect login pedidos requests uso usage" },
@@ -275,7 +276,7 @@ export function deVariante(v: string | null | undefined): CatId | null {
   if (v.startsWith("cuentas")) return "cuentas";
   if (v.startsWith("carcasa") || v === "trama-al-dia" || v === "trama-nueva" || v === "trama-instalando" || v === "novedades" || v.startsWith("salud")) return "actualizaciones";
   if (v === "mdl-agregar" || v === "mdl-bajando" || v === "mdl-sinollama" || v === "mdl-apagado" || v === "mdl-sugeridos" || v === "mdl-servidores" || v === "mdl-prender" || v === "mdl-win" || v === "mdl-guias") return "locales";
-  if (v === "mdl-tope" || v.startsWith("cupos") || v === "editando" || v === "editando-mal") return "cupos";
+  if (v === "mdl-tope" || v.startsWith("cupos") || v.startsWith("plan-") || v === "editando" || v === "editando-mal") return "cupos";
   if (v === "celular" || v === "prendiendo") return "celular";
   if (v.startsWith("dsh")) return "dsh";
   if (v.startsWith("oc-") || v.startsWith("nim")) return "opencode";

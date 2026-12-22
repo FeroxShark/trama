@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Uso } from "../src/datos/contrato.ts";
 import type { ListaCuentas } from "../src/datos/cuentas.ts";
-import { armarSuscripcionesPanel, formatearAusente, MARCHAS_PLAN_DIA, redondearPct, ritmoPanel, ventanaDeCupo } from "../src/barra/panel-cupo-logica.ts";
+import { armarSuscripcionesPanel, diaDeVence, diaLocal, diaSiguiente, diaValido, formatearAusente, MARCHAS_PLAN_DIA, redondearPct, ritmoPanel, ventanaDeCupo } from "../src/barra/panel-cupo-logica.ts";
 
 const NOMBRES = { claude: "Claude", principal: "Principal" };
 const AHORA = 1_750_000_000;
@@ -240,5 +240,22 @@ describe("plan del día en panel Cupo", () => {
     assert.deepEqual(MARCHAS_PLAN_DIA, ["ahorrar", "normal", "gastar"]);
     assert.equal(formatearAusente(["2026-11-15", "2026-11-16"]), "15/11, 16/11");
     assert.equal(formatearAusente([]), "");
+  });
+});
+
+describe("hasta cuándo vale el modo de gasto", () => {
+  it("la medianoche es el fin del día anterior; a otra hora, ese mismo día", () => {
+    assert.equal(diaDeVence(new Date(2026, 11, 25).getTime() / 1000), "2026-12-24");
+    assert.equal(diaDeVence(new Date(2026, 11, 25, 14, 30).getTime() / 1000), "2026-12-25");
+    assert.equal(diaLocal(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
+  });
+  it("el día siguiente pasa de mes y de año", () => {
+    assert.equal(diaSiguiente("2026-12-31"), "2027-01-01");
+    assert.equal(diaSiguiente("2028-02-28"), "2028-02-29");
+  });
+  it("sólo se guarda un día entero, desde hoy y hasta el tope", () => {
+    const vale = (d: string, tope = "2027-01-12") => diaValido(d, "2026-12-22", tope);
+    assert.deepEqual(["2026-12-22", "2027-01-12", "2026-12-21", "2027-01-13", "0002-12-24", ""].map((d) => vale(d)), [true, true, false, false, false, false]);
+    assert.equal(vale("2027-06-01", ""), true, "sin tope sabido decide el main");
   });
 });

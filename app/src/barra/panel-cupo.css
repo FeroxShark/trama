@@ -343,6 +343,70 @@
   line-height: 1.35;
 }
 
+.pc-vence {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1-5);
+  padding-top: var(--esp-2-5);
+  border-top: 1px solid var(--borde-1);
+}
+
+.pc-vence-tit {
+  font-size: var(--letra-3);
+  font-weight: 500;
+  color: var(--texto);
+}
+
+.pc-vence-ops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1-5);
+}
+
+.pc-vence-op {
+  padding-inline: var(--esp-2-5);
+  border-color: var(--borde-3);
+}
+
+.pc-vence-dia {
+  align-self: flex-start;
+  max-width: 100%;
+  height: var(--alto-capsula);
+  padding: 0 var(--esp-2-5);
+  border: 1px solid var(--borde-3);
+  border-radius: var(--r-sm);
+  background: var(--capa-input);
+  color: var(--texto);
+  color-scheme: inherit;
+  font: inherit;
+  font-size: var(--letra-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.pc-vence-dia:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 1px;
+}
+
+.pc-vence-dia[aria-invalid="true"] {
+  border-color: var(--cupo-agotado-borde);
+}
+
+.pc-vence-cuando {
+  margin: 0;
+  font-size: var(--letra-3);
+  color: var(--apagado);
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+@media (pointer: coarse) {
+  .pc-plan-dia .pc-marcha,
+  .pc-vence-dia {
+    min-height: 2.75rem;
+  }
+}
+
 .pc-plan-aviso {
   display: flex;
   align-items: center;
