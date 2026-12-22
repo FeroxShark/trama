@@ -7,10 +7,10 @@
 // a la vista al fondo; el trabajo del turno guarda la salida plegable de cada comando; y al terminar, los pensamientos quedan en "Pensó".
 // Nada toca `pa`, Claude ni Gemini de verdad.
 //   npm run build && node scripts/prueba-gemini-razon.mjs        (FOTOS=<carpeta> deja capturas)
-import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-gemini-razon-")));
@@ -29,7 +29,7 @@ const ok = (cond, que) => {
   if (!cond) fallas++;
 };
 
-const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], {
+const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
   env: {
     ...process.env,
     HILOS_PRUEBA: "90",

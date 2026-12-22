@@ -3,10 +3,10 @@
 // tiene el anillo de foco a la vista y nada que se toque queda sin nombre; `?` abre la lista de atajos, Tab no se sale de ella, Esc la cierra
 // y el foco vuelve a donde estaba; Esc cierra el panel y el detalle del tablero. Todo son fixtures y fakes: nada toca `pa` ni datos de verdad.
 //   npm run build && node scripts/prueba-teclado.mjs        (FOTOS=<carpeta> deja capturas)
-import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -21,7 +21,7 @@ const ok = (cond, que) => {
 async function app(captura, ancho, alto, extra = {}) {
   const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-teclado-")));
   const puerto = 9300 + Math.floor(Math.random() * 600);
-  const proc = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], {
+  const proc = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
     env: {
       ...process.env,
       HILOS_PRUEBA: "60",

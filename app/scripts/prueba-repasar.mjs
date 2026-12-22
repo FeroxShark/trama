@@ -7,6 +7,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-repasar-"));
@@ -67,7 +68,7 @@ await new Promise((r) => spawn(env.HILOS_TABLERO, ["init"], { env, stdio: "ignor
 const antes = items();
 console.log(`antes: ${antes.length} items ${JSON.stringify(cuenta())}`);
 
-const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], { env, stdio: "ignore" });
+const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });
 let ws;
 try {
   let url;

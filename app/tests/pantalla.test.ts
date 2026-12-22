@@ -154,7 +154,11 @@ test("entornoAislado: HOME vacío propio, estado y perfil temporales, PATH sin e
   assert.equal(e.PATH, process.platform === "win32" ? e.PATH : "/usr/bin:/bin");
   assert.equal(e.PA_STATE, undefined);
   assert.equal(e.HILOS_PRUEBA, undefined);
-  assert.equal(e.WAYLAND_DISPLAY, "wayland-1", "lo gráfico se hereda");
+  if (process.platform === "linux") {
+    assert.equal(e.WAYLAND_DISPLAY, undefined, "la pantalla de la sesión no se hereda");
+    assert.equal(e.XDG_RUNTIME_DIR, "/tmp/casa/run");
+    assert.equal(e.DBUS_SESSION_BUS_ADDRESS, "unix:path=/tmp/casa/run/sin-bus");
+  }
   assert.equal(e.HILOS_CAPTURA, "normal");
   assert.equal(e.HILOS_PANTALLA, "/tmp/sesion");
   assert.equal(e.HILOS_AISLAR_PERMITE, "/repo/motor");

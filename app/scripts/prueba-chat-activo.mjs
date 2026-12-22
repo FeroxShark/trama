@@ -16,11 +16,12 @@
 //   JSON=1: el resultado en una línea por pasada; FOTO=<png>: la captura al final; VISTA=<html>: el HTML de la conversación;
 //   HILOS=1: la CPU de cada hilo del renderer; TECHOS=0: sólo mide; EXPERIMENTO=<js>: corre eso antes del turno; PERFIL=<archivo.cpuprofile>: perfila el renderer (CDP Profiler) e imprime las 15 funciones con
 //   más tiempo propio.
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 // Sin FOCO, una pasada de cada una, cada una en su proceso: la conversación arranca igual en las dos.
 if (!process.env.FOCO) {
@@ -57,7 +58,7 @@ const camino = (process.env.PATH ?? "").split(":").filter((d) => !(d === os.home
 const env = { ...process.env };
 for (const k of ["CLAUDE_CONFIG_DIR", "PA_STATE", "PROYECTOS_REGISTRY", "TABLERO_DIR", "TABLERO_VISTA"]) delete env[k];
 
-const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, ...(process.env.DISPLAY || process.env.WAYLAND_DISPLAY ? [] : ["--ozone-platform=headless"])], {
+const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
   env: {
     ...env,
     HOME: casa,

@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { configTrama, delimitadorDe, esWindows, homeDe } from "../rutas.ts";
 import { esPrincipal } from "./base/principal.ts";
 import type { Sesion } from "../pantalla.ts";
+import { argsSinPantalla, sinSesionReal, taparPortales } from "../sesion-prueba.ts";
 
 type Env = Record<string, string | undefined>;
 export type Salida = { out: (s: string) => void; err: (s: string) => void };
@@ -82,14 +83,15 @@ export function nombreSesion(opciones: Pedido["opciones"], cwd: string): string 
 /**
  * El entorno de la ventana: nunca con lo del dueño. Un HOME vacío con sus XDG/AppData temporales, estado y perfil temporales,
  * y un PATH sin carpetas del home (ahí viven el `pa` y el `claude` del dueño). `electron/aislar.ts` hace fallar la corrida
- * (salida 97) si algo igual lo toca. Lo gráfico (WAYLAND_DISPLAY, DISPLAY, XDG_RUNTIME_DIR) se hereda.
+ * (salida 97) si algo igual lo toca. En Linux tampoco hereda la pantalla, el D-Bus ni el audio
+ * de la sesión (electron/sesion-prueba.ts): dibuja sin pantalla, con su propio XDG_RUNTIME_DIR.
  */
 export function entornoAislado(env: Env, casa: string, motor: string, extra: Record<string, string>, carpeta: string): Env {
   const win = esWindows();
   const home = homeDe(env);
   const bajoHome = (p: string) => !!home && (win ? p.toLowerCase().startsWith(home.toLowerCase()) : p === home || p.startsWith(home + "/"));
   const camino = (env.PATH ?? env.Path ?? "").split(delimitadorDe()).filter((d) => d && !bajoHome(d)).join(delimitadorDe());
-  const limpio: Env = { ...env };
+  const limpio: Env = process.platform === "linux" ? sinSesionReal(env, path.join(casa, "run")) : { ...env };
   for (const k of ["CLAUDE_CONFIG_DIR", "PA_STATE", "PROYECTOS_REGISTRY", "TABLERO_DIR", "TABLERO_VISTA", "HILOS_BENCH", "HILOS_GUION", "HILOS_PRUEBA", "HILOS_CAPTURA_PNG", "HILOS_DEV_URL", "TRAMA_UNIDAD"]) delete limpio[k];
   return {
     ...limpio,
@@ -177,7 +179,9 @@ async function lanzarElectron(o: { app: string; electron: string; carpeta: strin
   mkdirSync(o.carpeta, { recursive: true });
   const log = openSync(path.join(o.carpeta, "electron.log"), "w");
   let salio: number | null | undefined;
-  const hijo = spawn(o.electron, [o.app], { detached: true, stdio: ["ignore", log, log], env: o.env as NodeJS.ProcessEnv, windowsHide: true });
+  const tam = (o.env.HILOS_TAM ?? "1280 800").replace(" ", ",");
+  const args = process.platform === "linux" ? argsSinPantalla([o.app], tam) : [o.app];
+  const hijo = spawn(o.electron, args, { detached: true, stdio: ["ignore", log, log], env: o.env as NodeJS.ProcessEnv, windowsHide: true });
   hijo.on("exit", (c) => (salio = c ?? -1));
   hijo.unref();
   closeSync(log);
@@ -241,7 +245,8 @@ export async function main(argv: string[], env: Env = process.env, io: Salida = 
     if (!(Number(escala) >= 0.5 && Number(escala) <= 3)) return usoMal("--escala entre 0.5 y 3");
     mkdirSync(carpeta, { recursive: true });
     const casa = path.join(carpeta, "casa");
-    mkdirSync(casa, { recursive: true });
+    mkdirSync(path.join(casa, "run"), { recursive: true, mode: 0o700 });
+    if (process.platform === "linux") taparPortales(path.join(casa, "run"), path.join(casa, ".local", "share"));
     const motor = path.resolve(app, "..", "motor");
     const entorno = entornoAislado(env, casa, motor, { HILOS_CAPTURA: estado, HILOS_TAM: tam.replace("x", " "), HILOS_ESCALA: escala, ...extra }, carpeta);
     try {

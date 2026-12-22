@@ -9,13 +9,13 @@
 //   capas/s       capas que se vuelven a pintar (`Paint`, varias por cuadro);
 //   script, tareas, layout y estilo por segundo (Performance.getMetrics) y la CPU de cada proceso (sólo Linux).
 // Sale con 1 si pasa un techo (TECHOS). Sin ventanas ni nada de la persona: HOME, estado y perfil temporales, como
-// scripts/captura.sh. Sin DISPLAY ni WAYLAND_DISPLAY usa `--ozone-platform=headless`.
-//   npm run build && xvfb-run -a node scripts/prueba-reposo.mjs
+// scripts/captura.sh, y sin pantalla (scripts/electron-aislado.mjs).
+//   npm run build && node scripts/prueba-reposo.mjs
 //   JSON=1: una línea por medición; FOTO=<png>: la captura; TECHOS=0: sólo mide; EXPERIMENTO=<js>: corre eso antes de medir.
-import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-reposo-")));
@@ -40,7 +40,7 @@ const camino = (process.env.PATH ?? "").split(":").filter((d) => !(d === os.home
 const env = { ...process.env };
 for (const k of ["CLAUDE_CONFIG_DIR", "PA_STATE", "PROYECTOS_REGISTRY", "TABLERO_DIR", "TABLERO_VISTA"]) delete env[k];
 
-const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, ...(process.env.DISPLAY || process.env.WAYLAND_DISPLAY ? [] : ["--ozone-platform=headless"])], {
+const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
   env: {
     ...env,
     HOME: casa,

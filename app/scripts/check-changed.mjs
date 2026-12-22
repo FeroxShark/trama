@@ -235,7 +235,7 @@ function leerArchivos() {
 
 // ── Ejecución ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-const TOPE_PARIDAD_S = Number(process.env.TRAMA_CHECK_TOPE_S) || 0; // tope por archivo de la paridad (0 = el de abajo)
+const TOPE_PARIDAD_S = Number(process.env.TRAMA_CHECK_TOPE_S) || 300; // cuánto puede pasar un archivo de paridad sin que termine un caso (test.mjs)
 const SEG_POR_CASO = 0.5; // medido en esta máquina sin carga: la paridad completa (~1200 casos) tarda ~9 min
 const SEG_POR_PRUEBA = 4; // un archivo de app/tests, con la compilación y el arranque repartidos
 const PARTES = Math.max(1, Number(process.env.TRAMA_CHECK_PARTES) || Math.min(4, Math.floor((os.availableParallelism?.() ?? 4) / 3))); // procesos de paridad a la vez
@@ -257,7 +257,7 @@ function correr(titulo, cmd, args, { cwd = APP, env = {}, junto = false } = {}) 
     hijo.on("error", () => resolve({ ok: false, codigo: 1, colgados }));
     hijo.on("close", (codigo) => {
       if (junto) process.stdout.write(`\n-- ${titulo}\n${Buffer.concat(todo).toString("utf8")}`);
-      for (const m of cola.matchAll(/^##\[error\](.+?): sin terminar tras (\d+) s/gm)) colgados.push(`${m[1]} (${m[2]} s)`);
+      for (const m of cola.matchAll(/^##\[error\](.+?): (.*se cortó.*)$/gm)) colgados.push(`${m[1]}: ${m[2]}`);
       resolve({ ok: codigo === 0, codigo: codigo ?? 1, colgados });
     });
   });
@@ -326,7 +326,7 @@ async function main() {
   if (paridad) {
     // La paridad va en PARTES procesos a la vez (cada uno con su casa): serie son ~5 min para pa, pa-async y pa-cli.
     const todas = paridad === "todas";
-    const tope = String(TOPE_PARIDAD_S || (todas ? 900 : 540));
+    const tope = String(TOPE_PARIDAD_S);
     const partes = Math.max(1, Math.min(PARTES, nCasos));
     const base = todas ? {} : { TRAMA_TEST_SOLO: "paridad.test.ts", TRAMA_PARIDAD_HERRAMIENTA: paridad.join(",") };
     const nombre = todas ? "paridad (toda)" : `paridad (${paridad.join(", ")})`;

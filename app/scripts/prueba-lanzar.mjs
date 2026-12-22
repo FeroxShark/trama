@@ -4,10 +4,10 @@
 // default de esa acción, que Enter lanza con él, que lo elegido llega a la línea de `pa` (`-m`, `--effort`,
 // `--tipo`, el texto tras `--`) y que Cancelar / Esc no mandan nada.
 //   npm run build && node scripts/prueba-lanzar.mjs        (FOTOS=<carpeta> deja capturas)
-import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-lanzar-")));
@@ -44,7 +44,7 @@ const ok = (cond, que) => {
   if (!cond) fallas++;
 };
 
-const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], {
+const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
   env: {
     ...process.env,
     HOME: casa,

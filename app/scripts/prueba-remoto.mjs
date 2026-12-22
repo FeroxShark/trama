@@ -13,6 +13,7 @@ import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tailscale = process.env.HILOS_TAILSCALE ?? "tailscale";
@@ -48,7 +49,7 @@ const logClaude = path.join(tmp, "claude-falso.log");
 /** La app offscreen con sus fakes; entran sólo los `dispositivos`. */
 function lanzar(dispositivos, cdp) {
   writeFileSync(path.join(tmp, "hilos", "remoto.json"), JSON.stringify({ version: 1, puerto, dispositivos }));
-  return spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${cdp}`], {
+  return lanzarElectron([raiz, `--remote-debugging-port=${cdp}`], {
     env: {
       ...process.env,
       HILOS_PRUEBA: "120",

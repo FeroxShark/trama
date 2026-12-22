@@ -4,17 +4,17 @@
 // cartel y no reintenta; Recargar vuelve a la app. Un error y una promesa rechazada del renderer llegan al log
 // (`$HILOS_STATE/trama.log`). Nada toca la trama del usuario ni `pa`.
 //   npm run build && node scripts/prueba-contencion.mjs
-import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-contencion-")));
 const puerto = 9300 + Math.floor(Math.random() * 600);
 const log = path.join(tmp, "hilos", "trama.log");
 
-const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], {
+const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
   env: {
     ...process.env,
     HILOS_PRUEBA: "90",

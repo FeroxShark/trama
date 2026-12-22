@@ -13,15 +13,15 @@
 // No abre ninguna ventana ni toca `pa`, Claude, el tablero ni la trama de verdad. Sólo se matan,
 // por pid exacto, los procesos que lanzó esta prueba.
 //   npm run build && node scripts/prueba-relanzar.mjs   (FOTOS=<carpeta> deja capturas)
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-relanzar-")));
 const puerto = 9300 + Math.floor(Math.random() * 600);
-const electron = path.join(raiz, "node_modules/electron/dist/electron");
 const perfil = path.join(tmp, "perfil");
 const logClaude = path.join(tmp, "claude-falso.log");
 for (const d of ["proy/atlas", "pa", "sesiones", "claude", "tablero", "build/dist-electron", "build/dist"]) mkdirSync(path.join(tmp, d), { recursive: true });
@@ -125,7 +125,7 @@ async function limpiar() {
   rmSync(tmp, { recursive: true, force: true });
 }
 
-const app = spawn(electron, [raiz, "--escondida", `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });
+const app = lanzarElectron([raiz, "--escondida", `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });
 // Pase lo que pase, esta prueba termina: nada de quedarse colgada con una trama de más corriendo.
 setTimeout(() => (console.log("FALLA la prueba tardó más de 2 minutos"), limpiar().then(() => process.exit(1))), 120_000).unref();
 mios.add(app.pid);
@@ -201,7 +201,7 @@ const ventanas = (pid) => {
 /** Una segunda instancia con el mismo perfil: devuelve con qué código sale. */
 const segunda = (args, extra = {}) =>
   new Promise((r) => {
-    const p = spawn(electron, [raiz, ...args], { env: { ...env, ...extra }, stdio: "ignore" });
+    const p = lanzarElectron([raiz, ...args], { env: { ...env, ...extra }, stdio: "ignore" });
     const tope = setTimeout(() => (p.kill("SIGKILL"), r(-1)), 15_000);
     p.on("exit", (c) => (clearTimeout(tope), r(c)));
   });

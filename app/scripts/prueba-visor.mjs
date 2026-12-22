@@ -3,10 +3,10 @@
 // mouse y a 360 px táctil: dice "Cargando imagen…", tiene su botón de cerrar (44 px con el dedo) y se cierra con el botón, con Esc y tocando afuera.
 // Todo son fixtures: nada toca `pa` ni datos de verdad.
 //   npm run build && node scripts/prueba-visor.mjs        (FOTOS=<carpeta> deja capturas)
-import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -21,7 +21,7 @@ const ok = (cond, que) => {
 async function app(ancho, alto, dedo) {
   const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-visor-")));
   const puerto = 9300 + Math.floor(Math.random() * 600);
-  const proc = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], {
+  const proc = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
     env: {
       ...process.env,
       HILOS_PRUEBA: "60",

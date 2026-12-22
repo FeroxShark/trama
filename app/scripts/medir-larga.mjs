@@ -8,10 +8,10 @@
 // Compara con la misma app y una conversación corta (`HILOS_VARIANTE=pegado`: 5 mensajes), que es el arranque sin la conversación.
 //   npm run build && node scripts/medir-larga.mjs [etiqueta]      (SIN_CV=1: sin content-visibility)
 // Una instancia a la vez, sin tocar `pa` ni los líderes de verdad. Sólo imprime números.
-import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -20,7 +20,7 @@ const TECLAS = 30;
 async function abrir(variante) {
   const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-larga-"));
   const puerto = 9300 + Math.floor(Math.random() * 600);
-  const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], {
+  const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
     env: {
       ...process.env,
       HILOS_PRUEBA: "120",

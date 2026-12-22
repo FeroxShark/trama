@@ -9,15 +9,14 @@
 // No abre ninguna ventana ni toca `pa`, Claude, el tablero ni la trama de verdad. Sólo se matan, por pid
 // exacto, los procesos que lanzó esta prueba.
 //   npm run build && node scripts/prueba-volver.mjs   (FOTOS=<carpeta> deja capturas)
-import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-volver-")));
 const puerto = 9900 + Math.floor(Math.random() * 500);
-const electron = path.join(raiz, "node_modules/electron/dist/electron");
 const perfil = path.join(tmp, "perfil");
 const estado = path.join(tmp, "hilos");
 for (const d of ["proy/atlas", "pa", "sesiones", "claude", "tablero", "build/dist-electron", "build/dist"]) mkdirSync(path.join(tmp, d), { recursive: true });
@@ -106,7 +105,7 @@ setTimeout(() => (console.log("FALLA la prueba tardó más de 3 minutos"), limpi
 
 /** Lanza una trama residente escondida; devuelve su proceso. */
 function lanzar() {
-  const p = spawn(electron, [raiz, "--escondida", `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });
+  const p = lanzarElectron([raiz, "--escondida", `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });
   mios.add(p.pid);
   p.salio = new Promise((r) => p.on("exit", r));
   return p;

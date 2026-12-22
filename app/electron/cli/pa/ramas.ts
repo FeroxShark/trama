@@ -26,6 +26,7 @@ import { frenoDe, frenos, ponerFreno, RC_FRENADA, sacarFreno, type Freno } from 
 import { instalarTrasIntegrar } from "./instalar.ts";
 import { avisarFalta, jefeNombre, prologo, Salida, salir, v, type Env, type Io, type Pa } from "./entorno.ts";
 import { mismaRuta, podarRamasVaciasDeProyecto } from "./worktrees.ts";
+import { sinSesionReal, taparPortales } from "../../sesion-prueba.ts";
 import {
   adoptarHuerfanas,
   archivosCon,
@@ -570,19 +571,18 @@ function ultimasLineas(archivo: string, n: number): string[] {
 /** El entorno de `--integrar --tests`: HOME y XDG_* de prueba adentro de `base`, sin camino a la sesión real. Lo de compilar sigue. */
 export function aislarEnv(env: Env, base: string): Env {
   const real = env.HOME ?? "";
-  const e: Env = { ...env };
-  for (const k of Object.keys(e)) if (/^(PIPEWIRE_|PULSE_|HYPRLAND_)|^(WAYLAND_DISPLAY|DISPLAY|SWAYSOCK)$/.test(k)) delete e[k];
   const home = path.join(base, "home");
   const run = path.join(base, "run");
   mkdirSync(home, { recursive: true });
   mkdirSync(run, { recursive: true, mode: 0o700 });
+  const e: Env = sinSesionReal({ ...env, XDG_RUNTIME_DIR: run }, run);
+  // Un bus de D-Bus que levante la prueba tampoco abre el portal del escritorio.
+  taparPortales(run, path.join(home, ".local", "share"));
   for (const [k, rel] of [["CARGO_HOME", ".cargo"], ["RUSTUP_HOME", ".rustup"], ["GIT_CONFIG_GLOBAL", ".gitconfig"]] as const)
     if (real && !e[k] && existsSync(path.join(real, rel))) e[k] = path.join(real, rel);
   return {
     ...e,
     HOME: home,
-    XDG_RUNTIME_DIR: run,
-    DBUS_SESSION_BUS_ADDRESS: `unix:path=${run}/sin-bus`,
     XDG_CONFIG_HOME: path.join(home, ".config"),
     XDG_DATA_HOME: path.join(home, ".local", "share"),
     XDG_STATE_HOME: path.join(home, ".local", "state"),

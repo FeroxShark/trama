@@ -13,6 +13,7 @@ import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-traer-")));
@@ -69,7 +70,7 @@ const apurado = terminal(SID2, "ana-apurado", "busy");
 const otra = terminal("5a1f0c1d-0000-4000-8000-00000000074a", "ana-otra", "idle");
 
 
-const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], {
+const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
   env: {
     ...process.env,
     HILOS_PRUEBA: "60",

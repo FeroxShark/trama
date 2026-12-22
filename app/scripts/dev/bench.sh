@@ -18,6 +18,7 @@
 # Hyprland no manda frame callbacks y el rAF se frena; los fps saldrían basura.
 # Requiere el build: `npm run build`.
 set -euo pipefail
+[[ -z "${PA_CORRIDA:-}" ]] || { echo "bench.sh abre una ventana en la sesión de la persona: un worker no lo corre"; exit 2; }
 
 raiz="$(cd "$(dirname "$0")/../.." && pwd)"
 mon="${1:?monitor}"; etiqueta="${2:?etiqueta}"; shift 2

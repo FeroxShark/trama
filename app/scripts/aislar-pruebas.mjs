@@ -8,4 +8,10 @@ process.env.TRAMA_AISLAR ??= "1";
 process.env.REPARTO_AA_FOTO ??= "0";
 // El cupo en vivo sólo se prueba con el ejecutable falso y un CODEX_HOME temporal.
 process.env.REPARTO_CODEX_VIVO ??= "0";
+// Un caso sincrónico (la paridad: spawnSync tras spawnSync) no deja salir lo que ya terminó hasta el final del archivo, y el tope de
+// scripts/test.mjs mira justo eso: tras cada caso se le da una vuelta al bucle. Sólo en el proceso del archivo, no en el que lo corre.
+if (process.env.NODE_TEST_CONTEXT) {
+  const { afterEach } = await import("node:test");
+  afterEach(() => new Promise((listo) => setImmediate(listo)));
+}
 await import("../electron/aislar.ts");

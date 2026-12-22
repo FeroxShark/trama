@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -86,7 +87,7 @@ const guardado = () => {
 /** Abre la app sobre el mismo estado y devuelve cómo manejarla. */
 async function abrir() {
   const puerto = 9300 + Math.floor(Math.random() * 600);
-  const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], {
+  const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
     env: {
       ...process.env,
       HILOS_PRUEBA: "90",

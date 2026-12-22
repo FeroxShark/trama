@@ -17,6 +17,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { ELECTRON, lanzarElectron } from "./electron-aislado.mjs";
 
 const AQUI = import.meta.dirname;
 const APP = path.resolve(AQUI, "..");
@@ -253,10 +254,10 @@ const etapas = {
     mkdirSync(env.XDG_RUNTIME_DIR, { recursive: true, mode: 0o700 });
     mkdirSync(env.HILOS_LOCAL, { recursive: true, mode: 0o700 });
     const sock = socketMotor(carpetaMotor(env), env);
-    const electron = path.join(APP, "node_modules", "electron", "dist", WIN ? "electron.exe" : "electron");
-    const conElectron = existsSync(electron);
+    const conElectron = existsSync(ELECTRON);
     const lanzar = () => {
-      const p = spawn(conElectron ? electron : process.execPath, [motor], { env: conElectron ? { ...env, ELECTRON_RUN_AS_NODE: "1" } : env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+      const como = { stdio: ["ignore", "pipe", "pipe"], windowsHide: true };
+      const p = conElectron ? lanzarElectron([motor], { ...como, env: { ...env, ELECTRON_RUN_AS_NODE: "1" } }) : spawn(process.execPath, [motor], { ...como, env });
       let log = "";
       p.stdout.on("data", (d) => (log += d));
       p.stderr.on("data", (d) => (log += d));

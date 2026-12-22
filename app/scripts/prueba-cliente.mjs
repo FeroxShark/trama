@@ -8,11 +8,11 @@
 // esta ventana (401 a todo) diga que hay que cerrar y abrir Trama, en vez de reconectar para siempre.
 // Nunca contra la trama ni el motor del usuario: estado, socket, perfil y registry son temporales.
 //   npm run build && node scripts/prueba-cliente.mjs
-import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-cliente-")));
@@ -20,7 +20,6 @@ const puerto = 9300 + Math.floor(Math.random() * 600);
 const estado = path.join(tmp, "hilos");
 const carpetaSock = path.join(tmp, "run");
 const sock = path.join(carpetaSock, "motor.sock");
-const electron = path.join(raiz, "node_modules/electron/dist/electron");
 mkdirSync(path.join(tmp, "pa"));
 mkdirSync(path.join(tmp, "build"));
 mkdirSync(path.join(tmp, "proy", "atlas"), { recursive: true });
@@ -67,7 +66,7 @@ const leer = (f) => {
 };
 
 function lanzarMotor() {
-  const p = spawn(electron, [path.join(raiz, "dist-electron", "motor.js")], { env: { ...env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "ignore" });
+  const p = lanzarElectron([path.join(raiz, "dist-electron", "motor.js")], { env: { ...env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "ignore" });
   return p;
 }
 async function hastaQue(cond, ms) {
@@ -108,7 +107,7 @@ let app = null;
 try {
   ok(await hastaQue(() => existsSync(sock) && !!leer("dueno"), 15_000), "el motor abre el socket y anota dueno");
 
-  app = spawn(electron, [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], {
+  app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
     env: { ...env, HILOS_PRUEBA: "90", HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil") },
     stdio: "ignore",
   });

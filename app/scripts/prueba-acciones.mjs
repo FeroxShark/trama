@@ -9,10 +9,10 @@
 // toca `pa` de verdad: PA_STATE, HILOS_STATE, el perfil de Chromium y el
 // registry son temporales.
 //   npm run build && node scripts/prueba-acciones.mjs
-import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-acciones-"));
@@ -97,7 +97,7 @@ writeFileSync(
 // Sin pantalla (la guardia de pa borra DISPLAY y WAYLAND_DISPLAY) Chromium no arranca y cae con SIGTRAP, aun con render
 // offscreen: `headless` no pide ninguna (su pantalla de fábrica es tan chica que la app queda en 360 px: se la agranda).
 // Con una sesión Wayland a la vista, main.ts lo pisa con `wayland`.
-const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], {
+const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
   env: {
     ...process.env,
     HILOS_PRUEBA: "90",

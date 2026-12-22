@@ -6,10 +6,11 @@
 // tablero real no se toca y no se lanza nada de verdad. `pa` es el falso; PA_STATE, HILOS_STATE, el perfil y el
 // registry, temporales.
 //   npm run build && node scripts/prueba-pendientes.mjs      (FOTOS=<carpeta> deja capturas)
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 // Antes de crear nada en /tmp. Sin CLI no es una falla: se salta.
@@ -94,7 +95,7 @@ const pend = new Map();
 
 async function lanzar() {
   const puerto = 9300 + Math.floor(Math.random() * 600);
-  app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });
+  app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });
   let url = null;
   for (let i = 0; i < 150 && !url; i++) {
     try {

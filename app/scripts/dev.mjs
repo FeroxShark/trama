@@ -3,6 +3,11 @@ import { spawn, execFileSync } from "node:child_process";
 import { createServer } from "vite";
 import electron from "electron";
 
+if (process.env.PA_CORRIDA) {
+  console.error("npm run dev abre una ventana en la sesión de la persona: un worker no lo corre. Usá `pantalla abrir` o scripts/captura.sh.");
+  process.exit(2);
+}
+
 execFileSync("npx", ["tsc", "-p", "tsconfig.electron.json"], { stdio: "inherit" });
 
 const vite = await createServer();

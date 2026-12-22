@@ -7,11 +7,11 @@
 //   --estados=lider,ajustes   sólo esos estados (con sus variantes)    --idiomas=es    --letras=17
 //   --anchos=412              --procesos=4    --detalle (lista también lo que no falla)    --json=<archivo>
 //   --foto=<carpeta>          además guarda un PNG de cada combinación con un texto fijo cortado
-import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const opcion = (n, def) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? def;
@@ -326,7 +326,7 @@ async function abrir(n) {
     HILOS_AGY: "/nonexistent/agy",
   };
   delete env.CLAUDE_CONFIG_DIR;
-  const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], { env, stdio: "ignore" });
+  const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });
   apps.push(app);
   let url = null;
   for (let i = 0; i < 200 && !url; i++) {

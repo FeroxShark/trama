@@ -16,16 +16,15 @@
 // píxeles distintos (MAX_PCT) que absorbe el ruido de antialiasing del render sin GPU.
 // Lo que salió y el mapa de diferencias de lo que falla queda en bench-resultados/visual/ (no va al repo).
 // Nunca con la Trama real: todo corre con fixtures, un perfil y un estado propios en una carpeta temporal.
-import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { deflateSync, inflateSync, crc32 } from "node:zlib";
+import { ELECTRON, lanzarElectronSync } from "./electron-aislado.mjs";
 
 const RAIZ = path.resolve(import.meta.dirname, "..");
 const REFS = path.join(RAIZ, "referencias", "visual");
 const FALLAS = path.join(RAIZ, "bench-resultados", "visual");
-const ELECTRON = path.join(RAIZ, "node_modules", "electron", "dist", "electron");
 
 /** Cuánto puede alejarse un canal (0–255) para seguir contando como el mismo píxel. */
 const TOL_CANAL = 12;
@@ -239,7 +238,7 @@ function sacar(caso, salida, base) {
   let r;
   for (let intento = 0; intento < 3; intento++) {
     rmSync(base.HILOS_AISLAR_LOG, { force: true });
-    r = spawnSync(ELECTRON, [RAIZ], { env, timeout: 30_000, stdio: "ignore" });
+    r = lanzarElectronSync([RAIZ, `--ozone-override-screen-size=${a.tam.replace(" ", ",")}`], { env, timeout: 30_000, stdio: "ignore" });
     // Un acceso fuera del aislamiento (electron/aislar.ts) no se reintenta: es un dato de la persona a la vista.
     if (existsSync(base.HILOS_AISLAR_LOG)) throw new Error(`tocó lo de la persona (electron/aislar.ts): ${readFileSync(base.HILOS_AISLAR_LOG, "utf8").trim().split("\n").join("; ")}`);
     if (r.status === 0 && existsSync(salida)) return;

@@ -3,10 +3,11 @@
 // falso, que recibe la nota y contesta por el MCP de Trama de verdad (TRAMA_FALSO_MCP). Nada toca `pa`, el tablero ni Claude de verdad.
 //   npm run build && node scripts/prueba-preguntas.mjs
 //   FOTOS=<carpeta>   además deja las capturas de antes y después
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 // Corrido desde un worker de pa o un líder, el entorno trae sus marcas (PA_WORKER, HILOS_MOTOR…) y el MCP de la app de
@@ -53,7 +54,6 @@ async function abrir(env, maquinas = null) {
   writeFileSync(path.join(tmp, "plan"), "max\n");
   writeFileSync(path.join(tmp, "CLAUDE.md"), "");
   // Igual que en prueba-acciones: la guardia aísla la prueba de la sesión gráfica.
-  const electron = path.join(raiz, "node_modules/electron/dist/electron");
   const entorno = {
     ...process.env,
     HILOS_PRUEBA: "400", // segundos hasta que la app se cierra sola: la barra en cuatro anchos tarda más de 90
@@ -81,9 +81,9 @@ async function abrir(env, maquinas = null) {
     ...env,
   };
   // El motor aparte, con su socket: es por donde el MCP de Trama le habla.
-  const motor = spawn(electron, [path.join(raiz, "dist-electron", "motor.js")], { env: { ...entorno, ELECTRON_RUN_AS_NODE: "1" }, stdio: "ignore" });
+  const motor = lanzarElectron([path.join(raiz, "dist-electron", "motor.js")], { env: { ...entorno, ELECTRON_RUN_AS_NODE: "1" }, stdio: "ignore" });
   for (let i = 0; i < 150 && !existsSync(path.join(tmp, "run", "motor.sock")); i++) await espera(100);
-  const app = spawn(electron, [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], {
+  const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
     env: entorno,
     stdio: "ignore",
   });

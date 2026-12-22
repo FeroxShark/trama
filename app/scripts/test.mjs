@@ -1,9 +1,11 @@
 // Corre `node --test` sobre tests/*.test.ts sin depender del shell (cmd.exe no expande globs
 // ni entiende comillas simples). Pasa por el entorno y los argumentos extra tal cual.
 //
-// Cada archivo corre en su propio `node --test`, con un tope de tiempo: un archivo que se cuelga (un servidor que no
-// existe, un hijo que no muere) se corta y cuenta como falla en vez de dejar el job de CI esperando horas.
-// TRAMA_TEST_ARCHIVO_S cambia el tope por archivo (default 300 s; 900 s con --paridad); TRAMA_TEST_PARALELO, cuántos a la vez;
+// Cada archivo corre en su propio `node --test`, con un tope: un archivo que se cuelga (un servidor que no existe, un hijo que
+// no muere) se corta y cuenta como falla en vez de dejar el job de CI esperando horas. El tope mira si siguen terminando casos, no
+// el reloj a secas: con la máquina cargada, un archivo largo que avanza no se corta (tablero #3088).
+// TRAMA_TEST_ARCHIVO_S: cuánto puede pasar sin que termine un caso (default 300 s). TRAMA_TEST_TECHO_S: lo máximo que dura un
+// archivo aunque avance (default 12 veces lo anterior: 1 h). TRAMA_TEST_PARALELO, cuántos a la vez;
 // TRAMA_TEST_DIR, otra carpeta de archivos (lo usa tests/runner-tope.test.ts). Antes de correr pone al día dist-electron (TRAMA_TEST_SIN_BUILD=1 lo salta).
 //
 // Ningún proceso de un archivo queda vivo al terminar, ni cortado ni sano: se mata su grupo (POSIX) o su árbol
@@ -14,7 +16,10 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
+import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { stripVTControlCharacters } from "node:util";
+import { sinSesionReal, taparPortales } from "../electron/sesion-prueba.ts";
 
 const MARCA = "TRAMA_TEST_MARCA";
 const POSIX = process.platform !== "win32";
@@ -99,6 +104,13 @@ delete env.HILOS_STATE;
 delete env.HILOS_LOCAL;
 delete env.HILOS_CLAUDE;
 delete env.HILOS_AISLAR_PERMITE;
+// Tampoco la pantalla, el D-Bus ni el audio de la sesión, y ningún bus propio de una prueba abre el portal del escritorio (tablero #3069).
+if (LINUX) {
+  taparPortales(en("run"), en("home", ".local", "share"));
+  const limpio = sinSesionReal(env, en("run"));
+  for (const k of Object.keys(env)) if (limpio[k] === undefined) delete env[k];
+  Object.assign(env, limpio);
+}
 // Borrar la casa nunca cambia el resultado de la corrida: podman rootless (lo llaman tests de hooks y agy) deja en
 // .local/share/containers carpetas de overlay sin permiso de lectura, y rmSync tiraba EACCES al salir (CI rojo con
 // 655/655 en verde). Se devuelven los permisos y se reintenta; si igual queda algo, sólo se avisa.
@@ -145,8 +157,10 @@ const PRUEBAS_CLAUDE_REAL = new Set(["privado-sesion.test.ts", "privado-delegar.
 const rutaClaude = (process.env.HILOS_CLAUDE && existsSync(process.env.HILOS_CLAUDE) ? process.env.HILOS_CLAUDE : null) || hallar("claude");
 const permisosClaude = rutaClaude ? conReal(rutaClaude) : [];
 
-// La paridad completa (~1100 casos, bash contra TS, en serie dentro de su archivo) tarda unos 8 min: no entra en los 300 s.
-const TOPE_MS = Math.max(1, Number(env.TRAMA_TEST_ARCHIVO_S) || (paridad ? 900 : 300)) * 1000;
+const TOPE_MS = Math.max(1, Number(env.TRAMA_TEST_ARCHIVO_S) || 300) * 1000;
+const TECHO_MS = Math.max(TOPE_MS, Number(env.TRAMA_TEST_TECHO_S) * 1000 || TOPE_MS * 12);
+/** Una línea de `node --test` que dice que un caso terminó: spec («✔ nombre (3ms)», «✖», «﹣») o TAP («ok 3 - nombre»). */
+const CASO = /^\s*(?:[✔✖﹣]|(?:not )?ok \d+ -) ?(.+)$/u;
 const PARALELO = Math.max(1, Number(env.TRAMA_TEST_PARALELO) || Math.max(1, (os.availableParallelism?.() ?? os.cpus().length) - 1));
 const extra = process.argv.slice(2).filter((a) => a !== "--paridad" && !esRutaDeTest(a));
 
@@ -234,7 +248,7 @@ process.on("exit", () => {
 });
 
 let seq = 0;
-/** Corre un archivo; devuelve { archivo, codigo, colgado, sobraron, salida }. `sobraron`: procesos suyos que seguían vivos al salir (se mataron). */
+/** Corre un archivo; devuelve { archivo, codigo, colgado, sobraron, salida }; `colgado`: por qué se cortó, o "". `sobraron`: procesos suyos que seguían vivos al salir (se mataron). */
 function correr(archivo) {
   return new Promise((resolve) => {
     const clave = `${process.pid}:${++seq}`;
@@ -253,26 +267,44 @@ function correr(archivo) {
     });
     activos.set(clave, hijo.pid);
     const trozos = [];
-    hijo.stdout.on("data", (d) => trozos.push(d));
+    let ultimo = "";
+    let resto = "";
+    const lector = new StringDecoder("utf8");
+    hijo.stdout.on("data", (d) => {
+      trozos.push(d);
+      const lineas = (resto + lector.write(d)).split("\n");
+      resto = lineas.pop();
+      const casos = lineas.map((l) => CASO.exec(stripVTControlCharacters(l))?.[1]).filter(Boolean);
+      if (!casos.length || listo) return;
+      ultimo = casos.at(-1);
+      // Terminó un caso: el archivo avanza y el tope vuelve a empezar.
+      clearTimeout(reloj);
+      reloj = setTimeout(sinCasos, TOPE_MS);
+    });
     hijo.stderr.on("data", (d) => trozos.push(d));
     let codigo = 1;
-    let colgado = false;
+    let colgado = "";
     let sobraron = 0;
     let listo = false;
     const fin = () => {
       if (listo) return;
       listo = true;
       clearTimeout(reloj);
+      clearTimeout(techo);
       activos.delete(clave);
       hijo.stdout.destroy();
       hijo.stderr.destroy();
       resolve({ archivo, codigo, colgado, sobraron, salida: Buffer.concat(trozos).toString("utf8") });
     };
-    const reloj = setTimeout(() => {
-      colgado = true;
+    const cortar = (motivo) => {
+      if (listo) return;
+      colgado = `${motivo}${ultimo ? ` (lo último que informó: ${ultimo})` : ""}`;
       matar(hijo.pid, clave);
       fin(); // sin esperar 'close': un hijo que se desprendió puede retener el pipe
-    }, TOPE_MS);
+    };
+    const sinCasos = () => cortar(`sin terminar un caso en ${TOPE_MS / 1000} s; se cortó`);
+    let reloj = setTimeout(sinCasos, TOPE_MS);
+    const techo = setTimeout(() => cortar(`sigue tras ${TECHO_MS / 1000} s, el techo por archivo; se cortó`), TECHO_MS);
     // 'exit' antes que 'close': lo que sigue vivo tras un momento se cuenta como sobrante y se mata; así llega 'close'.
     const salio = new Promise((listoSalio) => {
       hijo.once("exit", async (c) => {
@@ -313,7 +345,7 @@ async function obrero() {
     sumar(r.salida);
     const mal = r.colgado || r.codigo !== 0;
     process.stdout.write(r.salida);
-    if (r.colgado) process.stdout.write(`\n##[error]${r.archivo}: sin terminar tras ${TOPE_MS / 1000} s; se cortó\n`);
+    if (r.colgado) process.stdout.write(`\n##[error]${r.archivo}: ${r.colgado}\n`);
     // Lo que quedó vivo al salir el archivo ya se mató: se avisa, no falla (algunos tests dejan un hijo sin esperarlo).
     if (r.sobraron) process.stdout.write(`\n##[warning]${r.archivo}: dejó ${r.sobraron} proceso(s) vivo(s); se mataron\n`);
     if (mal) fallas.push(r.colgado ? `${r.archivo} (colgado)` : r.archivo);

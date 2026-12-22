@@ -8,14 +8,12 @@
 //   - también si mientras estaba en otro le llegaron mensajes (el punto es el mensaje, no la distancia al final) y si se cambia en ráfaga, sin esperar a que se pinte.
 // Sale con 1 si alguna falla. Una instancia a la vez.
 //   npm run build && node scripts/prueba-scroll-lideres.mjs   (VUELTAS=n: cuántas rondas)
-import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
-// Sin DISPLAY ni WAYLAND_DISPLAY (una máquina sin xvfb) la app va sin pantalla, como scripts/prueba-reposo.mjs.
-const SIN_PANTALLA = process.env.DISPLAY || process.env.WAYLAND_DISPLAY ? [] : ["--ozone-platform=headless"];
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const VUELTAS = Number(process.env.VUELTAS ?? 6);
 const LIDERES = ["s-fix-a3", "s-fix-c7", "s-fix-e9"];
@@ -28,7 +26,7 @@ async function abrir() {
   const base = { ...process.env };
   // Heredadas de quien lanza (un worker, el motor): con ellas Electron correría como Node pelado.
   for (const k of ["ELECTRON_RUN_AS_NODE", "HILOS_MOTOR", "TRAMA_UNIDAD"]) delete base[k];
-  const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, ...SIN_PANTALLA], {
+  const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
     env: {
       ...base,
       HILOS_PRUEBA: "300",

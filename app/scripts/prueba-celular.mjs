@@ -10,11 +10,11 @@
 //   SOLO=barra        sólo la barra (columna única): sin scroll horizontal, blancos, filtro por proyecto y contraste en claro
 // Y un caso por máquina (la PC y la otra máquina, `maquinas.json` de cada una): la app anda igual de angosta y la página que
 // sirve la red lleva su título, su color, su manifest y su ícono, así el celular tiene un acceso directo por máquina.
-import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
@@ -61,7 +61,7 @@ async function abrir(env, maquinas = null) {
   writeFileSync(path.join(tmp, "plan"), "max\n");
   writeFileSync(path.join(tmp, "CLAUDE.md"), "");
   // Igual que en prueba-acciones: la guardia aísla la prueba de la sesión gráfica.
-  const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], {
+  const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
     env: {
       ...process.env,
       HILOS_PRUEBA: "400", // segundos hasta que la app se cierra sola: la barra en cuatro anchos tarda más de 90

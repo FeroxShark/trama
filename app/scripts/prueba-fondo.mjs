@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const solo = process.argv[2] ?? null;
@@ -55,7 +56,7 @@ async function chrome(puerto, perfil, consulta) {
 async function abrir(estado, extra = {}, navegador = null) {
   const tmp = mkdtempSync(path.join(taller, "app-"));
   const puerto = 9300 + Math.floor(Math.random() * 600);
-  const app = navegador ? await chrome(puerto, path.join(tmp, "perfil"), navegador) : spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", `--ozone-override-screen-size=${ANCHO * 2},${ALTO * 2}`], {
+  const app = navegador ? await chrome(puerto, path.join(tmp, "perfil"), navegador) : lanzarElectron([raiz, `--remote-debugging-port=${puerto}`, `--ozone-override-screen-size=${ANCHO * 2},${ALTO * 2}`], {
     env: { ...process.env, HILOS_CAPTURA: estado, HILOS_CAPTURA_MS: "900000", HILOS_PRUEBA: "900", HILOS_IDIOMA: "es", HILOS_STATE: path.join(tmp, "estado"), HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil"), PA_STATE: path.join(tmp, "pa"), HILOS_TABLERO: "/bin/false", HILOS_AGY: "/nonexistent/agy", ...extra },
     stdio: ["ignore", "ignore", process.env.DEPURAR ? "inherit" : "ignore"],
   });

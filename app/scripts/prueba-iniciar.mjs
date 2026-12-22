@@ -5,11 +5,12 @@
 // (`TABLERO_DIR` en /tmp, con `tablero init`) y los líderes son el `claude` falso: el tablero real no
 // se toca y no se lanza nada de verdad. `pa` es el falso; PA_STATE, HILOS_STATE, el perfil y el registry, temporales.
 //   npm run build && node scripts/prueba-iniciar.mjs      (FOTOS=<carpeta> deja capturas)
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promptIniciar } from "../src/datos/iniciar.ts";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 // Antes de crear nada en /tmp. Sin CLI no es una falla: se salta.
@@ -84,7 +85,7 @@ const F = Number(tablero("agregar", "--columna=sigue", "--proyecto=nube", "--", 
 const G = Number(tablero("agregar", "--proyecto=casa", "--", "Pedir turno para la caldera"));
 const H = Number(tablero("agregar", "--columna=espera-dueno", "--proyecto=atlas", "--", "Esto no se inicia"));
 
-const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });
+const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 let fallas = 0;

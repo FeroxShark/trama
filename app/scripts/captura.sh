@@ -54,6 +54,8 @@ set -euo pipefail
 raiz="$(cd "$(dirname "$0")/.." && pwd)"
 estado="${1:?estado}"; shift
 bin="$raiz/node_modules/electron/dist/electron"
+# Se busca antes de limpiar el PATH: node suele vivir en el home (nvm, fnm).
+nodo="$(command -v node)" || { echo "falta node"; exit 1; }
 nombre="$estado"
 if [[ "$estado" == privado ]]; then
   variante="${HILOS_VARIANTE:-}"
@@ -99,17 +101,13 @@ set +e
 tam_def="1920 1200"
 [[ "$estado" == acople-angosto* ]] && tam_def="1425 1200"
 [[ "$estado" == acople-angosto* && "${ESCALA:-1.5}" == "1" ]] && tam_def="950 800"
-# La guardia saca los dos displays. Electron elige la plataforma antes de cargar el main.
-pantalla=()
-if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
-  tam="${TAM:-$tam_def}"
-  pantalla=(--ozone-platform=headless "--ozone-override-screen-size=${tam/ /,}")
-fi
+# electron-aislado.mjs le saca la pantalla, el D-Bus y el audio de la sesión; la pantalla de mentira mide lo que el PNG.
+tam="${TAM:-$tam_def}"
 env -u CLAUDE_CONFIG_DIR -u PA_STATE -u PROYECTOS_REGISTRY -u TABLERO_DIR -u TABLERO_VISTA \
   HOME="$casa" XDG_CONFIG_HOME="$casa/.config" XDG_DATA_HOME="$casa/.local/share" XDG_CACHE_HOME="$casa/.cache" XDG_STATE_HOME="$casa/.local/state" \
   PATH="$camino" HILOS_STATE="$casa/estado" HILOS_PERFIL="$casa/perfil" HILOS_AISLAR_PERMITE="$motor${HILOS_AISLAR_PERMITE:+:$HILOS_AISLAR_PERMITE}" \
   HILOS_CAPTURA="$estado" HILOS_CAPTURA_PNG="$out" HILOS_TAM="${TAM:-$tam_def}" HILOS_ESCALA="${ESCALA:-1.5}" HILOS_IDIOMA="${HILOS_IDIOMA:-es}" ${vidrio_env[@]+"${vidrio_env[@]}"} "$@" \
-  timeout 15 "$bin" "$raiz" "${pantalla[@]}" 2>"$casa/err" >/dev/null
+  timeout 15 "$nodo" "$raiz/scripts/electron-aislado.mjs" "$raiz" "--ozone-override-screen-size=${tam/ /,}" 2>"$casa/err" >/dev/null
 rc=$?
 set -e
 grep '^\[aislar\]' "$casa/err" || true

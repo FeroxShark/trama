@@ -4,10 +4,11 @@
 // quedó escrito. El tablero es TEMPORAL (`TABLERO_DIR` en una carpeta de /tmp, con `tablero init`):
 // el real no se toca nunca. `pa` es el falso; PA_STATE, HILOS_STATE, el perfil y el registry, temporales.
 //   npm run build && node scripts/prueba-tablero.mjs
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 // Antes de crear nada en /tmp. Sin CLI no es una falla: se salta.
@@ -55,7 +56,7 @@ const C = Number(tablero("agregar", "--columna=ideas", "--", "Una idea para más
 const D = Number(tablero("agregar", "--", "Esto se tira"));
 const E = Number(tablero("agregar", "--columna=sigue", "--", "Esto se pospone"));
 
-const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });
+const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 let fallas = 0;

@@ -5,10 +5,10 @@
 // Hace falta la versión anterior compilada en otra carpeta, con otra `version` en su package.json:
 //   git archive v0.3.85 app | tar -x -C /tmp/vieja && ln -s "$PWD/node_modules" /tmp/vieja/app/ && (cd /tmp/vieja/app && npm run build)
 //   npm run build && python3 "$PA_GUARDIA" -- node scripts/prueba-ventana-vieja.mjs /tmp/vieja/app [captura.png]
-import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const vieja = path.resolve(process.argv[2] ?? "");
@@ -16,7 +16,6 @@ if (!process.argv[2] || !existsSync(path.join(vieja, "dist-electron", "motor.js"
   console.log("sin la versión anterior compilada no hay qué probar (uso: prueba-ventana-vieja.mjs <carpeta app> [captura.png])");
   process.exit(process.argv[2] ? 2 : 0);
 }
-const electron = path.join(raiz, "node_modules/electron/dist/electron");
 let fallas = 0;
 const ok = (cond, que) => {
   console.log(`${cond ? "ok   " : "FALLA"} ${que}`);
@@ -62,12 +61,12 @@ async function probar(idioma, dice) {
   };
   for (const k of ["TRAMA_UNIDAD", "ELECTRON_RUN_AS_NODE", "XDG_CONFIG_HOME"]) delete env[k];
   const puerto = 9300 + Math.floor(Math.random() * 600);
-  const lanzarMotor = (app) => spawn(electron, [path.join(app, "dist-electron", "motor.js")], { env: { ...env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "ignore" });
+  const lanzarMotor = (app) => lanzarElectron([path.join(app, "dist-electron", "motor.js")], { env: { ...env, ELECTRON_RUN_AS_NODE: "1" }, stdio: "ignore" });
   let motor = lanzarMotor(vieja);
   let app = null;
   try {
     ok(await hastaQue(() => existsSync(sock) && existsSync(path.join(tmp, "hilos", "dueno")), 15_000), `[${idioma}] el motor de antes escucha`);
-    app = spawn(electron, [vieja, `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], { env: { ...env, HILOS_PRUEBA: "90", HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil") }, stdio: "ignore" });
+    app = lanzarElectron([vieja, `--remote-debugging-port=${puerto}`], { env: { ...env, HILOS_PRUEBA: "90", HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil") }, stdio: "ignore" });
     let url = null;
     await hastaQue(async () => (url = await fetch(`http://127.0.0.1:${puerto}/json/list`).then((r) => r.json(), () => []).then((ts) => ts.find((t) => t.type === "page")?.webSocketDebuggerUrl)), 20_000);
     if (!url) throw new Error("la ventana de antes no abrió");

@@ -12,6 +12,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const binario = ["google-chrome-stable", "google-chrome", "chromium", "chromium-browser"].flatMap((b) => ["/usr/bin", "/usr/local/bin"].map((d) => path.join(d, b))).find(existsSync);
@@ -36,7 +37,7 @@ writeFileSync(path.join(tmp, "CLAUDE.md"), "");
 
 /** La app, que además sirve la página en 127.0.0.1 (modo local). */
 const puerto = azar(21000);
-const app = spawn(path.join(raiz, "node_modules/electron/dist/electron"), [raiz, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], {
+const app = lanzarElectron([raiz], {
   env: {
     ...process.env,
     TRAMA_LOCAL: "1",

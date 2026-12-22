@@ -11,12 +11,12 @@
 //      mientras arranca Electron), otro proceso, otro candado de perfil, otra vez como cliente, con las marcas de cada paso.
 // Sólo se matan, por pid exacto, los procesos que lanzó esta prueba.
 //   npm run build && node scripts/prueba-motor.mjs
-import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-motor-")));
@@ -25,7 +25,6 @@ const estado = path.join(tmp, "hilos");
 const carpetaSock = path.join(tmp, "run");
 const sock = path.join(carpetaSock, "motor.sock");
 const perfil = path.join(tmp, "perfil");
-const electron = path.join(raiz, "node_modules/electron/dist/electron");
 for (const d of ["pa", "sesiones", "claude", "hilos", "proy/atlas", "build/dist-electron", "build/dist"]) mkdirSync(path.join(tmp, d), { recursive: true });
 writeFileSync(path.join(tmp, "registry.json"), JSON.stringify({ projects: [{ name: "Atlas Web", path: path.join(tmp, "proy", "atlas"), desc: "La web" }] }));
 
@@ -142,12 +141,12 @@ const ventanasMias = new Set();
 
 /** `unidad`: como bajo systemd, sale sin lanzarse de nuevo (la prueba hace de `Restart=always`, con su RestartSec). */
 function lanzarMotor(unidad = false) {
-  const p = spawn(electron, [path.join(raiz, "dist-electron", "motor.js")], { env: { ...env, ELECTRON_RUN_AS_NODE: "1", ...(unidad ? { TRAMA_UNIDAD: "1" } : {}) }, stdio: "ignore" });
+  const p = lanzarElectron([path.join(raiz, "dist-electron", "motor.js")], { env: { ...env, ELECTRON_RUN_AS_NODE: "1", ...(unidad ? { TRAMA_UNIDAD: "1" } : {}) }, stdio: "ignore" });
   motoresMios.add(p.pid);
   return p;
 }
 function lanzarVentana() {
-  const p = spawn(electron, [raiz, "--escondida", `--remote-debugging-port=${puerto}`, "--ozone-platform=headless", "--ozone-override-screen-size=1920,1200"], { env, stdio: "ignore" });
+  const p = lanzarElectron([raiz, "--escondida", `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });
   ventanasMias.add(p.pid);
   return p;
 }
