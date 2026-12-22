@@ -119,11 +119,32 @@ function configGuard() {
 const listaCfg = (c, clave) => (Array.isArray(c[clave]) ? c[clave].filter((x) => typeof x === "string" && x) : []);
 
 // TEXTO QUE NO SE EJECUTA (2026-11-29): mismo criterio que el .sh (los porqués están allá). Cuerpo de heredoc de cat/tee con
-// delimitador citado y `>` en la línea; argumento citado de grep/echo/printf/awk; `git rm` con cualquier flag; `rm` sólo sobre
-// /tmp, $TMPDIR o $VAR de mktemp (sin ..). Con barra invertida o backtick no se toca nada.
+// delimitador citado y `>` en la línea; argumento citado de grep/echo/printf/awk; `git rm` y `podman rm` con cualquier flag; `rm`
+// sólo sobre /tmp, $TMPDIR o $VAR de mktemp (sin ..). Con barra invertida o backtick no se toca nada.
 const HEREDOC_TEXTO = /^[ \t]*(?:cat|tee)\b[^|\n]*<<-?[ \t]*(['"])(\w+)\1[^|\n]*\n(?:([\s\S]*?)\n)?[ \t]*\2[ \t]*(?=\n|$)/gm;
 const TEXTO_SIN_EJEC = new Set(["grep", "egrep", "fgrep", "echo", "printf", "awk", "gawk"]);
-const RM_ARGS = /(?<![\w-])rm\b([^|;&\n]*)/g;
+const RM = /(?<![\w-])rm\b/g;
+
+/** Dónde cierran las comillas dobles abiertas justo antes de `i`, salteando los `$(…)` de adentro (que tienen las suyas); -1 si no cierran. */
+function finDeDobles(c, i) {
+  for (; i < c.length; i++) {
+    if (c[i] === '"') return i;
+    if (c[i] === "\\") i++;
+    else if (c[i] === "$" && c[i + 1] === "(" && (i = finDeParentesis(c, i + 2)) < 0) return -1;
+  }
+  return -1;
+}
+function finDeParentesis(c, i) {
+  for (; i < c.length; i++) {
+    if (c[i] === ")") return i;
+    if (c[i] === "\\") i++;
+    else if (c[i] === "(" || c[i] === '"' || c[i] === "'") {
+      i = c[i] === "(" ? finDeParentesis(c, i + 1) : c[i] === '"' ? finDeDobles(c, i + 1) : c.indexOf("'", i + 1);
+      if (i < 0) return -1;
+    }
+  }
+  return -1;
+}
 
 function quitarCitasDeTexto(c) {
   const out = [];
@@ -149,7 +170,7 @@ function quitarCitasDeTexto(c) {
       continue;
     }
     if (ch === "'" || ch === '"') {
-      const j = c.indexOf(ch, i + 1);
+      const j = ch === '"' ? finDeDobles(c, i + 1) : c.indexOf(ch, i + 1);
       if (j < 0) {
         out.push(c.slice(i));
         break;
@@ -259,40 +280,267 @@ function quedaEnTemporal(base, resto, raices, cam, disco, win) {
   }
 }
 
-const MKTEMP = /("?)(?:\$\(\s*mktemp\b(?:[^()`;|&\n]|\([^()`\n]*\)|>&\d|\|\|\s*(?:exit|return|true)\b)*\)|`\s*mktemp\b[^`;|&\n]*`)((?:\/[\w.@%+-]+)*)\1/y;
-const LITERAL = /(?:"[^"$`\\]*"|'[^']*'|[^\s;&|"'$`()\\])+/y;
+/** Más anidado que esto no se sigue: se da por no entendido. */
+const TOPE_ANIDADO = 60;
+const HEREDOC = /<<(-?)[ \t]*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([\w.+-]+))/y;
+const CASO = /(?:(case)(?=\s)|(esac)(?![\w-]))/y;
 
 /**
- * Qué vale cada variable según el propio comando: "mktemp", "entorno" (el comando no la toca), { literal } o null (no se sabe:
- * se asigna más de una vez, a otra cosa, o la cambia un `unset`, un `read`, un `for`…). `previo` = "además tiene que valer el entorno".
+ * Los contextos de un comando y los separadores (`;`, `&&`, `|`, salto de línea…) de cada uno. Tipos: "" (el comando), "(" y "`"
+ * (subshell), '"' (el mismo shell), "'" y "<<" (texto que quizás corra otro shell). `roto`: no se entendió (una comilla o un
+ * paréntesis sin cerrar). Es `estructura` del .sh: si se toca uno, se toca el otro.
  */
-export function variablesDelComando(c) {
+function estructura(c) {
+  const todos = [];
+  const nuevo = (tipo, desde, hasta, padre) => {
+    const x = { tipo, desde, hasta, padre, seps: [], roto: false, casos: 0, hondo: padre ? padre.hondo + 1 : 0 };
+    todos.push(x);
+    return x;
+  };
+  /** Abre un contexto que tiene que cerrarse; devuelve dónde sigue el de afuera. */
+  const abrir = (tipo, desde, hasta, padre) => {
+    const x = nuevo(tipo, desde, hasta, padre);
+    const j = x.hondo > TOPE_ANIDADO ? -1 : analizar(desde, hasta, x);
+    if (j < 0) {
+      x.roto = padre.roto = true;
+      return hasta;
+    }
+    x.hasta = j;
+    return j + 1;
+  };
+  /** Un contexto del que ya se sabe dónde termina. */
+  const encerrar = (tipo, desde, hasta, padre) => {
+    const x = nuevo(tipo, desde, hasta, padre);
+    if (x.hondo > TOPE_ANIDADO) x.roto = true;
+    else analizar(desde, hasta, x);
+  };
+  const cierreDeAcento = (i, hasta) => {
+    while (i < hasta && c[i] !== "`") i += c[i] === "\\" ? 2 : 1;
+    return i < hasta ? i : -1;
+  };
+  function analizar(i, hasta, x) {
+    let heredocs = [];
+    let inicio = true; // empieza una palabra
+    const separar = (t, largo) => {
+      x.seps.push({ i, fin: i + largo, t });
+      i += largo;
+      inicio = true;
+    };
+    while (i < hasta) {
+      const ch = c[i];
+      if (ch === "\\") {
+        if (c[i + 1] !== "\n") inicio = false;
+        i += 2;
+      } else if (ch === "`") {
+        const j = cierreDeAcento(i + 1, hasta);
+        if (j < 0) {
+          x.roto = true;
+          return -1;
+        }
+        encerrar("`", i + 1, j, x);
+        i = j + 1;
+        inicio = false;
+      } else if (ch === "$" && c[i + 1] === "(") {
+        i = abrir("(", i + 2, hasta, x);
+        inicio = false;
+      } else if (ch === '"') {
+        if (x.tipo === '"') return i;
+        i = abrir('"', i + 1, hasta, x);
+        inicio = false;
+      } else if (x.tipo === '"') i++;
+      else if (ch === "'") {
+        const j = c.indexOf("'", i + 1);
+        if (j < 0 || j >= hasta) {
+          x.roto = true;
+          return -1;
+        }
+        encerrar("'", i + 1, j, x);
+        i = j + 1;
+        inicio = false;
+      } else if (ch === "(") {
+        i = abrir("(", i + 1, hasta, x);
+        inicio = true;
+      } else if (ch === ")") {
+        if (x.tipo === "(" && x.casos <= 0) return i;
+        i++;
+        inicio = true;
+      } else if (ch === "#" && inicio) {
+        while (i < hasta && c[i] !== "\n") i++;
+      } else if (ch === "\n") {
+        const u = x.seps.at(-1);
+        if (u && ["&&", "||", "|"].includes(u.t) && c.slice(u.fin, i).trim() === "") i++;
+        else separar("\n", 1);
+        for (const { guion, palabra } of heredocs) {
+          for (let p = i; p < hasta; ) {
+            const e = c.indexOf("\n", p);
+            const f = e < 0 || e > hasta ? hasta : e;
+            const linea = c.slice(p, f);
+            if ((guion ? linea.replace(/^\t+/, "") : linea) === palabra) {
+              encerrar("<<", i, p, x);
+              i = Math.min(f + 1, hasta);
+              break;
+            }
+            p = f + 1;
+          }
+        }
+        heredocs = [];
+      } else if (ch === ";") separar(";", 1);
+      else if (ch === "&") {
+        if (c[i + 1] === "&") separar("&&", 2);
+        else if (c[i + 1] === ">" || "<>".includes(c[i - 1] ?? " ")) i++;
+        else separar("&", 1);
+      } else if (ch === "|") {
+        if (c[i + 1] === "|") separar("||", 2);
+        else if (c[i - 1] === ">") i++;
+        else separar("|", c[i + 1] === "&" ? 2 : 1);
+      } else if (ch === "<" && c[i + 1] === "<") {
+        HEREDOC.lastIndex = i;
+        const m = c[i + 2] === "<" ? null : HEREDOC.exec(c);
+        if (m) heredocs.push({ guion: m[1] !== "", palabra: m[2] ?? m[3] ?? m[4] });
+        i += m ? m[0].length : c[i + 2] === "<" ? 3 : 2;
+        inicio = false;
+      } else {
+        if (inicio) {
+          CASO.lastIndex = i;
+          const m = CASO.exec(c);
+          if (m) x.casos += m[1] ? 1 : -1;
+        }
+        inicio = /\s/.test(ch);
+        i++;
+      }
+    }
+    return -1;
+  }
+  const raiz = nuevo("", 0, c.length, null);
+  analizar(0, c.length, raiz);
+  /** El contexto más de adentro en esa posición (los de adentro se abren después). */
+  return (i) => todos.findLast((x) => x.desde <= i && i < x.hasta) ?? raiz;
+}
+
+/** Con qué comilla está encerrado lo que hay en `i` ("" si con ninguna o no se sabe). */
+const comillaDe = (ctx) => (!ctx.roto && (ctx.tipo === '"' || ctx.tipo === "'") ? ctx.tipo : "");
+
+/**
+ * Las palabras de los argumentos de un comando, desde `i` hasta el separador que lo termina, sin comillas ni redirecciones: un `;` o un
+ * `&` entre comillas, o el `&` de `2>&1`, no lo terminan, y una línea partida con `\` sigue. `externa`: la comilla que lo encierra
+ * (`bash -c "rm x"`). `crudo` es el tramo entero.
+ */
+function argumentosDe(c, i, externa = "", powershell = false) {
+  const desde = i;
+  const palabras = [];
+  let actual = null;
+  let descartar = false; // lo que sigue es el destino de una redirección
+  const cerrar = () => {
+    if (actual === null) return;
+    if (descartar) descartar = false;
+    else if (actual) palabras.push(actual);
+    actual = null;
+  };
+  const sumar = (x) => (actual = (actual ?? "") + x);
+  while (i < c.length) {
+    const ch = c[i];
+    if (ch === "\\" && !powershell) {
+      if (c[i + 1] !== "\n") sumar(c.slice(i, i + 2));
+      i += 2;
+    } else if (ch === externa) {
+      externa = "";
+      i++;
+    } else if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < c.length && c[j] !== ch && c[j] !== externa) j += ch === '"' && c[j] === "\\" && !powershell ? 2 : 1;
+      if (c[j] === ch) sumar(c.slice(i + 1, j));
+      i = c[j] === ch ? j + 1 : i + 1; // sin pareja no encierra nada
+    } else if (ch === "\n" || ch === ";" || ch === "|" || (ch === "&" && c[i + 1] !== ">")) break;
+    else if (/\s/.test(ch)) {
+      cerrar();
+      i++;
+    } else if (ch === "&" || ch === "<" || ch === ">") {
+      if (actual !== null && /^\d+$/.test(actual)) actual = null;
+      cerrar();
+      i += /^&?[<>]+[&|]?/.exec(c.slice(i, i + 8))[0].length;
+      descartar = true;
+    } else {
+      sumar(ch);
+      i++;
+    }
+  }
+  cerrar();
+  return { palabras, crudo: c.slice(desde, i) };
+}
+
+const MKTEMP = /("?)(?:\$\(\s*mktemp\b(?:[^()`;|&\n]|\([^()`\n]*\)|>&\d|\|\|\s*(?:exit|return|true)\b)*\)|`\s*mktemp\b[^`;|&\n]*`)((?:\/[\w.@%+-]+)*)\1/y;
+const LITERAL = /(?:"[^"$`\\]*"|'[^']*'|[^\s;&|"'$`()\\])+/y;
+/** Un `$(mktemp …)` que puede salir bien sin dar una ruta: `|| true`, `|| exit 0`, o la salida a otro lado. */
+const mktempTapa = (t) => /\|\|/.test(t.replace(/\|\|\s*(?:exit|return)(?:\s+1)?\s*(?=\))/, "")) || /(?:^|[^2])>/.test(t);
+
+/**
+ * Lo que vale una variable de mktemp en el `rm` que está en `indice`: "mktemp" (la carpeta existe seguro: la asignación va seguida de
+ * `&&` hasta el rm), "mktemp-vacia" (puede estar vacía si mktemp falló: vale sola o como `${D:?}`) o null (se asignó en un subshell que
+ * ya terminó, en otro proceso, o no se entiende).
+ */
+function valorDeMktemp(c, contextoDe, v, indice) {
+  const suyo = contextoDe(v.desde);
+  if (suyo.tipo === '"') return null; // `"D=$(mktemp -d)"` es un texto
+  let hasta = indice;
+  let otroShell = false;
+  let visto = false;
+  for (let x = contextoDe(indice); x; x = x.padre) {
+    if (x.roto) return null;
+    if (x === suyo) visto = true;
+    if (visto) continue;
+    hasta = x.desde;
+    otroShell ||= x.tipo === "'" || x.tipo === "<<";
+  }
+  if (!visto) return null;
+  const previo = suyo.seps.findLast((s) => s.i < v.desde);
+  const antes = c.slice(previo?.fin ?? suyo.desde, v.desde);
+  const luego = suyo.seps.filter((s) => s.i >= v.fin && s.i < hasta).map((s) => s.t);
+  const suelta = antes.trim() === "";
+  if (luego[0] === "|" || luego.find((t) => !["&&", "||", "|"].includes(t)) === "&" || (suelta && previo?.t === "|")) return null;
+  const segura =
+    !v.declara && !v.tapa && !otroShell && hasta > v.fin &&
+    /^\s*&&/.test(c.slice(v.fin, v.fin + 200)) &&
+    luego.every((t) => t === "&&" || t === "|") &&
+    !(suelta && previo?.t === "||") &&
+    /^\s*(?:(?:\{|then|do|else|if|elif|while|until|time)\s+)*$/.test(antes);
+  return segura ? "mktemp" : v.sufijo ? null : "mktemp-vacia";
+}
+
+/**
+ * Qué vale cada variable según el propio comando, para el `rm` que está en `indice`: "mktemp" o "mktemp-vacia" (`valorDeMktemp`),
+ * "entorno" (el comando no la toca), { literal } o null (no se sabe: se asigna más de una vez, a otra cosa, o la cambia un `unset`, un
+ * `read`, un `for`…). `previo` = "además tiene que valer el entorno".
+ */
+export function variablesDelComando(c, contextoDe = estructura(c)) {
   const vistas = new Map();
   for (const m of c.matchAll(/(?<![\w$./-])([A-Za-z_]\w*)(\+?=)|\$\{(\w+):?=/g)) {
     const nombre = m[1] ?? m[3];
     const desde = m.index + m[0].length;
+    const declara = /(?<![\w-])(?:export|declare|local|readonly|typeset)\s[^;&|\n]*$/.test(c.slice(Math.max(0, m.index - 200), m.index));
     let valor = null;
     let fin = desde;
     if (m[2] === "=") {
       MKTEMP.lastIndex = LITERAL.lastIndex = desde;
       const mk = MKTEMP.exec(c);
       const li = mk ? null : LITERAL.exec(c);
-      if (mk && !mk[2].includes("..")) valor = "mktemp";
-      else if (li) valor = { literal: li[0].replace(/["']/g, "") };
       fin = mk ? MKTEMP.lastIndex : li ? LITERAL.lastIndex : desde;
+      if (mk && !mk[2].includes("..")) valor = { mktemp: true, desde: m.index, fin, sufijo: mk[2] !== "", tapa: mktempTapa(mk[0]), declara };
+      else if (li) valor = { literal: li[0].replace(/["']/g, "") };
       if (!/^(?:[\s;&|)]|$)/.test(c.slice(fin, fin + 1))) valor = null;
     }
     // `D=x programa …`: la asignación vale sólo para ese programa.
-    const declara = /(?<![\w-])(?:export|declare|local|readonly|typeset)\s[^;&|\n]*$/.test(c.slice(Math.max(0, m.index - 200), m.index));
-    if (valor && !declara && /^[ \t]+(?![A-Za-z_]\w*\+?=|\d*[<>])[^\s;&|#)]/.test(c.slice(fin, fin + 200))) valor = valor === "mktemp" ? null : { ...valor, previo: true };
+    if (valor && !declara && /^[ \t]+(?![A-Za-z_]\w*\+?=|\d*[<>])[^\s;&|#)]/.test(c.slice(fin, fin + 200))) valor = valor.mktemp ? null : { ...valor, previo: true };
     vistas.set(nombre, vistas.has(nombre) ? null : valor);
   }
   const ultimoRm = c.search(/(?<![\w-])rm\b(?![\s\S]*(?<![\w-])rm\b)/);
   const antes = ultimoRm < 0 ? c : c.slice(0, ultimoRm);
-  for (const m of antes.matchAll(/(?<![\w-])(?:(?:unset|read|mapfile|readarray|getopts)\s([^;&|\n]*)|(?:for|select)\s+(\w+)|printf\s+-v\s*(\w+))/g)) {
+  for (const m of antes.matchAll(/(?<![\w-])(?:(?:unset|read|mapfile|readarray|getopts)\s((?:\\\n|[^;&|\n])*)|(?:for|select)\s+(\w+)|printf\s+-v\s*(\w+))/g)) {
     for (const n of (m[1] ?? m[2] ?? m[3]).match(/[A-Za-z_]\w*/g) ?? []) vistas.set(n, null);
   }
-  return (nombre) => (vistas.has(nombre) ? vistas.get(nombre) : "entorno");
+  return (nombre, indice) => {
+    const v = vistas.has(nombre) ? vistas.get(nombre) : "entorno";
+    return v?.mktemp ? valorDeMktemp(c, contextoDe, v, indice) : v;
+  };
 }
 
 /** La carpeta de $TMPDIR si sirve de temporal: definida, absoluta y que no sea la raíz, la carpeta personal ni un padre de ella. */
@@ -337,13 +585,18 @@ export function destinoTemporal(t, valorDe, ctx = {}) {
   let base = tmp;
   let resto;
   const conDefecto = /^\$\{TMPDIR:-\/tmp\/?\}(.*)$/s.exec(t);
-  const m = conDefecto ? [t, "TMPDIR", conDefecto[1]] : /^\$\{?(\w+)\}?(.*)$/s.exec(t);
+  // `$D`, `${D}` o `${D:?aviso}` (que corta si está vacía); cualquier otra cosa entre llaves (`${D/a/b}`) cambia el valor.
+  const m = conDefecto ? [t, "TMPDIR", "", conDefecto[1]] : /^\$(?:(\w+)|\{\w+(?::\?[^{}]*)?\})(.*)$/s.exec(t);
   if (m) {
-    const variable = m[1];
-    resto = m[2];
+    const variable = m[1] ?? /\w+/.exec(t)[0];
+    const exigida = !conDefecto && /^\$\{\w+:\?/.test(t);
+    resto = m.at(-1);
     if (resto.includes("$") || resto.includes("`") || resto.includes("..")) return false;
     const valor = valorDe(variable);
-    if (valor === "mktemp") return resto === "" || (resto.startsWith("/") && resto.length > 1);
+    if (valor === "mktemp" || valor === "mktemp-vacia") {
+      if (resto === "") return true;
+      return (valor === "mktemp" || exigida || conDefecto !== null) && resto.startsWith("/") && resto.length > 1;
+    }
     // En PowerShell, $TMPDIR no es la variable de entorno.
     if (variable !== "TMPDIR" || valor === null || powershell || !(resto.startsWith("/") && resto.length > 1)) return false;
     const casas = [entorno.HOME, entorno.USERPROFILE, homedir()];
@@ -363,10 +616,6 @@ export function destinoTemporal(t, valorDe, ctx = {}) {
   return rutas !== null && rutas.every((r) => !r.includes("..") && quedaEnTemporal(base, r, [tmp, base], cam, disco, win));
 }
 
-/** Las palabras de los argumentos de un comando, sin comillas ni redirecciones. */
-const palabrasDe = (args) =>
-  (args.replace(/\d*[<>]+&?\s*\S*/g, " ").match(/(?:"[^"]*"|'[^']*'|[^\s"'])+/g) || []).map((t) => t.replace(/["']/g, "")).filter(Boolean);
-
 /** Una ruta en tramos, con la personal expandida; `raiz` es "/", la variable con la que empieza o "" si es relativa. */
 function enTramos(p) {
   const t = p.replace(/\\(.)/g, "$1").replace(/\$\{(\w+)\}/g, "$$$1").replace(/^(?:~|\$HOME)(?=\/|$)/, () => casa());
@@ -375,10 +624,10 @@ function enTramos(p) {
 }
 
 /** Los enlaces simbólicos que crea el comando (`ln -s`): dónde aparece y en qué rutas pueden quedar. */
-function enlacesDelComando(c) {
+function enlacesDelComando(c, contextoDe) {
   const hechos = [];
-  for (const m of c.matchAll(/(?<![\w-])ln\b([^|;&\n]*)/g)) {
-    const toks = palabrasDe(m[1]);
+  for (const m of c.matchAll(/(?<![\w-])ln\b/g)) {
+    const toks = argumentosDe(c, m.index + 2, comillaDe(contextoDe(m.index))).palabras;
     if (!toks.some((t) => /^-[A-Za-z]*s[A-Za-z]*$/.test(t) || t === "--symbolic")) continue;
     let carpeta = null;
     const nombres = [];
@@ -423,26 +672,31 @@ function pasaPorEnlace(destino, enlace) {
 }
 
 function rmSoloTemporal(c, ctx) {
-  const invocaciones = [...c.matchAll(RM_ARGS)];
+  const invocaciones = [...c.matchAll(RM)];
   if (invocaciones.length === 0) return false;
-  const valorDe = variablesDelComando(c);
-  const enlaces = enlacesDelComando(c);
-  for (const { 1: args, index } of invocaciones) {
-    if (/[()`]/.test(args)) return false;
-    const dests = palabrasDe(args).filter((t) => !t.startsWith("-"));
-    if (dests.length === 0 || !dests.every((t) => destinoTemporal(t, valorDe, ctx))) return false;
+  const contextoDe = estructura(c);
+  const valorDe = variablesDelComando(c, contextoDe);
+  const enlaces = enlacesDelComando(c, contextoDe);
+  for (const { index } of invocaciones) {
+    const { palabras, crudo } = argumentosDe(c, index + 2, comillaDe(contextoDe(index)), ctx.powershell);
+    if (/[()`]/.test(crudo)) return false;
+    const dests = palabras.filter((t) => !t.startsWith("-"));
+    if (dests.length === 0 || !dests.every((t) => destinoTemporal(t, (n) => valorDe(n, index), ctx))) return false;
     // Un enlace creado antes en el mismo comando todavía no está en el disco cuando se revisa.
     if (enlaces.some((e) => e.desde < index && e.rutas.some((l) => dests.some((t) => pasaPorEnlace(t, l))))) return false;
   }
   return true;
 }
 
+/** `podman rm`, `docker compose rm`…: saca contenedores, no archivos (lo revisa docker-guard). */
+const RM_CONTENEDOR = /(?<![\w-])(docker|podman)((?:[ \t]+(?:container|image|volume|network|pod|secret|compose))?[ \t]+)rm\b/g;
+
 function normalizarTexto(cmd) {
   const sinCuerpos = cmd.replace(HEREDOC_TEXTO, (m) => {
     const cab = m.split("\n", 1)[0];
     return cab.includes(">") ? cab : m;
   });
-  return quitarCitasDeTexto(sinCuerpos).replace(/(?<![\w-])git\s+rm\b/g, "git_rm");
+  return quitarCitasDeTexto(sinCuerpos).replace(/(?<![\w-])git\s+rm\b/g, "git_rm").replace(RM_CONTENEDOR, "$1$2contenedor_rm");
 }
 
 // El candado de Privado (privado-guard.mjs, al lado). Si falta o se rompe, no pasa ningún comando de terminal; en las demás
@@ -515,14 +769,29 @@ async function main() {
   const RM_GENERICOS = new Set(patrones.slice(0, 3));
   const cmdT = normalizarTexto(cmd);
   const rmExento = rmSoloTemporal(cmdT, { powershell: esPowerShell });
+  // Para el rm genérico: una redirección a /dev/null no es un destino.
+  const cmdRm = cmdT.replace(/(?:&|(?<![\w./-])\d+)?>{1,2}[ \t]*\/dev\/null(?![\w./-])/g, " ");
 
   // BACKUPS: cualquier VERBO destructivo cuyo objetivo caiga en un destino de backup. Leer pasa siempre. Lo propio de cada
   // instalación (etiquetas de los USB, montajes, el congelado) sale de ~/.config/trama/guard.json (TRAMA_GUARD_CONFIG).
   const { cfg: CFG, ruta: rutaCfg, rota } = configGuard();
   if (rota) {
-    // Sin sus reglas no se sabe qué discos y carpetas de backup hay que cuidar: hasta que se arregle no pasa lo que borra o formatea.
-    const borra = new RegExp(R`(?<![\w-])(?:rm|dd|mkfs(?:\.\w+)?|wipefs|btrfs${esPowerShell ? "|remove-item|ri|del|erase|rd|rmdir|format-volume|clear-disk" : ""})(?![\w.-])`, esPowerShell ? "i" : "").test(cmdT);
-    escribirErr(`GUARD: la configuración de la guardia está rota: ${rutaCfg} ${rota}. Hasta que se arregle no valen sus reglas de backups, así que bloqueo SOLO rm, dd, mkfs, wipefs y btrfs; el resto pasa. Cómo seguir: corregí ese archivo (o que lo corrija la persona).${borra ? ` | cmd: ${corto()}` : ""}\n`);
+    // Sin sus reglas no se sabe qué discos y carpetas de backup hay que cuidar: hasta que se arregle no pasa lo que borra, pisa, mueve,
+    // formatea o monta. De los `>` se frenan los que van a una ruta absoluta fuera de /tmp, /dev, /proc y la carpeta personal (un montaje
+    // propio adentro de la personal queda sin cubrir: si no, no se podría ni arreglar guard.json).
+    const personal = casa().replace(/[/\\]+$/, "");
+    const BORRA = [
+      R`(?<![\w-])(?:rm|dd|mkfs(?:\.\w+)?|wipefs|btrfs|mv|truncate|shred)(?![\w.-])`,
+      R`(?<![\w-])find\b[^|;&]*\s-delete\b`,
+      R`(?<![\w-])rsync\b[^|;&]*\s--del`,
+      R`(?<![\w.-])mount[ \t]+(?!-l\b|-t\s+\S+\s*(?:$|[|;&\n)]))[^\s|;&)>\d]`,
+      R`(?<![\w-])udisksctl\s+(?:mount|unmount|power-off)\b`,
+      R`>[>|]?\s*["\x27]?/(?!(?:tmp|dev|proc)/|${escapar(personal.replace(/^\//, "") || "home")}/)`,
+    ];
+    const BORRA_PS = R`(?<![\w-])(?:remove-item|ri|del|erase|rd|rmdir|move-item|mi|move|clear-content|clc|format-volume|clear-disk)(?![\w.-])`;
+    const texto = cmdT.replace(/(?<![\w-])git\s+mv\b/g, "git_mv");
+    const borra = BORRA.some((p) => new RegExp(p, esPowerShell ? "i" : "").test(texto)) || (esPowerShell && new RegExp(BORRA_PS, "i").test(texto));
+    escribirErr(`GUARD: la configuración de la guardia está rota: ${rutaCfg} ${rota}. Hasta que se arregle no valen sus reglas de backups, así que bloqueo SOLO lo que borra, pisa, mueve, formatea o monta (rm, mv, dd, truncate, shred, find -delete, rsync --delete, mkfs, wipefs, btrfs, mount y > afuera de la carpeta personal); el resto pasa. Cómo seguir: corregí ese archivo (o que lo corrija la persona).${borra ? ` | cmd: ${corto()}` : ""}\n`);
     if (borra) return 2;
   }
   const ETIQUETAS_USB = listaCfg(CFG, "etiquetas_usb");
@@ -656,7 +925,7 @@ async function main() {
       continue; // un patrón de la config que JavaScript no entiende: no frena nada por eso
     }
     if (rmExento && RM_GENERICOS.has(p)) continue;
-    if (re.test(patronesPS.includes(p) ? cmd : cmdT)) {
+    if (re.test(patronesPS.includes(p) ? cmd : RM_GENERICOS.has(p) ? cmdRm : cmdT)) {
       escribirErr(
         `GUARD: comando potencialmente destructivo bloqueado por seguridad (modo asistente sin prompts). Confirma EXPLICITAMENTE con el usuario en voz/texto antes de ejecutarlo. Patron: ${p} | cmd: ${corto()}`,
       );

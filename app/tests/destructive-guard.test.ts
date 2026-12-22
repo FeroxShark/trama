@@ -164,6 +164,23 @@ test("error interno de docker-guard: bloquea y lo dice", async () => {
   // Un `cwd` que tira al leerlo hace de falla interna cualquiera.
   const d = { tool_name: "Bash", tool_input: { command: "docker ps" }, get cwd(): string { throw new Error("pum"); } };
   assert.equal(revisar(d), 2);
+  if (process.platform === "win32") return;
+  const guion = [
+    "import importlib.util, sys",
+    "sys.dont_write_bytecode = True",
+    "spec = importlib.util.spec_from_file_location('docker_guard', sys.argv[1])",
+    "mod = importlib.util.module_from_spec(spec)",
+    "spec.loader.exec_module(mod)",
+    "class D(dict):",
+    "    def get(self, k, *a):",
+    "        if k == 'cwd': raise ValueError('pum')",
+    "        return super().get(k, *a)",
+    "sys.exit(mod.revisar(D(tool_name='Bash', tool_input={'command': 'docker ps'})))",
+  ].join("\n");
+  const r = spawnSync("python3", ["-c", guion, path.join(HOOKS, "docker-guard.py")], { encoding: "utf8", env: entornoBase });
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /pum/);
+  assert.doesNotMatch(r.stderr, /Traceback/);
 });
 
 test("módulo de Privado que falta o no carga: no pasa la terminal, sí las demás", { skip: soloPosix("Privado sólo existe en Linux") }, () => {
@@ -384,17 +401,146 @@ test("una variable reasignada en el mismo comando no exime", () => {
     [
       'D=$(mktemp -d) && rm -rf "$D"',
       'D="$(mktemp -d)"; rm -rf "$D"; unset D',
-      "D=$(mktemp -d /tmp/x.XXXX 2>/dev/null || exit 1); rm -rf ${D}/a",
+      "D=$(mktemp -d /tmp/x.XXXX 2>/dev/null || exit 1) && rm -rf ${D}/a",
       'D=$(mktemp -d "$(pwd)/x.XXXX"); rm -rf "$D"',
       "D=`mktemp -d`; rm -rf $D",
-      "D=$(mktemp -d)/sub; rm -rf $D",
+      "D=$(mktemp -d)/sub && rm -rf $D",
       "A=$(mktemp -d) B=$(mktemp -d); rm -rf $A $B",
-      "export D=$(mktemp -d); rm -rf $D/x",
+      "export D=$(mktemp -d); rm -rf $D",
       "local D; D=$(mktemp -d); rm -rf $D",
       "TMPDIR=/tmp/a; mkdir -p $TMPDIR; rm -rf $TMPDIR/x",
-      "TMPDIR=$(mktemp -d); rm -rf $TMPDIR/x",
+      "TMPDIR=$(mktemp -d) && rm -rf $TMPDIR/x",
     ],
     0,
+  );
+});
+
+test("una variable de mktemp que puede estar vacía sólo exime sola, con && hasta el rm o como ${D:?}", () => {
+  comprobar(
+    [
+      "D=$(mktemp -d); rm -rf $D/*",
+      "D=$(mktemp -d)\nrm -rf $D/home",
+      'D=$(mktemp -d /tmp/x.XXXX || exit 1); rm -rf "${D}"/home',
+      "D=$(mktemp -d)/home; rm -rf $D",
+      "D=$(mktemp -d) && ls; rm -rf $D/home",
+      "D=$(mktemp -d) && ls || true && rm -rf $D/home",
+      "D=$(mktemp -d) || true && rm -rf $D/home",
+      "ls || D=$(mktemp -d) && rm -rf $D/home",
+      "! D=$(mktemp -d) && rm -rf $D/home",
+      "D=$(mktemp -d || true) && rm -rf $D/home",
+      "D=$(mktemp -d || exit 0) && rm -rf $D/home",
+      "D=$(mktemp -d >/tmp/lista) && rm -rf $D/home",
+      "D=$(mktemp -d) E=$(mktemp -d) && rm -rf $D/home",
+      "export D=$(mktemp -d) && rm -rf $D/home",
+      "D=$(mktemp -d) && bash -c 'rm -rf $D/home'",
+      "TMPDIR=$(mktemp -d); rm -rf $TMPDIR/home",
+    ],
+    2,
+  );
+  comprobar(
+    [
+      "D=$(mktemp -d) && rm -rf $D/*",
+      'cd /tmp && D=$(mktemp -d) && ls | wc -l && echo "a; b" 2>&1 &&\n rm -rf "$D"/sub',
+      "D=$(mktemp -d); rm -rf ${D:?}/*",
+      'D=$(mktemp -d)\nls\nrm -rf "${D:?falta la carpeta}/sub" "${D:?}"',
+      "D=$(mktemp -d); TMPDIR=/tmp; rm -rf ${TMPDIR:?}/x $D",
+      "D=$(mktemp -d); ls; rm -rf $D",
+      "if true; then D=$(mktemp -d) && rm -rf $D/x; fi",
+      "# don't\nD=$(mktemp -d); python3 - <<'EOF'\nprint(\"it's (\")\nEOF\nrm -rf $D",
+      'D=$(mktemp -d); echo "van $(grep -c \'x\' "$D/lista")"; rm -rf "$D"',
+      'D=$(mktemp -d); case "$1" in a) ls;; esac; rm -rf "$D"',
+    ],
+    0,
+  );
+  // `${OTRA:?}` no dice que sea temporal.
+  comprobar(["rm -rf ${D:?}/x", "D=/otra; rm -rf ${D:?}/x", "rm -rf ${HOME:?}/x"], 2);
+});
+
+test("una variable de mktemp asignada en un subshell que ya terminó no exime", () => {
+  comprobar(
+    [
+      "(D=$(mktemp -d)); rm -rf $D/home",
+      "(D=$(mktemp -d)) && rm -rf $D/home",
+      "(D=$(mktemp -d)); rm -rf $D",
+      "(D=$(mktemp -d)); rm -rf ${D:?}/home",
+      "X=$(D=$(mktemp -d) && echo hola) && rm -rf ${D:?}/home",
+      "(case x in x) D=$(mktemp -d);; esac); rm -rf ${D:?}/home",
+      "bash -c 'D=$(mktemp -d)'; rm -rf ${D:?}/home",
+      "D=$(mktemp -d) | cat; rm -rf ${D:?}/home",
+      "ls | D=$(mktemp -d); rm -rf ${D:?}/home",
+      "D=$(mktemp -d) & rm -rf ${D:?}/home",
+      "D=$(mktemp -d) && ls & rm -rf ${D:?}/home",
+      "(ls; (D=$(mktemp -d); ls)); rm -rf ${D:?}/home",
+    ],
+    2,
+  );
+});
+
+test("una expansión que cambia el valor no es la variable más una ruta", () => {
+  comprobar(["D=$(mktemp -d) && rm -rf ${D/tmp/home}", "D=$(mktemp -d) && rm -rf ${D/tmp/home}/x", "D=$(mktemp -d) && rm -rf ${D:-/}/x", "D=$(mktemp -d) && rm -rf ${D?}{/,/x}/../y"], 2);
+  comprobar(["rm -rf ${TMPDIR/tmp/home}/x"], 2, { TMPDIR: "/tmp" });
+});
+
+test("los argumentos de rm siguen después de 2>&1, de una comilla con ; o & y de una línea partida", () => {
+  comprobar(
+    [
+      "rm -rf /tmp/a 2>&1 ~/x",
+      "rm -rf /tmp/a &>/dev/null ~/x",
+      "rm -rf /tmp/a >| /tmp/log ~/x",
+      'rm -rf "/tmp/a;b" ~/x',
+      "rm -rf '/tmp/a&b' ~/x",
+      'rm -rf "/tmp/a|b" /otra/x',
+      "rm -rf /tmp/a \\\n  ~/x",
+      'rm -rf /tmp/a > "a /tmp/b" ~/x "/c"',
+      'bash -c "rm -rf /tmp/a 2>&1 ~/x"; echo "x"',
+    ],
+    2,
+  );
+  comprobar(
+    [
+      "rm -rf /tmp/a 2>&1",
+      "rm -rf /tmp/a 2>&1 | tail -3",
+      "rm -rf /tmp/a &>/dev/null",
+      "rm -rf /tmp/a & ls /home",
+      "rm -rf /tmp/a>/dev/null 2>&1; ls ~/x",
+      'rm -rf "/tmp/a;b" "/tmp/c&d"',
+      "rm -rf /tmp/a \\\n  /tmp/b",
+      'bash -c "rm -rf /tmp/a"; echo "x" /home',
+    ],
+    0,
+  );
+});
+
+test("un ln -s partido en varias líneas también cuenta", () => {
+  comprobar(["ln -s \\\n  ~ /tmp/trama-l; rm -rf /tmp/trama-l/x", "ln \\\n -s ~ \\\n /tmp/trama-l && rm -rf /tmp/trama-l/x", "ln -s ~ 2>&1 /tmp/trama-l; rm -rf /tmp/trama-l/x"], 2);
+  comprobar(["ln -s \\\n  ~ /tmp/trama-l; rm -rf /tmp/trama-otra/x"], 0);
+});
+
+test("una redirección a /dev/null no es un destino, y podman rm no borra archivos", () => {
+  comprobar(
+    [
+      'L=$(mktemp -d); podman rm -f nombre >/dev/null; rm -rf "$L"',
+      'L=$(mktemp -d); podman rm -f nombre > /dev/null; rm -rf "$L"',
+      "podman rm -f nombre 2> /dev/null; rm -rf /tmp/a",
+      "docker compose rm -f web > /dev/null && docker volume rm -f datos 2> /dev/null",
+      "rm -f nota.txt > /dev/null",
+      "rm -f nota.txt 2> /dev/null",
+      "rm -f nota.txt &> /dev/null",
+    ],
+    0,
+  );
+  comprobar(
+    [
+      "podman rm -f nombre >/dev/null; rm -rf ~",
+      'podman rm -f nombre >/dev/null; rm -rf "$L"',
+      "podman exec nombre rm -rf /datos",
+      "podman unshare rm -rf /otra",
+      "rm -rf > /dev/null /otra",
+      "rm -f x > /dev/null /home/x",
+      "rm -f /dev/null",
+      "rm -f x > /dev/null/../../home",
+    ],
+    2,
   );
 });
 
@@ -410,8 +556,8 @@ test("un enlace creado en el mismo comando, antes del borrado, no exime", () => 
       "ln -s -t /tmp/trama-d /otra/datos; rm -rf /tmp/trama-d/datos/x",
       "cd /tmp && ln -s ~ trama-l && rm -rf /tmp/trama-l/x",
       "cd /tmp && ln -s /otra/datos && rm -rf /tmp/datos/x",
-      "D=$(mktemp -d); ln -s ~ $D/l; rm -rf ${D}/l/x",
-      "D=$(mktemp -d); ln -s ~ $D/l; rm -rf $D/*/x",
+      "D=$(mktemp -d); ln -s ~ $D/l; rm -rf ${D:?}/l/x",
+      "D=$(mktemp -d); ln -s ~ $D/l; rm -rf ${D:?}/*/x",
     ],
     2,
   );
@@ -469,18 +615,26 @@ test("guard.json roto: avisa y frena sólo lo que borra o formatea", () => {
     ["montajes", '{"montajes":"/mnt/x"}', /«montajes»/],
     ["congelado", '{"congelado":["x"]}', /«congelado»/],
   ];
+  const frenan = [
+    "find /mnt/x -name '*.tar' -delete", "rsync -a --delete a/ /mnt/x/", "rsync -a --del a/ b/", "mv /mnt/x/a /tmp/a", "truncate -s 10 /mnt/x/a", "shred -n1 a",
+    "echo hola > /mnt/x/a", 'cat a >> "/mnt/x/a"', "echo a >| /srv/a", "mount /dev/disk/by-label/BACKUP /mnt/x", "sudo mount -t ext4 /dev/sdz1 /mnt/x", "udisksctl mount -b /dev/sdz1",
+  ];
+  const siguen = [
+    "git mv a b", "find . -name x", "rsync -a a/ b/", "mount", "mount | grep usb", "mount -l", "findmnt /mnt/x", "podman rm -f nombre", "docker run --mount type=tmpfs,target=/x debian",
+    "echo a > nota.txt", "echo a > /tmp/x 2>/dev/null", "ls 2>&1", `echo '{}' > ${casa}/guard.json`, "echo '{}' > ~/.config/trama/guard.json", "cat < /mnt/x/a",
+  ];
   for (const [nombre, texto, que] of roturas) {
     const TRAMA_GUARD_CONFIG = path.join(casa, `guard-${nombre}.json`);
     writeFileSync(TRAMA_GUARD_CONFIG, texto);
     for (const g of GUARDS) {
-      for (const c of ["rm foo.txt", "sudo rm -r build", "rm -rf /tmp/trama-x", "dd if=a of=b", "wipefs -n x", "btrfs subvolume list /", "mkfs.ext4 -n x", "find . -exec rm {} +"]) {
+      for (const c of ["rm foo.txt", "sudo rm -r build", "rm -rf /tmp/trama-x", "dd if=a of=b", "wipefs -n x", "btrfs subvolume list /", "mkfs.ext4 -n x", "find . -exec rm {} +", ...frenan]) {
         const r = vaCon(g, c, { TRAMA_GUARD_CONFIG });
         assert.equal(r.status, 2, `${g} ${nombre}: ${c}`);
         assert.match(r.stderr, /configuración de la guardia está rota/);
         assert.match(r.stderr, que);
         assert.ok(r.stderr.includes(TRAMA_GUARD_CONFIG), "dice qué archivo arreglar");
       }
-      for (const c of ["ls -la", "git status", "git rm viejo.ts", "cat add.txt", "docker run --rm debian true", "echo 'rm x'"]) {
+      for (const c of ["ls -la", "git status", "git rm viejo.ts", "cat add.txt", "docker run --rm debian true", "echo 'rm x'", ...siguen]) {
         const r = vaCon(g, c, { TRAMA_GUARD_CONFIG });
         assert.equal(r.status, 0, `${g} ${nombre}: ${c}\n${r.stderr}`);
         assert.match(r.stderr, que, "avisa igual");

@@ -310,7 +310,7 @@ SESION_NOMBRES = r"(?:hyprland|sway|wayfire|river|gnome-shell|plasmashell|kwin(?
 # a un archivo. Eso no corre, asi que se quita antes de buscar patrones. Si el comando tiene
 # barra invertida o backtick no se toca nada. Un destino citado de redireccion (> "x") no se
 # quita: sigue en el string. Los mensajes siguen mostrando el comando crudo.
-# `git rm` con cualquier flag solo toca el indice: se neutraliza la palabra rm.
+# `git rm` con cualquier flag solo toca el indice, y `podman rm` saca contenedores: se neutraliza la palabra rm.
 # `rm` cuyos destinos son todos /tmp/..., $TMPDIR/... o $VAR de mktemp (sin ..) pasa.
 # ---------------------------------------------------------------------------
 HEREDOC_TEXTO = re.compile(r"^[ \t]*(?:cat|tee)\b[^|\n]*<<-?[ \t]*([\x27\"])(\w+)\1[^|\n]*\n(?:(.*?)\n)?[ \t]*\2[ \t]*(?=\n|$)", re.M | re.S)
@@ -320,6 +320,35 @@ VACIO_CITA = "\x27\x27"
 def _sin_cuerpo(m):
     cab = m.group(0).split("\n", 1)[0]
     return cab if ">" in cab else m.group(0)
+
+# Donde cierran las comillas dobles abiertas justo antes de i, salteando los $(...) de adentro (que tienen las suyas); -1 si
+# no cierran.
+def fin_de_dobles(c, i):
+    while i < len(c):
+        if c[i] == "\"":
+            return i
+        if c[i] == "\\":
+            i += 1
+        elif c.startswith("$(", i):
+            i = fin_de_parentesis(c, i + 2)
+            if i < 0:
+                return -1
+        i += 1
+    return -1
+
+def fin_de_parentesis(c, i):
+    while i < len(c):
+        ch = c[i]
+        if ch == ")":
+            return i
+        if ch == "\\":
+            i += 1
+        elif ch in "(\"\x27":
+            i = fin_de_parentesis(c, i + 1) if ch == "(" else fin_de_dobles(c, i + 1) if ch == "\"" else c.find(ch, i + 1)
+            if i < 0:
+                return -1
+        i += 1
+    return -1
 
 def quitar_citas_de_texto(c):
     out = []
@@ -344,7 +373,7 @@ def quitar_citas_de_texto(c):
             inicio = False
             continue
         if ch in "\x27\"":
-            j = c.find(ch, i + 1)
+            j = fin_de_dobles(c, i + 1) if ch == "\"" else c.find(ch, i + 1)
             if j < 0:
                 out.append(c[i:])
                 break
@@ -366,7 +395,9 @@ def quitar_citas_de_texto(c):
             inicio = False
     return "".join(out)
 
-RM_ARGS = re.compile(r"(?<![\w-])rm\b([^|;&\n]*)")
+RM = re.compile(r"(?<![\w-])rm\b")
+# `podman rm`, `docker compose rm`: saca contenedores, no archivos (lo revisa docker-guard).
+RM_CONTENEDOR = re.compile(r"(?<![\w-])(docker|podman)((?:[ \t]+(?:container|image|volume|network|pod|secret|compose))?[ \t]+)rm\b")
 
 # Los enlaces se resuelven antes de comparar con el prefijo temporal: /tmp/enlace/x puede estar en cualquier lado. Los
 # destinos con .. y los relativos nunca estan exentos (la carpeta en la que corre el rm no se sabe). Es el mismo recorrido
@@ -444,37 +475,271 @@ def queda_en_temporal(base, resto, raices):
     except (OSError, ValueError, RecursionError):
         return False  # sin permiso para mirar: no se puede asegurar que sea temporal
 
+# Mas anidado que esto no se sigue: se da por no entendido.
+TOPE_ANIDADO = 60
+HEREDOC = re.compile(r"<<(-?)[ \t]*(?:\x27([^\x27\n]+)\x27|\"([^\"\n]+)\"|\\?([\w.+-]+))")
+CASO = re.compile(r"(?:(case)(?=\s)|(esac)(?![\w-]))")
+
+class Contexto:
+    def __init__(self, tipo, desde, hasta, padre):
+        self.tipo, self.desde, self.hasta, self.padre = tipo, desde, hasta, padre
+        self.seps, self.roto, self.casos = [], False, 0
+        self.hondo = padre.hondo + 1 if padre else 0
+
+# Los contextos de un comando y los separadores (;, &&, |, salto de linea) de cada uno. Tipos: "" (el comando), "(" y "`"
+# (subshell), comilla doble (el mismo shell), comilla simple y "<<" (texto que quizas corra otro shell). roto = no se
+# entendio (una comilla o un parentesis sin cerrar). Es estructura del .mjs: si se toca uno, se toca el otro.
+def estructura(c):
+    todos = []
+    def nuevo(tipo, desde, hasta, padre):
+        x = Contexto(tipo, desde, hasta, padre)
+        todos.append(x)
+        return x
+    def abrir(tipo, desde, hasta, padre):
+        # abre un contexto que tiene que cerrarse; devuelve donde sigue el de afuera
+        x = nuevo(tipo, desde, hasta, padre)
+        j = -1 if x.hondo > TOPE_ANIDADO else analizar(desde, hasta, x)
+        if j < 0:
+            x.roto = padre.roto = True
+            return hasta
+        x.hasta = j
+        return j + 1
+    def encerrar(tipo, desde, hasta, padre):
+        # un contexto del que ya se sabe donde termina
+        x = nuevo(tipo, desde, hasta, padre)
+        if x.hondo > TOPE_ANIDADO:
+            x.roto = True
+        else:
+            analizar(desde, hasta, x)
+    def analizar(i, hasta, x):
+        heredocs = []
+        inicio = True  # empieza una palabra
+        while i < hasta:
+            ch, sig = c[i], c[i + 1:i + 2]
+            sep = ""
+            if ch == "\\":
+                if sig != "\n":
+                    inicio = False
+                i += 2
+            elif ch == "`":
+                j = i + 1
+                while j < hasta and c[j] != "`":
+                    j += 2 if c[j] == "\\" else 1
+                if j >= hasta:
+                    x.roto = True
+                    return -1
+                encerrar("`", i + 1, j, x)
+                i = j + 1
+                inicio = False
+            elif ch == "$" and sig == "(":
+                i = abrir("(", i + 2, hasta, x)
+                inicio = False
+            elif ch == "\"":
+                if x.tipo == "\"":
+                    return i
+                i = abrir("\"", i + 1, hasta, x)
+                inicio = False
+            elif x.tipo == "\"":
+                i += 1
+            elif ch == "\x27":
+                j = c.find(ch, i + 1, hasta)
+                if j < 0:
+                    x.roto = True
+                    return -1
+                encerrar(ch, i + 1, j, x)
+                i = j + 1
+                inicio = False
+            elif ch == "(":
+                i = abrir("(", i + 1, hasta, x)
+                inicio = True
+            elif ch == ")":
+                if x.tipo == "(" and x.casos <= 0:
+                    return i
+                i += 1
+                inicio = True
+            elif ch == "#" and inicio:
+                while i < hasta and c[i] != "\n":
+                    i += 1
+            elif ch == "\n":
+                u = x.seps[-1] if x.seps else None
+                if not (u and u[2] in ("&&", "||", "|") and c[u[1]:i].strip() == ""):
+                    x.seps.append((i, i + 1, "\n"))
+                    inicio = True
+                i += 1
+                for guion, palabra in heredocs:
+                    p = i
+                    while p < hasta:
+                        f = c.find("\n", p, hasta)
+                        f = hasta if f < 0 else f
+                        linea = c[p:f]
+                        if (linea.lstrip("\t") if guion else linea) == palabra:
+                            encerrar("<<", i, p, x)
+                            i = min(f + 1, hasta)
+                            break
+                        p = f + 1
+                heredocs = []
+            elif ch == ";":
+                sep = ";"
+            elif ch == "&":
+                if sig == "&":
+                    sep = "&&"
+                elif sig == ">" or c[i - 1:i] in ("<", ">"):
+                    i += 1
+                else:
+                    sep = "&"
+            elif ch == "|":
+                if sig == "|":
+                    sep = "||"
+                elif c[i - 1:i] == ">":
+                    i += 1
+                else:
+                    sep = "|"
+            elif ch == "<" and sig == "<":
+                tres = c.startswith("<<<", i)
+                m = None if tres else HEREDOC.match(c, i)
+                if m:
+                    heredocs.append((m.group(1) != "", m.group(2) or m.group(3) or m.group(4)))
+                i += len(m.group(0)) if m else 3 if tres else 2
+                inicio = False
+            else:
+                m = CASO.match(c, i) if inicio else None
+                if m:
+                    x.casos += 1 if m.group(1) else -1
+                inicio = ch.isspace()
+                i += 1
+            if sep:
+                largo = 2 if sep == "|" and sig == "&" else len(sep)
+                x.seps.append((i, i + largo, sep))
+                i += largo
+                inicio = True
+        return -1
+    raiz = nuevo("", 0, len(c), None)
+    analizar(0, len(c), raiz)
+    # el contexto mas de adentro en esa posicion (los de adentro se abren despues)
+    return lambda i: next((x for x in reversed(todos) if x.desde <= i < x.hasta), raiz)
+
+def comilla_de(ctx):
+    return ctx.tipo if not ctx.roto and ctx.tipo in ("\"", "\x27") else ""
+
+# (palabras, tramo entero) de los argumentos de un comando, desde i hasta el separador que lo termina, sin comillas ni
+# redirecciones: un ; o un & entre comillas, o el & de 2>&1, no lo terminan, y una linea partida con \ sigue. externa = la
+# comilla que lo encierra (bash -c "rm x").
+def argumentos_de(c, i, externa=""):
+    desde, palabras, actual, descartar = i, [], None, False
+    while i < len(c):
+        ch = c[i]
+        if ch == "\\":
+            if c[i + 1:i + 2] != "\n":
+                actual = (actual or "") + c[i:i + 2]
+            i += 2
+        elif ch == externa:
+            externa = ""
+            i += 1
+        elif ch in "\"\x27":
+            j = i + 1
+            while j < len(c) and c[j] != ch and c[j] != externa:
+                j += 2 if ch == "\"" and c[j] == "\\" else 1
+            if c[j:j + 1] == ch:
+                actual = (actual or "") + c[i + 1:j]
+                i = j + 1
+            else:
+                i += 1  # sin pareja no encierra nada
+        elif ch in "\n;|" or (ch == "&" and c[i + 1:i + 2] != ">"):
+            break
+        elif ch.isspace() or ch in "&<>":
+            if ch in "&<>" and actual and re.fullmatch(r"[0-9]+", actual):
+                actual = None
+            if actual is not None:
+                if descartar:
+                    descartar = False
+                elif actual:
+                    palabras.append(actual)
+            actual = None
+            if ch.isspace():
+                i += 1
+            else:
+                i += len(re.match(r"&?[<>]+[&|]?", c[i:i + 8]).group(0))
+                descartar = True  # lo que sigue es el destino de una redireccion
+        else:
+            actual = (actual or "") + ch
+            i += 1
+    if actual and not descartar:
+        palabras.append(actual)
+    return palabras, c[desde:i]
+
 MKTEMP = re.compile(r"(\"?)(?:\$\(\s*mktemp\b(?:[^()`;|&\n]|\([^()`\n]*\)|>&\d|\|\|\s*(?:exit|return|true)\b)*\)|`\s*mktemp\b[^`;|&\n]*`)((?:/[\w.@%+-]+)*)\1")
 LITERAL = re.compile(r"(?:\"[^\"$`\\]*\"|\x27[^\x27]*\x27|[^\s;&|\"\x27$`()\\])+")
 
-# Que vale cada variable segun el propio comando: "mktemp", "entorno" (el comando no la toca), (literal, previo) o None (no
-# se sabe: se asigna mas de una vez, a otra cosa, o la cambia un unset, un read, un for). previo = ademas tiene que valer el
-# entorno. Es variablesDelComando del .mjs: si se toca uno, se toca el otro.
-def variables_del_comando(c):
+def mktemp_tapa(t):
+    # un $(mktemp ...) que puede salir bien sin dar una ruta: || true, || exit 0, o la salida a otro lado
+    return "||" in re.sub(r"\|\|\s*(?:exit|return)(?:\s+1)?\s*(?=\))", "", t, count=1) or re.search(r"(?:^|[^2])>", t) is not None
+
+# Lo que vale una variable de mktemp en el rm que esta en indice: "mktemp" (la carpeta existe seguro: la asignacion va seguida
+# de && hasta el rm), "mktemp-vacia" (puede estar vacia si mktemp fallo: vale sola o como ${D:?}) o None (se asigno en un
+# subshell que ya termino, en otro proceso, o no se entiende). Es valorDeMktemp del .mjs.
+def valor_de_mktemp(c, contexto_de, v, indice):
+    suyo = contexto_de(v["desde"])
+    if suyo.tipo == "\"":
+        return None  # "D=$(mktemp -d)" es un texto
+    hasta, otro_shell, visto = indice, False, False
+    x = contexto_de(indice)
+    while x:
+        if x.roto:
+            return None
+        if x is suyo:
+            visto = True
+        if not visto:
+            hasta = x.desde
+            otro_shell = otro_shell or x.tipo in ("\x27", "<<")
+        x = x.padre
+    if not visto:
+        return None
+    previos = [s for s in suyo.seps if s[0] < v["desde"]]
+    previo = previos[-1][2] if previos else ""
+    antes = c[previos[-1][1] if previos else suyo.desde:v["desde"]]
+    luego = [s[2] for s in suyo.seps if v["fin"] <= s[0] < hasta]
+    suelta = antes.strip() == ""
+    if luego[:1] == ["|"] or next((t for t in luego if t not in ("&&", "||", "|")), "") == "&" or (suelta and previo == "|"):
+        return None
+    segura = (not v["declara"] and not v["tapa"] and not otro_shell and hasta > v["fin"]
+              and re.match(r"\s*&&", c[v["fin"]:v["fin"] + 200]) is not None
+              and all(t in ("&&", "|") for t in luego)
+              and not (suelta and previo == "||")
+              and re.match(r"\s*(?:(?:\{|then|do|else|if|elif|while|until|time)\s+)*\Z", antes) is not None)
+    return "mktemp" if segura else None if v["sufijo"] else "mktemp-vacia"
+
+# Que vale cada variable segun el propio comando, para el rm que esta en indice: "mktemp" o "mktemp-vacia" (valor_de_mktemp),
+# "entorno" (el comando no la toca), (literal, previo) o None (no se sabe: se asigna mas de una vez, a otra cosa, o la cambia un
+# unset, un read, un for). previo = ademas tiene que valer el entorno. Es variablesDelComando del .mjs: si se toca uno, se toca
+# el otro.
+def variables_del_comando(c, contexto_de):
     vistas = {}
     for m in re.finditer(r"(?<![\w$./-])([A-Za-z_]\w*)(\+?=)|\$\{(\w+):?=", c):
         nombre, fin, valor = m.group(1) or m.group(3), m.end(), None
+        declara = re.search(r"(?<![\w-])(?:export|declare|local|readonly|typeset)\s[^;&|\n]*\Z", c[max(0, m.start() - 200):m.start()]) is not None
         if m.group(2) == "=":
             mk = MKTEMP.match(c, fin)
             li = None if mk else LITERAL.match(c, fin)
+            fin = mk.end() if mk else li.end() if li else fin
             if mk and ".." not in mk.group(2):
-                valor = "mktemp"
+                valor = {"desde": m.start(), "fin": fin, "sufijo": mk.group(2) != "", "tapa": mktemp_tapa(mk.group(0)), "declara": declara}
             elif li:
                 valor = (re.sub(r"[\"\x27]", "", li.group(0)), False)
-            fin = mk.end() if mk else li.end() if li else fin
             if not re.match(r"[\s;&|)]|\Z", c[fin:fin + 1]):
                 valor = None
         # `D=x programa ...`: la asignacion vale solo para ese programa.
-        declara = re.search(r"(?<![\w-])(?:export|declare|local|readonly|typeset)\s[^;&|\n]*\Z", c[max(0, m.start() - 200):m.start()])
         if valor and not declara and re.match(r"[ \t]+(?![A-Za-z_]\w*\+?=|\d*[<>])[^\s;&|#)]", c[fin:fin + 200]):
-            valor = None if valor == "mktemp" else (valor[0], True)
+            valor = None if isinstance(valor, dict) else (valor[0], True)
         vistas[nombre] = None if nombre in vistas else valor
-    rms = [m.start() for m in re.finditer(r"(?<![\w-])rm\b", c)]
+    rms = [m.start() for m in RM.finditer(c)]
     antes = c[:rms[-1]] if rms else c
-    for m in re.finditer(r"(?<![\w-])(?:(?:unset|read|mapfile|readarray|getopts)\s([^;&|\n]*)|(?:for|select)\s+(\w+)|printf\s+-v\s*(\w+))", antes):
+    for m in re.finditer(r"(?<![\w-])(?:(?:unset|read|mapfile|readarray|getopts)\s((?:\\\n|[^;&|\n])*)|(?:for|select)\s+(\w+)|printf\s+-v\s*(\w+))", antes):
         for n in re.findall(r"[A-Za-z_]\w*", next(g for g in m.groups() if g is not None)):
             vistas[n] = None
-    return lambda nombre: vistas.get(nombre, "entorno")
+    def valor_de(nombre, indice):
+        v = vistas.get(nombre, "entorno")
+        return valor_de_mktemp(c, contexto_de, v, indice) if isinstance(v, dict) else v
+    return valor_de
 
 # La carpeta de $TMPDIR si sirve de temporal: definida, absoluta y que no sea la raiz, la personal ni un padre de ella.
 def carpeta_tmpdir(valor):
@@ -502,14 +767,18 @@ def destino_temporal(t, valor_de):
     t = re.sub(r"\\(.)", r"\1", t)  # \.\. tambien es ..
     base = "/tmp"
     defecto = re.match(r"^\$\{TMPDIR:-/tmp/?\}(.*)\Z", t, re.S)
-    m = defecto or re.match(r"^\$\{?(\w+)\}?(.*)\Z", t, re.S)
+    # $D, ${D} o ${D:?aviso} (que corta si esta vacia); cualquier otra cosa entre llaves (${D/a/b}) cambia el valor
+    m = defecto or re.match(r"^\$(?:(\w+)|\{(\w+)(:\?[^{}]*)?\})(.*)\Z", t, re.S)
     if m:
-        var, resto = ("TMPDIR", m.group(1)) if defecto else (m.group(1), m.group(2))
+        var, resto = ("TMPDIR", m.group(1)) if defecto else (m.group(1) or m.group(2), m.group(4))
+        exigida = not defecto and m.group(3) is not None
         if "$" in resto or "`" in resto or ".." in resto:
             return False
         valor = valor_de(var)
-        if valor == "mktemp":
-            return resto == "" or (resto.startswith("/") and len(resto) > 1)
+        if valor in ("mktemp", "mktemp-vacia"):
+            if resto == "":
+                return True
+            return (valor == "mktemp" or exigida or defecto is not None) and resto.startswith("/") and len(resto) > 1
         if var != "TMPDIR" or valor is None or not (resto.startswith("/") and len(resto) > 1):
             return False
         del_entorno = "/tmp" if defecto and not os.environ.get("TMPDIR") else carpeta_tmpdir(os.environ.get("TMPDIR"))
@@ -529,12 +798,6 @@ def destino_temporal(t, valor_de):
     rutas = expandir_llaves(resto)
     return rutas is not None and all(".." not in r and queda_en_temporal(base, r, ["/tmp", base]) for r in rutas)
 
-def palabras_de(args):
-    # las palabras de los argumentos de un comando, sin comillas ni redirecciones
-    args = re.sub(r"\d*[<>]+&?\s*\S*", " ", args)
-    toks = [re.sub(r"[\"\x27]", "", t) for t in re.findall(r"(?:\"[^\"]*\"|\x27[^\x27]*\x27|[^\s\"\x27])+", args)]
-    return [t for t in toks if t]
-
 def en_tramos(p):
     # (raiz, tramos): la raiz es "/", la variable con la que empieza o "" si es relativa
     t = re.sub(r"\$\{(\w+)\}", r"$\1", re.sub(r"\\(.)", r"\1", p))
@@ -544,11 +807,11 @@ def en_tramos(p):
         return "/", tramos
     return (tramos[0], tramos[1:]) if t.startswith("$") else ("", tramos)
 
-def enlaces_del_comando(c):
+def enlaces_del_comando(c, contexto_de):
     # los enlaces simbolicos que crea el comando (ln -s): donde aparece y en que rutas pueden quedar
     hechos = []
-    for m in re.finditer(r"(?<![\w-])ln\b([^|;&\n]*)", c):
-        toks = palabras_de(m.group(1))
+    for m in re.finditer(r"(?<![\w-])ln\b", c):
+        toks = argumentos_de(c, m.end(), comilla_de(contexto_de(m.start())))[0]
         if not any(re.fullmatch(r"-[A-Za-z]*s[A-Za-z]*", t) or t == "--symbolic" for t in toks):
             continue
         carpeta, nombres, i = None, [], 0
@@ -599,16 +862,18 @@ def pasa_por_enlace(destino, enlace):
     return False
 
 def rm_solo_temporal(c):
-    invocaciones = list(RM_ARGS.finditer(c))
+    invocaciones = list(RM.finditer(c))
     if not invocaciones:
         return False
-    valor_de = variables_del_comando(c)
-    enlaces = enlaces_del_comando(c)
+    contexto_de = estructura(c)
+    valor_de = variables_del_comando(c, contexto_de)
+    enlaces = enlaces_del_comando(c, contexto_de)
     for inv in invocaciones:
-        if re.search(r"[()`]", inv.group(1)):
+        palabras, tramo = argumentos_de(c, inv.end(), comilla_de(contexto_de(inv.start())))
+        if re.search(r"[()`]", tramo):
             return False
-        dests = [t for t in palabras_de(inv.group(1)) if not t.startswith("-")]
-        if not dests or not all(destino_temporal(t, valor_de) for t in dests):
+        dests = [t for t in palabras if not t.startswith("-")]
+        if not dests or not all(destino_temporal(t, lambda n: valor_de(n, inv.start())) for t in dests):
             return False
         # Un enlace creado antes en el mismo comando todavia no esta en el disco cuando se revisa.
         if any(desde < inv.start() and any(pasa_por_enlace(t, l) for l in rutas for t in dests) for desde, rutas in enlaces):
@@ -616,12 +881,27 @@ def rm_solo_temporal(c):
     return True
 
 cmd_t = re.sub(r"(?<![\w-])git\s+rm\b", "git_rm", quitar_citas_de_texto(HEREDOC_TEXTO.sub(_sin_cuerpo, cmd)))
+cmd_t = RM_CONTENEDOR.sub(r"\1\2contenedor_rm", cmd_t)
+# Para el rm generico: una redireccion a /dev/null no es un destino.
+cmd_rm = re.sub(r"(?:&|(?<![\w./-])\d+)?>{1,2}[ \t]*/dev/null(?![\w./-])", " ", cmd_t)
 if CFG_ROTA:
-    # Sin sus reglas no se sabe que discos y carpetas de backup hay que cuidar: hasta que se arregle no pasa lo que borra
-    # o formatea.
-    borra = re.search(r"(?<![\w-])(?:rm|dd|mkfs(?:\.\w+)?|wipefs|btrfs)(?![\w.-])", cmd_t) is not None
+    # Sin sus reglas no se sabe que discos y carpetas de backup hay que cuidar: hasta que se arregle no pasa lo que borra, pisa,
+    # mueve, formatea o monta. De los > se frenan los que van a una ruta absoluta fuera de /tmp, /dev, /proc y la carpeta
+    # personal (un montaje propio adentro de la personal queda sin cubrir: si no, no se podria ni arreglar guard.json).
+    personal = os.path.expanduser("~").strip("/") or "home"
+    BORRA = [
+        r"(?<![\w-])(?:rm|dd|mkfs(?:\.\w+)?|wipefs|btrfs|mv|truncate|shred)(?![\w.-])",
+        r"(?<![\w-])find\b[^|;&]*\s-delete\b",
+        r"(?<![\w-])rsync\b[^|;&]*\s--del",
+        r"(?<![\w.-])mount[ \t]+(?!-l\b|-t\s+\S+\s*(?:$|[|;&\n)]))[^\s|;&)>\d]",
+        r"(?<![\w-])udisksctl\s+(?:mount|unmount|power-off)\b",
+        r">[>|]?\s*[\"\x27]?/(?!(?:tmp|dev|proc)/|" + re.escape(personal) + "/)",
+    ]
+    texto = re.sub(r"(?<![\w-])git\s+mv\b", "git_mv", cmd_t)
+    borra = any(re.search(b, texto) for b in BORRA)
     sys.stderr.write("GUARD: la configuración de la guardia está rota: " + RUTA_CFG + " " + CFG_ROTA + ". Hasta que se arregle no valen sus reglas "
-                     "de backups, así que bloqueo SOLO rm, dd, mkfs, wipefs y btrfs; el resto pasa. Cómo seguir: corregí ese archivo "
+                     "de backups, así que bloqueo SOLO lo que borra, pisa, mueve, formatea o monta (rm, mv, dd, truncate, shred, find -delete, "
+                     "rsync --delete, mkfs, wipefs, btrfs, mount y > afuera de la carpeta personal); el resto pasa. Cómo seguir: corregí ese archivo "
                      "(o que lo corrija la persona)." + (" | cmd: " + cmd[:300] if borra else "") + "\n")
     if borra:
         sys.exit(2)
@@ -658,7 +938,7 @@ for p in sesion_patterns:
 for p in patterns:
     if rm_exento and p in RM_GENERICOS:
         continue
-    if re.search(p, cmd_t):
+    if re.search(p, cmd_rm if p in RM_GENERICOS else cmd_t):
         sys.stderr.write(
             "GUARD: comando potencialmente destructivo bloqueado por seguridad "
             "(modo asistente sin prompts). Confirma EXPLICITAMENTE con el usuario "
