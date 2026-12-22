@@ -16,8 +16,11 @@ import { revisarResultado } from "./revisar-resultado.ts";
 /** Cuántas líneas de la salida del verificador se le pasan al worker (y van al RESULTADO). */
 export const LINEAS_VERIFICADOR = 80;
 const MAX_CHARS = 12_000;
-/** Lo que más tarda una verificación repetida por pa (`PA_VERIFICAR_TOPE_S` lo cambia). */
-const TOPE_BRIEF_S = 5 * 60;
+/**
+ * Lo que más tarda una verificación repetida por pa (`PA_VERIFICAR_TOPE_S` lo cambia). `check:changed` de Trama tarda 4 a 5 min con la máquina
+ * cargada (medido el 2026-12-22: 267 s); menos de 10, que es cuando un worker sin latido pasa por colgado.
+ */
+const TOPE_BRIEF_S = 9 * 60;
 const CABECERA_BRIEF = /^[ \t*#>_-]*(objetivo|archivos|pasos|listo cuando|c[oó]mo verificar|no tocar)[*_]*:[*_]*[ \t]*(.*)$/i;
 const COMANDO_COMUN = /^(?:bun|cargo|cd|cmake|ctest|dir|dotnet|echo|false|git|go|gradlew?|ls|make|mvnw?|node|npm|npx|pnpm|powershell|printf|pwsh|pytest|python[23]?|test|true|uv|yarn)$/i;
 
