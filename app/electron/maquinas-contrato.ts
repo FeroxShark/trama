@@ -27,6 +27,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   // Pedidos de sudo: el motor/MCP pide (`sudo:pedir`) y la ventana o el celular en tailnet aprueban/rechazan.
   "sudo:pedir": "local",
   "sudo:pendientes": "local",
+  "sudo:historial": "local",
   "sudo:aprobar": "local",
   "sudo:rechazar": "local",
   "lider:colas": "juntar",

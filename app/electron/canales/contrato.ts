@@ -323,6 +323,7 @@ export const CANALES = [
   ["orquestador:encargar", "invoke"],
   ["orquestador:cambio", "on"],
   ["sudo:pendientes", "invoke"],
+  ["sudo:historial", "invoke"],
   ["sudo:aprobar", "invoke"],
   ["sudo:rechazar", "invoke"],
   ["sudo:cambio", "on"],

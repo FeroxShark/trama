@@ -15,6 +15,7 @@ import {
   errorDeRespuestaSudo,
   esCodigoClaveIncorrecta,
   esComandoEditado,
+  fallidasDe,
   fixtureSudo,
   normalizarPedidosSudo,
   pedidosDeLider,
@@ -95,11 +96,20 @@ export const TarjetasSudo = memo(function TarjetasSudo({ sid }: { sid: string })
   }, [esCaptura, lista]);
 
   const activos = useMemo(() => pedidosDeLider(lista, sid), [lista, sid]);
+  // Las contraseñas que fallaron en las últimas 24 h, con un pedido a la vista (se vuelve a mirar cuando cambia: un intento malo lo cambia).
+  const [fallidas, setFallidas] = useState(esCaptura && MODO.variante === "desconocido" ? 2 : 0);
+  useEffect(() => {
+    if (!activos.length || !puente?.historial) return;
+    let vivo = true;
+    puente.historial().then((h) => vivo && setFallidas(fallidasDe(h)), () => {});
+    return () => void (vivo = false);
+  }, [activos, puente]);
   const canal = puente ?? demoPuente;
   if (!activos.length || !canal) return null;
 
   return (
     <div className="tsudo-pila" data-sudo-pila="">
+      <FallidasSudo n={fallidas} />
       {activos.map((p) => (
         <TarjetaSudo key={p.id} pedido={p} puente={canal} />
       ))}
@@ -107,15 +117,26 @@ export const TarjetasSudo = memo(function TarjetasSudo({ sid }: { sid: string })
   );
 });
 
+/** El aviso de contraseñas que fallaron (también en Ajustes: AjustesSudo.tsx). */
+export function FallidasSudo({ n }: { n: number }) {
+  if (n < 1) return null;
+  return (
+    <div className="tsudo-fallidas" role="status" data-sudo-fallidas={n}>
+      <TriangleAlert size={15} strokeWidth={2.2} aria-hidden="true" />
+      <span>{n === 1 ? tr("sudo.fallidas1") : tr("sudo.fallidas", { n })}</span>
+    </div>
+  );
+}
+
 /** Quién pide: el líder reconocido por su proceso, o el aviso de que no se sabe (con ícono y palabras, no sólo color). */
 function QuienPide({ origen }: { origen: PedidoSudoVista["origen"] }) {
-  const quien = origen.nombre ? (origen.proyecto ? `${origen.nombre} · ${origen.proyecto}` : origen.nombre) : "";
+  const quien = origen.nombre;
   if (origen.comprobado)
     return (
       <p className="tsudo-quien" data-sudo-origen="comprobado">
         <BadgeCheck size={15} strokeWidth={2} aria-hidden="true" />
         <span>{quien ? tr("sudo.pide", { quien }) : tr("sudo.pideSinNombre")}</span>
-        <span className="tsudo-comprobado">{tr("sudo.comprobado")}</span>
+        <span className="tsudo-comprobado">{origen.proyecto ? `${origen.proyecto} · ${tr("sudo.comprobado")}` : tr("sudo.comprobado")}</span>
       </p>
     );
   return (

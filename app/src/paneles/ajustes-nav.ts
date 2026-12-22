@@ -127,6 +127,7 @@ export const ITEMS: readonly Item[] = [
   { cat: "general", nombre: "ajustes.atajos", que: "ajustes.atajosQue", sin: "teclado keyboard shortcuts hotkeys teclas atajos" },
   { cat: "general", nombre: "ajustes.aplicarAuto", que: "ajustes.aplicarAutoQue", sin: "ramas branches veredictos verdicts analista analyst aplicar apply automatico automatic integrar descartar" },
   { cat: "general", nombre: "ajustes.volverVersion", que: "ajustes.volverVersionQue", sin: "volver anterior version rollback revertir downgrade deshacer actualizacion update previous undo back restaurar restore" },
+  { cat: "general", nombre: "sudo.hist", que: "sudo.histQue", sin: "sudo root administrador admin historial history log registro auditoria audit contrasena password incorrecta wrong fallida failed comando command seguridad security" },
   { cat: "general", nombre: "ajustes.bienvenida", que: "ajustes.bienvenidaQue", sin: "welcome bienvenida primer arranque first start setup asistente configurar inicio" },
   // Memoria buscable: una sola fila para toda la sección (el interruptor es lo único que se dibuja con la memoria apagada).
   { cat: "general", nombre: "memoria.ajustes.activar", que: "memoria.ajustes.activarAyuda", sin: "memoria memory buscable buscar busqueda search searchable indice index reindexar reindex carpetas folders extra modelo model embeddings" },

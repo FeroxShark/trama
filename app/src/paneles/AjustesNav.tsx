@@ -204,9 +204,9 @@ export function AjustesMarco({ children }: { children: ReactNode }) {
   const desplazamiento = useRef(0);
   const ultimoDetalle = useRef<CatId | null>(null);
   // Las capturas nacen en la categoría de lo que muestran.
-  const captura = MODO.captura === "ajustes" || MODO.captura === "ajustes-tema" || MODO.captura === "ajustes-cierre" || MODO.captura === "ajustes-sin-contestar";
+  const captura = MODO.captura === "ajustes" || MODO.captura === "ajustes-tema" || MODO.captura === "ajustes-cierre" || MODO.captura === "ajustes-sin-contestar" || MODO.captura === "ajustes-sudo";
   if (captura && pedida === null) {
-    inicial(MODO.captura === "ajustes-cierre" ? "cupos" : (deVariante(MODO.variante) ?? (MODO.captura === "ajustes-tema" || MODO.captura === "ajustes-sin-contestar" ? "general" : "modelos")));
+    inicial(MODO.captura === "ajustes-cierre" ? "cupos" : (deVariante(MODO.variante) ?? (MODO.captura === "ajustes-tema" || MODO.captura === "ajustes-sin-contestar" || MODO.captura === "ajustes-sudo" ? "general" : "modelos")));
   }
   const [detalleCaptura, mostrarDetalleCaptura] = useState(captura && MODO.variante !== "cuentas-lista");
   const activa = efectiva((c) => hay(c, presentes));

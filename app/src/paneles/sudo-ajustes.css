@@ -1,0 +1,75 @@
+/* Ajustes > General > «Historial de sudo» (AjustesSudo.tsx). El plegado es el de las novedades (`.nov-ver`). Sólo tokens de tokens.css. */
+.sh-pie {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding-bottom: var(--esp-3);
+}
+
+.sh-lista {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  max-height: 24rem;
+  margin: 0;
+  padding: var(--esp-1) var(--esp-4) var(--esp-4);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.sh-fila {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  min-width: 0;
+}
+
+.sh-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-0-5) var(--esp-3);
+}
+
+.sh-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  color: var(--texto-2);
+  font-size: var(--letra-4);
+  font-weight: 600;
+}
+
+.sh-estado > svg {
+  flex: none;
+}
+
+.sh-fila[data-estado="clave_incorrecta"] .sh-estado {
+  color: var(--fallo-texto);
+}
+
+.sh-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 var(--esp-2);
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.sh-meta > [data-desconocido] {
+  color: var(--aviso);
+  font-weight: 600;
+}
+
+.sh-cmd {
+  color: var(--texto-1);
+  font-size: var(--letra-4);
+  overflow-wrap: anywhere;
+}
+
+.sh-celular {
+  color: var(--texto-1);
+  font-size: var(--letra-4);
+}

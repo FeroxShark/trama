@@ -3,6 +3,7 @@
 // se trata como `unknown` hasta que src/datos/fuente.ts le mira la versión.
 import type { Dif } from "./datos/hilos-dif";
 import type { Imagen } from "../electron/imagenes";
+import type { HistorialSudo } from "../electron/sudo-historial";
 import type { FuenteMemoria } from "../electron/memoria-almacen";
 import type { ModeloMemoria } from "../electron/memoria-config";
 import type { EstadoServicio } from "../electron/memoria-servicio";
@@ -639,6 +640,8 @@ export type Main = {
   /** Pedidos de sudo de líderes esperando aprobación humana (ventana o tailnet identificada; sin clave en eventos). */
   sudo: {
     pendientes(): Promise<PedidoSudoVista[]>;
+    /** Lo que se pidió y cómo terminó, y las contraseñas que fallaron (electron/sudo-historial.ts). */
+    historial(): Promise<HistorialSudo>;
     aprobar(id: string, comando: string, clave: string): Promise<unknown>;
     rechazar(id: string): Promise<unknown>;
     alCambiar(cb: (lista: PedidoSudoVista[]) => void): Soltar;

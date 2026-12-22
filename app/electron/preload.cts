@@ -453,6 +453,7 @@ const puente = {
   /** Pedidos de sudo pendientes de aprobación humana (electron/sudo-pedidos.ts). */
   sudo: {
     pendientes: (): Promise<unknown> => invocar("sudo:pendientes"),
+    historial: (): Promise<unknown> => invocar("sudo:historial"),
     aprobar: (id: string, comando: string, clave: string): Promise<unknown> => invocar("sudo:aprobar", id, comando, clave),
     rechazar: (id: string): Promise<unknown> => invocar("sudo:rechazar", id),
     alCambiar: oir("sudo:cambio"),

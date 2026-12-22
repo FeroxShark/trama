@@ -1,5 +1,6 @@
 // Lógica pura de la tarjeta de pedido de sudo (src/hilo/TarjetaSudo.tsx): sin React ni Node,
 // para poder probarla directo con node:test.
+import type { HistorialSudo } from "../../electron/sudo-historial";
 
 export type PedidoSudoVista = {
   id: string;
@@ -19,8 +20,16 @@ export type PuenteSudo = {
   pendientes(): Promise<unknown>;
   aprobar(id: string, comando: string, clave: string): Promise<unknown>;
   rechazar(id: string): Promise<unknown>;
+  /** `sudo:historial`; no está en un puente de antes. */
+  historial?(): Promise<unknown>;
   alCambiar(cb: (lista?: unknown) => void): () => void;
 };
+
+/** Cuántas contraseñas fallaron en las últimas 24 h, de lo que contesta `sudo:historial`. */
+export function fallidasDe(h: unknown): number {
+  const n = h && typeof h === "object" ? (h as { fallidas?: unknown }).fallidas : 0;
+  return typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 0;
+}
 
 export type ErrorSudo = {
   claveIncorrecta: boolean;
@@ -147,4 +156,24 @@ export function fixtureSudo(sid: string, variante: string | null, ahoraMs: numbe
     ...(variante === "error" ? { error: "clave_incorrecta" } : {}),
   };
   return [pedido];
+}
+
+/** Datos de muestra para la captura `ajustes-sudo` (con `vacio`, el panel prendido y sin pedidos). */
+export function historialSudoDeMuestra(ahoraMs: number, variante: string | null): HistorialSudo {
+  if (variante === "vacio") return { encendido: true, registros: [], fallidas: 0 };
+  const ana = { comprobado: true, nombre: "ana-c7", proyecto: "atlas" };
+  const base = { maquina: "servidor", editado: false, codigo: null };
+  const min = 60_000;
+  return {
+    encendido: true,
+    fallidas: 2,
+    registros: [
+      { ...base, id: "h1", origen: ana, comando: "systemctl restart caddy.service", estado: "ejecutado", codigo: 0, ts: ahoraMs - 4 * min },
+      { ...base, id: "h1", origen: ana, comando: "systemctl restart caddy.service", estado: "clave_incorrecta", ts: ahoraMs - 5 * min },
+      { ...base, id: "h2", origen: { comprobado: false, nombre: "ana-c7", proyecto: "atlas" }, maquina: "local", comando: "cat /etc/shadow", estado: "rechazado", ts: ahoraMs - 50 * min },
+      { ...base, id: "h3", origen: null, maquina: "local", comando: "trama:actualizar", estado: "clave_incorrecta", ts: ahoraMs - 190 * min },
+      { ...base, id: "h4", origen: { comprobado: true, nombre: "cauce-e9", proyecto: "cauce" }, comando: "apt-get install -y ripgrep", editado: true, estado: "ejecutado", codigo: 100, ts: ahoraMs - 2 * 1440 * min },
+      { ...base, id: "h5", origen: { comprobado: true, nombre: "cauce-e9", proyecto: "cauce" }, comando: "journalctl -u caddy --since today", estado: "vencido", ts: ahoraMs - 3 * 1440 * min },
+    ],
+  };
 }

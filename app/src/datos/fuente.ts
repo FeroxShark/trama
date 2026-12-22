@@ -20,6 +20,8 @@ import type { RevisionEstado } from "../../electron/revision-plan-texto";
 import type { EstadoDebate, EventoDebate, LineaDebate } from "../../electron/debate-texto";
 import { versionNormal } from "../../electron/novedades-cambios";
 import { topeSano, type TopeConf, type TopeEntorno } from "../../electron/autocompact-tope.ts";
+import type { HistorialSudo } from "../../electron/sudo-historial";
+import { historialSudoDeMuestra } from "../hilo/sudo-logica";
 import { main, mensaje, type Lectura } from "../puente";
 import type { AciertoMemoria, RespuestaBusqueda, ConfigVistaMemoria, ConsultaMemoria, EstadoMemoria, Main } from "../puente";
 import type { FuenteMemoria } from "../../electron/memoria-almacen";
@@ -423,6 +425,8 @@ export interface Fuente {
   reiniciarVentana(): void;
   /** Actualizar seguro: la versión anterior guardada a la que se puede volver (`version: null` si no hay); `null` si esta ventana no maneja versiones (el navegador, el celular). */
   versionAnterior(): Promise<{ version: string | null } | null>;
+  /** Los pedidos de sudo que ya pasaron (electron/sudo-historial.ts); `null` si no se puede leer (el navegador sin identidad, un main de antes). */
+  historialSudo(): Promise<HistorialSudo | null>;
   /** Vuelve a esa versión y reinicia Trama; el error (corto) si no se pudo. */
   volverAVersionAnterior(): Promise<{ ok: true } | { ok: false; error: string }>;
   /** Lo que pasó si Trama volvió sola a la anterior (o con el botón) y todavía no se avisó; se gasta al leerlo. */
@@ -2217,6 +2221,9 @@ const fija: Fuente = {
   },
   reiniciarVentana() {},
   // Las capturas (`HILOS_VARIANTE=volver|volver-aviso`) fingen una anterior guardada y el aviso de que se volvió sola.
+  async historialSudo() {
+    return MODO.captura === "ajustes-sudo" ? historialSudoDeMuestra(Date.now(), MODO.variante) : null;
+  },
   async versionAnterior() {
     return { version: (MODO.variante ?? "").startsWith("volver") ? "0.2.25" : null };
   },
@@ -3046,6 +3053,10 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   reiniciarVentana() {
     if (m.trama.reiniciarVentana) void m.trama.reiniciarVentana().catch(() => {});
     else location.reload();
+  },
+  async historialSudo() {
+    if (!m.sudo?.historial) return null;
+    return m.sudo.historial().catch(() => null);
   },
   async versionAnterior() {
     if (!m.trama.anterior) return null;

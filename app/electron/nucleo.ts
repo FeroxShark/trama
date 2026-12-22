@@ -112,6 +112,7 @@ import { guardarServidor, quitarServidor, vistaMcp } from "./mcp-config.ts";
 import { crearLectorTabla, leerTabla } from "./reparto-tabla.ts";
 import { modelosClaudeCuenta } from "./claude-catalogo.ts";
 import { sudoHabilitado } from "./sudo-habilitado.ts";
+import { COMANDO_CELULAR, leerHistorialSudo } from "./sudo-historial.ts";
 import { auditorEnDisco, correrSudo, crearSudoPedidos, guardiaDestructiva, leerMaquinas as leerMaquinasSudo, type OrigenSudo, type PedidoSudoVista } from "./sudo-pedidos.ts";
 import { actualizarOpencode, effortsOpencode, modelosOpencode, vistaOpencode } from "./opencode-ajustes.ts";
 import { estadoNim, guardarModelosNim, probarNim } from "./nvidia-nim.ts";
@@ -969,6 +970,8 @@ async function actualizarDesdeCelular(modo: unknown, clave: unknown): Promise<Ac
   const r = await c.comprobar(clave);
   if (!r.ok) {
     log.escribir("aviso", "actualizacion-trama", `actualizar desde el celular: no se instaló nada (${r.motivo})`);
+    // Queda en el historial que avisa de las contraseñas que fallaron. Sin la contraseña, nunca.
+    if (r.motivo === "mal") auditorEnDisco()({ id: randomUUID(), lider: "", maquina: "local", comandoPedido: COMANDO_CELULAR, comandoFinal: COMANDO_CELULAR, editado: false, estado: "clave_incorrecta", codigo: null, ts: Date.now() });
     return { ok: false, error: motivoClave(r), ...(r.motivo === "mal" && r.quedan > 0 ? { falta: "clave" as const } : {}) };
   }
   log.escribir("info", "actualizacion-trama", "actualizar desde el celular: contraseña comprobada");
@@ -3063,6 +3066,11 @@ export function armarNucleo() {
     if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
     const s = obtenerSudoPedidos();
     return s ? s.pendientes().map(vistaSudo) : [];
+  });
+  // Lo que ya pasó, también con el panel apagado (y las contraseñas que fallaron al actualizar desde el celular).
+  manejar("sudo:historial", async (e) => {
+    if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");
+    return leerHistorialSudo(sudoHabilitado());
   });
   manejar("sudo:aprobar", async (e, id: unknown, comando: unknown, clave: unknown) => {
     if (!esOrigenSudoHumano(e)) throw new Error("origen no autorizado para sudo");

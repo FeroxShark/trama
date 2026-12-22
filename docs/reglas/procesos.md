@@ -16,6 +16,12 @@ Salieron de `AGENTS.md` (sección «Cómo se trabaja» y «Mapa rápido»): van 
 - **La ventana de antes de las llaves** que seguía abierta al actualizar recibe un `resinc` en `/eventos` y se relanza sola con el build nuevo.
 - Límite: un proceso del mismo usuario puede leer esos archivos. No es una frontera contra algo que ya corre como la persona; por eso lo delicado pide además la contraseña.
 
+## Lo que pide la contraseña y quién pide sudo (2026-12-21)
+
+- **Actualizar Trama desde el celular** (`electron/clave-pc.ts`, `actualizarDesdeCelular` en `nucleo.ts`): por la tailnet, `trama:actualizar` lleva la contraseña del usuario de la PC en el mismo pedido que instala; el núcleo la comprueba y no guarda ningún «ya confirmó». Orden: `sudo -k -n -v` (si no pide contraseña, no hay con qué confirmar), `unix_chkpwd` (una mala termina acá) y recién con una buena `sudo -k -S -v`. Es así porque una contraseña mala por `sudo -S` le suma **dos** fallos a `pam_faillock`, que a los tres bloquea sudo y el desbloqueo de pantalla. Tope: 2 malas cada 15 min, en `<estado>/clave-celular.json`, anotadas antes de comprobar. La contraseña va sólo por stdin. Los tests usan programas falsos: nunca una contraseña mala contra el sudo real.
+- **Quién pide sudo:** el núcleo reconoce al líder por `TRAMA_LIDER_ETIQUETA` (`huerfanos.ts`), que el MCP manda en `sudo:pedir`; el sid que dice el pedido no prueba nada. Sin una etiqueta viva, `origen.comprobado` es `false` y la tarjeta sale en cualquier chat, resaltada. La etiqueta no va a la ventana ni a la auditoría.
+- **Historial de sudo** (`electron/sudo-historial.ts`, canal `sudo:historial`, Ajustes > General): lee el final de `<estado>/sudo-auditoria.jsonl` (0600) y cuenta las contraseñas malas de 24 h, también las de actualizar desde el celular. Sólo para la ventana y el celular identificado. Se ve con el panel apagado si hay algo anotado; no lo prende.
+
 ## El `.pid` de una corrida
 
 - **`<id>.pid` de una corrida:** nunca preguntes `kill0`/`vivo` sobre ese número a secas: pasa por `pidDeCorrida` (`app/electron/cli/base/proc.ts`;

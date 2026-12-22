@@ -155,6 +155,8 @@ const CAPTURAS = [
   "lider-cierre",
   "ajustes-cierre",
   "ajustes-sin-contestar",
+  // Ajustes > General con el «Historial de sudo» a la vista (`HILOS_VARIANTE=vacio`: el panel prendido y sin pedidos).
+  "ajustes-sudo",
   // Tablas del markdown en la respuesta de un líder.
   "lider-tabla",
   // Cada forma del texto de un mensaje, y lo que no tiene espacios (`HILOS_VARIANTE=pegado`).

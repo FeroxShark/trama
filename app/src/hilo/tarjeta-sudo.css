@@ -151,6 +151,21 @@
   border-color: var(--aviso);
 }
 
+.tsudo-fallidas {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-1-5);
+  min-width: 0;
+  color: var(--fallo-texto);
+  font-size: var(--letra-4);
+  line-height: 1.4;
+}
+
+.tsudo-fallidas > svg {
+  flex: none;
+  margin-top: var(--esp-0-5);
+}
+
 .tsudo-motivo {
   margin: 0;
   min-width: 0;

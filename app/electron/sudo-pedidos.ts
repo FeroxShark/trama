@@ -12,7 +12,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolverMotor } from "./cli/pa/entorno.ts";
 import { recursosDe } from "./comandos-instalar.ts";
-import { configTrama, estadoHilos } from "./rutas.ts";
+import { configTrama } from "./rutas.ts";
+import { rutaAuditoria } from "./sudo-historial.ts";
 
 export type Maquina = { host?: string };
 export type Maquinas = Record<string, Maquina>;
@@ -34,7 +35,7 @@ export type Guardia = (comando: string) => Promise<string | null> | string | nul
  */
 export type OrigenSudo = { comprobado: boolean; nombre: string; proyecto: string };
 const SIN_ORIGEN: OrigenSudo = { comprobado: false, nombre: "", proyecto: "" };
-export type Registro = { id: string; lider: string; origen: OrigenSudo; maquina: string; comandoPedido: string; comandoFinal: string; editado: boolean; estado: string; codigo: number | null; ts: number };
+export type Registro = { id: string; lider: string; origen?: OrigenSudo; maquina: string; comandoPedido: string; comandoFinal: string; editado: boolean; estado: string; codigo: number | null; ts: number };
 
 /** Lo que el líder recibe cuando su pedido termina (una sola vez). */
 export type ResultadoSudo =
@@ -191,11 +192,12 @@ export function guardiaDestructiva(hook?: string, env: NodeJS.ProcessEnv = proce
 }
 
 /** La auditoría en disco (JSONL, en el directorio de estado de la app). Sin clave, nunca. */
-export function auditorEnDisco(ruta = path.join(estadoHilos(), "sudo-auditoria.jsonl")): (r: Registro) => void {
+export function auditorEnDisco(ruta = rutaAuditoria()): (r: Registro) => void {
   return (r) => {
     try {
       mkdirSync(path.dirname(ruta), { recursive: true });
-      appendFileSync(ruta, JSON.stringify(r) + "\n", "utf8");
+      // Sólo para su dueño: lleva los comandos enteros.
+      appendFileSync(ruta, JSON.stringify(r) + "\n", { encoding: "utf8", mode: 0o600 });
     } catch {
       // la auditoría no puede tirar el pedido: si falla, se sigue
     }

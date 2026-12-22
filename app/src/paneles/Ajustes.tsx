@@ -23,6 +23,7 @@ import { AjustesModelos } from "./AjustesModelos";
 import { Compactar } from "./AjustesCompactar";
 import { SaludTrama, TramaActualizaciones } from "./AjustesTrama";
 import { Guia } from "./AjustesGuia";
+import { AjustesSudo } from "./AjustesSudo";
 import { VolverVersion } from "./AjustesVolver";
 import { Proyectos } from "./AjustesProyectos";
 import { alCambiarCorrector, cambiarCorrector, corrector as correctorPref } from "./ajustes-corrector";
@@ -379,6 +380,7 @@ export function Ajustes() {
         </button>
       </Dato>
       <VolverVersion Dato={Dato} />
+      <AjustesSudo Dato={Dato} />
       <Dato nombre="ajustes.maquinas" que="ajustes.maquinasQue">
         <button type="button" className="btn2" onClick={abrirMaquinas}>
           <Fijo k="maq.abrir" />
