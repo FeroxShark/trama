@@ -236,7 +236,8 @@ test("en bypass, lo que Claude Code no le preguntaría a la persona se frena; el
     const r = da(h, x, "bypassPermissions");
     assert.equal(r?.permissionDecision, "deny", JSON.stringify(x));
     assert.match(r.permissionDecisionReason, /Pedile/);
-    for (const modo of ["default", "acceptEdits", "plan"]) assert.equal(da(h, x, modo)?.permissionDecision, "ask", `${modo}: ${JSON.stringify(x)}`);
+    // `auto` es el de los líderes que abre el MCP de Trama.
+    for (const modo of ["default", "acceptEdits", "plan", "auto"]) assert.equal(da(h, x, modo)?.permissionDecision, "ask", `${modo}: ${JSON.stringify(x)}`);
   }
   for (const command of ["touch ~/.codex/config.toml", "claude mcp add x -- y"]) assert.equal(da("Bash", { command }, "bypassPermissions")?.permissionDecision, "ask", command);
   assert.equal(da("Bash", { command: "cat ~/.claude/settings.json" }, "bypassPermissions"), null);

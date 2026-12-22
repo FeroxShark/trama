@@ -508,7 +508,8 @@ export const aLaVista = (que, env) => {
 
 /**
  * En `bypassPermissions`, Claude Code no pregunta nada sobre sus rutas protegidas (`.claude`, `.git`, `.bashrc`…): se come el `ask` de un hook y
- * corre (probado con 2.1.354). Ante la duda, cualquier nombre con punto que no sea de otro programa cuenta como una.
+ * corre (probado con 2.1.354). En `auto` (los líderes que abre el MCP de Trama) no: si su clasificador lo deja, le pregunta a la persona, y si no,
+ * no corre (probado con la misma versión). Ante la duda, cualquier nombre con punto que no sea de otro programa cuenta como una.
  */
 const DE_OTRO = /[\\/](?:\.codex|\.gemini|opencode|trama)[\\/]/;
 /** El nombre solo no alcanza: una cuenta agregada vive en `~/.config/trama/cuentas/<id>`, y el usuario del sistema puede llamarse «trama». */

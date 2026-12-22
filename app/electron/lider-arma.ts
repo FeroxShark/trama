@@ -195,7 +195,7 @@ export function argvLider({ modelo, effort, sid, nombre, resume, modo = MODO_DEF
   if (!SID.test(sid)) throw errorT("main.sesionRara", { v: sid });
   for (const u of [desde, rama?.de, rama?.hasta]) if (u !== undefined && !SID.test(u)) throw errorT("main.sesionRara", { v: u });
   if (!esModo(modo)) throw errorT("main.modoRaro", { v: String(modo) });
-  // `auto` no es un modo de la app (la ventana no lo ofrece). Su clasificador no corre con un modelo local ni con Ollama: ahí pregunta.
+  // `auto` no es un modo de la app (la ventana no lo ofrece). Lo que pregunta un hook llega igual a la persona (claude 2.1.354; docs/reglas/procesos.md). Su clasificador no corre con un modelo local ni con Ollama: ahí pregunta.
   const permisos = permisoAuto && modo === "default" && !local && !ollama ? "auto" : modo;
   for (const [clave, v] of [
     ["main.modeloRaro", ollama ? ollama.modelo : modelo],
