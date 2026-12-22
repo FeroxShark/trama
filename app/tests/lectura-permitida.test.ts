@@ -630,8 +630,8 @@ test("el costo crece como el largo: el doble de texto no lleva más del triple",
     const [corto, largo] = [armar(15_000), armar(30_000)];
     for (const [guardia, revisar] of Object.entries(guardias)) {
       let [a, b] = [0, 0];
-      // Una corrida con la máquina ocupada no dice nada: vale la primera buena de tres vueltas.
-      for (let vuelta = 0; vuelta < 3; vuelta++) {
+      // Una corrida con la máquina ocupada no dice nada: vale la primera buena de cinco vueltas.
+      for (let vuelta = 0; vuelta < 5; vuelta++) {
         [a, b] = [cuanto(() => revisar(corto)), cuanto(() => revisar(largo))];
         if (b <= 3 * Math.max(a, 2)) break;
       }
@@ -698,7 +698,7 @@ test("los secretos: el trozo entero, la carpeta de -C, --files0-from y el comod�
     for (const c of amplios) frena(c);
     for (const c of ["sed s/.*/x/ a", "mv a/.* .", "cat plantilla/x*", "ls plantilla/.*", "cp plantilla/*.ts destino"]) pasa(c);
     // Sin saber en qué carpeta va a estar, no se puede mirar.
-    frena('cd "$OTRA" && mv x/.* .');
+    for (const c of ['cd "$OTRA" && mv x/.* .', "cd plan* && cat .*", "mv a/$OTRA/.* .", "cd - && cat .*"]) frena(c);
     // Un lector frena siempre con un comodín que puede ser la carpeta de secretos.
     assert.match((guardiaLectura("claude", { tool_name: "Bash", tool_input: { command: "cat a/.*" }, cwd: dir }, { HOME: casa }) as string | null) ?? "", /archivo de secretos/);
   } finally {

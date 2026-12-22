@@ -387,7 +387,8 @@ export function settingsWorker(
     hooks: {
       PreToolUse: [
         ...(guardOtro ? [] : [{ matcher: matcherShell(pa.plat), hooks: [{ type: "command", command: guard }] }]),
-        { hooks: [{ type: "command", command: `${latido} ${hb} pre${modo}` }] },
+        // Si la guardia se cuelga o se cae, el comando no corre: sin `onFailure` (Claude Code 2.1.295) un hook que falla o vence deja pasar.
+        { hooks: [{ type: "command", command: `${latido} ${hb} pre${modo}`, timeout: 20, onFailure: "block" }] },
       ],
       PostToolUse: [
         { hooks: [{ type: "command", command: `${latido} ${hb} post` }] },

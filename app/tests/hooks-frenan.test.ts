@@ -7,6 +7,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
+import { settingsWorker } from "../electron/cli/pa/lanzar.ts";
 import { POSIX } from "./plataforma.ts";
 
 const HOOKS = path.join(import.meta.dirname, "..", "..", "motor", "hooks");
@@ -175,6 +176,43 @@ for (const [nombre, modulo] of Object.entries(AVISOS)) {
     filas.push([nombre, "nunca (avisa)", "todo", "pasa", modulo ? "pasa" : "—"]);
   });
 }
+
+/** El hook `pre` de un worker, corrido como dice la documentación de Claude Code: código 2 frena; si vence o falla, manda `onFailure`. */
+function comoClaude(hooks: string, leer: boolean, entrada: Entrada, topeMs: number) {
+  const pa = { hooks, bin: hooks, home: casa, env, plat: process.platform, io: { err() {}, out() {} }, motor: { hooksOk: true } } as unknown as Parameters<typeof settingsWorker>[0];
+  const s = JSON.parse(settingsWorker(pa, { hb, leer, variante: POSIX ? "sh" : "mjs", node: process.execPath, local: true }));
+  const h = s.hooks.PreToolUse.at(-1).hooks[0] as { command: string; timeout?: number; onFailure?: string };
+  assert.match(h.command, /latido/);
+  assert.ok(h.timeout && h.timeout <= 30, "sin `timeout` son 600 s");
+  // El tope de verdad son segundos: acá se acorta para no esperar.
+  const r = spawnSync(h.command, { shell: true, input: JSON.stringify(entrada), encoding: "utf8", env: { ...env, PA_TOPE_GUARDIA: "60" }, cwd: casa, timeout: topeMs, killSignal: "SIGKILL", windowsHide: true });
+  const fallo = r.error !== undefined || (r.status !== 0 && r.status !== 2);
+  return { fallo, da: r.status === 2 || (fallo && h.onFailure === "block") ? "frena" : "pasa" };
+}
+
+/** Una copia de los hooks con una guardia que no contesta nunca (duerme: no ocupa la máquina, y termina sola si algo la deja suelta). */
+function colgada(nombre: string): string {
+  const copia = sinModulo(nombre, "lectura.mjs", "roto");
+  writeFileSync(path.join(copia, "lectura.mjs"), "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000);\n");
+  return copia;
+}
+
+test("una guardia colgada frena el comando: el registro del worker lleva `timeout` y `onFailure`", () => {
+  const copia = colgada("registro");
+  for (const leer of [true, false]) {
+    assert.deepEqual(comoClaude(HOOKS, leer, bash("ls"), 60_000), { fallo: false, da: "pasa" });
+    assert.deepEqual(comoClaude(copia, leer, bash("ls"), 1500), { fallo: true, da: "frena" });
+  }
+});
+
+test("latido.sh corta solo a una guardia colgada, y dice por qué no corrió", { skip: !POSIX && "sólo Linux" }, () => {
+  const copia = colgada("propio");
+  for (const modo of [[], ["leer"]]) {
+    const r = correr(copia, "latido.sh", { args: [hb, "pre", ...modo], env: { PA_TOPE_GUARDIA: "1" } }, bash("ls"));
+    assert.equal(r.rc, 2);
+    assert.match(r.error, /no contestó en 1 s/);
+  }
+});
 
 test("los módulos que cargan las guardias viajan con el plugin de agy en Windows", () => {
   const plugin = readFileSync(path.join(import.meta.dirname, "..", "electron", "cli", "plugin-agy.ts"), "utf8");

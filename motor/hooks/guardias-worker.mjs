@@ -54,7 +54,6 @@ function letras(t, nombre, conAlgoAntes = false) {
   let antes = false; // ya hay algo antes del nombre
   let principio = true;
   let cierra = -2; // el último corchete que cierra que se buscó: se busca una sola vez
-  const minusculas = t.toLowerCase();
   for (let i = 0; i < t.length; i++) {
     const sigue = new Array(n + 1).fill(-1);
     const c = t[i];
@@ -66,7 +65,7 @@ function letras(t, nombre, conAlgoAntes = false) {
       sigue[0] = conAlgoAntes ? -1 : mejor;
       for (let k = 1; k <= n; k++) sigue[k] = mejor = Math.max(mejor, puestas[k]);
     } else {
-      const letra = desmarcar(minusculas[i]);
+      const letra = desmarcar(c.toLowerCase());
       for (let k = 0; k < n; k++) {
         const desde = k === 0 && conAlgoAntes ? (antes ? 0 : -1) : puestas[k];
         if (desde < 0) continue;
@@ -110,6 +109,7 @@ function puedeNombrar(palabra, ctx) {
 /** Las carpetas de donde sale una ruta y lo que falta recorrer, o null si no se sabe. */
 function salida(ruta, ctx) {
   const [cabeza, ...resto] = ruta.split(/[/\\]+/);
+  if (resto.some((t) => /\$[\w{(]|\x60/.test(desmarcar(t)))) return null; // `a/$x/…`: tampoco se sabe
   const [, conLlaves, nombre] = /^\$(?:\{(\w+)\}|(\w+))$/.exec(desmarcar(cabeza)) ?? [];
   const variable = conLlaves ?? nombre;
   if (cabeza === "~" || (variable === "HOME" && !ctx.variables.has(variable))) return { carpetas: [ctx.casa], resto };
@@ -179,7 +179,8 @@ function seguir(args, ctx) {
   if (asignada) ctx.variables.set(asignada[1], asignada[2]);
   if (!/^(?:cd|chdir|pushd|popd|set-location|sl)$/.test(binario(args[0])) || !ctx.carpetas) return;
   const destino = args.slice(1).find((a) => !/^-./.test(a)) ?? (binario(args[0]) === "popd" ? "-" : "~");
-  const parte = destino === "-" ? null : salida(destino, ctx);
+  // `cd -` y `cd plan*`: no se sabe a dónde va.
+  const parte = destino === "-" || /[*?[{]/.test(destino) ? null : salida(destino, ctx);
   const nuevas = parte && [...new Set([...ctx.carpetas, ...parte.carpetas.map((d) => path.join(d, ...parte.resto))])];
   ctx.carpetas = nuevas && nuevas.length <= 16 ? nuevas : null;
 }

@@ -96,7 +96,16 @@ if [[ "$fase" == pre ]]; then
   cargar_reglas_worker "$aqui" "$motor" || exit 2
   negar_regla() { printf 'BLOQUEADO: %s\n' "${2:-${reglas_worker[$1.mensaje]}}" >&2; exit 2; }
 
-  printf '%s' "$entrada" | "${PA_NODE:-node}" "$aqui/guardias-worker.mjs" "$motor" "$modo" || exit 2
+  # Si la guardia no contesta, el comando no corre. Se la corta acá, antes de los 20 s del registro (lanzar.ts), para poder decir por qué; y
+  # vale también para agy, que no tiene `onFailure`.
+  tope="${PA_TOPE_GUARDIA:-10}"
+  limite=(); command -v timeout >/dev/null 2>&1 && limite=(timeout -k 1 "$tope")
+  printf '%s' "$entrada" | ${limite[@]+"${limite[@]}"} "${PA_NODE:-node}" "$aqui/guardias-worker.mjs" "$motor" "$modo"
+  rc=$?
+  if (( rc == 124 || rc == 137 )); then
+    printf 'BLOQUEADO: la guardia de los workers no contestó en %s s, así que el comando no corrió. Escribilo más corto o partilo en varios.\n' "$tope" >&2
+  fi
+  (( rc == 0 )) || exit 2
 fi
 
 if [[ "$fase" == pre && "$herramienta" == Bash && -n "$cmd" ]]; then
