@@ -29,12 +29,12 @@ import { resumenPasos } from "./resumen-pasos";
  * confirmación. Se apaga solo cuando vence el caché (lo escribe el reloj).
  */
 export const pintorAviso =
-  (vence: number, modelo: string, n: number): Pintor =>
+  (vence: number, modelo: string, n: number, que: "modelo" | "esfuerzo" | "ya" = "modelo"): Pintor =>
   (a) =>
     a < vence
       ? {
           texto:
-            t("aviso.cambiar", { modelo: nombreModelo(modelo) }) +
+            t(que === "esfuerzo" ? "aviso.cambiarEsfuerzo" : que === "ya" ? "aviso.cambiarYa" : "aviso.cambiar", { modelo: nombreModelo(modelo) }) +
             (n ? t("aviso.tokens", { k: Math.max(1, Math.round(n / 1000)) }) : ""),
           en: vence - a,
         }

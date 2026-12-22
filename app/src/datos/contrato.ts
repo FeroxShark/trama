@@ -4,6 +4,7 @@
 export const VERSION = 1;
 
 export type { AvisoWorker } from "../../electron/avisos-worker.ts";
+import type { PerdidaCache } from "../../electron/cache-perdida.ts";
 import type { RevisionEstado } from "../../electron/revision-plan-texto.ts";
 export type { RevisionEstado };
 export type { ArchivoTocado, Cambio, CambioPasos, Cortado, Detalle, Encabezado, EstadoPaso, Paso, TipoPaso, VistaPasos } from "./pasos";
@@ -533,6 +534,8 @@ export type Mensaje = {
    * por su texto (`esAvisoTrama`, src/hilo/sistema-logica.ts). Va como fila de sistema, no como pedido del usuario.
    */
   aviso?: true;
+  /** Sólo un líder de Claude: este pedido no encontró la caché y releyó el chat, con el porqué (electron/cache-perdida.ts). */
+  cachePerdida?: PerdidaCache;
   /** La conversación siguió desde acá con un modelo de otro motor (otro transcript): una raya "Siguió con <modelo> · <hora>". `modelo`: el nuevo. */
   cambio?: { modelo: string };
   /** Cada herramienta con su entrada (B19, src/hilo/herramientas.ts), en el orden de `herramientas`. */
@@ -597,6 +600,8 @@ export type RespuestaHilo = {
   compactaciones?: number | null;
   /** Compactó después del último mensaje del asistente: `usage` es de antes de compactar. */
   compactada?: boolean;
+  /** Con qué modelo y esfuerzo quedó escrita la caché del chat (sólo un líder de Claude): contra esto se avisa un cambio. */
+  cacheDe?: { modelo: string; effort: string | null };
 };
 
 const CERRADOS: ReadonlySet<Estado> = new Set(["archivado", "integrado", "descartado", "revertido"]);

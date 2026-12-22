@@ -2,6 +2,7 @@
 // `claude`, el parser de su stream-json, el de su transcript y el formato de
 // `lideres.json`. Sin imports locales ni efectos al importar: lo prueba
 // `tests/lider.test.ts`.
+import { perdidasDe } from "./cache-perdida.ts";
 import type { EstadoPregunta } from "./preguntas-chat.ts";
 import { notaDeOtroChat, textoDeNota } from "./mensajes-otro-chat.ts";
 import path from "node:path";
@@ -1198,6 +1199,8 @@ export type Crudo = {
   det: Det[];
   ts: string | null;
   modelo: string | null;
+  /** El esfuerzo con que contestó (`effort` de la línea del transcript). */
+  effort?: string | null;
   mid: string | null;
   usage: unknown;
   /**
@@ -1416,6 +1419,7 @@ export function avanzarConv(est: EstadoConv, texto: string): void {
         det,
         ts: o.timestamp ?? null,
         modelo: o.message?.model ?? null,
+        ...(typeof o.effort === "string" && o.effort ? { effort: o.effort } : {}),
         mid: o.message?.id ?? null,
         usage: o.message?.usage ?? null,
         uuid,
@@ -1470,6 +1474,7 @@ export function paginaDe(est: EstadoConv, id: string, transcript: string | null,
   const corte = lista.findLastIndex((m) => m.marcas.cambio);
   const k0 = lista.findLastIndex((m) => m.rol === "assistant" && !sintetico(m) && !m.marcas.compacto && !m.marcas.destrabo && !m.marcas.cambio);
   const ult = k0 > corte ? lista[k0] : undefined;
+  const { perdidas, ultimo } = perdidasDe(lista);
   return {
     version: 1,
     id,
@@ -1493,8 +1498,11 @@ export function paginaDe(est: EstadoConv, id: string, transcript: string | null,
       ...(m.cierres ? { cierres: m.cierres } : {}),
       ts: m.ts,
       modelo: m.modelo,
+      ...(perdidas.has(desde + j) ? { cachePerdida: perdidas.get(desde + j)! } : {}),
       ...m.marcas,
     })),
+    /** Con qué modelo y esfuerzo quedó escrita la caché del chat (el último pedido contestado). */
+    ...(ultimo ? { cacheDe: { modelo: ultimo.modelo, effort: ultimo.effort } } : {}),
     usage: ult?.usage ?? null,
     modelo: ult?.modelo ?? null,
     /** Cuántas veces compactó la sesión (`system/compact_boundary`); `pa --hilo` no lo trae. */

@@ -882,6 +882,11 @@ const conCodex = (r: RespuestaLideres): RespuestaLideres => {
   const id = r.lideres.find((l) => l.origen === "app" && l.vivo)?.id ?? r.lideres[0]?.id;
   return { ...r, lideres: r.lideres.map((l) => (l.id === id ? { ...l, modelo: "GPT-6.1 Sol", effort: "medium" } : l)) };
 };
+/** Captura `lider-aviso-cambio`: el último turno releyó el chat después de más de una hora. */
+const conPerdida = (ms: Mensaje[]): Mensaje[] => {
+  const k = MODO.captura === "lider-aviso-cambio" ? ms.findLastIndex((m) => m.rol === "assistant" && !!m.texto) : -1;
+  return k < 0 ? ms : ms.map((m, i) => (i === k ? { ...m, cachePerdida: { motivo: "hora" as const, tokens: 128_000 } } : m));
+};
 /** Captura `lider-aviso-cambio`: líder de la app ocioso con caché vivo (`sin-compactar`: motor sin `/compact`). */
 const conAvisoCambio = (r: RespuestaLideres): RespuestaLideres => {
   const id = r.lideres.find((l) => l.origen === "app" && l.vivo)?.id ?? r.lideres[0]?.id;
@@ -2759,7 +2764,7 @@ const fija: Fuente = {
       total: c.length,
       desde,
       hasta,
-      mensajes: c.slice(desde, hasta).map((x) => (x.compacto ? x : { ...x, uuid: uuidFijo(sid, x.i), ...(x.i > 0 ? { previo: uuidFijo(sid, x.i - 1) } : {}) })),
+      mensajes: conPerdida(c.slice(desde, hasta)).map((x) => (x.compacto ? x : { ...x, uuid: uuidFijo(sid, x.i), ...(x.i > 0 ? { previo: uuidFijo(sid, x.i - 1) } : {}) })),
       usage: usoFijo(sid),
       modelo: null,
       compactaciones: MODO.captura === "contexto-abierto" ? 2 : 0,

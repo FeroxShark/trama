@@ -3254,6 +3254,28 @@ ol[data-cifras][data-cifras] {
 .caja-aviso-b.btn2 svg {
   flex: none;
 }
+.caja-aviso[data-estado="cambio"] .caja-aviso-t {
+  flex: 1 1 26ch;
+  text-wrap: pretty;
+}
+@media (pointer: coarse) {
+  .caja-aviso-b.btn2 {
+    height: 2.75rem;
+  }
+}
+/* Por qué ese turno releyó el chat: un renglón callado antes de la respuesta. */
+.cache-perdida {
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-1-5);
+  color: var(--txt-3);
+  font-size: var(--letra-3);
+  line-height: 1.5;
+}
+.cache-perdida > svg {
+  flex: none;
+  align-self: center;
+}
 /* Lo que dijo un comando de la app (/output-style: cuándo se aplica). */
 .caja-nota {
   padding: var(--esp-2) var(--esp-1) 0;

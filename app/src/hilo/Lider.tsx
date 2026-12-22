@@ -19,7 +19,7 @@
 // clip; miniaturas con × en la caja (src/hilo/adjuntos.ts) y en el globo.
 import { es } from "../atajos";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowUp, Check, Clock, Cpu, FastForward, Folder, LoaderCircle, Minimize2, Paperclip, Pause, ScanSearch, Square, TriangleAlert, Undo2 } from "lucide-react";
+import { RefreshCw, ArrowUp, Check, Clock, Cpu, FastForward, Folder, LoaderCircle, Minimize2, Paperclip, Pause, ScanSearch, Square, TriangleAlert, Undo2 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { VERSION, type Hilo, type Lider, type Mensaje, type MotivoRetomar, type MotivoTraer, type PuntoControl, type Tokens, type Uso } from "../datos/contrato";
 import { fuente, type EnvioLider, type ResultadoExtras } from "../datos/fuente";
@@ -55,12 +55,14 @@ import { pedirCarpeta, usePedida } from "./carpeta-nueva-estado";
 import { proyectosDe, useProyectos, type ProyectoNombre } from "../datos/proyectos";
 import { CuentaLider, cuentasDeClaude, nombreCuentaClaude, useCuentasClaude } from "./CuentaLider";
 import { filasDeCupos } from "../datos/cuentas";
+import { aceptarCambio, cambioAceptado, queCambia, type CacheDe } from "./aviso-cambio";
 import { OfertaCuenta } from "./OfertaCuenta";
 import { CupoDelChat } from "./TarjetaCierre";
 import { cuentasClaude, ofertaDeCambio } from "../barra/cupos-riel-logica";
 import { elegidoAca, estadoInicialCaja, llegaServidor, opcionesEnTurno, pendienteDe, sincronizarCajaGuardada, type Seguimiento, type Seleccion } from "./pendiente";
 import { DialogoCambio, type DatosCambio } from "./DialogoCambio";
 import { DialogoCache } from "./DialogoCache";
+import type { PerdidaCache } from "../../electron/cache-perdida";
 import { opcionCompactarCache } from "./cache-compactar";
 import { alCambiarCacheEleccion, cacheEleccion, cambiarCacheEleccion } from "./cache-eleccion";
 import type { EleccionCache, VeredictoCache } from "../../electron/cache-pregunta";
@@ -144,7 +146,7 @@ const MARGEN_PAGINA = 400;
 // Los eventos de un líder nuevo llegan antes que su sid: se escucha desde el arranque.
 escuchar();
 
-type Pagina = { mensajes: Mensaje[]; desde: number; total: number; usage: Tokens | null; transcript: string | null; compactada?: boolean };
+type Pagina = { mensajes: Mensaje[]; desde: number; total: number; usage: Tokens | null; transcript: string | null; compactada?: boolean; cacheDe?: CacheDe };
 
 /** Lo de la derecha de la fila de la caja (contexto, Parar, programar, micrófono, enviar). En angosto va suelto, en la misma fila que el resto: una sola fila con el enviar al final. */
 function Derecha({ plano, children }: { plano: boolean; children: ReactNode }) {
@@ -751,6 +753,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               usage: r.usage,
               transcript: r.transcript,
               compactada: r.compactada,
+              cacheDe: r.cacheDe,
             };
           });
           confirmar(sid, r.total, forzar, r.mensajes);
@@ -1228,6 +1231,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     if ((!t && !imagenes) || enviando || !puede) return;
     // «Cómo va» que se abrió sola al volver: ya cumplió.
     if (sid) cerrarEstado(sid, true);
+    // Mandar con el aviso a la vista es seguir igual: en este chat no vuelve a salir.
+    if (l && cambioQue) aceptarCambio(l.id);
     if (cambioCompacto.fase !== "compactando" && cambioCompacto.fase !== "reposo") dispatchCambio({ tipo: "reiniciar" });
     // Volver acá: lo que se escribe sigue desde ese mensaje.
     if (l && volver) {
@@ -1524,8 +1529,9 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   };
   const compactarYCambiar = () => {
     if (!l || !app || !soportaCompactar(l.modelo) || cambioCompacto.fase === "compactando") return;
-    const vigente = modeloDe(l.modelo) ?? l.modelo ?? MODELO_DEFAULT;
-    const effortVigente = effortDe(l.effort, vigente) ?? l.effort ?? "";
+    // El que tiene la caché: compactar con el nuevo sería releer todo dos veces.
+    const vigente = cacheEscrita?.modelo ?? modeloDe(l.modelo) ?? l.modelo ?? MODELO_DEFAULT;
+    const effortVigente = effortDe(cacheEscrita?.effort ?? l.effort, vigente) ?? l.effort ?? "";
     const destino = { modelo, effort };
     compactoBase.current = {
       fines: vivo.fines,
@@ -1533,7 +1539,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     };
     dispatchCambio({ tipo: "iniciar", destino });
     // Vuelve la selección al modelo vigente para mandar `/compact` con lo que corre ahora.
-    aplicarModelo(vigente, effortDe(l.effort, vigente) ?? undefined, false);
+    aplicarModelo(vigente, effortVigente || undefined, false);
     const idDestino = l.id;
     fuente.liderMandar(idDestino, { texto: "/compact", modelo: vigente, effort: effortVigente }).then(
       () => sidActual.current === idDestino && enviadoCompactar(idDestino),
@@ -1650,15 +1656,6 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   };
   // Abierto en otro lado se puede reintentar (cerrándolo allá); sin conversación o sin carpeta, no.
   const sinVuelta = noRetoma !== null && noRetoma !== "abierto";
-  const modeloAnterior = l ? modeloDe(l.modelo) : null;
-  const cambia =
-    !!l &&
-    !!modeloAnterior &&
-    puede &&
-    !ocupado &&
-    (l.cache_vence ?? 0) * 1000 > Date.now() &&
-    modelo !== modeloAnterior &&
-    cambioCompacto.fase === "reposo";
   const tokensAviso = useMemo(
     () =>
       tokensParaAviso({
@@ -1669,9 +1666,21 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       }),
     [pag?.usage, pag?.compactada, pag?.mensajes, vivoCtx.usage, compactosVivos],
   );
+  // Con qué quedó escrita la caché: el último pedido contestado, no `l.modelo` (con el proceso vivo, elegir otro modelo ya lo cambia ahí).
+  const cacheEscrita = useMemo<CacheDe | null>(() => {
+    if (!l) return null;
+    const ult = mensajes.findLast((m) => m.rol === "assistant" && m.modelo && m.modelo !== "<synthetic>" && !m.error)?.modelo ?? pag?.cacheDe?.modelo ?? l.modelo;
+    const id = modeloDe(ult);
+    return id ? { modelo: id, effort: pag?.cacheDe?.effort ?? null } : null;
+  }, [l, mensajes, pag?.cacheDe]);
+  const [, repintarCambio] = useReducer((n: number) => n + 1, 0);
+  const cambioQue =
+    l && puede && cambioCompacto.fase === "reposo" && familiaDe(modelo) === familiaDe(cacheEscrita?.modelo) && !cambioAceptado(l.id)
+      ? queCambia({ antes: cacheEscrita, modelo, effort, tokens: tokensAviso, vence: l.cache_vence, ahora: Date.now() / 1000 })
+      : null;
   const aviso = useMemo(
-    () => (cambia && l ? pintorAviso(l.cache_vence ?? 0, modelo, tokensAviso) : null),
-    [cambia, l, modelo, tokensAviso],
+    () => (cambioQue && l ? pintorAviso(l.cache_vence ?? 0, modelo, tokensAviso, cambioQue === "esfuerzo" ? "esfuerzo" : ocupado ? "ya" : "modelo") : null),
+    [cambioQue, l, modelo, tokensAviso, ocupado],
   );
   const opcionCache = useMemo(
     () =>
@@ -2214,24 +2223,37 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                 : tr("aviso.compactarVencido")}
             </span>
           </div>
-        ) : aviso && modeloAnterior ? (
-          <div className="caja-aviso" role="status">
+        ) : aviso && cacheEscrita && l ? (
+          <div className="caja-aviso" data-estado="cambio" role="status">
             <Reloj pintor={aviso} className="caja-aviso-t" />
             <span className="caja-aviso-acc">
               <button
                 type="button"
                 className="btn2 caja-aviso-b"
-                onClick={() => aplicarModelo(modeloAnterior)}
+                data-cambio-seguir
+                onClick={() => {
+                  aceptarCambio(l.id);
+                  repintarCambio();
+                  caja.current?.focus();
+                }}
+              >
+                <Check size={12} strokeWidth={2.2} aria-hidden="true" />
+                {tr("aviso.seguirIgual")}
+              </button>
+              <button
+                type="button"
+                className="btn2 caja-aviso-b"
+                data-cambio-volver
+                onClick={() => {
+                  aplicarModelo(cacheEscrita.modelo, cacheEscrita.effort ?? undefined);
+                  caja.current?.focus();
+                }}
               >
                 <Undo2 size={12} strokeWidth={2} aria-hidden="true" />
-                {tr("aviso.volver", { modelo: nombreCorto(modeloAnterior) })}
+                {cambioQue === "esfuerzo" ? tr("aviso.volverEsfuerzo", { nivel: cacheEscrita.effort ?? "" }) : tr("aviso.volver", { modelo: nombreCorto(cacheEscrita.modelo) })}
               </button>
-              {app && soportaCompactar(l?.modelo) ? (
-                <button
-                  type="button"
-                  className="btn2 caja-aviso-b"
-                  onClick={compactarYCambiar}
-                >
+              {app && !ocupado && cambioQue === "modelo" && soportaCompactar(cacheEscrita.modelo) ? (
+                <button type="button" className="btn2 caja-aviso-b" onClick={compactarYCambiar}>
                   <Minimize2 size={12} strokeWidth={2} aria-hidden="true" />
                   {tr("aviso.compactarYCambiar")}
                 </button>
@@ -2326,6 +2348,7 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
         ) : (
           <Fragment key={x.key}>
             <Marca k={x.key} />
+            {x.perdida ? <CachePerdida p={x.perdida} /> : null}
             {/* El líder de la app tiene su línea en HaceChat. El de terminal usa la del turno. */}
             <Turno t={x} vivo={!app && i === enCurso && !pasando} enCurso={i === enCurso} razon={razon} trabajoPrevio={trabajoPrevio.get(x.key)} fin={i === ultimoTurno && i > ultimoPedido && fin && fin.estado !== "error" ? { estado: fin.estado, dura: fin.dura } : undefined} />
             {app && i !== enCurso ? <PuntoDelTurno sid={sid} puntos={puntos} desde={x.desde} ocupado={ocupado} alVolver={alVolverPunto} /> : null}
@@ -2342,6 +2365,16 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
     </>
   );
 });
+
+/** «Releyó el chat, unos 128 mil tokens: pasó más de una hora»: por qué ese turno no encontró la caché. */
+function CachePerdida({ p }: { p: PerdidaCache }) {
+  return (
+    <div className="cache-perdida" data-motivo={p.motivo}>
+      <RefreshCw size={12} strokeWidth={2} aria-hidden="true" />
+      <span>{tr("cache.releyo", { k: Math.max(1, Math.round(p.tokens / 1000)), porque: tr(`cache.porque.${p.motivo}`, { modelo: p.modelo ? nombreCorto(p.modelo) : "" }) })}</span>
+    </div>
+  );
+}
 
 /** El punto de control del turno que empezó en `desde`, si lo hay y tocó algo (si no, no se ve nada). */
 function PuntoDelTurno({ sid, puntos, desde, ocupado, alVolver }: { sid: string; puntos: PuntoControl[]; desde: number | null; ocupado: boolean; alVolver: () => void }) {

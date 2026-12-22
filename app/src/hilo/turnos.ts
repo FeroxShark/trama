@@ -3,6 +3,7 @@
 // contestó (su último texto) y el trabajo de antes colapsado en "Trabajó X m".
 // Lo que no es del usuario ni del modelo (src/hilo/sistema-logica.ts) va aparte y corta
 // la tanda. Puro: lo prueba `tests/turnos.test.ts`.
+import type { PerdidaCache } from "../../electron/cache-perdida.ts";
 import type { Mensaje } from "../datos/contrato";
 import { agrupar, usosDe, type Uso } from "./herramientas.ts";
 import { sistemaDe, type Sistema } from "./sistema-logica.ts";
@@ -47,6 +48,8 @@ export type Item =
       punto?: Punto;
       /** Lo que este turno dejó en el tablero para la persona (`tablero agregar` que devolvió su id): el chat lo dice con una tarjeta debajo. Falta si no dejó nada. */
       dejados?: RefDejado[];
+      /** El turno no encontró la caché y releyó el chat, con el porqué (el primer pedido que la perdió). Falta si la aprovechó. */
+      perdida?: PerdidaCache;
     };
 
 /**
@@ -177,12 +180,18 @@ export function turnos(mensajes: Mensaje[], transcript: string | null = null): I
       pensado: tanda.map((x) => x.pensado).filter(Boolean).join("\n\n") || null,
       pensamientos: tanda.map((x) => x.pensado?.trim() ?? "").filter(Boolean),
       ...dejadosDe(tanda),
+      ...perdidaDeTanda(tanda),
       ...(tanda[tanda.length - 1].uuid ? { punto: { uuid: tanda[tanda.length - 1].uuid!, n: tanda[tanda.length - 1].i + 1, antes: tanda[tanda.length - 1].i, ...(tanda[tanda.length - 1].previa ? { previa: true as const } : {}) } } : {}),
     });
     i = j;
   }
   return items;
 }
+
+const perdidaDeTanda = (tanda: Mensaje[]): { perdida?: PerdidaCache } => {
+  const perdida = tanda.find((x) => x.cachePerdida)?.cachePerdida;
+  return perdida ? { perdida } : {};
+};
 
 /** Lo que dejó una tanda de mensajes del líder en el tablero (sin repetir un id entre mensajes), listo para esparcir en el turno. */
 function dejadosDe(tanda: Mensaje[]): { dejados?: RefDejado[] } {
