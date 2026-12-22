@@ -1,6 +1,6 @@
 // Qué entorno le llega a un worker (idea 84). Hereda el de `pa` MENOS lo que tiene pinta de clave: `*_API_KEY`, `*_TOKEN`, `*SECRET*`,
-// `*PASSWORD*` y parecidos, los valores con forma de clave conocida aunque la variable se llame de otra forma, y `SSH_AUTH_SOCK` si el
-// proyecto no usa SSH.
+// `*PASSWORD*`, `*_KEY` y parecidos, los valores con forma de clave conocida aunque la variable se llame de otra forma, las URL con
+// contraseña y `SSH_AUTH_SOCK` si el proyecto no usa SSH.
 //
 // Por qué una lista de prohibidas y no una de permitidas: un worker corre las herramientas de cualquier proyecto (cargo, CUDA, Java, nix,
 // Wayland, proxies, D-Bus, `systemctl --user`, MSVC en Windows…) y cada una lee variables propias que nadie enumeró; una lista corta
@@ -16,16 +16,38 @@ import { spawnSync } from "node:child_process";
 import type { Env, Pa } from "./entorno.ts";
 import { registryPorSlug } from "./ramas.ts";
 
-/** Nombres que nunca se sacan: las de `pa`, Trama y su motor, y dos ajustes que parecen clave y no lo son. */
-const SIEMPRE = /^(PA|TRAMA|HILOS)_|^AGY_CLI_FORCE_FILE_TOKEN_STORAGE$/i;
+/** Las de `pa`, Trama y su motor: pasan todas menos las que se llaman como una clave (`TRAMA_REPORTES_CLAVE`, `TRAMA_TOKEN`). */
+const PROPIA = /^(PA|TRAMA|HILOS)_/i;
+/** Un interruptor (`TRAMA_TOKEN=0`) o un valor vacío no es una clave. */
+const APAGADOR = /^(|0|1|true|false)$/i;
 /** `TOKENS` en plural es un número (CLAUDE_CODE_MAX_OUTPUT_TOKENS): sólo cuenta el singular al final. */
 const NOMBRE_CLAVE =
-  /SECRET|PASSWORD|PASSWD|PASSPHRASE|CREDENTIALS?$|API_?KEY|(ACCESS|PRIVATE|ENCRYPTION|SIGNING|MASTER|AUTH|DEPLOY|SERVICE_ROLE)_?KEY(_ID)?$|(^|[^A-Z])TOKEN$|AUTH_?TOKEN$|(^|_)(PAT|PASS)$/i;
-/** Claves conocidas por su forma: Anthropic/OpenAI, GitHub, GitLab, Slack, AWS, Google, npm, Hugging Face y una clave privada entera. */
+  /SECRET|PASSWORD|PASSWD|PASSPHRASE|CREDENTIALS?$|API_?KEY|(ACCESS|PRIVATE|ENCRYPTION|SIGNING|MASTER|AUTH|DEPLOY|SERVICE_ROLE)_?KEY(_ID)?$|(^|[^A-Z])TOKEN$|AUTH_?TOKEN$|(^|_)(PAT|PASS|CLAVE)$/i;
+/** Cualquier otro nombre que termine en `_KEY` (`STRIPE_KEY`), salvo los que no guardan un secreto y un build puede necesitar: los públicos
+ * (también los que un bundler mete en la página: `VITE_*`, `NEXT_PUBLIC_*`…), los de caché u orden y la huella de GPG. */
+const TERMINA_KEY = /_KEY$/i;
+const KEY_LIBRE = /(^|_)(PUBLIC|PUBLISHABLE)(_|$)|^(VITE|REACT_APP|GATSBY)_|(^|_)(CACHE|SORT|PARTITION|PRIMARY|FOREIGN|HOT|COMPOSE|MODIFIER|GPG)_KEY$/i;
+/** `SSL_KEY=/etc/ssl/x.pem`, `C:/claves/x.pem`: el valor es dónde está, no la clave. */
+const ES_RUTA = /^(~|\.{1,2})?\/[\w. @-]+(\/[\w. @-]+)+$|^[A-Za-z]:[\\/][^*?"<>|]+$/;
+/** Claves conocidas por su forma: Anthropic/OpenAI, Stripe, GitHub, GitLab, Slack, AWS, Google, npm, Hugging Face y una clave privada entera. */
 const VALOR_CLAVE =
-  /^(sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[A-Za-z0-9_-]{18,}|xox[abeoprs]-[A-Za-z0-9-]{10,}|(AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|npm_[A-Za-z0-9]{30,}|hf_[A-Za-z0-9]{30,})$|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
+  /^(sk-[A-Za-z0-9_-]{20,}|[sr]k_(?:live|test)_[A-Za-z0-9]{10,}|whsec_[A-Za-z0-9+/=]{16,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[A-Za-z0-9_-]{18,}|xox[abeoprs]-[A-Za-z0-9-]{10,}|(AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{30,}|npm_[A-Za-z0-9]{30,}|hf_[A-Za-z0-9]{30,})$|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 
-export const pareceClave = (nombre: string, valor = ""): boolean => !SIEMPRE.test(nombre) && (NOMBRE_CLAVE.test(nombre) || VALOR_CLAVE.test(valor.trim()));
+/** Una URL con contraseña (`postgres://ana:clave@host/base`, `redis://:clave@host`), esté donde esté en el valor. */
+const URL_CON_CLAVE = /[a-z][a-z0-9+.-]*:\/\/[^\s/?#@:]*:[^\s/?#@]+@/i;
+/** `HTTPS_PROXY`, `npm_config_proxy`, `GOPROXY`: sin el proxy no hay red ni build, así que pasan con su contraseña. */
+const ES_PROXY = /PROXY$/i;
+
+export function pareceClave(nombre: string, valor = ""): boolean {
+  const v = valor.trim();
+  if (VALOR_CLAVE.test(v)) return true;
+  if (PROPIA.test(nombre)) return NOMBRE_CLAVE.test(nombre) && !APAGADOR.test(v);
+  if (NOMBRE_CLAVE.test(nombre)) return true;
+  if (TERMINA_KEY.test(nombre) && !KEY_LIBRE.test(nombre) && !APAGADOR.test(v) && !ES_RUTA.test(v)) return true;
+  return URL_CON_CLAVE.test(v) && !ES_PROXY.test(nombre);
+}
+
+const GIT_CONFIG_PAR = /^GIT_CONFIG_(KEY|VALUE)_\d+$/;
 
 export interface OpcionesEntornoWorker {
   /** Nombres (o `PREFIJO_*`) que el proyecto o la corrida dejan pasar igual. */
@@ -52,6 +74,9 @@ export function entornoWorker(env: Env, o: OpcionesEntornoWorker = {}): { env: E
     if (pasa) r[k] = v;
     else sacadas.push(k);
   }
+  // git lee GIT_CONFIG_COUNT pares y, si falta uno, no corre ningún comando: si cae uno, caen todos
+  if (sacadas.some((k) => GIT_CONFIG_PAR.test(k)))
+    for (const k of Object.keys(r)) if (GIT_CONFIG_PAR.test(k) || k === "GIT_CONFIG_COUNT") delete r[k], sacadas.push(k);
   return { env: r, sacadas: sacadas.sort() };
 }
 
@@ -94,6 +119,7 @@ export function entornoDeCorrida(pa: Pa, c: { slug: string; ruta: string; motor?
 /** La línea para el jefe cuando algo quedó afuera (sólo nombres), o "". */
 export function avisoSacadas(sacadas: string[], slug: string): string {
   const s = sacadas.filter((x) => x.toUpperCase() !== "SSH_AUTH_SOCK" && x.toUpperCase() !== "ANTHROPIC_API_KEY");
-  if (!s.length) return "";
-  return `pa: el worker de '${slug}' no recibe ${s.length === 1 ? "una variable" : `${s.length} variables`} con pinta de clave: ${s.join(", ")}. Si el proyecto la necesita: env_worker en su entrada del registry, o PA_ENV_WORKER=<nombre>.\n`;
+  const ssh = !sacadas.some((x) => x.toUpperCase() === "SSH_AUTH_SOCK") ? "" : `pa: el worker de '${slug}' va sin SSH_AUTH_SOCK: el git del proyecto no usa SSH. Si despliega por ssh con el agente: env_worker en su entrada del registry, o PA_ENV_WORKER=SSH_AUTH_SOCK.\n`;
+  if (!s.length) return ssh;
+  return `${ssh}pa: el worker de '${slug}' no recibe ${s.length === 1 ? "una variable" : `${s.length} variables`} con pinta de clave: ${s.join(", ")}. Si el proyecto la necesita: env_worker en su entrada del registry, o PA_ENV_WORKER=<nombre>.\n`;
 }

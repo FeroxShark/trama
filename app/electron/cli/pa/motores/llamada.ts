@@ -118,6 +118,14 @@ export function conShims(env: Env, plat: Plataforma): Env {
   return r;
 }
 
+/** La key que `armarLlamada` le pone a este modelo (sale del entorno de `pa` o de claves.env), o "" si no usa ninguna. */
+export function claveDeModelo(motor: Motor | undefined, modelo: string): "" | "NVIDIA_API_KEY" | "OPENCODE_API_KEY" | "DEEPSEEK_API_KEY" {
+  if (motor !== "dsh") return "";
+  if (esOpencode(modelo)) return esNvidia(modelo) ? "NVIDIA_API_KEY" : "";
+  const prov = dshProveedor(modelo);
+  return prov === "opencode" ? "OPENCODE_API_KEY" : prov === "deepseek" ? "DEEPSEEK_API_KEY" : "";
+}
+
 /** Arma la llamada de agy, codex o dsh/opencode. */
 export function armarLlamada(d: DatosLlamada): Llamada {
   const plat = d.plat ?? plataformaActual();
@@ -231,19 +239,16 @@ export function armarLlamada(d: DatosLlamada): Llamada {
   const tarea = path.join(d.dir, `${d.ts}.dsh-tarea`);
   args.push("--tarea-archivo", tarea);
   let env = conShims({ ...base, ...exporta, ...baseDe(d.ts) }, plat);
+  const k = claveDeModelo(d.motor, d.modelo);
+  const clave = k ? dshClave(k, d.env, plat) : "";
   if (oc) {
     // opencode usa el login de la persona (su HOME/XDG): ninguna key de pa viaja. Una cuenta agregada va sólo en este proceso.
     env = conCuenta({ ...(d.web === false ? sinWebOpencode(env) : env), HILOS_OPENCODE: opencodeBin(d.env, plat) }, d.cuenta);
     // NVIDIA NIM: la key de claves.env viaja sólo a este proceso (opencode la toma de NVIDIA_API_KEY); nunca se imprime.
-    if (esNvidia(d.modelo)) {
-      const kn = dshClave("NVIDIA_API_KEY", d.env, plat);
-      if (kn) env.NVIDIA_API_KEY = kn;
-    }
+    if (clave) env[k] = clave;
   } else {
     env = { ...env, HILOS_DSH: dshBin(d.env, plat) };
-    const k = prov === "opencode" ? "OPENCODE_API_KEY" : prov === "deepseek" ? "DEEPSEEK_API_KEY" : "";
-    const v = k ? dshClave(k, d.env, plat) : "";
-    if (v) env[k] = v;
+    if (clave) env[k] = clave;
   }
   return {
     cmd: "node",

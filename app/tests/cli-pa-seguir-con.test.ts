@@ -313,3 +313,49 @@ test("--seguir sobre una corrida de Codex (o Gemini, DeepSeek, OpenCode) sin -m:
     assert.match(r.e, new RegExp(`--seguir-con ${m.replace(/[.:]/g, "\\$&")} --id ${ID}`));
   }
 });
+
+testPosix("--web y la skill nombrada: quedan en el .hilo y un --seguir que no las repite las hereda; sin --web, el que escribe va sin búsqueda", async () => {
+  const s = sandbox();
+  const aux = path.join(s.raiz, "aux");
+  mkdirSync(aux, { recursive: true });
+  mkdirSync(path.join(s.raiz, "shim"), { recursive: true });
+  const facturas = path.join(s.env.HOME!, ".claude", "skills", "facturas");
+  mkdirSync(facturas, { recursive: true });
+  writeFileSync(path.join(facturas, "SKILL.md"), "---\nname: facturas\ndescription: Armar facturas\n---\n");
+  const log = path.join(s.raiz, "claude-argv.jsonl");
+  writeFileSync(path.join(aux, "guion.json"), JSON.stringify([{ json: { type: "result", subtype: "success", is_error: false, result: "RESULTADO: listo.\nVERIFICACION: ninguna\nDECISION: nada\nSIGUE: nada", session_id: "@SID@", num_turns: 3, duration_ms: 1000, total_cost_usd: 0.1 } }]));
+  const shim = path.join(s.raiz, "shim", "claude");
+  writeFileSync(shim, `#!/bin/sh\nGUION_DIR='${aux}' GUION_PROY='${s.proyecto}' exec "${process.execPath}" "${GUION}" "$@"\n`);
+  chmodSync(shim, 0o755);
+  const env: Env = { ...s.env, PATH: `${path.join(s.raiz, "shim")}${path.delimiter}${s.env.PATH ?? ""}`, TRAMA_FALSO_LOG: log, PA_RAM_MIN_MB: "0" };
+  const BRIEF = "Objetivo: arreglar a.ts\nArchivos: a.ts\nListo cuando: pasa el test\nCómo verificar: npm test\nNo tocar: b.ts";
+  const dir = path.join(s.estado, "demo");
+  const ids = () => readdirSync(dir).filter((f) => f.endsWith(".corrida")).map((f) => f.replace(/\.corrida$/, ""));
+  const correr = async (n: number, ...a: string[]) => {
+    const antes = existsSync(dir) ? ids() : [];
+    const io = captura();
+    assert.equal(await main(["demo", "--sin-jefe", "-m", "claude-sonnet-5-5", ...a], { ...env, PA_TS: `20261101-13000${n}-${n}` }, io, { ...depsReales, reparto: () => repartoFalso() }), 0, io.e);
+    const id = ids().find((i) => !antes.includes(i))!;
+    const { args } = JSON.parse(readFileSync(log, "utf8").trim().split("\n").at(-1)!) as { args: string[] };
+    return { id, args, hilo: readFileSync(path.join(dir, `${id}.hilo`), "utf8"), apagadas: args[args.indexOf("--disallowedTools") + 1]!.split(",") };
+  };
+  const sin = await correr(1, BRIEF);
+  assert.ok(sin.apagadas.includes("WebSearch"));
+  assert.doesNotMatch(sin.hilo, /^(web|skills)=/m);
+
+  const uno = await correr(2, "--web", `${BRIEF}\nUsá la skill facturas.`);
+  assert.ok(!uno.apagadas.includes("WebSearch") && !uno.apagadas.includes("WebFetch"));
+  assert.match(uno.hilo, /^web=1$/m);
+  assert.match(uno.hilo, /^skills=facturas$/m);
+  const rt = /^ruta_trabajo=(.*)$/m.exec(readFileSync(path.join(dir, `${uno.id}.corrida`), "utf8"))![1]!;
+  const sid = readFileSync(path.join(dir, `${uno.id}.sid`), "utf8").trim();
+  mkdirSync(path.join(s.proj, escapar(rt)), { recursive: true });
+  writeFileSync(path.join(s.proj, escapar(rt), `${sid}.jsonl`), `${TRANSCRIPT}\n`);
+
+  const dos = await correr(3, "--seguir", "--id", uno.id, "Cerrá lo que falta.");
+  assert.ok(dos.args.includes("--resume"), "retoma la sesión");
+  assert.ok(!dos.apagadas.includes("WebSearch"), "hereda la web");
+  assert.match(dos.hilo, /^web=1$/m);
+  assert.ok(!dos.args.includes("--disable-slash-commands"), "hereda la skill");
+  assert.match(dos.hilo, /^skills=facturas$/m);
+});

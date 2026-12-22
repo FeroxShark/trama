@@ -18,6 +18,7 @@ import { llamadasEnDisco, type Llamadas } from "./llamada-unica.ts";
 import { ENV_ID_RESERVADO, ID_RECLAMADO, workersRemotosActivos } from "./pa/async.ts";
 import { idCorrida } from "./pa/corridas.ts";
 import { jefeCampo } from "./pa/entorno.ts";
+import { VAR_CORRIDA } from "./pa/procesos-corrida.ts";
 
 type Env = Record<string, string | undefined>;
 type J = Record<string, unknown>;
@@ -339,6 +340,7 @@ export const HERRAMIENTAS = [
 
 /** Campos de lanzar_worker que una máquina remota no lleva (el encargo remoto sólo tiene tarea, modelo, effort y seguir). */
 const SOLO_LOCAL = ["preset", "advisor", "tipo"] as const;
+const SOLO_LOCAL_SI = ["mcp", "web"] as const;
 const MAQUINA = /^[A-Za-z0-9._-]{1,60}$/;
 const REMOTOS_ON = (env: Env) => workersRemotosActivos(env);
 const APAGADO = "las otras máquinas están apagadas: falta encender workers en otra máquina (TRAMA_WORKERS_REMOTOS=1 o `activada: true` en ~/.config/trama/workers-remotos.json); sin `maquina` todo corre aquí";
@@ -478,8 +480,8 @@ export function idLider(env: Env, home = homeDe(env)): string {
 async function lanzarEnMaquina(a: J, maquina: string, d: Deps, env: Env, cancelada: () => boolean): Promise<string> {
   if (!REMOTOS_ON(env)) falla(APAGADO);
   if (!MAQUINA.test(maquina)) falla(`maquina inválida: ${corto(maquina, 40)}`);
-  const usados = SOLO_LOCAL.filter((k) => texto(a[k]));
-  if (usados.length || a.mcp === true) falla(`con maquina no van ${[...usados, ...(a.mcp === true ? ["mcp"] : [])].join(", ")}: sólo tarea, modelo, effort e id`);
+  const usados = [...SOLO_LOCAL.filter((k) => texto(a[k])), ...SOLO_LOCAL_SI.filter((k) => a[k] === true)];
+  if (usados.length) falla(`con maquina no van ${usados.join(", ")}: sólo tarea, modelo, effort e id${a.web === true ? " (para que busque en internet, nombrá la dirección web en la tarea)" : ""}`);
   const sid = idLider(env);
   if (!SID.test(sid)) falla("falta el líder: no hay id de sesión de este líder (ni PA_JEFE_ID ni la sesión de Claude de arriba)");
   const proyecto = texto(a.proyecto);
@@ -513,7 +515,9 @@ export function textoEncargo(e: J): string {
   return `en ${String(e.maquina)} · ${String(e.proyecto ?? "")} · id ${corrida} · ${String(e.estado)}`;
 }
 
-/** El rótulo de origen de todo lo que un agente le escribe a un líder. */
+/** ¿Quien llama es un worker de pa? Por su entorno o, en Linux, por el del proceso de arriba. */
+const esWorker = (env: Env, d: Deps): boolean => Boolean(texto(env.PA_WORKER) || d.ancestroWorker?.());
+
 /** Un worker de pa sólo le escribe al líder que lo lanzó (PA_JEFE_ID / PA_JEFE); a otro chat, nunca: se lo pide a su líder. */
 function soloASuLider(sid: string, lider: string, env: Env, d: Deps): void {
   const id = texto(env.PA_JEFE_ID) || d.varDeWorker?.("PA_JEFE_ID") || "";
@@ -522,7 +526,19 @@ function soloASuLider(sid: string, lider: string, env: Env, d: Deps): void {
   if (!suyo) falla(`un worker de pa sólo le escribe a su propio líder${nombre || id ? ` (${nombre || id})` : ""}: lo que tenga que saber otro chat, ponelo en tu resultado`);
 }
 
-const conRotulo = (cuerpo: string, env: Env) => `Mensaje de ${texto(env.PA_JEFE) || texto(env.TRAMA_MCP_DE) || "otro agente"} (por el MCP de Trama):\n\n${cuerpo}`;
+/** Quién firma: en un worker `PA_JEFE` es su líder, no él, así que firma con su proyecto y su corrida. */
+function firma(env: Env, d: Deps): string {
+  // con `PA_JEFE` propio y sin `PA_WORKER` es un líder: sólo si no hay ninguno de los dos se mira el proceso de arriba (codex)
+  const deLider = texto(env.PA_WORKER) ? "" : texto(env.PA_JEFE);
+  if (deLider || !esWorker(env, d)) return deLider || texto(env.TRAMA_MCP_DE) || "otro agente";
+  const dato = (k: string) => texto(env[k]) || d.varDeWorker?.(k) || "";
+  const proyecto = dato("PA_PROYECTO");
+  const corrida = dato(VAR_CORRIDA);
+  return `un worker de pa${proyecto ? ` en ${proyecto}` : ""}${corrida ? `, corrida ${corrida}` : ""}`;
+}
+
+/** El rótulo de origen de todo lo que un agente le escribe a un líder. */
+const conRotulo = (cuerpo: string, env: Env, d: Deps) => `Mensaje de ${firma(env, d)} (por el MCP de Trama):\n\n${cuerpo}`;
 
 type Unica = { clave: string; repetida: boolean; cerrar(): void };
 
@@ -631,7 +647,7 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     return JSON.stringify(await d.motor("lider:leerAgente", [{ lider, ...(a.n === undefined ? {} : { n: a.n }) }]));
   }
   if (nombre === "abrir_lider") {
-    if (texto(env.PA_WORKER) || d.ancestroWorker?.()) falla("un worker de pa no puede abrir líderes: pedilo en tu resultado y que lo decida el líder");
+    if (esWorker(env, d)) falla("un worker de pa no puede abrir líderes: pedilo en tu resultado y que lo decida el líder");
     if (a.modo !== undefined || a.permisos !== undefined) falla("los permisos no se eligen: el líder nace en modo auto, nunca en bypass");
     const proyecto = texto(a.proyecto);
     const modelo = texto(a.modelo);
@@ -640,7 +656,7 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     if (!mensaje) falla("falta el mensaje");
     const effort = texto(a.effort);
     const titulo = texto(a.nombre);
-    const pedido = { proyecto, modelo, mensaje: conRotulo(mensaje, env), ...(effort ? { effort } : {}), ...(titulo ? { nombre: titulo } : {}) };
+    const pedido = { proyecto, modelo, mensaje: conRotulo(mensaje, env, d), ...(effort ? { effort } : {}), ...(titulo ? { nombre: titulo } : {}) };
     const u = unaVez(nombre, pedido, d, env, () => randomUUID());
     const r = (await crearEnMotor(d, u, "lider:abrirAgente", { ...pedido, clave: u.clave }, {
       corte: `el líder puede haber quedado abierto (pedido ${u.clave}): miralo con listar_lideres`,
@@ -651,13 +667,13 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
   }
   if (nombre === "mandar_mensaje") {
     const sid = texto(a.sid);
-    if (texto(env.PA_WORKER) || d.ancestroWorker?.()) soloASuLider(sid, texto(a.lider), env, d);
+    if (esWorker(env, d)) soloASuLider(sid, texto(a.lider), env, d);
     const cuerpo = typeof a.texto === "string" ? a.texto.trim() : "";
     const lider = texto(a.lider);
     if (sid && lider) falla("va `sid` o `lider`, no los dos");
     if (!lider && !SID.test(sid)) falla("sid inválido: tiene que ser el id de sesión de un líder (para usar su nombre, pasalo en `lider`)");
     if (!cuerpo) falla("falta el texto");
-    const pedido = { ...(lider ? { lider } : { sid }), texto: conRotulo(cuerpo, env) };
+    const pedido = { ...(lider ? { lider } : { sid }), texto: conRotulo(cuerpo, env, d) };
     const u = unaVez(nombre, pedido, d, env, () => randomUUID());
     const r = (await crearEnMotor(d, u, "lider:encolarAgente", { ...pedido, clave: u.clave }, {
       corte: `el mensaje puede haber quedado en la cola de ${lider || sid} (pedido ${u.clave})`,
@@ -666,7 +682,7 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     return `encolado para ${typeof r?.nombre === "string" && r.nombre ? r.nombre : lider || sid}: le llega cuando pueda recibirlo`;
   }
   if (nombre === "contestar_pregunta") {
-    if (texto(env.PA_WORKER) || d.ancestroWorker?.()) falla("un worker de pa no contesta las preguntas de un chat: lo hace el líder que preguntó");
+    if (esWorker(env, d)) falla("un worker de pa no contesta las preguntas de un chat: lo hace el líder que preguntó");
     const sid = idLider(env) || texto(a.chat);
     if (!SID.test(sid)) falla("falta el chat: pasá en `chat` el que dice la nota");
     const respuestas = (Array.isArray(a.respuestas) ? a.respuestas : []).filter((r): r is J => !!r && typeof r === "object");
@@ -676,7 +692,7 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     return r.some((x) => x.ok) ? dicho : falla(dicho);
   }
   if (nombre === "pedir_sudo") {
-    if (texto(env.PA_WORKER) || d.ancestroWorker?.()) falla("un worker de pa no puede pedir sudo");
+    if (esWorker(env, d)) falla("un worker de pa no puede pedir sudo");
     const sid = idLider(env);
     if (!SID.test(sid)) falla("falta el líder: no hay id de sesión de este líder (ni PA_JEFE_ID ni la sesión de Claude de arriba)");
     const comando = typeof a.comando === "string" ? a.comando.trim() : "";

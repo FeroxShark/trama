@@ -18,7 +18,7 @@ import { leerApagadosTrama } from "../../apagados.ts";
 import { apagadasPorPreset, type PresetSkills } from "../../presets-tipos.ts";
 import { configTrama, homeDe } from "../../rutas.ts";
 import { salir, type Env, type Pa } from "./entorno.ts";
-import { entornoBase, mapaDe, presetDe, promptDe, usaSkills, type Corrida, type Lanzamiento, type OpcionesLanzar } from "./lanzar.ts";
+import { configClaudeDe, entornoBase, mapaDe, presetDe, promptDe, usaSkills, usaSkillsPorTipo, type Corrida, type Lanzamiento, type OpcionesLanzar } from "./lanzar.ts";
 import { chequeoAgy, chequeoCodex, chequeoDsh, dshBin, dshCorrer, localEstado, type Local } from "./motores/chequeo.ts";
 import { armarLlamada, conCuenta, type EntornoCuenta, type Llamada } from "./motores/llamada.ts";
 import { esOpencode, Modelos } from "./modelos.ts";
@@ -27,6 +27,7 @@ import type { Llamada as LlamadaPa, Motores } from "./politica.ts";
 import { bajarPrioridad, conBajaPrioridad } from "./prioridad.ts";
 import { escribirAgyJson, escribirCodexJson, latir, pasosDeCodex } from "./motores/salida.ts";
 import { type MotorSkills, sincronizarSkills, sincronizarSkillsParaMotor, skillsClaude } from "./skills-motores.ts";
+import { skillsPedidas } from "./skills-worker.ts";
 import { registrarParaMotor, scriptMcpTrama } from "../../mcp-trama-registro.ts";
 
 /** Los motores que corren por acá (ollama es el claude de siempre contra el servidor local; ver lanzar.ts). */
@@ -221,7 +222,9 @@ export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o
   if (motor === "agy" && c.preset && res) writeSync(fe, `pa: preset '${res.nombre}' no se aísla por proceso en agy (usa apagados.json global).\n`);
   if (motor && !aislar && usaSkills(c, pa)) {
     try {
-      for (const f of sincronizarSkillsParaMotor(motor, pa.env, pa.home, pa.plat).fallidas) aErr(ll.stderr, `pa: no pude enlazar la skill ${f.nombre} para ${motor}: ${f.error}\n`);
+      // sólo porque el pedido nombra una: se enlaza ésa y no todas (la carpeta del motor es global)
+      const solo = usaSkillsPorTipo(c, pa) ? undefined : skillsPedidas(configClaudeDe(pa, c), c);
+      for (const f of sincronizarSkillsParaMotor(motor, pa.env, pa.home, pa.plat, solo).fallidas) aErr(ll.stderr, `pa: no pude enlazar la skill ${f.nombre} para ${motor}: ${f.error}\n`);
     } catch (e) {
       aErr(ll.stderr, `pa: no pude sincronizar las skills para ${motor}: ${(e as Error).message}\n`);
     }

@@ -250,6 +250,15 @@ test("lanzar_worker: preset y advisor llegan a pa; un advisor fuera de la lista 
   assert.match(malo.result.content[0].text, /advisor inválido/);
 });
 
+test("lanzar_worker: web y mcp llegan a pa sólo con true", async () => {
+  const llamadas: string[][] = [];
+  const d = { pa: async (a: string[]) => (llamadas.push(a), { rc: 0, out: "ok", err: "" }), motor: async () => null };
+  const con = async (x: object) => (await atender({ id: 1, method: "tools/call", params: { name: "lanzar_worker", arguments: { proyecto: "demo", tarea: "t", ...x } } }, d, {}), llamadas.at(-1));
+  assert.deepEqual(await con({ web: true }), ["demo", "--async", "--web", "--", "t"]);
+  assert.deepEqual(await con({ web: true, mcp: true }), ["demo", "--async", "--mcp", "--web", "--", "t"]);
+  assert.deepEqual(await con({ web: "true" }), ["demo", "--async", "--", "t"]);
+});
+
 test("lanzar_worker: el proyecto puede ser el nombre del registry con espacios; rutas y comandos siguen fuera", async () => {
   const llamadas: string[][] = [];
   const d = { pa: async (a: string[]) => (llamadas.push(a), { rc: 0, out: "ok", err: "" }), motor: async () => null };
@@ -346,6 +355,12 @@ test("lanzar_worker con maquina: el encargo va al motor con el líder; con id si
 
   const rechazo = (await atender(llamada("lanzar_worker", { proyecto: "demo", tarea: "t", maquina: "pc", preset: "codigo" }), d, PRENDIDO)) as any;
   assert.equal(rechazo.result.isError, true, "con maquina sólo viajan tarea, modelo, effort e id");
+  for (const k of ["web", "mcp"]) {
+    const x = (await atender(llamada("lanzar_worker", { proyecto: "demo", tarea: "t", maquina: "pc", [k]: true }), d, PRENDIDO)) as any;
+    assert.equal(x.result.isError, true, k);
+    assert.match(x.result.content[0].text, new RegExp(`con maquina no van ${k}:`));
+  }
+  assert.equal(llamadas.length, 1, "lo rechazado no sale");
   const casaVacia = path.join(raiz, "casa-sin-sesion");
   mkdirSync(casaVacia, { recursive: true });
   const sinLider = (await atender(llamada("lanzar_worker", { proyecto: "demo", tarea: "t", maquina: "pc" }), d, { TRAMA_WORKERS_REMOTOS: "1", HOME: casaVacia })) as any;
@@ -487,7 +502,8 @@ test("abrir_lider: un worker de pa no puede, por su entorno o por el de un proce
   }
   assert.equal(ancestroWorker(30, proc), true);
   assert.equal(ancestroWorker(40, proc), false);
-  assert.match(bloqueCodex(S), /env_vars = \["PA_WORKER"\]/);
+  // En Windows no hay `/proc`: de quién es el worker le llega al MCP sólo por acá.
+  for (const v of ["PA_WORKER", "PA_JEFE", "PA_JEFE_ID", "PA_CORRIDA", "PA_PROYECTO"]) assert.match(bloqueCodex(S), new RegExp(`env_vars = \\[[^\\]]*"${v}"`));
 });
 
 test("pedir_sudo: un worker no puede, ni por su entorno ni por un proceso de arriba; no llama al motor", async () => {

@@ -8,6 +8,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSy
 import path from "node:path";
 import { leerApagadosTrama } from "../../apagados.ts";
 import { caminoDe, configTrama, type Plataforma } from "../../rutas.ts";
+import { PREFIJO_CLAUDEAI } from "../../skills-nombres.ts";
 import type { Env } from "./entorno.ts";
 
 /** Los motores que no cargan las skills de Claude por su cuenta (opencode, con un modelo `opencode:*` del dsh). */
@@ -67,9 +68,9 @@ const enlazar = (origen: string, ruta: string) => symlinkSync(origen, ruta, proc
 /**
  * Deja en `destino` un enlace por cada skill de `skills` que no esté en `apagadas` (por clave o por nombre, como el catálogo del panel)
  * y quita los enlaces hechos a `raices` que ya no corresponden. Si dos skills tienen el mismo nombre gana la primera (las de
- * `~/.claude/skills` van antes que las de los plugins). Lo que no es un enlace hecho a `raices` no se toca.
+ * `~/.claude/skills` van antes que las de los plugins). Lo que no es un enlace hecho a `raices` no se toca. `sinQuitar`: sólo suma.
  */
-export function sincronizarSkills(d: { destino: string; skills: SkillClaude[]; apagadas: readonly string[]; raices: readonly string[] }): ResultadoSync {
+export function sincronizarSkills(d: { destino: string; skills: SkillClaude[]; apagadas: readonly string[]; raices: readonly string[]; sinQuitar?: boolean }): ResultadoSync {
   const r: ResultadoSync = { creadas: [], actualizadas: [], quitadas: [], respetadas: [], fallidas: [] };
   const pendientes = new Map<string, SkillClaude>();
   for (const s of d.skills) {
@@ -84,6 +85,7 @@ export function sincronizarSkills(d: { destino: string; skills: SkillClaude[]; a
       if (!dentroDe(apunta, d.raices)) continue;
       const s = pendientes.get(nombre);
       if (!s) {
+        if (d.sinQuitar) continue;
         quitarEnlace(ruta);
         r.quitadas.push(nombre);
         continue;
@@ -156,10 +158,20 @@ export function skillsClaude(claude: string): { skills: SkillClaude[]; raices: s
   return { skills, raices };
 }
 
-/** Sincroniza las skills de Claude en la carpeta del motor (con el apagado de Trama de `configTrama`). */
-export function sincronizarSkillsParaMotor(motor: MotorSkills, env: Env, home: string, plat: Plataforma): ResultadoSync {
+/** Las de `skills` que pide `clave` (`nombre` o `plugin:nombre`): la de esa clave o, si el plugin figura con otro nombre, la de un plugin que se llame igual. */
+function pedida(skills: SkillClaude[], clave: string): SkillClaude | undefined {
+  const nombre = clave.slice(clave.lastIndexOf(":") + 1);
+  return skills.find((s) => s.clave === clave) ?? (clave === nombre || clave.startsWith(PREFIJO_CLAUDEAI) ? undefined : skills.find((s) => s.clave !== s.nombre && s.nombre === nombre));
+}
+
+/**
+ * Sincroniza las skills de Claude en la carpeta del motor (con el apagado de Trama de `configTrama`). Con `solo` (las que nombró el
+ * pedido) enlaza nada más que ésas y no quita ninguna: la carpeta es de todas las corridas. Una que no esté instalada no enlaza nada.
+ */
+export function sincronizarSkillsParaMotor(motor: MotorSkills, env: Env, home: string, plat: Plataforma, solo?: readonly string[]): ResultadoSync {
   const j = caminoDe(plat);
   const claude = env.CLAUDE_CONFIG_DIR || j.join(home, ".claude");
   const { skills, raices } = skillsClaude(claude);
-  return sincronizarSkills({ destino: carpetaSkillsDe(motor, env, home, plat), skills, apagadas: leerApagadosTrama(configTrama(env, home, plat)).skills, raices });
+  const elegidas = solo?.map((c) => pedida(skills, c)).filter((s) => s !== undefined) ?? skills;
+  return sincronizarSkills({ destino: carpetaSkillsDe(motor, env, home, plat), skills: elegidas, apagadas: leerApagadosTrama(configTrama(env, home, plat)).skills, raices, sinQuitar: solo !== undefined });
 }

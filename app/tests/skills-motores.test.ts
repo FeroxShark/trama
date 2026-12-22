@@ -111,6 +111,19 @@ test("la skill de un plugin va con clave plugin:skill y se apaga con esa clave",
   assert.deepEqual(readdirSync(carpetaSkillsDe("codex", c.env, c.home, "linux")).sort(), ["alfa", "beta"]);
 });
 
+test("con `solo`: enlaza nada más que las nombradas, no quita las que ya estaban y respeta lo apagado", () => {
+  const c = casa();
+  const destino = carpetaSkillsDe("codex", c.env, c.home, "linux");
+  const con = (solo: string[]) => sincronizarSkillsParaMotor("codex", c.env, c.home, "linux", solo);
+  assert.deepEqual(con(["code-review", "anthropic-skills:pulido"]).creadas, [], "una incluida en Claude Code o de claude.ai no enlaza nada");
+  assert.deepEqual(con(["beta"]).creadas, ["beta"]);
+  assert.deepEqual(con(["ejemplo:pulido"]).creadas, ["pulido"]);
+  assert.deepEqual(sincronizarSkillsParaMotor("agy", c.env, c.home, "linux", ["Otro Nombre:pulido"]).creadas, ["pulido"], "el plugin se llama distinto en su manifiesto");
+  assert.deepEqual(readdirSync(destino).sort(), ["beta", "pulido"]);
+  fijarApagadoTrama("skills", "alfa", true, c.dir);
+  assert.deepEqual(con(["alfa"]).creadas, []);
+});
+
 test("las rutas de cada motor: agy en ~/.gemini/config, codex en $CODEX_HOME o ~/.codex, opencode en su config", () => {
   assert.equal(carpetaSkillsDe("agy", {}, "/h/ana", "linux"), "/h/ana/.gemini/config/skills");
   assert.equal(carpetaSkillsDe("codex", {}, "/h/ana", "linux"), "/h/ana/.codex/skills");

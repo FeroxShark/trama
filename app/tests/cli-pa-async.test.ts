@@ -36,6 +36,14 @@ test("argsHijo: el orden del bash, --max-turns siempre y la tarea después de --
   );
 });
 
+test("argsHijo: --web viaja al hijo y el hijo lo entiende; sin pedirlo no va", () => {
+  const con = argsHijo({ proyecto: "demo", modelo: "m", tarea: "t", mcp: true, web: true });
+  assert.deepEqual(con, ["demo", "-m", "m", "--mcp", "--web", "--max-turns", "0", "--", "t"]);
+  const leer = (a: string[]) => parsearOpciones(a.slice(1), opcionesIniciales("demo", {}, "max"), { env: {}, io: { out: () => {}, err: () => {} }, dueno: "", anotar: () => {} }).web;
+  assert.equal(leer(con), true);
+  assert.equal(leer(argsHijo({ proyecto: "demo", modelo: "m", tarea: "t" })), false);
+});
+
 test("argsHijo: un tope que era default del padre no viaja (el hijo lo calcula con el tipo heredado); uno pedido, incluido 0, sí (B087)", () => {
   const sinTope = argsHijo({ proyecto: "demo", modelo: "m", tarea: "t", maxTurns: "50", maxTurnsDefault: true, retomaDe: "20261101-100000-1" });
   assert.equal(sinTope.includes("--max-turns"), false);

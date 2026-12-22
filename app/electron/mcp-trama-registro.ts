@@ -98,11 +98,17 @@ export function registrarEnOpencode(carpeta: string, s: ServidorTrama): Registro
 /** Un string básico de TOML (el de JSON lo es: comillas dobles con `\\`, `\"` y `\uXXXX`). */
 const toml = (s: string) => JSON.stringify(s);
 
+/**
+ * Lo que codex le deja ver al MCP de Trama (a un MCP no le pasa su entorno): si es un worker, quién es su líder y de qué corrida se trata.
+ * En Windows es la única vía: ahí no se puede leer el entorno del proceso de arriba.
+ */
+const VARS_CODEX = ["PA_WORKER", "PA_JEFE", "PA_JEFE_ID", "PA_CORRIDA", "PA_PROYECTO"];
+
 /** El bloque `[mcp_servers.trama]` de codex. */
 export function bloqueCodex(s: ServidorTrama, previo = ""): string {
   const apagado = /^\s*enabled\s*=\s*false\s*$/m.test(previo);
   const env = s.env ? `env = { ${Object.entries(s.env).map(([k, v]) => `${toml(k)} = ${toml(v)}`).join(", ")} }\n` : "";
-  return `[mcp_servers.${NOMBRE_MCP_TRAMA}]\ncommand = ${toml(s.comando)}\nargs = [${s.args.map(toml).join(", ")}]\n${env}env_vars = ["PA_WORKER"]\n${apagado ? "enabled = false\n" : ""}`;
+  return `[mcp_servers.${NOMBRE_MCP_TRAMA}]\ncommand = ${toml(s.comando)}\nargs = [${s.args.map(toml).join(", ")}]\n${env}env_vars = [${VARS_CODEX.map(toml).join(", ")}]\n${apagado ? "enabled = false\n" : ""}`;
 }
 
 /** codex: reemplaza (o agrega al final) la tabla `[mcp_servers.trama]` de `config.toml`; el resto del archivo queda igual. */

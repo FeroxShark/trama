@@ -59,7 +59,7 @@ import { VAR_CORRIDA, avisoBajados, avisoQuedaron, bajarDeCorrida, procesosDeCor
 import { deltaSucios, limpiarBuild } from "./sucios.ts";
 import { commitearCambiosDelWorker, podarRamaVaciaDeCorrida } from "./worktrees.ts";
 import { codexAgotadoHasta, codexResetDicho } from "./cupo-codex.ts";
-import { contratoBase, entornoOllama } from "./motores/llamada.ts";
+import { contratoBase, entornoOllama, claveDeModelo } from "./motores/llamada.ts";
 import { arreglarJsonOllama } from "./motores/salida.ts";
 import { avisoSacadas, entornoDeCorrida } from "./entorno-worker.ts";
 import { bajarPrioridad, conBajaPrioridad } from "./prioridad.ts";
@@ -401,6 +401,9 @@ export function settingsWorker(
     },
   };
   if (deny.length) s.permissions = { deny };
+  // Los comandos embebidos de una skill (!`…`) los corre Claude Code al cargarla, sin pasar por ningún hook: el candado de sólo lectura no
+  // los ve. En un lector no corren.
+  if (o.leer) s.disableSkillShellExecution = true;
   // El apagado global de Trama (apagados.ts): skills, MCP, herramientas y memoria que ningún worker carga. Ilegible o sin archivo: nada.
   try {
     const f = path.join(configTrama(pa.env, pa.home, pa.plat), "apagados-claude.json");
@@ -546,8 +549,8 @@ export const avisoWorktree = (c: Pick<Corrida, "rama" | "rutaTrabajo">): string 
   `Estás en la rama ${c.rama} de un worktree propio (${c.rutaTrabajo}), sacada del HEAD del tree principal del proyecto. Commiteá ahí, archivo por archivo. No cambies de rama, no mergees, no toques el tree principal: integra el jefe.`;
 
 /** El tope de pasos dicho de entrada, para los motores a los que no se les puede avisar en el medio. */
-export const avisoTope = (tope: number): string =>
-  `Tenés un tope de ${tope} pasos (cada comando, edición o búsqueda es uno) y al pasarlo la corrida se corta sin resultado. Cerca del paso ${Math.floor((tope * 8 + 9) / 10)} no empieces nada nuevo: cerrá, commiteá y escribí el RESULTADO con lo que haya.`;
+export const avisoTope = (tope: number, leer = false): string =>
+  `Tenés un tope de ${tope} pasos (cada comando, edición o búsqueda es uno) y al pasarlo la corrida se corta sin resultado. Cerca del paso ${Math.floor((tope * 8 + 9) / 10)} no empieces nada nuevo: ${leer ? "cerrá la búsqueda" : "cerrá, commiteá"} y escribí el RESULTADO con lo que haya.`;
 
 /**
  * El bloque que cambia en cada corrida: el jefe (o la falta de él), las lecciones del proyecto, el worktree, el mapa y los
@@ -563,7 +566,7 @@ export function bloqueVariable(pa: Pa, c: Corrida): string {
     if (l) p.push(l.trim());
   }
   // Codex, dsh y opencode no tienen un hook que avise a mitad de la corrida: el tope va dicho de entrada (los demás reciben el aviso al 80 %).
-  if ((c.motor === "codex" || c.motor === "dsh") && Number(c.maxTurns) > 0) p.push(avisoTope(Number(c.maxTurns)));
+  if ((c.motor === "codex" || c.motor === "dsh") && Number(c.maxTurns) > 0) p.push(avisoTope(Number(c.maxTurns), c.leer));
   // El worktree (o la rama que hay que rebasear).
   if (c.actualizar) p.push(contratoActualizar(c.rama, c.rutaTrabajo, c.actualizar.shaMain).trim());
   else if (c.usaWorktree) p.push(avisoWorktree(c));
@@ -610,7 +613,11 @@ export const herramientasLeer = (plat: Plataforma): string => (plat === "win32" 
  * nombre una (`skillsPedidas`). Cuáles carga lo decide `skills-worker.ts`.
  */
 export function usaSkills(c: Pick<Corrida, "tipo" | "preset"> & Partial<Pick<Corrida, "skills" | "tarea" | "tareaJefe" | "rutaTrabajo" | "cuentaEnv">>, pa?: Pa): boolean {
-  if (pa && skillsPedidas(configClaudeDe(pa, c), c).length) return true;
+  return (pa !== undefined && skillsPedidas(configClaudeDe(pa, c), c).length > 0) || usaSkillsPorTipo(c, pa);
+}
+
+/** Lo mismo sin mirar las nombradas: ¿las lleva por su tipo o su preset? */
+export function usaSkillsPorTipo(c: Pick<Corrida, "tipo" | "preset">, pa?: Pa): boolean {
   if (!c.preset) return tipoDeDiseno(c.tipo);
   const p = (pa ? leerPresets(configTrama(pa.env, pa.home, pa.plat)) : presetsFabrica()).presets[c.preset];
   return !(p?.modo === "solo" && !p.skills.length);
@@ -976,7 +983,10 @@ export function entornoBase(l: Lanzamiento): Env {
   // de quién es la corrida: `mandar_mensaje` del worker sólo va a ese líder (cli/mcp-trama.ts)
   if (l.c.jefeId) r.env.PA_JEFE_ID = l.c.jefeId;
   if (l.c.jefe) r.env.PA_JEFE = l.c.jefe;
-  const aviso = l.entorno ? "" : avisoSacadas(r.sacadas, l.c.slug);
+  r.env.PA_PROYECTO = l.c.slug;
+  // las que el motor o la cuenta reponen después del filtro sí llegan: no van en el aviso
+  const repuestas = [claveDeModelo(l.c.motor, l.c.modelo), ...Object.keys(l.c.cuentaEnv?.poner ?? {})];
+  const aviso = l.entorno ? "" : avisoSacadas(r.sacadas.filter((k) => !repuestas.includes(k)), l.c.slug);
   if (aviso) l.pa.io.err(aviso);
   l.entorno = { motor: l.c.motor ?? "claude", env: r.env };
   return r.env;

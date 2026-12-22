@@ -1,6 +1,6 @@
 // Lo de otros-motores.ts que la paridad no ve: el entorno de un local, el `cuenta_env` y los shims .cmd de npm (Windows).
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -87,6 +87,14 @@ process.stdout.write(JSON.stringify({ event: "result", result: { status: "SUCCES
   await correr(c);
   assert.equal(existsSync(mcp), false);
   assert.equal(existsSync(skillEnlazada), false);
+  // un pedido que nombra una skill enlaza ésa y nada más
+  const otra = path.join(env.CLAUDE_CONFIG_DIR, "skills", "la-nombrada");
+  mkdirSync(otra, { recursive: true });
+  writeFileSync(path.join(otra, "SKILL.md"), "Otra.\n");
+  await correr({ ...c, ts: "1b", tareaJefe: "Mirá esto con la skill `code-review`" });
+  assert.equal(existsSync(carpetaSkillsDe("agy", env, raiz, pa.plat)), false, "una incluida en Claude Code no enlaza nada");
+  await correr({ ...c, ts: "1c", tareaJefe: "Seguí la-nombrada" });
+  assert.deepEqual(readdirSync(carpetaSkillsDe("agy", env, raiz, pa.plat)), ["la-nombrada"]);
   await correr({ ...c, ts: "2", tipo: "frontend" });
   assert.equal(existsSync(mcp), false);
   assert.equal(existsSync(skillEnlazada), true);
