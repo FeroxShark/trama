@@ -235,6 +235,9 @@ const CAPTURAS = [
   "tablero-nuevo-avisar",
   // «Limpiar» del Tablero: el diálogo abierto con lo desactualizado sugerido y marcado (proyecto retirado, rama integrada, prueba vieja).
   "tablero-nuevo-limpiar",
+  // «Repasar» del Tablero: las ideas viejas, con un grupo de parecidas. `HILOS_VARIANTE=tiradas` la lista de lo tirado, `vacio` sin nada para
+  // repasar, `deshacer` recién contestada una, con su Deshacer al pie (y con `HILOS_FALLA=tablero`, la que no se pudo guardar).
+  "tablero-nuevo-repasar",
   // El teclado: el anillo de foco en una fila de la barra y en un control de la caja del líder, y la lista de atajos (`?`).
   "foco-barra",
   "foco-caja",

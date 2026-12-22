@@ -83,6 +83,7 @@ const VARIANTES = {
   privado: ["bloqueado", "crear", "permiso", "plan", "preguntas", "consulta", "consulta-hecha", "herramientas", "sin-internet"],
   "tablero-nuevo": ["parados", "mandadas", "todo"],
   "tablero-nuevo-avisar": ["elegir", "sin"],
+  "tablero-nuevo-repasar": ["tiradas", "vacio", "deshacer"],
   "tablero-lecciones": ["editor"],
   "borrar-proyecto": ["vivos", "papelera"],
   historial: ["borrar"],

@@ -1,0 +1,311 @@
+/* «Repasar» del Tablero (Repasar.tsx): una lista con líneas finas, sin cajas adentro de cajas; manda el título de la idea y las tres
+   respuestas son iguales entre sí (cada una con su ícono y su palabra). Sin animaciones: se toca decenas de veces seguidas. En el
+   escritorio los botones van a la derecha; en el celular, abajo del texto, los tres a lo ancho y de 2.75rem. Sólo tokens. */
+/* El panel mide lo que la ventana y scrollea la lista, no el panel: el pie con Deshacer queda siempre a la vista. */
+.pn.pn-tablero:has(.rp) {
+  height: 100%;
+}
+.rp {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-3);
+}
+.rp-cab {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: var(--esp-3);
+}
+.rp-cab-t {
+  min-width: 0;
+  flex: 1;
+}
+.rp-h {
+  margin: 0;
+  font-size: var(--letra-7);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.rp-sub {
+  margin: var(--esp-1) 0 0;
+  color: var(--txt-4);
+  font-size: var(--letra-4);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.rp-cambia {
+  flex: none;
+  gap: var(--esp-1-5);
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.rp-lista {
+  min-height: 0;
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--borde-1);
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--borde-3) transparent;
+}
+.rp-fila {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-4);
+  padding: var(--esp-3);
+  border-bottom: 1px solid var(--borde-1);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 5rem;
+}
+.rp-fila:focus {
+  outline: 0;
+}
+.rp-fila:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.rp-txt {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-1);
+}
+.rp-t {
+  margin: 0;
+  color: var(--txt-1);
+  font-size: var(--letra-6);
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.rp-meta {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1) var(--esp-2);
+  margin: 0;
+  color: var(--txt-4);
+  font-size: var(--letra-4);
+}
+.rp-proy {
+  min-width: 0;
+  color: var(--txt-3);
+  overflow-wrap: anywhere;
+}
+.rp-hace {
+  font-variant-numeric: tabular-nums;
+}
+.rp-hace::before {
+  margin-right: var(--esp-2);
+  content: "·";
+}
+.rp-ayuda {
+  font-size: var(--letra-4);
+  overflow-wrap: anywhere;
+}
+
+/* Las parecidas: se leen todas antes de contestarlas de una vez. */
+.rp-grupo {
+  margin-top: var(--esp-1);
+  padding-left: var(--esp-3);
+  border-left: 2px solid var(--borde-4);
+  font-size: var(--letra-4);
+}
+.rp-grupo-t {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  margin: 0;
+  color: var(--txt-4);
+}
+.rp-grupo ul {
+  margin: var(--esp-1) 0;
+  padding: 0;
+  color: var(--txt-2);
+  line-height: 1.45;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.rp-separar {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tinta-acento);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 500;
+}
+.rp-separar:hover {
+  text-decoration: underline;
+}
+
+.rp-acc {
+  display: flex;
+  flex: none;
+  gap: var(--esp-2);
+}
+.rp-b {
+  flex: none;
+  padding: 0 var(--esp-3-5) 0 var(--esp-3);
+  gap: var(--esp-1-5);
+}
+.rp :is(.rp-b, .rp-cambia, .rp-separar, .rp-deshacer, .rp-cerrar):focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.rp-b:active {
+  background: var(--capa-track);
+}
+
+/* El pie: un alto fijo, así aparecer y desaparecer Deshacer no mueve la lista. */
+.rp-pie {
+  position: relative;
+  display: flex;
+  min-height: 2.75rem;
+  flex: none;
+  align-items: center;
+}
+.rp-teclas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1) var(--esp-4);
+  margin: 0;
+  color: var(--txt-4);
+  font-size: var(--letra-4);
+}
+.rp-aviso {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: 0 var(--esp-1) 0 var(--esp-3);
+  border-radius: var(--r-md);
+  background: var(--sup-2);
+  color: var(--txt-1);
+  font-size: var(--letra-4);
+}
+.rp-aviso[data-falla] {
+  background: var(--fallo-fondo);
+  color: var(--fallo-texto);
+}
+.rp-aviso-t {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.rp-aviso-t > :is(svg, b) {
+  flex: none;
+}
+.rp-aviso-t b {
+  font-weight: 600;
+}
+.rp-aviso-de {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--txt-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rp-deshacer,
+.rp-cerrar {
+  display: inline-flex;
+  height: 2.25rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: transparent;
+  color: var(--tinta-acento);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+.rp-deshacer {
+  padding: 0 var(--esp-3);
+}
+.rp-cerrar {
+  width: 2.25rem;
+  color: inherit;
+}
+:is(.rp-deshacer, .rp-cerrar):hover {
+  background: var(--capa-track);
+}
+/* Sólo para el lector de pantalla: el cartel de arriba lleva el botón y no se puede anunciar entero en cada toque. */
+.rp-dice {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Cuántas quedan, en la pestaña. */
+.rp-tab-n {
+  margin-left: var(--esp-1-5);
+  color: var(--txt-4);
+  font-size: var(--letra-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* La fila marcada para el teclado: con el dedo no hay teclas, no se marca nada. */
+@media (hover: hover) and (pointer: fine) {
+  .rp-fila[data-activa] {
+    background: var(--sup-1);
+  }
+}
+
+@media (max-width: 40rem) {
+  .rp-fila:not(.rp-tirada) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--esp-3);
+    padding-inline: var(--esp-1);
+  }
+  .rp-acc {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .rp-acc .rp-b {
+    padding: 0 var(--esp-2);
+  }
+}
+@media (max-width: 35rem), (pointer: coarse) {
+  .rp-b,
+  .rp-cambia,
+  .rp-deshacer,
+  .rp-cerrar {
+    height: 2.75rem;
+  }
+  .rp-cerrar {
+    width: 2.75rem;
+  }
+  .rp-separar,
+  .rp .tp-mas {
+    min-height: 2.75rem;
+  }
+  .rp-pie {
+    margin-bottom: calc(var(--esp-2) + env(safe-area-inset-bottom, 0rem));
+  }
+  .rp-teclas {
+    display: none;
+  }
+}

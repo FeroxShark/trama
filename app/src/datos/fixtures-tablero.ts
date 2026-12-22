@@ -196,6 +196,36 @@ export function pendientesFijos(ahora: number): unknown[] {
   ];
 }
 
+/** Captura `tablero-nuevo-repasar`: ideas viejas inventadas, con un grupo de tres parecidas, una sin proyecto, una larga y tres ya tiradas. */
+export function conIdeasViejas(tablero: unknown, ahora: number, variante?: string): unknown {
+  const t = tablero as { vista: { columnas: Record<string, unknown[]> } };
+  const d = (dias: number) => new Date(ahora - dias * 86_400_000).toISOString();
+  const idea = (id: number, proyecto: string, creado: number, titulo: string, contexto = "", extra: object = {}) => ({
+    id, columna: "ideas", proyecto, titulo, titulo_simple: "", contexto, detalle: "", prueba: "", origen: "jefe", clave: "", head: null, creado: d(creado), tocado: d(Math.min(creado, 33 + (id % 9))), cerrado: null, hasta: null, ...extra,
+  });
+  const ideas = [
+    idea(9101, "casa", 410, "Pintar la reja del patio antes del verano", "Hace falta antióxido y un día sin lluvia."),
+    idea(9102, "atlas", 233, "Mostrar en el mapa por dónde pasa el tren", "Los datos son públicos y se actualizan una vez por mes. Habría que elegir un color que no se confunda con los ríos y decidir desde qué zoom aparece, porque de lejos tapa los nombres de los pueblos."),
+    idea(9103, "atlas", 190, "Exportar el mapa como imagen para imprimir"),
+    idea(9104, "atlas", 150, "Exportar el mapa en imagen grande para imprimir en papel"),
+    idea(9105, "atlas", 96, "Imprimir el mapa: exportar una imagen de buena calidad"),
+    idea(9106, "brote", 121, "Avisar cuando a una planta le falta agua hace dos días", "Hoy avisa el mismo día y son demasiados avisos."),
+    idea(9107, "", 88, "Armar una lista de regalos para fin de año"),
+    idea(9108, "faro", 74, "Que la luz de la entrada se prenda sola al llegar de noche, pero sólo si no hay nadie en casa y sin depender de que el teléfono tenga señal"),
+    idea(9109, "cauce", 58, "Comparar el gasto de este mes con el del año pasado", "Sólo hace falta guardar un total por mes."),
+    idea(9110, "duna", 45, "Probar un juego corto de dos personas en la misma pantalla"),
+    idea(9111, "sistema", 41, "Guardar una copia de las fotos en el disco viejo"),
+    idea(9112, "eco", 36, "Resumir en una página qué se hizo en el mes"),
+    idea(9120, "atlas", 3, "Una idea de esta semana, que no entra"),
+  ];
+  const tirada = (id: number, proyecto: string, creado: number, hace: number, titulo: string) => ({ ...idea(id, proyecto, creado, titulo), columna: "tirado", cerrado: d(hace), tocado: d(hace) });
+  return {
+    ...t,
+    vista: { ...t.vista, columnas: { ...t.vista.columnas, ideas: variante === "vacio" ? ideas.slice(-1) : ideas } },
+    tirado: variante === "vacio" ? [] : [tirada(9131, "brote", 160, 0, "Cambiar el dibujo de la maceta"), tirada(9132, "casa", 92, 2, "Comprar otra mesa para el living"), tirada(9133, "duna", 240, 9, "Hacer una versión en blanco y negro")],
+  };
+}
+
 /**
  * Captura `lider-tablero-dejado`: lo que dejaron en el tablero el líder (el item 9001, que devolvió su `tablero agregar`) y un worker suyo
  * (el 7, que terminó pidiendo una decisión: su DECISION `pa:7` y un PROBAR `pa:7:p1`). `variante`: `respondida` (el 9001 ya tiene respuesta),

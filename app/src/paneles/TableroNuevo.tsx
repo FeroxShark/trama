@@ -3,7 +3,8 @@
 // como botones y sus pruebas con "anda" / "no anda"; abajo, fijo, "Mandar N respuestas": guarda cada una en
 // su item (`tablero responder`) y deja el mensaje armado en la caja de un líder del proyecto, sin enviarlo.
 // Sólo se manda lo que el usuario TOCÓ (la opción sugerida no cuenta hasta que la marca). Lo mandado queda en
-// "Mandadas" del proyecto hasta que el líder cierra el item. El kanban de hoy es la pestaña "Todo" (`todo`).
+// "Mandadas" del proyecto hasta que el líder cierra el item. El kanban de hoy es la pestaña "Todo" (`todo`)
+// y las ideas que nadie toca hace un mes, la pestaña "Repasar" (Repasar.tsx).
 // Reusa las opciones del chat (`.pq-op`, `.pq-otro`, src/hilo/Preguntas.tsx) y las pestañas del kanban (`.tb-vistas`).
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowLeft, Brush, Check, ChevronRight, CircleHelp, Copy, Ellipsis, FlaskConical, Inbox, Send, X, type LucideIcon } from "lucide-react";
@@ -37,6 +38,7 @@ import { useNombreProyecto } from "../datos/proyectos";
 import { Info, Pastilla, Tooltip } from "../ui/apoyo";
 import type { PropsTablero } from "./Tablero";
 import { AvisoLimpieza, LimpiarTablero, type Resultado } from "./LimpiarTablero";
+import { Repasar, useQuedan } from "./Repasar";
 import { alPedirItem, hayPedido, tomarPedido } from "./tablero-abrir";
 import { ContextoPlegable } from "../hilo/ContextoPlegable";
 import { ContextoMas, type MasTablero } from "./tablero-mas";
@@ -60,11 +62,13 @@ const tonoDe = (nombre: string) => ({ "--tono": tono(nombre) }) as CSSProperties
 const nombreDe = (nombre: string) => nombre || t("pd.sinProyecto");
 
 /** Las capturas del kanban de siempre (`tablero`, `tablero-detalle`, …) abren la pestaña "Todo". */
-const PESTANA0 = MODO.variante === "todo" || (!!MODO.captura?.startsWith("tablero") && !MODO.captura.startsWith("tablero-nuevo")) ? "todo" : "esperan";
+type Pestana = "esperan" | "repasar" | "todo";
+const TAB = { esperan: "pd.tabEsperan", repasar: "rp.tab", todo: "pd.tabTodo" } as const;
+const PESTANA0: Pestana = MODO.captura === "tablero-nuevo-repasar" ? "repasar" : MODO.variante === "todo" || (!!MODO.captura?.startsWith("tablero") && !MODO.captura.startsWith("tablero-nuevo")) ? "todo" : "esperan";
 
 export function TableroNuevo({ todo, carpetas, lideres, alRedactar, avisar }: Props) {
   useIdioma();
-  const [pestana, setPestana] = useState<"esperan" | "todo">(PESTANA0);
+  const [pestana, setPestana] = useState<Pestana>(PESTANA0);
   const [abierto, setAbierto] = useState<string | null>(MODO.captura === "tablero-nuevo-proyecto" || MODO.captura === "tablero-nuevo-avisar" ? (MODO.variante === "sin" ? "baliza" : "atlas") : null);
   const [verParados, setVerParados] = useState(MODO.variante === "parados");
   const [datos, setDatos] = useState<Tablero | null>(() => fuenteTablero.guardado());
@@ -92,6 +96,10 @@ export function TableroNuevo({ todo, carpetas, lideres, alRedactar, avisar }: Pr
   const abrirPedido = (d: Tablero) => {
     const p = tomarPedido();
     if (!p) return;
+    if ("pestana" in p) {
+      setPestana(p.pestana);
+      return;
+    }
     const pend = d.columnas["espera-dueno"].find((i) => i.id === p.id);
     if (pend) {
       setPestana("esperan");
@@ -132,6 +140,8 @@ export function TableroNuevo({ todo, carpetas, lideres, alRedactar, avisar }: Pr
     if (datos) podarTocado(proyectos);
   }, [datos, proyectos, tocado]);
 
+  // Las ideas viejas de la pestaña «Repasar»: acá, porque su número se ve en la pestaña.
+  const ideas = useQuedan(datos);
   const { activos, parados } = ordenar(proyectos);
   const proyecto = proyectos.find((p) => p.nombre === abierto) ?? null;
 
@@ -229,9 +239,10 @@ export function TableroNuevo({ todo, carpetas, lideres, alRedactar, avisar }: Pr
     <div className="pd" data-todo={pestana === "todo" ? "" : undefined}>
       <div className="pd-barra">
         <div className="tb-vistas" role="tablist" aria-label={t("pd.pestanas")}>
-          {(["esperan", "todo"] as const).map((v) => (
+          {(["esperan", "repasar", "todo"] as const).map((v) => (
             <button key={v} type="button" role="tab" aria-selected={pestana === v} onClick={() => setPestana(v)}>
-              {t(v === "esperan" ? "pd.tabEsperan" : "pd.tabTodo")}
+              {t(TAB[v])}
+              {v === "repasar" && ideas.length ? <span className="rp-tab-n">{ideas.length}</span> : null}
             </button>
           ))}
         </div>
@@ -265,6 +276,8 @@ export function TableroNuevo({ todo, carpetas, lideres, alRedactar, avisar }: Pr
         <div className="pd-todo">{todo}</div>
       ) : !datos ? (
         <p className={errorLeer ? "pn-aviso pn-error" : "pn-aviso"}>{errorLeer ?? t("tablero.cargando")}</p>
+      ) : pestana === "repasar" ? (
+        <Repasar datos={datos} ideas={ideas} />
       ) : proyecto ? (
         <Proyecto
           p={proyecto}

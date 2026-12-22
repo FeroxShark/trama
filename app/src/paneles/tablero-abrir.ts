@@ -2,7 +2,8 @@
 // los datos leídos, muestra el item (su proyecto, abierto, con el item a la vista). Un pedido de una sola vez, sin estado de más.
 import type { ItemId } from "../datos/tablero";
 
-export type PedidoItem = { id: ItemId };
+/** Un item, o una pestaña del tablero (el aviso de ideas para repasar). */
+export type PedidoItem = { id: ItemId } | { pestana: "repasar" };
 
 let pedido: PedidoItem | null = null;
 const oyentes = new Set<() => void>();
