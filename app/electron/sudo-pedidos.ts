@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { resolverMotor } from "./cli/pa/entorno.ts";
 import { recursosDe } from "./comandos-instalar.ts";
 import { configTrama } from "./rutas.ts";
-import { rutaAuditoria } from "./sudo-historial.ts";
+import { cerrarAuditoria, rutaAuditoria } from "./sudo-historial.ts";
 
 export type Maquina = { host?: string };
 export type Maquinas = Record<string, Maquina>;
@@ -196,7 +196,8 @@ export function auditorEnDisco(ruta = rutaAuditoria()): (r: Registro) => void {
   return (r) => {
     try {
       mkdirSync(path.dirname(ruta), { recursive: true });
-      // Sólo para su dueño: lleva los comandos enteros.
+      // Sólo para su dueño: lleva los comandos enteros. La que ya estaba se cierra antes de sumarle nada.
+      cerrarAuditoria(ruta);
       appendFileSync(ruta, JSON.stringify(r) + "\n", { encoding: "utf8", mode: 0o600 });
     } catch {
       // la auditoría no puede tirar el pedido: si falla, se sigue

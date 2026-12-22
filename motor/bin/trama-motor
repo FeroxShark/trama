@@ -28,7 +28,7 @@ correr() {
 
 con_systemd() { systemctl --user show-environment >/dev/null 2>&1 && [[ -f "$HOME/.config/systemd/user/trama-motor.service" ]]; }
 
-# Qué contesta el motor en `/` sin cookie: "nuevo" (pide entrar y entiende /?e=), "viejo" (sólo /?t=), "libre" (TRAMA_TOKEN=0) o
+# Qué contesta el motor en `/` sin cookie: "nuevo" (pide entrar y entiende /?e=), "otro" (un 401 sin nuestra cabecera), "libre" (TRAMA_TOKEN=0) o
 # "nada" (no hay quien conteste). Con /dev/tcp: no hace falta curl y no viaja ningún secreto.
 que_motor() {
   local p="$1" linea codigo="" nuevo=""
@@ -41,7 +41,7 @@ que_motor() {
     [[ "${linea,,}" == x-trama-entrada:* ]] && nuevo=1
   done
   exec 3<&- 3>&-
-  case "$codigo:$nuevo" in 401:1) echo nuevo ;; 401:) echo viejo ;; 200:*) echo libre ;; *) echo nada ;; esac
+  case "$codigo:$nuevo" in 401:1) echo nuevo ;; 401:) echo otro ;; 200:*) echo libre ;; *) echo nada ;; esac
 }
 
 # La URL para entrar. Lleva un código de un solo uso que vale dos minutos, hecho con el token de la instalación (lo crea el motor al arrancar) y
@@ -54,9 +54,10 @@ url_con_token() {
   [[ "$p" =~ ^[0-9]+$ ]] && (( p >= 1024 && p <= 65535 )) || p=8791
   case "$(que_motor "$p")" in
     libre) echo "http://localhost:$p/"; return ;;
-    viejo)
-      echo "trama-motor: el motor que está corriendo es de una versión anterior y sólo entiende el enlace viejo, con la clave a la vista; actualizá Trama o corré 'trama-motor restart'" >&2
-      echo "http://localhost:$p/?t=$t"; return ;;
+    otro)
+      # Un motor de antes o cualquier otro programa: no hay cómo saberlo, así que la clave no se le manda (el enlace viejo, /?t=, la llevaba).
+      echo "trama-motor: lo que contesta en el puerto $p no es este motor de Trama: es uno de una versión anterior u otro programa. Corré 'trama-motor restart' y probá de nuevo; si sigue igual, otro programa usa ese puerto (TRAMA_PUERTO lo cambia)" >&2
+      return 1 ;;
   esac
   ms="$(date +%s%3N)"
   azar="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"

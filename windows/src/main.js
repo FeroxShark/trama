@@ -9,7 +9,7 @@ const { app, BrowserWindow, ipcMain, session, shell, Menu, Tray, dialog, clipboa
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { ErrorPaso, esPropio } = require("./pasos-comun");
+const { ErrorPaso, esPropio, sinConsulta } = require("./pasos-comun");
 const { entornoWindows } = require("./entorno-windows");
 const { armarCorrector } = require("./corrector");
 const { crearGuardiaFoco } = require("./foco");
@@ -173,7 +173,7 @@ function cargarMotor(url) {
   }
   return ventana.loadURL(url).catch((e) => {
     // Sin la query: trae el código para entrar (el mensaje de Electron repite la dirección entera).
-    log(`no pude cargar ${url.split("?")[0]}: ${e.code || "sin código"}`);
+    log(`no pude cargar ${sinConsulta(url)}: ${e.code || "sin código"}`);
     return mostrarAsistente();
   });
 }
@@ -400,7 +400,7 @@ function arrancar() {
   });
   ventana.webContents.on("did-fail-load", (_e, _c, desc, url, principal) => {
     if (principal && enMotor && esPropio(url) && !url.startsWith("file:")) {
-      log(`falló la carga de ${url}: ${desc}`);
+      log(`falló la carga de ${sinConsulta(url)}: ${desc}`);
       mostrarAsistente();
     }
   });

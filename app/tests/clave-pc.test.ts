@@ -4,7 +4,9 @@ import { after, mock } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
 import { registerHooks } from "node:module";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -81,16 +83,16 @@ const motivo = async (r: Promise<unknown>) => ((await r) as { motivo?: string })
 test("cambiar la hora de la máquina, para adelante o para atrás, no da intentos de más ni deja el tope trabado", async () => {
   const m = maquina({ relojDeVerdad: true });
   const real = Date.now();
+  let corrido = 86_400_000;
+  const hora = mock.method(Date, "now", () => real + corrido);
   try {
     // Dos fallos con la hora un día adelantada; después se corrige, y después se atrasa y se vuelve a adelantar.
-    mock.method(Date, "now", () => real + 86_400_000);
     for (const _ of [1, 2]) assert.equal(await motivo(m.nueva().comprobar("mala")), "mal");
-    for (const corrido of [0, -86_400_000, 86_400_000, 30 * 86_400_000]) {
-      mock.method(Date, "now", () => real + corrido);
+    for (corrido of [0, -86_400_000, 86_400_000, 30 * 86_400_000]) {
       assert.deepEqual(await m.nueva().comprobar(BUENA), { ok: false, motivo: "tope", minutos: 15 }, `hora corrida ${corrido}`);
     }
   } finally {
-    mock.restoreAll();
+    hora.mock.restore();
   }
   const { arranque, ms } = relojReal();
   assert.deepEqual([m.guardado().arranque, m.guardado().fallos.every((x) => x <= ms)], [arranque, true]);
@@ -177,5 +179,28 @@ test("trama:actualizar por la tailnet: sin la contraseña buena no llega a insta
   } finally {
     soltar();
     nucleo.ponerClavePc(null);
+  }
+});
+
+test("trama:buscar desde el celular consulta de verdad y contesta lo mismo que en la PC", async () => {
+  const nucleo = await import("../electron/nucleo.ts");
+  nucleo.armarNucleo();
+  const checkout = path.join(tmp, "checkout");
+  mkdirSync(path.join(checkout, ".git"), { recursive: true });
+  mkdirSync(path.join(checkout, "motor", "scripts"), { recursive: true });
+  writeFileSync(path.join(checkout, "motor", "scripts", "instalar-producto.sh"), "");
+  mkdirSync(path.join(casa, ".config", "trama"), { recursive: true });
+  writeFileSync(path.join(casa, ".config", "trama", "checkout"), `${checkout}\n`);
+  const github = http.createServer((_q, r) => void r.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ tag_name: "v99.0.0" })));
+  await new Promise<void>((ok) => github.listen(0, "127.0.0.1", ok));
+  process.env.TRAMA_RELEASES_URL = `http://127.0.0.1:${(github.address() as AddressInfo).port}/`;
+  try {
+    const cel = await nucleo.llamarRemoto("trama:buscar", [], "cel", "100.64.0.9", { tailnet: true });
+    assert.deepEqual(cel, { ultima: "99.0.0", nueva: true });
+    assert.deepEqual(await new Map(nucleo.manejadoresAnotados()).get("trama:buscar")!({ sender: {} }), cel);
+  } finally {
+    delete process.env.TRAMA_RELEASES_URL;
+    github.closeAllConnections();
+    github.close();
   }
 });

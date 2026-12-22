@@ -46,4 +46,7 @@ function esPropio(url, motorUrl = MOTOR_URL) {
   }
 }
 
-module.exports = { OLLAMA_URL, MOTOR_URL, esPropio, ErrorPaso, ultimasLineas, parsearEstado };
+/** Una dirección como va al registro: sin lo que sigue a `?` o `#`, que puede traer el código para entrar. */
+const sinConsulta = (url) => String(url).split(/[?#]/)[0];
+
+module.exports = { OLLAMA_URL, MOTOR_URL, esPropio, sinConsulta, ErrorPaso, ultimasLineas, parsearEstado };

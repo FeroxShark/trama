@@ -112,7 +112,7 @@ import { guardarServidor, quitarServidor, vistaMcp } from "./mcp-config.ts";
 import { crearLectorTabla, leerTabla } from "./reparto-tabla.ts";
 import { modelosClaudeCuenta } from "./claude-catalogo.ts";
 import { sudoHabilitado } from "./sudo-habilitado.ts";
-import { COMANDO_CELULAR, leerHistorialSudo } from "./sudo-historial.ts";
+import { cerrarAuditoria, COMANDO_CELULAR, leerHistorialSudo } from "./sudo-historial.ts";
 import { auditorEnDisco, correrSudo, crearSudoPedidos, guardiaDestructiva, leerMaquinas as leerMaquinasSudo, type OrigenSudo, type PedidoSudoVista } from "./sudo-pedidos.ts";
 import { actualizarOpencode, effortsOpencode, modelosOpencode, vistaOpencode } from "./opencode-ajustes.ts";
 import { estadoNim, guardarModelosNim, probarNim } from "./nvidia-nim.ts";
@@ -1898,6 +1898,7 @@ function manejarMemoria() {
 
 /** Anota los manejadores de todos los canales del núcleo y arranca lo que corre solo (la cola). Una vez. */
 export function armarNucleo() {
+  cerrarAuditoria();
   armarMaquinas();
   alSalir(() => {
     maquinas?.cerrar();
@@ -2921,8 +2922,9 @@ export function armarNucleo() {
   // git y el instalador. Desde el celular también, con la contraseña de la PC (`actualizarDesdeCelular`).
   alCambiarAvisoTrama((a) => enviar("trama:version", a));
   manejar("trama:version", () => leerAvisoTrama());
-  // "Check for updates" (Ajustes > General): consulta ya; el aviso de la barra llega por `trama:version` como siempre.
-  manejar("trama:buscar", (e) => (tailnet(e) ? { ultima: null, nueva: false } : buscarTrama()));
+  // "Check for updates" (Ajustes > General): consulta ya; el aviso de la barra llega por `trama:version` como siempre. Desde el celular
+  // también: sólo pregunta por la última versión (con un mínimo entre consultas); instalarla es lo que pide la contraseña.
+  manejar("trama:buscar", () => buscarTrama());
   manejar("trama:descartar", () => descartarTrama());
   // Actualizar reinicia el motor: "ya" (la UI confirma antes qué se corta) o "esperar" (a que no haya nada ocupado). Contesta al
   // arrancar; el avance es `trama:actualizacion`, que sobrevive al reinicio del motor (actualizacion-trama.ts).

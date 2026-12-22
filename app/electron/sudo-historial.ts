@@ -1,11 +1,20 @@
 // El historial de los pedidos de sudo que ve la persona (Ajustes > General y la tarjeta del pedido): las últimas líneas de la auditoría en
 // disco (`auditorEnDisco`, sudo-pedidos.ts), leídas de atrás y sólo con los campos que se muestran, y cuántas contraseñas fallaron en
 // las últimas 24 h. También entran ahí las que fallan al actualizar Trama desde el celular (`COMANDO_CELULAR`).
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { chmodSync, closeSync, fstatSync, openSync, readSync } from "node:fs";
 import path from "node:path";
 import { estadoHilos } from "./rutas.ts";
 
 export const rutaAuditoria = (): string => path.join(estadoHilos(), "sudo-auditoria.jsonl");
+
+/** Deja la auditoría sólo para su dueño (lleva los comandos enteros): `mode` no cambia el de un archivo que ya estaba, creado por una Trama de antes. */
+export function cerrarAuditoria(ruta = rutaAuditoria()): void {
+  try {
+    chmodSync(ruta, 0o600);
+  } catch {
+    // no está, o no es nuestra
+  }
+}
 
 export type EstadoSudo = "ejecutado" | "rechazado" | "vencido" | "clave_incorrecta";
 export type RegistroSudoVista = {

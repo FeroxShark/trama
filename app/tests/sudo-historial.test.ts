@@ -1,7 +1,7 @@
 // El historial de sudo (electron/sudo-historial.ts): qué se muestra de la auditoría, las contraseñas que fallaron y quién lo puede leer.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -103,6 +103,17 @@ test("sudo:historial: lo que corrió, lo rechazado y la contraseña mala quedan 
   assert.deepEqual(await nucleo.llamarRemoto("sudo:historial", [], "cel", "100.64.0.9", { tailnet: true }), h);
   await assert.rejects(nucleo.llamarLocal("sudo:historial", [], "mcp", "pa"), /sólo de la ventana/);
   await assert.rejects(nucleo.llamarRemoto("sudo:historial", [], "web", "127.0.0.1", { local: true }), /origen no autorizado/);
+});
+
+test("una auditoría que ya estaba, abierta a otros, queda 0600 al arrancar el núcleo y al anotar", { skip: !POSIX }, () => {
+  const modo = () => statSync(rutaAuditoria()).mode & 0o777;
+  writeFileSync(rutaAuditoria(), "", { flag: "a" });
+  chmodSync(rutaAuditoria(), 0o644);
+  nucleo.armarNucleo();
+  assert.equal(modo(), 0o600);
+  chmodSync(rutaAuditoria(), 0o644);
+  auditorEnDisco()({ id: "x", lider: "", maquina: "local", comandoPedido: "id", comandoFinal: "id", editado: false, estado: "rechazado", codigo: null, ts: 1 });
+  assert.equal(modo(), 0o600);
 });
 
 test("una contraseña mala al actualizar desde el celular también queda en el historial, sin la contraseña", async (t) => {

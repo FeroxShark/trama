@@ -237,11 +237,11 @@ test("entrada: un acceso guardado con ?t= y la cookie ya puesta va a la direcci�
   assert.match(String((await pedirEn(pt, hostT, "/", { cookie })).cabeceras["set-cookie"]), /^trama=[0-9a-f]{64};.*Max-Age=\d+$/);
 });
 
-test("trama-motor url: código de un solo uso con un motor nuevo, el enlace viejo con uno viejo (y lo avisa), la dirección pelada sin token", async () => {
+test("trama-motor url: código de un solo uso con un motor nuevo; a otro que contesta 401 no le manda la clave y pide reiniciar; la dirección pelada sin token", async () => {
   const guion = path.resolve("../motor/bin/trama-motor");
   const url = (puerto: number) =>
-    new Promise<{ salida: string; error: string }>((ok, mal) =>
-      execFile("bash", [guion, "url"], { env: { PATH: process.env.PATH, HOME: tmp, XDG_CONFIG_HOME: config, TRAMA_PUERTO: String(puerto) }, windowsHide: true }, (e, salida, error) => (e ? mal(e) : ok({ salida: salida.trim(), error }))),
+    new Promise<{ codigo: number; salida: string; error: string }>((ok) =>
+      execFile("bash", [guion, "url"], { env: { PATH: process.env.PATH, HOME: tmp, XDG_CONFIG_HOME: config, TRAMA_PUERTO: String(puerto) }, windowsHide: true }, (e, salida, error) => ok({ codigo: e ? Number(e.code) : 0, salida: salida.trim(), error })),
     );
   const nuevo = await url(pt);
   assert.match(nuevo.salida, new RegExp(`^http://localhost:${pt}/\\?e=\\d{13}\\.[0-9a-f]{32}\\.[0-9a-f]{64}$`));
@@ -253,12 +253,15 @@ test("trama-motor url: código de un solo uso con un motor nuevo, el enlace viej
 
   assert.equal((await url(port)).salida, `http://localhost:${port}/`, "TRAMA_TOKEN=0");
 
-  const deAntes = http.createServer((_req, res) => void res.writeHead(401, { "content-type": "text/html" }).end("Trama"));
+  // Un motor de antes, o cualquier otro programa que tomó el puerto: contesta 401 y anota todo lo que le llega.
+  let vio = "";
+  const deAntes = http.createServer((req, res) => ((vio += `${req.url} ${JSON.stringify(req.headers)}`), void res.writeHead(401, { "content-type": "text/html" }).end("Trama")));
   await new Promise<void>((ok) => deAntes.listen(0, "127.0.0.1", ok));
   try {
     const v = await url((deAntes.address() as net.AddressInfo).port);
-    assert.match(v.salida, new RegExp(`/\\?t=${token}$`));
-    assert.match(v.error, /versión anterior/);
+    assert.deepEqual([v.codigo, v.salida], [1, ""]);
+    assert.match(v.error, /trama-motor restart/);
+    assert.ok(vio && ![vio, v.error].join().includes(token), "la clave no sale por ningún lado");
   } finally {
     deAntes.closeAllConnections();
     deAntes.close();
