@@ -599,3 +599,18 @@ test("un chat que la persona cerró no se retoma a la hora", () => {
   t.pasar(8 * 3600);
   assert.deepEqual([t.e.encolados.length, t.e.relojes.size, t.c.lista().length], [0, 0, 0]);
 });
+
+test("sin bucle: un corte semanal espera su día, y uno por crédito o por la cuenta no se reintenta", () => {
+  const de = (error: string, x: Partial<Parameters<typeof rechazoDeTurno>[0]> = {}) => rechazoDeTurno({ error, limite: true, visto: null, turno: ["hola"], horaSuelta: null, ahoraMs: T0 * 1000, ...x });
+  const semanal = armar({ retomarSolo: true, trabajando: [] });
+  semanal.c.alRechazo("a", de("You've hit your weekly limit", { visto: { ventana: "seven_day", hasta: T0 + 4 * 86_400 } })!);
+  for (let h = 0; h < 90; h++) semanal.pasar(3600);
+  assert.equal(semanal.e.encolados.length, 0);
+  for (let h = 0; h < 10; h++) semanal.pasar(3600);
+  assert.equal(semanal.e.encolados.length, 1);
+  const credito = armar({ retomarSolo: true, trabajando: [] });
+  credito.c.alRechazo("a", de("You've hit your usage limit · out of usage credits")!);
+  credito.pasar(6 * 3600);
+  assert.deepEqual([credito.c.de("a"), credito.e.encolados.length], [null, 0]);
+  for (const x of ["OAuth token has expired", "Credit balance is too low", "Invalid API key · Please run /login"]) assert.equal(de(x, { limite: false }), null, x);
+});

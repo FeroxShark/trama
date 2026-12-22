@@ -613,8 +613,10 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
   const previas = leerEspera(lz.dir, c.ts)?.retomas ?? 0;
   const ajustes = new Modelos(pa.env, pa.io, pa.home, pa.plat).archivo;
   const margen = num(pa.env.PA_ESPERA_MARGEN_S, 60) * 1000;
+  // Claude sin hora de vuelta (crédito agotado, la cuenta): la que devuelve reparto es una suposición, y esperarla sería volver a chocar cada 5 h.
+  const sinHora = corte.quien === "Claude" && corte.hasta === null;
   const solo = corte.limite === true && retomaSolo(ajustes);
-  const retoma = solo && Boolean(pa.env.PA_ASYNC) && l.politica.sinCupo !== "fallar" && previas < MAX_RETOMAS;
+  const retoma = solo && !sinHora && Boolean(pa.env.PA_ASYNC) && l.politica.sinCupo !== "fallar" && previas < MAX_RETOMAS;
   const anotarEspera = (esperando: boolean, vuelveMs: number) =>
     ponerEspera(lz.dir, c.ts, { esperando, vuelve: Math.ceil(vuelveMs / 1000), retomas: previas + 1, modelo: mAnt, effort: c.esfuerzo });
   const limite = reloj.ahora() + num(pa.env.PA_GEMINI_ESPERA_MAX_MIN, 720) * 60_000;
@@ -662,7 +664,7 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
     }
     const hasta = vuelve === null ? null : Math.max(vuelve, reloj.ahora()) + margen;
     // OpenCode no dice cuándo vuelve (la hora es una suposición): con -m no se espera a ciegas, sale 97 como siempre
-    const esperable = corte.limite ? retoma : Boolean(tipo) || c.motor !== "dsh";
+    const esperable = sinHora ? false : corte.limite ? retoma : Boolean(tipo) || c.motor !== "dsh";
     if (pa.env.PA_ASYNC && esperable && l.politica.sinCupo !== "fallar" && hasta !== null && hasta <= limite) {
       io.err(`pa: ${quien}, lo marqué como agotado (${porque || "modelos.json dice sin_cupo=esperar"}): queda en cola hasta las ${horaVuelve(new Date(hasta), new Date(reloj.ahora()))} y sigue sola.\n`);
       if (retoma) anotarEspera(true, vuelve!);
@@ -679,9 +681,10 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
       io.err(`pa: ${quien}: espera cupo y sigue sola ${horaVuelve(new Date(vuelve), new Date(reloj.ahora()))} con ${mAnt}, en la misma rama. No la relances.\n`);
       return false;
     }
+    if (sinHora) porque = "Claude no dijo cuándo vuelve";
     if (corte.limite && !solo) porque = "«Retomar solo» está apagado en Ajustes";
     if (solo && previas >= MAX_RETOMAS) porque = `ya siguió sola ${MAX_RETOMAS} veces y se volvió a cortar`;
-    const cuando = vuelve !== null ? `vuelve ${horaVuelve(new Date(vuelve), new Date(reloj.ahora()))}` : "no se sabe cuándo vuelve";
+    const cuando = vuelve !== null && !sinHora ? `vuelve ${horaVuelve(new Date(vuelve), new Date(reloj.ahora()))}` : "no se sabe cuándo vuelve";
     const seguir = !c.motor || c.motor === "claude" ? "--seguir" : `--seguir-con ${mAnt}`;
     io.err(`pa: ${quien}, lo marqué como agotado: ${cuando}. ${porque ? `No sigo solo: ${porque}; ` : ""}sigo como falló.\n`);
     io.err(`pa: ${hecho === "rama" ? `lo hecho quedó en la rama ${c.rama || "actual"}. ` : ""}Para seguir cuando vuelva: pa '${c.proyecto}' ${seguir} --id ${c.ts} 'seguí con lo que falta'\n`);

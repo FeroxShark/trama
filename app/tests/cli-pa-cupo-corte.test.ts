@@ -47,7 +47,7 @@ function armar(o: { motor: string; modelo: string; corte: string; ofertas?: obje
   writeFileSync(rep, `#!/bin/sh
 echo "$*" >> '${dir}/llamadas'
 case "$1" in
---agotar) ${o.agotarMudo || o.motor === "claude" ? ":" : `echo "grupo agotado hasta ${VUELVE}"`};;
+--agotar) ${(o.agotarMudo ?? o.motor === "claude") ? ":" : `echo "grupo agotado hasta ${VUELVE}"`};;
 --enfriado) echo "${VUELVE}";;
 --tipo) k=$(grep -c '^--tipo' '${dir}/llamadas'); while [ "$k" -gt 1 ] && [ ! -f '${ofertas}/'"$k" ]; do k=$((k-1)); done; cat '${ofertas}/'"$k";;
 esac
@@ -257,4 +257,43 @@ test("las que se cortaron juntas no despiertan en el mismo instante", async () =
     horas.add(t.ahora());
   }
   assert.ok(horas.size > 1);
+});
+
+// Que no gaste en bucle: sólo se sigue solo cuando Claude dijo la hora. `agotarMudo: false`: reparto contesta una hora supuesta, como el de verdad.
+for (const [nombre, corte] of Object.entries({
+  "crédito agotado": "You've hit your usage limit · out of usage credits",
+  "un 429 de la cuenta": "API Error: 429 This organization has been disabled",
+  "el semanal sin fecha": "You've hit your weekly limit",
+})) {
+  for (const tipo of ["", "codigo-multi"])
+    test(`${nombre}${tipo ? ", elegida por reparto" : ""}: no se reintenta sola a la hora que supone reparto`, async () => {
+      const t = armar({ ...CLAUDE, corte, tipo, async: true, agotarMudo: false, ofertas: [{ ...LLENO, modelo: CLAUDE.modelo }] });
+      assert.equal(await t.hook(), false);
+      assert.equal(t.ahora(), AHORA, "no se queda esperando");
+      assert.equal(espera(t), null, "ni queda para que la relance Trama");
+      assert.notEqual(t.lz.esperaCupo, true);
+      assert.match(t.avisos(), /no se sabe cuándo vuelve.*Claude no dijo cuándo vuelve/);
+    });
+}
+
+test("un error de la cuenta (sesión vencida, saldo) no es un corte por cupo", async () => {
+  for (const corte of ["Invalid API key · Please run /login", "OAuth token has expired", "Credit balance is too low"]) {
+    const t = armar({ ...CLAUDE, corte, tipo: "", async: true });
+    assert.equal(await t.hook(), false);
+    assert.deepEqual([t.ahora(), espera(t), t.lz.cupoCorte ?? false], [AHORA, null, false], corte);
+  }
+});
+
+test("el semanal no se prueba a las 5 h: la hora anotada es la suya, no la que supone reparto", async () => {
+  const t = armar({ ...CLAUDE, corte: "You've hit your weekly limit · resets Dec 15, 8am (UTC)", tipo: "", async: true });
+  assert.equal(await t.hook(), false);
+  assert.equal(espera(t)?.vuelve, Date.parse("2026-12-15T08:00:00Z") / 1000);
+});
+
+test("«Retomar solo» apagado mientras esperaba: al volver el cupo no sigue", async () => {
+  const t = armar({ ...CLAUDE, tipo: "", async: true });
+  const dormir = t.reloj.dormir;
+  t.reloj.dormir = async (ms) => (writeFileSync(t.modelos, JSON.stringify({ version: 1, cierre: { retomar_solo: false } })), dormir(ms));
+  assert.equal(await t.hook(), false);
+  assert.match(t.avisos(), /«Retomar solo» se apagó en Ajustes/);
 });
