@@ -750,7 +750,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       },
       // un relanzamiento por cupo o por fallback cambia el modelo (y quizá la cuenta): el lugar del tope pasa al grupo nuevo
       relanzarPorCupo: async (lz, intento) => {
-        const r = await relanzarPorCupo(pa, l, undefined, undefined, (m) => adm.negativaRelanzo(m))(lz, intento);
+        const r = await relanzarPorCupo(pa, l, undefined, undefined, { soltar: () => adm.soltarLugar(), entrar: (m, cuenta) => adm.reentrar(m, cuenta) })(lz, intento);
         if (r) await adm.cambiarGrupo(lz.c.modelo, lz.c.cuenta);
         return r;
       },

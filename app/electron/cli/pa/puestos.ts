@@ -333,6 +333,8 @@ export class Admision {
   espera = 0;
   /** Cuándo falló el primer intento (0 mientras no falló ninguno: sin espera no hay segundos que contar). */
   private pedidoS = 0;
+  /** Con qué modelo y cuenta vuelve a entrar (`reentrar`): pueden no ser los que se pidieron. */
+  private vuelveCon: { modelo: string; cuenta: string } | null = null;
   private colaClase = "";
   private colaSeg = 0;
 
@@ -361,7 +363,7 @@ export class Admision {
   private grupoActual(de?: { modelo: string; cuenta: string }): string {
     const c = this.o.cupo;
     if (!c) return "";
-    const { modelo, cuenta } = de ?? c.actual();
+    const { modelo, cuenta } = de ?? this.vuelveCon ?? c.actual();
     return c.grupoDe(modelo, cuenta) ?? "";
   }
 
@@ -502,6 +504,21 @@ export class Admision {
     await mio?.liberar();
     await this.soltarTope();
     return false;
+  }
+
+  /**
+   * Vuelve a tomar un lugar con el puesto ya tomado: la que esperaba cupo lo había soltado (`soltarLugar`) para no frenar a los demás. Mira el tope, la
+   * RAM y la carga y reserva, todo bajo el candado `@tope`: las que se despiertan a la misma hora entran de a una. "" si entró; si no, por qué.
+   */
+  async reentrar(modelo: string, cuenta: string): Promise<string> {
+    if (this.lugarLock) return "";
+    const previa = this.negativaRelanzo(modelo);
+    if (previa) return previa;
+    this.vuelveCon = { modelo, cuenta };
+    this.motivoTope = "";
+    if (!(await this.tomarLugar())) return this.motivoTope || "otras corridas están entrando";
+    await this.soltarTope();
+    return "";
   }
 
   /** `tope_lleno_75`: en primer plano con el tope lleno o sin RAM. Sale 75. */

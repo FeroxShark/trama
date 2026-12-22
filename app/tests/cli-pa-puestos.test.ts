@@ -420,3 +420,33 @@ test("tope_vivos: modelos.json lo valida y lo lee (número, objeto con `*`, defa
   assert.match(problemaModelos({ version: 1, tope_vivos: { claude: 1.5 } }), /^tope_vivos/);
   assert.equal(problemaModelos({ version: 1, tope_vivos: { "*": 3 } }), "");
 });
+
+test("la que espera cupo suelta el lugar y conserva el puesto: otra corrida entra con el tope en 1, y al volver espera su turno", async () => {
+  const s = armar({ PA_TOPE: "1", PA_PUESTOS: "2" });
+  const a = new Admision(s.proy("t1"));
+  await a.tomarPuesto();
+  await a.soltarLugar();
+  const b = new Admision(s.proy("t2"));
+  await b.tomarPuesto();
+  assert.deepEqual([a.puesto, b.puesto], ["1", "2"], "el puesto de la que espera sigue tomado");
+  assert.match(await a.reentrar("claude-opus-5-6", "claude"), /tope global: 1/);
+  await b.soltarTodo();
+  assert.equal(await a.reentrar("claude-opus-5-6", "claude"), "");
+  assert.equal(a.lugar, "1");
+  await a.soltarTodo();
+});
+
+test("varias que despiertan a la vez con RAM para una sola: entra una, y las demás ven lo que ésa reservó", async () => {
+  const s = armar({ PA_TOPE: "9", PA_PUESTOS: "4", PA_RAM_WORKER_MB: "1000", PA_RAM_RESERVA_MB: "1000" });
+  const poner = (mb: number) => writeFileSync(path.join(s.raiz, "no-hay-meminfo"), `MemAvailable: ${mb * 1024} kB\n`);
+  poner(100_000);
+  const otra = new Admision(s.proy("t0"));
+  await otra.tomarPuesto();
+  const todas = ["t1", "t2", "t3"].map((x) => new Admision(s.proy(x)));
+  for (const x of todas) await x.tomarPuesto();
+  for (const x of todas) await x.soltarLugar();
+  poner(2500); // entra uno (1000 + 1000 de reserva); con otro ya reservado, no
+  const r = await Promise.all(todas.map((x) => x.reentrar("claude-opus-5-6", "claude")));
+  assert.equal(r.filter((x) => x === "").length, 1, r.join(" | "));
+  for (const x of [otra, ...todas]) await x.soltarTodo();
+});

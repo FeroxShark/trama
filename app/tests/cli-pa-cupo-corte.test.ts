@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
-import { relanzarPorCupo } from "../electron/cli/pa/cupo.ts";
+import { relanzarPorCupo, type Puerta } from "../electron/cli/pa/cupo.ts";
 import { leerEspera } from "../electron/cli/pa/espera-cupo.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { armarLanzamiento, type Corrida } from "../electron/cli/pa/lanzar.ts";
@@ -25,7 +25,7 @@ const VUELVE = "2026-12-12T15:00:00Z";
 const LLENO = { modelo: "codex:gpt-6.2-sol-high", todo_lleno: true, vuelve_antes: VUELVE };
 
 /** Reparto de mentira: anota cada llamada y a cada `--tipo` contesta la siguiente oferta (la última se repite). */
-function armar(o: { motor: string; modelo: string; corte: string; ofertas?: object[]; async?: boolean; tipo?: string; sinCupo?: string; wt?: boolean; agotarMudo?: boolean }) {
+function armar(o: { motor: string; modelo: string; corte: string; ofertas?: object[]; async?: boolean; tipo?: string; sinCupo?: string; wt?: boolean; agotarMudo?: boolean; puerta?: Puerta }) {
   const dir = path.join(raiz, `c${n++}`);
   const proy = path.join(dir, "proy");
   mkdirSync(proy, { recursive: true });
@@ -78,7 +78,7 @@ esac
     t += ms;
   } };
   const ok = async () => "";
-  const hook = () => relanzarPorCupo(pa, l, { chequearCodex: ok, chequearDsh: ok, chequearGemini: ok }, reloj)(lz, 1);
+  const hook = () => relanzarPorCupo(pa, l, { chequearCodex: ok, chequearDsh: ok, chequearGemini: ok }, reloj, o.puerta)(lz, 1);
   return { reloj, modelos: path.join(dir, "no"), c, lz, git, hook, avisos: () => avisos, colas, ahora: () => t, llamadas: () => readFileSync(path.join(dir, "llamadas"), "utf8") };
 }
 
@@ -234,4 +234,27 @@ test("en primer plano, o sin hora en el texto, queda como un fallo", async () =>
     assert.equal(await t.hook(), false);
     assert.equal(espera(t), null);
   }
+});
+
+test("mientras espera suelta su lugar del tope, y al volver el cupo entra cuando la dejan: hasta entonces la cola dice por qué", async () => {
+  const pasos: string[] = [];
+  const noes = ["RAM: poca", "tope global: 10 workers vivos"];
+  const t = armar({ ...CLAUDE, tipo: "", async: true, puerta: {
+    soltar: async () => void pasos.push(`suelta ${t.ahora() === AHORA}`),
+    entrar: async (m) => (pasos.push(`entra ${m} ${t.ahora() >= Date.parse(VUELVE) + 60_000}`), noes.shift() ?? ""),
+  } });
+  assert.equal(await t.hook(), true);
+  assert.deepEqual(pasos, ["suelta true", ...Array(3).fill(`entra ${CLAUDE.modelo} true`)]);
+  assert.ok(t.colas.includes("volvió el cupo; espera lugar: RAM: poca"));
+  assert.ok(t.colas.includes("volvió el cupo; espera lugar: tope global: 10 workers vivos"));
+});
+
+test("las que se cortaron juntas no despiertan en el mismo instante", async () => {
+  const horas = new Set<number>();
+  for (let i = 0; i < 6; i++) {
+    const t = armar({ ...CLAUDE, tipo: "", async: true });
+    await t.hook();
+    horas.add(t.ahora());
+  }
+  assert.ok(horas.size > 1);
 });
