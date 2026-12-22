@@ -140,7 +140,7 @@ function rutasDeImagenes(ruta: string): string[] {
   if (typeof document === "undefined") return [ruta];
   const todos = [...document.querySelectorAll<HTMLElement>("[data-imagen-ruta]")];
   const propio = todos.find((e) => e.getAttribute("data-imagen-ruta") === ruta);
-  const chat = propio?.closest(".conv") ?? null;
+  const chat = propio?.closest(".conv, [data-galeria]") ?? null; // las de una pregunta (FotosPregunta.tsx) se recorren sólo entre ellas
   return todos.filter((e) => !chat || chat.contains(e)).map((e) => e.getAttribute("data-imagen-ruta") ?? "");
 }
 

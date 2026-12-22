@@ -4,9 +4,9 @@
 // (Anda / No anda). Puro y con extensión en los imports: lo prueba `node --test` (tests/pendientes.test.ts).
 import { deDueno } from "./dueno.ts";
 import type { RespuestaCli } from "../../electron/tablero.ts";
-import type { Item, ItemId, Respuesta, Tablero } from "./tablero.ts";
+import type { Foto, Item, ItemId, Respuesta, Tablero } from "./tablero.ts";
 
-export type OpcionPend = { id: string; texto: string };
+export type OpcionPend = { id: string; texto: string; foto?: Foto };
 /** Un item de `espera-dueno` como lo ve el usuario: palabras simples si el item las trae, y título y detalle cortos si no. */
 export type Pend = {
   id: ItemId;
@@ -15,6 +15,8 @@ export type Pend = {
   contexto: string;
   /** Los botones; sin ellos (un item viejo) sólo hay campo libre. */
   opciones: OpcionPend[];
+  /** La foto de la pregunta entera (las de cada opción van en `opciones`). */
+  foto?: Foto;
   /** El id de la opción que el worker sugiere: se marca como sugerida, pero no cuenta hasta que el usuario la toca. */
   porDefecto: string | null;
   /** Comando o nombre exacto de lo que hay que probar (vacío en una pregunta). */
@@ -66,7 +68,8 @@ export function desdeItem(i: Item): Pend {
     // Una pregunta va siempre entera: cortada con «…» no se puede contestar. Lo largo lo pliega la tarjeta («ver más»).
     titulo: i.tituloSimple.trim() || (i.tipo === "pregunta" ? i.titulo.trim() : corto(i.titulo, TITULO_MAX)),
     contexto: i.contexto.trim() || (i.tipo === "pregunta" ? i.detalle.trim() : corto(i.detalle, CONTEXTO_MAX)),
-    opciones: i.tipo === "pregunta" ? i.opciones.map((o) => ({ id: o.id, texto: o.texto })) : [],
+    opciones: i.tipo === "pregunta" ? i.opciones.map((o) => ({ id: o.id, texto: o.texto, ...(o.foto ? { foto: o.foto } : {}) })) : [],
+    ...(i.tipo === "pregunta" && i.foto ? { foto: i.foto } : {}),
     porDefecto: i.tipo === "pregunta" && i.opciones.some((o) => o.id === i.porDefecto) ? i.porDefecto : null,
     que: i.tipo === "prueba" ? i.prueba.trim() : "",
     respuesta: i.respuesta,

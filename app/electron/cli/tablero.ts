@@ -20,10 +20,13 @@ import { pidDeCorrida, pidDeRunning } from "./base/proc.ts";
 import { jsonPy } from "./trama-estado.ts";
 import { rutaReal } from "./proyecto-ruta.ts";
 import { MARCA_DUENO } from "./tablero-ayuda.ts";
+import { ErrorFoto, borrarFotos, conRutas, fotosDe, guardarFoto, nombraFoto, prepararFoto, sinFotos, type FotoLista } from "./tablero-fotos.ts";
 import { palabras, sonParecidas, titulosIguales } from "../tablero-parecido.ts";
 import { ErrorTipo, Salida, enteroPy, parsear, reprPy, type Accion, type Io, type Parser } from "./tablero-args.ts";
 
 type Env = Record<string, string | undefined>;
+/** Lo que vino en `--imagen` (`null` = sacarla) y en cada `--opcion-imagen`. */
+type Fotos = { entera?: FotoLista | null; opciones: [string, FotoLista | null][] };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Item = Record<string, any>;
 type Entrada = Record<string, unknown> & { name: string };
@@ -350,7 +353,7 @@ function tipoDe(it: Item): string {
   return TIPOS.includes(it.tipo) ? it.tipo : verdad(it.prueba) ? "prueba" : "pregunta";
 }
 /** El item como sale en JSON (--json y vista.json): con `tipo` siempre. Al archivo no se escribe. */
-const publico = (it: Item): Item => ({ ...it, tipo: tipoDe(it) });
+const conTipo = (it: Item): Item => ({ ...it, tipo: tipoDe(it) });
 
 function idOpcion(opciones: unknown, txt: unknown): string | null {
   const t = strip(String(txt)).toLowerCase();
@@ -615,6 +618,50 @@ export class Tablero {
 
   buscar(items: Item[], i: number): Item {
     return items.find((it) => it.id === i) ?? this.morir(`no hay item ${i}`);
+  }
+
+  /** El item como sale en JSON (`--json` y vista.json): con `tipo` siempre y la ruta entera de sus fotos. Al archivo no se escribe. */
+  private publico = (it: Item): Item => conRutas(conTipo(it), this.dir);
+
+  // ---- las fotos de una pregunta (tablero-fotos.ts)
+
+  /** `--imagen` y `--opcion-imagen`, ya leídas y achicadas (antes del lock: es lo que tarda). Una ruta que no sirve corta acá. */
+  private leerFotos(a: Item): Fotos {
+    const una = (ruta: string): FotoLista | null => {
+      if (!strip(ruta)) return null;
+      try {
+        return prepararFoto(strip(ruta), this.home);
+      } catch (e) {
+        if (e instanceof ErrorFoto) return this.morir(`${a.cmd}: ${e.message}`, 2);
+        throw e;
+      }
+    };
+    const f: Fotos = { opciones: [] };
+    if ((a.imagen ?? null) !== null) f.entera = una(a.imagen);
+    for (const x of (a.opcion_imagen ?? []) as string[]) {
+      const k = x.indexOf("=");
+      if (k < 1) this.morir(`${a.cmd}: --opcion-imagen va como <letra>=<ruta> (vino '${x}')`, 2);
+      f.opciones.push([x.slice(0, k), una(x.slice(k + 1))]);
+    }
+    return f;
+  }
+
+  /** Pone las fotos en el item (una ruta vacía la saca). Con `guardar`, además deja las copias en la carpeta. */
+  private ponerFotos(it: Item, f: Fotos, cmd: string, guardar: boolean) {
+    const poner = (o: Item, letra: string, x: FotoLista | null) => {
+      if (!x) return void delete o.imagen;
+      const ruta = `${it.id}-${letra}-${x.huella}.${x.ext}`;
+      if (guardar) guardarFoto(this.dir, ruta, x.datos);
+      o.imagen = { ruta, ancho: x.ancho, alto: x.alto };
+    };
+    const ops: Item[] = Array.isArray(it.opciones) ? it.opciones : [];
+    const pares = f.opciones.map(([letra, x]): [Item, FotoLista | null] => {
+      const id = idOpcion(ops, letra);
+      const o = id === null ? undefined : ops.find((o) => o.id === id);
+      return [o ?? this.morir(`${cmd}: --opcion-imagen '${letra}' no es una de las opciones (${ops.map((o) => o.id).join(", ") || "ninguna"})`, 2), x];
+    });
+    if (f.entera !== undefined) poner(it, "p", f.entera);
+    for (const [o, x] of pares) poner(o, o.id, x);
   }
 
   // ---- pregunta o prueba: opciones, respuesta
@@ -904,7 +951,7 @@ export class Tablero {
         cerrados.push(it);
       }
     }
-    return { fecha, integradas, cerrados: cerrados.map(publico) } as { fecha: string; integradas: Item[]; cerrados: Item[]; commits?: Record<string, number> };
+    return { fecha, integradas, cerrados: cerrados.map(this.publico) } as { fecha: string; integradas: Item[]; cerrados: Item[]; commits?: Record<string, number> };
   }
 
   async datosHoy(reg: Registro, items: Item[], fecha: string) {
@@ -932,8 +979,8 @@ export class Tablero {
     const posp: Item[] = [];
     for (const it of [...items].sort(ordenColumna)) {
       if (!abierto(it)) continue;
-      if (pospuesto(it, hoy)) posp.push(publico(it));
-      else if (it.columna in columnas) columnas[it.columna]!.push(publico(it));
+      if (pospuesto(it, hoy)) posp.push(this.publico(it));
+      else if (it.columna in columnas) columnas[it.columna]!.push(this.publico(it));
     }
     const h = this.datosHoyBase(items, hoy, false);
     const cont: Record<string, number> = {};
@@ -956,7 +1003,7 @@ export class Tablero {
       hoy: h,
       // lo de acá abajo se sumó después (version 1): no está en `columnas` ni en `contadores`
       pospuestos: posp.sort((x, y) => (String(x.hasta) < String(y.hasta) ? -1 : String(x.hasta) > String(y.hasta) ? 1 : idNum(x) - idNum(y))),
-      hecho: hecho.slice(0, VISTA_HECHO_MAX).map(publico),
+      hecho: hecho.slice(0, VISTA_HECHO_MAX).map(this.publico),
       retirados,
     };
     try {
@@ -1156,6 +1203,8 @@ export class Tablero {
     a.detalle = this.textoOArchivo(a, "detalle");
     a.prueba = this.textoOArchivo(a, "prueba");
     const colDest = a.columna || "bandeja";
+    const fotos = this.leerFotos(a);
+    let viejas: string[] = [];
     const { it, unido, parecidos } = await this.escritura((tx): { it: Item | null; unido: boolean; parecidos: Item[] } => {
       const ts = isoLocal();
       let it = verdad(a.clave) ? porClave(tx.items, a.clave) : null;
@@ -1164,6 +1213,7 @@ export class Tablero {
         if (esIdeaAutomatica(colDest, a.origen || "", a.clave || "")) return { it: null, unido: false, parecidos };
         const tmp: Item = { columna: colDest, prueba: a.prueba || "" };
         this.poner_pregunta(tmp, a); // valida antes de gastar un id o fusionar
+        this.ponerFotos(tmp, fotos, a.cmd, false);
         this.validarPreguntaEspera(tmp, a);
         const parecido =
           colDest === "espera-dueno" && proy && !a.igual_va
@@ -1190,9 +1240,12 @@ export class Tablero {
         it = { id: this.nuevoId(tx.items), columna: null, proyecto: proy || "", titulo, detalle: a.detalle || "", prueba: a.prueba || "", origen: a.origen || "", clave: a.clave || "", head: null, creado: ts, tocado: ts, cerrado: null, hasta };
         ponerColumna(it, colDest, ts);
         this.poner_pregunta(it, a);
+        this.ponerFotos(it, fotos, a.cmd, true);
         tx.items.push(it);
       } else {
+        viejas = fotosDe(it);
         this.poner_pregunta(it, a);
+        this.ponerFotos(it, fotos, a.cmd, true);
         // Clave que ya está: se actualiza, no se duplica. Si estaba cerrada vuelve a abrirse y la edad arranca de nuevo.
         if (!abierto(it)) {
           it.cerrado = null;
@@ -1214,6 +1267,10 @@ export class Tablero {
     if (unido && it.columna === "hecho") this.aviso(`ya está hecho (#${strPy(it.id)} «${strPy(it.titulo)}»); sumé el detalle ahí. Si hay que hacerlo de nuevo, --igual-va lo anota aparte`);
     else if (unido) this.aviso(`ya existe un item parecido abierto (#${strPy(it.id)} «${strPy(it.titulo)}»); sumé el detalle ahí`);
     if (parecidos.length) this.aviso(`#${strPy(it.id)} se parece a ${parecidos.map((x) => `#${strPy(x.id)} (${strPy(x.columna)}) «${recorte(x.titulo, 80)}»`).join(", ")}`);
+    if (unido && (fotos.entera || fotos.opciones.length)) this.aviso(`las fotos no se sumaron; van con \`tablero editar ${strPy(it.id)} --imagen <ruta>\` o \`--opcion-imagen a=<ruta>\``);
+    else if (!fotosDe(it).length && [a.simple, a.contexto, ...(a.opcion ?? [])].some((x) => nombraFoto(x ?? "")))
+      this.aviso(`el texto nombra una imagen y no pasaste ninguna foto: quien contesta no la ve. Sumala con \`tablero editar ${strPy(it.id)} --imagen <ruta>\` (una para toda la pregunta) o \`--opcion-imagen a=<ruta>\` (una por opción)`);
+    borrarFotos(this.dir, viejas, new Set(fotosDe(it)));
     this.print(String(it.id));
     if (!unido) await this.mandarAlPanel(it);
   }
@@ -1259,16 +1316,22 @@ export class Tablero {
     a.detalle = this.textoOArchivo(a, "detalle");
     a.prueba = this.textoOArchivo(a, "prueba");
     a.sumar = this.textoOArchivo(a, "sumar");
-    if ([a.titulo, a.detalle, a.prueba, a.sumar, a.tipo, a.simple, a.contexto, a.opcion, a.defecto].every((x) => x === null || x === undefined) && !a.sin_opciones) {
-      this.morir("editar: pasá --titulo, --detalle, --prueba, --sumar (o su -archivo), --tipo, --simple, --contexto, --opcion, --defecto o --sin-opciones", 2);
+    if ([a.titulo, a.detalle, a.prueba, a.sumar, a.tipo, a.simple, a.contexto, a.opcion, a.defecto, a.imagen, a.opcion_imagen].every((x) => x === null || x === undefined) && !a.sin_opciones) {
+      this.morir("editar: pasá --titulo, --detalle, --prueba, --sumar (o su -archivo), --tipo, --simple, --contexto, --opcion, --defecto, --imagen, --opcion-imagen o --sin-opciones", 2);
     }
     if (a.titulo !== null && !strip(a.titulo)) this.morir("editar: el título está vacío", 2);
     if (a.sumar !== null && !strip(a.sumar)) this.morir("editar: --sumar está vacío", 2);
+    const fotos = this.leerFotos(a);
+    let viejas: string[] = [];
     const { it, cambioPregunta } = await this.escritura((tx) => {
       const it = this.buscar(tx.items, a.id);
       const camposPregunta = ["titulo", "titulo_simple", "tipo", "opciones"];
-      const antes = JSON.stringify(camposPregunta.map((k) => it[k]));
+      // Sin las fotos: al panel de casa van sólo los textos.
+      const textos = () => JSON.stringify(camposPregunta.map((k) => sinFotos(it)[k]));
+      const antes = textos();
+      viejas = fotosDe(it);
       this.poner_pregunta(it, a);
+      this.ponerFotos(it, fotos, a.cmd, true);
       for (const k of ["titulo", "detalle", "prueba"]) if (a[k] !== null) it[k] = k === "titulo" ? strip(a[k]) : a[k];
       if (a.sumar !== null) {
         // al final de lo que haya (también de un --detalle de esta misma llamada)
@@ -1276,9 +1339,10 @@ export class Tablero {
       }
       it.tocado = isoLocal();
       tx.cambio = true;
-      const cambioPregunta = antes !== JSON.stringify(camposPregunta.map((k) => it[k]));
+      const cambioPregunta = antes !== textos();
       return { it, cambioPregunta };
     });
+    borrarFotos(this.dir, viejas, new Set(fotosDe(it)));
     this.print(linea(it));
     if (cambioPregunta) await this.mandarAlPanel(it);
   }
@@ -1481,7 +1545,7 @@ export class Tablero {
       for (const [mes, its] of porMes) {
         const fd = openSync(path.join(this.archivo, `${mes}.jsonl`), "a");
         try {
-          appendFileSync(fd, its.map((it) => jsonPy(it) + "\n").join(""));
+          appendFileSync(fd, its.map((it) => jsonPy(sinFotos(it)) + "\n").join(""));
           fsyncSync(fd);
         } finally {
           closeSync(fd);
@@ -1492,6 +1556,8 @@ export class Tablero {
         tx.items.splice(0, tx.items.length, ...quedan);
         tx.cambio = true;
       }
+      // Acá se purgan las fotos (nunca al cerrar): las de lo archivado y las que ningún item nombra.
+      borrarFotos(this.dir, null, new Set(quedan.flatMap(fotosDe)));
     });
     this.print(`archivados: ${n}`);
   }
@@ -1576,19 +1642,21 @@ export class Tablero {
       } else if (!a.todo && !visible(it, hoy)) continue;
       sal.push(it);
     }
-    if (a.json) return this.salidaJson(sal.map(publico));
+    if (a.json) return this.salidaJson(sal.map(this.publico));
     for (const it of sal) this.print(linea(it) + (pospuesto(it, hoy) ? `  hasta ${it.hasta}` : ""));
   }
 
   cmdVer(a: Item) {
     const it = this.leerItems().find((x) => x.id === a.id) ?? this.leerArchivo().find((x) => x.id === a.id) ?? this.morir(`no hay item ${a.id}`);
-    if (a.json) return this.salidaJson(publico(it));
+    if (a.json) return this.salidaJson(this.publico(it));
     this.print(linea(it));
     this.print(`tipo: ${tipoDe(it)}`);
     for (const k of ["titulo_simple", "contexto", "detalle", "prueba"]) if (verdad(it[k])) this.print(`${k}: ${strPy(it[k])}`);
-    if (verdad(it.opciones)) {
+    const x = this.publico(it);
+    if (verdad(x.imagen)) this.print(`imagen: ${x.imagen.ruta}`);
+    if (verdad(x.opciones)) {
       this.print("opciones:");
-      for (const o of it.opciones) this.print(`  ${strPy(o.id)}) ${strPy(o.texto)}` + (o.id === it.por_defecto ? "  (por defecto)" : ""));
+      for (const o of x.opciones) this.print(`  ${strPy(o.id)}) ${strPy(o.texto)}` + (o.id === it.por_defecto ? "  (por defecto)" : "") + (verdad(o.imagen) ? `  [foto: ${o.imagen.ruta}]` : ""));
     }
     if (verdad(it.respuesta)) this.print(`respuesta: ${textoRespuesta(it.respuesta)}`);
     for (const k of ["origen", "clave", "head", "creado", "tocado", "cerrado", "hasta"]) if (verdad(it[k])) this.print(`${k}: ${strPy(it[k])}`);
@@ -1600,7 +1668,7 @@ export class Tablero {
     const items = this.leerItems();
     const hoy = hoyStr();
     const mios = items.filter((it) => it.proyecto === proy && visible(it, hoy));
-    const d: Item = { proyecto: proy, desc: "", etapa: null, commit: null, sucio: null, ramas: [], sigue: null, espera_dueno: mios.filter((it) => it.columna === "espera-dueno").map(publico), en_curso: mios.filter((it) => it.columna === "en-curso").map(publico), corridas: [] };
+    const d: Item = { proyecto: proy, desc: "", etapa: null, commit: null, sucio: null, ramas: [], sigue: null, espera_dueno: mios.filter((it) => it.columna === "espera-dueno").map(this.publico), en_curso: mios.filter((it) => it.columna === "en-curso").map(this.publico), corridas: [] };
     const sg = sigueDe(items).get(proy);
     if (sg) d.sigue = { id: sg.id ?? null, texto: sg.titulo ?? null, head: sg.head ?? null, viejo: null };
     if (!ent) return d;
@@ -1753,7 +1821,7 @@ export class Tablero {
     const doctor = vis.filter((it) => String(verdad(it.origen) ? it.origen : "").startsWith("doctor") || String(verdad(it.clave) ? it.clave : "").startsWith("doctor:"));
     const bandeja = vis.filter((it) => it.columna === "bandeja").length;
     const ramas = await this.ramasSinIntegrar(reg);
-    if (a.json) return this.salidaJson({ espera_dueno: esperan.map(publico), ramas, doctor: doctor.map(publico), bandeja, barrendero: this.informeBarrendero() });
+    if (a.json) return this.salidaJson({ espera_dueno: esperan.map(this.publico), ramas, doctor: doctor.map(this.publico), bandeja, barrendero: this.informeBarrendero() });
     const cola: string[] = [];
     if (ramas.length) cola.push(`ramas sin integrar (${ramas.length}): ` + ramas.slice(0, 5).join(", ") + (ramas.length > 5 ? ` … +${ramas.length - 5}` : ""));
     if (doctor.length) cola.push(`doctor (${doctor.length}): ` + recorte(doctor.map((it) => `#${it.id} ${verdad(it.proyecto) ? it.proyecto : "-"} ${strPy(it.titulo)}`).join("; "), 220));
@@ -1873,6 +1941,8 @@ function parsers(t: Tablero): Record<string, Parser> {
     val("--contexto"),
     { flags: ["--opcion"], dest: "opcion", nombre: "--opcion", tipo: "anexar" },
     val("--defecto"),
+    val("--imagen"),
+    { flags: ["--opcion-imagen"], dest: "opcion_imagen", nombre: "--opcion-imagen", tipo: "anexar" },
   ];
   const json = (): Accion => bandera("--json");
   return {

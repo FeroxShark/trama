@@ -1,6 +1,6 @@
 # Cambios
 
-## 0.3.87
+## 0.3.88
 
 - **Seguir en un chat limpio:** cuando un chat ya se compactó muchas veces, una línea debajo de la caja ofrece abrir uno nuevo. Se lleva el resumen, los workers, los mensajes en cola, lo programado, las preguntas abiertas y lo que tenías escrito; el viejo queda guardado con «(anterior)» en el nombre.
 - **Un chat grande que queda quieto se compacta solo** antes de que retomarlo salga más caro. Se apaga en Ajustes > Modelos, igual que lo de arriba.
@@ -15,6 +15,9 @@
 - **Los ajustes que limitan a un agente los cambiás vos:** un worker no puede tocar permisos, hooks ni la lista de MCP, y a un líder se le pide tu sí. En «Sin preguntar», algunos quedan frenados con el motivo.
 - **La tarjeta de permiso dice por qué pregunta** y muestra el comando entero, en la computadora y en el celular.
 - **Lo que un worker trae de la web, de un MCP o de un repo ajeno entra marcado como dato**, no como una orden.
+- **Trama revisa lo que entrega cada worker:** si falta una parte del resultado, si no pegó la salida de sus pruebas o si los archivos que nombra no coinciden con los que tocó, lo dice en el aviso. Y cuando no pudo repetir una prueba, dice «no se pudo comprobar» en vez de darla por fallada.
+- **Windows:** la revisión de comandos ya no frena un borrado común de archivos sueltos y tarda mucho menos con comandos largos.
+- **Una conversación comprimida que quedó cortada** ahora da un error claro, en vez de abrirse vacía.
 
 ## 0.3.86
 

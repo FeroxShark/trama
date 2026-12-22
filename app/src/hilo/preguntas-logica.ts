@@ -4,7 +4,7 @@
 // eligió leído del tool_result. Puro: lo prueba `tests/preguntas.test.ts`.
 import type { EstadoPregunta, Herramienta, Pregunta } from "../datos/contrato";
 import { desdeItem, type Pend } from "../datos/pendientes.ts";
-import type { Item } from "../datos/tablero.ts";
+import type { Foto, Item } from "../datos/tablero.ts";
 import type { Tocada } from "../datos/pendientes.ts";
 
 export const HERRAMIENTA_PREGUNTAS = "AskUserQuestion";
@@ -264,7 +264,7 @@ export const aparecioPregunta = (anteriores: readonly string[], actuales: readon
 export type OrigenPregunta = "modelo" | "tablero" | "texto";
 
 /** Una opción como cápsula: la etiqueta, lo que la aclara (va aparte, no en la cápsula) y si viene sugerida. */
-export type OpcionTarjeta = { id: string; etiqueta: string; detalle: string; sugerida: boolean };
+export type OpcionTarjeta = { id: string; etiqueta: string; detalle: string; sugerida: boolean; foto?: Foto };
 
 export type Tarjeta = {
   /** Estable entre lecturas: `<pedido>#<n>` (modelo), `i<id>` (tablero) o la que le dé quien la monta (texto). */
@@ -279,6 +279,8 @@ export type Tarjeta = {
   /** Una línea que aclara; "" si no hay. */
   contexto: string;
   opciones: OpcionTarjeta[];
+  /** La foto de la pregunta entera (FotosPregunta.tsx). */
+  foto?: Foto;
   /** Se pueden elegir varias (sólo AskUserQuestion con multiSelect): se manda con «Enviar». */
   varias: boolean;
 };
@@ -312,8 +314,8 @@ export function tarjetaDePregunta(pedido: string, q: Pregunta, n: number): Tarje
 
 /** Un pedido del tablero (`desdeItem`) como tarjeta: su opción por defecto va primera y marcada. */
 export function tarjetaDeItem(p: Pend): Tarjeta {
-  const opciones = p.opciones.map((o): OpcionTarjeta => ({ id: o.id, etiqueta: o.texto, detalle: "", sugerida: o.id === p.porDefecto }));
-  return { clave: `i${p.id}`, origen: "tablero", item: p, pregunta: p.titulo, contexto: p.contexto, opciones: sugeridaPrimero(opciones), varias: false };
+  const opciones = p.opciones.map((o): OpcionTarjeta => ({ id: o.id, etiqueta: o.texto, detalle: "", sugerida: o.id === p.porDefecto, ...(o.foto ? { foto: o.foto } : {}) }));
+  return { clave: `i${p.id}`, origen: "tablero", item: p, pregunta: p.titulo, contexto: p.contexto, opciones: sugeridaPrimero(opciones), varias: false, ...(p.foto ? { foto: p.foto } : {}) };
 }
 
 const sinMd = (s: string) => s.replace(/\*\*|__/g, "").replace(/`/g, "").trim();

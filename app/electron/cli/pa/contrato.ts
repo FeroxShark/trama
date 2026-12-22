@@ -63,6 +63,8 @@ const CONTRATO_L = [
   "CONTEXTO: una o dos líneas que alcancen para decidir",
   "OPCION: una opción corta (de 2 a 4 líneas OPCION:)",
   "DEFECTO: el número de la opción que elegirías vos (1 a 4)",
+  "IMAGEN: (opcional) la ruta de una foto, debajo de la PREGUNTA o de una OPCION. Si se elige algo que",
+  "se ve, cada opción lleva la suya.",
   "PROBAR (opcional, máximo UNA línea al final: `PROBAR: <qué mirar, en palabras simples>`): nunca un",
   "comando ni una línea por caso; sólo lo que exige hardware, cuenta u ojo de @DUENO@.",
   "Think and talk in terse English while you work (the tokenizer is cheaper in English). Files you",

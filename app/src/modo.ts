@@ -115,7 +115,7 @@ const CAPTURAS = [
   "contexto-abierto",
   // Lo de sistema en la conversación, en un líder y en un worker; `HILOS_VARIANTE=ocho`: la tanda de avisos con ocho workers (dos decisiones, una falla, cinco terminados).
   "lider-sistema",
-  // Las tarjetas «Te dejé esto en el tablero» del chat: una que dejó el líder y las de un worker suyo; `HILOS_VARIANTE=respondida` | `cerrada` cambia su estado, `muchas` suma más de las que caben.
+  // Las tarjetas «Te dejé esto en el tablero» del chat: una que dejó el líder y las de un worker suyo; `HILOS_VARIANTE=respondida` | `cerrada` cambia su estado, `muchas` suma más de las que caben. `fotos` | `fotos-paradas` | `foto-unica` | `foto-falta` | `foto-sin`: una pregunta con fotos (también en `tablero-nuevo-proyecto`).
   "lider-tablero-dejado",
   // «Cómo va» (src/hilo/EstadoChat.tsx): la tira de los workers que el líder espera (`HILOS_VARIANTE=uno|doce|largo`) y la tarjeta, abierta a mano o al
   // volver (`abierta` o `vuelta`, solas o con `-uno`, `-doce`, `-largo`, `-vacio` y `-numeros`).

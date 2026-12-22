@@ -402,7 +402,8 @@ try {
   ok(await hasta(() => document.querySelector(".avc-ok")?.textContent.includes("2.1.300"), "actualizado"), "dice que quedó en 2.1.300, ahí mismo");
   ok(await en(() => !document.querySelector(".avc-d")), "actualizado, ya no hay Dismiss");
   await tecla("Escape");
-  ok(await hasta(() => !document.querySelector(".avc"), "sin aviso"), "cerrado, el aviso se va del pie");
+  // Sólo el de Claude Code: en el pie puede quedar otro aviso (el de la limpieza semanal, que espera un sí o un no).
+  ok(await hasta(() => !document.querySelector('.avc[data-cual="claude"]'), "sin aviso"), "cerrado, el aviso se va del pie");
   const cv = JSON.parse(readFileSync(path.join(tmp, "hilos", "claude-version.json"), "utf8"));
   ok(cv.instalada === "2.1.300" && cv.chequeado > 0, `claude-version.json: ${JSON.stringify(cv)}`);
   ok(readFileSync(logNpm, "utf8").trim().split("\n").length === 1, "a npm se le preguntó una sola vez");
@@ -816,8 +817,9 @@ try {
   ok(await mandar("otra cosa"), "Mandar 2");
   ok(await hasta(eco, "eco 2", "otra cosa"), "el segundo mensaje va al mismo proceso");
   const delLog = () => readFileSync(logClaude, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
-  // `claude auth status` lo corre la app sola (cuentas de los cupos): no es el arranque de un líder.
-  const arranques = () => delLog().filter((l) => l.args && l.args[0] !== "auth");
+  // `claude auth status` (cuentas de los cupos) y la medición de cuándo compacta (`electron/compacta-real.ts`, sin mensajes) los corre
+  // la app sola: no son el arranque de un líder.
+  const arranques = () => delLog().filter((l) => l.args && l.args[0] !== "auth" && !l.args.includes("trama-compacta"));
   const controles = () => delLog().filter((l) => l.control);
   let arr = arranques();
   ok(arr.length === 1, `un solo arranque (${arr.length})`);

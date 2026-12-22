@@ -415,6 +415,8 @@ PREGUNTA: la pregunta en una línea, con palabras simples (sin ids, rutas ni jer
 CONTEXTO: una o dos líneas que alcancen para decidir
 OPCION: una opción corta (de 2 a 4 líneas OPCION:)
 DEFECTO: el número de la opción que elegirías vos (1 a 4)
+IMAGEN: (opcional) la ruta de una foto, debajo de la PREGUNTA o de una OPCION. Si se elige algo que
+se ve, cada opción lleva la suya.
 Si el bloque no respeta el formato se ignora entero y queda sólo la DECISION: por eso la DECISION en
 prosa tiene que seguir diciendo todo. PROBAR sólo si probarlo exige algo que vos no tenés: el hardware
 o la cuenta de @DUENO@, otra persona, o su juicio sobre un cambio visual GRANDE. Como máximo UNA línea
@@ -3424,7 +3426,7 @@ campo_de() {   # $1 = regex del encabezado, $2 = "todo" (opcional)
 # El bloque opcional de preguntas y pruebas del worker (formato en el CONTRATO), tolerante a
 # markdown (`**`, `-`, `>`, `#` adelante) y a mayúsculas. Sale una línea por dato, con la letra y
 # un tab: P pregunta, C contexto, O opción (de la pregunta que sigue abierta), D número de la
-# opción por defecto (vacío si no resolvió), T algo para probar. Las preguntas valen TODAS o
+# opción por defecto (vacío si no resolvió), F una foto (`=ruta` la de la pregunta, `a=ruta` la de una opción), T algo para probar. Las preguntas valen TODAS o
 # ninguna: una sin texto, o con menos de 2 u 4+1 opciones, descarta el bloque de preguntas entero
 # (anotar_tablero cae a la DECISION en prosa, como antes del bloque). Los T no dependen de eso.
 bloque_de() {
@@ -3449,13 +3451,14 @@ bloque_de() {
         if (v != "") { t[++nt] = v; entest = 1 } else entest = 2
         next
       }
-      if (entest && h !~ /^(PREGUNTA|CONTEXTO|OPCI(O|Ó)N|DEFECTO)[ \t*_]*:/) {
+      if (entest && h !~ /^(PREGUNTA|CONTEXTO|IMAGEN|OPCI(O|Ó)N|DEFECTO)[ \t*_]*:/) {
         v = limpio(s)
         if (entest == 2 || $0 ~ /^[ \t]*[-*•][ \t]/) t[++nt] = v
         next
       }
       if (h ~ /^PREGUNTA[ \t*_]*:/) { cierra(); q = ++nq; pr[q] = valor(s); cx[q] = ""; no[q] = 0; df[q] = ""; next }
       if (!q) next
+      if (h ~ /^IMAGEN[ \t*_]*:/) { cierra(); v = valor(s); gsub(/^[`"<]+|[`">]+$/, "", v); if (v != "") ft[q, no[q]] = v; next }
       if (h ~ /^CONTEXTO[ \t*_]*:/)  { cierra(); cx[q] = valor(s); enctx = 1; next }
       if (h ~ /^OPCI(O|Ó)N[ \t*_]*:/) { cierra(); no[q]++; op[q, no[q]] = valor(s); next }
       if (h ~ /^(DEFECTO|POR DEFECTO|DEFAULT)[ \t*_]*:/) { cierra(); df[q] = valor(s); next }
@@ -3466,7 +3469,9 @@ bloque_de() {
       for (i = 1; i <= nq && ok; i++) if (pr[i] == "" || no[i] < 2 || no[i] > 4) ok = 0
       if (ok) for (i = 1; i <= nq; i++) {
         print "P\t" pr[i]; print "C\t" cx[i]
+        if ((i, 0) in ft) print "F\t=" ft[i, 0]
         for (j = 1; j <= no[i]; j++) print "O\t" op[i, j]
+        for (j = 1; j <= no[i]; j++) if ((i, j) in ft) print "F\t" substr("abcd", j, 1) "=" ft[i, j]
         print "D\t" (df[i] == "" ? "" : defecto(df[i], i))
       }
       for (i = 1; i <= nt; i++) print "T\t" t[i]
@@ -3527,13 +3532,19 @@ anotar_decision() {   # $1 = json de salida
 # suelto `pa:<id>` de una pasada anterior de la misma corrida (ya lo reemplazan las preguntas).
 tablero_preguntas() {
   local clave="pa:${origen:-$ts}" k n=0 ok=0 c t x
-  local -a a=()
+  local -a a=() f=()
   [[ "$tab_bloque" == P$'\t'* ]] || return 1
   _agrega() {
     (( n )) || return 0
-    tablero_mudo 5 agregar "${a[0]:0:90}" --columna espera-dueno --proyecto "$slug" --origen pa \
-      --clave "$clave:$n" --tipo pregunta "--simple=${a[0]}" "${a[@]:1}" >/dev/null && ok=$(( ok + 1 ))
-    a=()
+    local -a base=( agregar "${a[0]:0:90}" --columna espera-dueno --proyecto "$slug" --origen pa
+      --clave "$clave:$n" --tipo pregunta "--simple=${a[0]}" "${a[@]:1}" )
+    # Con una foto que no sirve la pregunta sale igual, sin fotos, y queda dicho en el log.
+    if (( ${#f[@]} )) && tablero_mudo 20 "${base[@]}" "${f[@]}" >/dev/null; then ok=$(( ok + 1 ))
+    else
+      (( ${#f[@]} )) && printf 'pa: la pregunta «%s» va sin sus fotos: el tablero no las tomó\n' "${a[0]:0:60}" >&2
+      tablero_mudo 5 "${base[@]}" >/dev/null && ok=$(( ok + 1 ))
+    fi
+    a=(); f=()
   }
   while IFS=$'\t' read -r k t; do
     case "$k" in
@@ -3541,6 +3552,8 @@ tablero_preguntas() {
       C) [[ -z "$t" ]] || a+=( "--contexto=$t" ) ;;
       O) a+=( "--opcion=$t" ) ;;
       D) [[ -z "$t" ]] || a+=( "--defecto=$t" ) ;;
+      F) x="${t#*=}"; [[ "$x" == /* || "$x" == '~/'* ]] || x="${ruta_trabajo:-$PWD}/$x"
+         if [[ "$t" == =* ]]; then f+=( "--imagen=$x" ); else f+=( "--opcion-imagen=${t%%=*}=$x" ); fi ;;
     esac
   done <<<"$tab_bloque"
   _agrega; unset -f _agrega

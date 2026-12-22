@@ -32,6 +32,7 @@ import { useAngosto } from "../angosto";
 import { t } from "../i18n";
 import { ListaRenglones, useRenglones } from "./RenglonesLista";
 import { useIdioma } from "../i18n/react";
+import { FotoDePregunta, grupoConFotos, OpcionConFoto } from "../hilo/FotosPregunta";
 import { Selector, type Opcion } from "../hilo/Selector";
 import { MODO } from "../modo";
 import { useNombreProyecto } from "../datos/proyectos";
@@ -501,6 +502,22 @@ function Pregunta({ q, x, cands, ocupado, alAvisar }: { q: Pend; x: RespPregunta
   const ok = preguntaContestada(x);
   const [elegido, setElegido] = useState<string>();
   const lider = elegirAviso(cands, elegido);
+  const conFotos = q.opciones.some((o) => o.foto);
+  const opciones = (
+    <div className="pd-ops" {...grupoConFotos(q.opciones)} role="radiogroup" aria-label={q.titulo}>
+      {q.opciones.map((o) => (
+        <OpcionConFoto key={o.id} grupo={conFotos} foto={o.foto} nombre={o.texto}>
+          <button type="button" role="radio" aria-checked={x.op === o.id} className="pq-op" onClick={() => tocarPregunta(q.id, { op: o.id, otra: "" })}>
+            <span className="pq-marca" />
+            <span className="pq-txt">
+              <span className="pq-l">{o.texto}</span>
+            </span>
+            {q.porDefecto === o.id ? <span className="pd-def">{t("pd.porDefecto")}</span> : null}
+          </button>
+        </OpcionConFoto>
+      ))}
+    </div>
+  );
   return (
     <article className="pd-card" data-item-id={String(q.id)} data-hecha={ok ? "" : undefined}>
       <div className="pd-card-t">
@@ -514,19 +531,8 @@ function Pregunta({ q, x, cands, ocupado, alAvisar }: { q: Pend; x: RespPregunta
         )}
       </div>
       {q.contexto ? <ContextoPlegable clase="pd-ctx" texto={q.contexto} /> : null}
-      {q.opciones.length ? (
-        <div className="pd-ops" role="radiogroup" aria-label={q.titulo}>
-          {q.opciones.map((o) => (
-            <button key={o.id} type="button" role="radio" aria-checked={x.op === o.id} className="pq-op" onClick={() => tocarPregunta(q.id, { op: o.id, otra: "" })}>
-              <span className="pq-marca" />
-              <span className="pq-txt">
-                <span className="pq-l">{o.texto}</span>
-              </span>
-              {q.porDefecto === o.id ? <span className="pd-def">{t("pd.porDefecto")}</span> : null}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      <FotoDePregunta foto={q.foto} />
+      {!q.opciones.length ? null : conFotos ? <div className="fp-grupo">{opciones}</div> : opciones}
       <input
         className="pq-otro pd-otra"
         type="text"

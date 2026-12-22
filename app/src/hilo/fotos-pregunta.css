@@ -1,0 +1,173 @@
+/* Las fotos de una pregunta (FotosPregunta.tsx), en la tarjeta del chat (.tp) y en el panel Tablero (.pd-card).
+   Nada de acá toca una pregunta sin fotos: todo cuelga de `.fp-*` o de `[data-fotos]`. */
+.fp-marco {
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-height: 22rem;
+  aspect-ratio: var(--fp-forma, 1.6);
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--control-relleno);
+}
+.fp-ver {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.fp-ver img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: opacity var(--t-snappy) ease-out;
+}
+@starting-style {
+  .fp-ver img {
+    opacity: 0;
+  }
+}
+.fp-lupa {
+  position: absolute;
+  top: var(--esp-1-5);
+  right: var(--esp-1-5);
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  place-items: center;
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--radio-3);
+  background: var(--sup-1);
+  color: var(--texto-2);
+}
+.fp-ver:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .fp-ver:hover .fp-lupa {
+    background: var(--sup-2);
+    color: var(--texto-1);
+  }
+}
+.fp-falta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: var(--esp-2);
+  color: var(--texto-3);
+  font-size: var(--letra-4);
+}
+
+/* Una sola foto: el marco abraza la imagen (nunca más ancho que lo que da su alto máximo). */
+.fp-unica {
+  width: min(100%, calc(22rem * var(--fp-forma)));
+  flex: none;
+  margin-block: var(--esp-1);
+  overflow: hidden;
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--radio-3);
+}
+
+/* Una foto por opción: la tarjeta de cada una es la foto y, pegado abajo, su botón. */
+.fp-op {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--radio-3);
+}
+.fp-op:has(> :is([aria-pressed="true"], [aria-checked="true"])) {
+  border-color: var(--isla-borde-activo);
+}
+.fp-op > :is(.tp-op, .pq-op) {
+  width: 100%;
+  max-width: none;
+  min-height: 2.75rem;
+  flex: 1 0 auto;
+  align-items: center;
+  justify-content: flex-start;
+  padding: var(--esp-2) var(--esp-3);
+  border: 0;
+  border-radius: 0;
+}
+.fp-op > .tp-op {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+.fp-op > :is(.tp-op, .pq-op):focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+/* «sugerida» baja de renglón antes que apretar el texto de la opción. */
+.fp-op > .pq-op {
+  flex-wrap: wrap;
+}
+.fp-op > .pq-op > .pq-txt {
+  flex: 1 1 calc(100% - 2rem);
+}
+.fp-op > .pq-op > .pd-def {
+  margin-inline-start: calc(0.75rem + var(--esp-2)); /* la marca y su hueco */
+}
+.fp-op > .fp-marco + :is(.tp-op, .pq-op) {
+  border-top: 1px solid var(--contorno-isla);
+}
+
+/* Lado a lado si entran TODAS; si no, apiladas a todo el ancho (cuatro pasan antes por dos y dos). El ancho que cuenta es el del grupo. */
+.fp-grupo {
+  container-type: inline-size;
+  min-width: 0;
+}
+.tp-opciones.fp-grupo {
+  container-type: inline-size scroll-state; /* el borde pegajoso de la tarjeta (.tp-borde) sigue mirando el scroll */
+}
+[data-fotos]:is(.tp-ops, .pd-ops) {
+  display: grid;
+  grid-auto-rows: auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--esp-2-5);
+}
+@container (min-width: 27rem) {
+  [data-fotos="2"]:is(.tp-ops, .pd-ops),
+  [data-fotos="4"]:is(.tp-ops, .pd-ops) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 32rem) {
+  [data-fotos="3"]:is(.tp-ops, .pd-ops) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (min-width: 56rem) {
+  [data-fotos="4"]:is(.tp-ops, .pd-ops) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* La tarjeta del chat se ajusta a su texto; con fotos toma todo el ancho y va en columna. */
+.tp-mensaje:has(:is(.fp-unica, .fp-op)) {
+  width: 100%;
+}
+/* Clases repetidas: le tiene que ganar a la regla en fila de tarjeta-pregunta.css (en fila, el grupo medido por su ancho queda en cero). */
+.tp-mensaje.tp-mensaje .tp-cuerpo.tp-cuerpo[data-con-opciones]:has(:is(.fp-unica, .fp-op)) {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+.tp-mensaje .tp-opciones.fp-grupo {
+  margin-top: var(--esp-1);
+}
+/* La de un worker tiene un alto máximo con scroll propio: con fotos se le da más lugar. */
+.pide.tp:not([data-compacta]):has(:is(.fp-unica, .fp-op)) {
+  max-height: 70cqh;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fp-ver img {
+    transition: none;
+  }
+}

@@ -93,7 +93,7 @@ export type ArmarLider = {
  */
 /** Regla corta de cuándo usar el tablero (líderes): qué va, qué no y chequear duplicados antes. */
 export const REGLA_TABLERO_LIDER =
-  "El tablero es sólo para lo que sobrevive a la sesión y espera a una persona. Qué va: publicar, borrar sin vuelta, plata, alcance, un cambio grande que se ve, o algo que sólo la persona puede probar. Qué no va: decisiones técnicas, integrar o relanzar, «quedó sin terminar», pruebas que podés correr vos, supuestos ni lo que se resuelve en este mismo chat. Antes de agregar, corré `tablero listar --proyecto <X>`.";
+  "El tablero es sólo para lo que sobrevive a la sesión y espera a una persona. Qué va: publicar, borrar sin vuelta, plata, alcance, un cambio grande que se ve, o algo que sólo la persona puede probar. Qué no va: decisiones técnicas, integrar o relanzar, «quedó sin terminar», pruebas que podés correr vos, supuestos ni lo que se resuelve en este mismo chat. Antes de agregar, corré `tablero listar --proyecto <X>`. Si hay que elegir algo que se ve, cada opción lleva su foto (`--opcion-imagen a=<ruta>`; una para toda la pregunta, `--imagen <ruta>`): nombrar el archivo en el texto no la muestra.";
 
 export const PROMPT_LOCAL = [
   "Sos un asistente que corre entero en la GPU de esta máquina (un modelo local, no Claude), dentro de trama.",
