@@ -384,6 +384,9 @@ export function settingsWorker(
     crossSessionInbound: "accept",
     claudeMdExcludes: [pa.plat === "win32" ? path.win32.join(pa.home, "CLAUDE.md") : `${pa.home}/CLAUDE.md`],
     enabledPlugins: { "caveman@caveman": false },
+    // Claude Code pide firmar los commits y la guardia frena esa firma: un turno perdido por commit. Vacío es sin firma; `false` a secas
+    // lo rechazan las versiones viejas.
+    attribution: { commit: "", pr: "", sessionUrl: false },
     hooks: {
       PreToolUse: [
         ...(guardOtro ? [] : [{ matcher: matcherShell(pa.plat), hooks: [{ type: "command", command: guard }] }]),

@@ -14,7 +14,7 @@ import { conGuardia } from "../../motor/opencode/config.mjs";
 
 const hooks = path.resolve(import.meta.dirname, "../../motor/hooks");
 type Motor = "claude" | "agy" | "codex" | "opencode";
-type Regla = { id: string; motores: Motor[]; mensaje: string; mensajeCodex?: string };
+type Regla = { id: string; motores: Motor[]; mensaje?: string; mensajeCodex?: string };
 const reglas: Regla[] = JSON.parse(readFileSync(path.join(hooks, "reglas-worker.json"), "utf8"));
 const windows = process.platform === "win32";
 const formatos = windows ? ["mjs"] : ["mjs", "sh"];
@@ -119,6 +119,7 @@ test("cada regla bloquea y deja pasar un caso en todos sus motores y formatos", 
     const porId = casos(senuelo, principal, mensaje);
     assert.deepEqual(Object.keys(porId).sort(), reglas.map((r) => r.id).sort());
     for (const regla of reglas) {
+      if (regla.mensaje === undefined) continue; // no frena: completa la llamada (`timeout`, en hooks-mjs.test.ts)
       const [bloquea, permite] = porId[regla.id];
       for (const motor of regla.motores) {
         const formatosMotor = motor === "codex" || motor === "opencode" ? ["mjs"] : formatos;

@@ -6,8 +6,8 @@
 // 1. LATIDO: una línea por campo en un archivo chico que `workers` lee sin abrir el transcript. `envuelo=1` lo escribe
 //    PreToolUse (la herramienta arranca), `envuelo=0` PostToolUse (terminó).
 // 2. GUARDIAS: git que se come el trabajo de otra sesión (stash, add -A, commit -a), run_in_background, builds de release,
-//    comandos largos sin `timeout`, cargo clean, instalar dependencias con otro writer vivo, la allowlist de `--leer` y el
-//    recorte de la salida de los tests. Más el aviso de turnos (PostToolUse).
+//    cargo clean, instalar dependencias con otro writer vivo, la allowlist de `--leer` y el
+//    recorte de la salida de los tests. A un comando largo sin `timeout` se lo completa. Más el aviso de turnos (PostToolUse).
 //
 // El comportamiento es el del .sh línea por línea; los comentarios largos de los porqués viven allá.
 // Diferencias conocidas: `desc` se corta a 160 BYTES como `cut -c` de GNU (igual que el .sh); el candado de `.turnos` es una
@@ -289,12 +289,14 @@ if (fase === "pre" && esShell && cmd) {
       if (calza(id, "comando")) negar(id, { dueno: nombreDueno() });
     }
   }
-  if (!campo("tool_input", "timeout") && calza("timeout", "comando")) negar("timeout");
   if (calza("stash", "comando") && !calza("stash", "excepcion")) negar("stash");
   for (const id of ["add", "commit-all", "cargo-clean"]) {
     if (calza(id, "comando")) negar(id);
   }
   if (calza("dependencias", "comando") && otroWriterVivo()) negar("dependencias");
+  // Sin `timeout` el tool corta a los 120 s y manda el comando a background, donde nadie despierta al worker: se completa acá con el máximo
+  // en vez de frenar (147 turnos perdidos en 30 días).
+  const cambios = !campo("tool_input", "timeout") && calza("timeout", "comando") ? { timeout: 600_000 } : {};
   // Recorte de la salida de los TESTS (plan pro). PA_RECORTE lo exporta `pa`: 150 en plan pro, 0 (apagado) en max.
   const recorte = env.PA_RECORTE || "0";
   if (
@@ -306,12 +308,14 @@ if (fase === "pre" && esShell && cmd) {
     !cmd.includes("\n")
   ) {
     // Bash: awk con pipefail (el .sh). PowerShell no tiene ni uno ni otro: lo recorta `recortar-salida.mjs` (Node), que devuelve el código del comando.
-    const nuevo =
+    cambios.command =
       herramienta === "PowerShell"
         ? `& ${comillasPS(process.execPath)} ${comillasPS(path.join(path.dirname(fileURLToPath(import.meta.url)), "recortar-salida.mjs"))} ${recorte} ${comillasPS(cmd)}`
         : `set -o pipefail; ( ${cmd} ) 2>&1 | awk -v n=${recorte} '{a[NR%n]=$0} END{if(NR>n) print "[recortado por el hook: se omitieron las primeras " NR-n " líneas; si te falta algo, volvé a correr filtrando con grep]"; s=(NR>n)?NR-n+1:1; for(i=s;i<=NR;i++) print a[i%n]}'`;
+  }
+  if (Object.keys(cambios).length) {
     const ti = doc && typeof doc === "object" && doc.tool_input && typeof doc.tool_input === "object" ? doc.tool_input : {};
-    escribir(1, `${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { ...ti, command: nuevo } } })}\n`);
+    escribir(1, `${JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { ...ti, ...cambios } } })}\n`);
     salir(0);
   }
 }

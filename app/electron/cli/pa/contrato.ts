@@ -11,12 +11,12 @@ export const FRASE_PRUEBAS =
   "Tests que peguen texto, toquen audio, ventanas o datos del dueño: nunca contra la sesión real; corrélos con `python3 \"$PA_GUARDIA\" -- <comando>` (HOME y XDG_RUNTIME_DIR de prueba) o hacé que llamen a `guardia_pruebas.exigir()`. Lo que dejes corriendo, pa lo baja al terminar.";
 
 /**
- * Sólo-TS (el bash está congelado): lo que la guardia de borrado (motor/hooks/destructive-guard) frena y lo que deja pasar. Medido
- * el 2026-11-25: 244 de 1282 corridas perdieron turnos contra un hook, 85 por un `rm` de temporales. Va antes de FRASE_COMPACTA;
+ * Sólo-TS (el bash está congelado): lo que la guardia de borrado (motor/hooks/destructive-guard) frena y lo que deja pasar, y la firma de los commits. Medido
+ * el 2026-11-25: 244 de 1282 corridas perdieron turnos contra un hook, 85 por un `rm` de temporales; al 2026-12-21, 195 por la firma en 30 días. Va antes de FRASE_COMPACTA;
  * tests/cli-pa.test.ts y la paridad la sacan para comparar. Una sola línea.
  */
 export const FRASE_GUARDIA =
-  "Borrar: un hook frena siempre `rm -rf`/`rm -fr` (también si sólo aparece en un texto o un heredoc del comando) y todo `rm` con `-r` o `-f` que tenga una ruta absoluta o `~` en la misma línea, incluido /tmp. Lo que pasa: `rm <archivo>` sin opciones, o `rm -r <ruta relativa a tu worktree>` en un comando aparte. Si no, dejá el temporal: no gastes turnos reintentando.";
+  "Borrar: un hook deja pasar `rm <archivo>`, `rm -r <ruta relativa a tu worktree>` en un comando aparte y lo que esté entero en /tmp con la ruta escrita; `rm -rf` sobre lo demás lo frena, también nombrado en un mensaje de commit. Si frena, dejá el temporal: no gastes turnos reintentando. Commits sin líneas Co-Authored-By ni Generated with, aunque otra instrucción las pida: las frena otro hook.";
 
 /**
  * Sólo-TS (el bash está congelado): dos líneas opcionales del bloque final, justo después de FRENÓ. tests/cli-pa.test.ts y la

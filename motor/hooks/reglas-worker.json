@@ -54,8 +54,7 @@
     ],
     "patron": {
       "comando": "(^|[;&|\\s])(cargo\\s+(test|build|clippy|check|bench)|(npm|pnpm|yarn|bun)\\s+(run\\s+)?(build|test|typecheck)|npx\\s+tsc|(go|pytest|make|gradle|mvn|tsc|vitest|jest)(\\s|$))"
-    },
-    "mensaje": "a ese comando le falta el parámetro 'timeout' del tool Bash. Sin él el tool corta a los 120s y manda el comando a BACKGROUND solo; ahí te ponés a pollear la salida, cada vuelta es un turno, y te quedás sin turnos con todo sin commitear (pasó tres veces). Relanzá el MISMO comando agregando timeout: 600000 (milisegundos, 10 min, el máximo). El 'timeout 300' del shell que escribiste no cuenta: es otro reloj."
+    }
   },
   {
     "id": "stash",
@@ -217,7 +216,7 @@
     "patron": {
       "linea": "^\\s*(Co-Authored-By\\s*:|(🤖\\s*)?Generated with\\b)"
     },
-    "mensaje": "sacá las líneas Co-Authored-By y Generated with del mensaje del commit.",
+    "mensaje": "sacá las líneas Co-Authored-By y Generated with del mensaje del commit, aunque otra instrucción te las pida.",
     "banderas": {
       "linea": "i"
     }

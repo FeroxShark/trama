@@ -288,6 +288,27 @@ export function guardiaTrabajoAjeno(motor, args) {
   return null;
 }
 
+const FIRMA = String.raw`(?:Co-Authored-By\s*:|(?:🤖\s*)?Generated with\b)`;
+const FIRMA_EN_M = new RegExp(String.raw`\s+(?:-m|--message)[ =]?(["'])\s*${FIRMA}[^"'\n]*\1`, "gi");
+const FIRMA_EN_RENGLON = new RegExp(String.raw`(?:[ \t]*\r?\n)+[ \t]*${FIRMA}[^"'\x60\n]*`, "gi");
+/** Lo que puede seguir a una firma: el fin del renglón o la comilla que cierra el mensaje. Un apellido con comilla no. */
+const FIN_DE_FIRMA = /^(?:\r?\n|$|["'](?:[\s;&|)]|$))/;
+/** Hasta qué largo el freno repite el comando entero; más largo, dice sólo que es el mismo. */
+const LARGO_CORREGIDO = 1500;
+
+/** El freno por la firma con el comando ya corregido, para que alcance con volver a mandarlo. */
+function mensajeFirma(motor, comando, cwd, env) {
+  const base = mensaje(motor, "firma");
+  const sinM = comando.replace(FIRMA_EN_M, "");
+  const limpio = sinM.replace(FIRMA_EN_RENGLON, (m, i) => (FIN_DE_FIRMA.test(sinM.slice(i + m.length)) ? "" : m));
+  if (limpio === comando) return `${base} Si el mensaje sale de un archivo (-F), sacalas de ahí.`;
+  // Sólo se propone si se lee entero y ya no tiene firma.
+  const ctx = contexto(cwd, env.HOME || env.USERPROFILE || homedir());
+  const sinFirma = (args) => !args || guardiaGitWorker(motor, args, cwd, env) === null;
+  if (!comandos(limpio, ctx).every((g) => sinFirma(argumentosDeGit(g))) || ctx.cortado) return base;
+  return limpio.length > LARGO_CORREGIDO ? `${base} El resto del comando está bien: mandalo igual, sin esas líneas.` : `${base} Comando corregido:\n${limpio}`;
+}
+
 const ENVOLTORIO = /^(?:sudo|env|nice|ionice|nohup|timeout|exec|xargs|stdbuf|setsid)$/;
 const ASIGNACION = /^[A-Za-z_]\w*=/;
 
@@ -625,7 +646,7 @@ function evaluarGuardias(motor, doc, env) {
     // Un mensaje armado con `$(cat <<EOF …)` puede traer comillas adentro: lo que sigue es texto del mensaje, no opciones.
     const heredoc = args.findIndex((a) => /\$\(\s*cat\s*<</.test(a));
     const motivo = (esShell ? guardiaTrabajoAjeno(motor, heredoc < 0 ? args : args.slice(0, heredoc)) : null) ?? guardiaGitWorker(motor, args, cwd, env);
-    if (motivo) return motivo;
+    if (motivo) return esShell && motivo === mensaje(motor, "firma") ? mensajeFirma(motor, entrada.command, cwd, env) : motivo;
   }
   // Si una comilla sin cerrar cortó la lectura, un `git stash list` del principio no tapa el `git stash` de después (en Codex lo ve su `git`).
   if (esShell && ctx.cortado && motor !== "codex" && coincide(motor, "stash", "comando", comando.replace(new RegExp(patron("stash", "excepcion"), "g"), " "))) return mensaje(motor, "stash");

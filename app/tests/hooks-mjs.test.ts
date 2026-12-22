@@ -177,7 +177,6 @@ test("latido: las guardias de git, release, timeout y background bloquean con ex
     };
     bloquea("sleep 1", /run_in_background/, { run_in_background: true });
     bloquea("cargo build --release", /build de release.*binario que usa Ana/, { timeout: 1 });
-    bloquea("cargo test", /parámetro 'timeout'/);
     bloquea("git stash", /nada de 'git stash'/);
     bloquea("git -C x add -A", /git add -A/);
     bloquea("git commit -am x", /git commit -a/);
@@ -187,6 +186,52 @@ test("latido: las guardias de git, release, timeout y background bloquean con ex
     pasa("git add src/a.ts");
     pasa("git commit -m x");
     assert.equal(leerHb(hb).tool, "Bash", "el latido se escribe aunque la guardia bloquee");
+  });
+});
+
+test("latido: a un comando largo sin `timeout` se lo completa; el resto de la llamada y un timeout puesto no cambian", () => {
+  conTemporal((dir) => {
+    const pre = (doc: unknown, extra: Record<string, string> = {}) => correr("latido", [path.join(dir, "w1.heartbeat"), "pre"], doc, entorno(dir, extra));
+    for (const cmd of ["cargo test", "npm run build", "cd x && npx tsc -p ."]) {
+      const r = pre(bash(cmd, { description: "d" }));
+      assert.equal(r.rc, 0);
+      assert.deepEqual(JSON.parse(r.stdout).hookSpecificOutput, { hookEventName: "PreToolUse", updatedInput: { command: cmd, description: "d", timeout: 600000 } });
+    }
+    assert.equal(pre(bash("cargo test", { timeout: 300000 })).stdout, "");
+    assert.equal(pre(bash("ls")).stdout, "");
+    // Con el recorte van las dos cosas en una sola respuesta.
+    const junto = JSON.parse(pre(bash("npm test"), { PA_RECORTE: "150" }).stdout).hookSpecificOutput.updatedInput;
+    assert.equal(junto.timeout, 600000);
+    assert.match(junto.command, /^set -o pipefail; \( npm test \)/);
+    // Lo que se frena se sigue frenando, aunque le falte el timeout.
+    assert.equal(pre(bash("cargo build --release")).rc, 2);
+  });
+});
+
+test("la firma: el freno dice el comando corregido, y el corregido pasa", () => {
+  const da = (motor: string, command: string) => guardiasWorker(motor, { tool_name: "Bash", tool_input: { command }, cwd: tmpdir() }, { HOME: tmpdir() }) as string | null;
+  const casos: [string, string][] = [
+    ['git commit -m "Cambio\n\nCo-Authored-By: Claude <a@b.c>"', 'git commit -m "Cambio"'],
+    ["git add a.ts && git commit -m 'Cambio' -m 'Co-Authored-By: Claude <a@b.c>' && git log -1", "git add a.ts && git commit -m 'Cambio' && git log -1"],
+    [
+      `git commit -m "$(cat <<'EOF'\nCambio\n\nDetalle\n\n🤖 Generated with [Claude Code](https://x.y)\n\nCo-Authored-By: Claude <a@b.c>\nEOF\n)"`,
+      `git commit -m "$(cat <<'EOF'\nCambio\n\nDetalle\nEOF\n)"`,
+    ],
+  ];
+  for (const motor of ["claude", "agy", "codex"]) {
+    for (const [mal, bien] of casos) {
+      assert.ok(da(motor, mal)?.endsWith(`Comando corregido:\n${bien}`), `${motor}: ${da(motor, mal)}`);
+      assert.equal(da(motor, bien), null, bien);
+    }
+    const largo = da(motor, `git commit -m "${"texto ".repeat(400)}\n\nCo-Authored-By: x"`) ?? "";
+    assert.match(largo, /sin esas líneas/);
+    assert.ok(largo.length < 400);
+    // Con una comilla en el nombre no se propone nada a medio cortar.
+    assert.doesNotMatch(da(motor, 'git commit -m "Cambio\n\nCo-Authored-By: O\'Hara <a@b.c>"') ?? "", /Comando corregido/);
+  }
+  conTemporal((dir) => {
+    writeFileSync(path.join(dir, "msg"), "Cambio\n\nCo-Authored-By: x");
+    assert.match((guardiasWorker("claude", { tool_name: "Bash", tool_input: { command: "git commit -F msg" }, cwd: dir }, { HOME: dir }) as string) ?? "", /sacalas de ahí/);
   });
 });
 
@@ -295,7 +340,7 @@ test("CTX-48 latido: PowerShell recibe las mismas guardias que Bash (leer, backg
     assert.equal(rc([], powershell("git stash")), 2);
     assert.equal(rc([], powershell("git add -A")), 2);
     assert.equal(rc([], powershell("cargo build --release", { timeout: 1 })), 2);
-    assert.equal(rc([], powershell("npm test")), 2, "sin timeout del tool");
+    assert.equal(JSON.parse(correr("latido", [hb, "pre"], powershell("npm test"), env).stdout).hookSpecificOutput.updatedInput.timeout, 600000, "sin timeout del tool");
     assert.equal(rc([], powershell("npm test", { timeout: 300000 })), 0);
     assert.equal(rc([], powershell("Get-ChildItem", { run_in_background: "true" })), 2);
     // El par en Linux: otras herramientas siguen sin guardia, y Bash sigue bloqueando lo mismo.

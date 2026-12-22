@@ -119,12 +119,16 @@ if [[ "$fase" == pre && "$herramienta" == Bash && -n "$cmd" ]]; then
       fi
     done
   fi
-  if [[ -z "$(campo '.tool_input.timeout')" ]] && calza_regla timeout comando "$cmd"; then negar_regla timeout; fi
   if calza_regla stash comando "$cmd" && ! calza_regla stash excepcion "$cmd"; then negar_regla stash; fi
   for id in add commit-all cargo-clean; do
     calza_regla "$id" comando "$cmd" && negar_regla "$id"
   done
   if calza_regla dependencias comando "$cmd" && otro_writer_vivo; then negar_regla dependencias; fi
+  # Sin `timeout` el tool corta a los 120 s y manda el comando a background, donde nadie despierta al worker: se completa acá con
+  # el máximo en vez de frenar (147 turnos perdidos en 30 días).
+  tope_tool=null
+  if [[ -z "$(campo '.tool_input.timeout')" ]] && calza_regla timeout comando "$cmd"; then tope_tool=600000; fi
+  nuevo=""
   # Recorte de la salida de los TESTS (plan pro, 2026-10-02): todo lo que entra al contexto se
   # relee en cada turno que queda, y una suite verbosa son miles de líneas. El contrato le pide
   # al worker que filtre, pero eso depende de que se acuerde: acá es código. Sólo comandos que
@@ -137,7 +141,9 @@ if [[ "$fase" == pre && "$herramienta" == Bash && -n "$cmd" ]]; then
      && [[ "$cmd" =~ ^[[:space:]]*(cargo[[:space:]]+(test|nextest)|(npm|pnpm|yarn|bun)[[:space:]]+(run[[:space:]]+)?test|npx[[:space:]]+(vitest|jest)|vitest|jest|pytest|python[0-9.]*[[:space:]]+-m[[:space:]]+pytest|go[[:space:]]+test|make[[:space:]]+test|(\./)?tests/run\.sh)([[:space:]]|$) ]] \
      && ! [[ "$cmd" == *[\|\>\<\;\&\`]* || "$cmd" == *'$('* || "$cmd" == *$'\n'* ]]; then
     nuevo="set -o pipefail; ( $cmd ) 2>&1 | awk -v n=$recorte '{a[NR%n]=\$0} END{if(NR>n) print \"[recortado por el hook: se omitieron las primeras \" NR-n \" líneas; si te falta algo, volvé a correr filtrando con grep]\"; s=(NR>n)?NR-n+1:1; for(i=s;i<=NR;i++) print a[i%n]}'"
-    printf '%s' "$entrada" | jq -c --arg c "$nuevo" '{hookSpecificOutput:{hookEventName:"PreToolUse", updatedInput:(.tool_input + {command:$c})}}'
+  fi
+  if [[ -n "$nuevo" || "$tope_tool" != null ]]; then
+    printf '%s' "$entrada" | jq -c --arg c "$nuevo" --argjson t "$tope_tool" '{hookSpecificOutput:{hookEventName:"PreToolUse", updatedInput:(.tool_input + (if $c != "" then {command:$c} else {} end) + (if $t then {timeout:$t} else {} end))}}'
     exit 0
   fi
 fi

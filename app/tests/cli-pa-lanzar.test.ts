@@ -365,6 +365,8 @@ test("CTX-48: en Windows la guardia cubre Bash y PowerShell y un --leer lleva Po
   const lin = paFalso(raiz);
   const sl = JSON.parse(settingsWorker(lin, { hb: "/e/hb", leer: false }));
   assert.equal(sl.hooks.PreToolUse[0].matcher, "Bash");
+  // La firma de los commits que la guardia frena no se le pide a ningún worker.
+  for (const x of [sw, sl]) assert.deepEqual(x.attribution, { commit: "", pr: "", sessionUrl: false });
   const o = { contrato: "k", settings: "{}", nombre: "n" };
   const tools = (pa: typeof lin) => argsClaude(pa, corrida(raiz, { leer: true }), o)[argsClaude(pa, corrida(raiz, { leer: true }), o).indexOf("--tools") + 1]!.split(",");
   assert.ok(tools(win).includes("PowerShell") && tools(win).includes("Bash"));
