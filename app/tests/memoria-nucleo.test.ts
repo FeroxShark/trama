@@ -5,7 +5,8 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { registerHooks } from "node:module";
@@ -13,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
+import { borrarSinSeguir } from "../electron/cli/base/enlaces.ts";
 import { esperarHasta } from "./esperar.ts";
 
 registerHooks({
@@ -27,7 +29,8 @@ registerHooks({
 
 const raiz = path.join(import.meta.dirname, "..");
 const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-memoria-"));
-after(() => rmSync(tmp, { recursive: true, force: true }));
+// Con reintentos: un programa que lanzó el Dell (agy) puede seguir escribiendo en su casa un momento después de que el Dell murió.
+after(() => borrarSinSeguir(tmp, { maxMs: 15_000 }));
 
 const tope = path.join(tmp, "tope-juego");
 writeFileSync(tope, '#!/bin/sh\necho \'{"estado":"no"}\'\n');
@@ -99,7 +102,11 @@ test("el motor: apagado no hace nada; prendido indexa, busca, federa y se las ar
   almacen.cerrar();
 
   const dell = spawn(process.execPath, [path.join(raiz, "tests", "fixtures", "motor-otra.ts")], { env: { ...process.env, ...DELL, PUERTO: "0" }, stdio: ["ignore", "pipe", "inherit"] });
-  after(() => void dell.kill("SIGKILL"));
+  after(async () => {
+    if (dell.exitCode !== null || dell.signalCode !== null) return;
+    dell.kill("SIGKILL");
+    await once(dell, "exit");
+  });
   const puerto = await new Promise<number>((ok, mal) => {
     dell.stdout.once("data", (b) => ok(Number(String(b).trim())));
     dell.on("exit", (c) => mal(new Error(`el Dell salió con ${c}`)));
