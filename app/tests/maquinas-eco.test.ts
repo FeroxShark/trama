@@ -1,7 +1,7 @@
 // Dos máquinas que se leen mutuamente (electron/maquinas.ts): cada una tiene al otro en su `maquinas.json`. Antes, cada
 // motor servía por /rpc su lista ya junta (lo suyo + lo de la otra) y la otra la volvía a prefijar: en cada recarga se
 // sumaba una capa (`pc:dell:pc:…`) y las filas se duplicaban. Acá la PC es este proceso (núcleo de verdad, servido por
-// `crearRemoto` en 127.0.0.1) y el Dell es otro proceso (tests/fixtures/motor-otra.ts, en 127.0.0.2). Lo que se ve de
+// `crearRemoto` en `PC_IP`) y el Dell es otro proceso (tests/fixtures/motor-otra.ts, en 127.0.0.2). Lo que se ve de
 // allá es sólo lo propio de allá: una fila de acá no vuelve prefijada, ni con un id doble, ni como copia.
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
@@ -79,10 +79,13 @@ async function arrancarDell() {
   return port;
 }
 
-/** Un puerto libre de 127.0.0.1 (se cierra enseguida: lo toma la PC después de armar el núcleo). */
+/** La dirección de la PC: una de 127/8 que sale del pid. En 127.0.0.1 otra prueba que corre a la vez podía tomar el
+ *  puerto entre que `puertoLibre` lo suelta y la PC lo escucha (EADDRINUSE). */
+const PC_IP = `127.77.${(process.pid >> 8) & 255}.${(process.pid & 255) || 1}`;
+/** Un puerto libre de `PC_IP` (se cierra enseguida: lo toma la PC después de armar el núcleo). */
 const puertoLibre = () =>
   new Promise<number>((ok) => {
-    const s = createServer().listen(0, "127.0.0.1", () => {
+    const s = createServer().listen(0, PC_IP, () => {
       const p = (s.address() as AddressInfo).port;
       s.close(() => ok(p));
     });
@@ -96,7 +99,7 @@ test("dos motores que se apuntan: cada fila de allá sale una sola vez, con un p
   // Primero el Dell (su `maquinas.json` apunta a la PC, que todavía no escucha: su cliente lo reintenta).
   writeFileSync(
     path.join(DELL.HILOS_STATE, "maquinas.json"),
-    JSON.stringify({ version: 1, esta: "dell", maquinas: [{ id: "pc", nombre: "PC", url: `http://127.0.0.1:${pcPuerto}` }] }),
+    JSON.stringify({ version: 1, esta: "dell", maquinas: [{ id: "pc", nombre: "PC", url: `http://${PC_IP}:${pcPuerto}` }] }),
   );
   const dellPuerto = await arrancarDell();
   writeFileSync(
@@ -112,7 +115,7 @@ test("dos motores que se apuntan: cada fila de allá sale una sola vez, con un p
   const r = crearRemoto({
     dist: PC.HILOS_STATE,
     preload: path.join(PC.HILOS_STATE, "preload.cjs"),
-    nombres: ["127.0.0.1"],
+    nombres: [PC_IP],
     propias: [],
     entra: async (ip) => ip.startsWith("127."),
     llamar: nucleo.llamarRemoto,
@@ -121,7 +124,7 @@ test("dos motores que se apuntan: cada fila de allá sale una sola vez, con un p
     changelog: "",
   });
   nucleo.escuchar(r.difundir);
-  await r.escuchar("127.0.0.1", pcPuerto);
+  await r.escuchar(PC_IP, pcPuerto);
 
   const pedir = (canal: string, ...args: unknown[]) => nucleo.llamarLocal(canal, args, "prueba", "ventana");
   const hilos = async (): Promise<H[]> => ((await pedir("hilos:completa")) as { datos?: { hilos: H[] } }).datos?.hilos ?? [];

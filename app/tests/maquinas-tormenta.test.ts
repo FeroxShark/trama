@@ -1,5 +1,5 @@
 // La tormenta de `tablero` de v0.3.39, con dos motores de verdad que se apuntan (como la PC y la laptop): la PC es este
-// proceso (núcleo servido por `crearRemoto` en 127.0.0.1) y el Dell es otro (tests/fixtures/motor-otra.ts, 127.0.0.2).
+// proceso (núcleo servido por `crearRemoto` en `PC_IP`) y el Dell es otro (tests/fixtures/motor-otra.ts, 127.0.0.2).
 // Antes, un `tablero:cambio` del Dell hacía que la PC releyera su tablero y difundiera otro `tablero:cambio`, que el Dell
 // oía, releía el de la PC y lo devolvía: ida y vuelta sin fin, con tres `tablero` por vuelta en cada máquina (y lo mismo con
 // `lider:evento` y compañía, con un prefijo más por vuelta: `laptop:pc:laptop:…`). Ahora un solo cambio son pocas
@@ -81,9 +81,13 @@ async function arrancarDell() {
   });
 }
 
+/** La dirección de la PC: una de 127/8 que sale del pid. En 127.0.0.1 otra prueba que corre a la vez podía tomar el
+ *  puerto entre que `puertoLibre` lo suelta y la PC lo escucha (EADDRINUSE). */
+const PC_IP = `127.77.${(process.pid >> 8) & 255}.${(process.pid & 255) || 1}`;
+/** Un puerto libre de `PC_IP` (se cierra enseguida: lo toma la PC después de armar el núcleo). */
 const puertoLibre = () =>
   new Promise<number>((ok) => {
-    const s = createServer().listen(0, "127.0.0.1", () => {
+    const s = createServer().listen(0, PC_IP, () => {
       const p = (s.address() as AddressInfo).port;
       s.close(() => ok(p));
     });
@@ -93,7 +97,7 @@ test("dos motores que se apuntan: un cambio del tablero no rebota sin fin, y 20 
   const pcPuerto = await puertoLibre();
   writeFileSync(
     path.join(DELL.HILOS_STATE, "maquinas.json"),
-    JSON.stringify({ version: 1, esta: "dell", maquinas: [{ id: "pc", nombre: "PC", url: `http://127.0.0.1:${pcPuerto}` }] }),
+    JSON.stringify({ version: 1, esta: "dell", maquinas: [{ id: "pc", nombre: "PC", url: `http://${PC_IP}:${pcPuerto}` }] }),
   );
   const dellPuerto = await arrancarDell();
   writeFileSync(
@@ -108,7 +112,7 @@ test("dos motores que se apuntan: un cambio del tablero no rebota sin fin, y 20 
   const r = crearRemoto({
     dist: PC.HILOS_STATE,
     preload: path.join(PC.HILOS_STATE, "preload.cjs"),
-    nombres: ["127.0.0.1"],
+    nombres: [PC_IP],
     propias: [],
     entra: async (ip) => ip.startsWith("127."),
     llamar: nucleo.llamarRemoto,
@@ -117,7 +121,7 @@ test("dos motores que se apuntan: un cambio del tablero no rebota sin fin, y 20 
     changelog: "",
   });
   nucleo.escuchar(r.difundir);
-  await r.escuchar("127.0.0.1", pcPuerto);
+  await r.escuchar(PC_IP, pcPuerto);
   const cambios: number[] = [];
   nucleo.escuchar((c) => void (c === "tablero:cambio" && cambios.push(Date.now())));
   const pedir = (canal: string, ...args: unknown[]) => nucleo.llamarLocal(canal, args, "prueba", "ventana");
