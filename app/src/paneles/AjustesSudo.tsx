@@ -16,7 +16,7 @@ import type { FilaDato } from "./AjustesEditar";
 import "./novedades-ajustes.css";
 import "./sudo-ajustes.css";
 
-const ICONOS: Record<EstadoSudo, LucideIcon> = { ejecutado: Check, rechazado: X, vencido: Clock, clave_incorrecta: TriangleAlert, clave_rechazada: TriangleAlert };
+const ICONOS: Record<EstadoSudo, LucideIcon> = { ejecutado: Check, rechazado: X, vencido: Clock, clave_incorrecta: TriangleAlert, clave_rechazada: TriangleAlert, sin_respuesta: TriangleAlert };
 
 function Fila({ r }: { r: RegistroSudoVista }) {
   const Icono = r.estado === "ejecutado" && r.codigo ? TriangleAlert : ICONOS[r.estado];

@@ -7,7 +7,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import path from "node:path";
 import { testPosix } from "./plataforma.ts";
 import { correrSudo, crearSudoPedidos, type Registro } from "../electron/sudo-pedidos.ts";
-import { errorDeRespuestaSudo, textoDeErrorSudo } from "../src/hilo/sudo-logica.ts";
+import { errorDeRespuestaSudo, hayQueReleer, textoDeErrorSudo } from "../src/hilo/sudo-logica.ts";
 
 const raiz = path.join(import.meta.dirname, "..", "bench-resultados");
 mkdirSync(raiz, { recursive: true });
@@ -29,13 +29,13 @@ const noDeja = guion("bin/sudo-no", 'read -r _\necho "Sorry, try again." >&2; ec
 const ssh = guion("bin/ssh", `for o; do :; done\neval "$(printf '%s' "$o" | /usr/bin/sed "s#/usr/bin/sudo#\${SUDO_FALSO}#")"`);
 const MAQUINAS = { local: {}, otra: { host: "otra.invalid" } };
 
-function panel(bin: string) {
+function panel(bin: string, bins: { ssh?: string; esperaMs?: number } = {}) {
   const audit: Registro[] = [];
   const trabas: number[] = [];
   process.env.SUDO_FALSO = bin;
   const s = crearSudoPedidos({
     ahora: () => 1, guardia: () => null, auditar: (r) => audit.push(r), maquinas: MAQUINAS, trabar: async () => void trabas.push(1), comprobar: async () => ({ ok: true }),
-    archivos: async () => ({ archivos: [] }), correr: correrSudo(MAQUINAS, { sudo: bin, ssh, plataforma: "linux" }),
+    archivos: async () => ({ archivos: [] }), correr: correrSudo(MAQUINAS, { sudo: bin, ssh, plataforma: "linux", ...bins }),
   });
   const correr = (maquina: string, comando: string) => s.correrSuelto({ id: "t", origen: { comprobado: false, nombre: "", proyecto: "" }, maquina, comando, clave: CLAVE, leido: { host: maquina === "local" ? "" : "otra.invalid" } });
   return { s, audit, trabas, correr };
@@ -107,4 +107,53 @@ testPosix("sin /usr/bin/timeout no corre y lo dice, en vez de figurar como ejecu
     const r = (await panel(sudo).correr(maquina, "este-no-existe")) as { estado: string; codigo: number };
     assert.deepEqual([r.estado, r.codigo], ["ejecutado", 127]);
   }
+});
+
+const tick = async () => {
+  for (let i = 0; i < 5; i++) await new Promise((ok) => setImmediate(ok));
+};
+/** Lo aprueba y dice qué recibe el líder si después se rechaza. */
+async function aprobarYRechazar(s: ReturnType<typeof panel>["s"], maquina: string) {
+  const pedido = s.pedir({ lider: "L", comando: "id", motivo: "m", maquina });
+  await tick();
+  const { id, host } = s.pendientes()[0]!;
+  const r = await s.aprobar(id, "id", CLAVE, { host });
+  assert.equal(s.pendientes()[0]!.error, (r as { error: string }).error, "sigue pendiente, con el error a la vista");
+  assert.deepEqual(s.rechazar(id), { ok: true }, "y se puede rechazar");
+  return { r, lider: await pedido };
+}
+
+testPosix("si ssh se corta, no dice que no corrió: antes de la marca no se sabe, y después empezó y no se sabe cómo terminó", async () => {
+  const antes = guion("bin/ssh-corta", "read -r _; echo 'client_loop: send disconnect: Broken pipe' >&2; exit 255");
+  const durante = guion("bin/ssh-corta-despues", `read -r _; for o; do :; done\necho "$(printf '%s' "$o" | /usr/bin/grep -o 'trama-[0-9a-f-]*' | /usr/bin/head -n 1):corre" >&2; exit 255`);
+  for (const [bin, error, k, dice] of [[antes, "sin respuesta", "sudo.sinRespuesta", /^no sé si llegó a correr en otra.*Fijate antes de repetirlo/], [durante, "sin final", "sudo.sinFinal", /^empezó a correr en otra y no sé cómo terminó/]] as const) {
+    const { s, audit, trabas } = panel(sudo, { ssh: bin });
+    const { r, lider } = await aprobarYRechazar(s, "otra");
+    assert.deepEqual(r, { error });
+    assert.equal(lider.estado, "error", "al líder no se le dice «rechazado», que es que no corrió");
+    assert.match((lider as { motivo: string }).motivo, dice);
+    assert.deepEqual([audit.map((x) => x.estado), trabas], [["sin_respuesta", "rechazado"], []]);
+    const e = errorDeRespuestaSudo(r)!;
+    assert.deepEqual([textoDeErrorSudo(e, "otra")!.k, hayQueReleer(e)], [k, true], "para repetirlo hay que leerlo de nuevo");
+  }
+});
+
+testPosix("si nadie contesta, de este lado se deja de esperar: el pedido se suelta y dice que no se sabe", async () => {
+  // Cierran la entrada y no contestan más: la red colgada, y un sudo que quedó esperando.
+  const colgado = "read -r _; exec /usr/bin/sleep 600";
+  const { s, trabas } = panel(guion("bin/sudo-colgado", colgado), { ssh: guion("bin/ssh-colgado", colgado), esperaMs: 300 });
+  for (const maquina of ["otra", "local"]) {
+    const { r, lider } = await aprobarYRechazar(s, maquina);
+    assert.deepEqual(r, { error: "sin respuesta" }, maquina);
+    assert.match((lider as { motivo: string }).motivo, /^no sé si llegó a correr/);
+  }
+  assert.deepEqual(trabas, [], "no es que sudo no la aceptó");
+  // Terminó y dejó algo corriendo con la salida abierta: se sabe cómo salió.
+  const r = (await panel(sudo, { esperaMs: 3_000 }).correr("local", "echo hecho; /usr/bin/sleep 20 & exit 4")) as { estado: string; codigo: number; salida: string };
+  assert.deepEqual([r.estado, r.codigo, r.salida], ["ejecutado", 4, "hecho\n"]);
+});
+
+testPosix("si no se puede lanzar, no llegó a correr", async () => {
+  const no = path.join(tmp, "no-esta");
+  for (const maquina of ["local", "otra"]) assert.deepEqual(await panel(no, { ssh: no }).correr(maquina, "id"), { error: "no llegó a correr" });
 });

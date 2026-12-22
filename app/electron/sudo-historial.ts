@@ -16,7 +16,7 @@ export function cerrarAuditoria(ruta = rutaAuditoria()): void {
   }
 }
 
-export type EstadoSudo = "ejecutado" | "rechazado" | "vencido" | "clave_incorrecta" | "clave_rechazada";
+export type EstadoSudo = "ejecutado" | "rechazado" | "vencido" | "clave_incorrecta" | "clave_rechazada" | "sin_respuesta";
 export type RegistroSudoVista = {
   id: string;
   /** Quién lo pidió; `null` en lo anotado antes de que se comprobara. */
@@ -40,7 +40,7 @@ export const FALLIDAS_MS = 24 * 60 * 60_000;
 /** Lo que se lee del final del archivo: la auditoría no se recorta nunca y puede crecer. */
 const COLA_BYTES = 512 * 1024;
 
-const ESTADOS: readonly string[] = ["ejecutado", "rechazado", "vencido", "clave_incorrecta", "clave_rechazada"] satisfies EstadoSudo[];
+const ESTADOS: readonly string[] = ["ejecutado", "rechazado", "vencido", "clave_incorrecta", "clave_rechazada", "sin_respuesta"] satisfies EstadoSudo[];
 const corto = (x: unknown, n: number) => (typeof x === "string" ? x.slice(0, n) : "");
 
 /** Una línea de la auditoría como se muestra, o `null` si está rota. Campo por campo: nada que no esté acá sale hacia la ventana. */

@@ -35,7 +35,10 @@ const maquinaDe = (f: FuenteMaquinas, nombre: string): Maquina | null => {
   return Object.hasOwn(m, nombre) ? m[nombre]! : null;
 };
 
-/** Lo que devuelve el ejecutor: un comando que corrió, o por qué no llegó a correr (`error`; `clave_trabada`: sudo no aceptó la contraseña). */
+/**
+ * Lo que devuelve el ejecutor: un comando que corrió, o por qué no llegó a correr (`error`; `clave_trabada`: sudo no aceptó la contraseña).
+ * `sin respuesta`: se cortó la conexión, o no contestó a tiempo, antes de saber si arrancó. `sin final`: arrancó y no se sabe cómo terminó.
+ */
 export type Salida = { codigo: number; salida: string; stderr: string; error?: string };
 /** `huellas`: los guiones que corre (ruta → sha256). Si alguno cambió, no corre. `alEntrar`: sudo aceptó la contraseña y el comando arrancó. */
 export type Ejecutor = (maquina: string, comando: string, clave: string, huellas?: Record<string, string>, alEntrar?: () => void) => Promise<Salida>;
@@ -74,7 +77,7 @@ export function errorDeClave(r: ResultadoClave): ErrorClave | null {
 /** `host`: a dónde va la máquina, si no es ésta. */
 export type PedidoSudoVista = { id: string; lider: string; maquina: string; host?: string; comando: string; motivo: string; creado: number; vence: number; origen: OrigenSudo; error?: string };
 
-type Pendiente = PedidoSudoVista & { comandoPedido: string; resolver: (r: ResultadoSudo) => void; timer: ReturnType<typeof setTimeout>; enCurso: boolean };
+type Pendiente = PedidoSudoVista & { comandoPedido: string; resolver: (r: ResultadoSudo) => void; timer: ReturnType<typeof setTimeout>; enCurso: boolean; /** Lo que se le dice al líder si se rechaza o vence: pudo haber corrido. */ incierto?: string };
 
 
 export { citado };
@@ -107,6 +110,10 @@ export function binariosPorDefecto(plat: NodeJS.Platform = process.platform): { 
 }
 
 const LIMITE_SEG_DEFAULT = 900;
+/** De más sobre `limiteSeg`, que lo corta allá: pasado eso no se espera más de este lado. */
+const MARGEN_MS = 30_000;
+/** ssh se da cuenta solo de que la red se colgó: a los 10 s al conectar, y al minuto sin que la otra máquina conteste. */
+const SSH_VIVO = ["-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"];
 const LIMITE_SALIDA_DEFAULT = 1_000_000;
 const MARCA_CORTE = "\n[salida cortada]";
 
@@ -124,12 +131,14 @@ const ADENTRO = `PATH=${PATH_ROOT}; export PATH; /usr/bin/cat >/dev/null; exec <
  * el comando remoto empieza con `LC_ALL=C LANG=C /usr/bin/sudo`. La clave va sólo por stdin (+ salto de línea) y se cierra stdin. Cada
  * salida guarda hasta `limiteSalida` caracteres.
  * Del comando se saca el `sudo` de cada tramo (`sinSudo`) y corre en la carpeta personal (`CARPETA_SUDO`), acá y donde deja ssh.
+ * De este lado espera hasta `esperaMs`: a un sudo colgado no lo puede matar nadie sin root, y ssh puede no enterarse de que se cortó.
  * En Windows no hay `local` (no se ejecuta sudo ahí).
  */
-export function correrSudo(maquinas: FuenteMaquinas, bins: { sudo?: string; ssh?: string; plataforma?: NodeJS.Platform; limiteSeg?: number; limiteSalida?: number } = {}): Ejecutor {
+export function correrSudo(maquinas: FuenteMaquinas, bins: { sudo?: string; ssh?: string; plataforma?: NodeJS.Platform; limiteSeg?: number; esperaMs?: number; limiteSalida?: number } = {}): Ejecutor {
   const plat = bins.plataforma ?? process.platform;
   const porDefecto = binariosPorDefecto(plat);
   const seg = bins.limiteSeg ?? LIMITE_SEG_DEFAULT;
+  const esperaMs = bins.esperaMs ?? seg * 1000 + MARGEN_MS;
   const tope = bins.limiteSalida ?? LIMITE_SALIDA_DEFAULT;
   return (maquina, comando, clave, huellas = {}, alEntrar = () => {}) => {
     const m = maquinaDe(maquinas, maquina);
@@ -144,7 +153,7 @@ export function correrSudo(maquinas: FuenteMaquinas, bins: { sudo?: string; ssh?
     // Lo justo del entorno: sin `env_reset`, sudo le pasa al comando el que recibe.
     const suyo = Object.fromEntries(["HOME", "USER", "LOGNAME"].flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : [])));
     const [bin, args, env] = m.host
-      ? [bins.ssh ?? porDefecto.ssh, ["-T", "-o", "BatchMode=yes", m.host, `LC_ALL=C LANG=C /usr/bin/sudo ${deSudo.map(citado).join(" ")}`], undefined]
+      ? [bins.ssh ?? porDefecto.ssh, ["-T", "-o", "BatchMode=yes", ...SSH_VIVO, m.host, `LC_ALL=C LANG=C /usr/bin/sudo ${deSudo.map(citado).join(" ")}`], undefined]
       : [bins.sudo ?? porDefecto.sudo, deSudo, { ...suyo, PATH: PATH_ROOT, LC_ALL: "C", LANG: "C" }];
     return new Promise<Salida>((resolver) => {
       let salida = "";
@@ -161,6 +170,7 @@ export function correrSudo(maquinas: FuenteMaquinas, bins: { sudo?: string; ssh?
       };
       const salidaFinal = () => (cortada ? salida + MARCA_CORTE : salida);
       const fin = (r: Salida) => {
+        clearTimeout(reloj);
         if (!hecho) resolver(r);
         hecho = true;
       };
@@ -174,18 +184,31 @@ export function correrSudo(maquinas: FuenteMaquinas, bins: { sudo?: string; ssh?
         }
       });
       p.on("error", (e) => fin({ codigo: -1, salida: "", stderr: e.message, error: "no llegó a correr" }));
-      p.on("close", (c) => {
+      /** `c`: con qué salió; `undefined`, no salió y no se espera más. */
+      const terminar = (c: number | null | undefined) => {
         const codigo = c ?? -1;
         // La primera marca es la de `ADENTRO`: lo que escriba el comando viene después.
         const dice = new RegExp(`${marca}:(corre|cambio|falta)\\n`).exec(stderr)?.[1];
         const deEllos = stderr.replace(`${marca}:${dice}\n`, "");
+        // Con 255 el que salió es ssh, y no se sabe qué pasó del otro lado. Un comando que sale con 255 se ve igual: también hay que fijarse.
+        const cortado = c === undefined || (m.host && (c === null || c === 255));
         if (dice === "cambio") fin({ codigo, salida: "", stderr: "", error: "guion_cambio" });
         else if (dice === "falta") fin({ codigo, salida: "", stderr: "", error: "falta timeout" });
+        else if (cortado || (c === null && !dice)) fin({ codigo, salida: "", stderr: "", error: dice === "corre" ? "sin final" : "sin respuesta" });
         else if (dice === "corre" || codigo === 0) fin({ codigo, salida: salidaFinal(), stderr: deEllos });
-        // Sudo salió sin correrlo. Si no dice que este usuario no puede, no aceptó la contraseña: el texto cambia entre sudo y sudo-rs. Con 255
-        // el que salió es ssh.
-        else fin({ codigo, salida: "", stderr: deEllos, error: (m.host && codigo === 255) || SIN_PERMISO.test(deEllos) ? "no llegó a correr" : "clave_trabada" });
-      });
+        // Sudo salió sin correrlo. Si no dice que este usuario no puede, no aceptó la contraseña: el texto cambia entre sudo y sudo-rs.
+        else fin({ codigo, salida: "", stderr: deEllos, error: SIN_PERMISO.test(deEllos) ? "no llegó a correr" : "clave_trabada" });
+      };
+      // `exit` sin `close`: terminó, y algo que dejó corriendo tiene la salida abierta.
+      let salio: number | null | undefined;
+      p.on("exit", (c) => (salio = c));
+      p.on("close", terminar);
+      const reloj = setTimeout(() => {
+        terminar(salio);
+        p.kill("SIGKILL");
+        for (const s of [p.stdin, p.stdout, p.stderr]) s.destroy();
+        p.unref();
+      }, esperaMs);
       p.stdin.on("error", () => {});
       p.stdin.end(clave + "\n");
       clave = "";
@@ -280,6 +303,14 @@ export type DepSudo = {
 /** Tope de pedidos de sudo pendientes a la vez: lo que pase se rechaza en pedir(). */
 export const MAX_PENDIENTES = 5;
 
+/** `null` si se sabe qué pasó. */
+const dudaDe = (error: string | undefined, maquina: string): string | null =>
+  error === "sin respuesta"
+    ? `no sé si llegó a correr en ${maquina}: se cortó la conexión o no contestó a tiempo. Fijate antes de repetirlo`
+    : error === "sin final"
+      ? `empezó a correr en ${maquina} y no sé cómo terminó: se cortó la conexión o no contestó a tiempo. Fijate antes de repetirlo`
+      : null;
+
 /** Lo que se le contesta al líder: lo puede escribir de nuevo. */
 const SE_DEVUELVE: Partial<Record<NoCorre, string>> = {
   "sudo adentro": "el comando ya corre entero como root: mandalo sin `sudo` adentro (ni con opciones, ni entre comillas)",
@@ -325,7 +356,7 @@ export function crearSudoPedidos(d: DepSudo) {
     clearTimeout(p.timer);
     pendientes_.delete(p.id);
     auditar(p, estado, comandoFinal, codigo);
-    p.resolver(r);
+    p.resolver(p.incierto && r.estado !== "ejecutado" ? { estado: "error", motivo: p.incierto } : r);
     avisar();
   };
   const vencer = (p: Pendiente) => {
@@ -459,6 +490,15 @@ export function crearSudoPedidos(d: DepSudo) {
       if (r.error) {
         // No llegó a correr (sudo no lo dejó, cambió un guion, Windows sin `local`): el pedido sigue pendiente, sin reintento automático.
         p.error = r.error;
+        const duda = dudaDe(r.error, p.maquina);
+        if (duda) {
+          p.incierto = duda;
+          auditar(p, "sin_respuesta", final, null);
+          // Esperar la respuesta pudo gastar el plazo: queda a la vista para que la persona se entere.
+          clearTimeout(p.timer);
+          p.vence = d.ahora() + venceMs;
+          p.timer = setTimeout(() => vencer(p), venceMs);
+        }
         soltar();
         avisar();
         return { error: r.error };
@@ -492,6 +532,7 @@ export function crearSudoPedidos(d: DepSudo) {
           if (r.mal.error === "clave_incorrecta" || r.rechazada) anotar(r.rechazada ? "clave_rechazada" : "clave_incorrecta", null);
           return r.mal;
         }
+        if (dudaDe(r.error, x.maquina)) anotar("sin_respuesta", null);
         if (r.error) return { error: r.error };
         anotar("ejecutado", r.codigo);
         return { estado: "ejecutado", salida: r.stderr ? `${r.salida}\n${r.stderr}` : r.salida, codigo: r.codigo, editado: false, comando: x.comando };
