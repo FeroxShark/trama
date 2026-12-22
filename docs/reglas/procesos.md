@@ -13,14 +13,27 @@ Salieron de `AGENTS.md` (sección «Cómo se trabaja» y «Mapa rápido»): van 
   con el motivo en el JSON de siempre (`{ ok: false, error }`): un cliente viejo lo muestra en vez de quedar mudo.
 - **Quién es ventana lo dice la llave de cada pedido** (`{ local, ventana: true }` en el origen), nunca haber pedido `local:canales` ni el id del cliente. Sin rol, `llamarLocal` trata como `pa`.
 - **Un canal nuevo que use `cli/` va a `CANALES_PA`**; `tests/llave.test.ts` falla si falta o sobra. Un script que hable con el socket (`scripts/prueba-*.mjs`) manda la de la ventana.
-- **La ventana de antes de las llaves** que seguía abierta al actualizar recibe un `resinc` en `/eventos` y se relanza sola con el build nuevo.
+- **La ventana de antes de las llaves** que seguía abierta al actualizar recibe un `resinc` en `/eventos` y se relanza sola con el build nuevo. Si no
+  puede (una AppImage: el build que ve en su disco es el suyo) recarga y vuelve sin `desde`: `avisarVieja` (`local.ts`) le abre un flujo que sólo trae el aviso, repetido, y nada
+  del núcleo. Con un 401 quedaba en «Reconectando» para siempre. Sale por lo que esa página ya sabe mostrar (`trama:actualizacion` en `hecho`: «Reiniciá la ventana», con botón)
+  y por el texto de `SIN_LLAVE.falta` (en los dos idiomas). Se prueba con la versión anterior compilada aparte: `scripts/prueba-ventana-vieja.mjs <carpeta>`.
+- **Una ventana a la que el motor le rechaza la llave tres veces seguidas**, sin otra en el archivo, manda `VENTANA_VIEJA` por `remoto:conexion` y la página dice «cerrá y abrí Trama».
+  Ese canal lleva `true`, `false` o `"vieja"`: comparar con `=== true` / `=== false`, nunca por verdadero.
 - Límite: un proceso del mismo usuario puede leer esos archivos. No es una frontera contra algo que ya corre como la persona; por eso lo delicado pide además la contraseña.
 
 ## Lo que pide la contraseña y quién pide sudo (2026-12-21)
 
-- **Actualizar Trama desde el celular** (`electron/clave-pc.ts`, `actualizarDesdeCelular` en `nucleo.ts`): por la tailnet, `trama:actualizar` lleva la contraseña del usuario de la PC en el mismo pedido que instala; el núcleo la comprueba y no guarda ningún «ya confirmó». Orden: `sudo -k -n -v` (si no pide contraseña, no hay con qué confirmar), `unix_chkpwd` (una mala termina acá) y recién con una buena `sudo -k -S -v`. Es así porque una contraseña mala por `sudo -S` le suma **dos** fallos a `pam_faillock`, que a los tres bloquea sudo y el desbloqueo de pantalla. Tope: 2 malas cada 15 min, en `<estado>/clave-celular.json`, anotadas antes de comprobar. La contraseña va sólo por stdin. Los tests usan programas falsos: nunca una contraseña mala contra el sudo real.
+- **Actualizar Trama desde el celular** (`electron/clave-pc.ts`, `actualizarDesdeCelular` en `nucleo.ts`): por la tailnet, `trama:actualizar` lleva la contraseña del usuario de la PC en el mismo pedido que instala; el núcleo la comprueba y no guarda ningún «ya confirmó». Orden: `sudo -k -n -v` (si sale 0 no pide contraseña y no hay con qué confirmar), `unix_chkpwd` (una mala termina acá) y recién con una buena `sudo -k -S -v`. Decide el código de salida: el texto de sudo-rs es otro, y sólo se lee para avisar antes de tiempo que ese usuario no puede usar sudo. Es así porque una contraseña mala por `sudo -S` le suma **dos** fallos a `pam_faillock`, que a los tres bloquea sudo y el desbloqueo de pantalla. Tope: 2 malas cada 15 min, en `<estado>/clave-celular.json`, anotadas antes de comprobar. El tiempo es el que lleva prendida la máquina (`relojReal`: `boot_id` y `os.uptime`), nunca `Date.now`: cambiar la hora no da intentos ni traba el tope; tras reiniciar la máquina, un fallo anterior cuenta desde que prendió. Buscar una versión nueva (`trama:buscar`) anda desde el celular sin contraseña. La contraseña va sólo por stdin. Los tests usan programas falsos: nunca una contraseña mala contra el sudo real.
 - **Quién pide sudo:** el núcleo reconoce al líder por `TRAMA_LIDER_ETIQUETA` (`huerfanos.ts`), que el MCP manda en `sudo:pedir`; el sid que dice el pedido no prueba nada. Sin una etiqueta viva, `origen.comprobado` es `false` y la tarjeta sale en cualquier chat, resaltada. La etiqueta no va a la ventana ni a la auditoría.
-- **Historial de sudo** (`electron/sudo-historial.ts`, canal `sudo:historial`, Ajustes > General): lee el final de `<estado>/sudo-auditoria.jsonl` (0600) y cuenta las contraseñas malas de 24 h, también las de actualizar desde el celular. Sólo para la ventana y el celular identificado. Se ve con el panel apagado si hay algo anotado; no lo prende.
+- **Historial de sudo** (`electron/sudo-historial.ts`, canal `sudo:historial`, Ajustes > General): lee el final de `<estado>/sudo-auditoria.jsonl` (0600; `cerrarAuditoria` se lo pone también a la que ya estaba, al arrancar y al anotar) y cuenta las contraseñas malas de 24 h, también las de actualizar desde el celular. Sólo para la ventana y el celular identificado. Se ve con el panel apagado si hay algo anotado; no lo prende.
+
+## Con qué entra el navegador del modo local (2026-12-22)
+
+- **La cookie `trama` lleva una sesión** (`electron/sesiones-web.ts`), no el token: no sirve en `/?t=` ni para armar un `/?e=`. En disco queda su huella, en `sesiones-web.json` al lado del token (0600).
+  Vale 30 días desde el último uso. **Para cortar todas, borrar ese archivo** (Linux y Windows, con el motor andando; los eventos abiertos se cortan en el próximo latido); cambiar el token también las corta.
+- **La cookie de antes (el token mismo) sigue entrando** y se cambia por una sesión al cargar la página.
+- **`trama-motor url` nunca manda el token al puerto:** si lo que contesta no trae `x-trama-entrada`, pide `trama-motor restart` y sale 1. Puede ser un motor viejo u otro programa, y no hay cómo saberlo.
+- **La carcasa de Windows no anota direcciones enteras:** van por `sinConsulta` (`windows/src/pasos-comun.js`), que saca el código.
 
 ## El `.pid` de una corrida
 

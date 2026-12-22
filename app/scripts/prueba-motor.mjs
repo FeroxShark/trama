@@ -319,7 +319,7 @@ try {
   clearInterval(siSeCayo);
   const volver = JSON.parse(leer("volver.json") || "null");
   ok(volver?.version === 1 && volver.ventana?.ancho >= 200 && volver.ventana?.visible === false, "anotó cómo estaba en volver.json (tamaño, escondida)");
-  ok(/el motor se va por un build nuevo/.test(leer("ventana.log")) && /se relanza la ventana sin esperarlo/.test(leer("ventana.log")), "ventana.log cuenta el relanzo");
+  ok(/el motor se va por un build nuevo/.test(leer("ventana.log")) && /se toma la ventana sin esperarlo/.test(leer("ventana.log")), "ventana.log cuenta el relanzo");
   ok(await hastaQue(() => ventanaPid() > 0 && ventanaPid() !== pidVentana2 && mia(ventanaPid()), 20_000), "la ventana nueva tiene el candado del perfil");
   pag.cerrar();
   pag = await pagina();
