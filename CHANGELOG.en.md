@@ -1,5 +1,19 @@
 # Changes
 
+## Unreleased
+
+- **Questions are shown in full**, with all their answers, on the computer and on the phone. If you answered on another device, the lead withdrew it or the chat was closed, it stops showing as open everywhere.
+- **“Status”, new in a lead's chat:** what is done, what is running and what is waiting for you, without rereading the chat.
+- **“I'm going to sleep”, new in a lead's chat** (the moon at the top; on the phone, in “⋯”): say how long you'll be away and what it can decide alone, and it leaves you a five-line summary for when you're back. Publishing, deleting and spending money are never preselected.
+- **A warning before switching models in a long chat**, because it forces a full reread and uses more of your limit. When a chat is reread in full, it says why.
+- **Check for and install a new version from the phone.** Installing asks for the computer's password, with a limit on attempts.
+- **Trama is more closed to other programs and devices:** the window and `pa` identify themselves on every request, and the browser signs in with a single-use code, so the key no longer stays in the address. Access you already had moves over by itself.
+- **A window left over from an old version** tells you to close and open Trama. It used to keep trying to reconnect forever.
+- **“Merge what's safe” respects the lead:** it leaves a branch alone if its lead was active in the last 48 hours, even after a restart. To hold a branch, use `pa <project> --no-integrar <id> "<reason>"`.
+- **`pa` checks what a worker says:** it repeats the test the brief asked for. If it fails, the worker gets it back once, and if it still fails the notice starts with “EN ROJO”.
+- **Queued workers:** if one dies while waiting, the reason is kept, and no more are started while the processor is heavily loaded. Without `--tipo`, `pa` works it out and says so.
+- **No duplicates on the Board:** adding something already there adds the detail to the existing item, and if it's only similar, it warns you.
+
 ## 0.3.85
 
 - **Compacting a chat:** the summary keeps the running workers, the branches not merged yet and what not to do, and the lead comes back with “Resuming X, Y is left”.

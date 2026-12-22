@@ -1,5 +1,19 @@
 # Cambios
 
+## Sin publicar
+
+- **Las preguntas se leen enteras**, con todas sus respuestas, en la computadora y en el celular. Si la contestaste en otro aparato, si el líder la retiró o si se cerró el chat, deja de figurar como abierta en todos lados.
+- **«Cómo va», nuevo en el chat de un líder:** lo que ya se hizo, lo que está corriendo y lo que te toca a vos, sin releer el chat.
+- **«Me voy a dormir», nuevo en el chat de un líder** (la luna de arriba; en el celular, en el «⋯»): le decís hasta cuándo no estás y qué puede decidir solo, y a la vuelta te deja un resumen de cinco líneas. Publicar, borrar y gastar plata nunca vienen marcados.
+- **Aviso antes de cambiar de modelo en un chat largo**, porque obliga a releer todo y gasta más cupo. Cuando un chat se relee entero, dice por qué.
+- **Buscar e instalar una versión nueva desde el celular.** Instalarla pide la contraseña de la computadora, con un tope de intentos.
+- **Trama más cerrado a otros programas y aparatos:** la ventana y `pa` se identifican en cada pedido, y el navegador entra con un código de un solo uso, así la clave ya no queda en la dirección. Los accesos que ya tenías pasan solos.
+- **Una ventana que quedó de una versión vieja** avisa que hay que cerrar y abrir Trama. Antes intentaba reconectar sin parar.
+- **«Integrar lo seguro» respeta al líder:** no toca una rama si su líder estuvo activo en las últimas 48 horas, ni siquiera después de reiniciar. Para frenar una rama está `pa <proyecto> --no-integrar <id> "<motivo>"`.
+- **`pa` comprueba lo que dice un worker:** repite la prueba que pedía el encargo. Si falla, se lo devuelve una vez, y si sigue fallando el aviso empieza con «EN ROJO».
+- **Workers en cola:** si uno muere esperando, queda dicho el motivo, y no arrancan más cuando el procesador está muy cargado. Sin `--tipo`, `pa` lo deduce y lo avisa.
+- **Tablero sin repetidas:** agregar algo que ya estaba suma el detalle al que existe, y si sólo se parece, avisa.
+
 ## 0.3.85
 
 - **Compactar un chat:** el resumen conserva los workers en curso, las ramas sin integrar y lo que no hay que hacer, y al volver el líder arranca con «Retomo X, falta Y».
