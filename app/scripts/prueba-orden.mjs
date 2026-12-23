@@ -523,7 +523,7 @@ try {
     // Sonda en el DOM: mide transform/z-index a mitad de la animación y espera al cierre.
     await a.en((s) => {
       const lista = document.querySelector(".lista");
-      const estado = { vioEnCalientes: false, dyMax: 0, cuadros: 0, zMax: 0, vecinoMovio: false, finalTransform: null, finalZ: null, listo: false };
+      const estado = { vioEnCalientes: false, dyMax: 0, cuadros: 0, zMax: 0, zVecinos: 0, vecinoMovio: false, finalTransform: null, finalZ: null, listo: false };
       window.__viaje = estado;
       const dyDe = (el) => {
         if (!el) return 0;
@@ -542,6 +542,7 @@ try {
         if (z > estado.zMax) estado.zMax = z;
         const ant = lista.querySelector(".lista-plana");
         const vecinos = [...lista.querySelectorAll(".calientes :is(.cal-isla, .lp-fila), .lista-plana .lp-fila")].filter((n) => n !== li);
+        for (const n of vecinos) estado.zVecinos = Math.max(estado.zVecinos, Number(getComputedStyle(n).zIndex) || 0);
         if (dyDe(ant) > 1 || vecinos.some((n) => dyDe(n) > 1)) estado.vecinoMovio = true;
         const siguen = [li, ant, ...vecinos].some((n) => n && n.getAnimations().length > 0);
         if (siguen) requestAnimationFrame(() => paso(true));
@@ -567,7 +568,7 @@ try {
     const r = await a.hasta(() => (window.__viaje?.listo ? window.__viaje : null), `fin de animación (${etiqueta})`);
     ok(!!r?.vioEnCalientes, `${etiqueta}: el chat pasó a «Calientes»`);
     ok(!!r && r.dyMax > 10 && r.cuadros >= 1, `${etiqueta}: a mitad de la animación tiene transform distinto de cero (${JSON.stringify(r)})`);
-    ok(!!r?.vecinoMovio && r.zMax >= zMin, `${etiqueta}: viaja por encima (z=${r?.zMax}) y los vecinos se corren`);
+    ok(!!r?.vecinoMovio && r.zMax >= zMin && r.zMax > r.zVecinos, `${etiqueta}: viaja por encima (z=${r?.zMax}, los vecinos ${r?.zVecinos}) y los vecinos se corren`);
     ok(r?.finalTransform === "none" && r?.finalZ === "", `${etiqueta}: al terminar queda en transform none y sin z-index (${JSON.stringify(r)})`);
   };
   await probarViaje(VIAJE_ESC, "escritorio", 2);

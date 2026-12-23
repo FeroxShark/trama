@@ -404,6 +404,18 @@ try {
         ok(c.corren.length === 0 && c.fuera.length === 0, `${ancho}: barra: sin desplazamiento horizontal${[...c.corren, ...c.fuera].join(" | ")}`);
         ok(c.chicos.length === 0, `${ancho}: barra: todo mide para el dedo${c.chicos.length ? `: ${c.chicos.join(" | ")}` : ""}`);
         await a.foto(`${ancho}-barra`);
+        // Con las carpetas abiertas (lo frío, a la vista), lo mismo; después quedan plegadas como nacen.
+        const abiertas = await a.en(() => {
+          const cs = [...document.querySelectorAll('.gl-cab[aria-expanded="false"]')];
+          cs.forEach((b) => b.click());
+          return cs.map((b) => b.dataset.carpeta);
+        });
+        await espera(400);
+        const todo = await a.en(columna, DEDO);
+        ok(abiertas.length > 0 && todo.corren.length === 0 && todo.fuera.length === 0 && todo.chicos.length === 0, `${ancho}: barra: con ${abiertas.length} carpetas abiertas tampoco se corre de costado y todo mide para el dedo${[...todo.corren, ...todo.fuera, ...todo.chicos].join(" | ")}`);
+        await a.foto(`${ancho}-barra-abierta`);
+        await a.en((ps) => ps.forEach((p) => document.querySelector(`.gl-cab[data-carpeta="${p}"]`)?.click()), abiertas);
+        await espera(300);
 
         // El filtro por proyecto: en el celular se elige desde el riel (su ficha filtra; «Todo» lo quita). Mantener apretada la ficha abre su
         // menú, que también ofrece filtrar. La bandeja de logos de la lista no se dibuja (los logos ya están en el riel).
@@ -1091,6 +1103,9 @@ try {
     const a = await abrir({ HILOS_FIXTURES: "0" });
     try {
       await a.pantalla(400);
+      await a.hasta(() => !!document.querySelector('.gl-cab[aria-expanded="false"]'), "carpetas");
+      ok(await a.tocar('.gl-cab[aria-expanded="false"]'), "toque en el encabezado de un proyecto plegado");
+      await a.en(() => document.querySelectorAll('.gl-cab[aria-expanded="false"]').forEach((b) => b.click()));
       ok(await a.hasta(() => document.querySelectorAll("[data-fila]").length >= 3 && !!document.querySelector("[data-lider]"), "filas"), "llegan las filas de pa-falso");
       ok(await a.tocar(".nueva"), "toque en Nueva tarea");
       ok(await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta") && !!document.querySelector(".caja textarea"), "caja"), "abre el líder nuevo, con su caja");

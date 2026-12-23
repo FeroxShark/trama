@@ -256,7 +256,12 @@ async function elegir(zona, i, opcion) {
   return elegida;
 }
 
+/** Lo frío de cada proyecto nace plegado: abre las carpetas que queden cerradas (lo elegido se recuerda; un proyecto nuevo nace plegado). */
+const desplegar = () => en(() => document.querySelectorAll('.gl-cab[aria-expanded="false"]').forEach((b) => b.click()));
+
 try {
+  ok(await hasta(() => !!document.querySelector('.gl-cab[aria-expanded="false"]'), "carpetas"), "llegan los proyectos, con lo frío plegado");
+  await desplegar();
   ok(await hasta(() => document.querySelectorAll("[data-fila]").length >= 4, "filas"), "llegan las filas de pa-falso --hilos");
 
   // En una ventana angosta de escritorio Chats se desmonta al pasar a tira.
@@ -380,8 +385,14 @@ try {
   ok(await derecho('.gl-cab[data-carpeta="cauce"]'), "clic derecho en la ficha del proyecto");
   await hasta(() => !!document.querySelector('[role="menu"] [data-accion]'), "menú de carpeta");
   const opsC = (await opciones()).join(" ");
+  // Subir y Bajar salen sólo si hay un vecino de ese lado en su misma parte de la lista («Calientes» o «Demás proyectos»).
+  const mueveC = await en(() => {
+    const parte = [...document.querySelector('.gl-proy[data-proyecto="cauce"]').closest(".gl").querySelectorAll(".gl-proy")].map((g) => g.dataset.proyecto).filter((p) => p !== "general");
+    const i = parte.indexOf("cauce");
+    return [i > 0 ? "subir " : "", i < parte.length - 1 ? "bajar " : ""].join("");
+  });
   // De fábrica el orden de la barra es por prioridad: la carpeta ofrece "Orden fijo"; Subir / Bajar siguen (lo caliente sale de su carpeta, el resto se acomoda igual).
-  ok(opsC === "nueva filtrar ocultar limpiar subir prioridad renombrar logo", `la carpeta ofrece Nueva tarea aquí, Ver sólo este proyecto, Ocultar terminados, Limpiar chats, Subir, Orden fijo (de fábrica, por prioridad), Renombrar y Logo: ${opsC}`);
+  ok(opsC === `nueva filtrar ocultar limpiar ${mueveC}prioridad renombrar logo`, `la carpeta ofrece Nueva tarea aquí, Ver sólo este proyecto, Ocultar terminados, Limpiar chats, Subir o Bajar si tiene adónde («${mueveC.trim()}»), Orden fijo (de fábrica, por prioridad), Renombrar y Logo: ${opsC}`);
   await tecla("Escape");
   // Un proyecto del registry sí se puede borrar (cauce no está en el registry: arriba no se ofrece).
   ok(await derecho('.gl-cab[data-carpeta="atlas"]'), "clic derecho en una ficha del registry");
@@ -1122,7 +1133,8 @@ try {
 
   // --- Archivar el líder de la app: quieto y sin workers, lo cierra y lo saca ------------
   ok(await libre(), "quieto");
-  // /clear deja al líder sin seleccionar; en la isla «Anteriores» no hay carpetas que abrir: el líder ya está a la vista.
+  // /clear deja al líder sin seleccionar: frío, vive adentro de su carpeta.
+  await desplegar();
   ok(await hasta((s) => !!document.querySelector(`.lp-chat:has([data-lider="${s}"]) [data-settle-lider]`), "Archivar del líder", sid), "el líder quieto tiene Archivar");
   ok(
     await en(() => !document.querySelector('.lp-chat:has([data-lider="s-falso-lider"]) :is([data-settle-lider], [data-cerrar-lider])')),

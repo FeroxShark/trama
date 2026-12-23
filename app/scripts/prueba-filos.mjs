@@ -286,6 +286,9 @@ const lista = () =>
     const q = "lista: ";
     const W = a.W;
     const H = a.H;
+    // Lo frío nace plegado: se abren las carpetas.
+    await a.hasta(() => !!document.querySelector('.gl-cab[aria-expanded="false"]'));
+    await a.en(() => document.querySelectorAll('.gl-cab[aria-expanded="false"]').forEach((b) => b.click()));
     ok(await a.hasta((f) => document.querySelectorAll(f).length > 3, FILA), q + "llegan los chats");
     await espera(400);
     await a.tocarSel(FILA, 700);

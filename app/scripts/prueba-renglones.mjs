@@ -202,7 +202,7 @@ for (const vista of ["", "-plana", "-proyecto"])
     CASOS.push({ variante: `renglones${vista}${ancho}`, tema, idioma, letra, vidrio: !!vidrio });
 
 try {
-  for (const c of CASOS) {
+  for (const c of process.env.SOLO === "globo" ? [] : CASOS) {
     const nombre = `${c.variante}-${c.tema}-${c.idioma}-${c.letra}${c.vidrio ? "-vidrio" : ""}`;
     await abrir(c);
     const m = await en(medir);
@@ -221,7 +221,8 @@ try {
   }, COLA);
   await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: p.x, y: p.y });
   await espera(600);
-  ok(dice(await globo()), "mouse: el globo dice nombre, modelo, esfuerzo y motivo de la cola");
+  let g = await globo();
+  ok(dice(g), `mouse: el globo dice nombre, modelo, esfuerzo y motivo de la cola: ${JSON.stringify(g)}`);
   await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 300 });
   const tecla = async (key, code, modifiers = 0) => {
     for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code, modifiers });
@@ -234,7 +235,8 @@ try {
   }, COLA);
   await tecla("Tab", 9);
   ok(await en((s) => document.activeElement === document.querySelector(s), COLA), "teclado: Tab llega al renglón");
-  ok(dice(await globo()), "teclado: el foco muestra el mismo globo");
+  g = await globo();
+  ok(dice(g), `teclado: el foco muestra el mismo globo: ${JSON.stringify(g)}`);
   await en(() => {
     document.activeElement.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
   });
