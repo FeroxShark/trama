@@ -471,7 +471,7 @@ test("leer_lider: pide al motor por sid o nombre; sin líder o con el motivo del
 
 test("mandar_mensaje por nombre: el motor lo resuelve y el texto lleva el rótulo; ambiguo no manda y lista; sid y lider juntos fallan", async () => {
   const r = await herramienta("mandar_mensaje", { lider: "canto", texto: "hola" }, () => ({ sid: SID, nombre: "Canto Estudio" }), { PA_JEFE: "puente" });
-  assert.deepEqual(sinClave(r.pedidos), [["lider:encolarAgente", [{ lider: "canto", texto: "Mensaje de puente (por el MCP de Trama):\n\nhola" }]]]);
+  assert.deepEqual(sinClave(r.pedidos), [["lider:encolarAgente", [{ lider: "canto", texto: "Mensaje de puente (por el MCP de Trama):\n\nhola", de: { nombre: "puente" } }]]]);
   assert.match(r.texto, /Canto Estudio/);
   const varios = await herramienta("mandar_mensaje", { lider: "canto", texto: "hola" }, () => {
     throw new Error("«canto» es ambiguo, usá el sid:\n- «Canto A»");
@@ -486,7 +486,7 @@ test("mandar_mensaje por nombre: el motor lo resuelve y el texto lleva el rótul
 test("abrir_lider: manda al motor el mensaje con rótulo y devuelve el sid; sin datos, con permisos o sin Trama falla", async () => {
   const args = { proyecto: "demo", modelo: "claude-sonnet-5-5", mensaje: "arrancá", nombre: "Demo" };
   const r = await herramienta("abrir_lider", args, () => ({ sid: SID }), { PA_JEFE: "puente" });
-  assert.deepEqual(sinClave(r.pedidos), [["lider:abrirAgente", [{ proyecto: "demo", modelo: "claude-sonnet-5-5", mensaje: "Mensaje de puente (por el MCP de Trama):\n\narrancá", nombre: "Demo" }]]]);
+  assert.deepEqual(sinClave(r.pedidos), [["lider:abrirAgente", [{ proyecto: "demo", modelo: "claude-sonnet-5-5", mensaje: "Mensaje de puente (por el MCP de Trama):\n\narrancá", de: { nombre: "puente" }, nombre: "Demo" }]]]);
   assert.equal(JSON.parse(r.texto).sid, SID);
   for (const [a, re] of [[{ ...args, mensaje: " " }, /falta el mensaje/], [{ ...args, modelo: "" }, /faltan/], [{ ...args, modo: "bypassPermissions" }, /nunca en bypass/]] as const) {
     const m = await herramienta("abrir_lider", a, () => ({ sid: SID }));

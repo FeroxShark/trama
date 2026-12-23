@@ -3,6 +3,7 @@
 // Privado: los chats de la bóveda no están en `lideres.json`; además se descarta todo líder cuya carpeta caiga dentro de ella.
 // No importa nada de `privado/`.
 import path from "node:path";
+import type { Remitente } from "./mensaje-lider.ts";
 import { reglaDeExcluir } from "./reparto-claude.ts";
 
 type Env = Record<string, string | undefined>;
@@ -22,7 +23,7 @@ export type LiderVisto = { sid: string; nombre: string; proyecto: string; modelo
 
 /** Un mensaje de `conversacionLider`. */
 /** `origen`: el `origin.kind` del transcript (`peer`: lo mandó otra sesión, no el dueño). */
-export type MensajeCrudo = { rol?: string; texto?: string; ts?: unknown; meta?: boolean; resumen?: boolean; error?: unknown; imagenes?: unknown[]; origen?: unknown };
+export type MensajeCrudo = { rol?: string; texto?: string; ts?: unknown; meta?: boolean; resumen?: boolean; error?: unknown; imagenes?: unknown[]; origen?: unknown; remitente?: Remitente };
 
 export type Autor = "dueño" | "lider" | "aviso";
 export type MensajeAgente = { hora: string | null; autor: Autor; texto: string };
@@ -45,7 +46,7 @@ const DE_AVISO = /^\s*(?:\[Aviso automático de Trama\]|\[\[[a-z-]+[ \]]|Mensaje
 
 export function autorDe(m: MensajeCrudo): Autor {
   if (m.rol === "assistant") return m.error != null ? "aviso" : "lider";
-  return m.meta || m.resumen || m.origen === "peer" || m.origen === "otro-chat" || DE_AVISO.test(m.texto ?? "") ? "aviso" : "dueño";
+  return m.remitente || m.meta || m.resumen || m.origen === "peer" || m.origen === "otro-chat" || DE_AVISO.test(m.texto ?? "") ? "aviso" : "dueño";
 }
 
 const hora = (ts: unknown): string | null => {
@@ -56,7 +57,9 @@ const hora = (ts: unknown): string | null => {
 /** Sólo lo que se dijo: sin herramientas (no viajan) ni mensajes vacíos, con tope por texto. */
 export function mensajesDichos(ms: readonly MensajeCrudo[]): MensajeAgente[] {
   return ms.flatMap((m) => {
-    const t = (m.texto ?? "").trim() || (m.imagenes?.length ? "(imagen)" : "");
+    const dicho = (m.texto ?? "").trim() || (m.imagenes?.length ? "(imagen)" : "");
+    const r = m.remitente;
+    const t = r && dicho ? `Mensaje de ${r.nombre ? `«${r.nombre}»` : r.worker ? "un worker de pa" : "otro líder"} (otro agente):\n\n${dicho}` : dicho;
     return t ? [{ hora: hora(m.ts), autor: autorDe(m), texto: t.length > TOPE_TEXTO ? `${t.slice(0, TOPE_TEXTO - 1)}…` : t }] : [];
   });
 }
@@ -154,7 +157,8 @@ export type DepsAbrir = {
   /** Las reglas de Ajustes > Modelos que apagan modelos. */
   excluir(): string[];
   /** El mismo camino que `lider:nuevo`. */
-  nuevo(x: { modelo: string; effort: string; texto: string; modo?: string; carpeta: string }): Promise<string>;
+  /** `de`: quién lo manda, como llegó del MCP (mensaje-lider.ts). */
+  nuevo(x: { modelo: string; effort: string; texto: string; modo?: string; carpeta: string; de?: unknown }): Promise<string>;
   titular(sid: string, nombre: string): Promise<void>;
   /** Cuándo se abrió cada uno (epoch ms), en disco: el tope es del motor entero y sobrevive a un reinicio. */
   aperturas: { leer(): Promise<number[]>; guardar(l: number[]): Promise<void> };
@@ -170,7 +174,7 @@ export function crearAbridor(d: DepsAbrir) {
     cola = r.catch(() => {});
     return r;
   };
-  return (x: { proyecto?: unknown; modelo?: unknown; mensaje?: unknown; effort?: unknown; nombre?: unknown; modo?: unknown; permisos?: unknown }) =>
+  return (x: { proyecto?: unknown; modelo?: unknown; mensaje?: unknown; effort?: unknown; nombre?: unknown; modo?: unknown; permisos?: unknown; de?: unknown }) =>
     enFila(async () => {
       const t = (v: unknown) => (typeof v === "string" ? v.trim() : "");
       if (x.modo !== undefined || x.permisos !== undefined) throw new Error("los permisos no se eligen: el líder nace en modo auto (o el de la app sin preguntar nada de más), nunca en bypass");
@@ -197,7 +201,7 @@ export function crearAbridor(d: DepsAbrir) {
       }
       // El lugar se anota antes de abrir: si la apertura falla a medias, no queda un líder sin contar.
       await d.aperturas.guardar([...recientes, ahora]);
-      const sid = await d.nuevo({ modelo: modelo.id, effort, texto: mensaje, carpeta: proyecto.ruta, ...(modelo.modo ? { modo: modelo.modo } : {}) });
+      const sid = await d.nuevo({ modelo: modelo.id, effort, texto: mensaje, carpeta: proyecto.ruta, ...(modelo.modo ? { modo: modelo.modo } : {}), ...(x.de !== undefined ? { de: x.de } : {}) });
       const nombre = t(x.nombre);
       if (nombre) await d.titular(sid, nombre);
       return { sid, proyecto: proyecto.slug, modelo: modelo.id };

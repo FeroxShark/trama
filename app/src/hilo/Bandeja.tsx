@@ -19,6 +19,7 @@ import type { Encolado } from "./cola";
 import { useCorrector } from "../paneles/ajustes-corrector";
 import { Visor } from "./Imagenes";
 import { Sistema, type IntegrarAviso } from "./Sistema";
+import { nombreRemitente, TarjetaRemitente } from "./TarjetaRemitente";
 import { lineaAviso } from "./sistema-logica";
 import { cola, parando as marcarParando, type EnCurso } from "./vivo";
 import "./solapa-cola.css";
@@ -400,6 +401,7 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
 /** Una línea por mensaje, para la solapa plegada. */
 function resumen(x: Encolado): string {
   if (x.aviso) return t("cola.aviso");
+  if (x.remitente) return t("remitente.de", { n: nombreRemitente(x.remitente) });
   const texto = separarAdjuntos(x.texto).texto.trim();
   if (texto) return texto.replace(/\s+/g, " ");
   return sinTexto(x);
@@ -481,7 +483,7 @@ function Fila(p: FilaProps) {
             </span>
           )}
           <div className="band-cuerpo">
-            {x.aviso ? <Sistema s={lineaAviso(x.texto)} alAbrirHilo={p.alAbrirHilo} integrar={p.integrar} /> : <Texto texto={separado.texto} vacio={imagenes.length || separado.archivos.length ? sinTexto(x) : ""} />}
+            {x.aviso ? <Sistema s={lineaAviso(x.texto)} alAbrirHilo={p.alAbrirHilo} integrar={p.integrar} /> : x.remitente ? <TarjetaRemitente remitente={x.remitente} texto={x.texto} /> : <Texto texto={separado.texto} vacio={imagenes.length || separado.archivos.length ? sinTexto(x) : ""} />}
             {separado.archivos.length ? (
               <div className="band-archivos">
                 {separado.archivos.map((a) => (
@@ -516,7 +518,7 @@ function Fila(p: FilaProps) {
           ) : null}
           {enCamino ? null : (
             <div className="band-acc band-acc-hover">
-              {x.aviso ? null : (
+              {x.aviso || x.remitente ? null : (
                 <button type="button" className="band-ic" data-editar-cola aria-label={t("cola.editar")} data-tip={t("cola.editar")} onClick={p.alEditar}>
                   <Pencil size={14} strokeWidth={2} aria-hidden="true" />
                 </button>

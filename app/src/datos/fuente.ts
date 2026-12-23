@@ -1051,12 +1051,30 @@ function colaFija() {
     laColaFija.cargar(JSON.stringify({ version: 1, colas: { [t.id]: [{ id: 1, texto: "When you finish that, check the staging deploy.", modelo: "claude-opus-5-5", effort: "high" }] } }));
   return laColaFija;
 }
+/** Captura `lider-sistema` con `HILOS_VARIANTE=remitente`: lo que le mandan otros líderes (uno corto, uno largo plegado y uno sin nombre). */
+function charlaRemitente(): Mensaje[] {
+  const base = { herramientas: [], modelo: null, ts: "2026-11-02T14:20:00Z" };
+  const textos: Pick<Mensaje, "rol" | "texto" | "remitente">[] = [
+    { rol: "user", texto: "Seguí con el mapa de estaciones." },
+    { rol: "assistant", texto: "Listo el mapa; ahora reviso los filtros." },
+    { rol: "user", texto: "¿Ya integraste lo del selector de fecha?", remitente: { sid: "11111111-2222-4333-8444-555555555555", nombre: "panel del vivero" } },
+    { rol: "assistant", texto: "Sí, quedó integrado. Le contesto." },
+    {
+      rol: "user",
+      texto: "Tu cambio del selector de fecha toca el mismo archivo que el mío. Propuesta: no integres el tuyo todavía; cuando termine, pasame el resultado (qué formato devuelve el selector en el celular y qué averiguaste del calendario) y lo sumo al mío.\n\nSi ya lo integraste, avisame y me adapto. No hace falta que lo rehagas: con saber los nombres de las funciones nuevas me alcanza para no pisarlas.",
+      remitente: { sid: "11111111-2222-4333-8444-555555555555", nombre: "panel del vivero" },
+    },
+    { rol: "assistant", texto: "De acuerdo: espero a que termine el tuyo." },
+    { rol: "user", texto: "Avisame cuando cierres la rama.", remitente: {} },
+  ];
+  return textos.map((x, i) => ({ ...base, ...x, i }));
+}
 const charlas = new Map<string, Mensaje[]>();
 /** El `uuid` inventado del mensaje `i` de una charla de muestra (el de un transcript de verdad lo trae `claude`). */
 const uuidFijo = (sid: string, i: number) => `00000000-0000-4000-9000-${sid.slice(-8)}${String(i).padStart(4, "0")}`;
 const charla = (sid: string) => {
   let c = charlas.get(sid);
-  if (!c) charlas.set(sid, (c = MODO.real ? charlaReal([265, 193, 331].map((tono) => imagenFija(960, 600, tono))) : MODO.captura === "lider-sistema" ? charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "lider-preguntas" && MODO.variante === "contestada" ? charlaPreguntaContestada() : MODO.captura === "lider-preguntas" && MODO.variante === "terminada" ? charlaPreguntaTerminada() : MODO.captura === "mision" && MISION_LLENA && !MODO.real ? charlaMision(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "turno" ? charlaLarga(sid, 90) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-larga" ? charlaRespuestaLarga(sid) : MODO.captura === "lider-listas" ? charlaListas(sid, MODO.variante === "numeros") : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : charlaFormato(sid, MODO.variante === "pegado")) : MODO.captura === "lider-celular" ? charlaCelular(sid) : MODO.captura === "lider-limpio" ? charlaLimpio(sid, MODO.variante) : charlaLider(sid)));
+  if (!c) charlas.set(sid, (c = MODO.real ? charlaReal([265, 193, 331].map((tono) => imagenFija(960, 600, tono))) : MODO.captura === "lider-sistema" ? MODO.variante?.startsWith("remitente") ? charlaRemitente() : charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "lider-preguntas" && MODO.variante === "contestada" ? charlaPreguntaContestada() : MODO.captura === "lider-preguntas" && MODO.variante === "terminada" ? charlaPreguntaTerminada() : MODO.captura === "mision" && MISION_LLENA && !MODO.real ? charlaMision(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "turno" ? charlaLarga(sid, 90) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-larga" ? charlaRespuestaLarga(sid) : MODO.captura === "lider-listas" ? charlaListas(sid, MODO.variante === "numeros") : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : charlaFormato(sid, MODO.variante === "pegado")) : MODO.captura === "lider-celular" ? charlaCelular(sid) : MODO.captura === "lider-limpio" ? charlaLimpio(sid, MODO.variante) : charlaLider(sid)));
   return c;
 };
 // La conversación larga de las pruebas (`scripts/prueba-scroll-lideres.mjs`) recibe mensajes nuevos mientras otra está abierta.

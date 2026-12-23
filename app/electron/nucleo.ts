@@ -100,6 +100,7 @@ import * as lider from "./lider.js";
 import { dueno, nombreDueno } from "./dueno.ts";
 import { entornoLider } from "./lider-arma.js";
 import { crearCola, dichosDe, entroEn } from "./cola.js";
+import { limpiarRemitente, sacarRotulo } from "./mensaje-lider.ts";
 import { loEscribio, mensajeDeRespuesta, notaDePreguntas, opcionesDe, Rechazo, type Dicho } from "./preguntas-chat.js";
 import { crearLecturaCola } from "./cola-lectura.ts";
 import { respaldarCola } from "./cola-respaldo.ts";
@@ -651,11 +652,11 @@ function escribioEnChat(x: { sid?: unknown; texto?: unknown; preguntas?: unknown
 const cola = crearCola({
   disponible: async (sid) => (saliendo ? "ocupado" : lider.disponible(sid)),
   traer: (sid, x, cortar) => lider.traer({ sid, modelo: x.modelo, effort: x.effort, nombre: x.nombre, modo: x.modo, cortar }),
-  mandar: async (sid, x) => void (await lider.mandar({ sid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, ...(await notaDeChat(sid, x.texto, dichosDe(x))) })),
+  mandar: async (sid, x) => void (await lider.mandar({ sid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, remitente: x.remitente, ...(await notaDeChat(sid, x.texto, dichosDe(x))) })),
   total: async (sid) => (await lider.conversacionLider({ sid, n: 1 })).total,
   // A mitad de un turno todo lo encolado entra junto en el próximo límite de herramienta (sin interrumpir); sin canal, al terminar el turno.
   puedeEnTurno: (sid) => !saliendo && lider.puedeEnTurno(sid),
-  enTurno: async (sid, x) => lider.mandarDirecto({ sid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, ...(await notaDeChat(sid, x.texto, dichosDe(x))) }),
+  enTurno: async (sid, x) => lider.mandarDirecto({ sid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, remitente: x.remitente, ...(await notaDeChat(sid, x.texto, dichosDe(x))) }),
   frenado: (sid) => !saliendo && lider.frenadoPorPregunta(sid),
   // El «Volvió el cupo» se vuelve a mirar al salir: mientras esperaba, la persona pudo escribir, apagar «Seguir solo» o cerrar el chat.
   vale: (sid, x) => !x.cupo || cierreChats.vale(sid),
@@ -3004,7 +3005,7 @@ export function armarNucleo() {
   // `clave` (acá y en `lider:abrirAgente`): única por llamada; repetida (un reintento) devuelve lo de la primera.
   const unaVezAgente = porClaveUnica();
   // `corrida`: lo manda ese worker, y va al líder que hoy lo tiene. Otro líder que sólo sabe el `sid` de un chat que siguió en uno limpio llega al nuevo.
-  manejar("lider:encolarAgente", (_e, x: { sid?: unknown; lider?: unknown; corrida?: unknown; texto?: unknown; clave?: unknown }) => unaVezAgente(x?.clave, async () => {
+  manejar("lider:encolarAgente", (_e, x: { sid?: unknown; lider?: unknown; corrida?: unknown; texto?: unknown; de?: unknown; clave?: unknown }) => unaVezAgente(x?.clave, async () => {
     // Por nombre (`lider`): si no es uno solo, tira con los candidatos y no sale nada. Por `sid`, lo de la bóveda no existe.
     const pedido = x?.lider === undefined ? String(x?.sid) : (await lideresMcp.resolverLider(depsLideres, x.lider)).sid;
     const sid = typeof x?.corrida === "string" ? jefeVigente(leerSigue(ESTADO), pedido, x.corrida) : x?.lider === undefined ? lider.ultimoDe(pedido) : pedido;
@@ -3013,13 +3014,21 @@ export function armarNucleo() {
     if (await lider.seguidoDesdeCelular(sid)) throw errorT("main.mcpLiderCelular", { v: sid.slice(0, 40) });
     const sel = await lider.seleccionGuardadaDe(sid);
     if (!sel) throw errorT("main.mcpLiderDesconocido", { v: sid.slice(0, 40) });
-    const { item } = lider.paraCola({ sid, texto: x?.texto, modelo: sel.modelo, effort: sel.effort || "medium" });
-    verEspera(sid);
+    // Sin `verEspera`: el aviso de que el chat espera a la persona no se apaga porque le escriba otro agente.
+    const { cuerpo, remitente } = await deOtroAgente(x?.texto, x?.de);
+    const { item } = lider.paraCola({ sid, texto: cuerpo, modelo: sel.modelo, effort: sel.effort || "medium" });
     await leerCola();
-    cola.encolar(sid, item);
+    cola.encolar(sid, { ...item, remitente });
     sinContestar.cancelar(sid);
     return { sid, nombre: lider.nombreDe(sid) };
   }));
+  // El cuerpo sin el rótulo del MCP y quién lo manda; el nombre de un líder de la app es el que muestra la barra.
+  const deOtroAgente = async (texto: unknown, de: unknown) => {
+    const rotulo = sacarRotulo(String(texto ?? ""));
+    const dado = limpiarRemitente(de ?? { nombre: rotulo?.nombre });
+    const nombre = dado.sid ? (await depsLideres.lideres().catch(() => [])).find((l) => l.sid === dado.sid)?.nombre : undefined;
+    return { cuerpo: rotulo ? rotulo.cuerpo : texto, remitente: nombre ? limpiarRemitente({ sid: dado.sid, nombre }) : dado };
+  };
   // Lo que el MCP de Trama sabe de los líderes (lideres-mcp.ts): los de la app, con el nombre y la carpeta que muestra la barra.
   const depsLideres: lideresMcp.DepsLideres = {
     lideres: async () => {
@@ -3072,7 +3081,11 @@ export function armarNucleo() {
     },
     excluir: excluirGuardado,
     // `auto` va como `default` más la marca: la ventana no conoce ese modo.
-    nuevo: (x) => lider.nuevo(x.modo === "auto" ? { ...x, modo: "default", permisoAuto: true } : x),
+    nuevo: async ({ de, ...x }) => {
+      const { cuerpo, remitente } = await deOtroAgente(x.texto, de);
+      const y = { ...x, texto: String(cuerpo), remitente };
+      return lider.nuevo(x.modo === "auto" ? { ...y, modo: "default", permisoAuto: true } : y);
+    },
     titular: async (sid, nombre) => {
       await nombresChats.titulo(sid, nombre);
       void avisarSl().catch(silencio("nombres"));

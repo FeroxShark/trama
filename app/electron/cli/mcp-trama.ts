@@ -275,7 +275,7 @@ export const HERRAMIENTAS = [
   {
     name: "mandar_mensaje",
     description:
-      "Le deja un mensaje a otro líder de Trama, por `sid` o por `lider` (nombre; si no es uno solo no manda nada y lista los candidatos): entra por su cola, como lo que escribe el usuario, y le llega cuando pueda recibirlo (a mitad de su turno o al terminar). Necesita Trama abierta.",
+      "Le deja un mensaje a otro líder de Trama, por `sid` o por `lider` (nombre; si no es uno solo no manda nada y lista los candidatos): entra por su cola, marcado como mensaje de otro agente (con tu nombre; no como algo del usuario), y le llega cuando pueda recibirlo (a mitad de su turno o al terminar). Necesita Trama abierta.",
     inputSchema: {
       type: "object",
       properties: {
@@ -549,6 +549,17 @@ function firma(env: Env, d: Deps): string {
 /** El rótulo de origen de todo lo que un agente le escribe a un líder. */
 const conRotulo = (cuerpo: string, env: Env, d: Deps) => `Mensaje de ${firma(env, d)} (por el MCP de Trama):\n\n${cuerpo}`;
 
+/** Quién lo manda, como dato (mensaje-lider.ts). Un worker no es un líder: va con su proyecto y su corrida, sin sid. */
+function remitente(env: Env, d: Deps): J {
+  if (!texto(env.PA_WORKER) && (texto(env.PA_JEFE) || !esWorker(env, d))) {
+    const sid = idLider(env);
+    const nombre = texto(env.PA_JEFE) || texto(env.TRAMA_MCP_DE);
+    return { ...(sid ? { sid } : {}), ...(nombre ? { nombre } : {}) };
+  }
+  const dato = (k: string) => texto(env[k]) || d.varDeWorker?.(k) || "";
+  return { worker: { proyecto: dato("PA_PROYECTO"), corrida: dato(VAR_CORRIDA) } };
+}
+
 type Unica = { clave: string; repetida: boolean; cerrar(): void };
 
 /** La clave de una llamada que crea algo, por líder, herramienta y datos: la misma llamada, si la anterior quedó sin respuesta, lleva la misma. */
@@ -667,7 +678,7 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     if (!mensaje) falla("falta el mensaje");
     const effort = texto(a.effort);
     const titulo = texto(a.nombre);
-    const pedido = { proyecto, modelo, mensaje: conRotulo(mensaje, env, d), ...(effort ? { effort } : {}), ...(titulo ? { nombre: titulo } : {}) };
+    const pedido = { proyecto, modelo, mensaje: conRotulo(mensaje, env, d), de: remitente(env, d), ...(effort ? { effort } : {}), ...(titulo ? { nombre: titulo } : {}) };
     const u = unaVez(nombre, pedido, d, env, () => randomUUID());
     const r = (await crearEnMotor(d, u, "lider:abrirAgente", { ...pedido, clave: u.clave }, {
       corte: `el líder puede haber quedado abierto (pedido ${u.clave}): miralo con listar_lideres`,
@@ -685,7 +696,7 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
     if (!lider && !SID.test(sid)) falla("sid inválido: tiene que ser el id de sesión de un líder (para usar su nombre, pasalo en `lider`)");
     if (!cuerpo) falla("falta el texto");
     const corrida = esWorker(env, d) ? texto(env[VAR_CORRIDA]) || d.varDeWorker?.(VAR_CORRIDA) || "" : "";
-    const pedido = { ...(lider ? { lider } : { sid }), ...(corrida ? { corrida } : {}), texto: conRotulo(cuerpo, env, d) };
+    const pedido = { ...(lider ? { lider } : { sid }), ...(corrida ? { corrida } : {}), texto: conRotulo(cuerpo, env, d), de: remitente(env, d) };
     const u = unaVez(nombre, pedido, d, env, () => randomUUID());
     const r = (await crearEnMotor(d, u, "lider:encolarAgente", { ...pedido, clave: u.clave }, {
       corte: `el mensaje puede haber quedado en la cola de ${lider || sid} (pedido ${u.clave})`,

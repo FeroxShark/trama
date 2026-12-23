@@ -113,6 +113,8 @@ test("MCP de Trama: listar, leer y mandar por nombre sobre líderes de verdad; u
   const pedir = (c: string, x: unknown) => nucleo.llamarRemoto(c, [x], "mcp", "127.0.0.1", { local: true }) as Promise<any>;
   const boveda = path.join(casa, ".local", "share", "trama", "boveda");
   mkdirSync(boveda, { recursive: true });
+  // El `claude` falso escribe su transcript, como el real: de ahí se lee lo que llegó.
+  process.env.TRAMA_FALSO_TRANSCRIPT = "1";
   const sid = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "hola", carpeta: mkdtempSync(path.join(tmp, "p-")) });
   const privado = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "secreto", carpeta: boveda });
   try {
@@ -127,6 +129,24 @@ test("MCP de Trama: listar, leer y mandar por nombre sobre líderes de verdad; u
     assert.equal((await pedir("lider:encolarAgente", { lider: "canto", texto: "x" })).sid, sid);
     await assert.rejects(pedir("lider:encolarAgente", { sid: privado, texto: "x" }), /mcpLiderDesconocido/);
     await assert.rejects(pedir("lider:encolarAgente", { lider: "Canto privado", texto: "x" }), /ningún líder/);
+
+    // Lo que manda otro líder llega al modelo en su sobre y vuelve del transcript como dato, con el nombre que muestra la barra;
+    // un MCP viejo (sin `de`) tampoco pasa por la persona.
+    const otro = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "soy otro", carpeta: mkdtempSync(path.join(tmp, "o-")) });
+    try {
+      await nombres({}, otro, "Panel del vivero");
+      const de = { sid: otro, nombre: "como se llame por dentro" };
+      await pedir("lider:encolarAgente", { sid, de, texto: "Mensaje de otro agente (por el MCP de Trama):\n\ncon dato" });
+      await pedir("lider:encolarAgente", { sid, texto: "Mensaje de otro agente (por el MCP de Trama):\n\nsin dato" });
+      const visto = async () => (await lider.conversacionLider({ sid, n: 50 })).mensajes.filter((m: any) => m.remitente);
+      await esperarHasta(async () => (await visto()).some((m: any) => m.texto === "sin dato"), { tope: 30_000 });
+      const ms = await visto();
+      assert.deepEqual(ms.find((m: any) => m.texto === "con dato")?.remitente, { sid: otro, nombre: "Panel del vivero" });
+      assert.deepEqual(ms.find((m: any) => m.texto === "sin dato")?.remitente, {});
+    } finally {
+      await lider.cerrar(otro);
+      delete process.env.TRAMA_FALSO_TRANSCRIPT;
+    }
   } finally {
     await lider.cerrar(sid);
     await lider.cerrar(privado);

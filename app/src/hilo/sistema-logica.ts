@@ -16,6 +16,7 @@
 // un mensaje del usuario no cuenta: sigue siendo suyo.
 import { textoDeOtraSesion } from "../../electron/mensajes-otro-chat.ts";
 import type { Mensaje } from "../datos/contrato";
+import type { Remitente } from "../../electron/mensaje-lider.ts";
 import { avisoDeTexto, esAvisoTrama, type AvisoTexto, type EstadoAviso } from "../../electron/avisos-worker.ts";
 import { vieneDeRelevo } from "./herramientas.ts";
 
@@ -36,7 +37,9 @@ export type Linea =
   /** El primer mensaje de un líder que viene de un relevo (B19, `vieneDeRelevo`): el prompt fijo de `bin/relevo`. */
   | { tipo: "linea"; clase: "viene"; texto: string; traspaso: string | null }
   /** Un aviso automático de Trama: los workers que terminaron o fallaron (`avisoDeTexto`). */
-  | { tipo: "linea"; clase: "aviso"; aviso: AvisoTexto };
+  | { tipo: "linea"; clase: "aviso"; aviso: AvisoTexto }
+  /** Lo que le mandó otro agente por el MCP de Trama: tarjeta, nunca un globo de la persona. */
+  | { tipo: "linea"; clase: "remitente"; remitente: Remitente; texto: string; enCola?: true };
 
 export type ClaseTarjeta =
   | "skill"
@@ -65,6 +68,7 @@ export function sistemaDe(m: Mensaje): Sistema | null {
   if (m.cambio) return { tipo: "linea", clase: "cambio", modelo: m.cambio.modelo, ts: m.ts };
   if (m.destrabo) return { tipo: "linea", clase: "destrabo", que: m.destrabo.que, agotado: m.destrabo.agotado };
   if (m.compacto) return { tipo: "linea", clase: "compacto", auto: m.compacto.auto, antes: m.compacto.antes };
+  if (m.rol === "user" && m.remitente) return { tipo: "linea", clase: "remitente", remitente: m.remitente, texto: m.texto, ...(m.enCola ? { enCola: true as const } : {}) };
   // Un aviso de Trama: la cola lo marca al salir (`aviso`); en el transcript y en `pa --hilo` sólo está la marca del texto.
   if (m.rol === "user" && (m.aviso || esAvisoTrama(m.texto))) return lineaAviso(m.texto);
   return m.rol === "user" ? deUsuario(m) : deModelo(m);
