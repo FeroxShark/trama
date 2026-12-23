@@ -13,7 +13,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { resolverImports } from "./instrucciones-md.ts";
 import { tokensDeUso } from "./uso-contexto.ts";
-import { leerSesion, partirMcp, piezasSistema, skillsPorHook, tokensAprox, topar, type FilaSistema, type InfoSesion } from "./contexto-sesion.ts";
+import { cerrarSesion, nuevaSesion, partirMcp, piezasSistema, skillsPorHook, sumarSesion, tokensAprox, topar, type EstadoSesion, type FilaSistema, type InfoSesion } from "./contexto-sesion.ts";
 
 export { CHARS_POR_TOKEN, tokensAprox, partirMcp } from "./contexto-sesion.ts";
 export type { FilaSistema, InfoSesion, TipoSistema } from "./contexto-sesion.ts";
@@ -123,51 +123,41 @@ const vaciosUsos = (): Usos => ({ herramientas: {}, skills: {}, mcp: {}, hook: {
 
 const sumar = (r: Record<string, number>, k: string) => (r[k] = (r[k] ?? 0) + 1);
 
+/** Suma a `u` los usos de una línea ya analizada del transcript (de quién es, lo filtra el que llama). */
+function sumarUsos(u: Usos, o: J): void {
+  const m = obj(o.message) ? o.message : null;
+  if (o.type === "assistant" && m)
+    for (const b of arr(m.content)) {
+      if (!obj(b) || b.type !== "tool_use") continue;
+      const nombre = str(b.name);
+      if (!nombre) continue;
+      const mcp = partirMcp(nombre);
+      if (mcp) {
+        const s = (u.mcp[mcp.servidor] ??= {});
+        sumar(s, mcp.herramienta);
+        continue;
+      }
+      sumar(u.herramientas, nombre);
+      if (nombre === "Skill" && obj(b.input)) {
+        const sk = str(b.input.skill) ?? str(b.input.command) ?? str(b.input.name);
+        if (sk) sumar(u.skills, sk.replace(/^\//, ""));
+      }
+    }
+  if (o.type === "user" && m) {
+    const textos = typeof m.content === "string" ? [m.content] : arr(m.content).map((b) => (obj(b) && typeof b.text === "string" ? b.text : ""));
+    for (const t of textos) {
+      const c = /<command-name>\/?([^<\s]+)<\/command-name>/.exec(t);
+      if (c) sumar(u.skills, c[1]);
+    }
+  }
+}
+
 /**
  * Cuántas veces se usó cada cosa en un transcript (`.jsonl` de Claude Code): cada `tool_use` de los mensajes del modelo (una skill por la
  * herramienta `Skill` cuenta para la skill y para `Skill`; una de MCP, para su servidor y su herramienta) y cada `/comando` que escribió
  * el usuario (así se invoca una skill a mano). Lo de los subagentes (`isSidechain`) no cuenta: no es de esta ventana.
  */
-export function usosDe(lineas: string[]): Usos {
-  const u = vaciosUsos();
-  for (const l of lineas) {
-    let o: J;
-    try {
-      const x = JSON.parse(l);
-      if (!obj(x)) continue;
-      o = x;
-    } catch {
-      continue;
-    }
-    if (o.isSidechain === true) continue;
-    const m = obj(o.message) ? o.message : null;
-    if (o.type === "assistant" && m)
-      for (const b of arr(m.content)) {
-        if (!obj(b) || b.type !== "tool_use") continue;
-        const nombre = str(b.name);
-        if (!nombre) continue;
-        const mcp = partirMcp(nombre);
-        if (mcp) {
-          const s = (u.mcp[mcp.servidor] ??= {});
-          sumar(s, mcp.herramienta);
-          continue;
-        }
-        sumar(u.herramientas, nombre);
-        if (nombre === "Skill" && obj(b.input)) {
-          const sk = str(b.input.skill) ?? str(b.input.command) ?? str(b.input.name);
-          if (sk) sumar(u.skills, sk.replace(/^\//, ""));
-        }
-      }
-    if (o.type === "user" && m) {
-      const textos = typeof m.content === "string" ? [m.content] : arr(m.content).map((b) => (obj(b) && typeof b.text === "string" ? b.text : ""));
-      for (const t of textos) {
-        const c = /<command-name>\/?([^<\s]+)<\/command-name>/.exec(t);
-        if (c) sumar(u.skills, c[1]);
-      }
-    }
-  }
-  return u;
-}
+export const usosDe = (lineas: string[]): Usos => resumirLineas(lineas).usos;
 
 const usosMcp = (u: Usos, servidor: string) => Object.values(u.mcp[servidor] ?? {}).reduce((a, b) => a + b, 0);
 
@@ -395,69 +385,127 @@ function pedidoReal(o: J): (Pedido & { id: string | null }) | null {
   return total > 0 ? { id: str(o.message.id), total, modelo } : null;
 }
 
+/** El pedido de una línea si es nuevo: un mensaje con varios bloques se escribe en varias líneas con el mismo id y el mismo usage (cuenta una vez). */
+function pedidoNuevo(vistos: Set<string>, pedido: ReturnType<typeof pedidoReal>): Pedido | null {
+  if (!pedido) return null;
+  const { id, total, modelo } = pedido;
+  if (id && vistos.has(id)) return null;
+  if (id) vistos.add(id);
+  return { total, modelo };
+}
+
 /** Los pedidos al modelo de un transcript (sin los de subagentes), en orden: cuántos tokens de entrada llevó cada uno. */
 export function pedidosDe(lineas: string[]): Pedido[] {
   const r: Pedido[] = [];
   const vistos = new Set<string>();
   for (const l of lineas) {
-    let o: J;
-    try {
-      const x = JSON.parse(l);
-      if (!obj(x)) continue;
-      o = x;
-    } catch {
-      continue;
-    }
-    const pedido = pedidoReal(o);
-    if (!pedido) continue;
-    // Un mensaje con varios bloques se escribe en varias líneas con el mismo id y el mismo usage: cuenta una vez.
-    const { id, total, modelo } = pedido;
-    if (id && vistos.has(id)) continue;
-    if (id) vistos.add(id);
-    r.push({ total, modelo });
+    const o = analizar(l);
+    const p = o && o.isSidechain !== true ? pedidoNuevo(vistos, pedidoReal(o)) : null;
+    if (p) r.push(p);
   }
   return r;
+}
+
+export type Compactacion = { en: number; pendiente: boolean; tokens: number | null };
+
+/** La compactación vigente después de una línea: la que marca ella, o la anterior (ya no pendiente si trajo un pedido). */
+function sumarCompactacion(previa: Compactacion | null, o: J): Compactacion | null {
+  if (o.type === "system" && o.subtype === "compact_boundary") {
+    const en = Date.parse(str(o.timestamp) ?? "");
+    return Number.isFinite(en) ? { en, pendiente: true, tokens: obj(o.compactMetadata) ? num(o.compactMetadata.postTokens) : null } : null;
+  }
+  return previa?.pendiente && pedidoReal(o) ? { en: previa.en, pendiente: false, tokens: null } : previa;
 }
 
 /**
  * La última compactación de un transcript: cuándo fue y, si todavía no hubo un pedido al modelo después, con cuántos tokens quedó
  * (`postTokens`; `null` si esa versión de `claude` no lo anota). `pendiente`: el último `usage` todavía es el de antes de compactar.
  */
-export function ultimaCompactacion(lineas: string[]): { en: number; pendiente: boolean; tokens: number | null } | null {
-  let pendiente = true;
-  for (let i = lineas.length - 1; i >= 0; i--) {
-    const l = lineas[i];
-    const borde = l.includes('"compact_boundary"');
-    if (!borde && !l.includes('"usage"')) continue;
-    let o: J;
-    try {
-      const x = JSON.parse(l);
-      if (!obj(x)) continue;
-      o = x;
-    } catch {
-      continue;
-    }
-    if (o.isSidechain === true) continue;
-    if (pendiente && pedidoReal(o)) pendiente = false;
-    if (o.type !== "system" || o.subtype !== "compact_boundary") continue;
-    const en = Date.parse(str(o.timestamp) ?? "");
-    if (!Number.isFinite(en)) return null;
-    return { en, pendiente, tokens: pendiente && obj(o.compactMetadata) ? num(o.compactMetadata.postTokens) : null };
-  }
-  return null;
-}
+export const ultimaCompactacion = (lineas: string[]): Compactacion | null => resumirLineas(lineas).compactada;
 
 /** La carpeta de trabajo que anotó Claude Code en el transcript (cada línea trae `cwd`): la primera. */
-export function cwdDe(lineas: string[]): string | null {
-  for (const l of lineas.slice(0, 50)) {
-    try {
-      const o = JSON.parse(l);
-      if (obj(o) && str(o.cwd)) return o.cwd as string;
-    } catch {
-      /* sigue */
-    }
+export const cwdDe = (lineas: string[]): string | null => resumirLineas(lineas.slice(0, LINEAS_CWD)).cwd;
+
+// --- El resumen que se actualiza línea por línea ----------------------------------------------------------------------------------------
+
+/** En cuántas líneas del comienzo se busca la carpeta. */
+const LINEAS_CWD = 50;
+
+/**
+ * Lo que el panel guarda de un transcript, sin las líneas: se le suma cada línea nueva y con eso se arma el desglose. Sólo datos (se puede
+ * clonar con `structuredClone`). `lado`: el transcript es de un subagente, así que `isSidechain` no se mira (todo es de esa ventana).
+ */
+export type EstadoResumen = {
+  lado: boolean;
+  lineas: number;
+  usos: Usos;
+  sesion: EstadoSesion;
+  vistos: Set<string>;
+  primero: number | null;
+  ultimo: Pedido | null;
+  compactada: Compactacion | null;
+  cwd: string | null;
+};
+
+export const nuevoEstado = (lado = false, recortar = false): EstadoResumen => ({ lado, lineas: 0, usos: vaciosUsos(), sesion: nuevaSesion(recortar), vistos: new Set(), primero: null, ultimo: null, compactada: null, cwd: null });
+
+function analizar(l: string): J | null {
+  try {
+    const x = JSON.parse(l);
+    return obj(x) ? x : null;
+  } catch {
+    return null;
   }
-  return null;
+}
+
+/** Una línea (no vacía) del transcript. Nunca tira: una rota se saltea. */
+export function sumarLinea(e: EstadoResumen, l: string): void {
+  e.lineas++;
+  const o = analizar(l);
+  if (!o) return;
+  if (e.cwd === null && e.lineas <= LINEAS_CWD) e.cwd = str(o.cwd);
+  if (!e.lado && o.isSidechain === true) return;
+  // De un subagente todas las líneas vienen marcadas: se miran sin la marca.
+  const x = o.isSidechain === true ? { ...o, isSidechain: false } : o;
+  sumarUsos(e.usos, x);
+  if (l.startsWith("{")) sumarSesion(e.sesion, x);
+  const p = pedidoNuevo(e.vistos, pedidoReal(x));
+  if (p) {
+    e.primero ??= p.total;
+    e.ultimo = p;
+  }
+  e.compactada = sumarCompactacion(e.compactada, x);
+}
+
+/** La foto del resumen: lo que se devuelve no cambia cuando llegan más líneas. */
+export type Resumen = {
+  /** Cuántas líneas no vacías tiene el transcript. */
+  lineas: number;
+  usos: Usos;
+  info: InfoSesion;
+  /** Tokens del primer pedido de la sesión (lo fijo). */
+  primero: number | null;
+  ultimo: Pedido | null;
+  compactada: Compactacion | null;
+  cwd: string | null;
+};
+
+const copiaDe = <T>(r: Record<string, T>, f: (x: T) => T): Record<string, T> => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, f(v)]));
+
+export const cerrarResumen = (e: EstadoResumen): Resumen => ({
+  lineas: e.lineas,
+  usos: { herramientas: { ...e.usos.herramientas }, skills: { ...e.usos.skills }, mcp: copiaDe(e.usos.mcp, (h) => ({ ...h })), hook: {} },
+  info: cerrarSesion(e.sesion),
+  primero: e.primero,
+  ultimo: e.ultimo,
+  compactada: e.compactada && { ...e.compactada },
+  cwd: e.cwd,
+});
+
+export function resumirLineas(lineas: string[]): Resumen {
+  const e = nuevoEstado();
+  for (const l of lineas) sumarLinea(e, l);
+  return cerrarResumen(e);
 }
 
 /**
@@ -468,7 +516,8 @@ export function cwdDe(lineas: string[]): string | null {
  * creció después son los mensajes.
  */
 export function desdeTranscript(
-  lineas: string[],
+  /** El resumen del transcript, o sus líneas. */
+  de: Resumen | string[],
   x: {
     tipo: "lider" | "worker" | "subagente";
     id: string;
@@ -480,17 +529,14 @@ export function desdeTranscript(
     excludes?: string[];
   },
 ): Desglose {
-  const usosBase = usosDe(lineas);
-  const info = leerSesion(lineas);
-  const pedidos = pedidosDe(lineas);
-  const compactada = ultimaCompactacion(lineas);
+  const { usos: usosBase, info, primero, ultimo, compactada } = Array.isArray(de) ? resumirLineas(de) : de;
   const porHook = skillsPorHook(info.hooks, x.skills.map((s) => s.nombre));
   const usos: Usos = { ...usosBase, hook: porHook };
   const skills: FilaSkill[] = x.skills.map((s) => ({ ...s, estimado: true, usos: usos.skills[s.nombre] ?? 0, hook: porHook[s.nombre] ?? 0 }));
   const memoria: FilaMemoria[] = info.instrucciones
     ? info.instrucciones.filter((i) => !excluida(i.ruta, x.excludes ?? [])).map((i) => ({ ruta: i.ruta, tipo: i.tipo, tokens: i.tokens, estimado: true }))
     : x.memoria;
-  const modelo = pedidos.length ? pedidos[pedidos.length - 1].modelo : null;
+  const modelo = ultimo?.modelo ?? null;
 
   // Herramientas integradas y de MCP del primer pedido; las de MCP que se buscaron después se suman a su servidor.
   const integradas = (info.herramientas ?? []).filter((h) => !h.nombre.startsWith("mcp__"));
@@ -545,10 +591,10 @@ export function desdeTranscript(
     sinUso: { herramientas: [] as string[], mcp: [] as string[], skills: skills.filter((s) => s.usos === 0 && s.hook === 0).map((s) => s.nombre) },
   };
   // Compactó y no hubo otro pedido: el último `usage` es de la conversación que ya no está. Sin `postTokens` no se sabe, nunca el número viejo.
-  if (!pedidos.length || (compactada?.pendiente && compactada.tokens === null))
+  if (!ultimo || primero === null || (compactada?.pendiente && compactada.tokens === null))
     return { ...base, sistema: [], fuente: "transcript", estimado: true, modelo, usado: null, ventana: x.ventana ?? null, ventanaEstimada: x.ventana == null, categorias: [], motivo: "sin-uso" };
-  const usado = compactada?.pendiente && compactada.tokens !== null ? compactada.tokens : pedidos[pedidos.length - 1].total;
-  const fijo = pedidos[0].total;
+  const usado = compactada?.pendiente && compactada.tokens !== null ? compactada.tokens : ultimo.total;
+  const fijo = primero;
   const sumaMem = memoria.reduce((a, m) => a + m.tokens, 0);
   const sumaSk = x.skills.reduce((a, s) => a + s.tokens, 0);
   const sumaHerr = info.herramientas ? integradas.reduce((a, h) => a + h.tokens, 0) : 0;

@@ -6,8 +6,8 @@ import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { AlmacenMemoria, crearIndices } from "../electron/memoria-almacen.ts";
 import { BARRIDA_MD_MS, crearServicioMemoria, type DepsServicio } from "../electron/memoria-servicio.ts";
-import { AlmacenMemoria } from "../electron/memoria-almacen.ts";
 import type { ConfigMemoria } from "../electron/memoria-config.ts";
 import { indiceMemoria } from "../electron/rutas.ts";
 
@@ -311,4 +311,21 @@ test("sin embebedor: indexa todo en palabras (FTS5 sin vectores), modo palabras 
   const despues = leerIds.all();
   assert.deepEqual(despues, antesIds, "mismos ids y textos: sólo se agregaron vectores");
   assert.equal(s.estado().modo, "hibrido");
+});
+
+test("a una base que no tiene los índices nuevos se le crean en otro hilo sin tocar los datos, y las consultas los usan", async () => {
+  const f = fixture();
+  mkdirSync(path.dirname(f.db), { recursive: true });
+  const a = AlmacenMemoria.abrir(f.db, { modeloId: "embeddinggemma-300m", dims: 8 });
+  a.guardarDocumento({ clave: "doc:x", fuente: "doc", ruta: "/x.md", proyecto: "", titulo: "x", mtime_ms: 1, tamano: 1, sha256: "s", fragmentos: [{ encabezado: "", linea_inicio: 1, linea_fin: 1, texto: "hola", frag_sha256: "h" }] });
+  a.cerrar();
+  await crearIndices(f.db);
+  await crearIndices(f.db);
+  assert.equal(contar(f.db, "SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('fragmentos_orden', 'fragmentos_sin_vector')"), 2);
+  assert.equal(contar(f.db, "SELECT COUNT(*) AS n FROM fragmentos"), 1);
+  const c = new DatabaseSync(f.db, { readOnly: true });
+  const plan = (sql: string) => (c.prepare(`EXPLAIN QUERY PLAN ${sql}`).all("doc") as { detail: string }[]).map((p) => p.detail).join("; ");
+  assert.match(plan("SELECT f.doc_clave, f.frag_sha256 FROM documentos d JOIN fragmentos f ON f.doc_clave = d.clave WHERE d.fuente = ? ORDER BY d.clave, f.orden"), /COVERING INDEX fragmentos_orden/);
+  assert.match(plan("SELECT DISTINCT d.clave FROM fragmentos f CROSS JOIN documentos d ON d.clave = f.doc_clave WHERE f.embedding IS NULL AND d.fuente = ?"), /fragmentos_sin_vector/);
+  c.close();
 });

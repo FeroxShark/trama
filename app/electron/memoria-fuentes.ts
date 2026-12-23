@@ -204,11 +204,18 @@ export function recolectar(cfg: ConfigMemoria, previos: Map<string, Previo>, opt
   const fs = opts.fs ?? fsReal;
   const trocear = opts.trocear ?? trocearMinimo;
   const vistos = new Set<string>();
+  // Lo guardado de cada archivo, agrupado una sola vez: buscarlo por archivo era cuadrático.
+  const porRuta = new Map<string, Previo[]>();
+  for (const p of previos.values()) {
+    const lista = porRuta.get(p.ruta);
+    if (lista) lista.push(p);
+    else porRuta.set(p.ruta, [p]);
+  }
 
   for (const a of archivosDe(cfg, fs)) {
     const s = fs.stat(a.ruta);
     if (!s || s.tipo !== "archivo" || s.tamano > TOPE_BYTES) continue;
-    const delArchivo = [...previos.values()].filter((p) => p.ruta === a.ruta);
+    const delArchivo = porRuta.get(a.ruta) ?? [];
     // Sin cambio de mtime ni tamaño en ningún documento del archivo: no se lee.
     if (delArchivo.length > 0 && delArchivo.every((p) => p.mtime_ms === s.mtime_ms && p.tamano === s.tamano)) {
       for (const p of delArchivo) {

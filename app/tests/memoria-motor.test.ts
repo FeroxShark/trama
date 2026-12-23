@@ -33,14 +33,14 @@ function transcript(nombre: string, mb: number): string {
   return f;
 }
 
-test("panel de contexto: lo retenido no pasa del tope y se suelta si nadie lo pide", async () => {
+test("panel de contexto: de un transcript grande queda sólo el resumen y se suelta si nadie lo pide", async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   try {
-    for (let i = 0; i < 5; i++) await jsonl.leerTranscript(transcript(`panel${i}`, 12));
-    assert.ok(jsonl.retenido().bytes <= jsonl.TOPE_BYTES, `retiene ${jsonl.retenido().bytes}`);
-    // El último queda aunque solo pase el tope: es el que se está mirando.
-    await jsonl.leerTranscript(transcript("enorme", 40));
-    assert.equal(jsonl.retenido().archivos, 1);
+    for (let i = 0; i < 5; i++) await jsonl.leerResumen(transcript(`panel${i}`, 12));
+    assert.equal(jsonl.retenido().archivos, 5);
+    assert.ok(jsonl.retenido().bytes < 64 * 1024, `retiene ${jsonl.retenido().bytes}`);
+    for (let i = 5; i < jsonl.TOPE + 5; i++) await jsonl.leerResumen(transcript(`panel${i}`, 0));
+    assert.equal(jsonl.retenido().archivos, jsonl.TOPE);
     mock.timers.tick(jsonl.QUIETO_MS);
     assert.equal(jsonl.retenido().archivos, 0);
   } finally {

@@ -3,6 +3,7 @@
 // cargadas), las salidas de los hooks, lo que se anunció al arrancar (herramientas diferidas, instrucciones de MCP, agentes, entorno), los
 // CLAUDE.md que cargó y cuánto pesan en los mensajes los resultados de cada servidor MCP. Todo en tokens estimados (caracteres / 3,5).
 // Node puro: sin Electron ni fs. El formato del transcript no es un contrato: lo que no se reconoce se saltea, nunca se inventa.
+import { createHash } from "node:crypto";
 
 /** Caracteres por token para estimar texto de instrucciones (inglés y español mezclados, markdown): conservador. */
 export const CHARS_POR_TOKEN = 3.5;
@@ -80,145 +81,185 @@ const normalizarServidor = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, "_");
 /** El texto de un `tool_result` (un string o una lista de bloques de texto). */
 const textoResultado = (c: unknown): number => (typeof c === "string" ? c.length : arr(c).reduce<number>((n, b) => n + (obj(b) ? largo(b.text) : 0), 0));
 
+/** Lo que se va juntando de la sesión línea por línea. Sólo datos (se puede clonar con `structuredClone`) y sin las líneas. */
+export type EstadoSesion = {
+  r: InfoSesion;
+  /** La huella del texto entero de cada hook (mismo orden que `r.hooks`): así se reconocen los repetidos aunque el texto quede recortado. */
+  huellas: string[];
+  usoDe: Map<string, string>;
+  buscadas: Map<string, number>;
+  diferidas: Set<string>;
+  arranco: boolean;
+  snapshot: boolean;
+  prefijo: string | null;
+  /** Guardar de los hooks que no son de arranque sólo el comienzo del texto (es lo único que se mira de ellos). */
+  recortar: boolean;
+};
+
+export const nuevaSesion = (recortar = false): EstadoSesion => ({ r: vacia(), huellas: [], usoDe: new Map(), buscadas: new Map(), diferidas: new Set(), arranco: false, snapshot: false, prefijo: null, recortar });
+
+/** Lo que mira `skillsPorHook` de un hook que no es de arranque. */
+const COMIENZO_HOOK = 200;
+
+function sumarHook(s: EstadoSesion, h: Omit<HookSesion, "veces" | "alInicio">, porComando: boolean): void {
+  const huella = createHash("sha1").update(h.texto).digest("base64");
+  const i = s.r.hooks.findIndex((x, n) => x.nombre === h.nombre && (!porComando || x.comando === h.comando) && s.huellas[n] === huella);
+  if (i >= 0) {
+    s.r.hooks[i].veces++;
+    return;
+  }
+  const alInicio = !s.arranco;
+  // La ida y vuelta por JSON copia el recorte: un `slice` solo deja vivo el texto entero.
+  const texto = s.recortar && (!alInicio || h.evento === "UserPromptSubmit") ? (JSON.parse(JSON.stringify(h.texto.slice(0, COMIENZO_HOOK))) as string) : h.texto;
+  s.r.hooks.push({ ...h, texto, veces: 1, alInicio });
+  s.huellas.push(huella);
+}
+
+/** Suma una línea ya analizada (que empieza con `{`). De quién es (subagente o no) lo filtra el que llama. */
+export function sumarSesion(s: EstadoSesion, o: Record<string, unknown>): void {
+  const { r, usoDe, buscadas, diferidas } = s;
+  if (o.type === "api-request-shape" && r.herramientas === null && obj(o.shape)) {
+    const sh = o.shape;
+    const partes = arr(sh.system).map((s) => (obj(s) ? str(s.text) : null)).filter((s): s is string => !!s);
+    if (partes.length && r.prompt === null) r.prompt = partes.join("\n");
+    if (partes.length && !r.promptPartes.length) r.promptPartes = partes;
+    // El primer bloque del pedido es la frase de identidad ("You are Claude Code…"): el snapshot no siempre la trae.
+    const ident = partes.find((x) => x.length < 300 && /^You are /.test(x));
+    if (ident) s.prefijo = ident;
+    r.version = str(o.version);
+    r.herramientas = arr(sh.tools)
+      .filter(obj)
+      .map((t) => ({ nombre: str(t.name) ?? "?", tokens: tokensDe(largo(t)) }));
+    return;
+  }
+  if (o.type === "system" && o.subtype === "compact_boundary") {
+    // Tras compactar, los resultados viejos ya no están en la ventana.
+    r.resultadosMcp = {};
+    return;
+  }
+  if (o.type === "assistant") {
+    s.arranco = true;
+    const m = obj(o.message) ? o.message : null;
+    for (const b of arr(m?.content)) if (obj(b) && b.type === "tool_use" && str(b.id) && str(b.name)?.startsWith("mcp__")) usoDe.set(b.id as string, b.name as string);
+    return;
+  }
+  if (o.type === "user") {
+    const m = obj(o.message) ? o.message : null;
+    for (const b of arr(m?.content)) {
+      if (!obj(b) || b.type !== "tool_result") continue;
+      const nombre = usoDe.get(str(b.tool_use_id) ?? "");
+      const p = nombre ? partirMcp(nombre) : null;
+      if (p) r.resultadosMcp[p.servidor] = (r.resultadosMcp[p.servidor] ?? 0) + tokensDe(textoResultado(b.content));
+    }
+    return;
+  }
+  if (o.type !== "attachment" || !obj(o.attachment)) return;
+  const a = o.attachment;
+  switch (a.type) {
+    case "prompt_snapshot": {
+      // Sin el pedido (api-request-shape), el snapshot trae el prompt en partes.
+      if (r.prompt === null) {
+        const partes = arr(a.systemPrompt).filter((s): s is string => typeof s === "string" && s !== "__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__");
+        if (partes.length) r.prompt = partes.join("\n");
+      }
+      // El snapshot parte el prompt mejor que el pedido (que lo junta en tres bloques): si lo trae, manda.
+      if (!s.snapshot) {
+        const partes = arr(a.systemPrompt).filter((s): s is string => typeof s === "string" && s.trim() !== "" && s !== "__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__");
+        if (partes.length) {
+          s.snapshot = true;
+          r.promptPartes = [...(str(a.cliPrefix) ? [a.cliPrefix as string] : []), ...partes];
+        }
+      }
+      break;
+    }
+    case "instructions":
+      if (r.instrucciones === null)
+        r.instrucciones = arr(a.files)
+          .filter(obj)
+          .filter((f) => str(f.path))
+          .map((f) => ({ ruta: f.path as string, tipo: str(f.type), tokens: tokensDe(largo(f.content)) }));
+      break;
+    case "hook_success": {
+      const texto = str(a.content);
+      if (!texto) break;
+      const nombre = str(a.hookName) ?? str(a.hookEvent) ?? "hook";
+      const comando = str(a.command) ?? "";
+      sumarHook(s, { nombre, evento: str(a.hookEvent) ?? nombre.split(":")[0], comando, texto }, true);
+      break;
+    }
+    case "hook_additional_context": {
+      const texto = arr(a.content).filter((x): x is string => typeof x === "string").join("\n");
+      if (!texto) break;
+      const nombre = str(a.hookName) ?? str(a.hookEvent) ?? "hook";
+      sumarHook(s, { nombre, evento: str(a.hookEvent) ?? nombre.split(":")[0], comando: "", texto }, false);
+      break;
+    }
+    case "mcp_instructions_delta": {
+      const bloques = arr(a.addedBlocks);
+      arr(a.addedNames).forEach((n, i) => {
+        if (typeof n === "string") {
+          const s = normalizarServidor(n);
+          r.mcpInstrucciones[s] = Math.max(r.mcpInstrucciones[s] ?? 0, tokensDe(largo(bloques[i])));
+        }
+      });
+      for (const n of arr(a.removedNames)) if (typeof n === "string") delete r.mcpInstrucciones[normalizarServidor(n)];
+      break;
+    }
+    case "deferred_tools_delta":
+      for (const n of arr(a.addedNames)) if (typeof n === "string") diferidas.add(n);
+      for (const n of arr(a.removedNames)) if (typeof n === "string") diferidas.delete(n);
+      break;
+    case "deferred_tools_record":
+      for (const e of arr(a.entries).filter(obj)) {
+        const n = str(e.name);
+        if (n) buscadas.set(n, Math.max(buscadas.get(n) ?? 0, tokensDe(largo(e))));
+      }
+      break;
+    case "agent_listing_delta":
+      r.agentes += arr(a.addedLines).reduce<number>((n, x) => n + tokensDe(largo(x) + 1), 0);
+      break;
+    case "environment":
+    case "date":
+    case "model":
+    case "session_context":
+      if (!s.arranco) r.entorno += arr(o.rendered).reduce<number>((n, x) => n + tokensDe(obj(x) ? largo(x.content) : 0), 0);
+      break;
+    default:
+      break;
+  }
+}
+
+/** La foto de lo juntado: copia de todo lo que la sesión sigue cambiando (lo devuelto no se mueve cuando llegan más líneas). */
+export function cerrarSesion(s: EstadoSesion): InfoSesion {
+  const r: InfoSesion = {
+    ...s.r,
+    promptPartes: [...s.r.promptPartes],
+    hooks: s.r.hooks.map((h) => ({ ...h })),
+    diferidas: [...s.diferidas],
+    buscadas: [...s.buscadas].map(([nombre, tokens]) => ({ nombre, tokens })),
+    mcpInstrucciones: { ...s.r.mcpInstrucciones },
+    resultadosMcp: { ...s.r.resultadosMcp },
+  };
+  // Con el snapshot (que parte mejor) sin su frase de identidad, se la pone la del pedido.
+  const prefijo = s.prefijo;
+  if (s.snapshot && prefijo && !r.promptPartes.some((p) => p.includes(prefijo))) r.promptPartes.unshift(prefijo);
+  return r;
+}
+
 /** Lo que dice el transcript de la estructura de la sesión. Nunca tira: una línea rota se saltea. */
 export function leerSesion(lineas: string[]): InfoSesion {
-  const r = vacia();
-  const usoDe = new Map<string, string>();
-  const buscadas = new Map<string, number>();
-  const diferidas = new Set<string>();
-  let arranco = false;
-  let snapshot = false;
-  let prefijo: string | null = null;
+  const s = nuevaSesion();
   for (const l of lineas) {
     if (!l.startsWith("{")) continue;
-    let o: J;
+    let o: unknown;
     try {
-      const x = JSON.parse(l);
-      if (!obj(x)) continue;
-      o = x;
+      o = JSON.parse(l);
     } catch {
       continue;
     }
-    if (o.isSidechain === true) continue;
-    if (o.type === "api-request-shape" && r.herramientas === null && obj(o.shape)) {
-      const sh = o.shape;
-      const partes = arr(sh.system).map((s) => (obj(s) ? str(s.text) : null)).filter((s): s is string => !!s);
-      if (partes.length && r.prompt === null) r.prompt = partes.join("\n");
-      if (partes.length && !r.promptPartes.length) r.promptPartes = partes;
-      // El primer bloque del pedido es la frase de identidad ("You are Claude Code…"): el snapshot no siempre la trae.
-      const ident = partes.find((x) => x.length < 300 && /^You are /.test(x));
-      if (ident) prefijo = ident;
-      r.version = str(o.version);
-      r.herramientas = arr(sh.tools)
-        .filter(obj)
-        .map((t) => ({ nombre: str(t.name) ?? "?", tokens: tokensDe(largo(t)) }));
-      continue;
-    }
-    if (o.type === "system" && o.subtype === "compact_boundary") {
-      // Tras compactar, los resultados viejos ya no están en la ventana.
-      r.resultadosMcp = {};
-      continue;
-    }
-    if (o.type === "assistant") {
-      arranco = true;
-      const m = obj(o.message) ? o.message : null;
-      for (const b of arr(m?.content)) if (obj(b) && b.type === "tool_use" && str(b.id) && str(b.name)?.startsWith("mcp__")) usoDe.set(b.id as string, b.name as string);
-      continue;
-    }
-    if (o.type === "user") {
-      const m = obj(o.message) ? o.message : null;
-      for (const b of arr(m?.content)) {
-        if (!obj(b) || b.type !== "tool_result") continue;
-        const nombre = usoDe.get(str(b.tool_use_id) ?? "");
-        const p = nombre ? partirMcp(nombre) : null;
-        if (p) r.resultadosMcp[p.servidor] = (r.resultadosMcp[p.servidor] ?? 0) + tokensDe(textoResultado(b.content));
-      }
-      continue;
-    }
-    if (o.type !== "attachment" || !obj(o.attachment)) continue;
-    const a = o.attachment;
-    switch (a.type) {
-      case "prompt_snapshot": {
-        // Sin el pedido (api-request-shape), el snapshot trae el prompt en partes.
-        if (r.prompt === null) {
-          const partes = arr(a.systemPrompt).filter((s): s is string => typeof s === "string" && s !== "__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__");
-          if (partes.length) r.prompt = partes.join("\n");
-        }
-        // El snapshot parte el prompt mejor que el pedido (que lo junta en tres bloques): si lo trae, manda.
-        if (!snapshot) {
-          const partes = arr(a.systemPrompt).filter((s): s is string => typeof s === "string" && s.trim() !== "" && s !== "__SYSTEM_PROMPT_DYNAMIC_BOUNDARY__");
-          if (partes.length) {
-            snapshot = true;
-            r.promptPartes = [...(str(a.cliPrefix) ? [a.cliPrefix as string] : []), ...partes];
-          }
-        }
-        break;
-      }
-      case "instructions":
-        if (r.instrucciones === null)
-          r.instrucciones = arr(a.files)
-            .filter(obj)
-            .filter((f) => str(f.path))
-            .map((f) => ({ ruta: f.path as string, tipo: str(f.type), tokens: tokensDe(largo(f.content)) }));
-        break;
-      case "hook_success": {
-        const texto = str(a.content);
-        if (!texto) break;
-        const nombre = str(a.hookName) ?? str(a.hookEvent) ?? "hook";
-        const comando = str(a.command) ?? "";
-        const ya = r.hooks.find((h) => h.nombre === nombre && h.comando === comando && h.texto === texto);
-        if (ya) ya.veces++;
-        else r.hooks.push({ nombre, evento: str(a.hookEvent) ?? nombre.split(":")[0], comando, texto, veces: 1, alInicio: !arranco });
-        break;
-      }
-      case "hook_additional_context": {
-        const texto = arr(a.content).filter((x): x is string => typeof x === "string").join("\n");
-        if (!texto) break;
-        const nombre = str(a.hookName) ?? str(a.hookEvent) ?? "hook";
-        const ya = r.hooks.find((h) => h.nombre === nombre && h.texto === texto);
-        if (ya) ya.veces++;
-        else r.hooks.push({ nombre, evento: str(a.hookEvent) ?? nombre.split(":")[0], comando: "", texto, veces: 1, alInicio: !arranco });
-        break;
-      }
-      case "mcp_instructions_delta": {
-        const bloques = arr(a.addedBlocks);
-        arr(a.addedNames).forEach((n, i) => {
-          if (typeof n === "string") {
-            const s = normalizarServidor(n);
-            r.mcpInstrucciones[s] = Math.max(r.mcpInstrucciones[s] ?? 0, tokensDe(largo(bloques[i])));
-          }
-        });
-        for (const n of arr(a.removedNames)) if (typeof n === "string") delete r.mcpInstrucciones[normalizarServidor(n)];
-        break;
-      }
-      case "deferred_tools_delta":
-        for (const n of arr(a.addedNames)) if (typeof n === "string") diferidas.add(n);
-        for (const n of arr(a.removedNames)) if (typeof n === "string") diferidas.delete(n);
-        break;
-      case "deferred_tools_record":
-        for (const e of arr(a.entries).filter(obj)) {
-          const n = str(e.name);
-          if (n) buscadas.set(n, Math.max(buscadas.get(n) ?? 0, tokensDe(largo(e))));
-        }
-        break;
-      case "agent_listing_delta":
-        r.agentes += arr(a.addedLines).reduce<number>((n, x) => n + tokensDe(largo(x) + 1), 0);
-        break;
-      case "environment":
-      case "date":
-      case "model":
-      case "session_context":
-        if (!arranco) r.entorno += arr(o.rendered).reduce<number>((n, x) => n + tokensDe(obj(x) ? largo(x.content) : 0), 0);
-        break;
-      default:
-        break;
-    }
+    if (obj(o) && o.isSidechain !== true) sumarSesion(s, o);
   }
-  // Con el snapshot (que parte mejor) sin su frase de identidad, se la pone la del pedido.
-  if (snapshot && prefijo && !r.promptPartes.some((p) => p.includes(prefijo as string))) r.promptPartes.unshift(prefijo);
-  r.diferidas = [...diferidas];
-  r.buscadas = [...buscadas].map(([nombre, tokens]) => ({ nombre, tokens }));
-  return r;
+  return cerrarSesion(s);
 }
 
 const recorte = (t: string, max = TEXTO_MAX): { texto: string; truncado: boolean } => (t.length > max ? { texto: t.slice(0, max), truncado: true } : { texto: t, truncado: false });
