@@ -205,6 +205,15 @@ test("--objetivo pide --verificar y no va con --leer ni --seguir", async () => {
   }
 });
 
+test("--objetivo con un --verificar que pa no corre nunca: lo dice y no lanza ningún worker", async () => {
+  const s = sandbox();
+  const m = motorFalso(s);
+  const r = await pa(["demo", "--objetivo", "x", "--verificar", "cargo test <los tuyos>"], s, { relanzar: m.relanzar });
+  assert.equal(r.rc, 2);
+  assert.match(r.e, /con ese --verificar no lanzo nada: tiene un hueco sin completar/);
+  assert.equal(m.llamados.length, 0);
+});
+
 testPosix("con --async el bucle corre desacoplado: el hijo recibe el modo Objetivo (sin --async), el id y el log", async () => {
   const s = sandbox();
   const salida = path.join(s.raiz, "hijo.json");

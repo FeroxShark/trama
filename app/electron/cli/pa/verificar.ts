@@ -6,7 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { enPath } from "../base/buscar.ts";
 import { correr } from "../base/proc.ts";
-import { caminoDe } from "../../rutas.ts";
+import { caminoDe, plataformaActual, type Plataforma } from "../../rutas.ts";
+import { motivoVedado } from "./comando-vedado.ts";
 import type { Pa } from "./entorno.ts";
 import { VAR_CORRIDA } from "./procesos-corrida.ts";
 import { aislarEnv } from "./ramas.ts";
@@ -66,8 +67,20 @@ function sinCarpetaEnProsa(cmd: string): string {
   return (antes.match(/["']/g) ?? []).length % 2 ? cmd : antes;
 }
 
-/** Sólo toma comandos de «Cómo verificar», nunca de otra sección ni del RESULTADO del worker. */
-export function comandoDelBrief(brief: string, existe = (_: string) => false): string | null {
+/** Entre comillas invertidas, una palabra sin argumentos es prosa («usa `cmp`»), salvo que sola ya sea un chequeo. */
+const CHEQUEO_SOLO = /^(?:(?:make|pytest|ctest|tox|nox|tsc|vitest|jest|gradlew|mvnw)|(?:\.{1,2}[/\\]|[/\\]|[a-z]:[/\\])(?:[^\s]*[/\\])?(?:[^\s/\\.]+|[^\s/\\]+\.(?:sh|py|cmd|bat|ps1|exe|mjs)))$/i;
+
+/**
+ * Sólo toma comandos de «Cómo verificar», nunca de otra sección ni del RESULTADO del worker. El primero que pa puede correr; si ninguno puede,
+ * el primero igual (quien lo corre lo frena con su motivo: comando-vedado.ts).
+ */
+export function comandoDelBrief(brief: string, existe = (_: string) => false, plat: Plataforma = plataformaActual()): string | null {
+  let frenado: string | null = null;
+  const sirve = (cmd: string) => {
+    if (!motivoVedado(cmd, plat)) return true;
+    frenado ??= cmd;
+    return false;
+  };
   const pareceComando = (linea: string) => {
     const m = /^(?:[\w]+=(?:"[^"]*"|'[^']*'|[^\s]+)\s+)*(?:"([^"]+)"|'([^']+)'|([^\s;&|<>]+))(?=\s|[;&|<>]|$)/.exec(linea);
     const nombre = m?.[1] ?? m?.[2] ?? m?.[3];
@@ -75,13 +88,16 @@ export function comandoDelBrief(brief: string, existe = (_: string) => false): s
   };
   for (const linea of seccionVerificar(brief)) {
     const cuerpo = linea.trim().replace(/^(?:[-*]|\d+[.)]|\$)\s+/, "");
-    if (pareceComando(cuerpo)) return sinCarpetaEnProsa(cuerpo);
+    if (pareceComando(cuerpo)) {
+      const cmd = sinCarpetaEnProsa(cuerpo);
+      if (sirve(cmd)) return cmd;
+    }
     for (const m of cuerpo.matchAll(/(?<!`)`([^`]+)`(?!`)/g)) {
       const cmd = m[1]!.trim();
-      if (pareceComando(cmd)) return cmd;
+      if ((/\s/.test(cmd) || CHEQUEO_SOLO.test(cmd)) && pareceComando(cmd) && sirve(cmd)) return cmd;
     }
   }
-  return null;
+  return frenado;
 }
 
 // ---------------------------------------------------------------- la carpeta
@@ -189,6 +205,8 @@ export function carpetaDelComando(cmd: string, raiz: string, textos: string[]): 
 
 /** Corre el comando verificador en `cwd` por el intérprete de la plataforma (sh en Linux; cmd.exe en Windows: nada de bash). */
 export async function correrVerificador(pa: Pa, cmd: string, cwd: string, tope = Number(pa.env.PA_OBJETIVO_TOPE_S || "1800") * 1000): Promise<Verificado> {
+  const veto = motivoVedado(cmd, pa.plat);
+  if (veto) return { rc: 1, salida: "", noRepetible: veto };
   const win = pa.plat === "win32";
   const r = await correr(win ? pa.env.ComSpec || "cmd.exe" : "/bin/sh", win ? ["/d", "/s", "/c", `"${cmd}"`] : ["-c", cmd], {
     cwd,
@@ -232,8 +250,10 @@ export async function repetirVerificacion(pa: Pa, brief: string, raiz: string, r
   const cmd = comandoDelBrief(brief, (nombre) => {
     const ruta = nombre.includes("/") || (pa.plat === "win32" && nombre.includes("\\"));
     return Boolean(enPath(ruta ? cam.resolve(raiz, nombre) : nombre, [], pa.env, pa.plat));
-  });
+  }, pa.plat);
   if (!cmd) return null;
+  const veto = motivoVedado(cmd, pa.plat);
+  if (veto) return { rc: 1, salida: "", cmd, noRepetible: veto };
   let casa = "";
   try {
     const donde = carpetaDelComando(cmd, raiz, [verificacionDe(resultado), seccionVerificar(brief).join("\n")]);
