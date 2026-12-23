@@ -10,6 +10,14 @@ export const MASIVO = 4;
 
 /** AAAA-MM-DD de un instante, en la hora local (o en `zona`, para los tests). */
 export function crearDia(zona?: string): (ms: number) => string {
+  // Sin zona, con los métodos de Date: `Intl` cuesta diez veces más y se llama una vez por commit.
+  if (!zona) {
+    const dos = (n: number) => (n < 10 ? `0${n}` : `${n}`);
+    return (ms) => {
+      const d = new Date(ms);
+      return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+    };
+  }
   const f = new Intl.DateTimeFormat("en-CA", { timeZone: zona, year: "numeric", month: "2-digit", day: "2-digit" });
   return (ms) => f.format(ms);
 }

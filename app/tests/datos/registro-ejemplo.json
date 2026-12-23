@@ -1,0 +1,529 @@
+{
+ "registro": {
+  "version": 1,
+  "generado": 1798024038711,
+  "hoy": "2026-12-23",
+  "actualizando": false,
+  "total": {
+   "total7": 1324,
+   "anterior7": 898,
+   "total30": 3510,
+   "tocados7": 19,
+   "tipos7": {
+    "nuevo": 0,
+    "arreglo": 0,
+    "aspecto": 0,
+    "seguridad": 0,
+    "sistema": 288,
+    "textos": 168,
+    "sinTipo": 868
+   },
+   "tipos30": {
+    "nuevo": 0,
+    "arreglo": 0,
+    "aspecto": 0,
+    "seguridad": 0,
+    "sistema": 854,
+    "textos": 516,
+    "sinTipo": 2140
+   }
+  },
+  "proyectos": [
+   {
+    "nombre": "trama",
+    "slug": "trama",
+    "ruta": "/home/usuario/Proyectos/trama",
+    "estadoRegistry": "activo",
+    "dias": [
+     1,
+     1,
+     28,
+     18,
+     1,
+     40,
+     0,
+     2,
+     0,
+     8,
+     0,
+     3,
+     0,
+     14,
+     21,
+     18,
+     15,
+     127,
+     69,
+     157,
+     142,
+     78,
+     103,
+     30,
+     68,
+     46,
+     12,
+     86,
+     218,
+     50
+    ],
+    "total7": 510,
+    "total30": 1356,
+    "anterior7": 691,
+    "tipos7": {
+     "nuevo": 0,
+     "arreglo": 0,
+     "aspecto": 0,
+     "seguridad": 0,
+     "sistema": 133,
+     "textos": 33,
+     "sinTipo": 344
+    },
+    "tipos30": {
+     "nuevo": 0,
+     "arreglo": 0,
+     "aspecto": 0,
+     "seguridad": 0,
+     "sistema": 350,
+     "textos": 89,
+     "sinTipo": 917
+    },
+    "ultimoCambio": 1798022667000,
+    "diasSinTocar": 0,
+    "estado": "caliente",
+    "nuevo": false,
+    "primerCambio": 1792751615000,
+    "uso7": {
+     "tokens": 48024682,
+     "parte": 0.39531368634762365,
+     "porRol": {
+      "lider": 2582424,
+      "worker": 45357387,
+      "subagente": 84871
+     }
+    },
+    "uso30": {
+     "tokens": 101793556,
+     "parte": 0.3244136599238808,
+     "porRol": {
+      "lider": 14735624,
+      "worker": 85707951,
+      "subagente": 1349981
+     }
+    }
+   },
+   {
+    "nombre": "ejemplo-2",
+    "slug": "ejemplo-2",
+    "ruta": "/home/usuario/Proyectos/ejemplo-2",
+    "estadoRegistry": "activo",
+    "dias": [
+     0,
+     0,
+     119,
+     1,
+     7,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     17,
+     5,
+     1,
+     4,
+     16,
+     0,
+     0,
+     0,
+     2,
+     0,
+     0,
+     0,
+     0,
+     3,
+     7,
+     179,
+     23,
+     36,
+     1
+    ],
+    "total7": 249,
+    "total30": 421,
+    "anterior7": 2,
+    "tipos7": {
+     "nuevo": 0,
+     "arreglo": 0,
+     "aspecto": 0,
+     "seguridad": 0,
+     "sistema": 75,
+     "textos": 45,
+     "sinTipo": 129
+    },
+    "tipos30": {
+     "nuevo": 0,
+     "arreglo": 0,
+     "aspecto": 0,
+     "seguridad": 0,
+     "sistema": 94,
+     "textos": 146,
+     "sinTipo": 181
+    },
+    "ultimoCambio": 1798017167000,
+    "diasSinTocar": 0,
+    "estado": "caliente",
+    "nuevo": false,
+    "primerCambio": 1791304921000,
+    "uso7": {
+     "tokens": 8361451,
+     "parte": 0.06882702561205974,
+     "porRol": {
+      "lider": 0,
+      "worker": 8361451,
+      "subagente": 0
+     }
+    },
+    "uso30": {
+     "tokens": 18786260,
+     "parte": 0.05987136713134971,
+     "porRol": {
+      "lider": 300119,
+      "worker": 18486141,
+      "subagente": 0
+     }
+    }
+   },
+   {
+    "nombre": "ejemplo-3",
+    "slug": "ejemplo-3",
+    "ruta": "/home/usuario/Proyectos/ejemplo-3",
+    "estadoRegistry": "esqueleto",
+    "dias": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     110,
+     23
+    ],
+    "total7": 133,
+    "total30": 133,
+    "anterior7": 0,
+    "tipos7": {
+     "nuevo": 0,
+     "arreglo": 0,
+     "aspecto": 0,
+     "seguridad": 0,
+     "sistema": 12,
+     "textos": 16,
+     "sinTipo": 105
+    },
+    "tipos30": {
+     "nuevo": 0,
+     "arreglo": 0,
+     "aspecto": 0,
+     "seguridad": 0,
+     "sistema": 12,
+     "textos": 16,
+     "sinTipo": 105
+    },
+    "ultimoCambio": 1798001920000,
+    "diasSinTocar": 0,
+    "estado": "caliente",
+    "nuevo": true,
+    "primerCambio": 1797969116000,
+    "uso7": {
+     "tokens": 6574074,
+     "parte": 0.054114287050605926,
+     "porRol": {
+      "lider": 0,
+      "worker": 6405813,
+      "subagente": 168261
+     }
+    },
+    "uso30": {
+     "tokens": 6574074,
+     "parte": 0.0209514186433415,
+     "porRol": {
+      "lider": 0,
+      "worker": 6405813,
+      "subagente": 168261
+     }
+    }
+   }
+  ],
+  "fuera": {
+   "server": {
+    "dias": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     11,
+     2,
+     0,
+     0,
+     0,
+     0,
+     1,
+     4,
+     0,
+     12,
+     18,
+     47,
+     36,
+     6,
+     1,
+     4,
+     7,
+     4,
+     2,
+     3,
+     0,
+     0,
+     29,
+     28,
+     0
+    ],
+    "total7": 62,
+    "total30": 215,
+    "lugares": [
+     {
+      "nombre": "server-1",
+      "total7": 23,
+      "total30": 33,
+      "diasSinTocar": 1
+     },
+     {
+      "nombre": "server-2",
+      "total7": 12,
+      "total30": 24,
+      "diasSinTocar": 1
+     }
+    ],
+    "uso7": {
+     "tokens": 3984929,
+     "parte": 0.03280181996464963,
+     "porRol": {
+      "lider": 0,
+      "worker": 3984929,
+      "subagente": 0
+     }
+    },
+    "uso30": {
+     "tokens": 12674063,
+     "parte": 0.04039193958344319,
+     "porRol": {
+      "lider": 3665892,
+      "worker": 5616275,
+      "subagente": 3391896
+     }
+    }
+   },
+   "configuracion": {
+    "dias": [
+     0,
+     0,
+     5,
+     0,
+     0,
+     3,
+     0,
+     0,
+     0,
+     0,
+     0,
+     5,
+     2,
+     3,
+     20,
+     39,
+     12,
+     2,
+     10,
+     1,
+     2,
+     0,
+     0,
+     0,
+     5,
+     0,
+     0,
+     2,
+     6,
+     1
+    ],
+    "total7": 14,
+    "total30": 118,
+    "lugares": [
+     {
+      "nombre": "configuracion-1",
+      "total7": 14,
+      "total30": 111,
+      "diasSinTocar": 0
+     },
+     {
+      "nombre": "configuracion-2",
+      "total7": 0,
+      "total30": 7,
+      "diasSinTocar": 14
+     }
+    ],
+    "uso7": {
+     "tokens": 216819,
+     "parte": 0.0017847389007220372,
+     "porRol": {
+      "lider": 0,
+      "worker": 216819,
+      "subagente": 0
+     }
+    },
+    "uso30": {
+     "tokens": 1044860,
+     "parte": 0.003329944153911532,
+     "porRol": {
+      "lider": 0,
+      "worker": 1044860,
+      "subagente": 0
+     }
+    }
+   },
+   "paquetes": {
+    "puestos7": 1,
+    "sacados7": 11,
+    "puestos30": 19,
+    "sacados30": 11,
+    "ultimos": [
+     {
+      "dia": "2026-12-21",
+      "accion": "sacado",
+      "nombre": "paquete-1"
+     },
+     {
+      "dia": "2026-12-21",
+      "accion": "sacado",
+      "nombre": "paquete-2"
+     },
+     {
+      "dia": "2026-12-21",
+      "accion": "sacado",
+      "nombre": "paquete-3"
+     }
+    ]
+   },
+   "sueltos": {
+    "uso7": {
+     "tokens": 11901392,
+     "parte": 0.0979659406008793,
+     "porRol": {
+      "lider": 11597437,
+      "worker": 0,
+      "subagente": 303955
+     }
+    },
+    "uso30": {
+     "tokens": 50603959,
+     "parte": 0.16127362272154055,
+     "porRol": {
+      "lider": 41562784,
+      "worker": 0,
+      "subagente": 9041175
+     }
+    }
+   }
+  },
+  "sinGit": [
+   "ejemplo-sin-git"
+  ],
+  "rotos": []
+ },
+ "cambios": {
+  "proyecto": "trama",
+  "cambios": [
+   {
+    "hash": "bea7cc287ad7717dfb5906baf9e8a5d6b5f7d0e8",
+    "ts": 1798022667000,
+    "asunto": "La prueba de secciones de Ajustes acompaña la nota de General, que ahora va siempre",
+    "tipo": "arreglo",
+    "frase": "Ajustes ya no tarda en volver a abrir",
+    "chat": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "nombre": "trama-1a2b"
+    },
+    "corrida": "20261223-064818-893182990"
+   },
+   {
+    "hash": "6d53bb243e1679f14215093658299b54e302f117",
+    "ts": 1798022667000,
+    "asunto": "Buscar: al vaciar el campo la lista entera vuelve enseguida y no choca con la próxima letra",
+    "tipo": null,
+    "frase": null,
+    "chat": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "nombre": "trama-1a2b"
+    },
+    "corrida": "20261223-064818-893182990"
+   },
+   {
+    "hash": "541a4bab38391ffd44210d2ac9dfe72457380cb2",
+    "ts": 1798022667000,
+    "asunto": "Buscar en la lista: la letra se pinta primero, el filtro viene después y los resultados se dibujan por tandas",
+    "tipo": null,
+    "frase": null,
+    "chat": {
+     "id": "00000000-0000-4000-8000-000000000001",
+     "nombre": "trama-1a2b"
+    },
+    "corrida": "20261223-064818-893182990"
+   },
+   {
+    "hash": "96a2d7a8da6adb3a346fe6a4365db606e51011ff",
+    "ts": 1798022667000,
+    "asunto": "Ajustes se dibuja al instante con lo último sabido y se refresca atrás, sin esperar al motor ni a la carga del módulo",
+    "tipo": null,
+    "frase": null,
+    "chat": null,
+    "corrida": null
+   }
+  ]
+ },
+ "delChat": [
+  {
+   "ts": 1798022667000,
+   "corrida": "20261223-064818-893182990",
+   "proyecto": "trama",
+   "tipo": "arreglo",
+   "frase": "Ajustes ya no tarda en volver a abrir",
+   "asuntos": [
+    "La prueba de secciones de Ajustes acompaña la nota de General, que ahora va siempre"
+   ],
+   "commits": 1,
+   "revertido": false
+  }
+ ]
+}

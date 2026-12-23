@@ -100,6 +100,8 @@ export function crearRegistro(o: OpcionesRegistro) {
   const dia = crearDia(o.zona);
   let cache: Cache | null = null;
   let enVuelo: Promise<boolean> | null = null;
+  /** Las carpetas de la última lectura: armar la respuesta no vuelve a recorrer el registry si acaba de hacerse. */
+  let ultimas: { lista: Carpeta[]; ts: number } | null = null;
   const fallos = new Map<string, { head: string; ts: number }>();
   const sinGit = new Set<string>();
   const rotos = new Set<string>();
@@ -109,6 +111,7 @@ export function crearRegistro(o: OpcionesRegistro) {
     cache ??= (await cargarCache(o.paState)) ?? cacheVacio();
     const c = cache;
     const lista = await carpetas(o);
+    ultimas = { lista, ts: ahora() };
     let cambio = false;
     await enTandas(lista, o.aLaVez ?? 6, async (x) => {
       const head = await headActual(x.dir);
@@ -159,7 +162,7 @@ export function crearRegistro(o: OpcionesRegistro) {
 
   async function armar(actualizando: boolean): Promise<Registro> {
     const c = cache ?? cacheVacio();
-    const lista = await carpetas(o);
+    const lista = ultimas && ahora() - ultimas.ts < 1000 ? ultimas.lista : await carpetas(o);
     const anot = await anotados(o.paState);
     const tipos = tiposPorHash(anot);
     const ms = ahora();
