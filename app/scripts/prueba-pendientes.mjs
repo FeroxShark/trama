@@ -74,11 +74,18 @@ tablero("init");
 const agregar = (...a) => Number(tablero("agregar", "--columna=espera-dueno", ...a));
 const Q1 = agregar("--proyecto=atlas", "--tipo=pregunta", "--simple=Cómo ordenamos los mapas", "--contexto=Hoy salen sin orden y cuesta encontrarlos.", "--opcion=Por fecha", "--opcion=Por nombre", "--opcion=Por tamaño", "--defecto=1", "--", "Orden de los mapas en la lista");
 const Q2 = agregar("--proyecto=atlas", "--tipo=pregunta", "--simple=Subimos la versión ahora", "--opcion=Sí", "--opcion=No", "--opcion=Más tarde", "--defecto=2", "--", "Subir la versión");
-const Q3 = agregar("--proyecto=atlas", "--detalle=Los mapas viejos se guardaron con un formato que ya nadie lee y hay que ver si se migran de una vez o se dejan morir con el tiempo; depende de cuántos quedan en uso y de si alguien los pide. ".repeat(2), "--", "Decidir qué hacemos con el formato viejo de los mapas guardados porque no queda claro si conviene migrarlos todos juntos o ir de a poco según se usen");
+// Preguntas viejas (sin opciones o sin sugerida): hoy `agregar` ya no las deja entrar a espera-dueno, pero las que había siguen ahí.
+const viejo = (...a) => {
+  const id = Number(tablero("agregar", "--columna=bandeja", ...a));
+  tablero("mover", String(id), "--columna=espera-dueno");
+  return id;
+};
+const Q3 = viejo("--proyecto=atlas", "--detalle=Los mapas viejos se guardaron con un formato que ya nadie lee y hay que ver si se migran de una vez o se dejan morir con el tiempo; depende de cuántos quedan en uso y de si alguien los pide. ".repeat(2), "--", "Decidir qué hacemos con el formato viejo de los mapas guardados porque no queda claro si conviene migrarlos todos juntos o ir de a poco según se usen");
 const P1 = agregar("--proyecto=atlas", "--tipo=prueba", "--simple=Probar la exportación", "--prueba=atlas --exportar ejemplo.csv", "--", "Exportar a csv");
 const P2 = agregar("--proyecto=atlas", "--tipo=prueba", "--simple=Probar el zoom", "--prueba=atlas --zoom 3", "--", "Zoom del mapa");
-const Q4 = agregar("--proyecto=faro-web", "--tipo=pregunta", "--simple=Cambiamos el logo", "--opcion=Sí", "--opcion=No", "--", "Logo nuevo");
-const TOTAL = 6;
+const Q4 = viejo("--proyecto=faro-web", "--tipo=pregunta", "--simple=Cambiamos el logo", "--opcion=Sí", "--opcion=No", "--", "Logo nuevo");
+/** El número del pie cuenta sólo las preguntas sin respuesta (las pruebas no). */
+const PREGUNTAS = 4;
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 let fallas = 0;
@@ -217,7 +224,7 @@ const abrirTablero = async () => {
   await en(() => document.querySelector('.pie button[aria-label^="Tablero"]')?.click());
   return hasta(() => !!document.querySelector(".pd .tb-vistas"), "el tablero nuevo");
 };
-const filas = () => en(() => [...document.querySelectorAll(".pd-fila")].map((f) => ({ nombre: f.querySelector(".pd-nombre")?.textContent ?? "", texto: f.querySelector(".pd-nums")?.textContent ?? "" })));
+const filas = () => en(() => [...document.querySelectorAll(".pd-fila")].map((f) => ({ nombre: f.querySelector(".pd-nombre")?.textContent ?? "", texto: [...f.querySelectorAll(".pd-nums [aria-label]")].map((e) => e.getAttribute("aria-label")).join(", ") })));
 const abrirProyecto = async (nombre) => {
   await hasta((nombre) => [...document.querySelectorAll(".pd-fila")].some((f) => f.textContent.includes(nombre)), "la fila", nombre);
   return (await tocar(".pd-fila", nombre)) && hasta(() => !!document.querySelector(".pd-proy"), "el proyecto");
@@ -245,7 +252,7 @@ try {
   ok(await hasta(() => document.querySelectorAll(".pie button").length >= 4, "el pie"), "la app abrió");
 
   // --- El número del pie ---
-  ok(await hasta((t) => document.querySelector('.pie button[aria-label^="Tablero"] .pie-n')?.textContent === String(t), "el numerito", TOTAL), `el botón del Tablero muestra cuántas cosas te esperan (${await numerito()})`);
+  ok(await hasta((t) => document.querySelector('.pie button[aria-label^="Tablero"] .pie-n')?.textContent === String(t), "el numerito", PREGUNTAS), `el botón del Tablero muestra cuántas preguntas te esperan (${await numerito()})`);
   ok(await en(() => /te esperan/.test(document.querySelector('.pie button[aria-label^="Tablero"]').getAttribute("aria-label"))), "y su etiqueta lo dice con palabras");
 
   // --- La lista de proyectos ---
@@ -261,7 +268,14 @@ try {
   ok(await abrirProyecto("atlas"), "clic en atlas");
   ok(!(await card("Cambiamos el logo")), "las cosas de otro proyecto no aparecen");
   ok((await card("Cómo ordenamos los mapas")) && (await card("Subimos la versión ahora")) && (await card("Probar la exportación")) && (await card("Probar el zoom")), "están sus preguntas y pruebas con las palabras simples");
-  ok(await en(() => [...document.querySelectorAll(".pd-card")].filter((c) => c.querySelector(".pd-tit").textContent.startsWith("Decidir qué hacemos")).every((c) => c.querySelector(".pd-tit").textContent.length <= 111 && c.querySelector(".pd-tit").textContent.endsWith("…") && !c.querySelector(".pq-op") && !!c.querySelector("input.pd-otra"))), "un item viejo sale con título corto y sólo el campo libre");
+  // Una pregunta va siempre entera (cortada no se puede contestar); lo largo que se pliega es su detalle.
+  ok(
+    await en((titulo) => {
+      const cs = [...document.querySelectorAll(".pd-card")].filter((c) => c.querySelector(".pd-tit").textContent.startsWith("Decidir qué hacemos"));
+      return cs.length === 1 && cs[0].querySelector(".pd-tit").textContent === titulo && !cs[0].querySelector(".pq-op") && !!cs[0].querySelector("input.pd-otra") && !!cs[0].querySelector(".tp-mas[aria-expanded=false]");
+    }, item(Q3).titulo),
+    "un item viejo sale con su pregunta entera, el detalle plegado y sólo el campo libre",
+  );
   ok(await en(() => document.querySelectorAll(".pd-def").length === 2 && [...document.querySelectorAll(".pd-def")].every((e) => e.textContent === "sugerida")), "las dos preguntas con opción por defecto la marcan 'sugerida'");
   ok(!(await mandarHabilitado()) && (await textoPie()) === "Todavía nada para mandar", "pero sin tocar nada Mandar está apagado: la sugerida no cuenta");
   ok(await en(() => /0 de 3 preguntas · 0 de 2 pruebas/.test(document.querySelector(".pd-pie-n").textContent)), "y el pie cuenta 0 de 3 preguntas · 0 de 2 pruebas");
@@ -334,7 +348,7 @@ try {
   ok(pendientesJson() === null || (Object.keys(pendientesJson().q ?? {}).length === 0 && Object.keys(pendientesJson().p ?? {}).length === 0), "y lo tocado dejó de figurar en pendientes.json");
 
   // --- Mandadas: salen de "Te esperan" ---
-  ok(await hasta((t) => document.querySelector('.pie button[aria-label^="Tablero"] .pie-n')?.textContent === String(t), "el numerito baja", TOTAL - 4), `el numerito del pie baja a ${TOTAL - 4} (${await numerito()})`);
+  ok(await hasta((t) => document.querySelector('.pie button[aria-label^="Tablero"] .pie-n')?.textContent === String(t), "el numerito baja", PREGUNTAS - 2), `el numerito del pie baja a ${PREGUNTAS - 2} (${await numerito()})`);
   await abrirTablero();
   fs = await filas();
   ok(fs[0]?.nombre === "atlas" && /1 pregunta(?!s)/.test(fs[0].texto) && !/prueba/.test(fs[0].texto) && /4 mandadas/.test(fs[0].texto), `en la lista atlas espera 1 y tiene 4 mandadas (${fs[0]?.texto})`);
@@ -348,7 +362,7 @@ try {
   ok(await enCard("Probar el zoom", ".pd-dejar"), "clic en 'Volver a contestar'");
   ok(await hastaDisco(() => !item(P2).respuesta, "borrar"), "se borra la respuesta en el tablero (`tablero responder --borrar`)");
   ok(await hasta(() => document.querySelectorAll(".pd-card[data-mandada]").length === 3 && [...document.querySelectorAll(".pd-card")].some((c) => c.querySelector(".pd-tit").textContent.includes("Probar el zoom") && !c.hasAttribute("data-mandada")), "vuelve"), "la prueba vuelve a 'Te esperan'");
-  ok(await hasta((t) => document.querySelector('.pie button[aria-label^="Tablero"] .pie-n')?.textContent === String(t), "numerito sube", TOTAL - 3), `y el numerito sube a ${TOTAL - 3} (${await numerito()})`);
+  ok(await hasta((t) => document.querySelector('.pie button[aria-label^="Tablero"] .pie-n')?.textContent === String(t), "la vuelta", PREGUNTAS - 2), `y el numerito sigue en ${PREGUNTAS - 2}: lo que volvió es una prueba (${await numerito()})`);
 
   // --- Un líder que ya existe: se manda lo que había en su caja y se suma debajo ---
   await tecla("Escape", 27);
@@ -358,8 +372,8 @@ try {
   await en(() => [...document.querySelectorAll(".caja textarea")].find((t) => t.getClientRects().length)?.focus());
   await tecla("Enter", 13);
   ok(await hastaDisco(() => lanzados() === antes + 1, "claude"), "se envía a mano: ahora sí se lanza el líder (falso)");
-  ok(await hasta(() => !!document.querySelector(".lider[data-activa]"), "el líder"), "y queda un líder abierto");
-  const L = await en(() => document.querySelector(".lider[data-activa]")?.dataset.lider);
+  ok(await hasta(() => !!document.querySelector('[data-lider][aria-current="true"]'), "el líder"), "y queda un líder abierto");
+  const L = await en(() => document.querySelector('[data-lider][aria-current="true"]')?.dataset.lider);
   const recibidos = () => {
     try {
       return readFileSync(env.TRAMA_FALSO_DICHO, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((m) => m.sid === L).map((m) => m.texto);
@@ -379,8 +393,8 @@ try {
   ok(/Abre el chat de/.test(avisoPie), `el pie dice que va al chat de ese líder (${avisoPie.slice(0, 40)})`);
   await tocar(".pd-mandar");
   ok(await hastaDisco(() => item(Q2).respuesta?.opcion === "c", "Q2"), "se guarda la respuesta");
-  ok(await hasta(() => !document.querySelector(".pd") && !!document.querySelector(".lider[data-activa]"), "el líder"), "se abre el chat del líder que ya existía");
-  ok(await en((L) => document.querySelector(".lider[data-activa]")?.dataset.lider === L, L), "el mismo");
+  ok(await hasta(() => !document.querySelector(".pd") && !!document.querySelector('[data-lider][aria-current="true"]'), "el líder"), "se abre el chat del líder que ya existía");
+  ok(await en((L) => document.querySelector('[data-lider][aria-current="true"]')?.dataset.lider === L, L), "el mismo");
   c = await caja();
   ok(!!c && c.startsWith("lo mío") && c.includes(`#${Q2} `) && c.includes("Más tarde"), "y la caja tiene lo suyo y el mensaje nuevo debajo, sin pisar");
   ok(lanzados() === antes + 1 && recibidos().length === 1, "sin enviar: sigue un solo líder y un solo mensaje recibido");
@@ -394,8 +408,8 @@ try {
   await hasta(() => !!document.querySelector(".pd-lista-zona, .pd-proy"), "volver");
 
   // --- Con el dedo, a 360 px ---
-  const nuevaQ = agregar("--proyecto=faro-web", "--tipo=pregunta", "--simple=Dónde va el botón", "--opcion=Arriba", "--opcion=Abajo", "--defecto=2", "--", "Botón");
-  const nuevaP = agregar("--proyecto=faro-web", "--tipo=prueba", "--simple=Probar el menú", "--prueba=faro --menu", "--", "Menú");
+  const nuevaQ = agregar("--proyecto=faro-web", "--tipo=pregunta", "--simple=Dónde va el botón", "--opcion=Arriba", "--opcion=Abajo", "--defecto=2", "--", "Lugar del botón");
+  const nuevaP = agregar("--proyecto=faro-web", "--tipo=prueba", "--simple=Probar el menú", "--prueba=faro --menu", "--", "Menú del mapa");
   await cdp("Emulation.setDeviceMetricsOverride", { width: 360, height: 800, deviceScaleFactor: 2, mobile: true });
   await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   dedo = true;
@@ -408,7 +422,9 @@ try {
         if (!el.getClientRects().length) continue;
         const r = el.getBoundingClientRect();
         if (r.right > innerWidth + 1 || r.left < -1) mal.push(`${el.className || el.tagName} se sale (${Math.round(r.left)}..${Math.round(r.right)})`);
-        if (r.height < dedo && !el.classList.contains("tb-copiar") && !el.classList.contains("pd-dejar")) mal.push(`${el.className || el.tagName} mide ${Math.round(r.height)} px`);
+        const d = getComputedStyle(el, "::after");
+        const alto = r.height + (d.content !== "none" && d.position === "absolute" ? Math.max(0, -parseFloat(d.top) || 0) + Math.max(0, -parseFloat(d.bottom) || 0) : 0);
+        if (alto < dedo && !el.classList.contains("tb-copiar") && !el.classList.contains("pd-dejar")) mal.push(`${el.className || el.tagName} mide ${Math.round(alto)} px`);
       }
       return mal.slice(0, 6);
     }, 43);
@@ -416,7 +432,7 @@ try {
   await en(() => document.querySelector('.pie button[aria-label^="Tablero"]')?.scrollIntoView());
   ok(await tocar('.pie button[aria-label^="Tablero"]'), "toque en el botón del Tablero");
   ok(await hasta(() => !!document.querySelector(".pd .tb-vistas"), "el tablero a 360"), "abre 'Te esperan'");
-  ok(await hasta(() => [...document.querySelectorAll(".pd-fila")].some((f) => f.textContent.includes("faro-web") && /2 preguntas/.test(f.textContent)), "faro con 2 preguntas"), "faro-web ya tiene 2 preguntas y 1 prueba");
+  ok(await hasta(() => [...document.querySelectorAll(".pd-fila")].some((f) => f.textContent.includes("faro-web") && !!f.querySelector('.pd-nums [aria-label="2 preguntas"]')), "faro con 2 preguntas"), "faro-web ya tiene 2 preguntas y 1 prueba");
   let mal = await chico();
   ok(mal.length === 0, `la lista: nada se sale y todo mide para el dedo${mal.length ? `: ${mal.join(" | ")}` : ""}`);
   await foto("7-celular-lista");
@@ -455,8 +471,8 @@ try {
       return [];
     }
   };
-  const Q5 = agregar("--proyecto=atlas", "--tipo=pregunta", "--simple=Cómo llamamos a la capa", "--opcion=Capa base", "--opcion=Capa fina", "--", "Nombre de la capa");
-  const Q6 = agregar("--proyecto=atlas", "--tipo=pregunta", "--simple=Qué formato de fecha", "--opcion=Día primero", "--opcion=Año primero", "--", "Formato de fecha");
+  const Q5 = agregar("--proyecto=atlas", "--tipo=pregunta", "--simple=Cómo llamamos a la capa", "--opcion=Capa base", "--opcion=Capa fina", "--defecto=1", "--", "Nombre de la capa");
+  const Q6 = agregar("--proyecto=atlas", "--tipo=pregunta", "--simple=Qué formato de fecha", "--opcion=Día primero", "--opcion=Año primero", "--defecto=1", "--", "Formato de fecha");
   const esperarCard = (t) => hasta((t) => [...document.querySelectorAll(".pd-card")].some((c) => c.querySelector(".pd-tit")?.textContent.includes(t)), `la tarjeta ${t}`, t);
   const hayAvisar = () => en(() => !!document.querySelector(".pd-avisar"));
   const textoAvisar = () => en(() => document.querySelector(".pd-avisar")?.textContent.trim() ?? null);
@@ -506,11 +522,11 @@ try {
   await foto("12-avisar-varios");
   ok(await tocar(".pd-avisa-d .pbtn"), "se abre el selector");
   const opciones = await hasta(() => {
-    const o = [...document.querySelectorAll(".pd-avisa-d .op")].map((o) => o.getAttribute("aria-selected"));
+    const o = [...document.querySelectorAll("[role=listbox] .op")].map((o) => o.getAttribute("aria-selected"));
     return o.length === 2 ? o : null;
   }, "las opciones");
   ok(!!opciones, "con un renglón por líder");
-  ok(await tocar(".pd-avisa-d .op[aria-selected=false]"), "se elige el otro, no el de entrada");
+  ok(await tocar("[role=listbox] .op[aria-selected=false]"), "se elige el otro, no el de entrada");
   await espera(300);
   const antesA = [recibidosDe(L).length, recibidosDe(A1).length];
   ok(await tocar(".pd-avisar"), "clic en 'Responder y avisar a …'");
