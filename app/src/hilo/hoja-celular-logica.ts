@@ -31,6 +31,16 @@ export function bajaAlSoltar(y: number, v: number, alto: number): boolean {
   return v > 450 || y > Math.min(140, alto * 0.35);
 }
 
+// --- Una hoja a la vez -----------------------------------------------------------------------------------------------------------
+
+let adjuntando = 0;
+/** La del clip quedó abierta (devuelve cómo soltarla): mientras está, ni un pedido nuevo ni «Cómo va» suben solos, que sería una hoja sobre otra. */
+export function marcarAdjuntando(): () => void {
+  adjuntando++;
+  return () => void adjuntando--;
+}
+export const hayAdjuntando = (): boolean => adjuntando > 0;
+
 // --- El toque accidental ---------------------------------------------------------------------------------------------------------
 
 /** Cuánto ignora toques lo que recién aparece. */

@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { MODO } from "../modo";
 import { esVuelta } from "./estado-chat-logica";
+import { hayAdjuntando } from "./hoja-celular-logica";
 
 export type Abierta = {
   /** La abrió la vuelta, no la persona: se va sola al mandar un mensaje. */
@@ -21,6 +22,7 @@ const avisar = () => oyentes.forEach((f) => f());
 const suscribir = (f: () => void) => (oyentes.add(f), () => void oyentes.delete(f));
 
 export function abrirEstado(sid: string, a: Abierta = { sola: false, ausente: null }): void {
+  if (a.sola && hayAdjuntando()) return;
   abiertas.set(sid, a);
   avisar();
 }

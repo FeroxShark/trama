@@ -11,7 +11,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { cerrarEstado, useEstadoAbierto } from "./estado-chat-abierto";
-import { bajaAlSoltar, conDedo, cuadro, pedidoVigente, toqueVale, type Punto } from "./hoja-celular-logica";
+import { bajaAlSoltar, conDedo, cuadro, hayAdjuntando, pedidoVigente, toqueVale, type Punto } from "./hoja-celular-logica";
 import { aparecioPregunta } from "./preguntas-logica";
 import "./hoja-celular.css";
 
@@ -42,6 +42,8 @@ type Props = {
   cabecera: ReactNode;
   /** La caja de escribir queda a la vista y en uso debajo de la hoja («Cómo va»). */
   conCaja?: boolean;
+  /** Bajando ya no toma toques (ni se la puede volver a agarrar): lo de abajo se usa en el acto. */
+  seSuelta?: boolean;
   alCerrar: () => void;
   /** La agarraron mientras bajaba y la soltaron arriba. */
   alAbrir?: () => void;
@@ -50,7 +52,7 @@ type Props = {
 
 export function HojaCelular(p: Props) {
   useIdioma();
-  const { clave, conCaja = false, alCerrar, alAbrir } = p;
+  const { clave, conCaja = false, seSuelta = false, alCerrar, alAbrir } = p;
   const marca = useRef<HTMLSpanElement>(null);
   const raiz = useRef<HTMLDivElement>(null);
   const hoja = useRef<HTMLDivElement>(null);
@@ -261,6 +263,7 @@ export function HojaCelular(p: Props) {
               data-agarre=""
               data-abierta={abierta || undefined}
               data-con-caja={conCaja || undefined}
+              data-suelta={seSuelta || undefined}
               onPointerDownCapture={() => (apoyo.current = performance.now())}
               onClickCapture={filtrar}
               onKeyDown={(e) => {
@@ -326,7 +329,7 @@ export function PedidosCelular({ sid, maquina, pedidos }: { sid: string; /** Dó
     if (vigente !== actual) setActual(vigente);
     if (!claves.length) setAbierta(false);
     const escribe = document.activeElement?.matches("textarea, input:not([type=button])") ?? false;
-    if (aparecioPregunta(antes.current, claves) && !escribe && (!estado || estado.sola)) {
+    if (aparecioPregunta(antes.current, claves) && !escribe && !hayAdjuntando() && (!estado || estado.sola)) {
       cerrarEstado(sid, true);
       setAbierta(true);
     }

@@ -1738,6 +1738,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "adjunto.ver": "Abrir imagen",
   "adjunto.imagen": "Imagen",
   "adjunto.leer": "No se pudo leer la imagen",
+  "adjunto.heic": "Acá no se puede abrir el formato HEIC. Mandala en JPEG o como captura de pantalla.",
   "adjunto.muchas": "Hasta {n} imágenes por mensaje",
   "adjunto.sinGuardar": "{n} imagen no se guardará si se cierra Trama (se guardan hasta {max} imágenes o {mb} MB por chat)",
   "adjunto.sinGuardarVarias": "{n} imágenes no se guardarán si se cierra Trama (se guardan hasta {max} imágenes o {mb} MB por chat)",

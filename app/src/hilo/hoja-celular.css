@@ -36,6 +36,14 @@
     line-height: 1.45;
     pointer-events: auto;
   }
+  /* La del clip, mientras baja, y cualquiera que baje con otra ya arriba: no se quedan con el toque. */
+  .hoja-cel[data-suelta]:not([data-abierta]) .hoja-c,
+  .hilo:has(> .hoja-cel[data-abierta]) > .hoja-cel:not([data-abierta]) .hoja-c {
+    pointer-events: none;
+  }
+  .hilo:has(> .hoja-cel[data-abierta]) > .hoja-cel:not([data-abierta]) {
+    z-index: 59;
+  }
   .hoja-cel[data-con-caja] .hoja-c {
     bottom: calc(var(--hoja-piso, 0px) + var(--esp-2));
   }

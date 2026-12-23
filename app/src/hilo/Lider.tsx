@@ -127,7 +127,7 @@ import { cola, comandosAgy, comandosClaude, confirmar, contestado, enCurso, envi
 import { ASPECTO, esModo, MODO_DEFAULT, siguienteModo, type Modo } from "./modos";
 import { directo, ESTILOS_FABRICA, menuEn, moverSel, parsearComando, reemplazar, type Sugerencia, type Valores } from "./comandos";
 import { esVentana, main, mensaje } from "../puente";
-import { agregarAdjuntos, archivosDe, archivosDeDatos, type Adjunto, ErrorAdjunto, escucharAdjuntos, esArchivo, urlDe, imagenesDe, imagenesSinGuardar, leerAdjuntos, pegadoSinTexto, prepararAdjunto, quitarAdjunto, textoConArchivos, vaciarAdjuntos } from "./adjuntos";
+import { agregarAdjuntos, archivosDe, archivosDeDatos, type Adjunto, escucharAdjuntos, esArchivo, urlDe, imagenesDe, imagenesSinGuardar, leerAdjuntos, pegadoSinTexto, prepararAdjunto, quitarAdjunto, textoConArchivos, vaciarAdjuntos } from "./adjuntos";
 import { Bandeja } from "./Bandeja";
 import { Fondo } from "./Fondo";
 import { EstadoChat } from "./EstadoChat";
@@ -136,14 +136,14 @@ import { llamadaDe, permisoClaro } from "./hoja-celular-logica";
 import { cerrarEstado } from "./estado-chat-abierto";
 import { imagenFija } from "../datos/fixtures";
 import { Adjuntos, Miniaturas } from "./Imagenes";
-import { subidas, TiraAdjuntos, useAdjuntar, useSubidas } from "./Adjuntar";
+import { explicarAdjunto as explicar, subidas, TiraAdjuntos, useAdjuntar, useSubidas } from "./Adjuntar";
 import { preparando } from "./adjuntar-logica";
 import { Dictar } from "./Dictar";
 import { Logo } from "./Logos";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { PreguntasDelChat, PreguntasEnLugar } from "./Preguntas";
 import { abiertasDelChat, aparecioPregunta, esPreguntaDeHilo, sigueAbierta, tandasPendientes } from "./preguntas-logica";
-import { ARCHIVO_MAX, BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX, IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
+import { BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX, IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
 import { separarAdjuntos } from "../../electron/adjunto";
 import { useAsentado, useEntradas } from "../movimiento";
 import { Tooltip } from "../ui/apoyo.tsx";
@@ -1427,10 +1427,6 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       const sobran = agregarAdjuntos(clave, ok);
       if (sobran) setErrorCaja(tr("adjunto.muchas", { n: IMAGENES_MAX }));
     };
-    const explicar = (e: unknown) =>
-      e instanceof ErrorAdjunto
-        ? { motivo: e.grande ? tr("adjunto.grande", { v: e.grande, n: ARCHIVO_MAX / 1024 / 1024 }) : tr("adjunto.leer"), reintentable: !e.grande }
-        : { motivo: mensaje(e), reintentable: true };
     // En el celular cada uno se ve al instante y el que falla queda con su Reintentar; no se enfoca la caja: abriría el teclado.
     if (clip.celular) return void subidas.subir(clave, fs, { preparar, entregar: sumar, explicar });
     void Promise.allSettled(fs.map(preparar)).then((rs) => {
@@ -1440,7 +1436,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     });
     caja.current?.focus();
   };
-  const clip = useAdjuntar({ alElegir: adjuntar });
+  const clip = useAdjuntar({ alElegir: adjuntar, alAbrir: () => l && cerrarEstado(l.id) });
   // El texto pegado sigue su camino; los archivos del portapapeles, a la caja.
   const pegar = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     if (compactoCacheActivo) return;

@@ -8,8 +8,12 @@ import { esTactil, useAngosto } from "../angosto";
 import { latir } from "../barra/latido";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { colaDeSubidas, conHoja, elegirConSistema, imagenesDelPortapapeles, SELECTORES, type Selector, type Subida } from "./adjuntar-logica";
+import { colaDeSubidas, conHoja, elegirConSistema, imagenesDelPortapapeles, SELECTORES, type Fallo, type Selector, type Subida } from "./adjuntar-logica";
+import { ErrorAdjunto } from "./adjuntos";
+import { marcarAdjuntando } from "./hoja-celular-logica";
 import { HojaCelular } from "./HojaCelular";
+import { ARCHIVO_MAX } from "../../electron/imagenes";
+import { mensaje } from "../puente";
 import { Visor } from "./Imagenes";
 import "./adjuntar-celular.css";
 
@@ -20,11 +24,21 @@ export const useSubidas = (clave: string): readonly Subida[] => useSyncExternalS
 
 export const useCelular = (): boolean => conHoja(useAngosto(), esTactil());
 
+/** Por qué no se pudo adjuntar, para la caja y el editor. */
+export const explicarAdjunto = (e: unknown): Fallo =>
+  !(e instanceof ErrorAdjunto)
+    ? { motivo: mensaje(e), reintentable: true }
+    : e.heic
+      ? { motivo: t("adjunto.heic"), reintentable: false }
+      : e.grande
+        ? { motivo: t("adjunto.grande", { v: e.grande, n: ARCHIVO_MAX / 1024 / 1024 }), reintentable: false }
+        : { motivo: t("adjunto.leer"), reintentable: true };
+
 /**
  * El clip: `abrir` va en su `onClick` y `piezas` (los `<input>` y la hoja) se dibuja en cualquier lado de la caja. El selector del sistema se abre
  * en el mismo toque que elige la opción; la hoja se cierra ahí, así queda cerrada tanto si se elige como si se cancela.
  */
-export function useAdjuntar({ alElegir }: { alElegir: (fs: File[]) => void }) {
+export function useAdjuntar({ alElegir, alAbrir }: { alElegir: (fs: File[]) => void; /** Antes de subir la hoja: para bajar la que hubiera. */ alAbrir?: () => void }) {
   useIdioma();
   const celular = useCelular();
   const [abierta, setAbierta] = useState(false);
@@ -34,8 +48,13 @@ export function useAdjuntar({ alElegir }: { alElegir: (fs: File[]) => void }) {
   const elegir = useRef(alElegir);
   elegir.current = alElegir;
 
+  useEffect(() => {
+    if (abierta && celular) return marcarAdjuntando();
+  }, [abierta, celular]);
+
   const abrir = () => {
     if (!celular) return entradas.current.escritorio?.click();
+    alAbrir?.();
     setPegables([]);
     setAbierta(true);
     const esta = ++vez.current;
@@ -76,7 +95,7 @@ export function useAdjuntar({ alElegir }: { alElegir: (fs: File[]) => void }) {
         clave="adjuntar"
         nombre={t("adjuntar.titulo")}
         alCerrar={() => setAbierta(false)}
-        alAbrir={() => setAbierta(true)}
+        seSuelta
         cabecera={<p className="hoja-cab-t">{t("adjuntar.titulo")}</p>}
       >
         <div className="adj-hoja">

@@ -9,10 +9,10 @@ import { esTactil } from "../angosto";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { esVentana, main, mensaje } from "../puente";
-import { ARCHIVO_MAX, IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
-import { archivosDeDatos, type Adjunto, type Archivo, esArchivo, urlDe, ErrorAdjunto, pegadoSinTexto, prepararAdjunto, sumarAdjuntos } from "./adjuntos";
+import { IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
+import { archivosDeDatos, type Adjunto, type Archivo, esArchivo, urlDe, pegadoSinTexto, prepararAdjunto, sumarAdjuntos } from "./adjuntos";
 import { Adjuntos } from "./Imagenes";
-import { subidas, TiraAdjuntos, useAdjuntar, useSubidas } from "./Adjuntar";
+import { explicarAdjunto as explicar, subidas, TiraAdjuntos, useAdjuntar, useSubidas } from "./Adjuntar";
 import { preparando } from "./adjuntar-logica";
 import type { Punto } from "./turnos";
 import "./acciones.css";
@@ -165,10 +165,6 @@ export function EditorMensaje({
       cambiar(nueva);
       if (sobran) setError(t("adjunto.muchas", { n: IMAGENES_MAX }));
     };
-    const explicar = (e: unknown) =>
-      e instanceof ErrorAdjunto
-        ? { motivo: e.grande ? t("adjunto.grande", { v: e.grande, n: ARCHIVO_MAX / 1024 / 1024 }) : t("adjunto.leer"), reintentable: !e.grande }
-        : { motivo: mensaje(e), reintentable: true };
     if (clip.celular) return void subidas.subir(cajaId, fs, { preparar, entregar: sumar, explicar });
     void Promise.allSettled(fs.map(preparar)).then((rs) => {
       sumar(rs.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));

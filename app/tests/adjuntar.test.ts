@@ -2,7 +2,9 @@
 // El recorrido con el dedo, en scripts/prueba-adjuntar.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { colaDeSubidas, conHoja, elegirConSistema, imagenesDelPortapapeles, preparando, SELECTORES, type Tarea } from "../src/hilo/adjuntar-logica.ts";
+import { hayAdjuntando, marcarAdjuntando } from "../src/hilo/hoja-celular-logica.ts";
+import { ErrorAdjunto, prepararAdjunto } from "../src/hilo/adjuntos.ts";
+import { colaDeSubidas, conHoja, elegirConSistema, esHeic, imagenesDelPortapapeles, preparando, SELECTORES, type Tarea } from "../src/hilo/adjuntar-logica.ts";
 
 const foto = (nombre: string, tipo = "image/jpeg") => new File(["x"], nombre, { type: tipo });
 const vistas = () => {
@@ -102,4 +104,35 @@ test("cancelar (elegir nada) no hace nada, y lo que se saca mientras se prepara 
   cola.vaciar("c");
   await otra;
   assert.equal(listos.length, 1);
+});
+
+test("una HEIC que no se puede abrir se dice en el momento: ni se guarda como archivo ni deja miniatura rota", async () => {
+  assert.ok(esHeic(foto("IMG_1.HEIC", "")) && esHeic(foto("a.jpg", "image/heif")) && esHeic(foto("b.heif", "application/octet-stream")));
+  assert.ok(!esHeic(foto("a.jpg")) && !esHeic(foto("heic.png", "image/png")));
+  const antes = globalThis.createImageBitmap;
+  // Chrome y Firefox no la decodifican.
+  globalThis.createImageBitmap = () => Promise.reject(new Error("InvalidStateError"));
+  try {
+    for (const f of [foto("IMG_1.heic", "image/heic"), foto("IMG_2.HEIF", "")]) {
+      let guardado = 0;
+      await assert.rejects(
+        prepararAdjunto(f, async () => (guardado++, "/x")),
+        (e) => e instanceof ErrorAdjunto && e.heic === f.name,
+      );
+      assert.equal(guardado, 0);
+    }
+  } finally {
+    globalThis.createImageBitmap = antes;
+  }
+  const c = colaDeSubidas(vistas().v);
+  await c.subir("k", [foto("IMG_1.heic", "image/heic")], tarea([], () => true));
+  assert.equal(c.leer("k")[0].vista, null);
+});
+
+test("con la hoja del clip puesta nada sube solo; al soltarla vuelve a poder", () => {
+  assert.equal(hayAdjuntando(), false);
+  const soltar = marcarAdjuntando();
+  assert.equal(hayAdjuntando(), true);
+  soltar();
+  assert.equal(hayAdjuntando(), false);
 });

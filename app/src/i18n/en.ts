@@ -1750,6 +1750,7 @@ export const en = {
   "adjunto.ver": "Open image",
   "adjunto.imagen": "Image",
   "adjunto.leer": "Couldn't read the image",
+  "adjunto.heic": "The HEIC format can't be opened here. Send it as JPEG or as a screenshot.",
   "adjunto.muchas": "Up to {n} images per message",
   "adjunto.sinGuardar": "{n} image won't be kept if Trama closes (up to {max} images or {mb} MB are kept per chat)",
   "adjunto.sinGuardarVarias": "{n} images won't be kept if Trama closes (up to {max} images or {mb} MB are kept per chat)",

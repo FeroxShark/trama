@@ -69,6 +69,11 @@ export async function imagenesDelPortapapeles(nav: object): Promise<File[]> {
   }
 }
 
+// --- Formatos -----------------------------------------------------------------------------------------------------------------------------
+
+/** HEIC o HEIF (la foto de un iPhone): ningún modelo la lee. Por el tipo o, cuando llega sin él, por el nombre. */
+export const esHeic = (f: { name: string; type: string }): boolean => /^image\/hei[cf]/i.test(f.type) || /\.hei[cf]$/i.test(f.name);
+
 // --- La cola de lo que se prepara o falló ----------------------------------------------------------------------------------------------------
 
 /** Algo elegido que todavía no está en la caja: se prepara (se achica o se sube) o falló. */
@@ -155,10 +160,10 @@ export function colaDeSubidas(vistas: Vistas = VISTAS) {
     subir<T>(clave: string, archivos: readonly File[], tarea: Tarea<T>): Promise<void> {
       if (!archivos.length) return Promise.resolve();
       const items = archivos.map((archivo): Item => {
-        const esImagen = archivo.type.startsWith("image/");
+        const esImagen = archivo.type.startsWith("image/") || esHeic(archivo);
         const id = ++n;
         tareas.set(id, tarea as Tarea<unknown>);
-        return { id, archivo, nombre: archivo.name || "archivo", esImagen, vista: esImagen ? vistas.crear(archivo) : null, estado: "preparando", motivo: "", reintentable: false };
+        return { id, archivo, nombre: archivo.name || "archivo", esImagen, vista: esImagen && !esHeic(archivo) ? vistas.crear(archivo) : null, estado: "preparando", motivo: "", reintentable: false };
       });
       poner(clave, [...(cajas.get(clave) ?? VACIO), ...items]);
       return correr(clave, items, tarea);

@@ -6,8 +6,9 @@
 // topes de electron/imagenes.ts, que el main vuelve a validar).
 // Lo que no es imagen de la API (.md, .pdf, código, un SVG…) es un archivo: el
 // main lo guarda al adjuntarlo (electron/archivos.ts) y el mensaje lleva su ruta.
-import { huboCambio } from "./cambios";
-import { acotarImagenes, ARCHIVO_MAX, BASE64_MAX, escala, IMAGENES_MAX, LADO_MAX, TIPOS_IMAGEN, type Imagen } from "../../electron/imagenes";
+import { esHeic } from "./adjuntar-logica.ts";
+import { huboCambio } from "./cambios.ts";
+import { acotarImagenes, ARCHIVO_MAX, BASE64_MAX, escala, IMAGENES_MAX, LADO_MAX, TIPOS_IMAGEN, type Imagen } from "../../electron/imagenes.ts";
 
 /** Un archivo ya guardado por el main: Claude lo lee de `ruta`. */
 export type Archivo = { nombre: string; ruta: string };
@@ -99,9 +100,12 @@ export const largoBase64 = (bytes: number) => 4 * Math.ceil(bytes / 3);
 /** Lo que no se pudo adjuntar: un archivo de más de ARCHIVO_MAX (`grande`) o una imagen que no se pudo leer. */
 export class ErrorAdjunto extends Error {
   readonly grande: string | null;
-  constructor(grande: string | null = null) {
-    super(grande ?? "imagen");
+  /** El nombre de una HEIC/HEIF que este navegador no sabe abrir. */
+  readonly heic: string | null;
+  constructor(grande: string | null = null, heic: string | null = null) {
+    super(grande ?? heic ?? "imagen");
     this.grande = grande;
+    this.heic = heic;
   }
 }
 
@@ -118,7 +122,7 @@ const base64 = (b: Blob) =>
  * cual (un GIF sigue animado); si no, redibujado más chico: PNG si era PNG y
  * entra, si no JPEG bajando la calidad y, al final, el tamaño.
  */
-export async function prepararImagen(f: Blob): Promise<Imagen> {
+export async function prepararImagen(f: Blob, redibujar = false): Promise<Imagen> {
   let bm: ImageBitmap;
   try {
     bm = await createImageBitmap(f, { imageOrientation: "from-image" });
@@ -126,7 +130,7 @@ export async function prepararImagen(f: Blob): Promise<Imagen> {
     throw new ErrorAdjunto();
   }
   try {
-    if (Math.max(bm.width, bm.height) <= LADO_MAX && largoBase64(f.size) <= BASE64_MAX) return { tipo: f.type, datos: await base64(f) };
+    if (!redibujar && Math.max(bm.width, bm.height) <= LADO_MAX && largoBase64(f.size) <= BASE64_MAX) return { tipo: f.type, datos: await base64(f) };
     let { ancho, alto } = escala(bm.width, bm.height);
     for (let vuelta = 0; vuelta < 6; vuelta++) {
       const c = document.createElement("canvas");
@@ -151,8 +155,13 @@ export async function prepararImagen(f: Blob): Promise<Imagen> {
 /**
  * Un archivo pegado, soltado o elegido, listo para la caja: una imagen de la
  * API va como imagen; cualquier otro, hasta ARCHIVO_MAX, lo guarda `guardar`.
+ * Una HEIC se pasa a JPEG donde el navegador la abre (Safari); si no, se dice.
  */
 export async function prepararAdjunto(f: File, guardar: (nombre: string, datos: Uint8Array) => Promise<string>): Promise<Imagen | Archivo> {
+  if (esHeic(f))
+    return prepararImagen(f, true).catch(() => {
+      throw new ErrorAdjunto(null, f.name || "HEIC");
+    });
   if (esImagen(f.type)) return prepararImagen(f);
   if (f.size > ARCHIVO_MAX) throw new ErrorAdjunto(f.name);
   const nombre = f.name || "archivo";

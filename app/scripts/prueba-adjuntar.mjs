@@ -36,6 +36,8 @@ const IMAGENES = [
 ];
 const ROTA = path.join(carpeta, "IMG_2041.jpg");
 writeFileSync(ROTA, "esto no es una imagen");
+const HEIC = path.join(carpeta, "IMG_3310.heic");
+writeFileSync(HEIC, "ftypheic");
 const NOTAS = path.join(carpeta, "presupuesto de la obra.pdf");
 writeFileSync(NOTAS, "%PDF-1.4");
 
@@ -145,8 +147,6 @@ async function abrir(env, { W = 412, H = 915, celular = true } = {}) {
   const hoja = async (si) => !!(await hasta((si) => !!document.querySelector(".hoja-cel[data-abierta]") === si, si));
   /** Toca el clip y espera a que la hoja esté quieta y ya tome toques. */
   const abrirHoja = async () => {
-    // La que se acaba de cerrar todavía va bajando por encima de la caja.
-    await espera(600);
     await tocarSel(".caja .clip");
     const si = await hoja(true);
     await espera(650);
@@ -308,10 +308,42 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, {}, async (a) => {
   ok(falla.dice === "Falló" && /No se pudo leer/.test(falla.motivo) && falla.texto === "Mirá cómo quedó" && falla.alto >= 44, `la que falla lo dice («${falla.dice}», ${falla.motivo}) y el texto y la otra siguen`);
   await a.tocarSel(".adj-otra");
   ok(await a.hasta(hay, 2), "Reintentar la suma");
+  await sacarTodo(a);
+
+  // HEIC: se dice en el momento y no entra como archivo.
+  await a.poner("archivos", [HEIC]);
+  const heic = await a.hasta(() => document.querySelector(".adj-motivo")?.textContent);
+  ok(/HEIC/.test(heic ?? "") && (await a.en(() => !document.querySelector(".adj-otra, .adj-ficha img, .adj-ficha:not([data-estado])"))), `una HEIC se rechaza con el motivo («${heic}»), sin reintento ni archivo`);
+  await sacarTodo(a);
+
+  // Mientras la hoja baja, la caja ya se puede tocar.
+  await a.abrirHoja();
+  const clip = await a.centro(".caja .clip");
+  await a.atras();
+  await a.hoja(false);
+  const debajo = await a.en(({ x, y }) => ({ clip: !!document.elementFromPoint(x, y)?.closest(".clip"), bajando: !!document.querySelector(".hoja-cel:not([data-abierta])") }), clip);
+  ok(debajo.clip && debajo.bajando, `bajando, la hoja no tapa el clip ${JSON.stringify(debajo)}`);
+});
+
+// --- Una hoja a la vez: la del clip y «Cómo va» ------------------------------------------------------------------------------------------
+await con({ HILOS_CAPTURA: "lider-estado", HILOS_VARIANTE: "abierta", HILOS_TEMA: "oscuro" }, {}, async (a) => {
+  ok(await a.hoja(true), "«Cómo va» abierta, con la caja a la vista");
+  await espera(900);
+  await a.tocarSel(".caja .clip");
+  await a.hasta(() => !!document.querySelector(".hoja-cel[data-abierta] .adj-ops"));
+  await espera(700);
+  const n = await a.en(() => ({ abiertas: document.querySelectorAll(".hoja-cel[data-abierta]").length, clip: !!document.querySelector(".hoja-cel[data-abierta] .adj-ops"), puestas: document.querySelectorAll(".hoja-cel").length, capa: history.state?.tramaCapa }));
+  ok(n.abiertas === 1 && n.clip && n.puestas === 1 && n.capa === "hoja", `tocar el clip baja «Cómo va»: queda una sola hoja ${JSON.stringify(n)}`);
+  await a.atras();
+  ok((await a.hoja(false)) && (await a.en(() => document.querySelector(".app").hasAttribute("data-oculta"))), "un Atrás la cierra y el chat sigue");
 });
 
 // --- Las capturas, y que la imagen del chat ocupe el ancho ---------------------------------------------------------------------------------
 for (const tema of ["oscuro", "claro"]) {
+  await con({ HILOS_CAPTURA: "lider-nuevo", HILOS_TEMA: tema }, {}, async (a) => {
+    ok((await a.abrirHoja()) && (await a.en(() => document.querySelectorAll(".hoja-cel[data-abierta]").length === 1)), `${tema}: en un chat nuevo el clip abre la hoja`);
+    await a.foto(`chat-nuevo-hoja-412x915-${tema}.png`);
+  });
   const nombre = (que) => `fotos-${que}-412x915-${tema}.png`;
   await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: tema }, {}, async (a) => {
     // La hoja con «Pegar imagen»: un portapapeles de mentira con una imagen.
