@@ -1808,6 +1808,14 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
       return;
     }
     ev({ tipo: "modo", modo: "default" });
+    // `descrito` y `largo`: con la llamada entera (descripción y comando), como llega de verdad; el segundo, de 30 renglones.
+    if (MODO.variante === "descrito" || MODO.variante === "largo") {
+      const command = MODO.variante === "largo" ? ["set -e", ...Array.from({ length: 29 }, (_, i) => `cp -n fotos/lote-${i + 1}/*.jpg /mnt/copia/lote-${i + 1}/ && echo "lote ${i + 1} listo"`)].join("\n") : "npm run build -- --mode produccion";
+      const description = MODO.variante === "largo" ? "Copia los 29 lotes de fotos al disco de respaldo, sin pisar las que ya están" : "Arma la página para ver si compila entera";
+      ev({ tipo: "mensaje", mid: "f-perm", texto: "", herramientas: ["Bash"], modelo: "claude-opus-5-5", det: [{ nombre: "Bash", entrada: { command, description }, id: "toolu_f2d" }] });
+      ev({ tipo: "permiso", id: "f-descrito", herramienta: "Bash", detalle: description, plan: null, preguntas: null, tool_use_id: "toolu_f2d" });
+      return;
+    }
     ev({ tipo: "hace", hace: { que: "herramienta", nombre: "Bash", detalle: "npm run build" } });
     ev({ tipo: "permiso", id: "f-bash", herramienta: "Bash", detalle: "npm run build", plan: null, preguntas: null, tool_use_id: "toolu_f2" });
     return;

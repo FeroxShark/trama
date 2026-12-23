@@ -12,6 +12,7 @@ import { fuente } from "../datos/fuente";
 import { useAngosto } from "../angosto";
 import { Lado } from "./Lado";
 import { MasDeLider, MasDeWorker } from "./MasCabecera";
+import { otrosEsperan } from "./hoja-celular-logica";
 import { effortsDe } from "./modelos";
 import { PildoraTrabajando } from "./PildoraTrabajando";
 import "./cabecera-composer.css";
@@ -251,7 +252,7 @@ export function Vista({
       style={chatLider ? { "--modo-bypass-corto": JSON.stringify(tr("modo.bypassCorto")) } as CSSProperties : undefined}
     >
       <header className={alinearCabecera ? "migas migas-chat" : "migas"}>
-        <Lado etq={lado} alAlternar={alAlternarBarra} />
+        <Lado etq={lado} alAlternar={alAlternarBarra} esperan={angosto && lider && lideres ? otrosEsperan(lideres.values(), lider.id) : 0} />
         {h && estado ? (
           <>
             <div className="ruta" data-desliza>
@@ -312,15 +313,15 @@ export function Vista({
               <b title={lider?.nombre || undefined}>{lider ? lider.nombre || tr("lider.sesionJefe") : tr("lider.nuevo")}</b>
               {lider ? (
                 <span className="ruta-sub cab-lider">
-                  {angosto ? estadoLider : null}
                   <span className="cab-proy" title={nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}>{nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}</span>
-                  <CabeceraModelo modelo={lider.modelo} titulo={lider.titulo} effort={lider.effort ?? null} niveles={effortsDe(lider.modelo)} />
+                  {/* En el celular, el estado, el modelo y el contexto van en el «⋯»: arriba quedan el título y el proyecto. */}
+                  {angosto ? null : <CabeceraModelo modelo={lider.modelo} titulo={lider.titulo} effort={lider.effort ?? null} niveles={effortsDe(lider.modelo)} />}
                 </span>
               ) : (
                 <span className="ruta-sub">{tr("lider.nuevoSub")}</span>
               )}
             </div>
-            {lider ? <ResumenLiderCab lider={lider} soloAnillo={angosto} /> : null}
+            {lider && !angosto ? <ResumenLiderCab lider={lider} /> : null}
             {angosto ? null : <MaquinaMigas maquina={lider?.maquina} />}
             {angosto ? null : estadoLider}
             {lider && !angosto ? <BotonEstado sid={lider.id} /> : null}
@@ -345,7 +346,7 @@ export function Vista({
         ) : null}
         {/* Quieto, Settle (a uno de la app también lo cierra); respondiendo, Cerrar líder (sólo los de la app). */}
         {angosto && !h && lider ? (
-          <MasDeLider key={lider.id} l={lider} flujo={flujo} ramas={settleLider} alSettle={alSettleLider} alCerrar={alCerrarLider} />
+          <MasDeLider key={lider.id} l={lider} estado={(lider.espera && !lider.ocupado && !lider.caido) || lider.ocupado || lider.caido ? estadoLider : null} flujo={flujo} ramas={settleLider} alSettle={alSettleLider} alCerrar={alCerrarLider} />
         ) : !h && lider && !lider.remota && settleLider !== null ? (
           <SettleLider
             key={lider.id}
