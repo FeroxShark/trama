@@ -9,6 +9,9 @@
 - **Buscar en la lista de chats no se traba:** cada letra aparece al toque y los resultados llegan apenas dejás de escribir.
 - **En el celular, «Cómo va» ya no se abre sola** al entrar a un chat. Queda en un renglón arriba de la caja y se abre si la tocás.
 - **Trama ya no te propone empezar un chat nuevo** cuando uno es largo. Si querés el aviso, se prende en Ajustes > Modelos.
+- **Desde el celular, Trama abre en la mitad de tiempo:** lo que viaja va comprimido (una cuarta parte de los datos al volver a entrar) y la lista de chats ya no se baja tres veces.
+- **Volver a Trama en el celular ya no la deja quieta casi un minuto:** si la conexión se cortó mientras el teléfono dormía, se reconecta en el momento.
+- **El control que baja la prioridad de los workers cuando jugás, en Linux,** ya no puede quedar trabado gastando un núcleo.
 
 ## 0.3.89
 

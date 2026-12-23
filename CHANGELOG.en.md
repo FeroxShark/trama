@@ -9,6 +9,9 @@
 - **Searching the chat list no longer stutters:** each letter shows right away and the results arrive as soon as you stop typing.
 - **On the phone, “Status” no longer opens by itself** when you enter a chat. It stays as one line above the box and opens when you tap it.
 - **Trama no longer suggests starting a new chat** when one gets long. If you want the notice, turn it on in Settings > Models.
+- **On the phone, Trama opens in half the time:** what travels is compressed (a quarter of the data when you come back in) and the chat list is no longer downloaded three times.
+- **Coming back to Trama on the phone no longer leaves it frozen for almost a minute:** if the connection dropped while the phone was asleep, it reconnects right away.
+- **The check that lowers workers' priority while you play, on Linux,** can no longer get stuck using up a core.
 
 ## 0.3.89
 
