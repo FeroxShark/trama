@@ -2,6 +2,7 @@
 // (y `HILOS_FIXTURES=1`). Todo inventado: proyectos, ids, tareas y ramas.
 // Los tiempos son relativos al momento de carga para que la barra siempre se
 // vea "viva" (un caché a 47 min, otro por vencer, uno trabajando hace 38 s).
+import type { RenglonChat } from "../../electron/registro-contrato.ts";
 import { BYTES_Q8_0, estimar, kvBytesPorToken, OPCIONES_DEFECTO, type Opciones } from "../../electron/locales-calc";
 import type { EstadoLocales, LocalInfo } from "../../electron/locales";
 import type { EstadoVram, ResultadoLiberar } from "../../electron/vram";
@@ -851,6 +852,33 @@ export function charlaLider(sid: string): Mensaje[] {
     { i: 3, rol: "user", texto: "Dale, las dos.", herramientas: [], ts: ts(6 * MIN), modelo: null },
     { i: 4, rol: "assistant", texto: "", herramientas: ["Bash: pa atlas --integrar 20261003-091500-41001 --tests", "Bash: pa cauce --async -- …"], ts: ts(5 * MIN), modelo: m },
     { i: 5, rol: "assistant", texto: "Listo: atlas integrado (tests verdes) y cauce lanzado con xhigh. Te aviso cuando termine.", herramientas: [], ts: ts(4 * MIN), modelo: m },
+  ];
+}
+
+/** La captura `lider-registro`: tres pedidos ya resueltos, con lo que se integró de sus workers después de cada uno. */
+export function charlaRegistro(sid: string): Mensaje[] {
+  const l = LIDERES.lideres.find((x) => x.id === sid);
+  if (!l) return [];
+  const charla: [string, string][] = [
+    ["Ponele seguros a los botones que apagan cosas.", "Listo. Los botones que cortan algo ahora piden dos toques, y el panel ya no se traba si la compu no contesta."],
+    ["¿Podés hacer que la pantalla de inicio cargue más rápido?", "Sí. Ya está integrado: ahora aparece enseguida."],
+    ["El color nuevo del encabezado no me gusta, volvé atrás.", "Hecho, quedó el color de antes."],
+  ];
+  return charla.flatMap(([pedido, respuesta], k): Mensaje[] => [
+    { i: 2 * k, rol: "user", texto: pedido, herramientas: [], ts: new Date((AHORA - (30 - 10 * k) * MIN) * 1000).toISOString(), modelo: null },
+    { i: 2 * k + 1, rol: "assistant", texto: respuesta, herramientas: [], ts: new Date((AHORA - (28 - 10 * k) * MIN) * 1000).toISOString(), modelo: l.modelo },
+  ]);
+}
+
+/** Lo que contesta `registro:chat` en esa captura: tres juntos, uno solo sin frase y uno revertido. */
+export function renglonesDeCaptura(): RenglonChat[] {
+  const r = (min: number, x: Partial<RenglonChat>): RenglonChat => ({ ts: (AHORA - min * MIN) * 1000, corrida: `c${min}`, proyecto: "panel-casa", tipo: null, frase: null, asuntos: [], commits: 1, revertido: false, ...x });
+  return [
+    r(27, { tipo: "seguridad", frase: "Seguros en los botones que cortan algo" }),
+    r(26, { tipo: "arreglo", frase: "Ya no se traba si la compu no contesta" }),
+    r(25, { tipo: "textos", frase: "La guía de los seguros, con capturas al día" }),
+    r(17, { tipo: "sistema", asuntos: ["El inicio pide los datos en paralelo y guarda la última respuesta", "Pruebas del inicio"], commits: 4 }),
+    r(7, { tipo: "aspecto", frase: "Encabezado con el color nuevo", revertido: true }),
   ];
 }
 
