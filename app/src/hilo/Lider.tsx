@@ -113,7 +113,7 @@ import { EVENTO_CAMBIAR_MODELO, proveedorLibre } from "./agotados";
 import { estadosCupoModelos, estadosCupoProveedores } from "./cupo-modelos.ts";
 import { Compactando, Pasando, relevoEn, Sigue } from "./Posta";
 import { juntar, turnos, type Item, type Punto } from "./turnos";
-import { AccionesMensaje, cerrarSobreFuera, EditorMensaje, sobreMensaje, type Acciones } from "./AccionesMensaje";
+import { AccionesMensaje, cerrarSobreFuera, EditorMensaje, sobreMensaje, tocarMensaje, type Acciones } from "./AccionesMensaje";
 import { DejadoTablero } from "./DejadoTablero";
 import { cartas, dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero-dejado.ts";
 import { useTableroDejado } from "./tablero-dejado-fuente";
@@ -1791,7 +1791,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         }}
         {...soltable}
       >
-        <div className="conv" ref={conv} data-desliza onPointerOver={sobreMensaje} onPointerLeave={sobreMensaje}>
+        <div className="conv" ref={conv} data-desliza onPointerOver={sobreMensaje} onPointerLeave={sobreMensaje} onClick={tocarMensaje}>
           {pag && pag.desde > 0 ? <div className="conv-mas">{tr("vista.anteriores")}</div> : null}
           {sid && !pag && !error && !items.length ? <Leyendo /> : null}
           <GastoSubagentesCtx.Provider value={ctxGasto}>

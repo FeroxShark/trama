@@ -165,6 +165,14 @@ const lugares = (W, H, extra = {}) =>
     await espera(130);
     await a.dedo.levantar();
     ok(await a.queda("chat"), q + "soltada antes de la mitad, vuelve al chat");
+    const texto = await a.centro(".conv > .el");
+    const abiertos = () => a.en(() => document.querySelectorAll(".am[data-sobre]").length);
+    await a.llevar(texto.x, texto.y, -W * 0.3);
+    await a.queda("chat");
+    const conArrastre = await abiertos();
+    await a.tocar(texto.x, texto.y);
+    await espera(120);
+    ok(conArrastre === 0 && (await abiertos()) === 1, q + "arrastrar desde un mensaje no muestra sus botones; tocarlo, sí");
     await a.llevar(W * 0.9, y, -W * 0.65);
     ok(await a.queda("mision"), q + "pasada la mitad, queda Misión");
     await a.atras();

@@ -229,13 +229,20 @@ export function EditorMensaje({
  * muestra su fila (no depende del hover); el foco lo resuelve el CSS (`:focus-within`).
  */
 export function sobreMensaje(e: EventoPuntero<HTMLElement>): void {
-  // Con el dedo, tocar un mensaje muestra su fila; soltar el dedo (pointerleave) no la esconde.
-  if (e.type === "pointerleave" && e.pointerType === "touch") return;
-  const conv = e.currentTarget;
+  // Con el dedo la muestra el toque (`tocarMensaje`), no apoyarlo: al desplazar o arrastrar un costado, la fila empujaba el texto.
+  if (e.pointerType !== "touch") marcarMensaje(e.currentTarget, e.type === "pointerleave" ? null : e.target);
+}
+
+/** Con el dedo: tocar un mensaje muestra su fila. */
+export function tocarMensaje(e: { currentTarget: HTMLElement; target: EventTarget }): void {
+  if (esTactil()) marcarMensaje(e.currentTarget, e.target);
+}
+
+function marcarMensaje(conv: HTMLElement, de: EventTarget | null): void {
   conv.querySelector(":scope > .am[data-sobre]")?.removeAttribute("data-sobre");
-  if (e.type === "pointerleave") return;
+  if (!de) return;
   // El hijo directo de `.conv` bajo el mouse, y su mensaje: de la marca `i.k` que lo abre hasta la próxima.
-  let n: Element | null = e.target instanceof Element ? e.target : null;
+  let n: Element | null = de instanceof Element ? de : null;
   while (n && n.parentElement !== conv) n = n.parentElement;
   while (n && !n.matches("i.k")) n = n.previousElementSibling;
   for (n = n?.nextElementSibling ?? null; n && !n.matches("i.k"); n = n.nextElementSibling) {
