@@ -2,8 +2,9 @@
 // armador (electron/pasos.ts) por worker mirado y los cambios empujados de a lotes. La sesión del worker se
 // encuentra por `$PA_STATE/<proyecto>/<id>.sid` y su transcript en `projects/` (helpers de consumo.ts).
 //
-// Sólo trabaja mientras alguien mira (`mirar` … `soltar`): sin nadie, ni un watch ni un reloj ni el armador
-// en memoria. Un worker sin transcript todavía (recién lanzado) se reintenta cuando se mueve algo (`faltantes`,
+// Sólo trabaja mientras alguien mira (`mirar` … `soltar`): sin nadie, ni un watch ni un reloj. Lo armado de los
+// últimos que se miraron queda a mano (acotado, tibios.ts): volver a uno lee sólo lo que creció. `adelantar` lee
+// uno antes de que se abra (el puntero encima de su fila). Un worker sin transcript todavía (recién lanzado) se reintenta cuando se mueve algo (`faltantes`,
 // lo llama el núcleo con cada statusline), nunca con un reloj. Sin Electron: lo prueba `tests/pasos-worker.test.ts`.
 //
 // El protocolo: `mirar` contesta la vista entera (`gen`, `v`); después llegan `CambioPasos` ("pasos:cambio")
@@ -25,7 +26,9 @@ import { ArmadorPasos, encabezadoVacio, type CambioPasos, type VistaPasos } from
 import { ArmadorStream } from "./pasos-stream.ts";
 import { sidDeWorker, transcriptDe } from "./consumo.ts";
 import { mirarCarpeta, type Mirada } from "./mirar.ts";
+import { tibios } from "./tibios.ts";
 import { silencio } from "./log.ts";
+import { hayTranscript } from "./transcript-zst.ts";
 
 const ID = /^\d{8}-\d{6}-\d+$/;
 /** `sub:<sid de la sesión>:<agentId>`: un subagente (los ids, como los valida electron/subagentes.ts). */
@@ -35,8 +38,13 @@ export const DEBOUNCE_MS = 150;
 /** Lo que se junta de un stream que crece antes de avisar (un solo aviso aunque lleguen muchas líneas: cada aviso es una relectura del hilo). */
 export const STREAM_MS = 400;
 
+/** Lo que queda de un worker que ya no se mira. */
+type Guardado = { sid: string | null; armador: ArmadorPasos | null; stream: { ruta: string; armador: ArmadorStream } | null };
+
 type Mirado = {
   id: string;
+  /** La sesión cuyo transcript arma. */
+  sid: string | null;
   vistas: Set<string>;
   armador: ArmadorPasos | null;
   /** Hasta qué revisión se empujó. */
@@ -54,6 +62,8 @@ export function crearPasos(o: { proyectos: string; paState: string; alCambiar: (
   const espera = o.espera ?? DEBOUNCE_MS;
   const esperaStream = o.esperaStream ?? STREAM_MS;
   const mirados = new Map<string, Mirado>();
+  /** Lo armado de los workers que ya no mira nadie (o que se adelantaron). */
+  const guardados = tibios<Guardado>();
   /** Qué worker mira cada vista (la ventana, cada cliente por red): uno solo. */
   const dondeMira = new Map<string, string>();
   let cola: Promise<unknown> = Promise.resolve();
@@ -72,7 +82,13 @@ export function crearPasos(o: { proyectos: string; paState: string; alCambiar: (
     m.stream = null;
   }
 
+  function guardar(m: Mirado): void {
+    const a = m.armador ?? m.stream?.armador;
+    if (a) guardados.poner(m.id, { sid: m.sid, armador: m.armador, stream: m.stream ? { ruta: m.stream.ruta, armador: m.stream.armador } : null }, a.peso);
+  }
+
   function cerrar(m: Mirado): void {
+    guardar(m);
     cerrarStream(m);
     for (const w of m.watches.values()) w.cerrar();
     m.watches.clear();
@@ -125,11 +141,12 @@ export function crearPasos(o: { proyectos: string; paState: string; alCambiar: (
   /** Vigila el stream del worker (si lo hay y todavía no se lo vigila); `true` si recién lo encontró. Lo que ya tiene el archivo lo lee la vista al abrir: sólo se avisa lo que llegue después. */
   async function vigilarStream(m: Mirado): Promise<boolean> {
     if (m.stream || m.armador || SUB.test(m.id)) return false;
-    const ruta = await rutaStream(m.id);
+    const previo = guardados.sacar(m.id)?.stream;
+    const ruta = previo?.ruta ?? (await rutaStream(m.id));
     if (!ruta || mirados.get(m.id) !== m || m.stream) return false;
-    const inicio = await inicioDe(ruta);
+    const armador = previo?.armador ?? new ArmadorStream(ruta, { inicio: await inicioDe(ruta) });
     if (mirados.get(m.id) !== m || m.stream) return false;
-    const st = { ruta, armador: new ArmadorStream(ruta, { inicio }), mirada: null as Mirada | null, reloj: null as NodeJS.Timeout | null };
+    const st = { ruta, armador, mirada: null as Mirada | null, reloj: null as NodeJS.Timeout | null };
     m.stream = st;
     await leerStream(m);
     const sucioStream = () => {
@@ -205,8 +222,17 @@ export function crearPasos(o: { proyectos: string; paState: string; alCambiar: (
       return true;
     }
     const sid = await sidDeWorker(o.paState, m.id);
+    // Lo ya armado sirve si la corrida sigue en la misma sesión y su transcript sigue ahí.
+    const g = guardados.mirar(m.id);
+    if (g?.armador && g.sid === sid && (await hayTranscript(g.armador.ruta))) {
+      guardados.sacar(m.id);
+      m.sid = sid;
+      m.armador = g.armador;
+      return true;
+    }
     const ruta = sid ? await transcriptDe(o.proyectos, sid) : null;
     if (!ruta) return false;
+    m.sid = sid;
     m.armador = new ArmadorPasos(ruta, { carpetaSub: path.join(path.dirname(ruta), path.basename(ruta, ".jsonl"), "subagents") });
     return true;
   }
@@ -222,7 +248,38 @@ export function crearPasos(o: { proyectos: string; paState: string; alCambiar: (
     if (!m.vistas.size) cerrar(m);
   }
 
+  const nuevo = (id: string): Mirado => ({ id, sid: null, vistas: new Set(), armador: null, empujado: 0, watches: new Map(), reloj: null, stream: null });
+
   return {
+    /** Lee un worker que todavía no se abrió y lo deja armado: no lo mira (ni watch ni avisos) ni suelta el que se está mirando. */
+    adelantar(idPedido: unknown): Promise<VistaPasos> {
+      const id = typeof idPedido === "string" && ID.test(idPedido) ? idPedido : null;
+      if (!id) return Promise.resolve(sinPasos(String(idPedido ?? "").slice(0, 64)));
+      return enFila(async () => {
+        // Si ya se lo mira, está al día por sus watches.
+        const ya = mirados.get(id);
+        if (ya) return ya.armador?.vista(id) ?? ya.stream?.armador.vista(id) ?? sinPasos(id);
+        const m = nuevo(id);
+        let vista = sinPasos(id);
+        if ((await ubicar(m)) && m.armador) {
+          await m.armador.leer();
+          vista = m.armador.vista(id);
+        } else {
+          const previo = guardados.mirar(id)?.stream;
+          const ruta = previo?.ruta ?? (await rutaStream(id));
+          if (ruta) {
+            const armador = previo?.armador ?? new ArmadorStream(ruta, { inicio: await inicioDe(ruta) });
+            await armador.leer();
+            m.stream = { ruta, armador, mirada: null, reloj: null };
+            vista = armador.vista(id);
+          }
+        }
+        // Aunque ya lo hayan pedido abrir: su lectura va en la fila detrás de ésta y toma lo armado (no se lee dos veces).
+        const abierto = mirados.get(id);
+        if (!abierto?.armador && !abierto?.stream) guardar(m);
+        return vista;
+      });
+    },
     /** Esta vista pasa a mirar este worker o subagente (suelta el que miraba) y contesta cómo está todo. */
     mirar(vista: string, idPedido: unknown): Promise<VistaPasos> {
       const id = typeof idPedido === "string" && (ID.test(idPedido) || SUB.test(idPedido)) ? idPedido : null;
@@ -230,7 +287,7 @@ export function crearPasos(o: { proyectos: string; paState: string; alCambiar: (
       if (!id) return Promise.resolve(sinPasos(String(idPedido ?? "").slice(0, 64)));
       dondeMira.set(vista, id);
       let m = mirados.get(id);
-      if (!m) mirados.set(id, (m = { id, vistas: new Set(), armador: null, empujado: 0, watches: new Map(), reloj: null, stream: null }));
+      if (!m) mirados.set(id, (m = nuevo(id)));
       m.vistas.add(vista);
       const mirado = m;
       return enFila(async () => {
@@ -273,6 +330,8 @@ export function crearPasos(o: { proyectos: string; paState: string; alCambiar: (
         }
       });
     },
+    /** Lo que se guarda armado sin que nadie lo mire (para los tests). */
+    retenidos: guardados.retenidos,
     /** A quién se mira ahora (para los tests y el log). */
     mirando: (): string[] => [...mirados.keys()],
   };

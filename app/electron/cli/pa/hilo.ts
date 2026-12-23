@@ -20,7 +20,7 @@ const USO = "uso: pa --hilo <id> [--json] [-n N] [--antes N]\n";
 export const TOPE_HILO = 16_000;
 const esObj = (v: unknown): v is J => v !== null && typeof v === "object" && !Array.isArray(v);
 
-interface Msg extends J {
+export interface Msg extends J {
   rol: string;
   texto: string;
   herramientas: unknown[];
@@ -44,87 +44,164 @@ function entrada(inp: unknown): J {
   return r;
 }
 
-/** Los mensajes del transcript ya armados y con los fragmentos de un mismo mensaje del asistente juntos. */
+/** Un renglón del transcript como mensaje; `null` si no es de la conversación. */
+function mensajeDe(o: J): Msg | null {
+  if (o.isSidechain === true) return null;
+  const tipo = o.type;
+  if (!(tipo === "user" || tipo === "assistant" || (tipo === "system" && o.subtype === "compact_boundary"))) return null;
+  const marcas = {
+    meta: o.isMeta === true,
+    resumen_compact: o.isCompactSummary === true,
+    origen: ruta(o, "origin", "kind") ?? null,
+    error_api: o.isApiErrorMessage === true,
+    error: o.error === undefined || o.error === false ? null : o.error,
+  };
+  const contenido = ruta(o, "message", "content");
+  const bloques = Array.isArray(contenido) ? contenido : [];
+  let m: J;
+  if (tipo === "system") {
+    const c = o.content === undefined || o.content === null || o.content === false ? "" : o.content;
+    m = {
+      rol: "system",
+      subtipo: o.subtype,
+      ts: o.timestamp ?? null,
+      modelo: null,
+      mid: null,
+      usage: null,
+      herramientas: [],
+      herramientas_det: [],
+      imagenes: 0,
+      texto: typeof c === "string" ? c : comoString(c),
+    };
+  } else if (tipo === "user") {
+    m = {
+      rol: "user",
+      ts: o.timestamp ?? null,
+      modelo: null,
+      mid: null,
+      usage: null,
+      herramientas: [],
+      herramientas_det: [],
+      imagenes: bloques.filter((b) => esObj(b) && b.type === "image").length,
+      texto: typeof contenido === "string" ? contenido : bloques.filter((b) => esObj(b) && b.type === "text").map((b) => textoDe((b as J).text)).join("\n"),
+    };
+  } else {
+    const usos = bloques.filter((b): b is J => esObj(b) && b.type === "tool_use");
+    m = {
+      rol: "assistant",
+      ts: o.timestamp ?? null,
+      modelo: ruta(o, "message", "model") ?? null,
+      mid: ruta(o, "message", "id") ?? null,
+      usage: ruta(o, "message", "usage") ?? null,
+      imagenes: 0,
+      herramientas: usos.map((b) => b.name ?? null),
+      herramientas_det: usos.map((b) => ({ nombre: b.name ?? null, entrada: entrada(b.input) })),
+      texto: bloques.filter((b) => esObj(b) && b.type === "text").map((b) => textoDe((b as J).text)).join("\n"),
+    };
+  }
+  const f = { ...m, ...marcas } as unknown as Msg;
+  return f.rol !== "user" || f.texto !== "" || f.imagenes > 0 ? f : null;
+}
+
+/**
+ * Suma un renglón ya parseado a los mensajes: los fragmentos de un mismo mensaje del asistente van juntos. Lo usan la CLI (con el
+ * transcript entero) y el motor (con lo que creció: hilo-motor.ts), así los dos arman lo mismo.
+ */
+export function sumarAlHilo(juntos: Msg[], o: unknown): void {
+  if (!esObj(o)) return;
+  const m = mensajeDe(o);
+  if (!m) return;
+  const ult = juntos[juntos.length - 1];
+  if (m.rol === "assistant" && ult && ult.rol === "assistant" && m.mid !== null && ult.mid === m.mid) {
+    ult.texto = [ult.texto, m.texto].filter((x) => x !== "").join("\n");
+    ult.herramientas = [...ult.herramientas, ...m.herramientas];
+    ult.herramientas_det = [...ult.herramientas_det, ...m.herramientas_det];
+    ult.usage = m.usage ?? ult.usage;
+    ult.modelo = m.modelo ?? ult.modelo;
+    ult.error_api = ult.error_api || m.error_api;
+    ult.error = m.error ?? ult.error;
+  } else juntos.push(m);
+}
+
+/** Los que se muestran: un mensaje del asistente sin texto ni herramientas no cuenta. */
+export const visibles = (juntos: Msg[]): Msg[] => juntos.filter((m) => m.rol !== "assistant" || m.texto !== "" || m.herramientas.length > 0);
+
+/** Los mensajes de un transcript entero. */
 function mensajes(texto: string): Msg[] {
-  const sueltos: Msg[] = [];
+  const juntos: Msg[] = [];
   for (const l of texto.split("\n")) {
     if (!l) continue;
-    let o: unknown;
     try {
-      o = JSON.parse(l);
+      sumarAlHilo(juntos, JSON.parse(l));
     } catch {
       continue;
     }
-    if (!esObj(o) || o.isSidechain === true) continue;
-    const tipo = o.type;
-    if (!(tipo === "user" || tipo === "assistant" || (tipo === "system" && o.subtype === "compact_boundary"))) continue;
-    const marcas = {
-      meta: o.isMeta === true,
-      resumen_compact: o.isCompactSummary === true,
-      origen: ruta(o, "origin", "kind") ?? null,
-      error_api: o.isApiErrorMessage === true,
-      error: o.error === undefined || o.error === false ? null : o.error,
-    };
-    const contenido = ruta(o, "message", "content");
-    const bloques = Array.isArray(contenido) ? contenido : [];
-    let m: J;
-    if (tipo === "system") {
-      const c = o.content === undefined || o.content === null || o.content === false ? "" : o.content;
-      m = {
-        rol: "system",
-        subtipo: o.subtype,
-        ts: o.timestamp ?? null,
-        modelo: null,
-        mid: null,
-        usage: null,
-        herramientas: [],
-        herramientas_det: [],
-        imagenes: 0,
-        texto: typeof c === "string" ? c : comoString(c),
-      };
-    } else if (tipo === "user") {
-      m = {
-        rol: "user",
-        ts: o.timestamp ?? null,
-        modelo: null,
-        mid: null,
-        usage: null,
-        herramientas: [],
-        herramientas_det: [],
-        imagenes: bloques.filter((b) => esObj(b) && b.type === "image").length,
-        texto: typeof contenido === "string" ? contenido : bloques.filter((b) => esObj(b) && b.type === "text").map((b) => textoDe((b as J).text)).join("\n"),
-      };
-    } else {
-      const usos = bloques.filter((b): b is J => esObj(b) && b.type === "tool_use");
-      m = {
-        rol: "assistant",
-        ts: o.timestamp ?? null,
-        modelo: ruta(o, "message", "model") ?? null,
-        mid: ruta(o, "message", "id") ?? null,
-        usage: ruta(o, "message", "usage") ?? null,
-        imagenes: 0,
-        herramientas: usos.map((b) => b.name ?? null),
-        herramientas_det: usos.map((b) => ({ nombre: b.name ?? null, entrada: entrada(b.input) })),
-        texto: bloques.filter((b) => esObj(b) && b.type === "text").map((b) => textoDe((b as J).text)).join("\n"),
-      };
-    }
-    const f = { ...m, ...marcas } as unknown as Msg;
-    if (f.rol !== "user" || f.texto !== "" || f.imagenes > 0) sueltos.push(f);
   }
-  const juntos: Msg[] = [];
-  for (const m of sueltos) {
-    const ult = juntos[juntos.length - 1];
-    if (m.rol === "assistant" && ult && ult.rol === "assistant" && m.mid !== null && ult.mid === m.mid) {
-      ult.texto = [ult.texto, m.texto].filter((x) => x !== "").join("\n");
-      ult.herramientas = [...ult.herramientas, ...m.herramientas];
-      ult.herramientas_det = [...ult.herramientas_det, ...m.herramientas_det];
-      ult.usage = m.usage ?? ult.usage;
-      ult.modelo = m.modelo ?? ult.modelo;
-      ult.error_api = ult.error_api || m.error_api;
-      ult.error = m.error ?? ult.error;
-    } else juntos.push(m);
-  }
-  return juntos.filter((m) => m.rol !== "assistant" || m.texto !== "" || m.herramientas.length > 0);
+  return visibles(juntos);
+}
+
+/** De dónde sale la conversación de una corrida: su transcript de Claude o, sin él, su stream. */
+export interface FuenteHilo {
+  /** La carpeta del proyecto en `$STATE`. */
+  s: string;
+  d: string;
+  /** El transcript de Claude, o "". */
+  t: string;
+  /** Sin transcript de Claude (agy, codex, opencode): el stream de la corrida, también mientras corre (hilo-stream.ts). */
+  stream: string;
+}
+
+export function fuenteDelHilo(pa: Pick<Pa, "state" | "env" | "home" | "plat">, id: string): FuenteHilo | null {
+  const s = proyectoDeId(pa.state, id);
+  if (!s) return null;
+  const d = path.join(pa.state, s);
+  const t = transcriptDe(pa as Pa, leerLineaSid(d, id));
+  const stream = !t && existsSync(path.join(d, `${id}.stream.jsonl`)) ? path.join(d, `${id}.stream.jsonl`) : "";
+  return { s, d, t, stream };
+}
+
+/** Los mensajes de una corrida sin transcript, de lo que dice su stream. */
+export function mensajesDelStream(pa: Pick<Pa, "env" | "home" | "plat">, f: FuenteHilo, id: string, texto: string): Msg[] {
+  const hilo = path.join(f.d, `${id}.hilo`);
+  return mensajesDeStream(texto, leerCampo(hilo, "tarea"), leerCampo(hilo, "inicio"), leerCampo(hilo, "modelo"), (th) => contextoDeThread(th, { env: pa.env, home: pa.home, plat: pa.plat })) as unknown as Msg[];
+}
+
+/** Lo que contesta `pa --hilo --json` (sin el tope): la página de `n` mensajes que termina antes de `antes`. */
+export function salidaDelHilo(id: string, f: FuenteHilo, todos: Msg[], n: number, antes: number | null): { salida: J; pagina: J[] } {
+  const total = todos.length;
+  const hasta = Math.min(total, antes === null ? total : antes);
+  const desde = Math.max(0, hasta - n);
+  const ult = todos.findLast((m) => m.rol === "assistant");
+  const pagina: J[] = todos.slice(desde, hasta).map((m, k) => ({
+    i: desde + k,
+    rol: m.rol,
+    texto: m.texto,
+    herramientas: m.herramientas,
+    ts: m.ts ?? null,
+    modelo: m.modelo ?? null,
+    herramientas_det: m.herramientas_det,
+    imagenes: m.imagenes,
+    meta: m.meta,
+    resumen_compact: m.resumen_compact,
+    origen: m.origen,
+    error_api: m.error_api,
+    error: m.error,
+    ...(m.rol === "system" ? { subtipo: m.subtipo ?? null } : {}),
+  }));
+  const salida: J = {
+    version: 1,
+    id,
+    proyecto: f.s,
+    transcript: f.t || null,
+    ...(f.stream ? { stream: f.stream } : {}),
+    total,
+    desde,
+    hasta,
+    mensajes: pagina,
+    usage: ult?.usage ?? null,
+    modelo: ult?.modelo ?? null,
+  };
+  return { salida, pagina };
 }
 
 export function cmdHilo(pa: Pa, args: string[]): number {
@@ -158,72 +235,32 @@ export function cmdHilo(pa: Pa, args: string[]): number {
     io.err("pa: --hilo: -n y --antes son números.\n");
     return 2;
   }
-  const s = proyectoDeId(pa.state, id);
-  if (!s) {
+  const f = fuenteDelHilo(pa, id);
+  if (!f) {
     io.err(`pa: no encuentro la corrida '${id}' en ${pa.state}.\n`);
     return 1;
   }
-  const d = path.join(pa.state, s);
-  const t = transcriptDe(pa, leerLineaSid(d, id));
-  // Sin transcript de Claude (agy, codex, opencode): el stream de la corrida, también mientras corre (hilo-stream.ts).
-  const stream = !t && existsSync(path.join(d, `${id}.stream.jsonl`)) ? path.join(d, `${id}.stream.jsonl`) : "";
-  const fuente = t || stream;
+  const fuente = f.t || f.stream;
   let texto = "";
   if (fuente) {
     try {
       texto = leerTranscriptSync(fuente).toString("utf8");
     } catch (e) {
       // Un comprimido roto no es una conversación vacía.
-      if (t && (e as NodeJS.ErrnoException).code !== "ENOENT") {
-        io.err(`pa: no puedo leer la conversación de '${id}' (${existsSync(t) ? t : comprimidoDe(t)}): ${e instanceof Error ? e.message : e}\n`);
+      if (f.t && (e as NodeJS.ErrnoException).code !== "ENOENT") {
+        io.err(`${errorDeLectura(id, f.t, e)}\n`);
         return 1;
       }
     }
   }
-  const hilo = path.join(d, `${id}.hilo`);
-  const todos = t
-    ? mensajes(texto)
-    : stream
-      ? (mensajesDeStream(texto, leerCampo(hilo, "tarea"), leerCampo(hilo, "inicio"), leerCampo(hilo, "modelo"), (th) => contextoDeThread(th, { env: pa.env, home: pa.home, plat: pa.plat })) as unknown as Msg[])
-      : [];
-  const total = todos.length;
-  const hasta = Math.min(total, antes === "" ? total : Number(antes));
-  const desde = Math.max(0, hasta - Number(n));
-  const asist = todos.filter((m) => m.rol === "assistant");
-  const ult = asist[asist.length - 1];
+  const todos = f.t ? mensajes(texto) : f.stream ? mensajesDelStream(pa, f, id, texto) : [];
+  const { salida, pagina } = salidaDelHilo(id, f, todos, Number(n), antes === "" ? null : Number(antes));
   const topeN = Number(tope);
-  const pagina = todos.slice(desde, hasta).map((m, k) => ({
-    i: desde + k,
-    rol: m.rol,
-    texto: m.texto,
-    herramientas: m.herramientas,
-    ts: m.ts ?? null,
-    modelo: m.modelo ?? null,
-    herramientas_det: m.herramientas_det,
-    imagenes: m.imagenes,
-    meta: m.meta,
-    resumen_compact: m.resumen_compact,
-    origen: m.origen,
-    error_api: m.error_api,
-    error: m.error,
-    ...(m.rol === "system" ? { subtipo: m.subtipo ?? null } : {}),
-  }));
-  const salida: J = {
-    version: 1,
-    id,
-    proyecto: s,
-    transcript: t || null,
-    ...(stream ? { stream } : {}),
-    total,
-    desde,
-    hasta,
-    mensajes: pagina,
-    usage: ult?.usage ?? null,
-    modelo: ult?.modelo ?? null,
-  };
   io.out(`${JSON.stringify(topeN > 0 ? conTope(salida, pagina, topeN) : salida)}\n`);
   return 0;
 }
+
+export const errorDeLectura = (id: string, t: string, e: unknown): string => `pa: no puedo leer la conversación de '${id}' (${existsSync(t) ? t : comprimidoDe(t)}): ${e instanceof Error ? e.message : e}`;
 
 /**
  * La salida con a lo sumo `tope` caracteres: se quedan los mensajes MÁS NUEVOS que entran (siempre el último, aunque haya que

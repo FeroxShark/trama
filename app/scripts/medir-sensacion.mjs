@@ -6,12 +6,13 @@
 // `timeStamp` del evento hasta que el cuadro que muestra el resultado ya se pintó.
 //   npm run build && node scripts/medir-sensacion.mjs [--salida <tabla.json>] [--perfil <carpeta>] [--solo a,b] [--dejar]
 //   --perfil   además deja un .cpuprofile de la página y otro del motor por acción (con eso los tiempos salen inflados: no comparar con una corrida normal)
-//   --solo     sólo esas partes: chats, teclas, mandar, rueda, paneles, buscar, contexto, cpu (abrir va siempre: es quien levanta la ventana)
+//   --solo     sólo esas partes: workers (abrir el chat de un worker), chats, teclas, mandar, rueda, paneles, buscar, contexto, cpu (abrir va siempre: es quien levanta la ventana)
+//   --carga    n procesos que giran en vacío mientras se mide (la PC cargada)
 //   --dejar    deja todo corriendo y dice los puertos, para mirar a mano (Ctrl+C lo baja)
 // Tiempos en ms, `mediana` y `peor` de REP repeticiones. Los cuadros de la rueda y el dibujo offscreen salen por CPU, igual que la app instalada (sin GPU).
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -25,6 +26,9 @@ const DEJAR = process.argv.includes("--dejar");
 const SOLO = arg("--solo", "").split(",").filter(Boolean);
 const va = (parte) => !SOLO.length || SOLO.includes(parte);
 const REP = 5;
+const CARGA = Number(arg("--carga", "0")) || 0;
+// Sólo los workers: una sola ventana, para que la corrida dure alrededor de un minuto.
+const APERTURAS = va("chats") || va("paneles") ? REP : 1;
 const N_HILOS = 579;
 const N_CHATS = 91;
 const SEG_CPU = 8;
@@ -109,6 +113,28 @@ writeFileSync(
 
 const dos = (n) => String(n).padStart(2, "0");
 const sello = (d) => `${d.getFullYear()}${dos(d.getMonth() + 1)}${dos(d.getDate())}-${dos(d.getHours())}${dos(d.getMinutes())}${dos(d.getSeconds())}`;
+/** Los workers que se abren: vivos, bajo el primer chat, con un pedido y muchas herramientas (como los de verdad: mediana ~1,5 MB, el 90 % hasta ~12 MB). Uno nunca visto por repetición. */
+const workers = [];
+if (va("workers"))
+  for (let i = 0; i < REP * 2; i++) {
+    const tam = i % 2 ? "grande" : "chico";
+    const p = PROYS[i % PROYS.length];
+    const inicio = ahora - 200 + i;
+    const id = `${sello(new Date(inicio * 1000))}-${90000 + i}`;
+    const sid = randomUUID();
+    const marca = `FIN-wk-${tam}-${i}`;
+    const arbol = path.join(tmp, "arboles", `m${i}`);
+    transcript(sid, arbol, { vueltas: 1, ...(tam === "chico" ? { herr: 220, bytesHerr: 2500 } : { herr: 1200, bytesHerr: 4500 }), fin: "sigo" });
+    const f = path.join(carpetaDe(arbol), `${sid}.jsonl`);
+    appendFileSync(f, JSON.stringify({ sessionId: sid, isSidechain: false, type: "assistant", uuid: randomUUID(), timestamp: new Date().toISOString(), message: { id: `msg_${marca}`, model: "claude-sonnet-5-6", role: "assistant", content: [{ type: "tool_use", id: `toolu_${marca}`, name: "Bash", input: { command: `echo ${marca}`, description: marca } }] } }) + "\n");
+    const d = path.join(paState, p.name);
+    mkdirSync(d, { recursive: true });
+    const deQuien = `jefe=chat-corto-0\njefe_id=${chats[0].sid}\n`;
+    const tarea = `Medir ${tam} ${i}`;
+    writeFileSync(path.join(d, `${id}.hilo`), `tarea=${tarea}\ntitulo=${tarea}\nmodelo=claude-sonnet-5-6\neffort=high\ninicio=${inicio}\n${deQuien}`);
+    writeFileSync(path.join(d, `${id}.sid`), `${sid}\n`);
+    workers.push({ d, id, p, sid, tarea, inicio, deQuien, i, tam, marca, transcript: f, bytes: statSync(f).size });
+  }
 const integradas = ["fecha\tid\tc\tc\tc\tc\tc\tc\tc\taccion"];
 const vivos = [];
 for (let i = 0; i < N_HILOS; i++) {
@@ -172,7 +198,11 @@ const env = {
 };
 const paCmd = path.join(tmp, "pa.sh");
 writeFileSync(paCmd, `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec "${ELECTRON}" "${path.join(APP, "dist-electron", "cli", "pa.js")}" "$@"\n`, { mode: 0o755 });
-env.HILOS_PA = paCmd;
+// Donde lo busca la app instalada y no en `HILOS_PA`: con esa variable el motor le pregunta a ese `pa` en vez de leer él.
+mkdirSync(path.join(home, ".local", "bin"), { recursive: true });
+writeFileSync(path.join(home, ".local", "bin", "pa"), readFileSync(paCmd), { mode: 0o755 });
+// Primero en el PATH: quien mide puede traer otro `pa` en el suyo.
+env.PATH = `${path.join(home, ".local", "bin")}:${env.PATH}`;
 spawnSync(tableroCmd, ["archivar"], { env, windowsHide: true });
 
 // ------------------------------------------------------------------------------------------------ procesos
@@ -184,6 +214,11 @@ process.on("exit", () => {
 for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(1));
 
 const { spawn } = await import("node:child_process");
+for (const w of workers) {
+  const p = spawn(process.execPath, ["-e", "setInterval(()=>{},1e6)"], { stdio: "ignore", windowsHide: true, env: { PATH: env.PATH, HOME: home } });
+  bajar.push(p);
+  writeFileSync(path.join(paState, `${w.p.name}-${100 + w.i}.running`), `pid=${p.pid}\npa_pid=${p.pid}\ninicio=${w.inicio}\nproyecto=${w.p.name}\nid=${w.id}\nruta=${w.p.path}\nruta_trabajo=${w.p.path}\nmodelo=claude-sonnet-5-6\nleer=0\n${w.deQuien}sid=${w.sid}\ntranscript=${w.transcript}\ntarea=${w.tarea}\n`);
+}
 for (const v of vivos) {
   // Como un worker vivo: el proceso existe y su transcript crece cada tanto.
   const f = path.join(carpetaDe(path.join(tmp, "arboles", `a${v.i % 6}`)), `${v.sid}.jsonl`);
@@ -490,7 +525,7 @@ async function parte(nombre, fn) {
 
 // Que el motor termine lo del arranque: la ventana real se abre con el motor ya andando.
 await dormir(4000);
-for (let k = 0; k < REP; k++) {
+for (let k = 0; k < APERTURAS; k++) {
   const r = await abrirVentana();
   anotar("abrir Trama: hasta que carga la página", r.proceso);
   anotar("abrir Trama: hasta ver la lista", r.lista);
@@ -506,14 +541,39 @@ for (let k = 0; k < REP; k++) {
     await abrirChat("chat largo, primera vez", largos[k]);
     await dormir(500);
   });
-  await abrirPaneles("primera vez");
-  if (k < REP - 1) await cerrarVentana();
+  if (va("paneles")) await abrirPaneles("primera vez");
+  if (k < APERTURAS - 1) await cerrarVentana();
 }
 if (DEJAR) {
   console.log(`ventana: http://127.0.0.1:${pagina.puerto}  motor: ${PUERTO_MOTOR}  datos: ${tmp}`);
   await new Promise(() => {});
 }
 const [corto, largo] = [cortos[REP - 1], largos[REP - 1]];
+// Primero los workers: con la ventana recién abierta y antes de que los demás gestos cambien qué se ve en la lista.
+if (CARGA) for (let i = 0; i < CARGA; i++) bajar.push(spawn(process.execPath, ["-e", "for(;;);"], { stdio: "ignore", windowsHide: true, env: { PATH: env.PATH, HOME: home } }));
+const abrirWorker = (accion, w) =>
+  medir(accion, `() => { const z = window.__visible(".wk, .conv-zona"); return !!z && z.textContent.includes(${JSON.stringify(w.marca)}); }`, () => clic(`[data-fila="${w.id}"] .wbtn`));
+await parte("workers", async () => {
+  await en(`() => window.__hasta(() => !!window.__visible('[data-fila="${workers[0].id}"] .wbtn'), 20000)`);
+  for (const w of workers) {
+    await abrirWorker(`worker ${w.tam}, primera vez`, w);
+    await dormir(400);
+  }
+  const dosDe = workers.slice(-2);
+  for (let k = 0; k < REP; k++)
+    for (const w of dosDe) {
+      await abrirWorker(`worker ${w.tam}, ya visto`, w);
+      await dormir(350);
+    }
+  // Lo que pone el motor en cada gesto (el resto, hasta la pantalla, es dibujo): los pasos de la vista de worker y la conversación de `pa`.
+  for (const [canal, args] of [["pasos:mirar", (w) => [w.id]], ["pa:hilo", (w) => [{ id: w.id, n: 50, antes: null }]]])
+    for (const w of workers) {
+      const t = performance.now();
+      await rpc(canal, args(w));
+      anotar(`worker ${w.tam}: el motor contesta ${canal}`, performance.now() - t);
+    }
+  await rpc("pasos:soltar", []);
+});
 if (!va("chats")) await clic(`[data-lider="${largo.sid}"]`), await dormir(1500);
 await parte("chats", async () => {
   for (let k = 0; k < REP; k++) {
@@ -523,7 +583,7 @@ await parte("chats", async () => {
     await dormir(350);
   }
 });
-for (let k = 0; k < REP; k++) await abrirPaneles("otra vez");
+for (let k = 0; va("paneles") && k < REP; k++) await abrirPaneles("otra vez");
 await parte("contexto", async () => {
   for (const c of largos) {
     const t = performance.now();
@@ -567,7 +627,7 @@ await parte("cpu", async () => {
 const orden = (xs) => [...xs].sort((a, b) => a - b);
 const red = (x) => Math.round(x * 10) / 10;
 const tabla = Object.fromEntries(Object.entries(muestras).map(([k, xs]) => [k, { mediana: red(orden(xs)[Math.floor(xs.length / 2)]), peor: red(Math.max(...xs)), n: xs.length }]));
-const json = JSON.stringify({ fecha: new Date().toISOString(), segundos: Math.round(performance.now() / 1000), acciones: tabla, fallas }, null, 1).replace(/\{\s+"mediana": ([\d.]+),\s+"peor": ([\d.]+),\s+"n": (\d+)\s+\}/g, '{ "mediana": $1, "peor": $2, "n": $3 }');
+const json = JSON.stringify({ fecha: new Date().toISOString(), carga: CARGA, ...(workers.length ? { workers_mb: { chico: red(workers[0].bytes / 1e6), grande: red(workers[1].bytes / 1e6) } } : {}), segundos: Math.round(performance.now() / 1000), acciones: tabla, fallas }, null, 1).replace(/\{\s+"mediana": ([\d.]+),\s+"peor": ([\d.]+),\s+"n": (\d+)\s+\}/g, '{ "mediana": $1, "peor": $2, "n": $3 }');
 if (SALIDA) writeFileSync(SALIDA, json + "\n");
 console.log(json);
 process.exit(fallas.length ? 1 : 0);

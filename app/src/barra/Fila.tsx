@@ -19,6 +19,7 @@ import { t as tr } from "../i18n";
 import { IcCelular } from "../ui/iconos";
 import { useIdioma } from "../i18n/react";
 import { useCompactando } from "../hilo/compactando";
+import { adelanto } from "../hilo/usePasos";
 import { FraseFila, TiempoFila } from "../hilo/Hace";
 import { Hojas } from "../hilo/Posta";
 import { Tierno, useTiernos } from "../hilo/Tierno";
@@ -133,6 +134,8 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
       <button
         type="button"
         className="fila wbtn"
+        // El puntero sobre la fila (o el dedo en ella) ya deja leído al worker.
+        {...adelanto(h.id)}
         data-cursor={cursor ? "" : undefined}
         data-activa={activa ? "" : undefined}
         data-atencion={at ?? undefined}

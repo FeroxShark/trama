@@ -86,6 +86,8 @@ const Acc = createContext<Acciones>({ apagados: null, protegidas: [], puede: fal
 
 type Carga = { d: Desglose | null; error: string | null };
 
+const ESPERA_DESGLOSE_MS = 250;
+
 /**
  * Los desgloses de un grupo de sesiones, todos juntos. Al cambiar quiénes son o con `refresco` (Actualizar, el fin de un turno, Compactar)
  * se piden de nuevo sin lo guardado (`fresco`). Mientras el panel se ve (`visible`: pestaña y ventana visibles, no minimizada), un reloj de
@@ -123,7 +125,12 @@ export function useDesgloses(pedidos: { clave: string; quien: Quien }[], refresc
         },
       );
   }, []);
-  useEffect(() => pedir(JSON.parse(llave) as typeof pedidos, true), [llave, refresco, pedir]);
+  // Un instante después: medir el contexto de un transcript grande ocupa el motor, y primero va la conversación que se está abriendo.
+  // De paso, al recorrer la lista no se mide lo que ya se dejó.
+  useEffect(() => {
+    const r = setTimeout(() => pedir(JSON.parse(llave) as typeof pedidos, true), ESPERA_DESGLOSE_MS);
+    return () => clearTimeout(r);
+  }, [llave, refresco, pedir]);
   // El refresco automático: el reloj no cambia el estado del panel (sólo llegan los desgloses), así que no re-pinta por cada tick.
   useEffect(() => {
     const r = crearRefresco({ alTick: () => pedir(JSON.parse(ultimaLlave.current) as typeof pedidos, false) });

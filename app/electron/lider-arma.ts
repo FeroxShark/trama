@@ -1336,141 +1336,146 @@ function ocultarColaRemota(todos: Crudo[]): void {
 
 /** Suma al estado las líneas de `texto` (un transcript entero o sólo lo que creció). */
 export function avanzarConv(est: EstadoConv, texto: string): void {
-  const { todos, porId } = est;
   for (const linea of texto.split("\n")) {
     if (!linea) continue;
-    let o: any;
+    let o: unknown;
     try {
       o = JSON.parse(linea);
     } catch {
       continue;
     }
-    if (!o || typeof o !== "object" || o.isSidechain === true) continue;
-    if (o.type === "system" && o.subtype === "compact_boundary") {
-      est.compactaciones++;
-      est.compactada = true;
-      const cm = o.compactMetadata ?? o.compact_metadata ?? {};
-      const compacto = { auto: cm.trigger === "auto", antes: num(cm.preTokens ?? cm.pre_tokens) };
-      // Lo anterior a una compactación el `claude` ya no lo carga ("No message found with message.uuid"): conserva su `uuid`
-      // pero queda `previa`, y volver o ramificar ahí pasa por una copia de la cadena (`copiarHasta`, electron/lider.ts).
-      for (const m of todos) if (m.uuid) m.previa = true;
-      todos.push({ rol: "assistant", texto: "", herramientas: [], det: [], ts: o.timestamp ?? null, modelo: null, mid: null, usage: null, uuid: null, marcas: { compacto } });
-      est.cola = typeof o.uuid === "string" ? o.uuid : null;
-      continue;
-    }
-    if (o.type === "system" && o.subtype === "trama_destrabo") {
-      const destrabo = { que: str(o.que) ?? "", agotado: o.agotado === true };
-      todos.push({ rol: "assistant", texto: "", herramientas: [], det: [], ts: o.timestamp ?? null, modelo: null, mid: null, usage: null, uuid: null, marcas: { destrabo } });
-      continue;
-    }
-    // Lo que el usuario mandó a mitad de un turno ("Mandar ya") no es una línea `user`: el CLI lo guarda como adjunto `queued_command`
-    // al entregarlo en el límite de un tool_result. Se cuenta como un mensaje suyo, con su `uuid` (Editar, Volver acá, Ramificar).
-    // Los que no son `prompt` (una `task-notification` de un proceso de fondo) no son del usuario.
-    if (o.type === "attachment" && o.attachment?.type === "queued_command" && o.attachment.commandMode === "prompt") {
-      const uuid = typeof o.uuid === "string" ? o.uuid : null;
-      const texto = textoDeContenido(o.attachment.prompt);
-      const imagenes = imagenesDeContenido(o.attachment.prompt);
-      if (!texto && !imagenes.length) continue;
-      const m: Crudo = { rol: "user", texto: sinAviso(texto), herramientas: [], det: [], ts: o.timestamp ?? null, modelo: null, mid: null, usage: null, uuid, marcas: {} };
-      if (imagenes.length) m.imagenes = imagenes;
-      todos.push(m);
-      if (uuid) {
-        est.cola = uuid;
-        est.posDe.set(uuid, todos.length - 1);
-      }
-      continue;
-    }
-    // El aviso de un proceso de fondo que terminó a mitad de un turno: otro adjunto `queued_command`, con `commandMode: "task-notification"`.
-    // No es un mensaje del usuario ni tiene `uuid` propio: cierra su tarea en el mensaje anterior (`cierres`). No toca `cola` ni `posDe`.
-    if (o.type === "attachment" && o.attachment?.type === "queued_command" && o.attachment.commandMode === "task-notification") {
-      const ids = [...textoDeContenido(o.attachment.prompt).matchAll(CIERRE_FONDO)].map((c) => c[1]);
-      const ult = todos[todos.length - 1];
-      if (ult && ids.length) ult.cierres = [...(ult.cierres ?? []), ...ids];
-      continue;
-    }
-    if (o.type !== "user" && o.type !== "assistant") continue;
+    sumarAConv(est, o);
+  }
+}
+
+/** Una línea ya parseada: quien además arma otra cosa del mismo transcript (hilo-motor.ts) la lee una sola vez. */
+export function sumarAConv(est: EstadoConv, o: any): void {
+  const { todos, porId } = est;
+  if (!o || typeof o !== "object" || o.isSidechain === true) return;
+  if (o.type === "system" && o.subtype === "compact_boundary") {
+    est.compactaciones++;
+    est.compactada = true;
+    const cm = o.compactMetadata ?? o.compact_metadata ?? {};
+    const compacto = { auto: cm.trigger === "auto", antes: num(cm.preTokens ?? cm.pre_tokens) };
+    // Lo anterior a una compactación el `claude` ya no lo carga ("No message found with message.uuid"): conserva su `uuid`
+    // pero queda `previa`, y volver o ramificar ahí pasa por una copia de la cadena (`copiarHasta`, electron/lider.ts).
+    for (const m of todos) if (m.uuid) m.previa = true;
+    todos.push({ rol: "assistant", texto: "", herramientas: [], det: [], ts: o.timestamp ?? null, modelo: null, mid: null, usage: null, uuid: null, marcas: { compacto } });
+    est.cola = typeof o.uuid === "string" ? o.uuid : null;
+    return;
+  }
+  if (o.type === "system" && o.subtype === "trama_destrabo") {
+    const destrabo = { que: str(o.que) ?? "", agotado: o.agotado === true };
+    todos.push({ rol: "assistant", texto: "", herramientas: [], det: [], ts: o.timestamp ?? null, modelo: null, mid: null, usage: null, uuid: null, marcas: { destrabo } });
+    return;
+  }
+  // Lo que el usuario mandó a mitad de un turno ("Mandar ya") no es una línea `user`: el CLI lo guarda como adjunto `queued_command`
+  // al entregarlo en el límite de un tool_result. Se cuenta como un mensaje suyo, con su `uuid` (Editar, Volver acá, Ramificar).
+  // Los que no son `prompt` (una `task-notification` de un proceso de fondo) no son del usuario.
+  if (o.type === "attachment" && o.attachment?.type === "queued_command" && o.attachment.commandMode === "prompt") {
     const uuid = typeof o.uuid === "string" ? o.uuid : null;
-    const padre = typeof o.parentUuid === "string" ? o.parentUuid : null;
-    // Una línea que cuelga de un mensaje anterior al último: se volvió atrás desde ahí, lo de después es de otra rama.
-    if (padre && padre !== est.cola) {
-      const k = est.posDe.get(padre);
-      if (k !== undefined && k < todos.length - 1) recortarConv(est, k + 1);
+    const texto = textoDeContenido(o.attachment.prompt);
+    const imagenes = imagenesDeContenido(o.attachment.prompt);
+    if (!texto && !imagenes.length) return;
+    const m: Crudo = { rol: "user", texto: sinAviso(texto), herramientas: [], det: [], ts: o.timestamp ?? null, modelo: null, mid: null, usage: null, uuid, marcas: {} };
+    if (imagenes.length) m.imagenes = imagenes;
+    todos.push(m);
+    if (uuid) {
+      est.cola = uuid;
+      est.posDe.set(uuid, todos.length - 1);
     }
-    if (uuid) est.cola = uuid;
-    const c = o.message?.content;
-    let m: Crudo;
-    if (o.type === "user") {
-      const ts = typeof o.timestamp === "string" ? o.timestamp : null;
-      for (const r of resultadosDe(c)) {
-        const d = porId.get(r.id);
-        if (d)
-          d.resultado = {
-            texto: r.texto,
-            error: r.error,
-            ...(r.imagenes ? { imagenes: r.imagenes } : {}),
-            ...(d.nombre === HERRAMIENTA_PREGUNTAS && ts ? { ts } : {}),
-          };
-      }
-      // Lo que ReadNotifications trajo de otro chat: una tarjeta por nota, en el lugar de la lectura.
-      const notas = notasDeOtroChat(o, ts);
-      if (notas.length) ocultarColaRemota(todos);
-      const t = textoDeContenido(c);
-      const imagenes = imagenesDeContenido(c);
-      if (!t && !imagenes.length) {
-        // Sólo resultados de herramientas: son parte del mensaje del asistente que las pidió (volver a él las incluye).
-        const ult = todos[todos.length - 1];
-        if (uuid && ult?.rol === "assistant" && ult.uuid !== null) {
-          ult.uuid = uuid;
-          est.posDe.set(uuid, todos.length - 1);
-        }
-        todos.push(...notas);
-        continue;
-      }
-      m = { rol: "user", texto: sinAviso(t), herramientas: [], det: [], ts: o.timestamp ?? null, modelo: null, mid: null, usage: null, uuid, marcas: marcasDe(o) };
-      if (imagenes.length) m.imagenes = imagenes;
-      todos.push(...notas);
-    } else {
-      // El mensaje sintético (límite, error de la API) no pasó por el modelo: su `usage` va en cero.
-      if (o.message?.usage && o.message?.model !== "<synthetic>") est.compactada = false;
-      const bs: any[] = Array.isArray(c) ? c : [];
-      const usos = bs.filter((b) => b?.type === "tool_use");
-      const det = usos.map(detDe);
-      for (const d of det) if (d.id) porId.set(d.id, d);
-      m = {
-        rol: "assistant",
-        texto: bs
-          .filter((b) => b?.type === "text")
-          .map((b) => b.text)
-          .join("\n"),
-        herramientas: usos.map((b) => herramienta(String(b.name ?? "?"), b.input)),
-        det,
-        ts: o.timestamp ?? null,
-        modelo: o.message?.model ?? null,
-        ...(typeof o.effort === "string" && o.effort ? { effort: o.effort } : {}),
-        mid: o.message?.id ?? null,
-        usage: o.message?.usage ?? null,
-        uuid,
-        marcas: marcasDe(o),
-      };
-      const pensado = pensadoDe(bs);
-      if (pensado) m.pensado = pensado;
+    return;
+  }
+  // El aviso de un proceso de fondo que terminó a mitad de un turno: otro adjunto `queued_command`, con `commandMode: "task-notification"`.
+  // No es un mensaje del usuario ni tiene `uuid` propio: cierra su tarea en el mensaje anterior (`cierres`). No toca `cola` ni `posDe`.
+  if (o.type === "attachment" && o.attachment?.type === "queued_command" && o.attachment.commandMode === "task-notification") {
+    const ids = [...textoDeContenido(o.attachment.prompt).matchAll(CIERRE_FONDO)].map((c) => c[1]);
+    const ult = todos[todos.length - 1];
+    if (ult && ids.length) ult.cierres = [...(ult.cierres ?? []), ...ids];
+    return;
+  }
+  if (o.type !== "user" && o.type !== "assistant") return;
+  const uuid = typeof o.uuid === "string" ? o.uuid : null;
+  const padre = typeof o.parentUuid === "string" ? o.parentUuid : null;
+  // Una línea que cuelga de un mensaje anterior al último: se volvió atrás desde ahí, lo de después es de otra rama.
+  if (padre && padre !== est.cola) {
+    const k = est.posDe.get(padre);
+    if (k !== undefined && k < todos.length - 1) recortarConv(est, k + 1);
+  }
+  if (uuid) est.cola = uuid;
+  const c = o.message?.content;
+  let m: Crudo;
+  if (o.type === "user") {
+    const ts = typeof o.timestamp === "string" ? o.timestamp : null;
+    for (const r of resultadosDe(c)) {
+      const d = porId.get(r.id);
+      if (d)
+        d.resultado = {
+          texto: r.texto,
+          error: r.error,
+          ...(r.imagenes ? { imagenes: r.imagenes } : {}),
+          ...(d.nombre === HERRAMIENTA_PREGUNTAS && ts ? { ts } : {}),
+        };
     }
-    const prev = todos[todos.length - 1];
-    if (m.rol === "assistant" && prev?.rol === "assistant" && m.mid !== null && prev.mid === m.mid && !sintetico(m) && !sintetico(prev)) {
-      prev.texto = [prev.texto, m.texto].filter((x) => x !== "").join("\n");
-      prev.herramientas.push(...m.herramientas);
-      prev.det.push(...m.det);
-      if (m.pensado) prev.pensado = [prev.pensado, m.pensado].filter(Boolean).join("\n\n");
-      prev.usage = m.usage ?? prev.usage;
-      prev.modelo = m.modelo ?? prev.modelo;
-      if (uuid) {
-        prev.uuid = uuid;
+    // Lo que ReadNotifications trajo de otro chat: una tarjeta por nota, en el lugar de la lectura.
+    const notas = notasDeOtroChat(o, ts);
+    if (notas.length) ocultarColaRemota(todos);
+    const t = textoDeContenido(c);
+    const imagenes = imagenesDeContenido(c);
+    if (!t && !imagenes.length) {
+      // Sólo resultados de herramientas: son parte del mensaje del asistente que las pidió (volver a él las incluye).
+      const ult = todos[todos.length - 1];
+      if (uuid && ult?.rol === "assistant" && ult.uuid !== null) {
+        ult.uuid = uuid;
         est.posDe.set(uuid, todos.length - 1);
       }
-    } else {
-      todos.push(m);
-      if (uuid) est.posDe.set(uuid, todos.length - 1);
+      todos.push(...notas);
+      return;
     }
+    m = { rol: "user", texto: sinAviso(t), herramientas: [], det: [], ts: o.timestamp ?? null, modelo: null, mid: null, usage: null, uuid, marcas: marcasDe(o) };
+    if (imagenes.length) m.imagenes = imagenes;
+    todos.push(...notas);
+  } else {
+    // El mensaje sintético (límite, error de la API) no pasó por el modelo: su `usage` va en cero.
+    if (o.message?.usage && o.message?.model !== "<synthetic>") est.compactada = false;
+    const bs: any[] = Array.isArray(c) ? c : [];
+    const usos = bs.filter((b) => b?.type === "tool_use");
+    const det = usos.map(detDe);
+    for (const d of det) if (d.id) porId.set(d.id, d);
+    m = {
+      rol: "assistant",
+      texto: bs
+        .filter((b) => b?.type === "text")
+        .map((b) => b.text)
+        .join("\n"),
+      herramientas: usos.map((b) => herramienta(String(b.name ?? "?"), b.input)),
+      det,
+      ts: o.timestamp ?? null,
+      modelo: o.message?.model ?? null,
+      ...(typeof o.effort === "string" && o.effort ? { effort: o.effort } : {}),
+      mid: o.message?.id ?? null,
+      usage: o.message?.usage ?? null,
+      uuid,
+      marcas: marcasDe(o),
+    };
+    const pensado = pensadoDe(bs);
+    if (pensado) m.pensado = pensado;
+  }
+  const prev = todos[todos.length - 1];
+  if (m.rol === "assistant" && prev?.rol === "assistant" && m.mid !== null && prev.mid === m.mid && !sintetico(m) && !sintetico(prev)) {
+    prev.texto = [prev.texto, m.texto].filter((x) => x !== "").join("\n");
+    prev.herramientas.push(...m.herramientas);
+    prev.det.push(...m.det);
+    if (m.pensado) prev.pensado = [prev.pensado, m.pensado].filter(Boolean).join("\n\n");
+    prev.usage = m.usage ?? prev.usage;
+    prev.modelo = m.modelo ?? prev.modelo;
+    if (uuid) {
+      prev.uuid = uuid;
+      est.posDe.set(uuid, todos.length - 1);
+    }
+  } else {
+    todos.push(m);
+    if (uuid) est.posDe.set(uuid, todos.length - 1);
   }
 }
 

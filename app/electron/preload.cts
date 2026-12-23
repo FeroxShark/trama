@@ -92,7 +92,7 @@ const puente = {
   },
   /** Los pasos de un worker (la vista de worker): `mirar` contesta la vista entera, después llegan los cambios por lotes. */
   pasos: {
-    mirar: (id: string): Promise<unknown> => invocar("pasos:mirar", id),
+    mirar: (id: string, adelantar?: boolean): Promise<unknown> => invocar("pasos:mirar", id, adelantar),
     soltar: (): Promise<void> => invocar("pasos:soltar"),
     alCambiar: oir("pasos:cambio"),
   },

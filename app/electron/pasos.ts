@@ -266,11 +266,12 @@ export class ColaDeLineas {
   private huella: Buffer = Buffer.alloc(0);
 
   /** `true` si leyó algo. Nunca lanza: lo que falla se anota y se sigue en la próxima vuelta. */
-  async avanzar(ruta: string, linea: (l: string) => void, reiniciar: () => void): Promise<boolean> {
+  async avanzar(ruta: string, linea: (l: string) => void, reiniciar: () => void, alFallar?: (e: unknown) => void): Promise<boolean> {
     let f;
     try {
       f = await abrirTranscript(ruta);
-    } catch {
+    } catch (e) {
+      alFallar?.(e);
       return false;
     }
     try {
@@ -335,6 +336,7 @@ export class ColaDeLineas {
       return this.bytes > antes;
     } catch (e) {
       silencio("pasos")(e);
+      alFallar?.(e);
       return false;
     } finally {
       await f.close().catch(silencio("pasos"));
@@ -421,6 +423,11 @@ export class ArmadorPasos {
     this.compactaciones = 0;
     this.archivos.clear();
     this.nietos.clear();
+  }
+
+  /** Los bytes de transcript que representa lo armado (lo que pesa dejarlo en memoria). */
+  get peso(): number {
+    return [...this.nietos.values()].reduce((n, a) => n + a.peso, this.cola.bytes);
   }
 
   /** Lee lo que creció (y los subagentes). `true` si algo cambió. */
