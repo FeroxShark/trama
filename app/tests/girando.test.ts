@@ -159,7 +159,7 @@ test("Calientes: gira sólo en estado «corre» (y nunca en espera, tibia ni en 
   const abierto = pinta([{ lider: lider({ nombre: largo }), proyecto: "atlas", estado: "espera", vence: null, workers: [] }], [], "l1");
   assert.match(abierto, /data-lider="l1" aria-current="true"/);
   assert.ok(abierto.includes(`title="${largo}"`));
-  assert.match(abierto, /Te necesita/);
+  assert.match(abierto, /Te espera/);
   assert.doesNotMatch(abierto, /marca-abierto|Abierto/);
 
   const remoto = hilo("trabajando", { id: "pc:w", maquina: "pc", jefe_maquina: "laptop" });

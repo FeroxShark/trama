@@ -375,16 +375,16 @@ try {
   // La carpeta se ordena a mano sólo sin buscar: se limpia la búsqueda.
   await buscar("");
   ok(await hasta(() => !document.querySelector('[data-fila="20261003-100400-66666"]'), "sin búsqueda"), "limpiada la búsqueda vuelve la barra normal");
-  // Con «Todos» no hay cabeceras de proyecto: el menú de proyecto sale con el clic derecho en su ficha de la bandeja.
+  // El menú de proyecto sale con el clic derecho en su encabezado.
   ok(await en(() => document.querySelectorAll(".lista .proy-cab").length === 0), "con «Todos» no hay cabeceras de proyecto");
-  ok(await derecho('.bp-ficha[aria-label^="cauce"]'), "clic derecho en la ficha del proyecto");
+  ok(await derecho('.gl-cab[data-carpeta="cauce"]'), "clic derecho en la ficha del proyecto");
   await hasta(() => !!document.querySelector('[role="menu"] [data-accion]'), "menú de carpeta");
   const opsC = (await opciones()).join(" ");
   // De fábrica el orden de la barra es por prioridad: la carpeta ofrece "Orden fijo"; Subir / Bajar siguen (lo caliente sale de su carpeta, el resto se acomoda igual).
   ok(opsC === "nueva filtrar ocultar limpiar subir prioridad renombrar logo", `la carpeta ofrece Nueva tarea aquí, Ver sólo este proyecto, Ocultar terminados, Limpiar chats, Subir, Orden fijo (de fábrica, por prioridad), Renombrar y Logo: ${opsC}`);
   await tecla("Escape");
   // Un proyecto del registry sí se puede borrar (cauce no está en el registry: arriba no se ofrece).
-  ok(await derecho('.bp-ficha[aria-label^="atlas"]'), "clic derecho en una ficha del registry");
+  ok(await derecho('.gl-cab[data-carpeta="atlas"]'), "clic derecho en una ficha del registry");
   await hasta(() => !!document.querySelector('[role="menu"] [data-accion]'), "menú de carpeta del registry");
   const opsReg = await opciones();
   ok(opsReg.at(-1) === "borrarProyecto", `una carpeta del registry ofrece Borrar proyecto al final: ${opsReg.join(" ")}`);
@@ -876,7 +876,7 @@ try {
   ok(await hasta((s, c) => document.querySelector(`[data-lider="${s}"]`)?.closest(".lp-fila")?.dataset.proyecto === c, "líder en atlas", sid, "atlas"), "el líder que nace en un proyecto se queda en ese proyecto (la isla «Anteriores» dice cuál)");
   const casa = "atlas";
   ok(await moverA("a:general"), "se mueve el primer líder a la carpeta personal");
-  ok(await hasta((u, s) => document.querySelector(`[data-lider="${s}"]`)?.closest(".lp-fila")?.querySelector(".lp-proy-n")?.textContent === u, "carpeta personal", usuario, sid), "el chat queda en la carpeta personal, con el nombre del usuario");
+  ok(await hasta((u, s) => document.querySelector(`[data-lider="${s}"]`)?.closest(".lp-fila")?.closest(".gl-proy")?.querySelector(".gl-nom")?.textContent === u, "carpeta personal", usuario, sid), "el chat queda en la carpeta personal, con el nombre del usuario");
   ok(await moverA("a:atlas") && await hasta(enCarpeta, "de vuelta en atlas", sid, casa), "el líder vuelve a atlas");
   ok(await moverA("a:cauce") && await hasta(enCarpeta, "en cauce", sid, "cauce"), "el líder se mueve a cauce y la isla lo muestra con ese proyecto");
   ok(await moverA(`a:${casa}`) && await hasta(enCarpeta, "de vuelta", sid, casa), "el líder vuelve a su proyecto");

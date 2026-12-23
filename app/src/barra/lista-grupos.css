@@ -138,6 +138,10 @@
 .gl .cal-isla:has(> .cal-abrir[aria-current="true"]) {
   background: var(--barra-abierta);
 }
+.lista .gl-sueltos .cal-wbtn:not([data-activa], [data-cursor], :hover) {
+  background: none;
+  box-shadow: none;
+}
 .gl-sueltos .cal-proy {
   display: none;
 }

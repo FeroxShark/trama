@@ -104,7 +104,7 @@ async function abrir({ variante, tema = "oscuro", idioma = "es", letra = 13, vid
   // Con vidrio, algo detrás para que se note.
   if (vidrio) await en(() => (document.documentElement.style.background = "linear-gradient(135deg, #2f6b4f, #7a3f6a)"));
   if (variante.includes("proyecto")) {
-    await en(() => document.querySelector('[data-ficha="atlas"]')?.click());
+    await en(() => document.querySelectorAll('.gl-cab[aria-expanded="false"]').forEach((b) => b.click()));
     await espera(600);
     await en(() => document.querySelectorAll('.lista .resumen-w[aria-expanded="false"]').forEach((b) => b.click()));
   }

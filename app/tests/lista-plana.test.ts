@@ -200,17 +200,6 @@ test("«Por proyecto»: los proyectos por su chat más reciente y adentro por re
   assert.deepEqual(gruposPlanos([]), []);
 });
 
-test("«Por proyecto»: el teclado sigue el orden dibujado y un grupo plegado no entra", () => {
-  const e = entradasPlanas(mezclados(), PROYECTO);
-  const ids = (plegado: (p: string) => boolean) => filasVisiblesPlanas(e, [], false, () => false, plegado).map(({ h }) => h.id);
-  assert.deepEqual(ids(() => false), ["c1-w", "c2-w", "a1-w", "a2-w", "b1-w"]);
-  assert.deepEqual(ids((p) => p === "atlas"), ["c1-w", "c2-w", "b1-w"]);
-  assert.deepEqual(ids(() => true), []);
-  // Sin agrupar (los otros modos) sigue el orden plano.
-  assert.deepEqual(filasVisiblesPlanas(e, [], false).map(({ h }) => h.id), ["c1-w", "a1-w", "b1-w", "c2-w", "a2-w"]);
-  assert.notEqual(claveGrupo("atlas"), "atlas"); // no pisa el pliegue del proyecto
-});
-
 test("el modo «proyecto» se guarda y se lee; uno desconocido cae en «Recientes»", () => {
   const leido = ordenDe(JSON.parse(JSON.stringify(limpiarOrden(PROYECTO))));
   assert.equal(leido.modo, "proyecto");

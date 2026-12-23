@@ -107,7 +107,7 @@ test("contextoDeslizar corta la animación ante proyecto, filtro, orden, pliegue
   assert.notEqual(contextoDeslizar({ ...base, prioridad: false }), c0);
   assert.notEqual(contextoDeslizar({ ...base, calPlegados: new Set(["c1"]) }), c0);
   assert.notEqual(contextoDeslizar({ ...base, pliegues: new Set(["workers:a1"]) }), c0);
-  assert.notEqual(contextoDeslizar({ ...base, aperturas: new Map([["anteriores:atlas", false]]) }), c0);
+  assert.notEqual(contextoDeslizar({ ...base, aperturas: new Map([["chats:atlas", false]]) }), c0);
   assert.notEqual(contextoDeslizar({ ...base, angosto: true }), c0);
   // Pliegues de Carpeta (que no son de Calientes ni ListaPlana) no cortan la transición.
   assert.equal(contextoDeslizar({ ...base, pliegues: new Set(["espera:atlas"]) }), c0);

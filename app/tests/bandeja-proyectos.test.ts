@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Carpeta, Item, Rama } from "../src/barra/arbol.ts";
-import { destinoDeChat, fichaBajo, fichasBandeja, huecoEntre, inicialesBandeja, ordenAlSoltar, totalChats } from "../src/barra/bandeja-proyectos-logica.ts";
+import { fichasBandeja } from "../src/barra/bandeja-proyectos-logica.ts";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
 
 const AHORA = Math.floor(Date.now() / 1000);
@@ -83,40 +83,6 @@ test("los proyectos sin chats en la barra van al final como quietos, sin repetir
   assert.equal(fs[1].chats, 0);
 });
 
-test("«Todos» suma los chats de todos los proyectos", () => {
-  const fs = de([carpeta("a", [rama(lider("x")), rama(lider("y"))]), carpeta("b", [rama(lider("z"))])]);
-  assert.equal(totalChats(fs), 3);
-});
-
-test("iniciales: una letra; si choca con otra ficha sin logo, dos letras que las distinguen", () => {
-  const fs = (xs: [string, boolean?][]) => xs.map(([proyecto, logo]) => ({ proyecto, nombre: proyecto, logo: !!logo }));
-  assert.deepEqual(inicialesBandeja(fs([["trama"], ["diseno"]])), { trama: "T", diseno: "D" });
-  assert.deepEqual(inicialesBandeja(fs([["shark"], ["sistema"], ["serie"]])), { shark: "Sh", sistema: "Si", serie: "Se" });
-  const dos = inicialesBandeja(fs([["shark"], ["shell"]]));
-  assert.notEqual(dos.shark, dos.shell);
-  assert.equal(dos.shark[0], "S");
-  assert.equal(dos.shell[0], "S");
-});
-
-test("iniciales: quien tiene logo no cuenta para el choque, y el resultado no depende del orden", () => {
-  const a = inicialesBandeja([{ proyecto: "shark", nombre: "shark", logo: true }, { proyecto: "sistema", nombre: "sistema", logo: false }]);
-  assert.deepEqual(a, { sistema: "S" });
-  const x = { proyecto: "shark", nombre: "shark", logo: false };
-  const y = { proyecto: "shell", nombre: "shell", logo: false };
-  assert.deepEqual(inicialesBandeja([x, y]), inicialesBandeja([y, x]));
-});
-
-test("el componente: un alto de Tab, flechas, aria-pressed y animación sólo de opacity y transform", () => {
-  const tsx = readFileSync(new URL("../src/barra/BandejaProyectos.tsx", import.meta.url), "utf8");
-  const css = readFileSync(new URL("../src/barra/bandeja-proyectos.css", import.meta.url), "utf8");
-  assert.match(tsx, /aria-pressed/);
-  assert.match(tsx, /aria-label/);
-  assert.match(tsx, /ArrowRight/);
-  assert.match(tsx, /tabIndex=\{/);
-  assert.match(css, /prefers-reduced-motion/);
-  for (const [, prop] of css.matchAll(/transition:\s*([^;]+);/g)) assert.doesNotMatch(prop, /\b(width|height|top|left|margin|padding|all)\b/, `transición no permitida: ${prop}`);
-});
-
 test("el orden puesto a mano manda en la bandeja: lo listado primero y en su orden, el home primero, el resto como siempre", () => {
   const cs = [carpeta("atlas", [rama(lider("a"))]), carpeta("boreal", [rama(lider("b", { espera: ESPERA }))]), carpeta("cobre", [rama(lider("c"))]), carpeta("general", [rama(lider("g"))])];
   const sin = fichasBandeja({ carpetas: cs }, ctx).map((f) => f.proyecto);
@@ -130,61 +96,3 @@ test("el orden puesto a mano manda en la bandeja: lo listado primero y en su ord
 const caja = (i: number, fila = 0) => ({ left: i * 44, right: i * 44 + 36, top: fila * 44, bottom: fila * 44 + 36 });
 const fila0 = [0, 1, 2, 3].map((i) => caja(i));
 
-test("hueco: entre qué dos fichas cae el punto, también en la segunda fila y fuera de la bandeja", () => {
-  assert.equal(huecoEntre(fila0, -10, 18), 0, "antes de la primera");
-  assert.equal(huecoEntre(fila0, 40, 18), 1, "entre la primera y la segunda");
-  assert.equal(huecoEntre(fila0, 100, 18), 2, "antes del centro de la tercera: cae delante de ella");
-  assert.equal(huecoEntre(fila0, 110, 18), 3, "pasado su centro: cae detrás de ella");
-  assert.equal(huecoEntre(fila0, 400, 18), 4, "después de la última");
-  const dos = [...fila0, caja(0, 1)];
-  assert.equal(huecoEntre(dos, 10, 60), 4, "la fila de abajo, antes de su ficha");
-  assert.equal(huecoEntre(dos, 30, 60), 5, "la fila de abajo, después de su ficha");
-  assert.equal(huecoEntre(dos, 100, 300), 5, "muy por debajo: la fila más cercana");
-  assert.equal(huecoEntre([], 5, 5), 0);
-});
-
-test("soltar una ficha: al lado de qué proyecto y si antes; donde ya está, nada; el home no se mueve ni es vecino", () => {
-  const ids = ["general", "a", "b", "c"];
-  const fijos = new Set(["general"]);
-  assert.deepEqual(ordenAlSoltar(ids, "c", 2, fijos), { junto: "b", antes: true }, "c entre a y b: antes de b");
-  assert.deepEqual(ordenAlSoltar(ids, "a", 4, fijos), { junto: "c", antes: false }, "a al final: después de c");
-  assert.deepEqual(ordenAlSoltar(ids, "c", 0, fijos), { junto: "a", antes: true }, "antes del home: antes de la primera que se mueve");
-  assert.equal(ordenAlSoltar(ids, "b", 2, fijos), null, "justo antes de sí misma");
-  assert.equal(ordenAlSoltar(ids, "b", 3, fijos), null, "justo después de sí misma");
-  assert.equal(ordenAlSoltar(ids, "general", 3, fijos), null, "el home no se arrastra");
-  assert.equal(ordenAlSoltar(["general", "a"], "a", 0, fijos), null, "con una sola que se mueve no hay a dónde");
-});
-
-test("soltar un chat: el proyecto de la ficha bajo el puntero; sobre el propio o afuera, nada", () => {
-  const fichas = [
-    { proyecto: "atlas", caja: caja(0) },
-    { proyecto: "boreal", caja: caja(1) },
-  ];
-  assert.equal(fichaBajo(fichas, 60, 10), "boreal");
-  assert.equal(fichaBajo(fichas, 40, 10), null, "entre dos fichas");
-  assert.equal(fichaBajo(fichas, 10, 200), null, "afuera");
-  assert.equal(destinoDeChat("boreal", "atlas"), "boreal");
-  assert.equal(destinoDeChat("atlas", "atlas"), null, "su propio proyecto no hace nada");
-  assert.equal(destinoDeChat(null, "atlas"), null);
-});
-
-test("la bandeja se arrastra con el mismo gesto que la lista y sin romper el clic ni el teclado", () => {
-  const armer = readFileSync(new URL("../src/barra/arrastre-bandeja.ts", import.meta.url), "utf8");
-  const tsx = readFileSync(new URL("../src/barra/BandejaProyectos.tsx", import.meta.url), "utf8");
-  assert.match(armer, /pointerType === "touch"/, "con el dedo, arrastrar es scrollear");
-  assert.match(armer, /UMBRAL/, "un clic sin mover sigue siendo un clic");
-  assert.match(armer, /Escape/);
-  assert.match(armer, /data-fijo/, "el home no se arrastra");
-  assert.match(tsx, /data-ficha=/);
-  assert.match(tsx, /bandejaProyectos\.moverA/, "el globo dice qué pasa al soltar, con palabras");
-});
-
-test("el monograma usa la tinta y el fondo del tema y en el celular la bandeja no se dibuja", () => {
-  const css = readFileSync(new URL("../src/barra/bandeja-proyectos.css", import.meta.url), "utf8");
-  const barra = readFileSync(new URL("../src/barra/Barra.tsx", import.meta.url), "utf8");
-  const logo = css.match(/\.bp-logo\s*\{[^}]*\}/)?.[0] ?? "";
-  assert.match(logo, /color:\s*var\(--texto-2\)/);
-  assert.match(logo, /background:\s*var\(--control-relleno\)/);
-  assert.doesNotMatch(css.match(/\.bandeja-proy\s*\{[^}]*\}/)?.[0] ?? "", /overflow-y|max-height/, "los proyectos se desplazan con los chats");
-  assert.match(barra, /\{angosto \? null : \(\s*<BandejaProyectos/, "en el celular los logos ya están en el riel: la bandeja de la lista no se repite");
-});
