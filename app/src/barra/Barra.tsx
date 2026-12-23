@@ -1788,7 +1788,8 @@ export function Barra() {
 
   useEffect(() => {
     // En captura el mouse real no cuenta: el estado es el forzado.
-    if (!MODO.captura) armarTips();
+    // En `calientes` interactiva también: ahí los mide `scripts/prueba-renglones.mjs`.
+    if (!MODO.captura || (MODO.captura === "calientes" && MODO.interactivo)) armarTips();
     control.actual = {
       grupos: () => ultimo.current.grupos.map((g) => g.proyecto),
       cerrables: () => {

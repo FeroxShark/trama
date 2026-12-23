@@ -142,6 +142,10 @@
   background: none;
   box-shadow: none;
 }
+/* Sin el nombre del proyecto al lado, el modelo usa todo su lugar. */
+.gl-sueltos .cal-proy-modelo .marca-modelo {
+  max-width: 100%;
+}
 .gl-sueltos .cal-proy {
   display: none;
 }

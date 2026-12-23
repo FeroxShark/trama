@@ -236,9 +236,17 @@ try {
         requestAnimationFrame(paso);
       });
       const s = (performance.now() - t0) / 1000;
-      return { rafs_s: +(rafs / s).toFixed(1), canto_fps: +(cc / s).toFixed(1), gira_fps: +(cg / s).toFixed(1) };
+      return { canto: !!canto, rafs_s: +(rafs / s).toFixed(1), canto_fps: +(cc / s).toFixed(1), gira_fps: +(cg / s).toFixed(1) };
     });
-  for (const modo of ["sin foco", "con foco"]) {
+  // La lista por carpetas no lleva la luz del canto: ésa vive en la vista de un solo proyecto, que se mide después con los mismos techos.
+  for (const [vista, modo] of [["carpetas", "sin foco"], ["carpetas", "con foco"], ["un proyecto", "sin foco"], ["un proyecto", "con foco"]]) {
+    if (vista === "un proyecto" && modo === "sin foco") {
+      await en(() => document.querySelector('.cal-isla[data-estado="corre"]').closest(".gl-proy").querySelector(".gl-cab").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 60, clientY: 200 })));
+      await hasta(() => { const b = document.querySelector('[role="menu"] [data-accion="filtrar"]'); b?.click(); return !!b; }, 3);
+      ok(await hasta(() => !document.querySelector(".gl-proy") && !!document.querySelector(".cal-isla.recorre-canto"), 3), "con un solo proyecto, la tarjeta que corre lleva la luz del canto");
+      await espera(1500);
+    }
+    console.log(`     vista: ${vista}`);
     // Una ventana offscreen no tiene el foco; con el foco emulado de DevTools, `document.hasFocus()` da true.
     await cdp("Emulation.setFocusEmulationEnabled", { enabled: modo === "con foco" });
     await espera(300);
@@ -268,7 +276,7 @@ try {
     ok(r.script_ms_s <= t.script, `${modo}: ${r.script_ms_s} ms de script por segundo (techo ${t.script})`);
     ok(r.layout_s <= t.layout, `${modo}: ${r.layout_s} layouts/s (techo ${t.layout}; SVG <path> daba 60)`);
     ok(r.estilo_s <= t.estilo, `${modo}: ${r.estilo_s} recalcs de estilo/s (techo ${t.estilo})`);
-    ok(fps.canto_fps >= pisoFps && fps.canto_fps <= t.fpsMax, `${modo}: luz del canto a ${fps.canto_fps} fps (rango ${pisoFps}-${t.fpsMax}, rAF ${fps.rafs_s})`);
+    if (fps.canto) ok(fps.canto_fps >= pisoFps && fps.canto_fps <= t.fpsMax, `${modo}: luz del canto a ${fps.canto_fps} fps (rango ${pisoFps}-${t.fpsMax}, rAF ${fps.rafs_s})`);
     ok(fps.gira_fps >= pisoFps && fps.gira_fps <= t.fpsMax, `${modo}: spinner a ${fps.gira_fps} fps (rango ${pisoFps}-${t.fpsMax}, rAF ${fps.rafs_s})`);
   }
   const reloj = await en(() => document.querySelector(".tv .tv-tiempo")?.textContent ?? "");
