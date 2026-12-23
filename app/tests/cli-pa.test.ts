@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { testPosix } from "./plataforma.ts";
 import { deps as depsNativas } from "../electron/cli/pa.ts";
 import { AYUDA } from "../electron/cli/pa/ayuda.ts";
-import { CIERRE_TAREA, CONTRATO, CONTRATO_AGY, CONTRATO_CODEX, FRASE_COMPACTA, FRASE_GUARDIA, FRASE_PRUEBAS, LINEAS_OPCIONALES, SIN_JEFE, conJefe } from "../electron/cli/pa/contrato.ts";
+import { CIERRE_TAREA, CONTRATO, CONTRATO_AGY, CONTRATO_CODEX, FRASE_CAMBIO, FRASE_COMPACTA, FRASE_GUARDIA, FRASE_PRUEBAS, LINEAS_OPCIONALES, SIN_JEFE, conJefe } from "../electron/cli/pa/contrato.ts";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
 import { cmdHilos } from "../electron/cli/pa/hilos.ts";
 import type { Env, Io } from "../electron/cli/pa/entorno.ts";
@@ -189,7 +189,10 @@ testPosix("el contrato y sus variantes coinciden con el bash salvo los cambios d
       .replace(`\n${LINEAS_OPCIONALES}`, "")
       .replace(/\n(?:Qué merece DECISION|Tablero \(DECISION)[\s\S]*?(?=\nThink and talk)/, "\n<TABLERO>");
   assert.equal(normal(CONTRATO), normal(contrato!));
-  assert.ok(CONTRATO.length <= contrato!.length, `el contrato TS (${CONTRATO.length}) no debe alargar el anterior (${contrato!.length})`);
+  // El renglón CAMBIO (registro de cambios) es lo único que se le sumó de largo, con su propio tope.
+  assert.ok(FRASE_CAMBIO.length <= 200, `FRASE_CAMBIO: ${FRASE_CAMBIO.length}`);
+  const sinCambio = CONTRATO.length - FRASE_CAMBIO.length - 1;
+  assert.ok(sinCambio <= contrato!.length, `el contrato TS (${sinCambio}) no debe alargar el anterior (${contrato!.length})`);
   assert.equal(CIERRE_TAREA.replace("y en SIGUE decí", "y en DECISION decí"), cierre);
   assert.equal(SIN_JEFE.split("\n")[0], sinJefe!.split("\n")[0]);
   assert.equal(normal(CONTRATO_AGY), normal(agy!));
