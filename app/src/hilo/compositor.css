@@ -405,6 +405,14 @@ body .menu.cm-pop {
 .cm-sec:last-child {
   padding-bottom: 0;
 }
+/* El esfuerzo va debajo de los modelos: el último renglón ya trae su aire. */
+.cm-esfuerzo > .cm-dos:last-child {
+  padding-bottom: 0;
+}
+.cm-esfuerzo h3 .cm-que {
+  padding: 0;
+  text-align: right;
+}
 .cm-sec h3 {
   display: flex;
   justify-content: space-between;

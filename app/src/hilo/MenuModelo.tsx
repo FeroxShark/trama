@@ -220,67 +220,6 @@ export function MenuModelo(p: Props) {
           </Tooltip>
         ) : null}
       </div>
-      {ids.length ? (
-        <>
-          <div
-            className="cm-perilla"
-            role="slider"
-            tabIndex={0}
-            aria-label={t("comun.esfuerzo")}
-            aria-valuemin={0}
-            aria-valuemax={ids.length - 1}
-            aria-valuenow={i}
-            aria-valuetext={visto}
-            style={{ "--p": parte(i) } as React.CSSProperties}
-            onKeyDown={teclaPerilla}
-            onPointerDown={(e) => {
-              if (e.button !== 0) return;
-              e.currentTarget.setPointerCapture(e.pointerId);
-              setArrastre(bajoDedo(e));
-            }}
-            onPointerMove={(e) => arrastre !== null && setArrastre(bajoDedo(e))}
-            onPointerUp={(e) => {
-              if (arrastre === null) return;
-              poner(bajoDedo(e));
-              setArrastre(null);
-            }}
-            onPointerCancel={() => setArrastre(null)}
-          >
-            <span className="cm-lleno" data-ultra={p.ultracode ? "" : undefined} />
-            {ids.map((x, k) => (
-              <i key={x} style={{ "--k": parte(k) } as React.CSSProperties} />
-            ))}
-            <span className="cm-bola" />
-          </div>
-          <div className="cm-niveles" aria-hidden="true">
-            {ids.map((x, k) => (
-              <button key={x} type="button" tabIndex={-1} data-nivel-esf={x} data-si={x === visto ? "" : undefined} style={{ "--k": parte(k) } as React.CSSProperties} onClick={() => poner(x)}>
-                {x}
-              </button>
-            ))}
-          </div>
-          <p className="cm-que">{niveles[i]?.desc}</p>
-        </>
-      ) : null}
-      {p.alUltracode || p.alFast ? (
-        <div className="cm-dos">
-          {(["ultracode", "fast"] as const).map((x) =>
-            (x === "ultracode" ? p.alUltracode : p.alFast) ? (
-              <Tooltip key={x} texto={t(x === "ultracode" ? "esfuerzo.ultracodeTip" : "esfuerzo.fastTip")}>
-                <button type="button" className="cm-tog" data-tipo={x} aria-pressed={p[x]} aria-busy={ocupado || undefined} onClick={() => void extra(x)}>
-                  {p[x] ? <Check size={16} strokeWidth={2.2} aria-hidden="true" /> : x === "ultracode" ? <Workflow size={16} strokeWidth={1.9} aria-hidden="true" /> : <Zap size={16} strokeWidth={1.9} aria-hidden="true" />}
-                  {t(x === "ultracode" ? "esfuerzo.ultracode" : "esfuerzo.fast")}
-                </button>
-              </Tooltip>
-            ) : null,
-          )}
-        </div>
-      ) : null}
-      {aviso ? (
-        <p className="esf-aviso" role="status">
-          {aviso}
-        </p>
-      ) : null}
       <div className="cm-sec" role="group" aria-labelledby="cm-usos">
         <h3 id="cm-usos">{t("cm.masUsados")}</h3>
         {usadas.map((c, k) => {
@@ -307,6 +246,76 @@ export function MenuModelo(p: Props) {
           <ChevronRight size={15} strokeWidth={2} aria-hidden="true" />
         </button>
       </div>
+      {ids.length || p.alUltracode || p.alFast || aviso ? (
+        <div className="cm-sec cm-esfuerzo">
+          {ids.length ? (
+            <h3>
+              {t("comun.esfuerzo")}
+              <span className="cm-que">{niveles[i]?.desc}</span>
+            </h3>
+          ) : null}
+          {ids.length ? (
+            <>
+              <div
+                className="cm-perilla"
+                role="slider"
+                tabIndex={0}
+                aria-label={t("comun.esfuerzo")}
+                aria-valuemin={0}
+                aria-valuemax={ids.length - 1}
+                aria-valuenow={i}
+                aria-valuetext={visto}
+                style={{ "--p": parte(i) } as React.CSSProperties}
+                onKeyDown={teclaPerilla}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  setArrastre(bajoDedo(e));
+                }}
+                onPointerMove={(e) => arrastre !== null && setArrastre(bajoDedo(e))}
+                onPointerUp={(e) => {
+                  if (arrastre === null) return;
+                  poner(bajoDedo(e));
+                  setArrastre(null);
+                }}
+                onPointerCancel={() => setArrastre(null)}
+              >
+                <span className="cm-lleno" data-ultra={p.ultracode ? "" : undefined} />
+                {ids.map((x, k) => (
+                  <i key={x} style={{ "--k": parte(k) } as React.CSSProperties} />
+                ))}
+                <span className="cm-bola" />
+              </div>
+              <div className="cm-niveles" aria-hidden="true">
+                {ids.map((x, k) => (
+                  <button key={x} type="button" tabIndex={-1} data-nivel-esf={x} data-si={x === visto ? "" : undefined} style={{ "--k": parte(k) } as React.CSSProperties} onClick={() => poner(x)}>
+                    {x}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+          {p.alUltracode || p.alFast ? (
+            <div className="cm-dos">
+              {(["ultracode", "fast"] as const).map((x) =>
+                (x === "ultracode" ? p.alUltracode : p.alFast) ? (
+                  <Tooltip key={x} texto={t(x === "ultracode" ? "esfuerzo.ultracodeTip" : "esfuerzo.fastTip")}>
+                    <button type="button" className="cm-tog" data-tipo={x} aria-pressed={p[x]} aria-busy={ocupado || undefined} onClick={() => void extra(x)}>
+                      {p[x] ? <Check size={16} strokeWidth={2.2} aria-hidden="true" /> : x === "ultracode" ? <Workflow size={16} strokeWidth={1.9} aria-hidden="true" /> : <Zap size={16} strokeWidth={1.9} aria-hidden="true" />}
+                      {t(x === "ultracode" ? "esfuerzo.ultracode" : "esfuerzo.fast")}
+                    </button>
+                  </Tooltip>
+                ) : null,
+              )}
+            </div>
+          ) : null}
+          {aviso ? (
+            <p className="esf-aviso" role="status">
+              {aviso}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <div className="cm-sec">
         <h3 id="cm-permisos">
           {t("cm.permisos")}
