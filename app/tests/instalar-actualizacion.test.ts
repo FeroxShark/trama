@@ -461,6 +461,7 @@ test("el candado no lo hereda lo que queda vivo, y se suelta solo si al instalad
   const pid = Number(readFileSync(vivo, "utf8"));
   try {
     process.kill(pid, 0); // sigue vivo
+    assert.match(readFileSync(c.candado, "utf8"), /^la instalación desde /);
     assert.equal(await libre(), 0);
   } finally {
     process.kill(pid, "SIGKILL");
