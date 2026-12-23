@@ -72,9 +72,7 @@ function cerrarMenuAlVolver() {
 export function useAtras(abierto: boolean, volver: () => void, capa?: string) {
   useEffect(() => {
     if (!abierto) return;
-    // Lo que se abre desde la hoja de la lista usa la entrada de la hoja, que se fue en el mismo toque: el atrás no queda con un paso de más.
-    if (history.state?.tramaCapa === CAPA_HOJA) history.replaceState({ trama: MARCA }, "");
-    else if (history.state?.trama !== MARCA) history.pushState({ trama: MARCA }, "");
+    if (history.state?.trama !== MARCA) history.pushState({ trama: MARCA }, "");
     // Los detalles de un panel tienen una entrada propia encima de la del panel.
     if (capa && history.state?.tramaCapa !== capa) history.pushState({ ...history.state, tramaCapa: capa }, "");
     // Si después del atrás seguimos en la entrada propia, el atrás era de algo abierto encima (el visor): no se vuelve.
@@ -94,7 +92,6 @@ export function useAtras(abierto: boolean, volver: () => void, capa?: string) {
   }, [volver, capa]);
 }
 
-const CAPA_HOJA = "hoja-lista";
 let gastando: ReturnType<typeof setTimeout> | null = null;
 /** Se pidió gastar una entrada y el navegador todavía no avisó: poner otra ahora se cruzaría con ese paso atrás. */
 let yendo = false;
@@ -114,7 +111,7 @@ function gastar(capa: string) {
  * Algo que se abre encima de lo que se mira en el celular (una hoja, Misión): lleva su propia entrada en el historial, así el atrás lo cierra
  * a él y no se va de Trama ni del chat. Al cerrarlo de otra forma la entrada se gasta; si en el acto se abrió otra capa o un chat, la usan ellos.
  */
-export function useAtrasHoja(abierta: boolean, cerrar: () => void, capa = CAPA_HOJA) {
+export function useAtrasHoja(abierta: boolean, cerrar: () => void, capa: string) {
   const ref = useRef(cerrar);
   ref.current = cerrar;
   useEffect(() => {

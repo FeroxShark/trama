@@ -20,7 +20,7 @@ import { quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calie
 import { EtiquetaMaquina } from "./Maquina";
 import { MarcaProyecto } from "./MarcaProyecto";
 import { resumenWorkers } from "./lista-logica";
-import { ayudaWorker, DetalleWorker } from "./DetalleWorker";
+import { ayudaWorker, DetalleWorker, MotivoCola } from "./DetalleWorker";
 import { Reloj, tipoDe } from "./piezas";
 import { armarTips } from "./tooltip";
 import { latir } from "./latido";
@@ -330,6 +330,7 @@ const Worker = memo(function Worker({ it, proyecto, abierto, cursor, alAbrir, ac
           </>
         ) : null} />
       </button>
+      <MotivoCola h={h} estado={it.estado} />
       {acciones?.(it)}
     </li>
   );

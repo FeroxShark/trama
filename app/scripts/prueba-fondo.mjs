@@ -116,7 +116,7 @@ async function abrir(estado, extra = {}, navegador = null) {
         if (fondo) localStorage.setItem("trama.fondo", fondo);
         else localStorage.removeItem("trama.fondo");
         return `${location.origin === "null" ? "file://" : location.origin}${location.pathname}?${q}`;
-      }, tema, fondo ? JSON.stringify({ id: fondo, paso }) : null);
+      }, tema, fondo ? JSON.stringify({ id: fondo, paso, v: 2 }) : null);
       // La app no deja navegar desde la página: se pide de afuera.
       await cdp("Page.navigate", { url });
       if (!(await hasta(() => !window.__porRecargar && document.readyState === "complete" && !!document.querySelector(".app .hilo")))) {
@@ -468,7 +468,7 @@ async function arranque() {
     await a.en(() => document.querySelector('[data-fondo-id="marea"]').click());
     await a.en(() => [...document.querySelectorAll(".fondo-pie .pn-seg button")].at(-1).click());
     const v = await a.en(() => [document.documentElement.dataset.fondo, document.documentElement.dataset.fondoPaso, localStorage.getItem("trama.fondo")]);
-    ok(v[0] === "marea" && v[1] === "mucha" && v[2] === '{"id":"marea","paso":"mucha"}', `elegir otro fondo y «Mucha» se ve al toque y queda guardado (${v.join(" ")})`);
+    ok(v[0] === "marea" && v[1] === "mucha" && v[2] === '{"id":"marea","paso":"mucha","v":2}', `elegir otro fondo y «Mucha» se ve al toque y queda guardado (${v.join(" ")})`);
     await a.cdp("Emulation.setDeviceMetricsOverride", { width: 1000, height: ALTO, deviceScaleFactor: 2, mobile: true });
     ok(await a.hasta(() => !document.getElementById("fondo-app") && !document.documentElement.dataset.fondo), "la vista ancha no lleva fondo");
     await a.cdp("Emulation.setDeviceMetricsOverride", { width: ANCHO, height: ALTO, deviceScaleFactor: 2, mobile: true });

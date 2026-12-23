@@ -102,10 +102,10 @@
         if (!/\bElectron\//.test(navigator.userAgent) && matchMedia("(max-width: 35rem)").matches) {
           var f = null;
           try { f = JSON.parse(localStorage.getItem("trama.fondo")); } catch (e) {}
-          if (f && ["aurora", "horizonte", "marea", "crepusculo", "brasa", "bosque", "foto"].indexOf(f.id) >= 0) {
+          if (f && f.v === 2 && ["poca", "media", "mucha"].indexOf(f.paso) >= 0 && ["aurora", "horizonte", "marea", "crepusculo", "brasa", "bosque", "foto"].indexOf(f.id) >= 0) {
             var luz = t === "claro" || (t === "mio" && st.colorScheme === "light") ? "claro" : "oscuro";
             root.setAttribute("data-fondo", f.id);
-            root.setAttribute("data-fondo-paso", ["poca", "media", "mucha"].indexOf(f.paso) >= 0 ? f.paso : "media");
+            root.setAttribute("data-fondo-paso", f.paso);
             root.setAttribute("data-fondo-luz", luz);
             root.setAttribute("data-vidrio", "si");
             var capa = document.createElement("div");

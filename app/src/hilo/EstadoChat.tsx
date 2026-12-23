@@ -101,13 +101,14 @@ export const EstadoChat = memo(function EstadoChat(p: Props) {
     setVuelta(null);
   }, [vuelta, volvioDeDormir, leido, contar, abierta, l.id]);
 
-  // En el celular, lo mismo adentro de la hoja (EstadoCelular.tsx).
+  // En el celular la tira es la misma y la tarjeta sube en la hoja (EstadoCelular.tsx).
   if (angosto) {
     const otra = abierta?.dormir ? <FormDormir l={l} alAvisar={p.alAvisar} /> : abierta?.noche && estado && abierta.ausente !== null ? <Noche {...p} estado={estado} cargando={!leido} desde={abierta.ausente} /> : null;
     return (
       <>
         <TiraAusente l={l} />
-        <EstadoCelular l={l} corridas={corridas} abierta={abierta} estado={estado} cargando={!leido} falla={falla} ocupado={p.ocupado} alAbrirHilo={p.alAbrirHilo} otra={otra} />
+        <EstadoCelular l={l} corridas={corridas} abierta={abierta} estado={estado} cargando={!leido} falla={falla} alAbrirHilo={p.alAbrirHilo} otra={otra} />
+        <Tira {...p} abierta={!!abierta} />
       </>
     );
   }
@@ -124,7 +125,7 @@ export const EstadoChat = memo(function EstadoChat(p: Props) {
 
 // --- La tira --------------------------------------------------------------------------------------------------------------------
 
-function Tira({ l, corridas, ocupado }: Props) {
+function Tira({ l, corridas, ocupado, abierta = false }: Props & { /** En el celular la tira sigue debajo de la hoja. */ abierta?: boolean }) {
   const tanda = useMemo(() => tandaDeWorkers(corridas, Math.floor(Date.now() / 1000)), [corridas]);
   if (!tanda.esperando) return null;
   // Respondiendo, el chat ya muestra qué hace: de los workers queda sólo el renglón de arriba.
@@ -132,7 +133,7 @@ function Tira({ l, corridas, ocupado }: Props) {
   const fallaron = tanda.fallaron ? t(tanda.fallaron === 1 ? "estadoChat.fallo1" : "estadoChat.falloN", { n: tanda.fallaron }) : "";
   const terminaron = tanda.terminaron ? t(tanda.terminaron === 1 ? "estadoChat.termino1" : "estadoChat.terminoN", { n: tanda.terminaron }) : "";
   return (
-    <button type="button" className="ech-tira" data-guia="estado-chat" aria-expanded={false} aria-label={[cuantos(tanda.esperando), fallaron, terminaron, t("estadoChat.ver")].filter(Boolean).join(". ")} onClick={() => abrirEstado(l.id)}>
+    <button type="button" className="ech-tira" data-guia="estado-chat" aria-expanded={abierta} aria-label={[cuantos(tanda.esperando), fallaron, terminaron, t("estadoChat.ver")].filter(Boolean).join(". ")} onClick={() => abrirEstado(l.id)}>
       <span className="ech-tira-cab">
         <Girando className="ech-i" size={14} strokeWidth={2.2} activo={tanda.filas.some((f) => f.estado === "corre")} />
         <b>{cuantos(tanda.esperando)}</b>

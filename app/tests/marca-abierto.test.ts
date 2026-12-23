@@ -23,7 +23,7 @@ test("el fondo del abierto es el mismo en las tres listas y en el celular", () =
   pinta("barra/calientes-islas.css", '.cal-isla:has(> .cal-abrir[aria-current="true"]),');
   pinta("barra/lista-plana.css", ".lp-chat.isla-elegida,");
   pinta("barra/riel-estilos.css", ".lista .fila:is(.lider, .wbtn)[data-activa],");
-  pinta("barra/celular-lista.css", '.lc-abrir[aria-current="true"]');
+  pinta("barra/celular-lista.css", ".isla-elegida::after");
 });
 
 test("«te necesita» y «falló» no le tapan el fondo al abierto", () => {

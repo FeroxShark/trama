@@ -158,8 +158,16 @@ html[data-fondo][data-vidrio][data-tema] {
 }
 @media (max-width: 35rem) {
   /* La cabecera y el pie no tapan nada que se desplace (cada uno tiene su fila): les alcanza el tinte del panel y su línea. */
-  :root[data-fondo] .app .hilo > .migas {
+  :root[data-fondo] .app .hilo > .migas,
+  :root[data-fondo] .riel-nav-celular {
     background: transparent;
+  }
+  :root[data-fondo] .riel-nav-celular::before {
+    content: none;
+  }
+  /* La selección del riel necesita un piso estable aun sobre el tramo más luminoso de una foto. */
+  :root[data-fondo] .riel[data-celular] :is(.riel-todos, .riel-r)[aria-pressed="true"] {
+    background-color: color-mix(in srgb, var(--acento) 22%, var(--vidrio));
   }
   :root[data-fondo] .fondo-pie .pn-seg {
     background: var(--vidrio);

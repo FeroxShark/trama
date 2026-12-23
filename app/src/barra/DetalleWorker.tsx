@@ -1,7 +1,8 @@
 // En la lista y en Misión se lee la misma corrida. El reloj compartido sólo despierta para los que arrancaron.
-import { useMemo, type ReactNode } from "react";
-import { Layers } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { ChevronDown, Layers } from "lucide-react";
 import { tituloTarea } from "../../electron/titulo-tarea";
+import { useAngosto } from "../angosto";
 import type { Estado, Hilo } from "../datos/contrato";
 import { useCompactando } from "../hilo/compactando";
 import { t } from "../i18n";
@@ -10,6 +11,7 @@ import { Girando } from "../ui/Girando";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { marcaModelo } from "../ui/marca-modelo";
 import { EtiquetaMaquina } from "./Maquina";
+import { colaCorta, colaDetalle } from "./cola-motivo";
 import { Glifo, glifoDe } from "./Glifo";
 import { cierre, Punto, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
 import "./detalle-worker.css";
@@ -58,6 +60,7 @@ export function ayudaWorker(h: Hilo, estado: Estado) {
 
 /** En Calientes, un worker sin líder usa el segundo renglón para sus propios datos de proyecto, modelo y caché. */
 export function DetalleWorker({ h, estado, datosSuelto }: { h: Hilo; estado: Estado; datosSuelto?: ReactNode }) {
+  const angosto = useAngosto();
   const marca = tipoDe(h, estado);
   const tipo = marca?.tipo;
   const cola = tipo === "cola";
@@ -83,7 +86,27 @@ export function DetalleWorker({ h, estado, datosSuelto }: { h: Hilo; estado: Est
         {datosSuelto ?? <>{aviso}<MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} />{h.maquina && h.jefe_maquina ? <EtiquetaMaquina maquina={h.maquina} /> : null}</>}
       </span>
       {reloj ? <Reloj className="dw-tiempo" pintor={reloj} /> : !cola && h.duracion_s != null ? <span className="dw-tiempo">{duracionFina(h.duracion_s)}</span> : null}
-      {cola && h.cola_motivo ? <span className="dw-motivo">{h.cola_motivo}</span> : null}
+      {cola && h.cola_motivo && !angosto ? <span className="dw-motivo">{h.cola_motivo}</span> : null}
     </span>
+  );
+}
+
+/**
+ * En el celular, por qué espera un worker en cola: la frase corta a la derecha, donde los demás tienen el tiempo, y el detalle debajo al tocarla.
+ * Es hermano del botón de la fila (que abre el worker), no va adentro.
+ */
+export function MotivoCola({ h, estado }: { h: Hilo; estado: Estado }) {
+  const angosto = useAngosto();
+  const [abierto, setAbierto] = useState(false);
+  if (!angosto || !h.cola_motivo || tipoDe(h, estado)?.tipo !== "cola") return null;
+  const corta = colaCorta(h.cola_motivo);
+  return (
+    <>
+      <button type="button" className="dw-cola" aria-expanded={abierto} aria-label={t("cola.porque", { corta, nombre: tituloDe(h) })} onClick={() => setAbierto((v) => !v)}>
+        {corta}
+        <ChevronDown size={14} strokeWidth={2} aria-hidden="true" />
+      </button>
+      {abierto ? <p className="dw-porque">{colaDetalle(h.cola_motivo)}</p> : null}
+    </>
   );
 }

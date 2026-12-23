@@ -330,6 +330,16 @@
    en 12; lo que mide 24 o menos sigue siendo una cápsula. */
 @media (max-width: 35rem) {
   :root {
+    /* Tres capas sólidas: el fondo, la tarjeta y lo que va adentro de la tarjeta (los workers). Salen del tema de la persona. Sin transparencias
+       ni desenfoque: con un fondo elegido y su transparencia (src/fondo-celular.css) mandan los tintes de ahí. */
+    --cel-fondo: var(--fondo);
+    --cel-tarjeta: color-mix(in srgb, var(--vidrio) 95%, var(--texto));
+    --cel-dentro: color-mix(in srgb, var(--vidrio) 88%, var(--texto));
+    --isla-relleno: var(--cel-tarjeta);
+    --popover-fondo: var(--vidrio-opaco);
+    --popover-fondo-tit: var(--vidrio-opaco);
+    --popover-tip-fondo: var(--vidrio-opaco);
+    --popover-desenfoque: none;
     --r-md: 0.75rem;
     --r-lg: 1rem;
     --r-xl: 1.25rem;

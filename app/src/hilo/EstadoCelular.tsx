@@ -1,7 +1,6 @@
-// «Cómo va» en el celular: la píldora de arriba de la caja y la hoja con lo que te toca, lo que corre (con Parar) y lo hecho. Los datos son los
+// «Cómo va» en el celular: la hoja con lo que te toca, lo que corre (con Parar) y lo hecho. Los datos son los
 // de siempre: los arma EstadoChat.tsx y acá sólo cambia el orden y la forma (HojaCelular.tsx).
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Check } from "lucide-react";
 import { useRemoto } from "../barra/Fila";
 import { Reloj } from "../barra/piezas";
 import type { Hilo, Lider } from "../datos/contrato";
@@ -13,10 +12,10 @@ import { estaEnMarcha } from "../paneles/mision-logica";
 import { mensaje } from "../puente";
 import { pintorHace } from "../tiempo";
 import { Girando } from "../ui/Girando";
-import { abrirEstado, cerrarEstado, type Abierta } from "./estado-chat-abierto";
+import { cerrarEstado, type Abierta } from "./estado-chat-abierto";
 import type { EstadoChat, FilaWorker } from "./estado-chat-logica";
 import { EstadoTexto, FilaHecho, FilaTuya, ICONO, nombreDe, Numero, Parte } from "./EstadoChat";
-import { HojaCelular, Pildora } from "./HojaCelular";
+import { HojaCelular } from "./HojaCelular";
 
 type Props = {
   l: Lider;
@@ -25,7 +24,6 @@ type Props = {
   estado: EstadoChat | null;
   cargando: boolean;
   falla: boolean;
-  ocupado: boolean;
   alAbrirHilo?: (id: string) => void;
   /** «Me voy a dormir» o lo que pasó mientras no estabas, si es lo que se abrió. */
   otra: ReactNode;
@@ -33,14 +31,12 @@ type Props = {
 
 export function EstadoCelular(p: Props) {
   useIdioma();
-  const { l, corridas, abierta, estado } = p;
-  const corren = corridas.filter(estaEnMarcha).length;
+  const { l, abierta, estado } = p;
   const que = abierta?.dormir ? "dormir" : abierta?.noche ? "noche" : "estado";
   const nombre = t(que === "dormir" ? "dormir.titulo" : que === "noche" ? "dormir.mientras" : "estadoChat.titulo");
   const desde = que === "estado" ? (abierta?.ausente ?? null) : null;
   const fue = useMemo(() => (desde === null ? null : pintorHace(desde, () => `${t("estadoChat.teFuiste")} `)), [desde]);
   return (
-    <>
       <HojaCelular
         abierta={!!abierta && (!!p.otra || !!estado)}
         clave={que}
@@ -56,14 +52,6 @@ export function EstadoCelular(p: Props) {
       >
         {p.otra ?? (estado ? <Cuerpo {...p} estado={estado} /> : null)}
       </HojaCelular>
-      <Pildora
-        icono={corren ? <Girando className="hoja-pil-i" size={20} strokeWidth={2.4} /> : <Check className="hoja-pil-i" size={20} strokeWidth={2} aria-hidden="true" />}
-        titulo={t("estadoChat.titulo")}
-        detalle={corren ? t(corren === 1 ? "hoja.trabaja1" : "hoja.trabajaN", { n: corren }) : t(p.ocupado ? "estadoChat.soloLider" : "estadoChat.sinCorrer")}
-        abierta={!!abierta}
-        alAbrir={() => abrirEstado(l.id)}
-      />
-    </>
   );
 }
 

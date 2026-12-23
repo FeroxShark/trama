@@ -54,6 +54,8 @@ type Props = {
    * desplaza solo: la zona no recorta, para no cortar sus desplegables) y el resumen va en una fila. Angosto no lo usa: los monogramas.
    */
   contenido?: ReactNode;
+  /** En el celular, las fichas y el pie enmarcan la lista de ancho completo. */
+  celular?: boolean;
   /** Sólo en el marco: los controles del panel de Chats, en la cabecera. */
   controles?: ReactNode;
 };
@@ -62,10 +64,10 @@ type Props = {
 export const estiloProyecto = (proyecto: string): CSSProperties => ({ "--h": tonoRiel(proyecto) }) as CSSProperties;
 
 const ICONO: Record<Exclude<Resumen, "corriendo">, LucideIcon> = { necesita: Hand, integrar: GitMerge };
-export const CLAVE_RESUMEN = { necesita: "riel.res.necesita", corriendo: "riel.res.corriendo", integrar: "riel.res.integrar" } as const;
+const CLAVE_RESUMEN = { necesita: "riel.res.necesita", corriendo: "riel.res.corriendo", integrar: "riel.res.integrar" } as const;
 const CLAVE_GRUPO = { necesita: "riel.res.necesita", corriendo: "riel.res.corriendo", quieto: "riel.grupo.quieto" } as const;
 
-export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, modo, alModo, cuentas, ver, alVer, alTodos, avisos, cupos, pie, contenido, controles }: Props) {
+export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, modo, alModo, cuentas, ver, alVer, alTodos, avisos, cupos, pie, contenido, controles, celular }: Props) {
   useIdioma();
   const titulos = useTitulos();
   const iconos = useIconos();
@@ -179,7 +181,7 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
     </>
   );
   return (
-    <div className="riel" data-modo={modo} data-marco={marco ? "" : undefined}>
+    <div className="riel" data-celular={celular ? "" : undefined} data-modo={modo} data-marco={marco ? "" : undefined}>
       <div ref={arriba} className="riel-arriba" data-menu={menu.abierto ? "" : undefined}>
         <div className="riel-cab">
           <button
@@ -252,10 +254,14 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
           {contenido}
         </div>
       ) : (
-        proyectos
+        celular ? <div className="riel-tira-proyectos">{proyectos}</div> : proyectos
       )}
-      {cupos}
-      {pie}
+      {celular ? (
+        <>
+          <div className="riel-cont">{contenido}</div>
+          <div className="riel-nav-celular">{cupos}{pie}</div>
+        </>
+      ) : <>{cupos}{pie}</>}
     </div>
   );
 }

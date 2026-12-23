@@ -29,7 +29,7 @@ import { vivoDeMision } from "./mision-vivo";
 import { fuente } from "../datos/fuente";
 import { Visor } from "../hilo/Imagenes";
 import { urlDe } from "../hilo/adjuntos";
-import { DetalleWorker, globoWorker } from "../barra/DetalleWorker";
+import { DetalleWorker, globoWorker, MotivoCola } from "../barra/DetalleWorker";
 import { PanelContexto, ResumenContexto } from "./PanelContexto";
 import { Bloque, useTarjetas } from "./TarjetaMision";
 import { MarcaModelo } from "../ui/MarcaModelo";
@@ -744,6 +744,7 @@ function WorkerEnMarcha({ m, alAbrir }: { m: Marcha; alAbrir: () => void }) {
           <DetalleWorker h={h} estado={estado} />
         </button>
       </Tooltip>
+      <MotivoCola h={h} estado={estado} />
     </li>
   );
 }

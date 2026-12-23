@@ -4,8 +4,8 @@
 /** Los fondos incluidos (ilustraciones propias en public/fondos). Los mismos ids que el script de index.html. */
 export const FONDOS = ["aurora", "horizonte", "marea", "crepusculo", "brasa", "bosque"] as const;
 export const FONDO_FOTO = "foto";
-/** Cuánto deja ver el panel: los tintes están en src/fondo-celular.css. */
-export const PASOS = ["poca", "media", "mucha"] as const;
+/** Cuánto deja ver el panel: los tintes están en src/fondo-celular.css. `nada` es sólido, la vista de fábrica: el fondo queda elegido y no se pinta. */
+export const PASOS = ["nada", "poca", "media", "mucha"] as const;
 
 export type FondoIncluido = (typeof FONDOS)[number];
 export type FondoId = FondoIncluido | typeof FONDO_FOTO;
@@ -13,17 +13,25 @@ export type Paso = (typeof PASOS)[number];
 /** `id: null` es «Sin fondo»: la vista de fábrica. */
 export type Eleccion = { id: FondoId | null; paso: Paso };
 
-export const SIN_FONDO: Eleccion = { id: null, paso: "media" };
+export const SIN_FONDO: Eleccion = { id: null, paso: "nada" };
 export const CLAVE_FONDO = "trama.fondo";
+/** Desde el 2026-12-22 el celular es sólido de fábrica: lo guardado antes (sin versión) conserva su fondo, sin transparencia hasta que se la elija. */
+const VERSION_FONDO = 2;
+export const escribirEleccion = (e: Eleccion): string => JSON.stringify({ ...e, v: VERSION_FONDO });
+/** Elegir un fondo es querer verlo: si estaba sólido, pasa al paso más suave. */
+export const conCambio = (antes: Eleccion, cambio: Partial<Eleccion>): Eleccion => {
+  const e = { ...antes, ...cambio };
+  return cambio.id && !cambio.paso && e.paso === "nada" ? { ...e, paso: "poca" } : e;
+};
 
 /** Lo guardado en este dispositivo; lo que no se entiende es «Sin fondo». */
 export function leerEleccion(crudo: string | null | undefined): Eleccion {
   if (!crudo) return SIN_FONDO;
   try {
-    const x = JSON.parse(crudo) as { id?: unknown; paso?: unknown } | null;
+    const x = JSON.parse(crudo) as { id?: unknown; paso?: unknown; v?: unknown } | null;
     const id = ([...FONDOS, FONDO_FOTO] as FondoId[]).find((f) => f === x?.id);
     if (!id) return SIN_FONDO;
-    return { id, paso: PASOS.find((p) => p === x?.paso) ?? SIN_FONDO.paso };
+    return { id, paso: (x?.v === VERSION_FONDO && PASOS.find((p) => p === x.paso)) || SIN_FONDO.paso };
   } catch {
     return SIN_FONDO;
   }

@@ -3,14 +3,22 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { acotarLuz, FONDOS, FONDO_FOTO, leerEleccion, LUZ_MAX_OSCURO, LUZ_MIN_CLARO, luminancia, medidaFoto, PASOS, SIN_FONDO } from "../src/fondo-puro.ts";
+import { acotarLuz, FONDOS, FONDO_FOTO, leerEleccion, conCambio, escribirEleccion, LUZ_MAX_OSCURO, LUZ_MIN_CLARO, luminancia, medidaFoto, PASOS, SIN_FONDO } from "../src/fondo-puro.ts";
 
 const leer = (...r: string[]) => readFileSync(path.join(import.meta.dirname, "..", ...r), "utf8");
 
 test("lo guardado: lo válido vuelve igual y lo roto es «Sin fondo»", () => {
-  for (const id of [...FONDOS, FONDO_FOTO]) for (const paso of PASOS) assert.deepEqual(leerEleccion(JSON.stringify({ id, paso })), { id, paso });
+  for (const id of [...FONDOS, FONDO_FOTO]) for (const paso of PASOS) assert.deepEqual(leerEleccion(escribirEleccion({ id, paso })), { id, paso });
   for (const roto of [null, undefined, "", "{", "null", "3", "[]", '"aurora"', '{"id":"playa"}', '{"id":7,"paso":"media"}', '{"paso":"mucha"}']) assert.deepEqual(leerEleccion(roto), SIN_FONDO, String(roto));
-  assert.deepEqual(leerEleccion('{"id":"marea","paso":"toda"}'), { id: "marea", paso: "media" });
+  assert.deepEqual(leerEleccion('{"id":"marea","paso":"toda","v":2}'), { id: "marea", paso: "nada" });
+});
+
+test("el celular es sólido de fábrica: lo guardado antes conserva el fondo sin transparencia, y elegir uno lo muestra", () => {
+  assert.equal(SIN_FONDO.paso, "nada");
+  assert.deepEqual(leerEleccion('{"id":"marea","paso":"mucha"}'), { id: "marea", paso: "nada" });
+  assert.deepEqual(conCambio({ id: "marea", paso: "nada" }, { id: "brasa" }), { id: "brasa", paso: "poca" });
+  assert.deepEqual(conCambio({ id: "marea", paso: "mucha" }, { id: "brasa" }), { id: "brasa", paso: "mucha" });
+  assert.deepEqual(conCambio({ id: "marea", paso: "mucha" }, { paso: "nada" }), { id: "marea", paso: "nada" });
 });
 
 test("la medida: 1000 px de lado mayor, con su proporción y sin agrandar", () => {

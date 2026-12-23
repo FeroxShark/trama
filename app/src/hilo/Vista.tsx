@@ -12,6 +12,7 @@ import { fuente } from "../datos/fuente";
 import { useAngosto } from "../angosto";
 import { Lado } from "./Lado";
 import { MasDeLider, MasDeWorker } from "./MasCabecera";
+import { motivoCola } from "./estado-chat-logica";
 import { otrosEsperan } from "./hoja-celular-logica";
 import { Filos } from "./Filos";
 import { effortsDe } from "./modelos";
@@ -238,7 +239,7 @@ export function Vista({
       ) : (
         <span className={`estado c-${t?.tipo ?? "cerrado"}`}>
           <i>{t?.tipo === "nec" ? <span className="halo" /> : null}</i>
-          <span className="estado-t">{textoEstado(h, estado) ?? cierre(estado)}</span>
+          <span className="estado-t">{angosto && t?.tipo === "cola" ? tr(`cola.corta.${motivoCola(h.cola_motivo)}`) : textoEstado(h, estado) ?? cierre(estado)}</span>
         </span>
       )
     ) : null;
@@ -319,16 +320,16 @@ export function Vista({
               <b title={lider?.nombre || undefined}>{lider ? lider.nombre || tr("lider.sesionJefe") : tr("lider.nuevo")}</b>
               {lider ? (
                 <span className="ruta-sub cab-lider">
+                  {angosto ? estadoLider : null}
                   <span className="cab-proy" title={nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}>{nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}</span>
                   <MaquinaMigas maquina={lider.maquina} />
-                  {/* En el celular, el estado, el modelo y el contexto van en el «⋯»: arriba quedan el título y el proyecto. */}
-                  {angosto ? null : <CabeceraModelo modelo={lider.modelo} titulo={lider.titulo} effort={lider.effort ?? null} niveles={effortsDe(lider.modelo)} />}
+                  <CabeceraModelo modelo={lider.modelo} titulo={lider.titulo} effort={lider.effort ?? null} niveles={effortsDe(lider.modelo)} />
                 </span>
               ) : (
                 <span className="ruta-sub">{tr("lider.nuevoSub")}</span>
               )}
             </div>
-            {lider && !angosto ? <ResumenLiderCab lider={lider} /> : null}
+            {lider ? <ResumenLiderCab lider={lider} soloAnillo={angosto} /> : null}
             {angosto ? null : estadoLider}
             {lider && !angosto ? <BotonEstado sid={lider.id} /> : null}
             {lider?.origen === "app" && !angosto && !lider.caido ? <BotonDormir sid={lider.id} /> : null}
@@ -352,7 +353,7 @@ export function Vista({
         ) : null}
         {/* Quieto, Settle (a uno de la app también lo cierra); respondiendo, Cerrar líder (sólo los de la app). */}
         {angosto && !h && lider ? (
-          <MasDeLider key={lider.id} l={lider} estado={(lider.espera && !lider.ocupado && !lider.caido) || lider.ocupado || lider.caido ? estadoLider : null} flujo={flujo} ramas={settleLider} alSettle={alSettleLider} alCerrar={alCerrarLider} />
+          <MasDeLider key={lider.id} l={lider} flujo={flujo} ramas={settleLider} alSettle={alSettleLider} alCerrar={alCerrarLider} />
         ) : !h && lider && !lider.remota && settleLider !== null ? (
           <SettleLider
             key={lider.id}

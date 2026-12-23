@@ -18,6 +18,7 @@
 #           tablero | tablero-detalle | tablero-proyectos | tablero-iniciar | tablero-pospuestos | tablero-maquinas | tablero-vacio | maquinas-selector[-caida] | acople-app-tira[HILOS_VARIANTE=abierta] (la columna derecha plegada) | tablero-nuevo[-proyecto[HILOS_VARIANTE=fotos|…]|-chat|-avisar|-limpiar|-repasar[HILOS_VARIANTE=tiradas|vacio|deshacer]] | lider-muerto | lider-app-muerto |
 #           apoyo-demo | compactando | mision[HILOS_VARIANTE=contexto] (el panel «Misión») | contexto-panel[HILOS_VARIANTE=refrescado] | contexto-panel-cat | contexto-panel-ayuda | contexto-panel-skills[HILOS_VARIANTE=buscar] | contexto-panel-previa[HILOS_VARIANTE=sin-base] | contexto-panel-sub | orden-arrastrando | orden-menu | orden-prioridad | proyectos | activas[plegada|fijo] | calientes (líderes con el caché caliente) | mover-menu | pc-apagada | pc-prendiendo | pc-prendida   (ver `Captura` en src/modo.ts)
 #           con CELU=412x915, lider-permiso[HILOS_VARIANTE=descrito|largo] (la hoja del celular con lo que dijo que hace, y con un comando de 30 renglones)
+#           lista-celular (con CELU): el teléfono con varios chats y sus workers; HILOS_VARIANTE=chat|mision|pregunta|tres|nada|vacia|muchos|largos|sin-abrir y dosmaq, que se juntan con guiones.
 #   DIR=prueba       subcarpeta de bench-resultados/captura/ donde va el PNG (default: la carpeta misma);
 #                    con una "/" es la ruta entera (DIR=/tmp/capturas)
 #   TAM="1920 1200"  tamaño del PNG en px
@@ -46,7 +47,6 @@
 #   ej: scripts/captura.sh hover
 #   HILOS_VARIANTE=dosmaq|dosmaq-laptop|dosmaq-caida  dos máquinas (PC y Laptop) sobre los datos de cualquier estado; se junta con otras variantes con un guion
 #   VIDRIO=/ruta/img  fuerza `<html data-vidrio="si">` y pinta esa imagen desenfocada detrás de la raíz (un escritorio de fondo; sólo en capturas)
-#   lista-celular (con CELU): la lista del teléfono; HILOS_VARIANTE=tres|nada|sin-conexion|vacia|muchos|largos y mas-lista|pildora|workers, que se juntan con guiones.
 #   celular: CELU=412x915 scripts/captura.sh normal (px CSS; a doble densidad y con el dedo: pointer coarse). El nombre lleva el sufijo -412x915.
 #                    Con HILOS_VARIANTE=mas, el «⋯» de la cabecera abierto; el dictado, con `lider-dictado` HILOS_VARIANTE=grabando.
 #

@@ -2,7 +2,7 @@
 // paneles. Una sola capa fija (`#fondo-app`, fuera de React) y la página pasa a `data-vidrio="si"` con los tintes de src/fondo-celular.css:
 // ni un `backdrop-filter`, ni un `filter`. La elección es de este dispositivo (localStorage) y la foto, ya achicada y con la luz acotada,
 // también (IndexedDB, src/fondo-foto.ts): nada de esto viaja al motor. El script de index.html la pone antes del primer pintado.
-import { CLAVE_FONDO, FONDO_FOTO, leerEleccion, SIN_FONDO, type Eleccion } from "./fondo-puro";
+import { CLAVE_FONDO, conCambio, escribirEleccion, FONDO_FOTO, leerEleccion, SIN_FONDO, type Eleccion } from "./fondo-puro";
 import { esVentana } from "./puente";
 
 /** Las dos versiones de la foto, ya listas para pintar (la del tema oscuro y la del claro). */
@@ -46,7 +46,7 @@ const esClaro = (raiz: HTMLElement) => raiz.dataset.tema === "claro" || (raiz.da
 function pintar() {
   const raiz = document.documentElement;
   let capa = document.getElementById(ID_CAPA);
-  if (!elegido.id || !angosto?.matches) {
+  if (!elegido.id || elegido.paso === "nada" || !angosto?.matches) {
     if (raiz.dataset.fondo !== undefined) {
       delete raiz.dataset.fondo;
       delete raiz.dataset.fondoPaso;
@@ -73,9 +73,9 @@ function pintar() {
 
 /** Se ve al toque y queda guardado en este dispositivo. */
 export function elegirFondo(cambio: Partial<Eleccion>) {
-  elegido = { ...elegido, ...cambio };
+  elegido = conCambio(elegido, cambio);
   try {
-    if (elegido.id) localStorage.setItem(CLAVE_FONDO, JSON.stringify(elegido));
+    if (elegido.id) localStorage.setItem(CLAVE_FONDO, escribirEleccion(elegido));
     else localStorage.removeItem(CLAVE_FONDO);
   } catch {
     // sin almacenamiento: rige en esta sesión

@@ -425,9 +425,8 @@
     background: none;
     animation: none;
   }
-  /* Lo que te espera va primero: «Cómo va» sigue en el «⋯». Escribiendo, el lugar es del texto. */
-  .caja-zona:has(.hoja-lugar.pide) .hoja-lugar:not(.pide),
-  .caja-zona:has(.caja > textarea:focus) .hoja-lugar:not(.pide) {
+  /* Lo que te espera va primero: de los workers queda el renglón de la cuenta. */
+  .caja-zona:has(.hoja-lugar.pide) .ech-mini {
     display: none;
   }
   .hoja-pil {
@@ -491,7 +490,7 @@
     color: var(--decision-sobre);
   }
 
-  /* ---- La cabecera: flecha con su número, título y proyecto ---- */
+  /* ---- La cabecera: la de hilo/celular-chat.css, con el número de los otros que esperan sobre la flecha y la letra más grande ---- */
   .migas > .lado {
     position: relative;
     width: 2.75rem;
@@ -517,12 +516,6 @@
   }
   .app .hilo > .migas:has(.cab-lider) .ruta-sub {
     font-size: var(--letra-6);
-  }
-  .app .hilo > .migas:has(.cab-lider) .cab-mas {
-    margin-left: 0;
-  }
-  .app:not([data-panel], [data-consumo="solo"]) .hilo:has(> .migas .cab-lider) ~ .ctx-boton {
-    display: none;
   }
 }
 @media (max-width: 35rem) and (max-height: 40rem) {

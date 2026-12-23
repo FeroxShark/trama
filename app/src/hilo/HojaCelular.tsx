@@ -225,7 +225,7 @@ export function HojaCelular(p: Props) {
     return () => {
       const suyo = hoja.current?.contains(document.activeElement);
       for (const n of atras) n.inert = false;
-      if (suyo) casa.querySelector<HTMLElement>(".hoja-pil")?.focus({ preventScroll: true });
+      if (suyo) casa.querySelector<HTMLElement>(conCaja ? ".ech-tira" : ".hoja-pil")?.focus({ preventScroll: true });
     };
   }, [abierta, casa, conCaja, montada]);
   useLayoutEffect(() => {
