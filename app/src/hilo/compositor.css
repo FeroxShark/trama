@@ -1,0 +1,601 @@
+/* La caja de escribir de un chat: una barra lisa de un renglón que crece al escribir (clip, texto, modelo con su esfuerzo, micrófono y enviar)
+   y el menú del modelo (MenuModelo.tsx). Lo que no es habitual (permisos, contexto casi lleno, otra cuenta) se lee escrito arriba.
+   Lider.tsx (`ajustarBarra`) pone `data-alta` cuando el texto no entra en el renglón y `data-nivel` si falta ancho: 1 sin el esfuerzo, 2 sin el nombre. */
+.hilo .caja.pozo {
+  max-block-size: 40cqb;
+  gap: 0;
+  padding: var(--esp-2) var(--esp-2-5);
+  border-color: var(--borde-3);
+  border-radius: var(--r-xl);
+  background: var(--sup-1);
+}
+.hilo .caja.pozo:focus-within {
+  border-color: var(--borde-6);
+}
+.hilo .caja.pozo > * {
+  flex-shrink: 0;
+}
+.hilo .caja.pozo > .band-marco {
+  min-block-size: 0;
+  flex-shrink: 1;
+  margin-bottom: var(--esp-2);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+}
+.hilo .caja.pozo > .adjuntos {
+  flex-wrap: nowrap;
+  padding: var(--esp-1-5) var(--esp-2);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.hilo .caja.pozo .adjuntos > .miniatura:not(.chip-archivo) {
+  inline-size: calc(var(--esp-8) + var(--esp-4));
+  block-size: calc(var(--esp-8) + var(--esp-4));
+}
+.hilo .caja .barra-c {
+  --toque: 2.125rem;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1);
+}
+.hilo .caja.pozo .barra-c > textarea {
+  min-width: 0;
+  min-height: 1.45em;
+  max-block-size: min(12lh, 28cqb);
+  flex: 1 1 0;
+  padding: 0 var(--esp-1);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  font-size: var(--letra-7);
+  line-height: 1.45;
+}
+.hilo .caja.pozo .barra-c:not([data-alta]) > textarea {
+  height: 1.45em;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.hilo .caja textarea::placeholder {
+  overflow: hidden;
+  color: var(--texto-5);
+  opacity: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Con más de un renglón el texto va arriba, a todo el ancho. */
+.hilo .caja .barra-c[data-alta] {
+  flex-wrap: wrap;
+  reading-flow: flex-visual;
+}
+.hilo .caja.pozo .barra-c[data-alta] > textarea {
+  order: -1;
+  flex: 1 0 100%;
+  padding: var(--esp-1) var(--esp-2) var(--esp-2);
+}
+.hilo .caja .barra-der {
+  gap: var(--esp-0-5);
+}
+.hilo .caja .barra-c :is(.clip, .dic-b, .caja-parar) {
+  display: inline-flex;
+  min-width: var(--toque);
+  height: var(--toque);
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--esp-1);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--texto-4);
+}
+.hilo .caja .barra-c .clip {
+  width: var(--toque);
+}
+.hilo .caja .barra-c :is(.clip, .dic-b, .caja-parar):hover {
+  background: var(--control-relleno);
+  color: var(--texto-1);
+}
+.hilo .caja .barra-c :is(.clip, .dic-b:not([data-fase="grabando"])) > svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.hilo .caja .barra-c .dic-b[data-fase="grabando"] {
+  background: var(--rojo-tinte);
+  color: var(--rojo-claro);
+}
+.hilo .caja .barra-c .prim:not([data-texto]),
+.hilo .caja .barra-c .caja-parar[data-solo] {
+  width: 2.375rem;
+  height: 2.375rem;
+  flex: none;
+  margin-left: var(--esp-1);
+  border-radius: 50%;
+}
+.hilo .caja .barra-c .prim:not([data-texto]) > svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.hilo .caja .barra-c .prim:not([data-texto]):disabled {
+  background: var(--sup-3);
+  color: var(--texto-5);
+}
+.hilo .caja .barra-c .caja-parar[data-solo],
+.hilo .caja .barra-c .caja-parar[data-solo]:hover {
+  background: var(--texto-1);
+  color: var(--sup-0);
+}
+/* Dos minutos sin novedades: además del tono, el nombre y el globo lo dicen. */
+.hilo .caja .barra-c .caja-parar[data-quieto] {
+  box-shadow: inset 0 0 0 2px var(--ambar);
+}
+.hilo .caja .barra-c .cl-chip {
+  height: var(--toque);
+}
+
+/* El botón del modelo */
+.cm {
+  display: flex;
+  min-width: 0;
+}
+.cm-boton {
+  display: inline-flex;
+  min-width: 0;
+  height: var(--toque, 2.125rem);
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: 0 var(--esp-2-5);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--texto-5);
+  font: inherit;
+  font-size: var(--letra-6);
+  white-space: nowrap;
+  transition: background-color var(--t-snappy);
+}
+.cm-boton:is(:hover, [aria-expanded="true"]) {
+  background: var(--control-relleno);
+}
+.cm-boton > svg {
+  flex: none;
+}
+.cm-n {
+  color: var(--texto-1);
+  font-weight: 500;
+}
+.cm-e,
+.cm-niv,
+.cm-niveles button,
+.cm-op em {
+  text-transform: capitalize;
+}
+.cm-reloj,
+.cm-prox {
+  color: var(--ambar);
+}
+.barra-c:is([data-nivel="1"], [data-nivel="2"]) .cm-e,
+.barra-c[data-nivel="2"] .cm-n {
+  display: none;
+}
+
+/* Lo que no es habitual, arriba del texto */
+.caja-avisos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1) var(--esp-2-5);
+  margin-bottom: var(--esp-2);
+  padding: var(--esp-0-5) var(--esp-2) var(--esp-2);
+  border-bottom: 1px solid var(--borde-2);
+  color: var(--texto-4);
+  font-size: var(--letra-5);
+}
+.caja-avisos > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+}
+.caja-avisos > span + span {
+  padding-left: var(--esp-2-5);
+  border-left: 1px solid var(--borde-4);
+}
+.caja-avisos b {
+  font-weight: 600;
+}
+.caja-avisos [data-aviso="permiso"] :is(b, svg) {
+  color: var(--ok);
+}
+.caja-avisos [data-aviso="contexto"] :is(b, svg) {
+  color: var(--decision-texto);
+}
+.cm-vinc {
+  position: relative;
+  padding: var(--esp-1) var(--esp-1-5);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--tinta-acento);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.cm-vinc:hover {
+  background: var(--control-relleno);
+}
+.cm-vinc[aria-disabled] {
+  color: var(--texto-5);
+}
+
+/* La frase de un chat nuevo: dónde trabaja y desde qué máquina */
+.caja-zona .caja-carpeta {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  padding: 0 0 var(--esp-3-5);
+  color: var(--texto-5);
+  font-size: var(--letra-7);
+}
+.caja-zona .caja-carpeta .pbtn {
+  max-width: 100%;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--sup-1);
+  color: var(--texto-1);
+  font-size: inherit;
+}
+.caja-zona .caja-carpeta .pbtn:hover {
+  background: var(--sup-3);
+}
+.caja-zona .caja-carpeta .caja-ruta {
+  display: flex;
+  flex: 1 0 100%;
+  gap: var(--esp-2);
+}
+
+/* El menú */
+body .menu.cm-pop {
+  width: 24.5rem;
+  max-width: calc(100vw - 1rem);
+  max-height: none;
+  padding: var(--esp-3);
+  font-size: var(--letra-5);
+}
+.cm-cuerpo {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+.cm-tit {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: 0 var(--esp-1-5) var(--esp-3);
+  color: var(--texto-5);
+  font-size: var(--letra-8);
+}
+.cm-tit b {
+  color: var(--texto-1);
+  font-weight: 600;
+}
+.cm-prox {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  margin-left: auto;
+  font-size: var(--letra-4);
+}
+.cm-perilla {
+  position: relative;
+  height: 2.25rem;
+  flex: none;
+  border-radius: var(--r-cap);
+  background: var(--sup-3);
+  cursor: pointer;
+  touch-action: none;
+}
+.cm-lleno {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(2.25rem + (100% - 2.25rem) * var(--p));
+  overflow: hidden;
+  border-radius: var(--r-cap);
+  background: color-mix(in srgb, var(--acento) 62%, var(--sup-0));
+}
+.cm-lleno[data-ultra] {
+  background: color-mix(in srgb, var(--probar) 34%, var(--sup-0));
+}
+.cm-perilla > i {
+  position: absolute;
+  top: calc(50% - 0.125rem);
+  left: calc(1rem + (100% - 2.25rem) * var(--k));
+  width: 0.25rem;
+  height: 0.25rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--texto-1) 50%, transparent);
+}
+.cm-bola {
+  position: absolute;
+  top: 0.25rem;
+  left: calc(0.25rem + (100% - 2.25rem) * var(--p));
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--texto-1);
+  transition: left var(--t-snappy);
+}
+.cm-niveles {
+  position: relative;
+  height: 1.5rem;
+  flex: none;
+  margin-top: var(--esp-1);
+}
+.cm-niveles button {
+  position: absolute;
+  left: calc(1.125rem + (100% - 2.25rem) * var(--k));
+  padding: var(--esp-0-5) var(--esp-1);
+  border: 0;
+  background: none;
+  color: var(--texto-5);
+  font: inherit;
+  font-size: var(--letra-4);
+  translate: -50% 0;
+}
+.cm-niveles button:first-child {
+  left: 0;
+  translate: 0 0;
+}
+.cm-niveles button:last-child:not(:first-child) {
+  right: 0;
+  left: auto;
+  translate: 0 0;
+}
+.cm-niveles [data-si] {
+  color: var(--texto-1);
+  font-weight: 600;
+}
+.cm-que {
+  margin: 0;
+  padding: var(--esp-1) var(--esp-1-5) var(--esp-2-5);
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+  line-height: 1.4;
+}
+.cm-dos {
+  display: flex;
+  gap: var(--esp-2);
+  padding-bottom: var(--esp-2-5);
+}
+.cm-dos > * {
+  flex: 1;
+}
+.cm-tog,
+.cm-permisos button {
+  display: flex;
+  min-height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-2);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: var(--sup-3);
+  color: var(--texto-1);
+  font: inherit;
+}
+.cm-tog:hover,
+.cm-permisos button:not(:disabled):hover {
+  background: var(--sup-4);
+}
+.cm-tog[aria-pressed="true"],
+.cm-permisos button[aria-checked="true"],
+.cm-permisos button[aria-checked="true"]:hover {
+  background: var(--popover-fila-activa);
+  font-weight: 600;
+}
+.cm-tog[aria-busy] {
+  cursor: progress;
+  opacity: 0.7;
+}
+.cm-sec {
+  padding: var(--esp-2) 0;
+  border-top: 1px solid var(--borde-2);
+}
+.cm-sec:last-child {
+  padding-bottom: 0;
+}
+.cm-sec h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: var(--esp-0-5) var(--esp-3) var(--esp-1-5);
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+  font-weight: 400;
+}
+.cm-permisos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--esp-1-5);
+}
+.cm-permisos button:disabled:not([aria-checked="true"]) {
+  color: var(--inactivo);
+}
+.cm-op,
+.cm-fila {
+  display: flex;
+  width: 100%;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: var(--esp-2-5);
+  padding: 0 var(--esp-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--texto-1);
+  font: inherit;
+  text-align: left;
+}
+.cm-op > svg,
+.cm-fila > svg {
+  flex: none;
+}
+:is(.cm-fila, .cm-prog) > svg {
+  color: var(--texto-5);
+}
+.cm-op:not(:disabled):hover {
+  background: var(--popover-fila);
+}
+.cm-op[aria-pressed="true"] {
+  background: var(--popover-fila-activa);
+  font-weight: 600;
+}
+.cm-op:disabled {
+  color: var(--inactivo);
+}
+.cm-op em {
+  color: var(--texto-5);
+  font-style: normal;
+  font-weight: 400;
+}
+.cm-op-n,
+.cm-fila-t {
+  min-width: 0;
+  flex: 1;
+}
+.cm-op kbd,
+.cm-val {
+  color: var(--texto-5);
+  font: inherit;
+}
+.cm-op kbd {
+  font-size: var(--letra-4);
+}
+.cm-todos {
+  color: var(--texto-4);
+}
+.cm-sin {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  color: var(--cupo-agotado-texto);
+  font-size: var(--letra-4);
+}
+/* Con una sola cuenta de Claude no hay nada que elegir. */
+.cm-fila[data-cuenta]:not(:has(.pick)) {
+  display: none;
+}
+.cm-fila .pbtn {
+  border: 0;
+  background: transparent;
+  color: var(--texto-3);
+  font-size: inherit;
+}
+.cm-volver {
+  display: flex;
+  min-height: 2.25rem;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--esp-2);
+  margin-bottom: var(--esp-1);
+  padding: 0 var(--esp-2-5);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--texto-4);
+  font: inherit;
+}
+.cm-volver:hover {
+  background: var(--control-relleno);
+}
+/* La lista de Selector.tsx, adentro del menú: sin caja propia. */
+body .menu.cm-lista {
+  position: static;
+  width: auto;
+  max-width: none;
+  max-height: min(32rem, 60vh);
+  padding: 0;
+  background: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  animation: none;
+}
+.cm-cuerpo > .pick {
+  position: static;
+}
+.cm :focus-visible,
+.cm-cuerpo :is(button, [tabindex]):focus-visible,
+.caja-avisos button:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 1px;
+}
+@media (max-width: 35rem) {
+  .hilo .caja.pozo {
+    padding: var(--esp-1);
+  }
+  .hilo .caja .barra-c {
+    --toque: 2.75rem;
+    gap: 0;
+  }
+  .hilo .caja .barra-der {
+    gap: 0;
+  }
+  .hilo .caja .barra-c .cm-boton {
+    padding-inline: var(--esp-1-5);
+  }
+  .hilo .caja .barra-c .prim:not([data-texto]),
+  .hilo .caja .barra-c .caja-parar[data-solo] {
+    width: 2.75rem;
+    height: 2.75rem;
+    margin-left: 0;
+    border: var(--esp-1) solid transparent;
+    background-clip: padding-box;
+  }
+  .caja-avisos .cm-vinc,
+  .cm-hoja .cm-vinc {
+    min-height: 2.75rem;
+  }
+  .caja-avisos {
+    margin-bottom: 0;
+    padding-block: 0;
+  }
+  .caja-zona .caja-carpeta .pbtn {
+    height: 2.75rem;
+  }
+  .cm-hoja {
+    min-height: 0;
+    padding: var(--esp-1) var(--esp-4) var(--esp-4);
+    overflow-y: auto;
+    font-size: var(--letra-6);
+  }
+  .cm-hoja :is(.cm-op, .cm-fila, .cm-tog, .cm-permisos button, .cm-volver, .menu .op) {
+    min-height: 2.75rem;
+  }
+  .cm-hoja .cm-perilla {
+    height: 2.75rem;
+  }
+  .cm-hoja .cm-lleno {
+    width: calc(2.75rem + (100% - 2.75rem) * var(--p));
+  }
+  .cm-hoja .cm-perilla > i {
+    left: calc(1.25rem + (100% - 2.75rem) * var(--k));
+  }
+  .cm-hoja .cm-bola {
+    left: calc(0.25rem + (100% - 2.75rem) * var(--p));
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+  .cm-hoja .cm-niveles {
+    height: 2.75rem;
+  }
+  .cm-hoja .cm-niveles button {
+    min-height: 2.75rem;
+  }
+  .cm-hoja :is(.cm-op kbd, .cm-atajo) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-boton,
+  .cm-bola {
+    transition: none;
+  }
+}

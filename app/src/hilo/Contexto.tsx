@@ -44,6 +44,18 @@ const pintorVence =
     return { texto: r < 60 ? t("contexto.venceMenos") : t("contexto.vence", { m: Math.floor(r / 60) }), en: r < 60 ? r : r % 60 || 60 };
   };
 
+/** La misma cuenta del anillo para el menú del modelo y el aviso de la caja de un líder. */
+export function useCuentaContexto(sid: string, modelo: string | null) {
+  const vivo = useSyncExternalStore(
+    useCallback((fn: () => void) => suscribirContexto(sid, fn), [sid]),
+    () => contextoDe(sid),
+  );
+  const { autoCompact, tope } = useSyncExternalStore(suscribirUmbral, umbralLeido);
+  useEffect(leerUmbral, []);
+  const ventana = ventanaDicha(vivo.ventanas, modelo) ?? ventanaDe(modelo);
+  return cuenta(vivo.usage, umbralDeLider(modelo, tope, autoCompact, ventana));
+}
+
 export function Contexto({ sid, usage: fijo = null, tope: topeCorrida = null, modelo, vence = null, frio = false, lado = "der", abierto: deEntrada = false }: Props) {
   useIdioma();
   const vivo = useSyncExternalStore(

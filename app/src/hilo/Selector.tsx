@@ -111,6 +111,10 @@ type Props = {
   buscar?: string;
   /** Para las capturas: nace con esta búsqueda escrita (junto con `abierto`). */
   busquedaInicial?: string;
+  /** Sólo la lista, sin botón ni globo: vive adentro de otro menú (MenuModelo.tsx), que la cierra. */
+  incrustado?: { alCerrar: () => void };
+  /** Lo que dice el botón en vez del nombre de la opción (dentro de una frase). */
+  textoBoton?: string;
   "data-guia"?: string;
 };
 
@@ -158,8 +162,8 @@ export function colocar(boton: HTMLElement, menu: HTMLElement) {
 /** Desde cuántas opciones el menú en columnas trae la búsqueda. */
 const CON_BUSQUEDA = 8;
 
-export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, abierto: deEntrada = false, reserva, columnas = false, confirmar, cupos, cuposColumnas, pie, confirmando, senalAbrir = 0, pestana = null, pendiente, enteras = false, buscar, busquedaInicial, "data-guia": dataGuia }: Props) {
-  const [abierto, setAbierto] = useState(deEntrada || !!confirmando);
+export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, abierto: deEntrada = false, reserva, columnas = false, confirmar, cupos, cuposColumnas, pie, confirmando, senalAbrir = 0, pestana = null, pendiente, enteras = false, buscar, busquedaInicial, incrustado, textoBoton, "data-guia": dataGuia }: Props) {
+  const [abierto, setAbierto] = useState(deEntrada || !!confirmando || !!incrustado);
   const [pend, setPend] = useState<{ id: string; datos: DatosCambio } | null>(() => {
     const d = confirmando && confirmar ? confirmar(confirmando) : null;
     return d ? { id: confirmando!, datos: d } : null;
@@ -168,7 +172,7 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
   // Con `buscar`: la fila resaltada por las flechas, como índice en lo que queda con la búsqueda.
   const [resaltada, setResaltada] = useState(0);
   // El proveedor al que se lleva la lista al abrir (el «Cambiar de modelo» de un error); sin esto, el del modelo elegido.
-  const [tab, setTab] = useState<string | null>(null);
+  const [tab, setTab] = useState<string | null>(incrustado ? pestana : null);
   // La opción de un proveedor sin conectar que se tocó: el valor no cambia; el menú ofrece «Conectar».
   const [conectando, setConectando] = useState<string | null>(null);
   // Secciones plegables abiertas o cerradas a mano (la clave viene de `bloquesPlegables`).
@@ -279,6 +283,7 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
   }, [res]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cerrar = (conFoco = true) => {
+    if (incrustado) return incrustado.alCerrar();
     setAbierto(false);
     setBusqueda("");
     setTab(null);
@@ -320,7 +325,7 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
       }
       return cerrar();
     }
-    if (e.key === "Tab") return cerrar();
+    if (e.key === "Tab") return incrustado ? undefined : cerrar();
     const activo = document.activeElement as HTMLElement | null;
     const op = filas();
     if (enBuscador) {
@@ -351,7 +356,7 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
       e.stopPropagation();
       return cerrar();
     }
-    if (e.key === "Tab") return cerrar();
+    if (e.key === "Tab") return incrustado ? undefined : cerrar();
     if (e.key === "Enter") {
       e.preventDefault();
       const o = lista[res];
@@ -503,9 +508,11 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
     </div>
   ) : null;
 
+  const enSuLugar = (n: ReactNode) => (incrustado ? n : createPortal(n, document.body));
+
   return (
     <div className="pick" data-guia={dataGuia}>
-      <button
+      {incrustado ? null : <button
         ref={boton}
         type="button"
         className="pbtn"
@@ -513,7 +520,7 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
         aria-haspopup="listbox"
         aria-expanded={abierto}
         aria-controls={abierto ? id : undefined}
-        aria-label={`${etiqueta}: ${actual.nombre}${cupoActual?.sin ? `, ${textoSinCupo(cupoActual)}` : ""}${pendiente ? `, ${t("selector.pendienteEtiqueta")}` : ""}`}
+        aria-label={`${etiqueta}: ${textoBoton ?? actual.nombre}${cupoActual?.sin ? `, ${textoSinCupo(cupoActual)}` : ""}${pendiente ? `, ${t("selector.pendienteEtiqueta")}` : ""}`}
         data-tip={[cupoActual?.sin ? textoSinCupo(cupoActual) : null, pendiente].filter(Boolean).join(" · ") || undefined}
         data-agotada={cupoActual?.sin ? "" : undefined}
         data-pendiente={pendiente ? "" : undefined}
@@ -524,7 +531,7 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
         {reserva ? (
           <Reserva texto={nombreDe(actual)} reserva={[...opciones.filter((o) => o !== actual).map(nombreDe), ...reserva]} />
         ) : (
-          <span className="pbtn-t">{nombreDe(actual)}</span>
+          <span className="pbtn-t">{textoBoton ?? nombreDe(actual)}</span>
         )}
         {cupoActual?.sin ? <Ban className="pbtn-cupo" size={12} strokeWidth={2.2} aria-hidden="true" /> : null}
         {pendiente ? (
@@ -534,7 +541,7 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
           </span>
         ) : null}
         <ChevronUp className="chev" size={12} strokeWidth={2} />
-      </button>
+      </button>}
       {pend ? (
         <DialogoCambio
           datos={pend.datos}
@@ -550,13 +557,13 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
         />
       ) : null}
       {abierto
-        ? createPortal(
+        ? enSuLugar(
             <>
-              <button type="button" className="fondo" tabIndex={-1} aria-label={t("comun.cerrarMenu")} onClick={() => cerrar(false)} />
+              {incrustado ? null : <button type="button" className="fondo" tabIndex={-1} aria-label={t("comun.cerrarMenu")} onClick={() => cerrar(false)} />}
               <div
                 ref={menu}
                 id={enColumnas || buscable ? undefined : id}
-                className="menu"
+                className={incrustado ? "menu cm-lista" : "menu"}
                 data-columnas={enColumnas ? reparto.columnas.length : undefined}
                 data-enteras={enteras ? "" : undefined}
                 data-buscar={buscable ? "" : undefined}
@@ -735,7 +742,6 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
                 )}
               </div>
             </>,
-            document.body,
           )
         : null}
     </div>

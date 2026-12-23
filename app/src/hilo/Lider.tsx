@@ -19,7 +19,7 @@
 // clip; miniaturas con × en la caja (src/hilo/adjuntos.ts) y en el globo.
 import { es } from "../atajos";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
-import { RefreshCw, ArrowUp, Check, Clock, Cpu, FastForward, Folder, LoaderCircle, Minimize2, Paperclip, Pause, ScanSearch, Square, TriangleAlert, Undo2 } from "lucide-react";
+import { RefreshCw, ArrowUp, Check, CircleUserRound, Clock, Cpu, LoaderCircle, Minimize2, Paperclip, ScanSearch, Square, TriangleAlert, Undo2 } from "lucide-react";
 import { flushSync } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { VERSION, type Hilo, type Lider, type Mensaje, type MotivoRetomar, type MotivoTraer, type PuntoControl, type Tokens, type Uso } from "../datos/contrato";
@@ -33,20 +33,23 @@ import { Leyendo } from "./Leyendo";
 import { PanelMcp } from "./PanelMcp";
 import { Programar } from "./Programar";
 import { MODO } from "../modo";
-import { esAngosto, esTactil, useAngosto } from "../angosto";
+import { esTactil, useAngosto } from "../angosto";
 import { pintorCache } from "../tiempo";
 import { TrabajoSinDetalle } from "./Actividad";
 import { cacheAplica, cacheSinTtlDe } from "../../electron/cache";
 import { BORRADOR_LIDER, cursorDe, escucharBorrador, guardarCursor, leerBorrador, ponerBorrador } from "./borradores";
 import { effortPara } from "./elegir";
-import { Esfuerzo } from "./Esfuerzo";
+import { IconoModo, MenuModelo } from "./MenuModelo";
+import { anotarUso, leerUsos, masUsadas, type Combinacion } from "./combinaciones";
+import { abrirProgramar } from "./programar-abierto";
+import "./compositor.css";
 import { esClaudeOficial, soportaFast } from "../../electron/esfuerzo-extras";
 import { esfuerzosDeRevisor, type PermitidosAjustes } from "./esfuerzo-revisor";
 import { effortsLeidos, leerEfforts, recordarEffort } from "./efforts";
 import { effortDe, effortsOpciones, MODELO_DEFAULT, MODELOS, modeloDe, modeloVigente, nombreModelo, useModelosVivos } from "./opciones";
 import { effortsDe, esAgy, esCodex, esDsh, esOpencode, esLocal, familiaDe, motorNombre, reajustarEffort, sinWorkers, TABLA } from "./modelos";
 import { ContextoLocal } from "./ContextoLocal";
-import { idioma, t as tr, textoMain } from "../i18n";
+import { idioma, locale, t as tr, textoMain } from "../i18n";
 import { useCorrector } from "../paneles/ajustes-corrector";
 import { useIdioma } from "../i18n/react";
 import { escaparDireccion } from "../../electron/sudo-comando";
@@ -70,7 +73,7 @@ import { alCambiarCacheEleccion, cacheEleccion, cambiarCacheEleccion } from "./c
 import type { EleccionCache, VeredictoCache } from "../../electron/cache-pregunta";
 import { hayVarias, useMaquinas } from "../maquinas";
 import { opcionesConIcono } from "../barra/Maquina";
-import { Contexto } from "./Contexto";
+import { Contexto, useCuentaContexto } from "./Contexto";
 import { decidirCacheConTranscript, tokensParaAviso } from "./contexto-logica";
 import { contextoDe, suscribirContexto, transcriptLeido } from "./contextoVivo";
 import { Avisos, HaceChat, textoAviso, useQuietoDesde } from "./Hace";
@@ -140,7 +143,6 @@ import { explicarAdjunto as explicar, subidas, TiraAdjuntos, useAdjuntar, useSub
 import { preparando } from "./adjuntar-logica";
 import { Dictar } from "./Dictar";
 import { Logo } from "./Logos";
-import { MarcaModelo } from "../ui/MarcaModelo";
 import { PreguntasDelChat, PreguntasEnLugar } from "./Preguntas";
 import { abiertasDelChat, aparecioPregunta, esPreguntaDeHilo, sigueAbierta, tandasPendientes } from "./preguntas-logica";
 import { BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX, IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
@@ -161,10 +163,6 @@ escuchar();
 
 type Pagina = { mensajes: Mensaje[]; desde: number; total: number; usage: Tokens | null; transcript: string | null; compactada?: boolean; cacheDe?: CacheDe; dejo?: number };
 
-/** Lo de la derecha de la fila de la caja (contexto, Parar, programar, micrófono, enviar). En angosto va suelto, en la misma fila que el resto: una sola fila con el enviar al final. */
-function Derecha({ plano, children }: { plano: boolean; children: ReactNode }) {
-  return plano ? <>{children}</> : <div className="barra-der">{children}</div>;
-}
 
 const SIN_CORRIDAS: readonly Hilo[] = [];
 
@@ -250,6 +248,16 @@ function estadoInicialCambio(): EstadoCambioCompactado {
   return REPOSO;
 }
 
+/** Lo mínimo que se le deja al texto en el renglón (px) antes de que ceda el botón del modelo. */
+const RENGLON_MIN = 104;
+let lienzo: CanvasRenderingContext2D | null = null;
+function anchoTexto(texto: string, fuenteCss: string): number {
+  lienzo ??= document.createElement("canvas").getContext("2d");
+  if (!lienzo) return 0;
+  lienzo.font = fuenteCss;
+  return lienzo.measureText(texto).width;
+}
+
 export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lideres, alAbrirLider, alAbrirHilo, integrar, mirar = true, alRespuesta, mostrar, archivar, conCabecera = false }: Props) {
   const corrige = useCorrector();
   const sid = l?.id ?? "";
@@ -298,7 +306,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   );
   const [error, setError] = useState<string | null>(null);
   const borrador = leerBorrador(clave);
-  const [texto, setTexto] = useState(() => textoCaptura() ?? borrador.texto);
+  const [texto, setTexto] = useState(() => (MODO.captura && MODO.variante === "escribiendo" ? "Mostralo siempre, con el logo" : (textoCaptura() ?? borrador.texto)));
   // Dónde está el cursor en la caja: el menú de "/" mira el token que tiene al lado.
   const [caret, setCaret] = useState(() => texto.length);
   const [errorCaja, setErrorCaja] = useState<string | null>(borrador.error);
@@ -590,7 +598,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   // El modo de un líder nuevo se elige antes de que exista (y el de uno de la terminal, antes de
   // traerlo); el de uno de la app, lo dice el stream (o la lista).
   const [modoNuevo, setModoNuevo] = useState<Modo>(MODO_DEFAULT);
-  const modoVisto = l && app ? (vivo.modo ?? l.modo ?? MODO_DEFAULT) : modoNuevo;
+  const modoVisto = MODO.captura && MODO.variante === "plan" && l ? "plan" : l && app ? (vivo.modo ?? l.modo ?? MODO_DEFAULT) : modoNuevo;
   const modo: Modo = esModo(modoVisto) ? modoVisto : MODO_DEFAULT;
   const agy = esAgy(modelo);
   // El motor del líder deja ver su razonamiento y sus comandos (Gemini; o cualquiera que ya mandó razonamiento): la tarjeta y el turno
@@ -636,30 +644,35 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const [cruce, setCruce] = useState<string | null>(null);
   const cruceDatos = cruce ? datosCambio(cruce) : null;
   const caja = useRef<HTMLTextAreaElement>(null);
-  // En escritorio se compacta de a un paso: 0 todo, 1 esfuerzo en ícono, 2 modo en ícono y 3 chips sin adornos.
-  // En una ventana angosta los selectores conservan el texto en su propia fila.
+  // Un renglón mientras el texto entra; si no, el texto pasa arriba (`data-alta`). Si falta ancho, primero cede el esfuerzo y después el
+  // nombre del modelo (`data-nivel`): el nombre accesible los dice siempre. Va por atributo, sin volver a dibujar.
   const barra = useRef<HTMLDivElement>(null);
-  const [nivel, setNivel] = useState(0);
   const angosto = useAngosto();
   const ajustarBarra = useCallback(() => {
     const b = barra.current;
-    if (!b) return;
-    let n = 0;
-    const limite = esAngosto() ? 0 : 3;
-    for (; n < limite; n++) {
-      b.dataset.nivel = String(n);
-      // Un chip recortado también cuenta como que no entra.
-      const recortado = [...b.querySelectorAll<HTMLElement>(".pbtn")].some((p) => p.offsetParent && p.scrollWidth > p.clientWidth + 1);
-      if (b.scrollWidth <= b.clientWidth + 1 && !recortado) break;
-    }
-    b.dataset.nivel = String(n);
-    setNivel(n);
+    const c = caja.current;
+    const der = b?.querySelector<HTMLElement>(":scope > .barra-der");
+    if (!b || !c || !der) return;
+    const libre = () => b.clientWidth - (b.firstElementChild as HTMLElement).offsetWidth - der.offsetWidth - 12;
+    const ceder = (minimo: number) => {
+      let n = 0;
+      for (; n < 2; n++) {
+        b.dataset.nivel = String(n);
+        if (libre() >= minimo) return;
+      }
+      b.dataset.nivel = "2";
+    };
+    ceder(RENGLON_MIN);
+    const v = c.value;
+    const alta = v.includes("\n") || v.length > 400 || (v !== "" && anchoTexto(v, getComputedStyle(c).font) > libre() - 10);
+    b.toggleAttribute("data-alta", alta);
+    if (alta) ceder(0);
   }, []);
   // Se mide de nuevo cuando cambia algo de lo que la barra muestra, no en cada render: con un turno llegando el chat se dibuja ~24
   // veces por segundo y medir fuerza un layout de toda la ventana cada vez (scripts/prueba-chat-activo.mjs: ~23 ms por segundo).
   // `barraLlena` cambia de tamaño (lo de adentro) y el ResizeObserver de abajo cubre lo demás: el ancho de la fila y los chips que
   // cambian solos (un componente hijo que se dibuja sin que se dibuje éste).
-  const barraLlena = [puede, l?.id, app, ocupado, vivo.parando, enviando, modo, l?.modelo, modelo, effort, ultracode, fast, pend.modelo, pend.effort, turnoModelo, l?.effort, l?.cuenta, cuentaNueva, maquinas, maquinaNueva, maquinaDe, idioma()];
+  const barraLlena = [texto, adjuntos.length > 0, puede, l?.id, app, ocupado, vivo.parando, enviando, modo, l?.modelo, modelo, effort, ultracode, fast, pend.modelo, pend.effort, turnoModelo, l?.effort, l?.cuenta, cuentaNueva, maquinas, maquinaNueva, maquinaDe, idioma()];
   useLayoutEffect(ajustarBarra, barraLlena);
   useEffect(() => {
     const b = barra.current;
@@ -667,15 +680,14 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     // La fila entera: otro ancho de ventana o de panel. Se mide ya (antes de pintar), como siempre.
     const ro = new ResizeObserver(ajustarBarra);
     ro.observe(b);
-    // El espacio libre del medio (`.esp`, flex 1 y base 0): cambia de ancho si algún chip crece o se achica, sea por lo que sea.
-    // Va al cuadro siguiente: medir acá cambia el ancho de lo observado y, en el mismo ciclo, el navegador lo daría por bucle.
+    // Lo de la derecha cambia de ancho solo (Dictar, Programar). Va al cuadro siguiente: medir acá cambia lo observado y sería un bucle.
     let cuadro = 0;
-    const esp = b.querySelector(":scope > .esp");
+    const der = b.querySelector(":scope > .barra-der");
     const roEsp = new ResizeObserver(() => {
       cancelAnimationFrame(cuadro);
       cuadro = requestAnimationFrame(ajustarBarra);
     });
-    if (esp) roEsp.observe(esp);
+    if (der) roEsp.observe(der);
     return () => {
       ro.disconnect();
       roEsp.disconnect();
@@ -1038,15 +1050,10 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   // Gemini, OpenCode y DeepSeek Harness no tienen modos de permisos: su puente contesta siempre el mismo (bypass o accept edits).
   const motorLider = l?.modelo ?? modelo;
   const modoFijo = esAgy(motorLider) ? "modo.fijoAgy" : esDsh(motorLider) || esOpencode(motorLider) ? "modo.fijoDsh" : null;
-  const bypass = modo === "bypassPermissions";
-  const etiquetaModo = tr(bypass ? "modo.bypassCorto" : ASPECTO[modo].clave);
-  // En angosto el bypass conserva su texto corto. Los otros modos quedan en ícono.
-  const modoSinTexto = nivel >= 1 || (angosto && !bypass);
-  const globoModo = modoFijo ? tr(modoFijo) : modoSinTexto ? (esTactil() ? etiquetaModo : `${etiquetaModo} · Shift+Tab`) : undefined;
   const cambiarModo = (m: Modo) => {
     if (!puede) return;
     if (modoFijo) return setNota(tr(modoFijo));
-    // El chip se achica a un símbolo en angosto (default y plan comparten ícono): el cambio se dice con palabras.
+    // El cambio se dice con palabras: el menú puede estar cerrado.
     setNota(tr("modo.cambio", { modo: tr(ASPECTO[m].clave) }));
     if (!l || !app) return setModoNuevo(m);
     const antes = modo;
@@ -1321,6 +1328,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     };
     // El de la terminal: también si ya hay algo esperando (no se le adelanta a lo que está en la cola).
     if (l && (ocupado || (!app && encolados.length > 0))) return aLaCola(l.id, l.nombre);
+    anotarUso({ modelo, effort });
     const e: EnvioLider = { texto: t, modelo, effort, ...conPreguntas, ...(imagenes ? { imagenes } : {}), ...(l ? {} : { modo: modoNuevoYa ?? modoNuevo, ...(maquinaDe ? { maquina: maquinaDe } : {}), ...(cuentaNueva && familiaDe(modelo) === "claude" && !esLocal(modelo) ? { cuenta: cuentaNueva } : {}), ...(ultracode && esClaudeOficial(modelo) ? { ultracode: true } : {}), ...(fast && soportaFast(modelo) ? { fast: true } : {}), ...carpetaDeEnvio(carpeta, carpetaAMano) }) };
     setEnviando(true);
     setErrorCaja(null);
@@ -1489,8 +1497,10 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     },
   };
 
+  // Parar ocupa el lugar de Enviar: el segundo clic de un doble clic al mandar no puede cortar el turno recién empezado.
+  const mandoConClic = useRef(-Infinity);
   const parar = () => {
-    if (!l || vivo.parando) return;
+    if (!l || vivo.parando || performance.now() - mandoConClic.current < 600) return;
     parando(l.id);
     void fuente.liderParar(l.id);
   };
@@ -1549,6 +1559,33 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     aplicarModelo(m);
     // Un salto de motor ya confirmado: un aviso chico de que ya pasó.
     if (d) setNota(tr("lider.cruceHecho", { modelo: d.modelo, motor: d.motor }));
+  };
+  /** Una de «Los que más usás»: modelo y esfuerzo juntos (el menú ya confirmó si cambia de motor). */
+  const elegirCombinacion = (c: Combinacion) => {
+    dispatchCambio({ tipo: "reiniciar" });
+    const d = datosCambio(c.modelo);
+    aplicarModelo(c.modelo, c.effort);
+    if (d) setNota(tr("lider.cruceHecho", { modelo: d.modelo, motor: d.motor }));
+  };
+  const combinaciones = () => {
+    const hay = (id: string) => MODELOS.some((m) => m.id === id && !m.sinConectar);
+    const chats = [...(lideres?.values() ?? [])].flatMap((x) => {
+      const m = modeloDe(x.modelo);
+      return m ? [{ modelo: m, effort: effortDe(x.effort, m) ?? effortPara(m, effortsLeidos() ?? {}) }] : [];
+    });
+    const relleno = [MODELO_DEFAULT, ...TABLA.filter((m) => !m.anterior && !m.relleno).map((m) => m.id)].map((m) => ({ modelo: m, effort: effortPara(m, effortsLeidos() ?? {}) }));
+    return masUsadas(leerUsos(), chats, relleno, (c) => hay(c.modelo) && (effortsDe(c.modelo).includes(c.effort) || !effortsDe(c.modelo).length));
+  };
+  /** «Compactar» del menú y del aviso. Con otro modelo elegido, compacta con el que tiene la caché y después cambia. */
+  const compactarAhora = () => {
+    if (!l || !app || ocupado || enviando) return;
+    if (familiaDe(modelo) === familiaDe(l.modelo) && modelo !== (cacheEscrita?.modelo ?? modeloDe(l.modelo))) return compactarYCambiar();
+    setErrorCaja(null);
+    setNota(tr("cm.compactando"));
+    fuente.liderMandar(l.id, { texto: "/compact", modelo: modeloDe(l.modelo) ?? modelo, effort }).catch((err) => {
+      setNota(null);
+      setErrorCaja(mensaje(err));
+    });
   };
   /** De /model: si cruza de motor, pide confirmar antes de aplicar. */
   const pedirModelo = (m: string) => {
@@ -1756,6 +1793,16 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   // Sin cabecera (un líder nuevo, el analista de Ramas) siguen en la caja y en la línea.
   const enCabecera = conCabecera && !!l;
 
+  const ctx = useCuentaContexto(sid, modelo);
+  const conAlgo = !!texto.trim() || adjuntos.length > 0;
+  // Una cuenta de Claude que no es la que usan los chats nuevos se lee escrita arriba del texto.
+  const otraCuenta = (() => {
+    const cs = cuentasDeClaude(listaCuentas);
+    const id = l ? (l.cuenta ?? "claude") : cuentaNueva;
+    if (!cs.length || !id || maquinaDe || familiaDe(modelo) !== "claude" || esLocal(modelo) || id === (cs.find((c) => c.preferida) ?? cs[0]).id) return null;
+    return nombreCuentaClaude(listaCuentas, id);
+  })();
+
   /** «Seguir en un chat limpio»: lo escrito sin mandar pasa solo a la caja del nuevo. */
   const seguirLimpio = async () => {
     if (!l) return;
@@ -1903,6 +1950,65 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         {l && conCabecera ? <EstadoChat key={l.id} l={l} corridas={corridas} refs={refsChat} pide={vivo.pide} ocupado={ocupado} alAbrirHilo={alAbrirHilo} alAvisar={(x) => cola.encolar(l.id, { texto: x, modelo, effort })} /> : null}
         {l && !l.caido ? <Fondo mensajes={mensajes} /> : null}
         {errorEnTarjeta || (preguntaVisible && !pasando && vivo.ind.hace?.que !== "compactando") ? null : sinDetalle ? <TrabajoSinDetalle desde={vivo.desde ?? desdePedido ?? null} /> : actividad}
+        {puede && !l ? (
+          <div className="caja-carpeta" data-carpeta data-guia="carpeta-auto">
+            <span>{tr("cm.empezarEn")}</span>
+            <Selector
+              etiqueta={tr("lider.carpeta")}
+              opciones={opcionesCarpeta}
+              valor={otraAbierta ? OTRA : opcionCarpeta}
+              textoBoton={!otraAbierta && opcionCarpeta === AUTO ? tr("cm.carpetaAuto") : undefined}
+              alElegir={eligioCarpeta}
+              disabled={enviando}
+              enteras
+              buscar={tr("lider.carpetaBuscar")}
+              abierto={capturaBuscar}
+              busquedaInicial={capturaBuscar ? (MODO.variante === "buscar-nada" ? "zzz" : "trama") : undefined}
+            />
+            {hayVarias(maquinas) ? (
+              <>
+                <span>{tr("cm.desde")}</span>
+                <Selector
+                  data-guia="maquina"
+                  etiqueta={tr("maquina.elegir")}
+                  opciones={opcionesConIcono(maquinas)}
+                  valor={maquinaNueva ?? maquinas.esta.id}
+                  alElegir={setMaquinaNueva}
+                  disabled={enviando}
+                  abierto={MODO.captura?.startsWith("maquinas-selector")}
+                />
+              </>
+            ) : null}
+            {otraAbierta ? (
+              <div className="caja-ruta">
+                <label className="oculto" htmlFor={idCarpeta}>
+                  {tr("lider.carpetaRuta")}
+                </label>
+                <input
+                  id={idCarpeta}
+                  type="text"
+                  value={carpeta}
+                  readOnly={enviando}
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder={tr("lider.carpetaPh")}
+                  onChange={(e) => setCarpeta(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      e.stopPropagation();
+                      caja.current?.focus();
+                    }
+                  }}
+                />
+                {main?.carpeta && esVentana() ? (
+                  <button type="button" className="btn2" disabled={enviando} onClick={elegirCarpeta}>
+                    {tr("lider.carpetaElegir")}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
         <CupoDelChat
           key={clave}
           lider={l}
@@ -1942,6 +2048,37 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           <div className="caja pozo" data-arrastra={arrastra ? "" : undefined}>
             {/* La cola va adentro del bloque del compositor, arriba del campo: una sola superficie. */}
             {l ? <Bandeja key={l.id} sid={l.id} dentro ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
+            {(modo !== MODO_DEFAULT && !modoFijo) || (l && ctx.pct >= 85) || otraCuenta ? (
+              <div className="caja-avisos" role="group" aria-label={tr("cm.avisos")}>
+                {modo !== MODO_DEFAULT && !modoFijo ? (
+                  <span data-aviso="permiso" data-modo={modo}>
+                    <IconoModo modo={modo} />
+                    <b>{tr(ASPECTO[modo].clave)}</b>
+                    {modo === "plan" && !angosto ? tr("cm.planQue") : null}
+                    <button type="button" className="cm-vinc" onMouseDown={(e) => e.preventDefault()} onClick={() => cambiarModo(MODO_DEFAULT)}>
+                      {angosto ? tr("cm.volver") : tr("cm.volverA", { modo: tr(ASPECTO[MODO_DEFAULT].clave) })}
+                    </button>
+                  </span>
+                ) : null}
+                {l && ctx.pct >= 85 ? (
+                  <span data-aviso="contexto">
+                    <TriangleAlert size={15} strokeWidth={2} aria-hidden="true" />
+                    <b>{tr("cm.contextoLleno", { pct: ctx.pct })}</b>
+                    {app && !ocupado && soportaCompactar(l.modelo) ? (
+                      <button type="button" className="cm-vinc" onClick={compactarAhora}>
+                        {tr("cm.compactar")}
+                      </button>
+                    ) : null}
+                  </span>
+                ) : null}
+                {otraCuenta ? (
+                  <span data-aviso="cuenta">
+                    <CircleUserRound size={15} strokeWidth={2} aria-hidden="true" />
+                    {tr("cm.otraCuenta", { cuenta: otraCuenta })}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
             {menu.length ? (
               <div className="menu-cmd" ref={menuCmd} role="listbox" aria-label={tr("comando.menu")}>
                 {menu.map((s, k) => (
@@ -1995,6 +2132,11 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             <label className="oculto" htmlFor={id}>
               {tr("lider.label")}
             </label>
+            {clip.piezas}
+            <div ref={barra} className="barra-c">
+              <button type="button" className="clip" aria-label={tr("adjunto.adjuntar")} data-tip={tr("adjunto.adjuntar")} onMouseDown={(e) => e.preventDefault()} onClick={clip.abrir}>
+                <Paperclip size={18} strokeWidth={1.75} aria-hidden="true" />
+              </button>
             <textarea
               id={id}
               ref={caja}
@@ -2033,169 +2175,106 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               }}
               onPaste={pegar}
             />
-            {!l ? (
-              <div className="caja-carpeta" data-carpeta data-guia="carpeta-auto">
-                <Folder size={13} strokeWidth={2} aria-hidden />
-                <span className="caja-carpeta-t">{tr("lider.carpeta")}</span>
-                <Selector
-                  etiqueta={tr("lider.carpeta")}
-                  opciones={opcionesCarpeta}
-                  valor={otraAbierta ? OTRA : opcionCarpeta}
-                  alElegir={eligioCarpeta}
-                  disabled={enviando}
-                  enteras
-                  buscar={tr("lider.carpetaBuscar")}
-                  abierto={capturaBuscar}
-                  busquedaInicial={capturaBuscar ? (MODO.variante === "buscar-nada" ? "zzz" : "trama") : undefined}
-                />
-                {otraAbierta ? (
-                  <>
-                    <label className="oculto" htmlFor={idCarpeta}>
-                      {tr("lider.carpetaRuta")}
-                    </label>
-                    <input
-                      id={idCarpeta}
-                      type="text"
-                      value={carpeta}
-                      readOnly={enviando}
-                      spellCheck={false}
-                      autoComplete="off"
-                      placeholder={tr("lider.carpetaPh")}
-                      onChange={(e) => setCarpeta(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape") {
-                          e.stopPropagation();
-                          caja.current?.focus();
-                        }
-                      }}
-                    />
-                    {main?.carpeta && esVentana() ? (
-                      <button type="button" className="btn2" disabled={enviando} onClick={elegirCarpeta}>
-                        {tr("lider.carpetaElegir")}
-                      </button>
-                    ) : null}
-                  </>
-                ) : null}
-              </div>
-            ) : null}
-            {clip.piezas}
-            <div ref={barra} className="barra-c" data-nivel={nivel}>
-              <button
-                type="button"
-                className="clip"
-                aria-label={tr("adjunto.adjuntar")}
-                data-tip={tr("adjunto.adjuntar")}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={clip.abrir}
-              >
-                <Paperclip size={13} strokeWidth={2} />
-              </button>
-              <button
-                type="button"
-                className="modo capsula"
-                style={{ color: ASPECTO[modo].color }}
-                data-tip={globoModo}
-                data-modo={modo}
-                aria-disabled={modoFijo ? true : undefined}
-                data-fijo={modoFijo ? "" : undefined}
-                aria-label={etiquetaModo}
-                aria-keyshortcuts={modoFijo ? undefined : "Shift+Tab"}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => cambiarModo(siguienteModo(modo))}
-              >
-                <span aria-hidden>{ASPECTO[modo].icono === "avance" ? <FastForward size={13} strokeWidth={2} /> : <Pause size={13} strokeWidth={2} />}</span>
-                <span className="modo-t">{tr(ASPECTO[modo].clave)}</span>
-              </button>
-              <div className="barra-selectores">
-                <Selector
-                  etiqueta={tr("comun.modelo")}
-                  opciones={modelosEnTurno}
-                  senalAbrir={senalModelo}
-                  pestana={proveedorLibre(MODELOS, cupos)}
-                  cupos={cuposCaja}
-                  cuposColumnas={cuposColumnas}
-                  valor={modelo}
-                  alElegir={elegirModelo}
-                  confirmar={datosCambio}
-                  confirmando={MODO.captura === "lider-cambio-motor" && MODO.variante === "confirmar" && l ? MODELOS.find((m) => familiaDe(m.id) !== familiaDe(l.modelo))?.id : undefined}
-                  chip={<MarcaModelo modelo={modelo} tam="normal" parte="logo" />}
-                  columnas
-                  pendiente={pend.modelo ? tr("selector.pendienteTip", { actual: nombreModelo(turnoModelo ?? modelo) }) : undefined}
-                  abierto={MODO.captura === "modelo" || (MODO.captura === "lider-cambio-motor" && MODO.variante === "menu")}
-                />
-                {/* Un modelo sin niveles (Ollama) no tiene qué elegir acá. */}
-                {effortsDe(modelo).length ? (
-                  // La cápsula con el nivel; con un clic abre un menú corto con los niveles del modelo, y debajo Ultracode y Fast (sólo en los modelos de Anthropic que los traen). La rueda sobre la cápsula lo sube o lo baja.
-                  <Esfuerzo
-                    niveles={effortsOpciones(modelo)}
-                    valor={effort}
-                    alElegir={elegirEffort}
-                    pendiente={pend.effort ? tr("selector.pendienteTip", { actual: effortDe(l?.effort, turnoModelo) ?? "" }) : undefined}
-                    ultracode={ultracode}
-                    alUltracode={esClaudeOficial(modelo) && !esLocal(modelo) ? (v) => elegirExtra("ultracode", v) : undefined}
-                    fast={fast && soportaFast(modelo)}
-                    alFast={soportaFast(modelo) ? (v) => elegirExtra("fast", v) : undefined}
-                    abierto={MODO.captura === "esfuerzo" || MODO.captura === "local-esfuerzo"}
-                    avisoInicial={MODO.captura === "esfuerzo" && MODO.variante === "rechazo" ? tr("esfuerzo.ultracodeNo") : undefined}
-                  />
-                ) : null}
-                {!l && hayVarias(maquinas) ? (
-                  <Selector
-                    data-guia="maquina"
-                    etiqueta={tr("maquina.elegir")}
-                    opciones={opcionesConIcono(maquinas)}
-                    valor={maquinaNueva ?? maquinas.esta.id}
-                    alElegir={setMaquinaNueva}
-                    disabled={enviando}
-                    abierto={MODO.captura?.startsWith("maquinas-selector")}
-                  />
-                ) : null}
-                {/* Sólo Claude de esta máquina y con más de una cuenta de Claude; con un turno en curso no se cambia (vale desde el próximo mensaje). */}
-                {!maquinaDe && familiaDe(modelo) === "claude" && !esLocal(modelo) ? (
-                  <CuentaLider valor={l ? (l.cuenta ?? "claude") : cuentaNueva} alElegir={elegirCuenta} disabled={enviando || (!!l && (ocupado || !app))} abierto={MODO.captura === "cuenta-lider"} />
-                ) : null}
+              <div className="barra-der">
                 {esLocal(modelo) ? <ContextoLocal modelo={modelo} abierto={MODO.captura === "local-ctx"} /> : null}
-              </div>
-              <span className="esp" />
-              <Derecha plano={angosto}>
-              {enCabecera ? null : <Contexto sid={sid} modelo={modelo} vence={l?.cache_vence ?? null} abierto={MODO.captura === "contexto-abierto"} />}
-              {app && ocupado ? (
-                <button type="button" className="btn2 caja-parar" data-quieto={sinNovedad !== null ? "" : undefined} disabled={vivo.parando} onClick={parar}>
-                  <Square size={11} strokeWidth={2.4} aria-hidden="true" />
-                  <span className="parar-t">{vivo.parando ? tr("accion.parando") : tr("accion.parar")}</span>
-                </button>
-              ) : null}
-              {/* Programar un mensaje o posponer la conversación (electron/programados.ts): sólo con un líder de esta máquina. */}
-              {l && !maquinaDe ? (
-                <Programar
-                  sid={l.id}
-                  nombre={l.nombre}
-                  texto={texto}
-                  conAdjuntos={adjuntos.length > 0}
+                {l && !enCabecera ? <Contexto sid={sid} modelo={modelo} vence={l.cache_vence ?? null} abierto={MODO.captura === "contexto-abierto"} /> : null}
+                <MenuModelo
                   modelo={modelo}
                   effort={effort}
+                  niveles={effortsOpciones(modelo)}
+                  alEffort={elegirEffort}
+                  opciones={modelosEnTurno}
+                  alModelo={elegirModelo}
+                  alCombinacion={elegirCombinacion}
+                  combinaciones={combinaciones}
+                  confirmar={datosCambio}
+                  confirmando={MODO.captura === "lider-cambio-motor" && MODO.variante === "confirmar" && l ? MODELOS.find((m) => familiaDe(m.id) !== familiaDe(l.modelo))?.id : undefined}
+                  cupos={cuposCaja}
+                  cuposColumnas={cuposColumnas}
+                  senal={senalModelo}
+                  pestana={proveedorLibre(MODELOS, cupos)}
+                  pendiente={
+                    pend.modelo
+                      ? tr("selector.pendienteTip", { actual: nombreModelo(turnoModelo ?? modelo) })
+                      : pend.effort
+                        ? tr("selector.pendienteTip", { actual: effortDe(l?.effort, turnoModelo) ?? "" })
+                        : undefined
+                  }
+                  ultracode={ultracode && esClaudeOficial(modelo)}
+                  alUltracode={esClaudeOficial(modelo) && !esLocal(modelo) ? (v) => elegirExtra("ultracode", v) : undefined}
+                  fast={fast && soportaFast(modelo)}
+                  alFast={soportaFast(modelo) ? (v) => elegirExtra("fast", v) : undefined}
+                  avisoInicial={MODO.captura === "esfuerzo" && MODO.variante === "rechazo" ? tr("esfuerzo.ultracodeNo") : undefined}
                   modo={modo}
-                  alProgramado={() => escribir("")}
-                  abierto={MODO.captura === "programar"}
+                  modoFijo={modoFijo ? tr(modoFijo) : null}
+                  alModo={cambiarModo}
+                  cuenta={
+                    // Sólo Claude de esta máquina y con más de una cuenta; con un turno en curso no se cambia (vale desde el próximo mensaje).
+                    !maquinaDe && familiaDe(modelo) === "claude" && !esLocal(modelo) ? (
+                      <CuentaLider valor={l ? (l.cuenta ?? "claude") : cuentaNueva} alElegir={elegirCuenta} disabled={enviando || (!!l && (ocupado || !app))} abierto={MODO.captura === "cuenta-lider"} />
+                    ) : null
+                  }
+                  contexto={l ? { pct: ctx.pct, detalle: tr("cm.contextoDe", { n: ctx.usados.toLocaleString(locale()), total: ctx.umbral.toLocaleString(locale()) }) } : null}
+                  compactar={l && app && soportaCompactar(l.modelo) ? { hacer: compactarAhora, espera: ocupado ? tr("cm.compactarEspera") : null } : undefined}
+                  programar={l && !maquinaDe ? () => abrirProgramar(l.id) : undefined}
+                  abierto={
+                    MODO.captura === "modelo" || MODO.captura === "lider-cambio-motor" && (MODO.variante === "menu" || MODO.variante === "confirmar")
+                      ? "todos"
+                      : MODO.captura === "esfuerzo" || MODO.captura === "local-esfuerzo" || MODO.captura === "cuenta-lider"
+                        ? "principal"
+                        : false
+                  }
                 />
-              ) : null}
-              <Dictar
-                clave={clave}
-                alError={setErrorCaja}
-                alNota={setNota}
-                alListo={(c) => c === clave && !esTactil() && caja.current?.focus()}
-              />
-              <button
-                type="button"
-                className="prim"
-                aria-label={tr("lider.mandar")}
-                data-tip="Enter"
-                disabled={(!texto.trim() && !adjuntos.length) || cajaSoloLectura || subiendo}
-                onClick={() => { if (!frenarEnvio(texto)) ejecutar(texto); }}
-              >
-                <ArrowUp size={14} strokeWidth={2.4} />
-              </button>
-              </Derecha>
+                {/* Programar un mensaje o posponer la conversación (electron/programados.ts): sólo con un líder de esta máquina. */}
+                {l && !maquinaDe ? (
+                  <Programar
+                    sid={l.id}
+                    nombre={l.nombre}
+                    texto={texto}
+                    conAdjuntos={adjuntos.length > 0}
+                    modelo={modelo}
+                    effort={effort}
+                    modo={modo}
+                    alProgramado={() => escribir("")}
+                    visible={!!texto.trim()}
+                    ancla={barra}
+                    abierto={MODO.captura === "programar"}
+                  />
+                ) : null}
+                <Dictar clave={clave} alError={setErrorCaja} alNota={setNota} alListo={(c) => c === clave && !esTactil() && caja.current?.focus()} />
+                {/* Respondiendo y sin nada escrito, Parar ocupa el lugar de Enviar; con texto queda al lado. */}
+                {app && ocupado ? (
+                  <button
+                    type="button"
+                    className="caja-parar"
+                    data-solo={conAlgo ? undefined : ""}
+                    data-quieto={sinNovedad !== null ? "" : undefined}
+                    aria-label={tr(vivo.parando ? "accion.parando" : "accion.parar")}
+                    data-tip={sinNovedad !== null ? tr("cm.pararQuieto") : tr("accion.parar")}
+                    disabled={vivo.parando}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={parar}
+                  >
+                    <Square size={14} strokeWidth={2.5} aria-hidden="true" />
+                  </button>
+                ) : null}
+                {app && ocupado && !conAlgo ? null : (
+                  <button
+                    type="button"
+                    className="prim"
+                    aria-label={tr("lider.mandar")}
+                    data-tip="Enter"
+                    disabled={!conAlgo || cajaSoloLectura || subiendo}
+                    onClick={() => {
+                      if (frenarEnvio(texto)) return;
+                      mandoConClic.current = performance.now();
+                      ejecutar(texto);
+                    }}
+                  >
+                    <ArrowUp size={18} strokeWidth={2.3} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         ) : l?.caido ? (

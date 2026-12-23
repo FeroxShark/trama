@@ -373,7 +373,8 @@ const chicos = (dedo, selector = null) => {
 const filaCaja = () => {
   const fila = document.querySelector(".caja .barra-c");
   if (!fila) return { ok: false, que: "sin fila" };
-  const cs = [...fila.children].filter((e) => e.getClientRects().length && !e.classList.contains("esp"));
+  // Con más de un renglón escrito el texto va arriba, solo.
+  const cs = [...fila.children].flatMap((e) => (e.matches(".barra-der") ? [...e.children] : e.matches("textarea") && fila.hasAttribute("data-alta") ? [] : [e])).filter((e) => e.getClientRects().length);
   const r = cs.map((e) => e.getBoundingClientRect());
   const f = fila.getBoundingClientRect();
   const medio = (x) => x.top + x.height / 2;
@@ -381,11 +382,11 @@ const filaCaja = () => {
   const sinEncimar = r.every((x, i) => i === 0 || x.left >= r[i - 1].right - 0.5);
   const dentro = r.every((x) => x.left >= f.left - 0.5 && x.right <= f.right + 0.5) && f.right <= innerWidth;
   // Los selectores, con su texto entero (ceder ancho es sólo el último recurso).
-  const entero = [...fila.querySelectorAll(".pbtn")].every((b) => !b.getClientRects().length || b.scrollWidth <= b.clientWidth + 1);
+  const entero = [...fila.querySelectorAll(".cm-boton")].every((b) => !b.getClientRects().length || b.scrollWidth <= b.clientWidth + 1);
   const ultimo = cs.at(-1);
   const enviar = !!ultimo?.classList.contains("prim") && f.right - r.at(-1).right < 2;
   const que = cs.map((e, i) => `${String(e.className).split(" ")[0] || e.tagName.toLowerCase()} ${Math.round(r[i].left)}-${Math.round(r[i].right)}@${Math.round(r[i].top)}`).join(", ");
-  return { ok: unaFila && sinEncimar && dentro && enviar && entero, entero, unaFila, sinEncimar, dentro, enviar, modo: fila.querySelector(".modo")?.textContent ?? "", que: `fila ${Math.round(f.left)}-${Math.round(f.right)}: ${que}` };
+  return { ok: unaFila && sinEncimar && dentro && enviar && entero, entero, unaFila, sinEncimar, dentro, enviar, modo: document.querySelector('.caja [data-aviso="permiso"] b')?.textContent ?? "", que: `fila ${Math.round(f.left)}-${Math.round(f.right)}: ${que}` };
 };
 
 try {

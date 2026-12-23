@@ -5,7 +5,7 @@
 // Abajo, lo que esta conversación ya tiene programado, con su ✕. La hora se escribe o se toma de un atajo; antes de confirmar se ve
 // a qué hora cae («Sale hoy 18:30»), así nunca hay sorpresas. Nada depende del color: cada estado lleva su palabra.
 import { CalendarClock, X } from "lucide-react";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { fuente } from "../datos/fuente";
 import { useFoco } from "../foco";
@@ -18,6 +18,7 @@ import { useProgramados } from "../programados";
 import "./programar-globo.css";
 import { Tooltip } from "../ui/apoyo";
 import { soloCierra } from "../toque-afuera";
+import { escucharProgramar } from "./programar-abierto";
 
 type Props = {
   sid: string;
@@ -33,6 +34,10 @@ type Props = {
   alProgramado: () => void;
   /** Ya se pospuso: quien llama suelta la conversación (sale de la barra). */
   alPospuesto?: () => void;
+  /** El reloj está a la vista: hay algo escrito. Sin eso se abre desde el menú del modelo o el «⋯» (`abrirProgramar`); con algo ya programado se ve siempre. */
+  visible: boolean;
+  /** De qué cuelga el globo cuando el reloj no está. */
+  ancla: RefObject<HTMLElement | null>;
   /** Para las capturas: nace abierto. */
   abierto?: boolean;
 };
@@ -80,7 +85,7 @@ function Cuando({ id, valor, alCambiar, alEnter }: { id: string; valor: string; 
   );
 }
 
-export function Programar({ sid, nombre, texto, conAdjuntos, modelo, effort, modo, alProgramado, alPospuesto, abierto: deEntrada = false }: Props) {
+export function Programar({ sid, nombre, texto, conAdjuntos, modelo, effort, modo, alProgramado, alPospuesto, visible, ancla, abierto: deEntrada = false }: Props) {
   useIdioma();
   const [abierto, setAbierto] = useState(deEntrada);
   const [horaMsg, setHoraMsg] = useState("");
@@ -97,11 +102,14 @@ export function Programar({ sid, nombre, texto, conAdjuntos, modelo, effort, mod
   const [ahora, setAhora] = useState(() => Date.now());
 
   const cerrar = useCallback(() => setAbierto(false), []);
-  useFoco(globo, { activo: abierto, alCerrar: cerrar, devolver: () => boton.current });
+  const deDonde = () => boton.current ?? ancla.current?.querySelector<HTMLElement>(".cm-boton") ?? ancla.current;
+  useEffect(() => escucharProgramar(sid, () => setAbierto(true)), [sid]);
+  useFoco(globo, { activo: abierto, alCerrar: cerrar, devolver: deDonde });
   // El globo, pegado al botón (arriba si entra), en un portal para que ningún `overflow` de la caja lo recorte.
   useLayoutEffect(() => {
-    if (!abierto || !boton.current || !globo.current) return;
-    const r = boton.current.getBoundingClientRect();
+    const de = deDonde();
+    if (!abierto || !de || !globo.current) return;
+    const r = de.getBoundingClientRect();
     const g = globo.current;
     const vw = document.documentElement.clientWidth;
     const vh = window.innerHeight;
@@ -172,7 +180,7 @@ export function Programar({ sid, nombre, texto, conAdjuntos, modelo, effort, mod
 
   return (
     <>
-      <button
+      {visible || mios.length ? <button
         ref={boton}
         type="button"
         className="dic-b pr-boton"
@@ -186,7 +194,7 @@ export function Programar({ sid, nombre, texto, conAdjuntos, modelo, effort, mod
       >
         <CalendarClock size={14} strokeWidth={2} aria-hidden="true" />
         {mios.length ? <span className="pr-n">{mios.length}</span> : null}
-      </button>
+      </button> : null}
       {abierto
         ? createPortal(
             <div ref={globo} className="cmenu pr-globo" role="dialog" aria-label={tr("progr.titulo")} tabIndex={-1}>

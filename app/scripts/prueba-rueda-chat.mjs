@@ -181,10 +181,10 @@ async function piezas() {
     await a.rueda(t, -200);
     ok((await a.en(arriba)) < chat0 - 100, "con la caja en su tope, la rueda pasa al chat");
 
-    const esf = await a.en(centro, ".caja-zona .esf-chip");
+    const esf = await a.en(centro, ".caja-zona .cm-boton");
     if (esf?.es) {
       await a.en(alMedio);
-      const nivel = () => document.querySelector(".esf-chip-n").textContent;
+      const nivel = () => document.querySelector(".cm-e").textContent;
       const [n0, c0] = [await a.en(nivel), await a.en(arriba)];
       await a.rueda(esf, 100);
       const n1 = await a.en(nivel);
