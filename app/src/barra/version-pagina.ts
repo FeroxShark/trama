@@ -50,6 +50,16 @@ export const faseEfectiva = (trama: boolean, fase: FaseAct, act: EstadoActTrama,
                 ? { tipo: "error", texto: act.error }
                 : fase;
 
+/** Lo que se le cuenta a la persona de una actualización de Trama. `null`: nada que contar. */
+export type EtapaTrama = "preparando" | "lista" | "esperando" | "aplicando" | "hecha" | "error";
+/** El estado del motor en una palabra (la tabla está en electron/actualizacion-trama.ts). Un motor de antes, sin los campos nuevos, también da la suya. */
+export function etapaTrama(act: EstadoActTrama): EtapaTrama | null {
+  if (act.fase === "nada") return act.preparacion ?? null;
+  if (act.fase === "esperando") return act.preparacion === "preparando" && !act.espera?.length ? "preparando" : "esperando";
+  if (act.fase === "instalando") return act.paso === "motor" || act.paso === "ventana" ? "aplicando" : "preparando";
+  return act.fase === "hecho" ? "hecha" : "error";
+}
+
 /** Qué aviso es (instalada → última): lo que identifica a un error de Actualizar con la versión que no pudo instalar. */
 export const claveAviso = (a: { instalada: string; ultima: string } | null | undefined): string | null => (a ? `${a.instalada}>${a.ultima}` : null);
 

@@ -16,6 +16,9 @@
 #                     (~/.local/share/trama/app), corre app/scripts/instalar.sh --raiz … --sin-motor y reinicia trama.service
 #   --sin-escritorio  no toca la app de escritorio, aunque haya sesión gráfica
 #   --solo-timers     sólo copia y activa los timers de usuario (trama-tope-juego, trama-motores-sesion) y sale
+#   --preparar DIR    sólo compila la versión de esta fuente en DIR (una carpeta de trabajo de Trama; con --tag y --commit, que anota) y sale:
+#                     0 si quedó lista, 1 si no. No toca lo instalado ni reinicia nada. Lo corre la app, de fondo.
+#   --preparada DIR   instala lo que dejó --preparar, si es de estas mismas fuentes y está completo; si no, compila como siempre
 # Actualizar es un solo comando: `cd ~/Proyectos/trama; git pull; bash motor/scripts/instalar-producto.sh`
 #
 # Qué hace (usuario normal): node LTS en ~/.local si falta · `claude` y `agy` por sus instaladores oficiales si
@@ -30,7 +33,7 @@
 # Entorno (pruebas): TRAMA_INSTALAR_CLI=0 no baja claude/agy/dsh · TRAMA_INSTALAR_DSH=0 no instala dsh · TRAMA_NODE_MAJOR (mínimo, default 22).
 set -uo pipefail
 
-FUENTE="" APP="" SOLO_APT=0 SOLO_TIMERS=0 USUARIO="" ESCRITORIO=auto
+FUENTE="" APP="" SOLO_APT=0 SOLO_TIMERS=0 USUARIO="" ESCRITORIO=auto PREPARAR="" PREPARADA="" TAG="" COMMIT=""
 while (( $# )); do
   case "$1" in
     --fuente)   FUENTE="${2:-}"; shift 2 || { echo "uso: --fuente DIR" >&2; exit 2; } ;;
@@ -40,7 +43,11 @@ while (( $# )); do
     --usuario)  USUARIO="${2:-}"; shift 2 || { echo "uso: --usuario U" >&2; exit 2; } ;;
     --escritorio)     ESCRITORIO=1; shift ;;
     --sin-escritorio) ESCRITORIO=0; shift ;;
-    -h|--help)  sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --preparar)  PREPARAR="${2:-}"; shift 2 || { echo "uso: --preparar DIR" >&2; exit 2; } ;;
+    --preparada) PREPARADA="${2:-}"; shift 2 || { echo "uso: --preparada DIR" >&2; exit 2; } ;;
+    --tag)       TAG="${2:-}"; shift 2 || { echo "uso: --tag vX.Y.Z" >&2; exit 2; } ;;
+    --commit)    COMMIT="${2:-}"; shift 2 || { echo "uso: --commit SHA" >&2; exit 2; } ;;
+    -h|--help)  sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "uso: instalar-producto.sh [--fuente DIR] [--app DIR] [--escritorio|--sin-escritorio] | --solo-apt [--usuario U]" >&2; exit 2 ;;
   esac
 done
@@ -79,6 +86,276 @@ timers_usuario() {
   return 0
 }
 
+# --- build de la app -------------------------------------------------------------------------------------
+# El árbol exportado no trae dist/ ni dist-electron/ (el export los excluye): se compilan acá. La fuente puede ser de
+# sólo lectura o de otro usuario, así que la instalada es una copia en ~/.local/share/trama/app. Deja APP apuntando ahí.
+#
+# Son dos mitades, y la instalada sólo la toca la segunda:
+#   armar_app   deja la versión nueva ENTERA (fuentes, node_modules con su Electron, dist/ y dist-electron/) en <carpeta>/app. Lo que no
+#               cambió de node_modules son los mismos archivos por enlace duro: no se baja ni ocupa de nuevo.
+#   poner_app   cambia esa carpeta por la instalada de una (`intercambiar`) y reinicia el motor. Hasta ese instante todo sigue siendo la
+#               versión de antes, package.json incluido; un corte antes no deja nada a medias y uno después deja la nueva entera.
+# Las carpetas de trabajo viven en ~/.local/share/trama/preparada/<nombre>, cada una con la marca `.trama-preparada`: sin ella no se borra nada.
+#   preparada/directa   la que arma una instalación común.
+#   preparada/vX.Y.Z    la que la app preparó antes, de fondo (electron/preparar-trama.ts), con `--preparar`. Se usa con `--preparada` y sólo
+#                       si `lista` (lo último que se escribe) dice que salió de estas mismas fuentes y el build está igual que al terminar.
+# `.build-huella` es la de las fuentes (+ TRAMA_PAYLOAD_VERSION) y node_modules/.lock-huella la de las dependencias.
+DATOS="$HOME/.local/share/trama"
+INSTALADA="$DATOS/app"
+REG_BUILD="$DATOS/.build.log"
+MARCA=.trama-preparada
+huella_app() {
+  (
+    cd "$1" 2>/dev/null || exit 1
+    [[ -n "${TRAMA_PAYLOAD_VERSION:-}" ]] && printf 'payload:%s\n' "$TRAMA_PAYLOAD_VERSION"
+    find package.json package-lock.json tsconfig.json tsconfig.node.json tsconfig.electron.json vite.config.ts index.html public src electron scripts \
+      -type f 2>/dev/null | LC_ALL=C sort | xargs -r sha256sum
+  ) | sha256sum | cut -c1-16
+}
+# La de lo compilado: con ella se sabe que lo preparado está como quedó (ni a medias ni tocado).
+huella_build() {
+  ( cd "$1" 2>/dev/null && find dist dist-electron -type f -print0 2>/dev/null | LC_ALL=C sort -z | xargs -0 -r sha256sum ) | sha256sum | cut -c1-16
+}
+# La huella de las dependencias: el lock SIN la versión de Trama, que cambia en cada versión aunque no cambie ningún paquete (con el lock
+# entero, cada actualización borraba node_modules y volvía a poner Electron: 20 s de más, y la ventana sin su binario mientras tanto).
+huella_deps() {
+  "$NODE" -e '
+    const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    delete j.version;
+    if (j.packages && j.packages[""]) delete j.packages[""].version;
+    process.stdout.write(require("crypto").createHash("sha256").update(JSON.stringify(j)).digest("hex").slice(0, 16));
+  ' "$1" 2>/dev/null || true
+}
+# La de los paquetes que tiene puestos <app>. Una guardada por un instalador de antes (el sha del lock entero) vale como la de ahora si es
+# la del lock que quedó instalado: así la primera actualización con esto tampoco reinstala.
+deps_puestas() {
+  local lock="$1/package-lock.json" guardada
+  guardada="$(cat "$1/node_modules/.lock-huella" 2>/dev/null || true)"
+  if [[ -n "$guardada" && -f "$lock" && "$guardada" == "$(sha256sum "$lock" | cut -c1-16)" ]]; then huella_deps "$lock"
+  else printf '%s' "$guardada"; fi
+}
+# La versión de Electron que piden las dependencias de <node_modules>/electron, y si el binario que hay ahí es ése. La huella es esa versión;
+# sin ella (o con la de antes, el sha del lock) valen las marcas del propio Electron: dist/version, y path.txt, lo último que escribe install.js.
+version_electron() { "$NODE" -p 'require(process.argv[1]).version' "$1/package.json" 2>/dev/null || echo sin-version; }
+electron_al_dia() {
+  local ele="$1" v puesta
+  [[ -x "$ele/dist/electron" ]] || return 1
+  v="$(version_electron "$ele")"
+  [[ "$(cat "$ele/.trama-huella" 2>/dev/null)" == "$v" ]] && return 0
+  puesta="$(cat "$ele/dist/version" 2>/dev/null)"
+  [[ -f "$ele/path.txt" && "${puesta#v}" == "$v" ]]
+}
+# Los mismos archivos por enlace duro; si el disco no los tiene, una copia.
+copiar_enlazada() { cp -al "$1" "$2" 2>/dev/null || { rm -rf "$2"; cp -a "$1" "$2"; }; }
+# Deja en <node_modules>/electron el binario de su versión. Se arma en una carpeta aparte y se cambia de una (mover): nunca se escribe
+# encima del que corre la ventana, ni queda uno a medio escribir que ella pueda abrir (2026-12-23: «Text file busy», tres arranques
+# caídos). Si <node_modules en uso> ya tiene esa versión, son esos mismos archivos por enlace duro: no se baja nada.
+#   preparar_electron <node_modules> [<node_modules en uso>]
+preparar_electron() {
+  local ele="$1/electron" uso="${2:-$1}/electron" nuevo="$1/.electron-nuevo" v
+  electron_al_dia "$ele" && return 0
+  [[ -f "$ele/install.js" ]] || return 1
+  v="$(version_electron "$ele")"
+  rm -rf "$nuevo"; mkdir -p "$nuevo" || return 1
+  if [[ "$uso" != "$ele" && "$(version_electron "$uso")" == "$v" ]] && electron_al_dia "$uso"; then
+    copiar_enlazada "$uso/dist" "$nuevo/dist" || return 1
+    cp -p "$uso/path.txt" "$nuevo/path.txt" 2>/dev/null || true
+  else
+    hecho "app: bajando Electron $v"
+    # install.js escribe al lado suyo: corre desde una copia del paquete, que sigue dentro de node_modules y encuentra lo que importa.
+    tar -C "$ele" --exclude=./dist --exclude=./path.txt --exclude=./.trama-huella -cf - . | tar -C "$nuevo" -xf - || return 1
+    "$NODE" "$nuevo/install.js" >>"$REG_BUILD" 2>&1 || return 1
+  fi
+  [[ -x "$nuevo/dist/electron" ]] || return 1
+  rm -rf "$ele/.dist-viejo"
+  if [[ -e "$ele/dist" ]]; then mv "$ele/dist" "$ele/.dist-viejo" || return 1; fi
+  if ! mv "$nuevo/dist" "$ele/dist"; then
+    [[ ! -e "$ele/.dist-viejo" ]] || mv "$ele/.dist-viejo" "$ele/dist"
+    return 1
+  fi
+  [[ ! -f "$nuevo/path.txt" ]] || mv -f "$nuevo/path.txt" "$ele/path.txt"
+  rm -f "$ele/.trama-huella"   # puede ser un enlace duro al de la instalada: se reemplaza, no se escribe encima
+  printf '%s\n' "$v" >"$ele/.trama-huella"
+  rm -rf "$ele/.dist-viejo" "$nuevo"
+}
+
+# --- las carpetas de trabajo (preparada/<nombre>)
+es_preparada() { [[ "$1" == "$DATOS/preparada/"?* && "${1#"$DATOS/preparada/"}" != */* && "${1##*/}" != .* && ! -L "$1" && -f "$1/$MARCA" ]]; }
+# Borra una carpeta nuestra; la marca, al final (si se corta, lo que quede se sigue pudiendo borrar). Una que no tiene la marca no se toca.
+borrar_preparada() {
+  es_preparada "$1" || return 1
+  find "$1" -mindepth 1 -maxdepth 1 ! -name "$MARCA" -exec rm -rf -- {} + 2>/dev/null
+  rm -rf -- "$1"
+}
+crear_preparada() {
+  if [[ -e "$1" ]]; then borrar_preparada "$1" 2>/dev/null || rmdir -- "$1" 2>/dev/null || return 1; fi
+  mkdir -p "$1" && : >"$1/$MARCA"
+}
+
+# Las marcas para la app (actualizacion-trama.ts, pasoDesdeLog): «motor» empieza cuando se lo reinicia, que es adentro de construir_app.
+PASO_MOTOR=0
+paso_motor() { (( PASO_MOTOR )) || echo "paso   motor"; PASO_MOTOR=1; }
+
+# armar_app <fuente de la app> <carpeta de trabajo>: la versión nueva entera en <carpeta>/app. De la instalada sólo lee.
+armar_app() {
+  local src="$1" dir="$2" dst="$2/app" nm="$2/app/node_modules" lock_nueva
+  mkdir -p "$dst" && : >"$REG_BUILD" || { aviso "app: no pude escribir en $dir"; return 1; }
+  tar -C "$src" --exclude=./node_modules --exclude=./.git --exclude=./dist --exclude=./dist-electron \
+    --exclude='./.build-*' --exclude=./.deps-nuevo --exclude=./.build.log --exclude=./.reinicio-pendiente -cf - . \
+    | tar -C "$dst" -xf - || { aviso "app: no pude copiar $src a $dst"; return 1; }
+  # Las novedades de cada versión: vite (vite.config.ts) lee ../CHANGELOG.md de donde compila. No entra en la huella (cambia con la versión).
+  if [[ -f "$src/../CHANGELOG.md" ]]; then cp -f "$src/../CHANGELOG.md" "$dir/CHANGELOG.md"; fi
+  if [[ -f "$src/../CHANGELOG.en.md" ]]; then cp -f "$src/../CHANGELOG.en.md" "$dir/CHANGELOG.en.md"; fi
+
+  lock_nueva="$(huella_deps "$dst/package-lock.json")"
+  if [[ -d "$INSTALADA/node_modules" && "${lock_nueva:-sin-lock}" == "$(deps_puestas "$INSTALADA")" ]] \
+     && { [[ ! -d "$INSTALADA/node_modules/.bin" ]] || [[ -x "$INSTALADA/node_modules/.bin/tsc" && -x "$INSTALADA/node_modules/.bin/vite" ]]; }; then
+    copiar_enlazada "$INSTALADA/node_modules" "$nm" || { aviso "app: no pude copiar los paquetes a $dst"; return 1; }
+  else
+    hecho "app: bajando los paquetes (cambiaron o faltaban)"
+    # sin los scripts de instalación: el binario de Electron lo pone preparar_electron, y sólo si va la app de escritorio.
+    ( cd "$dst" && ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm "c""i" --no-audit --no-fund --ignore-scripts >>"$REG_BUILD" 2>&1 ) \
+      || { aviso "app: la compilación falló en npm ci (ver $REG_BUILD)"; return 1; }
+    mkdir -p "$nm"
+  fi
+  rm -f "$nm/.lock-huella"
+  printf '%s\n' "${lock_nueva:-sin-lock}" >"$nm/.lock-huella"
+  # Sin el Electron que pide esta versión no se cambia nada si ya había una ventana andando; en una instalación nueva se sigue sin él (lo
+  # avisa escritorio_app).
+  if (( CON_ESCRITORIO )) && ! preparar_electron "$nm" "$INSTALADA/node_modules" && [[ -x "$INSTALADA/node_modules/electron/dist/electron" ]]; then
+    aviso "app: no pude bajar Electron (ver $REG_BUILD)"
+    return 1
+  fi
+  # Hasta acá, «bajando». La segunda línea es la marca que leen las versiones hasta la 0.3.89, que son las que corren este instalador.
+  echo "paso   compilando"
+  hecho "app: instalando dependencias y compilando en $dst (unos minutos)"
+  if ! ( cd "$dst" && npm run build:junto >>"$REG_BUILD" 2>&1 ) || [[ ! -f "$dst/dist-electron/motor.js" || ! -f "$dst/dist/index.html" ]]; then
+    aviso "app: la compilación falló (ver $REG_BUILD)"
+    return 1
+  fi
+  huella_app "$dst" >"$dst/.build-huella"
+  # Al disco antes de darla por buena: un corte de luz después del cambio no puede dejar archivos vacíos.
+  timeout 60 sync -f "$dst" 2>/dev/null || true
+}
+
+# ¿Sirve lo que se preparó antes para instalar las fuentes de huella $2? Dice por qué no en NO_SIRVE.
+NO_SIRVE=""
+preparada_sirve() {
+  local dir="$1" app="$1/app" dato valor de_fuentes="" de_build=""
+  NO_SIRVE="no es una carpeta preparada por Trama"; es_preparada "$dir" || return 1
+  NO_SIRVE="quedó a medias"; [[ -f "$dir/lista" && -f "$app/dist-electron/motor.js" && -f "$app/dist/index.html" ]] || return 1
+  while read -r dato valor; do
+    case "$dato" in fuentes) de_fuentes="$valor" ;; build) de_build="$valor" ;; esac
+  done <"$dir/lista"
+  NO_SIRVE="es de otra versión"; [[ -n "$2" && "$de_fuentes" == "$2" && "$(huella_app "$app")" == "$2" ]] || return 1
+  NO_SIRVE="lo compilado no está completo"; [[ -n "$de_build" && "$(huella_build "$app")" == "$de_build" ]] || return 1
+  NO_SIRVE="le faltan paquetes"; [[ "$(cat "$app/node_modules/.lock-huella" 2>/dev/null)" == "$(huella_deps "$app/package-lock.json")" ]] || return 1
+  NO_SIRVE="le falta Electron"; if (( CON_ESCRITORIO )); then electron_al_dia "$app/node_modules/electron" || return 1; fi
+  NO_SIRVE=""
+}
+
+# Cambia una carpeta por la otra de una (RENAME_EXCHANGE): en ningún instante falta alguna de las dos. Sin eso (un disco o un sistema que
+# no lo tiene) son dos mudanzas seguidas del mismo proceso, y `recuperar_instalada` repara un corte justo en el medio.
+intercambiar() {
+  local a="$1" b="$2" era
+  era="$(stat -c %i "$b")" || return 1
+  mv --exchange --no-target-directory -- "$a" "$b" 2>/dev/null
+  [[ "$(stat -c %i "$a" 2>/dev/null)" == "$era" ]] && return 0
+  python3 -c '
+import ctypes, os, sys
+sys.exit(0 if ctypes.CDLL(None).renameat2(-100, os.fsencode(sys.argv[1]), -100, os.fsencode(sys.argv[2]), 2) == 0 else 1)' "$a" "$b" 2>/dev/null
+  [[ "$(stat -c %i "$a" 2>/dev/null)" == "$era" ]] && return 0
+  "$NODE" -e '
+    const fs = require("fs"), [a, b] = process.argv.slice(1), vieja = a + ".vieja";
+    fs.renameSync(b, vieja);
+    try { fs.renameSync(a, b); } catch (e) { fs.renameSync(vieja, b); throw e; }
+    fs.renameSync(vieja, a);' "$a" "$b" 2>>"$REG_BUILD"
+}
+recuperar_instalada() {
+  local v
+  [[ ! -e "$INSTALADA" ]] || return 0
+  for v in "$DATOS"/preparada/*/app.vieja; do
+    [[ -d "$v" ]] && es_preparada "${v%/*}" && mv -T -- "$v" "$INSTALADA" && { ok "app: repuse la versión de antes (un cambio había quedado cortado)"; return 0; }
+  done
+  return 0
+}
+
+# El motor pasa a lo que hay instalado. `.reinicio-pendiente` viaja adentro de la versión nueva: si algo corta entre el cambio y el
+# reinicio, la próxima corrida lo ve y lo termina, en vez de decir «ya está» con el motor viejo andando.
+reiniciar_motor() {
+  if systemctl --user is-active --quiet trama-motor.service 2>/dev/null; then
+    paso_motor
+    systemctl --user try-restart trama-motor.service >/dev/null 2>&1 || { aviso "systemctl --user try-restart trama-motor falló"; return 0; }
+  fi
+  rm -f "$INSTALADA/.reinicio-pendiente"
+}
+
+# poner_app <carpeta de trabajo>: su app pasa a ser la instalada.
+poner_app() {
+  local nueva="$1/app"
+  : >"$nueva/.reinicio-pendiente" || return 1
+  if [[ -e "$INSTALADA" ]]; then intercambiar "$nueva" "$INSTALADA" || return 1
+  else mv -T -- "$nueva" "$INSTALADA" || return 1; fi
+  reiniciar_motor
+}
+
+construir_app() {
+  local src="$1" dst="$INSTALADA" dir="" nueva actual
+  recuperar_instalada
+  [[ -f "$dst/dist-electron/motor.js" ]] && APP="$dst"
+  [[ -f "$src/package.json" ]] || { aviso "app: $src no tiene package.json, no puedo compilar"; return 1; }
+  [[ -n "$NODE" ]] || { aviso "app: sin node no puedo compilar"; return 1; }
+  command -v npm >/dev/null 2>&1 || { aviso "app: falta npm"; return 1; }
+  nueva="$(huella_app "$src")"
+  actual="$(cat "$dst/.build-huella" 2>/dev/null || true)"
+  if [[ -f "$dst/dist-electron/motor.js" && -f "$dst/dist/index.html" && -n "$nueva" && "$nueva" == "$actual" ]]; then
+    [[ ! -e "$dst/.reinicio-pendiente" ]] || reiniciar_motor
+    [[ -z "$PREPARADA" ]] || borrar_preparada "$PREPARADA" || true
+    ok "app compilada en $dst"
+    APP="$dst"
+    return 0
+  fi
+  if [[ -n "$PREPARADA" ]]; then
+    if preparada_sirve "$PREPARADA" "$nueva"; then dir="$PREPARADA"; ok "app: ya estaba preparada en $dir"
+    else ok "app: lo preparado no se usa ($NO_SIRVE); la compilo ahora"; fi   # `ok`, no `aviso`: la app lee «AVISO  app…» como falla
+  fi
+  if [[ -z "$dir" ]]; then
+    dir="$DATOS/preparada/directa"
+    crear_preparada "$dir" || { aviso "app: no puedo usar $dir (existe y no la creó Trama)"; return 1; }
+    armar_app "$src" "$dir" || { borrar_preparada "$dir"; return 1; }
+  fi
+  # Lo de antes se borra recién con el motor reiniciado (corría desde ahí): quedó en $dir/app.
+  if ! poner_app "$dir"; then
+    recuperar_instalada
+    [[ ! -e "$dst" ]] || borrar_preparada "$dir"   # si no se pudo reponer, la de antes sigue ahí adentro: no se borra
+    aviso "app: no pude cambiar la versión instalada (ver $REG_BUILD)"
+    return 1
+  fi
+  borrar_preparada "$dir" || true
+  [[ -z "$PREPARADA" || "$PREPARADA" == "$dir" ]] || borrar_preparada "$PREPARADA" || true
+  ok "app compilada en $dst"
+  APP="$dst"
+}
+
+# --preparar <carpeta>: arma la versión de esta fuente ahí y nada más. No toca la instalada, ni el motor, ni ningún archivo de la persona.
+preparar_app() {
+  local dir="$PREPARAR"
+  es_preparada "$dir" || { aviso "app: $dir no es una carpeta de trabajo de Trama"; return 1; }
+  [[ -n "$APP" && -f "$APP/package.json" ]] || { aviso "app: la fuente no trae app/package.json"; return 1; }
+  NODE="$(command -v node 2>/dev/null || true)"
+  [[ -n "$NODE" ]] && command -v npm >/dev/null 2>&1 || { aviso "app: sin node y npm no puedo compilar"; return 1; }
+  # La app lo corre sin sesión gráfica a la vista: si la instalada tiene ventana, ésta también la necesita.
+  [[ ! -x "$INSTALADA/node_modules/electron/dist/electron" ]] || CON_ESCRITORIO=1
+  REG_BUILD="$DATOS/.preparar.log"
+  rm -rf -- "$dir/app" "$dir/lista"
+  armar_app "$APP" "$dir" || { rm -rf -- "$dir/app"; return 1; }
+  printf 'tag %s\ncommit %s\nfuentes %s\nbuild %s\n' "$TAG" "$COMMIT" "$(cat "$dir/app/.build-huella")" "$(huella_build "$dir/app")" >"$dir/lista.tmp" \
+    && mv -f "$dir/lista.tmp" "$dir/lista" || { aviso "app: no pude anotar lo preparado en $dir"; return 1; }
+  ok "app: preparada en $dir"
+}
+CON_ESCRITORIO=0
+if [[ "$ESCRITORIO" == 1 || ( "$ESCRITORIO" == auto && ( -n "${WAYLAND_DISPLAY:-}" || -n "${DISPLAY:-}" ) ) ]]; then CON_ESCRITORIO=1; fi
+
 # --- paso apt (root) -------------------------------------------------------------------------------------
 paquetes_apt() {
   command -v apt-get >/dev/null 2>&1 || { aviso "no hay apt-get: instalá a mano git, jq, curl, python3, gawk, flock (util-linux) y xz"; return; }
@@ -113,7 +390,7 @@ if (( SOLO_APT )); then
   paquetes_apt
   exit 0
 fi
-(( EUID == 0 )) && paquetes_apt
+[[ -z "$PREPARAR" ]] && (( EUID == 0 )) && paquetes_apt
 
 # --- fuente ----------------------------------------------------------------------------------------------
 AQUI="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd -P)"
@@ -132,6 +409,10 @@ elif [[ -x "$FUENTE/bin/pa" ]];       then MOTOR="$FUENTE"
 else echo "instalar-producto.sh: '$FUENTE' no tiene bin/pa ni motor/bin/pa" >&2; exit 2; fi
 [[ -n "$APP" ]] || APP="${TRAMA_APP:-}"
 [[ -z "$APP" ]] || APP="$(cd "$APP" 2>/dev/null && pwd -P || echo "$APP")"
+if [[ -n "$PREPARAR" ]]; then
+  export PATH="$HOME/.local/bin:$PATH"
+  preparar_app; exit $?
+fi
 # Dentro de un worktree de pa los enlaces se romperían cuando se lo borre: sólo pasa por error.
 if [[ "$MOTOR" == */pa/worktrees/* ]]; then aviso "la fuente $MOTOR es un worktree de pa: los enlaces quedan ahí"; fi
 
@@ -394,213 +675,7 @@ if [[ -d "$VIEJAS" && -x "$MOTOR/bin/cuentas" ]]; then
   else aviso "no pude importar las cuentas de la Trama anterior (cuentas importar-perfiles)"; fi
 fi
 
-# --- build de la app -------------------------------------------------------------------------------------
-# El árbol exportado no trae dist/ ni dist-electron/ (el export los excluye): se compilan acá. La fuente puede ser de
-# sólo lectura o de otro usuario, así que se compila en una copia en ~/.local/share/trama/app. Deja APP apuntando ahí.
-# Guarda la huella de las fuentes (+ TRAMA_PAYLOAD_VERSION) en .build-huella y la de las dependencias en node_modules/.lock-huella:
-# si la huella cambió, recompila en .build-nuevo y cambia dist/ y dist-electron/ atómicamente (con rollback a .build-viejo
-# si falla, dejando la app vieja andando). Si cambiaron las dependencias, node_modules (con su Electron) se arma en .deps-nuevo y entra
-# junto con el build: todo queda puesto ANTES de reiniciar el motor, porque la ventana se relanza sola apenas el motor nuevo contesta.
-huella_app() {
-  (
-    cd "$1" 2>/dev/null || exit 1
-    [[ -n "${TRAMA_PAYLOAD_VERSION:-}" ]] && printf 'payload:%s\n' "$TRAMA_PAYLOAD_VERSION"
-    find package.json package-lock.json tsconfig.json tsconfig.node.json tsconfig.electron.json vite.config.ts index.html public src electron scripts \
-      -type f 2>/dev/null | LC_ALL=C sort | xargs -r sha256sum
-  ) | sha256sum | cut -c1-16
-}
-# La huella de las dependencias: el lock SIN la versión de Trama, que cambia en cada versión aunque no cambie ningún paquete (con el lock
-# entero, cada actualización borraba node_modules y volvía a poner Electron: 20 s de más, y la ventana sin su binario mientras tanto).
-huella_deps() {
-  "$NODE" -e '
-    const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-    delete j.version;
-    if (j.packages && j.packages[""]) delete j.packages[""].version;
-    process.stdout.write(require("crypto").createHash("sha256").update(JSON.stringify(j)).digest("hex").slice(0, 16));
-  ' "$1" 2>/dev/null || true
-}
-# Una huella guardada por un instalador de antes (el sha del lock entero) pasa a la de ahora si es la del lock que quedó instalado en
-# <app>: así la primera actualización con esto tampoco reinstala. Va ANTES de copiar las fuentes nuevas, que pisan ese lock.
-migrar_huella_deps() {
-  local lock="$1/package-lock.json" guardada="$1/node_modules/.lock-huella" nueva
-  [[ -f "$lock" && -f "$guardada" ]] || return 0
-  [[ "$(cat "$guardada")" == "$(sha256sum "$lock" | cut -c1-16)" ]] || return 0
-  nueva="$(huella_deps "$lock")"
-  [[ -z "$nueva" ]] || printf '%s\n' "$nueva" >"$guardada"
-}
-# La versión de Electron que piden las dependencias de <node_modules>/electron, y si el binario que hay ahí es ése. La huella es esa versión;
-# sin ella (o con la de antes, el sha del lock) valen las marcas del propio Electron: dist/version, y path.txt, lo último que escribe install.js.
-version_electron() { "$NODE" -p 'require(process.argv[1]).version' "$1/package.json" 2>/dev/null || echo sin-version; }
-electron_al_dia() {
-  local ele="$1" v puesta
-  [[ -x "$ele/dist/electron" ]] || return 1
-  v="$(version_electron "$ele")"
-  [[ "$(cat "$ele/.trama-huella" 2>/dev/null)" == "$v" ]] && return 0
-  puesta="$(cat "$ele/dist/version" 2>/dev/null)"
-  [[ -f "$ele/path.txt" && "${puesta#v}" == "$v" ]]
-}
-# Deja en <node_modules>/electron el binario de su versión. Se arma en una carpeta aparte y se cambia de una (mover): nunca se escribe
-# encima del que corre la ventana, ni queda uno a medio escribir que ella pueda abrir (2026-12-23: «Text file busy», tres arranques
-# caídos). Si <node_modules en uso> ya tiene esa versión, son esos mismos archivos por enlace duro: no se baja nada.
-#   preparar_electron <node_modules> [<node_modules en uso>]
-preparar_electron() {
-  local ele="$1/electron" uso="${2:-$1}/electron" nuevo="$1/.electron-nuevo" v reg="$HOME/.local/share/trama/app/.build.log"
-  electron_al_dia "$ele" && return 0
-  [[ -f "$ele/install.js" ]] || return 1
-  v="$(version_electron "$ele")"
-  rm -rf "$nuevo"; mkdir -p "$nuevo" || return 1
-  if [[ "$uso" != "$ele" && "$(version_electron "$uso")" == "$v" ]] && electron_al_dia "$uso"; then
-    cp -al "$uso/dist" "$nuevo/dist" 2>/dev/null || { rm -rf "$nuevo/dist"; cp -a "$uso/dist" "$nuevo/dist"; } || return 1
-    cp -p "$uso/path.txt" "$nuevo/path.txt" 2>/dev/null || true
-  else
-    hecho "app: bajando Electron $v"
-    # install.js escribe al lado suyo: corre desde una copia del paquete, que sigue dentro de node_modules y encuentra lo que importa.
-    tar -C "$ele" --exclude=./dist --exclude=./path.txt --exclude=./.trama-huella -cf - . | tar -C "$nuevo" -xf - || return 1
-    "$NODE" "$nuevo/install.js" >>"$reg" 2>&1 || return 1
-  fi
-  [[ -x "$nuevo/dist/electron" ]] || return 1
-  rm -rf "$ele/.dist-viejo"
-  if [[ -e "$ele/dist" ]]; then mv "$ele/dist" "$ele/.dist-viejo" || return 1; fi
-  if ! mv "$nuevo/dist" "$ele/dist"; then
-    [[ ! -e "$ele/.dist-viejo" ]] || mv "$ele/.dist-viejo" "$ele/dist"
-    return 1
-  fi
-  [[ ! -f "$nuevo/path.txt" ]] || mv -f "$nuevo/path.txt" "$ele/path.txt"
-  printf '%s\n' "$v" >"$ele/.trama-huella"
-  rm -rf "$ele/.dist-viejo" "$nuevo"
-}
-# Borra de $2 los archivos que $1 ya no trae (tar copia encima pero no borra). Sin esto, un archivo
-# de la versión anterior sobrevive para siempre y rompe la compilación: `tsc` compila todo src/.
-# Incidente 2026-10-26: una instalación 0.1.1 -> 0.1.2 quedó sin motor por tres .ts huérfanos.
-borrar_huerfanos_app() {
-  local src="$1" dst="$2" rel
-  [[ -d "$src" && -d "$dst" ]] || return 0
-  local -a podar=( -name node_modules -o -name .git -o -name dist -o -name dist-electron
-                   -o -name '.build-nuevo' -o -name '.build-viejo' -o -name '.deps-nuevo' )
-  while IFS= read -r rel; do
-    [[ -n "$rel" ]] || continue
-    [[ -e "$src/$rel" ]] && continue
-    # `ok`, no `aviso`: la app lee toda línea «AVISO  app…» como instalación fallida (falloDelInstalador) y vuelve atrás.
-    rm -f -- "$dst/$rel" 2>/dev/null && ok "app: saqué $rel (ya no está en esta versión)"
-  done < <(find "$dst" \( "${podar[@]}" \) -prune -o -type f \
-             ! -name '.build-huella' ! -name '.build.log' ! -path "$dst/CHANGELOG.md" ! -path "$dst/CHANGELOG.en.md" \
-             -printf '%P\n' 2>/dev/null)
-  # dirs que quedaron vacíos al sacar los huérfanos (nunca el propio $dst)
-  find "$dst" \( "${podar[@]}" \) -prune -o -mindepth 1 -type d -empty -exec rmdir {} + 2>/dev/null || true
-}
-
-# Las marcas para la app (actualizacion-trama.ts, pasoDesdeLog): «motor» empieza cuando se lo reinicia, que es adentro de construir_app.
-PASO_MOTOR=0
-paso_motor() { (( PASO_MOTOR )) || echo "paso   motor"; PASO_MOTOR=1; }
-
-construir_app() {
-  local src="$1" dst="$HOME/.local/share/trama/app" nueva actual lock_nueva lock_actual nm
-  [[ -f "$dst/dist-electron/motor.js" ]] && APP="$dst"
-  [[ -f "$src/package.json" ]] || { aviso "app: $src no tiene package.json, no puedo compilar"; return 1; }
-  [[ -n "$NODE" ]] || { aviso "app: sin node no puedo compilar"; return 1; }
-  command -v npm >/dev/null 2>&1 || { aviso "app: falta npm"; return 1; }
-  nueva="$(huella_app "$src")"
-  actual="$(cat "$dst/.build-huella" 2>/dev/null || true)"
-  if [[ -f "$dst/dist-electron/motor.js" && -f "$dst/dist/index.html" && -n "$nueva" && "$nueva" == "$actual" ]]; then
-    ok "app compilada en $dst"
-    APP="$dst"
-    return 0
-  fi
-  migrar_huella_deps "$dst"
-  if [[ "$src" != "$dst" ]]; then
-    mkdir -p "$dst"
-    tar -C "$src" --exclude=./node_modules --exclude=./.git --exclude=./dist --exclude=./dist-electron \
-      --exclude=./.build-huella --exclude=./.build-nuevo --exclude=./.build-viejo --exclude=./.deps-nuevo --exclude=./.build.log -cf - . \
-      | tar -C "$dst" -xf - || { aviso "app: no pude copiar $src a $dst"; return 1; }
-    # Un archivo que la versión anterior traía y la nueva ya no tiene queda huérfano en $dst y rompe
-    # la compilación (tsc compila todo src/). tar no borra: hay que sacarlos a mano.
-    borrar_huerfanos_app "$src" "$dst"
-    # Las novedades de cada versión: vite (vite.config.ts) lee ../CHANGELOG.md de donde compila, y .build-nuevo cuelga de $dst. Va DESPUÉS
-    # de borrar_huerfanos_app (el CHANGELOG está en la raíz de la fuente, no en app/) y no entra en la huella (cambia con la versión).
-    [[ -f "$src/../CHANGELOG.md" ]] && cp -f "$src/../CHANGELOG.md" "$dst/CHANGELOG.md" 2>/dev/null || true
-    [[ -f "$src/../CHANGELOG.en.md" ]] && cp -f "$src/../CHANGELOG.en.md" "$dst/CHANGELOG.en.md" 2>/dev/null || true
-  fi
-  : >"$dst/.build.log"
-  nm="$dst/node_modules"
-  rm -rf "$dst/.deps-nuevo"
-  lock_nueva="$(huella_deps "$dst/package-lock.json")"
-  lock_actual="$(cat "$nm/.lock-huella" 2>/dev/null || true)"
-  if [[ ! -d "$nm" || "${lock_nueva:-sin-lock}" != "$lock_actual" ]] \
-     || { [[ -d "$nm/.bin" ]] && [[ ! -x "$nm/.bin/tsc" || ! -x "$nm/.bin/vite" ]]; }; then
-    nm="$dst/.deps-nuevo/node_modules"
-    hecho "app: bajando los paquetes (cambiaron o faltaban)"
-    mkdir -p "$dst/.deps-nuevo" && cp "$dst/package.json" "$dst/package-lock.json" "$dst/.deps-nuevo/" \
-      || { aviso "app: no pude preparar .deps-nuevo"; return 1; }
-    # sin los scripts de instalación: el binario de Electron lo pone preparar_electron, y sólo si va la app de escritorio.
-    ( cd "$dst/.deps-nuevo" && ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm "c""i" --no-audit --no-fund --ignore-scripts >>"$dst/.build.log" 2>&1 ) \
-      || { rm -rf "$dst/.deps-nuevo"; aviso "app: la compilación falló en npm ci (ver $dst/.build.log)"; return 1; }
-    mkdir -p "$nm"
-    printf '%s\n' "${lock_nueva:-sin-lock}" >"$nm/.lock-huella"
-  fi
-  # Sin el Electron que pide esta versión no se cambia nada si ya había una ventana andando; en una instalación nueva se sigue sin él (lo
-  # avisa escritorio_app).
-  if (( CON_ESCRITORIO )) && ! preparar_electron "$nm" "$dst/node_modules" && [[ -x "$dst/node_modules/electron/dist/electron" ]]; then
-    rm -rf "$dst/.deps-nuevo"
-    aviso "app: no pude bajar Electron (ver $dst/.build.log)"
-    return 1
-  fi
-  # Hasta acá, «bajando». La segunda línea es la marca que leen las versiones hasta la 0.3.89, que son las que corren este instalador.
-  echo "paso   compilando"
-  hecho "app: instalando dependencias y compilando en $dst (unos minutos)"
-  rm -f "$dst/.build-nuevo/node_modules" 2>/dev/null || true
-  [[ -e "$dst/.build-nuevo" ]] && rm -r "$dst/.build-nuevo"
-  mkdir -p "$dst/.build-nuevo"
-  tar -C "$dst" --exclude=./node_modules --exclude=./.git --exclude=./dist --exclude=./dist-electron \
-    --exclude=./.build-huella --exclude=./.build-nuevo --exclude=./.build-viejo --exclude=./.deps-nuevo --exclude=./.build.log -cf - . \
-    | tar -C "$dst/.build-nuevo" -xf - \
-    || { rm -r "$dst/.build-nuevo" 2>/dev/null || true; aviso "app: no pude preparar .build-nuevo"; return 1; }
-  ln -s "$nm" "$dst/.build-nuevo/node_modules"
-  if ! ( cd "$dst/.build-nuevo" && npm run build >>"$dst/.build.log" 2>&1 ) \
-     || [[ ! -f "$dst/.build-nuevo/dist-electron/motor.js" || ! -f "$dst/.build-nuevo/dist/index.html" ]]; then
-    rm -f "$dst/.build-nuevo/node_modules" 2>/dev/null || true
-    [[ -e "$dst/.build-nuevo" ]] && rm -r "$dst/.build-nuevo"
-    rm -rf "$dst/.deps-nuevo"
-    aviso "app: la compilación falló (ver $dst/.build.log)"
-    return 1
-  fi
-  [[ -e "$dst/.build-viejo" ]] && rm -r "$dst/.build-viejo"
-  mkdir -p "$dst/.build-viejo"
-  [[ -e "$dst/dist" ]] && mv "$dst/dist" "$dst/.build-viejo/dist"
-  [[ -e "$dst/dist-electron" ]] && mv "$dst/dist-electron" "$dst/.build-viejo/dist-electron"
-  if [[ "$nm" != "$dst/node_modules" ]]; then
-    [[ ! -e "$dst/node_modules" ]] || mv "$dst/node_modules" "$dst/.build-viejo/node_modules"
-    mv "$nm" "$dst/node_modules"
-  fi
-  if [[ -d "$dst/node_modules" ]] && mv "$dst/.build-nuevo/dist" "$dst/dist" && mv "$dst/.build-nuevo/dist-electron" "$dst/dist-electron" \
-     && { [[ ! -f "$dst/scripts/build-listo.mjs" ]] || ( cd "$dst" && "$NODE" scripts/build-listo.mjs >>"$dst/.build.log" 2>&1 ); }; then
-    printf '%s\n' "$nueva" >"$dst/.build-huella"
-    rm -f "$dst/.build-nuevo/node_modules" 2>/dev/null || true
-    rm -r "$dst/.build-nuevo"
-  else
-    [[ -e "$dst/dist" ]] && rm -r "$dst/dist"
-    [[ -e "$dst/dist-electron" ]] && rm -r "$dst/dist-electron"
-    [[ -e "$dst/.build-viejo/dist" ]] && mv "$dst/.build-viejo/dist" "$dst/dist"
-    [[ -e "$dst/.build-viejo/dist-electron" ]] && mv "$dst/.build-viejo/dist-electron" "$dst/dist-electron"
-    if [[ -e "$dst/.build-viejo/node_modules" ]]; then rm -rf "$dst/node_modules"; mv "$dst/.build-viejo/node_modules" "$dst/node_modules"; fi
-    rm -rf "$dst/.deps-nuevo"
-    rm -f "$dst/.build-nuevo/node_modules" 2>/dev/null || true
-    [[ -e "$dst/.build-viejo" ]] && rm -r "$dst/.build-viejo"
-    [[ -e "$dst/.build-nuevo" ]] && rm -r "$dst/.build-nuevo"
-    aviso "app: la compilación falló (ver $dst/.build.log)"
-    return 1
-  fi
-  if systemctl --user is-active --quiet trama-motor.service 2>/dev/null; then
-    paso_motor
-    systemctl --user try-restart trama-motor.service >/dev/null 2>&1 || aviso "systemctl --user try-restart trama-motor falló"
-  fi
-  # Lo de antes se borra recién ahora: el motor y la ventana viejos corrían desde ahí, y borrarlo no demora el reinicio.
-  rm -rf "$dst/.build-viejo" "$dst/.deps-nuevo"
-  ok "app compilada en $dst"
-  APP="$dst"
-}
 APP_FUENTE="$APP"
-CON_ESCRITORIO=0
-if [[ "$ESCRITORIO" == 1 || ( "$ESCRITORIO" == auto && ( -n "${WAYLAND_DISPLAY:-}" || -n "${DISPLAY:-}" ) ) ]]; then CON_ESCRITORIO=1; fi
 if [[ -n "$APP" && -f "$APP/package.json" ]]; then construir_app "$APP" || true; fi
 
 # --- el motor --------------------------------------------------------------------------------------------
@@ -695,13 +770,13 @@ escritorio_app() {
   # Lo normal es que construir_app ya lo haya dejado puesto; acá, sólo si faltaba (la app se había instalado sin escritorio).
   if ! electron_al_dia "$ele"; then
     [[ -f "$ele/install.js" ]] || { aviso "app de escritorio: no hay $ele/install.js (¿falló npm ci?)"; return 1; }
-    preparar_electron "$dst/node_modules" || { aviso "app de escritorio: no pude bajar Electron (ver $dst/.build.log)"; return 1; }
+    preparar_electron "$dst/node_modules" || { aviso "app de escritorio: no pude bajar Electron (ver $REG_BUILD)"; return 1; }
   fi
   inst="$APP_FUENTE/scripts/instalar.sh"
   [[ -f "$inst" ]] || inst="$dst/scripts/instalar.sh"
   [[ -f "$inst" ]] || { aviso "app de escritorio: no encuentro app/scripts/instalar.sh"; return 1; }
-  bash "$inst" --raiz "$dst" --sin-motor >>"$dst/.build.log" 2>&1 \
-    || { aviso "app de escritorio: instalar.sh falló (ver $dst/.build.log)"; return 1; }
+  bash "$inst" --raiz "$dst" --sin-motor >>"$REG_BUILD" 2>&1 \
+    || { aviso "app de escritorio: instalar.sh falló (ver $REG_BUILD)"; return 1; }
   # Si la ventana estaba andando, que pase a la versión nueva.
   # TRAMA_SIN_REINICIO_VENTANA=1 (la app que se actualiza a sí misma): no se reinicia la ventana que corre este instalador.
   [[ "${TRAMA_SIN_REINICIO_VENTANA:-}" == 1 ]] || systemctl --user try-restart trama.service >/dev/null 2>&1 || true

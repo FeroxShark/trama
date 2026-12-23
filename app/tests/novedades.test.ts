@@ -189,8 +189,8 @@ test("el CHANGELOG viaja con el build: vite lo emite en dist/ y dist/ va entero 
   assert.ok(/-\s*dist\/\*\*\/\*/.test(readFileSync(aqui("electron-builder.yml"), "utf8")), "el AppImage lleva dist/**/*");
   assert.ok(readFileSync(aqui("..", "windows", "src", "payload-nativo.js"), "utf8").includes('["app/dist", "app/dist"'), "el .exe nativo copia app/dist entero");
   const instalador = readFileSync(aqui("..", "motor", "scripts", "instalar-producto.sh"), "utf8");
-  assert.ok(/\$src\/\.\.\/CHANGELOG\.md.*\$dst\/CHANGELOG\.md/.test(instalador), "el instalador de Linux deja el CHANGELOG donde vite lo busca");
-  assert.ok(/\$src\/\.\.\/CHANGELOG\.en\.md.*\$dst\/CHANGELOG\.en\.md/.test(instalador), "el instalador de Linux deja el CHANGELOG.en.md donde vite lo busca");
+  assert.ok(/\$src\/\.\.\/CHANGELOG\.md.*\$dir\/CHANGELOG\.md/.test(instalador), "el instalador de Linux deja el CHANGELOG donde vite lo busca");
+  assert.ok(/\$src\/\.\.\/CHANGELOG\.en\.md.*\$dir\/CHANGELOG\.en\.md/.test(instalador), "el instalador de Linux deja el CHANGELOG.en.md donde vite lo busca");
   assert.ok(readFileSync(aqui("electron", "novedades.ts"), "utf8").includes('"../dist/CHANGELOG.md"'), "el motor lo lee de dist/");
   assert.ok(readFileSync(aqui("electron", "novedades.ts"), "utf8").includes('"../dist/CHANGELOG.en.md"'), "el motor lo lee de dist/ en inglés");
 });

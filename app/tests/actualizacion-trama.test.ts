@@ -565,11 +565,11 @@ test("cancelarEspera: deja de esperar y no instala aunque después se libere", a
   assert.equal(instalador(x).length, 0);
 });
 
-test("un segundo pedido mientras espera o instala se rechaza con el motivo; sin versión nueva o con checkout sucio ni siquiera espera", async () => {
+test("pedir otra espera mientras espera se rechaza con el motivo («ya» sí vale: preparar-trama.test.ts); sin versión nueva o con checkout sucio ni siquiera espera", async () => {
   const x = armar({ instalada: "0.1.0", tag: "v0.1.4", ocupacion: () => ({ lideres: 1, workers: 0, otras: 0, leyendo: false }) });
   await x.act.leerAviso();
   assert.equal((await x.act.pedir("esperar")).ok, true);
-  const otra = await x.act.pedir("ya");
+  const otra = await x.act.pedir("esperar");
   assert.equal(otra.ok, false);
   assert.match(String(!otra.ok && otra.error), /main\.tramaYaEnCurso/);
   await x.act.cancelarEspera();

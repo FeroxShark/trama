@@ -833,6 +833,7 @@ export const ocupacionDeTrama = (): Ocupacion => ({
   workers: ultimosHilos.filter(frenaReinicio).length,
   otras: integrando(),
   leyendo: leyendoHilos(),
+  nombres: queEspera().nombres,
 });
 
 /** Cuándo arrancó este proceso (ms): lo que nadie movió desde entonces cuenta desde acá. */
