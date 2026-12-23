@@ -147,7 +147,8 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Atrás:** la hoja pone `tramaCapa: "hoja"` encima de la entrada del chat; el Atrás del teléfono la cierra a ella y recién el siguiente cierra el chat.
 - **Toque accidental:** lo recién aparecido ignora toques `ESPERA_TOQUE_MS`, y si llega otro pedido el que se mira no cambia (`pedidoVigente`). Uno nuevo no sube solo si la persona está escribiendo o mirando «Cómo va».
 - **Permiso:** la descripción la escribe el modelo: se muestra como «para qué», y el comando entero está siempre a un toque («Ver qué corre»). Con un motivo de un hook, o sin descripción, el comando va a la vista. No se dice si se puede deshacer: la app no lo sabe.
-- **Cabecera:** flecha (con cuántos otros chats esperan una pregunta o un permiso, `otrosEsperan`), título, proyecto y «⋯». Estado, modelo, contexto y el panel de contexto viven en el «⋯».
+- **Cabecera:** flecha (con cuántos otros chats esperan una pregunta o un permiso, `otrosEsperan`), título, contexto, botón de Misión y «⋯». Debajo del título van siempre dos renglones: estado, proyecto y máquina; modelo y esfuerzo. En uno solo se cortaba el nombre del modelo. El proyecto es el único que se achica. El número va dentro del botón de la flecha, y los botones miden `min(2.75rem, 12.5vw)` para que la letra agrandada no se coma el título. «Cómo va», Dormir, Flujo, Archivar y Cerrar están en el «⋯».
+- **No falta nada:** `tests/inventario-celular.test.ts` lista cada función del celular (lista, chat y Misión) y dónde queda; si una se mueve, se actualiza su fila.
 - Lo cubre `tests/hoja-celular.test.ts`. Se mira con `CELU=412x915 scripts/captura.sh lider-preguntas|lider-permiso|lider-estado`.
 
 ## Los filos del chat en el celular (2026-12-22)
