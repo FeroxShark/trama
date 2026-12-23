@@ -1,5 +1,5 @@
 // Actualizar con motor/scripts/instalar-producto.sh sobre una Trama ya instalada: qué se vuelve a bajar y en qué orden. Todo en un tmp
-// con HOME propio, y `npm`, `systemctl` y el install.js de Electron de mentira: no se baja ni se reinicia nada de verdad.
+// con HOME propio, y `npm`, `systemctl`, `curl` y el install.js de Electron de mentira: no se baja ni se reinicia nada de verdad.
 import { after, describe } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import { esperarHasta } from "./esperar.ts";
@@ -105,6 +105,7 @@ function casa(nombre: string) {
   ejecutable(path.join(bin, "systemctl"), SYSTEMCTL);
   ejecutable(path.join(bin, "mv"), MV);
   ejecutable(path.join(bin, "sync"), SYNC);
+  ejecutable(path.join(bin, "curl"), "#!/bin/sh\nprintf 200\n"); // nada sale a la red
   const frenado = path.join(dir, "frenado");
   for (const d of ["scripts/instalar.sh", "scripts/registrar-hook.mjs", "systemd", "public/favicon.svg", "public/icon.png"])
     cpSync(path.join(repo, d), path.join(fuente, d), { recursive: true });
@@ -169,6 +170,9 @@ function casa(nombre: string) {
 const versionDe = (ruta: string) => JSON.parse(readFileSync(ruta, "utf8")).version as string;
 const bajo = (hizo: string[]) => hizo.filter((l) => l === "npm ci" || l.startsWith("electron "));
 const shaEntero = (ruta: string) => createHash("sha256").update(readFileSync(ruta)).digest("hex").slice(0, 16);
+
+/** 0 si nadie tiene el candado. */
+const candadoLibre = (ruta: string) => new Promise<number | null>((res) => spawn("flock", ["-n", ruta, "true"], { stdio: "ignore" }).on("close", res));
 
 // Cada una en su casa: de a cuatro a la vez (de a una tardan más de un minuto).
 describe("instalar encima de una Trama andando", { concurrency: 4 }, () => {
@@ -418,7 +422,7 @@ test("dos instaladores a la vez: el segundo espera al primero y la instalada que
   }
   const dicho = readFileSync(dichoB, "utf8");
   assert.equal(await b.fin, 0, dicho);
-  assert.match(dicho, new RegExp(`^ok +espero a que termine la instalación desde .* \\(proceso ${a.hijo.pid}, desde las \\d\\d:\\d\\d\\)`, "m"), "dice a quién espera");
+  assert.match(dicho, new RegExp(`^ok +espero a que termine la instalación desde .* \\(proceso \\d+, desde las \\d\\d:\\d\\d\\)`, "m"), "dice a quién espera");
   assert.doesNotMatch(dicho, /^AVISO\s+app/m);
   assert.equal(c.puesta(), "0.1.2", "y después la de B");
   assert.deepEqual(readdirSync(c.preparada), []);
@@ -438,7 +442,7 @@ test("si el otro no termina, sale con error sin tocar nada; vale para instalar y
     await esperarHasta(() => existsSync(`${suelta}.llego`), { tope: 30_000 });
     const antes = foto(c.home);
     for (const mas of [["--escritorio"], ["--preparar", carpeta]]) {
-      const r = await c.instalar({ TRAMA_INSTALAR_ESPERA_S: "1" }, mas, 1);
+      const r = await c.instalar({ TRAMA_INSTALAR_ESPERA_S: "1" }, mas, 75);
       assert.match(r.dicho.trim().split("\n").at(-1)!, /^AVISO {2}app: no toqué nada, sigue andando la preparación de v0\.1\.1 \(proceso \d+/);
       assert.deepEqual(r.hizo, [""], "ni npm ni systemctl");
       assert.deepEqual(foto(c.home), antes);
@@ -456,7 +460,7 @@ test("el candado no lo hereda lo que queda vivo, y se suelta solo si al instalad
   const vivo = path.join(c.dir, "vivo");
   c.version("0.1.0", { electron: "44.0.0" });
   // El instalador anterior dejó su motor (systemctl de mentira) andando con lo que heredó.
-  const libre = () => new Promise<number | null>((res) => spawn("flock", ["-n", c.candado, "true"], { stdio: "ignore" }).on("close", res));
+  const libre = () => candadoLibre(c.candado);
   await c.instalar({ PRUEBA_QUEDA_VIVO: vivo });
   const pid = Number(readFileSync(vivo, "utf8"));
   try {
@@ -469,6 +473,43 @@ test("el candado no lo hereda lo que queda vivo, y se suelta solo si al instalad
   c.version("0.1.1", { electron: "44.0.0" });
   await c.instalar({ PRUEBA_FRENA: "compilar" });
   await esperarHasta(async () => (await libre()) === 0);
+});
+
+test("si matan sólo al proceso que espera, el candado sigue tomado hasta que termine el que trabaja, que es el que figura", { skip: comoRoot }, async () => {
+  const c = casa("huerfano");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  c.version("0.1.1", { electron: "44.0.0" });
+  const suelta = path.join(c.dir, "suelta");
+  const a = c.lanzar({ PRUEBA_COMPILA_ESPERA: suelta }, ["--escritorio"], path.join(c.dir, "dicho-a"));
+  try {
+    await esperarHasta(() => existsSync(`${suelta}.llego`), { tope: 30_000 });
+    process.kill(a.hijo.pid!, "SIGKILL");
+    await a.fin;
+    assert.equal(await candadoLibre(c.candado), 1, "el que trabaja sigue");
+    const pid = Number(/\(proceso (\d+),/.exec(readFileSync(c.candado, "utf8"))?.[1]);
+    assert.notEqual(pid, a.hijo.pid);
+    process.kill(pid, 0); // es uno vivo
+    const r = await c.instalar({ TRAMA_INSTALAR_ESPERA_S: "1" }, ["--escritorio"], 75);
+    assert.ok(r.dicho.includes(`(proceso ${pid}, `), r.dicho);
+    assert.equal(c.puesta(), "0.1.0");
+  } finally {
+    writeFileSync(suelta, "");
+  }
+  await esperarHasta(async () => (await candadoLibre(c.candado)) === 0, { tope: 30_000 });
+  assert.equal(c.puesta(), "0.1.1", "y la terminó bien");
+});
+
+test("a la instalada le falta una parte (sin cambiar de versión): la corrida siguiente la arma de nuevo", { skip: comoRoot }, async () => {
+  const c = casa("incompleta");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  for (const falta of ["dist-electron/main.js", "node_modules"]) {
+    rmSync(path.join(c.app, falta), { recursive: true });
+    const r = await c.instalar();
+    assert.ok(existsSync(path.join(c.app, falta)), `${falta}: ${r.dicho}`);
+    assert.equal(c.puesta(), "0.1.0");
+  }
 });
 
 test("sin flock en el sistema instala igual, y lo dice sin contarlo como falla", { skip: comoRoot }, async () => {
@@ -492,6 +533,7 @@ test("una versión nueva que no está entera al ir a ponerla no se pone: sale co
   c.version("0.1.1", { electron: "44.0.0" });
   for (const [rompe, motivo] of [
     ["rm dist-electron/motor.js", "falta dist-electron/motor.js"], ["rm -r dist", "falta dist/index.html"],
+    ["rm dist-electron/main.js", "falta dist-electron/main.js"], ["rm -r node_modules", "falta node_modules"],
     ["rm .build-huella", "falta .build-huella"], ["echo otra >.build-huella", "es de otras fuentes"],
   ]) {
     const r = await c.instalar({ PRUEBA_ROMPE: rompe }, ["--escritorio"], 1);

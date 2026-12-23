@@ -6,8 +6,8 @@
 #   instalar-producto.sh --solo-apt [--usuario U]       sólo los paquetes del sistema (root); lo llama la carcasa con `wsl -u root`
 #
 # Idempotente (correrlo dos veces no rompe ni duplica) y sale 0 aunque algo de red falle: lo que no pudo hacer
-# sale como AVISO y `trama-estado --json` dice qué quedó. Sale 2 sólo por uso o por una fuente rota, y 1 si había otro
-# instalador andando o si la versión nueva no está entera (no la pone).
+# sale como AVISO y `trama-estado --json` dice qué quedó. Sale 2 sólo por uso o por una fuente rota, 1 si la
+# versión nueva no está entera (no la pone) y 75 si había otro instalador andando (sólo por eso: la app reintenta).
 #
 #   --fuente DIR   árbol de `trama-exportar` (motor/ + app/), o el repo del motor suelto (bin/, hooks/, skills/…)
 #                  (default: la raíz del checkout/árbol del propio script si trae motor/ y app/; si no, el motor suelto)
@@ -18,9 +18,9 @@
 #   --sin-escritorio  no toca la app de escritorio, aunque haya sesión gráfica
 #   --solo-timers     sólo copia y activa los timers de usuario (trama-tope-juego, trama-motores-sesion) y sale
 #   --preparar DIR    sólo compila la versión de esta fuente en DIR (una carpeta de trabajo de Trama; con --tag y --commit, que anota) y sale:
-#                     0 si quedó lista, 1 si no. No toca lo instalado ni reinicia nada. Lo corre la app, de fondo.
+#                     0 si quedó lista, 1 si no, 75 si había otro instalador andando. No toca lo instalado ni reinicia nada. Lo corre la app, de fondo.
 #   --preparada DIR   instala lo que dejó --preparar, si es de estas mismas fuentes y está completo; si no, compila como siempre
-# De a uno por vez: con otro instalador (o un --preparar) andando espera hasta 10 min (TRAMA_INSTALAR_ESPERA_S) y, si no termina, sale 1 sin tocar nada.
+# De a uno por vez: con otro instalador (o un --preparar) andando espera hasta 10 min (TRAMA_INSTALAR_ESPERA_S) y, si no termina, sale 75 sin tocar nada.
 # Actualizar es un solo comando: `cd ~/Proyectos/trama; git pull; bash motor/scripts/instalar-producto.sh`
 #
 # Qué hace (usuario normal): node LTS en ~/.local si falta · `claude` y `agy` por sus instaladores oficiales si
@@ -298,9 +298,10 @@ reiniciar_motor() {
 NO_ENTERA=""
 esta_entera() {
   local f
-  for f in dist-electron/motor.js dist/index.html .build-huella; do
+  for f in dist-electron/motor.js dist-electron/main.js dist/index.html .build-huella; do
     NO_ENTERA="falta $f"; [[ -f "$1/$f" ]] || return 1
   done
+  NO_ENTERA="falta node_modules"; [[ -d "$1/node_modules" ]] || return 1
   NO_ENTERA="es de otras fuentes"; [[ -n "$2" && "$(cat "$1/.build-huella")" == "$2" ]] || return 1
   NO_ENTERA=""
 }
@@ -326,15 +327,14 @@ borrar_trabajo() {
 
 # Sale 3 si la versión nueva no estaba entera al ir a ponerla: ahí la instalación termina con error.
 construir_app() {
-  local src="$1" dst="$INSTALADA" dir="" nueva actual puso
+  local src="$1" dst="$INSTALADA" dir="" nueva puso
   recuperar_instalada
   [[ -f "$dst/dist-electron/motor.js" ]] && APP="$dst"
   [[ -f "$src/package.json" ]] || { aviso "app: $src no tiene package.json, no puedo compilar"; return 1; }
   [[ -n "$NODE" ]] || { aviso "app: sin node no puedo compilar"; return 1; }
   command -v npm >/dev/null 2>&1 || { aviso "app: falta npm"; return 1; }
   nueva="$(huella_app "$src")"
-  actual="$(cat "$dst/.build-huella" 2>/dev/null || true)"
-  if [[ -f "$dst/dist-electron/motor.js" && -f "$dst/dist/index.html" && -n "$nueva" && "$nueva" == "$actual" ]]; then
+  if esta_entera "$dst" "$nueva"; then
     [[ ! -e "$dst/.reinicio-pendiente" ]] || reiniciar_motor
     borrar_trabajo
     ok "app compilada en $dst"
@@ -388,9 +388,10 @@ if [[ "$ESCRITORIO" == 1 || ( "$ESCRITORIO" == auto && ( -n "${WAYLAND_DISPLAY:-
 
 # --- de a un instalador por vez --------------------------------------------------------------------------
 # Dos a la vez comparten `preparada/directa` y la instalada: uno rearmaba la carpeta que el otro estaba por poner, y quedaba instalada una app
-# sin build (2026-12-23). El candado (flock en ~/.local/share/trama/.instalar.lock) lo tiene ESTE proceso, que no hace nada más: el trabajo
-# va en un hijo sin ese descriptor, así no lo hereda nada de lo que lanza (el motor, la ventana, systemctl) y se suelta solo cuando esto
-# termina o lo matan. Se toma antes de tocar nada, para la instalación entera y para --preparar. El archivo no se borra nunca (con otro
+# sin build (2026-12-23). El candado es un flock en ~/.local/share/trama/.instalar.lock. Este proceso lo toma y sólo espera; el trabajo va en
+# un hijo (`--con-candado`) que cierra ese descriptor apenas arranca, así no lo hereda nada de lo que lanza (el motor, la ventana, systemctl).
+# Antes de cerrarlo se lo deja a un cuidador (`cuidar_candado`) que vive lo mismo que el hijo: si matan sólo al que espera, el candado sigue
+# tomado hasta que el trabajo termine; si matan al hijo, se suelta. Se toma antes de tocar nada, para la instalación entera y para --preparar. El archivo no se borra nunca (con otro
 # inodo habría dos candados); adentro dice quién lo tiene. Sin `flock`, o si el disco no lo soporta, se sigue sin candado y se dice: en una
 # PC así no puede quedar sin poder instalarse, y `esta_entera` igual mira la carpeta justo antes de ponerla.
 de_a_uno() {
@@ -409,16 +410,26 @@ de_a_uno() {
     if (( sale == 1 )); then
       quien="$(head -n 1 "$candado" 2>/dev/null)"
       aviso "app: no toqué nada, sigue andando ${quien:-otra instalación de Trama}; probá de nuevo cuando termine"
-      exit 1
+      exit 75
     fi
   fi
   if (( sale )); then ok "sin candado: flock no anda en $DATOS"; exec 9>&-; return 0; fi
-  if [[ -n "$PREPARAR" ]]; then quien="la preparación de ${TAG:-$PREPARAR}"; else quien="la instalación desde ${FUENTE:-${APP:-$(dirname "${BASH_SOURCE[0]}")}}"; fi
-  printf '%s (proceso %s, desde las %s)\n' "$quien" "$$" "$(date +%H:%M)" >"$candado"
-  bash "${BASH_SOURCE[0]}" --con-candado ${ARGUMENTOS[@]+"${ARGUMENTOS[@]}"} 9>&-
+  : >"$candado"
+  bash "${BASH_SOURCE[0]}" --con-candado ${ARGUMENTOS[@]+"${ARGUMENTOS[@]}"}
   exit $?
 }
-(( SOLO_APT || SOLO_TIMERS || CON_CANDADO )) || de_a_uno
+# En el hijo: anota quién trabaja (el proceso que hay que mirar, o cortar) y deja el candado en manos del cuidador.
+cuidar_candado() {
+  local quien
+  { : >&9; } 2>/dev/null || return 0
+  if [[ -n "$PREPARAR" ]]; then quien="la preparación de ${TAG:-$PREPARAR}"; else quien="la instalación desde ${FUENTE:-${APP:-$(dirname "${BASH_SOURCE[0]}")}}"; fi
+  printf '%s (proceso %s, desde las %s)\n' "$quien" "$$" "$(date +%H:%M)" >"$DATOS/.instalar.lock"
+  ( while kill -0 "$$" 2>/dev/null; do sleep 1 9>&-; done ) </dev/null >/dev/null 2>&1 &
+  CUIDADOR=$!
+  exec 9>&-
+  trap 'kill -KILL "$CUIDADOR" 2>/dev/null; wait "$CUIDADOR" 2>/dev/null' EXIT
+}
+if (( CON_CANDADO )); then cuidar_candado; elif (( ! SOLO_APT && ! SOLO_TIMERS )); then de_a_uno; fi
 
 # --- paso apt (root) -------------------------------------------------------------------------------------
 paquetes_apt() {
