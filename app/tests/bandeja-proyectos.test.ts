@@ -186,5 +186,6 @@ test("el monograma usa la tinta y el fondo del tema y en el celular la bandeja n
   assert.match(logo, /color:\s*var\(--texto-2\)/);
   assert.match(logo, /background:\s*var\(--control-relleno\)/);
   assert.doesNotMatch(css.match(/\.bandeja-proy\s*\{[^}]*\}/)?.[0] ?? "", /overflow-y|max-height/, "los proyectos se desplazan con los chats");
-  assert.match(barra, /\{angosto \? null : \(\s*<BandejaProyectos/, "en el celular los logos ya están en el riel: la bandeja de la lista no se repite");
+  assert.match(barra, /<div className="barra-cuerpo">\s*\{listaCelular\(\)\}\s*<\/div>/, "en el celular va la lista de ListaCelular.tsx, sin la bandeja: los proyectos se eligen en el «⋯»");
+  assert.doesNotMatch(readFileSync(new URL("../src/barra/ListaCelular.tsx", import.meta.url), "utf8"), /BandejaProyectos/);
 });
