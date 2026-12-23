@@ -175,8 +175,13 @@ async function hasta(cond, ms = 60_000) {
 }
 
 let fallos = 0;
+let tiempos = {};
+/** Cuánto tardó cada canal: la mediana y el total. */
+const resumenTiempos = () =>
+  Object.fromEntries(Object.entries(tiempos).map(([c, l]) => [c, { veces: l.length, "mediana ms": Math.round([...l].sort((a, b) => a - b)[l.length >> 1]), "total s": +(l.reduce((a, b) => a + b, 0) / 1000).toFixed(1) }]));
 const llamar = (canal, ...args) =>
   new Promise((ok, mal) => {
+    const desde = performance.now();
     const llave = readFileSync(path.join(path.dirname(sock), "ventana.llave"), "utf8").trim();
     const r = http.request({ socketPath: sock, path: "/rpc", method: "POST", headers: { "content-type": "application/json", "x-trama-cliente": "c0ffee01", "x-trama-llave": llave } }, (res) => {
       let t = "";
@@ -184,6 +189,7 @@ const llamar = (canal, ...args) =>
       res.on("data", (d) => (t += d));
       res.on("end", () => {
         const j = JSON.parse(t);
+        (tiempos[canal] ??= []).push(performance.now() - desde);
         if (!j.ok && fallos++ < 5) console.error(`[${canal}] ${j.error}`);
         ok(j.valor);
       });
@@ -247,6 +253,7 @@ try {
   });
   await medir("todo cargado");
 
+  tiempos = {};
   const tVueltas = Date.now();
   for (let v = 0; v < VUELTAS; v++) {
     // Un rato de uso: crecen unos transcripts, se abren y cierran chats, pa avisa y el líder busca en la memoria.
@@ -267,6 +274,7 @@ try {
     await dormir(300);
   }
   console.log(`las ${VUELTAS} vueltas: ${((Date.now() - tVueltas) / 1000).toFixed(1)} s`);
+  console.table(resumenTiempos());
   await medir(`tras ${VUELTAS} vueltas de uso`);
   await dormir(Number(arg("--reposo", 30)) * 1000);
   await medir("en reposo después");
