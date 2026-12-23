@@ -208,10 +208,15 @@
         // Los hilos que en la barra no están tejidos salen y aterrizan tenues: sin esto el logo cambiaba de golpe al despegar.
         var caminos = marca.querySelectorAll("path");
         var comoLaBarra = function () {
+          var logo = document.querySelector(".riel-logo");
+          marca.style.color = logo ? getComputedStyle(logo).color : "";
           var h = document.querySelectorAll(".riel-logo .tej-h");
           caminos.forEach(function (c, i) { c.style.strokeOpacity = h[i] && h[i].getAttribute("data-e") !== "hecho" ? "0.2" : ""; });
         };
-        var entero = function () { caminos.forEach(function (c) { c.style.strokeOpacity = ""; }); };
+        var entero = function () {
+          marca.style.color = "";
+          caminos.forEach(function (c) { c.style.strokeOpacity = ""; });
+        };
         var cubrir = function (deLaBarra) {
           clearTimeout(reloj);
           if (cubierto) return;
