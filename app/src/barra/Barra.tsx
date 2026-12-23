@@ -342,6 +342,7 @@ const TRAS: Record<AccionRama, Estado> = { integrar: "integrado", descartar: "de
 const BOTONES_PIE: [CualPanel, LucideIcon][] = [
   ["ramas", GitBranch],
   ["estadisticas", BarChart3],
+  ["registro", History],
   ["tablero", SquareKanban],
 ];
 
@@ -1246,6 +1247,25 @@ export function Barra() {
     [abrirClaude, abrirLider],
   );
 
+  // El enlace de «Registro» a un chat: su título si la barra lo tiene (si no, no hay enlace) y abrirlo por el camino de siempre.
+  const chatsRegistro = useMemo(
+    () => ({
+      titulo: (id: string) =>
+        nombres.titulos[id] ?? arbol.lideres.get(id)?.nombre ?? historialBarra.find((c) => c.sid === id)?.titulo ?? convsCC.find((c) => c.sid === id)?.titulo ?? null,
+      abrir: async (id: string) => {
+        const archivado = [...archivados.values()].flat().find((a) => a.sid === id);
+        if (archivado) return desarchivar(archivado);
+        if (arbol.lideres.has(id)) {
+          abrirLider(id);
+          return null;
+        }
+        const conv = convsCC.find((c) => c.sid === id);
+        return conv ? abrirClaude(conv) : tr("reg.noEsta");
+      },
+    }),
+    [nombres.titulos, arbol.lideres, historialBarra, convsCC, archivados, desarchivar, abrirLider, abrirClaude],
+  );
+
   // Un subagente de un líder: sus pasos a la derecha (src/hilo/Subagente.tsx).
   const abrirSub = useCallback((sid: string, id: string) => {
     nuevaEn.current = null;
@@ -1954,6 +1974,7 @@ export function Barra() {
     const pg = c.startsWith("guia-") ? panelDeCaptura(c.slice(5)) : null;
     if (pg) setPanel(pg.panel);
     if (c === "estadisticas" || c === "estadisticas-30" || c === "estadisticas-medido" || c === "estadisticas-vacia") setPanel("estadisticas");
+    if (c === "registro") setPanel("registro");
     if (c.startsWith("tablero") && c !== "tablero-nuevo-chat") setPanel("tablero");
     if (c === "ramas" || c === "ramas-confirmar" || c === "ramas-analista" || c === "ramas-limpieza" || c === "ramas-conflicto" || c === "ramas-lanzar" || c === "ramas-lanzar-error") setPanel("ramas");
     if (c === "ramas-conflicto" || c === "ramas-lanzar" || c === "ramas-lanzar-error") {

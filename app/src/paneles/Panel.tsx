@@ -4,6 +4,7 @@ import { lazy, Suspense, useRef, useState, type ComponentType } from "react";
 import { useFoco } from "../foco";
 import type { PropsRamas } from "./Ramas";
 import type { PropsTablero } from "./Tablero";
+import type { ChatsRegistro } from "./Registro";
 import { AvisoLecciones } from "./Lecciones";
 import { t, type ClaveSola } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -20,6 +21,7 @@ const Ramas = lazy(() => import("./Ramas").then((m) => ({ default: m.Ramas })));
 const Tablero = lazy(() => import("./Tablero").then((m) => ({ default: m.Tablero })));
 const TableroNuevo = lazy(() => import("./TableroNuevo").then((m) => ({ default: m.TableroNuevo })));
 const Estadisticas = lazy(() => import("./Estadisticas").then((m) => ({ default: m.Estadisticas })));
+const Registro = lazy(() => import("./Registro").then((m) => ({ default: m.Registro })));
 const Privado = lazy(() => import("../privado/Privado").then((m) => ({ default: m.Privado })));
 
 /** El módulo de Ajustes ya bajado: se dibuja en el mismo cuadro que el panel. Por `lazy` React muestra antes el hueco y lo deja 300 ms. */
@@ -41,12 +43,13 @@ function Ajustes() {
   );
 }
 
-export type CualPanel = "ajustes" | "ramas" | "estadisticas" | "tablero" | "privado";
+export type CualPanel = "ajustes" | "ramas" | "estadisticas" | "registro" | "tablero" | "privado";
 
 export const PANELES: Record<CualPanel, ClaveSola> = {
   ajustes: "panel.ajustes",
   ramas: "panel.ramas",
   estadisticas: "panel.estadisticas",
+  registro: "panel.registro",
   tablero: "panel.tablero",
   privado: "panel.privado",
 };
@@ -59,9 +62,10 @@ type Props = {
   alVolver: () => void;
   ramas: PropsRamas;
   tablero: PropsTablero;
+  chats: ChatsRegistro;
 };
 
-export function Panel({ cual, puentePrivado, barraAbierta, alAlternarBarra, alVolver, ramas, tablero }: Props) {
+export function Panel({ cual, puentePrivado, barraAbierta, alAlternarBarra, alVolver, ramas, tablero, chats }: Props) {
   useIdioma();
   // El foco entra al panel al abrirlo (Tab sigue por su contenido) y, al cerrarlo, vuelve al botón del pie que lo abrió; Esc lo maneja la barra.
   const raiz = useRef<HTMLElement>(null);
@@ -80,7 +84,7 @@ export function Panel({ cual, puentePrivado, barraAbierta, alAlternarBarra, alVo
       </header>
       <div className="conv-zona">
         {/* La clave: al cambiar de panel el contenido entra de nuevo. */}
-        <div key={cual} className={cual === "tablero" ? "pn pn-tablero" : cual === "ajustes" ? "pn pn-ajustes" : cual === "privado" ? "pn pn-privado" : "pn"} data-desliza>
+        <div key={cual} className={cual === "tablero" ? "pn pn-tablero" : cual === "ajustes" ? "pn pn-ajustes" : cual === "privado" ? "pn pn-privado" : cual === "registro" ? "pn pn-registro" : "pn"} data-desliza>
           {cual === "privado" ? (
             puentePrivado ? (
               <Suspense fallback={null}>
@@ -96,6 +100,10 @@ export function Panel({ cual, puentePrivado, barraAbierta, alAlternarBarra, alVo
           ) : cual === "estadisticas" ? (
             <Suspense fallback={null}>
               <Estadisticas />
+            </Suspense>
+          ) : cual === "registro" ? (
+            <Suspense fallback={null}>
+              <Registro chats={chats} />
             </Suspense>
           ) : (
             // El tablero nuevo (lo que le toca al usuario); el kanban de siempre es su pestaña "Todo".
