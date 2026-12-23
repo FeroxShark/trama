@@ -217,9 +217,9 @@ try {
       "\n",
   );
   ok(await pag.hasta(() => window.__fin, 30), "el turno termina");
-  ok(await pag.hasta((sid) => !!document.querySelector(`.lider[data-lider="${sid}"]`), 8, sid), "y el líder aparece en la barra");
-  await pag.en((sid) => document.querySelector(`.lider[data-lider="${sid}"]`).click(), sid);
-  ok(await pag.hasta((sid) => document.querySelector(`.lider[data-lider="${sid}"]`)?.hasAttribute("data-activa") && !!document.querySelector(".caja-zona textarea"), 5, sid), "se abre su conversación");
+  ok(await pag.hasta((sid) => !!document.querySelector(`[data-lider="${sid}"]`), 8, sid), "y el líder aparece en la barra");
+  await pag.en((sid) => document.querySelector(`[data-lider="${sid}"]`).click(), sid);
+  ok(await pag.hasta((sid) => document.querySelector(`[data-lider="${sid}"]`)?.getAttribute("aria-current") === "true" && !!document.querySelector(".caja-zona textarea"), 5, sid), "se abre su conversación");
   ok(
     await pag.hasta(() => {
       const z = [...document.querySelectorAll(".conv-zona")].find((e) => e.getClientRects().length);
@@ -259,7 +259,7 @@ try {
   app = lanzar();
   pag = await pagina();
   ok(await pag.hasta(listo, 20), "la nueva carga la interfaz");
-  ok(await pag.hasta((sid) => !!document.querySelector(`.lider[data-lider="${sid}"][data-activa]`), 10, sid), "con la misma conversación abierta");
+  ok(await pag.hasta((sid) => !!document.querySelector(`[data-lider="${sid}"][aria-current="true"]`), 10, sid), "con la misma conversación abierta");
   const vuelto = await pag.hasta(escrito, 8);
   ok(vuelto === BORRADOR, `y con lo que estaba escrito sin mandar (\"${vuelto}\")`);
   const alVolver = await pag.hasta(() => {
@@ -289,7 +289,7 @@ try {
   app = lanzar();
   pag = await pagina();
   ok(await pag.hasta(listo, 20), "arranca de nuevo");
-  ok(await pag.hasta((sid) => !!document.querySelector(`.lider[data-lider="${sid}"][data-activa]`), 10, sid), "con la conversación abierta");
+  ok(await pag.hasta((sid) => !!document.querySelector(`[data-lider="${sid}"][aria-current="true"]`), 10, sid), "con la conversación abierta");
   const final = await pag.hasta(escrito, 8);
   ok(final === BORRADOR + AGREGADO, `y con lo último que se escribió (\"${final}\")`);
 
@@ -303,7 +303,7 @@ try {
   pag = await pagina();
   ok(await pag.hasta(listo, 20), "con una conversación que ya no existe, arranca igual");
   await espera(1500);
-  ok(await pag.en((sid) => !!document.querySelector(`.lider[data-lider="${sid}"]`) && !document.querySelector("[data-activa]"), sid), `abre normal: la lista, sin nada abierto ${JSON.stringify(await pag.en(() => [...document.querySelectorAll("[data-activa]")].map((e) => e.className)))}`);
+  ok(await pag.en((sid) => !!document.querySelector(`[data-lider="${sid}"]`) && !document.querySelector("[data-activa], [data-lider][aria-current]"), sid), `abre normal: la lista, sin nada abierto ${JSON.stringify(await pag.en(() => [...document.querySelectorAll("[data-activa], [data-lider][aria-current]")].map((e) => e.className)))}`);
   await pag.foto("inexistente");
   pag.cerrar();
 } catch (e) {

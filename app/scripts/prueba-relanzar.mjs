@@ -226,12 +226,20 @@ try {
   ok(tam?.[0] === TAM[0] && tam?.[1] === TAM[1], `vuelve del tamaño que tenía la que se reinició (${tam?.join("×")}, no 900×640)`);
   ok(existsSync(path.join(tmp, "hilos", "volver.json")), "y lo anotado NO se gasta al leerlo: vale en cualquier arranque");
 
-  /** El cartel: su texto y el de su botón, y cuántos hay. */
+  /** El aviso (la pastilla junto a «Trama»): lo que dice su botón (angosto y ancho), lo que lee un lector de pantalla y cuántos hay. */
   const cartel = () => {
     const c = document.querySelectorAll(".rei");
-    return c.length ? { n: c.length, texto: c[0].querySelector(".rei-t")?.textContent ?? "", boton: c[0].querySelector("button")?.textContent ?? "" } : null;
+    const b = c[0]?.querySelector(".rei-p");
+    return c.length ? { n: c.length, corta: b?.querySelector(".ra-corta")?.textContent ?? "", larga: b?.querySelector(".ra-larga")?.textContent ?? "", nombre: b?.getAttribute("aria-label") ?? "" } : null;
   };
-  const tocar = () => document.querySelector(".rei button")?.click();
+  /** El aviso sin pedir: hay actualización y el botón la reinicia. */
+  const ofreceUpdate = (c) => c?.corta === "Update" && c.larga === "Update available: Restart" && c.nombre === "Update: Update available";
+  const tocar = () => document.querySelector(".rei:not([data-espera]) button.rei-p")?.click();
+  /** El botón Cancel del globito de la espera. */
+  const botonCancelar = () => [...document.querySelectorAll(".rei[data-espera] .avc-a button")].find((b) => b.textContent === "Cancel")?.textContent ?? null;
+  const cancelar = () => [...document.querySelectorAll(".rei[data-espera] .avc-a button")].find((b) => b.textContent === "Cancel")?.click();
+  /** A quién dice el globito que espera. */
+  const aQuien = () => document.querySelector(".rei[data-espera] .avc-n")?.textContent ?? null;
   /** La caja de la conversación que se ve. */
   const escrito = () => [...document.querySelectorAll(".caja-zona textarea")].find((t) => t.getClientRects().length)?.value ?? null;
 
@@ -244,9 +252,9 @@ try {
   const t0 = Date.now();
   const sid = await pag.en(() => window.hilos.lider.nuevo({ modelo: "sonnet", effort: "medium", texto: "hola, contame algo largo" }));
   ok(typeof sid === "string" && sid.length > 8, "un líder de la app empieza a responder");
-  ok(await pag.hasta((sid) => !!document.querySelector(`.lider[data-lider="${sid}"]`), 8, sid), "y aparece en la barra");
-  await pag.en((sid) => document.querySelector(`.lider[data-lider="${sid}"]`).click(), sid);
-  ok(await pag.hasta((sid) => document.querySelector(`.lider[data-lider="${sid}"]`)?.hasAttribute("data-activa") && !!document.querySelector(".caja-zona textarea"), 5, sid), "se abre su conversación");
+  ok(await pag.hasta((sid) => !!document.querySelector(`[data-lider="${sid}"]`), 8, sid), "y aparece en la barra");
+  await pag.en((sid) => document.querySelector(`[data-lider="${sid}"]`).click(), sid);
+  ok(await pag.hasta((sid) => document.querySelector(`[data-lider="${sid}"]`)?.getAttribute("aria-current") === "true" && !!document.querySelector(".caja-zona textarea"), 5, sid), "se abre su conversación");
   await pag.en(() => [...document.querySelectorAll(".caja-zona textarea")].find((t) => t.getClientRects().length)?.focus());
   await pag.cdp("Input.insertText", { text: BORRADOR });
   ok((await pag.hasta(escrito, 3)) === BORRADOR, "queda algo escrito sin mandar en su caja");
@@ -254,7 +262,7 @@ try {
   // --- Build nuevo: avisa, no se reinicia ---------------------------------------------
   build("v2");
   const visto = await pag.hasta(cartel, 5);
-  ok(visto?.texto === "Update available" && visto.boton === "Restart", `build más nuevo: aparece el cartel (\"${visto?.texto}\", botón \"${visto?.boton}\")`);
+  ok(ofreceUpdate(visto), `build más nuevo: aparece el cartel (\"${visto?.larga}\", botón \"${visto?.corta}\")`);
   await pag.foto("cartel");
   build("v3");
   await espera(2500);
@@ -265,12 +273,13 @@ try {
   // --- Restart con el líder respondiendo: espera, y se puede cancelar -------------------
   ok(!(await pag.en(() => window.__ev.some((x) => x.tipo === "fin"))), "el turno sigue en curso");
   await pag.en(tocar);
-  const esperando = await pag.hasta(() => (document.querySelector(".rei[data-espera]") ? document.querySelector(".rei-t").textContent : null), 3);
+  const esperando = await pag.hasta(aQuien, 3);
   ok(/^Waiting for \S+ to finish$/.test(esperando ?? ""), `Restart con un líder respondiendo: dice a quién espera, por su nombre (\"${esperando}\")`);
   await pag.foto("cartel-espera");
-  ok((await pag.en(cartel))?.boton === "Cancel", "el botón pasa a Cancel");
-  await pag.en(tocar);
-  ok((await pag.hasta(() => !document.querySelector(".rei[data-espera]") && document.querySelector(".rei-t")?.textContent, 3)) === "Update available", "Cancel: deja de esperar, el cartel sigue");
+  ok((await pag.hasta(botonCancelar, 3)) === "Cancel", "el botón pasa a Cancel");
+  await pag.en(cancelar);
+  await pag.hasta(() => !document.querySelector(".rei[data-espera]"), 3);
+  ok(ofreceUpdate(await pag.en(cartel)), "Cancel: deja de esperar, el cartel sigue");
   await pag.en(tocar);
   ok(!!(await pag.hasta(() => !!document.querySelector(".rei[data-espera]"), 3)), "Restart otra vez: vuelve a esperar");
   await espera(1000);
@@ -290,7 +299,7 @@ try {
   if (v2 !== null) ok(v2 === 0, "vuelve escondida (no tenía la ventana a la vista)");
   const tam2 = await pag.en(() => [innerWidth, innerHeight]);
   ok(tam2?.[0] === TAM[0] && tam2?.[1] === TAM[1], `con el mismo tamaño (${tam2?.join("×")})`);
-  ok(await pag.hasta((sid) => !!document.querySelector(`.lider[data-lider="${sid}"][data-activa]`), 10, sid), "con la misma conversación abierta");
+  ok(await pag.hasta((sid) => !!document.querySelector(`[data-lider="${sid}"][aria-current="true"]`), 10, sid), "con la misma conversación abierta");
   const vuelto = await pag.hasta(escrito, 5);
   ok(vuelto === BORRADOR, `y con lo que estaba escrito sin mandar (\"${vuelto}\")`);
   ok((await pag.en(cartel)) === null, "ya corre el build nuevo: no hay cartel");
@@ -300,7 +309,7 @@ try {
 
   // --- Build nuevo sin nadie respondiendo: tampoco se reinicia sola; Restart, en el acto ---
   build("v4");
-  ok((await pag.hasta(cartel, 5))?.texto === "Update available", "otro build más nuevo: otra vez el cartel");
+  ok(ofreceUpdate(await pag.hasta(cartel, 5)), "otro build más nuevo: otra vez el cartel");
   await espera(2500);
   ok(duenio() === segundaTrama && vive(segundaTrama), "sin nadie respondiendo tampoco se reinicia sola");
   const t1 = Date.now();
@@ -320,16 +329,16 @@ try {
 
   // --- Un líder colgado (no contesta ni cierra): "Reiniciar igual" y la salida no se cuelga -----
   build("v5");
-  ok((await pag.hasta(cartel, 5))?.texto === "Update available", "otro build más nuevo, ahora con un líder colgado: el cartel");
+  ok(ofreceUpdate(await pag.hasta(cartel, 5)), "otro build más nuevo, ahora con un líder colgado: el cartel");
   const colgado = await pag.en(() => window.hilos.lider.nuevo({ modelo: "sonnet", effort: "medium", texto: "colgate" }));
   ok(typeof colgado === "string" && colgado.length > 8, "un líder que no contesta nunca");
   await pag.en(tocar);
-  ok(/^Waiting for \S+ to finish$/.test((await pag.hasta(() => (document.querySelector(".rei[data-espera]") ? document.querySelector(".rei-t").textContent : null), 3)) ?? ""), "Restart: espera a que termine, diciendo quién");
+  ok(/^Waiting for \S+ to finish$/.test((await pag.hasta(aQuien, 3)) ?? ""), "Restart: espera a que termine, diciendo quién");
   const ofrece = await pag.hasta(() => document.querySelector(".rei[data-colgado]")?.textContent ?? null, 12);
   ok(/Restart anyway/.test(ofrece ?? "") && /No news from it in 20 min/.test(ofrece ?? ""), `sin eventos, el cartel ofrece Reiniciar igual (\"${ofrece}\")`);
   await pag.foto("cartel-colgado");
   const t2 = Date.now();
-  await pag.en(() => document.querySelector(".rei-b[data-prim]")?.click());
+  await pag.en(() => document.querySelector(".rei[data-colgado] .avc-u")?.click());
   const cuarta = await otra(tercera, 20);
   mios.add(cuarta);
   const tardo = (Date.now() - t2) / 1000;
