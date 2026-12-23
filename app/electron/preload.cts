@@ -206,6 +206,7 @@ const puente = {
     puntoDif: (x: unknown): Promise<unknown> => invocar("lider:puntoDif", x),
     puntoVolver: (x: unknown): Promise<unknown> => invocar("lider:puntoVolver", x),
     conversacion: (x: unknown): Promise<unknown> => invocar("lider:conversacion", x),
+    marcas: (x: unknown): Promise<unknown> => invocar("lider:marcas", x),
     mirar: (sid: string | null): Promise<void> => invocar("lider:mirar", sid),
     visto: (sid: string): Promise<void> => invocar("lider:visto", sid),
     traer: (x: unknown): Promise<unknown> => invocar("lider:traer", x),

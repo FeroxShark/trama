@@ -18,6 +18,7 @@ import { inputRespondido, respuestasValidas, type Pregunta } from "./preguntas.t
 import { crearPreguntasChat, SUELTA, textoDeEstado, type EstadoPregunta, type PedidoPregunta } from "./preguntas-chat.ts";
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
+import { marcasDeMensajes, type MarcaMensaje } from "./marcas-chat.ts";
 import { conRemitente, crearRegistroRemitentes, cuerpoDe, dePersona, paraRelevo, sobre, type Remitente } from "./mensaje-lider.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { access, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -27,6 +28,7 @@ import {
   argvLider,
   argvUso,
   paginaDe,
+  visibles,
   cortar,
   cwdDeTranscript,
   dirProyecto,
@@ -3187,16 +3189,31 @@ export async function conversacionLider(x: { sid: string; n?: number; antes?: nu
   return { ...pag, mensajes };
 }
 
+/** Dónde está cada mensaje de la persona en todo el chat, también en lo que la vista no cargó (`lider:marcas`, marcas-chat.ts). */
+export async function marcasLider(x: { sid: string; antes?: number | null }): Promise<MarcaMensaje[]> {
+  const { conv } = await convLider(String(x.sid));
+  return marcasDeMensajes(visibles(conv.todos), {
+    antes: x.antes ?? null,
+    limpiar: (m) => conRemitente(m, remitentes.de, remitentes.desde()),
+    abierta: (id) => !!preguntasChat.estadoDe(x.sid, id)?.abiertas.length,
+  });
+}
+
 async function paginaLider(x: { sid: string; n?: number; antes?: number | null }) {
-  const g = (await lideresApp()).find((l) => l.sid === x.sid);
+  const { conv, transcript } = await convLider(x.sid);
+  return paginaDe(conv, x.sid, transcript, { n: Number(x.n) || 50, antes: x.antes ?? null });
+}
+
+/** La conversación entera de un líder, armada (conv-cache.ts la recuerda), y su transcript. */
+async function convLider(sid: string): Promise<{ conv: EstadoConv; transcript: string | null }> {
+  const g = (await lideresApp()).find((l) => l.sid === sid);
   // Un chat que no es de la app (una terminal, el celular) sólo se conoce por su sesión viva: de ahí sale su carpeta.
-  const cwd = g?.cwd ?? ((await sesionesVivas()).find((s) => s.id === x.sid)?.cwd || undefined);
-  const t = await transcriptDe(String(x.sid), cwd);
-  const pag = { n: Number(x.n) || 50, antes: x.antes ?? null };
-  if (g && conVista(g)) return paginaDe(await convUnida(g), x.sid, t, pag);
+  const cwd = g?.cwd ?? ((await sesionesVivas()).find((s) => s.id === sid)?.cwd || undefined);
+  const t = await transcriptDe(String(sid), cwd);
+  if (g && conVista(g)) return { conv: await convUnida(g), transcript: t };
   // Una rama sin su primer turno no tiene transcript: se ve lo que tiene el líder de origen hasta el mensaje de donde sale.
-  const rama = t ? undefined : (await lideresApp()).find((l) => l.sid === x.sid)?.rama;
-  if (rama) return paginaDe(hastaUuid(await convDe(rama.de, await transcriptDe(rama.de)), rama.hasta), x.sid, null, pag);
-  return paginaDe(await convDe(x.sid, t), x.sid, t, pag);
+  const rama = t ? undefined : (await lideresApp()).find((l) => l.sid === sid)?.rama;
+  if (rama) return { conv: hastaUuid(await convDe(rama.de, await transcriptDe(rama.de)), rama.hasta), transcript: null };
+  return { conv: await convDe(sid, t), transcript: t };
 }
 

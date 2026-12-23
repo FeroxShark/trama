@@ -237,7 +237,9 @@ export type Main = {
     /** «Volver a antes de este turno»: `{ restaurados, borrados }`, sin validar. Falla si el líder está trabajando. */
     puntoVolver(x: { sid: string; id: string }): Promise<unknown>;
     /** Su transcript con la forma de `pa --hilo --json`, sin validar. */
-    conversacion(x: { sid: string; antes?: number | null }): Promise<unknown>;
+    conversacion(x: { sid: string; antes?: number | null; n?: number }): Promise<unknown>;
+    /** Los mensajes de la persona anteriores a `antes`, recortados y sin imágenes (electron/marcas-chat.ts), sin validar. */
+    marcas(x: { sid: string; antes?: number | null }): Promise<unknown>;
     /** Mirar el transcript de uno (el abierto) o de ninguno. */
     mirar(sid: string | null): Promise<void>;
     /** El usuario abrió esa conversación (o le escribió): el líder deja de esperarlo. */

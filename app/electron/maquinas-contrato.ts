@@ -83,6 +83,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "lider:puntoDif": "maquina",
   "lider:puntoVolver": "maquina",
   "lider:conversacion": "maquina",
+  "lider:marcas": "maquina",
   "lider:mirar": "maquina",
   "lider:visto": "maquina",
   "lider:traer": "maquina",

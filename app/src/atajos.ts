@@ -18,6 +18,7 @@ type Def = {
 
 const ctrl = (e: Tecla) => (e.ctrlKey || e.metaKey) && !e.altKey;
 const sola = (e: Tecla) => !e.ctrlKey && !e.metaKey && !e.altKey;
+const altSola = (e: Tecla) => e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey;
 const ctrlLetra = (k: string) => (e: Tecla) => ctrl(e) && e.key.toLowerCase() === k;
 const letra = (k: string) => (e: Tecla) => sola(e) && e.key === k;
 
@@ -32,6 +33,8 @@ export const ATAJOS = {
   letraMenos: { grupo: "global", teclas: [["Ctrl", "−"]], desc: "atajos.letraMenos", coincide: (e) => atajoLetra(e) === -1 },
   letraBase: { grupo: "global", teclas: [["Ctrl", "0"]], desc: "atajos.letraBase", coincide: (e) => atajoLetra(e) === 0 },
   atajos: { grupo: "global", teclas: [["?"]], desc: "atajos.lista", coincide: (e) => !e.ctrlKey && !e.metaKey && !e.altKey && e.key === "?" },
+  mensajeAnterior: { grupo: "global", teclas: [["Alt", "↑"]], desc: "atajos.mensajeAnterior", coincide: (e) => altSola(e) && e.key === "ArrowUp" },
+  mensajeSiguiente: { grupo: "global", teclas: [["Alt", "↓"]], desc: "atajos.mensajeSiguiente", coincide: (e) => altSola(e) && e.key === "ArrowDown" },
   atras: { grupo: "global", teclas: [["Esc"]], desc: "atajos.atras", coincide: (e) => e.key === "Escape" },
   siguiente: { grupo: "barra", teclas: [["J"], ["↓"]], desc: "atajos.siguiente", coincide: (e) => letra("j")(e) || (sola(e) && e.key === "ArrowDown") },
   anterior: { grupo: "barra", teclas: [["K"], ["↑"]], desc: "atajos.anterior", coincide: (e) => letra("k")(e) || (sola(e) && e.key === "ArrowUp") },

@@ -135,6 +135,7 @@ export const CANALES = [
   ["lider:puntoDif", "invoke"],
   ["lider:puntoVolver", "invoke"],
   ["lider:conversacion", "invoke"],
+  ["lider:marcas", "invoke"],
   ["lider:mirar", "invoke"],
   ["lider:visto", "invoke"],
   ["lider:traer", "invoke"],

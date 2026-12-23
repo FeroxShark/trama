@@ -119,7 +119,7 @@ import { DejadoTablero } from "./DejadoTablero";
 import { cartas, dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero-dejado.ts";
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import { anclarFondo, anotar, bajar, seguir } from "./seguir";
-import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, soltarScroll } from "./scrollGuardado";
+import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { useSeguir } from "./useSeguir";
 import { useChatEscritorio } from "./rueda-chat";
@@ -147,6 +147,9 @@ import { BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX, IMAGENES_MAX, type Ima
 import { separarAdjuntos } from "../../electron/adjunto";
 import { useAsentado, useEntradas } from "../movimiento";
 import { Tooltip } from "../ui/apoyo.tsx";
+import { traerHasta } from "../datos/marcas-chat";
+import { Rayitas, useRayitas } from "./Rayitas";
+import { conPregunta, deItems, type Rayita } from "./rayitas-logica";
 
 /** Lo que tarda (como mucho) la caja de un líder nuevo en bajar antes de abrirlo. */
 const BAJAR_MS = 260;
@@ -717,7 +720,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     return () => guardarCursor(clave, c.selectionEnd);
   }, [clave, puede]);
   const zona = useRef<HTMLDivElement>(null);
-  const scroll = useRef<{ tipo: "fondo" } | { tipo: "mantener"; alFondo: number } | null>({ tipo: "fondo" });
+  const scroll = useRef<{ tipo: "fondo" } | { tipo: "mantener"; alFondo: number } | { tipo: "ir"; k: string } | null>({ tipo: "fondo" });
   const pidiendo = useRef(false);
   // Pegado al fondo mientras llega contenido; si el usuario sube, se suelta (src/hilo/seguir.ts).
   const seg = useSeguir(zona);
@@ -892,6 +895,29 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     }
     return posiciones;
   }, [items, tableroChat, preguntas, tandas]);
+  // Las rayitas para saltar entre mensajes (Rayitas.tsx). El texto que va llegando (`vivo.parcial`) no las rearma.
+  const rayitas = useRayitas(
+    () => (conCabecera && sid ? deItems(items, conPregunta(items, new Set(preguntas.flatMap((p) => posicionesPreguntas.get(p.clave) ?? [])), ocupado)) : []),
+    [conCabecera, sid, pag, vivo.tanda, vivo.base, volver, items.length, ocupado, preguntas],
+  );
+  const pagVista = useRef(pag);
+  pagVista.current = pag;
+  const saltoPedido = useRef(0);
+  const irAMensaje = useCallback(
+    async (r: Rayita) => {
+      const mio = ++saltoPedido.current;
+      const desde = pagVista.current?.desde ?? 0;
+      if (r.i >= desde) return !!zona.current && saltarA(zona.current, seg, clave, r.key);
+      const vigente = () => mio === saltoPedido.current && sidActual.current === sid && !!zona.current;
+      const x = await traerHasta(sid, desde, r.i, vigente).catch((e) => (vigente() && setError(mensaje(e)), null));
+      if (!x || !vigente()) return false;
+      soltarScroll(clave);
+      scroll.current = { tipo: "ir", k: r.key };
+      flushSync(() => setPag((p) => p && { ...p, mensajes: juntar(x.mensajes, p.mensajes), desde: Math.min(p.desde, x.desde) }));
+      return true;
+    },
+    [sid, clave, seg],
+  );
   const preguntaEnActividad = vivo.pide[0];
   const preguntaVisible = preguntaEnActividad?.preguntas?.length && preguntas.some((p) => p.pedido === preguntaEnActividad.id);
   // Los mensajes que llegan con la conversación ya abierta entran con un deslizamiento (movimiento-estilos.css); el historial al abrir, no.
@@ -978,6 +1004,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     // Al abrir tras un reinicio, la conversación vuelve a donde el usuario la dejó (src/hilo/scrollGuardado.ts).
     if (pag && sid && restaurarScroll(z, seg, clave, pag.desde > 0)) {
       // ya está
+    } else if (s?.tipo === "ir") {
+      saltarA(z, seg, clave, s.k);
     } else if (s?.tipo === "mantener") {
       z.scrollTop = z.scrollHeight - s.alFondo;
       anotar(z, seg);
@@ -1864,6 +1892,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         </div>
       </div>
 
+      {conCabecera && sid ? <Rayitas key={sid} sid={sid} clave={clave} zona={zona} rayitas={rayitas} desde={pag ? pag.desde : null} alIr={irAMensaje} /> : null}
       <motion.div
         className="caja-zona"
         data-preguntas={preguntas.length > 0 || undefined}
