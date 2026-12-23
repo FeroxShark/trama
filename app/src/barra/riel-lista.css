@@ -1230,6 +1230,8 @@
   flex-direction: row;
   align-items: flex-start;
   justify-content: space-between;
+  /* Con seis botones, «Estadísticas» entra en su parte: si no, ensancha su botón y corre a los demás al cambiar de idioma. */
+  gap: var(--esp-0-5);
   padding: 0 var(--esp-2);
 }
 .riel[data-marco] .pie button,
