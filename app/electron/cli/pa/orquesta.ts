@@ -29,7 +29,9 @@ import {
 } from "./async.ts";
 import { armarActualizar } from "./auditar.ts";
 import { armarSeguirCon, secretoDelResumen } from "./seguir-con.ts";
-import { esArchivo, idCorrida, leerCampo, leerTexto, listar } from "./corridas.ts";
+import { leerEspera, ponerEspera, quitarEspera } from "./espera-cupo.ts";
+import { isoSegundos } from "./ramas.ts";
+import { hiloPoner, esArchivo, idCorrida, leerCampo, leerTexto, listar, pidCorridaVivo } from "./corridas.ts";
 import { avisarFalta, type Env, type Pa } from "./entorno.ts";
 import { comprimidoDe, estadoTranscriptSync, hayTranscriptSync, restaurarTranscript } from "../../transcript-zst.ts";
 import { advisorDe, presetDe, carpetaProyectos, claudeFalla, claudeRc, correrClaude, escapar, limiteDe, lanzarClaude, llevaWeb, type Corrida, type Ganchos, type OpcionesLanzar } from "./lanzar.ts";
@@ -48,6 +50,7 @@ import type { Llamada } from "./politica.ts";
 import { ORDEN_PARAR } from "./matar.ts";
 import { vigilarCola } from "./muerte.ts";
 import { Modelos } from "./modelos.ts";
+import { soltarLimite } from "../../cupo-volvio.ts";
 import { modoDePa } from "./aviso-modo.ts";
 import { cierreDeModelo, cierresVigentes, textoSinCupo } from "../cierre-cupo-lectura.ts";
 import { dshProveedor, esNvidia, esOpencode, horasEnfriar } from "./motores/modelos.ts";
@@ -316,7 +319,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
   const limite = limiteDe(pa, l.cuentaUsada);
   if (motor === "claude" && esArch(limite)) {
     const hasta = leerTexto(limite);
-    if (/^[0-9]+$/.test(hasta) && Number(hasta) > ahoraS()) {
+    if (/^[0-9]+$/.test(hasta) && Number(hasta) > ahoraS() && !soltarLimite(pa.state, l.cuentaUsada, l.modelo, env, pa.home)) {
       io.err(`pa: límite de sesión de la suscripción hasta las ${horaMinuto(Number(hasta), env.TZ)}. No lanzo.\n`);
       io.err(`pa: si creés que ya se liberó: rm ${limite}\n`);
       return 76;
@@ -480,6 +483,32 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       if (m.orden === ORDEN_PARAR.orden) parar.abort();
     },
   });
+  // --- la que sigue a una que esperaba cupo. Con --async se anuncia antes de hacer cola (`relevo`): mientras ésta viva, nadie relanza a la otra; si muere
+  // en cola, la otra sigue en espera y se relanza de nuevo (retomar-workers.ts). Recién con el puesto tomado y la rama lista la reemplaza.
+  const vieja = tsRetomada && tsRetomada !== "-" ? tsRetomada : "";
+  const esperaba = vieja ? leerEspera(dir, vieja) : null;
+  let anunciada = false;
+  if (esperaba?.esperando) {
+    if (esperaba.relevo && esperaba.relevo !== ts && pidCorridaVivo(path.join(dir, `${esperaba.relevo}.pid`), pa.plat) !== null) {
+      io.err(`pa: a la corrida ${vieja} ya la sigue ${esperaba.relevo}, que está en cola. No lanzo otra.\n`);
+      if (env.PA_ASYNC) await escribirAtomico(path.join(dir, `${ts}.listo`), `salida=\nrc=1\nsid=${sid}\nmotivo=ya la sigue ${esperaba.relevo}, no corrió nada\n`).catch(() => {});
+      return 1;
+    }
+    if (env.PA_ASYNC) {
+      ponerEspera(dir, vieja, { ...esperaba, relevo: ts });
+      anunciada = true;
+    }
+  }
+  /** Hereda la cuenta de cuántas veces siguió sola y saca a la vieja de la vista. false: mientras hacía cola la pararon, o la siguió otra. */
+  const ocuparEspera = async (): Promise<boolean> => {
+    if (!esperaba?.esperando) return true;
+    const ahora = leerEspera(dir, vieja);
+    if (!ahora?.esperando || (anunciada && ahora.relevo !== ts)) return false;
+    ponerEspera(dir, ts, { esperando: false, vuelve: ahora.vuelve, retomas: ahora.retomas, modelo: ahora.modelo, effort: ahora.effort });
+    await hiloPoner(dir, vieja, "archivado", isoSegundos()).catch(() => {});
+    quitarEspera(dir, vieja);
+    return true;
+  };
   // mientras espera, una señal que la cierre deja escrito el motivo (muerte.ts); desde que toma puesto las señales son de lanzar.ts
   const dejarDeVigilar = env.PA_ASYNC ? vigilarCola(dir, ts) : () => {};
   let tengoLock = false;
@@ -556,6 +585,10 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     const t = await prepararWorktree(xw, tsRetomada, puesto, { leer });
     if (t.codigo !== 0) return await salidaTemprana(t.codigo);
     if (!leer) avisarParalelo(xw, ts);
+    if (!(await ocuparEspera())) {
+      io.err(`pa: la corrida ${vieja} ya no espera cupo (la pararon o la siguió otra): no la sigo.\n`);
+      return await salidaTemprana(130);
+    }
 
     // --- archivos sucios que ya había
     let sucios: string[] = [];
@@ -737,7 +770,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       },
       // un relanzamiento por cupo o por fallback cambia el modelo (y quizá la cuenta): el lugar del tope pasa al grupo nuevo
       relanzarPorCupo: async (lz, intento) => {
-        const r = await relanzarPorCupo(pa, l)(lz, intento);
+        const r = await relanzarPorCupo(pa, l, undefined, undefined, { soltar: () => adm.soltarLugar(), entrar: (m, cuenta) => adm.reentrar(m, cuenta) })(lz, intento);
         if (r) await adm.cambiarGrupo(lz.c.modelo, lz.c.cuenta);
         return r;
       },

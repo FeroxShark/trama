@@ -2,7 +2,8 @@
 // `%LOCALAPPDATA%\trama\estado\…`, no en `~/.local/state`; las carpetas se comparan sin mayúsculas ni barras.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deLaCuenta, fuentesUso, mismaCarpeta } from "../electron/cli/reparto.ts";
+import { deLaCuenta, mismaCarpeta } from "../electron/cli/reparto.ts";
+import { fuentesUso } from "../electron/cupo-volvio.ts";
 
 const HOME = "C:\\Users\\Ana";
 const ENV = { LOCALAPPDATA: "C:\\Users\\Ana\\AppData\\Local", USERPROFILE: HOME };

@@ -1,4 +1,5 @@
 import { stripVTControlCharacters } from "node:util";
+import { esLimiteDeClaude } from "../../limite-claude.ts";
 import { redactar } from "../../acp.ts";
 import { canonico } from "./modelo-canonico.ts";
 import { eventos } from "./motores/salida.ts";
@@ -96,7 +97,7 @@ export function autopsia(o: { proj: string; id: string; rc: number; salidaJson: 
   const { effort } = canonico(texto(modelo), texto(j?.effort));
   const duracion = typeof j?.duration_ms === "number" && Number.isFinite(j.duration_ms) ? `${j.duration_ms / 1000} s` : SIN_DATO;
   const tope = j?.topeTurnos === true || j?.subtype === "error_max_turns";
-  const sesion = o.rc === 76 || j?.limiteSesion === true || /session limit/i.test(resultado);
+  const sesion = o.rc === 76 || j?.limiteSesion === true || esLimiteDeClaude(resultado, j);
   const herramientas = ultimasHerramientas(o.transcript ?? "");
   const errores = ultimosErrores(o.log ?? "", o.transcript ?? "", resultado);
   return [

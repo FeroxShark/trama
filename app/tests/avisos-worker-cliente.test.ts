@@ -26,7 +26,7 @@ process.env.HILOS_STATE = path.join(tmp, "estado");
 process.env.PROYECTOS_REGISTRY = path.join(tmp, "sin-registry.json");
 process.env.HILOS_PA = path.join(import.meta.dirname, "..", "scripts", "pa-falso.sh");
 
-const { argvRelanzar } = await import("../electron/paneles.ts");
+const { argvRelanzar, argvSeguirTrasCupo } = await import("../electron/paneles.ts");
 const { debeNotificar, descartarAviso, avisosPendientes, cartelMuertes, cerrarCartelMuertes, pausarCartelMuertes, recibirAviso, reiniciarAvisos, terminadosSinVer, textoAviso, textoCartelMuertes, textoMotivo, usarAlmacenMuertes, verTerminados, VIDA_MUERTE_MS } = await import("../src/avisos-worker.ts");
 const { cambiarIdioma } = await import("../src/i18n/index.ts");
 const { rastroDeWorker } = await import("../electron/avisos-worker-disco.ts");
@@ -191,4 +191,10 @@ test("el cupo y el colgado siguen en la pastilla (tienen acción); sólo la muer
   assert.equal(cartelMuertes(), null);
   t.mock.timers.tick(VIDA_MUERTE_MS * 10);
   assert.deepEqual(avisosPendientes().map((a) => a.clave).sort(), ["c:cupo", "d:colgado"]);
+});
+
+test("seguir tras el límite de Claude, el pedido a `pa`: misma corrida, modelo, effort, cuenta y líder", async () => {
+  const { args, env } = await argvSeguirTrasCupo({ id: "20261222-061116-841938", proyecto: "demo", tarea: "Objetivo: ordenar la lista", modelo: "claude-opus-5-6", effort: "high", cuenta: "otra", jefe: "lider-a", jefe_id: "sid-a" });
+  assert.deepEqual(args.slice(1, -2), ["--async", "--seguir", "--id", "20261222-061116-841938", "-m", "claude-opus-5-6", "--effort", "high", "--cuenta", "otra", "--titulo", "Ordenar la lista"]);
+  assert.deepEqual([env.PA_JEFE_ID, env.PA_JEFE], ["sid-a", "lider-a"]);
 });

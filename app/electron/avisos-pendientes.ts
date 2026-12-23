@@ -16,7 +16,7 @@
 // Sin Electron, sin disco propio ni reloj: lo de afuera se inyecta. Lo prueba tests/avisos-pendientes.test.ts.
 
 import { anotar as anotarSalud } from "./salud-eventos.ts";
-import { avisoDeRemoto, jefeLocal, motivoDe, resultadoEnAviso, tareaCorta, textoParaLider, vivo, type AvisoWorker, type FilaWorker } from "./avisos-worker.ts";
+import { avisoDeRemoto, esperaCupo, jefeLocal, motivoDe, resultadoEnAviso, tareaCorta, textoParaLider, vivo, type AvisoWorker, type FilaWorker } from "./avisos-worker.ts";
 import { workersRemotosActivos } from "./cli/pa/async.ts";
 import type { Env } from "./cli/pa/entorno.ts";
 import type { AvisoRemoto } from "./workers-remotos.ts";
@@ -259,7 +259,7 @@ export function crearAvisosPendientes(d: Deps) {
      * En la marcha normal la tanda se cierra sola y esto no encuentra nada.
      */
     soltarHuerfanos() {
-      const conVivos = new Set(d.filas().filter(vivo).map(jefeLocal));
+      const conVivos = new Set(d.filas().filter((h) => vivo(h) && !esperaCupo(h)).map(jefeLocal));
       let cambio = false;
       for (const e of entradas)
         if (e.estado === "retenido" && !conVivos.has(e.jefe_id)) {
@@ -357,6 +357,7 @@ export function crearAvisosPendientes(d: Deps) {
           return integracion ? { ...e.aviso, integracion } : e.aviso;
         });
         const base = lineas[0];
+        const esperan = d.filas().filter((h) => esperaCupo(h) && jefeLocal(h) === jefe).map((h) => h.espera_cupo!);
         const aviso: AvisoWorker = {
           tipo: "tanda",
           clave: `${jefe}:tanda`,
@@ -371,6 +372,7 @@ export function crearAvisosPendientes(d: Deps) {
           fallas: lineas.filter((l) => l.tipo !== "fin").length,
           lineas,
           ...(retomado ? { retomado: true } : {}),
+          ...(esperan.length ? { esperan: { n: esperan.length, vuelve: Math.min(...esperan) } } : {}),
           ts: ahora(),
         };
         const claves = pend.map((e) => e.clave);

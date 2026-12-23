@@ -13,6 +13,9 @@ import { esEjecutable } from "../base/buscar.ts";
 import { entornoCmd } from "../../binario.ts";
 import { avisarFalta, type Pa } from "./entorno.ts";
 import { guardarLoHecho, notaDeLoHecho } from "./continuar.ts";
+import { esLimiteDeClaude, vuelveDeClaude } from "../../limite-claude.ts";
+import { leerEspera, MAX_RETOMAS, ponerEspera, retomaSolo } from "./espera-cupo.ts";
+import { archivoLimite, conLugar, leerUsoClaude, ventanaDeTexto, volvioAntes, type VentanaCorte } from "../../cupo-volvio.ts";
 import { codexResetDicho, codexSinCupo } from "./cupo-codex.ts";
 import { horaVuelve, textoLlena } from "../cupo-ventana.ts";
 import { esNvidia, esOpencode, horasEnfriar } from "./motores/modelos.ts";
@@ -199,13 +202,23 @@ export async function esperarReinicio(pa: Pa, l: Llamada, adm: Pick<Admision, "e
   const cola = path.join(dir, `${ts}.cola`);
   let espero = false;
   let hayLugar = false;
+  const desde = Math.floor(reloj.ahora() / 1000);
+  const deClaude = l.modelo.toLowerCase().startsWith("claude-");
   while (reloj.ahora() < hasta) {
     espero = true;
     mkdirSync(dir, { recursive: true });
     adm.reiniciarCola();
     adm.escribirCola(`${motivo}, queda en cola`);
     await reloj.dormir(Math.min(hasta - reloj.ahora(), paso || hasta - reloj.ahora()));
-    if (!l.esperaTipo || reloj.ahora() >= hasta) continue;
+    if (reloj.ahora() >= hasta) continue;
+    if (!l.esperaTipo) {
+      // La ventana de Claude puede volver antes (un reset de límite): recién con una lectura nueva que lo diga se le vuelve a preguntar a reparto.
+      if (!deClaude || !volvioAntes(leerUsoClaude(pa.state, l.cuentaUsada, pa.env, pa.home), { desde, modelo: l.modelo }, Math.floor(reloj.ahora() / 1000))) continue;
+      const tabla = await rep.tabla().catch(() => "");
+      hayLugar = !!tabla && sinCupoHasta(tabla, l.modelo) === null;
+      if (hayLugar) break;
+      continue;
+    }
     const e = (await rep.entra?.(l.modelo, { tipo: l.esperaTipo, cuenta: l.cuenta || undefined }).catch(() => null)) ?? null;
     if (!e) continue;
     if (!e.entra) {
@@ -248,7 +261,7 @@ async function prepararCuenta(pa: Pa, id: string, prov: string): Promise<{ cuent
 }
 
 /** `claude_sin_cupo`: el texto del result habla de un límite de uso. */
-export const claudeSinCupo = (texto: string) => /session limit|usage limit|weekly limit|hit your limit|rate.?limit|(^|[^0-9])429([^0-9]|$)/i.test(texto);
+export const claudeSinCupo = (texto: string, salida?: unknown) => esLimiteDeClaude(texto, salida) || /rate.?limit|(^|[^0-9])429([^0-9]|$)/i.test(texto);
 
 /** `agy_modelo_invalido`: agy no conoce el modelo (el catálogo depende de la cuenta, la región y la versión). */
 export const agyModeloInvalido = (texto: string) => /invalid model selection|model .* is not recognized/i.test(texto);
@@ -455,9 +468,10 @@ async function relanzarPorOtroCamino(pa: Pa, l: Llamada, lz: Lanzamiento): Promi
 
 /**
  * El gancho `relanzarPorCupo` de `lanzarClaude`: Qwen 4 que no levantó, un modelo que agy no conoce, el mismo modelo por otro camino o,
- * en cualquier motor, un corte por cupo (`seguirTrasCorte`). true si cambió la corrida y hay que correr de nuevo.
+ * en cualquier motor, un corte por cupo (`seguirTrasCorte`). true si cambió la corrida y hay que correr de nuevo. `puerta`: el lugar del
+ * tope global, que se suelta mientras espera cupo y se vuelve a pedir al despertar.
  */
-export function relanzarPorCupo(pa: Pa, l: Llamada, motores: Partial<Motores> = motoresDe(pa), reloj: Reloj = RELOJ): NonNullable<Ganchos["relanzarPorCupo"]> {
+export function relanzarPorCupo(pa: Pa, l: Llamada, motores: Partial<Motores> = motoresDe(pa), reloj: Reloj = RELOJ, puerta: Puerta = SIN_PUERTA): NonNullable<Ganchos["relanzarPorCupo"]> {
   return async (lz: Lanzamiento) => {
     const sinQwen = await relanzarPorQwen4(pa, l, lz);
     if (sinQwen !== null) return sinQwen;
@@ -468,26 +482,28 @@ export function relanzarPorCupo(pa: Pa, l: Llamada, motores: Partial<Motores> = 
     const corte = corteDeCupo(pa, lz, reloj.ahora());
     // `-m a,b,c`: el siguiente de la lista lo elige relanzarPorFallback
     if (!corte || (lz.c.motor === "dsh" && l.fbResto)) return false;
-    return seguirTrasCorte(pa, l, lz, corte, motores, reloj);
+    return seguirTrasCorte(pa, l, lz, corte, motores, reloj, puerta);
   };
 }
 
 /** El modelo que se cortó y la corrida que siguió: va a la columna `corte` de medicion.tsv. */
 const anotarCorte = (lz: Lanzamiento, modelo: string) => void (lz.cortes ??= []).push(modelo);
 
-type Corte = { quien: string; hasta: number | null; texto: string };
+/** `limite`: es el límite de la suscripción de Claude (no un 429 suelto): sigue solo cuando se renueva. */
+type Corte = { quien: string; hasta: number | null; texto: string; limite?: boolean };
 
 /** ¿La corrida se cortó por cupo? Quién lo dijo y, si el texto lo dice, cuándo vuelve (epoch s). null = falló por otra cosa. */
 function corteDeCupo(pa: Pa, lz: Lanzamiento, ahoraMs: number): Corte | null {
   const c = lz.c;
-  const res = textoResultado(leerSalida(lz.out));
+  const salida = leerSalida(lz.out);
+  const res = textoResultado(salida);
   const texto = `${colaDe(lz.err)}\n${res}`;
   const ahoraS = Math.floor(ahoraMs / 1000);
   if (c.motor === "codex") return codexSinCupo(texto) ? { quien: "Codex", hasta: codexResetDicho(texto, pa.env, ahoraS), texto } : null;
   if (c.motor === "agy") return agySinCupo(texto) ? { quien: "agy", hasta: agyResetHasta(texto, ahoraS), texto } : null;
   if (c.motor === "dsh") return esOpencode(c.modelo) && dshSinCupo(lz.err, res) ? { quien: "OpenCode", hasta: null, texto } : null;
-  if (c.motor === "ollama" || !claudeSinCupo(res)) return null;
-  return { quien: "Claude", hasta: epochReset(res, pa.env), texto: res };
+  if (c.motor === "ollama" || !claudeSinCupo(res, salida)) return null;
+  return { quien: "Claude", hasta: vuelveDeClaude(res, epochReset(res, pa.env, ahoraMs), ahoraMs, pa.env.TZ || undefined), texto: res, limite: esLimiteDeClaude(res, salida) };
 }
 
 /** Marca en reparto lo que se acabó (el grupo, o ese modelo de OpenCode) y devuelve hasta cuándo (epoch ms), o null si no se sabe. */
@@ -534,29 +550,60 @@ async function candidatoTrasCorte(pa: Pa, l: Llamada, c: Corrida, tipo: string, 
   return { cand, cuenta, otroMotor };
 }
 
+/** Cada cuánto mira el que espera la lectura de cupo que Trama deja en disco. */
+const MIRAR_USO_MS = 60_000;
+
+/** El lugar del tope global (`Admision`): `entrar` lo vuelve a pedir y dice "" si entró o por qué no (tope lleno, RAM, carga, un juego abierto). */
+export type Puerta = { soltar: () => Promise<void>; entrar: (modelo: string, cuenta: string) => Promise<string> };
+const SIN_PUERTA: Puerta = { soltar: async () => {}, entrar: async () => "" };
+
 /**
- * Espera en cola a que vuelva el cupo, con el puesto tomado (adentro está la rama con lo hecho). El `.running` queda a nombre de `pa`, que
- * sigue vivo. false si bajaron la corrida mientras esperaba.
+ * Espera en cola a que vuelva el cupo, con el puesto tomado (adentro está la rama con lo hecho) y sin lugar en el tope: no trabaja. El `.running` queda a nombre de `pa`, que
+ * sigue vivo. `volvio`: ¿una lectura dice que el cupo volvió antes? (se mira cada `MIRAR_USO_MS`). "" si bajaron la corrida mientras esperaba.
  */
-async function esperarVuelta(pa: Pa, lz: Lanzamiento, hasta: number, reloj: Reloj): Promise<boolean> {
+async function esperarVuelta(pa: Pa, lz: Lanzamiento, hasta: number, reloj: Reloj, puerta: Puerta, volvio: () => boolean = () => false): Promise<"" | "hora" | "antes"> {
   const cola = path.join(lz.dir, `${lz.c.ts}.cola`);
   const paso = Math.max(1, Math.min(5, num(pa.env.PA_ESPERA_PASO_S, 5))) * 1000;
   escribirRunning(lz);
-  try {
-    writeFileSync(cola, `sin cupo: ${lz.c.modelo} vuelve ${horaVuelve(new Date(hasta), new Date(reloj.ahora()))}; lo hecho está en la rama y sigue sola`);
-  } catch {
-    /* sin aviso en la cola */
-  }
-  while (reloj.ahora() < hasta && !lz.matado) {
+  const anotar = (motivo: string) => {
+    try {
+      writeFileSync(cola, motivo);
+    } catch {
+      /* sin aviso en la cola */
+    }
+  };
+  anotar(`sin cupo: ${lz.c.modelo} vuelve ${horaVuelve(new Date(hasta), new Date(reloj.ahora()))}; lo hecho está en la rama y sigue sola`);
+  const esperar = async (ms: number) => {
     try {
       writeFileSync(lz.hb, "");
     } catch {
       /* sin latido */
     }
-    await reloj.dormir(Math.min(paso, hasta - reloj.ahora()));
+    await reloj.dormir(ms);
+  };
+  await puerta.soltar();
+  // Todas las que esperaban tienen la misma hora: se despiertan repartidas, y entran de a una (la puerta mira y reserva bajo un candado).
+  const desfase = Math.random() * num(pa.env.PA_ESPERA_DESFASE_S, 30) * 1000;
+  let despierta = hasta + desfase;
+  let antes = false;
+  let miro = reloj.ahora();
+  while (reloj.ahora() < despierta && !lz.matado) {
+    await esperar(Math.min(paso, despierta - reloj.ahora()));
+    if (antes || reloj.ahora() >= hasta || reloj.ahora() - miro < MIRAR_USO_MS) continue;
+    miro = reloj.ahora();
+    if (!volvio()) continue;
+    antes = true;
+    despierta = Math.min(despierta, reloj.ahora() + desfase);
+    anotar("volvió el cupo antes de la hora; sigue enseguida");
+  }
+  while (!lz.matado) {
+    const motivo = await puerta.entrar(lz.c.modelo, lz.c.cuenta);
+    if (!motivo) break;
+    anotar(`volvió el cupo; espera lugar: ${motivo}`);
+    await esperar(paso + Math.random() * paso);
   }
   rmSync(cola, { force: true });
-  return !lz.matado;
+  return lz.matado ? "" : antes ? "antes" : "hora";
 }
 
 /**
@@ -564,7 +611,7 @@ async function esperarVuelta(pa: Pa, lz: Lanzamiento, hasta: number, reloj: Relo
  * ofrece ahora (el mismo id, el mismo puesto y la misma rama). Sin candidato, o con un modelo pedido con -m (no se cambia a escondidas),
  * --async espera el reinicio y sigue; en primer plano dice la hora y cómo seguir. true si hay que correr de nuevo.
  */
-async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte, motores: Partial<Motores>, reloj: Reloj): Promise<boolean> {
+async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte, motores: Partial<Motores>, reloj: Reloj, puerta: Puerta): Promise<boolean> {
   const c = lz.c;
   const { io } = pa;
   const mAnt = c.modelo;
@@ -584,17 +631,41 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
     io.err(`pa: ${quien}, lo marqué como agotado; hay cambios sin commitear en el tree principal (pueden ser de otro): no sigo solo.\n`);
     return false;
   }
-  const nota = hecho === "rama" ? await notaDeLoHecho(pa, lz) : null;
+  // Sin commits todavía, una de Claude igual lleva el resumen de su conversación: arranca una sesión nueva y sin eso perdería lo que ya averiguó.
+  const nota = hecho === "rama" || (corte.limite && !c.resume && existsSync(lz.transcript)) ? await notaDeLoHecho(pa, lz) : null;
   const tipo = l.politica.sinCupo === "fallar" ? "" : l.repartoTipoRelanzable;
+  // El límite de Claude, en una corrida que nadie está mirando: sigue sola con el mismo modelo, si no lo apagaron a mano y no se cortó ya `MAX_RETOMAS` veces.
+  const previas = leerEspera(lz.dir, c.ts)?.retomas ?? 0;
+  const ajustes = new Modelos(pa.env, pa.io, pa.home, pa.plat).archivo;
+  const margen = num(pa.env.PA_ESPERA_MARGEN_S, 60) * 1000;
+  // Claude sin hora de vuelta (crédito agotado, la cuenta): la que devuelve reparto es una suposición, y esperarla sería volver a chocar cada 5 h.
+  const sinHora = corte.quien === "Claude" && corte.hasta === null;
+  const solo = corte.limite === true && retomaSolo(ajustes);
+  const retoma = solo && !sinHora && Boolean(pa.env.PA_ASYNC) && l.politica.sinCupo !== "fallar" && previas < MAX_RETOMAS;
+  // La ventana que se espera y desde cuándo está cerrada: una lectura posterior con lugar en ella es que el cupo volvió antes.
+  let cerrada: { desde: number; ventana: VentanaCorte | null } = { desde: Math.floor(reloj.ahora() / 1000), ventana: ventanaDeTexto(corte.texto) };
+  const uso = () => leerUsoClaude(pa.state, c.cuenta, pa.env, pa.home);
+  const segundos = () => Math.floor(reloj.ahora() / 1000);
+  const volvio = () => retoma && volvioAntes(uso(), { desde: cerrada.desde, modelo: mAnt, ventanas: cerrada.ventana ? [cerrada.ventana] : [] }, segundos());
+  const anotarEspera = (esperando: boolean, vuelveMs: number) =>
+    ponerEspera(lz.dir, c.ts, { esperando, vuelve: Math.ceil(vuelveMs / 1000), retomas: previas + 1, modelo: mAnt, effort: c.esfuerzo, ...(esperando ? cerrada : {}) });
+  const esperar = async (hastaMs: number) => {
+    const como = await esperarVuelta(pa, lz, hastaMs, reloj, puerta, volvio);
+    if (como === "antes") {
+      rmSync(archivoLimite(pa.state, c.cuenta), { force: true });
+      io.err(`pa: el cupo de ${mAnt} volvió antes de la hora.\n`);
+    }
+    return como !== "";
+  };
   const limite = reloj.ahora() + num(pa.env.PA_GEMINI_ESPERA_MAX_MIN, 720) * 60_000;
   let porque = l.repartoTipoRelanzable ? "" : "se pidió ese modelo con -m y no lo cambio";
   for (let vuelta = 0; ; vuelta++) {
-    if (tipo && (l.politica.sinCupo === "otro" || vuelta > 0)) {
+    if (tipo && (l.politica.sinCupo === "otro" || vuelta > 0) && !(retoma && vuelta > 0)) {
       const x = await candidatoTrasCorte(pa, l, c, tipo, motores, vuelta > 0);
       if ("cand" in x) {
         const { cand, cuenta, otroMotor } = x;
         const cTxt = cuenta.cuenta !== c.cuenta && !["", "claude", "google", "chatgpt"].includes(cuenta.cuenta) ? ` (cuenta ${cuenta.cuenta})` : "";
-        io.err(`pa: ${quien}: lo marco agotado hasta que vuelva y relanzo con ${cand.modelo}${cand.effort ? ` effort ${cand.effort}` : ""}${cTxt}${nota ? `, en la misma rama (${c.rama}) con lo ya hecho` : ""}: ${cand.motivo}\n`);
+        io.err(`pa: ${quien}: lo marco agotado hasta que vuelva y relanzo con ${cand.modelo}${cand.effort ? ` effort ${cand.effort}` : ""}${cTxt}${hecho === "rama" ? `, en la misma rama (${c.rama}) con lo ya hecho` : ""}: ${cand.motivo}\n`);
         if (otroMotor) await pasarAOtroMotor(pa, lz, cand.modelo, cuenta.cuenta ? cuenta : null);
         else await pasarAClaude(pa, lz, cand.modelo, cand.effort, cuenta);
         nota?.aplicar();
@@ -605,26 +676,54 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
       porque = x.no;
       if (x.antes !== null && x.antes > reloj.ahora()) vuelve = vuelve === null || vuelve <= reloj.ahora() ? x.antes : Math.min(vuelve, x.antes);
     } else if (vuelta > 0) {
-      // -m: el mismo modelo, cuando volvió
-      io.err(`pa: volvió el cupo: sigo con ${mAnt}${nota ? ` en la misma rama (${c.rama}) con lo ya hecho` : ""}.\n`);
+      // -m (o el límite de Claude): el mismo modelo, cuando volvió. Si otra ventana de esa cuenta sigue cerrada, se espera a ésa.
+      if (retoma && !retomaSolo(ajustes)) {
+        io.err(`pa: volvió el cupo de ${mAnt}, pero «Retomar solo» se apagó en Ajustes: no sigo sola.\n`);
+        return false;
+      }
+      // Un cierre que la última lectura ya desmiente (Trama todavía no lo borró) no cuenta.
+      const cierre = retoma ? cierreDeModelo(cierresVigentes(pa.state, segundos()).filter((e) => e.proveedor !== "claude" || !conLugar(uso(), e, e.desde, segundos())), mAnt, c.cuenta || null) : null;
+      if (cierre) cerrada = { desde: cierre.desde, ventana: { ventana: cierre.ventana, ...(cierre.grupo ? { grupo: cierre.grupo } : {}) } };
+      if (cierre?.vuelve && cierre.vuelve * 1000 <= limite) {
+        anotarEspera(true, cierre.vuelve * 1000);
+        if (!(await esperar(cierre.vuelve * 1000 + margen))) return false;
+        continue;
+      }
+      if (cierre?.vuelve) {
+        anotarEspera(true, cierre.vuelve * 1000);
+        lz.esperaCupo = true;
+        return false;
+      }
+      if (retoma) anotarEspera(false, reloj.ahora());
+      io.err(`pa: volvió el cupo: sigo con ${mAnt}${hecho === "rama" ? ` en la misma rama (${c.rama}) con lo ya hecho` : ""}.\n`);
       if (!c.motor || c.motor === "claude") await pasarAClaude(pa, lz, mAnt, c.esfuerzo, { cuenta: c.cuenta, env: c.cuentaEnv ?? { poner: {}, quitar: [] } });
       nota?.aplicar();
       lz.cupoCorte = false;
       anotarCorte(lz, mAnt);
       return true;
     }
-    const hasta = vuelve === null ? null : Math.max(vuelve, reloj.ahora()) + num(pa.env.PA_ESPERA_MARGEN_S, 60) * 1000;
+    const hasta = vuelve === null ? null : Math.max(vuelve, reloj.ahora()) + margen;
     // OpenCode no dice cuándo vuelve (la hora es una suposición): con -m no se espera a ciegas, sale 97 como siempre
-    const esperable = Boolean(tipo) || c.motor !== "dsh";
+    const esperable = sinHora ? false : corte.limite ? retoma : Boolean(tipo) || c.motor !== "dsh";
     if (pa.env.PA_ASYNC && esperable && l.politica.sinCupo !== "fallar" && hasta !== null && hasta <= limite) {
       io.err(`pa: ${quien}, lo marqué como agotado (${porque || "modelos.json dice sin_cupo=esperar"}): queda en cola hasta las ${horaVuelve(new Date(hasta), new Date(reloj.ahora()))} y sigue sola.\n`);
-      if (!(await esperarVuelta(pa, lz, hasta, reloj))) return false;
+      if (retoma) anotarEspera(true, vuelve!);
+      if (!(await esperar(hasta))) return false;
       vuelve = null;
       // si al volver reparto todavía no ofrece nada ni dice cuándo, se vuelve a preguntar cada PA_GEMINI_ESPERA_S
       if (tipo) vuelve = reloj.ahora() + num(pa.env.PA_GEMINI_ESPERA_S, 300) * 1000;
       continue;
     }
-    const cuando = vuelve !== null ? `vuelve ${horaVuelve(new Date(vuelve), new Date(reloj.ahora()))}` : "no se sabe cuándo vuelve";
+    // No entra en lo que `pa` espera adentro (un semanal que tarda días): el puesto se suelta y la relanza Trama a su hora.
+    if (retoma && vuelve !== null) {
+      anotarEspera(true, vuelve);
+      lz.esperaCupo = true;
+      io.err(`pa: ${quien}: espera cupo y sigue sola ${horaVuelve(new Date(vuelve), new Date(reloj.ahora()))} con ${mAnt}, en la misma rama. No la relances.\n`);
+      return false;
+    }
+    if (corte.limite && !solo) porque = "«Retomar solo» está apagado en Ajustes";
+    if (solo && previas >= MAX_RETOMAS) porque = `ya siguió sola ${MAX_RETOMAS} veces y se volvió a cortar`;
+    const cuando = vuelve !== null && !sinHora ? `vuelve ${horaVuelve(new Date(vuelve), new Date(reloj.ahora()))}` : "no se sabe cuándo vuelve";
     const seguir = !c.motor || c.motor === "claude" ? "--seguir" : `--seguir-con ${mAnt}`;
     io.err(`pa: ${quien}, lo marqué como agotado: ${cuando}. ${porque ? `No sigo solo: ${porque}; ` : ""}sigo como falló.\n`);
     io.err(`pa: ${hecho === "rama" ? `lo hecho quedó en la rama ${c.rama || "actual"}. ` : ""}Para seguir cuando vuelva: pa '${c.proyecto}' ${seguir} --id ${c.ts} 'seguí con lo que falta'\n`);

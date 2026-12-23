@@ -31,6 +31,10 @@ export type FilaWorker = {
   /** Lo frenó a propósito `pa --parar` (lo pone el main): no es un fallo. */
   frenado_en?: number | null;
   sin_arrancar?: boolean;
+  /** Lo cortó el límite de Claude y sigue solo a esta hora (epoch s): ni corre, ni terminó, ni falló. */
+  espera_cupo?: number | null;
+  /** Ya siguió solo estas veces y el límite lo volvió a cortar: no sigue más. */
+  cupo_retomas?: number | null;
 };
 
 /** Una línea de `eventos.jsonl` (lo que importa acá). */
@@ -90,6 +94,8 @@ export type AvisoWorker = {
   lineas?: AvisoWorker[];
   /** `tanda`: es el resumen de lo que terminó mientras el líder no estaba (electron/avisos-pendientes.ts). */
   retomado?: boolean;
+  /** Al líder: cuántos de los suyos esperan que se renueve el cupo y siguen solos, y desde cuándo (epoch s). */
+  esperan?: { n: number; vuelve: number };
   /** epoch ms */
   ts: number;
 };
@@ -110,10 +116,12 @@ const VIVOS = new Set(["trabajando", "colgado"]);
 /** A qué líder de ESTA máquina se le avisa: un jefe de otra no es ninguno, aunque acá haya un sid igual. */
 export const jefeLocal = (h: Pick<FilaWorker, "jefe_id" | "jefe_maquina">): string => (h.jefe_maquina ? "" : (h.jefe_id ?? ""));
 export const vivo = (h: Pick<FilaWorker, "estado" | "en_cola">) => VIVOS.has(h.estado) || h.en_cola === true;
+/** Espera que se renueve el cupo y sigue solo. */
+export const esperaCupo = (h: Pick<FilaWorker, "espera_cupo">) => typeof h.espera_cupo === "number";
 /** Terminó él solo (con resultado): lo demás que no es vivo ya lo movió una persona (integrar, archivar…) o murió. */
 const TERMINADOS = new Set(["listo", "decision", "falta-info", "entregado"]);
 
-const ERROR_CUPO = /RESOURCE_EXHAUSTED|Individual quota reached|quota|rate.?limit|usage limit|hit your limit|session limit|weekly limit|Too Many Requests|FreeUsageLimit|límite de uso|(^|[^0-9])429([^0-9]|$)/i;
+const ERROR_CUPO = /RESOURCE_EXHAUSTED|Individual quota reached|quota|rate.?limit|usage limit|hit your limit|session limit|weekly limit|\b\d+-hour limit|hit your [\w.]+ limit|Too Many Requests|FreeUsageLimit|límite de uso|(^|[^0-9])429([^0-9]|$)/i;
 
 /** ¿El texto es de un corte por cupo (429, quota, límite de uso)? */
 export const esDeCupo = (texto: string) => ERROR_CUPO.test(texto);
@@ -274,7 +282,9 @@ export function crearAvisosWorker(d: Deps) {
     rastro ??= await d.leerRastro(h).catch(() => "");
     const texto = `${rastro}\n${h.resultado ?? ""}`;
     const detalle = motivoDe(texto);
-    if (esDeCupo(texto)) {
+    if (h.cupo_retomas) {
+      avisarWorker({ ...base_(h), tipo: "cupo", motivo: `Ya siguió solo ${h.cupo_retomas} veces y el límite lo volvió a cortar: no insisto`, proveedor: proveedorDe(h.modelo).nombre, vuelve: vuelveDe(d.cupos?.(), proveedorDe(h.modelo).id, Math.floor(ahora() / 1000)) });
+    } else if (esDeCupo(texto)) {
       const p = proveedorDe(h.modelo);
       avisarWorker({ ...base_(h), tipo: "cupo", motivo: detalle, proveedor: p.nombre, vuelve: vuelveDe(d.cupos?.(), p.id, Math.floor(ahora() / 1000)) });
     } else {
@@ -332,6 +342,20 @@ export function crearAvisosWorker(d: Deps) {
       vistos.add(h.id);
       const prev = antes.get(h.id);
       const clave = jefeLocal(h);
+      if (esperaCupo(h)) {
+        // Sale de la tanda (los que sí terminaron no esperan a que vuelva el cupo) y entra a la próxima cuando siga.
+        avisados.delete(`${h.id}:terminado`);
+        colgadoDesde.delete(h.id);
+        tandas.get(clave)?.ids.delete(h.id);
+        filas.set(h.id, h);
+        antes.set(h.id, h);
+        continue;
+      }
+      // Lo siguió otra corrida (`--seguir --id` archiva la que esperaba): lo que pase se avisa de ésa.
+      if (h.estado === "archivado" && prev && esperaCupo(prev)) {
+        antes.set(h.id, h);
+        continue;
+      }
       if (vivo(h)) {
         // Volvió a andar (un `--seguir`, un relanzo): lo que le pase de nuevo se avisa.
         avisados.delete(`${h.id}:terminado`);
@@ -481,6 +505,8 @@ export function avisoDeRemoto(maquina: string, r: AvisoRemoto, ts: number): Avis
  * historial, donde no hay metadato: el texto no cambia.
  */
 export const MARCA_AVISO_TRAMA = "[Aviso automático de Trama]";
+/** Cómo empieza el que recibe un chat al volver el cupo (electron/cierre-chats.ts). Puede llevar adentro otro aviso, que ya se vio. */
+export const MARCA_VOLVIO_CUPO = `${MARCA_AVISO_TRAMA} Volvió el cupo`;
 
 /** Lo más que ocupa el resultado de un worker en el aviso al líder. */
 export const TOPE_RESUMEN = 1500;
@@ -653,6 +679,13 @@ function detalleDe(a: AvisoWorker, sangria: string, yaExplicado?: AvisoWorker): 
  * el líder no gaste turnos en `pa --hilo` y `pa --integrar` para enterarse.
  */
 export function textoParaLider(a: AvisoWorker): string {
+  const texto = textoTerminados(a);
+  if (!texto || !a.esperan) return texto;
+  const { n, vuelve } = a.esperan;
+  return `${texto}\n${n === 1 ? "Otro espera que se renueve el cupo y sigue solo" : `Otros ${n} esperan que se renueve el cupo y siguen solos`} a las ${hora(vuelve, a.ts)}: no ${n === 1 ? "lo relances" : "los relances"}, te aviso cuando ${n === 1 ? "termine" : "terminen"}.`;
+}
+
+function textoTerminados(a: AvisoWorker): string {
   if (a.tipo === "tanda") {
     const lineas = a.lineas ?? [];
     if (!lineas.length) return "";
@@ -678,7 +711,7 @@ export function textoParaLider(a: AvisoWorker): string {
 export type EstadoAviso = "termino" | "decision" | "sinResumen" | "faltaInfo" | "falla";
 
 /** Lo que la vista saca de un aviso ya escrito: qué workers, cuáles fallaron. Una tanda trae una entrada por worker. */
-export type AvisoTexto = { tanda: boolean; falla: boolean; trabajos: { id: string; tarea: string; falla: boolean; estado: EstadoAviso }[] };
+export type AvisoTexto = { tanda: boolean; falla: boolean; /** No es de un worker: volvió el cupo y el chat sigue solo (electron/cierre-chats.ts). */ volvioCupo?: boolean; trabajos: { id: string; tarea: string; falla: boolean; estado: EstadoAviso }[] };
 
 /** El estado de un worker a partir de lo que dice su aviso («terminó», «terminó pidiendo una decisión», «terminó sin resumen», «falló»). */
 const estadoDe = (dicho: string): EstadoAviso => (dicho === "falló" ? "falla" : dicho.includes("decisión") ? "decision" : dicho.includes("sin resumen") ? "sinResumen" : dicho.startsWith("frenó") ? "faltaInfo" : "termino");
@@ -695,6 +728,7 @@ export const esAvisoTrama = (texto: string): boolean => texto.trimStart().starts
 export function avisoDeTexto(texto: string): AvisoTexto | null {
   if (!esAvisoTrama(texto)) return null;
   const t = texto.trim();
+  if (t.startsWith(MARCA_VOLVIO_CUPO)) return { tanda: false, falla: false, volvioCupo: true, trabajos: [] };
   const lineas = [...t.matchAll(new RegExp(`^- «(.*?)» \\(([^)\\s]+)\\): ${DICHO}`, "gm"))].map((m) => ({ tarea: m[1], id: m[2], falla: m[3] === "falló", estado: estadoDe(m[3]) }));
   if (lineas.length) return { tanda: true, falla: lineas.some((l) => l.falla), trabajos: lineas };
   const uno = t.match(new RegExp(`^\\[Aviso automático de Trama\\] Worker «(.*?)» ${DICHO}[\\s\\S]*? Id: (\\S+?)\\.(?=\\s|$)`));

@@ -58,7 +58,7 @@ export type AjustesCierre = { activo: boolean; umbral: number; retomar_solo: boo
 /** El umbral es el % que tiene que quedar de una ventana: entero entre estos dos. */
 export const UMBRAL_CIERRE_MIN = 2;
 export const UMBRAL_CIERRE_MAX = 20;
-export const CIERRE_DEFECTO: AjustesCierre = { activo: true, umbral: 5, retomar_solo: false };
+export const CIERRE_DEFECTO: AjustesCierre = { activo: true, umbral: 5, retomar_solo: true };
 export const umbralCierreValido = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= UMBRAL_CIERRE_MIN && n <= UMBRAL_CIERRE_MAX;
 
 /** El `cierre` que llega a guardar: `null` vale; si no, la clave del motivo (`ajustes.errCierre*`, con `{min}` y `{max}`). */

@@ -15,7 +15,7 @@ más de `umbral` + 10 puntos (una sola lectura alta puede ser vieja).
 {
   "version": 1,
   "ts": 1763240000,
-  "retomar_solo": false,
+  "retomar_solo": true,
   "entradas": [
     { "proveedor": "claude", "cuenta": "claude", "ventana": "5h", "restante": 4, "umbral": 5, "vuelve": 1763250000, "desde": 1763240000 },
     { "proveedor": "google", "cuenta": "google", "ventana": "7d", "grupo": "gemini-pro", "restante": 3, "umbral": 5, "vuelve": 1763800000, "desde": 1763241000 }
@@ -42,7 +42,7 @@ más de `umbral` + 10 puntos (una sola lectura alta puede ser vieja).
 ## Ajustes (`~/.config/trama/modelos.json`)
 
 ```json
-{ "cierre": { "activo": true, "umbral": 5, "retomar_solo": false } }
+{ "cierre": { "activo": true, "umbral": 5, "retomar_solo": true } }
 ```
 
 Sin la clave (o sin un campo) vale eso de fábrica. `umbral`: entero de 2 a 20. Con `activo: false` Trama no escribe nada (y borra la señal).

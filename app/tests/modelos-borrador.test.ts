@@ -307,24 +307,24 @@ test("el aviso de tope dice la ventana y cuándo vuelve; apagado o sin dato no d
 const { cierreDe, ponerCierre, umbralDeTexto } = await import("../src/paneles/cupos-cierre.ts");
 const { validarCierre } = await import("../electron/valida-ajustes.ts");
 
-test("cierre: de fábrica el borrador no escribe nada y rige 5 % prendido sin retomar solo", () => {
+test("cierre: de fábrica el borrador no escribe nada y rige 5 % prendido y retoma solo", () => {
   const e = estado({});
-  assert.deepEqual(cierreDe(borradorDe(e)), { activo: true, umbral: 5, retomar_solo: false });
+  assert.deepEqual(cierreDe(borradorDe(e)), { activo: true, umbral: 5, retomar_solo: true });
   assert.equal(configDe(borradorDe(e))!.cierre, undefined);
 });
 
 test("cierre: sólo lo que se tocó va al archivo, y volver a la fábrica lo saca", () => {
   const e = estado({});
   let b = ponerCierre(borradorDe(e), "umbral", 10);
-  b = ponerCierre(b, "retomar_solo", true);
-  assert.deepEqual(configDe(b)!.cierre, { umbral: 10, retomar_solo: true });
+  b = ponerCierre(b, "retomar_solo", false);
+  assert.deepEqual(configDe(b)!.cierre, { umbral: 10, retomar_solo: false });
   assert.equal(sucio(e, b), true);
-  b = ponerCierre(ponerCierre(b, "umbral", 5), "retomar_solo", false);
+  b = ponerCierre(ponerCierre(b, "umbral", 5), "retomar_solo", true);
   assert.equal(configDe(b)!.cierre, undefined);
   assert.equal(sucio(e, b), false);
   // Lo guardado vuelve al borrador, y Cancelar es volver a nacer de ahí.
   const g = estado({ cierre: { activo: false, umbral: 8 } });
-  assert.deepEqual(cierreDe(borradorDe(g)), { activo: false, umbral: 8, retomar_solo: false });
+  assert.deepEqual(cierreDe(borradorDe(g)), { activo: false, umbral: 8, retomar_solo: true });
   assert.equal(sucio(g, borradorDe(g)), false);
 });
 

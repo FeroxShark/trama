@@ -12,6 +12,9 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { archivoLimite } from "../../cupo-volvio.ts";
+import { esLimiteDeClaude, vuelveDeClaude } from "../../limite-claude.ts";
+import { leerEspera, MAX_RETOMAS, quitarEspera } from "./espera-cupo.ts";
 import { agregarLinea, escribirAtomico, escribirAtomicoSync } from "../base/archivo.ts";
 import { esEjecutable } from "../base/buscar.ts";
 import { paraLanzar, resolverClaude } from "../../binario.ts";
@@ -229,6 +232,8 @@ export interface Lanzamiento {
   cupoCorte?: boolean;
   /** Terminó por un límite de uso aunque nadie la haya podido seguir (salidas 76 y 97): columna `corte` de medicion.tsv. */
   finPorCupo?: boolean;
+  /** Sale cortada pero sigue sola a su hora: queda su `<id>.cupo` (espera-cupo.ts). */
+  esperaCupo?: boolean;
   /** Los modelos que se cortaron por cupo antes del último (la corrida siguió con otro, o con el mismo al volver). */
   cortes?: string[];
   /** Bajaron la corrida (TERM, --matar): la espera de cupo de `relanzarPorCupo` no sigue. */
@@ -262,8 +267,7 @@ export const carpetaProyectos = (pa: Pa) => pa.env.PA_PROJ || path.join(configCl
 
 /** `limite_de`: el archivo del límite de sesión de una cuenta. */
 export function limiteDe(pa: Pa, cuenta: string): string {
-  const c = cuenta.replace(/[^A-Za-z0-9._-]/g, "-");
-  return !c || c === "claude" ? path.join(pa.state, "limite.hasta") : path.join(pa.state, `limite.${c}.hasta`);
+  return archivoLimite(pa.state, cuenta);
 }
 
 /** El `.running` y el `.heartbeat` de la corrida (el de un --leer es por corrida; el de un writer, por puesto). */
@@ -1156,6 +1160,7 @@ export async function alSalir(l: Lanzamiento, rc: number, g: Ganchos = {}, entre
   };
   const { pa, c } = l;
   await nunca(() => anotarFin(l.dir, c.ts));
+  if (!l.esperaCupo) await nunca(() => quitarEspera(l.dir, c.ts));
   const hayOut = Boolean(l.out);
   if (hayOut && g.medir) await nunca(() => g.medir!(l.out, l));
   if (hayOut && c.tareaId && g.anotarEstado) await nunca(() => g.anotarEstado!(rc, l));
@@ -1358,7 +1363,12 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
   for (let i = 1; i <= 3 && g.relanzarPorCupo && fallo(rc); i++) {
     await bajarRestos();
     const sigue = await g.relanzarPorCupo(l, i);
-    if (matado) return salir(130);
+    if (matado) {
+      // El apagado (o cualquier TERM que no sea de `--parar` ni `--matar`: ésos borran la espera antes de la señal) no cancela nada: queda
+      // anotada y la relanza Trama. En Windows el pedido de parar llega por el canal (`o.senal`).
+      l.esperaCupo = !o.senal?.aborted && leerEspera(l.dir, c.ts)?.esperando === true;
+      return salir(130);
+    }
     if (!sigue) break;
     l.settings = ajustarSkills(pa, configClaudeDe(pa, l.c), l.c, usaSkills(l.c, pa), settingsWorker(pa, {
       hb: l.hb,
@@ -1408,8 +1418,13 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       return salir(97);
     }
     // 1. límite de sesión de la suscripción: no se arregla reintentando.
-    if (texto.includes("session limit")) {
-      const hasta = epochReset(texto, pa.env);
+    const deClaude = (c.motor === undefined || c.motor === "claude") && esLimiteDeClaude(texto, leerSalida(l.out));
+    if (deClaude || texto.includes("session limit")) {
+      const suelta = epochReset(texto, pa.env);
+      const hasta = deClaude ? vuelveDeClaude(texto, suelta, Date.now(), pa.env.TZ || undefined) : suelta;
+      const retomas = leerEspera(l.dir, c.ts)?.retomas ?? 0;
+      if (!l.esperaCupo && retomas >= MAX_RETOMAS) io.err(`pa: límite de Claude: la corrida ya siguió sola ${retomas} veces y se volvió a cortar; no insisto.\n`);
+      if (!l.esperaCupo && retomas >= MAX_RETOMAS) await hiloPoner(l.dir, c.ts, "cupo_retomas", String(retomas)).catch(() => {});
       if (hasta !== null) {
         try {
           writeFileSync(limiteDe(pa, c.cuenta), String(hasta));

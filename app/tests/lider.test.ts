@@ -260,7 +260,7 @@ test("parser con eventos de error (forma sacada del binario de claude 2.1.287): 
   assert.deepEqual(
     ev.filter((e) => e.tipo === "fin"),
     [
-      { tipo: "fin", error: "You've hit your session limit · resets 7pm", ttl: null },
+      { tipo: "fin", error: "You've hit your session limit · resets 7pm", ttl: null, limite: true },
       { tipo: "fin", error: "Reached maximum number of turns (50)", ttl: null },
     ],
   );

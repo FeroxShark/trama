@@ -86,12 +86,16 @@ export function esperandoWorkers(hilos: readonly { estado?: unknown; en_cola?: u
   return lideresConWorkers(hilos, sids).length;
 }
 
+/** ¿Hay que esperarlo para reiniciar? Vivo, y no uno que espera que se renueve el cupo: puede tardar días y lo que falta está en disco. */
+export const frenaReinicio = (h: { estado?: unknown; en_cola?: unknown; espera_cupo?: unknown }): boolean =>
+  (h.estado === "trabajando" || h.estado === "colgado" || h.en_cola === true) && typeof h.espera_cupo !== "number";
+
 /** Cuáles son esos líderes (el cartel dice sus nombres). */
 export function lideresConWorkers(hilos: readonly { estado?: unknown; en_cola?: unknown; jefe_id?: unknown }[], sids: Iterable<string>): string[] {
   const mios = new Set(sids);
   const con = new Set<string>();
   for (const h of hilos)
-    if (typeof h.jefe_id === "string" && mios.has(h.jefe_id) && (h.estado === "trabajando" || h.estado === "colgado" || h.en_cola === true))
+    if (typeof h.jefe_id === "string" && mios.has(h.jefe_id) && frenaReinicio(h))
       con.add(h.jefe_id);
   return [...con];
 }
@@ -114,7 +118,7 @@ export const sinEventos = (ultima: number, ahora: number, ms: number = COLGADO_M
  */
 export function workersEsperados(hilos: readonly { estado?: unknown; en_cola?: unknown; jefe_id?: unknown }[], sids: Iterable<string>): number {
   const mios = new Set(sids);
-  return hilos.filter((h) => typeof h.jefe_id === "string" && mios.has(h.jefe_id) && (h.estado === "trabajando" || h.estado === "colgado" || h.en_cola === true)).length;
+  return hilos.filter((h) => typeof h.jefe_id === "string" && mios.has(h.jefe_id) && frenaReinicio(h)).length;
 }
 
 /**

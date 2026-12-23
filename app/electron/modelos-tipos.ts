@@ -230,7 +230,7 @@ export type ConfigModelos = {
   orquestacion?: ConfigOrquestacion;
   /**
    * Cierre ordenado cuando se acaba el cupo (electron/cierre-cupo.ts): sólo lo que el dueño tocó. Sin la clave (o sin un campo) vale
-   * `CIERRE_DEFECTO` (prendido, umbral 5 %, sin retomar solo). `umbral`: % que tiene que quedar, entero de 2 a 20.
+   * `CIERRE_DEFECTO` (prendido, umbral 5 %, retomando solo). `umbral`: % que tiene que quedar, entero de 2 a 20.
    */
   cierre?: Partial<AjustesCierre>;
   /**

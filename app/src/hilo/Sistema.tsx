@@ -362,7 +362,7 @@ function Aviso({ a, alAbrirHilo, integrar }: { a: AvisoTexto; alAbrirHilo?: (id:
           ) : null}
         </>
       ) : (
-        <span className="sis-aviso-tarea">{t("sistema.avisoSin")}</span>
+        <span className="sis-aviso-tarea">{t(a.volvioCupo ? "sistema.avisoVolvioCupo" : "sistema.avisoSin")}</span>
       )}
     </div>
   );
