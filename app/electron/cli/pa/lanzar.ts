@@ -68,6 +68,7 @@ import { arreglarJsonOllama } from "./motores/salida.ts";
 import { avisoSacadas, entornoDeCorrida } from "./entorno-worker.ts";
 import { bajarPrioridad, conBajaPrioridad } from "./prioridad.ts";
 import { avisoLimpiados, dejarVivos, limpiarScope, unidadDeCorrida } from "./limpiar-scope.ts";
+import { anotarMemoria, claseDeCorrida, medirScope } from "./memoria.ts";
 import type { Local } from "./motores/chequeo.ts";
 import { esNvidia, esOpencode, minutosEnfriarNvidia, type Motor } from "./motores/modelos.ts";
 
@@ -1083,7 +1084,11 @@ export async function correrClaude(l: Lanzamiento, o: { claude?: string; alArran
         }
         fin(127);
       });
+      // cuánto ocupa esta corrida: con eso `pa` reserva para las próximas de su tipo (memoria.ts)
+      const medicion = l.conScope && h.pid ? medirScope(h.pid, unidad) : null;
       h.on("exit", (code, sig) => {
+        const medida = medicion?.terminar();
+        if (medida) anotarMemoria(l.pa.state, l.c.ts, claseDeCorrida(Boolean(l.c.leer), l.c.tipo ?? ""), medida);
         // un local: el .json dice motor "ollama", el modelo de pa y no cuesta US$ (el CLI podría inventar un precio)
         if (l.c.motor === "ollama") arreglarJsonOllama(l.out, l.c.modelo);
         fin(code ?? 128 + (sig ? (NUM_SENAL[sig] ?? 0) : 0));

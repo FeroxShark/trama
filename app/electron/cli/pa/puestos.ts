@@ -14,6 +14,7 @@ import path from "node:path";
 import { tomar, probar, type AlMensaje, type Lock } from "../base/lock.ts";
 import { pidDeCampoRunning, pidDeRunning } from "../base/proc.ts";
 import { cargaAlcanza } from "./carga.ts";
+import { costoEstimadoMb, queOcupa } from "./memoria.ts";
 import { salir } from "./entorno.ts";
 import { PAUSA_JUEGO_MS, encargoRemoto, motivoPoliticaJuego, motivoSinGarantias, type OpcionesJuego } from "./juego-worker.ts";
 import { ENV_JEFE_MAQUINA } from "./async.ts";
@@ -212,21 +213,30 @@ export function ramReservadaMb(x: Proyecto): number {
   for (const p of ns) {
     const f = path.join(d, p);
     let t = "";
+    let costo = "";
     try {
-      t = (readFileSync(f, "utf8").split("\n")[0] ?? "").trim();
+      [t = "", costo = ""] = readFileSync(f, "utf8").split("\n").map((l) => l.trim());
     } catch {
       continue;
     }
-    if (/^[0-9]+$/.test(t) && ahoraS() - Number(t) < vence && /^[0-9]+$/.test(p) && existe(Number(p))) n += x.pa.ramWorkerMb;
+    if (/^[0-9]+$/.test(t) && ahoraS() - Number(t) < vence && /^[0-9]+$/.test(p) && existe(Number(p))) n += costo && /^[0-9]+$/.test(costo) ? Number(costo) : x.pa.ramWorkerMb;
     else rmSync(f, { force: true });
   }
   return n;
 }
 
+let ocupa = { hasta: 0, texto: "" };
+/** La cola se mira cada segundo: la lista de programas se rearma cada tanto. */
+function ocupantes(plat: string): string {
+  if (Date.now() >= ocupa.hasta) ocupa = { hasta: Date.now() + 15_000, texto: queOcupa(plat) };
+  return ocupa.texto;
+}
+
 const archivoRam = (x: Proyecto) => path.join(x.pa.lockdir, "@ram", String(process.pid));
-export function ramReservar(x: Proyecto): void {
+export function ramReservar(x: Proyecto, costo: number = x.pa.ramWorkerMb): void {
   mkdirSync(path.dirname(archivoRam(x)), { recursive: true });
-  writeFileSync(archivoRam(x), String(ahoraS()));
+  // la primera línea es la que lee el pa de bash
+  writeFileSync(archivoRam(x), costo === x.pa.ramWorkerMb ? String(ahoraS()) : `${ahoraS()}\n${costo}`);
 }
 export const ramSoltar = (x: Proyecto) => rmSync(archivoRam(x), { force: true });
 
@@ -234,19 +244,26 @@ export interface Ram {
   disp: number;
   reservada: number;
   haceFalta: number;
+  /** Lo que se reserva para este worker (`haceFalta` sin la reserva). */
+  costo: number;
   /** Vacío si alcanza. */
   motivo: string;
 }
 
 /** `ram_alcanza`: ¿hay RAM para uno más? Con 0 vivos entra siempre (piso 1), y sin dato (-1) no se frena a nadie. */
-export function ramAlcanza(x: Proyecto, vivos: number): Ram {
+export function ramAlcanza(x: Proyecto, vivos: number, clase = ""): Ram {
   const disp = memDisponibleMb(x.pa.env, x.pa.plat);
   const reservada = ramReservadaMb(x);
-  const haceFalta = x.pa.ramWorkerMb + x.pa.ramReservaMb;
-  const r: Ram = { disp, reservada, haceFalta, motivo: "" };
+  // Con `PA_RAM_WORKER_MB` puesto a mano manda ése; si no, lo medido en las corridas de ese tipo.
+  const costo = clase && !x.pa.env.PA_RAM_WORKER_MB ? costoEstimadoMb(x.pa.state, clase, x.pa.ramWorkerMb) : x.pa.ramWorkerMb;
+  const haceFalta = costo + x.pa.ramReservaMb;
+  const r: Ram = { disp, reservada, haceFalta, costo, motivo: "" };
   if (vivos === 0 || disp < 0) return r;
   if (disp - reservada >= haceFalta) return r;
-  r.motivo = `RAM: disponible ${disp} MB, reservada ${reservada} MB (workers recién admitidos), hacen falta ${haceFalta} MB (costo ${x.pa.ramWorkerMb} + reserva ${x.pa.ramReservaMb})`;
+  r.motivo = `RAM: disponible ${disp} MB, reservada ${reservada} MB (workers recién admitidos), hacen falta ${haceFalta} MB (costo ${costo} + reserva ${x.pa.ramReservaMb})`;
+  // Con un meminfo de mentira (las pruebas) no se mira la máquina de verdad.
+  const top = x.pa.env.PA_MEMINFO ? "" : ocupantes(x.pa.plat);
+  if (top) r.motivo += `; lo que más ocupa: ${top}`;
   return r;
 }
 
@@ -274,6 +291,8 @@ export interface OpcionesPuesto {
     grupoDe: (modelo: string, cuenta: string) => string | null;
     actual: () => { modelo: string; cuenta: string };
   };
+  /** El tipo de la corrida (`claseDeCorrida`): con datos medidos de ese tipo, reserva eso en vez del costo fijo. */
+  clase?: string;
   /** La política de juego de un encargo de otra máquina (juego-worker.ts); en una corrida local no se mira. */
   juego?: OpcionesJuego;
 }
@@ -487,14 +506,15 @@ export class Admision {
       enGrupo = (porGrupo.get(grupo) ?? 0) + (sueltosPorGrupo(pa.state, this.o.cupo!.grupoDe).get(grupo) ?? 0);
     }
     if (mio && vivos < this.topeGlobal && !(topeGrupo !== null && enGrupo >= topeGrupo)) {
-      const freno = ramAlcanza(this.x, vivos).motivo || cargaAlcanza(pa, vivos).motivo;
+      const ram = ramAlcanza(this.x, vivos, this.o.clase);
+      const freno = ram.motivo || cargaAlcanza(pa, vivos).motivo;
       if (!freno) {
         this.lugarLock = mio;
         this.lugar = mioK;
         this.grupoTomado = grupo;
         if (grupo) writeFileSync(this.archivoGrupo(mioK), grupo);
         else rmSync(this.archivoGrupo(mioK), { force: true });
-        ramReservar(this.x);
+        ramReservar(this.x, ram.costo);
         return true;
       }
       this.motivoTope = freno;

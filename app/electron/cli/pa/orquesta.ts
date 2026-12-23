@@ -57,6 +57,7 @@ import { dshProveedor, esNvidia, esOpencode, horasEnfriar } from "./motores/mode
 import { PAUSA_JUEGO_MS, type OpcionesJuego } from "./juego-worker.ts";
 import { conDevolucion } from "./devolver.ts";
 import { cuentaEnvDe, ejecutarOtro, esMotorOtro, juegoEnCurso, localesDe } from "./otros-motores.ts";
+import { claseDeCorrida } from "./memoria.ts";
 
 
 /** `ejecutar` de todos los motores: decide por el motor DE AHORA, porque `relanzarPorCupo` puede pasar una corrida de agy a Claude (otro camino) o de Claude a agy, codex o dsh. */
@@ -468,6 +469,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
   const parar = new AbortController();
   const adm = new Admision(xw, {
     leer,
+    clase: claseDeCorrida(Boolean(leer), l.tipo ?? ""),
     aca: l.aca,
     juego: o.juego,
     tsRetomada,

@@ -171,8 +171,8 @@ const TOPE_MS = Math.max(1, Number(env.TRAMA_TEST_ARCHIVO_S) || 300) * 1000;
 const TECHO_MS = Math.max(TOPE_MS, Number(env.TRAMA_TEST_TECHO_S) * 1000 || TOPE_MS * 12);
 /** Una línea de `node --test` que dice que un caso terminó: spec («✔ nombre (3ms)», «✖», «﹣») o TAP («ok 3 - nombre»). */
 const CASO = /^\s*(?:[✔✖﹣]|(?:not )?ok \d+ -) ?(.+)$/u;
-// Por hilos y además por la memoria disponible (MB_POR_ARCHIVO medido con la suite entera).
-const MB_POR_ARCHIVO = 500;
+// Por hilos y además por la memoria disponible. Medido con la suite entera: ~150 MB por archivo a la vez sobre ~1,6 GB de base.
+const MB_POR_ARCHIVO = 400;
 const PARALELO = Math.max(1, Number(env.TRAMA_TEST_PARALELO) || paraleloPorMemoria(Math.max(1, (os.availableParallelism?.() ?? os.cpus().length) - 1), MB_POR_ARCHIVO));
 const extra = process.argv.slice(2).filter((a) => a !== "--paridad" && !esRutaDeTest(a));
 

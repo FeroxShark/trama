@@ -27,6 +27,11 @@ en Windows (su cliente puede abrir «Welcome to Ollama»): del servidor sólo se
 - **Chequeo rápido:** desde `app/`, `npm run check:changed` compara contra main (`HEAD~1` en main) y corre tsc, tests y
   paridad afectados (sale 124 si algo se cuelga; completa con `--paridad-completa`). Un test: `node scripts/test.mjs tests/x.test.ts`.
 
+- **Memoria:** las baterías enteras (`npm test`, `check:changed`, `prueba-*.mjs`, `--integrar --tests`) van de a una en la máquina
+  (`app/electron/turno.ts`; la integración pasa delante). Un worker que no consigue el turno en 180 s sale 75 sin correr nada: se
+  vuelve a lanzar. `pa` mide cada scope (`memoria.tsv`) y reserva según el tipo de corrida (`cli/pa/memoria.ts`, sólo en el TS).
+  Las consultas a `opencode` van con `--standalone` (`electron/opencode-consulta.ts`); las pruebas ven uno falso (`scripts/falsos/`).
+
 - **Motor congelado:** el `pa` de bash (`motor/bin/pa`) y el `reparto` de python (`motor/bin/reparto`) están congelados
   desde 2026-11-10: sin funciones nuevas; corre el TS (`app/electron/cli`). `test:paridad` vale para lo ya portado.
 - **Tests:** no esperan por reloj (`esperarHasta` de `app/tests/esperar.ts` o `mock.timers`); una ruta real de Windows
