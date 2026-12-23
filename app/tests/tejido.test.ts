@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { transformSync } from "esbuild";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 
 registerHooks({
@@ -16,6 +17,12 @@ registerHooks({
         if (existsSync(f)) return next(path.relative(path.dirname(fileURLToPath(ctx.parentURL)), f).replace(/\\/g, "/").replace(/^(?!\.)/, "./"), ctx);
     }
     return next(spec, ctx);
+  },
+  load(url, ctx, next) {
+    if (url.endsWith(".css")) return { format: "module", source: "", shortCircuit: true };
+    if (!url.endsWith(".tsx")) return next(url, ctx);
+    const { code } = transformSync(readFileSync(fileURLToPath(url), "utf8"), { loader: "tsx", format: "esm", jsx: "automatic", sourcefile: url });
+    return { format: "module", source: code, shortCircuit: true };
   },
 });
 Object.assign(globalThis, { location: { search: "?idioma=es" }, window: {} });
