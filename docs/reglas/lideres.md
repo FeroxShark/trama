@@ -151,6 +151,13 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **No falta nada:** `tests/inventario-celular.test.ts` lista cada función del celular (lista, chat y Misión) y dónde queda; si una se mueve, se actualiza su fila.
 - Lo cubre `tests/hoja-celular.test.ts`. Se mira con `CELU=412x915 scripts/captura.sh lider-preguntas|lider-permiso|lider-estado`.
 
+## Adjuntar desde el celular (2026-12-22)
+
+- **Qué es (`src/hilo/Adjuntar.tsx`, lo puro en `adjuntar-logica.ts`, estilos en `adjuntar-celular.css`):** con `useAngosto` y `esTactil`, el clip de la caja y del editor de un mensaje abre la hoja del celular (Fotos, Cámara, Archivos y, si hay una imagen en el portapapeles, Pegar imagen); en el escritorio es el `<input>` de siempre. Privado no la usa: sólo existe en la ventana de la PC y no importa de `hilo/`.
+- **Selectores:** `SELECTORES` dice qué `accept`/`capture` lleva cada opción y por qué (con la fuente en Chromium). No agregarle a «Fotos» un tipo que no sea imagen o video: vuelve el menú de cámara y archivos. El selector se abre en el mismo toque.
+- **La tira:** lo elegido se ve al instante; lo que falla queda con su motivo y Reintentar (`colaDeSubidas`), y mientras algo se prepara no se manda.
+- Lo cubren `tests/adjuntar.test.ts` y `node scripts/prueba-adjuntar.mjs` (con el dedo; `FOTOS=<carpeta>` deja las capturas).
+
 ## Los filos del chat en el celular (2026-12-22)
 
 - **Qué es (`src/hilo/Filos.tsx`, `filos-celular.css`):** con `useAngosto` la lista, el chat y Misión son tres lugares pegados (`data-oculta`, `data-mision`) que `useDeslizar` (`src/deslizar.ts`) mueve con el dedo. En el chat asoma el canto de la lista y el de Misión, con una pestaña que entra en el margen. No usar una tira cortada a la altura de la conversación: parece una barra de desplazamiento.

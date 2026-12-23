@@ -126,7 +126,7 @@ import { cola, comandosAgy, comandosClaude, confirmar, contestado, enCurso, envi
 import { ASPECTO, esModo, MODO_DEFAULT, siguienteModo, type Modo } from "./modos";
 import { directo, ESTILOS_FABRICA, menuEn, moverSel, parsearComando, reemplazar, type Sugerencia, type Valores } from "./comandos";
 import { esVentana, main, mensaje } from "../puente";
-import { agregarAdjuntos, archivosDe, archivosDeDatos, type Adjunto, ErrorAdjunto, escucharAdjuntos, imagenesDe, imagenesSinGuardar, leerAdjuntos, pegadoSinTexto, prepararAdjunto, quitarAdjunto, textoConArchivos, vaciarAdjuntos } from "./adjuntos";
+import { agregarAdjuntos, archivosDe, archivosDeDatos, type Adjunto, ErrorAdjunto, escucharAdjuntos, esArchivo, urlDe, imagenesDe, imagenesSinGuardar, leerAdjuntos, pegadoSinTexto, prepararAdjunto, quitarAdjunto, textoConArchivos, vaciarAdjuntos } from "./adjuntos";
 import { Bandeja } from "./Bandeja";
 import { Fondo } from "./Fondo";
 import { EstadoChat } from "./EstadoChat";
@@ -135,6 +135,8 @@ import { llamadaDe, permisoClaro } from "./hoja-celular-logica";
 import { cerrarEstado } from "./estado-chat-abierto";
 import { imagenFija } from "../datos/fixtures";
 import { Adjuntos, Miniaturas } from "./Imagenes";
+import { subidas, TiraAdjuntos, useAdjuntar, useSubidas } from "./Adjuntar";
+import { preparando } from "./adjuntar-logica";
 import { Dictar } from "./Dictar";
 import { Logo } from "./Logos";
 import { MarcaModelo } from "../ui/MarcaModelo";
@@ -420,6 +422,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     useCallback((fn: () => void) => escucharAdjuntos(clave, fn), [clave]),
     () => leerAdjuntos(clave),
   );
+  const subiendo = preparando(useSubidas(clave));
   useEffect(() => {
     if (!borradorLargo || leerAdjuntos(clave).length) return;
     agregarAdjuntos(clave, [265, 193, 331, 45, 140].map((tono) => imagenFija(320, 200, tono)));
@@ -466,7 +469,6 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     window.addEventListener(EVENTO_CAMBIAR_MODELO, abrir);
     return () => window.removeEventListener(EVENTO_CAMBIAR_MODELO, abrir);
   }, []);
-  const elegir = useRef<HTMLInputElement>(null);
   const modeloIniBase = modeloDe(l?.modelo);
   const servidorIni: Seleccion | null = modeloIniBase
     ? { modelo: modeloIniBase, effort: effortDe(l?.effort, modeloIniBase) ?? effortPara(modeloIniBase, effortsLeidos() ?? {}) }
@@ -1258,7 +1260,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     const t = textoConArchivos(crudo.trim(), archivos, (ruta) => tr("adjunto.linea", { ruta }));
     const imgs = imagenesDe(adjuntos);
     const imagenes = imgs.length ? imgs : undefined;
-    if ((!t && !imagenes) || enviando || !puede) return;
+    if ((!t && !imagenes) || enviando || !puede || subiendo) return;
     // «Cómo va» que se abrió sola al volver: ya cumplió.
     if (sid) cerrarEstado(sid, true);
     // Escribir es haber vuelto de «Me voy a dormir» (el aviso mismo no pasa por acá: va por la cola).
@@ -1418,22 +1420,25 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const adjuntar = (fs: readonly File[]) => {
     if (!puede || !fs.length) return;
     setErrorCaja(null);
-    void Promise.allSettled(fs.map((f) => prepararAdjunto(f, (n, d) => fuente.liderArchivo(n, d, maquinaDe)))).then((rs) => {
-      const ok = rs.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-      const mal = rs.find((r): r is PromiseRejectedResult => r.status === "rejected");
+    const preparar = (f: File) => prepararAdjunto(f, (n, d) => fuente.liderArchivo(n, d, maquinaDe));
+    const sumar = (ok: Parameters<typeof agregarAdjuntos>[1]) => {
       const sobran = agregarAdjuntos(clave, ok);
-      if (mal)
-        setErrorCaja(
-          mal.reason instanceof ErrorAdjunto
-            ? mal.reason.grande
-              ? tr("adjunto.grande", { v: mal.reason.grande, n: ARCHIVO_MAX / 1024 / 1024 })
-              : tr("adjunto.leer")
-            : mensaje(mal.reason),
-        );
-      else if (sobran) setErrorCaja(tr("adjunto.muchas", { n: IMAGENES_MAX }));
+      if (sobran) setErrorCaja(tr("adjunto.muchas", { n: IMAGENES_MAX }));
+    };
+    const explicar = (e: unknown) =>
+      e instanceof ErrorAdjunto
+        ? { motivo: e.grande ? tr("adjunto.grande", { v: e.grande, n: ARCHIVO_MAX / 1024 / 1024 }) : tr("adjunto.leer"), reintentable: !e.grande }
+        : { motivo: mensaje(e), reintentable: true };
+    // En el celular cada uno se ve al instante y el que falla queda con su Reintentar; no se enfoca la caja: abriría el teclado.
+    if (clip.celular) return void subidas.subir(clave, fs, { preparar, entregar: sumar, explicar });
+    void Promise.allSettled(fs.map(preparar)).then((rs) => {
+      sumar(rs.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
+      const mal = rs.find((r): r is PromiseRejectedResult => r.status === "rejected");
+      if (mal) setErrorCaja(explicar(mal.reason).motivo);
     });
     caja.current?.focus();
   };
+  const clip = useAdjuntar({ alElegir: adjuntar });
   // El texto pegado sigue su camino; los archivos del portapapeles, a la caja.
   const pegar = (e: ClipboardEvent<HTMLTextAreaElement>) => {
     if (compactoCacheActivo) return;
@@ -1920,7 +1925,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             alAbrirLider?.(nuevo);
           }}
           esEnvio={(crudo) => {
-            if (cajaSoloLectura || (!crudo.trim() && !adjuntos.length)) return false;
+            if (cajaSoloLectura || subiendo || (!crudo.trim() && !adjuntos.length)) return false;
             const a = parsearComando(crudo, MODELOS, effortsDe(modelo), listaEstilos, modelo);
             return a.tipo === "texto" || (a.tipo === "modo" && !!a.resto);
           }}
@@ -1970,7 +1975,15 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                 ))}
               </div>
             ) : null}
-            {adjuntos.length ? <Adjuntos lista={adjuntos} alQuitar={(k) => quitarAdjunto(clave, k)} /> : null}
+            {clip.celular ? (
+              <TiraAdjuntos
+                clave={clave}
+                fichas={adjuntos.map((a) => (esArchivo(a) ? { id: a.id, nombre: a.nombre, vista: null } : { id: a.id, nombre: tr("adjunto.imagen"), vista: urlDe(a) }))}
+                alQuitar={(k) => quitarAdjunto(clave, k)}
+              />
+            ) : adjuntos.length ? (
+              <Adjuntos lista={adjuntos} alQuitar={(k) => quitarAdjunto(clave, k)} />
+            ) : null}
             <label className="oculto" htmlFor={id}>
               {tr("lider.label")}
             </label>
@@ -2057,16 +2070,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                 ) : null}
               </div>
             ) : null}
-            <input
-              ref={elegir}
-              type="file"
-              multiple
-              hidden
-              onChange={(e) => {
-                adjuntar(Array.from(e.currentTarget.files ?? []));
-                e.currentTarget.value = "";
-              }}
-            />
+            {clip.piezas}
             <div ref={barra} className="barra-c" data-nivel={nivel}>
               <button
                 type="button"
@@ -2074,7 +2078,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                 aria-label={tr("adjunto.adjuntar")}
                 data-tip={tr("adjunto.adjuntar")}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => elegir.current?.click()}
+                onClick={clip.abrir}
               >
                 <Paperclip size={13} strokeWidth={2} />
               </button>
@@ -2178,7 +2182,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                 className="prim"
                 aria-label={tr("lider.mandar")}
                 data-tip="Enter"
-                disabled={(!texto.trim() && !adjuntos.length) || cajaSoloLectura}
+                disabled={(!texto.trim() && !adjuntos.length) || cajaSoloLectura || subiendo}
                 onClick={() => { if (!frenarEnvio(texto)) ejecutar(texto); }}
               >
                 <ArrowUp size={14} strokeWidth={2.4} />

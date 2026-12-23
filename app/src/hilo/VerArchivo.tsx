@@ -40,7 +40,9 @@ import {
   type Giro,
   type Punto,
   type Tamano,
+  pellizco,
 } from "./visor-zoom";
+import { useDosDedos } from "./dos-dedos";
 import { Tooltip } from "../ui/apoyo";
 
 /* Los ya leídos, para que volver a abrir (o repintar la línea) no los pida otra vez: pocos y chicos, un PDF pesa megas. */
@@ -306,6 +308,24 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
     const r = escena.current?.getBoundingClientRect();
     if (r) setMenu({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
   }, [medida]);
+
+  // Dos dedos: agrandar y correr a la vez. Con un dedo lo sigue corriendo el arrastre de la foto.
+  const base = useRef({ escala: 1, pan: { x: 0, y: 0 } });
+  useDosDedos(escena, {
+    empezar: () => {
+      base.current = { escala, pan: panVisto };
+      arrastre.current = null;
+      setArrastrando(false);
+    },
+    mover: (factor, antes, ahora) => {
+      const foco = focoDe(antes.x, antes.y);
+      if (!usable || !foco) return;
+      const r = pellizco(base.current, factor, foco, { x: ahora.x - antes.x, y: ahora.y - antes.y }, img, area, ajuste);
+      setZoom(r.escala);
+      setPan(r.pan);
+      setAnimar(false);
+    },
+  });
 
   const cargando = v === undefined;
   const falta = v === null || (src !== null && imgFallo);

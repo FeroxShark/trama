@@ -1,7 +1,7 @@
 // Las acciones de cada mensaje del chat de un líder: Copiar (todos), Editar (los del usuario), Volver acá y Ramificar.
 // La fila vive aparte de `Turno` y de `Yo` (un hermano más en `.conv`, sin alto: no mueve nada) y se muestra al pasar el mouse
 // por el mensaje o al tener el foco adentro; con el dedo, al tocar el mensaje, y ocupa su lugar debajo (no tapa el texto).
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as EventoPuntero } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as EventoPuntero } from "react";
 import { Check, Copy, GitBranch, Paperclip, Pencil, Undo2 } from "lucide-react";
 import { copiar } from "../copiar";
 import { es } from "../atajos";
@@ -10,8 +10,10 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { esVentana, main, mensaje } from "../puente";
 import { ARCHIVO_MAX, IMAGENES_MAX, type Imagen } from "../../electron/imagenes";
-import { archivosDeDatos, type Adjunto, type Archivo, ErrorAdjunto, pegadoSinTexto, prepararAdjunto, sumarAdjuntos } from "./adjuntos";
+import { archivosDeDatos, type Adjunto, type Archivo, esArchivo, urlDe, ErrorAdjunto, pegadoSinTexto, prepararAdjunto, sumarAdjuntos } from "./adjuntos";
 import { Adjuntos } from "./Imagenes";
+import { subidas, TiraAdjuntos, useAdjuntar, useSubidas } from "./Adjuntar";
+import { preparando } from "./adjuntar-logica";
 import type { Punto } from "./turnos";
 import "./acciones.css";
 
@@ -121,7 +123,6 @@ export function EditorMensaje({
   };
   const [error, setError] = useState<string | null>(null);
   const campo = useRef<HTMLTextAreaElement>(null);
-  const elegir = useRef<HTMLInputElement>(null);
   // Adónde va el cursor tras pegar texto (el de Wayland, que llega async).
   const cursor = useRef<number | null>(null);
   // Al abrir: foco al final del texto. El alto lo pone el CSS (field-sizing), como en la caja.
@@ -139,7 +140,7 @@ export function EditorMensaje({
     }
   }, [v]);
   const puede = v.trim().length > 0 || lista.length > 0;
-  const enviar = () => puede && alEnviar(v, lista);
+  const enviar = () => puede && !preparando(subidas.leer(cajaId)) && alEnviar(v, lista);
   const tecla = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Escape") {
       e.preventDefault();
@@ -151,26 +152,32 @@ export function EditorMensaje({
     }
   };
   // Archivos pegados o elegidos: las imágenes se achican si hace falta; el resto lo guarda `guardar`.
+  const cajaId = useId();
+  const subiendo = preparando(useSubidas(cajaId));
+  // Lo que se preparaba no sobrevive al editor.
+  useEffect(() => () => subidas.vaciar(cajaId), [cajaId]);
   const adjuntar = (fs: readonly File[]) => {
     if (!fs.length) return;
     setError(null);
-    void Promise.allSettled(fs.map((f) => prepararAdjunto(f, guardar))).then((rs) => {
-      const ok = rs.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
-      const mal = rs.find((r): r is PromiseRejectedResult => r.status === "rejected");
+    const preparar = (f: File) => prepararAdjunto(f, guardar);
+    const sumar = (ok: Parameters<typeof sumarAdjuntos>[1]) => {
       const { lista: nueva, sobran } = sumarAdjuntos(ahora.current, ok);
       cambiar(nueva);
-      if (mal)
-        setError(
-          mal.reason instanceof ErrorAdjunto
-            ? mal.reason.grande
-              ? t("adjunto.grande", { v: mal.reason.grande, n: ARCHIVO_MAX / 1024 / 1024 })
-              : t("adjunto.leer")
-            : mensaje(mal.reason),
-        );
-      else if (sobran) setError(t("adjunto.muchas", { n: IMAGENES_MAX }));
+      if (sobran) setError(t("adjunto.muchas", { n: IMAGENES_MAX }));
+    };
+    const explicar = (e: unknown) =>
+      e instanceof ErrorAdjunto
+        ? { motivo: e.grande ? t("adjunto.grande", { v: e.grande, n: ARCHIVO_MAX / 1024 / 1024 }) : t("adjunto.leer"), reintentable: !e.grande }
+        : { motivo: mensaje(e), reintentable: true };
+    if (clip.celular) return void subidas.subir(cajaId, fs, { preparar, entregar: sumar, explicar });
+    void Promise.allSettled(fs.map(preparar)).then((rs) => {
+      sumar(rs.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
+      const mal = rs.find((r): r is PromiseRejectedResult => r.status === "rejected");
+      if (mal) setError(explicar(mal.reason).motivo);
     });
     campo.current?.focus();
   };
+  const clip = useAdjuntar({ alElegir: adjuntar });
   const quitar = (id: number) => cambiar(ahora.current.filter((a) => a.id !== id));
   // Igual que en la caja: el texto pegado sigue su camino; los archivos del portapapeles, a la lista.
   const pegar = (e: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -195,27 +202,22 @@ export function EditorMensaje({
   };
   return (
     <div className="am-editor">
-      {lista.length ? <Adjuntos lista={lista} alQuitar={quitar} /> : null}
+      {clip.celular ? (
+        <TiraAdjuntos clave={cajaId} fichas={lista.map((a) => (esArchivo(a) ? { id: a.id, nombre: a.nombre, vista: null } : { id: a.id, nombre: t("adjunto.imagen"), vista: urlDe(a) }))} alQuitar={quitar} />
+      ) : lista.length ? (
+        <Adjuntos lista={lista} alQuitar={quitar} />
+      ) : null}
       <textarea ref={campo} value={v} rows={1} aria-label={t("acciones.editar")} spellCheck={false} onChange={(e) => setV(e.target.value)} onKeyDown={tecla} onPaste={pegar} />
       {error ? <div className="caja-error" role="alert">{error}</div> : null}
       <div className="am-editor-b">
-        <input
-          ref={elegir}
-          type="file"
-          multiple
-          hidden
-          onChange={(e) => {
-            adjuntar(Array.from(e.currentTarget.files ?? []));
-            e.currentTarget.value = "";
-          }}
-        />
-        <button type="button" className="clip" aria-label={t("adjunto.adjuntar")} data-tip={t("adjunto.adjuntar")} onMouseDown={(e) => e.preventDefault()} onClick={() => elegir.current?.click()}>
+        {clip.piezas}
+        <button type="button" className="clip" aria-label={t("adjunto.adjuntar")} data-tip={t("adjunto.adjuntar")} onMouseDown={(e) => e.preventDefault()} onClick={clip.abrir}>
           <Paperclip size={13} strokeWidth={2} />
         </button>
         <button type="button" className="am-cancelar" onClick={alCancelar}>
           {t("acciones.cancelar")}
         </button>
-        <button type="button" className="am-enviar" disabled={!puede} onClick={enviar}>
+        <button type="button" className="am-enviar" disabled={!puede || subiendo} onClick={enviar}>
           {t("acciones.enviar")}
         </button>
       </div>

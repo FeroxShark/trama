@@ -76,6 +76,26 @@ export function zoomHaciaPunto(
   };
 }
 
+/**
+ * Dos dedos (o uno corriendo, con `factor` 1): desde cómo estaba al apoyarlos, escala por `factor` dejando fijo lo que había bajo `foco`
+ * (relativo al centro de la escena) y sigue a la mano `corrido`. `piso`: la escala más chica.
+ */
+export function pellizco(
+  base: { escala: number; pan: Punto },
+  factor: number,
+  foco: Punto,
+  corrido: Punto,
+  img: Tamano,
+  area: Tamano,
+  ajuste: number,
+  piso = escalaMinima(ajuste),
+): { escala: number; pan: Punto } {
+  const escala = Math.max(piso, Math.min(ZOOM_MAX, base.escala * factor));
+  const k = base.escala > 0 ? escala / base.escala : 1;
+  const pan = { x: foco.x - (foco.x - base.pan.x) * k + corrido.x, y: foco.y - (foco.y - base.pan.y) * k + corrido.y };
+  return { escala, pan: limitarPan(pan, img.ancho, img.alto, escala, area.ancho, area.alto) };
+}
+
 /** ¿Está prácticamente en la escala objetivo (Ajustar o 100 %)? */
 export function esMismaEscala(a: number, b: number): boolean {
   return Math.abs(a - b) <= EPSILON_ESCALA;
