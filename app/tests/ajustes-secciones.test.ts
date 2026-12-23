@@ -49,5 +49,5 @@ test("el ajuste de caché vencida vive en General", () => {
   const dato = src.indexOf('nombre="ajustes.cacheVencida"');
   assert.ok(dato > 0);
   assert.match(src.slice(0, dato), /const app = \(\s*\n\s*<section/, "el ajuste está en el bloque `app`");
-  assert.match(src, /<Cat id="general">\s*\{a \? <Fijo[^\n]*\n\s*\{app\}/);
+  assert.match(src, /<Cat id="general">\s*<Fijo[^\n]*\n\s*\{app\}/);
 });
