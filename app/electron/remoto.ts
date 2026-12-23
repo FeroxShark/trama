@@ -15,7 +15,7 @@ import { readFile } from "node:fs/promises";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import path from "node:path";
-import { codificacionDe, comprimir, COMPRIMIR_DESDE, type Codificacion } from "./comprimir.ts";
+import { codificacionDe, comprimir, COMPRIMIR_DESDE, enTurno, esBase64, type Codificacion, type Compresor } from "./comprimir.ts";
 import { escapar, icono, iconoPng, manifest, type Identidad } from "./identidad.ts";
 import type { RolLocal } from "./llave.ts";
 import { cliente, type ConfigCliente } from "./remoto-cliente.ts";
@@ -108,6 +108,7 @@ export type OpcionesRemoto = {
   /** Para probar. */
   latidoMs?: number;
   graciaMs?: number;
+  comprimir?: Compresor;
 };
 
 /** Lo que llevan estado entero: del que se perdió varios, sólo le sirve el último. */
@@ -140,14 +141,12 @@ const DE_TEXTO = new Set([".html", ".js", ".css", ".json", ".webmanifest", ".svg
  * Contesta 200 con `cuerpo`, comprimido si el pedido lo acepta y vale la pena. `vale` se pregunta después de comprimir y justo
  * antes de escribir: a quien le cortaron el acceso mientras tanto no le sale nada.
  */
-async function entregar(req: IncomingMessage, res: ServerResponse, cabeceras: Record<string, string>, cuerpo: string | Buffer, vale?: () => boolean) {
-  let datos = typeof cuerpo === "string" ? Buffer.from(cuerpo) : cuerpo;
-  const como = datos.length >= COMPRIMIR_DESDE ? codificacionDe(req) : null;
-  const apretado = como && (await comprimir(datos, como).catch(() => null));
-  if (apretado) datos = apretado;
+async function entregar(req: IncomingMessage, res: ServerResponse, cabeceras: Record<string, string>, cuerpo: string | Buffer, vale?: () => boolean, apretar: Compresor = comprimir) {
+  const como = cuerpo.length >= COMPRIMIR_DESDE && !(cabeceras["content-type"] === "application/json" && typeof cuerpo === "string" && esBase64(cuerpo)) ? codificacionDe(req) : null;
+  const apretado = como && (await enTurno(() => apretar(typeof cuerpo === "string" ? Buffer.from(cuerpo) : cuerpo, como)).catch(() => null));
   if (vale && !vale()) return void res.destroy();
   res.writeHead(200, { ...cabeceras, vary: "Accept-Encoding", ...(apretado ? { "content-encoding": como! } : {}) });
-  res.end(datos);
+  res.end(apretado || cuerpo);
 }
 
 /** Lo que se le agrega al `index.html` al servirlo: el manifest (acceso directo) y el puente, antes del módulo. */
@@ -185,6 +184,7 @@ export type OpcionesCanal = {
   conOrigen: boolean;
   latidoMs?: number;
   graciaMs?: number;
+  comprimir?: Compresor;
 };
 
 /**
@@ -254,6 +254,8 @@ export function crearCanal(o: OpcionesCanal) {
     try {
       texto = linea(e);
     } catch {
+      // No se puede pasar a JSON: ni se manda ni queda para quien vuelva.
+      cola.pop();
       return;
     }
     for (const f of flujos) if (!(e.junto && pares.has(f))) escribir(f, texto);
@@ -289,17 +291,28 @@ export function crearCanal(o: OpcionesCanal) {
     // Vuelve uno que ya venía oyendo: lo que se perdió, o empezar de nuevo si ya no está (o es otra corrida de trama).
     // Uno nuevo cuyos pedidos llegaron antes que su flujo recibe lo avisado desde el primero: así la página puede pedir sin
     // esperar a estar oyendo, y nada cambia sin que se entere entre que lee y empieza a oír.
-    const desde = url.searchParams.get("desde") ?? req.headers["last-event-id"] ?? (x.desde < n && x.desde >= piso ? `${epoca}-${x.desde}` : null);
+    const desde = url.searchParams.get("desde") ?? req.headers["last-event-id"] ?? (x.desde < n ? `${epoca}-${x.desde}` : null);
     let texto = `retry: 3000\nevent: hola\nid: ${epoca}-${n}\ndata: 1\n\n`;
     if (typeof desde === "string" && desde) {
       const [ep, num] = desde.split("-");
       const k = Number(num);
-      if (ep !== epoca || !Number.isInteger(k) || k < piso || k > n) return void res.write("event: resinc\ndata: 1\n\n");
-      try {
-        texto = `retry: 3000\n\n${cola.filter((e) => e.n > k && !(par && e.junto)).map(linea).join("")}event: hola\nid: ${epoca}-${n}\ndata: 1\n\n`;
-      } catch {
+      if (ep !== epoca || !Number.isInteger(k) || k < piso || k > n) {
+        // Empieza de nuevo: si vuelve sin decir desde dónde, le falta sólo lo que se avise a partir de acá.
+        x.desde = n;
         return void res.write("event: resinc\ndata: 1\n\n");
       }
+      let perdido = "";
+      cola = cola.filter((e) => {
+        if (e.n <= k || (par && e.junto)) return true;
+        try {
+          perdido += linea(e);
+          return true;
+        } catch {
+          // Ese aviso no se puede pasar a JSON: se saltea y no queda para el próximo.
+          return false;
+        }
+      });
+      texto = `retry: 3000\n\n${perdido}event: hola\nid: ${epoca}-${n}\ndata: 1\n\n`;
     }
     res.write(texto);
   }
@@ -345,7 +358,7 @@ export function crearCanal(o: OpcionesCanal) {
       cuerpo = JSON.stringify({ ok: false, error: String((e as Error)?.message ?? e) });
     }
     const cabeceras = { "content-type": "application/json", "cache-control": "no-store" };
-    if (o.conOrigen) return entregar(req, res, cabeceras, cuerpo, vale);
+    if (o.conOrigen) return entregar(req, res, cabeceras, cuerpo, vale, o.comprimir);
     if (vale && !vale()) return void res.destroy();
     res.writeHead(200, cabeceras);
     res.end(cuerpo);
@@ -380,7 +393,7 @@ function sinToken(res: ServerResponse, pagina: boolean, gastado = false) {
 
 export function crearRemoto(o: OpcionesRemoto) {
   const latidoMs = o.latidoMs ?? 20_000;
-  const { difundir: avisar, eventos, rpc, conectados } = crearCanal({ llamar: o.llamar, seFue: o.seFue, conOrigen: true, latidoMs, graciaMs: o.graciaMs });
+  const { difundir: avisar, eventos, rpc, conectados } = crearCanal({ llamar: o.llamar, seFue: o.seFue, conOrigen: true, latidoMs, graciaMs: o.graciaMs, comprimir: o.comprimir });
   let preload: string | null = null;
   /** Cada conexión admitida y de quién fue su último pedido (detrás de `tailscale serve` se reusan). */
   const sockets = new Map<Socket, string>();
@@ -406,7 +419,7 @@ export function crearRemoto(o: OpcionesRemoto) {
     const clave = `${como} ${cual}`;
     let p = apretados.get(clave);
     if (!p) {
-      p = readFile(cual).then((d) => comprimir(d, como, true));
+      p = readFile(cual).then((d) => enTurno(() => (o.comprimir ?? comprimir)(d, como, true)));
       apretados.set(clave, p);
       // Lo que no está (o falló) no queda guardado.
       p.catch(() => apretados.delete(clave));
@@ -420,9 +433,11 @@ export function crearRemoto(o: OpcionesRemoto) {
     const ext = path.extname(cual).toLowerCase();
     const como = DE_TEXTO.has(ext) ? codificacionDe(req) : null;
     const fijo = cual.startsWith(path.join(o.dist, "assets") + path.sep);
+    // Si no se pudo comprimir va tal cual; si no está, lo dice la lectura.
+    const hecho = fijo && como ? await apretado(cual, como).catch(() => null) : null;
     let datos: Buffer;
     try {
-      datos = fijo && como ? await apretado(cual, como) : await readFile(cual);
+      datos = hecho ?? (await readFile(cual));
     } catch {
       return negar(res, 404);
     }
@@ -431,9 +446,9 @@ export function crearRemoto(o: OpcionesRemoto) {
       // Lo de `assets/` lleva el hash en el nombre; el resto se vuelve a pedir.
       "cache-control": ruta.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
     };
-    if (como && !fijo) return entregar(req, res, cabeceras, datos, vale);
+    if (como && !fijo) return entregar(req, res, cabeceras, datos, vale, o.comprimir);
     if (!vale()) return void res.destroy();
-    res.writeHead(200, { ...cabeceras, ...(DE_TEXTO.has(ext) ? { vary: "Accept-Encoding" } : {}), ...(como ? { "content-encoding": como } : {}) });
+    res.writeHead(200, { ...cabeceras, ...(DE_TEXTO.has(ext) ? { vary: "Accept-Encoding" } : {}), ...(hecho ? { "content-encoding": como! } : {}) });
     res.end(datos);
   }
 

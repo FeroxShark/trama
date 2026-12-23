@@ -434,6 +434,48 @@ test("remoto: lo que cambia entre el primer pedido y empezar a oír no se pierde
   b.cerrar();
 });
 
+test("remoto: con más avisos de los que se guardan entre el primer pedido y empezar a oír, se empieza de nuevo (una vez)", async () => {
+  const c = "a5a5a5a5a5a5";
+  await rpc("cosa:leer", [], { "x-trama-cliente": c });
+  for (let i = 0; i < 5001; i++) remoto.difundir("lider:evento", { i });
+  const a = oir(`/eventos?c=${c}`);
+  assert.ok(!(await a.hasta((x) => x.includes("event: resinc"))).includes("event: hola"));
+  a.cerrar();
+  // Otro motor vuelve con el mismo id y sin decir desde dónde: no entra en un «empezar de nuevo» sin fin, y recibe lo que siguió.
+  remoto.difundir("lider:evento", { despues: 1 });
+  const b = oir(`/eventos?c=${c}`);
+  const t = await b.hasta((x) => /event: (hola|resinc)/.test(x));
+  assert.ok(!t.includes("resinc") && t.includes('"despues":1') && !t.includes('"i":'));
+  b.cerrar();
+});
+
+test("remoto: un aviso que no se puede pasar a JSON se saltea y no se repite", async () => {
+  const c = "b6b6b6b6b6b6";
+  let intentos = 0;
+  const roto = { toJSON: () => (intentos++, assert.fail("no se puede")) };
+  await rpc("cosa:leer", [], { "x-trama-cliente": c });
+  remoto.difundir("lider:evento", { antes: 1 });
+  remoto.difundir("lider:evento", roto);
+  remoto.difundir("lider:evento", { luego: 1 });
+  for (let vuelta = 0; vuelta < 2; vuelta++) {
+    const a = oir(`/eventos?c=${c}`);
+    const t = await a.hasta((x) => /event: (hola|resinc)/.test(x));
+    assert.ok(!t.includes("resinc"), "no hace empezar de nuevo");
+    assert.ok(t.includes('"antes":1') && t.includes('"luego":1'), "los demás llegan");
+    a.cerrar();
+  }
+  assert.equal(intentos, 1, "se probó una sola vez");
+  // Con alguien oyendo tampoco queda guardado.
+  const vivo = oir("/eventos?c=c7c7c7c7c7c7");
+  await vivo.hasta((x) => x.includes("event: hola"));
+  remoto.difundir("lider:evento", roto);
+  const otra = oir(`/eventos?c=${c}`);
+  await otra.hasta((x) => x.includes("event: hola"));
+  assert.equal(intentos, 2);
+  otra.cerrar();
+  vivo.cerrar();
+});
+
 test("remoto.json: apagado si falta, si no se entiende o si no nombra dispositivos", () => {
   const f = path.join(tmp, "remoto.json");
   assert.equal(leerConfig(f), null);

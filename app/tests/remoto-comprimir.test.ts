@@ -3,14 +3,16 @@
 // comprime su respuesta no le sale nada.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http, { type IncomingHttpHeaders, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
-import { codificacionDe } from "../electron/comprimir.ts";
+import { codificacionDe, comprimir, COMPRIMIR_A_LA_VEZ, type Compresor } from "../electron/comprimir.ts";
 import { crearCanal, crearRemoto } from "../electron/remoto.ts";
+import { esperarHasta } from "./esperar.ts";
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-comprimir-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
@@ -24,6 +26,11 @@ writeFileSync(path.join(dist, "assets", "letra.woff2"), Buffer.alloc(20_000));
 writeFileSync(path.join(dist, "icon.png"), Buffer.alloc(20_000));
 writeFileSync(path.join(tmp, "preload.cjs"), `// ${"x".repeat(9000)}\n`);
 
+/** Como lo manda el visor: los bytes en base64 (`archivo:ver`, y las imágenes de una conversación). */
+const VISOR = { tipo: "video", mime: "video/mp4", datos: randomBytes(60_000).toString("base64") };
+const FOTOS = { mensajes: [{ texto: "Mirá, así quedó.", imagenes: [{ tipo: "image/png", datos: randomBytes(40_000).toString("base64") }] }] };
+/** El compresor de cada prueba: el de verdad, salvo que se cambie. */
+let apretar: Compresor = comprimir;
 const LISTA = { hilos: Array.from({ length: 300 }, (_, i) => ({ id: `h${i}`, tarea: "Arreglá la lista del celular, che" })) };
 let revocado = false;
 /** Se llama cada vez que el servidor pregunta si el dispositivo sigue pudiendo. */
@@ -35,9 +42,10 @@ const remoto = crearRemoto({
   propias: [],
   entra: async () => true,
   revocado: () => (alPreguntar(), revocado),
-  llamar: async (canal) => (canal === "chica" ? { ok: 1 } : LISTA),
+  llamar: async (canal) => (canal === "chica" ? { ok: 1 } : canal === "visor" ? VISOR : canal === "fotos" ? FOTOS : LISTA),
   consulta: () => ({}),
   seFue() {},
+  comprimir: (...a) => apretar(...a),
   changelog: "https://example.com/",
 });
 const servidor = await remoto.escuchar("127.0.0.1", 0);
@@ -165,4 +173,56 @@ test("comprimir: el socket local (sin Origin) no comprime aunque se lo pidan", a
     local.close();
     local.closeAllConnections();
   }
+});
+
+test("comprimir: lo que es base64 (fotos, PDF, audio, video) va tal cual", async () => {
+  for (const [canal, valor] of [["visor", VISOR], ["fotos", FOTOS]] as const) {
+    const r = await rpc(canal, "gzip, br");
+    assert.equal(r.cabeceras["content-encoding"], undefined, canal);
+    assert.deepEqual(JSON.parse(r.cuerpo.toString()).valor, valor, canal);
+  }
+});
+
+test("comprimir: hay un tope de compresiones a la vez, y las demás esperan su turno", async () => {
+  let ahora = 0;
+  let mayor = 0;
+  let soltar = () => {};
+  const puerta = new Promise<void>((ok) => (soltar = ok));
+  apretar = async (...a) => {
+    mayor = Math.max(mayor, ++ahora);
+    await puerta;
+    return comprimir(...a).finally(() => ahora--);
+  };
+  try {
+    let entregadas = 0;
+    const pedidos = Array.from({ length: 6 }, () => rpc("lista", "gzip").then((r) => (entregadas++, r)));
+    await esperarHasta(() => ahora >= COMPRIMIR_A_LA_VEZ);
+    // Con las que comprimen paradas, lo que no se comprime sale igual (y para entonces ya entraron los seis pedidos).
+    for (let i = 0; i < 6; i++) assert.equal((await rpc("chica", "gzip")).codigo, 200);
+    assert.equal(entregadas, 0);
+    soltar();
+    for (const r of await Promise.all(pedidos)) assert.deepEqual(JSON.parse(gunzipSync(r.cuerpo).toString()).valor, LISTA);
+    assert.equal(mayor, COMPRIMIR_A_LA_VEZ);
+  } finally {
+    soltar();
+    apretar = comprimir;
+  }
+});
+
+test("comprimir: si el compresor falla, va sin comprimir (y la próxima vez se prueba de nuevo)", async () => {
+  writeFileSync(path.join(dist, "assets", "b-hash.js"), JS);
+  apretar = () => Promise.reject(new Error("sin memoria"));
+  try {
+    const a = await pedir("/assets/b-hash.js", "gzip");
+    assert.equal(a.codigo, 200);
+    assert.equal(a.cabeceras["content-encoding"], undefined);
+    assert.equal(a.cuerpo.toString(), JS);
+    assert.equal((await pedir("/assets/no-esta.js", "gzip")).codigo, 404);
+    const l = await rpc("lista", "gzip");
+    assert.equal(l.cabeceras["content-encoding"], undefined);
+    assert.deepEqual(JSON.parse(l.cuerpo.toString()).valor, LISTA);
+  } finally {
+    apretar = comprimir;
+  }
+  assert.equal((await pedir("/assets/b-hash.js", "gzip")).cabeceras["content-encoding"], "gzip");
 });
