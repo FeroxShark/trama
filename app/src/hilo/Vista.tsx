@@ -13,6 +13,7 @@ import { useAngosto } from "../angosto";
 import { Lado } from "./Lado";
 import { MasDeLider, MasDeWorker } from "./MasCabecera";
 import { otrosEsperan } from "./hoja-celular-logica";
+import { Filos } from "./Filos";
 import { effortsDe } from "./modelos";
 import { PildoraTrabajando } from "./PildoraTrabajando";
 import "./cabecera-composer.css";
@@ -125,6 +126,8 @@ type Props = {
   integrar?: IntegrarAviso;
   barraAbierta: boolean;
   alAlternarBarra: () => void;
+  /** En el celular: traer Misión. Sin función, este chat no tiene. */
+  alMision?: () => void;
   alCerrar: (id: string, como?: Como) => void;
   /** "Pasárselo a un líder": abre uno nuevo con la caja llena. Rechaza si no se pudo armar el mensaje. */
   alPasar: (h: Hilo) => Promise<void>;
@@ -153,6 +156,7 @@ export function Vista({
   integrar,
   barraAbierta,
   alAlternarBarra,
+  alMision,
   alCerrar,
   alPasar,
   alRetomar,
@@ -251,6 +255,7 @@ export function Vista({
       data-chat-lider={chatLider ? "" : undefined}
       style={chatLider ? { "--modo-bypass-corto": JSON.stringify(tr("modo.bypassCorto")) } as CSSProperties : undefined}
     >
+      {angosto ? <Filos alLista={alAlternarBarra} alMision={alMision} /> : null}
       <header className={alinearCabecera ? "migas migas-chat" : "migas"}>
         <Lado etq={lado} alAlternar={alAlternarBarra} esperan={angosto && lider && lideres ? otrosEsperan(lideres.values(), lider.id) : 0} />
         {h && estado ? (

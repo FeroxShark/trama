@@ -54,8 +54,9 @@ import { useEsperan } from "./esperan";
 import { resueltosDe } from "./atencion-vigente";
 import { MODO } from "../modo";
 import { apariencia, LETRA_DEF } from "../tipografia";
-import { esAngosto, esTactil, useAngosto, useAtras, useJusto, useMedio } from "../angosto";
+import { esAngosto, esTactil, useAngosto, useAtras, useAtrasHoja, useJusto, useMedio } from "../angosto";
 import { useDeslizar } from "../deslizar";
+import { useMisionCerca } from "../mision-cerca";
 import { correrGuionPaneles } from "../paneles/guion";
 import { Panel, PANELES, type CualPanel } from "../paneles/Panel";
 import { consumoALaVista, leeSlugsTablero } from "./consumo-logica";
@@ -580,7 +581,9 @@ export function Barra() {
   vistaAhora.current = { activa, panel: panelParaVolver(panel), abierta: abiertaVista };
   // Con Ajustes, Tablero, Ramas o Estadísticas abiertos el panel no se ve (queda montado, escondido por CSS: volver no lo recarga).
   const consumoVisible = consumoALaVista(consumoVista, panel);
-  const tapa = consumoVisible && medio;
+  // En el celular Misión es el costado derecho del chat: se desliza (`data-mision`), no lo reemplaza.
+  const misionAdelante = angosto && !panel && consumo && !abierta;
+  const tapa = consumoVisible && medio && !(angosto && !panel);
   const abierto = useRef({ activa, panel });
   useEffect(() => {
     const a = abierto.current;
@@ -1521,8 +1524,8 @@ export function Barra() {
     }
     setConsumo(sig);
     if (esVentana()) fuente.guardarConsumo(sig);
-    if (esAngosto()) setAbierta(!sig);
-  }, [acoplado, consumoVista, acopleCtrl.abrir, acopleCtrl.cerrar]);
+    if (esAngosto() && (sig || panel === "privado")) setAbierta(!sig);
+  }, [panel, acoplado, consumoVista, acopleCtrl.abrir, acopleCtrl.cerrar]);
   const pedidoSub = usePedidoSub();
   useEffect(() => {
     if (pedidoSub && !consumoVista) alternarConsumo();
@@ -1595,22 +1598,6 @@ export function Barra() {
     setAbierta(true);
   }, []);
   const volverALista = useAtras(angosto && !abierta, aLista);
-  const deslizarActivo = angosto && esTactil() && (!!activa || !!panel) && !tapa && hojaLista === null;
-  useDeslizar(raiz, {
-    activo: deslizarActivo,
-    listaVisible: abierta,
-    vista: panel ?? activa,
-    alMostrarLista: abierta ? undefined : volverALista,
-    alMostrarChat: abierta ? cerrarChats : undefined,
-    // Mantener apretado y después mover es arrastrar: si en el medio salió el menú de la fila, se va.
-    alTomar: () => {
-      cancelarToqueLargo();
-      setMenu(null);
-      // Con la lista todavía escondida, que entre con el dedo ya ubicada en el chat abierto.
-      if (!abierta) ubicarAbierto(lista.current);
-    },
-  });
-
   // Arrastrar el borde: mientras dura se escribe directo en el DOM (ni un
   // render de React por movimiento); el estado se asienta al soltar.
   const arrastrar = (e: PunteroReact<HTMLDivElement>) => {
@@ -2060,6 +2047,34 @@ export function Barra() {
       .filter((h) => h.jefe_id === liderContexto.id && !["archivado", "integrado", "descartado", "revertido"].includes(h.estado))
       .sort((a, b) => Number(vivo(b)) - Number(vivo(a)) || b.inicio - a.inicio);
   }, [todos, liderContexto?.id]);
+
+  // Misión del chat que se mira: sin líder (un chat nuevo, un worker suelto) no hay qué mostrar, y ni asoma ni se arrastra.
+  const hayMision = angosto && !panel && liderContexto !== null;
+  const misionCerca = useMisionCerca(hayMision && !abierta, misionAdelante);
+  // Misión lleva su entrada encima de la del chat: el atrás la cierra a ella primero.
+  const cerrarMision = useAtrasHoja(
+    misionAdelante,
+    useCallback(() => setConsumo(false), []),
+    "mision",
+  );
+  const alternarMision = misionAdelante ? cerrarMision : alternarConsumo;
+  const deslizarActivo = angosto && esTactil() && (!!activa || !!panel) && !tapa && hojaLista === null;
+  useDeslizar(raiz, {
+    activo: deslizarActivo,
+    lugar: abierta ? 1 : misionAdelante ? -1 : 0,
+    vista: panel ?? activa,
+    alMostrarLista: abierta || misionAdelante ? undefined : volverALista,
+    alMostrarChat: abierta ? cerrarChats : misionAdelante ? cerrarMision : undefined,
+    alMostrarMision: hayMision && !abierta && !misionAdelante ? alternarConsumo : undefined,
+    // Mantener apretado y después mover es arrastrar: si en el medio salió el menú de la fila, se va.
+    alTomar: (hacia) => {
+      cancelarToqueLargo();
+      setMenu(null);
+      if (hacia === -1) misionCerca.despertar();
+      // Con la lista todavía escondida, que entre con el dedo ya ubicada en el chat abierto.
+      else if (!abierta) ubicarAbierto(lista.current);
+    },
+  });
 
   // Mapa de flujo B3 al costado del chat del líder + Inspector compartido con Contexto en el dock derecho.
   const [flujoAbierto, setFlujoAbierto] = useState<boolean>(() => {
@@ -3133,6 +3148,7 @@ export function Barra() {
             integrar={integrarAviso}
             barraAbierta={abiertaVista}
             alAlternarBarra={angosto ? volverALista : alternarBarra}
+            alMision={hayMision ? alternarConsumo : undefined}
             alCerrar={cerrar}
             alPasar={pasar}
             alRetomar={retomarId}
@@ -3235,6 +3251,7 @@ export function Barra() {
         data-panel={panel ?? undefined}
         data-vista={angosto ? activa ?? "" : undefined}
         data-consumo={tapa ? "solo" : undefined}
+        data-mision={misionAdelante ? "" : undefined}
         data-sin-consumo={consumoVisible || !consumoVista ? undefined : ""}
         data-reinicio={reinicio.hay ? "" : undefined}
       >
@@ -3375,10 +3392,10 @@ export function Barra() {
         {acoplado ? null : (
           <Fragment>
             {centroEl}
-        {consumoVista ? (
-          <Suspense fallback={null}>
+        {consumoVista || (hayMision && misionCerca.montada) ? (
+          <Suspense fallback={<aside className="cs" aria-hidden="true" />}>
             {panel === "privado" ? <ContextoPrivado alCerrar={alternarConsumo} /> : null}
-            <PanelMision lider={liderContexto} workers={workersContexto} hilos={todos} carpeta={carpetaActiva} slugs={slugsReg} alCerrar={alternarConsumo} alAbrirHilo={abrir} />
+            <PanelMision dormida={!consumoVista && !misionCerca.despierta} lider={liderContexto} workers={workersContexto} hilos={todos} carpeta={carpetaActiva} slugs={slugsReg} alCerrar={alternarMision} alAbrirHilo={abrir} />
           </Suspense>
         ) : null}
           </Fragment>

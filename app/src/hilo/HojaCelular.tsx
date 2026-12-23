@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Hand } from "lucide-react";
+import { useAtrasHoja } from "../angosto";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
@@ -13,43 +14,16 @@ import { bajaAlSoltar, conDedo, cuadro, pedidoVigente, toqueVale, type Punto } f
 import { aparecioPregunta } from "./preguntas-logica";
 import "./hoja-celular.css";
 
-const CAPA = "hoja";
-let volviendo: ReturnType<typeof setTimeout> | null = null;
-
-/** La entrada de la hoja en el historial, encima de la del chat. Si una hoja se cierra y otra se abre en el acto, usan la misma. */
-function useAtrasHoja(abierta: boolean, alCerrar: () => void) {
-  const cerrar = useRef(alCerrar);
-  cerrar.current = alCerrar;
-  useEffect(() => {
-    if (!abierta) return;
-    if (volviendo !== null) {
-      clearTimeout(volviendo);
-      volviendo = null;
-    }
-    if (history.state?.tramaCapa !== CAPA) history.pushState({ ...history.state, tramaCapa: CAPA }, "");
-    const alVolver = () => history.state?.tramaCapa !== CAPA && cerrar.current();
-    addEventListener("popstate", alVolver);
-    return () => {
-      removeEventListener("popstate", alVolver);
-      if (history.state?.tramaCapa !== CAPA) return;
-      volviendo = setTimeout(() => {
-        volviendo = null;
-        if (history.state?.tramaCapa === CAPA) history.back();
-      }, 0);
-    };
-  }, [abierta]);
-}
-
-/** El chat está adelante (y no la lista): una hoja no se abre donde nadie la ve. */
+/** El chat está adelante (y no la lista ni Misión): una hoja no se abre donde nadie la ve. */
 function useALaVista(casa: HTMLElement | null): boolean {
   const [si, setSi] = useState(true);
   useLayoutEffect(() => {
     const app = casa?.closest(".app");
     if (!app) return;
-    const mirar = () => setSi(app.hasAttribute("data-oculta"));
+    const mirar = () => setSi(app.hasAttribute("data-oculta") && !app.hasAttribute("data-mision"));
     mirar();
     const ojo = new MutationObserver(mirar);
-    ojo.observe(app, { attributes: true, attributeFilter: ["data-oculta"] });
+    ojo.observe(app, { attributes: true, attributeFilter: ["data-oculta", "data-mision"] });
     return () => ojo.disconnect();
   }, [casa]);
   return si;
@@ -89,7 +63,7 @@ export function HojaCelular(p: Props) {
   // Al bajar sigue mostrando lo último: vaciarla en el camino se vería como un salto.
   const visto = useRef(p);
   if (p.abierta) visto.current = p;
-  useAtrasHoja(abierta, alCerrar);
+  useAtrasHoja(abierta, alCerrar, "hoja");
 
   // --- Moverla ---
   const pos = useRef<Punto | null>(null);

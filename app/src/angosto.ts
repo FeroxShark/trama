@@ -96,30 +96,47 @@ export function useAtras(abierto: boolean, volver: () => void, capa?: string) {
 
 const CAPA_HOJA = "hoja-lista";
 let gastando: ReturnType<typeof setTimeout> | null = null;
+/** Se pidió gastar una entrada y el navegador todavía no avisó: poner otra ahora se cruzaría con ese paso atrás. */
+let yendo = false;
+
+/** Gasta la entrada de una capa que se cerró sin el atrás. */
+function gastar(capa: string) {
+  gastando = setTimeout(() => {
+    gastando = null;
+    if (history.state?.tramaCapa !== capa) return;
+    yendo = true;
+    addEventListener("popstate", () => (yendo = false), { once: true });
+    history.back();
+  }, 0);
+}
 
 /**
- * Una hoja sobre la lista de chats (el «⋯», la píldora): lleva su propia entrada en el historial, así el atrás del celular la cierra a ella y no
- * se va de Trama. Al cerrarla de otra forma la entrada se gasta; si en el acto se abrió otra hoja o un chat, la usan ellos.
+ * Algo que se abre encima de lo que se mira en el celular (una hoja, Misión): lleva su propia entrada en el historial, así el atrás lo cierra
+ * a él y no se va de Trama ni del chat. Al cerrarlo de otra forma la entrada se gasta; si en el acto se abrió otra capa o un chat, la usan ellos.
  */
-export function useAtrasHoja(abierta: boolean, cerrar: () => void) {
+export function useAtrasHoja(abierta: boolean, cerrar: () => void, capa = CAPA_HOJA) {
   const ref = useRef(cerrar);
   ref.current = cerrar;
   useEffect(() => {
     if (!abierta) return;
+    const sobra = gastando !== null;
     if (gastando !== null) clearTimeout(gastando);
     gastando = null;
-    if (history.state?.tramaCapa !== CAPA_HOJA) history.pushState({ ...history.state, tramaCapa: CAPA_HOJA }, "");
-    const alVolver = () => history.state?.tramaCapa !== CAPA_HOJA && ref.current();
-    addEventListener("popstate", alVolver);
-    return () => {
-      removeEventListener("popstate", alVolver);
-      if (history.state?.tramaCapa !== CAPA_HOJA) return;
-      gastando = setTimeout(() => {
-        gastando = null;
-        if (history.state?.tramaCapa === CAPA_HOJA) history.back();
-      }, 0);
+    const alVolver = () => history.state?.tramaCapa !== capa && ref.current();
+    const entrar = () => {
+      if (history.state?.tramaCapa !== capa) history[sobra ? "replaceState" : "pushState"]({ ...history.state, tramaCapa: capa }, "");
+      addEventListener("popstate", alVolver);
     };
-  }, [abierta]);
+    if (yendo) addEventListener("popstate", entrar, { once: true });
+    else entrar();
+    return () => {
+      removeEventListener("popstate", entrar);
+      removeEventListener("popstate", alVolver);
+      if (history.state?.tramaCapa === capa) gastar(capa);
+    };
+  }, [abierta, capa]);
+  /** Cerrar desde la app: va por el mismo camino que el atrás. */
+  return useCallback(() => (history.state?.tramaCapa === capa ? history.back() : ref.current()), [capa]);
 }
 
 const MARCA_VISOR = "visor";
