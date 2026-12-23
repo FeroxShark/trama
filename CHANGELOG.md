@@ -5,12 +5,14 @@
 - **Las respuestas largas se ven enteras,** sin «Ver todo». Si las preferís recortadas, se prende en Ajustes > General.
 - **Actualizar en Linux tarda bastante menos:** si la versión nueva no cambia ningún paquete, no los vuelve a instalar ni toca Electron. Cuando Electron sí cambia, queda listo antes de reiniciar, y la ventana abre al primer intento.
 - **«Reiniciá la ventana» sale sólo si hace falta:** ya no aparece cuando la ventana se reinició sola, ni se ofrece otro reinicio mientras se instala. «Actualizando…» se va apenas termina, y los pasos muestran lo que está pasando.
+- **Actualizar en Windows ya no congela la ventana:** muestra cuánto falta, el instalador corre sin mostrarse y Trama se vuelve a abrir sola. Si se corta por la mitad, el próximo arranque la termina, sin volver a la versión anterior. El instalador oculto se nota desde la actualización siguiente a ésta.
 - **Ajustes se abre al instante:** muestra lo último que se sabía y lo pone al día mientras lo mirás. La primera vez dice que está mirando.
 - **Buscar en la lista de chats no se traba:** cada letra aparece al toque y los resultados llegan apenas dejás de escribir.
 - **En el celular, «Cómo va» ya no se abre sola** al entrar a un chat. Queda en un renglón arriba de la caja y se abre si la tocás.
 - **Trama ya no te propone empezar un chat nuevo** cuando uno es largo. Si querés el aviso, se prende en Ajustes > Modelos.
 - **Desde el celular, Trama abre en la mitad de tiempo:** lo que viaja va comprimido (una cuarta parte de los datos al volver a entrar) y la lista de chats ya no se baja tres veces.
 - **Volver a Trama en el celular ya no la deja quieta casi un minuto:** si la conexión se cortó mientras el teléfono dormía, se reconecta en el momento.
+- **La lista de chats aparece en el celular** aunque se corte la red justo al abrir.
 - **El control que baja la prioridad de los workers cuando jugás, en Linux,** ya no puede quedar trabado gastando un núcleo.
 
 ## 0.3.89

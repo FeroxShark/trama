@@ -5,12 +5,14 @@
 - **Long replies show in full,** without "Show all". If you prefer them shortened, turn it on in Settings > General.
 - **Updating on Linux takes much less time:** if the new version doesn't change any package, it doesn't reinstall them or touch Electron. When Electron does change, it's ready before the restart, and the window opens on the first try.
 - **“Restart the window” shows only when it's needed:** it no longer appears when the window already restarted by itself, and no second restart is offered while installing. “Updating…” goes away as soon as it finishes, and the steps show what's really happening.
+- **Updating on Windows no longer freezes the window:** it shows how much is left, the installer runs hidden and Trama reopens by itself. If it's interrupted halfway, the next launch finishes it instead of going back to the previous version. The hidden installer kicks in from the update after this one.
 - **Settings opens instantly:** it shows what was last known and updates it while you look. The first time, it says it is looking.
 - **Searching the chat list no longer stutters:** each letter shows right away and the results arrive as soon as you stop typing.
 - **On the phone, “Status” no longer opens by itself** when you enter a chat. It stays as one line above the box and opens when you tap it.
 - **Trama no longer suggests starting a new chat** when one gets long. If you want the notice, turn it on in Settings > Models.
 - **On the phone, Trama opens in half the time:** what travels is compressed (a quarter of the data when you come back in) and the chat list is no longer downloaded three times.
 - **Coming back to Trama on the phone no longer leaves it frozen for almost a minute:** if the connection dropped while the phone was asleep, it reconnects right away.
+- **The chat list shows up on the phone** even if the network drops right as you open it.
 - **The check that lowers workers' priority while you play, on Linux,** can no longer get stuck using up a core.
 
 ## 0.3.89
