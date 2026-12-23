@@ -6,7 +6,7 @@
 @import "./hilo/tarjeta-ruta.css";
 @import "./hilo/tarjeta-revision.css";
 @import "./hilo/tarjeta-nota.css";
-@import "./hilo/visor.css";
+@import "./hilo/visor-marco.css";
 
 /* Dirección visual: el estándar pulido (vidrio quieto, acento celeste, cápsulas, grilla de 4 px,
    una sola fuente con cifras tabulares). Los tokens están en src/tokens.css; acá, el CSS de la app. */
@@ -7077,7 +7077,7 @@ button.mcx-main:hover {
 }
 
 /* --- Los archivos de la actividad (src/hilo/VerArchivo.tsx) ------------------------------------------
-   El botón de la línea de una herramienta (con la miniatura de una imagen). El visor, en hilo/visor.css. */
+   El botón de la línea de una herramienta (con la miniatura de una imagen). El visor, en hilo/visor-marco.css. */
 .arch-v {
   display: inline-flex;
   min-width: 0;
