@@ -122,3 +122,28 @@ test("cambiar de worker suelta el anterior", async () => {
   p.soltar("ventana");
   assert.deepEqual(p.mirando(), []);
 });
+
+test("volver a un worker y adelantarlo: lo armado queda a mano, se lee sólo lo nuevo y no se mira de más", async () => {
+  const id = "20260310-100200-333";
+  const ruta = path.join(proyectos, "-tmp-x", "sid-vuelve.jsonl");
+  worker("atlas", id, "sid-vuelve", tarea + texto("v1", "uno", 1));
+  // Adelantar no mira: ni watch ni se suelta lo que se estaba viendo.
+  await p.mirar("otra", ID1);
+  assert.deepEqual((await p.adelantar(id)).pasos.map((x) => x.titulo), ["uno"]);
+  assert.ok(p.mirando().includes(ID1) && !p.mirando().includes(id));
+  assert.ok(p.retenidos().bytes > 0);
+  appendFileSync(ruta, texto("v2", "dos", 2));
+  const v = await p.mirar("otra", id);
+  assert.deepEqual(v.pasos.map((x) => x.titulo), ["uno", "dos"]);
+  p.soltar("otra");
+  appendFileSync(ruta, texto("v3", "tres", 3));
+  const otra = await p.mirar("otra", id);
+  assert.equal(otra.gen, v.gen, "es el mismo armado, no uno nuevo");
+  assert.deepEqual(otra.pasos.map((x) => x.titulo), ["uno", "dos", "tres"]);
+  p.soltar("otra");
+  // Adelantar y abrir sin esperar (el dedo aprieta la fila): una sola vista, la suya.
+  const [, junto] = await Promise.all([p.adelantar(ID2), p.mirar("otra", id)]);
+  assert.equal(junto.id, id);
+  assert.equal((await p.adelantar("../x")).hay, false);
+  p.soltar("otra");
+});

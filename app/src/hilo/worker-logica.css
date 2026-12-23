@@ -638,12 +638,13 @@
 .wk-lista ol > .wk-li:last-child::before {
   bottom: 1.25rem;
 }
+/* Sólo lo que llega con la lista ya puesta: al abrir un worker sus pasos se ven en el primer cuadro. */
 @starting-style {
-  .wk-li {
+  [data-asentada] .wk-li {
     opacity: 0;
   }
 }
-.wk-li {
+[data-asentada] .wk-li {
   transition: opacity 180ms ease-out;
 }
 .wk-li[data-nudo] {
@@ -1385,7 +1386,8 @@ button.wk-ruta:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .wk-cuerpo,
-  .wk-li {
+  .wk-li,
+  [data-asentada] .wk-li {
     animation: none;
     transition: none;
   }

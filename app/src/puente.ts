@@ -115,7 +115,7 @@ export type Main = {
   };
   /** Los pasos de un worker (electron/pasos-worker.ts): lo que contesta va sin validar (`vistaDe`, `cambioDe`). */
   pasos: {
-    mirar(id: string): Promise<unknown>;
+    mirar(id: string, adelantar?: boolean): Promise<unknown>;
     soltar(): Promise<void>;
     alCambiar(fn: (c: unknown) => void): Soltar;
   };

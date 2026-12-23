@@ -20,6 +20,7 @@ import { MarcaProyecto } from "./MarcaProyecto";
 import { tonoRiel } from "./logo-logica";
 import { cierre as cierreDe, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
 import "./lista-plana.css";
+import { adelanto } from "../hilo/adelanto";
 
 type Props = {
   /** El historial y el orden, a la derecha del título (sólo si éste es el primero de la lista). */
@@ -178,6 +179,7 @@ const RenglonSuelto = memo(function RenglonSuelto({ it, nombre, elegido, cursor,
       <button
         type="button"
         className="lp-abrir wbtn"
+        {...adelanto(h.id)}
         data-cursor={cursor ? "" : undefined}
         data-activa={elegido ? "" : undefined}
         aria-current={elegido ? "true" : undefined}

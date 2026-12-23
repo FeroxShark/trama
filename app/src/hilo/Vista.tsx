@@ -51,6 +51,7 @@ import { useSeguir } from "./useSeguir";
 import { useChatEscritorio } from "./rueda-chat";
 import { mensaje } from "../puente";
 import { usePasos } from "./usePasos";
+import { recientes } from "../datos/recientes";
 import { filasPlaza, VistaWorker, WorkerExtras } from "./Worker";
 import { durCorta } from "./worker-datos";
 import { Info, Tooltip } from "../ui/apoyo";
@@ -371,7 +372,7 @@ export function Vista({
       </header>
       <MaquinaDelChat.Provider value={maquinaVista}>
       {h && estado && pasos === undefined ? (
-        <Leyendo key={h.id} />
+        <Leyendo key={h.id} espera />
       ) : h && estado && conPasos ? (
         <VistaWorker key={h.id} h={h} estado={estado} vista={conPasos} settle={settle} alCerrar={alCerrar} alRetomar={alRetomar} alPasar={alPasar} />
       ) : h && estado ? (
@@ -488,10 +489,15 @@ export function Vista({
 
 type Pagina = { mensajes: Mensaje[]; desde: number; hasta: number; usage: Tokens | null; sinTranscript: boolean; transcript: string | null };
 
+/** La conversación vista de cada worker, para pintarla en el primer cuadro al volver. */
+const paginas = recientes<Pagina>(8, 800, (p) => p.mensajes.length);
+/** Más que esto no se recuerda: quedan los últimos (lo anterior se vuelve a pedir al subir). */
+const RECORDADOS = 200;
+
 type PropsCuerpo = Pick<Props, "settle" | "alCerrar" | "alRetomar" | "alPasar" | "alAbrirHilo" | "integrar"> & { h: Hilo; estado: Estado };
 
 function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, integrar }: PropsCuerpo) {
-  const [pag, setPag] = useState<Pagina | null>(null);
+  const [pag, setPag] = useState<Pagina | null>(() => paginas.ver(h.id) ?? null);
   const idioma = useIdioma();
   const [error, setError] = useState<string | null>(null);
   // El error de Parar o de Pasárselo, abajo.
@@ -538,6 +544,8 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
         setPag((p) => {
           // Si lo nuevo no empalma con lo que había (llegaron más de una página), se tira lo viejo.
           const empalma = p && r.desde <= p.hasta;
+          // Lo mismo que ya se ve: no se vuelve a dibujar.
+          if (p && empalma && r.hasta === p.hasta && r.transcript === p.transcript && JSON.stringify([r.mensajes, r.usage]) === JSON.stringify([p.mensajes.slice(-r.mensajes.length), p.usage])) return p;
           scroll.current = seg.pegado ? { tipo: "fondo" } : null;
           return {
             mensajes: empalma ? juntar(p.mensajes, r.mensajes) : r.mensajes,
@@ -552,6 +560,12 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
       (e) => setError(mensaje(e)),
     );
   }, [leer, seg]);
+
+  useEffect(() => {
+    if (!pag) return;
+    const fuera = Math.max(0, pag.mensajes.length - RECORDADOS);
+    paginas.poner(h.id, fuera ? { ...pag, mensajes: pag.mensajes.slice(fuera), desde: pag.mensajes[fuera]!.i } : pag);
+  }, [h.id, pag]);
 
   useEffect(recargar, [recargar, estado]);
   useEffect(() => fuente.alEvento((ids) => ids.includes(h.id) && recargar()), [h.id, recargar]);
@@ -664,7 +678,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
       >
         <div className="conv" data-desliza>
           {pag && pag.desde > 0 ? <div className="conv-mas">{tr("vista.anteriores")}</div> : null}
-          {!pag && !error ? <Leyendo /> : null}
+          {!pag && !error ? <Leyendo espera /> : null}
           {items.map((x, i) =>
             x.tipo === "yo" ? (
               <Fragment key={x.key}>

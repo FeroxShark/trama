@@ -239,6 +239,11 @@ export class ArmadorStream {
     this.ahora = o.ahora ?? Date.now;
   }
 
+  /** Los bytes del stream que representa lo armado. */
+  get peso(): number {
+    return this.cola.bytes;
+  }
+
   private reiniciar(): void {
     this.gen++;
     this.v++;

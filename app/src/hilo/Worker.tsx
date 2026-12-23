@@ -2,7 +2,7 @@
 // tiempo real, los pasos como un hilo y, a la derecha, el detalle crudo del elegido. Los pasos los arma el main de su transcript
 // (src/hilo/usePasos.ts); lo que se saca de ellos (frases, grupos, tramos, cambios, rutas) es de worker-datos.ts. A un worker no se le
 // escribe: acá sólo se mira, y se lo para. Maqueta: maquetas/rediseno-0.4/worker-vista-b-*.png.
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject, startTransition, useEffect } from "react";
 import { ArrowRightLeft, Brain, Check, ChevronRight, Copy, FileText, GitCommitHorizontal, Info, LoaderCircle, MessageCircleQuestion, MessageSquare, Square, Timer, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { comoSettle, type Estado, type Hilo } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
@@ -984,6 +984,9 @@ type Props = {
 };
 
 /** El paso elegido, los grupos abiertos y el seguimiento del fondo: lo comparten la vista de un worker y la de un subagente. */
+/** Las filas que se dibujan en el primer cuadro (llenan de sobra la pantalla); las demás, apenas después. */
+const PRIMERAS = 30;
+
 export function useRecorrido(vista: VistaPasos, vive: boolean, falla = false) {
   const angosto = useAngosto();
   const raiz = useRef<HTMLDivElement>(null);
@@ -1039,12 +1042,46 @@ export function useRecorrido(vista: VistaPasos, vive: boolean, falla = false) {
     raiz.current?.querySelector("[data-sel]")?.scrollIntoView({ block: "nearest" });
   }, []);
 
-  return { angosto, raiz, lista, pasos, abiertos, selN, sel, fs, solo, cambios, alElegir, alternar, alternarSolo };
+  // Con cientos de pasos, dibujarlos todos antes del primer cuadro es lo que más tarda al abrir un worker.
+  const [entero, setEntero] = useState(() => pasos.length <= PRIMERAS);
+  const [asentada, setAsentada] = useState(false);
+  const alFondo = useRef<number | null>(null);
+  const zona = angosto ? raiz : lista;
+  useEffect(() => {
+    let reloj: ReturnType<typeof setTimeout> | undefined;
+    const cuadro = requestAnimationFrame(() => {
+      reloj = setTimeout(() => {
+        const z = zona.current;
+        alFondo.current = z && z.scrollTop > 0 ? z.scrollHeight - z.scrollTop : null;
+        startTransition(() => setEntero(true));
+      });
+    });
+    return () => {
+      cancelAnimationFrame(cuadro);
+      clearTimeout(reloj);
+    };
+  }, []);
+  // Las filas de arriba no mueven lo que se está viendo.
+  useLayoutEffect(() => {
+    if (!entero) return;
+    const z = zona.current;
+    if (z && alFondo.current !== null) z.scrollTop = z.scrollHeight - alFondo.current;
+    alFondo.current = null;
+    // Recién con todo puesto, un paso nuevo aparece con su fundido (al abrir se ven de una).
+    const cuadro = requestAnimationFrame(() => setAsentada(true));
+    return () => cancelAnimationFrame(cuadro);
+  }, [entero]);
+  const elegida = fs.findIndex((f) => (f.grupo ? f.ps.some((p) => p.n === selN) : f.p.n === selN));
+  const desde = entero ? 0 : Math.max(0, Math.min(fs.length - PRIMERAS, elegida < 0 ? fs.length : elegida));
+
+  return { entero, asentada, desde, angosto, raiz, lista, pasos, abiertos, selN, sel, fs, solo, cambios, alElegir, alternar, alternarSolo };
 }
+
+const SIN_TRAMOS: Tramo[] = [];
 
 /** La caja de arriba, la tira, el hilo de pasos y el detalle del elegido. `compacta`: desde cuándo compacta su contexto, o `null`. `corte`: desde cuándo está trabado. */
 export function Recorrido({ r, vista, vive, compacta, arriba, corte = null }: { r: ReturnType<typeof useRecorrido>; vista: VistaPasos; vive: boolean; compacta: number | null; arriba: ReactNode; corte?: number | null }) {
-  const { angosto, lista, pasos, abiertos, selN, sel, fs, solo, cambios, alElegir, alternar, alternarSolo } = r;
+  const { entero, asentada, desde, angosto, lista, pasos, abiertos, selN, sel, fs, solo, cambios, alElegir, alternar, alternarSolo } = r;
   const e = vista.encabezado;
   const cwd = e.cwd;
   const colgado = corte !== null;
@@ -1063,7 +1100,7 @@ export function Recorrido({ r, vista, vive, compacta, arriba, corte = null }: { 
         {arriba}
         {pasos.length && cero !== null ? (
           <>
-            <Tira ts={ts} cero={cero} fin={finTira} vive={vive} corte={corte} sel={selN} alElegir={alElegir} raiz={izq} />
+            <Tira ts={entero ? ts : SIN_TRAMOS} cero={cero} fin={finTira} vive={vive} corte={corte} sel={selN} alElegir={alElegir} raiz={izq} />
             <div className="wk-ley-fila">
               <ul className="wk-ley" aria-hidden="true">
                 {ley.map((x) => (
@@ -1084,11 +1121,11 @@ export function Recorrido({ r, vista, vive, compacta, arriba, corte = null }: { 
           </>
         ) : null}
         <div className="wk-lista" ref={lista}>
-          <ol aria-label={t("wk.pasos")}>
+          <ol aria-label={t("wk.pasos")} data-asentada={asentada ? "" : undefined}>
             {vista.omitidos > 0 && !solo ? <li className="wk-nota wk-omit">{t("wk.anteriores", { n: vista.omitidos })}</li> : null}
             {!pasos.length ? <li className="wk-nota">{t("wk.sinPasos")}</li> : null}
             {pasos.length && !fs.length ? <li className="wk-nota">{t("wk.sinCambios")}</li> : null}
-            {fs.map((f) =>
+            {(desde ? fs.slice(desde) : fs).map((f) =>
               f.grupo ? (
                 <GrupoFila key={f.ps[0].n} ps={f.ps} clase={f.clase} nudo={f.nudo} nudos={f.nudos} abierto={abiertos.has(f.ps[0].n)} alAlternar={alternar} selN={selN} tramoDe={tramoDe} angosto={angosto} vive={vive} colgado={colgado} corte={corte} cwd={cwd} alElegir={alElegir} />
               ) : (

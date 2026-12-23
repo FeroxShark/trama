@@ -2724,7 +2724,8 @@ export function armarNucleo() {
   manejar("consumo:mirar", (_e, pedido: unknown) => consumo.mirar(pedido));
   manejar("consumo:soltar", () => consumo.soltar());
   // La vista de un worker: sus pasos, del transcript. Cada vista (la ventana, cada celular) mira uno; los cambios llegan por "pasos:cambio".
-  manejar("pasos:mirar", (e, id: unknown) => pasos.mirar(quien(e), id));
+  // `adelantar`: sólo dejarlo leído (el puntero sobre su fila), sin pasar a mirarlo.
+  manejar("pasos:mirar", (e, id: unknown, adelantar?: unknown) => (adelantar === true ? pasos.adelantar(id) : pasos.mirar(quien(e), id)));
   manejar("pasos:soltar", (e) => pasos.soltar(quien(e)));
 
   // Sólo los campos que hacen falta: el resto del hilo no cruza.
