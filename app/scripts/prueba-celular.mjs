@@ -1097,11 +1097,12 @@ try {
       ok(await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta") && !!document.querySelector(".caja textarea"), "caja"), "abre el líder nuevo, con su caja");
       // La fila de abajo de la caja con el modo de nombre más largo (bypass permissions on): antes el
       // enviar se caía solo a una segunda fila. Una fila, el enviar a la derecha, en los tres anchos.
-      for (let i = 0; i < 4 && !(await a.en(() => /bypass/.test(document.querySelector(".caja .modo")?.textContent ?? ""))); i++) await a.tocar(".caja .modo");
+      // Lo que no es habitual va escrito arriba, con su «Volver» de 44 px.
+      for (let i = 0; i < 4 && (await a.en(() => !!document.querySelector('.caja [data-aviso="permiso"]'))); i++) await a.tocar('.caja [data-aviso="permiso"] .cm-vinc');
       for (const ancho of ANCHOS) {
         await a.pantalla(ancho);
         const f = await a.en(filaCaja);
-        ok(f.ok && /bypass/.test(f.modo), `${ancho}: con bypass, la fila de la caja es una sola y el enviar queda a la derecha (${f.que})`);
+        ok(f.ok && f.modo === "", `${ancho}: en «Sin preguntar», la fila de la caja es una sola y el enviar queda a la derecha (${f.que})`);
         const c = await a.en(chicos, DEDO);
         ok(c.length === 0, `${ancho}: y todo lo de la caja mide para el dedo${c.length ? `: ${c.join(" | ")}` : ""}`);
         // El micrófono de dictar está en la fila (por http, el celular no puede grabar: apagado y con su motivo).

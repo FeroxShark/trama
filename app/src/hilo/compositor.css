@@ -165,9 +165,12 @@
 }
 .cm-e,
 .cm-niv,
-.cm-niveles button,
 .cm-op em {
   text-transform: capitalize;
+}
+/* Aparte: están posicionados uno a uno y `capitalize` los toma por una sola palabra. */
+.cm-niveles button::first-letter {
+  text-transform: uppercase;
 }
 .cm-reloj,
 .cm-prox {
@@ -288,7 +291,7 @@ body .menu.cm-pop {
   position: relative;
   height: 2.25rem;
   flex: none;
-  border-radius: var(--r-cap);
+  border-radius: var(--radio-pastilla);
   background: var(--sup-3);
   cursor: pointer;
   touch-action: none;
@@ -298,7 +301,7 @@ body .menu.cm-pop {
   inset: 0 auto 0 0;
   width: calc(2.25rem + (100% - 2.25rem) * var(--p));
   overflow: hidden;
-  border-radius: var(--r-cap);
+  border-radius: var(--radio-pastilla);
   background: color-mix(in srgb, var(--acento) 62%, var(--sup-0));
 }
 .cm-lleno[data-ultra] {

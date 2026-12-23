@@ -390,6 +390,7 @@ try {
   ok(opsReg.at(-1) === "borrarProyecto", `una carpeta del registry ofrece Borrar proyecto al final: ${opsReg.join(" ")}`);
   await tecla("Escape");
   ok(await hasta(() => !document.querySelector('[role="menu"]'), "cerrado"), "Esc cierra el menú");
+  ok(await hasta(() => document.activeElement?.matches(".cm-boton"), "foco"), "y el foco vuelve al botón del modelo");
   // --- Claude Code nuevo: el falso dice 2.1.287, el npm falso 2.1.300 -------------------
   ok(await hasta(() => document.querySelector(".avc-b")?.textContent === "Claude Code 2.1.300 available", "aviso"), "el pie avisa Claude Code 2.1.300");
   await en(() => document.querySelector(".avc-b").click());
@@ -647,9 +648,12 @@ try {
   ok(await hasta(() => !!document.querySelector(".cm-pop .cm-lista"), "catálogo"), "«Todos los modelos» abre el catálogo");
   await clic(".cm-pop .cm-volver");
   ok(await hasta(() => !document.querySelector(".cm-lista") && !!document.querySelector(".cm-perilla"), "vuelve"), "«Volver» lleva al menú");
+  await clic('.cm-pop [data-permiso="plan"]');
+  ok(await hasta(() => document.querySelector('.caja-zona [data-aviso="permiso"] b')?.textContent === "Modo plan", "plan"), "elegir Modo plan en el menú lo deja escrito arriba de la caja");
   await tecla("Escape");
   ok(await hasta(() => !document.querySelector(".cm-pop"), "menú cerrado"), "Esc cierra el menú");
-  ok(await hasta(() => document.activeElement?.matches(".cm-boton"), "foco"), "y el foco vuelve al botón del modelo");
+  await clic('.caja-zona [data-aviso="permiso"] .cm-vinc');
+  ok(await hasta(() => !document.querySelector('.caja-zona [data-aviso="permiso"]'), "volver"), "«Volver a Sin preguntar» lo saca");
   ok(await elegirModelo("Opus"), "se vuelve a Opus");
   ok((await en(effortBtn, zonaLider)) === "high", "Opus vuelve con high");
   ok(await elegirModelo("Sonnet"), "otra vez Sonnet");
@@ -1092,6 +1096,17 @@ try {
   ok(await clic(".pide button", "Aprobar"), "Aprobar");
   ok(await hasta(dijo, "aprobado", "plan aprobado: con el test"), "aprobado: sigue y lo hace");
   ok(await hasta(() => !document.querySelector('.caja-zona [data-aviso="permiso"]'), "bypass"), "aprobar vuelve a bypass");
+  // Programar: sin texto, desde el menú del modelo; escribiendo, el reloj de la barra.
+  ok(await en(() => !document.querySelector(".caja-zona .pr-boton")), "sin nada escrito el reloj no está");
+  await clic(".caja-zona .cm-boton");
+  await hasta(() => !!document.querySelector(".cm-pop .cm-prog"), "menú");
+  await clic(".cm-pop .cm-prog");
+  ok(await hasta(() => !document.querySelector(".cm-pop") && !!document.querySelector(".pr-globo"), "programar"), "«Programar o posponer…» del menú abre el globo");
+  await tecla("Escape");
+  ok(await hasta(() => !document.querySelector(".pr-globo"), "globo cerrado"), "Esc lo cierra");
+  await escribir(".caja-zona textarea", "para después");
+  ok(await hasta(() => !!document.querySelector(".caja-zona .pr-boton"), "reloj"), "con texto aparece el reloj");
+  await escribir(".caja-zona textarea", "");
   ok(await guardadoEs("bypassPermissions"), "y el líder queda en bypass");
 
   ok(await libre(), "libre para /model");
