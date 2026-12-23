@@ -107,7 +107,7 @@ const estado = () =>
 
 try {
   ok(await hasta(() => !!document.querySelector(".pie button"), 15), "la app abrió");
-  await en(() => document.querySelectorAll(".pie button")[2]?.click());
+  await en(() => document.querySelector('.pie button[data-panel="estadisticas"]')?.click());
   ok(await hasta(() => !!document.querySelector('[aria-label="Rol"]'), 10), "Estadísticas cargó su registro histórico");
   await pulsar("Rol", "Líderes");
   await espera(400);

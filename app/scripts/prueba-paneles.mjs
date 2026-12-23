@@ -88,8 +88,8 @@ async function foto(nombre) {
   const r = await cdp("Page.captureScreenshot", { format: "png" });
   writeFileSync(path.join(fotos, `${nombre}.png`), Buffer.from(r.result.data, "base64"));
 }
-/** Abre el panel del pie por su lugar: 0 Ajustes, 2 Estadísticas. */
-const abrir = (i) => en((i) => document.querySelectorAll(".pie button")[i]?.click(), i);
+/** Abre (o cierra) un panel del pie por su nombre. */
+const abrir = (panel) => en((panel) => document.querySelector(`.pie button[data-panel="${panel}"]`)?.click(), panel);
 const avisos = () =>
   en(() =>
     [...document.querySelectorAll(".pn-falla")].map((a) => ({
@@ -105,22 +105,13 @@ const reintentar = () => en(() => document.querySelector(".pn-falla button")?.cl
 try {
   ok(await hasta(() => !!document.querySelector(".pie button"), 15), "la app abrió");
 
-  // --- Ajustes: el pedido falla con un error conocido de pa ------------------------------------
-  await abrir(0);
-  ok(await hasta(() => !!document.querySelector(".pn-falla"), 8), "Ajustes que no cargó muestra el aviso, no queda mudo");
-  let a = await avisos();
-  ok(a.length === 1 && /límite de sesión/i.test(a[0].texto) && !/pa:/.test(a[0].texto), `el motivo es una frase simple: "${a[0]?.texto}"`);
-  ok(a[0]?.boton === "Reintentar" && a[0].alto > 10, "con su Reintentar");
-  await foto("ajustes-error");
-  await reintentar();
-  ok(await hasta(() => !document.querySelector(".pn-falla") && !!document.querySelector("[class*='pn-']"), 8), "Reintentar lo pide de nuevo y el aviso se va");
-  await abrir(0); // cierra
+  // Primero Estadísticas: Ajustes también pide el registro (el uso de los conectores) y se llevaría su primer pedido, el que falla.
 
   // --- Estadísticas: la medición (error de red) y el registro histórico (error desconocido, crudo) ----
-  await abrir(2);
+  await abrir("estadisticas");
   ok(await hasta(() => document.querySelectorAll(".pn-falla").length >= 1, 8), "Estadísticas que no cargó muestra el aviso");
   await espera(400);
-  a = await avisos();
+  let a = await avisos();
   ok(a.some((x) => /sin conexión/i.test(x.texto)), `la falla de red dice "sin conexión": ${JSON.stringify(a.map((x) => x.texto))}`);
   ok(a.every((x) => !x.salido && x.boton === "Reintentar"), "el aviso cabe en su lugar y trae Reintentar");
   await foto("estadisticas-error");
@@ -135,7 +126,19 @@ try {
     await espera(400);
   }
   ok((await avisos()).length === 0, "reintentando cada uno, los paneles cargan y no queda ningún aviso");
+  ok(await hasta(() => !!document.querySelector(".est-costo"), 8), "y vuelve también el costo por modelo, que sale del mismo registro");
   await foto("estadisticas-ok");
+
+  // --- Ajustes: el pedido falla con un error conocido de pa ------------------------------------
+  await abrir("ajustes");
+  ok(await hasta(() => !!document.querySelector(".pn-falla"), 8), "Ajustes que no cargó muestra el aviso, no queda mudo");
+  a = await avisos();
+  ok(a.length === 1 && /límite de sesión/i.test(a[0].texto) && !/pa:/.test(a[0].texto), `el motivo es una frase simple: "${a[0]?.texto}"`);
+  ok(a[0]?.boton === "Reintentar" && a[0].alto > 10, "con su Reintentar");
+  await foto("ajustes-error");
+  await reintentar();
+  ok(await hasta(() => !document.querySelector(".pn-falla") && !!document.querySelector("[class*='pn-']"), 8), "Reintentar lo pide de nuevo y el aviso se va");
+  ok((await avisos()).length === 0, "y no queda ningún aviso");
 } finally {
   ws.close();
   app.kill();

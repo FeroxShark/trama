@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Prueba de punta a punta de la tarjeta de actividad del chat (src/hilo/Actividad.tsx, dirección C): abre la app offscreen
 // (HILOS_PRUEBA) con el claude falso y un líder nuevo, y mira la tarjeta mientras trabaja. "muchos pasos" (un Bash cada 1,5 s)
-// da el tipo comando con su detalle y los pasos de atrás atenuados; "novela", escribiendo; "preguntame" la deja en "Te necesita".
-// Comprueba que la escena existe y se mueve (transform/opacity que escribe latido.ts, ninguna animación CSS infinita), que la
+// da el tipo comando con su detalle y, abriéndola, los pasos de atrás; "novela", escribiendo; con "preguntame" manda la pregunta.
+// Comprueba que la señal de vida existe y se mueve (la gira latido-compositor.ts, ninguna otra animación sin fin), que la
 // tarjeta desaparece al terminar el turno y que el latido se apaga solo. Nada toca `pa` ni a Claude de verdad.
 //   npm run build && node scripts/prueba-actividad.mjs        (FOTOS=<carpeta> deja capturas)
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
@@ -114,37 +114,45 @@ async function mandar(texto) {
   await cdp("Input.insertText", { text: texto });
   await tecla("Enter", 13);
 }
-/** La tarjeta de la conversación abierta, o `null`. */
+/**
+ * La tarjeta de la conversación abierta, o `null`. Es un renglón junto a la caja (verbo, reloj y detalle) que se abre tocándolo:
+ * la descripción, el comando entero, los pasos de atrás y el modelo sólo están en el cuerpo, con la tarjeta abierta.
+ */
 const tarjeta = () =>
   en(() => {
-    // Con una pregunta abierta, el panel se queda con la altura y la conversación se aplasta: la tarjeta sigue ahí, sin altura.
-    const z = [...document.querySelectorAll(".conv-zona")].find((x) => x.querySelector(".tv"));
-    const tv = z?.querySelector(".tv");
+    const tv = document.querySelector(".tv");
     if (!tv) return null;
-    const esc = tv.querySelector(".esc");
+    const z = [...document.querySelectorAll(".conv-zona")].find((x) => x.getClientRects().length);
+    const renglon = tv.querySelector("[data-linea-pasos]");
+    const senal = tv.querySelector(".tv-senal");
     const animadas = [tv, ...tv.querySelectorAll("*")].flatMap((e) => e.getAnimations());
+    const detalle = tv.querySelector(".tv-detalle");
     return {
       tipo: tv.dataset.t,
-      titulo: tv.querySelector(".tv-v")?.textContent ?? "",
-      verbo: tv.querySelector(".tv-verbo")?.textContent ?? "",
-      linea: tv.querySelector(".tv-out")?.textContent ?? "",
-      detalle: tv.querySelector(".tv-dt")?.textContent ?? "",
-      abierto: tv.dataset.abierto !== undefined,
+      verbo: tv.querySelector(".tv-accion")?.textContent ?? "",
+      linea: detalle?.textContent ?? "",
+      tip: detalle?.dataset.tip ?? "",
+      titulo: tv.querySelector(".tv-det[data-fija] .tv-dt")?.textContent ?? "",
+      detalle: tv.querySelector(".tv-det:not([data-fija]) .tv-dt")?.textContent ?? "",
+      abierto: renglon?.getAttribute("aria-expanded") === "true",
       alto: tv.getBoundingClientRect().height,
-      boton: tv.querySelector(".tv-ver")?.textContent ?? "",
       pasos: [...tv.querySelectorAll(".tv-pasos li")].map((l) => l.textContent),
-      reloj: tv.querySelector(".tv-est .tv-x")?.textContent ?? "",
+      reloj: tv.querySelector(".tv-tiempo")?.textContent ?? "",
       parar: [...tv.querySelectorAll("button")].filter((b) => /^(Parar|Stop)$/.test(b.textContent.trim())).length,
-      paradas: [...document.querySelectorAll("button")].filter((b) => /^(Parar|Stop)$/.test(b.textContent.trim()) && b.offsetParent).length,
+      paradas: [...document.querySelectorAll("button")].filter((b) => /^(Parar|Stop)$/.test((b.textContent.trim() || b.getAttribute("aria-label")) ?? "") && b.offsetParent).length,
       escritos: /En curso|In progress|Working|Trabajando/.test(tv.textContent),
       pastilla: !!document.querySelector("[data-pildora-trabajando]"),
-      escena: esc ? { w: esc.getBoundingClientRect().width, h: esc.getBoundingClientRect().height } : null,
-      piezas: [...tv.querySelectorAll("svg [class^='e-']")].filter((e) => e.style.transform || e.style.opacity).length,
-      infinitas: animadas.filter((a) => a.effect?.getComputedTiming().iterations === Infinity).length,
+      rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+      senal: senal ? { w: senal.getBoundingClientRect().width, h: senal.getBoundingClientRect().height } : null,
+      // Lo que mueve el compositor (latido-compositor.ts) va con su id; cualquier otra animación sin fin es una colada.
+      piezas: animadas.filter((a) => a.id === "latido-compositor").length,
+      infinitas: animadas.filter((a) => a.id !== "latido-compositor" && a.effect?.getComputedTiming().iterations === Infinity).length,
       ancho: tv.getBoundingClientRect().width,
-      zona: z.clientWidth,
+      zona: z?.clientWidth ?? 0,
     };
   });
+/** Abre o cierra la tarjeta tocando su renglón (queda así para el próximo turno). */
+const tocarRenglon = () => en(() => document.querySelector(".tv [data-linea-pasos]")?.click());
 /** Espera una tarjeta que cumpla `ok` (hasta `seg` s) y la devuelve. */
 async function esperar(cumple, seg) {
   let c = null;
@@ -155,8 +163,8 @@ async function esperar(cumple, seg) {
   }
   return c && cumple(c) ? c : null;
 }
-const huellaEscena = () => en(() => [...document.querySelectorAll(".conv-zona .tv svg [class^='e-']")].map((e) => e.style.transform + e.style.opacity).join("|"));
-const libre = () => hasta(() => !document.querySelector(".conv-zona .tv") && !!document.querySelector(".caja-zona textarea:not([readonly])"), 20);
+const huellaSenal = () => en(() => [...document.querySelectorAll(".tv .tv-aro")].map((e) => getComputedStyle(e).transform).join("|"));
+const libre = () => hasta(() => !document.querySelector(".tv") && !!document.querySelector(".caja-zona textarea:not([readonly])"), 20);
 
 try {
   ok(await hasta(() => !!document.querySelector(".barra, .pie") && document.querySelectorAll(".pie button").length >= 4, 15), "la app abrió");
@@ -168,61 +176,72 @@ try {
   // --- Comando: el Bash de "muchos pasos", con los pasos de atrás -------------------------
   await mandar("muchos pasos");
   ok(!!(await esperar(() => true, 15)), "al responder aparece la tarjeta");
-  const c = await esperar((x) => x.tipo === "comando" && x.pasos.length >= 2, 15);
+  // Cerrada: un renglón con qué hace, el reloj y lo concreto.
+  const c = await esperar((x) => x.tipo === "comando" && x.reloj !== "" && /echo paso/.test(x.linea), 15);
   ok(c?.tipo === "comando", `tipo comando mientras corre el Bash: ${c?.tipo}`);
-  ok(/^Paso \d+ de \d+$/.test(c?.titulo ?? ""), `el título es la descripción del comando: «${c?.titulo}»`);
-  ok(c?.verbo === "Corriendo" || c?.verbo === "Corrió", `abajo dice qué pasa con el comando: «${c?.verbo}»`);
-  ok(/paso/i.test(c?.detalle ?? ""), `«Ver todo» tiene lo concreto: «${c?.detalle}»`);
-  ok(c?.pasos.length === 2 && c.pasos.every((p) => p.startsWith("Corrió")), `los dos pasos de atrás: ${JSON.stringify(c?.pasos)}`);
+  ok(/^Corri(endo|ó)/.test(c?.verbo ?? ""), `dice qué pasa con el comando: «${c?.verbo}»`);
+  ok(/^echo paso \d$/.test(c?.linea ?? "") && /^Paso \d+ de \d+ · echo paso \d$/.test(c?.tip ?? ""), `el renglón dice el comando, y su globito la descripción: «${c?.linea}» «${c?.tip}»`);
   ok(/^\d+ s$/.test(c?.reloj ?? ""), `el tiempo corre: «${c?.reloj}»`);
   ok(c?.escritos === false, "un solo estado: ni «En curso» ni «Trabajando» escritos");
   ok(c?.parar === 0 && c?.paradas === 1, `un solo Parar a la vista, el de la caja: ${c?.parar} en la tarjeta, ${c?.paradas} en pantalla`);
   ok(c?.pastilla === false, "la cabecera no repite la pastilla de trabajando");
-  ok(!!c && c.alto < 110, `la tarjeta es baja: ${c?.alto} px`);
-  ok(c?.escena?.w === 44 && c.escena.h === 44, `la escena mide 44 px: ${JSON.stringify(c?.escena)}`);
+  ok(!!c && c.abierto === false && c.alto < 110, `la tarjeta es baja: ${c?.alto} px`);
+  ok(!!c?.senal && Math.abs(c.senal.w - 2.25 * c.rem) < 0.5 && c.senal.h === c.senal.w, `la señal de vida mide 2,25 rem (letra ${c?.rem} px): ${JSON.stringify(c?.senal)}`);
   ok(!!c && c.ancho <= c.zona, `la tarjeta cabe en la conversación: ${c?.ancho} ≤ ${c?.zona}`);
   await foto("comando");
-  // Tokens y pasos, en el tooltip del pie.
-  await en(() => document.querySelector(".conv-zona .tv-modelo")?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })));
-  ok(await hasta(() => /paso/.test(document.querySelector("#tip[data-visible]")?.textContent ?? ""), 2), "el pie dice tokens y pasos en el tooltip");
-  await foto("comando-tooltip");
-  // La escena se mueve: latido.ts escribe transform/opacity en sus piezas, y ninguna animación CSS corre sin fin.
-  const antes = await huellaEscena();
+  // La señal se mueve: el compositor gira el arco, y ninguna otra animación corre sin fin.
+  const antes = await huellaSenal();
   await espera(500);
-  const despues = await huellaEscena();
-  ok(!!antes && !!despues && antes !== despues, "la escena se mueve (latido.ts escribe transform y opacity)");
+  const despues = await huellaSenal();
+  ok(!!antes && !!despues && antes !== despues, "la señal se mueve (latido-compositor.ts gira el arco)");
   const c2 = await tarjeta();
-  ok(!!c2 && c2.piezas > 0 && c2.infinitas === 0, `${c2?.piezas} piezas con estilo del latido y ${c2?.infinitas} animaciones CSS infinitas`);
+  ok(!!c2 && c2.piezas > 0 && c2.infinitas === 0, `${c2?.piezas} piezas del compositor y ${c2?.infinitas} otras animaciones sin fin`);
+  // Abierta: la descripción, lo concreto y los pasos de atrás.
+  await tocarRenglon();
+  const a = await esperar((x) => x.tipo === "comando" && x.abierto && x.pasos.length >= 2, 15);
+  ok(/^Paso \d+ de \d+$/.test(a?.titulo ?? ""), `la descripción del comando: «${a?.titulo}»`);
+  ok(/paso/i.test(a?.detalle ?? ""), `abierta tiene lo concreto: «${a?.detalle}»`);
+  ok(a?.pasos.length === 2 && a.pasos.every((p) => p.startsWith("Corrió")), `los dos pasos de atrás: ${JSON.stringify(a?.pasos)}`);
+  // Tokens y pasos, en el tooltip del modelo.
+  await en(() => document.querySelector(".tv-modelo")?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })));
+  ok(await hasta(() => /paso/.test(document.querySelector("#tip[data-visible]")?.textContent ?? ""), 2), "el modelo dice tokens y pasos en el tooltip");
+  await foto("comando-tooltip");
+  await tocarRenglon();
   ok(await libre(), "terminó el turno y la tarjeta se fue");
-  const chip = await en(() => document.querySelector(".conv-zona .trabajo[data-fin=listo]")?.textContent ?? "");
-  ok(/Corrió/.test(chip), `se pliega a una línea: «${chip}»`);
-  // Sin tarjeta no queda ninguna escena (el latido deja de pintarlas y limpia sus piezas).
-  ok(await en(() => document.getElementsByClassName("esc").length === 0), "sin tarjeta no queda ninguna escena en pantalla");
+  const chip = await en(() => [...document.querySelectorAll(".conv-zona .trabajo")].at(-1)?.textContent ?? "");
+  ok(/^Corrió 4 comandos· \d/.test(chip), `se pliega a una línea: «${chip}»`);
+  // Sin tarjeta no queda ninguna señal (el latido deja de girarla).
+  ok(await en(() => document.querySelectorAll(".tv-senal, .tv-aro").length === 0), "sin tarjeta no queda ninguna señal en pantalla");
 
-  // --- Comando largo: se lee entero (nunca con "…"), se pliega y "Ver todo" lo abre -------
+  // --- Comando largo: el renglón lo recorta, y abriendo la tarjeta se lee entero (nunca con "…") -------
   await mandar("comando largo");
-  const l = await esperar((x) => x.tipo === "comando" && /--tope 120/.test(x.detalle), 15);
-  ok(!!l && l.detalle.length > 200 && !l.detalle.includes("…"), `el comando largo entero, sin «…»: ${l?.detalle.length ?? 0} caracteres`);
-  ok(l?.abierto === false && /Ver todo/.test(l.boton), `lo muy largo se pliega con «${l?.boton}»`);
-  ok(l?.titulo === "Prueba larga de la tarjeta", `el comando largo con su descripción: «${l?.titulo}»`);
+  const l = await esperar((x) => x.tipo === "comando" && /npm run prueba/.test(x.linea), 15);
+  ok(!!l && l.abierto === false && l.detalle === "" && l.alto < 110, `lo muy largo está plegado: ${l?.alto} px`);
   await foto("comando-largo");
-  await en(() => document.querySelector(".conv-zona .tv .tv-ver")?.click());
+  await tocarRenglon();
   const abierto = await esperar((x) => x.tipo === "comando" && x.abierto && x.alto > (l?.alto ?? 0) + 40, 3);
-  ok(!!abierto && /Ver menos/.test(abierto.boton), `«Ver todo» despliega el comando: «${abierto?.boton}»`);
+  ok(!!abierto, `tocar el renglón despliega el comando: ${abierto?.alto} px`);
+  ok(!!abierto && abierto.detalle.length > 200 && /--tope 120 /.test(abierto.detalle) && /echo listo-\d+$/.test(abierto.detalle) && !abierto.detalle.includes("…"), `el comando largo entero, sin «…»: ${abierto?.detalle.length ?? 0} caracteres`);
+  ok(abierto?.titulo === "Prueba larga de la tarjeta", `el comando largo con su descripción: «${abierto?.titulo}»`);
   await foto("comando-largo-abierto");
+  await tocarRenglon();
   ok(await libre(), "terminó el comando largo y la tarjeta se fue");
 
   // --- Escribiendo: la respuesta larga ---------------------------------------------------
   await mandar("novela");
   const e = await esperar((x) => x.tipo === "escribiendo", 15);
-  ok(e?.titulo === "Escribiendo" && /respuesta/.test(e.linea), `escribiendo la respuesta: «${e?.titulo}» «${e?.linea}»`);
+  ok(e?.verbo === "Escribiendo la respuesta", `escribiendo la respuesta: «${e?.verbo}»`);
   await foto("escribiendo");
   ok(await libre(), "terminó la novela y la tarjeta se fue");
 
   // --- Te necesita: una pregunta sin contestar ------------------------------------------
   await mandar("preguntame");
-  const p = await esperar((x) => x.tipo === "permiso", 15);
-  ok(p?.titulo === "Te necesita" && /pregunta/.test(p.linea), `la pregunta sin contestar manda: «${p?.titulo}» «${p?.linea}»`);
+  // La pregunta se ve entera en el chat y manda: la tarjeta de actividad le deja el lugar.
+  const p = await hasta(() => {
+    const q = document.querySelector('[data-guia="preguntas-chat"]');
+    return q?.getClientRects().length && !document.querySelector(".tv") ? q.textContent : null;
+  }, 15);
+  ok(/¿Qué color\?/.test(p ?? ""), `la pregunta sin contestar manda: «${(p ?? "").slice(0, 80)}»`);
 } finally {
   app.kill();
 }

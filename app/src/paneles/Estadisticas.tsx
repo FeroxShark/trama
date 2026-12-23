@@ -77,6 +77,8 @@ export function Estadisticas() {
   const [intento, setIntento] = useState(0);
   // «En qué se van los tokens» arranca plegado, salvo la captura que mira adentro o si el registro falla (para que el error se vea).
   const [abierto, setAbierto] = useState(MODO.captura === "estadisticas-medido");
+  // Cuántas veces se tocó Reintentar en el registro histórico: el costo por modelo sale de ahí y lo pide de nuevo con él.
+  const [vuelta, setVuelta] = useState(0);
 
   useEffect(() => {
     let vivo = true;
@@ -225,7 +227,7 @@ export function Estadisticas() {
 
       <div className="est-caja">
         <div className="est-par est-par-b">
-          <CostoPorModelo dias={dias} alFallar={() => setAbierto(true)} />
+          <CostoPorModelo dias={dias} vuelta={vuelta} alFallar={() => setAbierto(true)} />
           <Espera dias={r.porDia} />
         </div>
       </div>
@@ -265,7 +267,7 @@ export function Estadisticas() {
           </section>
         </Pliegue>
         <Pliegue titulo={t("est.masTokens")} abierto={abierto} alCambiar={setAbierto}>
-          <Historial dias={dias} />
+          <Historial dias={dias} alReintentar={() => setVuelta((n) => n + 1)} />
         </Pliegue>
         <Sustituciones filas={datos.sustituciones.filter((s) => s.ts >= ahora - dias * 86400)} />
       </div>

@@ -83,8 +83,9 @@
   background: var(--capa-hover);
 }
 .aj-raiz .aj-busca-c:focus-visible {
-  outline: 0;
-  box-shadow: inset 0 0 0 1.5px var(--acento);
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+  box-shadow: none;
 }
 .aj-raiz .aj-busca-i {
   color: var(--apagado);
@@ -217,8 +218,9 @@
   background: var(--capa-hover);
 }
 .aj-raiz .pn-campo:focus-visible {
-  outline: 0;
-  box-shadow: inset 0 0 0 1.5px var(--acento);
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+  box-shadow: none;
 }
 .aj-raiz .pn-campo[aria-invalid="true"] {
   box-shadow: inset 0 0 0 1.5px var(--fallo-relleno);
