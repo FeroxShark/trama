@@ -1,6 +1,6 @@
 /* Las rayitas del chat (src/hilo/Rayitas.tsx). Las medidas de cada rayita van en px, como las que calcula rayitas-logica.ts: son un
    dibujo, no letra. `--o` (0 a 1) es cuánto la estira la onda del mouse. */
-:where(.hilo:has(> .ray)) {
+:where(.hilo[data-chat-lider]) {
   position: relative;
 }
 .ray {
