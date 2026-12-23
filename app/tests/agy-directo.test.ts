@@ -132,7 +132,7 @@ test("«Mandar ya» de otro líder con Gemini: sin la nota de la persona, una en
   await lider.mandarDirecto({ sid, texto: "MIO", persona: true, ...M });
   await hasta(() => de(sid, "entregado").length === 2, 30_000);
   assert.deepEqual(de(sid, "entregado").map((e) => e.texto), ["AJENO", "MIO"]);
-  assert.match(lider.turnoDe(sid).join("\n---\n"), /\[Mensaje de otro agente, no de la persona: el líder «canto estudio»\]\nAJENO/);
+  assert.match(lider.turnoDe(sid).join("\n---\n"), /\[Mensaje de otro agente, no de la persona: el líder «canto estudio»\]\n> AJENO/);
   await hasta(() => de(sid, "fin").length === 1, 30_000);
   const usuarios = readFileSync((await lider.transcriptDe(sid))!, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.type === "user" && typeof o.message.content === "string").map((o) => o.message.content as string);
   assert.equal(usuarios.length, 3, usuarios.join("\n=====\n"));

@@ -150,7 +150,7 @@ test("un turno de otro líder rechazado por el límite se reenvía diciendo que 
   await lider.mandar({ sid, texto: "dame el límite", ...MODELO, remitente: { nombre: "canto estudio" } });
   const registro = () => (existsSync(path.join(estado, "cierre-chats.json")) ? JSON.parse(readFileSync(path.join(estado, "cierre-chats.json"), "utf8")).chats.find((c: { sid: string }) => c.sid === sid) : undefined);
   await esperarHasta(() => !!registro(), tope);
-  const marcado = "[Mensaje de otro agente, no de la persona: el líder «canto estudio»]\ndame el límite";
+  const marcado = "[Mensaje de otro agente, no de la persona: el líder «canto estudio»]\n> dame el límite";
   assert.deepEqual(registro().pendientes, [marcado]);
   await pedir("lider:cierreRetomar", { sid, on: true });
   await libre(sid);
