@@ -2299,7 +2299,7 @@ export function armarNucleo() {
         avisosW.eventos(eventos);
         enviar("eventos:ids", ids);
         // En cadena: los eventos salen en el orden en que `pa` los escribió aunque uno espere su lectura.
-        if (eventos.length) enviarEventos = enviarEventos.then(() => conLider(eventos, PA_STATE)).then((es) => es.map((e) => (e.jefe_id ? { ...e, jefe_id: jefeVigente(leerSigue(ESTADO), e.jefe_id, e.id) } : e))).then((es) => enviar("eventos:pa", es), silencio("ipc"));
+        if (eventos.length) enviarEventos = enviarEventos.then(() => conLider(eventos, PA_STATE)).then((es) => es.map((e) => (e.jefe_id && !e.jefe_maquina ? { ...e, jefe_id: jefeVigente(leerSigue(ESTADO), e.jefe_id, e.id) } : e))).then((es) => enviar("eventos:pa", maquinas ? maquinas.eventos(es) : es), silencio("ipc"));
       });
     }
     return leerHilos().then(juntas);

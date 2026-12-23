@@ -94,7 +94,7 @@ test("lanzarAsync: el pedido (tarea, modelo, effort, cuenta) queda en el .jefe a
   process.kill(Number(readFileSync(path.join(dir, `${ts}.pid`), "utf8")), "SIGKILL");
 });
 
-test("lanzarAsync: --leer en cola (sin .jefe) y uno que muere antes de tomar puesto sale 1", { skip: soloPosix("hijo suelto con señales POSIX") }, async () => {
+test("lanzarAsync: --leer en cola (su .jefe también) y uno que muere antes de tomar puesto sale 1", { skip: soloPosix("hijo suelto con señales POSIX") }, async () => {
   const { pa, out, err } = armar();
   const dir = path.join(pa.state, "demo");
   mkdirSync(dir, { recursive: true });
@@ -102,7 +102,7 @@ test("lanzarAsync: --leer en cola (sin .jefe) y uno que muere antes de tomar pue
   const cola = `require("fs").writeFileSync(require("path").join(${JSON.stringify(dir)},process.env.PA_TS+".cola"),"tope global: 10 workers vivos");setTimeout(()=>{},3000);`;
   const ts = await lanzarAsync(pa, { proyecto: "demo", slug: "demo", dir, leer: true, hijoArgs: [], comando: hijoFalso(cola) });
   assert.ok(existsSync(path.join(dir, `${ts}.leer`)));
-  assert.ok(!existsSync(path.join(dir, `${ts}.jefe`)));
+  assert.ok(existsSync(path.join(dir, `${ts}.jefe`)));
   assert.match(out(), /EN COLA: tope global: 10 workers vivos \(id: /);
   process.kill(Number(readFileSync(path.join(dir, `${ts}.pid`), "utf8")), "SIGKILL");
 

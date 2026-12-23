@@ -121,7 +121,11 @@ export function crearMaquinas(o: OpcionesMaquinas) {
    */
   const jefeEn = (f: Fila, quien: string | null): unknown => {
     const jm = proyectar && typeof f.jefe_maquina === "string" ? f.jefe_maquina : "";
-    if (jm && typeof f.jefe_id === "string" && f.jefe_id) return jm === o.config.esta ? jefeDeAca(quien, f.jefe_id, f.id) : `${jm}:${jefeVigente(sigueDe(jm), f.jefe_id, f.id)}`;
+    if (jm && typeof f.jefe_id === "string" && f.jefe_id) {
+      // Puede llegar ya proyectado por el motor de allá: el prefijo no se repite (ni queda el de esta máquina).
+      const jid = sinPre(jm, f.jefe_id);
+      return jm === o.config.esta ? jefeDeAca(quien, jid, f.id) : `${jm}:${jefeVigente(sigueDe(jm), jid, f.id)}`;
+    }
     return quien ? pre(quien, f.jefe_id) : f.jefe_id;
   };
   /** Las filas de acá con su jefe remoto proyectado; el resto, tal cual. */
@@ -299,7 +303,8 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       case "eventos:pa":
         if (Array.isArray(d)) {
           const es = d.filter((e) => esObjeto(e) && !("maquina" in e) && propio(e.id));
-          if (es.length) o.alEvento(canal, es.map((e) => ({ ...(e as object), id: pre(m, (e as { id?: unknown }).id) })));
+          // El líder del evento, con el mismo prefijo que en la fila de la lista: sin él no encuentra su chat y se dibuja suelto.
+          if (es.length) o.alEvento(canal, es.map((e) => ({ ...(e as object), id: pre(m, (e as Fila).id), ...("jefe_id" in (e as object) ? { jefe_id: jefeEn(e as Fila, m) } : {}) })));
         }
         return;
       case "lider:evento": {
@@ -507,6 +512,8 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       junto = { de: l, vuelta, l: sale };
       return sale;
     },
+    /** Los eventos de acá con el jefe remoto proyectado, como las filas. */
+    eventos: <E>(es: readonly E[]): E[] => localesProy(es) as E[],
     /** La última lectura de acá (con lo de allá), o null si todavía no hubo. */
     ultimaHilos: () => local.hilos,
     /** La lista guardada de acá (para pintar al abrir) con lo que se tenga de allá. */

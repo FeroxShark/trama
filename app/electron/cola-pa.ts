@@ -67,16 +67,47 @@ export async function jefeDeCorrida(raiz: string, proyecto: string, id: string):
   return null;
 }
 
-/** Los eventos `inicio` sin líder, con el que dicen `.corrida`/`.jefe`; el resto, tal cual. */
+/** Lo que la barra dibuja de un worker antes de que la lista lo traiga, sacado de su `.hilo` (o del `.jefe`, si todavía no está). */
+export type DatosDeCorrida = {
+  tarea?: string;
+  titulo?: string;
+  modelo?: string;
+  effort?: string;
+  origen?: string;
+  rama?: string;
+  leer?: boolean;
+  jefe_maquina?: string;
+};
+
+/** `pa` escribe el `.hilo` antes del evento `inicio`. Se lee entero: la tarea va primera y puede ser larga, el título viene después. */
+export async function datosDeCorrida(raiz: string, proyecto: string, id: string): Promise<DatosDeCorrida> {
+  if (!ID.test(id) || !SLUG.test(proyecto)) return {};
+  const base = path.join(raiz, proyecto, id);
+  const [hilo, corrida, jefe] = await Promise.all(["hilo", "corrida", "jefe"].map((ext) => readFile(`${base}.${ext}`, "utf8").catch(() => "")));
+  const de = (clave: string) => campo(hilo!, clave) ?? campo(corrida!, clave) ?? campo(jefe!, clave);
+  const out: DatosDeCorrida = {};
+  const tarea = de("tarea");
+  if (tarea) out.tarea = tarea.slice(0, TOPE_TAREA);
+  for (const k of ["titulo", "modelo", "effort", "rama", "jefe_maquina"] as const) {
+    const v = de(k);
+    if (v) out[k] = v;
+  }
+  const lanzo = de("lanzo");
+  if (lanzo) out.origen = lanzo;
+  if (de("leer") === "1") out.leer = true;
+  return out;
+}
+
+/** Los eventos `inicio` con lo que `pa` ya escribió de la corrida: su líder, su tarea y su título. El resto, tal cual. */
 export async function conLider<E extends { tipo: string; id: string; proyecto: string; jefe_id?: string; jefe?: string | null }>(
   eventos: readonly E[],
   raiz: string,
-): Promise<E[]> {
+): Promise<(E & DatosDeCorrida)[]> {
   return Promise.all(
     eventos.map(async (e) => {
-      if (e.tipo !== "inicio" || e.jefe_id) return e;
-      const j = await jefeDeCorrida(raiz, e.proyecto, e.id);
-      return j ? { ...e, ...j } : e;
+      if (e.tipo !== "inicio") return e;
+      const [j, datos] = await Promise.all([e.jefe_id ? null : jefeDeCorrida(raiz, e.proyecto, e.id), datosDeCorrida(raiz, e.proyecto, e.id)]);
+      return { ...e, ...datos, ...j };
     }),
   );
 }

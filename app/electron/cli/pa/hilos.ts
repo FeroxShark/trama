@@ -567,7 +567,7 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
     id: h.id,
     proyecto: h.slug,
     tarea: noVacio(H.tarea) ?? noVacio(h.tareaRun) ?? noVacio(h.pedido.tarea) ?? tareaT,
-    titulo: noVacio(H.titulo),
+    titulo: noVacio(H.titulo) ?? noVacio(h.pedido.titulo),
     modelo,
     effort: noVacio(H.effort) ?? noVacio(h.pedido.effort),
     cuenta: noVacio(H.cuenta) ?? noVacio(h.pedido.cuenta),

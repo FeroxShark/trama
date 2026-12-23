@@ -192,10 +192,10 @@ export function reclamarIdReservado(dir: string, id: string, meta: MetaReclamo):
 /** Escribe `<id>.jefe` con los campos del jefe (y `jefe_maquina` si es remoto) más el pedido opcional. */
 export function escribirArchivoJefe(
   archivo: string,
-  datos: { jefe: string; jefeId: string; jefeMaquina?: string; pedido?: { tarea: string; modelo: string; effort?: string; cuenta?: string } },
+  datos: { jefe: string; jefeId: string; jefeMaquina?: string; pedido?: { tarea: string; modelo: string; effort?: string; cuenta?: string; titulo?: string } },
 ): void {
   const q = datos.pedido;
-  const pedido = q ? `tarea=${planoLinea(q.tarea)}\nmodelo=${planoLinea(q.modelo)}\neffort=${planoLinea(q.effort ?? "")}\ncuenta=${planoLinea(q.cuenta ?? "")}\n` : "";
+  const pedido = q ? `tarea=${planoLinea(q.tarea)}\nmodelo=${planoLinea(q.modelo)}\neffort=${planoLinea(q.effort ?? "")}\ncuenta=${planoLinea(q.cuenta ?? "")}\n${q.titulo ? `titulo=${planoLinea(q.titulo)}\n` : ""}` : "";
   const maq = datos.jefeMaquina ? `jefe_maquina=${datos.jefeMaquina}\n` : "";
   writeFileSync(archivo, `jefe=${planoLinea(datos.jefe, 200)}\njefe_id=${datos.jefeId}\n${maq}${pedido}`);
 }
@@ -853,7 +853,7 @@ export interface PedidoAsync {
   /** PA_REPARTO_TIPO / PA_FALLBACK_RESTO para el hijo (lo que eligió el padre). */
   repartoTipo?: string;
   /** El pedido, para mostrar la corrida mientras espera cupo o puesto (todavía no tiene `.hilo`): va en el `.jefe`, antes del fork. */
-  pedido?: { tarea: string; modelo: string; effort?: string; cuenta?: string };
+  pedido?: { tarea: string; modelo: string; effort?: string; cuenta?: string; titulo?: string };
   /** Por qué reparto no eligió (si falló): el hijo lo deja en `<id>.reparto-fallo` para que lo muestre el resultado. */
   repartoFallo?: string;
   fallbackResto?: string;
@@ -904,10 +904,9 @@ export async function lanzarAsync(pa: Pa, p: PedidoAsync): Promise<string> {
   // la marca de --leer y el .log van ANTES del fork: `--esperar --id` los mira y puede llegar antes que el hijo
   if (p.leer) writeFileSync(x("leer"), "");
   writeFileSync(log, "");
-  // de quién es la corrida, ANTES del fork: mientras espera en cola no tiene `.corrida` (con jefe remoto, también en `--leer`)
-  if (!p.leer || jefeMaquinaV) {
-    escribirArchivoJefe(x("jefe"), { jefe, jefeId: jefeIdV, jefeMaquina: jefeMaquinaV, pedido: p.pedido });
-  }
+  // de quién es la corrida, ANTES del fork: mientras espera en cola no tiene `.corrida`. También en `--leer`: sin esto Trama la
+  // dibujaba suelta, fuera del chat que la lanzó, hasta que tomaba puesto.
+  escribirArchivoJefe(x("jefe"), { jefe, jefeId: jefeIdV, jefeMaquina: jefeMaquinaV, pedido: p.pedido });
   const cmd = p.comando ?? [process.execPath, process.argv[1]!];
   const env: Env = {
     ...pa.env,

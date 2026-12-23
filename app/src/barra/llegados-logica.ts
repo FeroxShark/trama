@@ -1,7 +1,7 @@
 // Los workers que `pa` acaba de lanzar, pintados desde su evento `inicio` antes de que la lista (`pa --hilos`) los traiga, y
 // la regla para dejarlos: la barra muestra una sola fila por id (manda la lista), y un arranque que ninguna lista leída después
 // de su gracia nombra no tiene worker vivo y se borra. Sin React: lo prueba `tests/llegados.test.ts`.
-import type { EventoPa, Hilo } from "../datos/contrato.ts";
+import { sinMaquina, type EventoPa, type Hilo } from "../datos/contrato.ts";
 
 /** Cuánto vale un arranque que la lista no confirmó: pasado esto no se pinta (el evento era de un worker que no llegó a existir). */
 export const LLEGADO_S = 600;
@@ -12,14 +12,18 @@ export const LLEGADO_S = 600;
  */
 export const GRACIA_LLEGADO_S = 60;
 
-/** El worker que `pa` acaba de lanzar, pintado desde su evento `inicio` sin esperar la lista: sin tarea ni rama todavía; su líder, el que trae el evento (`jefe`/`jefe_id`). */
+/** El worker que `pa` acaba de lanzar, pintado desde su evento `inicio` sin esperar la lista: con lo que el main ya leyó de su corrida (líder, tarea, título). */
 export const llegadoDeEvento = (e: EventoPa): Hilo => ({
   id: e.id,
   proyecto: e.proyecto,
-  tarea: "",
-  modelo: "",
-  effort: "",
-  origen: "app",
+  tarea: e.tarea ?? "",
+  ...(e.titulo ? { titulo: e.titulo } : null),
+  // De otra máquina (`maquina:id`): igual que sus filas de la lista (electron/maquinas.ts).
+  ...(sinMaquina(e.id).maquina ? { maquina: sinMaquina(e.id).maquina } : null),
+  ...(e.jefe_maquina ? { jefe_maquina: e.jefe_maquina } : null),
+  modelo: e.modelo ?? "",
+  effort: e.effort ?? "",
+  origen: e.origen ?? "app",
   jefe: e.jefe ?? null,
   jefe_id: e.jefe_id ?? null,
   sigue_de: null,
@@ -28,13 +32,13 @@ export const llegadoDeEvento = (e: EventoPa): Hilo => ({
   inicio: e.ts,
   duracion_s: null,
   puesto: null,
-  rama: null,
+  rama: e.rama ?? null,
   commits: 0,
   decision: null,
   decision_nada: null,
   resultado: null,
   archivado: null,
-  leer: false,
+  leer: e.leer ?? false,
   cache_ttl_s: null,
   cache_vence: null,
   cache_frio: null,

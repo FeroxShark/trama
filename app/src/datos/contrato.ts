@@ -109,7 +109,23 @@ export function sinMaquina(id: string): { maquina: string | undefined; id: strin
 }
 
 /** Una línea de `eventos.jsonl` de `pa` (`inicio`, `fin`, `parar`, …): llega al instante, la lista tarda. */
-export type EventoPa = { tipo: string; id: string; proyecto: string; ts: number; rc?: number; jefe_id?: string; jefe?: string | null };
+export type EventoPa = {
+  tipo: string;
+  id: string;
+  proyecto: string;
+  ts: number;
+  rc?: number;
+  jefe_id?: string;
+  jefe?: string | null;
+  tarea?: string;
+  titulo?: string;
+  modelo?: string;
+  effort?: string;
+  origen?: string;
+  rama?: string;
+  leer?: boolean;
+  jefe_maquina?: string;
+};
 
 export type RespuestaHilos = { version: number; hilos: Hilo[] };
 
