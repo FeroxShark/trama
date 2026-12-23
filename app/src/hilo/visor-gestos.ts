@@ -121,7 +121,8 @@ export function useMovimiento(refs: Refs, imagenes: RefObject<Map<string, HTMLIm
   const m = useRef({ tx: 0, dy: 0, tira: null as null | (() => void), foto: null as null | (() => void), baja: null as null | (() => void), gesto: false, velocidad: 0, previa: opciones.actual });
   const [resumen, setResumen] = useState<ResumenVista>({ usable: false, ajustada: true, cien: false, movible: false });
 
-  const actual = () => vistas.current.get(o.current.actual);
+  // Sólo con la foto puesta: una vista guardada de una que se soltó de la caché no sirve hasta que vuelve a llegar.
+  const actual = () => (o.current.medida(o.current.actual) ? vistas.current.get(o.current.actual) : undefined);
   const medidaDe = (clave: string, v: Vista) => medidaGirada(o.current.medida(clave)!, v.giro);
   const ajusteDe = (clave: string, v: Vista) => {
     const g = medidaDe(clave, v);

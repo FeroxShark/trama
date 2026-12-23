@@ -1,7 +1,7 @@
 // El marco del visor, uno solo para todo lo que se abre dentro de Trama (imagen, PDF, texto, markdown, audio y video): la barra con el
 // título y los botones siempre en el mismo lugar (lo poco usado, en «más»), el clic derecho, Esc, el foco de vuelta y la capa sobre la
 // app. Cambia sólo el contenido (`children`). El Atrás del celular lo pone quien lo abre (VerArchivo.tsx).
-import { useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Ellipsis, TriangleAlert, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -45,6 +45,10 @@ export function MarcoVisor({ tipo, nombre, ruta, icono, detalle, acciones, mas, 
   // Con el menú abierto, Esc es del menú.
   useFoco(caja, { alCerrar: menu ? () => setMenu(null) : alCerrar, devolver, enfocar: "raiz" });
   const botonMas = useRef<HTMLButtonElement>(null);
+  // Al cerrarse el menú el foco vuelve al visor: sin eso las flechas quedan sin quién las oiga.
+  useEffect(() => {
+    if (!menu && caja.current && document.activeElement === document.body) caja.current.focus({ preventScroll: true });
+  }, [menu]);
   const items: ItemMenu[] = (menu?.items ?? []).map((a) => ({
     clave: a.clave,
     texto: a.texto,
