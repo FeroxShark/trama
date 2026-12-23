@@ -130,6 +130,17 @@ const parada = () => {
   const a = document.activeElement;
   if (!a || a === document.body) return { cuerpo: true };
   const anillo = (el) => {
+    // Dos controles dibujan su anillo aparte: el divisor de paneles, una línea de acento (::after), y el punto de la curva, un círculo.
+    if (el.matches(".acople-divisor")) {
+      for (const x of el.getAnimations({ subtree: true })) x.finish();
+      const d = getComputedStyle(el, "::after");
+      return d.opacity === "1" && Math.min(parseFloat(d.width), parseFloat(d.height)) >= 2 && d.backgroundColor !== "rgba(0, 0, 0, 0)";
+    }
+    if (el.matches(".curva-punto")) {
+      const c = el.querySelector(".curva-foco");
+      const d = c && getComputedStyle(c);
+      return !!d && d.stroke !== "none" && d.stroke !== "rgba(0, 0, 0, 0)" && parseFloat(d.strokeWidth) >= 2;
+    }
     const s = getComputedStyle(el);
     return s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2;
   };
