@@ -62,6 +62,7 @@ import { esAngosto, esTactil, useAngosto, useAtras, useAtrasHoja, useJusto, useM
 import { useDeslizar } from "../deslizar";
 import { useMisionCerca } from "../mision-cerca";
 import { correrGuionPaneles } from "../paneles/guion";
+import { alPedirRegistro } from "../paneles/registro-pedido";
 import { Panel, PANELES, precargarAjustes, type CualPanel } from "../paneles/Panel";
 import { consumoALaVista, leeSlugsTablero } from "./consumo-logica";
 import { actividadGeneral, anotarActividad, CLAVE_ACTIVIDAD, useActividad, type EstadoActividad } from "../privado/actividad";
@@ -2749,6 +2750,13 @@ export function Barra() {
     alFrente();
     setPanel((p) => (p === cual ? null : cual));
   };
+  // «Ver en el Registro» (el pie del renglón del chat): siempre abre, nunca cierra.
+  const traerRegistro = useRef(() => {});
+  traerRegistro.current = () => {
+    alFrente();
+    setPanel("registro");
+  };
+  useEffect(() => alPedirRegistro(() => traerRegistro.current()), []);
   // En el celular quedan el Tablero, «Más» y Ajustes (y Privado cuando tiene algo para decir); lo demás va al menú de «Más».
   const enMas: [CualPanel, string][] = angosto
     ? [

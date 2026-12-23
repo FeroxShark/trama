@@ -10,6 +10,7 @@ import { fuente } from "../datos/fuente";
 import { locale, t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
+import { verEnRegistro } from "../paneles/registro-pedido";
 import { firmaRenglones, leerRenglones, resumen, sinMover, textoDe } from "./registro-renglon-logica";
 import type { Seguidor } from "./seguir";
 import { SostenerLectura } from "./VerTodo";
@@ -144,7 +145,13 @@ export const RegistroRenglon = memo(function RegistroRenglon({ grupo, abiertoDeE
               </li>
             ))}
           </ul>
-          <div className="reg-pie">{desde === hasta ? hasta : t("registroChat.entre", { desde, hasta })}</div>
+          <div className="reg-pie">
+            <span>{desde === hasta ? hasta : t("registroChat.entre", { desde, hasta })}</span>
+            {/* El del último cambio: con varios proyectos en el renglón, el más reciente. */}
+            <button type="button" className="reg-ver" onClick={() => verEnRegistro(grupo[grupo.length - 1].proyecto)}>
+              {t("registroChat.ver")}
+            </button>
+          </div>
         </div>
       ) : null}
     </div>

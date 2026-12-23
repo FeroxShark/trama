@@ -136,8 +136,35 @@
   padding: var(--esp-2) 0;
   border-top: 1px solid var(--borde-3);
 }
+.reg-ver {
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tinta-acento);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.reg-ver:hover {
+  text-decoration: underline;
+}
+.reg-ver:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .reg-ver {
+    min-height: 2.75rem;
+  }
+}
 .reg-pie {
-  padding: var(--esp-2-5) 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-1) var(--esp-3);
+  padding: var(--esp-1) 0;
   border-top: 1px solid var(--borde-3);
   color: var(--txt-4);
 }

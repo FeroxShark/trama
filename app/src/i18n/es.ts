@@ -126,6 +126,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "lider.phDormido": "Dormido: escribile y se retoma",
   "lider.nuevoSub": "Claude Code en la carpeta que elijas, sin pedir permisos",
   "lider.vacio": "Lo que le escribas es su primer mensaje.",
+  "registroChat.ver": "Ver en el Registro",
   "registroChat.aria": "Cambios integrados de los workers",
   "registroChat.cambio": "Cambió",
   "registroChat.cosas": "{n} cosas",

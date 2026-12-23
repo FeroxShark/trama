@@ -37,11 +37,14 @@ export function diaDeColumna(hoy: string, i: number, rango: Rango): Date {
   return new Date(a, m - 1, d - (rango - 1 - i));
 }
 
-/** Los que tuvieron algo esta semana (filas) y los que no (quietos, el más viejo primero). Los retirados quietos no se listan. */
-export function repartir(proyectos: readonly ProyectoRegistro[]) {
-  const filas = proyectos.filter((p) => p.total7 > 0);
+/**
+ * Los que tuvieron algo esta semana (filas) y los que no (quietos, el más viejo primero). Los retirados quietos no se listan.
+ * La `abierta` es fila aunque no tenga nada esta semana: se puede llegar a ella desde el chat.
+ */
+export function repartir(proyectos: readonly ProyectoRegistro[], abierta: string | null = null) {
+  const filas = proyectos.filter((p) => p.total7 > 0 || p.slug === abierta);
   const quietos = proyectos
-    .filter((p) => p.total7 === 0 && p.diasSinTocar !== null && p.estadoRegistry !== "retirado")
+    .filter((p) => p.total7 === 0 && p.slug !== abierta && p.diasSinTocar !== null && p.estadoRegistry !== "retirado")
     .sort((a, b) => (b.diasSinTocar ?? 0) - (a.diasSinTocar ?? 0));
   return { filas, quietos };
 }

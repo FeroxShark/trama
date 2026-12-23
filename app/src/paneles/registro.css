@@ -255,6 +255,9 @@
   padding: 0 var(--esp-3) var(--esp-2-5);
   animation: vista-entra var(--t-smooth) ease-out;
 }
+.rg-tipos[hidden] {
+  display: none;
+}
 .rg-tipos {
   display: flex;
   flex-wrap: wrap;

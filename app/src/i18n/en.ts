@@ -130,6 +130,7 @@ export const en = {
   "lider.phDormido": "Asleep: write to resume it",
   "lider.nuevoSub": "Claude Code in the folder you pick, without asking for permissions",
   "lider.vacio": "Whatever you write is its first message.",
+  "registroChat.ver": "See in Changelog",
   "registroChat.aria": "Changes merged from workers",
   "registroChat.cambio": "Changed",
   "registroChat.cosas": "{n} things",

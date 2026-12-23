@@ -2,7 +2,7 @@
 // Una fila por proyecto con el número de la semana y una columna por día, todas con la misma escala. Sólo existe con el panel abierto:
 // se suscribe al montarse y se suelta al cerrar.
 import { ChevronRight, Flame, LoaderCircle, Minus, TrendingUp, TriangleAlert } from "lucide-react";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import type { CambiosProyecto, EstadoProyecto, ProyectoRegistro, Registro as Datos } from "../../electron/registro-contrato";
 import { fuenteRegistro } from "../datos/registro";
 import { locale, t } from "../i18n";
@@ -14,6 +14,7 @@ import {
   alto, aLaVista, comparacion, diaDeColumna, diasDe, ordenEstable, parteUso, QUIETOS_A_LA_VISTA, RANGOS, renglones, repartir, reparto, tope,
   type Rango, type Renglon,
 } from "./registro-vista";
+import { alPedirRegistro, hallarPedido, pedidoAtendido, proyectoPedido } from "./registro-pedido";
 import "./registro.css";
 
 /** El chat que lanzó un cambio: su título (null: la barra no lo tiene, no se muestra nada) y abrirlo (devuelve por qué no, o null). */
@@ -74,6 +75,19 @@ export function Registro({ chats, inicial }: { chats: ChatsRegistro; inicial?: D
     };
   }, [intento]);
 
+  // «Ver en el Registro» desde un chat: ese proyecto, desplegado, a la vista y con el foco.
+  const pedido = useSyncExternalStore(alPedirRegistro, proyectoPedido, proyectoPedido);
+  const [ir, setIr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pedido || !datos) return;
+    const p = hallarPedido(datos.proyectos, pedido);
+    pedidoAtendido();
+    if (!p) return;
+    cambiar({ abierta: p.slug });
+    setIr(p.slug);
+  }, [pedido, datos, cambiar]);
+  const llegado = useCallback(() => setIr(null), []);
+
   const actualizando = !!datos?.actualizando;
   useEffect(() => (actualizando ? latir() : undefined), [actualizando]);
 
@@ -84,7 +98,7 @@ export function Registro({ chats, inicial }: { chats: ChatsRegistro; inicial?: D
   if (!datos) return error ? <ErrorCarga error={error} alReintentar={reintentar} /> : <Cargando />;
   if (!datos.proyectos.length && !datos.rotos.length) return <Vacio titulo={t("reg.vacioT")} texto={t("reg.vacioP")} />;
 
-  const { filas: conCambios, quietos } = repartir(datos.proyectos);
+  const { filas: conCambios, quietos } = repartir(datos.proyectos, abierta);
   const filas = ordenEstable(conCambios, orden.current, abierta);
   orden.current = filas.map((p) => p.slug);
   const { vistas, resto } = aLaVista(filas, todas, abierta);
@@ -132,7 +146,7 @@ export function Registro({ chats, inicial }: { chats: ChatsRegistro; inicial?: D
               <ul className="rg-filas">
                 {vistas.map((p) => (
                   <Fila key={p.slug} p={p} rango={rango} max={max} hoy={datos.hoy} generado={datos.generado} chats={chats}
-                    abierta={abierta === p.slug} alTocar={() => cambiar({ abierta: abierta === p.slug ? null : p.slug })} />
+                    abierta={abierta === p.slug} ir={ir === p.slug} alLlegar={llegado} alTocar={() => cambiar({ abierta: abierta === p.slug ? null : p.slug })} />
                 ))}
               </ul>
               {resto.length ? (
@@ -208,9 +222,9 @@ function Columnas({ p, rango, max, hoy }: { p: ProyectoRegistro; rango: Rango; m
   );
 }
 
-type PropsFila = { p: ProyectoRegistro; rango: Rango; max: number; hoy: string; generado: number; chats: ChatsRegistro; abierta: boolean; alTocar: () => void };
+type PropsFila = { p: ProyectoRegistro; rango: Rango; max: number; hoy: string; generado: number; chats: ChatsRegistro; abierta: boolean; ir: boolean; alLlegar: () => void; alTocar: () => void };
 
-function Fila({ p, rango, max, hoy, generado, chats, abierta, alTocar }: PropsFila) {
+function Fila({ p, rango, max, hoy, generado, chats, abierta, ir, alLlegar, alTocar }: PropsFila) {
   const id = useId();
   const boton = useRef<HTMLButtonElement>(null);
   const { icono: Icono, clave } = ESTADO[p.estado];
@@ -222,6 +236,16 @@ function Fila({ p, rango, max, hoy, generado, chats, abierta, alTocar }: PropsFi
     if (caja) caja.scrollTop += boton.current.getBoundingClientRect().top - antes.current;
     antes.current = null;
   }, [abierta]);
+  useEffect(() => {
+    if (!ir) return;
+    // Un cuadro después: el panel primero toma el foco al montarse.
+    const cuadro = requestAnimationFrame(() => {
+      boton.current?.scrollIntoView({ block: "start" });
+      boton.current?.focus({ preventScroll: true });
+      alLlegar();
+    });
+    return () => cancelAnimationFrame(cuadro);
+  }, [ir, alLlegar]);
   const aria = [p.nombre, t(clave), p.nuevo ? t("reg.nuevo") : "", t("reg.ariaSemana", { c: cambios(p.total7) }), t("reg.ariaMes", { c: cambios(p.total30) }), t("reg.ariaUso", { p: uso(p.uso7.parte) })]
     .filter(Boolean)
     .join(", ");
@@ -288,7 +312,7 @@ function Detalle({ id, p, generado, chats }: { id: string; p: ProyectoRegistro; 
   };
   return (
     <div className="rg-detalle" id={id}>
-      <ul className="rg-tipos" aria-label={t("reg.porTipo")}>
+      <ul className="rg-tipos" aria-label={t("reg.porTipo")} hidden={!tipos.length}>
         <li className="rg-tipos-t">{t("reg.estaSemanaDos")}</li>
         {tipos.map(({ tipo, n }) => (
           <li key={tipo} className="rg-tipo" data-tipo={tipo}>
