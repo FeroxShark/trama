@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.89
 
 - **A refreshed phone view with every feature:** questions, permissions and “Status” slide up in a sheet from the bottom, the chat header shows the whole title and model, and cards stand out better from the background. A message's buttons appear when you tap it, not while you scroll.
 - **On the phone you can swipe between the list, the chat and Mission:** the edge of the list and of Mission peek in at the sides of the chat.

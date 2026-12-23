@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.89
 
 - **El celular, renovado y con todas las funciones:** las preguntas, los permisos y «Cómo va» suben en una hoja desde abajo, la cabecera del chat muestra entero el título y el modelo, y las tarjetas se distinguen mejor del fondo. Los botones de un mensaje aparecen al tocarlo, no al desplazar.
 - **La lista, el chat y Misión se arrastran con el dedo en el celular:** el borde de la lista y el de Misión asoman a los costados del chat.
