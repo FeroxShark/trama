@@ -1,6 +1,7 @@
 // Las rayitas al borde izquierdo del chat: una por mensaje de la persona, para saltar de uno a otro. Se estiran bajo el mouse, con un
 // globo que dice cómo empieza el mensaje, y abajo van las flechas y el contador. Lo puro está en rayitas-logica.ts; los mensajes que el
-// chat no cargó salen de src/datos/marcas-chat.ts. Vive aparte de `ChatLider`: el texto que va llegando no la vuelve a dibujar.
+// chat no cargó salen de src/datos/marcas-chat.ts. Vive aparte de `ChatLider`: el texto que va llegando no la vuelve a dibujar, y se
+// arma recién con los mensajes ya pintados: abrir un chat no la espera (scripts/medir-abrir.mjs).
 import { ChevronDown, ChevronUp, Image } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { useAngosto } from "../angosto";
@@ -9,8 +10,9 @@ import { rayitasAntes } from "../datos/marcas-chat";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { cuando } from "../tiempo";
-import { ALCANCE, cercana, dibujadas, distribuir, iguales, marcasQueEntran, onda, ultimaArriba, unir, type Rayita } from "./rayitas-logica";
+import { ALCANCE, cercana, conPregunta, deItems, dibujadas, distribuir, iguales, marcasQueEntran, onda, ultimaArriba, unir, type Rayita } from "./rayitas-logica";
 import { AIRE_SALTO, soltarScroll } from "./scrollGuardado";
+import type { Item } from "./turnos";
 import "./rayitas.css";
 
 /** El margen que hace falta a la izquierda del texto para que no lo tapen (px). */
@@ -27,11 +29,13 @@ function recordar(sid: string, r: Rayita[]) {
   if (recordadas.size > MAX) recordadas.delete(recordadas.keys().next().value as string);
 }
 
-/** Arma las rayitas sólo cuando cambia algo de `de` (no con cada pedazo de texto) y devuelve las mismas si quedaron iguales. */
-export function useRayitas(armar: () => Rayita[], de: readonly unknown[]): Rayita[] {
+/** De dónde salen las de lo cargado. El objeto cambia sólo cuando cambia algo de esto, no con cada pedazo de texto. */
+export type DatosRayitas = { items: readonly Item[]; /** Dónde está cada pregunta abierta (`conPregunta`). */ lugares: readonly string[]; ocupado: boolean };
+
+/** Las de lo cargado: las mismas de antes si el cambio no las tocó. */
+function useRayitas({ items, lugares, ocupado }: DatosRayitas): Rayita[] {
   const antes = useRef<Rayita[]>([]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const r = useMemo(armar, de);
+  const r = useMemo(() => deItems(items, conPregunta(items, new Set(lugares), ocupado)), [items, lugares, ocupado]);
   return (antes.current = iguales(antes.current, r) ? antes.current : r);
 }
 
@@ -39,16 +43,36 @@ type Props = {
   sid: string;
   clave: string;
   zona: RefObject<HTMLDivElement | null>;
-  /** Las de lo cargado. */
-  rayitas: Rayita[];
+  datos: DatosRayitas;
   /** Desde qué mensaje está cargado (`null`: todavía no se leyó). */
   desde: number | null;
   /** Lleva el chat a ese mensaje, trayéndolo si hace falta. `false`: no se pudo o ya se pidió otro. */
   alIr: (r: Rayita) => Promise<boolean>;
 };
 
-export const Rayitas = memo(function Rayitas({ sid, clave, zona, rayitas, desde, alIr }: Props) {
+export const Rayitas = memo(function Rayitas(p: Props) {
+  const leido = p.desde !== null;
+  const [pintado, setPintado] = useState(false);
+  useEffect(() => {
+    if (!leido) return;
+    let ocio = 0;
+    // El primer cuadro puede ser el que pinta los mensajes: desde el segundo ya se ven.
+    let cuadro = requestAnimationFrame(() => {
+      cuadro = requestAnimationFrame(() => {
+        ocio = requestIdleCallback(() => setPintado(true), { timeout: 500 });
+      });
+    });
+    return () => {
+      cancelAnimationFrame(cuadro);
+      cancelIdleCallback(ocio);
+    };
+  }, [leido]);
+  return pintado ? <Tira {...p} /> : null;
+});
+
+function Tira({ sid, clave, zona, datos, desde, alIr }: Props) {
   useIdioma();
+  const rayitas = useRayitas(datos);
   const angosto = useAngosto();
   const [antes, setAntes] = useState<Rayita[] | null>(() => recordadas.get(sid) ?? null);
   const [lugar, setLugar] = useState<{ top: number; alto: number; panel: number } | null>(null);
@@ -58,23 +82,18 @@ export const Rayitas = memo(function Rayitas({ sid, clave, zona, rayitas, desde,
   const via = useRef<HTMLDivElement>(null);
   const globo = useRef<HTMLDivElement>(null);
 
-  // Lo que falta cargar se pregunta una vez, con el chat ya pintado.
+  // Lo que falta cargar se pregunta una vez. Hasta saberlo no se dibuja ninguna: aparecen todas juntas, ya en su lugar.
   const falta = desde !== null && desde > 0;
   useEffect(() => {
     if (!falta || desde === null) return;
     let sigue = true;
-    const id = requestIdleCallback(
-      () =>
-        void rayitasAntes(sid, desde).then((r) => {
-          if (!sigue) return;
-          if (r) recordar(sid, r);
-          setAntes((x) => r ?? x ?? []);
-        }),
-      { timeout: 1000 },
-    );
+    void rayitasAntes(sid, desde).then((r) => {
+      if (!sigue) return;
+      if (r) recordar(sid, r);
+      setAntes((x) => r ?? x ?? []);
+    });
     return () => {
       sigue = false;
-      cancelIdleCallback(id);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sid, falta]);
@@ -327,7 +346,7 @@ export const Rayitas = memo(function Rayitas({ sid, clave, zona, rayitas, desde,
       <span className="ray-dicho" role="status">{dicho}</span>
     </>
   );
-});
+}
 
 const Raya = memo(function Raya({ id, n, total, r, y, actual }: { id: string; n: number; total: number; r: Rayita; y: number; actual: boolean }) {
   const dice = [t("rayitas.salto", { n: n + 1, total, texto: r.texto || t("rayitas.sinTexto") }), r.pregunta ? t("rayitas.pregunta") : "", r.fotos ? t(r.fotos === 1 ? "rayitas.foto1" : "rayitas.fotoN", { n: r.fotos }) : ""];

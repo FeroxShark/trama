@@ -148,8 +148,8 @@ import { separarAdjuntos } from "../../electron/adjunto";
 import { useAsentado, useEntradas } from "../movimiento";
 import { Tooltip } from "../ui/apoyo.tsx";
 import { traerHasta } from "../datos/marcas-chat";
-import { Rayitas, useRayitas } from "./Rayitas";
-import { conPregunta, deItems, type Rayita } from "./rayitas-logica";
+import { Rayitas } from "./Rayitas";
+import type { Rayita } from "./rayitas-logica";
 
 /** Lo que tarda (como mucho) la caja de un líder nuevo en bajar antes de abrirlo. */
 const BAJAR_MS = 260;
@@ -896,9 +896,10 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     return posiciones;
   }, [items, tableroChat, preguntas, tandas]);
   // Las rayitas para saltar entre mensajes (Rayitas.tsx). El texto que va llegando (`vivo.parcial`) no las rearma.
-  const rayitas = useRayitas(
-    () => (conCabecera && sid ? deItems(items, conPregunta(items, new Set(preguntas.flatMap((p) => posicionesPreguntas.get(p.clave) ?? [])), ocupado)) : []),
-    [conCabecera, sid, pag, vivo.tanda, vivo.base, volver, items.length, ocupado, preguntas],
+  const datosRayitas = useMemo(
+    () => ({ items, lugares: preguntas.flatMap((p) => posicionesPreguntas.get(p.clave) ?? []), ocupado }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pag, vivo.tanda, vivo.base, volver, items.length, ocupado, preguntas],
   );
   const pagVista = useRef(pag);
   pagVista.current = pag;
@@ -1892,7 +1893,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         </div>
       </div>
 
-      {conCabecera && sid ? <Rayitas key={sid} sid={sid} clave={clave} zona={zona} rayitas={rayitas} desde={pag ? pag.desde : null} alIr={irAMensaje} /> : null}
+      {conCabecera && sid ? <Rayitas key={sid} sid={sid} clave={clave} zona={zona} datos={datosRayitas} desde={pag ? pag.desde : null} alIr={irAMensaje} /> : null}
       <motion.div
         className="caja-zona"
         data-preguntas={preguntas.length > 0 || undefined}
