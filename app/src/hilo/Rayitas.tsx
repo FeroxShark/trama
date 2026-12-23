@@ -13,7 +13,7 @@ import { cuando } from "../tiempo";
 import { ALCANCE, cercana, conPregunta, deItems, dibujadas, distribuir, iguales, marcasQueEntran, onda, ultimaArriba, unir, type Rayita } from "./rayitas-logica";
 import { AIRE_SALTO, soltarScroll } from "./scrollGuardado";
 import type { Item } from "./turnos";
-import "./rayitas.css";
+import "./tira-rayitas.css";
 
 /** El margen que hace falta a la izquierda del texto para que no lo tapen (px). */
 const LUGAR = 66;
