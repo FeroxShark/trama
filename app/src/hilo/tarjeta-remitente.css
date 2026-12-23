@@ -1,0 +1,52 @@
+/* El mensaje de otro líder (`TarjetaRemitente.tsx`): la tarjeta de los avisos (`.sis-aviso`, index.css) con su texto adentro. */
+.sis-rem {
+  width: min(100%, 36rem);
+  min-width: 0;
+}
+.sis-rem-de {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sis-rem-cola {
+  flex: none;
+  font-style: italic;
+}
+.sis-rem-abrir {
+  margin-left: auto;
+}
+.sis-rem-t,
+.sis-rem-corte {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--letra-4);
+}
+/* Plegado: cuatro renglones del texto crudo, con puntos suspensivos. */
+.sis-rem-corte {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: pre-line;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+.sis-rem-mas {
+  align-self: flex-start;
+  min-height: var(--alto-boton);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--acento);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.sis-rem-mas:focus-visible {
+  outline: 2px solid var(--txt-3);
+  outline-offset: 2px;
+}
+/* En el celular, sin transparencia aunque haya fondo elegido (`--capa-card` de fondo-celular.css). */
+@media (max-width: 35rem) {
+  .sis-aviso.sis-rem {
+    width: 100%;
+    background: var(--sup-1);
+  }
+}

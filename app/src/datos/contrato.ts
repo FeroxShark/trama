@@ -4,6 +4,7 @@
 export const VERSION = 1;
 
 export type { AvisoWorker } from "../../electron/avisos-worker.ts";
+import type { Remitente } from "../../electron/mensaje-lider.ts";
 import type { Ausencia } from "../../electron/ausencia.ts";
 import type { PerdidaCache } from "../../electron/cache-perdida.ts";
 import type { RevisionEstado } from "../../electron/revision-plan-texto.ts";
@@ -543,6 +544,8 @@ export type Mensaje = {
    * por su texto (`esAvisoTrama`, src/hilo/sistema-logica.ts). Va como fila de sistema, no como pedido del usuario.
    */
   aviso?: true;
+  /** Lo mandó otro agente por el MCP de Trama (electron/mensaje-lider.ts); `texto` es sólo su cuerpo. Nunca es de la persona. */
+  remitente?: Remitente;
   /** Sólo un líder de Claude: este pedido no encontró la caché y releyó el chat, con el porqué (electron/cache-perdida.ts). */
   cachePerdida?: PerdidaCache;
   /** La conversación siguió desde acá con un modelo de otro motor (otro transcript): una raya "Siguió con <modelo> · <hora>". `modelo`: el nuevo. */

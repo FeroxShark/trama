@@ -41,6 +41,7 @@ import { hora } from "./Hace";
 import { Boton } from "../ui/componentes";
 import { Pastilla, Tooltip, type Tono } from "../ui/apoyo";
 import { nombreModelo } from "./opciones";
+import { TarjetaRemitente } from "./TarjetaRemitente";
 import { irANota } from "./nota-compactar";
 import type { AvisoTexto } from "../../electron/avisos-worker.ts";
 import type { ClaseTarjeta, EstadoFilaAviso, Linea, Sistema as S, Tarjeta } from "./sistema-logica";
@@ -71,7 +72,7 @@ const ESTADO: Record<string, ClaveSola> = {
   cancelled: "sistema.tareaParada",
 };
 
-type LineaChica = Exclude<Linea, { clase: "compacto" | "viene" | "destrabo" | "cambio" | "aviso" }>;
+type LineaChica = Exclude<Linea, { clase: "compacto" | "viene" | "destrabo" | "cambio" | "aviso" | "remitente" }>;
 
 function textoLinea(s: LineaChica): { texto: string; grave: boolean; Icono: LucideIcon } {
   switch (s.clase) {
@@ -376,10 +377,13 @@ type Props = {
   /** «Seguir con otro modelo» (#1791): lo ofrece la línea del último límite de uso, mientras el líder no trabaja. */
   alSeguir?: () => void;
   integrar?: IntegrarAviso;
+  /** Abre el chat de quien mandó un mensaje. */
+  alAbrirLider?: (id: string) => void;
 };
 
 /** Cada pasada de `turnos()` arma objetos nuevos: lo de un mismo mensaje no cambia (el crudo, sin serializar: pesa). */
-const igual = ({ s: a, nombre: na, alAbrirHilo: ha, alSeguir: sa, integrar: ia }: Props, { s: b, nombre: nb, alAbrirHilo: hb, alSeguir: sb, integrar: ib }: Props) =>
+const igual = ({ s: a, nombre: na, alAbrirHilo: ha, alSeguir: sa, integrar: ia, alAbrirLider: la }: Props, { s: b, nombre: nb, alAbrirHilo: hb, alSeguir: sb, integrar: ib, alAbrirLider: lb }: Props) =>
+  la === lb &&
   na === nb &&
   ha === hb &&
   !sa === !sb &&
@@ -390,7 +394,7 @@ const igual = ({ s: a, nombre: na, alAbrirHilo: ha, alSeguir: sa, integrar: ia }
     : a.tipo === "linea" && b.tipo === "linea" && JSON.stringify(a) === JSON.stringify(b)));
 
 /** Una línea o una tarjeta de sistema. */
-export const Sistema = memo(function Sistema({ s, nombre, alAbrirHilo, alSeguir, integrar }: Props) {
+export const Sistema = memo(function Sistema({ s, nombre, alAbrirHilo, alSeguir, integrar, alAbrirLider }: Props) {
   useIdioma();
   if (s.tipo === "tarjeta") return <Tarjeta_ s={s} />;
   if (s.clase === "compacto") {
@@ -407,6 +411,7 @@ export const Sistema = memo(function Sistema({ s, nombre, alAbrirHilo, alSeguir,
     return <Divisor Icono={LifeBuoy} texto={t(s.agotado ? "hz.destraboTope" : "hz.destrabo", { que: s.que })} crudo={null} />;
   if (s.clase === "viene")
     return <Divisor Icono={Repeat} texto={nombre ? t("relevo.viene", { n: nombre }) : t("relevo.vieneSin")} crudo={s.texto} />;
+  if (s.clase === "remitente") return <TarjetaRemitente remitente={s.remitente} texto={s.texto} enCola={s.enCola} alAbrir={alAbrirLider} />;
   if (s.clase === "aviso") return <Aviso a={s.aviso} alAbrirHilo={alAbrirHilo} integrar={integrar} />;
   const { texto, grave, Icono } = textoLinea(s);
   // El límite dice la hora en palabras de la app; el texto de `claude`, al pasar el mouse.
