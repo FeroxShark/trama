@@ -48,7 +48,7 @@ en Windows (su cliente puede abrir «Welcome to Ollama»): del servidor sólo se
 | `app/src/barra/` | `docs/reglas/barra.md` |
 | `app/src/hilo/`, `app/electron/cola.ts`, `app/electron/titulo-estable.ts`, `app/electron/actividad-lider.ts`, `app/electron/carpeta-auto.ts`, `app/electron/reemplazos.ts` | `docs/reglas/lideres.md` |
 | `app/tests/`, `app/scripts/test.mjs` | `docs/reglas/tests.md` |
-| `app/electron/cli/`, `motor/bin/`, `motor/hooks/`, `app/electron/turno.ts` | `docs/reglas/procesos.md`, `docs/reglas/reparto.md`, `docs/reglas/internet-workers.md` |
+| `app/electron/cli/`, `motor/bin/`, `motor/hooks/`, `app/electron/turno.ts`, `app/electron/wayland.ts`, `app/electron/binario.ts`, `app/electron/contexto-jsonl.ts`, `app/electron/conv-cache.ts`, `app/electron/transcripts.ts` | `docs/reglas/procesos.md`, `docs/reglas/reparto.md`, `docs/reglas/internet-workers.md` |
 | `app/src/paneles/LimpiarTablero.tsx`, `app/src/datos/tablero-*.ts`, `app/src/hilo/tablero-dejado.ts` | `docs/reglas/tablero.md` |
 | `app/electron/proyectos-borrar.ts`, `app/src/paneles/AjustesLimpieza.tsx` | `docs/reglas/proyectos.md` |
 | `app/electron/descubrir.ts`, `app/electron/plugins-claude.ts`, `app/electron/usos-historial.ts` | `docs/reglas/conectores.md` |
@@ -68,6 +68,4 @@ en Windows (su cliente puede abrir «Welcome to Ollama»): del servidor sólo se
 
 ## Trampas conocidas
 
-- **Wayland en la laptop (2026-11-15):** `ozone-platform-hint=auto` cae en X11 (XWayland, ventana borrosa con escala 1.25) si al proceso le falta `WAYLAND_DISPLAY` y tiene `DISPLAY`. Lo relanza el actualizador o el motor con un entorno sin sesión gráfica. Por eso `app/electron/wayland.ts` exporta el socket `wayland-N` y fuerza `ozone-platform=wayland` (test `wayland-sesion.test.ts`); el lanzador de `scripts/instalar.sh` hace lo mismo. Si tocás uno, tocá el otro.
-- **Sesión de agy (2026-12-10):** agy guarda el token de Google en el llavero y, si el llavero tarda 5 s o está bloqueado, usa una hora el archivo `~/.gemini/antigravity-cli/antigravity-oauth-token`; con el login sólo en el llavero, en esa hora pide iniciar sesión de nuevo. `fijarAlmacenAgy` (`app/electron/binario.ts`) pone `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1` si el archivo existe (motor y CLI, no en Windows): la sesión sale siempre del archivo. Test `almacen-agy.test.ts`.
-- **Memoria del motor (2026-12-23):** un transcript leído entero se retiene como un solo texto del tamaño del archivo (seis grandes eran 300 MB o más). Todo lo que recuerde transcripts lleva tope por peso y se suelta si nadie lo pide (`contexto-jsonl.ts`, `conv-cache.ts`); test `memoria-motor.test.ts`. Medir: desde `app/`, con `dist-electron` compilado, `node scripts/dev/medir-memoria.mjs` (motor aislado con datos inventados).
+Wayland, sesión de agy y memoria del motor (transcripts retenidos): `docs/reglas/procesos.md`, al final. Leelas antes de tocar `wayland.ts`, `binario.ts` o algo que recuerde transcripts.
