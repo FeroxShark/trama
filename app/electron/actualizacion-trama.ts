@@ -15,8 +15,9 @@
 // aunque el disco ya tenga otra.
 //
 // Lo largo (bajar y compilar) va antes, de fondo: apenas se sabe de una versión nueva, `preparar-trama.ts` la deja compilada en una carpeta
-// aparte. Actualizar entonces sólo pone el checkout en el tag, cambia la app por la preparada y reinicia (`pasosAplicar`). Si no hay nada
-// preparado para ese tag exacto, quedó a medias o no sirve, van los tres pasos de arriba. Las dos maneras arman la versión nueva entera
+// aparte. Actualizar entonces mira que la etiqueta siga en ese commit (`pasoTraerTag`; sin red, sigue), pone el checkout en el tag, cambia la
+// app por la preparada y reinicia (`pasosAplicar`). Si no hay nada preparado para ese tag exacto, quedó a medias o no sirve, van los tres
+// pasos de arriba. Las dos maneras arman la versión nueva entera
 // fuera de la instalada, así que una falla o un corte deja andando la de antes; el checkout vuelve a donde estaba (`vuelta`).
 //
 // El instalador reinicia `trama-motor.service`: los líderes con turno en curso se cortan (quedan `dormido` y vuelven con
@@ -105,8 +106,17 @@ export function pasosActualizar(tag: string, checkout: string, registro?: string
 }
 
 /**
+ * Trae sólo esa etiqueta, pisando la de acá si en GitHub la movieron (`--force`: `git fetch --tags` la rechaza y deja la vieja). Va antes de
+ * aplicar lo preparado, con un tope corto: sin red se aplica igual, con lo que ya se sabía.
+ */
+export function pasoTraerTag(tag: string, checkout: string): Paso {
+  const [{ cmd, cwd }] = pasosActualizar(tag, checkout);
+  return { cmd, cwd, args: ["fetch", "--force", "--no-tags", "origin", `refs/tags/${tag}:refs/tags/${tag}`], timeoutMs: 15_000 };
+}
+
+/**
  * Los pasos de Actualizar con la versión ya preparada en `dir`: el checkout al tag (de ahí salen `pa`, los hooks y las skills) y el
- * instalador, que cambia la app por la preparada. Sin `fetch`: el tag ya está, y se comprobó que es el mismo commit.
+ * instalador, que cambia la app por la preparada. Sin `fetch`: el que llama ya trajo la etiqueta (`pasoTraerTag`) y comprobó que es el mismo commit.
  */
 export function pasosAplicar(tag: string, checkout: string, dir: string, registro?: string): Paso[] {
   if (!path.isAbsolute(dir) || dir.includes("\0")) throw new Error("carpeta inválida");
@@ -716,12 +726,21 @@ export function crearActualizacionTrama(deps: Deps = {}) {
       const version = versionDeTag(tag);
       // El estado que se va armando mientras instala: el pid y el paso (git baja primero; el log del instalador marca los demás).
       let pidAct: number | undefined;
-      const lista = (await prep?.lista(tag, checkout)) ?? null;
+      let lista = (await prep?.lista(tag, checkout)) ?? null;
       let pasoAct: { paso: PasoAct; desde: number } = { paso: lista ? "motor" : "bajando", desde: Date.now() };
       let ultimaAct = Date.now();
       let vuelta: string | undefined;
       const instalando = () => poner({ fase: "instalando", version, ...(pidAct ? { pid: pidAct } : {}), ...(vuelta ? { vuelta } : {}), ...pasoAct, ultima: ultimaAct, registro });
       await instalando();
+      // La etiqueta pudo cambiar de commit desde que se preparó: entonces lo preparado es de otra cosa y va el camino de siempre.
+      if (lista) {
+        await correr(pasoTraerTag(tag, checkout));
+        lista = (await prep?.lista(tag, checkout)) ?? null;
+        if (!lista) {
+          pasoAct = { paso: "bajando", desde: Date.now() };
+          await instalando();
+        }
+      }
       // Lo que estaba a medias no sirve y competiría por la CPU con la compilación de verdad.
       if (!lista) await prep?.cortar();
       // Actualizar seguro: la versión que corre queda guardada antes de pisarla (si algo sale mal, no frena la actualización).
