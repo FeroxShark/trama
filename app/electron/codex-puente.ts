@@ -29,7 +29,7 @@ import { argsCodex, partirCodex, sandboxDe, Traductor } from "./codex-stream.ts"
 import { cortesDeEntorno, sinCortadas } from "./cortes.ts";
 import { deDueno, dueno } from "./dueno.ts";
 import { ESTADO } from "./estado.ts";
-import { empiezaConSobre, renglonHablado } from "./mensaje-lider.ts";
+import { colaDeHablado, empiezaConSobre, renglonHablado } from "./mensaje-lider.ts";
 import { avancesVivoGuardado, notaCompactarGuardado, orquestacionGuardada } from "./modelos-config.ts";
 import { cargarTextosNota, consumirNotaParaDevolver, idiomaDeEstado, textosNotaCargados } from "./nota-compactar-main.ts";
 import { hijoEnGrupo, matarArbol, matarArbolAlSalir } from "./procesos.ts";
@@ -219,7 +219,7 @@ function hablado(): string {
     }
   }
   let todo = partes.join("\n\n");
-  if (todo.length > TOPE_REPETIR) todo = "…" + todo.slice(-TOPE_REPETIR);
+  todo = colaDeHablado(todo, TOPE_REPETIR);
   return todo;
 }
 

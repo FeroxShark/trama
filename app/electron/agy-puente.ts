@@ -33,7 +33,7 @@ import { avancesVivoGuardado, destrabarModelo, modeloAgy, notaCompactarGuardado,
 import { carpetaHooksNota } from "./cierre-cupo-texto.ts";
 import { cargarTextosNota, consumirNotaParaDevolver, idiomaDeEstado, textosNotaCargados } from "./nota-compactar-main.ts";
 import { ESTADO } from "./estado.ts";
-import { empiezaConSobre, renglonHablado } from "./mensaje-lider.ts";
+import { colaDeHablado, empiezaConSobre, renglonHablado } from "./mensaje-lider.ts";
 import { recordatorioLiderPostCompact } from "./terminal-agentes.ts";
 import { hijoEnGrupo, matarArbol, matarArbolAlSalir } from "./procesos.ts";
 import { textoT } from "./errores.ts";
@@ -232,7 +232,7 @@ function hablado(): string {
     }
   }
   let todo = partes.join("\n\n");
-  if (todo.length > TOPE_REPETIR) todo = "…" + todo.slice(-TOPE_REPETIR);
+  todo = colaDeHablado(todo, TOPE_REPETIR);
   return todo;
 }
 

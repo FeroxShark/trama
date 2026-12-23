@@ -38,7 +38,7 @@ import { leerClavesSync, type NombreClave } from "./claves.ts";
 import { cortesDeEntorno, sinCortadas } from "./cortes.ts";
 import { deDueno, dueno } from "./dueno.ts";
 import { ESTADO } from "./estado.ts";
-import { empiezaConSobre, renglonHablado } from "./mensaje-lider.ts";
+import { colaDeHablado, empiezaConSobre, renglonHablado } from "./mensaje-lider.ts";
 import { SESIONES } from "./sesiones.ts";
 
 type Obj = Record<string, any>;
@@ -187,7 +187,7 @@ function hablado(): string {
     }
   }
   let todo = partes.join("\n\n");
-  if (todo.length > TOPE_REPETIR) todo = "…" + todo.slice(-TOPE_REPETIR);
+  todo = colaDeHablado(todo, TOPE_REPETIR);
   return todo;
 }
 

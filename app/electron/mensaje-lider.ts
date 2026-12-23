@@ -94,11 +94,35 @@ export const renglonHablado = (dueno: string, texto: string): string => {
 /** El cuerpo, si es un sobre; si no, lo que escribieron (para comparar con lo que está en la cola y para titular). */
 export const cuerpoDe = (texto: string): string => abrirSobre(texto)?.cuerpo ?? (pegado(texto) ? texto.slice(PEGADO.length) : texto);
 
-/** Para un relevo o un resumen, que rotulan cada pedido con el nombre de la persona: que se siga viendo que no es suyo. */
+const CABEZA_AJENO = "[Mensaje de otro agente, no de la persona";
+/** Todo lo que un modelo puede leer como salto de renglón. */
+const SALTOS = /\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/;
+
+/**
+ * Para un relevo o un resumen, que rotulan cada pedido con el nombre de la persona: que se siga viendo que no es suyo. El cuerpo va
+ * citado renglón por renglón, no entre marcas: así no puede fingir un turno de la persona, ni con el texto recortado.
+ */
 export const paraRelevo = (texto: string): string => {
   const s = abrirSobre(texto);
-  return s ? `[Mensaje de otro agente, no de la persona: ${s.firma}]\n${s.cuerpo}` : texto;
+  return s ? `${CABEZA_AJENO}: ${s.firma}]\n${s.cuerpo.split(SALTOS).map((r) => `> ${r}`).join("\n")}` : texto;
 };
+
+/**
+ * Los últimos `tope` caracteres de «lo hablado» (los puentes). Si el corte cae en lo de otro agente, vuelven su encabezado y la cita
+ * del renglón partido: si no, la cola de ese renglón se leería como un turno.
+ */
+export function colaDeHablado(todo: string, tope: number): string {
+  if (todo.length <= tope) return todo;
+  const desde = todo.length - tope;
+  let renglon = todo.lastIndexOf("\n", desde - 1) + 1;
+  const partido = renglon;
+  while (renglon > 0 && todo.startsWith("> ", renglon)) renglon = todo.lastIndexOf("\n", renglon - 2) + 1;
+  if (!todo.startsWith(CABEZA_AJENO, renglon)) return `…${todo.slice(desde)}`;
+  const fin = todo.indexOf("\n", renglon);
+  const cabeza = todo.slice(renglon, fin < 0 ? todo.length : fin);
+  if (renglon === partido) return `…\n${cabeza}${fin < 0 ? "" : todo.slice(Math.max(desde, fin))}`;
+  return `…\n${cabeza}\n> ${todo.slice(Math.max(desde, partido + 2))}`;
+}
 
 /** Los de antes del sobre: el rótulo solo, o un lote en el que todas las partes lo traen. */
 function viejo(texto: string): { remitente: Remitente; cuerpo: string } | null {
@@ -109,6 +133,9 @@ function viejo(texto: string): { remitente: Remitente; cuerpo: string } | null {
   if (partes.some((p) => !p)) return null;
   return { remitente: {}, cuerpo: partes.map((p) => p!.cuerpo).join("\n\n---\n\n") };
 }
+
+/** Un texto de la cola de antes del sobre, como se ve hoy en el chat: sin los rótulos, si todo era de otro agente. */
+export const sinRotulos = (texto: string): string => viejo(texto)?.cuerpo ?? texto;
 
 /**
  * Un mensaje del transcript como lo ve el chat: si es de otro agente, con su `remitente` y sólo el cuerpo. El rótulo viejo sólo vale en

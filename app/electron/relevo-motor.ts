@@ -3,7 +3,7 @@
 // "relevo" —lo hablado hasta acá, sólo texto— y la vista junta los transcripts con una raya en cada cambio. Puro (sin
 // archivos): lo prueba `tests/relevo-motor.test.ts`; lider.ts lee los transcripts y lanza el proceso.
 import { deDueno, dueno } from "./dueno.ts";
-import { paraRelevo } from "./mensaje-lider.ts";
+import { abrirSobre, paraRelevo } from "./mensaje-lider.ts";
 import { convNueva, type Cambio, type Corte, type Crudo, type Det, type EstadoConv } from "./lider-arma.ts";
 
 /** Los motores que no se mezclan en una misma sesión (`familiaDeModelo`, modelos-config.ts). */
@@ -42,6 +42,10 @@ function quitarAvisoTrama(texto: string): string {
   return texto;
 }
 
+const sinNotaDirecto = (t: string): string => t.replace(PREFIJO_DIRECTO, "").trim();
+/** ¿Lo mandó otro agente? En el relevo no lleva el nombre de la persona. */
+const deOtroAgente = (texto: string): boolean => abrirSobre(sinNotaDirecto(quitarAvisoTrama(texto).trim())) !== null;
+
 /**
  * Limpia un mensaje de usuario de ruido interno de puentes:
  * - Devuelve `null` si es únicamente `/compact` o el prompt interno `nota-compactar` (no es un pedido de la persona).
@@ -52,7 +56,7 @@ export function limpiarTextoUsuario(texto: string): string | null {
   let t = quitarAvisoTrama(texto).trim();
   if (!t) return "";
   if (SOLO_COMPACT.test(t) || PROMPT_NOTA_COMPACTAR.test(t)) return null;
-  t = t.replace(PREFIJO_DIRECTO, "").trim();
+  t = sinNotaDirecto(t);
   if (!t || SOLO_COMPACT.test(t) || PROMPT_NOTA_COMPACTAR.test(t)) return null;
   return paraRelevo(t).replace(IMAGEN_TEMP_AGY, "[imagen]").trim();
 }
@@ -233,13 +237,13 @@ function hablado(m: Crudo): boolean {
 }
 
 /** Lo que dijo un mensaje en limpio: el texto (recortado), las imágenes, herramientas y planes/preguntas destacados. */
-type Dicho = { rol: "user" | "assistant"; modelo: string | null; texto: string; herr: string[]; especiales: string[] };
+type Dicho = { rol: "user" | "assistant"; modelo: string | null; texto: string; herr: string[]; especiales: string[]; ajeno?: boolean };
 
 function dichoDe(m: Crudo, topeMensaje = TOPE_MENSAJE): Dicho {
   const imgs = (m.imagenes ?? []).map(() => "[imagen]").join(" ");
   let texto = m.rol === "user" ? (limpiarTextoUsuario(m.texto) ?? "") : m.texto.trim();
   if (texto.length > topeMensaje) texto = `${texto.slice(0, topeMensaje)}… [mensaje recortado]`;
-  if (m.rol === "user") return { rol: "user", modelo: null, texto: [texto, imgs].filter(Boolean).join(" "), herr: [], especiales: [] };
+  if (m.rol === "user") return { rol: "user", modelo: null, texto: [texto, imgs].filter(Boolean).join(" "), herr: [], especiales: [], ajeno: deOtroAgente(m.texto) };
   const herr: string[] = [];
   const especiales: string[] = [];
   const total = Math.max(m.herramientas.length, m.det.length);
@@ -296,7 +300,7 @@ function bloquesDe(hablados: Crudo[], quien: string, topeMensaje: number): { t: 
       continue;
     }
     cerrar();
-    if (d.texto) bloques.push({ t: `${quien}: ${d.texto}`, n: 1 });
+    if (d.texto) bloques.push({ t: d.ajeno ? d.texto : `${quien}: ${d.texto}`, n: 1 });
   }
   cerrar();
   return bloques;

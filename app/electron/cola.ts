@@ -19,7 +19,7 @@
 // Sin imports (salvo tipos): lo de afuera (estado del líder, traer, mandar, disco, avisar) se inyecta. La usa
 // el main (electron/nucleo.ts) y, con fixtures, el renderer; la prueba tests/cola.test.ts.
 
-import { limpiarRemitente, sacarRotulo, type Remitente } from "./mensaje-lider.ts";
+import { limpiarRemitente, sacarRotulo, sinRotulos, type Remitente } from "./mensaje-lider.ts";
 
 export type Encolado = {
   id: number;
@@ -636,7 +636,9 @@ export function crearCola(d: Deps) {
           for (const e of Array.isArray(x?.lote) ? x.lote.filter(esEncolado) : []) lote.push(await conImagenes(sid, conOrigen(e)));
           if (!lote.length) continue;
           contar(lote);
-          const texto = typeof x.texto === "string" ? x.texto : juntar(lote).texto;
+          const guardado = typeof x.texto === "string" ? x.texto : juntar(lote).texto;
+          // El de otro agente guardado por una versión anterior trae el rótulo, y el chat lo muestra sin él.
+          const texto = lote.every((e) => e.remitente) ? sinRotulos(guardado) : guardado;
           const total = typeof x.total === "number" ? x.total : null;
           const hay = d.verificar ? await d.verificar(sid, texto, total).catch(() => null) : false;
           if (hay) {
