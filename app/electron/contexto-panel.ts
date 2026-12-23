@@ -9,17 +9,16 @@ import { inventario, rutasClaude } from "./conectores-claude.ts";
 import { capturarBase } from "./contexto-base.ts";
 import { skillsDeSesion, vistaPrevia, type VistaPrevia } from "./contexto-previa.ts";
 import { sidDeWorker, topeDeWorker, transcriptDe as transcriptPorSid, TRANSCRIPTS } from "./consumo.ts";
-import { conTope, cwdDe, desdeClaude, desdePrefacio, desdeTranscript, medirConRespaldo, memoriaDeSesion, pedidosDe, sinDesglose, ultimaCompactacion, usosDe, type Desglose, type Medicion } from "./contexto-desglose.ts";
+import { conTope, desdeClaude, desdePrefacio, desdeTranscript, medirConRespaldo, memoriaDeSesion, resumirLineas, sinDesglose, type Desglose, type Medicion, type Resumen } from "./contexto-desglose.ts";
 import { partesDePrefacio, type Parte } from "./contexto-local.ts";
 import { destinoLocal } from "./locales.js";
 import { ventanaDeMotor } from "./ventana-motor.ts";
 import { ventanaCodex } from "./cli/codex-modelos.ts";
 import { resolverPa } from "./binario.ts";
-import { leerTranscript, type Transcript } from "./contexto-jsonl.ts";
-import { leerSesion } from "./contexto-sesion.ts";
+import { leerResumen, type TranscriptResumido } from "./contexto-jsonl.ts";
 import { errorT } from "./errores.ts";
 import { log } from "./log.ts";
-import { sinLado, ventanaSub, type GastoSubagentes } from "./subagentes-gasto.ts";
+import { ventanaSub, type GastoSubagentes } from "./subagentes-gasto.ts";
 import { carpetaDeSubagentes, crearGastos } from "./subagentes-gasto-disco.ts";
 import type { Subagentes } from "./subagentes.ts";
 import { aplicarApagadosLideres, claseDeLider, contextoVivo, transcriptDe as transcriptDeLider } from "./lider.ts";
@@ -49,13 +48,13 @@ const TOPE = 40;
 const ultimoPrefacio = new Map<string, { llave: string; en: number; partes: Parte[] }>();
 const VIGENCIA_PREFACIO_MS = 5 * 60_000;
 
-const firmaDe = (ruta: string, tr: Transcript, apagados: Apagados) => `${ruta}|${tr.tam}|${tr.mtime}|${JSON.stringify(apagados)}`;
+const firmaDe = (ruta: string, tr: TranscriptResumido, apagados: Apagados) => `${ruta}|${tr.tam}|${tr.mtime}|${JSON.stringify(apagados)}`;
 
 /**
  * El desglose de un líder que no es Claude (agy, Codex, dsh, OpenCode o un modelo local): el prefacio parte por parte y el resto, mensajes.
  * Lo usado sale del último pedido de su transcript (los puentes lo escriben con `usage`); sin pedidos todavía, sólo se sabe el prefacio.
  */
-async function desgloseDeOtroMotor(sid: string, l: { clase: string; modelo: string; cwd: string | undefined; local: boolean }, ls: string[], fresco: boolean): Promise<Desglose> {
+async function desgloseDeOtroMotor(sid: string, l: { clase: string; modelo: string; cwd: string | undefined; local: boolean }, r: Resumen, fresco: boolean): Promise<Desglose> {
   const local = l.local || l.clase === "ollama";
   const motor = local ? "local" : (l.clase as "gemini" | "dsh" | "opencode" | "codex");
   const home = os.homedir();
@@ -71,10 +70,9 @@ async function desgloseDeOtroMotor(sid: string, l: { clase: string; modelo: stri
     ultimoPrefacio.set(sid, { llave, en: Date.now(), partes });
     if (ultimoPrefacio.size > TOPE) ultimoPrefacio.delete(ultimoPrefacio.keys().next().value as string);
   }
-  const pedidos = pedidosDe(ls);
-  const compactada = ultimaCompactacion(ls);
+  const { ultimo, compactada } = r;
   // Compactó y no hubo otro pedido: el último `usage` es de la conversación que ya no está (sin `postTokens` no se sabe; nunca el número viejo).
-  const usado = compactada?.pendiente ? compactada.tokens : pedidos.length ? pedidos[pedidos.length - 1].total : null;
+  const usado = compactada?.pendiente ? compactada.tokens : (ultimo?.total ?? null);
   return desdePrefacio({ tipo: "lider", id: sid, motor, modelo: l.modelo, partes, usado, ventana: ctx ?? (l.modelo.startsWith("codex:") ? ventanaCodex(l.modelo) : ventanaDeMotor(l.modelo)) });
 }
 
@@ -153,22 +151,22 @@ async function calcularDesglose(o: Record<string, unknown>, clave: string, fresc
     const l = await claseDeLider(sid);
     const motor = l ? (l.local ? "local" : l.clase) : "claude";
     const t = await transcriptDeLider(sid, l?.cwd).catch(() => null);
-    const tr = await leerTranscript(t).catch(() => null);
-    const ls = tr?.lineas ?? [];
+    const tr = await leerResumen(t).catch(() => null);
+    const r = tr?.resumen ?? resumirLineas([]);
     const firma = tr && t ? firmaDe(t, tr, apagados) : null;
     const previo = guardado(clave, firma, fresco);
     if (previo) return previo;
     // Un líder que no es Claude (agy, Codex, dsh, OpenCode, local, Ollama): no tiene `/context`; se mide lo que Trama le manda al arrancar.
-    if (l && (l.clase !== "claude" || l.local)) return recordar(clave, firma, await desgloseDeOtroMotor(sid, l, ls, fresco));
-    const vivo = l && !l.local ? await medirConRespaldo(ultimaMedicion, sid, () => contextoVivo(sid), Date.now, ultimaCompactacion(ls)?.en ?? null) : null;
+    if (l && (l.clase !== "claude" || l.local)) return recordar(clave, firma, await desgloseDeOtroMotor(sid, l, r, fresco));
+    const vivo = l && !l.local ? await medirConRespaldo(ultimaMedicion, sid, () => contextoVivo(sid), Date.now, r.compactada?.en ?? null) : null;
     if (vivo?.viejo) log.escribir("info", "contexto", `el líder ${sid} no contestó get_context_usage: queda la medición de ${new Date(vivo.en).toISOString()}`);
     // Lo que no es medición nueva no se guarda con la firma: el próximo refresco le vuelve a preguntar aunque el transcript no haya cambiado.
-    if (vivo) return recordar(clave, vivo.viejo ? null : firma, desdeClaude(vivo.resp, { id: sid, usos: usosDe(ls), info: leerSesion(ls), medidoEn: vivo.en, desactualizado: vivo.viejo }));
-    if (!ls.length) return sinDesglose({ tipo: "lider", id: sid, motor, modelo: l?.modelo, motivo: "sin-transcript" });
-    const cwd = cwdDe(ls) ?? l?.cwd ?? os.homedir();
+    if (vivo) return recordar(clave, vivo.viejo ? null : firma, desdeClaude(vivo.resp, { id: sid, usos: r.usos, info: r.info, medidoEn: vivo.en, desactualizado: vivo.viejo }));
+    if (!r.lineas) return sinDesglose({ tipo: "lider", id: sid, motor, modelo: l?.modelo, motivo: "sin-transcript" });
+    const cwd = r.cwd ?? l?.cwd ?? os.homedir();
     const memoria = await memoriaDeSesion({ cwd, claudeDir, excludes: apagados.memoria });
     const skills = l?.local ? [] : await skillsDeSesion(cwd, apagados);
-    return recordar(clave, firma, desdeTranscript(ls, { tipo: "lider", id: sid, motor, memoria, skills, excludes: apagados.memoria }));
+    return recordar(clave, firma, desdeTranscript(r, { tipo: "lider", id: sid, motor, memoria, skills, excludes: apagados.memoria }));
   }
   if (o.subagente && typeof o.subagente === "object") {
     const q = o.subagente as Record<string, unknown>;
@@ -179,10 +177,10 @@ async function calcularDesglose(o: Record<string, unknown>, clave: string, fresc
     const l = await claseDeLider(sid);
     const t = await transcriptDeLider(sid, l?.cwd).catch(() => null);
     // Un subagente es de Claude Code aunque el líder haya cambiado de motor: su transcript manda.
-    const ls = t ? ((await leerTranscript(path.join(carpetaDeSubagentes(t), `agent-${id}.jsonl`)).catch(() => null))?.lineas ?? []) : [];
-    if (!ls.length) return sinDesglose({ tipo: "subagente", id, motor: "claude", motivo: "sin-transcript" });
+    const r = t ? (await leerResumen(path.join(carpetaDeSubagentes(t), `agent-${id}.jsonl`), { lado: true }).catch(() => null))?.resumen : undefined;
+    if (!r?.lineas) return sinDesglose({ tipo: "subagente", id, motor: "claude", motivo: "sin-transcript" });
     // Sólo lectura: lo que cargó es lo que dice su transcript (el prompt, las herramientas, las instrucciones que le llegaron); nada se inventa de archivos ni se apaga desde acá.
-    const d = desdeTranscript(sinLado(ls), { tipo: "subagente", id, motor: "claude", memoria: [], skills: [], excludes: apagados.memoria });
+    const d = desdeTranscript(r, { tipo: "subagente", id, motor: "claude", memoria: [], skills: [], excludes: apagados.memoria });
     return d.ventana === null || d.ventanaEstimada ? { ...d, ventana: ventanaSub(d.modelo), ventanaEstimada: true } : d;
   }
   if (typeof o.worker === "string") {
@@ -190,19 +188,19 @@ async function calcularDesglose(o: Record<string, unknown>, clave: string, fresc
     if (!ID_WORKER.test(id)) throw errorT("main.apagadoRaro", { v: id.slice(0, 80) });
     const sid = await sidDeWorker(PA_STATE, id);
     const t = sid ? await rutaDeWorker(sid) : null;
-    const tr = await leerTranscript(t).catch(() => null);
+    const tr = await leerResumen(t).catch(() => null);
     if (sid && t && !tr) rutaWorker.delete(sid);
-    const ls = tr?.lineas ?? [];
+    const r = tr?.resumen;
     const firma = tr && t ? firmaDe(t, tr, apagados) : null;
     const previo = guardado(clave, firma, fresco);
     if (previo) return previo;
     // Sin transcript de Claude: un worker de otro motor (agy, dsh, OpenCode) o uno que todavía no arrancó.
-    if (!ls.length) return sinDesglose({ tipo: "worker", id, motor: sid ? "claude" : "otro", motivo: sid ? "sin-transcript" : "motor-sin-desglose" });
-    const cwd = cwdDe(ls) ?? os.homedir();
+    if (!r?.lineas) return sinDesglose({ tipo: "worker", id, motor: sid ? "claude" : "otro", motivo: sid ? "sin-transcript" : "motor-sin-desglose" });
+    const cwd = r.cwd ?? os.homedir();
     // `pa` le saca al worker el CLAUDE.md del home (`claudeMdExcludes` de su --settings), además de lo que apagó Trama.
     const memoria = await memoriaDeSesion({ cwd, claudeDir, excludes: [path.join(os.homedir(), "CLAUDE.md"), ...apagados.memoria] });
     const skills = await skillsDeSesion(cwd, apagados);
-    return recordar(clave, firma, desdeTranscript(ls, { tipo: "worker", id, motor: "claude", memoria, skills, excludes: [path.join(os.homedir(), "CLAUDE.md"), ...apagados.memoria] }));
+    return recordar(clave, firma, desdeTranscript(r, { tipo: "worker", id, motor: "claude", memoria, skills, excludes: [path.join(os.homedir(), "CLAUDE.md"), ...apagados.memoria] }));
   }
   throw errorT("main.apagadoRaro", { v: "?" });
 }

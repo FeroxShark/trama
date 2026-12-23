@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, openSync, closeSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { AlmacenMemoria, codificarVector, decodificarVector, type DocumentoEntrada, type FragmentoEntrada } from "./memoria-almacen.ts";
+import { AlmacenMemoria, codificarVector, crearIndices, decodificarVector, type DocumentoEntrada, type FragmentoEntrada } from "./memoria-almacen.ts";
 import type { ConfigMemoria } from "./memoria-config.ts";
 import { fsReal, recolectar, type Fs, type Fuente, type Plan, type Previo } from "./memoria-fuentes.ts";
 import type { ResultadoEmbed } from "./memoria-embed.ts";
@@ -118,6 +118,11 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
 
   let almacen: AlmacenMemoria | null = null;
   let lector: DatabaseSync | null = null;
+  /** La creación de los índices que faltan (una vez por servicio; si falla, se sigue sin ellos). */
+  let indices: Promise<void> | null = null;
+  /** `detener` no espera a un índice a medio crear: SQLite lo termina o lo descarta entero. */
+  let soltar = () => {};
+  let alDetener = new Promise<void>((ok) => (soltar = ok));
   /** Fuentes que hay que re-embeber desde cero (cambió el modelo al abrir la base). */
   let forzar = new Set<Fuente>();
   let iniciado = false;
@@ -164,7 +169,10 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
       .prepare("SELECT clave, ruta, mtime_ms, tamano, sha256 FROM documentos WHERE fuente = ?")
       .all(fuente) as { clave: string; ruta: string; mtime_ms: number; tamano: number; sha256: string }[];
     for (const d of docs) out.set(d.clave, { ...d, fragmentos: [] });
-    const frags = l.prepare("SELECT doc_clave, frag_sha256 FROM fragmentos ORDER BY doc_clave, orden").all() as { doc_clave: string; frag_sha256: string }[];
+    // Sólo los de esa fuente: traer los de toda la base eran cientos de MB por pasada. El índice `fragmentos_orden` los da sin abrir la tabla.
+    const frags = l
+      .prepare("SELECT f.doc_clave AS doc_clave, f.frag_sha256 AS frag_sha256 FROM documentos d JOIN fragmentos f ON f.doc_clave = d.clave WHERE d.fuente = ? ORDER BY d.clave, f.orden")
+      .all(fuente) as { doc_clave: string; frag_sha256: string }[];
     for (const f of frags) out.get(f.doc_clave)?.fragmentos.push(f.frag_sha256);
     return out;
   }
@@ -172,7 +180,8 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
   /** Claves de documentos de la fuente que tienen al menos un fragmento sin vector. */
   function documentosSinVectores(l: DatabaseSync, fuente: Fuente): string[] {
     const filas = l
-      .prepare("SELECT DISTINCT d.clave AS clave FROM documentos d JOIN fragmentos f ON f.doc_clave = d.clave WHERE d.fuente = ? AND f.embedding IS NULL")
+      // `CROSS JOIN` fija el orden: primero los fragmentos sin vector (índice parcial `fragmentos_sin_vector`), que son pocos o ninguno.
+      .prepare("SELECT DISTINCT d.clave AS clave FROM fragmentos f CROSS JOIN documentos d ON d.clave = f.doc_clave WHERE f.embedding IS NULL AND d.fuente = ?")
       .all(fuente) as { clave: string }[];
     return filas.map((f) => f.clave);
   }
@@ -216,6 +225,9 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
   async function pasar(fuente: Fuente, proyecto?: string): Promise<void> {
     if (await juegoActivo()) throw new Pausa("juego");
     const { almacen: almc, lector: l } = abrirBase();
+    // Antes de escribir nada: mientras se crea un índice la base no admite otra escritura.
+    await Promise.race([(indices ??= crearIndices(rutaDb).catch((e) => escribir("aviso", "memoria índices", e instanceof Error ? e.message : String(e)))), alDetener]);
+    if (detenido) throw new Pausa("detenido");
     let cfgF = cfgDeFuente(cfg, fuente, apagado);
     let reales = previosDe(l, fuente);
     let disco = fs;
@@ -382,6 +394,7 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
       if (!cfg.activada || iniciado) return;
       iniciado = true;
       detenido = false;
+      alDetener = new Promise<void>((ok) => (soltar = ok));
       const vigiadas: [string, Fuente][] = [
         [cfg.hilosDir, "hilo"],
         [cfg.memoriaDir, "memoria"],
@@ -407,6 +420,7 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
     async detener() {
       iniciado = false;
       detenido = true;
+      soltar();
       for (const c of timers) c();
       timers.length = 0;
       for (const v of vigias.splice(0)) v.cerrar();

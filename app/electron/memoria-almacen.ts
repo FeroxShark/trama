@@ -2,6 +2,7 @@
 // `unicode61 remove_diacritics 2` (así «diseño» encuentra «diseno») y vectores de 512 dims en float16 normalizados (1 KB por
 // fragmento). Lo puro del índice vive acá; la fusión híbrida está en memoria-hibrida.ts. No se cablea al motor todavía.
 import { DatabaseSync } from "node:sqlite";
+import { Worker } from "node:worker_threads";
 
 export const ESQUEMA_VERSION = 1;
 export const DIMS_DEFECTO = 512;
@@ -162,6 +163,40 @@ CREATE TRIGGER IF NOT EXISTS doc_au_titulo AFTER UPDATE OF titulo ON documentos 
   UPDATE fragmentos_fts SET titulo = new.titulo WHERE rowid IN (SELECT id FROM fragmentos WHERE doc_clave = new.clave);
 END;
 `;
+
+/**
+ * Los índices que no van en el esquema: en una base grande crearlos tarda, y `abrir` es síncrono. `fragmentos_orden` cubre la lectura de
+ * los hashes por documento; `fragmentos_sin_vector` (parcial) la búsqueda de lo que falta embeber.
+ */
+const INDICES: Record<string, string> = {
+  fragmentos_orden: "CREATE INDEX IF NOT EXISTS fragmentos_orden ON fragmentos(doc_clave, orden, frag_sha256)",
+  fragmentos_sin_vector: "CREATE INDEX IF NOT EXISTS fragmentos_sin_vector ON fragmentos(doc_clave) WHERE embedding IS NULL",
+};
+
+/**
+ * Crea en otro hilo los índices que falten (la base ya tiene que existir): el motor no se traba. Cada `CREATE INDEX` es una transacción, así
+ * que un corte lo deja sin hacer y no toca los datos; los lectores siguen andando (WAL). No escribir en la base hasta que resuelva.
+ */
+export async function crearIndices(ruta: string): Promise<void> {
+  const db = new DatabaseSync(ruta, { readOnly: true });
+  const hay = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all() as { name: string }[]).map((f) => f.name));
+  db.close();
+  const faltan = Object.keys(INDICES).filter((n) => !hay.has(n));
+  if (!faltan.length) return;
+  const codigo = `
+    const { workerData } = require("node:worker_threads");
+    const { DatabaseSync } = require("node:sqlite");
+    const db = new DatabaseSync(workerData.ruta);
+    db.exec("PRAGMA busy_timeout = 30000");
+    for (const sql of workerData.sql) db.exec(sql);
+    db.close();
+  `;
+  await new Promise<void>((ok, mal) => {
+    const w = new Worker(codigo, { eval: true, workerData: { ruta, sql: faltan.map((n) => INDICES[n]) } });
+    w.once("error", mal);
+    w.once("exit", (c) => (c === 0 ? ok() : mal(new Error(`crear índices: el hilo salió con ${c}`))));
+  });
+}
 
 export class AlmacenMemoria {
   /** true si al abrir cambió el modelo o las dimensiones: los vectores viejos se borraron y hay que re-embeber. */
