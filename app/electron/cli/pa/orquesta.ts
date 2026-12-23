@@ -409,7 +409,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
         advisor: l.advisor,
         autocompactPedido: l.autocompactPedido,
       }),
-      pedido: { tarea: l.tarea, modelo: l.modelo, effort: l.esfuerzo, cuenta: l.cuenta },
+      pedido: { tarea: l.tarea, modelo: l.modelo, effort: l.esfuerzo, cuenta: l.cuenta, titulo: l.titulo },
       repartoTipo: l.repartoTipoRelanzable,
       repartoFallo: l.repartoFallo,
       fallbackResto: l.fbResto,
@@ -452,7 +452,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       jefe: remoto.jefe,
       jefeId: remoto.jefeId,
       jefeMaquina: remoto.jefeMaquina,
-      pedido: { tarea: l.tarea, modelo: l.modelo, effort: l.esfuerzo, cuenta: l.cuenta },
+      pedido: { tarea: l.tarea, modelo: l.modelo, effort: l.esfuerzo, cuenta: l.cuenta, titulo: l.titulo },
     });
   }
   // reparto no eligió (falló): queda anotado junto a la corrida y el resultado lo muestra; el default no es una elección de reparto
