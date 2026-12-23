@@ -24,7 +24,7 @@ import { Hojas } from "../hilo/Posta";
 import { Tierno, useTiernos } from "../hilo/Tierno";
 import { motion } from "motion/react";
 import { RESORTE } from "../movimiento";
-import { EtiquetaMaquina, IconoMaquina } from "./Maquina";
+import { EtiquetaMaquina, IconoMaquina, useVariasMaquinas } from "./Maquina";
 import { nombreMaquina, useMaquinas } from "../maquinas";
 import { MarcaModelo } from "../ui/MarcaModelo";
 
@@ -77,6 +77,7 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
   useIdioma();
   const t = tipoDe(h, estado);
   const remoto = useRemoto(h);
+  const varias = useVariasMaquinas();
   const corre = estado === "trabajando" && !h.en_cola;
   // Sin noticias de su máquina se muestra lo guardado, sin animarlo como si corriera.
   const enVivo = corre && (remoto?.abre ?? true);
@@ -150,7 +151,8 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
           {/* La máquina va acá y no con el título: con la frase tierna, `.l1` baja lo que sigue a una línea recortada. */}
           {remoto ? <IconoMaquina maquina={remoto.id} /> : null}
           {/* Sin poder mandarle nada, el lugar del modelo (queda en el tooltip) es del aviso: el título no se aplasta. */}
-          {remoto && !remoto.manda ? null : <ChipMod modelo={h.modelo} effort={h.effort} />}
+          {/* Un chat sin líder es de una línea: con más de una máquina, ese mismo lugar dice dónde corre (el modelo queda en el tooltip). */}
+          {remoto && !remoto.manda ? null : varias && !remoto && !h.jefe_id ? <EtiquetaMaquina maquina={h.maquina} /> : <ChipMod modelo={h.modelo} effort={h.effort} />}
           {cache && t && !corre && !at ? <Reloj pintor={cache} className="cache" /> : null}
           {at ? (
             <span className="chip-at" data-at={at} data-tip={at === "fallo" ? textoEstado(h, estado) : tr("fila.chipDecision")}>
