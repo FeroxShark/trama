@@ -16,7 +16,7 @@ import {
   type Rango, type Renglon,
 } from "./registro-vista";
 import { alPedirRegistro, hallarPedido, pedidoAtendido, proyectoPedido } from "./registro-pedido";
-import "./registro.css";
+import "./registro-pantalla.css";
 
 /** El chat que lanzó un cambio: su título (null: la barra no lo tiene, no se muestra nada) y abrirlo (devuelve por qué no, o null). */
 export type ChatsRegistro = { titulo(id: string): string | null; abrir(id: string): Promise<string | null> };
