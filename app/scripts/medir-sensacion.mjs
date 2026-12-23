@@ -1,0 +1,523 @@
+#!/usr/bin/env node
+// Lo que se SIENTE al usar Trama, del gesto a la pantalla, con un solo comando y una tabla en JSON para comparar antes y después.
+// Levanta un motor de verdad (dist-electron/motor.js) y la ventana de verdad (offscreen, cliente de ese motor), los dos aislados: HOME, estado,
+// socket y perfil en un tmp, con datos inventados del tamaño real (579 corridas de `pa`, 3 vivas, 91 chats, uno de 150 mensajes de la persona
+// con muchas herramientas y ~40 MB de transcript). El `claude` es el falso. Los gestos van por CDP y el reloj es el de la página: desde el
+// `timeStamp` del evento hasta que el cuadro que muestra el resultado ya se pintó.
+//   npm run build && node scripts/medir-sensacion.mjs [--salida <tabla.json>] [--perfil <carpeta>] [--solo a,b] [--dejar]
+//   --perfil   además deja un .cpuprofile de la página y otro del motor por acción (con eso los tiempos salen inflados: no comparar con una corrida normal)
+//   --solo     sólo esas partes: abrir, chats, teclas, mandar, rueda, paneles, buscar, cpu (abrir va siempre: es quien levanta la ventana)
+//   --dejar    deja todo corriendo y dice los puertos, para mirar a mano (Ctrl+C lo baja)
+// Tiempos en ms, `mediana` y `peor` de REP repeticiones. Los cuadros de la rueda y el dibujo offscreen salen por CPU, igual que la app instalada (sin GPU).
+import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { ELECTRON, lanzarElectron } from "./electron-aislado.mjs";
+
+const APP = path.resolve(import.meta.dirname, "..");
+const arg = (n, d) => (process.argv.includes(n) ? process.argv[process.argv.indexOf(n) + 1] : d);
+const SALIDA = arg("--salida", "");
+const PERFIL = arg("--perfil", "");
+const DEJAR = process.argv.includes("--dejar");
+const SOLO = arg("--solo", "").split(",").filter(Boolean);
+const va = (parte) => !SOLO.length || SOLO.includes(parte);
+const REP = 5;
+const N_HILOS = 579;
+const N_CHATS = 91;
+const SEG_CPU = 8;
+if (!existsSync(path.join(APP, "dist", "index.html")) || !existsSync(path.join(APP, "dist-electron", "motor.js"))) {
+  console.error("falta el build (npm run build)");
+  process.exit(2);
+}
+if (PERFIL) mkdirSync(PERFIL, { recursive: true });
+
+const tmp = mkdtempSync(path.join(os.tmpdir(), "sens-"));
+const home = path.join(tmp, "home");
+const estado = path.join(tmp, "estado");
+const paState = path.join(tmp, "pa");
+const run = path.join(tmp, "run");
+const claude = path.join(home, ".claude");
+const tableroDir = path.join(tmp, "tablero");
+for (const d of [estado, paState, run, tableroDir, path.join(home, ".config", "trama"), path.join(tmp, "build")]) mkdirSync(d, { recursive: true });
+chmodSync(run, 0o700);
+const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ------------------------------------------------------------------------------------------------ datos inventados
+const palabras = "el motor lee el transcript por partes y guarda sólo lo que hace falta para mostrar la conversación de cada chat abierto sin volver a leer".split(" ");
+let semilla = 7;
+const azar = (n) => (semilla = (semilla * 48271) % 2147483647) % n;
+const texto = (bytes) => {
+  let s = "";
+  while (s.length < bytes) s += palabras[azar(palabras.length)] + (azar(12) ? " " : ".\n");
+  return s;
+};
+const ahora = Math.floor(Date.now() / 1000);
+const PROYS = Array.from({ length: 12 }, (_, i) => ({ name: `proy${i}`, path: path.join(home, "Proyectos", `proy${i}`), desc: `Proyecto ${i}` }));
+for (const p of PROYS) {
+  mkdirSync(p.path, { recursive: true });
+  const g = (...a) => spawnSync("git", ["-c", "user.name=x", "-c", "user.email=x@x", ...a], { cwd: p.path, env: { PATH: process.env.PATH, HOME: home }, windowsHide: true });
+  g("init", "-q", "-b", "main");
+  g("commit", "-q", "--allow-empty", "-m", "base");
+}
+writeFileSync(path.join(tmp, "registry.json"), JSON.stringify({ projects: PROYS }));
+
+const carpetaDe = (cwd) => path.join(claude, "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
+/** Un transcript como los de Claude Code: por vuelta un pedido, `herr` herramientas con su resultado y una respuesta. Lo último es `fin`. */
+function transcript(sid, cwd, { vueltas, herr, bytesHerr, fin }) {
+  mkdirSync(carpetaDe(cwd), { recursive: true });
+  const f = path.join(carpetaDe(cwd), `${sid}.jsonl`);
+  const base = { sessionId: sid, cwd, version: "2.0.0", isSidechain: false, userType: "external" };
+  let padre = null;
+  let t = Date.now() - 3600_000 - vueltas * 60_000;
+  let trozo = "";
+  const linea = (o) => {
+    const uuid = randomUUID();
+    trozo += JSON.stringify({ ...base, ...o, uuid, parentUuid: padre, timestamp: new Date((t += 900)).toISOString() }) + "\n";
+    padre = uuid;
+    if (trozo.length > 4e6) (appendFileSync(f, trozo), (trozo = ""));
+  };
+  const usage = { input_tokens: 4, cache_creation_input_tokens: 900, cache_read_input_tokens: 80_000, output_tokens: 700, cache_creation: { ephemeral_1h_input_tokens: 900 } };
+  const asistente = (content) => linea({ type: "assistant", message: { id: `msg_${randomUUID()}`, model: "claude-opus-5-6", role: "assistant", content: [content], usage } });
+  for (let v = 0; v < vueltas; v++) {
+    linea({ type: "user", message: { role: "user", content: `pedido ${v + 1}: ${texto(220)}` } });
+    for (let h = 0; h < herr; h++) {
+      const id = `toolu_${randomUUID().replaceAll("-", "")}`;
+      const cual = h % 3;
+      asistente(cual === 0 ? { type: "tool_use", id, name: "Bash", input: { command: `grep -n algo src/archivo-${h}.ts`, description: texto(50) } } : cual === 1 ? { type: "tool_use", id, name: "Read", input: { file_path: `${cwd}/src/archivo-${h}.ts` } } : { type: "tool_use", id, name: "Edit", input: { file_path: `${cwd}/src/archivo-${h}.ts`, old_string: texto(300), new_string: texto(400) } });
+      const salida = texto(bytesHerr / 2 + azar(bytesHerr));
+      linea({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: salida }] }, toolUseResult: { stdout: salida } });
+      if (h % 4 === 3) asistente({ type: "text", text: texto(180) });
+    }
+    asistente({ type: "text", text: v === vueltas - 1 ? `${texto(300)}\n\n${fin}` : `## Parte ${v + 1}\n\n${texto(500)}\n\n- **uno**: ${texto(60)}\n- dos: \`src/archivo.ts\`\n\n\`\`\`ts\nexport const parte${v} = (x: number) => x + ${v};\n\`\`\`\n\n${texto(300)}` });
+  }
+  appendFileSync(f, trozo);
+}
+/** Los que se abren: por cada repetición, un corto y un largo nunca vistos. El resto hace bulto. */
+const chats = Array.from({ length: N_CHATS }, (_, i) => {
+  const tipo = i < REP ? "corto" : i < REP * 2 ? "largo" : "bulto";
+  const sid = randomUUID();
+  return { sid, tipo, i, fin: `FIN-${tipo}-${i}`, cwd: PROYS[i % PROYS.length].path };
+});
+for (const c of chats) transcript(c.sid, c.cwd, { fin: c.fin, ...{ corto: { vueltas: 8, herr: 3, bytesHerr: 3000 }, largo: { vueltas: 150, herr: 12, bytesHerr: 9000 }, bulto: { vueltas: 10 + azar(20), herr: 4, bytesHerr: 6000 } }[c.tipo] });
+writeFileSync(
+  path.join(estado, "lideres.json"),
+  JSON.stringify({ version: 1, lideres: chats.map((c) => ({ sid: c.sid, nombre: `chat ${c.tipo} ${c.i} ${texto(20).replaceAll("\n", " ")}`, modelo: "claude-opus-5-6", effort: "high", creado: ahora - 86400 * 2, ultimo: ahora - 60 - c.i * 60, cache_ttl_s: 3600, modo: "bypassPermissions", cwd: c.cwd })) }),
+);
+
+const dos = (n) => String(n).padStart(2, "0");
+const sello = (d) => `${d.getFullYear()}${dos(d.getMonth() + 1)}${dos(d.getDate())}-${dos(d.getHours())}${dos(d.getMinutes())}${dos(d.getSeconds())}`;
+const integradas = ["fecha\tid\tc\tc\tc\tc\tc\tc\tc\taccion"];
+const vivos = [];
+for (let i = 0; i < N_HILOS; i++) {
+  const p = PROYS[i % PROYS.length];
+  const d = path.join(paState, p.name);
+  mkdirSync(d, { recursive: true });
+  const inicio = ahora - 300 - i * 950;
+  const id = `${sello(new Date(inicio * 1000))}-${10000 + i}`;
+  const sid = randomUUID();
+  transcript(sid, path.join(tmp, "arboles", `a${i % 6}`), { vueltas: 2, herr: 6, bytesHerr: i < 40 ? 20_000 : 3000, fin: "listo" });
+  const vivo = i < 3;
+  const tarea = `Objetivo: ${texto(1200).replaceAll("\n", " ")}`;
+  const deQuien = i % 4 === 3 ? "" : `jefe=chat-${i % N_CHATS}\njefe_id=${chats[i % N_CHATS].sid}\n`;
+  writeFileSync(path.join(d, `${id}.hilo`), `tarea=${tarea}\ntitulo=Tarea ${i} ${texto(24).replaceAll("\n", " ")}\nmodelo=claude-sonnet-5-6\neffort=high\ninicio=${inicio}\n${deQuien}`);
+  writeFileSync(path.join(d, `${id}.sid`), `${sid}\n`);
+  if (vivo) {
+    // Un proceso de verdad que dura lo que la medición: `pa` mira que el pid exista.
+    vivos.push({ d, id, p, sid, tarea, inicio, deQuien, i });
+    continue;
+  }
+  if (i % 15 !== 14) writeFileSync(path.join(d, `${id}.json`), JSON.stringify({ type: "result", session_id: sid, duration_ms: 60_000, result: `RESULTADO: ${texto(1500)}\nDECISION: nada\nSIGUE: nada` }));
+  writeFileSync(path.join(d, `${id}.listo`), "rc=0\n");
+  if (i > 60 && i % 2) integradas.push(`x\t${id}\t\t\t\t\t\t\t\tintegrada`);
+}
+writeFileSync(path.join(paState, "integradas.tsv"), integradas.join("\n") + "\n");
+const items = Array.from({ length: 1200 }, (_, i) => {
+  const col = i < 850 ? "hecho" : ["ideas", "ideas", "bandeja", "sigue", "en-curso", "espera-dueno", "espera-externo"][i % 7];
+  const cuando = new Date(Date.now() - ((i * 37) % 30) * 86400_000).toISOString().replace(/\.\d+Z/, "-03:00");
+  return JSON.stringify({ id: i + 1, columna: col, proyecto: `proy${i % 12}`, titulo: `Pendiente ${i + 1} ${texto(40).replaceAll("\n", " ")}`, detalle: texto(400), prueba: "", origen: "jefe", clave: "", head: null, creado: cuando, tocado: cuando, cerrado: col === "hecho" ? cuando : null, hasta: null });
+});
+writeFileSync(path.join(tableroDir, "items.jsonl"), items.join("\n") + "\n");
+const tableroCmd = path.join(tmp, "tablero.sh");
+writeFileSync(tableroCmd, `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec "${ELECTRON}" "${path.join(APP, "dist-electron", "cli", "tablero.js")}" "$@"\n`, { mode: 0o755 });
+writeFileSync(path.join(estado, "preferencias.json"), JSON.stringify({ version: 1, effort: {}, idioma: "es", letra: 14, fuente: "geist", bienvenida: true, novedades: JSON.parse(readFileSync(path.join(APP, "package.json"), "utf8")).version, consumo: true, autoIntegrar: false, limpieza: { auto: false } }));
+writeFileSync(path.join(tmp, "sin-juego"), `#!/bin/sh\necho '{"estado":"no"}'\n`, { mode: 0o755 });
+
+const env = {
+  PATH: (process.env.PATH ?? "").split(":").filter((d) => !d.startsWith(os.homedir())).join(":"),
+  LANG: process.env.LANG ?? "C.UTF-8",
+  HOME: home,
+  XDG_RUNTIME_DIR: run,
+  HILOS_STATE: estado,
+  HILOS_LOCAL: path.join(run, "trama"),
+  HILOS_FIXTURES: "0",
+  HILOS_SESIONES: path.join(tmp, "sesiones"),
+  CLAUDE_CONFIG_DIR: claude,
+  PA_STATE: paState,
+  PA_PROJ: path.join(claude, "projects"),
+  PROYECTOS_REGISTRY: path.join(tmp, "registry.json"),
+  TABLERO_DIR: tableroDir,
+  TABLERO_VISTA: path.join(tableroDir, "vista.json"),
+  HILOS_TABLERO: tableroCmd,
+  HILOS_CLAUDE: path.join(APP, "scripts", "claude-falso.mjs"),
+  HILOS_NPM: path.join(APP, "scripts", "npm-falso.sh"),
+  HILOS_AGY: "/nonexistent/agy",
+  HILOS_TAILSCALE: "/bin/false",
+  HILOS_VRAM: "/bin/false",
+  TRAMA_TOPE_JUEGO: path.join(tmp, "sin-juego"),
+  TRAMA_FALSO_TOKEN_MS: "25",
+  HILOS_BUILD: path.join(tmp, "build"),
+};
+const paCmd = path.join(tmp, "pa.sh");
+writeFileSync(paCmd, `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec "${ELECTRON}" "${path.join(APP, "dist-electron", "cli", "pa.js")}" "$@"\n`, { mode: 0o755 });
+env.HILOS_PA = paCmd;
+spawnSync(tableroCmd, ["archivar"], { env, windowsHide: true });
+
+// ------------------------------------------------------------------------------------------------ procesos
+const bajar = [];
+process.on("exit", () => {
+  for (const p of bajar) try { p.kill("SIGKILL"); } catch {}
+  if (!DEJAR) rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+for (const s of ["SIGINT", "SIGTERM"]) process.on(s, () => process.exit(1));
+
+const { spawn } = await import("node:child_process");
+for (const v of vivos) {
+  // Como un worker vivo: el proceso existe y su transcript crece cada tanto.
+  const f = path.join(carpetaDe(path.join(tmp, "arboles", `a${v.i % 6}`)), `${v.sid}.jsonl`);
+  const cod = `const fs=require("fs");let n=0;setInterval(()=>{const id="toolu_v"+${v.i}+"_"+n++;const t=new Date().toISOString();const b={sessionId:"${v.sid}",isSidechain:false,timestamp:t};fs.appendFileSync(${JSON.stringify(f)},JSON.stringify({...b,type:"assistant",uuid:id+"a",message:{id,model:"claude-sonnet-5-6",role:"assistant",content:[{type:"tool_use",id,name:"Bash",input:{command:"npm test"}}],usage:{input_tokens:3,output_tokens:90,cache_read_input_tokens:50000}}})+"\\n"+JSON.stringify({...b,type:"user",uuid:id+"r",message:{role:"user",content:[{type:"tool_result",tool_use_id:id,content:"ok ".repeat(800)}]}})+"\\n")},1500)`;
+  const p = spawn(process.execPath, ["-e", cod], { stdio: "ignore", windowsHide: true, env: { PATH: env.PATH, HOME: home } });
+  bajar.push(p);
+  writeFileSync(path.join(paState, `${v.p.name}-${v.i}.running`), `pid=${p.pid}\npa_pid=${p.pid}\ninicio=${v.inicio}\nproyecto=${v.p.name}\nid=${v.id}\nruta=${v.p.path}\nruta_trabajo=${v.p.path}\nmodelo=claude-sonnet-5-6\nleer=0\n${v.deQuien}sid=${v.sid}\ntranscript=${f}\ntarea=${v.tarea}\n`);
+}
+
+const PUERTO_MOTOR = 9900 + Math.floor(Math.random() * 90);
+const motor = lanzarElectron([...(PERFIL || DEJAR ? [`--inspect=127.0.0.1:${PUERTO_MOTOR}`] : []), path.join(APP, "dist-electron", "motor.js")], { env: { ...env, ELECTRON_RUN_AS_NODE: "1" }, stdio: ["ignore", "ignore", "pipe"] });
+bajar.push(motor);
+let errMotor = "";
+motor.stderr.on("data", (d) => (errMotor = (errMotor + d).slice(-3000)));
+const sock = path.join(run, "trama", "motor.sock");
+for (let i = 0; !existsSync(sock) || !existsSync(path.join(estado, "dueno")); i++) {
+  if (i > 300 || motor.exitCode !== null) throw new Error(`el motor no arrancó: ${errMotor}`);
+  await dormir(50);
+}
+
+/** Una conexión de DevTools (la página, o el motor con --perfil). */
+async function devtools(url) {
+  const ws = new WebSocket(url);
+  await new Promise((ok, mal) => (ws.addEventListener("open", ok, { once: true }), ws.addEventListener("error", mal, { once: true })));
+  let n = 0;
+  const pend = new Map();
+  ws.addEventListener("message", (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && pend.has(m.id)) (pend.get(m.id)(m), pend.delete(m.id));
+  });
+  const cdp = (method, params = {}) => new Promise((r) => (pend.set(++n, r), ws.send(JSON.stringify({ id: n, method, params }))));
+  return { cdp, cerrar: () => ws.close() };
+}
+
+/** Lo que vive en la página: la hora del último gesto y «avisame cuando esto se ve». */
+const EN_PAGINA = `(() => {
+  window.__gesto = 0;
+  for (const t of ["pointerdown", "keydown"]) window.addEventListener(t, (e) => (window.__gesto = e.timeStamp), true);
+  const pintado = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(performance.now()); c.port2.postMessage(0); });
+  setInterval(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Desactivar guías")?.click(), 200);
+  window.__visible = (s) => [...document.querySelectorAll(s)].find((x) => x.offsetWidth > 0 && x.offsetHeight > 0 && x.checkVisibility({ visibilityProperty: true })) ?? null;
+  window.__hasta = (cond, tope = 15000) => new Promise((ok, mal) => {
+    const desde = performance.now();
+    const paso = () => {
+      let si = false;
+      try { si = cond(); } catch {}
+      if (si) return void pintado().then(ok);
+      if (performance.now() - desde > tope) return mal(new Error("no llegó: " + cond));
+      requestAnimationFrame(paso);
+    };
+    requestAnimationFrame(paso);
+  });
+  window.__chat = (fin) => { const z = [...document.querySelectorAll(".conv-zona")].find((x) => x.offsetWidth > 0); return !!z && z.textContent.includes(fin) && z.scrollHeight - z.scrollTop - z.clientHeight < 6; };
+})()`;
+
+let ventana = null;
+let pagina = null;
+async function en(fn, ...args) {
+  const r = await pagina.cdp("Runtime.evaluate", { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true });
+  if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? "error en la página");
+  return r.result?.result?.value;
+}
+const LISTA_LISTA = `() => !!document.querySelector("[data-lider]") && !!window.__visible("[data-lider]")`;
+const CAJA_LISTA = `() => { const t = window.__visible("textarea"); return !!t && !t.disabled; }`;
+/** Abre la ventana y dice cuánto tardó, desde que se lanza el proceso, en verse la lista y en poder escribir. */
+async function abrirVentana() {
+  const puerto = 9300 + Math.floor(Math.random() * 500);
+  const t0 = Date.now();
+  ventana = lanzarElectron([APP, `--remote-debugging-port=${puerto}`], { env: { ...env, HILOS_PRUEBA: "1200", HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil"), HILOS_TAM: "1600 1000" }, stdio: "ignore" });
+  bajar.push(ventana);
+  let url = null;
+  for (let i = 0; i < 1500 && !url; i++) {
+    try {
+      url = (await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()).find((t) => t.type === "page" && t.url.startsWith("file:"))?.webSocketDebuggerUrl ?? null;
+    } catch {}
+    if (!url) await dormir(10);
+  }
+  if (!url) throw new Error("la ventana no abrió el puerto de DevTools");
+  pagina = await devtools(url);
+  pagina.puerto = puerto;
+  await pagina.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+  await en(`() => { if (!window.__hasta) ${EN_PAGINA}; }`);
+  // El reloj de la página, en la hora del sistema.
+  const lista = await en(`async () => performance.timeOrigin + (await window.__hasta(${LISTA_LISTA}, 12000))`);
+  const origen = await en(`() => performance.timeOrigin`);
+  // Sin un chat que restaurar no hay caja: se abre uno, como haría la persona.
+  let caja = await en(`async () => performance.timeOrigin + (await window.__hasta(${CAJA_LISTA}, 1500))`).catch(() => null);
+  const directo = caja !== null;
+  if (!directo) {
+    const antes = Date.now();
+    await clic(`[data-lider="${chats[REP * 2].sid}"]`);
+    caja = lista + (await en(`async () => performance.timeOrigin + (await window.__hasta(${CAJA_LISTA}, 12000))`)) - antes;
+  }
+  return { proceso: origen - t0, lista: lista - t0, caja: caja - t0 };
+}
+async function cerrarVentana() {
+  pagina?.cerrar();
+  const p = ventana;
+  await new Promise((r) => (p.exitCode !== null || p.signalCode ? r() : (p.once("exit", r), p.kill("SIGTERM"), setTimeout(() => p.kill("SIGKILL"), 3000).unref())));
+}
+
+const mover = (x, y) => pagina.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+async function clic(sel) {
+  const p = await en((s) => {
+    const e = window.__visible(s);
+    if (!e) return null;
+    e.scrollIntoView({ block: "nearest" });
+    const r = e.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }, sel);
+  if (!p) throw new Error(`no está ${sel}`);
+  await mover(p.x, p.y);
+  await dormir(60);
+  await pagina.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...p, button: "left", clickCount: 1 });
+  await pagina.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...p, button: "left", clickCount: 1 });
+}
+const VK = { Enter: 13, Escape: 27, Backspace: 8, f: 70 };
+async function tecla(key, { text, modifiers = 0 } = {}) {
+  const k = { key, modifiers, windowsVirtualKeyCode: VK[key] ?? key.toUpperCase().charCodeAt(0), ...(text ? { text } : {}) };
+  await pagina.cdp("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...k });
+  await pagina.cdp("Input.dispatchKeyEvent", { type: "keyUp", key, modifiers });
+}
+
+// ------------------------------------------------------------------------------------------------ medir
+const muestras = {};
+const anotar = (accion, ms) => (muestras[accion] ??= []).push(ms);
+let motorDev = null;
+if (PERFIL) {
+  const lista = await (await fetch(`http://127.0.0.1:${PUERTO_MOTOR}/json/list`)).json();
+  motorDev = await devtools(lista[0].webSocketDebuggerUrl);
+  await motorDev.cdp("Profiler.enable");
+  await motorDev.cdp("Profiler.setSamplingInterval", { interval: 500 });
+}
+const perfiles = new Set();
+/** Con --perfil, los perfiles de la página y del motor de la primera vez que se hace `accion`. */
+async function conPerfil(accion, fn) {
+  if (!PERFIL || perfiles.has(accion)) return fn();
+  perfiles.add(accion);
+  await pagina.cdp("Profiler.enable");
+  await pagina.cdp("Profiler.setSamplingInterval", { interval: 200 });
+  await Promise.all([pagina.cdp("Profiler.start"), motorDev.cdp("Profiler.start")]);
+  try {
+    return await fn();
+  } finally {
+    const [a, b] = await Promise.all([pagina.cdp("Profiler.stop"), motorDev.cdp("Profiler.stop")]);
+    const n = accion.replace(/[^a-z0-9]+/gi, "-");
+    writeFileSync(path.join(PERFIL, `${n}.pagina.cpuprofile`), JSON.stringify(a.result.profile));
+    writeFileSync(path.join(PERFIL, `${n}.motor.cpuprofile`), JSON.stringify(b.result.profile));
+  }
+}
+/** Hace `gesto` y anota los ms desde que la página lo recibió hasta que `cond` (texto de una función) se ve. */
+async function medir(accion, cond, gesto) {
+  return conPerfil(accion, async () => {
+    await en(`() => { window.__gesto = 0; window.__fin = window.__hasta(() => window.__gesto > 0 && (${cond})()); window.__fin.catch(() => {}); }`);
+    await gesto();
+    const ms = await en(`async () => (await window.__fin) - window.__gesto`);
+    anotar(accion, ms);
+    return ms;
+  });
+}
+const abrirChat = (accion, c) => medir(accion, `() => window.__chat(${JSON.stringify(c.fin)})`, () => clic(`[data-lider="${c.sid}"]`));
+const cortos = chats.filter((c) => c.tipo === "corto");
+const largos = chats.filter((c) => c.tipo === "largo");
+
+/** CPU en ms (usuario + sistema) del árbol de procesos de `pid`. */
+function cpuDe(pid) {
+  const st = new Map();
+  for (const d of readdirSync("/proc")) {
+    if (!/^\d+$/.test(d)) continue;
+    try {
+      const s = readFileSync(`/proc/${d}/stat`, "utf8");
+      st.set(Number(d), s.slice(s.lastIndexOf(")") + 2).split(" "));
+    } catch {}
+  }
+  let ms = 0;
+  // Con lo de los hijos ya terminados (campos 15 y 16): el motor corre `git` y otros comandos cortos.
+  for (const [p, c] of st) for (let q = p, k = 0; q > 1 && k < 12; q = Number(st.get(q)?.[1] ?? 0), k++) if (q === pid) { ms += (Number(c[11]) + Number(c[12]) + Number(c[13]) + Number(c[14])) * 10; break; }
+  return ms;
+}
+
+/** `n` teclas seguidas en lo que tenga el foco, cada una hasta el cuadro que la muestra. */
+async function teclear(accion, sel, letras) {
+  await clic(sel);
+  await conPerfil(accion, async () => {
+    await en(() => {
+      window.__lat = [];
+      window.__oye ??= (window.addEventListener("input", (e) => { const t = Math.min(window.__gesto || e.timeStamp, e.timeStamp); requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => window.__lat.push(performance.now() - t); c.port2.postMessage(0); }); }, true), true);
+    });
+    for (const l of letras) {
+      await tecla(l, { text: l });
+      await dormir(70);
+    }
+    await dormir(250);
+    for (const x of await en(() => window.__lat)) anotar(accion, x);
+  });
+  await en(() => void document.execCommand("selectAll"));
+  await tecla("Backspace");
+  await dormir(150);
+}
+const mandar = async (texto) => {
+  await clic(".caja textarea, .hilo textarea");
+  await pagina.cdp("Input.insertText", { text: texto });
+  await dormir(150);
+};
+const VISTO = (t) => `() => { const z = window.__visible(".conv-zona"); return !!z && z.textContent.includes(${JSON.stringify(t)}); }`;
+async function rueda(accion) {
+  const p = await en(() => { const r = window.__visible(".conv-zona").getBoundingClientRect(); return { x: r.left + r.width / 3, y: r.top + r.height / 2 }; });
+  await mover(p.x, p.y);
+  await conPerfil(accion, async () => {
+    await en(() => {
+      window.__c = [];
+      window.__mide = true;
+      let ant = performance.now();
+      requestAnimationFrame(function paso() { const t = performance.now(); window.__c.push(t - ant); ant = t; if (window.__mide) requestAnimationFrame(paso); });
+    });
+    for (const dy of [-700, 700]) for (let k = 0; k < 30; k++) (await pagina.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", ...p, deltaX: 0, deltaY: dy }), await dormir(16));
+    await dormir(200);
+    const c = (await en(() => ((window.__mide = false), window.__c))).slice(2);
+    // Un cuadro de 60 Hz que no llegó: lo que cada hueco pasa de 16,7 ms, en cuadros.
+    anotar(`${accion}: cuadros perdidos cada 100`, (100 * c.reduce((n, x) => n + Math.max(0, Math.round(x / 16.7) - 1), 0)) / c.reduce((n, x) => n + Math.max(1, Math.round(x / 16.7)), 0));
+    anotar(`${accion}: peor cuadro (ms)`, Math.max(...c));
+  });
+}
+async function cpu(accion) {
+  await conPerfil(accion, async () => {
+    for (let k = 0; k < 4; k++) {
+      const [v, m, t] = [cpuDe(ventana.pid), cpuDe(motor.pid), performance.now()];
+      await dormir((SEG_CPU * 1000) / 4);
+      const seg = (performance.now() - t) / 10;
+      anotar(`${accion}: ventana (% de un núcleo)`, (cpuDe(ventana.pid) - v) / seg);
+      anotar(`${accion}: motor (% de un núcleo)`, (cpuDe(motor.pid) - m) / seg);
+    }
+  });
+}
+const PANELES = [
+  ["Ajustes", `button[data-panel="ajustes"]`, `() => { const p = window.__visible(".pn-ajustes"); return !!p && p.textContent.length > 300 && !/Cargando|Leyendo/.test(p.textContent); }`],
+  ["Tablero", `button[data-panel="tablero"]`, `() => { const p = window.__visible(".pn-tablero"); return !!p && /Pendiente [0-9]/.test(p.textContent); }`],
+  ["menú de modelos", `.pbtn[aria-label^="Modelo"]`, `() => !!window.__visible(".menu .op")`],
+];
+async function abrirPaneles(vez) {
+  for (const [n, sel, cond] of PANELES) {
+    await medir(`abrir ${n}, ${vez}`, cond, () => clic(sel));
+    await dormir(400);
+    await tecla("Escape");
+    await dormir(400);
+  }
+  await clic(`section[data-panel="mision"] .acople-panel-plegar`);
+  await dormir(500);
+  await medir(`abrir panel derecho, ${vez}`, `() => (window.__visible('section[data-panel="mision"]')?.offsetWidth ?? 0) > 200 && /Contexto/.test(window.__visible('section[data-panel="mision"]').textContent)`, () => clic(`[aria-label="Desplegar Misión"]`));
+  await dormir(400);
+}
+
+const fallas = [];
+async function parte(nombre, fn) {
+  if (!va(nombre)) return;
+  try {
+    await fn();
+  } catch (e) {
+    fallas.push(`${nombre}: ${String(e.message).split("\n")[0].slice(0, 300)}`);
+    writeFileSync(path.join(os.tmpdir(), `medir-sensacion-${nombre}.png`), Buffer.from((await pagina.cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+    await tecla("Escape");
+  }
+}
+
+// Que el motor termine lo del arranque: la ventana real se abre con el motor ya andando.
+await dormir(4000);
+for (let k = 0; k < REP; k++) {
+  const r = await abrirVentana();
+  anotar("abrir Trama: hasta que carga la página", r.proceso);
+  anotar("abrir Trama: hasta ver la lista", r.lista);
+  anotar("abrir Trama: hasta poder escribir", r.caja);
+  await dormir(1000);
+  await parte("chats", async () => {
+    await abrirChat("chat corto, primera vez", cortos[k]);
+    await dormir(500);
+    await abrirChat("chat largo, primera vez", largos[k]);
+    await dormir(500);
+  });
+  await parte("paneles", () => abrirPaneles("primera vez"));
+  if (k < REP - 1) await cerrarVentana();
+}
+if (DEJAR) {
+  console.log(`ventana: http://127.0.0.1:${pagina.puerto}  motor: ${PUERTO_MOTOR}  datos: ${tmp}`);
+  await new Promise(() => {});
+}
+const [corto, largo] = [cortos[REP - 1], largos[REP - 1]];
+if (!va("chats")) await clic(`[data-lider="${largo.sid}"]`), await dormir(1500);
+await parte("chats", async () => {
+  for (let k = 0; k < REP; k++) {
+    await abrirChat("chat corto, ya visitado", corto);
+    await dormir(350);
+    await abrirChat("chat largo, ya visitado", largo);
+    await dormir(350);
+  }
+});
+await parte("paneles", async () => {
+  for (let k = 0; k < REP; k++) await abrirPaneles("otra vez");
+});
+await parte("buscar", async () => {
+  for (const p of ["chat", "larg", "tarea", "bult"]) await teclear("buscar en la lista: tecla", ".buscar input", p);
+  await tecla("Escape");
+});
+await parte("rueda", async () => {
+  for (let k = 0; k < REP; k++) await rueda("rueda en el chat largo");
+});
+await parte("cpu", async () => {
+  await dormir(1000);
+  await cpu("CPU en reposo");
+});
+const CAJA = ".caja textarea, .hilo textarea";
+await parte("teclas", () => teclear("tecla en la caja, sin turno", CAJA, "abcdefghijklmnopqrstuvwxyz"));
+await parte("mandar", async () => {
+  for (let k = 0; k < REP + 1; k++) {
+    await mandar(`envio-${k}`);
+    // El primero despierta al proceso del líder: va aparte.
+    await medir(k ? "mandar un mensaje" : "mandar un mensaje, líder dormido", VISTO(`envio-${k}`), () => tecla("Enter", { text: "\r" }));
+    await en(`() => window.__hasta(${VISTO(`eco: envio-${k}`)}, 12000)`);
+    await dormir(500);
+  }
+});
+const novela = async () => (await mandar("novela"), await tecla("Enter", { text: "\r" }), await dormir(1500));
+await parte("teclas", async () => {
+  await novela();
+  await teclear("tecla en la caja, con un turno corriendo", CAJA, "abcdefghijklmnopqrstuvwxyz");
+  await dormir(9000);
+});
+await parte("cpu", async () => {
+  await novela();
+  await cpu("CPU con un chat activo");
+});
+
+const orden = (xs) => [...xs].sort((a, b) => a - b);
+const red = (x) => Math.round(x * 10) / 10;
+const tabla = Object.fromEntries(Object.entries(muestras).map(([k, xs]) => [k, { mediana: red(orden(xs)[Math.floor(xs.length / 2)]), peor: red(Math.max(...xs)), n: xs.length }]));
+const json = JSON.stringify({ fecha: new Date().toISOString(), segundos: Math.round(performance.now() / 1000), acciones: tabla, fallas }, null, 1).replace(/\{\s+"mediana": ([\d.]+),\s+"peor": ([\d.]+),\s+"n": (\d+)\s+\}/g, '{ "mediana": $1, "peor": $2, "n": $3 }');
+if (SALIDA) writeFileSync(SALIDA, json + "\n");
+console.log(json);
+process.exit(fallas.length ? 1 : 0);
