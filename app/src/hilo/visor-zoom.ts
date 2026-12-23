@@ -11,7 +11,6 @@ export const PASO_BOTON = 1.25;
 export const PASO_TECLA_PAN = 48;
 
 const EPSILON_ESCALA = 0.005;
-const EPSILON_PAN = 0.5;
 
 /** Escala inicial ("Ajustar"): entra entera en el área sin agrandar imágenes más chicas. */
 export function escalaAjuste(imgAncho: number, imgAlto: number, areaAncho: number, areaAlto: number): number {
@@ -22,12 +21,6 @@ export function escalaAjuste(imgAncho: number, imgAlto: number, areaAncho: numbe
 /** Zoom mínimo permitido: como mucho 10 %, o la escala de ajuste si la imagen es enorme. */
 export function escalaMinima(ajuste: number): number {
   return Math.min(ZOOM_MIN_PISO, ajuste);
-}
-
-/** ¿La imagen pintada excede el área disponible en algún eje? */
-export function puedeArrastrar(imgAncho: number, imgAlto: number, escala: number, areaAncho: number, areaAlto: number): boolean {
-  if (imgAncho <= 0 || imgAlto <= 0 || areaAncho <= 0 || areaAlto <= 0) return false;
-  return imgAncho * escala > areaAncho + EPSILON_PAN || imgAlto * escala > areaAlto + EPSILON_PAN;
 }
 
 /** Limita el desplazamiento (`pan`) para no mostrar huecos vacíos ni perder la imagen. */
@@ -76,73 +69,14 @@ export function zoomHaciaPunto(
   };
 }
 
-/**
- * Dos dedos (o uno corriendo, con `factor` 1): desde cómo estaba al apoyarlos, escala por `factor` dejando fijo lo que había bajo `foco`
- * (relativo al centro de la escena) y sigue a la mano `corrido`. `piso`: la escala más chica.
- */
-export function pellizco(
-  base: { escala: number; pan: Punto },
-  factor: number,
-  foco: Punto,
-  corrido: Punto,
-  img: Tamano,
-  area: Tamano,
-  ajuste: number,
-  piso = escalaMinima(ajuste),
-): { escala: number; pan: Punto } {
-  const escala = Math.max(piso, Math.min(ZOOM_MAX, base.escala * factor));
-  const k = base.escala > 0 ? escala / base.escala : 1;
-  const pan = { x: foco.x - (foco.x - base.pan.x) * k + corrido.x, y: foco.y - (foco.y - base.pan.y) * k + corrido.y };
-  return { escala, pan: limitarPan(pan, img.ancho, img.alto, escala, area.ancho, area.alto) };
-}
-
 /** ¿Está prácticamente en la escala objetivo (Ajustar o 100 %)? */
 export function esMismaEscala(a: number, b: number): boolean {
   return Math.abs(a - b) <= EPSILON_ESCALA;
 }
 
-export type CursorVisor = "grabbing" | "grab" | "zoom-in" | "zoom-out" | "default";
-
-/** Cursor según si está arrastrando, se puede arrastrar o el clic hace zoom. */
-export function cursorDeVisor(opts: {
-  arrastrando: boolean;
-  puedeArrastrar: boolean;
-  escala: number;
-  ajuste: number;
-}): CursorVisor {
-  if (opts.arrastrando) return "grabbing";
-  if (opts.puedeArrastrar) return "grab";
-  if (opts.escala < 1 - EPSILON_ESCALA) return "zoom-in";
-  if (opts.escala > opts.ajuste + EPSILON_ESCALA) return "zoom-out";
-  return "default";
-}
-
 /** Porcentaje entero para mostrar en la barra. */
 export function porcentajeZoom(escala: number): number {
   return Math.round(escala * 100);
-}
-
-/** Desplazamiento con rueda + Shift: si sólo sobra un eje, desplaza ese eje. */
-export function panConRueda(
-  pan: Punto,
-  deltaX: number,
-  deltaY: number,
-  img: Tamano,
-  escala: number,
-  area: Tamano,
-): Punto {
-  const maxX = Math.max(0, (img.ancho * escala - area.ancho) / 2);
-  const maxY = Math.max(0, (img.alto * escala - area.alto) / 2);
-  let dx = deltaX;
-  let dy = deltaY;
-  if (maxX === 0 && maxY > 0) {
-    dy = deltaY !== 0 ? deltaY : deltaX;
-    dx = 0;
-  } else if (maxY === 0 && maxX > 0) {
-    dx = deltaX !== 0 ? deltaX : deltaY;
-    dy = 0;
-  }
-  return limitarPan({ x: pan.x - dx, y: pan.y - dy }, img.ancho, img.alto, escala, area.ancho, area.alto);
 }
 
 /** Giro de la imagen en grados horarios; sólo múltiplos de 90. */
@@ -156,13 +90,6 @@ export function girar(giro: Giro, sentido: 1 | -1): Giro {
 /** La medida que ocupa la imagen en pantalla: con un cuarto de vuelta se intercambian ancho y alto. */
 export function medidaGirada(img: Tamano, giro: Giro): Tamano {
   return giro === 90 || giro === 270 ? { ancho: img.alto, alto: img.ancho } : img;
-}
-
-/** Las imágenes del chat para pasar de una a otra: sin repetidas y en el orden en que aparecen; la abierta siempre está. */
-export function galeriaDe(rutas: readonly string[], actual: string): { rutas: string[]; indice: number } {
-  const unicas = [...new Set(rutas)];
-  const i = unicas.indexOf(actual);
-  return i >= 0 ? { rutas: unicas, indice: i } : { rutas: [actual], indice: 0 };
 }
 
 /** El lugar de la imagen vecina (`-1` anterior, `1` siguiente), o `null` en el extremo (no da la vuelta). */

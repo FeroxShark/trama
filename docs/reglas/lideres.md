@@ -186,8 +186,12 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 
 ## Las fotos de un chat se pasan de una a otra (un solo visor)
 
-- El visor de fotos es `VisorImagen` (`app/src/hilo/VerArchivo.tsx`): `VerArchivo` para un archivo, `VerFotos` para bytes. No se hace otro.
+- El visor es uno solo: el marco (`app/src/hilo/Visor.tsx`: barra, título, botones, «más», Esc) con dos contenidos, las fotos (`VisorImagen.tsx`, gestos en `visor-gestos.ts`, cuentas en `visor-zoom.ts`) y lo demás (`VisorArchivo.tsx`: PDF, texto, markdown, audio y video). Se abre con `VerArchivo` (un archivo) o `VerFotos` (bytes). No se hace otro.
 - Todo botón que abre una foto lleva `data-imagen-ruta` (archivo) o `data-foto` (bytes, con su `<img>` adentro) y pasa `desde` (el botón): de ahí salen la galería y la vuelta del foco.
 - Se recorre junto lo del mismo `.conv`; `data-galeria` arma un grupo propio (las de una pregunta) y `data-galeria="aparte"` además queda fuera de la del chat (las sin mandar).
-- En la primera cargada, con mensajes sin cargar arriba, el visor los pide con el evento `trama:anteriores` (lo escucha `Lider.tsx`).
-- Rueda: con la foto entera pasa una por gesto; agrandada, sola o con Ctrl, agranda. Sólo se piden la foto que se mira y sus vecinas.
+- En la primera cargada, con mensajes sin cargar arriba, el visor los pide con el evento `trama:anteriores` (lo escucha `Lider.tsx`). Sólo se piden la foto que se mira y sus vecinas.
+- Mientras algo se mueve se escribe `transform` directo; React no redibuja por cuadro. La anterior, la actual y la siguiente están montadas, y al pasar no se desmonta la que entra.
+- Abre entera; las muy altas (más de 2,5 a 1) llenan el ancho desde arriba y las panorámicas (más de 3 a 1) el alto desde la izquierda (`encuadre`).
+- Dedo: un toque esconde o muestra la barra (nunca cierra ni agranda), dos agrandan en ese punto, tirar hacia abajo cierra, y agrandada contra el borde pasa a la otra.
+- Mouse: la rueda recorre la que no entra y en la que entra no hace nada; Ctrl + rueda agranda hacia el puntero; arrastrar la mueve; doble clic alterna; un clic al costado cierra.
+- Se prueba con `app/scripts/prueba-gestos.mjs`, `prueba-galeria.mjs`, `prueba-visor.mjs` y `medir-visor.mjs` (cuadro por cuadro).

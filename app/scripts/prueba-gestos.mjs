@@ -21,7 +21,7 @@ const ok = (cond, que) => {
 };
 
 let puerto = 9300 + Math.floor(Math.random() * 500);
-async function con({ W, H, dedo, tema = "oscuro", captura = "lider-imagenes", variante = "galeria", quieto = false }, probar) {
+async function con({ W, H, dedo, tema = "oscuro", captura = "lider-imagenes", variante = "galeria", quieto = false, sinPdf = false }, probar) {
   const casa = mkdtempSync(path.join(os.tmpdir(), "trama-gestos-"));
   mkdirSync(path.join(casa, "estado"));
   const p = puerto++;
@@ -64,6 +64,8 @@ async function con({ W, H, dedo, tema = "oscuro", captura = "lider-imagenes", va
     };
     await cdp("Page.enable");
     await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("trama.guias", JSON.stringify({ off: true, vistas: {} }))` });
+    // Como el Chrome de Android, que no trae visor de PDF.
+    if (sinPdf) await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(Navigator.prototype, "pdfViewerEnabled", { get: () => false })` });
     await cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: !!dedo });
     await cdp("Emulation.setTouchEmulationEnabled", { enabled: !!dedo, maxTouchPoints: 5 });
     if (quieto) await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
@@ -421,6 +423,14 @@ await con({ W: 412, H: 915, dedo: true, quieto: true }, async (a) => {
   await espera(30);
   const v = await a.en(a.leer);
   ok(v.lugar === "2 de 6" && cerca(v.x, 0), "movimiento reducido: el dedo pasa igual, sin animación al soltar");
+});
+
+// --- Un PDF donde el navegador no lo dibuja ------------------------------------------------------------------------------
+await con({ W: 360, H: 740, dedo: true, sinPdf: true, captura: "herramientas-resultados", variante: "archivo-pdf" }, async (a) => {
+  ok(!!(await a.hasta(() => !!document.querySelector(".arch-sin"))), "sin visor de PDF no queda un recuadro vacío: dice que no se ve");
+  const b = await a.en(() => [...document.querySelectorAll(".arch-sin a")].map((x) => ({ texto: x.textContent, alto: x.getBoundingClientRect().height, href: x.href.slice(0, 5), baja: x.download })));
+  ok(b.length === 2 && b[0].texto === "Abrir PDF" && b[1].texto === "Descargar" && b[1].baja.endsWith(".pdf") && b.every((x) => x.alto >= 44 && x.href === "blob:"), `y ofrece abrirlo o descargarlo (${b.map((x) => x.texto).join(", ")})`);
+  await a.captura("celular-360-oscuro-pdf-sin-visor");
 });
 
 // --- Capturas en claro, y los documentos -----------------------------------------------------------------------------------
