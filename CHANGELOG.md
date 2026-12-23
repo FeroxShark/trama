@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.91
 
 - **La lista de chats va en carpetas por proyecto:** cada proyecto aparece una vez, con sus chats calientes a la vista y el resto en «N más». Plegada, la carpeta avisa si algo murió, te espera o está para integrar.
 - **La caja del chat es un solo renglón.** El modelo, el esfuerzo, los permisos, el modo plan y mandar un mensaje más adelante están juntos en el menú del modelo.

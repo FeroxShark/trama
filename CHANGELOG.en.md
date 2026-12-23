@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.91
 
 - **The chat list is organized in project folders:** each project shows once, with its hot chats in view and the rest under “N more”. Folded, the folder tells you if something died, is waiting for you or is ready to merge.
 - **The chat box is now a single line.** Model, effort, permissions, plan mode and sending a message later live together in the model menu.
