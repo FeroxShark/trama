@@ -3,8 +3,9 @@
 // `undefined`: todavía leyendo; `null`: no se pudo leer (la vista de siempre); una vista con `hay: false`: sin transcript todavía.
 import { useEffect, useState } from "react";
 import { fuente } from "../datos/fuente";
-import { aplicar, type VistaPasos } from "../datos/pasos";
-import { recientes, reusar } from "../datos/recientes";
+import type { VistaPasos } from "../datos/pasos";
+import { recientes } from "../datos/recientes";
+import { seguirVista } from "../datos/seguir-vista";
 
 type Estado = { id: string; vista: VistaPasos | null };
 
@@ -45,36 +46,7 @@ export function usePasos(id: string | null): VistaPasos | null | undefined {
 
   useEffect(() => {
     if (!id) return;
-    let vivo = true;
-    // La vista que ya se tiene, para que un lote que llega se aplique sobre ella y no sobre un render viejo.
-    let actual: VistaPasos | null = null;
-    const poner = (vista: VistaPasos | null) => {
-      actual = vista;
-      if (vista) vistas.poner(id, vista);
-      if (vivo) setE({ id, vista });
-    };
-    const pedir = () =>
-      fuente.pasosMirar(id).then(
-        (v) => {
-          if (vivo) poner(reusar(actual ?? vistas.ver(id), v));
-        },
-        // Un error de lectura no borra lo que ya se ve.
-        () => poner(actual ?? vistas.ver(id) ?? null),
-      );
-    const baja = fuente.alCambiarPasos((c) => {
-      // Un lote antes de la primera lectura: la lectura que viene ya lo trae.
-      if (!actual) return;
-      const r = aplicar(actual, c);
-      if (!r) return;
-      if ("pedirDeNuevo" in r) void pedir();
-      else if (r.vista !== actual) poner(r.vista);
-    });
-    void pedir();
-    return () => {
-      vivo = false;
-      baja();
-      fuente.pasosSoltar();
-    };
+    return seguirVista(id, fuente, vistas, (vista) => setE({ id, vista }));
   }, [id]);
 
   if (!id) return null;

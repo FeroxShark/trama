@@ -1,6 +1,6 @@
 // Lo último que se vio de cada worker, para pintarlo en el primer cuadro al volver (después se refresca). Acotado por cantidad y
 // por peso (pasos o mensajes); el último que se puso queda siempre. Puro: lo prueba `tests/recientes.test.ts`.
-import type { VistaPasos } from "./pasos";
+import type { VistaPasos } from "./pasos.ts";
 
 export function recientes<V>(maximo: number, pesoMaximo: number, peso: (v: V) => number) {
   const m = new Map<string, V>();
