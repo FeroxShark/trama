@@ -283,7 +283,8 @@ function Tira({ sid, clave, zona, datos, desde, alIr }: Props) {
     setMira(Math.min(lista.length - 1, Math.max(0, k)));
   };
   const v = lista[mira];
-  const sueltas = visibles.includes(actual) || actual < 0 ? visibles : [...visibles, actual];
+  // Al cargar lo anterior la lista puede achicarse un dibujo antes de que `medir` corrija `actual`: esa rayita ya no existe.
+  const sueltas = visibles.includes(actual) || !lista[actual] ? visibles : [...visibles, actual];
   return (
     <>
       <div
