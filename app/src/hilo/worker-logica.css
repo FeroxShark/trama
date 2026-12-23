@@ -1386,7 +1386,8 @@ button.wk-ruta:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .wk-cuerpo,
-  .wk-li {
+  .wk-li,
+  [data-asentada] .wk-li {
     animation: none;
     transition: none;
   }

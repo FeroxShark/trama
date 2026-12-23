@@ -7,6 +7,8 @@
 //   npm run build && node scripts/medir-sensacion.mjs [--salida <tabla.json>] [--perfil <carpeta>] [--solo a,b] [--dejar]
 //   --perfil   además deja un .cpuprofile de la página y otro del motor por acción (con eso los tiempos salen inflados: no comparar con una corrida normal)
 //   --solo     sólo esas partes: workers (abrir el chat de un worker), chats, teclas, mandar, rueda, paneles, buscar, contexto, cpu (abrir va siempre: es quien levanta la ventana)
+//   --encima   ms con el puntero sobre la fila del worker antes del clic (60: casi un toque)
+//   --captura  png de la ventana con un worker grande abierto
 //   --carga    n procesos que giran en vacío mientras se mide (la PC cargada)
 //   --dejar    deja todo corriendo y dice los puertos, para mirar a mano (Ctrl+C lo baja)
 // Tiempos en ms, `mediana` y `peor` de REP repeticiones. Los cuadros de la rueda y el dibujo offscreen salen por CPU, igual que la app instalada (sin GPU).
@@ -27,6 +29,8 @@ const SOLO = arg("--solo", "").split(",").filter(Boolean);
 const va = (parte) => !SOLO.length || SOLO.includes(parte);
 const REP = 5;
 const CARGA = Number(arg("--carga", "0")) || 0;
+const ENCIMA = Number(arg("--encima", "60"));
+const CAPTURA = arg("--captura", "");
 // Sólo los workers: una sola ventana, para que la corrida dure alrededor de un minuto.
 const APERTURAS = va("chats") || va("paneles") ? REP : 1;
 const N_HILOS = 579;
@@ -341,7 +345,7 @@ async function cerrarVentana() {
 }
 
 const mover = (x, y) => pagina.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
-async function clic(sel) {
+async function clic(sel, encima = 60) {
   const p = await en((s) => {
     const e = window.__visible(s);
     if (!e) return null;
@@ -351,7 +355,7 @@ async function clic(sel) {
   }, sel);
   if (!p) throw new Error(`no está ${sel}`);
   await mover(p.x, p.y);
-  await dormir(60);
+  await dormir(encima);
   await pagina.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...p, button: "left", clickCount: 1 });
   await pagina.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...p, button: "left", clickCount: 1 });
 }
@@ -552,7 +556,7 @@ const [corto, largo] = [cortos[REP - 1], largos[REP - 1]];
 // Primero los workers: con la ventana recién abierta y antes de que los demás gestos cambien qué se ve en la lista.
 if (CARGA) for (let i = 0; i < CARGA; i++) bajar.push(spawn(process.execPath, ["-e", "for(;;);"], { stdio: "ignore", windowsHide: true, env: { PATH: env.PATH, HOME: home } }));
 const abrirWorker = (accion, w) =>
-  medir(accion, `() => { const z = window.__visible(".wk, .conv-zona"); return !!z && z.textContent.includes(${JSON.stringify(w.marca)}); }`, () => clic(`[data-fila="${w.id}"] .wbtn`));
+  medir(accion, `() => { const z = window.__visible(".wk, .conv-zona"); return !!z && z.textContent.includes(${JSON.stringify(w.marca)}); }`, () => clic(`[data-fila="${w.id}"] .wbtn`, ENCIMA));
 await parte("workers", async () => {
   await en(`() => window.__hasta(() => !!window.__visible('[data-fila="${workers[0].id}"] .wbtn'), 20000)`);
   for (const w of workers) {
@@ -573,6 +577,10 @@ await parte("workers", async () => {
       anotar(`worker ${w.tam}: el motor contesta ${canal}`, performance.now() - t);
     }
   await rpc("pasos:soltar", []);
+  if (CAPTURA) {
+    await dormir(1500);
+    writeFileSync(CAPTURA, Buffer.from((await pagina.cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+  }
 });
 if (!va("chats")) await clic(`[data-lider="${largo.sid}"]`), await dormir(1500);
 await parte("chats", async () => {
