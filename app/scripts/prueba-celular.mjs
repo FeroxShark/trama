@@ -538,8 +538,9 @@ try {
           await a.tocar(".caja .cm-boton");
           ok(await quieta(HOJA_MODELO), `${ancho}: y tocar el botón enseguida lo vuelve a abrir`);
           await espera(500);
-          await a.tocarEn(ancho / 2, 20);
-          await a.hasta(() => !document.querySelector(".hoja-cel"), "hoja afuera");
+          // El menú entero llega casi hasta arriba: se baja con su flecha.
+          await a.tocar(`${HOJA_MODELO} .hoja-ib`);
+          ok(await a.hasta(() => !document.querySelector(".hoja-cel"), "hoja afuera"), `${ancho}: la flecha de la hoja lo baja del todo`);
         }
 
         // Volver: la flecha de arriba a la izquierda.

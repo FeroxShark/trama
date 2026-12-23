@@ -599,7 +599,14 @@ body .menu.cm-lista {
     height: 2.75rem;
   }
   .cm-hoja .cm-niveles button {
+    min-width: 2.75rem;
     min-height: 2.75rem;
+  }
+  .cm-hoja .cm-niveles button:first-child {
+    text-align: start;
+  }
+  .cm-hoja .cm-niveles button:last-child:not(:first-child) {
+    text-align: end;
   }
   .cm-hoja :is(.cm-op kbd, .cm-atajo) {
     display: none;
