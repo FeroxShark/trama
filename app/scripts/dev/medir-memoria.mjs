@@ -4,12 +4,11 @@
 // al arrancar, con todo cargado y después de simular uso. También el pico de `pa --hilos --json`, que el motor corre seguido.
 //   npx tsc -p tsconfig.electron.json && node scripts/dev/medir-memoria.mjs [--dist <otro dist-electron>] [--vueltas N] [--foto] [--dejar]
 // `--foto` deja un .heapsnapshot en cada momento (queda en el tmp, que entonces no se borra). Sólo Linux.
-import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { randomBytes, randomUUID } from "node:crypto";
 import http from "node:http";
 import path from "node:path";
-import { ELECTRON, lanzarElectron } from "../electron-aislado.mjs";
+import { lanzarElectron, lanzarElectronSync } from "../electron-aislado.mjs";
 
 const APP = path.resolve(import.meta.dirname, "..", "..");
 const arg = (n, d) => (process.argv.includes(n) ? process.argv[process.argv.indexOf(n) + 1] : d);
@@ -280,7 +279,7 @@ try {
   await medir("en reposo después");
 
   // El `pa --hilos` que el motor corre: su pico aparte.
-  const pa = spawnSync(ELECTRON, ["--expose-gc", "--import", gancho, path.join(DIST, "cli", "pa.js"), "--hilos", "--json"], { env: { ...env, XDG_RUNTIME_DIR: run }, encoding: "utf8", maxBuffer: 1 << 28, windowsHide: true });
+  const pa = lanzarElectronSync(["--expose-gc", "--import", gancho, path.join(DIST, "cli", "pa.js"), "--hilos", "--json"], { env: { ...env, XDG_RUNTIME_DIR: run }, encoding: "utf8", maxBuffer: 1 << 28, windowsHide: true });
   console.log(`pa --hilos --json: pico ${Math.round(Number(readFileSync(path.join(tmp, "pa-pico"), "utf8")) / 1024)} MB, ${JSON.parse(pa.stdout).hilos.length} hilos`);
   console.table(filas);
   if (fallos) console.log(`${fallos} pedidos con error`);
