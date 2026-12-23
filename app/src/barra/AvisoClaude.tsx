@@ -23,7 +23,7 @@ import { ClaveTrama } from "./ClaveTrama";
 import { EsperaTrama } from "./EsperaTrama";
 import { palabraDe } from "./tejido";
 import { useTejido } from "./tejido-estado";
-import "./tejido.css";
+import "./marca-tejida.css";
 import { t } from "../i18n";
 import { enOtros, Fijo, Reserva } from "../i18n/Fijo";
 import { useIdioma } from "../i18n/react";

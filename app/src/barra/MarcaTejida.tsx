@@ -1,7 +1,7 @@
 // La marca de Trama mientras se actualiza (tejido.ts): los mismos cuatro hilos de Marca.tsx, cada uno en su capa. Debajo, el hilo tenue;
 // encima, el tejido, que se descubre de punta a punta cuando su paso termina. Se descubre con `clip-path` sobre la capa entera: el
 // recuadro de una línea recta no tiene alto y no sirve para recortarla.
-import "./tejido.css";
+import "./marca-tejida.css";
 import type { Hilo } from "./tejido";
 
 /** Dos horizontales (trama) y dos verticales (urdimbre), en el orden de los pasos. Juntos son los de Marca.tsx y los de index.html. */

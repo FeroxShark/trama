@@ -14,7 +14,7 @@ import { MODO } from "../modo";
 import { Vinetas } from "../ui/Vinetas";
 import { soloCierra } from "../toque-afuera";
 import "./novedades.css";
-import "./tejido.css";
+import "./marca-tejida.css";
 
 /** `tejido`: en la computadora va debajo del nombre, «X.Y.Z, ver novedades» (tejido.css). */
 export const AvisoNovedades = memo(function AvisoNovedades({ tejido = false }: { tejido?: boolean }) {

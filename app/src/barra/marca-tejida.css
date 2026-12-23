@@ -31,7 +31,7 @@
 /* El que corre late: el hilo tenue sube y baja. */
 .tej-h[data-e="corre"] .tej-b {
   opacity: 0.65;
-  animation: tej-late 1200ms ease-in-out infinite;
+  animation: tej-late 1200ms ease-in-out 150;
 }
 .tej-h[data-e="roto"] {
   color: var(--critico);

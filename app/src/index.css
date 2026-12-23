@@ -5808,7 +5808,7 @@ summary.sis-div-t:hover,
 }
 /* Mientras se espera al motor, una onda por los hilos (empieza tarde: el primer cuadro es el logo entero). */
 .act[data-pc][data-cubre] .act-m path {
-  animation: act-onda 1200ms ease-in-out 600ms infinite;
+  animation: act-onda 1200ms ease-in-out 600ms 25;
 }
 .act[data-pc][data-cubre] .act-m path:nth-child(2) {
   animation-delay: 750ms;

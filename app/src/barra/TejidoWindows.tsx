@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { palabraWindows } from "./tejido";
 import { useTejido } from "./tejido-estado";
-import "./tejido.css";
+import "./marca-tejida.css";
 
 export function TejidoWindows() {
   useIdioma();
