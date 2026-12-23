@@ -12,10 +12,15 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { argsSinPantalla, esRunReal, sinSesionReal, taparPortales } from "../electron/sesion-prueba.ts";
+import { turnoOSalir } from "../electron/turno.ts";
 
 const LINUX = process.platform === "linux";
 export const OPENCODE_FALSO = path.join(import.meta.dirname, "falsos", process.platform === "win32" ? "opencode.cmd" : "opencode");
 export const ELECTRON = path.join(import.meta.dirname, "..", "node_modules", "electron", "dist", process.platform === "win32" ? "electron.exe" : "electron");
+
+// Las pruebas de pantalla abren la app entera: piden el turno de las baterías pesadas (electron/turno.ts) antes de abrir nada.
+const script = path.basename(process.argv[1] ?? "");
+if (/^prueba-.+\.mjs$|^visual\.mjs$/.test(script)) await turnoOSalir(`${script} en ${path.basename(path.join(import.meta.dirname, "..", ".."))}`);
 
 let run = process.env.XDG_RUNTIME_DIR ?? "";
 if (LINUX) {

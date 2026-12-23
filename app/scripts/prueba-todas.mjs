@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
+import { turnoOSalir } from "../electron/turno.ts";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 /** Scripts que hoy fallan por algo conocido: nombre → por qué. Se corren igual y se anotan. */
@@ -86,6 +87,9 @@ function correr(nombre) {
     });
   });
 }
+
+// El turno para todas juntas: esperarlo adentro de cada una le comería su tope.
+await turnoOSalir(`pruebas de pantalla (${lista.length}) en ${path.basename(path.dirname(raiz))}`);
 
 const resumen = [];
 for (const nombre of lista) {

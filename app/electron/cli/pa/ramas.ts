@@ -27,6 +27,7 @@ import { instalarTrasIntegrar } from "./instalar.ts";
 import { avisarFalta, jefeNombre, prologo, Salida, salir, v, type Env, type Io, type Pa } from "./entorno.ts";
 import { mismaRuta, podarRamasVaciasDeProyecto } from "./worktrees.ts";
 import { sinSesionReal, taparPortales } from "../../sesion-prueba.ts";
+import { tomarTurno } from "../../turno.ts";
 import {
   adoptarHuerfanas,
   archivosCon,
@@ -921,9 +922,13 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
     if (existsSync(path.join(x.ruta, "Cargo.toml"))) envT.CARGO_TARGET_DIR = path.join(x.ruta, "target");
     envT.PA_INTEGRAR_BASE = headPpal;
     const plan = planDeTests(wt, cmdTests, o.completos);
+    // Turno de pruebas pesadas, delante de las demás que esperan; se espera acá, fuera del tope de PA_TESTS_MAX.
+    const turno = await tomarTurno(`integración de ${x.slug} (${t})`, { env: pa.env, prioridad: true, avisar: (l) => io.err(`pa: ${l}\n`) });
+    envT.TRAMA_TURNO = String(process.pid);
     // los chequeos globales baratos van primero: si dan rojo no se corre ningún test
     const rcR = plan.rapido ? await correrTests(plan.rapido, wt, logT, Math.min(tope, 300), envT, pa.plat) : 0;
     const rcT = rcR || (await correrTests(plan.tests, wt, logT, tope, envT, pa.plat));
+    turno?.soltar();
     if (casa) {
       try {
         rmSync(casa, { recursive: true, force: true });

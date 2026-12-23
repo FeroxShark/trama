@@ -20,6 +20,7 @@ import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { sinSesionReal, taparPortales } from "../electron/sesion-prueba.ts";
+import { paraleloPorMemoria, turnoOSalir } from "../electron/turno.ts";
 
 const MARCA = "TRAMA_TEST_MARCA";
 const POSIX = process.platform !== "win32";
@@ -61,6 +62,10 @@ const archivos = enCarpeta
   .sort()
   .map((f) => path.relative(raiz, path.join(dir, f)));
 
+// Una batería entera pide turno en la máquina (electron/turno.ts); unos pocos archivos sueltos no esperan a nadie, ni ellos ni lo que lancen.
+const PESADA = !process.env.TRAMA_TEST_DIR && (paridad ? !solo : archivos.length > 8);
+if (PESADA) await turnoOSalir(`${paridad ? "test:paridad" : "npm test"} (${archivos.length} archivos) en ${path.basename(path.dirname(raiz))}`);
+
 // pa, reparto, tablero y cuentas corren por defecto el port de TS compilado (dist-electron/cli/*.js): un dist-electron viejo hace
 // fallar las pruebas con lo que el código ya tiene. Se recompila antes (≈3 s), sólo si algo quedó viejo y con el candado de
 // asegurar-cli.mjs: dos corridas a la vez en la misma carpeta no se pisan. No va con TRAMA_TEST_SIN_BUILD=1 ni una TRAMA_TEST_DIR ajena.
@@ -78,6 +83,7 @@ for (const k of Object.keys(env)) {
   // TRAMA_LIDER_AGY: lo pone agy-puente.ts en líderes Gemini y fuerza `--async` en `pa`; si se filtra, rompe los tests de `pa`.
   if (k.startsWith("PA_") || k === "TRAMA_LOCAL" || k === "TRAMA_LIDER_AGY" || k === "TRAMA_WORKERS_REMOTOS" || k === MARCA || k === "NODE_TEST_CONTEXT") delete env[k];
 }
+if (!PESADA) env.TRAMA_TURNO ||= "suelta";
 env.TRAMA_TEST_CEDER = paridad ? "1" : "0"; // los casos sincrónicos de la paridad informan a medida que terminan (aislar-pruebas.mjs)
 env.PA_SIN_SLICE = "1"; // los workers falsos de las pruebas no van a trama-workers.slice de la sesión real (prioridad.ts)
 env.HILOS_NOMBRES_MODELO = "0"; // ninguna prueba le pide a un modelo el nombre de un chat (nombre-modelo.ts)
@@ -165,7 +171,9 @@ const TOPE_MS = Math.max(1, Number(env.TRAMA_TEST_ARCHIVO_S) || 300) * 1000;
 const TECHO_MS = Math.max(TOPE_MS, Number(env.TRAMA_TEST_TECHO_S) * 1000 || TOPE_MS * 12);
 /** Una línea de `node --test` que dice que un caso terminó: spec («✔ nombre (3ms)», «✖», «﹣») o TAP («ok 3 - nombre»). */
 const CASO = /^\s*(?:[✔✖﹣]|(?:not )?ok \d+ -) ?(.+)$/u;
-const PARALELO = Math.max(1, Number(env.TRAMA_TEST_PARALELO) || Math.max(1, (os.availableParallelism?.() ?? os.cpus().length) - 1));
+// Por hilos y además por la memoria disponible (MB_POR_ARCHIVO medido con la suite entera).
+const MB_POR_ARCHIVO = 500;
+const PARALELO = Math.max(1, Number(env.TRAMA_TEST_PARALELO) || paraleloPorMemoria(Math.max(1, (os.availableParallelism?.() ?? os.cpus().length) - 1), MB_POR_ARCHIVO));
 const extra = process.argv.slice(2).filter((a) => a !== "--paridad" && !esRutaDeTest(a));
 
 /** Linux: los pids cuyo entorno cumple `coincide` (los hijos heredan la marca; un zombie no tiene entorno). */

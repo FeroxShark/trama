@@ -11,6 +11,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { paraleloPorMemoria, turnoOSalir } from "../electron/turno.ts";
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RAIZ = path.dirname(APP);
@@ -238,7 +239,8 @@ function leerArchivos() {
 const TOPE_PARIDAD_S = Number(process.env.TRAMA_CHECK_TOPE_S) || 300; // cuánto puede pasar un archivo de paridad sin que termine un caso (test.mjs)
 const SEG_POR_CASO = 0.5; // medido en esta máquina sin carga: la paridad completa (~1200 casos) tarda ~9 min
 const SEG_POR_PRUEBA = 4; // un archivo de app/tests, con la compilación y el arranque repartidos
-const PARTES = Math.max(1, Number(process.env.TRAMA_CHECK_PARTES) || Math.min(4, Math.floor((os.availableParallelism?.() ?? 4) / 3))); // procesos de paridad a la vez
+const MB_POR_PARTE = 1000;
+const PARTES = Math.max(1, Number(process.env.TRAMA_CHECK_PARTES) || paraleloPorMemoria(Math.min(4, Math.floor((os.availableParallelism?.() ?? 4) / 3)), MB_POR_PARTE)); // procesos de paridad a la vez
 const SEG_TSC = 40; // los dos tsc
 
 /** Corre un paso mostrando su salida; devuelve { ok, codigo, colgados }. `colgados`: archivos que test.mjs cortó por su tope. */
@@ -298,6 +300,10 @@ async function main() {
   if (estimado > 480) process.stdout.write("  OJO: pasa de ~8 min; el tool del worker corta a los 10. Partilo (--paridad-completa sola, o un archivo con `node scripts/test.mjs <ruta>`).\n");
   if (sinTabla.length) process.stdout.write(`  sin paridad (no están en la tabla ni los importa una herramienta): ${sinTabla.join(", ")}; --paridad-completa los cubre\n`);
   for (const m of motivos) process.stdout.write(`  ${m}\n`);
+
+  // Con mucho que correr pide el turno de la máquina antes de los tsc; lo suyo (test.mjs, windows) ya queda adentro.
+  if (completo || nPruebas > 8 || paridad || windows) await turnoOSalir(`check:changed en ${path.basename(RAIZ)}`);
+  else process.env.TRAMA_TURNO ||= "suelta";
 
   const tsc = (proyecto) => [path.join(APP, "node_modules", "typescript", "bin", "tsc"), "-p", proyecto, "--noEmit"];
   const testMjs = path.join(APP, "scripts", "test.mjs");
