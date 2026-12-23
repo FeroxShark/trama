@@ -397,7 +397,7 @@ fi
 # --- build de la app -------------------------------------------------------------------------------------
 # El árbol exportado no trae dist/ ni dist-electron/ (el export los excluye): se compilan acá. La fuente puede ser de
 # sólo lectura o de otro usuario, así que se compila en una copia en ~/.local/share/trama/app. Deja APP apuntando ahí.
-# Guarda la huella de las fuentes (+ TRAMA_PAYLOAD_VERSION) en .build-huella y la del lock en node_modules/.lock-huella:
+# Guarda la huella de las fuentes (+ TRAMA_PAYLOAD_VERSION) en .build-huella y la de las dependencias en node_modules/.lock-huella:
 # si la huella cambió, recompila en .build-nuevo y cambia dist/ y dist-electron/ atómicamente (con rollback a .build-viejo
 # si falla, dejando la app vieja andando).
 huella_app() {
@@ -407,6 +407,36 @@ huella_app() {
     find package.json package-lock.json tsconfig.json tsconfig.node.json tsconfig.electron.json vite.config.ts index.html public src electron scripts \
       -type f 2>/dev/null | LC_ALL=C sort | xargs -r sha256sum
   ) | sha256sum | cut -c1-16
+}
+# La huella de las dependencias: el lock SIN la versión de Trama, que cambia en cada versión aunque no cambie ningún paquete (con el lock
+# entero, cada actualización borraba node_modules y volvía a poner Electron: 20 s de más, y la ventana sin su binario mientras tanto).
+huella_deps() {
+  "$NODE" -e '
+    const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    delete j.version;
+    if (j.packages && j.packages[""]) delete j.packages[""].version;
+    process.stdout.write(require("crypto").createHash("sha256").update(JSON.stringify(j)).digest("hex").slice(0, 16));
+  ' "$1" 2>/dev/null || true
+}
+# Una huella guardada por un instalador de antes (el sha del lock entero) pasa a la de ahora si es la del lock que quedó instalado en
+# <app>: así la primera actualización con esto tampoco reinstala. Va ANTES de copiar las fuentes nuevas, que pisan ese lock.
+migrar_huella_deps() {
+  local lock="$1/package-lock.json" guardada="$1/node_modules/.lock-huella" nueva
+  [[ -f "$lock" && -f "$guardada" ]] || return 0
+  [[ "$(cat "$guardada")" == "$(sha256sum "$lock" | cut -c1-16)" ]] || return 0
+  nueva="$(huella_deps "$lock")"
+  [[ -z "$nueva" ]] || printf '%s\n' "$nueva" >"$guardada"
+}
+# La versión de Electron que piden las dependencias de <node_modules>/electron, y si el binario que hay ahí es ése. La huella es esa versión;
+# sin ella (o con la de antes, el sha del lock) valen las marcas del propio Electron: dist/version, y path.txt, lo último que escribe install.js.
+version_electron() { "$NODE" -p 'require(process.argv[1]).version' "$1/package.json" 2>/dev/null || echo sin-version; }
+electron_al_dia() {
+  local ele="$1" v puesta
+  [[ -x "$ele/dist/electron" ]] || return 1
+  v="$(version_electron "$ele")"
+  [[ "$(cat "$ele/.trama-huella" 2>/dev/null)" == "$v" ]] && return 0
+  puesta="$(cat "$ele/dist/version" 2>/dev/null)"
+  [[ -f "$ele/path.txt" && "${puesta#v}" == "$v" ]]
 }
 # Borra de $2 los archivos que $1 ya no trae (tar copia encima pero no borra). Sin esto, un archivo
 # de la versión anterior sobrevive para siempre y rompe la compilación: `tsc` compila todo src/.
@@ -441,6 +471,7 @@ construir_app() {
     APP="$dst"
     return 0
   fi
+  migrar_huella_deps "$dst"
   if [[ "$src" != "$dst" ]]; then
     mkdir -p "$dst"
     tar -C "$src" --exclude=./node_modules --exclude=./.git --exclude=./dist --exclude=./dist-electron \
@@ -456,7 +487,7 @@ construir_app() {
   fi
   hecho "app: instalando dependencias y compilando en $dst (unos minutos)"
   : >"$dst/.build.log"
-  lock_nueva="$(sha256sum "$dst/package-lock.json" 2>/dev/null | cut -c1-16 || true)"
+  lock_nueva="$(huella_deps "$dst/package-lock.json")"
   lock_actual="$(cat "$dst/node_modules/.lock-huella" 2>/dev/null || true)"
   if [[ ! -d "$dst/node_modules" || "${lock_nueva:-sin-lock}" != "$lock_actual" ]] \
      || { [[ -d "$dst/node_modules/.bin" ]] && [[ ! -x "$dst/node_modules/.bin/tsc" || ! -x "$dst/node_modules/.bin/vite" ]]; }; then
@@ -594,21 +625,19 @@ fi
 # La ventana corre la copia estable de ~/.local/share/trama/app (la que acaba de compilar construir_app), así que
 # actualizar es esto y nada más. Todo lo que falle es aviso: el motor ya quedó instalado.
 escritorio_app() {
-  local dst="$HOME/.local/share/trama/app" ele lock huella inst
+  local dst="$HOME/.local/share/trama/app" ele inst
   echo "paso   ventana"   # marca para la app (pasoDesdeLog): empieza el paso «ventana»
   [[ "$APP" == "$dst" && -f "$dst/dist/index.html" ]] || { aviso "app de escritorio: la app no está compilada en $dst"; return 1; }
   [[ -n "$NODE" ]] || { aviso "app de escritorio: sin node"; return 1; }
   ele="$dst/node_modules/electron"
-  lock="$(sha256sum "$dst/package-lock.json" 2>/dev/null | cut -c1-16 || true)"
-  huella="$(cat "$ele/.trama-huella" 2>/dev/null || true)"
-  # El binario se baja sólo si falta o si cambió el lock (otra versión de Electron); npm ci lo saltea a propósito.
-  if [[ ! -x "$ele/dist/electron" || "${lock:-sin-lock}" != "$huella" ]]; then
+  # El binario se baja sólo si falta o si cambió la versión de Electron; npm ci lo saltea a propósito.
+  if ! electron_al_dia "$ele"; then
     [[ -f "$ele/install.js" ]] || { aviso "app de escritorio: no hay $ele/install.js (¿falló npm ci?)"; return 1; }
     hecho "app de escritorio: bajando el binario de Electron (unos minutos)"
     ( cd "$dst" && "$NODE" node_modules/electron/install.js >>"$dst/.build.log" 2>&1 ) \
       || { aviso "app de escritorio: no pude bajar Electron (ver $dst/.build.log)"; return 1; }
     [[ -x "$ele/dist/electron" ]] || { aviso "app de escritorio: install.js no dejó $ele/dist/electron"; return 1; }
-    printf '%s\n' "${lock:-sin-lock}" >"$ele/.trama-huella"
+    version_electron "$ele" >"$ele/.trama-huella"
   fi
   inst="$APP_FUENTE/scripts/instalar.sh"
   [[ -f "$inst" ]] || inst="$dst/scripts/instalar.sh"
