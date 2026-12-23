@@ -1,5 +1,19 @@
 # Changes
 
+## Unreleased
+
+- **The chat list is organized in project folders:** each project shows once, with its hot chats in view and the rest under “N more”. Folded, the folder tells you if something died, is waiting for you or is ready to merge.
+- **The chat box is now a single line.** Model, effort, permissions, plan mode and sending a message later live together in the model menu.
+- **Tick marks along the chat edge** to jump between your messages, with arrows, a counter and Alt+↑ / Alt+↓.
+- **Images and files always look the same,** with the same bar and the same close button. On phones, the next photo follows your finger, and you zoom with a pinch or a double tap.
+- **Opening a worker is much faster,** and going back to one you already saw is nearly instant.
+- **Updating on Linux is almost just a restart:** the new version is prepared in the background. If something fails or is interrupted, the previous one keeps running and you can retry. Two updates at once no longer step on each other.
+- **“Changelog”, a new screen:** how many changes each project had in the last 7 days, which days it was worked on, its share of usage, and what has gone longest without a change. It comes from git and the workers, so it uses no tokens. In the terminal, `pa --registro`.
+- **When a worker's work is integrated,** the chat that launched it shows a line saying what changed and in which project. Nothing is sent to the model.
+- **The engine no longer reads hundreds of MB per minute** while the context panel is open or the searchable memory updates.
+- **When repeating a worker's verification,** `pa` never runs `sudo` or other dangerous commands.
+- **“Retry” in Stats** also brings back the cost per model.
+
 ## 0.3.90
 
 - **Long replies show in full,** without "Show all". If you prefer them shortened, turn it on in Settings > General.

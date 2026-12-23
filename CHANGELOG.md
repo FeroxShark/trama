@@ -1,5 +1,19 @@
 # Cambios
 
+## Sin publicar
+
+- **La lista de chats va en carpetas por proyecto:** cada proyecto aparece una vez, con sus chats calientes a la vista y el resto en «N más». Plegada, la carpeta avisa si algo murió, te espera o está para integrar.
+- **La caja del chat es un solo renglón.** El modelo, el esfuerzo, los permisos, el modo plan y mandar un mensaje más adelante están juntos en el menú del modelo.
+- **Rayitas al borde del chat** para saltar entre tus mensajes, con flechas, contador y Alt+↑ / Alt+↓.
+- **Las imágenes y los archivos se ven siempre igual,** con la misma barra y el mismo botón de cerrar. En el celular, la foto de al lado entra pegada al dedo, y se agranda con dos dedos o con dos toques.
+- **Abrir un worker es mucho más rápido,** y volver a uno que ya viste es casi instantáneo.
+- **Actualizar en Linux es casi sólo reiniciar:** la versión nueva se prepara de fondo. Si algo falla o se corta, sigue la de antes y se puede reintentar. Dos actualizaciones a la vez ya no se pisan.
+- **«Registro», pantalla nueva:** cuántos cambios tuvo cada proyecto en los últimos 7 días, qué días se trabajó, cuánto uso se llevó y qué hace más que no se toca. Sale de git y de los workers: no gasta tokens. En la terminal, `pa --registro`.
+- **Cuando se integra el trabajo de un worker,** el chat que lo lanzó muestra un renglón con qué cambió y en qué proyecto. No se le manda nada al modelo.
+- **El motor ya no lee cientos de MB por minuto** mientras mirás el panel de contexto o se actualiza la memoria buscable.
+- **Al repetir la verificación de un worker,** `pa` nunca corre `sudo` ni otros comandos peligrosos.
+- **«Reintentar» en Estadísticas** también trae el costo por modelo.
+
 ## 0.3.90
 
 - **Las respuestas largas se ven enteras,** sin «Ver todo». Si las preferís recortadas, se prende en Ajustes > General.
