@@ -112,7 +112,9 @@ export function describirDueno(d: Partial<Dueno>, ahora: number = Date.now()): s
 export async function tomarTurno(que: string, o: OpcionesTurno = {}): Promise<Turno | null> {
   const env = o.env ?? process.env;
   const donde = ruta(env, "");
-  if (!donde || env.TRAMA_TURNO) return SIN_TURNO;
+  // También el del proceso: con un `env` propio (las pruebas de `pa` en el mismo proceso) se esperaría a la batería que las corre, y en
+  // Windows `esAncestro` no lo salva. Una clave propia es otro turno.
+  if (!donde || env.TRAMA_TURNO || (!env.TRAMA_TURNO_CLAVE && process.env.TRAMA_TURNO)) return SIN_TURNO;
   const avisar = o.avisar ?? ((l: string) => void process.stdout.write(`${l}\n`));
   const paso = o.pasoMs ?? 1000;
   const corrida = env.PA_CORRIDA ? ` · worker ${env.PA_CORRIDA}` : "";

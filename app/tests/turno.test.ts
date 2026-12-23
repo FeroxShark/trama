@@ -42,6 +42,22 @@ test("el segundo espera diciendo a quién y lo recibe cuando el dueño muere sin
   }
 });
 
+test("adentro de una batería que ya tiene el turno no se espera, aunque el `env` que se pasa no lo diga", { skip: OMITIR }, async () => {
+  const antes = process.env.TRAMA_TURNO;
+  process.env.TRAMA_TURNO = "1";
+  try {
+    const dijo: string[] = [];
+    const t = await tomarTurno("integración", { env: {}, prioridad: true, esperaMs: 0, avisar: (l) => dijo.push(l) });
+    assert.ok(t);
+    // no lo tomó: otro que lo pida con la misma entrada tampoco espera
+    assert.ok(await tomarTurno("otra", { env: {}, prioridad: true, esperaMs: 0, avisar: (l) => dijo.push(l) }));
+    assert.deepEqual(dijo, []);
+  } finally {
+    if (antes === undefined) delete process.env.TRAMA_TURNO;
+    else process.env.TRAMA_TURNO = antes;
+  }
+});
+
 test("la integración que llega última pasa delante", { skip: OMITIR }, async () => {
   const a = otro("p", "A");
   const hijos = [a];
