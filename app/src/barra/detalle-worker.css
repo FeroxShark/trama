@@ -186,3 +186,12 @@
     transition: none;
   }
 }
+/* En el renglón la cruz y el «?» van sueltos, sin el círculo relleno: el color ya lo pone el fondo. */
+.lista .dw.dw-r .dw-ico .g:is([data-g="falla"], [data-g="pide"]) {
+  background: none;
+  color: inherit;
+}
+.lista .dw-r .dw-ico .g:is([data-g="falla"], [data-g="pide"]) svg {
+  width: 100%;
+  height: 100%;
+}
