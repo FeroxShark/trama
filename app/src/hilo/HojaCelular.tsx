@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEv
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Hand } from "lucide-react";
 import { useAtrasHoja } from "../angosto";
+import { EtiquetaMaquina } from "../barra/Maquina";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
@@ -288,14 +289,17 @@ export function HojaCelular(p: Props) {
 }
 
 /** La píldora de arriba de la caja: qué hay, y un toque para verlo. */
-export function Pildora({ icono, titulo, detalle, abierta, alAbrir, pide = false }: { icono: ReactNode; titulo: string; detalle: string; abierta: boolean; alAbrir: () => void; pide?: boolean }) {
+export function Pildora({ icono, titulo, junto, detalle, abierta, alAbrir, pide = false }: { icono: ReactNode; titulo: string; /** Al lado del título. */ junto?: ReactNode; detalle: string; abierta: boolean; alAbrir: () => void; pide?: boolean }) {
   return (
     // `pide`: el mismo nombre de la tarjeta del escritorio, que es donde Misión y «Cómo va» van a contestar.
     <div className={pide ? "hoja-lugar pide" : "hoja-lugar"}>
       <button type="button" className="hoja-pil" aria-haspopup="dialog" aria-expanded={abierta} onClick={alAbrir}>
         {icono}
         <span className="hoja-pil-t">
-          <b>{titulo}</b>
+          <b>
+            {titulo}
+            {junto}
+          </b>
           <small>{detalle}</small>
         </span>
         <ChevronUp className="hoja-pil-ir" size={20} strokeWidth={2} aria-hidden="true" />
@@ -308,7 +312,7 @@ export function Pildora({ icono, titulo, detalle, abierta, alAbrir, pide = false
 export type PedidoHoja = { clave: string; titulo: string; nodo: ReactNode };
 
 /** Los permisos y las preguntas abiertas del chat, de a uno. Uno nuevo sube solo, salvo que la persona esté escribiendo o mirando «Cómo va». */
-export function PedidosCelular({ sid, pedidos }: { sid: string; pedidos: readonly PedidoHoja[] }) {
+export function PedidosCelular({ sid, maquina, pedidos }: { sid: string; /** Dónde corre el chat (`undefined`: acá). */ maquina?: string; pedidos: readonly PedidoHoja[] }) {
   useIdioma();
   const claves = pedidos.map((x) => x.clave);
   const [actual, setActual] = useState<string | null>(null);
@@ -344,6 +348,7 @@ export function PedidosCelular({ sid, pedidos }: { sid: string; pedidos: readonl
           <>
             <p className="hoja-cab-t" data-pide="">
               {t("hoja.teEspera")}
+              <EtiquetaMaquina maquina={maquina} size={15} soloOtra />
             </p>
             {n > 1 ? (
               <nav className="hoja-nav" aria-label={t("hoja.recorrer")}>
@@ -374,6 +379,7 @@ export function PedidosCelular({ sid, pedidos }: { sid: string; pedidos: readonl
             </span>
           }
           titulo={n > 1 ? t("hoja.teEsperanN", { n }) : t("hoja.teEspera")}
+          junto={<EtiquetaMaquina maquina={maquina} size={15} soloOtra />}
           detalle={x.titulo}
           abierta={abierta}
           alAbrir={() => {

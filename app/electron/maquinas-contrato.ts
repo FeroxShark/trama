@@ -451,7 +451,8 @@ export const EVENTOS: Readonly<Record<string, "reenviar" | "local">> = {
  * Además el saludo lleva una huella (`huellaDe`): si alguien agrega o mueve un canal que cruza sin subirla, igual se nota.
  */
 export const PROTOCOLO = 2;
-export type Saludo = { version: number; protocolo: number; huella: string; maquina: string };
+/** `color`: el que se le eligió a esa máquina (`#rrggbb`), si eligió uno; no cuenta para la compatibilidad. */
+export type Saludo = { version: number; protocolo: number; huella: string; maquina: string; color?: string };
 /** El canal del saludo: la primera pregunta de quien junta a otra máquina. */
 export const CANAL_SALUDO = "maquina:saludo";
 /** Qué se le puede hacer a otra máquina según su saludo (`compatible`). */

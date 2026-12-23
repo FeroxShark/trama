@@ -10,7 +10,8 @@ import { useIdioma } from "../i18n/react";
 import { usePc } from "../pc";
 import { Girando } from "../ui/Girando";
 import { HojaLista } from "./HojaLista";
-import { pildoraDe, textoPedido, textoPildora, type ChatCelular, type GruposCelular } from "./pildora-celular-logica";
+import { EtiquetaMaquina } from "./Maquina";
+import { maquinaDeChat, pildoraDe, textoPedido, textoPildora, type ChatCelular, type GruposCelular } from "./pildora-celular-logica";
 import "./pildora-celular.css";
 
 const hora = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -121,7 +122,10 @@ export function PildoraCelular({ todos, lista, abierta, alCrecer, alAbrir }: Pro
     <>
       <span className="pc-ico">{icono}</span>
       <span className="pc-t">
-        <b>{texto.titulo}</b>
+        <b>
+          {texto.titulo}
+          {primero ? <EtiquetaMaquina maquina={maquinaDeChat(primero)} size={15} soloOtra /> : null}
+        </b>
         <small>{texto.detalle}</small>
       </span>
     </>

@@ -15,6 +15,7 @@ import { Workers } from "./Calientes";
 import { esfuerzoDe } from "./esfuerzo";
 import { globoWorker } from "./DetalleWorker";
 import { gruposPlanos, totalPlanas, type EntradaPlana } from "./lista-plana-logica";
+import { EtiquetaMaquina, useVariasMaquinas } from "./Maquina";
 import { MarcaProyecto } from "./MarcaProyecto";
 import { tonoRiel } from "./logo-logica";
 import { cierre as cierreDe, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
@@ -119,14 +120,26 @@ export const ListaPlana = memo(function ListaPlana({ entradas, nombreDe, elegida
   );
 });
 
-function Renglon({ titulo, nuevo, estado, marca, nombre, proyecto, cuando }: { titulo: string; nuevo?: boolean; estado: ReactNode; /** Un ícono al lado del nombre (se maneja desde el celular). */ marca?: ReactNode; nombre: string; proyecto: string; cuando: ReturnType<typeof pintorEdad> }) {
+function Renglon({ titulo, nuevo, estado, marca, nombre, proyecto, cuando, maquina, modelo }: { titulo: string; nuevo?: boolean; estado: ReactNode; /** La marca del modelo, debajo. */ modelo?: ReactNode; /** Dónde corre (`undefined`: acá). */ maquina: string | undefined; /** Un ícono al lado del nombre (se maneja desde el celular). */ marca?: ReactNode; nombre: string; proyecto: string; cuando: ReturnType<typeof pintorEdad> }) {
+  const varias = useVariasMaquinas();
   return (
     <>
       <MarcaProyecto proyecto={proyecto} nombre={nombre} />
       <span className="lp-proy-n">{nombre}</span>
       <span className="lp-nom" data-titulo="" data-nuevo={nuevo ? "" : undefined}>{titulo}{marca ? <> {marca}</> : null}</span>
       <Reloj pintor={cuando} className="lp-cuando" />
-      {estado}
+      {varias ? (
+        <span className="lp-pie">
+          {estado}
+          {modelo}
+          <EtiquetaMaquina maquina={maquina} />
+        </span>
+      ) : (
+        <>
+          {estado}
+          {modelo}
+        </>
+      )}
     </>
   );
 }
@@ -142,7 +155,7 @@ const RenglonLider = memo(function RenglonLider({ l, proyecto, nombre, elegido, 
   return (
     <div className={elegido ? "lp-chat isla-elegida" : "lp-chat"}>
       <button type="button" className="lp-abrir" data-lider={l.id} data-caido={l.caido} data-tip={tip} aria-current={elegido ? "true" : undefined} onClick={() => alAbrir(l.id)}>
-        <Renglon titulo={titulo} proyecto={proyecto} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{palabra}</span> : null} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} nombre={nombre} cuando={cuando} />
+        <Renglon titulo={titulo} proyecto={proyecto} maquina={l.maquina} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{palabra}</span> : null} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} nombre={nombre} cuando={cuando} />
       </button>
       {acciones}
     </div>
@@ -171,8 +184,7 @@ const RenglonSuelto = memo(function RenglonSuelto({ it, nombre, elegido, cursor,
         data-tip={tip}
         onClick={() => alAbrir(h.id)}
       >
-        <Renglon titulo={titulo} proyecto={h.proyecto} nuevo={nuevo} estado={palabra ? <span className="lp-est" data-tipo={marca}>{palabra}</span> : null} nombre={nombre} cuando={cuando} />
-        <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} />
+        <Renglon titulo={titulo} proyecto={h.proyecto} maquina={h.maquina} nuevo={nuevo} estado={palabra ? <span className="lp-est" data-tipo={marca}>{palabra}</span> : null} nombre={nombre} cuando={cuando} modelo={<MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} />} />
       </button>
       {acciones}
     </div>

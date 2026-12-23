@@ -317,7 +317,7 @@ export const soltarLocal = (cliente: string) => {
 /** Lo que contesta `maquina:saludo`: la primera pregunta de quien junta a otra máquina. */
 export function saludo(): Saludo {
   const c = leerMaquinas(ARCHIVO_MAQUINAS);
-  return { version: 1, protocolo: PROTOCOLO, huella: HUELLA, maquina: "error" in c ? SOLA.esta : c.esta };
+  return { version: 1, protocolo: PROTOCOLO, huella: HUELLA, maquina: "error" in c ? SOLA.esta : c.esta, ...("error" in c || !c.color ? {} : { color: c.color }) };
 }
 /** `$HILOS_STATE/maquinas.json`: las otras máquinas (maquinas-config.ts). */
 export const ARCHIVO_MAQUINAS = path.join(ESTADO, "maquinas.json");
@@ -326,8 +326,9 @@ export const ARCHIVO_MAQUINAS = path.join(ESTADO, "maquinas.json");
  * Sin otra máquina configurada `otras` viene vacía y la barra no muestra nada de esto.
  */
 export type EstadoMaquinas = {
-  esta: { id: string; nombre: string };
-  otras: { id: string; nombre: string; fase: "conectando" | "conectada" | "caida"; acceso: "si" | "leer" | "no" }[];
+  /** `color`: el elegido en su `maquinas.json` (`#rrggbb`); el de otra llega en su saludo. */
+  esta: { id: string; nombre: string; color?: string };
+  otras: { id: string; nombre: string; color?: string; fase: "conectando" | "conectada" | "caida"; acceso: "si" | "leer" | "no" }[];
 };
 let esta: EstadoMaquinas["esta"] = { id: SOLA.esta, nombre: "PC" };
 export const estadoMaquinas = (): EstadoMaquinas => ({ esta, otras: maquinas?.estados() ?? [] });
@@ -1752,7 +1753,7 @@ function armarMaquinas() {
     return;
   }
   for (const m of cfg.malas) log.escribir("error", "maquinas", m);
-  esta = { id: cfg.esta, nombre: identidadDe(cfg).nombre };
+  esta = { id: cfg.esta, nombre: identidadDe(cfg).nombre, ...(cfg.color ? { color: cfg.color } : {}) };
   // Una máquina con `prender` es sólo para prenderla: nunca se conecta a su motor (la otra máquina no manda en la PC).
   const prendible = cfg.maquinas.find((m) => m.prender);
   if (prendible) pc = crearPc({ maquina: prendible, alCambio: (e) => enviar("pc:cambio", e) });

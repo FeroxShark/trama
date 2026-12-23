@@ -1,0 +1,130 @@
+/* Dónde corre cada chat (Maquina.tsx): el ícono del equipo y su nombre. Va siempre en el segundo renglón de la fila, nunca al lado del
+   título, y no cambia de lugar. Con color elegido se tiñe sólo el ícono, llevado hacia el del texto para que se lea en claro y en oscuro. */
+.maq-i {
+  flex: none;
+  color: color-mix(in srgb, var(--maq, currentColor) 70%, var(--texto));
+}
+.maq-i:not([style]) {
+  color: inherit;
+}
+.maq-e {
+  display: inline-flex;
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1);
+  color: var(--texto-3);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.maq-n {
+  overflow: hidden;
+  max-width: 6rem;
+  text-overflow: ellipsis;
+}
+.maq-e[data-caida] {
+  color: var(--aviso);
+}
+
+/* Calientes: entre el modelo y lo que queda de caché. Primero cede la palabra del esfuerzo, después el proyecto; recién en la columna más
+   angosta queda el ícono solo. */
+.cal-r2 > .maq-e,
+.dw-datos > .maq-e {
+  font-size: var(--letra-3);
+}
+.cal-r2 > .maq-e .maq-n {
+  max-width: 5rem;
+}
+@container cal-cuerpo (width < 18rem) {
+  .calientes .cal-r2:has(> .maq-e) .cal-proy-modelo .marca-modelo[data-tam="compacto"] .mm-palabra {
+    display: none;
+  }
+  .cal-r2 > .maq-e .maq-c {
+    display: none;
+  }
+}
+@container cal-cuerpo (width < 12rem) {
+  .cal-r2 > .maq-e .maq-n {
+    display: none;
+  }
+}
+
+/* Anteriores: un renglón debajo del título con lo que haya (la palabra del estado, el modelo) y la máquina. */
+.lp-abrir > .lp-pie {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  grid-column: 2 / -1;
+  align-items: center;
+  gap: 0 var(--esp-2);
+  font-size: var(--letra-3);
+  line-height: 1.3;
+}
+
+/* La fila de un líder en su proyecto: debajo del nombre. */
+.lider .txt > .maq-e {
+  align-self: flex-start;
+  max-width: 100%;
+  font-size: var(--letra-3);
+}
+
+/* La lista del celular: a la derecha del segundo renglón, debajo del tiempo. */
+.lc-abrir > .lc-pie {
+  display: flex;
+  min-width: 0;
+  grid-column: 2 / 4;
+  align-items: baseline;
+  gap: var(--esp-3);
+}
+.lc-pie > .lc-que {
+  min-width: 0;
+  flex: 1;
+}
+.lc-pie > .maq-e {
+  max-width: 60%;
+  align-items: center;
+  align-self: flex-start;
+  margin-top: var(--esp-0-5);
+  color: var(--texto-5);
+  font-size: var(--lc-dato);
+  line-height: calc(1rem * 1.35);
+}
+.lc-pie > .maq-e[data-caida] {
+  color: var(--aviso);
+}
+
+/* La píldora «Te espera» (de la lista y del chat) y la cabecera de su hoja: al lado del título, sin su color de aviso. */
+:is(.pc-t, .hoja-pil-t) b:has(> .maq-e) {
+  display: flex;
+  align-items: baseline;
+  gap: var(--esp-2);
+}
+:is(.pc-t, .hoja-pil-t, .hoja-cab-t) .maq-e {
+  align-self: center;
+  color: var(--texto-2);
+  font-size: var(--lc-dato, 0.9375rem);
+}
+.hoja-cab-t .maq-e {
+  margin-left: var(--esp-2);
+  vertical-align: middle;
+}
+
+/* La cabecera del chat: al lado del proyecto. Si falta lugar se cortan el proyecto y el modelo, no la máquina. */
+.ruta-sub > .maq-m {
+  gap: var(--esp-1);
+  color: inherit;
+  font-size: inherit;
+}
+.ruta-sub > .maq-m .maq-m-t {
+  overflow: hidden;
+  max-width: 9rem;
+  text-overflow: ellipsis;
+}
+.ruta-sub.cab-lider:has(> .maq-m) > .cab-proy {
+  min-width: 2em;
+  flex: 0 1 auto;
+}
+.ruta-sub > .maq-m .maq-i {
+  width: 1em;
+  height: 1em;
+}

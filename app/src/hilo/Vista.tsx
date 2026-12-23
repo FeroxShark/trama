@@ -265,6 +265,7 @@ export function Vista({
               <span className="ruta-sub cab-worker">
                 {angosto ? estadoWorker : null}
                 <span className="cab-proy" title={nombreCarpeta(h.proyecto, MODO.usuario, tr("barra.home"), titulos[h.proyecto])}>{nombreCarpeta(h.proyecto, MODO.usuario, tr("barra.home"), titulos[h.proyecto])}</span>
+                {angosto ? <MaquinaMigas maquina={h.maquina} /> : null}
                 <CabeceraModelo modelo={conPasos?.encabezado.modelo ?? h.modelo} titulo="" effort={conPasos?.encabezado.effort ?? h.effort ?? null} niveles={effortsDe(conPasos?.encabezado.modelo ?? h.modelo)} />
                 {cola && !angosto ? <span>{`· ${cola}`}</span> : null}
               </span>
@@ -319,6 +320,7 @@ export function Vista({
               {lider ? (
                 <span className="ruta-sub cab-lider">
                   <span className="cab-proy" title={nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}>{nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}</span>
+                  <MaquinaMigas maquina={lider.maquina} />
                   {/* En el celular, el estado, el modelo y el contexto van en el «⋯»: arriba quedan el título y el proyecto. */}
                   {angosto ? null : <CabeceraModelo modelo={lider.modelo} titulo={lider.titulo} effort={lider.effort ?? null} niveles={effortsDe(lider.modelo)} />}
                 </span>
@@ -327,7 +329,6 @@ export function Vista({
               )}
             </div>
             {lider && !angosto ? <ResumenLiderCab lider={lider} /> : null}
-            {angosto ? null : <MaquinaMigas maquina={lider?.maquina} />}
             {angosto ? null : estadoLider}
             {lider && !angosto ? <BotonEstado sid={lider.id} /> : null}
             {lider?.origen === "app" && !angosto && !lider.caido ? <BotonDormir sid={lider.id} /> : null}

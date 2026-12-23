@@ -43,6 +43,7 @@ import { pasosFijos, pasosRutasFijos, pasosSubFijos, pasosHiloFijos, type Varian
 import { crearCola, type AvisoCola, type Encolado } from "../../electron/cola";
 import type { Aviso as AvisoProgramados, Estado as EstadoProgramados } from "../../electron/programados";
 import { charlaReal, HILOS_REAL, HILOS_REAL_ACTIVOS, HILOS_REAL_CALIENTES, ICONOS_REAL, LIDERES_REAL, LIDERES_REAL_CALIENTES, PROYECTOS_REAL, USO_REAL } from "./fixtures-real";
+import { DOS_MAQUINAS, hilosEnDos, lideresEnDos, maquinasDos } from "./fixtures-maquinas";
 import { charlaDeLaLista, HILOS_CELULAR, LIDERES_CELULAR, pendientesCelular } from "./fixtures-celular";
 import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaRespuestaLarga, RESPUESTA_LARGA, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, fotoFija, imagenFija, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
 
@@ -550,27 +551,31 @@ const faltasValidas = (x: unknown): FaltaSetup[] => {
  * (cayó, o no es un motor de trama: sus filas no están).
  */
 export type EstadoMaquina = "conectando" | "conectada" | "soloLectura" | "sinConexion";
-export type Maquinas = { esta: { id: string; nombre: string }; otras: { id: string; nombre: string; estado: EstadoMaquina }[] };
+/** `color`: el que se le eligió en Ajustes (`#rrggbb`), si eligió uno. */
+export type Maquinas = { esta: { id: string; nombre: string; color?: string }; otras: { id: string; nombre: string; color?: string; estado: EstadoMaquina }[] };
 const SOLA: Maquinas = { esta: { id: "pc", nombre: "PC" }, otras: [] };
 const textoNoVacio = (x: unknown, otro: string) => (typeof x === "string" && x !== "" ? x : otro);
+const colorValido = (x: unknown): { color?: string } => (typeof x === "string" && /^#[0-9a-f]{6}$/i.test(x) ? { color: x } : {});
 const maquinasValidas = (x: unknown): Maquinas => {
-  const m = x as { esta?: { id?: unknown; nombre?: unknown }; otras?: unknown } | null;
+  const m = x as { esta?: { id?: unknown; nombre?: unknown; color?: unknown }; otras?: unknown } | null;
   if (!m || typeof m !== "object" || !Array.isArray(m.otras)) return SOLA;
   const id = textoNoVacio(m.esta?.id, "pc");
   return {
-    esta: { id, nombre: textoNoVacio(m.esta?.nombre, id) },
-    otras: m.otras.flatMap((o: { id?: unknown; nombre?: unknown; fase?: unknown; acceso?: unknown }) => {
+    esta: { id, nombre: textoNoVacio(m.esta?.nombre, id), ...colorValido(m.esta?.color) },
+    otras: m.otras.flatMap((o: { id?: unknown; nombre?: unknown; color?: unknown; fase?: unknown; acceso?: unknown }) => {
       if (!o || typeof o.id !== "string" || o.id === "") return [];
       const estado: EstadoMaquina =
         o.fase === "conectando" ? "conectando" : o.fase !== "conectada" || o.acceso === "no" ? "sinConexion" : o.acceso === "leer" ? "soloLectura" : "conectada";
-      return [{ id: o.id, nombre: textoNoVacio(o.nombre, o.id), estado }];
+      return [{ id: o.id, nombre: textoNoVacio(o.nombre, o.id), ...colorValido(o.color), estado }];
     }),
   };
 };
 /** Las capturas de dos máquinas: `maquinas`, `maquinas-lider` (conectada), `maquinas-caida` (la otra máquina sin conexión), `maquinas-version` (otra versión, sólo lectura) y `maquinas-selector[-caida]` (la caja de un líder nuevo con el selector abierto). */
 const EN_DOS = ["maquinas", "maquinas-caida", "maquinas-version", "maquinas-lider", "maquinas-selector", "maquinas-selector-caida"];
 const maquinasDeCaptura = (): Maquinas =>
-  MODO.captura && EN_DOS.includes(MODO.captura)
+  DOS_MAQUINAS
+    ? maquinasDos()
+    : MODO.captura && EN_DOS.includes(MODO.captura)
     ? {
         esta: { id: "pc", nombre: "PC" },
         otras: [{ id: "dell", nombre: "Dell", estado: MODO.captura === "maquinas-caida" || MODO.captura === "maquinas-selector-caida" ? "sinConexion" : MODO.captura === "maquinas-version" ? "soloLectura" : "conectada" }],
@@ -924,7 +929,34 @@ const conAvisoCambio = (r: RespuestaLideres): RespuestaLideres => {
     ),
   };
 };
-const lideresBase = (): RespuestaLideres =>
+const hilosDeCaptura = (): RespuestaHilos => {
+  return MODO.real
+      ? (MODO.captura === "calientes" ? HILOS_REAL_CALIENTES : MODO.captura === "lider" ? HILOS_REAL : HILOS_REAL_ACTIVOS)
+      : MODO.captura === "lista-celular"
+      ? HILOS_CELULAR
+      : MODO.captura === "activas"
+      ? HILOS_ACTIVAS
+      : MODO.captura === "calientes"
+      ? HILOS_CALIENTES
+      : MODO.captura === "riel-pulido"
+      ? HILOS_RIEL
+      : MODO.captura === "atencion"
+      ? MODO.variante === "resuelto" ? HILOS_ATENCION_RESUELTO : HILOS_ATENCION
+      : MODO.captura === "terminados"
+      ? HILOS_TERMINADOS
+      : MODO.captura === "lider-estado"
+      ? { ...HILOS, hilos: conEstado(HILOS.hilos, MODO.variante) }
+      : MODO.captura === "worker-en-cola"
+        ? HILOS_EN_COLA
+        : filasDelDell()
+          ? { ...HILOS, hilos: [...HILOS.hilos, ...HILOS_DELL] }
+          : HILOS;
+};
+const lideresBase = (): RespuestaLideres => {
+  const r = lideresDeCaptura();
+  return DOS_MAQUINAS ? { ...r, lideres: lideresEnDos(r.lideres) } : r;
+};
+const lideresDeCaptura = (): RespuestaLideres =>
   MODO.real
     ? (MODO.captura === "calientes" ? LIDERES_REAL_CALIENTES : LIDERES_REAL)
     :
@@ -2331,27 +2363,8 @@ const fija: Fuente = {
     return null;
   },
   async hilos() {
-    return MODO.real
-      ? (MODO.captura === "calientes" ? HILOS_REAL_CALIENTES : MODO.captura === "lider" ? HILOS_REAL : HILOS_REAL_ACTIVOS)
-      : MODO.captura === "lista-celular"
-      ? HILOS_CELULAR
-      : MODO.captura === "activas"
-      ? HILOS_ACTIVAS
-      : MODO.captura === "calientes"
-      ? HILOS_CALIENTES
-      : MODO.captura === "riel-pulido"
-      ? HILOS_RIEL
-      : MODO.captura === "atencion"
-      ? MODO.variante === "resuelto" ? HILOS_ATENCION_RESUELTO : HILOS_ATENCION
-      : MODO.captura === "terminados"
-      ? HILOS_TERMINADOS
-      : MODO.captura === "lider-estado"
-      ? { ...HILOS, hilos: conEstado(HILOS.hilos, MODO.variante) }
-      : MODO.captura === "worker-en-cola"
-        ? HILOS_EN_COLA
-        : filasDelDell()
-          ? { ...HILOS, hilos: [...HILOS.hilos, ...HILOS_DELL] }
-          : HILOS;
+    const r = hilosDeCaptura();
+    return DOS_MAQUINAS ? { ...r, hilos: hilosEnDos(r.hilos, lideresBase().lideres) } : r;
   },
   alCambiarHilos() {
     return () => {};

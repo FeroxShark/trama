@@ -144,7 +144,7 @@
 }
 
 /* ---- Cabecera del líder angosta (el panel Contexto abierto, el celular): manda el nombre ----
-   El nombre se queda con un ancho mínimo y las píldoras ceden por pasos, según el ancho de la cabecera: primero Flujo, máquina,
+   El nombre se queda con un ancho mínimo y las píldoras ceden por pasos, según el ancho de la cabecera: primero Flujo,
    «trabajando» y «te espera» quedan en ícono (y número); después, también Cerrar líder / Archivar. La palabra sigue para el lector
    de pantalla y en el tooltip. */
 .migas:has(.cab-lider) {
@@ -175,7 +175,6 @@
     white-space: normal;
   }
   .migas .flujo-toggle-t,
-  .migas .maq-m-t,
   .migas .te-espera-t,
   .migas .estado[data-pildora-trabajando] .estado-t {
     position: absolute;

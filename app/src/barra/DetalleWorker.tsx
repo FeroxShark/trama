@@ -9,7 +9,7 @@ import { duracionFina, pintorDura } from "../tiempo";
 import { Girando } from "../ui/Girando";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { marcaModelo } from "../ui/marca-modelo";
-import { IconoMaquina } from "./Maquina";
+import { EtiquetaMaquina } from "./Maquina";
 import { Glifo, glifoDe } from "./Glifo";
 import { cierre, Punto, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
 import "./detalle-worker.css";
@@ -79,8 +79,8 @@ export function DetalleWorker({ h, estado, datosSuelto }: { h: Hilo; estado: Est
       </span>
       {datosSuelto ? <span className="cal-r1">{nombre}{aviso}</span> : nombre}
       <span className="dw-datos">
-        {h.maquina && h.jefe_maquina ? <IconoMaquina maquina={h.maquina} /> : null}
-        {datosSuelto ?? <>{aviso}<MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} /></>}
+        {/* Un worker corre donde su chat; sólo si está en otra máquina lo dice él. */}
+        {datosSuelto ?? <>{aviso}<MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} />{h.maquina && h.jefe_maquina ? <EtiquetaMaquina maquina={h.maquina} /> : null}</>}
       </span>
       {reloj ? <Reloj className="dw-tiempo" pintor={reloj} /> : !cola && h.duracion_s != null ? <span className="dw-tiempo">{duracionFina(h.duracion_s)}</span> : null}
       {cola && h.cola_motivo ? <span className="dw-motivo">{h.cola_motivo}</span> : null}

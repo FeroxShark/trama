@@ -62,8 +62,8 @@ import { locale, t, type ClaveSola } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { useNombreProyecto } from "../datos/proyectos";
 import { MODO } from "../modo";
-import { MaquinaMigas } from "../barra/Maquina";
-import { hayVarias, nombreMaquina, opcionesMaquina, puedeMaquina, useMaquinas } from "../maquinas";
+import { MaquinaMigas, opcionesConIcono } from "../barra/Maquina";
+import { hayVarias, nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
 import { Vacio } from "./Vacio";
 import { ListaRenglones, useRenglones } from "./RenglonesLista";
 import { hechos, renglonesDe, type Renglon } from "../datos/tablero-renglones";
@@ -948,7 +948,7 @@ function Alta({ proyectos, alAgregar, alFallar, enfocar, oculta }: PropsAlta) {
       </div>
       {hayVarias(maquinas) ? (
         <div className="pn-abajo tb-filtro">
-          <Selector etiqueta={t("tablero.agregarEn")} opciones={opcionesMaquina(maquinas)} valor={maquina ?? maquinas.esta.id} alElegir={setMaquina} />
+          <Selector etiqueta={t("tablero.agregarEn")} opciones={opcionesConIcono(maquinas)} valor={maquina ?? maquinas.esta.id} alElegir={setMaquina} />
         </div>
       ) : null}
       <button type="submit" className="btn2" disabled={!texto.trim() || mandando}>

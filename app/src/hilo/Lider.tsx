@@ -68,7 +68,8 @@ import type { PerdidaCache } from "../../electron/cache-perdida";
 import { opcionCompactarCache } from "./cache-compactar";
 import { alCambiarCacheEleccion, cacheEleccion, cambiarCacheEleccion } from "./cache-eleccion";
 import type { EleccionCache, VeredictoCache } from "../../electron/cache-pregunta";
-import { hayVarias, opcionesMaquina, useMaquinas } from "../maquinas";
+import { hayVarias, useMaquinas } from "../maquinas";
+import { opcionesConIcono } from "../barra/Maquina";
 import { Contexto } from "./Contexto";
 import { decidirCacheConTranscript, tokensParaAviso } from "./contexto-logica";
 import { contextoDe, suscribirContexto, transcriptLeido } from "./contextoVivo";
@@ -1861,7 +1862,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       >
         {app && sid ? <RevisionVista sid={sid} zona={zona} pides={vivo.pide.map((p) => p.id)} /> : null}
         {app && sid ? <TarjetaDebate sid={sid} zona={zona} /> : null}
-        {app && sid && angosto ? <PedidosCelular key={sid} sid={sid} pedidos={pedidosHoja(enHoja)} /> : app && sid ? vivo.pide.filter((p) => !p.preguntas?.length).map((p) => <PedidoPermiso key={p.id} sid={sid} p={p} revisado={trasRevision} />) : null}
+        {app && sid && angosto ? <PedidosCelular key={sid} sid={sid} maquina={l?.maquina} pedidos={pedidosHoja(enHoja)} /> : app && sid ? vivo.pide.filter((p) => !p.preguntas?.length).map((p) => <PedidoPermiso key={p.id} sid={sid} p={p} revisado={trasRevision} />) : null}
         {sid ? <TarjetasSudo sid={sid} /> : null}
         {piePreguntas}
         {remota ? (
@@ -2129,7 +2130,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                 {!l && hayVarias(maquinas) ? (
                   <Selector
                     etiqueta={tr("maquina.elegir")}
-                    opciones={opcionesMaquina(maquinas)}
+                    opciones={opcionesConIcono(maquinas)}
                     valor={maquinaNueva ?? maquinas.esta.id}
                     alElegir={setMaquinaNueva}
                     disabled={enviando}

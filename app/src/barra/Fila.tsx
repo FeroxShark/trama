@@ -24,7 +24,7 @@ import { Hojas } from "../hilo/Posta";
 import { Tierno, useTiernos } from "../hilo/Tierno";
 import { motion } from "motion/react";
 import { RESORTE } from "../movimiento";
-import { IconoMaquina } from "./Maquina";
+import { EtiquetaMaquina, IconoMaquina } from "./Maquina";
 import { nombreMaquina, useMaquinas } from "../maquinas";
 import { MarcaModelo } from "../ui/MarcaModelo";
 
@@ -518,7 +518,6 @@ export const FilaLider = memo(function FilaLider({
             <span className="nom">
               <Resalte texto={l.nombre || tr("lider.sesionJefe")} />
             </span>
-            <IconoMaquina maquina={l.maquina} />
             {l.remota ? (
               <span className="celular" role="img" aria-label={tr("lider.celular")} data-tip={tr("lider.celular")}>
                 <IcCelular size={12} strokeWidth={1.8} aria-hidden />
@@ -526,6 +525,7 @@ export const FilaLider = memo(function FilaLider({
             ) : null}
           </span>
           {espera || duraCompacta ? null : <FraseFila sid={l.id} />}
+          <EtiquetaMaquina maquina={l.maquina} />
         </span>
         {l.caido ? null : <ChipMod modelo={l.modelo} effort={l.effort} />}
         {cache ? (

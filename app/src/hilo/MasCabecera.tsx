@@ -11,7 +11,7 @@ import type { VistaPasos } from "../datos/pasos";
 import { cacheSinTtlDe } from "../../electron/cache";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { hayVarias, nombreMaquina, useMaquinas } from "../maquinas";
+import { maquinaDe, useMaquinas } from "../maquinas";
 import { MODO } from "../modo";
 import { esperaTexto } from "../tiempo";
 import { IcCelular } from "../ui/iconos";
@@ -86,10 +86,10 @@ const ICO = { size: 18, strokeWidth: 1.8, "aria-hidden": true } as const;
 
 /** Dónde corre, sólo si hay más de una máquina (como `MaquinaMigas`). */
 function useDatoMaquina(maquina: string | undefined, estado?: string): DatoCabecera[] {
-  const m = useMaquinas();
-  if (!hayVarias(m)) return [];
-  const nombre = nombreMaquina(m, maquina);
-  return [{ clave: "maquina", icono: <Icono id={maquina ?? m.esta.id} size={18} />, texto: t("cab.corre"), valor: estado ? `${nombre} · ${estado}` : nombre }];
+  const v = maquinaDe(useMaquinas(), maquina);
+  if (!v) return [];
+  const { nombre } = v;
+  return [{ clave: "maquina", icono: <Icono maquina={v} size={18} />, texto: t("cab.corre"), valor: estado ? `${nombre} · ${estado}` : nombre }];
 }
 
 type PropsLider = {

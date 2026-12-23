@@ -8,6 +8,7 @@ import type { Lider } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import { esperan, porAvisar, avisarEspera } from "../espera";
 import { t } from "../i18n";
+import { maquinasAhora, otraMaquina } from "../maquinas";
 import { pedirItem } from "../paneles/tablero-abrir";
 
 const TITULO = typeof document === "undefined" ? "trama" : document.title || "trama";
@@ -18,6 +19,12 @@ export const textoEspera = (n: number) => (n === 0 ? "" : n === 1 ? t("espera.un
 /** Lo que dice la bandeja: los líderes que esperan y, aparte, los workers que terminaron bien mientras no se miraba ("el punto"). */
 export const textoBandeja = (esperan: number, terminados: number) =>
   [textoEspera(esperan), terminados > 0 ? t(terminados === 1 ? "avisoW.terminado1" : "avisoW.terminados", { n: terminados }) : ""].filter(Boolean).join(" · ");
+
+/** Lo que dice la notificación; si el chat corre en otra máquina, también en cuál. */
+export const cuerpoEspera = (motivo: "pide" | "listo", otra: string | undefined) => {
+  const que = t(motivo === "pide" ? "espera.pide" : "espera.listo");
+  return otra ? t("espera.enMaquina", { maquina: otra, que }) : que;
+};
 
 const enfocada = () => typeof document !== "undefined" && document.hasFocus();
 
@@ -40,7 +47,7 @@ export function useEspera(lideres: readonly Lider[], sid: string | null) {
     void fuente.esperaEstado({ n: hay, texto: textoBandeja(n, terminados) });
     for (const l of porAvisar(lideres, ya.current, { avisar: avisarEspera(), enfocada: enfocada(), primera: primera.current })) {
       const nombre = l.nombre || t("lider.sesionJefe");
-      fuente.esperaNotificar({ sid: l.id, titulo: nombre, cuerpo: t(l.espera!.motivo === "pide" ? "espera.pide" : "espera.listo") });
+      fuente.esperaNotificar({ sid: l.id, titulo: nombre, cuerpo: cuerpoEspera(l.espera!.motivo, otraMaquina(maquinasAhora(), l.maquina)?.nombre) });
     }
     if (lideres.length > 0) primera.current = false;
   }, [lideres, idioma, terminados]);

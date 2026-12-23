@@ -73,6 +73,8 @@ type Otra = {
   sl: Sl | null;
   comp: Record<string, number> | null;
   colas: Cola[] | null;
+  /** El color que esa máquina tiene elegido: lo dice su saludo. */
+  color?: string;
   /** Su tablero (`tablero:leer` de su motor); null si no se pudo leer. */
   tb: TableroCrudo | null;
   /** Una lectura de su tablero en curso: si cambia otra vez mientras tanto, se vuelve a leer al terminar. */
@@ -86,7 +88,7 @@ type Otra = {
   empuje: number;
 };
 
-export type EstadoOtra = { id: string; nombre: string; fase: EstadoMaquina["fase"]; acceso: EstadoMaquina["acceso"] };
+export type EstadoOtra = { id: string; nombre: string; color?: string; fase: EstadoMaquina["fase"]; acceso: EstadoMaquina["acceso"] };
 
 /** Los canales que devuelven el id de un líder nuevo de esa máquina: vuelve con su prefijo. */
 const ABREN: ReadonlySet<string> = new Set(["lider:nuevo", "lider:seguirCon", "lider:limpio"]);
@@ -351,6 +353,8 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       alCambiar(e) {
         const antes = visible(x);
         x.e = e;
+        // Sin conexión no hay saludo: queda el último color que dijo.
+        if (e.saludo) x.color = typeof e.saludo.color === "string" && /^#[0-9a-f]{6}$/i.test(e.saludo.color) ? e.saludo.color : undefined;
         o.alEstado?.();
         const ahora = visible(x);
         if (ahora && (!antes || !x.hilos)) void cargar(x);
@@ -487,7 +491,7 @@ export function crearMaquinas(o: OpcionesMaquinas) {
 
   return {
     /** Las otras máquinas y cómo están (para la UI de M3). */
-    estados: (): EstadoOtra[] => [...otras.values()].map((x) => ({ id: x.m.id, nombre: x.m.nombre, fase: x.e.fase, acceso: x.e.acceso })),
+    estados: (): EstadoOtra[] => [...otras.values()].map((x) => ({ id: x.m.id, nombre: x.m.nombre, ...(x.color ? { color: x.color } : {}), fase: x.e.fase, acceso: x.e.acceso })),
 
     /** La lista de `pa --hilos` de acá con las filas de allá al final. Mismo `n` mientras no cambie nada. */
     hilos(l: Lectura): Lectura {

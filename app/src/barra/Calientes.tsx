@@ -17,6 +17,7 @@ import { MarcaModelo } from "../ui/MarcaModelo";
 import { proximoVencimiento } from "./activas";
 import type { Item } from "./arbol";
 import { quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calientes-logica";
+import { EtiquetaMaquina } from "./Maquina";
 import { MarcaProyecto } from "./MarcaProyecto";
 import { resumenWorkers } from "./lista-logica";
 import { ayudaWorker, DetalleWorker } from "./DetalleWorker";
@@ -259,6 +260,7 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
                 <IcCelular size={14} strokeWidth={1.8} aria-hidden />
               </span>
             ) : null}
+            <EtiquetaMaquina maquina={l.maquina} />
             <Queda modelo={l.modelo} vence={l.cache_vence} />
           </span>
         </span>
@@ -323,6 +325,7 @@ const Worker = memo(function Worker({ it, proyecto, abierto, cursor, alAbrir, ac
         <DetalleWorker h={h} estado={it.estado} datosSuelto={proyecto != null ? (
           <>
             <ProyectoModelo nombre={proyecto} modelo={h.modelo} effort={h.effort} />
+            <EtiquetaMaquina maquina={h.maquina} />
             <Queda modelo={h.modelo} vence={h.cache_vence} />
           </>
         ) : null} />

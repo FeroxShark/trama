@@ -43,6 +43,9 @@ export type ChatCelular = {
 
 export type GruposCelular = Record<GrupoCelular, readonly ChatCelular[]>;
 
+/** En qué máquina corre el chat (`undefined`: la del motor al que se está conectado). */
+export const maquinaDeChat = (c: Pick<ChatCelular, "lider" | "item">): string | undefined => (c.lider ? c.lider.maquina : c.item?.h.maquina);
+
 const primera = (texto: string | null | undefined) => (texto ?? "").split("\n").map((x) => x.trim()).find(Boolean) ?? "";
 const nombreItem = (it: Item) => primera(it.h.titulo) || primera(it.h.tarea);
 const vivo = (it: Item) => workerVivo({ estado: it.estado, en_cola: it.h.en_cola });

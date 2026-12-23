@@ -8,7 +8,8 @@ import { useIdioma } from "../i18n/react";
 import { Girando } from "../ui/Girando";
 import { IcCelular } from "../ui/iconos";
 import { Workers } from "./Calientes";
-import { conservarLugares, firmaCelular, GRUPOS_CELULAR, pintorCelular, textoQue, totalCelular, type ChatCelular, type GruposCelular } from "./pildora-celular-logica";
+import { conservarLugares, firmaCelular, GRUPOS_CELULAR, maquinaDeChat, pintorCelular, textoQue, totalCelular, type ChatCelular, type GruposCelular } from "./pildora-celular-logica";
+import { EtiquetaMaquina, useVariasMaquinas } from "./Maquina";
 import { Reloj } from "./piezas";
 
 type Props = {
@@ -197,7 +198,13 @@ export function ListaCelular(p: Props) {
 const Fila = memo(function Fila({ c, proyecto, abierta, enVivo, alLider, alWorker }: { c: ChatCelular; proyecto: string; abierta: boolean; enVivo: boolean; alLider: (id: string) => void; alWorker: (id: string) => void }) {
   useIdioma();
   const pintor = useMemo(() => pintorCelular(c.desde), [c.desde]);
+  const varias = useVariasMaquinas();
   const titulo = c.titulo || t("lider.sesionJefe");
+  const que = (
+    <span className="lc-que" data-mal={c.mal || undefined}>
+      {textoQue(c, proyecto)}
+    </span>
+  );
   return (
     <button
       type="button"
@@ -220,9 +227,14 @@ const Fila = memo(function Fila({ c, proyecto, abierta, enVivo, alLider, alWorke
         ) : null}
       </span>
       <Reloj className="lc-cuando" pintor={pintor} />
-      <span className="lc-que" data-mal={c.mal || undefined}>
-        {textoQue(c, proyecto)}
-      </span>
+      {varias ? (
+        <span className="lc-pie">
+          {que}
+          <EtiquetaMaquina maquina={maquinaDeChat(c)} size={15} />
+        </span>
+      ) : (
+        que
+      )}
       {c.que.que === "proyecto" ? null : <span className="lc-sr">{proyecto}</span>}
     </button>
   );
