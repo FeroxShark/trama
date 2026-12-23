@@ -618,3 +618,10 @@ body .menu.cm-lista {
     transition: none;
   }
 }
+
+/* Con el dedo, la tira «Esperando N workers» mide como todo lo que se toca. */
+@media (pointer: coarse) {
+  .caja-zona button.ech-tira {
+    min-height: 2.75rem;
+  }
+}

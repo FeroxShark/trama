@@ -251,6 +251,12 @@ function estadoInicialCambio(): EstadoCambioCompactado {
 /** Lo mínimo que se le deja al texto en el renglón (px) antes de que ceda el botón del modelo. */
 const RENGLON_MIN = 104;
 let lienzo: CanvasRenderingContext2D | null = null;
+/** La fuente para el lienzo, armada con las propiedades sueltas: Chromium devuelve `font` vacío acá, y el lienzo medía a 10 px. */
+function fuenteDe(el: Element): string {
+  const s = getComputedStyle(el);
+  return `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+}
+
 function anchoTexto(texto: string, fuenteCss: string): number {
   lienzo ??= document.createElement("canvas").getContext("2d");
   if (!lienzo) return 0;
@@ -664,7 +670,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     };
     ceder(RENGLON_MIN);
     const v = c.value;
-    const alta = v.includes("\n") || v.length > 400 || (v !== "" && anchoTexto(v, getComputedStyle(c).font) > libre() - 10);
+    const alta = v.includes("\n") || v.length > 400 || (v !== "" && anchoTexto(v, fuenteDe(c)) > libre() - 10);
     b.toggleAttribute("data-alta", alta);
     if (alta) ceder(0);
   }, []);
