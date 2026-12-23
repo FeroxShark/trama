@@ -136,10 +136,11 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 
 ## Respuestas largas con «Ver todo»
 
+- **De fábrica, apagado (Ferox, 2026-12-23):** un mensaje se ve entero, mida lo que mida. No volver a prenderlo de fábrica. Lo que sigue vale con «Recortadas».
 - **Qué es (`src/hilo/respuesta-larga.ts` y `VerTodo.tsx`):** la respuesta final de un líder que pasa de `TOPE` + `SOBRA` se ve hasta un final de párrafo (o de ítem de lista), con «Ver todo». Si lo que quedaría escondido trae una pregunta, un pedido, un comando para copiar, una advertencia o un error (`esDeAviso`), o una tabla cae en el tope, se ve entera. Ante la duda, entera.
 - **La que está llegando** no se recorta ni al terminar: recién al volver a abrir el chat (`acabaDeLlegar`, por el texto, porque al terminar el chat la arma con otra clave).
 - **Escondido no es borrado:** lo plegado sigue en la página con `hidden="until-found"`: la búsqueda del navegador lo encuentra y lo abre (`beforematch`). No usar `display: none` ni dejar de pintarlo.
-- **La lectura no salta:** todo cambio de alto pasa por `SostenerLectura` (lo da `ChatLider`, dueño del scroll). Lo abierto se recuerda en `localStorage` por huella del texto. Se apaga en Ajustes > General, por dispositivo.
+- **La lectura no salta:** todo cambio de alto pasa por `SostenerLectura` (lo da `ChatLider`, dueño del scroll). Lo abierto se recuerda en `localStorage` por huella del texto. Se prende en Ajustes > General, por dispositivo.
 - Lo cubren `tests/respuesta-larga.test.ts` y, en la app, `scripts/prueba-respuesta-larga.mjs` (requiere build). Se mira con `scripts/captura.sh lider-larga`.
 
 ## La hoja del celular (2026-12-22)

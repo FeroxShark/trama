@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **Long replies show in full,** without "Show all". If you prefer them shortened, turn it on in Settings > General.
+
 ## 0.3.89
 
 - **A refreshed phone view with every feature:** questions, permissions and “Status” slide up in a sheet from the bottom, the chat header shows the whole title and model, and cards stand out better from the background. A message's buttons appear when you tap it, not while you scroll.

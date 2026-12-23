@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Las respuestas largas se ven enteras,** sin «Ver todo». Si las preferís recortadas, se prende en Ajustes > General.
+
 ## 0.3.89
 
 - **El celular, renovado y con todas las funciones:** las preguntas, los permisos y «Cómo va» suben en una hoja desde abajo, la cabecera del chat muestra entero el título y el modelo, y las tarjetas se distinguen mejor del fondo. Los botones de un mensaje aparecen al tocarlo, no al desplazar.

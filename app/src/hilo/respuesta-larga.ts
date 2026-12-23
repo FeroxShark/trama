@@ -161,13 +161,13 @@ const PREF = "trama:recortar-respuestas";
 let prendido: boolean | null = null;
 const oyentes = new Set<() => void>();
 
-/** De fábrica, prendido. Vive en el navegador de quien mira, como `aplicar-auto.ts`: el celular puede querer otra cosa que la PC. */
+/** De fábrica, apagado: un mensaje se ve entero, mida lo que mida (pedido del 2026-12-23). Vive en el navegador de quien mira, como `aplicar-auto.ts`: el celular puede querer otra cosa que la PC. */
 export function recortar(): boolean {
   if (prendido === null)
     try {
-      prendido = localStorage.getItem(PREF) !== "0";
+      prendido = localStorage.getItem(PREF) === "1";
     } catch {
-      prendido = true;
+      prendido = false;
     }
   return prendido;
 }

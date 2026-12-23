@@ -561,7 +561,7 @@ function textoFin(fin: FinVisto, resumen: string, dura: number | null) {
 }
 
 /**
- * La respuesta final de un líder. Si es larga se ve recortada con «Ver todo»; la que llegó a la vista de la persona sigue entera hasta que
+ * La respuesta final de un líder. Se ve entera; con el recorte prendido en Ajustes, la larga va con «Ver todo» y la que llegó a la vista de la persona sigue entera hasta que
  * el chat se vuelva a abrir: recortarla al terminar le correría lo que está leyendo.
  */
 function RespuestaFinal({ texto, vivo }: { texto: string; vivo: boolean }) {

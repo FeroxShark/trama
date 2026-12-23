@@ -108,7 +108,9 @@ const pintar = (texto: string, enCurso: boolean) => {
   return renderToStaticMarkup(h(Turno, { t: x as never, vivo: false, enCurso }));
 };
 
-test("en el chat: recortada y con el botón que dice si está abierta; la que está llegando y la de Ajustes apagado, enteras", () => {
+test("en el chat: recortada y con el botón que dice si está abierta; la que está llegando y la de Ajustes apagado (como viene de fábrica), enteras", () => {
+  assert.doesNotMatch(pintar(RESPUESTA_LARGA, false), /vt-b/, "de fábrica, entera");
+  cambiarRecortar(true);
   const cerrada = pintar(RESPUESTA_LARGA, false);
   assert.match(cerrada, /<div id="([^"]+)" class="vt-resto" hidden="">.*mareógrafo.*<\/div><button[^>]*aria-expanded="false" aria-controls="\1"[^>]*>.*Ver todo<\/button>/s);
   assert.doesNotMatch(pintar(RESPUESTA_LARGA, true), /vt-b/);

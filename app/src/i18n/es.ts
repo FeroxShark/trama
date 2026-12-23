@@ -1270,7 +1270,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "ajustes.tiernosSi": "Prendidos",
   "ajustes.tiernosNo": "Apagados",
   "ajustes.recortar": "Respuestas largas",
-  "ajustes.recortarQue": "La respuesta final de un líder que es muy larga se ve hasta el final de un párrafo, con «Ver todo» para el resto. Nunca esconde una pregunta, un comando para copiar, una advertencia ni un error: esas se ven enteras. Vale para este dispositivo.",
+  "ajustes.recortarQue": "Con «Recortadas», la respuesta final de un líder que es muy larga se ve hasta el final de un párrafo, con «Ver todo» para el resto. Nunca esconde una pregunta, un comando para copiar, una advertencia ni un error: esas se ven enteras. Vale para este dispositivo.",
   "ajustes.recortarSi": "Recortadas",
   "ajustes.recortarNo": "Enteras",
   "tierno.01": "pensando fuerte",

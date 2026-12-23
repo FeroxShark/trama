@@ -97,6 +97,9 @@ async function abrir() {
     if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? "error en la página");
     return r.result?.result?.value;
   }
+  // De fábrica las respuestas se ven enteras: acá se prueba el recorte prendido.
+  await en(() => { localStorage.setItem("trama:recortar-respuestas", "1"); location.reload(); });
+  await espera(500);
   /** Espera hasta que `fn` devuelva algo verdadero (tope 10 s). */
   async function hasta(fn, que, ...args) {
     for (let i = 0; i < 100; i++) {

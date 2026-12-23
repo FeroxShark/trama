@@ -1281,7 +1281,7 @@ export const en = {
   "ajustes.tiernosSi": "On",
   "ajustes.tiernosNo": "Off",
   "ajustes.recortar": "Long replies",
-  "ajustes.recortarQue": "A leader's very long final reply shows up to the end of a paragraph, with \"Show all\" for the rest. It never hides a question, a command to copy, a warning or an error: those show in full. Applies to this device.",
+  "ajustes.recortarQue": "With \"Shortened\", a leader's very long final reply shows up to the end of a paragraph, with \"Show all\" for the rest. It never hides a question, a command to copy, a warning or an error: those show in full. Applies to this device.",
   "ajustes.recortarSi": "Shortened",
   "ajustes.recortarNo": "In full",
   "tierno.01": "thinking hard",
