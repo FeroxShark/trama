@@ -379,7 +379,7 @@ export async function seguirConWorker(h: Relanzable, modelo: string) {
 export const TEXTO_SIGUE_TRAS_CUPO =
   "Se renovó el cupo de Claude: tu corrida se había cortado a la mitad por el límite. Seguí la tarea desde donde quedó: mirá lo que ya hiciste (git log, git status, git diff), no lo rehagas, hacé lo que falta y terminá con tu bloque RESULTADO.";
 
-export type SeguibleTrasCupo = Relanzable & { modelo?: string | null; effort?: string | null; cuenta?: string | null; titulo?: string | null; leer?: boolean };
+export type SeguibleTrasCupo = Relanzable & { modelo?: string | null; effort?: string | null; cuenta?: string | null; titulo?: string | null; leer?: boolean; /** El corte por el que se la relanza (`retomas` de su `.cupo`): `pa` no la sigue si ya no espera ése. */ espera_vez?: number };
 
 /**
  * Seguir un worker que cortó el límite de Claude: `pa <proy> --async --seguir --id <id>`, en su misma rama, con el mismo modelo, effort y cuenta, y
@@ -392,6 +392,7 @@ export async function argvSeguirTrasCupo(h: SeguibleTrasCupo): Promise<{ args: s
   const nombre = await nombrePa(h.proyecto);
   const env: NodeJS.ProcessEnv = { ...ENV };
   if (h.jefe_id) (env.PA_JEFE_ID = String(h.jefe_id)), (env.PA_JEFE = String(h.jefe ?? ""));
+  env.PA_SIGUE_ESPERA = String(h.espera_vez ?? 1);
   const titulo = (h.titulo || tituloTarea(h.tarea, 60)).replace(/\s+/g, " ").trim();
   return {
     args: [

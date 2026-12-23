@@ -83,6 +83,8 @@ export type AvisoWorker = {
   /** `cupo`: el proveedor y cuándo vuelve (epoch s; `null`: no se sabe). */
   proveedor?: string;
   vuelve?: number | null;
+  /** `cupo`: ya siguió solo estas veces y no insiste (cada uno lo dice en su idioma: `comoTermino`, src/avisos-worker.ts). */
+  retomas?: number;
   /** `falla`: murió en la cola sin arrancar; `rc`: con qué código salió `pa`, si lo dijo. */
   sinArrancar?: boolean;
   rc?: number;
@@ -283,7 +285,7 @@ export function crearAvisosWorker(d: Deps) {
     const texto = `${rastro}\n${h.resultado ?? ""}`;
     const detalle = motivoDe(texto);
     if (h.cupo_retomas) {
-      avisarWorker({ ...base_(h), tipo: "cupo", motivo: `Ya siguió solo ${h.cupo_retomas} veces y el límite lo volvió a cortar: no insisto`, proveedor: proveedorDe(h.modelo).nombre, vuelve: vuelveDe(d.cupos?.(), proveedorDe(h.modelo).id, Math.floor(ahora() / 1000)) });
+      avisarWorker({ ...base_(h), tipo: "cupo", motivo: "", retomas: h.cupo_retomas, proveedor: proveedorDe(h.modelo).nombre, vuelve: vuelveDe(d.cupos?.(), proveedorDe(h.modelo).id, Math.floor(ahora() / 1000)) });
     } else if (esDeCupo(texto)) {
       const p = proveedorDe(h.modelo);
       avisarWorker({ ...base_(h), tipo: "cupo", motivo: detalle, proveedor: p.nombre, vuelve: vuelveDe(d.cupos?.(), p.id, Math.floor(ahora() / 1000)) });
@@ -446,7 +448,7 @@ function comoTermino(a: AvisoWorker): string {
   if (a.tipo === "colgado") return `falló: parece colgado, sin actividad hace ${a.minutos ?? 15} min.`;
   if (a.tipo === "cupo") {
     const vuelve = a.vuelve ? `vuelve a las ${hora(a.vuelve, a.ts)}` : "no sé cuándo vuelve";
-    return `falló: ${a.proveedor ?? "el proveedor"} sin cupo (${vuelve}).${a.motivo ? ` ${a.motivo}` : ""}`;
+    return `falló: ${a.proveedor ?? "el proveedor"} sin cupo (${vuelve}).${a.retomas ? ` Ya siguió solo ${a.retomas} veces y el límite lo volvió a cortar: no insisto.` : a.motivo ? ` ${a.motivo}` : ""}`;
   }
   const por = a.motivo || (a.sinArrancar ? "murió en la cola sin arrancar" : a.rc ? `salió con código ${a.rc}` : "el proceso se cortó sin dejar mensaje");
   return `falló: ${por}.`;

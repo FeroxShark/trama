@@ -488,6 +488,13 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
   const vieja = tsRetomada && tsRetomada !== "-" ? tsRetomada : "";
   const esperaba = vieja ? leerEspera(dir, vieja) : null;
   let anunciada = false;
+  // La relanza Trama (retomar-workers.ts) por ese corte: si entre que lo tomó y ahora la pararon o la siguió otra, no es un `--seguir` cualquiera.
+  const porCorte = env.PA_SIGUE_ESPERA || "";
+  delete env.PA_SIGUE_ESPERA;
+  if (porCorte && !(esperaba?.esperando && String(esperaba.retomas) === porCorte)) {
+    io.err(`pa: la corrida ${vieja || "?"} ya no espera cupo (la pararon o la siguió otra): no la sigo.\n`);
+    return 1;
+  }
   if (esperaba?.esperando) {
     if (esperaba.relevo && esperaba.relevo !== ts && pidCorridaVivo(path.join(dir, `${esperaba.relevo}.pid`), pa.plat) !== null) {
       io.err(`pa: a la corrida ${vieja} ya la sigue ${esperaba.relevo}, que está en cola. No lanzo otra.\n`);

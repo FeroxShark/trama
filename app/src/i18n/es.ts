@@ -2690,6 +2690,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "avisoW.cupo": "{proveedor} sin cupo.",
   "avisoW.cupoVuelve": "Vuelve {cuando}.",
   "avisoW.cupoSinHora": "No se sabe cuándo vuelve.",
+  "avisoW.cupoRetomas": "Ya siguió solo {n} veces y el límite lo volvió a cortar: no insiste más.",
   "avisoW.colgado": "Sin actividad hace {min} min.",
   "avisoW.sinMotivo": "El proceso se cortó sin dejar mensaje.",
   "avisoW.sinArrancar": "Murió en la cola, sin llegar a arrancar.",

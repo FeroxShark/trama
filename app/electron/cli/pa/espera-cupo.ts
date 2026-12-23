@@ -46,6 +46,19 @@ export function ponerEspera(dir: string, id: string, e: Omit<EsperaCupo, "versio
   escribirAtomicoSync(archivo(dir, id), JSON.stringify({ version: 1, ...e }) + "\n");
 }
 
+/**
+ * Le pone otra hora (y cuenta una vez más) al corte `retomas` de esa corrida, o la saca de la espera (`vuelve: null`). Sólo si en disco sigue esperando ese
+ * mismo corte: la lista de quien llama puede ser vieja, y escribir igual revive a una que pararon. `cayo`: la que la iba a seguir murió en cola; si hay una
+ * anotada y no se sabe que murió, tampoco se toca. Devuelve si escribió.
+ */
+export function posponerEspera(dir: string, id: string, retomas: number, vuelve: number | null, cayo = false): boolean {
+  const e = leerEspera(dir, id);
+  if (!e?.esperando || e.retomas !== retomas || (e.relevo && !cayo)) return false;
+  if (vuelve === null) quitarEspera(dir, id);
+  else ponerEspera(dir, id, { esperando: true, vuelve, retomas: retomas + 1, modelo: e.modelo, effort: e.effort });
+  return true;
+}
+
 export function quitarEspera(dir: string, id: string): void {
   for (const f of [archivo(dir, id), ...Array.from({ length: MAX_RETOMAS }, (_, i) => toma(dir, id, i + 1))]) rmSync(f, { force: true });
 }

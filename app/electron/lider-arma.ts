@@ -590,8 +590,8 @@ export type Hace =
 export type Aviso =
   /** `system/api_retry`: la API falló (529 sobrecarga, 429 límite, 5xx) y reintenta. */
   | { clase: "reintento"; intento: number; max: number; espera_ms: number; estado: number | null; error: string | null }
-  /** `rate_limit_event` con status ≠ allowed: cerca del límite o rechazado; `hasta` en epoch s. */
-  | { clase: "limite"; rechazado: boolean; ventana: string | null; hasta: number | null; uso: number | null; cierre?: { suscripcion: string; restante: number } }
+  /** `rate_limit_event` con status ≠ allowed: cerca del límite o rechazado; `hasta` en epoch s. `extra`: usa crédito extra y el turno sigue. */
+  | { clase: "limite"; rechazado: boolean; ventana: string | null; hasta: number | null; uso: number | null; extra?: true; cierre?: { suscripcion: string; restante: number } }
   /** Un error del turno: `result` con `is_error` (o `errors[]`), o un `assistant` con `error`. */
   | { clase: "error"; texto: string; codigo: string | null }
   /** `system/compact_boundary`: compactó (auto o /compact), con los tokens de antes. */
@@ -951,11 +951,9 @@ export function parsearLinea(linea: string): Evento[] {
   if (o.type === "rate_limit_event") {
     const r = o.rate_limit_info ?? {};
     if (r.status !== "allowed_warning" && r.status !== "rejected") return [];
-    // Con crédito extra el turno sigue aunque la ventana esté llena: no hay nada cortado que avisar ni que retomar.
-    if (r.isUsingOverage === true) return [];
     const ventana = str(r.rateLimitType);
     const uso = num(r.utilization) ?? (ventana ? num(r.unifiedWindows?.[ventana]?.utilization) : null);
-    return [{ tipo: "aviso", aviso: { clase: "limite", rechazado: r.status === "rejected", ventana, hasta: num(r.resetsAt), uso } }];
+    return [{ tipo: "aviso", aviso: { clase: "limite", rechazado: r.status === "rejected", ventana, hasta: num(r.resetsAt), uso, ...(r.isUsingOverage === true ? { extra: true as const } : {}) } }];
   }
   if (o.type === "result") {
     const ttl = ttlDeUso(o.usage);

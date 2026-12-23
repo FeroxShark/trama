@@ -639,9 +639,11 @@ export function crearCola(d: Deps) {
       })();
     },
     /** A la cola; si ya está libre (la vista lo vio ocupado un instante tarde), sale ya. */
-    encolar(sid: string, x: Omit<Encolado, "id">): Encolado {
+    encolar(sid: string, x: Omit<Encolado, "id">, enDisco?: () => void): Encolado {
       const e = { ...x, id: ++n };
-      poner(sid, [...lista(sid), e]);
+      const g = poner(sid, [...lista(sid), e]);
+      // Corre antes de que el mensaje salga: para mandarlo hay que guardar otra vez, y las escrituras van en orden.
+      if (enDisco) void g.then(enDisco);
       tocar(sid);
       return e;
     },

@@ -2703,6 +2703,7 @@ export const en = {
   "avisoW.cupo": "{proveedor} is out of quota.",
   "avisoW.cupoVuelve": "Back {cuando}.",
   "avisoW.cupoSinHora": "It's not known when it comes back.",
+  "avisoW.cupoRetomas": "It already carried on by itself {n} times and the limit cut it off again, so it won't try again.",
   "avisoW.colgado": "No activity for {min} min.",
   "avisoW.sinMotivo": "The process stopped without leaving a message.",
   "avisoW.sinArrancar": "It died in the queue, before starting.",
