@@ -11,14 +11,32 @@
 //   git fetch --tags  ·  git checkout --detach refs/tags/<tag>  ·  bash motor/scripts/instalar-producto.sh
 // El tag sale del release consultado y pasa por `TAG_RE` antes de llegar a git; el IPC de Actualizar no recibe
 // argumentos. También se pide por la tailnet (no está en SOLO_PC_TAILNET). Con cambios sin commitear en el checkout no
-// se toca nada. La instalada es la del proceso que corre: hasta reiniciar Trama sigue diciendo la vieja.
+// se toca nada. La instalada es la del proceso que corre (se lee una vez, al cargar): hasta reiniciar Trama sigue diciendo la vieja,
+// aunque el disco ya tenga otra.
+//
+// Lo largo (bajar y compilar) va antes, de fondo: apenas se sabe de una versión nueva, `preparar-trama.ts` la deja compilada en una carpeta
+// aparte. Actualizar entonces sólo pone el checkout en el tag, cambia la app por la preparada y reinicia (`pasosAplicar`). Si no hay nada
+// preparado para ese tag exacto, quedó a medias o no sirve, van los tres pasos de arriba. Las dos maneras arman la versión nueva entera
+// fuera de la instalada, así que una falla o un corte deja andando la de antes; el checkout vuelve a donde estaba (`vuelta`).
 //
 // El instalador reinicia `trama-motor.service`: los líderes con turno en curso se cortan (quedan `dormido` y vuelven con
 // `--resume`, sin perder historial) y lo que espera un worker se pierde. Por eso Actualizar tiene dos modos (`pedir`): "ya"
-// (la UI lo confirma diciendo qué se corta) y "esperar" (espera a que no haya líder trabajando ni worker vivo, dos miradas
-// seguidas, y actualiza solo). El instalador corre suelto (detached, su salida a un archivo): el motor que lo lanzó muere a
+// (la UI lo confirma diciendo qué se corta) y "esperar" (prepara si hace falta y recién para aplicar espera a que no haya líder trabajando
+// ni worker vivo, dos miradas seguidas). "ya" también vale mientras espera, desde el primer momento: es «Reiniciar igual».
+// El instalador corre suelto (detached, su salida a un archivo): el motor que lo lanzó muere a
 // mitad, así que el estado (`trama-actualizacion.json`: esperando / instalando / hecho / error) vive en disco y el motor nuevo
 // lo cierra (`estadoActual`: si el instalador ya no corre, mira su salida) para que la ventana avise "Trama X.Y.Z instalada".
+//
+// Lo que lee la interfaz (`trama:actualizacion`, `EstadoAct`). Las `fase` son las de siempre, para que una ventana vieja siga entendiendo;
+// lo nuevo va en campos aparte, que ella ignora:
+//   preparando          { fase: "nada", preparacion: "preparando", version }          de fondo: nadie la pidió, no hay nada que mostrar trabado
+//   lista para aplicar  { fase: "nada", preparacion: "lista", version }
+//   esperando a         { fase: "esperando", version, espera: ["nombre del chat", …], preparacion? }   sin `espera` y «preparando»: falta compilar
+//   preparando (pedida) { fase: "instalando", paso: "bajando" | "compilando", … }     no había nada preparado: el camino de siempre
+//   aplicando           { fase: "instalando", paso: "motor" | "ventana", … }          con lo preparado empieza directo acá
+//   hecha               { fase: "hecho", version }
+//   error               { fase: "error", error }
+// En la ventana, `etapaTrama` (src/barra/version-pagina.ts) lo da en una palabra. Los nombres de `espera` no se guardan en el disco.
 //   TRAMA_RELEASES_URL   la URL de `releases/latest` (en la prueba, un servidor local).
 import { execFile, spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
@@ -33,6 +51,9 @@ import { textoT } from "./errores.js";
 import { configTrama } from "./rutas.js";
 import { hijoEnGrupo, matarArbol } from "./procesos.js";
 import { silencio } from "./log.js";
+import { comandosGpu, estadoJuego } from "./memoria-gpu.ts";
+import { prefijoBajaPrioridad, SLICE_WORKERS } from "./cli/pa/prioridad.ts";
+import { crearPreparador, type FasePreparacion, type Preparador } from "./preparar-trama.js";
 import { comparar, desdeArchivo, hayQueConsultar, normal, type Chequeo } from "./version.js";
 
 const URL_RELEASE = (repo: string | null) => process.env.TRAMA_RELEASES_URL ?? (repo ? `https://api.github.com/repos/${repo}/releases/latest` : null);
@@ -83,6 +104,28 @@ export function pasosActualizar(tag: string, checkout: string, registro?: string
   ];
 }
 
+/**
+ * Los pasos de Actualizar con la versión ya preparada en `dir`: el checkout al tag (de ahí salen `pa`, los hooks y las skills) y el
+ * instalador, que cambia la app por la preparada. Sin `fetch`: el tag ya está, y se comprobó que es el mismo commit.
+ */
+export function pasosAplicar(tag: string, checkout: string, dir: string, registro?: string): Paso[] {
+  if (!path.isAbsolute(dir) || dir.includes("\0")) throw new Error("carpeta inválida");
+  const [, mover, instalar] = pasosActualizar(tag, checkout, registro);
+  return [mover, { ...instalar, args: [...instalar.args, "--preparada", dir] }];
+}
+
+/** En qué está parado el checkout: la rama o el commit, para volver si la instalación no llega a cambiar nada. Null si no se entiende. */
+export function dondeEsta(checkout: string): string | null {
+  try {
+    const l = readFileSync(path.join(checkout, ".git", "HEAD"), "utf8").trim();
+    return vueltaValida(l.replace(/^ref: refs\/heads\//, "")) ?? null;
+  } catch {
+    return null;
+  }
+}
+/** Un commit, o un nombre de rama que git no puede leer como opción. */
+const vueltaValida = (x: unknown): string | undefined => (typeof x === "string" && /^[\w][\w./-]{0,200}$/.test(x) && !x.includes("..") ? x : undefined);
+
 /** El checkout anotado por el instalador, si sigue siendo un checkout de Trama; si no, null. */
 export function leerCheckout(env: NodeJS.ProcessEnv = process.env): string | null {
   try {
@@ -102,7 +145,10 @@ function paquete(): { version?: unknown; repository?: unknown } {
     return {};
   }
 }
-export const versionInstalada = (): string | null => normal(paquete().version);
+/** La versión que dice el disco ahora: distinta de la que corre si la app ya se cambió y el motor todavía no se reinició. */
+const versionEnDisco = (): string | null => normal(paquete().version);
+const DEL_PROCESO = versionEnDisco();
+export const versionInstalada = (): string | null => DEL_PROCESO;
 export const repoDelPaquete = (): string | null => repoDe(paquete().repository);
 
 export type Corrida = { code: number | null; salida: string; stdout?: string };
@@ -157,8 +203,8 @@ export type Aviso = { instalada: string; ultima: string; sucio: boolean; notas: 
 /** Ajustes > "Check for updates": lo último que dijo GitHub (null si no se pudo saber) y si es más nueva que la instalada. */
 export type Buscada = { ultima: string | null; nueva: boolean };
 export type Actualizado = { ok: true; version: string } | { ok: false; error: string };
-/** Lo que un reinicio del motor cortaría: líderes con un turno o un mensaje saliendo, workers vivos, integraciones; `leyendo`: la lista de workers se está releyendo (no se sabe). */
-export type Ocupacion = { lideres: number; workers: number; otras: number; leyendo: boolean };
+/** Lo que un reinicio del motor cortaría: líderes con un turno o un mensaje saliendo, workers vivos, integraciones; `leyendo`: la lista de workers se está releyendo (no se sabe). `nombres`: los chats que se esperan. */
+export type Ocupacion = { lideres: number; workers: number; otras: number; leyendo: boolean; nombres?: string[] };
 export const total = (o: Ocupacion) => o.lideres + o.workers + o.otras + (o.leyendo ? 1 : 0);
 /**
  * En qué paso real va la instalación (`instalando`): bajando (git, y los paquetes y Electron si cambiaron), compilando (el build de la app),
@@ -187,13 +233,15 @@ export function pasoDesdeLog(texto: string, previo?: { paso?: PasoAct; desde?: n
   return { paso, desde: previo?.paso === paso && typeof previo.desde === "number" ? previo.desde : ahora };
 }
 
-/** En qué anda Actualizar (sobrevive al reinicio del motor, ver arriba). */
+/** En qué anda Actualizar (sobrevive al reinicio del motor; la tabla de lo que ve la persona está arriba). */
 export type EstadoAct =
-  | { fase: "nada" }
-  | { fase: "esperando"; version: string }
+  | { fase: "nada"; preparacion?: FasePreparacion; version?: string }
+  | { fase: "esperando"; version: string; preparacion?: FasePreparacion; espera?: string[] }
   | { fase: "instalando"; version: string; paso?: PasoAct; desde?: number; ultima?: number; registro?: string }
   | { fase: "hecho"; version: string }
   | { fase: "error"; error: string };
+/** Lo que se guarda además: el pid del instalador y a dónde vuelve el checkout si no llega a cambiar la app. */
+type Interno = EstadoAct & { pid?: number; vuelta?: string };
 export type Modo = "ya" | "esperar";
 export const modoValido = (x: unknown): x is Modo => x === "ya" || x === "esperar";
 
@@ -227,17 +275,24 @@ export type Deps = {
   antes?: () => Promise<void>;
   /** La versión que arranque-seguro desechó: no se ofrece otra vez (default: la del archivo de arranque). */
   rechazada?: () => string | null;
+  /** Quien compila de fondo la versión nueva (preparar-trama.ts). Sin él, Actualizar baja y compila después de tocar, como siempre. */
+  preparador?: Preparador;
+  /** La versión del disco (default: la de app/package.json, leída ahora). */
+  enDisco?: () => string | null;
 };
 
 /** El respaldo de la versión instalada, antes de pisarla. Fuera de una instalación (desarrollo, pruebas) no hace nada. */
-const antesReal = () =>
-  crearVersionAnterior({
+const antesReal = async () => {
+  // La app ya se cambió y falta sólo reiniciar (un corte en el medio): lo del disco no es la que corre, no se guarda con su nombre.
+  if (versionEnDisco() !== versionInstalada()) return;
+  await crearVersionAnterior({
     almacen: crearAlmacen(path.join(ESTADO, "arranque.json")),
     version: versionInstalada() ?? "",
     inst: instalacionDe(process.env, fileURLToPath(new URL("..", import.meta.url)), os.homedir()),
     base: carpetaCopias(os.homedir()),
     reiniciar: () => {},
   }).guardarAntes();
+};
 const rechazadaReal = () => crearAlmacen(path.join(ESTADO, "arranque.json")).leer().rechazada;
 
 const SIN_OCUPAR: Ocupacion = { lideres: 0, workers: 0, otras: 0, leyendo: false };
@@ -321,7 +376,11 @@ export function crearActualizacionTrama(deps: Deps = {}) {
   const rechazadaDe = deps.rechazada ?? rechazadaReal;
   const esperaMs = deps.esperaMs ?? 5000;
   const quietas = deps.quietas ?? 2;
-  let act: (EstadoAct & { pid?: number }) | null = null;
+  const prep = deps.preparador;
+  const enDiscoDe = deps.enDisco ?? versionEnDisco;
+  let act: Interno | null = null;
+  /** Los chats que se esperan, la última vez que se miró. */
+  let esperaA: string[] = [];
   let reloj: NodeJS.Timeout | null = null;
   const oyentesAct = new Set<(e: EstadoAct) => void>();
 
@@ -394,11 +453,25 @@ export function crearActualizacionTrama(deps: Deps = {}) {
       const checkout = checkoutDe();
       if (!checkout) return null;
       await consultar(forzar);
-      return avisoDeEstado(estado ?? (await cargar()), checkout);
+      const a = await avisoDeEstado(estado ?? (await cargar()), checkout);
+      await quizasPreparar(a, checkout);
+      return a;
     })()
       .catch(() => null)
       .finally(() => (enCurso = null));
     return enCurso;
+  }
+
+  /**
+   * Con una versión nueva a la vista la prepara de fondo (sin esperarla); sin ninguna, limpia lo que haya quedado. Durante una
+   * instalación no toca nada. Si no se pudo (sin red, un juego andando), lo vuelve a intentar la próxima vuelta del ciclo.
+   */
+  async function quizasPreparar(a: Aviso | null, checkout: string): Promise<void> {
+    if (!prep) return;
+    const e = await cargarAct();
+    if (e.fase === "instalando" || actualizando) return;
+    if (a && !a.sucio) void prep.preparar(`v${a.ultima}`, checkout, e.fase === "esperando");
+    else if (!a && e.fase !== "esperando") void prep.limpiar().catch(silencio("actualizacion-trama"));
   }
 
   /** Lo que dispara una consulta sin que nadie la pida (el ciclo, el foco, la suspensión, el reintento): avisa a la barra. */
@@ -432,7 +505,9 @@ export function crearActualizacionTrama(deps: Deps = {}) {
     const r = await consultar(true);
     if (r?.estado === "red" || r?.estado === "fallo") return { ultima: null, nueva: false };
     const c = estado ?? (await cargar());
-    for (const f of oyentes) f(await avisoDeEstado(c, checkout));
+    const a = await avisoDeEstado(c, checkout);
+    await quizasPreparar(a, checkout);
+    for (const f of oyentes) f(a);
     const ultima = normal(c.ultima);
     return { ultima, nueva: esMasNueva(instaladaDe(), ultima ? `v${ultima}` : null) };
   }
@@ -446,23 +521,29 @@ export function crearActualizacionTrama(deps: Deps = {}) {
     for (const f of oyentes) f(null);
   }
 
-  const publico = (e: EstadoAct & { pid?: number }): EstadoAct => {
-    const { pid: _pid, ...resto } = e;
+  const publico = (e: Interno): EstadoAct => {
+    const { pid: _pid, vuelta: _vuelta, ...resto } = e;
+    const p = prep?.estado() ?? null;
+    if (resto.fase === "nada") return p && comparar(p.version, normal(instaladaDe())) > 0 ? { fase: "nada", preparacion: p.fase, version: p.version } : { fase: "nada" };
+    if (resto.fase === "esperando") return { ...resto, ...(p?.version === resto.version ? { preparacion: p.fase } : {}), ...(esperaA.length ? { espera: esperaA } : {}) };
     return resto as EstadoAct;
   };
-  async function poner(e: EstadoAct & { pid?: number }): Promise<void> {
+  const avisarAct = (e: Interno) => oyentesAct.forEach((f) => f(publico(e)));
+  // Lo que avanza la preparación se ve sólo donde se cuenta: con una instalación en curso o terminada no cambia nada.
+  prep?.alCambiar(() => void cargarAct().then((e) => (e.fase === "nada" || e.fase === "esperando") && avisarAct(e)));
+  async function poner(e: Interno): Promise<void> {
     act = e;
     await escribirAtomico(archivoAct, JSON.stringify({ version: 1, ...e })).catch(silencio("actualizacion-trama"));
-    for (const f of oyentesAct) f(publico(e));
+    avisarAct(e);
   }
-  async function cargarAct(): Promise<EstadoAct & { pid?: number }> {
+  async function cargarAct(): Promise<Interno> {
     if (act) return act;
     try {
       const j = JSON.parse(await readFile(archivoAct, "utf8")) as Record<string, unknown>;
       const v = typeof j.version === "string" ? j.version : "";
       const pid = typeof j.pid === "number" ? j.pid : undefined;
       if (j.fase === "esperando" && v) act = { fase: "esperando", version: v };
-      else if (j.fase === "instalando" && v) act = { fase: "instalando", version: v, ...(pid ? { pid } : {}), ...(pasoActValido(j.paso) ? { paso: j.paso } : {}), ...(typeof j.desde === "number" && Number.isFinite(j.desde) ? { desde: j.desde } : {}), ...(typeof j.ultima === "number" && Number.isFinite(j.ultima) ? { ultima: j.ultima } : {}), ...(typeof j.registro === "string" && j.registro ? { registro: j.registro } : {}) };
+      else if (j.fase === "instalando" && v) act = { fase: "instalando", version: v, ...(pid ? { pid } : {}), ...(vueltaValida(j.vuelta) ? { vuelta: vueltaValida(j.vuelta) } : {}), ...(pasoActValido(j.paso) ? { paso: j.paso } : {}), ...(typeof j.desde === "number" && Number.isFinite(j.desde) ? { desde: j.desde } : {}), ...(typeof j.ultima === "number" && Number.isFinite(j.ultima) ? { ultima: j.ultima } : {}), ...(typeof j.registro === "string" && j.registro ? { registro: j.registro } : {}) };
       else if (j.fase === "hecho" && v) act = { fase: "hecho", version: v };
       else if (j.fase === "error" && typeof j.error === "string") act = { fase: "error", error: j.error };
       else act = { fase: "nada" };
@@ -472,11 +553,18 @@ export function crearActualizacionTrama(deps: Deps = {}) {
     return act;
   }
 
+  /** La instalación no llegó a cambiar la app: el checkout vuelve a donde estaba, así `pa` y los hooks siguen siendo los de la que corre. */
+  async function volverCheckout(version: string, vuelta: string | undefined): Promise<void> {
+    const checkout = checkoutDe();
+    if (!vuelta || !checkout || enDiscoDe() === version) return;
+    await correr({ cmd: "git", args: ["-c", "advice.detachedHead=false", "checkout", ...(/^[0-9a-f]{40,64}$/.test(vuelta) ? ["--detach"] : []), vuelta], cwd: checkout, timeoutMs: 2 * 60_000 });
+  }
+
   /**
    * El estado de Actualizar. Un "instalando" que dejó un motor anterior (el instalador lo reinició) se cierra acá, mire lo
    * que mire la memoria o el disco (`cargarAct`): con el pid muerto, si es de una versión anterior a la instalada se descarta
-   * sin avisar (es un estado viejo); si no, la salida del instalador dice si quedó (`AVISO app…` = no) y la ventana avisa
-   * "instalada" o el motivo. Con el instalador vivo no se toca.
+   * sin avisar (es un estado viejo); si no, la salida del instalador dice si quedó (`AVISO app…` = no; sin el «listo.» del final y con
+   * este motor todavía en la de antes, se cortó) y la ventana avisa "instalada" o el motivo. Con el instalador vivo no se toca.
    */
   async function estadoActual(): Promise<EstadoAct> {
     const e = await cargarAct();
@@ -492,7 +580,9 @@ export function crearActualizacionTrama(deps: Deps = {}) {
           salida = await readFile(registro, "utf8");
         } catch {}
         const falla = falloDelInstalador(salida);
-        await poner(falla ? { fase: "error", error: falla } : e.pid ? { fase: "hecho", version: e.version } : { fase: "error", error: textoT("main.tramaInterrumpida") });
+        const llego = !falla && !!e.pid && (e.version === instalada || /^listo\./m.test(salida));
+        await poner(llego ? { fase: "hecho", version: e.version } : { fase: "error", error: falla ?? textoT("main.tramaInterrumpida") });
+        if (!llego) await volverCheckout(e.version, e.vuelta);
       }
     }
     return publico(act ?? e);
@@ -502,12 +592,21 @@ export function crearActualizacionTrama(deps: Deps = {}) {
     if (reloj) clearInterval(reloj);
     reloj = null;
   }
-  /** La espera: mira cada `esperaMs`; con `quietas` miradas seguidas sin nada ocupado, actualiza. */
+  /** Mira qué hay ocupado; si cambiaron los chats que se esperan, lo dice. */
+  function mirarOcupado(): boolean {
+    const o = ocupacion();
+    const antes = esperaA.join("\n");
+    // Releyendo la lista de workers no se sabe quién es: valen los de recién.
+    if (!o.leyendo) esperaA = total(o) > 0 ? (o.nombres ?? []) : [];
+    if (act?.fase === "esperando" && esperaA.join("\n") !== antes) avisarAct(act);
+    return total(o) > 0;
+  }
+  /** La espera: mira cada `esperaMs`; con la versión preparada (o sin poder prepararla) y `quietas` miradas seguidas sin nada ocupado, actualiza. */
   function armarEspera() {
     pararEspera();
     let seguidas = 0;
     reloj = setInterval(() => {
-      if (total(ocupacion()) > 0) {
+      if (mirarOcupado() || prep?.corriendo()) {
         seguidas = 0;
         return;
       }
@@ -531,8 +630,9 @@ export function crearActualizacionTrama(deps: Deps = {}) {
   }
 
   /**
-   * Lo que pide la UI. "ya": actualiza ahora; "esperar": espera a que no haya líder trabajando ni worker vivo (si ya no hay, es
-   * lo mismo que "ya"). Contesta en cuanto arranca (el instalador reinicia al motor: la respuesta no puede esperar al final); el
+   * Lo que pide la UI. "ya": actualiza ahora, también si estaba esperando («Reiniciar igual»); "esperar": espera a que no haya líder
+   * trabajando ni worker vivo, y mientras prepara la versión si no lo estaba. Con todo quieto y la versión lista (o sin poder prepararla)
+   * es lo mismo que "ya". Contesta en cuanto arranca (el instalador reinicia al motor: la respuesta no puede esperar al final); el
    * progreso es el estado (`estadoActual`, `alCambiarActualizacion`). Nunca rechaza.
    */
   async function pedir(modo: Modo): Promise<Actualizado> {
@@ -541,11 +641,13 @@ export function crearActualizacionTrama(deps: Deps = {}) {
       // si no, Actualizar quedaba trabado en "ya en curso" para siempre.
       await estadoActual();
       const e = await cargarAct();
-      if (e.fase === "esperando" || e.fase === "instalando" || actualizando) return { ok: false, error: textoT("main.tramaYaEnCurso") };
+      if ((e.fase === "esperando" && modo === "esperar") || e.fase === "instalando" || actualizando) return { ok: false, error: textoT("main.tramaYaEnCurso") };
       const v = await validar();
       if ("error" in v) return { ok: false, error: v.error };
       const version = versionDeTag(v.tag);
-      if (modo === "esperar" && total(ocupacion()) > 0) {
+      const falta = modo === "esperar" && !!prep && !prep.fallo(v.tag) && !(await prep.lista(v.tag, v.checkout));
+      if (modo === "esperar" && (mirarOcupado() || falta)) {
+        if (falta) void prep!.preparar(v.tag, v.checkout, true);
         await poner({ fase: "esperando", version });
         armarEspera();
       } else void actualizar();
@@ -594,11 +696,14 @@ export function crearActualizacionTrama(deps: Deps = {}) {
   /** Al arrancar el motor: una espera que dejó el anterior sigue; una instalación que dejó el anterior se cierra, o se sigue hasta que termine. */
   async function retomar(): Promise<void> {
     const e = await cargarAct();
-    if (e.fase === "esperando") armarEspera();
-    else if ((await estadoActual()).fase === "instalando") seguirInstalador();
+    if (e.fase === "esperando") {
+      const v = prep ? await validar() : null;
+      if (v && !("error" in v) && !(await prep!.lista(v.tag, v.checkout))) void prep!.preparar(v.tag, v.checkout, true);
+      armarEspera();
+    } else if ((await estadoActual()).fase === "instalando") seguirInstalador();
   }
 
-  /** Actualizar: valida, mira que el checkout esté limpio y corre los tres pasos. Nunca rechaza. */
+  /** Actualizar: valida, mira que el checkout esté limpio y aplica lo preparado, o corre los tres pasos si no hay nada que sirva. Nunca rechaza. */
   function actualizar(): Promise<Actualizado> {
     actualizando ??= (async (): Promise<Actualizado> => {
       pararEspera();
@@ -611,14 +716,28 @@ export function crearActualizacionTrama(deps: Deps = {}) {
       const version = versionDeTag(tag);
       // El estado que se va armando mientras instala: el pid y el paso (git baja primero; el log del instalador marca los demás).
       let pidAct: number | undefined;
-      let pasoAct: { paso: PasoAct; desde: number } = { paso: "bajando", desde: Date.now() };
+      const lista = (await prep?.lista(tag, checkout)) ?? null;
+      let pasoAct: { paso: PasoAct; desde: number } = { paso: lista ? "motor" : "bajando", desde: Date.now() };
       let ultimaAct = Date.now();
-      const instalando = () => poner({ fase: "instalando", version, ...(pidAct ? { pid: pidAct } : {}), ...pasoAct, ultima: ultimaAct, registro });
+      let vuelta: string | undefined;
+      const instalando = () => poner({ fase: "instalando", version, ...(pidAct ? { pid: pidAct } : {}), ...(vuelta ? { vuelta } : {}), ...pasoAct, ultima: ultimaAct, registro });
       await instalando();
+      // Lo que estaba a medias no sirve y competiría por la CPU con la compilación de verdad.
+      if (!lista) await prep?.cortar();
       // Actualizar seguro: la versión que corre queda guardada antes de pisarla (si algo sale mal, no frena la actualización).
       await antes().catch(silencio("actualizacion-trama"));
-      const fallo = async (error: string): Promise<Actualizado> => (await poner({ fase: "error", error }), { ok: false, error });
-      for (const paso of pasosActualizar(tag, checkout, registro)) {
+      const fallo = async (error: string): Promise<Actualizado> => {
+        await volverCheckout(version, vuelta);
+        if (lista) await prep?.descartar(tag);
+        await poner({ fase: "error", error });
+        return { ok: false, error };
+      };
+      for (const paso of lista ? pasosAplicar(tag, checkout, lista, registro) : pasosActualizar(tag, checkout, registro)) {
+        // Anotado antes de mover el checkout: si se corta la luz, el próximo motor sabe a dónde volverlo.
+        if (paso.cmd === "git" && paso.args.includes("checkout")) {
+          vuelta = dondeEsta(checkout) ?? undefined;
+          if (vuelta) await instalando();
+        }
         // El instalador reinicia al motor: este proceso puede morir acá. El pid queda anotado para que el motor nuevo sepa si sigue.
         // Con el instalador corriendo se mira su log cada tanto: si marcó otro paso, se anota con la hora en que se lo vio.
         let largo = -1;
@@ -670,7 +789,35 @@ export function crearActualizacionTrama(deps: Deps = {}) {
 let ocupacionDelMotor: () => Ocupacion = () => SIN_OCUPAR;
 /** nucleo.ts le da la ocupación del motor (líderes, workers); sin llamarla nada ocupa. */
 export const armarActualizacionTrama = (ocupacion: () => Ocupacion) => void (ocupacionDelMotor = ocupacion);
-const trama = crearActualizacionTrama({ ocupacion: () => ocupacionDelMotor() });
+
+/** El que compila de fondo: sólo en Linux y en una Trama instalada en su carpeta (ni un checkout de desarrollo, ni una AppImage, ni una prueba). */
+function preparadorReal(): Preparador | undefined {
+  if (process.platform !== "linux") return undefined;
+  const inst = instalacionDe(process.env, fileURLToPath(new URL("..", import.meta.url)), os.homedir());
+  if (inst?.tipo !== "carpeta") return undefined;
+  const aqui = { cwd: os.homedir(), timeoutMs: 15_000 };
+  return crearPreparador({
+    datos: path.dirname(inst.app),
+    archivo: path.join(ESTADO, "trama-preparacion.json"),
+    registro: path.join(ESTADO, "trama-preparacion.log"),
+    correr: correrReal,
+    tagValido,
+    // Vivo y además suyo: tras un apagón ese número puede ser de otro programa, y a éste se lo corta.
+    vivo: (pid) => {
+      try {
+        return readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").includes("--preparar");
+      } catch {
+        return false;
+      }
+    },
+    juego: async () => estadoJuego((await correrReal({ ...aqui, cmd: comandosGpu(process.env, os.homedir()).tope, args: ["--json"] })).stdout ?? ""),
+    prefijo: async () => {
+      const slice = (await correrReal({ ...aqui, cmd: "systemd-run", args: ["--user", "--scope", "--quiet", `--slice=${SLICE_WORKERS}`, "true"] })).code === 0;
+      return slice ? prefijoBajaPrioridad(process.env, "linux", () => true, { ignorarSinSlice: true }) : ["nice", "-n", "19", "ionice", "-c", "3"];
+    },
+  });
+}
+const trama = crearActualizacionTrama({ ocupacion: () => ocupacionDelMotor(), preparador: preparadorReal() });
 export const leerAvisoTrama = () => trama.leerAviso();
 export const buscarTrama = () => trama.buscar();
 export const descartarTrama = () => trama.descartar();

@@ -1,12 +1,12 @@
 // Actualizar con motor/scripts/instalar-producto.sh sobre una Trama ya instalada: qué se vuelve a bajar y en qué orden. Todo en un tmp
 // con HOME propio, y `npm`, `systemctl` y el install.js de Electron de mentira: no se baja ni se reinicia nada de verdad.
-import { after } from "node:test";
+import { after, describe } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import { esperarHasta } from "./esperar.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -49,7 +49,9 @@ fs.writeFileSync(__dirname + "/dist/version", version);
 fs.writeFileSync(__dirname + "/path.txt", "electron");
 JS
       ;;
-  run) mkdir -p dist dist-electron; cp package.json dist/index.html; : >dist-electron/motor.js; : >dist-electron/main.js ;;
+  run) if [ "$PRUEBA_FRENA" = compilar ]; then mkdir -p dist; : >dist/a-medias; : >"$PRUEBA_FRENADO"; exec sleep 60; fi
+      [ -z "$PRUEBA_BUILD_FALLA" ] || exit 1
+      mkdir -p dist dist-electron; cp package.json dist/index.html; : >dist-electron/motor.js; : >dist-electron/main.js ;;
 esac
 exit 0
 `;
@@ -60,10 +62,27 @@ case "$*" in
   *"try-restart trama-motor"*)
     e=$(tail -n 1 "$HOME/.local/share/trama/app/node_modules/electron/dist/electron" 2>/dev/null | tr -d '# ')
     p=$(sed -n 's/^paso  *//p' "$PRUEBA_REGISTRO" | tr '\\n' ' ')
+    if [ "$PRUEBA_FRENA" = reiniciar ]; then : >"$PRUEBA_FRENADO"; exec sleep 60; fi
     echo "reinicia el motor: electron \${e:-falta}; pasos \${p% }" >>"$PRUEBA_LOG" ;;
 esac
 exit 0
 `;
+
+/** `mv` de verdad, salvo para frenarse justo antes de cambiar una versión por la otra, o para no saber cambiarlas de una. */
+const MV = `#!/bin/sh
+case "$1" in --exchange)
+  if [ "$PRUEBA_FRENA" = cambiar ]; then : >"$PRUEBA_FRENADO"; exec sleep 60; fi
+  [ -z "$PRUEBA_SIN_CAMBIO" ] || exit 1 ;;
+esac
+exec /bin/mv "$@"
+`;
+/** Todo lo que hay en una carpeta, con su inodo y su fecha: si algo lo tocó, cambia. */
+function foto(dir: string): string[] {
+  return (readdirSync(dir, { recursive: true }) as string[]).sort().map((f) => {
+    const e = lstatSync(path.join(dir, f));
+    return `${f} ${e.ino} ${e.isDirectory() ? "" : `${e.mtimeMs} ${e.size}`}`;
+  });
+}
 
 function casa(nombre: string) {
   const dir = path.join(tmp, nombre);
@@ -75,12 +94,15 @@ function casa(nombre: string) {
   mkdirSync(home, { recursive: true });
   ejecutable(path.join(bin, "npm"), NPM);
   ejecutable(path.join(bin, "systemctl"), SYSTEMCTL);
+  ejecutable(path.join(bin, "mv"), MV);
+  const frenado = path.join(dir, "frenado");
   for (const d of ["scripts/instalar.sh", "scripts/registrar-hook.mjs", "systemd", "public/favicon.svg", "public/icon.png"])
     cpSync(path.join(repo, d), path.join(fuente, d), { recursive: true });
   const app = path.join(home, ".local", "share", "trama", "app");
   const nm = path.join(app, "node_modules");
+  const preparada = path.join(home, ".local", "share", "trama", "preparada");
   return {
-    app, dir, bin,
+    app, dir, bin, home, preparada,
     lanzador: path.join(home, ".local", "bin", "trama"),
     electron: path.join(nm, "electron", "dist", "electron"),
     huellaDeps: path.join(nm, ".lock-huella"),
@@ -91,19 +113,40 @@ function casa(nombre: string) {
       const lock = { name: "trama", version: v, lockfileVersion: 3, packages: { "": { name: "trama", version: v }, "node_modules/electron": { "electron-prueba": deps.electron }, "node_modules/otra": { version: deps.otra ?? "1.0.0" } } };
       writeFileSync(path.join(fuente, "package-lock.json"), JSON.stringify(lock, null, 2));
     },
-    /** Corre el instalador como lo corre Actualizar (la salida a un archivo). Devuelve lo que hizo y lo que dijo. */
-    async instalar(extra: Record<string, string> = {}) {
+    /** La versión de cada pieza instalada: una sola si está entera. */
+    puesta() {
+      const v = [path.join(app, "package.json"), path.join(app, "dist", "index.html")].map(versionDe);
+      assert.ok(existsSync(path.join(app, "dist-electron", "motor.js")) && existsSync(path.join(nm, "electron", "dist", "electron")), "está entera");
+      assert.equal(new Set(v).size, 1, `mezcla de versiones: ${v}`);
+      return v[0];
+    },
+    /** Prepara la versión de la fuente, como la app (electron/preparar-trama.ts). Devuelve la carpeta. */
+    async preparar(v: string, extra: Record<string, string> = {}, sale = 0) {
+      const d = path.join(preparada, `v${v}`);
+      mkdirSync(d, { recursive: true });
+      writeFileSync(path.join(d, ".trama-preparada"), "");
+      return { carpeta: d, ...(await this.instalar(extra, ["--preparar", d, "--tag", `v${v}`, "--commit", "c0"], sale)) };
+    },
+    /** Corre el instalador como lo corre Actualizar (la salida a un archivo). Devuelve lo que hizo y lo que dijo. Con PRUEBA_FRENA lo mata ahí. */
+    async instalar(extra: Record<string, string> = {}, mas: string[] = ["--escritorio"], sale = 0) {
       writeFileSync(log, "");
+      rmSync(frenado, { force: true });
       const env = {
         ...process.env, USER: "trama", HOME: home, XDG_DATA_HOME: path.join(home, ".local", "share"), XDG_CONFIG_HOME: path.join(home, ".config"), XDG_RUNTIME_DIR: dir,
         PATH: `${bin}:${process.env.PATH}`, TRAMA_INSTALAR_CLI: "0", TRAMA_PUERTO: String((srv.address() as { port: number }).port), TRAMA_SIN_REINICIO_VENTANA: "1",
-        WAYLAND_DISPLAY: "", DISPLAY: "", PRUEBA_LOG: log, PRUEBA_REGISTRO: registro, ...extra,
+        WAYLAND_DISPLAY: "", DISPLAY: "", PRUEBA_LOG: log, PRUEBA_REGISTRO: registro, PRUEBA_FRENADO: frenado, ...extra,
       };
       const fd = openSync(registro, "w");
-      const status = await new Promise<number | null>((res) => spawn("bash", [instalador, "--app", fuente, "--escritorio"], { env, stdio: ["ignore", fd, fd] }).on("close", res));
+      const hijo = spawn("bash", [instalador, "--app", fuente, ...mas], { env, detached: true, stdio: ["ignore", fd, fd] });
+      const fin = new Promise<number | null>((res) => hijo.on("close", res));
+      if (extra.PRUEBA_FRENA) {
+        await esperarHasta(() => existsSync(frenado), { tope: 30_000 });
+        process.kill(-hijo.pid!, "SIGKILL");
+      }
+      const status = await fin;
       closeSync(fd);
       const dicho = readFileSync(registro, "utf8");
-      assert.equal(status, 0, dicho);
+      assert.equal(status, extra.PRUEBA_FRENA ? null : sale, dicho);
       return { hizo: readFileSync(log, "utf8").trim().split("\n"), dicho };
     },
   };
@@ -112,6 +155,8 @@ const versionDe = (ruta: string) => JSON.parse(readFileSync(ruta, "utf8")).versi
 const bajo = (hizo: string[]) => hizo.filter((l) => l === "npm ci" || l.startsWith("electron "));
 const shaEntero = (ruta: string) => createHash("sha256").update(readFileSync(ruta)).digest("hex").slice(0, 16);
 
+// Cada una en su casa: de a cuatro a la vez (de a una tardan más de un minuto).
+describe("instalar encima de una Trama andando", { concurrency: 4 }, () => {
 test("una versión nueva con las mismas dependencias no reinstala paquetes ni toca Electron", { skip: comoRoot }, async () => {
   const c = casa("iguales");
   c.version("0.1.0", { electron: "44.0.0" });
@@ -206,4 +251,133 @@ test("el lanzador espera a un Electron a medio escribir en vez de salir con 126 
   await esperarHasta(() => existsSync(durmio), { tope: 15_000 });
   closeSync(fd);
   assert.equal(await sale, 0);
+});
+
+test("preparar deja la versión nueva lista sin tocar lo instalado ni reiniciar nada; aplicarla no compila y reinicia una vez", { skip: comoRoot }, async () => {
+  const c = casa("preparar");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  const antes = foto(c.app);
+  const home = readdirSync(c.home).sort();
+  c.version("0.1.1", { electron: "45.0.0" });
+  const p = await c.preparar("0.1.1");
+  assert.deepEqual(p.hizo, ["npm ci", "electron 45.0.0", "npm run"], p.dicho);
+  assert.deepEqual(foto(c.app), antes, "lo instalado, igual byte por byte");
+  assert.deepEqual(readdirSync(c.home).sort(), home);
+  assert.match(readFileSync(path.join(p.carpeta, "lista"), "utf8"), /^tag v0\.1\.1\ncommit c0\nfuentes \w{16}\nbuild \w{16}\n$/);
+
+  const r = await c.instalar({}, ["--escritorio", "--preparada", p.carpeta]);
+  assert.deepEqual(r.hizo.filter((l) => l.startsWith("npm") || l.startsWith("electron")), [], r.dicho);
+  assert.equal(r.hizo.filter((l) => l.startsWith("reinicia el motor: electron 45.0.0; pasos motor")).length, 1, r.hizo.join("\n"));
+  assert.doesNotMatch(r.dicho, /^AVISO\s+app/m);
+  assert.equal(c.puesta(), "0.1.1");
+  assert.deepEqual(readdirSync(c.preparada), [], "no queda nada preparado");
+  assert.equal(existsSync(path.join(c.app, ".reinicio-pendiente")), false);
+});
+
+test("lo preparado que no sirve (de otra versión, a medias, tocado) no se usa: se compila como siempre, sin contarlo como falla", { skip: comoRoot }, async () => {
+  const c = casa("no-sirve");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  const casos: [string, (d: string) => void][] = [
+    ["es de otra versión", () => c.version("0.1.9", { electron: "44.0.0" })],
+    ["quedó a medias", (d) => rmSync(path.join(d, "lista"))],
+    ["lo compilado no está completo", (d) => appendFileSync(path.join(d, "app", "dist-electron", "main.js"), "// de más")],
+    ["le falta Electron", (d) => rmSync(path.join(d, "app", "node_modules", "electron", "dist"), { recursive: true })],
+  ];
+  for (const [i, [motivo, romper]] of casos.entries()) {
+    c.version(`0.2.${i}`, { electron: "44.0.0" });
+    const p = await c.preparar(`0.2.${i}`);
+    romper(p.carpeta);
+    const r = await c.instalar({}, ["--escritorio", "--preparada", p.carpeta]);
+    assert.ok(r.dicho.includes(`lo preparado no se usa (${motivo})`), `${motivo}: ${r.dicho}`);
+    assert.ok(r.hizo.includes("npm run"), motivo);
+    assert.doesNotMatch(r.dicho, /^AVISO\s+app/m, motivo);
+    assert.equal(c.puesta(), i === 0 ? "0.1.9" : `0.2.${i}`);
+    assert.deepEqual(readdirSync(c.preparada), [], motivo);
+  }
+});
+
+test("si la compilación falla, lo instalado no cambia ni un archivo (package.json incluido) y se puede reintentar", { skip: comoRoot }, async () => {
+  const c = casa("compila-mal");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  const antes = foto(c.app);
+  c.version("0.1.1", { electron: "44.0.0" });
+  const p = await c.preparar("0.1.1", { PRUEBA_BUILD_FALLA: "1" }, 1);
+  assert.equal(existsSync(path.join(p.carpeta, "lista")), false);
+  assert.deepEqual(foto(c.app), antes);
+  const r = await c.instalar({ PRUEBA_BUILD_FALLA: "1" }, []);
+  assert.match(r.dicho, /^AVISO {2}app: la compilación falló/m);
+  assert.deepEqual(foto(c.app), antes);
+  assert.equal(r.hizo.some((l) => l.startsWith("reinicia el motor")), false);
+  await c.instalar();
+  assert.equal(c.puesta(), "0.1.1");
+});
+
+test("un corte en cualquier punto deja una versión entera, y la próxima corrida termina lo que faltaba", { skip: comoRoot }, async () => {
+  const c = casa("cortes");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  const antes = foto(c.app);
+  c.version("0.1.1", { electron: "44.0.0" });
+  await c.preparar("0.1.1", { PRUEBA_FRENA: "compilar" });
+  assert.deepEqual(foto(c.app), antes, "cortada preparando");
+  await c.instalar({ PRUEBA_FRENA: "compilar" });
+  assert.deepEqual(foto(c.app), antes, "cortada compilando");
+  const p = await c.preparar("0.1.1");
+  const aplicar = ["--escritorio", "--preparada", p.carpeta];
+  await c.instalar({ PRUEBA_FRENA: "cambiar" }, aplicar);
+  assert.deepEqual(foto(c.app), antes, "cortada justo antes del cambio");
+  assert.equal(c.puesta(), "0.1.0");
+  // Cambió y se cortó antes de reiniciar: el motor de antes sigue andando y lo que hay en el disco es la nueva, entera.
+  await c.instalar({ PRUEBA_FRENA: "reiniciar" }, aplicar);
+  assert.equal(c.puesta(), "0.1.1");
+  assert.ok(existsSync(path.join(c.app, ".reinicio-pendiente")));
+  const r = await c.instalar({}, aplicar);
+  assert.equal(r.hizo.filter((l) => l.startsWith("reinicia el motor")).length, 1, "la próxima corrida reinicia lo que faltaba");
+  assert.equal(r.hizo.includes("npm run"), false, r.dicho);
+  assert.equal(existsSync(path.join(c.app, ".reinicio-pendiente")), false);
+  const s = await c.instalar({}, ["--escritorio"]);
+  assert.equal(s.hizo.some((l) => l.startsWith("reinicia el motor")), false, "y no reinicia de más");
+});
+
+test("sin el cambio de una (mv viejo y sin python3) también queda entera, y un corte entre las dos mudanzas se repara", { skip: comoRoot }, async () => {
+  const c = casa("sin-cambio");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  c.version("0.1.1", { electron: "44.0.0" });
+  ejecutable(path.join(c.bin, "python3"), "#!/bin/sh\nexit 1\n");
+  const r = await c.instalar({ PRUEBA_SIN_CAMBIO: "1" });
+  assert.equal(c.puesta(), "0.1.1", r.dicho);
+  assert.deepEqual(readdirSync(c.preparada), []);
+  // El corte: la instalada ya se movió y la nueva no llegó.
+  const d = path.join(c.preparada, "directa");
+  mkdirSync(d);
+  writeFileSync(path.join(d, ".trama-preparada"), "");
+  cpSync(c.app, path.join(d, "app.vieja"), { recursive: true });
+  rmSync(c.app, { recursive: true });
+  const s = await c.instalar();
+  assert.match(s.dicho, /repuse la versión de antes/);
+  assert.equal(c.puesta(), "0.1.1");
+});
+
+test("una carpeta que no creó Trama no se usa ni se borra", { skip: comoRoot }, async () => {
+  const c = casa("ajena");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  const ajena = path.join(c.preparada, "directa");
+  mkdirSync(ajena, { recursive: true });
+  writeFileSync(path.join(ajena, "mio.txt"), "x");
+  c.version("0.1.1", { electron: "44.0.0" });
+  let r = await c.instalar();
+  assert.match(r.dicho, /^AVISO {2}app: no puedo usar .*no la creó Trama/m);
+  assert.equal(c.puesta(), "0.1.0");
+  const otra = path.join(c.dir, "otra");
+  mkdirSync(otra);
+  writeFileSync(path.join(otra, ".trama-preparada"), "");
+  r = await c.instalar({}, ["--preparar", otra], 1);
+  assert.match(r.dicho, /no es una carpeta de trabajo de Trama/);
+  assert.deepEqual([readdirSync(ajena), readdirSync(otra)], [["mio.txt"], [".trama-preparada"]]);
+});
 });

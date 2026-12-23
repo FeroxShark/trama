@@ -486,10 +486,11 @@ export interface Fuente {
 /** Lo que cortaría reiniciar el motor (electron/actualizacion-trama.ts `Ocupacion`). */
 export type OcupacionTrama = { lideres: number; workers: number; otras: number; leyendo: boolean };
 export const SIN_OCUPAR: OcupacionTrama = { lideres: 0, workers: 0, otras: 0, leyendo: false };
-/** En qué anda Actualizar (electron/actualizacion-trama.ts `EstadoAct`). */
+/** En qué anda Actualizar (electron/actualizacion-trama.ts `EstadoAct`, con la tabla de lo que significa cada uno; `etapaTrama` lo da en una palabra). */
 export type EstadoActTrama =
-  | { fase: "nada" }
-  | { fase: "esperando" | "hecho"; version: string }
+  | { fase: "nada"; preparacion?: "preparando" | "lista"; version?: string }
+  | { fase: "esperando"; version: string; preparacion?: "preparando" | "lista"; /** Los chats que se esperan. */ espera?: string[] }
+  | { fase: "hecho"; version: string }
   | { fase: "instalando"; version: string; paso?: PasoInstalacion; desde?: number; ultima?: number; registro?: string }
   | { fase: "error"; error: string };
 /** En qué paso va la instalación (electron/actualizacion-trama.ts `PasoAct`). */
@@ -657,8 +658,14 @@ const estadoActValido = (x: unknown): EstadoActTrama => {
     const [desde, ultima] = [ms(o.desde), ms(o.ultima)];
     return { fase: "instalando", version: o.version, ...(paso ? { paso } : {}), ...(desde ? { desde } : {}), ...(ultima ? { ultima } : {}), ...(typeof o.registro === "string" && o.registro ? { registro: o.registro } : {}) };
   }
-  if ((o.fase === "esperando" || o.fase === "hecho") && typeof o.version === "string" && o.version) return { fase: o.fase, version: o.version };
+  const preparacion = o.preparacion === "preparando" || o.preparacion === "lista" ? { preparacion: o.preparacion as "preparando" | "lista" } : {};
+  if (o.fase === "esperando" && typeof o.version === "string" && o.version) {
+    const espera = Array.isArray(o.espera) ? o.espera.filter((x): x is string => typeof x === "string" && x !== "") : [];
+    return { fase: "esperando", version: o.version, ...preparacion, ...(espera.length ? { espera } : {}) };
+  }
+  if (o.fase === "hecho" && typeof o.version === "string" && o.version) return { fase: "hecho", version: o.version };
   if (o.fase === "error" && typeof o.error === "string") return { fase: "error", error: o.error };
+  if (o.fase === "nada" && preparacion.preparacion && typeof o.version === "string" && o.version) return { fase: "nada", ...preparacion, version: o.version };
   return { fase: "nada" };
 };
 const buscadaValida = (x: unknown): BuscadaTrama => {
