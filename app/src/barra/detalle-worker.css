@@ -95,7 +95,7 @@
 }
 .dw-r .dw-nombre {
   flex: 1 1 0;
-  min-width: 4.5em;
+  min-width: 3em;
 }
 .dw-r .dw-estado {
   flex: 0 1 auto;

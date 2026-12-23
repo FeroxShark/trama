@@ -111,7 +111,9 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
   // Lo que ya no entra en una línea, en el tooltip: el título entero, el estado con sus commits, y dónde y con qué corrió.
   const estadoTip = [t ? textoEstado(h, estado) : cierreDe(estado), h.commits > 0 ? tr(h.commits === 1 ? "comun.commit" : "comun.commits", { n: h.commits }) : null].filter(Boolean).join(" · ");
 
-  const ayuda = [titulo, h.tarea !== titulo ? h.tarea : null, estadoTip, ficha(h, remoto?.nombre ?? MODO.maquina)].filter(Boolean).join("\n");
+  const modeloDicho = marcaM ? [marcaM.nombre, marcaM.esfuerzo].filter(Boolean).join(" · ") : null;
+  const motivo = t?.tipo === "cola" ? h.cola_motivo : null;
+  const ayuda = [titulo, h.tarea !== titulo ? h.tarea : null, [estadoTip, renglon ? motivo : null].filter(Boolean).join(" · "), modeloDicho, ficha(h, remoto?.nombre ?? MODO.maquina)].filter(Boolean).join("\n");
 
   return (
     <motion.li
@@ -194,7 +196,7 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
           {marcaM && (remoto?.manda ?? true) ? (
             <span className="chip-mod">
               <MarcaModelo modelo={h.modelo} effort={h.effort} parte="logo" />
-              <span className="sr-only">{[marcaM.nombre, marcaM.esfuerzo, t?.tipo === "cola" ? h.cola_motivo : null].filter(Boolean).join(" · ")}</span>
+              <span className="sr-only">{[modeloDicho, motivo].filter(Boolean).join(" · ")}</span>
             </span>
           ) : null}
           {sinTiempo ? (renglon ? <span className="cuando" /> : null) : <Reloj pintor={duraCompacta ?? cuando} className="cuando" data-tip={!renglon && corre && !duraCompacta ? tr("fila.correTip", { cuando: cuandoEpoch(h.inicio) }) : undefined} />}

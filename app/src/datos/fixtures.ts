@@ -584,6 +584,42 @@ export const HILOS_CALIENTES: RespuestaHilos = {
 };
 
 /**
+ * `calientes` con `HILOS_VARIANTE=renglones` (un renglón por worker): el chat abierto con cuatro workers y uno que no terminó, otro con seis y
+ * dos en cola, y un tercero con uno al que le falta información, uno que te necesita y uno terminado. Nombres inventados.
+ */
+export const LIDERES_RENGLONES: Lider[] = [
+  deActivas("q4", "riego-huerta", "cauce", { actividad: AHORA - 20, cache_vence: AHORA + 43 * MIN + COLCHON, ocupado: true, effort: "high" }),
+  deActivas("w2", "recetario", "brote", { actividad: AHORA - 40, cache_vence: AHORA + 38 * MIN + COLCHON, ocupado: true, modelo: "claude-sonnet-5-5", effort: "high" }),
+  deActivas("w3", "club-lectura", "atlas", { actividad: AHORA - 60, cache_vence: AHORA + 22 * MIN + COLCHON, ocupado: true, modelo: "claude-sonnet-5-5", effort: "high" }),
+  // Frío y sin nada en marcha: va a «Anteriores», con sus workers plegados.
+  deActivas("w4", "presupuesto-taller", "atlas", { actividad: AHORA - 5 * HORA }),
+];
+const renglon = (chat: string, n: number, tarea: string, p: Partial<Hilo> = {}): Hilo =>
+  hilo({ id: `20261223-1001${String(n).padStart(2, "0")}-${93000 + n}`, ...deB(chat), jefe: chat, proyecto: chat === "q4" ? "cauce" : chat === "w2" ? "brote" : "atlas", tarea, estado: "trabajando", modelo: "claude-sonnet-5-5", effort: "high", inicio: AHORA - (3 + n) * MIN, ...p });
+const EN_ESPERA = { en_cola: true, cola_motivo: "tope global: 5 workers vivos", inicio: AHORA - MIN };
+export const HILOS_RENGLONES: RespuestaHilos = {
+  version: 1,
+  hilos: [
+    renglon("q4", 1, "Sensor de humedad"),
+    renglon("q4", 2, "Calendario de riego"),
+    renglon("q4", 3, "Pantalla del invernadero", { modelo: "gemini-4-hydrogen-high" }),
+    renglon("q4", 4, "Exportar historial a planilla", { modelo: "gemini-4-hydrogen-high", estado: "entregado", fallo: true, duracion_s: 34 * MIN }),
+    renglon("w2", 5, "Unificar las unidades de medida", { titulo: "Unificar las unidades de medida de todas las recetas viejas y avisar cuáles quedaron sin convertir", modelo: "claude-opus-5-5", inicio: AHORA - 27 * MIN }),
+    renglon("w2", 6, "Fotos de los platos", { modelo: "gemini-4-hydrogen-high" }),
+    renglon("w2", 7, "Buscador por ingrediente"),
+    renglon("w2", 8, "Versión para imprimir"),
+    renglon("w2", 9, "Lista de compras", EN_ESPERA),
+    renglon("w2", 10, "Índice por temporada", { ...EN_ESPERA, effort: "medium" }),
+    renglon("w3", 11, "Elegir edición de la novela", { estado: "falta-info", duracion_s: 8 * MIN }),
+    renglon("w3", 12, "Borrar fichas repetidas", { estado: "colgado", modelo: "claude-opus-5-5" }),
+    renglon("w3", 13, "Resumen del mes", { estado: "murio", duracion_s: 19 * MIN, murio_en: AHORA - 2 * MIN }),
+    renglon("w4", 14, "Cotizar la madera", { estado: "falta-info", duracion_s: 6 * MIN, inicio: AHORA - 5 * HORA }),
+    renglon("w4", 15, "Plano de la mesa", { estado: "entregado", fallo: true, duracion_s: 12 * MIN, inicio: AHORA - 5 * HORA }),
+    renglon("w4", 16, "Lista de herrajes", { estado: "listo", duracion_s: 3 * MIN, inicio: AHORA - 5 * HORA, rama: "pa/atlas/herrajes", commits: 1 }),
+  ],
+};
+
+/**
  * La captura `riel-pulido`: la barra con mucho encima. Varios líderes en varios proyectos, trabajo en curso, lo que pide atención y una
  * montaña de terminados (37 "Actualizá tu rama" lanzados sin líder) que tienen que quedar plegados. `HILOS_VARIANTE=calma`: nada corre.
  */

@@ -295,11 +295,13 @@
 .cal-workers .cal-wlista:has(.cal-wbtn[data-renglon]) {
   gap: 1px;
   margin-top: 0;
+  padding-bottom: var(--esp-0-5);
 }
 .lista .cal-workers .cal-wlista .cal-wbtn[data-renglon] {
   height: max(1.5rem, 24px);
   min-height: 0;
   padding-block: 0;
+  align-items: center;
 }
 .lista .cal-workers .cal-wlista .cal-wbtn[data-renglon]:not([data-activa], [data-cursor]) {
   background-color: transparent;
@@ -358,6 +360,12 @@
   font-variant-numeric: tabular-nums;
   text-align: left;
   cursor: pointer;
+}
+.cal-wtog > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .cal-chev {
   flex: none;
