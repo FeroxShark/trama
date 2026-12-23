@@ -173,7 +173,7 @@ function medirLista(lista: HTMLElement, orden: readonly EntradaFirma[], activos:
 
   const calEl = lista.querySelector<HTMLElement>(".calientes");
   const calCab = calEl?.querySelector<HTMLElement>(".cal-cab") ?? null;
-  if (calEl) medirTramo([...calEl.querySelectorAll<HTMLElement>(".cal-isla, .cal-suelta")], "cal");
+  if (calEl) medirTramo([...calEl.querySelectorAll<HTMLElement>(".cal-isla, .cal-suelta, .lp-fila")], "cal");
 
   const antEl = lista.querySelector<HTMLElement>(".lista-plana");
   const bloqueAnt = antEl ? toY(antEl.getBoundingClientRect().top) : null;
@@ -181,11 +181,11 @@ function medirLista(lista: HTMLElement, orden: readonly EntradaFirma[], activos:
   const nodosGrupos = new Map<string, HTMLElement>();
   if (antEl) {
     medirTramo([...antEl.querySelectorAll<HTMLElement>(".lp-fila")], "ant");
-    const grps = antEl.querySelectorAll<HTMLElement>(".lp-grupo");
+    const grps = antEl.querySelectorAll<HTMLElement>(".gl-proy");
     if (grps.length > 0) {
       for (const g of grps) {
-        const slug = g.dataset?.grupo;
-        const h = g.querySelector<HTMLElement>(".lp-grupo-h");
+        const slug = g.dataset?.proyecto;
+        const h = g.querySelector<HTMLElement>(".gl-cab-fila");
         if (!slug || !h) continue;
         const r = h.getBoundingClientRect();
         const y = toY(r.top);

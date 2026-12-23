@@ -256,7 +256,12 @@ async function elegir(zona, i, opcion) {
   return elegida;
 }
 
+/** Lo frío de cada proyecto nace plegado: abre las carpetas que queden cerradas (lo elegido se recuerda; un proyecto nuevo nace plegado). */
+const desplegar = () => en(() => document.querySelectorAll('.gl-cab[aria-expanded="false"]').forEach((b) => b.click()));
+
 try {
+  ok(await hasta(() => !!document.querySelector('.gl-cab[aria-expanded="false"]'), "carpetas"), "llegan los proyectos, con lo frío plegado");
+  await desplegar();
   ok(await hasta(() => document.querySelectorAll("[data-fila]").length >= 4, "filas"), "llegan las filas de pa-falso --hilos");
 
   // En una ventana angosta de escritorio Chats se desmonta al pasar a tira.
@@ -375,16 +380,22 @@ try {
   // La carpeta se ordena a mano sólo sin buscar: se limpia la búsqueda.
   await buscar("");
   ok(await hasta(() => !document.querySelector('[data-fila="20261003-100400-66666"]'), "sin búsqueda"), "limpiada la búsqueda vuelve la barra normal");
-  // Con «Todos» no hay cabeceras de proyecto: el menú de proyecto sale con el clic derecho en su ficha de la bandeja.
+  // El menú de proyecto sale con el clic derecho en su encabezado.
   ok(await en(() => document.querySelectorAll(".lista .proy-cab").length === 0), "con «Todos» no hay cabeceras de proyecto");
-  ok(await derecho('.bp-ficha[aria-label^="cauce"]'), "clic derecho en la ficha del proyecto");
+  ok(await derecho('.gl-cab[data-carpeta="cauce"]'), "clic derecho en la ficha del proyecto");
   await hasta(() => !!document.querySelector('[role="menu"] [data-accion]'), "menú de carpeta");
   const opsC = (await opciones()).join(" ");
+  // Subir y Bajar salen sólo si hay un vecino de ese lado en su misma parte de la lista («Calientes» o «Demás proyectos»).
+  const mueveC = await en(() => {
+    const parte = [...document.querySelector('.gl-proy[data-proyecto="cauce"]').closest(".gl").querySelectorAll(".gl-proy")].map((g) => g.dataset.proyecto).filter((p) => p !== "general");
+    const i = parte.indexOf("cauce");
+    return [i > 0 ? "subir " : "", i < parte.length - 1 ? "bajar " : ""].join("");
+  });
   // De fábrica el orden de la barra es por prioridad: la carpeta ofrece "Orden fijo"; Subir / Bajar siguen (lo caliente sale de su carpeta, el resto se acomoda igual).
-  ok(opsC === "nueva filtrar ocultar limpiar subir prioridad renombrar logo", `la carpeta ofrece Nueva tarea aquí, Ver sólo este proyecto, Ocultar terminados, Limpiar chats, Subir, Orden fijo (de fábrica, por prioridad), Renombrar y Logo: ${opsC}`);
+  ok(opsC === `nueva filtrar ocultar limpiar ${mueveC}prioridad renombrar logo`, `la carpeta ofrece Nueva tarea aquí, Ver sólo este proyecto, Ocultar terminados, Limpiar chats, Subir o Bajar si tiene adónde («${mueveC.trim()}»), Orden fijo (de fábrica, por prioridad), Renombrar y Logo: ${opsC}`);
   await tecla("Escape");
   // Un proyecto del registry sí se puede borrar (cauce no está en el registry: arriba no se ofrece).
-  ok(await derecho('.bp-ficha[aria-label^="atlas"]'), "clic derecho en una ficha del registry");
+  ok(await derecho('.gl-cab[data-carpeta="atlas"]'), "clic derecho en una ficha del registry");
   await hasta(() => !!document.querySelector('[role="menu"] [data-accion]'), "menú de carpeta del registry");
   const opsReg = await opciones();
   ok(opsReg.at(-1) === "borrarProyecto", `una carpeta del registry ofrece Borrar proyecto al final: ${opsReg.join(" ")}`);
@@ -410,7 +421,7 @@ try {
   // --- Idioma: arranca en inglés (no hay nada guardado); Ajustes lo pasa a español al toque ---
   // Ese chat suelto espera una decisión: vive en «Calientes» y su estado dice «Needs you» / «Te necesita».
   const fila55 = () => document.querySelector('[data-fila="20261003-100400-55555"] .cal-est')?.textContent ?? "";
-  const relojes = () => [...document.querySelectorAll("[data-fila] .cuando, .lp-cuando")].map((f) => f.textContent).join("|");
+  const relojes = () => [...document.querySelectorAll("[data-fila] .cuando, .lp-cuando, .gl-quietos .gl-mas, .lista [data-fila] .dw-tiempo")].map((f) => f.textContent).join("|");
   ok((await en(fila55)) === "Needs you", "sin idioma guardado arranca en inglés (estado «Needs you»)");
   // El reloj de la fila dice «N m» / «yesterday» / «running N m», sin «hace» ni «ago».
   const relojesEn = await en(relojes);
@@ -446,7 +457,7 @@ try {
   ok((await en(fila55)) === "Te necesita", "la barra cambia al toque (estado «Te necesita»)");
   // Repinta en español: «N m» / «ayer» / «corre N m», sin el «ago» ni el «running» del inglés.
   const relojesEs = await hasta(() => {
-    const r = [...document.querySelectorAll("[data-fila] .cuando, .lp-cuando")].map((f) => f.textContent).join("|");
+    const r = [...document.querySelectorAll("[data-fila] .cuando, .lp-cuando, .gl-quietos .gl-mas, .lista [data-fila] .dw-tiempo")].map((f) => f.textContent).join("|");
     return /\d [mhd]\b|\bayer\b/.test(r) && !/\bago\b|\byesterday\b|\brunning\b/.test(r) ? r : null;
   }, "el reloj repinta en español");
   ok(!!relojesEs, `el reloj repinta en español: ${relojesEs}`);
@@ -876,7 +887,7 @@ try {
   ok(await hasta((s, c) => document.querySelector(`[data-lider="${s}"]`)?.closest(".lp-fila")?.dataset.proyecto === c, "líder en atlas", sid, "atlas"), "el líder que nace en un proyecto se queda en ese proyecto (la isla «Anteriores» dice cuál)");
   const casa = "atlas";
   ok(await moverA("a:general"), "se mueve el primer líder a la carpeta personal");
-  ok(await hasta((u, s) => document.querySelector(`[data-lider="${s}"]`)?.closest(".lp-fila")?.querySelector(".lp-proy-n")?.textContent === u, "carpeta personal", usuario, sid), "el chat queda en la carpeta personal, con el nombre del usuario");
+  ok(await hasta((u, s) => document.querySelector(`[data-lider="${s}"]`)?.closest(".lp-fila")?.closest(".gl-proy")?.querySelector(".gl-nom")?.textContent === u, "carpeta personal", usuario, sid), "el chat queda en la carpeta personal, con el nombre del usuario");
   ok(await moverA("a:atlas") && await hasta(enCarpeta, "de vuelta en atlas", sid, casa), "el líder vuelve a atlas");
   ok(await moverA("a:cauce") && await hasta(enCarpeta, "en cauce", sid, "cauce"), "el líder se mueve a cauce y la isla lo muestra con ese proyecto");
   ok(await moverA(`a:${casa}`) && await hasta(enCarpeta, "de vuelta", sid, casa), "el líder vuelve a su proyecto");
@@ -1122,7 +1133,8 @@ try {
 
   // --- Archivar el líder de la app: quieto y sin workers, lo cierra y lo saca ------------
   ok(await libre(), "quieto");
-  // /clear deja al líder sin seleccionar; en la isla «Anteriores» no hay carpetas que abrir: el líder ya está a la vista.
+  // /clear deja al líder sin seleccionar: frío, vive adentro de su carpeta.
+  await desplegar();
   ok(await hasta((s) => !!document.querySelector(`.lp-chat:has([data-lider="${s}"]) [data-settle-lider]`), "Archivar del líder", sid), "el líder quieto tiene Archivar");
   ok(
     await en(() => !document.querySelector('.lp-chat:has([data-lider="s-falso-lider"]) :is([data-settle-lider], [data-cerrar-lider])')),

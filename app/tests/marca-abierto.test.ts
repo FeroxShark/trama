@@ -6,7 +6,7 @@ import { test } from "node:test";
 const leer = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 
 test("ninguna lista lleva la etiqueta «Abierto» y todas marcan aria-current en el abierto", () => {
-  for (const f of ["barra/Calientes.tsx", "barra/ListaPlana.tsx", "barra/Fila.tsx", "barra/DetalleWorker.tsx"]) {
+  for (const f of ["barra/Calientes.tsx", "barra/ListaGrupos.tsx", "barra/ListaPlana.tsx", "barra/Fila.tsx", "barra/DetalleWorker.tsx"]) {
     const src = leer(f);
     assert.doesNotMatch(src, /MarcaAbierto|lista\.abierto/, `${f} con la etiqueta`);
     if (f !== "barra/DetalleWorker.tsx") assert.match(src, /aria-current=\{\w+ \? "true" : undefined\}/, `${f} sin aria-current`);

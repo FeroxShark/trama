@@ -117,7 +117,7 @@ export function contextoDeslizar(c: ContextoDeslizar): string {
   const calP = [...c.calPlegados].sort().join(",");
   const wP = [...c.pliegues].filter((k) => k.startsWith("workers:")).sort().join(",");
   const gP = [...c.aperturas]
-    .filter(([k, v]) => k.startsWith("anteriores:") && v === false)
+    .filter(([k, v]) => k.startsWith("chats:") && v === true)
     .map(([k]) => k)
     .sort()
     .join(",");

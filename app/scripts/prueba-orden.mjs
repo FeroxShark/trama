@@ -6,7 +6,7 @@
 // No toca `pa`, ni `claude`, ni el estado de verdad.
 //   npm run build && node scripts/prueba-orden.mjs
 //   FOTOS=<carpeta>   además deja la captura del arrastre a mitad de camino (de un líder)
-// Con «Todos» la lista es la isla plana «Anteriores» (sin cabeceras de proyecto): reordenar a mano se hace con un proyecto elegido en la bandeja.
+// La lista va en carpetas por proyecto: el encabezado las ordena arrastrando, y un chat soltado sobre otro proyecto se mueve ahí.
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -25,7 +25,7 @@ const ok = (cond, que) => {
   if (!cond) fallas++;
 };
 
-for (const d of ["atlas", "brote"]) mkdirSync(path.join(tmp, "proy", d), { recursive: true });
+for (const d of ["atlas", "brote", "duna"]) mkdirSync(path.join(tmp, "proy", d), { recursive: true });
 mkdirSync(path.join(tmp, "pa"));
 mkdirSync(path.join(tmp, "hilos"));
 writeFileSync(
@@ -34,6 +34,7 @@ writeFileSync(
     projects: [
       { name: "atlas", path: path.join(tmp, "proy", "atlas"), desc: "La web" },
       { name: "brote", path: path.join(tmp, "proy", "brote"), desc: "El jardín" },
+      { name: "duna", path: path.join(tmp, "proy", "duna"), desc: "La playa" },
     ],
   }),
 );
@@ -49,6 +50,8 @@ const LIDERES = [
   { sid: "0a000000-0000-4000-8000-000000000005", nombre: "ana-casa", carpeta: "general" },
   // Quieto en brote: ana-cuatro corre (tiene un worker vivo) y vive en «Calientes», no en la lista; este deja la carpeta a la vista como destino del arrastre.
   { sid: "0a000000-0000-4000-8000-000000000006", nombre: "ana-quieto", carpeta: "brote" },
+  // Otro proyecto sin nada caliente: con atlas, los dos que se ordenan en «Demás proyectos».
+  { sid: "0a000000-0000-4000-8000-000000000007", nombre: "ana-duna", carpeta: "duna" },
 ];
 const [UNO, DOS, TRES, CUATRO, , QUIETO] = LIDERES.map((l) => l.sid);
 const sesiones = path.join(tmp, "sesiones");
@@ -189,7 +192,7 @@ async function abrir() {
   const carpetas = () => en(() => [...document.querySelectorAll(".proy-nom[data-carpeta]")].map((e) => e.dataset.carpeta));
   const abierto = () => en(() => document.querySelector(".lider[data-activa]")?.dataset.lider ?? null);
   /** Las fichas de la bandeja, en el orden en que se ven. */
-  const fichas = () => en(() => [...document.querySelectorAll(".bandeja-proy [data-ficha]")].map((e) => e.dataset.ficha));
+  const fichas = () => en(() => [...document.querySelectorAll(".gl-proy")].map((e) => e.dataset.proyecto));
   /** Lo que se ve de un arrastre sobre la bandeja: la línea entre fichas, la ficha apagada, la que recibe un chat y su globo. */
   const arrastrandoFicha = () =>
     en(() => {
@@ -236,65 +239,55 @@ async function abrir() {
 }
 
 const fila = (sid) => `.lider[data-lider="${sid}"]`;
-/** Elige un proyecto en la bandeja (la ficha cuyo nombre accesible empieza con su nombre) y espera a que la lista sea la de ese proyecto. */
+const todos = async () => {
+  await a.en(() => document.querySelector(".gl-todos")?.click());
+  await a.hasta(() => !!document.querySelector(".gl-proy"), "la lista por carpetas");
+  await espera(300);
+};
+/** Abre todas las carpetas plegadas. */
+const desplegar = async () => {
+  await a.en(() => document.querySelectorAll('.gl-cab[aria-expanded="false"]').forEach((b) => b.click()));
+  await espera(300);
+};
+/** «Ver sólo este proyecto», del clic derecho en su encabezado. */
 const elegirProyecto = async (nombre) => {
-  ok(await a.en((n) => {
-    const f = [...document.querySelectorAll(".bp-ficha")].find((b) => b.getAttribute("aria-label")?.startsWith(n));
-    if (!f) return false;
-    if (f.getAttribute("aria-pressed") !== "true") f.click();
-    return true;
-  }, nombre), `la bandeja tiene la ficha de ${nombre}`);
-  await a.hasta((n) => document.querySelectorAll(".lista .proy").length === 1, "lista del proyecto", nombre);
+  await todos();
+  await a.en((n) => {
+    const b = document.querySelector(`.gl-cab[data-carpeta="${n}"]`);
+    const r = b.getBoundingClientRect();
+    b.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.top + 10 }));
+  }, nombre);
+  ok(await a.hasta(() => { const b = document.querySelector('[role="menu"] [data-accion="filtrar"]'); b?.click(); return !!b; }, "ver sólo"), `el clic derecho en ${nombre} ofrece «Ver sólo este proyecto»`);
+  await a.hasta(() => document.querySelectorAll(".lista .proy").length === 1 && !document.querySelector(".gl-proy"), "lista del proyecto");
   await espera(300);
 };
 const centro = (c) => ({ x: c.x + Math.min(c.w / 2, 60), y: c.y + c.h / 2 });
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 let a;
-let esperado = [];
 try {
   a = await abrir();
   // La carpeta personal arranca plegada por estar quieta.
-  ok(await a.hasta(() => document.querySelectorAll(".lista-plana [data-lider]").length >= 4 && !!document.querySelector(".lista-plana"), "los líderes en la isla «Anteriores»"), "llegaron los líderes a la barra");
+  ok(await a.hasta(() => document.querySelectorAll(".gl-proy").length >= 3, "las carpetas"), "llegaron los líderes a la barra");
   ok(await a.en(() => !!document.querySelector('[data-marco] .riel .lista')), "Chats arranca dentro del riel");
-  // «Todos»: una sola isla plana, sin cabeceras de proyecto, y ningún líder de Calientes repetido abajo.
-  ok(await a.en((c) => document.querySelectorAll(".lista .proy").length === 0 && document.querySelectorAll(".lista .proy-cab").length === 0 && document.querySelectorAll(`.lista-plana [data-lider="${c}"]`).length === 0, CUATRO), "«Todos»: isla plana sin cabeceras de proyecto ni el chat caliente repetido");
-  ok(await a.en(() => document.querySelectorAll(".lista-plana [data-lider]").length >= 4), "«Anteriores» trae los chats quietos de todos los proyectos");
-  // «Por proyecto»: la isla agrupada, un grupo plegado, y las dos cosas se recuerdan al abrir de nuevo. Al final vuelve a «Recientes».
-  const elegirModo = async (modo) => {
-    const q = centro(await a.caja('button.orden[aria-haspopup="menu"]'));
-    await a.raton("mouseMoved", q, false);
-    await a.raton("mousePressed", q, true);
-    await a.raton("mouseReleased", q, false);
-    await espera(300);
-
-    await a.en((m) => document.querySelector(`[role="menu"] [data-accion="${m}"]`).click(), modo);
-    await a.hasta(() => !document.querySelector('[role="menu"]'), "menú cerrado");
-    await espera(300);
-  };
-  const grupo = () => a.en(() => {
-    const b = document.querySelector('.lp-grupo[data-grupo="atlas"] .lp-grupo-cab');
-    return b ? { abierto: b.getAttribute("aria-expanded"), filas: document.querySelectorAll('.lp-grupo[data-grupo="atlas"] .lp-fila').length, boton: document.querySelector('button.orden[aria-haspopup="menu"]').textContent.trim() } : null;
-  });
-  await elegirModo("proyecto");
-  let g = await grupo();
-  ok(g?.abierto === "true" && g.filas > 0 && g.boton === "Por proyecto", `«Por proyecto» agrupa la isla: ${JSON.stringify(g)}`);
-  await a.en(() => document.querySelector('.lp-grupo[data-grupo="atlas"] .lp-grupo-cab').click());
+  // Los chats y los workers llegan por separado: hasta que esté todo, un chat puede verse un instante en la otra parte de la lista.
+  await a.hasta((c) => document.querySelector('.gl-cab[data-carpeta="atlas"]')?.getAttribute("aria-expanded") === "false" && !!document.querySelector(`.calientes [data-lider="${c}"]`) && !document.querySelector(".gl .lp-abrir"), "la lista asentada", CUATRO);
+  const nombres = await a.fichas();
+  ok(new Set(nombres).size === nombres.length, `cada proyecto aparece una sola vez: ${nombres.join(" ")}`);
+  ok(await a.en((c) => document.querySelectorAll(`.calientes [data-lider="${c}"]`).length === 1 && document.querySelectorAll(`.gl [data-lider="${c}"]`).length === 1 && !document.querySelector(".gl .lp-abrir"), CUATRO), "plegado se ve el chat caliente, una vez, y nada de lo frío");
+  const grupo = () => a.en(() => ({ abierto: document.querySelector('.gl-cab[data-carpeta="atlas"]')?.getAttribute("aria-expanded"), filas: document.querySelectorAll('.gl-proy[data-proyecto="atlas"] .lp-fila').length }));
+  ok(igual(await grupo(), { abierto: "false", filas: 0 }), `atlas nace plegado: ${JSON.stringify(await grupo())}`);
+  await a.en(() => document.querySelector('.gl-cab[data-carpeta="atlas"]').click());
   await espera(300);
-  ok((await grupo())?.abierto === "false" && (await grupo()).filas === 0, "el encabezado pliega su grupo");
-  for (let i = 0; i < 30 && guardado()?.orden?.modo !== "proyecto"; i++) await espera(100);
-  ok(guardado()?.orden?.modo === "proyecto", `el modo queda guardado: ${guardado()?.orden?.modo}`);
+  ok(igual(await grupo(), { abierto: "true", filas: 3 }), `el encabezado lo abre: ${JSON.stringify(await grupo())}`);
   await a.cdp("Page.reload", {});
   await espera(500);
-  ok(await a.hasta(() => !!document.querySelector('.lp-grupo[data-grupo="atlas"] .lp-grupo-cab'), "los grupos tras recargar"), "al recargar sigue «Por proyecto»");
-  g = await grupo();
-  ok(g.abierto === "false" && g.filas === 0 && g.boton === "Por proyecto", `y el grupo sigue plegado: ${JSON.stringify(g)}`);
-  await elegirModo("recientes");
-  ok(await a.en(() => !document.querySelector(".lp-grupo") && !!document.querySelector(".lista-plana [data-lider]")), "«Recientes» vuelve a la isla plana");
+  ok(await a.hasta(() => document.querySelectorAll('.gl-proy[data-proyecto="atlas"] .lp-fila').length === 3, "abierto tras recargar"), "al recargar sigue abierto");
+  ok(await a.en(() => document.querySelector('.gl-cab[data-carpeta="brote"]')?.getAttribute("aria-expanded") === "false"), "y lo plegado sigue plegado");
 
   await elegirProyecto("atlas");
   ok(igual(await a.lideresDe("atlas"), [UNO, DOS, TRES]), `con atlas elegido, a igual actividad, por creación: ${JSON.stringify(await a.lideresDe("atlas"))}`);
-  ok(await a.en(() => document.querySelectorAll(".lista .proy").length === 1 && !document.querySelector(".lista-plana")), "y se dibuja sólo ese proyecto");
+  ok(await a.en(() => document.querySelectorAll(".lista .proy").length === 1 && !document.querySelector(".gl-proy")), "y se dibuja sólo ese proyecto");
 
   // Un clic sin mover abre la sesión, como siempre. Antes, que la barra deje de acomodarse (las filas entran animadas).
   let quieta = null;
@@ -356,131 +349,60 @@ try {
   ok(v.moviendo && !v.linea, "afuera de la barra no hay línea");
   await a.soltar({ x: 700, y: cajaTres.y + 3 });
   ok(igual(await a.lideresDe("atlas"), [TRES, UNO, DOS]), "soltar afuera no mueve nada");
-  // La bandeja: arrastrar la ficha de un proyecto lo reordena (el home no se arrastra) y un clic sin mover la sigue eligiendo.
-  const ficha = (proy) => `.bandeja-proy [data-ficha="${proy}"]`;
-  const centroFicha = async (proy) => {
-    const c = await a.caja(ficha(proy));
-    return { x: c.x + c.w / 2, y: c.y + c.h / 2 };
+  // Arrastrar el encabezado de un proyecto lo ordena; un chat soltado sobre otro proyecto se mueve ahí.
+  await todos();
+  await desplegar();
+  const cab = (proy) => `.gl-cab[data-carpeta="${proy}"]`;
+  const estado = () => a.en(() => ({ moviendo: !!document.querySelector(".app[data-moviendo]"), destino: document.querySelector(".gl-proy[data-destino]")?.dataset.proyecto ?? null, dice: getComputedStyle(document.querySelector(".gl-proy[data-destino] .gl-nom") ?? document.body, "::after").content, linea: !!document.querySelector(".cae[data-ve]") }));
+  const chat = (sid) => `.gl [data-lider="${sid}"]`;
+  const mover = async (sid, proy, etiqueta) => {
+    await a.llevar(centro(await a.caja(chat(sid))), centro(await a.caja(cab(proy))));
+    const v = await estado();
+    ok(v.moviendo && v.destino === proy && /Mover a esta carpeta/.test(v.dice), `${etiqueta}: el proyecto se marca y lo dice (${JSON.stringify(v)})`);
+    await a.foto(`mover-${proy}`);
+    await a.soltar(centro(await a.caja(cab(proy))));
+    ok(await a.hasta((s, p) => document.querySelector(`.gl [data-lider="${s}"]`)?.closest(".gl-proy")?.dataset.proyecto === p, "movido", sid, proy), `${etiqueta}: queda en ${proy}`);
+    await espera(300);
   };
-  const antes = await a.fichas();
-  console.log("      fichas:", antes.join(" "));
-  const libres = antes.filter((f) => f !== "general");
-  ok(libres.length >= 2 && antes.includes("general"), `la bandeja tiene el home y al menos dos proyectos: ${antes.join(" ")}`);
-  const movida = libres.at(-1);
-  const objetivo = libres[0];
-  esperado = [movida, ...libres.slice(0, -1)];
-  // El home no se arrastra.
-  let pf = await centroFicha("general");
-  await a.llevar(pf, { x: pf.x + 80, y: pf.y }, 6);
-  ok(!(await a.arrastrandoFicha()).moviendo, "la ficha del home no se arrastra");
-  await a.soltar({ x: pf.x + 80, y: pf.y });
-  await a.en(() => document.activeElement?.blur?.());
-  await elegirProyecto("atlas");
-  // Un temblor sobre una ficha es un clic: la elige y no reordena.
-  const otro = libres.find((f) => f !== "atlas");
-  pf = await centroFicha(otro);
-  await a.llevar(pf, { x: pf.x + 2, y: pf.y + 1 }, 2);
-  ok(!(await a.arrastrandoFicha()).moviendo, "mover un par de píxeles sobre una ficha no empieza el arrastre");
-  await a.soltar({ x: pf.x + 2, y: pf.y + 1 });
-  ok(await a.hasta((n) => document.querySelector(`.bandeja-proy [data-ficha="${n}"]`)?.getAttribute("aria-pressed") === "true", "ficha elegida", otro), "y un clic con el mouse la elige");
-  ok(igual(await a.fichas(), antes) && !guardado()?.orden?.carpetas?.length, "los clics no reordenan ni guardan nada");
-  await elegirProyecto("atlas");
-  // Arrastrar la última ficha al principio de las que se mueven.
-  const de1 = await centroFicha(movida);
-  const cObj = await a.caja(ficha(objetivo));
-  const a1 = { x: cObj.x + 3, y: cObj.y + cObj.h / 2 };
-  await a.llevar(de1, a1);
-  let vf = await a.arrastrandoFicha();
-  ok(vf.moviendo && vf.movida === movida && vf.linea, `arrastrar una ficha: queda apagada en su lugar y una línea marca dónde cae (${JSON.stringify(vf)})`);
-  ok(igual(await a.fichas(), antes), "mientras se arrastra no cambia nada de lugar");
-  await a.foto("bandeja-arrastre");
-  await a.soltar(a1);
-  ok(igual((await a.fichas()).filter((f) => f !== "general"), esperado), `al soltar, la ficha queda donde decía la línea: ${JSON.stringify(await a.fichas())}`);
-  vf = await a.arrastrandoFicha();
-  ok(!vf.moviendo && !vf.movida && !vf.linea, "y no queda nada del arrastre a la vista");
-  for (let i = 0; i < 30 && !guardado()?.orden?.carpetas?.length; i++) await espera(100);
-  // Una ficha sin chats ni registro no se guarda (`podar`): no cuenta como orden puesto a mano.
-  const guardadas = guardado()?.orden?.carpetas ?? [];
-  ok(guardadas.length > 0 && igual(guardadas.filter((f) => f !== "general"), esperado.filter((f) => guardadas.includes(f))), `nombres.json guarda el orden de los proyectos (el de siempre: orden.carpetas): ${JSON.stringify(guardadas)} para ${JSON.stringify(esperado)}`);
-  ok(await a.en(() => document.querySelectorAll(".lista .proy").length === 1), "arrastrar una ficha no cambia el proyecto elegido");
-  // Escape cancela.
-  await a.llevar(await centroFicha(objetivo), { x: (await centroFicha(movida)).x - 6, y: (await centroFicha(movida)).y });
-  ok((await a.arrastrandoFicha()).moviendo, "otro arrastre de ficha");
+  await mover(QUIETO, "atlas", "un chat frío");
+  await mover(QUIETO, "brote", "y de vuelta");
+  await mover(CUATRO, "atlas", "un chat caliente");
+  await mover(CUATRO, "brote", "el caliente de vuelta");
+  await a.llevar(centro(await a.caja(chat(TRES))), { x: 700, y: 500 });
+  ok(!(await estado()).destino, "afuera no se marca nada");
   await a.tecla("Escape");
-  await espera(100);
-  ok(!(await a.arrastrandoFicha()).moviendo, "Escape corta el arrastre de la ficha");
-  await a.soltar({ x: 5, y: 5 });
-  ok(igual((await a.fichas()).filter((f) => f !== "general"), esperado), "y no mueve nada");
-
-  // Mover un chat: soltarlo sobre la ficha de otro proyecto corre lo mismo que el menú «Mover». Con atlas elegido, desde su fila.
-  const enAtlas = () => a.lideresDe("atlas");
-  ok(igual(await enAtlas(), [TRES, UNO, DOS]) || (await enAtlas()).includes(TRES), "(el chat que se mueve está en atlas)");
-  const deChat = centro(await a.caja(fila(TRES)));
-  const cBrote = await a.caja(ficha("brote"));
-  const aBrote = { x: cBrote.x + cBrote.w / 2, y: cBrote.y + cBrote.h / 2 };
-  await a.llevar(deChat, aBrote);
-  vf = await a.arrastrandoFicha();
-  ok(vf.moviendo && vf.destino === "brote" && vf.anillo, `un chat sobre la ficha de otro proyecto: la ficha se marca con anillo (${JSON.stringify(vf)})`);
-  ok(/^Mover a /.test(vf.globo ?? "") && /brote/i.test(vf.globo ?? ""), `y su globo dice «Mover a …»: ${vf.globo}`);
-  await a.foto("bandeja-mover");
-  await a.soltar(aBrote);
-  for (let i = 0; i < 30 && guardado()?.proyectos?.[TRES] !== "brote"; i++) await espera(100);
-  await a.hasta(async () => true, "");
-  await espera(600);
-  ok(guardado()?.proyectos?.[TRES] === "brote" && !(await enAtlas()).includes(TRES), `soltado sobre brote, el chat se mueve ahí (${guardado()?.proyectos?.[TRES]}; en atlas quedan ${JSON.stringify(await enAtlas())})`);
-  ok(!(await a.arrastrandoFicha()).moviendo, "y no queda nada del arrastre");
-  // Soltar sobre su propio proyecto, o afuera, no hace nada.
-  await elegirProyecto("brote");
-  const deChat2 = centro(await a.caja(fila(TRES)));
-  const cBr = await a.caja(ficha("brote"));
-  const sobreSi = { x: cBr.x + cBr.w / 2, y: cBr.y + cBr.h / 2 };
-  await a.llevar(deChat2, sobreSi);
-  vf = await a.arrastrandoFicha();
-  ok(vf.moviendo && !vf.destino && !vf.globo, "sobre la ficha de su propio proyecto no se marca nada");
-  await a.soltar(sobreSi);
-  ok(guardado()?.proyectos?.[TRES] === "brote", "y soltarlo ahí no lo mueve");
-  await a.llevar(centro(await a.caja(fila(TRES))), { x: 700, y: 500 });
   await a.soltar({ x: 700, y: 500 });
-  ok(guardado()?.proyectos?.[TRES] === "brote", "soltarlo afuera tampoco");
-  // Y de vuelta: sobre la ficha de atlas.
-  const deChat3 = centro(await a.caja(fila(TRES)));
-  const cAt = await a.caja(ficha("atlas"));
-  const aAtlas = { x: cAt.x + cAt.w / 2, y: cAt.y + cAt.h / 2 };
-  await a.llevar(deChat3, aAtlas);
-  await a.soltar(aAtlas);
-  for (let i = 0; i < 30 && guardado()?.proyectos?.[TRES] === "brote"; i++) await espera(100);
-  ok(guardado()?.proyectos?.[TRES] !== "brote", `de vuelta sobre atlas: ${guardado()?.proyectos?.[TRES] ?? "(sin asignación a mano)"}`);
-  // Con «Todos»: un renglón de «Anteriores» soltado sobre una ficha.
-  await a.en(() => document.querySelector(".bp-todos").click());
-  ok(await a.hasta(() => !!document.querySelector(".lista-plana [data-lider]"), "isla plana"), "con «Todos» vuelve la isla «Anteriores»");
+  const cGen = await a.caja(cab("general"));
+  await a.llevar(centro(cGen), { x: centro(cGen).x, y: cGen.y - 60 });
+  ok(!(await estado()).moviendo, "el home no se arrastra");
+  await a.soltar({ x: centro(cGen).x, y: cGen.y - 60 });
+  ok(!guardado()?.orden?.carpetas?.length, "nada de esto guardó un orden de proyectos");
+  // El encabezado: arrastrado, una línea dice dónde cae, Escape corta y al soltar queda guardado.
+  await a.en(() => document.querySelectorAll('.gl-cab[aria-expanded="true"]').forEach((b) => b.click()));
   await espera(300);
-  const deRenglon = centro(await a.caja(`.lista-plana [data-lider="${QUIETO}"]`));
-  const cAt2 = await a.caja(ficha("atlas"));
-  const aAtlas2 = { x: cAt2.x + cAt2.w / 2, y: cAt2.y + cAt2.h / 2 };
-  await a.llevar(deRenglon, aAtlas2);
-  vf = await a.arrastrandoFicha();
-  ok(vf.moviendo && vf.destino === "atlas" && /^Mover a /.test(vf.globo ?? ""), `un renglón de «Anteriores» sobre una ficha: se marca y dice «Mover a …» (${JSON.stringify(vf)})`);
-  await a.soltar(aAtlas2);
-  for (let i = 0; i < 30 && guardado()?.proyectos?.[QUIETO] !== "atlas"; i++) await espera(100);
-  ok(guardado()?.proyectos?.[QUIETO] === "atlas", `el renglón se mueve a atlas (${guardado()?.proyectos?.[QUIETO]})`);
-  const deRenglon2 = centro(await a.caja(`.lista-plana [data-lider="${QUIETO}"]`));
-  const cBr2 = await a.caja(ficha("brote"));
-  const aBrote2 = { x: cBr2.x + cBr2.w / 2, y: cBr2.y + cBr2.h / 2 };
-  await a.llevar(deRenglon2, aBrote2);
-  await a.soltar(aBrote2);
-  for (let i = 0; i < 30 && guardado()?.proyectos?.[QUIETO] === "atlas"; i++) await espera(100);
-  ok(guardado()?.proyectos?.[QUIETO] !== "atlas", "y de vuelta a brote");
-  await elegirProyecto("atlas");
-  ok(igual((await a.fichas()).filter((f) => f !== "general"), esperado), "mover chats no toca el orden de las fichas");
-
-  // Sin otro proyecto a la vista no hay cabeceras donde soltar: mover un chat de proyecto se hace con el menú; la carpeta del home no se arrastra.
-  ok(await a.en(() => document.querySelectorAll(".lista .proy").length === 1), "con un proyecto elegido no hay otras cabeceras donde soltar");
+  const deAbajo = async () => (await a.en(() => [...document.querySelectorAll(".lista-plana .gl-proy")].map((e) => e.dataset.proyecto))).filter((p) => p !== "general");
+  const [primero, ultimo] = await deAbajo();
+  const alPrincipio = async () => { const c = await a.caja(cab(primero)); return { x: centro(c).x, y: c.y + 2 }; };
+  await a.llevar(centro(await a.caja(cab(ultimo))), await alPrincipio());
+  ok((await estado()).linea && !(await estado()).destino, "arrastrar un encabezado: la línea marca dónde cae");
+  await a.foto("ordenar-proyectos");
+  await a.tecla("Escape");
+  await a.soltar(await alPrincipio());
+  ok(igual(await deAbajo(), [primero, ultimo]) && !guardado()?.orden?.carpetas?.length, "Escape lo cancela y no guarda nada");
+  await a.llevar(centro(await a.caja(cab(ultimo))), await alPrincipio());
+  await a.soltar(await alPrincipio());
+  await espera(300);
+  ok(igual(await deAbajo(), [ultimo, primero]), `al soltar queda donde decía la línea: ${JSON.stringify(await deAbajo())}`);
+  for (let i = 0; i < 30 && !guardado()?.orden?.carpetas?.length; i++) await espera(100);
+  const guardadas = guardado()?.orden?.carpetas ?? [];
+  ok(guardadas.indexOf(ultimo) >= 0 && guardadas.indexOf(ultimo) < guardadas.indexOf(primero), `nombres.json guarda el orden de los proyectos: ${JSON.stringify(guardadas)}`);
+  ok(await a.en(() => !document.querySelector('.gl-cab[aria-expanded="true"]')), "soltar un encabezado no lo abre ni lo pliega");
+  await desplegar();
 
   // Cerrar la app y abrirla de nuevo: el mismo orden.
   await a.cerrar();
   a = await abrir();
-  ok(await a.hasta((n) => document.querySelectorAll(".lista-plana [data-lider]").length === n - 1, "los líderes quietos, otra vez", LIDERES.length), "vuelven los líderes a la isla plana (el que corre vive en Calientes)");
-  ok(igual((await a.fichas()).filter((f) => f !== "general"), esperado), `tras abrir de nuevo, las fichas como quedaron: ${JSON.stringify(await a.fichas())}`);
+  ok(await a.hasta((n) => document.querySelectorAll(".gl [data-lider]").length === n, "los líderes, otra vez", LIDERES.length), "vuelven los líderes, con las carpetas abiertas que quedaron abiertas");
   await elegirProyecto("atlas");
   ok(igual(await a.lideresDe("atlas"), [TRES, UNO, DOS]), `tras abrir de nuevo, los líderes como quedaron: ${JSON.stringify(await a.lideresDe("atlas"))}`);
 
@@ -579,28 +501,32 @@ try {
     writeFileSync(path.join(dirTr, `${VIAJE_CEL}.jsonl`), "");
   }
   a = await abrir();
+  await a.hasta(() => !!document.querySelector(".gl-proy"), "carpetas");
+  await desplegar();
   ok(
     await a.hasta(
-      (s1, s2) => !!document.querySelector(`.lista-plana [data-lider="${s1}"]`) && !!document.querySelector(`.lista-plana [data-lider="${s2}"]`) && !!document.querySelector(".calientes .cal-isla"),
+      (s1, s2) => !!document.querySelector(`.gl .lp-abrir[data-lider="${s1}"]`) && !!document.querySelector(`.gl .lp-abrir[data-lider="${s2}"]`) && !!document.querySelector(".calientes .cal-isla"),
       "chats de viaje en «Anteriores»",
       VIAJE_ESC,
       VIAJE_CEL,
     ),
     "los chats quietos arrancan en «Anteriores» (con «Calientes» arriba)",
   );
-  const probarViaje = async (sid, etiqueta) => {
+  // `zMin`: 2 si cambia de parte de la lista; 1 si sube adentro de su propio proyecto (el segundo: atlas ya es caliente por el primero): ahí tiene
+  // que quedar por encima de todos. En el primer caso el proyecto entero cruza con sus chats y van todos en 2.
+  const probarViaje = async (sid, etiqueta, zMin) => {
     ok(await a.en((s) => {
-      const b = document.querySelector(`.lista-plana [data-lider="${s}"]`);
+      const b = document.querySelector(`.gl .lp-abrir[data-lider="${s}"]`);
       if (!b) return false;
       b.click();
       return true;
     }, sid), `${etiqueta}: se abre el chat desde «Anteriores»`);
     ok(await a.hasta(() => !!document.querySelector(".caja-zona textarea"), `caja de texto (${etiqueta})`), `${etiqueta}: abre la caja del chat`);
-    await a.hasta(() => ![...document.querySelectorAll(".lista, .lista .cal-isla, .lista .lista-plana, .lista .lp-fila")].some((n) => n.getAnimations().length > 0), `lista quieta (${etiqueta})`);
+    await a.hasta(() => ![...document.querySelectorAll(".lista, .lista .cal-isla, .lista .lista-plana, .lista .gl-cab-fila, .lista .lp-fila")].some((n) => n.getAnimations().length > 0), `lista quieta (${etiqueta})`);
     // Sonda en el DOM: mide transform/z-index a mitad de la animación y espera al cierre.
     await a.en((s) => {
       const lista = document.querySelector(".lista");
-      const estado = { vioEnCalientes: false, dyMax: 0, cuadros: 0, zMax: 0, vecinoMovio: false, finalTransform: null, finalZ: null, listo: false };
+      const estado = { vioEnCalientes: false, dyMax: 0, cuadros: 0, zMax: 0, zVecinos: 0, vecinoMovio: false, finalTransform: null, finalZ: null, listo: false };
       window.__viaje = estado;
       const dyDe = (el) => {
         if (!el) return 0;
@@ -609,7 +535,7 @@ try {
         return Math.abs(new DOMMatrixReadOnly(t).m42);
       };
       const paso = (enCuadro) => {
-        const li = lista.querySelector(`.calientes [data-lider="${s}"]`)?.closest(".cal-isla");
+        const li = lista.querySelector(`.calientes .cal-abrir[data-lider="${s}"]`)?.closest(".cal-isla");
         if (!li) return false;
         estado.vioEnCalientes = true;
         const dy = dyDe(li);
@@ -618,7 +544,8 @@ try {
         const z = Number(getComputedStyle(li).zIndex) || 0;
         if (z > estado.zMax) estado.zMax = z;
         const ant = lista.querySelector(".lista-plana");
-        const vecinos = [...lista.querySelectorAll(".calientes .cal-isla, .lista-plana .lp-fila")].filter((n) => n !== li);
+        const vecinos = [...lista.querySelectorAll(".calientes :is(.cal-isla, .lp-fila), .lista-plana .lp-fila")].filter((n) => n !== li);
+        for (const n of vecinos) estado.zVecinos = Math.max(estado.zVecinos, Number(getComputedStyle(n).zIndex) || 0);
         if (dyDe(ant) > 1 || vecinos.some((n) => dyDe(n) > 1)) estado.vecinoMovio = true;
         const siguen = [li, ant, ...vecinos].some((n) => n && n.getAnimations().length > 0);
         if (siguen) requestAnimationFrame(() => paso(true));
@@ -644,17 +571,17 @@ try {
     const r = await a.hasta(() => (window.__viaje?.listo ? window.__viaje : null), `fin de animación (${etiqueta})`);
     ok(!!r?.vioEnCalientes, `${etiqueta}: el chat pasó a «Calientes»`);
     ok(!!r && r.dyMax > 10 && r.cuadros >= 1, `${etiqueta}: a mitad de la animación tiene transform distinto de cero (${JSON.stringify(r)})`);
-    ok(!!r?.vecinoMovio && r.zMax >= 2, `${etiqueta}: viaja por encima (z=${r?.zMax}) y los vecinos se corren`);
+    ok(!!r?.vecinoMovio && r.zMax >= zMin && (zMin === 2 || r.zMax > r.zVecinos), `${etiqueta}: viaja por encima (z=${r?.zMax}, los vecinos ${r?.zVecinos}) y los vecinos se corren`);
     ok(r?.finalTransform === "none" && r?.finalZ === "", `${etiqueta}: al terminar queda en transform none y sin z-index (${JSON.stringify(r)})`);
   };
-  await probarViaje(VIAJE_ESC, "escritorio");
+  await probarViaje(VIAJE_ESC, "escritorio", 2);
   // Ancho de celular (412 px): el mismo viaje de «Anteriores» a «Calientes».
   await a.cdp("Emulation.setDeviceMetricsOverride", { width: 412, height: 844, deviceScaleFactor: 1, mobile: true });
   ok(await a.hasta(() => innerWidth === 412 && !document.querySelector(".app[data-acople]"), "modo celular 412 px"), "pasa a ancho de celular (412 px)");
   await a.en(() => document.querySelector(".migas .lado")?.click());
-  ok(await a.hasta((s) => !document.querySelector(".app[data-oculta]") && !!document.querySelector(`.lista-plana [data-lider="${s}"]`), "lista visible en 412 px", VIAJE_CEL), "en 412 px se ve la lista con el segundo chat en «Anteriores»");
+  ok(await a.hasta((s) => !document.querySelector(".app[data-oculta]") && !!document.querySelector(`.gl .lp-abrir[data-lider="${s}"]`), "lista visible en 412 px", VIAJE_CEL), "en 412 px se ve la lista con el segundo chat en «Anteriores»");
   await a.hasta(() => !document.querySelector(".barra-cuerpo")?.getAnimations().length, "barra quieta en 412 px");
-  await probarViaje(VIAJE_CEL, "celular 412 px");
+  await probarViaje(VIAJE_CEL, "celular 412 px", 1);
   await a.cdp("Emulation.clearDeviceMetricsOverride");
   writeFileSync(lideresJson, JSON.stringify({ version: 1, lideres: [] }));
 

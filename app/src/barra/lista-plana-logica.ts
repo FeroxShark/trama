@@ -63,8 +63,8 @@ export const totalPlanas = (e: readonly EntradaPlana[]): number => e.length;
 /** Un proyecto de «Por proyecto» con sus chats. */
 export type GrupoPlano = { proyecto: string; entradas: EntradaPlana[] };
 
-/** La clave con la que se recuerda el pliegue de un grupo, junto a la de los proyectos (`aperturas`); sin nada, abierto. */
-export const claveGrupo = (proyecto: string): string => `anteriores:${proyecto}`;
+/** La clave con la que se recuerda el pliegue de un grupo, junto a la de los proyectos (`aperturas`); sin nada, plegado. */
+export const claveGrupo = (proyecto: string): string => `chats:${proyecto}`;
 
 /**
  * Las entradas agrupadas por proyecto, respetando el orden en que vienen: con las de `entradasPlanas` (lo más reciente primero) quedan
