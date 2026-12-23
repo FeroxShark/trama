@@ -2264,41 +2264,6 @@ html[data-titulo-nativo] #root::after {
   font-weight: 500;
   white-space: nowrap;
 }
-/* Con la barra apretada queda sólo el reloj (el tooltip y el nombre accesible dicen el resto). */
-.barra-c:is([data-nivel="2"], [data-nivel="3"]) .pbtn-pend-t {
-  display: none;
-}
-/* Paso 2: el modo de permisos queda en su símbolo (el tooltip dice el nombre entero). El esfuerzo ya perdió la palabra en el paso 1. */
-.barra-c:is([data-nivel="2"], [data-nivel="3"]) .modo-t {
-  display: none;
-}
-.barra-c:is([data-nivel="2"], [data-nivel="3"]) .modo {
-  justify-content: center;
-  min-width: 2rem;
-  margin-right: 0;
-  padding: 0 var(--esp-1-5);
-}
-/* Paso 3: sin adornos y, si aun así no entra, el nombre del modelo cede con puntos suspensivos. Su flecha queda. */
-.barra-c[data-nivel="3"] :is(.pbtn .chip, .esf-chip .chev) {
-  display: none;
-}
-.barra-c[data-nivel="3"] .barra-selectores > .pick:has(> .pbtn) {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-.barra-c[data-nivel="3"] .pbtn {
-  max-width: 100%;
-  padding: 0 var(--esp-2);
-}
-.barra-c[data-nivel="3"] .pbtn-t {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* El de esfuerzo ya es sólo las barritas: el que cede es el del modelo. */
-.barra-c[data-nivel="3"] .barra-selectores > .pick:has(> .esf-chip) {
-  flex: none;
-}
 /* Contexto, Parar, programar, micrófono y enviar se alinean a la derecha. */
 .barra-der {
   display: flex;
@@ -2380,31 +2345,10 @@ html[data-titulo-nativo] #root::after {
 .nivel i[data-on] {
   background: var(--texto-3);
 }
-/* El esfuerzo (Esfuerzo.tsx): el chip lleva las barritas de la marca (`ui/MarcaModelo.tsx`) y el popover un deslizador con un punto
-   por nivel, Ultracode a la izquierda y Fast a la derecha. El nivel se dice siempre con texto (el chip, la cabecera y los nombres bajo el carril). */
-.esf-chip-ex {
-  flex: none;
-  color: var(--texto-4);
-}
-/* Con la barra apretada (desde el paso 1) el chip queda en las barritas: el tooltip y el nombre accesible dicen el nivel. */
-.barra-c:not([data-nivel="0"]) .esf-chip-n {
-  display: none;
-}
-.barra-c:not([data-nivel="0"]) .barra-selectores > .pick:has([data-sin-esfuerzo]) {
-  display: none;
-}
 /* Ultracode prendido: «máximo poder». Un campo de cuadraditos pixelados violeta, rosa y rojo que se corre y cambia de color
-   detrás del contenido (el chip y el panel). La palabra «Ultracode» sigue escrita: el efecto no es el único aviso. */
-.esf-chip[data-ultra] {
-  position: relative;
-}
-:is(.esf-chip, .menu.esf-pop)[data-ultra] {
-  isolation: isolate;
-  border-color: color-mix(in srgb, var(--rosa) 55%, transparent);
-}
-:is(.esf-chip, .menu.esf-pop)[data-ultra]::before {
+   detrás de la perilla del esfuerzo (MenuModelo.tsx). La palabra «Ultracode» sigue escrita: el efecto no es el único aviso. */
+.cm-lleno[data-ultra]::before {
   position: absolute;
-  z-index: -1;
   inset: 0;
   border-radius: inherit;
   background: linear-gradient(115deg, var(--paso-pensar), var(--rosa), var(--critico), var(--rosa), var(--paso-pensar)) 0 0 / 300% 300%;
@@ -2419,13 +2363,8 @@ html[data-titulo-nativo] #root::after {
 }
 /* `ultra-color` en 96 escalones (24 por segundo, cada uno de pocos píxeles de degradé): `linear` pedía un cuadro entero en cada vblank (#2440).
    Sin foco de la ventana, quieta (src/barra/latido.ts marca `data-sin-foco`): una animación infinita compone en cada vblank. */
-[data-sin-foco] :is(.esf-chip, .menu.esf-pop)[data-ultra]::before {
+[data-sin-foco] .cm-lleno[data-ultra]::before {
   animation-play-state: paused;
-}
-.esf-chip[data-ultra]::before {
-  opacity: 0.6;
-  -webkit-mask-size: 2rem 2rem;
-  mask-size: 2rem 2rem;
 }
 @keyframes ultra-color {
   to {
@@ -2439,72 +2378,9 @@ html[data-titulo-nativo] #root::after {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.esf-chip, .menu.esf-pop)[data-ultra]::before {
+  .cm-lleno[data-ultra]::before {
     animation: none;
   }
-}
-.menu.esf-pop {
-  width: 16.25rem;
-  min-width: 0;
-  max-height: none;
-  gap: 0;
-  padding: var(--esp-3-5) var(--esp-4) var(--esp-3);
-  overflow: visible;
-}
-.esf-pie {
-  display: flex;
-  align-items: center;
-  gap: var(--esp-2);
-  margin-top: var(--esp-3);
-}
-/* ⚡ Fast: un cuadrado con el ícono solo (el nombre va en la etiqueta y, prendido, en la cabecera). */
-.esf-tog.esf-tog-ico {
-  width: 2.5rem;
-  height: 2.5rem;
-  justify-content: center;
-  padding: 0;
-  border-radius: var(--r-md);
-}
-.esf-tog {
-  display: inline-flex;
-  height: 2rem;
-  align-items: center;
-  gap: var(--esp-1-5);
-  padding: 0 var(--esp-3);
-  border: 0;
-  border-radius: var(--r-cap);
-  background: var(--capa-card);
-  color: var(--apagado);
-  font: inherit;
-  font-size: var(--letra-4);
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background-color var(--t-snappy),
-    color var(--t-snappy);
-}
-.esf-tog:is(:hover, :focus-visible) {
-  background: var(--capa-track);
-  color: var(--texto);
-}
-.esf-tog:focus-visible {
-  outline: 0.125rem solid var(--acento);
-  outline-offset: 0.125rem;
-}
-.esf-tog[aria-busy] {
-  cursor: progress;
-  opacity: 0.7;
-}
-/* Prendido: tinte y borde del color de cada uno, el tilde (Ultracode) y la palabra en la cabecera: no sólo color. */
-.esf-tog[aria-pressed="true"][data-tipo="ultracode"] {
-  background: var(--probar-fondo);
-  box-shadow: inset 0 0 0 1px var(--probar-borde);
-  color: var(--probar);
-}
-.esf-tog[aria-pressed="true"][data-tipo="fast"] {
-  background: var(--decision-fondo);
-  box-shadow: inset 0 0 0 1px var(--decision-borde);
-  color: var(--decision-texto);
 }
 .esf-aviso {
   margin: var(--esp-3) 0 0;
@@ -2514,11 +2390,6 @@ html[data-titulo-nativo] #root::after {
   color: var(--decision-texto);
   font-size: var(--letra-3);
   line-height: 1.45;
-}
-@media (pointer: coarse) {
-  .esf-tog {
-    height: 2.5rem;
-  }
 }
 .fondo {
   position: fixed;

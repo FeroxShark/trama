@@ -25,8 +25,9 @@ const ALTO = 800;
 const ALTO_TECLADO = 460;
 /** El blanco del dedo: 2.75rem (44 px), con un px de gracia por el redondeo. */
 const DEDO = 43;
-// El selector de modelos vive en un portal a <body>, fuera de la caja que lo abre.
-const MENU_MODELO = ".menu[data-columnas]";
+// El menú del modelo: en el celular es una hoja adentro del chat; «Todos los modelos» es la lista que lleva adentro.
+const HOJA_MODELO = ".hoja-cel[data-abierta]:has(.cm-hoja) .hoja-c";
+const MENU_MODELO = `${HOJA_MODELO} .menu[data-columnas]`;
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 let fallas = 0;
@@ -373,7 +374,8 @@ const chicos = (dedo, selector = null) => {
 const filaCaja = () => {
   const fila = document.querySelector(".caja .barra-c");
   if (!fila) return { ok: false, que: "sin fila" };
-  const cs = [...fila.children].filter((e) => e.getClientRects().length && !e.classList.contains("esp"));
+  // Con más de un renglón escrito el texto va arriba, solo.
+  const cs = [...fila.children].flatMap((e) => (e.matches(".barra-der") ? [...e.children] : e.matches("textarea") && fila.hasAttribute("data-alta") ? [] : [e])).filter((e) => e.getClientRects().length);
   const r = cs.map((e) => e.getBoundingClientRect());
   const f = fila.getBoundingClientRect();
   const medio = (x) => x.top + x.height / 2;
@@ -381,11 +383,12 @@ const filaCaja = () => {
   const sinEncimar = r.every((x, i) => i === 0 || x.left >= r[i - 1].right - 0.5);
   const dentro = r.every((x) => x.left >= f.left - 0.5 && x.right <= f.right + 0.5) && f.right <= innerWidth;
   // Los selectores, con su texto entero (ceder ancho es sólo el último recurso).
-  const entero = [...fila.querySelectorAll(".pbtn")].every((b) => !b.getClientRects().length || b.scrollWidth <= b.clientWidth + 1);
+  const entero = [...fila.querySelectorAll(".cm-boton")].every((b) => !b.getClientRects().length || b.scrollWidth <= b.clientWidth + 1);
   const ultimo = cs.at(-1);
-  const enviar = !!ultimo?.classList.contains("prim") && f.right - r.at(-1).right < 2;
+  // Respondiendo y sin nada escrito, Parar ocupa el lugar de enviar.
+  const enviar = !!ultimo?.matches(".prim, .caja-parar[data-solo]") && f.right - r.at(-1).right < 2;
   const que = cs.map((e, i) => `${String(e.className).split(" ")[0] || e.tagName.toLowerCase()} ${Math.round(r[i].left)}-${Math.round(r[i].right)}@${Math.round(r[i].top)}`).join(", ");
-  return { ok: unaFila && sinEncimar && dentro && enviar && entero, entero, unaFila, sinEncimar, dentro, enviar, modo: fila.querySelector(".modo")?.textContent ?? "", que: `fila ${Math.round(f.left)}-${Math.round(f.right)}: ${que}` };
+  return { ok: unaFila && sinEncimar && dentro && enviar && entero, entero, unaFila, sinEncimar, dentro, enviar, modo: document.querySelector('.caja [data-aviso="permiso"] b')?.textContent ?? "", que: `fila ${Math.round(f.left)}-${Math.round(f.right)}: ${que}` };
 };
 
 try {
@@ -498,25 +501,46 @@ try {
         }
 
         // Los menús de la caja entran en la pantalla.
-        ok(await a.tocar(".caja .barra-selectores > .pick > .pbtn[aria-haspopup='listbox']"), `${ancho}: toque en el selector de modelo`);
-        const modeloAbierto = await a.hasta((sel) => {
-          const m = document.querySelector(sel);
-          return !!m?.querySelector("[role='option']") && m.getAnimations().length === 0;
-        }, "menú del modelo", MENU_MODELO);
-        ok(modeloAbierto, `${ancho}: abre el menú del modelo`);
-        if (modeloAbierto) {
+        const boton = await a.en(() => document.querySelector(".caja .cm-boton")?.getBoundingClientRect().width ?? 0);
+        ok(boton >= DEDO, `${ancho}: el botón del modelo también mide para el dedo de ancho (${Math.round(boton)} px)`);
+        ok(await a.tocar(".caja .cm-boton"), `${ancho}: toque en el selector de modelo`);
+        // Quieta: subió del todo (ya no lleva `transform`).
+        const quieta = (sel) => a.hasta((s) => {
+          const h = document.querySelector(s);
+          return !!h && !h.style.transform;
+        }, "hoja del modelo quieta", sel);
+        const medirMenu = async (que, foto) => {
           const r = await a.en((sel) => {
             const { left, right, top, bottom } = document.querySelector(sel).getBoundingClientRect();
             return { left, right, top, bottom, cabe: left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight };
-          }, MENU_MODELO);
+          }, HOJA_MODELO);
           d = await a.en(desbordes);
-          ok(r.cabe && d.length === 0, `${ancho}: el menú del modelo entra en la pantalla (${JSON.stringify(r)})${d.length ? `: ${d.join(" | ")}` : ""}`);
-          c = await a.en(chicos, DEDO, MENU_MODELO);
-          ok(c.length === 0, `${ancho}: en el menú del modelo todo mide para el dedo${c.length ? `: ${c.join(" | ")}` : ""}`);
-          await a.foto(`${ancho}-chat-modelo`);
+          ok(r.cabe && d.length === 0, `${ancho}: ${que} entra en la pantalla (${JSON.stringify(r)})${d.length ? `: ${d.join(" | ")}` : ""}`);
+          c = await a.en(chicos, DEDO, HOJA_MODELO);
+          ok(c.length === 0, `${ancho}: en ${que} todo mide para el dedo${c.length ? `: ${c.join(" | ")}` : ""}`);
+          await a.foto(`${ancho}-${foto}`);
+        };
+        const modeloAbierto = await quieta(HOJA_MODELO);
+        ok(modeloAbierto, `${ancho}: abre el menú del modelo`);
+        if (modeloAbierto) {
+          await medirMenu("el menú del modelo", "chat-modelo");
+          // Lo recién aparecido ignora toques un instante (`ESPERA_TOQUE_MS`).
+          await espera(500);
+          ok(await a.tocar(`${HOJA_MODELO} .cm-todos`), `${ancho}: toque en «Todos los modelos»`);
+          const todos = await a.hasta((sel) => !!document.querySelector(sel)?.querySelector("[role='option']"), "todos los modelos", MENU_MODELO);
+          ok(todos, `${ancho}: abre la lista de modelos`);
+          if (todos) await medirMenu("la lista de modelos", "chat-modelos-todos");
+          await espera(500);
           // Afuera del menú, arriba: el centro de la pantalla cae adentro si el menú es alto.
           await a.tocarEn(ancho / 2, 20);
-          ok(await a.hasta((sel) => !document.querySelector(sel), "menú cerrado", MENU_MODELO), `${ancho}: tocar afuera cierra el menú del modelo`);
+          ok(await a.hasta((sel) => !document.querySelector(sel), "menú cerrado", HOJA_MODELO), `${ancho}: tocar afuera cierra el menú del modelo`);
+          // Tocar el botón apenas se cerró es un toque de verdad: lo vuelve a abrir.
+          await a.tocar(".caja .cm-boton");
+          ok(await quieta(HOJA_MODELO), `${ancho}: y tocar el botón enseguida lo vuelve a abrir`);
+          await espera(500);
+          // El menú entero llega casi hasta arriba: se baja con su flecha.
+          await a.tocar(`${HOJA_MODELO} .hoja-ib`);
+          ok(await a.hasta(() => !document.querySelector(".hoja-cel"), "hoja afuera"), `${ancho}: la flecha de la hoja lo baja del todo`);
         }
 
         // Volver: la flecha de arriba a la izquierda.
@@ -1096,11 +1120,12 @@ try {
       ok(await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta") && !!document.querySelector(".caja textarea"), "caja"), "abre el líder nuevo, con su caja");
       // La fila de abajo de la caja con el modo de nombre más largo (bypass permissions on): antes el
       // enviar se caía solo a una segunda fila. Una fila, el enviar a la derecha, en los tres anchos.
-      for (let i = 0; i < 4 && !(await a.en(() => /bypass/.test(document.querySelector(".caja .modo")?.textContent ?? ""))); i++) await a.tocar(".caja .modo");
+      // Lo que no es habitual va escrito arriba, con su «Volver» de 44 px.
+      for (let i = 0; i < 4 && (await a.en(() => !!document.querySelector('.caja [data-aviso="permiso"]'))); i++) await a.tocar('.caja [data-aviso="permiso"] .cm-vinc');
       for (const ancho of ANCHOS) {
         await a.pantalla(ancho);
         const f = await a.en(filaCaja);
-        ok(f.ok && /bypass/.test(f.modo), `${ancho}: con bypass, la fila de la caja es una sola y el enviar queda a la derecha (${f.que})`);
+        ok(f.ok && f.modo === "", `${ancho}: en «Sin preguntar», la fila de la caja es una sola y el enviar queda a la derecha (${f.que})`);
         const c = await a.en(chicos, DEDO);
         ok(c.length === 0, `${ancho}: y todo lo de la caja mide para el dedo${c.length ? `: ${c.join(" | ")}` : ""}`);
         // El micrófono de dictar está en la fila (por http, el celular no puede grabar: apagado y con su motivo).
@@ -1135,8 +1160,8 @@ try {
       ok(await a.hasta((t) => document.querySelector(".conv .yo")?.textContent.includes(t), "globo", TEXTO), "el mensaje sale");
       // Mientras responde, Parar está a mano y mide para el dedo.
       const parar = await a.hasta(() => {
-        const b = [...document.querySelectorAll(".caja .btn2")].find((e) => e.getClientRects().length);
-        return b ? Math.round(b.getBoundingClientRect().height) : 0;
+        const b = [...document.querySelectorAll(".caja .caja-parar")].find((e) => e.getClientRects().length);
+        return b ? Math.round(Math.min(b.getBoundingClientRect().height, b.getBoundingClientRect().width)) : 0;
       }, "Parar");
       ok(parar >= DEDO, `mientras responde hay un Parar para el dedo (${parar} px)`);
       let f = await a.en(filaCaja);
@@ -1155,7 +1180,7 @@ try {
       ok(await a.hasta((t) => !document.querySelector("[data-fila-cola]") && [...document.querySelectorAll(".conv .yo")].some((e) => e.textContent.includes(t)), "sale de la cola", OTRO), "al terminar el turno, lo de la cola sale solo");
       await a.pantalla(360, ALTO_TECLADO);
       f = await a.en(filaCaja);
-      ok(f.ok && f.que.includes("btn2"), `360: respondiendo (con Parar), una sola fila y el enviar a la derecha (${f.que})`);
+      ok(f.ok && f.que.includes("caja-parar"), `360: respondiendo (con Parar), una sola fila y el enviar a la derecha (${f.que})`);
       await a.foto("360-respondiendo");
       ok(await a.hasta((t) => document.querySelector(".conv")?.textContent.includes(`eco: ${t}`), "eco de la cola", OTRO), "y el líder lo contesta");
       await a.pantalla(400);

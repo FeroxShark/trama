@@ -625,32 +625,43 @@ try {
   ok(await hasta(() => document.querySelector(".migas .ruta b")?.textContent.includes("Nuevo líder"), "Nuevo líder"), "Ctrl+N abre un líder nuevo");
   ok(await en(() => !document.querySelector(".nueva-zona") && !document.querySelector(".combo")), "no hay Nueva tarea de worker ni elegir proyecto");
   const zonaLider = ".caja-zona .barra-c";
-  ok(await hasta((z) => document.querySelectorAll(`${z} .pick > .pbtn`).length === 2, "selectores", zonaLider), "la caja del líder tiene modelo y esfuerzo");
+  ok(await hasta((z) => !!document.querySelector(`${z} .cm-boton .cm-n`) && !!document.querySelector(`${z} .cm-boton .cm-e`), "selectores", zonaLider), "la caja del líder dice modelo y esfuerzo");
+  /** Un modelo del catálogo: el botón de la caja, «Todos los modelos» y la opción. */
+  const elegirModelo = async (nombre) => {
+    await espera(250); // el botón ignora el rebote de los 200 ms siguientes a cerrarse
+    if (!(await clic(`${zonaLider} .cm-boton`)) || !(await hasta(() => !!document.querySelector(".cm-pop .cm-todos"), "menú"))) return false;
+    await clic(".cm-pop .cm-todos");
+    await hasta(() => !!document.querySelector('.cm-pop .cm-lista [role="option"]'), "catálogo");
+    return (await clic('.cm-pop .cm-lista [role="option"]', nombre)) && (await hasta((n) => !document.querySelector(".cm-pop") && document.querySelector(".cm-boton .cm-n").textContent.includes(n), "modelo", nombre));
+  };
   // Esfuerzo por modelo: Sonnet en medium, Opus vuelve a high, Sonnet vuelve a medium.
-  const effortBtn = (z) => document.querySelectorAll(`${z} .pick > .pbtn`)[1].textContent;
+  const effortBtn = (z) => document.querySelector(`${z} .cm-e`).textContent;
   ok((await en(effortBtn, zonaLider)) === "high", "Opus arranca en high (default de la tabla)");
-  ok(await elegir(zonaLider, 0, "Sonnet"), "se elige Sonnet");
-  // El esfuerzo tiene su propia cápsula: con un clic abre un menú corto con los niveles del modelo, el puesto con tilde.
-  await clic(`${zonaLider} [data-esf-chip] > .pbtn`);
-  ok(
-    await hasta(() => document.activeElement?.matches('.esf-pop [role="option"][aria-selected="true"][data-nivel-esf="high"]'), "menú con foco"),
-    "el esfuerzo abre el menú de niveles con el foco en high (el puesto)",
-  );
-  // El menú pone el nivel más alto arriba (Max): medium queda debajo de high.
-  await tecla("ArrowDown");
-  ok(await hasta(() => document.activeElement?.matches('.esf-pop [role="option"][data-nivel-esf="medium"]'), "foco en medium"), "la flecha recorre los niveles");
-  await tecla("Enter");
-  ok(await hasta((z) => !document.querySelector(".esf-pop") && document.querySelectorAll(`${z} .pick > .pbtn`)[1].textContent === "medium", "esfuerzo medium", zonaLider), "Enter elige medium (Sonnet) y cierra el menú");
-  await clic(`${zonaLider} [data-esf-chip] > .pbtn`);
-  ok(await hasta(() => !!document.querySelector(".esf-pop"), "menú abierto otra vez"), "se vuelve a abrir");
+  ok(await elegirModelo("Sonnet"), "se elige Sonnet");
+  // El menú abre con el foco en la perilla del esfuerzo, en el nivel puesto.
+  await espera(250);
+  await clic(`${zonaLider} .cm-boton`);
+  ok(await hasta(() => document.activeElement?.matches('.cm-pop [role="slider"][aria-valuetext="high"]'), "menú con foco"), "el menú abre con el foco en la perilla, en high (el puesto)");
+  ok(await en(() => [...document.querySelectorAll('.cm-pop [role="radio"][data-permiso]')].map((x) => x.dataset.permiso).sort().join() === "acceptEdits,bypassPermissions,default,plan"), "los cuatro permisos están a la vista en el primer nivel");
+  await tecla("ArrowLeft");
+  ok(await hasta((z) => document.querySelector('.cm-pop [role="slider"]')?.getAttribute("aria-valuetext") === "medium" && document.querySelector(`${z} .cm-e`).textContent === "medium", "esfuerzo medium", zonaLider), "la flecha baja a medium (Sonnet)");
+  await clic(".cm-pop .cm-todos");
+  ok(await hasta(() => !!document.querySelector(".cm-pop .cm-lista"), "catálogo"), "«Todos los modelos» abre el catálogo");
+  await clic(".cm-pop .cm-volver");
+  ok(await hasta(() => !document.querySelector(".cm-lista") && !!document.querySelector(".cm-perilla"), "vuelve"), "«Volver» lleva al menú");
+  await clic('.cm-pop [data-permiso="plan"]');
+  ok(await hasta(() => document.querySelector('.caja-zona [data-aviso="permiso"] b')?.textContent === "Modo plan", "plan"), "elegir Modo plan en el menú lo deja escrito arriba de la caja");
   await tecla("Escape");
-  ok(await hasta(() => !document.querySelector(".esf-pop"), "menú cerrado"), "Esc cierra el menú de esfuerzo");
-  ok(await elegir(zonaLider, 0, "Opus"), "se vuelve a Opus");
+  ok(await hasta(() => !document.querySelector(".cm-pop"), "menú cerrado"), "Esc cierra el menú");
+  ok(await hasta(() => document.activeElement?.matches(".cm-boton"), "foco"), "y el foco vuelve al botón del modelo");
+  await clic('.caja-zona [data-aviso="permiso"] .cm-vinc');
+  ok(await hasta(() => !document.querySelector('.caja-zona [data-aviso="permiso"]'), "volver"), "«Volver a Sin preguntar» lo saca");
+  ok(await elegirModelo("Opus"), "se vuelve a Opus");
   ok((await en(effortBtn, zonaLider)) === "high", "Opus vuelve con high");
-  ok(await elegir(zonaLider, 0, "Sonnet"), "otra vez Sonnet");
+  ok(await elegirModelo("Sonnet"), "otra vez Sonnet");
   ok((await en(effortBtn, zonaLider)) === "medium", "Sonnet recuerda medium");
-  ok(await elegir(zonaLider, 0, "Haiku"), "el selector ofrece Haiku (la app no prohíbe)");
-  ok(await elegir(zonaLider, 0, "Opus"), "Opus para lanzar");
+  ok(await elegirModelo("Haiku"), "el selector ofrece Haiku (la app no prohíbe)");
+  ok(await elegirModelo("Opus"), "Opus para lanzar");
   let prefs = null;
   for (let i = 0; i < 30 && prefs?.effort?.["claude-sonnet-5-6"] !== "medium"; i++) {
     try {
@@ -771,12 +782,12 @@ try {
   };
   // Libre: la caja no espera el envío y no hay Parar (mientras responde se puede escribir, no mandar).
   const libre = () =>
-    hasta(() => !!document.querySelector(".caja-zona textarea:not([readonly])") && !document.querySelector(".caja-zona .barra-c .btn2"), "libre");
-  const chip = () => en(() => document.querySelector(".caja-zona .modo")?.textContent ?? "");
-  ok((await chip()).endsWith("bypass permissions on"), `un líder nuevo arranca en bypass: ${await chip()}`);
+    hasta(() => !!document.querySelector(".caja-zona textarea:not([readonly])") && !document.querySelector(".caja-zona .caja-parar"), "libre");
+  const chip = () => en(() => document.querySelector('.caja-zona [data-aviso="permiso"] b')?.textContent ?? "");
+  ok((await chip()) === "", `un líder nuevo arranca en «Sin preguntar», sin aviso arriba: ${await chip()}`);
   // La carpeta arranca en "Auto" aunque la barra venga mirando un proyecto (carpeta-nueva.ts): atlas ya se miró más arriba.
   const carpetaCaja = () => en(() => document.querySelector(".caja-zona .caja-carpeta")?.textContent ?? "");
-  ok(/Auto/.test(await carpetaCaja()), `la carpeta de un líder nuevo arranca en Auto: ${await carpetaCaja()}`);
+  ok(/la carpeta que corresponda/.test(await carpetaCaja()), `la carpeta de un líder nuevo arranca en Auto: ${await carpetaCaja()}`);
   // Elegir una carpeta a mano manda: el selector la cambia a atlas (el retirado de más abajo del registry no se ofrece) y Auto ya no la pisa.
   await en(() => document.querySelector(".caja-zona .caja-carpeta .pick > .pbtn")?.click());
   await hasta(() => !!document.querySelector('[role="option"]'), "carpetas");
@@ -934,7 +945,7 @@ try {
 
   const avisoCupo = '.caja-zona .cq[data-cupo="sin"]';
   ok(await hasta((sel) => !!document.querySelector(sel), "tarjeta de cupo", avisoCupo), "el cupo agotado aparece arriba de la caja");
-  ok(await en(() => !!document.querySelector(".barra-selectores .pbtn[data-agotada] .pbtn-cupo")), "el modelo de la caja lleva la marca de cupo agotado");
+  ok(await en(() => !!document.querySelector(".cm-boton[data-agotada] .pbtn-cupo")), "el modelo de la caja lleva la marca de cupo agotado");
   const borradorCupo = "guardá este pedido hasta que pueda seguir";
   await escribir(".caja-zona textarea", borradorCupo);
   await tecla("Enter");
@@ -976,9 +987,10 @@ try {
   // --- La cola: mientras responde, Enter encola; sale sola, de a uno, al terminar el turno ----
   ok(await libre(), "libre para la cola");
   ok(await mandar("despacio, pensalo"), "Mandar algo lento");
-  ok(await hasta(() => !!document.querySelector(".caja-zona .barra-c .btn2"), "Parar"), "respondiendo: hay Parar");
-  ok(await en(() => !!document.querySelector('.caja-zona button[aria-label="Mandar"]')), "y también Mandar");
+  ok(await hasta(() => !!document.querySelector(".caja-zona .caja-parar"), "Parar"), "respondiendo: hay Parar");
+  ok(await en(() => !document.querySelector('.caja-zona button[aria-label="Mandar"]')), "sin nada escrito, Parar ocupa el lugar de Mandar");
   await escribir(".caja-zona textarea", "primero en cola");
+  ok(await hasta(() => !!document.querySelector('.caja-zona button[aria-label="Mandar"]:not(:disabled)') && !!document.querySelector(".caja-zona .caja-parar:not(:disabled)"), "Mandar y Parar"), "con texto, Mandar vuelve y Parar queda al lado");
   await tecla("Enter");
   ok(await mandar("segundo en cola"), "Mandar mientras responde");
   await escribir(".caja-zona textarea", "tercero en cola");
@@ -1022,10 +1034,10 @@ try {
   ok(await libre(), "libre para los modos");
   await en(() => document.querySelector(".caja-zona textarea").focus());
   await tecla("Tab", SHIFT);
-  ok(await hasta(() => document.querySelector(".caja-zona .modo")?.textContent.endsWith("default"), "default"), "Shift+Tab: bypass → default");
+  ok(await hasta(() => document.querySelector('.caja-zona [data-aviso="permiso"] b')?.textContent === "Preguntar todo", "default"), "Shift+Tab: bypass → default");
   ok(await guardadoEs("default"), `set_permission_mode llega al claude y vuelve por el stream (lideres.json: ${modoGuardado()})`);
   await tecla("Tab", SHIFT);
-  ok(await hasta(() => document.querySelector(".caja-zona .modo")?.textContent.endsWith("accept edits on"), "accept"), "Shift+Tab: default → accept edits");
+  ok(await hasta(() => document.querySelector('.caja-zona [data-aviso="permiso"] b')?.textContent === "Aceptar ediciones", "accept"), "Shift+Tab: default → accept edits");
   await escribir(".caja-zona textarea", "/");
   ok(await hasta(() => document.querySelectorAll(".menu-cmd .cmd").length > 8, "menú"), "'/' abre el menú de comandos");
   const filas = await en(() => [...document.querySelectorAll(".menu-cmd .cmd-n")].map((e) => e.textContent));
@@ -1068,7 +1080,7 @@ try {
   await tecla("ArrowDown");
   await tecla("ArrowUp");
   await tecla("Enter");
-  ok(await hasta(() => document.querySelector(".caja-zona .modo")?.textContent.endsWith("plan mode on"), "plan"), "/pla + Enter elige /plan");
+  ok(await hasta(() => document.querySelector('.caja-zona [data-aviso="permiso"] b')?.textContent === "Modo plan", "plan"), "/pla + Enter elige /plan");
   ok(await en(() => document.querySelector(".caja-zona textarea").value === ""), "y no se manda como texto");
   ok(await guardadoEs("plan"), "el líder queda en plan");
 
@@ -1080,13 +1092,24 @@ try {
   await tecla("Enter");
   const dijo = (t) => [...document.querySelectorAll(".conv .el")].some((e) => e.textContent.includes(t));
   ok(await hasta(dijo, "sigo planeando", "sigo planeando: agregá un test"), "Enter en la nota la manda: el líder sigue planeando");
-  ok((await chip()).endsWith("plan mode on"), "sigue en plan");
+  ok((await chip()) === "Modo plan", "sigue en plan");
   ok(await libre(), "libre después de seguir planeando");
   ok(await mandar("con el test"), "Mandar otra vez en plan");
   ok(await hasta(() => !!document.querySelector(".pide[data-plan]"), "plan 2"), "otro plan");
   ok(await clic(".pide button", "Aprobar"), "Aprobar");
   ok(await hasta(dijo, "aprobado", "plan aprobado: con el test"), "aprobado: sigue y lo hace");
-  ok(await hasta(() => document.querySelector(".caja-zona .modo")?.textContent.endsWith("bypass permissions on"), "bypass"), "aprobar vuelve a bypass");
+  ok(await hasta(() => !document.querySelector('.caja-zona [data-aviso="permiso"]'), "bypass"), "aprobar vuelve a bypass");
+  // Programar: sin texto, desde el menú del modelo; escribiendo, el reloj de la barra.
+  ok(await en(() => !document.querySelector(".caja-zona .pr-boton")), "sin nada escrito el reloj no está");
+  await clic(".caja-zona .cm-boton");
+  await hasta(() => !!document.querySelector(".cm-pop .cm-prog"), "menú");
+  await clic(".cm-pop .cm-prog");
+  ok(await hasta(() => !document.querySelector(".cm-pop") && !!document.querySelector(".pr-globo"), "programar"), "«Programar o posponer…» del menú abre el globo");
+  await tecla("Escape");
+  ok(await hasta(() => !document.querySelector(".pr-globo"), "globo cerrado"), "Esc lo cierra");
+  await escribir(".caja-zona textarea", "para después");
+  ok(await hasta(() => !!document.querySelector(".caja-zona .pr-boton"), "reloj"), "con texto aparece el reloj");
+  await escribir(".caja-zona textarea", "");
   ok(await guardadoEs("bypassPermissions"), "y el líder queda en bypass");
 
   ok(await libre(), "libre para /model");
@@ -1095,10 +1118,10 @@ try {
   ok(await guardadoEs("default"), "/default");
   await escribir(".caja-zona textarea", "/model sonnet");
   await tecla("Enter");
-  ok(await hasta(() => document.querySelector(".caja-zona .pick > .pbtn")?.textContent.includes("Sonnet"), "Sonnet"), "/model sonnet cambia el selector");
+  ok(await hasta(() => document.querySelector(".caja-zona .cm-boton .cm-n")?.textContent.includes("Sonnet"), "Sonnet"), "/model sonnet cambia el selector");
   await escribir(".caja-zona textarea", "/effort low");
   await tecla("Enter");
-  ok(await hasta(() => document.querySelectorAll(".caja-zona .pick > .pbtn")[1]?.textContent.includes("low"), "low"), "/effort low cambia el esfuerzo");
+  ok(await hasta(() => document.querySelector(".caja-zona .cm-boton .cm-e")?.textContent === "low", "low"), "/effort low cambia el esfuerzo");
   await escribir(".caja-zona textarea", "/model zzz-raro");
   await tecla("Enter");
   ok(await hasta(() => document.querySelector(".caja-error")?.textContent.includes("zzz-raro"), "error"), "/model con algo raro: error en línea");
@@ -1223,7 +1246,7 @@ try {
   const antesAuto = arranques().length;
   await tecla("N", CTRL | SHIFT);
   ok(await hasta(() => document.querySelector(".migas .ruta b")?.textContent.includes("Nuevo líder"), "chat nuevo"), "se abre otro líder nuevo");
-  ok(/Auto/.test(await en(() => document.querySelector(".caja-zona .caja-carpeta")?.textContent ?? "")), "vuelve a arrancar en Auto (lo elegido a mano no se arrastra)");
+  ok(/la carpeta que corresponda/.test(await en(() => document.querySelector(".caja-zona .caja-carpeta")?.textContent ?? "")), "vuelve a arrancar en Auto (lo elegido a mano no se arrastra)");
   ok(await mandar("revisá el build de brote"), "Mandar nombrando un proyecto");
   ok(await hasta(() => [...document.querySelectorAll(".conv .el")].some((e) => e.textContent.includes("eco: revisá el build de brote")), "eco auto"), "contesta");
   const delAuto = arranques().slice(antesAuto);
