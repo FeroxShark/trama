@@ -20,7 +20,7 @@ import { MarcaProyecto } from "./MarcaProyecto";
 import { tonoRiel } from "./logo-logica";
 import { cierre as cierreDe, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
 import "./lista-plana.css";
-import { adelanto } from "../hilo/usePasos";
+import { adelanto } from "../hilo/adelanto";
 
 type Props = {
   /** El historial y el orden, a la derecha del título (sólo si éste es el primero de la lista). */

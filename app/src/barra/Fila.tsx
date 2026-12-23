@@ -19,7 +19,7 @@ import { t as tr } from "../i18n";
 import { IcCelular } from "../ui/iconos";
 import { useIdioma } from "../i18n/react";
 import { useCompactando } from "../hilo/compactando";
-import { adelanto } from "../hilo/usePasos";
+import { adelanto } from "../hilo/adelanto";
 import { FraseFila, TiempoFila } from "../hilo/Hace";
 import { Hojas } from "../hilo/Posta";
 import { Tierno, useTiernos } from "../hilo/Tierno";

@@ -26,7 +26,7 @@ import { Reloj, tipoDe } from "./piezas";
 import { armarTips } from "./tooltip";
 import { latir } from "./latido";
 import "./calientes-islas.css";
-import { adelanto } from "../hilo/usePasos";
+import { adelanto } from "../hilo/adelanto";
 
 type Props = {
   /** El historial y el orden, a la derecha del título (sólo si éste es el primero de la lista). */
