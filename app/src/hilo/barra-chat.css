@@ -1,0 +1,35 @@
+/* La barra del chat en la computadora: la nativa, para arrastrar. Con el dedo no va (ahí se desliza el contenido).
+   Sólo se pinta con `::-webkit-scrollbar` si `scrollbar-width` y `scrollbar-color` quedan en `auto` (como la lista de la barra).
+   El ancho no cambia nunca (16 px de agarre, en px fijos) y su lugar se reserva de los dos lados: ni al aparecer ni al
+   acercarse se corre el texto, que queda centrado sobre la caja. Lo que engorda es el agarre, adentro de ese lugar. */
+@media not all and (pointer: coarse) {
+  div.conv-zona {
+    scrollbar-gutter: stable both-edges;
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  div.conv-zona::-webkit-scrollbar {
+    width: 16px;
+  }
+  div.conv-zona::-webkit-scrollbar-track {
+    margin-block: 4px;
+    background: transparent;
+  }
+  div.conv-zona::-webkit-scrollbar-thumb {
+    min-height: 40px;
+    border: solid transparent;
+    border-width: 0 5px;
+    border-radius: var(--r-cap);
+    background: var(--borde-5) padding-box;
+  }
+  /* Con el mouse cerca (`data-cerca`, src/hilo/rueda-chat.ts): más ancho y marcado. */
+  div.conv-zona[data-cerca]::-webkit-scrollbar-thumb {
+    border-width: 0 3px;
+    background-color: color-mix(in srgb, var(--texto-7) 60%, var(--borde-5));
+  }
+  div.conv-zona::-webkit-scrollbar-thumb:hover,
+  div.conv-zona::-webkit-scrollbar-thumb:active {
+    border-width: 0 3px;
+    background-color: var(--texto-7);
+  }
+}

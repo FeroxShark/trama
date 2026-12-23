@@ -17,6 +17,7 @@ import "./barra/riel-estilos.css";
 import "./barra/riel-lista.css";
 import "./barra/celular-lista.css";
 import "./hilo/celular-chat.css";
+import "./hilo/barra-chat.css";
 import "./paneles/celular-paneles.css";
 import "./movimiento-estilos.css";
 import "./fondo-celular.css";

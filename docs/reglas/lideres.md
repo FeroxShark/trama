@@ -165,3 +165,10 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Misión:** sin líder (chat nuevo, worker suelto) no asoma ni se arrastra. Se monta en un rato libre y queda dormida (`dormida`): lee una vez y no se vuelve a dibujar hasta que se la trae.
 - **Atrás:** hoja, Misión, chat, lista. Toda capa nueva usa `useAtrasHoja(abierta, cerrar, capa)` de `src/angosto.ts`, que no deja pasos de más.
 - Lo cubren `tests/deslizar.test.ts`, `tests/filos.test.ts` y, con el dedo simulado, `scripts/prueba-filos.mjs` (requiere build; con `FOTOS=<carpeta>` deja las fotos).
+
+## La rueda y la barra del chat (computadora)
+
+- **Rueda (`src/hilo/rueda-chat.ts`, lo puro en `rueda-logica.ts`):** sobre lo que flota bajo el chat (`.caja-zona` y sus márgenes) mueve la conversación, salvo que algo bajo el cursor todavía pueda desplazarse para ese lado. Ctrl+rueda y lo que ya la usó (`preventDefault`, el esfuerzo) no se tocan; los diálogos y menús tampoco.
+- **Barra (`barra-chat.css`):** la nativa, 16 px fijos con lugar reservado de los dos lados; no va con `pointer: coarse`. El clic en la pista salta ahí.
+- **Agarrada (`seg.agarrado`):** no se sigue el fondo y **no se pide lo anterior**: el navegador devuelve el agarre bajo el mouse tras cada página y el lugar saltaría. Se pide al soltarla.
+- Lo cubren `tests/rueda-chat.test.ts` y, en la app, `scripts/prueba-rueda-chat.mjs` (requiere build).

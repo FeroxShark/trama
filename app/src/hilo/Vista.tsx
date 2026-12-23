@@ -48,6 +48,7 @@ import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll
 import { useCompactando } from "./compactando";
 import { Compactando } from "./Posta";
 import { useSeguir } from "./useSeguir";
+import { useChatEscritorio } from "./rueda-chat";
 import { mensaje } from "../puente";
 import { usePasos } from "./usePasos";
 import { filasPlaza, VistaWorker, WorkerExtras } from "./Worker";
@@ -504,6 +505,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
   const pidiendo = useRef(false);
   // Pegado al fondo mientras llega contenido; si el usuario sube, se suelta (src/hilo/seguir.ts).
   const seg = useSeguir(zona);
+  useChatEscritorio(zona, seg, h.id);
 
   // Mientras trabaja, Parar.
   const vive = estado === "trabajando" || estado === "colgado";
@@ -556,7 +558,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
 
   const anterior = useCallback(() => {
     const z = zona.current;
-    if (!pag || pag.desde <= 0 || pidiendo.current || !z) return;
+    if (!pag || pag.desde <= 0 || pidiendo.current || !z || seg.agarrado) return;
     pidiendo.current = true;
     leer(pag.desde).then(
       (r) => {

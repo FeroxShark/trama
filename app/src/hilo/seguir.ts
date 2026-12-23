@@ -11,8 +11,9 @@ export type Zona = { scrollTop: number; readonly scrollHeight: number; readonly 
 /**
  * `top`: dónde quedó el scroll la última vez que se miró (lo que baje de ahí, lo subió el usuario).
  * `alto`: cuánto medía el contenido esa vez (para saber si estaba al final antes de que creciera).
+ * `agarrado`: el usuario tiene la barra de desplazamiento apretada (rueda-chat.ts): no se le mueve nada.
  */
-export type Seguidor = { pegado: boolean; top: number; alto: number };
+export type Seguidor = { pegado: boolean; top: number; alto: number; agarrado?: boolean };
 
 /** A menos de esto del final cuenta como "al final" (px: medio renglón). */
 export const UMBRAL = 8;
@@ -40,6 +41,10 @@ export function bajar(z: Zona, s: Seguidor) {
  * Escondida y suelto, queda como estaba (pegado, al volver a verse va al fondo).
  */
 export function seguir(z: Zona, s: Seguidor) {
+  if (s.agarrado) {
+    s.alto = z.scrollHeight;
+    return;
+  }
   if (!s.pegado) {
     if (escondida(z)) return;
     const volvio = z.scrollHeight > s.alto && s.alto - z.scrollTop - z.clientHeight < UMBRAL;
