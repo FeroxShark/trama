@@ -106,6 +106,13 @@
   display: flex;
   align-items: baseline;
   gap: var(--esp-2);
+  white-space: nowrap;
+}
+/* En un teléfono angosto no entra «sin conexión» al lado del título: queda el ícono del enchufe (la palabra está en la fila y al abrirla). */
+@media (max-width: 24rem) {
+  :is(.pc-t, .hoja-pil-t) .maq-e .maq-c {
+    display: none;
+  }
 }
 :is(.pc-t, .hoja-pil-t, .hoja-cab-t) .maq-e {
   align-self: center;
