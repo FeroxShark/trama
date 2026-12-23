@@ -8,7 +8,7 @@
 //   inactiva     esta copia no se actualiza sola (no está empaquetada, o el instalador es de relleno)
 //   buscando     preguntando a GitHub
 //   al-dia       no hay nada más nuevo
-//   descargando  hay una versión nueva; `progreso` 0–100
+//   descargando  hay una versión nueva; `progreso` 0–100 (queda en 100 hasta que la versión que corre está guardada)
 //   lista        descargada: «Reiniciar para actualizar» (`instalar()`); una más nueva que aparezca la reemplaza
 //   instalando   la persona tocó «Reiniciar para actualizar»: se guarda la versión que corre y se cierra para instalar (sin porcentaje:
 //                electron-updater no lo informa); si no se pudo cerrar, vuelve a `lista`
@@ -49,10 +49,13 @@ const esRed = (e) => /ENOTFOUND|ECONN|ETIMEDOUT|EAI_AGAIN|ERR_INTERNET|ERR_NAME|
 // `despues`) es el del tiempo: en los tests, uno falso.
 // `canal`: el del instalador nativo es «nativo» (nativo.yml en la release; electron-builder-nativo.yml), sin canal es el de siempre (latest.yml).
 // `rechazada`: la versión que Actualizar seguro desechó por no arrancar bien (arranque-seguro.js): no se baja ni se instala otra vez; una más nueva sí.
-function crearActualizador({ autoUpdater, onEstado, log = () => {}, canal = null, reloj = RELOJ_REAL, rechazada = () => null }) {
+// `antesDeLista`: lo que tiene que estar hecho antes de ofrecer el reinicio (guardar la versión que corre). Arranca con la descarga y no rechaza.
+function crearActualizador({ autoUpdater, onEstado, log = () => {}, canal = null, reloj = RELOJ_REAL, rechazada = () => null, antesDeLista = null }) {
   let fase = "";
   let version = null;
   let porcentaje = -1;
+  // ¿Hay un instalador entero bajado? Desde ahí electron-updater lo instala al salir, aunque todavía no se diga «lista».
+  let bajada = false;
   // La búsqueda de fondo (el ciclo, el foco, la suspensión, el reintento): no dice nada salvo una versión nueva.
   let enFondo = false;
   // ¿`error` ya dijo lo de esta búsqueda? (para no decirlo dos veces si también lo rechaza `checkForUpdates`).
@@ -95,6 +98,7 @@ function crearActualizador({ autoUpdater, onEstado, log = () => {}, canal = null
     version = i.version;
     porcentaje = 0;
     decir({ fase: "descargando", version, progreso: 0 });
+    void antesDeLista?.();
   });
   autoUpdater.on("download-progress", (p) => {
     const n = Math.max(0, Math.min(100, Math.floor(p?.percent ?? 0)));
@@ -103,8 +107,14 @@ function crearActualizador({ autoUpdater, onEstado, log = () => {}, canal = null
     decir({ fase: "descargando", version, progreso: n });
   });
   autoUpdater.on("update-downloaded", (i) => {
-    version = i.version;
-    decir({ fase: "lista", version });
+    const v = i.version;
+    version = v;
+    bajada = true;
+    const lista = () => {
+      if (version === v && fase !== "instalando") decir({ fase: "lista", version: v });
+    };
+    if (antesDeLista) void antesDeLista().then(lista, lista);
+    else lista();
   });
   // Un límite (403/429) no se muestra: se espera. De fondo, un error tampoco se muestra; si fue de red, se reintenta pronto.
   const fallo = (e) => {
@@ -165,7 +175,9 @@ function crearActualizador({ autoUpdater, onEstado, log = () => {}, canal = null
       };
       const cerrar = () => {
         try {
-          autoUpdater.quitAndInstall();
+          // Silencioso y que vuelva a abrir Trama: es el mismo /S con el que electron-updater ya instala al salir. Se puede porque el
+          // instalador es oneClick y por usuario (electron-builder-nativo.yml): no pregunta nada ni pide permiso de administrador.
+          autoUpdater.quitAndInstall(true, true);
         } catch (e) {
           volver(e);
         }
@@ -173,11 +185,12 @@ function crearActualizador({ autoUpdater, onEstado, log = () => {}, canal = null
       // Sin nada que esperar se cierra en el acto (sin saltar de turno).
       return antes ? Promise.resolve().then(antes).then(cerrar, volver) : cerrar();
     },
+    bajada: () => bajada,
     activo: true,
   };
 }
 
-function iniciarActualizador({ app, recursos, onEstado, log = () => {}, canal = null, rechazada = () => null }) {
+function iniciarActualizador({ app, recursos, onEstado, log = () => {}, canal = null, rechazada = () => null, antesDeLista = null }) {
   // Inactiva con el motivo (va al log y a Ajustes, así se sabe por qué una instalación no se actualiza).
   const nulo = (motivo) => {
     log(`actualizador inactivo: ${motivo}`);
@@ -185,6 +198,7 @@ function iniciarActualizador({ app, recursos, onEstado, log = () => {}, canal = 
       instalar() {},
       buscar: async () => onEstado({ fase: "inactiva", mensaje: motivo }),
       refrescar: async () => {},
+      bajada: () => false,
       activo: false,
     };
   };
@@ -196,7 +210,7 @@ function iniciarActualizador({ app, recursos, onEstado, log = () => {}, canal = 
   } catch (e) {
     return nulo(`electron-updater no está: ${corto(e)}`);
   }
-  return crearActualizador({ autoUpdater, onEstado, log, canal, rechazada });
+  return crearActualizador({ autoUpdater, onEstado, log, canal, rechazada, antesDeLista });
 }
 
 module.exports = { iniciarActualizador, crearActualizador, esDeRelleno };

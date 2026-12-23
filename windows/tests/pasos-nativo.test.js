@@ -4,7 +4,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { crearAsistenteNativo, PASOS_NATIVO } = require("../src/pasos-nativo");
+const { crearAsistenteNativo, PASOS_NATIVO, A_MEDIAS } = require("../src/pasos-nativo");
 const { rutasNativas, agregarAlPath } = require("../src/nativo");
 
 const EXE = "C:\\Users\\Ana\\AppData\\Local\\Programs\\Trama\\Trama.exe";
@@ -42,8 +42,13 @@ function banco(sobre = {}) {
     existe: (r) => archivos.has(r),
     leer: (r) => (archivos.has(r) ? archivos.get(r) : null),
     escribir: (r, t) => archivos.set(r, t),
-    instalarCarpeta: (de, a, marca) => {
+    medir: async (de) => ({ archivos: [], bytes: de.endsWith("\\node") ? 800 : 100 }),
+    instalarCarpeta: async (de, a, marca, o) => {
       b.copias.push([de, a]);
+      b.marcaAlCopiar = archivos.get(rutas.marca) ?? null;
+      await b.alCopiar?.(a);
+      o.alAvanzar(o.medida.bytes / 2);
+      o.alAvanzar(o.medida.bytes / 2);
       b.marcas.push(marca);
       archivos.set(a, "dir");
       if (a.endsWith("\\node")) archivos.set(rutas.node, "exe");
@@ -280,4 +285,72 @@ test("un nombre heredado de Object (toString, constructor) no es un proveedor de
     assert.throws(() => b.asistente.saltarLogin(mal), /desconocido/);
   }
   assert.deepEqual(b.lineas, []);
+});
+
+test("el avance es de bytes entre las tres carpetas, sube de 0 a 100 y no se repite", async () => {
+  const b = banco();
+  const ev = [];
+  await b.asistente.avanzar((e) => ev.push(e));
+  assert.deepEqual(ev.filter((e) => e.tipo === "progreso").map((e) => [e.paso, e.porcentaje]), [40, 80, 85, 90, 95, 100].map((n) => ["instalar", n]));
+});
+
+test("una actualización cortada por la mitad: ni la versión nueva ni la de antes toman la mezcla por buena, y el próximo arranque la termina", async () => {
+  const b = banco();
+  b.archivos.set(b.rutas.node, "exe");
+  b.archivos.set(b.rutas.motor, "js");
+  b.archivos.set(b.rutas.marca, "v1");
+  // El proceso muere copiando app: la copia no vuelve nunca.
+  let llego;
+  const enApp = new Promise((r) => (llego = r));
+  b.alCopiar = (a) => (a.endsWith("\\app") ? (llego(), new Promise(() => {})) : undefined);
+  void b.asistente.arrancarSoloMotor();
+  await enApp;
+  assert.equal(b.archivos.get(b.rutas.marca), A_MEDIAS);
+  // Justo al apartar un archivo en uso, el motor puede ni estar: igual se sabe que es una actualización sin terminar.
+  b.archivos.delete(b.rutas.motor);
+  const arranque = (version) => {
+    const c = banco({ payload: { dir: "C:\\Programs\\Trama\\resources\\payload-nativo", version } });
+    for (const r of [c.rutas.node, c.rutas.motor, c.rutas.marca]) c.archivos.delete(r);
+    for (const [k, v] of b.archivos) c.archivos.set(k, v);
+    return c;
+  };
+  for (const version of ["v2", "v1"]) {
+    const c = arranque(version);
+    assert.deepEqual(await c.asistente.comprobar("instalar"), { ok: false, actualizacion: true }, version);
+    assert.equal(await c.asistente.arrancarSoloMotor(), true);
+    assert.equal(c.copias.length, 3, "copia todo de nuevo");
+    assert.equal(c.archivos.get(c.rutas.marca), version);
+    assert.equal((await c.asistente.comprobar("instalar")).ok, true);
+    assert.deepEqual(c.sup, ["parar", "iniciar"]);
+  }
+});
+
+test("de cero no se marca nada a medias: una primera instalación cortada sigue siendo la primera", async () => {
+  const b = banco();
+  await b.asistente.avanzar();
+  assert.equal(b.marcaAlCopiar, null);
+});
+
+test("dos pedidos a la vez (segundo plano y la ventana que se abre) hacen una sola copia, y los dos ven el avance", async () => {
+  const b = banco();
+  b.archivos.set(b.rutas.node, "exe");
+  b.archivos.set(b.rutas.motor, "js");
+  b.archivos.set(b.rutas.marca, "v1");
+  let seguir;
+  let llego;
+  const enNode = new Promise((r) => (llego = r));
+  const freno = new Promise((r) => (seguir = r));
+  b.alCopiar = (a) => (a.endsWith("\\node") ? (llego(), freno) : undefined);
+  const fondo = b.asistente.arrancarSoloMotor();
+  await enNode;
+  const ev = [];
+  let inicio;
+  const empezo = new Promise((r) => (inicio = r));
+  const ventana = b.asistente.avanzar((e) => (ev.push(e), e.tipo === "inicia" && inicio()));
+  await empezo;
+  seguir();
+  await Promise.all([fondo, ventana]);
+  assert.equal(b.copias.length, 3);
+  assert.equal(b.cli.filter(([n]) => n === "instalar-nativo").length, 1);
+  assert.equal(ev.filter((e) => e.tipo === "progreso").at(-1).porcentaje, 100);
 });

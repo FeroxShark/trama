@@ -11,11 +11,12 @@ function falso({ alBuscar } = {}) {
   const au = new EventEmitter();
   au.busquedas = 0;
   au.instalado = 0;
+  au.conQue = null;
   au.checkForUpdates = async () => {
     au.busquedas++;
     if (alBuscar) await alBuscar(au);
   };
-  au.quitAndInstall = () => au.instalado++;
+  au.quitAndInstall = (...a) => (au.instalado++, (au.conQue = a));
   return au;
 }
 
@@ -246,4 +247,51 @@ test("Buscar a mano con un límite (429) no deja la fase en «buscando»: se pue
   assert.notEqual(eventos.at(-1), "buscando");
   await u.buscar();
   assert.equal(au.busquedas, 2);
+});
+
+test("Reiniciar para actualizar instala en silencio y vuelve a abrir Trama; el instalador es de un clic y por usuario (sin permiso de administrador)", async () => {
+  const au = falso({ alBuscar: (a) => a.emit("update-downloaded", { version: "0.2.0" }) });
+  const u = crearActualizador({ autoUpdater: au, onEstado: () => {}, reloj: reloj0() });
+  await u.buscar();
+  u.instalar();
+  assert.deepEqual(au.conQue, [true, true], "isSilent, isForceRunAfter");
+  // Lo que hace seguro el silencio. Si el instalador cambia, hay que volver a pensarlo.
+  const yml = fs.readFileSync(path.join(__dirname, "..", "electron-builder-nativo.yml"), "utf8");
+  assert.match(yml, /^ {2}oneClick: true$/m);
+  assert.match(yml, /^ {2}perMachine: false$/m);
+  assert.doesNotMatch(yml, /runAfterFinish: false|requestedExecutionLevel|packElevateHelper: true/);
+});
+
+test("el reinicio se ofrece con la versión que corre ya guardada: la copia arranca con la descarga y «lista» la espera", async () => {
+  const eventos = [];
+  let copias = 0;
+  let terminar;
+  const copia = new Promise((r) => (terminar = r));
+  const au = falso({ alBuscar: (a) => a.emit("update-available", { version: "0.2.0" }) });
+  const u = crearActualizador({ autoUpdater: au, onEstado: (e) => eventos.push(e), reloj: reloj0(), antesDeLista: () => (copias++, copia) });
+  await u.buscar();
+  assert.equal(copias, 1, "arranca con la descarga");
+  assert.equal(u.bajada(), false);
+  au.emit("download-progress", { percent: 100 });
+  au.emit("update-downloaded", { version: "0.2.0" });
+  await new Promise(setImmediate);
+  assert.equal(eventos.at(-1).fase, "descargando", "bajada pero sin copia: todavía no se ofrece");
+  assert.equal(u.bajada(), true, "al salir ahora electron-updater la instala: before-quit tiene que esperar la copia");
+  terminar();
+  await new Promise(setImmediate);
+  assert.deepEqual(eventos.at(-1), { fase: "lista", version: "0.2.0" });
+});
+
+test("una versión desechada no dispara la copia; si la copia falla, el reinicio se ofrece igual", async () => {
+  let copias = 0;
+  const au = falso({ alBuscar: (a) => a.emit("update-available", { version: "0.2.26" }) });
+  const u = crearActualizador({ autoUpdater: au, onEstado: () => {}, reloj: reloj0(), rechazada: () => "0.2.26", antesDeLista: async () => void copias++ });
+  await u.buscar();
+  assert.equal(copias, 0);
+  const eventos = [];
+  const bu = falso();
+  crearActualizador({ autoUpdater: bu, onEstado: (e) => eventos.push(e.fase), reloj: reloj0(), antesDeLista: () => Promise.reject(new Error("sin lugar")) });
+  bu.emit("update-downloaded", { version: "0.2.27" });
+  await new Promise(setImmediate);
+  assert.deepEqual(eventos, ["lista"]);
 });

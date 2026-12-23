@@ -4,8 +4,8 @@
 // esto es el disco y el reinicio. Sin Electron (lo de Electron entra por `d`): lo prueba tests/version-anterior.test.js.
 //
 // La copia es la carpeta de la instalación (la de Trama.exe: el .exe, resources\ con el motor nativo, etc.) en
-// %LOCALAPPDATA%\trama\anterior\Trama-<versión>. Se hace cuando el actualizador termina de bajar la nueva y antes de instalarla (la
-// instala electron-updater al salir o con «Reiniciar para actualizar»). Volver no se puede hacer desde adentro: el .exe que corre
+// %LOCALAPPDATA%\trama\anterior\Trama-<versión>. Se hace mientras se baja la nueva: «Reiniciar para actualizar» se ofrece recién con la
+// copia hecha (`antesDeLista` en actualizar.js), y sin copia hecha tampoco se instala al salir (before-quit la espera). Volver no se puede hacer desde adentro: el .exe que corre
 // tiene sus archivos abiertos. Un guion de cmd, suelto del proceso, espera a que Trama salga, pone la copia con robocopy /MIR y
 // abre Trama otra vez. Tus datos (%APPDATA%\Trama-nativo, el motor en %LOCALAPPDATA%\trama, tus cuentas) no están en esa carpeta y no se tocan.
 // Nada de bash ni WSL: cmd.exe, robocopy y powershell vienen con Windows.
@@ -169,6 +169,8 @@ function crearVersionAnterior(d) {
   // El arranque de este proceso (ms), si anotó uno: una salida a propósito sólo limpia el suyo.
   let miArranque = null;
   let salio = false;
+  let avisarLista;
+  const lista = new Promise((r) => (avisarLista = r));
 
   /** Anota que se vuelve, deja la restauración en marcha y sale. Nunca rechaza; una sola vez a la vez. */
   function volver(c, motivo) {
@@ -230,11 +232,18 @@ function crearVersionAnterior(d) {
     },
     /** La ventana cargó: la versión anda. */
     async alVentanaLista() {
-      if (!d.inst) return;
+      if (!d.inst) return avisarLista();
       reloj?.cancelar();
       d.almacen.cambiar(alVentanaLista);
+      avisarLista();
       if (d.copiarAlEstarLista) await guardarAntes();
     },
+    /**
+     * Se cumple cuando «ventana lista» ya quedó anotada. La copia del payload espera esto: la página del asistente la pide mientras carga,
+     * a veces antes de `did-finish-load`, y una copia cortada ahí contaba como un arranque que falló (dos, y se volvía a la versión
+     * anterior sin que la nueva tuviera nada malo). Por eso `instalando` no hace falta en Windows: copiando no hay arranque pendiente.
+     */
+    esperarLista: () => lista,
     /** Salió a propósito (Salir de la bandeja, una señal, `motivo`): un arranque sin terminar de este proceso no cuenta como cierre solo. Una sola vez. */
     alSalir(motivo = "salir") {
       if (!d.inst || salio) return;

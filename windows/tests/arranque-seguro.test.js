@@ -277,3 +277,58 @@ test("el guion de cmd con acentos en el perfil: la segunda línea es `chcp 65001
   assert.ok(g.indexOf("chcp 65001") < g.indexOf("robocopy"));
   assert.match(g, /José/);
 });
+
+test("cortar la copia del payload no cuenta como un arranque que falló: la copia espera a «ventana lista» y no se vuelve atrás", async () => {
+  const a = await escenario();
+  // Tres veces seguidas: arranca, la página pide copiar antes de que cargue la ventana, se carga, y muere copiando (nada se despide).
+  for (let i = 0; i < 3; i++) {
+    const v2 = a.armar("0.2.26");
+    assert.equal(await v2.alArrancar(), false, `arranque ${i + 1}: no vuelve`);
+    let copiando = false;
+    const copia = v2.esperarLista().then(() => (copiando = true));
+    await new Promise(setImmediate);
+    assert.equal(copiando, false, "sin ventana lista no se copia nada");
+    assert.notEqual(a.almacen.leer().arrancando, null);
+    void v2.alVentanaLista();
+    await copia;
+    assert.equal(a.almacen.leer().arrancando, null, "copiando ya no hay un arranque pendiente");
+  }
+  assert.equal(a.almacen.leer().fallas, 0);
+  assert.deepEqual(a.restauradas, []);
+  assert.equal(await a.armar("0.2.26").disponible(), "0.2.25", "y se puede volver a mano igual");
+  // Sin instalación (desarrollo, capturas) la espera también se cumple.
+  const nada = V.crearVersionAnterior({ almacen: a.almacen, version: "0.2.26", inst: null, base: a.casa, restaurar: () => {}, salir: () => {} });
+  void nada.alVentanaLista();
+  await nada.esperarLista();
+});
+
+test("main.js: copiar el payload espera a «ventana lista», también en segundo plano, y salir con una versión bajada espera la copia", () => {
+  const main = fs.readFileSync(path.join(__dirname, "..", "src", "main.js"), "utf8");
+  assert.match(main, /ipcMain\.handle\("asistente:avanzar", protegido\(\(\) => versionAnterior\.esperarLista\(\)\.then\(correrAsistente\)\)\)/);
+  const lista = main.indexOf("void versionAnterior.alVentanaLista();\n    void asistente.arrancarSoloMotor()");
+  assert.ok(lista > 0, "en segundo plano se anota antes de copiar");
+  assert.match(main, /antesDeLista: \(\) => versionAnterior\.guardarAntes\(\)/);
+  assert.match(main, /actualizador\.bajada\(\) \? versionAnterior\.guardarAntes\(\)/);
+});
+
+test("guardarCopia no usa operaciones síncronas: la ventana responde mientras se guarda", async () => {
+  const casa = nuevaCasa();
+  const inst = instalacionEn(casa, "0.2.30");
+  const sinSync = new Proxy(fs, { get: (o, n) => (typeof n === "string" && n.endsWith("Sync") ? () => assert.fail(`${n} bloquea la ventana`) : o[n]) });
+  const c = await V.guardarCopia(inst, "0.2.30", path.join(casa, "anterior"), 1, sinSync);
+  assert.ok(await V.copiaExiste(c, "Trama.exe"));
+});
+
+test("una copia de respaldo cortada por la mitad no queda como respaldo; la próxima vez se hace entera", async () => {
+  const casa = nuevaCasa();
+  const inst = instalacionEn(casa, "0.2.30");
+  const base = path.join(casa, "anterior");
+  let cortado;
+  const corte = new Promise((r) => (cortado = r));
+  void V.guardarCopia(inst, "0.2.30", base, 1, { ...fs, copyFile: (_o, d) => (fs.writeFileSync(d, "x"), cortado()) });
+  await corte;
+  assert.equal(fs.existsSync(path.join(base, "Trama-0.2.30")), false);
+  const c = await V.guardarCopia(inst, "0.2.30", base, 2);
+  assert.equal(fs.readFileSync(path.join(c.ruta, "Trama.exe"), "utf8"), "exe 0.2.30");
+  assert.deepEqual(fs.readdirSync(base), ["Trama-0.2.30"]);
+});

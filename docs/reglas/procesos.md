@@ -8,6 +8,11 @@ Salieron de `AGENTS.md` (sección «Cómo se trabaja» y «Mapa rápido»): van 
 - **Actualizar en Linux (2026-12-23):** la ventana se relanza sola apenas el motor nuevo contesta, así que `instalar-producto.sh` deja todo puesto **antes** de
   reiniciarlo: paquetes y Electron se arman aparte (`.deps-nuevo`, `preparar_electron`) y entran moviendo, nunca escribiendo encima del binario en uso (daba «Text file
   busy»). Las huellas no llevan la versión de Trama (`huella_deps`, y la versión de Electron): con el lock entero, cada versión reinstalaba todo. Lo cubre `tests/instalar-actualizacion.test.ts`.
+- **Actualizar en Windows (2026-12-23):** el primer arranque copia el payload a `%LOCALAPPDATA%\trama` (`windows/src/disco-instalacion.js`), en el proceso principal: ni una operación
+  síncrona ahí ni en `version-anterior.js` (congela la ventana). Mientras copia, la marca `app\.payload-version` dice `a-medias`, así una copia cortada la termina el próximo arranque, sea la
+  versión nueva o la de antes si se volvió atrás. La copia espera a «ventana lista» (`esperarLista`): la página la pide a veces antes de `did-finish-load`, y cortarla ahí contaba como un
+  arranque que falló. Por eso la carcasa no pasa `instalando`: copiando no hay arranque pendiente. El reinicio se ofrece con la versión que corre ya guardada (`antesDeLista`) y el
+  instalador corre silencioso (`quitAndInstall(true, true)`), que sólo vale mientras sea `oneClick` y por usuario. Lo cubren las pruebas de `windows/tests`.
 - **El cartel de reiniciar:** mientras Actualizar instala (o el motor se va por SIGTERM) el motor viejo ya ve el build nuevo, y no tiene que ofrecerlo (`instalandoTrama`, `callar` en
   `reinicio.ts`). El motor que arranca a mitad de la instalación la sigue hasta que termina (`seguirInstalador`). Lo que imprime el instalador (`paso   compilando`, `motor`, `ventana` y
   la línea `hecho  app: instalando dependencias y compilando`) lo lee la versión **anterior**: no se cambia sin dejar la marca vieja.

@@ -135,7 +135,8 @@ const disco = {
   escribir: (r, t) => (fs.mkdirSync(path.dirname(r), { recursive: true }), fs.writeFileSync(r, t)),
   unir: (...p) => path.join(...p),
   // Sólo se pisan los archivos del payload; lo ajeno y lo bloqueado no frenan nada: ver disco-instalacion.js.
-  instalarCarpeta: (de, a, marca) => discoInstalacion.instalarCarpeta(de, a, { marca, fs: fsCrudo() }),
+  medir: (de) => discoInstalacion.medir(de, fsCrudo()),
+  instalarCarpeta: (de, a, marca, o) => discoInstalacion.instalarCarpeta(de, a, { ...o, marca, fs: fsCrudo() }),
 };
 
 const asistente = crearAsistenteNativo({
@@ -235,7 +236,7 @@ const AVISO_JS = (version) => `(() => {
   d.append(t, b); document.body.append(d);
 })()`;
 
-const actualizador = { instalar() {}, buscar: async () => {}, refrescar: async () => {} };
+const actualizador = { instalar() {}, buscar: async () => {}, refrescar: async () => {}, bajada: () => false };
 
 // Los pedidos de la página (Ajustes) sólo valen si vienen del asistente o de la Trama de localhost.
 const deConfianza = (e) => {
@@ -439,7 +440,7 @@ ipcMain.handle("ventana:titulo", (e, t) => {
   if (acrilico) nativeTheme.themeSource = vidrio.modoPintado(t);
 });
 ipcMain.handle("asistente:pasos", () => asistente.PASOS);
-ipcMain.handle("asistente:avanzar", protegido(() => correrAsistente()));
+ipcMain.handle("asistente:avanzar", protegido(() => versionAnterior.esperarLista().then(correrAsistente)));
 ipcMain.handle("asistente:conectar", protegido((proveedor) => (guardiaFoco.consolaAbierta(), asistente.conectar(proveedor)).then(() => ({}), (e) => ({ error: e.message }))));
 ipcMain.handle("asistente:saltarLogin", protegido((proveedor) => void asistente.saltarLogin(proveedor)));
 ipcMain.handle("asistente:continuarLogin", protegido(() => asistente.continuarLogin().then(() => ({}), (e) => ({ error: e.message }))));
@@ -489,7 +490,7 @@ app.on("before-quit", (e) => {
   saliendo = true;
   e.preventDefault();
   // Si hay una versión nueva bajada, electron-updater la instala al salir: antes se guarda la que corre (si no se guardó ya).
-  const guardar = ultimaActualizacion?.fase === "lista" ? versionAnterior.guardarAntes() : Promise.resolve();
+  const guardar = actualizador.bajada() ? versionAnterior.guardarAntes() : Promise.resolve();
   Promise.all([supervisor.parar(), guardar]).finally(() => app.quit());
 });
 
@@ -513,9 +514,9 @@ app.whenReady().then(async () => {
   crearBandeja();
   // Con la sesión (clave Run): sin ventana, sólo el motor, y sólo si ya quedó instalado (si no, espera a que abran Trama).
   if (SEGUNDO_PLANO) {
-    void asistente.arrancarSoloMotor().catch((e) => log(`segundo plano: ${e.message}`));
-    // Sin ventana que esperar: la carcasa en la bandeja es lo que hay.
+    // Sin ventana que esperar: la carcasa en la bandeja es lo que hay. Se anota antes de copiar nada (ver esperarLista).
     void versionAnterior.alVentanaLista();
+    void asistente.arrancarSoloMotor().catch((e) => log(`segundo plano: ${e.message}`));
   } else arrancar();
   arranqueListo = true;
   if (ventanaPedida) mostrarVentana();
@@ -527,16 +528,17 @@ app.whenReady().then(async () => {
       ultimaActualizacion = e;
       enviar("actualizar:cambio", e);
       if (enMotor && ventana && e.fase === "lista") ventana.webContents.executeJavaScript(AVISO_JS(e.version)).catch(() => {});
-      // Bajada la nueva y antes de instalarla: la que corre queda guardada (Actualizar seguro).
-      if (e.fase === "lista") void versionAnterior.guardarAntes();
     },
+    // La que corre se guarda mientras se baja la nueva, y el reinicio se ofrece con la copia hecha (Actualizar seguro).
+    antesDeLista: () => versionAnterior.guardarAntes(),
     rechazada: () => versionAnterior.rechazada(),
     log,
   });
-  // «Instalando» se dice al tocar el botón, no recién al cerrar: guardar la versión que corre puede tardar.
+  // La copia ya está hecha: esto sólo la rehace si antes falló, y mientras tanto ya se dice «instalando».
   actualizador.instalar = () => u.instalar(() => versionAnterior.guardarAntes());
   actualizador.buscar = u.buscar;
   actualizador.refrescar = u.refrescar;
+  actualizador.bajada = u.bajada;
   // Al volver de la suspensión se pregunta de nuevo (el ciclo de 2 min y el reintento de la red cubren el resto).
   powerMonitor.on("resume", () => void actualizador.refrescar());
   setTimeout(() => u.buscar(), 4000);

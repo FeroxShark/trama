@@ -22,7 +22,7 @@ const TEXTOS_INSTALACION = {
 };
 const texto = (clave) => TEXTOS_INSTALACION[clave] || TEXTOS[clave];
 
-const ahora = { paso: "abriendo", pasos: [], hechos: new Set(), lineas: [], actualizando: false, conectado: null, sondeo: null, ocupado: false };
+const ahora = { paso: "abriendo", pasos: [], hechos: new Set(), lineas: [], actualizando: false, conectado: null, sondeo: null, ocupado: false, avance: null };
 const $ = (id) => document.getElementById(id);
 
 function h(tag, attrs, ...hijos) {
@@ -43,12 +43,24 @@ function pintarProgreso() {
   $("contador").textContent = i >= 0 ? `Paso ${i + 1} de ${ahora.pasos.length}` : "";
 }
 
-const barra = () => h("div", { class: "barra", role: "progressbar", "aria-label": "En curso" }, h("i"));
+// Con `avance` (0–100, mientras se copian los archivos) la barra mide y dice el porcentaje; sin él, sólo muestra que algo corre.
+function barra() {
+  if (ahora.avance === null) return [h("div", { class: "barra", role: "progressbar", "aria-label": "En curso" }, h("i"))];
+  const b = h("div", { class: "barra medida", role: "progressbar", "aria-label": "Copiando archivos", "aria-valuemin": 0, "aria-valuemax": 100 }, h("i"));
+  const t = h("p", { class: "nota avance" });
+  medirBarra(b, t);
+  return [b, t];
+}
+function medirBarra(b, t) {
+  b.setAttribute("aria-valuenow", ahora.avance);
+  b.firstChild.style.width = `${ahora.avance}%`;
+  t.textContent = `Copiando archivos: ${ahora.avance} %`;
+}
 const registro = () => h("ul", { class: "registro", "aria-label": "Detalle" }, ahora.lineas.slice(-6).map((l) => h("li", {}, l)));
 
 function pantallaTrabajo(clave) {
   const x = texto(clave);
-  return [h("h1", {}, x.t), h("p", {}, x.d), x.n ? h("p", { class: "nota ancho" }, x.n) : null, barra(), ahora.lineas.length ? registro() : null];
+  return [h("h1", {}, x.t), h("p", {}, x.d), x.n ? h("p", { class: "nota ancho" }, x.n) : null, ...barra(), ahora.lineas.length ? registro() : null];
 }
 
 function pantallaError(e) {
@@ -138,8 +150,16 @@ function mostrarPaso(id, actualizacion) {
 
 function alEvento(e) {
   if (e.tipo === "ok") ahora.hechos.add(e.paso);
-  else if (e.tipo === "inicia") {
+  else if (e.tipo === "progreso") {
+    // Al llegar a 100 queda registrar los hooks, que no tiene medida: la barra vuelve a correr.
+    ahora.avance = e.porcentaje < 100 ? e.porcentaje : null;
+    if (ahora.paso !== e.paso) return;
+    const b = document.querySelector(".barra.medida");
+    if (b && ahora.avance !== null) medirBarra(b, document.querySelector(".avance"));
+    else pintar(pantallaTrabajo(e.paso === "instalar" && ahora.actualizando ? "instalarAct" : e.paso));
+  } else if (e.tipo === "inicia") {
     ahora.lineas = [];
+    ahora.avance = null;
     mostrarPaso(e.paso, e.actualizacion);
   } else if (e.tipo === "linea") {
     ahora.lineas.push(e.texto);
@@ -243,7 +263,8 @@ function demo(nombre) {
     pintar(pantallaError({ paso: "instalar", mensaje: "No pude correr el instalador de Trama.", detalle: "EPERM: operation not permitted, copyfile 'node.exe'" }));
   } else {
     ahora.paso = "instalar";
-    ahora.lineas = ["Copiando node.exe…", "Copiando la app de Trama…", "Copiando los comandos (pa, trama-estado)…"];
+    ahora.lineas = ["Copiando node…", "Copiando app…"];
+    ahora.avance = 42;
     pintar(pantallaTrabajo("instalar"));
   }
   $("progreso").dataset.demo = nombre;

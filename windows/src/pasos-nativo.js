@@ -23,12 +23,16 @@ const PASOS_NATIVO = [
 
 // Lo que se copia del payload a la carpeta de Trama (archivo por archivo: lo ajeno que haya adentro no se toca).
 const CARPETAS_PAYLOAD = ["node", "app", "bin"];
+// Lo que dice la marca de lo instalado mientras se copia encima de una versión anterior: si se corta (o la carcasa vuelve a la versión de
+// antes), ninguna versión toma esa mezcla por la suya y el próximo arranque copia todo de nuevo.
+const A_MEDIAS = "a-medias";
 
 function crearAsistenteNativo(deps) {
   const {
     rutas, // rutasNativas() de nativo.js
     payload, // {dir, version}: el payload-nativo que trae el instalador
-    disco, // {existe(r), leer(r) → string|null, escribir(r, t), instalarCarpeta(de, a, marca) → {apartados, sinReemplazar}, unir(...partes)}
+    disco, // {existe(r), leer(r) → string|null, escribir(r, t), medir(de) → Promise<{archivos, bytes}>,
+    //  instalarCarpeta(de, a, marca, {medida, alAvanzar(bytes)}) → Promise<{apartados, sinReemplazar}>, unir(...partes)}
     correrCli, // (nombre, args) → {code, stdout, stderr}: node.exe <app>\dist-electron\cli\<nombre>.js
     pathUsuario, // {tiene(c), agregar(c)}
     arranque, // {leer() → string|null, registrar(cmd)}
@@ -74,29 +78,67 @@ function crearAsistenteNativo(deps) {
   }
 
   const instalado = () => (disco.leer(rutas.marca) || "").trim();
+  // Una copia a la vez: mientras corre se atienden otros pedidos (el arranque en segundo plano copia y la persona abre la ventana). El
+  // segundo que la pide espera la misma y ve el mismo avance.
+  let instalando = null;
+  const mirando = new Set();
   const pasoInstalar = {
     async comprobar() {
       const hay = disco.existe(rutas.node) && disco.existe(rutas.motor);
       const al_dia = !payload.version || instalado() === payload.version;
-      return { ok: hay && al_dia, actualizacion: hay && !al_dia };
+      return { ok: hay && al_dia, actualizacion: (hay || instalado() === A_MEDIAS) && !al_dia };
     },
-    async hacer(emit) {
+    hacer(emit) {
+      mirando.add(emit);
+      instalando ??= pasoInstalar.copiar((e) => mirando.forEach((f) => f(e))).finally(() => {
+        instalando = null;
+        mirando.clear();
+      });
+      return instalando;
+    },
+    async copiar(emit) {
       if (!payload.version || !disco.existe(payload.dir)) throw new ErrorPaso("instalar", "Este instalador no trae los archivos de Trama.", `falta ${payload.dir}`);
+      const noPude = (a, e) => new ErrorPaso("instalar", "No pude copiar los archivos de Trama.", `${a}: ${e.message}`);
+      // El total se sabe antes de empezar: el avance es de bytes copiados, entre las tres carpetas.
+      const medidas = new Map();
+      let total = 0;
+      for (const c of CARPETAS_PAYLOAD) {
+        const de = disco.unir(payload.dir, c);
+        if (!disco.existe(de)) throw new ErrorPaso("instalar", "Este instalador vino incompleto.", `falta ${de}`);
+        const m = await disco.medir(de).catch((e) => { throw noPude(de, e); });
+        medidas.set(c, m);
+        total += m.bytes;
+      }
+      let hechos = 0;
+      let porcentaje = -1;
+      const alAvanzar = (bytes) => {
+        hechos += bytes;
+        const n = total > 0 ? Math.min(100, Math.floor((hechos * 100) / total)) : 100;
+        if (n === porcentaje) return;
+        porcentaje = n;
+        emit({ tipo: "progreso", porcentaje: n });
+      };
       // Con el motor andando, node.exe y la app están en uso: se lo para antes de reemplazarlos (el paso motor lo relanza).
       await supervisor.parar();
       // Sólo se toca lo que trae el payload (ver disco-instalacion.js): en esa carpeta hay archivos de otros programas, abiertos o no.
       const marca = Date.now().toString(36);
       const sinReemplazar = [];
+      if (instalado()) {
+        try {
+          disco.escribir(rutas.marca, A_MEDIAS);
+        } catch (e) {
+          throw noPude(rutas.marca, e);
+        }
+      }
       for (const c of CARPETAS_PAYLOAD) {
         const de = disco.unir(payload.dir, c);
-        if (!disco.existe(de)) throw new ErrorPaso("instalar", "Este instalador vino incompleto.", `falta ${de}`);
         const a = disco.unir(rutas.raiz, c);
         emit({ tipo: "linea", texto: `Copiando ${c}…` });
         let r;
         try {
-          r = disco.instalarCarpeta(de, a, marca);
+          r = await disco.instalarCarpeta(de, a, marca, { medida: medidas.get(c), alAvanzar });
         } catch (e) {
-          throw new ErrorPaso("instalar", "No pude copiar los archivos de Trama.", `${a}: ${e.message}`);
+          throw noPude(a, e);
         }
         if (r.apartados.length) {
           log(`instalar: ${c}: aparté ${r.apartados.length} archivo(s) en uso`);
@@ -281,4 +323,4 @@ function crearAsistenteNativo(deps) {
   };
 }
 
-module.exports = { crearAsistenteNativo, PASOS_NATIVO, CARPETAS_PAYLOAD };
+module.exports = { crearAsistenteNativo, PASOS_NATIVO, CARPETAS_PAYLOAD, A_MEDIAS };
