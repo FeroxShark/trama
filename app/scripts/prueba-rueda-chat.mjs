@@ -260,6 +260,17 @@ const estado = () => {
   }
   return { top: Math.round(z.scrollTop), alto: z.scrollHeight, lejos: Math.round(z.scrollHeight - z.scrollTop - z.clientHeight), ancla };
 };
+/** El primer `estado` que cumple `cumple`, o el último visto al pasar el tope (ahí lo dice el `ok` que sigue). La ventana de la
+ * prueba está oculta y pinta cuando puede: lo que mueve la barra puede tardar segundos en aplicarse, así que no se espera por reloj. */
+async function cuando(a, cumple, tope = 10_000) {
+  const fin = Date.now() + tope;
+  let e = await a.en(estado);
+  while (!cumple(e) && Date.now() < fin) {
+    await espera(50);
+    e = await a.en(estado);
+  }
+  return e;
+}
 const texto = () => {
   const c = document.querySelector(".conv").getBoundingClientRect();
   return Math.round(c.left + c.width / 2 - (document.querySelector(".caja-zona").getBoundingClientRect().left + document.querySelector(".caja-zona").getBoundingClientRect().width / 2));
@@ -285,14 +296,13 @@ async function barraLarga() {
     // Agarrado y quieto, con texto entrando: no se mueve.
     const q0 = await a.en(estado);
     await espera(1500);
-    const q1 = await a.en(estado);
+    const q1 = await cuando(a, (e) => e.alto > q0.alto);
     ok(q1.alto > q0.alto && q1.top === q0.top, `agarrada y quieta, lo que llega no la mueve (alto ${q0.alto} → ${q1.alto}, top ${q0.top} → ${q1.top})`);
 
     // Arrastrar de a poco hasta arriba: carga lo anterior sin soltarse ni saltar.
     const mover = (y) => a.raton("mouseMoved", b.x, y, { button: "left", buttons: 1 });
     await mover(b.y - 120);
-    await espera(400);
-    const m1 = await a.en(estado);
+    const m1 = await cuando(a, (e) => e.top < q1.top - 200 && e.lejos > 200);
     ok(m1.top < q1.top - 200 && m1.lejos > 200, `arrastrar sube y suelta el fondo (faltan ${m1.lejos} px)`);
     await espera(1000);
     const m2 = await a.en(estado);
@@ -300,22 +310,18 @@ async function barraLarga() {
 
     // Hasta el tope: agarrada no pide lo anterior (cada página la devolvería arriba de todo); el lugar no salta.
     await mover(b.arriba - 20);
-    await espera(500);
-    const c1 = await a.en(estado);
+    const c1 = await cuando(a, (e) => e.top === 0);
     await espera(1200);
     const c2 = await a.en(estado);
     ok(c1.top === 0 && c2.top === 0 && c2.ancla?.texto === c1.ancla?.texto, `agarrada en el tope se queda quieta, sin saltos (top ${c1.top} → ${c2.top})`);
     // Sigue agarrada: moverla todavía desplaza, para abajo y para arriba.
     await mover(b.arriba + 200);
-    await espera(400);
-    const c3 = await a.en(estado);
+    const c3 = await cuando(a, (e) => e.top > 500);
     ok(c3.top > 500, `el agarre no se soltó (top ${c2.top} → ${c3.top})`);
     await mover(b.arriba - 20);
-    await espera(400);
-    const c4 = await a.en(estado);
+    const c4 = await cuando(a, (e) => e.top === 0);
     await a.raton("mouseReleased", b.x, b.arriba - 20, { button: "left", clickCount: 1 });
-    await espera(1500);
-    const s = await a.en(estado);
+    const s = await cuando(a, (e) => e.alto > c4.alto + 2000 && e.top > 300);
     ok(s.alto > c4.alto + 2000, `al soltarla arriba carga lo anterior, sin mover el mouse (alto ${c4.alto} → ${s.alto})`);
     ok(s.top > 300 && s.lejos > 200, `lo anterior queda arriba y sigue suelto del fondo aunque llegue texto (top ${s.top}, faltan ${s.lejos} px)`);
     await espera(1000);
@@ -325,8 +331,7 @@ async function barraLarga() {
     b = await a.en(barra);
     await a.raton("mousePressed", b.x, b.y, { button: "left", buttons: 1, clickCount: 1 });
     await mover(b.y - 60);
-    await espera(400);
-    const s3 = await a.en(estado);
+    const s3 = await cuando(a, (e) => e.top < s2.top);
     ok(s3.top < s2.top, `vuelta a agarrar, sigue subiendo (top ${s2.top} → ${s3.top}, alto ${s2.alto} → ${s3.alto}, agarre ${JSON.stringify(b)})`);
     await a.raton("mouseReleased", b.x, b.y - 60, { button: "left", clickCount: 1 });
     await a.en(() => globalThis.__pararTrabajo(document.querySelector("[data-lider][aria-current]").dataset.lider));
@@ -336,16 +341,17 @@ async function barraLarga() {
     b = await a.en(barra);
     const y = Math.round(b.arriba + (b.abajo - b.arriba) * 0.85);
     for (const type of ["mousePressed", "mouseReleased"]) await a.raton(type, b.x, y, { button: "left", clickCount: 1 });
-    await espera(600);
-    const k = await a.en(barra);
+    let k = await a.en(barra);
+    for (const fin = Date.now() + 10_000; Math.abs(k.y - y) > 25 && Date.now() < fin; k = await a.en(barra)) await espera(50);
     ok(Math.abs(k.y - y) <= 25, `clic en la pista salta ahí (clic en ${y}, agarre en ${k.y})`);
 
     // Abajo del todo con la barra: vuelve a seguir el fondo.
     await a.raton("mousePressed", k.x, k.y, { button: "left", buttons: 1, clickCount: 1 });
     await a.raton("mouseMoved", k.x, k.abajo + 60, { button: "left", buttons: 1 });
+    // Se suelta cuando el arrastre ya llegó: soltando en el mismo instante, la ventana oculta a veces descarta el movimiento.
+    await cuando(a, (e) => e.lejos < 8);
     await a.raton("mouseReleased", k.x, k.abajo + 60, { button: "left", clickCount: 1 });
-    await espera(800);
-    const f = await a.en(estado);
+    const f = await cuando(a, (e) => e.lejos < 8);
     ok(f.lejos < 8, `arrastrada hasta el final, queda abajo (faltan ${f.lejos} px)`);
     await a.en(() => {
       const x = document.createElement("div");
