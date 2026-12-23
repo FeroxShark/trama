@@ -100,7 +100,7 @@ async function app(captura, ancho, alto, extra = {}) {
     const r = await cdp("Page.captureScreenshot", { format: "png" });
     writeFileSync(path.join(fotos, `${nombre}.png`), Buffer.from(r.result.data, "base64"));
   };
-  return { cdp, en, hasta, cerrar, foto, tab, esc, interrogante, enter: () => tecla("Enter", "Enter", 13, { text: "\r" }) };
+  return { cdp, en, hasta, cerrar, foto, tecla, tab, esc, interrogante, enter: () => tecla("Enter", "Enter", 13, { text: "\r" }) };
 }
 
 // ---- Lo que corre dentro de la página ----
@@ -289,6 +289,42 @@ function revisar(que, vistas, minimo) {
     });
     ok(m && m.izq >= 0 && m.der <= m.ancho && m.ab <= m.alto && !m.sobra, `360: la lista cabe en la pantalla ${JSON.stringify(m)}`);
     await a.foto("atajos-360");
+  } finally {
+    a.cerrar();
+  }
+}
+
+// 4) En una pantalla más baja la lista no pasa del alto: scrollea adentro, con el título y el cierre a la vista.
+{
+  const a = await app("atajos", 360, 600);
+  try {
+    ok(await a.hasta(hayAtajos, 15), "360×600: la lista de atajos abre");
+    await espera(400);
+    const medir = () => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect();
+      const c = r(".at-caja");
+      const cuerpo = document.querySelector(".at-cuerpo");
+      const titulo = r("#at-titulo");
+      const cierre = r(".at-h button");
+      return {
+        arriba: c.top, abajo: c.bottom, alto: innerHeight, tope: scrollY, scrollea: cuerpo.scrollHeight > cuerpo.clientHeight, corrido: cuerpo.scrollTop,
+        cabecera: titulo.top >= 0 && cierre.top >= 0 && titulo.bottom <= innerHeight && cierre.bottom <= innerHeight,
+      };
+    };
+    const m = await a.en(medir);
+    ok(m && m.alto <= 600 && m.arriba >= 0 && m.abajo <= m.alto, `360×600: la lista no pasa el alto de la pantalla ${JSON.stringify(m)}`);
+    ok(m?.cabecera, "360×600: el título y el cierre están a la vista");
+    ok(m?.scrollea, "360×600: lo que no entra scrollea adentro");
+    // Sólo con teclas: Tab hasta la lista y AvPág la corre, con la cabecera quieta.
+    let enCuerpo = false;
+    for (let i = 0; i < 3 && !enCuerpo; i++) {
+      await a.tab();
+      enCuerpo = await a.en(() => !!document.activeElement?.matches(".at-cuerpo"));
+    }
+    await a.tecla("PageDown", "PageDown", 34);
+    ok(enCuerpo && (await a.hasta(() => document.querySelector(".at-cuerpo").scrollTop > 0, 3)), "360×600: con Tab y AvPág se llega al resto de la lista");
+    ok((await a.en(medir))?.cabecera, "360×600: corrida la lista, la cabecera sigue a la vista");
+    await a.foto("atajos-360x600");
   } finally {
     a.cerrar();
   }

@@ -40,9 +40,10 @@ function correr(nombre) {
     const casa = path.join(path.dirname(aislar), "casa");
     const real = homedir();
     const camino = (process.env.PATH ?? "").split(":").filter((d) => d && d !== real && !d.startsWith(`${real}/`)).join(":");
-    // El CLI `tablero` es una herramienta, no un dato: se busca antes de limpiar el PATH y se declara permitido (la prueba usa un tablero temporal).
-    const candidatos = [...(process.env.PATH ?? "").split(":"), path.join(real, ".local/bin")].map((d) => path.join(d, "tablero"));
-    const tablero = process.env.HILOS_TABLERO ?? [...candidatos, path.join(raiz, "..", "motor", "bin", "tablero")].find((f) => existsSync(f));
+    // El CLI `tablero` es el del checkout, nunca el instalado en el home de la persona: `reposo` y `chat-activo` sólo permiten
+    // `motor/` y con el instalado salían con 97. Se declara permitido (la prueba usa un tablero temporal); HILOS_TABLERO lo cambia.
+    const delCheckout = path.join(raiz, "..", "motor", "bin", "tablero");
+    const tablero = process.env.HILOS_TABLERO ?? (existsSync(delCheckout) ? delCheckout : undefined);
     const p = spawn(process.execPath, [path.join(import.meta.dirname, `prueba-${nombre}.mjs`)], {
       cwd: raiz,
       detached: true,

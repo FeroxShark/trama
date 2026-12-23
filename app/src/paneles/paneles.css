@@ -1638,6 +1638,16 @@
   color: var(--texto-3);
   font-size: var(--letra-5);
 }
+/* La lista de atajos es la única más alta que una pantalla chica. El `max-height: 100%` de `.at-caja` no la frena (la fila de la
+   grilla de `.at` crece con el contenido): el tope va contra el alto de la pantalla, y scrollea `.at-cuerpo`. */
+.at-caja.at-lista {
+  max-height: calc(100dvh - 2 * var(--esp-6));
+}
+.at-cuerpo:focus-visible {
+  border-radius: 0 0 var(--radio-4) var(--radio-4);
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
 .at-h {
   display: flex;
   flex: none;
