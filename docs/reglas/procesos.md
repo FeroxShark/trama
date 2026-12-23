@@ -245,3 +245,14 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 - **En pedazos:** Claude Code escribe por el nombre, así que puede nacer un `.jsonl` corto al lado del `.zst`. Se lee entero (`juntar`: `.zst`, `.apartado`, `.jsonl`, sin repetir mensajes; unir dos veces lo mismo no agrega nada) y al retomarla o en la próxima pasada queda en un archivo. El candado sale de la carpeta real (`realpath`): una cuenta agregada entra por un enlace al mismo `projects/`. `tests/comprimir-transcripts.test.ts` corta el proceso, y escribe en la conversación, en cada paso.
 - **No vencen:** nada borra un `.zst` solo. `pa --descomprimir [--todo|<id>]` los devuelve como estaban (a los de más de 20 días les pone la fecha de hoy: Claude Code borra al arrancar lo que no se tocó en 30).
 - **Los resultados repetidos no se deduplican:** zstd ya los junta; medido el 2026-12-22 sobre 77 transcripts, deduplicar encima bajaba sólo un 2 % más y obligaba a reescribir archivos de Claude Code.
+
+## Memoria
+
+- Las baterías enteras (`npm test`, `check:changed`, `prueba-*.mjs`, `--integrar --tests`) van de a una en la máquina
+  (`app/electron/turno.ts`; la integración pasa delante). Los archivos sueltos no esperan. Un worker que no consigue el turno en
+  180 s (`TRAMA_TURNO_ESPERA_S`) sale 75 sin correr nada: se vuelve a lanzar.
+- `pa` mide cada scope (`memoria.tsv` en su estado) y reserva según el tipo de corrida (`cli/pa/memoria.ts`, sólo en el TS; sin
+  scope, como en Windows, vale `PA_RAM_WORKER_MB`). La reserva (`PA_RAM_RESERVA_MB`, 6144) son 4 GB para escritorio y juegos más
+  2 GB de margen para la batería en turno: no la bajes sin medir.
+- Las consultas a `opencode` van con `--standalone` (`electron/opencode-consulta.ts`): sin él quedan servidores vivos. Las pruebas
+  ven uno falso (`app/scripts/falsos/`).

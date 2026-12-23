@@ -27,11 +27,6 @@ en Windows (su cliente puede abrir «Welcome to Ollama»): del servidor sólo se
 - **Chequeo rápido:** desde `app/`, `npm run check:changed` compara contra main (`HEAD~1` en main) y corre tsc, tests y
   paridad afectados (sale 124 si algo se cuelga; completa con `--paridad-completa`). Un test: `node scripts/test.mjs tests/x.test.ts`.
 
-- **Memoria:** las baterías enteras (`npm test`, `check:changed`, `prueba-*.mjs`, `--integrar --tests`) van de a una en la máquina
-  (`app/electron/turno.ts`; la integración pasa delante). Un worker que no consigue el turno en 180 s sale 75 sin correr nada: se
-  vuelve a lanzar. `pa` mide cada scope (`memoria.tsv`) y reserva según el tipo de corrida (`cli/pa/memoria.ts`, sólo en el TS).
-  Las consultas a `opencode` van con `--standalone` (`electron/opencode-consulta.ts`); las pruebas ven uno falso (`scripts/falsos/`).
-
 - **Motor congelado:** el `pa` de bash (`motor/bin/pa`) y el `reparto` de python (`motor/bin/reparto`) están congelados
   desde 2026-11-10: sin funciones nuevas; corre el TS (`app/electron/cli`). `test:paridad` vale para lo ya portado.
 - **Tests:** no esperan por reloj (`esperarHasta` de `app/tests/esperar.ts` o `mock.timers`); una ruta real de Windows
@@ -53,7 +48,7 @@ en Windows (su cliente puede abrir «Welcome to Ollama»): del servidor sólo se
 | `app/src/barra/` | `docs/reglas/barra.md` |
 | `app/src/hilo/`, `app/electron/cola.ts`, `app/electron/titulo-estable.ts`, `app/electron/actividad-lider.ts`, `app/electron/carpeta-auto.ts`, `app/electron/reemplazos.ts` | `docs/reglas/lideres.md` |
 | `app/tests/`, `app/scripts/test.mjs` | `docs/reglas/tests.md` |
-| `app/electron/cli/`, `motor/bin/`, `motor/hooks/` | `docs/reglas/procesos.md`, `docs/reglas/reparto.md`, `docs/reglas/internet-workers.md` |
+| `app/electron/cli/`, `motor/bin/`, `motor/hooks/`, `app/electron/turno.ts` | `docs/reglas/procesos.md`, `docs/reglas/reparto.md`, `docs/reglas/internet-workers.md` |
 | `app/src/paneles/LimpiarTablero.tsx`, `app/src/datos/tablero-*.ts`, `app/src/hilo/tablero-dejado.ts` | `docs/reglas/tablero.md` |
 | `app/electron/proyectos-borrar.ts`, `app/src/paneles/AjustesLimpieza.tsx` | `docs/reglas/proyectos.md` |
 | `app/electron/descubrir.ts`, `app/electron/plugins-claude.ts`, `app/electron/usos-historial.ts` | `docs/reglas/conectores.md` |
