@@ -65,12 +65,12 @@ function pc(o: { dir?: string; tag?: string; instalada?: string } = {}) {
     if (linea.includes("rev-parse")) return x.traido ? { code: 0, stdout: `${x.commit}\n`, salida: "" } : { code: 1, stdout: "", salida: "" };
     const nombre = linea.includes("--preparar ") ? "compilar" : linea.includes("--preparada ") ? "aplicar" : linea.includes("instalar-producto.sh") ? "instalar" : p.cmd === "tar" ? "tar" : p.args.includes("checkout") ? `checkout ${p.args.at(-1)}` : (p.args[0] ?? p.cmd);
     x.hechas.push(nombre);
-    if (nombre === "fetch" && p.args.includes("--force")) {
-      x.hechas[x.hechas.length - 1] = "traer la etiqueta";
-      if (x.red && x.movida) x.commit = x.movida;
-      return x.red ? { code: 0, salida: "" } : { code: 128, salida: "fatal: sin red\n" };
+    if (nombre === "fetch") {
+      if (!x.red) return { code: 128, salida: "fatal: sin red\n" };
+      x.traido = true;
+      if (x.movida) x.commit = x.movida;
+      return { code: 0, salida: "" };
     }
-    if (nombre === "fetch") return x.red ? ((x.traido = true), { code: 0, salida: "" }) : { code: 128, salida: "fatal: sin red\n" };
     if (nombre === "aplicar" || nombre === "instalar") {
       p.alPid?.(900);
       await x.alAplicar();
@@ -145,15 +145,15 @@ test("al ver una versión nueva la prepara sola, una vez; al tocar Actualizar s�
   x.hechas.length = vistos.length = 0;
   assert.deepEqual(await x.act.pedir("ya"), { ok: true, version: "0.2.0" });
   await esperarHasta(async () => (await x.act.estadoActual()).fase === "hecho");
-  assert.deepEqual(x.hechas, ["traer la etiqueta", "checkout refs/tags/v0.2.0", "aplicar"], "no baja ni compila nada");
+  assert.deepEqual(x.hechas, ["fetch", "checkout refs/tags/v0.2.0", "aplicar"], "no baja ni compila nada");
   assert.equal(vistos[0], "instalando:motor");
   assert.ok(!vistos.some((v) => /bajando|compilando/.test(v)), vistos.join());
 });
 
 test("la etiqueta se vuelve a mirar antes de aplicar: si la movieron a otro commit lo preparado no se usa; sin red, sí", async () => {
   for (const [red, movida, espera] of [
-    [true, "c".repeat(40), ["traer la etiqueta", "fetch", "checkout refs/tags/v0.2.0", "instalar"]],
-    [false, "c".repeat(40), ["traer la etiqueta", "checkout refs/tags/v0.2.0", "aplicar"]],
+    [true, "c".repeat(40), ["fetch", "fetch", "checkout refs/tags/v0.2.0", "instalar"]],
+    [false, "c".repeat(40), ["fetch", "checkout refs/tags/v0.2.0", "aplicar"]],
   ] as const) {
     const x = pc();
     await x.act.leerAviso();
@@ -167,7 +167,7 @@ test("la etiqueta se vuelve a mirar antes de aplicar: si la movieron a otro comm
   }
 });
 
-test("pasoTraerTag, con git de verdad: trae la etiqueta movida, que `git fetch --tags` rechaza, y no toca las demás", async () => {
+test("traer la etiqueta, con git de verdad y por los tres caminos: trae la etiqueta movida, que `git fetch --tags` rechaza, y no toca las demás", async () => {
   const dir = mkdtempSync(path.join(tmp, "git-"));
   const [origen, copia] = [path.join(dir, "origen"), path.join(dir, "copia")];
   const git = (cwd: string, ...a: string[]) =>
@@ -180,10 +180,26 @@ test("pasoTraerTag, con git de verdad: trae la etiqueta movida, que `git fetch -
   const antes = git(copia, "rev-parse", "v0.2.0");
   git(origen, "commit", "-q", "--allow-empty", "-m", "dos");
   for (const t of ["v0.2.0", "v0.1.0"]) git(origen, "tag", "-f", t);
-  const p = m.pasoTraerTag("v0.2.0", copia);
-  git(p.cwd, ...p.args);
-  assert.equal(git(copia, "rev-parse", "v0.2.0"), git(origen, "rev-parse", "HEAD"));
-  assert.equal(git(copia, "rev-parse", "v0.1.0"), antes);
+  // El camino con algo preparado y el de siempre (sin nada preparado, donde un error corta Actualizar).
+  for (const p of [m.pasoTraerTag("v0.2.0", copia), m.pasosActualizar("v0.2.0", copia)[0]]) {
+    git(copia, "tag", "-f", "v0.2.0", antes);
+    git(p.cwd, ...p.args);
+    assert.equal(git(copia, "rev-parse", "v0.2.0"), git(origen, "rev-parse", "HEAD"));
+    assert.equal(git(copia, "rev-parse", "v0.1.0"), antes);
+  }
+  // Y al preparar una versión que acá todavía no está, con otra etiqueta movida.
+  git(copia, "tag", "-d", "v0.2.0");
+  const correr = async (p: { cmd: string; args: string[]; cwd: string }): Promise<Corrida> => {
+    if (p.cmd !== "git" || p.args[0] === "archive") return { code: 1, salida: "" };
+    try {
+      return { code: 0, stdout: `${git(p.cwd, ...p.args)}\n`, salida: "" };
+    } catch {
+      return { code: 1, stdout: "", salida: "" };
+    }
+  };
+  const prep = crearPreparador({ datos: path.join(dir, "datos"), archivo: path.join(dir, "p.json"), registro: path.join(dir, "p.log"), correr, tagValido: m.tagValido, vivo: () => false, juego: async () => "no", prefijo: async () => [] });
+  await prep.preparar("v0.2.0", copia);
+  assert.equal(prep.fallo("v0.2.0"), true, "pasó de la etiqueta y llegó a sacar la fuente");
   assert.throws(() => m.pasoTraerTag("v0.2.0:refs/heads/main", copia), /tag inválido/);
 });
 
@@ -202,6 +218,39 @@ test("un enlace a otra carpeta no se borra ni se vacía, aunque del otro lado es
   await x.prep.limpiar();
   assert.deepEqual(readdirSync(ajena).sort(), [MARCA, "mio.txt"].sort());
   assert.deepEqual(readdirSync(base).sort(), ["v0.1.9", "v0.2.0"]);
+});
+
+test("Actualizar que no pudo empezar porque había otro instalador: lo preparado queda, y el próximo intento lo aplica sin compilar", async () => {
+  const x = pc();
+  await x.act.leerAviso();
+  await esperarHasta(() => x.prep.estado()?.fase === "lista");
+  x.hechas.length = 0;
+  x.aplica = { code: 75, salida: "ok     espero a que termine otra (hasta 600 s)\nAVISO  app: no toqué nada, sigue andando otra\n" };
+  await x.act.pedir("ya");
+  await esperarHasta(async () => (await x.act.estadoActual()).fase === "error");
+  assert.deepEqual(x.hechas, ["fetch", "checkout refs/tags/v0.2.0", "aplicar", `checkout ${RAMA}`]);
+  assert.equal(x.prep.fallo("v0.2.0"), false);
+  assert.equal(await x.prep.lista("v0.2.0", x.checkout), path.join(x.datos, "preparada", "v0.2.0"));
+  x.aplica = { code: 0, salida: "listo.\n" };
+  x.hechas.length = 0;
+  await x.act.pedir("ya");
+  await esperarHasta(async () => (await x.act.estadoActual()).fase === "hecho");
+  assert.deepEqual(x.hechas, ["fetch", "checkout refs/tags/v0.2.0", "aplicar"]);
+});
+
+test("preparar que no consiguió el candado no es una falla de la versión ni gasta un intento: se reintenta hasta que anda", async () => {
+  const x = pc();
+  x.compila = 75;
+  for (let i = 0; i < INTENTOS + 2; i++) {
+    await x.otroMotor().prep.preparar("v0.2.0", x.checkout);
+    assert.equal(x.otroMotor().prep.fallo("v0.2.0"), false, `vuelta ${i}`);
+    assert.deepEqual(readdirSync(path.join(x.datos, "preparada")), []);
+  }
+  assert.equal(cuenta(x.hechas, "compilar"), INTENTOS + 2);
+  x.compila = 0;
+  const { prep } = x.otroMotor();
+  await prep.preparar("v0.2.0", x.checkout);
+  assert.equal(prep.estado()?.fase, "lista");
 });
 
 test("con un juego (o sin saber si hay) no arranca; cuando termina, sí", async () => {
@@ -361,7 +410,7 @@ test("si aplicar falla, el checkout vuelve a donde estaba, lo preparado se desca
   x.aplica = { code: 0, salida: "AVISO  app: no pude cambiar la versión instalada\nlisto.\n" };
   await x.act.pedir("ya");
   await esperarHasta(async () => (await x.act.estadoActual()).fase === "error");
-  assert.deepEqual(x.hechas, ["traer la etiqueta", "checkout refs/tags/v0.2.0", "aplicar", `checkout ${RAMA}`]);
+  assert.deepEqual(x.hechas, ["fetch", "checkout refs/tags/v0.2.0", "aplicar", `checkout ${RAMA}`]);
   x.aplica = { code: 0, salida: "listo.\n" };
   x.hechas.length = 0;
   assert.equal((await x.act.pedir("ya")).ok, true);
@@ -400,7 +449,7 @@ test("una espera que dejó el motor anterior prepara lo que falte y aplica al qu
   const b = x.otroMotor().act;
   await b.retomar();
   await esperarHasta(async () => (await b.estadoActual()).fase === "hecho");
-  assert.deepEqual(x.hechas, [...PREPARAR, "traer la etiqueta", "checkout refs/tags/v0.2.0", "aplicar"]);
+  assert.deepEqual(x.hechas, [...PREPARAR, "fetch", "checkout refs/tags/v0.2.0", "aplicar"]);
 });
 
 test("ya instalada: lo preparado no se muestra y se limpia", async () => {

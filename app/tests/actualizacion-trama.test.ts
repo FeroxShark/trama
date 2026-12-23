@@ -87,13 +87,13 @@ test("urlNotas sólo arma el link de un tag y un repo válidos", () => {
 
 // --- el argv de Actualizar ---
 
-test("pasosActualizar: fetch --tags, checkout --detach refs/tags/<tag> y el instalador, todo por argv", () => {
+test("pasosActualizar: traer esa etiqueta, checkout --detach refs/tags/<tag> y el instalador, todo por argv", () => {
   const dir = "/home/u/trama";
   const p = m.pasosActualizar("v0.3.1", dir);
   assert.deepEqual(
     p.map((x) => [x.cmd, ...x.args]),
     [
-      ["git", "fetch", "--tags"],
+      ["git", "fetch", "--force", "--no-tags", "origin", "refs/tags/v0.3.1:refs/tags/v0.3.1"],
       ["git", "-c", "advice.detachedHead=false", "checkout", "--detach", "refs/tags/v0.3.1"],
       ["bash", path.join(dir, "motor", "scripts", "instalar-producto.sh"), "--fuente", dir],
     ],
@@ -418,7 +418,7 @@ test("Actualizar corre fetch, checkout del tag y el instalador, en ese orden y e
     x.llamadas.map((l) => [l.cmd, ...l.args]),
     [
       ["git", "status", "--porcelain", "--untracked-files=no"],
-      ["git", "fetch", "--tags"],
+      ["git", "fetch", "--force", "--no-tags", "origin", "refs/tags/v0.1.4:refs/tags/v0.1.4"],
       ["git", "-c", "advice.detachedHead=false", "checkout", "--detach", "refs/tags/v0.1.4"],
       ["bash", path.join(x.co!, "motor", "scripts", "instalar-producto.sh"), "--fuente", x.co!],
     ],

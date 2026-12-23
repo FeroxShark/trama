@@ -1,9 +1,9 @@
 // Preparar la versión nueva de Trama de fondo, antes de que alguien toque Actualizar (Linux, instalación en carpeta). Deja en
 // `~/.local/share/trama/preparada/vX.Y.Z` la app de ese tag ya compilada, con sus paquetes; después Actualizar sólo la cambia por la instalada
-// y reinicia (actualizacion-trama.ts, `pasosAplicar`). No toca lo instalado, ni el checkout (sólo le trae los tags), ni reinicia nada.
+// y reinicia (actualizacion-trama.ts, `pasosAplicar`). No toca lo instalado, ni el checkout (sólo le trae el tag), ni reinicia nada.
 //
 // Los pasos, por argv y sin shell:
-//   git fetch --tags (si el tag no está)  ·  git rev-parse  ·  git archive <commit>  ·  tar  ·  bash <esa fuente>/instalar-producto.sh --preparar
+//   git fetch <tag> (si no está)  ·  git rev-parse  ·  git archive <commit>  ·  tar  ·  bash <esa fuente>/instalar-producto.sh --preparar
 // - Una vez por versión: si la compilación falla no se insiste (Actualizar va por el camino de siempre y muestra el motivo). Sin red no
 //   cuenta, y un corte (la PC se apagó) se retoma hasta `INTENTOS` veces.
 // - Con prioridad baja: en `trama-workers.slice` (el que `trama-tope-juego` limita si se abre un juego en el medio), nice 10 y disco en
@@ -23,6 +23,13 @@ import { matarArbol } from "./procesos.js";
 export const MARCA = ".trama-preparada";
 /** Cuántas veces se vuelve a empezar una preparación que se cortó. */
 export const INTENTOS = 3;
+/** Con lo que sale instalar-producto.sh si otro instalador no terminó a tiempo: no tocó nada y no dice nada de esa versión, se reintenta. */
+export const SALIDA_OCUPADO = 75;
+/**
+ * El `git` que trae sólo esa etiqueta (ya validada), pisando la de acá si en GitHub la movieron. `git fetch --tags` sale 1 si cualquiera de las
+ * etiquetas de acá cambió de commit, y deja la vieja: con eso Actualizar fallaba siempre.
+ */
+export const argsTraerTag = (tag: string): string[] => ["fetch", "--force", "--no-tags", "origin", `refs/tags/${tag}:refs/tags/${tag}`];
 export type FasePreparacion = "preparando" | "lista";
 export type Preparacion = { version: string; fase: FasePreparacion };
 type Guardado = { version: string; fase: FasePreparacion | "falla"; intentos: number; pid?: number };
@@ -112,6 +119,8 @@ export function crearPreparador(d: DepsPreparador) {
   async function cerrar(version: string, intentos: number, code: number | null): Promise<void> {
     if (terminada(`v${version}`)) return poner({ version, fase: "lista", intentos });
     await borrar(carpeta(`v${version}`)).catch(silencio("preparar-trama"));
+    // Había otro instalador andando: ni falla ni intento gastado, se prueba en la próxima vuelta.
+    if (code === SALIDA_OCUPADO) return poner({ version, fase: "preparando", intentos: intentos - 1 });
     await poner(code === null && intentos < INTENTOS ? { version, fase: "preparando", intentos } : { version, fase: "falla", intentos });
   }
 
@@ -123,7 +132,7 @@ export function crearPreparador(d: DepsPreparador) {
     if (!pedida && (await d.juego()) !== "no") return;
     let commit = await commitDe(tag, checkout);
     if (!commit && !yo.cortado) {
-      const r = await d.correr({ cmd: "git", args: ["fetch", "--tags"], cwd: checkout, timeoutMs: 2 * 60_000 });
+      const r = await d.correr({ cmd: "git", args: argsTraerTag(tag), cwd: checkout, timeoutMs: 2 * 60_000 });
       if (r.code !== 0) return; // sin red: se prueba en la próxima vuelta
       commit = await commitDe(tag, checkout);
     }

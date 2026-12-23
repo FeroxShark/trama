@@ -8,7 +8,7 @@
 // Actualizar corre en el checkout de donde se instaló Trama, que anota `instalar-producto.sh` en
 // `~/.config/trama/checkout` (una línea: la ruta). Sin ese archivo (instalación que no viene de un checkout git,
 // como el payload de Windows) no hay aviso: no hay de dónde actualizar. Los pasos, por argv y sin shell:
-//   git fetch --tags  ·  git checkout --detach refs/tags/<tag>  ·  bash motor/scripts/instalar-producto.sh
+//   git fetch <tag> (`argsTraerTag`)  ·  git checkout --detach refs/tags/<tag>  ·  bash motor/scripts/instalar-producto.sh
 // El tag sale del release consultado y pasa por `TAG_RE` antes de llegar a git; el IPC de Actualizar no recibe
 // argumentos. También se pide por la tailnet (no está en SOLO_PC_TAILNET). Con cambios sin commitear en el checkout no
 // se toca nada. La instalada es la del proceso que corre (se lee una vez, al cargar): hasta reiniciar Trama sigue diciendo la vieja,
@@ -54,7 +54,7 @@ import { hijoEnGrupo, matarArbol } from "./procesos.js";
 import { silencio } from "./log.js";
 import { comandosGpu, estadoJuego } from "./memoria-gpu.ts";
 import { prefijoBajaPrioridad, SLICE_WORKERS } from "./cli/pa/prioridad.ts";
-import { crearPreparador, type FasePreparacion, type Preparador } from "./preparar-trama.js";
+import { argsTraerTag, crearPreparador, SALIDA_OCUPADO, type FasePreparacion, type Preparador } from "./preparar-trama.js";
 import { comparar, desdeArchivo, hayQueConsultar, normal, type Chequeo } from "./version.js";
 
 const URL_RELEASE = (repo: string | null) => process.env.TRAMA_RELEASES_URL ?? (repo ? `https://api.github.com/repos/${repo}/releases/latest` : null);
@@ -98,7 +98,7 @@ export function pasosActualizar(tag: string, checkout: string, registro?: string
   if (!tagValido(tag)) throw new Error(`tag inválido: ${String(tag)}`);
   if (!path.isAbsolute(checkout) || checkout.includes("\0")) throw new Error("checkout inválido");
   return [
-    { cmd: "git", args: ["fetch", "--tags"], cwd: checkout, timeoutMs: 2 * 60_000 },
+    { cmd: "git", args: argsTraerTag(tag), cwd: checkout, timeoutMs: 2 * 60_000 },
     { cmd: "git", args: ["-c", "advice.detachedHead=false", "checkout", "--detach", `refs/tags/${tag}`], cwd: checkout, timeoutMs: 2 * 60_000 },
     // `--fuente` explícito: la raíz del checkout, nunca lo que el script crea ser (así compila la app y anota el checkout).
     { cmd: "bash", args: [path.join(checkout, "motor", "scripts", "instalar-producto.sh"), "--fuente", checkout], cwd: checkout, env: { TRAMA_SIN_REINICIO_VENTANA: "1" }, timeoutMs: 30 * 60_000, ...(registro ? { registro } : {}) },
@@ -106,13 +106,10 @@ export function pasosActualizar(tag: string, checkout: string, registro?: string
 }
 
 /**
- * Trae sólo esa etiqueta, pisando la de acá si en GitHub la movieron (`--force`: `git fetch --tags` la rechaza y deja la vieja). Va antes de
- * aplicar lo preparado, con un tope corto: sin red se aplica igual, con lo que ya se sabía.
+ * El primer paso de Actualizar (traer la etiqueta) suelto, para antes de aplicar lo preparado y con un tope corto: sin red se aplica igual, con
+ * lo que ya se sabía.
  */
-export function pasoTraerTag(tag: string, checkout: string): Paso {
-  const [{ cmd, cwd }] = pasosActualizar(tag, checkout);
-  return { cmd, cwd, args: ["fetch", "--force", "--no-tags", "origin", `refs/tags/${tag}:refs/tags/${tag}`], timeoutMs: 15_000 };
-}
+export const pasoTraerTag = (tag: string, checkout: string): Paso => ({ ...pasosActualizar(tag, checkout)[0], timeoutMs: 15_000 });
 
 /**
  * Los pasos de Actualizar con la versión ya preparada en `dir`: el checkout al tag (de ahí salen `pa`, los hooks y las skills) y el
@@ -745,9 +742,10 @@ export function crearActualizacionTrama(deps: Deps = {}) {
       if (!lista) await prep?.cortar();
       // Actualizar seguro: la versión que corre queda guardada antes de pisarla (si algo sale mal, no frena la actualización).
       await antes().catch(silencio("actualizacion-trama"));
-      const fallo = async (error: string): Promise<Actualizado> => {
+      const fallo = async (error: string, ocupado = false): Promise<Actualizado> => {
         await volverCheckout(version, vuelta);
-        if (lista) await prep?.descartar(tag);
+        // Si no llegó a empezar porque había otro instalador andando, lo preparado sigue sirviendo para el próximo intento.
+        if (lista && !ocupado) await prep?.descartar(tag);
         await poner({ fase: "error", error });
         return { ok: false, error };
       };
@@ -772,7 +770,7 @@ export function crearActualizacionTrama(deps: Deps = {}) {
         }, deps.pasoMs ?? 2000) : null;
         mirar?.unref();
         const r = await correr({ ...paso, alPid: (pid) => { pidAct = pid; void instalando(); } }).finally(() => { if (mirar) clearInterval(mirar); });
-        if (r.code !== 0) return fallo(ultimaLinea(r.salida) ?? `${paso.cmd} ${paso.args[0]}`);
+        if (r.code !== 0) return fallo(ultimaLinea(r.salida) ?? `${paso.cmd} ${paso.args[0]}`, paso.cmd === "bash" && r.code === SALIDA_OCUPADO);
         const falla = paso.cmd === "bash" ? falloDelInstalador(r.salida) : null;
         if (falla) return fallo(falla);
       }
