@@ -742,7 +742,17 @@ test("apagado en Ajustes sin que nadie avise: se mira al retomar, y otra vez al 
   assert.equal(otro.e.encolados.length, 0);
 });
 
-test("un registro de antes, apagado: no sigue solo aunque Ajustes diga que sí", () => {
+test("un chat cortado con «Retomar solo» apagado retoma si después se prende el ajuste (aMano se guarda explícito)", () => {
+  const t = armar({ retomarSolo: false });
+  t.c.alCierre(entrada());
+  assert.equal(JSON.parse(t.e.disco!).chats[0].aMano, false);
+  const b = armar({ disco: t.e.disco, retomarSolo: true });
+  b.c.arrancar();
+  b.pasar(7200);
+  assert.equal(b.e.encolados.length, 1);
+});
+
+test("un registro de antes de aMano, apagado: no sigue solo aunque Ajustes diga que sí", () => {
   const t = armar({ retomarSolo: false });
   t.c.alCierre(entrada());
   const viejo = JSON.parse(t.e.disco!);
@@ -836,4 +846,43 @@ test("Trama se cierra con el mensaje ya en la cola: lo que está en la cola vale
     abre.pasar(600);
     assert.deepEqual([abre.e.encolados.length, abre.c.de("a")?.fase, abre.c.vale("a")], [0, "retomado", true], caso);
   }
+});
+
+test("escribir después de Parar levanta el freno aunque la persona ya hubiera escrito antes", () => {
+  const { e, c } = armar({ retomarSolo: true });
+  c.alCierre(entrada({ vuelve: e.ahora + 3600, desde: e.ahora }));
+  c.duenoEscribio("a");
+  c.paro("a");
+  c.duenoEscribio("a");
+  assert.equal(JSON.parse(e.disco!).chats[0].parado, undefined);
+});
+
+test("un chat agotado que termina bien un turno con el cupo ya vuelto empieza de nuevo la cuenta", () => {
+  const { e, c, pasar } = armar({ retomarSolo: true });
+  for (let ciclo = 0; ciclo < MAX_RETOMAS + 1; ciclo++) {
+    c.alCierre(entrada({ vuelve: e.ahora + 3600, desde: e.ahora }));
+    c.turnoBien("a");
+    pasar(3600 + MARGEN_RETOMAR_S);
+  }
+  assert.equal(c.de("a")?.agotado, true);
+  e.trabajando = [];
+  c.revisar();
+  c.turnoBien("a");
+  assert.equal(c.de("a")?.agotado, undefined, "la cuenta de 3 se borra con el cupo ya vuelto");
+  c.alCierre(entrada({ vuelve: e.ahora + 3600, desde: e.ahora }));
+  pasar(3600 + MARGEN_RETOMAR_S);
+  assert.equal(e.encolados.length, MAX_RETOMAS + 1, "una más, con la cuenta en cero");
+});
+
+test("un «Volvió el cupo» descartado porque se apagó Ajustes lo manda al volver a prenderlo", () => {
+  const { e, c, pasar } = armar({ retomarSolo: true });
+  c.alCierre(entrada());
+  pasar(7200);
+  assert.equal(e.encolados.length, 1);
+  assert.equal(c.vale("a"), true);
+  e.retomarSolo = false;
+  assert.equal(c.vale("a"), false, "se descarta de la cola");
+  e.retomarSolo = true;
+  c.ajustesCambiaron();
+  assert.equal(e.encolados.length, 2, "al volver a prenderlo sale");
 });

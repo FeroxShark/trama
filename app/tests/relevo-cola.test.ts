@@ -93,6 +93,7 @@ test("la que relanza Trama corre sólo por el corte que tomó: si la pararon ant
   const otroCorte = await t.seguir("20270101-000000-4", { PA_SIGUE_ESPERA: "1" });
   assert.equal(otroCorte.rc, 1);
   assert.match(otroCorte.err, /ya no espera cupo/);
+  assert.match(t.listo("20270101-000000-4"), /^salida=\nrc=1\nsid=/m, "la salida también deja el .listo");
   assert.equal(leerEspera(t.dir, t.vieja)?.relevo, undefined, "ni se anuncia");
   const espera = leerEspera(t.dir, t.vieja)!;
   quitarEspera(t.dir, t.vieja);

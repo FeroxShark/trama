@@ -379,7 +379,7 @@ export function crearCierreChats(d: Deps) {
         desde: e.desde,
         estado: antes?.estado ?? "cerrando",
         retomar: antes?.retomar ?? d.retomarSolo(),
-        ...(antes?.aMano ? { aMano: true } : {}),
+        aMano: antes?.aMano ?? false,
         ...(antes?.parado ? { parado: true } : {}),
         relevo: d.relevo(sid),
         duenoEscribio: antes?.duenoEscribio ?? false,
@@ -435,7 +435,7 @@ export function crearCierreChats(d: Deps) {
       desde: ahora,
       estado: "cerrado",
       retomar: mismo?.retomar ?? d.retomarSolo(),
-      ...(mismo?.aMano ? { aMano: true } : {}),
+      aMano: mismo?.aMano ?? false,
       ...(mismo?.parado ? { parado: true } : {}),
       relevo: d.relevo(sid),
       duenoEscribio: false,
@@ -456,12 +456,15 @@ export function crearCierreChats(d: Deps) {
    */
   function turnoBien(sid: string): void {
     const r = registros.get(sid);
-    if (!r || (!r.pendientes && (!r.retomado || (!r.veces && !r.agotado)))) return;
+    // El cupo ya volvió y el chat no está cerrando (ni cerrado con el turno del cierre): la cuenta de veces también se borra.
+    const cuentaVencida = !!r && r.vuelve !== null && r.vuelve <= d.ahora() && r.estado !== "cerrando" && (!!r.veces || !!r.agotado);
+    if (!r || (!r.pendientes && !cuentaVencida && (!r.retomado || (!r.veces && !r.agotado)))) return;
     // Entró sólo por el rechazo y ya contestó: no hay nada cerrado que mostrar.
     if (r.sinResumen && !r.retomado) actualizar(r, null);
     else {
       const { pendientes, veces, agotado, ...resto } = r;
-      registros.set(sid, r.retomado ? resto : { ...resto, ...(veces ? { veces } : {}), ...(agotado ? { agotado } : {}) });
+      const cuenta = r.retomado || cuentaVencida ? {} : { ...(veces ? { veces } : {}), ...(agotado ? { agotado } : {}) };
+      registros.set(sid, { ...resto, ...cuenta });
     }
     guardar();
     armar(sid);
@@ -538,7 +541,8 @@ export function crearCierreChats(d: Deps) {
       guardar();
       return;
     }
-    if (r.duenoEscribio) return;
+    // Ya había escrito: sólo queda por levantar lo que Parar o la cuenta dejaron después.
+    if (r.duenoEscribio && !r.parado && !r.veces) return;
     // Volvió a meterse: lo que hubiera parado o contado antes no le pesa a lo que pida ahora.
     const { veces, parado, ...resto } = r;
     registros.set(sid, { ...resto, duenoEscribio: true });
@@ -554,7 +558,13 @@ export function crearCierreChats(d: Deps) {
     const r = registros.get(sid);
     // Trama se cerró con el mensaje ya en la cola del disco y el registro sin guardar: la marca confirmada dice que es el de este corte.
     const salio = r && !r.retomado && !r.agotado && d.toma?.estado(sid, r.desde) === "hecha" ? { ...r, retomado: true } : r;
-    return corresponde(salio, identidadActual(sid));
+    const vale = corresponde(salio, identidadActual(sid));
+    // Se descartó porque Ajustes o Parar lo frenaron: no quedó retomado. Como corte nuevo (otro `desde`, otra marca de toma) sale al volver a prenderlo.
+    if (!vale && r?.retomado && !r.agotado && !sigueSolo(r) && registros.get(sid) === r) {
+      registros.set(sid, { ...r, retomado: false, desde: d.ahora(), veces: Math.max(0, (r.veces ?? 1) - 1) });
+      guardar();
+    }
+    return vale;
   }
 
   /** Al leer la cola del disco: el «Volvió el cupo» de este chat está ahí. Si Trama se cerró justo antes de confirmarlo, se confirma ahora. */

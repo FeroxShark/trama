@@ -493,6 +493,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
   delete env.PA_SIGUE_ESPERA;
   if (porCorte && !(esperaba?.esperando && String(esperaba.retomas) === porCorte)) {
     io.err(`pa: la corrida ${vieja || "?"} ya no espera cupo (la pararon o la siguió otra): no la sigo.\n`);
+    if (env.PA_ASYNC) await escribirAtomico(path.join(dir, `${ts}.listo`), `salida=\nrc=1\nsid=${sid}\nmotivo=ya no espera cupo, no corrió nada\n`).catch(() => {});
     return 1;
   }
   if (esperaba?.esperando) {
