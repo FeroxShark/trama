@@ -45,8 +45,8 @@ export function escucharBorrador(clave: string, fn: () => void) {
 }
 
 /** Llena un borrador desde afuera (p. ej. el asistente de Ramas) y avisa a la caja que lo muestra. */
-export function llenarBorrador(clave: string, texto: string) {
-  ponerBorrador(clave, { texto, error: null });
+export function llenarBorrador(clave: string, texto: string, error: string | null = null) {
+  ponerBorrador(clave, { texto, error });
   for (const f of oyentes.get(clave) ?? []) f();
 }
 

@@ -4,6 +4,7 @@ import "./apariencia";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { armarActualizando } from "./actualizando";
+import { registrarCompartir } from "./compartir/registrar";
 import { App } from "./App";
 import { pedirDueno } from "./datos/dueno-pedir";
 import { arrancarModelosVivos } from "./datos/modelos-vivos";
@@ -30,6 +31,7 @@ for (const ev of ["dragover", "drop"] as const) document.addEventListener(ev, (e
 
 armarErrores();
 armarActualizando();
+registrarCompartir();
 
 // El renderer murió varias veces seguidas y el main no lo recarga más: sólo el cartel, sin la app (que es lo que se cae).
 const pintar = () =>

@@ -47,6 +47,8 @@ type Props = {
   /** Bajando ya no toma toques (ni se la puede volver a agarrar): lo de abajo se usa en el acto. */
   seSuelta?: boolean;
   alCerrar: () => void;
+  /** Dónde se dibuja cuando no es la hoja de un chat (compartir/CompartirHoja.tsx): sin ella, el `.hilo` que la contiene. */
+  casa?: HTMLElement;
   /** La agarraron mientras bajaba y la soltaron arriba. */
   alAbrir?: () => void;
   children: ReactNode;
@@ -60,7 +62,7 @@ export function HojaCelular(p: Props) {
   const hoja = useRef<HTMLDivElement>(null);
   const velo = useRef<HTMLDivElement>(null);
   const [casa, setCasa] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => setCasa(marca.current?.closest<HTMLElement>(".hilo") ?? null), []);
+  useLayoutEffect(() => setCasa(p.casa ?? marca.current?.closest<HTMLElement>(".hilo") ?? null), [p.casa]);
   const alaVista = useALaVista(casa);
   const abierta = p.abierta && alaVista;
   const [montada, setMontada] = useState(false);

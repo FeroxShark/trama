@@ -34,6 +34,7 @@ import { agregarAdjuntos } from "../hilo/adjuntos";
 import { fuentePaneles, type AccionRama } from "../datos/paneles";
 import { idioma, t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
+import { useCompartido } from "../compartir/almacen";
 import { BORRADOR_LIDER, leerBorrador, llenarBorrador, soltarBorrador } from "../hilo/borradores";
 import { llanaRuta } from "../hilo/carpeta-nueva";
 import { pedirCarpeta } from "../hilo/carpeta-nueva-estado";
@@ -198,6 +199,7 @@ import "../hilo/flujo/flujo.css";
 // El panel de contexto va en un chunk aparte: se carga al abrirlo.
 // La vista del hilo (chat del líder, worker, subagente) va en un chunk aparte.
 const Vista = lazy(() => import("../hilo/Vista").then((m) => ({ default: m.Vista })));
+const CompartirHoja = lazy(() => import("../compartir/CompartirHoja"));
 const PanelContexto = lazy(() => import("../paneles/PanelContexto").then((m) => ({ default: m.PanelContexto })));
 const PanelMision = lazy(() => import("../paneles/PanelMision").then((m) => ({ default: m.PanelMision })));
 const IndicadorMision = lazy(() => import("../paneles/PanelMision").then((m) => ({ default: m.IndicadorMision })));
@@ -779,6 +781,8 @@ export function Barra() {
   // El orden por lo último que se usó (o por nombre): la actividad también se congela mientras se mira la lista.
   const ubicados = useMemo(() => lideresUbicados(lideresVistos, mover, fijadas, reemplazos), [lideresVistos, mover, fijadas, reemplazos]);
   const recientes = useRecientes(true, ubicados, todos, convsCC, congelada);
+  // Lo compartido desde otra app del celular, que espera un chat.
+  const [compartido, soltarCompartido] = useCompartido();
   // Sin polling: "en espera hace 30 min" se recalcula cuando cambia algo (datos, líderes, búsqueda).
   const arbolBruto = useMemo(
     () => armarArbol(todos, { optimista, lideres: lideresVistos, settleados, busqueda, mover, reemplazos, fijadas, ocultos, titulos, caidos, orden: nombres.orden, prioridad, recientes, sinActivas: true, ahora: Math.floor(Date.now() / 1000) }),
@@ -3411,6 +3415,11 @@ export function Barra() {
           </Fragment>
         )}
       </div>
+      {compartido ? (
+        <Suspense fallback={null}>
+          <CompartirHoja compartido={compartido} lideres={lideresVistos} listos={listosLideres} alAbrirChat={abrirLider} alAbrirNuevo={abrirLiderNuevo} alTerminar={soltarCompartido} />
+        </Suspense>
+      ) : null}
     </MotionConfig>
     </SubAbierto>
   );

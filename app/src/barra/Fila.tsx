@@ -382,6 +382,8 @@ type PropsLider = {
   alAbrir: (id: string) => void;
   alCerrar: (id: string) => void;
   alSettle: (id: string) => void;
+  /** En «Compartir en un chat» la fila sólo se toca: sin Cerrar ni Settle. */
+  sinAcciones?: boolean;
 };
 
 /**
@@ -504,6 +506,7 @@ export const FilaLider = memo(function FilaLider({
   alAbrir,
   alCerrar,
   alSettle,
+  sinAcciones,
 }: PropsLider) {
   useIdioma();
   const cuando = useMemo(() => pintorEdad(l.actividad), [l.actividad]);
@@ -583,7 +586,7 @@ export const FilaLider = memo(function FilaLider({
         {espera ? null : duraCompacta ? <Reloj pintor={duraCompacta} className="cuando" /> : <TiempoFila sid={l.id} quieto={<Reloj pintor={cuando} className="cuando" data-tip={l.titulo || undefined} />} />}
       </button>
       {/* Quieto, Settle (a uno de la app también lo cierra); respondiendo, Cerrar líder (sólo los de la app). */}
-      {settle !== null ? (
+      {sinAcciones ? null : settle !== null ? (
         <Acciones>
           <SettleLider l={l} ramas={settle} alSettle={alSettle} className="mini" />
         </Acciones>

@@ -61,6 +61,14 @@ export function identidadDe(cfg: Pick<ConfigMaquinas, "esta" | "nombre" | "color
 /** Para ponerlo en un atributo o en un texto de HTML. */
 export const escapar = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** El menú Compartir de Android (lo ataja public/compartir-sw.js). El mismo de public/manifest.webmanifest. */
+const COMPARTIR = {
+  action: "./compartir",
+  method: "POST",
+  enctype: "multipart/form-data",
+  params: { title: "titulo", text: "texto", url: "url", files: [{ name: "archivos", accept: ["*/*"] }] },
+};
+
 /** El manifest de esta entrada: su nombre, sus colores y los mismos tres íconos (que salen pintados a su color). */
 export function manifest(i: Identidad): string {
   return JSON.stringify({
@@ -72,6 +80,7 @@ export function manifest(i: Identidad): string {
     display: "standalone",
     background_color: i.fondo,
     theme_color: i.fondo,
+    share_target: COMPARTIR,
     icons: [
       { src: "./icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "./icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
