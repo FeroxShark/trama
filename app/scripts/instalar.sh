@@ -56,11 +56,26 @@ mkdir -p "$(dirname "$bin")" "$(dirname "$desktop")" "$iconos/scalable/apps" "$i
 # como hijo y la ventana quedaría en otro proceso).
 # El lanzador es /bin/sh: comillas simples, incluso si la ruta contiene una comilla.
 raiz_lanzador=${raiz//\'/\'\\\'\'}
-cat >"$bin" <<EOF
+# Se escribe aparte y se cambia de una: la ventana puede estar arrancando por acá justo ahora.
+cat >"$bin.nuevo.$$" <<EOF
 #!/bin/sh
 # Lanzador de trama (lo escribe scripts/instalar.sh): abre el build de este checkout.
 raiz='$raiz_lanzador'
 electron="\$raiz/node_modules/electron/dist/electron"
+# Si una instalación lo está cambiando justo ahora (falta, o está a medio escribir y ejecutarlo da 126), se lo espera acá, hasta un minuto:
+# salir haría que systemd insista cada medio segundo hasta rendirse. Sólo se prueba uno recién puesto; el de siempre abre sin demora.
+espera=0
+while [ "\$espera" -lt 60 ]; do
+  if [ -x "\$electron" ]; then
+    [ -n "\$(find "\$electron" -cmin -2 2>/dev/null)" ] || break
+    ELECTRON_RUN_AS_NODE=1 "\$electron" -v >/dev/null 2>&1
+    [ \$? -eq 126 ] || break
+  elif [ "\$espera" -ge 2 ]; then
+    break
+  fi
+  espera=\$((espera + 1))
+  sleep 1
+done
 [ -x "\$electron" ] || (cd "\$raiz" && npm ci) || exit 1
 [ -f "\$raiz/dist/index.html" ] && [ -f "\$raiz/dist-electron/main.js" ] || (cd "\$raiz" && npm run build) || exit 1
 # Con la unidad habilitada, la app la corre systemd (trama.service, que entra por acá con
@@ -87,7 +102,8 @@ fi
 # --- fin wayland
 exec "\$electron" "\$raiz" "\$@"
 EOF
-chmod +x "$bin"
+chmod +x "$bin.nuevo.$$"
+mv -f "$bin.nuevo.$$" "$bin"
 
 install -m 644 "$raiz/public/favicon.svg" "$iconos/scalable/apps/trama.svg"
 install -m 644 "$raiz/public/icon.png" "$iconos/256x256/apps/trama.png"

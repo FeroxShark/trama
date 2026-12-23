@@ -2,10 +2,11 @@
 // con HOME propio, y `npm`, `systemctl` y el install.js de Electron de mentira: no se baja ni se reinicia nada de verdad.
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
+import { esperarHasta } from "./esperar.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, cpSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -79,7 +80,8 @@ function casa(nombre: string) {
   const app = path.join(home, ".local", "share", "trama", "app");
   const nm = path.join(app, "node_modules");
   return {
-    app,
+    app, dir, bin,
+    lanzador: path.join(home, ".local", "bin", "trama"),
     electron: path.join(nm, "electron", "dist", "electron"),
     huellaDeps: path.join(nm, ".lock-huella"),
     huellaElectron: path.join(nm, "electron", ".trama-huella"),
@@ -143,4 +145,61 @@ test("las huellas de un instalador de antes (el sha del lock entero) no fuerzan 
   c.version("0.1.3", { electron: "44.0.0" });
   r = await c.instalar();
   assert.deepEqual(bajo(r.hizo), [], r.dicho);
+});
+
+test("un Electron nuevo queda entero antes de reiniciar el motor, y no se escribe encima del que está en uso", { skip: comoRoot }, async () => {
+  const c = casa("electron");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  // El que corre la ventana: por este enlace se ve si alguien le escribe encima.
+  const enUso = path.join(c.dir, "en-uso");
+  linkSync(c.electron, enUso);
+  c.version("0.1.1", { electron: "45.0.0" });
+  const r = await c.instalar();
+  assert.deepEqual(bajo(r.hizo), ["npm ci", "electron 45.0.0"], r.dicho);
+  const reinicio = r.hizo.findIndex((l) => l.startsWith("reinicia el motor"));
+  assert.match(r.hizo[reinicio] ?? "", /electron 45\.0\.0/, "al reiniciar el motor ya está el nuevo");
+  assert.ok(r.hizo.indexOf("electron 45.0.0") < reinicio);
+  assert.match(readFileSync(enUso, "utf8"), /44\.0\.0/, "el viejo quedó como estaba");
+  assert.notEqual(statSync(enUso).ino, statSync(c.electron).ino);
+
+  // Cambia otro paquete y Electron no: es el mismo archivo, sin bajarlo.
+  const ino = statSync(c.electron).ino;
+  c.version("0.1.2", { electron: "45.0.0", otra: "2.0.0" });
+  const s = await c.instalar();
+  assert.deepEqual(bajo(s.hizo), ["npm ci"], s.dicho);
+  assert.equal(statSync(c.electron).ino, ino);
+  assert.match(s.hizo.find((l) => l.startsWith("reinicia el motor")) ?? "", /electron 45\.0\.0/);
+  for (const resto of [".deps-nuevo", ".build-viejo", ".build-nuevo", "node_modules/.electron-nuevo"]) assert.equal(existsSync(path.join(c.app, resto)), false, resto);
+});
+
+test("si no se pudo bajar Electron o los paquetes, queda andando la versión de antes, entera y sin reiniciar el motor", { skip: comoRoot }, async () => {
+  const c = casa("falla");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  c.version("0.1.1", { electron: "45.0.0" });
+  for (const falla of ["PRUEBA_ELECTRON_FALLA", "PRUEBA_NPM_FALLA"]) {
+    const r = await c.instalar({ [falla]: "1" });
+    assert.match(r.dicho, /^AVISO {2}app: /m, falla);
+    assert.equal(r.hizo.some((l) => l.startsWith("reinicia el motor")), false, falla);
+    assert.equal(versionDe(path.join(c.app, "dist", "index.html")), "0.1.0", falla);
+    assert.match(readFileSync(c.electron, "utf8"), /44\.0\.0/, falla);
+  }
+  const r = await c.instalar();
+  assert.equal(versionDe(path.join(c.app, "dist", "index.html")), "0.1.1", r.dicho);
+  assert.match(readFileSync(c.electron, "utf8"), /45\.0\.0/);
+});
+
+test("el lanzador espera a un Electron a medio escribir en vez de salir con 126 (systemd insistiría hasta rendirse)", { skip: comoRoot }, async () => {
+  const c = casa("lanzador");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  const durmio = path.join(c.dir, "durmio");
+  ejecutable(path.join(c.bin, "sleep"), `#!/bin/sh\necho x >>'${durmio}'\nexec /bin/sleep 0.1\n`);
+  const fd = openSync(c.electron, "r+");
+  const sale = new Promise<number | null>((res) =>
+    spawn(c.lanzador, [], { env: { ...process.env, HOME: path.join(c.dir, "home"), XDG_RUNTIME_DIR: c.dir, TRAMA_UNIDAD: "1", PATH: `${c.bin}:${process.env.PATH}` }, stdio: "ignore" }).on("close", res));
+  await esperarHasta(() => existsSync(durmio), { tope: 15_000 });
+  closeSync(fd);
+  assert.equal(await sale, 0);
 });
