@@ -2,7 +2,7 @@
 // (y en la caja, con × para sacarlas); un clic abre la imagen grande sobre la
 // vista (un clic, Esc o su botón la cierran; mientras llega dice que está cargando). Un archivo que no es imagen es un chip con su
 // nombre (en la caja, con ×; en el globo, sacado de la línea con su ruta).
-import { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { FileText, ImageIcon, ImageOff, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -84,7 +84,8 @@ export function Visor({ img, src, alCerrar }: { img?: Imagen; /** O la URL ya ar
       <motion.img
         ref={foto}
         src={VISOR_CARGANDO ? undefined : (src ?? (img ? urlDe(img) : undefined))}
-        style={vista.escala === 1 ? undefined : { translate: `${vista.pan.x}px ${vista.pan.y}px`, scale: vista.escala }}
+        // En variables: un `scale` en `style` lo toma Motion y lo pisa con su animación de entrada.
+        style={{ "--zoom": vista.escala, "--dx": `${vista.pan.x}px`, "--dy": `${vista.pan.y}px` } as CSSProperties}
         alt={t("adjunto.imagen")}
         data-lista={carga === "lista" ? "" : undefined}
         onLoad={() => setCarga("lista")}

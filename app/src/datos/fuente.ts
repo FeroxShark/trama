@@ -1251,6 +1251,8 @@ function charlaImagenes(sid: string): Mensaje[] {
     texto: [
       "Las veo. Así queda el panel con Ajustes abierto:",
       "",
+      // Una casi cuadrada y grande: en el celular ocupa todo el ancho (scripts/prueba-adjuntar.mjs).
+      ...(MODO.variante === "cuadrada" ? ["![Las pantallas](/tmp/trama/fotos/1080x1150-200.png)", ""] : []),
       "![Panel corrido](C:\\Users\\ana\\Pictures\\captura 1.png)",
       "",
       "La otra está en `/tmp/trama/panel.png`, y de esta no encuentro el archivo: ![Antes](C:\\Users\\ana\\Pictures\\falta.png)",

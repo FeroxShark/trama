@@ -5645,6 +5645,9 @@ summary.sis-div-t:hover,
   max-height: 100%;
   border-radius: var(--radio-3);
   object-fit: contain;
+  /* El pellizco (Imagenes.tsx). */
+  scale: var(--zoom, 1);
+  translate: var(--dx, 0px) var(--dy, 0px);
 }
 /* Hasta que llega no se ve (ni el hueco roto del navegador); en su lugar, una línea quieta. */
 .visor img:not([data-lista]) {
