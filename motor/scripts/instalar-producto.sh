@@ -6,7 +6,8 @@
 #   instalar-producto.sh --solo-apt [--usuario U]       sólo los paquetes del sistema (root); lo llama la carcasa con `wsl -u root`
 #
 # Idempotente (correrlo dos veces no rompe ni duplica) y sale 0 aunque algo de red falle: lo que no pudo hacer
-# sale como AVISO y `trama-estado --json` dice qué quedó. Sale 2 sólo por uso o por una fuente rota.
+# sale como AVISO y `trama-estado --json` dice qué quedó. Sale 2 sólo por uso o por una fuente rota, y 1 si había otro
+# instalador andando o si la versión nueva no está entera (no la pone).
 #
 #   --fuente DIR   árbol de `trama-exportar` (motor/ + app/), o el repo del motor suelto (bin/, hooks/, skills/…)
 #                  (default: la raíz del checkout/árbol del propio script si trae motor/ y app/; si no, el motor suelto)
@@ -19,6 +20,7 @@
 #   --preparar DIR    sólo compila la versión de esta fuente en DIR (una carpeta de trabajo de Trama; con --tag y --commit, que anota) y sale:
 #                     0 si quedó lista, 1 si no. No toca lo instalado ni reinicia nada. Lo corre la app, de fondo.
 #   --preparada DIR   instala lo que dejó --preparar, si es de estas mismas fuentes y está completo; si no, compila como siempre
+# De a uno por vez: con otro instalador (o un --preparar) andando espera hasta 10 min (TRAMA_INSTALAR_ESPERA_S) y, si no termina, sale 1 sin tocar nada.
 # Actualizar es un solo comando: `cd ~/Proyectos/trama; git pull; bash motor/scripts/instalar-producto.sh`
 #
 # Qué hace (usuario normal): node LTS en ~/.local si falta · `claude` y `agy` por sus instaladores oficiales si
@@ -33,9 +35,11 @@
 # Entorno (pruebas): TRAMA_INSTALAR_CLI=0 no baja claude/agy/dsh · TRAMA_INSTALAR_DSH=0 no instala dsh · TRAMA_NODE_MAJOR (mínimo, default 22).
 set -uo pipefail
 
-FUENTE="" APP="" SOLO_APT=0 SOLO_TIMERS=0 USUARIO="" ESCRITORIO=auto PREPARAR="" PREPARADA="" TAG="" COMMIT=""
+FUENTE="" APP="" SOLO_APT=0 SOLO_TIMERS=0 USUARIO="" ESCRITORIO=auto PREPARAR="" PREPARADA="" TAG="" COMMIT="" CON_CANDADO=0
+ARGUMENTOS=("$@")
 while (( $# )); do
   case "$1" in
+    --con-candado) CON_CANDADO=1; shift ;;   # interno: ver `de_a_uno`
     --fuente)   FUENTE="${2:-}"; shift 2 || { echo "uso: --fuente DIR" >&2; exit 2; } ;;
     --app)      APP="${2:-}"; shift 2 || { echo "uso: --app DIR" >&2; exit 2; } ;;
     --solo-apt) SOLO_APT=1; shift ;;
@@ -47,7 +51,7 @@ while (( $# )); do
     --preparada) PREPARADA="${2:-}"; shift 2 || { echo "uso: --preparada DIR" >&2; exit 2; } ;;
     --tag)       TAG="${2:-}"; shift 2 || { echo "uso: --tag vX.Y.Z" >&2; exit 2; } ;;
     --commit)    COMMIT="${2:-}"; shift 2 || { echo "uso: --commit SHA" >&2; exit 2; } ;;
-    -h|--help)  sed -n '2,31p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)  sed -n '2,33p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "uso: instalar-producto.sh [--fuente DIR] [--app DIR] [--escritorio|--sin-escritorio] | --solo-apt [--usuario U]" >&2; exit 2 ;;
   esac
 done
@@ -290,17 +294,39 @@ reiniciar_motor() {
   rm -f "$INSTALADA/.reinicio-pendiente"
 }
 
-# poner_app <carpeta de trabajo>: su app pasa a ser la instalada.
+# ¿Está entera la app de <carpeta>, y es la de esa huella? Dice qué le falta en NO_ENTERA.
+NO_ENTERA=""
+esta_entera() {
+  local f
+  for f in dist-electron/motor.js dist/index.html .build-huella; do
+    NO_ENTERA="falta $f"; [[ -f "$1/$f" ]] || return 1
+  done
+  NO_ENTERA="es de otras fuentes"; [[ -n "$2" && "$(cat "$1/.build-huella")" == "$2" ]] || return 1
+  NO_ENTERA=""
+}
+
+# poner_app <carpeta de trabajo> <huella>: su app pasa a ser la instalada. Sale 3, sin cambiar nada, si no está entera: es lo último que se
+# mira antes del cambio, pase lo que haya pasado en esa carpeta desde que se compiló.
 poner_app() {
   local nueva="$1/app"
+  esta_entera "$nueva" "$2" || return 3
   : >"$nueva/.reinicio-pendiente" || return 1
   if [[ -e "$INSTALADA" ]]; then intercambiar "$nueva" "$INSTALADA" || return 1
   else mv -T -- "$nueva" "$INSTALADA" || return 1; fi
   reiniciar_motor
 }
 
+# Lo que queda en las carpetas de trabajo cuando la instalada ya es la buena; `directa` puede ser de una corrida que se cortó entre el
+# cambio y el reinicio. Si el motor no se pudo reiniciar se deja: la versión de antes, que es la que corre, está ahí.
+borrar_trabajo() {
+  [[ ! -e "$INSTALADA/.reinicio-pendiente" ]] || return 0
+  borrar_preparada "$DATOS/preparada/directa" || true
+  [[ -z "$PREPARADA" ]] || borrar_preparada "$PREPARADA" || true
+}
+
+# Sale 3 si la versión nueva no estaba entera al ir a ponerla: ahí la instalación termina con error.
 construir_app() {
-  local src="$1" dst="$INSTALADA" dir="" nueva actual
+  local src="$1" dst="$INSTALADA" dir="" nueva actual puso
   recuperar_instalada
   [[ -f "$dst/dist-electron/motor.js" ]] && APP="$dst"
   [[ -f "$src/package.json" ]] || { aviso "app: $src no tiene package.json, no puedo compilar"; return 1; }
@@ -310,7 +336,7 @@ construir_app() {
   actual="$(cat "$dst/.build-huella" 2>/dev/null || true)"
   if [[ -f "$dst/dist-electron/motor.js" && -f "$dst/dist/index.html" && -n "$nueva" && "$nueva" == "$actual" ]]; then
     [[ ! -e "$dst/.reinicio-pendiente" ]] || reiniciar_motor
-    [[ -z "$PREPARADA" ]] || borrar_preparada "$PREPARADA" || true
+    borrar_trabajo
     ok "app compilada en $dst"
     APP="$dst"
     return 0
@@ -325,14 +351,18 @@ construir_app() {
     armar_app "$src" "$dir" || { borrar_preparada "$dir"; return 1; }
   fi
   # Lo de antes se borra recién con el motor reiniciado (corría desde ahí): quedó en $dir/app.
-  if ! poner_app "$dir"; then
+  poner_app "$dir" "$nueva"; puso=$?
+  if (( puso == 3 )); then
+    borrar_preparada "$dir"
+    aviso "app: la versión nueva no quedó entera ($NO_ENTERA): no cambié nada, sigue la de antes"
+    return 3
+  elif (( puso )); then
     recuperar_instalada
     [[ ! -e "$dst" ]] || borrar_preparada "$dir"   # si no se pudo reponer, la de antes sigue ahí adentro: no se borra
     aviso "app: no pude cambiar la versión instalada (ver $REG_BUILD)"
     return 1
   fi
-  borrar_preparada "$dir" || true
-  [[ -z "$PREPARADA" || "$PREPARADA" == "$dir" ]] || borrar_preparada "$PREPARADA" || true
+  borrar_trabajo
   ok "app compilada en $dst"
   APP="$dst"
 }
@@ -355,6 +385,40 @@ preparar_app() {
 }
 CON_ESCRITORIO=0
 if [[ "$ESCRITORIO" == 1 || ( "$ESCRITORIO" == auto && ( -n "${WAYLAND_DISPLAY:-}" || -n "${DISPLAY:-}" ) ) ]]; then CON_ESCRITORIO=1; fi
+
+# --- de a un instalador por vez --------------------------------------------------------------------------
+# Dos a la vez comparten `preparada/directa` y la instalada: uno rearmaba la carpeta que el otro estaba por poner, y quedaba instalada una app
+# sin build (2026-12-23). El candado (flock en ~/.local/share/trama/.instalar.lock) lo tiene ESTE proceso, que no hace nada más: el trabajo
+# va en un hijo sin ese descriptor, así no lo hereda nada de lo que lanza (el motor, la ventana, systemctl) y se suelta solo cuando esto
+# termina o lo matan. Se toma antes de tocar nada, para la instalación entera y para --preparar. El archivo no se borra nunca (con otro
+# inodo habría dos candados); adentro dice quién lo tiene. Sin `flock`, o si el disco no lo soporta, se sigue sin candado y se dice: en una
+# PC así no puede quedar sin poder instalarse, y `esta_entera` igual mira la carpeta justo antes de ponerla.
+de_a_uno() {
+  local candado="$DATOS/.instalar.lock" espera="${TRAMA_INSTALAR_ESPERA_S:-600}" quien sale
+  [[ "$espera" =~ ^[0-9]+$ ]] || espera=600
+  if ! command -v flock >/dev/null 2>&1; then
+    ok "sin candado (falta flock, del paquete util-linux): no corras otra instalación de Trama a la vez"
+    return 0
+  fi
+  if ! mkdir -p "$DATOS" || ! { exec 9>>"$candado"; } 2>/dev/null; then ok "sin candado: no pude abrir $candado"; return 0; fi
+  flock -n 9 2>/dev/null; sale=$?
+  if (( sale == 1 )); then
+    quien="$(head -n 1 "$candado" 2>/dev/null)"; quien="${quien:-otra instalación de Trama}"
+    ok "espero a que termine $quien (hasta $espera s)"
+    flock -w "$espera" 9 2>/dev/null; sale=$?
+    if (( sale == 1 )); then
+      quien="$(head -n 1 "$candado" 2>/dev/null)"
+      aviso "app: no toqué nada, sigue andando ${quien:-otra instalación de Trama}; probá de nuevo cuando termine"
+      exit 1
+    fi
+  fi
+  if (( sale )); then ok "sin candado: flock no anda en $DATOS"; exec 9>&-; return 0; fi
+  if [[ -n "$PREPARAR" ]]; then quien="la preparación de ${TAG:-$PREPARAR}"; else quien="la instalación desde ${FUENTE:-${APP:-$(dirname "${BASH_SOURCE[0]}")}}"; fi
+  printf '%s (proceso %s, desde las %s)\n' "$quien" "$$" "$(date +%H:%M)" >"$candado"
+  bash "${BASH_SOURCE[0]}" --con-candado ${ARGUMENTOS[@]+"${ARGUMENTOS[@]}"} 9>&-
+  exit $?
+}
+(( SOLO_APT || SOLO_TIMERS || CON_CANDADO )) || de_a_uno
 
 # --- paso apt (root) -------------------------------------------------------------------------------------
 paquetes_apt() {
@@ -676,7 +740,9 @@ if [[ -d "$VIEJAS" && -x "$MOTOR/bin/cuentas" ]]; then
 fi
 
 APP_FUENTE="$APP"
-if [[ -n "$APP" && -f "$APP/package.json" ]]; then construir_app "$APP" || true; fi
+if [[ -n "$APP" && -f "$APP/package.json" ]]; then
+  construir_app "$APP" || { (( $? != 3 )) || exit 1; }
+fi
 
 # --- el motor --------------------------------------------------------------------------------------------
 # Barato: un GET (o un connect) al motor, no el trama-estado entero (que además pregunta a claude, agy y ollama) 20 veces.

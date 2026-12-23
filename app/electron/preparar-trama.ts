@@ -13,7 +13,7 @@
 // Qué quedó listo lo dice `lista`, lo último que escribe el instalador (tag, commit y huellas); acá se mira que sea de ese tag y ese
 // commit, y el instalador vuelve a mirar las huellas antes de usarla.
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, readdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { Correr, Paso } from "./actualizacion-trama.js";
 import { silencio } from "./log.js";
@@ -82,9 +82,12 @@ export function crearPreparador(d: DepsPreparador) {
     for (const f of oyentes) f();
   }
 
-  /** Borra una carpeta de trabajo si la creó Trama. La marca se va al final: si esto se corta, lo que quede se sigue pudiendo borrar. */
+  /**
+   * Borra una carpeta de trabajo si la creó Trama. La marca se va al final: si esto se corta, lo que quede se sigue pudiendo borrar. Un enlace
+   * no es nuestro aunque lleve a una carpeta con la marca: vaciaría lo que haya del otro lado (`es_preparada`, instalar-producto.sh).
+   */
   async function borrar(dir: string): Promise<boolean> {
-    if (!existsSync(path.join(dir, MARCA))) return false;
+    if (!(await lstat(dir).then((e) => e.isDirectory(), () => false)) || !existsSync(path.join(dir, MARCA))) return false;
     for (const n of await readdir(dir)) if (n !== MARCA) await rm(path.join(dir, n), { recursive: true, force: true });
     await rm(dir, { recursive: true, force: true });
     return true;
@@ -201,6 +204,8 @@ export function crearPreparador(d: DepsPreparador) {
 
   /** La carpeta lista para aplicar ese tag, o null: es de ese tag, de ese mismo commit y está entera. */
   async function lista(tag: string, checkout: string): Promise<string | null> {
+    // Recién terminada y todavía anotándose: ya se muestra lista, así que se la espera (es escribir un archivo) en vez de compilar de nuevo.
+    if (enCurso && d.tagValido(tag) && enCurso.version === tag.slice(1) && guardado()?.fase === "lista" && terminada(tag)) await enCurso.fin;
     const e = guardado();
     if (!d.tagValido(tag) || enCurso || e?.version !== tag.slice(1) || e.fase !== "lista") return null;
     const dir = carpeta(tag);

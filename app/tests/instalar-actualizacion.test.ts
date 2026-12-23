@@ -6,7 +6,7 @@ import { esperarHasta } from "./esperar.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, chmodSync, closeSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -49,7 +49,8 @@ fs.writeFileSync(__dirname + "/dist/version", version);
 fs.writeFileSync(__dirname + "/path.txt", "electron");
 JS
       ;;
-  run) if [ "$PRUEBA_FRENA" = compilar ]; then mkdir -p dist; : >dist/a-medias; : >"$PRUEBA_FRENADO"; exec sleep 60; fi
+  run) if [ -n "$PRUEBA_COMPILA_ESPERA" ]; then mkdir -p dist; : >dist/a-medias; : >"$PRUEBA_COMPILA_ESPERA.llego"; while [ ! -e "$PRUEBA_COMPILA_ESPERA" ]; do /bin/sleep 0.05; done; fi
+      if [ "$PRUEBA_FRENA" = compilar ]; then mkdir -p dist; : >dist/a-medias; : >"$PRUEBA_FRENADO"; exec sleep 60; fi
       [ -z "$PRUEBA_BUILD_FALLA" ] || exit 1
       mkdir -p dist dist-electron; cp package.json dist/index.html; : >dist-electron/motor.js; : >dist-electron/main.js ;;
 esac
@@ -62,6 +63,8 @@ case "$*" in
   *"try-restart trama-motor"*)
     e=$(tail -n 1 "$HOME/.local/share/trama/app/node_modules/electron/dist/electron" 2>/dev/null | tr -d '# ')
     p=$(sed -n 's/^paso  *//p' "$PRUEBA_REGISTRO" | tr '\\n' ' ')
+    # El motor nuevo: algo que queda vivo después del instalador.
+    if [ -n "$PRUEBA_QUEDA_VIVO" ]; then /bin/sleep 60 & echo $! >"$PRUEBA_QUEDA_VIVO"; fi
     if [ "$PRUEBA_FRENA" = reiniciar ]; then : >"$PRUEBA_FRENADO"; exec sleep 60; fi
     echo "reinicia el motor: electron \${e:-falta}; pasos \${p% }" >>"$PRUEBA_LOG" ;;
 esac
@@ -75,6 +78,12 @@ case "$1" in --exchange)
   [ -z "$PRUEBA_SIN_CAMBIO" ] || exit 1 ;;
 esac
 exec /bin/mv "$@"
+`;
+/** `sync` corre con la versión nueva ya compilada y antes del cambio: acá se frena hasta que exista el archivo, o rompe lo compilado. */
+const SYNC = `#!/bin/sh
+if [ -n "$PRUEBA_SYNC_ESPERA" ]; then : >"$PRUEBA_SYNC_ESPERA.llego"; while [ ! -e "$PRUEBA_SYNC_ESPERA" ]; do /bin/sleep 0.05; done; fi
+[ -z "$PRUEBA_ROMPE" ] || (cd "$2" && eval "$PRUEBA_ROMPE")
+exit 0
 `;
 /** Todo lo que hay en una carpeta, con su inodo y su fecha: si algo lo tocó, cambia. */
 function foto(dir: string): string[] {
@@ -95,6 +104,7 @@ function casa(nombre: string) {
   ejecutable(path.join(bin, "npm"), NPM);
   ejecutable(path.join(bin, "systemctl"), SYSTEMCTL);
   ejecutable(path.join(bin, "mv"), MV);
+  ejecutable(path.join(bin, "sync"), SYNC);
   const frenado = path.join(dir, "frenado");
   for (const d of ["scripts/instalar.sh", "scripts/registrar-hook.mjs", "systemd", "public/favicon.svg", "public/icon.png"])
     cpSync(path.join(repo, d), path.join(fuente, d), { recursive: true });
@@ -103,6 +113,7 @@ function casa(nombre: string) {
   const preparada = path.join(home, ".local", "share", "trama", "preparada");
   return {
     app, dir, bin, home, preparada,
+    candado: path.join(home, ".local", "share", "trama", ".instalar.lock"),
     lanzador: path.join(home, ".local", "bin", "trama"),
     electron: path.join(nm, "electron", "dist", "electron"),
     huellaDeps: path.join(nm, ".lock-huella"),
@@ -127,24 +138,28 @@ function casa(nombre: string) {
       writeFileSync(path.join(d, ".trama-preparada"), "");
       return { carpeta: d, ...(await this.instalar(extra, ["--preparar", d, "--tag", `v${v}`, "--commit", "c0"], sale)) };
     },
+    /** Lanza el instalador con la salida a ese archivo, sin esperarlo. */
+    lanzar(extra: Record<string, string>, mas: string[], salida: string) {
+      const env = {
+        ...process.env, USER: "trama", HOME: home, XDG_DATA_HOME: path.join(home, ".local", "share"), XDG_CONFIG_HOME: path.join(home, ".config"), XDG_RUNTIME_DIR: dir,
+        PATH: `${bin}:${process.env.PATH}`, TRAMA_INSTALAR_CLI: "0", TRAMA_PUERTO: String((srv.address() as { port: number }).port), TRAMA_SIN_REINICIO_VENTANA: "1",
+        WAYLAND_DISPLAY: "", DISPLAY: "", PRUEBA_LOG: log, PRUEBA_REGISTRO: salida, PRUEBA_FRENADO: frenado, ...extra,
+      };
+      const fd = openSync(salida, "w");
+      const hijo = spawn("bash", [instalador, "--app", fuente, ...mas], { env, detached: true, stdio: ["ignore", fd, fd] });
+      closeSync(fd);
+      return { hijo, fin: new Promise<number | null>((res) => hijo.on("close", res)) };
+    },
     /** Corre el instalador como lo corre Actualizar (la salida a un archivo). Devuelve lo que hizo y lo que dijo. Con PRUEBA_FRENA lo mata ahí. */
     async instalar(extra: Record<string, string> = {}, mas: string[] = ["--escritorio"], sale = 0) {
       writeFileSync(log, "");
       rmSync(frenado, { force: true });
-      const env = {
-        ...process.env, USER: "trama", HOME: home, XDG_DATA_HOME: path.join(home, ".local", "share"), XDG_CONFIG_HOME: path.join(home, ".config"), XDG_RUNTIME_DIR: dir,
-        PATH: `${bin}:${process.env.PATH}`, TRAMA_INSTALAR_CLI: "0", TRAMA_PUERTO: String((srv.address() as { port: number }).port), TRAMA_SIN_REINICIO_VENTANA: "1",
-        WAYLAND_DISPLAY: "", DISPLAY: "", PRUEBA_LOG: log, PRUEBA_REGISTRO: registro, PRUEBA_FRENADO: frenado, ...extra,
-      };
-      const fd = openSync(registro, "w");
-      const hijo = spawn("bash", [instalador, "--app", fuente, ...mas], { env, detached: true, stdio: ["ignore", fd, fd] });
-      const fin = new Promise<number | null>((res) => hijo.on("close", res));
+      const { hijo, fin } = this.lanzar(extra, mas, registro);
       if (extra.PRUEBA_FRENA) {
         await esperarHasta(() => existsSync(frenado), { tope: 30_000 });
         process.kill(-hijo.pid!, "SIGKILL");
       }
       const status = await fin;
-      closeSync(fd);
       const dicho = readFileSync(registro, "utf8");
       assert.equal(status, extra.PRUEBA_FRENA ? null : sale, dicho);
       return { hizo: readFileSync(log, "utf8").trim().split("\n"), dicho };
@@ -379,5 +394,133 @@ test("una carpeta que no creó Trama no se usa ni se borra", { skip: comoRoot },
   r = await c.instalar({}, ["--preparar", otra], 1);
   assert.match(r.dicho, /no es una carpeta de trabajo de Trama/);
   assert.deepEqual([readdirSync(ajena), readdirSync(otra)], [["mio.txt"], [".trama-preparada"]]);
+});
+
+test("dos instaladores a la vez: el segundo espera al primero y la instalada queda siempre entera", { skip: comoRoot }, async () => {
+  const c = casa("dos");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  const [sueltaA, sueltaB, dichoA, dichoB] = ["suelta-a", "suelta-b", "dicho-a", "dicho-b"].map((f) => path.join(c.dir, f));
+  c.version("0.1.1", { electron: "44.0.0" });
+  // A se frena con su versión compilada, justo antes de ponerla; B, si no lo para nadie, rearma la misma carpeta y se frena a medio compilar.
+  const a = c.lanzar({ PRUEBA_SYNC_ESPERA: sueltaA }, ["--escritorio"], dichoA);
+  await esperarHasta(() => existsSync(`${sueltaA}.llego`), { tope: 30_000 });
+  c.version("0.1.2", { electron: "44.0.0" });
+  const b = c.lanzar({ PRUEBA_COMPILA_ESPERA: sueltaB }, ["--escritorio"], dichoB);
+  try {
+    await esperarHasta(() => existsSync(`${sueltaB}.llego`) || /espero a que termine/.test(readFileSync(dichoB, "utf8")), { tope: 30_000 });
+    writeFileSync(sueltaA, "");
+    assert.equal(await a.fin, 0, readFileSync(dichoA, "utf8"));
+    assert.equal(c.puesta(), "0.1.1", "la de A, entera");
+  } finally {
+    for (const f of [sueltaA, sueltaB]) writeFileSync(f, "");
+    await Promise.all([a.fin, b.fin]);
+  }
+  const dicho = readFileSync(dichoB, "utf8");
+  assert.equal(await b.fin, 0, dicho);
+  assert.match(dicho, new RegExp(`^ok +espero a que termine la instalación desde .* \\(proceso ${a.hijo.pid}, desde las \\d\\d:\\d\\d\\)`, "m"), "dice a quién espera");
+  assert.doesNotMatch(dicho, /^AVISO\s+app/m);
+  assert.equal(c.puesta(), "0.1.2", "y después la de B");
+  assert.deepEqual(readdirSync(c.preparada), []);
+});
+
+test("si el otro no termina, sale con error sin tocar nada; vale para instalar y para preparar", { skip: comoRoot }, async () => {
+  const c = casa("ocupado");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  c.version("0.1.1", { electron: "44.0.0" });
+  const suelta = path.join(c.dir, "suelta");
+  const carpeta = path.join(c.preparada, "v0.1.1");
+  mkdirSync(carpeta, { recursive: true });
+  writeFileSync(path.join(carpeta, ".trama-preparada"), "");
+  const p = c.lanzar({ PRUEBA_COMPILA_ESPERA: suelta }, ["--preparar", carpeta, "--tag", "v0.1.1", "--commit", "c0"], path.join(c.dir, "dicho-p"));
+  try {
+    await esperarHasta(() => existsSync(`${suelta}.llego`), { tope: 30_000 });
+    const antes = foto(c.home);
+    for (const mas of [["--escritorio"], ["--preparar", carpeta]]) {
+      const r = await c.instalar({ TRAMA_INSTALAR_ESPERA_S: "1" }, mas, 1);
+      assert.match(r.dicho.trim().split("\n").at(-1)!, /^AVISO {2}app: no toqué nada, sigue andando la preparación de v0\.1\.1 \(proceso \d+/);
+      assert.deepEqual(r.hizo, [""], "ni npm ni systemctl");
+      assert.deepEqual(foto(c.home), antes);
+    }
+  } finally {
+    writeFileSync(suelta, "");
+    await p.fin;
+  }
+  await c.instalar({}, ["--escritorio", "--preparada", carpeta]);
+  assert.equal(c.puesta(), "0.1.1");
+});
+
+test("el candado no lo hereda lo que queda vivo, y se suelta solo si al instalador lo matan", { skip: comoRoot }, async () => {
+  const c = casa("herencia");
+  const vivo = path.join(c.dir, "vivo");
+  c.version("0.1.0", { electron: "44.0.0" });
+  // El instalador anterior dejó su motor (systemctl de mentira) andando con lo que heredó.
+  const libre = () => new Promise<number | null>((res) => spawn("flock", ["-n", c.candado, "true"], { stdio: "ignore" }).on("close", res));
+  await c.instalar({ PRUEBA_QUEDA_VIVO: vivo });
+  const pid = Number(readFileSync(vivo, "utf8"));
+  try {
+    process.kill(pid, 0); // sigue vivo
+    assert.equal(await libre(), 0);
+  } finally {
+    process.kill(pid, "SIGKILL");
+  }
+  c.version("0.1.1", { electron: "44.0.0" });
+  await c.instalar({ PRUEBA_FRENA: "compilar" });
+  await esperarHasta(async () => (await libre()) === 0);
+});
+
+test("sin flock en el sistema instala igual, y lo dice sin contarlo como falla", { skip: comoRoot }, async () => {
+  const c = casa("sin-flock");
+  const todo = path.join(c.dir, "path");
+  mkdirSync(todo);
+  for (const d of [c.bin, ...process.env.PATH!.split(":")].filter((x) => existsSync(x)))
+    for (const f of readdirSync(d)) if (f !== "flock" && !lstatSync(path.join(todo, f), { throwIfNoEntry: false })) symlinkSync(path.join(d, f), path.join(todo, f));
+  c.version("0.1.0", { electron: "44.0.0" });
+  const r = await c.instalar({ PATH: todo });
+  assert.match(r.dicho, /^ok +sin candado \(falta flock/m);
+  assert.doesNotMatch(r.dicho, /^AVISO\s+app/m);
+  assert.equal(c.puesta(), "0.1.0");
+});
+
+test("una versión nueva que no está entera al ir a ponerla no se pone: sale con error y sigue la de antes", { skip: comoRoot }, async () => {
+  const c = casa("rota");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  const antes = foto(c.app);
+  c.version("0.1.1", { electron: "44.0.0" });
+  for (const [rompe, motivo] of [
+    ["rm dist-electron/motor.js", "falta dist-electron/motor.js"], ["rm -r dist", "falta dist/index.html"],
+    ["rm .build-huella", "falta .build-huella"], ["echo otra >.build-huella", "es de otras fuentes"],
+  ]) {
+    const r = await c.instalar({ PRUEBA_ROMPE: rompe }, ["--escritorio"], 1);
+    assert.ok(r.dicho.trim().split("\n").at(-1)!.startsWith(`AVISO  app: la versión nueva no quedó entera (${motivo})`), r.dicho);
+    assert.deepEqual(foto(c.app), antes, rompe);
+    assert.equal(r.hizo.some((l) => l.startsWith("reinicia el motor")), false, rompe);
+    assert.deepEqual(readdirSync(c.preparada), [], rompe);
+  }
+  await c.instalar();
+  assert.equal(c.puesta(), "0.1.1");
+});
+
+test("cortada entre el cambio y el reinicio, la corrida siguiente también borra la carpeta de trabajo, sea la misma versión u otra preparada", { skip: comoRoot }, async () => {
+  const c = casa("resto");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  c.version("0.1.1", { electron: "44.0.0" });
+  await c.instalar({ PRUEBA_FRENA: "reiniciar" });
+  assert.deepEqual(readdirSync(c.preparada), ["directa"], "quedó la de antes");
+  const r = await c.instalar();
+  assert.equal(r.hizo.filter((l) => l.startsWith("reinicia el motor")).length, 1);
+  assert.deepEqual(readdirSync(c.preparada), []);
+  assert.equal(c.puesta(), "0.1.1");
+
+  c.version("0.1.2", { electron: "44.0.0" });
+  await c.instalar({ PRUEBA_FRENA: "reiniciar" });
+  c.version("0.1.3", { electron: "44.0.0" });
+  const p = await c.preparar("0.1.3");
+  await c.instalar({}, ["--escritorio", "--preparada", p.carpeta]);
+  assert.deepEqual(readdirSync(c.preparada), []);
+  assert.equal(c.puesta(), "0.1.3");
 });
 });

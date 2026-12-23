@@ -2,7 +2,8 @@
 // git y el instalador de mentira: nunca toca la red, ni un checkout de verdad, ni compila. El instalador real: instalar-actualizacion.test.ts.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -45,6 +46,8 @@ function pc(o: { dir?: string; tag?: string; instalada?: string } = {}) {
     red: true,
     traido: false,
     commit: SHA,
+    /** A qué commit movieron la etiqueta en GitHub (acá se sabe recién al traerla). */
+    movida: null as string | null,
     /** Cómo termina el compilado (`null`: se cortó) y si espera a `soltar`. */
     compila: 0 as number | null,
     espera: false,
@@ -62,6 +65,11 @@ function pc(o: { dir?: string; tag?: string; instalada?: string } = {}) {
     if (linea.includes("rev-parse")) return x.traido ? { code: 0, stdout: `${x.commit}\n`, salida: "" } : { code: 1, stdout: "", salida: "" };
     const nombre = linea.includes("--preparar ") ? "compilar" : linea.includes("--preparada ") ? "aplicar" : linea.includes("instalar-producto.sh") ? "instalar" : p.cmd === "tar" ? "tar" : p.args.includes("checkout") ? `checkout ${p.args.at(-1)}` : (p.args[0] ?? p.cmd);
     x.hechas.push(nombre);
+    if (nombre === "fetch" && p.args.includes("--force")) {
+      x.hechas[x.hechas.length - 1] = "traer la etiqueta";
+      if (x.red && x.movida) x.commit = x.movida;
+      return x.red ? { code: 0, salida: "" } : { code: 128, salida: "fatal: sin red\n" };
+    }
     if (nombre === "fetch") return x.red ? ((x.traido = true), { code: 0, salida: "" }) : { code: 128, salida: "fatal: sin red\n" };
     if (nombre === "aplicar" || nombre === "instalar") {
       p.alPid?.(900);
@@ -137,9 +145,63 @@ test("al ver una versión nueva la prepara sola, una vez; al tocar Actualizar s�
   x.hechas.length = vistos.length = 0;
   assert.deepEqual(await x.act.pedir("ya"), { ok: true, version: "0.2.0" });
   await esperarHasta(async () => (await x.act.estadoActual()).fase === "hecho");
-  assert.deepEqual(x.hechas, ["checkout refs/tags/v0.2.0", "aplicar"], "ni red ni compilación");
+  assert.deepEqual(x.hechas, ["traer la etiqueta", "checkout refs/tags/v0.2.0", "aplicar"], "no baja ni compila nada");
   assert.equal(vistos[0], "instalando:motor");
   assert.ok(!vistos.some((v) => /bajando|compilando/.test(v)), vistos.join());
+});
+
+test("la etiqueta se vuelve a mirar antes de aplicar: si la movieron a otro commit lo preparado no se usa; sin red, sí", async () => {
+  for (const [red, movida, espera] of [
+    [true, "c".repeat(40), ["traer la etiqueta", "fetch", "checkout refs/tags/v0.2.0", "instalar"]],
+    [false, "c".repeat(40), ["traer la etiqueta", "checkout refs/tags/v0.2.0", "aplicar"]],
+  ] as const) {
+    const x = pc();
+    await x.act.leerAviso();
+    await esperarHasta(() => x.prep.estado()?.fase === "lista");
+    x.hechas.length = 0;
+    x.red = red;
+    x.movida = movida;
+    await x.act.pedir("ya");
+    await esperarHasta(async () => (await x.act.estadoActual()).fase === "hecho");
+    assert.deepEqual(x.hechas, espera, `red: ${red}`);
+  }
+});
+
+test("pasoTraerTag, con git de verdad: trae la etiqueta movida, que `git fetch --tags` rechaza, y no toca las demás", async () => {
+  const dir = mkdtempSync(path.join(tmp, "git-"));
+  const [origen, copia] = [path.join(dir, "origen"), path.join(dir, "copia")];
+  const git = (cwd: string, ...a: string[]) =>
+    execFileSync("git", ["-c", "user.name=p", "-c", "user.email=p@p", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", ...a], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true }).trim();
+  mkdirSync(origen);
+  git(origen, "init", "-q");
+  git(origen, "commit", "-q", "--allow-empty", "-m", "uno");
+  for (const t of ["v0.2.0", "v0.1.0"]) git(origen, "tag", t);
+  git(dir, "clone", "-q", origen, copia);
+  const antes = git(copia, "rev-parse", "v0.2.0");
+  git(origen, "commit", "-q", "--allow-empty", "-m", "dos");
+  for (const t of ["v0.2.0", "v0.1.0"]) git(origen, "tag", "-f", t);
+  const p = m.pasoTraerTag("v0.2.0", copia);
+  git(p.cwd, ...p.args);
+  assert.equal(git(copia, "rev-parse", "v0.2.0"), git(origen, "rev-parse", "HEAD"));
+  assert.equal(git(copia, "rev-parse", "v0.1.0"), antes);
+  assert.throws(() => m.pasoTraerTag("v0.2.0:refs/heads/main", copia), /tag inválido/);
+});
+
+test("un enlace a otra carpeta no se borra ni se vacía, aunque del otro lado esté la marca", { skip: process.platform === "win32" && "sólo Linux prepara de fondo" }, async () => {
+  const x = pc();
+  const ajena = path.join(x.dir, "ajena");
+  mkdirSync(ajena);
+  for (const f of [MARCA, "mio.txt"]) writeFileSync(path.join(ajena, f), "");
+  const base = path.join(x.datos, "preparada");
+  mkdirSync(base, { recursive: true });
+  symlinkSync(ajena, path.join(base, "v0.1.9"));
+  symlinkSync(ajena, path.join(base, "v0.2.0"));
+  await x.prep.preparar("v0.2.0", x.checkout);
+  assert.equal(x.prep.fallo("v0.2.0"), true, "tampoco se usa");
+  await x.prep.descartar("v0.2.0");
+  await x.prep.limpiar();
+  assert.deepEqual(readdirSync(ajena).sort(), [MARCA, "mio.txt"].sort());
+  assert.deepEqual(readdirSync(base).sort(), ["v0.1.9", "v0.2.0"]);
 });
 
 test("con un juego (o sin saber si hay) no arranca; cuando termina, sí", async () => {
@@ -242,6 +304,16 @@ test("sale otra versión: se prepara ésa y se borra la vieja, y sólo las carpe
   assert.deepEqual(readdirSync(path.join(base, "v9.9.9")), ["mio.txt"]);
 });
 
+test("lista: vale desde el mismo momento en que se muestra, aunque se esté terminando de anotar", async () => {
+  const x = pc();
+  let vista: Promise<string | null> | undefined;
+  x.prep.alCambiar(() => {
+    if (x.prep.estado()?.fase === "lista" && x.prep.corriendo()) vista ??= x.prep.lista("v0.2.0", x.checkout);
+  });
+  await x.prep.preparar("v0.2.0", x.checkout);
+  assert.equal(await vista, path.join(x.datos, "preparada", "v0.2.0"));
+});
+
 test("lista: sólo si es de ese tag, del mismo commit y está entera", async () => {
   const x = pc();
   await x.prep.preparar("v0.2.0", x.checkout);
@@ -289,7 +361,7 @@ test("si aplicar falla, el checkout vuelve a donde estaba, lo preparado se desca
   x.aplica = { code: 0, salida: "AVISO  app: no pude cambiar la versión instalada\nlisto.\n" };
   await x.act.pedir("ya");
   await esperarHasta(async () => (await x.act.estadoActual()).fase === "error");
-  assert.deepEqual(x.hechas, ["checkout refs/tags/v0.2.0", "aplicar", `checkout ${RAMA}`]);
+  assert.deepEqual(x.hechas, ["traer la etiqueta", "checkout refs/tags/v0.2.0", "aplicar", `checkout ${RAMA}`]);
   x.aplica = { code: 0, salida: "listo.\n" };
   x.hechas.length = 0;
   assert.equal((await x.act.pedir("ya")).ok, true);
@@ -328,7 +400,7 @@ test("una espera que dejó el motor anterior prepara lo que falte y aplica al qu
   const b = x.otroMotor().act;
   await b.retomar();
   await esperarHasta(async () => (await b.estadoActual()).fase === "hecho");
-  assert.deepEqual(x.hechas, [...PREPARAR, "checkout refs/tags/v0.2.0", "aplicar"]);
+  assert.deepEqual(x.hechas, [...PREPARAR, "traer la etiqueta", "checkout refs/tags/v0.2.0", "aplicar"]);
 });
 
 test("ya instalada: lo preparado no se muestra y se limpia", async () => {

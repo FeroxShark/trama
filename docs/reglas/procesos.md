@@ -11,7 +11,12 @@ Salieron de `AGENTS.md` (sección «Cómo se trabaja» y «Mapa rápido»): van 
   copian fuentes adentro de `app/` (con una compilación fallida `package.json` decía la versión nueva y no dejaba reintentar). La ventana se relanza sola apenas el motor nuevo contesta, así que todo entra **antes** de reiniciarlo, nunca escribiendo encima
   del binario en uso (daba «Text file busy»). Las huellas no llevan la versión de Trama (`huella_deps`, y la versión de Electron): con el lock entero, cada versión reinstalaba todo.
   - `node_modules` sin cambios va por enlace duro: ahí **nada se escribe en el lugar**, se borra y se crea (si no, se cambia también el de la instalada).
-  - Sólo se borran carpetas con la marca `.trama-preparada`. `.reinicio-pendiente` viaja adentro de la versión nueva: si se corta entre el cambio y el reinicio, la próxima corrida lo termina.
+  - Sólo se borran carpetas con la marca `.trama-preparada`. `.reinicio-pendiente` viaja adentro de la versión nueva: si se corta entre el cambio y el reinicio, la próxima corrida lo termina y borra lo que quedó en `preparada/directa`.
+  - **Un instalador por vez:** toda corrida de `instalar-producto.sh` (instalar o `--preparar`; no `--solo-apt` ni `--solo-timers`) toma primero el candado `~/.local/share/trama/.instalar.lock` (`flock`, `de_a_uno`) y lo tiene hasta el final: dos a la vez
+    compartían `preparada/directa` y quedaba instalada una app sin build. El segundo dice a quién espera, hasta 10 min (`TRAMA_INSTALAR_ESPERA_S`); si no lo consigue sale 1 sin tocar nada. El candado es de un proceso que sólo espera; el trabajo va en un hijo
+    (`--con-candado`) sin ese descriptor: nada de lo que quede vivo (motor, ventana, `systemctl`) lo hereda. No borres el archivo ni pases el descriptor. Sin `flock` instala igual, sin candado, y lo dice.
+  - Lo último antes de `intercambiar` es `esta_entera` (`motor.js`, `index.html` y `.build-huella` igual a la de la fuente): si falla no cambia nada y sale 1.
+  - Antes de aplicar se trae la etiqueta (`pasoTraerTag`, tope 15 s; sin red, sigue): si apunta a otro commit, lo preparado no se usa y se compila.
   - No se prepara con un juego andando ni si no se sabe (`trama-tope-juego --json`: juego de Steam, modo juego o Moonlight; no mira la pantalla completa).
   - Lo que lee la interfaz (preparando, lista, esperando a, aplicando, hecha, error) está en la tabla de arriba de `actualizacion-trama.ts`; `etapaTrama` lo da en una palabra.
   - Lo cubren `tests/instalar-actualizacion.test.ts` (el instalador, con cortes) y `tests/preparar-trama.test.ts`.
