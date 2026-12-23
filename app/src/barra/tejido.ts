@@ -34,6 +34,20 @@ export function hilosWindows(e: EstadoActualizacion | null): Hilo[] | null {
 
 const porciento = (e: EstadoActualizacion) => Math.min(100, Math.max(0, Math.round(e.progreso ?? 0)));
 
+/**
+ * Por qué falló, en una frase llana (la clave del texto). Lo que llega es la última línea de git, del instalador o un mensaje de Trama
+ * (su clave `main.*` o ya traducido); lo crudo queda en el tooltip y en el registro. El orden importa: el disco lleno rompe lo demás.
+ */
+const MOTIVOS: [RegExp, string][] = [
+  [/no space left|ENOSPC|disk quota|EDQUOT/i, "tj.motivoDisco"],
+  [/sigue andando|otra instalación de Trama|index\.lock|tramaYaEnCurso|ya hay una actualización|update already/i, "tj.motivoOtro"],
+  [/could not resolve|unable to access 'https?:|failed to connect|couldn't connect|could not read from remote|network is unreachable|connection (timed out|refused|reset)|ENOTFOUND|EAI_AGAIN|ENETUNREACH|ETIMEDOUT|ECONNRESET/i, "tj.motivoRed"],
+  [/compilación falló|no quedó entera|no puedo compilar|error TS\d+/i, "tj.motivoCompilar"],
+  [/tramaInterrumpida|se interrumpió antes de terminar|interrupted before/i, "tj.motivoCortada"],
+  [/tramaSucio|cambios sin commitear|uncommitted changes/i, "tj.motivoSucio"],
+];
+export const motivoError = (texto: string): string => MOTIVOS.find(([re]) => re.test(texto))?.[1] ?? "tj.motivoOtraCosa";
+
 export type Palabra = { clave: string; vars?: Record<string, string | number>; icono?: "error" | "espera" };
 
 const DEL_PASO = { bajando: "tj.bajando", compilando: "tj.compilando", motor: "tj.motor", ventana: "tj.ventana" } as const;

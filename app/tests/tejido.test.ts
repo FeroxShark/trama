@@ -20,7 +20,7 @@ registerHooks({
 });
 Object.assign(globalThis, { location: { search: "?idioma=es" }, window: {} });
 
-const { hilosDe, hilosWindows, palabraDe } = await import("../src/barra/tejido.ts");
+const { hilosDe, hilosWindows, motivoError, palabraDe } = await import("../src/barra/tejido.ts");
 const { EsperaTrama } = await import("../src/barra/EsperaTrama.tsx");
 const { crearSecuencia } = await import("../src/actualizando.ts");
 
@@ -84,8 +84,29 @@ test("«Reiniciar igual» está desde el principio de la espera, con el aviso de
 
 test("instalando, la caída del motor muestra el corte aunque el motor no haya avisado", () => {
   const vistos: string[] = [];
-  const s = crearSecuencia({ pantalla: { paso: (n, velo) => vistos.push(`${n}${velo ? "v" : ""}`), fin: () => vistos.push("fin") }, llega: false });
+  let rendirse = () => {};
+  const s = crearSecuencia({ pantalla: { paso: (n, velo) => vistos.push(`${n}${velo ? "v" : ""}`), fin: () => vistos.push("fin") }, llega: false, seRinde: (fn) => (rendirse = fn) });
   s.instalando(true);
   s.motorCaido();
   assert.deepEqual(vistos, ["1v", "2v"]);
+  rendirse();
+  assert.deepEqual(vistos, ["1v", "2v", "fin"], "si el motor no vuelve, el cartel se destapa");
+});
+
+test("el motivo del error se dice en llano; lo que no se reconoce, sin adivinar", () => {
+  const casos: [string, string][] = [
+    ["fatal: unable to access 'https://github.com/x/y.git/': Could not resolve host: github.com", "tj.motivoRed"],
+    ["npm error code ENOSPC", "tj.motivoDisco"],
+    ["fatal: write error: No space left on device", "tj.motivoDisco"],
+    ["app: no toqué nada, sigue andando la instalación desde /x (proceso 9, desde las 10:00); probá de nuevo cuando termine", "tj.motivoOtro"],
+    ["app: la compilación falló (ver /tmp/build.log)", "tj.motivoCompilar"],
+    ["\u0001i18n:main.tramaInterrumpida\u0001\u0001", "tj.motivoCortada"],
+    ["fatal: unable to access '/home/x/.gitconfig': Permission denied", "tj.motivoOtraCosa"],
+    ["bash motor/scripts/instalar-producto.sh", "tj.motivoOtraCosa"],
+  ];
+  for (const [crudo, clave] of casos) assert.equal(motivoError(crudo), clave, crudo);
+  for (const idioma of ["es", "en"]) {
+    const dicc = readFileSync(new URL(`../src/i18n/${idioma}.ts`, import.meta.url), "utf8");
+    for (const [, clave] of casos) assert.ok(dicc.includes(`"${clave}":`), `${idioma} ${clave}`);
+  }
 });

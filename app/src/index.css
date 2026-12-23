@@ -5784,6 +5784,9 @@ summary.sis-div-t:hover,
   width: 7.5rem;
   height: 7.5rem;
 }
+.act[data-pc][data-va] .act-m path {
+  transition: stroke-opacity 420ms cubic-bezier(0.65, 0, 0.15, 1);
+}
 .act[data-pc][data-va] .act-m {
   transition:
     transform 420ms cubic-bezier(0.65, 0, 0.15, 1),
@@ -5807,16 +5810,16 @@ summary.sis-div-t:hover,
   transition: opacity 200ms ease-out;
 }
 /* Mientras se espera al motor, una onda por los hilos (empieza tarde: el primer cuadro es el logo entero). */
-.act[data-pc][data-cubre] .act-m path {
+.act[data-pc][data-onda] .act-m path {
   animation: act-onda 1200ms ease-in-out 600ms 25;
 }
-.act[data-pc][data-cubre] .act-m path:nth-child(2) {
+.act[data-pc][data-onda] .act-m path:nth-child(2) {
   animation-delay: 750ms;
 }
-.act[data-pc][data-cubre] .act-m path:nth-child(3) {
+.act[data-pc][data-onda] .act-m path:nth-child(3) {
   animation-delay: 900ms;
 }
-.act[data-pc][data-cubre] .act-m path:nth-child(4) {
+.act[data-pc][data-onda] .act-m path:nth-child(4) {
   animation-delay: 1050ms;
 }
 @keyframes act-onda {
@@ -5830,7 +5833,8 @@ html[data-act] .riel-logo .riel-marca {
 @media (prefers-reduced-motion: reduce) {
   .act[data-pc]::before,
   .act[data-pc] .act-m,
-  .act[data-pc] .act-cap {
+  .act[data-pc] .act-cap,
+  .act[data-pc] .act-m path {
     transition: none !important;
   }
   .act[data-pc] .act-m path {

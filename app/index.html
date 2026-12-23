@@ -203,8 +203,15 @@
           var m = document.querySelector(".riel-logo .riel-marca");
           var r = m && m.getBoundingClientRect();
           if (!r || !r.width) return null;
-          return "translate(" + (r.left + r.width / 2 - innerWidth / 2) + "px, " + (r.top + r.height / 2 - innerHeight / 2) + "px) scale(" + r.width / marca.clientWidth + ")";
+          return "translate(" + (r.left + r.width / 2 - innerWidth / 2) + "px, " + (r.top + r.height / 2 - innerHeight / 2) + "px) scale(" + r.width / parseFloat(getComputedStyle(marca).width) + ")";
         };
+        // Los hilos que en la barra no están tejidos salen y aterrizan tenues: sin esto el logo cambiaba de golpe al despegar.
+        var caminos = marca.querySelectorAll("path");
+        var comoLaBarra = function () {
+          var h = document.querySelectorAll(".riel-logo .tej-h");
+          caminos.forEach(function (c, i) { c.style.strokeOpacity = h[i] && h[i].getAttribute("data-e") !== "hecho" ? "0.2" : ""; });
+        };
+        var entero = function () { caminos.forEach(function (c) { c.style.strokeOpacity = ""; }); };
         var cubrir = function (deLaBarra) {
           clearTimeout(reloj);
           if (cubierto) return;
@@ -213,10 +220,14 @@
           var desde = deLaBarra && lugar();
           if (desde) {
             marca.style.transform = desde;
+            comoLaBarra();
             marca.getBoundingClientRect();
             el.setAttribute("data-va", "");
           }
           marca.style.transform = "";
+          entero();
+          // La onda, sólo en la que llega: la que se va queda quieta y entera, igual al primer cuadro de la nueva.
+          if (!deLaBarra) el.setAttribute("data-onda", "");
           el.setAttribute("data-cubre", "");
           document.documentElement.setAttribute("data-act", "");
         };
@@ -224,7 +235,12 @@
           if (!cubierto) return;
           cubierto = false;
           var a = lugar();
+          // La onda se frena donde va, y de ahí cada hilo pasa a como lo muestra la barra.
+          caminos.forEach(function (c) { c.style.strokeOpacity = getComputedStyle(c).strokeOpacity; });
+          el.removeAttribute("data-onda");
+          marca.getBoundingClientRect();
           el.setAttribute("data-va", "");
+          comoLaBarra();
           el.removeAttribute("data-cubre");
           marca.style.transform = a || "";
           if (!a) marca.style.opacity = "0";
@@ -233,6 +249,7 @@
             el.removeAttribute("data-va");
             document.documentElement.removeAttribute("data-act");
             marca.style.transform = marca.style.opacity = "";
+            entero();
           };
           if (matchMedia("(prefers-reduced-motion: reduce)").matches) soltar();
           else reloj = setTimeout(soltar, 440);
@@ -258,7 +275,11 @@
             else el.removeAttribute("data-on");
           },
         };
-        if (q.get("actualizando") === "1") window.__act.paso(2, false);
+        // La que llega se destapa sola si el motor no contesta (la que se va lo hace con SE_RINDE_MS, src/actualizando.ts).
+        if (q.get("actualizando") === "1") {
+          window.__act.paso(2, false);
+          setTimeout(window.__act.fin, 30000);
+        }
       })();
     </script>
     <div id="root"></div>

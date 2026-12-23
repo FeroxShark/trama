@@ -21,10 +21,10 @@ import { claveAviso, faseEfectiva, faseVigente, yaEstrenada, type FaseAct as Fas
 import { useFoco } from "../foco";
 import { ClaveTrama } from "./ClaveTrama";
 import { EsperaTrama } from "./EsperaTrama";
-import { palabraDe } from "./tejido";
+import { motivoError, palabraDe } from "./tejido";
 import { useTejido } from "./tejido-estado";
 import "./marca-tejida.css";
-import { t } from "../i18n";
+import { t, textoMain } from "../i18n";
 import { enOtros, Fijo, Reserva } from "../i18n/Fijo";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
@@ -361,8 +361,8 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude", tejido =
                 <TriangleAlert aria-hidden="true" />
                 {t("tj.errorTitulo", { v: a.ultima })}
               </div>
-              <div className="avc-n" role="alert" data-tip={fallo}>
-                {corto(fallo)}
+              <div className="avc-n" role="alert" data-tip={textoMain(fallo)}>
+                {t(motivoError(fallo) as "tj.motivoRed")}
               </div>
               <div className="avc-n">{t("tj.seguis", { v: a.instalada })}</div>
               <div className="avc-a">
