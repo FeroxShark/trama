@@ -1,11 +1,11 @@
 // Los topes de memoria del motor: cada prueba falla si lo que retiene o reserva vuelve a crecer sin límite.
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { mock, test } from "node:test";
+import { after, mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 // El main se importa con los .js de sus imports (como en dist-electron): se mapean a los .ts del checkout.
@@ -25,6 +25,10 @@ const { Lector } = await import("../electron/transcripts.ts");
 const { AlmacenMemoria } = await import("../electron/memoria-almacen.ts");
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-memoria-"));
+// La carpeta se va siempre al salir. Si matan la prueba, la borra scripts/test.mjs, que le da a este archivo un TMPDIR propio.
+const limpiar = () => rmSync(tmp, { recursive: true, force: true });
+after(limpiar);
+process.on("exit", limpiar);
 /** Un transcript de unos `mb` MB. */
 function transcript(nombre: string, mb: number): string {
   const f = path.join(tmp, `${nombre}.jsonl`);
@@ -32,14 +36,22 @@ function transcript(nombre: string, mb: number): string {
   writeFileSync(f, linea.repeat(mb));
   return f;
 }
+/** Usa un transcript y lo borra: son decenas de MB cada uno. */
+async function usar(f: string, uso: (f: string) => Promise<unknown>) {
+  try {
+    await uso(f);
+  } finally {
+    rmSync(f, { force: true });
+  }
+}
 
 test("panel de contexto: lo retenido no pasa del tope y se suelta si nadie lo pide", async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
   try {
-    for (let i = 0; i < 5; i++) await jsonl.leerTranscript(transcript(`panel${i}`, 12));
+    for (let i = 0; i < 5; i++) await usar(transcript(`panel${i}`, 12), jsonl.leerTranscript);
     assert.ok(jsonl.retenido().bytes <= jsonl.TOPE_BYTES, `retiene ${jsonl.retenido().bytes}`);
     // El último queda aunque solo pase el tope: es el que se está mirando.
-    await jsonl.leerTranscript(transcript("enorme", 40));
+    await usar(transcript("enorme", 40), jsonl.leerTranscript);
     assert.equal(jsonl.retenido().archivos, 1);
     mock.timers.tick(jsonl.QUIETO_MS);
     assert.equal(jsonl.retenido().archivos, 0);
@@ -52,14 +64,15 @@ test("conversaciones: tope por peso, el chat cerrado se suelta y la quieta tambi
   mock.timers.enable({ apis: ["setTimeout"] });
   try {
     conv.olvidarConv();
-    for (let i = 0; i < 6; i++) await conv.convDe(`s${i}`, transcript(`conv${i}`, 20));
+    for (let i = 0; i < 6; i++) await usar(transcript(`conv${i}`, 20), (f) => conv.convDe(`s${i}`, f));
     assert.ok(conv.retenidas().bytes <= conv.MAX_BYTES, `retiene ${conv.retenidas().bytes}`);
     assert.ok(conv.retenidas().sesiones >= 2);
-    const f = transcript("cerrado", 1);
     conv.olvidarConv();
-    await conv.convDe("c", f);
-    await conv.convDe("c#gemini", f);
-    await conv.convDe("otro", f);
+    await usar(transcript("cerrado", 1), async (f) => {
+      await conv.convDe("c", f);
+      await conv.convDe("c#gemini", f);
+      await conv.convDe("otro", f);
+    });
     conv.olvidarConv("c");
     assert.equal(conv.retenidas().sesiones, 1);
     mock.timers.tick(conv.QUIETA_MS);
@@ -96,6 +109,7 @@ test("consumo: se lee de a trozos chicos y una línea larga igual cuenta", async
     espia.mock.restore();
   }
   assert.equal(l.lectura.total.m?.salida, 5 * 102);
+  rmSync(f);
 });
 
 test("búsqueda en la memoria: no trae los textos de todo el índice", () => {
