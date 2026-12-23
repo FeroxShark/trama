@@ -2982,9 +2982,11 @@ export function armarNucleo() {
     await cierres.anotar(String(sid), motivo).catch(silencio("historial-chats"));
   });
   manejar("lider:retomar", (_e, x: { sid: string; modelo: string; effort: string; nombre?: string }) => lider.retomar(x));
-  manejar("lider:conversacion", (_e, x: { sid: string; antes?: number | null }) =>
-    lider.conversacionLider({ sid: x?.sid, n: 50, antes: x?.antes ?? null }),
+  // `n`: saltar a un mensaje lejano trae lo que falta de una (paginaDe lo acota a 500); sin él, la página de siempre.
+  manejar("lider:conversacion", (_e, x: { sid: string; antes?: number | null; n?: number }) =>
+    lider.conversacionLider({ sid: x?.sid, n: Number(x?.n) > 0 ? Number(x.n) : 50, antes: x?.antes ?? null }),
   );
+  manejar("lider:marcas", (_e, x: { sid: string; antes?: number | null }) => lider.marcasLider({ sid: x?.sid, antes: x?.antes ?? null }));
   manejar("lider:mirar", (e, sid: string | null) => mirarTranscript(quien(e), sid ? String(sid) : null));
   manejar("lider:traer", (_e, x: { sid: string; modelo: string; effort: string; nombre?: string; modo?: string; cortar?: boolean }) => {
     verEspera(String(x?.sid));

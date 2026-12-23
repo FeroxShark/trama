@@ -1492,11 +1492,17 @@ function previoDe(lista: Crudo[], i: number): string | undefined {
   return (q >= 0 ? lista[q].uuid : null) ?? undefined;
 }
 
+/**
+ * Los mensajes que se ven, en orden: el lugar en esta lista es el `i` de cada uno en la vista. Un paso que sólo razonó (Gemini: el
+ * razonamiento y su herramienta son mensajes aparte) cuenta: la tanda del stream lo tiene igual.
+ */
+export const visibles = (todos: readonly Crudo[]): Crudo[] =>
+  todos.filter((m) => !m.marcas.oculto && (m.texto !== "" || m.herramientas.length > 0 || m.pensado || m.marcas.compacto || m.marcas.destrabo || m.marcas.cambio || m.imagenes));
+
 /** Una página de la conversación, con la forma de `pa --hilo --json`. */
 export function paginaDe(est: EstadoConv, id: string, transcript: string | null, { n = 50, antes = null }: Pagina = {}) {
   const { todos, compactaciones, compactada } = est;
-  // Un paso que sólo razonó (Gemini: el razonamiento y su herramienta son mensajes aparte) cuenta: la tanda del stream lo tiene igual.
-  const lista = todos.filter((m) => !m.marcas.oculto && (m.texto !== "" || m.herramientas.length > 0 || m.pensado || m.marcas.compacto || m.marcas.destrabo || m.marcas.cambio || m.imagenes));
+  const lista = visibles(todos);
   const total = lista.length;
   const k = Math.max(1, Math.min(500, Math.floor(n) || 50));
   const hasta = antes == null ? total : Math.min(total, Math.max(0, Math.floor(antes)));

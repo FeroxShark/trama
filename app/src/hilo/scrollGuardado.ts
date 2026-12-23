@@ -188,6 +188,24 @@ function afirmarFondo(z: HTMLElement, s: Seguidor, clave: string) {
   requestAnimationFrame(paso);
 }
 
+/** A cuánto del borde de arriba queda el mensaje al que se salta (px). */
+export const AIRE_SALTO = 28;
+
+/** Lleva la conversación al mensaje `k` y lo sostiene ahí mientras se mide lo que lo rodea. `false`: no está cargado. */
+export function saltarA(z: HTMLElement, s: Seguidor, clave: string, k: string): boolean {
+  const a: Ancla = { k, n: 0, y: AIRE_SALTO };
+  const e = ubicar(z, a);
+  if (!e) return false;
+  soltarScroll(clave);
+  pendientes.delete(clave);
+  anclasPendientes.delete(clave);
+  fondosPendientes.delete(clave);
+  z.scrollTop += e.getBoundingClientRect().top - z.getBoundingClientRect().top - a.y;
+  anotar(z, s);
+  afirmar(z, s, clave, a);
+  return true;
+}
+
 /** Falta cargar páginas para llegar al punto que se está recuperando. */
 export const faltaLlegar = (clave: string) => llegando.has(clave);
 

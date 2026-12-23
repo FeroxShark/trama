@@ -1,0 +1,187 @@
+/* Las rayitas del chat (src/hilo/Rayitas.tsx). Las medidas de cada rayita van en px, como las que calcula rayitas-logica.ts: son un
+   dibujo, no letra. `--o` (0 a 1) es cuánto la estira la onda del mouse. */
+:where(.hilo[data-chat-lider]) {
+  position: relative;
+}
+.ray {
+  position: absolute;
+  left: 8px;
+  z-index: 2;
+  width: 54px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+/* Llegan después de los mensajes: se funden, sin mover nada. */
+.ray,
+.ray-pie {
+  animation: ray-entra 0.16s ease-out;
+}
+@keyframes ray-entra {
+  from {
+    opacity: 0;
+  }
+}
+.ray:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.ray-i,
+.ray-m {
+  position: absolute;
+  left: 6px;
+  pointer-events: none;
+}
+.ray-i {
+  width: 34px;
+  height: 2px;
+  margin-top: -1px;
+  border-radius: var(--radio-1);
+  background: var(--borde-6);
+  transform: scaleX(calc(0.35 + 0.65 * var(--o, 0)));
+  transform-origin: 0 50%;
+  transition: transform 0.12s ease-out;
+}
+.ray-i[aria-selected="true"] {
+  z-index: 1;
+  height: 3px;
+  margin-top: -1.5px;
+  background: var(--texto-1);
+  transform: scaleX(max(0.75, calc(0.35 + 0.65 * var(--o, 0))));
+}
+.ray-i[data-mira] {
+  background: var(--texto-1);
+}
+.ray-m {
+  transform: translateX(calc(18px + 22px * var(--o, 0)));
+  transition: transform 0.12s ease-out;
+}
+.ray-m[data-actual] {
+  transform: translateX(calc(32px + 8px * var(--o, 0)));
+}
+.ray-m[data-que="pregunta"] {
+  margin-top: -8px;
+  color: var(--decision-texto);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 16px;
+}
+.ray-m[data-junto] {
+  margin-left: 12px;
+}
+.ray-m[data-que="fotos"] {
+  width: 7px;
+  height: 6px;
+  margin-top: -3px;
+  border: 1.5px solid var(--texto-5);
+  border-radius: 1.5px;
+}
+.ray-pie {
+  position: absolute;
+  left: 8px;
+  z-index: 3;
+  display: flex;
+  width: 50px;
+  flex-direction: column;
+  align-items: center;
+  color: var(--texto-5);
+  font-size: var(--letra-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateY(calc(-100% - 10px));
+}
+.ray-pie button {
+  display: grid;
+  width: 34px;
+  height: 26px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+}
+.ray-pie button:hover:not(:disabled) {
+  background: var(--sup-2);
+  color: var(--texto-1);
+}
+.ray-pie button:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.ray-pie button:disabled {
+  opacity: 0.4;
+}
+.ray-globo {
+  position: absolute;
+  left: 68px;
+  z-index: 20;
+  width: max-content;
+  max-width: min(21.25rem, calc(100% - 80px));
+  padding: var(--esp-2-5) var(--esp-3);
+  border: 1px solid var(--borde-5);
+  border-radius: var(--r-md);
+  background: var(--sup-3);
+  box-shadow: 0 0.5rem 1.75rem var(--sombra);
+  color: var(--texto-1);
+  font-size: var(--letra-5);
+  pointer-events: none;
+}
+.ray-globo p {
+  margin: 0;
+  font-weight: 500;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.ray-globo > span {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  margin-top: var(--esp-1);
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+}
+.ray-globo > span[data-que="pregunta"] {
+  color: var(--decision-texto);
+  font-weight: 600;
+}
+.ray-globo > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--esp-6);
+  margin-top: var(--esp-1);
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+}
+.ray-dicho {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* El mensaje al que se saltó: un anillo que se apaga. */
+.conv > [data-llego] {
+  animation: ray-llego 1.1s ease-out;
+}
+@keyframes ray-llego {
+  0%,
+  45% {
+    box-shadow: 0 0 0 2px var(--acento);
+  }
+  to {
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ray,
+  .ray-pie {
+    animation: none;
+  }
+  .ray-i,
+  .ray-m {
+    transition: none;
+  }
+}

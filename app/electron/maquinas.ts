@@ -34,7 +34,7 @@ type Sl = { uso: unknown; lideres: { version: number; lideres: Fila[]; analista?
 type Cola = { sid: string } & Record<string, unknown>;
 
 /** Lo que se le pide a la otra máquina aunque tenga otro build: sólo lecturas. Lo demás (M4) pide el mismo build. */
-const LECTURAS: ReadonlySet<string> = new Set(["lider:conversacion", "lider:mirar", "lider:pendientes", "lider:visto", "pa:hilo", "proyectos:lista", "proyectos:carpetas", "memoria:buscar", "imagen:leer", "sesion:leer", "contexto:desglose", "contexto:subagentes"]);
+const LECTURAS: ReadonlySet<string> = new Set(["lider:conversacion", "lider:marcas", "lider:mirar", "lider:pendientes", "lider:visto", "pa:hilo", "proyectos:lista", "proyectos:carpetas", "memoria:buscar", "imagen:leer", "sesion:leer", "contexto:desglose", "contexto:subagentes"]);
 
 /** Cuánto se espera la búsqueda de la otra máquina antes de contestar sin ella (su primera consulta puede tener que levantar el embebedor). */
 const ESPERA_MEMORIA_MS = 8000;
