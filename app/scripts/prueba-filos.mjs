@@ -169,6 +169,8 @@ const lugares = (W, H, extra = {}) =>
     ok(!cab.cortado && cab.arriba >= 4, q + `en la cabecera el modelo va entero y el número no toca el borde (${cab.modelo}, a ${cab.arriba} px)`);
     await a.hasta(() => !!document.querySelector(".app > .cs .ms-franja"));
 
+    // Atrás ya la dio por cerrada, pero la hoja sigue bajando: apoyar el dedo sobre ella en el aire la agarra a ella y no al chat.
+    await a.hasta((x, y) => !document.elementFromPoint(x, y)?.closest(".hoja-cel"), W * 0.8, y);
     // Derecha a mitad, devolver, y pasada la mitad.
     await a.llevar(W * 0.8, y, -W * 0.4, 0, { soltar: false });
     l = await a.lugar();
