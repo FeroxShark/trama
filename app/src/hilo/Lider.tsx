@@ -121,6 +121,7 @@ import { anclarFondo, anotar, bajar, seguir } from "./seguir";
 import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, soltarScroll } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { useSeguir } from "./useSeguir";
+import { useChatEscritorio } from "./rueda-chat";
 import { cola, comandosAgy, comandosClaude, confirmar, contestado, enCurso, enviado, escuchar, estilosClaude, fallo, mensajesVistos, parando, ponerEstilos, ponerPedidosAlDia, ponerModo, suscribir, suscribirComandos, suscribirEstilos, type FinTurno, type Pedido } from "./vivo";
 import { ASPECTO, esModo, MODO_DEFAULT, siguienteModo, type Modo } from "./modos";
 import { directo, ESTILOS_FABRICA, menuEn, moverSel, parsearComando, reemplazar, type Sugerencia, type Valores } from "./comandos";
@@ -715,6 +716,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const pidiendo = useRef(false);
   // Pegado al fondo mientras llega contenido; si el usuario sube, se suelta (src/hilo/seguir.ts).
   const seg = useSeguir(zona);
+  useChatEscritorio(zona, seg, clave);
   // Uno de terminal: que compacta lo dice la marca del hook (uno de la app lo dice en su stream, HaceChat); la caja mira el hook también para «Compactar y cambiar».
   const compactaHook = useCompactando(l && !l.caido ? l.id : null);
   const compacta = !app ? compactaHook : null;
