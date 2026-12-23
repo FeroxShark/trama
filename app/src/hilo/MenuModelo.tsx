@@ -107,7 +107,13 @@ export function MenuModelo(p: Props) {
   }, [p.senal]);
 
   const flota = abierto && !angosto;
-  useFoco(menu, { activo: flota && !pend, alCerrar: () => (todos ? setTodos(false) : cerrar()), ignorar: '.menu:not(.cm-pop) *, [aria-modal="true"] *', devolver: () => boton.current });
+  // Al abrir, el foco va a la perilla aunque no sea lo primero: abrir y flechas cambia el esfuerzo. Antes de `useFoco`, que no lo mueve si ya
+  // está adentro; sin niveles, enfoca lo primero.
+  const enfocar = flota && !pend;
+  useEffect(() => {
+    if (enfocar) menu.current?.querySelector<HTMLElement>(".cm-perilla")?.focus({ preventScroll: true });
+  }, [enfocar]);
+  useFoco(menu, { activo: enfocar, alCerrar: () => (todos ? setTodos(false) : cerrar()), ignorar: '.menu:not(.cm-pop) *, [aria-modal="true"] *', devolver: () => boton.current });
   useLayoutEffect(() => {
     if (!flota) return;
     const poner = () => {

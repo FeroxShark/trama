@@ -365,6 +365,8 @@ export function crearActualizacionTrama(deps: Deps = {}) {
   let estado: Chequeo | null = null;
   let enCurso: Promise<Aviso | null> | null = null;
   let actualizando: Promise<Actualizado> | null = null;
+  /** El resultado ya se mostró y falta sólo guardarlo: quien reintenta en ese momento espera eso, no recibe «ya en curso». */
+  let cerrando = false;
   let armado = false;
   // La consulta a GitHub: el ETag va con `ultima` (es del mismo release); la pausa y el mínimo entre intentos espacian sin mostrar nada.
   let etag: string | null = null;
@@ -647,6 +649,7 @@ export function crearActualizacionTrama(deps: Deps = {}) {
       // Un "instalando" de un instalador que murió después de que arrancó este motor (seguía vivo al reiniciarlo) se cierra acá:
       // si no, Actualizar quedaba trabado en "ya en curso" para siempre.
       await estadoActual();
+      if (cerrando) await actualizando;
       const e = await cargarAct();
       if ((e.fase === "esperando" && modo === "esperar") || e.fase === "instalando" || actualizando) return { ok: false, error: textoT("main.tramaYaEnCurso") };
       const v = await validar();
@@ -746,6 +749,7 @@ export function crearActualizacionTrama(deps: Deps = {}) {
         await volverCheckout(version, vuelta);
         // Si no llegó a empezar porque había otro instalador andando, lo preparado sigue sirviendo para el próximo intento.
         if (lista && !ocupado) await prep?.descartar(tag);
+        cerrando = true;
         await poner({ fase: "error", error });
         return { ok: false, error };
       };
@@ -774,15 +778,20 @@ export function crearActualizacionTrama(deps: Deps = {}) {
         const falla = paso.cmd === "bash" ? falloDelInstalador(r.salida) : null;
         if (falla) return fallo(falla);
       }
+      cerrando = true;
       await poner({ fase: "hecho", version });
       return { ok: true, version };
     })()
       .catch(async (e: unknown): Promise<Actualizado> => {
         const error = e instanceof Error ? e.message : String(e);
+        cerrando = true;
         await poner({ fase: "error", error });
         return { ok: false, error };
       })
-      .finally(() => (actualizando = null));
+      .finally(() => {
+        actualizando = null;
+        cerrando = false;
+      });
     return actualizando;
   }
 

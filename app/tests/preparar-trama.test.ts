@@ -140,6 +140,8 @@ test("al ver una versión nueva la prepara sola, una vez; al tocar Actualizar s�
   await x.act.leerAviso();
   await x.act.leerAviso();
   assert.deepEqual(x.hechas, PREPARAR, "una sola vez por versión");
+  // El estado se lee antes de que salga el aviso (primero se guarda en disco): se espera el aviso.
+  await esperarHasta(() => vistos.includes("nada:lista"));
   assert.deepEqual([...new Set(vistos)], ["nada:preparando", "nada:lista"]);
 
   x.hechas.length = vistos.length = 0;
@@ -233,7 +235,7 @@ test("Actualizar que no pudo empezar porque había otro instalador: lo preparado
   assert.equal(await x.prep.lista("v0.2.0", x.checkout), path.join(x.datos, "preparada", "v0.2.0"));
   x.aplica = { code: 0, salida: "listo.\n" };
   x.hechas.length = 0;
-  await x.act.pedir("ya");
+  assert.deepEqual(await x.act.pedir("ya"), { ok: true, version: "0.2.0" }, "reintentar apenas se ve el error no dice «ya en curso»");
   await esperarHasta(async () => (await x.act.estadoActual()).fase === "hecho");
   assert.deepEqual(x.hechas, ["fetch", "checkout refs/tags/v0.2.0", "aplicar"]);
 });
@@ -392,6 +394,8 @@ test("el motor se reinicia con la preparación en marcha: el nuevo la sigue; si 
   assert.equal(b.corriendo(), true);
   dejarLista(path.join(x.datos, "preparada", "v0.2.0"), "v0.2.0", SHA);
   x.vivos.delete(500);
+  // El reloj con el que mira no mantiene vivo al proceso: acá no hay otra cosa andando, así que se espera con uno que sí.
+  await esperarHasta(() => !b.corriendo());
   await sigue;
   assert.equal(b.estado()?.fase, "lista");
   assert.equal(cuenta(x.hechas, "compilar"), 1, "no compila de nuevo");
