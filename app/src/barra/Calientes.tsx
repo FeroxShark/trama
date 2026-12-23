@@ -89,7 +89,7 @@ function ProyectoModelo({ nombre, modelo, effort }: { nombre: string; modelo?: s
 }
 
 /** El rayito con lo que queda de caché. Sin vencimiento (un motor que no lo informa) no hay dato y no se dibuja nada. */
-function Queda({ modelo, vence }: { modelo: string | null | undefined; vence: number | null | undefined }) {
+export function Queda({ modelo, vence }: { modelo: string | null | undefined; vence: number | null | undefined }) {
   const pintor = useMemo(() => (vence != null && cacheAplica(modelo) ? pintorQueda(vence) : null), [modelo, vence]);
   if (!pintor) return null;
   return (
@@ -101,7 +101,7 @@ function Queda({ modelo, vence }: { modelo: string | null | undefined; vence: nu
   );
 }
 
-const pintorReciente =
+export const pintorReciente =
   (actividad: number): Pintor =>
   (ahora) => {
     const segundos = Math.max(0, ahora - actividad);
@@ -190,13 +190,13 @@ export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, lider
 }
 
 /** El estado de una tarjeta, a la derecha del título: ícono y palabra; nunca sólo el color. */
-function Estado({ estado, pintor }: { estado: EstadoCaliente; pintor?: Pintor | null }) {
+export function Estado({ estado, pintor }: { estado: EstadoCaliente; pintor?: Pintor | null }) {
   return (
     <span className="cal-est" data-estado={estado}>
       {estado === "espera" ? (
         <>
           <Hand size={14} strokeWidth={2} aria-hidden="true" />
-          <span className="cal-est-t">{tr("estado.decision")}</span>
+          <span className="cal-est-t">{tr("hoja.teEspera")}</span>
         </>
       ) : estado === "corre" ? (
         <>
@@ -310,7 +310,7 @@ export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cur
 }
 
 /** Un worker dentro de la isla de su líder: su nombre y su estado en palabras. Es el mismo botón que el de la lista (`wbtn`: el cursor lo busca ahí). */
-const Worker = memo(function Worker({ it, proyecto, abierto, cursor, alAbrir, acciones }: { it: Item; proyecto?: string; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; acciones?: (it: Item) => ReactNode }) {
+export const Worker = memo(function Worker({ it, proyecto, abierto, cursor, alAbrir, acciones }: { it: Item; proyecto?: string; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; acciones?: (it: Item) => ReactNode }) {
   useIdioma();
   const h = it.h;
   const tipo = tipoDe(h, it.estado);

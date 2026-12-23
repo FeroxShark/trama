@@ -3,7 +3,7 @@
 // (ni un render de React por movimiento) y el orden se asienta al soltar (`alSoltar`).
 //
 // Se arrastra lo que trae `data-mueve` (su id) y `data-grupo` (entre quiénes se mueve), agarrado
-// de su fila (`.lider`) o del nombre de la carpeta (`.proy-nom`). Empieza recién pasados unos
+// de su fila o del encabezado de su proyecto (`ASAS`). Empieza recién pasados unos
 // píxeles: un clic sin mover sigue siendo un clic. Soltar afuera o Escape lo cancela. Sólo con
 // mouse o lápiz: con el dedo, arrastrar es scrollear y mantener apretado es el menú (`tooltip.ts`).
 
@@ -21,8 +21,6 @@ type Opciones = {
   /** Falso mientras no se puede reordenar (buscando: ahí el orden es el de la búsqueda). */
   puede: () => boolean;
   alSoltar: (m: Movida) => void;
-  /** La bandeja de logos de proyectos (`BandejaProyectos`): soltar un líder sobre la ficha de otro proyecto lo mueve ahí, como sobre su carpeta. */
-  bandeja?: () => HTMLElement | null;
   /** Avisa cuándo empieza y cuándo termina un arrastre: mientras dura, la barra no reacomoda nada (`activas.ts`, `diferir`). */
   alArrastrar?: (si: boolean) => void;
 };
@@ -33,30 +31,27 @@ const UMBRAL = 5;
 const BORDE = 28;
 const PASO = 14;
 
-/** La ficha de la bandeja que está bajo el punto (por geometría, como las carpetas). */
-function bajoFicha(bandeja: HTMLElement | null, x: number, y: number): HTMLElement | null {
-  return (
-    [...(bandeja?.querySelectorAll<HTMLElement>("[data-ficha]") ?? [])].find((f) => {
-      const c = f.getBoundingClientRect();
-      return x >= c.left && x <= c.right && y >= c.top && y <= c.bottom;
-    }) ?? null
-  );
-}
+/** De dónde se agarra: la fila de un chat o el encabezado de un proyecto, en la vista de un proyecto y en la lista por carpetas. */
+const ASAS = ".lider, .proy-nom, .gl-cab, .gl .cal-abrir, .gl .lp-abrir[data-lider]";
+const DE_PROYECTO = ".proy-nom, .gl-cab";
+const CAJA = ".proy, .gl-proy";
+const slugDe = (caja: HTMLElement | null | undefined): string | undefined =>
+  !caja || caja.hasAttribute("data-fuera") ? undefined : (caja.dataset.proyecto ?? caja.querySelector<HTMLElement>(":scope > .proy-cab .proy-nom")?.dataset.carpeta);
 
 export function armarArrastre(lista: HTMLElement, o: Opciones): () => void {
   let cortar: (() => void) | null = null;
 
   const bajar = (e: PointerEvent) => {
     if (e.button !== 0 || e.pointerType === "touch" || !e.isPrimary || cortar || !o.puede()) return;
-    const asa = (e.target as Element | null)?.closest?.(".lider, .proy-nom");
+    const asa = (e.target as Element | null)?.closest?.(ASAS);
     const unidad = asa?.closest<HTMLElement>("[data-mueve]");
     const grupo = unidad?.dataset.grupo;
     const id = unidad?.dataset.mueve;
-    if (!asa || !unidad || !grupo || !id || (grupo === CARPETAS) !== asa.classList.contains("proy-nom")) return;
-    const hermanos = () => [...lista.querySelectorAll<HTMLElement>("[data-grupo]")].filter((x) => x.dataset.grupo === grupo);
+    if (!asa || !unidad || !grupo || !id || (grupo === CARPETAS) !== asa.matches(DE_PROYECTO)) return;
+    const hermanos = () => [...lista.querySelectorAll<HTMLElement>("[data-grupo]")].filter((x) => x.dataset.grupo === grupo && x.closest("[data-seccion]") === unidad.closest("[data-seccion]"));
     const otraCarpeta = () =>
-      grupo !== CARPETAS && [...lista.querySelectorAll<HTMLElement>(".proy")].some((p) => p !== unidad.closest(".proy") && !!p.querySelector<HTMLElement>(":scope > .proy-cab .proy-nom")?.dataset.carpeta);
-    if (hermanos().length < 2 && !otraCarpeta() && !o.bandeja?.()) return;
+      grupo !== CARPETAS && [...lista.querySelectorAll<HTMLElement>(CAJA)].some((p) => p !== unidad.closest(CAJA) && !!slugDe(p));
+    if (hermanos().length < 2 && !otraCarpeta()) return;
 
     const x0 = e.clientX;
     const y0 = e.clientY;
@@ -79,17 +74,13 @@ export function armarArrastre(lista: HTMLElement, o: Opciones): () => void {
     };
     const carpetaBajo = (): { el: HTMLElement; slug: string } | null => {
       if (grupo === CARPETAS) return null;
-      // Una ficha de la bandeja de proyectos (que no es la del proyecto del propio líder).
-      const propio = unidad.closest<HTMLElement>(".proy")?.querySelector<HTMLElement>(":scope > .proy-cab .proy-nom")?.dataset.carpeta;
-      const ficha = bajoFicha(o.bandeja?.() ?? null, x, y);
-      if (ficha) return ficha.dataset.ficha && ficha.dataset.ficha !== propio ? { el: ficha, slug: ficha.dataset.ficha } : null;
       // Por geometría: lo que queda bajo el puntero durante el arrastre no recibe eventos (`pointer-events: none`), así que elementFromPoint no sirve.
-      const el = [...lista.querySelectorAll<HTMLElement>(".proy")].find((p) => {
+      const el = [...lista.querySelectorAll<HTMLElement>(CAJA)].find((p) => {
         const c = p.getBoundingClientRect();
         return x >= c.left && x <= c.right && y >= c.top && y <= c.bottom;
       });
-      const slug = el?.querySelector<HTMLElement>(":scope > .proy-cab .proy-nom")?.dataset.carpeta;
-      const propia = unidad.closest<HTMLElement>(".proy");
+      const slug = slugDe(el);
+      const propia = unidad.closest<HTMLElement>(CAJA);
       return el && slug && el !== propia ? { el, slug } : null;
     };
 
@@ -110,8 +101,10 @@ export function armarArrastre(lista: HTMLElement, o: Opciones): () => void {
         return;
       }
       desmarcar();
+      // Lo caliente va por urgencia: se mueve de proyecto, pero no se acomoda.
+      if (grupo.startsWith("caliente:")) return esconder();
       // Reordenar sólo dentro de la carpeta propia: fuera de ella y de otra carpeta es afuera.
-      const marco = grupo === CARPETAS ? L : (unidad.closest(".proy")?.getBoundingClientRect() ?? L);
+      const marco = grupo === CARPETAS ? L : (unidad.closest(CAJA)?.getBoundingClientRect() ?? L);
       if (x < L.left || x > L.right || y < Math.max(L.top, marco.top) || y > Math.min(L.bottom, marco.bottom)) return esconder();
       const hs = hermanos();
       const cajas = hs.map((h) => h.getBoundingClientRect());

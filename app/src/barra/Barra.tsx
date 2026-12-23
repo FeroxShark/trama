@@ -24,7 +24,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, LoaderCircle, Moon, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, Bug, type LucideIcon } from "lucide-react";
+import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, LoaderCircle, Moon, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, Bug, type LucideIcon, ListFilter, X } from "lucide-react";
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ChatHistorial, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
 import { compactarFijo, escenaFija, fuente, type Maquinas } from "../datos/fuente";
 import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
@@ -178,9 +178,9 @@ import { acopleInicialBarra, chatsAbiertoEn, contextoAbiertoEn } from "./acople-
 import { ANCHO_RIEL, zonaDe, type PanelId } from "./acople-logica";
 import { useAcople, type UseAcople } from "./useAcople";
 import { aRiel, actualizarOrdenProyectos, filtrarArbol, hilosArbol, hilosCarpeta, filasCarpeta, QUIETOS_VISTA, segunLista } from "./riel-logica";
-import { BandejaProyectos } from "./BandejaProyectos";
-import { ListaPlana } from "./ListaPlana";
-import { claveGrupo, entradasPlanas, filasVisiblesPlanas, type EntradaPlana } from "./lista-plana-logica";
+import { ListaGrupos } from "./ListaGrupos";
+import { armarGrupos, filasDeGrupos, firmaGrupos } from "./grupos-logica";
+import { claveGrupo, entradasPlanas, type EntradaPlana } from "./lista-plana-logica";
 import { fichasBandeja } from "./bandeja-proyectos-logica";
 import { ariaProyecto, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, guardarModo, leerAperturas, leerModo, modoVisto, muestraSinLider, paraIntegrar, proyectoAbierto, verDe, type FichaProyecto, type ModoRiel, type Resumen } from "./riel-lista-logica";
 import { LogoCab } from "./Logo";
@@ -346,10 +346,9 @@ const BOTONES_PIE: [CualPanel, LucideIcon][] = [
 ];
 
 /** Cómo se ordena lo que no se movió a mano: lo último que se usó arriba, por nombre o agrupado por proyecto. */
-const MODOS: [ModoOrden, "orden.recientes" | "orden.az" | "orden.proyecto"][] = [
+const MODOS: [ModoOrden, "orden.recientes" | "orden.az"][] = [
   ["recientes", "orden.recientes"],
   ["az", "orden.az"],
-  ["proyecto", "orden.proyecto"],
 ];
 const SIN_FILAS: Item[] = [];
 
@@ -967,14 +966,23 @@ export function Barra() {
   // Con «Todos» elegido en la bandeja y sin buscar, debajo de «Calientes» va la isla plana «Anteriores»; con un proyecto elegido, sólo ese proyecto.
   const plano = !buscando && filtroVigente === null;
   const entradasPlana = useMemo(() => (plano ? entradasPlanas(grupos, nombres.orden, recientes) : []), [plano, grupos, nombres.orden, recientes]);
-  // «Por proyecto»: la isla va agrupada y cada grupo recuerda su pliegue (filtrando por estado, todos abiertos). Los grupos van por
-  // su chat más reciente: ahí el orden puesto a mano no rige, y el botón dice el modo y no «Manual».
-  const porProyecto = modoOrden(nombres.orden) === "proyecto";
-  const grupoPlegado = porProyecto ? (p: string) => !verVigente && aperturas.get(claveGrupo(p)) === false : undefined;
-  const manual = hayOrdenManual(nombres.orden) && !(porProyecto && plano);
+  // Cada proyecto una sola vez, con sus chats calientes a la vista; lo demás va plegado de fábrica y cada grupo recuerda lo que se eligió.
+  const porNombre = modoOrden(nombres.orden) === "az";
+  const { vivos, demas } = useMemo(() => {
+    if (!plano) return { vivos: [], demas: [] };
+    const proyectos = bandeja.map((f) => f.proyecto);
+    if (porNombre) proyectos.sort((a, b) => nombreDeTira(a).localeCompare(nombreDeTira(b)));
+    return armarGrupos({
+      calientes, sueltos, frias: entradasPlana, proyectos, manual: nombres.orden.carpetas, lideres: nombres.orden.lideres,
+      otros: verVigente ? undefined : (p) => (porCarpetaCC.get(p)?.length ?? 0) + (archivados.get(p)?.length ?? 0),
+    });
+  }, [plano, bandeja, porNombre, nombreDeTira, calientes, sueltos, entradasPlana, nombres.orden, verVigente, porCarpetaCC, archivados]);
+  const grupoAbierto = (p: string) => !!verVigente || aperturas.get(claveGrupo(p)) === true;
+  const ordenDibujado = [...vivos, ...demas].map((g) => g.proyecto);
+  const manual = hayOrdenManual(nombres.orden);
   const ordenChats = useMemo(
-    () => entradasFirma(entradasCalientes(calientes, sueltos), plano ? entradasPlana : [], grupoPlegado),
-    [calientes, sueltos, plano, entradasPlana, porProyecto, verVigente, aperturas],
+    () => (plano ? firmaGrupos(vivos, demas, grupoAbierto, activa) : entradasFirma(entradasCalientes(calientes, sueltos), [])),
+    [calientes, sueltos, plano, vivos, demas, verVigente, aperturas, activa],
   );
   const firmaChats = useMemo(() => firmaTexto(ordenChats), [ordenChats]);
   const corteChats = useMemo(
@@ -995,13 +1003,14 @@ export function Barra() {
   // El teclado recorre en el orden en que se ve: primero los workers de las islas de «Calientes» (y los sueltos que esperan), después la isla plana
   // o el proyecto elegido.
   const visibles = [
-    ...workersRecorribles(calientes, calPlegados, sueltos),
-    ...(plano ? filasVisiblesPlanas(entradasPlana, cerrados, verCerrados, workersPlanaPlegados, grupoPlegado) : filasVisibles(arbolQuieto, desplegada, verCerrados, buscando, workersPlegados)),
+    ...(plano
+      ? [...filasDeGrupos([...vivos, ...demas], { abierto: grupoAbierto, activa, calPlegados, plegados: workersPlanaPlegados }), ...(verCerrados ? cerrados : [])]
+      : [...workersRecorribles(calientes, calPlegados, sueltos), ...filasVisibles(arbolQuieto, desplegada, verCerrados, buscando, workersPlegados)]),
   ];
   const virtual = visibles.length > UMBRAL;
 
   const maquinas = useMaquinas();
-  const ultimo = useUltimo({ maquinas, hilos, optimista, visibles, grupos, desplegada, cursor, activa, busqueda, panel, enCurso, arbol, orden: nombres.orden, lideresVistos, carpetasReg, titulos, recientes, bandeja });
+  const ultimo = useUltimo({ maquinas, hilos, optimista, visibles, grupos, desplegada, cursor, activa, busqueda, panel, enCurso, arbol, orden: nombres.orden, lideresVistos, carpetasReg, titulos, recientes, ordenDibujado });
 
   // Integrar, Descartar y Deshacer del panel de Ramas: optimistas como Cerrar.
   const actuar = useCallback(
@@ -2192,7 +2201,7 @@ export function Barra() {
     const el = e.target as HTMLElement;
     const w = el.closest<HTMLElement>("[data-fila]");
     const l = el.closest<HTMLElement>("[data-lider]");
-    const c = el.closest(".proy-cab")?.querySelector<HTMLElement>("[data-carpeta]") ?? null;
+    const c = el.closest(".proy-cab, .gl-cab-fila")?.querySelector<HTMLElement>("[data-carpeta]") ?? null;
     const de: MenuAbierto["de"] | null = w
       ? { tipo: "worker", id: w.dataset.fila! }
       : l
@@ -2334,15 +2343,14 @@ export function Barra() {
       raiz: () => raiz.current,
       linea: () => linea.current,
       puede: () => !ultimo.current.busqueda.trim(),
-      bandeja: () => raiz.current?.querySelector<HTMLElement>(".bandeja-proy") ?? null,
       // Mientras se arrastra, "Activas" y los proyectos no se reacomodan (`diferir`): lo que se agarra no se mueve de lugar.
       alArrastrar: (si) => setMirando((m) => (m.arrastre === si ? m : { ...m, arrastre: si })),
       alSoltar: (m) => {
         // Soltado sobre otra carpeta: el líder se mueve ahí (no se reordena).
         if (m.aCarpeta) return moverARef.current(m.id, m.aCarpeta);
-        const { orden, grupos, titulos, recientes } = ultimo.current;
+        const { orden, grupos, titulos, recientes, ordenDibujado } = ultimo.current;
         const carpeta = m.grupo === CARPETAS ? null : m.grupo.slice(m.grupo.indexOf(":") + 1);
-        const visibles = visiblesDe(grupos, orden, titulos, carpeta, recientes);
+        const visibles = carpeta === null && ordenDibujado.length ? ordenDibujado.filter((p) => p !== GENERAL) : visiblesDe(grupos, orden, titulos, carpeta, recientes);
         if (!visibles) return;
         asentarOrden(reordenar(orden, carpeta, visibles, m.id, m.junto, m.antes));
       },
@@ -2359,22 +2367,6 @@ export function Barra() {
     });
     setNombres((n) => ({ ...n, orden: nuevo }));
     fuente.guardarOrden(nuevo);
-  };
-
-  /**
-   * Arrastrar con la bandeja de logos (`arrastre-bandeja.ts`): una ficha entre otras reordena los proyectos (el mismo `reordenar` y la misma
-   * persistencia que el menú «Subir/Bajar», sobre las fichas tal como se ven) y un chat soltado sobre una ficha corre `moverA`, la del menú «Mover».
-   */
-  const arrastreBandeja = {
-    raiz: () => raiz.current,
-    lista: listaEl,
-    proyectoDe: (sid: string) => ultimo.current.arbol.lideres.get(sid)?.proyecto,
-    alReordenar: (proyecto: string, junto: string, antes: boolean) => {
-      const { orden, bandeja: fichas } = ultimo.current;
-      asentarOrden(reordenar(orden, null, fichas.map((f) => f.proyecto).filter((p) => p !== GENERAL), proyecto, junto, antes));
-    },
-    alMoverChat: (sid: string, proyecto: string) => moverARef.current(sid, proyecto),
-    alArrastrar: (si: boolean) => setMirando((m) => (m.arrastre === si ? m : { ...m, arrastre: si })),
   };
 
   /** Vuelve al orden automático: borra lo que se acomodó a mano (carpetas y líderes); el interruptor de prioridad queda como estaba. */
@@ -2403,8 +2395,14 @@ export function Barra() {
    * que se ve junto a la fila (un líder plegado en "en espera" no cuenta para uno que está a la vista).
    */
   const pasoOrden = (de: MenuAbierto["de"], dir: -1 | 1): Orden | null => {
-    const { orden, grupos, titulos, recientes } = ultimo.current;
+    const { orden, grupos, titulos, recientes, ordenDibujado } = ultimo.current;
     if (de.tipo === "worker") return null;
+    if (de.tipo === "carpeta" && ordenDibujado.length) {
+      // En la lista por carpetas el vecino es el de su misma parte: «Calientes» o «Demás proyectos».
+      const libres = ordenDibujado.filter((p) => p !== GENERAL);
+      const parte = vivos.some((g) => g.proyecto === de.proyecto) ? vivos : demas;
+      return de.proyecto === GENERAL ? null : reordenarPaso(orden, null, libres, de.proyecto, dir, parte.map((g) => g.proyecto).filter((p) => p !== GENERAL));
+    }
     if (de.tipo === "carpeta") {
       const visibles = visiblesDe(grupos, orden, titulos, null, recientes);
       return visibles && de.proyecto !== GENERAL ? reordenarPaso(orden, null, visibles, de.proyecto, dir) : null;
@@ -2848,7 +2846,7 @@ export function Barra() {
   }, [faltaTanda, topeRamas, busqueda]);
   // El historial y el orden van en el renglón del primer título que haya; sin títulos (cargando, lista vacía), en un renglón propio.
   const dondeControles =
-    calientes.length + sueltos.length > 0 ? "calientes" : !hilos ? "fila" : plano && entradasPlana.length > 0 ? "plana" : fichasDibujadas.length > 0 ? "carpeta" : "fila";
+    calientes.length + sueltos.length > 0 ? "calientes" : !hilos ? "fila" : plano && demas.length > 0 ? "plana" : fichasDibujadas.length > 0 ? "carpeta" : "fila";
   const controles = (
     <div className="tit-controles">
       {/* El historial de chats (archivados y cerrados), a la vista y no sólo en el menú de orden o con Ctrl+H. */}
@@ -2863,25 +2861,9 @@ export function Barra() {
       >
         <History size={13} strokeWidth={2} aria-hidden="true" />
       </button>
-      {/* Cómo se acomoda lo que no se movió a mano. */}
-      <button
-        type="button"
-        className="orden"
-        data-guia="limpiar-chats"
-        aria-haspopup="menu"
-        aria-expanded={menuOrden !== null}
-        aria-label={tr("orden.aria")}
-        data-tip={tr("orden.aria")}
-        onClick={(e) => {
-          const c = e.currentTarget.getBoundingClientRect();
-          setMenuOrden({ x: c.left, y: c.bottom + 4, origen: e.currentTarget });
-        }}
-      >
-        {manual ? tr("orden.manual") : tr(MODOS.find(([m]) => m === modoOrden(nombres.orden))![1])}
-        <ChevronDown size={12} strokeWidth={2} />
-      </button>
     </div>
   );
+  const modoTxt = manual ? tr("orden.manual") : tr(porNombre ? "orden.az" : "orden.recientes");
   const barraColEl = (
   <div className="barra-col">
   <div className="top">
@@ -2891,6 +2873,22 @@ export function Barra() {
         <CampoBuscar ref={campo} buscador={buscador} />
         <kbd>{buscando ? tr("barra.nDeTotal", { n: hilosArbol(arbolVisto), total: hilosArbol(arbolSinBuscar) }) : "Ctrl F"}</kbd>
       </label>
+      {/* Cómo se acomoda lo que no se movió a mano. */}
+      <button
+        type="button"
+        className="orden orden-top"
+        data-guia="limpiar-chats"
+        aria-haspopup="menu"
+        aria-expanded={menuOrden !== null}
+        aria-label={`${tr("orden.aria")}: ${modoTxt}`}
+        data-tip={`${tr("orden.aria")}: ${modoTxt}`}
+        onClick={(e) => {
+          const c = e.currentTarget.getBoundingClientRect();
+          setMenuOrden({ x: c.left, y: c.bottom + 4, origen: e.currentTarget });
+        }}
+      >
+        <ListFilter size={16} strokeWidth={2} aria-hidden="true" />
+      </button>
       <BotonMemoria abierto={memoria} alClic={() => setMemoria(true)} />
       <button
         type="button"
@@ -2920,23 +2918,18 @@ export function Barra() {
     onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setMirando((m) => (m.foco ? { ...m, foco: false } : m))}
     onContextMenu={abrirMenu}
   >
-    {/* En el celular el riel angosto de la izquierda ya trae un logo por proyecto (y «Todo»): la bandeja de la lista no se dibuja, así no salen dos veces. */}
-    {angosto ? null : (
-    <BandejaProyectos
-      fichas={bandeja}
-      filtro={filtroVigente}
-      nombreDe={nombreDeTira}
-      alElegir={(p) => {
-        abrirChats();
-        alternarProyecto(p);
-      }}
-      alTodos={verTodos}
-      alMenu={menuDeRiel}
-      arrastre={MODO.captura ? undefined : arrastreBandeja}
-    />
-    )}
+    {filtroVigente !== null ? (
+      <div className="gl-solo">
+        <span>{tr("grupo.solo", { p: nombreDeTira(filtroVigente) })}</span>
+        <button type="button" className="gl-todos" onClick={verTodos}>
+          <X size={14} strokeWidth={2} aria-hidden="true" />
+          {tr("riel.todoTip")}
+        </button>
+      </div>
+    ) : null}
     {dondeControles === "fila" ? <div className="resumen">{controles}</div> : null}
     <DeslizarChats lista={lista} orden={ordenChats} firma={firmaChats} contexto={corteChats} activo={animarChats}>
+    {plano ? null : (
     <Calientes
       controles={dondeControles === "calientes" ? controles : null}
       items={calientes}
@@ -2951,6 +2944,7 @@ export function Barra() {
       alAbrirLider={abrirLider}
       alAbrirWorker={abrir}
     />
+    )}
     {/* El error de `pa` va arriba sin tapar lo último que se leyó bien. */}
     {errorDatos ? (
       <div className="lista-aviso" data-error="" role="alert">
@@ -2963,22 +2957,38 @@ export function Barra() {
       // Recién con los datos: si no, la primera carga entraría animada.
       <LoBuscado.Provider value={busqueda}>
       {plano ? (
-        <ListaPlana
-          controles={dondeControles === "plana" ? controles : null}
-          entradas={entradasPlana}
+        <ListaGrupos
+          vivos={vivos}
+          demas={demas}
+          controles={controles}
           nombreDe={nombreDeTira}
-          elegida={(e) => (e.rama.lider ? activa === e.rama.clave : activa === e.rama.vivas[0]?.h.id)}
-          workerAbierto={activa}
+          abierto={grupoAbierto}
+          fijo={!!verVigente}
+          alAlternar={(p) => fijarApertura(claveGrupo(p), !grupoAbierto(p))}
+          activa={activa}
           cursor={cursor}
+          calPlegados={calPlegados}
+          alPlegarCaliente={plegarCaliente}
           plegados={workersPlanaPlegados}
           alPlegar={(r) => plegar(claveWorkers(r.lider!.id))}
-          grupoPlegado={grupoPlegado}
-          alPlegarGrupo={(p) => fijarApertura(claveGrupo(p), aperturas.get(claveGrupo(p)) === false)}
           alAbrirLider={abrirLider}
           alAbrirWorker={abrir}
           resueltos={resueltosLista}
+          integrar={integrar}
           nuevo={(it) => novedad(it.h, it.estado, leidos)}
           acciones={botonesPlana}
+          accionesSuelta={botonesWorker}
+          arrastra={!verVigente && !MODO.captura}
+          otros={(p) => {
+            const claude = porCarpetaCC.get(p) ?? SIN_CONVS;
+            const guardados = archivadosDe(p);
+            return (
+              <>
+                {claude.length ? <ClaudeCode convs={claude} abierta={desplegada(claveClaude(p))} alPlegar={() => plegar(claveClaude(p))} alAbrir={abrirClaude} conCarpeta={p === OTRAS} personal={p === GENERAL} /> : null}
+                {guardados.length ? <Archivados chats={guardados} abierta={desplegada(claveArchivados(p))} alPlegar={() => plegar(claveArchivados(p))} alDesarchivar={desarchivar} buscando={false} /> : null}
+              </>
+            );
+          }}
         />
       ) : null}
       <AnimatePresence mode="popLayout" initial={false}>
@@ -3270,7 +3280,7 @@ export function Barra() {
               setMenuOrden(null);
             }}
             items={[
-              ...MODOS.map(([m, etq]) => ({ clave: m, fijo: true, texto: tr(etq), marcado: !manual && modoOrden(nombres.orden) === m, alElegir: () => { ponerModo(m); setMenuOrden(null); } })),
+              ...MODOS.map(([m, etq]) => ({ clave: m, fijo: true, texto: tr(etq), marcado: !manual && (m === "az") === porNombre, alElegir: () => { ponerModo(m); setMenuOrden(null); } })),
               { clave: "limpiar", fijo: true, texto: tr("limpiar.menu"), alElegir: () => { setLimpiando({ origen: menuOrden.origen }); setMenuOrden(null); } },
               { clave: "historial", fijo: true, texto: tr("historial.menu"), alElegir: () => { setHistorial({ origen: menuOrden.origen }); setMenuOrden(null); } },
             ]}
