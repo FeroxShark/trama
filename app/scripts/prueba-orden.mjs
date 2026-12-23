@@ -270,6 +270,8 @@ try {
   // La carpeta personal arranca plegada por estar quieta.
   ok(await a.hasta(() => document.querySelectorAll(".gl-proy").length >= 3, "las carpetas"), "llegaron los líderes a la barra");
   ok(await a.en(() => !!document.querySelector('[data-marco] .riel .lista')), "Chats arranca dentro del riel");
+  // Los chats y los workers llegan por separado: hasta que esté todo, un chat puede verse un instante en la otra parte de la lista.
+  await a.hasta((c) => document.querySelector('.gl-cab[data-carpeta="atlas"]')?.getAttribute("aria-expanded") === "false" && !!document.querySelector(`.calientes [data-lider="${c}"]`) && !document.querySelector(".gl .lp-abrir"), "la lista asentada", CUATRO);
   const nombres = await a.fichas();
   ok(new Set(nombres).size === nombres.length, `cada proyecto aparece una sola vez: ${nombres.join(" ")}`);
   ok(await a.en((c) => document.querySelectorAll(`.calientes [data-lider="${c}"]`).length === 1 && document.querySelectorAll(`.gl [data-lider="${c}"]`).length === 1 && !document.querySelector(".gl .lp-abrir"), CUATRO), "plegado se ve el chat caliente, una vez, y nada de lo frío");
