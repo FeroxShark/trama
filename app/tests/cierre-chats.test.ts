@@ -754,18 +754,21 @@ test("un registro de antes, apagado: no sigue solo aunque Ajustes diga que sí",
 });
 
 test("el tope de veces seguidas rige también en el cierre ordenado: a la cuarta avisa y no sigue", () => {
-  const { e, c, pasar } = armar({ retomarSolo: true });
-  for (let ciclo = 0; ciclo < 4; ciclo++) {
+  for (const rebota of [false, true]) {
+    const { e, c, pasar } = armar({ retomarSolo: true });
+    for (let ciclo = 0; ciclo < 4; ciclo++) {
+      c.alCierre(entrada({ vuelve: e.ahora + 3600, desde: e.ahora }));
+      if (rebota) c.alRechazo("a", rechazo(["seguí con la lista"], e.ahora + 3600));
+      c.turnoBien("a"); // el turno del cierre: dejó su resumen y terminó bien
+      pasar(3600 + MARGEN_RETOMAR_S);
+    }
+    assert.deepEqual([e.encolados.length, e.agotados, c.de("a")?.agotado], [MAX_RETOMAS, ["a"], true], `rebota: ${rebota}`);
+    // La persona escribe: empieza de nuevo.
+    c.duenoEscribio("a");
     c.alCierre(entrada({ vuelve: e.ahora + 3600, desde: e.ahora }));
-    c.turnoBien("a"); // el turno del cierre: dejó su resumen y terminó bien
     pasar(3600 + MARGEN_RETOMAR_S);
+    assert.equal(e.encolados.length, MAX_RETOMAS + 1);
   }
-  assert.deepEqual([e.encolados.length, e.agotados, c.de("a")?.agotado], [MAX_RETOMAS, ["a"], true]);
-  // La persona escribe: empieza de nuevo.
-  c.duenoEscribio("a");
-  c.alCierre(entrada({ vuelve: e.ahora + 3600, desde: e.ahora }));
-  pasar(3600 + MARGEN_RETOMAR_S);
-  assert.equal(e.encolados.length, MAX_RETOMAS + 1);
 });
 
 test("si entre dos cierres el chat terminó un turno entero, no son seguidas", () => {
