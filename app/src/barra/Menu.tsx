@@ -121,7 +121,7 @@ export function Menu({ x, y, items, nivel, alCerrar, alVolver, ancla, buscable, 
     if (!raiz) return;
     // Los menús viven en un portal y la conversación sigue montada detrás de la lista o de un panel.
     const mira = new MutationObserver(() => cerrar.current());
-    mira.observe(raiz, { attributes: true, attributeFilter: ["data-oculta", "data-panel", "data-vista"] });
+    mira.observe(raiz, { attributes: true, attributeFilter: ["data-oculta", "data-panel", "data-vista", "data-mision"] });
     return () => mira.disconnect();
   }, []);
 

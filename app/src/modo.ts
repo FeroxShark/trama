@@ -283,6 +283,8 @@ const CAPTURAS = [
   "activas",
   // Cuatro líderes con el caché de Claude caliente: cada fila con su rayito, sin tira ni duplicados arriba de la lista.
   "calientes",
+  // La lista del teléfono (`CELU=412x915`): `HILOS_VARIANTE=tres|nada|sin-conexion|vacia|muchos|largos` y `mas-lista|pildora|workers` (datos/fixtures-celular.ts).
+  "lista-celular",
   // "Mover a proyecto…" de un líder, con la lista larga: el buscador, Automático aparte, el marcado y el dónde está ahora.
   "mover-menu",
   // Trama en dos máquinas: con la otra máquina conectada, la barra con su líder y sus workers y el ícono de máquina en cada líder;

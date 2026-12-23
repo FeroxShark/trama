@@ -3714,11 +3714,17 @@
 @media (prefers-reduced-motion: reduce) {
   .pn,
   .pn-main,
-  .app:not([data-panel]) > .hilo:not(.pn-main),
   .app:not([data-panel]) .acople-centro > .hilo:not(.pn-main) {
     animation: none !important;
     transition: none !important;
     transform: none !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* En el celular el lugar del chat es un `transform` (hilo/filos-celular.css): sin animar, pero sigue al dedo. */
+  .app:not([data-panel]) > .hilo:not(.pn-main) {
+    animation: none !important;
+    transition: none !important;
   }
 }
 

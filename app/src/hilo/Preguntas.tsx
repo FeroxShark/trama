@@ -16,6 +16,7 @@ import { armarAviso } from "../datos/avisar";
 import { fuente } from "../datos/fuente";
 import { fuenteTablero } from "../datos/fuenteTablero";
 import { desdeItem, sumarAlBorrador } from "../datos/pendientes";
+import { useAngosto } from "../angosto";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
@@ -54,10 +55,12 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
   tandas: readonly Tanda[];
   abiertas: readonly Tarjeta[];
   posiciones: ReadonlyMap<string, string>;
-  children: (pie: ReactNode) => ReactNode;
+  /** `enHoja`: la tarjeta de una pregunta para la hoja del celular (HojaCelular.tsx), que ahí no va en la conversación. */
+  children: (pie: ReactNode, enHoja: (clave: string) => ReactNode) => ReactNode;
   alMandar: (texto: string) => void;
 }) {
   useIdioma();
+  const angosto = useAngosto();
   const [, repintar] = useReducer((n: number) => n + 1, 0);
   const [error, setError] = useState<string | null>(null);
   const [ocupadas, setOcupadas] = useState<ReadonlySet<string>>(new Set());
@@ -212,7 +215,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     return () => document.removeEventListener("keydown", alTecla);
   }, [total, abiertas, actual]);
 
-  const tarjeta = (t: Tarjeta, sinTitulo = false) => {
+  const tarjeta = (t: Tarjeta, sinTitulo = false, hoja = false) => {
     const tanda = t.origen === "modelo" ? tandas.find((x) => x.id === t.pedido) : undefined;
     const es = tanda ? esDe(tanda) : null;
     const e = es && t.q !== undefined ? es[t.q] : undefined;
@@ -220,9 +223,10 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
       <TarjetaPregunta
         t={t}
         n={actual + 1}
-        total={total}
+        total={hoja ? 1 : total}
         plegada={false}
         compacta
+        hoja={hoja}
         sinTitulo={sinTitulo}
         alPlegar={() => {}}
         campo={{ escribir: (x) => escribir(t, x) }}
@@ -230,7 +234,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
         otro={e?.otro ?? null}
         animar={cambio && !MODO.quieto}
         navegacion={
-          total > 1
+          total > 1 && !hoja
             ? {
                 puedeAnterior: actual > 0,
                 puedeSiguiente: actual < total - 1,
@@ -246,7 +250,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
       />
     );
   };
-  const visibles = actual >= 0 ? [abiertas[actual]] : [];
+  const visibles = actual >= 0 && !angosto ? [abiertas[actual]] : [];
   const lugares = new Map<string, ReactNode[]>();
   for (const t of visibles) {
     const lugar = posiciones.get(t.clave) ?? "final";
@@ -264,9 +268,18 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     lugares.set(lugar, grupo);
   }
   const aviso = error ? <div className="caja-error" role="alert">{error}</div> : null;
+  const enHoja = (clave: string) => {
+    const t = abiertas.find((x) => x.clave === clave);
+    return t ? (
+      <>
+        {tarjeta(t, false, true)}
+        {aviso}
+      </>
+    ) : null;
+  };
   return (
     <LugaresPregunta.Provider value={lugares}>
-      {children(total ? (
+      {children(total && angosto ? null : total ? (
         <div className="tp-salto">
           <button type="button" className="capsula tp-chip" data-tip={tr("pregunta.ver")} onClick={verActual}>
             <ArrowUp size={14} aria-hidden="true" />
@@ -274,7 +287,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
           </button>
           {aviso}
         </div>
-      ) : aviso)}
+      ) : aviso, enHoja)}
     </LugaresPregunta.Provider>
   );
 }
@@ -311,12 +324,14 @@ type PropsTarjeta = {
   campo?: { escribir: (texto: string) => void };
   compacta?: boolean;
   sinTitulo?: boolean;
+  /** Adentro de la hoja del celular: el contexto va entero y la recomendada, en su renglón. */
+  hoja?: boolean;
 };
 
 /**
  * Tab entra al grupo por una sola opción; las flechas pasan de una a otra y Enter elige.
  */
-export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, plegada, alPlegar, elegidas, otro, animar, navegacion, ocupada, alElegir, alEnviar, alSaltar, campo, compacta, sinTitulo }: PropsTarjeta) {
+export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, plegada, alPlegar, elegidas, otro, animar, navegacion, ocupada, alElegir, alEnviar, alSaltar, campo, compacta, sinTitulo, hoja = false }: PropsTarjeta) {
   useIdioma();
   const id = useId();
   const grupo = useRef<HTMLDivElement>(null);
@@ -369,7 +384,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
     botones[nuevo].focus();
   };
   return (
-    <section className="pide tp isla" data-origen={t.origen} data-compacta={compacta || undefined} data-plegada={plegada || undefined} aria-label={tr("pregunta.titulo")} aria-busy={ocupada || undefined}>
+    <section className="pide tp isla" data-origen={t.origen} data-compacta={compacta || undefined} data-hoja={hoja || undefined} data-plegada={plegada || undefined} aria-label={tr("pregunta.titulo")} aria-busy={ocupada || undefined}>
       {sinTitulo ? null : <div className="tp-cab">
         {compacta ? null : <CircleHelp className="tp-icono ico-renglon" size={18} strokeWidth={2} aria-hidden="true" />}
         <h3 key={t.clave} className="tp-q" data-larga={t.pregunta.length > 120 || undefined} data-cambio={animar || undefined}>
@@ -417,10 +432,10 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
       <div key={t.clave} id={id} className="tp-cuerpo" data-con-opciones={t.opciones.length > 0 || undefined} data-cambio={animar || undefined} hidden={plegada}>
         {contexto ? (
           <div className="tp-ctx-bloque">
-            <p className="tp-ctx" id={`${id}-ctx`} ref={ctx} data-plegado={!ctxAbierto || undefined}>
+            <p className="tp-ctx" id={`${id}-ctx`} ref={ctx} data-plegado={(!ctxAbierto && !hoja) || undefined}>
               <EnLinea texto={contexto} />
             </p>
-            {ctxLargo || ctxAbierto ? (
+            {!hoja && (ctxLargo || ctxAbierto) ? (
               <button type="button" className="tp-mas" aria-expanded={ctxAbierto} aria-controls={`${id}-ctx`} onClick={() => setCtxAbierto((a) => !a)}>
                 {tr(ctxAbierto ? "pregunta.verMenos" : "pregunta.verMas")}
               </button>
@@ -449,7 +464,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
                       <span className="tp-op-nombre">
                         {si ? <Check size={14} strokeWidth={2.4} aria-hidden="true" /> : null}
                         <span>{o.etiqueta}</span>
-                        {o.sugerida ? <span className="tp-sug">{tr("pregunta.sugerida")}</span> : null}
+                        {o.sugerida ? <span className="tp-sug">{tr(hoja ? "hoja.recomendada" : "pregunta.sugerida")}</span> : null}
                       </span>
                       {o.detalle ? <span className="tp-op-detalle">{o.detalle}</span> : null}
                     </button>

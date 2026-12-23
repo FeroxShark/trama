@@ -5,6 +5,8 @@ import {
   DURACION_MIN,
   UMBRAL_TOMA,
   VELOCIDAD_ENVION,
+  alcanceGesto,
+  cajaSeLoQueda,
   desplazamientoGesto,
   destinoAlSoltar,
   duracionFinal,
@@ -79,4 +81,38 @@ test("si el dedo ya iba rápido hacia el destino, termina antes (nunca menos de 
   assert.ok(duracionFinal(0.2, 1, 2, 400) < duracionFinal(0.2, 1, 0, 400));
   // Un envión en contra no alarga ni acorta: cuenta como sin velocidad.
   assert.equal(duracionFinal(0.2, 1, -2, 400), duracionFinal(0.2, 1, 0, 400));
+});
+
+const LOS_DOS = { lista: true, mision: true };
+
+test("desde el chat se va a los dos costados; desde un costado sólo se vuelve al chat", () => {
+  assert.deepEqual(alcanceGesto(0, LOS_DOS), { min: -1, max: 1 });
+  assert.deepEqual(alcanceGesto(1, LOS_DOS), { min: 0, max: 1 });
+  assert.deepEqual(alcanceGesto(-1, LOS_DOS), { min: -1, max: 0 });
+  assert.deepEqual(alcanceGesto(-0.4, LOS_DOS), { min: -1, max: 0 });
+  // El mismo gesto no pasa de Misión a la lista aunque el dedo cruce la pantalla.
+  assert.equal(progresoLista(-1, 900, 400, -1, 0), 0);
+});
+
+test("sin nada en Misión, hacia ese lado no se mueve", () => {
+  assert.deepEqual(alcanceGesto(0, { lista: true, mision: false }), { min: 0, max: 1 });
+  assert.equal(progresoLista(0, -200, 400, 0, 1), 0);
+});
+
+test("Misión sigue al dedo y al soltar decide igual que la lista", () => {
+  assert.equal(progresoLista(0, -100, 400, -1, 1), -0.25);
+  assert.equal(destinoAlSoltar(-0.3, 0), 0);
+  assert.equal(destinoAlSoltar(-0.7, 0), -1);
+  assert.equal(destinoAlSoltar(-0.1, -VELOCIDAD_ENVION), -1);
+  assert.equal(destinoAlSoltar(-0.9, VELOCIDAD_ENVION), 0);
+  assert.equal(duracionFinal(-0.5, -1, 0, 400), 225);
+  assert.ok(duracionFinal(-0.2, -1, -2, 400) < duracionFinal(-0.2, -1, 0, 400));
+});
+
+test("un bloque de código o una tabla se queda con el dedo mientras le quede lugar hacia ese lado", () => {
+  const caja = { scrollWidth: 800, clientWidth: 380 };
+  assert.equal(cajaSeLoQueda({ ...caja, scrollLeft: 0 }, -20), true);
+  assert.equal(cajaSeLoQueda({ ...caja, scrollLeft: 0 }, 20), false);
+  assert.equal(cajaSeLoQueda({ ...caja, scrollLeft: 420 }, -20), false);
+  assert.equal(cajaSeLoQueda({ ...caja, scrollLeft: 420 }, 20), true);
 });

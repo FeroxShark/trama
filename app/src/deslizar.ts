@@ -1,7 +1,7 @@
 import { useEffect, useRef, type RefObject } from "react";
 
-// Celular: la lista de chats y lo abierto (chat o panel) van lado a lado y se arrastran con el dedo. `p` es cuánto de
-// la lista se ve: 1 la lista entera, 0 lo abierto. La lista está en (p − 1)·ancho y lo abierto en p·ancho, pegados.
+// Celular: la lista de chats, lo abierto (chat o panel) y Misión van lado a lado y se arrastran con el dedo. `p` dice dónde se está:
+// 1 la lista entera, 0 lo abierto, −1 Misión. La lista está en (p − 1)·ancho, lo abierto en p·ancho y Misión en (p + 1)·ancho, pegados.
 // Esta parte es pura (la prueba `tests/deslizar.test.ts`); el DOM va más abajo.
 
 /** Lo que hay que mover el dedo, en horizontal, para tomar el gesto. */
@@ -17,6 +17,8 @@ export const DURACION_MAX = 300;
 
 export type Toma = "esperar" | "tomar" | "ceder";
 export type Muestra = { t: number; x: number };
+/** Los tres lugares: la lista (1), lo abierto (0) y Misión (−1). */
+export type Lugar = -1 | 0 | 1;
 
 /**
  * Qué hacer con un dedo que se movió (dx, dy) desde que se apoyó: tomarlo (horizontal), cederlo al navegador (más vertical
@@ -38,10 +40,21 @@ export function desplazamientoGesto(dx: number, umbral = UMBRAL_TOMA, tramo = TR
   return Math.sign(dx) * (h - atraso);
 }
 
-/** Dónde queda la lista (0 a 1) con el dedo `desplazamiento` px desde `p0`. */
-export function progresoLista(p0: number, desplazamiento: number, ancho: number): number {
+/** Dónde queda (−1 a 1) con el dedo `desplazamiento` px desde `p0`. No pasa de `min` ni de `max`: los lugares a los que se puede ir. */
+export function progresoLista(p0: number, desplazamiento: number, ancho: number, min = 0, max = 1): number {
   if (ancho <= 0) return p0;
-  return Math.min(1, Math.max(0, p0 + desplazamiento / ancho));
+  return Math.min(max, Math.max(min, p0 + desplazamiento / ancho));
+}
+
+/** Hasta dónde llega un gesto que sale de `p0`: un lugar por vez, y a los costados sólo si hay algo. */
+export function alcanceGesto(p0: number, hay: { lista: boolean; mision: boolean }): { min: number; max: number } {
+  return { min: p0 > 0 || !hay.mision ? Math.min(0, p0) : -1, max: p0 < 0 || !hay.lista ? Math.max(0, p0) : 1 };
+}
+
+/** Una caja que se desplaza de costado (código, tabla) se queda con el dedo mientras le quede lugar hacia ese lado. */
+export function cajaSeLoQueda(caja: { scrollLeft: number; scrollWidth: number; clientWidth: number }, dx: number): boolean {
+  // El dedo a la derecha lleva el contenido hacia la izquierda: necesita lugar atrás; a la izquierda, lugar adelante.
+  return dx > 0 ? caja.scrollLeft > 0 : caja.scrollLeft < caja.scrollWidth - caja.clientWidth - 1;
 }
 
 /** Velocidad horizontal (px/ms, con signo) de lo que va de los últimos 100 ms: 0 si el dedo estuvo quieto. */
@@ -53,29 +66,24 @@ export function velocidadFinal(muestras: readonly Muestra[], fin: number): numbe
   return b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
 }
 
-/** A dónde termina: un envión decide por su sentido (derecha = la lista entra); si no, la mitad. */
-export function destinoAlSoltar(p: number, velocidad: number): 0 | 1 {
-  if (Math.abs(velocidad) >= VELOCIDAD_ENVION) return velocidad > 0 ? 1 : 0;
-  return p > 0.5 ? 1 : 0;
+/** A dónde termina: un envión decide por su sentido (hacia afuera el costado entra, hacia adentro se va); si no, la mitad. */
+export function destinoAlSoltar(p: number, velocidad: number): Lugar {
+  const lado = p < 0 ? -1 : 1;
+  const afuera = velocidad * lado;
+  const entra = Math.abs(velocidad) >= VELOCIDAD_ENVION ? afuera > 0 : Math.abs(p) > 0.5;
+  return p !== 0 && entra ? lado : 0;
 }
 
 /** Cuánto dura lo que falta (150 a 300 ms): más cuanto más resta, y menos si el dedo ya iba rápido hacia el destino. */
-export function duracionFinal(p: number, destino: 0 | 1, velocidad: number, ancho: number): number {
+export function duracionFinal(p: number, destino: Lugar, velocidad: number, ancho: number): number {
   const falta = Math.abs(destino - p);
   let ms = DURACION_MIN + (DURACION_MAX - DURACION_MIN) * falta;
-  const hacia = destino === 1 ? velocidad : -velocidad;
+  const hacia = destino > p ? velocidad : -velocidad;
   if (hacia > 0 && ancho > 0) ms = Math.min(ms, (falta * ancho) / hacia);
   return Math.round(Math.min(DURACION_MAX, Math.max(DURACION_MIN, ms)));
 }
 
 // --- DOM ---------------------------------------------------------------------------------------
-
-/** Una caja con scroll horizontal que todavía puede correrse hacia ese lado se queda con el gesto. */
-function puedeDesplazar(el: HTMLElement, dx: number): boolean {
-  const resto = el.scrollWidth - el.clientWidth - 1;
-  // El dedo a la derecha lleva el contenido hacia la izquierda: necesita lugar atrás; a la izquierda, lugar adelante.
-  return dx > 0 ? el.scrollLeft > 0 : el.scrollLeft < resto;
-}
 
 function cajasHorizontales(origen: Element, limite: HTMLElement): HTMLElement[] {
   const cajas: HTMLElement[] = [];
@@ -104,16 +112,18 @@ const CURVA = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
 type Opciones = {
   activo: boolean;
-  /** La lista está a la vista (si no, lo abierto). */
-  listaVisible: boolean;
+  /** Qué está a la vista: la lista (1), lo abierto (0) o Misión (−1). */
+  lugar: Lugar;
   /** Qué chat o panel ocupa la vista. */
   vista: string | null;
   /** Pasar de lo abierto a la lista (sin función no hay gesto hacia ese lado). */
   alMostrarLista?: () => void;
-  /** Pasar de la lista a lo abierto. */
+  /** Pasar de la lista o de Misión a lo abierto. */
   alMostrarChat?: () => void;
-  /** Se tomó el gesto: que nada más reaccione al mismo dedo (el toque largo, por ejemplo). */
-  alTomar?: () => void;
+  /** Pasar de lo abierto a Misión (sin función, de ese lado no hay nada). */
+  alMostrarMision?: () => void;
+  /** Se tomó el gesto: que nada más reaccione al mismo dedo (el toque largo, por ejemplo). `hacia`: qué costado empieza a verse. */
+  alTomar?: (hacia: Lugar) => void;
 };
 
 type Fase = "reposo" | "pendiente" | "arrastre" | "suelta" | "asentando";
@@ -121,7 +131,7 @@ type Fase = "reposo" | "pendiente" | "arrastre" | "suelta" | "asentando";
 export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: Opciones) {
   const op = useRef(opciones);
   const revision = useRef(0);
-  if (op.current.listaVisible !== opciones.listaVisible || op.current.vista !== opciones.vista) revision.current++;
+  if (op.current.lugar !== opciones.lugar || op.current.vista !== opciones.vista) revision.current++;
   op.current = opciones;
   const { activo } = opciones;
 
@@ -133,11 +143,12 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
     let id = -1;
     let x0 = 0;
     let y0 = 0;
-    /** Dónde estaba la lista (0 a 1) al apoyar el dedo (o al agarrarla en pleno movimiento). */
+    /** Dónde estaba (−1 a 1) al apoyar el dedo (o al agarrarlo en pleno movimiento). */
     let p0 = 0;
     let p = 0;
+    let seleccion = "";
     let agarrado = false;
-    let destinoEnCurso: 0 | 1 = 0;
+    let destinoEnCurso: Lugar = 0;
     let revisionInicial = 0;
     let cajas: HTMLElement[] = [];
     let muestras: Muestra[] = [];
@@ -149,28 +160,37 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
     const ancho = () => raiz.clientWidth;
     const lista = () => raiz.querySelector<HTMLElement>(":scope > .barra > .barra-cuerpo");
     const vistas = () => [...raiz.querySelectorAll<HTMLElement>(":scope > .hilo, :scope > .ctx-boton")];
-    const estadoActual = (): 0 | 1 => (op.current.listaVisible ? 1 : 0);
+    const mision = () => (raiz.hasAttribute("data-panel") ? null : raiz.querySelector<HTMLElement>(":scope > .cs"));
+    const estadoActual = (): Lugar => op.current.lugar;
+    /** Cada pieza y cuántos anchos a la derecha de lo abierto vive. */
+    const piezas = (): [HTMLElement, number][] => {
+      const l = lista();
+      const m = mision();
+      return [...(l ? [[l, -1] as [HTMLElement, number]] : []), ...vistas().map((v) => [v, 0] as [HTMLElement, number]), ...(m ? [[m, 1] as [HTMLElement, number]] : [])];
+    };
 
     const poner = (valor: number) => {
       const w = ancho();
-      const l = lista();
-      if (l) l.style.transform = `translate3d(${(valor - 1) * w}px, 0, 0)`;
-      for (const v of vistas()) v.style.transform = `translate3d(${valor * w}px, 0, 0)`;
+      for (const [n, lugar] of piezas()) n.style.transform = `translate3d(${(valor + lugar) * w}px, 0, 0)`;
+      // Misión puede llegar con el gesto ya empezado: se prepara igual que las demás.
+      const m = mision();
+      if (m) suelta(m);
+    };
+    const suelta = (n: HTMLElement) => {
+      if (n.style.visibility === "visible") return;
+      n.style.transition = "none";
+      n.style.visibility = "visible";
+      n.style.willChange = "transform";
     };
     const preparar = () => {
-      const todos = [lista(), ...vistas()];
-      for (const n of todos) {
-        if (!n) continue;
-        n.style.transition = "none";
-        n.style.visibility = "visible";
-        n.style.willChange = "transform";
-      }
+      raiz.setAttribute("data-arrastre", "");
+      for (const [n] of piezas()) suelta(n);
       raiz.style.userSelect = "none";
       raiz.style.setProperty("-webkit-user-select", "none");
     };
     const limpiar = () => {
-      for (const n of [lista(), ...vistas()]) {
-        if (!n) continue;
+      raiz.removeAttribute("data-arrastre");
+      for (const [n] of piezas()) {
         n.style.removeProperty("transform");
         n.style.removeProperty("transition");
         n.style.removeProperty("visibility");
@@ -188,20 +208,23 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       parar?.();
       parar = null;
     };
-    /** Dónde está la lista ahora, leído de lo que se ve (para agarrarla en pleno movimiento). */
-    const leerProgreso = () => {
-      const l = lista();
+    /** Dónde está ahora, leído de lo que se ve (para agarrarlo en pleno movimiento). */
+    const leerProgreso = (): number => {
+      const v = vistas().find((n) => n.getClientRects().length > 0);
       const w = ancho();
-      if (!l || w <= 0) return estadoActual();
-      return Math.min(1, Math.max(0, new DOMMatrix(getComputedStyle(l).transform).m41 / w + 1));
+      if (!v || w <= 0) return estadoActual();
+      return Math.min(1, Math.max(-1, new DOMMatrix(getComputedStyle(v).transform).m41 / w));
     };
+    /** Entre qué lugares se mueve este gesto. */
+    // El costado que ya se ve cuenta aunque falte su función: agarrado en el aire, ya se la llamó.
+    const alcance = () => alcanceGesto(p0, { lista: p0 > 0 || !!op.current.alMostrarLista, mision: p0 < 0 || !!op.current.alMostrarMision });
     const comoSigue = () => {
       cuadro = 0;
       poner(p);
     };
 
-    /** Termina el movimiento en `destino` (0 o 1) desde donde esté: con animación, o de golpe si se pidió menos movimiento. */
-    const terminarEn = (destino: 0 | 1, velocidad: number) => {
+    /** Termina el movimiento en `destino` desde donde esté: con animación, o de golpe si se pidió menos movimiento. */
+    const terminarEn = (destino: Lugar, velocidad: number) => {
       if (cuadro) cancelAnimationFrame(cuadro);
       cuadro = 0;
       destinoEnCurso = destino;
@@ -226,13 +249,9 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
         asentar();
         return;
       }
-      const piezas: [HTMLElement, number, number][] = [];
-      const l = lista();
-      if (l) piezas.push([l, p - 1, destino - 1]);
-      for (const v of vistas()) piezas.push([v, p, destino]);
-      animaciones = piezas.map(([n, de, a]) =>
+      animaciones = piezas().map(([n, lugar]) =>
         n.animate(
-          [{ transform: `translate3d(${de * w}px, 0, 0)` }, { transform: `translate3d(${a * w}px, 0, 0)` }],
+          [{ transform: `translate3d(${(p + lugar) * w}px, 0, 0)` }, { transform: `translate3d(${(destino + lugar) * w}px, 0, 0)` }],
           { duration: duracion, easing: CURVA, fill: "forwards" },
         ),
       );
@@ -241,7 +260,7 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
     };
 
     /** Ya está en su lugar: si cambia lo que se ve, avisa; lo puesto a mano se quita cuando React ya lo dibujó (sin segundo movimiento). */
-    const asentado = (destino: 0 | 1) => {
+    const asentado = (destino: Lugar) => {
       if (destino === estadoActual()) {
         fase = "reposo";
         limpiar();
@@ -256,13 +275,14 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
         limpiar();
       };
       const mira = new MutationObserver(() => requestAnimationFrame(() => requestAnimationFrame(termina)));
-      mira.observe(raiz, { attributes: true, attributeFilter: ["data-oculta", "data-panel"] });
+      mira.observe(raiz, { attributes: true, attributeFilter: ["data-oculta", "data-panel", "data-mision"] });
       const tope = window.setTimeout(termina, 600);
       parar = () => {
         mira.disconnect();
         clearTimeout(tope);
       };
       if (destino === 1) op.current.alMostrarLista?.();
+      else if (destino === -1) op.current.alMostrarMision?.();
       else op.current.alMostrarChat?.();
     };
 
@@ -324,19 +344,25 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       if (!(e.target instanceof Element) || inicioReservado(e.target, raiz)) return;
       // Ajustes con un detalle abierto tiene su propio «atrás».
       if (raiz.querySelector("[data-detalle]")) return;
+      // Con una hoja del chat arriba (la pregunta, «Cómo va») los costados quedan quietos, también desde la caja de escribir.
+      if (raiz.querySelector(".hoja-cel[data-abierta]")) return;
       // Sólo mientras se mueve. Asentando ya llegó y el cambio está pedido: abrir la lista es un `history.back()`, que avisa
       // después; agarrarla ahí dejaría que ese aviso pise lo que se decida ahora.
       if (fase === "suelta" && revision.current !== revisionInicial) descartar();
-      if (fase === "suelta") {
+      // Lo que se abrió con un toque todavía se está deslizando por CSS: también se agarra en el aire.
+      const enVuelo = fase === "reposo" && Math.abs(leerProgreso() - estadoActual()) > 0.02;
+      if (enVuelo) {
+        revisionInicial = revision.current;
+        destinoEnCurso = estadoActual();
+      }
+      if (fase === "suelta" || enVuelo) {
         // Se agarra desde donde va: sin esperar al umbral.
         p = leerProgreso();
-        const vaA = destinoEnCurso;
         frenar();
         fase = "reposo";
         preparar();
         poner(p);
         agarrado = true;
-        destinoEnCurso = vaA;
       } else if (fase !== "reposo") return;
       else {
         agarrado = false;
@@ -348,10 +374,11 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       y0 = e.clientY;
       p0 = p;
       cajas = cajasHorizontales(e.target, raiz);
+      seleccion = String(getSelection() ?? "");
       muestras = [{ t: e.timeStamp, x: e.clientX }];
       if (agarrado) {
         fase = "arrastre";
-        op.current.alTomar?.();
+        op.current.alTomar?.(p < 0 ? -1 : 1);
         raiz.setPointerCapture(e.pointerId);
       } else fase = "pendiente";
     };
@@ -367,15 +394,18 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       if (fase === "pendiente") {
         const toma = tomarGesto(dx, dy);
         if (toma === "esperar") return;
-        // La lista entra con el dedo a la derecha y sale con el dedo a la izquierda, y sólo si hay a dónde ir.
-        const hay = dx > 0 ? p0 === 0 && op.current.alMostrarLista : p0 === 1 && op.current.alMostrarChat;
-        if (toma === "ceder" || !hay || cajas.some((c) => puedeDesplazar(c, dx))) {
+        // La lista entra con el dedo a la derecha y Misión con el dedo a la izquierda; al revés se van. Sólo si hay a dónde ir.
+        const { min, max } = alcance();
+        const hay = dx > 0 ? p0 < max : p0 > min;
+        // Mantener apretado seleccionó texto: el dedo está eligiendo hasta dónde.
+        const eligiendo = String(getSelection() ?? "") !== seleccion;
+        if (toma === "ceder" || !hay || eligiendo || cajas.some((c) => cajaSeLoQueda(c, dx))) {
           fase = "reposo";
           soltarTodo();
           return;
         }
         fase = "arrastre";
-        op.current.alTomar?.();
+        op.current.alTomar?.(p0 !== 0 ? (p0 as Lugar) : dx > 0 ? 1 : -1);
         preparar();
         try {
           raiz.setPointerCapture(e.pointerId);
@@ -386,7 +416,8 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       if (fase !== "arrastre") return;
       muestras.push({ t: e.timeStamp, x: e.clientX });
       if (muestras.length > 24) muestras.shift();
-      p = progresoLista(p0, agarrado ? dx : desplazamientoGesto(dx), ancho());
+      const { min, max } = alcance();
+      p = progresoLista(p0, agarrado ? dx : desplazamientoGesto(dx), ancho(), min, max);
       if (!cuadro) cuadro = requestAnimationFrame(comoSigue);
     };
 

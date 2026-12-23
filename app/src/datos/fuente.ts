@@ -43,6 +43,7 @@ import { pasosFijos, pasosRutasFijos, pasosSubFijos, pasosHiloFijos, type Varian
 import { crearCola, type AvisoCola, type Encolado } from "../../electron/cola";
 import type { Aviso as AvisoProgramados, Estado as EstadoProgramados } from "../../electron/programados";
 import { charlaReal, HILOS_REAL, HILOS_REAL_ACTIVOS, HILOS_REAL_CALIENTES, ICONOS_REAL, LIDERES_REAL, LIDERES_REAL_CALIENTES, PROYECTOS_REAL, USO_REAL } from "./fixtures-real";
+import { charlaDeLaLista, HILOS_CELULAR, LIDERES_CELULAR, pendientesCelular } from "./fixtures-celular";
 import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaRespuestaLarga, RESPUESTA_LARGA, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, fotoFija, imagenFija, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
 
 /** Lo que vuelve de «Reportar un bug»: la carpeta escrita y la URL del issue, o el error. */
@@ -927,7 +928,9 @@ const lideresBase = (): RespuestaLideres =>
   MODO.real
     ? (MODO.captura === "calientes" ? LIDERES_REAL_CALIENTES : LIDERES_REAL)
     :
-  MODO.captura === "activas"
+  MODO.captura === "lista-celular"
+    ? { ...LIDERES, lideres: LIDERES_CELULAR }
+    : MODO.captura === "activas"
     ? { ...LIDERES, lideres: LIDERES_ACTIVAS }
     : MODO.captura === "calientes"
     ? { ...LIDERES, lideres: LIDERES_CALIENTES }
@@ -1056,7 +1059,7 @@ const charlas = new Map<string, Mensaje[]>();
 const uuidFijo = (sid: string, i: number) => `00000000-0000-4000-9000-${sid.slice(-8)}${String(i).padStart(4, "0")}`;
 const charla = (sid: string) => {
   let c = charlas.get(sid);
-  if (!c) charlas.set(sid, (c = MODO.real ? charlaReal([265, 193, 331].map((tono) => imagenFija(960, 600, tono))) : MODO.captura === "lider-sistema" ? charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "lider-preguntas" && MODO.variante === "contestada" ? charlaPreguntaContestada() : MODO.captura === "lider-preguntas" && MODO.variante === "terminada" ? charlaPreguntaTerminada() : MODO.captura === "mision" && MISION_LLENA && !MODO.real ? charlaMision(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "turno" ? charlaLarga(sid, 90) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-larga" ? charlaRespuestaLarga(sid) : MODO.captura === "lider-listas" ? charlaListas(sid, MODO.variante === "numeros") : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : charlaFormato(sid, MODO.variante === "pegado")) : MODO.captura === "lider-celular" ? charlaCelular(sid) : MODO.captura === "lider-limpio" ? charlaLimpio(sid, MODO.variante) : charlaLider(sid)));
+  if (!c) charlas.set(sid, (c = MODO.captura === "lista-celular" ? charlaDeLaLista() : MODO.real ? charlaReal([265, 193, 331].map((tono) => imagenFija(960, 600, tono))) : MODO.captura === "lider-sistema" ? charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "lider-preguntas" && MODO.variante === "contestada" ? charlaPreguntaContestada() : MODO.captura === "lider-preguntas" && MODO.variante === "terminada" ? charlaPreguntaTerminada() : MODO.captura === "mision" && MISION_LLENA && !MODO.real ? charlaMision(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "turno" ? charlaLarga(sid, 90) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-larga" ? charlaRespuestaLarga(sid) : MODO.captura === "lider-listas" ? charlaListas(sid, MODO.variante === "numeros") : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : charlaFormato(sid, MODO.variante === "pegado")) : MODO.captura === "lider-celular" ? charlaCelular(sid) : MODO.captura === "lider-limpio" ? charlaLimpio(sid, MODO.variante) : charlaLider(sid)));
   return c;
 };
 // La conversación larga de las pruebas (`scripts/prueba-scroll-lideres.mjs`) recibe mensajes nuevos mientras otra está abierta.
@@ -1808,6 +1811,14 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
       return;
     }
     ev({ tipo: "modo", modo: "default" });
+    // `descrito` y `largo`: con la llamada entera (descripción y comando), como llega de verdad; el segundo, de 30 renglones.
+    if (MODO.variante === "descrito" || MODO.variante === "largo") {
+      const command = MODO.variante === "largo" ? ["set -e", ...Array.from({ length: 29 }, (_, i) => `cp -n fotos/lote-${i + 1}/*.jpg /mnt/copia/lote-${i + 1}/ && echo "lote ${i + 1} listo"`)].join("\n") : "npm run build -- --mode produccion";
+      const description = MODO.variante === "largo" ? "Copia los 29 lotes de fotos al disco de respaldo, sin pisar las que ya están" : "Arma la página para ver si compila entera";
+      ev({ tipo: "mensaje", mid: "f-perm", texto: "", herramientas: ["Bash"], modelo: "claude-opus-5-5", det: [{ nombre: "Bash", entrada: { command, description }, id: "toolu_f2d" }] });
+      ev({ tipo: "permiso", id: "f-descrito", herramienta: "Bash", detalle: description, plan: null, preguntas: null, tool_use_id: "toolu_f2d" });
+      return;
+    }
     ev({ tipo: "hace", hace: { que: "herramienta", nombre: "Bash", detalle: "npm run build" } });
     ev({ tipo: "permiso", id: "f-bash", herramienta: "Bash", detalle: "npm run build", plan: null, preguntas: null, tool_use_id: "toolu_f2" });
     return;
@@ -2322,6 +2333,8 @@ const fija: Fuente = {
   async hilos() {
     return MODO.real
       ? (MODO.captura === "calientes" ? HILOS_REAL_CALIENTES : MODO.captura === "lider" ? HILOS_REAL : HILOS_REAL_ACTIVOS)
+      : MODO.captura === "lista-celular"
+      ? HILOS_CELULAR
       : MODO.captura === "activas"
       ? HILOS_ACTIVAS
       : MODO.captura === "calientes"
@@ -2712,6 +2725,7 @@ const fija: Fuente = {
     if (ok && id === "f-plan") emitir(sid, { tipo: "modo", modo: "bypassPermissions" });
   },
   async liderPendientes(sid) {
+    if (MODO.captura === "lista-celular") return pendientesCelular(sid);
     // Captura `mision`: el líder tiene una pregunta abierta en su chat («Tu turno»); con `vacio`, nada.
     // En la real la pregunta es del tablero, no del chat.
     if (MODO.captura === "mision" && !MODO.real && MODO.variante !== "vacio" && MODO.variante !== "quieto")

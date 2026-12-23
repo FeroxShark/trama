@@ -113,7 +113,7 @@ import { EVENTO_CAMBIAR_MODELO, proveedorLibre } from "./agotados";
 import { estadosCupoModelos, estadosCupoProveedores } from "./cupo-modelos.ts";
 import { Compactando, Pasando, relevoEn, Sigue } from "./Posta";
 import { juntar, turnos, type Item, type Punto } from "./turnos";
-import { AccionesMensaje, cerrarSobreFuera, EditorMensaje, sobreMensaje, type Acciones } from "./AccionesMensaje";
+import { AccionesMensaje, cerrarSobreFuera, EditorMensaje, sobreMensaje, tocarMensaje, type Acciones } from "./AccionesMensaje";
 import { DejadoTablero } from "./DejadoTablero";
 import { cartas, dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero-dejado.ts";
 import { useTableroDejado } from "./tablero-dejado-fuente";
@@ -129,6 +129,8 @@ import { agregarAdjuntos, archivosDe, archivosDeDatos, type Adjunto, ErrorAdjunt
 import { Bandeja } from "./Bandeja";
 import { Fondo } from "./Fondo";
 import { EstadoChat } from "./EstadoChat";
+import { PedidosCelular, type PedidoHoja } from "./HojaCelular";
+import { llamadaDe, permisoClaro } from "./hoja-celular-logica";
 import { cerrarEstado } from "./estado-chat-abierto";
 import { imagenFija } from "../datos/fixtures";
 import { Adjuntos, Miniaturas } from "./Imagenes";
@@ -1750,7 +1752,19 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     alAbrirLider?.(nuevo);
   };
 
-  const vista = (piePreguntas: ReactNode) => (
+  /** Lo que espera a la persona, para la hoja del celular: primero los permisos y los planes, después las preguntas. */
+  const pedidosHoja = (enHoja: (clave: string) => ReactNode): PedidoHoja[] => [
+    ...vivo.pide
+      .filter((p) => !p.preguntas?.length)
+      .map((p) => {
+        const llamada = llamadaDe(p.tool_use_id, mensajes);
+        const c = permisoClaro(p, llamada);
+        const titulo = p.herramienta === "ExitPlanMode" ? tr(trasRevision ? "plan.tituloRevisado" : "plan.titulo") : c.para || tr(c.titulo, { herramienta: p.herramienta });
+        return { clave: p.id, titulo, nodo: <PedidoPermiso sid={sid} p={p} revisado={trasRevision} llamada={llamada} /> };
+      }),
+    ...preguntas.map((q) => ({ clave: q.clave, titulo: q.pregunta, nodo: enHoja(q.clave) })),
+  ];
+  const vista = (piePreguntas: ReactNode, enHoja: (clave: string) => ReactNode) => (
     <>
       {/* El nombre, el modelo y el esfuerzo ya van en la cabecera; acá sólo lo que cambia (caché, subagentes o si cayó). Un líder nuevo no tiene nada. */}
       {l ? (
@@ -1777,7 +1791,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         }}
         {...soltable}
       >
-        <div className="conv" ref={conv} data-desliza onPointerOver={sobreMensaje} onPointerLeave={sobreMensaje}>
+        <div className="conv" ref={conv} data-desliza onPointerOver={sobreMensaje} onPointerLeave={sobreMensaje} onClick={tocarMensaje}>
           {pag && pag.desde > 0 ? <div className="conv-mas">{tr("vista.anteriores")}</div> : null}
           {sid && !pag && !error && !items.length ? <Leyendo /> : null}
           <GastoSubagentesCtx.Provider value={ctxGasto}>
@@ -1847,7 +1861,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       >
         {app && sid ? <RevisionVista sid={sid} zona={zona} pides={vivo.pide.map((p) => p.id)} /> : null}
         {app && sid ? <TarjetaDebate sid={sid} zona={zona} /> : null}
-        {app && sid ? vivo.pide.filter((p) => !p.preguntas?.length).map((p) => <PedidoPermiso key={p.id} sid={sid} p={p} revisado={trasRevision} />) : null}
+        {app && sid && angosto ? <PedidosCelular key={sid} sid={sid} pedidos={pedidosHoja(enHoja)} /> : app && sid ? vivo.pide.filter((p) => !p.preguntas?.length).map((p) => <PedidoPermiso key={p.id} sid={sid} p={p} revisado={trasRevision} />) : null}
         {sid ? <TarjetasSudo sid={sid} /> : null}
         {piePreguntas}
         {remota ? (
@@ -1980,7 +1994,10 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                 }
               }}
               // Esc (o salir de la caja) cierra el menú; volver a la caja lo abre de nuevo.
-              onFocus={() => setSinMenu(false)}
+              onFocus={() => {
+                setSinMenu(false);
+                if (angosto && l) cerrarEstado(l.id);
+              }}
               onBlur={() => setSinMenu(true)}
               onKeyDown={(e) => {
                 if (!e.nativeEvent.isComposing && e.key === "Enter") {
@@ -2322,7 +2339,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       alMandar={(x) => enviar(x)}>
       {vista}
     </PreguntasDelChat>
-  ) : vista(null);
+  ) : vista(null, () => null);
 }
 
 /**
@@ -2504,13 +2521,15 @@ const Yo = memo(function Yo({ texto, imagenes }: { texto: string; imagenes?: rea
   );
 });
 
-export function PedidoPermiso({ sid, p, revisado = false }: { sid: string; p: Pedido; revisado?: boolean }) {
+export function PedidoPermiso({ sid, p, revisado = false, llamada }: { sid: string; p: Pedido; revisado?: boolean; /** Sólo en la hoja del celular: la llamada que pide permiso (`null`: no se la encontró). */ llamada?: ReturnType<typeof llamadaDe> }) {
   const corrige = useCorrector();
   const [planear, setPlanear] = useState(false);
   const [nota, setNota] = useState("");
   const [error, setError] = useState<string | null>(null);
   const plan = p.herramienta === "ExitPlanMode";
   const idMotivo = useId();
+  const claro = !plan && llamada !== undefined ? permisoClaro(p, llamada) : null;
+  const [verCorre, setVerCorre] = useState(false);
   const [mandando, setMandando] = useState(false);
   // «Revisar con otro modelo»: el selector de revisor (sólo Claude o Gemini no desactivados en Ajustes).
   const [revisando, setRevisando] = useState(plan && ((MODO.captura === "lider-plan" && MODO.variante === "revisar") || MODO.captura === "lider-revision-sin-sesion"));
@@ -2572,15 +2591,25 @@ export function PedidoPermiso({ sid, p, revisado = false }: { sid: string; p: Pe
     }
   };
   return (
-    <div className="pide" data-plan={plan ? "" : undefined} data-revisado={plan && revisado ? "" : undefined}>
+    <div className="pide" data-plan={plan ? "" : undefined} data-hoja={llamada !== undefined || undefined} data-revisado={plan && revisado ? "" : undefined}>
       <div className="pide-t">
         {plan && revisado ? <ScanSearch size={14} strokeWidth={2.2} aria-hidden="true" /> : null}
-        {plan ? tr(revisado ? "plan.tituloRevisado" : "plan.titulo") : tr("permiso.titulo", { herramienta: p.herramienta })}
+        {plan ? tr(revisado ? "plan.tituloRevisado" : "plan.titulo") : tr(claro?.titulo ?? "permiso.titulo", { herramienta: p.herramienta })}
       </div>
       {plan ? (
         <div className="pide-plan el">
           <Texto texto={p.plan ?? ""} />
         </div>
+      ) : claro ? (
+        <>
+          {claro.para ? <p className="pide-para">{claro.para}</p> : null}
+          {claro.aLaVista || verCorre ? (
+            <div className="pide-corre" id={`${idMotivo}-corre`}>
+              {claro.corre === null ? <p>{tr("permiso.sinCorre")}</p> : <pre className="pide-detalle" tabIndex={0}>{claro.corre}</pre>}
+              {claro.cortado ? <p>{tr("permiso.cortado")}</p> : null}
+            </div>
+          ) : null}
+        </>
       ) : p.detalle ? (
         <pre className="pide-detalle">{p.detalle}</pre>
       ) : null}
@@ -2632,6 +2661,11 @@ export function PedidoPermiso({ sid, p, revisado = false }: { sid: string; p: Pe
             }}>
               <ScanSearch size={14} strokeWidth={2} aria-hidden="true" />
               {tr("plan.revisar")}
+            </button>
+          ) : null}
+          {claro && !claro.aLaVista ? (
+            <button type="button" className="hoja-lnk pide-ver" aria-expanded={verCorre} aria-controls={`${idMotivo}-corre`} onClick={() => setVerCorre((v) => !v)}>
+              {tr(verCorre ? "permiso.esconder" : p.herramienta === "Bash" ? "permiso.verCorre" : "permiso.verDetalle")}
             </button>
           ) : null}
         </div>

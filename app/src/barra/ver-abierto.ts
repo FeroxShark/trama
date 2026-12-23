@@ -22,7 +22,7 @@ export function scrollParaVer(caja: Tramo, chat: Tramo | null, scroll: number, m
 
 /** Deja la lista ya desplazada hasta el chat abierto, sin animar. Devuelve si la movió. */
 export function ubicarAbierto(caja: HTMLElement | null): boolean {
-  const marcado = caja?.querySelector<HTMLElement>(':is(.cal-abrir, .cal-wbtn, .lp-abrir, .fila)[aria-current="true"]');
+  const marcado = caja?.querySelector<HTMLElement>(':is(.cal-abrir, .cal-wbtn, .lp-abrir, .fila, .lc-abrir)[aria-current="true"]');
   if (!caja || !marcado) return false;
   const tarjeta = marcado.closest<HTMLElement>(".cal-isla, .lp-fila") ?? marcado;
   const nuevo = scrollParaVer(caja.getBoundingClientRect(), tarjeta.getBoundingClientRect(), caja.scrollTop, caja.scrollHeight - caja.clientHeight);

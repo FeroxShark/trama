@@ -23,7 +23,8 @@ test("la barra usa esa lógica y el CSS lo esconde sin desmontarlo, a cualquier 
   const barra = readFileSync(new URL("../src/barra/Barra.tsx", import.meta.url), "utf8");
   assert.match(barra, /consumoALaVista\(consumo(?:Vista)?, panel\)/);
   assert.match(barra, /data-sin-consumo=/);
-  assert.match(barra, /const tapa = consumoVisible && medio;/);
+  // En el celular no tapa al chat: Misión es el lugar de al lado (`data-mision`).
+  assert.match(barra, /const tapa = consumoVisible && medio && !\(angosto && !panel\);/);
   const css = readFileSync(new URL("../src/paneles/contexto-panel.css", import.meta.url), "utf8");
   const regla = css.match(/\.app\[data-sin-consumo\] > \.cs,[^{]*\{[^}]*\}/);
   assert.ok(regla[0].includes("acople-panel:is([data-panel=\"contexto\"], [data-panel=\"mision\"])"));

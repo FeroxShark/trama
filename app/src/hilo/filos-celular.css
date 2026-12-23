@@ -1,0 +1,115 @@
+/* Los filos del chat en el celular (Filos.tsx) y los tres lugares: lista, chat y Misión. En el escritorio nada de esto existe. */
+.filo {
+  display: none;
+}
+@media (max-width: 35rem) {
+  .app > .hilo {
+    position: relative;
+  }
+  .hilo > .conv-zona {
+    anchor-name: --zona-chat;
+  }
+  /* La caja mide lo que se toca (44 px) y no se queda con el dedo. Se dibujan el canto de la hoja de al lado, de punta a punta de la pantalla
+     (cortado a la altura de la conversación parecía una barra de desplazamiento), y una pestaña que entra justo en el margen del chat. */
+  .filo {
+    --canto: 0.3125rem;
+    --pestana: 0.8125rem;
+    --hoja: var(--sup-2);
+    position: absolute;
+    z-index: 5;
+    inset-block: 0;
+    display: block;
+    width: var(--blanco-dedo);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--texto-2);
+    outline: none;
+    pointer-events: none;
+  }
+  .filo::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    width: var(--canto);
+    background: var(--hoja);
+  }
+  .filo > i {
+    position: absolute;
+    top: calc((anchor(--zona-chat top, 3.25rem) + (100% - anchor(--zona-chat bottom, 8rem))) / 2);
+    display: grid;
+    width: var(--pestana);
+    height: 3.25rem;
+    place-items: center;
+    background: var(--hoja);
+    translate: 0 -50%;
+    transition: color 0.12s ease;
+  }
+  .filo[data-lado="lista"],
+  .filo[data-lado="lista"]::before,
+  .filo[data-lado="lista"] > i {
+    left: 0;
+  }
+  .filo[data-lado="mision"],
+  .filo[data-lado="mision"]::before,
+  .filo[data-lado="mision"] > i {
+    right: 0;
+  }
+  .filo[data-lado="lista"] > i {
+    border-radius: 0 var(--r-md) var(--r-md) 0;
+  }
+  .filo[data-lado="mision"] > i {
+    border-radius: var(--r-md) 0 0 var(--r-md);
+  }
+  .app[data-arrastre] .filo > i {
+    color: var(--texto);
+  }
+  .filo:focus-visible > i {
+    outline: 0.125rem solid var(--acento);
+    outline-offset: 0.0625rem;
+  }
+  /* Con un mouse en una ventana angosta el borde es un botón común. */
+  @media (hover: hover) and (pointer: fine) {
+    .filo {
+      width: 0.875rem;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+    .filo:hover > i {
+      color: var(--texto);
+    }
+  }
+
+  /* --- Misión, a la derecha del chat --- */
+  .app:not([data-panel]) > .cs {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+    transform: translateX(100%);
+    transition:
+      transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+      visibility 0s 0.22s;
+  }
+  .app[data-mision] > .cs {
+    visibility: visible;
+    transform: none;
+    transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @starting-style {
+    .app[data-mision] > .cs {
+      transform: translateX(100%);
+    }
+  }
+  .app[data-mision] > :is(.hilo, .ctx-boton) {
+    visibility: hidden;
+    transition:
+      transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
+      visibility 0s 0.22s;
+  }
+  .app[data-mision] > .hilo {
+    transform: translateX(-100%);
+  }
+  .app[data-mision] > .ctx-boton {
+    transform: translateX(-100vw);
+  }
+}

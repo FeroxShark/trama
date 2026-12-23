@@ -56,6 +56,8 @@ export type PropsMision = {
   alCerrar: () => void;
   alAbrirHilo: (id: string) => void;
   acoplado?: boolean;
+  /** En el celular espera al costado del chat: lee una vez y no se vuelve a dibujar hasta que se la trae. */
+  dormida?: boolean;
 };
 
 function useAhora(): number {
@@ -67,8 +69,16 @@ function useAhora(): number {
   return ahora;
 }
 
-export const PanelMision = memo(function PanelMision({ lider, workers, hilos, carpeta, slugs, alCerrar, alAbrirHilo, acoplado = false }: PropsMision) {
+/** Dormida sólo le importa de qué chat es; despierta, cualquier cambio. */
+function igualDormida(a: PropsMision, b: PropsMision): boolean {
+  if (a.dormida && b.dormida) return a.lider?.id === b.lider?.id;
+  return (Object.keys({ ...a, ...b }) as (keyof PropsMision)[]).every((k) => Object.is(a[k], b[k]));
+}
+
+export const PanelMision = memo(function PanelMision({ lider, workers, hilos, carpeta, slugs, alCerrar, alAbrirHilo, acoplado = false, dormida = false }: PropsMision) {
   useIdioma();
+  const [leido, setLeido] = useState<string | null>(null);
+  const lee = !dormida || leido !== (lider?.id ?? null);
   const angosto = useAngosto();
   const ahora = useAhora();
   const [vista, setVista] = useState<Vista>("mision");
@@ -83,9 +93,13 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
   const capturaReposo = MODO.captura === "mision" && (MODO.variante === "quieto" || MODO.variante === "vacio");
   const corridas = useMemo(() => (lider && !capturaReposo ? hilos.filter((h) => h.jefe_id === lider.id) : []), [hilos, lider?.id, capturaReposo]);
   const firma = corridas.map((h) => `${h.id}:${h.estado}`).join(",");
-  const { s: sesion, falla: sinBitacora } = useSesion(lider?.id ?? null, firma);
+  const { s: sesion, lista: conSesion, falla: sinBitacora } = useSesion(lider?.id ?? null, firma, lee);
   const maquinas = useMaquinas();
-  const tablero = useTableroVivo(true);
+  const tablero = useTableroVivo(lee);
+  const yaLeyo = (conSesion || sinBitacora) && !!(tablero.datos || tablero.error);
+  useEffect(() => {
+    if (yaLeyo) setLeido(lider?.id ?? null);
+  }, [yaLeyo, lider?.id]);
   const { suyas: preguntas, otras } = useMemo(
     () => preguntasDeMision(lider ? tablero.datos : null, { sesion, corridas, slugs, desde: inicioMision(sesion, ahora), maquina: lider?.maquina }),
     [tablero.datos, sesion, corridas, slugs, lider?.id, ahora],
@@ -103,7 +117,7 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
     <aside className="cs ms" aria-label={t("mision.titulo")} data-acoplado={acoplado ? "" : undefined}>
       {acoplado ? null : (
         <header className="cp-cab">
-          <button type="button" className="lado" aria-label={angosto ? t("comun.aLista") : t("mision.ocultar")} data-tip={angosto ? t("comun.aLista") : t("mision.ocultar")} onClick={alCerrar}>
+          <button type="button" className="lado" aria-label={angosto ? t("comun.alChat") : t("mision.ocultar")} data-tip={angosto ? t("comun.alChat") : t("mision.ocultar")} onClick={alCerrar}>
             {angosto ? <ArrowLeft size={18} strokeWidth={1.8} /> : <PanelRightClose size={16} strokeWidth={1.8} />}
           </button>
           <b>{t("mision.titulo")}</b>
@@ -131,6 +145,7 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
                 bitacoraEn={sinBitacora && lider.maquina ? nombreMaquina(maquinas, lider.maquina) : null}
                 key={lider.id}
                 lider={lider}
+                dormida={dormida}
                 mision={mision}
                 preguntas={preguntas}
                 otras={otras}
@@ -160,7 +175,7 @@ export const PanelMision = memo(function PanelMision({ lider, workers, hilos, ca
       )}
     </aside>
   );
-});
+}, igualDormida);
 
 /**
  * «Misión» plegada en la tira: las preguntas que esperan y lo que está corriendo, con las mismas cuentas que el panel abierto. Cada una con su
@@ -307,9 +322,10 @@ function irAlChat(): void {
 const SIN_IMAGENES: ImagenChat[] = [];
 
 /** Cuántas imágenes lleva el chat; se relee cuando el líder hizo algo nuevo. */
-function useImagenes(sid: string, actividad: number, fines: number): ImagenChat[] {
+function useImagenes(sid: string | null, actividad: number, fines: number): ImagenChat[] {
   const [leidas, setLeidas] = useState<{ sid: string; lista: ImagenChat[] } | null>(null);
   useEffect(() => {
+    if (!sid) return;
     let vivo = true;
     fuente.liderConversacion(sid, null).then(
       (r) => {
@@ -323,12 +339,13 @@ function useImagenes(sid: string, actividad: number, fines: number): ImagenChat[
       vivo = false;
     };
   }, [sid, actividad, fines]);
-  return leidas && leidas.sid === sid ? leidas.lista : SIN_IMAGENES;
+  return leidas && (!sid || leidas.sid === sid) ? leidas.lista : SIN_IMAGENES;
 }
 
 function Contenido({
   bitacoraEn,
   lider,
+  dormida,
   mision,
   preguntas,
   otras,
@@ -342,6 +359,7 @@ function Contenido({
   /** El nombre de la otra máquina cuando su bitácora no se pudo leer. */
   bitacoraEn: string | null;
   lider: Lider;
+  dormida: boolean;
   mision: Mision;
   preguntas: ItemTablero[];
   /** Las que ya estaban en el tablero: sólo se cuentan. */
@@ -390,7 +408,7 @@ function Contenido({
   const cache = lider.caido ? null : estadoCache({ modelo: lider.modelo, vence: lider.cache_vence, ahora });
 
   // --- Imágenes ---
-  const leidas = useImagenes(lider.id, lider.actividad, vivo.fines);
+  const leidas = useImagenes(dormida ? null : lider.id, lider.actividad, vivo.fines);
   const total = useMemo(() => imagenesDelChat([{ imagenes: leidas }, ...vivo.tanda]), [leidas, vivo.tanda]);
   const minis = useMemo(() => miniaturasDe(total), [total]);
   const fila = filaImagenes(minis, total.length);
@@ -406,6 +424,17 @@ function Contenido({
   const enCursoTarea = tareaEnCurso(tareas);
   const equipo = resumenWorkers(marcha);
   const primero = turno.visibles[0];
+  // En el celular Misión tapa el chat: primero se va ella y después sube la hoja con lo que pide.
+  const angosto = useAngosto();
+  const responder = () => {
+    if (!angosto) return irAlChat();
+    alCerrar();
+    setTimeout(() => {
+      const pildora = document.querySelector<HTMLElement>(".hoja-lugar.pide .hoja-pil");
+      if (!pildora) irAlChat();
+      else if (pildora.getAttribute("aria-expanded") !== "true") pildora.click();
+    }, 260);
+  };
 
   return (
     <>
@@ -433,7 +462,7 @@ function Contenido({
                 <p className="ms-res-pregunta">{escribirTurno(primero)}</p>
                 <div className="ms-turno-acciones">
                   {turno.visibles.length > 1 ? <span className="ms-res-mas">{t("mision.mas", { n: turno.visibles.length - 1 })}</span> : null}
-                  <button type="button" className="capsula ms-responder" onClick={irAlChat}>
+                  <button type="button" className="capsula ms-responder" onClick={responder}>
                     {t("mision.turno.responder")}
                   </button>
                 </div>
@@ -457,7 +486,7 @@ function Contenido({
                       {t("mision.masPreguntas", { n: otras.length })}
                     </button>
                   ) : null}
-                  <button type="button" className="capsula ms-responder" onClick={irAlChat}>
+                  <button type="button" className="capsula ms-responder" onClick={responder}>
                     {t("mision.turno.responder")}
                   </button>
                 </div>

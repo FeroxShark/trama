@@ -21,7 +21,7 @@ import {
   type Ref,
 } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, LoaderCircle, Moon, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, Bug, type LucideIcon } from "lucide-react";
+import { BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, LoaderCircle, Moon, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, Bug, type LucideIcon } from "lucide-react";
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ChatHistorial, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
 import { compactarFijo, escenaFija, fuente, type Maquinas } from "../datos/fuente";
 import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
@@ -54,8 +54,9 @@ import { useEsperan } from "./esperan";
 import { resueltosDe } from "./atencion-vigente";
 import { MODO } from "../modo";
 import { apariencia, LETRA_DEF } from "../tipografia";
-import { esAngosto, esTactil, useAngosto, useAtras, useJusto, useMedio } from "../angosto";
+import { esAngosto, esTactil, useAngosto, useAtras, useAtrasHoja, useJusto, useMedio } from "../angosto";
 import { useDeslizar } from "../deslizar";
+import { useMisionCerca } from "../mision-cerca";
 import { correrGuionPaneles } from "../paneles/guion";
 import { Panel, PANELES, type CualPanel } from "../paneles/Panel";
 import { consumoALaVista, leeSlugsTablero } from "./consumo-logica";
@@ -167,7 +168,7 @@ import { contadorPanel } from "../paneles/panel-tablero-logica";
 import { useTableroVivo } from "../datos/tablero-vivo";
 import { Glifo } from "./Glifo";
 import { latir } from "./latido";
-import { estiloProyecto, Riel } from "./Riel";
+import { CLAVE_RESUMEN, estiloProyecto, Riel } from "./Riel";
 import { Acople, type PanelDef, type RielAcople } from "./Acople";
 import { acopleInicialBarra, chatsAbiertoEn, contextoAbiertoEn } from "./acople-barra";
 import { ANCHO_RIEL, zonaDe, type PanelId } from "./acople-logica";
@@ -184,6 +185,11 @@ import { pintorDura, pintorEdad } from "../tiempo";
 import { Reloj } from "./piezas";
 import { avisarVentana, irA, ponerLista, UMBRAL, useVentana } from "./ventana";
 import { ubicarAbierto } from "./ver-abierto";
+import { HojaMas } from "./HojaMas";
+import { ListaCelular } from "./ListaCelular";
+import { PildoraCelular } from "./PildoraCelular";
+import { gruposCelular, type ChatCelular } from "./pildora-celular-logica";
+import { useConexionPc } from "../conexion-pc";
 import { useGrafoLider } from "../hilo/flujo/useGrafoLider";
 import { workersDelFlujo } from "../hilo/flujo/flujo-logica";
 import "../hilo/flujo/flujo.css";
@@ -199,6 +205,7 @@ const ContextoPrivado = lazy(() => import("../paneles/ContextoPrivado").then((m)
 const CLAVE_COLAPSADOS = "hilos:barra:colapsados";
 const CLAVE_ANCHO = "hilos:barra:ancho";
 const CLAVE_ABIERTA = "hilos:barra:abierta";
+const CLAVE_WORKERS = "hilos:barra:workers-celular";
 
 const ANCHO = 320;
 const ANCHO_MIN = 240;
@@ -454,8 +461,10 @@ export function Barra() {
     const p = vueltaInicial()?.panel;
     return p && p in PANELES ? (p as CualPanel) : null;
   });
-  // El «Más» del pie en el celular: lo que no entra en una columna va a un menú.
-  const [menuPie, setMenuPie] = useState<{ x: number; y: number; origen: HTMLElement } | null>(null);
+  // La lista del celular: qué hoja está arriba (el «⋯» o lo que dice la píldora), si hay avisos y si se ven los workers de cada chat.
+  const [hojaLista, setHojaLista] = useState<"mas" | "pc" | null>(() => (MODO.variante?.includes("mas-lista") ? "mas" : MODO.variante?.includes("pildora") ? "pc" : null));
+  const [hayAvisos, setHayAvisos] = useState(false);
+  const [workersCelular, setWorkersCelular] = useState(() => (MODO.variante?.includes("workers") ? true : guardado(CLAVE_WORKERS, (c) => c === "1", false)));
   // Acciones de Ramas que `pa` todavía no terminó.
   const [enCurso, setEnCurso] = useState(() => new Set<string>());
   // Las ramas cuyo Integrar chocó con main: Ramas les ofrece Actualizar.
@@ -572,7 +581,9 @@ export function Barra() {
   vistaAhora.current = { activa, panel: panelParaVolver(panel), abierta: abiertaVista };
   // Con Ajustes, Tablero, Ramas o Estadísticas abiertos el panel no se ve (queda montado, escondido por CSS: volver no lo recarga).
   const consumoVisible = consumoALaVista(consumoVista, panel);
-  const tapa = consumoVisible && medio;
+  // En el celular Misión es el costado derecho del chat: se desliza (`data-mision`), no lo reemplaza.
+  const misionAdelante = angosto && !panel && consumo && !abierta;
+  const tapa = consumoVisible && medio && !(angosto && !panel);
   const abierto = useRef({ activa, panel });
   useEffect(() => {
     const a = abierto.current;
@@ -927,6 +938,15 @@ export function Barra() {
     },
     [extrasRiel, grupos, archivadosHallados, buscando, verVigente, filtroVigente],
   );
+  // La lista del celular: lo que se ve (con los filtros) y todo (de ahí sale la píldora).
+  const [gruposCelu, todosCelu] = useMemo(() => {
+    if (!angosto) return [null, null];
+    const ctx = { resueltos: resueltosLista, nuevo: (it: Item) => novedad(it.h, it.estado, leidos), ahora: Math.floor(Date.now() / 1000) };
+    const de = (a: typeof arbolVisto) => gruposCelular(a.carpetas, ctx, nombres.orden, recientes);
+    const todos = de(arbolSinBuscar);
+    return [arbolVisto === arbolSinBuscar ? todos : de(arbolVisto), todos];
+  }, [angosto, arbolVisto, arbolSinBuscar, resueltosLista, leidos, nombres.orden, recientes, ticCalientes]);
+  const conexionPc = useConexionPc();
   const sidActivo = activa?.startsWith(LIDER) && activa !== LIDER_NUEVO ? activa.slice(LIDER.length) : null;
   const deSub = deClaveSub(activa);
   const seleccion = sidActivo ?? deSub?.sid ?? (activa === LIDER_NUEVO ? null : activa);
@@ -1504,8 +1524,8 @@ export function Barra() {
     }
     setConsumo(sig);
     if (esVentana()) fuente.guardarConsumo(sig);
-    if (esAngosto()) setAbierta(!sig);
-  }, [acoplado, consumoVista, acopleCtrl.abrir, acopleCtrl.cerrar]);
+    if (esAngosto() && (sig || panel === "privado")) setAbierta(!sig);
+  }, [panel, acoplado, consumoVista, acopleCtrl.abrir, acopleCtrl.cerrar]);
   const pedidoSub = usePedidoSub();
   useEffect(() => {
     if (pedidoSub && !consumoVista) alternarConsumo();
@@ -1578,22 +1598,6 @@ export function Barra() {
     setAbierta(true);
   }, []);
   const volverALista = useAtras(angosto && !abierta, aLista);
-  const deslizarActivo = angosto && esTactil() && (!!activa || !!panel) && !tapa;
-  useDeslizar(raiz, {
-    activo: deslizarActivo,
-    listaVisible: abierta,
-    vista: panel ?? activa,
-    alMostrarLista: abierta ? undefined : volverALista,
-    alMostrarChat: abierta ? cerrarChats : undefined,
-    // Mantener apretado y después mover es arrastrar: si en el medio salió el menú de la fila, se va.
-    alTomar: () => {
-      cancelarToqueLargo();
-      setMenu(null);
-      // Con la lista todavía escondida, que entre con el dedo ya ubicada en el chat abierto.
-      if (!abierta) ubicarAbierto(lista.current);
-    },
-  });
-
   // Arrastrar el borde: mientras dura se escribe directo en el DOM (ni un
   // render de React por movimiento); el estado se asienta al soltar.
   const arrastrar = (e: PunteroReact<HTMLDivElement>) => {
@@ -1878,7 +1882,7 @@ export function Barra() {
     else if (c === "leyendo") setActiva(primero("decision"));
     if (c === "lider-nuevo" || c === "lider-nuevo-carpeta" || c === "lider-nuevo-proyecto" || c === "local-esfuerzo" || c === "local-ctx" || c.startsWith("maquinas-selector")) setActiva(LIDER_NUEVO);
     else if (c === "compactando" && MODO.variante === "lider") setActiva(LIDER + (terminal ?? ""));
-    else if (c !== "vacio" && c !== "calientes" && !enApp && !guiaLider && !c.startsWith("lider") && c !== "settle-confirmar" && c !== "arrancando" && c !== "frenado" && c !== "worker-en-cola" && !c.startsWith("worker-vista") && c !== "subagente-vista" && c !== "leyendo" && c !== "maquinas-lider" && !c.startsWith("maquinas-selector")) setActiva(primero(c === "trabajando" || c === "compactando" ? "trabajando" : "decision"));
+    else if (c !== "vacio" && c !== "lista-celular" && c !== "calientes" && !enApp && !guiaLider && !c.startsWith("lider") && c !== "settle-confirmar" && c !== "arrancando" && c !== "frenado" && c !== "worker-en-cola" && !c.startsWith("worker-vista") && c !== "subagente-vista" && c !== "leyendo" && c !== "maquinas-lider" && !c.startsWith("maquinas-selector")) setActiva(primero(c === "trabajando" || c === "compactando" ? "trabajando" : "decision"));
     if (c === "buscar") {
       setBusqueda("yaml");
       campo.current?.focus();
@@ -1937,7 +1941,7 @@ export function Barra() {
     if (c === "colapsado") setAperturas(plegadas(proyectos.slice(1, 2)));
     if (c === "oculta") cerrarChats();
     // Angosto se ve lo abierto; la lista, con HILOS_VARIANTE=lista (o si no hay nada que abrir).
-    if (esAngosto()) setAbierta((MODO.real && c === "lider") || !!MODO.variante?.endsWith("lista") || c === "vacio" || c === "calientes" || c === "foco-barra" || c === "orden-arrastrando" || c === "orden-menu" || c === "orden-prioridad" || c === "proyectos" || c === "activas" || c === "mover-menu" || (c.startsWith("maquinas") && c !== "maquinas-lider" && !c.startsWith("maquinas-selector")));
+    if (esAngosto()) setAbierta((MODO.real && c === "lider") || !!MODO.variante?.endsWith("lista") || c === "vacio" || c === "lista-celular" || c === "calientes" || c === "foco-barra" || c === "orden-arrastrando" || c === "orden-menu" || c === "orden-prioridad" || c === "proyectos" || c === "activas" || c === "mover-menu" || (c.startsWith("maquinas") && c !== "maquinas-lider" && !c.startsWith("maquinas-selector")));
     if (c === "ajustes" || c === "ajustes-cierre" || c === "ajustes-sin-contestar" || c === "ajustes-sudo") setPanel("ajustes");
     // Las guías de pantalla: el panel que cada una necesita abierto.
     const pg = c.startsWith("guia-") ? panelDeCaptura(c.slice(5)) : null;
@@ -2043,6 +2047,34 @@ export function Barra() {
       .filter((h) => h.jefe_id === liderContexto.id && !["archivado", "integrado", "descartado", "revertido"].includes(h.estado))
       .sort((a, b) => Number(vivo(b)) - Number(vivo(a)) || b.inicio - a.inicio);
   }, [todos, liderContexto?.id]);
+
+  // Misión del chat que se mira: sin líder (un chat nuevo, un worker suelto) no hay qué mostrar, y ni asoma ni se arrastra.
+  const hayMision = angosto && !panel && liderContexto !== null;
+  const misionCerca = useMisionCerca(hayMision && !abierta, misionAdelante);
+  // Misión lleva su entrada encima de la del chat: el atrás la cierra a ella primero.
+  const cerrarMision = useAtrasHoja(
+    misionAdelante,
+    useCallback(() => setConsumo(false), []),
+    "mision",
+  );
+  const alternarMision = misionAdelante ? cerrarMision : alternarConsumo;
+  const deslizarActivo = angosto && esTactil() && (!!activa || !!panel) && !tapa && hojaLista === null;
+  useDeslizar(raiz, {
+    activo: deslizarActivo,
+    lugar: abierta ? 1 : misionAdelante ? -1 : 0,
+    vista: panel ?? activa,
+    alMostrarLista: abierta || misionAdelante ? undefined : volverALista,
+    alMostrarChat: abierta ? cerrarChats : misionAdelante ? cerrarMision : undefined,
+    alMostrarMision: hayMision && !abierta && !misionAdelante ? alternarConsumo : undefined,
+    // Mantener apretado y después mover es arrastrar: si en el medio salió el menú de la fila, se va.
+    alTomar: (hacia) => {
+      cancelarToqueLargo();
+      setMenu(null);
+      if (hacia === -1) misionCerca.despertar();
+      // Con la lista todavía escondida, que entre con el dedo ya ubicada en el chat abierto.
+      else if (!abierta) ubicarAbierto(lista.current);
+    },
+  });
 
   // Mapa de flujo B3 al costado del chat del líder + Inspector compartido con Contexto en el dock derecho.
   const [flujoAbierto, setFlujoAbierto] = useState<boolean>(() => {
@@ -2672,19 +2704,11 @@ export function Barra() {
     alFrente();
     setPanel((p) => (p === cual ? null : cual));
   };
-  // En el celular quedan el Tablero, «Más» y Ajustes (y Privado cuando tiene algo para decir); lo demás va al menú de «Más».
-  const enMas: [CualPanel, string][] = angosto
-    ? [
-        ...BOTONES_PIE.filter(([cual]) => cual !== "tablero").map(([cual]): [CualPanel, string] => [cual, tr(PANELES[cual])]),
-        ...(privadoDisponible && !actividadPrivado ? [["privado", tr(claveBotonPrivado(privadoAbierto))] as [CualPanel, string]] : []),
-      ]
-    : [];
   const rielCon = (propio: { modo: ModoRiel; alOcultar: () => void; contenido?: ReactNode; controles?: ReactNode }) => (
   <Riel
     fichas={fichas}
-    celular={angosto}
     {...propio}
-    alModo={angosto ? undefined : alternarModoRiel}
+    alModo={alternarModoRiel}
     cuentas={cuentasResumen}
     ver={verVigente}
     alVer={alternarVer}
@@ -2702,7 +2726,7 @@ export function Barra() {
     pie={
       <footer className="pie" data-guia="pie" style={{ "--n": BOTONES_PIE.length + 1 + (privadoDisponible ? 1 : 0) + (esVentana() ? 1 : 0) } as CSSProperties}>
         {/* Cada botón abre su panel a la derecha; otro clic (o Esc) lo cierra. */}
-        {BOTONES_PIE.filter(([cual]) => !angosto || cual === "tablero").map(([cual, icono]) => (
+        {BOTONES_PIE.map(([cual, icono]) => (
           <BotonPie
             key={cual}
             panel={cual}
@@ -2714,7 +2738,7 @@ export function Barra() {
           />
         ))}
         {/* Privado: un botón más del pie, sólo donde la ventana lo tiene. Su ícono y su texto dicen si la bóveda está abierta. */}
-        {privadoDisponible && (!angosto || actividadPrivado) ? (
+        {privadoDisponible ? (
           <BotonPie
             panel="privado"
             icono={privadoAbierto ? LockOpen : Lock}
@@ -2725,23 +2749,13 @@ export function Barra() {
             alClic={() => alternarPanel("privado")}
           />
         ) : null}
-        {esVentana() && !angosto ? (
+        {esVentana() ? (
           // Con Privado abierto queda `aria-disabled` (no `disabled`): así el tooltip y el lector de pantalla llegan a la explicación.
           <button type="button" aria-label={puedeReportar(privadoAbierto) ? tr("reporte.boton") : `${tr("reporte.boton")}: ${tr("reporte.noPrivado")}`}
             data-tip={puedeReportar(privadoAbierto) ? tr("reporte.boton") : tr("reporte.noPrivado")} data-panel="reporte" aria-pressed={reporte !== undefined}
             aria-disabled={!puedeReportar(privadoAbierto) || undefined} onClick={(e) => void abrirReporte(e.currentTarget)}>
             <Bug size={16} strokeWidth={1.8} />
             <span className="pie-etq" aria-hidden="true">{tr("pie.palabra.reporte")}</span>
-          </button>
-        ) : null}
-        {angosto ? (
-          <button type="button" aria-label={tr("pie.mas")} data-tip={tr("pie.mas")} data-panel="mas" aria-haspopup="menu" aria-expanded={menuPie !== null}
-            aria-pressed={enMas.some(([cual]) => cual === panel)}
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setMenuPie({ x: r.right + 4, y: r.top, origen: e.currentTarget });
-            }}>
-            <Ellipsis size={16} strokeWidth={1.8} />
           </button>
         ) : null}
         <BotonPie
@@ -2771,6 +2785,111 @@ export function Barra() {
         ...marco,
       });
     },
+  };
+  const cerradosEl = cerrados.length > 0 ? (
+    <div className="lc-mas-de">
+      <button type="button" className="cerrados" aria-expanded={verCerrados} onClick={() => setCerradosAbiertos((a) => !a)}>
+        <span>{tr("barra.cerrados", { n: cerrados.length })}</span>
+        <ChevronDown className="chevron" size={14} strokeWidth={2} />
+      </button>
+      {verCerrados ? (
+        <ul className="cerradas">
+          <Filas items={cerrados} virtual={virtual} fila={fila} />
+        </ul>
+      ) : null}
+    </div>
+  ) : null;
+  /** Con un proyecto elegido o buscando: sus terminados que coinciden, sus conversaciones de Claude Code y sus archivados. */
+  const masDeProyecto = (proyecto: string) => {
+    const g = grupoPorProyecto.get(proyecto);
+    const terminados = buscando && g ? [...g.ramas, ...g.espera, ...g.dormidos].flatMap((r) => terminadosVisibles(r, true)) : [];
+    const claude = buscando || verVigente ? SIN_CONVS : (porCarpetaCC.get(proyecto) ?? SIN_CONVS);
+    const viejos = archivadosDe(proyecto);
+    if (!terminados.length && !claude.length && !viejos.length) return null;
+    return (
+      <section key={proyecto} className="lc-mas-de">
+        <h2>{tr("lc.enProyecto", { nombre: nombreDeTira(proyecto) })}</h2>
+        {terminados.length ? <ul className="cerradas"><Filas items={terminados} virtual={virtual} fila={fila} /></ul> : null}
+        {claude.length ? <ClaudeCode convs={claude} abierta={desplegada(claveClaude(proyecto))} alPlegar={() => plegar(claveClaude(proyecto))} alAbrir={abrirClaude} conCarpeta={proyecto === OTRAS} personal={proyecto === GENERAL} /> : null}
+        {viejos.length ? <Archivados chats={viejos} abierta={desplegada(claveArchivados(proyecto))} alPlegar={() => plegar(claveArchivados(proyecto))} alDesarchivar={desarchivar} buscando={buscando} /> : null}
+      </section>
+    );
+  };
+  const listaCelular = () => {
+    if (!gruposCelu || !todosCelu) return null;
+    const mas = plano ? [] : [...fichaPorProyecto.values()].filter((f) => !f.apagado && (!filtroVigente || f.proyecto === filtroVigente)).map((f) => masDeProyecto(f.proyecto)).filter(Boolean);
+    const abrirDe = (c: ChatCelular) => (c.destino.lider ? abrirLider(c.destino.id) : abrir(c.destino.id, true));
+    // Lo que abre un diálogo devuelve el foco al «⋯».
+    const origen = () => raiz.current?.querySelector<HTMLElement>('.lc-cab [data-guia="pie"]') ?? null;
+    const listo = Boolean(hilos) && (listosLideres || !!errorDatos);
+    return (
+      <ListaCelular
+        grupos={gruposCelu}
+        nombreDe={nombreDeTira}
+        activa={activa}
+        abrirLider={abrirLider}
+        abrirWorker={abrir}
+        lista={listo}
+        error={errorDatos}
+        enVivo={conexionPc.estado === "bien"}
+        busqueda={busqueda}
+        alBuscar={setBusqueda}
+        campo={campo}
+        filtro={[verVigente ? tr(CLAVE_RESUMEN[verVigente]) : null, filtroVigente ? nombreDeTira(filtroVigente) : null].filter(Boolean).join(" · ") || null}
+        alQuitarFiltro={verTodos}
+        quieta={menu !== null || renombrando !== null}
+        conWorkers={workersCelular || verVigente !== null}
+        plegados={calPlegados}
+        alPlegar={plegarCaliente}
+        extra={mas.length || cerradosEl ? <LoBuscado.Provider value={busqueda}>{mas}{cerradosEl}</LoBuscado.Provider> : null}
+        refRueda={ponerRefLista}
+        alMenu={abrirMenu}
+        alNuevo={abrirLiderNuevo}
+        masAbierto={hojaLista === "mas"}
+        avisos={hayAvisos || !!actividadPrivado}
+        tablero={esperan}
+        alMas={() => setHojaLista("mas")}
+      >
+        <PildoraCelular todos={todosCelu} lista={listo} abierta={hojaLista === "pc"} alCrecer={(si) => setHojaLista(si ? "pc" : null)} alAbrir={abrirDe} />
+        <HojaMas
+          abierta={hojaLista === "mas"}
+          alCerrar={() => setHojaLista(null)}
+          alAbrir={() => setHojaLista("mas")}
+          alHaber={setHayAvisos}
+          trama={!carcasa() && !carcasaActualiza}
+          tablero={esperan}
+          panel={panel}
+          alPanel={(cual) => {
+            alFrente();
+            setPanel(cual);
+          }}
+          cuentas={cuentasResumen}
+          ver={verVigente}
+          alVer={alternarVer}
+          fichas={fichas}
+          nombreDe={nombreDeTira}
+          proyecto={filtroVigente}
+          alProyecto={(p) => {
+            setFiltroVer(null);
+            filtrarProyecto(p);
+          }}
+          alMenuProyecto={menuDeRiel}
+          modos={MODOS.map(([modo, etq]) => ({ modo, texto: tr(etq), elegido: !manual && modoOrden(nombres.orden) === modo }))}
+          alModo={ponerModo}
+          conWorkers={workersCelular}
+          alWorkers={(si) => {
+            setWorkersCelular(si);
+            guardar(CLAVE_WORKERS, si ? "1" : "0");
+          }}
+          alHistorial={() => setHistorial({ origen: origen() })}
+          alLimpiar={() => setLimpiando({ origen: origen() })}
+          alMemoria={() => setMemoria(true)}
+          privado={privadoDisponible ? { abierto: privadoAbierto, texto: tr(claveBotonPrivado(privadoAbierto)), actividad: actividadPrivado ? tr("pie.palabra.privado") : null } : null}
+          reportar={esVentana() ? { no: puedeReportar(privadoAbierto) ? null : tr("reporte.noPrivado"), hacer: () => void abrirReporte(origen()) } : null}
+          cupos={{ contexto: contextoCupos, soloEsta: cuposDeEsta }}
+        />
+      </ListaCelular>
+    );
   };
   // Las carpetas que se dibujan debajo: sólo sin la isla plana.
   const fichasDibujadas = plano ? [] : [...fichaPorProyecto.values()].filter((f) => !filtroVigente || f.proyecto === filtroVigente);
@@ -2855,8 +2974,6 @@ export function Barra() {
     onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setMirando((m) => (m.foco ? { ...m, foco: false } : m))}
     onContextMenu={abrirMenu}
   >
-    {/* En el celular el riel angosto de la izquierda ya trae un logo por proyecto (y «Todo»): la bandeja de la lista no se dibuja, así no salen dos veces. */}
-    {angosto ? null : (
     <BandejaProyectos
       fichas={bandeja}
       filtro={filtroVigente}
@@ -2869,7 +2986,6 @@ export function Barra() {
       alMenu={menuDeRiel}
       arrastre={MODO.captura ? undefined : arrastreBandeja}
     />
-    )}
     {dondeControles === "fila" ? <div className="resumen">{controles}</div> : null}
     <DeslizarChats lista={lista} orden={ordenChats} firma={firmaChats} contexto={corteChats} activo={animarChats}>
     <Calientes
@@ -3032,6 +3148,7 @@ export function Barra() {
             integrar={integrarAviso}
             barraAbierta={abiertaVista}
             alAlternarBarra={angosto ? volverALista : alternarBarra}
+            alMision={hayMision ? alternarConsumo : undefined}
             alCerrar={cerrar}
             alPasar={pasar}
             alRetomar={retomarId}
@@ -3134,6 +3251,7 @@ export function Barra() {
         data-panel={panel ?? undefined}
         data-vista={angosto ? activa ?? "" : undefined}
         data-consumo={tapa ? "solo" : undefined}
+        data-mision={misionAdelante ? "" : undefined}
         data-sin-consumo={consumoVisible || !consumoVista ? undefined : ""}
         data-reinicio={reinicio.hay ? "" : undefined}
       >
@@ -3144,7 +3262,7 @@ export function Barra() {
         ) : (
           <aside className="barra" aria-label={tr("barra.aria")} inert={!abiertaVista}>
             <div className="barra-cuerpo">
-              {rielCon({ modo: "angosto", alOcultar: alternarBarra, contenido: barraColEl })}
+              {listaCelular()}
             </div>
           <div
             role="separator"
@@ -3171,23 +3289,6 @@ export function Barra() {
             actual={modeloDe(seguirDe.modelo)}
             alElegir={seguirElegido}
             alCerrar={() => setSeguirDe(null)}
-          />
-        ) : null}
-        {menuPie && angosto ? (
-          <Menu
-            x={menuPie.x}
-            y={menuPie.y}
-            nivel="pie"
-            ariaLabel={tr("pie.mas")}
-            alCerrar={() => {
-              menuPie.origen.focus();
-              setMenuPie(null);
-            }}
-            items={[
-              ...enMas.map(([cual, texto]) => ({ clave: cual, texto, marcado: panel === cual ? true : undefined, alElegir: () => { setMenuPie(null); alternarPanel(cual); } })),
-              // La foto del reporte se saca con el menú ya cerrado.
-              ...(esVentana() ? [{ clave: "reporte", texto: tr("reporte.boton"), ...(puedeReportar(privadoAbierto) ? null : { deshabilitado: true, nota: tr("reporte.noPrivado") }), alElegir: () => { setMenuPie(null); requestAnimationFrame(() => requestAnimationFrame(() => void abrirReporte(menuPie.origen))); } }] : []),
-            ]}
           />
         ) : null}
         {menuOrden ? (
@@ -3291,10 +3392,10 @@ export function Barra() {
         {acoplado ? null : (
           <Fragment>
             {centroEl}
-        {consumoVista ? (
-          <Suspense fallback={null}>
+        {consumoVista || (hayMision && misionCerca.montada) ? (
+          <Suspense fallback={<aside className="cs" aria-hidden="true" />}>
             {panel === "privado" ? <ContextoPrivado alCerrar={alternarConsumo} /> : null}
-            <PanelMision lider={liderContexto} workers={workersContexto} hilos={todos} carpeta={carpetaActiva} slugs={slugsReg} alCerrar={alternarConsumo} alAbrirHilo={abrir} />
+            <PanelMision dormida={!consumoVista && !misionCerca.despierta} lider={liderContexto} workers={workersContexto} hilos={todos} carpeta={carpetaActiva} slugs={slugsReg} alCerrar={alternarMision} alAbrirHilo={abrir} />
           </Suspense>
         ) : null}
           </Fragment>
