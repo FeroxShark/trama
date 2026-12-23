@@ -12,7 +12,8 @@ import { lanzarElectron } from "./electron-aislado.mjs";
 const raiz = path.resolve(import.meta.dirname, "..");
 // Corrido desde un worker de pa o un líder, el entorno trae sus marcas (PA_WORKER, HILOS_MOTOR…) y el MCP de la app de
 // prueba se creería worker, también por el de su proceso padre: se relanza limpio. El motor y el estado son de mentira.
-const marcas = Object.keys(process.env).filter((k) => /^(PA|HILOS|TRAMA|CLAUDE)_/.test(k) || k === "CLAUDECODE");
+// `TRAMA_TURNO` se queda: el turno ya lo tiene este proceso, y sin la marca el relanzado lo esperaba para siempre.
+const marcas = Object.keys(process.env).filter((k) => (/^(PA|HILOS|TRAMA|CLAUDE)_/.test(k) && k !== "TRAMA_TURNO") || k === "CLAUDECODE");
 if (marcas.length) {
   const limpio = Object.fromEntries(Object.entries(process.env).filter(([k]) => !marcas.includes(k)));
   process.exit(spawnSync(process.execPath, process.argv.slice(1), { env: limpio, stdio: "inherit", windowsHide: true }).status ?? 1);
