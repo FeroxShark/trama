@@ -4,6 +4,7 @@
 import { ChevronRight, Flame, LoaderCircle, Minus, TrendingUp, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import type { CambiosProyecto, EstadoProyecto, ProyectoRegistro, Registro as Datos } from "../../electron/registro-contrato";
+import { useAngosto } from "../angosto";
 import { fuenteRegistro } from "../datos/registro";
 import { locale, t } from "../i18n";
 import { mensaje } from "../puente";
@@ -21,7 +22,9 @@ import "./registro.css";
 export type ChatsRegistro = { titulo(id: string): string | null; abrir(id: string): Promise<string | null> };
 
 const CUANTOS = 60;
-const RENGLONES = 6;
+// Como el boceto: cuatro en la compu y tres en el celular, así la fila abierta no tapa las otras.
+const RENGLONES = 4;
+const RENGLONES_CEL = 3;
 
 // Lo que se recuerda entre aperturas del panel: se vuelve a ver en el acto y donde se había dejado.
 let ultimo: Datos | null = null;
@@ -240,7 +243,9 @@ function Fila({ p, rango, max, hoy, generado, chats, abierta, ir, alLlegar, alTo
     if (!ir) return;
     // Un cuadro después: el panel primero toma el foco al montarse.
     const cuadro = requestAnimationFrame(() => {
-      boton.current?.scrollIntoView({ block: "start" });
+      // Sólo se corre si no quedó arriba: en la compu suele entrar entera donde está.
+      const y = boton.current?.getBoundingClientRect().top ?? 0;
+      if (y < 0 || y > window.innerHeight * 0.4) boton.current?.scrollIntoView({ block: "start" });
       boton.current?.focus({ preventScroll: true });
       alLlegar();
     });
@@ -281,8 +286,11 @@ function Fila({ p, rango, max, hoy, generado, chats, abierta, ir, alLlegar, alTo
   );
 }
 
-function Detalle({ id, p, generado, chats }: { id: string; p: ProyectoRegistro; generado: number; chats: ChatsRegistro }) {
-  const [c, setC] = useState<CambiosProyecto | null>(null);
+type PropsDetalle = { id: string; p: ProyectoRegistro; generado: number; chats: ChatsRegistro; inicial?: CambiosProyecto };
+
+/** La fila abierta. `inicial`: para dibujarla ya con sus cambios (pruebas). */
+export function Detalle({ id, p, generado, chats, inicial }: PropsDetalle) {
+  const [c, setC] = useState<CambiosProyecto | null>(inicial ?? null);
   const [error, setError] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
   const [todo, setTodo] = useState(false);
@@ -304,7 +312,8 @@ function Detalle({ id, p, generado, chats }: { id: string; p: ProyectoRegistro; 
   }, [p.nombre, generado, intento]);
 
   const todos = c ? renglones(c.cambios) : [];
-  const vistos = todo ? todos : todos.slice(0, RENGLONES);
+  const corte = useAngosto() ? RENGLONES_CEL : RENGLONES;
+  const vistos = todo ? todos : todos.slice(0, corte);
   const tipos = reparto(p.tipos7);
   const abrir = (chat: string) => {
     setNoAbrio(null);
@@ -341,9 +350,9 @@ function Detalle({ id, p, generado, chats }: { id: string; p: ProyectoRegistro; 
           <span>{noAbrio}</span>
         </p>
       ) : null}
-      {todos.length > RENGLONES ? (
+      {todos.length > corte ? (
         <button type="button" className="rg-enlace" aria-expanded={todo} onClick={() => setTodo(!todo)}>
-          {todo ? t("reg.verMenos") : t("reg.verMas", { n: todos.length - RENGLONES })}
+          {todo ? t("reg.verMenos") : t("reg.verMas", { n: todos.length - corte })}
         </button>
       ) : null}
     </div>

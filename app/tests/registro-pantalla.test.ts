@@ -116,3 +116,52 @@ test("la pantalla dibuja el total, una fila cerrada por proyecto con su estado e
   assert.doesNotMatch(sin, /11 sacados/);
   assert.match(sin, /no anota qué programas se instalan/);
 });
+
+test("llegar desde el chat: el proyecto se halla por slug o nombre, y es fila aunque no tenga nada esta semana", async () => {
+  const pedido = await import("../src/paneles/registro-pedido.ts");
+  const lista = [{ slug: "panel-casa", nombre: "Panel Casa" }];
+  assert.equal(pedido.hallarPedido(lista, "PANEL-CASA"), lista[0]);
+  assert.equal(pedido.hallarPedido(lista, "panel casa"), lista[0]);
+  assert.equal(pedido.hallarPedido(lista, "otro"), undefined);
+  let avisos = 0;
+  const soltar = pedido.alPedirRegistro(() => avisos++);
+  pedido.verEnRegistro("panel-casa");
+  assert.deepEqual([avisos, pedido.proyectoPedido()], [1, "panel-casa"]);
+  pedido.pedidoAtendido();
+  soltar();
+  pedido.verEnRegistro("x");
+  pedido.pedidoAtendido();
+  assert.deepEqual([avisos, pedido.proyectoPedido()], [1, null]);
+
+  const quieto = { ...P[0], slug: "quieto", total7: 0, diasSinTocar: 30 };
+  const r = v.repartir([P[0], quieto], "quieto");
+  assert.deepEqual(r.filas.map((p) => p.slug), [P[0].slug, "quieto"]);
+  assert.deepEqual(r.quietos, []);
+});
+
+test("la fila abierta: reparto por tipo, cuatro renglones, «ver más», el enlace al chat y sin cambios", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createElement: h } = await import("react");
+  const { cambiarIdioma } = await import("../src/i18n/index.ts");
+  cambiarIdioma("es");
+  const { Detalle } = await import("../src/paneles/Registro.tsx");
+  const chat = { id: "s1", nombre: "uno" };
+  const c = (i: number) => ({ hash: `h${i}`, ts: 1_798_000_000_000, asunto: `asunto ${i}`, tipo: i ? null : ("arreglo" as const), frase: null, chat: i ? null : chat, corrida: null });
+  const chats = { titulo: (id: string) => (id === "s1" ? "Trama 0.3.89" : null), abrir: async () => null };
+  const dibujar = (cambios: ReturnType<typeof c>[], p = P[0]) =>
+    renderToStaticMarkup(h(Detalle, { id: "d", p, generado: 1, chats, inicial: { proyecto: p.nombre, cambios } }));
+
+  const html = dibujar([0, 1, 2, 3, 4, 5].map(c));
+  assert.match(html, /Esta semana:/);
+  assert.equal(html.match(/class="rg-cambio"/g)?.length, 4);
+  assert.match(html, /aria-expanded="false">Ver 2 más</);
+  assert.match(html, /aria-label="Abrir el chat Trama 0\.3\.89"/);
+  assert.equal(html.match(/rg-chat"/g)?.length, 1);
+  // El tipo va con su palabra, también el que no se sabe.
+  assert.match(html, /data-tipo="arreglo">Arreglo</);
+  assert.match(html, /data-tipo="sinTipo">Sin tipo</);
+
+  const nada = dibujar([], { ...P[0], tipos7: { nuevo: 0, arreglo: 0, aspecto: 0, seguridad: 0, sistema: 0, textos: 0, sinTipo: 0 } });
+  assert.match(nada, /No hay cambios para mostrar/);
+  assert.match(nada, /<ul class="rg-tipos"[^>]*hidden/);
+});
