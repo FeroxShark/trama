@@ -72,8 +72,27 @@ export function abrirSobre(texto: string): { id: string; firma: string; cuerpo: 
   return m ? { id: m[1], firma: m[2].replace(/ \(para contestarle: [^)]*\)$/, ""), cuerpo: m[3] } : null;
 }
 
-/** El cuerpo, si es un sobre; si no, el texto tal cual (para comparar con lo que está en la cola y para titular). */
-export const cuerpoDe = (texto: string): string => abrirSobre(texto)?.cuerpo ?? texto;
+/** Los avisos que Trama antepone a un mensaje (`sinAviso`, lider-arma.ts). */
+const SIN_AVISOS = /^(?:\[trama\] [\s\S]*?\n\n)+/;
+const ABRE = /^\s*\[\[mensaje-de-lider /;
+/** Marca invisible delante de un sobre que pegó la persona: ni `\s` ni `trim` la toman, así que nadie lo lee como sobre. */
+const PEGADO = "\u200b";
+const pegado = (texto: string): boolean => texto.startsWith(PEGADO) && ABRE.test(texto.slice(PEGADO.length));
+
+/** Lo que escribe la persona nunca cambia de autor, ni aunque pegue un sobre entero. */
+export const dePersona = (texto: string): string => (ABRE.test(texto) ? PEGADO + texto : texto);
+
+/** ¿Lo que se le manda al modelo empieza con el sobre de otro agente? Entonces no se rotula como de la persona. */
+export const empiezaConSobre = (texto: string): boolean => ABRE.test(texto.replace(SIN_AVISOS, ""));
+
+/** Un mensaje de usuario dentro de «lo hablado» de un puente: con el nombre de la persona sólo si es suyo. */
+export const renglonHablado = (dueno: string, texto: string): string => {
+  const t = texto.replace(SIN_AVISOS, "");
+  return abrirSobre(t) ? paraRelevo(t) : `${dueno}: ${texto}`;
+};
+
+/** El cuerpo, si es un sobre; si no, lo que escribieron (para comparar con lo que está en la cola y para titular). */
+export const cuerpoDe = (texto: string): string => abrirSobre(texto)?.cuerpo ?? (pegado(texto) ? texto.slice(PEGADO.length) : texto);
 
 /** Para un relevo o un resumen, que rotulan cada pedido con el nombre de la persona: que se siga viendo que no es suyo. */
 export const paraRelevo = (texto: string): string => {
@@ -91,34 +110,52 @@ function viejo(texto: string): { remitente: Remitente; cuerpo: string } | null {
   return { remitente: {}, cuerpo: partes.map((p) => p!.cuerpo).join("\n\n---\n\n") };
 }
 
-/** Un mensaje del transcript como lo ve el chat: si es de otro agente, con su `remitente` y sólo el cuerpo. */
-export function conRemitente<M extends { rol?: string; texto: string }>(m: M, buscar: (id: string) => Remitente | undefined): M & { remitente?: Remitente } {
+/**
+ * Un mensaje del transcript como lo ve el chat: si es de otro agente, con su `remitente` y sólo el cuerpo. El rótulo viejo sólo vale en
+ * lo anterior a `desde` (epoch ms, desde cuándo se anota quién manda): después, un rótulo es texto de la persona. `propio`: es de ella
+ * aunque parezca un aviso.
+ */
+export function conRemitente<M extends { rol?: string; texto: string; ts?: string | null }>(m: M, buscar: (id: string) => Remitente | undefined, desde = 0): M & { remitente?: Remitente; propio?: true } {
   if (m.rol !== "user") return m;
+  if (pegado(m.texto)) return { ...m, texto: m.texto.slice(PEGADO.length), propio: true };
   const s = abrirSobre(m.texto);
   // Un sobre que no está anotado (registro perdido o recortado): se sabe que no es la persona, no quién.
   if (s) return { ...m, texto: s.cuerpo, remitente: buscar(s.id) ?? {} };
-  const v = viejo(m.texto);
+  const v = m.ts && Date.parse(m.ts) < desde ? viejo(m.texto) : null;
   return v ? { ...m, texto: v.cuerpo, remitente: v.remitente } : m;
 }
 
-export function crearRegistroRemitentes(d: { guardar: (json: string) => unknown }) {
+export function crearRegistroRemitentes(d: { guardar: (json: string) => unknown; ahora?: () => number }) {
   const m = new Map<string, Remitente>();
+  let desde = 0;
+  const escribir = () => d.guardar(JSON.stringify({ version: 1, desde, mensajes: Object.fromEntries(m) }));
+  /** Desde cuándo hay dato de origen (epoch ms): la primera vez que se pregunta, y queda anotado. */
+  const desdeCuando = (): number => {
+    if (!desde) {
+      desde = (d.ahora ?? Date.now)();
+      void escribir();
+    }
+    return desde;
+  };
   return {
+    desde: desdeCuando,
     cargar(json: string): void {
       try {
-        const j = JSON.parse(json) as { version?: number; mensajes?: Record<string, unknown> };
+        const j = JSON.parse(json) as { version?: number; desde?: unknown; mensajes?: Record<string, unknown> };
+        if (j?.version === 1 && typeof j.desde === "number") desde = j.desde;
         if (j?.version === 1) for (const [id, r] of Object.entries(j.mensajes ?? {})) m.set(id, limpiarRemitente(r));
       } catch {
         // Roto: se deja de saber quién mandó lo viejo («otro líder»).
       }
     },
     anotar(id: string, r: Remitente): unknown {
+      desdeCuando();
       m.set(id, r);
       for (const k of m.keys()) {
         if (m.size <= TOPE_REGISTRO) break;
         m.delete(k);
       }
-      return d.guardar(JSON.stringify({ version: 1, mensajes: Object.fromEntries(m) }));
+      return escribir();
     },
     de: (id: string): Remitente | undefined => m.get(id),
   };

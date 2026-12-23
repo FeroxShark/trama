@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { esperarHasta } from "./esperar.ts";
+import { paraRelevo, sobre } from "../electron/mensaje-lider.ts";
 
 const tmp = mkdtempSync(path.join(os.tmpdir(), "codex-puente-"));
 const home = path.join(tmp, "home");
@@ -139,4 +140,19 @@ test("CTX-38: sin rollout el contexto queda desconocido: el result no trae input
   await esperarHasta(() => existsSync(path.join(p.estado, "codex", `${p.sid}.json`)), { tope: 15_000 });
   const lado = JSON.parse(readFileSync(path.join(p.estado, "codex", `${p.sid}.json`), "utf8"));
   assert.equal(lado.contexto, undefined);
+});
+
+test("el primer mensaje de una conversación, si es de otro líder, no lleva «Mensaje de <persona>», ni después en lo hablado", { timeout: 60_000 }, async () => {
+  const log = path.join(tmp, "codex-ajeno.log");
+  const p = new Puente("aaaaaaaa-0000-4000-8000-000000000009", { TRAMA_FALSO_LOG: log });
+  const ajeno = sobre({ nombre: "canto estudio" }, "ajeno", "0123456789abcdef");
+  p.mandar(ajeno);
+  await esperarHasta(() => p.resultados.length === 1, { tope: 45_000 });
+  rmSync(path.join(p.estado, "codex-falso"), { recursive: true, force: true }); // se pierde la conversación interna: se repite lo hablado
+  p.mandar("seguí");
+  await esperarHasta(() => p.resultados.length === 2, { tope: 45_000 });
+  const prompts = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l).prompt as string);
+  assert.doesNotMatch(prompts[0], /Mensaje de Ana:\n\[\[mensaje-de-lider/);
+  assert.ok(prompts.at(-1)!.includes(paraRelevo(ajeno)), prompts.at(-1));
+  assert.doesNotMatch(prompts.at(-1)!, /Ana: \[\[mensaje/);
 });

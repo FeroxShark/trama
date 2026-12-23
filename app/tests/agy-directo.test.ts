@@ -67,6 +67,7 @@ const textos = (sid: string) => de(sid, "mensaje").map((m) => m.texto as string)
 
 // PNG de 1x1 (los bytes importan: el archivo que ve agy tiene que ser la imagen que mandó la persona).
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==", "base64");
+const DE = { nombre: "canto estudio" };
 const M = { modelo: "gemini-3.8-flash", effort: "low" };
 
 test("las imágenes llegan a agy como archivos: bytes intactos, la ruta en el prompt, sin el aviso de que no se ven, y se limpian", { skip: soloPosix("modos de archivo"), timeout: 60_000 }, async () => {
@@ -121,4 +122,20 @@ test("«Mandar ya» con Gemini sin turno en curso es un mensaje normal, y su eco
   await lider.mandarDirecto({ sid, texto: "normal", ...M });
   await hasta(() => de(sid, "fin").length === 2);
   assert.match(textos(sid).join("\n"), /eco: normal/);
+});
+
+test("«Mandar ya» de otro líder con Gemini: sin la nota de la persona, una entrada por mensaje", { timeout: 60_000, skip: soloPosix("agy falso por shebang") }, async () => {
+  const sid = await lider.nuevo({ ...M, texto: "herramienta despacio uno", remitente: DE });
+  await hasta(() => de(sid, "hace").length > 0);
+  assert.doesNotMatch(llamadas().at(-1)!.prompt, /Mensaje de Ana:\n\[\[mensaje-de-lider/);
+  await lider.mandarDirecto({ sid, texto: "AJENO", remitente: DE, ...M });
+  await lider.mandarDirecto({ sid, texto: "MIO", persona: true, ...M });
+  await hasta(() => de(sid, "entregado").length === 2, 30_000);
+  assert.deepEqual(de(sid, "entregado").map((e) => e.texto), ["AJENO", "MIO"]);
+  assert.match(lider.turnoDe(sid).join("\n---\n"), /\[Mensaje de otro agente, no de la persona: el líder «canto estudio»\]\nAJENO/);
+  await hasta(() => de(sid, "fin").length === 1, 30_000);
+  const usuarios = readFileSync((await lider.transcriptDe(sid))!, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.type === "user" && typeof o.message.content === "string").map((o) => o.message.content as string);
+  assert.equal(usuarios.length, 3, usuarios.join("\n=====\n"));
+  assert.ok(usuarios[1].startsWith("[[mensaje-de-lider "), usuarios[1]);
+  assert.match(usuarios[2], /^\[Mensaje de Ana a mitad del turno[^\n]*\]\nMIO$/);
 });

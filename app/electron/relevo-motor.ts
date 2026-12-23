@@ -49,12 +49,12 @@ function quitarAvisoTrama(texto: string): string {
  * - Reemplaza rutas temporales muertas de imágenes de Gemini (`view_file`) por `[imagen]`.
  */
 export function limpiarTextoUsuario(texto: string): string | null {
-  let t = paraRelevo(quitarAvisoTrama(texto)).trim();
+  let t = quitarAvisoTrama(texto).trim();
   if (!t) return "";
   if (SOLO_COMPACT.test(t) || PROMPT_NOTA_COMPACTAR.test(t)) return null;
   t = t.replace(PREFIJO_DIRECTO, "").trim();
   if (!t || SOLO_COMPACT.test(t) || PROMPT_NOTA_COMPACTAR.test(t)) return null;
-  return t.replace(IMAGEN_TEMP_AGY, "[imagen]").trim();
+  return paraRelevo(t).replace(IMAGEN_TEMP_AGY, "[imagen]").trim();
 }
 
 /** Un modelo "genérico" de cada familia, para anotar de dónde venía una sesión cuando no se sabe el modelo exacto. */

@@ -23,7 +23,7 @@ export type LiderVisto = { sid: string; nombre: string; proyecto: string; modelo
 
 /** Un mensaje de `conversacionLider`. */
 /** `origen`: el `origin.kind` del transcript (`peer`: lo mandó otra sesión, no el dueño). */
-export type MensajeCrudo = { rol?: string; texto?: string; ts?: unknown; meta?: boolean; resumen?: boolean; error?: unknown; imagenes?: unknown[]; origen?: unknown; remitente?: Remitente };
+export type MensajeCrudo = { rol?: string; texto?: string; ts?: unknown; meta?: boolean; resumen?: boolean; error?: unknown; imagenes?: unknown[]; origen?: unknown; remitente?: Remitente; propio?: true };
 
 export type Autor = "dueño" | "lider" | "aviso";
 export type MensajeAgente = { hora: string | null; autor: Autor; texto: string };
@@ -42,11 +42,11 @@ export const TOPE_LISTA = 60;
 export const TOPE_TEXTO = 2000;
 
 /** Los marcadores con que empieza lo que Trama u otro agente meten como si fuera un mensaje del usuario. */
-const DE_AVISO = /^\s*(?:\[Aviso automático de Trama\]|\[\[[a-z-]+[ \]]|Mensaje de [^\n]* \(por el MCP de Trama\))/;
+const DE_AVISO = /^\s*(?:\[Aviso automático de Trama\]|\[\[[a-z-]+[ \]])/;
 
 export function autorDe(m: MensajeCrudo): Autor {
   if (m.rol === "assistant") return m.error != null ? "aviso" : "lider";
-  return m.remitente || m.meta || m.resumen || m.origen === "peer" || m.origen === "otro-chat" || DE_AVISO.test(m.texto ?? "") ? "aviso" : "dueño";
+  return m.remitente || m.meta || m.resumen || m.origen === "peer" || m.origen === "otro-chat" || (!m.propio && DE_AVISO.test(m.texto ?? "")) ? "aviso" : "dueño";
 }
 
 const hora = (ts: unknown): string | null => {

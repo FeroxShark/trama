@@ -18,7 +18,7 @@ import { inputRespondido, respuestasValidas, type Pregunta } from "./preguntas.t
 import { crearPreguntasChat, SUELTA, textoDeEstado, type EstadoPregunta, type PedidoPregunta } from "./preguntas-chat.ts";
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { conRemitente, crearRegistroRemitentes, cuerpoDe, sobre, type Remitente } from "./mensaje-lider.ts";
+import { conRemitente, crearRegistroRemitentes, cuerpoDe, dePersona, paraRelevo, sobre, type Remitente } from "./mensaje-lider.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { access, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -306,9 +306,10 @@ try {
 } catch {
   // Todavía no hay archivo.
 }
-/** Lo que va al modelo: el texto tal cual o, si lo manda otro agente, en su sobre y anotado. */
+/** Lo que va al modelo: lo de la persona, como suyo; si lo manda otro agente, en su sobre y anotado. */
 async function paraModelo(texto: string, remitente: Remitente | undefined): Promise<string> {
-  if (!remitente) return texto;
+  remitentes.desde();
+  if (!remitente) return dePersona(texto);
   const id = randomBytes(8).toString("hex");
   await remitentes.anotar(id, remitente);
   return sobre(remitente, texto, id);
@@ -940,11 +941,13 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
         }
         if (e.tipo === "replay") {
           // El eco de todo mensaje del usuario: sólo importa el de un "Mandar ya" (el resto no es noticia).
-          const dicho = cuerpoDe(sinAviso(e.texto));
+          const limpio = sinAviso(e.texto);
+          const dicho = cuerpoDe(limpio);
           const k = x.directos.indexOf(dicho.trim());
           if (k >= 0) {
             x.directos.splice(k, 1);
-            x.turno.push(dicho);
+            // Con la marca de quién lo mandó: si el límite rechaza el turno, se reenvía tal cual (cierre-chats.ts).
+            x.turno.push(paraRelevo(limpio));
             alEv(g.sid, { tipo: "entregado", texto: dicho });
           }
         } else if (e.tipo === "fin") {
@@ -1555,7 +1558,7 @@ export async function nuevo(x: { modelo: string; effort: string; texto: string; 
   const dicho = await paraModelo(texto, x.remitente);
   const p = lanzar(g, false, local, extra);
   p.ocupado = true;
-  p.turno = [texto];
+  p.turno = [paraRelevo(dicho)];
   p.p.stdin!.write(lineaUsuario(modo1 + dicho, imagenes));
   alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
   alCambio();
@@ -1821,14 +1824,15 @@ async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; mod
     }
     p = lanzar(g, await haySesionClaude(g), local, extraLanzar);
   }
+  const dicho = await paraModelo(texto, x.remitente);
   p.ocupado = true;
   p.directos.length = 0;
-  p.turno = [texto];
+  p.turno = [paraRelevo(dicho)];
   // Recién traído de una terminal: se cortaron sus esperas, y sus workers siguen sin quien los recoja.
   const origen = recienTraidos.get(g.sid);
   recienTraidos.delete(g.sid);
   const aviso = origen ? avisoTraido(workersVivos(g.sid), origen) : "";
-  p.p.stdin!.write(lineaUsuario(aviso + lineaDelModo + (x.nota ?? "") + (await paraModelo(texto, x.remitente)), imagenes));
+  p.p.stdin!.write(lineaUsuario(aviso + lineaDelModo + (x.nota ?? "") + dicho, imagenes));
   alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
   alCambio();
 }
@@ -2112,7 +2116,7 @@ async function rebobinarRelevo(plan: PlanRelevo, x: { sid: string; uuid: string;
     const q = lanzar(g, true, undefined, { desde: propio!.uuid });
     q.ocupado = true;
     q.turno = [texto];
-    q.p.stdin!.write(lineaUsuario(texto, imagenes));
+    q.p.stdin!.write(lineaUsuario(dePersona(texto), imagenes));
     alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
     alCambio();
     return;
@@ -2153,7 +2157,7 @@ async function rebobinarYa(x: { sid: string; uuid: string; texto: string; imagen
   const q = lanzar(g, true, undefined, { desde: uuid });
   q.ocupado = true;
   q.turno = [texto];
-  q.p.stdin!.write(lineaUsuario(texto, imagenes));
+  q.p.stdin!.write(lineaUsuario(dePersona(texto), imagenes));
   alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
   alCambio();
 }
@@ -3171,7 +3175,7 @@ export const transcriptPorDefecto = (sid: string) => path.join(PROYECTOS, dirPro
 export async function conversacionLider(x: { sid: string; n?: number; antes?: number | null }) {
   const pag = await paginaLider(x);
   const mensajes = pag.mensajes.map((crudo) => {
-    const m = conRemitente(crudo, remitentes.de);
+    const m = conRemitente(crudo, remitentes.de, remitentes.desde());
     if (!m.det?.some((d) => preguntasChat.estadoDe(x.sid, d.id))) return m;
     const det = m.det.map((d) => {
       const chat = preguntasChat.estadoDe(x.sid, d.id);

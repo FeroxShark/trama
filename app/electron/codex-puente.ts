@@ -29,6 +29,7 @@ import { argsCodex, partirCodex, sandboxDe, Traductor } from "./codex-stream.ts"
 import { cortesDeEntorno, sinCortadas } from "./cortes.ts";
 import { deDueno, dueno } from "./dueno.ts";
 import { ESTADO } from "./estado.ts";
+import { empiezaConSobre, renglonHablado } from "./mensaje-lider.ts";
 import { avancesVivoGuardado, notaCompactarGuardado, orquestacionGuardada } from "./modelos-config.ts";
 import { cargarTextosNota, consumirNotaParaDevolver, idiomaDeEstado, textosNotaCargados } from "./nota-compactar-main.ts";
 import { hijoEnGrupo, matarArbol, matarArbolAlSalir } from "./procesos.ts";
@@ -206,7 +207,7 @@ function hablado(): string {
       const o = JSON.parse(l);
       if (o.isMeta) continue;
       const c = o?.message?.content;
-      if (o.type === "user" && typeof c === "string") partes.push(`${dueno()}: ${c}`);
+      if (o.type === "user" && typeof c === "string") partes.push(renglonHablado(dueno(), c));
       else if (o.type === "assistant" && Array.isArray(c)) {
         const t = c.filter((b: any) => b?.type === "text").map((b: any) => b.text).join("\n");
         const h = c.filter((b: any) => b?.type === "tool_use").map((b: any) => `[usaste ${b.name}]`).join(" ");
@@ -388,7 +389,7 @@ async function consumirEncabezadoNota(): Promise<string> {
 }
 
 /** Lo que se le manda a codex en una conversación nueva: el prefacio, recordatorio/nota si corresponde, lo hablado si se perdió la anterior y el mensaje. */
-function conPrefacio(t: string, repetir: string, opts?: { recordatorio?: boolean; nota?: string }) {
+function conPrefacio(t: string, repetir: string, opts?: { recordatorio?: boolean; nota?: string; ajeno?: boolean }) {
   const partes = [prefacioBase];
   if (relevoPendiente) partes.push(relevoPendiente);
   else {
@@ -399,7 +400,7 @@ function conPrefacio(t: string, repetir: string, opts?: { recordatorio?: boolean
     if (opts?.nota) partes.push(opts.nota);
     if (repetir) partes.push(`Lo que ya hablaron antes de que se perdiera tu conversación interna (los resultados de los comandos no se conservan):\n\n${repetir}`);
   }
-  partes.push(`Mensaje ${deDueno()}:\n${t}`);
+  partes.push(opts?.ajeno ?? empiezaConSobre(t) ? t : `Mensaje ${deDueno()}:\n${t}`);
   return partes.filter(Boolean).join("\n\n---\n\n");
 }
 
@@ -452,7 +453,7 @@ async function turno(m: Mensaje) {
     ? postCompact
       ? [encNota, recordatorioPostCompact(), textoCodex].filter(Boolean).join("\n\n")
       : textoCodex
-    : conPrefacio(textoCodex, postCompact ? "" : previo, postCompact ? { recordatorio: true, nota: encNota } : undefined);
+    : conPrefacio(textoCodex, postCompact ? "" : previo, { ajeno: empiezaConSobre(m.texto), ...(postCompact ? { recordatorio: true, nota: encNota } : {}) });
   const tr = new Traductor({ sid, modelo, contextoPrevio: lado.contexto, ventanaPrevia: lado.ventana });
   tr.conversacion = lado.thread_id;
   const v = await correrCodex(promptInicial, lado.thread_id, imagenes, tr);
@@ -460,7 +461,7 @@ async function turno(m: Mensaje) {
   if (v.sinConversacion && !interrumpido) {
     // codex no encontró la conversación: una nueva de respaldo con lo hablado y el recordatorio de Trama.
     ultimo = new Traductor({ sid, modelo, contextoPrevio: lado.contexto, ventanaPrevia: lado.ventana });
-    await correrCodex(conPrefacio(textoCodex, previo, { recordatorio: true, nota: encNota || undefined }), null, imagenes, ultimo);
+    await correrCodex(conPrefacio(textoCodex, previo, { recordatorio: true, nota: encNota || undefined, ajeno: empiezaConSobre(m.texto) }), null, imagenes, ultimo);
   }
   // Sin rollout el contexto quedó desconocido (0): no se guarda el del turno anterior como si siguiera valiendo.
   if (ultimo.conversacion) guardarLado(ultimo.conversacion, ultimo.contexto || null, ultimo.rollout?.ventana ?? lado.ventana, false);

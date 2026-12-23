@@ -128,7 +128,8 @@ const recortar = (texto: string): string => {
 export const textoPendiente = (pendientes: readonly string[], relevo: string | null): string =>
   [
     `${MARCA_VOLVIO_CUPO}: el límite de Claude había cortado tu último turno${pendientes.length ? " y esto quedó sin contestar" : ""}.`,
-    ...pendientes.map((x) => `<<<\n${x}\n>>>`),
+    // Lo de otro agente no puede cerrar su bloque y abrir otro que pase por la persona.
+    ...pendientes.map((x) => `<<<\n${x.startsWith("[Mensaje de otro agente") ? x.replaceAll("<<<", "‹‹‹").replaceAll(">>>", "›››") : x}\n>>>`),
     `Seguí desde donde quedaste: fijate qué llegaste a hacer, no lo rehagas, y hacé lo que falta.${relevo ? ` Tu resumen: ${relevo}.` : ""} ${SIGUEN_SOLOS}`,
   ].join("\n\n");
 

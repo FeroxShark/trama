@@ -141,3 +141,10 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Escondido no es borrado:** lo plegado sigue en la página con `hidden="until-found"`: la búsqueda del navegador lo encuentra y lo abre (`beforematch`). No usar `display: none` ni dejar de pintarlo.
 - **La lectura no salta:** todo cambio de alto pasa por `SostenerLectura` (lo da `ChatLider`, dueño del scroll). Lo abierto se recuerda en `localStorage` por huella del texto. Se apaga en Ajustes > General, por dispositivo.
 - Lo cubren `tests/respuesta-larga.test.ts` y, en la app, `scripts/prueba-respuesta-larga.mjs` (requiere build). Se mira con `scripts/captura.sh lider-larga`.
+
+## Mensajes de otro líder: nunca pasan por la persona
+
+- **El dato viaja** (`Remitente`, `electron/mensaje-lider.ts`): al modelo va en un sobre (`[[mensaje-de-lider …]]`) que tiene que quedar **al principio** del mensaje. Los puentes (agy, dsh/opencode) no le ponen la nota de «a mitad del turno» ni «Mensaje de <persona>», anotan una entrada por mensaje, y en «lo hablado» no lleva el nombre de la persona.
+- **Lo que se guarda para reenviar** (`turnoDe`) va marcado con `paraRelevo`.
+- **Lo que escribe la persona no cambia de autor:** un sobre pegado sale con una marca invisible (`dePersona`); el rótulo viejo sólo se lee en mensajes anteriores a `desde` (`mensajes-lider.json`).
+- Lo cubren `tests/mensaje-lider.test.ts`, las pruebas de los puentes y `tests/cierre-nucleo.test.ts`.
