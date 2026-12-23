@@ -234,8 +234,8 @@ export function sobreMensaje(e: EventoPuntero<HTMLElement>): void {
 }
 
 /** Con el dedo: tocar un mensaje muestra su fila. */
-export function tocarMensaje(e: { currentTarget: HTMLElement; target: EventTarget }): void {
-  if (esTactil()) marcarMensaje(e.currentTarget, e.target);
+export function tocarMensaje(e: { currentTarget: HTMLElement; target: EventTarget; nativeEvent: Event }): void {
+  if ((e.nativeEvent as PointerEvent).pointerType === "touch") marcarMensaje(e.currentTarget, e.target);
 }
 
 function marcarMensaje(conv: HTMLElement, de: EventTarget | null): void {
