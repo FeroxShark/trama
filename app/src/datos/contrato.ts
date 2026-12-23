@@ -86,6 +86,8 @@ export type Hilo = {
   frenado_en?: number | null;
   /** Lo pone el main (electron/cola-pa.ts): por qué espera un worker en cola ("tope global: 5 workers vivos"). */
   cola_motivo?: string | null;
+  /** Lo cortó el límite de Claude y sigue solo a esta hora (epoch s): está `en_cola`, ni corre ni falló (cli/pa/espera-cupo.ts). */
+  espera_cupo?: number | null;
   /** Lo pone el main: murió en la cola, sin llegar a arrancar (nunca tuvo tarea escrita ni rama). */
   sin_arrancar?: boolean;
   /** Lo arma la app con el evento `inicio`, antes de que la lista lo traiga: sin tarea, líder ni rama todavía. */
@@ -384,7 +386,7 @@ export type HaceLider =
 /** Un aviso en línea del chat de un líder (espejo de `Aviso` en electron/lider-arma.ts). */
 export type AvisoLider =
   | { clase: "reintento"; intento: number; max: number; espera_ms: number; estado: number | null; error: string | null }
-  | { clase: "limite"; rechazado: boolean; ventana: string | null; hasta: number | null; uso: number | null; cierre?: { suscripcion: string; restante: number } }
+  | { clase: "limite"; rechazado: boolean; ventana: string | null; hasta: number | null; uso: number | null; extra?: true; cierre?: { suscripcion: string; restante: number } }
   | { clase: "error"; texto: string; codigo: string | null }
   | { clase: "compacto"; auto: boolean; antes: number | null }
   | { clase: "nota"; texto: string; grave: boolean }

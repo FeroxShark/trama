@@ -22,7 +22,7 @@ import { familiaDeLimite } from "../cierre-cupo.ts";
 import { cierreDe, cierresVigentes, suscripcionDeProveedor, textoSinCupo } from "./cierre-cupo-lectura.ts";
 import { esPrincipal } from "./base/principal.ts";
 import { archivoCupoCodex, cupoCodexFresco, leerCupoCodexGuardado, refrescarCupoCodex, type LecturaCodex } from "./cupo-codex.ts";
-import { borrar, causaDe, marcaNueva, seConserva, vencidaPorLectura, type Marca } from "./cupo-marca.ts";
+import { borrar, causaDe, firmeHasta, marcaNueva, seConserva, vencidaPorLectura, type Marca } from "./cupo-marca.ts";
 import { duracion, estimar, reservado, sinAnotadas, type Viva, type CorridaCupo, type Estimado, type MuestraCupo } from "./gasto-cupo.ts";
 import { finDelDia, modoDePlan, planGrabar as grabarPlan, planLeer as leerPlan, ponerModo, proximoReinicio, reinicioAdelantado, textoModo, venceModo, type ModoGasto, type Plan } from "./modo-gasto.ts";
 import { ESPERA_MAX_H, esperaVentana, horaVuelve, textoLlena } from "./cupo-ventana.ts";
@@ -38,6 +38,7 @@ import {
   usdPorExito,
   type Fila,
 } from "./reparto-costo.ts";
+import { fuentesUso, leerUsoClaude, volvioAntes } from "../cupo-volvio.ts";
 import { configTrama, estadoHilos, estadoPa, plataformaActual, type Plataforma } from "../rutas.ts";
 import { lanzarSuelto, pidDeCorrida, pidDeRunning } from "./base/proc.ts";
 import { piezaMotor, type PiezaMotor } from "./pa/entorno.ts";
@@ -1316,17 +1317,6 @@ export function deLaCuenta(cfgdir: unknown, cuenta: Obj | null | undefined, plat
 
 const esNumPy = (v: unknown) => typeof v === "number" || typeof v === "boolean";
 
-/** Los `uso.json` de donde sale el cupo de Claude: el del estado de `pa` y, para la cuenta de siempre, el de la app (lo que dijo el stream de los líderes). */
-export function fuentesUso(paState: string, cuenta: Obj | null, env: NodeJS.ProcessEnv = E, h: string = home(), plat: Plataforma = plataformaActual()): string[] {
-  const c = plat === "win32" ? path.win32 : path.posix;
-  if (cuenta && !cuenta.defecto) return [c.join(paState, "cuentas", cuenta.id, "uso.json")];
-  const usos = [c.join(paState, "uso.json")];
-  if (env.HILOS_STATE) usos.push(c.join(env.HILOS_STATE, "uso.json"));
-  else if (c.resolve(paState) === c.resolve(estadoPa({ ...env, PA_STATE: undefined }, h, plat))) usos.push(c.join(estadoHilos({ ...env, HILOS_STATE: undefined }, h, plat), "uso.json"));
-  else usos.push(c.join(paState, "hilos", "uso.json"));
-  return usos;
-}
-
 /** El límite semanal propio que corta a este modelo de Claude, si lo hay y sigue agotado (100 %) hasta una hora futura: `[nombre, vuelve]`. */
 export function limiteDeModelo(modelos: unknown, mid: string, now: Date): [string, string | null] | null {
   if (!Array.isArray(modelos)) return null;
@@ -1348,11 +1338,18 @@ export function limiteDeModelo(modelos: unknown, mid: string, now: Date): [strin
 
 function cuposClaude(estado: string | undefined, now: Date, cuenta: Obj | null = null): Obj {
   const paState = estado || estadoPaPlat();
-  const mejor: Record<string, [number, number, number] | null> = { "5h": null, "7d": null };
+  const mejor: Record<string, [number, number, number | null] | null> = { "5h": null, "7d": null };
   const claves: Record<string, string> = { "5h": "five_hour", "7d": "seven_day" };
   const tsNow = now.getTime() / 1000;
-  const ofrecer = (wid: string, ts: any, pctv: unknown, reset: unknown) => {
-    if (!esNumPy(pctv) || !esNumPy(reset) || Number(reset) <= tsNow) return;
+  const DURA: Record<string, number> = { "5h": 5 * 3600, "7d": 7 * 86_400 };
+  const ofrecer = (wid: string, ts: any, pctv: unknown, reset: unknown, sinHora = false) => {
+    if (!esNumPy(pctv)) return;
+    // Recién reseteada, claude.ai no da la hora hasta que se use: si no contara, seguiría valiendo la lectura llena de antes del reset.
+    if (sinHora && (reset === null || reset === undefined) && tsNow - Number(ts) < DURA[wid]!) {
+      if (mejor[wid] === null || ts > mejor[wid]![0]) mejor[wid] = [ts, Number(pctv) / 100.0, null];
+      return;
+    }
+    if (!esNumPy(reset) || Number(reset) <= tsNow) return;
     const m = mejor[wid];
     if (m === null || ts > m[0]) mejor[wid] = [ts, Number(pctv) / 100.0, Number(reset)];
   };
@@ -1407,7 +1404,7 @@ function cuposClaude(estado: string | undefined, now: Date, cuenta: Obj | null =
       ofrecer("7d", get(r, "ts", 0), get(r, "sem"), get(r, "sem_reset"));
     }
   }
-  const usos = fuentesUso(paState, cuenta);
+  const usos = fuentesUso(paState, cuenta as { id: string; defecto?: boolean } | null, E, home());
   for (const f of usos) {
     let d: unknown;
     try {
@@ -1422,7 +1419,7 @@ function cuposClaude(estado: string | undefined, now: Date, cuenta: Obj | null =
         let ts: any = get(w, "ts");
         if (!verdad(ts)) ts = get(d, "ts");
         if (!verdad(ts)) ts = mtime(f);
-        ofrecer(wid, ts, get(w, "pct"), get(w, "resets_at"));
+        ofrecer(wid, ts, get(w, "pct"), get(w, "resets_at"), true);
       }
     }
     // Un uso.json viejo no trae `por_modelo`; uno con una forma rara no tapa las ventanas de arriba.
@@ -1440,7 +1437,7 @@ function cuposClaude(estado: string | undefined, now: Date, cuenta: Obj | null =
   const vent: Obj[] = [];
   for (const wid of ["5h", "7d"]) {
     const m = mejor[wid];
-    vent.push(m ? ventana(wid, m[1], iso(new Date(m[2] * 1000))) : ventana(wid, null, null));
+    vent.push(m ? ventana(wid, m[1], m[2] !== null ? iso(new Date(m[2] * 1000)) : null) : ventana(wid, null, null));
   }
   // Sin ningún límite por modelo el objeto queda como siempre (el JSON de `--cupos` no gana nada).
   const horas = Object.values(mejor).flatMap((m) => (m ? [Number(m[0]) * 1000] : []));
@@ -2467,13 +2464,25 @@ function ganaLaLectura(d: Obj, g: Obj, clave: string, m: Marca, state: string): 
   return true;
 }
 
+/** Lo mismo para la marca de Claude: el cupo volvió antes de la hora (cupo-volvio.ts), según lo que dejó Trama en `uso.json`. */
+function volvioClaude(clave: string, m: Marca, cuenta: string | null, state: string, now: Date): boolean {
+  if (E.REPARTO_CUPOS_FIJOS || E.REPARTO_MARCA_FIRME === "1") return false;
+  const firme = firmeHasta(m);
+  const desde = Number.isFinite(firme) ? firme : fechaMarcas(state);
+  if (desde === null) return false;
+  const corte = { desde: desde / 1000, ventanas: m.ventana ? [{ ventana: m.ventana }] : [] };
+  if (!volvioAntes(leerUsoClaude(E.PA_STATE || estadoPaPlat(), cuenta, E, home()), corte, now.getTime() / 1000)) return false;
+  BORRADAS.set(clave, m);
+  return true;
+}
+
 function aplicarAgotados(d: Obj, state: string, now: Date): Obj {
   const ag = leerAgotados(state, now);
   if (!Object.keys(ag).length) return d;
   const marcas = leerMarcas(state);
   for (const s of get(d, "suscripciones", [])) {
     const sf = suf(cuentaDe(s));
-    if (provDe(s) === "claude" && CLAUDE_OFICIAL + sf in ag) {
+    if (provDe(s) === "claude" && CLAUDE_OFICIAL + sf in ag && !volvioClaude(CLAUDE_OFICIAL + sf, marcas[CLAUDE_OFICIAL + sf]!, sf ? cuentaDe(s) : null, state, now)) {
       const hasta = ag[CLAUDE_OFICIAL + sf];
       s.agotado = hasta;
       const vs = verdad(get(s, "ventanas")) ? s.ventanas : [ventana("5h", null, null), ventana("7d", null, null)];
@@ -2694,6 +2703,8 @@ async function agotar(mid: string, hastaArg: string | null, cfg: Obj, now: Date,
   }
   if (!hasta) hasta = new Date(now.getTime() + 3600_000);
   gid += suf(cuenta);
+  // La de Claude también queda anotada: si la persona usa un reset, la marca se cae con una lectura de esa ventana (volvioClaude).
+  if (gid.startsWith(CLAUDE_OFICIAL) && !E.REPARTO_CUPOS_FIJOS) ventanas = get(cuposClaude(E.PA_STATE, now, suf(cuenta) ? (listaCuentas().find((x) => x.id === cuenta) ?? null) : null), "ventanas", []) as Obj[];
   const causa = ventanas.length ? causaDe(ventanas, hasta, now) : null;
   try {
     mkdirSync(state, { recursive: true });

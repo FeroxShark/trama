@@ -26,7 +26,7 @@ process.env.HILOS_STATE = path.join(tmp, "estado");
 process.env.PROYECTOS_REGISTRY = path.join(tmp, "sin-registry.json");
 process.env.HILOS_PA = path.join(import.meta.dirname, "..", "scripts", "pa-falso.sh");
 
-const { argvRelanzar } = await import("../electron/paneles.ts");
+const { argvRelanzar, argvSeguirTrasCupo } = await import("../electron/paneles.ts");
 const { debeNotificar, descartarAviso, avisosPendientes, cartelMuertes, cerrarCartelMuertes, pausarCartelMuertes, recibirAviso, reiniciarAvisos, terminadosSinVer, textoAviso, textoCartelMuertes, textoMotivo, usarAlmacenMuertes, verTerminados, VIDA_MUERTE_MS } = await import("../src/avisos-worker.ts");
 const { cambiarIdioma } = await import("../src/i18n/index.ts");
 const { rastroDeWorker } = await import("../electron/avisos-worker-disco.ts");
@@ -73,8 +73,10 @@ test("el aviso por cupo dice el proveedor y cuándo vuelve, en español e inglé
   assert.match(textoMotivo(aviso("cupo", { proveedor: "Google", vuelve: null })), /No se sabe cuándo vuelve/);
   cambiarIdioma("en");
   assert.match(textoMotivo(a, ahoraS), /^Google is out of quota\. Back /);
+  assert.match(textoMotivo(aviso("cupo", { proveedor: "Claude", vuelve: null, retomas: 3 })), /carried on by itself 3 times/);
   assert.equal(textoAviso(aviso("tanda", { n: 3, fallas: 1 })).cuerpo, "All 3 workers of the batch finished; 1 failed.");
   cambiarIdioma("es");
+  assert.match(textoMotivo(aviso("cupo", { proveedor: "Claude", vuelve: null, retomas: 3 })), /Ya siguió solo 3 veces/);
   assert.equal(textoAviso(aviso("colgado", { minutos: 17 })).cuerpo, "arreglar la barra: Sin actividad hace 17 min.");
   assert.equal(textoMotivo(aviso("falla", { motivo: "boom" })), "boom");
   assert.equal(textoMotivo(aviso("falla", { rc: 3 })), "Salió con código 3.");
@@ -191,4 +193,10 @@ test("el cupo y el colgado siguen en la pastilla (tienen acción); sólo la muer
   assert.equal(cartelMuertes(), null);
   t.mock.timers.tick(VIDA_MUERTE_MS * 10);
   assert.deepEqual(avisosPendientes().map((a) => a.clave).sort(), ["c:cupo", "d:colgado"]);
+});
+
+test("seguir tras el límite de Claude, el pedido a `pa`: misma corrida, modelo, effort, cuenta y líder", async () => {
+  const { args, env } = await argvSeguirTrasCupo({ id: "20261222-061116-841938", proyecto: "demo", tarea: "Objetivo: ordenar la lista", modelo: "claude-opus-5-6", effort: "high", cuenta: "otra", jefe: "lider-a", jefe_id: "sid-a", espera_vez: 2 });
+  assert.deepEqual(args.slice(1, -2), ["--async", "--seguir", "--id", "20261222-061116-841938", "-m", "claude-opus-5-6", "--effort", "high", "--cuenta", "otra", "--titulo", "Ordenar la lista"]);
+  assert.deepEqual([env.PA_JEFE_ID, env.PA_JEFE, env.PA_SIGUE_ESPERA], ["sid-a", "lider-a", "2"]);
 });

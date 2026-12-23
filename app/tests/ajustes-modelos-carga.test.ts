@@ -87,7 +87,7 @@ test("cableado: leer y guardar no corren pa; el efectivo y el aviso de tabla nue
   const nucleo = readFileSync(path.join(import.meta.dirname, "..", "electron", "nucleo.ts"), "utf8");
   assert.match(nucleo, /manejar\("modelos:leer", \(\) => leerModelos\(\)\)/);
   assert.match(nucleo, /manejar\("modelos:efectivo", \(\) => efectivoDePa\(ejecutar\)\)/);
-  assert.match(nucleo, /return guardarModelos\(config\);/);
+  assert.match(nucleo, /= await guardarModelos\(config\);/);
   assert.match(nucleo, /manejar\("reparto:tabla", \(\) => tablaReparto\(\)\)/);
   assert.doesNotMatch(nucleo, /await refrescarAA\(await claveAA\(\), \{ baseUrl: process\.env\.AA_URL \}\)\.catch/);
   const contrato = readFileSync(path.join(import.meta.dirname, "..", "electron", "maquinas-contrato.ts"), "utf8");

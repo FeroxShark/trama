@@ -62,6 +62,8 @@ export type FilaWorker = {
   nombre: string;
   estado: EstadoFila;
   motivo: MotivoCola | null;
+  /** Lo cortó el límite de Claude: a qué hora sigue solo (epoch s). */
+  sigue: number | null;
   /** Desde cuándo corre o espera, o cuándo terminó (epoch s); `null` si no se sabe. */
   desde: number | null;
 };
@@ -94,7 +96,8 @@ const filaDe = (h: Hilo): FilaWorker => {
     numero: h.id.slice(h.id.indexOf(":") + 1),
     nombre: textoLlano(h.titulo || tituloTarea(h.tarea)),
     estado,
-    motivo: estado === "cola" ? motivoCola(h.cola_motivo) : null,
+    motivo: estado === "cola" ? (typeof h.espera_cupo === "number" ? "cupo" : motivoCola(h.cola_motivo)) : null,
+    sigue: estado === "cola" && typeof h.espera_cupo === "number" ? h.espera_cupo : null,
     desde: (enMarcha ? h.inicio : fin(h)) || null,
   };
 };

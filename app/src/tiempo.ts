@@ -272,3 +272,30 @@ export function fechaCorta(iso: string): string {
   if (!m) return iso;
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString(locale(), { day: "numeric", month: "short" }).replace(/\./g, "").replace(/ de /g, " ");
 }
+
+function horaSola(f: Date): string {
+  // es-AR da "04:50 p. m.": en español, 24 h ("16:50").
+  const l = locale();
+  return f.toLocaleTimeString(l, { hour: "2-digit", minute: "2-digit", ...(l === "en-US" ? {} : { hourCycle: "h23" as const }) });
+}
+
+/** La hora en que se reinicia un límite: "19:00", o con el día si falta más de un día. */
+export function hora(hasta: number) {
+  const f = new Date(hasta * 1000);
+  return hasta - Date.now() / 1000 > DIA ? `${diaSemana(f)} ${horaSola(f)}` : horaSola(f);
+}
+
+/** Lo mismo adentro de una frase: "a las 19:00", o "el vie 25 a las 08:00" si falta más de un día. */
+export function aLaHora(hasta: number, ahora = Date.now() / 1000): string {
+  const f = new Date(hasta * 1000);
+  return hasta - ahora > DIA ? t("tiempo.elDia", { dia: fechaExacta(f, ahora), hora: horaSola(f) }) : t("tiempo.aLas", { hora: horaSola(f) });
+}
+
+/** Lo que cortó el límite de Claude: cuándo sigue solo y, pasada esa hora, que espera lugar para arrancar. */
+export const pintorEsperaCupo =
+  (vuelve: number): Pintor =>
+  (a) => {
+    const r = vuelve - a;
+    if (r <= 0) return { texto: t("estado.esperaCupoYa"), en: Infinity };
+    return { texto: t("estado.esperaCupo", { h: aLaHora(vuelve, a) }), en: r > DIA ? r - DIA : r };
+  };

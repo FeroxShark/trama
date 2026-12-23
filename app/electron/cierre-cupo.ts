@@ -7,7 +7,7 @@
 //   {
 //     "version": 1,
 //     "ts": 1763240000,               // epoch s de la última escritura
-//     "retomar_solo": false,          // Ajustes > cierre.retomar_solo: al volver el cupo, retomar solo lo que se cerró
+//     "retomar_solo": true,           // Ajustes > cierre.retomar_solo: al volver el cupo, retomar solo lo que se cerró
 //     "entradas": [
 //       { "proveedor": "claude", "cuenta": "claude", "ventana": "5h", "restante": 4, "umbral": 5, "vuelve": 1763250000, "desde": 1763240000 },
 //       { "proveedor": "google", "cuenta": "google", "ventana": "7d", "grupo": "gemini-pro", "restante": 3, "umbral": 5, "vuelve": 1763800000, "desde": 1763241000 }

@@ -2,6 +2,7 @@
 // Ramas (integrar, descartar, deshacer) y Estadísticas (`medicion.tsv`). Node
 // puro, como pa.ts, para probarlo desde la terminal con el `pa` falso:
 //   HILOS_PA=scripts/pa-falso.sh node -e 'import("./dist-electron/paneles.js").then(m => m.accionRama(…))'
+import { tituloTarea } from "./titulo-tarea.ts";
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -370,6 +371,44 @@ export async function argvSeguirCon(h: Relanzable, modelo: string): Promise<{ ar
 
 export async function seguirConWorker(h: Relanzable, modelo: string) {
   const { args, env } = await argvSeguirCon(h, modelo);
+  const { rc, dijo } = await enCola(String(h.proyecto), () => ejecutar(args, env));
+  return { rc, dijo };
+}
+
+/** Lo que se le dice a un worker que cortó el límite de Claude, al seguirlo. */
+export const TEXTO_SIGUE_TRAS_CUPO =
+  "Se renovó el cupo de Claude: tu corrida se había cortado a la mitad por el límite. Seguí la tarea desde donde quedó: mirá lo que ya hiciste (git log, git status, git diff), no lo rehagas, hacé lo que falta y terminá con tu bloque RESULTADO.";
+
+export type SeguibleTrasCupo = Relanzable & { modelo?: string | null; effort?: string | null; cuenta?: string | null; titulo?: string | null; leer?: boolean; /** El corte por el que se la relanza (`retomas` de su `.cupo`): `pa` no la sigue si ya no espera ése. */ espera_vez?: number };
+
+/**
+ * Seguir un worker que cortó el límite de Claude: `pa <proy> --async --seguir --id <id>`, en su misma rama, con el mismo modelo, effort y cuenta, y
+ * colgado del mismo líder. Lo pide electron/retomar-workers.ts. Lleva el título de la corrida cortada: la nueva la reemplaza en la lista.
+ */
+export async function argvSeguirTrasCupo(h: SeguibleTrasCupo): Promise<{ args: string[]; env: NodeJS.ProcessEnv }> {
+  if (!ID.test(String(h.id))) throw errorT("main.idRaro", { v: String(h.id) });
+  if (!PROYECTO.test(String(h.proyecto))) throw errorT("main.proyectoRaro", { v: String(h.proyecto) });
+  if (!MODELO_SEGUIR.test(String(h.modelo))) throw errorT("main.modeloRaro", { v: String(h.modelo) });
+  const nombre = await nombrePa(h.proyecto);
+  const env: NodeJS.ProcessEnv = { ...ENV };
+  if (h.jefe_id) (env.PA_JEFE_ID = String(h.jefe_id)), (env.PA_JEFE = String(h.jefe ?? ""));
+  env.PA_SIGUE_ESPERA = String(h.espera_vez ?? 1);
+  const titulo = (h.titulo || tituloTarea(h.tarea, 60)).replace(/\s+/g, " ").trim();
+  return {
+    args: [
+      nombre, "--async", "--seguir", "--id", h.id, "-m", String(h.modelo),
+      ...(EFFORT_PA.test(String(h.effort)) ? ["--effort", String(h.effort)] : []),
+      ...(h.cuenta && h.cuenta !== "claude" && /^[A-Za-z0-9][\w.-]*$/.test(h.cuenta) ? ["--cuenta", h.cuenta] : []),
+      ...(h.leer ? ["--leer"] : []),
+      ...(titulo ? ["--titulo", titulo] : []),
+      "--", TEXTO_SIGUE_TRAS_CUPO,
+    ],
+    env,
+  };
+}
+
+export async function seguirTrasCupo(h: SeguibleTrasCupo) {
+  const { args, env } = await argvSeguirTrasCupo(h);
   const { rc, dijo } = await enCola(String(h.proyecto), () => ejecutar(args, env));
   return { rc, dijo };
 }

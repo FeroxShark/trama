@@ -186,7 +186,8 @@ export function debeNotificar(a: AvisoWorker, o: { avisar: boolean; enfocada: bo
 export function textoMotivo(a: AvisoWorker, ahoraS = Date.now() / 1000): string {
   if (a.tipo === "cupo") {
     const sin = t("avisoW.cupo", { proveedor: a.proveedor ?? "?" });
-    return `${sin} ${a.vuelve ? t("avisoW.cupoVuelve", { cuando: cuandoFuturo(a.vuelve, ahoraS) }) : t("avisoW.cupoSinHora")}`;
+    const cuando = a.vuelve ? t("avisoW.cupoVuelve", { cuando: cuandoFuturo(a.vuelve, ahoraS) }) : t("avisoW.cupoSinHora");
+    return [sin, cuando, a.retomas ? t("avisoW.cupoRetomas", { n: a.retomas }) : ""].filter(Boolean).join(" ");
   }
   if (a.tipo === "colgado") return t("avisoW.colgado", { min: a.minutos ?? 15 });
   if (a.motivo) return a.motivo;

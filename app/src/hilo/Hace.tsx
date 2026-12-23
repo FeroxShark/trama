@@ -6,10 +6,11 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, u
 import { ArrowRightLeft } from "lucide-react";
 import type { HaceLider } from "../datos/contrato";
 import { Reloj } from "../barra/piezas";
-import { pintorDura } from "../tiempo";
+import { aLaHora, hora, pintorDura } from "../tiempo";
+export { hora };
 import { Boton } from "../ui/componentes";
 import { EVENTO_CAMBIAR_MODELO, esAvisoSinCupoOpencode } from "./agotados";
-import { coma, diaSemana, locale, t, textoError } from "../i18n";
+import { coma, t, textoError } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { mostrarTip } from "../barra/tooltip";
 import type { AvisoVisto } from "./avisos";
@@ -44,15 +45,6 @@ export function textoHace(h: HaceLider): string {
 
 const miles = (n: number) => (n < 1000 ? String(n) : coma(`${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`));
 
-/** La hora en que se reinicia un límite: "19:00", o con el día si falta más de un día. */
-export function hora(hasta: number) {
-  const f = new Date(hasta * 1000);
-  // es-AR da "04:50 p. m.": en español, 24 h ("16:50").
-  const l = locale();
-  const h = f.toLocaleTimeString(l, { hour: "2-digit", minute: "2-digit", ...(l === "en-US" ? {} : { hourCycle: "h23" as const }) });
-  return hasta - Date.now() / 1000 > 86_400 ? `${diaSemana(f)} ${h}` : h;
-}
-
 const nombreSuscripcion = (s: string) => (s === "google" ? "Google" : s === "chatgpt" ? "ChatGPT" : "Claude");
 
 const ventana = (v: string | null) =>
@@ -71,7 +63,7 @@ export function textoAviso(a: AvisoVisto): { texto: string; tono: "grave" | "ojo
       const v = ventana(a.ventana);
       const h = a.hasta ? hora(a.hasta) : null;
       // El cierre ordenado por cupo (electron/cierre-chats.ts): lo avisa Trama, no el `claude`.
-      if (a.cierre) return { texto: t(h ? "aviso.cupoBajo" : "aviso.cupoBajoSinHora", { s: nombreSuscripcion(a.cierre.suscripcion), h: h ?? "" }), tono: "ojo" };
+      if (a.cierre) return { texto: t(h ? "aviso.cupoBajo" : "aviso.cupoBajoSinHora", { s: nombreSuscripcion(a.cierre.suscripcion), h: a.hasta ? aLaHora(a.hasta) : "" }), tono: "ojo" };
       if (a.rechazado)
         return { texto: h ? t("aviso.limite", { v, h }) : t("aviso.limiteSinHora", { v }), tono: "grave" };
       if (a.uso === null) return { texto: v, tono: "ojo" };

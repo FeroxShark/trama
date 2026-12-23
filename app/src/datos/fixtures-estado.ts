@@ -1,5 +1,5 @@
 // Los datos de la captura `lider-estado` (src/hilo/EstadoChat.tsx): 0, 1, 4 o 12 workers del líder de la app, su bitácora y lo que le toca a la
-// persona. La variante dice cuáles: `uno`, `doce`, `largo` (nombres larguísimos), `vacio` (nada de nada); sin ninguna, el caso de todos los días.
+// persona. La variante dice cuáles: `uno`, `doce`, `largo` (nombres larguísimos), `cupo` (dos esperan que se renueve el cupo), `vacio` (nada de nada); sin ninguna, el caso de todos los días.
 import type { Hilo } from "./contrato";
 import type { SesionLider } from "../../electron/sesion-lider-texto";
 
@@ -43,6 +43,11 @@ const w = (n: number, titulo: string, p: Partial<Hilo>): Hilo => ({
 export function hilosEstado(v: string | null): Hilo[] {
   if (con(v, "vacio")) return [];
   if (con(v, "uno")) return [w(1, "Buscador de mapas", { inicio: AHORA - 12 * MIN })];
+  // Dos que cortó el límite de Claude y siguen solos cuando vuelve el cupo, al lado de uno que corre y uno que terminó.
+  if (con(v, "cupo")) {
+    const cupo = { inicio: AHORA - 50 * MIN, en_cola: true, espera_cupo: new Date().setHours(new Date().getHours() + 2, 0, 0, 0) / 1000 };
+    return [w(1, "Buscador de mapas", { inicio: AHORA - 12 * MIN, modelo: "gemini-4-neon" }), w(2, "Textos en inglés", cupo), w(3, "Prueba en Windows", cupo), w(4, "Exportar a PDF", { inicio: AHORA - 35 * MIN, estado: "entregado", duracion_s: 26 * MIN })];
+  }
   if (con(v, "largo"))
     return [
       w(1, "Revisar que el buscador de mapas encuentre las calles con tilde, con eñe y con abreviaturas en las tres provincias nuevas", {}),

@@ -6,7 +6,7 @@
 // usa un Bash. Atiende el interrupt (control_request) cortando la respuesta.
 // Palabras gatillo (B12): "reintento" manda un api_retry antes de contestar;
 // "límite" contesta con el tope de 5 h (rate_limit_event rechazado, assistant
-// con error y result is_error); "morite" escribe en stderr y sale con 1 a mitad del turno;
+// con error y result is_error); "crédito extra" dice que ese tope se llenó pero contesta igual (isUsingOverage); "morite" escribe en stderr y sale con 1 a mitad del turno;
 // "colgate" no contesta nunca ni sale al cerrarle el stdin (sólo con una señal): un líder colgado.
 // Modos (B13), como el `claude` real con `--permission-prompt-tool stdio`: arranca en
 // bypass con --dangerously-skip-permissions, si no en --permission-mode (default
@@ -295,6 +295,7 @@ async function turno(crudo) {
     out({ type: "system", subtype: "api_retry", attempt: 1, max_retries: 10, retry_delay_ms: 1200, error_status: 529, error: "overloaded" });
     await espera(ms);
   }
+  if (/crédito extra/.test(texto)) out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: Math.floor(Date.now() / 1000) + 3600, rateLimitType: "five_hour", isUsingOverage: true } });
   if (/límite/.test(texto)) {
     const resetsAt = Math.floor(Date.now() / 1000) + 3 * 3600 + 20 * 60;
     const dice = "You've hit your session limit · resets 7pm";

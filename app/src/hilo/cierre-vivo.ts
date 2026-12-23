@@ -23,7 +23,7 @@ function asegurar() {
   void fuente.liderCierres().then(poner);
 }
 
-/** La captura `lider-cierre`: el chat de la captura, cerrado por cupo (variante `cerrando`, `cerrada` o `apagado`). */
+/** La captura `lider-cierre`: el chat de la captura, cerrado por cupo (variante `cerrando`, `cerrada`, `apagado` o `rechazada`: el límite dejó un turno sin contestar). */
 export function cierreDeCaptura(sid: string, variante: string | null, ahora = Math.floor(Date.now() / 1000)): CierreVisto {
   const cerrando = variante === "cerrando";
   const google = variante?.startsWith("google-");
@@ -36,7 +36,7 @@ export function cierreDeCaptura(sid: string, variante: string | null, ahora = Ma
     proveedor,
     cuenta: proveedor,
     ventana: "5h",
-    restante: google ? 5 : 4,
+    restante: google ? 5 : variante === "rechazada" ? 0 : 4,
     vuelve: google ? vuelve.getTime() / 1000 : ahora + 2 * 3600 + 14 * 60,
     desde: ahora - 600,
     estado: cerrando ? "cerrando" : "cerrado",
@@ -44,6 +44,7 @@ export function cierreDeCaptura(sid: string, variante: string | null, ahora = Ma
     relevo: "~/.local/state/trama/relevos/resumen.md",
     duenoEscribio: false,
     retomado: false,
+    ...(variante === "rechazada" ? { sinContestar: true, sinResumen: true } : {}),
     fase: cerrando ? "cerrando" : "cerrado",
   };
 }

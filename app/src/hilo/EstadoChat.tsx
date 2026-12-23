@@ -14,7 +14,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { pedirItem } from "../paneles/tablero-abrir";
-import { pintorHace } from "../tiempo";
+import { pintorEsperaCupo, pintorHace } from "../tiempo";
 import { Girando } from "../ui/Girando";
 import { IcDecidir, IcProbar } from "../ui/iconos";
 import { FormDormir, TiraAusente } from "./Dormir";
@@ -35,6 +35,8 @@ const ICONO_TUYO: Record<Tuyo["tipo"], LucideIcon> = { pregunta: IcDecidir, prue
 /** El estado de un worker en palabras: «Corriendo hace 12 m», «En cola, espera memoria libre». */
 export function EstadoTexto({ f }: { f: FilaWorker }) {
   const pintor = useMemo(() => (f.desde === null ? null : pintorHace(f.desde, () => `${t(`estadoChat.w.${f.estado}`)} `)), [f.desde, f.estado]);
+  const espera = useMemo(() => (f.sigue === null ? null : pintorEsperaCupo(f.sigue)), [f.sigue]);
+  if (espera) return <Reloj className="ech-e" pintor={espera} />;
   if (f.estado === "cola") return <span className="ech-e">{t(`estadoChat.cola.${f.motivo ?? "turno"}`)}</span>;
   return pintor ? <Reloj className="ech-e" pintor={pintor} /> : <span className="ech-e">{t(`estadoChat.w.${f.estado}`)}</span>;
 }

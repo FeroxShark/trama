@@ -9,6 +9,7 @@ import type { EstadoPregunta } from "./preguntas-chat.ts";
 import { notaDeOtroChat, textoDeNota } from "./mensajes-otro-chat.ts";
 import path from "node:path";
 import { ttlDeUso } from "./cache.ts";
+import { esLimiteDeClaude } from "./limite-claude.ts";
 import { clavePath, pathConLocal } from "./binario.ts";
 import { errorT, textoT } from "./errores.ts";
 import { deDueno } from "./dueno.ts";
@@ -589,8 +590,8 @@ export type Hace =
 export type Aviso =
   /** `system/api_retry`: la API falló (529 sobrecarga, 429 límite, 5xx) y reintenta. */
   | { clase: "reintento"; intento: number; max: number; espera_ms: number; estado: number | null; error: string | null }
-  /** `rate_limit_event` con status ≠ allowed: cerca del límite o rechazado; `hasta` en epoch s. */
-  | { clase: "limite"; rechazado: boolean; ventana: string | null; hasta: number | null; uso: number | null; cierre?: { suscripcion: string; restante: number } }
+  /** `rate_limit_event` con status ≠ allowed: cerca del límite o rechazado; `hasta` en epoch s. `extra`: usa crédito extra y el turno sigue. */
+  | { clase: "limite"; rechazado: boolean; ventana: string | null; hasta: number | null; uso: number | null; extra?: true; cierre?: { suscripcion: string; restante: number } }
   /** Un error del turno: `result` con `is_error` (o `errors[]`), o un `assistant` con `error`. */
   | { clase: "error"; texto: string; codigo: string | null }
   /** `system/compact_boundary`: compactó (auto o /compact), con los tokens de antes. */
@@ -612,7 +613,8 @@ export type Evento =
   | { tipo: "mensaje"; mid: string | null; texto: string; herramientas: string[]; modelo: string | null; det: Det[]; pensado?: string }
   /** Lo que devolvió una herramienta (el final): va a su `det` por `id` (src/hilo/vivo.ts). */
   | { tipo: "resultado"; id: string; texto: string; error: boolean; imagenes?: Imagen[]; ts?: string; /** Una AskUserQuestion que sigue abierta, o contestada por el chat (preguntas-chat.ts). */ chat?: EstadoPregunta }
-  | { tipo: "fin"; error: string | null; ttl: number | null }
+  /** `limite`: el turno terminó rechazado por el límite de uso de Claude. */
+  | { tipo: "fin"; error: string | null; ttl: number | null; limite?: true }
   /** El eco de un mensaje del usuario (`--replay-user-messages`): el CLI lo entregó al modelo. Sólo el texto; lo cruza `lider.ts` con lo que mandó. */
   | { tipo: "replay"; texto: string }
   /** La respuesta a un `control_request` de la app; `error`: el motivo, si no salió. */
@@ -951,14 +953,14 @@ export function parsearLinea(linea: string): Evento[] {
     if (r.status !== "allowed_warning" && r.status !== "rejected") return [];
     const ventana = str(r.rateLimitType);
     const uso = num(r.utilization) ?? (ventana ? num(r.unifiedWindows?.[ventana]?.utilization) : null);
-    return [{ tipo: "aviso", aviso: { clase: "limite", rechazado: r.status === "rejected", ventana, hasta: num(r.resetsAt), uso } }];
+    return [{ tipo: "aviso", aviso: { clase: "limite", rechazado: r.status === "rejected", ventana, hasta: num(r.resetsAt), uso, ...(r.isUsingOverage === true ? { extra: true as const } : {}) } }];
   }
   if (o.type === "result") {
     const ttl = ttlDeUso(o.usage);
     const errores = Array.isArray(o.errors) ? o.errors.filter((e: unknown) => typeof e === "string" && e) : [];
     const error = o.is_error ? errores.join(" · ") || String(o.result || o.subtype || textoT("main.fallo")) : null;
     const ventanas = ventanasDe(o.modelUsage);
-    return [...(ventanas ? [{ tipo: "contexto" as const, ventanas }] : []), { tipo: "fin", error, ttl }];
+    return [...(ventanas ? [{ tipo: "contexto" as const, ventanas }] : []), { tipo: "fin", error, ttl, ...(error !== null && esLimiteDeClaude(error, o) ? { limite: true as const } : {}) }];
   }
   if (o.type === "control_response" && typeof o.response?.request_id === "string") {
     const ok = o.response.subtype === "success";

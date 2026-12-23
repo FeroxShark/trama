@@ -36,6 +36,8 @@ export type Encolado = {
   persona?: number;
   /** Lo mismo, de cada mensaje de un lote junto (`juntar`). */
   dichos?: { texto: string; ts: number }[];
+  /** Es el «Volvió el cupo» de un chat (electron/cierre-chats.ts): al salir se vuelve a mirar si corresponde (`Deps.vale`). */
+  cupo?: true;
   /** Las claves (`<id>:<tipo>`) de los avisos de workers que lleva (electron/avisos-pendientes.ts): se marcan entregados sólo cuando de verdad salió. */
   avisos?: string[];
 };
@@ -109,6 +111,8 @@ export type Deps = {
   frenado?: (sid: string) => boolean;
   /** Lo manda a mitad del turno, sin interrumpir: el CLI lo entrega en el próximo `tool_result`. `"normal"`: el turno ya había terminado y salió como uno propio. */
   enTurno?: (sid: string, x: Encolado) => Promise<void | "normal">;
+  /** ¿Sigue correspondiendo mandar esto? Se mira justo antes de que salga, no al encolarlo: lo que ya no vale se saca sin mandarlo. Sin esto, todo vale. */
+  vale?: (sid: string, x: Encolado) => boolean;
   /** Cuánto se espera (ms) antes de mandar a mitad de un turno, para que varios mensajes seguidos salgan juntos (y dé tiempo a editarlos). */
   agrupar?: number;
   /** Cuánto se espera (ms) al eco de lo que estaba en camino, ya con el líder libre, antes de mirar el transcript. */
@@ -391,6 +395,13 @@ export function crearCola(d: Deps) {
     listos.delete(sid);
   }
 
+  /** Saca lo que mientras esperaba dejó de corresponder (`Deps.vale`). */
+  function sacarLoQueNoVale(sid: string) {
+    const c = lista(sid);
+    const quedan = d.vale ? c.filter((x) => d.vale!(sid, x)) : c;
+    if (quedan.length !== c.length) void poner(sid, quedan);
+  }
+
   /** A mitad de un turno: todo lo que hay sale junto, sin interrumpir. `true`: salió. */
   async function aMitadDeTurno(sid: string): Promise<boolean> {
     const ya = d.frenado?.(sid) === true && loteDe(lista(sid)).some((e) => e.persona !== undefined);
@@ -400,11 +411,12 @@ export function crearCola(d: Deps) {
       esperarPausa(sid);
       return false;
     }
+    const total = await d.total(sid).catch(() => null);
+    sacarLoQueNoVale(sid);
     const lote = loteDe(lista(sid));
     if (!lote.length) return false;
-    const total = await d.total(sid).catch(() => null);
     const item = conSeleccion(juntar(lote), selecciones.get(sid));
-    if (retenidas.has(sid) || !lote.every((y, i) => lista(sid)[i]?.id === y.id)) return false;
+    if (retenidas.has(sid)) return false;
     soltarReloj(sid);
     const c: Camino = { lote, item, enTurno: true, total };
     ponerCamino(sid, [...caminoDe(sid), c]);
@@ -446,6 +458,9 @@ export function crearCola(d: Deps) {
     }
     if (!lista(sid).length || errores.has(sid) || retenidas.has(sid) || (disp === "terminalOcupada" && !cortar)) return false;
     if (disp === "ocupado") return aMitadDeTurno(sid);
+    // Antes de traer a nadie: si lo único que había ya no corresponde, no se despierta el chat.
+    sacarLoQueNoVale(sid);
+    if (!lista(sid).length) return false;
     soltarReloj(sid);
     cortando.delete(sid);
     const traido = disp !== "app";
@@ -459,6 +474,7 @@ export function crearCola(d: Deps) {
     }
     const total = await d.total(sid).catch(() => null);
     // Lo que se sacó de la cola (o se sumó) mientras tanto ya cuenta: el lote es el de recién.
+    sacarLoQueNoVale(sid);
     const lote = loteDe(lista(sid));
     if (!lote.length) return false;
     // Recién ahora (al desencolarse) se toma la selección vigente.
@@ -623,9 +639,11 @@ export function crearCola(d: Deps) {
       })();
     },
     /** A la cola; si ya está libre (la vista lo vio ocupado un instante tarde), sale ya. */
-    encolar(sid: string, x: Omit<Encolado, "id">): Encolado {
+    encolar(sid: string, x: Omit<Encolado, "id">, enDisco?: () => void): Encolado {
       const e = { ...x, id: ++n };
-      poner(sid, [...lista(sid), e]);
+      const g = poner(sid, [...lista(sid), e]);
+      // Corre antes de que el mensaje salga: para mandarlo hay que guardar otra vez, y las escrituras van en orden.
+      if (enDisco) void g.then(enDisco);
       tocar(sid);
       return e;
     },
