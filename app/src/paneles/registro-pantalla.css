@@ -1,0 +1,553 @@
+/* «Registro» (src/paneles/Registro.tsx). Todo sólido (color-mix entre opacos): sin transparencias ni desenfoque, también en el celular.
+   El color del estado va siempre con su ícono y su palabra, y el de cada tipo, con su nombre. */
+.pn.pn-registro:not(.pn-ajustes, .pn-tablero) {
+  max-width: 82rem;
+}
+.rg {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--esp-3);
+  container: registro / inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.rg ul,
+.rg dl,
+.rg dd,
+.rg p,
+.rg h2 {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rg button {
+  font: inherit;
+  cursor: pointer;
+}
+.rg button:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+/* --- Encabezado --- */
+.rg-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2) var(--esp-3);
+}
+.rg-total {
+  color: var(--apagado);
+  font-size: var(--letra-6);
+}
+.rg-total b {
+  color: var(--texto);
+  font-size: var(--cifra-3);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.rg-act {
+  display: inline-flex;
+  min-width: 7.5rem;
+  flex: 1;
+  align-items: center;
+  gap: var(--esp-1-5);
+  color: var(--inactivo);
+  font-size: var(--letra-4);
+}
+.rg-nuevos {
+  color: var(--inactivo);
+  font-size: var(--letra-5);
+}
+.rg-nuevos b {
+  color: var(--texto);
+  font-weight: 600;
+}
+
+.rg-cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14.5rem;
+  gap: var(--esp-5);
+  align-items: start;
+}
+.rg-tabla {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--esp-1);
+}
+
+/* --- Fechas y filas: la misma grilla --- */
+.rg-ejes,
+.rg-fila {
+  display: grid;
+  grid-template-columns: minmax(8rem, 10rem) 5.5rem minmax(0, 1fr) 2.75rem;
+  column-gap: var(--esp-3);
+  align-items: center;
+  padding: 0 var(--esp-3);
+}
+.rg-ejes {
+  align-items: end;
+  padding-bottom: var(--esp-0-5);
+  color: var(--inactivo);
+  font-size: var(--letra-4);
+}
+.rg-e-cant,
+.rg-e-uso {
+  text-align: right;
+}
+.rg-fechas,
+.rg-dias {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  column-gap: 2px;
+}
+.rg[data-rango="7"] :is(.rg-fechas, .rg-dias) {
+  column-gap: var(--esp-1-5);
+}
+.rg-marca {
+  grid-row: 2;
+  white-space: nowrap;
+}
+.rg-marca[data-fin] {
+  justify-self: end;
+}
+.rg[data-rango="7"] .rg-marca {
+  justify-self: center;
+}
+.rg-semana {
+  grid-row: 1;
+  grid-column: 24 / -1;
+  margin-bottom: var(--esp-0-5);
+  border-bottom: 2px solid var(--apagado);
+  color: var(--texto);
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.rg-filas {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-0-5);
+}
+.rg-item {
+  --rg-c: var(--texto-5);
+  --rg-fondo: var(--cel-tarjeta, var(--capa-card));
+  border-radius: var(--r-md);
+  background: var(--rg-fondo);
+}
+.rg-item[data-estado="caliente"] {
+  --rg-c: var(--carpeta);
+  --rg-fondo: color-mix(in srgb, var(--carpeta) 10%, var(--cel-tarjeta, var(--capa-card)));
+}
+.rg-item[data-estado="movimiento"] {
+  --rg-c: var(--acento);
+}
+.rg-item[data-abierta] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rg-c) 45%, var(--rg-fondo));
+}
+.rg-fila {
+  width: 100%;
+  min-height: 4rem;
+  padding-block: var(--esp-1-5);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--texto);
+  text-align: left;
+}
+.rg-fila:hover {
+  background: color-mix(in srgb, var(--texto) 5%, var(--rg-fondo));
+}
+.rg-quien {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--esp-0-5);
+}
+.rg-nombre {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-1-5);
+}
+.rg-nombre b {
+  overflow: hidden;
+  font-size: var(--letra-6);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rg-nuevo {
+  flex: none;
+  padding: 0 var(--esp-1-5);
+  border-radius: var(--r-xs);
+  background: var(--acento);
+  color: var(--acento-texto);
+  font-size: var(--letra-3);
+  font-weight: 600;
+}
+.rg-estado {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1);
+  color: color-mix(in srgb, var(--rg-c) 70%, var(--texto));
+  font-size: var(--letra-4);
+  white-space: nowrap;
+}
+.rg-estado svg {
+  flex: none;
+}
+.rg-uso-cel {
+  display: none;
+}
+.rg-cant {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.rg-cant b {
+  font-size: var(--cifra-1);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+.rg-cant small {
+  color: var(--inactivo);
+  font-size: var(--letra-3);
+  white-space: nowrap;
+}
+.rg-dias {
+  height: 3rem;
+}
+.rg-col {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+}
+.rg-col > span {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: color-mix(in srgb, var(--rg-c) 58%, var(--rg-fondo));
+}
+.rg-col[data-semana] > span {
+  background: var(--rg-c);
+}
+.rg-col[data-cero] > span {
+  height: 1px;
+  min-height: 1px;
+  background: var(--borde-4);
+}
+.rg-uso {
+  color: var(--inactivo);
+  font-size: var(--letra-4);
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* --- Fila abierta --- */
+.rg-detalle {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  padding: 0 var(--esp-3) var(--esp-2-5);
+  animation: vista-entra var(--t-smooth) ease-out;
+}
+.rg-tipos[hidden] {
+  display: none;
+}
+.rg-tipos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1) var(--esp-4);
+  padding: var(--esp-2) 0 !important;
+  border-block: 1px solid color-mix(in srgb, var(--rg-c) 25%, var(--rg-fondo));
+  font-size: var(--letra-4);
+}
+.rg-tipos-t {
+  color: var(--apagado);
+}
+.rg-tipo {
+  --rg-t: var(--texto-5);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  white-space: nowrap;
+}
+.rg-tipo::before {
+  width: 0.625rem;
+  height: 0.625rem;
+  flex: none;
+  border-radius: 3px;
+  background: var(--rg-t);
+  content: "";
+}
+.rg-tipo[data-tipo="nuevo"] {
+  --rg-t: var(--acento);
+}
+.rg-tipo[data-tipo="arreglo"] {
+  --rg-t: var(--carpeta);
+}
+.rg-tipo[data-tipo="aspecto"] {
+  --rg-t: var(--ok);
+}
+.rg-tipo[data-tipo="seguridad"] {
+  --rg-t: var(--aviso);
+}
+.rg-tipo[data-tipo="sistema"] {
+  --rg-t: var(--probar);
+}
+.rg-tipo[data-tipo="textos"] {
+  --rg-t: var(--fam-opus);
+}
+/* Sin tipo: el cuadradito hueco, para que no parezca una categoría más. */
+.rg-tipo[data-tipo="sinTipo"]::before {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--rg-t);
+}
+.rg-cambio {
+  display: grid;
+  grid-template-columns: 2.75rem 6rem minmax(0, 1fr) minmax(0, max-content);
+  gap: var(--esp-2);
+  align-items: baseline;
+  padding: var(--esp-1) 0;
+  font-size: var(--letra-5);
+  line-height: 1.4;
+}
+.rg-fecha {
+  color: var(--inactivo);
+  font-size: var(--letra-4);
+}
+.rg-cambio .rg-tipo {
+  font-size: var(--letra-4);
+  font-weight: 600;
+}
+.rg-texto {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rg-mas {
+  color: var(--inactivo);
+  font-size: var(--letra-4);
+  white-space: nowrap;
+}
+.rg-enlace {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--esp-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tinta-acento);
+  font-size: var(--letra-4) !important;
+}
+.rg-enlace:hover {
+  text-decoration: underline;
+}
+.rg-chat {
+  max-width: 13rem;
+  min-height: 1.5rem;
+  justify-self: end;
+}
+.rg-chat span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rg-chat svg {
+  flex: none;
+}
+
+/* --- Debajo de las filas --- */
+.rg-resto {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1) var(--esp-4);
+  align-items: center;
+  min-height: 2.75rem;
+  padding: var(--esp-2) var(--esp-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--apagado);
+  font-size: var(--letra-5) !important;
+  text-align: left;
+}
+.rg-resto:hover {
+  background: var(--cel-tarjeta, var(--capa-card));
+}
+.rg-resto b {
+  margin-left: var(--esp-0-5);
+  color: var(--texto);
+  font-weight: 650;
+}
+.rg-resto-ver {
+  margin-left: auto;
+  color: var(--tinta-acento);
+}
+.rg-menos {
+  padding-inline: var(--esp-3) !important;
+}
+.rg-nota {
+  color: var(--inactivo);
+  font-size: var(--letra-4);
+  line-height: 1.45;
+}
+.rg-tabla > .rg-nota {
+  padding: var(--esp-1) var(--esp-3) 0 !important;
+}
+.rg-aviso {
+  display: flex;
+  gap: var(--esp-2);
+  align-items: flex-start;
+  padding: var(--esp-2) var(--esp-3) !important;
+  color: var(--cupo-poco-texto);
+  font-size: var(--letra-4);
+}
+.rg-aviso svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+/* --- Al costado --- */
+.rg-lado {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--esp-6);
+  font-size: var(--letra-5);
+}
+.rg-lado h2 {
+  margin-bottom: var(--esp-2);
+  color: var(--texto);
+  font-size: var(--letra-5);
+  font-weight: 600;
+}
+.rg-lado li,
+.rg-lado dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--esp-3);
+  align-items: baseline;
+  padding: var(--esp-1) 0;
+}
+.rg-lado li > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rg-lado dd,
+.rg-dato {
+  flex: none;
+  color: var(--inactivo);
+  text-align: right;
+}
+.rg-lado .rg-nota {
+  margin-top: var(--esp-2);
+}
+
+/* --- Cargando --- */
+.rg-cargando {
+  min-height: 20rem;
+}
+.rg-hueco {
+  height: 4rem;
+  border-radius: var(--r-md);
+  background: var(--cel-tarjeta, var(--capa-card));
+}
+
+/* --- Angosto: el costado abajo --- */
+@container registro (max-width: 54rem) {
+  .rg-cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rg-lado {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    align-items: start;
+    padding-inline: var(--esp-3);
+  }
+}
+/* El teléfono (o el panel muy angosto): nombre y número arriba, las columnas a todo lo ancho. */
+@container registro (max-width: 36rem) {
+  .rg-act {
+    min-width: 0;
+  }
+  .rg-total {
+    width: 100%;
+  }
+  .rg-seg button {
+    min-height: 2.25rem;
+  }
+  .rg-ejes {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: var(--esp-2-5);
+  }
+  .rg-e-nombre,
+  .rg-e-cant,
+  .rg-e-uso,
+  .rg-uso,
+  .rg-cant small {
+    display: none;
+  }
+  .rg-fila {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--esp-1);
+    padding: var(--esp-2) var(--esp-2-5);
+  }
+  .rg-quien {
+    flex-flow: row wrap;
+    align-items: center;
+    column-gap: var(--esp-2);
+  }
+  .rg-uso-cel {
+    display: inline;
+    color: var(--inactivo);
+    font-size: var(--letra-4);
+  }
+  .rg-cant b {
+    font-size: var(--cifra-2);
+  }
+  .rg-dias {
+    height: 2.25rem;
+    grid-column: 1 / -1;
+  }
+  .rg-detalle {
+    padding-inline: var(--esp-2-5);
+  }
+  /* El texto primero, entero; debajo el tipo, la fecha y el chat. */
+  .rg-cambio {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--esp-0-5) var(--esp-2-5);
+    align-items: center;
+    padding: var(--esp-2) 0;
+  }
+  .rg-texto {
+    order: -1;
+    width: 100%;
+  }
+  .rg-cambio .rg-fecha {
+    order: 1;
+  }
+  .rg-chat {
+    order: 2;
+    min-height: 2.75rem;
+    margin: -0.75rem 0 -0.75rem auto;
+  }
+  .rg-enlace {
+    min-height: 2.75rem;
+  }
+  .rg-lado {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rg-detalle {
+    animation: none;
+  }
+}

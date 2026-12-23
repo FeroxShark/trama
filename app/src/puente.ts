@@ -278,6 +278,14 @@ export type Main = {
     /** Cambió algo (`Aviso`). */
     alCambio(fn: (x: unknown) => void): Soltar;
   };
+  /** Qué se fue cambiando en cada proyecto (electron/registro-contrato.ts), sin validar. */
+  registro: {
+    /** Lo que integró cada worker del chat `sid`. */
+    delChat(sid: string): Promise<unknown>;
+    leer(): Promise<unknown>;
+    cambios(proyecto: string, cuantos?: number): Promise<unknown>;
+    alCambio(fn: () => void): Soltar;
+  };
   /** Los paneles del pie (Ajustes, Estadísticas, acciones de Ramas): ver src/datos/paneles.ts. */
   paneles: {
     ajustes(): Promise<unknown>;

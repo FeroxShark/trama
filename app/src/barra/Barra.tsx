@@ -62,6 +62,7 @@ import { esAngosto, esTactil, useAngosto, useAtras, useAtrasHoja, useJusto, useM
 import { useDeslizar } from "../deslizar";
 import { useMisionCerca } from "../mision-cerca";
 import { correrGuionPaneles } from "../paneles/guion";
+import { alPedirRegistro } from "../paneles/registro-pedido";
 import { Panel, PANELES, precargarAjustes, type CualPanel } from "../paneles/Panel";
 import { consumoALaVista, leeSlugsTablero } from "./consumo-logica";
 import { actividadGeneral, anotarActividad, CLAVE_ACTIVIDAD, useActividad, type EstadoActividad } from "../privado/actividad";
@@ -342,6 +343,7 @@ const TRAS: Record<AccionRama, Estado> = { integrar: "integrado", descartar: "de
 const BOTONES_PIE: [CualPanel, LucideIcon][] = [
   ["ramas", GitBranch],
   ["estadisticas", BarChart3],
+  ["registro", History],
   ["tablero", SquareKanban],
 ];
 
@@ -1255,6 +1257,25 @@ export function Barra() {
     [abrirClaude, abrirLider],
   );
 
+  // El enlace de «Registro» a un chat: su título si la barra lo tiene (si no, no hay enlace) y abrirlo por el camino de siempre.
+  const chatsRegistro = useMemo(
+    () => ({
+      titulo: (id: string) =>
+        nombres.titulos[id] ?? arbol.lideres.get(id)?.nombre ?? historialBarra.find((c) => c.sid === id)?.titulo ?? convsCC.find((c) => c.sid === id)?.titulo ?? null,
+      abrir: async (id: string) => {
+        const archivado = [...archivados.values()].flat().find((a) => a.sid === id);
+        if (archivado) return desarchivar(archivado);
+        if (arbol.lideres.has(id)) {
+          abrirLider(id);
+          return null;
+        }
+        const conv = convsCC.find((c) => c.sid === id);
+        return conv ? abrirClaude(conv) : tr("reg.noEsta");
+      },
+    }),
+    [nombres.titulos, arbol.lideres, historialBarra, convsCC, archivados, desarchivar, abrirLider, abrirClaude],
+  );
+
   // Un subagente de un líder: sus pasos a la derecha (src/hilo/Subagente.tsx).
   const abrirSub = useCallback((sid: string, id: string) => {
     nuevaEn.current = null;
@@ -1817,7 +1838,7 @@ export function Barra() {
     const proyectos = grupos.map((g) => g.proyecto);
     // La caja (modelo, esfuerzo, aviso de cambiar de modelo), el indicador y los avisos: en el líder de la app.
     const app = lideres.find((l) => l.origen === "app" && l.vivo)?.id ?? lideres[0]?.id ?? "";
-    const enApp = ["lider", "lider-limpio", "modelo", "esfuerzo", "local-esfuerzo", "local-ctx", "aviso", "lider-aviso-cambio", "lider-trabajando", "lider-avisos", "lider-plan", "lider-revision", "lider-revision-vivo", "lider-revision-sin-sesion", "lider-revision-chat", "lider-debate", "lider-debate-acuerdo", "lider-cierre", "lider-permiso", "lider-sudo", "lider-preguntas", "lider-preguntas-dos", "lider-comandos", "lider-mcp", "lider-dictado", "programar", "lider-valores", "lider-sistema", "lider-tablero-dejado", "lider-estado", "lider-cambio-motor", "cuenta-lider", "lider-compactando", "lider-relevo", "lider-imagenes", "lider-cache", "lider-cache-compactar", "lider-nota-compactar", "lider-editar", "lider-puntos", "lider-tabla", "lider-formato", "lider-larga", "lider-listas", "lider-hover", "lider-pensando", "lider-intermedios", "lider-cola", "lider-gemini", "te-espera", "tablero-nuevo-chat", "foco-caja", "acople-tablero", "acople-app-tira"].includes(c) || c === "mision" || c.startsWith("contexto") || c.startsWith("acople-angosto");
+    const enApp = ["lider", "lider-limpio", "modelo", "esfuerzo", "local-esfuerzo", "local-ctx", "aviso", "lider-aviso-cambio", "lider-trabajando", "lider-avisos", "lider-plan", "lider-revision", "lider-revision-vivo", "lider-revision-sin-sesion", "lider-revision-chat", "lider-debate", "lider-debate-acuerdo", "lider-cierre", "lider-permiso", "lider-sudo", "lider-preguntas", "lider-preguntas-dos", "lider-comandos", "lider-mcp", "lider-dictado", "programar", "lider-valores", "lider-sistema", "lider-tablero-dejado", "lider-estado", "lider-cambio-motor", "cuenta-lider", "lider-compactando", "lider-relevo", "lider-imagenes", "lider-cache", "lider-cache-compactar", "lider-nota-compactar", "lider-editar", "lider-puntos", "lider-tabla", "lider-formato", "lider-larga", "lider-listas", "lider-hover", "lider-pensando", "lider-intermedios", "lider-registro", "lider-cola", "lider-gemini", "te-espera", "tablero-nuevo-chat", "foco-caja", "acople-tablero", "acople-app-tira"].includes(c) || c === "mision" || c.startsWith("contexto") || c.startsWith("acople-angosto");
     // Las guías del chat y de su caja piden el líder de la app abierto.
     const guiaLider = c === "guia-lider" || c === "guia-caja" || c === "guia-modelo";
     if (enApp || guiaLider) setActiva(LIDER + app);
@@ -1964,6 +1985,7 @@ export function Barra() {
     const pg = c.startsWith("guia-") ? panelDeCaptura(c.slice(5)) : null;
     if (pg) setPanel(pg.panel);
     if (c === "estadisticas" || c === "estadisticas-30" || c === "estadisticas-medido" || c === "estadisticas-vacia") setPanel("estadisticas");
+    if (c === "registro") setPanel("registro");
     if (c.startsWith("tablero") && c !== "tablero-nuevo-chat") setPanel("tablero");
     if (c === "ramas" || c === "ramas-confirmar" || c === "ramas-analista" || c === "ramas-limpieza" || c === "ramas-conflicto" || c === "ramas-lanzar" || c === "ramas-lanzar-error") setPanel("ramas");
     if (c === "ramas-conflicto" || c === "ramas-lanzar" || c === "ramas-lanzar-error") {
@@ -2727,6 +2749,13 @@ export function Barra() {
     alFrente();
     setPanel((p) => (p === cual ? null : cual));
   };
+  // «Ver en el Registro» (el pie del renglón del chat): siempre abre, nunca cierra.
+  const traerRegistro = useRef(() => {});
+  traerRegistro.current = () => {
+    alFrente();
+    setPanel("registro");
+  };
+  useEffect(() => alPedirRegistro(() => traerRegistro.current()), []);
   // En el celular quedan el Tablero, «Más» y Ajustes (y Privado cuando tiene algo para decir); lo demás va al menú de «Más».
   const enMas: [CualPanel, string][] = angosto
     ? [
@@ -3136,6 +3165,7 @@ export function Barra() {
             barraAbierta={abiertaVista}
             alAlternarBarra={angosto ? volverALista : alternarBarra}
             alVolver={() => setPanel(null)}
+            chats={chatsRegistro}
             ramas={{ hilos: vistos, optimista, errores, enCurso, alActuar: actuar, alAbrir: abrir, alRetomar: retomar, alArreglar: arreglar, alActualizar: actualizarRama, conflictos, analista }}
             tablero={{ carpetas: slugsReg, lideres: lideresTablero, alIniciar: iniciarTarea, alAbrirLider: abrirLider, alRedactar: redactarTablero, avisar: { lideres: lideresAviso, jefeDe, alAvisar: avisarLider } }}
           />

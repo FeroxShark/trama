@@ -117,6 +117,9 @@ import { EVENTO_CAMBIAR_MODELO, proveedorLibre } from "./agotados";
 import { estadosCupoModelos, estadosCupoProveedores } from "./cupo-modelos.ts";
 import { Compactando, Pasando, relevoEn, Sigue } from "./Posta";
 import { juntar, turnos, type Item, type Punto } from "./turnos";
+import { RegistroRenglon, useRegistroChat } from "./RegistroRenglon";
+import { AL_PRINCIPIO, lugaresDe, ubicar } from "./registro-renglon-logica";
+import type { RenglonChat } from "../../electron/registro-contrato.ts";
 import { AccionesMensaje, cerrarSobreFuera, EditorMensaje, sobreMensaje, tocarMensaje, type Acciones } from "./AccionesMensaje";
 import { DejadoTablero } from "./DejadoTablero";
 import { cartas, dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero-dejado.ts";
@@ -968,6 +971,10 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   }, [enTranscript, vivo.avisos, mensajes]);
   let ultimoTurno = items.length - 1;
   while (ultimoTurno >= 0 && items[ultimoTurno].tipo !== "turno") ultimoTurno--;
+  // Lo que se integró de los workers de este chat: va entre los mensajes por su hora y no es parte de la conversación.
+  const renglones = useRegistroChat(sid, `${mensajes.length}|${ocupado}`, zona, seg);
+  const hayAnteriores = !pag || pag.desde > 0;
+  const registro = useMemo(() => ubicar(lugaresDe(items, mensajes), renglones, hayAnteriores), [items, renglones, hayAnteriores]);
   // «Seguir con otro modelo» (#1791) en la línea del último límite de uso que ya quedó en la conversación (con el líder quieto).
   let ultimoLimite = items.length - 1;
   const esLimite = (x: Item) => x.tipo === "sistema" && x.s.tipo === "linea" && x.s.clase === "limite";
@@ -1896,6 +1903,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               <CarpetaDelChat.Provider value={l?.cwd ?? null}>
                 <Mensajes
                   items={items}
+                  registro={registro}
                   ultimoTurno={ultimoTurno}
                   ultimoLimite={ultimoLimite}
                   alSeguir={l && !ocupado ? abrirSeguir : undefined}
@@ -2482,6 +2490,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
  */
 type PropsMensajes = {
   items: Item[];
+  /** Lo que se integró de los workers de este chat, por el item al que sigue (RegistroRenglon.tsx). */
+  registro: ReadonlyMap<string, RenglonChat[]>;
   ultimoTurno: number;
   /** El índice de la línea del último límite de uso (-1: ninguna), y qué hace «Seguir con otro modelo» ahí (`undefined`: no se ofrece). */
   ultimoLimite: number;
@@ -2517,16 +2527,24 @@ const cuentaFallo = (a: AvisoVisto) => a.clase === "error" || a.clase === "salio
  * La conversación. Aparte de la caja para que cada tecla no la recorra entera: lo que se escribe es estado de `ChatLider`, y con
  * 3000 mensajes volver a armarlos en cada letra tardaba más de 50 ms. Sólo se repinta cuando cambian los mensajes o el turno.
  */
-const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSeguir, app, ocupado, pasando, razon, fin, relevo, sigue, nombre, alAbrirLider, alAbrirHilo, integrar, acciones, editar, guardar, sid, puntos, alVolverPunto }: PropsMensajes) {
+const Mensajes = memo(function Mensajes({ items, registro, ultimoTurno, ultimoLimite, alSeguir, app, ocupado, pasando, razon, fin, relevo, sigue, nombre, alAbrirLider, alAbrirHilo, integrar, acciones, editar, guardar, sid, puntos, alVolverPunto }: PropsMensajes) {
   // Entre el pedido y la primera respuesta, el último turno del historial ya terminó.
   const ultimoPedido = items.findLastIndex((x) => x.tipo === "yo");
   const enCurso = ocupado && ultimoTurno > ultimoPedido ? ultimoTurno : -1;
   const trabajoPrevio = useMemo(() => trabajoEntreSkills(items), [items]);
+  const renglon = (key: string) => {
+    const grupo = registro.get(key);
+    return grupo ? <RegistroRenglon grupo={grupo} abiertoDeEntrada={MODO.captura === "lider-registro" && MODO.variante === "abierto" && grupo.length > 1} /> : null;
+  };
   return (
     <>
+      {renglon(AL_PRINCIPIO)}
       {items.map((x, i) =>
         x.tipo === "yo" ? (
-          <YoEditable key={x.key} x={x} acciones={acciones} editar={editar} guardar={guardar} alAbrirLider={alAbrirLider} />
+          <Fragment key={x.key}>
+            <YoEditable x={x} acciones={acciones} editar={editar} guardar={guardar} alAbrirLider={alAbrirLider} />
+            {renglon(x.key)}
+          </Fragment>
         ) : x.tipo === "sistema" ? (
           <Fragment key={x.key}>
             <Marca k={x.key} />
@@ -2534,6 +2552,7 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
             {/* Un worker suyo que terminó puede haber dejado una DECISION o un PROBAR en el tablero. */}
             {x.s.tipo === "linea" && x.s.clase === "aviso" ? <DejadoTablero refs={dejadosDeAviso(x.s.aviso)} conTarjeta={app && !!sid} /> : null}
             <PreguntasEnLugar lugar={x.key} />
+            {renglon(x.key)}
           </Fragment>
         ) : (
           <Fragment key={x.key}>
@@ -2546,6 +2565,7 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
             {/* Lo que este turno dejó en el tablero para la persona (`tablero agregar` que devolvió su id). */}
             {x.dejados ? <DejadoTablero refs={x.dejados} conTarjeta={app && !!sid} /> : null}
             <PreguntasEnLugar lugar={x.key} />
+            {renglon(x.key)}
             {relevo?.hecho && relevo.k === i ? (
               <Sigue nombre={sigue?.nombre ?? nombre ?? null} alAbrir={sigue && alAbrirLider ? () => alAbrirLider(sigue.id) : null} />
             ) : null}

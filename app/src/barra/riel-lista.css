@@ -1246,7 +1246,8 @@
     /* Todos del mismo ancho: cambiar de idioma cambia la palabra, no el lugar de cada botón. */
     flex: 1 1 0;
     width: auto;
-    min-width: 0;
+    /* La palabra más larga no se corta: su botón toma lo que necesita y los demás se reparten el resto. */
+    min-width: max-content;
     height: auto;
     align-content: center;
     grid-auto-flow: row;
