@@ -77,10 +77,13 @@ async function arrancar() {
   // Las señales se atienden desde el primer instante: quien vea `dueno` y el socket ya puede mandar SIGTERM.
   let local: Awaited<ReturnType<typeof abrirLocal>> | undefined;
   let apagando = false;
+  let relanzo: ReturnType<typeof armarRelanzo> | undefined;
   /** Guardar, cortar, cerrar a los líderes (con su tope) y salir; `despues` va justo antes de salir. */
   async function apagar(motivo: string, despues?: () => void) {
     if (apagando) return;
     apagando = true;
+    // Cerrar a los líderes puede tardar 10 s: mientras, la ventana no tiene que ofrecer un reinicio que ya está pasando.
+    if (motivo !== "build nuevo") relanzo?.callar();
     log.escribir("info", "motor", `trama-motor sale (${motivo})`);
     // Red de última instancia: si algo se cuelga al cerrar, a los 3 s del tope se sale igual.
     setTimeout(() => process.exit(0), TOPE_SALIDA_MS + 3000).unref();
@@ -116,7 +119,7 @@ async function arrancar() {
     consulta: crearConsulta(baseConsulta(process.env.HILOS_FIXTURES === "1"), false),
   });
 
-  armarRelanzo({
+  relanzo = armarRelanzo({
     raiz: process.env.HILOS_BUILD || path.join(aqui, ".."),
     quien: "motor",
     irse: () =>

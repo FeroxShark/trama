@@ -675,6 +675,13 @@ test("'instalando' en memoria con el pid muerto: si la versión es más nueva qu
   assert.deepEqual(await x.act.estadoActual(), { fase: "hecho", version: "0.2.16" });
 });
 
+test("un 'hecho' que quedó de una versión anterior a la instalada se descarta: no pide reiniciar una ventana que ya es más nueva", async () => {
+  const x = armar({ instalada: "0.1.5", archivo: conArchivos({ fase: "hecho", version: "0.1.4" }), vivo: () => false });
+  assert.deepEqual(await x.act.estadoActual(), { fase: "nada" });
+  const y = armar({ instalada: "0.1.4", archivo: conArchivos({ fase: "hecho", version: "0.1.4" }), vivo: () => false });
+  assert.deepEqual(await y.act.estadoActual(), { fase: "hecho", version: "0.1.4" });
+});
+
 test("un archivo de estado roto o raro vale como 'nada'", async () => {
   for (const crudo of ["no es json", JSON.stringify({ fase: "instalando" }), JSON.stringify({ fase: "volando", version: "1.0.0" })]) {
     const dir = mkdtempSync(path.join(tmp, "raro-"));

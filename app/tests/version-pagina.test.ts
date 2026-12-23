@@ -6,6 +6,15 @@ test("yaEstrenada: si la página ya corre la versión instalada no se pide reini
   assert.equal(yaEstrenada("0.2.76", "0.2.76"), true);
   assert.equal(yaEstrenada("0.2.76", "0.2.75"), false, "la ventana todavía corre la vieja");
   assert.equal(yaEstrenada("0.2.76", null), false, "sin la versión de la página, como antes");
+  assert.equal(yaEstrenada("0.3.9", "0.3.10"), true, "una más nueva que la del aviso (número a número)");
+  assert.equal(yaEstrenada("0.3.10", "0.3.9"), false);
+});
+
+test("el cartel «Reiniciá la ventana» sale sólo en una ventana vieja, no en la que ya se relanzó", () => {
+  const hecho = { fase: "hecho" as const, version: "0.3.89" };
+  assert.deepEqual(faseEfectiva(true, { tipo: "nada" }, hecho, "0.3.88"), { tipo: "instalada", version: "0.3.89" }, "ventana vieja");
+  assert.deepEqual(faseEfectiva(true, { tipo: "nada" }, hecho, "0.3.89"), { tipo: "nada" }, "ya relanzada");
+  assert.deepEqual(faseEfectiva(true, { tipo: "nada" }, hecho, "0.3.90"), { tipo: "nada" }, "un aviso viejo que nadie cerró");
 });
 
 test("faseEfectiva: al reintentar tras un error de Trama, fase actualizando gana sobre act.fase === error para deshabilitar el botón", () => {

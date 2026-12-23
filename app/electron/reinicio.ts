@@ -3,6 +3,7 @@
 // Reiniciar, y ni así cortando algo (electron/relanzar.ts): espera a que no haya líder respondiendo,
 // mensaje de la cola saliendo, integración corriendo ni líder de la app con workers vivos.
 // Lo arman main.ts (todo en uno: guarda cómo estaba la ventana y sale) y motor.ts (sale y systemd lo levanta).
+import { alCambiarActualizacionTrama, instalandoTrama } from "./actualizacion-trama.js";
 import { respondiendo } from "./lider.js";
 import { alCambiarLider, avisarReinicio, colaEnCamino, lideresEsperando, ponerReinicio, queEspera, tareasCorriendo } from "./nucleo.js";
 import { log } from "./log.js";
@@ -12,9 +13,11 @@ import { integrando } from "./salud.js";
 
 /**
  * `raiz`: el checkout cuyo build se mira. `irse`: ya no espera a nadie; sale (el cartel ya dice "saliendo").
+ * Un build que está poniendo Actualizar no se ofrece: el instalador reinicia el motor él mismo, y el cartel pedía un reinicio de más.
+ * Devuelve `callar`: el proceso se va por otra cosa (el instalador lo está reiniciando) y ya no ofrece nada.
  * `quien`: el proceso que se reinicia, para las marcas de tiempo (electron/reinicio-marcas.ts): el motor, o la ventana si es todo en uno.
  */
-export function armarRelanzo(o: { raiz: string; quien: Extract<Quien, "motor" | "ventana">; irse(): void }) {
+export function armarRelanzo(o: { raiz: string; quien: Extract<Quien, "motor" | "ventana">; irse(): void }): { callar(): void } {
   // Lo que un reinicio cortaría. Lo nuevo que deba frenarlo va acá.
   const motivo = (): string | null => {
     if (respondiendo() > 0) return "un líder está respondiendo";
@@ -27,6 +30,7 @@ export function armarRelanzo(o: { raiz: string; quien: Extract<Quien, "motor" | 
   };
   let ultimo: string | null = null;
   let yendose = false;
+  let callado = false;
   // Lo que espera lleva 20 min sin un evento: el cartel ofrece "Reiniciar igual" (los workers de pa siguen
   // solos, setsid; los líderes de la app se cierran con `cerrarTodos` y se retoman con `--resume`).
   const colgadoMs = Number(process.env.HILOS_COLGADO_MS) || COLGADO_MS;
@@ -79,7 +83,7 @@ export function armarRelanzo(o: { raiz: string; quien: Extract<Quien, "motor" | 
     estado() {
       const q = rel.pedido() ? queEspera() : null;
       return {
-        hay: rel.hay() || yendose,
+        hay: (rel.hay() && !callado && !instalandoTrama()) || yendose,
         pedido: rel.pedido(),
         tareas: q ? Math.max(1, tareasCorriendo()) : 0,
         saliendo: yendose,
@@ -99,6 +103,8 @@ export function armarRelanzo(o: { raiz: string; quien: Extract<Quien, "motor" | 
     },
   });
   mirarBuild(o.raiz, rel.cambio);
+  // Si la instalación terminó sin reiniciar este proceso, el build nuevo se ofrece recién ahí.
+  alCambiarActualizacionTrama(() => avisarReinicio());
   alCambiarLider(() => {
     rel.libre();
     // La cuenta de tareas que dice el cartel mientras espera.
@@ -107,4 +113,10 @@ export function armarRelanzo(o: { raiz: string; quien: Extract<Quien, "motor" | 
       vigilarColgado();
     }
   });
+  return {
+    callar() {
+      callado = true;
+      avisarReinicio();
+    },
+  };
 }

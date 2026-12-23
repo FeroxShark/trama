@@ -140,8 +140,8 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude" }: { cual
     const soltar = fuente.alCambiarActTrama((e) => {
       setAct(e);
       setFase({ tipo: "nada" });
-      // Que termine la instalación se avisa solo: el globito se abre.
-      if (e.fase === "hecho") setAbierto(true);
+      // Que termine la instalación se avisa solo: el globito se abre. Si esta ventana ya es la nueva, no hay nada que pedir.
+      if (e.fase === "hecho" && !yaEstrenada(e.version)) setAbierto(true);
     });
     return () => {
       vivo = false;

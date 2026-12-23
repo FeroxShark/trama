@@ -4,11 +4,18 @@ import type { EstadoActTrama } from "../datos/fuente.ts";
 declare const __TRAMA_VERSION__: string | undefined;
 /** La versión que corre esta página (la pone vite al compilar; en los tests no hay). */
 const VERSION_PAGINA = typeof __TRAMA_VERSION__ === "string" ? __TRAMA_VERSION__ : null;
+/** "1.2.10" contra "1.2.9", número a número; `null` si alguna no se entiende. */
+function comparar(a: string, b: string): number | null {
+  const [x, y] = [a, b].map((v) => /^(\d+)\.(\d+)\.(\d+)$/.exec(v)?.slice(1).map(Number));
+  if (!x || !y) return null;
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+}
 /**
  * ¿La ventana ya estrenó la que se instaló? Al volver el motor, la ventana se pone al día sola (ventana-cliente.ts: recarga la
- * página o relanza el proceso): si esta página ya es esa versión, pedir «Reiniciar la ventana» sería un segundo reinicio de más.
+ * página o relanza el proceso): si esta página ya es esa versión, o una más nueva (un «instalada» que nadie cerró y después se instaló
+ * otra), pedir «Reiniciar la ventana» sería un segundo reinicio de más.
  */
-export const yaEstrenada = (instalada: string, pagina: string | null = VERSION_PAGINA) => pagina !== null && pagina === instalada;
+export const yaEstrenada = (instalada: string, pagina: string | null = VERSION_PAGINA) => pagina !== null && (pagina === instalada || (comparar(pagina, instalada) ?? -1) > 0);
 
 /** Qué pasa con Actualizar en `AvisoClaude`. */
 export type FaseAct =

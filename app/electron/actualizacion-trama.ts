@@ -480,6 +480,8 @@ export function crearActualizacionTrama(deps: Deps = {}) {
    */
   async function estadoActual(): Promise<EstadoAct> {
     const e = await cargarAct();
+    // Un "hecho" que nadie cerró y después se instaló otra más nueva (desde una terminal): ya no pide nada.
+    if (e.fase === "hecho" && comparar(e.version, normal(instaladaDe())) < 0) await poner({ fase: "nada" });
     if (e.fase === "instalando" && !actualizando && !(e.pid && vivo(e.pid))) {
       const instalada = normal(instaladaDe());
       if (instalada && comparar(e.version, instalada) < 0) {
@@ -635,6 +637,7 @@ export function crearActualizacionTrama(deps: Deps = {}) {
     limpiar,
     retomar,
     estadoActual,
+    instalando: () => act?.fase === "instalando",
     ocupacion,
     alCambiarAviso: (f: (a: Aviso | null) => void) => void oyentes.add(f),
     alCambiarActualizacion: (f: (e: EstadoAct) => void) => void oyentesAct.add(f),
@@ -654,6 +657,8 @@ export const cancelarEsperaTrama = () => trama.cancelarEspera();
 export const limpiarTrama = () => trama.limpiar();
 export const retomarTrama = () => trama.retomar();
 export const estadoActualizacionTrama = () => trama.estadoActual();
+/** ¿Actualizar está instalando ahora? Sin leer el disco: vale desde que el motor llamó a `retomarTrama`. */
+export const instalandoTrama = () => trama.instalando();
 export const ocupacionTrama = () => trama.ocupacion();
 export const alCambiarAvisoTrama = (f: (a: Aviso | null) => void) => trama.alCambiarAviso(f);
 export const alCambiarActualizacionTrama = (f: (e: EstadoAct) => void) => trama.alCambiarActualizacion(f);
