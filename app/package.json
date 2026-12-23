@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "tsc && vite build && tsc -p tsconfig.electron.json && node scripts/build-listo.mjs",
+    "build:junto": "node scripts/build-junto.mjs",
     "start": "electron .",
     "bench": "bash scripts/dev/bench.sh",
     "postinstall": "node node_modules/electron/install.js",
