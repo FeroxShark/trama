@@ -165,7 +165,15 @@ const lugares = (W, H, extra = {}) =>
     await espera(130);
     await a.dedo.levantar();
     ok(await a.queda("chat"), q + "soltada antes de la mitad, vuelve al chat");
-    const texto = await a.centro(".conv > .el");
+    // Uno que se vea entero bajo el dedo: con la letra agrandada, los primeros quedan arriba, fuera de la pantalla.
+    const texto = await a.en(() => {
+      for (const el of document.querySelectorAll(".conv > .el")) {
+        const r = el.getBoundingClientRect();
+        const p = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        if (r.height && el.contains(document.elementFromPoint(p.x, p.y))) return p;
+      }
+      return null;
+    });
     const abiertos = () => a.en(() => document.querySelectorAll(".am[data-sobre]").length);
     await a.llevar(texto.x, texto.y, -W * 0.3);
     await a.queda("chat");
@@ -212,6 +220,8 @@ const lugares = (W, H, extra = {}) =>
     await espera(500);
     await a.atras();
     ok((await a.hoja(false)) && (await a.queda("chat")), q + "Atrás baja esa hoja");
+    // Que termine de bajar: apoyar el dedo sobre la hoja en el aire la agarra, y llevarla para arriba la vuelve a abrir.
+    await a.hasta((x, y) => !document.elementFromPoint(x, y)?.closest(".hoja-cel"), W / 2, y + 100);
 
     // Vertical, cancelado por el sistema, y selección.
     await a.llevar(W / 2, y + 100, 12, -120, { soltar: false });

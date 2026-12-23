@@ -255,7 +255,7 @@ function marcarMensaje(conv: HTMLElement, de: EventTarget | null): void {
 
 /**
  * Con el dedo no hay pointerleave: tocar fuera de la conversación (la caja, la cabecera, el fondo) cierra la fila abierta.
- * Lo de adentro de `.conv` lo resuelve `sobreMensaje`. Devuelve el quitar del listener.
+ * Lo de adentro de `.conv` lo resuelve `tocarMensaje`. Devuelve el quitar del listener.
  */
 export function cerrarSobreFuera(): () => void {
   const fuera = (e: PointerEvent) => {
