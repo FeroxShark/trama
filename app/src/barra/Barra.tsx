@@ -3146,6 +3146,7 @@ export function Barra() {
             barraAbierta={abiertaVista}
             alAlternarBarra={angosto ? volverALista : alternarBarra}
             alVolver={() => setPanel(null)}
+            chats={chatsRegistro}
             ramas={{ hilos: vistos, optimista, errores, enCurso, alActuar: actuar, alAbrir: abrir, alRetomar: retomar, alArreglar: arreglar, alActualizar: actualizarRama, conflictos, analista }}
             tablero={{ carpetas: slugsReg, lideres: lideresTablero, alIniciar: iniciarTarea, alAbrirLider: abrirLider, alRedactar: redactarTablero, avisar: { lideres: lideresAviso, jefeDe, alAvisar: avisarLider } }}
           />

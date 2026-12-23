@@ -40,8 +40,9 @@ const ESTADO: Record<EstadoProyecto, { icono: typeof Flame; clave: "reg.caliente
   tranquilo: { icono: Minus, clave: "reg.tranquilo" },
 };
 
-export function Registro({ chats }: { chats: ChatsRegistro }) {
-  const [datos, setDatos] = useState<Datos | null>(ultimo);
+/** `inicial`: para dibujarla ya con datos (pruebas). */
+export function Registro({ chats, inicial }: { chats: ChatsRegistro; inicial?: Datos }) {
+  const [datos, setDatos] = useState<Datos | null>(inicial ?? ultimo);
   const [error, setError] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
   const [vista, setVista] = useState(recordado);

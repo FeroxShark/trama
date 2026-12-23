@@ -277,6 +277,12 @@ export type Main = {
     alCambio(fn: (x: unknown) => void): Soltar;
   };
   /** Los paneles del pie (Ajustes, Estadísticas, acciones de Ramas): ver src/datos/paneles.ts. */
+  /** Qué se fue cambiando en cada proyecto (electron/registro-contrato.ts), sin validar. */
+  registro: {
+    leer(): Promise<unknown>;
+    cambios(proyecto: string, cuantos?: number): Promise<unknown>;
+    alCambio(fn: () => void): Soltar;
+  };
   paneles: {
     ajustes(): Promise<unknown>;
     /** Los proyectos con `lecciones.necesita-poda` (electron/orquestacion.ts), sin validar. */

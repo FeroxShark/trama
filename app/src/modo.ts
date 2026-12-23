@@ -73,6 +73,7 @@ const CAPTURAS = [
   "ramas-lanzar",
   "ramas-lanzar-error",
   "estadisticas",
+  "registro",
   "estadisticas-30",
   // Estadísticas con el peso de arrancar ya medido ("Medir exacto"), en lugar del estimado.
   "estadisticas-medido",
