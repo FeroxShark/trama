@@ -1,0 +1,166 @@
+/* El renglón del Registro en el chat (RegistroRenglon.tsx). Sólo tokens de tokens.css, así acompaña a todos los temas. */
+
+/* No es parte de la conversación: seleccionar y copiar el chat lo saltea. */
+.reg-chat {
+  container-type: inline-size;
+  color: var(--txt-3);
+  font-size: var(--letra-5);
+  line-height: 1.5;
+  user-select: none;
+}
+
+.reg-chat svg {
+  flex: none;
+}
+
+/* Cada tipo tiene su forma de ícono y, escrito, su palabra: el color sólo acompaña. */
+.reg-tipo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  color: var(--tipo-neutro);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.reg-tipo[data-tipo="nuevo"] {
+  color: var(--tipo-leer);
+}
+.reg-tipo[data-tipo="arreglo"] {
+  color: var(--tipo-escribir);
+}
+.reg-tipo[data-tipo="aspecto"] {
+  color: var(--tipo-web);
+}
+.reg-tipo[data-tipo="seguridad"] {
+  color: var(--tipo-comando);
+}
+
+.reg-frase {
+  min-width: 0;
+  color: var(--txt-2);
+  overflow-wrap: anywhere;
+}
+
+.reg-suave {
+  color: var(--txt-4);
+}
+
+.reg-revertido {
+  display: inline-block;
+  margin-right: var(--esp-1-5);
+  padding: 0 var(--esp-1-5);
+  border: 1px solid var(--borde-5);
+  border-radius: var(--radio-pastilla);
+  color: var(--txt-1);
+  font-weight: 600;
+}
+
+.reg-titulo .reg-revertido {
+  margin: 0 0 0 var(--esp-2);
+}
+
+/* Uno solo: una línea, sin nada que tocar. */
+.reg-uno {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-2);
+}
+.reg-uno > svg {
+  margin-top: calc((1.5em - 1rem) / 2);
+}
+.reg-uno-cuerpo {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  column-gap: var(--esp-2);
+}
+
+/* Varios: cerrado es una línea; abierto, una tarjeta con una fila por cambio. */
+.reg-varios[data-abierto] {
+  border: 1px solid var(--borde-3);
+  border-radius: var(--r-md);
+  background: var(--capa-card);
+  padding: 0 var(--esp-3-5);
+}
+
+.reg-cab {
+  display: flex;
+  width: 100%;
+  min-height: 2rem;
+  align-items: center;
+  gap: var(--esp-2);
+  border-radius: var(--r-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.reg-varios[data-abierto] .reg-cab {
+  min-height: 2.75rem;
+}
+.reg-cab:hover {
+  color: var(--txt-1);
+}
+.reg-cab:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.reg-titulo {
+  min-width: 0;
+}
+.reg-titulo b {
+  color: var(--txt-1);
+  font-weight: 600;
+}
+.reg-marcas {
+  display: inline-flex;
+  flex: none;
+  gap: var(--esp-1-5);
+  margin-left: var(--esp-1);
+}
+.reg-flecha {
+  transition: transform 0.12s ease-out;
+}
+.reg-varios[data-abierto] .reg-flecha {
+  margin-left: auto;
+  transform: rotate(90deg);
+}
+
+.reg-cuerpo ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.reg-cuerpo li {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: var(--esp-2-5);
+  padding: var(--esp-2) 0;
+  border-top: 1px solid var(--borde-3);
+}
+.reg-pie {
+  padding: var(--esp-2-5) 0;
+  border-top: 1px solid var(--borde-3);
+  color: var(--txt-4);
+}
+
+/* Angosto (el celular): la palabra del tipo arriba de la frase. */
+@container (max-width: 28rem) {
+  .reg-cuerpo li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--esp-0-5);
+  }
+  .reg-uno-cuerpo {
+    flex-direction: column;
+  }
+}
+
+@media (pointer: coarse) {
+  .reg-cab {
+    min-height: 2.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reg-flecha {
+    transition: none;
+  }
+}

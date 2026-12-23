@@ -265,6 +265,12 @@ export type Main = {
     alEvento(fn: (x: { sid: string; e: EventoLider }) => void): Soltar;
     alTranscript(fn: (sid: string) => void): Soltar;
   };
+  /** Qué se fue cambiando en cada proyecto (electron/registro-contrato.ts); lo que llega va sin validar. */
+  registro: {
+    /** Lo que integró cada worker del chat `sid`. */
+    delChat(sid: string): Promise<unknown>;
+    alCambio(fn: () => void): Soltar;
+  };
   /** Mensajes programados y conversaciones pospuestas (electron/programados.ts); lo que llega va sin validar. */
   programados: {
     leer(): Promise<unknown>;
