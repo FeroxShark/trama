@@ -1,475 +1,397 @@
-/* La lista en el teléfono (`useAngosto`: `.riel[data-celular]`). Arriba, marca y contadores, la tira de proyectos y el buscador;
-   en el medio los chats; abajo, una sola fila de navegación de borde a borde.
-   Regla de todo el celular: el dedo tiene 44 px, pero lo DIBUJADO mide 36. El botón mide `--blanco-dedo` y su borde transparente
-   (`--aire-dedo`) con `background-clip: padding-box` deja el fondo más chico; si lleva contorno, es una sombra interior. */
-.riel[data-celular] {
-  --blanco-dedo: 2.75rem;
-  --aire-dedo: 0.25rem;
-  --orilla: var(--esp-3); /* el margen de la pantalla: todo se alinea con él */
-  display: grid;
-  width: 100%;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  gap: 0;
-  padding: var(--esp-1) 0 0;
-  box-shadow: none;
+/* La lista de chats del teléfono (ListaCelular.tsx, sólo con `useAngosto`): cuatro grupos en tarjetas, la cabecera arriba y la píldora abajo
+   (pildora-celular.css). Todo lo que se toca mide 44 px o más, dibujado incluido. Las medidas del texto son las de la maqueta elegida y van en
+   rem: crecen con la letra. */
+.lc {
+  --lc-tit: 1.0625rem;
+  --lc-txt: 1rem;
+  --lc-dato: 0.9375rem;
+  --lc-tarjeta: var(--vidrio);
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  background: var(--fondo);
+  color: var(--texto);
+  line-height: 1.35;
 }
-.riel[data-celular] > :is(.riel-tira-proyectos, .riel-cont, .riel-nav-celular) {
-  grid-column: 1 / -1;
-  min-height: 0;
+:root[data-fondo] .lc {
+  --lc-tarjeta: var(--tinte-panel-fijo);
+  background: transparent;
+}
+.lc :is(h1, h2, h3, p, ul) {
+  margin: 0;
+  padding: 0;
+}
+.lc ul {
+  list-style: none;
+}
+.lc-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.lc-rueda {
+  position: absolute;
+  inset: 0;
+  padding: calc(4.25rem + env(safe-area-inset-top, 0px)) var(--esp-3) calc(8rem + env(safe-area-inset-bottom, 0px));
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.lc-rueda::-webkit-scrollbar {
+  display: none;
 }
 
-/* --- Marca, nombre y los tres contadores: ícono y número, sin pastilla. */
-.riel[data-celular] .riel-cab {
-  width: 7.5rem;
-  height: var(--blanco-dedo);
-}
-.riel[data-celular] .riel-logo {
-  top: 0;
-  left: var(--esp-1);
-  width: var(--blanco-dedo);
-  height: var(--blanco-dedo);
-  translate: none;
-}
-.riel[data-celular] .riel-nombre {
-  top: 0;
-  left: calc(var(--blanco-dedo) + var(--esp-1));
-  font-size: var(--letra-7);
-  line-height: var(--blanco-dedo);
-  opacity: 1;
-}
-.riel[data-celular] .riel-res {
-  flex-direction: row;
-  justify-content: flex-end;
-  gap: 0;
-  padding-right: var(--esp-1);
-}
-.riel[data-celular] .riel-r {
+/* --- La cabecera: fija, con un velo corto para que lo que pasa por debajo no se lea encima del título. */
+.lc-cab {
+  position: absolute;
+  inset: 0 0 auto;
   display: flex;
-  min-width: 3.25rem;
-  height: var(--blanco-dedo);
+  min-height: calc(4rem + env(safe-area-inset-top, 0px));
   align-items: center;
-  justify-content: center;
-  gap: var(--esp-1-5);
-  margin: 0;
-  padding: 0 var(--esp-1-5);
-  border: var(--aire-dedo) solid transparent;
-  border-radius: var(--r-cap);
-  background-clip: padding-box;
-  font-size: var(--letra-6);
-}
-.riel[data-celular] .riel-r:not([aria-pressed="true"]) {
-  background-color: transparent;
-}
-.riel[data-celular] .riel-r > :is(svg, b) {
-  position: static;
-  translate: none;
-}
-.riel[data-celular] .riel-r > svg {
-  width: 1.125rem;
-  height: 1.125rem;
-}
-.riel[data-celular] .riel-r-t {
+  padding: calc(var(--esp-2) + env(safe-area-inset-top, 0px)) var(--esp-2) var(--esp-2) var(--esp-5);
+  background: linear-gradient(var(--fondo) 72%, transparent);
   pointer-events: none;
 }
-.riel[data-celular] .riel-r[data-cero]:not([aria-pressed="true"]) > :is(svg, b) {
-  color: var(--inactivo);
+:root[data-fondo] .lc-cab {
+  background: var(--tinte-panel-fijo);
+}
+.lc-cab h1 {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.022em;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+}
+.lc-ib {
+  position: relative;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-cap);
+  background: none;
+  color: var(--texto-3);
+  pointer-events: auto;
+  touch-action: manipulation;
+  transition: scale var(--t-snappy) ease-out, background-color var(--t-snappy);
+}
+.lc-ib:active {
+  scale: 0.97;
+  background: var(--control-relleno);
+}
+.lc-punto {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 10px;
+  height: 10px;
+  border-radius: var(--r-cap);
+  background: var(--acento);
+  box-shadow: 0 0 0 2px var(--fondo);
+}
+.lc :is(.lc-ib, .lc-b, .lc-filtro, .lc-abrir):focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+
+/* --- Los grupos. */
+.lc-grupo {
+  margin-bottom: var(--esp-5);
+}
+.lc :is(.lc-grupo, .lc-mas-de) > h2 {
+  padding: 0 var(--esp-4) var(--esp-2);
+  color: var(--texto-5);
+  font-size: var(--lc-dato);
+  font-weight: 500;
+  line-height: 1.3;
+}
+.lc-grupo > ul {
+  border-radius: var(--r-lg);
+  background: var(--lc-tarjeta);
+}
+.lc-grupo li {
+  position: relative;
+}
+.lc-grupo li + li::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: var(--capa-div);
+  content: "";
+}
+.lc-abrir {
+  display: grid;
+  width: 100%;
+  min-height: 4.5rem;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  align-content: center;
+  column-gap: var(--esp-3);
+  padding: var(--esp-3) var(--esp-4);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  touch-action: manipulation;
+  transition: background-color var(--t-snappy);
+}
+.lc-grupo li:first-child .lc-abrir {
+  border-top-left-radius: var(--r-lg);
+  border-top-right-radius: var(--r-lg);
+}
+.lc-grupo li:last-child .lc-abrir:last-child {
+  border-bottom-left-radius: var(--r-lg);
+  border-bottom-right-radius: var(--r-lg);
+}
+.lc-abrir:active {
+  background: var(--control-relleno);
+}
+/* El chat que estaba abierto («acá estabas»): el mismo fondo y contorno que en las demás listas. */
+.lc-abrir[aria-current="true"] {
+  background: var(--barra-abierta);
+  box-shadow: inset 0 0 0 2px var(--acento);
+}
+.lc-tit {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-size: var(--lc-tit);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.lc-abrir[data-grupo="quieto"] .lc-tit {
+  font-weight: 500;
+}
+.lc-cuando {
+  color: var(--texto-5);
+  font-size: var(--lc-dato);
+  font-variant-numeric: tabular-nums;
+  line-height: calc(1.0625rem * 1.35);
+  white-space: nowrap;
+}
+.lc-que {
+  overflow: hidden;
+  grid-column: 2 / 4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-top: var(--esp-0-5);
+  color: var(--texto-5);
+  font-size: var(--lc-txt);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.lc-abrir[data-grupo="espera"] .lc-que {
+  color: var(--decision-texto);
+  font-weight: 500;
+}
+.lc-que[data-mal] {
+  color: var(--fallo-texto);
+}
+.lc-marca {
+  display: grid;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  place-items: center;
+  border-radius: var(--r-cap);
+}
+.lc-marca > svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+.lc-marca[data-m="corre"] {
+  color: var(--acento);
+}
+.lc-marca[data-m="corre"] > * {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.lc-marca[data-m="espera"] {
+  background: var(--decision-relleno);
+  color: var(--decision-sobre);
+}
+.lc-marca[data-m="termino"] {
+  background: var(--acento-tinte);
+  color: var(--tinta-acento);
+}
+.lc-marca[data-m="mal"] {
+  background: var(--fallo-fondo);
+  color: var(--fallo-texto);
+}
+.lc-marca[data-m="quieto"]::after {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: var(--r-cap);
+  box-shadow: 0 0 0 2px var(--borde-6);
+  content: "";
+}
+
+/* --- Los workers de cada chat, cuando se piden desde el «⋯». */
+.lc .cal-workers.pozo {
+  margin: 0;
+  padding: 0 var(--esp-4) var(--esp-2) 3.25rem;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.lc :is(.cal-wtog, .cal-wbtn) {
+  min-height: 2.75rem;
+}
+.lc .cal-wtog {
+  color: var(--texto-3);
+  font-size: var(--letra-6);
+}
+
+/* --- Buscar, el filtro puesto, los avisos de carga y la lista vacía. */
+.lc-busca {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  gap: var(--esp-2-5);
+  margin: 0 0 var(--esp-4);
+  padding: 0 var(--esp-4);
+  border-radius: var(--r-cap);
+  background: var(--lc-tarjeta);
+  box-shadow: inset 0 0 0 1px var(--contorno-isla);
+  color: var(--texto-5);
+}
+.lc-busca:focus-within {
+  box-shadow: inset 0 0 0 2px var(--acento);
+}
+.lc-busca input {
+  min-width: 0;
+  min-height: 3rem;
+  flex: 1;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--lc-tit);
+}
+.lc-busca input::placeholder {
+  color: var(--texto-5);
+  opacity: 1;
+}
+.lc-busca input::-webkit-search-cancel-button {
+  display: none;
+}
+.lc-filtro {
+  display: flex;
+  max-width: 100%;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: var(--esp-2);
+  margin: 0 0 var(--esp-4);
+  padding: 0 var(--esp-4);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: var(--acento-tinte);
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--lc-dato);
+  font-weight: 600;
+}
+.lc-filtro > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-filtro > svg {
+  flex: none;
+}
+.lc-error,
+.lc-leyendo {
+  margin: 0 0 var(--esp-4);
+  color: var(--texto-5);
+  font-size: var(--lc-txt);
+}
+.lc .lc-error {
+  margin-bottom: var(--esp-4);
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--r-lg);
+  background: var(--fallo-fondo);
+  color: var(--fallo-texto);
+}
+.lc .lc-leyendo {
+  padding: 0 var(--esp-4);
+}
+.lc-nadie {
+  padding: 26vh var(--esp-6) 0;
+  color: var(--texto-5);
+  font-size: var(--lc-tit);
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: pretty;
+}
+.lc-nadie h2 {
+  margin-bottom: var(--esp-2);
+  color: var(--texto);
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.lc-nadie .lc-b {
+  margin-top: var(--esp-6);
+}
+.lc-b {
+  display: inline-flex;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  padding: var(--esp-2) var(--esp-6);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: var(--control-realce);
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--lc-tit);
+  font-weight: 600;
+  touch-action: manipulation;
+  transition: scale var(--t-snappy) ease-out, opacity var(--t-snappy);
+}
+.lc-b[data-prim] {
+  background: var(--acento);
+  color: var(--acento-texto);
+}
+.lc-b:active {
+  scale: 0.97;
+}
+.lc-b[aria-disabled] {
   opacity: 0.6;
 }
 
-/* --- La tira de proyectos: chips iguales en una fila que se desliza; el borde derecho se desvanece porque sigue. */
-.riel-tira-proyectos {
-  display: flex;
-  align-items: center;
-  padding-left: var(--esp-2);
+/* --- Lo del final: terminados que coinciden, Claude Code, archivados y cerrados. */
+.lc-mas-de {
+  margin-bottom: var(--esp-5);
 }
-.riel[data-celular] .riel-todos {
-  position: relative;
-  width: auto;
-  min-width: var(--blanco-dedo);
-  height: var(--blanco-dedo);
-  flex: none;
-  margin: 0;
-  padding: 0 var(--esp-2-5);
-  border: var(--aire-dedo) solid transparent;
-  border-radius: var(--r-cap);
-  background-clip: padding-box;
+.lc-mas-de :is(.mini-pliegue, .cerrados, .fila, .cc-fila, .arch-fila) {
+  min-height: 2.75rem;
 }
-.riel[data-celular] .riel-todos-c {
-  position: static;
-  color: var(--texto-3);
-  font-size: var(--letra-5);
-}
-.riel[data-celular] .riel-todos :is(.riel-todos-l, .riel-todos-n, svg) {
-  display: none;
-}
-.riel[data-celular] .riel-todos:not([aria-pressed="true"]) {
-  background-color: transparent;
-}
-.riel[data-celular] :is(.riel-todos, .riel-r)[aria-pressed="true"] {
-  background-color: var(--acento-tinte);
-  box-shadow: inset 0 0 0 1px var(--ajustes-acento-borde);
-}
-.riel[data-celular] .riel-todos[aria-pressed="true"] .riel-todos-c {
-  color: var(--texto);
-}
-.riel[data-celular] .riel-proys {
-  min-height: 0;
-  flex: 1 1 auto;
-  flex-direction: row;
-  align-items: center;
-  padding-right: var(--esp-5);
-  overflow: auto hidden;
-  overscroll-behavior-inline: contain;
-  mask-image: linear-gradient(to right, black calc(100% - var(--esp-6)), transparent);
-}
-.riel[data-celular] .riel-grupo {
-  flex-direction: row;
-}
-.riel[data-celular] :is(.riel-g, .riel-tx, .riel-d, .riel-punto) {
-  display: none;
-}
-.riel[data-celular] .riel-p,
-.riel[data-celular] .riel-p[data-quieto] {
-  display: grid;
-  width: var(--blanco-dedo);
-  height: var(--blanco-dedo);
-  place-items: center;
-}
-/* La pestaña del riel del escritorio: acá quedaba como una mancha de color pegada a la ficha. */
-.riel[data-celular] .riel-p:is(*, :hover)::before,
-.riel[data-celular] .riel-p::after {
-  content: none;
-}
-.riel[data-celular][data-modo] .riel-p .riel-ficha,
-.riel[data-celular][data-modo] .riel-p[data-quieto] .riel-ficha {
-  position: relative;
-  inset: auto;
-  width: 2.125rem;
-  height: 2.125rem;
-  border-radius: var(--r-sm);
-  background: var(--control-relleno);
-  font-size: var(--letra-4);
-  transition: none;
-}
-.riel[data-celular] .riel-p:hover .riel-ficha {
-  filter: none;
-}
-.riel[data-celular] .riel-ficha .pr-img {
-  width: 66%;
-  height: 66%;
-}
-.riel[data-celular] .riel-ficha > svg {
-  width: 1.125rem;
-  height: 1.125rem;
-}
-/* El aviso entra entero en la ficha (la tira recorta lo que sobresale): la marca va sobre su esquina, sin anillo alrededor. */
-.riel[data-celular] .riel-p:is([data-estado="pide"], [data-estado="fallo"], [data-estado="corre"]) .riel-ficha {
-  box-shadow: none;
-}
-.riel[data-celular] .riel-mk {
-  right: -0.25rem;
-  bottom: -0.25rem;
-  min-width: 1rem;
-  height: 1rem;
-}
-.riel[data-celular] .riel-p[aria-pressed="true"] .riel-ficha {
-  box-shadow: inset 0 0 0 1.5px var(--acento);
+.lc-mas-de :is(.mini-pliegue, .cerrados) {
+  padding-inline: var(--esp-4);
+  font-size: var(--lc-dato);
 }
 
-/* --- El buscador. */
-.riel[data-celular] .barra-col {
-  min-height: 0;
-}
-.riel[data-celular] .fila-top {
-  gap: 0;
-  padding: var(--esp-1) var(--esp-2) 0 var(--orilla);
-}
-.riel[data-celular] .buscar {
-  height: var(--blanco-dedo);
-  margin-right: var(--esp-1);
-  padding: 0 var(--esp-2-5);
-  border: 0.125rem solid transparent;
-  border-radius: var(--r-cap);
-  background-clip: padding-box;
-  box-shadow: inset 0 0 0 1px var(--contorno-isla);
-}
-.riel[data-celular] .buscar:focus-within {
-  box-shadow: inset 0 0 0 1.5px var(--acento);
-}
-.riel[data-celular] :is(.memoria-abrir, .nueva) {
-  width: var(--blanco-dedo);
-  height: var(--blanco-dedo);
-  border: var(--aire-dedo) solid transparent;
-  border-radius: var(--r-cap);
-  background-clip: padding-box;
-}
-.riel[data-celular] .memoria-abrir {
-  background-color: transparent;
-}
-.riel[data-celular] :is(.memoria-abrir, .nueva) svg {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-
-/* --- Los títulos de la lista: el nombre, el historial y el orden sobre la misma línea. */
-.riel[data-celular] .lista {
-  padding: 0 var(--orilla) var(--esp-6);
-  scrollbar-gutter: auto;
-  scrollbar-width: none;
-}
-.riel[data-celular] .lista::-webkit-scrollbar {
-  display: none;
-}
-.riel[data-celular] .tit-fila {
-  min-height: var(--blanco-dedo);
-  gap: 0;
-  padding-top: 0;
-}
-.riel[data-celular] :is(.cal-cab, .lp-cab) {
-  padding: 0;
-  font-size: var(--letra-6);
-  line-height: 1.25rem;
-}
-.riel[data-celular] .tit-controles {
-  margin-right: calc(-1 * var(--esp-1-5));
-}
-.riel[data-celular] .orden {
-  justify-content: center;
-  padding: 0 var(--esp-1-5);
-  font-size: var(--letra-5);
-  line-height: 1.25rem;
-}
-.riel[data-celular] .historial-abrir svg {
-  width: 1.125rem;
-  height: 1.125rem;
-}
-
-/* --- Los chats calientes: tarjetas que van de orilla a orilla. El chat abierto (la lista tapa el chat: es «acá estabas») lleva el mismo fondo y contorno que en la PC. */
-.riel[data-celular] .calientes {
-  gap: 0;
-  margin-bottom: var(--esp-2);
-  padding-right: 0;
-}
-.riel[data-celular] .cal-lista {
-  gap: var(--esp-1);
-}
-.riel[data-celular] .cal-lista + .cal-sueltos {
-  margin-top: var(--esp-2);
-}
-/* El renglón de workers mide 44 de toque; el aire de más se lo come el relleno de alrededor. */
-.riel[data-celular] .cal-isla > .cal-workers.pozo {
-  padding: 0 0 var(--esp-1);
-}
-.riel[data-celular] .cal-isla > .cal-workers::before {
-  margin: 0 var(--esp-3);
-}
-.riel[data-celular] .cal-isla > .cal-workers .cal-wtog {
-  padding-inline: var(--esp-3);
-  font-size: var(--letra-4);
-}
-.riel[data-celular] .cal-isla > .cal-workers .cal-wlista {
-  gap: 0;
-  margin-top: calc(-1 * var(--esp-1));
-}
-.riel[data-celular] .cal-isla > .cal-workers .cal-wbtn {
-  padding-inline: var(--esp-3);
-  border-radius: 0;
-}
-
-/* --- Anteriores: renglones sobre el fondo, sin caja; la línea arranca donde arranca el título. */
-.riel[data-celular] .lista-plana {
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-.riel[data-celular] .lp-fila {
-  border: 0;
-  border-radius: 0;
-}
-.riel[data-celular] .lp-fila + .lp-fila::before {
-  top: 0;
-  right: 0;
-  left: calc(1.5rem + var(--esp-2-5));
-}
-.riel[data-celular] .lp-fila .lp-abrir {
-  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
-  column-gap: var(--esp-2-5);
-  min-height: 3rem;
-  padding: var(--esp-2) 0;
-}
-.riel[data-celular] .lp-fila .lp-abrir .lp-proy {
-  width: 1.5rem;
-  height: 1.5rem;
-}
-.riel[data-celular] .lp-nom {
-  font-size: var(--letra-5);
-}
-.riel[data-celular] :is(.lp-chat, .lp-fila).isla-elegida {
-  border: 0;
-  isolation: isolate;
-  background: none;
-  box-shadow: none;
-}
-/* El chat abierto: el fondo y el contorno de 2 px del acento, un poco más ancho que el renglón, en la orilla de la pantalla. */
-.riel[data-celular] :is(.lp-chat, .lp-fila).isla-elegida::after {
-  position: absolute;
-  inset: 0 calc(-1 * var(--esp-2));
-  border: 2px solid var(--acento);
-  z-index: -1;
-  border-radius: var(--r-md);
-  background: var(--barra-abierta);
-  content: "";
-  pointer-events: none;
-}
-.riel[data-celular] .lp-fila .cal-workers.pozo {
-  margin: 0 0 var(--esp-1) calc(1.5rem + var(--esp-2-5));
-  padding: 0 0 0 0;
-}
-
-/* --- El pie: una fila de 56 px, de borde a borde, con su línea arriba. La lista se funde con él en vez de cortarse. */
-.riel-nav-celular {
-  position: relative;
-  display: flex;
-  align-items: center;
-  padding: var(--esp-1-5) var(--esp-1) calc(var(--esp-1-5) + env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid var(--contorno-isla);
-  background: var(--tinte-panel-opaco);
-}
-.riel-nav-celular::before {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 1px);
-  left: 0;
-  height: var(--esp-6);
-  background: linear-gradient(to top, var(--tinte-panel-opaco), transparent);
-  content: "";
-  pointer-events: none;
-}
-.riel[data-celular] .cupos-riel {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex: 1 1 0;
-  flex-direction: row;
-  align-items: center;
-}
-.riel[data-celular] .uso-cab {
-  width: var(--blanco-dedo);
-  height: var(--blanco-dedo);
-  flex: none;
-}
-.riel[data-celular] .uso-cab .perfil-riel {
-  top: 0;
-  left: 0;
-}
-.riel[data-celular] .uso-cab .perfil-btn {
-  width: var(--blanco-dedo);
-  height: var(--blanco-dedo);
-  min-height: 0;
-  border: var(--aire-dedo) solid transparent;
-  border-radius: var(--r-cap);
-  background-clip: padding-box;
-}
-/* El detalle de los cupos y el menú del perfil salen del pie entero, no de su botón: una hoja de orilla a orilla arriba de la fila. */
-.riel[data-celular] :is(.cupos-riel, .uso-cab, .perfil-riel) {
-  position: static;
-}
-.riel[data-celular] .uso-cab {
-  overflow: visible;
-}
-.riel[data-celular] .vuelo {
-  right: var(--esp-2);
-  bottom: calc(100% + var(--esp-2));
-  left: var(--esp-2);
-  width: auto;
-  max-height: min(32rem, 70dvh);
-  overscroll-behavior: contain;
-}
-.riel[data-celular] .uso-riel {
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
-  flex: 1 1 0;
-  overflow: hidden;
-}
-.riel[data-celular] :is(.uso-mini, .uso-vacio) {
-  width: 100%;
-  height: var(--blanco-dedo);
-  min-height: 0;
-  padding: 0 var(--esp-1);
-}
-/* Un renglón: el motor que no entra baja al segundo, que no se ve (todos están en el detalle, al tocar). El más apretado va primero. */
-.riel[data-celular] .uso-mini {
-  flex-flow: row wrap;
-  align-items: center;
-  align-content: flex-start;
-  justify-content: flex-start;
-  gap: 0 var(--esp-2-5);
-  overflow: hidden;
-}
-.riel[data-celular] :is(.uso-fila, .uso-peor, .uso-esta) {
-  display: flex;
-  height: var(--blanco-dedo);
-  align-items: center;
-  gap: var(--esp-1);
-  margin: 0;
-  padding: 0;
-  background: none;
-  font-size: var(--letra-4);
-  font-weight: 600;
-}
-.riel[data-celular] :is(.uso-ico, .uso-ico svg) {
-  width: 1rem;
-  height: 1rem;
-}
-.riel[data-celular] :is(.uso-peor > svg, .uso-marca) {
-  width: 0.75rem;
-  height: 0.75rem;
-}
-/* El aviso siempre después del logo, en los dos dibujos. */
-.riel[data-celular] .uso-peor > .uso-ico {
-  order: -1;
-}
-.riel[data-celular][data-modo] .pie {
-  display: flex;
-  width: auto;
-  height: auto;
-  flex: none;
-  flex-direction: row;
-  align-items: center;
-  gap: 0;
-  padding: 0;
-  overflow: visible;
-}
-.riel[data-celular][data-modo] .pie button {
-  position: relative;
-  top: auto;
-  left: auto;
-  display: grid;
-  width: var(--blanco-dedo);
-  height: var(--blanco-dedo);
-  min-height: 0;
-  flex: none;
-  grid-column: auto;
-  margin: 0;
-  padding: 0;
-  border: var(--aire-dedo) solid transparent;
-  border-radius: var(--r-cap);
-  background-clip: padding-box;
-}
-.riel[data-celular] .pie button > svg,
-.riel[data-celular] .perfil-btn > svg {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-.riel[data-celular] .pie .pie-n {
-  top: -0.125rem;
-  left: 50%;
-}
-.riel[data-celular] .pie button[data-actividad] {
-  padding-bottom: var(--esp-3);
+@media (prefers-reduced-motion: reduce) {
+  .lc :is(.lc-ib, .lc-b):active {
+    scale: none;
+  }
 }

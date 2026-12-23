@@ -25,7 +25,7 @@ const B5 = { id: "s-fix-b5", nombre: "ana-b5" };
 const MUERTO = { id: "s-fix-muerto", nombre: "ana-d2" };
 const deLider = (l: { id: string; nombre: string }) => ({ jefe: l.nombre, jefe_id: l.id });
 
-const hilo = (p: Parcial): Hilo => ({
+export const hilo = (p: Parcial): Hilo => ({
   modelo: "claude-opus-5-5",
   effort: "medium",
   origen: "jefe",
@@ -470,7 +470,7 @@ export const LIDERES: RespuestaLideres = {
  * La captura `activas`: nueve líderes en tres proyectos con calor mezclado (te necesita, responde, workers vivos, caché
  * caliente y "Uncached"). atlas es todo frío: aunque es el primero por nombre, queda debajo de brote y cauce.
  */
-const deActivas = (id: string, nombre: string, proyecto: string, p: Partial<Lider>): Lider => ({
+export const deActivas = (id: string, nombre: string, proyecto: string, p: Partial<Lider>): Lider => ({
   id: `s-act-${id}`,
   nombre,
   proyecto,
