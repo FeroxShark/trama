@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { crearAvisosPendientes } from "../electron/avisos-pendientes.ts";
-import { crearAvisosWorker, type AvisoWorker, type FilaWorker } from "../electron/avisos-worker.ts";
+import { crearAvisosWorker, textoParaLider, type AvisoWorker, type FilaWorker } from "../electron/avisos-worker.ts";
 import { frenaReinicio } from "../electron/relanzar.ts";
 import { crearRetomarWorkers, MARGEN_S, REPROBAR_S, type FilaEspera } from "../electron/retomar-workers.ts";
 
@@ -163,7 +163,8 @@ test("cortó tres veces: deja de insistir y lo avisa, al dueño y al líder", as
   w.eventos([{ tipo: "fin", id: "a", rc: 76 }]);
   await w.hilos([H("a", { estado: "entregado", cupo_retomas: 3 })]);
   assert.deepEqual([dueno[0]?.tipo, lider[0]?.tipo], ["cupo", "cupo"]);
-  assert.match(dueno[0]!.motivo, /siguió solo 3 veces/);
+  assert.deepEqual([dueno[0]!.retomas, dueno[0]!.motivo], [3, ""], "el número: cada uno lo dice en su idioma");
+  assert.match(textoParaLider(lider[0]!), /Ya siguió solo 3 veces y el límite lo volvió a cortar: no insisto\./);
 });
 
 test("el aviso al líder dice cuántos siguen solos, para que no los relance", () => {

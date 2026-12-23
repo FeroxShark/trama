@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { leerEspera, MAX_RETOMAS, ponerEspera, quitarEspera, retomaSolo, tomarEspera } from "../electron/cli/pa/espera-cupo.ts";
+import { leerEspera, MAX_RETOMAS, ponerEspera, posponerEspera, quitarEspera, retomaSolo, tomarEspera } from "../electron/cli/pa/espera-cupo.ts";
 import { epochReset } from "../electron/cli/pa/resultado-lanzar.ts";
 import { esLimiteDeClaude, REINTENTO_S, vuelveDeClaude } from "../electron/limite-claude.ts";
 
@@ -56,4 +56,23 @@ test("retomar solo: de fábrica sí; sólo un `false` escrito lo apaga", () => {
     writeFileSync(f, JSON.stringify({ version: 1, cierre }));
     assert.equal(retomaSolo(f), va);
   }
+});
+
+test("posponer no revive a una que pararon mientras tanto, ni pisa un corte más nuevo ni a la que ya la sigue", () => {
+  const e = { esperando: true, vuelve: 10, retomas: 1, modelo: "claude-opus-5-6", effort: "high" };
+  ponerEspera(dir, "p", { ...e, desde: 5, ventana: { ventana: "5h" } });
+  assert.equal(posponerEspera(dir, "p", 1, 700), true);
+  assert.deepEqual(leerEspera(dir, "p"), { version: 1, ...e, vuelve: 700, retomas: 2 });
+  for (const vuelve of [900, null]) assert.equal(posponerEspera(dir, "p", 1, vuelve), false, "la lista era de antes del segundo corte");
+  assert.equal(leerEspera(dir, "p")?.retomas, 2);
+  ponerEspera(dir, "p", { ...e, relevo: "q" });
+  assert.equal(posponerEspera(dir, "p", 1, 900), false, "otra la sigue y hace cola");
+  assert.equal(posponerEspera(dir, "p", 1, 900, true), true, "ésa murió en cola");
+  assert.equal(posponerEspera(dir, "p", 2, null), true);
+  assert.equal(leerEspera(dir, "p"), null);
+  assert.equal(posponerEspera(dir, "p", 2, 900), false, "la pararon");
+  assert.equal(leerEspera(dir, "p"), null);
+  ponerEspera(dir, "p", { ...e, esperando: false });
+  assert.equal(posponerEspera(dir, "p", 1, 900), false, "ya siguió");
+  assert.equal(leerEspera(dir, "p")?.esperando, false);
 });

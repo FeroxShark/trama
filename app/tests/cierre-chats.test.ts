@@ -2,7 +2,7 @@
 // (prendido sí, apagado no, si la persona escribió no) y todo sobrevive a reabrir Trama (electron/cierre-chats.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { crearCierreChats, MARGEN_RETOMAR_S, rechazoDeTurno, textoPendiente, textoRetomar, TOPE_PENDIENTE, type CierreVisto, type Deps } from "../electron/cierre-chats.ts";
+import { crearCierreChats, MARGEN_RETOMAR_S, MAX_RETOMAS, rechazoDeTurno, rechazoVisto, textoPendiente, textoRetomar, TOPE_PENDIENTE, type CierreVisto, type Deps } from "../electron/cierre-chats.ts";
 import type { EntradaCierre } from "../electron/cierre-cupo.ts";
 import { avisoDeTexto, MARCA_AVISO_TRAMA } from "../electron/avisos-worker.ts";
 import { parsearLinea } from "../electron/lider-arma.ts";
@@ -12,7 +12,8 @@ const VUELVE = T0 + 3600;
 const entrada = (p: Partial<EntradaCierre> = {}): EntradaCierre => ({ proveedor: "claude", cuenta: "claude", ventana: "5h", restante: 4, umbral: 5, vuelve: VUELVE, desde: T0, ...p });
 
 /** Un entorno de mentira: reloj, disco, cola y relojes a mano. */
-function armar(opc: { disco?: string | null; retomarSolo?: boolean; modelos?: Record<string, string>; cuentas?: Record<string, string>; trabajando?: string[]; tomas?: Set<string> } = {}) {
+function armar(opc: { disco?: string | null; retomarSolo?: boolean; modelos?: Record<string, string>; cuentas?: Record<string, string>; trabajando?: string[]; tomas?: Map<string, "espera" | "hecha"> } = {}) {
+  const tomas = opc.tomas ?? new Map<string, "espera" | "hecha">();
   const e = {
     ahora: T0,
     disco: opc.disco ?? (null as string | null),
@@ -25,6 +26,10 @@ function armar(opc: { disco?: string | null; retomarSolo?: boolean; modelos?: Re
     agotados: [] as string[],
     retomarSolo: opc.retomarSolo ?? false,
     volvio: false,
+    /** Trama se cierra antes de que el mensaje quede en la cola del disco. */
+    seCorta: false,
+    /** Pasó el plazo del que la tomó y no confirmó. */
+    vencida: false,
   };
   const modelos = opc.modelos ?? { a: "claude-opus-5-5", b: "gemini-4-hydrogen-xhigh", c: "opencode:opencode/x" };
   const cuentas = opc.cuentas ?? {};
@@ -38,8 +43,21 @@ function armar(opc: { disco?: string | null; retomarSolo?: boolean; modelos?: Re
     relevo: (sid) => `/relevos/${sid}.md`,
     retomarSolo: () => e.retomarSolo,
     volvio: () => e.volvio,
-    tomar: (sid, desde) => !opc.tomas?.has(`${sid}-${desde}`) && !!(opc.tomas ?? new Set()).add(`${sid}-${desde}`),
-    encolar: (sid, texto) => void e.encolados.push({ sid, texto }),
+    toma: {
+      tomar: (sid, desde) => {
+        const como = tomas.get(`${sid}-${desde}`);
+        if (como && !(como === "espera" && e.vencida)) return como;
+        tomas.set(`${sid}-${desde}`, "espera");
+        return "mia";
+      },
+      estado: (sid, desde) => tomas.get(`${sid}-${desde}`) ?? null,
+      confirmar: (sid, desde) => void tomas.set(`${sid}-${desde}`, "hecha"),
+    },
+    encolar: (sid, texto, _vigente, enDisco) => {
+      if (e.seCorta) return;
+      e.encolados.push({ sid, texto });
+      enDisco();
+    },
     avisar: (l) => void e.vistas.push(l),
     avisoChat: (sid, ent) => void e.avisos.push({ sid, e: ent }),
     avisoAgotado: (sid) => void e.agotados.push(sid),
@@ -385,7 +403,7 @@ test("al arrancar se descartan cierres incompatibles guardados antes de que venz
 test("sin modelo temporalmente se conserva el cierre y se espera a verificarlo para retomar", () => {
   const a = armar({ modelos: { a: "claude-fable-5-2" }, retomarSolo: true });
   a.c.alCierre(entrada({ ventana: "7d", grupo: "fable" }));
-  const b = armar({ disco: a.e.disco, modelos: {}, trabajando: [] });
+  const b = armar({ disco: a.e.disco, modelos: {}, trabajando: [], retomarSolo: true });
   b.c.arrancar();
   b.pasar(7200);
   b.c.revisar();
@@ -412,7 +430,7 @@ test("la selección de Codex invalida una retomada en vuelo mientras el proceso 
 test("el modelo guardado permite retomar un chat sin proceso al vencer su cupo", async () => {
   const a = armar({ retomarSolo: true });
   a.c.alCierre(entrada());
-  const b = armar({ disco: a.e.disco, modelos: {}, trabajando: [] });
+  const b = armar({ disco: a.e.disco, modelos: {}, trabajando: [], retomarSolo: true });
   const consulta = Promise.resolve({ modelo: "claude-opus-5-5", cuenta: "claude" });
   const c = crearCierreChats({ ...b.d, identidadAlRetomar: () => consulta });
   c.arrancar();
@@ -565,10 +583,15 @@ test("un Parar o un error 500 en un turno con el cupo rechazado no es un corte; 
   assert.equal(rechazoDeTurno({ ...base, error: "API Error: 429 rate_limit_error" })?.vuelve, VUELVE);
 });
 
-test("con crédito extra (isUsingOverage) la ventana llena no corta nada: el evento no cuenta", () => {
+test("con crédito extra (isUsingOverage) la ventana llena se avisa y no cuenta como corte", () => {
   const ev = (x: object) => parsearLinea(JSON.stringify({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: VUELVE, ...x } }));
-  assert.deepEqual(ev({ isUsingOverage: true }), []);
-  assert.equal(ev({ isUsingOverage: false }).length, 1);
+  const [extra] = ev({ isUsingOverage: true });
+  // El aviso sale igual (la línea del chat y la revisión del cierre lo necesitan justo cuando se gasta crédito): sólo no es un corte.
+  assert.ok(extra?.tipo === "aviso" && extra.aviso.clase === "limite" && extra.aviso.rechazado && extra.aviso.extra);
+  assert.equal(rechazoVisto(extra.aviso), null);
+  const [corte] = ev({ isUsingOverage: false });
+  assert.ok(corte?.tipo === "aviso");
+  assert.deepEqual(rechazoVisto(corte.aviso), { ventana: "five_hour", hasta: VUELVE });
 });
 
 test("el «Volvió el cupo» encolado deja de valer si la persona escribe, apaga «Seguir solo», cierra el chat o el límite corta otra vez", () => {
@@ -649,7 +672,7 @@ test("volvió antes con «Seguir solo» apagado: la tarjeta lo dice y no manda n
 });
 
 test("el mismo chat en dos Trama con el mismo estado: el «Volvió el cupo» lo manda una sola, y un corte nuevo vuelve a salir", () => {
-  const tomas = new Set<string>();
+  const tomas = new Map<string, "espera" | "hecha">();
   const una = armar({ retomarSolo: true, trabajando: [], tomas });
   una.c.alRechazo("a", { ventana: "5h", vuelve: VUELVE, pendientes: ["hola"] });
   const otra = armar({ disco: una.e.disco, retomarSolo: true, trabajando: [], tomas });
@@ -670,4 +693,144 @@ test("PC y laptop: el chat que corre en la otra máquina lo retoma la de allá, 
   c.alRechazo("laptop:a", { ventana: "5h", vuelve: VUELVE, pendientes: ["hola"] });
   pasar(7200);
   assert.deepEqual([c.lista(), e.encolados], [[], []]);
+});
+
+// --- qué manda, y qué lo cancela
+
+test("apagar «Retomar solo» en Ajustes frena a los que ya esperaban; el interruptor que tocó la persona en su chat gana", () => {
+  const entra: Record<string, (t: ReturnType<typeof armar>) => void> = {
+    cierre: (t) => void t.c.alCierre(entrada()),
+    rechazo: (t) => t.c.alRechazo("a", rechazo(["hola"])),
+  };
+  for (const [nombre, entrar] of Object.entries(entra)) {
+    const fabrica = armar({ retomarSolo: true });
+    entrar(fabrica);
+    fabrica.e.retomarSolo = false;
+    fabrica.c.ajustesCambiaron();
+    assert.equal(fabrica.c.de("a")?.retomar, false, "la tarjeta lo muestra apagado");
+    fabrica.pasar(7200);
+    assert.equal(fabrica.e.encolados.length, 0, nombre);
+    // Prendido de nuevo, sigue lo que esperaba.
+    fabrica.e.retomarSolo = true;
+    fabrica.c.ajustesCambiaron();
+    assert.equal(fabrica.e.encolados.length, 1, nombre);
+
+    const aMano = armar({ retomarSolo: true });
+    entrar(aMano);
+    aMano.c.ponerRetomar("a", true);
+    aMano.e.retomarSolo = false;
+    const reabierta = armar({ disco: aMano.e.disco, retomarSolo: false });
+    for (const t of [aMano, reabierta]) {
+      t.c.arrancar();
+      t.pasar(7200);
+      assert.equal(t.e.encolados.length, 1, `${nombre}: prendido a mano en ese chat`);
+    }
+  }
+});
+
+test("apagado en Ajustes sin que nadie avise: se mira al retomar, y otra vez al salir de la cola", () => {
+  const t = armar({ retomarSolo: true });
+  t.c.alCierre(entrada());
+  t.pasar(3600 + MARGEN_RETOMAR_S);
+  assert.equal(t.c.vale("a"), true);
+  t.e.retomarSolo = false;
+  assert.equal(t.c.vale("a"), false, "ya en la cola");
+  const otro = armar({ retomarSolo: true });
+  otro.c.alCierre(entrada());
+  otro.e.retomarSolo = false;
+  otro.pasar(7200);
+  assert.equal(otro.e.encolados.length, 0);
+});
+
+test("un registro de antes, apagado: no sigue solo aunque Ajustes diga que sí", () => {
+  const t = armar({ retomarSolo: false });
+  t.c.alCierre(entrada());
+  const viejo = JSON.parse(t.e.disco!);
+  delete viejo.chats[0].aMano;
+  const b = armar({ disco: JSON.stringify(viejo), retomarSolo: true });
+  b.c.arrancar();
+  b.pasar(7200);
+  assert.equal(b.e.encolados.length, 0);
+});
+
+test("el tope de veces seguidas rige también en el cierre ordenado: a la cuarta avisa y no sigue", () => {
+  const { e, c, pasar } = armar({ retomarSolo: true });
+  for (let ciclo = 0; ciclo < 4; ciclo++) {
+    c.alCierre(entrada({ vuelve: e.ahora + 3600, desde: e.ahora }));
+    c.turnoBien("a"); // el turno del cierre: dejó su resumen y terminó bien
+    pasar(3600 + MARGEN_RETOMAR_S);
+  }
+  assert.deepEqual([e.encolados.length, e.agotados, c.de("a")?.agotado], [MAX_RETOMAS, ["a"], true]);
+  // La persona escribe: empieza de nuevo.
+  c.duenoEscribio("a");
+  c.alCierre(entrada({ vuelve: e.ahora + 3600, desde: e.ahora }));
+  pasar(3600 + MARGEN_RETOMAR_S);
+  assert.equal(e.encolados.length, MAX_RETOMAS + 1);
+});
+
+test("si entre dos cierres el chat terminó un turno entero, no son seguidas", () => {
+  const { e, c, pasar } = armar({ retomarSolo: true });
+  for (let i = 0; i < 5; i++) {
+    c.alCierre(entrada({ vuelve: e.ahora + 3600, desde: e.ahora }));
+    c.turnoBien("a");
+    pasar(3600 + MARGEN_RETOMAR_S);
+    c.turnoBien("a");
+  }
+  assert.deepEqual([e.encolados.length, e.agotados], [5, []]);
+});
+
+test("Parar un chat que cierra por cupo cancela la retomada, también la que ya está en la cola; el interruptor de la tarjeta la vuelve a pedir", () => {
+  const t = armar({ retomarSolo: true });
+  t.c.alCierre(entrada());
+  t.c.paro("a");
+  assert.equal(t.c.de("a")?.retomar, false);
+  t.pasar(7200);
+  assert.equal(t.e.encolados.length, 0);
+  t.c.ponerRetomar("a", true);
+  assert.equal(t.e.encolados.length, 1);
+  assert.equal(t.c.vale("a"), true);
+  t.c.paro("a");
+  assert.equal(t.c.vale("a"), false);
+});
+
+test("Trama se cierra entre anotarlo y dejarlo en la cola: al abrir sale, una sola vez", () => {
+  const tomas = new Map<string, "espera" | "hecha">();
+  const antes = armar({ retomarSolo: true, tomas });
+  antes.c.alCierre(entrada());
+  antes.e.seCorta = true;
+  antes.pasar(3600 + MARGEN_RETOMAR_S);
+  assert.equal(antes.c.de("a")?.fase, "retomado");
+  const abre = armar({ disco: antes.e.disco, retomarSolo: true, tomas });
+  abre.e.ahora = antes.e.ahora + 5;
+  abre.c.arrancar();
+  assert.equal(abre.e.encolados.length, 0, "la otra puede estar terminando: se le da su plazo");
+  abre.e.vencida = true;
+  abre.pasar(60);
+  assert.deepEqual([abre.e.encolados.length, abre.c.de("a")?.fase], [1, "retomado"]);
+  for (let i = 0; i < 10; i++) abre.pasar(60);
+  const otra = armar({ disco: abre.e.disco, retomarSolo: true, tomas });
+  otra.e.vencida = true;
+  otra.e.ahora = abre.e.ahora;
+  otra.c.arrancar();
+  otra.pasar(600);
+  assert.deepEqual([abre.e.encolados.length, otra.e.encolados.length], [1, 0]);
+});
+
+test("Trama se cierra con el mensaje ya en la cola: lo que está en la cola vale y no se manda otro", () => {
+  for (const caso of ["sin confirmar", "sin guardar el registro"]) {
+    const tomas = new Map<string, "espera" | "hecha">();
+    const antes = armar({ retomarSolo: true, tomas });
+    antes.c.alCierre(entrada());
+    const sinRetomar = antes.e.disco;
+    antes.pasar(3600 + MARGEN_RETOMAR_S);
+    if (caso === "sin confirmar") tomas.set(`a-${T0}`, "espera");
+    const abre = armar({ disco: caso === "sin confirmar" ? antes.e.disco : sinRetomar, retomarSolo: true, tomas });
+    abre.e.ahora = antes.e.ahora;
+    abre.e.vencida = true;
+    abre.c.yaEnCola("a"); // lo que hace nucleo.ts al leer la cola, antes de que salga nada
+    assert.equal(abre.c.vale("a"), true, caso);
+    abre.c.arrancar();
+    abre.pasar(600);
+    assert.deepEqual([abre.e.encolados.length, abre.c.de("a")?.fase, abre.c.vale("a")], [0, "retomado", true], caso);
+  }
 });

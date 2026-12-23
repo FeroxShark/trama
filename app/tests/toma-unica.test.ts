@@ -4,7 +4,7 @@ import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
-import { limpiarTomas, tomarUnaVez } from "../electron/toma-unica.ts";
+import { confirmarToma, estadoToma, limpiarTomas, PLAZO_TOMA_MS, tomarConPlazo, tomarUnaVez } from "../electron/toma-unica.ts";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "toma-unica-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -18,4 +18,15 @@ test("cada clave se toma una vez; un disco que no deja escribir no pierde el men
   limpiarTomas(d, 86_400_000);
   assert.deepEqual(readdirSync(d), ["a_2"]);
   limpiarTomas(path.join(dir, "no-hay"), 1);
+});
+
+test("con plazo: la que se tomó y no se confirmó la toma otro pasado un rato, uno solo; confirmada, nadie más", () => {
+  const d = path.join(dir, "plazo");
+  const t0 = Date.now();
+  assert.equal(estadoToma(d, "a:1"), null);
+  assert.deepEqual([tomarConPlazo(d, "a:1", t0), tomarConPlazo(d, "a:1", t0 + 1000), estadoToma(d, "a:1")], ["mia", "espera", "espera"]);
+  const tarde = t0 + PLAZO_TOMA_MS + 5000;
+  assert.deepEqual([tomarConPlazo(d, "a:1", tarde), tomarConPlazo(d, "a:1", t0 + 1000)], ["mia", "espera"]);
+  confirmarToma(d, "a:1");
+  assert.deepEqual([estadoToma(d, "a:1"), tomarConPlazo(d, "a:1", tarde * 2), tomarConPlazo(d, "a:2", t0)], ["hecha", "hecha", "mia"]);
 });

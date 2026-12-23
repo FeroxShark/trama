@@ -54,7 +54,7 @@ async function armar() {
   ponerEspera(dir, vieja, { esperando: true, vuelve: 10, retomas: 2, modelo: "claude-opus-5-6", effort: "high" });
   const lock = await tomar(path.join(state, "lock", "demo"), {});
   assert.ok(lock);
-  const seguir = (id: string) => pa(["--seguir", "--id", vieja, "seguí"], { PA_ASYNC: "1", PA_TS: id });
+  const seguir = (id: string, extra: Record<string, string> = {}) => pa(["--seguir", "--id", vieja, "seguí"], { PA_ASYNC: "1", PA_TS: id, ...extra });
   const enCola = (id: string) => esperarHasta(() => readdirSync(dir).includes(`${id}.cola`));
   return { dir, vieja, corrio, seguir, enCola, soltar: () => lock.liberar(), listo: (id: string) => readFileSync(path.join(dir, `${id}.listo`), "utf8") };
 }
@@ -85,4 +85,21 @@ test("si paran a la vieja mientras la nueva hace cola, la nueva no corre", async
   assert.equal(r.rc, 130, r.err);
   assert.match(t.listo("20270101-000000-3"), /rc=130/);
   assert.deepEqual(t.corrio, [t.vieja]);
+});
+
+test("la que relanza Trama corre sólo por el corte que tomó: si la pararon antes de que arranque, o ya es otro corte, no es un --seguir común", async () => {
+  const t = await armar(); // quedó esperando con `retomas: 2`
+  await t.soltar();
+  const otroCorte = await t.seguir("20270101-000000-4", { PA_SIGUE_ESPERA: "1" });
+  assert.equal(otroCorte.rc, 1);
+  assert.match(otroCorte.err, /ya no espera cupo/);
+  assert.equal(leerEspera(t.dir, t.vieja)?.relevo, undefined, "ni se anuncia");
+  const espera = leerEspera(t.dir, t.vieja)!;
+  quitarEspera(t.dir, t.vieja);
+  assert.equal((await t.seguir("20270101-000000-5", { PA_SIGUE_ESPERA: "2" })).rc, 1);
+  assert.deepEqual(t.corrio, [t.vieja]);
+  ponerEspera(t.dir, t.vieja, espera);
+  const r = await t.seguir("20270101-000000-6", { PA_SIGUE_ESPERA: "2" });
+  assert.equal(r.rc, 0, r.err);
+  assert.deepEqual(t.corrio, [t.vieja, "20270101-000000-6"]);
 });
