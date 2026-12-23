@@ -1,5 +1,6 @@
 // El chat en la computadora: la rueda sobre lo que flota encima (las pastillas, la tarjeta de estado, los avisos, la cola,
 // los márgenes de la caja) mueve la conversación, y la barra del chat (barra-chat.css) se puede arrastrar y tocar en la pista.
+// Mientras se la tiene agarrada (`seg.agarrado`) no se sigue el fondo ni se carga lo anterior.
 // Lo que decide está en rueda-logica.ts; el resto lo prueba scripts/prueba-rueda-chat.mjs.
 import { useEffect, useRef, type RefObject } from "react";
 import { soltarScroll } from "./scrollGuardado";
@@ -46,6 +47,9 @@ export function useChatEscritorio(zona: RefObject<HTMLElement | null>, seg: Segu
       if (!seg.agarrado) return;
       seg.agarrado = false;
       anotar(z, seg);
+      // Lo anterior no se pide con la barra agarrada (cada página la devolvería arriba de todo, y el lugar saltaría):
+      // al soltarla cerca del principio se pide por el `onScroll` de siempre.
+      z.dispatchEvent(new Event("scroll"));
     };
     const mover = (e: PointerEvent) => {
       if (seg.agarrado && !e.buttons) soltar();

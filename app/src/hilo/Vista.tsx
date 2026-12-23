@@ -550,7 +550,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
 
   const anterior = useCallback(() => {
     const z = zona.current;
-    if (!pag || pag.desde <= 0 || pidiendo.current || !z) return;
+    if (!pag || pag.desde <= 0 || pidiendo.current || !z || seg.agarrado) return;
     pidiendo.current = true;
     leer(pag.desde).then(
       (r) => {

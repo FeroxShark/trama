@@ -141,3 +141,10 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Escondido no es borrado:** lo plegado sigue en la página con `hidden="until-found"`: la búsqueda del navegador lo encuentra y lo abre (`beforematch`). No usar `display: none` ni dejar de pintarlo.
 - **La lectura no salta:** todo cambio de alto pasa por `SostenerLectura` (lo da `ChatLider`, dueño del scroll). Lo abierto se recuerda en `localStorage` por huella del texto. Se apaga en Ajustes > General, por dispositivo.
 - Lo cubren `tests/respuesta-larga.test.ts` y, en la app, `scripts/prueba-respuesta-larga.mjs` (requiere build). Se mira con `scripts/captura.sh lider-larga`.
+
+## La rueda y la barra del chat (computadora)
+
+- **Rueda (`src/hilo/rueda-chat.ts`, lo puro en `rueda-logica.ts`):** sobre lo que flota bajo el chat (`.caja-zona` y sus márgenes) mueve la conversación, salvo que algo bajo el cursor todavía pueda desplazarse para ese lado. Ctrl+rueda y lo que ya la usó (`preventDefault`, el esfuerzo) no se tocan; los diálogos y menús tampoco.
+- **Barra (`barra-chat.css`):** la nativa, 16 px fijos con lugar reservado de los dos lados; no va con `pointer: coarse`. El clic en la pista salta ahí.
+- **Agarrada (`seg.agarrado`):** no se sigue el fondo y **no se pide lo anterior**: el navegador devuelve el agarre bajo el mouse tras cada página y el lugar saltaría. Se pide al soltarla.
+- Lo cubren `tests/rueda-chat.test.ts` y, en la app, `scripts/prueba-rueda-chat.mjs` (requiere build).

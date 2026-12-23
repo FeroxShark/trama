@@ -814,7 +814,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
 
   const anterior = useCallback(() => {
     const z = zona.current;
-    if (!pag || pag.desde <= 0 || pidiendo.current || !z) return;
+    if (!pag || pag.desde <= 0 || pidiendo.current || !z || seg.agarrado) return;
     pidiendo.current = true;
     fuente.liderConversacion(sid, pag.desde).then(
       (r) => {
