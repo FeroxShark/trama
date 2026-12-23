@@ -56,7 +56,7 @@ test("ultracode: sus animaciones infinitas van en escalones (hasta 30 por segund
     assert.ok(pasos, `sin escalones pide un cuadro por vblank: ${x.trim()}`);
     assert.ok(Number(pasos) / Number(seg) <= 30, `${x.trim()}: ${Number(pasos) / Number(seg)} pasos/s`);
   }
-  assert.match(css, /\[data-sin-foco\] :is\(\.esf-chip, \.menu\.esf-pop\)\[data-ultra\]::before\s*\{\s*animation-play-state: paused;/);
+  assert.match(css, /\[data-sin-foco\] \.cm-lleno\[data-ultra\]::before\s*\{\s*animation-play-state: paused;/);
 });
 
 test("la pastilla de tareas de fondo gira con latido.ts, no con CSS", () => {

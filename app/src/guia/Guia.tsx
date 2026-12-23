@@ -101,7 +101,7 @@ export function Guia() {
     const p = panelDeCaptura(captura.id);
     if (p?.categoria) irA(p.categoria);
     // Lo que se abre con un clic: el selector de modelo; el análisis de Ramas (con fixtures contesta con un veredicto de cada una).
-    const clics = captura.id === "modelo" ? [".caja .pick .pbtn"] : captura.id === "ramas-analisis" ? [".pn-analista-btn:not([data-aplicar])", ".lz-caja .btn2[data-primario]"] : [];
+    const clics = captura.id === "modelo" ? [".caja .cm-boton", ".cm-todos"] : captura.id === "ramas-analisis" ? [".pn-analista-btn:not([data-aplicar])", ".lz-caja .btn2[data-primario]"] : [];
     const ids = clics.map((c, n) => setTimeout(() => document.querySelector<HTMLButtonElement>(c)?.click(), 700 * (n + 1)));
     return () => ids.forEach(clearTimeout);
   }, [captura]);

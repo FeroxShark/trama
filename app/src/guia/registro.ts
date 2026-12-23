@@ -82,9 +82,9 @@ export const GUIAS: readonly Guia[] = [
     [
       paso("caja", "texto", ".caja textarea", { lado: "arriba" }),
       paso("caja", "carpeta", dg("carpeta-auto"), { lado: "arriba", desde: 2 }),
-      paso("caja", "modo", ".caja .modo", { lado: "arriba" }),
-      paso("caja", "modelo", ".caja .pick", { indice: 0, lado: "arriba" }),
-      paso("caja", "esfuerzo", ".caja .pick", { indice: 1, lado: "arriba" }),
+      paso("caja", "modo", ".caja .cm-boton", { lado: "arriba" }),
+      paso("caja", "modelo", ".caja .cm-boton", { lado: "arriba" }),
+      paso("caja", "esfuerzo", ".caja .cm-boton", { lado: "arriba" }),
       paso("caja", "mic", ".caja .dic", { lado: "arriba" }),
       paso("caja", "enviar", ".caja .prim", { lado: "arriba" }),
     ],

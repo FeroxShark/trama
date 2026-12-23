@@ -511,31 +511,4 @@
     border-radius: var(--r-sm);
     font-size: var(--letra-5);
   }
-
-  /* --- Nuevo líder: «Carpeta» y su selector -------------------------------------------------------------------------------------
-     La fila de la carpeta usa la misma caja de 44 px que la de íconos de abajo: su ícono es del mismo tamaño y cae en la misma vertical que
-     el clip, y el selector se dibuja de 36 centrado en esa altura. Sólo alinea; el resto de la caja es del chat. */
-  .app .hilo .caja .caja-carpeta {
-    min-height: var(--dedo);
-    padding-left: 0.5625rem;
-    gap: var(--esp-2);
-  }
-  .app .hilo .caja .caja-carpeta > svg {
-    width: 1.25rem;
-    height: 1.25rem;
-  }
-  .app .hilo .caja .caja-carpeta .caja-carpeta-t {
-    font-size: var(--letra-5);
-  }
-  .app .hilo .caja .caja-carpeta .pbtn {
-    position: relative;
-    height: var(--dibujo);
-    border-radius: var(--r-sm);
-    font-size: var(--letra-5);
-  }
-  .app .hilo .caja .caja-carpeta .pbtn::after {
-    position: absolute;
-    inset: -0.25rem 0;
-    content: "";
-  }
 }
