@@ -18,7 +18,20 @@ const veces = (n: number) => t(n === 1 ? "hist.veces1" : "hist.vecesN", { n });
 const familia = (f: Familia) => (f === "otro" ? t("est.otro") : f);
 const ROLES = ["lider", "worker", "subagente"] as const;
 
-export function Historial({ dias }: { dias: 7 | 30 }) {
+/** El pedido del período que está en camino: lo comparten el registro y el costo por modelo, así fallan y vuelven juntos. */
+const enVuelo = new Map<number, ReturnType<typeof fuentePaneles.historial>>();
+export function pedirHistorial(dias: 7 | 30): ReturnType<typeof fuentePaneles.historial> {
+  let p = enVuelo.get(dias);
+  if (!p) {
+    p = fuentePaneles.historial(dias);
+    enVuelo.set(dias, p);
+    const listo = () => void enVuelo.delete(dias);
+    p.then(listo, listo);
+  }
+  return p;
+}
+
+export function Historial({ dias, alReintentar }: { dias: 7 | 30; alReintentar: () => void }) {
   // Al cambiar de período se sigue viendo lo anterior, apagado, hasta que llega lo nuevo: no se vacía ni se achica el panel
   // (y el filtro de abajo se queda donde estaba). `de`: de cuántos días es lo que se ve.
   const [c, setC] = useState<{ de: number; r: Consulta } | null>(null);
@@ -28,7 +41,7 @@ export function Historial({ dias }: { dias: 7 | 30 }) {
 
   useEffect(() => {
     let vivo = true;
-    fuentePaneles.historial(dias).then(
+    pedirHistorial(dias).then(
       (r) => {
         if (!vivo) return;
         if (r.version !== VERSION) setError(t("error.version", { que: t("hist.titulo"), v: r.version, conozco: VERSION }));
@@ -52,6 +65,7 @@ export function Historial({ dias }: { dias: 7 | 30 }) {
         alReintentar={() => {
           setError(null);
           setIntento((n) => n + 1);
+          alReintentar();
         }}
       />
     );
