@@ -27,9 +27,9 @@ const POSIX = process.platform !== "win32";
 const LINUX = process.platform === "linux";
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// `node scripts/test.mjs --vigilar <pid> <prefijo>`: el vigía de un runner (ver `vigilar`); no corre la suite.
+// `node scripts/test.mjs --vigilar <pid> <prefijo> <carpeta>`: el vigía de un runner (ver `vigilar`); no corre la suite.
 if (process.argv[2] === "--vigilar") {
-  await vigilar(Number(process.argv[3]), process.argv[4]);
+  await vigilar(Number(process.argv[3]), process.argv[4], process.argv[5]);
   process.exit(0);
 }
 
@@ -232,16 +232,26 @@ function vivoPid(pid) {
   return true;
 }
 
-/** El vigía: espera a que el runner `pid` se vaya y barre lo que quedó con su marca (`prefijo`). Un SIGKILL no deja correr nada del runner. */
-async function vigilar(pid, prefijo) {
+/**
+ * El vigía: espera a que el runner `pid` se vaya, barre lo que quedó con su marca (`prefijo`) y borra su casa (`carpeta`), con los
+ * temporales de los archivos. Un SIGKILL no deja correr nada del runner.
+ */
+async function vigilar(pid, prefijo, carpeta) {
   while (vivoPid(pid)) await dormir(500);
   marcados((e) => e.startsWith(prefijo)).forEach(matarPid);
+  if (!carpeta) return;
+  await dormir(200); // que terminen de morir: nadie escribe mientras se borra
+  try {
+    rmSync(carpeta, { recursive: true, force: true, maxRetries: 3 });
+  } catch {
+    /* lo que no deja borrar (overlays de podman) queda */
+  }
 }
 
 const activos = new Map(); // clave → pid del hijo, de los archivos en curso
 // El vigía (Linux) va desprendido y sin stdio: no lo corta el grupo ni el tool que corta al runner.
 const vigia = LINUX
-  ? spawn(process.execPath, [fileURLToPath(import.meta.url), "--vigilar", String(process.pid), `${MARCA}=${process.pid}:`], {
+  ? spawn(process.execPath, [fileURLToPath(import.meta.url), "--vigilar", String(process.pid), `${MARCA}=${process.pid}:`, casa], {
       detached: true,
       stdio: "ignore",
       env,
@@ -259,6 +269,10 @@ process.on("exit", () => {
   }
 });
 
+// Archivos que escriben cientos de MB temporales: su TMPDIR es una carpeta propia dentro de la casa, que se borra al terminar el
+// archivo (pase lo que pase con él) y con la casa si matan al runner. Sólo ellos: a los demás no se les cambia el temporal.
+const CON_TEMPORAL_PROPIO = new Set(["memoria-motor.test.ts"]);
+
 let seq = 0;
 /** Corre un archivo; devuelve { archivo, codigo, colgado, sobraron, salida }; `colgado`: por qué se cortó, o "". `sobraron`: procesos suyos que seguían vivos al salir (se mataron). */
 function correr(archivo) {
@@ -270,6 +284,11 @@ function correr(archivo) {
     if (rutaClaude && PRUEBAS_CLAUDE_REAL.has(path.basename(archivo))) {
       envArchivo.HILOS_CLAUDE = rutaClaude;
       envArchivo.HILOS_AISLAR_PERMITE = [envArchivo.HILOS_AISLAR_PERMITE, ...permisosClaude].filter(Boolean).join(path.delimiter);
+    }
+    let temporal;
+    if (CON_TEMPORAL_PROPIO.has(path.basename(archivo))) {
+      temporal = mkdtempSync(path.join(casa, "tmp-"));
+      Object.assign(envArchivo, { TMPDIR: temporal, TEMP: temporal, TMP: temporal });
     }
     const hijo = spawn(process.execPath, ["--import", precarga, "--test", "--test-force-exit", ...extra, archivo], {
       cwd: raiz,
@@ -306,6 +325,13 @@ function correr(archivo) {
       activos.delete(clave);
       hijo.stdout.destroy();
       hijo.stderr.destroy();
+      if (temporal) {
+        try {
+          rmSync(temporal, { recursive: true, force: true, maxRetries: 3 });
+        } catch {
+          /* se va con la casa al salir */
+        }
+      }
       resolve({ archivo, codigo, colgado, sobraron, salida: Buffer.concat(trozos).toString("utf8") });
     };
     const cortar = (motivo) => {

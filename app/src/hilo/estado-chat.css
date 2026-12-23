@@ -462,6 +462,7 @@ button.ech-f:disabled {
   }
 }
 @media (pointer: coarse) {
+  .ech-tira,
   .ech-noche .ech-f {
     min-height: 2.75rem;
   }

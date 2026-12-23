@@ -36,14 +36,14 @@ function Lista() {
   useFoco(caja, { alCerrar: cerrarAtajos });
   return createPortal(
     <div className="at" onClick={(e) => e.target === e.currentTarget && cerrarAtajos()}>
-      <div ref={caja} className="at-caja" role="dialog" aria-modal="true" aria-labelledby="at-titulo" tabIndex={-1}>
+      <div ref={caja} className="at-caja at-lista" role="dialog" aria-modal="true" aria-labelledby="at-titulo" tabIndex={-1}>
         <header className="at-h">
           <h2 id="at-titulo">{t("atajos.titulo")}</h2>
           <button type="button" className="lado" aria-label={t("atajos.cerrar")} data-tip={t("atajos.cerrar")} onClick={cerrarAtajos}>
             <X size={15} strokeWidth={1.8} />
           </button>
         </header>
-        <div className="at-cuerpo">
+        <div className="at-cuerpo" tabIndex={0} role="group" aria-labelledby="at-titulo">
           {listaAtajos().map((g) => (
             <section key={g.grupo}>
               <h3>{t(`atajos.grupo.${g.grupo}`)}</h3>
