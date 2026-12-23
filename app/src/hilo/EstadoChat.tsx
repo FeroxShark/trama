@@ -1,5 +1,5 @@
 // Cómo va un chat, de un vistazo y sin preguntarlo. Mientras el líder espera workers, una tira arriba de la caja: «Esperando 3 workers», con
-// el nombre corto y el estado de cada uno. Tocándola (o con «Cómo va» de la cabecera, o al volver después de 30 minutos) se abre la tarjeta:
+// el nombre corto y el estado de cada uno. Tocándola (o con «Cómo va» de la cabecera, o, en la computadora, al volver después de 30 minutos) se abre la tarjeta:
 // Hecho, Corre ahora y Te toca a vos. Los datos los arma estado-chat-logica.ts con lo que ya hay; ningún modelo escribe nada acá.
 // Lo único que se mueve es el anillo de la tira (latido.ts: se corta con «reducir movimiento» y baja sin foco); los «hace 12 m», el reloj compartido.
 import { memo, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
@@ -20,7 +20,7 @@ import { IcDecidir, IcProbar } from "../ui/iconos";
 import { FormDormir, TiraAusente } from "./Dormir";
 import { fuente } from "../datos/fuente";
 import { abrirDormir, abrirEstado, alternarEstado, cerrarEstado, useEstadoAbierto, useVuelta } from "./estado-chat-abierto";
-import { armarEstado, AUSENCIA_MS, fallaronDesde, hayAlgo, resumirNoche, recortar, tandaDeWorkers, type EstadoFila, type FilaHecha, type FilaWorker, type LineaNoche, type Tuyo } from "./estado-chat-logica";
+import { abreSolaAlVolver, armarEstado, AUSENCIA_MS, fallaronDesde, hayAlgo, resumirNoche, recortar, tandaDeWorkers, type EstadoFila, type FilaHecha, type FilaWorker, type LineaNoche, type Tuyo } from "./estado-chat-logica";
 import type { RefDejado } from "./tablero-dejado.ts";
 import type { PedidoMin } from "../paneles/mision-logica";
 import { EstadoCelular } from "./EstadoCelular";
@@ -97,11 +97,13 @@ export const EstadoChat = memo(function EstadoChat(p: Props) {
   const leido = (lista || falla) && (tablero.datos !== null || tablero.error !== null);
   useEffect(() => {
     if (vuelta === null || volvioDeDormir) return;
+    // En el celular la hoja taparía el chat al entrar: queda la tira, y se abre tocándola.
+    if (!abreSolaAlVolver(angosto)) return setVuelta(null);
     // Se espera a tener las dos lecturas: abrirla a medias la haría crecer delante de quien la lee.
     if (!leido) return;
     if (contar && !abierta) abrirEstado(l.id, { sola: true, ausente: vuelta });
     setVuelta(null);
-  }, [vuelta, volvioDeDormir, leido, contar, abierta, l.id]);
+  }, [vuelta, volvioDeDormir, angosto, leido, contar, abierta, l.id]);
 
   // En el celular la tira es la misma y la tarjeta sube en la hoja (EstadoCelular.tsx).
   if (angosto) {
@@ -128,10 +130,11 @@ export const EstadoChat = memo(function EstadoChat(p: Props) {
 // --- La tira --------------------------------------------------------------------------------------------------------------------
 
 function Tira({ l, corridas, ocupado, abierta = false }: Props & { /** En el celular la tira sigue debajo de la hoja. */ abierta?: boolean }) {
+  const angosto = useAngosto();
   const tanda = useMemo(() => tandaDeWorkers(corridas, Math.floor(Date.now() / 1000)), [corridas]);
   if (!tanda.esperando) return null;
-  // Respondiendo, el chat ya muestra qué hace: de los workers queda sólo el renglón de arriba.
-  const { visibles, resto } = ocupado ? { visibles: [], resto: 0 } : recortar(tanda.filas, EN_TIRA, false);
+  // Respondiendo, el chat ya muestra qué hace, y en el celular no sobra lugar: de los workers queda sólo el renglón de arriba.
+  const { visibles, resto } = ocupado || angosto ? { visibles: [], resto: 0 } : recortar(tanda.filas, EN_TIRA, false);
   const fallaron = tanda.fallaron ? t(tanda.fallaron === 1 ? "estadoChat.fallo1" : "estadoChat.falloN", { n: tanda.fallaron }) : "";
   const terminaron = tanda.terminaron ? t(tanda.terminaron === 1 ? "estadoChat.termino1" : "estadoChat.terminoN", { n: tanda.terminaron }) : "";
   return (

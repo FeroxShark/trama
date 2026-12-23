@@ -7,6 +7,8 @@
 - **«Reiniciá la ventana» sale sólo si hace falta:** ya no aparece cuando la ventana se reinició sola, ni se ofrece otro reinicio mientras se instala. «Actualizando…» se va apenas termina, y los pasos muestran lo que está pasando.
 - **Ajustes se abre al instante:** muestra lo último que se sabía y lo pone al día mientras lo mirás. La primera vez dice que está mirando.
 - **Buscar en la lista de chats no se traba:** cada letra aparece al toque y los resultados llegan apenas dejás de escribir.
+- **En el celular, «Cómo va» ya no se abre sola** al entrar a un chat. Queda en un renglón arriba de la caja y se abre si la tocás.
+- **Trama ya no te propone empezar un chat nuevo** cuando uno es largo. Si querés el aviso, se prende en Ajustes > Modelos.
 
 ## 0.3.89
 

@@ -199,7 +199,7 @@ function ChatsLargosFilas({ b, cambiar }: { b: Borrador; cambiar: (b: Borrador) 
       <p className="pn-alt">{t("ajustes.mdlQuietoQue")}</p>
       <div className="mdl-compactar-tit mdl-compactar-igual">
         <span>{t("ajustes.mdlLimpio")}</span>
-        <Interruptor activo={b.chatLimpio ?? true} alCambiar={(v) => cambiar({ ...b, chatLimpio: v })} aria-label={t("ajustes.mdlLimpio")} />
+        <Interruptor activo={b.chatLimpio ?? false} alCambiar={(v) => cambiar({ ...b, chatLimpio: v })} aria-label={t("ajustes.mdlLimpio")} />
       </div>
       <p className="pn-alt">{t("ajustes.mdlLimpioQue")}</p>
     </>

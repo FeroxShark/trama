@@ -355,14 +355,26 @@ test("tope_vivos: Ajustes muestra un número (3 de fábrica, 0 apagado) y sobre 
   assert.equal(topeVivosDe(borradorDe(estado({ tope_vivos: { claude: 2 } }))), 3);
 });
 
-test("compactar quieto y ofrecer el chat limpio: prendidos por defecto; apagarlos se guarda", () => {
+test("compactar quieto, prendido por defecto; ofrecer el chat limpio, apagado; cambiarlos se guarda", () => {
   const b = borradorDe(estado());
-  assert.deepEqual([b.compactarQuieto, b.chatLimpio], [true, true]);
-  const apagados = { ...b, compactarQuieto: false, chatLimpio: false };
-  assert.equal(sucio(estado(), apagados), true);
-  const c = configDe(apagados)!;
-  assert.deepEqual([c.compactar_quieto, c.chat_limpio], [false, false]);
+  assert.deepEqual([b.compactarQuieto, b.chatLimpio], [true, false]);
+  const cambiados = { ...b, compactarQuieto: false, chatLimpio: true };
+  assert.equal(sucio(estado(), cambiados), true);
+  const c = configDe(cambiados)!;
+  assert.deepEqual([c.compactar_quieto, c.chat_limpio], [false, true]);
   const e = estado(c);
   assert.equal(sucio(e, borradorDe(e)), false);
-  assert.deepEqual([borradorDe(e).compactarQuieto, borradorDe(e).chatLimpio], [false, false]);
+  assert.deepEqual([borradorDe(e).compactarQuieto, borradorDe(e).chatLimpio], [false, true]);
+});
+
+test("los dos interruptores de chats largos: sólo se escribe lo que cambia lo de fábrica, y lo elegido se conserva", async () => {
+  const { unir, validarConfig, leerConfig: leer } = await import("../electron/modelos-tipos.ts");
+  const escrito = (archivo: Record<string, unknown>, cambio: object) => unir(archivo, validarConfig(JSON.parse(JSON.stringify(configDe({ ...borradorDe(estado(leer(archivo))), ...cambio })))));
+  const nada = escrito({ version: 1 }, {});
+  assert.deepEqual([nada.compactar_quieto, nada.chat_limpio], [undefined, undefined]);
+  const cambiados = escrito({ version: 1 }, { compactarQuieto: false, chatLimpio: true });
+  assert.deepEqual([cambiados.compactar_quieto, cambiados.chat_limpio], [false, true]);
+  assert.equal(escrito(cambiados, {}).chat_limpio, true, "prenderlo sobrevive a guardar otra cosa");
+  const deVuelta = escrito(cambiados, { compactarQuieto: true, chatLimpio: false });
+  assert.deepEqual([deVuelta.compactar_quieto, deVuelta.chat_limpio], [undefined, undefined]);
 });

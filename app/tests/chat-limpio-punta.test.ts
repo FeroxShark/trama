@@ -138,14 +138,14 @@ test("chat largo: se ofrece, se acepta, y el nuevo recibe todo sin que el viejo 
   await libre(viejo);
 });
 
-test("«Ahora no» queda guardado y con los interruptores apagados no se ofrece", { timeout: 60_000 }, async () => {
+test("«Ahora no» queda guardado y el chat limpio se ofrece sólo si se prende", { timeout: 60_000 }, async () => {
   const sid = await chatLargo();
   assert.equal(await pedir("lider:limpio", sid, 9), undefined);
   assert.equal((await lider.lideresApp()).find((l) => l.sid === sid)!.limpioNo, 9);
   assert.equal((await lider.lideresApp()).find((l) => l.sid === sid)!.sigueEn, undefined);
+  assert.equal((await pedir("contexto:umbral")).limpio, false, "de fábrica no se ofrece");
+  writeFileSync(MODELOS, JSON.stringify({ version: 1, chat_limpio: true, compactar_quieto: false }));
   assert.equal((await pedir("contexto:umbral")).limpio, true);
-  writeFileSync(MODELOS, JSON.stringify({ version: 1, chat_limpio: false, compactar_quieto: false }));
-  assert.equal((await pedir("contexto:umbral")).limpio, false);
   const { compactarQuietoGuardado } = await import("../electron/modelos-config.ts");
   assert.equal(compactarQuietoGuardado(), false);
 });

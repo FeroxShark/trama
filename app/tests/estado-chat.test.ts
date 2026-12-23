@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Hilo } from "../src/datos/contrato.ts";
 import type { Item, Tablero } from "../src/datos/tablero.ts";
-import { armarEstado, AUSENCIA_MS, esVuelta, estadoFila, fallaronDesde, hayAlgo, loHecho, loTuyo, motivoCola, recortar, resumirNoche, tandaDeWorkers, textoLlano } from "../src/hilo/estado-chat-logica.ts";
+import { abreSolaAlVolver, armarEstado, AUSENCIA_MS, esVuelta, estadoFila, fallaronDesde, hayAlgo, loHecho, loTuyo, motivoCola, recortar, resumirNoche, tandaDeWorkers, textoLlano } from "../src/hilo/estado-chat-logica.ts";
 import type { SesionLider } from "../electron/sesion-lider-texto.ts";
 import { cambiarIdioma } from "../src/i18n/index.ts";
 
@@ -113,6 +113,11 @@ test("volver: sólo después de media hora, y nunca la primera vez", () => {
   assert.equal(esVuelta(undefined, 1e12), false);
   assert.equal(esVuelta(1e12 - AUSENCIA_MS + 1, 1e12), false);
   assert.equal(esVuelta(1e12 - AUSENCIA_MS, 1e12), true);
+});
+
+test("volver: en el celular «Cómo va» no se abre sola encima del chat", () => {
+  assert.equal(abreSolaAlVolver(true), false);
+  assert.equal(abreSolaAlVolver(false), true);
 });
 
 test("recortar no esconde un solo renglón", () => {

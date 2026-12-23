@@ -390,10 +390,10 @@ export function memoriaCompartidaGuardada(motor: MotorMemoria): boolean {
   }
 }
 
-/** Compactar un chat quieto antes de que venza su caché (compacta-quieto.ts) y ofrecer seguir en uno limpio (chat-limpio.ts): prendidos salvo `false`. */
-const prendidoSalvoNo = (k: "compactar_quieto" | "chat_limpio"): boolean => configGuardada()?.[k] !== false;
-export const compactarQuietoGuardado = (): boolean => prendidoSalvoNo("compactar_quieto");
-export const chatLimpioGuardado = (): boolean => prendidoSalvoNo("chat_limpio");
+/** Compactar un chat quieto antes de que venza su caché (compacta-quieto.ts): prendido salvo `false`. */
+export const compactarQuietoGuardado = (): boolean => configGuardada()?.compactar_quieto !== false;
+/** Ofrecer seguir en un chat limpio (chat-limpio.ts): apagado salvo `true`. El cartel interrumpía a quien estaba trabajando (pedido del 2026-12-23). */
+export const chatLimpioGuardado = (): boolean => configGuardada()?.chat_limpio === true;
 
 /** Umbral fuerte de «nota-compactar» en `modelos.json` (entero 50..95, default 85). */
 export function notaCompactarPctGuardado(): number {

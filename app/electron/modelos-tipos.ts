@@ -212,7 +212,7 @@ export type ConfigModelos = {
   nota_compactar?: boolean;
   /** Compactar una vez un chat quieto justo antes de que venza su caché. Sin la clave vale `true`. */
   compactar_quieto?: boolean;
-  /** Ofrecer «Seguir en un chat limpio» en un chat que ya compactó muchas veces. Sin la clave vale `true`. */
+  /** Ofrecer «Seguir en un chat limpio» en un chat que ya compactó muchas veces. Sin la clave vale `false`. */
   chat_limpio?: boolean;
   /** Porcentaje del tope (50..95, entero, default 85) desde el cual se pide sí o sí la nota antes de compactar. */
   nota_compactar_pct?: number;
@@ -779,9 +779,10 @@ export function unir(antes: Record<string, unknown> | null, c: ConfigModelos): R
   // `nota_compactar` es booleana (default true): `false` se escribe; `true` vuelve al default y sale; `undefined` deja lo que hubiera.
   if (c.nota_compactar === false) base.nota_compactar = false;
   else if (c.nota_compactar === true) delete base.nota_compactar;
-  for (const k of ["compactar_quieto", "chat_limpio"] as const) {
-    if (c[k] === false) base[k] = false;
-    else if (c[k] === true) delete base[k];
+  // Lo que coincide con el default sale: `compactar_quieto` viene prendido y `chat_limpio`, apagado.
+  for (const [k, defecto] of [["compactar_quieto", true], ["chat_limpio", false]] as const) {
+    if (c[k] === defecto) delete base[k];
+    else if (c[k] !== undefined) base[k] = c[k];
   }
   if (c.nota_compactar_pct === NOTA_PCT_DEFECTO) delete base.nota_compactar_pct;
   else if (c.nota_compactar_pct !== undefined) base.nota_compactar_pct = c.nota_compactar_pct;
