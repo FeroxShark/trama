@@ -14,6 +14,7 @@ import { lanzarAsync } from "./async.ts";
 import { idCorrida } from "./corridas.ts";
 import type { Env, Pa } from "./entorno.ts";
 import { cupoLibreDe, leerCampo, type Llamada } from "./politica.ts";
+import { motivoVedado } from "./comando-vedado.ts";
 import { correrVerificador, LINEAS_VERIFICADOR, ultimasLineas } from "./verificar.ts";
 import type { Proyecto } from "./cli.ts";
 import type { Reparto } from "./programas.ts";
@@ -128,6 +129,12 @@ export async function correrObjetivo(l: Llamada, pa: Pa, p: Proyecto, d: DepsObj
   if (!d.relanzar) {
     io.err("pa: el modo Objetivo necesita relanzar pa y este entorno no puede.\n");
     return 70;
+  }
+  // Un verificador que pa no corre nunca no puede pasar: se dice antes de gastar un worker.
+  const veto = motivoVedado(l.verificar, pa.plat);
+  if (veto) {
+    io.err(`pa: con ese --verificar no lanzo nada: ${veto}.\n`);
+    return 2;
   }
   if (l.async && !hijoAsync) {
     await lanzarAsync(pa, {
