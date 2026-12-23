@@ -160,6 +160,10 @@ test("un Electron nuevo queda entero antes de reiniciar el motor, y no se escrib
   const reinicio = r.hizo.findIndex((l) => l.startsWith("reinicia el motor"));
   assert.match(r.hizo[reinicio] ?? "", /electron 45\.0\.0/, "al reiniciar el motor ya está el nuevo");
   assert.ok(r.hizo.indexOf("electron 45.0.0") < reinicio);
+  // Los pasos que ve la persona: lo que se baja va antes de «compilando», y «motor» empieza cuando el motor se reinicia de verdad.
+  assert.match(r.hizo[reinicio], /pasos compilando motor$/);
+  assert.deepEqual([...r.dicho.matchAll(/^paso +(\w+)$/gm)].map((m) => m[1]), ["compilando", "motor", "ventana"]);
+  assert.ok(r.dicho.indexOf("bajando Electron") < r.dicho.indexOf("paso   compilando"), r.dicho);
   assert.match(readFileSync(enUso, "utf8"), /44\.0\.0/, "el viejo quedó como estaba");
   assert.notEqual(statSync(enUso).ino, statSync(c.electron).ino);
 

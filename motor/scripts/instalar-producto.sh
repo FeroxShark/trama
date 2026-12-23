@@ -489,6 +489,10 @@ borrar_huerfanos_app() {
   find "$dst" \( "${podar[@]}" \) -prune -o -mindepth 1 -type d -empty -exec rmdir {} + 2>/dev/null || true
 }
 
+# Las marcas para la app (actualizacion-trama.ts, pasoDesdeLog): «motor» empieza cuando se lo reinicia, que es adentro de construir_app.
+PASO_MOTOR=0
+paso_motor() { (( PASO_MOTOR )) || echo "paso   motor"; PASO_MOTOR=1; }
+
 construir_app() {
   local src="$1" dst="$HOME/.local/share/trama/app" nueva actual lock_nueva lock_actual nm
   [[ -f "$dst/dist-electron/motor.js" ]] && APP="$dst"
@@ -516,7 +520,6 @@ construir_app() {
     [[ -f "$src/../CHANGELOG.md" ]] && cp -f "$src/../CHANGELOG.md" "$dst/CHANGELOG.md" 2>/dev/null || true
     [[ -f "$src/../CHANGELOG.en.md" ]] && cp -f "$src/../CHANGELOG.en.md" "$dst/CHANGELOG.en.md" 2>/dev/null || true
   fi
-  hecho "app: instalando dependencias y compilando en $dst (unos minutos)"
   : >"$dst/.build.log"
   nm="$dst/node_modules"
   rm -rf "$dst/.deps-nuevo"
@@ -525,6 +528,7 @@ construir_app() {
   if [[ ! -d "$nm" || "${lock_nueva:-sin-lock}" != "$lock_actual" ]] \
      || { [[ -d "$nm/.bin" ]] && [[ ! -x "$nm/.bin/tsc" || ! -x "$nm/.bin/vite" ]]; }; then
     nm="$dst/.deps-nuevo/node_modules"
+    hecho "app: bajando los paquetes (cambiaron o faltaban)"
     mkdir -p "$dst/.deps-nuevo" && cp "$dst/package.json" "$dst/package-lock.json" "$dst/.deps-nuevo/" \
       || { aviso "app: no pude preparar .deps-nuevo"; return 1; }
     # sin los scripts de instalación: el binario de Electron lo pone preparar_electron, y sólo si va la app de escritorio.
@@ -540,6 +544,9 @@ construir_app() {
     aviso "app: no pude bajar Electron (ver $dst/.build.log)"
     return 1
   fi
+  # Hasta acá, «bajando». La segunda línea es la marca que leen las versiones hasta la 0.3.89, que son las que corren este instalador.
+  echo "paso   compilando"
+  hecho "app: instalando dependencias y compilando en $dst (unos minutos)"
   rm -f "$dst/.build-nuevo/node_modules" 2>/dev/null || true
   [[ -e "$dst/.build-nuevo" ]] && rm -r "$dst/.build-nuevo"
   mkdir -p "$dst/.build-nuevo"
@@ -583,6 +590,7 @@ construir_app() {
     return 1
   fi
   if systemctl --user is-active --quiet trama-motor.service 2>/dev/null; then
+    paso_motor
     systemctl --user try-restart trama-motor.service >/dev/null 2>&1 || aviso "systemctl --user try-restart trama-motor falló"
   fi
   # Lo de antes se borra recién ahora: el motor y la ventana viejos corrían desde ahí, y borrarlo no demora el reinicio.
@@ -617,7 +625,7 @@ motor_arriba() {
   fi
   MOTOR_VIA="127.0.0.1:$puerto"
 }
-echo "paso   motor"   # marca para la app (actualizacion-trama.ts, pasoDesdeLog): empieza el paso «motor»
+paso_motor
 if [[ -z "$APP" || ! -f "$APP/dist-electron/motor.js" ]]; then
   aviso "no encontré la app (dist-electron/motor.js) en '${APP:-?}': pasala con --app DIR; sin ella no se instala la unit del motor"
 else

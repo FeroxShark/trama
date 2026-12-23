@@ -161,8 +161,8 @@ export type Actualizado = { ok: true; version: string } | { ok: false; error: st
 export type Ocupacion = { lideres: number; workers: number; otras: number; leyendo: boolean };
 export const total = (o: Ocupacion) => o.lideres + o.workers + o.otras + (o.leyendo ? 1 : 0);
 /**
- * En qué paso real va la instalación (`instalando`): bajando (git + lo que baja el instalador), compilando (npm ci + build de la app),
- * motor (la unit del motor) y ventana (Electron + lanzador). `desde`: ms desde epoch en que empezó ese paso. `ultima`: ms desde epoch de la última
+ * En qué paso real va la instalación (`instalando`): bajando (git, y los paquetes y Electron si cambiaron), compilando (el build de la app),
+ * motor (se reinicia con la versión nueva) y ventana (lanzador y unidad). `desde`: ms desde epoch en que empezó ese paso. `ultima`: ms desde epoch de la última
  * línea nueva que se vio en el log (con resolución de {@link RESOLUCION_ULTIMA_MS}); `registro`: la ruta de ese log (para «Ver registro»). Todos opcionales: un JSON viejo no los trae.
  */
 export type PasoAct = "bajando" | "compilando" | "motor" | "ventana";
@@ -172,14 +172,14 @@ export const PASOS_ACT: readonly PasoAct[] = ["bajando", "compilando", "motor", 
 export const pasoActValido = (x: unknown): x is PasoAct => typeof x === "string" && (PASOS_ACT as readonly string[]).includes(x);
 
 /**
- * El último paso que marca el log del instalador (`trama-actualizacion.log`): `hecho  app: instalando dependencias y compilando…` abre
- * «compilando», y `paso   motor` / `paso   ventana` (los `echo` de instalar-producto.sh) abren los otros dos. Sin marca: null (todavía
+ * El último paso que marca el log del instalador (`trama-actualizacion.log`): `paso   compilando` (o el `hecho  app: instalando
+ * dependencias y compilando…` de siempre), `paso   motor` y `paso   ventana` (los `echo` de instalar-producto.sh) abren cada uno. Sin marca: null (todavía
  * «bajando»; lo decide quien llama). El log no trae hora: `desde` es la de `previo` si el paso no cambió, y si no `ahora` (el momento en que se lo vio).
  */
 export function pasoDesdeLog(texto: string, previo?: { paso?: PasoAct; desde?: number }, ahora: number = Date.now()): { paso: PasoAct; desde: number } | null {
   let paso: PasoAct | null = null;
   for (const l of texto.split("\n")) {
-    if (/^hecho\s+app: instalando dependencias y compilando/.test(l)) paso = "compilando";
+    if (/^paso\s+compilando\s*$/.test(l.trim()) || /^hecho\s+app: instalando dependencias y compilando/.test(l)) paso = "compilando";
     else if (/^paso\s+motor\s*$/.test(l.trim())) paso = "motor";
     else if (/^paso\s+ventana\s*$/.test(l.trim())) paso = "ventana";
   }
@@ -568,11 +568,34 @@ export function crearActualizacionTrama(deps: Deps = {}) {
     if (e.fase === "hecho" || e.fase === "error") await poner({ fase: "nada" });
   }
 
-  /** Al arrancar el motor: una espera que dejó el anterior sigue; una instalación que dejó el anterior se cierra. */
+  let siguiendo: NodeJS.Timeout | null = null;
+  /**
+   * El motor que arrancó a mitad de la instalación que lo reinició la sigue: anota el paso que marca el log y la cierra apenas muere el
+   * instalador. Sin esto el paso quedaba en el último que vio el motor anterior, y «Actualizando…» hasta la próxima pregunta de la
+   * ventana (cada 30 s; 27 s de más el 2026-12-23).
+   */
+  function seguirInstalador() {
+    if (siguiendo) return;
+    const parar = () => {
+      if (siguiendo) clearInterval(siguiendo);
+      siguiendo = null;
+    };
+    const mirar = async () => {
+      const e = await cargarAct();
+      if (e.fase !== "instalando" || actualizando) return parar();
+      if (!(e.pid && vivo(e.pid))) return parar(), void (await estadoActual());
+      const n = pasoDesdeLog(await readFile(registro, "utf8").catch(() => ""), e);
+      if (n && n.paso !== e.paso && act === e) await poner({ ...e, ...n, ultima: n.desde });
+    };
+    siguiendo = setInterval(() => void mirar().catch(silencio("actualizacion-trama")), deps.pasoMs ?? 2000);
+    siguiendo.unref();
+  }
+
+  /** Al arrancar el motor: una espera que dejó el anterior sigue; una instalación que dejó el anterior se cierra, o se sigue hasta que termine. */
   async function retomar(): Promise<void> {
     const e = await cargarAct();
     if (e.fase === "esperando") armarEspera();
-    else await estadoActual();
+    else if ((await estadoActual()).fase === "instalando") seguirInstalador();
   }
 
   /** Actualizar: valida, mira que el checkout esté limpio y corre los tres pasos. Nunca rechaza. */

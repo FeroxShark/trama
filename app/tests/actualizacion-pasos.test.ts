@@ -107,3 +107,22 @@ test("actualizar: trama-actualizacion.json lleva `paso` y `desde` y avanza con e
   const b = m.crearActualizacionTrama({ archivo: path.join(dir, "v2.json"), archivoAct: viejo, registro, instalada: () => "0.1.0", vivo: () => true });
   assert.deepEqual(await b.estadoActual(), { fase: "instalando", version: "0.1.4" });
 });
+
+test("motor nuevo a mitad de la instalación: sigue los pasos del log y la cierra solo cuando el instalador termina, sin que nadie pregunte", async () => {
+  const dir = mkdtempSync(path.join(tmp, "sigue-"));
+  const archivoAct = path.join(dir, "trama-actualizacion.json");
+  const registro = path.join(dir, "trama-actualizacion.log");
+  writeFileSync(registro, LOG.bajando + "paso   compilando\n");
+  writeFileSync(archivoAct, JSON.stringify({ fase: "instalando", version: "0.1.4", pid: 7, paso: "compilando", desde: 1 }));
+  let vive = true;
+  const b = m.crearActualizacionTrama({ archivo: path.join(dir, "v.json"), archivoAct, registro, instalada: () => "0.1.4", vivo: () => vive, pasoMs: 5 });
+  const dichos: { fase: string; paso?: string }[] = [];
+  b.alCambiarActualizacion((e) => void dichos.push(e));
+  await b.retomar();
+  assert.equal(b.instalando(), true);
+  writeFileSync(registro, LOG.bajando + "paso   compilando\npaso   motor\npaso   ventana\n");
+  await esperarHasta(() => dichos.some((e) => e.fase === "instalando" && e.paso === "ventana"));
+  vive = false;
+  await esperarHasta(() => dichos.at(-1)?.fase === "hecho");
+  assert.equal(b.instalando(), false);
+});
