@@ -6,12 +6,13 @@
 // `timeStamp` del evento hasta que el cuadro que muestra el resultado ya se pintó.
 //   npm run build && node scripts/medir-sensacion.mjs [--salida <tabla.json>] [--perfil <carpeta>] [--solo a,b] [--dejar]
 //   --perfil   además deja un .cpuprofile de la página y otro del motor por acción (con eso los tiempos salen inflados: no comparar con una corrida normal)
-//   --solo     sólo esas partes: abrir, chats, teclas, mandar, rueda, paneles, buscar, cpu (abrir va siempre: es quien levanta la ventana)
+//   --solo     sólo esas partes: chats, teclas, mandar, rueda, paneles, buscar, contexto, cpu (abrir va siempre: es quien levanta la ventana)
 //   --dejar    deja todo corriendo y dice los puertos, para mirar a mano (Ctrl+C lo baja)
 // Tiempos en ms, `mediana` y `peor` de REP repeticiones. Los cuadros de la rueda y el dibujo offscreen salen por CPU, igual que la app instalada (sin GPU).
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { ELECTRON, lanzarElectron } from "./electron-aislado.mjs";
@@ -103,7 +104,7 @@ const chats = Array.from({ length: N_CHATS }, (_, i) => {
 for (const c of chats) transcript(c.sid, c.cwd, { fin: c.fin, ...{ corto: { vueltas: 8, herr: 3, bytesHerr: 3000 }, largo: { vueltas: 150, herr: 12, bytesHerr: 9000 }, bulto: { vueltas: 10 + azar(20), herr: 4, bytesHerr: 6000 } }[c.tipo] });
 writeFileSync(
   path.join(estado, "lideres.json"),
-  JSON.stringify({ version: 1, lideres: chats.map((c) => ({ sid: c.sid, nombre: `chat ${c.tipo} ${c.i} ${texto(20).replaceAll("\n", " ")}`, modelo: "claude-opus-5-6", effort: "high", creado: ahora - 86400 * 2, ultimo: ahora - 60 - c.i * 60, cache_ttl_s: 3600, modo: "bypassPermissions", cwd: c.cwd })) }),
+  JSON.stringify({ version: 1, lideres: chats.map((c) => ({ sid: c.sid, nombre: `chat-${c.tipo}-${c.i}`, modelo: "claude-opus-5-6", effort: "high", creado: ahora - 86400 * 2, ultimo: ahora - 60 - c.i * 60, cache_ttl_s: 3600, modo: "bypassPermissions", cwd: c.cwd })) }),
 );
 
 const dos = (n) => String(n).padStart(2, "0");
@@ -234,6 +235,26 @@ const EN_PAGINA = `(() => {
       requestAnimationFrame(paso);
     };
     requestAnimationFrame(paso);
+  });
+  // Un panel está terminado cuando pasó medio segundo sin que cambie nada adentro: la hora es la del último cuadro que lo cambió.
+  window.__quieto = (sel, tope = 6000) => new Promise((ok, mal) => {
+    const desde = performance.now();
+    let ultimo = 0;
+    const toca = () => requestAnimationFrame(() => void pintado().then((t) => (ultimo = t)));
+    const mo = new MutationObserver((ms) => {
+      const p = window.__gesto ? window.__visible(sel) : null;
+      if (p && ms.some((m) => p.contains(m.target) || [...m.addedNodes].some((n) => n.contains(p)))) toca();
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+    const id = setInterval(() => {
+      const p = window.__gesto ? window.__visible(sel) : null;
+      if (p && !ultimo) toca();
+      const listo = p && p.textContent.length > 20 && ultimo && performance.now() - ultimo > 500;
+      if (!listo && performance.now() - desde < tope) return;
+      clearInterval(id);
+      mo.disconnect();
+      listo ? ok(ultimo) : mal(new Error("no llegó: " + sel));
+    }, 25);
   });
   window.__chat = (fin) => { const z = [...document.querySelectorAll(".conv-zona")].find((x) => x.offsetWidth > 0); return !!z && z.textContent.includes(fin) && z.scrollHeight - z.scrollTop - z.clientHeight < 6; };
 })()`;
@@ -418,22 +439,42 @@ async function cpu(accion) {
   });
 }
 const PANELES = [
-  ["Ajustes", `button[data-panel="ajustes"]`, `() => { const p = window.__visible(".pn-ajustes"); return !!p && p.textContent.length > 300 && !/Cargando|Leyendo/.test(p.textContent); }`],
-  ["Tablero", `button[data-panel="tablero"]`, `() => { const p = window.__visible(".pn-tablero"); return !!p && /Pendiente [0-9]/.test(p.textContent); }`],
-  ["menú de modelos", `.pbtn[aria-label^="Modelo"]`, `() => !!window.__visible(".menu .op")`],
+  ["Ajustes", `button[data-panel="ajustes"]`, ".pn-ajustes"],
+  ["Tablero", `button[data-panel="tablero"]`, ".pn-tablero"],
+  ["menú de modelos", `.pbtn[aria-label^="Modelo"]`, ".menu"],
 ];
+/** Como `medir`, para lo que se llena de a poco: hasta que `sel` se ve y deja de cambiar. */
+const medirPanel = (accion, sel, gesto) =>
+  conPerfil(accion, async () => {
+    await en((s) => { window.__gesto = 0; window.__fin = window.__quieto(s); window.__fin.catch(() => {}); }, sel);
+    await gesto();
+    anotar(accion, await en(`async () => (await window.__fin) - window.__gesto`));
+  });
 async function abrirPaneles(vez) {
-  for (const [n, sel, cond] of PANELES) {
-    await medir(`abrir ${n}, ${vez}`, cond, () => clic(sel));
+  for (const [n, boton, sel] of PANELES)
+    await parte("paneles", async () => {
+      await medirPanel(`abrir ${n}, ${vez}`, sel, () => clic(boton));
+      await tecla("Escape");
+      await dormir(300);
+    });
+  await parte("paneles", async () => {
+    await clic(`section[data-panel="mision"] .acople-panel-plegar`);
     await dormir(400);
-    await tecla("Escape");
-    await dormir(400);
-  }
-  await clic(`section[data-panel="mision"] .acople-panel-plegar`);
-  await dormir(500);
-  await medir(`abrir panel derecho, ${vez}`, `() => (window.__visible('section[data-panel="mision"]')?.offsetWidth ?? 0) > 200 && /Contexto/.test(window.__visible('section[data-panel="mision"]').textContent)`, () => clic(`[aria-label="Desplegar Misión"]`));
-  await dormir(400);
+    await medirPanel(`abrir panel derecho, ${vez}`, `section[data-panel="mision"]`, () => clic(`[aria-label="Desplegar Misión"]`));
+  });
 }
+/** Un pedido al motor por su socket, como otra ventana. */
+const rpc = (canal, args) =>
+  new Promise((ok, mal) => {
+    const q = http.request({ socketPath: sock, path: "/rpc", method: "POST", headers: { "content-type": "application/json", "x-trama-cliente": "c0ffee01", "x-trama-llave": readFileSync(path.join(run, "trama", "ventana.llave"), "utf8").trim() } }, (res) => {
+      let t = "";
+      res.setEncoding("utf8");
+      res.on("data", (d) => (t += d));
+      res.on("end", () => { const j = JSON.parse(t); j.ok ? ok(j.valor) : mal(new Error(j.error)); });
+    });
+    q.on("error", mal);
+    q.end(JSON.stringify({ canal, args }));
+  });
 
 const fallas = [];
 async function parte(nombre, fn) {
@@ -454,6 +495,10 @@ for (let k = 0; k < REP; k++) {
   anotar("abrir Trama: hasta que carga la página", r.proceso);
   anotar("abrir Trama: hasta ver la lista", r.lista);
   anotar("abrir Trama: hasta poder escribir", r.caja);
+  if (PERFIL && !k) {
+    await conPerfil("abrir Trama (recarga de la página)", async () => (await pagina.cdp("Page.reload"), await dormir(2000)));
+    await en(`() => { if (!window.__hasta) ${EN_PAGINA}; }`);
+  }
   await dormir(1000);
   await parte("chats", async () => {
     await abrirChat("chat corto, primera vez", cortos[k]);
@@ -461,7 +506,7 @@ for (let k = 0; k < REP; k++) {
     await abrirChat("chat largo, primera vez", largos[k]);
     await dormir(500);
   });
-  await parte("paneles", () => abrirPaneles("primera vez"));
+  await abrirPaneles("primera vez");
   if (k < REP - 1) await cerrarVentana();
 }
 if (DEJAR) {
@@ -478,8 +523,13 @@ await parte("chats", async () => {
     await dormir(350);
   }
 });
-await parte("paneles", async () => {
-  for (let k = 0; k < REP; k++) await abrirPaneles("otra vez");
+for (let k = 0; k < REP; k++) await abrirPaneles("otra vez");
+await parte("contexto", async () => {
+  for (const c of largos) {
+    const t = performance.now();
+    await conPerfil("contexto de un chat largo: pedido al motor", () => rpc("contexto:desglose", [{ lider: c.sid }]));
+    anotar("contexto de un chat largo: pedido al motor", performance.now() - t);
+  }
 });
 await parte("buscar", async () => {
   for (const p of ["chat", "larg", "tarea", "bult"]) await teclear("buscar en la lista: tecla", ".buscar input", p);
