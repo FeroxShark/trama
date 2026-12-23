@@ -220,7 +220,7 @@ function revisar(que, vistas, minimo) {
     await a.esc();
 
     // El chat: la caja y sus controles se alcanzan con Tab.
-    await a.en(() => document.querySelector(".caja textarea, .caja input")?.focus());
+    await a.en(() => document.querySelector(".caja textarea")?.focus());
     ok(await a.en(() => !!document.activeElement?.closest(".caja")), "la caja del chat se enfoca");
     await a.foto("caja-1280");
     await a.esc();

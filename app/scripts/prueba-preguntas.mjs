@@ -265,7 +265,13 @@ try {
   await a.cdp("Page.reload");
   await a.hasta(() => !!document.querySelector(".app"), "la app de nuevo");
   await espera(800);
-  if (!(await a.en(() => !!document.querySelector(".conv .yo")))) await a.tocar("[data-lider]", "tres preguntas");
+  if (!(await a.en(() => !!document.querySelector(".conv .yo")))) {
+    // El chat quieto vive plegado en su carpeta: la carpeta avisa que te espera y, abierta, lo muestra.
+    ok(await a.hasta(() => [...document.querySelectorAll(".gl-cab")].some((e) => e.querySelector('[data-senal="espera"]')), "la señal"), "la carpeta plegada avisa que te espera");
+    await a.en(() => [...document.querySelectorAll(".gl-cab")].find((e) => e.querySelector('[data-senal="espera"]'))?.click());
+    await a.hasta(() => [...document.querySelectorAll("[data-lider]")].some((e) => e.textContent.includes("tres preguntas")), "el chat");
+    await a.tocar("[data-lider]", "tres preguntas");
+  }
   ok(await a.hasta(() => document.querySelectorAll("[data-pregunta-resp]").length === 2 && document.querySelector(".hoja-pil-t b")?.textContent === "Te espera", "lo mismo al recargar"), "recargar conserva las dos cosas");
 
   ok(await a.hasta(hojaArriba, "la hoja al recargar"), "al abrir de nuevo, la hoja sube con la que queda");

@@ -211,7 +211,8 @@ try {
 
   // --- 1. El chat, con la app andando ---
   const CAJA = ".caja textarea";
-  ok(await hasta(() => document.querySelectorAll("[data-fila]").length >= 3, "filas"), "llegan las filas de pa-falso");
+  // En la lista por carpetas lo quieto llega plegado: se espera a que estén los proyectos, no cada fila.
+  ok(await hasta(() => document.querySelectorAll(".gl-cab[data-carpeta]").length >= 3, "proyectos"), "llegan los proyectos de pa-falso");
   ok(await en(() => matchMedia("(pointer: coarse)").matches && innerWidth === 412), "la página se cree un celular");
   await tocar(".buscar input");
   await escribir("Buscar hilos");
@@ -275,6 +276,8 @@ try {
     consulta = { fixtures: "1", idioma: "es", plataforma: "win32", captura };
     await cdp("Page.navigate", { url: `http://127.0.0.1:${servidor.address().port}/` });
     const esta = await hasta((sel) => [...document.querySelectorAll(sel)].some((e) => e.getClientRects().length), sel, sel);
+    // Esta captura abre una guía, y su globo toma el foco al aparecer: se escribe después, no en el medio.
+    if (captura === "guia-ajustes") await hasta(() => !!document.querySelector(".tour-globo")?.contains(document.activeElement), "la guía");
     await espera(600);
     const foco = esta && (await en((sel) => {
       const el = [...document.querySelectorAll(sel)].find((e) => e.getClientRects().length);

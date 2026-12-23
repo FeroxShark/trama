@@ -39,3 +39,8 @@ test("un grupo plegado cuenta lo que murió, lo que espera y lo que está para i
   const o = ocultoDe([fria("x", "b", { caido: "murio" }), fria("y", "b", {}, [it("d", "decision")], [it("r")])], { integrar: new Set(["r"]) });
   assert.deepEqual(o, { murieron: 1, fallaron: 0, esperan: 1, integrar: 1 });
 });
+
+test("un grupo plegado avisa la pregunta sin contestar aunque ya se haya visto", () => {
+  const esperan = (l: Parameters<typeof fria>[2]) => ocultoDe([fria("x", "b", l)], { integrar: new Set() }).esperan;
+  assert.deepEqual([esperan({ pide: true }), esperan({ pide: true, ocupado: true }), esperan({ pide: true, caido: "murio" }), esperan({})], [1, 0, 0, 0]);
+});

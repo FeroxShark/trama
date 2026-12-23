@@ -66,7 +66,8 @@ export function ocultoDe(frias: readonly EntradaPlana[], { resueltos, integrar }
   const out: Oculto = { murieron: 0, fallaron: 0, esperan: 0, integrar: 0 };
   for (const { rama: r } of frias) {
     if (r.lider?.caido === "murio") out.murieron++;
-    if (r.lider && liderEspera(r.lider)) out.esperan++;
+    // `pide` sigue prendido aunque la pregunta ya se haya visto: plegada, la carpeta no puede callar que falta contestarla.
+    if (r.lider && (liderEspera(r.lider) || (r.lider.pide && !r.lider.ocupado && !r.lider.caido))) out.esperan++;
     for (const it of [...r.vivas, ...r.viejas]) {
       const at = atencionItem(it, resueltos);
       if (at === "fallo") it.estado === "murio" ? out.murieron++ : out.fallaron++;
