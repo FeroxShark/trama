@@ -33,7 +33,7 @@ export function TarjetaRemitente({ remitente, texto, enCola, alAbrir }: { remite
           </button>
         ) : null}
       </div>
-      {largo && !abierta ? <p className="sis-rem-corte">{texto}</p> : <div className="el sis-rem-t"><Texto texto={texto} vivo={false} /></div>}
+      {largo && !abierta ? <p className="sis-rem-corte">{texto.replace(/\s+/g, " ")}</p> : <div className="el sis-rem-t"><Texto texto={texto} vivo={false} /></div>}
       {largo ? (
         <button type="button" className="sis-rem-mas" aria-expanded={abierta} onClick={() => setAbierta((v) => !v)}>
           {t(abierta ? "remitente.menos" : "remitente.mas")}

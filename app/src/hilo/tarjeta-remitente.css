@@ -20,13 +20,12 @@
   overflow-wrap: anywhere;
   font-size: var(--letra-4);
 }
-/* Plegado: cuatro renglones del texto crudo, con puntos suspensivos. */
+/* Plegado: tres renglones del texto crudo, con puntos suspensivos. */
 .sis-rem-corte {
   display: -webkit-box;
   overflow: hidden;
-  white-space: pre-line;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 3;
 }
 .sis-rem-mas {
   align-self: flex-start;

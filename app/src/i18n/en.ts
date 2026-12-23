@@ -1439,7 +1439,7 @@ export const en = {
   "sistema.tareaParada": "stopped",
   "sistema.mensaje": "Message from {n}",
   "remitente.de": "Message from {n}",
-  "remitente.otro": "another lead",
+  "remitente.otro": "another leader",
   "remitente.worker": "a pa worker in {p}",
   "remitente.workerSin": "a pa worker",
   "remitente.abrir": "Open",
