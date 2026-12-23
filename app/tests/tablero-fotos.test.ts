@@ -50,7 +50,9 @@ function tablero(cual: "ts" | "py", dir: string, args: string[]): R {
   const env: NodeJS.ProcessEnv = { ...process.env, TABLERO_DIR: dir, PA_STATE: path.join(TMP, "pa"), PROYECTOS_REGISTRY: path.join(TMP, "registry.json"), TABLERO_PANEL: "0", TRAMA_TABLERO: cual, TRAMA_DUENO: "Marta" };
   delete env.TABLERO_VISTA;
   const r = spawnSync(cual === "ts" ? process.execPath : PY, cual === "ts" ? [TS, ...args] : args, { env, encoding: "utf8", windowsHide: true });
-  return { rc: r.status, out: r.stdout.replaceAll(dir, "<dir>"), err: r.stderr.replaceAll(dir, "<dir>") };
+  // En el JSON de `--json` una ruta de Windows sale con las barras duplicadas: se tapa también esa forma.
+  const tapar = (s: string) => s.replaceAll(JSON.stringify(dir).slice(1, -1), "<dir>").replaceAll(dir, "<dir>");
+  return { rc: r.status, out: tapar(r.stdout), err: tapar(r.stderr) };
 }
 const CLIS = POSIX ? (["ts", "py"] as const) : (["ts"] as const);
 let n = 0;
