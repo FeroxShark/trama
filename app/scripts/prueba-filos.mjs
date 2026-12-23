@@ -294,6 +294,17 @@ const lista = () =>
     await a.hasta(() => !document.querySelector(".cmenu"));
   });
 
+// --- Un worker en cola: la frase corta y, al tocarla, el porqué --------------------------------------------------------------------------------
+const cola = () =>
+  con({ HILOS_CAPTURA: "lista-celular" }, 412, 915, async (a) => {
+    await a.queda("lista");
+    const corta = await a.hasta(() => document.querySelector(".dw-cola")?.textContent);
+    await espera(400);
+    await a.tocarSel(".dw-cola");
+    const porque = await a.hasta(() => document.querySelector(".dw-porque")?.textContent);
+    ok(corta === "Espera memoria" && /GB de memoria/.test(porque ?? "") && (await a.lugar()).donde === "lista", `cola: «${corta}» y al tocarla, el detalle, sin abrir nada`);
+  });
+
 // --- Lo que se desplaza de costado ------------------------------------------------------------------------------------------------------------
 const codigo = () =>
   con({ HILOS_CAPTURA: "lider-formato" }, 412, 915, async (a) => {
@@ -364,7 +375,7 @@ if (fotos) {
       await f("5-mision");
     });
   await Promise.all([una("oscuro", 412, 915), una("claro", 412, 915), una("oscuro", 360, 740), una("claro", 360, 740)]);
-} else await Promise.all([lugares(412, 915), lugares(360, 740, { HILOS_LETRA: "18" }), codigo(), sinMision(), lista()]);
+} else await Promise.all([lugares(412, 915), lugares(360, 740, { HILOS_LETRA: "18" }), codigo(), sinMision(), lista(), cola()]);
 console.log(lineas.join("\n"));
 console.log(fallas ? `\n${fallas} fallas` : "\ntodo bien");
 process.exit(fallas ? 1 : 0);

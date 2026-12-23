@@ -553,10 +553,11 @@
     margin-block: -0.2em;
     padding-block: 0.2em;
   }
+  /* Base cero para que ceda en vez de bajar de renglón, y tope en su texto para que la máquina quede pegada. */
   .app .hilo > .migas .cab-lider > .cab-proy {
     flex: 1 1 0;
     min-width: 0;
-    max-width: 8rem;
+    max-width: max-content;
   }
   .app .hilo > .migas .cab-lider > .estado {
     max-width: none;
