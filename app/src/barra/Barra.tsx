@@ -19,7 +19,10 @@ import {
   type PointerEvent as PunteroReact,
   type ReactNode,
   type Ref,
+  startTransition,
+  useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, LoaderCircle, Moon, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, Bug, type LucideIcon } from "lucide-react";
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ChatHistorial, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
@@ -185,6 +188,7 @@ import { LoBuscado, Resalte } from "./Resalte";
 import { pintorDura, pintorEdad } from "../tiempo";
 import { Reloj } from "./piezas";
 import { avisarVentana, irA, ponerLista, UMBRAL, useVentana } from "./ventana";
+import { crearBuscador, ESPERA_TANDA_MS, repartirTope, TANDA, type Buscador } from "./buscador";
 import { ubicarAbierto } from "./ver-abierto";
 import { useGrafoLider } from "../hilo/flujo/useGrafoLider";
 import { workersDelFlujo } from "../hilo/flujo/flujo-logica";
@@ -435,6 +439,9 @@ export function Barra() {
   const [abierta, setAbierta] = useState(() => (!esAngosto() ? chatsAbiertoEn(acopleInicial) : vueltaInicial()?.abierta ?? guardado(CLAVE_ABIERTA, (c) => c !== "0", true)));
   const [cerradosAbiertos, setCerradosAbiertos] = useState(false);
   const [busqueda, setBusqueda] = useState("");
+  // Lo escrito en el campo vive en `buscador`: teclear repinta sólo el campo, y `busqueda` (lo filtrado) llega después.
+  const [buscador] = useState(() => crearBuscador((q, ya) => (ya ? flushSync(() => setBusqueda(q)) : startTransition(() => setBusqueda(q)))));
+  useEffect(() => buscador.soltar, [buscador]);
   const [cursor, setCursor] = useState<string | null>(null);
   // Tras un reinicio pedido (o una recarga en el celular) arranca en lo que estaba abierto (src/volver.ts).
   const [activa, setActiva] = useState<string | null>(() => vueltaInicial()?.activa ?? null);
@@ -787,6 +794,8 @@ export function Barra() {
   // Lo ya resuelto (relanzado, integrado, descartado, visto, contestado) no pide atención: `atencion-vigente.ts`.
   const resueltos = useMemo(() => resueltosDe(todos.map((h) => ({ h, estado: estadoVisto(h, optimista.get(h.id)) })), leidos), [todos, optimista, leidos]);
   const buscando = busqueda.trim() !== "";
+  /** Cuántos chats de esta búsqueda ya se dibujaron (`repartirTope`). */
+  const [tanda, setTanda] = useState({ q: "", n: TANDA });
   // Los fallos se ven en la lista 5 min desde que la ventana tuvo el foco (`fallos-vista.ts`); después, sólo en el chip y en el chat.
   useEffect(() => {
     if (MODO.variante === "vencido") registrarFoco(true, 1);
@@ -1672,6 +1681,8 @@ export function Barra() {
       if (id !== undefined) setCursor(id);
     };
     const tecla = (e: KeyboardEvent) => {
+      // Una letra más no apura el filtro; todo lo demás (flechas, Enter, Esc, un atajo) mira la lista de lo que dice el campo.
+      if (e.key.length > 1 && e.key !== "Backspace" && e.key !== "Delete" && !["Shift", "Control", "Alt", "Meta", "AltGraph", "Dead"].includes(e.key)) buscador.alDia();
       const { visibles, cursor, activa, busqueda, panel, arbol } = ultimo.current;
       const ids = visibles.map((f) => f.h.id);
       const donde = e.target as HTMLElement;
@@ -1723,7 +1734,7 @@ export function Barra() {
       if (e.defaultPrevented || (!enCampo && donde.closest?.('input, textarea, [contenteditable], [role="listbox"], [role="menu"], [role="slider"], [role="separator"]'))) return;
       if (es("atras", e)) {
         if (enCampo) {
-          if (busqueda) setBusqueda("");
+          if (busqueda) buscador.fijar("");
           else campo.current?.blur();
         } else if (panel) setPanel(null);
         else if (cursor) setCursor(null);
@@ -1880,7 +1891,7 @@ export function Barra() {
     else if (c === "compactando" && MODO.variante === "lider") setActiva(LIDER + (terminal ?? ""));
     else if (c !== "vacio" && !celu && c !== "calientes" && !enApp && !guiaLider && !c.startsWith("lider") && c !== "settle-confirmar" && c !== "arrancando" && c !== "frenado" && c !== "worker-en-cola" && !c.startsWith("worker-vista") && c !== "subagente-vista" && c !== "leyendo" && c !== "maquinas-lider" && !c.startsWith("maquinas-selector")) setActiva(primero(c === "trabajando" || c === "compactando" ? "trabajando" : "decision"));
     if (c === "buscar") {
-      setBusqueda("yaml");
+      queueMicrotask(() => buscador.fijar("yaml"));
       campo.current?.focus();
     }
     if (c === "hover") setCursor(primero("listo"));
@@ -2820,6 +2831,21 @@ export function Barra() {
   };
   // Las carpetas que se dibujan debajo: sólo sin la isla plana.
   const fichasDibujadas = plano ? [] : [...fichaPorProyecto.values()].filter((f) => !filtroVigente || f.proyecto === filtroVigente);
+  // Buscando puede coincidir casi todo: van primero los chats que entran a la vista y el resto se suma por tandas, hasta que están todos.
+  // Con el cursor en una fila van todos ya: puede estar en cualquiera.
+  const ramasFicha = fichasDibujadas.map((f) => {
+    const g = grupoPorProyecto.get(f.proyecto);
+    return g ? g.ramas.length + g.espera.length + g.dormidos.length : 1;
+  });
+  const totalRamas = ramasFicha.reduce((n, x) => n + Math.max(1, x), 0);
+  const topeRamas = !buscando || cursor !== null || MODO.datosFijos ? Infinity : tanda.q === busqueda ? tanda.n : TANDA;
+  const topes = repartirTope(ramasFicha, topeRamas);
+  const faltaTanda = topeRamas < totalRamas;
+  useEffect(() => {
+    if (!faltaTanda) return;
+    const id = setTimeout(() => startTransition(() => setTanda({ q: busqueda, n: topeRamas + TANDA })), ESPERA_TANDA_MS);
+    return () => clearTimeout(id);
+  }, [faltaTanda, topeRamas, busqueda]);
   // El historial y el orden van en el renglón del primer título que haya; sin títulos (cargando, lista vacía), en un renglón propio.
   const dondeControles =
     calientes.length + sueltos.length > 0 ? "calientes" : !hilos ? "fila" : plano && entradasPlana.length > 0 ? "plana" : fichasDibujadas.length > 0 ? "carpeta" : "fila";
@@ -2862,14 +2888,7 @@ export function Barra() {
     <div className="fila-top">
       <label className="buscar">
         <Search size={14} strokeWidth={2} />
-        <input
-          ref={campo}
-          value={busqueda}
-          onChange={(e) => setBusqueda(e.target.value)}
-          placeholder={tr("barra.buscarHilos")}
-          aria-label={tr("barra.buscarAria")}
-          spellCheck={false}
-        />
+        <CampoBuscar ref={campo} buscador={buscador} />
         <kbd>{buscando ? tr("barra.nDeTotal", { n: hilosArbol(arbolVisto), total: hilosArbol(arbolSinBuscar) }) : "Ctrl F"}</kbd>
       </label>
       <BotonMemoria abierto={memoria} alClic={() => setMemoria(true)} />
@@ -2979,9 +2998,11 @@ export function Barra() {
         {fichasDibujadas.map((ficha, i) => {
           const p = ficha.proyecto;
           const g = grupoPorProyecto.get(p);
+          if (topes[i] === 0) return null;
           return (
             <Carpeta
               key={p}
+              tope={topes[i]}
               controles={dondeControles === "carpeta" && i === 0 ? controles : null}
               g={g ?? { proyecto: p, ramas: [], espera: [], dormidos: [], cuenta: 0 }}
               ficha={ficha}
@@ -3355,6 +3376,8 @@ export function Barra() {
 }
 
 type PropsCarpeta = {
+  /** Buscando: cuántos de sus chats se dibujan por ahora (`repartirTope`). */
+  tope?: number;
   /** El historial y el orden, al final de la cabecera (sólo si es el primer título de la lista). */
   controles?: ReactNode;
   /** Lo pone AnimatePresence (popLayout). */
@@ -3432,6 +3455,7 @@ export function Carpeta({
   buscando,
   filtrando,
   controles,
+  tope = Infinity,
 }: PropsCarpeta) {
   const abierto = desplegada(g.proyecto);
   const titulo = useTitulos()[g.proyecto];
@@ -3539,7 +3563,7 @@ export function Carpeta({
               {!visibles.length && !claude.length && !archivados.length ? (
                 <div key="vacio" className="lista-aviso">{tr("barra.nadaActivo")}</div>
               ) : null}
-              {visibles.map(({ r, tipo }) => (
+              {(visibles.length > tope ? visibles.slice(0, tope) : visibles).map(({ r, tipo }) => (
                 <Arbol
                   key={r.clave}
                   r={r}
@@ -3629,6 +3653,21 @@ type PropsArbol = {
   /** En la isla plana «Anteriores»: la línea con el logo y el nombre del proyecto, bajo el título del chat. */
   proyecto?: ReactNode;
 };
+
+/** El campo de buscar: lo escrito se pinta acá, sin volver a dibujar la barra. */
+function CampoBuscar({ ref, buscador }: { ref: Ref<HTMLInputElement>; buscador: Buscador }) {
+  const texto = useSyncExternalStore(buscador.suscribir, buscador.leer, buscador.leer);
+  return (
+    <input
+      ref={ref}
+      value={texto}
+      onChange={(e) => buscador.escribir(e.target.value)}
+      placeholder={tr("barra.buscarHilos")}
+      aria-label={tr("barra.buscarAria")}
+      spellCheck={false}
+    />
+  );
+}
 
 /**
  * Una rama de la carpeta: el líder con su corona (o "sin líder") y sus workers colgando del hilo del proyecto. Lo que

@@ -6,6 +6,7 @@
 - **Updating on Linux takes much less time:** if the new version doesn't change any package, it doesn't reinstall them or touch Electron. When Electron does change, it's ready before the restart, and the window opens on the first try.
 - **“Restart the window” shows only when it's needed:** it no longer appears when the window already restarted by itself, and no second restart is offered while installing. “Updating…” goes away as soon as it finishes, and the steps show what's really happening.
 - **Settings opens instantly:** it shows what was last known and updates it while you look. The first time, it says it is looking.
+- **Searching the chat list no longer stutters:** each letter shows right away and the results arrive as soon as you stop typing.
 
 ## 0.3.89
 
