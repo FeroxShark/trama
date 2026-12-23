@@ -5,9 +5,16 @@ Salieron de `AGENTS.md` (sección «Cómo se trabaja» y «Mapa rápido»): van 
 ## Build nuevo con motor
 
 - **Build nuevo con motor:** la ventana cliente compara la huella del build (`selloDe`) al arrancar; un `resinc` sin `saliendo` con build cambiado relanza la ventana (`vueltaDelMotor`, `electron/relanzar.ts`), y si no se puede saber, sólo recarga la página. Un canal nuevo del main que la ventana vieja no tiene hace rechazar el pedido: `resultadoCarpeta` lo distingue de «no es una carpeta» y dice que hay que reiniciar Trama.
-- **Actualizar en Linux (2026-12-23):** la ventana se relanza sola apenas el motor nuevo contesta, así que `instalar-producto.sh` deja todo puesto **antes** de
-  reiniciarlo: paquetes y Electron se arman aparte (`.deps-nuevo`, `preparar_electron`) y entran moviendo, nunca escribiendo encima del binario en uso (daba «Text file
-  busy»). Las huellas no llevan la versión de Trama (`huella_deps`, y la versión de Electron): con el lock entero, cada versión reinstalaba todo. Lo cubre `tests/instalar-actualizacion.test.ts`.
+- **Actualizar en Linux (2026-12-23):** son dos mitades. **Preparar** (`electron/preparar-trama.ts`, `instalar-producto.sh --preparar`) corre de fondo apenas se ve una versión
+  nueva y la deja entera (fuentes, paquetes, Electron y build) en `~/.local/share/trama/preparada/vX.Y.Z`; de lo instalado sólo lee. **Aplicar** (`--preparada`) la cambia de una por
+  `app/` (`intercambiar`, RENAME_EXCHANGE) y reinicia el motor. Sin nada preparado que sirva, el instalador arma lo mismo en `preparada/directa` y sigue igual: nunca se compila ni se
+  copian fuentes adentro de `app/` (con una compilación fallida `package.json` decía la versión nueva y no dejaba reintentar). La ventana se relanza sola apenas el motor nuevo contesta, así que todo entra **antes** de reiniciarlo, nunca escribiendo encima
+  del binario en uso (daba «Text file busy»). Las huellas no llevan la versión de Trama (`huella_deps`, y la versión de Electron): con el lock entero, cada versión reinstalaba todo.
+  - `node_modules` sin cambios va por enlace duro: ahí **nada se escribe en el lugar**, se borra y se crea (si no, se cambia también el de la instalada).
+  - Sólo se borran carpetas con la marca `.trama-preparada`. `.reinicio-pendiente` viaja adentro de la versión nueva: si se corta entre el cambio y el reinicio, la próxima corrida lo termina.
+  - No se prepara con un juego andando ni si no se sabe (`trama-tope-juego --json`: juego de Steam, modo juego o Moonlight; no mira la pantalla completa).
+  - Lo que lee la interfaz (preparando, lista, esperando a, aplicando, hecha, error) está en la tabla de arriba de `actualizacion-trama.ts`; `etapaTrama` lo da en una palabra.
+  - Lo cubren `tests/instalar-actualizacion.test.ts` (el instalador, con cortes) y `tests/preparar-trama.test.ts`.
 - **El cartel de reiniciar:** mientras Actualizar instala (o el motor se va por SIGTERM) el motor viejo ya ve el build nuevo, y no tiene que ofrecerlo (`instalandoTrama`, `callar` en
   `reinicio.ts`). El motor que arranca a mitad de la instalación la sigue hasta que termina (`seguirInstalador`). Lo que imprime el instalador (`paso   compilando`, `motor`, `ventana` y
   la línea `hecho  app: instalando dependencias y compilando`) lo lee la versión **anterior**: no se cambia sin dejar la marca vieja.
