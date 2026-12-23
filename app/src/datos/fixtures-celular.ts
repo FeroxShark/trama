@@ -26,7 +26,7 @@ const base = (): Lider[] => {
   const largos = con("largos");
   const ls = [
     deActivas("c1", largos ? LARGO : "Turnos de la peluquería", "turnos", { ...(nada ? { actividad: AHORA - 6 * MIN, ocupado: true } : pide(6 * MIN)), ...tibio(50) }),
-    deActivas("c2", largos ? PEGADO : "Catálogo de plantas", "vivero", { actividad: AHORA - 12 * MIN, ocupado: true, ...tibio(49) }),
+    deActivas("c2", largos ? PEGADO : "Catálogo de plantas", "vivero", { origen: "app", actividad: AHORA - 12 * MIN, ocupado: true, ...tibio(49) }),
     deActivas("c3", "Respaldo de las fotos", "casa", { ...(tres ? pide(3 * MIN) : { actividad: AHORA - 3 * MIN }), ...tibio(48) }),
     deActivas("c4", "Página del club de ajedrez", "ajedrez", { ...(tres ? pide(27 * MIN) : listo(27 * MIN)), ...tibio(21) }),
     deActivas("c5", largos ? `${LARGO}, y después avisarle a cada una` : "Comparar los seguros del auto y armar una planilla con los precios", "casa", { actividad: AHORA - 26 * HORA }),
@@ -86,7 +86,7 @@ export const charlaDeLaLista = (): Mensaje[] => {
   return [
     yo(0, "Fijate cuántos turnos quedaron sin confirmar este mes", 22),
     el(1, "Son **14 de 96**. Casi todos caen en los mismos días:\n\n| Día | Sin confirmar | Vinieron igual |\n|---|---|---|\n| Martes | 6 | 5 |\n| Viernes | 5 | 2 |\n| Sábado | 3 | 3 |\n\nLos del viernes son los que más se pierden: el recordatorio sale el jueves a la noche y nadie lo mira.", 19),
-    { ...el(2, "Así quedarían los dos avisos:", 15), imagenes: [imagenFija(960, 600, 210), imagenFija(960, 600, 30)] },
+    { ...yo(2, "Los dos avisos de ahora son estos", 15), imagenes: [imagenFija(960, 600, 210), imagenFija(960, 600, 30)] },
     yo(3, "¿Y si el recordatorio sale antes?", 12),
     el(4, "Lo probé con los datos de octubre: mandándolo **dos días antes, al mediodía**, confirma el doble de gente.\n\n- El mensaje queda igual.\n- El que ya confirmó no recibe nada.\n- Los del lunes salen el sábado.\n\nMe falta saber qué hacer con los que no contestan ni así.", 7),
   ];

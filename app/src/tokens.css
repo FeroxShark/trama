@@ -346,6 +346,14 @@
     --r-cap: 0.75rem;
   }
 }
+/* En un tema claro el blanco es la tarjeta y lo de adentro baja hacia el fondo. */
+@media (max-width: 35rem) {
+  :root:is([data-tema="claro"], [data-tema="mio"][style*="color-scheme: light"]) {
+    --cel-tarjeta: var(--vidrio);
+    --isla-relleno: var(--cel-tarjeta);
+    --cel-dentro: color-mix(in srgb, var(--vidrio) 45%, var(--fondo));
+  }
+}
 /* Celular (hasta 430 px): los paneles van a sangre, sin márgenes ni esquinas que quiten ancho. */
 @media (max-width: 430px) {
   :root {

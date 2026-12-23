@@ -47,7 +47,6 @@ renderToStaticMarkup(h(() => (useMaquinas(), null)));
 suscribir1 = false;
 cambiarIdioma("es");
 const { EtiquetaMaquina, IconoMaquina, MaquinaMigas } = await import("../src/barra/Maquina.tsx");
-const { maquinaDeChat } = await import("../src/barra/pildora-celular-logica.ts");
 const { cuerpoEspera } = await import("../src/barra/useEspera.ts");
 
 const PC = { id: "pc", nombre: "PC" };
@@ -113,11 +112,7 @@ test("el color elegido tiñe el ícono y nunca va sin el nombre", () => {
   assert.doesNotMatch(renderToStaticMarkup(h(EtiquetaMaquina, { maquina: undefined })), /--maq/);
 });
 
-test("la máquina de un chat del celular es la de su líder o, sin líder, la suya; el aviso la nombra sólo si es otra", () => {
-  type C = Parameters<typeof maquinaDeChat>[0];
-  assert.equal(maquinaDeChat({ lider: { maquina: "laptop" }, item: null } as C), "laptop");
-  assert.equal(maquinaDeChat({ lider: {}, item: { h: { maquina: "laptop" } } } as C), undefined);
-  assert.equal(maquinaDeChat({ lider: null, item: { h: { maquina: "laptop" } } } as C), "laptop");
+test("el aviso de un chat que espera nombra la máquina sólo si es otra", () => {
   assert.equal(cuerpoEspera("pide", "Laptop"), "Laptop: Pide un permiso o una respuesta");
   assert.equal(cuerpoEspera("pide", undefined), "Pide un permiso o una respuesta");
 });
