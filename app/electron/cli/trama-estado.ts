@@ -164,7 +164,9 @@ async function opencode(c: Contexto) {
   if (!logueado) {
     // opencode 2.x ya no deja auth.json: lo dice `opencode auth list` (misma regla que app/electron/opencode.ts:
     // una línea «OpenCode Console … stored»). Sólo se lee esa tabla, nunca credenciales.
-    const [, o2] = await salida([ruta, "auth", "list"], 5, c.env);
+    // Con `--standalone`: sin él, opencode 2.x deja su servicio de fondo vivo. Si no conoce la bandera (1.x), sin ella.
+    let [rc2, o2] = await salida([ruta, "auth", "list", "--standalone"], 5, c.env);
+    if (rc2 !== 0) [rc2, o2] = await salida([ruta, "auth", "list"], 5, c.env);
     const limpio = o2.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
     logueado = limpio.split(SALTOS).some((l) => l.toLowerCase().includes("opencode console") && l.toLowerCase().includes("stored"));
   }

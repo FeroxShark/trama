@@ -152,6 +152,9 @@ for (const [variable, nombre] of [
 // HILOS_AISLAR_PERMITE del shell nunca se hereda: sólo el checkout y las herramientas declaradas acá.
 env.HILOS_AISLAR_PERMITE = [path.dirname(raiz), ...usuario].filter(Boolean).join(path.delimiter);
 
+// Con `opencode` instalado, las pruebas ven primero uno falso (scripts/falsos): el de verdad deja servidores vivos. Sin instalarlo, como siempre.
+if (hallar("opencode")) env.PATH = [path.join(raiz, "scripts", "falsos"), env.PATH].join(path.delimiter);
+
 // Pruebas de cadena real con el `claude` del equipo: sólo a ellas se les pasa HILOS_CLAUDE y su permiso en el aislamiento,
 // para que no se filtre a las pruebas de `pa` (que ponen un `claude` falso en su PATH).
 const PRUEBAS_CLAUDE_REAL = new Set(["privado-sesion.test.ts", "privado-delegar.test.ts", "encierro-lector.test.ts"]);

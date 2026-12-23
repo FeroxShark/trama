@@ -9,7 +9,8 @@ export function buscarOpencode(): string | null {
   const candidatos = [
     process.env.TRAMA_OPENCODE_BIN,
     path.join(import.meta.dirname, "..", "node_modules", ".bin", "opencode"),
-    ...(process.env.PATH ?? "").split(path.delimiter).map((d) => path.join(d, "opencode")),
+    // test.mjs antepone el `opencode` falso (scripts/falsos): acá se busca el de verdad.
+    ...(process.env.PATH ?? "").split(path.delimiter).filter((d) => path.basename(d) !== "falsos").map((d) => path.join(d, "opencode")),
   ];
   return candidatos.find((c): c is string => !!c && existsSync(c)) ?? null;
 }

@@ -18,6 +18,7 @@ import { correr } from "./base/proc.ts";
 import { AYUDA_CUENTAS } from "./cuentas-ayuda.ts";
 import { dirsOpencode } from "./pa/motores/chequeo.ts";
 import { jsonPy } from "./trama-estado.ts";
+import { enFila } from "../opencode-consulta.ts";
 
 type Env = Record<string, string | undefined>;
 export type Io = { out: (s: string) => void; err: (s: string) => void };
@@ -161,8 +162,9 @@ export class Cuentas {
     return out;
   }
 
-  /** El binario opencode (el PATH o ~/.opencode/bin, como pa): null si no está. */
+  /** El binario opencode (`HILOS_OPENCODE`, el PATH o ~/.opencode/bin, como pa): null si no está. */
   opencodeBin(plat = plataformaActual()): string | null {
+    if (this.env.HILOS_OPENCODE) return esEjecutable(this.env.HILOS_OPENCODE) ? this.env.HILOS_OPENCODE : null;
     // En Windows npm deja `opencode.cmd` en `%APPDATA%\npm`, que no siempre está en el PATH de la app. Linux: sólo el PATH, como siempre.
     const c = enPath("opencode", plat === "win32" ? dirsOpencode(this.env, this.homeReal(), plat) : [], this.env, plat);
     if (c) return c;
@@ -242,9 +244,9 @@ export class Cuentas {
 
   private cwdTmp = () => this.env.TMPDIR || "/tmp";
 
-  /** ["--standalone"] si ese subcomando de opencode lo tiene (2.x) y la cuenta es una agregada; si no, []. */
+  /** ["--standalone"] si ese subcomando de opencode lo tiene (2.x); si no, []. El login de la cuenta de siempre va sin él, como lo corre la persona. */
   async opencodeStandalone(c: Cuenta, sub: string[]): Promise<string[]> {
-    if (c.defecto) return [];
+    if (c.defecto && sub[1] === "login") return [];
     const r = await this.correrOpencode(this.opencodeBin() || "opencode", [...sub, "--help"], { env: this.envDe(c), timeoutMs: 15_000, input: "" });
     if (r.error || r.agotado) return [];
     return /(^|\s)--standalone(\s|$)/m.test(r.salida + r.errores) ? ["--standalone"] : [];
@@ -264,7 +266,11 @@ export class Cuentas {
   }
 
   /** true/false/null. opencode 1.x: auth.json en el data dir (sólo se cuentan las claves). 2.x: sólo lo dice `opencode auth list` (con `verificar`). */
-  async logueadoOpencode(c: Cuenta, verificar: boolean): Promise<boolean | null> {
+  logueadoOpencode(c: Cuenta, verificar: boolean): Promise<boolean | null> {
+    return enFila(() => this.consultarLoginOpencode(c, verificar));
+  }
+
+  private async consultarLoginOpencode(c: Cuenta, verificar: boolean): Promise<boolean | null> {
     const datos = c.dir ? this.dirsOpencode(c)[0] : this.env.XDG_DATA_HOME || path.join(this.homeReal(), ".local", "share");
     try {
       const j = JSON.parse(readFileSync(path.join(datos, "opencode", "auth.json"), "utf8"));
@@ -345,7 +351,8 @@ export class Cuentas {
   async planDetectado(c: Cuenta): Promise<string | null> {
     const b = this.opencodeBin();
     if (!b) return null;
-    const r = await this.correrOpencode(b, ["models", ...(await this.opencodeStandalone(c, ["models"]))], { env: this.envDe(c), timeoutMs: 40_000, input: "", cwd: this.cwdTmp() });
+    const sa = await this.opencodeStandalone(c, ["models"]);
+    const r = await enFila(() => this.correrOpencode(b, ["models", ...sa], { env: this.envDe(c), timeoutMs: 40_000, input: "", cwd: this.cwdTmp() }));
     if (r.error || r.agotado) return null;
     return r.codigo === 0 ? Cuentas.planDeModelos(r.salida) : null;
   }

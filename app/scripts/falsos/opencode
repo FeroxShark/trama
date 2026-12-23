@@ -1,0 +1,8 @@
+#!/bin/sh
+# `opencode` falso para las pruebas (test.mjs y electron-aislado.mjs): contesta lo que la app le pregunta y no levanta ningún servidor.
+case "$1 $2" in
+  "--version "*) echo "2.0.0-falso" ;;
+  "auth list") echo "No authenticated integrations" ;;
+  "models "*) echo "opencode/big-pickle" ;;
+  *) echo "opencode falso: $* no está" >&2; exit 1 ;;
+esac

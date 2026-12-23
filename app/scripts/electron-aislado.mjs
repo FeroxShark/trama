@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { argsSinPantalla, esRunReal, sinSesionReal, taparPortales } from "../electron/sesion-prueba.ts";
 
 const LINUX = process.platform === "linux";
+export const OPENCODE_FALSO = path.join(import.meta.dirname, "falsos", process.platform === "win32" ? "opencode.cmd" : "opencode");
 export const ELECTRON = path.join(import.meta.dirname, "..", "node_modules", "electron", "dist", process.platform === "win32" ? "electron.exe" : "electron");
 
 let run = process.env.XDG_RUNTIME_DIR ?? "";
@@ -39,6 +40,8 @@ if (LINUX) {
 
 /** Los argumentos y el entorno con que se abre Electron: aislado aunque `env` traiga lo de la sesión. Como Node (el motor), sin pantalla que elegir. */
 export function preparar(args, env = process.env) {
+  // La app de una prueba nunca corre el `opencode` de verdad (cada consulta suya puede dejar un servidor vivo): uno falso, salvo que la prueba traiga el suyo.
+  env = { ...env, HILOS_OPENCODE: env.HILOS_OPENCODE || OPENCODE_FALSO };
   if (!LINUX) return { args, env };
   const e = sinSesionReal(env, run);
   return { args: e.ELECTRON_RUN_AS_NODE ? args : argsSinPantalla(args), env: e };

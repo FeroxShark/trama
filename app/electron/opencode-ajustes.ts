@@ -7,6 +7,7 @@ import { ESTADO } from "./estado.ts";
 import { errorT, MARCA } from "./errores.ts";
 import { estadoOpencode, esGratis, esModeloGo, hayOpencode, listarModelosConEfforts, planOpencode, proveedoresConLogin, type EstadoOpencode, type PlanOpencode } from "./opencode.ts";
 import { cargarTablaGo, esPlanGo, ofertasGo, type TablaGo } from "./opencode-go.ts";
+import { olvidarConsultas } from "./opencode-consulta.ts";
 
 const CACHE = () => path.join(process.env.HILOS_STATE ?? ESTADO, "opencode-modelos.json");
 
@@ -118,6 +119,7 @@ export async function vistaOpencode(): Promise<EstadoOpencodeUi> {
 /** «Actualizar modelos»: pide la lista de nuevo y devuelve el estado de después. */
 export async function actualizarOpencode(): Promise<EstadoOpencodeUi> {
   if (!hayOpencode()) throw errorT("main.opencodeNoEsta");
+  olvidarConsultas(); // «Actualizar» mira de nuevo también el login
   await refrescarModelos(true).catch((e) => {
     const m = String((e as Error)?.message ?? e);
     throw m.startsWith(MARCA) ? e : errorT("main.opencodeFallo", { e: m.slice(0, 200) });

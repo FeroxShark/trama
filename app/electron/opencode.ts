@@ -14,6 +14,7 @@ import type { Politica } from "./acp.ts";
 import { paraLanzar, resolverNpm } from "./binario.ts";
 import { caminoDe, configTrama, type Plataforma, plataformaActual } from "./rutas.ts";
 import { normal } from "./version.ts";
+import { banderaDesconocida, enFila, recordar } from "./opencode-consulta.ts";
 
 type Env = Record<string, string | undefined>;
 
@@ -292,19 +293,32 @@ type Deps = {
   correr: (bin: string, args: string[], timeout: number) => Promise<string>;
 };
 
-const depsDeVerdad = (): Deps => ({
-  env: process.env,
-  home: os.homedir(),
-  existe: ejecutable,
-  correr: (bin, args, timeout) =>
-    new Promise((ok, mal) => {
-      const l = paraLanzar(bin, args);
-      execFile(l.file, l.args, { timeout, env: entornoOpencode(process.env) as NodeJS.ProcessEnv, maxBuffer: 64 * 1024 * 1024, windowsHide: true, windowsVerbatimArguments: l.verbatim }, (err, out) => (err ? mal(err) : ok(String(out))));
-    }),
-});
+const ejecutar = (bin: string, args: string[], timeout: number): Promise<string> =>
+  new Promise((ok, mal) => {
+    const l = paraLanzar(bin, args);
+    execFile(l.file, l.args, { timeout, env: entornoOpencode(process.env) as NodeJS.ProcessEnv, maxBuffer: 64 * 1024 * 1024, windowsHide: true, windowsVerbatimArguments: l.verbatim }, (err, out, errores) => (err ? mal(Object.assign(err, { stderr: String(errores) })) : ok(String(out))));
+  });
+
+/** Cuánto vale lo que dijo `auth list`: Ajustes lo pide de nuevo en cada dibujo. */
+const LOGIN_MS = 30_000;
+
+/** Lo que de verdad corre la app: las consultas van con `--standalone`, de a una, y la de login recordada un rato (ver opencode-consulta.ts). */
+export function correrConsulta(bin: string, args: string[], timeout: number, correr: Deps["correr"] = ejecutar): Promise<string> {
+  if (args[0] === "--version") return correr(bin, args, timeout);
+  const una = () =>
+    enFila(() =>
+      correr(bin, [...args, "--standalone"], timeout).catch((e) => {
+        if (!banderaRara(e)) throw e;
+        return correr(bin, args, timeout);
+      }),
+    );
+  return args[0] === "models" ? una() : recordar(`${bin}\0${args.join(" ")}`, LOGIN_MS, una);
+}
+
+const depsDeVerdad = (): Deps => ({ env: process.env, home: os.homedir(), existe: ejecutable, correr: (b, a, t) => correrConsulta(b, a, t) });
 
 /** ¿Rechazó `opencode` una bandera (`--refresh` no existe en 2.x)? Entonces se reintenta sin ella en vez de mostrarle el error crudo a la persona. */
-const banderaRara = (e: unknown) => /unrecogni[sz]ed|unknown (flag|option|argument)|no such option/i.test(String((e as { stderr?: unknown; message?: unknown })?.stderr ?? "") + String((e as Error)?.message ?? e));
+const banderaRara = (e: unknown) => banderaDesconocida(String((e as { stderr?: unknown; message?: unknown })?.stderr ?? "") + String((e as Error)?.message ?? e));
 
 /** Los modelos que `opencode models` lista hoy (con su catálogo local; `refrescar` pide uno nuevo a models.dev). Rechaza si `opencode` falla. Si no conoce `--refresh`, cae a la lista sin él. */
 export async function listarModelos(d: Deps = depsDeVerdad(), refrescar = false): Promise<string[]> {
