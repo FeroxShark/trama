@@ -19,3 +19,10 @@ Salieron de `AGENTS.md` (sección «Cómo se trabaja» y «Mapa rápido»): van 
 
 - **Uso (`CuposRiel.tsx`, `riel-lista-logica.ts`).** En la columna abierta, Uso muestra todos los motores conectados (`columnasUso`) en una tabla con una fila por motor. Las columnas `5 h` y `semana` se rotulan una vez y muestran la barra fina, la marca del ritmo parejo y el porcentaje usado. Si falta medir una ventana, se ve `–`. Los motores sin tope lo dicen al lado del nombre. El aviso o el agotamiento llevan un triángulo en el renglón y color en la ventana afectada. En la columna achicada, cada motor muestra su peor ventana y arriba aparece la peor de todas si ya avisa. Tocá Uso para abrir el detalle. La cuenta de Claude es la del contexto (`elegirContextoCupo`), en orden de preferencia por líder seleccionado, worker seleccionado o el último que arrancó. Lo prueban `tests/riel-lista.test.ts` y `tests/riel.test.ts`.
 - **Logos:** los de motor usan `.logo-motor` (sólo la caja; heredan el color del texto) y el de la carpeta de un proyecto, `.logo-carpeta` (pinta del color del fondo, sobre su tono). No hay una clase `.logo` a secas.
+
+## La lista del celular (2026-12-22)
+
+- **Qué es:** sólo con `useAngosto`, `Barra.tsx` dibuja `ListaCelular.tsx` en vez del riel y la lista. El grupo, el orden y el texto de cada chat y de la píldora salen de `pildora-celular-logica.ts` (pura, `tests/pildora-celular.test.ts`). «Te espera» cuenta sólo preguntas, planes y permisos sin contestar: no da lo mismo que el filtro `Te necesita`, que suma los que terminaron.
+- **Nada se mueve bajo el dedo:** con el dedo en la lista cada chat queda en su lugar (`conservarLugares`) y un toque que cae recién movida la lista no abre nada.
+- **Las hojas (`HojaLista.tsx`):** el «⋯» (`HojaMas.tsx`) y la píldora sin conexión. Están siempre montadas, porque los avisos deciden solos si se dibujan: nada de adentro puede poner `visibility: visible`. El Atrás las cierra con su entrada propia (`useAtrasHoja`, `src/angosto.ts`).
+- **Se mira con** `CELU=412x915 HILOS_VARIANTE=tres|nada|sin-conexion|vacia|muchos|largos|mas-lista|pildora|workers scripts/captura.sh lista-celular`.

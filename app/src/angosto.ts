@@ -72,7 +72,9 @@ function cerrarMenuAlVolver() {
 export function useAtras(abierto: boolean, volver: () => void, capa?: string) {
   useEffect(() => {
     if (!abierto) return;
-    if (history.state?.trama !== MARCA) history.pushState({ trama: MARCA }, "");
+    // Lo que se abre desde la hoja de la lista usa la entrada de la hoja, que se fue en el mismo toque: el atrás no queda con un paso de más.
+    if (history.state?.tramaCapa === CAPA_HOJA) history.replaceState({ trama: MARCA }, "");
+    else if (history.state?.trama !== MARCA) history.pushState({ trama: MARCA }, "");
     // Los detalles de un panel tienen una entrada propia encima de la del panel.
     if (capa && history.state?.tramaCapa !== capa) history.pushState({ ...history.state, tramaCapa: capa }, "");
     // Si después del atrás seguimos en la entrada propia, el atrás era de algo abierto encima (el visor): no se vuelve.
@@ -90,6 +92,34 @@ export function useAtras(abierto: boolean, volver: () => void, capa?: string) {
     if (capa ? history.state?.tramaCapa === capa : history.state?.trama === MARCA) history.back();
     else volver();
   }, [volver, capa]);
+}
+
+const CAPA_HOJA = "hoja-lista";
+let gastando: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Una hoja sobre la lista de chats (el «⋯», la píldora): lleva su propia entrada en el historial, así el atrás del celular la cierra a ella y no
+ * se va de Trama. Al cerrarla de otra forma la entrada se gasta; si en el acto se abrió otra hoja o un chat, la usan ellos.
+ */
+export function useAtrasHoja(abierta: boolean, cerrar: () => void) {
+  const ref = useRef(cerrar);
+  ref.current = cerrar;
+  useEffect(() => {
+    if (!abierta) return;
+    if (gastando !== null) clearTimeout(gastando);
+    gastando = null;
+    if (history.state?.tramaCapa !== CAPA_HOJA) history.pushState({ ...history.state, tramaCapa: CAPA_HOJA }, "");
+    const alVolver = () => history.state?.tramaCapa !== CAPA_HOJA && ref.current();
+    addEventListener("popstate", alVolver);
+    return () => {
+      removeEventListener("popstate", alVolver);
+      if (history.state?.tramaCapa !== CAPA_HOJA) return;
+      gastando = setTimeout(() => {
+        gastando = null;
+        if (history.state?.tramaCapa === CAPA_HOJA) history.back();
+      }, 0);
+    };
+  }, [abierta]);
 }
 
 const MARCA_VISOR = "visor";
