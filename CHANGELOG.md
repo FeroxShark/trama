@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.90
 
 - **Las respuestas largas se ven enteras,** sin «Ver todo». Si las preferís recortadas, se prende en Ajustes > General.
 - **Actualizar en Linux tarda bastante menos:** si la versión nueva no cambia ningún paquete, no los vuelve a instalar ni toca Electron. Cuando Electron sí cambia, queda listo antes de reiniciar, y la ventana abre al primer intento.
