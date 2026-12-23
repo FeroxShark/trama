@@ -62,3 +62,9 @@
   min-height: 3rem;
   color: var(--texto-2);
 }
+.compartir .cmp-tira img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
