@@ -152,7 +152,7 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 
 ## Los filos del chat en el celular (2026-12-22)
 
-- **Qué es (`src/hilo/Filos.tsx`, `filos.css`):** con `useAngosto` la lista, el chat y Misión son tres lugares pegados (`data-oculta`, `data-mision`) que `useDeslizar` (`src/deslizar.ts`) mueve con el dedo. En el chat asoma el canto de la lista y el de Misión, con una pestaña que entra en el margen. No usar una tira cortada a la altura de la conversación: parece una barra de desplazamiento.
+- **Qué es (`src/hilo/Filos.tsx`, `filos-celular.css`):** con `useAngosto` la lista, el chat y Misión son tres lugares pegados (`data-oculta`, `data-mision`) que `useDeslizar` (`src/deslizar.ts`) mueve con el dedo. En el chat asoma el canto de la lista y el de Misión, con una pestaña que entra en el margen. No usar una tira cortada a la altura de la conversación: parece una barra de desplazamiento.
 - **El dedo:** el arrastre empieza en cualquier parte de la conversación, porque en Android el borde es del Atrás. Los filos no se quedan con el dedo (`pointer-events: none`): el toque lo decide `filoTocado`, y lo que se puede tocar debajo tiene prioridad. Código y tablas se quedan con el gesto mientras les quede lugar. Con una hoja del chat arriba no se arrastra nada.
 - **Misión:** sin líder (chat nuevo, worker suelto) no asoma ni se arrastra. Se monta en un rato libre y queda dormida (`dormida`): lee una vez y no se vuelve a dibujar hasta que se la trae.
 - **Atrás:** hoja, Misión, chat, lista. Toda capa nueva usa `useAtrasHoja(abierta, cerrar, capa)` de `src/angosto.ts`, que no deja pasos de más.

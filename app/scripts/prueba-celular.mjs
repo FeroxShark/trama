@@ -202,6 +202,17 @@ async function abrir(env, maquinas = null) {
   return { cdp, en, hasta, pantalla, tocar, tocarEn, dedo, arrastrar, foto, cerrar, tmp };
 }
 
+/** Los paneles se abren desde la hoja del «⋯» de la lista, por su renglón. */
+const RENGLON = { tablero: "Tablero", ramas: "Ramas", estadisticas: "Estadísticas", ajustes: "Ajustes" };
+const HOJA_MAS = ".hl[data-abierta]";
+async function abrirMas(a) {
+  if (!(await a.tocar('.lc-cab [data-guia="pie"]'))) return false;
+  const lista = await a.hasta((sel) => !!document.querySelector(`${sel} .hm-r`), "la hoja del «⋯»", HOJA_MAS);
+  await espera(500); // que termine de subir
+  return !!lista;
+}
+const abrirPanel = async (a, nombre) => (await abrirMas(a)) && (await a.tocar(`${HOJA_MAS} .hm-r`, RENGLON[nombre]));
+
 // --- Lo que se mira en la página (se manda como texto) ----------------------------------------
 
 /** La barra sola: un solo árbol, sin desplazamiento horizontal y blancos para el dedo. */
@@ -221,10 +232,10 @@ const columna = (dedo) => {
   const corren = [document.documentElement, ...barra.querySelectorAll("*")]
     .filter((e) => (e === document.documentElement || ["auto", "scroll"].includes(getComputedStyle(e).overflowX)) && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0)
     .map((e) => `${String(e.className).split(" ")[0] || e.tagName} ${e.scrollWidth} en ${e.clientWidth}`);
-  const fuera = [...barra.querySelectorAll("button, .t, .proy-nom, .filtro-lista")]
+  const fuera = [...barra.querySelectorAll("button, .lc-tit, .lc-filtro")]
     .filter((e) => visible(e) && e.getBoundingClientRect().right > innerWidth + 1)
     .map((e) => String(e.className).split(" ")[0]);
-  return { riel: document.querySelectorAll(".riel").length, lista: document.querySelectorAll(".lista").length, chicos: [...new Set(chicos)], corren, fuera };
+  return { riel: document.querySelectorAll(".riel").length, lista: document.querySelectorAll(".lc").length, chicos: [...new Set(chicos)], corren, fuera };
 };
 
 /** Contraste (WCAG) de cada texto a la vista de la barra contra lo que tiene detrás, pintado en un canvas (vale para color-mix y capas). */
@@ -358,10 +369,12 @@ const chicos = (dedo, selector = null) => {
     const r = caja.getBoundingClientRect();
     // En un menú con scroll se mide también lo que queda por recorrer.
     if (!selector && (r.bottom < 0 || r.top > innerHeight)) continue;
-    const a = getComputedStyle(caja, "::after");
-    const extra = a.content !== "none" && a.position === "absolute" ? -(parseFloat(a.top || "0") + parseFloat(a.bottom || "0")) : 0;
-    const alto = r.height + (extra > 0 ? extra : 0);
-    if (alto < dedo || (selector && r.width < dedo)) mal.add(`${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]} ${Math.round(r.width)}×${Math.round(alto)}`);
+    // El blanco puede agrandarse con un pseudoelemento: `::after`, o `::before` si el otro es parte del dibujo.
+    const extra = (a, uno, otro) => (a.content !== "none" && a.position === "absolute" ? Math.max(0, -(parseFloat(a[uno]) || 0) - (parseFloat(a[otro]) || 0)) : 0);
+    const mas = (uno, otro) => Math.max(...["::after", "::before"].map((x) => extra(getComputedStyle(caja, x), uno, otro)));
+    const alto = r.height + mas("top", "bottom");
+    const largo = r.width + mas("left", "right");
+    if (alto < dedo || (selector && largo < dedo)) mal.add(`${el.tagName.toLowerCase()}.${String(el.className).split(" ")[0]} ${Math.round(largo)}×${Math.round(alto)}`);
   }
   return [...mal];
 };
@@ -400,31 +413,26 @@ try {
       for (const ancho of ANCHOS) {
         await a.pantalla(ancho);
         const c = await a.en(columna, DEDO);
-        ok(c.riel === 1 && c.lista === 1, `${ancho}: barra: un solo riel y un solo árbol (${c.riel}, ${c.lista})`);
+        ok(c.riel === 0 && c.lista === 1, `${ancho}: barra: una sola lista, sin riel (${c.riel}, ${c.lista})`);
         ok(c.corren.length === 0 && c.fuera.length === 0, `${ancho}: barra: sin desplazamiento horizontal${[...c.corren, ...c.fuera].join(" | ")}`);
         ok(c.chicos.length === 0, `${ancho}: barra: todo mide para el dedo${c.chicos.length ? `: ${c.chicos.join(" | ")}` : ""}`);
         await a.foto(`${ancho}-barra`);
 
-        // El filtro por proyecto: en el celular se elige desde el riel (su ficha filtra; «Todo» lo quita). Mantener apretada la ficha abre su
-        // menú, que también ofrece filtrar. La bandeja de logos de la lista no se dibuja (los logos ya están en el riel).
-        ok(await a.en(() => !document.querySelector(".bandeja-proy")), `${ancho}: barra: la bandeja de logos no se repite junto al riel`);
-        const enLista = () => a.en(() => document.querySelectorAll(".lista .proy:not([data-apagado])").length);
-        const antes = await a.en(() => document.querySelectorAll(".riel-p").length);
-        ok(antes >= 2 && (await enLista()) === 0, `${ancho}: barra: con «Todo» la lista es plana, sin carpetas (${await enLista()} carpetas, ${antes} proyectos en el riel)`);
-        ok(await a.tocar(".riel-p[data-proy]"), `${ancho}: barra: toque en la ficha de un proyecto del riel`);
-        ok(!!(await a.hasta(() => document.querySelectorAll(".lista .proy:not([data-apagado])").length === 1 && document.querySelectorAll('.riel-p[aria-pressed="true"]').length === 1, "filtrado")), `${ancho}: barra: queda sólo ese proyecto (de ${antes})`);
-        // Ya filtrado, mantener apretada la cabecera del proyecto abre su menú, que ofrece volver a todos (en el riel la ficha sólo muestra su globo).
-        await a.tocar(".proy-nom", null, 800);
-        ok(!!(await a.hasta(() => !!document.querySelector('[role="menu"] [data-accion="filtrar"]'), "filtrar en el menú")), `${ancho}: barra: el menú de la cabecera ofrece quitar el filtro por proyecto`);
-        await a.tocarEn(ancho / 2, 8);
-        await a.hasta(() => !document.querySelector('[role="menu"]'), "menú cerrado");
+        // El filtro por proyecto: se elige en la hoja del «⋯» y se quita desde la lista.
+        const chats = () => a.en(() => document.querySelectorAll(".lc-grupo .lc-abrir").length);
+        const antes = await chats();
+        ok(await abrirMas(a), `${ancho}: barra: el «⋯» abre su hoja`);
+        const hoja = await a.en(chicos, DEDO, HOJA_MAS);
+        ok(hoja.length === 0, `${ancho}: barra: en la hoja del «⋯» todo mide para el dedo${hoja.length ? `: ${hoja.join(" | ")}` : ""}`);
+        ok(await a.tocar(`${HOJA_MAS} [data-guia="riel"] .hm-chip:nth-child(2)`), `${ancho}: barra: toque en un proyecto`);
+        ok(!!(await a.hasta((sel) => !!document.querySelector(".lc-filtro") && !document.querySelector(sel), "filtrado", HOJA_MAS)) && (await chats()) < antes, `${ancho}: barra: queda sólo ese proyecto (${await chats()} de ${antes} chats)`);
         await a.en(() => (document.documentElement.dataset.tema = "claro"));
-        await espera(400);
+        await espera(700);
         const flojos = await a.en(sinContraste);
         ok(flojos.length === 0, `${ancho}: barra: en claro y filtrada, los textos pasan AA${flojos.length ? `: ${flojos.join(" | ")}` : ""}`);
         await a.foto(`${ancho}-barra-claro`);
-        ok(await a.tocar(".riel-todos"), `${ancho}: barra: toque en «Todo»`);
-        ok(!!(await a.hasta(() => document.querySelectorAll(".lista .proy:not([data-apagado])").length === 0 && !document.querySelector('.riel-p[aria-pressed="true"]'), "todos")), `${ancho}: barra: vuelven todos`);
+        ok(await a.tocar(".lc-filtro"), `${ancho}: barra: toque en quitar el filtro`);
+        ok(!!(await a.hasta((n) => !document.querySelector(".lc-filtro") && document.querySelectorAll(".lc-grupo .lc-abrir").length === n, "todos", antes)), `${ancho}: barra: vuelven todos`);
         await espera(400);
         const todos = await a.en(sinContraste);
         ok(todos.length === 0, `${ancho}: barra: en claro, los textos pasan AA${todos.length ? `: ${todos.join(" | ")}` : ""}`);
@@ -538,15 +546,9 @@ try {
         ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista"), `${ancho}: el "atrás" del teléfono vuelve a la lista`);
         await espera(300);
 
-        // Los paneles del pie.
-        // En el celular el pie son el Tablero, «Más» (Ramas y Estadísticas) y Ajustes.
+        // Los paneles, desde el «⋯».
         for (const nombre of ["ajustes", "ramas", "estadisticas", "tablero"]) {
-          if (nombre === "ramas" || nombre === "estadisticas") {
-            ok(await a.tocar('.pie button[data-panel="mas"]'), `${ancho}: toque en «Más»`);
-            await a.hasta(() => !!document.querySelector(".cmenu"), "el menú de «Más»");
-            await espera(200);
-            ok(await a.tocar(`.cmenu [data-accion="${nombre}"]`), `${ancho}: toque en ${nombre} del menú`);
-          } else ok(await a.tocar(`.pie button[data-panel="${nombre}"]`), `${ancho}: toque en ${nombre}`);
+          ok(await abrirPanel(a, nombre), `${ancho}: toque en ${nombre}, en la hoja del «⋯»`);
           v = await a.hasta(() => !!document.querySelector(".pn-main") && document.querySelector(".app").hasAttribute("data-oculta"), nombre).then(() => espera(400)).then(() => a.en(seVe));
           d = await a.en(desbordes);
           ok(v.abierto && d.length === 0, `${ancho}: ${nombre} ocupa la pantalla y nada se sale${d.length ? `: ${d.join(" | ")}` : ""}`);
@@ -588,11 +590,17 @@ try {
 
       // Lo del hover y del clic derecho, con el dedo: mantener apretado.
       await a.pantalla(400);
-      ok(await a.tocar(".orden", null, 700), "mantener apretado un botón con tooltip");
+      await a.tocar("[data-lider]");
+      await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta") && !!document.querySelector(".caja .btn-ico[data-tip], .caja button[data-tip]"), "chat con su caja");
+      await espera(500);
+      ok(await a.tocar(".caja .btn-ico[data-tip], .caja button[data-tip]", null, 700), "mantener apretado un botón con tooltip");
       ok(await a.en(() => document.querySelector("#tip")?.hasAttribute("data-visible") && document.querySelector("#tip").getBoundingClientRect().right <= innerWidth), "muestra el tooltip, dentro de la pantalla");
       await a.foto("400-tooltip");
       await espera(2300);
       ok(await a.en(() => !document.querySelector("#tip")?.hasAttribute("data-visible")), "y se va solo");
+      await a.en(() => history.back());
+      await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista");
+      await espera(400);
       // Una fila: su menú (el del clic derecho), que trae lo que en el escritorio sale con el hover.
       // Con los nombres completos el primer worker puede quedar debajo del pliegue.
       await a.en(() => document.querySelector("[data-fila] .wbtn")?.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -607,62 +615,15 @@ try {
         ok(d.length === 0 && c.length === 0, `el menú de la fila entra en la pantalla y mide para el dedo${d.length || c.length ? `: ${[...d, ...c].join(" | ")}` : ""}`);
         await a.foto("400-menu");
       }
-      // El orden a mano con el dedo (arrastrar es scrollear): el menú de un líder trae Subir / Bajar con blancos de 44 px y los mueve.
-      // De fábrica el orden es por prioridad: su menú no trae Subir / Bajar, sólo "Orden fijo", y es lo que se toca para pasar a mano.
       await a.tocarEn(200, 8);
       await a.hasta(() => !document.querySelector('[role="menu"]'), "menú cerrado");
-      const primero = await a.en(() => document.querySelector("[data-lider]")?.dataset.lider ?? null);
-      ok(primero !== null && (await a.tocar(`[data-lider="${primero}"]`, null, 800)), "mantener apretado un líder con el orden de fábrica");
-      const fijo = await a.hasta(() => !!document.querySelector('[role="menu"] [data-accion="prioridad"]'), "menú del líder (orden de fábrica)");
-      ok(!!fijo && (await a.en(() => !document.querySelector('[role="menu"] [data-accion="subir"], [role="menu"] [data-accion="bajar"]'))), "por prioridad, el menú no trae Subir ni Bajar");
-      await a.tocar('[role="menu"] [data-accion="prioridad"]');
-      await a.hasta(() => !document.querySelector('[role="menu"]'), "menú cerrado tras Orden fijo");
-      await a.tocarEn(200, 8);
-      await a.hasta(() => !document.querySelector('[role="menu"]'), "menú cerrado");
-      // Subir / Bajar mueven al líder dentro de la carpeta de su proyecto (los chats calientes salen en su isla y no en la carpeta): con la lista plana
-      // esa carpeta se ve filtrando por el proyecto desde el riel, el primero que tenga más de un líder fuera de Calientes.
-      const lideres = () => a.en(() => [...document.querySelectorAll(".lista .proy [data-lider]")].map((e) => e.dataset.lider));
-      const proyectos = await a.en(() => [...document.querySelectorAll(".riel-p[data-proy]")].map((e) => e.dataset.proy));
-      let par = null;
-      for (const proy of proyectos) {
-        if (!(await a.tocar(`.riel-p[data-proy=${JSON.stringify(proy)}]`))) continue;
-        await a.hasta((p) => document.querySelector(`.riel-p[data-proy=${JSON.stringify(p)}]`)?.getAttribute("aria-pressed") === "true", "proyecto filtrado", proy);
-        await espera(300);
-        const l = await lideres();
-        if (l.length >= 2) {
-          par = l[0];
-          break;
-        }
-      }
-      if (par === null) {
-        // Los fixtures de hoy no traen un proyecto con dos líderes fuera de Calientes: sin carpeta de dos, Subir y Bajar no tienen adónde.
-        console.log("      (sin caso: ningún proyecto de los fixtures tiene dos líderes en su carpeta, fuera de Calientes; Subir / Bajar sin comprobar)");
-      } else {
-        const antes = await lideres();
-        // El primero de una carpeta con más de uno: no puede subir, sí bajar.
-        ok(par !== null && (await a.tocar(`[data-lider="${par}"]`, null, 800)), "mantener apretado un líder");
-        const mo = await a.hasta(() => !!document.querySelector('[role="menu"] [data-accion="bajar"]'), "Bajar en el menú del líder");
-        ok(!!mo && (await a.en(() => !document.querySelector('[role="menu"] [data-accion="subir"]'))), "el primero de su carpeta tiene Bajar y no Subir");
-        if (mo) {
-          await espera(350);
-          const c = await a.en(chicos, DEDO);
-          const d = await a.en(desbordes);
-          ok(c.length === 0 && d.length === 0, `Subir / Bajar miden para el dedo y entran en la pantalla${c.length || d.length ? `: ${[...c, ...d].join(" | ")}` : ""}`);
-          await a.foto("400-menu-orden");
-          ok(await a.tocar('[role="menu"] [data-accion="bajar"]'), "toque en Bajar");
-          ok(await a.hasta(() => !document.querySelector('[role="menu"]'), "menú cerrado"), "el menú se cierra");
-          await espera(400);
-          const despues = await lideres();
-          ok(despues.join() !== antes.join() && despues.indexOf(par) > antes.indexOf(par), "el líder bajó un lugar en la lista");
-          // Ahora hay algo a mano: "Orden por defecto" vuelve a lo de siempre.
-          await a.tocar(`[data-lider="${par}"]`, null, 800);
-          ok(!!(await a.hasta(() => !!document.querySelector('[role="menu"] [data-accion="defecto"]'), "Orden por defecto")), "con algo a mano, el menú ofrece Orden por defecto");
-          ok(await a.tocar('[role="menu"] [data-accion="defecto"]'), "toque en Orden por defecto");
-          await a.hasta(() => !document.querySelector('[role="menu"]'), "menú cerrado");
-          await espera(400);
-          ok((await lideres()).join() === antes.join(), "y la lista vuelve al orden de siempre");
-        }
-      }
+      // El orden se elige en la hoja del «⋯».
+      ok(await abrirMas(a), "el «⋯» abre su hoja para elegir el orden");
+      const orden = () => a.en((sel) => [...document.querySelectorAll(`${sel} [role="radio"]`)].map((e) => e.getAttribute("aria-checked")).join(), HOJA_MAS);
+      const deFabrica = await orden();
+      ok(await a.tocar(`${HOJA_MAS} [role="radio"][aria-checked="false"]`), "toque en otro orden");
+      await espera(200);
+      ok((await orden()) !== deFabrica && (await orden()).split(",").filter((x) => x === "true").length === 1, `queda elegido uno solo, el tocado (${deFabrica} → ${await orden()})`);
     } finally {
       a.cerrar();
     }
@@ -743,7 +704,7 @@ try {
       await a.tocar(".hilo .cab-mas");
       await a.hasta(() => !!document.querySelector(".cab-menu"), "menú abierto antes de cambiar de vista");
       // Una navegación por código no pasa por el detector de toque afuera.
-      await a.en(() => document.querySelector('.pie button[data-panel="tablero"]').click());
+      await a.en((texto) => [...document.querySelectorAll(".hm-r")].find((e) => e.textContent.includes(texto)).click(), RENGLON.tablero);
       ok(await a.hasta(() => !!document.querySelector(".pn-main") && !document.querySelector(".cab-menu"), "panel sin menú de chat"), "arrastre: cambiar de vista cierra el menú que quedó atrás");
       await a.en(() => history.back());
       await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista");
@@ -910,13 +871,13 @@ try {
       await espera(800);
 
       // Un panel (Tablero): arrastrar a la derecha vuelve a la lista, como su flecha.
-      await a.hasta(() => !!document.querySelector(".pie"), "pie");
+      await a.hasta(() => !!document.querySelector(".lc-cab"), "cabecera de la lista");
       if (await a.en(() => document.querySelector(".app").hasAttribute("data-oculta"))) {
         await a.en(() => history.back());
         await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta"), "lista");
         await espera(400);
       }
-      ok(await a.tocar('.pie button[data-panel="tablero"]'), "arrastre: toque en el Tablero");
+      ok(await abrirPanel(a, "tablero"), "arrastre: toque en el Tablero");
       ok(await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta") && !!document.querySelector(".pn-main"), "panel"), "arrastre: el panel se abre");
       await espera(500);
       await a.tocar(".pd .tb-vistas button", "Todo");
@@ -1053,7 +1014,7 @@ try {
         const el = document.querySelector(".barra-cuerpo");
         return el.getBoundingClientRect().left === 0 && el.getAnimations().length === 0;
       }, "lista visible");
-      ok(await a.tocar('.pie button[data-panel="tablero"]'), "Tablero: abrir el panel de las dos máquinas");
+      ok(await abrirPanel(a, "tablero"), "Tablero: abrir el panel de las dos máquinas");
       if (!await a.hasta(() => !!document.querySelector(".pd .tb-vistas"), "panel del tablero")) throw new Error("no se abrió el Tablero");
       await a.tocar(".pd .tb-vistas button", "Todo");
       await a.hasta(() => !!document.querySelector(".tb-mas-alta"), "alta del tablero");
@@ -1092,7 +1053,7 @@ try {
     try {
       await a.pantalla(400);
       ok(await a.hasta(() => document.querySelectorAll("[data-fila]").length >= 3 && !!document.querySelector("[data-lider]"), "filas"), "llegan las filas de pa-falso");
-      ok(await a.tocar(".nueva"), "toque en Nueva tarea");
+      ok(await a.tocar('.lc-cab [data-guia="nueva"]'), "toque en el chat nuevo");
       ok(await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta") && !!document.querySelector(".caja textarea"), "caja"), "abre el líder nuevo, con su caja");
       // La fila de abajo de la caja con el modo de nombre más largo (bypass permissions on): antes el
       // enviar se caía solo a una segunda fila. Una fila, el enviar a la derecha, en los tres anchos.

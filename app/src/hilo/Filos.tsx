@@ -7,7 +7,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { filoTocado } from "../filos-logica";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import "./filos.css";
+import "./filos-celular.css";
 
 const TOCABLE = "a, button, input, textarea, select, summary, label, img, video, [role='button'], [contenteditable='true']";
 

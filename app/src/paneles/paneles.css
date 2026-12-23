@@ -3721,7 +3721,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  /* En el celular el lugar del chat es un `transform` (hilo/filos.css): sin animar, pero sigue al dedo. */
+  /* En el celular el lugar del chat es un `transform` (hilo/filos-celular.css): sin animar, pero sigue al dedo. */
   .app:not([data-panel]) > .hilo:not(.pn-main) {
     animation: none !important;
     transition: none !important;
