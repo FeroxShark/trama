@@ -9,64 +9,62 @@
   .hilo > .conv-zona {
     anchor-name: --zona-chat;
   }
-  /* La caja mide lo que se toca (44 px) y no se queda con el dedo; se dibujan sólo el borde y la agarradera, adentro del margen del chat. */
+  /* La caja mide lo que se toca (44 px) y no se queda con el dedo. Se dibujan el canto de la hoja de al lado, de punta a punta de la pantalla
+     (cortado a la altura de la conversación parecía una barra de desplazamiento), y una pestaña que entra justo en el margen del chat. */
   .filo {
-    --filo: 0.4375rem;
+    --canto: 0.3125rem;
+    --pestana: 0.8125rem;
+    --hoja: var(--sup-2);
     position: absolute;
     z-index: 5;
-    top: calc(anchor(--zona-chat top, 3.25rem) + var(--esp-2));
-    bottom: calc(anchor(--zona-chat bottom, 8rem) + var(--esp-2));
+    inset-block: 0;
     display: block;
     width: var(--blanco-dedo);
     padding: 0;
     border: 0;
     background: none;
+    color: var(--texto-2);
     outline: none;
     pointer-events: none;
-  }
-  .filo[data-lado="lista"] {
-    left: 0;
-  }
-  .filo[data-lado="mision"] {
-    right: 0;
   }
   .filo::before {
     content: "";
     position: absolute;
     inset-block: 0;
-    width: var(--filo);
-    background: var(--sup-2);
-    box-shadow: inset 0 0 0 1px var(--contorno-isla);
-    transition: background-color 0.12s ease;
-  }
-  .filo[data-lado="lista"]::before {
-    left: 0;
-    border-radius: 0 var(--filo) var(--filo) 0;
-  }
-  .filo[data-lado="mision"]::before {
-    right: 0;
-    border-radius: var(--filo) 0 0 var(--filo);
+    width: var(--canto);
+    background: var(--hoja);
   }
   .filo > i {
     position: absolute;
-    top: 50%;
-    width: 0.1875rem;
-    height: 2.25rem;
-    border-radius: 0.125rem;
-    background: var(--texto-4);
+    top: calc((anchor(--zona-chat top, 3.25rem) + (100% - anchor(--zona-chat bottom, 8rem))) / 2);
+    display: grid;
+    width: var(--pestana);
+    height: 3.25rem;
+    place-items: center;
+    background: var(--hoja);
     translate: 0 -50%;
-    transition: background-color 0.12s ease;
+    transition: color 0.12s ease;
+  }
+  .filo[data-lado="lista"],
+  .filo[data-lado="lista"]::before,
+  .filo[data-lado="lista"] > i {
+    left: 0;
+  }
+  .filo[data-lado="mision"],
+  .filo[data-lado="mision"]::before,
+  .filo[data-lado="mision"] > i {
+    right: 0;
   }
   .filo[data-lado="lista"] > i {
-    left: calc((var(--filo) - 0.1875rem) / 2);
+    border-radius: 0 var(--r-md) var(--r-md) 0;
   }
   .filo[data-lado="mision"] > i {
-    right: calc((var(--filo) - 0.1875rem) / 2);
+    border-radius: var(--r-md) 0 0 var(--r-md);
   }
   .app[data-arrastre] .filo > i {
-    background: var(--texto);
+    color: var(--texto);
   }
-  .filo:focus-visible::before {
+  .filo:focus-visible > i {
     outline: 0.125rem solid var(--acento);
     outline-offset: 0.0625rem;
   }
@@ -78,7 +76,7 @@
       pointer-events: auto;
     }
     .filo:hover > i {
-      background: var(--texto);
+      color: var(--texto);
     }
   }
 

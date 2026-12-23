@@ -149,3 +149,11 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Permiso:** la descripción la escribe el modelo: se muestra como «para qué», y el comando entero está siempre a un toque («Ver qué corre»). Con un motivo de un hook, o sin descripción, el comando va a la vista. No se dice si se puede deshacer: la app no lo sabe.
 - **Cabecera:** flecha (con cuántos otros chats esperan una pregunta o un permiso, `otrosEsperan`), título, proyecto y «⋯». Estado, modelo, contexto y el panel de contexto viven en el «⋯».
 - Lo cubre `tests/hoja-celular.test.ts`. Se mira con `CELU=412x915 scripts/captura.sh lider-preguntas|lider-permiso|lider-estado`.
+
+## Los filos del chat en el celular (2026-12-22)
+
+- **Qué es (`src/hilo/Filos.tsx`, `filos.css`):** con `useAngosto` la lista, el chat y Misión son tres lugares pegados (`data-oculta`, `data-mision`) que `useDeslizar` (`src/deslizar.ts`) mueve con el dedo. En el chat asoma el canto de la lista y el de Misión, con una pestaña que entra en el margen. No usar una tira cortada a la altura de la conversación: parece una barra de desplazamiento.
+- **El dedo:** el arrastre empieza en cualquier parte de la conversación, porque en Android el borde es del Atrás. Los filos no se quedan con el dedo (`pointer-events: none`): el toque lo decide `filoTocado`, y lo que se puede tocar debajo tiene prioridad. Código y tablas se quedan con el gesto mientras les quede lugar. Con una hoja del chat arriba no se arrastra nada.
+- **Misión:** sin líder (chat nuevo, worker suelto) no asoma ni se arrastra. Se monta en un rato libre y queda dormida (`dormida`): lee una vez y no se vuelve a dibujar hasta que se la trae.
+- **Atrás:** hoja, Misión, chat, lista. Toda capa nueva usa `useAtrasHoja(abierta, cerrar, capa)` de `src/angosto.ts`, que no deja pasos de más.
+- Lo cubren `tests/deslizar.test.ts`, `tests/filos.test.ts` y, con el dedo simulado, `scripts/prueba-filos.mjs` (requiere build; con `FOTOS=<carpeta>` deja las fotos).

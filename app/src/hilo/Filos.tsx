@@ -3,6 +3,7 @@
 // (src/deslizar.ts) y arranca en cualquier parte de la conversación, no en el borde, que en Android es del Atrás.
 // No se quedan con el dedo (`pointer-events: none`): lo que está debajo se sigue desplazando y tocando. El toque lo mira la vista entera.
 import { useEffect, useRef } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { filoTocado } from "../filos-logica";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -33,11 +34,15 @@ export function Filos({ alLista, alMision }: { alLista: () => void; /** Sin func
   return (
     <>
       <button ref={uno} type="button" className="filo" data-lado="lista" aria-label={t("filo.lista")} onClick={alLista}>
-        <i aria-hidden="true" />
+        <i>
+          <ChevronRight size={12} strokeWidth={2.4} aria-hidden="true" />
+        </i>
       </button>
       {alMision ? (
         <button type="button" className="filo" data-lado="mision" aria-label={t("filo.mision")} onClick={alMision}>
-          <i aria-hidden="true" />
+          <i>
+            <ChevronLeft size={12} strokeWidth={2.4} aria-hidden="true" />
+          </i>
         </button>
       ) : null}
     </>

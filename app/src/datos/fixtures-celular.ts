@@ -1,7 +1,7 @@
 // La captura `lista-celular`: la lista del teléfono en cada situación (`HILOS_VARIANTE`, se pueden juntar con guiones). Sin variante, un chat con
 // una pregunta; `tres` esperan; `nada` falta; `sin-conexion`; `vacia`; `muchos` (40 chats); `largos` (títulos larguísimos). `mas-lista` abre el
 // «⋯», `pildora` la píldora crecida y `workers` muestra los de cada chat. Todo inventado.
-import type { Hilo, Lider, RespuestaHilos } from "./contrato";
+import type { Hilo, Lider, Mensaje, RespuestaHilos } from "./contrato";
 import { MODO } from "../modo";
 import { deActivas, hilo } from "./fixtures";
 
@@ -11,7 +11,7 @@ const HORA = 3600;
 const DIA = 86400;
 const con = (v: string) => MODO.variante?.includes(v) === true;
 
-const pide = (hace: number): Partial<Lider> => ({ actividad: AHORA - hace, pide: true, espera: { motivo: "pide", desde: (AHORA - hace) * 1000 } });
+const pide = (hace: number): Partial<Lider> => ({ origen: "app", actividad: AHORA - hace, pide: true, espera: { motivo: "pide", desde: (AHORA - hace) * 1000 } });
 const listo = (hace: number): Partial<Lider> => ({ actividad: AHORA - hace, espera: { motivo: "listo", desde: (AHORA - hace) * 1000 } });
 
 const LARGO = "Comparar los seguros del auto de las cuatro compañías que mandaron presupuesto y armar una planilla con los precios, las franquicias y lo que cada una deja afuera";
@@ -57,3 +57,16 @@ export const pendientesCelular = (sid: string) =>
   sid === "s-act-c1"
     ? [{ tipo: "permiso" as const, id: "f-celu", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: [{ question: PREGUNTA, header: "Turnos", multiSelect: false, options: [{ label: "Avisar otra vez", description: "Le llega un segundo mensaje." }, { label: "Cancelarlos", description: "Se libera el lugar." }] }], tool_use_id: "toolu_celu" }]
     : [{ tipo: "permiso" as const, id: "f-celu2", herramienta: "Bash", detalle: "Borrar las fotos repetidas", plan: null, preguntas: null, tool_use_id: "toolu_celu2" }];
+
+/** Lo hablado en cualquiera de estos chats: un pedido, lo que hizo y lo que encontró. */
+export const charlaDeLaLista = (): Mensaje[] => {
+  const ts = (min: number) => new Date((AHORA - min * MIN) * 1000).toISOString();
+  const yo = (i: number, texto: string, min: number): Mensaje => ({ i, rol: "user", texto, herramientas: [], ts: ts(min), modelo: null });
+  const el = (i: number, texto: string, min: number): Mensaje => ({ i, rol: "assistant", texto, herramientas: [], ts: ts(min), modelo: "claude-opus-5-5" });
+  return [
+    yo(0, "Fijate cuántos turnos quedaron sin confirmar este mes", 22),
+    el(1, "Son **14 de 96**. Casi todos caen en los mismos días:\n\n| Día | Sin confirmar | Vinieron igual |\n|---|---|---|\n| Martes | 6 | 5 |\n| Viernes | 5 | 2 |\n| Sábado | 3 | 3 |\n\nLos del viernes son los que más se pierden: el recordatorio sale el jueves a la noche y nadie lo mira.", 19),
+    yo(2, "¿Y si el recordatorio sale antes?", 12),
+    el(3, "Lo probé con los datos de octubre: mandándolo **dos días antes, al mediodía**, confirma el doble de gente.\n\n- El mensaje queda igual.\n- El que ya confirmó no recibe nada.\n- Los del lunes salen el sábado.\n\nMe falta saber qué hacer con los que no contestan ni así.", 7),
+  ];
+};

@@ -1,0 +1,351 @@
+#!/usr/bin/env node
+// Prueba del celular con el dedo (CDP, sin ventana, datos inventados): los filos del chat, los tres lugares (lista, chat y Misión), la píldora que
+// abre el chat con su pregunta arriba, y el Atrás en orden: hoja, Misión, chat, lista. Las cuentas puras están en tests/deslizar.test.ts y filos.test.ts.
+//   npm run build && node scripts/prueba-filos.mjs
+//   FOTOS=<carpeta>   en vez de probar, deja las fotos: lista, chat, izquierda y derecha a mitad, Misión y pregunta, en dos tamaños y dos temas
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { lanzarElectron } from "./electron-aislado.mjs";
+
+const raiz = path.resolve(import.meta.dirname, "..");
+const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+let fallas = 0;
+const lineas = [];
+const ok = (cond, que) => {
+  lineas.push(`${cond ? "ok   " : "FALLA"} ${que}`);
+  if (!cond) fallas++;
+};
+
+let puertos = 9300 + Math.floor(Math.random() * 500);
+async function abrir(env, W = 412, H = 915) {
+  const casa = mkdtempSync(path.join(os.tmpdir(), "trama-filos-"));
+  mkdirSync(path.join(casa, "estado"));
+  const puerto = puertos++;
+  const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
+    env: { ...process.env, HOME: casa, XDG_CONFIG_HOME: path.join(casa, "c"), XDG_DATA_HOME: path.join(casa, "d"), XDG_STATE_HOME: path.join(casa, "s"), HILOS_PRUEBA: "120", HILOS_IDIOMA: "es", HILOS_FIXTURES: "1", HILOS_CAPTURA_MS: "120000", HILOS_STATE: path.join(casa, "estado"), HILOS_PRUEBA_PERFIL: path.join(casa, "perfil"), HILOS_AGY: "/nonexistent/agy", ...env },
+    stdio: "ignore",
+  });
+  let url = null;
+  for (let i = 0; i < 200 && !url; i++) {
+    try {
+      const ts = await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json();
+      url = ts.find((t) => t.type === "page" && /^(file|https?):/.test(t.url))?.webSocketDebuggerUrl ?? null;
+    } catch {}
+    if (!url) await espera(100);
+  }
+  if (!url) throw new Error("la app no abrió");
+  const ws = new WebSocket(url);
+  await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+  let n = 0;
+  const pend = new Map();
+  ws.addEventListener("message", (e) => {
+    const m = JSON.parse(e.data);
+    pend.get(m.id)?.(m);
+    pend.delete(m.id);
+  });
+  const cdp = (method, params = {}) => new Promise((r) => (pend.set(++n, r), ws.send(JSON.stringify({ id: n, method, params }))));
+  const en = async (fn, ...args) => {
+    const r = await cdp("Runtime.evaluate", { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true });
+    if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? "error en la página");
+    return r.result?.result?.value;
+  };
+  const hasta = async (fn, ...args) => {
+    for (let i = 0; i < 60; i++) {
+      const v = await en(fn, ...args).catch(() => null);
+      if (v) return v;
+      await espera(50);
+    }
+    return null;
+  };
+  await cdp("Page.enable");
+  await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("trama.guias", JSON.stringify({ off: true, vistas: {} }))` });
+  await cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: true });
+  await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await cdp("Page.reload");
+  await hasta(() => !!document.querySelector(".app"));
+  await espera(900);
+  await en(() => document.querySelector(".app").classList.remove("pointer-events-none"));
+  const t = (type, x, y) => cdp("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+  const dedo = { apoyar: (x, y) => t("touchStart", x, y), mover: (x, y) => t("touchMove", x, y), levantar: () => t("touchEnd"), cancelar: () => t("touchCancel") };
+  const tocar = async (x, y, ms = 0) => {
+    await dedo.apoyar(x, y);
+    if (ms) await espera(ms);
+    await dedo.levantar();
+  };
+  const centro = (sel) =>
+    en((sel) => {
+      const el = [...document.querySelectorAll(sel)].find((e) => e.getClientRects().length);
+      const r = el?.getBoundingClientRect();
+      return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+    }, sel);
+  const tocarSel = async (sel, ms) => {
+    const c = await centro(sel);
+    if (c) await tocar(c.x, c.y, ms);
+    return !!c;
+  };
+  const llevar = async (x, y, dx, dy = 0, { pasos = 10, cada = 14, soltar = true } = {}) => {
+    await dedo.apoyar(x, y);
+    for (let i = 1; i <= pasos; i++) {
+      await dedo.mover(x + (dx * i) / pasos, y + (dy * i) / pasos);
+      await espera(cada);
+    }
+    if (soltar) {
+      // Quieto antes de soltar: sin envión.
+      await espera(130);
+      await dedo.levantar();
+    }
+  };
+  const lugar = () =>
+    en(() => {
+      const app = document.querySelector(".app");
+      const h = document.querySelector(".app > .hilo").getBoundingClientRect().left;
+      const m = document.querySelector(".app > .cs")?.getBoundingClientRect().left ?? null;
+      return { donde: !app.hasAttribute("data-oculta") ? "lista" : app.hasAttribute("data-mision") ? "mision" : "chat", h, m, l: document.querySelector(".barra-cuerpo").getBoundingClientRect().right, mano: app.hasAttribute("data-arrastre"), hoja: !!document.querySelector(".hoja-cel[data-abierta]") };
+    });
+  /** Espera a que quede en ese lugar y todo quieto. */
+  const queda = async (donde) =>
+    !!(await hasta(
+      (donde) => {
+        const app = document.querySelector(".app");
+        const es = !app.hasAttribute("data-oculta") ? "lista" : app.hasAttribute("data-mision") ? "mision" : "chat";
+        const h = document.querySelector(".app > .hilo").getBoundingClientRect().left;
+        return es === donde && Math.abs(h - { lista: innerWidth, chat: 0, mision: -innerWidth }[donde]) < 0.5 && !app.hasAttribute("data-arrastre");
+      },
+      donde,
+    ));
+  const hoja = async (si) => !!(await hasta((si) => !!document.querySelector(".hoja-cel[data-abierta]") === si, si));
+  const foto = async (archivo) => writeFileSync(archivo, Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+  return { W, H, cdp, en, hasta, dedo, tocar, tocarSel, centro, llevar, lugar, queda, hoja, foto, atras: () => en(() => history.back()), cerrar: () => (ws.close(), app.kill()) };
+}
+
+const con = async (env, W, H, fn) => {
+  const a = await abrir(env, W, H);
+  try {
+    await fn(a);
+  } catch (e) {
+    ok(false, `${env.HILOS_CAPTURA ?? "app"} ${W}×${H}: ${e.stack?.split("\n").slice(0, 3).join(" ")}`);
+  } finally {
+    a.cerrar();
+  }
+};
+
+// --- Los lugares, la hoja y el Atrás --------------------------------------------------------------------------------------------------------
+const lugares = (W, H, extra = {}) =>
+  con({ HILOS_CAPTURA: "lista-celular", HILOS_VARIANTE: "tres", ...extra }, W, H, async (a) => {
+    const q = `${W}${extra.HILOS_LETRA ? ` letra ${extra.HILOS_LETRA}` : ""}: `;
+    const y = Math.round(H * 0.4);
+    const largo0 = await a.en(() => history.length);
+    await a.tocarSel("button.pc");
+    await espera(300);
+    if ((await a.lugar()).donde === "lista") await a.tocarSel(".lc-abrir");
+    ok((await a.queda("chat")) && (await a.hoja(true)), q + "la píldora abre el chat y la pregunta sube sola");
+    if (!(await a.lugar()).hoja) return;
+    await espera(500);
+    await a.llevar(W * 0.3, y * 0.5, W * 0.5, 0, { soltar: false });
+    let l = await a.lugar();
+    ok(!l.mano && l.h === 0, q + "con la hoja abierta los costados no se arrastran");
+    await a.dedo.levantar();
+    await espera(100);
+    if (!(await a.lugar()).hoja) await a.tocarSel(".hoja-pil");
+    await a.hoja(true);
+    await a.atras();
+    ok((await a.hoja(false)) && (await a.queda("chat")), q + "Atrás cierra la hoja y deja el chat");
+    ok((await a.en(() => document.querySelector(".lado-n")?.textContent)) === "2", q + "la flecha dice que otros 2 chats esperan");
+    const filos = await a.en(() => [...document.querySelectorAll(".filo")].map((f) => ({ n: f.getAttribute("aria-label"), w: f.getBoundingClientRect().width, tapa: [...document.querySelectorAll(".conv > *")].some((c) => { const r = c.getBoundingClientRect(); const t = f.querySelector("i").getBoundingClientRect(); return r.width > 0 && r.left < t.right - 0.5 && r.right > t.left + 0.5; }) })));
+    ok(filos.length === 2 && filos.every((f) => f.n && f.w >= 44 && !f.tapa), q + `los dos filos con nombre, 44 px y sin tapar texto (${filos.map((f) => `${f.n}, ${f.w}`).join("; ")})`);
+    ok(await a.en(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".hilo").scrollWidth <= innerWidth), q + "nada más ancho que la pantalla");
+    await a.hasta(() => !!document.querySelector(".app > .cs .ms-franja"));
+
+    // Derecha a mitad, devolver, y pasada la mitad.
+    await a.llevar(W * 0.8, y, -W * 0.4, 0, { soltar: false });
+    l = await a.lugar();
+    ok(l.mano && Math.abs(l.h + W * 0.4) < 3 && Math.abs(l.m - (l.h + W)) < 1, q + `Misión sigue al dedo pegada al chat (${l.h.toFixed(0)}, ${l.m?.toFixed(0)})`);
+    await espera(130);
+    await a.dedo.levantar();
+    ok(await a.queda("chat"), q + "soltada antes de la mitad, vuelve al chat");
+    await a.llevar(W * 0.9, y, -W * 0.65);
+    ok(await a.queda("mision"), q + "pasada la mitad, queda Misión");
+    await a.atras();
+    ok(await a.queda("chat"), q + "Atrás cierra Misión antes que el chat");
+
+    // El dedo que sale de Misión no pasa de largo hasta la lista.
+    await a.llevar(W * 0.9, y, -W * 0.65);
+    await a.queda("mision");
+    await a.llevar(20, y, W - 30);
+    ok(await a.queda("chat"), q + "de Misión se vuelve al chat, no a la lista");
+
+    // Tocar los filos, y agarrar en el aire lo que se abrió tocando.
+    const zona = await a.en(() => { const r = document.querySelector(".conv-zona").getBoundingClientRect(); return (r.top + r.bottom) / 2; });
+    await a.tocar(W - 6, zona);
+    ok(await a.queda("mision"), q + "tocar el filo derecho abre Misión");
+    await a.tocarSel(".cs .cp-cab .lado");
+    ok(await a.queda("chat"), q + "la flecha de Misión vuelve al chat");
+    await a.en((z, W) => { const o = document.querySelector('.filo[data-lado="mision"]'); o.click(); }, zona, W);
+    await espera(70);
+    await a.dedo.apoyar(W * 0.5, y);
+    l = await a.lugar();
+    const h1 = l.h;
+    await a.dedo.mover(W * 0.5 + 40, y);
+    await espera(60);
+    l = await a.lugar();
+    ok(l.mano && Math.abs(l.h - Math.min(0, h1 + 40)) < 3, q + `lo que se abre tocando se agarra en el aire (${h1.toFixed(0)} → ${l.h.toFixed(0)})`);
+    await a.dedo.levantar();
+    await espera(500);
+    if ((await a.lugar()).donde === "mision") await a.atras();
+    await a.queda("chat");
+
+    // Responder desde Misión: se va ella y sube la hoja; el Atrás queda en orden.
+    await a.tocar(W - 6, zona);
+    await a.queda("mision");
+    ok(await a.tocarSel(".ms-responder"), q + "Misión ofrece responder");
+    ok((await a.queda("chat")) && (await a.hoja(true)), q + "Responder vuelve al chat con la pregunta arriba");
+    await espera(500);
+    await a.atras();
+    ok((await a.hoja(false)) && (await a.queda("chat")), q + "Atrás baja esa hoja");
+
+    // Vertical, cancelado por el sistema, y selección.
+    await a.llevar(W / 2, y + 100, 12, -120, { soltar: false });
+    ok(!(await a.lugar()).mano, q + "un movimiento vertical no mueve los costados");
+    await a.dedo.levantar();
+    await a.llevar(12, y, 90, 0, { soltar: false });
+    await a.dedo.cancelar();
+    ok(await a.queda("chat"), q + "si Android se queda con el dedo en el borde, todo vuelve a su lugar");
+    await a.dedo.apoyar(W / 2, y);
+    await a.en(() => getSelection().selectAllChildren(document.querySelector(".conv > *:not(.k)")));
+    for (let i = 1; i < 8; i++) await a.dedo.mover(W / 2 + i * 14, y);
+    ok(!(await a.lugar()).mano, q + "elegir texto manteniendo apretado no arrastra");
+    await a.dedo.levantar();
+    await a.en(() => getSelection().removeAllRanges());
+
+    // Menos movimiento: sigue al dedo y al soltar cambia de golpe.
+    await a.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+    await a.llevar(W * 0.9, y, -W * 0.65);
+    ok((await a.queda("mision")) && (await a.en(() => document.querySelector(".cs").getAnimations().length === 0)), q + `con menos movimiento llega igual, sin animar (${JSON.stringify([await a.lugar(), ...await a.en(() => [document.querySelector(".cs").getAnimations().map((x) => x.transitionProperty ?? "waapi"), matchMedia("(prefers-reduced-motion: reduce)").matches, getComputedStyle(document.querySelector(".cs")).transitionDuration])])})`);
+    await a.atras();
+    await a.queda("chat");
+    await a.cdp("Emulation.setEmulatedMedia", { features: [] });
+
+    // El filo izquierdo, y el Atrás hasta la lista sin pasos de más.
+    await a.tocar(6, zona);
+    ok(await a.queda("lista"), q + "tocar el filo izquierdo abre la lista");
+    await espera(300);
+    await a.tocarSel(".lc-abrir");
+    await a.queda("chat");
+    await espera(700);
+    if ((await a.lugar()).hoja) await a.atras();
+    await a.hoja(false);
+    await a.llevar(W * 0.9, y, -W * 0.65);
+    await a.queda("mision");
+    await a.atras();
+    await a.queda("chat");
+    await a.atras();
+    ok((await a.queda("lista")) && (await a.en(() => !history.state?.trama && !history.state?.tramaCapa)), q + "Atrás: Misión, chat, lista, y no queda ningún paso de más");
+    ok((await a.en(() => history.length)) - largo0 <= 3, q + "el historial no crece con cada ida y vuelta");
+  });
+
+// --- La lista con el dedo, y un worker abierto desde Misión: sin el modo captura, que apaga el toque largo ------------------------------------
+const lista = () =>
+  con({}, 412, 915, async (a) => {
+    const q = "lista: ";
+    const W = a.W;
+    const H = a.H;
+    ok(await a.hasta(() => document.querySelectorAll(".lc-abrir").length > 3), q + "llegan los chats");
+    await espera(400);
+    await a.tocarSel(".lc-abrir", 700);
+    ok(await a.hasta(() => !!document.querySelector(".cmenu")), q + `mantener apretado un chat abre su menú (${JSON.stringify([(await a.lugar()).donde, await a.en(() => [...document.querySelectorAll("[role=menu]")].map((x) => x.className))])})`);
+    ok((await a.lugar()).donde === "lista", q + "y no abre el chat");
+    await a.en(() => dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await a.tocar(W / 2, H - 200);
+    await a.hasta(() => !document.querySelector(".cmenu"));
+    await espera(400);
+    await a.tocarSel('.lc-cab .lc-ib[aria-haspopup="dialog"]');
+    ok(await a.hasta(() => !!document.querySelector(".hl[data-abierta]")), q + "el «⋯» de la lista sube su hoja");
+    await espera(400);
+    await a.atras();
+    ok((await a.hasta(() => !document.querySelector(".hl[data-abierta]"))) && (await a.lugar()).donde === "lista", q + "Atrás la baja y sigue en la lista");
+    await espera(400);
+    await a.tocarSel(".lc-cab .lc-ib");
+    await a.hasta(() => !!document.querySelector(".lc-busca input"));
+    await a.en(() => document.querySelector(".lc-busca input")?.focus());
+    const total = await a.en(() => document.querySelectorAll(".lc-abrir").length);
+    const buscado = await a.en(() => document.querySelector(".lc-abrir[data-lider] .lc-tit").textContent.trim());
+    await a.cdp("Input.insertText", { text: buscado });
+    ok(await a.hasta((b, total) => { const f = [...document.querySelectorAll(".lc-abrir")]; return f.length > 0 && f.length < total && f.some((x) => x.textContent.includes(b)); }, buscado, total), q + "buscar deja sólo lo que coincide");
+  });
+
+// --- Lo que se desplaza de costado ------------------------------------------------------------------------------------------------------------
+const codigo = () =>
+  con({ HILOS_CAPTURA: "lider-formato" }, 412, 915, async (a) => {
+    await a.queda("chat");
+    const caja = await a.hasta(() => {
+      const el = [...document.querySelectorAll(".conv *")].find((e) => e.scrollWidth > e.clientWidth + 60 && /auto|scroll/.test(getComputedStyle(e).overflowX) && e.getBoundingClientRect().top > 80 && e.getBoundingClientRect().bottom < 700);
+      if (!el) return null;
+      el.setAttribute("data-prueba-caja", "");
+      const r = el.getBoundingClientRect();
+      return { y: r.top + r.height / 2 };
+    });
+    ok(!!caja, "código: hay un bloque más ancho que la pantalla");
+    const corrido = () => a.en(() => document.querySelector("[data-prueba-caja]").scrollLeft);
+    await a.llevar(330, caja.y, -60, 0, { soltar: false });
+    ok(!(await a.lugar()).mano && (await corrido()) > 20, `código: con lugar para correr se corre él (${await corrido()} px) y Misión no se mueve`);
+    await a.dedo.levantar();
+    await a.en(() => (document.querySelector("[data-prueba-caja]").scrollLeft = 1e5));
+    await espera(200);
+    await a.llevar(330, caja.y, -160, 0, { soltar: false });
+    ok((await a.lugar()).mano, "código: ya en su final, el mismo gesto trae Misión");
+    await a.dedo.cancelar();
+    await a.queda("chat");
+    const antes = await a.en(() => document.querySelector(".conv-zona").scrollTop);
+    await a.llevar(8, 300, 0, 150);
+    ok((await a.en(() => document.querySelector(".conv-zona").scrollTop)) < antes, "el dedo sobre el filo sigue desplazando la conversación");
+  });
+
+// Sin líder no hay Misión: sólo asoma la lista.
+const sinMision = () =>
+  con({ HILOS_CAPTURA: "lider-nuevo" }, 412, 915, async (a) => {
+    await a.queda("chat");
+    ok((await a.en(() => [...document.querySelectorAll(".filo")].map((f) => f.dataset.lado).join())) === "lista", "en un chat nuevo sólo asoma la lista");
+    await a.llevar(360, 300, -250, 0, { soltar: false });
+    ok(!(await a.lugar()).mano, "y hacia ese lado no se arrastra nada");
+    await a.dedo.levantar();
+  });
+
+if (fotos) {
+  mkdirSync(fotos, { recursive: true });
+  const una = (tema, W, H) =>
+    con({ HILOS_CAPTURA: "lista-celular", HILOS_VARIANTE: "tres", HILOS_TEMA: tema }, W, H, async (a) => {
+      const f = (x) => a.foto(path.join(fotos, `${x}-${W}x${H}-${tema}.png`));
+      const y = Math.round(H * 0.4);
+      await f("1-lista");
+      await a.tocarSel('.lc-abrir[data-lider="s-act-c1"]');
+      await a.queda("chat");
+      await a.hoja(true);
+      await espera(900);
+      await f("6-pregunta");
+      await a.atras();
+      await a.hoja(false);
+      await a.hasta(() => !!document.querySelector(".app > .cs .ms-franja"));
+      await espera(700);
+      await f("2-chat");
+      await a.llevar(W * 0.25, y, W * 0.5, 0, { soltar: false });
+      await espera(100);
+      await f("3-izquierda-a-mitad");
+      await a.dedo.cancelar();
+      await a.queda("chat");
+      await a.llevar(W * 0.8, y, -W * 0.5, 0, { soltar: false });
+      await espera(100);
+      await f("4-derecha-a-mitad");
+      await a.dedo.cancelar();
+      await a.queda("chat");
+      await a.llevar(W * 0.9, y, -W * 0.65);
+      await a.queda("mision");
+      await espera(400);
+      await f("5-mision");
+    });
+  await Promise.all([una("oscuro", 412, 915), una("claro", 412, 915), una("oscuro", 360, 740), una("claro", 360, 740)]);
+} else await Promise.all([lugares(412, 915), lugares(360, 740, { HILOS_LETRA: "18" }), codigo(), sinMision(), lista()]);
+console.log(lineas.join("\n"));
+console.log(fallas ? `\n${fallas} fallas` : "\ntodo bien");
+process.exit(fallas ? 1 : 0);
