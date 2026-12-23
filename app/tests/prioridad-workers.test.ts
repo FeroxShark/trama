@@ -3,8 +3,9 @@
 // CPUQuota al slice mientras hay un juego o un cliente de Moonlight. Las pruebas nunca tocan el systemd,
 // el `modo` ni el Sunshine reales de la sesión: usan binarios falsos en un PATH aislado.
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -408,6 +409,49 @@ test("trama-tope-juego: política desconocida falla cerrado y no quita un tope y
   pol = verificarPoliticaJuegoLinux({ env: f.env, plat: "linux", scriptTope: TOPE, anda });
   assert.equal(pol.ok, false);
   assert.equal(pol.juego, "desconocido");
+});
+
+test("trama-tope-juego: un proceso que muere mientras se lee su línea de comandos no lo deja girando", { skip: process.platform !== "linux", timeout: 30_000 }, async (t) => {
+  const f = systemdFalso(t);
+  // Un proceso de verdad con tantos argumentos que leerlos lleva un rato: se lo mata cuando el script ya abrió su `cmdline`.
+  const victima = spawn("sh", ["-c", "read x", "sh", ...Array<string>(100_000).fill("a")], { stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
+  t.after(() => victima.kill("SIGKILL"));
+  await once(victima, "spawn");
+  const cmdline = `/proc/${victima.pid}/cmdline`;
+  mkdirSync(path.join(f.procDir, "2001"));
+  symlinkSync(cmdline, path.join(f.procDir, "2001", "cmdline"));
+  const tope = spawn(TOPE, ["--estado"], { env: f.env, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+  t.after(() => tope.kill("SIGKILL"));
+  let salida = "";
+  tope.stdout.on("data", (d) => (salida += d));
+  const fin = once(tope, "close");
+  const leyendo = () => {
+    try {
+      return readdirSync(`/proc/${tope.pid}/fd`).some((n) => {
+        try {
+          return readlinkSync(`/proc/${tope.pid}/fd/${n}`) === cmdline;
+        } catch {
+          return false;
+        }
+      });
+    } catch {
+      return false;
+    }
+  };
+  await esperarHasta(leyendo, { tope: 10_000, cada: 1 });
+  // Quieto hasta que el proceso muera del todo: de un zombi se lee vacío (y corta bien); el error sale recién cuando ya no está.
+  tope.kill("SIGSTOP");
+  const muerta = once(victima, "exit");
+  victima.kill("SIGKILL");
+  await muerta;
+  tope.kill("SIGCONT");
+  const reloj = new AbortController();
+  // espera-justificada: es el tope que dice que el script quedó girando
+  const colgado = setTimeout(() => reloj.abort(), 10_000);
+  const codigo = await Promise.race([fin.then(([c]) => c as number), once(reloj.signal, "abort").then(() => "quedó girando")]);
+  clearTimeout(colgado);
+  assert.equal(codigo, 0);
+  assert.match(salida, /juego: no/);
 });
 
 test("trama-tope-juego: ve un juego de Proton por su ejecutable, pero no un proceso que sólo nombra steamapps en los argumentos", { skip: process.platform !== "linux" }, async (t) => {

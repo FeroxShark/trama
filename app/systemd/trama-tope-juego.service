@@ -2,4 +2,6 @@
 Description=Trama: tope de CPU a los workers mientras hay un juego
 [Service]
 Type=oneshot
+# Tarda décimas; un oneshot no tiene tope propio y colgado gastaría un núcleo sin que nadie lo vea.
+TimeoutStartSec=20
 ExecStart=%h/.local/share/trama/fuente/motor/bin/trama-tope-juego

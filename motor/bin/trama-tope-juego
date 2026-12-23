@@ -107,8 +107,9 @@ juego_steam() {
   for c in "$PROC_DIR"/[0-9]*/cmdline; do
     [[ -r "$c" ]] || continue
     a0=""
-    # un proceso que termina entre el glob y la lectura: sin aviso
-    { while IFS= read -r -d '' tok || [[ -n "$tok" ]]; do
+    # Un proceso que termina entre el glob y la lectura: sin aviso. `tok` se vacía antes de cada `read`: si el proceso muere a
+    # media lectura, `read` falla sin tocarlo y con el valor de antes el `||` no cortaba nunca (giró 9 h al 95 % de un núcleo).
+    { while tok=""; IFS= read -r -d '' tok || [[ -n "$tok" ]]; do
       if [[ -z "$a0" ]]; then
         a0="$tok"
         [[ "${a0,,}" =~ steamapps[/\\]common[/\\] || "${a0##*/}" == reaper ]] && return 0
