@@ -4,6 +4,8 @@
 
 /** Lo que se espera desde la última tecla para filtrar. */
 export const ESPERA_FILTRO_MS = 90;
+/** Al vaciar el campo no hay más letras que esperar: la lista entera vuelve apenas se pintó el campo vacío. */
+export const ESPERA_VACIO_MS = 20;
 /** Cuántas ramas (chats) se dibujan de entrada y cuántas se suman por tanda. */
 export const TANDA = 24;
 export const ESPERA_TANDA_MS = 60;
@@ -39,7 +41,7 @@ export function crearBuscador(filtrar: (q: string, ya: boolean) => void, reloj: 
       pendiente = reloj.poner(() => {
         pendiente = null;
         filtrar(texto, false);
-      }, ESPERA_FILTRO_MS);
+      }, q.trim() ? ESPERA_FILTRO_MS : ESPERA_VACIO_MS);
     },
     /** Lo cambia desde afuera del campo (Esc, una captura): texto y filtro juntos. */
     fijar(q: string) {
