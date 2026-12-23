@@ -39,7 +39,8 @@ async function leerNuevo(ruta: string, st: { size: number; ino: number; mtimeMs:
     try {
       const buf = Buffer.alloc(st.size - l.pos);
       const { bytesRead } = await fh.read(buf, 0, buf.length, l.pos);
-      const datos = Buffer.concat([l.resto, buf.subarray(0, bytesRead)]);
+      // Sin resto no se copia: en una primera lectura grande serían decenas de MB de más.
+      const datos = l.resto.length ? Buffer.concat([l.resto, buf.subarray(0, bytesRead)]) : buf.subarray(0, bytesRead);
       const corte = datos.lastIndexOf(NL);
       if (corte >= 0) {
         for (const linea of datos.subarray(0, corte).toString("utf8").split("\n")) if (linea) l.completas.push(linea);

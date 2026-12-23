@@ -100,7 +100,7 @@ import { leerUmbralYa } from "./contexto.ts";
 import { parsearModelo } from "./dsh.ts";
 import { parsearModelo as parsearOpencode } from "./opencode.ts";
 import { pedidoDe } from "./cache.ts";
-import { convDe } from "./conv-cache.ts";
+import { convDe, olvidarConv } from "./conv-cache.ts";
 import { guardada, igual, juntar, lecturaDe, oficialDe, type Lectura } from "./uso.ts";
 import { errorT, textoT } from "./errores.ts";
 import { enScope, murioPorMemoria, SLICE_CHATS, unidadNueva, unidadPropia } from "./scope.ts";
@@ -2921,6 +2921,7 @@ export async function cerrar(sid: string, motivo?: unknown): Promise<void> {
   }
   guardados = (await lideresApp()).filter((g) => g.sid !== sid);
   await guardar();
+  olvidarConv(sid);
   for (const x of preguntasChat.cerrarChat(sid)) avisarPregunta(sid, x);
   alCambio();
 }

@@ -1,0 +1,123 @@
+// Los topes de memoria del motor: cada prueba falla si lo que retiene o reserva vuelve a crecer sin límite.
+import assert from "node:assert/strict";
+import { appendFileSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { registerHooks } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { mock, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+// El main se importa con los .js de sus imports (como en dist-electron): se mapean a los .ts del checkout.
+registerHooks({
+  resolve(spec, ctx, next) {
+    if (spec.startsWith(".") && spec.endsWith(".js") && ctx.parentURL?.includes("/electron/")) {
+      const ts = path.join(path.dirname(fileURLToPath(ctx.parentURL)), spec.slice(0, -3) + ".ts");
+      if (existsSync(ts)) return next(spec.slice(0, -3) + ".ts", ctx);
+    }
+    return next(spec, ctx);
+  },
+});
+const jsonl = await import("../electron/contexto-jsonl.ts");
+const conv = await import("../electron/conv-cache.ts");
+const { delgado } = await import("../electron/cli/pa/hilos.ts");
+const { Lector } = await import("../electron/transcripts.ts");
+const { AlmacenMemoria } = await import("../electron/memoria-almacen.ts");
+
+const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-memoria-"));
+/** Un transcript de unos `mb` MB. */
+function transcript(nombre: string, mb: number): string {
+  const f = path.join(tmp, `${nombre}.jsonl`);
+  const linea = JSON.stringify({ type: "user", message: { role: "user", content: "x".repeat(1 << 20) } }) + "\n";
+  writeFileSync(f, linea.repeat(mb));
+  return f;
+}
+
+test("panel de contexto: lo retenido no pasa del tope y se suelta si nadie lo pide", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    for (let i = 0; i < 5; i++) await jsonl.leerTranscript(transcript(`panel${i}`, 12));
+    assert.ok(jsonl.retenido().bytes <= jsonl.TOPE_BYTES, `retiene ${jsonl.retenido().bytes}`);
+    // El último queda aunque solo pase el tope: es el que se está mirando.
+    await jsonl.leerTranscript(transcript("enorme", 40));
+    assert.equal(jsonl.retenido().archivos, 1);
+    mock.timers.tick(jsonl.QUIETO_MS);
+    assert.equal(jsonl.retenido().archivos, 0);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("conversaciones: tope por peso, el chat cerrado se suelta y la quieta también", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    conv.olvidarConv();
+    for (let i = 0; i < 6; i++) await conv.convDe(`s${i}`, transcript(`conv${i}`, 20));
+    assert.ok(conv.retenidas().bytes <= conv.MAX_BYTES, `retiene ${conv.retenidas().bytes}`);
+    assert.ok(conv.retenidas().sesiones >= 2);
+    const f = transcript("cerrado", 1);
+    conv.olvidarConv();
+    await conv.convDe("c", f);
+    await conv.convDe("c#gemini", f);
+    await conv.convDe("otro", f);
+    conv.olvidarConv("c");
+    assert.equal(conv.retenidas().sesiones, 1);
+    mock.timers.tick(conv.QUIETA_MS);
+    assert.equal(conv.retenidas().sesiones, 0);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("lista de hilos: de cada mensaje no se guarda el contenido pesado", () => {
+  const gordo = "y".repeat(1 << 20);
+  const a = delgado({ type: "assistant", cwd: "/x", toolUseResult: { stdout: gordo }, message: { model: "m", usage: { output_tokens: 1 }, content: [{ type: "tool_use", input: { content: gordo } }] } });
+  const u = delgado({ type: "user", message: { content: [{ type: "text", text: gordo }, { type: "image", source: { data: gordo } }] } });
+  assert.ok(JSON.stringify(a).length < 500);
+  assert.ok(JSON.stringify(u).length < 5000);
+});
+
+test("consumo: se lee de a trozos chicos y una línea larga igual cuenta", async () => {
+  const f = path.join(tmp, "consumo.jsonl");
+  const msg = (id: string, relleno: number) =>
+    JSON.stringify({ type: "assistant", message: { id, model: "m", usage: { output_tokens: 5 }, content: [{ type: "text", text: "z".repeat(relleno) }] } }) + "\n";
+  writeFileSync(f, "");
+  for (let i = 0; i < 100; i++) appendFileSync(f, msg(`a${i}`, 50_000));
+  const reservar = Buffer.allocUnsafe.bind(Buffer);
+  let mayor = 0;
+  const espia = mock.method(Buffer, "allocUnsafe", (n: number) => ((mayor = Math.max(mayor, n)), reservar(n)));
+  const l = new Lector(f, 0);
+  try {
+    await l.leer();
+    assert.ok(mayor <= 1 << 20, `reservó ${mayor}`);
+    appendFileSync(f, msg("larga", 2 << 20) + msg("despues", 10));
+    await l.leer();
+  } finally {
+    espia.mock.restore();
+  }
+  assert.equal(l.lectura.total.m?.salida, 5 * 102);
+});
+
+test("búsqueda en la memoria: no trae los textos de todo el índice", () => {
+  const almacen = AlmacenMemoria.abrir(path.join(tmp, "m.sqlite"), { modeloId: "x", dims: 4 });
+  almacen.guardarDocumento({
+    clave: "d", fuente: "doc", ruta: "/d.md", proyecto: "", titulo: "t", mtime_ms: 1, tamano: 1, sha256: "s",
+    fragmentos: Array.from({ length: 50 }, (_, i) => ({ encabezado: "", linea_inicio: i, linea_fin: i, texto: `parte ${i}`, vector: [1, i / 50, 0, 0] })),
+  });
+  const P = Object.getPrototypeOf(new DatabaseSync(":memory:").prepare("SELECT 1"));
+  const all = P.all;
+  let filas = 0;
+  const espia = mock.method(P, "all", function (this: unknown, ...a: unknown[]) {
+    const r = all.apply(this, a);
+    filas += r.length;
+    return r;
+  });
+  try {
+    const r = almacen.buscarVectorial([1, 0, 0, 0], { limite: 3 }, 0);
+    assert.deepEqual(r.map((x) => x.texto), ["parte 0", "parte 1", "parte 2"]);
+    assert.ok(filas <= 3, `trajo ${filas} filas de una`);
+  } finally {
+    espia.mock.restore();
+    almacen.cerrar();
+  }
+});

@@ -37,9 +37,9 @@ export function convDe(sid: string, archivo: string | null): Promise<EstadoConv>
   return esta;
 }
 
-/** Suelta lo recordado (de una sesión, o de todas). */
+/** Suelta lo recordado: de una sesión (con lo de cada motor, `sid#familia`) o de todas. */
 export function olvidarConv(sid?: string) {
-  for (const k of sid === undefined ? [...entradas.keys()] : [sid]) soltar(k);
+  for (const k of [...entradas.keys()]) if (sid === undefined || k === sid || k.startsWith(`${sid}#`)) soltar(k);
 }
 
 /** Cuánto hay retenido: sesiones y bytes de transcript (para los tests). */
