@@ -176,3 +176,52 @@ export function vecino(indice: number, total: number, sentido: 1 | -1): number |
   const j = indice + sentido;
   return j >= 0 && j < total ? j : null;
 }
+
+// --- Pasar de una foto a otra -----------------------------------------------------------------------------------
+
+/** Dos eventos de rueda con menos que esto entre ellos son el mismo gesto (un trackpad manda uno por cuadro, inercia incluida). */
+export const PAUSA_GESTO = 180;
+/** Cuánto hay que juntar para que un gesto pase de foto: un diente de rueda lo supera de una; un roce del trackpad, no. */
+const UMBRAL_RUEDA = 24;
+
+export type GestoRueda = { ultimo: number; modo: "pasar" | "zoom"; junto: number; hecho: boolean };
+
+/**
+ * Qué hace un evento de rueda. `pasa`: hay más de una foto y la que se mira está entera. El modo se decide al empezar el gesto (quien
+ * achica hasta que entra no salta de foto con el mismo impulso) y cada gesto pasa a lo sumo una. Devuelve `"zoom"`, `1`/`-1` o `null`.
+ */
+export function ruedaDeVisor(
+  antes: GestoRueda | null,
+  { delta, ahora, pasa, ctrl }: { delta: number; ahora: number; pasa: boolean; ctrl: boolean },
+): { gesto: GestoRueda | null; accion: "zoom" | 1 | -1 | null } {
+  // Ctrl + rueda (y el pellizco de un trackpad, que llega así) siempre agranda.
+  if (ctrl) return { gesto: null, accion: "zoom" };
+  const sigue = antes && ahora - antes.ultimo < PAUSA_GESTO;
+  const g: GestoRueda = sigue ? { ...antes, ultimo: ahora } : { ultimo: ahora, modo: pasa ? "pasar" : "zoom", junto: 0, hecho: false };
+  if (g.modo === "zoom") return { gesto: g, accion: "zoom" };
+  if (g.hecho) return { gesto: g, accion: null };
+  g.junto += delta;
+  if (Math.abs(g.junto) < UMBRAL_RUEDA) return { gesto: g, accion: null };
+  g.hecho = true;
+  return { gesto: g, accion: g.junto > 0 ? 1 : -1 };
+}
+
+/** Un dedo que se corrió `dx`,`dy` en `ms`: `1` pasa a la siguiente (hacia la izquierda), `-1` a la anterior, `null` se queda. */
+export function pasoDeDedo(dx: number, dy: number, ms: number, ancho: number): 1 | -1 | null {
+  const x = Math.abs(dx);
+  if (x < Math.abs(dy) * 1.3) return null;
+  const lejos = x >= Math.min(96, ancho * 0.22);
+  const tiron = x >= 32 && ms > 0 && x / ms > 0.45;
+  return lejos || tiron ? (dx < 0 ? 1 : -1) : null;
+}
+
+/** Una foto de la galería: un archivo por su ruta, o los bytes que ya se tienen (`src`: data: o blob:). */
+export type FotoGaleria = { clave: string; ruta: string; src?: undefined } | { clave: string; ruta?: undefined; src: string };
+
+/** Llegaron mensajes de más arriba: suma adelante las fotos que quedaron antes de la primera que ya se tenía. */
+export function sumarAnteriores(viejas: readonly FotoGaleria[], nuevas: readonly FotoGaleria[]): FotoGaleria[] {
+  const primera = viejas[0];
+  const i = primera ? nuevas.findIndex((x) => (primera.ruta ? x.ruta === primera.ruta : x.src === primera.src)) : -1;
+  const antes = i > 0 ? nuevas.slice(0, i).filter((x) => !x.ruta || !viejas.some((y) => y.ruta === x.ruta)) : [];
+  return [...antes, ...viejas];
+}

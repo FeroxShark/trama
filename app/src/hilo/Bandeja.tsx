@@ -17,7 +17,7 @@ import { urlDe } from "./adjuntos";
 import { aplicarOrden, cabecera, canalDe, confirmacion, corrimiento, destinoArrastre, mover, pasoDe, sobraConfirmar, type IconoTab } from "./bandeja-logica";
 import type { Encolado } from "./cola";
 import { useCorrector } from "../paneles/ajustes-corrector";
-import { Visor } from "./Imagenes";
+import { VerFotos } from "./VerArchivo";
 import { Sistema, type IntegrarAviso } from "./Sistema";
 import { nombreRemitente, TarjetaRemitente } from "./TarjetaRemitente";
 import { lineaAviso } from "./sistema-logica";
@@ -290,7 +290,7 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
   };
 
   return (
-    <div ref={raiz} className="band" data-tono={cab.tono} data-plegada={plegada ? "" : undefined} data-dentro={dentro ? "" : undefined}>
+    <div ref={raiz} className="band" data-galeria="aparte" data-tono={cab.tono} data-plegada={plegada ? "" : undefined} data-dentro={dentro ? "" : undefined}>
       <div className="band-tope">
         <div className="band-tab" role="status" data-camino-cola={enviados ? "" : undefined} data-tip={enviados ? t("cola.caminoTip") : undefined}>
           <Icono size={14} strokeWidth={2.2} aria-hidden="true" />
@@ -547,18 +547,24 @@ const Texto = memo(function Texto({ texto, vacio }: { texto: string; vacio: stri
 
 /** Una miniatura a la derecha del texto (y cuántas más hay); un clic, grande. Todas se ven al editar. */
 const Minis = memo(function Minis({ imagenes }: { imagenes: readonly Imagen[] }) {
-  const [abierta, setAbierta] = useState<Imagen | null>(MODO.captura === "lider-cola" && MODO.variante === "visor" ? (imagenes[0] ?? null) : null);
+  const [abierta, setAbierta] = useState<{ src: string; desde: HTMLElement | null } | null>(MODO.captura === "lider-cola" && MODO.variante === "visor" && imagenes[0] ? { src: urlDe(imagenes[0]), desde: null } : null);
   const ven = imagenes.slice(0, MINIS_MAX);
   const mas = imagenes.length - ven.length;
   return (
     <div className="band-minis">
       {ven.map((img, k) => (
-        <button key={k} type="button" className="band-mini" data-mini-cola aria-label={t("adjunto.ver")} data-tip={t("adjunto.ver")} onClick={() => setAbierta(img)}>
+        <button key={k} type="button" className="band-mini" data-mini-cola data-foto="" aria-label={t("adjunto.ver")} data-tip={t("adjunto.ver")} onClick={(e) => setAbierta({ src: urlDe(img), desde: e.currentTarget })}>
           <img src={urlDe(img)} alt="" decoding="async" />
           {mas > 0 && k === ven.length - 1 ? <span className="band-mas">+{mas}</span> : null}
         </button>
       ))}
-      {abierta ? <Visor img={abierta} alCerrar={() => setAbierta(null)} /> : null}
+      {/* Las que no entran en la fila también se recorren en el visor (ocultas: no se pintan). */}
+      {imagenes.slice(MINIS_MAX).map((img, k) => (
+        <span key={k} data-foto="" hidden>
+          <img src={urlDe(img)} alt="" loading="lazy" />
+        </span>
+      ))}
+      {abierta ? <VerFotos src={abierta.src} desde={abierta.desde} alCerrar={() => setAbierta(null)} /> : null}
     </div>
   );
 });

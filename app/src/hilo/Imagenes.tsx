@@ -1,116 +1,19 @@
 // Las imágenes de un mensaje del usuario a un líder (B26): miniaturas en su globo
-// (y en la caja, con × para sacarlas); un clic abre la imagen grande sobre la
-// vista (un clic, Esc o su botón la cierran; mientras llega dice que está cargando). Un archivo que no es imagen es un chip con su
+// (y en la caja, con × para sacarlas); un clic abre la imagen en el visor de
+// VerArchivo.tsx, con las otras del chat (las de la caja, sólo entre ellas). Un archivo que no es imagen es un chip con su
 // nombre (en la caja, con ×; en el globo, sacado de la línea con su ruta).
-import { memo, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { createPortal } from "react-dom";
+import { memo, useContext, useEffect, useState } from "react";
 import { FileText, ImageIcon, ImageOff, X } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
 import type { ArchivoAdjunto } from "../../electron/adjunto";
 import type { Imagen } from "../../electron/imagenes";
 import { nombreDe, rutaImagen } from "../../electron/imagen-ruta";
 import { archivoDeRuta } from "../../electron/archivo-ruta";
 import { fuente } from "../datos/fuente";
-import { useAtrasVisor } from "../angosto";
-import { useFoco } from "../foco";
-import { MODO } from "../modo";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { esArchivo, urlDe, type Adjunto } from "./adjuntos";
 import { MaquinaDelChat } from "./maquina-chat";
-import { useDosDedos } from "./dos-dedos";
-import { VerArchivo } from "./VerArchivo";
-import { pellizco } from "./visor-zoom";
-
-const ABRIR = { type: "spring", stiffness: 520, damping: 40 } as const;
-
-/** La captura `lider-imagenes` con `HILOS_VARIANTE=visor`: el visor abierto y la imagen sin llegar, para ver el "Cargando…". */
-const VISOR_CARGANDO = MODO.captura === "lider-imagenes" && MODO.variante === "visor";
-
-/** Qué se ve en el visor mientras la imagen no está: nada que se mueva, una línea quieta. */
-type Carga = "cargando" | "lista" | "falla";
-
-export function Visor({ img, src, alCerrar }: { img?: Imagen; /** O la URL ya armada. */ src?: string; alCerrar: () => void }) {
-  const quieto = useReducedMotion();
-  // El atrás del celular cierra el visor, no el chat.
-  const cerrar = useAtrasVisor(alCerrar);
-  useIdioma();
-  const [carga, setCarga] = useState<Carga>("cargando");
-  const foto = useRef<HTMLImageElement>(null);
-  const caja = useRef<HTMLDivElement>(null);
-  useFoco(caja, { alCerrar: cerrar });
-  // Con dos dedos se agranda y con uno, agrandada, se corre. La cuenta es la del visor de archivos (visor-zoom.ts).
-  const [vista, setVista] = useState({ escala: 1, pan: { x: 0, y: 0 } });
-  const base = useRef(vista);
-  useDosDedos(caja, {
-    empezar: () => (base.current = vista),
-    mover: (factor, antes, ahora) => {
-      const f = foto.current;
-      const c = caja.current;
-      if (!f || !c) return;
-      const r = c.getBoundingClientRect();
-      const centro = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      setVista(
-        pellizco(base.current, factor, { x: antes.x - centro.x, y: antes.y - centro.y }, { x: ahora.x - antes.x, y: ahora.y - antes.y }, { ancho: f.offsetWidth, alto: f.offsetHeight }, { ancho: r.width, alto: r.height }, 1, 1),
-      );
-    },
-    puedeCorrer: () => vista.escala > 1.01,
-  });
-  // Una imagen que ya estaba en el caché del navegador no avisa con `load` si llegó antes de enganchar el aviso.
-  useLayoutEffect(() => {
-    const f = foto.current;
-    if (!VISOR_CARGANDO && f?.complete) setCarga(f.naturalWidth > 0 ? "lista" : "falla");
-  }, []);
-  return createPortal(
-    <motion.div
-      ref={caja}
-      className="visor"
-      role="dialog"
-      aria-modal="true"
-      tabIndex={-1}
-      aria-label={t("adjunto.imagen")}
-      aria-busy={carga === "cargando"}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: quieto ? 0 : 0.14 }}
-      // Agrandada, un toque la vuelve a entera; entera, cierra.
-      onClick={() => (vista.escala > 1.01 ? setVista({ escala: 1, pan: { x: 0, y: 0 } }) : cerrar())}
-    >
-      {carga !== "lista" ? (
-        <div className="visor-estado" role="status" data-falla={carga === "falla" ? "" : undefined}>
-          {t(carga === "falla" ? "adjunto.noAbre" : "adjunto.cargando")}
-        </div>
-      ) : null}
-      <motion.img
-        ref={foto}
-        src={VISOR_CARGANDO ? undefined : (src ?? (img ? urlDe(img) : undefined))}
-        // En variables: un `scale` en `style` lo toma Motion y lo pisa con su animación de entrada.
-        style={{ "--zoom": vista.escala, "--dx": `${vista.pan.x}px`, "--dy": `${vista.pan.y}px` } as CSSProperties}
-        alt={t("adjunto.imagen")}
-        data-lista={carga === "lista" ? "" : undefined}
-        onLoad={() => setCarga("lista")}
-        onError={() => setCarga("falla")}
-        initial={quieto ? false : { scale: 0.96 }}
-        animate={{ scale: 1 }}
-        transition={ABRIR}
-      />
-      <button
-        type="button"
-        className="visor-x"
-        data-cerrar-visor
-        aria-label={t("adjunto.cerrar")}
-        data-tip={t("adjunto.cerrar")}
-        onClick={(e) => {
-          e.stopPropagation();
-          cerrar();
-        }}
-      >
-        <X size={16} strokeWidth={2.2} />
-      </button>
-    </motion.div>,
-    document.body,
-  );
-}
+import { VerArchivo, VerFotos, VISOR_CARGANDO } from "./VerArchivo";
 
 /** Un archivo adjunto: su nombre (la ruta, en el tooltip). */
 const Chip = ({ nombre }: { nombre: string }) => (
@@ -125,11 +28,11 @@ const SIN_ARCHIVOS: readonly ArchivoAdjunto[] = [];
 /** Las miniaturas de un mensaje mandado (un clic, grande) y sus archivos. */
 export const Miniaturas = memo(function Miniaturas({ imagenes, archivos = SIN_ARCHIVOS }: { imagenes: readonly Imagen[]; archivos?: readonly ArchivoAdjunto[] }) {
   useIdioma();
-  const [abierta, setAbierta] = useState<number | null>(VISOR_CARGANDO ? 0 : null);
+  const [abierta, setAbierta] = useState<{ k: number; desde: HTMLElement | null } | null>(VISOR_CARGANDO ? { k: 0, desde: null } : null);
   return (
     <div className="minis">
       {imagenes.map((img, k) => (
-        <button key={k} type="button" className="miniatura" aria-label={t("adjunto.ver")} data-tip={t("adjunto.ver")} onClick={() => setAbierta(k)}>
+        <button key={k} type="button" className="miniatura" data-foto="" aria-label={t("adjunto.ver")} data-tip={t("adjunto.ver")} onClick={(e) => setAbierta({ k, desde: e.currentTarget })}>
           <img src={urlDe(img)} alt="" loading="lazy" decoding="async" />
         </button>
       ))}
@@ -138,7 +41,7 @@ export const Miniaturas = memo(function Miniaturas({ imagenes, archivos = SIN_AR
           <Chip nombre={a.nombre} />
         </div>
       ))}
-      {abierta !== null && imagenes[abierta] ? <Visor img={imagenes[abierta]} alCerrar={() => setAbierta(null)} /> : null}
+      {abierta && imagenes[abierta.k] ? <VerFotos src={urlDe(imagenes[abierta.k])} desde={abierta.desde} alCerrar={() => setAbierta(null)} /> : null}
     </div>
   );
 });
@@ -146,15 +49,15 @@ export const Miniaturas = memo(function Miniaturas({ imagenes, archivos = SIN_AR
 /** Las que esperan en la caja: con × para sacarlas. */
 export const Adjuntos = memo(function Adjuntos({ lista, alQuitar }: { lista: readonly Adjunto[]; alQuitar: (id: number) => void }) {
   useIdioma();
-  const [abierta, setAbierta] = useState<Imagen | null>(null);
+  const [abierta, setAbierta] = useState<{ src: string; desde: HTMLElement } | null>(null);
   return (
-    <div className="minis adjuntos">
+    <div className="minis adjuntos" data-galeria="aparte">
       {lista.map((a) => (
         <div key={a.id} className={esArchivo(a) ? "miniatura chip-archivo" : "miniatura"} data-tip={esArchivo(a) ? a.ruta : undefined}>
           {esArchivo(a) ? (
             <Chip nombre={a.nombre} />
           ) : (
-            <button type="button" className="mini-ver" aria-label={t("adjunto.ver")} onMouseDown={(e) => e.preventDefault()} onClick={() => setAbierta(a)}>
+            <button type="button" className="mini-ver" data-foto="" aria-label={t("adjunto.ver")} onMouseDown={(e) => e.preventDefault()} onClick={(e) => setAbierta({ src: urlDe(a), desde: e.currentTarget })}>
               <img src={urlDe(a)} alt="" decoding="async" />
             </button>
           )}
@@ -170,7 +73,7 @@ export const Adjuntos = memo(function Adjuntos({ lista, alQuitar }: { lista: rea
           </button>
         </div>
       ))}
-      {abierta ? <Visor img={abierta} alCerrar={() => setAbierta(null)} /> : null}
+      {abierta ? <VerFotos src={abierta.src} desde={abierta.desde} alCerrar={() => setAbierta(null)} /> : null}
     </div>
   );
 });
@@ -224,7 +127,7 @@ function useImagenLocal(ruta: string, maquina: string | null): Imagen | null | u
 /** Una imagen ya lista, como miniatura grande que abre el visor; `img` en `undefined` es "cargando", en `null`, "no disponible". */
 export function Figura({ img, nombre, ruta, alt }: { img: Imagen | null | undefined; nombre: string; ruta?: string; alt?: string }) {
   useIdioma();
-  const [abierta, setAbierta] = useState(false);
+  const [abierta, setAbierta] = useState<HTMLElement | null>(null);
   if (img === undefined)
     return (
       <span className="img-local" data-estado="cargando" role="status">
@@ -238,8 +141,7 @@ export function Figura({ img, nombre, ruta, alt }: { img: Imagen | null | undefi
         <span>{t("imagen.noDisponible", { nombre })}</span>
       </span>
     );
-  // Una imagen de esta máquina abre el visor con la barra (zoom, girar, copiar, guardar, carpeta) y pasa a las otras del chat;
-  // una que llegó sólo con sus bytes (sin ruta) abre el visor simple.
+  // Las dos abren el mismo visor; una que llegó sólo con sus bytes (sin ruta) no ofrece carpeta ni copiar la ruta.
   const a = ruta ? archivoDeRuta(ruta, "leer") : null;
   const conRuta = a?.absoluta ? a : null;
   return (
@@ -249,13 +151,14 @@ export function Figura({ img, nombre, ruta, alt }: { img: Imagen | null | undefi
         className="img-local"
         data-estado="lista"
         data-imagen-ruta={conRuta ? conRuta.ruta : undefined}
+        data-foto={conRuta ? undefined : ""}
         aria-label={t("adjunto.ver")}
         data-tip={t("adjunto.ver")}
-        onClick={() => setAbierta(true)}
+        onClick={(e) => setAbierta(e.currentTarget)}
       >
         <img src={urlDe(img)} alt={alt || nombre} loading="lazy" decoding="async" />
       </button>
-      {abierta ? conRuta ? <VerArchivo a={conRuta} alCerrar={() => setAbierta(false)} /> : <Visor img={img} alCerrar={() => setAbierta(false)} /> : null}
+      {abierta ? conRuta ? <VerArchivo a={conRuta} desde={abierta} alCerrar={() => setAbierta(null)} /> : <VerFotos src={urlDe(img)} desde={abierta} alCerrar={() => setAbierta(null)} /> : null}
     </>
   );
 }

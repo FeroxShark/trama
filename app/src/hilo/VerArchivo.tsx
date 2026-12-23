@@ -24,7 +24,6 @@ import {
   cursorDeVisor,
   escalaAjuste,
   esMismaEscala,
-  galeriaDe,
   girar,
   limitarPan,
   medidaGirada,
@@ -41,6 +40,11 @@ import {
   type Punto,
   type Tamano,
   pellizco,
+  pasoDeDedo,
+  ruedaDeVisor,
+  sumarAnteriores,
+  type FotoGaleria,
+  type GestoRueda,
 } from "./visor-zoom";
 import { useDosDedos } from "./dos-dedos";
 import { Tooltip } from "../ui/apoyo";
@@ -137,38 +141,208 @@ let abiertoEnCaptura = false;
 const abrirEnCaptura = (tipo: string) => (ABRIR_EN_CAPTURA === tipo && !abiertoEnCaptura ? (abiertoEnCaptura = true) : false);
 
 const ICONO = { imagen: ImageIcon, pdf: FileText, markdown: FileText, texto: FileText, audio: FileAudio, video: FileVideo, otro: SquareArrowOutUpRight } as const;
-/** Las rutas de las imágenes que el chat de `ruta` tiene a la vista, en el orden en que aparecen (cada botón que abre una lleva `data-imagen-ruta`). */
-function rutasDeImagenes(ruta: string): string[] {
-  if (typeof document === "undefined") return [ruta];
-  const todos = [...document.querySelectorAll<HTMLElement>("[data-imagen-ruta]")];
-  const propio = todos.find((e) => e.getAttribute("data-imagen-ruta") === ruta);
-  const chat = propio?.closest(".conv, [data-galeria]") ?? null; // las de una pregunta (FotosPregunta.tsx) se recorren sólo entre ellas
-  return todos.filter((e) => !chat || chat.contains(e)).map((e) => e.getAttribute("data-imagen-ruta") ?? "");
+// --- La galería ---------------------------------------------------------------------------------------------------------
+// Cada botón que abre una foto lleva `data-imagen-ruta` (un archivo) o `data-foto` (bytes: el `src` es el de su `<img>`). Lo que se
+// recorre junto sale de dónde está el botón tocado: el chat (`.conv`) o un grupo (`data-galeria`: las de una pregunta; con "aparte", las
+// sin mandar, que además no entran en la del chat).
+const MARCAS = "[data-imagen-ruta], [data-foto]";
+const claves = new WeakMap<Element, string>();
+let sueltas = 0;
+
+function fotoDe(e: Element): FotoGaleria | null {
+  const ruta = e.getAttribute("data-imagen-ruta");
+  if (ruta) return { clave: `r:${ruta}`, ruta };
+  const src = e.querySelector("img")?.getAttribute("src");
+  if (!src) return null;
+  let clave = claves.get(e);
+  if (!clave) claves.set(e, (clave = `b:${++sueltas}`));
+  return { clave, src };
 }
 
-/** Pasar a otra imagen del chat: el lugar ("N de M") y qué hacer con anterior y siguiente (`null` en el extremo). */
-type Galeria = { n: number; total: number; anterior: (() => void) | null; siguiente: (() => void) | null };
+const esLaMisma = (a: FotoGaleria, b: FotoGaleria | null) => !!b && (a.ruta ? a.ruta === b.ruta : a.src === b.src);
+
+type Juntadas = { fotos: FotoGaleria[]; clave: string; chat: Element | null; desde: HTMLElement | null };
+
+/** Las fotos que se recorren con la tocada (`desde`; sin él, el botón que la muestra), en el orden en que aparecen. */
+function fotosDe(desde: HTMLElement | null, inicial: FotoGaleria): Juntadas {
+  const sola = (chat: Element | null, tocado: HTMLElement | null) => ({ fotos: [inicial], clave: inicial.clave, chat, desde: tocado });
+  if (typeof document === "undefined") return sola(null, desde);
+  const tocado = desde ?? [...document.querySelectorAll<HTMLElement>(MARCAS)].find((e) => esLaMisma(inicial, fotoDe(e))) ?? null;
+  const grupo = tocado?.closest("[data-galeria], .conv") ?? null;
+  if (!tocado || !grupo) return sola(null, tocado);
+  const chat = grupo.matches(".conv") ? grupo : null;
+  const todos = [...grupo.querySelectorAll<HTMLElement>(MARCAS)].filter((e) => !chat || !e.closest('[data-galeria="aparte"]'));
+  // Un enlace a una imagen en medio del texto no lleva marca: entra donde está.
+  if (!todos.includes(tocado)) {
+    const k = todos.findIndex((e) => tocado.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING);
+    todos.splice(k < 0 ? todos.length : k, 0, tocado);
+  }
+  const fotos: FotoGaleria[] = [];
+  let clave = "";
+  for (const e of todos) {
+    const f = e === tocado && !e.matches(MARCAS) ? inicial : fotoDe(e);
+    if (!f) continue;
+    if (e === tocado) clave = f.clave;
+    if (!fotos.some((x) => x.clave === f.clave)) fotos.push(f);
+  }
+  return clave ? { fotos, clave, chat, desde: tocado } : sola(chat, tocado);
+}
+
+/** La captura `lider-imagenes` con `HILOS_VARIANTE=visor`: el visor abierto y la imagen sin llegar, para ver el "Cargando…". */
+export const VISOR_CARGANDO = MODO.captura === "lider-imagenes" && MODO.variante === "visor";
+
+/** Una foto ya pedida: `src` en `null` si no está (`rota` en falso) o si no se pudo abrir. */
+type Cargada = { src: string | null; rota: boolean; ancho: number; alto: number };
+
+async function cargar(f: FotoGaleria, maquina: string | null): Promise<Cargada> {
+  let src = f.src ?? null;
+  if (f.ruta) {
+    const v = await pedirArchivoVisto(f.ruta, maquina);
+    src = v?.tipo === "imagen" ? `data:${v.mime};base64,${v.datos}` : null;
+  }
+  const sin = (rota: boolean): Cargada => ({ src: null, rota, ancho: 0, alto: 0 });
+  if (!src) return sin(false);
+  return new Promise((r) => {
+    const i = new Image();
+    // Decodificada antes de avisar: al pasar a la siguiente no parpadea.
+    i.onload = () => {
+      const lista = () => r(i.naturalWidth > 0 ? { src, rota: false, ancho: i.naturalWidth, alto: i.naturalHeight } : sin(true));
+      void i.decode().then(lista, lista);
+    };
+    i.onerror = () => r(sin(true));
+    i.src = src;
+  });
+}
+
+/** La foto `i`, pedida junto con sus vecinas (nunca todas: en un chat largo serían muchos megas). */
+function useFotos(fotos: readonly FotoGaleria[], i: number, maquina: string | null): Cargada | undefined {
+  const guardadas = useRef(new Map<string, Cargada | "pidiendo">());
+  const [, repintar] = useState(0);
+  const cerca = [fotos[i], fotos[i + 1], fotos[i - 1]].filter((f): f is FotoGaleria => !!f);
+  const cuales = cerca.map((f) => f.clave).join("\n");
+  useEffect(() => {
+    if (VISOR_CARGANDO) return;
+    const m = guardadas.current;
+    for (const k of [...m.keys()]) if (!cerca.some((f) => f.clave === k)) m.delete(k);
+    for (const f of cerca) {
+      if (m.has(f.clave)) continue;
+      m.set(f.clave, "pidiendo");
+      void cargar(f, maquina).then((c) => {
+        if (m.get(f.clave) !== "pidiendo") return;
+        m.set(f.clave, c);
+        repintar((n) => n + 1);
+      });
+    }
+  }, [cuales, maquina]);
+  const c = guardadas.current.get(fotos[i]?.clave ?? "");
+  return c === "pidiendo" ? undefined : c;
+}
+
+/** Pasar de foto: el lugar («N de M») y qué hacer con anterior y siguiente (`null` en el extremo). */
+type Paso = { n: number; total: number; anterior: (() => void) | null; siguiente: (() => void) | null; buscando: boolean };
+
+/** Lo que hay en el chat más arriba de lo cargado se le pide al hilo (Lider.tsx escucha `trama:anteriores`). */
+const hayMasArriba = (chat: Element | null) => !!chat?.querySelector(":scope > .conv-mas");
+
+/** La galería abierta: qué foto se mira, pasar a las otras y, si se llega a la primera cargada, traer las de más arriba. */
+function Galeria({ inicial, lista, desde, alCerrar }: { inicial: FotoGaleria; lista?: readonly FotoGaleria[]; desde?: HTMLElement | null; alCerrar: () => void }) {
+  // El foco vuelve a la miniatura tocada; si se abrió desde la caja de escribir, se queda en la caja.
+  const [enCampo] = useState(() => typeof document !== "undefined" && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? ""));
+  const [s, setS] = useState<Juntadas>(() => ({ fotos: lista ? [...lista] : [inicial], clave: inicial.clave, chat: null, desde: desde ?? null }));
+  // Se juntan al abrir, con todo ya dibujado (por eso no al crear el estado): lo que llegue después no mueve el lugar de la que se mira.
+  useLayoutEffect(() => {
+    if (!lista) setS(fotosDe(desde ?? null, inicial));
+  }, []);
+  const [buscando, setBuscando] = useState(false);
+  const vivo = useRef(true);
+  useEffect(() => {
+    vivo.current = true;
+    return () => {
+      vivo.current = false;
+    };
+  }, []);
+  const i = Math.max(0, s.fotos.findIndex((f) => f.clave === s.clave));
+  const actual = s.fotos[i] ?? inicial;
+  const irA = (clave: string) => setS((x) => ({ ...x, clave }));
+
+  /** Trae páginas de más arriba hasta que aparezca una foto anterior (o no quede más), y pasa a ella. */
+  const traer = async () => {
+    const chat = s.chat;
+    if (!chat || !s.desde || buscando) return;
+    setBuscando(true);
+    while (vivo.current && hayMasArriba(chat)) {
+      const pedido: { promesa?: Promise<boolean> } = {};
+      chat.dispatchEvent(new CustomEvent("trama:anteriores", { detail: pedido }));
+      if (!pedido.promesa) break;
+      // Si la página no llegó (sin conexión), no se insiste solo.
+      if (!(await pedido.promesa)) break;
+      // Un respiro para que React dibuje los mensajes que llegaron.
+      await new Promise((r) => setTimeout(r, 40));
+      const todas = sumarAnteriores(s.fotos, fotosDe(s.desde?.isConnected ? s.desde : null, actual).fotos);
+      const nuevas = todas.length - s.fotos.length;
+      if (nuevas && vivo.current) {
+        setS((x) => ({ ...x, fotos: todas, clave: todas[nuevas - 1].clave }));
+        break;
+      }
+    }
+    if (vivo.current) setBuscando(false);
+  };
+
+  const anterior = vecino(i, s.fotos.length, -1);
+  const siguiente = vecino(i, s.fotos.length, 1);
+  const masArriba = hayMasArriba(s.chat);
+  const paso: Paso | null =
+    s.fotos.length > 1 || masArriba
+      ? {
+          n: i + 1,
+          total: s.fotos.length,
+          anterior: anterior !== null ? () => irA(s.fotos[anterior].clave) : masArriba ? () => void traer() : null,
+          siguiente: siguiente !== null ? () => irA(s.fotos[siguiente].clave) : null,
+          buscando,
+        }
+      : null;
+  return <VisorImagen fotos={s.fotos} i={i} paso={paso} alCerrar={alCerrar} devolver={() => (enCampo ? null : s.desde)} />;
+}
+
+/** Fotos de las que ya se tienen los bytes (las que manda la persona, las de una herramienta): el mismo visor, con su galería. */
+export function VerFotos({ src, lista, indice = 0, desde, alCerrar }: { src?: string; lista?: readonly string[]; indice?: number; desde?: HTMLElement | null; alCerrar: () => void }) {
+  // El atrás del celular cierra el visor, no el chat.
+  const cerrar = useAtrasVisor(alCerrar);
+  const [fotos] = useState(() => lista?.map((x, k): FotoGaleria => ({ clave: `l:${k}`, src: x })));
+  const inicial: FotoGaleria = fotos?.[indice] ?? { clave: "b:0", src: src ?? "" };
+  return <Galeria inicial={inicial} lista={fotos} desde={desde} alCerrar={cerrar} />;
+}
 
 /* Visor propio de imágenes: una barra de vidrio arriba (nombre, medida y «N de M» · zoom · girar, copiar, guardar, carpeta, sistema, cerrar) y la
    imagen debajo. Abre con la imagen ENTERA (ajustada al área, sin agrandar las chicas); clic o doble clic alterna entre Ajustar y 100 %, la rueda
    acerca hacia el puntero (con Shift desplaza), se arrastra siempre que no entre, y el clic derecho trae el mismo menú de copiar y abrir. Si el
    chat tiene varias imágenes, flechas a los costados (y ← →) pasan de una a otra. Girar sólo cambia cómo se ve: copiar y guardar usan el original.
    La cuenta: visor-zoom.ts. */
-function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: ArchivoVisto | null | undefined; alCerrar: () => void; galeria: Galeria | null }) {
+function VisorImagen({ fotos, i, paso, alCerrar, devolver }: { fotos: readonly FotoGaleria[]; i: number; paso: Paso | null; alCerrar: () => void; devolver: () => HTMLElement | null }) {
   const quieto = useReducedMotion();
   useIdioma();
   const caja = useRef<HTMLDivElement>(null);
   const escena = useRef<HTMLDivElement>(null);
   const foto = useRef<HTMLImageElement>(null);
-  useFoco(caja, { alCerrar });
+  // El foco, en el visor mismo: las flechas andan de entrada y no salta el globo de ningún botón.
+  useFoco(caja, { alCerrar, devolver, enfocar: "raiz" });
   const maquina = useContext(MaquinaDelChat);
-  const nombre = nombreDe(a.ruta);
-  const puedeVentana = (esVentana() || MODO.fixtures) && !maquina;
-  const sistema = puedeVentana && abribleConSistema(a.ruta);
-  const src = v?.tipo === "imagen" ? `data:${v.mime};base64,${v.datos}` : null;
-  const [medida, setMedida] = useState<Tamano | null>(null);
+  const clave = fotos[i].clave;
+  // Sin ruta (los bytes ya estaban): no hay ruta que copiar ni carpeta que abrir, y guardar es bajarla.
+  const ruta = fotos[i].ruta ?? null;
+  const nombre = ruta ? nombreDe(ruta) : t("adjunto.imagen");
+  const enVentana = esVentana() || MODO.fixtures;
+  const puedeVentana = !!ruta && enVentana && !maquina;
+  const sistema = puedeVentana && abribleConSistema(ruta!);
+  const cargada = useFotos(fotos, i, maquina);
+  const src = cargada?.src ?? null;
+  const medida: Tamano | null = src ? cargada! : null;
+  const bytes = src ? /^data:([^;,]+);base64,(.*)$/s.exec(src) : null;
+  const datos = bytes ? { mime: bytes[1], datos: bytes[2] } : null;
+  const puedeGuardar = !!src && (puedeVentana || (!ruta && enVentana));
   const [area, setArea] = useState<Tamano>({ ancho: 0, alto: 0 });
-  const [imgFallo, setImgFallo] = useState(false);
+  // Lo que el dedo lleva corrida la foto mientras pasa a otra.
+  const [dx, setDx] = useState(0);
   // `null` = Ajustar (sigue al área si la ventana cambia); un número = escala fija (1 = 100 %).
   const [zoom, setZoom] = useState<number | null>(null);
   const [pan, setPan] = useState<Punto>({ x: 0, y: 0 });
@@ -183,10 +357,12 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
   const arrastre = useRef<{ id: number; sx: number; sy: number; px: number; py: number; movio: boolean } | null>(null);
   const suprimirClic = useRef(false);
 
-  // Al pasar a otra imagen: sin zoom, sin giro y sin lo medido de la anterior (antes de que la nueva avise su medida).
+  // Al pasar a otra imagen: sin zoom ni giro.
   useLayoutEffect(() => {
-    setMedida(null);
-    setImgFallo(false);
+    setDx(0);
+    setArrastrando(false);
+    setMenu(null);
+    arrastre.current = null;
     setZoom(null);
     setPan({ x: 0, y: 0 });
     setVista({ giro: 0, angulo: 0 });
@@ -194,7 +370,7 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
     setFalloSistema(false);
     setFalloCarpeta(false);
     setGuardado(null);
-  }, [a.ruta]);
+  }, [clave]);
 
   // El aviso de «Guardada» (o de que falló) se apaga solo.
   useEffect(() => {
@@ -220,18 +396,6 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
     return () => o.disconnect();
   }, []);
 
-  useLayoutEffect(() => {
-    const f = foto.current;
-    if (src && f?.complete) {
-      if (f.naturalWidth > 0) {
-        setMedida({ ancho: f.naturalWidth, alto: f.naturalHeight });
-        setImgFallo(false);
-      } else {
-        setImgFallo(true);
-      }
-    }
-  }, [src]);
-
   // `natural` es la medida del archivo; `img`, la que ocupa en pantalla (girada de lado, ancho y alto cambian de lugar).
   const natural: Tamano = medida ?? { ancho: 0, alto: 0 };
   const img = medidaGirada(natural, vista.giro);
@@ -239,7 +403,7 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
   const escala = zoom ?? ajuste;
   const movible = medida ? puedeArrastrar(img.ancho, img.alto, escala, area.ancho, area.alto) : false;
   const panVisto = limitarPan(pan, img.ancho, img.alto, escala, area.ancho, area.alto);
-  const usable = !!src && !imgFallo && !!medida;
+  const usable = !!medida;
 
   /** El punto de la pantalla relativo al centro de la escena (lo que espera zoomHaciaPunto). */
   const focoDe = (cx: number, cy: number): Punto | null => {
@@ -273,31 +437,38 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
 
   const mostrarCarpeta = () => {
     setFalloCarpeta(false);
-    void fuente.carpetaAbrir(a.ruta).then(
+    void fuente.carpetaAbrir(ruta!).then(
       (ok) => setFalloCarpeta(!ok),
       () => setFalloCarpeta(true),
     );
   };
   const abrirSistema = () => {
     setFalloSistema(false);
-    void fuente.archivoAbrir(a.ruta).then(
+    void fuente.archivoAbrir(ruta!).then(
       (ok) => setFalloSistema(!ok),
       () => setFalloSistema(true),
     );
   };
   const guardarComo = () => {
-    void fuente.archivoGuardarComo(a.ruta).then(
+    if (!ruta) {
+      const l = document.createElement("a");
+      l.href = src!;
+      l.download = `imagen.${datos?.mime.split("/")[1]?.replace("jpeg", "jpg") ?? "png"}`;
+      l.click();
+      return;
+    }
+    void fuente.archivoGuardarComo(ruta).then(
       (r) => setGuardado(r === "guardado" ? "ok" : r === "fallo" ? "fallo" : null),
       () => setGuardado("fallo"),
     );
   };
   const copiarLaImagen = () => {
-    if (v?.tipo === "imagen") void copiarImagen({ mime: v.mime, datos: v.datos }, foto.current);
+    if (datos) void copiarImagen(datos, foto.current);
   };
   const items: ItemMenu[] = [
-    ...(v?.tipo === "imagen" ? [{ clave: "copiar", texto: t("visor.copiarImagen"), alElegir: () => (setMenu(null), copiarLaImagen()) }] : []),
-    { clave: "ruta", texto: t("visor.copiarRuta"), alElegir: () => (setMenu(null), void copiarConAviso(a.ruta)) },
-    ...(puedeVentana && usable ? [{ clave: "guardar", texto: t("visor.guardarComo"), alElegir: () => (setMenu(null), guardarComo()) }] : []),
+    ...(datos ? [{ clave: "copiar", texto: t("visor.copiarImagen"), alElegir: () => (setMenu(null), copiarLaImagen()) }] : []),
+    ...(ruta ? [{ clave: "ruta", texto: t("visor.copiarRuta"), alElegir: () => (setMenu(null), void copiarConAviso(ruta)) }] : []),
+    ...(puedeGuardar && usable ? [{ clave: "guardar", texto: t("visor.guardarComo"), alElegir: () => (setMenu(null), guardarComo()) }] : []),
     ...(puedeVentana ? [{ clave: "carpeta", texto: t("visor.mostrarCarpeta"), alElegir: () => (setMenu(null), mostrarCarpeta()) }] : []),
     ...(sistema ? [{ clave: "sistema", texto: t("archivo.sistema"), alElegir: () => (setMenu(null), abrirSistema()) }] : []),
   ];
@@ -327,12 +498,67 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
     },
   });
 
-  const cargando = v === undefined;
-  const falta = v === null || (src !== null && imgFallo);
+  const cargando = cargada === undefined;
+  const falta = !!cargada && !cargada.src;
   const cursor = cursorDeVisor({ arrastrando, puedeArrastrar: movible, escala, ajuste });
   const ajustada = zoom === null;
-  const alAnterior = galeria?.anterior ?? null;
-  const alSiguiente = galeria?.siguiente ?? null;
+  const alAnterior = paso?.anterior ?? null;
+  const alSiguiente = paso?.siguiente ?? null;
+  // Entera (sin agrandar), el dedo y la rueda pasan de foto; agrandada, la corren y la agrandan.
+  const entera = !usable || escala <= ajuste + 0.005;
+  const pasar = (s: 1 | -1) => (s > 0 ? alSiguiente : alAnterior)?.();
+
+  // La rueda, con un oyente propio: el de React es pasivo y Ctrl + rueda agrandaría la página entera en el navegador.
+  const gesto = useRef<GestoRueda | null>(null);
+  const rueda = useRef<(e: WheelEvent) => void>(() => {});
+  rueda.current = (e) => {
+    e.preventDefault();
+    if (e.shiftKey) {
+      if (!usable) return;
+      setPan(panConRueda(panVisto, e.deltaX, e.deltaY, img, escala, area));
+      setAnimar(false);
+      return;
+    }
+    const delta = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 40 : 1);
+    const r = ruedaDeVisor(gesto.current, { delta, ahora: e.timeStamp, pasa: !!paso && entera, ctrl: e.ctrlKey });
+    gesto.current = r.gesto;
+    if (r.accion === "zoom") {
+      // El pellizco de un trackpad manda pasos chiquitos: cada uno agranda lo que dice.
+      const factor = e.ctrlKey && Math.abs(e.deltaY) < 40 ? Math.exp(-e.deltaY / 100) : e.deltaY < 0 ? PASO_RUEDA : 1 / PASO_RUEDA;
+      irA(escala * factor, focoDe(e.clientX, e.clientY), false);
+    } else if (r.accion) pasar(r.accion);
+  };
+  useEffect(() => {
+    const e = caja.current;
+    if (!e) return;
+    const oir = (ev: WheelEvent) => {
+      if (escena.current?.contains(ev.target as Node)) rueda.current(ev);
+      else if (ev.ctrlKey) ev.preventDefault();
+    };
+    e.addEventListener("wheel", oir, { passive: false });
+    return () => e.removeEventListener("wheel", oir);
+  }, []);
+
+  // Un dedo sobre la foto entera: la sigue y, al soltar, pasa a la otra. Con dos (o agrandada) no.
+  const dedos = useRef(new Set<number>());
+  const dedo = useRef<{ id: number; x: number; y: number; t: number } | null>(null);
+  const soltarDedo = (e: React.PointerEvent, vale: boolean) => {
+    dedos.current.delete(e.pointerId);
+    const d = dedo.current;
+    if (!d || d.id !== e.pointerId) return;
+    dedo.current = null;
+    const corrido = e.clientX - d.x;
+    const s = vale ? pasoDeDedo(corrido, e.clientY - d.y, e.timeStamp - d.t, area.ancho) : null;
+    if (Math.abs(corrido) > 8) suprimirClic.current = true;
+    setDx(0);
+    setAnimar(true);
+    if (s) pasar(s);
+  };
+
+  // Si un botón que tenía el foco se fue con la foto anterior, el foco vuelve al visor (las flechas siguen andando).
+  useEffect(() => {
+    if (document.activeElement === document.body) caja.current?.focus({ preventScroll: true });
+  }, [clave, usable]);
 
   return createPortal(
     <motion.div
@@ -351,9 +577,10 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
         if (menu) return;
         const k = e.key;
         // Con varias imágenes, ← → pasan de una a otra (Shift desplaza de costado); sin galería, las flechas desplazan.
-        if (galeria && (k === "ArrowLeft" || k === "ArrowRight") && !e.shiftKey) {
-          (k === "ArrowLeft" ? alAnterior : alSiguiente)?.();
+        if (paso && (k === "ArrowLeft" || k === "ArrowRight") && !e.shiftKey) {
+          pasar(k === "ArrowLeft" ? -1 : 1);
           e.preventDefault();
+          e.stopPropagation();
           return;
         }
         if (!usable) return;
@@ -367,6 +594,7 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
         else if (k === "ArrowDown") mover(0, -PASO_TECLA_PAN);
         else return;
         e.preventDefault();
+        e.stopPropagation();
       }}
     >
       <div className="visor-img-barra" onClick={(e) => e.stopPropagation()}>
@@ -374,13 +602,21 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
           <span className="visor-img-icono" aria-hidden="true">
             <ImageIcon size={15} strokeWidth={1.8} />
           </span>
-          <Tooltip texto={a.ruta} lado="abajo">
-            <span tabIndex={0} className="visor-img-nombre">
-              {nombre}
-            </span>
-          </Tooltip>
+          {ruta ? (
+            <Tooltip texto={ruta} lado="abajo">
+              <span tabIndex={0} className="visor-img-nombre">
+                {nombre}
+              </span>
+            </Tooltip>
+          ) : (
+            <span className="visor-img-nombre">{nombre}</span>
+          )}
           {medida ? <span className="visor-img-chip">{t("visor.medida", { ancho: medida.ancho, alto: medida.alto })}</span> : null}
-          {galeria ? <span className="visor-img-chip">{t("visor.posicion", { n: galeria.n, total: galeria.total })}</span> : null}
+          {paso ? (
+            <span className="visor-img-chip visor-img-lugar" role="status">
+              {paso.buscando ? t("visor.buscando") : t("visor.posicion", { n: paso.n, total: paso.total })}
+            </span>
+          ) : null}
         </div>
         {usable ? (
           <div className="visor-img-grupo" role="group" aria-label={t("visor.zoomGrupo")}>
@@ -420,13 +656,17 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
                 <RotateCw size={16} strokeWidth={2} aria-hidden="true" />
               </button>
               <span className="visor-img-sep" aria-hidden="true" />
-              <button type="button" className="visor-img-ib" aria-label={t("visor.copiarImagen")} data-tip={t("visor.copiarImagen")} data-tip-abajo="" onClick={copiarLaImagen}>
-                <Copy size={16} strokeWidth={2} aria-hidden="true" />
-              </button>
-              <button type="button" className="visor-img-ib" aria-label={t("visor.copiarRuta")} data-tip={t("visor.copiarRuta")} data-tip-abajo="" onClick={() => void copiarConAviso(a.ruta)}>
-                <Link2 size={16} strokeWidth={2} aria-hidden="true" />
-              </button>
-              {puedeVentana ? (
+              {datos ? (
+                <button type="button" className="visor-img-ib" aria-label={t("visor.copiarImagen")} data-tip={t("visor.copiarImagen")} data-tip-abajo="" onClick={copiarLaImagen}>
+                  <Copy size={16} strokeWidth={2} aria-hidden="true" />
+                </button>
+              ) : null}
+              {ruta ? (
+                <button type="button" className="visor-img-ib" aria-label={t("visor.copiarRuta")} data-tip={t("visor.copiarRuta")} data-tip-abajo="" onClick={() => void copiarConAviso(ruta)}>
+                  <Link2 size={16} strokeWidth={2} aria-hidden="true" />
+                </button>
+              ) : null}
+              {puedeGuardar ? (
                 <button
                   type="button"
                   className="visor-img-ib"
@@ -477,15 +717,25 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
       <div
         ref={escena}
         className="visor-img-escena"
-        onWheel={(e) => {
-          if (!usable) return;
-          if (e.shiftKey) {
-            setPan(panConRueda(panVisto, e.deltaX, e.deltaY, img, escala, area));
-            setAnimar(false);
-            return;
-          }
-          irA(escala * (e.deltaY < 0 ? PASO_RUEDA : 1 / PASO_RUEDA), focoDe(e.clientX, e.clientY), false);
+        onPointerDown={(e) => {
+          suprimirClic.current = false;
+          if (e.pointerType !== "touch") return;
+          dedos.current.add(e.pointerId);
+          dedo.current = null;
+          if (dedos.current.size > 1) return setDx(0);
+          if (paso && entera && !(e.target as Element).closest("button")) dedo.current = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
         }}
+        onPointerMove={(e) => {
+          const d = dedo.current;
+          if (!d || d.id !== e.pointerId) return;
+          const x = e.clientX - d.x;
+          if (Math.abs(x) <= 8 || Math.abs(x) < Math.abs(e.clientY - d.y)) return;
+          // En un extremo la foto acompaña apenas: se siente que no hay más.
+          setDx((x > 0 ? alAnterior : alSiguiente) ? x : x / 4);
+          setAnimar(false);
+        }}
+        onPointerUp={(e) => soltarDedo(e, true)}
+        onPointerCancel={(e) => soltarDedo(e, false)}
         onContextMenu={(e) => {
           if (!usable) return;
           e.preventDefault();
@@ -501,17 +751,18 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
       >
         {cargando || falta ? (
           <div className="visor-estado" role="status" data-falla={falta ? "" : undefined}>
-            {falta ? t(v === null ? "archivo.noDisponible" : "adjunto.noAbre", { nombre }) : t("adjunto.cargando")}
+            {falta ? t(cargada?.rota ? "adjunto.noAbre" : "archivo.noDisponible", { nombre }) : t("adjunto.cargando")}
           </div>
         ) : null}
-        {src && !imgFallo ? (
+        {src ? (
           <img
+            key={clave}
             ref={foto}
             className="visor-img-foto"
             src={src}
             alt={nombre}
             draggable={false}
-            data-lista={medida && area.ancho > 0 ? "" : undefined}
+            data-lista={area.ancho > 0 ? "" : undefined}
             data-animar={animar && !quieto ? "" : undefined}
             style={
               medida
@@ -519,20 +770,10 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
                     width: natural.ancho * escala,
                     height: natural.alto * escala,
                     cursor,
-                    transform: `translate(-50%, -50%) translate3d(${panVisto.x}px, ${panVisto.y}px, 0) rotate(${vista.angulo}deg)`,
+                    transform: `translate(-50%, -50%) translate3d(${panVisto.x + dx}px, ${panVisto.y}px, 0) rotate(${vista.angulo}deg)`,
                   }
                 : undefined
             }
-            onLoad={(e) => {
-              const f = e.currentTarget;
-              if (f.naturalWidth > 0) {
-                setMedida({ ancho: f.naturalWidth, alto: f.naturalHeight });
-                setImgFallo(false);
-              } else {
-                setImgFallo(true);
-              }
-            }}
-            onError={() => setImgFallo(true)}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.preventDefault();
@@ -578,15 +819,16 @@ function VisorImagen({ a, v, alCerrar, galeria }: { a: ArchivoDeHerramienta; v: 
             }}
           />
         ) : null}
-        {alAnterior ? (
-          <button type="button" className="visor-img-nav" data-lado="anterior" aria-label={t("visor.anterior")} data-tip={t("visor.anterior")} onClick={alAnterior}>
-            <ChevronLeft size={20} strokeWidth={2} aria-hidden="true" />
-          </button>
-        ) : null}
-        {alSiguiente ? (
-          <button type="button" className="visor-img-nav" data-lado="siguiente" aria-label={t("visor.siguiente")} data-tip={t("visor.siguiente")} onClick={alSiguiente}>
-            <ChevronRight size={20} strokeWidth={2} aria-hidden="true" />
-          </button>
+        {paso ? (
+          <>
+            {/* Apagado y no deshabilitado en los extremos: un botón deshabilitado pierde el foco y con él las flechas. */}
+            <button type="button" className="visor-img-nav" data-lado="anterior" aria-disabled={!alAnterior} aria-busy={paso.buscando} aria-label={t("visor.anterior")} data-tip={t("visor.anterior")} onClick={() => pasar(-1)}>
+              <ChevronLeft size={20} strokeWidth={2} aria-hidden="true" />
+            </button>
+            <button type="button" className="visor-img-nav" data-lado="siguiente" aria-disabled={!alSiguiente} aria-label={t("visor.siguiente")} data-tip={t("visor.siguiente")} onClick={() => pasar(1)}>
+              <ChevronRight size={20} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </>
         ) : null}
       </div>
       {menu ? <Menu x={menu.x} y={menu.y} items={items} nivel="visor" alCerrar={() => setMenu(null)} className="visor-img-menu" tema="grafito" ariaLabel={t("visor.menuAria")} /> : null}
@@ -691,27 +933,13 @@ function Hoja({ a, v, linea, alCerrar }: { a: ArchivoDeHerramienta; v: ArchivoVi
   );
 }
 
-/* El archivo abierto: una imagen, en el visor propio (con las otras imágenes del chat, para pasar de una a otra); lo demás, en la hoja. */
-export function VerArchivo({ a, linea, alCerrar }: { a: ArchivoDeHerramienta; linea?: number | null; alCerrar: () => void }) {
+/* El archivo abierto: una imagen, en el visor propio (con las otras del chat, para pasar de una a otra); lo demás, en la hoja. */
+export function VerArchivo({ a, linea, desde, alCerrar }: { a: ArchivoDeHerramienta; linea?: number | null; /** El botón que la abrió: de ahí sale la galería y ahí vuelve el foco. */ desde?: HTMLElement | null; alCerrar: () => void }) {
   // El atrás del celular cierra el visor (y no la app): todo cierre pasa por acá.
   const cerrar = useAtrasVisor(alCerrar);
-  const [ruta, setRuta] = useState(a.ruta);
-  // Las del chat se juntan al abrir (con todo el chat ya dibujado: por eso no al crear el estado): lo que llegue después no mueve el lugar de la que se está mirando.
-  const [rutas, setRutas] = useState([a.ruta]);
-  useLayoutEffect(() => {
-    if (a.tipo === "imagen") setRutas(galeriaDe(rutasDeImagenes(a.ruta), a.ruta).rutas);
-  }, [a.ruta, a.tipo]);
-  const actual = ruta === a.ruta ? a : (archivoDeRuta(ruta, "leer") ?? a);
-  const v = useArchivoVisto(actual.ruta, true);
-  if (actual.tipo === "imagen" || v?.tipo === "imagen") {
-    const i = rutas.indexOf(actual.ruta);
-    const salto = (sentido: 1 | -1) => {
-      const j = vecino(i, rutas.length, sentido);
-      return j === null ? null : () => setRuta(rutas[j]);
-    };
-    const galeria = rutas.length > 1 && i >= 0 ? { n: i + 1, total: rutas.length, anterior: salto(-1), siguiente: salto(1) } : null;
-    return <VisorImagen a={actual} v={v} alCerrar={cerrar} galeria={galeria} />;
-  }
+  const imagen = a.tipo === "imagen";
+  const v = useArchivoVisto(a.ruta, !imagen);
+  if (imagen || v?.tipo === "imagen") return <Galeria inicial={{ clave: `r:${a.ruta}`, ruta: a.ruta }} desde={desde} alCerrar={cerrar} />;
   return <Hoja a={a} v={v} linea={linea} alCerrar={cerrar} />;
 }
 
@@ -755,7 +983,7 @@ function Miniatura({ ruta, lado }: { ruta: string; lado: "chica" | "grande" }) {
  */
 export const EnlaceArchivo = memo(function EnlaceArchivo({ a, miniatura = true, etiqueta = false }: { a: ArchivoDeHerramienta; miniatura?: boolean; etiqueta?: boolean }) {
   useIdioma();
-  const [abierto, setAbierto] = useState(() => !!a.absoluta && abrirEnCaptura(a.tipo));
+  const [abierto, setAbierto] = useState<HTMLElement | boolean>(() => !!a.absoluta && abrirEnCaptura(a.tipo));
   const [fallo, setFallo] = useState(false);
   if (!a.absoluta) return null;
   const nombre = nombreDe(a.ruta);
@@ -773,27 +1001,27 @@ export const EnlaceArchivo = memo(function EnlaceArchivo({ a, miniatura = true, 
         data-fallo={fallo ? "" : undefined}
         aria-label={dice}
         data-tip={dice}
-        onClick={() => (otro ? void fuente.archivoAbrir(a.ruta).then((ok) => setFallo(!ok)) : setAbierto(true))}
+        onClick={(e) => (otro ? void fuente.archivoAbrir(a.ruta).then((ok) => setFallo(!ok)) : setAbierto(e.currentTarget))}
       >
         {miniatura && a.tipo === "imagen" ? <Miniatura ruta={a.ruta} lado="chica" /> : <Ico size={12} strokeWidth={2} aria-hidden="true" />}
         {etiqueta ? <span className="arch-et">{nombre}</span> : null}
       </button>
-      {abierto ? <VerArchivo a={a} alCerrar={() => setAbierto(false)} /> : null}
+      {abierto ? <VerArchivo a={a} desde={abierto === true ? null : abierto} alCerrar={() => setAbierto(false)} /> : null}
     </>
   );
 });
 
 /* Una imagen que un worker leyó, más grande (el cuerpo del paso): un clic la abre en el visor. */
 export const FotoArchivo = memo(function FotoArchivo({ a }: { a: ArchivoDeHerramienta }) {
-  const [abierto, setAbierto] = useState(false);
+  const [abierto, setAbierto] = useState<HTMLElement | null>(null);
   useIdioma();
   if (!a.absoluta) return null;
   return (
     <>
-      <button type="button" className="arch-v arch-foto" data-imagen-ruta={a.ruta} aria-label={t("archivo.ver", { nombre: nombreDe(a.ruta) })} data-tip={t("archivo.ver", { nombre: nombreDe(a.ruta) })} onClick={() => setAbierto(true)}>
+      <button type="button" className="arch-v arch-foto" data-imagen-ruta={a.ruta} aria-label={t("archivo.ver", { nombre: nombreDe(a.ruta) })} data-tip={t("archivo.ver", { nombre: nombreDe(a.ruta) })} onClick={(e) => setAbierto(e.currentTarget)}>
         <Miniatura ruta={a.ruta} lado="grande" />
       </button>
-      {abierto ? <VerArchivo a={a} alCerrar={() => setAbierto(false)} /> : null}
+      {abierto ? <VerArchivo a={a} desde={abierto} alCerrar={() => setAbierto(null)} /> : null}
     </>
   );
 });

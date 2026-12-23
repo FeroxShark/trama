@@ -182,3 +182,11 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **En un relevo, el resumen y «lo hablado»** el cuerpo va con `> ` en cada renglón (no entre marcas: aguanta el recorte) y sin el nombre de la persona. Lo que recorta por la cola usa `colaDeHablado`.
 - **Lo que escribe la persona no cambia de autor:** un sobre pegado sale con una marca invisible (`dePersona`); el rótulo viejo sólo se lee en mensajes anteriores a `desde` (`mensajes-lider.json`).
 - Lo cubren `tests/mensaje-lider.test.ts`, las pruebas de los puentes y `tests/cierre-nucleo.test.ts`.
+
+## Las fotos de un chat se pasan de una a otra (un solo visor)
+
+- El visor de fotos es `VisorImagen` (`app/src/hilo/VerArchivo.tsx`): `VerArchivo` para un archivo, `VerFotos` para bytes. No se hace otro.
+- Todo botón que abre una foto lleva `data-imagen-ruta` (archivo) o `data-foto` (bytes, con su `<img>` adentro) y pasa `desde` (el botón): de ahí salen la galería y la vuelta del foco.
+- Se recorre junto lo del mismo `.conv`; `data-galeria` arma un grupo propio (las de una pregunta) y `data-galeria="aparte"` además queda fuera de la del chat (las sin mandar).
+- En la primera cargada, con mensajes sin cargar arriba, el visor los pide con el evento `trama:anteriores` (lo escucha `Lider.tsx`).
+- Rueda: con la foto entera pasa una por gesto; agrandada, sola o con Ctrl, agranda. Sólo se piden la foto que se mira y sus vecinas.

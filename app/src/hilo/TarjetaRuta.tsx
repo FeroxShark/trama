@@ -69,7 +69,7 @@ export function TarjetaRuta({ item, sinMiniatura = false }: { item: RutaMenciona
   const esArchivo = item.tipo === "archivo";
   const esImagen = infoArchivo?.tipo === "imagen";
   const [abriendo, setAbriendo] = useState(false);
-  const [verAbierto, setVerAbierto] = useState(
+  const [verAbierto, setVerAbierto] = useState<HTMLElement | boolean>(
     () => esArchivo && abrirVisorCaptura(!!esImagen),
   );
   const [error, setError] = useState<string | null>(null);
@@ -110,9 +110,9 @@ export function TarjetaRuta({ item, sinMiniatura = false }: { item: RutaMenciona
       }
     : null;
 
-  async function abrir() {
+  async function abrir(desde: HTMLElement) {
     if (esArchivo) {
-      setVerAbierto(true);
+      setVerAbierto(desde);
       return;
     }
     if (abriendo) return;
@@ -178,7 +178,7 @@ export function TarjetaRuta({ item, sinMiniatura = false }: { item: RutaMenciona
           className="tarjeta-ruta-abrir"
           aria-label={etiquetaAbrir}
           disabled={abriendo}
-          onClick={() => void abrir()}
+          onClick={(e) => void abrir(e.currentTarget)}
         >
           <span>{textoBoton}</span>
           {esArchivo ? (
@@ -200,6 +200,7 @@ export function TarjetaRuta({ item, sinMiniatura = false }: { item: RutaMenciona
       {verAbierto && archivoParaVisor ? (
         <VerArchivo
           a={archivoParaVisor}
+          desde={verAbierto === true ? null : verAbierto}
           alCerrar={() => setVerAbierto(false)}
         />
       ) : null}
@@ -271,7 +272,7 @@ export function ArchivoEnLinea({
 }) {
   useIdioma();
   const maquina = useContext(MaquinaDelChat);
-  const [ver, setVer] = useState(false);
+  const [ver, setVer] = useState<HTMLElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const nombre = nombreRuta(item.ruta);
   const info = item.tipo === "archivo" ? tipoDeArchivo(item.ruta) : null;
@@ -280,8 +281,8 @@ export function ArchivoEnLinea({
     (info
       ? t("archivo.ver", { nombre })
       : t("ruta.mostrarArchivo", { nombre }));
-  async function abrir() {
-    if (info) return setVer(true);
+  async function abrir(desde: HTMLElement) {
+    if (info) return setVer(desde);
     setError(null);
     try {
       if (!(await fuente.archivoAbrir(item.ruta)))
@@ -300,7 +301,7 @@ export function ArchivoEnLinea({
         data-fallo={error ? "" : undefined}
         aria-label={dice}
         data-tip={dice}
-        onClick={() => void abrir()}
+        onClick={(e) => void abrir(e.currentTarget)}
       >
         <code data-ruta="">{texto}</code>
         <Ico size={12} strokeWidth={2} aria-hidden="true" />
@@ -316,7 +317,8 @@ export function ArchivoEnLinea({
             mime: info.mime,
             absoluta: null,
           }}
-          alCerrar={() => setVer(false)}
+          desde={ver}
+          alCerrar={() => setVer(null)}
         />
       ) : null}
     </span>
@@ -333,7 +335,7 @@ function TarjetaImagen({ item }: { item: RutaMencionada }) {
   const visible = useVisible(caja);
   const visto = useArchivoVisto(item.ruta, visible);
   const [fallo, setFallo] = useState(false);
-  const [ver, setVer] = useState(() => abrirVisorCaptura(true));
+  const [ver, setVer] = useState<HTMLElement | boolean>(() => abrirVisorCaptura(true));
   const nombre = nombreRuta(item.ruta);
   useEffect(() => setFallo(false), [item.ruta]);
   if (visto === null || fallo || (visto && visto.tipo !== "imagen"))
@@ -351,7 +353,7 @@ function TarjetaImagen({ item }: { item: RutaMencionada }) {
           className="tarjeta-img-btn"
           data-imagen-ruta={item.ruta}
           aria-label={t("archivo.ver", { nombre })}
-          onClick={() => setVer(true)}
+          onClick={(e) => setVer(e.currentTarget)}
         >
           {src ? (
             <img
@@ -379,6 +381,7 @@ function TarjetaImagen({ item }: { item: RutaMencionada }) {
             mime: info.mime,
             absoluta: null,
           }}
+          desde={ver === true ? null : ver}
           alCerrar={() => setVer(false)}
         />
       ) : null}

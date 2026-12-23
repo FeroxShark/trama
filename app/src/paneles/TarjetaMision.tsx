@@ -71,7 +71,7 @@ export function useTarjetas(enLugar: boolean, inicial: readonly string[]): Tarje
     const tarjeta = () => document.querySelector<HTMLElement>(`[data-tarjeta="${flotante}"]`);
     const bloque = () => document.querySelector<HTMLElement>(`[data-bloque="${flotante}"]`);
     const tecla = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || document.querySelector(".visor, dialog[open]")) return;
+      if (e.key !== "Escape" || document.querySelector(".visor, .visor-img, dialog[open]")) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       // Primero el ⓘ o la ayuda que esté abierta adentro.

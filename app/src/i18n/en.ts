@@ -2417,6 +2417,7 @@ export const en = {
   "visor.copiarImagen": "Copy image",
   "visor.copiarRuta": "Copy path",
   "visor.copiada": "Copied",
+  "visor.buscando": "Looking for earlier photos…",
   "visor.posicion": "{n} of {total}",
   "visor.zoomGrupo": "Zoom",
   "visor.zoomActual": "Zoom {n}%",

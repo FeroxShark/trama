@@ -2405,6 +2405,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "visor.copiarImagen": "Copiar imagen",
   "visor.copiarRuta": "Copiar ruta",
   "visor.copiada": "Copiada",
+  "visor.buscando": "Buscando fotos anteriores…",
   "visor.posicion": "{n} de {total}",
   "visor.zoomGrupo": "Zoom",
   "visor.zoomActual": "Zoom {n} %",

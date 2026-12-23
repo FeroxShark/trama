@@ -5639,20 +5639,6 @@ summary.sis-div-t:hover,
   /* Los dedos los lleva el visor (dos-dedos.ts): sin esto el navegador agranda la página entera. */
   touch-action: none;
 }
-.visor img {
-  grid-area: 1 / 1;
-  max-width: 100%;
-  max-height: 100%;
-  border-radius: var(--radio-3);
-  object-fit: contain;
-  /* El pellizco (Imagenes.tsx). */
-  scale: var(--zoom, 1);
-  translate: var(--dx, 0px) var(--dy, 0px);
-}
-/* Hasta que llega no se ve (ni el hueco roto del navegador); en su lugar, una línea quieta. */
-.visor img:not([data-lista]) {
-  opacity: 0;
-}
 /* Si carga al toque ni se alcanza a ver: aparece (una vez, sin repetirse) pasado el primer instante. */
 .visor-estado {
   grid-area: 1 / 1;

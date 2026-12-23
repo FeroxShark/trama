@@ -211,6 +211,18 @@
   color: var(--texto);
 }
 
+/* En la primera y en la última el botón queda, apagado: no salta de lugar. */
+.visor-img-nav[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.visor-img-nav[aria-disabled="true"]:hover {
+  background: color-mix(in srgb, var(--vidrio) 80%, transparent);
+  border-color: var(--borde-3);
+  color: var(--apagado);
+}
+
 /* Angosto: el nombre arriba, entero; el zoom y las acciones debajo. */
 @media (max-width: 52rem) {
   .visor-img-barra {

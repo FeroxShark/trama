@@ -1772,6 +1772,32 @@ export function imagenFija(ancho: number, alto: number, tono: number): { tipo: s
   return { tipo: "image/png", datos: c.toDataURL("image/png").split(",")[1] };
 }
 
+/** Una "foto" inventada de las que manda la persona (captura `lider-imagenes`, variante `galeria`): cielo, sol y cerros dibujados. */
+export function paisajeFijo(tono: number, ancho = 1200, alto = 900): { tipo: string; datos: string } {
+  const c = document.createElement("canvas");
+  c.width = ancho;
+  c.height = alto;
+  const g = c.getContext("2d")!;
+  const cielo = g.createLinearGradient(0, 0, 0, alto);
+  cielo.addColorStop(0, `hsl(${tono} 55% 45%)`);
+  cielo.addColorStop(1, `hsl(${(tono + 40) % 360} 70% 78%)`);
+  g.fillStyle = cielo;
+  g.fillRect(0, 0, ancho, alto);
+  g.fillStyle = `hsl(${(tono + 50) % 360} 90% 86%)`;
+  g.beginPath();
+  g.arc(ancho * 0.72, alto * 0.28, Math.min(ancho, alto) * 0.09, 0, Math.PI * 2);
+  g.fill();
+  for (let k = 0; k < 3; k++) {
+    g.fillStyle = `hsl(${(tono + 190) % 360} ${28 + k * 6}% ${38 - k * 11}%)`;
+    g.beginPath();
+    g.moveTo(0, alto);
+    for (let i = 0; i <= 6; i++) g.lineTo((ancho * i) / 6, alto * (0.55 + k * 0.13 + 0.09 * Math.sin(i * 1.7 + k * 2 + tono)));
+    g.lineTo(ancho, alto);
+    g.fill();
+  }
+  return { tipo: "image/jpeg", datos: c.toDataURL("image/jpeg", 0.85).split(",")[1] };
+}
+
 /**
  * Los modelos locales de muestra (electron/locales.ts): una GPU inventada de 24 GB con 1,5 GB en uso y ni Handy ni el TTS cargados;
  * el `-c` guardado se cambia llamando con `(id, ctx)`. La cuenta es la de verdad (`estimar`), sin tocar la GPU.

@@ -45,7 +45,7 @@ import type { Aviso as AvisoProgramados, Estado as EstadoProgramados } from "../
 import { charlaReal, HILOS_REAL, HILOS_REAL_ACTIVOS, HILOS_REAL_CALIENTES, ICONOS_REAL, LIDERES_REAL, LIDERES_REAL_CALIENTES, PROYECTOS_REAL, USO_REAL } from "./fixtures-real";
 import { DOS_MAQUINAS, hilosEnDos, lideresEnDos, maquinasDos } from "./fixtures-maquinas";
 import { charlaDeLaLista, HILOS_CELULAR, LIDERES_CELULAR, pendientesCelular } from "./fixtures-celular";
-import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaRespuestaLarga, RESPUESTA_LARGA, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, fotoFija, imagenFija, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
+import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaRespuestaLarga, RESPUESTA_LARGA, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, fotoFija, imagenFija, paisajeFijo, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
 
 /** Lo que vuelve de «Reportar un bug»: la carpeta escrita y la URL del issue, o el error. */
 export type ReporteArmado = { ok: true; carpeta: string; url: string } | { ok: false; error: string };
@@ -1252,6 +1252,7 @@ function charlaPreguntaTerminada(): Mensaje[] {
 
 /** Captura `lider-imagenes`: la charla de siempre con un pedido que trae dos capturas. */
 function charlaImagenes(sid: string): Mensaje[] {
+  if (MODO.variante?.startsWith("galeria")) return charlaGaleria(sid, MODO.variante === "galeria-larga");
   const c = charlaLider(sid);
   const ts = c[0]?.ts ?? null;
   const yo: Mensaje = {
@@ -1283,6 +1284,28 @@ function charlaImagenes(sid: string): Mensaje[] {
     modelo: c[0]?.modelo ?? null,
   };
   return [yo, ...c, veo, ...((MODO.variante ?? "").startsWith("fondo") ? [mensajeFondo(c)] : [])].map((m, i) => ({ ...m, i }));
+}
+
+/**
+ * HILOS_VARIANTE=galeria (scripts/prueba-galeria.mjs): fotos de la persona y del modelo intercaladas, para pasar de una a otra. Con
+ * `galeria-larga`, una foto queda en la primera página y la otra al final, con más de una página de charla en el medio.
+ */
+function charlaGaleria(sid: string, larga: boolean): Mensaje[] {
+  const c = charlaLider(sid);
+  const ts = c[0]?.ts ?? null;
+  const modelo = c[0]?.modelo ?? null;
+  const yo = (texto: string, ...imagenes: { tipo: string; datos: string }[]): Mensaje => ({ i: 0, rol: "user", texto, herramientas: [], ts, modelo: null, ...(imagenes.length ? { imagenes } : {}) });
+  const el = (...lineas: string[]): Mensaje => ({ i: 0, rol: "assistant", texto: lineas.join("\n\n"), herramientas: [], ts, modelo });
+  const lista = larga
+    ? [yo("Así estaba el patio en marzo.", paisajeFijo(200)), ...Array.from({ length: 30 }, (_, k) => [yo(`Paso ${k + 1}.`), el(`Hecho el paso ${k + 1}.`)]).flat(), yo("Y así quedó hoy.", paisajeFijo(20))]
+    : [
+        yo("Te paso dos fotos del fondo, antes de pintar.", paisajeFijo(205), paisajeFijo(18)),
+        el("Con eso armé el plano del cantero:", "![Plano](/tmp/trama/fotos/960x600-120.png)"),
+        yo("Y así se ve el patio ahora.", paisajeFijo(110), paisajeFijo(275, 900, 1200)),
+        el("Dos ideas para la pared:", "![Idea A](/tmp/trama/fotos/1200x800-40.png)", "![Idea B](/tmp/trama/fotos/800x1100-300.png)"),
+        yo("Me quedo con esta luz.", paisajeFijo(45)),
+      ];
+  return lista.map((m, i) => ({ ...m, i }));
 }
 
 /** HILOS_VARIANTE=fondo: dos tareas siguen corriendo de fondo (src/hilo/Fondo.tsx). En `lider-imagenes` y en `lider-trabajando` (el reposo con

@@ -14,7 +14,7 @@ import { marcarAdjuntando } from "./hoja-celular-logica";
 import { HojaCelular } from "./HojaCelular";
 import { ARCHIVO_MAX } from "../../electron/imagenes";
 import { mensaje } from "../puente";
-import { Visor } from "./Imagenes";
+import { VerFotos } from "./VerArchivo";
 import "./adjuntar-celular.css";
 
 /** Lo que se prepara o falló, por caja: vive fuera de la vista, como los adjuntos (cambiar de chat no lo pierde). */
@@ -143,7 +143,7 @@ export type Ficha = { id: number; nombre: string; vista: string | null };
 export const TiraAdjuntos = memo(function TiraAdjuntos({ clave, fichas, alQuitar }: { clave: string; fichas: readonly Ficha[]; alQuitar: (id: number) => void }) {
   useIdioma();
   const pendientes = useSubidas(clave);
-  const [grande, setGrande] = useState<string | null>(null);
+  const [grande, setGrande] = useState<{ src: string; desde: HTMLElement } | null>(null);
   const cerrar = useCallback(() => setGrande(null), []);
   const gira = pendientes.some((x) => x.estado === "preparando");
   useEffect(() => {
@@ -151,7 +151,7 @@ export const TiraAdjuntos = memo(function TiraAdjuntos({ clave, fichas, alQuitar
   }, [gira]);
   if (!fichas.length && !pendientes.length) return null;
   const imagen = (vista: string) => (
-    <button type="button" className="adj-ver" aria-label={t("adjunto.ver")} onMouseDown={(e) => e.preventDefault()} onClick={() => setGrande(vista)}>
+    <button type="button" className="adj-ver" data-foto="" aria-label={t("adjunto.ver")} onMouseDown={(e) => e.preventDefault()} onClick={(e) => setGrande({ src: vista, desde: e.currentTarget })}>
       <img src={vista} alt="" decoding="async" />
     </button>
   );
@@ -171,7 +171,7 @@ export const TiraAdjuntos = memo(function TiraAdjuntos({ clave, fichas, alQuitar
   const fallas = pendientes.filter((x) => x.estado === "falla");
   return (
     <div className="adj-caja">
-      <div className="adj-tira" role="list" aria-label={t("adjuntar.tira")}>
+      <div className="adj-tira" role="list" data-galeria="aparte" aria-label={t("adjuntar.tira")}>
         {fichas.map((a) => (
           <div key={a.id} role="listitem" className="adj-ficha">
             {a.vista ? imagen(a.vista) : documento(a.nombre)}
@@ -215,7 +215,7 @@ export const TiraAdjuntos = memo(function TiraAdjuntos({ clave, fichas, alQuitar
           ))}
         </div>
       ) : null}
-      {grande ? <Visor src={grande} alCerrar={cerrar} /> : null}
+      {grande ? <VerFotos src={grande.src} desde={grande.desde} alCerrar={cerrar} /> : null}
     </div>
   );
 });

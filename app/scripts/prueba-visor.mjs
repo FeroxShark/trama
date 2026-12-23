@@ -96,13 +96,13 @@ async function app(ancho, alto, dedo) {
 }
 
 const visor = () =>
-  document.querySelector(".visor")
+  document.querySelector(".visor-img")
     ? (() => {
-        const b = document.querySelector(".visor-x")?.getBoundingClientRect();
-        const x = document.querySelector(".visor-x");
+        const b = document.querySelector(".visor-img [data-cerrar-visor]")?.getBoundingClientRect();
+        const x = document.querySelector(".visor-img [data-cerrar-visor]");
         return {
           estado: document.querySelector(".visor-estado")?.textContent ?? null,
-          ocupado: document.querySelector(".visor")?.getAttribute("aria-busy"),
+          ocupado: document.querySelector(".visor-img")?.getAttribute("aria-busy"),
           boton: !!b && b.width > 0,
           dentro: !!b && b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight,
           // Lo que se toca: el botón y su ::after, que crece hacia afuera (se comprueba pegándole 6 px afuera de cada lado).
@@ -122,7 +122,7 @@ for (const [que, ancho, alto, dedo] of [
 ]) {
   const a = await app(ancho, alto, dedo);
   try {
-    ok(await a.hasta(() => !!document.querySelector(".visor"), 15), `${que}: el visor está abierto`);
+    ok(await a.hasta(() => !!document.querySelector(".visor-img"), 15), `${que}: el visor está abierto`);
     await espera(400);
     const v = await a.en(visor);
     ok(v?.estado === "Cargando imagen…" && v.ocupado === "true", `${que}: dice que está cargando: ${JSON.stringify(v?.estado)}`);
@@ -131,7 +131,7 @@ for (const [que, ancho, alto, dedo] of [
     await a.foto(`visor-${ancho}`);
     // Con el botón.
     const c = await a.en(() => {
-      const r = document.querySelector(".visor-x").getBoundingClientRect();
+      const r = document.querySelector(".visor-img [data-cerrar-visor]").getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     });
     if (dedo) {
@@ -141,7 +141,7 @@ for (const [que, ancho, alto, dedo] of [
       await a.cdp("Input.dispatchMouseEvent", { type: "mousePressed", ...c, button: "left", clickCount: 1 });
       await a.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", ...c, button: "left", clickCount: 1 });
     }
-    ok(await a.hasta(() => !document.querySelector(".visor"), 5), `${que}: el botón lo cierra`);
+    ok(await a.hasta(() => !document.querySelector(".visor-img"), 5), `${que}: el botón lo cierra`);
   } finally {
     a.cerrar();
   }
@@ -151,11 +151,11 @@ for (const [que, ancho, alto, dedo] of [
 {
   const a = await app(1280, 900, false);
   try {
-    ok(await a.hasta(() => !!document.querySelector(".visor"), 15), "Esc: el visor está abierto");
+    ok(await a.hasta(() => !!document.querySelector(".visor-img"), 15), "Esc: el visor está abierto");
     await espera(400);
     await a.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
     await a.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
-    ok(await a.hasta(() => !document.querySelector(".visor"), 5), "Esc lo cierra");
+    ok(await a.hasta(() => !document.querySelector(".visor-img"), 5), "Esc lo cierra");
   } finally {
     a.cerrar();
   }

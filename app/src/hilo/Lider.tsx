@@ -821,19 +821,29 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     const z = zona.current;
     if (!pag || pag.desde <= 0 || pidiendo.current || !z || seg.agarrado) return;
     pidiendo.current = true;
-    fuente.liderConversacion(sid, pag.desde).then(
+    return fuente.liderConversacion(sid, pag.desde).then(
       (r) => {
         pidiendo.current = false;
         const z = zona.current;
         scroll.current = z ? { tipo: "mantener", alFondo: z.scrollHeight - z.scrollTop } : null;
         setPag((p) => p && { ...p, mensajes: juntar(r.mensajes, p.mensajes), desde: Math.min(p.desde, r.desde) });
+        return true;
       },
       (e) => {
         pidiendo.current = false;
         setError(mensaje(e));
+        return false;
       },
     );
   }, [pag, sid]);
+  // El visor de fotos, al llegar a la primera cargada, pide las de más arriba (VerArchivo.tsx). En el mismo pintado: el pedido siguiente ya ve la página nueva.
+  useLayoutEffect(() => {
+    const c = conv.current;
+    if (!c) return;
+    const oir = (e: Event) => void ((e as CustomEvent<{ promesa?: Promise<boolean> }>).detail.promesa = anterior());
+    c.addEventListener("trama:anteriores", oir);
+    return () => c.removeEventListener("trama:anteriores", oir);
+  }, [anterior]);
 
   // Lo del transcript y, detrás, lo que llegó por el stream y todavía no está en él.
   const mensajes = useMemo(() => mensajesVistos(pag, vivo), [pag, vivo.ocupado, vivo.base, vivo.baseSabida, vivo.tanda, vivo.parcial, vivo.pensando, vivo.resultados]);

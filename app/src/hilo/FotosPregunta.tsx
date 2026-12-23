@@ -24,7 +24,7 @@ function Marco({ foto, nombre }: { foto: Foto; nombre: string }) {
   const visible = useVisible(caja);
   const maquina = foto.maquina ?? null;
   const [img, setImg] = useState<Imagen | null | undefined>(undefined);
-  const [abierta, setAbierta] = useState(false);
+  const [abierta, setAbierta] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!visible) return;
     let vigente = true;
@@ -38,7 +38,7 @@ function Marco({ foto, nombre }: { foto: Foto; nombre: string }) {
   return (
     <div className="fp-marco" ref={caja} data-estado={img === undefined ? "cargando" : img ? "lista" : "falta"} aria-busy={img === undefined || undefined}>
       {img ? (
-        <button type="button" className="fp-ver" data-imagen-ruta={foto.ruta} aria-label={nombre ? t("pregunta.foto.verDe", { opcion: nombre }) : t("pregunta.foto.ver")} onClick={() => setAbierta(true)}>
+        <button type="button" className="fp-ver" data-imagen-ruta={foto.ruta} aria-label={nombre ? t("pregunta.foto.verDe", { opcion: nombre }) : t("pregunta.foto.ver")} onClick={(e) => setAbierta(e.currentTarget)}>
           <img src={urlDe(img)} alt="" decoding="async" onError={() => setImg(null)} />
           <span className="fp-lupa" aria-hidden="true">
             <Maximize2 size={14} strokeWidth={2} />
@@ -52,7 +52,7 @@ function Marco({ foto, nombre }: { foto: Foto; nombre: string }) {
       ) : null}
       {abierta && a ? (
         <MaquinaDelChat.Provider value={maquina}>
-          <VerArchivo a={a} alCerrar={() => setAbierta(false)} />
+          <VerArchivo a={a} desde={abierta} alCerrar={() => setAbierta(null)} />
         </MaquinaDelChat.Provider>
       ) : null}
     </div>

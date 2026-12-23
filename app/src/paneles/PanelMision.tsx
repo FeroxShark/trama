@@ -27,7 +27,7 @@ import { armarMision, contarEspera, estaEnMarcha, estadoCache, estadoMision, fil
 import { suscribir } from "../hilo/vivo";
 import { vivoDeMision } from "./mision-vivo";
 import { fuente } from "../datos/fuente";
-import { Visor } from "../hilo/Imagenes";
+import { VerFotos } from "../hilo/VerArchivo";
 import { urlDe } from "../hilo/adjuntos";
 import { DetalleWorker, globoWorker, MotivoCola } from "../barra/DetalleWorker";
 import { PanelContexto, ResumenContexto } from "./PanelContexto";
@@ -643,7 +643,8 @@ function Contenido({
           <PanelContexto enMision lider={lider} workers={workers} alCerrar={alCerrar} alAbrirHilo={alAbrirHilo} alMedir={alMedir} />
         </Bloque>
       </div>
-      {visor !== null && minis[visor] ? <Visor img={minis[visor]} alCerrar={() => setVisor(null)} /> : null}
+      {/* Las miniaturas van de la más nueva a la más vieja; el visor las recorre en el orden del chat. */}
+      {visor !== null && minis[visor] ? <VerFotos lista={total.map(urlDe)} indice={total.length - 1 - visor} alCerrar={() => setVisor(null)} /> : null}
     </>
   );
 }

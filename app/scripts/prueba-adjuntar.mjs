@@ -272,15 +272,20 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, {}, async (a) => {
 
   // Tocarla la agranda; con dos dedos, más; el Atrás cierra el visor.
   await a.tocarSel(".adj-ver");
-  ok(await a.hasta(() => !!document.querySelector(".visor img[data-lista]")), "tocar la miniatura la agranda");
+  ok(await a.hasta(() => !!document.querySelector(".visor-img-foto[data-lista]")), "tocar la miniatura la agranda");
   await espera(400);
-  await a.pellizcar(206, 450, 80, 240);
-  const escala = await a.hasta(() => Number(document.querySelector(".visor img").style.getPropertyValue("--zoom")) > 1.01 && Number(getComputedStyle(document.querySelector(".visor img")).scale));
-  ok(escala > 2, `dos dedos la agrandan (×${escala?.toFixed?.(2)})`);
-  await a.tocar(206, 450);
-  ok(await a.hasta(() => !!document.querySelector(".visor img") && getComputedStyle(document.querySelector(".visor img")).scale === "1"), "un toque la vuelve a entera sin cerrar");
+  const ancho0 = () => document.querySelector(".visor-img-foto").getBoundingClientRect().width;
+  const entera = await a.en(ancho0);
+  await a.pellizcar(206, 500, 80, 240);
+  await espera(300);
+  const grande = await a.en(ancho0);
+  ok(grande > entera * 2, `dos dedos la agrandan (${Math.round(entera)} → ${Math.round(grande)})`);
+  await a.tocar(206, 500);
+  await espera(300);
+  const vuelta = await a.en(ancho0);
+  ok(Math.abs(vuelta - entera) < 1, `un toque la vuelve a entera sin cerrar (${Math.round(vuelta)})`);
   await a.atras();
-  ok(await a.hasta(() => !document.querySelector(".visor") && document.querySelector(".app").hasAttribute("data-oculta")), "el Atrás cierra la imagen y el chat sigue");
+  ok(await a.hasta(() => !document.querySelector(".visor-img") && document.querySelector(".app").hasAttribute("data-oculta")), "el Atrás cierra la imagen y el chat sigue");
 
   await sacarTodo(a);
   ok((await a.en(fichas)) === 0, "la × saca cada una");
@@ -393,12 +398,12 @@ await con({ HILOS_CAPTURA: "lider-imagenes", HILOS_VARIANTE: "cuadrada", HILOS_T
   await a.foto("imagenes-chat-412x915-oscuro.png");
   const r = await a.en(`() => { const r = (${cual})().getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }`);
   await a.tocar(r.x, r.y);
-  if (await a.hasta(() => !!document.querySelector(".visor-img-foto[data-lista], .visor img[data-lista]"))) {
+  if (await a.hasta(() => !!document.querySelector(".visor-img-foto[data-lista]"))) {
     await espera(400);
-    const antes = await a.en(() => document.querySelector(".visor-img-foto, .visor img").getBoundingClientRect().width);
+    const antes = await a.en(() => document.querySelector(".visor-img-foto").getBoundingClientRect().width);
     await a.pellizcar(206, 480, 80, 240);
     await espera(200);
-    const despues = await a.en(() => document.querySelector(".visor-img-foto, .visor img")?.getBoundingClientRect().width);
+    const despues = await a.en(() => document.querySelector(".visor-img-foto")?.getBoundingClientRect().width);
     ok(despues > antes * 1.8, `la del chat se agranda con dos dedos (${Math.round(antes)} → ${Math.round(despues ?? 0)})`);
   } else ok(false, "tocar la imagen del chat la abre");
 });
