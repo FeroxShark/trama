@@ -1,0 +1,555 @@
+/* El visor (src/hilo/Visor.tsx): una sola capa sobre toda la app, la misma barra para todo y el contenido debajo.
+   La barra, el fondo y la foto van siempre oscuros (`data-tema="grafito"`); un documento, en el tema de la app. */
+.visor-img {
+  --vi-arriba: calc(3.75rem + env(safe-area-inset-top, 0px));
+  --vi-abajo: calc(4.5rem + env(safe-area-inset-bottom, 0px));
+  --vi-lado: var(--esp-6);
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  overflow: hidden;
+  outline: none;
+  color: var(--texto);
+}
+
+/* Aparte para que tirando hacia abajo se aclare sólo él, y no la foto. */
+.visor-fondo {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--fondo) 95%, transparent);
+  opacity: calc(1 - var(--vi-baja, 0));
+}
+
+.visor-img-barra {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  box-sizing: border-box;
+  height: var(--vi-arriba);
+  padding: env(safe-area-inset-top, 0px) calc(var(--esp-3) + env(safe-area-inset-right, 0px)) 0 calc(var(--esp-3) + env(safe-area-inset-left, 0px));
+  background: var(--vidrio);
+  border-bottom: 1px solid var(--capa-div);
+  color: var(--texto);
+}
+
+.visor-img-icono {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--r-sm);
+  background: var(--capa-card);
+  border: 1px solid var(--borde-1);
+  color: var(--acento);
+}
+
+/* El nombre arriba y sus datos abajo: ocupa lo que dejan los botones y se corta antes que ellos. */
+.visor-img-info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+.visor-img-nombre {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--letra-5);
+  font-weight: 500;
+}
+
+.visor-img-detalle {
+  display: flex;
+  gap: var(--esp-2);
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.visor-img-chip {
+  color: var(--inactivo);
+  font-size: var(--letra-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.visor-img-lugar {
+  color: var(--texto);
+  font-weight: 500;
+}
+
+.visor-img-acciones {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+/* Botón de la barra y del zoom: 2,5 rem (44 px con el dedo), sin borde hasta que se lo toca; «marcado» con el tinte del acento. */
+.visor-img-ib {
+  display: grid;
+  place-items: center;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--apagado);
+  font: inherit;
+  font-size: var(--letra-4);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--t-snappy), border-color var(--t-snappy), color var(--t-snappy);
+}
+
+.visor-img-ib:hover,
+.visor-img-ib[aria-expanded="true"] {
+  background: var(--capa-tile);
+  color: var(--texto);
+}
+
+.visor-img-ib[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--acento) 45%, transparent);
+  background: var(--acento-tinte);
+  color: var(--texto);
+}
+
+.visor-img-ib[data-fallo] {
+  border-color: var(--fallo-borde);
+  background: var(--fallo-fondo);
+  color: var(--fallo-texto);
+}
+
+.visor-img-ib-txt {
+  grid-auto-flow: column;
+  gap: var(--esp-1-5);
+  padding: 0 var(--esp-2-5);
+}
+
+.visor-img-ib:focus-visible,
+.visor-img-nav:focus-visible,
+.arch-sin-b:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+/* --- La foto -------------------------------------------------------------------------------------------------------- */
+
+.visor-img-escena {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  color: var(--texto);
+}
+
+/* Donde entra la foto ajustada: lo que dejan la barra y el zoom. */
+.visor-img-area {
+  position: absolute;
+  top: var(--vi-arriba);
+  right: var(--vi-lado);
+  bottom: var(--vi-abajo);
+  left: var(--vi-lado);
+  pointer-events: none;
+}
+
+.visor-img-tira {
+  position: absolute;
+  inset: 0;
+}
+
+.visor-img-hoja {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+/* Tamaño y lugar los pone visor-gestos.ts; el centro es el del área. */
+.visor-img-foto {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + (var(--vi-arriba) - var(--vi-abajo)) / 2);
+  max-width: none;
+  max-height: none;
+  border-radius: var(--r-xs);
+  box-shadow: 0 1rem 3rem var(--sombra);
+  transform-origin: center center;
+}
+
+.visor-img-foto:not([data-lista]) {
+  opacity: 0;
+}
+
+/* Sólo mientras se mueve: quieta, se vuelve a dibujar nítida al tamaño que quedó. */
+.visor-img[data-moviendo] :is(.visor-img-tira, .visor-img-foto) {
+  will-change: transform;
+}
+
+.visor-img-escena[data-movible] .visor-img-foto {
+  cursor: grab;
+}
+
+.visor-img-escena[data-agarrada] .visor-img-foto {
+  cursor: grabbing;
+}
+
+/* Cuánto se ve de lo que sobra, y dónde: una línea fina en el borde. */
+.visor-img-riel {
+  position: absolute;
+  z-index: 1;
+  display: none;
+  overflow: hidden;
+  border-radius: var(--r-cap);
+  background: color-mix(in srgb, var(--texto) 16%, transparent);
+  pointer-events: none;
+}
+
+.visor-img-riel > span {
+  position: absolute;
+  border-radius: var(--r-cap);
+  background: var(--texto);
+}
+
+.visor-img-riel[data-eje="y"] {
+  top: calc(var(--vi-arriba) + var(--esp-2));
+  right: calc(2px + env(safe-area-inset-right, 0px));
+  bottom: var(--vi-abajo);
+  width: 3px;
+}
+
+.visor-img-riel[data-eje="y"] > span {
+  top: calc(var(--vi-desde-y, 0) * 100%);
+  width: 100%;
+  height: calc(var(--vi-ver-y, 1) * 100%);
+}
+
+.visor-img-riel[data-eje="x"] {
+  right: var(--esp-6);
+  bottom: calc(var(--vi-abajo) - var(--esp-2));
+  left: var(--esp-6);
+  height: 3px;
+}
+
+.visor-img-riel[data-eje="x"] > span {
+  left: calc(var(--vi-desde-x, 0) * 100%);
+  width: calc(var(--vi-ver-x, 1) * 100%);
+  height: 100%;
+}
+
+.visor-img-escena[data-sobra-x] .visor-img-riel[data-eje="x"],
+.visor-img-escena[data-sobra-y] .visor-img-riel[data-eje="y"] {
+  display: block;
+}
+
+/* La señal de que una imagen larga sigue: con palabra y flecha. */
+.visor-img-sigue {
+  position: absolute;
+  z-index: 1;
+  display: none;
+  align-items: center;
+  gap: var(--esp-1);
+  padding: var(--esp-1) var(--esp-2-5);
+  border: 1px solid var(--borde-3);
+  border-radius: var(--r-cap);
+  background: color-mix(in srgb, var(--vidrio) 80%, transparent);
+  font-size: var(--letra-3);
+  pointer-events: none;
+}
+
+.visor-img-sigue[data-eje="y"] {
+  bottom: calc(var(--vi-abajo) + var(--esp-2));
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.visor-img-sigue[data-eje="x"] {
+  right: var(--esp-4);
+  bottom: calc(var(--vi-abajo) + var(--esp-2));
+}
+
+.visor-img-escena[data-sigue="alta"] .visor-img-sigue[data-eje="y"],
+.visor-img-escena[data-sigue="ancha"] .visor-img-sigue[data-eje="x"] {
+  display: flex;
+}
+
+/* El zoom, abajo al medio: − · porcentaje · + · Ajustar. */
+.visor-img-zoom {
+  position: absolute;
+  bottom: calc(var(--esp-3) + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: var(--esp-1);
+  transform: translateX(-50%);
+  border: 1px solid var(--borde-3);
+  border-radius: var(--r-cap);
+  background: var(--vidrio);
+}
+
+.visor-img-zoom[hidden] {
+  display: none;
+}
+
+.visor-img-zoom .visor-img-ib {
+  border-radius: var(--r-cap);
+}
+
+.visor-img-pct {
+  min-width: 3.25rem;
+  text-align: center;
+  font-size: var(--letra-4);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Anterior y siguiente, a los costados (sólo si el chat tiene varias). */
+.visor-img-nav {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 1px solid var(--borde-3);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--vidrio) 80%, transparent);
+  color: var(--apagado);
+  cursor: pointer;
+  transition: background var(--t-snappy), border-color var(--t-snappy), color var(--t-snappy);
+}
+
+.visor-img-nav[data-lado="anterior"] {
+  left: calc(var(--esp-4) + env(safe-area-inset-left, 0px));
+}
+
+.visor-img-nav[data-lado="siguiente"] {
+  right: calc(var(--esp-4) + env(safe-area-inset-right, 0px));
+}
+
+.visor-img-nav:hover {
+  background: var(--capa-tile);
+  border-color: var(--borde-5);
+  color: var(--texto);
+}
+
+/* En la primera y en la última el botón queda, apagado: no salta de lugar. */
+.visor-img-nav[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Un toque en la foto esconde la barra y los botones; otro los trae. */
+.visor-img :is(.visor-img-barra, .visor-img-zoom, .visor-img-nav) {
+  transition: opacity var(--t-snappy), visibility var(--t-snappy), background var(--t-snappy), color var(--t-snappy);
+}
+
+.visor-img[data-limpio] :is(.visor-img-barra, .visor-img-zoom, .visor-img-nav, .visor-img-sigue) {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/* --- Los documentos ------------------------------------------------------------------------------------------------- */
+
+.arch-c {
+  position: absolute;
+  top: var(--vi-arriba);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  padding: var(--esp-4);
+  overflow: hidden;
+  /* Lo que se desplaza acá no se lleva la página. */
+  overscroll-behavior: contain;
+}
+
+.arch-doc {
+  box-sizing: border-box;
+  width: min(60rem, 100%);
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--borde-5);
+  border-radius: var(--radio-3);
+  background: var(--sup-1);
+  color: var(--texto-3);
+}
+
+.arch-md {
+  padding: var(--esp-4);
+  font-size: var(--letra-5);
+}
+
+.arch-pdf {
+  width: min(60rem, 100%);
+  height: 100%;
+  border: 0;
+  background: var(--sup-0);
+}
+
+.arch-video {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+}
+
+.arch-audio {
+  width: min(28rem, 100%);
+}
+
+/* Un PDF donde el navegador no lo dibuja. */
+.arch-sin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-3);
+  max-width: 20rem;
+  text-align: center;
+  font-size: var(--letra-5);
+}
+
+.arch-sin p {
+  margin: 0;
+}
+
+.arch-sin-b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-2);
+  width: 100%;
+  min-height: 2.75rem;
+  border: 1px solid var(--borde-5);
+  border-radius: var(--r-sm);
+  color: inherit;
+  text-decoration: none;
+}
+
+.arch-sin-b[data-principal] {
+  border-color: color-mix(in srgb, var(--acento) 45%, transparent);
+  background: var(--acento-tinte);
+}
+
+.visor-estado {
+  color: var(--txt-3);
+  font-size: var(--letra-5);
+  /* Si carga al toque ni se alcanza a ver: aparece (una vez, sin repetirse) pasado el primer instante. */
+  animation: visor-estado 0.16s 0.15s backwards;
+}
+
+.visor-estado[data-falla] {
+  color: var(--rojo);
+}
+
+@keyframes visor-estado {
+  from {
+    opacity: 0;
+  }
+}
+
+.visor-aviso {
+  position: absolute;
+  top: calc(var(--vi-arriba) + var(--esp-2));
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  max-width: calc(100% - 2 * var(--esp-4));
+  padding: var(--esp-2) var(--esp-3);
+  transform: translateX(-50%);
+  border: 1px solid var(--fallo-borde);
+  border-radius: var(--r-sm);
+  background: var(--fondo);
+  color: var(--fallo-texto);
+  font-size: var(--letra-4);
+}
+
+/* Angosto (celular): la foto usa todo el ancho y las flechas van abajo, a los costados del zoom, para no taparla. */
+@media (max-width: 37.5rem) {
+  .visor-img {
+    --vi-lado: 0px;
+  }
+  .visor-fondo {
+    background: var(--fondo);
+  }
+  .visor-img-icono {
+    display: none;
+  }
+  .visor-img-barra {
+    padding-left: calc(var(--esp-3) + env(safe-area-inset-left, 0px));
+    padding-right: calc(var(--esp-1) + env(safe-area-inset-right, 0px));
+  }
+  .visor-img-nav {
+    top: auto;
+    bottom: calc(var(--esp-3) + var(--esp-1) + env(safe-area-inset-bottom, 0px));
+    transform: none;
+  }
+  .visor-img-nav[data-lado="anterior"] {
+    left: calc(var(--esp-2) + env(safe-area-inset-left, 0px));
+  }
+  .visor-img-nav[data-lado="siguiente"] {
+    right: calc(var(--esp-2) + env(safe-area-inset-right, 0px));
+  }
+  .visor-img-ib-txt {
+    padding: 0 var(--esp-2);
+  }
+  .visor-img-pct {
+    min-width: 2.75rem;
+  }
+  .arch-c {
+    padding: 0;
+  }
+  .arch-doc {
+    border: 0;
+    border-radius: 0;
+  }
+  .arch-sin {
+    padding: var(--esp-4);
+  }
+}
+
+/* Con el dedo, los botones llegan a 44 px. */
+@media (pointer: coarse) {
+  .visor-img-ib {
+    min-width: 2.75rem;
+    height: 2.75rem;
+  }
+  .visor-img-barra .visor-img-acciones {
+    gap: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .visor-img-ib,
+  .visor-img :is(.visor-img-barra, .visor-img-zoom, .visor-img-nav) {
+    transition: none;
+  }
+}
+
+/* El menú va encima del visor. */
+.cmenu.visor-img-menu {
+  z-index: 101;
+}

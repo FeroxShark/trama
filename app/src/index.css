@@ -6,7 +6,7 @@
 @import "./hilo/tarjeta-ruta.css";
 @import "./hilo/tarjeta-revision.css";
 @import "./hilo/tarjeta-nota.css";
-@import "./hilo/visor-imagen.css";
+@import "./hilo/visor-marco.css";
 
 /* Dirección visual: el estándar pulido (vidrio quieto, acento celeste, cápsulas, grilla de 4 px,
    una sola fuente con cifras tabulares). Los tokens están en src/tokens.css; acá, el CSS de la app. */
@@ -5625,55 +5625,6 @@ summary.sis-div-t:hover,
   flex: none;
   color: var(--texto-4);
 }
-.visor {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: grid;
-  /* Filas y columnas con tope: sin esto el `max-height` de la imagen no tiene contra qué medirse y una captura alta se corta. */
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  place-items: center;
-  padding: var(--esp-8);
-  background: var(--velo);
-  cursor: zoom-out;
-  /* Los dedos los lleva el visor (dos-dedos.ts): sin esto el navegador agranda la página entera. */
-  touch-action: none;
-}
-/* Si carga al toque ni se alcanza a ver: aparece (una vez, sin repetirse) pasado el primer instante. */
-.visor-estado {
-  grid-area: 1 / 1;
-  color: var(--txt-3);
-  font-size: var(--letra-5);
-  animation: visor-estado 0.16s 0.15s backwards;
-}
-.visor-estado[data-falla] {
-  color: var(--rojo);
-}
-@keyframes visor-estado {
-  from {
-    opacity: 0;
-  }
-}
-/* Siempre a la vista, también sin teclado ni mouse (en el celular no hay Esc). */
-.visor-x {
-  position: absolute;
-  top: calc(0.75rem + env(safe-area-inset-top, 0px));
-  right: calc(0.75rem + env(safe-area-inset-right, 0px));
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  place-items: center;
-  padding: 0;
-  border: 1px solid var(--borde-5);
-  border-radius: 50%;
-  background: var(--sup-2);
-  color: var(--texto-3);
-  cursor: pointer;
-}
-.visor-x:hover {
-  background: var(--sup-4);
-  color: var(--texto-1);
-}
 /* --- AskUserQuestion (src/hilo/Preguntas.tsx) ---------------------------------
    La tarjeta de preguntas reusa `.pide`; cada pregunta, chip con el header y
    opciones como filas (radio o casilla). Sin transiciones en el hover. */
@@ -6553,11 +6504,6 @@ summary.sis-div-t:hover,
     inset: -0.625rem;
     content: "";
   }
-  .visor-x::after {
-    position: absolute;
-    inset: -0.5rem;
-    content: "";
-  }
 }
 
 /* --- Selector compacto de modelos: una columna angosta, un encabezado por proveedor y un renglón por modelo ----------- */
@@ -7131,7 +7077,7 @@ button.mcx-main:hover {
 }
 
 /* --- Los archivos de la actividad (src/hilo/VerArchivo.tsx) ------------------------------------------
-   El botón de la línea de una herramienta (con la miniatura de una imagen) y la hoja del visor para lo que no es imagen. */
+   El botón de la línea de una herramienta (con la miniatura de una imagen). El visor, en hilo/visor-marco.css. */
 .arch-v {
   display: inline-flex;
   min-width: 0;
@@ -7190,95 +7136,6 @@ button.mcx-main:hover {
   margin-top: var(--esp-2);
   padding: 0;
   cursor: zoom-in;
-}
-.visor[data-archivo] {
-  cursor: default;
-}
-.arch-hoja {
-  display: flex;
-  width: min(60rem, 100%);
-  height: min(46rem, 100%);
-  grid-area: 1 / 1;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--borde-5);
-  border-radius: var(--radio-3);
-  background: var(--sup-1);
-}
-.arch-h {
-  display: flex;
-  min-width: 0;
-  flex: none;
-  align-items: center;
-  gap: var(--esp-2);
-  padding: var(--esp-2) var(--esp-4);
-  border-bottom: 1px solid var(--capa-div);
-  color: var(--texto-3);
-  font-size: var(--letra-5);
-}
-.arch-h > svg {
-  flex: none;
-}
-.arch-nombre {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  font-family: var(--font-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.arch-sis {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--esp-1-5);
-  padding: var(--esp-1) var(--esp-2-5);
-  border: 1px solid var(--borde-5);
-  border-radius: var(--radio-2);
-  background: none;
-  color: var(--texto-4);
-  font: inherit;
-  font-size: var(--letra-4);
-  cursor: pointer;
-}
-.arch-sis:hover {
-  background: var(--sup-3);
-  color: var(--texto-1);
-}
-.arch-sis[data-fallo] {
-  color: var(--rojo);
-}
-.arch-c {
-  display: grid;
-  min-height: 0;
-  flex: 1;
-  place-items: center;
-  overflow: auto;
-}
-.arch-c > .visor-estado {
-  grid-area: auto;
-}
-.arch-pdf,
-.arch-video {
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: var(--sup-0);
-}
-.arch-audio {
-  width: min(28rem, 90%);
-}
-.arch-texto,
-.arch-md {
-  width: 100%;
-  min-height: 0;
-  align-self: start;
-  overflow: auto;
-}
-.arch-md {
-  padding: var(--esp-4);
-  color: var(--texto-3);
-  font-size: var(--letra-5);
 }
 /* La línea de una herramienta de archivo: el botón que la abre y, al lado, el que muestra el archivo. */
 .ll-fila {

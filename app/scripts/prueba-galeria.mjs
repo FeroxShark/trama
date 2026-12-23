@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Prueba de pasar de una foto a otra en el visor (CDP, sin ventana, fotos inventadas): la galería junta las de la persona y las del modelo en
-// orden y arranca en la tocada; flecha, botón, rueda (una por gesto) y dedo; los extremos; Esc y Atrás con el foco de vuelta; las sin mandar,
+// orden y arranca en la tocada; flecha, botón y dedo (la rueda no pasa de foto); los extremos; Esc y Atrás con el foco de vuelta; las sin mandar,
 // solas; las de más arriba de lo cargado; y un chat de otra máquina. Las cuentas puras, en tests/galeria.test.ts.
 //   npm run build && node scripts/prueba-galeria.mjs
 //   FOTOS=<carpeta>   además deja las capturas (computadora y 412×915, claro y oscuro)
@@ -134,16 +134,16 @@ async function con({ variante = "galeria", tema = "oscuro", celular = false } = 
       await toque("touchEnd");
       await espera(250);
     };
-    /** Lo que muestra el visor, ya con la foto puesta. */
+    /** Lo que muestra el visor, ya con la foto puesta y quieta. */
     const ver = async () => {
-      await hasta(() => !document.querySelector(".visor-img") || !!document.querySelector(".visor-img-foto[data-lista]"));
+      await espera(60);
+      await hasta(() => !document.querySelector(".visor-img") || (!!document.querySelector(".visor-img-hoja[data-actual] .visor-img-foto[data-lista]") && !document.querySelector(".visor-img[data-moviendo]")));
       await espera(120);
       return en(() => {
         const v = document.querySelector(".visor-img");
         if (!v) return null;
-        const f = v.querySelector(".visor-img-foto");
+        const f = v.querySelector(".visor-img-hoja[data-actual] .visor-img-foto");
         const r = f?.getBoundingClientRect();
-        const boton = (que) => !!v.querySelector(`.visor-img-barra button[aria-label^="${que}"]`);
         const lado = (l) => v.querySelector(`.visor-img-nav[data-lado="${l}"]`);
         return {
           lugar: v.querySelector(".visor-img-lugar")?.textContent ?? null,
@@ -152,13 +152,19 @@ async function con({ variante = "galeria", tema = "oscuro", celular = false } = 
           izq: r?.left ?? 0,
           anterior: lado("anterior")?.getAttribute("aria-disabled") ?? null,
           siguiente: lado("siguiente")?.getAttribute("aria-disabled") ?? null,
-          carpeta: boton("Mostrar"),
-          ruta: boton("Copiar ruta"),
-          guardar: boton("Guardar"),
-          girar: boton("Girar a la derecha"),
-          dialogos: document.querySelectorAll('[role="dialog"].visor-img, .visor').length,
+          guardar: !!v.querySelector('.visor-img-barra [data-accion="guardar"]'),
+          dialogos: document.querySelectorAll('[role="dialog"].visor-img').length,
         };
       });
+    };
+    /** Lo que ofrece «más»: lo abre, lo lee y lo cierra. */
+    const mas = async () => {
+      await en(() => document.querySelector('.visor-img [data-accion="mas"]').click());
+      await hasta(() => !!document.querySelector(".visor-img-menu"));
+      const textos = await en(() => [...document.querySelectorAll(".visor-img-menu [role=menuitem]")].map((e) => e.textContent).join(" | "));
+      await tecla("Escape", 27);
+      await hasta(() => !document.querySelector(".visor-img-menu"));
+      return { carpeta: textos.includes("Mostrar"), ruta: textos.includes("Copiar ruta"), girar: textos.includes("Girar a la derecha") };
     };
     const foto = async (nombre) => {
       if (!fotos) return;
@@ -166,7 +172,7 @@ async function con({ variante = "galeria", tema = "oscuro", celular = false } = 
       const r = await cdp("Page.captureScreenshot", { format: "png" });
       writeFileSync(path.join(fotos, `${nombre}.png`), Buffer.from(r.result.data, "base64"));
     };
-    await probar({ W, H, en, hasta, cdp, raton, tocar, tecla, rueda, deslizar, pellizcar, ver, foto, clic, toque });
+    await probar({ W, H, en, hasta, cdp, raton, tocar, tecla, rueda, deslizar, pellizcar, ver, mas, foto, clic, toque });
   } finally {
     ws?.close();
     app.kill();
@@ -179,13 +185,14 @@ const PERSONA = ".yo button.miniatura";
 const enfocada = (k) => (document.activeElement === document.querySelectorAll(".yo button.miniatura")[k] ? true : null);
 const sinVisor = () => !document.querySelector(".visor-img");
 
-// --- Computadora: flecha, botón, rueda ---------------------------------------------------------------------------------------------------
+// --- Computadora: flecha, botón, rueda (que no pasa) ---------------------------------------------------------------------------------------------------
 for (const tema of ["oscuro", "claro"]) {
   await con({ tema }, async (a) => {
     await a.tocar(PERSONA, 2);
     let v = await a.ver();
     ok(v?.lugar === "4 de 8", `${tema}: tocar una foto de la persona abre la galería en ella (${v?.lugar})`);
-    ok(v.anterior === "false" && v.siguiente === "false" && !v.carpeta && !v.ruta && v.guardar && v.girar && v.dialogos === 1, `${tema}: el mismo visor, sin carpeta ni ruta (llegó sólo con sus bytes)`);
+    const persona = await a.mas();
+    ok(v.anterior === "false" && v.siguiente === "false" && !persona.carpeta && !persona.ruta && v.guardar && persona.girar && v.dialogos === 1, `${tema}: el mismo visor, sin carpeta ni ruta (llegó sólo con sus bytes)`);
     const pedidas = await a.en(() => window.__pedidas.size);
     ok(pedidas <= 3, `${tema}: sólo pide la que se mira y sus vecinas (${pedidas} de 8)`);
     await a.foto(`computadora-${tema}-persona-en-el-medio`);
@@ -204,36 +211,20 @@ for (const tema of ["oscuro", "claro"]) {
     ok((await a.ver()).lugar === "4 de 8", "botón de al lado: la anterior");
     await a.tocar('.visor-img-nav[data-lado="anterior"]');
     v = await a.ver();
-    ok(v.lugar === "3 de 8" && v.carpeta && v.ruta, `la anterior es la que mostró el modelo, con sus botones (${v.lugar})`);
+    let menu = await a.mas();
+    ok(v.lugar === "3 de 8" && menu.carpeta && menu.ruta, `la anterior es la que mostró el modelo, con sus botones (${v.lugar})`);
     await a.tocar('.visor-img-nav[data-lado="siguiente"]');
     await a.ver();
 
+    const entera = (await a.ver()).ancho;
     await a.rueda(640, 450, 120);
     v = await a.ver();
-    ok(v.lugar === "5 de 8", `rueda: un diente pasa una (${v.lugar})`);
-    await espera(300);
-    await a.rueda(640, 450, -120);
-    ok((await a.ver()).lugar === "4 de 8", "rueda para atrás: la anterior");
-    await espera(300);
-    // Un trackpad: muchos pasos chicos seguidos, inercia incluida.
-    const tanda = [];
-    for (let i = 0; i < 25; i++) {
-      tanda.push(a.rueda(640, 450, 40));
-      await espera(16);
-    }
-    await Promise.all(tanda);
-    v = await a.ver();
-    ok(v.lugar === "5 de 8", `trackpad: un gesto largo pasa una sola (${v.lugar})`);
-    await espera(300);
-    const antes = v.ancho;
+    ok(v.lugar === "4 de 8" && v.ancho === entera, `rueda con la foto entera: no hace nada (${v.lugar})`);
     await a.rueda(640, 450, -120, true);
     v = await a.ver();
-    ok(v.lugar === "5 de 8" && v.ancho > antes * 1.1, `Ctrl + rueda agranda (${Math.round(antes)} → ${Math.round(v.ancho)})`);
-    await espera(300);
-    const agrandada = v.ancho;
-    await a.rueda(640, 450, -120);
+    ok(v.lugar === "4 de 8" && v.ancho > entera * 1.1, `Ctrl + rueda agranda (${Math.round(entera)} → ${Math.round(v.ancho)})`);
+    await a.tecla("0", 48);
     v = await a.ver();
-    ok(v.lugar === "5 de 8" && v.ancho > agrandada * 1.1, `agrandada, la rueda sigue agrandando y no cambia (${v.lugar})`);
 
     for (let i = 0; i < 4; i++) await a.tecla("ArrowRight", 39);
     v = await a.ver();
@@ -250,10 +241,12 @@ for (const tema of ["oscuro", "claro"]) {
 
     await a.tocar(".conv [data-imagen-ruta]", 0);
     v = await a.ver();
-    ok(v.lugar === "3 de 8" && v.carpeta, `desde una foto del modelo, la misma galería (${v.lugar})`);
+    menu = await a.mas();
+    ok(v.lugar === "3 de 8" && menu.carpeta, `desde una foto del modelo, la misma galería (${v.lugar})`);
     await a.tecla("ArrowLeft", 37);
     v = await a.ver();
-    ok(v.lugar === "2 de 8" && !v.carpeta, "y se pasa a la de la persona");
+    menu = await a.mas();
+    ok(v.lugar === "2 de 8" && !menu.carpeta, "y se pasa a la de la persona");
     await a.tecla("Escape", 27);
     await a.hasta(sinVisor);
 
@@ -261,9 +254,9 @@ for (const tema of ["oscuro", "claro"]) {
     v = await a.ver();
     ok(v && v.lugar === null && v.anterior === null, "la que está sin mandar se ve sola, sin las del chat");
     const solo = v.ancho;
-    await a.rueda(640, 450, -120);
+    await a.rueda(640, 450, -120, true);
     v = await a.ver();
-    ok(v.ancho > solo * 1.05, "con una sola, la rueda agranda como siempre");
+    ok(v.ancho > solo * 1.05, "con una sola, Ctrl + rueda agranda igual");
   });
 }
 
@@ -294,7 +287,7 @@ for (const tema of ["oscuro", "claro"]) {
     await a.deslizar(-200);
     v = await a.ver();
     ok(v.lugar === "4 de 8" && v.izq < izq - 40, `agrandada, un dedo la corre (${Math.round(izq)} → ${Math.round(v.izq)}) y no cambia de foto`);
-    await a.tocar(".visor-img-ib[aria-pressed]", 0);
+    await a.tocar('.visor-img [data-accion="ajustar"]');
     await a.ver();
 
     for (let i = 0; i < 4; i++) await a.deslizar(220);
@@ -327,9 +320,10 @@ for (const variante of ["galeria-dosmaq", "galeria-dosmaq-laptop"]) {
     let v = await a.ver();
     await a.tecla("ArrowLeft", 37);
     v = await a.ver();
-    if (v.carpeta) return; // En esta variante el chat es de acá.
+    const menu = await a.mas();
+    if (menu.carpeta) return; // En esta variante el chat es de acá.
     remotos++;
-    ok(v.lugar === "3 de 8" && !!v.src && v.ruta, `otra máquina: la foto del modelo se ve y se pasa igual, sin «mostrar en la carpeta» (${v.lugar})`);
+    ok(v.lugar === "3 de 8" && !!v.src && menu.ruta, `otra máquina: la foto del modelo se ve y se pasa igual, sin «mostrar en la carpeta» (${v.lugar})`);
   });
 }
 ok(remotos === 1, "una de las dos variantes tiene el chat en otra máquina");

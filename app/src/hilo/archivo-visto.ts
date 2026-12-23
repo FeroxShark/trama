@@ -1,0 +1,64 @@
+// Leer un archivo para el visor: por el canal de siempre (`archivo:ver`; en un chat de otra máquina, sólo imágenes, por `imagen:leer`),
+// con una caché chica. Lo usan el visor (Visor*.tsx) y las miniaturas (VerArchivo.tsx).
+import { useContext, useEffect, useState } from "react";
+import { tipoDeArchivo, type ArchivoVisto } from "../../electron/archivo-ruta";
+import { fuente } from "../datos/fuente";
+import { MaquinaDelChat } from "./maquina-chat";
+
+/* Los ya leídos, para que volver a abrir (o repintar la línea) no los pida otra vez: pocos y chicos, un PDF pesa megas. */
+const LEIDOS_MAX = 10;
+export const PESO_CACHE = 3_000_000;
+const leidos = new Map<string, ArchivoVisto>();
+const claveVisto = (ruta: string, maquina: string | null) => (maquina ? `${maquina}\0${ruta}` : ruta);
+
+const peso = (v: ArchivoVisto) => ("datos" in v ? v.datos.length : v.texto.length);
+
+export function pedirArchivoVisto(ruta: string, maquina: string | null = null): Promise<ArchivoVisto | null> {
+  const clave = claveVisto(ruta, maquina);
+  if (!maquina) {
+    const ya = leidos.get(clave);
+    if (ya) return Promise.resolve(ya);
+  }
+  // En un chat remoto sólo se piden imágenes al host (`imagen:leer`, validado allá); nunca otros archivos ni el disco de acá.
+  const prom: Promise<ArchivoVisto | null> = maquina
+    ? tipoDeArchivo(ruta).tipo === "imagen"
+      ? fuente.imagenLocal(ruta, maquina).then(
+          (img) => (img ? { tipo: "imagen", mime: img.tipo, datos: img.datos } : null),
+          () => null,
+        )
+      : Promise.resolve(null)
+    : fuente.archivoVisto(ruta).catch(() => null);
+  return prom.then((v) => {
+    if (v && peso(v) <= PESO_CACHE) {
+      if (leidos.size >= LEIDOS_MAX) leidos.delete(leidos.keys().next().value!);
+      leidos.set(clave, v);
+    } else if (!v && maquina) {
+      leidos.delete(clave);
+    }
+    return v;
+  });
+}
+
+/* El archivo de `ruta` (`undefined` mientras se lee; `null` si ya no está), sólo cuando `activo`. */
+export function useArchivoVisto(ruta: string, activo: boolean): ArchivoVisto | null | undefined {
+  const maquina = useContext(MaquinaDelChat);
+  const clave = claveVisto(ruta, maquina);
+  const bloqueadoRemoto = !!maquina && tipoDeArchivo(ruta).tipo !== "imagen";
+  // Guarda de qué ruta y máquina es lo leído: al pasar a otra imagen no se ve, ni un cuadro, la anterior.
+  const [s, setS] = useState<{ clave: string; v: ArchivoVisto | null | undefined }>(() => ({
+    clave,
+    v: !activo ? undefined : bloqueadoRemoto ? null : leidos.get(clave),
+  }));
+  useEffect(() => {
+    if (!activo) return;
+    if (bloqueadoRemoto) return void setS({ clave, v: null });
+    let vigente = true;
+    setS({ clave, v: leidos.get(clave) });
+    void pedirArchivoVisto(ruta, maquina).then((x) => vigente && setS({ clave, v: x }));
+    return () => {
+      vigente = false;
+    };
+  }, [ruta, maquina, clave, activo, bloqueadoRemoto]);
+  if (bloqueadoRemoto) return activo ? null : undefined;
+  return s.clave === clave ? s.v : activo ? leidos.get(clave) : undefined;
+}

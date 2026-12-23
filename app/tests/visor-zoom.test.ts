@@ -1,22 +1,48 @@
-// El visor de imágenes (src/hilo/visor-zoom.ts): abre con la imagen entera, el clic alterna Ajustar ↔ 100 % y el arrastre no deja huecos.
+// El visor de imágenes (src/hilo/visor-zoom.ts): abre entera (las muy largas, al ancho), los topes ceden como goma y el arrastre no deja huecos.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { escalaAjuste, galeriaDe, girar, limitarPan, medidaGirada, porcentajeZoom, puedeArrastrar, siguienteEscalaAlClic, vecino, zoomHaciaPunto, type Giro } from "../src/hilo/visor-zoom.ts";
+import { banda, encuadre, escalaAjuste, escalaConGoma, escalaGrande, girar, limitarPan, medidaGirada, porcentajeZoom, vecino, zoomHaciaPunto, type Giro } from "../src/hilo/visor-zoom.ts";
+
+const CELULAR = { ancho: 412, alto: 780 };
+const COMPU = { ancho: 1872, alto: 948 };
+
+test("cómo abre: una foto y una captura de celular entera, ajustadas", () => {
+  for (const [ancho, alto] of [[4000, 3000], [1080, 2400], [1440, 3200], [1080, 2520]] as const)
+    for (const area of [CELULAR, COMPU]) assert.equal(encuadre({ ancho, alto }, area).modo, "entera", `${ancho}×${alto}`);
+});
+
+test("cómo abre: una captura de página, al ancho y desde arriba", () => {
+  const c = encuadre({ ancho: 1080, alto: 9000 }, CELULAR);
+  assert.equal(c.modo, "alta");
+  assert.equal(c.escala, 412 / 1080);
+  assert.equal(c.pan.y, (9000 * c.escala - 780) / 2);
+  // En la computadora no se agranda más que su tamaño real.
+  assert.equal(encuadre({ ancho: 1080, alto: 9000 }, COMPU).escala, 1);
+  assert.equal(encuadre({ ancho: 1080, alto: 3000 }, CELULAR).modo, "alta");
+});
+
+test("cómo abre: una panorámica, al alto y desde la izquierda; una chica, entera", () => {
+  const c = encuadre({ ancho: 6000, alto: 1200 }, CELULAR);
+  assert.equal(c.modo, "ancha");
+  assert.equal(c.escala, 780 / 1200);
+  assert.equal(c.pan.x, (6000 * c.escala - 412) / 2);
+  assert.equal(encuadre({ ancho: 300, alto: 1000 }, COMPU).modo, "entera");
+  assert.equal(encuadre({ ancho: 0, alto: 0 }, COMPU).modo, "entera");
+});
+
+test("los topes ceden como goma y el doble toque agranda bastante", () => {
+  assert.equal(escalaConGoma(1, 0.5, 8), 1);
+  assert.ok(escalaConGoma(0.25, 0.5, 8) > 0.25 && escalaConGoma(0.25, 0.5, 8) < 0.5);
+  assert.ok(escalaConGoma(16, 0.5, 8) > 8 && escalaConGoma(16, 0.5, 8) < 16);
+  assert.ok(banda(100, 50) > 0 && banda(100, 50) < 50);
+  assert.equal(banda(-100, 50), -banda(100, 50));
+  assert.ok(escalaGrande({ ancho: 4000, alto: 3000 }, CELULAR, 0.103, true) >= 0.103 * 2.5);
+  assert.equal(escalaGrande({ ancho: 4000, alto: 3000 }, COMPU, 0.316, false), 1);
+});
 
 test("Ajustar: una imagen muy alta entra entera; una chica no se agranda", () => {
   assert.equal(escalaAjuste(800, 3000, 1600, 900), 0.3);
   assert.equal(escalaAjuste(200, 100, 1600, 900), 1);
-});
-
-test("el clic alterna entre Ajustar y 100 %", () => {
-  assert.equal(siguienteEscalaAlClic(0.3, 0.3), 1);
-  assert.equal(siguienteEscalaAlClic(1, 0.3), 0.3);
-  assert.equal(siguienteEscalaAlClic(2.5, 0.3), 0.3);
-});
-
-test("sin zoom, una imagen que no entra se puede arrastrar; ajustada no", () => {
-  assert.equal(puedeArrastrar(800, 3000, 0.3, 1600, 900), false);
-  assert.equal(puedeArrastrar(800, 3000, 1, 1600, 900), true);
 });
 
 test("el arrastre se limita a los bordes de la imagen", () => {
@@ -43,12 +69,6 @@ test("girada de lado, la imagen intercambia ancho y alto y Ajustar la achica par
   assert.deepEqual(medidaGirada({ ancho: 1200, alto: 800 }, 180), { ancho: 1200, alto: 800 });
   const g = medidaGirada({ ancho: 1200, alto: 800 }, 270);
   assert.equal(escalaAjuste(g.ancho, g.alto, 1600, 900), 0.75);
-});
-
-test("galería: sin repetidas, en orden, y la abierta siempre está (sola si el chat no la lista)", () => {
-  assert.deepEqual(galeriaDe(["/a.png", "/b.png", "/a.png", "/c.png"], "/b.png"), { rutas: ["/a.png", "/b.png", "/c.png"], indice: 1 });
-  assert.deepEqual(galeriaDe(["/a.png", "/b.png"], "/z.png"), { rutas: ["/z.png"], indice: 0 });
-  assert.deepEqual(galeriaDe([], "/z.png"), { rutas: ["/z.png"], indice: 0 });
 });
 
 test("anterior y siguiente: no dan la vuelta en los extremos", () => {

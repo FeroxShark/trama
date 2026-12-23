@@ -186,7 +186,7 @@ const CAPTURAS = [
   "chat-archivos",
   // Visor propio de imagen abierto con barra de datos, acciones, zoom y arrastre.
   "visor-imagen",
-  // El visor con una imagen muy vertical (800 × 3000): entra entera al abrir.
+  // El visor con una imagen muy vertical (800 × 3000): abre llenando el ancho, desde arriba.
   "visor-imagen-alta",
   // El visor con el menú del clic derecho abierto.
   "visor-imagen-menu",
