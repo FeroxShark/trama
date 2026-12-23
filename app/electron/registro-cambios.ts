@@ -71,8 +71,9 @@ async function cargarCache(paState: string): Promise<Cache | null> {
 
 const bajo = (dir: string, raiz: string) => dir === raiz || dir.startsWith(raiz + path.sep);
 
-async function carpetas(o: OpcionesRegistro): Promise<Carpeta[]> {
-  const casa = await realpath(o.casa ?? os.homedir()).catch(() => o.casa ?? os.homedir());
+const casaDe = (o: OpcionesRegistro) => realpath(o.casa ?? os.homedir()).catch(() => o.casa ?? os.homedir());
+
+async function carpetas(o: OpcionesRegistro, casa: string): Promise<Carpeta[]> {
   const vistas = new Map<string, Carpeta>();
   for (const p of await proyectosDelRegistry(o.registry)) {
     const s = await stat(p.ruta).catch(() => null);
@@ -88,8 +89,8 @@ async function carpetas(o: OpcionesRegistro): Promise<Carpeta[]> {
 }
 
 /** El HEAD de la carpeta; si el disco no alcanza para saberlo, se le pregunta a git. */
-async function headActual(dir: string): Promise<string | null> {
-  const h = await headDe(dir);
+async function headActual(dir: string, casa: string): Promise<string | null> {
+  const h = await headDe(dir, casa);
   return h === "?" ? correrGit(dir, ["rev-parse", "HEAD"]).then((s) => s.trim(), () => "?") : h;
 }
 
@@ -110,11 +111,12 @@ export function crearRegistro(o: OpcionesRegistro) {
   async function refrescarYa(): Promise<boolean> {
     cache ??= (await cargarCache(o.paState)) ?? cacheVacio();
     const c = cache;
-    const lista = await carpetas(o);
+    const casa = await casaDe(o);
+    const lista = await carpetas(o, casa);
     ultimas = { lista, ts: ahora() };
     let cambio = false;
     await enTandas(lista, o.aLaVez ?? 6, async (x) => {
-      const head = await headActual(x.dir);
+      const head = await headActual(x.dir, casa);
       if (!head) {
         sinGit.add(x.dir);
         rotos.delete(x.dir);
@@ -162,7 +164,7 @@ export function crearRegistro(o: OpcionesRegistro) {
 
   async function armar(actualizando: boolean): Promise<Registro> {
     const c = cache ?? cacheVacio();
-    const lista = ultimas && ahora() - ultimas.ts < 1000 ? ultimas.lista : await carpetas(o);
+    const lista = ultimas && ahora() - ultimas.ts < 1000 ? ultimas.lista : await carpetas(o, await casaDe(o));
     const anot = await anotados(o.paState);
     const tipos = tiposPorHash(anot);
     const ms = ahora();
@@ -263,7 +265,7 @@ export function crearRegistro(o: OpcionesRegistro) {
     /** Los últimos cambios de un proyecto, con el chat de cada uno cuando se sabe. */
     async cambios(proyecto: string, cuantos = 20): Promise<CambiosProyecto | null> {
       const q = proyecto.toLowerCase();
-      const lista = await carpetas(o);
+      const lista = await carpetas(o, await casaDe(o));
       const x = lista.find((y) => y.p.nombre.toLowerCase() === q) ?? lista.find((y) => slugDe(y.dir) === q || y.p.alias.some((a) => a.toLowerCase() === q));
       if (!x) return null;
       await refrescar();
@@ -311,7 +313,7 @@ export function crearRegistro(o: OpcionesRegistro) {
       const dir = await realpath(ruta).catch(() => ruta);
       let e = cache?.repos[dir];
       if (!cache || !e) return null;
-      const head = await headActual(dir);
+      const head = await headActual(dir, await casaDe(o));
       if (head && head !== e.head) e = { ...(await leerRepo(dir, e.excluidas, head, ahora())), excluidas: e.excluidas };
       const enMasa = masivos(Object.values({ ...cache.repos, [dir]: e }).map((r) => r.commits), dia);
       const n = contar(e.commits, { hoy: dia(ahora()), dia, masivos: enMasa, tipoDe: () => null });

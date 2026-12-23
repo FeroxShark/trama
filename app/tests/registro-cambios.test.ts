@@ -96,9 +96,11 @@ test("proyectos: caliente, tranquilo, nuevo, masivo afuera, quietos, rotos, sin 
   for (const r of [caliente, tranquilo, nuevo, quieto]) sumar(r, [masivo]);
   const roto = repo(path.join(d, "roto"), [{ asunto: "a" }]);
   writeFileSync(path.join(roto, ".git", "refs", "heads", "main"), `${"0123456789".repeat(4)}\n`);
-  const singit = path.join(d, "singit");
-  mkdirSync(singit);
   const m = maquina([]);
+  // la carpeta personal también es un repo: no cuenta para la carpeta sin git que cuelga de ella
+  repo(m.base, [{ asunto: "dotfiles en la carpeta personal", hace: 1 }]);
+  const singit = path.join(m.base, "singit");
+  mkdirSync(singit);
   const server = repo(path.join(m.base, "servicios", "fotos"), [{ asunto: "sube imagen", hace: 1 }]);
   const conf = repo(path.join(m.base, "dotfiles"), [{ asunto: "alias", hace: 1 }]);
   writeFileSync(m.o.registry, JSON.stringify({ projects: Object.entries({ caliente, tranquilo, nuevo, quieto, roto, singit, fotos: server, dotfiles: conf }).map(([name, p]) => ({ name, path: p })) }));

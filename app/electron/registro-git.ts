@@ -20,9 +20,13 @@ const SALIDA_MAX = 32 * 1024 * 1024;
 
 const texto = (f: string) => readFile(f, "utf8").then((s) => s.trim(), () => null);
 
-/** La carpeta `.git` que manda sobre `dir` (subiendo), o null si no hay. */
-async function gitDe(dir: string): Promise<string | null> {
+/**
+ * La carpeta `.git` que manda sobre `dir` (subiendo), o null si no hay. Se frena antes de `casa`: un repo en la carpeta personal (los
+ * dotfiles de alguien) no es el de los proyectos que cuelgan de ella.
+ */
+async function gitDe(dir: string, casa: string): Promise<string | null> {
   for (let d = dir; ; d = path.dirname(d)) {
+    if (d === casa && d !== dir) return null;
     const g = path.join(d, ".git");
     const s = await stat(g).catch(() => null);
     if (s?.isDirectory()) return g;
@@ -38,8 +42,8 @@ async function gitDe(dir: string): Promise<string | null> {
  * El commit de HEAD leyendo los archivos de git. null: no hay repo. "": repo sin commits. "?": no se puede saber así (reftable,
  * repo roto): se trata como cambiado y git dirá.
  */
-export async function headDe(dir: string): Promise<string | null> {
-  const g = await gitDe(dir);
+export async function headDe(dir: string, casa: string): Promise<string | null> {
+  const g = await gitDe(dir, casa);
   if (!g) return null;
   const head = await texto(path.join(g, "HEAD"));
   if (head === null) return "?";
