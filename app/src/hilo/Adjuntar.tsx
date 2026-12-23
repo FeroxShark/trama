@@ -1,16 +1,17 @@
 // Adjuntar, una sola pieza para la caja del líder y el editor de un mensaje (Privado no: sólo existe en la ventana de la PC y no importa de hilo/). En la computadora el clip abre el selector de siempre; en el
 // celular abre una hoja (la de HojaCelular.tsx) con Fotos, Cámara y Archivos, y lo elegido se ve al instante en una tira de miniaturas.
 // Lo que decide, en adjuntar-logica.ts.
-import { memo, useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { Camera, ClipboardPaste, FileText, Folder, Images, RotateCw, TriangleAlert, X } from "lucide-react";
 import { esTactil, useAngosto } from "../angosto";
+import { latir } from "../barra/latido";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { colaDeSubidas, conHoja, elegirConSistema, imagenesDelPortapapeles, SELECTORES, type Selector, type Subida } from "./adjuntar-logica";
 import { HojaCelular } from "./HojaCelular";
 import { Visor } from "./Imagenes";
-import "./adjuntar.css";
+import "./adjuntar-celular.css";
 
 /** Lo que se prepara o falló, por caja: vive fuera de la vista, como los adjuntos (cambiar de chat no lo pierde). */
 export const subidas = colaDeSubidas();
@@ -125,6 +126,10 @@ export const TiraAdjuntos = memo(function TiraAdjuntos({ clave, fichas, alQuitar
   const pendientes = useSubidas(clave);
   const [grande, setGrande] = useState<string | null>(null);
   const cerrar = useCallback(() => setGrande(null), []);
+  const gira = pendientes.some((x) => x.estado === "preparando");
+  useEffect(() => {
+    if (gira) latir();
+  }, [gira]);
   if (!fichas.length && !pendientes.length) return null;
   const imagen = (vista: string) => (
     <button type="button" className="adj-ver" aria-label={t("adjunto.ver")} onMouseDown={(e) => e.preventDefault()} onClick={() => setGrande(vista)}>
@@ -159,7 +164,8 @@ export const TiraAdjuntos = memo(function TiraAdjuntos({ clave, fichas, alQuitar
             {a.vista ? imagen(a.vista) : documento(a.nombre)}
             {a.estado === "preparando" ? (
               <span className="adj-espera" role="status">
-                <i aria-hidden="true" />
+                {/* Gira con latido.ts, en escalones: una animación CSS sin fin compone la ventana en cada cuadro. */}
+                <i className="gira-arco" aria-hidden="true" />
                 {t(a.esImagen ? "adjuntar.preparando" : "adjuntar.subiendo")}
               </span>
             ) : null}

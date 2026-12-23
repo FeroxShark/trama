@@ -187,7 +187,6 @@
     border: 2px solid var(--borde-5);
     border-top-color: var(--acento);
     border-radius: 50%;
-    animation: adj-gira 0.7s linear infinite;
   }
   .adj-falla {
     position: absolute;
@@ -264,15 +263,7 @@
     opacity: 0;
   }
 }
-@keyframes adj-gira {
-  to {
-    transform: rotate(1turn);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .adj-espera i {
-    animation: none;
-  }
   .adj-op,
   .adj-pegar {
     transition: none;

@@ -152,7 +152,7 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 
 ## Adjuntar desde el celular (2026-12-22)
 
-- **Qué es (`src/hilo/Adjuntar.tsx`, lo puro en `adjuntar-logica.ts`, estilos en `adjuntar.css`):** con `useAngosto` y `esTactil`, el clip de la caja y del editor de un mensaje abre la hoja del celular (Fotos, Cámara, Archivos y, si hay una imagen en el portapapeles, Pegar imagen); en el escritorio es el `<input>` de siempre. Privado no la usa: sólo existe en la ventana de la PC y no importa de `hilo/`.
+- **Qué es (`src/hilo/Adjuntar.tsx`, lo puro en `adjuntar-logica.ts`, estilos en `adjuntar-celular.css`):** con `useAngosto` y `esTactil`, el clip de la caja y del editor de un mensaje abre la hoja del celular (Fotos, Cámara, Archivos y, si hay una imagen en el portapapeles, Pegar imagen); en el escritorio es el `<input>` de siempre. Privado no la usa: sólo existe en la ventana de la PC y no importa de `hilo/`.
 - **Selectores:** `SELECTORES` dice qué `accept`/`capture` lleva cada opción y por qué (con la fuente en Chromium). No agregarle a «Fotos» un tipo que no sea imagen o video: vuelve el menú de cámara y archivos. El selector se abre en el mismo toque.
 - **La tira:** lo elegido se ve al instante; lo que falla queda con su motivo y Reintentar (`colaDeSubidas`), y mientras algo se prepara no se manda.
 - Lo cubren `tests/adjuntar.test.ts` y `node scripts/prueba-adjuntar.mjs` (con el dedo; `FOTOS=<carpeta>` deja las capturas).
