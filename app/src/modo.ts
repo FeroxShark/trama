@@ -88,6 +88,9 @@ const CAPTURAS = [
   // El aviso de "hay una Trama nueva" (release de GitHub) en el pie: cerrado, abierto y con cambios sin commitear en el checkout.
   "trama",
   "trama-abierto",
+  // Actualizar en la computadora: la espera a un chat y el error.
+  "trama-esperando",
+  "trama-error",
   "trama-sucio",
   // El globito desde el celular, pidiendo la contraseña de la PC (`HILOS_VARIANTE=mal`: la que se mandó era incorrecta).
   "trama-clave",

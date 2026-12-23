@@ -5746,6 +5746,98 @@ summary.sis-div-t:hover,
   }
 }
 
+/* En la computadora (`data-pc`) no hay tarjeta: el logo al centro sobre el fondo liso. El fondo entra y sale con opacidad y el logo se
+   mueve con transform desde y hasta su lugar en la barra, que mientras tanto se esconde (`html[data-act]`). */
+.act-m,
+.act-cap {
+  display: none;
+}
+.act[data-pc] {
+  background: transparent;
+  color: var(--texto-1);
+  transition: none;
+}
+.act[data-pc]::before {
+  position: absolute;
+  inset: 0;
+  background: var(--sup-0);
+  content: "";
+  opacity: 0;
+}
+.act[data-pc][data-cubre]::before {
+  opacity: 1;
+}
+.act[data-pc][data-va]::before {
+  transition: opacity 260ms ease-out;
+}
+.act[data-pc]:not([data-cubre]) {
+  pointer-events: none;
+}
+.act[data-pc] .act-c {
+  display: none;
+}
+.act[data-pc] .act-m {
+  position: absolute;
+  top: calc(50% - 3.75rem);
+  left: calc(50% - 3.75rem);
+  display: block;
+  width: 7.5rem;
+  height: 7.5rem;
+}
+.act[data-pc][data-va] .act-m {
+  transition:
+    transform 420ms cubic-bezier(0.65, 0, 0.15, 1),
+    opacity 200ms ease-out;
+}
+.act-u {
+  opacity: 0.5;
+}
+.act[data-pc] .act-cap {
+  position: absolute;
+  top: calc(50% + 4.25rem);
+  display: block;
+  color: var(--texto-3);
+  font-size: var(--letra-7);
+  opacity: 0;
+}
+.act[data-pc][data-cubre] .act-cap {
+  opacity: 1;
+}
+.act[data-pc][data-va] .act-cap {
+  transition: opacity 200ms ease-out;
+}
+/* Mientras se espera al motor, una onda por los hilos (empieza tarde: el primer cuadro es el logo entero). */
+.act[data-pc][data-cubre] .act-m path {
+  animation: act-onda 1200ms ease-in-out 600ms infinite;
+}
+.act[data-pc][data-cubre] .act-m path:nth-child(2) {
+  animation-delay: 750ms;
+}
+.act[data-pc][data-cubre] .act-m path:nth-child(3) {
+  animation-delay: 900ms;
+}
+.act[data-pc][data-cubre] .act-m path:nth-child(4) {
+  animation-delay: 1050ms;
+}
+@keyframes act-onda {
+  50% {
+    stroke-opacity: 0.4;
+  }
+}
+html[data-act] .riel-logo .riel-marca {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .act[data-pc]::before,
+  .act[data-pc] .act-m,
+  .act[data-pc] .act-cap {
+    transition: none !important;
+  }
+  .act[data-pc] .act-m path {
+    animation: none !important;
+  }
+}
+
 /* --- Avance de la instalación (src/ui/Avance.tsx) -------------------------------------------------
    Barra + el paso en palabras + cuánto lleva; si tarda de más, el aviso con ícono y «Ver registro». Sin porcentaje la
    barra lleva un tramo que va y viene (sólo transform); con prefers-reduced-motion el tramo queda quieto, lleno hasta el paso. */

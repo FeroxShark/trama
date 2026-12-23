@@ -706,12 +706,13 @@ const sinAvisoCli = async () => null;
 const CON_AVISOS = MODO.variante?.startsWith("avisos") === true;
 // El de Trama sólo sale en sus capturas, forzando una versión vieja (la instalada 0.1.0 contra la última 0.2.0).
 let avisoTramaFijo: AvisoClaude | null =
-  CON_AVISOS || MODO.captura === "trama" || MODO.captura === "trama-abierto" || MODO.captura === "trama-sucio" || MODO.captura === "trama-ocupado" || MODO.captura === "trama-instalada" || MODO.captura === "trama-clave" || MODO.captura?.startsWith("instalando-")
+  CON_AVISOS || MODO.captura === "trama" || MODO.captura === "trama-abierto" || MODO.captura === "trama-sucio" || MODO.captura === "trama-ocupado" || MODO.captura === "trama-instalada" || MODO.captura === "trama-clave" || MODO.captura === "trama-esperando" || MODO.captura === "trama-error" || MODO.captura?.startsWith("instalando-")
     ? { instalada: "0.1.0", ultima: "0.2.0", notas: "https://github.com/trama/trama/releases/tag/v0.2.0", ...(MODO.captura === "trama-sucio" ? { sucio: true } : {}) }
     : null;
 const oyentesAvisoTrama = new Set<(a: AvisoClaude | null) => void>();
 // Actualizar con fixtures: la captura "trama-ocupado" tiene trabajo en curso; la "trama-instalada", la nueva ya instalada.
-let ocupacionTramaFija: OcupacionTrama = MODO.captura === "trama-ocupado" ? { lideres: 2, workers: 3, otras: 0, leyendo: false } : SIN_OCUPAR;
+let ocupacionTramaFija: OcupacionTrama =
+  MODO.captura === "trama-ocupado" ? { lideres: 2, workers: 3, otras: 0, leyendo: false } : MODO.captura === "trama-esperando" ? { lideres: 1, workers: 0, otras: 0, leyendo: false } : SIN_OCUPAR;
 // Las capturas `instalando-*` (y Ajustes con `HILOS_VARIANTE=trama-instalando`): Trama instalándose en cada paso, con el reloj fijo
 // (`INSTANTE_CAPTURA`) para que el tiempo y lo lento salgan siempre iguales. `-lento`: el paso lleva 7 min y el log calló hace 4.
 const CAPTURA_INSTALANDO = MODO.captura?.startsWith("instalando-") ? MODO.captura.slice("instalando-".length) : MODO.captura === "ajustes" && MODO.variante === "trama-instalando" ? "compilando" : null;
@@ -723,7 +724,15 @@ const instalandoFijo = (): EstadoActTrama | null => {
   const paso = lento ? "compilando" : PASOS_INSTALACION.find((p) => p === CAPTURA_INSTALANDO);
   return { fase: "instalando", version: "0.2.0", ...(paso ? { paso } : {}), desde: T0_CAPTURA, ...(lento ? { ultima: T0_CAPTURA + 3 * 60_000 } : {}), registro: "/tmp/trama-actualizacion.log" };
 };
-let actTramaFija: EstadoActTrama = MODO.captura === "trama-instalada" ? { fase: "hecho", version: "0.2.0" } : (instalandoFijo() ?? { fase: "nada" });
+const actCaptura = (): EstadoActTrama | null =>
+  MODO.captura === "trama-instalada"
+    ? { fase: "hecho", version: "0.2.0" }
+    : MODO.captura === "trama-esperando"
+      ? { fase: "esperando", version: "0.2.0", preparacion: "lista", espera: ["Copias de seguridad cada noche"] }
+      : MODO.captura === "trama-error"
+        ? { fase: "error", error: "fatal: unable to access 'github.com': Could not resolve host" }
+        : null;
+let actTramaFija: EstadoActTrama = actCaptura() ?? instalandoFijo() ?? { fase: "nada" };
 const oyentesActTrama = new Set<(e: EstadoActTrama) => void>();
 const ponerActTrama = (e: EstadoActTrama) => {
   actTramaFija = e;

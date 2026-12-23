@@ -14,8 +14,10 @@ import { MODO } from "../modo";
 import { Vinetas } from "../ui/Vinetas";
 import { soloCierra } from "../toque-afuera";
 import "./novedades.css";
+import "./tejido.css";
 
-export const AvisoNovedades = memo(function AvisoNovedades() {
+/** `tejido`: en la computadora va debajo del nombre, «X.Y.Z, ver novedades» (tejido.css). */
+export const AvisoNovedades = memo(function AvisoNovedades({ tejido = false }: { tejido?: boolean }) {
   const id = useIdioma();
   const [estado, setEstado] = useState<{ version: string; entradas: Entrada[] } | null>(null);
   const [abierto, setAbierto] = useState(MODO.captura === "novedades");
@@ -58,13 +60,13 @@ export const AvisoNovedades = memo(function AvisoNovedades() {
   const titulo = t("nov.disponible", { v: estado.version });
 
   return (
-    <div className="avc avn" ref={caja}>
+    <div className={tejido ? "avc avn tj-nov" : "avc avn"} ref={caja}>
       <button
         type="button"
         className="avc-b"
         aria-haspopup="dialog"
         aria-expanded={abierto}
-        aria-label={`${t("riel.av.novedades")}: ${titulo}`}
+        aria-label={tejido ? t("tj.novedades", { v: estado.version }) : `${t("riel.av.novedades")}: ${titulo}`}
         data-tip={abierto ? undefined : titulo}
         onClick={() => (abierto ? listo() : setAbierto(true))}
       >
@@ -72,6 +74,7 @@ export const AvisoNovedades = memo(function AvisoNovedades() {
         <span className="avc-p" aria-hidden="true" />
         <span className="ra-corta">{t("riel.av.novedades")}</span>
         <span className="ra-larga">{titulo}</span>
+        {tejido ? <span className="tj-t">{t("tj.novedades", { v: estado.version })}</span> : null}
       </button>
       {abierto ? (
         <div ref={globo} className="avc-g avn-g" role="dialog" aria-label={titulo} tabIndex={-1}>

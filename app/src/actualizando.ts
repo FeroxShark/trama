@@ -11,7 +11,8 @@ import { fuente } from "./datos/fuente";
 import { MODO } from "./modo";
 import { main } from "./puente";
 
-export type Pantalla = { paso(n: number, velo: boolean): void; fin(): void };
+/** `pc`: la ventana de la computadora, donde el cartel es el logo al centro (index.html). */
+export type Pantalla = { paso(n: number, velo: boolean): void; fin(): void; pc?: boolean };
 
 /** Lo que tarda como mucho el cartel de la ventana que se va: si el reinicio no sale, deja de tapar (el aviso de la barra sigue). */
 export const SE_RINDE_MS = 30_000;
@@ -20,6 +21,7 @@ export function crearSecuencia(x: { pantalla?: Pantalla; llega: boolean; marca?:
   // La ventana nueva ya muestra el paso 2 desde el primer cuadro (lo pone index.html).
   let n = x.llega ? 2 : 0;
   let hecho = false;
+  let instalando = false;
   const ir = (nuevo: number, velo: boolean, marca?: string) => {
     if (hecho || nuevo <= n) return false;
     n = nuevo;
@@ -32,14 +34,21 @@ export function crearSecuencia(x: { pantalla?: Pantalla; llega: boolean; marca?:
     hecho = true;
     x.pantalla?.fin();
   };
+  const saliendo = () => {
+    if (!x.llega && ir(1, true)) x.seRinde?.(terminar, SE_RINDE_MS);
+  };
   return {
     /** El motor avisó que se va por un build nuevo (la ventana que se va). */
-    saliendo() {
-      if (!x.llega && ir(1, true)) x.seRinde?.(terminar, SE_RINDE_MS);
+    saliendo,
+    /** Hay un Actualizar instalando: el instalador reinicia el motor sin que éste avise. */
+    instalando(si: boolean) {
+      instalando = si;
     },
-    /** Se cortó la conexión con el motor: sólo cuenta si ya había avisado que se iba. */
+    /** Se cortó la conexión con el motor: cuenta si había avisado que se iba, o si se está instalando. */
     motorCaido() {
-      if (!x.llega && n >= 1) ir(2, true);
+      if (x.llega) return;
+      if (instalando) saliendo();
+      if (n >= 1) ir(2, true);
     },
     /** La página de la ventana nueva montó. */
     monto: () => x.llega && ir(3, false, "pagina-monto"),
@@ -72,6 +81,11 @@ export function armarActualizando() {
   if (c) return void pantalla()?.paso(Number(c[1]), Number(c[1]) <= 2);
   fuente.alCambiarReinicio((r) => r.saliendo && seq.saliendo());
   main?.conexion?.alCambiar((ok) => ok === false && seq.motorCaido());
+  if (!MODO.actualizando && pantalla()?.pc) {
+    const ver = (e: { fase: string }) => seq.instalando(e.fase === "instalando");
+    void fuente.estadoActTrama().then(ver);
+    fuente.alCambiarActTrama(ver);
+  }
   if (MODO.actualizando) {
     seq.monto();
     void fuente.reinicio().then(() => seq.conecto());

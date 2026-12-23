@@ -560,6 +560,8 @@ async function arrancar() {
       // El motor se va por un build nuevo: se anota cómo estaba la ventana, y cuando el motor nuevo contesta se relanza
       // este proceso también (la ventana queda en Reconectando entre uno y otro, sin cortar nada).
       motorSaliendo: () => {
+        // Actualizar reinicia el motor sin su aviso de build nuevo y nadie abrió la corrida: sin ella la ventana nueva no nace con el logo al centro.
+        if (residente && !enMarcha()) empezar("ventana", "ventana");
         marcar("ventana", "ventana-aviso");
         if (residente) guardando = anotarVolver().then(() => void marcar("ventana", "ventana-guardo"));
       },

@@ -1,0 +1,159 @@
+/* Actualizar en la computadora, «el logo se teje»: la marca de cuatro hilos (MarcaTejida.tsx) y la palabra debajo del nombre
+   (AvisoClaude.tsx, AvisoNovedades.tsx, TejidoWindows.tsx). Se anima sólo recorte y opacidad. */
+.tej {
+  position: relative;
+  display: block;
+}
+.tej-h,
+.tej-h svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* La urdimbre, más apagada, como en la marca. */
+.tej-h[data-eje="y"] {
+  opacity: 0.55;
+}
+.tej-b {
+  opacity: 0.2;
+}
+.tej-f {
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 380ms cubic-bezier(0.65, 0, 0.15, 1);
+}
+.tej-h[data-eje="y"] .tej-f {
+  clip-path: inset(0 0 100% 0);
+}
+.tej-h[data-e="hecho"] .tej-f {
+  clip-path: inset(0);
+}
+/* El que corre late: el hilo tenue sube y baja. */
+.tej-h[data-e="corre"] .tej-b {
+  opacity: 0.65;
+  animation: tej-late 1200ms ease-in-out infinite;
+}
+.tej-h[data-e="roto"] {
+  color: var(--critico);
+  opacity: 1;
+}
+.tej-h[data-e="roto"] .tej-b {
+  opacity: 1;
+  stroke-dasharray: 1.6 3;
+}
+@keyframes tej-late {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
+/* --- La palabra debajo del nombre (riel ancho). Va en la fila de pastillas de los avisos, sacada de la fila. */
+.riel[data-modo="ancho"] .riel-arriba:has(.tj-trama, .ra-pas:not(:has(> .rei, > [data-cual="trama"])) > .tj-nov, .tj-win) .riel-cab {
+  height: 2.75rem;
+}
+.riel[data-modo="ancho"] .ra-pas > .tj-trama,
+.riel[data-modo="ancho"] .ra-pas:not(:has(> .rei, > [data-cual="trama"])) > .tj-nov,
+.riel[data-modo="ancho"] .ra-pas > .tj-win {
+  position: absolute;
+  top: 1.5rem;
+  left: 2.875rem;
+  max-width: calc(100% - 5.5rem);
+}
+/* Una instalación en marcha no se esconde porque además haya un build listo. */
+.riel .ra-pas:has(> .rei) > .tj-trama[data-vivo] {
+  display: block;
+}
+.riel[data-modo="ancho"] .riel-avisos .ra-pas > .tj-trama .avc-b,
+.riel[data-modo="ancho"] .riel-avisos .ra-pas:not(:has(> .rei, > [data-cual="trama"])) > .tj-nov > .avc-b {
+  width: auto;
+  min-height: 1.125rem;
+  gap: var(--esp-1);
+  padding: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--apagado);
+  font-size: var(--letra-3);
+  font-weight: 500;
+  justify-content: flex-start;
+}
+/* Lo que se toca para hacer algo va en el acento; lo que sólo cuenta, apagado. */
+.riel[data-modo="ancho"] .riel-avisos .ra-pas > .tj-trama:is([data-fase="nada"], [data-fase="instalada"]) .avc-b,
+.riel[data-modo="ancho"] .riel-avisos .ra-pas:not(:has(> .rei, > [data-cual="trama"])) > .tj-nov > .avc-b {
+  color: var(--acento);
+}
+.riel[data-modo="ancho"] .riel-avisos .ra-pas > .tj-trama[data-fase="esperando"] .avc-b[data-icono="espera"] {
+  color: var(--aviso);
+}
+.riel[data-modo="ancho"] .riel-avisos .ra-pas > .tj-trama[data-fase="error"] .avc-b {
+  color: var(--critico);
+}
+.riel[data-modo="ancho"] .riel-avisos .ra-pas > :is(.tj-trama, .tj-nov) .avc-b:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.tj-ic {
+  flex: none;
+  width: 0.8125rem;
+  height: 0.8125rem;
+}
+.tj-t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* La palabra de las novedades es sólo para debajo del nombre: en el resto, la pastilla de siempre. */
+.avn .tj-t {
+  display: none;
+}
+.riel[data-modo="ancho"] .ra-pas:not(:has(> .rei, > [data-cual="trama"])) > .tj-nov .tj-t {
+  display: block;
+}
+.riel[data-modo="ancho"] .ra-pas:not(:has(> .rei, > [data-cual="trama"])) > .tj-nov .ra-corta {
+  display: none;
+}
+.tj-win {
+  color: var(--apagado);
+  font-size: var(--letra-3);
+}
+
+/* El globito: el título con su ícono y el aviso de lo que corta «Reiniciar igual». */
+.tj-h {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+}
+.tj-h svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+.tj-h[data-icono="espera"] {
+  color: var(--aviso);
+}
+.tj-h[data-icono="error"] {
+  color: var(--critico);
+}
+.tj-corta {
+  color: var(--texto-5);
+}
+.sr-tj {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tej-f {
+    transition: none;
+  }
+  .tej-h[data-e="corre"] .tej-b {
+    animation: none;
+  }
+}

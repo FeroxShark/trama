@@ -171,6 +171,14 @@
         <div class="act-p" role="progressbar" aria-valuemin="0" aria-valuemax="4"><i class="act-b"></i></div>
         <span class="act-s"></span>
       </div>
+      <!-- En la computadora, en vez de la tarjeta: el logo al centro (los hilos de src/barra/MarcaTejida.tsx). -->
+      <svg class="act-m" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+        <path d="M2.5 8.5h2.5M12 8.5h9.5" />
+        <path d="M2.5 15.5h9.5M19 15.5h2.5" />
+        <path class="act-u" d="M8.5 2.5v9.5M8.5 19v2.5" />
+        <path class="act-u" d="M15.5 2.5v2.5M15.5 12v9.5" />
+      </svg>
+      <span class="act-cap"></span>
     </div>
     <script type="application/json" id="act-textos">
       {"es":{"act.titulo":"Actualizando Trama…","act.preparando":"Preparando","act.reiniciando":"Reiniciando","act.reconectando":"Reconectando","act.cargando":"Cargando"},"en":{"act.titulo":"Updating Trama…","act.preparando":"Preparing","act.reiniciando":"Restarting","act.reconectando":"Reconnecting","act.cargando":"Loading"}}
@@ -183,8 +191,55 @@
         var P = ["act.preparando", "act.reiniciando", "act.reconectando", "act.cargando"];
         var barra = el.querySelector(".act-p");
         el.querySelector(".act-t").textContent = tx["act.titulo"];
+        el.querySelector(".act-cap").textContent = tx["act.reiniciando"];
+        // En la ventana de la computadora: el logo sale de su lugar al centro y, en la ventana nueva, vuelve. La última imagen de la que se
+        // va (logo al centro) es la primera de la que llega. En el celular y el navegador queda la tarjeta.
+        var pc = /\bElectron\//.test(navigator.userAgent) && !matchMedia("(max-width: 35rem)").matches;
+        var marca = el.querySelector(".act-m");
+        var cubierto = false, reloj = 0;
+        if (pc) el.setAttribute("data-pc", "");
+        // El lugar del logo en la barra, como movimiento desde el centro. Sin barra a la vista, null.
+        var lugar = function () {
+          var m = document.querySelector(".riel-logo .riel-marca");
+          var r = m && m.getBoundingClientRect();
+          if (!r || !r.width) return null;
+          return "translate(" + (r.left + r.width / 2 - innerWidth / 2) + "px, " + (r.top + r.height / 2 - innerHeight / 2) + "px) scale(" + r.width / marca.clientWidth + ")";
+        };
+        var cubrir = function (deLaBarra) {
+          clearTimeout(reloj);
+          if (cubierto) return;
+          cubierto = true;
+          el.setAttribute("data-on", "");
+          var desde = deLaBarra && lugar();
+          if (desde) {
+            marca.style.transform = desde;
+            marca.getBoundingClientRect();
+            el.setAttribute("data-va", "");
+          }
+          marca.style.transform = "";
+          el.setAttribute("data-cubre", "");
+          document.documentElement.setAttribute("data-act", "");
+        };
+        var destapar = function () {
+          if (!cubierto) return;
+          cubierto = false;
+          var a = lugar();
+          el.setAttribute("data-va", "");
+          el.removeAttribute("data-cubre");
+          marca.style.transform = a || "";
+          if (!a) marca.style.opacity = "0";
+          var soltar = function () {
+            el.removeAttribute("data-on");
+            el.removeAttribute("data-va");
+            document.documentElement.removeAttribute("data-act");
+            marca.style.transform = marca.style.opacity = "";
+          };
+          if (matchMedia("(prefers-reduced-motion: reduce)").matches) soltar();
+          else reloj = setTimeout(soltar, 440);
+        };
         barra.setAttribute("aria-label", tx["act.titulo"]);
         window.__act = {
+          pc: pc,
           // Un paso (1 a 4); `velo`: la ventana que se va deja ver la app detrás, la que llega no (todavía no hay app).
           paso: function (n, velo) {
             el.style.setProperty("--p", n / 5);
@@ -192,12 +247,15 @@
             el.querySelector(".act-n").textContent = n + "/4";
             barra.setAttribute("aria-valuenow", String(n));
             if (velo) el.setAttribute("data-velo", ""); else el.removeAttribute("data-velo");
-            el.setAttribute("data-on", "");
+            // `velo`: la que se va (con la barra a la vista, el logo sale de ahí); sin él ya nace con el logo al centro.
+            if (pc) cubrir(velo);
+            else el.setAttribute("data-on", "");
           },
           fin: function () {
             el.style.setProperty("--p", 1);
             barra.setAttribute("aria-valuenow", "4");
-            el.removeAttribute("data-on");
+            if (pc) destapar();
+            else el.removeAttribute("data-on");
           },
         };
         if (q.get("actualizando") === "1") window.__act.paso(2, false);

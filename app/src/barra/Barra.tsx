@@ -2781,7 +2781,7 @@ export function Barra() {
     }}
     alMenu={menuDeRiel}
     // En la carcasa de Windows el .exe se actualiza con lo suyo (Ajustes > Trama para Windows): acá no.
-    avisos={<AvisosRiel trama={!carcasa() && !carcasaActualiza} />}
+    avisos={<AvisosRiel trama={!carcasa() && !carcasaActualiza} celular={angosto} />}
     cupos={<CuposRiel contexto={contextoCupos} soloEsta={cuposDeEsta} />}
     pie={
       <footer className="pie" data-guia="pie" style={{ "--n": BOTONES_PIE.length + 1 + (privadoDisponible ? 1 : 0) + (esVentana() ? 1 : 0) } as CSSProperties}>

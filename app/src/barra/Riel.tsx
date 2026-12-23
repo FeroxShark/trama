@@ -18,6 +18,9 @@ import { useMenuAvisos } from "./AvisosRiel";
 import { descartar, useIconos, useMonogramas } from "./Logo";
 import { monogramaDe, tonoRiel } from "./logo-logica";
 import { Marca } from "./Marca";
+import { MarcaTejida } from "./MarcaTejida";
+import { hilosDe, hilosWindows } from "./tejido";
+import { useTejido } from "./tejido-estado";
 import { nombreCarpeta } from "./arbol";
 import { latir } from "./latido";
 import { Reloj } from "./piezas";
@@ -80,6 +83,9 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
   const angosto = modo === "angosto";
   const marco = !angosto && contenido !== undefined;
   const arriba = useRef<HTMLDivElement>(null);
+  // Actualizando: la marca se teje, un hilo por paso (tejido.ts). En el celular queda la de siempre.
+  const tejido = useTejido();
+  const hilos = celular ? null : (hilosDe(tejido.act, tejido.ultimo) ?? hilosWindows(tejido.windows));
   const menu = useMenuAvisos(arriba, angosto);
   // Angosto y con avisos, el logo abre su menú (que también ofrece ocultar la barra).
   const conMenu = angosto && menu.hay;
@@ -193,7 +199,7 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
             aria-expanded={conMenu ? menu.abierto : undefined}
             onClick={conMenu ? menu.alternar : alOcultar}
           >
-            <Marca className="riel-marca" />
+            {hilos ? <MarcaTejida hilos={hilos} className="riel-marca" /> : <Marca className="riel-marca" />}
             <PanelLeft className="riel-ocultar" size={18} strokeWidth={1.8} aria-hidden="true" />
           </button>
           <span className="riel-nombre" aria-hidden="true">
