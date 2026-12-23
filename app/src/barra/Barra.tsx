@@ -2792,6 +2792,8 @@ export function Barra() {
             panel={cual}
             icono={icono}
             etq={tr(PANELES[cual])}
+            // «Changelog» no entra bajo el ícono y correría los demás botones al cambiar de idioma.
+            palabra={cual === "registro" ? tr("pie.palabra.registro") : undefined}
             activo={panel === cual}
             n={cual === "tablero" ? esperan : 0}
             alClic={() => alternarPanel(cual)}

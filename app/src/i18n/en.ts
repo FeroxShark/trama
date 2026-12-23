@@ -1487,6 +1487,7 @@ export const en = {
   "pie.mas": "More panels",
   "pie.palabra.privado": "Private",
   "pie.palabra.reporte": "Report",
+  "pie.palabra.registro": "Changes",
   "reporte.boton": "Report a bug",
   "reporte.titulo": "Report a bug",
   "reporte.noPrivado": "Not available while Private is open",

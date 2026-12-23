@@ -1476,6 +1476,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "pie.mas": "Más paneles",
   "pie.palabra.privado": "Privado",
   "pie.palabra.reporte": "Reportar",
+  "pie.palabra.registro": "Registro",
   "reporte.boton": "Reportar un bug",
   "reporte.titulo": "Reportar un bug",
   "reporte.noPrivado": "No disponible con Privado abierto",
