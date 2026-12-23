@@ -81,7 +81,6 @@ export function MenuModelo(p: Props) {
   const [arrastre, setArrastre] = useState<string | null>(null);
   const boton = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const cerro = useRef(-Infinity);
 
   const ids = niveles.map((n) => n.id);
   const nivel = ids.length ? nivelEn(ids, indiceDe(ids, effort)) : "";
@@ -96,7 +95,6 @@ export function MenuModelo(p: Props) {
     setAbierto(true);
   };
   const cerrar = (conFoco = true) => {
-    cerro.current = performance.now();
     setAbierto(false);
     setTodos(false);
     setAviso(null);
@@ -427,7 +425,7 @@ export function MenuModelo(p: Props) {
         data-agotada={cupo?.sin ? "" : undefined}
         data-pendiente={p.pendiente ? "" : undefined}
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => (abierto ? cerrar(false) : performance.now() - cerro.current > 200 && abrir())}
+        onClick={() => (abierto ? cerrar(false) : abrir())}
       >
         <MarcaModelo modelo={modelo} tam="normal" parte="logo" />
         <span className="cm-n">{nombre}</span>

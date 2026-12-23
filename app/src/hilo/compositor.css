@@ -542,7 +542,16 @@ body .menu.cm-lista {
     gap: 0;
   }
   .hilo .caja .barra-c .cm-boton {
+    min-width: var(--toque);
+    justify-content: center;
     padding-inline: var(--esp-1-5);
+  }
+  /* El renglón entero se toca: el campo mide lo mismo que los botones, con el texto al medio. */
+  .hilo .caja.pozo .barra-c > textarea,
+  .hilo .caja.pozo .barra-c:not([data-alta]) > textarea {
+    height: auto;
+    min-height: var(--toque);
+    padding-block: calc((var(--toque) - 1.45em) / 2);
   }
   .hilo .caja .barra-c .prim:not([data-texto]),
   .hilo .caja .barra-c .caja-parar[data-solo] {

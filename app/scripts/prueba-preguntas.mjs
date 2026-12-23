@@ -221,7 +221,7 @@ async function escribir(t) {
   await a.cdp("Input.insertText", { text: t });
   ok(await a.tocar(".caja .prim"), `manda: ${t}`);
 }
-const libre = () => a.hasta(() => ![...document.querySelectorAll(".caja .btn2")].some((e) => e.getClientRects().length), "fin del turno");
+const libre = () => a.hasta(() => ![...document.querySelectorAll(".caja .caja-parar")].some((e) => e.getClientRects().length), "fin del turno");
 try {
   await a.pantalla(412);
   ok(await a.hasta(() => !!document.querySelector(".nueva"), "la lista"), "abre la lista");

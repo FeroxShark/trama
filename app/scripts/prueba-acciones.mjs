@@ -988,8 +988,9 @@ try {
   ok(await libre(), "libre para la cola");
   ok(await mandar("despacio, pensalo"), "Mandar algo lento");
   ok(await hasta(() => !!document.querySelector(".caja-zona .caja-parar"), "Parar"), "respondiendo: hay Parar");
-  ok(await en(() => !!document.querySelector('.caja-zona button[aria-label="Mandar"]')), "y también Mandar");
+  ok(await en(() => !document.querySelector('.caja-zona button[aria-label="Mandar"]')), "sin nada escrito, Parar ocupa el lugar de Mandar");
   await escribir(".caja-zona textarea", "primero en cola");
+  ok(await hasta(() => !!document.querySelector('.caja-zona button[aria-label="Mandar"]:not(:disabled)') && !!document.querySelector(".caja-zona .caja-parar:not(:disabled)"), "Mandar y Parar"), "con texto, Mandar vuelve y Parar queda al lado");
   await tecla("Enter");
   ok(await mandar("segundo en cola"), "Mandar mientras responde");
   await escribir(".caja-zona textarea", "tercero en cola");
@@ -1117,10 +1118,10 @@ try {
   ok(await guardadoEs("default"), "/default");
   await escribir(".caja-zona textarea", "/model sonnet");
   await tecla("Enter");
-  ok(await hasta(() => document.querySelector(".caja-zona .pick > .pbtn")?.textContent.includes("Sonnet"), "Sonnet"), "/model sonnet cambia el selector");
+  ok(await hasta(() => document.querySelector(".caja-zona .cm-boton .cm-n")?.textContent.includes("Sonnet"), "Sonnet"), "/model sonnet cambia el selector");
   await escribir(".caja-zona textarea", "/effort low");
   await tecla("Enter");
-  ok(await hasta(() => document.querySelectorAll(".caja-zona .pick > .pbtn")[1]?.textContent.includes("low"), "low"), "/effort low cambia el esfuerzo");
+  ok(await hasta(() => document.querySelector(".caja-zona .cm-boton .cm-e")?.textContent === "low", "low"), "/effort low cambia el esfuerzo");
   await escribir(".caja-zona textarea", "/model zzz-raro");
   await tecla("Enter");
   ok(await hasta(() => document.querySelector(".caja-error")?.textContent.includes("zzz-raro"), "error"), "/model con algo raro: error en línea");
@@ -1245,7 +1246,7 @@ try {
   const antesAuto = arranques().length;
   await tecla("N", CTRL | SHIFT);
   ok(await hasta(() => document.querySelector(".migas .ruta b")?.textContent.includes("Nuevo líder"), "chat nuevo"), "se abre otro líder nuevo");
-  ok(/Auto/.test(await en(() => document.querySelector(".caja-zona .caja-carpeta")?.textContent ?? "")), "vuelve a arrancar en Auto (lo elegido a mano no se arrastra)");
+  ok(/la carpeta que corresponda/.test(await en(() => document.querySelector(".caja-zona .caja-carpeta")?.textContent ?? "")), "vuelve a arrancar en Auto (lo elegido a mano no se arrastra)");
   ok(await mandar("revisá el build de brote"), "Mandar nombrando un proyecto");
   ok(await hasta(() => [...document.querySelectorAll(".conv .el")].some((e) => e.textContent.includes("eco: revisá el build de brote")), "eco auto"), "contesta");
   const delAuto = arranques().slice(antesAuto);

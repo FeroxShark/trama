@@ -326,7 +326,8 @@ async function barraLarga() {
     await a.raton("mousePressed", b.x, b.y, { button: "left", buttons: 1, clickCount: 1 });
     await mover(b.y - 60);
     await espera(400);
-    ok((await a.en(estado)).top < s2.top, "vuelta a agarrar, sigue subiendo");
+    const s3 = await a.en(estado);
+    ok(s3.top < s2.top, `vuelta a agarrar, sigue subiendo (top ${s2.top} → ${s3.top}, alto ${s2.alto} → ${s3.alto}, agarre ${JSON.stringify(b)})`);
     await a.raton("mouseReleased", b.x, b.y - 60, { button: "left", clickCount: 1 });
     await a.en(() => globalThis.__pararTrabajo(document.querySelector("[data-lider][aria-current]").dataset.lider));
     await espera(800);
