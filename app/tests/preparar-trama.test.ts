@@ -137,11 +137,11 @@ test("al ver una versión nueva la prepara sola, una vez; al tocar Actualizar s�
   await esperarHasta(async () => etapaTrama(await x.act.estadoActual()) === "lista");
   assert.deepEqual(await x.act.estadoActual(), { fase: "nada", preparacion: "lista", version: "0.2.0" });
   assert.deepEqual(x.hechas, PREPARAR);
+  // «lista» se ve antes de que salgan sus avisos: uno al quedar guardada en disco y otro al terminar. Se esperan los dos.
+  await esperarHasta(() => !x.prep.corriendo());
   await x.act.leerAviso();
   await x.act.leerAviso();
   assert.deepEqual(x.hechas, PREPARAR, "una sola vez por versión");
-  // El estado se lee antes de que salga el aviso (primero se guarda en disco): se espera el aviso.
-  await esperarHasta(() => vistos.includes("nada:lista"));
   assert.deepEqual([...new Set(vistos)], ["nada:preparando", "nada:lista"]);
 
   x.hechas.length = vistos.length = 0;
