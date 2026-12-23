@@ -3019,10 +3019,12 @@ let baseN: number | null = null;
 /** La fila de un hilo que llegó: con `tarea` siempre y su JSON para compararla en la próxima lista entera. */
 const filaDe = (h: Hilo) => ({ json: JSON.stringify(h), h: h.tarea ? h : { ...h, tarea: "" } });
 
-/** Se queda con la lectura si es más nueva que la que había. */
 /** La primera lectura de la lista, mientras no llegó. */
 let leyendo: Promise<Lectura> | null = null;
+/** Cuánto espera una diferencia a esa lectura: si quedó colgada (el celular cambió de red), se pide la entera aparte. */
+const ESPERA_PRIMERA_MS = 3000;
 
+/** Se queda con la lectura si es más nueva que la que había. */
 function aceptar(l: Lectura): boolean {
   if (ultima && l.n <= ultima.n) return false;
   // Si `armar` tira (versión desconocida, JSON raro), no queda aceptada: la próxima vuelve a leer.
@@ -3281,8 +3283,12 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   },
   async hilos() {
     if (!ultima) {
-      leyendo ??= m.hilos.leer().finally(() => (leyendo = null));
-      aceptar(await leyendo);
+      // Cada llamada hace su pedido: compartir uno colgado dejaba también a los reintentos sin lista.
+      const esta = m.hilos.leer().finally(() => {
+        if (leyendo === esta) leyendo = null;
+      });
+      leyendo = esta;
+      aceptar(await esta);
     }
     if (ultima && "error" in ultima) throw new Error(ultima.error);
     if (!respuesta) throw new Error(t("error.sinVersion"));
@@ -3312,9 +3318,16 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     };
     return m.hilos.alCambiar((l) => {
       if (!esDif(l)) return void (aceptar(l) && fn());
-      // La primera lista viene en camino (y suele ser esta misma lectura): se la espera en vez de pedir otra entera.
-      if (!ultima && leyendo) void leyendo.then(() => poner(l), () => poner(l));
-      else poner(l);
+      if (ultima || !leyendo) return poner(l);
+      // La primera lista viene en camino (y suele ser esta misma lectura): se la espera un poco en vez de pedir otra entera.
+      const seguir = () => {
+        if (tope === null) return;
+        clearTimeout(tope);
+        tope = null;
+        poner(l);
+      };
+      let tope: ReturnType<typeof setTimeout> | null = setTimeout(seguir, ESPERA_PRIMERA_MS);
+      void leyendo.then(seguir, seguir);
     });
   },
   async lideres() {
