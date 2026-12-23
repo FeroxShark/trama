@@ -126,7 +126,7 @@ fs.writeFileSync(__dirname + "/dist/electron", "#!/bin/sh\\n", { mode: 0o755 });
 fs.appendFileSync(process.env.FAKE_ELECTRON_LOG, "install\\n");
 JS
       ;;
-  run) mkdir -p dist dist-electron; : >dist/index.html; : >dist-electron/motor.js ;;
+  run) mkdir -p dist dist-electron; : >dist/index.html; : >dist-electron/motor.js; : >dist-electron/main.js ;;
 esac
 exit 0
 `);
@@ -189,7 +189,7 @@ test("instalar-producto.sh sin --fuente desde motor/scripts de un checkout compl
   ejecutable(path.join(c.bin, "npm"), `#!/bin/sh
 case "$1" in
   ci) mkdir -p node_modules/.bin; for b in tsc vite; do printf '#!/bin/sh\\n' >node_modules/.bin/$b; chmod +x node_modules/.bin/$b; done ;;
-  run) mkdir -p dist dist-electron; : >dist/index.html; : >dist-electron/motor.js ;;
+  run) mkdir -p dist dist-electron; : >dist/index.html; : >dist-electron/motor.js; : >dist-electron/main.js ;;
 esac
 exit 0
 `);
