@@ -2994,6 +2994,7 @@ export const en = {
   "barra.desarchivarAria": "Unarchive “{nombre}”",
   "barra.nWorkers": "{n} workers",
   "barra.nCorriendo": "{n} running",
+  "barra.nEnCola": "{n} queued",
   "barra.claudeSinCarpeta": "No folder",
   "barra.claudeAyudaPersonal": "These conversations were opened outside a project",
   "barra.claudeOtraCuenta": "Other account",

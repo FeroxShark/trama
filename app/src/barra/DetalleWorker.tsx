@@ -58,8 +58,17 @@ export function ayudaWorker(h: Hilo, estado: Estado) {
   return { "data-tip": globoWorker(h, estado), onPointerEnter: actualizar, onFocus: actualizar };
 }
 
-/** En Calientes, un worker sin líder usa el segundo renglón para sus propios datos de proyecto, modelo y caché. */
-export function DetalleWorker({ h, estado, datosSuelto }: { h: Hilo; estado: Estado; datosSuelto?: ReactNode }) {
+/** Lo que el renglón no escribe (nombre entero, estado con su motivo, modelo, esfuerzo y máquina): va arriba del menú del clic derecho. */
+export function datosWorker(h: Hilo, estado: Estado, maquina?: string | null) {
+  const [titulo, ...resto] = globoWorker({ ...h, tarea: "", titulo: tituloDe(h) }, estado).split("\n");
+  return [titulo, ...resto, maquina ? t("maquina.de", { maquina }) : null].filter((x): x is string => !!x);
+}
+
+/**
+ * `renglon`: en la computadora, adentro de un chat, un worker es un solo renglón (estado, nombre, modelo y tiempo); la palabra sale sólo si
+ * no corre ni terminó bien. Sin eso (celular, Misión), dos líneas. En Calientes, un worker sin líder usa la segunda para proyecto, modelo y caché.
+ */
+export function DetalleWorker({ h, estado, datosSuelto, renglon }: { h: Hilo; estado: Estado; datosSuelto?: ReactNode; renglon?: boolean }) {
   const angosto = useAngosto();
   const marca = tipoDe(h, estado);
   const tipo = marca?.tipo;
@@ -69,23 +78,47 @@ export function DetalleWorker({ h, estado, datosSuelto }: { h: Hilo; estado: Est
   const inicio = compacta ?? h.inicio;
   const reloj = useMemo(() => corre && inicio > 0 ? pintorDura(inicio) : null, [corre, inicio]);
   const nombre = <span className="dw-nombre" data-titulo="">{tituloDe(h)}</span>;
+  const callado = (tipo === "trab" && compacta === null) || (renglon && tipo === "term");
   const aviso = (
-    <span className={tipo === "trab" && compacta === null ? "sr-only" : datosSuelto ? "dw-estado cal-est" : "dw-estado"}>
+    <span className={callado ? "sr-only" : datosSuelto ? "dw-estado cal-est" : "dw-estado"}>
       {compacta !== null && tipo === "trab" ? t("hace.compactando") : marca?.texto ?? cierre(estado)}
     </span>
   );
+  const icono = (
+    <span className="dw-ico" aria-hidden="true">
+      {tipo === "trabado" ? <Punto tipo={tipo} clave={h.id} /> : tipo !== "trab" ? <Glifo g={glifoDe(tipo)} /> :
+        compacta !== null ? <Layers size={16} /> : <Girando size={16} strokeWidth={2.25} />}
+    </span>
+  );
+  const tiempo = reloj ? <Reloj className="dw-tiempo" pintor={reloj} /> : !cola && h.duracion_s != null ? <span className="dw-tiempo">{duracionFina(h.duracion_s)}</span> : null;
+  if (renglon) {
+    const m = marcaModelo(h.modelo, h.effort);
+    return (
+      <span className="dw dw-r" data-tipo={tipo}>
+        {icono}
+        {nombre}
+        {aviso}
+        {h.maquina && h.jefe_maquina ? <EtiquetaMaquina maquina={h.maquina} /> : null}
+        {m ? (
+          <span className="dw-modelo">
+            <MarcaModelo modelo={h.modelo} effort={h.effort} parte="logo" />
+            <span className="sr-only">{[m.nombre, m.esfuerzo, cola ? h.cola_motivo : null].filter(Boolean).join(" · ")}</span>
+          </span>
+        ) : null}
+        {/* Sin tiempo (en cola) queda su lugar: el ícono del modelo no se corre cuando arranca. */}
+        {tiempo ?? <span className="dw-tiempo" />}
+      </span>
+    );
+  }
   return (
     <span className="dw" data-tipo={tipo}>
-      <span className="dw-ico" aria-hidden="true">
-        {tipo === "trabado" ? <Punto tipo={tipo} clave={h.id} /> : tipo !== "trab" ? <Glifo g={glifoDe(tipo)} /> :
-          compacta !== null ? <Layers size={16} /> : <Girando size={16} strokeWidth={2.25} />}
-      </span>
+      {icono}
       {datosSuelto ? <span className="cal-r1">{nombre}{aviso}</span> : nombre}
       <span className="dw-datos">
         {/* Un worker corre donde su chat; sólo si está en otra máquina lo dice él. */}
         {datosSuelto ?? <>{aviso}<MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} />{h.maquina && h.jefe_maquina ? <EtiquetaMaquina maquina={h.maquina} /> : null}</>}
       </span>
-      {reloj ? <Reloj className="dw-tiempo" pintor={reloj} /> : !cola && h.duracion_s != null ? <span className="dw-tiempo">{duracionFina(h.duracion_s)}</span> : null}
+      {tiempo}
       {cola && h.cola_motivo && !angosto ? <span className="dw-motivo">{h.cola_motivo}</span> : null}
     </span>
   );

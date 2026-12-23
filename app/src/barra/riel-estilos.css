@@ -1147,6 +1147,39 @@
   background: color-mix(in srgb, var(--aviso) 22%, transparent);
 }
 
+/* Un worker adentro de su chat, en la computadora: el renglón de «Calientes» (nombre, ícono del modelo y tiempo en su columna). */
+.lista .w > .fila.wbtn[data-renglon] {
+  height: max(1.5rem, 24px);
+}
+/* Angosta y con letra grande, la palabra cede (con «…») antes de sacar el tiempo del renglón. */
+.lista .fila[data-renglon] .l2 {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.lista .fila[data-renglon] .l2 > :is(.chip-at, .pal) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lista .fila[data-renglon] .l2 > .chip-at {
+  display: block;
+  line-height: 1rem;
+}
+.lista .fila[data-renglon] .l1 {
+  min-width: 3em;
+}
+.lista .fila[data-renglon] .cuando {
+  min-width: 2.5rem;
+}
+.lista .w > .fila.wbtn[data-renglon][data-tipo="falta"]:not([data-activa], [data-atencion]) {
+  background: color-mix(in srgb, var(--aviso) 15%, transparent);
+}
+.lista .w > .fila.wbtn[data-renglon][data-tipo="falta"]:not([data-activa], [data-atencion]):is(:hover, [data-cursor]) {
+  background: color-mix(in srgb, var(--aviso) 22%, transparent);
+}
+
 /* La corona del líder: gris quieto, dorada si corre algo suyo y con el fulgor que respira si responde él. */
 .lista .corona {
   position: relative;
@@ -1343,6 +1376,12 @@
   height: 1.25rem;
   padding: 0 var(--esp-2);
   font-size: var(--letra-3);
+}
+/* Con mouse, los botones del hover de un worker tampoco bajan de 24 px. */
+@media (pointer: fine) and (min-width: 35.01rem) {
+  .lista :is(.cal-w, .w) > .acc .mini {
+    height: max(1.25rem, 24px);
+  }
 }
 .lista .lw:has(> .acc):hover .cuando,
 .lista .lw:has(> .acc:focus-within) .cuando,
