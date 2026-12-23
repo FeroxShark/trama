@@ -228,7 +228,7 @@ const Fila = memo(function Fila({ c, proyecto, abierta, enVivo, alLider, alWorke
       </span>
       <Reloj className="lc-cuando" pintor={pintor} />
       {varias ? (
-        <span className="lc-pie">
+        <span className="lc-segundo">
           {que}
           <EtiquetaMaquina maquina={maquinaDeChat(c)} size={15} />
         </span>

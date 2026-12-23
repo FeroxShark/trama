@@ -10,7 +10,7 @@ import { useIdioma } from "../i18n/react";
 import { conAviso, hayVarias, maquinaDe, opcionesMaquina, otraMaquina, useMaquinas } from "../maquinas";
 import { tipoMaquina, type TipoMaquina, type VistaMaquina } from "../maquinas-puras";
 import type { Maquinas } from "../datos/fuente";
-import "./maquina.css";
+import "./donde-corre.css";
 
 const ICONOS: Record<TipoMaquina, LucideIcon> = { laptop: Laptop, pc: Monitor, servidor: Server, otra: Computer };
 

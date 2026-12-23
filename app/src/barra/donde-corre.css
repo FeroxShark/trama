@@ -71,18 +71,18 @@
 }
 
 /* La lista del celular: a la derecha del segundo renglón, debajo del tiempo. */
-.lc-abrir > .lc-pie {
+.lc-abrir > .lc-segundo {
   display: flex;
   min-width: 0;
   grid-column: 2 / 4;
   align-items: baseline;
   gap: var(--esp-3);
 }
-.lc-pie > .lc-que {
+.lc-segundo > .lc-que {
   min-width: 0;
   flex: 1;
 }
-.lc-pie > .maq-e {
+.lc-segundo > .maq-e {
   max-width: 60%;
   align-items: center;
   align-self: flex-start;
@@ -91,8 +91,14 @@
   font-size: var(--lc-dato);
   line-height: calc(1rem * 1.35);
 }
-.lc-pie > .maq-e[data-caida] {
+.lc-segundo > .maq-e[data-caida] {
   color: var(--aviso);
+}
+/* Al caerse la otra máquina la palabra ocupa más: el texto se corta en vez de partirse, así la fila no crece ni corre a las de abajo. */
+.lc-segundo:has(> .maq-e[data-caida]) > .lc-que {
+  -webkit-line-clamp: 1;
+  overflow-wrap: normal;
+  word-break: break-all;
 }
 
 /* La píldora «Te espera» (de la lista y del chat) y la cabecera de su hoja: al lado del título, sin su color de aviso. */
