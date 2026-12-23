@@ -3020,6 +3020,9 @@ let baseN: number | null = null;
 const filaDe = (h: Hilo) => ({ json: JSON.stringify(h), h: h.tarea ? h : { ...h, tarea: "" } });
 
 /** Se queda con la lectura si es más nueva que la que había. */
+/** La primera lectura de la lista, mientras no llegó. */
+let leyendo: Promise<Lectura> | null = null;
+
 function aceptar(l: Lectura): boolean {
   if (ultima && l.n <= ultima.n) return false;
   // Si `armar` tira (versión desconocida, JSON raro), no queda aceptada: la próxima vuelve a leer.
@@ -3277,7 +3280,10 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     }
   },
   async hilos() {
-    if (!ultima) aceptar(await m.hilos.leer());
+    if (!ultima) {
+      leyendo ??= m.hilos.leer().finally(() => (leyendo = null));
+      aceptar(await leyendo);
+    }
     if (ultima && "error" in ultima) throw new Error(ultima.error);
     if (!respuesta) throw new Error(t("error.sinVersion"));
     return respuesta;
@@ -3299,11 +3305,16 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
           if (otraVez) pedir();
         });
     };
-    return m.hilos.alCambiar((l) => {
-      if (!esDif(l)) return void (aceptar(l) && fn());
+    const poner = (l: Parameters<typeof aceptarDif>[0]) => {
       const r = aceptarDif(l);
       if (r) fn();
       else if (r === null) pedir();
+    };
+    return m.hilos.alCambiar((l) => {
+      if (!esDif(l)) return void (aceptar(l) && fn());
+      // La primera lista viene en camino (y suele ser esta misma lectura): se la espera en vez de pedir otra entera.
+      if (!ultima && leyendo) void leyendo.then(() => poner(l), () => poner(l));
+      else poner(l);
     });
   },
   async lideres() {

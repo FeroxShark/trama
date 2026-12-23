@@ -15,6 +15,7 @@ import { readFile } from "node:fs/promises";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import path from "node:path";
+import { codificacionDe, comprimir, COMPRIMIR_DESDE, type Codificacion } from "./comprimir.ts";
 import { escapar, icono, iconoPng, manifest, type Identidad } from "./identidad.ts";
 import type { RolLocal } from "./llave.ts";
 import { cliente, type ConfigCliente } from "./remoto-cliente.ts";
@@ -132,6 +133,23 @@ const TIPOS: Record<string, string> = {
   ".ttf": "font/ttf",
 };
 
+/** Lo que gana comprimiéndose (las imágenes y las letras ya vienen comprimidas). */
+const DE_TEXTO = new Set([".html", ".js", ".css", ".json", ".webmanifest", ".svg"]);
+
+/**
+ * Contesta 200 con `cuerpo`, comprimido si el pedido lo acepta y vale la pena. `vale` se pregunta después de comprimir y justo
+ * antes de escribir: a quien le cortaron el acceso mientras tanto no le sale nada.
+ */
+async function entregar(req: IncomingMessage, res: ServerResponse, cabeceras: Record<string, string>, cuerpo: string | Buffer, vale?: () => boolean) {
+  let datos = typeof cuerpo === "string" ? Buffer.from(cuerpo) : cuerpo;
+  const como = datos.length >= COMPRIMIR_DESDE ? codificacionDe(req) : null;
+  const apretado = como && (await comprimir(datos, como).catch(() => null));
+  if (apretado) datos = apretado;
+  if (vale && !vale()) return void res.destroy();
+  res.writeHead(200, { ...cabeceras, vary: "Accept-Encoding", ...(apretado ? { "content-encoding": como! } : {}) });
+  res.end(datos);
+}
+
 /** Lo que se le agrega al `index.html` al servirlo: el manifest (acceso directo) y el puente, antes del módulo. */
 const cabeza = (color: string, extra: string) =>
   `<link rel="manifest" href="./manifest.webmanifest" /><meta name="theme-color" content="${color}" />` +
@@ -163,7 +181,7 @@ export type OpcionesCanal = {
   llamar(canal: string, args: unknown[], cliente: string, ip?: string, rol?: RolLocal): Promise<unknown>;
   /** Un cliente se fue hace rato: se suelta lo que tenía tomado. */
   seFue(cliente: string): void;
-  /** Si el `/rpc` exige `Origin` (un navegador siempre lo manda: CSRF). El socket local no lo trae. */
+  /** Si el `/rpc` exige `Origin` (un navegador siempre lo manda: CSRF). El socket local no lo trae, y sus respuestas no se comprimen: ahí sólo gastaría CPU. */
   conOrigen: boolean;
   latidoMs?: number;
   graciaMs?: number;
@@ -182,7 +200,8 @@ export function crearCanal(o: OpcionesCanal) {
   /** El último número que ya no está en la cola. */
   let piso = 0;
   let cola: { n: number; canal: string; dato: unknown; junto?: boolean }[] = [];
-  const clientes = new Map<string, { flujos: Set<ServerResponse>; adios: NodeJS.Timeout | null }>();
+  /** `desde`: por dónde iban los avisos cuando dio su primera señal. */
+  const clientes = new Map<string, { flujos: Set<ServerResponse>; adios: NodeJS.Timeout | null; desde: number }>();
   const flujos = new Set<ServerResponse>();
   /** Los flujos de otro motor (`maquina-cliente.ts`, `&par=1`): no reciben lo que se juntó de otra máquina (`junto`). */
   const pares = new WeakSet<ServerResponse>();
@@ -191,7 +210,7 @@ export function crearCanal(o: OpcionesCanal) {
   /** El cliente dio señales: mientras no tenga un flujo abierto, corre su despedida. */
   function tocar(c: string) {
     let x = clientes.get(c);
-    if (!x) clientes.set(c, (x = { flujos: new Set(), adios: null }));
+    if (!x) clientes.set(c, (x = { flujos: new Set(), adios: null, desde: n }));
     if (x.adios) clearTimeout(x.adios);
     x.adios = null;
     if (x.flujos.size) return x;
@@ -268,7 +287,9 @@ export function crearCanal(o: OpcionesCanal) {
     });
 
     // Vuelve uno que ya venía oyendo: lo que se perdió, o empezar de nuevo si ya no está (o es otra corrida de trama).
-    const desde = url.searchParams.get("desde") ?? req.headers["last-event-id"];
+    // Uno nuevo cuyos pedidos llegaron antes que su flujo recibe lo avisado desde el primero: así la página puede pedir sin
+    // esperar a estar oyendo, y nada cambia sin que se entere entre que lee y empieza a oír.
+    const desde = url.searchParams.get("desde") ?? req.headers["last-event-id"] ?? (x.desde < n && x.desde >= piso ? `${epoca}-${x.desde}` : null);
     let texto = `retry: 3000\nevent: hola\nid: ${epoca}-${n}\ndata: 1\n\n`;
     if (typeof desde === "string" && desde) {
       const [ep, num] = desde.split("-");
@@ -323,8 +344,10 @@ export function crearCanal(o: OpcionesCanal) {
     } catch (e) {
       cuerpo = JSON.stringify({ ok: false, error: String((e as Error)?.message ?? e) });
     }
+    const cabeceras = { "content-type": "application/json", "cache-control": "no-store" };
+    if (o.conOrigen) return entregar(req, res, cabeceras, cuerpo, vale);
     if (vale && !vale()) return void res.destroy();
-    res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" });
+    res.writeHead(200, cabeceras);
     res.end(cuerpo);
   }
 
@@ -377,20 +400,40 @@ export function crearRemoto(o: OpcionesRemoto) {
     avisar(canal, dato, como);
   };
 
-  async function archivo(res: ServerResponse, ruta: string) {
+  /** Lo de `/assets/` ya comprimido (`<codificación> <archivo>`): el nombre lleva el hash, así que se hace una sola vez. */
+  const apretados = new Map<string, Promise<Buffer>>();
+  function apretado(cual: string, como: Codificacion): Promise<Buffer> {
+    const clave = `${como} ${cual}`;
+    let p = apretados.get(clave);
+    if (!p) {
+      p = readFile(cual).then((d) => comprimir(d, como, true));
+      apretados.set(clave, p);
+      // Lo que no está (o falló) no queda guardado.
+      p.catch(() => apretados.delete(clave));
+    }
+    return p;
+  }
+
+  async function archivo(req: IncomingMessage, res: ServerResponse, ruta: string, vale: () => boolean) {
     const cual = path.join(o.dist, path.normalize(ruta));
     if (ruta.includes("\0") || !cual.startsWith(o.dist + path.sep)) return negar(res, 404);
+    const ext = path.extname(cual).toLowerCase();
+    const como = DE_TEXTO.has(ext) ? codificacionDe(req) : null;
+    const fijo = cual.startsWith(path.join(o.dist, "assets") + path.sep);
     let datos: Buffer;
     try {
-      datos = await readFile(cual);
+      datos = fijo && como ? await apretado(cual, como) : await readFile(cual);
     } catch {
       return negar(res, 404);
     }
-    res.writeHead(200, {
-      "content-type": TIPOS[path.extname(cual).toLowerCase()] ?? "application/octet-stream",
+    const cabeceras = {
+      "content-type": TIPOS[ext] ?? "application/octet-stream",
       // Lo de `assets/` lleva el hash en el nombre; el resto se vuelve a pedir.
       "cache-control": ruta.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
-    });
+    };
+    if (como && !fijo) return entregar(req, res, cabeceras, datos, vale);
+    if (!vale()) return void res.destroy();
+    res.writeHead(200, { ...cabeceras, ...(DE_TEXTO.has(ext) ? { vary: "Accept-Encoding" } : {}), ...(como ? { "content-encoding": como } : {}) });
     res.end(datos);
   }
 
@@ -487,16 +530,14 @@ export function crearRemoto(o: OpcionesRemoto) {
       } catch {
         return negar(res, 404);
       }
-      res.writeHead(200, { "content-type": TIPOS[".html"], "cache-control": "no-store", ...(token ? { "set-cookie": cookieDe(sesion ?? o.sesiones!.nueva()) } : {}) });
-      return void res.end(html);
+      return entregar(req, res, { "content-type": TIPOS[".html"], "cache-control": "no-store", ...(token ? { "set-cookie": cookieDe(sesion ?? o.sesiones!.nueva()) } : {}) }, html, vale);
     }
     if (url.pathname === "/remoto.js") {
       // El preload de cuando arrancó trama: el que entiende este main.
       preload ??= await readFile(o.preload, "utf8").catch(() => null);
       if (preload === null) return negar(res, 404);
       const cfg: ConfigCliente = { query: new URLSearchParams(o.consulta()).toString(), changelog: o.changelog, latido: latidoMs };
-      res.writeHead(200, { "content-type": TIPOS[".js"], "cache-control": "no-store" });
-      return void res.end(`(${cliente})(${JSON.stringify(cfg)},function(require,exports,module){${preload}\n});\n`);
+      return entregar(req, res, { "content-type": TIPOS[".js"], "cache-control": "no-store" }, `(${cliente})(${JSON.stringify(cfg)},function(require,exports,module){${preload}\n});\n`, vale);
     }
     const yo = o.identidad?.();
     if (yo?.propia && PROPIOS.has(url.pathname)) return propio(res, yo, url.pathname);
@@ -506,7 +547,7 @@ export function crearRemoto(o: OpcionesRemoto) {
     } catch {
       return negar(res, 400);
     }
-    return archivo(res, ruta);
+    return archivo(req, res, ruta, vale);
   }
 
   /** Un servidor por IP (nunca sin IP: eso sería escuchar en todas). */

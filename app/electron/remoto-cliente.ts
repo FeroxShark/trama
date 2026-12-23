@@ -35,10 +35,6 @@ export function cliente(cfg: ConfigCliente, preload: (require: (m: string) => un
   let es: { close(): void; readyState: number } | null = null;
   let ultimo = "";
   let guardia = 0;
-  let abrir = () => {};
-  // Los pedidos esperan a que los avisos estén conectados: nada cambia entre leer y empezar a oír.
-  const listo = new Promise<void>((r) => (abrir = r));
-  g.setTimeout(abrir, 4000);
 
   // La conexión con la PC: si se cae (trama se relanzó, la PC se reinició, el celular cambió de red)
   // se reintenta sola, sin recargar la página, y la vista lo dice (canal `remoto:conexion`, que no
@@ -50,9 +46,9 @@ export function cliente(cfg: ConfigCliente, preload: (require: (m: string) => un
     caida = c;
     oyentes.get("remoto:conexion")?.forEach((f) => f(null, !c));
   };
-  const vigilar = (ms: number) => {
+  const vigilar = (ms: number, callada = false) => {
     g.clearTimeout(guardia);
-    guardia = g.setTimeout(() => perdida(true), ms);
+    guardia = g.setTimeout(() => perdida(!callada), ms);
   };
   // Un corte suelto se reintenta enseguida y sin decir nada; si sigue, se avisa y se insiste cada vez
   // más espaciado (hasta 5 s). El silencio (ni latidos ni respuesta) se avisa de una.
@@ -62,14 +58,14 @@ export function cliente(cfg: ConfigCliente, preload: (require: (m: string) => un
     fallos++;
     if (silencio || fallos > 1) avisar(true);
     g.clearTimeout(guardia);
-    guardia = g.setTimeout(conectar, fallos === 1 ? 300 : Math.min(fallos - 1, 5) * 1000);
+    guardia = g.setTimeout(() => conectar(), fallos === 1 ? 300 : Math.min(fallos - 1, 5) * 1000);
   }
-  function conectar() {
+  function conectar(tope = 8000) {
     es?.close();
     const s = new g.EventSource(`eventos?c=${id}${ultimo ? `&desde=${ultimo}` : ""}`);
     es = s;
     // Hasta el `hola` se espera poco: un intento colgado (sin red) no se queda ahí.
-    vigilar(Math.min(8000, cfg.latido * 2.5));
+    vigilar(Math.min(tope, cfg.latido * 2.5), tope < 8000);
     const visto = (ev: { lastEventId?: string }) => {
       if (ev.lastEventId) ultimo = ev.lastEventId;
       vigilar(cfg.latido * 2.5);
@@ -78,7 +74,6 @@ export function cliente(cfg: ConfigCliente, preload: (require: (m: string) => un
       visto(ev);
       fallos = 0;
       avisar(false);
-      abrir();
     });
     s.addEventListener("latido", visto);
     // Un 502 (trama no está: lo contesta `tailscale serve`) cierra el EventSource para siempre, y un
@@ -100,9 +95,11 @@ export function cliente(cfg: ConfigCliente, preload: (require: (m: string) => un
     };
   }
   conectar();
-  // Al volver a la pestaña (el celular la durmió) no se espera al próximo latido.
+  // Al volver a la pestaña (el celular la durmió) no se espera al próximo latido. La conexión pudo morir sin que nadie avise
+  // (`readyState` sigue en 1), así que se cambia por una nueva que sigue desde lo último visto: si la de antes estaba sana no se
+  // pierde ni se repite nada, y no se avisa nada salvo que la nueva tampoco conteste.
   g.document.addEventListener("visibilitychange", () => {
-    if (g.document.visibilityState === "visible" && es?.readyState !== 1) conectar();
+    if (g.document.visibilityState === "visible") conectar(3000);
   });
   // Un pedido que no llegó a trama: los avisos tampoco están llegando, aunque todavía no se note.
   const sospechar = () => {
@@ -131,7 +128,7 @@ export function cliente(cfg: ConfigCliente, preload: (require: (m: string) => un
       if (canal === "claude:changelog") return void g.open(cfg.changelog, "_blank", "noopener");
       // Las notas de Trama: en el navegador se abren acá (la URL, sólo de github.com: igual que notasDeGithub en enlace.ts, que acá no se puede importar).
       if (canal === "trama:notas") return void (typeof args[0] === "string" && args[0].startsWith("https://github.com/") && g.open(args[0], "_blank", "noopener"));
-      await listo;
+      // No se espera a estar oyendo: lo que cambie desde el primer pedido lo trae el flujo al conectarse (remoto.ts, `desde`).
       const r = await g
         .fetch("rpc", {
           method: "POST",

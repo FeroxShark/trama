@@ -258,12 +258,9 @@ test("remoto: el puente arma window.hilos con el preload de verdad", async () =>
   fuentes[0].onmessage!({ data: JSON.stringify({ c: "cosa:cambio", d: { x: 2 } }), lastEventId: "e-7" });
   assert.equal(vistos.length, 1);
 
-  // Los pedidos esperan a que los avisos estén conectados.
-  const leyendo = hilos.leer();
-  await new Promise((r) => setImmediate(r));
-  assert.equal(pedidos.length, 0);
+  // Los pedidos no esperan a que los avisos estén conectados: lo que cambie mientras tanto lo repone el servidor.
+  assert.equal(await hilos.leer(), 42);
   fuentes[0].oyentes.hola({ lastEventId: "e-8" });
-  assert.equal(await leyendo, 42);
   assert.equal(pedidos[0].url, "rpc");
   assert.deepEqual(JSON.parse(pedidos[0].init.body), { canal: "cosa:leer", args: [1, "dos"] });
   assert.match(pedidos[0].init.headers["x-trama-cliente"], /^[0-9a-f]{24}$/);
@@ -283,11 +280,13 @@ test("remoto: si se cae la conexión con la PC, el puente avisa y reintenta solo
   let n = 0;
   let recargas = 0;
   let falla: number | "red" | null = null;
+  let alCambiarPestaña = () => {};
+  const pestaña = { addEventListener: (_n: string, f: () => void) => void (alCambiarPestaña = f), visibilityState: "visible" };
   const g: Record<string, unknown> = {
     history: { replaceState() {} },
     location: { pathname: "/", reload: () => void recargas++ },
     crypto: { getRandomValues: (u: Uint8Array) => u.fill(7) },
-    document: { addEventListener() {}, visibilityState: "visible" },
+    document: pestaña,
     setTimeout: (fn: () => void, ms: number) => (timers.set(++n, { fn, ms }), n),
     clearTimeout: (id: number) => void timers.delete(id),
     btoa: (s: string) => Buffer.from(s, "binary").toString("base64"),
@@ -318,9 +317,9 @@ test("remoto: si se cae la conexión con la PC, el puente avisa y reintenta solo
   vm.runInNewContext(js, g);
   const hilos = g.hilos as { leer(): Promise<unknown>; conexion: { alCambiar(fn: (d: unknown) => void): () => void } };
   const ultima = () => fuentes[fuentes.length - 1];
-  /** Corre el timer pendiente del puente (el de 4 s que suelta los pedidos no cuenta). */
+  /** Corre el timer pendiente del puente. */
   const pasar = () => {
-    const [id, t] = [...timers].filter(([k]) => k !== 1).pop()!;
+    const [id, t] = [...timers].pop()!;
     timers.delete(id);
     t.fn();
     return t.ms;
@@ -388,6 +387,51 @@ test("remoto: si se cae la conexión con la PC, el puente avisa y reintenta solo
   }
   falla = null;
   assert.equal(await hilos.leer(), 42);
+
+  // Volver a la pestaña. Con la conexión sana (`readyState` 1): sigue por una nueva desde lo último visto, y no se avisa nada.
+  const volver = () => {
+    for (const v of ["hidden", "visible"]) (pestaña.visibilityState = v), alCambiarPestaña();
+  };
+  const avisos = estados.length;
+  let antes = fuentes.length;
+  volver();
+  assert.equal(fuentes.length, antes + 1, "una sola, y al esconderse ninguna");
+  assert.ok(fuentes[antes - 1].cerrada, "la de antes no queda abierta");
+  assert.match(ultima().url, /&desde=e-9$/, "no se pierde ni se repite nada");
+  ultima().oyentes.hola({ lastEventId: "e-9" });
+  assert.equal([...timers].length, 1, "queda sólo la guardia de los latidos");
+
+  // Con la conexión muerta sin avisar (el celular la durmió, `readyState` sigue en 1): no espera a la guardia. Si la nueva
+  // tampoco contesta, a los 3 s prueba otra vez, callada; recién la segunda se avisa.
+  antes = fuentes.length;
+  volver();
+  assert.equal(fuentes.length, antes + 1, "reconecta en el momento");
+  assert.equal(pasar(), 3000);
+  assert.equal(estados.length, avisos, "la primera que no contesta no se avisa");
+  assert.equal(pasar(), 300);
+  assert.equal(fuentes.length, antes + 2);
+  assert.equal(pasar(), 8000);
+  assert.deepEqual(estados.slice(avisos), [false]);
+  // Y con el cartel puesto, volver también reintenta ya.
+  volver();
+  ultima().oyentes.hola({ lastEventId: "e-9" });
+  assert.deepEqual(estados.slice(avisos), [false, true]);
+  assert.equal(recargas, 1, "sin recargar la página");
+});
+
+test("remoto: lo que cambia entre el primer pedido y empezar a oír no se pierde", async () => {
+  const c = "e3e3e3e3e3e3";
+  await rpc("cosa:leer", [], { "x-trama-cliente": c });
+  remoto.difundir("lider:evento", { sid: "s", e: { tipo: "entremedio" } });
+  const a = oir(`/eventos?c=${c}`);
+  const t = await a.hasta((x) => x.includes("event: hola"));
+  assert.ok(t.indexOf("entremedio") > 0 && t.indexOf("entremedio") < t.indexOf("event: hola"), "lo recibe al conectarse");
+  assert.ok(!t.includes("resinc"));
+  a.cerrar();
+  // Quien no pidió nada antes no recibe lo de otros.
+  const b = oir("/eventos?c=f4f4f4f4f4f4");
+  assert.ok(!(await b.hasta((x) => x.includes("event: hola"))).includes("entremedio"));
+  b.cerrar();
 });
 
 test("remoto.json: apagado si falta, si no se entiende o si no nombra dispositivos", () => {
