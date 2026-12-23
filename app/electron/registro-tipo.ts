@@ -25,7 +25,7 @@ const PRUEBAS_ASUNTO = /^([\p{L}\p{N}_ .-]{0,30}: )?(tests?|pruebas?|chore|ci|bu
 const ARREGLO =
   /arregl|corrig|correg|correcci|\bfix|\bfall(o|a|ó|aba)\b|\bya no\b|\bno (se |lo |le |la )?(queda|pierde|borra|manda|pisa|cuelga|tapa|repite|rompe|vuelve|cuenta|parta|parte|cae|traba|dispar|bloque|aprueba|arranca|dej[ae]|instala)|\bsin (perder|romper|duplicar|trabar|error|bucles|dejar)|vuelve a|volvi[oó]|colgab|se cuelga|\brot[oa]s?\b|\bevit|\berror|hu[eé]rfan|preserve|restaur|reintent|\bkeep .* from\b|\btambi[eé]n\b|\bahora sí\b|\bdeja(ba)?n? de\b|\bstop |se vuelve a/i;
 const SEGURIDAD =
-  /segurid|\bseguro[s]? (en|de|para)\b|firewall|contrase|secreto|b[oó]veda|encierro|autentic|cifrad|security|sandbox|\bDNS rebinding|\bban(eo|)s?\b|\bsin marcas\b|no se aprueba|permiso|\bsudo\b|\bssh\b|confirma[nr]? (Ferox|la persona)|señuelo|\bcert/i;
+  /segurid|\bseguro[s]? (en|de|para)\b|firewall|contrase|secreto|b[oó]veda|encierro|autentic|cifrad|security|sandbox|\bDNS rebinding|\bban(eo|)s?\b|\bsin marcas\b|no se aprueba|permiso|\bsudo\b|\bssh\b|confirma[nr]? (el dueño|la persona)|señuelo|\bcert/i;
 const SISTEMA =
   /\bcpu\b|memoria|rendimiento|\bmedi(da|r|ci)|en reposo|measure|systemd|compose|docker|podman|\bupdate|instal|respaldo|backup|descansa|depend|initramfs|watchdog|^versi[oó]n |release|^v\d|\bCI\b|pa: cambios del worker/i;
 

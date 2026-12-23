@@ -431,6 +431,7 @@ export const EVENTOS: Readonly<Record<string, "reenviar" | "local">> = {
   "lider:cierre": "local",
   "debate:turno": "local",
   "programados:cambio": "local",
+  "registro:cambio": "local",
   "tablero:cambio": "reenviar",
   "maquinas:cambio": "local",
   "auto:cambio": "local",
