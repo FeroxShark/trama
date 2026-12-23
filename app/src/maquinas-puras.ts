@@ -27,8 +27,8 @@ const TIPOS: readonly (readonly [Exclude<TipoMaquina, "otra">, RegExp])[] = [
   ["pc", /desktop|escritorio|workstation|sobremesa|computadora|ordenador|imac|\b(pc|torre|tower|compu)\d*\b/],
 ];
 const tipoDeTexto = (s: string): TipoMaquina => {
-  const palabras = s
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
+  // «MiPC» se parte en dos y «MacBook» no: se mira de las dos formas.
+  const palabras = `${s} ${s.replace(/([a-z])([A-Z])/g, "$1 $2")}`
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()

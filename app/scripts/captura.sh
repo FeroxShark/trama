@@ -44,6 +44,7 @@
 #                    columna de 370 px. Igual a la pantalla del dueño (HILOS_TEMA=mio toma los colores de HILOS_MIO):
 #                    ESCALA=1 TAM="1898 1058" HILOS_IDIOMA=en HILOS_TEMA=mio HILOS_MIO='{"fondo":"#000000","superficie":"#131014","texto":"#ffffff","acento":"#ac69e2"}' HILOS_LETRA=15 HILOS_FUENTE=geist HILOS_VARIANTE=real VIDRIO=<imagen> scripts/captura.sh mision
 #   ej: scripts/captura.sh hover
+#   HILOS_VARIANTE=dosmaq|dosmaq-laptop|dosmaq-caida  dos máquinas (PC y Laptop) sobre los datos de cualquier estado; se junta con otras variantes con un guion
 #   VIDRIO=/ruta/img  fuerza `<html data-vidrio="si">` y pinta esa imagen desenfocada detrás de la raíz (un escritorio de fondo; sólo en capturas)
 #   lista-celular (con CELU): la lista del teléfono; HILOS_VARIANTE=tres|nada|sin-conexion|vacia|muchos|largos y mas-lista|pildora|workers, que se juntan con guiones.
 #   celular: CELU=412x915 scripts/captura.sh normal (px CSS; a doble densidad y con el dedo: pointer coarse). El nombre lleva el sufijo -412x915.

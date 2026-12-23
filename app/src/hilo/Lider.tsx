@@ -2129,6 +2129,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                 ) : null}
                 {!l && hayVarias(maquinas) ? (
                   <Selector
+                    data-guia="maquina"
                     etiqueta={tr("maquina.elegir")}
                     opciones={opcionesConIcono(maquinas)}
                     valor={maquinaNueva ?? maquinas.esta.id}

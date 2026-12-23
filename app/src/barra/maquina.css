@@ -39,14 +39,16 @@
   .calientes .cal-r2:has(> .maq-e) .cal-proy-modelo .marca-modelo[data-tam="compacto"] .mm-palabra {
     display: none;
   }
-  .cal-r2 > .maq-e .maq-c {
+}
+@container cal-cuerpo (width < 12rem) {
+  .cal-r2 > .maq-e :is(.maq-n, .maq-c),
+  .dw-datos > .maq-e :is(.maq-n, .maq-c) {
     display: none;
   }
 }
-@container cal-cuerpo (width < 12rem) {
-  .cal-r2 > .maq-e .maq-n {
-    display: none;
-  }
+/* De una máquina sin conexión no se sabe qué queda de caché: ese lugar es de la palabra. */
+:is(.cal-r2, .dw-datos) > .maq-e[data-caida] + .cal-queda {
+  display: none;
 }
 
 /* Anteriores: un renglón debajo del título con lo que haya (la palabra del estado, el modelo) y la máquina. */
@@ -127,4 +129,19 @@
 .ruta-sub > .maq-m .maq-i {
   width: 1em;
   height: 1em;
+}
+/* Al elegir dónde corre un chat nuevo el nombre se lee también en el celular, donde los demás botones de la caja van sólo con su ícono.
+   Con un nombre que no entra, `.barra-c` baja de renglón. */
+@media (max-width: 35rem) {
+  .hilo .caja .barra-c .barra-selectores > .pick[data-guia="maquina"] .pbtn {
+    width: auto;
+    gap: var(--esp-1);
+    padding-inline: var(--esp-1);
+  }
+  .hilo .caja .barra-c .barra-selectores > .pick[data-guia="maquina"] .pbtn-t {
+    display: inline;
+    overflow: hidden;
+    max-width: 6rem;
+    text-overflow: ellipsis;
+  }
 }
