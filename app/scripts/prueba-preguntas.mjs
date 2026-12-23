@@ -215,7 +215,15 @@ async function abrir(env, maquinas = null) {
 }
 
 const a = await abrir({ HILOS_FIXTURES: "0", TRAMA_FALSO_TRANSCRIPT: "1", TRAMA_FALSO_MCP: path.join(raiz, "dist-electron", "cli", "mcp-trama.js") });
-const tarjetas = () => a.en(() => [...document.querySelectorAll(".tp-chip")].map((e) => e.textContent).join(" "));
+// En el celular no hay chip sobre la caja: las preguntas salen en una hoja (`PedidosCelular`, src/hilo/HojaCelular.tsx) y,
+// achicada, queda la píldora («Te esperan 3», y abajo la pregunta que toca). Con la hoja arriba la caja no se puede tocar.
+const tarjetas = () => a.en(() => [...document.querySelectorAll(".hoja-pil-t > *")].map((e) => e.textContent).join(" · "));
+const hojaArriba = () => !!document.querySelector(".hoja-cel[data-abierta]");
+/** La flecha de la cabecera: baja la hoja y deja la caja libre. */
+async function achicar() {
+  ok(await a.tocar(".hoja-cab > .hoja-ib"), "achica la hoja");
+  ok(await a.hasta(() => !document.querySelector(".hoja-cel[data-abierta]") && !document.querySelector(".caja-zona").closest("[inert]"), "la caja libre"), "y la caja se puede usar");
+}
 const globos = (t) => a.en((t) => [...document.querySelectorAll(".conv .yo")].filter((e) => e.textContent.includes(t)).length, t);
 async function escribir(t) {
   await a.tocar(".caja textarea");
@@ -229,15 +237,18 @@ try {
   await a.tocar(".nueva");
   await a.hasta(() => !!document.querySelector(".caja textarea"), "la caja");
   await escribir("tres preguntas");
-  ok(await a.hasta(() => /3/.test(document.querySelector(".tp-chip")?.textContent ?? ""), "las tres"), `el líder pregunta tres cosas (${await tarjetas()})`);
+  ok(await a.hasta(() => /^Te esperan 3/.test(document.querySelector(".hoja-pil-t b")?.textContent ?? ""), "las tres"), `el líder pregunta tres cosas (${await tarjetas()})`);
+  ok(await a.hasta(hojaArriba, "la hoja"), "y la hoja sube sola");
   await a.foto("1-antes-preguntas-abiertas");
+  await achicar();
 
   const t0 = Date.now();
   await escribir("che, el logo quedó corrido");
   ok(await a.hasta(() => document.querySelector(".conv")?.textContent.includes("seguí con: che, el logo quedó corrido"), "que siga"), "un mensaje de otra cosa le llega sin contestar la pregunta");
   ok(Date.now() - t0 < 6000, `y enseguida (${Date.now() - t0} ms)`);
   await libre();
-  ok(/3/.test(await tarjetas()), `las tres siguen abiertas (${await tarjetas()})`);
+  ok(/^Te esperan 3 ·/.test(await tarjetas()), `las tres siguen abiertas (${await tarjetas()})`);
+  ok(!(await a.en(hojaArriba)), "la hoja no se vuelve a subir sola");
   ok(!(await a.en(() => !!document.querySelector("[data-pregunta-resp], [data-pregunta-descartada]"))), "y ninguna figura contestada ni descartada");
   ok(!(await a.en(() => /Nota interna/.test(document.body.textContent))), "la nota no se ve");
   await a.foto("2-otra-cosa-siguen-abiertas");
@@ -247,7 +258,7 @@ try {
   ok(await a.en(() => [...document.querySelectorAll("[data-pregunta-resp]")].every((e) => e.textContent.includes("Contestaste: postgres, y publicar ya"))), "con lo que dijo la persona");
   ok((await a.en(() => [...document.querySelectorAll(".pq-hilo-op[data-elegida]")].map((e) => e.textContent).join(" "))).includes("Postgres"), "y la opción elegida");
   await libre();
-  ok(/^Pregunta pendiente/.test(await tarjetas()), `queda una (${await tarjetas()})`);
+  ok(await a.hasta(() => /^Te espera ·/.test([...document.querySelectorAll(".hoja-pil-t > *")].map((e) => e.textContent).join(" · ")), "una sola"), `queda una (${await tarjetas()})`);
   await a.en(() => document.querySelector("[data-pregunta-resp]")?.scrollIntoView({ block: "center" }));
   await a.foto("3-despues-contestadas-por-el-chat");
 
@@ -255,10 +266,11 @@ try {
   await a.hasta(() => !!document.querySelector(".app"), "la app de nuevo");
   await espera(800);
   if (!(await a.en(() => !!document.querySelector(".conv .yo")))) await a.tocar("[data-lider]", "tres preguntas");
-  ok(await a.hasta(() => document.querySelectorAll("[data-pregunta-resp]").length === 2 && /^\s*Pregunta pendiente/.test(document.querySelector(".tp-chip")?.textContent ?? ""), "lo mismo al recargar"), "recargar conserva las dos cosas");
+  ok(await a.hasta(() => document.querySelectorAll("[data-pregunta-resp]").length === 2 && document.querySelector(".hoja-pil-t b")?.textContent === "Te espera", "lo mismo al recargar"), "recargar conserva las dos cosas");
 
-  ok(await a.tocar(".tp-op", "Inglés"), "tocar la que queda");
-  ok(await a.hasta(() => document.querySelectorAll("[data-pregunta-resp]").length === 3 && !document.querySelector(".tp-chip"), "ninguna abierta"), "todavía sirve: no queda ninguna abierta");
+  ok(await a.hasta(hojaArriba, "la hoja al recargar"), "al abrir de nuevo, la hoja sube con la que queda");
+  ok(await a.tocar(".hoja-c .tp-op", "Inglés"), "tocar la que queda");
+  ok(await a.hasta(() => document.querySelectorAll("[data-pregunta-resp]").length === 3 && !document.querySelector(".hoja-pil") && !document.querySelector(".hoja-cel[data-abierta]"), "ninguna abierta"), "todavía sirve: no queda ninguna abierta");
   ok(await a.hasta(() => document.querySelector(".conv")?.textContent.includes("eco: Respuesta a tu pregunta"), "que le llegue"), "y al líder le llega como respuesta");
   ok((await globos("Nota interna")) === 0, "la nota sigue sin verse");
   await a.foto("4-despues-todas-contestadas");
