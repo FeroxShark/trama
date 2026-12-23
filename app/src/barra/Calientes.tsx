@@ -7,6 +7,7 @@ import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Clock, Flame, Hand, Zap } from "lucide-react";
 import type { Lider } from "../datos/contrato";
 import { cacheAplica } from "../../electron/cache";
+import { useAngosto } from "../angosto";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
@@ -285,9 +286,12 @@ type PropsWorkers = {
 /** Los workers de un chat, adentro de su isla: la línea «N workers» que se pliega y, abierta, un renglón por worker. Sin workers no hay nada. */
 export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cursor, alAbrirWorker, acciones }: PropsWorkers) {
   useIdioma();
+  const angosto = useAngosto();
   if (!workers.length) return null;
   const { n, corriendo } = resumenWorkers(workers, Math.floor(Date.now() / 1000));
-  const marcha = corriendo ? ` · ${tr("barra.nCorriendo", { n: corriendo })}` : "";
+  // En la computadora también cuántos esperan en cola; el celular queda como estaba.
+  const enCola = angosto ? 0 : workers.filter((it) => tipoDe(it.h, it.estado)?.tipo === "cola").length;
+  const marcha = (corriendo ? ` · ${tr("barra.nCorriendo", { n: corriendo })}` : "") + (enCola ? ` · ${tr("barra.nEnCola", { n: enCola })}` : "");
   return (
     <div className="cal-workers pozo">
       <button type="button" className="cal-wtog" aria-expanded={!plegada} aria-label={tr("calientes.workersDe", { c: titulo, n }) + marcha} onClick={alPlegar}>
@@ -310,6 +314,8 @@ const Worker = memo(function Worker({ it, proyecto, abierto, cursor, alAbrir, ac
   useIdioma();
   const h = it.h;
   const tipo = tipoDe(h, it.estado);
+  // Adentro de un chat, en la computadora, un renglón; el suelto lleva proyecto y caché en el segundo.
+  const renglon = !useAngosto() && proyecto == null;
   return (
     <li data-fila={h.id} className={proyecto != null ? "cal-w cal-suelta" : "cal-w"}>
       <button
@@ -318,11 +324,12 @@ const Worker = memo(function Worker({ it, proyecto, abierto, cursor, alAbrir, ac
         data-cursor={cursor ? "" : undefined}
         data-activa={abierto ? "" : undefined}
         data-tipo={tipo?.tipo}
+        data-renglon={renglon ? "" : undefined}
         {...ayudaWorker(h, it.estado)}
         aria-current={abierto ? "true" : undefined}
         onClick={() => alAbrir(h.id)}
       >
-        <DetalleWorker h={h} estado={it.estado} datosSuelto={proyecto != null ? (
+        <DetalleWorker h={h} estado={it.estado} renglon={renglon} datosSuelto={proyecto != null ? (
           <>
             <ProyectoModelo nombre={proyecto} modelo={h.modelo} effort={h.effort} />
             <EtiquetaMaquina maquina={h.maquina} />

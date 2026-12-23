@@ -275,7 +275,7 @@
     padding-block: var(--esp-0-5);
   }
   .cal-isla .cal-wtog {
-    min-height: 1.5rem;
+    min-height: max(1.5rem, 24px);
   }
 }
 .cal-isla > .cal-workers .cal-wbtn:not([data-activa], [data-cursor]) {
@@ -289,6 +289,40 @@
   .cal-isla > .cal-workers .cal-wbtn:not([data-activa]):hover {
     background-color: var(--control-realce);
   }
+}
+
+/* Un worker, un renglón (boceto A). Alto fijo, así cambiar de estado no mueve nada; nunca menos de 24 px para tocarlo. */
+.cal-workers .cal-wlista:has(.cal-wbtn[data-renglon]) {
+  gap: 1px;
+  margin-top: 0;
+}
+.lista .cal-workers .cal-wlista .cal-wbtn[data-renglon] {
+  height: max(1.5rem, 24px);
+  min-height: 0;
+  padding-block: 0;
+}
+.lista .cal-workers .cal-wlista .cal-wbtn[data-renglon]:not([data-activa], [data-cursor]) {
+  background-color: transparent;
+  box-shadow: none;
+}
+.lista .cal-workers .cal-wlista .cal-wbtn[data-renglon][data-tipo="fallo"]:not([data-activa]) {
+  background-color: var(--fallo-fondo);
+}
+.lista .cal-workers .cal-wlista .cal-wbtn[data-renglon]:is([data-tipo="nec"], [data-tipo="falta"]):not([data-activa]) {
+  background-color: var(--decision-fondo);
+}
+@media (hover: hover) {
+  /* El realce va encima del color, sin taparlo. */
+  .lista .cal-workers .cal-wlista .cal-wbtn[data-renglon]:not([data-activa]):hover {
+    background-image: linear-gradient(var(--control-realce), var(--control-realce));
+  }
+}
+/* Sobre el chat abierto el coral y el ámbar no llegan a 4,5: la palabra se acerca al color del texto. */
+.lista :is(.cal-isla:has(> .cal-abrir[aria-current="true"]), .lp-fila:has(> .isla-elegida)) .cal-wbtn[data-renglon]:not([data-activa]) .dw[data-tipo="fallo"] .dw-estado {
+  color: color-mix(in srgb, var(--fallo-texto) 45%, var(--texto));
+}
+.lista :is(.cal-isla:has(> .cal-abrir[aria-current="true"]), .lp-fila:has(> .isla-elegida)) .cal-wbtn[data-renglon]:not([data-activa]) .dw:is([data-tipo="nec"], [data-tipo="falta"], [data-tipo="cola"], [data-tipo="trabado"]) .dw-estado {
+  color: color-mix(in srgb, var(--decision-texto) 55%, var(--texto));
 }
 
 /* El pozo de «Anteriores» (ListaPlana.tsx). La sangría lo vincula con el chat. El borde queda quieto al entrar con el puntero o el teclado. */

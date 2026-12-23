@@ -27,6 +27,8 @@ import { RESORTE } from "../movimiento";
 import { EtiquetaMaquina, IconoMaquina, useVariasMaquinas } from "./Maquina";
 import { nombreMaquina, useMaquinas } from "../maquinas";
 import { MarcaModelo } from "../ui/MarcaModelo";
+import { marcaModelo } from "../ui/marca-modelo";
+import { useAngosto } from "../angosto";
 
 // El resorte de las filas vive con el resto del movimiento (src/movimiento.ts); acá se reexporta porque la barra y Ramas lo importan de este archivo.
 export { RESORTE } from "../movimiento";
@@ -78,6 +80,9 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
   const t = tipoDe(h, estado);
   const remoto = useRemoto(h);
   const varias = useVariasMaquinas();
+  // En la computadora, un worker adentro de su chat es el renglón de «Calientes»: estado, nombre, ícono del modelo y tiempo.
+  const renglon = !useAngosto() && !!h.jefe_id;
+  const marcaM = renglon ? marcaModelo(h.modelo, h.effort) : null;
   const corre = estado === "trabajando" && !h.en_cola;
   // Sin noticias de su máquina se muestra lo guardado, sin animarlo como si corriera.
   const enVivo = corre && (remoto?.abre ?? true);
@@ -86,7 +91,8 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
   const duraCompacta = useMemo(() => (compacta !== null ? pintorDura(compacta) : null), [compacta]);
   // Lo que corre dice cuánto lleva ("38 s", "1 h 05 m"); lo demás, hace cuánto terminó ("3 h", "ayer", "27 oct").
   // Corriendo, con la palabra: «corre 4 m» (sin ella, «4 m» se confundía con lo que terminó); cuándo empezó, en el tooltip.
-  const cuando = useMemo(() => (corre ? pintorDura(h.inicio, () => tr("tiempo.correPre")) : pintorEdad(fin(h))), [h, corre]);
+  // En el renglón de un worker (`renglon`) va el tiempo solo, como en «Calientes»: que corre lo dice el punto que se mueve.
+  const cuando = useMemo(() => (corre ? pintorDura(h.inicio, renglon ? undefined : () => tr("tiempo.correPre")) : pintorEdad(fin(h))), [h, corre, renglon]);
   const tierno = useTiernos();
   const cache = useMemo(
     () =>
@@ -104,6 +110,8 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
   const titulo = h.titulo || tareaDe(h);
   // Lo que ya no entra en una línea, en el tooltip: el título entero, el estado con sus commits, y dónde y con qué corrió.
   const estadoTip = [t ? textoEstado(h, estado) : cierreDe(estado), h.commits > 0 ? tr(h.commits === 1 ? "comun.commit" : "comun.commits", { n: h.commits }) : null].filter(Boolean).join(" · ");
+
+  const ayuda = [titulo, h.tarea !== titulo ? h.tarea : null, estadoTip, ficha(h, remoto?.nombre ?? MODO.maquina)].filter(Boolean).join("\n");
 
   return (
     <motion.li
@@ -126,6 +134,10 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
         data-cursor={cursor ? "" : undefined}
         data-activa={activa ? "" : undefined}
         data-atencion={at ?? undefined}
+        data-renglon={renglon ? "" : undefined}
+        data-tipo={renglon ? t?.tipo : undefined}
+        // El renglón escribe poco: el globo es de la fila entera, así también sale al llegar con el teclado.
+        data-tip={renglon ? ayuda : undefined}
         aria-current={activa ? "true" : undefined}
         onClick={() => alAbrir(h.id)}
       >
@@ -147,16 +159,16 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
           {enVivo && !at && !duraCompacta && tierno ? <Tierno semilla={h.id} limpia className="tierno-fila" /> : null}
         </span>
         {/* Con qué modelo, dónde corre y lo demás: en el tooltip (`ficha`). */}
-        <span className="l2" data-tip={[titulo, h.tarea !== titulo ? h.tarea : null, estadoTip, ficha(h, remoto?.nombre ?? MODO.maquina)].filter(Boolean).join("\n")}>
+        <span className="l2" data-tip={renglon ? undefined : ayuda}>
           {/* La máquina va acá y no con el título: con la frase tierna, `.l1` baja lo que sigue a una línea recortada. */}
           {remoto ? <IconoMaquina maquina={remoto.id} /> : null}
           {/* Sin poder mandarle nada, el lugar del modelo (queda en el tooltip) es del aviso: el título no se aplasta. */}
           {/* Un chat sin líder es de una línea: con más de una máquina, ese mismo lugar dice dónde corre (el modelo queda en el tooltip). */}
-          {remoto && !remoto.manda ? null : varias && !remoto && !h.jefe_id ? <EtiquetaMaquina maquina={h.maquina} /> : <ChipMod modelo={h.modelo} effort={h.effort} />}
+          {remoto && !remoto.manda ? null : varias && !remoto && !h.jefe_id ? <EtiquetaMaquina maquina={h.maquina} /> : renglon ? null : <ChipMod modelo={h.modelo} effort={h.effort} />}
           {cache && t && !corre && !at ? <Reloj pintor={cache} className="cache" /> : null}
           {at ? (
             <span className="chip-at" data-at={at} data-tip={at === "fallo" ? textoEstado(h, estado) : tr("fila.chipDecision")}>
-              {tr(at === "fallo" ? "fila.chipFallo" : "barra.chipDecidir")}
+              {renglon ? (t?.texto ?? tr(at === "fallo" ? "fila.chipFallo" : "barra.chipDecidir")) : tr(at === "fallo" ? "fila.chipFallo" : "barra.chipDecidir")}
             </span>
           ) : null}
           {t?.tipo === "falta" && !at ? <ChipFalta /> : null}
@@ -178,7 +190,14 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
               {palabra}
             </span>
           ) : null}
-          {sinTiempo ? null : <Reloj pintor={duraCompacta ?? cuando} className="cuando" data-tip={corre && !duraCompacta ? tr("fila.correTip", { cuando: cuandoEpoch(h.inicio) }) : undefined} />}
+          {/* Último antes del tiempo, como en «Calientes». Sin poder mandarle nada, su lugar es del aviso. */}
+          {marcaM && (remoto?.manda ?? true) ? (
+            <span className="chip-mod">
+              <MarcaModelo modelo={h.modelo} effort={h.effort} parte="logo" />
+              <span className="sr-only">{[marcaM.nombre, marcaM.esfuerzo, t?.tipo === "cola" ? h.cola_motivo : null].filter(Boolean).join(" · ")}</span>
+            </span>
+          ) : null}
+          {sinTiempo ? (renglon ? <span className="cuando" /> : null) : <Reloj pintor={duraCompacta ?? cuando} className="cuando" data-tip={!renglon && corre && !duraCompacta ? tr("fila.correTip", { cuando: cuandoEpoch(h.inicio) }) : undefined} />}
         </span>
       </button>
       {settle && (remoto?.manda ?? true) ? (

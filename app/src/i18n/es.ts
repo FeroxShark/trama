@@ -2970,6 +2970,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "barra.desarchivarAria": "Desarchivar «{nombre}»",
   "barra.nWorkers": "{n} workers",
   "barra.nCorriendo": "{n} corriendo",
+  "barra.nEnCola": "{n} en cola",
   "barra.claudeSinCarpeta": "Sin carpeta",
   "barra.claudeAyudaPersonal": "Estas conversaciones se abrieron fuera de un proyecto",
   "barra.claudeOtraCuenta": "Otra cuenta",

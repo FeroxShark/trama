@@ -1147,6 +1147,23 @@
   background: color-mix(in srgb, var(--aviso) 22%, transparent);
 }
 
+/* Un worker adentro de su chat, en la computadora: el renglón de «Calientes» (nombre, ícono del modelo y tiempo en su columna). */
+.lista .fila.wbtn[data-renglon] {
+  height: max(1.75rem, 24px);
+}
+.lista .fila[data-renglon] .l1 {
+  min-width: 4.5em;
+}
+.lista .fila[data-renglon] .cuando {
+  min-width: 2.5rem;
+}
+.lista .w > .fila.wbtn[data-renglon][data-tipo="falta"]:not([data-activa], [data-atencion]) {
+  background: color-mix(in srgb, var(--aviso) 15%, transparent);
+}
+.lista .w > .fila.wbtn[data-renglon][data-tipo="falta"]:not([data-activa], [data-atencion]):is(:hover, [data-cursor]) {
+  background: color-mix(in srgb, var(--aviso) 22%, transparent);
+}
+
 /* La corona del líder: gris quieto, dorada si corre algo suyo y con el fulgor que respira si responde él. */
 .lista .corona {
   position: relative;

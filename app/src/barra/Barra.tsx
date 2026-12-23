@@ -25,6 +25,7 @@ import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, Lo
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ChatHistorial, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
 import { compactarFijo, escenaFija, fuente, type Maquinas } from "../datos/fuente";
 import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
+import { datosWorker } from "./DetalleWorker";
 import { ARRANCANDO, CALIENTES_ABIERTO, CALIENTES_ABIERTO_ANTERIORES, EN_COLA, FRENADO, imagenFija } from "../datos/fixtures";
 import { agregarAdjuntos } from "../hilo/adjuntos";
 import { fuentePaneles, type AccionRama } from "../datos/paneles";
@@ -2520,6 +2521,23 @@ export function Barra() {
   };
 
   /** Lo que se ve en el menú abierto, en el idioma de ahora. */
+  /** En la computadora, el menú de un worker arranca con lo que su renglón no escribe: así se llega sin mouse. */
+  const datosMenu = (m: MenuAbierto) => {
+    const { de } = m;
+    const h = de.tipo === "worker" && !esAngosto() ? todos.find((x) => x.id === de.id) : undefined;
+    if (!h) return {};
+    const lineas = datosWorker(h, estadoVisto(h, optimista.get(h.id)), h.maquina && h.jefe_maquina ? nombreMaquina(maquinas, h.maquina) : null);
+    return {
+      ariaLabel: `${tr("menu.aria")}: ${lineas.join(", ")}`,
+      datos: (
+        <div className="dw-menu-datos">
+          {lineas.map((l, i) => (
+            <div key={i}>{l}</div>
+          ))}
+        </div>
+      ),
+    };
+  };
   const itemsMenu = (m: MenuAbierto): ItemMenu[] => {
     const { de } = m;
     if (de.tipo === "lider" && m.mover) {
@@ -3290,6 +3308,7 @@ export function Barra() {
             buscable={menu.mover}
             pie={menu.mover ? tr("menu.moverPie") : undefined}
             items={itemsMenu(menu)}
+            {...datosMenu(menu)}
             alCerrar={cerrarMenu}
             ancla={menu.origen}
             alVolver={menu.mover ? () => setMenu({ ...menu, mover: false }) : undefined}
