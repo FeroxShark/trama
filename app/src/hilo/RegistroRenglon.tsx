@@ -10,8 +10,8 @@ import { fuente } from "../datos/fuente";
 import { locale, t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
-import { firmaRenglones, leerRenglones, resumen, textoDe } from "./registro-renglon-logica";
-import { anotar, type Seguidor, seguir } from "./seguir";
+import { firmaRenglones, leerRenglones, resumen, sinMover, textoDe } from "./registro-renglon-logica";
+import type { Seguidor } from "./seguir";
 import { SostenerLectura } from "./VerTodo";
 import "./registro-renglon.css";
 
@@ -19,21 +19,6 @@ const ICONOS: Record<TipoCambio, LucideIcon> = { nuevo: CirclePlus, arreglo: Wre
 const iconoDeTipo = (tipo: TipoCambio | null) => (tipo ? ICONOS[tipo] : GitCommitHorizontal);
 const palabra = (tipo: TipoCambio | null) => t(`registroChat.tipo.${tipo ?? "otro"}`);
 const fecha = (ms: number) => new Date(ms).toLocaleDateString(locale(), { day: "numeric", month: "long" });
-
-/** Cambia lo que hay en el chat sin correr lo que se está leyendo: pegado al fondo sigue pegado; si no, el primer renglón a la vista se queda donde está. */
-function sinMover(z: HTMLElement | null, seg: Seguidor, cambio: () => void) {
-  if (!z || seg.pegado) {
-    flushSync(cambio);
-    if (z) seguir(z, seg);
-    return;
-  }
-  const arriba = z.getBoundingClientRect().top;
-  const ancla = [...(z.firstElementChild?.children ?? [])].find((n) => n.getClientRects().length > 0 && n.getBoundingClientRect().bottom > arriba);
-  const antes = ancla?.getBoundingClientRect().top ?? 0;
-  flushSync(cambio);
-  if (ancla?.isConnected) z.scrollTop += ancla.getBoundingClientRect().top - antes;
-  anotar(z, seg);
-}
 
 /**
  * Los renglones del chat `sid`, lo más viejo primero. Se vuelven a pedir al abrirlo, cuando el Registro avisa, al volver a la
@@ -62,7 +47,7 @@ export function useRegistroChat(sid: string, novedad: string, zona: RefObject<HT
         const firma = `${sid} ${firmaRenglones(lista)}`;
         if (firma === visto.current) return;
         visto.current = firma;
-        sinMover(zona.current, seg, () => setEstado({ sid, lista }));
+        sinMover(zona.current, seg, () => flushSync(() => setEstado({ sid, lista })));
       },
       () => {},
     );

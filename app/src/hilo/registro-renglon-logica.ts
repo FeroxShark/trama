@@ -1,6 +1,7 @@
 // Las cuentas del renglón del Registro en el chat (RegistroRenglon.tsx): qué llegó por `registro:chat`, entre qué mensajes va cada
 // cosa y qué dice. Puro: lo prueba `tests/registro-renglon.test.ts`.
 import type { RenglonChat, TipoCambio } from "../../electron/registro-contrato.ts";
+import { anotar, seguir, type Seguidor, type Zona } from "./seguir.ts";
 
 const TIPOS: readonly string[] = ["nuevo", "arreglo", "aspecto", "seguridad", "sistema", "textos"];
 
@@ -81,3 +82,21 @@ export function resumen(grupo: readonly RenglonChat[]): { proyectos: string[]; t
 
 /** Para no repintar el chat cuando el canal contesta lo mismo. */
 export const firmaRenglones = (rs: readonly RenglonChat[]) => JSON.stringify(rs);
+
+type Caja = { readonly isConnected: boolean; getClientRects(): { readonly length: number }; getBoundingClientRect(): { top: number; bottom: number } };
+export type ZonaChat = Zona & { getBoundingClientRect(): { top: number }; readonly firstElementChild: { readonly children: ArrayLike<Caja> } | null };
+
+/** Cambia lo que hay en el chat sin correr lo que se está leyendo: pegado al fondo sigue pegado; si no, lo primero a la vista se queda donde está. */
+export function sinMover(z: ZonaChat | null, seg: Seguidor, cambio: () => void) {
+  if (!z || seg.pegado) {
+    cambio();
+    if (z) seguir(z, seg);
+    return;
+  }
+  const arriba = z.getBoundingClientRect().top;
+  const ancla = Array.from(z.firstElementChild?.children ?? []).find((n) => n.getClientRects().length > 0 && n.getBoundingClientRect().bottom > arriba);
+  const antes = ancla?.getBoundingClientRect().top ?? 0;
+  cambio();
+  if (ancla?.isConnected) z.scrollTop += ancla.getBoundingClientRect().top - antes;
+  anotar(z, seg);
+}

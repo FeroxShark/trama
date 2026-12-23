@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RenglonChat } from "../electron/registro-contrato.ts";
-import { AL_PRINCIPIO, leerRenglones, lugaresDe, resumen, textoDe, ubicar } from "../src/hilo/registro-renglon-logica.ts";
+import { AL_PRINCIPIO, leerRenglones, lugaresDe, resumen, sinMover, textoDe, ubicar } from "../src/hilo/registro-renglon-logica.ts";
 
 const r = (ts: number, x: Partial<RenglonChat> = {}): RenglonChat => ({ ts, corrida: `c${ts}`, proyecto: "trama", tipo: "arreglo", frase: "Una frase", asuntos: [], commits: 1, revertido: false, ...x });
 const lugares = [{ key: "m0", ts: 100 }, { key: "m1", ts: 200 }, { key: "s", ts: null }, { key: "m3", ts: 300 }];
@@ -38,4 +38,26 @@ test("lo que llega sin la forma se ignora y queda lo más viejo primero", () => 
   assert.deepEqual(leerRenglones(null), []);
   const leidos = leerRenglones([r(2, { tipo: "inventado" as never, frase: "  " }), null, { ts: "1" }, r(1)]);
   assert.deepEqual(leidos.map((x) => [x.ts, x.tipo, x.frase]), [[1, "arreglo", "Una frase"], [2, null, null]]);
+});
+
+test("al llegar un renglón por arriba, lo que se está leyendo no se corre; pegado al fondo, sigue al fondo", () => {
+  // Un mensaje que empieza en la posición `y` del contenido; lo que se ve arranca en `scrollTop`.
+  let y = 500;
+  const z = {
+    scrollTop: 480,
+    scrollHeight: 1000,
+    clientHeight: 300,
+    getBoundingClientRect: () => ({ top: 0 }),
+    firstElementChild: { children: [{ isConnected: true, getClientRects: () => [1], getBoundingClientRect: () => ({ top: y - z.scrollTop, bottom: y - z.scrollTop + 100 }) }] },
+  };
+  const llega = () => {
+    y += 40;
+    z.scrollHeight += 40;
+  };
+  sinMover(z, { pegado: false, top: 480, alto: 1000 }, llega);
+  assert.equal(z.scrollTop, 520);
+  z.scrollTop = z.scrollHeight - z.clientHeight;
+  const seg = { pegado: true, top: z.scrollTop, alto: z.scrollHeight };
+  sinMover(z, seg, llega);
+  assert.equal(z.scrollTop, z.scrollHeight);
 });
