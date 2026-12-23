@@ -6,7 +6,8 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { useAngosto } from "../angosto";
 import { es } from "../atajos";
 import { rayitasAntes } from "../datos/marcas-chat";
-import { t, useIdioma } from "../i18n";
+import { t } from "../i18n";
+import { useIdioma } from "../i18n/react";
 import { cuando } from "../tiempo";
 import { ALCANCE, cercana, dibujadas, distribuir, iguales, marcasQueEntran, onda, ultimaArriba, unir, type Rayita } from "./rayitas-logica";
 import { AIRE_SALTO, soltarScroll } from "./scrollGuardado";
