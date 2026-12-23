@@ -2405,7 +2405,7 @@ const Mensajes = memo(function Mensajes({ items, ultimoTurno, ultimoLimite, alSe
         ) : x.tipo === "sistema" ? (
           <Fragment key={x.key}>
             <Marca k={x.key} />
-            <Sistema s={x.s} nombre={nombre} alAbrirHilo={alAbrirHilo} alSeguir={i === ultimoLimite ? alSeguir : undefined} integrar={integrar} />
+            <Sistema s={x.s} nombre={nombre} alAbrirHilo={alAbrirHilo} alSeguir={i === ultimoLimite ? alSeguir : undefined} integrar={integrar} alAbrirLider={alAbrirLider} />
             {/* Un worker suyo que terminó puede haber dejado una DECISION o un PROBAR en el tablero. */}
             {x.s.tipo === "linea" && x.s.clase === "aviso" ? <DejadoTablero refs={dejadosDeAviso(x.s.aviso)} conTarjeta={app && !!sid} /> : null}
             <PreguntasEnLugar lugar={x.key} />

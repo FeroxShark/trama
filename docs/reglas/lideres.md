@@ -174,3 +174,11 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Barra (`barra-chat.css`):** la nativa, 16 px fijos con lugar reservado de los dos lados; no va con `pointer: coarse`. El clic en la pista salta ahí.
 - **Agarrada (`seg.agarrado`):** no se sigue el fondo y **no se pide lo anterior**: el navegador devuelve el agarre bajo el mouse tras cada página y el lugar saltaría. Se pide al soltarla.
 - Lo cubren `tests/rueda-chat.test.ts` y, en la app, `scripts/prueba-rueda-chat.mjs` (requiere build).
+
+## Mensajes de otro líder: nunca pasan por la persona
+
+- **El dato viaja** (`Remitente`, `electron/mensaje-lider.ts`): al modelo va en un sobre (`[[mensaje-de-lider …]]`) que tiene que quedar **al principio** del mensaje. Los puentes (agy, dsh/opencode) no le ponen la nota de «a mitad del turno» ni «Mensaje de <persona>», anotan una entrada por mensaje, y en «lo hablado» no lleva el nombre de la persona.
+- **Lo que se guarda para reenviar** (`turnoDe`) va marcado con `paraRelevo`.
+- **En un relevo, el resumen y «lo hablado»** el cuerpo va con `> ` en cada renglón (no entre marcas: aguanta el recorte) y sin el nombre de la persona. Lo que recorta por la cola usa `colaDeHablado`.
+- **Lo que escribe la persona no cambia de autor:** un sobre pegado sale con una marca invisible (`dePersona`); el rótulo viejo sólo se lee en mensajes anteriores a `desde` (`mensajes-lider.json`).
+- Lo cubren `tests/mensaje-lider.test.ts`, las pruebas de los puentes y `tests/cierre-nucleo.test.ts`.

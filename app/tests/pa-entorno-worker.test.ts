@@ -267,11 +267,12 @@ test("mandar_mensaje: un worker sólo le escribe a su líder", async () => {
 
 test("mandar_mensaje de un worker: firma con su proyecto y su corrida, no con el nombre de su líder", async () => {
   const mio = "11111111-1111-4111-8111-111111111111";
+  let de: unknown;
   const firma = async (env: Env, deWorker: Env = {}) => {
     let texto = "";
     await atender(
       { id: 1, method: "tools/call", params: { name: "mandar_mensaje", arguments: { texto: "hola", sid: mio } } },
-      { pa: async () => ({ rc: 0, out: "", err: "" }), motor: async (_c: string, a: unknown[]) => ((texto = (a[0] as { texto: string }).texto), { sid: mio }), ancestroWorker: () => Object.keys(deWorker).length > 0, varDeWorker: (k: string) => deWorker[k] ?? "" } as never,
+      { pa: async () => ({ rc: 0, out: "", err: "" }), motor: async (_c: string, a: unknown[]) => ((texto = (a[0] as { texto: string }).texto), (de = (a[0] as { de: unknown }).de), { sid: mio }), ancestroWorker: () => Object.keys(deWorker).length > 0, varDeWorker: (k: string) => deWorker[k] ?? "" } as never,
       env,
     );
     return texto.split("\n")[0];
@@ -279,7 +280,10 @@ test("mandar_mensaje de un worker: firma con su proyecto y su corrida, no con el
   const suyo = { PA_JEFE: "lider-a", PA_JEFE_ID: mio, PA_PROYECTO: "demo", PA_CORRIDA: "20261221-100000-1" };
   const esperada = "Mensaje de un worker de pa en demo, corrida 20261221-100000-1 (por el MCP de Trama):";
   assert.equal(await firma({ PA_WORKER: "1", ...suyo }), esperada);
+  assert.deepEqual(de, { worker: { proyecto: "demo", corrida: "20261221-100000-1" } }, "el dato: es un worker, sin el sid de su líder");
   assert.equal(await firma({}, suyo), esperada, "codex: los datos salen del proceso de arriba");
   assert.equal(await firma({ PA_WORKER: "1", PA_JEFE: "lider-a", PA_JEFE_ID: mio }), "Mensaje de un worker de pa (por el MCP de Trama):");
   assert.equal(await firma({ PA_JEFE: "lider-a" }), "Mensaje de lider-a (por el MCP de Trama):", "un líder firma con su nombre");
+  await firma({ PA_JEFE: "lider-a", PA_JEFE_ID: mio });
+  assert.deepEqual(de, { sid: mio, nombre: "lider-a" });
 });

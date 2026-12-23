@@ -3,6 +3,7 @@
 // "relevo" —lo hablado hasta acá, sólo texto— y la vista junta los transcripts con una raya en cada cambio. Puro (sin
 // archivos): lo prueba `tests/relevo-motor.test.ts`; lider.ts lee los transcripts y lanza el proceso.
 import { deDueno, dueno } from "./dueno.ts";
+import { paraRelevo } from "./mensaje-lider.ts";
 import { convNueva, type Cambio, type Corte, type Crudo, type Det, type EstadoConv } from "./lider-arma.ts";
 
 /** Los motores que no se mezclan en una misma sesión (`familiaDeModelo`, modelos-config.ts). */
@@ -53,7 +54,7 @@ export function limpiarTextoUsuario(texto: string): string | null {
   if (SOLO_COMPACT.test(t) || PROMPT_NOTA_COMPACTAR.test(t)) return null;
   t = t.replace(PREFIJO_DIRECTO, "").trim();
   if (!t || SOLO_COMPACT.test(t) || PROMPT_NOTA_COMPACTAR.test(t)) return null;
-  return t.replace(IMAGEN_TEMP_AGY, "[imagen]").trim();
+  return paraRelevo(t).replace(IMAGEN_TEMP_AGY, "[imagen]").trim();
 }
 
 /** Un modelo "genérico" de cada familia, para anotar de dónde venía una sesión cuando no se sabe el modelo exacto. */

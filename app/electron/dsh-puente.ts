@@ -38,6 +38,7 @@ import { leerClavesSync, type NombreClave } from "./claves.ts";
 import { cortesDeEntorno, sinCortadas } from "./cortes.ts";
 import { deDueno, dueno } from "./dueno.ts";
 import { ESTADO } from "./estado.ts";
+import { empiezaConSobre, renglonHablado } from "./mensaje-lider.ts";
 import { SESIONES } from "./sesiones.ts";
 
 type Obj = Record<string, any>;
@@ -174,7 +175,7 @@ function hablado(): string {
     try {
       const o = JSON.parse(l);
       const c = o?.message?.content;
-      if (o.type === "user" && typeof c === "string") partes.push(`${dueno()}: ${c}`);
+      if (o.type === "user" && typeof c === "string") partes.push(renglonHablado(dueno(), c));
       else if (o.type === "assistant" && Array.isArray(c)) {
         const t = c.filter((b: any) => b?.type === "text").map((b: any) => b.text).join("\n");
         const h = c.filter((b: any) => b?.type === "tool_use").map((b: any) => `[usaste ${b.name}]`).join(" ");
@@ -726,7 +727,7 @@ function bloques(t: string, imagenes: Imagen[]): BloqueAcp[] {
 function conPrefacio(t: string, repetir: string): string {
   const partes = [prefacio];
   if (repetir) partes.push(`Lo que ya hablaron antes de que se perdiera tu sesión interna (los resultados de los comandos no se conservan):\n\n${repetir}`);
-  partes.push(`Mensaje ${deDueno()}:\n${t}`);
+  partes.push(empiezaConSobre(t) ? t : `Mensaje ${deDueno()}:\n${t}`);
   return partes.filter(Boolean).join("\n\n---\n\n");
 }
 
@@ -782,8 +783,10 @@ async function correrPrompt(contenido: BloqueAcp[]): Promise<string> {
 function plegar(previo: string | null, imagenesPrevias: Imagen[]): { texto: string; imagenes: Imagen[] } {
   const lote = directos.splice(0);
   for (const d of lote) eco(d.texto);
-  const t = `${NOTA_DIRECTO()}\n${lote.map((d) => d.texto).join("\n\n")}`;
-  anotar({ type: "user", message: { role: "user", content: t } });
+  const textos = lote.map((d) => (empiezaConSobre(d.texto) ? d.texto : `${NOTA_DIRECTO()}\n${d.texto}`));
+  // Una entrada por mensaje: así cada uno se reconoce (de quién es y si ya entró).
+  for (const content of textos) anotar({ type: "user", message: { role: "user", content } });
+  const t = textos.join("\n\n");
   return { texto: previo === null ? t : `${previo}\n\n${t}`, imagenes: [...imagenesPrevias, ...lote.flatMap((d) => d.imagenes)] };
 }
 

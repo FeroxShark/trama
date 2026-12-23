@@ -33,6 +33,7 @@ import { avancesVivoGuardado, destrabarModelo, modeloAgy, notaCompactarGuardado,
 import { carpetaHooksNota } from "./cierre-cupo-texto.ts";
 import { cargarTextosNota, consumirNotaParaDevolver, idiomaDeEstado, textosNotaCargados } from "./nota-compactar-main.ts";
 import { ESTADO } from "./estado.ts";
+import { empiezaConSobre, renglonHablado } from "./mensaje-lider.ts";
 import { recordatorioLiderPostCompact } from "./terminal-agentes.ts";
 import { hijoEnGrupo, matarArbol, matarArbolAlSalir } from "./procesos.ts";
 import { textoT } from "./errores.ts";
@@ -216,10 +217,10 @@ function hablado(): string {
       const o = JSON.parse(l);
       if (o.isMeta) continue;
       const c = o?.message?.content;
-      if (o.type === "user" && typeof c === "string") partes.push(`${dueno()}: ${c}`);
+      if (o.type === "user" && typeof c === "string") partes.push(renglonHablado(dueno(), c));
       else if (o.type === "user" && Array.isArray(c)) {
         const t = c.filter((b: any) => b?.type === "text").map((b: any) => b.text).join("\n");
-        if (t) partes.push(`${dueno()}: ${t}`);
+        if (t) partes.push(renglonHablado(dueno(), t));
       } else if (o.type === "assistant" && Array.isArray(c)) {
         const t = c.filter((b: any) => b?.type === "text").map((b: any) => b.text).join("\n");
         const h = c.filter((b: any) => b?.type === "tool_use").map((b: any) => `[usaste ${b.name}]`).join(" ");
@@ -484,11 +485,11 @@ function escribir(o: Record<string, any>) {
 }
 
 /** Lo que se le manda a agy: el prefacio, lo hablado si la conversación es nueva y el mensaje. */
-function conPrefacio(t: string, repetir: string) {
+function conPrefacio(t: string, repetir: string, ajeno = empiezaConSobre(t)) {
   const partes = [prefacioBase];
   if (relevoPendiente) partes.push(relevoPendiente);
   else if (repetir) partes.push(`Lo que ya hablaron antes de que se perdiera tu conversación interna (los resultados de los comandos no se conservan):\n\n${repetir}`);
-  partes.push(`Mensaje ${deDueno()}:\n${t}`);
+  partes.push(ajeno ? t : `Mensaje ${deDueno()}:\n${t}`);
   const cuerpo = partes.filter(Boolean).join("\n\n---\n\n");
   const cmd = /^\/(\S+)/.exec(t.trim())?.[1];
   return cmd && (prefacioBase || relevoPendiente || repetir) ? `/${cmd}\n\n${cuerpo}` : cuerpo;
@@ -505,8 +506,10 @@ async function conDirectos(v: Vuelta, tr: Traductor): Promise<{ v: Vuelta; tr: T
     if (!lote.length) break;
     const previo = conversacion || relevoPendiente ? "" : hablado();
     for (const m of lote) eco(m.texto);
-    const t = `${NOTA_DIRECTO()}\n${lote.map(textoConImagenes).join("\n\n")}`;
-    anotar({ type: "user", message: { role: "user", content: `${NOTA_DIRECTO()}\n${lote.map(textoParaTranscript).join("\n\n")}` } });
+    const armar = (m: Mensaje, texto: string) => (empiezaConSobre(m.texto) ? texto : `${NOTA_DIRECTO()}\n${texto}`);
+    const t = lote.map((m) => armar(m, textoConImagenes(m))).join("\n\n");
+    // Una entrada por mensaje: así cada uno se reconoce (de quién es y si ya entró).
+    for (const m of lote) anotar({ type: "user", message: { role: "user", content: armar(m, textoParaTranscript(m)) } });
     tr = new Traductor({ sid, modelo, contextoPrevio: leerLado().contexto, pensamiento: razonamiento });
     tr.conversacion = conversacion;
     v = await correrAgy(conversacion ? t : conPrefacio(t, previo), conversacion, tr);
@@ -556,11 +559,11 @@ async function turno(m: Mensaje) {
   }
   for (const o of tr.inicio()) escribir(o);
   vigilante = destrabarModelo(modelo) ? new Vigilante() : null;
-  let { v, tr: ultimo } = await conDirectos(await correrAgy(lado.conversation_id ? textoAgy : conPrefacio(textoAgy, previo), lado.conversation_id, tr), tr);
+  let { v, tr: ultimo } = await conDirectos(await correrAgy(lado.conversation_id ? textoAgy : conPrefacio(textoAgy, previo, empiezaConSobre(m.texto)), lado.conversation_id, tr), tr);
   if (v.sinConversacion && !interrumpido) {
     // agy no encontró la conversación: una nueva con lo hablado.
     const nuevo = new Traductor({ sid, modelo, compactar, contextoPrevio: lado.contexto, pensamiento: razonamiento });
-    ({ v, tr: ultimo } = await conDirectos(await correrAgy(conPrefacio(textoAgy, previo), null, nuevo), nuevo));
+    ({ v, tr: ultimo } = await conDirectos(await correrAgy(conPrefacio(textoAgy, previo, empiezaConSobre(m.texto)), null, nuevo), nuevo));
   }
   ultimo = await destrabar(v, ultimo);
   vigilante = null;

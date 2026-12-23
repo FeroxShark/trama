@@ -8,6 +8,7 @@
 import { open, stat } from "node:fs/promises";
 import path from "node:path";
 import { separarAdjuntos } from "./adjunto.ts";
+import { cuerpoDe } from "./mensaje-lider.ts";
 import { ALIAS_DEFECTO } from "./registro.ts";
 import { claveRuta } from "./proyectos-auto.ts";
 import { caminoDe, plataformaActual, type Plataforma } from "./rutas.ts";
@@ -88,7 +89,7 @@ function textoUsuario(o: any): string | null {
             .join("\n")
         : "";
   // Sin la nota que Trama le antepone a un mensaje (`MARCA_AVISO`, lider-arma.ts): no es lo que dijo la persona.
-  const s = t.trim().replace(/^(?:\[trama\] [\s\S]*?\n\n)+/, "").trim();
+  const s = cuerpoDe(t.trim().replace(/^(?:\[trama\] [\s\S]*?\n\n)+/, "")).trim();
   if (!s || /^<(command-|local-command|system-reminder|bash-)/.test(s) || s.startsWith("Caveat:")) return null;
   return s;
 }

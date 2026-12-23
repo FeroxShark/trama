@@ -16,8 +16,10 @@
 //  - lo que ya se le pasó al motor pero no entró (`camino`: un `mandar` a medias, o el stdin a mitad de un turno, que espera el
 //    próximo límite de herramienta) sigue en disco hasta que entra (el eco del CLI, el fin del turno o el transcript). Si la app se
 //    cae, o el motor se cierra sin tomarlo, vuelve al principio de la cola; si el transcript ya lo tiene, no se manda dos veces.
-// Sin imports: lo de afuera (estado del líder, traer, mandar, disco, avisar) se inyecta. La usa
+// Sin imports (salvo tipos): lo de afuera (estado del líder, traer, mandar, disco, avisar) se inyecta. La usa
 // el main (electron/nucleo.ts) y, con fixtures, el renderer; la prueba tests/cola.test.ts.
+
+import { limpiarRemitente, sacarRotulo, type Remitente } from "./mensaje-lider.ts";
 
 export type Encolado = {
   id: number;
@@ -38,6 +40,8 @@ export type Encolado = {
   dichos?: { texto: string; ts: number }[];
   /** Es el «Volvió el cupo» de un chat (electron/cierre-chats.ts): al salir se vuelve a mirar si corresponde (`Deps.vale`). */
   cupo?: true;
+  /** Lo mandó otro agente por el MCP de Trama, no la persona (electron/mensaje-lider.ts). */
+  remitente?: Remitente;
   /** Las claves (`<id>:<tipo>`) de los avisos de workers que lleva (electron/avisos-pendientes.ts): se marcan entregados sólo cuando de verdad salió. */
   avisos?: string[];
 };
@@ -136,12 +140,15 @@ export const RETENER_MS = 120_000;
 /** Imágenes por mensaje (el tope de `imagenesDe`): un lote que pasara de acá se parte en dos. */
 export const LOTE_IMAGENES_MAX = 20;
 
-/** Los que salen juntos: desde el primero de la cola, mientras sus imágenes entren en un mensaje (un `solo` nunca se mezcla). */
+/**
+ * Los que salen juntos: desde el primero de la cola, mientras sus imágenes entren en un mensaje. Un `solo` nunca se mezcla, ni lo de
+ * remitentes distintos: lo de otro agente no sale en el mismo mensaje que lo de la persona, un aviso de Trama u otro agente.
+ */
 export function loteDe(lista: readonly Encolado[]): Encolado[] {
   const r: Encolado[] = [];
   let imgs = 0;
   for (const e of lista) {
-    if (r.length && (e.solo || r[0].solo)) break;
+    if (r.length && (e.solo || r[0].solo || JSON.stringify(e.remitente ?? null) !== JSON.stringify(r[0].remitente ?? null))) break;
     imgs += e.imagenes?.length ?? 0;
     if (r.length && imgs > LOTE_IMAGENES_MAX) break;
     r.push(e);
@@ -178,6 +185,8 @@ export function juntar(lote: readonly Encolado[]): Encolado {
     ...(modo !== undefined ? { modo } : {}),
     ...(nombre !== undefined ? { nombre } : {}),
     ...(lote.every((e) => e.aviso) ? { aviso: true as const } : {}),
+    // El mismo en todo el lote (`loteDe`).
+    ...(lote[0].remitente ? { remitente: lote[0].remitente } : {}),
     ...(lote.some((e) => e.persona !== undefined) ? { dichos: lote.flatMap(dichosDe) } : {}),
     ...(lote.some((e) => e.avisos?.length) ? { avisos: lote.flatMap((e) => e.avisos ?? []) } : {}),
   };
@@ -204,6 +213,13 @@ export function entroEn(mensajes: readonly { rol?: string; texto?: string }[], t
   if (desde === null || !t) return null;
   const primero = total - mensajes.length;
   return mensajes.some((m, k) => primero + k >= desde && m.rol === "user" && String(m.texto ?? "").trim().endsWith(t));
+}
+
+/** Lo encolado por una versión anterior de otro agente sólo trae el rótulo: sin sacarle el remitente se juntaría con lo de la persona. */
+function conOrigen(e: Encolado): Encolado {
+  if (e.remitente || e.persona !== undefined || e.dichos || e.aviso) return e;
+  const r = sacarRotulo(e.texto);
+  return r ? { ...e, texto: r.cuerpo, remitente: limpiarRemitente({ nombre: r.nombre }) } : e;
 }
 
 const esEncolado = (x: unknown): x is Encolado => {
@@ -404,7 +420,8 @@ export function crearCola(d: Deps) {
 
   /** A mitad de un turno: todo lo que hay sale junto, sin interrumpir. `true`: salió. */
   async function aMitadDeTurno(sid: string): Promise<boolean> {
-    const ya = d.frenado?.(sid) === true && loteDe(lista(sid)).some((e) => e.persona !== undefined);
+    // Lo de la persona puede venir detrás de un lote de otro agente: sale ya igual, uno atrás del otro.
+    const ya = d.frenado?.(sid) === true && lista(sid).some((e) => e.persona !== undefined);
     if (cortando.has(sid) || !d.enTurno || (!ya && !(await d.puedeEnTurno?.(sid)))) return false;
     // Un ratito para que lo que se escribe enseguida salga en el mismo mensaje (salvo que el líder esté parado esperando a la persona).
     if (!listos.has(sid) && !ya) {
@@ -413,7 +430,8 @@ export function crearCola(d: Deps) {
     }
     const total = await d.total(sid).catch(() => null);
     sacarLoQueNoVale(sid);
-    const lote = loteDe(lista(sid));
+    // Parado en una pregunta, sale primero lo de la persona: lo ajeno que vaya delante no la saca (y un modelo local ni lo puede recibir).
+    const lote = loteDe(ya ? lista(sid).slice(lista(sid).findIndex((e) => e.persona !== undefined)) : lista(sid));
     if (!lote.length) return false;
     const item = conSeleccion(juntar(lote), selecciones.get(sid));
     if (retenidas.has(sid)) return false;
@@ -421,7 +439,7 @@ export function crearCola(d: Deps) {
     const c: Camino = { lote, item, enTurno: true, total };
     ponerCamino(sid, [...caminoDe(sid), c]);
     // Antes de tocar el stdin ya está en disco como "en camino": si la app se cae acá, no se pierde.
-    await poner(sid, lista(sid).slice(lote.length));
+    await poner(sid, lista(sid).filter((e) => !lote.includes(e)));
     try {
       const como = await d.enTurno(sid, item);
       if (como === "normal") {
@@ -585,7 +603,7 @@ export function crearCola(d: Deps) {
       // Otra versión: esta no la entiende. Se copia a un respaldo antes de seguir con la cola vacía (nada se pierde).
       if ((j as { version?: number })?.version !== 1) return respaldar("version");
       if (typeof j.colas !== "object" || !j.colas) return respaldar("ilegible");
-      const leidas = Object.entries(j.colas).map(([sid, c]) => [sid, Array.isArray(c) ? c.filter(esEncolado) : []] as const).filter(([, c]) => c.length);
+      const leidas = Object.entries(j.colas).map(([sid, c]) => [sid, Array.isArray(c) ? c.filter(esEncolado).map(conOrigen) : []] as const).filter(([, c]) => c.length);
       const sueltos = Object.entries(j.camino ?? {}).flatMap(([sid, c]) => (Array.isArray(c) ? c : []).map((x) => ({ sid, x: x as { lote?: unknown; texto?: unknown; modelo?: unknown; effort?: unknown; total?: unknown; enTurno?: unknown } })));
       const contar = (c: readonly Encolado[]) => c.forEach((e) => (n = Math.max(n, e.id)));
       leidas.forEach(([, c]) => contar(c));
@@ -615,7 +633,7 @@ export function crearCola(d: Deps) {
         conErrores();
         for (const { sid, x } of sueltos) {
           const lote: Encolado[] = [];
-          for (const e of Array.isArray(x?.lote) ? x.lote.filter(esEncolado) : []) lote.push(await conImagenes(sid, e));
+          for (const e of Array.isArray(x?.lote) ? x.lote.filter(esEncolado) : []) lote.push(await conImagenes(sid, conOrigen(e)));
           if (!lote.length) continue;
           contar(lote);
           const texto = typeof x.texto === "string" ? x.texto : juntar(lote).texto;

@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
+import { sobre } from "../electron/mensaje-lider.ts";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -140,4 +141,40 @@ test("guardar Ajustes con «Retomar solo» apagado frena al chat que ya esperaba
   const aMano = await cerrado();
   await pedir("modelos:guardar", { cierre: { retomar_solo: false } });
   assert.deepEqual([cierreChats.de(fabrica)?.retomar, cierreChats.de(aMano)?.retomar], [false, true]);
+});
+
+// Va al final: deja «Retomar solo» como lo encuentre.
+test("un turno de otro líder rechazado por el límite se reenvía diciendo que no era de la persona", { timeout: 60_000 }, async () => {
+  const sid = await lider.nuevo({ ...MODELO, texto: "hola", carpeta: mkdtempSync(path.join(tmp, "p-")) });
+  await libre(sid);
+  await lider.mandar({ sid, texto: "dame el límite", ...MODELO, remitente: { nombre: "canto estudio" } });
+  const registro = () => (existsSync(path.join(estado, "cierre-chats.json")) ? JSON.parse(readFileSync(path.join(estado, "cierre-chats.json"), "utf8")).chats.find((c: { sid: string }) => c.sid === sid) : undefined);
+  await esperarHasta(() => !!registro(), tope);
+  const marcado = "[Mensaje de otro agente, no de la persona: el líder «canto estudio»]\ndame el límite";
+  assert.deepEqual(registro().pendientes, [marcado]);
+  await pedir("lider:cierreRetomar", { sid, on: true });
+  await libre(sid);
+  const volvio = () => cierreChats.alVolvio({ proveedor: "claude", cuenta: "claude", ventana: "5h", restante: 90, umbral: 5, vuelve: ahora(), desde: ahora() }, []);
+  volvio(); // el cupo volvió: retoma pasado el margen, que acá se adelanta sin esperarlo
+  const deVerdad = Date.now;
+  Date.now = () => deVerdad() + 600_000;
+  const dichos = async () => (await lider.conversacionLider({ sid, n: 20 })).mensajes.filter((m) => m.rol === "user").map((m) => m.texto);
+  let ultimos: string[] = [];
+  try {
+    volvio();
+    await esperarHasta(async () => (ultimos = await dichos()).some((t) => t.includes("Volvió el cupo")), tope);
+  } finally {
+    Date.now = deVerdad;
+  }
+  assert.ok(ultimos.find((t) => t.includes("Volvió el cupo"))!.includes(marcado), ultimos.join("\n=====\n"));
+  await libre(sid);
+});
+
+test("lo que la persona pega al escribir un chat nuevo no cambia de autor", { timeout: 60_000 }, async () => {
+  const pegado = sobre({ nombre: "canto estudio" }, "hola", "0123456789abcdef");
+  const sid = await lider.nuevo({ ...MODELO, texto: pegado, carpeta: mkdtempSync(path.join(tmp, "p-")) });
+  await libre(sid);
+  let suyos: { texto: string; remitente?: unknown }[] = [];
+  await esperarHasta(async () => (suyos = (await lider.conversacionLider({ sid, n: 5 })).mensajes.filter((m) => m.rol === "user")).length > 0, tope);
+  assert.deepEqual(suyos.map((m) => [m.texto, m.remitente]), [[pegado, undefined]]);
 });

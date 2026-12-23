@@ -17,7 +17,8 @@ import { imagenesDe, type Imagen } from "./imagenes.ts";
 import { inputRespondido, respuestasValidas, type Pregunta } from "./preguntas.ts";
 import { crearPreguntasChat, SUELTA, textoDeEstado, type EstadoPregunta, type PedidoPregunta } from "./preguntas-chat.ts";
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
+import { conRemitente, crearRegistroRemitentes, cuerpoDe, dePersona, paraRelevo, sobre, type Remitente } from "./mensaje-lider.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { access, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -296,7 +297,23 @@ try {
 }
 
 /** Lo que acompaña a un mensaje que escribió la persona: la nota de las preguntas abiertas (no se ve en el chat) y que es suyo (suelta la que frena al líder). */
-type ConNota = { nota?: string; persona?: boolean };
+type ConNota = { nota?: string; persona?: boolean; remitente?: Remitente };
+/** Quién mandó cada mensaje de otro agente (mensaje-lider.ts): sobrevive a un reinicio. */
+const ARCHIVO_REMITENTES = path.join(ESTADO, "mensajes-lider.json");
+const remitentes = crearRegistroRemitentes({ guardar: (json) => escribirAtomico(ARCHIVO_REMITENTES, json).catch(silencio("mensajes-lider")) });
+try {
+  remitentes.cargar(readFileSync(ARCHIVO_REMITENTES, "utf8"));
+} catch {
+  // Todavía no hay archivo.
+}
+/** Lo que va al modelo: lo de la persona, como suyo; si lo manda otro agente, en su sobre y anotado. */
+async function paraModelo(texto: string, remitente: Remitente | undefined): Promise<string> {
+  remitentes.desde();
+  if (!remitente) return dePersona(texto);
+  const id = randomBytes(8).toString("hex");
+  await remitentes.anotar(id, remitente);
+  return sobre(remitente, texto, id);
+}
 /** La línea del modo de gasto que va delante de este mensaje en un líder que no corre hooks (modo-lider.ts); "" casi siempre. */
 const modoDelante = (sid: string, clase: string, texto: string) => lineaModoLider({ sid, clase, texto, paState: PA_STATE, plan: rutaPlan(), idioma: idiomaDeEstado(ESTADO) });
 let guardados: Guardado[] | null = null;
@@ -924,11 +941,13 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
         }
         if (e.tipo === "replay") {
           // El eco de todo mensaje del usuario: sólo importa el de un "Mandar ya" (el resto no es noticia).
-          const dicho = sinAviso(e.texto);
+          const limpio = sinAviso(e.texto);
+          const dicho = cuerpoDe(limpio);
           const k = x.directos.indexOf(dicho.trim());
           if (k >= 0) {
             x.directos.splice(k, 1);
-            x.turno.push(dicho);
+            // Con la marca de quién lo mandó: si el límite rechaza el turno, se reenvía tal cual (cierre-chats.ts).
+            x.turno.push(paraRelevo(limpio));
             alEv(g.sid, { tipo: "entregado", texto: dicho });
           }
         } else if (e.tipo === "fin") {
@@ -1500,7 +1519,7 @@ export async function carpetaDe(v: unknown, home = HOME): Promise<string | undef
  * Un líder nuevo con su primer mensaje. Carpeta: la que viene en `carpeta` (elegida a mano, manda siempre); si no viene y `auto` es
  * `true`, el proyecto que nombra el mensaje (`carpeta-auto.ts`, con el registry de esta máquina); si tampoco, `~`. Devuelve su session_id.
  */
-export async function nuevo(x: { modelo: string; effort: string; texto: string; imagenes?: unknown; modo?: string; rol?: string; carpeta?: unknown; auto?: unknown; cuenta?: unknown; ultracode?: unknown; fast?: unknown; permisoAuto?: boolean }, de?: { sid: string; origen: Origen; ausencia?: Ausencia }): Promise<string> {
+export async function nuevo(x: { modelo: string; effort: string; texto: string; imagenes?: unknown; modo?: string; rol?: string; carpeta?: unknown; auto?: unknown; cuenta?: unknown; ultracode?: unknown; fast?: unknown; permisoAuto?: boolean; remitente?: Remitente }, de?: { sid: string; origen: Origen; ausencia?: Ausencia }): Promise<string> {
   const imagenes = imagenesDe(x.imagenes);
   const texto = textoDe(x.texto, imagenes);
   const modo = modoDe(x.modo);
@@ -1536,10 +1555,11 @@ export async function nuevo(x: { modelo: string; effort: string; texto: string; 
   await guardar();
   anotarCarpeta(cwd, silencio("proyectos"));
   const modo1 = await modoDelante(g.sid, claseDeModelo(modelo), texto);
+  const dicho = await paraModelo(texto, x.remitente);
   const p = lanzar(g, false, local, extra);
   p.ocupado = true;
-  p.turno = [texto];
-  p.p.stdin!.write(lineaUsuario(modo1 + texto, imagenes));
+  p.turno = [paraRelevo(dicho)];
+  p.p.stdin!.write(lineaUsuario(modo1 + dicho, imagenes));
   alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
   alCambio();
   return g.sid;
@@ -1594,7 +1614,7 @@ async function mandarConResumen(x: { sid: string; texto: string; imagenes?: unkn
   }
   const nuevo = await ramificarRelevo(sid, uuid, modelo, effort, g, fam);
   await seguirNombre(sid, nuevo);
-  await mandar({ sid: nuevo, texto: x.texto, imagenes: x.imagenes, modelo, effort, ...(x.nota ? { nota: x.nota.replaceAll(sid, nuevo) } : {}) });
+  await mandar({ sid: nuevo, texto: x.texto, imagenes: x.imagenes, modelo, effort, ...(x.nota ? { nota: x.nota.replaceAll(sid, nuevo) } : {}), ...(x.remitente ? { remitente: x.remitente } : {}) });
   return nuevo;
 }
 
@@ -1684,10 +1704,11 @@ export async function mandarDirecto(x: { sid: string; texto: string; imagenes?: 
   }
   const imagenes = imagenesDe(x.imagenes);
   const texto = textoDe(x.texto, imagenes);
+  const dicho = await paraModelo(texto, x.remitente);
   p.directos.push(texto.trim());
   // El puente de Gemini lo entrega en el próximo límite de paso de agy (corta a agy y sigue en la misma conversación) y devuelve el eco.
   // El de Codex no corta el turno: lo pone primero en el que sigue y ahí devuelve el eco.
-  p.p.stdin!.write(lineaUsuario((x.nota ?? "") + texto, imagenes, p.clase === "gemini" || p.clase === "dsh" || p.clase === "opencode" || p.clase === "codex"));
+  p.p.stdin!.write(lineaUsuario((x.nota ?? "") + dicho, imagenes, p.clase === "gemini" || p.clase === "dsh" || p.clase === "opencode" || p.clase === "codex"));
   // Primero el mensaje y después soltar la pregunta: `claude` lo entrega junto con el resultado de la herramienta que esperaba.
   if (x.persona) soltarPreguntas(sid, p);
 }
@@ -1803,14 +1824,15 @@ async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; mod
     }
     p = lanzar(g, await haySesionClaude(g), local, extraLanzar);
   }
+  const dicho = await paraModelo(texto, x.remitente);
   p.ocupado = true;
   p.directos.length = 0;
-  p.turno = [texto];
+  p.turno = [paraRelevo(dicho)];
   // Recién traído de una terminal: se cortaron sus esperas, y sus workers siguen sin quien los recoja.
   const origen = recienTraidos.get(g.sid);
   recienTraidos.delete(g.sid);
   const aviso = origen ? avisoTraido(workersVivos(g.sid), origen) : "";
-  p.p.stdin!.write(lineaUsuario(aviso + lineaDelModo + (x.nota ?? "") + texto, imagenes));
+  p.p.stdin!.write(lineaUsuario(aviso + lineaDelModo + (x.nota ?? "") + dicho, imagenes));
   alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
   alCambio();
 }
@@ -2094,7 +2116,7 @@ async function rebobinarRelevo(plan: PlanRelevo, x: { sid: string; uuid: string;
     const q = lanzar(g, true, undefined, { desde: propio!.uuid });
     q.ocupado = true;
     q.turno = [texto];
-    q.p.stdin!.write(lineaUsuario(texto, imagenes));
+    q.p.stdin!.write(lineaUsuario(dePersona(texto), imagenes));
     alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
     alCambio();
     return;
@@ -2135,7 +2157,7 @@ async function rebobinarYa(x: { sid: string; uuid: string; texto: string; imagen
   const q = lanzar(g, true, undefined, { desde: uuid });
   q.ocupado = true;
   q.turno = [texto];
-  q.p.stdin!.write(lineaUsuario(texto, imagenes));
+  q.p.stdin!.write(lineaUsuario(dePersona(texto), imagenes));
   alEv(g.sid, { tipo: "estado", ocupado: true, vivo: true });
   alCambio();
 }
@@ -3152,7 +3174,8 @@ export const transcriptPorDefecto = (sid: string) => path.join(PROYECTOS, dirPro
 /** Una página de la conversación de un líder, con la forma de `pa --hilo --json`. Las preguntas que pasaron por el chat, como están de verdad. */
 export async function conversacionLider(x: { sid: string; n?: number; antes?: number | null }) {
   const pag = await paginaLider(x);
-  const mensajes = pag.mensajes.map((m) => {
+  const mensajes = pag.mensajes.map((crudo) => {
+    const m = conRemitente(crudo, remitentes.de, remitentes.desde());
     if (!m.det?.some((d) => preguntasChat.estadoDe(x.sid, d.id))) return m;
     const det = m.det.map((d) => {
       const chat = preguntasChat.estadoDe(x.sid, d.id);

@@ -505,7 +505,7 @@ function mensajeAutomatico(o) {
   const texto = textoDeContenido(contenido).trimStart();
   if (!texto || /^(?:<(?:command-|local-command)|\/compact\b|\[Request interrupted)/.test(texto)) return null;
   const origen = (encolado?.origin ?? o.origin)?.kind;
-  return encolado?.commandMode === "task-notification" || ORIGEN_AUTOMATICO.has(origen) || texto.startsWith(MARCA_AVISO) || /^<(?:task-notification|cross-session-message)\b/.test(texto);
+  return encolado?.commandMode === "task-notification" || ORIGEN_AUTOMATICO.has(origen) || texto.startsWith(MARCA_AVISO) || texto.replace(/^(?:\[trama\] [\s\S]*?\n\n)+/, "").startsWith("[[mensaje-de-lider ") || /^<(?:task-notification|cross-session-message)\b/.test(texto);
 }
 
 /**

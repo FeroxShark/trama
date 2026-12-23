@@ -10,6 +10,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { entornoTmp, hasta } from "./dsh-ayuda.ts";
 import { MODELO_FALSO } from "./opencode-ayuda.ts";
+import { paraRelevo, sobre } from "../electron/mensaje-lider.ts";
 
 const { tmp, home, trabajo } = entornoTmp("dsh-puente-acp-falso");
 const puentes: Puente[] = [];
@@ -194,4 +195,37 @@ test("Privado: una sesión retomada con otro estado de internet lo avisa una sol
   tercero.mandar("cuatro");
   await hasta(() => tercero.resultados.length === 1, 30_000, `el turno no terminó; stderr: ${tercero.stderr.slice(-400)}`);
   assert.doesNotMatch(tercero.prompts().at(-1)!, /AVISO-DE-RED/);
+});
+
+const AJENO = sobre({ nombre: "canto estudio" }, "ajeno", "0123456789abcdef");
+/** Lo que quedó en el transcript del puente como mensaje de usuario. */
+const usuarios = (k: number): string[] =>
+  readFileSync(path.join(tmp, `estado-${k}`, "opencode", `22222222-0000-4000-8000-${String(k).padStart(12, "0")}.jsonl`), "utf8")
+    .split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((o) => o.type === "user" && typeof o.message.content === "string").map((o) => o.message.content);
+
+test("un «Mandar ya» de otro líder no lleva la nota de la persona, y cada mensaje queda en su entrada", { timeout: 60_000 }, async () => {
+  const p = new Puente("corte", { TRAMA_DSH_CANCELAR_MS: "200" });
+  p.mandar("primero");
+  await hasta(() => p.prompts().length === 1, 20_000, `no llegó el primer prompt; stderr: ${p.stderr.slice(-600)}`);
+  p.mandar(AJENO, true);
+  p.mandar("mío", true);
+  await hasta(() => p.resultados.length === 1, 30_000, `el turno no terminó; stderr: ${p.stderr.slice(-600)}`);
+  const [primero, ajeno, mio, ...mas] = usuarios(p.k);
+  assert.deepEqual([primero, ajeno, mas], ["primero", AJENO, []]);
+  assert.match(mio, /^\[Mensaje de Ana a mitad del turno[^\n]*\]\nmío$/);
+  assert.doesNotMatch(p.prompts()[1], /Mensaje de Ana:\n\[\[mensaje-de-lider/);
+});
+
+test("lo hablado y el primer mensaje de una sesión nueva no le ponen el nombre de la persona a lo de otro líder", { timeout: 60_000 }, async () => {
+  const p = new Puente("sin-modelo");
+  p.mandar(AJENO);
+  await hasta(() => p.resultados.length === 1, 30_000, `el turno no terminó; stderr: ${p.stderr.slice(-400)}`);
+  assert.doesNotMatch(p.prompts()[0], /Mensaje de Ana:\n\[\[mensaje-de-lider/);
+  await p.cerrarStdin();
+  const q = new Puente("corte", {}, p.k); // no retoma la sesión: repite lo hablado
+  q.mandar("seguí");
+  await hasta(() => q.resultados.length === 1, 30_000, `el turno no terminó; stderr: ${q.stderr.slice(-400)}`);
+  const ultimo = q.prompts().at(-1)!;
+  assert.ok(ultimo.includes(paraRelevo(AJENO)), ultimo);
+  assert.doesNotMatch(ultimo, /Ana: \[/);
 });

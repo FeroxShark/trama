@@ -211,12 +211,12 @@ function alCola(a: AvisoCola) {
   if (a.volvio) fallo(a.sid);
   espejo.poner(a);
   // A mitad de un turno: el CLI acaba de tomarlo en un límite de herramienta. Recién ahora deja la bandeja y aparece en la conversación.
-  if (a.entro) entroEnTurno(a.sid, a.entro.item.texto, a.entro.item.imagenes, a.entro.item.aviso);
+  if (a.entro) entroEnTurno(a.sid, a.entro.item.texto, a.entro.item.imagenes, a.entro.item.aviso, a.entro.item.remitente);
   if (!a.salio) return;
   const { item, total, traido } = a.salio;
   // Venía de una terminal: ya es de la app, con el modo que tenía la caja.
   if (traido && item.modo) ponerModo(a.sid, item.modo);
-  enviado(a.sid, item.texto, total ?? enCurso(a.sid).base, item.imagenes, item.aviso);
+  enviado(a.sid, item.texto, total ?? enCurso(a.sid).base, item.imagenes, item.aviso, item.remitente);
 }
 
 /** Lo que hace el turno "vivo" a la vista: si nada de esto llega en 2 min, la tarjeta dice "Sin novedades" (`sinNovedades`). */
@@ -512,9 +512,9 @@ export const escuchar = () => suscribir("", () => {});
  * tiene la vista. Un líder nuevo lo recibe después de sus primeros eventos:
  * va primero.
  */
-export function enviado(sid: string, texto: string, base: number, imagenes?: Mensaje["imagenes"], aviso?: true) {
+export function enviado(sid: string, texto: string, base: number, imagenes?: Mensaje["imagenes"], aviso?: true, remitente?: Mensaje["remitente"]) {
   cambiar(sid, (e) => {
-    const yo: Mensaje = { i: 0, rol: "user", texto, herramientas: [], ts: new Date().toISOString(), modelo: null, ...(imagenes?.length ? { imagenes } : {}), ...(aviso ? { aviso } : {}) };
+    const yo: Mensaje = { i: 0, rol: "user", texto, herramientas: [], ts: new Date().toISOString(), modelo: null, ...(imagenes?.length ? { imagenes } : {}), ...(aviso ? { aviso } : {}), ...(remitente ? { remitente } : {}) };
     const primero = e.tanda.length === 0 || !e.tanda.some((m) => m.rol === "user");
     const tanda = (primero ? [yo, ...e.tanda] : [...e.tanda, yo]).map((m, i) => ({ ...m, i }));
     const turno = primero ? 0 : tanda.length - 1;
@@ -537,9 +537,9 @@ export function enviadoDirecto(sid: string, texto: string, imagenes?: Mensaje["i
 }
 
 /** Lo de la cola que acaba de entrar a mitad del turno: va al final de la tanda, ya entregado. El turno sigue siendo el mismo. */
-export function entroEnTurno(sid: string, texto: string, imagenes?: Mensaje["imagenes"], aviso?: true) {
+export function entroEnTurno(sid: string, texto: string, imagenes?: Mensaje["imagenes"], aviso?: true, remitente?: Mensaje["remitente"]) {
   cambiar(sid, (e) => {
-    const yo: Mensaje = { i: e.tanda.length, rol: "user", texto, herramientas: [], ts: new Date().toISOString(), modelo: null, ...(imagenes?.length ? { imagenes } : {}), ...(aviso ? { aviso } : {}) };
+    const yo: Mensaje = { i: e.tanda.length, rol: "user", texto, herramientas: [], ts: new Date().toISOString(), modelo: null, ...(imagenes?.length ? { imagenes } : {}), ...(aviso ? { aviso } : {}), ...(remitente ? { remitente } : {}) };
     return { ...e, tanda: [...e.tanda, yo] };
   });
 }
