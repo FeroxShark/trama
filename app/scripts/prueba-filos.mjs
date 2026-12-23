@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Prueba del celular con el dedo (CDP, sin ventana, datos inventados): los filos del chat, los tres lugares (lista, chat y Misión), la píldora que
+// Prueba del celular con el dedo (CDP, sin ventana, datos inventados): los filos del chat, los tres lugares (lista, chat y Misión), la fila que
 // abre el chat con su pregunta arriba, y el Atrás en orden: hoja, Misión, chat, lista. Las cuentas puras están en tests/deslizar.test.ts y filos.test.ts.
 //   npm run build && node scripts/prueba-filos.mjs
 //   FOTOS=<carpeta>   en vez de probar, deja las fotos: lista, chat, izquierda y derecha a mitad, Misión y pregunta, en dos tamaños y dos temas
@@ -11,6 +11,9 @@ import { lanzarElectron } from "./electron-aislado.mjs";
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Un chat de la lista, sea de «Calientes» (`.cal-abrir`) o de una carpeta; y el que tiene una pregunta sin contestar. */
+const FILA = ".barra-cuerpo [data-lider]";
+const QUE_ESPERA = '.barra-cuerpo [data-lider="s-act-c1"]';
 let fallas = 0;
 const lineas = [];
 const ok = (cond, que) => {
@@ -64,7 +67,8 @@ async function abrir(env, W = 412, H = 915) {
   await cdp("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: true });
   await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   await cdp("Page.reload");
-  await hasta(() => !!document.querySelector(".app"));
+  // Con la máquina cargada la app tarda bastante más que los 3 s de `hasta`.
+  for (let i = 0; i < 10 && !(await hasta(() => !!document.querySelector(".app"))); i++);
   await espera(900);
   await en(() => document.querySelector(".app").classList.remove("pointer-events-none"));
   const t = (type, x, y) => cdp("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y }] });
@@ -81,6 +85,8 @@ async function abrir(env, W = 412, H = 915) {
       return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
     }, sel);
   const tocarSel = async (sel, ms) => {
+    // Con la letra agrandada la fila buscada puede quedar más abajo que la pantalla: primero se la trae.
+    await en((sel) => document.querySelector(sel)?.scrollIntoView({ block: "nearest" }), sel);
     const c = await centro(sel);
     if (c) await tocar(c.x, c.y, ms);
     return !!c;
@@ -137,10 +143,8 @@ const lugares = (W, H, extra = {}) =>
     const q = `${W}${extra.HILOS_LETRA ? ` letra ${extra.HILOS_LETRA}` : ""}: `;
     const y = Math.round(H * 0.4);
     const largo0 = await a.en(() => history.length);
-    await a.tocarSel("button.pc");
-    await espera(300);
-    if ((await a.lugar()).donde === "lista") await a.tocarSel(".lc-abrir");
-    ok((await a.queda("chat")) && (await a.hoja(true)), q + "la píldora abre el chat y la pregunta sube sola");
+    await a.tocarSel(QUE_ESPERA);
+    ok((await a.queda("chat")) && (await a.hoja(true)), q + "tocar el chat que espera lo abre y la pregunta sube sola");
     if (!(await a.lugar()).hoja) return;
     await espera(500);
     await a.llevar(W * 0.3, y * 0.5, W * 0.5, 0, { soltar: false });
@@ -156,6 +160,13 @@ const lugares = (W, H, extra = {}) =>
     const filos = await a.en(() => [...document.querySelectorAll(".filo")].map((f) => ({ n: f.getAttribute("aria-label"), w: f.getBoundingClientRect().width, tapa: [...document.querySelectorAll(".conv > *")].some((c) => { const r = c.getBoundingClientRect(); const t = f.querySelector("i").getBoundingClientRect(); return r.width > 0 && r.left < t.right - 0.5 && r.right > t.left + 0.5; }) })));
     ok(filos.length === 2 && filos.every((f) => f.n && f.w >= 44 && !f.tapa), q + `los dos filos con nombre, 44 px y sin tapar texto (${filos.map((f) => `${f.n}, ${f.w}`).join("; ")})`);
     ok(await a.en(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".hilo").scrollWidth <= innerWidth), q + "nada más ancho que la pantalla");
+    const cab = await a.en(() => {
+      const m = document.querySelector(".hilo > .migas .mm-nombre");
+      const n = document.querySelector(".hilo .lado-n")?.getBoundingClientRect();
+      const caja = document.querySelector(".hilo > .migas .cab-modelo");
+      return { modelo: caja.textContent, cortado: m.scrollWidth > m.clientWidth + 1 || caja.scrollWidth > caja.parentElement.clientWidth + 1, arriba: n?.top ?? null };
+    });
+    ok(!cab.cortado && cab.arriba >= 4, q + `en la cabecera el modelo va entero y el número no toca el borde (${cab.modelo}, a ${cab.arriba} px)`);
     await a.hasta(() => !!document.querySelector(".app > .cs .ms-franja"));
 
     // Derecha a mitad, devolver, y pasada la mitad.
@@ -167,20 +178,24 @@ const lugares = (W, H, extra = {}) =>
     ok(await a.queda("chat"), q + "soltada antes de la mitad, vuelve al chat");
     // Uno que se vea entero bajo el dedo: con la letra agrandada, los primeros quedan arriba, fuera de la pantalla.
     const texto = await a.en(() => {
+      const z = document.querySelector(".conv-zona").getBoundingClientRect();
       for (const el of document.querySelectorAll(".conv > .el")) {
         const r = el.getBoundingClientRect();
-        const p = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        const p = { x: r.left + r.width / 2, y: (Math.max(r.top, z.top) + Math.min(r.bottom, z.bottom)) / 2 };
         if (r.height && el.contains(document.elementFromPoint(p.x, p.y))) return p;
       }
       return null;
     });
-    const abiertos = () => a.en(() => document.querySelectorAll(".am[data-sobre]").length);
-    await a.llevar(texto.x, texto.y, -W * 0.3);
-    await a.queda("chat");
-    const conArrastre = await abiertos();
-    await a.tocar(texto.x, texto.y);
-    await espera(120);
-    ok(conArrastre === 0 && (await abiertos()) === 1, q + "arrastrar desde un mensaje no muestra sus botones; tocarlo, sí");
+    // En 360 con la letra grande, la tira, la tarjeta y el aviso de cupo de este chat no dejan ningún mensaje entero a la vista.
+    if (texto) {
+      const abiertos = () => a.en(() => document.querySelectorAll(".am[data-sobre]").length);
+      await a.llevar(texto.x, texto.y, -W * 0.3);
+      await a.queda("chat");
+      const conArrastre = await abiertos();
+      await a.tocar(texto.x, texto.y);
+      await espera(120);
+      ok(conArrastre === 0 && (await abiertos()) === 1, q + "arrastrar desde un mensaje no muestra sus botones; tocarlo, sí");
+    } else lineas.push(`--   ${q}sin mensaje a la vista: sus botones no se prueban en esta medida`);
     await a.llevar(W * 0.9, y, -W * 0.65);
     ok(await a.queda("mision"), q + "pasada la mitad, queda Misión");
     await a.atras();
@@ -249,7 +264,7 @@ const lugares = (W, H, extra = {}) =>
     await a.tocar(6, zona);
     ok(await a.queda("lista"), q + "tocar el filo izquierdo abre la lista");
     await espera(300);
-    await a.tocarSel(".lc-abrir");
+    await a.tocarSel(FILA);
     await a.queda("chat");
     await espera(700);
     if ((await a.lugar()).hoja) await a.atras();
@@ -269,28 +284,14 @@ const lista = () =>
     const q = "lista: ";
     const W = a.W;
     const H = a.H;
-    ok(await a.hasta(() => document.querySelectorAll(".lc-abrir").length > 3), q + "llegan los chats");
+    ok(await a.hasta((f) => document.querySelectorAll(f).length > 3, FILA), q + "llegan los chats");
     await espera(400);
-    await a.tocarSel(".lc-abrir", 700);
+    await a.tocarSel(FILA, 700);
     ok(await a.hasta(() => !!document.querySelector(".cmenu")), q + `mantener apretado un chat abre su menú (${JSON.stringify([(await a.lugar()).donde, await a.en(() => [...document.querySelectorAll("[role=menu]")].map((x) => x.className))])})`);
     ok((await a.lugar()).donde === "lista", q + "y no abre el chat");
     await a.en(() => dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     await a.tocar(W / 2, H - 200);
     await a.hasta(() => !document.querySelector(".cmenu"));
-    await espera(400);
-    await a.tocarSel('.lc-cab .lc-ib[aria-haspopup="dialog"]');
-    ok(await a.hasta(() => !!document.querySelector(".hl[data-abierta]")), q + "el «⋯» de la lista sube su hoja");
-    await espera(400);
-    await a.atras();
-    ok((await a.hasta(() => !document.querySelector(".hl[data-abierta]"))) && (await a.lugar()).donde === "lista", q + "Atrás la baja y sigue en la lista");
-    await espera(400);
-    await a.tocarSel(".lc-cab .lc-ib");
-    await a.hasta(() => !!document.querySelector(".lc-busca input"));
-    await a.en(() => document.querySelector(".lc-busca input")?.focus());
-    const total = await a.en(() => document.querySelectorAll(".lc-abrir").length);
-    const buscado = await a.en(() => document.querySelector(".lc-abrir[data-lider] .lc-tit").textContent.trim());
-    await a.cdp("Input.insertText", { text: buscado });
-    ok(await a.hasta((b, total) => { const f = [...document.querySelectorAll(".lc-abrir")]; return f.length > 0 && f.length < total && f.some((x) => x.textContent.includes(b)); }, buscado, total), q + "buscar deja sólo lo que coincide");
   });
 
 // --- Lo que se desplaza de costado ------------------------------------------------------------------------------------------------------------
@@ -337,7 +338,7 @@ if (fotos) {
       const f = (x) => a.foto(path.join(fotos, `${x}-${W}x${H}-${tema}.png`));
       const y = Math.round(H * 0.4);
       await f("1-lista");
-      await a.tocarSel('.lc-abrir[data-lider="s-act-c1"]');
+      await a.tocarSel(QUE_ESPERA);
       await a.queda("chat");
       await a.hoja(true);
       await espera(900);

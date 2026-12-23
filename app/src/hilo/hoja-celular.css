@@ -493,22 +493,30 @@
   /* ---- La cabecera: la de hilo/celular-chat.css, con el número de los otros que esperan sobre la flecha y la letra más grande ---- */
   .migas > .lado {
     position: relative;
-    width: 2.75rem;
-    height: 2.75rem;
+    width: var(--blanco-dedo);
+    height: var(--blanco-dedo);
+  }
+  /* Los botones de la cabecera no pasan de un octavo de pantalla: con la letra agrandada, a 2,75rem se comían el nombre. */
+  .app .hilo > .migas,
+  .app .hilo ~ .ctx-boton {
+    --blanco-dedo: min(2.75rem, 12.5vw);
+  }
+  .app:not([data-panel], [data-consumo="solo"]) .hilo:has(> .migas .cab-mas) ~ .ctx-boton {
+    right: calc(var(--esp-1) + var(--blanco-dedo));
   }
   .lado-n {
     position: absolute;
     top: 0;
     right: 0;
-    min-width: 1.25rem;
-    height: 1.25rem;
+    min-width: 1.125rem;
+    height: 1.125rem;
     padding-inline: var(--esp-1);
-    border-radius: 0.625rem;
+    border-radius: 0.5625rem;
     background: var(--decision-relleno);
     color: var(--decision-sobre);
     font-size: var(--letra-4);
     font-weight: 700;
-    line-height: 1.25rem;
+    line-height: 1.125rem;
     text-align: center;
   }
   .app .hilo > .migas:has(.cab-lider) .ruta b {
@@ -517,35 +525,45 @@
   .app .hilo > .migas:has(.cab-lider) .ruta-sub {
     font-size: var(--letra-6);
   }
-  /* Con más de una máquina la cabecera lleva dos renglones fijos: arriba estado, proyecto y máquina; abajo el modelo y el esfuerzo. En uno solo
-     se perdían el proyecto y el esfuerzo. */
-  .app .hilo > .migas:has(.cab-lider > .maq-m) {
+  /* La cabecera lleva dos renglones fijos: arriba estado, proyecto y máquina; abajo el modelo y el esfuerzo. En uno solo se cortaban el
+     nombre del modelo, el proyecto y el esfuerzo. */
+  .app .hilo > .migas:has(.cab-lider) {
     height: auto;
     padding-block: var(--esp-1);
   }
-  .app .hilo > .migas .cab-lider:has(> .maq-m) {
+  .app .hilo > .migas .cab-lider {
     flex-wrap: wrap;
     row-gap: 0;
+    padding-bottom: 0.15em; /* la cola de la «g» de «high» */
     font-size: var(--letra-5);
   }
-  .app .hilo > .migas .cab-lider:has(> .maq-m)::after {
+  .app .hilo > .migas .cab-lider::after {
     order: 1;
     flex: 0 0 100%;
     height: 0;
     content: "";
   }
-  .app .hilo > .migas .cab-lider:has(> .maq-m) > .maq-m ~ * {
+  .app .hilo > .migas .cab-lider > .cab-modelo {
     order: 2;
   }
-  .app .hilo > .migas .cab-lider:has(> .maq-m) .mm-esfuerzo {
+  .app .hilo > .migas .cab-lider .mm-esfuerzo {
     display: inline-flex;
   }
   .app .hilo > .migas .cab-lider .mm-nombre {
     margin-block: -0.2em;
     padding-block: 0.2em;
   }
-  .app .hilo > .migas .cab-lider:has(> .maq-m) > .cab-proy {
+  .app .hilo > .migas .cab-lider > .cab-proy {
+    flex: 1 1 0;
+    min-width: 0;
     max-width: 8rem;
+  }
+  .app .hilo > .migas .cab-lider > .estado {
+    max-width: none;
+  }
+  /* El estado no se achica: si falta lugar cede el proyecto. */
+  .app .hilo > .migas .cab-lider > :not(.cab-proy, .cab-modelo) {
+    flex: none;
   }
 }
 @media (max-width: 35rem) and (max-height: 40rem) {
