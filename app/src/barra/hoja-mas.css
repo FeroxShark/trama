@@ -119,14 +119,11 @@
   margin-top: var(--esp-2);
   font-size: var(--lc-tit);
 }
-/* El interruptor se toca en todo el renglón. */
-.hm-int .ui-sw::after {
+/* El interruptor se toca en todo el renglón (la perilla es su `::after`). */
+.hm-int .ui-sw::before {
   position: absolute;
-  inset: 0;
+  inset: -0.75rem 0 -0.75rem -18rem;
   content: "";
-}
-.hm-int .ui-sw {
-  flex: none;
 }
 :is(.hm-r, .hm-chip):focus-visible {
   outline: 2px solid var(--acento);
@@ -203,8 +200,14 @@
   justify-content: flex-start;
   gap: var(--esp-1) var(--esp-4);
   padding: 0 var(--esp-2);
+  border: 0;
   border-radius: var(--r-md);
+  background: none;
+  color: var(--texto);
   font-size: var(--lc-dato);
+  opacity: 1;
+  /* La de la hoja: con «visible» se veía aunque la hoja estuviera cerrada. */
+  visibility: inherit;
 }
 .hm-cupo :is(.uso-fila, .uso-peor, .uso-esta) {
   position: static;

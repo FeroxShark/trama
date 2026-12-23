@@ -13,7 +13,7 @@ import { HojaLista } from "./HojaLista";
 import { pildoraDe, textoPedido, textoPildora, type ChatCelular, type GruposCelular } from "./pildora-celular-logica";
 import "./pildora-celular.css";
 
-const hora = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" });
+const hora = (ms: number) => new Date(ms).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 /** Cuánto se ve «Probando…» si no volvió. */
 const PROBANDO_MS = 4000;
 
