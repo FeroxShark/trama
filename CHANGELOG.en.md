@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.90
 
 - **Long replies show in full,** without "Show all". If you prefer them shortened, turn it on in Settings > General.
 - **Updating on Linux takes much less time:** if the new version doesn't change any package, it doesn't reinstall them or touch Electron. When Electron does change, it's ready before the restart, and the window opens on the first try.
