@@ -121,8 +121,9 @@ export function conRemitente<M extends { rol?: string; texto: string; ts?: strin
   const s = abrirSobre(m.texto);
   // Un sobre que no está anotado (registro perdido o recortado): se sabe que no es la persona, no quién.
   if (s) return { ...m, texto: s.cuerpo, remitente: buscar(s.id) ?? {} };
-  const v = m.ts && Date.parse(m.ts) < desde ? viejo(m.texto) : null;
-  return v ? { ...m, texto: v.cuerpo, remitente: v.remitente } : m;
+  const v = viejo(m.texto);
+  if (!v) return m;
+  return m.ts && Date.parse(m.ts) < desde ? { ...m, texto: v.cuerpo, remitente: v.remitente } : { ...m, propio: true };
 }
 
 export function crearRegistroRemitentes(d: { guardar: (json: string) => unknown; ahora?: () => number }) {

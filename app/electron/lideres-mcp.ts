@@ -42,7 +42,7 @@ export const TOPE_LISTA = 60;
 export const TOPE_TEXTO = 2000;
 
 /** Los marcadores con que empieza lo que Trama u otro agente meten como si fuera un mensaje del usuario. */
-const DE_AVISO = /^\s*(?:\[Aviso automático de Trama\]|\[\[[a-z-]+[ \]])/;
+const DE_AVISO = /^\s*(?:\[Aviso automático de Trama\]|\[\[[a-z-]+[ \]]|Mensaje de [^\n]* \(por el MCP de Trama\))/;
 
 export function autorDe(m: MensajeCrudo): Autor {
   if (m.rol === "assistant") return m.error != null ? "aviso" : "lider";
