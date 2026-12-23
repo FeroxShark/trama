@@ -377,7 +377,7 @@ function VisorImagen({ fotos, i, paso, alCerrar, devolver }: { fotos: readonly F
         else if (k === "ArrowUp") mov.mover(0, PASO_TECLA_PAN);
         else if (k === "ArrowDown") mov.mover(0, -PASO_TECLA_PAN);
         else if (k === "PageUp") mov.mover(0, pagina, true);
-        else if (k === "PageDown" || (k === " " && !enBoton)) mov.mover(0, pagina, true);
+        else if (k === "PageDown" || (k === " " && !enBoton)) mov.mover(0, -pagina, true);
         else if (k === "Home") mov.mover(1e7, 1e7, true);
         else if (k === "End") mov.mover(-1e7, -1e7, true);
         else return;

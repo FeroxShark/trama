@@ -459,7 +459,9 @@ export function useMovimiento(refs: Refs, imagenes: RefObject<Map<string, HTMLIm
       const max = v ? limites(medidaDe(o.current.actual, v), v.s, area) : { x: 0, y: 0 };
       const hayVarias = !!(o.current.anterior || o.current.siguiente);
       if (modo === null) {
-        if (Math.hypot(dx, dy) < (tipo === "mouse" ? 4 : 8)) return;
+        const umbral = tipo === "mouse" ? 4 : 8;
+        const lejos = Math.hypot(dx, dy);
+        if (lejos < umbral) return;
         clearTimeout(espera);
         const horizontal = Math.abs(dx) > Math.abs(dy);
         eje = horizontal ? "x" : "y";
@@ -471,11 +473,13 @@ export function useMovimiento(refs: Refs, imagenes: RefObject<Map<string, HTMLIm
         else if (horizontal && max.x <= 0.5) modo = hayVarias ? "tira" : "nada";
         else if (!horizontal && max.x <= 0.5 && max.y <= 0.5) modo = dy > 0 ? "cerrar" : "nada";
         else modo = v ? "mover" : "nada";
+        // Se descuenta sólo lo que hizo falta para decidir: desde acá la foto va pegada al dedo, sin salto.
+        desde({ x: ini.x + (dx * umbral) / lejos, y: ini.y + (dy * umbral) / lejos }, ev.timeStamp);
+        muestras = [{ t: ev.timeStamp, x: d.x, y: d.y }];
         conBorde = { izq: ini.vx >= max.x - 1, der: ini.vx <= -max.x + 1 };
-        // Desde acá, para que no salte lo que se movió hasta decidir.
-        desde({ x: d.x, y: d.y }, ev.timeStamp);
         if (modo === "mover") e.toggleAttribute("data-agarrada", true);
-        return;
+        // Sigue de largo: este mismo movimiento ya se ve.
+        return mueve(ev);
       }
       recorrido = dx;
       /* La tira no se va más de un lugar (salvo que se la haya agarrado más lejos), y sin foto de ese lado apenas cede. */

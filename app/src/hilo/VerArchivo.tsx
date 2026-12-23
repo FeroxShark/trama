@@ -36,7 +36,8 @@ export function useVisible(el: React.RefObject<HTMLElement | null>): boolean {
 /* Captura `herramientas-resultados` con `HILOS_VARIANTE=archivo-<tipo>` (imagen, texto, md, pdf): el primer archivo de ese tipo sale abierto en el visor. */
 const ABRIR_EN_CAPTURA = MODO.captura === "herramientas-resultados" ? (MODO.variante ?? "").replace(/^archivo-(md)$/, "markdown").replace(/^archivo-/, "") : "";
 let abiertoEnCaptura = false;
-const abrirEnCaptura = (tipo: string) => (ABRIR_EN_CAPTURA === tipo && !abiertoEnCaptura ? (abiertoEnCaptura = true) : false);
+// `archivo-video` no tiene archivo propio en las muestras: toma el primer texto y lo abre como video (la prueba le pone los bytes).
+const abrirEnCaptura = (tipo: string) => (ABRIR_EN_CAPTURA.replace("video", "texto") === tipo && !abiertoEnCaptura ? (abiertoEnCaptura = true) : false);
 
 /** Fotos de las que ya se tienen los bytes (las que manda la persona, las de una herramienta): el mismo visor, con su galería. */
 export function VerFotos({ src, lista, indice = 0, desde, alCerrar }: { src?: string; lista?: readonly string[]; indice?: number; desde?: HTMLElement | null; alCerrar: () => void }) {
@@ -121,7 +122,7 @@ export const EnlaceArchivo = memo(function EnlaceArchivo({ a, miniatura = true, 
         {miniatura && a.tipo === "imagen" ? <Miniatura ruta={a.ruta} lado="chica" /> : <Ico size={12} strokeWidth={2} aria-hidden="true" />}
         {etiqueta ? <span className="arch-et">{nombre}</span> : null}
       </button>
-      {abierto ? <VerArchivo a={a} desde={abierto === true ? null : abierto} alCerrar={() => setAbierto(false)} /> : null}
+      {abierto ? <VerArchivo a={abierto === true && ABRIR_EN_CAPTURA === "video" ? { ...a, tipo: "video", ruta: "/home/ana/videos/recorrido.webm" } : a} desde={abierto === true ? null : abierto} alCerrar={() => setAbierto(false)} /> : null}
     </>
   );
 });
