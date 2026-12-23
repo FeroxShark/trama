@@ -1,4 +1,4 @@
-// Lógica pura del visor de imágenes (src/hilo/VerArchivo.tsx): ajuste al área disponible,
+// Lógica pura del visor de imágenes (src/hilo/VisorImagen.tsx y visor-gestos.ts): ajuste al área disponible,
 // zoom hacia un punto, límites de arrastre y cursor. Sin DOM ni React: la prueba tests/visor-zoom.test.ts.
 
 export type Tamano = { ancho: number; alto: number };
@@ -101,12 +101,6 @@ export function esMismaEscala(a: number, b: number): boolean {
   return Math.abs(a - b) <= EPSILON_ESCALA;
 }
 
-/** Escala destino al hacer clic / doble clic izquierdo: alterna entre «Ajustar» y 100 %. */
-export function siguienteEscalaAlClic(escala: number, ajuste: number): number {
-  if (!esMismaEscala(escala, ajuste)) return ajuste;
-  return ajuste < 1 - EPSILON_ESCALA ? 1 : ajuste;
-}
-
 export type CursorVisor = "grabbing" | "grab" | "zoom-in" | "zoom-out" | "default";
 
 /** Cursor según si está arrastrando, se puede arrastrar o el clic hace zoom. */
@@ -177,42 +171,72 @@ export function vecino(indice: number, total: number, sentido: 1 | -1): number |
   return j >= 0 && j < total ? j : null;
 }
 
-// --- Pasar de una foto a otra -----------------------------------------------------------------------------------
+// --- Pasar de una foto a otra, y los gestos ------------------------------------------------------------------------------
 
-/** Dos eventos de rueda con menos que esto entre ellos son el mismo gesto (un trackpad manda uno por cuadro, inercia incluida). */
-export const PAUSA_GESTO = 180;
-/** Cuánto hay que juntar para que un gesto pase de foto: un diente de rueda lo supera de una; un roce del trackpad, no. */
-const UMBRAL_RUEDA = 24;
-
-export type GestoRueda = { ultimo: number; modo: "pasar" | "zoom"; junto: number; hecho: boolean };
+/** Con esta velocidad (px/ms) un tirón corto alcanza. */
+const TIRON = 0.35;
 
 /**
- * Qué hace un evento de rueda. `pasa`: hay más de una foto y la que se mira está entera. El modo se decide al empezar el gesto (quien
- * achica hasta que entra no salta de foto con el mismo impulso) y cada gesto pasa a lo sumo una. Devuelve `"zoom"`, `1`/`-1` o `null`.
+ * Al soltar la tira corrida `tx` px con el dedo yendo a `vx` px/ms: `1` pasa a la siguiente (hacia la izquierda), `-1` a la anterior,
+ * `null` vuelve. Un tirón en sentido contrario al corrido la devuelve aunque haya pasado la mitad.
  */
-export function ruedaDeVisor(
-  antes: GestoRueda | null,
-  { delta, ahora, pasa, ctrl }: { delta: number; ahora: number; pasa: boolean; ctrl: boolean },
-): { gesto: GestoRueda | null; accion: "zoom" | 1 | -1 | null } {
-  // Ctrl + rueda (y el pellizco de un trackpad, que llega así) siempre agranda.
-  if (ctrl) return { gesto: null, accion: "zoom" };
-  const sigue = antes && ahora - antes.ultimo < PAUSA_GESTO;
-  const g: GestoRueda = sigue ? { ...antes, ultimo: ahora } : { ultimo: ahora, modo: pasa ? "pasar" : "zoom", junto: 0, hecho: false };
-  if (g.modo === "zoom") return { gesto: g, accion: "zoom" };
-  if (g.hecho) return { gesto: g, accion: null };
-  g.junto += delta;
-  if (Math.abs(g.junto) < UMBRAL_RUEDA) return { gesto: g, accion: null };
-  g.hecho = true;
-  return { gesto: g, accion: g.junto > 0 ? 1 : -1 };
+export function pasoDeDedo(tx: number, vx: number, ancho: number): 1 | -1 | null {
+  if (Math.abs(tx) < 12) return null;
+  const sentido = tx < 0 ? 1 : -1;
+  if (Math.abs(vx) >= TIRON) return Math.sign(vx) === Math.sign(tx) ? sentido : null;
+  return Math.abs(tx) >= Math.min(160, ancho * 0.3) ? sentido : null;
 }
 
-/** Un dedo que se corrió `dx`,`dy` en `ms`: `1` pasa a la siguiente (hacia la izquierda), `-1` a la anterior, `null` se queda. */
-export function pasoDeDedo(dx: number, dy: number, ms: number, ancho: number): 1 | -1 | null {
-  const x = Math.abs(dx);
-  if (x < Math.abs(dy) * 1.3) return null;
-  const lejos = x >= Math.min(96, ancho * 0.22);
-  const tiron = x >= 32 && ms > 0 && x / ms > 0.45;
-  return lejos || tiron ? (dx < 0 ? 1 : -1) : null;
+/** Resistencia de goma: lo que se ve de un corrimiento `d` más allá de un tope, con `dim` como lo máximo que puede llegar a ceder. */
+export function banda(d: number, dim: number): number {
+  if (dim <= 0) return 0;
+  return Math.sign(d) * dim * (1 - 1 / ((Math.abs(d) * 0.55) / dim + 1));
+}
+
+/** La escala de un pellizco, con rebote blando pasados los topes (al soltar vuelve a `acotar`). */
+export function escalaConGoma(s: number, min: number, max: number): number {
+  if (s < min) return min * (s / min) ** 0.4;
+  if (s > max) return max * (s / max) ** 0.3;
+  return s;
+}
+
+/** Lo más que puede correrse el centro de la imagen en cada eje, a esa escala. */
+export function limites(img: Tamano, escala: number, area: Tamano): Punto {
+  return { x: Math.max(0, (img.ancho * escala - area.ancho) / 2), y: Math.max(0, (img.alto * escala - area.alto) / 2) };
+}
+
+// --- Cómo abre una imagen ----------------------------------------------------------------------------------------------------
+
+/** Más alta que esto (alto / ancho) es una tira: una captura de página. Una captura de celular entera (hasta 20:9) queda por debajo. */
+export const LARGA_ALTA = 2.5;
+/** Más ancha que esto (ancho / alto) es una panorámica. */
+export const LARGA_ANCHA = 3;
+/** Sólo se abre llenando un eje si entera quedaría bastante más chica que así. */
+const PERDIDA = 0.8;
+
+export type Encuadre = { modo: "entera" | "alta" | "ancha"; escala: number; pan: Punto };
+
+/**
+ * Cómo abre una imagen: entera (ajustada, sin agrandar las chicas) salvo las muy largas, que abren llenando el ancho (las altas, desde
+ * arriba) o el alto (las panorámicas, desde la izquierda) y se recorren como una página.
+ */
+export function encuadre(img: Tamano, area: Tamano): Encuadre {
+  const ajuste = escalaAjuste(img.ancho, img.alto, area.ancho, area.alto);
+  const entera: Encuadre = { modo: "entera", escala: ajuste, pan: { x: 0, y: 0 } };
+  if (img.ancho <= 0 || img.alto <= 0 || area.ancho <= 0 || area.alto <= 0) return entera;
+  const alta = img.alto / img.ancho > LARGA_ALTA;
+  if (!alta && img.ancho / img.alto <= LARGA_ANCHA) return entera;
+  const escala = Math.min(1, alta ? area.ancho / img.ancho : area.alto / img.alto);
+  if (ajuste >= escala * PERDIDA) return entera;
+  const m = limites(img, escala, area);
+  return { modo: alta ? "alta" : "ancha", escala, pan: alta ? { x: 0, y: m.y } : { x: m.x, y: 0 } };
+}
+
+/** A dónde agranda el doble toque (o doble clic): lo que llene la pantalla y bastante más que entera; con mouse, el tamaño real. */
+export function escalaGrande(img: Tamano, area: Tamano, casa: number, dedo: boolean): number {
+  const llena = Math.max(area.ancho / img.ancho, area.alto / img.alto);
+  const real = !dedo && casa < 0.95 ? 1 : 0;
+  return Math.min(ZOOM_MAX, real || Math.max(casa * 2.5, llena));
 }
 
 /** Una foto de la galería: un archivo por su ruta, o los bytes que ya se tienen (`src`: data: o blob:). */
