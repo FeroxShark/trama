@@ -209,7 +209,7 @@ test("punto 7: el texto va primero y la miniatura, chica, después; un clic la a
   const cuerpo = v.indexOf('className="band-cuerpo"');
   const minis = v.indexOf("<Minis ");
   assert.ok(cuerpo > 0 && minis > cuerpo, "texto antes que imagen");
-  assert.match(v, /<Visor img=\{abierta\}/);
+  assert.match(v, /<VerFotos src=\{abierta\.src\}/);
   assert.match(leer("hilo/solapa-cola.css"), /\.band-mini \{[^}]*width: 2\.25rem/);
 });
 
