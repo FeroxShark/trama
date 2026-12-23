@@ -312,24 +312,24 @@ export class AlmacenMemoria {
     const q = codificarVector(vector, this.dims);
     const qv = decodificarVector(q);
     const { sql, valores } = filtrosSql(filtros);
+    // Primero sólo id y vector, de a una fila: traer los textos de todo el índice eran cientos de MB en cada búsqueda.
     const filas = this.db
-      .prepare(
-        `SELECT f.id AS fragmento_id, d.clave, d.fuente, d.titulo, d.ruta, d.proyecto, d.mtime_ms,
-                f.encabezado, f.linea_inicio, f.linea_fin, f.texto, f.embedding
-         FROM fragmentos f
-         JOIN documentos d ON d.clave = f.doc_clave
-         WHERE f.embedding IS NOT NULL ${sql}`,
-      )
-      .all(...valores) as (Omit<AciertoFragmento, "puntaje"> & { embedding: Uint8Array })[];
-    const hits: AciertoFragmento[] = [];
-    for (const { embedding, ...resto } of filas) {
+      .prepare(`SELECT f.id AS id, f.embedding AS embedding FROM fragmentos f JOIN documentos d ON d.clave = f.doc_clave WHERE f.embedding IS NOT NULL ${sql}`)
+      .iterate(...valores) as Iterable<{ id: number; embedding: Uint8Array }>;
+    const mejores: { id: number; puntaje: number }[] = [];
+    for (const { id, embedding } of filas) {
       const v = decodificarVector(embedding);
       let dot = 0;
       for (let i = 0; i < this.dims; i++) dot += qv[i] * v[i];
-      if (dot >= piso) hits.push({ ...resto, puntaje: dot });
+      if (dot >= piso) mejores.push({ id, puntaje: dot });
     }
-    hits.sort((a, b) => b.puntaje - a.puntaje);
-    return hits.slice(0, filtros.limite ?? LIMITE_DEFECTO);
+    mejores.sort((a, b) => b.puntaje - a.puntaje);
+    const una = this.db.prepare(
+      `SELECT f.id AS fragmento_id, d.clave, d.fuente, d.titulo, d.ruta, d.proyecto, d.mtime_ms,
+              f.encabezado, f.linea_inicio, f.linea_fin, f.texto
+       FROM fragmentos f JOIN documentos d ON d.clave = f.doc_clave WHERE f.id = ?`,
+    );
+    return mejores.slice(0, filtros.limite ?? LIMITE_DEFECTO).map(({ id, puntaje }) => ({ ...(una.get(id) as Omit<AciertoFragmento, "puntaje">), puntaje }));
   }
 
   cerrar(): void {

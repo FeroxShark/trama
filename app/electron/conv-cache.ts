@@ -11,8 +11,12 @@ const PEDAZO = 1 << 22;
 const HUELLA = 64;
 /** Sesiones con su estado en memoria (las más usadas): lo demás se arma de nuevo al abrirlo. */
 export const MAX_SESIONES = 8;
+/** Y cuánto transcript suman: con chats grandes, ocho eran cientos de MB. Las dos últimas quedan siempre (ir y volver no relee). */
+export const MAX_BYTES = 64 * 1024 * 1024;
+/** Una conversación que nadie pidió en este rato se suelta (un chat cerrado, o uno que se miró de pasada). */
+export const QUIETA_MS = 10 * 60_000;
 
-type Entrada = { archivo: string; ino: number; bytes: number; huella: Buffer; est: EstadoConv };
+type Entrada = { archivo: string; ino: number; bytes: number; huella: Buffer; est: EstadoConv; reloj?: NodeJS.Timeout };
 
 const entradas = new Map<string, Entrada>();
 /** Una lectura por sesión a la vez: dos juntas avanzarían el mismo estado dos veces. */
@@ -35,8 +39,31 @@ export function convDe(sid: string, archivo: string | null): Promise<EstadoConv>
 
 /** Suelta lo recordado (de una sesión, o de todas). */
 export function olvidarConv(sid?: string) {
-  if (sid === undefined) entradas.clear();
-  else entradas.delete(sid);
+  for (const k of sid === undefined ? [...entradas.keys()] : [sid]) soltar(k);
+}
+
+/** Cuánto hay retenido: sesiones y bytes de transcript (para los tests). */
+export const retenidas = () => ({ sesiones: entradas.size, bytes: [...entradas.values()].reduce((n, e) => n + e.bytes, 0) });
+
+function soltar(sid: string) {
+  const e = entradas.get(sid);
+  if (e?.reloj) clearTimeout(e.reloj);
+  entradas.delete(sid);
+}
+
+/** La deja como la más usada, rearma su reloj y suelta las que sobran (por cantidad o por peso). */
+function guardar(sid: string, e: Entrada) {
+  if (e.reloj) clearTimeout(e.reloj);
+  e.reloj = setTimeout(() => entradas.delete(sid), QUIETA_MS);
+  e.reloj.unref();
+  entradas.delete(sid);
+  entradas.set(sid, e);
+  let bytes = retenidas().bytes;
+  for (const [k, v] of entradas) {
+    if (entradas.size <= 2 || (entradas.size <= MAX_SESIONES && bytes <= MAX_BYTES)) break;
+    soltar(k);
+    bytes -= v.bytes;
+  }
 }
 
 async function avanzar(sid: string, archivo: string): Promise<EstadoConv> {
@@ -44,7 +71,7 @@ async function avanzar(sid: string, archivo: string): Promise<EstadoConv> {
   try {
     f = await abrirTranscript(archivo);
   } catch {
-    entradas.delete(sid);
+    soltar(sid);
     return convNueva();
   }
   try {
@@ -55,18 +82,18 @@ async function avanzar(sid: string, archivo: string): Promise<EstadoConv> {
       e = { archivo, ino, bytes: 0, huella: Buffer.alloc(0), est: convNueva() };
       lecturas.completas++;
     } else lecturas.incrementales++;
-    entradas.delete(sid);
-    entradas.set(sid, e);
-    while (entradas.size > MAX_SESIONES) entradas.delete(entradas.keys().next().value!);
+    if (entradas.get(sid) !== e) soltar(sid);
     if (size > e.bytes) {
       try {
         await leerCola(f, e, size);
       } catch (err) {
         // A medias: el estado puede tener una mitad sumada. Se descarta y se arma de nuevo la próxima.
-        entradas.delete(sid);
+        soltar(sid);
         throw err;
       }
     }
+    // Recién ahora se sabe cuánto pesa.
+    guardar(sid, e);
     return e.est;
   } catch {
     return convNueva();

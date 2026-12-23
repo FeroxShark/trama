@@ -140,6 +140,7 @@ process.on("exit", () => { if (process.argv.includes("--hilos")) writeFileSync(d
 `,
 );
 if (FOTO) writeFileSync(path.join(tmp, "foto"), "");
+writeFileSync(path.join(tmp, "sin-juego"), `#!/bin/sh\necho '{"estado":"no"}'\n`, { mode: 0o755 });
 const env = {
   PATH: process.env.PATH,
   HOME: home,
@@ -153,6 +154,9 @@ const env = {
   HILOS_CLAUDE: path.join(APP, "scripts", "claude-falso.mjs"),
   HILOS_TABLERO: "/bin/false",
   HILOS_TAILSCALE: "/bin/false",
+  // Sin juego abierto y sin GPU: si no, la memoria buscable queda en pausa y no se indexa.
+  TRAMA_TOPE_JUEGO: path.join(tmp, "sin-juego"),
+  HILOS_VRAM: "/bin/false",
   HILOS_BUILD: path.join(tmp, "build"),
   TABLERO_DIR: path.join(tmp, "tablero"),
   ELECTRON_RUN_AS_NODE: "1",
@@ -197,8 +201,18 @@ async function medir(momento) {
   motor.kill("SIGUSR2");
   await hasta(() => existsSync(path.join(tmp, "uso.json")), 300_000);
   const m = JSON.parse(readFileSync(path.join(tmp, "uso.json"), "utf8"));
-  filas.push({ momento, "RSS MB": Math.round(kb(motor.pid, "VmRSS") / 1024), "pico MB": Math.round(kb(motor.pid, "VmHWM") / 1024), "heap MB": MB(m.heapUsed), "buffers MB": MB(m.arrayBuffers) });
+  filas.push({ momento, "RSS MB": Math.round(kb(motor.pid, "VmRSS") / 1024), "pico MB": Math.round(kb(motor.pid, "VmHWM") / 1024), "heap MB": MB(m.heapUsed), "total del heap MB": MB(m.heapTotal), "externa MB": MB(m.external) });
   console.log(filas.at(-1));
+}
+
+/** Un paso de la carga, con su pico propio (`clear_refs` 5 reinicia VmHWM) y lo que queda después. */
+const picos = [];
+async function paso(nombre, fn) {
+  writeFileSync(`/proc/${motor.pid}/clear_refs`, "5");
+  const t = Date.now();
+  await fn();
+  picos.push({ paso: nombre, "pico MB": Math.round(kb(motor.pid, "VmHWM") / 1024), "queda MB": Math.round(kb(motor.pid, "VmRSS") / 1024), s: (Date.now() - t) / 1000 });
+  console.log(JSON.stringify(picos.at(-1)));
 }
 
 const indexado = async () => {
@@ -215,17 +229,25 @@ try {
   await dormir(8000);
   await medir("arranque");
 
-  await llamar("hilos:leer");
-  await llamar("hilos:completa");
-  const idx = await indexado();
-  console.log("memoria buscable:", JSON.stringify(idx?.indice));
-  for (const c of chats) await llamar("lider:conversacion", { sid: c.sid });
-  await llamar("consumo:mirar", { lideres: chats.slice(0, 12).map((c) => c.sid), workers: corridas.slice(0, 20).map((c) => c.id) });
-  await llamar("historial:consultar", 30);
-  for (const c of chats.slice(0, 8)) await llamar("contexto:desglose", { lider: c.sid });
-  for (let i = 0; i < 5; i++) await llamar("memoria:buscar", { consulta: "motor transcript memoria" });
+  await paso("lista de hilos", async () => {
+    await llamar("hilos:leer");
+    await llamar("hilos:completa");
+  });
+  await paso("indexar la memoria", async () => console.log("memoria buscable:", JSON.stringify(await indexado())));
+  await paso("abrir los 90 chats", async () => {
+    for (const c of chats) await llamar("lider:conversacion", { sid: c.sid });
+  });
+  await paso("consumo de hoy", () => llamar("consumo:mirar", { lideres: chats.slice(0, 12).map((c) => c.sid), workers: corridas.slice(0, 20).map((c) => c.id) }));
+  await paso("historial de consumo", () => llamar("historial:consultar", 30));
+  await paso("panel de contexto", async () => {
+    for (const c of chats.slice(0, 8)) await llamar("contexto:desglose", { lider: c.sid });
+  });
+  await paso("buscar en la memoria", async () => {
+    for (let i = 0; i < 5; i++) await llamar("memoria:buscar", { consulta: "motor transcript memoria" });
+  });
   await medir("todo cargado");
 
+  const tVueltas = Date.now();
   for (let v = 0; v < VUELTAS; v++) {
     // Un rato de uso: crecen unos transcripts, se abren y cierran chats, pa avisa y el líder busca en la memoria.
     for (const c of [chats[v % 90], chats[v % 10]]) {
@@ -244,6 +266,7 @@ try {
     await llamar("hilos:completa");
     await dormir(300);
   }
+  console.log(`las ${VUELTAS} vueltas: ${((Date.now() - tVueltas) / 1000).toFixed(1)} s`);
   await medir(`tras ${VUELTAS} vueltas de uso`);
   await dormir(Number(arg("--reposo", 30)) * 1000);
   await medir("en reposo después");

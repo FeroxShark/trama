@@ -8,9 +8,20 @@ type Lectura = { pos: number; ino: number; completas: string[]; resto: Buffer; t
 
 /** Cuántos transcripts quedan leídos en memoria (el panel mira un líder y unos pocos workers). Se saca el más viejo. */
 const TOPE = 6;
+/**
+ * Y cuánto pesan juntos: lo leído se retiene entero (las líneas apuntan al texto del archivo), así que seis transcripts grandes eran
+ * cientos de MB. El último pedido queda siempre, pese lo que pese: releerlo en cada cambio sería más lento.
+ */
+export const TOPE_BYTES = 32 * 1024 * 1024;
+/** Sin pedirlo en este rato (nadie mira el panel), se suelta todo. */
+export const QUIETO_MS = 3 * 60_000;
 const NL = 0x0a;
 const leidos = new Map<string, Lectura>();
 const enFila = new Map<string, Promise<unknown>>();
+let reloj: NodeJS.Timeout | null = null;
+
+/** Cuánto hay retenido: archivos y bytes (para los tests). */
+export const retenido = () => ({ archivos: leidos.size, bytes: [...leidos.values()].reduce((n, l) => n + l.pos, 0) });
 
 export type Transcript = {
   /** Las líneas no vacías: las completas y, si el archivo no termina en salto de línea, la última a medias (como antes). */
@@ -43,7 +54,15 @@ async function leerNuevo(ruta: string, st: { size: number; ino: number; mtimeMs:
   l.mtime = st.mtimeMs;
   leidos.delete(ruta);
   leidos.set(ruta, l);
-  if (leidos.size > TOPE) leidos.delete(leidos.keys().next().value as string);
+  let bytes = retenido().bytes;
+  for (const [r, v] of leidos) {
+    if (leidos.size <= 1 || (leidos.size <= TOPE && bytes <= TOPE_BYTES)) break;
+    leidos.delete(r);
+    bytes -= v.pos;
+  }
+  if (reloj) clearTimeout(reloj);
+  reloj = setTimeout(() => leidos.clear(), QUIETO_MS);
+  reloj.unref();
   return l;
 }
 

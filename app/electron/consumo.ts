@@ -262,7 +262,9 @@ export function crearConsumo(o: { proyectos: string; paState: string; alCambiar:
     await leerSids(pedido?.workers ?? []);
     for (const ruta of await transcriptsDesde(o.proyectos, desde)) agregar(ruta);
     for (const sid of sidsPedidos()) await buscar(sid);
-    await Promise.all([...sesiones.values()].map((s) => s.leer()));
+    // De a unos pocos: cada lectura reserva su trozo, y el primer repaso del día abre todos los transcripts de hoy.
+    const todas = [...sesiones.values()];
+    for (let i = 0; i < todas.length; i += 4) await Promise.all(todas.slice(i, i + 4).map((s) => s.leer()));
     if (pedido) mirarCarpetas();
     return armar();
   }

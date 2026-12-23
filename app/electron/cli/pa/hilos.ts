@@ -221,6 +221,29 @@ const parse = (l: string): unknown => {
 };
 const esObj = (v: unknown): v is J => v !== null && typeof v === "object" && !Array.isArray(v);
 
+/**
+ * De un mensaje, sólo lo que mira `armar`: con cientos de corridas, guardar las líneas enteras (y con ellas los trozos de transcript
+ * que leyó) eran cientos de MB en cada lista.
+ */
+export function delgado(m: J): J {
+  const msg = esObj(m.message) ? m.message : {};
+  // Del usuario, el principio de su texto (la tarea, si `pa` no la anotó); del asistente, modelo y consumo.
+  let content: unknown;
+  if (m.type === "user") {
+    const corto = (t: unknown) => String(t ?? "").slice(0, 4000);
+    content = typeof msg.content === "string" ? corto(msg.content) : Array.isArray(msg.content) ? msg.content.filter((e) => esObj(e) && e.type === "text").map((e) => ({ type: "text", text: corto((e as J).text) })) : undefined;
+  }
+  return {
+    type: m.type,
+    isSidechain: m.isSidechain,
+    parent_tool_use_id: m.parent_tool_use_id,
+    isApiErrorMessage: m.isApiErrorMessage,
+    timestamp: m.timestamp,
+    cwd: m.cwd,
+    message: { model: msg.model, usage: msg.usage, content },
+  };
+}
+
 // ---------------------------------------------------------------- tiempo
 
 const dos = (n: number) => String(n).padStart(2, "0");
@@ -290,8 +313,8 @@ interface Hecho {
   ppal: string;
   trans: string;
   sid: string;
-  /** El primer mensaje del usuario y el final del transcript (200 líneas), como las deja el bash en su caché. */
-  cache: string[];
+  /** El primer mensaje del usuario y los del asistente del final del transcript (200 líneas), sólo con lo que `armar` mira. */
+  cache: J[];
 }
 
 class Hilos {
@@ -394,13 +417,15 @@ class Hilos {
       if (m) sid = m[1]!;
     }
     let trans = "";
-    const cache: string[] = [];
+    const cache: J[] = [];
     if (/^[A-Za-z0-9._-]+$/.test(sid)) {
       trans = transcriptDe(this.pa, sid);
       if (trans) {
         const u = primerasLineas(trans, 30).find((l) => l.includes('"type":"user"'));
-        if (u !== undefined) cache.push(u);
-        cache.push(...ultimasLineasAsistente(trans));
+        for (const l of u === undefined ? ultimasLineasAsistente(trans) : [u, ...ultimasLineasAsistente(trans)]) {
+          const m = parse(l);
+          if (esObj(m)) cache.push(delgado(m));
+        }
       }
     }
     if (!vivo && !this.accDe.get(id)) {
@@ -498,7 +523,7 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
     modelo = mejor;
   }
   // La lectura también renueva el caché con el TTL conocido.
-  const msgs = h.cache.map(parse).filter(esObj);
+  const msgs = h.cache;
   const as = msgs.filter(esAsistente);
   const cache = cacheCreada(as);
   const ttl = cache?.ttl ?? null;

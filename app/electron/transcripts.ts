@@ -69,8 +69,10 @@ function anotar(en: Record<string, Suma>, modelo: string, u: Uso, signo: 1 | -1)
 
 /** Cuántos ids de mensaje se recuerdan para no contar dos veces el mismo (vienen seguidos). */
 const IDS = 64;
-/** Lo más que se lee de una vez: un transcript de 12 MB entra en un par de vueltas. */
-const TROZO = 8 * 1024 * 1024;
+/** Lo que se lee de una vez. Se leen muchos a la vez: con 8 MB por cada uno el motor subía cientos de MB en cada repaso. */
+const TROZO = 1024 * 1024;
+/** Hasta dónde crece el trozo cuando una línea no entra. */
+const LINEA_MAX = 8 * 1024 * 1024;
 
 type Visto = { modelo: string; uso: Uso; reciente: boolean };
 
@@ -120,20 +122,26 @@ export class Lector {
       return false;
     }
     try {
+      let trozo = TROZO;
       while (this.leido < tam) {
-        const buf = Buffer.allocUnsafe(Math.min(TROZO, tam - this.leido));
+        const buf = Buffer.allocUnsafe(Math.min(trozo, tam - this.leido));
         const { bytesRead } = await fd.read(buf, 0, buf.length, this.leido);
         if (bytesRead <= 0) break;
         // Sólo líneas enteras: la última puede estar a medio escribir.
         const fin = buf.lastIndexOf(10, bytesRead - 1);
         if (fin < 0) {
-          // Una línea más larga que el trozo: se saltea sin leerla (no hay `usage` que valga tanto).
           if (bytesRead < buf.length || this.leido + bytesRead >= tam) break;
+          if (trozo < LINEA_MAX) {
+            trozo = LINEA_MAX;
+            continue;
+          }
+          // Una línea más larga que el máximo: se saltea sin leerla (no hay `usage` que valga tanto).
           this.leido += bytesRead;
           continue;
         }
         for (const linea of buf.toString("utf8", 0, fin).split("\n")) if (this.linea(linea)) cambio = true;
         this.leido += fin + 1;
+        trozo = TROZO;
       }
     } catch {
       // Se sigue desde donde quedó en la próxima vuelta.
