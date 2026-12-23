@@ -390,7 +390,6 @@ try {
   ok(opsReg.at(-1) === "borrarProyecto", `una carpeta del registry ofrece Borrar proyecto al final: ${opsReg.join(" ")}`);
   await tecla("Escape");
   ok(await hasta(() => !document.querySelector('[role="menu"]'), "cerrado"), "Esc cierra el menú");
-  ok(await hasta(() => document.activeElement?.matches(".cm-boton"), "foco"), "y el foco vuelve al botón del modelo");
   // --- Claude Code nuevo: el falso dice 2.1.287, el npm falso 2.1.300 -------------------
   ok(await hasta(() => document.querySelector(".avc-b")?.textContent === "Claude Code 2.1.300 available", "aviso"), "el pie avisa Claude Code 2.1.300");
   await en(() => document.querySelector(".avc-b").click());
@@ -629,6 +628,7 @@ try {
   ok(await hasta((z) => !!document.querySelector(`${z} .cm-boton .cm-n`) && !!document.querySelector(`${z} .cm-boton .cm-e`), "selectores", zonaLider), "la caja del líder dice modelo y esfuerzo");
   /** Un modelo del catálogo: el botón de la caja, «Todos los modelos» y la opción. */
   const elegirModelo = async (nombre) => {
+    await espera(250); // el botón ignora el rebote de los 200 ms siguientes a cerrarse
     if (!(await clic(`${zonaLider} .cm-boton`)) || !(await hasta(() => !!document.querySelector(".cm-pop .cm-todos"), "menú"))) return false;
     await clic(".cm-pop .cm-todos");
     await hasta(() => !!document.querySelector('.cm-pop .cm-lista [role="option"]'), "catálogo");
@@ -639,6 +639,7 @@ try {
   ok((await en(effortBtn, zonaLider)) === "high", "Opus arranca en high (default de la tabla)");
   ok(await elegirModelo("Sonnet"), "se elige Sonnet");
   // El menú abre con el foco en la perilla del esfuerzo, en el nivel puesto.
+  await espera(250);
   await clic(`${zonaLider} .cm-boton`);
   ok(await hasta(() => document.activeElement?.matches('.cm-pop [role="slider"][aria-valuetext="high"]'), "menú con foco"), "el menú abre con el foco en la perilla, en high (el puesto)");
   ok(await en(() => [...document.querySelectorAll('.cm-pop [role="radio"][data-permiso]')].map((x) => x.dataset.permiso).sort().join() === "acceptEdits,bypassPermissions,default,plan"), "los cuatro permisos están a la vista en el primer nivel");
@@ -652,13 +653,14 @@ try {
   ok(await hasta(() => document.querySelector('.caja-zona [data-aviso="permiso"] b')?.textContent === "Modo plan", "plan"), "elegir Modo plan en el menú lo deja escrito arriba de la caja");
   await tecla("Escape");
   ok(await hasta(() => !document.querySelector(".cm-pop"), "menú cerrado"), "Esc cierra el menú");
+  ok(await hasta(() => document.activeElement?.matches(".cm-boton"), "foco"), "y el foco vuelve al botón del modelo");
   await clic('.caja-zona [data-aviso="permiso"] .cm-vinc');
   ok(await hasta(() => !document.querySelector('.caja-zona [data-aviso="permiso"]'), "volver"), "«Volver a Sin preguntar» lo saca");
   ok(await elegirModelo("Opus"), "se vuelve a Opus");
   ok((await en(effortBtn, zonaLider)) === "high", "Opus vuelve con high");
   ok(await elegirModelo("Sonnet"), "otra vez Sonnet");
   ok((await en(effortBtn, zonaLider)) === "medium", "Sonnet recuerda medium");
-  ok(await elegir(zonaLider, 0, "Haiku"), "el selector ofrece Haiku (la app no prohíbe)");
+  ok(await elegirModelo("Haiku"), "el selector ofrece Haiku (la app no prohíbe)");
   ok(await elegirModelo("Opus"), "Opus para lanzar");
   let prefs = null;
   for (let i = 0; i < 30 && prefs?.effort?.["claude-sonnet-5-6"] !== "medium"; i++) {

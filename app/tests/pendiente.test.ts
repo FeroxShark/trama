@@ -89,8 +89,8 @@ test("sin turno en curso las opciones quedan como están (cambiar de motor sigue
 test("la caja no bloquea los selectores por un turno en curso", () => {
   const lider = readFileSync(path.join(import.meta.dirname, "..", "src", "hilo", "Lider.tsx"), "utf8");
   assert.doesNotMatch(lider, /disabled=\{app && ocupado\}/, "ni el de modelo ni el de esfuerzo llevan disabled por el turno");
-  assert.match(lider, /pendiente=\{pend\.effort/);
-  assert.match(lider, /pendiente=\{pend\.modelo/);
+  assert.match(lider, /<MenuModelo\b[\s\S]*?pend\.effort/, "el menú recibe el esfuerzo que espera al próximo turno");
+  assert.match(lider, /<MenuModelo\b[\s\S]*?pend\.modelo/, "y el modelo");
 });
 
 // El bug del selector que iba y volvía sin parar (Compactar con Haiku y seguir con Fable, 2026-11-24: 241 `set_model` en 9 s):
