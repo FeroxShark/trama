@@ -510,7 +510,8 @@ try {
     ),
     "los chats quietos arrancan en «Anteriores» (con «Calientes» arriba)",
   );
-  // `zMin`: 2 si cambia de parte de la lista; 1 si sube adentro de su propio proyecto (el segundo: atlas ya es caliente por el primero).
+  // `zMin`: 2 si cambia de parte de la lista; 1 si sube adentro de su propio proyecto (el segundo: atlas ya es caliente por el primero): ahí tiene
+  // que quedar por encima de todos. En el primer caso el proyecto entero cruza con sus chats y van todos en 2.
   const probarViaje = async (sid, etiqueta, zMin) => {
     ok(await a.en((s) => {
       const b = document.querySelector(`.gl .lp-abrir[data-lider="${s}"]`);
@@ -568,7 +569,7 @@ try {
     const r = await a.hasta(() => (window.__viaje?.listo ? window.__viaje : null), `fin de animación (${etiqueta})`);
     ok(!!r?.vioEnCalientes, `${etiqueta}: el chat pasó a «Calientes»`);
     ok(!!r && r.dyMax > 10 && r.cuadros >= 1, `${etiqueta}: a mitad de la animación tiene transform distinto de cero (${JSON.stringify(r)})`);
-    ok(!!r?.vecinoMovio && r.zMax >= zMin && r.zMax > r.zVecinos, `${etiqueta}: viaja por encima (z=${r?.zMax}, los vecinos ${r?.zVecinos}) y los vecinos se corren`);
+    ok(!!r?.vecinoMovio && r.zMax >= zMin && (zMin === 2 || r.zMax > r.zVecinos), `${etiqueta}: viaja por encima (z=${r?.zMax}, los vecinos ${r?.zVecinos}) y los vecinos se corren`);
     ok(r?.finalTransform === "none" && r?.finalZ === "", `${etiqueta}: al terminar queda en transform none y sin z-index (${JSON.stringify(r)})`);
   };
   await probarViaje(VIAJE_ESC, "escritorio", 2);

@@ -421,7 +421,7 @@ try {
   // --- Idioma: arranca en inglés (no hay nada guardado); Ajustes lo pasa a español al toque ---
   // Ese chat suelto espera una decisión: vive en «Calientes» y su estado dice «Needs you» / «Te necesita».
   const fila55 = () => document.querySelector('[data-fila="20261003-100400-55555"] .cal-est')?.textContent ?? "";
-  const relojes = () => [...document.querySelectorAll("[data-fila] .cuando, .lp-cuando")].map((f) => f.textContent).join("|");
+  const relojes = () => [...document.querySelectorAll("[data-fila] .cuando, .lp-cuando, .gl-quietos .gl-mas, .lista [data-fila] .dw-tiempo")].map((f) => f.textContent).join("|");
   ok((await en(fila55)) === "Needs you", "sin idioma guardado arranca en inglés (estado «Needs you»)");
   // El reloj de la fila dice «N m» / «yesterday» / «running N m», sin «hace» ni «ago».
   const relojesEn = await en(relojes);
@@ -457,7 +457,7 @@ try {
   ok((await en(fila55)) === "Te necesita", "la barra cambia al toque (estado «Te necesita»)");
   // Repinta en español: «N m» / «ayer» / «corre N m», sin el «ago» ni el «running» del inglés.
   const relojesEs = await hasta(() => {
-    const r = [...document.querySelectorAll("[data-fila] .cuando, .lp-cuando")].map((f) => f.textContent).join("|");
+    const r = [...document.querySelectorAll("[data-fila] .cuando, .lp-cuando, .gl-quietos .gl-mas, .lista [data-fila] .dw-tiempo")].map((f) => f.textContent).join("|");
     return /\d [mhd]\b|\bayer\b/.test(r) && !/\bago\b|\byesterday\b|\brunning\b/.test(r) ? r : null;
   }, "el reloj repinta en español");
   ok(!!relojesEs, `el reloj repinta en español: ${relojesEs}`);
