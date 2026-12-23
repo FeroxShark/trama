@@ -3,6 +3,7 @@
 // rótulos, en curva-geometria.ts. SVG a mano. Se repinta con `reparto:tablaNueva` y con el plan elegido. Cada empresa lleva forma y color.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { fuentePaneles } from "../datos/paneles";
+import { useSabido } from "../datos/sabido";
 import { idioma, t } from "../i18n";
 import { MODO } from "../modo";
 import { contextoPlanes } from "../../electron/costo-planes-texto";
@@ -111,10 +112,10 @@ function Segmentos<T extends string>({ etiqueta, valor, opciones, alElegir }: { 
 }
 
 export function CurvaModelos({ b }: { b: Borrador }) {
-  const [vista, setVista] = useState<VistaCurva | null | "cargando">("cargando");
+  const [vista, setVista] = useSabido<VistaCurva | null | "cargando">("curva", "cargando");
   const [cuales, setCuales] = useState<"todas" | "mios">("todas");
   const [forma, setForma] = useState<"grafico" | "tabla">(MODO.variante === "mdl-curva-tabla" ? "tabla" : "grafico");
-  const [tabla, setTabla] = useState<TablaReparto | null | "cargando">("cargando");
+  const [tabla, setTabla] = useSabido<TablaReparto | null | "cargando">("reparto-tabla", "cargando");
   useEffect(() => seguirCurva(fuentePaneles, setVista), []);
   // La lista de modelos permitidos sólo hace falta para «Mis modelos».
   useEffect(() => {

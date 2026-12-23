@@ -8,12 +8,21 @@ import { Boton, Chip, Interruptor } from "../ui/componentes";
 import { ICONO, IcEditar, IcMas } from "../ui/iconos";
 import { fuente } from "../datos/fuente";
 import { deProveedor, type ListaCuentas, type PerfilCuenta, type ProveedorCuenta, type ResultadoCuenta } from "../datos/cuentas";
+import { useSabido } from "../datos/sabido";
 import { t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
 
+/** Las mismas cuentas con los mismos nombres y planes, sin mirar lo que sólo dice la verificada. */
+export function mismasCuentas(a: ListaCuentas | null, b: ListaCuentas): boolean {
+  const firma = (l: ListaCuentas) => JSON.stringify(l.cuentas.map((c) => [c.id, c.nombre, c.defecto, c.preferida, c.plan, c.planClaude]));
+  return a !== null && firma(a) === firma(b);
+}
+
 /** La lista de cuentas: primero la rápida y enseguida la verificada (pregunta el login a cada CLI, tarda). Al volver a la ventana se vuelve a verificar. */
-export function useCuentas(): { lista: ListaCuentas | null; mirar: () => void } {
-  const [lista, setLista] = useState<ListaCuentas | null>(null);
+export function useCuentas(): { lista: ListaCuentas | null; mirar: () => void; /** `lista` se leyó desde que se abrió (no es la de la vez anterior). */ fresca: boolean } {
+  const [lista, setLista] = useSabido<ListaCuentas | null>("cuentas-varias", null);
+  const [fresca, setFresca] = useState(false);
+  const ultima = useRef(lista);
   const vivo = useRef(true);
   const vuelta = useRef(0);
   useEffect(() => {
@@ -22,9 +31,15 @@ export function useCuentas(): { lista: ListaCuentas | null; mirar: () => void } 
   }, []);
   const mirar = useCallback(() => {
     const mia = ++vuelta.current;
-    const poner = (l: ListaCuentas | null) => vivo.current && mia === vuelta.current && setLista(l);
+    const poner = (l: ListaCuentas | null) => {
+      if (!vivo.current || mia !== vuelta.current) return;
+      ultima.current = l;
+      setLista(l);
+      setFresca(true);
+    };
     void fuente.listaCuentas(false).then((l) => {
-      poner(l);
+      // La rápida no sabe quién está conectado: con las mismas cuentas ya a la vista se espera la verificada, sin mostrar «sin dato» en el medio.
+      if (!l || !mismasCuentas(ultima.current, l)) poner(l);
       if (l) void fuente.listaCuentas(true).then(poner, () => undefined);
     }, () => undefined);
   }, []);
@@ -33,7 +48,7 @@ export function useCuentas(): { lista: ListaCuentas | null; mirar: () => void } 
     window.addEventListener("focus", mirar);
     return () => window.removeEventListener("focus", mirar);
   }, [mirar]);
-  return { lista, mirar };
+  return { lista, mirar, fresca };
 }
 
 export const cuentasDe = deProveedor;

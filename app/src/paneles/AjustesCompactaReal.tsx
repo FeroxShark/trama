@@ -1,10 +1,11 @@
 // Ajustes > Modelos > «Contexto antes de compactar», en los líderes: con cuántos tokens compacta de verdad un chat con el tope elegido, medido
 // con Claude Code (electron/compacta-real.ts), y un aviso si algo de afuera lo pisa o lo apaga. Un tope que todavía no se guardó también se mide.
 // Sin medición no se dice ningún número: queda sólo el tope elegido.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { TriangleAlert } from "lucide-react";
 import type { Compacta } from "../../electron/compacta-real";
 import { fuentePaneles } from "../datos/paneles";
+import { useSabido } from "../datos/sabido";
 import { modeloVigente } from "../hilo/opciones";
 import { locale, t } from "../i18n";
 import { kDeTope, topeEfectivo, type Familia } from "./ajustes-autocompact";
@@ -24,7 +25,7 @@ export type Medidas = { fam: FamiliaMedida; r: Compacta | undefined }[];
 
 /** Lo medido para cada familia con los topes del borrador; `r` sin definir: todavía no contestó. Al volver a la ventana se pregunta de nuevo. */
 export function useCompacta(b: Borrador): Medidas {
-  const [hay, setHay] = useState<Record<string, Compacta>>({});
+  const [hay, setHay] = useSabido<Record<string, Compacta>>("compacta", {});
   const lista = pedidosDe(b, modeloDe(b));
   const clave = lista.map((x) => claveDe(x.pedido)).join(" ");
   const primera = useRef(true);

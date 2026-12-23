@@ -12,6 +12,7 @@ import { fuente } from "../datos/fuente";
 import { refrescarModelos } from "../datos/modelos-vivos";
 import { avisarPerfil, EVENTO_PERFIL, perfilDe, type Perfil } from "../datos/perfil-reparto";
 import { fuentePaneles, type Bajada, type EntornoOllama, type EstadoModelos, type Sondeo } from "../datos/paneles";
+import { anotarSabido, sabido, useSabido } from "../datos/sabido";
 import { defDe, EMPRESAS, type Empresa } from "../hilo/modelos";
 import { Logo } from "../hilo/Logos";
 import { effortsDeMenu } from "../hilo/opciones";
@@ -184,25 +185,25 @@ export function EleccionSel({
 }
 
 export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: string | null }) {
-  const [e, setE] = useState<EstadoModelos | null>(null);
+  const [e, setE] = useSabido<EstadoModelos | null>("modelos", null);
   const [falla, setFalla] = useState<string | null>(null);
-  const [b, setB] = useState<Borrador | null>(null);
+  const [b, setB] = useState<Borrador | null>(() => (e ? borradorDe(e) : null));
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
-  const [estados, setEstados] = useState<Record<string, Estado>>({});
+  const [estados, setEstados] = useState<Record<string, Estado>>(() => Object.fromEntries((b?.locales ?? []).flatMap((l) => { const s = sabido<Sondeo>(`ollama:${l.url}`); return s ? [[l.url, s]] : []; })));
   const [ag, setAg] = useState<{ url: string; sondeo: Estado | null } | null>(null);
-  const [ollama, setOllama] = useState<Estado>("comprobando");
+  const [ollama, setOllama] = useState<Estado>(() => sabido<Sondeo>(`ollama:${URL_OLLAMA}`) ?? "comprobando");
   const [bajando, setBajando] = useState<Record<string, Bajada>>({});
   const [bajar, setBajar] = useState("");
   const [errBajar, setErrBajar] = useState<string | null>(null);
   const [listo, setListo] = useState<string | null>(null);
-  const [uso, setUso] = useState<Uso | null>(null);
+  const [uso, setUso] = useSabido<Uso | null>("uso", null);
   // Costo por suscripción: datos de planes (Priors) y el plan detectado; llegan aparte y nunca frenan el panel.
-  const [planes, setPlanes] = useState<VistaPlanes | null>(null);
-  const [entorno, setEntorno] = useState<EntornoOllama | null>(null);
+  const [planes, setPlanes] = useSabido<VistaPlanes | null>("planes", null);
+  const [entorno, setEntorno] = useSabido<EntornoOllama | null>("ollama-entorno", null);
   // Lo que `pa --modelos` dice que corre hoy tarda (corre `reparto` por tipo): la config se muestra sin esperarlo y esto llega después.
-  const [efectivo, setEfectivo] = useState<EfectivoPa | null | "pendiente">("pendiente");
+  const [efectivo, setEfectivo] = useState<EfectivoPa | null | "pendiente">(() => sabido<EfectivoPa>("modelos-efectivo") ?? "pendiente");
   const vivo = useRef(true);
   const pedidoEfectivo = useRef(0);
   const sondeados = useRef(new Set<string>());
@@ -212,12 +213,12 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
     return () => void (vivo.current = false);
   }, []);
 
-  /** Pide lo que corre hoy; un fallo (o un `pa` viejo) deja `null` y el panel lo arma del borrador. */
-  const pedirEfectivo = () => {
+  /** Pide lo que corre hoy; un fallo (o un `pa` viejo) deja `null` y el panel lo arma del borrador. `callado`: lo de antes sigue valiendo hasta que llegue. */
+  const pedirEfectivo = (callado = false) => {
     const mio = ++pedidoEfectivo.current;   // si hay otro pedido en el aire (se guardó mientras tanto), contesta el último
-    setEfectivo("pendiente");
+    if (!callado) setEfectivo("pendiente");
     void fuentePaneles.efectivoModelos().then(
-      (x) => vivo.current && mio === pedidoEfectivo.current && setEfectivo(x),
+      (x) => vivo.current && mio === pedidoEfectivo.current && setEfectivo(x && anotarSabido("modelos-efectivo", x)),
       () => vivo.current && mio === pedidoEfectivo.current && setEfectivo(null),
     );
   };
@@ -232,13 +233,18 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
     return fuentePaneles.alTablaNueva(leer);
   }, []);
   useEffect(() => {
+    const deEntrada = sabido<EstadoModelos>("modelos");
     fuentePaneles.modelos().then(
       (r) => {
         if (!vivo.current) return;
         if (r.version !== VERSION) return setFalla(t("error.version", { que: t("ajustes.mdlTitulo"), v: r.version, conozco: VERSION }));
-        setE(r);
-        setB(borradorDe(r));
-        pedirEfectivo();
+        // Si dice lo mismo que lo que ya se veía, no se toca nada (ni lo que se haya empezado a cambiar); si no, manda lo recién leído.
+        const igual = deEntrada !== undefined && anotarSabido("modelos", r) === deEntrada;
+        if (!igual) {
+          setE(r);
+          setB(borradorDe(r));
+        }
+        pedirEfectivo(igual && sabido("modelos-efectivo") !== undefined);
         if (VARIANTE === "mdl-agregar") void detectar(URL_OLLAMA);
       },
       (x) => vivo.current && setFalla(mensaje(x)),
@@ -247,14 +253,14 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
   }, []);
 
   /** Mira si el Ollama de esta computadora contesta y qué modelos tiene: no carga nada. */
-  async function mirarOllama() {
-    setOllama("comprobando");
+  async function mirarOllama(callado = false) {
+    if (!callado) setOllama("comprobando");
     const s = await fuentePaneles.sondearOllama(URL_OLLAMA).catch((x): Sondeo => ({ ok: false, motivo: mensaje(x) }));
-    if (vivo.current) setOllama(s);
+    if (vivo.current) setOllama(anotarSabido(`ollama:${URL_OLLAMA}`, s));
   }
   useEffect(() => {
-    void mirarOllama();
-    void fuentePaneles.bajadas().then((l) => vivo.current && setBajando(Object.fromEntries(l.filter((x) => x.estado === "bajando").map((x) => [x.modelo, x]))));
+    void mirarOllama(true);
+    void fuentePaneles.bajadas().then((l) => vivo.current && l.some((x) => x.estado === "bajando") && setBajando(Object.fromEntries(l.filter((x) => x.estado === "bajando").map((x) => [x.modelo, x]))));
     const off = fuentePaneles.alBajar((x) => {
       if (!vivo.current) return;
       setBajando((a) => {
@@ -306,11 +312,14 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
     for (const url of urls) {
       if (sondeados.current.has(url)) continue;
       sondeados.current.add(url);
-      setEstados((x) => ({ ...x, [url]: "comprobando" }));
+      setEstados((x) => (x[url] === undefined ? { ...x, [url]: "comprobando" } : x));
       void fuentePaneles
         .sondearOllama(url)
         .catch((x): Sondeo => ({ ok: false, motivo: mensaje(x) }))
-        .then((s) => vivo.current && setEstados((x) => ({ ...x, [url]: s })));
+        .then((s) => {
+          const v = anotarSabido(`ollama:${url}`, s);
+          if (vivo.current) setEstados((x) => (x[url] === v ? x : { ...x, [url]: v }));
+        });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clave]);

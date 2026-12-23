@@ -4,13 +4,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { claveSkill as claveDe, usosDeHistorial, DIAS_USOS } from "../../electron/usos-historial";
 import { fuentePaneles, type CatalogoDescubrir, type EstadoCatalogos, type Historial, type Inventario, type VistaServidorMcp } from "../datos/paneles";
+import { useSabido } from "../datos/sabido";
 import { mensaje } from "../puente";
 import { usosPorConector } from "./conectores-vista";
 import type { Pestana, Vista } from "./tienda-logica";
 
 /** Una fuente que se pide la primera vez que está `activa` y se puede volver a leer. `poner` guarda lo que devolvió una acción (instalar, prender…). */
-function useFuente<T>(leer: () => Promise<T>, activa: boolean) {
-  const [datos, setDatos] = useState<T | null>(null);
+function useFuente<T>(clave: string, leer: () => Promise<T>, activa: boolean) {
+  const [datos, setDatos] = useSabido<T | null>(clave, null);
   const [falla, setFalla] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
   const vivo = useRef(true);
@@ -37,13 +38,13 @@ function useFuente<T>(leer: () => Promise<T>, activa: boolean) {
 }
 
 export function useTiendaDatos(pestana: Pestana, vista: Vista) {
-  const inv = useFuente<Inventario>(() => fuentePaneles.inventarioConectores(), true);
-  const propios = useFuente<VistaServidorMcp[]>(() => fuentePaneles.listaMcp(), true);
-  const catalogos = useFuente<EstadoCatalogos>(() => fuentePaneles.catalogosPlugins(), pestana === "plugins");
-  const descubrir = useFuente<CatalogoDescubrir>(() => fuentePaneles.catalogoDescubrir(false), vista === "descubrir" && (pestana === "skills" || pestana === "mcp"));
+  const inv = useFuente<Inventario>("conectores", () => fuentePaneles.inventarioConectores(), true);
+  const propios = useFuente<VistaServidorMcp[]>("mcp", () => fuentePaneles.listaMcp(), true);
+  const catalogos = useFuente<EstadoCatalogos>("catalogos-plugins", () => fuentePaneles.catalogosPlugins(), pestana === "plugins");
+  const descubrir = useFuente<CatalogoDescubrir>("descubrir", () => fuentePaneles.catalogoDescubrir(false), vista === "descubrir" && (pestana === "skills" || pestana === "mcp"));
 
   // El uso de los últimos 30 días llega aparte: la lista se ve de entrada y el uso se suma cuando el registro contesta.
-  const [historial, setHistorial] = useState<Historial | undefined>(undefined);
+  const [historial, setHistorial] = useSabido<Historial | undefined>("historial-usos", undefined);
   useEffect(() => {
     let vivo = true;
     void fuentePaneles.historial(DIAS_USOS).then(

@@ -3,13 +3,14 @@
 // La fila no existe donde la ventana no maneja versiones (el navegador, el celular): `versionAnterior()` contesta null.
 import { useEffect, useRef, useState } from "react";
 import { fuente } from "../datos/fuente";
+import { useSabido } from "../datos/sabido";
 import { t, textoMain } from "../i18n";
 import type { FilaDato } from "./AjustesEditar";
 
 type Paso = { paso: "quieta" } | { paso: "confirmar" } | { paso: "volviendo" } | { paso: "error"; texto: string };
 
 export function VolverVersion({ Dato }: { Dato: FilaDato }) {
-  const [info, setInfo] = useState<{ version: string | null } | null | undefined>(undefined);
+  const [info, setInfo] = useSabido<{ version: string | null } | null | undefined>("version-anterior", undefined);
   const [estado, setEstado] = useState<Paso>({ paso: "quieta" });
   const vivo = useRef(true);
   useEffect(() => {
@@ -17,8 +18,8 @@ export function VolverVersion({ Dato }: { Dato: FilaDato }) {
     void fuente.versionAnterior().then((x) => vivo.current && setInfo(x));
     return () => void (vivo.current = false);
   }, []);
-  if (!info) return null;
-  const v = info.version;
+  if (info === null) return null;
+  const v = info?.version ?? null;
 
   const volver = () => {
     setEstado({ paso: "volviendo" });
@@ -34,7 +35,7 @@ export function VolverVersion({ Dato }: { Dato: FilaDato }) {
     <Dato nombre="ajustes.volverVersion" que="ajustes.volverVersionQue">
       <div className="pn-car-col">
         <div className="pn-car-estado" role="status" aria-live="polite" aria-atomic="true">
-          {estado.paso === "volviendo" && v ? t("ajustes.volviendo", { v }) : v ? t("ajustes.volverGuardada", { v }) : t("ajustes.volverNinguna")}
+          {estado.paso === "volviendo" && v ? t("ajustes.volviendo", { v }) : v ? t("ajustes.volverGuardada", { v }) : info ? t("ajustes.volverNinguna") : t("ajustes.locMirando")}
         </div>
         {estado.paso === "confirmar" && v ? <div className="pn-nota">{t("ajustes.volverAviso")}</div> : null}
         {estado.paso === "error" ? (

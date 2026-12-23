@@ -11,6 +11,7 @@ import {
   reindexarMemoria,
   type Maquinas,
 } from "../datos/fuente";
+import { anotarSabido, sabido } from "../datos/sabido";
 import { idioma, t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import type { ConfigVistaMemoria, EstadoMemoria } from "../puente";
@@ -44,10 +45,13 @@ export type VistaDatos = {
 export type ControlMemoria = ReturnType<typeof crearControlMemoria>;
 
 export function crearControlMemoria() {
-  let v: VistaDatos = { config: null, estado: null, maquinas: null, error: null, errorEstado: null, nueva: "", guardando: false, reindexando: false };
+  let v: VistaDatos = { config: sabido("memoria-config") ?? null, estado: sabido("memoria-estado") ?? null, maquinas: sabido("memoria-maquinas") ?? null, error: null, errorEstado: null, nueva: "", guardando: false, reindexando: false };
   const oyentes = new Set<() => void>();
   const poner = (mas: Partial<VistaDatos>) => {
     v = { ...v, ...mas };
+    if (v.config && mas.config) v.config = anotarSabido("memoria-config", v.config);
+    if (v.estado && mas.estado) v.estado = anotarSabido("memoria-estado", v.estado);
+    if (v.maquinas && mas.maquinas) v.maquinas = anotarSabido("memoria-maquinas", v.maquinas);
     for (const f of oyentes) f();
   };
 

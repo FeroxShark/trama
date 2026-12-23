@@ -1,6 +1,6 @@
 // Los paneles del pie de la barra (Ajustes, Ramas, Estadísticas, Tablero): ocupan
 // el lado derecho, donde va la conversación. Esc o "Volver" los cierra.
-import { lazy, Suspense, useRef } from "react";
+import { lazy, Suspense, useRef, useState, type ComponentType } from "react";
 import { useFoco } from "../foco";
 import type { PropsRamas } from "./Ramas";
 import type { PropsTablero } from "./Tablero";
@@ -16,12 +16,30 @@ import "./ajustes-vidrio.css";
 import "./paneles-vidrio.css";
 
 // Ajustes, Ramas, Estadísticas, el Tablero y Privado se cargan al abrirse (chunk aparte): no pesan en el arranque.
-const Ajustes = lazy(() => import("./Ajustes").then((m) => ({ default: m.Ajustes })));
 const Ramas = lazy(() => import("./Ramas").then((m) => ({ default: m.Ramas })));
 const Tablero = lazy(() => import("./Tablero").then((m) => ({ default: m.Tablero })));
 const TableroNuevo = lazy(() => import("./TableroNuevo").then((m) => ({ default: m.TableroNuevo })));
 const Estadisticas = lazy(() => import("./Estadisticas").then((m) => ({ default: m.Estadisticas })));
 const Privado = lazy(() => import("../privado/Privado").then((m) => ({ default: m.Privado })));
+
+/** El módulo de Ajustes ya bajado: se dibuja en el mismo cuadro que el panel. Por `lazy` React muestra antes el hueco y lo deja 300 ms. */
+let ajustesListo: ComponentType | null = null;
+const traerAjustes = () => import("./Ajustes").then((m) => ({ default: (ajustesListo = m.Ajustes) }));
+const AjustesPerezoso = lazy(traerAjustes);
+/** Baja Ajustes sin mostrarlo (en un rato libre, o al ir hacia su botón). */
+export const precargarAjustes = () => void traerAjustes().catch(() => undefined);
+
+function Ajustes() {
+  // Se elige al montar: pasar del perezoso al directo a mitad de camino lo desmontaría.
+  const [Directo] = useState(() => ajustesListo);
+  return Directo ? (
+    <Directo />
+  ) : (
+    <Suspense fallback={null}>
+      <AjustesPerezoso />
+    </Suspense>
+  );
+}
 
 export type CualPanel = "ajustes" | "ramas" | "estadisticas" | "tablero" | "privado";
 
@@ -70,9 +88,7 @@ export function Panel({ cual, puentePrivado, barraAbierta, alAlternarBarra, alVo
               </Suspense>
             ) : null
           ) : cual === "ajustes" ? (
-            <Suspense fallback={null}>
-              <Ajustes />
-            </Suspense>
+            <Ajustes />
           ) : cual === "ramas" ? (
             <Suspense fallback={null}>
               <Ramas {...ramas} />

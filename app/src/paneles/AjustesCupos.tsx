@@ -28,6 +28,7 @@ import { textoEstado, textoSusc } from "../barra/cuposTextos";
 import { carcasa } from "../carcasa";
 import { cuentasDe, AgregarCuenta, useCuentas } from "./CuentasVarias";
 import { parteCuenta, suscripcionDe, type PerfilCuenta, type PlanCuentaClaude, type ProveedorCuenta } from "../datos/cuentas";
+import { anotarSabido, useSabido } from "../datos/sabido";
 import { EVENTO_PLAN_CLAUDE, esPlanClaude, planDeCuenta } from "./plan-claude";
 import type { FilaDato } from "./AjustesEditar";
 import { avisosTope } from "./cupos-aviso";
@@ -483,7 +484,7 @@ function PlanClaudeCuenta({ perfil, planDeSiempre, alCambiar }: { perfil: Perfil
     setError(null);
     try {
       if (perfil.defecto) {
-        const nuevo = await fuentePaneles.guardarAjustes({ plan: p });
+        const nuevo = anotarSabido("ajustes", await fuentePaneles.guardarAjustes({ plan: p }));
         if (!vivo.current) return;
         if (!esPlanClaude(nuevo.plan)) throw new Error(t("comun.sinDato"));
         window.dispatchEvent(new CustomEvent(EVENTO_PLAN_CLAUDE, { detail: nuevo.plan }));
@@ -558,7 +559,7 @@ const planClaude = (plan: string | null) => (plan === "max" ? t("cu.planMax") : 
 /** Arriba de la categoría: el aviso de tope cruzado y las tarjetas de suscripción. */
 export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; plan: string | null }) {
   useIdioma();
-  const [cuentas, setCuentas] = useState<EstadoCuentas | null>(null);
+  const [cuentas, setCuentas] = useSabido<EstadoCuentas | null>("cuentas", null);
   const vivo = useRef(true);
   useEffect(() => {
     vivo.current = true;
@@ -586,7 +587,7 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
     window.addEventListener(EVENTO_PLAN_CLAUDE, leer);
     return () => window.removeEventListener(EVENTO_PLAN_CLAUDE, leer);
   }, []);
-  const { lista, mirar: mirarCuentas } = useCuentas();
+  const { lista, mirar: mirarCuentas, fresca } = useCuentas();
   const alCambiarCuentas = useCallback(() => {
     mirarCuentas();
     mirar();
@@ -595,8 +596,8 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
   const pGoogle = cuentasDe(lista, "google");
   const pChatgpt = cuentasDe(lista, "chatgpt");
 
-  const [opencode, setOpencode] = useState<EstadoOpencodeUi | null>(null);
-  const [nim, setNim] = useState<EstadoNim | null>(null);
+  const [opencode, setOpencode] = useSabido<EstadoOpencodeUi | null>("opencode", null);
+  const [nim, setNim] = useSabido<EstadoNim | null>("nim", null);
   const mirarOpencode = useCallback(() => {
     void fuentePaneles.estadoOpencode().then((r) => vivo.current && setOpencode(r), () => undefined);
   }, []);
@@ -731,7 +732,7 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
           </Chica>
         )}
 
-        {fuera.opencode ? null : <TarjetaOpencode e={opencode} mirarEstado={mirarOpencode} uso={uso} perfiles={cuentasDe(lista, "opencode")} lista={!!lista} alCambiar={alCambiarCuentas} detalleDe={detalleDe} />}
+        {fuera.opencode ? null : <TarjetaOpencode e={opencode} mirarEstado={mirarOpencode} uso={uso} perfiles={cuentasDe(lista, "opencode")} lista={!!lista} fresca={fresca} alCambiar={alCambiarCuentas} detalleDe={detalleDe} />}
 
         {fuera.chatgpt ? null : pChatgpt.length > 1 ? (
           <div data-opc="cu.chatgpt" data-ancho="">
@@ -838,7 +839,7 @@ function UsoOpencode({ s, uso }: { s: SuscripcionCupo | undefined; uso: Uso | nu
 }
 
 /** El plan de una cuenta AGREGADA de OpenCode: se guarda con `cuentas plan` (el de la de siempre va en modelos.json). */
-function PlanCuentaOpencode({ perfil, alCambiar }: { perfil: PerfilCuenta; alCambiar: () => void }) {
+function PlanCuentaOpencode({ perfil, fresca, alCambiar }: { perfil: PerfilCuenta; fresca: boolean; alCambiar: () => void }) {
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const plan = perfil.plan ?? "gratis";
@@ -854,10 +855,10 @@ function PlanCuentaOpencode({ perfil, alCambiar }: { perfil: PerfilCuenta; alCam
   const intentado = useRef<string | null>(null);
   const det = perfil.planDetectado;
   useEffect(() => {
-    if (!det || det === plan || (det === "go" && plan === "go-plus") || intentado.current === `${det}>${plan}`) return;
+    if (!fresca || !det || det === plan || (det === "go" && plan === "go-plus") || intentado.current === `${det}>${plan}`) return;
     intentado.current = `${det}>${plan}`;
     void elegir(det);
-  }, [det, plan]);
+  }, [det, plan, fresca]);
   return <PlanOpencode plan={plan} detectado={det} guardando={guardando} error={error} nota={plan === "gratis" ? t("ajustes.ocPlanNotaGratis") : t("cu.opencode.planCuenta")} alElegir={(p) => void elegir(p)} />;
 }
 
@@ -868,15 +869,17 @@ function PlanCuentaOpencode({ perfil, alCambiar }: { perfil: PerfilCuenta; alCam
  * `cuentas`, proveedor opencode: cada una con su carpeta de login), una fila por cuenta con su plan y su uso, como Claude o Google. El programa y la
  * clave de API siguen en Ajustes > OpenCode.
  */
-function TarjetaOpencode({ e, mirarEstado, uso, perfiles, lista, alCambiar, detalleDe }: { e: EstadoOpencodeUi | null; mirarEstado: () => void; uso: Uso | null; perfiles: PerfilCuenta[]; lista: boolean; alCambiar: () => void; detalleDe: (proveedor: ProveedorCuenta, perfiles: PerfilCuenta[], deSiempre: ReactNode, extra?: (p: PerfilCuenta) => ReactNode) => ReactNode }) {
+function TarjetaOpencode({ e, mirarEstado, uso, perfiles, lista, fresca, alCambiar, detalleDe }: { e: EstadoOpencodeUi | null; mirarEstado: () => void; uso: Uso | null; perfiles: PerfilCuenta[]; lista: boolean; fresca: boolean; alCambiar: () => void; detalleDe: (proveedor: ProveedorCuenta, perfiles: PerfilCuenta[], deSiempre: ReactNode, extra?: (p: PerfilCuenta) => ReactNode) => ReactNode }) {
   useIdioma();
-  const [v, setV] = useState<VistaPlanGo | null>(null);
+  const [v, setV] = useSabido<VistaPlanGo | null>("plan-opencode", null);
+  /** `v` ya es la de esta vez: recién ahí el plan detectado puede guardarse solo. */
+  const [planLeido, setPlanLeido] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [errPlan, setErrPlan] = useState<string | null>(null);
   const vivo = useRef(true);
   const mirar = useCallback(() => {
     mirarEstado();
-    void fuentePaneles.planOpencode().then((r) => vivo.current && setV(r), () => undefined);
+    void fuentePaneles.planOpencode().then((r) => vivo.current && (setV(r), setPlanLeido(true)), () => undefined);
   }, [mirarEstado]);
   useEffect(() => {
     vivo.current = true;
@@ -908,10 +911,10 @@ function TarjetaOpencode({ e, mirarEstado, uso, perfiles, lista, alCambiar, deta
   const detSiempre = perfiles.find((p) => p.defecto)?.planDetectado ?? null;
   const intentado = useRef<string | null>(null);
   useEffect(() => {
-    if (!v || !detSiempre || detSiempre === v.plan || (detSiempre === "go" && v.plan === "go-plus") || intentado.current === `${detSiempre}>${v.plan}`) return;
+    if (!fresca || !planLeido || !v || !detSiempre || detSiempre === v.plan || (detSiempre === "go" && v.plan === "go-plus") || intentado.current === `${detSiempre}>${v.plan}`) return;
     intentado.current = `${detSiempre}>${v.plan}`;
     void elegirPlan(detSiempre);
-  }, [detSiempre, v?.plan]);
+  }, [detSiempre, v?.plan, fresca, planLeido]);
   const go = plan !== "gratis";
   const varias = perfiles.length > 1;
   const algunGo = go || perfiles.some((p) => !p.defecto && p.plan && p.plan !== "gratis");
@@ -991,7 +994,7 @@ function TarjetaOpencode({ e, mirarEstado, uso, perfiles, lista, alCambiar, deta
           detalle={
             <>
               {detalleDe("opencode", perfiles, deSiempre, (p) => (
-                <PlanCuentaOpencode perfil={p} alCambiar={alCambiar} />
+                <PlanCuentaOpencode perfil={p} fresca={fresca} alCambiar={alCambiar} />
               ))}
               {tablaGo}
             </>

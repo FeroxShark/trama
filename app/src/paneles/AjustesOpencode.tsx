@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { VERSION } from "../datos/contrato";
 import { fuentePaneles, type EstadoDsh, type EstadoOpencodeUi, type NombreClave, type Prueba } from "../datos/paneles";
+import { useSabido } from "../datos/sabido";
 import { t, textoMain } from "../i18n";
 import { Fijo } from "../i18n/Fijo";
 import { mensaje } from "../puente";
@@ -18,11 +19,11 @@ import { EVENTO_PLAN_OPENCODE } from "./AjustesCupos";
 import { AjustesNvidia } from "./AjustesNvidia";
 
 export function AjustesOpencode({ Dato }: { Dato: FilaDato }) {
-  const [e, setE] = useState<EstadoOpencodeUi | null>(null);
+  const [e, setE] = useSabido<EstadoOpencodeUi | null>("opencode", null);
   const [err, setErr] = useState<string | null>(null);
   const [actualizando, setActualizando] = useState(false);
   // La clave de OpenCode (la que usa dsh) vive en el estado de dsh: acá sólo se ve si hay una y se guarda / borra / prueba.
-  const [dsh, setDsh] = useState<EstadoDsh | null>(null);
+  const [dsh, setDsh] = useSabido<EstadoDsh | null>("dsh", null);
   const [ocupado, setOcupado] = useState(false);
   const [errClave, setErrClave] = useState<string | null>(null);
   const [prueba, setPrueba] = useState<Probando>(null);

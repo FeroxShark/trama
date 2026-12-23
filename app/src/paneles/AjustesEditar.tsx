@@ -13,6 +13,7 @@ import { type Aplicando, detalleAcceso, EstadoEscucha, GuiaCelular } from "./Cel
 import { PUERTO_MAX, PUERTO_MIN } from "../../electron/valida-ajustes";
 import { VERSION } from "../datos/contrato";
 import { fuentePaneles, type EstadoRemoto } from "../datos/paneles";
+import { anotarSabido, sabido, useSabido } from "../datos/sabido";
 import { Selector, type Opcion } from "../hilo/Selector";
 import { locale, t, textoMain, type Clave, type ClaveSola } from "../i18n";
 import { enOtros, Fijo } from "../i18n/Fijo";
@@ -120,9 +121,9 @@ const ESTADOS: Opcion[] = [
  * Mientras contesta, el estado dice lo que se hace; lo que devuelve (dónde escucha y quién entró) es lo que se muestra.
  */
 export function Celular({ Dato }: { Dato: FilaDato }) {
-  const [e, setE] = useState<EstadoRemoto | null>(null);
+  const [e, setE] = useSabido<EstadoRemoto | null>("remoto", null);
   const [falla, setFalla] = useState<string | null>(null);
-  const [b, setB] = useState<BorradorRemoto | null>(null);
+  const [b, setB] = useState<BorradorRemoto | null>(() => (e?.editable ? remotoDesde(e) : null));
   const [aplicando, setAplicando] = useState<Aplicando | null>(null);
   const [error, setError] = useState<string | null>(null);
   const vivo = useRef(true);
@@ -151,9 +152,12 @@ export function Celular({ Dato }: { Dato: FilaDato }) {
   }, []);
 
   useEffect(() => {
+    const deEntrada = sabido<EstadoRemoto>("remoto");
     fuentePaneles.remoto().then(
       (r) => {
         if (!vivo.current) return;
+        // Lo mismo que ya se veía: no se pisa un campo que se empezó a escribir. Un cambio ya mandado tampoco.
+        if (ultimo.current > 0 || (deEntrada !== undefined && anotarSabido("remoto", r) === deEntrada)) return;
         setE(r);
         if (r.editable) {
           const base = remotoDesde(r);
@@ -170,12 +174,15 @@ export function Celular({ Dato }: { Dato: FilaDato }) {
 
   // Las capturas del celular abren el panel mostrando esta sección.
   const sinTs = e?.editable === false ? e.sinTailscale : undefined;
+  // Mientras no se sabe, vale lo que había la última vez: la categoría no aparece de golpe en la lista.
   const visible = (e?.editable === true && b !== null) || sinTs !== undefined;
+  const hayCelular = e || falla !== null ? visible || falla !== null : sabido<boolean>("celular-hay") === true;
   // La categoría Celular existe sólo si esta sección se ve (o si falló y hay que decirlo).
   useEffect(() => {
-    declarar("celular", visible || falla !== null);
+    if (e) anotarSabido("celular-hay", visible);
+    declarar("celular", hayCelular);
     return () => declarar("celular", false);
-  }, [visible, falla]);
+  }, [visible, hayCelular]);
   useEffect(() => {
     if (visible && (MODO.variante === "celular" || EDITANDO || EDITANDO_MAL)) sec.current?.scrollIntoView({ block: "start" });
   }, [visible]);

@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { Check, Trash2, X } from "lucide-react";
 import { alCambiarLimpieza, CONFIG_LIMPIEZA_DEFAULT, configLimpieza, fuenteLimpieza, type ConfigLimpieza, type PlanLimpieza, type UltimaLimpieza } from "../datos/limpieza";
+import { useSabido } from "../datos/sabido";
 import { t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { mensaje } from "../puente";
@@ -14,8 +15,8 @@ import "./proyectos.css";
 export function LimpiezaPa() {
   const idioma = useIdioma();
   const coma = idioma === "en" ? "." : ",";
-  const [cfg, setCfg] = useState<ConfigLimpieza>(CONFIG_LIMPIEZA_DEFAULT);
-  const [ultima, setUltima] = useState<UltimaLimpieza | null>(null);
+  const [cfg, setCfg] = useSabido<ConfigLimpieza>("limpieza", CONFIG_LIMPIEZA_DEFAULT);
+  const [ultima, setUltima] = useSabido<UltimaLimpieza | null>("limpieza-ultima", null);
   const [plan, setPlan] = useState<PlanLimpieza | null>(null);
   const [fase, setFase] = useState<"quieto" | "viendo" | "borrando">("quieto");
   const [hecho, setHecho] = useState<PlanLimpieza | null>(null);

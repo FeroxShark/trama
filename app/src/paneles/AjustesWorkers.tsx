@@ -9,6 +9,7 @@ import { Interruptor } from "../ui/componentes";
 import { EFFORTS_CALIDAD } from "../../electron/efforts-calidad";
 import type { FilaTabla } from "../../electron/reparto-tabla";
 import { fuentePaneles, type TablaReparto } from "../datos/paneles";
+import { useSabido } from "../datos/sabido";
 import { EMPRESAS } from "../hilo/modelos";
 import { Logo } from "../hilo/Logos";
 import { Reloj } from "../barra/piezas";
@@ -296,7 +297,7 @@ function Fila({ f, b, cambiar, dom, ctx, comun, tope }: { f: FilaTabla; b: Borra
 }
 
 export function ModelosParaWorkers({ b, cambiar, planes = null }: { b: Borrador; cambiar: (n: Borrador) => void; planes?: VistaPlanes | null }) {
-  const [tabla, setTabla] = useState<TablaReparto | null | "cargando">("cargando");
+  const [tabla, setTabla] = useSabido<TablaReparto | null | "cargando">("reparto-tabla", "cargando");
   const [q, setQ] = useState("");
   const [abiertos, setAbiertos] = useState<Partial<Record<GrupoTabla, boolean>>>(MODO.variante === "mdl-wk-todo" || MODO.variante === "mdl-wk-aa-todo" ? { anthropic: true, google: true, openai: true, opencode: true, deepseek: true, ollama: true, local: true } : { anthropic: true });
   const [version, setVersion] = useState(0);

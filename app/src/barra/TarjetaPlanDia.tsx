@@ -2,6 +2,7 @@
 // Se guarda al tocar, sin barra de Guardar (`plan.json`, electron/plan-dia.ts), en la PC y en el celular. Al vencer vuelve solo a normal.
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { fuente, type EstadoPlanDia, type ModoPlanDia, type VencePlanDia } from "../datos/fuente";
+import { sabido, useSabido } from "../datos/sabido";
 import { t, type ClaveSola } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { mensaje } from "../puente";
@@ -52,8 +53,8 @@ function textoVence(p: EstadoPlanDia): string {
 export function TarjetaPlanDia({ enAjustes }: { enAjustes?: boolean }) {
   useIdioma();
   const id = useId();
-  const [plan, setPlan] = useState<EstadoPlanDia>({ modo: "normal", vence: null, reinicio: null, tope: "", ausente: [] });
-  const [cargado, setCargado] = useState(false);
+  const [plan, setPlan] = useSabido<EstadoPlanDia>("plan-dia", { modo: "normal", vence: null, reinicio: null, tope: "", ausente: [] });
+  const [cargado, setCargado] = useState(() => sabido("plan-dia") !== undefined);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Lo que se escribe en el campo de fecha mientras no es un día que valga; `null`: el que está puesto. */

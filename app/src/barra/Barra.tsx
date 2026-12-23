@@ -59,7 +59,7 @@ import { esAngosto, esTactil, useAngosto, useAtras, useAtrasHoja, useJusto, useM
 import { useDeslizar } from "../deslizar";
 import { useMisionCerca } from "../mision-cerca";
 import { correrGuionPaneles } from "../paneles/guion";
-import { Panel, PANELES, type CualPanel } from "../paneles/Panel";
+import { Panel, PANELES, precargarAjustes, type CualPanel } from "../paneles/Panel";
 import { consumoALaVista, leeSlugsTablero } from "./consumo-logica";
 import { actividadGeneral, anotarActividad, CLAVE_ACTIVIDAD, useActividad, type EstadoActividad } from "../privado/actividad";
 import { IconoActividadChat } from "../privado/MarcaActividad";
@@ -693,6 +693,14 @@ export function Barra() {
       soltarOrden();
     };
   }, []);
+
+  // Ajustes se baja en un rato libre, ya con la lista a la vista: abrirlo no espera al módulo. En el celular, recién al ir hacia su botón.
+  const conLista = hilos !== null;
+  useEffect(() => {
+    if (!conLista || !esVentana() || typeof requestIdleCallback !== "function") return;
+    const id = requestIdleCallback(precargarAjustes, { timeout: 3000 });
+    return () => cancelIdleCallback(id);
+  }, [conLista]);
 
   // Captura con datos de `pa`: el main saca la foto cuando ya están pintados.
   useEffect(() => {
@@ -2787,6 +2795,7 @@ export function Barra() {
           etq={tr(PANELES.ajustes)}
           activo={panel === "ajustes"}
           alClic={() => alternarPanel("ajustes")}
+          alAcercarse={precargarAjustes}
         />
       </footer>
     }
@@ -3707,14 +3716,14 @@ function Filas({ items, virtual, fila }: { items: Item[]; virtual: boolean; fila
  * Arriba de la lista: "N falló" (coral) y "N esperan" (ámbar), sólo si hay alguno. Cada uno filtra la lista y abre el primero; otro clic quita el
  * filtro. Con ícono y palabra: el color no es lo único que lo dice.
  */
-type PropsBotonPie = { panel: string; icono: LucideIcon; etq: string; /** La palabra de abajo del ícono (columna ancha), si la etiqueta entera es larga. */ palabra?: string; activo: boolean; alClic: () => void; n?: number; actividad?: EstadoActividad | null };
+type PropsBotonPie = { panel: string; icono: LucideIcon; etq: string; /** La palabra de abajo del ícono (columna ancha), si la etiqueta entera es larga. */ palabra?: string; activo: boolean; alClic: () => void; /** El mouse o el foco llegó al botón: para adelantar lo que haga falta. */ alAcercarse?: () => void; n?: number; actividad?: EstadoActividad | null };
 
-function BotonPie({ panel, icono: I, etq, palabra, activo, alClic, n = 0, actividad = null }: PropsBotonPie) {
+function BotonPie({ panel, icono: I, etq, palabra, activo, alClic, alAcercarse, n = 0, actividad = null }: PropsBotonPie) {
   const nombre = actividad ? `${etq} · ${tr(CLAVE_ACTIVIDAD[actividad])}` : etq;
   useEffect(() => (actividad === "trabajando" ? latir() : undefined), [actividad]);
   return (
     <button type="button" aria-label={n > 0 ? `${nombre}: ${tr("pd.pieEsperan", { n })}` : nombre} data-tip={nombre} data-panel={panel}
-      data-actividad={actividad ?? undefined} aria-pressed={activo} onClick={alClic}>
+      data-actividad={actividad ?? undefined} aria-pressed={activo} onClick={alClic} onPointerEnter={alAcercarse} onFocus={alAcercarse}>
       <I size={16} strokeWidth={1.8} />
       {/* La palabra sólo se ve con la columna ancha (consulta de contenedor en riel-lista.css); el nombre accesible es el de arriba. */}
       <span className="pie-etq" aria-hidden="true">{palabra ?? etq}</span>

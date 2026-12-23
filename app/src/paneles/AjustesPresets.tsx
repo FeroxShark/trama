@@ -13,6 +13,7 @@ import {
   type ModoPreset,
 } from "../../electron/presets-tipos";
 import { fuentePaneles } from "../datos/paneles";
+import { anotarSabido, sabido, useSabido } from "../datos/sabido";
 import { t, textoMain, type ClaveSola } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { mensaje } from "../puente";
@@ -150,11 +151,11 @@ function ordenarNombresPresets(cfg: ConfigPresets): string[] {
 export function AjustesPresets() {
   useIdioma();
   const baseId = useId();
-  const [guardado, setGuardado] = useState<ConfigPresets | null>(null);
-  const [borrador, setBorrador] = useState<ConfigPresets | null>(null);
-  const [seleccionado, setSeleccionado] = useState<string>(PRESETS_NOMBRES_FABRICA[0]);
-  const [textoSkills, setTextoSkills] = useState("");
-  const [cargando, setCargando] = useState(true);
+  const [guardado, setGuardado] = useSabido<ConfigPresets | null>("presets", null);
+  const [borrador, setBorrador] = useState<ConfigPresets | null>(guardado);
+  const [seleccionado, setSeleccionado] = useState<string>(() => (guardado && ordenarNombresPresets(guardado)[0]) || PRESETS_NOMBRES_FABRICA[0]);
+  const [textoSkills, setTextoSkills] = useState(() => (guardado?.presets[seleccionado]?.skills ?? []).join("\n"));
+  const [cargando, setCargando] = useState(guardado === null);
   const [fallaCarga, setFallaCarga] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [guardadoOk, setGuardadoOk] = useState(false);
@@ -169,7 +170,8 @@ export function AjustesPresets() {
   }, []);
 
   const cargar = useCallback(async () => {
-    setCargando(true);
+    const deEntrada = sabido<ConfigPresets>("presets");
+    if (!deEntrada) setCargando(true);
     setFallaCarga(null);
     try {
       const cfg =
@@ -177,6 +179,8 @@ export function AjustesPresets() {
           ? normalizarPresets((await fuentePaneles.presets()).config)
           : presetsFabrica();
       if (!vivo.current) return;
+      // Lo mismo que ya se veía: lo que se haya empezado a tocar queda.
+      if (deEntrada && anotarSabido("presets", cfg) === deEntrada) return;
       const nombres = ordenarNombresPresets(cfg);
       const primero = nombres[0] ?? PRESETS_NOMBRES_FABRICA[0];
       setGuardado(cfg);

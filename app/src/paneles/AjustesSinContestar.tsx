@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { BellRing } from "lucide-react";
 import { CONFIG_SIN_CONTESTAR, direccionPanel, MINUTOS_MAX, MINUTOS_MIN, type ConfigSinContestar } from "../../electron/sin-contestar";
 import { fuente } from "../datos/fuente";
+import { useSabido } from "../datos/sabido";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
@@ -13,9 +14,11 @@ import type { FilaDato } from "./AjustesEditar";
 
 export function AjustesSinContestar({ Dato }: { Dato: FilaDato }) {
   useIdioma();
-  const [c, setC] = useState<ConfigSinContestar | null>(null);
-  const [minutos, setMinutos] = useState("");
-  const [panel, setPanel] = useState("");
+  const [leido, setC] = useSabido<ConfigSinContestar | null>("sin-contestar", null);
+  /** Sin nada sabido, las filas van igual (apagadas y sin poder tocarse): no empujan lo de abajo cuando llega. */
+  const c = leido ?? CONFIG_SIN_CONTESTAR;
+  const [minutos, setMinutos] = useState(() => String(c.minutos));
+  const [panel, setPanel] = useState(() => c.panel);
   const poner = (x: ConfigSinContestar) => {
     setC(x);
     setMinutos(String(x.minutos));
@@ -25,11 +28,10 @@ export function AjustesSinContestar({ Dato }: { Dato: FilaDato }) {
     void fuente.sinContestar().then(poner, () => poner(CONFIG_SIN_CONTESTAR));
   }, []);
   // Captura `ajustes-sin-contestar`: las filas a la vista.
-  const cargado = c !== null;
+  const cargado = leido !== null;
   useEffect(() => {
     if (cargado && MODO.captura === "ajustes-sin-contestar") document.querySelector('[data-opc="ajustes.sinContestarPanel"]')?.scrollIntoView({ block: "center" });
   }, [cargado]);
-  if (!c) return null;
   const guardar = (x: Partial<ConfigSinContestar>) => void fuente.guardarSinContestar({ ...c, ...x }).then(poner, () => {});
   const panelMal = !!panel.trim() && !direccionPanel(panel);
   const salirPanel = () => {
@@ -47,7 +49,7 @@ export function AjustesSinContestar({ Dato }: { Dato: FilaDato }) {
     <>
       <Dato nombre="ajustes.sinContestar" que="ajustes.sinContestarQue" icono={<BellRing size={16} strokeWidth={2} aria-hidden="true" />}>
         <div className="pn-sel">
-          <Interruptor activo={c.activo} aria-label={t("ajustes.sinContestar")} alCambiar={(v) => guardar({ activo: v })} />
+          <Interruptor activo={c.activo} disabled={!cargado} aria-label={t("ajustes.sinContestar")} alCambiar={(v) => guardar({ activo: v })} />
         </div>
       </Dato>
       <Dato nombre="ajustes.sinContestarMin" que="ajustes.sinContestarMinQue">
@@ -61,7 +63,7 @@ export function AjustesSinContestar({ Dato }: { Dato: FilaDato }) {
               max={MINUTOS_MAX}
               step={5}
               value={minutos}
-              disabled={!c.activo}
+              disabled={!cargado || !c.activo}
               aria-label={t("ajustes.sinContestarMin")}
               onChange={(e) => setMinutos(e.target.value)}
               onBlur={salirMinutos}
@@ -81,7 +83,7 @@ export function AjustesSinContestar({ Dato }: { Dato: FilaDato }) {
             autoComplete="off"
             placeholder="http://panel:8080"
             value={panel}
-            disabled={!c.activo}
+            disabled={!cargado || !c.activo}
             aria-label={t("ajustes.sinContestarPanel")}
             aria-invalid={panelMal}
             onChange={(e) => setPanel(e.target.value)}
@@ -91,6 +93,10 @@ export function AjustesSinContestar({ Dato }: { Dato: FilaDato }) {
           {panelMal ? (
             <p className="pn-error" role="alert">
               {t("ajustes.sinContestarPanelMal")}
+            </p>
+          ) : !cargado ? (
+            <p className="pn-nota" role="status">
+              {t("ajustes.locMirando")}
             </p>
           ) : !c.panel ? (
             <p className="pn-nota" role="status">

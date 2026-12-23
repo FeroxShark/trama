@@ -4,6 +4,7 @@ Salieron de `AGENTS.md` (sección «Cómo se trabaja» y «Mapa rápido»): van 
 
 ## Barra lateral
 
+- **Ajustes al instante (`app/src/datos/sabido.ts`):** lo que un bloque de Ajustes le pide al motor va en `useSabido(clave, inicial)`, no en `useState`: nace con lo último sabido y, si la respuesta dice lo mismo, no redibuja. Un borrador que sale de ese dato se rehace sólo si cambió. Lo delicado va en `SOLO_MEMORIA`. Lo que se guarda solo (un plan detectado) espera a la lectura nueva. Lo prueba `tests/ajustes-inmediato.test.ts`.
 - **Barra lateral:** Antes de rediseñar la barra, leer app/src/barra/CONVENCIONES.md y conservar cada señal o justificar el cambio en el RESULTADO. Lo controla `tests/barra-convenciones.test.ts`.
 - **Columna única (`Acople.tsx`, `Riel.tsx`).** Con lugar para Chats solo y desplegado a la izquierda, el riel lo enmarca en una columna de 416 px de fábrica. Arriba van la cabecera y el resumen en tres segmentos (`Te necesita`, `Corriendo`, `Para integrar`). Cada segmento con cuenta positiva filtra los hilos. Abajo van Uso y los accesos a paneles. `Ctrl+B` y el botón de la esquina achican toda la columna a monogramas y permiten volver a abrirla.
 - **Panel Chats.** Su opción `Plegar Chats` está en `⋯` de la cabecera del marco. Pone Chats en una tira con una flecha para desplegarlo. El agarre y `⋯` se muestran al pasar el mouse o con foco de teclado. Con puntero táctil quedan visibles.

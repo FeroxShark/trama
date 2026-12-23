@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Check, X } from "lucide-react";
 import { VERSION } from "../datos/contrato";
 import { fuentePaneles, type EstadoDsh, type NombreClave, type ProveedorDshUi, type Prueba } from "../datos/paneles";
+import { useSabido } from "../datos/sabido";
 import { t, textoMain } from "../i18n";
 import { Fijo } from "../i18n/Fijo";
 import { mensaje } from "../puente";
@@ -124,7 +125,7 @@ export function CampoClave({
 }
 
 export function AjustesDsh({ Dato }: { Dato: FilaDato }) {
-  const [e, setE] = useState<EstadoDsh | null>(null);
+  const [e, setE] = useSabido<EstadoDsh | null>("dsh", null);
   const [falla, setFalla] = useState<string | null>(null);
   const [instalando, setInstalando] = useState(false);
   const [errInstalar, setErrInstalar] = useState<string | null>(null);

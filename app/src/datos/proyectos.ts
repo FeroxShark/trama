@@ -212,8 +212,10 @@ export async function recargarProyectos(fuente: Pick<FuenteProyectos, "lista"> =
   try {
     const nueva = await fuente.lista();
     if (mio === turno) {
-      lista = nueva;
       pedido = true;
+      // Lo mismo que ya había no redibuja nada (Ajustes relee al abrirse).
+      if (JSON.stringify(nueva) === JSON.stringify(lista)) return lista;
+      lista = nueva;
       avisar();
     }
   } catch {

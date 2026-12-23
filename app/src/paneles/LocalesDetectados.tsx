@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import type { ModeloDetectado, ResultadoDeteccion, ServidorLocal } from "../../electron/locales-deteccion";
 import { fuente } from "../datos/fuente";
+import { useSabido } from "../datos/sabido";
 import { MODO } from "../modo";
 import { idioma, t, textoMain, type ClaveSola } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -30,9 +31,9 @@ const gb = (bytes: number) => (bytes / 1024 ** 3).toFixed(1).replace(".", idioma
 
 export function LocalesDetectados({ b, cambiar }: { b: Borrador; cambiar: (b: Borrador) => void }) {
   useIdioma();
-  const [r, setR] = useState<ResultadoDeteccion | null>(null);
+  const [r, setR] = useSabido<ResultadoDeteccion | null>("locales", null);
   const [fallo, setFallo] = useState<string | null>(null);
-  const [mirando, setMirando] = useState(true);
+  const [mirando, setMirando] = useState(r === null);
   const [armado, setArmado] = useState<string | null>(null);
   const [haciendo, setHaciendo] = useState<string | null>(null);
   const [nota, setNota] = useState<Nota | null>(null);
@@ -41,8 +42,9 @@ export function LocalesDetectados({ b, cambiar }: { b: Borrador; cambiar: (b: Bo
   const sondeo = useRef<ReturnType<typeof setTimeout>>(undefined);
   const vivo = useRef(true);
 
-  const mirar = useCallback(async () => {
-    setMirando(true);
+  /** `callado`: el repaso de atrás al abrir, con lo último sabido a la vista. */
+  const mirar = useCallback(async (callado = false) => {
+    if (!callado) setMirando(true);
     try {
       const x = await fuente.detectarLocales();
       if (!vivo.current) return;
@@ -59,7 +61,7 @@ export function LocalesDetectados({ b, cambiar }: { b: Borrador; cambiar: (b: Bo
   useEffect(() => {
     vivo.current = true;
     // Captura `mdl-prender`: deja abierto el aviso de prender el primer servicio apagado.
-    void mirar().then((x) => {
+    void mirar(r !== null).then((x) => {
       const m = MODO.variante === "mdl-prender" ? x?.modelos.find((o) => o.unit && o.estadoServidor === "apagado") : undefined;
       if (m && vivo.current) setArmado(m.id);
     });

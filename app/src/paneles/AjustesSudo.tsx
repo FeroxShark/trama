@@ -7,6 +7,7 @@ import { escaparInvisibles } from "../../electron/sudo-comando";
 import type { EstadoSudo, HistorialSudo, RegistroSudoVista } from "../../electron/sudo-historial";
 import { Reloj } from "../barra/piezas";
 import { fuente } from "../datos/fuente";
+import { useSabido } from "../datos/sabido";
 import { DestrabarSudo, FallidasSudo } from "../hilo/TarjetaSudo";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -46,7 +47,7 @@ function Fila({ r }: { r: RegistroSudoVista }) {
 
 export function AjustesSudo({ Dato }: { Dato: FilaDato }) {
   useIdioma();
-  const [h, setH] = useState<HistorialSudo | null>(null);
+  const [h, setH] = useSabido<HistorialSudo | null>("sudo", null);
   useEffect(() => {
     let vivo = true;
     void fuente.historialSudo().then((x) => vivo && setH(x));

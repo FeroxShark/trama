@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { AlertTriangle, Bot, Check, FileText, GitBranch, ImagePlus, Merge, PencilLine, RotateCcw, Search, Sparkles, X } from "lucide-react";
 import { NOMBRE_MAX, validarNombre } from "../../electron/proyectos-nombre";
 import { fuenteProyectos, recargarProyectos, useProyectos, type EstadoMd, type PlanMd, type ProyectoNombre } from "../datos/proyectos";
+import { useSabido } from "../datos/sabido";
 import { t, textoMain, type Clave } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
@@ -40,7 +41,7 @@ export function Proyectos() {
   const quitados = useMemo(() => todos.filter(estaQuitado), [todos]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [estados, setEstados] = useState<Record<string, EstadoMd | string>>({});
+  const [estados, setEstados] = useSabido<Record<string, EstadoMd | string>>("md-estados", {});
   const [resultados, setResultados] = useState<Record<string, Resultado>>({});
   const [buscar, setBuscar] = useState("");
   useEffect(() => {

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { carcasa, type Cuenta, type Proveedor } from "../carcasa";
 import { fuente, type CuentaEstado, type EstadoCuentas } from "../datos/fuente";
 import { refrescarModelos } from "../datos/modelos-vivos";
+import { useSabido } from "../datos/sabido";
 import { t, textoMain, type ClaveSola } from "../i18n";
 import { Fijo } from "../i18n/Fijo";
 import { useIdioma } from "../i18n/react";
@@ -28,7 +29,7 @@ const deCarcasa = (c: Cuenta): CuentaEstado => ({ instalado: c.instalado, loguea
 export function AjustesCuentas({ Dato }: { Dato: FilaDato }) {
   useIdioma();
   const puente = carcasa();
-  const [c, setC] = useState<EstadoCuentas | null>(null);
+  const [c, setC] = useSabido<EstadoCuentas | null>("cuentas", null);
   const [error, setError] = useState<string | null>(null);
   const [mirando, setMirando] = useState(false);
   const [esperando, setEsperando] = useState<Proveedor | null>(null);

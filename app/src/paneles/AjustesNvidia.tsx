@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
 import { VERSION } from "../datos/contrato";
 import { fuentePaneles, type EstadoDsh, type EstadoNim, type PruebaNim } from "../datos/paneles";
+import { useSabido } from "../datos/sabido";
 import { t, textoMain } from "../i18n";
 import { Fijo } from "../i18n/Fijo";
 import { mensaje } from "../puente";
@@ -33,8 +34,8 @@ function ResultadoNim({ p }: { p: Probado }) {
 }
 
 export function AjustesNvidia({ Dato }: { Dato: FilaDato }) {
-  const [dsh, setDsh] = useState<EstadoDsh | null>(null);
-  const [nim, setNim] = useState<EstadoNim | null>(null);
+  const [dsh, setDsh] = useSabido<EstadoDsh | null>("dsh", null);
+  const [nim, setNim] = useSabido<EstadoNim | null>("nim", null);
   const [vistos, setVistos] = useState<string[]>([]);
   const [ocupado, setOcupado] = useState(false);
   const [err, setErr] = useState<string | null>(null);

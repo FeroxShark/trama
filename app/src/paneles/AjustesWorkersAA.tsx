@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { CircleCheck, TriangleAlert } from "lucide-react";
 import { fuentePaneles, type EstadoAA, type ResultadoAA } from "../datos/paneles";
+import { useSabido } from "../datos/sabido";
 import { locale, t, textoMain } from "../i18n";
 import { Fijo } from "../i18n/Fijo";
 import { mensaje } from "../puente";
@@ -56,7 +57,7 @@ export function ClaveArtificialAnalysis({
   /** Bienvenida: el paso lo llama al tocar «Guardar y seguir» para guardar y probar lo que haya quedado escrito en el campo. */
   guardarPendiente?: MutableRefObject<(() => Promise<ClavePendiente>) | null>;
 }) {
-  const [e, setE] = useState<EstadoAA | null>(null);
+  const [e, setE] = useSabido<EstadoAA | null>("aa", null);
   const [ocupado, setOcupado] = useState(false);
   const [bajando, setBajando] = useState<"probar" | "actualizar" | null>(null);
   const [res, setRes] = useState<ResultadoAA | null>(null);

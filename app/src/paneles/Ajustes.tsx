@@ -6,10 +6,12 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { elegirApariencia } from "../apariencia";
 import { fondoDisponible } from "../fondo";
 import { AjustesFondo } from "./AjustesFondo";
+import { version as VERSION_TRAMA } from "../../package.json";
 import { VERSION } from "../datos/contrato";
 import { MODELO_LARGE_V3, MODELO_TURBO, type ModelosDictado } from "../../electron/dictado-modelos";
 import { fuente } from "../datos/fuente";
 import { fuentePaneles, type Ajustes as Datos } from "../datos/paneles";
+import { recordarEnDisco, useSabido } from "../datos/sabido";
 import { Selector, type Opcion } from "../hilo/Selector";
 import { MODO } from "../modo";
 import { cambiarIdioma, esIdioma, idioma, t, textoMain, type ClaveSola } from "../i18n";
@@ -53,6 +55,8 @@ import { mensaje } from "../puente";
 import { AjustesTema } from "./AjustesTema";
 import { MemoriaBuscable } from "./AjustesMemoriaBuscable";
 import { alCambiarApariencia, apariencia, FUENTES, LETRA_DEF, LETRA_MAX, LETRA_MIN, MONOS, type Fuente } from "../tipografia";
+
+recordarEnDisco(VERSION_TRAMA);
 
 /** Cada idioma con su nombre en ese idioma (así lo encuentra quien no lee el otro). */
 const IDIOMAS: Opcion[] = [
@@ -224,7 +228,7 @@ function DatoConTexto({ nombre, que, icono, children }: { nombre: ClaveSola; que
 
 export function Ajustes() {
   useIdioma();
-  const [a, setA] = useState<Datos | null>(null);
+  const [a, setA] = useSabido<Datos | null>("ajustes", null);
   const [error, setError] = useState<string | null>(null);
   const tiernos = useTiernos();
   const recorta = useSyncExternalStore(alCambiarRecortar, recortar);
@@ -432,7 +436,7 @@ export function Ajustes() {
     <>
       <AjustesMarco>
         <Cat id="general">
-          {a ? <Fijo k="ajustes.nota" bloque className="pn-nota" /> : null}
+          <Fijo k="ajustes.nota" bloque className="pn-nota" />
           {app}
         </Cat>
 
@@ -483,7 +487,7 @@ const QUE_DICTADO: Record<string, ClaveSola> = { [MODELO_TURBO]: "ajustes.dictad
  * próxima grabación. Uno sin bajar se ve pero no se elige (Handy no descarga nada al transcribir).
  */
 function Dictado() {
-  const [d, setD] = useState<ModelosDictado | null>(null);
+  const [d, setD] = useSabido<ModelosDictado | null>("dictado", null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -523,6 +527,11 @@ function Dictado() {
         <div className="pn-sel">
           <Selector etiqueta={t("ajustes.dictado")} opciones={opciones} valor={d?.elegido ?? ""} alElegir={elegir} disabled={!d} reserva={[]} abierto={MODO.variante === "dictado"} />
         </div>
+        {!d && !error ? (
+          <div className="pn-alt">
+            <span>{t("ajustes.locMirando")}</span>
+          </div>
+        ) : null}
         {d && (d.motor === null || d.motor === "windows") ? (
           <div className="pn-alt">
             <span>{t(d.motor === null ? "ajustes.dictadoSinHandy" : "ajustes.dictadoWindows")}</span>

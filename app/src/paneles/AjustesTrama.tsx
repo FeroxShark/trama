@@ -4,6 +4,7 @@
 import { useEffect, useId, useState } from "react";
 import { version as VERSION_TRAMA } from "../../package.json";
 import { fuente, type BuscadaTrama, type EstadoActTrama } from "../datos/fuente";
+import { useSabido } from "../datos/sabido";
 import { MODO } from "../modo";
 import { t } from "../i18n";
 import { Avance } from "../ui/Avance";
@@ -87,7 +88,7 @@ function textoCosas(r: ResumenSalud): string {
  * palabra (o una sola línea «Todo bien»). Los eventos los anota el main (electron/salud-eventos.ts); la cuenta es de salud-resumen.ts.
  */
 export function SaludTrama({ Dato }: { Dato: FilaDato }) {
-  const [resumen, setResumen] = useState<ResumenSalud | null>(null);
+  const [resumen, setResumen] = useSabido<ResumenSalud | null>("salud", null);
   const [abierto, setAbierto] = useState(abiertoInicial);
   const id = useId();
   useEffect(() => {
@@ -106,7 +107,9 @@ export function SaludTrama({ Dato }: { Dato: FilaDato }) {
             <span>{textoCosas(resumen)}</span>
             <i className="sal-flecha" aria-hidden="true" />
           </button>
-        ) : null}
+        ) : (
+          t("ajustes.locMirando")
+        )}
       </Dato>
       {resumen && abierto ? (
         <ul className="sal-lista" id={id} aria-label={t("salud.lista", { dias: DIAS_SALUD })}>

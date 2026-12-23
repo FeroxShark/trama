@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { VERSION } from "../datos/contrato";
 import { fuentePaneles, type Ajustes as Datos } from "../datos/paneles";
+import { anotarSabido } from "../datos/sabido";
 import { t } from "../i18n";
 import { MODO } from "../modo";
 import { mensaje } from "../puente";
@@ -25,6 +26,15 @@ export function Compactar({ inicial, Dato }: { inicial: Datos; Dato: FilaDato })
     return () => void (vivo.current = false);
   }, []);
 
+  // Se dibuja con lo último sabido: si lo recién leído es otra cosa, se toma (y lo que se haya tocado mientras tanto era sobre un dato viejo).
+  const leido = useRef(inicial.red_seguridad);
+  useEffect(() => {
+    if (JSON.stringify(leido.current) === JSON.stringify(inicial.red_seguridad)) return;
+    leido.current = inicial.red_seguridad;
+    setG(inicial.red_seguridad);
+    setB(redDesde(inicial.red_seguridad));
+  }, [inicial]);
+
   const r = redPara(g, b);
 
   const cambiar = (nuevo: string) => {
@@ -40,6 +50,7 @@ export function Compactar({ inicial, Dato }: { inicial: Datos; Dato: FilaDato })
       const nuevo = await fuentePaneles.guardarAjustes(r.cambio);
       if (!vivo.current) return;
       if (nuevo.version !== VERSION) throw new Error(t("error.version", { que: t("panel.ajustes"), v: nuevo.version, conozco: VERSION }));
+      anotarSabido("ajustes", nuevo);
       setG(nuevo.red_seguridad);
       setB(redDesde(nuevo.red_seguridad));
       setOk(true);
