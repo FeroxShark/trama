@@ -166,8 +166,26 @@ function* nodos(x: unknown): Generator<Nodo> {
   }
 }
 const buscar = (f: (p: Record<string, any>) => boolean) => [...nodos(arbol)].find((n) => f(n.props))?.props;
-/** Dónde está el cursor del teclado: el id que la barra le pasa a «Calientes» (la isla de un chat suelto es su botón de worker). */
-const cursor = (): string | null => buscar((p) => typeof p.alAbrirWorker === "function" && "sueltos" in p)?.cursor ?? null;
+/** La lista por carpetas (`ListaGrupos`), con lo que la barra le pasa. Si no está, la prueba mira otra cosa: falla acá. */
+const lista = () => buscar((p) => "vivos" in p && "demas" in p) ?? assert.fail("la barra no dibuja la lista por carpetas");
+/** Dónde está el cursor del teclado: el id que la barra le pasa a la lista (un chat suelto es su botón de worker). */
+const cursor = (): string | null => {
+  const p = lista();
+  assert.ok("cursor" in p, "la lista no recibe el cursor");
+  return p.cursor;
+};
+/** Los botones que la lista le pone a la fila de un worker: los de `AccionesWorker`, o `null` si no ofrece ninguno. */
+function botones(id: string): { salida: string; como: string; alCerrar: (id: string) => void } | null {
+  const p = lista();
+  for (const g of [...p.vivos, ...p.demas]) {
+    const suelto = g.sueltos.find((s: any) => s.item.h.id === id)?.item;
+    const fria = g.frias.find((e: any) => e.rama.vivas.some((it: any) => it.h.id === id));
+    if (!suelto && !fria) continue;
+    const dibujo = suelto ? p.accionesSuelta(suelto) : p.acciones(fria, fria.rama.vivas.find((it: any) => it.h.id === id));
+    return ([...nodos(dibujo)].find((n) => "salida" in n.props)?.props as any) ?? null;
+  }
+  return assert.fail(`${id} no está en la lista`);
+}
 
 async function montar(maquina: EstadoMaquina, hilos: Hilo[], lideres: Lider[] = []) {
   for (const c of celdas) if (typeof c.limpiar === "function" && c.deps) c.limpiar();
@@ -195,7 +213,8 @@ async function menu(id: string) {
   return buscar((p) => Array.isArray(p.items) && !!p.nivel)!.items as { clave: string; alElegir: () => void }[];
 }
 const claves = async (id: string) => (await menu(id)).map((x) => x.clave);
-const integrar = () => buscar((p) => !!p.integrar)!.integrar as { puede: (id: string) => boolean; hacer: (id: string) => Promise<void> };
+/** Lo que recibe la vista del chat para sus avisos (la lista también tiene un `integrar`, pero es la cuenta de ramas). */
+const integrar = () => buscar((p) => typeof p.integrar?.puede === "function")!.integrar as { puede: (id: string) => boolean; hacer: (id: string) => Promise<void> };
 
 const SIN_MANDO = ["sinConexion", "conectando", "soloLectura"] as const;
 
@@ -229,6 +248,20 @@ for (const maquina of SIN_MANDO) {
     await integrar().hacer(remoto.id);
     assert.deepEqual(pedidos, []);
     assert.equal(integrar().puede(local.id), true);
+  });
+
+  test(`${maquina}: la fila de la lista no ofrece Integrar, y el botón que ya estaba no lo ejecuta`, async () => {
+    await montar("conectada", [aLaVista(remoto), aLaVista(local)]);
+    const viejo = botones(remoto.id)!;
+    assert.deepEqual([viejo.salida, viejo.como], ["settle", "integrar"]);
+    datos.maquina = maquina;
+    emitir(maquinas());
+    await pintar();
+    assert.equal(botones(remoto.id), null);
+    assert.equal(botones(local.id)?.como, "integrar");
+    viejo.alCerrar(remoto.id);
+    await pintar();
+    assert.deepEqual(pedidos, []);
   });
 }
 

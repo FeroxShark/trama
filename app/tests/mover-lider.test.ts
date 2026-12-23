@@ -85,83 +85,163 @@ test("carpetaDeLiderNuevo: un líder derivado (de) hereda la carpeta del padre s
   assert.equal(carpetaDeLiderNuevo({ deCarpeta: "trama", nuevaEn: "atlas", de: "s-b", carpetaDe }), "trama");
 });
 
-test("armarArrastre: permite arrastrar un líder único de su carpeta hacia otra carpeta, pero no una carpeta única", () => {
-  const listeners = new Map<string, Set<(e: unknown) => void>>();
-  const win = {
-    addEventListener(k: string, fn: (e: unknown) => void) {
-      if (!listeners.has(k)) listeners.set(k, new Set());
-      listeners.get(k)!.add(fn);
-    },
-    removeEventListener(k: string, fn: (e: unknown) => void) {
-      listeners.get(k)?.delete(fn);
-    },
-  };
-  const prevWin = (globalThis as { window?: unknown }).window;
-  (globalThis as { window?: unknown }).window = win;
-  try {
-    const proyAtlas: Record<string, unknown> = {
-      getBoundingClientRect: () => ({ left: 0, right: 200, top: 0, bottom: 50 }),
-      querySelector: () => ({ dataset: { carpeta: "atlas" } }),
-      setAttribute() {},
-      removeAttribute() {},
-    };
-    const proyTrama: Record<string, unknown> = {
-      getBoundingClientRect: () => ({ left: 0, right: 200, top: 60, bottom: 110 }),
-      querySelector: () => ({ dataset: { carpeta: "trama" } }),
-      setAttribute() {},
-      removeAttribute() {},
-    };
-    const unidad: Record<string, unknown> = {
-      dataset: { grupo: "lider:atlas", mueve: "l1" },
-      isConnected: true,
-      closest: (sel: string) => (sel === "[data-mueve]" ? unidad : sel === ".proy" ? proyAtlas : null),
-      getBoundingClientRect: () => ({ left: 10, right: 190, top: 20, bottom: 44, width: 180 }),
-      setAttribute() {},
-      removeAttribute() {},
-    };
-    const asa = {
-      classList: { contains: (c: string) => c === "lider" },
-      closest: (sel: string) => (sel === ".lider, .proy-nom" ? asa : sel === "[data-mueve]" ? unidad : null),
-    };
-    let bajarFn: ((e: unknown) => void) | null = null;
-    const lista = {
-      clientLeft: 0,
-      clientTop: 0,
-      scrollLeft: 0,
-      scrollTop: 0,
-      addEventListener: (k: string, fn: (e: unknown) => void) => {
-        if (k === "pointerdown") bajarFn = fn;
-      },
-      removeEventListener() {},
-      querySelectorAll: (sel: string) => (sel === "[data-grupo]" ? [unidad] : sel === ".proy" ? [proyAtlas, proyTrama] : []),
-      getBoundingClientRect: () => ({ left: 0, right: 200, top: 0, bottom: 200 }),
-      setPointerCapture() {},
-      hasPointerCapture: () => false,
-      releasePointerCapture() {},
-    } as unknown as HTMLElement;
-
-    const soltadas: Movida[] = [];
-    const limpiar = armarArrastre(lista, {
-      raiz: () => null,
-      linea: () => null,
-      puede: () => true,
-      alSoltar: (m) => soltadas.push(m),
-    });
-
-    bajarFn!({ button: 0, pointerType: "mouse", isPrimary: true, pointerId: 1, clientX: 50, clientY: 30, target: asa });
-    for (const fn of listeners.get("pointermove") ?? []) fn({ pointerId: 1, clientX: 50, clientY: 80 });
-    for (const fn of listeners.get("pointerup") ?? []) fn({ pointerId: 1 });
-    assert.deepEqual(soltadas, [{ grupo: "lider:atlas", id: "l1", junto: "l1", antes: false, aCarpeta: "trama" }]);
-
-    // Carpeta única: no arranca arrastre.
-    unidad.dataset = { grupo: CARPETAS, mueve: "atlas" };
-    asa.classList = { contains: (c: string) => c === "proy-nom" };
-    bajarFn!({ button: 0, pointerType: "mouse", isPrimary: true, pointerId: 2, clientX: 50, clientY: 30, target: asa });
-    assert.equal(listeners.get("pointermove")?.size ?? 0, 0);
-    limpiar();
-  } finally {
-    (globalThis as { window?: unknown }).window = prevWin;
+// ── El DOM de mentira del arrastre: un árbol con clases, `data-*` y cajas, que contesta los selectores como el navegador ──
+type Caja = [top: number, bottom: number];
+class Nodo {
+  padre: Nodo | null = null;
+  isConnected = true;
+  clientLeft = 0;
+  clientTop = 0;
+  scrollLeft = 0;
+  scrollTop = 0;
+  alBajar: ((e: unknown) => void) | null = null;
+  private clases: string[];
+  readonly dataset: Record<string, string>;
+  private caja: Caja;
+  private hijos: Nodo[];
+  constructor(clases: string, dataset: Record<string, string>, caja: Caja, hijos: Nodo[] = []) {
+    [this.clases, this.dataset, this.caja, this.hijos] = [clases.split(" "), dataset, caja, hijos];
+    for (const h of hijos) h.padre = this;
   }
+  hasAttribute(n: string) {
+    return n.replace("data-", "") in this.dataset;
+  }
+  setAttribute(n: string, v: string) {
+    this.dataset[n.replace("data-", "")] = v;
+  }
+  removeAttribute(n: string) {
+    delete this.dataset[n.replace("data-", "")];
+  }
+  private simple(sel: string, raiz: Nodo | null): boolean {
+    if (sel === ":scope") return this === raiz;
+    const partes = sel.match(/\.[\w-]+|\[data-\w+\]/g) ?? [];
+    assert.equal(partes.join(""), sel, `el DOM de mentira no entiende «${sel}»`);
+    return partes.every((x) => (x[0] === "." ? this.clases.includes(x.slice(1)) : this.hasAttribute(x.slice(1, -1))));
+  }
+  private cumple(pasos: string[], raiz: Nodo | null): boolean {
+    if (!this.simple(pasos.at(-1)!, raiz)) return false;
+    const resto = pasos.slice(0, -1);
+    if (!resto.length) return true;
+    if (resto.at(-1) === ">") return !!this.padre?.cumple(resto.slice(0, -1), raiz);
+    for (let n = this.padre; n; n = n.padre) if (n.cumple(resto, raiz)) return true;
+    return false;
+  }
+  matches(sel: string, raiz: Nodo | null = null): boolean {
+    return sel.split(",").some((x) => this.cumple(x.trim().split(/\s+/), raiz));
+  }
+  closest(sel: string): Nodo | null {
+    return this.matches(sel) ? this : (this.padre?.closest(sel) ?? null);
+  }
+  querySelectorAll(sel: string): Nodo[] {
+    const todos = (n: Nodo): Nodo[] => n.hijos.flatMap((h) => [h, ...todos(h)]);
+    return todos(this).filter((n) => n.matches(sel, this));
+  }
+  querySelector(sel: string): Nodo | null {
+    return this.querySelectorAll(sel)[0] ?? null;
+  }
+  getBoundingClientRect() {
+    return { left: 0, right: 200, width: 200, top: this.caja[0], bottom: this.caja[1] };
+  }
+  addEventListener(k: string, fn: (e: unknown) => void) {
+    if (k === "pointerdown") this.alBajar = fn;
+  }
+  removeEventListener() {}
+  setPointerCapture() {}
+  hasPointerCapture() {
+    return false;
+  }
+  releasePointerCapture() {}
+}
+
+/** Agarra `asa` (dentro de `lista`), la lleva hasta `y` y suelta. `arranco`: si hubo arrastre; `destino`: la carpeta resaltada en el camino. */
+function arrastrar(lista: Nodo, asa: Nodo, y: number) {
+  const oyentes = new Map<string, Set<(e: unknown) => void>>();
+  const global = globalThis as { window?: unknown };
+  const antes = global.window;
+  global.window = {
+    addEventListener: (k: string, fn: (e: unknown) => void) => void (oyentes.get(k) ?? oyentes.set(k, new Set()).get(k)!).add(fn),
+    removeEventListener: (k: string, fn: (e: unknown) => void) => void oyentes.get(k)?.delete(fn),
+  };
+  try {
+    const soltadas: Movida[] = [];
+    const limpiar = armarArrastre(lista as unknown as HTMLElement, { raiz: () => null, linea: () => null, puede: () => true, alSoltar: (m) => soltadas.push(m) });
+    const [arriba, abajo] = [asa.getBoundingClientRect().top, asa.getBoundingClientRect().bottom];
+    lista.alBajar!({ button: 0, pointerType: "mouse", isPrimary: true, pointerId: 1, clientX: 50, clientY: (arriba + abajo) / 2, target: asa });
+    const arranco = (oyentes.get("pointermove")?.size ?? 0) > 0;
+    for (const fn of [...(oyentes.get("pointermove") ?? [])]) fn({ pointerId: 1, clientX: 50, clientY: y });
+    const marcadas = () => lista.querySelectorAll("[data-destino]").map((n) => n.dataset.proyecto ?? n.querySelector("[data-carpeta]")?.dataset.carpeta);
+    const destino = marcadas();
+    for (const fn of [...(oyentes.get("pointerup") ?? [])]) fn({ pointerId: 1 });
+    assert.deepEqual(marcadas(), [], "al soltar no queda ninguna carpeta resaltada");
+    limpiar();
+    return { soltadas, arranco, destino };
+  } finally {
+    global.window = antes;
+  }
+}
+
+test("armarArrastre: permite arrastrar un líder único de su carpeta hacia otra carpeta, pero no una carpeta única", () => {
+  // La vista de un proyecto (`Carpeta`, en Barra.tsx): `.proy` con su `.proy-cab` y sus `.lider`.
+  const asa = new Nodo("lider", {}, [20, 44]);
+  const nom = new Nodo("proy-nom", { carpeta: "atlas" }, [0, 18]);
+  const atlas = new Nodo("proy", { mueve: "atlas", grupo: CARPETAS }, [0, 50], [new Nodo("proy-cab", {}, [0, 18], [nom]), new Nodo("rama", { mueve: "l1", grupo: "lider:atlas" }, [20, 44], [asa])]);
+  const trama = new Nodo("proy", {}, [60, 110], [new Nodo("proy-cab", {}, [60, 78], [new Nodo("proy-nom", { carpeta: "trama" }, [60, 78])])]);
+  const lista = new Nodo("lista", {}, [0, 200], [atlas, trama]);
+  const r = arrastrar(lista, asa, 80);
+  assert.deepEqual(r.soltadas, [{ grupo: "lider:atlas", id: "l1", junto: "l1", antes: false, aCarpeta: "trama" }]);
+  assert.deepEqual(r.destino, ["trama"]);
+
+  // Carpeta única: no arranca arrastre.
+  const sola = arrastrar(lista, nom, 80);
+  assert.equal(sola.arranco, false);
+  assert.deepEqual(sola.soltadas, []);
+});
+
+/** La lista por carpetas (`ListaGrupos.tsx`): «Calientes» con atlas (un chat caliente y uno frío) y «Demás proyectos» con trama, brote y lo de afuera. */
+function listaGrupos() {
+  const caliente = new Nodo("cal-abrir", { lider: "l1" }, [20, 40]);
+  const frio = new Nodo("lp-abrir", { lider: "l2" }, [44, 60]);
+  const cab = (proyecto: string, y: number) => new Nodo("gl-cab", { carpeta: proyecto }, [y, y + 18]);
+  const cabs = { atlas: cab("atlas", 0), trama: cab("trama", 80), brote: cab("brote", 110), otras: cab("otras", 140) };
+  const grupo = (proyecto: string, caja: Caja, hijos: Nodo[]) => new Nodo("gl-proy", { proyecto, mueve: proyecto, grupo: CARPETAS }, caja, hijos);
+  const atlas = grupo("atlas", [0, 64], [
+    new Nodo("gl-cab-fila", {}, [0, 18], [cabs.atlas]),
+    new Nodo("cal-isla", { mueve: "l1", grupo: "caliente:atlas" }, [20, 40], [caliente]),
+    new Nodo("lp-fila", { proyecto: "atlas", mueve: "l2", grupo: "lider:atlas" }, [44, 60], [frio]),
+  ]);
+  const lista = new Nodo("lista", {}, [0, 200], [
+    new Nodo("calientes gl", { seccion: "calientes" }, [0, 64], [atlas]),
+    new Nodo("lista-plana gl", { seccion: "demas" }, [80, 160], [
+      grupo("trama", [80, 100], [new Nodo("gl-cab-fila", {}, [80, 98], [cabs.trama])]),
+      grupo("brote", [110, 130], [new Nodo("gl-cab-fila", {}, [110, 128], [cabs.brote])]),
+      new Nodo("gl-proy", { proyecto: "otras", fuera: "" }, [140, 160], [new Nodo("gl-cab-fila", {}, [140, 158], [cabs.otras])]),
+    ]),
+  ]);
+  return { lista, caliente, frio, cabs };
+}
+
+test("la lista por carpetas: un chat, caliente o frío, se arrastra a otro proyecto aunque esté en la otra parte", () => {
+  const { lista, caliente, frio } = listaGrupos();
+  const r = arrastrar(lista, caliente, 90);
+  assert.deepEqual(r.soltadas, [{ grupo: "caliente:atlas", id: "l1", junto: "l1", antes: false, aCarpeta: "trama" }]);
+  assert.deepEqual(r.destino, ["trama"]);
+  assert.deepEqual(arrastrar(lista, frio, 120).soltadas, [{ grupo: "lider:atlas", id: "l2", junto: "l2", antes: false, aCarpeta: "brote" }]);
+});
+
+test("la lista por carpetas: soltarlo en su proyecto o en lo que no es un proyecto no mueve nada", () => {
+  const { lista, caliente, frio } = listaGrupos();
+  for (const asa of [caliente, frio])
+    for (const y of [10, 150, 190]) {
+      const r = arrastrar(lista, asa, y);
+      assert.deepEqual([r.arranco, r.soltadas, r.destino], [true, [], []], `${asa.dataset.lider} hasta ${y}`);
+    }
+});
+
+test("la lista por carpetas: el encabezado ordena proyectos sólo dentro de su parte", () => {
+  const { lista, cabs } = listaGrupos();
+  assert.deepEqual(arrastrar(lista, cabs.brote, 82).soltadas, [{ grupo: CARPETAS, id: "brote", junto: "trama", antes: true }]);
+  // Solo en «Calientes», o lo que no es un proyecto: no arranca.
+  for (const cab of [cabs.atlas, cabs.otras]) assert.equal(arrastrar(lista, cab, 120).arranco, false);
 });
 
 test("mover un chat recalcula «Recientes»: el destino toma su actividad y la carpeta de origen deja de contarla", () => {
