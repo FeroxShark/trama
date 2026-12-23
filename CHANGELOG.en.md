@@ -3,6 +3,8 @@
 ## Unreleased
 
 - **Long replies show in full,** without "Show all". If you prefer them shortened, turn it on in Settings > General.
+- **Updating on Linux takes much less time:** if the new version doesn't change any package, it doesn't reinstall them or touch Electron. When Electron does change, it's ready before the restart, and the window opens on the first try.
+- **“Restart the window” shows only when it's needed:** it no longer appears when the window already restarted by itself, and no second restart is offered while installing. “Updating…” goes away as soon as it finishes, and the steps show what's really happening.
 
 ## 0.3.89
 

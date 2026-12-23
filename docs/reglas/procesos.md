@@ -5,6 +5,12 @@ Salieron de `AGENTS.md` (sección «Cómo se trabaja» y «Mapa rápido»): van 
 ## Build nuevo con motor
 
 - **Build nuevo con motor:** la ventana cliente compara la huella del build (`selloDe`) al arrancar; un `resinc` sin `saliendo` con build cambiado relanza la ventana (`vueltaDelMotor`, `electron/relanzar.ts`), y si no se puede saber, sólo recarga la página. Un canal nuevo del main que la ventana vieja no tiene hace rechazar el pedido: `resultadoCarpeta` lo distingue de «no es una carpeta» y dice que hay que reiniciar Trama.
+- **Actualizar en Linux (2026-12-23):** la ventana se relanza sola apenas el motor nuevo contesta, así que `instalar-producto.sh` deja todo puesto **antes** de
+  reiniciarlo: paquetes y Electron se arman aparte (`.deps-nuevo`, `preparar_electron`) y entran moviendo, nunca escribiendo encima del binario en uso (daba «Text file
+  busy»). Las huellas no llevan la versión de Trama (`huella_deps`, y la versión de Electron): con el lock entero, cada versión reinstalaba todo. Lo cubre `tests/instalar-actualizacion.test.ts`.
+- **El cartel de reiniciar:** mientras Actualizar instala (o el motor se va por SIGTERM) el motor viejo ya ve el build nuevo, y no tiene que ofrecerlo (`instalandoTrama`, `callar` en
+  `reinicio.ts`). El motor que arranca a mitad de la instalación la sigue hasta que termina (`seguirInstalador`). Lo que imprime el instalador (`paso   compilando`, `motor`, `ventana` y
+  la línea `hecho  app: instalando dependencias y compilando`) lo lee la versión **anterior**: no se cambia sin dejar la marca vieja.
 
 ## La llave del socket local (2026-12-21)
 
