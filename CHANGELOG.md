@@ -1,5 +1,21 @@
 # Cambios
 
+## Sin publicar
+
+- **El celular, renovado y con todas las funciones:** las preguntas, los permisos y «Cómo va» suben en una hoja desde abajo, la cabecera del chat muestra entero el título y el modelo, y las tarjetas se distinguen mejor del fondo. Los botones de un mensaje aparecen al tocarlo, no al desplazar.
+- **La lista, el chat y Misión se arrastran con el dedo en el celular:** el borde de la lista y el de Misión asoman a los costados del chat.
+- **El clip del celular abre Fotos, Cámara y Archivos.** Las imágenes se ven a todo el ancho y se agrandan con dos dedos.
+- **Las fotos de un chat se pasan de una a otra** al abrirlas, también las que mandaste vos.
+- **Barra para arrastrar en el chat,** en la computadora, y la rueda del mouse mueve la conversación aunque estés sobre una tarjeta.
+- **Se ve en qué máquina corre cada chat** (por ejemplo, PC o Laptop): en la lista, en la cabecera, en «Te espera» y al elegir máquina.
+- **La lista de chats muestra cada worker en un renglón,** en la computadora: estado, nombre, modelo y tiempo. El resto se ve al pasar por encima.
+- **Los workers aparecen adentro de su chat desde que arrancan y con su título,** también los de otra máquina.
+- **Lo que un líder le manda a otro se ve como un aviso** y ya no como un mensaje tuyo, ni cuenta como si lo hubieras dicho.
+- **Cuando vuelve el límite, siguen solos:** los workers que cortó el límite de Claude y el chat que quedó sin contestar retoman sin que escribas. Mientras tanto dicen «Espera cupo» con la hora. El chat tiene su interruptor para que no siga solo.
+- **Las preguntas pueden llevar fotos,** una por opción o una para toda la pregunta, en el chat y en el Tablero.
+- **Menos memoria:** el motor de Trama gasta menos, sobre todo con muchas conversaciones largas. Las pruebas pesadas de los workers corren de a turnos, y un worker en cola dice por qué espera.
+- **Workers de sólo lectura, en Linux:** su terminal corre encerrada y los archivos con claves del proyecto les quedan tapados.
+
 ## 0.3.88
 
 - **Seguir en un chat limpio:** cuando un chat ya se compactó muchas veces, una línea debajo de la caja ofrece abrir uno nuevo. Se lleva el resumen, los workers, los mensajes en cola, lo programado, las preguntas abiertas y lo que tenías escrito; el viejo queda guardado con «(anterior)» en el nombre.

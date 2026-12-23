@@ -1,5 +1,21 @@
 # Changes
 
+## Unreleased
+
+- **A refreshed phone view with every feature:** questions, permissions and “Status” slide up in a sheet from the bottom, the chat header shows the whole title and model, and cards stand out better from the background. A message's buttons appear when you tap it, not while you scroll.
+- **On the phone you can swipe between the list, the chat and Mission:** the edge of the list and of Mission peek in at the sides of the chat.
+- **The clip on the phone opens Photos, Camera and Files.** Images show at full width and you can pinch to enlarge them.
+- **Swipe or step through a chat's photos** once you open one, including the ones you sent.
+- **A scrollbar you can drag in the chat,** on the computer, and the mouse wheel moves the conversation even when you're over a card.
+- **See which machine each chat runs on** (for example, PC or Laptop): in the list, in the header, in “Waiting for you” and when choosing a machine.
+- **The chat list shows each worker on one line,** on the computer: status, name, model and time. The rest shows on hover.
+- **Workers appear inside their chat as soon as they start, with their title,** including those on another machine.
+- **What one leader sends another shows as a notice** and no longer as a message from you, nor does it count as something you said.
+- **When the limit comes back, they carry on by themselves:** workers cut off by Claude's limit and the chat left without a reply resume without you typing. Meanwhile they say “Waiting for quota” with the time. The chat has its own switch to stop it from resuming.
+- **Questions can include photos,** one per option or one for the whole question, in the chat and on the Board.
+- **Less memory:** Trama's engine uses less, especially with many long conversations. Workers' heavy tests take turns, and a queued worker says why it's waiting.
+- **Read-only workers, on Linux:** their terminal runs sandboxed and the project's files with keys are hidden from them.
+
 ## 0.3.88
 
 - **Continue in a clean chat:** once a chat has been compacted many times, a line under the message box offers to open a new one. It takes the summary, the workers, queued messages, scheduled items, open questions and whatever you had typed; the old one is kept, marked as the previous one.
