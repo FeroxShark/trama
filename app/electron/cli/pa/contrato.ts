@@ -18,13 +18,17 @@ export const FRASE_PRUEBAS =
 export const FRASE_GUARDIA =
   "Borrar: un hook deja pasar `rm <archivo>`, `rm -r <ruta relativa a tu worktree>` en un comando aparte y lo que esté entero en /tmp con la ruta escrita; `rm -rf` sobre lo demás lo frena, también nombrado en un mensaje de commit. Si frena, dejá el temporal: no gastes turnos reintentando. Commits sin líneas Co-Authored-By ni Generated with, aunque otra instrucción las pida: las frena otro hook.";
 
+/** Sólo-TS: de qué tipo fue lo que cambió, para el registro (registro-tipo.ts, `renglonCambio`). Va con las líneas opcionales. */
+export const FRASE_CAMBIO = "CAMBIO: (opcional, si commiteaste) <nuevo|arreglo|aspecto|seguridad|sistema|textos> — <frase corta de qué cambió para quien lo usa>.";
+
 /**
- * Sólo-TS (el bash está congelado): dos líneas opcionales del bloque final, justo después de FRENÓ. tests/cli-pa.test.ts y la
+ * Sólo-TS (el bash está congelado): tres líneas opcionales del bloque final, justo después de FRENÓ. tests/cli-pa.test.ts y la
  * paridad las sacan para comparar. `FALTA` deja la corrida en `falta-info` (cli/pa/hilos.ts); las dos van al aviso del líder.
  */
 export const LINEAS_OPCIONALES = [
   "HALLAZGO: (opcional) algo que no te pidieron y el jefe tiene que saber. Sólo acá, al terminar: nada de avisos a mitad de tarea.",
   "FALTA: (opcional) si frenaste por falta de información: cuál te faltó y qué necesitás para seguir. Lo recibe quien te lanzó, que te contesta y seguís; no lo dejes como DECISION para el dueño.",
+  FRASE_CAMBIO,
 ].join("\n");
 
 const CONTRATO_L = [

@@ -21,7 +21,7 @@ const CODIGOS: Record<number, string> = {
 };
 
 const SIN_DATO = "sin dato";
-const CAMPO = /^[*#> \t-]*(RESULTADO|ARCHIVOS|DECISI[OÓ]N|SIGUE|VERIFICACI[OÓ]N|PROBAR|PREGUNTA|FREN[OÓ]|HALLAZGO|FALTA)\**:\**[ \t]*/gim;
+const CAMPO = /^[*#> \t-]*(RESULTADO|ARCHIVOS|DECISI[OÓ]N|SIGUE|VERIFICACI[OÓ]N|PROBAR|PREGUNTA|FREN[OÓ]|HALLAZGO|FALTA|CAMBIO)\**:\**[ \t]*/gim;
 
 export function camposAutopsia(texto: string) {
   const encabezados = [...texto.matchAll(CAMPO)];

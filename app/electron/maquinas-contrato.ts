@@ -188,6 +188,10 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "archivo:existen": "local",
   // Las últimas líneas de la salida de una tarea de fondo del líder (tarea-salida.ts): también se lee de esta máquina.
   "tarea:salida": "local",
+  // El registro de cambios (registro-cambios.ts): los repos y el estado de `pa` de esta máquina.
+  "registro:leer": "local",
+  "registro:cambios": "local",
+  "registro:chat": "local",
   "historial:consultar": "local",
   "historial:arranque": "local",
   "historial:medir": "local",

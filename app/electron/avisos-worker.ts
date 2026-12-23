@@ -533,7 +533,7 @@ const RENGLON_REVISADO = /^revisado por pa: [^\n]*\n?/m;
 const TOPE_REVISADO = 180;
 const LUGAR_REVISADO: Readonly<Record<string, number>> = { RESULTADO: 131, VERIFICACION: 50 };
 /** Cualquier encabezado del bloque del worker (`RESULTADO:`, `ARCHIVOS:`, `FRENÓ:`…): corta la parte anterior. */
-const ENCABEZADO = /^\s*\**(RESULTADO|ARCHIVOS|VERIFICACI[OÓ]N|DECISI[OÓ]N|SIGUE|FREN[OÓ]|HALLAZGO|FALTA|PROBAR|PREGUNTA|MOTIVO|CONTEXTO|OPCI[OÓ]N|DEFECTO)\**:\**[ \t]*/;
+const ENCABEZADO = /^\s*\**(RESULTADO|ARCHIVOS|VERIFICACI[OÓ]N|DECISI[OÓ]N|SIGUE|FREN[OÓ]|HALLAZGO|FALTA|CAMBIO|PROBAR|PREGUNTA|MOTIVO|CONTEXTO|OPCI[OÓ]N|DEFECTO)\**:\**[ \t]*/;
 
 /**
  * El bloque que dejó un worker (`result` de su `.json`) en poco: RESULTADO, VERIFICACION, DECISION y SIGUE, cada uno con su tope

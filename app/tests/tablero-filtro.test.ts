@@ -435,7 +435,8 @@ test("6. Instrucciones en contrato, lider-arma y ayuda de tablero agregar (sin a
     assert.match(texto, /quedó\s+sin terminar/i);
   }
   // El contrato base antes pesaba ~6200 chars; el nuevo tiene que quedar más corto.
-  assert.ok(CONTRATO.length <= 5400, `contrato demasiado largo (${CONTRATO.length} chars)`);
+  // 5600: entró el renglón CAMBIO del registro (FRASE_CAMBIO, menos de 200).
+  assert.ok(CONTRATO.length <= 5600, `contrato demasiado largo (${CONTRATO.length} chars)`);
 
   assert.match(PROMPT_LOCAL, /sobrevive a la sesión/);
   assert.match(PROMPT_LOCAL, /tablero listar --proyecto/);

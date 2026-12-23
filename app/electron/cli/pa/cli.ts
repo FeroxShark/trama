@@ -44,6 +44,7 @@ export interface Globales {
   bien: Subcomando;
   bienAuto: Subcomando;
   rinde: Subcomando;
+  registro: Subcomando;
   cupoGemini: Subcomando;
   modelos: Subcomando;
   geminiProyectos: Subcomando;
@@ -339,6 +340,7 @@ const GLOBALES: Record<string, keyof Globales> = {
   "--bien": "bien",
   "--bien-auto": "bienAuto",
   "--rinde": "rinde",
+  "--registro": "registro",
   "--cupo-gemini": "cupoGemini",
   "--modelos": "modelos",
   "--gemini-proyectos": "geminiProyectos",

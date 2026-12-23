@@ -56,8 +56,7 @@ let ultimoBueno: { archivo: string; proyectos: Proyecto[] } | null = null;
  * carpeta son alias: gana el que coincide con el slug, si no el más corto). Sin
  * home ni "/". La ruta más larga primero (proyectos anidados).
  */
-export async function registro(): Promise<Proyecto[]> {
-  const archivo = rutaRegistry();
+export async function registro(archivo: string = rutaRegistry()): Promise<Proyecto[]> {
   let regs: {
     name?: unknown;
     path?: unknown;

@@ -42,7 +42,7 @@ const cortar = (s: string, n: number) => {
   return cs.length > n ? cs.slice(0, n).join("") : s;
 };
 
-const OTRO = /^[*#> \t-]*(RESULTADO|ARCHIVOS|DECISI(O|Ó)N|SIGUE|FREN(O|Ó)|HALLAZGO|FALTA)[*]*:/;
+const OTRO = /^[*#> \t-]*(RESULTADO|ARCHIVOS|DECISI(O|Ó)N|SIGUE|FREN(O|Ó)|HALLAZGO|FALTA|CAMBIO)[*]*:/;
 
 /**
  * `campo_de`: el valor de un encabezado (`DECISI(O|Ó)N`, `SIGUE`…) del bloque del worker, tolerante a markdown. Con `todo`, el
@@ -113,7 +113,7 @@ export function verificacionDe(texto: string): string {
       }
       continue;
     }
-    if (/^[*#> \t-]*(RESULTADO|ARCHIVOS|DECISI[^:*]{1,2}N|SIGUE|PROBAR|PREGUNTA|FREN(O|Ó)|HALLAZGO|FALTA)[*]*:/i.test(l)) break;
+    if (/^[*#> \t-]*(RESULTADO|ARCHIVOS|DECISI[^:*]{1,2}N|SIGUE|PROBAR|PREGUNTA|FREN(O|Ó)|HALLAZGO|FALTA|CAMBIO)[*]*:/i.test(l)) break;
     t += "\n" + l;
   }
   return t;

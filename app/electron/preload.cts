@@ -235,6 +235,13 @@ const puente = {
     despertar: (sid: string): Promise<void> => invocar("programados:despertar", sid),
     alCambio: oir("programados:cambio"),
   },
+  /** Qué se fue cambiando en cada proyecto (electron/registro-cambios.ts; los tipos, en registro-contrato.ts), sin validar. */
+  registro: {
+    leer: (): Promise<unknown> => invocar("registro:leer"),
+    cambios: (proyecto: string, cuantos?: number): Promise<unknown> => invocar("registro:cambios", proyecto, cuantos),
+    delChat: (sid: string): Promise<unknown> => invocar("registro:chat", sid),
+    alCambio: oir("registro:cambio"),
+  },
   paneles: {
     ajustes: (): Promise<unknown> => invocar("ajustes:leer"),
     umbralContexto: (): Promise<unknown> => invocar("contexto:umbral"),

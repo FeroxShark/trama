@@ -69,7 +69,7 @@ export function bloqueDe(res: string): Bloque {
       cierra();
       continue;
     }
-    if (/^(RESULTADO|ARCHIVOS|DECISI(O|Ó)N|SIGUE|FREN(O|Ó)|HALLAZGO|FALTA)[ \t*_]*:/.test(h)) {
+    if (/^(RESULTADO|ARCHIVOS|DECISI(O|Ó)N|SIGUE|FREN(O|Ó)|HALLAZGO|FALTA|CAMBIO)[ \t*_]*:/.test(h)) {
       q = null;
       cierra();
       continue;
@@ -157,7 +157,7 @@ export function bloqueDe(res: string): Bloque {
   };
 }
 
-const OTRO_ENC = /^[*#> \t-]*(RESULTADO|ARCHIVOS|DECISI(O|Ó)N|SIGUE|FREN(O|Ó)|HALLAZGO|FALTA|PREGUNTA|MOTIVO|CONTEXTO|IMAGEN|OPCI(O|Ó)N|DEFECTO|PROBAR)[*]*:/i;
+const OTRO_ENC = /^[*#> \t-]*(RESULTADO|ARCHIVOS|DECISI(O|Ó)N|SIGUE|FREN(O|Ó)|HALLAZGO|FALTA|CAMBIO|PREGUNTA|MOTIVO|CONTEXTO|IMAGEN|OPCI(O|Ó)N|DEFECTO|PROBAR)[*]*:/i;
 
 function campoPuro(re: string, texto: string, todo = false): string {
   const l = texto.split("\n");

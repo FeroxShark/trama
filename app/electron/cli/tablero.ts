@@ -23,6 +23,7 @@ import { MARCA_DUENO } from "./tablero-ayuda.ts";
 import { ErrorFoto, borrarFotos, conRutas, fotosDe, guardarFoto, nombraFoto, prepararFoto, sinFotos, type FotoLista } from "./tablero-fotos.ts";
 import { palabras, sonParecidas, titulosIguales } from "../tablero-parecido.ts";
 import { ErrorTipo, Salida, enteroPy, parsear, reprPy, type Accion, type Io, type Parser } from "./tablero-args.ts";
+import { crearRegistro } from "../registro-cambios.ts";
 
 type Env = Record<string, string | undefined>;
 /** Lo que vino en `--imagen` (`null` = sacarla) y en cada `--opcion-imagen`. */
@@ -1701,6 +1702,18 @@ export class Tablero {
     return d;
   }
 
+  /** La semana del proyecto según el caché del registro (`pa --registro`); sin caché o sin cambios, nada. */
+  private async semanaDeFicha(nombre: string): Promise<{ total7: number; ultimo: string } | null> {
+    const reg = this.registro();
+    const [, ent] = reg.resolver(nombre);
+    if (!ent) return null;
+    try {
+      return await crearRegistro({ registry: "", paState: this.paState, hilosState: "", pacman: null }).semana(reg.ruta(ent));
+    } catch {
+      return null; // un repo roto no rompe la ficha
+    }
+  }
+
   async cmdFicha(a: Item) {
     const d = await this.datosFicha(this.registro(), a.proyecto);
     if (a.json) return this.salidaJson(d);
@@ -1711,6 +1724,8 @@ export class Tablero {
     L.push(cab);
     const c = d.commit;
     if (c) L.push(`commit: ${c.hash} ${c.fecha} ${recorte(c.asunto, 80)} (${c.edad}) · árbol ${d.sucio ? "sucio" : "limpio"}`);
+    const semana = await this.semanaDeFicha(a.proyecto);
+    if (semana) L.push(`esta semana: ${semana.total7} cambios, lo último: ${recorte(semana.ultimo, 90)}`);
     if (d.ramas.length) {
       const rs = d.ramas.map((r: Item) => r.rama + (r.en_curso ? " (en curso)" : ""));
       L.push(`ramas sin integrar (${rs.length}): ` + rs.slice(0, 6).join(", ") + (rs.length > 6 ? ` … +${rs.length - 6}` : ""));

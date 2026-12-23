@@ -50,6 +50,7 @@ import { crearPasos } from "./pasos-worker.ts";
 import { crearArranque } from "./arranque.ts";
 import { fijarAlmacenAgy, resolverBinario, resolverClaude } from "./binario.ts";
 import { crearHistorial } from "./historial.ts";
+import { crearRegistro, opcionesRegistro } from "./registro-cambios.ts";
 import { refrescarUsoSkills } from "./skills-lider.ts";
 import { crearIndiceClaudeCode, sidsDePa, vistaConvs } from "./claude-code.ts";
 import { armarHistorial, borrarDelHistorial, crearRegistroCierres, papeleraArchivoReal, rutaDeHistorial } from "./historial-chats.ts";
@@ -430,6 +431,8 @@ const pasos = crearPasos({
  * como mucho una vez por hora. Con fixtures, bench o captura no corre (`HILOS_HISTORIAL=0` lo apaga).
  */
 const historial = crearHistorial({ proyectos: TRANSCRIPTS, paState: PA_STATE, carpeta: path.join(ESTADO, "historial") });
+/** Qué se fue cambiando en cada proyecto (registro-cambios.ts): sin reloj propio, se lee cuando la pantalla lo pide. */
+const registroCambios = crearRegistro({ ...opcionesRegistro(), paState: PA_STATE, hilosState: ESTADO, alCambiar: () => enviar("registro:cambio", null) });
 /** Qué skills usan los líderes (skills-lider.ts): se rehace una vez por día, un rato después de que hubo movimiento (que la app termine de arrancar). */
 let relojUsoSkills: NodeJS.Timeout | null = null;
 const pedirUsoSkills = () => {
@@ -2396,6 +2399,9 @@ export function armarNucleo() {
       quitar: (s) => cierres.quitar(s),
     }),
   );
+  manejar("registro:leer", () => registroCambios.leer());
+  manejar("registro:cambios", (_e, proyecto: unknown, cuantos: unknown) => (typeof proyecto === "string" ? registroCambios.cambios(proyecto, Number(cuantos) || undefined) : null));
+  manejar("registro:chat", (_e, sid: unknown) => (typeof sid === "string" ? registroCambios.delChat(sid) : []));
   manejar("historial:consultar", (_e, dias: unknown, rol: unknown) => historial.ultimos(dias, rol));
   manejar("historial:arranque", () => arranque.leer());
   manejar("historial:medir", () => arranque.medir());

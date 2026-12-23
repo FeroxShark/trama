@@ -28,6 +28,7 @@ import { cmdInstalado } from "./pa/instalar.ts";
 import { cmdRevertir } from "./pa/revertir.ts";
 import { cmdTraspaso } from "./pa/traspaso.ts";
 import { cmdRinde } from "./pa/rinde.ts";
+import { cmdRegistro } from "./pa/registro.ts";
 import { cmdCupoGemini, cmdGeminiProyectos, cmdModelos } from "./pa/tabla-modelos.ts";
 
 /** Otro `pa` igual a éste (los intentos de -m a,b,c), con la salida a la vista. */
@@ -65,6 +66,7 @@ export const deps: Deps = {
     bien: (a, pa) => cmdBien(pa, a),
     bienAuto: (_a, pa) => cmdBienAuto(pa),
     rinde: (a, pa) => cmdRinde(pa, a),
+    registro: (a, pa) => cmdRegistro(pa, a),
     modelos: (a, pa) => cmdModelos(pa, a),
     cupoGemini: (a, pa) => cmdCupoGemini(pa, a),
     geminiProyectos: (a, pa) => cmdGeminiProyectos(pa, a),

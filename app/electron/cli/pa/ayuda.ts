@@ -170,6 +170,7 @@ export const AYUDA: readonly string[] = [
   "  pa --rinde --por fase|tarea          lo mismo agrupado por fase (--fase) o por tarea madre (--tarea) en vez de por tipo",
   "  pa --rinde --rubrica [--json]        acierto de la rúbrica por fila: corridas, cuántas corrieron con el modelo estimado y % que",
   "                                       se integró sin retrabajo con él",
+  "  pa --registro [proyecto] [--dias N] [--json]  qué se fue cambiando en cada proyecto y cuánto (git, `pa` y tokens; sin modelos)",
   "  pa --esperar-todos [--timeout N]     cobrar TODAS tus corridas async pendientes, de todos los proyectos,",
   "                                       en una sola llamada (un turno del jefe para N resultados)",
   "  pa --estado                          qué corre ahora y qué sesión hay guardada por proyecto",

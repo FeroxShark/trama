@@ -7,6 +7,7 @@
 // Los candados son los de base/lock.ts con las mismas rutas de `lock/` que el bash como clave: interoperan entre `pa` de TS, no con
 // el flock del bash (la etapa 11 cambia todo junto).
 import { refrescarDeId } from "./sesion.ts";
+import { registrarIntegracion } from "./registro.ts";
 import { spawn } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
@@ -670,6 +671,10 @@ export async function cmdNoIntegrar(x: Proy, t: string, o: { motivo?: string; sa
   return 0;
 }
 
+/** Qué entró y de qué chat, para `pa --registro` y la pantalla «Registro». Va antes de borrar la `.corrida`. */
+const paraElRegistro = (x: Proy, id: string, antes: string, despues: string) =>
+  registrarIntegracion(x.pa, { id, proyecto: x.slug, dirEstado: x.dir, repo: x.ruta, antes, despues }, (repo, args) => gs(x, repo, args));
+
 /** `cmd_integrar`. */
 export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; completos?: boolean } = {}): Promise<number> {
   const { pa } = x;
@@ -830,6 +835,7 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
       if (wr) await g(x, wr, ["checkout", "-q", "--detach"]);
       await finIntegrar();
       await anotarIntegrada(pa, { id: t, proyecto: x.slug, rama: r, ramaPpal, antes: headPpal, despues: headPpal, commits: 0, accion: "integrada" });
+      await paraElRegistro(x, t, bc, r);
       await sigueAlTablero(x, t, headPpal);
       if (await gOk(x, x.ruta, ["branch", "-q", "-d", r])) rmSync(c, { force: true });
       io.out(`pa: ${r} ya estaba entera en ${ramaPpal} de '${x.slug}'; no había nada que integrar.\n`);
@@ -981,6 +987,7 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
   await finIntegrar();
   const headNuevo = await gs(x, x.ruta, ["rev-parse", "HEAD"]);
   await anotarIntegrada(pa, { id: t, proyecto: x.slug, rama: r, ramaPpal, antes: headPpal, despues: headNuevo, commits: n, accion: "integrada" });
+  await paraElRegistro(x, t, headPpal, headNuevo);
   await sigueAlTablero(x, t, headNuevo);
   io.out(`pa: integrada ${r} en ${ramaPpal} de '${x.slug}' (${n} commit(s)).\n`);
   if (await existeRama(x, x.ruta, r)) {

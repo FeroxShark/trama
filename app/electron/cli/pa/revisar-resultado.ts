@@ -17,7 +17,7 @@ const PARTES: readonly (readonly [string, string])[] = [
   ["RESULTADO", "RESULTADO"], ["ARCHIVOS", "ARCHIVOS"], ["VERIFICACION", "VERIFICACI[OÓ]N"], ["DECISION", "DECISI[OÓ]N"], ["SIGUE", "SIGUE"], ["FRENÓ", "FREN[OÓ]"],
 ];
 const encabezado = (re: string) => new RegExp(`^[*#> \\t-]*(?:${re})[*]*(?:[ \\t]*\\([^)]*\\))?:[*]*`, "i"); // «ARCHIVOS (4 commits):» también
-const OTRO = encabezado("RESULTADO|ARCHIVOS|VERIFICACI[OÓ]N|DECISI[OÓ]N|SIGUE|FREN[OÓ]|HALLAZGO|FALTA|PROBAR|PREGUNTA");
+const OTRO = encabezado("RESULTADO|ARCHIVOS|VERIFICACI[OÓ]N|DECISI[OÓ]N|SIGUE|FREN[OÓ]|HALLAZGO|FALTA|CAMBIO|PROBAR|PREGUNTA");
 
 /** Las partes del contrato que el bloque no trae. */
 export function partesQueFaltan(resultado: string): string[] {
