@@ -11,13 +11,16 @@ import type { Imagen } from "../../electron/imagenes";
 import { nombreDe, rutaImagen } from "../../electron/imagen-ruta";
 import { archivoDeRuta } from "../../electron/archivo-ruta";
 import { fuente } from "../datos/fuente";
+import { useAtrasVisor } from "../angosto";
 import { useFoco } from "../foco";
 import { MODO } from "../modo";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { esArchivo, urlDe, type Adjunto } from "./adjuntos";
 import { MaquinaDelChat } from "./maquina-chat";
+import { useDosDedos } from "./dos-dedos";
 import { VerArchivo } from "./VerArchivo";
+import { pellizco } from "./visor-zoom";
 
 const ABRIR = { type: "spring", stiffness: 520, damping: 40 } as const;
 
@@ -27,13 +30,32 @@ const VISOR_CARGANDO = MODO.captura === "lider-imagenes" && MODO.variante === "v
 /** Qué se ve en el visor mientras la imagen no está: nada que se mueva, una línea quieta. */
 type Carga = "cargando" | "lista" | "falla";
 
-export function Visor({ img, alCerrar }: { img: Imagen; alCerrar: () => void }) {
+export function Visor({ img, src, alCerrar }: { img?: Imagen; /** O la URL ya armada. */ src?: string; alCerrar: () => void }) {
   const quieto = useReducedMotion();
+  // El atrás del celular cierra el visor, no el chat.
+  const cerrar = useAtrasVisor(alCerrar);
   useIdioma();
   const [carga, setCarga] = useState<Carga>("cargando");
   const foto = useRef<HTMLImageElement>(null);
   const caja = useRef<HTMLDivElement>(null);
-  useFoco(caja, { alCerrar });
+  useFoco(caja, { alCerrar: cerrar });
+  // Con dos dedos se agranda y con uno, agrandada, se corre. La cuenta es la del visor de archivos (visor-zoom.ts).
+  const [vista, setVista] = useState({ escala: 1, pan: { x: 0, y: 0 } });
+  const base = useRef(vista);
+  useDosDedos(caja, {
+    empezar: () => (base.current = vista),
+    mover: (factor, antes, ahora) => {
+      const f = foto.current;
+      const c = caja.current;
+      if (!f || !c) return;
+      const r = c.getBoundingClientRect();
+      const centro = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      setVista(
+        pellizco(base.current, factor, { x: antes.x - centro.x, y: antes.y - centro.y }, { x: ahora.x - antes.x, y: ahora.y - antes.y }, { ancho: f.offsetWidth, alto: f.offsetHeight }, { ancho: r.width, alto: r.height }, 1, 1),
+      );
+    },
+    puedeCorrer: () => vista.escala > 1.01,
+  });
   // Una imagen que ya estaba en el caché del navegador no avisa con `load` si llegó antes de enganchar el aviso.
   useLayoutEffect(() => {
     const f = foto.current;
@@ -51,7 +73,8 @@ export function Visor({ img, alCerrar }: { img: Imagen; alCerrar: () => void }) 
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: quieto ? 0 : 0.14 }}
-      onClick={alCerrar}
+      // Agrandada, un toque la vuelve a entera; entera, cierra.
+      onClick={() => (vista.escala > 1.01 ? setVista({ escala: 1, pan: { x: 0, y: 0 } }) : cerrar())}
     >
       {carga !== "lista" ? (
         <div className="visor-estado" role="status" data-falla={carga === "falla" ? "" : undefined}>
@@ -60,7 +83,8 @@ export function Visor({ img, alCerrar }: { img: Imagen; alCerrar: () => void }) 
       ) : null}
       <motion.img
         ref={foto}
-        src={VISOR_CARGANDO ? undefined : urlDe(img)}
+        src={VISOR_CARGANDO ? undefined : (src ?? (img ? urlDe(img) : undefined))}
+        style={vista.escala === 1 ? undefined : { translate: `${vista.pan.x}px ${vista.pan.y}px`, scale: vista.escala }}
         alt={t("adjunto.imagen")}
         data-lista={carga === "lista" ? "" : undefined}
         onLoad={() => setCarga("lista")}
@@ -77,7 +101,7 @@ export function Visor({ img, alCerrar }: { img: Imagen; alCerrar: () => void }) 
         data-tip={t("adjunto.cerrar")}
         onClick={(e) => {
           e.stopPropagation();
-          alCerrar();
+          cerrar();
         }}
       >
         <X size={16} strokeWidth={2.2} />

@@ -1,0 +1,179 @@
+// Lo que decide adjuntar desde el celular (Adjuntar.tsx): qué selector abre cada opción, la imagen del portapapeles y la cola de lo que
+// se está preparando o falló. Puro (sin React ni DOM): lo prueba `tests/adjuntar.test.ts`.
+
+/**
+ * Los atributos de cada `<input type="file">`. Chrome en Android abre el selector de fotos del sistema (la galería, sin cámara ni archivos) sólo
+ * si no hay `capture` y TODOS los tipos aceptados son de imagen o video (`shouldUsePhotoPicker` e `isSupportedPhotoPickerTypes`):
+ * https://chromium.googlesource.com/chromium/src/+/main/ui/android/java/src/org/chromium/ui/base/SelectFileDialog.java (leído el 2026-12-22).
+ * Con `capture` y sólo imagen abre la cámara directo. Sin `accept` sale el menú de cámara, video y archivos: por eso «Archivos»
+ * usa antes `elegirConSistema`. En iPhone, `image/*` abre Fototeca / Sacar foto y sin `accept` suma «Elegir archivo».
+ */
+export const SELECTORES = {
+  /** La computadora: igual que siempre. */
+  escritorio: { multiple: true },
+  fotos: { accept: "image/*", multiple: true },
+  camara: { accept: "image/*", capture: "environment" },
+  archivos: { multiple: true },
+} as const satisfies Record<string, { accept?: string; capture?: "environment"; multiple?: boolean }>;
+
+export type Selector = keyof typeof SELECTORES;
+
+/** La hoja de opciones es sólo del celular: angosto y con el dedo. */
+export const conHoja = (angosto: boolean, tactil: boolean): boolean => angosto && tactil;
+
+// --- «Archivos» sin el menú de cámara ------------------------------------------------------------------------------------------------------
+
+type ConSelector = { showOpenFilePicker?: (o: { multiple: boolean }) => Promise<readonly { getFile(): Promise<File> }[]> };
+
+/**
+ * El explorador de archivos del sistema, directo (Chrome de Android desde la 132, sólo con https). `null`: el navegador no lo tiene y va el
+ * `<input>`. Cancelar da una lista vacía; cualquier otro error se lanza. Hay que llamarlo dentro del toque.
+ */
+export function elegirConSistema(ventana: object): Promise<File[]> | null {
+  const v = ventana as ConSelector;
+  if (typeof v.showOpenFilePicker !== "function") return null;
+  return v.showOpenFilePicker({ multiple: true }).then(
+    (hs) => Promise.all(hs.map((h) => h.getFile())),
+    (e: unknown) => {
+      if ((e as { name?: string } | null)?.name === "AbortError") return [];
+      throw e;
+    },
+  );
+}
+
+// --- «Pegar imagen» ----------------------------------------------------------------------------------------------------------------------
+
+type Portapapeles = {
+  clipboard?: { read?: () => Promise<readonly { types: readonly string[]; getType(t: string): Promise<Blob> }[]> };
+  permissions?: { query(d: { name: PermissionName }): Promise<{ state: string }> };
+};
+
+/**
+ * Las imágenes del portapapeles, si el navegador deja leerlas con el toque que abre la hoja; si no, ninguna (y «Pegar imagen» no se muestra).
+ * Sólo donde existe el permiso `clipboard-read` (Chrome: pregunta una vez). Safari y Firefox mostrarían su propio globo «Pegar» en cada
+ * toque del clip: ahí no se lee.
+ */
+export async function imagenesDelPortapapeles(nav: object): Promise<File[]> {
+  const n = nav as Portapapeles;
+  if (!n.clipboard?.read || !n.permissions) return [];
+  try {
+    if ((await n.permissions.query({ name: "clipboard-read" as PermissionName })).state === "denied") return [];
+    const fs: File[] = [];
+    for (const item of await n.clipboard.read()) {
+      const tipo = item.types.find((t) => t.startsWith("image/"));
+      if (tipo) fs.push(new File([await item.getType(tipo)], `pegada.${tipo.slice(6).split("+")[0]}`, { type: tipo }));
+    }
+    return fs;
+  } catch {
+    return [];
+  }
+}
+
+// --- La cola de lo que se prepara o falló ----------------------------------------------------------------------------------------------------
+
+/** Algo elegido que todavía no está en la caja: se prepara (se achica o se sube) o falló. */
+export type Subida = {
+  id: number;
+  nombre: string;
+  esImagen: boolean;
+  /** Para la miniatura al instante (URL local); `null`: no es imagen. */
+  vista: string | null;
+  estado: "preparando" | "listo" | "falla";
+  motivo: string;
+  /** Si tiene sentido volver a probar (un archivo demasiado grande, no). */
+  reintentable: boolean;
+};
+
+export type Fallo = { motivo: string; reintentable: boolean };
+
+export type Tarea<T> = {
+  preparar: (f: File) => Promise<T>;
+  /** Lo que salió bien de una tanda, en el orden elegido. */
+  entregar: (listos: T[]) => void;
+  explicar: (e: unknown) => Fallo;
+};
+
+export type Vistas = { crear: (f: File) => string; soltar: (url: string) => void };
+
+const VISTAS: Vistas = { crear: (f) => URL.createObjectURL(f), soltar: (u) => URL.revokeObjectURL(u) };
+
+export function colaDeSubidas(vistas: Vistas = VISTAS) {
+  type Item = Subida & { archivo: File };
+  const cajas = new Map<string, readonly Item[]>();
+  const tareas = new Map<number, Tarea<unknown>>();
+  const oyentes = new Set<() => void>();
+  const VACIO: readonly Item[] = [];
+  let n = 0;
+
+  const leer = (clave: string): readonly Subida[] => cajas.get(clave) ?? VACIO;
+  const poner = (clave: string, l: readonly Item[]) => {
+    if (l.length) cajas.set(clave, l);
+    else cajas.delete(clave);
+    oyentes.forEach((f) => f());
+  };
+  const esta = (clave: string, id: number) => (cajas.get(clave) ?? VACIO).some((x) => x.id === id);
+  const cambiar = (clave: string, id: number, cambio: Partial<Item>) => {
+    if (esta(clave, id)) poner(clave, (cajas.get(clave) ?? VACIO).map((x) => (x.id === id ? { ...x, ...cambio } : x)));
+  };
+  const sacar = (clave: string, ids: readonly number[]) => {
+    const l = cajas.get(clave) ?? VACIO;
+    for (const x of l)
+      if (ids.includes(x.id)) {
+        if (x.vista) vistas.soltar(x.vista);
+        tareas.delete(x.id);
+      }
+    poner(clave, l.filter((x) => !ids.includes(x.id)));
+  };
+
+  /** Prepara una tanda; cuando terminaron todas, entrega las que salieron (sin las que se sacaron en el camino). */
+  async function correr<T>(clave: string, items: readonly Item[], tarea: Tarea<T>) {
+    const salidas = await Promise.all(
+      items.map(async (x) => {
+        try {
+          const ok = await tarea.preparar(x.archivo);
+          cambiar(clave, x.id, { estado: "listo" });
+          return { id: x.id, ok };
+        } catch (e) {
+          cambiar(clave, x.id, { estado: "falla", ...tarea.explicar(e) });
+          return null;
+        }
+      }),
+    );
+    const vivas = salidas.flatMap((s) => (s && esta(clave, s.id) ? [s] : []));
+    if (!vivas.length) return;
+    // Primero a la caja y después se van de acá: así la miniatura no desaparece ni un cuadro.
+    tarea.entregar(vivas.map((s) => s.ok));
+    sacar(clave, vivas.map((s) => s.id));
+  }
+
+  return {
+    leer,
+    escuchar(fn: () => void) {
+      oyentes.add(fn);
+      return () => void oyentes.delete(fn);
+    },
+    subir<T>(clave: string, archivos: readonly File[], tarea: Tarea<T>): Promise<void> {
+      if (!archivos.length) return Promise.resolve();
+      const items = archivos.map((archivo): Item => {
+        const esImagen = archivo.type.startsWith("image/");
+        const id = ++n;
+        tareas.set(id, tarea as Tarea<unknown>);
+        return { id, archivo, nombre: archivo.name || "archivo", esImagen, vista: esImagen ? vistas.crear(archivo) : null, estado: "preparando", motivo: "", reintentable: false };
+      });
+      poner(clave, [...(cajas.get(clave) ?? VACIO), ...items]);
+      return correr(clave, items, tarea);
+    },
+    reintentar(clave: string, id: number): Promise<void> {
+      const x = (cajas.get(clave) ?? VACIO).find((y) => y.id === id);
+      const tarea = tareas.get(id);
+      if (!x || !tarea || x.estado !== "falla") return Promise.resolve();
+      cambiar(clave, id, { estado: "preparando", motivo: "" });
+      return correr(clave, [x], tarea);
+    },
+    quitar: (clave: string, id: number) => sacar(clave, [id]),
+    vaciar: (clave: string) => sacar(clave, (cajas.get(clave) ?? VACIO).map((x) => x.id)),
+  };
+}
+
+/** Mientras algo se prepara no se manda: saldría el mensaje sin esa foto. Lo que falló no traba el resto. */
+export const preparando = (l: readonly Subida[]): boolean => l.some((x) => x.estado !== "falla");

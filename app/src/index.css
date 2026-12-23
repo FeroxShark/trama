@@ -5636,6 +5636,8 @@ summary.sis-div-t:hover,
   padding: var(--esp-8);
   background: var(--velo);
   cursor: zoom-out;
+  /* Los dedos los lleva el visor (dos-dedos.ts): sin esto el navegador agranda la página entera. */
+  touch-action: none;
 }
 .visor img {
   grid-area: 1 / 1;

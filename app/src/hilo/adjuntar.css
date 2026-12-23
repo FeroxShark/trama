@@ -1,0 +1,280 @@
+/* Adjuntar en el celular (Adjuntar.tsx): las tres opciones de la hoja y la tira de miniaturas de la caja. La hoja es la de hoja-celular.css.
+   Todo vive en el corte angosto y con fondo sólido: en el escritorio nada de esto existe. */
+@media (max-width: 35rem) {
+  .adj-hoja {
+    display: flex;
+    min-height: 0;
+    flex-direction: column;
+    gap: var(--esp-2);
+    padding: var(--esp-1) var(--esp-4) var(--esp-4);
+    overflow-y: auto;
+  }
+  .adj-ops {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--esp-2);
+  }
+  .adj-op,
+  .adj-pegar {
+    border: 0;
+    border-radius: 1rem;
+    background: var(--sup-2);
+    color: var(--texto-1);
+    font: inherit;
+    transition: transform 0.12s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .adj-op {
+    display: flex;
+    min-width: 0;
+    min-height: 7.5rem;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--esp-1-5);
+    padding: var(--esp-3) var(--esp-1);
+    text-align: center;
+  }
+  .adj-op svg {
+    color: var(--tinta-acento);
+  }
+  .adj-op b {
+    font-size: var(--letra-7);
+    font-weight: 600;
+    line-height: 1.2;
+  }
+  .adj-op small {
+    color: var(--texto-3);
+    font-size: var(--letra-4);
+    line-height: 1.25;
+    text-wrap: balance;
+  }
+  .adj-pegar {
+    display: flex;
+    min-height: 3.5rem;
+    align-items: center;
+    justify-content: center;
+    gap: var(--esp-2);
+    font-size: var(--letra-7);
+    font-weight: 600;
+  }
+  .adj-pegar svg {
+    color: var(--tinta-acento);
+  }
+  :is(.adj-op, .adj-pegar):active {
+    transform: scale(0.96);
+  }
+  :is(.adj-op, .adj-pegar, .adj-ver, .adj-x, .adj-otra):focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: -2px;
+  }
+
+  /* ---- La tira de la caja. En px: la miniatura y sus blancos no crecen con la letra. ---- */
+  .adj-caja {
+    width: 100%;
+    min-width: 0;
+    grid-column: 1 / -1;
+  }
+  .adj-tira {
+    display: flex;
+    gap: 8px;
+    padding: 2px 2px 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  .adj-ficha {
+    position: relative;
+    width: 96px;
+    height: 96px;
+    flex: none;
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--sup-2);
+  }
+  /* El contorno va por encima de la foto: sin él, una oscura se funde con la caja. */
+  .adj-ficha::after {
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--borde-4);
+    border-radius: inherit;
+    content: "";
+    pointer-events: none;
+  }
+  .adj-ficha[data-estado="falla"]::after {
+    border: 2px solid var(--rojo);
+  }
+  .adj-ver {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .adj-ver img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .adj-doc {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 8px;
+    color: var(--texto-2);
+    font-size: var(--letra-4);
+    line-height: 1.2;
+  }
+  .adj-doc > span {
+    display: -webkit-box;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  /* 44 px de toque en la esquina; lo que se ve es un círculo sólido más chico. */
+  .adj-x {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    right: 0;
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: start end;
+    padding: 6px;
+    border: 0;
+    background: none;
+  }
+  .adj-x > span {
+    display: grid;
+    width: 26px;
+    height: 26px;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--sup-0);
+    box-shadow: 0 0 0 1px var(--borde-5);
+    color: var(--texto-1);
+  }
+  .adj-x:active > span {
+    background: var(--sup-4);
+  }
+  /* Aparece sólo si tarda: lo que se prepara al toque no parpadea. */
+  .adj-espera {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 5px 4px;
+    background: var(--sup-0);
+    color: var(--texto-1);
+    font-size: var(--letra-3);
+    animation: adj-tarda 0.15s 0.3s backwards;
+    pointer-events: none;
+  }
+  .adj-espera i {
+    width: 11px;
+    height: 11px;
+    flex: none;
+    border: 2px solid var(--borde-5);
+    border-top-color: var(--acento);
+    border-radius: 50%;
+    animation: adj-gira 0.7s linear infinite;
+  }
+  .adj-falla {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 8px;
+    background: var(--sup-1);
+    color: var(--texto-1);
+    font-size: var(--letra-4);
+    font-weight: 600;
+    pointer-events: none;
+  }
+  .adj-falla svg {
+    color: var(--rojo);
+  }
+  .adj-otra {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: var(--sup-3);
+    color: var(--texto-1);
+    font: inherit;
+    font-size: var(--letra-4);
+    font-weight: 600;
+  }
+  .adj-motivo {
+    padding: 0 2px 6px;
+    color: var(--texto-2);
+    font-size: var(--letra-5);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .adj-motivo p {
+    margin: 0;
+  }
+
+  /* ---- Las imágenes del chat, a todo el ancho ---- */
+  .img-local[data-estado="lista"] {
+    max-width: 100%;
+  }
+  .img-local[data-estado="lista"] img {
+    height: auto;
+    max-height: none;
+  }
+  .yo:has(> .minis > button.miniatura) {
+    width: 100%;
+    max-width: 100%;
+  }
+  .yo button.miniatura {
+    height: auto;
+    max-height: none;
+    flex-basis: 100%;
+    aspect-ratio: auto;
+  }
+  .yo button.miniatura img {
+    height: auto;
+    object-fit: contain;
+  }
+}
+
+@keyframes adj-tarda {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes adj-gira {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .adj-espera i {
+    animation: none;
+  }
+  .adj-op,
+  .adj-pegar {
+    transition: none;
+  }
+}
