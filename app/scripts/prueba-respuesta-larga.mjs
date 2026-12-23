@@ -98,8 +98,9 @@ async function abrir() {
     return r.result?.result?.value;
   }
   // De fábrica las respuestas se ven enteras: acá se prueba el recorte prendido.
-  await en(() => { localStorage.setItem("trama:recortar-respuestas", "1"); location.reload(); });
-  await espera(500);
+  await cdp("Page.enable");
+  await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("trama:recortar-respuestas", "1")` });
+  await cdp("Page.reload");
   /** Espera hasta que `fn` devuelva algo verdadero (tope 10 s). */
   async function hasta(fn, que, ...args) {
     for (let i = 0; i < 100; i++) {
