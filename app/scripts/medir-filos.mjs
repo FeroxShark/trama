@@ -59,7 +59,9 @@ async function abrir(env, W = 412, H = 915) {
   for (let i = 0; i < 10 && !(await hasta(() => !!document.querySelector(".app"))); i++);
   await espera(900);
   await en(() => document.querySelector(".app").classList.remove("pointer-events-none"));
-  const t = (type, x, y) => cdp("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y }] });
+  // Cada evento lleva la hora en que el dedo lo hizo, como en un teléfono: sin eso CDP le pone la hora en que la página lo atiende,
+  // y con la página ocupada la velocidad medida sale falsa.
+  const t = (type, x, y) => cdp("Input.dispatchTouchEvent", { type, touchPoints: x === undefined ? [] : [{ x, y }], timestamp: (performance.timeOrigin + performance.now()) / 1000 });
   const dedo = { apoyar: (x, y) => t("touchStart", x, y), mover: (x, y) => t("touchMove", x, y), levantar: () => t("touchEnd"), cancelar: () => t("touchCancel") };
   const tocar = async (x, y, ms = 0) => {
     await dedo.apoyar(x, y);
@@ -106,11 +108,12 @@ async function abrir(env, W = 412, H = 915) {
       if (falta > 0) await espera(falta);
       enviados.push(dedo.mover(p.x, p.y));
     }
-    await Promise.all(enviados);
+    // Sin esperar respuestas: el dedo no espera a la página para levantarse.
     if (soltar) {
       if (!envion) await espera(130);
-      await dedo.levantar();
+      enviados.push(dedo.levantar());
     }
+    await Promise.all(enviados);
   };
   /** Recta de n pasos entre dos puntos, con arco opcional (dy extra en el medio). */
   const recta = (x0, y0, x1, y1, n = 16, arco = 0) =>
@@ -153,6 +156,7 @@ async function gestos() {
       { n: "largo lento (250 px, 700 ms)", dir: -1, puntos: a.recta(W * 0.85, y, W * 0.85 - 250, y, 24), ms: 700, quiere: "mision" },
       { n: "arco de pulgar (140 px, ±28 px, 280 ms)", dir: -1, puntos: a.recta(W * 0.7, y, W * 0.7 - 140, y, 16, 28), ms: 280, quiere: "mision" },
       { n: "arco que arranca hacia abajo (dy 12 px)", dir: -1, puntos: a.recta(W * 0.7, y, W * 0.7 - 140, y, 16).map((p, i, v) => ({ ...p, y: p.y + Math.sin((Math.PI * i) / (v.length - 1)) * 12 })), ms: 280, quiere: "mision" },
+      { n: "toquecito rápido al costado (30 px, 60 ms) no cambia de lugar", dir: -1, puntos: a.recta(W * 0.6, y, W * 0.6 - 30, y, 4), ms: 60, quiere: "chat", sinScroll: true },
       { n: "diagonal vertical (dx −50, dy 180)", dir: -1, puntos: a.recta(W * 0.6, y + 60, W * 0.6 - 50, y + 240, 16), ms: 320, quiere: "chat" },
       { n: "vertical con deriva (dx −18, dy 200)", dir: -1, puntos: a.recta(W * 0.6, y + 80, W * 0.6 - 18, y - 120, 16), ms: 360, quiere: "chat" },
       { n: "diagonal de scroll (dx −60, dy 200)", dir: -1, puntos: a.recta(W * 0.6, y + 60, W * 0.6 - 60, y - 140, 16), ms: 340, quiere: "chat" },
@@ -166,8 +170,8 @@ async function gestos() {
       await espera(450);
       const l = await a.lugar();
       const scroll = await a.en(() => document.querySelector(".conv-zona").scrollTop);
-      fila("pulgar", c.n, `${l.donde}${l.donde === "chat" && scroll !== antes ? " + scroll" : ""}`, l.donde === c.quiere && (c.quiere !== "chat" || scroll !== antes));
-      if (c.quiere === "chat") fila("scroll vertical", c.n, `scrollTop ${antes}→${scroll}`, Math.abs(scroll - antes) > 40);
+      fila("pulgar", c.n, `${l.donde}${l.donde === "chat" && scroll !== antes ? " + scroll" : ""}`, l.donde === c.quiere && (c.quiere !== "chat" || c.sinScroll || scroll !== antes));
+      if (c.quiere === "chat" && !c.sinScroll) fila("scroll vertical", c.n, `scrollTop ${antes}→${scroll}`, Math.abs(scroll - antes) > 40);
     }
     await volver();
     // Calentado: abrir Misión por el filo y volver, para que el pulgar mida el gesto y no el primer montaje.
@@ -199,8 +203,9 @@ async function gestos() {
     await espera(400);
     await a.en(() => document.querySelector('.filo[data-lado="mision"]').click());
     await espera(70);
-    const h1 = (await a.lugar()).h;
     await a.dedo.apoyar(W * 0.5, y);
+    // Dónde quedó al agarrarla (antes de apoyar seguía andando sola).
+    const h1 = (await a.lugar()).h;
     await a.dedo.mover(W * 0.5 + 40, y);
     await espera(50);
     const l2 = await a.lugar();
@@ -328,13 +333,23 @@ async function cajasYCuadros() {
       const l1 = await a.lugar();
       fila("cajas", `${caja.tipo} ya en su final: el gesto pasa a Misión`, `${l1.donde} (scroll ${scMax})`, l1.donde === "mision");
       await volver();
-      // La caja llega a su tope a mitad del gesto: ¿sigue Misión o se queda trabada?
+      // La caja llega a su tope a mitad del gesto: ese dedo es de la caja (como en una app nativa) y el siguiente pasa.
       await a.en(() => { const e = document.querySelector("[data-medir-caja]"); e.scrollLeft = Math.max(0, e.scrollWidth - e.clientWidth - 8); });
-      const limite = await a.en(() => document.querySelector("[data-medir-caja]").scrollLeft);
       await a.recorrer(a.recta(330, caja.y, 330 - 220, caja.y, 22), 320);
       await espera(450);
       const l2 = await a.lugar();
-      fila("cajas", `${caja.tipo} que llega a su tope a mitad del gesto`, `${l2.donde} (quedaban ${limite} px)`, l2.donde === "mision");
+      await volver();
+      await a.recorrer(a.recta(330, caja.y, 330 - 160, caja.y, 14), 280);
+      await espera(450);
+      const l2b = await a.lugar();
+      fila("cajas", `${caja.tipo} que llega a su tope: ese gesto la corre y el siguiente pasa`, `${l2.donde}, después ${l2b.donde}`, l2.donde === "chat" && l2b.donde === "mision");
+      await volver();
+      // Un envión corto sobre la caja sigue solo (inercia del navegador).
+      await a.en(() => (document.querySelector("[data-medir-caja]").scrollLeft = 0));
+      await a.recorrer(a.recta(300, caja.y, 300 - 60, caja.y, 6), 90);
+      await espera(700);
+      const inercia = await a.en(() => document.querySelector("[data-medir-caja]").scrollLeft);
+      fila("cajas", `${caja.tipo}: un envión de 60 px sigue corriendo solo`, `scroll ${inercia} de ${caja.max}`, inercia > 80);
       await volver();
       await a.en(() => (document.querySelector("[data-medir-caja]").scrollLeft = 0));
       await a.recorrer(a.recta(110, caja.y, 110 + 160, caja.y, 14), 280);
@@ -358,14 +373,15 @@ async function cajasYCuadros() {
 }
 
 // --- Chat largo y lista larga: cuadros al llegar ---------------------------------------------------------------------------------
-async function chatLargo() {
-  const a = await abrir({ HILOS_CAPTURA: "lider-formato", HILOS_VARIANTE: "larga" }, 412, 915);
+// "paginada" es un chat largo como llega de verdad (una tanda de mensajes); "larga", el peor caso: los 3000 dibujados.
+async function chatLargo(variante, msgs) {
+  const a = await abrir({ HILOS_CAPTURA: "lider-formato", HILOS_VARIANTE: variante }, 412, 915);
   const { W, H } = a;
   try {
     await a.queda("chat");
     await espera(500);
     const alto = await a.en(() => document.querySelector(".conv-zona").scrollHeight);
-    fila("chat largo", "alto de la conversación", `${alto} px`, alto > 2000);
+    fila("chat largo", `alto de la conversación (${msgs})`, `${alto} px`, alto > 2000);
     await a.cdp("Emulation.setCPUThrottlingRate", { rate: 4 });
     const y = H * 0.48;
     await a.en(() => {
@@ -394,7 +410,7 @@ async function chatLargo() {
       }
       return { n: c.length, peor, largos };
     });
-    fila("cuadros CPU 4x", "chat largo (3000 msgs) a Misión", `llegó ${llego}, ${r.n} cuadros, peor ${r.peor.toFixed(0)} ms, >100 ms: ${r.largos}, total ${tTotal.toFixed(0)} ms (suelta ${tSuelta.toFixed(0)})`, llego && r.largos === 0 && r.peor < 120);
+    fila("cuadros CPU 4x", `chat largo (${msgs}) a Misión`, `llegó ${llego}, ${r.n} cuadros, peor ${r.peor.toFixed(0)} ms, >100 ms: ${r.largos}, total ${tTotal.toFixed(0)} ms (suelta ${tSuelta.toFixed(0)})`, llego && r.largos === 0 && r.peor < 120);
     await a.cdp("Emulation.setCPUThrottlingRate", { rate: 1 });
   } finally {
     a.cerrar();
@@ -405,7 +421,7 @@ const solo = process.env.SOLO ?? "";
 const tareas = [];
 if (!solo || solo.includes("gestos")) tareas.push(gestos);
 if (!solo || solo.includes("cajas")) tareas.push(cajasYCuadros);
-if (!solo || solo.includes("largo")) tareas.push(chatLargo);
+if (!solo || solo.includes("largo")) tareas.push(() => chatLargo("paginada", "con páginas"), () => chatLargo("larga", "3000 msgs a la vez"));
 for (const t of tareas) await t();
 let seccion = "";
 for (const f of filas) {

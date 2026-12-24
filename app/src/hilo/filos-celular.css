@@ -3,12 +3,6 @@
   display: none;
 }
 @media (max-width: 35rem) {
-  /* El scroll de costado de una caja lo maneja `useDeslizar` (para poder pasar a la página al llegar al tope); el vertical sigue siendo del navegador. */
-  @media (pointer: coarse) {
-    .hilo :is(pre, .tabla) {
-      touch-action: pan-y;
-    }
-  }
   .app > .hilo {
     position: relative;
   }

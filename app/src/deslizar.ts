@@ -9,7 +9,9 @@ export const UMBRAL_TOMA = 12;
 /** Cuánto tiene que pesar un eje sobre el otro para decidir: en diagonal el dedo sigue su camino. */
 export const DOMINIO_TOMA = 1.5;
 /** Velocidad (px/ms) desde la que lo del final cuenta como un envión. */
-export const VELOCIDAD_ENVION = 0.18;
+export const VELOCIDAD_ENVION = 0.2;
+/** Lo que la página tiene que haberse corrido (px) para que la velocidad del final cuente. */
+export const RECORRIDO_ENVION = 32;
 /** Proporción de la pantalla que hay que recorrer, sin envión, para cambiar de lugar. */
 export const UMBRAL_FINAL = 0.5;
 /** Ventana (ms) del final del gesto con la que se mide la velocidad. */
@@ -40,14 +42,6 @@ export function desplazamientoGesto(dx: number, umbral = UMBRAL_TOMA): number {
   return h <= umbral ? 0 : Math.sign(dx) * (h - umbral);
 }
 
-/** Reparte un arrastre horizontal entre una caja que se corre de costado y la página: primero la caja hasta su tope, después la página. */
-export function repartoGesto(dx: number, scrollLeft: number, maxScroll: number): { scrollLeft: number; dxPagina: number } {
-  const tope = Math.max(0, maxScroll);
-  const deseado = Math.min(tope, Math.max(0, scrollLeft - dx));
-  const dxCaja = -(deseado - scrollLeft);
-  return { scrollLeft: deseado, dxPagina: dx - dxCaja };
-}
-
 /** Dónde queda (−1 a 1) con el dedo `desplazamiento` px desde `p0`. No pasa de `min` ni de `max`: los lugares a los que se puede ir. */
 export function progresoLista(p0: number, desplazamiento: number, ancho: number, min = 0, max = 1): number {
   if (ancho <= 0) return p0;
@@ -65,10 +59,15 @@ export function cajaSeLoQueda(caja: { scrollLeft: number; scrollWidth: number; c
   return dx > 0 ? caja.scrollLeft > 0 : caja.scrollLeft < caja.scrollWidth - caja.clientWidth - 1;
 }
 
-/** Velocidad horizontal (px/ms, con signo) de lo que va de los últimos 100 ms: 0 si el dedo estuvo quieto. */
+/**
+ * Velocidad horizontal (px/ms, con signo) de los últimos 100 ms: 0 si el dedo estuvo quieto. Con la página ocupada el navegador junta
+ * varios movimientos en uno y en la ventana queda uno solo: se mide desde el anterior, que si no el envión se pierde.
+ */
 export function velocidadFinal(muestras: readonly Muestra[], fin: number): number {
-  const recientes = muestras.filter((m) => fin - m.t <= VENTANA_VELOCIDAD);
-  if (recientes.length < 2) return 0;
+  let desde = muestras.findIndex((m) => fin - m.t <= VENTANA_VELOCIDAD);
+  if (desde < 0) return 0;
+  if (desde === muestras.length - 1) desde = Math.max(0, desde - 1);
+  const recientes = muestras.slice(desde);
   const a = recientes[0];
   const b = recientes[recientes.length - 1];
   return b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
@@ -120,8 +119,6 @@ function inicioReservado(origen: Element, raiz: HTMLElement): boolean {
   // La raíz reserva el paneo horizontal para este gesto; los controles de adentro pueden reservarlo para el suyo.
   for (let el: Element | null = origen; el && el !== raiz; el = el.parentElement) {
     if (el.matches('input[type="range"], [role="slider"], [data-agarre], [role="separator"][aria-valuenow]')) return true;
-    // Un bloque de código o una tabla angosta dejan el costado al gesto de la página: el scroll horizontal lo hace el arrastre.
-    if (el.matches("pre, .tabla") && el.scrollWidth > el.clientWidth + 1) continue;
     const accion = getComputedStyle(el).touchAction;
     if (!accion.split(" ").some((a) => ["auto", "manipulation", "pan-x", "pan-left", "pan-right"].includes(a))) return true;
   }
@@ -170,10 +167,6 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
     let revisionInicial = 0;
     let cajas: HTMLElement[] = [];
     let muestras: Muestra[] = [];
-    let cajaActiva: { el: HTMLElement; base: number; max: number } | null = null;
-    let enCaja = false;
-    let origenPagina = 0;
-    let movioPagina = false;
     let cuadro = 0;
     let animaciones: Animation[] = [];
     let parar: (() => void) | null = null;
@@ -204,6 +197,7 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       n.style.visibility = "visible";
       n.style.willChange = "transform";
     };
+    // Sin `user-select` en la raíz: se hereda y rehace el estilo de toda la conversación (350 ms por gesto en un chat largo). La selección se frena en `selectstart`.
     const preparar = () => {
       raiz.setAttribute("data-arrastre", "");
       for (const [n] of piezas()) {
@@ -212,8 +206,6 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
         // Una transición CSS en curso (la que abre o cierra Misión) taparía el `transform` inline: se cancela para agarrar en el aire.
         for (const a of n.getAnimations()) if (a.playState !== "idle" && !animaciones.includes(a)) a.cancel();
       }
-      raiz.style.userSelect = "none";
-      raiz.style.setProperty("-webkit-user-select", "none");
     };
     const limpiar = () => {
       raiz.removeAttribute("data-arrastre");
@@ -223,8 +215,6 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
         n.style.removeProperty("visibility");
         n.style.removeProperty("will-change");
       }
-      raiz.style.removeProperty("user-select");
-      raiz.style.removeProperty("-webkit-user-select");
     };
     const frenar = () => {
       for (const a of animaciones) {
@@ -333,10 +323,6 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       id = -1;
       cajas = [];
       muestras = [];
-      cajaActiva = null;
-      enCaja = false;
-      origenPagina = 0;
-      movioPagina = false;
     };
     // Si cambió el tamaño ya no vale la geometría medida al apoyar ni la animación en píxeles.
     const descartar = () => {
@@ -431,18 +417,14 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
         const hay = dx > 0 ? p0 < max : p0 > min;
         // Mantener apretado seleccionó texto: el dedo está eligiendo hasta dónde.
         const eligiendo = String(getSelection() ?? "") !== seleccion;
-        if (toma === "ceder" || !hay || eligiendo) {
+        if (toma === "ceder" || !hay || eligiendo || cajas.some((c) => cajaSeLoQueda(c, dx))) {
           fase = "reposo";
           soltarTodo();
           return;
         }
-        const caja = cajas.find((c) => cajaSeLoQueda(c, dx));
         fase = "arrastre";
         op.current.alTomar?.(p0 !== 0 ? (p0 as Lugar) : dx > 0 ? 1 : -1);
-        if (caja) {
-          enCaja = true;
-          cajaActiva = { el: caja, base: caja.scrollLeft, max: Math.max(0, caja.scrollWidth - caja.clientWidth) };
-        } else preparar();
+        preparar();
         try {
           raiz.setPointerCapture(e.pointerId);
         } catch {
@@ -452,23 +434,8 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       if (fase !== "arrastre") return;
       muestras.push({ t: e.timeStamp, x: e.clientX });
       if (muestras.length > 24) muestras.shift();
-      if (enCaja && cajaActiva) {
-        const r = repartoGesto(dx, cajaActiva.base, cajaActiva.max);
-        cajaActiva.el.scrollLeft = r.scrollLeft;
-        if (Math.abs(r.dxPagina) < 0.01) {
-          p = p0;
-          return;
-        }
-        // La caja llegó a su tope: lo que sobra del mismo gesto pasa a la página, sin cortar el movimiento.
-        enCaja = false;
-        origenPagina = dx - r.dxPagina;
-        movioPagina = true;
-        muestras = [{ t: e.timeStamp, x: e.clientX }];
-        preparar();
-      }
       const { min, max } = alcance();
-      const recorrido = cajaActiva ? dx - origenPagina : agarrado ? dx : desplazamientoGesto(dx);
-      p = progresoLista(p0, recorrido, ancho(), min, max);
+      p = progresoLista(p0, agarrado ? dx : desplazamientoGesto(dx), ancho(), min, max);
       if (!cuadro) cuadro = requestAnimationFrame(comoSigue);
     };
 
@@ -481,13 +448,8 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       }
       if (fase !== "arrastre") return;
       tragarClic();
-      if (cajaActiva && !movioPagina) {
-        const donde = estadoActual();
-        soltarTodo();
-        terminarEn(donde, 0);
-        return;
-      }
-      const v = velocidadFinal(muestras, e.timeStamp);
+      // Un toquecito rápido no es un envión: sin un mínimo corrido, «mueve un poco y aparece la otra».
+      const v = agarrado || Math.abs(p - p0) * ancho() >= RECORRIDO_ENVION ? velocidadFinal(muestras, e.timeStamp) : 0;
       // Agarrado y sin moverlo (un toque): sigue a donde iba.
       const quieto = agarrado && Math.abs(e.clientX - x0) < 4 && Math.abs(e.clientY - y0) < 4;
       const destino = quieto ? destinoEnCurso : destinoAlSoltar(p, v);

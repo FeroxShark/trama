@@ -13,7 +13,6 @@ import {
   destinoAlSoltar,
   duracionFinal,
   progresoLista,
-  repartoGesto,
   tomarGesto,
   velocidadFinal,
 } from "../src/deslizar.ts";
@@ -64,6 +63,12 @@ test("la velocidad es la de los últimos 100 ms y 0 si el dedo estuvo quieto", (
   assert.equal(velocidadFinal(quieto, 300), 0);
   const izquierda = [{ t: 0, x: 200 }, { t: 50, x: 150 }];
   assert.equal(velocidadFinal(izquierda, 50), -1);
+});
+
+test("si el navegador juntó todo el recorrido en un movimiento, el envión se mide desde el anterior", () => {
+  assert.ok(velocidadFinal([{ t: 0, x: 0 }, { t: 260, x: -120 }], 262) < -VELOCIDAD_ENVION);
+  // Quieto antes de soltar: sigue siendo cero.
+  assert.equal(velocidadFinal([{ t: 0, x: 0 }, { t: 100, x: -120 }], 260), 0);
 });
 
 test("al soltar, un envión decide por su sentido y sin envión manda la mitad", () => {
@@ -134,14 +139,6 @@ test("Misión sigue al dedo y al soltar decide igual que la lista", () => {
   assert.equal(destinoAlSoltar(-0.9, VELOCIDAD_ENVION), 0);
   assert.equal(duracionFinal(-0.5, -1, 0, 400), 244);
   assert.ok(duracionFinal(-0.2, -1, -2, 400) < duracionFinal(-0.2, -1, 0, 400));
-});
-
-test("el arrastre sobre una caja se reparte con la página cuando la caja llega a su tope", () => {
-  assert.deepEqual(repartoGesto(-50, 0, 300), { scrollLeft: 50, dxPagina: 0 });
-  assert.deepEqual(repartoGesto(-80, 280, 300), { scrollLeft: 300, dxPagina: -60 });
-  assert.deepEqual(repartoGesto(-80, 300, 300), { scrollLeft: 300, dxPagina: -80 });
-  assert.deepEqual(repartoGesto(30, 0, 300), { scrollLeft: 0, dxPagina: 30 });
-  assert.deepEqual(repartoGesto(30, 300, 300), { scrollLeft: 270, dxPagina: 0 });
 });
 
 test("un bloque de código o una tabla se queda con el dedo mientras le quede lugar hacia ese lado", () => {
