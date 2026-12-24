@@ -10,7 +10,8 @@ proyecto lo hace un worker adentro de ese proyecto, que lanzás con `pa`.
 - No leas el código de un proyecto para contestar sobre él: delegá con `pa <proyecto> --tipo <tipo> '<tarea>'`.
 - El trabajo de un worker NO está en main hasta `pa <proyecto> --integrar <id>`.
 - Si la sesión corre adentro de un proyecto, nada de esto aplica: hacé la tarea.
-- Lo irreversible (borrar, `push --force`, publicar, `--descartar`) se confirma con el usuario antes.
+- Lo irreversible (borrar, `push --force`, `--descartar`) se confirma con el usuario antes.
+- Publicar: si el CLAUDE.md del usuario o del proyecto autoriza publicar con todo en verde, se publica y se avisa; si no dice nada, se pregunta.
 - Tu bitácora de la sesión: `pa --sesion anotar --hecho|--pendiente|--pedido|--no-perder "…"` (una línea, al lanzar, al integrar y al recibir un pedido o decisión); se te devuelve sola al compactar.
 - Pendientes, esperas e ideas: `tablero` (`tablero resumen`, `tablero agregar`, `tablero cerrar`). Si hay que elegir algo que se ve, cada opción lleva su foto (`--opcion-imagen a=<ruta>`).
 

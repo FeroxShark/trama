@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -279,6 +280,84 @@ cat "${ssSalida}"
 const correrTope = (env: NodeJS.ProcessEnv, ...args: string[]) =>
   spawnSync(TOPE, args, { env, encoding: "utf8", windowsHide: true });
 
+/** Un `awk` que no sabe cortar en NUL (sale 3 en la pasada de Steam): `juego_steam` cae en el bucle de bash. */
+function sinNulEnAwk(f: EntornoFalso): void {
+  const real = spawnSync("sh", ["-c", "command -v awk"], { encoding: "utf8", windowsHide: true }).stdout.trim();
+  writeFileSync(path.join(f.bin, "awk"), `#!/bin/sh\ncase "$*" in *SteamLaunch*) exit 3 ;; esac\nexec "${real}" "$@"\n`);
+  chmodSync(path.join(f.bin, "awk"), 0o755);
+}
+
+const CASOS_STEAM: [nombre: string, cmdline: string | Buffer, esJuego: boolean][] = [
+  ["espacios, ñ, salto de línea y mayúsculas", "/x/SteamApps/Common/Juego ñ\n(2) *?[a]/j.exe\0", true],
+  ["bytes que no son UTF-8", Buffer.from("/x/steamapps/common/\xff\xfe/j\0", "latin1"), true],
+  ["barras de Windows", "Z:\\x\\steamapps\\common\\j.exe\0", true],
+  ["primer argumento vacío", "\0\0/x/steamapps/common/j\0", true],
+  ["reaper solo", "reaper\0", true],
+  ["reaper con ruta", "/a b/reaper\0-x\0", true],
+  ["reaper con mayúscula", "/usr/bin/Reaper\0", false],
+  ["termina en reaper pero no lo es", "/usr/bin/grim-reaper\0", false],
+  ["reaper con salto de línea", "/usr/bin/reaper\n\0", false],
+  ["carpeta reaper", "/x/reaper/\0", false],
+  ["steamapps sólo en los argumentos", "sleep\0steamapps/common/x\0", false],
+  ["SteamLaunch como argumento", "0\0SteamLaunch\0AppId=1\0", true],
+  ["SteamLaunch sin NUL final", "x\0SteamLaunch", true],
+  ["SteamLaunch como ejecutable", "SteamLaunch\0", false],
+  ["casi SteamLaunch", "x\0SteamLaunch \0steamlaunch\0a\nSteamLaunch\0", false],
+  ["vacío (hilo del kernel)", "", false],
+];
+
+test("trama-tope-juego: la pasada de awk y el bucle de bash dan lo mismo con nombres raros", { skip: process.platform !== "linux" }, (t) => {
+  const rapido = systemdFalso(t);
+  const lento = systemdFalso(t);
+  sinNulEnAwk(lento);
+  for (const [nombre, cmdline, esJuego] of CASOS_STEAM) {
+    for (const f of [rapido, lento]) {
+      mkdirSync(path.join(f.procDir, "1001"), { recursive: true });
+      writeFileSync(path.join(f.procDir, "1001", "cmdline"), cmdline);
+      const r = spawnSync("bash", ["-x", TOPE, "--estado"], { env: f.env, encoding: "utf8", windowsHide: true });
+      assert.equal(r.status, 0, `${nombre}: ${r.stderr}`);
+      assert.match(r.stdout, esJuego ? /juego: sí \(juego de Steam\)/ : /juego: no/, `${nombre} (${f === rapido ? "awk" : "bash"})`);
+      assert.equal(/^\++ juego_steam_bash/m.test(r.stderr), f === lento, `${nombre}: corrió la otra implementación`);
+    }
+  }
+});
+
+test("trama-tope-juego: un proceso que desaparece o falla a media pasada no corta la búsqueda", { skip: process.platform !== "linux", timeout: 30_000 }, async (t) => {
+  for (const conBash of [false, true]) {
+    for (const hayJuego of [false, true]) {
+      const f = systemdFalso(t);
+      if (conBash) sinNulEnAwk(f);
+      const victima = spawn("sh", ["-c", "read x"], { stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
+      t.after(() => victima.kill("SIGKILL"));
+      await once(victima, "spawn");
+      // 1000 es un FIFO: la pasada queda parada ahí, con la lista de archivos ya armada, hasta que se lo escribe.
+      for (const pid of ["1000", "1500", "2001"]) mkdirSync(path.join(f.procDir, pid));
+      const fifo = path.join(f.procDir, "1000", "cmdline");
+      assert.equal(spawnSync("mkfifo", [fifo], { windowsHide: true }).status, 0);
+      symlinkSync("/proc/self/mem", path.join(f.procDir, "1500", "cmdline")); // abre y falla al leer
+      symlinkSync(`/proc/${victima.pid}/cmdline`, path.join(f.procDir, "2001", "cmdline"));
+      if (hayJuego) f.agregarProc(3001, ["x", "SteamLaunch"]);
+      const p = spawn(TOPE, ["--estado"], { env: f.env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+      t.after(() => p.kill("SIGKILL"));
+      let salida = "";
+      let errores = "";
+      p.stdout.on("data", (d) => (salida += d));
+      p.stderr.on("data", (d) => (errores += d));
+      const fin = once(p, "close");
+      const escritor = await open(fifo, "w"); // se abre recién cuando la pasada lo está leyendo
+      const muerta = once(victima, "exit");
+      victima.kill("SIGKILL");
+      await muerta;
+      await escritor.write("sleep\0a medio escribir");
+      await escritor.close();
+      const [codigo] = await fin;
+      assert.equal(codigo, 0, errores);
+      assert.equal(errores, "");
+      assert.match(salida, hayJuego ? /juego: sí \(juego de Steam\)/ : /juego: no/);
+    }
+  }
+});
+
 test("trama-tope-juego: con juego pone el 25 % de los núcleos, no repite y sin juego vuelve a infinity", { skip: process.platform !== "linux" }, (t) => {
   const { env, llamadas } = systemdFalso(t);
   const juego = { ...env, TRAMA_JUEGO_FORZAR: "1" };
@@ -413,6 +492,7 @@ test("trama-tope-juego: política desconocida falla cerrado y no quita un tope y
 
 test("trama-tope-juego: un proceso que muere mientras se lee su línea de comandos no lo deja girando", { skip: process.platform !== "linux", timeout: 30_000 }, async (t) => {
   const f = systemdFalso(t);
+  sinNulEnAwk(f); // el bucle de bash es el que podía quedar girando
   // Un proceso de verdad con tantos argumentos que leerlos lleva un rato: se lo mata cuando el script ya abrió su `cmdline`.
   const victima = spawn("sh", ["-c", "read x", "sh", ...Array<string>(100_000).fill("a")], { stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
   t.after(() => victima.kill("SIGKILL"));

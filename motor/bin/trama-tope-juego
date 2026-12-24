@@ -98,11 +98,39 @@ modo_juego() {
 # Un juego de Steam: el ejecutable (argv[0], nunca el resto: un `pgrep -f` también encontraba cualquier
 # proceso con ese texto en los argumentos) vive en steamapps/common (Proton lo da con barras de Windows)
 # o es el reaper de Steam, o algún argumento es exactamente SteamLaunch (`reaper SteamLaunch AppId=…`).
+# Se lee en una sola pasada de awk (carácter por carácter, `read` tardaba ~10 veces más y esto corre cada 30 s). Un proceso
+# que termina entre el glob y la lectura hace fallar su `getline`: se saltea sin aviso. No todo awk sabe cortar en NUL: el
+# programa primero lee su propia línea de comandos y, si no le sale (3), queda el bucle de bash.
 juego_steam() {
   if [[ ! -d "$PROC_DIR" || ! -r "$PROC_DIR" ]]; then
     [[ -z "$desconocido" ]] && desconocido="no se puede leer $PROC_DIR"
     return 2
   fi
+  LC_ALL=C awk -v RS='\0' 'BEGIN {
+    yo = "/proc/self/cmdline"
+    if ((getline uno < yo) <= 0 || (getline dos < yo) <= 0 || uno != "awk" || dos != "-v") exit 3
+    close(yo)
+    for (i = 1; i < ARGC; i++) {
+      a0 = ""
+      while ((getline tok < ARGV[i]) > 0) {
+        if (a0 == "") {
+          a0 = tok
+          if (tolower(a0) ~ /steamapps[\/\\]common[\/\\]/ || a0 ~ /(^|\/)reaper$/) exit 0
+        } else if (tok == "SteamLaunch") exit 0
+      }
+      close(ARGV[i])
+    }
+    exit 1
+  }' "$PROC_DIR"/[0-9]*/cmdline 2>/dev/null
+  case $? in
+    0) return 0 ;;
+    1) return 1 ;;
+  esac
+  juego_steam_bash
+}
+
+# El respaldo de `juego_steam` para un awk que no corta en NUL (o que no está).
+juego_steam_bash() {
   local c a0 tok
   for c in "$PROC_DIR"/[0-9]*/cmdline; do
     [[ -r "$c" ]] || continue

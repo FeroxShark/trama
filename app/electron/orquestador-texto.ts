@@ -116,6 +116,8 @@ const BLOQUE_FORMATO_WORKERS = [
   "Reglas para los workers:",
   `- Como máximo ${MAX_WORKERS_ORQ} workers.`,
   "- Cada worker debe tocar archivos disjuntos para evitar conflictos al integrar.",
+  "- Si dos workers comparten un formato (campos, canales, archivos), escribí el contrato antes de repartir y copialo igual en la `tarea` de los dos.",
+  "- Con más de un worker, decí en el RESUMEN la prueba de punta a punta que se corre al juntar las piezas, además de las de cada uno.",
   '- Campos de cada worker: `tarea` (obligatoria, autocontenida con rutas y verificación), `tipo` (`mecanico`, `lectura`, `codigo-acotado`, `codigo-multi`, `frontend`, `diseno`, `debug`), `preset` opcional (`minimo`, `codigo`, `diseno`, `todo`), `titulo` opcional, `leer` opcional (true sólo si no modifica nada), `advisor` opcional (sólo si la subtarea es muy difícil y necesita segunda opinión en Claude; no lo pongas por defecto).',
 ];
 

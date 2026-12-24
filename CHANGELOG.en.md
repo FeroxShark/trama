@@ -5,6 +5,8 @@
 - **Merging or discarding a branch** no longer touches the folder of a worker that is still running, even if the `pa` that launched it was cut off.
 - **A brief with an unfilled placeholder** (`<yours>` in “Cómo verificar”): `pa` warns at launch and at the end says there was no command to verify.
 - **A model's success rate** ignores freshly merged runs until the rework wait is over: a new model no longer shows 0%.
+- **Checking for a running game** (every 30 seconds) is about ten times faster.
+- **Publishing a release:** the lead publishes and tells you if your instructions allow it when everything passes; if they say nothing, it asks.
 
 ## 0.3.95
 

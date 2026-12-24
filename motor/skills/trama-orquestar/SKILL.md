@@ -117,7 +117,8 @@ No tocar:       lo que no cambia
 - Hasta 3 writers por proyecto y un tope global de workers vivos; el que no entra queda EN COLA. Lo
   dependiente no va en paralelo: esperar A → integrar A → lanzar B. **Archivos disjuntos entre workers vivos**:
   dos workers sobre el mismo archivo se pisan.
-- Lo irreversible (borrar, `push --force`, `--descartar`, publicar) se confirma con el usuario ANTES.
+- Lo irreversible (borrar, `push --force`, `--descartar`) se confirma con el usuario ANTES.
+- Publicar: si el CLAUDE.md del usuario o del proyecto autoriza publicar con todo en verde, se publica y se avisa; si no dice nada, se pregunta.
 - `git stash` y `git add -A` están bloqueados por un hook. Release e instalaciones (`cargo --release`,
   `tauri build`, `npm i -g`) los hacés vos, después de integrar. Un modelo local nunca va en la GPU sin avisar.
 - **Cupo:** un worker parado no se retoma con contexto grande (la caché venció: se reescribe entero); se lanza uno

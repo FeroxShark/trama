@@ -168,6 +168,14 @@ test("builders de prompts: incluyen encargo, restricciones, formato y decisión 
   assert.match(p2, /arrancás limpio/i);
 });
 
+test("builders de prompts: contrato antes de repartir y prueba de punta a punta al juntar", () => {
+  const e = { proyecto: "trama", objetivo: "x", restricciones: [], verificacion: "npm test" };
+  for (const p of [promptRevisionPrevia(e), promptConDecision({ ...e, decision: "dale" })]) {
+    assert.match(p, /comparten un formato .*contrato antes de repartir .*copialo igual en la `tarea` de los dos/);
+    assert.match(p, /en el RESUMEN la prueba de punta a punta/);
+  }
+});
+
 test("flujo completo con revisión previa: revisando -> consulta (0 workers) -> retomar con decisión -> ejecutando -> listo", () =>
   conDirTemp(async (dir) => {
     let reloj = 1_700_000_000_000;

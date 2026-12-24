@@ -5,6 +5,8 @@
 - **Integrar o descartar una rama** no toca la carpeta de un worker que sigue trabajando, aunque el `pa` que lo lanzó se haya cortado.
 - **Un brief con un hueco sin completar** (`<los tuyos>` en «Cómo verificar»): `pa` avisa al lanzar y al terminar dice «sin comando verificable».
 - **El porcentaje de aciertos de un modelo** no cuenta las corridas recién integradas hasta que vence la espera del retrabajo: un modelo nuevo ya no figura con 0 %.
+- **Mirar si hay un juego abierto** (cada 30 segundos) tarda unas diez veces menos.
+- **Publicar una versión:** el líder la publica y avisa si tus instrucciones lo autorizan con todo en verde; si no dicen nada, pregunta.
 
 ## 0.3.95
 
