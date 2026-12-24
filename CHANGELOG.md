@@ -2,6 +2,10 @@
 
 ## Sin publicar
 
+- **Desde el celular se guardan el modelo consejero y el contexto** (Ajustes > Modelos). Lo demás de esa pantalla se ve apagado y dice «Sólo desde la PC».
+- **Menos procesador mientras un chat contesta:** los mensajes que no cambiaron ya no se vuelven a dibujar.
+- **Un archivo nombrado suelto en el chat** («informe.pdf: listo», o en una tabla) también se toca para abrirlo.
+- **Integrar solo:** una rama que toca sudo, claves, permisos, borrados, pagos o red espera a que otro worker la revise. A mano, `pa --integrar` avisa.
 - **Si el disco falla al guardar**, Trama reintenta: ya no se pierde callado lo que escribiste o elegiste (borradores, ajustes, nombres de chats, mensajes programados, «Dismiss»).
 - **Integrar o descartar una rama** no toca la carpeta de un worker que sigue trabajando, aunque el `pa` que lo lanzó se haya cortado.
 - **Un brief con un hueco sin completar** (`<los tuyos>` en «Cómo verificar»): `pa` avisa al lanzar y al terminar dice «sin comando verificable».

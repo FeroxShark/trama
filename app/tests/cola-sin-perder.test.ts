@@ -431,6 +431,7 @@ test("cerrar el líder adrede también suelta lo que estaba en camino (no vuelve
 });
 
 const IMG = [{ tipo: "image/png", datos: "AAAA" }];
+// espera-justificada: la imagen se escribe en su archivo por fuera de la cola, y hay que dejar pasar ese tiempo para ver que NO se borró
 const alDisco = () => new Promise((r) => setTimeout(r, 100));
 
 test("un guardado que falla no borra la imagen que el archivo viejo todavía nombra: al reiniciar el mensaje sigue", async () => {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The advisor model and the context limit can be saved from your phone** (Settings > Models). The rest of that screen is dimmed and says it can only be changed on the PC.
+- **Less CPU while a chat is answering:** messages that did not change are no longer redrawn.
+- **A file mentioned on its own in a chat** (“report.pdf: done”, or in a table) can be tapped to open it too.
+- **Automatic merge:** a branch that touches sudo, secrets, permissions, deletions, payments or the network waits for another worker to review it. By hand, `pa --integrar` warns you.
 - **If saving to disk fails**, Trama retries: what you typed or chose (drafts, settings, chat names, scheduled messages, “Dismiss”) is no longer silently lost.
 - **Merging or discarding a branch** no longer touches the folder of a worker that is still running, even if the `pa` that launched it was cut off.
 - **A brief with an unfilled placeholder** (`<yours>` in “Cómo verificar”): `pa` warns at launch and at the end says there was no command to verify.
