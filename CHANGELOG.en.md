@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The board no longer loses changes** when Trama and another program write to it at the same time.
+- **If a question from a worker could not be sent to your phone, `pa` says so when it finishes.** Before, it stayed saved on the board and nobody was told.
 - **Two fewer `pa` traps:** if “Cómo verificar” is a sentence, it warns at launch and does not run it as a command (it used to report a failure that wasn't one). And following up a worker whose work is already in the main branch opens a new copy instead of working in the project folder.
 - **What you asked for is not considered finished without comparing:** each request stays open until the lead says how it was checked, and it is told which are left.
 - **Saving in Settings > Models no longer overwrites what you changed in the meantime** from your phone or another window. If it is the same setting, nothing is saved and you are told.

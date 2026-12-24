@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- **El tablero ya no pierde cambios** cuando Trama y otro programa anotan a la vez.
+- **Si una pregunta de un worker no pudo salir al celular, `pa` lo dice al cerrar.** Antes quedaba guardada en el tablero sin que nadie avisara.
 - **Dos trampas de `pa` menos:** si «Cómo verificar» es una frase, avisa al lanzar y no la corre como comando (antes marcaba una falla que no era). Y seguir un worker que ya entró a la rama principal abre una copia nueva, en vez de trabajar en la carpeta del proyecto.
 - **Lo que pediste no se da por terminado sin comparar:** cada pedido queda abierto hasta que el líder dice cómo lo comprobó, y le avisa cuáles faltan.
 - **Guardar en Ajustes > Modelos ya no pisa lo que cambiaste mientras tanto** desde el celular u otra ventana. Si es lo mismo, no guarda nada y te avisa.
