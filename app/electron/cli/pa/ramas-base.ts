@@ -8,7 +8,7 @@ import { borrarSinSeguir, enlazarArchivo, enlazarDir, esLink } from "../base/enl
 import { tomar, type Lock } from "../base/lock.ts";
 import { rutaReal } from "../proyecto-ruta.ts";
 import type { Pa } from "./entorno.ts";
-import { puestoLibre } from "./puestos.ts";
+import { puestoLibre, workerVivoEn } from "./puestos.ts";
 import { rescatarSiAjeno } from "./rescate.ts";
 import { puestoDeRuta as puestoDeRutaLanzar, raizWorktrees, wtDePuesto as wtDePuestoLanzar } from "./worktrees.ts";
 
@@ -132,7 +132,7 @@ export function puestoDeCorrida(x: Proy, c: string): string {
 }
 
 /** `puesto_libre`: el mismo criterio que la admisión (candado Y `.running` con proceso vivo). */
-export { puestoLibre };
+export { puestoLibre, workerVivoEn };
 
 /** `tomar_git`: el candado corto de git del proyecto (`-n` sin `esperarMs`, `-w N` con `esperarMs`). */
 export const tomarGit = (x: Proy, esperarMs?: number): Promise<Lock | null> =>

@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- **Merging or discarding a branch** no longer touches the folder of a worker that is still running, even if the `pa` that launched it was cut off.
+- **A brief with an unfilled placeholder** (`<yours>` in “Cómo verificar”) no longer turns the run red: `pa` warns at launch and doesn't run that command.
+- **A model's success rate** ignores freshly merged runs until the rework wait is over: a new model no longer shows 0%.
+
 ## 0.3.95
 
 - **Queued messages survive a failed save:** if the disk fails, no image is deleted, Trama retries on its own and notes it in the log.

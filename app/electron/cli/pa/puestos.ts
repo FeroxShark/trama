@@ -85,6 +85,12 @@ const runDePuesto = (x: Pick<Proyecto, "pa" | "slug">, k: string) => path.join(x
 export const puestoLibre = async (x: Pick<Proyecto, "pa" | "slug">, k: string) =>
   !(await probar(lockDePuesto(x, k), { plat: x.pa.plat, env: x.pa.env })) && !runningVivo(runDePuesto(x, k));
 
+/** ¿El `.running` del puesto k es de un worker vivo que no es la corrida `propia`? Para quien ya tomó el candado (--integrar, --descartar). */
+export const workerVivoEn = (x: Pick<Proyecto, "pa" | "slug">, k: string, propia = ""): boolean => {
+  const run = runDePuesto(x, k);
+  return runningVivo(run) && (!propia || leerCampo(run, "id") !== propia);
+};
+
 /** `otros_writers`: los otros writers vivos del proyecto (`<slug>.running` y `<slug>@*.running`), sin la corrida propia. */
 export function otrosWriters(x: Proyecto, tsPropio: string): { id: string; puesto: string; jefe: string; tarea: string }[] {
   const out = [];

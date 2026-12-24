@@ -22,6 +22,7 @@ import { tomar, type Lock } from "../base/lock.ts";
 import { registroProyectos } from "../../rutas.ts";
 import { resolverProyecto } from "../proyecto-ruta.ts";
 import { pidCorridaVivo } from "./corridas.ts";
+import { VAR_CORRIDA } from "./procesos-corrida.ts";
 import { decisionEsNada } from "./decision-nada.ts";
 import { frenoDe, frenos, ponerFreno, RC_FRENADA, sacarFreno, type Freno } from "./freno.ts";
 import { instalarTrasIntegrar } from "./instalar.ts";
@@ -59,6 +60,7 @@ import {
   worktrees,
   wtDePuesto,
   wtDeRama,
+  workerVivoEn,
   adentroDe,
   type Proy,
 } from "./ramas-base.ts";
@@ -760,10 +762,12 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
     io.err(`pa: el candado de git de '${x.slug}' sigue ocupado después de 60s (otro --integrar/--descartar o un worker arrancando). Reintentá.\n`);
     return 75;
   }
+  // El candado no alcanza: un worker cuyo `pa` murió sigue trabajando sin él (su `.running` lo dice). La corrida propia no cuenta.
+  const ocupado = (k: string) => workerVivoEn(x, k, pa.env[VAR_CORRIDA]);
   // El tree principal se toma mientras dure: ningún --aca arranca a mitad del ff-only.
   let l7 = await tomarLock(x, lockDePuesto(x, "aca"));
-  if (!l7) {
-    await soltar(lReservado, lg);
+  if (!l7 || ocupado("aca")) {
+    await soltar(lReservado, l7, lg);
     io.err(`pa: hay un worker --aca corriendo en el tree principal de '${x.slug}'; integrar le movería los archivos abajo. Esperalo y volvé a correr --integrar.\n`);
     return 75;
   }
@@ -775,8 +779,8 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
       return 1;
     }
     l9 = p === PUESTO_INTEGRAR ? lReservado : await tomarLock(x, lockDePuesto(x, p));
-    if (!l9) {
-      await soltar(lReservado, l7, lg);
+    if (!l9 || (p !== PUESTO_INTEGRAR && ocupado(p))) {
+      await soltar(l9, lReservado, l7, lg);
       io.err(`pa: la rama ${r} la está usando un worker en el puesto ${p} (¿un --seguir o --actualizar?). Esperalo y volvé a correr --integrar.\n`);
       return 75;
     }
@@ -959,7 +963,7 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
       return 93;
     }
     l7 = await tomarLock(x, lockDePuesto(x, "aca"));
-    if (!l7) {
+    if (!l7 || ocupado("aca")) {
       await detachSiPrestado();
       await finIntegrar();
       io.err(`pa: tests verdes, pero mientras corrían arrancó un worker --aca en el tree principal de '${x.slug}'. No integré; volvé a correr cuando termine.\n`);
@@ -1059,7 +1063,8 @@ export async function cmdDescartar(x: Proy, t: string): Promise<number> {
       }
       // el puesto se TOMA (no sólo se sondea) mientras se limpia su build
       const l9 = await tomarLock(x, lockDePuesto(x, p));
-      if (!l9) {
+      if (!l9 || workerVivoEn(x, p, pa.env[VAR_CORRIDA])) {
+        await l9?.liberar();
         io.err(`pa: la rama ${r} la está usando un worker en el puesto ${p}. Matalo o esperalo primero.\n`);
         return 75;
       }

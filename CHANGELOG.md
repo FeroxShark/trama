@@ -1,5 +1,11 @@
 # Cambios
 
+## Sin publicar
+
+- **Integrar o descartar una rama** no toca la carpeta de un worker que sigue trabajando, aunque el `pa` que lo lanzó se haya cortado.
+- **Un brief con un hueco sin completar** (`<los tuyos>` en «Cómo verificar») ya no deja la corrida en rojo: `pa` avisa al lanzar y no corre ese comando.
+- **El porcentaje de aciertos de un modelo** no cuenta las corridas recién integradas hasta que vence la espera del retrabajo: un modelo nuevo ya no figura con 0 %.
+
 ## 0.3.95
 
 - **Los mensajes en cola aguantan un guardado fallido:** si el disco falla, no se borra ninguna imagen, Trama vuelve a intentar sola y lo anota en el registro.

@@ -43,6 +43,7 @@ import { configTrama, estadoHilos, estadoPa, plataformaActual, type Plataforma }
 import { lanzarSuelto, pidDeCorrida, pidDeRunning } from "./base/proc.ts";
 import { piezaMotor, type PiezaMotor } from "./pa/entorno.ts";
 import { datoDeFila } from "./pa/dato-medicion.ts";
+import { sinVentanasAbiertas } from "./pa/ventana.ts";
 import { CODEX_RESPALDO, EFFORTS_CODEX_PA, aliasMasNuevosCodex, effortsCodexSoportados, familiaCodexDeId, leerCodexModelos, type CodexModelo } from "./codex-modelos.ts";
 import { modelosClaudeCuenta } from "../claude-catalogo.ts";
 import { claudeActual } from "../claude-actual.ts";
@@ -3140,7 +3141,7 @@ function rindeDeModelos(now: Date): Map<string, [number, number]> {
     const f = E.REPARTO_MEDICION || path.join(E.PA_STATE || path.join(os.homedir(), ".local", "state", "pa"), "medicion.tsv");
     const desde = iso(new Date(now.getTime() - RINDE_DIAS * 86400_000))!.slice(0, 10);
     let cols: Record<string, number> | null = null;
-    for (const linea of readFileSync(f, "utf8").split("\n")) {
+    for (const linea of sinVentanasAbiertas(readFileSync(f, "utf8"), path.dirname(f), E, now).split("\n")) {
       if (linea === "") continue;
       const c = linea.split("\t");
       if (cols === null) {
@@ -3185,10 +3186,10 @@ const modelosOpus = () => {
 };
 
 /** Las filas de medicion.tsv (REPARTO_MEDICION lo redirige en los tests). */
-function filasDeMedicion(): Fila[] {
+function filasDeMedicion(now: Date): Fila[] {
   const f = E.REPARTO_MEDICION || path.join(E.PA_STATE || path.join(os.homedir(), ".local", "state", "pa"), "medicion.tsv");
   try {
-    return leerMedicion(readFileSync(f, "utf8"));
+    return leerMedicion(sinVentanasAbiertas(readFileSync(f, "utf8"), path.dirname(f), E, now));
   } catch {
     return [];
   }
@@ -3199,7 +3200,7 @@ type ContextoCosto = { filas: Fila[]; desde: string; anclaUsd: number; anclaExit
 
 /** El contexto de costo (medicion.tsv): null si no hay medición (o si no hay Opus para anclar los pesos). */
 function contextoCosto(tipo: string, now: Date): ContextoCosto | null {
-  const filas = filasDeMedicion();
+  const filas = filasDeMedicion(now);
   if (!filas.length) return null;
   const desde = iso(new Date(now.getTime() - DIAS_COSTO * 86400_000))!.slice(0, 10);
   // el ancla es el Opus del tipo; si ese tipo no tiene corrida de Opus, el Opus de todos los tipos

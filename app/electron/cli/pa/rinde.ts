@@ -1,6 +1,7 @@
 // `pa --rinde [--dias N] [--json] [--por tipo|fase|tarea | --rubrica]` (cmd_rinde y cmd_rinde_rubrica de motor/bin/pa): qué rinde
 // cada modelo × effort en cada tipo de tarea (o fase, o tarea madre), y cuánto acierta cada fila de la rúbrica, desde medicion.tsv.
 // El awk, el sort y el jq del bash pasan a código; los números salen con el mismo formato (`%.0f`, `%.2f` de C y el `print` de awk).
+import { sinVentanasAbiertas } from "./ventana.ts";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { type Pa } from "./entorno.ts";
@@ -348,7 +349,7 @@ export function cmdRinde(pa: Pa, args: string[]): number {
     return 2;
   }
   const f = path.join(pa.state, "medicion.tsv");
-  const texto = existsSync(f) && statSync(f).isFile() ? leerArchivo(f) ?? "" : "";
+  const texto = sinVentanasAbiertas(existsSync(f) && statSync(f).isFile() ? leerArchivo(f) ?? "" : "", pa.state, pa.env);
   const desde = haceDias(Number(dias));
   return rub
     ? salidaRubrica(pa, dias, desde, json, filasRubrica(texto, desde))

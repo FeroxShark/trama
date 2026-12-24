@@ -6,6 +6,8 @@
 // Lo que hacen las etapas 6-10 (lanzar, puestos y worktrees, async/esperar/parar/matar, hilos/ramas/integrar/lecciones/auditar,
 // otros motores) entra por `Deps`: cada subcomando es una función con su firma. Uno que todavía no está portado explica eso por
 // stderr y sale 70, sin hacer nada a medias.
+import { huecoDelBrief } from "./verificar.ts";
+import { sinVentanasAbiertas } from "./ventana.ts";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { estadoPa, homeDe, plataformaActual, type Plataforma } from "../../rutas.ts";
@@ -158,6 +160,8 @@ export function anotar(pa: Pa, texto: string): void {
 
 /** `brief_avisar`: lo que le falta al brief, por stderr. Nunca bloquea. */
 export function avisarBrief(io: Io, tarea: string): void {
+  const hueco = huecoDelBrief(tarea);
+  if (hueco) io.err(`pa: aviso: en «Cómo verificar» falta completar ${hueco}. Así pa no lo corre (el shell lo leería como redirección) y la corrida queda sin comando verificable. No bloqueo.\n`);
   const falta: string[] = [];
   if (!/listo\s+cuando/iu.test(tarea)) falta.push('"Listo cuando" (cómo se sabe que terminó)');
   if (!/c\S{1,2}mo\s+verificar/iu.test(tarea)) falta.push('"Cómo verificar" (el comando que prueba que anda)');
@@ -247,7 +251,7 @@ export function avisoCaroAMano(pa: Pa, modelo: string, tipo: string, ahora = new
   } catch {
     return "";
   }
-  const dato = datoDelMasCaro(texto, new Date(ahora.getTime() - 30 * 86400_000).toISOString().slice(0, 10), tipo, modelo);
+  const dato = datoDelMasCaro(sinVentanasAbiertas(texto, pa.state, pa.env, ahora), new Date(ahora.getTime() - 30 * 86400_000).toISOString().slice(0, 10), tipo, modelo);
   return dato ? `pa: aviso: es el modelo que más gasta en ${tipo}: ${dato} (30 días). Va igual con el que pediste.\n` : "";
 }
 

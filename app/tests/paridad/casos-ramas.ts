@@ -67,6 +67,9 @@ function corrida(c: Contexto, id: string, archivos: Record<string, string> | nul
 const registroConTests = (c: Contexto, tests: string) =>
   writeFileSync(path.join(c.home, ".config", "proyectos", "registry.json"), JSON.stringify({ projects: [{ name: "demo", path: c.proyecto, tests }] }));
 
+/** El turno de pruebas es uno por máquina: con la clave del sandbox estos casos no esperan al de otra sesión (se cortaban a los 120 s). */
+const turnoPropio = (c: Contexto) => ({ TRAMA_TURNO_CLAVE: path.basename(c.raiz) });
+
 const lecciones = (c: Contexto, n: number) => {
   const dir = path.join(c.estado, SLUG);
   mkdirSync(dir, { recursive: true });
@@ -198,6 +201,7 @@ export const casosRamas: Caso[] = [
   { nombre: "integrar: --tests sin tests en el registry", args: ["demo", "--integrar", ID, "--tests"], rc: 2, preparar: una },
   {
     nombre: "integrar: --tests verdes",
+    env: turnoPropio,
     args: ["demo", "--integrar", ID, "--tests"],
     rc: 0,
     preparar: (c) => {
@@ -207,6 +211,7 @@ export const casosRamas: Caso[] = [
   },
   {
     nombre: "integrar: --tests rojos (93)",
+    env: turnoPropio,
     args: ["demo", "--integrar", ID, "--tests"],
     rc: 93,
     preparar: (c) => {

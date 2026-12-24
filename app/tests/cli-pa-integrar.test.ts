@@ -393,3 +393,40 @@ test("integrar en Windows: reconoce los puestos aunque Git liste la ruta larga y
   const corto = { ...x, pa: { ...pa, env: { LOCALAPPDATA: local } } };
   assert.equal(puestoDeRuta(corto, "c:/Users/runneradmin/AppData/Local/trama/wt/DEMO/2", real), "2");
 });
+
+/** El `.running` de un puesto con un hijo vivo y sin candado: murió el `pa` que lo lanzó y sigue su worker. */
+function huerfanoVivo(s: ReturnType<typeof armar>, sufijo = "", id = "otra") {
+  mkdirSync(s.state, { recursive: true });
+  writeFileSync(path.join(s.state, `demo${sufijo}.running`), `id=${id}\npid=${process.pid}\npa_pid=999999999\n`);
+}
+
+for (const [donde, sufijo, mensaje] of [
+  ["el puesto de la rama", "", /la está usando un worker en el puesto 1/],
+  ["el tree principal", "@aca", /hay un worker --aca corriendo en el tree principal/],
+] as const)
+  test(`integrar: no toca ${donde} si su .running tiene un proceso vivo, aunque el candado esté libre`, async () => {
+    const s = armar();
+    const { wt, rama } = corridaEnWorktree(s);
+    huerfanoVivo(s, sufijo);
+    assert.equal(await cmdIntegrar(s.x, ID), 75, s.err());
+    assert.match(s.err(), mensaje);
+    assert.doesNotMatch(s.git("log", "--oneline", "main").stdout, /trabajo/);
+    assert.equal(spawnSync("git", ["-C", wt, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).stdout.trim(), rama);
+  });
+
+test("descartar: no toca el puesto si su .running tiene un proceso vivo, aunque el candado esté libre", async () => {
+  const s = armar();
+  const { wt, rama } = corridaEnWorktree(s);
+  huerfanoVivo(s);
+  assert.equal(await cmdDescartar(s.x, ID), 75, s.err());
+  assert.match(s.err(), /la está usando un worker en el puesto 1/);
+  assert.equal(spawnSync("git", ["-C", wt, "rev-parse", "--abbrev-ref", "HEAD"], { encoding: "utf8" }).stdout.trim(), rama);
+  assert.equal(await probar(lockDePuesto(s.x, "1"), { plat: s.pa.plat, env: s.pa.env }), false, "soltó el candado");
+});
+
+test("integrar: el .running de la corrida propia no la frena", async () => {
+  const s = armar({ PA_CORRIDA: ID });
+  corridaEnWorktree(s);
+  huerfanoVivo(s, "", ID);
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
+});

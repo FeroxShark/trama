@@ -70,13 +70,21 @@ function sinCarpetaEnProsa(cmd: string): string {
 /** Entre comillas invertidas, una palabra sin argumentos es prosa («usa `cmp`»), salvo que sola ya sea un chequeo. */
 const CHEQUEO_SOLO = /^(?:(?:make|pytest|ctest|tox|nox|tsc|vitest|jest|gradlew|mvnw)|(?:\.{1,2}[/\\]|[/\\]|[a-z]:[/\\])(?:[^\s]*[/\\])?(?:[^\s/\\.]+|[^\s/\\]+\.(?:sh|py|cmd|bat|ps1|exe|mjs)))$/i;
 
+/** Un hueco sin completar (`<los tuyos>`) fuera de comillas. No lo son `<archivo`, `<a >b`, `<<EOF` ni `<(…)`: el shell los quiere así. */
+function tieneHueco(cmd: string): boolean {
+  const suelto = cmd.replace(/\\.|'[^']*'|"(?:\\.|[^"\\])*"/g, "_");
+  return /(?<!<)<(?![<(&>\s])[^<>|;&()]*(?<![\s<])>/.test(suelto);
+}
+
 /**
  * Sólo toma comandos de «Cómo verificar», nunca de otra sección ni del RESULTADO del worker. El primero que pa puede correr; si ninguno puede,
- * el primero igual (quien lo corre lo frena con su motivo: comando-vedado.ts).
+ * el primero igual (quien lo corre lo frena con su motivo: comando-vedado.ts). Uno con un hueco sin completar no se corre: el shell lo lee
+ * como redirección y sale rojo sin que haya nada roto.
  */
 export function comandoDelBrief(brief: string, existe = (_: string) => false, plat: Plataforma = plataformaActual()): string | null {
   let frenado: string | null = null;
   const sirve = (cmd: string) => {
+    if (tieneHueco(cmd)) return false;
     if (!motivoVedado(cmd, plat)) return true;
     frenado ??= cmd;
     return false;
@@ -98,6 +106,18 @@ export function comandoDelBrief(brief: string, existe = (_: string) => false, pl
     }
   }
   return frenado;
+}
+
+/** ¿El «Cómo verificar» quedó con un hueco sin completar? El primero que aparece, o "". Mira la línea suelta y lo que va entre comillas invertidas. */
+export function huecoDelBrief(brief: string): string {
+  for (const linea of seccionVerificar(brief)) {
+    const cuerpo = linea.trim().replace(/^(?:[-*]|\d+[.)]|\$)\s+/, "");
+    const entre = [...cuerpo.matchAll(/(?<!`)`([^`]+)`(?!`)/g)].map((m) => m[1]!);
+    const primera = /^[^\s`]*/.exec(cuerpo)![0];
+    const suelta = COMANDO_COMUN.test(primera) || /^(?:\.{1,2}[/\\]|<)/.test(cuerpo) ? [cuerpo.replace(/`[^`]*`/g, "_")] : [];
+    for (const c of [...suelta, ...entre]) if (tieneHueco(c)) return /<[^<>]*>/.exec(c)![0];
+  }
+  return "";
 }
 
 // ---------------------------------------------------------------- la carpeta
