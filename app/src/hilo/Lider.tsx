@@ -17,6 +17,7 @@
 // y recién entonces la barra abre el líder creado (que remonta esta vista).
 // B26: imágenes como en Claude Code: pegadas, soltadas sobre el chat o con el
 // clip; miniaturas con × en la caja (src/hilo/adjuntos.ts) y en el globo.
+import { olvidarEnvios } from "../datos/envio-unico";
 import { es } from "../atajos";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { RefreshCw, ArrowUp, Check, CircleUserRound, Clock, Cpu, LoaderCircle, Minimize2, ScanSearch, Square, TriangleAlert, Undo2 } from "lucide-react";
@@ -1088,6 +1089,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     setSel(null);
     setNota(null);
     ponerBorrador(clave, { texto: v });
+    if (!v && sid) olvidarEnvios(sid);
   };
 
   // Gemini, OpenCode y DeepSeek Harness no tienen modos de permisos: su puente contesta siempre el mismo (bypass o accept edits).

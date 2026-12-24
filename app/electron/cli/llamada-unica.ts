@@ -87,3 +87,31 @@ export function porClaveUnica(ahora: () => number = Date.now) {
     return p;
   };
 }
+
+/** Cuántos envíos de una persona se recuerdan por líder; al pasarse se olvida el más viejo. */
+export const TOPE_ENVIOS = 100;
+
+/**
+ * Lo mismo que `porClaveUnica` para lo que manda la persona (el celular que reintenta tras un corte): la clave vale por líder,
+ * con tope y vencimiento. `repetida`: ese envío ya estaba (hecho o en curso) y `p` es lo del primero. Sin clave, o si el primero
+ * falló, se hace de nuevo.
+ */
+export function porClaveDeLider(ahora: () => number = Date.now) {
+  const lideres = new Map<string, Map<string, { ts: number; p: Promise<unknown> }>>();
+  return <T>(sid: string, clave: unknown, hacer: () => Promise<T>): { p: Promise<T>; repetida: boolean } => {
+    if (typeof clave !== "string" || !clave || clave.length > 100) return { p: hacer(), repetida: false };
+    for (const [l, vistas] of lideres) {
+      for (const [k, v] of vistas) if (ahora() - v.ts > VIGENCIA_LLAMADA_MS) vistas.delete(k);
+      if (!vistas.size) lideres.delete(l);
+    }
+    const vistas = lideres.get(sid) ?? new Map<string, { ts: number; p: Promise<unknown> }>();
+    const ya = vistas.get(clave);
+    if (ya) return { p: ya.p as Promise<T>, repetida: true };
+    const p = hacer();
+    const esta = { ts: ahora(), p };
+    lideres.set(sid, vistas.set(clave, esta));
+    if (vistas.size > TOPE_ENVIOS) vistas.delete(vistas.keys().next().value!);
+    p.catch(() => vistas.get(clave) === esta && vistas.delete(clave));
+    return { p, repetida: false };
+  };
+}

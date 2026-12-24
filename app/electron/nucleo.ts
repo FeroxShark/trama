@@ -162,7 +162,7 @@ import { identidadDe } from "./identidad.ts";
 import { leerMaquinas, SOLA, type Maquina } from "./maquinas-config.ts";
 import { escribirMaquinas, vistaMaquinas } from "./maquinas-escribir.ts";
 import { listarEquipos } from "./maquinas-equipos.ts";
-import { porClaveUnica } from "./cli/llamada-unica.ts";
+import { porClaveDeLider, porClaveUnica } from "./cli/llamada-unica.ts";
 import { CANAL_WORKERS, compatible, HUELLA, PROTOCOLO, RUTAS, type Encargo, type MotivoWorkers, type Saludo } from "./maquinas-contrato.ts";
 import { armarClienteMaquina, type ClienteMaquina, type EstadoMaquina, type OpcionesMaquina } from "./maquina-cliente.ts";
 import { pedidosRemotos, type AvisoRemoto, type OpcionesPedidos, type PedidoRemoto, type Recibo, type Respuesta } from "./workers-remotos.ts";
@@ -2799,20 +2799,38 @@ export function armarNucleo() {
   // El cierre por cupo en cada chat (la tarjeta del chat): lo que hay, y el interruptor «Retomar solo cuando vuelva el cupo».
   manejar("lider:cierres", () => cierreChats.lista());
   manejar("lider:cierreRetomar", (_e, x: { sid: string; on: boolean }) => cierreChats.ponerRetomar(String(x?.sid), x?.on === true));
-  manejar("lider:mandar", async (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; empezar?: unknown; preguntas?: unknown }) => {
+  // Lo que manda la persona lleva una `clave` por mensaje (src/datos/envio-unico.ts): si la red se cortó y lo reintenta, por cualquiera de
+  // los tres canales, no entra dos veces. Sin clave (una ventana vieja) todo sigue como antes.
+  const envios = porClaveDeLider();
+  const unaVez = <T>(x: { sid?: unknown; clave?: unknown }, hacer: () => Promise<T>): Promise<T> => {
+    const sid = String(x?.sid);
+    const { p, repetida } = envios(sid, x?.clave, hacer);
+    if (!repetida) return p;
+    return p.then((r) => {
+      // La ventana ya dibujó el reintento como un turno nuevo: si no hay ninguno corriendo se lo cierra, y relee la conversación.
+      const de = typeof r === "string" && r ? r : sid;
+      const proc = lider.procDe(de);
+      if (!proc?.ocupado) {
+        enviar("lider:evento", { sid: de, e: { tipo: "estado", ocupado: false, vivo: !!proc } });
+        enviar("lider:evento", { sid: de, e: { tipo: "fin" } });
+      }
+      return r;
+    });
+  };
+  manejar("lider:mandar", (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; empezar?: unknown; preguntas?: unknown; clave?: unknown }) => unaVez(x, async () => {
     sinContestar.cancelar(String(x?.sid));
     escribioPersona(String(x?.sid));
     verEspera(String(x?.sid));
     const nota = await notaDeChat(String(x?.sid), String(x?.texto ?? ""), escribioEnChat(x));
     return lider.mandar({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, empezar: x?.empezar, ...nota });
-  });
+  }));
   // "Mandar ya" (lo que la cola hace por defecto, sin agrupar): a mitad de un turno (`lider.mandarDirecto`); sin turno en curso es un `mandar` normal.
-  manejar("lider:mandarYa", async (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; preguntas?: unknown }) => {
+  manejar("lider:mandarYa", (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; preguntas?: unknown; clave?: unknown }) => unaVez(x, async () => {
     escribioPersona(String(x?.sid));
     verEspera(String(x?.sid));
     const nota = await notaDeChat(String(x?.sid), String(x?.texto ?? ""), escribioEnChat(x));
     return lider.mandarDirecto({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, ...nota });
-  });
+  }));
   // Editar y Volver acá: seguir desde un mensaje anterior de la conversación (`lider.rebobinar`); Ramificar: un líder nuevo hasta ese mensaje.
   manejar("lider:rebobinar", async (_e, x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; previa?: boolean }) => {
     sinContestar.cancelar(String(x?.sid));
@@ -2996,7 +3014,7 @@ export function armarNucleo() {
     return lider.traer({ sid: x?.sid, modelo: x?.modelo, effort: x?.effort, nombre: x?.nombre, modo: x?.modo, cortar: x?.cortar === true });
   });
   // La cola: encolar, sacar, editar, ordenar, frenar su salida un rato, lo que hay (una vista que recién abre) y "ahora" (reintentar, o cortar el turno y que siga).
-  manejar("lider:encolar", async (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; modo?: string; nombre?: string; preguntas?: unknown }) => {
+  manejar("lider:encolar", (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; modo?: string; nombre?: string; preguntas?: unknown; clave?: unknown }) => unaVez(x, async () => {
     sinContestar.cancelar(String(x?.sid));
     const { sid, item } = lider.paraCola(x ?? {});
     const [dicho] = escribioEnChat(x);
@@ -3004,7 +3022,7 @@ export function armarNucleo() {
     verEspera(sid);
     await leerCola();
     cola.encolar(sid, { ...item, ...(dicho ? { persona: dicho.ts } : {}) });
-  });
+  }));
   // Lo elegido en la caja (modelo y esfuerzo) de un líder de la app: el mensaje de la cola sale con lo vigente al desencolarse (cola.ts), y
   // el proceso vivo lo toma ya si se puede (`cambiarEnTurno`, también a mitad de un turno; si no, va con el próximo mensaje).
   manejar("lider:colaSeleccion", async (_e, x: { sid: string; modelo: string; effort: string }) => {

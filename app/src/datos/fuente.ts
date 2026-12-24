@@ -40,6 +40,7 @@ import { ordenDe } from "../barra/orden";
 import { consumoDe, consumoFijo, type Consumo, type Pedido } from "./consumo";
 import { cambioDe, vistaDe, type CambioPasos, type VistaPasos } from "./pasos";
 import { pasosFijos, pasosRutasFijos, pasosSubFijos, pasosHiloFijos, type VarianteHilo } from "./pasos-fixture";
+import { envioUnico } from "./envio-unico";
 import { crearCola, type AvisoCola, type Encolado } from "../../electron/cola";
 import type { Aviso as AvisoProgramados, Estado as EstadoProgramados } from "../../electron/programados";
 import { charlaReal, HILOS_REAL, HILOS_REAL_ACTIVOS, HILOS_REAL_CALIENTES, ICONOS_REAL, LIDERES_REAL, LIDERES_REAL_CALIENTES, PROYECTOS_REAL, USO_REAL } from "./fixtures-real";
@@ -3646,12 +3647,12 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     });
   },
   async liderMandar(sid, x) {
-    return m.lider.mandar({ sid, ...x }).catch((e) => {
+    return envioUnico(sid, x, (clave) => m.lider.mandar({ sid, ...x, clave })).catch((e) => {
       throw new Error(mensaje(e));
     });
   },
   async liderMandarYa(sid, x) {
-    await m.lider.mandarYa({ sid, ...x }).catch((e) => {
+    await envioUnico(sid, x, (clave) => m.lider.mandarYa({ sid, ...x, clave })).catch((e) => {
       throw new Error(mensaje(e));
     });
   },
@@ -3978,7 +3979,7 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     return m.lider.ubicable(pid).catch(() => false);
   },
   async liderEncolar(sid, x) {
-    await m.lider.encolar({ sid, ...x }).catch((e) => {
+    await envioUnico(sid, x, (clave) => m.lider.encolar({ sid, ...x, clave })).catch((e) => {
       throw new Error(mensaje(e));
     });
   },

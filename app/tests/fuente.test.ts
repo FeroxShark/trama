@@ -30,9 +30,20 @@ registerHooks({
 const leer = async () => ({ n: 1, datos: { hilos: [] } });
 const sinSoltar = () => () => {};
 const trama: { avisoVuelta?: () => Promise<unknown> } = {};
+type Enviado = { sid: string; texto: string; clave?: string };
+const envios: Enviado[] = [];
+const red = { cortada: false, colgados: [] as ((e: Error) => void)[], colgar: false };
+const enviar = async (x: Enviado) => {
+  envios.push(x);
+  if (red.colgar) await new Promise((_, mal) => red.colgados.push(mal));
+  if (red.cortada) throw new Error("Failed to fetch");
+  return null;
+};
+const guardado = new Map<string, string>();
 Object.assign(globalThis, {
   location: { search: "?fixtures=0" },
-  window: { hilos: { hilos: { leer, guardados: async () => null, alCambiar: sinSoltar, alEvento: sinSoltar }, trama } },
+  localStorage: { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v) },
+  window: { hilos: { hilos: { leer, guardados: async () => null, alCambiar: sinSoltar, alEvento: sinSoltar }, trama, lider: { mandar: enviar, mandarYa: enviar, encolar: enviar } } },
 });
 
 const { fuente, planDiaValido, reporteValido } = await import("../src/datos/fuente.ts");
@@ -142,4 +153,52 @@ test("reporteValido: una respuesta rara no muestra el error de «cuentas» (con 
   for (const raro of [null, undefined, {}, { ok: false }, { ok: true, carpeta: 3 }, "x"]) assert.deepEqual(reporteValido(raro), { ok: false, error: "main.reporteFallo" });
   assert.deepEqual(reporteValido({ ok: false, error: "EACCES" }), { ok: false, error: "EACCES" });
   assert.doesNotMatch(t("main.reporteFallo"), /\{/);
+});
+
+const claveDe = async (hacer: () => Promise<unknown>, falla = false) => {
+  red.cortada = falla;
+  if (falla) await assert.rejects(hacer(), /Failed to fetch/);
+  else await hacer();
+  red.cortada = false;
+  return envios.at(-1)!.clave!;
+};
+const mandar = (sid: string, texto: string, falla = false, imagenes?: { tipo: string; datos: string }[]) =>
+  claveDe(() => fuente.liderMandar(sid, { texto, modelo: "m", effort: "high", ...(imagenes ? { imagenes } : {}) }), falla);
+
+test("envío único: reintentar el mismo texto conserva la clave, por cualquiera de los tres caminos", async () => {
+  const x = { texto: "probá el pago", modelo: "m", effort: "high" };
+  const a = await mandar("s1", x.texto, true);
+  assert.match(a, /\S{8,}/);
+  assert.equal(await claveDe(() => fuente.liderEncolar("s1", x), true), a);
+  assert.equal(await claveDe(() => fuente.liderMandarYa("s1", x)), a);
+  assert.notEqual(await mandar("s1", x.texto), a, "confirmado: el siguiente es otro mensaje");
+});
+
+test("envío único: cambiar el texto, la imagen o el líder, o vaciar la caja, es un mensaje nuevo", async () => {
+  const { olvidarEnvios } = await import("../src/datos/envio-unico.ts");
+  const a = await mandar("s2", "dale", true);
+  assert.notEqual(await mandar("s3", "dale", true), a);
+  assert.notEqual(await mandar("s2", "dale ya", true), a);
+  assert.notEqual(await mandar("s2", "dale", true), a, "cambió el texto en el medio");
+  const i = await mandar("s2", "mirá", true, [{ tipo: "image/png", datos: "AAAA" }]);
+  assert.notEqual(await mandar("s2", "mirá", true, [{ tipo: "image/png", datos: "AAAB" }]), i);
+  const v = await mandar("s2", "seguí", true);
+  olvidarEnvios("s2");
+  assert.notEqual(await mandar("s2", "seguí"), v);
+});
+
+test("envío único: dos «dale» a la vez llevan claves distintas; tras recargar la página, el que quedó en el aire conserva la suya", async () => {
+  red.colgar = true;
+  const n = envios.length;
+  const x = { texto: "dale", modelo: "m", effort: "high" };
+  const [p, q] = [fuente.liderEncolar("s4", x), fuente.liderEncolar("s4", x)];
+  const [a, b] = envios.slice(n).map((e) => e.clave);
+  assert.notEqual(a, b);
+  // Una página recién cargada: el módulo de cero, con lo que quedó guardado.
+  const otra = (await import("../src/datos/envio-unico.ts?recargada" as string)) as typeof import("../src/datos/envio-unico.ts");
+  red.colgar = false;
+  await otra.envioUnico("s4", x, async (clave) => assert.equal(clave, a));
+  for (const mal of red.colgados.splice(0)) mal(new Error("Failed to fetch"));
+  await assert.rejects(p);
+  await assert.rejects(q);
 });

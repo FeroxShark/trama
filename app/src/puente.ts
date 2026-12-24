@@ -175,8 +175,8 @@ export type Main = {
     /** Un líder nuevo con su primer mensaje; devuelve su session_id. */
     nuevo(x: { modelo: string; effort: string; texto: string; imagenes?: Imagen[]; modo?: string; rol?: "analista"; carpeta?: string; auto?: boolean; cuenta?: string; ultracode?: boolean; fast?: boolean }): Promise<string>;
     /** `empezar: "resumen"`: sesión fresca con el relevo compacto (caché vencida); devuelve el sid del líder nuevo si lo hubo. */
-    mandar(x: { sid: string; texto: string; imagenes?: Imagen[]; modelo: string; effort: string; empezar?: "resumen" }): Promise<string | null>;
-    mandarYa(x: { sid: string; texto: string; imagenes?: Imagen[]; modelo: string; effort: string }): Promise<void>;
+    mandar(x: { sid: string; texto: string; imagenes?: Imagen[]; modelo: string; effort: string; clave?: string; empezar?: "resumen" }): Promise<string | null>;
+    mandarYa(x: { sid: string; texto: string; imagenes?: Imagen[]; modelo: string; effort: string; clave?: string }): Promise<void>;
     /** Guarda un archivo adjunto (no imagen) y devuelve su ruta absoluta. */
     archivo(x: { nombre: string; datos: Uint8Array }): Promise<string>;
     parar(sid: string): Promise<void>;
@@ -251,7 +251,7 @@ export type Main = {
     /** ¿Se puede ubicar la ventana de ese proceso? */
     ubicable(pid: number): Promise<boolean>;
     /** A la cola del líder (electron/cola.ts): sale cuando quede libre. */
-    encolar(x: { sid: string; texto: string; preguntas?: number[]; imagenes?: Imagen[]; modelo: string; effort: string; modo?: string; nombre?: string }): Promise<void>;
+    encolar(x: { sid: string; texto: string; preguntas?: number[]; imagenes?: Imagen[]; modelo: string; effort: string; clave?: string; modo?: string; nombre?: string }): Promise<void>;
     /** Lo elegido en la caja mientras hay cola: el mensaje que sale lleva lo vigente en ese momento. */
     colaSeleccion(x: { sid: string; modelo: string; effort: string }): Promise<void>;
     colaQuitar(x: { sid: string; id: number }): Promise<void>;
