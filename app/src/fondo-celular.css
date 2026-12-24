@@ -1,6 +1,8 @@
 /* El fondo elegido en el navegador del teléfono (src/fondo.ts): `<html data-fondo data-fondo-paso data-fondo-luz data-vidrio="si">`.
-   Una capa quieta detrás de todo y los paneles con los tintes del vidrio. Nada acá se calcula en cada cuadro: sin `backdrop-filter`
-   ni `filter`; la foto ya viene preparada. Sin fondo elegido no hay atributo, ni capa, ni regla que aplique. Se importa al final. */
+   Una capa quieta detrás de todo y los paneles con los tintes del vidrio. La transparencia cambia sólo el tinte del panel, lo que se ve
+   ENTRE las piezas: los globos, las tarjetas, la cabecera, la caja y las piezas de la lista quedan sólidos, igual que sin fondo (lo
+   controla `scripts/prueba-fondo.mjs solidez`). Nada acá se calcula en cada cuadro: sin `backdrop-filter` ni `filter`; la foto ya viene
+   preparada. Sin fondo elegido no hay atributo, ni capa, ni regla que aplique. Se importa al final. */
 
 /* --- La capa: fija, en su propia textura, así ni el arrastre ni el scroll la vuelven a pintar. */
 #fondo-app {
@@ -74,28 +76,19 @@ html[data-fondo][data-vidrio][data-tema] {
   --fondo-dibujo: none;
 }
 
-/* --- Los tintes: cuánto del panel queda, en tres pasos. El chat lleva un poco más de cuerpo que la lista. */
+/* --- Los tintes: cuánto del panel queda, en tres pasos. El chat lleva un poco más de cuerpo que la lista. Sólo el panel: ninguna pieza
+   sale de estos números. */
 :root[data-fondo] {
   --f-panel: 30%;
   --f-centro: 38%;
-  --f-tarjeta: 42%;
-  --f-pieza: 72%; /* una pieza suelta de la lista del teléfono: flota sola, lleva más cuerpo */
 }
 :root[data-fondo][data-fondo-paso="poca"] {
   --f-panel: 78%;
   --f-centro: 82%;
-  --f-tarjeta: 74%;
-  --f-pieza: 90%;
 }
 :root[data-fondo][data-fondo-paso="mucha"] {
   --f-panel: 12%;
   --f-centro: 20%;
-  --f-tarjeta: 24%;
-  --f-pieza: 58%;
-}
-/* En un tema claro la pieza casi no deja pasar el dibujo: con más, el ámbar no se lee. */
-:root[data-fondo][data-fondo-luz="claro"][data-fondo-paso] {
-  --f-pieza: 92%;
 }
 :root[data-fondo][data-vidrio][data-tema] {
   --tinte-panel: color-mix(in srgb, var(--vidrio) var(--f-panel), transparent);
@@ -106,18 +99,14 @@ html[data-fondo][data-vidrio][data-tema] {
   --f-aviso: color-mix(in srgb, var(--decision-texto) 65%, var(--texto));
   --f-fallo: color-mix(in srgb, var(--fallo-texto) 50%, var(--texto));
   --f-ok: color-mix(in srgb, var(--ok) 40%, var(--texto));
-  --isla-relleno: color-mix(in srgb, var(--isla-base) var(--f-tarjeta), transparent);
   /* Lo que flota encima de texto queda sólido y sin desenfoque en vivo. */
   --popover-fondo: var(--vidrio-opaco);
   --popover-fondo-tit: var(--vidrio-opaco);
   --popover-tip-fondo: var(--vidrio-opaco);
   --popover-desenfoque: none;
 }
-/* --- Los paneles. La caja y las tarjetas dejan de ser placas sólidas. */
+/* --- Los paneles. La caja y las tarjetas siguen siendo placas sólidas; sólo la línea divisoria se adapta al dibujo. */
 :root[data-fondo] :is(.barra-cuerpo, .hilo, .cs) {
-  --capa-card: color-mix(in srgb, var(--sup-1) var(--f-tarjeta), transparent);
-  --capa-input: color-mix(in srgb, var(--sup-1) var(--f-tarjeta), transparent);
-  --capa-tile: color-mix(in srgb, var(--sup-2) var(--f-tarjeta), transparent);
   --capa-div: color-mix(in srgb, var(--texto) 12%, transparent);
 }
 /* Los textos secundarios necesitan contraste sobre cada zona del dibujo. */
@@ -146,7 +135,7 @@ html[data-fondo][data-vidrio][data-tema] {
   color: var(--texto-3);
   opacity: 1;
 }
-/* «Murió» sobre la tarjeta, que ahora deja pasar el fondo: en su tono de texto. */
+/* «Murió» sobre la tarjeta: en su tono de texto. */
 :root[data-fondo] .dw[data-tipo="fallo"] .dw-estado {
   color: var(--fallo-texto);
 }
@@ -164,21 +153,8 @@ html[data-fondo][data-vidrio][data-tema] {
   :root[data-fondo] .app .hilo > .migas:not(.migas-chat) {
     background: transparent;
   }
-  /* Las piezas sueltas del chat (hilo/celular-chat.css): los globos como las de la lista; la cabecera, la caja y lo de abajo, casi sólidas. */
-  :root[data-fondo] .app .hilo:has(> .migas-chat) {
-    --pieza: color-mix(in srgb, var(--isla-base) var(--f-pieza), transparent);
-    --pieza-fija: color-mix(in srgb, var(--isla-base) 92%, transparent);
-  }
-  /* Las piezas sueltas de la lista (barra/celular-lista.css) y la barra de abajo, que flota casi sólida. */
-  :root[data-fondo] .riel[data-celular] {
-    --pieza: color-mix(in srgb, var(--isla-base) var(--f-pieza), transparent);
-  }
-  :root[data-fondo] .riel[data-celular] > .riel-nav-celular {
-    background: color-mix(in srgb, var(--isla-base) 92%, transparent);
-  }
-  :root[data-fondo] .riel-nav-celular::before {
-    content: none;
-  }
+  /* Las piezas sueltas del chat (hilo/celular-chat.css) y de la lista (barra/celular-lista.css) no cambian con el fondo: `--pieza` sigue
+     siendo la tarjeta sólida del teléfono (`--cel-tarjeta`, tokens.css). */
   /* La selección del riel necesita un piso estable aun sobre el tramo más luminoso de una foto. */
   :root[data-fondo] .riel[data-celular] .riel-r[aria-pressed="true"] {
     background-color: color-mix(in srgb, var(--acento) 22%, var(--vidrio));
@@ -190,7 +166,5 @@ html[data-fondo][data-vidrio][data-tema] {
   :root[data-fondo][data-vidrio][data-tema][data-fondo-paso] {
     --f-panel: 94%;
     --f-centro: 95%;
-    --f-tarjeta: 94%;
-    --f-pieza: 96%;
   }
 }

@@ -306,6 +306,8 @@
   --tinte-panel-fijo: color-mix(in srgb, var(--cristal) 93%, transparent);
   --tinte-hilo: transparent;
   --lienzo: transparent;
+  /* El globo del mensaje propio no deja pasar lo de atrás: el mismo color que da sobre el panel liso, ya mezclado. */
+  --mensaje-propio: color-mix(in srgb, color-mix(in srgb, var(--acento) 18%, var(--cristal)) 84%, var(--vidrio));
 }
 :root[data-vidrio="si"][data-tema="claro"] {
   --tinte-panel: color-mix(in srgb, var(--vidrio) 81%, transparent);

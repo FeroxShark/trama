@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Prueba del fondo del celular (src/fondo.ts) en un teléfono de mentira: la app offscreen con fixtures, 412×915 a densidad 2, con el
-// dedo y con el navegador de un teléfono (en la ventana de la PC el fondo no existe). Cuatro partes, sin tocar nada de la persona:
+// dedo y con el navegador de un teléfono (en la ventana de la PC el fondo no existe). Cinco partes, sin tocar nada de la persona:
+//   solidez    los cuatro pasos de transparencia: cada globo, tarjeta y pieza con alfa 1 y el mismo color en todos (color calculado), el
+//              tinte del panel distinto en cada uno, y la muestra de Apariencia igual al chat
 //   contraste  cada fondo, una foto muy clara y una muy contrastada × tres transparencias × oscuro y claro: el texto contra los
 //              píxeles que tiene detrás en la captura (AA), en la lista, el chat y Ajustes
 //   cuadros    con la CPU 4 veces más lenta: el arrastre de la lista y el scroll del chat contra «Sin fondo»
 //   fotos      las capturas, en DIR (default /tmp/celu/fondo)
 //   arranque   al recargar con una foto puesta, la app aparece con el fondo ya pintado (sin un cuadro opaco) y «Sin fondo» no deja nada
-//   npm run build && node scripts/prueba-fondo.mjs [contraste|cuadros|arranque|fotos]   TEMAS=nord,claro  VISTAS=tablero,mision (las capturas de otros estados)  FOTO=<imagen para las capturas>
+//   npm run build && node scripts/prueba-fondo.mjs [solidez|contraste|cuadros|arranque|fotos]   TEMAS=nord,claro  VISTAS=tablero,mision (las capturas de otros estados)  FOTO=<imagen para las capturas>
 // Requiere ImageMagick (`magick`) y, para los cuadros, Chrome (`CHROME=<binario>`).
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -364,6 +366,119 @@ async function ponerFotoDirecta(a, archivo) {
     writeFileSync(path.join(taller, "no-quedo.png"), await a.captura());
     const que = await a.en(() => ({ url: location.href.slice(-160), listo: document.readyState, raiz: document.getElementById("root")?.innerHTML.length, ua: navigator.userAgent.slice(0, 40), fondo: document.documentElement.dataset.fondo, campo: !!document.querySelector('[data-opc="ajustes.fondo"] input'), aviso: document.querySelector(".fondo-pie")?.textContent, vista: document.querySelector(".hilo")?.textContent.slice(0, 80) }));
     throw new Error(`la foto no quedó puesta: ${JSON.stringify(que)} (${taller}/no-quedo.png)`);
+  }
+}
+
+// --- Solidez ---------------------------------------------------------------------------------------
+
+/** Todo lo que pinta un fondo dentro del panel a la vista: su color calculado y si tiene algo sólido debajo antes de llegar al panel. */
+const pintados = () => {
+  const g = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+  const rgba = (c) => {
+    g.clearRect(0, 0, 1, 1);
+    g.fillStyle = c;
+    g.fillRect(0, 0, 1, 1);
+    const [r, v, a, o] = g.getImageData(0, 0, 1, 1).data;
+    return [r, v, a, Math.round((o / 255) * 100) / 100];
+  };
+  const aLaVista = (e) => {
+    const r = e.getBoundingClientRect();
+    return r.width >= 8 && r.height >= 8 && r.right > 4 && r.left < innerWidth - 4 && r.bottom > 0 && r.top < innerHeight;
+  };
+  const nombre = (e) => `${e.tagName.toLowerCase()}${[...e.classList].map((c) => `.${c}`).join("")}`;
+  const panel = document.querySelector(".ap-chat")?.getClientRects().length ? document.querySelector(".ap-chat") : [...document.querySelectorAll(".app .hilo, .app .barra-cuerpo")].find(aLaVista);
+  if (!panel) return null;
+  const veces = new Map();
+  const sale = [];
+  const conFondo = [];
+  for (const e of panel.querySelectorAll("*")) {
+    if (e.closest("svg") || !aLaVista(e)) continue;
+    const s = getComputedStyle(e);
+    if (s.visibility === "hidden" || s.display === "none") continue;
+    const c = rgba(s.backgroundColor);
+    if (c[3] >= 0.02) conFondo.push([e, c]);
+  }
+  const solidas = conFondo.filter(([, c]) => c[3] >= 0.99).map(([e]) => e);
+  for (const [e, c] of conFondo) {
+    // Algo sólido debajo: un ancestro, o una pieza sólida que lo contiene entero (el ícono de un proyecto va montado sobre su cápsula).
+    const r = e.getBoundingClientRect();
+    const sobreSolido = solidas.some((p) => {
+      if (p === e || e.contains(p)) return false;
+      if (p.contains(e)) return true;
+      const q = p.getBoundingClientRect();
+      return q.left <= r.left + 1 && q.top <= r.top + 1 && q.right >= r.right - 1 && q.bottom >= r.bottom - 1;
+    });
+    const n = nombre(e);
+    veces.set(n, (veces.get(n) ?? 0) + 1);
+    sale.push({ que: `${n}#${veces.get(n)}`, c: c.join(","), alfa: c[3], sobreSolido });
+  }
+  return { panel: nombre(panel), tinte: rgba(getComputedStyle(panel).backgroundColor), piezas: sale };
+};
+
+/** La transparencia sólo cambia el tinte del panel: los globos, las tarjetas y las piezas son sólidos y del mismo color en los cuatro pasos,
+ * y la muestra de Apariencia coincide con el chat. Se lee el color calculado, no la captura. */
+async function solidez() {
+  const TODOS = ["nada", ...PASOS];
+  // Lo que tiene que estar en cada vista: sin esto la prueba pasaría con una pantalla vacía.
+  const VISTAS = [
+    ["lider", "chat", { cabecera: "header.migas", globo: "div.el#1", propio: "div.yo#1", caja: "div.caja.pozo" }],
+    ["lider-formato", "chat", { globo: "div.el#1" }],
+    ["lider", "lista", { barra: "div.riel-nav-celular", proyectos: "div.riel-tira-proyectos" }],
+    ["ajustes", "ajustes", { cabecera: "div.ap-migas#1", globo: "div.el#1", propio: "div.yo#1" }],
+  ];
+  const visto = {};
+  for (const [estado, vista, deben] of VISTAS) {
+    const a = await abrir(estado);
+    try {
+      for (const tema of TEMAS) {
+        const por = {};
+        if (vista === "ajustes") {
+          await a.poner(tema, "aurora", "media");
+          await a.ir(vista);
+        }
+        for (const paso of TODOS) {
+          if (vista === "ajustes") await a.en(correr, TODOS.indexOf(paso));
+          else {
+            await a.poner(tema, "aurora", paso);
+            await a.ir(vista);
+          }
+          await a.en(() => {
+            if (!document.getElementById("quieto")) document.head.insertAdjacentHTML("beforeend", '<style id="quieto">*,*::before,*::after{transition:none!important;animation:none!important}</style>');
+            return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          });
+          por[paso] = await a.en(pintados);
+          if (!por[paso]) throw new Error(`${estado}/${vista}: no hay panel a la vista`);
+        }
+        const donde = `${tema} ${estado}/${vista}`;
+        const de = (paso, clave) => por[paso].piezas.find((p) => p.que === clave || p.que.startsWith(`${clave}.`) || p.que.startsWith(`${clave}#`));
+        for (const [que, clave] of Object.entries(deben)) {
+          const p = TODOS.map((paso) => de(paso, clave));
+          ok(p.every((x) => x?.alfa === 1) && new Set(p.map((x) => x?.c)).size === 1, `${donde}: ${que} sólido e igual en los cuatro pasos (${p.map((x) => x?.c ?? "no está").join(" | ")})`);
+          (visto[`${tema} ${que}`] ??= {})[`${estado}/${vista}`] = p[0]?.c;
+        }
+        // Nada a medio transparentar directamente sobre el dibujo: o es sólido, o va encima de algo sólido.
+        for (const paso of PASOS) {
+          const flojas = por[paso].piezas.filter((p) => !p.sobreSolido && p.alfa < 0.99);
+          ok(!flojas.length, `${donde} ${paso}: ${por[paso].piezas.length} fondos pintados, ninguno translúcido sobre el dibujo${flojas.length ? ` | ${flojas.slice(0, 10).map((p) => `${p.que} ${p.c}`).join(" · ")}` : ""}`);
+        }
+        // Y ninguno cambia de color con el paso.
+        const base = new Map(por.poca.piezas.map((p) => [p.que, p.c]));
+        for (const paso of ["media", "mucha"]) {
+          const otros = por[paso].piezas.filter((p) => base.get(p.que) !== p.c);
+          ok(!otros.length && por[paso].piezas.length === base.size, `${donde}: de «poca» a «${paso}» no cambia el fondo de ninguna pieza${otros.length ? ` | ${otros.slice(0, 10).map((p) => `${p.que} ${base.get(p.que)} → ${p.c}`).join(" · ")}` : ""}`);
+        }
+        const alfas = TODOS.map((paso) => por[paso].tinte[3]);
+        ok(alfas[0] === 1 && alfas[1] < 1 && alfas[1] - alfas[2] >= 0.15 && alfas[2] - alfas[3] >= 0.15, `${donde}: el tinte del panel sí cambia (${por.nada.panel}: ${alfas.join(" > ")})`);
+        (visto[`${tema} tinte`] ??= {})[`${estado}/${vista}`] = alfas.slice(1).join(" ");
+      }
+    } finally {
+      a.cerrar();
+    }
+  }
+  // La muestra y el chat de verdad, lo mismo.
+  for (const [que, v] of Object.entries(visto)) {
+    const [chat, muestra] = [v["lider/chat"], v["ajustes/ajustes"]];
+    if (chat !== undefined && muestra !== undefined) ok(chat === muestra, `${que}: la muestra coincide con el chat (${muestra} y ${chat})`);
   }
 }
 
@@ -774,6 +889,7 @@ async function aparienciaPrueba() {
 }
 
 if (solo === "apariencia") await aparienciaPrueba();
+if (!solo || solo === "solidez") await solidez();
 if (!solo || solo === "contraste") await contraste();
 if (!solo || solo === "cuadros") await cuadros();
 if (!solo || solo === "arranque") await arranque();

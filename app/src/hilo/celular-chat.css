@@ -181,13 +181,14 @@
 
 /* --- Piezas sueltas (boceto A, 2026-12-23; tablero #3235), como la lista (barra/celular-lista.css): la cabecera flota; cada mensaje del
    modelo va en su globo y el propio toma el acento; el renglón de pasos, «Esperando N workers» y la caja de escribir son piezas. Sin
-   sombras ni desenfoque por mensaje: con un fondo elegido, `--pieza` lleva más cuerpo (fondo-celular.css). Va al final: cambia la piel,
-   no dónde está cada cosa. */
+   sombras ni desenfoque por mensaje. Las piezas son sólidas siempre: con un fondo elegido, su transparencia cambia sólo el tinte del
+   panel (fondo-celular.css). La muestra de Ajustes > Apariencia (`.ap-chat`, paneles/apariencia.css) toma estas mismas variables.
+   Va al final: cambia la piel, no dónde está cada cosa. */
 @media (max-width: 35rem) {
-  .app .hilo:has(> .migas-chat) {
+  .app .hilo:has(> .migas-chat),
+  .ap-chat {
     --orilla-pieza: var(--esp-2-5);
     --pieza: var(--isla-relleno);
-    --pieza-fija: var(--isla-relleno);
     --pieza-filo: color-mix(in srgb, var(--texto) 12%, transparent);
     --pieza-radio: var(--esp-6);
     --pieza-propia: color-mix(in srgb, var(--acento) 30%, var(--sup-1));
@@ -199,7 +200,7 @@
     margin: var(--orilla-pieza) var(--orilla-pieza) 0;
     border: 1px solid var(--pieza-filo);
     border-radius: calc(var(--pieza-radio) + var(--esp-1));
-    background: var(--pieza-fija);
+    background: var(--pieza);
   }
   .app:not([data-panel], [data-consumo="solo"]) .hilo:has(> .migas.migas-chat .cab-mas) ~ .ctx-boton {
     right: calc(var(--esp-1) + var(--blanco-dedo) + var(--esp-2-5) + 1px);
@@ -239,7 +240,7 @@
   .app .hilo:has(> .migas-chat) .conv > .el:has(.codigo, .tabla, img, .minis, .cp-dif, .ll-diff) + .hora:not([data-der]) {
     padding-inline: calc(var(--esp-1) + 1px);
   }
-  /* El mensaje propio: el acento elegido al 30 %. */
+  /* El mensaje propio: el acento elegido al 30 %, sobre un color liso. */
   .app .hilo:has(> .migas-chat) .conv > .yo:not(.encolado) {
     border-radius: var(--pieza-radio) var(--pieza-radio) var(--esp-2) var(--pieza-radio);
     background: var(--pieza-propia);
@@ -280,7 +281,7 @@
   .app .hilo:has(> .migas-chat) .caja-zona > :is(.ech-tira, .ech, .tv, .cq) {
     border-color: var(--pieza-filo);
     border-radius: var(--pieza-radio);
-    background: var(--pieza-fija);
+    background: var(--pieza);
     box-shadow: none;
   }
   .app .hilo:has(> .migas-chat) .caja-zona > .ech-tira {
@@ -289,7 +290,7 @@
   .app .hilo:has(> .migas-chat) .caja-zona .caja.pozo {
     border-color: var(--pieza-filo);
     border-radius: calc(var(--blanco-dedo, 2.75rem) / 2 + var(--esp-1) + 1px);
-    background: var(--pieza-fija);
+    background: var(--pieza);
   }
   .app .hilo:has(> .migas-chat) .caja-zona .caja.pozo:focus-within {
     border-color: var(--acento);

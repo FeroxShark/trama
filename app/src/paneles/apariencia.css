@@ -20,7 +20,8 @@
 .ap-barra button:disabled, .ap-vista .ap-antes:disabled { visibility: hidden; }
 .ap-barra .ap-listo { padding: 0 var(--esp-5); background: var(--acento); color: var(--acento-texto); }
 
-/* --- La muestra: el mismo fondo, tinte, globos y texto que el chat. Lo último queda a la vista, como en un chat. --- */
+/* --- La muestra: el mismo fondo, tinte, globos y texto que el chat. Lo último queda a la vista, como en un chat. En el teléfono las
+   piezas son las del chat (más abajo): sólidas, y la transparencia cambia sólo el tinte de `.ap-chat`. --- */
 .ap-vista { position: relative; flex: none; height: clamp(11rem, 30dvh, 19rem); }
 .ap-muestra { height: 100%; overflow: hidden; border-radius: var(--r-xl); background-color: var(--fondo); background-image: var(--fondo-dibujo); background-position: center; background-size: cover; box-shadow: inset 0 0 0 1px var(--contorno-isla); }
 .ap-chat { display: flex; height: 100%; flex-direction: column; background: var(--tinte-panel-centro); }
@@ -117,6 +118,10 @@
   .pn.pn-ajustes:has(.aj-cont:not([hidden]) > .aj-cat[data-cat="apariencia"]:not([hidden])) { padding: calc(env(safe-area-inset-top, 0rem) + var(--esp-1)) var(--esp-2) calc(env(safe-area-inset-bottom, 0rem) + var(--esp-2)); }
   .pn-ajustes:has(.aj-cont:not([hidden]) > .aj-cat[data-cat="apariencia"]:not([hidden])) .aj { display: flex; flex-direction: column; gap: 0; }
   .aj .aj-cont:has(> .aj-cat[data-cat="apariencia"]:not([hidden])) { flex: 1; }
+  /* La muestra, con las piezas del chat del teléfono (`--pieza*` de hilo/celular-chat.css): la cabecera y el globo sólidos y el mensaje propio con el acento sobre un color liso. */
+  .ap-migas { margin: var(--orilla-pieza) var(--orilla-pieza) 0; border: 1px solid var(--pieza-filo); border-radius: calc(var(--pieza-radio) + var(--esp-1)); background: var(--pieza); }
+  .ap-conv > .el { border: 1px solid var(--pieza-filo); border-radius: var(--pieza-radio) var(--pieza-radio) var(--pieza-radio) var(--esp-2); background: var(--pieza); }
+  .ap-conv > .yo { border-radius: var(--pieza-radio) var(--pieza-radio) var(--esp-2) var(--pieza-radio); background: var(--pieza-propia); box-shadow: inset 0 0 0 1px var(--pieza-propia-filo); }
 }
 /* Pantalla baja (un teléfono chico o con el teclado): la muestra se achica y quedan a la vista dos filas de opciones. */
 @media (max-height: 44rem) {
