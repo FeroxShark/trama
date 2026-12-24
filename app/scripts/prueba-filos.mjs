@@ -165,7 +165,15 @@ const lugares = (W, H, extra = {}) =>
     await a.atras();
     ok((await a.hoja(false)) && (await a.queda("chat")), q + "Atrás cierra la hoja y deja el chat");
     ok((await a.en(() => document.querySelector(".lado-n")?.textContent)) === "2", q + "la flecha dice que otros 2 chats esperan");
-    const filos = await a.en(() => [...document.querySelectorAll(".filo")].map((f) => ({ n: f.getAttribute("aria-label"), w: f.getBoundingClientRect().width, tapa: [...document.querySelectorAll(".conv > *")].some((c) => { const r = c.getBoundingClientRect(); const t = f.querySelector("i").getBoundingClientRect(); return r.width > 0 && r.left < t.right - 0.5 && r.right > t.left + 0.5; }) })));
+    const filos = await a.en(() => [...document.querySelectorAll(".filo")].map((f) => ({ n: f.getAttribute("aria-label"), w: f.getBoundingClientRect().width, tapa: [...document.querySelectorAll(".conv > *")].some((c) => {
+      // Lo de adentro del globo: su borde y su margen pueden quedar debajo de la pestaña, el texto no.
+      const r = c.getBoundingClientRect();
+      const e = getComputedStyle(c);
+      const izq = r.left + parseFloat(e.paddingLeft) + parseFloat(e.borderLeftWidth);
+      const der = r.right - parseFloat(e.paddingRight) - parseFloat(e.borderRightWidth);
+      const t = f.querySelector("i").getBoundingClientRect();
+      return r.width > 0 && izq < t.right - 0.5 && der > t.left + 0.5;
+    }) })));
     ok(filos.length === 2 && filos.every((f) => f.n && f.w >= 44 && !f.tapa), q + `los dos filos con nombre, 44 px y sin tapar texto (${filos.map((f) => `${f.n}, ${f.w}`).join("; ")})`);
     ok(await a.en(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".hilo").scrollWidth <= innerWidth), q + "nada más ancho que la pantalla");
     const cab = await a.en(() => {

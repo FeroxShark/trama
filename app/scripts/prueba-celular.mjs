@@ -221,11 +221,12 @@ const columna = (dedo) => {
     .map((e) => [e, ((e.tagName === "INPUT" && e.closest("label")) || e).getBoundingClientRect()])
     .filter(([, r]) => r.height < dedo)
     .map(([e, r]) => `${String(e.className).split(" ")[0] || e.tagName} ${Math.round(r.width)}×${Math.round(r.height)}`);
+  // La tira de proyectos se desliza a propósito: tiene más proyectos que ancho. Ella misma no puede salirse de la pantalla.
   const corren = [document.documentElement, ...barra.querySelectorAll("*")]
-    .filter((e) => (e === document.documentElement || ["auto", "scroll"].includes(getComputedStyle(e).overflowX)) && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0)
+    .filter((e) => (e === document.documentElement || ["auto", "scroll"].includes(getComputedStyle(e).overflowX)) && !e.matches(".riel-proys") && e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0)
     .map((e) => `${String(e.className).split(" ")[0] || e.tagName} ${e.scrollWidth} en ${e.clientWidth}`);
-  const fuera = [...barra.querySelectorAll("button, .t, .proy-nom, .filtro-lista")]
-    .filter((e) => visible(e) && e.getBoundingClientRect().right > innerWidth + 1)
+  const fuera = [...barra.querySelectorAll("button, .t, .proy-nom, .filtro-lista, .riel-proys")]
+    .filter((e) => visible(e) && !e.parentElement.closest(".riel-proys") && e.getBoundingClientRect().right > innerWidth + 1)
     .map((e) => String(e.className).split(" ")[0]);
   return { riel: document.querySelectorAll(".riel").length, lista: document.querySelectorAll(".lista").length, chicos: [...new Set(chicos)], corren, fuera };
 };

@@ -223,6 +223,7 @@
   .app .hilo:has(> .migas-chat) .conv > .el:not(:empty) + .hora:not([data-der]) {
     position: relative;
     margin-top: calc(-1 * (var(--gap-conv) + 1rem + var(--esp-3)));
+    margin-bottom: calc(var(--esp-3) + 1px); /* el globo sigue por debajo de la hora: sin esto, el mensaje de abajo queda pegado */
     padding-inline: calc(var(--esp-4) + 1px);
     pointer-events: none;
   }
@@ -276,7 +277,7 @@
     box-sizing: border-box;
     margin-inline: 0;
   }
-  .app .hilo:has(> .migas-chat) .caja-zona > :is(.ech-tira, .ech, .tv) {
+  .app .hilo:has(> .migas-chat) .caja-zona > :is(.ech-tira, .ech, .tv, .cq) {
     border-color: var(--pieza-filo);
     border-radius: var(--pieza-radio);
     background: var(--pieza-fija);
