@@ -1,8 +1,9 @@
-// PostToolUse de los workers: lo que llega de afuera (web, MCP, un repo ajeno, un adjunto de la persona) entra con una marca corta que dice que
+// PostToolUse de los workers de Claude y de Codex (con el argumento «codex»); el plugin de OpenCode importa `aviso`: lo que llega de afuera (web, MCP, un repo ajeno, un adjunto de la persona) entra con una marca corta que dice que
 // es un dato y no una orden, traiga o no palabras sospechosas; y si además las trae, las nombra. Los líderes no lo llevan: hablan con la persona.
 import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const LIMITE = 200_000;
 const HERRAMIENTAS = new Set(["WebFetch", "WebSearch", "Read"]);
@@ -139,7 +140,8 @@ function* textos(valor) {
   }
 }
 
-async function aviso({ tool_name: nombre, tool_input: entrada, tool_response: respuesta, cwd }) {
+/** El texto para sumar al resultado de una herramienta, o nada. */
+export async function aviso({ tool_name: nombre, tool_input: entrada, tool_response: respuesta, cwd }) {
   if (typeof nombre !== "string") return;
   const de = await origen(nombre, entrada, cwd);
   // Una descarga a un archivo no trajo nada para leer.
@@ -173,12 +175,31 @@ function sospechas(nombre, entrada, respuesta) {
   }
 }
 
-try {
-  const additionalContext = await aviso(JSON.parse(readFileSync(0, "utf8")));
-  if (additionalContext) {
-    const hookSpecificOutput = { hookEventName: "PostToolUse", additionalContext };
-    writeFileSync(1, `${JSON.stringify({ hookSpecificOutput })}\n`);
+/** Codex nombra su terminal de varias maneras; el filtro la conoce como `Bash`. */
+function deCodex(doc) {
+  if (!["shell_command", "exec_command"].includes(doc?.tool_name)) return doc;
+  return { ...doc, tool_name: "Bash", tool_input: { ...doc.tool_input, command: doc.tool_input?.command ?? doc.tool_input?.cmd } };
+}
+
+/** ¿Lo corrieron como programa (hook) o sólo lo importaron? */
+function suelto() {
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
   }
-} catch {
-  // Una entrada ilegible o un error del filtro no interrumpe al worker.
+}
+
+// El `hooks.json` de Codex es del usuario y corre también en sus sesiones: ahí sólo habla en un worker de pa.
+if (suelto() && (process.argv[2] !== "codex" || process.env.PA_WORKER === "1")) {
+  try {
+    const doc = JSON.parse(readFileSync(0, "utf8"));
+    const additionalContext = await aviso(process.argv[2] === "codex" ? deCodex(doc) : doc);
+    if (additionalContext) {
+      const hookSpecificOutput = { hookEventName: "PostToolUse", additionalContext };
+      writeFileSync(1, `${JSON.stringify({ hookSpecificOutput })}\n`);
+    }
+  } catch {
+    // Una entrada ilegible o un error del filtro no interrumpe al worker.
+  }
 }

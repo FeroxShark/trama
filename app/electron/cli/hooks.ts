@@ -462,6 +462,8 @@ export function registrarEnArchivo(settings: string, o: OpcionesRegistro, ahora:
 export const MATCHER_GUARDIA_CODEX = "Bash|PowerShell|shell_command|exec_command";
 export const MENSAJE_GUARDIA_CODEX = "Revisando las reglas del worker de Trama";
 export const TIMEOUT_GUARDIA_CODEX = 10;
+export const MATCHER_FILTRO_CODEX = `${MATCHER_GUARDIA_CODEX}|mcp__.*`;
+export const MENSAJE_FILTRO_CODEX = "Marcando lo que viene de afuera (Trama)";
 
 const comillasCodex = (s: string, win: boolean) => `'${s.replaceAll("'", win ? "''" : "'\\''")}'`;
 
@@ -584,7 +586,7 @@ const esHookGuardiaCodex = (h: unknown): h is Json =>
   (h.statusMessage === MENSAJE_GUARDIA_CODEX ||
     (typeof h.command === "string" && /guardias-worker\.mjs['"]?\s+codex(?:\s|$)/.test(h.command)));
 
-function rutaGuardiaDeComando(comando: string): string | null {
+function rutaDeComando(comando: string, archivo: string): string | null {
   const tokens = comando.match(/'(?:[^']|'\\''|'')*'|"(?:[^"\\]|\\.)*"|\S+/g) ?? [];
   for (const t of tokens) {
     const limpio =
@@ -593,14 +595,14 @@ function rutaGuardiaDeComando(comando: string): string | null {
         : t.startsWith('"') && t.endsWith('"')
           ? t.slice(1, -1).replace(/\\(["\\])/g, "$1")
           : t;
-    if (limpio.endsWith("guardias-worker.mjs")) return limpio;
+    if (limpio.endsWith(archivo)) return limpio;
   }
   return null;
 }
 
-function datosHashDesdeEntradaCodex(grupo: Json, hook: Json): DatosHashHookCodex {
+function datosHashDesdeEntradaCodex(grupo: Json, hook: Json, evento = "pre_tool_use"): DatosHashHookCodex {
   return {
-    evento: "pre_tool_use",
+    evento,
     matcher: typeof grupo.matcher === "string" ? grupo.matcher : null,
     command: typeof hook.command === "string" ? hook.command : "",
     timeout: typeof hook.timeout === "number" ? hook.timeout : undefined,
@@ -610,20 +612,29 @@ function datosHashDesdeEntradaCodex(grupo: Json, hook: Json): DatosHashHookCodex
   };
 }
 
-/** Busca el hook de guardias de Trama dentro de un `hooks.json` ya parseado. */
-function ubicarGuardiaCodex(config: Json): { grupo: number; indice: number; entradaGrupo: Json; entradaHook: Json } | null {
+/** Busca un hook de Trama en un evento de un `hooks.json` ya parseado. */
+function ubicarHookCodex(config: Json, evento: string, es: (h: unknown) => h is Json): { grupo: number; indice: number; entradaGrupo: Json; entradaHook: Json } | null {
   const hooks = esObjeto(config.hooks) ? config.hooks : config;
-  if (!Array.isArray(hooks.PreToolUse)) return null;
-  for (let g = 0; g < hooks.PreToolUse.length; g++) {
-    const grupo = hooks.PreToolUse[g];
+  const grupos = hooks[evento];
+  if (!Array.isArray(grupos)) return null;
+  for (let g = 0; g < grupos.length; g++) {
+    const grupo: unknown = grupos[g];
     if (!esObjeto(grupo) || !Array.isArray(grupo.hooks)) continue;
     for (let i = 0; i < grupo.hooks.length; i++) {
-      const h = grupo.hooks[i];
-      if (esHookGuardiaCodex(h)) return { grupo: g, indice: i, entradaGrupo: grupo, entradaHook: h };
+      const h: unknown = grupo.hooks[i];
+      if (es(h)) return { grupo: g, indice: i, entradaGrupo: grupo, entradaHook: h };
     }
   }
   return null;
 }
+const ubicarGuardiaCodex = (config: Json) => ubicarHookCodex(config, "PreToolUse", esHookGuardiaCodex);
+
+const confiarFiltroCodex = (toml: string, archivoHooks: string, m: { grupo: number; indice: number; entradaGrupo: Json; entradaHook: Json }): string =>
+  aplicarConfianzaHookCodex(
+    toml,
+    claveEstadoHookCodex(archivoHooks, "post_tool_use", m.grupo, m.indice),
+    hashHookCodex(datosHashDesdeEntradaCodex(m.entradaGrupo, m.entradaHook, "post_tool_use")),
+  );
 
 export type OpcionesGuardiaCodex = OpcionesComando & {
   /** Ruta absoluta a `guardias-worker.mjs`. */
@@ -642,7 +653,8 @@ export type ResultadoGuardiaCodex =
 /**
  * Registra el hook `guardias-worker.mjs codex` en `<carpetaCodex>/hooks.json` y deja su confianza (`enabled = true` + `trusted_hash`)
  * en `<carpetaCodex>/config.toml`. Conserva los demás hooks y ajustes; si los archivos son enlaces escribe el destino real, usando la
- * ruta sin resolver de `hooks.json` como clave (igual que Codex 0.171+).
+ * ruta sin resolver de `hooks.json` como clave (igual que Codex 0.171+). Si al lado de la guardia está `filtro-inyecciones.mjs`,
+ * lo registra igual en PostToolUse (el mismo filtro que los workers de Claude).
  */
 export function registrarGuardiaCodex(carpetaCodex: string, o: OpcionesGuardiaCodex): ResultadoGuardiaCodex {
   const archivoHooks = path.resolve(carpetaCodex, "hooks.json");
@@ -691,7 +703,7 @@ export function registrarGuardiaCodex(carpetaCodex: string, o: OpcionesGuardiaCo
   let encontrado = ubicarGuardiaCodex(config);
   if (encontrado) {
     const actual = encontrado.entradaHook;
-    const rutaActual = typeof actual.command === "string" ? rutaGuardiaDeComando(actual.command) : null;
+    const rutaActual = typeof actual.command === "string" ? rutaDeComando(actual.command, "guardias-worker.mjs") : null;
     const conservar = Boolean(o.conservarExistente && rutaActual && existsSync(rutaActual));
     if (!conservar && JSON.stringify(actual) !== JSON.stringify(registro)) {
       (encontrado.entradaGrupo.hooks as unknown[])[encontrado.indice] = registro;
@@ -705,11 +717,45 @@ export function registrarGuardiaCodex(carpetaCodex: string, o: OpcionesGuardiaCo
     encontrado = { grupo: idx, indice: 0, entradaGrupo: nuevoGrupo, entradaHook: registro };
     cambioHooks = true;
   }
-  if (cambioHooks) {
+  const modoHooks = existeHooks ? statSync(realHooks).mode & 0o777 : 0o600;
+  const escribirHooks = () => {
     mkdirSync(path.dirname(realHooks), { recursive: true });
-    escribirAtomicoSync(realHooks, `${JSON.stringify(config, null, 2)}\n`, {
-      modo: existeHooks ? statSync(realHooks).mode & 0o777 : 0o600,
-    });
+    escribirAtomicoSync(realHooks, `${JSON.stringify(config, null, 2)}\n`, { modo: modoHooks });
+  };
+  if (cambioHooks) escribirHooks();
+
+  // El filtro de lo que viene de afuera. Un `PostToolUse` que no es una lista es de la persona: no se toca.
+  const filtro = path.join(path.dirname(o.guardia), "filtro-inyecciones.mjs");
+  let marca: { grupo: number; indice: number; entradaGrupo: Json; entradaHook: Json } | null = null;
+  if (existsSync(filtro) && (hooks.PostToolUse === undefined || Array.isArray(hooks.PostToolUse))) {
+    const post = (hooks.PostToolUse as unknown[] | undefined) ?? (hooks.PostToolUse = []);
+    const registroFiltro: Json = {
+      type: "command",
+      command: comandoGuardiaCodex(filtro, o),
+      timeout: TIMEOUT_GUARDIA_CODEX,
+      statusMessage: MENSAJE_FILTRO_CODEX,
+    };
+    let cambioFiltro = false;
+    marca = ubicarHookCodex(config, "PostToolUse", (h): h is Json => esObjeto(h) && h.statusMessage === MENSAJE_FILTRO_CODEX);
+    if (marca) {
+      const actual = marca.entradaHook;
+      const rutaActual = typeof actual.command === "string" ? rutaDeComando(actual.command, "filtro-inyecciones.mjs") : null;
+      const conservar = Boolean(o.conservarExistente && rutaActual && existsSync(rutaActual));
+      if (!conservar && JSON.stringify(actual) !== JSON.stringify(registroFiltro)) {
+        (marca.entradaGrupo.hooks as unknown[])[marca.indice] = registroFiltro;
+        marca.entradaHook = registroFiltro;
+        cambioFiltro = true;
+      }
+    } else {
+      const entradaGrupo: Json = { matcher: MATCHER_FILTRO_CODEX, hooks: [registroFiltro] };
+      marca = { grupo: post.length, indice: 0, entradaGrupo, entradaHook: registroFiltro };
+      post.push(entradaGrupo);
+      cambioFiltro = true;
+    }
+    if (cambioFiltro) {
+      cambioHooks = true;
+      escribirHooks();
+    }
   }
 
   const clave = claveEstadoHookCodex(archivoHooks, "pre_tool_use", encontrado.grupo, encontrado.indice);
@@ -717,7 +763,8 @@ export function registrarGuardiaCodex(carpetaCodex: string, o: OpcionesGuardiaCo
   const existeConfig = existsSync(archivoConfig);
   const realConfig = existeConfig ? realpathSync(archivoConfig) : archivoConfig;
   const tomlAntes = existeConfig ? readFileSync(realConfig, "utf8") : "";
-  const tomlNuevo = aplicarConfianzaHookCodex(tomlAntes, clave, hash);
+  let tomlNuevo = aplicarConfianzaHookCodex(tomlAntes, clave, hash);
+  if (marca) tomlNuevo = confiarFiltroCodex(tomlNuevo, archivoHooks, marca);
   const cambioConfig = tomlNuevo !== tomlAntes;
   if (cambioConfig) {
     mkdirSync(path.dirname(realConfig), { recursive: true });

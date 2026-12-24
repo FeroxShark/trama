@@ -7,6 +7,7 @@
 - **Busy test turn:** if `pa` can’t rerun the check because another test suite is running, it retries and, if still busy, says it could not be checked instead of FAIL. That branch is not merged automatically.
 - **A worker or terminal chat that dies abruptly** is marked “Died” right away. Before, it sometimes kept showing “Working”.
 - **The quit question is no longer covered** by the first-launch welcome screen, and Esc closes it on the first press.
+- **What a worker reads from outside is marked as data with Gemini, ChatGPT and OpenCode too:** if a page or someone else’s file carries instructions, the worker reports them instead of following them.
 
 ## 0.3.96
 

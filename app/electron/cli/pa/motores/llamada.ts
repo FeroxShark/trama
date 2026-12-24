@@ -5,7 +5,7 @@ import { statSync } from "node:fs";
 import path from "node:path";
 import { llamadaAgy } from "../../../agy-llamada.ts";
 import { delimitadorDe, homeDe, plataformaActual, type Plataforma } from "../../../rutas.ts";
-import { CONTRATO, CONTRATO_AGY, CONTRATO_CODEX, SIN_JEFE } from "../contrato.ts";
+import { CONTRATO, CONTRATO_AGY, CONTRATO_CODEX, FRASE_DATO, SIN_JEFE } from "../contrato.ts";
 import type { Env, Io } from "../entorno.ts";
 import { VAR_CORRIDA } from "../procesos-corrida.ts";
 import { codexShims, dshBin, dshClave, dshCorrer, localDe, opencodeBin, opencodeCorrer, type Local } from "./chequeo.ts";
@@ -18,8 +18,8 @@ import { claudeMdDueno, memoriaDueno, promptOtroMotor } from "./prompt.ts";
  * que quedar idéntico byte a byte entre corridas del mismo plan, para que el caché del prompt se reutilice).
  */
 export function contratoBase(motor: Motor): string {
-  if (motor === "agy") return `${CONTRATO_AGY}\n${SIN_JEFE}`;
-  if (motor === "codex" || motor === "dsh") return `${CONTRATO_CODEX}\n${SIN_JEFE}`;
+  if (motor === "agy") return `${CONTRATO_AGY}\n${FRASE_DATO}\n${SIN_JEFE}`;
+  if (motor === "codex" || motor === "dsh") return `${CONTRATO_CODEX}\n${FRASE_DATO}\n${SIN_JEFE}`;
   return CONTRATO;
 }
 

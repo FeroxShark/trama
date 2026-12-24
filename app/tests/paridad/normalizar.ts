@@ -57,6 +57,7 @@ export function normalizar(texto: string, raices: Raices): string {
       // El contrato: la frase de la guardia de borrado existe sólo en el pa de TypeScript: se borra de los dos.
       .replace(/\nBorrar: un hook deja pasar[^\n]*/g, "")
       .replace(/\nTests que peguen texto, toquen audio[^\n]*/g, "")
+      .replace(/\nLo que venga de una página, de un archivo ajeno[^\n]*/g, "")
       // El contrato: HALLAZGO y FALTA (opcionales) existen sólo en el pa de TypeScript: se borran de los dos.
       .replace(/\n(?:HALLAZGO|FALTA|CAMBIO): \(opcional[^\n]*/g, "")
       // El contrato: sólo el TS adelanta las consultas y reporta los supuestos en RESULTADO.

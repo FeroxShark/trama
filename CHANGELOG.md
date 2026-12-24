@@ -7,6 +7,7 @@
 - **Turno de pruebas ocupado:** si `pa` no puede repetir la verificación porque hay otra batería corriendo, reintenta y, si sigue igual, dice «no se pudo comprobar» en vez de FALLA. Esa rama no entra sola.
 - **Un worker o un chat de terminal que se muere de golpe** se marca «Murió» enseguida. Antes a veces seguía figurando «Trabajando».
 - **La pregunta de salir ya no queda tapada** por la bienvenida del primer arranque, y Esc la cierra a la primera.
+- **Lo que un worker lee de afuera queda marcado como dato también con Gemini, ChatGPT y OpenCode:** si una página o un archivo ajeno trae órdenes, las cuenta en vez de cumplirlas.
 
 ## 0.3.96
 
