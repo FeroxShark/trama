@@ -6,7 +6,7 @@
 //   contraste  cada fondo, una foto muy clara y una muy contrastada × tres transparencias × oscuro y claro: el texto contra los
 //              píxeles que tiene detrás en la captura (AA), en la lista, el chat y Ajustes
 //   cuadros    con la CPU 4 veces más lenta: el arrastre de la lista y el scroll del chat contra «Sin fondo». Un gesto por corrida
-//              con GESTO=scroll y GESTO=arrastre (alrededor de un minuto cada uno, con las mismas vueltas); de a una: compiten por la GPU
+//              con GESTO=scroll y GESTO=arrastre (algo más de dos minutos cada uno, con las mismas vueltas); de a una: compiten por la GPU
 //   fotos      las capturas, en DIR (default /tmp/celu/fondo)
 //   arranque   al recargar con una foto puesta, la app aparece con el fondo ya pintado (sin un cuadro opaco) y «Sin fondo» no deja nada
 //   npm run build && VENTANAS=4 node scripts/prueba-fondo.mjs [solidez|contraste|cuadros|arranque|fotos]   TEMAS=nord,claro  VISTAS=tablero,mision (las capturas de otros estados)  FOTO=<imagen para las capturas>
