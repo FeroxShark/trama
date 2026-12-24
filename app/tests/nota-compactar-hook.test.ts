@@ -748,9 +748,10 @@ test("líderes (settingsCierreCupo y lider.nuevo): un solo JSON con cierre-cupo 
     await esperarHasta(() => existsSync(log) && readFileSync(log, "utf8").includes(s1), { tope: 8000 });
     const hooks1 = settingsDe(s1).find((x) => x.hooks)?.hooks as Record<string, { matcher?: string; hooks: { command: string }[] }[]>;
     assert.ok(hooks1);
-    assert.equal(hooks1.PostToolUse!.length, 2);
+    assert.equal(hooks1.PostToolUse!.length, 3);
     assert.match(hooks1.PostToolUse![0]!.hooks[0]!.command, /cierre-cupo\.mjs/);
     assert.match(hooks1.PostToolUse![1]!.hooks[0]!.command, /nota-compactar\.mjs' --umbral 340000 --umbral-tarea 240000 --base 400000$/);
+    assert.match(hooks1.PostToolUse![2]!.hooks[0]!.command, /salida-larga\.mjs/);
     assert.equal(hooks1.SessionStart![0]!.matcher, "compact");
     assert.match(hooks1.PreCompact![0]!.hooks[0]!.command, /--umbral 340000 --umbral-tarea 240000 --base 400000$/);
 
@@ -774,14 +775,15 @@ test("líderes (settingsCierreCupo y lider.nuevo): un solo JSON con cierre-cupo 
     const hooks2c = settingsDe(s2c).find((x) => x.hooks)?.hooks as Record<string, { hooks: { command: string }[] }[]>;
     assert.match(hooks2c.PreCompact![0]!.hooks[0]!.command, /--umbral 340000 --umbral-tarea 240000 --base 400000$/);
 
-    // 3. Con nota_compactar: false -> sólo cierre-cupo
+    // 3. Con nota_compactar: false -> cierre-cupo y el recorte de salidas largas, sin la nota
     writeFileSync(modelosF, JSON.stringify({ version: 1, nota_compactar: false }));
     const s3 = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "hola" });
     await esperarHasta(() => readFileSync(log, "utf8").includes(s3), { tope: 8000 });
     const hooks3 = settingsDe(s3).find((x) => x.hooks)?.hooks as Record<string, { hooks: { command: string }[] }[]>;
     assert.equal(hooks3.PreCompact, undefined);
-    assert.equal(hooks3.PostToolUse!.length, 1);
+    assert.equal(hooks3.PostToolUse!.length, 2);
     assert.match(hooks3.PostToolUse![0]!.hooks[0]!.command, /cierre-cupo\.mjs/);
+    assert.match(hooks3.PostToolUse![1]!.hooks[0]!.command, /salida-larga\.mjs/);
 
     // 4. CTX-16: si el settings del usuario ya registra el cierre por cupo (lo hace la instalación), el `--settings` del líder no lo
     // repite (correría dos veces por evento); la nota antes de compactar sigue yendo.
@@ -794,7 +796,7 @@ test("líderes (settingsCierreCupo y lider.nuevo): un solo JSON con cierre-cupo 
     const s4 = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "hola" });
     await esperarHasta(() => readFileSync(log, "utf8").includes(s4), { tope: 8000 });
     const hooks4 = settingsDe(s4).find((x) => x.hooks)?.hooks as Record<string, { hooks: { command: string }[] }[]>;
-    assert.equal(hooks4.PostToolUse!.length, 1);
+    assert.equal(hooks4.PostToolUse!.length, 2);
     assert.match(hooks4.PostToolUse![0]!.hooks[0]!.command, /nota-compactar\.mjs/);
     const todos4 = Object.values(hooks4).flatMap((gs) => gs.flatMap((g) => g.hooks.map((h) => h.command)));
     assert.ok(!todos4.some((c) => /cierre-cupo\.mjs/.test(c)), "el cierre ya está en los settings del usuario: no se repite");
