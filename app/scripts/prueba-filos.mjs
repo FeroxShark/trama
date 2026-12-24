@@ -2,6 +2,7 @@
 // Prueba del celular con el dedo (CDP, sin ventana, datos inventados): los filos del chat, los tres lugares (lista, chat y Misión), la fila que
 // abre el chat con su pregunta arriba, y el Atrás en orden: hoja, Misión, chat, lista. Las cuentas puras están en tests/deslizar.test.ts y filos.test.ts.
 //   npm run build && node scripts/prueba-filos.mjs
+//   SOLO=fria         sólo la lista con todo quieto (HILOS_VARIANTE=fria); con FOTOS, sus fotos: con y sin fondo, clara, en inglés, al final y con calientes
 //   FOTOS=<carpeta>   en vez de probar, deja las fotos: lista, chat, izquierda y derecha a mitad, Misión y pregunta, en dos tamaños y dos temas
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -372,6 +373,65 @@ const cola = () =>
     ok(corta === "Espera memoria" && /GB de memoria/.test(porque ?? "") && (await a.lugar()).donde === "lista", `cola: «${corta}» y al tocarla, el detalle, sin abrir nada`);
   });
 
+// --- La lista con todo quieto: cada cosa en su pieza, adentro de los márgenes -----------------------------------------------------------------
+const FONDO = { id: "aurora", paso: "media", v: 2 };
+/** Pone un fondo elegido como lo deja Ajustes y recarga. */
+const conFondo = async (a) => {
+  await a.en((f) => (window.__vieja = true, localStorage.setItem("trama.fondo", f)), JSON.stringify(FONDO));
+  await a.cdp("Page.reload");
+  await a.hasta(() => !window.__vieja && document.documentElement.hasAttribute("data-fondo") && !!document.querySelector(".gl-cab"));
+  await espera(700);
+};
+const medirQuieta = () => {
+  const lista = document.querySelector(".riel[data-celular] .lista");
+  const e = getComputedStyle(lista);
+  const l = lista.getBoundingClientRect();
+  const izq = l.left + parseFloat(e.paddingLeft);
+  const der = l.right - parseFloat(e.paddingRight);
+  const caja = (el) => el.getBoundingClientRect();
+  const nombre = (el) => (el.querySelector(".gl-nom, .lp-nom")?.textContent ?? el.textContent).slice(0, 24);
+  const piezas = [...lista.querySelectorAll(".gl-quietos .gl-cab, .lp-fila, .gl-otros .mini-pliegue")];
+  // El contorno del elegido puede ser un dibujo aparte (`::after`) que se estira afuera de su caja: también cuenta.
+  const estira = (el) => ["::before", "::after"].some((p) => { const s = getComputedStyle(el, p); return s.content !== "none" && s.position === "absolute" && (parseFloat(s.left) < 0 || parseFloat(s.right) < 0); });
+  const fuera = piezas.filter((p) => caja(p).left < izq - 0.5 || caja(p).right > der + 0.5 || [p, ...p.querySelectorAll("*")].some(estira) || [...p.querySelectorAll("*")].some((x) => x.getClientRects().length && !x.closest(".sr-only") && (caja(x).left < caja(p).left - 0.5 || caja(x).right > caja(p).right + 0.5))).map(nombre);
+  const anchas = [...lista.querySelectorAll(".gl-quietos .gl-cab, .lp-fila")].filter((p) => Math.abs(caja(p).left - izq) > 0.5 || Math.abs(caja(p).right - der) > 0.5).map(nombre);
+  const chats = [...lista.querySelectorAll(".lp-fila")].map((f) => {
+    const t = f.querySelector(".lp-nom");
+    const est = f.querySelector(".lp-est, .lp-cuando");
+    const tog = f.querySelector(".cal-chev, .dw-ico");
+    const s = getComputedStyle(f);
+    return { aire: caja(t).left - caja(f).left, cola: caja(f).right - caja(est).right, visible: getComputedStyle(est).visibility === "visible", borde: parseFloat(s.borderTopWidth), color: s.borderTopColor, elegido: !!f.querySelector("[aria-current]"), workers: tog ? Math.abs(caja(tog).left - caja(t).left) : 0, cajas: [...f.querySelectorAll(".cal-workers, .cal-wbtn")].filter((x) => getComputedStyle(x).backgroundColor !== "rgba(0, 0, 0, 0)").length };
+  });
+  const cabs = [...lista.querySelectorAll(".gl-quietos .gl-cab")];
+  const columna = (sel) => { const xs = cabs.map((c) => c.querySelector(sel)).filter((x) => x?.getClientRects().length).map((x) => caja(x).right); return Math.max(...xs) - Math.min(...xs); };
+  return { cuantas: piezas.length, fuera, anchas, chats, columnas: [columna(".gl-n"), columna(".gl-flecha"), columna(".gl-mas, .gl-senal")], cabs: cabs.length, arch: caja(lista.querySelector("[data-archivados]")).height };
+};
+const fria = (W, H, extra = {}, fondo = false) =>
+  con({ HILOS_CAPTURA: "lista-celular", HILOS_VARIANTE: "fria", ...extra }, W, H, async (a) => {
+    const q = `quieta ${W}${extra.HILOS_LETRA ? ` letra ${extra.HILOS_LETRA}` : ""}${fondo ? " con fondo" : ""}: `;
+    await a.queda("lista");
+    if (fondo) await conFondo(a);
+    await a.hasta(() => document.querySelectorAll(".lp-fila").length >= 2 && !!document.querySelector("[data-archivados]") && document.querySelectorAll(".gl-cab").length >= 9);
+    // Con el foco en el chat elegido (así queda al volver a la lista) su hora sigue a la vista.
+    await a.en(() => document.querySelector(".lp-fila [aria-current]").focus());
+    const m = await a.en(medirQuieta);
+    ok(m.cuantas >= 12 && m.cabs >= 9 && !m.fuera.length, q + `ninguna de las ${m.cuantas} piezas se sale de los márgenes ni deja salir lo suyo (${m.fuera.join("; ")})`);
+    ok(!m.anchas.length, q + `proyectos y chats van de orilla a orilla (${m.anchas.join("; ")})`);
+    ok(m.chats.length === 2 && m.chats.every((c) => c.aire >= 12 && Math.abs(c.aire - c.cola) < 1), q + `el título a 12 px o más del borde de su pieza y el estado con el mismo margen (${m.chats.map((c) => `${c.aire.toFixed(1)}/${c.cola.toFixed(1)}`).join("; ")})`);
+    ok(m.chats.every((c) => c.visible && c.workers < 3 && !c.cajas && c.borde > 0), q + `cada chat con su borde, su estado a la vista y sus workers alineados y sin otra caja (${JSON.stringify(m.chats)})`);
+    ok(m.chats[0].elegido && !m.chats[1].elegido && m.chats[0].color !== m.chats[1].color, q + "el elegido lleva otro borde en su propia pieza");
+    ok(m.columnas.every((d) => d < 1), q + `las columnas de la derecha coinciden entre proyectos (${m.columnas.map((d) => d.toFixed(1)).join(", ")})`);
+    ok(m.arch >= 43.5 && m.arch <= 52, q + `«Archivados» mide 44 px o poco más (${m.arch})`);
+    const fin = await a.en(async () => {
+      const l = document.querySelector(".riel[data-celular] .lista");
+      l.scrollTop = l.scrollHeight;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const u = [...l.querySelectorAll(".gl-cab")].at(-1).getBoundingClientRect();
+      return document.querySelector(".riel-nav-celular").getBoundingClientRect().top - u.bottom;
+    });
+    ok(fin >= 24, q + `al final el último proyecto se ve entero y con aire (${fin.toFixed(0)} px hasta la barra)`);
+  });
+
 // --- Lo que se desplaza de costado ------------------------------------------------------------------------------------------------------------
 const codigo = () =>
   con({ HILOS_CAPTURA: "lider-formato" }, 412, 915, async (a) => {
@@ -429,7 +489,33 @@ const sinMision = () =>
     await a.dedo.levantar();
   });
 
-if (fotos) {
+const quietas = () => [fria(412, 915), fria(360, 640), fria(360, 740, { HILOS_LETRA: "18", HILOS_IDIOMA: "en" }), fria(412, 915, {}, true)];
+if (fotos && process.env.SOLO === "fria") {
+  mkdirSync(fotos, { recursive: true });
+  const una = (nombre, W, H, { fondo, fin, abrir: que, variante = "fria", ...env } = {}) =>
+    con({ HILOS_CAPTURA: "lista-celular", HILOS_VARIANTE: variante, ...env }, W, H, async (a) => {
+      await a.queda("lista");
+      if (fondo) await conFondo(a);
+      if (que) await a.tocarSel(que);
+      if (fin) await a.en(() => { const l = document.querySelector(".lista"); l.scrollTop = l.scrollHeight; });
+      await espera(500);
+      await a.foto(path.join(fotos, `${nombre}-${W}x${H}.png`));
+    });
+  const tandas = [[412, 915], [360, 640]].flatMap(([W, H]) => [
+    () => una("fria", W, H),
+    () => una("fria-aurora", W, H, { fondo: true }),
+    () => una("fria-claro", W, H, { HILOS_TEMA: "claro" }),
+    () => una("fria-ingles", W, H, { HILOS_IDIOMA: "en" }),
+    () => una("fria-dos-maquinas-aurora", W, H, { fondo: true, variante: "fria-dosmaq" }),
+    () => una("fria-al-final", W, H, { fin: true }),
+    () => una("fria-archivados-abierto", W, H, { abrir: "[data-archivados] .mini-pliegue" }),
+    () => una("calientes", W, H, { variante: "" }),
+    () => una("calientes-aurora", W, H, { fondo: true, variante: "" }),
+  ]);
+  // De a seis: más ventanas a la vez cargan la máquina y las fotos salen a medio dibujar.
+  while (tandas.length) await Promise.all(tandas.splice(0, 6).map((f) => f()));
+} else if (process.env.SOLO === "fria") await Promise.all(quietas());
+else if (fotos) {
   mkdirSync(fotos, { recursive: true });
   const una = (tema, W, H) =>
     con({ HILOS_CAPTURA: "lista-celular", HILOS_VARIANTE: "tres", HILOS_TEMA: tema }, W, H, async (a) => {
@@ -462,7 +548,7 @@ if (fotos) {
       await f("5-mision");
     });
   await Promise.all([una("oscuro", 412, 915), una("claro", 412, 915), una("oscuro", 360, 740), una("claro", 360, 740)]);
-} else await Promise.all([lugares(412, 915), lugares(360, 740, { HILOS_LETRA: "18" }), codigo(), sinMision(), lista(), cola()]);
+} else await Promise.all([lugares(412, 915), lugares(360, 740, { HILOS_LETRA: "18" }), codigo(), sinMision(), lista(), cola(), ...quietas()]);
 console.log(lineas.join("\n"));
 console.log(fallas ? `\n${fallas} fallas` : "\ntodo bien");
 process.exit(fallas ? 1 : 0);
