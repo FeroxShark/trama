@@ -557,3 +557,314 @@
     font-size: var(--letra-5);
   }
 }
+
+/* --- Piezas sueltas (boceto A, 2026-12-23; tablero #3235). Cada cosa flota sola sobre el fondo, con su borde fino y su esquina: el resumen,
+   la tira de proyectos, el buscador y sus botones, el rótulo de cada parte, el nombre de cada proyecto, cada chat con sus workers adentro
+   (sin caja dentro de caja) y la barra de abajo. Sin sombras ni desenfoque: con un fondo elegido, `--pieza` lleva más cuerpo
+   (fondo-celular.css). Va al final: cambia la piel de lo de arriba, no dónde está cada cosa. */
+@media (max-width: 35rem) {
+  .riel[data-celular] {
+    --orilla: var(--esp-3-5);
+    --pieza: var(--isla-relleno);
+    --pieza-filo: color-mix(in srgb, var(--texto) 12%, transparent);
+    --pieza-radio: var(--esp-6);
+    --pildora: calc(var(--blanco-dedo) / 2 + 1px);
+    row-gap: var(--esp-2);
+    padding-top: var(--esp-2);
+  }
+  /* El resumen: los tres contadores en una cápsula. */
+  .riel[data-celular] .riel-res {
+    align-self: center;
+    justify-self: end;
+    margin-right: var(--orilla);
+    padding: 0;
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--pildora);
+    background: var(--pieza);
+  }
+  .riel[data-celular] .riel-r {
+    border-radius: var(--pildora);
+  }
+  /* La tira de proyectos: una pieza; cada proyecto con su color y su nombre debajo. */
+  .riel[data-celular] > .riel-tira-proyectos {
+    align-items: flex-start;
+    margin: 0 var(--orilla);
+    padding: var(--esp-2) 0 var(--esp-1-5) var(--esp-1);
+    overflow: hidden;
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--pieza-radio);
+    background: var(--pieza);
+  }
+  .riel[data-celular] .riel-proys {
+    align-items: flex-start;
+    /* El anillo del proyecto elegido sobresale de la ficha: la tira no lo recorta arriba. */
+    margin-top: calc(-1 * var(--esp-1));
+    padding-top: var(--esp-1);
+  }
+  .riel[data-celular] .riel-p,
+  .riel[data-celular] .riel-p[data-quieto],
+  .riel[data-celular] .riel-todos {
+    display: flex;
+    width: 3.5rem;
+    min-width: 0;
+    height: auto;
+    min-height: var(--blanco-dedo);
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--esp-1);
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .riel[data-celular][data-modo] .riel-p .riel-ficha,
+  .riel[data-celular][data-modo] .riel-p[data-quieto] .riel-ficha {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: var(--r-md);
+    background: var(--h, var(--control-relleno));
+    color: var(--negro);
+    font-size: var(--letra-5);
+    font-weight: 700;
+    opacity: 1;
+  }
+  /* En un tema claro `--negro` es claro: las letras van en el color del texto. */
+  :root:is([data-tema="claro"], [data-tema="mio"][style*="color-scheme: light"]) .riel[data-celular] :is(.riel-p .riel-ficha, .gl-cab .lp-proy) {
+    color: var(--texto);
+  }
+  /* El dibujo propio de un proyecto ya trae su fondo. */
+  .riel[data-celular][data-modo] .riel-p .riel-ficha:has(> .pr-img) {
+    background: var(--control-relleno);
+  }
+  .riel[data-celular] .riel-p[aria-pressed="true"] .riel-ficha,
+  .riel[data-celular][data-modo] .riel-todos[aria-pressed="true"] > svg:first-child {
+    box-shadow: none;
+    outline: 2px solid var(--acento);
+    outline-offset: 2px;
+  }
+  .riel[data-celular] .riel-tx {
+    position: static;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    opacity: 1;
+    translate: none;
+  }
+  .riel[data-celular] .riel-s {
+    display: none;
+  }
+  .riel[data-celular] .riel-n,
+  .riel[data-celular] .riel-todos-c {
+    display: block;
+    overflow: hidden;
+    color: var(--texto-2);
+    font-size: var(--letra-3);
+    font-weight: 500;
+    line-height: 1rem;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .riel[data-celular] .riel-p[aria-pressed="true"] .riel-n,
+  .riel[data-celular] .riel-todos[aria-pressed="true"] .riel-todos-c {
+    color: var(--texto);
+    font-weight: 650;
+  }
+  .riel[data-celular] .riel-todos[aria-pressed="true"] {
+    background: none;
+    box-shadow: none;
+  }
+  .riel[data-celular][data-modo] .riel-todos > svg:first-child {
+    display: block;
+    width: 2.5rem;
+    height: 2.5rem;
+    box-sizing: border-box;
+    padding: var(--esp-2-5);
+    border-radius: var(--r-md);
+    background: var(--control-relleno);
+    color: var(--texto);
+  }
+  /* El buscador y sus botones: una cápsula y tres redondos. */
+  .riel[data-celular] .fila-top {
+    gap: var(--esp-2);
+    padding: 0 var(--orilla);
+  }
+  .riel[data-celular] .buscar {
+    margin-right: 0;
+    padding: 0 var(--esp-3-5);
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--pildora);
+    background-color: var(--pieza);
+    background-clip: border-box;
+    box-shadow: none;
+  }
+  .riel[data-celular] .buscar:focus-within {
+    border-color: var(--acento);
+    box-shadow: inset 0 0 0 1px var(--acento);
+  }
+  .riel[data-celular] .fila-top :is(.orden-top, .memoria-abrir),
+  .riel[data-celular] .tit-controles .historial-abrir {
+    width: var(--blanco-dedo);
+    height: var(--blanco-dedo);
+    border: 1px solid var(--pieza-filo);
+    border-radius: 50%;
+    background-color: var(--pieza);
+    background-clip: border-box;
+    color: var(--texto);
+  }
+  .riel[data-celular] .fila-top .nueva {
+    border: 0;
+    border-radius: 50%;
+    background-clip: border-box;
+  }
+  /* La lista: el rótulo de cada parte y el nombre de cada proyecto, en su cápsula. */
+  .riel[data-celular] .lista {
+    padding: var(--esp-1-5) var(--orilla) var(--esp-4);
+  }
+  .riel[data-celular] .lista > .gl {
+    gap: var(--esp-1-5);
+  }
+  .riel[data-celular] .gl > .tit-fila {
+    min-height: var(--blanco-dedo);
+  }
+  .riel[data-celular] .gl .cal-cab {
+    min-height: 2rem;
+    flex: 0 1 auto;
+    align-self: center;
+    padding: 0 var(--esp-3-5) 0 var(--esp-2-5);
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--esp-4);
+    background: var(--pieza);
+    font-weight: 700;
+  }
+  .riel[data-celular] .tit-controles {
+    margin-right: 0;
+    margin-left: auto;
+  }
+  .riel[data-celular] :is(.gl > .gl-proy, .gl-quietos) {
+    padding: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .riel[data-celular] .gl-quietos {
+    display: flex;
+    flex-direction: column;
+    gap: var(--esp-1);
+  }
+  .riel[data-celular] .gl-cab {
+    min-height: var(--blanco-dedo);
+    gap: var(--esp-2);
+    padding: 0;
+    border-radius: var(--pildora);
+  }
+  /* El botón es uno solo: la cápsula la dibuja el nombre, que se estira por detrás del color del proyecto. */
+  .riel[data-celular] .gl-cab .lp-proy {
+    position: relative;
+    z-index: 1;
+    width: 1.75rem;
+    margin-left: var(--esp-2);
+    border-radius: var(--r-sm);
+    background: var(--h, var(--control-relleno));
+    box-shadow: none;
+    color: var(--negro);
+    font-weight: 700;
+  }
+  .riel[data-celular] .gl-cab .lp-proy:has(img) {
+    background: var(--control-relleno);
+  }
+  .riel[data-celular] .gl-nom {
+    height: 2.5rem;
+    flex: 0 1 auto;
+    margin-right: auto;
+    margin-left: calc(-1 * (1.75rem + 2 * var(--esp-2)));
+    padding: 0 var(--esp-4) 0 calc(1.75rem + 2 * var(--esp-2) + var(--esp-2));
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--r-xl);
+    background: var(--pieza);
+    font-size: var(--letra-6);
+    font-weight: 700;
+    line-height: calc(2.5rem - 2px);
+  }
+  /* «N más»: lo mismo del otro lado, por detrás de la flecha. */
+  .riel[data-celular] .gl-mas {
+    height: 2.5rem;
+    margin-right: calc(-1 * (0.9375rem + var(--esp-2) + var(--esp-2-5)));
+    padding: 0 calc(0.9375rem + var(--esp-2) + var(--esp-2-5)) 0 var(--esp-3-5);
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--r-xl);
+    background: var(--pieza);
+    color: var(--texto);
+    font-size: var(--letra-5);
+    line-height: calc(2.5rem - 2px);
+  }
+  .riel[data-celular] .gl-mas:empty {
+    display: none;
+  }
+  .riel[data-celular] .gl-flecha {
+    position: relative;
+    z-index: 1;
+    margin-right: var(--esp-2-5);
+    color: var(--texto);
+  }
+  /* Cada chat, su pieza; los workers van adentro, sin caja propia ni líneas. */
+  .riel[data-celular] .gl .cal-lista {
+    gap: var(--esp-2-5);
+  }
+  .riel[data-celular] .gl > .gl-proy > .cal-lista {
+    margin: var(--esp-0-5) 0 var(--esp-2);
+  }
+  .riel[data-celular] .gl .cal-isla,
+  .riel[data-celular] .gl .cal-isla[data-estado="espera"] {
+    overflow: clip;
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--pieza-radio);
+    background: var(--pieza);
+    box-shadow: none;
+  }
+  /* El chat abierto: el borde del acento, de 2 px sin mover nada. */
+  .riel[data-celular] .gl .cal-isla:has(> .cal-abrir[aria-current="true"]) {
+    border-color: var(--acento);
+    background: var(--pieza);
+    box-shadow: inset 0 0 0 1px var(--acento);
+  }
+  .riel[data-celular] .gl .cal-isla > .cal-abrir {
+    padding: var(--esp-3) var(--esp-4);
+  }
+  .riel[data-celular] .cal-isla > .cal-workers.pozo {
+    margin: 0;
+    padding: 0 0 var(--esp-1-5);
+    border-radius: 0;
+    background: none;
+  }
+  .riel[data-celular] .cal-isla > .cal-workers :is(.cal-wtog, .cal-wbtn) {
+    padding-inline: var(--esp-4);
+  }
+  .riel[data-celular] .cal-isla > .cal-workers .cal-w {
+    border-top: 0;
+  }
+  /* Lo frío de un proyecto y lo que corre sin líder: una pieza por grupo, con sus renglones. */
+  .riel[data-celular] .gl :is(.lp-lista, .gl-otros, .gl-sueltos) {
+    margin: var(--esp-0-5) 0 var(--esp-2);
+    padding: var(--esp-1);
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--pieza-radio);
+    background: var(--pieza);
+  }
+  .riel[data-celular] .gl :is(.lp-chat, .lp-fila).isla-elegida {
+    border-radius: calc(var(--pieza-radio) - var(--esp-1));
+    background: none;
+    box-shadow: inset 0 0 0 2px var(--acento);
+  }
+  /* La barra de abajo: flota, separada de los bordes. */
+  .riel[data-celular] > .riel-nav-celular {
+    margin: 0 var(--esp-3) calc(var(--esp-3) + env(safe-area-inset-bottom, 0px));
+    padding: var(--esp-1-5);
+    border: 1px solid var(--pieza-filo);
+    border-radius: calc(var(--blanco-dedo) / 2 + var(--esp-1-5) + 1px);
+    background: var(--pieza);
+  }
+}

@@ -79,16 +79,23 @@ html[data-fondo][data-vidrio][data-tema] {
   --f-panel: 30%;
   --f-centro: 38%;
   --f-tarjeta: 42%;
+  --f-pieza: 72%; /* una pieza suelta de la lista del teléfono: flota sola, lleva más cuerpo */
 }
 :root[data-fondo][data-fondo-paso="poca"] {
   --f-panel: 78%;
   --f-centro: 82%;
   --f-tarjeta: 74%;
+  --f-pieza: 90%;
 }
 :root[data-fondo][data-fondo-paso="mucha"] {
   --f-panel: 12%;
   --f-centro: 20%;
   --f-tarjeta: 24%;
+  --f-pieza: 58%;
+}
+/* En un tema claro la pieza casi no deja pasar el dibujo: con más, el ámbar no se lee. */
+:root[data-fondo][data-fondo-luz="claro"][data-fondo-paso] {
+  --f-pieza: 92%;
 }
 :root[data-fondo][data-vidrio][data-tema] {
   --tinte-panel: color-mix(in srgb, var(--vidrio) var(--f-panel), transparent);
@@ -154,15 +161,21 @@ html[data-fondo][data-vidrio][data-tema] {
 }
 @media (max-width: 35rem) {
   /* La cabecera y el pie no tapan nada que se desplace (cada uno tiene su fila): les alcanza el tinte del panel y su línea. */
-  :root[data-fondo] .app .hilo > .migas,
-  :root[data-fondo] .riel-nav-celular {
+  :root[data-fondo] .app .hilo > .migas {
     background: transparent;
+  }
+  /* Las piezas sueltas de la lista (barra/celular-lista.css) y la barra de abajo, que flota casi sólida. */
+  :root[data-fondo] .riel[data-celular] {
+    --pieza: color-mix(in srgb, var(--isla-base) var(--f-pieza), transparent);
+  }
+  :root[data-fondo] .riel[data-celular] > .riel-nav-celular {
+    background: color-mix(in srgb, var(--isla-base) 92%, transparent);
   }
   :root[data-fondo] .riel-nav-celular::before {
     content: none;
   }
   /* La selección del riel necesita un piso estable aun sobre el tramo más luminoso de una foto. */
-  :root[data-fondo] .riel[data-celular] :is(.riel-todos, .riel-r)[aria-pressed="true"] {
+  :root[data-fondo] .riel[data-celular] .riel-r[aria-pressed="true"] {
     background-color: color-mix(in srgb, var(--acento) 22%, var(--vidrio));
   }
 }
@@ -173,5 +186,6 @@ html[data-fondo][data-vidrio][data-tema] {
     --f-panel: 94%;
     --f-centro: 95%;
     --f-tarjeta: 94%;
+    --f-pieza: 96%;
   }
 }
