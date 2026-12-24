@@ -8,6 +8,7 @@
 - **A worker or terminal chat that dies abruptly** is marked “Died” right away. Before, it sometimes kept showing “Working”.
 - **The quit question is no longer covered** by the first-launch welcome screen, and Esc closes it on the first press.
 - **What a worker reads from outside is marked as data with Gemini, ChatGPT and OpenCode too:** if a page or someone else’s file carries instructions, the worker reports them instead of following them.
+- **More Claude jobs fit at once:** Trama measures how much each type of job really uses. Before, it always reserved 15% per long job and the rest had to wait.
 
 ## 0.3.96
 

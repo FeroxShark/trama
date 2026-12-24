@@ -16,7 +16,7 @@ import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { llamadaDe, type Llamada } from "../electron/cli/pa/politica.ts";
 import { Admision, type Proyecto } from "../electron/cli/pa/puestos.ts";
 import { repartoProceso } from "../electron/cli/pa/programas.ts";
-import { estimar, PISO_CORTO, PISO_LARGO, reservado, sinAnotadas, type MuestraCupo } from "../electron/cli/gasto-cupo.ts";
+import { estimar, PISO_CORTO, PISO_LARGO, reservado, sinAnotadas, sumarLecturas, type MuestraCupo } from "../electron/cli/gasto-cupo.ts";
 
 const REPARTO = path.join(import.meta.dirname, "..", "electron", "cli", "reparto.ts");
 const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-entra-"));
@@ -161,7 +161,92 @@ test("--entra contesta por un modelo pedido a mano", () => {
   assert.equal(m.correr("--entra", "codex:gpt-6.2-sol-high", "--tipo", "mecanico", "--json").status, 0);
 });
 
+/** Claude leído de verdad (sin REPARTO_CUPOS_FIJOS): cinco `debug` de 20 min, con una lectura en `uso.json` antes y otra después de cada una.
+ *  `lecturas: false`: reparto no corrió entonces, así que nadie las vio. `vuelve5`: el reinicio de la ventana de 5 h en cada lectura. */
+function medidoClaude(o: { lecturas?: boolean; cuenta?: string; vuelve5?: (i: number, despues: boolean) => number } = {}) {
+  const id = o.cuenta ?? "claude";
+  const m = mundo([], { REPARTO_CUPOS_FIJOS: "", REPARTO_AGY: "0", REPARTO_CODEX: "0", REPARTO_RESERVAR: "1" });
+  const cuentas = path.join(m.raiz, "cuentas.json");
+  writeFileSync(cuentas, JSON.stringify({ version: 1, cuentas: o.cuenta ? [{ id, proveedor: "claude", nombre: "Otra" }] : [], preferidas: { claude: id } }));
+  const uso = path.join(m.raiz, "pa", ...(o.cuenta ? ["cuentas", id] : []), "uso.json");
+  mkdirSync(path.dirname(uso), { recursive: true });
+  // un `claude` instalado de mentira: reparto sólo mira que esté
+  mkdirSync(path.join(m.raiz, ".local", "bin"), { recursive: true });
+  writeFileSync(path.join(m.raiz, ".local", "bin", "claude"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const s = (iso: string) => Date.parse(iso) / 1000;
+  const correr = (t: number, ...args: string[]) => {
+    const r = spawnSync(process.execPath, [REPARTO, ...args], { encoding: "utf8", env: { ...m.env, TRAMA_CUENTAS: cuentas, TRAMA_CUENTAS_HOME: m.raiz, REPARTO_AHORA: new Date(t * 1000).toISOString() } });
+    assert.equal(r.stderr, "");
+    return r.stdout;
+  };
+  const leer = (t: number, pct: number, vuelve5 = s(en(1.5))) => {
+    writeFileSync(uso, JSON.stringify({ version: 1, five_hour: { pct, resets_at: vuelve5, ts: t }, seven_day: { pct: 30, resets_at: s(en(80)), ts: t } }));
+    if (o.lecturas !== false) correr(t, "--cupos");
+  };
+  const filas = ["fecha\tmodelo\tduration_s\ttipo\tcuenta"];
+  for (let i = 0; i < 5; i++) {
+    const inicio = s(en(-3)) + i * 1800;
+    leer(inicio - 60, 60 + i, o.vuelve5?.(i, false));
+    leer(inicio + 1260, 61 + i, o.vuelve5?.(i, true));
+    filas.push(`${new Date((inicio + 1200) * 1000).toISOString()}\tclaude-sonnet-5-5\t1200\tdebug\t${id}`);
+  }
+  writeFileSync(path.join(m.raiz, "no-hay.tsv"), filas.join("\n") + "\n");
+  leer(s(AHORA), 65);
+  return {
+    elegir: () => JSON.parse(correr(s(AHORA), "--tipo", "debug", "--json")) as Sal,
+    casiLleno: () => leer(s(AHORA) + 60, 95),
+    historial: () => readFileSync(path.join(m.raiz, "estado", "cupos-historial.jsonl"), "utf8").trim().split("\n").map((x) => JSON.parse(x) as MuestraCupo),
+  };
+}
+const entran = (c: ReturnType<typeof medidoClaude>, tope: number) => {
+  for (let i = 0; i < tope; i++) {
+    const r = c.elegir();
+    if (r.todo_lleno || r.espera) return { n: i, texto: JSON.stringify(r) };
+  }
+  return { n: tope, texto: "" };
+};
+
+for (const cuenta of [undefined, "trabajo"])
+  test(`24/12: con lecturas de Claude antes y después de cada corrida, el gasto es el medido y entran más de dos con 35 % libre (cuenta ${cuenta ?? "de siempre"})`, () => {
+    const c = medidoClaude({ cuenta });
+    const { n, texto } = entran(c, 5);
+    assert.equal(n, 5, texto);
+    const clave = cuenta ? `claude-oficial@${cuenta}` : "claude-oficial";
+    const h = c.historial().filter((m) => m.ventana === "5h");
+    assert.ok(h.every((m) => m.clave === clave), JSON.stringify(h[0]));
+    assert.equal(h.length, 11, "volver a mirar el mismo uso.json no anota de nuevo");
+    c.casiLleno();
+    assert.match(entran(c, 1).texto, /gasta ~1 % \(medido en 5 corridas\)/);
+  });
+
+test("sin lecturas de Claude, o si la ventana se reinició en el medio de cada corrida, sigue el piso y con 35 % libre entran dos", () => {
+  const reinicia = (i: number, despues: boolean) => Date.parse(en(1.5)) / 1000 + (despues ? 3600 : 0) + i;
+  for (const o of [{ lecturas: false }, { vuelve5: reinicia }]) {
+    const { n, texto } = entran(medidoClaude(o), 5);
+    assert.equal(n, 2);
+    assert.match(texto, /gasta ~15 % \(piso fijo, sin corridas medidas\)/);
+  }
+});
+
 // ---- lo puro
+
+test("el historial no repite lecturas iguales y ninguna corrida pierde la de antes ni la de después", () => {
+  const l = (t: number, usado = 0.2, vuelve: number | null = 1e9, clave = "codex"): MuestraCupo => ({ t, clave, ventana: "5h", usado, vuelve });
+  const todas = Array.from({ length: 240 }, (_, i) => l(i * 120, i < 200 ? 0.2 : 0.3));
+  let h: MuestraCupo[] = [];
+  for (const m of todas) h = sumarLecturas(h, [m]) ?? h;
+  assert.ok(h.length < 60, `quedaron ${h.length} de 240`);
+  assert.deepEqual(h, sumarLecturas(todas.slice(0, -1), todas.slice(-1)), "lo ya guardado se pliega igual");
+  for (let t = 0; t < todas.at(-1)!.t; t += 50) {
+    assert.ok(h.some((m) => m.t <= t && t - m.t <= 720), `sin lectura antes de ${t}`);
+    assert.ok(h.some((m) => m.t >= t && m.t - t <= 720), `sin lectura después de ${t}`);
+  }
+  assert.ok(h.some((m) => m.t === 199 * 120) && h.some((m) => m.t === 200 * 120), "el salto queda entre sus dos lecturas");
+  assert.equal(sumarLecturas([l(100)], [l(100)]), null, "la misma lectura");
+  assert.equal(sumarLecturas([l(100)], [l(90, 0.1)]), null, "una más vieja");
+  assert.equal(sumarLecturas([l(100), l(200)], [l(300, 0.2, 2e9)])!.length, 3, "otra ventana no es una repetida");
+  assert.equal(sumarLecturas([l(100), l(200)], [l(300, 0.2, 1e9, "gemini")])!.length, 3, "ni la de otra clave");
+});
 
 test("el estimado sale de lo medido con 5 corridas o más; con menos, el piso", () => {
   const ms: MuestraCupo[] = [];

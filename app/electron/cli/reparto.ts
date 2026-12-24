@@ -23,7 +23,7 @@ import { cierreDe, cierresVigentes, suscripcionDeProveedor, textoSinCupo } from 
 import { esPrincipal } from "./base/principal.ts";
 import { archivoCupoCodex, cupoCodexFresco, leerCupoCodexGuardado, refrescarCupoCodex, type LecturaCodex } from "./cupo-codex.ts";
 import { borrar, causaDe, firmeHasta, marcaNueva, seConserva, vencidaPorLectura, type Marca } from "./cupo-marca.ts";
-import { duracion, estimar, reservado, sinAnotadas, type Viva, type CorridaCupo, type Estimado, type MuestraCupo } from "./gasto-cupo.ts";
+import { duracion, estimar, reservado, sinAnotadas, sumarLecturas, type Viva, type CorridaCupo, type Estimado, type MuestraCupo } from "./gasto-cupo.ts";
 import { finDelDia, modoDePlan, planGrabar as grabarPlan, planLeer as leerPlan, ponerModo, proximoReinicio, reinicioAdelantado, textoModo, venceModo, type ModoGasto, type Plan } from "./modo-gasto.ts";
 import { ESPERA_MAX_H, esperaVentana, horaVuelve, textoLlena } from "./cupo-ventana.ts";
 import {
@@ -1438,7 +1438,10 @@ function cuposClaude(estado: string | undefined, now: Date, cuenta: Obj | null =
   const vent: Obj[] = [];
   for (const wid of ["5h", "7d"]) {
     const m = mejor[wid];
-    vent.push(m ? ventana(wid, m[1], m[2] !== null ? iso(new Date(m[2] * 1000)) : null) : ventana(wid, null, null));
+    const v = m ? ventana(wid, m[1], m[2] !== null ? iso(new Date(m[2] * 1000)) : null) : ventana(wid, null, null);
+    vent.push(v);
+    // Con la hora en que se vio esa ventana (no la de ahora): la misma lectura no se anota dos veces.
+    if (m) anotarLectura(Number(m[0]), [{ clave: CLAUDE_OFICIAL + suf(get(cuenta, "id")), ventanas: [v] }]);
   }
   // Sin ningún límite por modelo el objeto queda como siempre (el JSON de `--cupos` no gana nada).
   const horas = Object.values(mejor).flatMap((m) => (m ? [Number(m[0]) * 1000] : []));
@@ -1556,47 +1559,50 @@ let soloCaché = false;
 const EDAD_CUPO: { min: number | null; vencida: boolean } = { min: null, vencida: false };
 
 // --- lo que gasta cada tipo en cada ventana (gasto-cupo.ts) --------------------------------------------
-// Cada lectura nueva de agy y de Codex deja una línea por ventana en <estado>/cupos-historial.jsonl; las de Claude ya están en
-// statusline/historial.jsonl. Con eso y los horarios de medicion.tsv se mide la suba de cada corrida, sin ninguna consulta de más.
+// Cada lectura nueva de Claude (`uso.json`), agy y Codex deja una línea por ventana en <estado>/cupos-historial.jsonl, sin las repetidas
+// (`sumarLecturas`). De Claude también vale statusline/historial.jsonl, que sólo se escribe con chats de terminal. Con eso y los horarios de
+// medicion.tsv se mide la suba de cada corrida, sin ninguna consulta de más.
 const HISTORIAL_CUPOS_MAX = 512 * 1024;
 const rutaHistorialCupos = () => path.join(stateDir(), "cupos-historial.jsonl");
 
-function anotarLectura(tS: number, grupos: { clave: string; ventanas: Obj[] }[]): void {
-  const filas = grupos.flatMap((g) => g.ventanas.filter((w) => esNumPy(get(w, "usado"))).map((w) => JSON.stringify({ t: Math.round(tS), clave: g.clave, ventana: w.id, usado: Number(w.usado), vuelve: (parseIso(get(w, "vuelve"))?.getTime() ?? NaN) / 1000 || null })));
-  if (!filas.length) return;
+function lineasJson(f: string): Obj[] {
   try {
-    const f = rutaHistorialCupos();
-    mkdirSync(path.dirname(f), { recursive: true });
-    if (existsSync(f) && statSync(f).size > HISTORIAL_CUPOS_MAX) {
-      const ls = readFileSync(f, "utf8").split("\n").filter(Boolean);
-      const tmp = `${f}.${process.pid}`;
-      writeFileSync(tmp, ls.slice(Math.floor(ls.length / 2)).join("\n") + "\n");
-      renameSync(tmp, f);
-    }
-    appendFileSync(f, filas.join("\n") + "\n");
+    return readFileSync(f, "utf8").split("\n").filter(Boolean).flatMap((x) => {
+      try {
+        const j = JSON.parse(x) as unknown;
+        return esDict(j) ? [j as Obj] : [];
+      } catch {
+        return [];
+      }
+    });
   } catch {
-    /* sin historial: valen los pisos */
+    return [];
+  }
+}
+
+const leerHistorialCupos = (): MuestraCupo[] => lineasJson(rutaHistorialCupos()).filter((m) => esNumPy(m.t) && esNumPy(m.usado) && typeof m.clave === "string") as MuestraCupo[];
+
+function anotarLectura(tS: number, grupos: { clave: string; ventanas: Obj[] }[]): void {
+  const nuevas = grupos.flatMap((g) => g.ventanas.filter((w) => esNumPy(get(w, "usado"))).map((w): MuestraCupo => ({ t: Math.round(tS), clave: g.clave, ventana: w.id, usado: Number(w.usado), vuelve: (parseIso(get(w, "vuelve"))?.getTime() ?? NaN) / 1000 || null })));
+  if (!nuevas.length || !Number.isFinite(tS)) return;
+  const f = rutaHistorialCupos();
+  const tmp = `${f}.${process.pid}`;
+  try {
+    const filas = sumarLecturas(leerHistorialCupos(), nuevas)?.map((m) => JSON.stringify(m));
+    if (!filas) return;
+    let texto = filas.join("\n") + "\n";
+    if (texto.length > HISTORIAL_CUPOS_MAX) texto = filas.slice(Math.floor(filas.length / 2)).join("\n") + "\n";
+    mkdirSync(path.dirname(f), { recursive: true });
+    writeFileSync(tmp, texto);
+    renameSync(tmp, f);
+  } catch {
+    rmSync(tmp, { force: true }); // sin historial: valen los pisos
   }
 }
 
 function muestrasCupo(): MuestraCupo[] {
-  const out: MuestraCupo[] = [];
-  const lineas = (f: string): Obj[] => {
-    try {
-      return readFileSync(f, "utf8").split("\n").filter(Boolean).flatMap((x) => {
-        try {
-          const j = JSON.parse(x) as unknown;
-          return esDict(j) ? [j as Obj] : [];
-        } catch {
-          return [];
-        }
-      });
-    } catch {
-      return [];
-    }
-  };
-  for (const m of lineas(rutaHistorialCupos())) if (esNumPy(m.t) && esNumPy(m.usado) && typeof m.clave === "string") out.push(m as MuestraCupo);
-  for (const m of lineas(path.join(estadoPaPlat(), "statusline", "historial.jsonl"))) {
+  const out = leerHistorialCupos();
+  for (const m of lineasJson(path.join(estadoPaPlat(), "statusline", "historial.jsonl"))) {
     if (!deLaCuenta(get(m, "config_dir"), null) || !esNumPy(m.ts)) continue;
     if (esNumPy(m.h5) && esNumPy(m.h5_reset)) out.push({ t: Number(m.ts), clave: CLAUDE_OFICIAL, ventana: "5h", usado: Number(m.h5) / 100, vuelve: Number(m.h5_reset) });
     if (esNumPy(m.sem) && esNumPy(m.sem_reset)) out.push({ t: Number(m.ts), clave: CLAUDE_OFICIAL, ventana: "7d", usado: Number(m.sem) / 100, vuelve: Number(m.sem_reset) });
@@ -1619,7 +1625,8 @@ function corridasDeCupo(now: Date): CorridaCupo[] {
       const v = (n: string) => c[cols!.indexOf(n)] ?? "";
       const fin = Date.parse(c[0] ?? "") / 1000;
       const dura = Number(v("duration_s"));
-      const grupo = grupoDeModelo(v("modelo"));
+      const modelo = v("modelo");
+      const grupo = /^(haiku|sonnet|opus|fable)$/.test(modelo) ? CLAUDE_OFICIAL : grupoDeModelo(modelo); // `pa -m sonnet`: la familia sola
       if (!(fin > desde) || !(dura > 0) || !grupo || !v("tipo")) continue;
       out.push({ clave: grupo + suf(v("cuenta")), tipo: v("tipo"), inicio: fin - dura, fin });
     }

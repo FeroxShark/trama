@@ -239,6 +239,8 @@ const conPreferida: Pick<Opciones, "preparar" | "env"> = {
   env: (c) => ({ TRAMA_CUENTAS: path.join(c.estado, "cuentas.json"), TRAMA_CUENTAS_HOME: c.home }),
 };
 const vivo = { REPARTO_CUPOS_FIJOS: "", REPARTO_AGY: "0" };
+/** Sólo en el TS (2026-12-24): cada lectura nueva del cupo queda anotada para medir el gasto por tipo. */
+const HISTORIAL_CUPOS = /^cupos-historial\.jsonl$/;
 
 /** Claude casi lleno y Claude por Google casi vacío (agy gana), y al revés (Claude gana). */
 const CUPOS_AGY_LIBRE = {
@@ -393,10 +395,10 @@ const casosReparto0: Caso[] = [
   rp("--cupos", ["--cupos"], 0),
   rp("--cupos --json", ["--cupos", "--json"], 0),
   rp("--cupos --json con agotados", ["--cupos", "--json"], 0, { cupos: CUPOS_RAROS, preparar: conMarcas }),
-  rp("--cupos del statusline y uso.json", ["--cupos", "--json"], 0, { preparar: statusline, env: vivo }),
-  rp("--tipo con cupos del statusline", ["--tipo", "codigo-acotado", "--explicar"], 0, { preparar: statusline, env: vivo }),
-  rp("--cupos con agy (quota)", ["--cupos"], 0, { preparar: (c) => (statusline(c), agyFalso(c)), env: { REPARTO_CUPOS_FIJOS: "" }, estadoIgnorar: [/^quota\.json$/] }),
-  rp("--tipo con agy sin cupo de Claude por Google", ["--tipo", "debug", "--json"], 0, { preparar: (c) => (statusline(c), agyFalso(c)), env: { REPARTO_CUPOS_FIJOS: "" }, estadoIgnorar: [/^quota\.json$/] }),
+  rp("--cupos del statusline y uso.json", ["--cupos", "--json"], 0, { preparar: statusline, env: vivo, estadoIgnorar: [HISTORIAL_CUPOS] }),
+  rp("--tipo con cupos del statusline", ["--tipo", "codigo-acotado", "--explicar"], 0, { preparar: statusline, env: vivo, estadoIgnorar: [HISTORIAL_CUPOS] }),
+  rp("--cupos con agy (quota)", ["--cupos"], 0, { preparar: (c) => (statusline(c), agyFalso(c)), env: { REPARTO_CUPOS_FIJOS: "" }, estadoIgnorar: [HISTORIAL_CUPOS, /^quota\.json$/] }),
+  rp("--tipo con agy sin cupo de Claude por Google", ["--tipo", "debug", "--json"], 0, { preparar: (c) => (statusline(c), agyFalso(c)), env: { REPARTO_CUPOS_FIJOS: "" }, estadoIgnorar: [HISTORIAL_CUPOS, /^quota\.json$/] }),
   rp("cupos fijos que no existen", ["--tipo", "lectura"], 1, { env: (c) => ({ REPARTO_CUPOS_FIJOS: path.join(c.aux, "no-hay.json") }) }),
 
   // enfriamiento
