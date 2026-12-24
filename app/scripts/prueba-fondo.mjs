@@ -5,7 +5,8 @@
 //              tinte del panel distinto en cada uno, y la muestra de Apariencia igual al chat
 //   contraste  cada fondo, una foto muy clara y una muy contrastada × tres transparencias × oscuro y claro: el texto contra los
 //              píxeles que tiene detrás en la captura (AA), en la lista, el chat y Ajustes
-//   cuadros    con la CPU 4 veces más lenta: el arrastre de la lista y el scroll del chat contra «Sin fondo»
+//   cuadros    con la CPU 4 veces más lenta: el arrastre de la lista y el scroll del chat contra «Sin fondo». Un gesto por corrida
+//              con GESTO=scroll y GESTO=arrastre (alrededor de un minuto cada uno, con las mismas vueltas); de a una: compiten por la GPU
 //   fotos      las capturas, en DIR (default /tmp/celu/fondo)
 //   arranque   al recargar con una foto puesta, la app aparece con el fondo ya pintado (sin un cuadro opaco) y «Sin fondo» no deja nada
 //   npm run build && VENTANAS=4 node scripts/prueba-fondo.mjs [solidez|contraste|cuadros|arranque|fotos]   TEMAS=nord,claro  VISTAS=tablero,mision (las capturas de otros estados)  FOTO=<imagen para las capturas>
@@ -431,6 +432,7 @@ const pintados = () => {
   }
   // Las letras que van sobre algo sólido: su color tampoco puede depender del paso.
   const letras = [];
+  const todas = [];
   const w = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
   for (let n = w.nextNode(); n; n = w.nextNode()) {
     const e = n.parentElement;
@@ -440,21 +442,27 @@ const pintados = () => {
       const q = p.getBoundingClientRect();
       return p.contains(e) || (q.left <= r.left + 1 && q.top <= r.top + 1 && q.right >= r.right - 1 && q.bottom >= r.bottom - 1);
     });
-    if (sobre) letras.push(`${nombre(e.closest("[class]") ?? e)} «${n.textContent.trim().slice(0, 18).replace(/\d/g, "0")}» ${rgba(getComputedStyle(e).color).join(",")}`);
+    const letra = `${nombre(e.closest("[class]") ?? e)} «${n.textContent.trim().slice(0, 18).replace(/\d/g, "0")}» ${rgba(getComputedStyle(e).color).join(",")}`;
+    todas.push(letra);
+    if (sobre) letras.push(letra);
   }
   // Y la palabra de guía de cada campo vacío («Escribile…», «Buscar hilos»).
   for (const e of panel.querySelectorAll("input[placeholder], textarea[placeholder]")) {
     if (!aLaVista(e)) continue;
     const s = getComputedStyle(e, "::placeholder");
-    letras.push(`${nombre(e)} guía «${e.placeholder.slice(0, 18)}» ${rgba(s.color).join(",")} ${s.opacity}`);
+    const letra = `${nombre(e)} guía «${e.placeholder.slice(0, 18)}» ${rgba(s.color).join(",")} ${s.opacity}`;
+    todas.push(letra);
+    letras.push(letra);
   }
-  return { panel: nombre(panel), tinte: rgba(getComputedStyle(panel).backgroundColor), piezas: sale, letras };
+  return { panel: nombre(panel), tinte: rgba(getComputedStyle(panel).backgroundColor), piezas: sale, letras, todas };
 };
 
 /** La transparencia sólo cambia el tinte del panel: los globos, las tarjetas y las piezas son sólidos y del mismo color en los cuatro pasos,
  * y la muestra de Apariencia coincide con el chat. Se lee el color calculado, no la captura. */
 async function solidez() {
   const TODOS = ["nada", ...PASOS];
+  // Sin fondo, la conversación de un worker va sobre el panel, sin piezas: ahí se comparan entre sí los tres pasos con dibujo.
+  const SUELTAS = ["normal", "worker-vista", "worker-vista-vivo", "worker-vista-hilo"];
   // Lo que tiene que estar en cada vista: sin esto la prueba pasaría con una pantalla vacía.
   const VISTAS = process.env.ESTADOS?.split(",").map((e) => [e, "chat", {}]) ?? [
     ["lider", "chat", { cabecera: "header.migas", globo: "div.el#1", propio: "div.yo#1", caja: "div.caja.pozo" }],
@@ -463,12 +471,12 @@ async function solidez() {
     ["lider-cola", "chat", {}],
     ["lider-plan", "chat", {}],
     ["lider-debate", "chat", {}],
-    ["normal", "chat", { cabecera: "header.migas", globo: "div.el#1", propio: "div.yo#1" }],
+    ["normal", "chat", { cabecera: "header.migas", globo: "div.el#1" }],
     ["worker-vista", "chat", { cabecera: "header.migas", caja: "section.wk-fin", tira: "div.wk-tira", leyenda: "div.wk-ley-fila", pasos: "div.wk-lista" }],
     ["worker-vista-vivo", "chat", { pasos: "div.wk-lista" }],
     ["worker-vista-hilo", "chat", { pasos: "div.wk-lista" }],
     // Los chats quietos y los calientes: cada uno, el resumen, el buscador y los proyectos en su pieza.
-    ["lista-celular", "lista", { resumen: "div.riel-res", buscador: "div.buscar", proyectos: "div.riel-tira-proyectos", barra: "div.riel-nav-celular" }, "fria"],
+    ["lista-celular", "lista", { resumen: "div.riel-res", buscador: "label.buscar", proyectos: "div.riel-tira-proyectos", barra: "div.riel-nav-celular" }, "fria"],
     ["lista-celular", "lista", { barra: "div.riel-nav-celular" }, "tres"],
     ["lider", "lista", { barra: "div.riel-nav-celular", proyectos: "div.riel-tira-proyectos" }],
     ["ajustes", "ajustes", { cabecera: "div.ap-migas#1", globo: "div.el#1", propio: "div.yo#1" }],
@@ -499,8 +507,9 @@ async function solidez() {
         const donde = `${tema} ${estado}${variante ? ` ${variante}` : ""}/${vista}`;
         const de = (paso, clave) => por[paso].piezas.find((p) => p.que === clave || p.que.startsWith(`${clave}.`) || p.que.startsWith(`${clave}#`));
         for (const [que, clave] of Object.entries(deben)) {
-          const p = TODOS.map((paso) => de(paso, clave));
-          ok(p.every((x) => x?.alfa === 1) && new Set(p.map((x) => x?.c)).size === 1, `${donde}: ${que} sólido e igual en los cuatro pasos (${p.map((x) => x?.c ?? "no está").join(" | ")})`);
+          const pasos = SUELTAS.includes(estado) ? PASOS : TODOS;
+          const p = pasos.map((paso) => de(paso, clave));
+          ok(p.every((x) => x?.alfa === 1) && new Set(p.map((x) => x?.c)).size === 1, `${donde}: ${que} sólido e igual en ${pasos.length === 4 ? "los cuatro pasos" : "los tres pasos con dibujo"} (${p.map((x) => x?.c ?? "no está").join(" | ")})`);
           (visto[`${tema} ${que}`] ??= {})[`${estado}/${vista}`] = p[0]?.c;
         }
         // Nada a medio transparentar directamente sobre el dibujo: o es sólido, o va encima de algo sólido.
@@ -515,7 +524,7 @@ async function solidez() {
           ok(!otros.length && por[paso].piezas.length === base.size, `${donde}: de «poca» a «${paso}» no cambia el fondo de ninguna pieza${otros.length ? ` | ${otros.slice(0, 10).map((p) => `${p.que} ${base.get(p.que)} → ${p.c}`).join(" · ")}` : ""}`);
         }
         for (const paso of PASOS) {
-          const otras = por[paso].letras.filter((l) => !por.nada.letras.includes(l));
+          const otras = por[paso].letras.filter((l) => !por.nada.todas.includes(l));
           ok(!otras.length, `${donde} ${paso}: ${por[paso].letras.length} textos sobre piezas, con el color de «Ninguna»${otras.length ? ` | ${otras.length} distintos: ${otras.slice(0, 12).join(" · ")}` : ""}`);
         }
         const alfas = TODOS.map((paso) => por[paso].tinte[3]);
@@ -583,7 +592,7 @@ async function traza(a, hacer) {
   await hacer();
   const raf = await a.en(() => (cancelAnimationFrame(window.__raf), window.__cuadros.slice(2)));
   await a.cdp("Tracing.end");
-  await listo;
+  if (!(await Promise.race([listo.then(() => true), espera(20_000).then(() => false)]))) throw new Error("Chrome no entregó la traza en 20 s");
   a.eventos.delete(oye);
   if (process.env.TRAZA) writeFileSync(process.env.TRAZA, JSON.stringify(ev));
   // Cada cuadro del compositor (lo que de verdad llega a la pantalla, también cuando el hilo principal está ocupado).
@@ -595,7 +604,12 @@ async function traza(a, hacer) {
   return { dibujados, perdidos, lentos: raf.filter((x) => x > 25).length, p95: raf[Math.floor(raf.length * 0.95)] ?? 0, cuadros: raf.length, pintar: suma("Paint") + suma("RasterTask") };
 }
 
+const GESTOS = ["scroll", "arrastre"];
+
 async function cuadros() {
+  const gestos = GESTOS.filter((g) => !process.env.GESTO || g === process.env.GESTO);
+  if (!gestos.length) throw new Error(`GESTO=${process.env.GESTO}: tiene que ser ${GESTOS.join(" o ")}`);
+  const empezo = Date.now();
   const a = await abrir(null, {}, "captura=lider-formato&fixtures=1&idioma=es");
   try {
     await a.poner("grafito", "aurora");
@@ -639,7 +653,8 @@ async function cuadros() {
             }
           },
         };
-        for (const [que, f] of Object.entries(mide)) {
+        for (const que of gestos) {
+          const f = mide[que];
           const t0 = Date.now();
           const r = await traza(a, f);
           if (process.env.DEPURAR) writeFileSync(`/tmp/celu/d-${que}-${fondo}.png`, await a.captura());
@@ -653,7 +668,8 @@ async function cuadros() {
     }
     for (const [k, rs] of Object.entries(junto)) ok(rs.every((r) => r.dibujados > 40), `${k}: de verdad se movió (${rs.map((r) => r.dibujados).join(", ")} cuadros dibujados)`);
     const tot = (k, c) => junto[k].reduce((s, r) => s + r[c], 0);
-    for (const que of ["scroll", "arrastre"]) {
+    console.log(`      ${gestos.join(" y ")}: ${Math.round((Date.now() - empezo) / 1000)} s`);
+    for (const que of gestos) {
       for (const f of ["sin fondo", "aurora", "foto"]) {
         const k = `${que} ${f}`;
         const d = tot(k, "dibujados");
@@ -734,24 +750,27 @@ async function fotos() {
   const vistas = process.env.VISTAS?.split(",").map((e) => [e === "lista" ? "lider" : e === "chat" ? "normal" : e, e]) ?? [["lider", "lista"], ["normal", "chat"], ["ajustes", "ajustes"]];
   const fondos = process.env.FONDOS?.split(",") ?? ["aurora", "crepusculo", "foto"];
   const pasos = process.env.PASOS?.split(",") ?? [process.env.PASO ?? "media"];
-  for (const [estado, vista] of vistas) {
-    const a = await abrir(estado);
+  // Un estado puede llevar su variante (`lista-celular:fria`), y «sin» entre los FONDOS es la foto sin fondo.
+  await enTandas(vistas, async ([conVariante, nombre]) => {
+    const [estado, variante] = conVariante.split(":");
+    const vista = nombre.replace(":", "-");
+    const a = await abrir(estado, variante ? { HILOS_VARIANTE: variante } : {});
     try {
       for (const tema of TEMAS) {
         if (fondos.includes("foto")) {
           await a.poner(tema, "aurora");
           await ponerFotoDirecta(a, paisaje);
         }
-        for (const fondo of fondos) for (const paso of pasos) {
-          await a.poner(tema, fondo, paso);
+        for (const fondo of fondos) for (const paso of fondo === "sin" ? pasos.slice(0, 1) : pasos) {
+          await a.poner(tema, fondo === "sin" ? null : fondo, paso);
           await a.ir(vista);
-          writeFileSync(path.join(DIR, `${vista}-${fondo}-${tema === "claro" ? "claro" : tema === "grafito" ? "oscuro" : tema}-${paso}.png`), await a.captura());
+          writeFileSync(path.join(DIR, `${vista}-${fondo}-${tema === "claro" ? "claro" : tema === "grafito" ? "oscuro" : tema}${fondo === "sin" ? "" : `-${paso}`}.png`), await a.captura());
         }
       }
     } finally {
       a.cerrar();
     }
-  }
+  });
   console.log(`      capturas en ${DIR}`);
 }
 
