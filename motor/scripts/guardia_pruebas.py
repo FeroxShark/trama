@@ -6,16 +6,31 @@ otros levantaron PipeWire/WirePlumber con XDG_RUNTIME_DIR=/run/user/<uid> y deja
 
 Uso:
   python3 "$PA_GUARDIA" -- <comando de test...>   corre el comando en un entorno aislado (HOME y XDG_RUNTIME_DIR temporales)
+  python3 "$PA_GUARDIA" --systemd-propio -- <comando...>   además, un systemd de usuario propio y vacío para esa prueba (ver systemd_propio)
   python3 "$PA_GUARDIA"                           sale 97 si el entorno es el real (para un .sh: `python3 "$G" || exit`)
   desde un test de Python:                        sys.path.insert(0, os.path.dirname(G)); import guardia_pruebas; guardia_pruebas.exigir()
+                                                  (corriendo adentro de la guardia alcanza con el import: ya está en PYTHONPATH)
+La carpeta de ejecución (XDG_RUNTIME_DIR) va afuera de /tmp y es corta. Se borra al terminar, también con Ctrl-C, SIGTERM o SIGHUP; si a la
+guardia la matan con SIGKILL, la borra la próxima que arranque.
 En Windows no hace nada.
 """
+import contextlib
 import os
+import re
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 SALIDA = 97
+SALIDA_SIN_SYSTEMD = 98
+
+# Dónde va la carpeta de ejecución: en memoria, como la de verdad, y no en /tmp (hay pruebas que controlan justo eso). Los otros dos son
+# por si /dev/shm no está. La ruta del socket de Hyprland, con la firma, tiene que entrar en 107 bytes: por eso nada más hondo.
+CARPETAS_RUN = ("/dev/shm", "/var/tmp", "/tmp")
+MARCA = ".guardia"
 
 # Servicios de D-Bus que ninguna prueba necesita: con un `dbus-daemon` propio y un Hyprland anidado, el portal se activaba en ese bus y
 # caía con SIGSEGV al cerrarse el compositor. Igual que PORTALES_TAPADOS de app/electron/sesion-prueba.ts.
@@ -66,7 +81,7 @@ def exigir():
     m = motivos()
     if m:
         sys.stderr.write(f"guardia de pruebas: NO corro contra la sesión real ({'; '.join(m)}). "
-                         f"Corré la prueba con: python3 {os.path.abspath(__file__)} -- <comando>\n")
+                         f"Corré la prueba con: python3 {os.path.realpath(__file__)} -- <comando>\n")
         sys.exit(SALIDA)
 
 
@@ -81,18 +96,25 @@ def tapar_portales(*bases):
                 f.write(f"[D-BUS Service]\nName={n}\nExec=/bin/false\n")
 
 
-def entorno_aislado(base, env=None):
-    """Una copia del entorno con HOME y XDG_* adentro de `base` y sin ningún camino a la sesión real."""
+def entorno_aislado(base, env=None, run=None):
+    """Una copia del entorno con HOME y XDG_* adentro de `base` y sin ningún camino a la sesión real. `run`: la carpeta de ejecución,
+    si va en otro lado."""
     e = dict(os.environ if env is None else env)
     real_home = e.get("HOME", "")
     for k in list(e):
         if k.startswith(("PIPEWIRE_", "PULSE_", "HYPRLAND_")) or k in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "SWAYSOCK"):
             del e[k]
-    home, run = os.path.join(base, "home"), os.path.join(base, "run")
+    home, run = os.path.join(base, "home"), run or os.path.join(base, "run")
     os.makedirs(home, exist_ok=True)
     os.makedirs(run, mode=0o700, exist_ok=True)
     os.makedirs(os.path.join(run, "hypr"), mode=0o700, exist_ok=True)
     tapar_portales(run, os.path.join(home, ".local", "share"))
+    # `import guardia_pruebas` anda sin tocar PYTHONPATH a mano. Un enlace y no la carpeta del motor, para que nada de ahí tape otro módulo.
+    modulos = os.path.join(base, "py")
+    os.makedirs(modulos, exist_ok=True)
+    with contextlib.suppress(FileExistsError):
+        os.symlink(os.path.realpath(__file__), os.path.join(modulos, "guardia_pruebas.py"))
+    e["PYTHONPATH"] = os.pathsep.join(p for p in (modulos, e.get("PYTHONPATH")) if p)
     # las herramientas de compilar siguen encontrando lo suyo
     for var, rel in (("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup"), ("GIT_CONFIG_GLOBAL", ".gitconfig")):
         if real_home and not e.get(var) and os.path.exists(os.path.join(real_home, rel)):
@@ -103,18 +125,216 @@ def entorno_aislado(base, env=None):
     return e
 
 
+def borrar(ruta):
+    """Borra una carpeta nuestra aunque adentro haya otras sin permisos (las deja systemd)."""
+    for raiz, carpetas, _ in os.walk(ruta):
+        for d in carpetas:
+            d = os.path.join(raiz, d)
+            if not os.path.islink(d):
+                with contextlib.suppress(OSError):
+                    os.chmod(d, 0o700)
+    shutil.rmtree(ruta, ignore_errors=True)
+
+
+def barrer(tmp="/tmp"):
+    """Borra lo que dejó una guardia muerta con SIGKILL: su marca ya no tiene quién la trabe. Lo que no tiene marca no es nuestro."""
+    import fcntl
+    for n in os.listdir(tmp):
+        base = os.path.join(tmp, n)
+        if not n.startswith("pa-") or os.path.islink(base):
+            continue
+        with contextlib.suppress(OSError), open(os.path.join(base, MARCA), encoding="utf-8") as f:
+            if os.fstat(f.fileno()).st_uid != os.getuid():
+                continue
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            run = f.read()
+            if os.path.dirname(run) in CARPETAS_RUN and re.fullmatch(r"pa-\w{8}", os.path.basename(run)) and not os.path.islink(run):
+                borrar(run)
+            borrar(base)
+
+
+@contextlib.contextmanager
+def carpetas():
+    """(base, run): la carpeta de la prueba y la de ejecución. Las borra al salir."""
+    import fcntl
+    barrer()
+    base = tempfile.mkdtemp(dir="/tmp", prefix="pa-")
+    run = None
+    try:
+        for d in CARPETAS_RUN:
+            with contextlib.suppress(OSError):
+                run = tempfile.mkdtemp(dir=d, prefix="pa-")
+                break
+        if not run:
+            raise OSError(f"no pude crear la carpeta de ejecución en {', '.join(CARPETAS_RUN)}")
+        # Se traba antes de darle el nombre que mira barrer(): nunca se ve una marca suelta de una guardia viva.
+        with open(os.path.join(base, f"{MARCA}.nueva"), "w", encoding="utf-8") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            f.write(run)
+            f.flush()
+            os.rename(f.name, os.path.join(base, MARCA))
+            yield base, run
+    finally:
+        if run:
+            borrar(run)
+        borrar(base)
+
+
+class Cortada(BaseException):
+    """A la guardia le llegó una señal de corte."""
+
+
+@contextlib.contextmanager
+def cortes():
+    """Convierte Ctrl-C, SIGTERM y SIGHUP en `Cortada`, una sola vez: los siguientes no interrumpen la limpieza. Respeta `nohup`."""
+    recibida = []
+
+    def cortar(n, _):
+        if not recibida:
+            recibida.append(n)
+            raise Cortada(n)
+
+    antes = {s: signal.getsignal(s) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    for s, h in antes.items():
+        if h != signal.SIG_IGN:
+            signal.signal(s, cortar)
+    try:
+        yield
+    finally:
+        for s, h in antes.items():
+            signal.signal(s, h)
+
+
+def morir_con_la_guardia():
+    """Para `preexec_fn`: si a la guardia la matan con SIGKILL, el hijo recibe SIGTERM (sólo Linux)."""
+    if _PRCTL:
+        _PRCTL(1, signal.SIGTERM, 0, 0, 0)  # PR_SET_PDEATHSIG
+
+
+_PRCTL = None
+if sys.platform.startswith("linux"):
+    with contextlib.suppress(ImportError, OSError, AttributeError):
+        import ctypes
+        _PRCTL = ctypes.CDLL(None).prctl
+
+
+def bajar(p, gracia=5):
+    if p.poll() is None:
+        p.terminate()
+        try:
+            p.wait(gracia)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+
+
+def correr(cmd, env):
+    p = subprocess.Popen(cmd, env=env, preexec_fn=morir_con_la_guardia)
+    try:
+        return p.wait()
+    except Cortada as c:
+        if c.args[0] == signal.SIGINT:  # desde la terminal ya le llegó también a la prueba
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                p.wait(3)
+        raise
+    finally:
+        bajar(p)
+
+
+class SinSystemd(Exception):
+    pass
+
+
+UNIDADES = {
+    "guardia.target": "[Unit]\nRequires=basic.target dbus.service\nAfter=basic.target dbus.service\nAllowIsolate=yes\n",
+    "basic.target": "[Unit]\nRequires=dbus.socket\nAfter=dbus.socket\n",
+    "shutdown.target": "[Unit]\nDefaultDependencies=no\nRefuseManualStart=yes\n",
+    "exit.target": "[Unit]\nDefaultDependencies=no\nRequires=systemd-exit.service\nAfter=systemd-exit.service\nAllowIsolate=yes\n",
+    "systemd-exit.service": "[Unit]\nDefaultDependencies=no\nRequires=shutdown.target\nAfter=shutdown.target\nSuccessAction=exit-force\n"
+                            "[Service]\nSlice=-.slice\n",
+    "dbus.socket": "[Unit]\nDefaultDependencies=no\n[Socket]\nListenStream=%t/bus\n",
+    "dbus.service": "[Unit]\nDefaultDependencies=no\nRequires=dbus.socket\n[Service]\nType=notify\n"
+                    "ExecStart=dbus-daemon --config-file={bus} --address=systemd: --nofork --nopidfile --systemd-activation\n",
+}
+# Sin <servicedir>: por este bus no se puede activar ningún programa instalado.
+BUS = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig><type>session</type><listen>unix:path={run}/bus</listen><auth>EXTERNAL</auth>
+<policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>
+"""
+
+
+@contextlib.contextmanager
+def systemd_propio(base, env, real=None):
+    """Un `systemd --user` aparte, para la prueba que necesita `systemd-run --user` o `systemctl --user` de verdad (se pide a propósito).
+
+    La prueba NO recibe el bus real: habla con este, que arranca vacío (sólo UNIDADES), no lee /usr/lib/systemd/user ni /etc/systemd/user y
+    no activa programas. Al real sólo le habla la guardia, y sólo para pedirle un scope transitorio con permiso de armar cgroups adentro.
+    Al terminar se bajan todas las unidades que la prueba haya dejado. Sigue siendo el mismo usuario: una prueba que escriba a mano la ruta
+    del bus real llega igual, como siempre pudo; esto no es una jaula."""
+    real = dict(os.environ if real is None else real)
+    systemd = next((b for b in ("/usr/lib/systemd/systemd", "/lib/systemd/systemd") if os.path.exists(b)), None)
+    falta = [n for n in ("systemd-run", "systemctl", "dbus-daemon") if not shutil.which(n)]
+    if not systemd or falta:
+        raise SinSystemd(f"falta {', '.join(falta) or 'systemd'}")
+    run, dir_u, vacia = env["XDG_RUNTIME_DIR"], os.path.join(base, "unidades"), os.path.join(base, "vacia")
+    os.makedirs(dir_u)
+    os.makedirs(vacia)
+    bus = os.path.join(base, "bus.conf")
+    with open(bus, "w", encoding="utf-8") as f:
+        f.write(BUS.replace("{run}", run))
+    for n, texto in UNIDADES.items():
+        with open(os.path.join(dir_u, n), "w", encoding="utf-8") as f:
+            f.write(texto.replace("{bus}", bus))
+    env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={run}/bus"
+    suyo = {k: v for k, v in env.items() if k not in ("NOTIFY_SOCKET", "LISTEN_FDS", "LISTEN_PID", "MANAGERPID", "INVOCATION_ID")}
+    suyo.update(SYSTEMD_UNIT_PATH=f"{dir_u}:{env['XDG_CONFIG_HOME']}/systemd/user", SYSTEMD_GENERATOR_PATH=vacia,
+                SYSTEMD_ENVIRONMENT_GENERATOR_PATH=vacia)
+    scope = f"{os.path.basename(run)}-{os.getpid()}.scope"
+    # systemd-run habla con el bus real; recién el `env -i` de adentro pasa al entorno aislado.
+    registro = os.path.join(base, "systemd.log")
+    with open(registro, "wb") as log:
+        p = subprocess.Popen(["systemd-run", "--user", "--scope", "--quiet", "--collect", "-p", "Delegate=yes", f"--unit={scope}", "--",
+                              "env", "-i", *(f"{k}={v}" for k, v in suyo.items()),
+                              systemd, "--user", "--unit=guardia.target", "--log-target=console"],
+                             env=real, stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=morir_con_la_guardia)
+    try:
+        tope = time.monotonic() + 15
+        while True:
+            estado = subprocess.run(["systemctl", "--user", "is-system-running"], env=env, capture_output=True, text=True).stdout.strip()
+            if estado == "running":
+                break
+            if p.poll() is not None or estado == "degraded" or time.monotonic() > tope:
+                with open(registro, encoding="utf-8", errors="replace") as f:
+                    raise SinSystemd(f"el systemd propio no arrancó ({estado or 'sin respuesta'}): {f.read()[-600:].strip()}")
+            time.sleep(0.05)
+        yield
+    finally:
+        bajar(p, 10)  # con SIGTERM baja sus unidades y sale
+        subprocess.run(["systemctl", "--user", "stop", scope], env=real, capture_output=True)  # el scope que creamos, por si quedó algo
+
+
 def main(argv):
-    if argv[:1] != ["--"]:
-        if argv:
-            sys.stderr.write("uso: guardia_pruebas.py [-- comando...]\n")
+    propio = argv[:1] == ["--systemd-propio"]
+    if propio:
+        argv = argv[1:]
+    if argv[:1] != ["--"] or not argv[1:]:
+        if argv or propio:
+            sys.stderr.write("uso: guardia_pruebas.py [[--systemd-propio] -- comando...]\n")
             return 2
         exigir()
         return 0
     if os.name != "posix":
         return subprocess.call(argv[1:])
-    # La ruta completa del socket de Hyprland, incluida la firma, tiene que entrar en 107 bytes.
-    with tempfile.TemporaryDirectory(dir="/tmp", prefix="pa-", ignore_cleanup_errors=True) as base:
-        return subprocess.call(argv[1:], env=entorno_aislado(base))
+    try:
+        with cortes(), carpetas() as (base, run):
+            env = entorno_aislado(base, run=run)
+            with systemd_propio(base, env) if propio else contextlib.nullcontext():
+                return correr(argv[1:], env)
+    except Cortada as c:
+        return 128 + c.args[0]
+    except SinSystemd as e:
+        sys.stderr.write(f"guardia de pruebas: --systemd-propio no anda acá: {e}\n")
+        return SALIDA_SIN_SYSTEMD
 
 
 if __name__ == "__main__":

@@ -52,8 +52,97 @@ with socket.socket(socket.AF_UNIX) as s:
 `], { encoding: "utf8", env: { ...process.env, TMPDIR: os.homedir() } });
   assert.equal(r.status, 0, r.stderr);
   const run = r.stdout.trim();
-  assert.match(run, /^\/tmp\//);
+  assert.doesNotMatch(run, /^\/tmp\//, "hay pruebas que controlan que la carpeta de ejecución no esté en /tmp");
+  assert.ok(run.length < 40, run);
   assert.equal(existsSync(run), false);
+});
+
+test("la guardia: `import guardia_pruebas` anda sin tocar PYTHONPATH, y el que ya había sigue después", linux, () => {
+  const r = spawnSync("python3", [GUARDIA, "--", "python3", "-c", `
+import os, guardia_pruebas
+guardia_pruebas.exigir()
+propio, *resto = os.environ["PYTHONPATH"].split(":")
+print(os.listdir(propio), resto)
+`], { encoding: "utf8", env: { ...process.env, PYTHONPATH: "/de/antes", PYTHONDONTWRITEBYTECODE: "1" } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), "['guardia_pruebas.py'] ['/de/antes']");
+});
+
+/** Una guardia con una prueba colgada adentro: sus dos carpetas y el pid de esa prueba. */
+async function colgada() {
+  const g = spawn("python3", [GUARDIA, "--", "sh", "-c", 'echo "$XDG_RUNTIME_DIR $(dirname "$HOME") $$"; exec sleep 120'], { stdio: ["ignore", "pipe", "inherit"] });
+  const salio = new Promise<number | null>((ok) => g.on("exit", ok));
+  let texto = "";
+  g.stdout.on("data", (d) => (texto += d));
+  await esperarHasta(() => texto.includes("\n"), { tope: 10_000 });
+  const [run, base, pid] = texto.trim().split(" ") as [string, string, string];
+  assert.ok(existsSync(run) && existsSync(base));
+  return { g, salio, run, base, pid };
+}
+
+test("la guardia cortada con una señal baja la prueba y borra sus carpetas", linux, async () => {
+  for (const [senal, codigo] of [["SIGTERM", 143], ["SIGHUP", 129]] as const) {
+    const { g, salio, run, base, pid } = await colgada();
+    g.kill(senal);
+    assert.equal(await salio, codigo);
+    for (const f of [run, base, `/proc/${pid}`]) assert.equal(existsSync(f), false, `${senal}: ${f}`);
+  }
+});
+
+test("la guardia muerta con SIGKILL: la prueba se baja y la próxima guardia borra lo suyo, no lo de una viva", linux, async () => {
+  const muerta = await colgada();
+  const viva = await colgada();
+  try {
+    muerta.g.kill("SIGKILL");
+    await muerta.salio;
+    await esperarHasta(() => !existsSync(`/proc/${muerta.pid}`), { tope: 5000 });
+    assert.equal(spawnSync("python3", [GUARDIA, "--", "true"]).status, 0);
+    for (const f of [muerta.run, muerta.base]) assert.equal(existsSync(f), false, f);
+    for (const f of [viva.run, viva.base]) assert.ok(existsSync(f), f);
+  } finally {
+    viva.g.kill("SIGTERM");
+    await viva.salio;
+  }
+});
+
+// scripts/test.mjs corre sin el bus del usuario. Acá se lo nombra a propósito, sólo para la guardia (que le pide un scope) y para una
+// unidad transitoria nuestra que hace de «servicio real»; la prueba de adentro no lo recibe.
+const conBus = { ...process.env, XDG_RUNTIME_DIR: real, DBUS_SESSION_BUS_ADDRESS: `unix:path=${real}/bus` };
+const systemctl = (...a: string[]) => spawnSync("systemctl", ["--user", ...a], { encoding: "utf8", env: conBus });
+const sinSystemd = process.platform !== "linux" || systemctl("show-environment").status !== 0 || spawnSync("dbus-daemon", ["--version"]).status !== 0;
+test("--systemd-propio: unidades de verdad en un systemd vacío, sin ver las del usuario y sin dejar nada", { skip: sinSystemd && "no hay systemd de usuario o dbus-daemon" }, () => {
+  // Una unidad real, transitoria y de esta prueba: la de adentro no la tiene que ver ni poder parar.
+  const ajena = `guardia-prueba-${process.pid}.service`;
+  assert.equal(spawnSync("systemd-run", ["--user", "--quiet", "--collect", `--unit=${ajena}`, "sleep", "120"], { env: conBus }).status, 0);
+  try {
+    const r = spawnSync("python3", [GUARDIA, "--systemd-propio", "--", "sh", "-c", `
+python3 ${GUARDIA} || exit 1
+echo "anda=$(systemd-run --user --quiet --collect --wait --pipe echo si)"
+echo "real=$(systemctl --user is-active ${ajena})"
+systemctl --user stop ${ajena} 2>/dev/null
+echo "instaladas=$(systemctl --user list-unit-files --type=service --no-legend | awk '{print $1}' | sort | xargs)"
+echo "avisos=$(dbus-send --session --print-reply --dest=org.freedesktop.Notifications / org.freedesktop.DBus.Peer.Ping 2>&1 | grep -c ServiceUnknown)"
+systemd-run --user --quiet --unit=queda sleep 120
+echo "pid=$(systemctl --user show -P MainPID queda)"
+`], { encoding: "utf8", env: conBus });
+    assert.equal(r.status, 0, r.stderr);
+    const pid = /pid=(\d+)/.exec(r.stdout)?.[1];
+    assert.ok(Number(pid) > 0, r.stdout);
+    assert.deepEqual(r.stdout.trim().split("\n").slice(0, 4), ["anda=si", "real=inactive", "instaladas=dbus.service systemd-exit.service", "avisos=1"]);
+    assert.equal(existsSync(`/proc/${pid}`), false, "lo que la prueba dejó corriendo se baja");
+    assert.equal(systemctl("is-active", ajena).stdout.trim(), "active");
+  } finally {
+    systemctl("stop", ajena);
+  }
+});
+
+test("sin --systemd-propio, la prueba no llega al systemd del usuario; si no se puede armar, sale 98", linux, () => {
+  const r = spawnSync("python3", [GUARDIA, "--", "systemctl", "--user", "is-system-running"], { encoding: "utf8" });
+  assert.notEqual(r.status, 0);
+  const python = spawnSync("python3", ["-c", "import sys; print(sys.executable)"], { encoding: "utf8" }).stdout.trim();
+  const s = spawnSync(python, [GUARDIA, "--systemd-propio", "--", "true"], { encoding: "utf8", env: { ...process.env, PATH: "/no-existe" } });
+  assert.equal(s.status, 98, s.stderr);
+  assert.match(s.stderr, /--systemd-propio no anda acá: falta systemd-run/);
 });
 
 test("--integrar --tests: el entorno de los tests no tiene camino a la sesión real", () => {
