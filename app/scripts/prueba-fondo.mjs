@@ -503,6 +503,16 @@ async function solidez() {
           });
           por[paso] = await a.en(pintados);
           if (!por[paso]) throw new Error(`${estado}/${vista}: no hay panel a la vista`);
+          // La regla de tiempo de un worker: ninguna marca a la vista toca el total.
+          if (estado.startsWith("worker-vista")) {
+            const regla = await a.en(() => {
+              const fin = document.querySelector(".wk-regla-fin")?.getBoundingClientRect();
+              const marcas = [...document.querySelectorAll(".wk-marca")];
+              const encima = marcas.filter((m) => getComputedStyle(m).visibility !== "hidden" && m.getBoundingClientRect().right + 2 > fin?.left);
+              return fin?.width ? { marcas: marcas.length, encima: encima.map((m) => m.textContent) } : null;
+            });
+            ok(regla && !regla.encima.length && (estado !== "worker-vista" || regla.marcas > 0), `${tema} ${estado} ${paso}: ninguna marca de la regla toca el total (${JSON.stringify(regla)})`);
+          }
         }
         const donde = `${tema} ${estado}${variante ? ` ${variante}` : ""}/${vista}`;
         const de = (paso, clave) => por[paso].piezas.find((p) => p.que === clave || p.que.startsWith(`${clave}.`) || p.que.startsWith(`${clave}#`));
