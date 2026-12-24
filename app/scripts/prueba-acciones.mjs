@@ -627,7 +627,7 @@ try {
   ok(await hasta(() => !document.querySelector(".pn"), "sin panel"), "Esc cierra Ajustes");
 
   ok(
-    await en(() => document.querySelector('[data-fila="20261003-100400-55555"] .cal-est')?.textContent === "Te necesita"),
+    await hasta(() => document.querySelector('[data-fila="20261003-100400-55555"] .cal-est')?.textContent === "Te necesita", "«Te necesita» en su fila"),
     "lo de la app que pregunta lleva su estado «Te necesita»",
   );
 
