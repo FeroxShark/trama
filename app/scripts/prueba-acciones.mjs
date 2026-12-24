@@ -577,6 +577,9 @@ try {
     mono: getComputedStyle(document.documentElement).getPropertyValue("--font-mono"),
     botones: ["ajustes.fuente", "ajustes.mono"].map((o) => document.querySelector(`[data-opc="${o}"] .pick > .pbtn`).innerText.trim()),
   });
+  // Las fuentes viven en Ajustes > Apariencia > Letra: se entra como la persona (oculta, `innerText` junta los nombres reservados).
+  ok(await clic('.aj-it[data-cat="apariencia"]'), "Ajustes > Apariencia");
+  ok(await clic('.ap-pestanas button[data-pestana="letra"]'), "pestaña Letra");
   const f0 = await en(familias);
   ok(/^"?IBM Plex Sans"?,/.test(f0.sans) && /^"?IBM Plex Mono"?,/.test(f0.mono), `default: IBM Plex Sans e IBM Plex Mono: ${JSON.stringify(f0)}`);
   await en(() => document.querySelector('[data-opc="ajustes.fuente"] .pick > .pbtn')?.click());
@@ -597,6 +600,7 @@ try {
   ok(await elegir('[data-opc="ajustes.fuente"]', 0, "Inter"), "vuelve Inter");
   ok(await elegir('[data-opc="ajustes.mono"]', 0, "JetBrains Mono"), "vuelve JetBrains Mono");
   ok((await prefsCon((p) => p.fuente === "inter" && p.mono === "jetbrains"))?.mono === "jetbrains", "preferencias.json vuelve al default");
+  ok(await clic('.aj-it[data-cat="general"]'), "vuelta a Ajustes > General");
   // --- Mensajes tiernos (B17): prendidos por default; Ajustes los apaga al toque y a preferencias.json ---
   // B17 (CONVENCIONES.md, «Frase tierna»): el worker que corre lleva su frase en la fila, antes del tiempo y en una sola línea (28 px).
   // Sin buscar, el worker que corre vive en la isla de «Calientes» de su líder, que lo dice en palabras (sin frase tierna: es a propósito).

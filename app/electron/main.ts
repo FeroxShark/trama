@@ -226,6 +226,7 @@ function cargar(ventana: BrowserWindow, extra: Record<string, string> = {}) {
   // Sólo en capturas (scripts/captura.sh, VIDRIO=ruta): fuerza el atributo y pinta esa imagen desenfocada detrás de la raíz.
   if (process.env.HILOS_VIDRIO && (png || pantalla)) {
     q.vidrio = "si";
+    q.vidrioaj = "si";
     q.vidrioimg = pathToFileURL(process.env.HILOS_VIDRIO).href;
   }
   const dev = process.env.HILOS_DEV_URL;

@@ -311,7 +311,7 @@ function Fondo() {
       setEstado("error");
     }
   };
-  const claro = getComputedStyle(document.documentElement).colorScheme === "light";
+  const claro = temaClaro();
 
   return (
     <Seccion nombre="ajustes.fondo" que="ajustes.fondoQue" valor={t(id === null ? "ajustes.fondo.sin" : `ajustes.fondo.${id}`)}>
@@ -419,13 +419,14 @@ function Letra() {
   );
 }
 
+const temaClaro = () => getComputedStyle(document.documentElement).colorScheme === "light";
+
 /** La muestra: el mismo fondo, tinte, globos y texto que el chat. No se toca (`inert`). */
 function ChatMuestra({ fondo }: { fondo: Eleccion }) {
   const foto = useSyncExternalStore(alCambiarFondo, fotoLista);
   const angosto = useAngosto();
   const id = fondoDisponible && angosto && fondo.paso !== "nada" ? fondo.id : null;
-  const claro = document.documentElement.style.colorScheme === "light" || document.documentElement.dataset.tema === "claro";
-  const url = id === FONDO_FOTO ? foto?.[claro ? "claro" : "oscuro"] : undefined;
+  const url = id === FONDO_FOTO ? foto?.[temaClaro() ? "claro" : "oscuro"] : undefined;
   const ts = useMemo(() => new Date().setHours(20, 29, 0, 0), []);
   const ts2 = ts + 180_000;
   return (
@@ -529,7 +530,8 @@ export function AjustesApariencia() {
           {t("ap.listo")}
         </button>
       </header>
-      <div className="ap-vista">
+      {/* `data-luz`: con tema claro la muestra pide el dibujo claro, el mismo que se pinta en el chat. */}
+      <div className="ap-vista" data-luz={temaClaro() ? "claro" : "oscuro"}>
         <ChatMuestra fondo={antes ? (historia.inicio()?.f ?? fondo) : fondo} />
         <button
           type="button"

@@ -14,6 +14,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { ACENTOS, derivarAcento, VARS_ACENTO } from "../src/temas.ts";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const solo = process.argv[2] ?? null;
@@ -32,6 +33,7 @@ const correr = (i) => {
   c.dispatchEvent(new Event("input", { bubbles: true }));
 };
 let fallas = 0;
+let medidas = 0;
 const ok = (cond, que) => {
   console.log(`${cond ? "ok   " : "FALLA"} ${que}`);
   if (!cond) fallas++;
@@ -274,14 +276,39 @@ async function medir(a) {
 
 async function contraste() {
   const VISTAS = process.env.VISTAS?.split(",").map((e) => [e === "lista" ? "lider" : e === "chat" ? "normal" : e, e]) ?? [["lider", "chat"], ["lider", "lista"], ["normal", "chat"], ["ajustes", "ajustes"]];
+  // Con ACENTOS=todos, sobre las dos fotos (los dos extremos) se repite cada medición con los 8 acentos y uno propio oscuro.
+  const acentos = process.env.ACENTOS === "todos" ? [null, ...ACENTOS.map((m) => m.hex), "#3a1fb8"] : [null];
+  const acentuar = (a, hex) => a.en((nombres, vars) => {
+    // Sin transiciones: el color se lee enseguida y a mitad de camino daba el del acento anterior.
+    if (!document.getElementById("quieto")) document.head.insertAdjacentHTML("beforeend", '<style id="quieto">*,*::before,*::after{transition:none!important}</style>');
+    for (const n of nombres) document.documentElement.style.removeProperty(n);
+    for (const [k, v] of vars) document.documentElement.style.setProperty(k, v);
+  }, VARS_ACENTO, hex ? Object.entries(derivarAcento(hex)) : []);
   for (const [estado, vista] of VISTAS) {
     const a = await abrir(estado);
+    // En Ajustes se miden las tres pestañas de Apariencia, no sólo la del fondo.
+    const partes = vista === "ajustes" ? ["fondo", "color", "letra"] : [null];
+    const mostrar = async (parte) => {
+      if (!parte) return;
+      await a.en((parte) => {
+        document.querySelector(`[data-pestana="${parte}"]`).click();
+        document.querySelector(".ap-panel").scrollTop = 0;
+      }, parte);
+      await espera(250);
+    };
     try {
       // La foto se elige en Ajustes y queda en este perfil: en las otras vistas se abre Ajustes una vez para ponerla.
       for (const tema of TEMAS) {
         await a.poner(tema, null);
         await a.ir(vista);
-        const base = (await medir(a)).mal;
+        const base = new Map();
+        for (const parte of partes) {
+          await mostrar(parte);
+          for (const hex of acentos) {
+            await acentuar(a, hex);
+            base.set(`${parte}${hex}`, (await medir(a)).mal);
+          }
+        }
         for (const fondo of process.env.FONDOS?.split(",") ?? [...FONDOS, "clara", "contraste"]) {
           if (foto[fondo]) {
             await a.poner(tema, "aurora");
@@ -292,18 +319,31 @@ async function contraste() {
           await a.ir(vista);
           for (const paso of pasos) {
             if (vista === "ajustes") {
+              await mostrar("fondo");
               await a.en(correr, PASOS.indexOf(paso) + 1);
             } else {
               // La prueba de arranque recorre el selector real; acá medimos los tres tintes sin recargar toda la conversación.
               await a.en((paso) => { document.documentElement.dataset.fondoPaso = paso; }, paso);
             }
-            await a.en(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-            const m = await medir(a);
-            const nuevas = [...m.mal].filter(([q, r]) => !base.has(q) || r < base.get(q) - 0.05);
-            ok(nuevas.length === 0, `${tema} ${estado}/${vista} ${fondo} ${paso}: ${m.n} textos, el peor ${m.peor.r.toFixed(2)} ${m.peor.que}${nuevas.length ? ` | bajo AA: ${nuevas.slice(0, 8).map(([q, r]) => `${r} ${q}`).join(" · ")}` : ""}`);
+            for (const parte of partes) {
+              await mostrar(parte);
+              for (const hex of foto[fondo] ? acentos : [null]) {
+                await acentuar(a, hex);
+                await a.en(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+                const m = await medir(a);
+                const sin = base.get(`${parte}${hex}`);
+                const nuevas = [...m.mal].filter(([q, r]) => !sin.has(q) || r < sin.get(q) - 0.05);
+                const bien = nuevas.length === 0;
+                if (!bien || !process.env.CALLADO) ok(bien, `${tema} ${estado}/${vista}${parte ? `/${parte}` : ""} ${fondo} ${paso}${hex ? ` acento ${hex}` : ""}: ${m.n} textos, el peor ${m.peor.r.toFixed(2)} ${m.peor.que}${bien ? "" : ` | bajo AA: ${nuevas.slice(0, 8).map(([q, r]) => `${r} ${q}`).join(" · ")}`}`);
+                medidas++;
+              }
+            }
           }
         }
-        if (base.size) console.log(`      (ya estaban bajo AA sin fondo, ${tema} ${estado}/${vista}: ${[...base].map(([q, r]) => `${r} ${q}`).join(" · ")})`);
+        const ya = new Map();
+        for (const [k, mal] of base) for (const [q, r] of mal) ya.set(q, `${r} ${q} (${k.replace("null", "").replace("null", "") || "tema"})`);
+        if (ya.size) console.log(`      (ya estaban bajo AA sin fondo, ${tema} ${estado}/${vista}: ${[...ya.values()].join(" · ")})`);
+        console.log(`      ${tema} ${estado}/${vista}: ${medidas} mediciones hasta acá, ${fallas} fallas`);
       }
     } finally {
       a.cerrar();
