@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.95
 
 - **Trama ya no elige solo un modelo más caro que no es mejor:** si otro con el mismo cupo es igual o mejor y no cuesta más, va ése. Con el modo «gastar», frontend y código grande salen con Opus en vez de Fable, y un modelo gratis más flojo no le saca el lugar a tu suscripción mientras tenga cupo.
 - **Un mensaje mandado desde el celular llega una sola vez:** si se corta la red justo al mandarlo y se reintenta, el líder ya no lo recibe repetido.
