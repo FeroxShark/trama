@@ -19,7 +19,7 @@ const AcopleDemo = lazy(() => import("./barra/AcopleDemo").then((m) => ({ defaul
 
 export function App() {
   useEffect(() => {
-    if (MODO.captura === "ajustes-tema") abrirAjustes("general");
+    if (MODO.captura === "ajustes-tema") abrirAjustes("apariencia");
   }, []);
   if (MODO.guion === "b0")
     return (

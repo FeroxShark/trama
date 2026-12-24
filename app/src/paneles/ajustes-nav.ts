@@ -4,7 +4,7 @@
 import type { Clave, ClaveSola } from "../i18n";
 import { TIPOS } from "../../electron/modelos-tipos";
 
-export const CATS = ["cuentas", "modelos", "cupos", "locales", "opencode", "dsh", "conectores", "celular", "actualizaciones", "proyectos", "privado", "general", "guia"] as const;
+export const CATS = ["cuentas", "modelos", "cupos", "locales", "opencode", "dsh", "conectores", "celular", "actualizaciones", "proyectos", "privado", "apariencia", "general", "guia"] as const;
 export type CatId = (typeof CATS)[number];
 
 /**
@@ -14,7 +14,7 @@ export type CatId = (typeof CATS)[number];
 export const GRUPOS: readonly { id: "modelos" | "conexiones" | "trama"; titulo: ClaveSola; cats: readonly CatId[] }[] = [
   { id: "modelos", titulo: "aj.grupo.modelos", cats: ["modelos", "cupos", "locales", "opencode", "dsh"] },
   { id: "conexiones", titulo: "aj.grupo.conexiones", cats: ["cuentas", "conectores", "celular"] },
-  { id: "trama", titulo: "aj.grupo.trama", cats: ["proyectos", "actualizaciones", "privado", "general", "guia"] },
+  { id: "trama", titulo: "aj.grupo.trama", cats: ["apariencia", "proyectos", "actualizaciones", "privado", "general", "guia"] },
 ];
 
 export const esCat = (x: unknown): x is CatId => typeof x === "string" && (CATS as readonly string[]).includes(x);
@@ -109,14 +109,14 @@ export const ITEMS: readonly Item[] = [
   { cat: "privado", nombre: "aj.privado.rescate", que: "aj.privado.rescateQue", sin: "privado private clave rescate recovery key respaldo backup perder lose bóveda vault cifrado" },
 
   { cat: "general", nombre: "ajustes.idioma", que: "ajustes.idiomaQue", sin: "language english espanol ingles spanish traduccion idioma" },
-  { cat: "general", nombre: "ajustes.tema", que: "ajustes.temaQue", sin: "theme tema color colores oscuro dark claro light sistema system modo apariencia appearance grafito graphite tinta ink carbon charcoal shell catppuccin tokyo gruvbox nord rosepine dracula contraste contrast daltonismo mio personalizado" },
-  { cat: "general", nombre: "ajustes.fondo", que: "ajustes.fondoQue", sin: "fondo background wallpaper foto photo imagen image galeria gallery transparencia transparency translucido translucent vidrio glass celular phone", soloNavegador: true },
-  { cat: "general", nombre: "ajustes.vidrio", que: "ajustes.vidrioQue", sin: "translucida translucent transparente transparent vidrio glass blur desenfoque escritorio desktop ventana window hyprland acrilico acrylic mica" },
-  { cat: "general", nombre: "ajustes.acento", que: "ajustes.acentoQue", sin: "accent acento color colors highlight primario boton focus foco muestra swatch paleta palette" },
-  { cat: "general", nombre: "ajustes.temaMio", que: "ajustes.temaMioQue", sin: "custom tema personalizado mio theme builder paleta palette fondo background superficie surface texto text contraste contrast" },
-  { cat: "general", nombre: "ajustes.letra", que: "ajustes.letraQue", sin: "tamano size texto text zoom font fuente grande chico letra" },
-  { cat: "general", nombre: "ajustes.fuente", que: "ajustes.fuenteQue", sin: "tipografia typeface font letra inter sistema system" },
-  { cat: "general", nombre: "ajustes.mono", que: "ajustes.monoQue", sin: "monoespaciada monospace codigo code fira tipografia font fuente" },
+  { cat: "apariencia", nombre: "ajustes.tema", que: "ajustes.temaQue", sin: "theme tema color colores oscuro dark claro light sistema system modo apariencia appearance grafito graphite tinta ink carbon charcoal shell catppuccin tokyo gruvbox nord rosepine dracula contraste contrast daltonismo mio personalizado" },
+  { cat: "apariencia", nombre: "ajustes.fondo", que: "ajustes.fondoQue", sin: "fondo background wallpaper foto photo imagen image galeria gallery transparencia transparency translucido translucent vidrio glass celular phone", soloNavegador: true },
+  { cat: "apariencia", nombre: "ajustes.vidrio", que: "ajustes.vidrioQue", sin: "translucida translucent transparente transparent vidrio glass blur desenfoque escritorio desktop ventana window hyprland acrilico acrylic mica" },
+  { cat: "apariencia", nombre: "ajustes.acento", que: "ajustes.acentoQue", sin: "accent acento color colors highlight primario boton focus foco muestra swatch paleta palette" },
+  { cat: "apariencia", nombre: "ajustes.temaMio", que: "ajustes.temaMioQue", sin: "custom tema personalizado mio theme builder paleta palette fondo background superficie surface texto text contraste contrast" },
+  { cat: "apariencia", nombre: "ajustes.letra", que: "ajustes.letraQue", sin: "tamano size texto text zoom font fuente grande chico letra" },
+  { cat: "apariencia", nombre: "ajustes.fuente", que: "ajustes.fuenteQue", sin: "tipografia typeface font letra inter sistema system" },
+  { cat: "apariencia", nombre: "ajustes.mono", que: "ajustes.monoQue", sin: "monoespaciada monospace codigo code fira tipografia font fuente" },
   { cat: "general", nombre: "ajustes.tiernos", que: "ajustes.tiernosQue", sin: "mensajes carinosos tiernos friendly messages gatito carita" },
   { cat: "general", nombre: "ajustes.recortar", que: "ajustes.recortarQue", sin: "respuesta larga largas long reply answer recortar plegar fold collapse ver todo show all entera entire chat lider leader" },
   { cat: "general", nombre: "ajustes.avisarEspera", que: "ajustes.avisarEsperaQue", sin: "notificacion notification aviso te necesita te espera lider escritorio desktop alerta" },
@@ -286,7 +286,9 @@ export function deVariante(v: string | null | undefined): CatId | null {
   if (v.startsWith("proyectos")) return "proyectos";
   if (v === "privado") return "privado";
   if (v.startsWith("guia")) return "guia";
-  if (v === "fuente" || v === "mono" || v === "compactar" || v === "general" || v === "tema" || v === "acento") return "general";
+  if (v === "compactar" || v === "general") return "general";
+  if (v === "fuente" || v === "mono") return "apariencia";
+  if (["tema", "acento", "color", "fondo", "letra", "armar"].includes(v)) return "apariencia";
   return null;
 }
 
@@ -314,6 +316,16 @@ export function abrirAjustes(cat: CatId, opc?: string) {
   irA(cat, opc);
   alAbrir?.();
 }
+
+let cierre: (() => void) | null = null;
+/** El panel dice cómo se cierra («Listo» de Apariencia). */
+export function alPedirCierre(f: () => void) {
+  cierre = f;
+  return () => {
+    if (cierre === f) cierre = null;
+  };
+}
+export const cerrarAjustes = () => cierre?.();
 
 let alAbrirRamas: (() => void) | null = null;
 export function alPedirRamas(f: () => void) {

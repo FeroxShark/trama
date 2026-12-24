@@ -43,10 +43,18 @@ export function alCambiarFondo(f: () => void): () => void {
 /** ¿El tema puesto es claro? El tema propio lo dice con su `color-scheme`. */
 const esClaro = (raiz: HTMLElement) => raiz.dataset.tema === "claro" || (raiz.dataset.tema === "mio" && raiz.style.colorScheme === "light");
 
+let vista: Eleccion | null = null;
+/** «Mantené: antes»: pinta otra elección sin guardarla; con `null` vuelve a la elegida. */
+export function verFondo(e: Eleccion | null) {
+  vista = e;
+  if (fondoDisponible) pintar();
+}
+
 function pintar() {
+  const elegidoAhora = vista ?? elegido;
   const raiz = document.documentElement;
   let capa = document.getElementById(ID_CAPA);
-  if (!elegido.id || elegido.paso === "nada" || !angosto?.matches) {
+  if (!elegidoAhora.id || elegidoAhora.paso === "nada" || !angosto?.matches) {
     if (raiz.dataset.fondo !== undefined) {
       delete raiz.dataset.fondo;
       delete raiz.dataset.fondoPaso;
@@ -57,8 +65,8 @@ function pintar() {
     return;
   }
   const luz = esClaro(raiz) ? "claro" : "oscuro";
-  raiz.dataset.fondo = elegido.id;
-  raiz.dataset.fondoPaso = elegido.paso;
+  raiz.dataset.fondo = elegidoAhora.id;
+  raiz.dataset.fondoPaso = elegidoAhora.paso;
   raiz.dataset.fondoLuz = luz;
   raiz.dataset.vidrio = "si";
   if (!capa) {
@@ -67,7 +75,7 @@ function pintar() {
     capa.setAttribute("aria-hidden", "true");
     raiz.appendChild(capa);
   }
-  const imagen = elegido.id === FONDO_FOTO && foto ? `url("${foto[luz]}")` : "";
+  const imagen = elegidoAhora.id === FONDO_FOTO && foto ? `url("${foto[luz]}")` : "";
   if (capa.style.backgroundImage !== imagen) capa.style.backgroundImage = imagen;
 }
 

@@ -3,9 +3,6 @@
 // y Cancelar que vuelve a lo guardado), el plan, cuándo compacta Claude, los modelos y proveedores y el acceso desde
 // el celular: AjustesEditar.tsx. El modelo con que se dicta (Handy) también se guarda al elegir (preferencias.json).
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { elegirApariencia } from "../apariencia";
-import { fondoDisponible } from "../fondo";
-import { AjustesFondo } from "./AjustesFondo";
 import { version as VERSION_TRAMA } from "../../package.json";
 import { VERSION } from "../datos/contrato";
 import { MODELO_LARGE_V3, MODELO_TURBO, type ModelosDictado } from "../../electron/dictado-modelos";
@@ -30,8 +27,8 @@ import { VolverVersion } from "./AjustesVolver";
 import { Proyectos } from "./AjustesProyectos";
 import { alCambiarCorrector, cambiarCorrector, corrector as correctorPref } from "./ajustes-corrector";
 import { alCambiarAplicarAuto, aplicarAuto, cambiarAplicarAuto } from "./aplicar-auto";
-import { Interruptor } from "../ui/componentes";
-import { IcApariencia, IcAtajos, IcAviso, IcCodigo, ICONO, IcIdioma, IcLetra, IcRecortar, IcTiernos, IcTipografia } from "../ui/iconos";
+
+import { IcAtajos, IcAviso, IcCodigo, ICONO, IcIdioma, IcRecortar, IcTiernos } from "../ui/iconos";
 import { carcasaActualiza } from "../carcasa";
 import { Carcasa } from "./AjustesCarcasa";
 import { Novedades } from "./AjustesNovedades";
@@ -44,7 +41,6 @@ import { enOtros, Fijo } from "../i18n/Fijo";
 import { cambiarTiernos } from "../hilo/tierno-logica";
 import { useTiernos } from "../hilo/Tierno";
 import { alCambiarRecortar, cambiarRecortar, recortar } from "../hilo/respuesta-larga";
-import { alCambiarVidrio, cambiarVidrio, vidrioElegido, vidrioEnWindows, vidrioSoportado } from "../vidrio";
 import { alCambiarAvisarEspera, avisarEspera, cambiarAvisarEspera } from "../espera";
 import { alCambiarCacheEleccion, cacheEleccion, cambiarCacheEleccion } from "../hilo/cache-eleccion";
 import { esPrefCache } from "../../electron/cache-pregunta";
@@ -52,9 +48,9 @@ import { alCambiarAvisarRepaso, avisarRepaso, cambiarAvisarRepaso } from "../avi
 import { alCambiarAvisarWorkers, alCambiarAvisoLider, avisarWorkers, avisoLider, cambiarAvisarWorkers, cambiarAvisoLider, type ModoAvisoLider } from "../avisos-worker";
 import { alCambiarTerminalAgentes, cambiarTerminalAgentes, esWindowsTerminal, terminalAgentes } from "../terminal-agentes";
 import { mensaje } from "../puente";
-import { AjustesTema } from "./AjustesTema";
 import { MemoriaBuscable } from "./AjustesMemoriaBuscable";
-import { alCambiarApariencia, apariencia, FUENTES, LETRA_DEF, LETRA_MAX, LETRA_MIN, MONOS, type Fuente } from "../tipografia";
+import { AjustesApariencia } from "./AjustesApariencia";
+import { cerrarAjustes } from "./ajustes-nav";
 
 recordarEnDisco(VERSION_TRAMA);
 
@@ -69,84 +65,6 @@ function elegirIdioma(id: string) {
   if (!esIdioma(id) || id === idioma()) return;
   cambiarIdioma(id);
   void fuente.guardarIdioma(id);
-}
-
-const LETRAS = Array.from({ length: LETRA_MAX - LETRA_MIN + 1 }, (_, i) => LETRA_MIN + i);
-
-/** Cada fuente escrita en ella misma; la primera es la de la maqueta (default). */
-const opcionesFuente = (fuentes: readonly Fuente[]): Opcion[] =>
-  fuentes.map((f, i) => ({
-    id: f.id,
-    nombre: f.nombre ?? t("ajustes.fuenteSistema"),
-    desc: f.nombre === null ? t("ajustes.fuenteSistemaQue") : "",
-    rec: i === 0,
-    fuente: f.pila,
-  }));
-
-/** Tamaño de letra y fuentes: se aplican al toque a toda la app y se guardan en preferencias.json. */
-function Apariencia() {
-  const a = useSyncExternalStore(alCambiarApariencia, apariencia);
-  const vidrio = useSyncExternalStore(alCambiarVidrio, vidrioElegido);
-  return (
-    <>
-      <AjustesTema Dato={Dato} />
-      {fondoDisponible ? <AjustesFondo Dato={Dato} /> : null}
-      {vidrioSoportado ? (
-        <DatoConTexto nombre="ajustes.vidrio" que={vidrioEnWindows ? "ajustes.vidrioQueWindows" : "ajustes.vidrioQue"} icono={<IcApariencia {...ICONO} />}>
-          <div className="pn-sel">
-            <Interruptor activo={vidrio} aria-label={t("ajustes.vidrio")} alCambiar={elegirVidrio} />
-          </div>
-        </DatoConTexto>
-      ) : null}
-      <Dato nombre="ajustes.letra" que="ajustes.letraQue" icono={<IcLetra {...ICONO} />}>
-        <div className="pn-letra" role="radiogroup" aria-label={t("ajustes.letra")}>
-          {LETRAS.map((n) => (
-            <button
-              key={n}
-              type="button"
-              role="radio"
-              aria-checked={n === a.letra}
-              aria-label={t("ajustes.letraPx", { n })}
-              data-def={n === LETRA_DEF ? "" : undefined}
-              onClick={() => elegirApariencia({ letra: n })}
-            >
-              {n}
-            </button>
-          ))}
-        </div>
-      </Dato>
-      <Dato nombre="ajustes.fuente" que="ajustes.fuenteQue" icono={<IcTipografia {...ICONO} />}>
-        <div className="pn-sel pn-abajo">
-          <Selector
-            etiqueta={t("ajustes.fuente")}
-            opciones={opcionesFuente(FUENTES)}
-            valor={a.fuente}
-            alElegir={(fuente) => elegirApariencia({ fuente })}
-            abierto={MODO.variante === "fuente"}
-            reserva={enOtros("ajustes.fuenteSistema")}
-          />
-        </div>
-      </Dato>
-      <Dato nombre="ajustes.mono" que="ajustes.monoQue" icono={<IcCodigo {...ICONO} />}>
-        <div className="pn-sel pn-abajo">
-          <Selector
-            etiqueta={t("ajustes.mono")}
-            opciones={opcionesFuente(MONOS)}
-            valor={a.mono}
-            alElegir={(mono) => elegirApariencia({ mono })}
-            abierto={MODO.variante === "mono"}
-            reserva={enOtros("ajustes.fuenteSistema")}
-          />
-        </div>
-      </Dato>
-    </>
-  );
-}
-
-/** La ventana translúcida: se guarda al toque, pero la ventana se crea al abrir (se aplica al reiniciar). */
-function elegirVidrio(si: boolean) {
-  cambiarVidrio(si);
-  fuente.guardarVidrio(si);
 }
 
 /** La notificación de "te espera": igual, al toque y a preferencias.json. */
@@ -265,7 +183,6 @@ export function Ajustes() {
           <Selector etiqueta={t("ajustes.idioma")} opciones={IDIOMAS} valor={idioma()} alElegir={elegirIdioma} reserva={[]} />
         </div>
       </Dato>
-      <Apariencia />
       <Dato nombre="ajustes.tiernos" que="ajustes.tiernosQue" icono={<IcTiernos {...ICONO} />}>
         <div className="pn-sel">
           <Selector
@@ -434,7 +351,10 @@ export function Ajustes() {
   // categoría no se vea (AjustesNav.tsx): los borradores que se guardan con la barra de abajo no se pierden al cambiar de lugar.
   return (
     <>
-      <AjustesMarco>
+      <AjustesMarco alCerrar={cerrarAjustes}>
+        <Cat id="apariencia">
+          <AjustesApariencia Dato={Dato} DatoConTexto={DatoConTexto} />
+        </Cat>
         <Cat id="general">
           <Fijo k="ajustes.nota" bloque className="pn-nota" />
           {app}

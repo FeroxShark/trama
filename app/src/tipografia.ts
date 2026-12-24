@@ -113,7 +113,7 @@ export function aplicar(estilo: Estilo, a: Pick<Apariencia, "letra" | "fuente" |
 }
 
 /** El tema en <html> (y el espejo en localStorage para el primer pintado), con acento y tema propio opcionales. */
-export function aplicarTema(tema: Tema, acento: string | null = null, mio: BaseTema | null = null) {
+export function aplicarTema(tema: Tema, acento: string | null = null, mio: BaseTema | null = null, espejar = true) {
   if (typeof document === "undefined") return;
   const raiz = document.documentElement;
   const estilo = raiz.style;
@@ -145,7 +145,7 @@ export function aplicarTema(tema: Tema, acento: string | null = null, mio: BaseT
     sincronizarTitulo(tema === "sistema");
   };
   pintar();
-  try {
+  if (espejar) try {
     localStorage.setItem(CLAVE_TEMA, temaEfectivo);
     if (acentoHex) localStorage.setItem(CLAVE_ACENTO, acentoHex);
     else localStorage.removeItem(CLAVE_ACENTO);
@@ -231,6 +231,14 @@ export function cambiarApariencia(cambio: Partial<Apariencia>): Partial<Aparienc
   }
   for (const f of oyentes) f();
   return dif;
+}
+
+/** «Mantené: antes»: pinta otra apariencia sin cambiar la elegida ni guardar nada; con `null` vuelve a la de ahora. */
+export function verSinGuardar(a: Apariencia | null) {
+  if (typeof document === "undefined") return;
+  const v = a ?? actual;
+  aplicar(document.documentElement.style, v);
+  aplicarTema(v.tema, v.acento, v.mio, a === null);
 }
 
 export function alCambiarApariencia(f: () => void): () => void {

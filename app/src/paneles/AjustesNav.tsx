@@ -2,7 +2,7 @@
 // Cada categoría (`<Cat>`) queda montada aunque no se vea: los bloques que se guardan con la barra de abajo
 // conservan su borrador. Qué hay en cada una y cómo se busca: ajustes-nav.ts.
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { ArrowLeft, BookOpen, Braces, ChevronRight, Cpu, Download, FolderOpen, Gauge, HardDrive, Lock, Plug, Search, Smartphone, SlidersHorizontal, SquareTerminal, UserRound, X, type LucideIcon } from "lucide-react";
+import { ArrowLeft, BookOpen, Braces, ChevronRight, Cpu, Download, FolderOpen, Gauge, HardDrive, Lock, Plug, Search, Smartphone, SlidersHorizontal, SquareTerminal, UserRound, X, Palette, type LucideIcon } from "lucide-react";
 import { useAngosto, useAtras } from "../angosto";
 import { carcasa, carcasaActualiza } from "../carcasa";
 import { fondoDisponible } from "../fondo";
@@ -42,9 +42,13 @@ const TEXTOS: Record<CatId, { nombre: ClaveSola; que: ClaveSola; icono: LucideIc
   actualizaciones: { nombre: "aj.cat.actualizaciones", que: "aj.cat.actualizacionesQue", icono: Download },
   proyectos: { nombre: "aj.cat.proyectos", que: "aj.cat.proyectosQue", icono: FolderOpen },
   privado: { nombre: "aj.cat.privado", que: "aj.cat.privadoQue", icono: Lock },
+  apariencia: { nombre: "aj.cat.apariencia", que: "aj.cat.aparienciaQue", icono: Palette },
   general: { nombre: "aj.cat.general", que: "aj.cat.generalQue", icono: SlidersHorizontal },
   guia: { nombre: "aj.cat.guia", que: "aj.cat.guiaQue", icono: BookOpen },
 };
+
+/** «Listo» de Apariencia: en el celular vuelve a la lista de Ajustes; en la computadora cierra el panel. */
+export const CerrarApariencia = createContext<(() => void) | null>(null);
 
 const CatCtx = createContext<CatId>("general");
 
@@ -190,7 +194,7 @@ function useResaltar(activa: CatId, salto: Salto | null, cont: RefObject<HTMLDiv
   }, [activa, salto?.n, visible]);
 }
 
-export function AjustesMarco({ children }: { children: ReactNode }) {
+export function AjustesMarco({ children, alCerrar }: { children: ReactNode; alCerrar?: () => void }) {
   useIdioma();
   const angosto = useAngosto();
   const pedida = useSyncExternalStore(suscribir, categoria);
@@ -206,7 +210,7 @@ export function AjustesMarco({ children }: { children: ReactNode }) {
   // Las capturas nacen en la categoría de lo que muestran.
   const captura = MODO.captura === "ajustes" || MODO.captura === "ajustes-tema" || MODO.captura === "ajustes-cierre" || MODO.captura === "ajustes-sin-contestar" || MODO.captura === "ajustes-sudo";
   if (captura && pedida === null) {
-    inicial(MODO.captura === "ajustes-cierre" ? "cupos" : (deVariante(MODO.variante) ?? (MODO.captura === "ajustes-tema" || MODO.captura === "ajustes-sin-contestar" || MODO.captura === "ajustes-sudo" ? "general" : "modelos")));
+    inicial(MODO.captura === "ajustes-cierre" ? "cupos" : (deVariante(MODO.variante) ?? (MODO.captura === "ajustes-tema" ? "apariencia" : MODO.captura === "ajustes-sin-contestar" || MODO.captura === "ajustes-sudo" ? "general" : "modelos")));
   }
   const [detalleCaptura, mostrarDetalleCaptura] = useState(captura && MODO.variante !== "cuentas-lista");
   const activa = efectiva((c) => hay(c, presentes));
@@ -289,7 +293,7 @@ export function AjustesMarco({ children }: { children: ReactNode }) {
               {/* Modelos ya abre con su propia introducción: repetirla acá sería leer lo mismo dos veces. */}
               {activa === "modelos" ? null : <p className="aj-sub">{t(TEXTOS[activa].que)}</p>}
             </header>
-            {children}
+            <CerrarApariencia.Provider value={angosto ? volver : (alCerrar ?? null)}>{children}</CerrarApariencia.Provider>
           </div>
         </div>
       </div>

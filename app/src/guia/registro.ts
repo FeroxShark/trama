@@ -102,7 +102,6 @@ export const GUIAS: readonly Guia[] = [
   guia("ajustes", 1, [paso("ajustes", "busca", ".aj-busca", { lado: "abajo" }), paso("ajustes", "nav", ".aj-nav", { lado: "derecha" })]),
   guia("ajustes-general", 1, [
     paso("ajustes-general", "idioma", op("general", "ajustes.idioma"), { lado: "abajo" }),
-    paso("ajustes-general", "tema", op("general", "ajustes.tema"), { lado: "abajo" }),
     paso("ajustes-general", "compactar", op("general", "ajustes.compactar"), { lado: "abajo" }),
     paso("ajustes-general", "ramas", op("general", "ajustes.aplicarAuto"), { lado: "abajo" }),
     paso("ajustes-general", "bienvenida", op("general", "ajustes.bienvenida"), { lado: "abajo" }),

@@ -1,7 +1,8 @@
 // Los paneles del pie de la barra (Ajustes, Ramas, Estadísticas, Tablero): ocupan
 // el lado derecho, donde va la conversación. Esc o "Volver" los cierra.
-import { lazy, Suspense, useRef, useState, type ComponentType } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
 import { useFoco } from "../foco";
+import { alPedirCierre } from "./ajustes-nav";
 import type { PropsRamas } from "./Ramas";
 import type { PropsTablero } from "./Tablero";
 import type { ChatsRegistro } from "./Registro";
@@ -70,6 +71,7 @@ export function Panel({ cual, puentePrivado, barraAbierta, alAlternarBarra, alVo
   // El foco entra al panel al abrirlo (Tab sigue por su contenido) y, al cerrarlo, vuelve al botón del pie que lo abrió; Esc lo maneja la barra.
   const raiz = useRef<HTMLElement>(null);
   useFoco(raiz, { atrapar: false, enfocar: "raiz" });
+  useEffect(() => alPedirCierre(alVolver), [alVolver]);
   const lado = barraAbierta ? t("panel.ocultarBarra") : t("panel.mostrarBarra");
   return (
     <main ref={raiz} className="hilo pn-main" data-panel={cual} tabIndex={-1} aria-label={t(PANELES[cual])}>
