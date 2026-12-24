@@ -374,7 +374,7 @@ const cola = () =>
   });
 
 // --- La lista con todo quieto: cada cosa en su pieza, adentro de los márgenes -----------------------------------------------------------------
-const FONDO = { id: "aurora", paso: "media", v: 2 };
+const FONDO = { id: "aurora", ver: 60, v: 3 };
 /** Pone un fondo elegido como lo deja Ajustes y recarga. */
 const conFondo = async (a) => {
   // El fondo es del navegador del teléfono: con la marca de Electron la página no lo pone.

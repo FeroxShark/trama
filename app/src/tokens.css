@@ -334,7 +334,7 @@
 @media (max-width: 35rem) {
   :root {
     /* Tres capas sólidas: el fondo, la tarjeta y lo que va adentro de la tarjeta (los workers). Salen del tema de la persona. Sin transparencias
-       ni desenfoque, también con un fondo elegido: su transparencia (src/fondo-celular.css) cambia sólo el tinte del panel. */
+       ni desenfoque; con un fondo elegido, sus deslizadores las cambian en src/fondo-celular.css. */
     --cel-fondo: var(--fondo);
     --cel-tarjeta: color-mix(in srgb, var(--vidrio) 95%, var(--texto));
     --cel-dentro: color-mix(in srgb, var(--vidrio) 88%, var(--texto));

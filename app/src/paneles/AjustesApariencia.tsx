@@ -1,12 +1,12 @@
 // Ajustes > Apariencia: color, fondo y letra mirando un chat de muestra hecho con las piezas del chat de verdad.
 // Todo se guarda al momento (salir sin «Listo» no pierde nada); deshacer y «mantené: antes» salen de apariencia-historia.ts.
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeft, ChevronDown, ChevronRight, Eye, Image as IcFoto, Palette, Paperclip, Pipette, Send, Type, Undo2, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Eye, Image as IcFoto, Palette, Paperclip, Pipette, RotateCcw, Send, Type, Undo2, X } from "lucide-react";
 import { useAngosto } from "../angosto";
 import { elegirApariencia } from "../apariencia";
 import { fuente } from "../datos/fuente";
-import { alCambiarFondo, elegirFondo, fondoDisponible, fondoElegido, fotoLista, ponerFoto, traerFoto, verFondo, type Foto } from "../fondo";
-import { FONDO_FOTO, FONDOS, PASOS, type Eleccion, type FondoId } from "../fondo-puro";
+import { alCambiarFondo, elegirFondo, fondoDisponible, fondoElegido, fotoLista, imagenDelFondo, ponerFoto, traerFoto, verFondo, type Foto } from "../fondo";
+import { DE_FABRICA, esDeFabrica, FONDO_FOTO, FONDOS, PASO_AJUSTE, PISO, type Ajustes, type Eleccion, type FondoId } from "../fondo-puro";
 import { Hora } from "../hilo/Turno";
 import { Texto } from "../hilo/Texto";
 import { Selector, type Opcion } from "../hilo/Selector";
@@ -286,9 +286,63 @@ function Muestra({ id, nombre, puesto, alElegir, foto, children }: { id: FondoId
   );
 }
 
+const DESLIZADORES: { k: keyof Ajustes; nombre: ClaveSola; que: ClaveSola }[] = [
+  { k: "ver", nombre: "ajustes.fondo.ver", que: "ajustes.fondo.verQue" },
+  { k: "piezas", nombre: "ajustes.fondo.piezas", que: "ajustes.fondo.piezasQue" },
+  { k: "barras", nombre: "ajustes.fondo.barras", que: "ajustes.fondo.barrasQue" },
+  { k: "borroso", nombre: "ajustes.fondo.borroso", que: "ajustes.fondo.borrosoQue" },
+];
+
+/** Un deslizador con su número. `alSoltar`: el número acompaña al dedo y el cambio se aplica una sola vez, al soltar (o con cada tecla). */
+function Deslizador({ k, nombre, que, valor, alSoltar }: { k: keyof Ajustes; nombre: ClaveSola; que: ClaveSola; valor: number; alSoltar?: boolean }) {
+  const [enMano, setEnMano] = useState<number | null>(null);
+  const campo = useRef<HTMLInputElement>(null);
+  const v = enMano ?? valor;
+  // `onChange` de React es cada movimiento; el `change` del navegador llega una vez, cuando se suelta.
+  useEffect(() => {
+    const c = campo.current;
+    if (!alSoltar || !c) return;
+    const soltar = () => {
+      ponerFondo({ [k]: Number(c.value) });
+      setEnMano(null);
+    };
+    c.addEventListener("change", soltar);
+    return () => c.removeEventListener("change", soltar);
+  }, [alSoltar, k]);
+  const min = PISO[k];
+  return (
+    <div className="ap-trans" data-ajuste={k}>
+      <div className="ap-sec-cab">
+        <h3>{t(nombre)}</h3>
+        <Info>{t(que)}</Info>
+        <output className="ap-sec-valor">{t("ajustes.fondo.pct", { n: v })}</output>
+      </div>
+      <input
+        ref={campo}
+        type="range"
+        className="ap-rango"
+        min={min}
+        max={100}
+        // Un valor que venía de los pasos viejos (28) no cae en la grilla de 5: hasta el primer movimiento va de a 1, así no se corre solo.
+        step={v % PASO_AJUSTE ? 1 : PASO_AJUSTE}
+        value={v}
+        style={{ "--v": (v - min) / (100 - min) } as CSSProperties}
+        aria-label={t(nombre)}
+        aria-valuetext={t("ajustes.fondo.pct", { n: v })}
+        onChange={(e) => {
+          const n = Math.max(min, Math.round(Number(e.target.value) / PASO_AJUSTE) * PASO_AJUSTE);
+          if (alSoltar) setEnMano(n);
+          else ponerFondo({ [k]: n });
+        }}
+      />
+    </div>
+  );
+}
+
 function Fondo() {
   const angosto = useAngosto();
-  const { id, paso } = useSyncExternalStore(alCambiarFondo, fondoElegido);
+  const elegido = useSyncExternalStore(alCambiarFondo, fondoElegido);
+  const { id } = elegido;
   const foto = useSyncExternalStore(alCambiarFondo, fotoLista);
   useSyncExternalStore(alCambiarApariencia, apariencia);
   const [estado, setEstado] = useState<"" | "preparando" | "error" | "sin-guardar">("");
@@ -344,30 +398,13 @@ function Fondo() {
         }}
       />
       {id ? (
-        <div className="ap-trans">
-          <div className="ap-sec-cab">
-            <h3>{t("ajustes.fondo.transparencia")}</h3>
-            <span className="ap-sec-valor">{t(`ajustes.fondo.paso.${paso}`)}</span>
-          </div>
-          <input
-            type="range"
-            className="ap-rango"
-            min={0}
-            max={PASOS.length - 1}
-            step={1}
-            value={PASOS.indexOf(paso)}
-            style={{ "--v": PASOS.indexOf(paso) / (PASOS.length - 1) } as CSSProperties}
-            aria-label={t("ajustes.fondo.transparencia")}
-            aria-valuetext={t(`ajustes.fondo.paso.${paso}`)}
-            onChange={(e) => ponerFondo({ paso: PASOS[Number(e.target.value)] })}
-          />
-          <div className="ap-rango-marcas" aria-hidden="true">
-            {PASOS.map((p) => (
-              <span key={p} data-puesto={p === paso ? "" : undefined}>
-                {t(`ajustes.fondo.paso.${p}`)}
-              </span>
-            ))}
-          </div>
+        <div className="ap-ajustes">
+          {DESLIZADORES.map((d) => (
+            <Deslizador key={d.k} {...d} valor={elegido[d.k]} alSoltar={d.k === "borroso"} />
+          ))}
+          <button type="button" className="ap-otra ap-de-fabrica" disabled={esDeFabrica(elegido)} onClick={() => ponerFondo(DE_FABRICA)}>
+            <RotateCcw size={18} strokeWidth={1.75} aria-hidden="true" /> {t("ajustes.fondo.deFabrica")}
+          </button>
         </div>
       ) : null}
       {angosto ? null : <p className="fondo-nota">{t("ap.fondoAncho")}</p>}
@@ -423,10 +460,9 @@ const temaClaro = () => getComputedStyle(document.documentElement).colorScheme =
 
 /** La muestra: el mismo fondo, tinte, globos y texto que el chat. No se toca (`inert`). */
 function ChatMuestra({ fondo }: { fondo: Eleccion }) {
-  const foto = useSyncExternalStore(alCambiarFondo, fotoLista);
   const angosto = useAngosto();
-  const id = fondoDisponible && angosto && fondo.paso !== "nada" ? fondo.id : null;
-  const url = id === FONDO_FOTO ? foto?.[temaClaro() ? "claro" : "oscuro"] : undefined;
+  const id = fondoDisponible && angosto && fondo.ver ? fondo.id : null;
+  const url = useSyncExternalStore(alCambiarFondo, () => (id ? imagenDelFondo(fondo, temaClaro() ? "claro" : "oscuro") : ""));
   const ts = useMemo(() => new Date().setHours(20, 29, 0, 0), []);
   const ts2 = ts + 180_000;
   return (

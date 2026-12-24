@@ -514,8 +514,8 @@
 
 /* --- Piezas sueltas (boceto A, 2026-12-23; tablero #3235). Cada cosa flota sola sobre el fondo, con su borde fino y su esquina: el resumen,
    la tira de proyectos, el buscador y sus botones, el rótulo de cada parte, el nombre de cada proyecto, cada chat con sus workers adentro
-   (sin caja dentro de caja) y la barra de abajo. Sin sombras ni desenfoque: las piezas son sólidas siempre, también con un fondo
-   elegido (fondo-celular.css). Va al final: cambia la piel de lo de arriba, no dónde está cada cosa. */
+   (sin caja dentro de caja) y la barra de abajo. Sin sombras ni desenfoque: las piezas son sólidas de fábrica; con un fondo elegido,
+   «Mensajes y tarjetas» cambia `--pieza` (fondo-celular.css). Va al final: cambia la piel de lo de arriba, no dónde está cada cosa. */
 @media (max-width: 35rem) {
   .riel[data-celular] {
     --orilla: var(--esp-3-5);

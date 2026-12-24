@@ -181,8 +181,8 @@
 
 /* --- Piezas sueltas (boceto A, 2026-12-23; tablero #3235), como la lista (barra/celular-lista.css): la cabecera flota; cada mensaje del
    modelo va en su globo y el propio toma el acento; el renglón de pasos, «Esperando N workers» y la caja de escribir son piezas. Sin
-   sombras ni desenfoque por mensaje. Las piezas son sólidas siempre: con un fondo elegido, su transparencia cambia sólo el tinte del
-   panel (fondo-celular.css). La muestra de Ajustes > Apariencia (`.ap-chat`, paneles/apariencia.css) toma estas mismas variables.
+   sombras ni desenfoque por mensaje. Las piezas son sólidas de fábrica; con un fondo elegido, los
+   deslizadores de Apariencia cambian `--pieza` y `--pieza-propia` (fondo-celular.css). La muestra de Ajustes > Apariencia (`.ap-chat`, paneles/apariencia.css) toma estas mismas variables.
    Con un fondo elegido, la conversación de un worker lleva las mismas piezas: suelta sobre un dibujo no se lee (`:where` no suma peso).
    Va al final: cambia la piel, no dónde está cada cosa. */
 @media (max-width: 35rem) {

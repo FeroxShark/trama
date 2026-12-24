@@ -1,12 +1,14 @@
 // La foto de la galería como fondo: se achica y se lleva a la luz del tema UNA vez, acá, en el teléfono, y se guarda
 // ya lista en IndexedDB (dos versiones de pocos KB, para el tema oscuro y el claro). La original no se guarda ni sale del navegador.
-// Se carga sólo al elegir una foto o abrir su miniatura. El script de index.html lee la misma base (nombre, almacén y clave).
-import { acotarLuz, medidaFoto, PESO_FOTO } from "./fondo-puro";
+// La imagen desenfocada también se hace una vez, al soltar el deslizador, y se guarda al lado.
+// Se carga sólo al elegir una foto, abrir su miniatura o desenfocar. El script de index.html lee la misma base (nombre, almacén y clave).
+import { acotarLuz, desenfocar, medidaFoto, PESO_FOTO, planBorroso } from "./fondo-puro";
 import type { Foto } from "./fondo";
 
 const BASE = "trama-fondo";
 const ALMACEN = "foto";
 const CLAVE = "actual";
+const CLAVE_BORROSO = "borroso";
 
 const pedido = <T,>(r: IDBRequest<T>) =>
   new Promise<T>((si, no) => {
@@ -37,6 +39,46 @@ export async function leerFoto(): Promise<Foto | null> {
 }
 
 export const guardarFoto = (f: Foto) => conBase("readwrite", (a) => a.put(f, CLAVE)).then(() => {});
+
+/** La imagen desenfocada que se usa hoy, por tema, con la clave de lo que la hizo (`claveBorroso`). */
+export type Borroso = { clave: string; oscuro?: Blob; claro?: Blob };
+export async function leerBorroso(): Promise<Borroso | null> {
+  const x = (await conBase("readonly", (a) => a.get(CLAVE_BORROSO))) as Partial<Borroso> | undefined;
+  return typeof x?.clave === "string" ? (x as Borroso) : null;
+}
+export async function guardarBorroso(clave: string, luz: "oscuro" | "claro", imagen: Blob) {
+  const antes = await leerBorroso().catch(() => null);
+  await conBase("readwrite", (a) => a.put({ ...(antes?.clave === clave ? antes : null), clave, [luz]: imagen }, CLAVE_BORROSO));
+}
+
+/** La imagen de `url` (una ilustración o la foto ya preparada) desenfocada, lista para pintar. */
+export async function hacerBorrosa(url: string, borroso: number): Promise<Blob> {
+  // Por `fetch` y no directo: un SVG de otro origen (file://) dejaría el lienzo sin poder leerse.
+  const local = URL.createObjectURL(await (await fetch(url)).blob());
+  try {
+    const img = new Image();
+    img.src = local;
+    await img.decode();
+    const { lado, desvio } = planBorroso(borroso);
+    const k = lado / Math.max(img.naturalWidth, img.naturalHeight, 1);
+    const [ancho, alto] = [img.naturalWidth, img.naturalHeight].map((v) => Math.max(1, Math.round(v * k)));
+    const lienzo = document.createElement("canvas");
+    lienzo.width = ancho;
+    lienzo.height = alto;
+    const g = lienzo.getContext("2d", { willReadFrequently: true })!;
+    g.imageSmoothingQuality = "high";
+    g.drawImage(img, 0, 0, ancho, alto);
+    const px = g.getImageData(0, 0, ancho, alto);
+    desenfocar(px.data, ancho, alto, desvio);
+    g.putImageData(px, 0, 0);
+    // Chica va sin pérdida: al agrandarla se verían los cuadros de la compresión.
+    const b = await new Promise<Blob | null>((r) => lienzo.toBlob(r, lado > 500 ? "image/webp" : "image/png", 0.92));
+    if (!b) throw new Error("toBlob");
+    return b;
+  } finally {
+    URL.revokeObjectURL(local);
+  }
+}
 
 /** Cada versión ocupa hasta la mitad del presupuesto. Si no alcanza, se reduce la resolución una vez preparada. */
 async function aBlob(lienzo: HTMLCanvasElement): Promise<Blob> {

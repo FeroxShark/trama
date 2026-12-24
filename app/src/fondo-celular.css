@@ -1,8 +1,8 @@
-/* El fondo elegido en el navegador del teléfono (src/fondo.ts): `<html data-fondo data-fondo-paso data-fondo-luz data-vidrio="si">`.
-   Una capa quieta detrás de todo y los paneles con los tintes del vidrio. La transparencia cambia sólo el tinte del panel, lo que se ve
-   ENTRE las piezas: los globos, las tarjetas, la cabecera, la caja y las piezas de la lista quedan sólidos, igual que sin fondo (lo
-   controla `scripts/prueba-fondo.mjs solidez`). Nada acá se calcula en cada cuadro: sin `backdrop-filter` ni `filter`; la foto ya viene
-   preparada. Sin fondo elegido no hay atributo, ni capa, ni regla que aplique. Se importa al final. */
+/* El fondo elegido en el navegador del teléfono (src/fondo.ts): `<html data-fondo data-fondo-luz data-vidrio="si">` y tres variables, una por
+   deslizador de Apariencia. Cada una toca sólo lo suyo (lo controla `scripts/prueba-fondo.mjs solidez`): `--f-ver`, el tinte del panel;
+   `--f-piezas`, los globos, las tarjetas y las piezas de la lista; `--f-barras`, la cabecera y la caja de escribir. De fábrica el dibujo se ve
+   entero y lo demás es sólido. Nada acá se calcula en cada cuadro: sin `backdrop-filter` ni `filter`; la foto y el desenfoque ya vienen
+   hechos imagen. Sin fondo elegido no hay atributo, ni capa, ni regla que aplique. Se importa al final. */
 
 /* --- La capa: fija, en su propia textura, así ni el arrastre ni el scroll la vuelven a pintar. */
 #fondo-app {
@@ -76,16 +76,11 @@ html[data-fondo][data-vidrio][data-tema] {
   --fondo-dibujo: none;
 }
 
-/* --- Los tintes: cuánto del panel queda delante del dibujo, en tres pasos que se distinguen a simple vista (con «Ninguna», todo). Sólo el panel: ninguna pieza sale
-   de estos números. */
+/* --- Los tintes: cuánto del panel queda delante del dibujo. Ninguna pieza sale de este número. */
 :root[data-fondo] {
-  --f-panel: 40%;
-}
-:root[data-fondo][data-fondo-paso="poca"] {
-  --f-panel: 72%;
-}
-:root[data-fondo][data-fondo-paso="mucha"] {
-  --f-panel: 0%;
+  --f-panel: calc(100% - var(--f-ver, 100%));
+  /* Cuando una pieza deja ver el dibujo, sus letras apagadas se acercan al tono que se lee sobre el dibujo mismo: de a poco, así no hay un salto. */
+  --f-l: min(100%, (100% - var(--f-piezas, 100%)) * 4);
 }
 :root[data-fondo][data-vidrio][data-tema] {
   --tinte-panel: color-mix(in srgb, var(--vidrio) var(--f-panel), transparent);
@@ -96,6 +91,7 @@ html[data-fondo][data-vidrio][data-tema] {
   --f-aviso: color-mix(in srgb, var(--decision-texto) 65%, var(--texto));
   --f-fallo: color-mix(in srgb, var(--fallo-texto) 50%, var(--texto));
   --f-ok: color-mix(in srgb, var(--ok) 40%, var(--texto));
+  --f-acento: color-mix(in srgb, var(--acento) 30%, var(--texto));
   /* Lo que flota encima de texto queda sólido y sin desenfoque en vivo. */
   --popover-fondo: var(--vidrio-opaco);
   --popover-fondo-tit: var(--vidrio-opaco);
@@ -107,7 +103,7 @@ html[data-fondo][data-vidrio][data-tema] {
   --capa-div: color-mix(in srgb, var(--texto) 12%, transparent);
 }
 /* Los textos secundarios que van sueltos necesitan contraste sobre cada zona del dibujo. Sobre una pieza sólida no hace falta: ahí vuelven a
-   los tonos del tema (las copias `--t-*`), así una pieza se ve igual con cualquier transparencia. */
+   los tonos del tema (las copias `--t-*`), así una pieza sólida se ve igual que sin fondo. */
 :root[data-fondo] {
   --t-inactivo: var(--inactivo);
   --t-apagado: var(--apagado);
@@ -146,7 +142,7 @@ html[data-fondo][data-vidrio][data-tema] {
   --fallo-texto: var(--f-fallo);
   --rojo-texto: var(--f-fallo);
   --ok: var(--f-ok);
-  --tinta-acento: color-mix(in srgb, var(--acento) 30%, var(--texto));
+  --tinta-acento: var(--f-acento);
   --enlace: var(--tinta-acento);
   --sint-com: var(--texto-3);
 }
@@ -181,26 +177,30 @@ html[data-fondo][data-vidrio][data-tema] {
     .ap-conv > *,
     .ap-panel
   ) {
-  --inactivo: var(--t-inactivo);
-  --apagado: var(--t-apagado);
-  --txt-2: var(--t-txt-2);
-  --txt-3: var(--t-txt-3);
-  --txt-4: var(--t-txt-4);
-  --texto-3: var(--t-texto-3);
-  --texto-4: var(--t-texto-4);
-  --texto-5: var(--t-texto-5);
-  --texto-6: var(--t-texto-6);
-  --texto-7: var(--t-texto-7);
-  --aviso: var(--t-aviso);
-  --decision-texto: var(--t-decision-texto);
-  --critico: var(--t-critico);
-  --fallo-texto: var(--t-fallo-texto);
-  --rojo-texto: var(--t-rojo-texto);
-  --ok: var(--t-ok);
-  --tinta-acento: var(--t-tinta-acento);
-  --enlace: var(--acento);
-  --sint-com: var(--t-sint-com);
+  --inactivo: color-mix(in srgb, var(--texto-2) var(--f-l), var(--t-inactivo));
+  --apagado: color-mix(in srgb, var(--texto-2) var(--f-l), var(--t-apagado));
+  --txt-2: color-mix(in srgb, var(--texto-2) var(--f-l), var(--t-txt-2));
+  --txt-3: color-mix(in srgb, var(--texto-2) var(--f-l), var(--t-txt-3));
+  --txt-4: color-mix(in srgb, var(--texto-2) var(--f-l), var(--t-txt-4));
+  --texto-3: color-mix(in srgb, var(--texto-2) var(--f-l), var(--t-texto-3));
+  --texto-4: color-mix(in srgb, var(--texto-2) var(--f-l), var(--t-texto-4));
+  --texto-5: color-mix(in srgb, var(--texto-2) var(--f-l), var(--t-texto-5));
+  --texto-6: color-mix(in srgb, var(--texto-2) var(--f-l), var(--t-texto-6));
+  --texto-7: color-mix(in srgb, var(--texto-2) var(--f-l), var(--t-texto-7));
+  --aviso: color-mix(in srgb, var(--f-aviso) var(--f-l), var(--t-aviso));
+  --decision-texto: color-mix(in srgb, var(--f-aviso) var(--f-l), var(--t-decision-texto));
+  --critico: color-mix(in srgb, var(--f-fallo) var(--f-l), var(--t-critico));
+  --fallo-texto: color-mix(in srgb, var(--f-fallo) var(--f-l), var(--t-fallo-texto));
+  --rojo-texto: color-mix(in srgb, var(--f-fallo) var(--f-l), var(--t-rojo-texto));
+  --ok: color-mix(in srgb, var(--f-ok) var(--f-l), var(--t-ok));
+  --tinta-acento: color-mix(in srgb, var(--f-acento) var(--f-l), var(--t-tinta-acento));
+  --enlace: color-mix(in srgb, var(--f-acento) var(--f-l), var(--acento));
+  --sint-com: color-mix(in srgb, var(--texto-3) var(--f-l), var(--t-sint-com));
   --capa-div: var(--t-capa-div);
+}
+/* La cabecera y la caja de escribir siguen a su propio deslizador. */
+:root[data-fondo] :is(.hilo > .migas, .caja.pozo, .ap-migas, .ap-caja) {
+  --f-l: min(100%, (100% - var(--f-barras, 100%)) * 4);
 }
 :root[data-fondo] .barra-cuerpo {
   background: var(--tinte-panel);
@@ -212,6 +212,14 @@ html[data-fondo][data-vidrio][data-tema] {
   background: var(--tinte-panel-fijo);
 }
 @media (max-width: 35rem) {
+  /* Qué tan sólida es cada pieza: el color de siempre, con su deslizador. */
+  :root[data-fondo] .app :is(.hilo, .riel[data-celular], .ap-chat) {
+    --pieza: color-mix(in srgb, var(--cel-tarjeta) var(--f-piezas), transparent);
+    --pieza-propia: color-mix(in srgb, color-mix(in srgb, var(--acento) 30%, var(--sup-1)) var(--f-piezas), transparent);
+  }
+  :root[data-fondo] .app :is(.hilo > .migas, .caja.pozo, .ap-migas) {
+    --pieza: color-mix(in srgb, var(--cel-tarjeta) var(--f-barras), transparent);
+  }
   /* La vista de un worker, con la misma superficie que el chat: la cabecera, de orilla a orilla como siempre, y tres piezas (la caja de arriba,
      la tira con su leyenda y la lista de pasos). Sueltos sobre el dibujo, los números de color bajaban de AA. */
   :root[data-fondo] .app .hilo > .migas:not(.migas-chat),
@@ -246,14 +254,12 @@ html[data-fondo][data-vidrio][data-tema] {
   :root[data-fondo] .hilo .wk-lista {
     padding: var(--esp-2) var(--esp-3);
   }
-  /* Las piezas sueltas del chat (hilo/celular-chat.css) y de la lista (barra/celular-lista.css) no cambian con el fondo: `--pieza` sigue
-     siendo la tarjeta sólida del teléfono (`--cel-tarjeta`, tokens.css). */
   /* Un botón suelto y un mensaje que espera en la cola van directo sobre el dibujo: con el piso del panel debajo. */
   :root[data-fondo] :is(.conv .btn2, .btn2[data-cerrar]):not(.wk-fin *) {
     background: linear-gradient(var(--control-relleno), var(--control-relleno)), var(--vidrio);
   }
   :root[data-fondo] .conv > .yo.encolado {
-    background: var(--vidrio);
+    background: color-mix(in srgb, var(--vidrio) var(--f-piezas), transparent);
   }
   /* La selección del riel necesita un piso estable aun sobre el tramo más luminoso de una foto. */
   :root[data-fondo] .riel[data-celular] .riel-r[aria-pressed="true"] {
@@ -261,9 +267,11 @@ html[data-fondo][data-vidrio][data-tema] {
   }
 }
 
-/* «Reducir transparencia» del sistema: el fondo asoma apenas. */
+/* «Reducir transparencia» del sistema: el fondo asoma apenas y lo demás es sólido, diga lo que diga cada deslizador. */
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-fondo][data-vidrio][data-tema][data-fondo-paso] {
+  :root[data-fondo][data-vidrio][data-tema] {
     --f-panel: 94%;
+    --f-piezas: 100% !important;
+    --f-barras: 100% !important;
   }
 }

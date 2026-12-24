@@ -4,36 +4,87 @@
 /** Los fondos incluidos (ilustraciones propias en public/fondos). Los mismos ids que el script de index.html. */
 export const FONDOS = ["aurora", "horizonte", "marea", "crepusculo", "brasa", "bosque"] as const;
 export const FONDO_FOTO = "foto";
-/** Cuánto deja ver el panel: los tintes están en src/fondo-celular.css. `nada` es sólido, la vista de fábrica: el fondo queda elegido y no se pinta. */
-export const PASOS = ["nada", "poca", "media", "mucha"] as const;
-
 export type FondoIncluido = (typeof FONDOS)[number];
 export type FondoId = FondoIncluido | typeof FONDO_FOTO;
-export type Paso = (typeof PASOS)[number];
+/** Los cuatro deslizadores, en porcentaje. Cada uno toca sólo lo suyo (src/fondo-celular.css; lo mide `scripts/prueba-fondo.mjs solidez`):
+ *  `ver` el tinte del panel, `piezas` los globos, las tarjetas y las piezas de la lista, `barras` la cabecera y la caja de escribir,
+ *  `borroso` la imagen. Con `ver` en 0 el fondo queda elegido y no se pinta. */
+export type Ajustes = { ver: number; piezas: number; barras: number; borroso: number };
 /** `id: null` es «Sin fondo»: la vista de fábrica. */
-export type Eleccion = { id: FondoId | null; paso: Paso };
+export type Eleccion = { id: FondoId | null } & Ajustes;
 
-export const SIN_FONDO: Eleccion = { id: null, paso: "nada" };
+export const PASO_AJUSTE = 5;
+/** Como en Telegram: el fondo entero, y lo que se lee, sólido. */
+export const DE_FABRICA: Ajustes = { ver: 100, piezas: 100, barras: 100, borroso: 0 };
+/** Lo menos sólido que puede ser cada cosa: PENDIENTE DE MEDIR. Los mismos números que el script de index.html. */
+export const PISO: Ajustes = { ver: 0, piezas: 60, barras: 60, borroso: 0 };
+export const SIN_FONDO: Eleccion = { id: null, ...DE_FABRICA };
+export const esDeFabrica = (e: Ajustes) => (Object.keys(DE_FABRICA) as (keyof Ajustes)[]).every((k) => e[k] === DE_FABRICA[k]);
+
 export const CLAVE_FONDO = "trama.fondo";
-/** Desde el 2026-12-22 el celular es sólido de fábrica: lo guardado antes (sin versión) conserva su fondo, sin transparencia hasta que se la elija. */
-const VERSION_FONDO = 2;
+/** 3 (2026-12-24): los cuatro deslizadores. La 2 guardaba un paso de transparencia, y sin versión el fondo no se pintaba. */
+const VERSION_FONDO = 3;
+/** Lo que valía cada paso de la versión 2. */
+export const PASOS_VIEJOS = { nada: 0, poca: 28, media: 60, mucha: 100 } as const;
 export const escribirEleccion = (e: Eleccion): string => JSON.stringify({ ...e, v: VERSION_FONDO });
-/** Elegir un fondo es querer verlo: si estaba sólido, pasa al paso más suave. */
+/** Elegir un fondo es querer verlo: si estaba en 0, se ve entero. */
 export const conCambio = (antes: Eleccion, cambio: Partial<Eleccion>): Eleccion => {
   const e = { ...antes, ...cambio };
-  return cambio.id && !cambio.paso && e.paso === "nada" ? { ...e, paso: "poca" } : e;
+  return cambio.id && cambio.ver === undefined && e.ver === 0 ? { ...e, ver: DE_FABRICA.ver } : e;
 };
 
-/** Lo guardado en este dispositivo; lo que no se entiende es «Sin fondo». */
+/** Lo guardado en este dispositivo; lo que no se entiende es «Sin fondo», y un número roto, el de fábrica. */
 export function leerEleccion(crudo: string | null | undefined): Eleccion {
   if (!crudo) return SIN_FONDO;
   try {
-    const x = JSON.parse(crudo) as { id?: unknown; paso?: unknown; v?: unknown } | null;
+    const x = JSON.parse(crudo) as Record<string, unknown> | null;
     const id = ([...FONDOS, FONDO_FOTO] as FondoId[]).find((f) => f === x?.id);
-    if (!id) return SIN_FONDO;
-    return { id, paso: (x?.v === VERSION_FONDO && PASOS.find((p) => p === x.paso)) || SIN_FONDO.paso };
+    if (!x || !id) return SIN_FONDO;
+    if (x.v !== VERSION_FONDO) {
+      const paso = x.v === 2 && typeof x.paso === "string" && Object.hasOwn(PASOS_VIEJOS, x.paso) ? (x.paso as keyof typeof PASOS_VIEJOS) : "nada";
+      return { id, ...DE_FABRICA, ver: PASOS_VIEJOS[paso] };
+    }
+    const n = (k: keyof Ajustes) => (typeof x[k] === "number" && Number.isFinite(x[k]) ? Math.min(100, Math.max(PISO[k], Math.round(x[k]))) : DE_FABRICA[k]);
+    return { id, ver: n("ver"), piezas: n("piezas"), barras: n("barras"), borroso: n("borroso") };
   } catch {
     return SIN_FONDO;
+  }
+}
+
+/** Con qué se guarda la imagen ya desenfocada: si cambia el fondo, la foto o el porcentaje, es otra. */
+export const claveBorroso = (id: FondoId, borroso: number, sello = "") => `${id}:${borroso}:${sello}`;
+/** La foto no tiene nombre: el peso de sus dos versiones alcanza para saber si es la misma. El mismo cálculo que index.html. */
+export const selloFoto = (f: { oscuro: { size: number }; claro: { size: number } }) => `${f.oscuro.size}-${f.claro.size}`;
+
+/** Cuánto se desenfoca al 100 %: el 4 % del lado mayor. */
+const DESVIO_MAX = 0.04;
+/** La imagen se achica antes de desenfocar: borrosa no pierde nada, y la cuenta tarda lo mismo con cualquier porcentaje. */
+export function planBorroso(borroso: number): { lado: number; desvio: number } {
+  const fraccion = (borroso / 100) * DESVIO_MAX;
+  const lado = Math.round(Math.min(LADO_FOTO, Math.max(160, 6 / Math.max(fraccion, 1e-6))));
+  return { lado, desvio: fraccion * lado };
+}
+
+/** Desenfoque parejo: tres pasadas de promedio por eje, que se parecen a una campana de Gauss. Los bordes se repiten hacia afuera. */
+export function desenfocar(px: Uint8ClampedArray, ancho: number, alto: number, desvio: number) {
+  const radio = Math.round((Math.sqrt(4 * desvio * desvio + 1) - 1) / 2);
+  if (radio < 1) return;
+  const linea = new Float32Array(Math.max(ancho, alto) * 3);
+  const pasada = (inicio: number, salto: number, largo: number) => {
+    for (let i = 0; i < largo; i++) for (let k = 0; k < 3; k++) linea[i * 3 + k] = px[inicio + i * salto + k];
+    const [divisor, fin] = [2 * radio + 1, largo - 1];
+    for (let k = 0; k < 3; k++) {
+      let suma = 0;
+      for (let i = -radio; i <= radio; i++) suma += linea[Math.min(fin, Math.max(0, i)) * 3 + k];
+      for (let i = 0; i < largo; i++) {
+        px[inicio + i * salto + k] = suma / divisor;
+        suma += linea[Math.min(fin, i + radio + 1) * 3 + k] - linea[Math.max(0, i - radio) * 3 + k];
+      }
+    }
+  };
+  for (let n = 0; n < 3; n++) {
+    for (let y = 0; y < alto; y++) pasada(y * ancho * 4, 4, ancho);
+    for (let x = 0; x < ancho; x++) pasada(x * 4, ancho * 4, alto);
   }
 }
 

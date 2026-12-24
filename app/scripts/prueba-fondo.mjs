@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // Prueba del fondo del celular (src/fondo.ts) en un teléfono de mentira: la app offscreen con fixtures, 412×915 a densidad 2, con el
 // dedo y con el navegador de un teléfono (en la ventana de la PC el fondo no existe). Cinco partes, sin tocar nada de la persona:
-//   solidez    los cuatro pasos de transparencia: cada globo, tarjeta y pieza con alfa 1 y el mismo color en todos (color calculado), el
-//              tinte del panel distinto en cada uno, y la muestra de Apariencia igual al chat
-//   contraste  cada fondo, una foto muy clara y una muy contrastada × tres transparencias × oscuro y claro: el texto contra los
-//              píxeles que tiene detrás en la captura (AA), en la lista, el chat y Ajustes
+//   solidez    cada deslizador por separado: mover uno cambia lo suyo (tinte del panel, piezas, barras, imagen) y deja igual lo de los otros
+//              (color calculado); de fábrica todo es sólido e igual que sin fondo, y la muestra de Apariencia coincide con el chat
+//   contraste  cada fondo, una foto muy clara y una muy contrastada × los deslizadores en sus extremos × oscuro y claro: el texto contra los
+//              píxeles que tiene detrás en la captura (AA), en la lista, el chat y Ajustes. De acá sale PISO (src/fondo-puro.ts): con
+//              CASOS=piezas:70,barras:70,todo:60 se prueba cualquier otro número
 //   cuadros    con la CPU 4 veces más lenta: el arrastre de la lista y el scroll del chat contra «Sin fondo». Un gesto por corrida
 //              con GESTO=scroll y GESTO=arrastre (algo más de dos minutos cada uno, con las mismas vueltas); de a una: compiten por la GPU
 //   fotos      las capturas, en DIR (default /tmp/celu/fondo)
-//   arranque   al recargar con una foto puesta, la app aparece con el fondo ya pintado (sin un cuadro opaco) y «Sin fondo» no deja nada
+//   arranque   al recargar, lo elegido (foto, desenfoque y deslizadores) ya está en el primer cuadro, y «Sin fondo» no deja nada
 //   npm run build && VENTANAS=4 node scripts/prueba-fondo.mjs [solidez|contraste|cuadros|arranque|fotos]   TEMAS=nord,claro  VISTAS=tablero,mision (las capturas de otros estados)  FOTO=<imagen para las capturas>
 // Requiere ImageMagick (`magick`) y, para los cuadros, Chrome (`CHROME=<binario>`).
 import { execFileSync, spawn } from "node:child_process";
@@ -18,22 +19,33 @@ import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
 import { ACENTOS, derivarAcento, VARS_ACENTO } from "../src/temas.ts";
+import { DE_FABRICA, PISO } from "../src/fondo-puro.ts";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const solo = process.argv[2] ?? null;
 const DIR = path.resolve(process.env.DIR ?? "/tmp/celu/fondo");
 const TEMAS = (process.env.TEMAS ?? "grafito,claro").split(",");
 const FONDOS = ["aurora", "horizonte", "marea", "crepusculo", "brasa", "bosque"];
-const PASOS = ["poca", "media", "mucha"];
+/** Un caso, `deslizador:valor` y el resto de fábrica; `todo:60` baja a la vez las piezas y las barras, y `piso` es lo menos sólido que se puede. */
+const caso = (c) => {
+  const [k, n] = c.split(":");
+  if (k === "piso") return { ...DE_FABRICA, piezas: PISO.piezas, barras: PISO.barras };
+  if (k === "fabrica") return DE_FABRICA;
+  return { ...DE_FABRICA, ...(k === "todo" ? { piezas: Number(n), barras: Number(n) } : { [k]: Number(n) }) };
+};
 const ANCHO = 412;
 const ALTO = 915;
 const UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
-/** Corre el deslizador de transparencia como la persona (React escucha el `input` del campo). `i` cuenta desde «Poca» con `deNada` en 1. */
-const correr = (i) => {
-  const c = document.querySelector(".ap-rango");
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(c, String(i));
-  c.dispatchEvent(new Event("input", { bubbles: true }));
+/** Mueve los deslizadores como la persona: `input` mientras se arrastra (React) y `change` al soltar. */
+const correr = (ajustes) => {
+  for (const [k, n] of Object.entries(ajustes)) {
+    const c = document.querySelector(`[data-ajuste="${k}"] input`);
+    if (!c || Number(c.value) === n) continue;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(c, String(n));
+    c.dispatchEvent(new Event("input", { bubbles: true }));
+    c.dispatchEvent(new Event("change", { bubbles: true }));
+  }
 };
 /** Varias ventanas a la vez (VENTANAS, cuatro si no se dice): cada una con su perfil y su puerto. */
 const enTandas = async (lista, hacer) => {
@@ -133,8 +145,8 @@ async function abrir(estado, extra = {}, navegador = null) {
   if (!lista) throw new Error("la página no terminó de abrir");
   const a = {
     cdp, en, hasta, eventos,
-    /** Recarga con ese tema, fondo y paso: pasa por el camino de verdad (el script de index.html). */
-    async poner(tema, fondo, paso = "media") {
+    /** Recarga con ese tema, fondo y ajustes: pasa por el camino de verdad (el script de index.html). */
+    async poner(tema, fondo, ajustes = {}) {
       const url = await en((tema, fondo) => {
         const q = new URLSearchParams(location.search);
         q.set("tema", tema);
@@ -143,7 +155,7 @@ async function abrir(estado, extra = {}, navegador = null) {
         if (fondo) localStorage.setItem("trama.fondo", fondo);
         else localStorage.removeItem("trama.fondo");
         return `${location.origin === "null" ? "file://" : location.origin}${location.pathname}?${q}`;
-      }, tema, fondo ? JSON.stringify({ id: fondo, paso, v: 2 }) : null);
+      }, tema, fondo ? JSON.stringify({ id: fondo, ...DE_FABRICA, ...ajustes, v: 3 }) : null);
       // La app no deja navegar desde la página: se pide de afuera.
       await cdp("Page.navigate", { url });
       if (!(await hasta(() => !window.__porRecargar && document.readyState === "complete" && !!document.querySelector(".app .hilo")))) {
@@ -333,16 +345,17 @@ async function contraste() {
             await a.poner(tema, "aurora");
             await ponerFotoDirecta(a, foto[fondo]);
           }
-          const pasos = process.env.PASOS?.split(",") ?? PASOS;
-          await a.poner(tema, foto[fondo] ? "foto" : fondo, pasos[0]);
+          // Los extremos y lo del medio: mientras una pieza se aclara sus letras cambian de tono, y el peor punto puede no ser el último.
+          const casos = process.env.CASOS?.split(",") ?? ["ver:30", "fabrica", "todo:95", "todo:90", "todo:85", "piso"];
+          await a.poner(tema, foto[fondo] ? "foto" : fondo, caso(casos[0]));
           await a.ir(vista);
-          for (const paso of pasos) {
+          for (const paso of casos) {
             if (vista === "ajustes") {
               await mostrar("fondo");
-              await a.en(correr, PASOS.indexOf(paso) + 1);
+              await a.en(correr, caso(paso));
             } else {
-              // La prueba de arranque recorre el selector real; acá medimos los tres tintes sin recargar toda la conversación.
-              await a.en((paso) => { document.documentElement.dataset.fondoPaso = paso; }, paso);
+              // La prueba de arranque recorre los deslizadores; acá se miden los casos sin recargar toda la conversación.
+              await a.en((c) => { for (const k of ["ver", "piezas", "barras"]) document.documentElement.style.setProperty(`--f-${k}`, `${c[k]}%`); }, caso(paso));
             }
             for (const parte of partes) {
               await mostrar(parte);
@@ -404,6 +417,8 @@ const pintados = () => {
     return r.width >= 8 && r.height >= 8 && r.right > 4 && r.left < innerWidth - 4 && r.bottom > 0 && r.top < innerHeight;
   };
   const nombre = (e) => `${e.tagName.toLowerCase()}${[...e.classList].map((c) => `.${c}`).join("")}`;
+  /** De qué deslizador es: la cabecera y la caja de escribir, o todo lo demás. */
+  const grupo = (e) => (e.closest(".hilo > .migas, .caja.pozo, .ap-migas") ? "barras" : "piezas");
   const panel = document.querySelector(".ap-chat")?.getClientRects().length ? document.querySelector(".ap-chat") : [...document.querySelectorAll(".app .hilo, .app .barra-cuerpo")].find(aLaVista);
   if (!panel) return null;
   const veces = new Map();
@@ -428,11 +443,12 @@ const pintados = () => {
     });
     const n = nombre(e);
     veces.set(n, (veces.get(n) ?? 0) + 1);
-    sale.push({ que: `${n}#${veces.get(n)}`, c: c.join(","), alfa: c[3], sobreSolido });
+    sale.push({ que: `${n}#${veces.get(n)}`, grupo: grupo(e), c: c.join(","), alfa: c[3], sobreSolido });
   }
   // Las letras que van sobre algo sólido: su color tampoco puede depender del paso.
   const letras = [];
   const todas = [];
+  const de = { barras: [], piezas: [] };
   const w = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
   for (let n = w.nextNode(); n; n = w.nextNode()) {
     const e = n.parentElement;
@@ -445,6 +461,7 @@ const pintados = () => {
     const letra = `${nombre(e.closest("[class]") ?? e)} «${n.textContent.trim().slice(0, 18).replace(/\d/g, "0")}» ${rgba(getComputedStyle(e).color).join(",")}`;
     todas.push(letra);
     if (sobre) letras.push(letra);
+    de[grupo(e)].push(letra);
   }
   // Y la palabra de guía de cada campo vacío («Escribile…», «Buscar hilos»).
   for (const e of panel.querySelectorAll("input[placeholder], textarea[placeholder]")) {
@@ -454,13 +471,14 @@ const pintados = () => {
     todas.push(letra);
     letras.push(letra);
   }
-  return { panel: nombre(panel), tinte: rgba(getComputedStyle(panel).backgroundColor), piezas: sale, letras, todas };
+  return { panel: nombre(panel), tinte: rgba(getComputedStyle(panel).backgroundColor), piezas: sale, letras, todas, de, imagen: getComputedStyle(document.getElementById("fondo-app") ?? document.body).backgroundImage };
 };
 
-/** La transparencia sólo cambia el tinte del panel: los globos, las tarjetas y las piezas son sólidos y del mismo color en los cuatro pasos,
- * y la muestra de Apariencia coincide con el chat. Se lee el color calculado, no la captura. */
+/** Cada deslizador toca sólo lo suyo, y la muestra de Apariencia coincide con el chat. Se lee el color calculado, no la captura. */
 async function solidez() {
-  const TODOS = ["nada", ...PASOS];
+  const PASOS = ["ver:28", "ver:60", "fabrica"];
+  const TODOS = ["ver:0", ...PASOS];
+  const SOLOS = { piezas: "piezas:" + PISO.piezas, barras: "barras:" + PISO.barras };
   // Sin fondo, la conversación de un worker va sobre el panel, sin piezas: ahí se comparan entre sí los tres pasos con dibujo.
   const SUELTAS = ["normal", "worker-vista", "worker-vista-vivo", "worker-vista-hilo"];
   // Lo que tiene que estar en cada vista: sin esto la prueba pasaría con una pantalla vacía.
@@ -488,13 +506,17 @@ async function solidez() {
       for (const tema of TEMAS) {
         const por = {};
         if (vista === "ajustes") {
-          await a.poner(tema, "aurora", "media");
+          await a.poner(tema, "aurora");
           await a.ir(vista);
         }
-        for (const paso of TODOS) {
-          if (vista === "ajustes") await a.en(correr, TODOS.indexOf(paso));
+        for (const paso of [...TODOS, ...Object.values(SOLOS), ...(vista === "ajustes" ? ["borroso:50"] : [])]) {
+          if (vista === "ajustes") {
+            await a.en(correr, caso(paso));
+            // El desenfoque se hace al soltar: tarda un instante.
+            if (paso.startsWith("borroso")) ok(await a.hasta(() => document.getElementById("fondo-app").style.backgroundImage.includes("blob:")), `${tema}: al soltar «Desenfocar», la imagen cambia por una ya hecha`);
+          }
           else {
-            await a.poner(tema, "aurora", paso);
+            await a.poner(tema, "aurora", caso(paso));
             await a.ir(vista);
           }
           await a.en(() => {
@@ -519,7 +541,7 @@ async function solidez() {
         for (const [que, clave] of Object.entries(deben)) {
           const pasos = SUELTAS.includes(estado) ? PASOS : TODOS;
           const p = pasos.map((paso) => de(paso, clave));
-          ok(p.every((x) => x?.alfa === 1) && new Set(p.map((x) => x?.c)).size === 1, `${donde}: ${que} sólido e igual en ${pasos.length === 4 ? "los cuatro pasos" : "los tres pasos con dibujo"} (${p.map((x) => x?.c ?? "no está").join(" | ")})`);
+          ok(p.every((x) => x?.alfa === 1) && new Set(p.map((x) => x?.c)).size === 1, `${donde}: ${que} sólido e igual en ${pasos.length === 4 ? "los cuatro valores de «Cuánto se ve»" : "los tres valores con dibujo"} (${p.map((x) => x?.c ?? "no está").join(" | ")})`);
           (visto[`${tema} ${que}`] ??= {})[`${estado}/${vista}`] = p[0]?.c;
         }
         // Nada a medio transparentar directamente sobre el dibujo: o es sólido, o va encima de algo sólido.
@@ -528,17 +550,34 @@ async function solidez() {
           ok(!flojas.length, `${donde} ${paso}: ${por[paso].piezas.length} fondos pintados, ninguno translúcido sobre el dibujo${flojas.length ? ` | ${flojas.slice(0, 10).map((p) => `${p.que} ${p.c}`).join(" · ")}` : ""}`);
         }
         // Y ninguno cambia de color con el paso.
-        const base = new Map(por.poca.piezas.map((p) => [p.que, p.c]));
-        for (const paso of ["media", "mucha"]) {
+        const base = new Map(por.fabrica.piezas.map((p) => [p.que, p.c]));
+        for (const paso of ["ver:28", "ver:60"]) {
           const otros = por[paso].piezas.filter((p) => base.get(p.que) !== p.c);
-          ok(!otros.length && por[paso].piezas.length === base.size, `${donde}: de «poca» a «${paso}» no cambia el fondo de ninguna pieza${otros.length ? ` | ${otros.slice(0, 10).map((p) => `${p.que} ${base.get(p.que)} → ${p.c}`).join(" · ")}` : ""}`);
+          ok(!otros.length && por[paso].piezas.length === base.size, `${donde}: de fábrica a «${paso}» no cambia el fondo de ninguna pieza${otros.length ? ` | ${otros.slice(0, 10).map((p) => `${p.que} ${base.get(p.que)} → ${p.c}`).join(" · ")}` : ""}`);
         }
         for (const paso of PASOS) {
-          const otras = por[paso].letras.filter((l) => !por.nada.todas.includes(l));
-          ok(!otras.length, `${donde} ${paso}: ${por[paso].letras.length} textos sobre piezas, con el color de «Ninguna»${otras.length ? ` | ${otras.length} distintos: ${otras.slice(0, 12).join(" · ")}` : ""}`);
+          const otras = por[paso].letras.filter((l) => !por["ver:0"].todas.includes(l));
+          ok(!otras.length, `${donde} ${paso}: ${por[paso].letras.length} textos sobre piezas, con el color de siempre${otras.length ? ` | ${otras.length} distintos: ${otras.slice(0, 12).join(" · ")}` : ""}`);
         }
         const alfas = TODOS.map((paso) => por[paso].tinte[3]);
-        ok(alfas[0] === 1 && alfas[1] < 1 && alfas[1] - alfas[2] >= 0.15 && alfas[2] - alfas[3] >= 0.15, `${donde}: el tinte del panel sí cambia (${por.nada.panel}: ${alfas.join(" > ")})`);
+        ok(alfas[0] === 1 && alfas[1] < 1 && alfas[1] - alfas[2] >= 0.15 && alfas[2] - alfas[3] >= 0.15, `${donde}: el tinte del panel sí cambia (${por["ver:0"].panel}: ${alfas.join(" > ")})`);
+        // Las piezas y las barras: cada una cambia con lo suyo, y nada más cambia.
+        for (const [suyo, clave] of Object.entries(SOLOS)) {
+          const otro = suyo === "piezas" ? "barras" : "piezas";
+          const [antes, con] = [por.fabrica, por[clave]];
+          const color = (x, g) => x.piezas.filter((p) => p.grupo === g).map((p) => `${p.que} ${p.c}`);
+          const distintos = (g) => color(con, g).filter((x, i) => x !== color(antes, g)[i]);
+          const alfa = Math.min(1, ...con.piezas.filter((p, i) => p.grupo === suyo && antes.piezas[i]?.alfa === 1).map((p) => p.alfa));
+          const hay = antes.piezas.some((p) => p.grupo === suyo && p.alfa === 1 && !p.sobreSolido);
+          if (hay) ok(Math.abs(alfa - PISO[suyo] / 100) < 0.02, `${donde} ${clave}: cambian ${distintos(suyo).length} fondos, hasta alfa ${alfa}`);
+          const mal = [...distintos(otro), ...con.de[otro].filter((l) => !antes.de[otro].includes(l))];
+          ok(!mal.length && String(con.tinte) === String(antes.tinte) && con.imagen === antes.imagen, `${donde} ${clave}: lo de «${otro}», el panel y el dibujo quedan igual${mal.length ? ` | ${mal.slice(0, 8).join(" · ")}` : ""}`);
+          if (process.env.DEPURAR) console.log(`      siguen sólidas: ${con.piezas.filter((p) => p.grupo === suyo && p.alfa === 1).map((p) => p.que).join(" ")}`);
+        }
+        if (por["borroso:50"]) {
+          const [x, y] = [por.fabrica, por["borroso:50"]];
+          ok(x.imagen !== y.imagen && JSON.stringify([x.tinte, x.piezas, x.todas]) === JSON.stringify([y.tinte, y.piezas, y.todas]), `${donde}: «Desenfocar» cambia la imagen y ningún color`);
+        }
         (visto[`${tema} tinte`] ??= {})[`${estado}/${vista}`] = alfas.slice(1).join(" ");
       }
     } finally {
@@ -631,7 +670,7 @@ async function cuadros() {
     const junto = {};
     for (let v = 0; v <= VUELTAS; v++) {
       for (const fondo of [null, "aurora", "foto", null, "aurora", "foto"].slice(v % 3, (v % 3) + 3)) {
-        await a.poner("grafito", fondo, "mucha");
+        await a.poner("grafito", fondo);
         // En modo captura la app no atiende el puntero: acá hace falta el dedo.
         await a.en(() => document.head.insertAdjacentHTML("beforeend", "<style>.app{pointer-events:auto!important}</style>"));
         await a.cdp("Emulation.setCPUThrottlingRate", { rate: 4 });
@@ -734,9 +773,32 @@ async function arranque() {
     ok(p?.capa?.startsWith("url(") && p.vidrio === "si", `con una foto, la app nace con el fondo pintado (${JSON.stringify(p)})`);
     await a.ir("ajustes");
     await a.en(() => document.querySelector('[data-fondo-id="marea"]').click());
-    await a.en(correr, 3);
-    const v = await a.en(() => [document.documentElement.dataset.fondo, document.documentElement.dataset.fondoPaso, localStorage.getItem("trama.fondo")]);
-    ok(v[0] === "marea" && v[1] === "mucha" && v[2] === '{"id":"marea","paso":"mucha","v":2}', `elegir otro fondo y «Mucha» se ve al toque y queda guardado (${v.join(" ")})`);
+    const mios = { ver: 70, piezas: 90, barras: 95, borroso: 40 };
+    await a.en(correr, mios);
+    const puestos = () => a.en(() => ({ id: document.documentElement.dataset.fondo, ...Object.fromEntries(["ver", "piezas", "barras"].map((k) => [k, document.documentElement.style.getPropertyValue(`--f-${k}`)])) }));
+    const v = await puestos();
+    const guardado = await a.en(() => JSON.parse(localStorage.getItem("trama.fondo")));
+    ok(JSON.stringify(v) === JSON.stringify({ id: "marea", ver: "70%", piezas: "90%", barras: "95%" }) && Object.entries(mios).every(([k, n]) => guardado[k] === n), `elegir otro fondo y mover los cuatro se ve al toque y queda guardado (${JSON.stringify(guardado)})`);
+    const borrosa = () => a.hasta(() => document.getElementById("fondo-app")?.style.backgroundImage.includes("blob:"));
+    ok(await borrosa(), "«Desenfocar»: la imagen ya hecha queda puesta");
+    await espera(500);
+    const recargar = async () => {
+      await a.en(() => { window.__porRecargar = true; });
+      await a.cdp("Page.reload");
+      await a.hasta(() => !window.__porRecargar && !!document.querySelector(".app .hilo"));
+      await espera(400);
+    };
+    await recargar();
+    const nace = await a.en(() => window.__primero);
+    ok(nace?.capa?.includes("blob:"), `al recargar, la imagen desenfocada está desde el primer cuadro (${JSON.stringify(nace)})`);
+    ok(JSON.stringify(await puestos()) === JSON.stringify(v), "y los deslizadores siguen donde estaban");
+    // Lo guardado con los cuatro pasos de antes.
+    for (const [paso, ver] of [["nada", ""], ["poca", "28%"], ["media", "60%"], ["mucha", "100%"]]) {
+      await a.en((paso) => localStorage.setItem("trama.fondo", JSON.stringify({ id: "marea", paso, v: 2 })), paso);
+      await recargar();
+      const p = await puestos();
+      ok(p.ver === ver && (!ver || (p.piezas === "100%" && p.barras === "100%")), `lo guardado como «${paso}» se ve igual que antes (${JSON.stringify(p)})`);
+    }
     await a.cdp("Emulation.setDeviceMetricsOverride", { width: 1000, height: ALTO, deviceScaleFactor: 2, mobile: true });
     ok(await a.hasta(() => !document.getElementById("fondo-app") && !document.documentElement.dataset.fondo), "la vista ancha no lleva fondo");
     await a.cdp("Emulation.setDeviceMetricsOverride", { width: ANCHO, height: ALTO, deviceScaleFactor: 2, mobile: true });
@@ -759,7 +821,7 @@ async function fotos() {
   const paisaje = process.env.FOTO ?? foto.contraste;
   const vistas = process.env.VISTAS?.split(",").map((e) => [e === "lista" ? "lider" : e === "chat" ? "normal" : e, e]) ?? [["lider", "lista"], ["normal", "chat"], ["ajustes", "ajustes"]];
   const fondos = process.env.FONDOS?.split(",") ?? ["aurora", "crepusculo", "foto"];
-  const pasos = process.env.PASOS?.split(",") ?? [process.env.PASO ?? "media"];
+  const pasos = process.env.CASOS?.split(",") ?? ["fabrica"];
   // Un estado puede llevar su variante (`lista-celular:fria`), y «sin» entre los FONDOS es la foto sin fondo.
   await enTandas(vistas, async ([conVariante, nombre]) => {
     const [estado, variante] = conVariante.split(":");
@@ -772,9 +834,9 @@ async function fotos() {
           await ponerFotoDirecta(a, paisaje);
         }
         for (const fondo of fondos) for (const paso of fondo === "sin" ? pasos.slice(0, 1) : pasos) {
-          await a.poner(tema, fondo === "sin" ? null : fondo, paso);
+          await a.poner(tema, fondo === "sin" ? null : fondo, caso(paso));
           await a.ir(vista);
-          writeFileSync(path.join(DIR, `${vista}-${fondo}-${tema === "claro" ? "claro" : tema === "grafito" ? "oscuro" : tema}${fondo === "sin" ? "" : `-${paso}`}.png`), await a.captura());
+          writeFileSync(path.join(DIR, `${vista}-${fondo}-${tema === "claro" ? "claro" : tema === "grafito" ? "oscuro" : tema}${fondo === "sin" ? "" : `-${paso.replace(":", "")}`}.png`), await a.captura());
         }
       }
     } finally {
@@ -795,7 +857,7 @@ async function aparienciaPrueba() {
   };
   const estado = () => a.en(() => {
     const r = document.documentElement;
-    return { tema: r.dataset.tema, acento: r.style.getPropertyValue("--acento"), letra: r.style.getPropertyValue("--letra"), sans: r.style.getPropertyValue("--font-sans"), mono: r.style.getPropertyValue("--font-mono"), fondo: r.dataset.fondo ?? "sin", paso: r.dataset.fondoPaso ?? "" };
+    return { tema: r.dataset.tema, acento: r.style.getPropertyValue("--acento"), letra: r.style.getPropertyValue("--letra"), sans: r.style.getPropertyValue("--font-sans"), mono: r.style.getPropertyValue("--font-mono"), fondo: r.dataset.fondo ?? "sin", paso: ["ver", "piezas", "barras"].map((k) => r.style.getPropertyValue(`--f-${k}`)).join(" ") };
   });
   const foto1 = async (nombre) => {
     await a.en(() => { for (const e of document.querySelectorAll(".aj-cont, .conv-zona")) e.scrollTop = 0; });
@@ -821,12 +883,28 @@ async function aparienciaPrueba() {
     await probar("acento", "color", '.pn-muestra-btn[data-acento="agua"]', 0, "acento");
     await probar("fondo", "fondo", '[data-fondo-id="aurora"]', 0, "fondo");
     const paso0 = (await estado()).paso;
-    await a.en(correr, 3);
+    ok(paso0 === "100% 100% 100%" && (await a.en(() => document.querySelector(".ap-de-fabrica").disabled)), `un fondo recién elegido viene como en Telegram (${paso0})`);
+    for (const [k, n] of [["ver", 40], ["piezas", 90], ["barras", 85]]) {
+      await a.en(correr, { [k]: n });
+      await espera(1100);
+      const con = (await estado()).paso;
+      ok(con !== paso0 && con.includes(`${n}%`), `${k}: se ve al toque (${con})`);
+      await click(".ap-deshacer");
+      ok((await estado()).paso === paso0, `${k}: deshacer lo devuelve`);
+    }
+    // Con el teclado, de a 5.
+    await a.en(() => document.querySelector('[data-ajuste="ver"] input').focus());
+    for (const type of ["keyDown", "keyUp"]) await a.cdp("Input.dispatchKeyEvent", { type, key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
     await espera(1100);
-    ok((await estado()).paso === "mucha", `transparencia: se ve al toque (${paso0} → mucha)`);
+    ok((await estado()).paso === "95% 100% 100%", `teclado: una flecha baja 5 (${(await estado()).paso})`);
+    const nombres = await a.en(() => [...document.querySelectorAll(".ap-rango")].map((c) => [c.getAttribute("aria-label"), c.getAttribute("aria-valuetext"), c.closest(".ap-trans").querySelector("output").textContent]));
+    ok(nombres.length === 4 && nombres.every(([n, v, a]) => n && v && v === a), `lector de pantalla: nombre y número de cada uno (${JSON.stringify(nombres)})`);
+    await a.en(correr, { ver: 60, borroso: 30 });
+    await espera(1100);
+    await click(".ap-de-fabrica");
+    ok((await estado()).paso === paso0 && (await a.en(() => JSON.parse(localStorage.getItem("trama.fondo")).borroso === 0)), "«Volver a como viene» deja los cuatro de fábrica");
     await click(".ap-deshacer");
-    ok((await estado()).paso === paso0, "transparencia: deshacer la devuelve");
-    await a.en(correr, 2);
+    ok((await estado()).paso === "60% 100% 100%", "y se puede deshacer");
     await probar("letra", "letra", ".pn-letra button", 2, "letra");
     for (const [opc, campo] of [["ajustes.fuente", "sans"], ["ajustes.mono", "mono"]]) {
       await click(`[data-opc="${opc}"] .pick > .pbtn`);
@@ -858,7 +936,7 @@ async function aparienciaPrueba() {
     await a.en(() => history.back());
     await espera(600);
     ok(JSON.stringify(await estado()) === JSON.stringify(elegido), "el Atrás sin «Listo» no pierde nada");
-    await a.poner(elegido.tema, "aurora", elegido.paso);
+    await a.poner(elegido.tema, "aurora", { ver: 60 });
     await a.ir("ajustes");
     const re = await estado();
     ok(re.tema === elegido.tema && re.fondo === "aurora", `al volver a abrir sigue lo elegido (${re.tema}, ${re.fondo})`);
@@ -893,7 +971,7 @@ async function aparienciaPrueba() {
     await click(".pn-mio-acc button", 0);
     const conMio = await estado();
     ok(conMio.tema === "mio" && (await hay('[data-tema-id="mio"]')), `«Mío»: guardar lo pone y aparece entre los temas (${conMio.tema})`);
-    await a.poner("mio", "aurora", conMio.paso);
+    await a.poner("mio", "aurora", { ver: 60 });
     await a.ir("ajustes");
     await click('[data-pestana="color"]');
     ok(await hay('[data-tema-id="mio"]'), "«Mío» sigue al volver a abrir");
@@ -923,7 +1001,7 @@ async function aparienciaPrueba() {
     // El salto desde el buscador de Ajustes abre la pestaña de la fila.
     // Sin ventana a la vista no hay foco, y la lista de resultados sólo sale con el campo enfocado.
     await a.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
-    for (const [texto, opc, pestana] of [["Fuente de código", "ajustes.mono", "letra"], ["Transparencia", "ajustes.fondo", "fondo"], ["Tema personalizado", "ajustes.temaMio", "color"]]) {
+    for (const [texto, opc, pestana] of [["Fuente de código", "ajustes.mono", "letra"], ["Desenfocar", "ajustes.fondo", "fondo"], ["Tema personalizado", "ajustes.temaMio", "color"]]) {
       if (await hay(".ap")) await click(".ap-volver");
       await a.en((texto) => {
         const c = document.querySelector(".aj-busca-c");

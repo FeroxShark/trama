@@ -102,10 +102,16 @@
         if (!/\bElectron\//.test(navigator.userAgent) && matchMedia("(max-width: 35rem)").matches) {
           var f = null;
           try { f = JSON.parse(localStorage.getItem("trama.fondo")); } catch (e) {}
-          if (f && f.v === 2 && ["poca", "media", "mucha"].indexOf(f.paso) >= 0 && ["aurora", "horizonte", "marea", "crepusculo", "brasa", "bosque", "foto"].indexOf(f.id) >= 0) {
+          // Lo guardado antes de los deslizadores era un paso de transparencia.
+          if (f && f.v === 2) f = { id: f.id, ver: { poca: 28, media: 60, mucha: 100 }[f.paso] || 0, v: 3 };
+          if (f && f.v === 3 && f.ver !== 0 && ["aurora", "horizonte", "marea", "crepusculo", "brasa", "bosque", "foto"].indexOf(f.id) >= 0) {
             var luz = t === "claro" || (t === "mio" && st.colorScheme === "light") ? "claro" : "oscuro";
             root.setAttribute("data-fondo", f.id);
-            root.setAttribute("data-fondo-paso", f.paso);
+            var pct = function (x, piso, fabrica) { return typeof x === "number" && isFinite(x) ? Math.min(100, Math.max(piso, Math.round(x))) : fabrica; };
+            st.setProperty("--f-ver", pct(f.ver, 0, 100) + "%");
+            st.setProperty("--f-piezas", pct(f.piezas, 60, 100) + "%");
+            st.setProperty("--f-barras", pct(f.barras, 60, 100) + "%");
+            var borroso = pct(f.borroso, 0, 0);
             root.setAttribute("data-fondo-luz", luz);
             root.setAttribute("data-vidrio", "si");
             var capa = document.createElement("div");
@@ -118,32 +124,50 @@
               escena.src = "./fondos/" + f.id + "-" + luz + ".svg";
               window.__escenaFondo = escena.decode().catch(function () {});
             }
-            if (f.id === "foto") {
-              window.__fondo = new Promise(function (listo) {
-                var nada = function () { listo(null); };
-                try {
-                  var p = indexedDB.open("trama-fondo", 1);
-                  p.onupgradeneeded = function () { p.result.createObjectStore("foto"); };
-                  p.onerror = nada;
-                  p.onsuccess = function () {
-                    var g = p.result.transaction("foto").objectStore("foto").get("actual");
-                    g.onerror = nada;
-                    g.onsuccess = function () {
-                      p.result.close();
-                      var x = g.result;
+            // La foto y la imagen desenfocada salen de la misma base, en una sola lectura.
+            if (f.id === "foto" || borroso) {
+              // Hasta saber cuál va no se pinta el dibujo nítido: si no, se vería cambiar.
+              capa.style.backgroundImage = "none";
+              var darFoto, darBorroso;
+              window.__fondo = f.id === "foto" ? new Promise(function (r) { darFoto = r; }) : undefined;
+              window.__borroso = new Promise(function (r) { darBorroso = r; });
+              var fin = function (foto, borrosa) {
+                var url = borrosa ? borrosa.url : foto && foto[luz];
+                var listo = function () {
+                  capa.style.backgroundImage = url ? 'url("' + url + '")' : "";
+                  if (darFoto) darFoto(foto);
+                  darBorroso(borrosa);
+                };
+                if (!url) return listo();
+                // Decodificada antes de ponerla: aparece entera, no a medias.
+                var i = new Image();
+                i.onload = i.onerror = listo;
+                i.src = url;
+              };
+              var nada = function () { fin(null, null); };
+              try {
+                var p = indexedDB.open("trama-fondo", 1);
+                p.onupgradeneeded = function () { p.result.createObjectStore("foto"); };
+                p.onerror = nada;
+                p.onsuccess = function () {
+                  var tx = p.result.transaction("foto");
+                  var g = tx.objectStore("foto").get("actual");
+                  var h = tx.objectStore("foto").get("borroso");
+                  tx.onabort = nada;
+                  tx.oncomplete = function () {
+                    p.result.close();
+                    var x = g.result;
+                    var y = h.result;
+                    var foto = null;
+                    if (f.id === "foto") {
                       if (!x || !x.oscuro || !x.claro) return nada();
-                      var url = { oscuro: URL.createObjectURL(x.oscuro), claro: URL.createObjectURL(x.claro) };
-                      // Decodificada antes de ponerla: aparece entera, no a medias.
-                      var i = new Image();
-                      i.onload = i.onerror = function () {
-                        capa.style.backgroundImage = 'url("' + url[luz] + '")';
-                        listo(url);
-                      };
-                      i.src = url[luz];
-                    };
+                      foto = { oscuro: URL.createObjectURL(x.oscuro), claro: URL.createObjectURL(x.claro), sello: x.oscuro.size + "-" + x.claro.size };
+                    }
+                    var clave = f.id + ":" + borroso + ":" + (foto ? foto.sello : "");
+                    fin(foto, borroso && y && y.clave === clave && y[luz] ? { clave: clave, luz: luz, url: URL.createObjectURL(y[luz]) } : null);
                   };
-                } catch (e) { nada(); }
-              });
+                };
+              } catch (e) { nada(); }
             }
           }
         }
