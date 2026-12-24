@@ -124,6 +124,12 @@ async function abrir(estado, extra = {}, navegador = null) {
   await cdp("Emulation.setUserAgentOverride", { userAgent: UA });
   await cdp("Emulation.setDeviceMetricsOverride", { width: ANCHO, height: ALTO, deviceScaleFactor: 2, mobile: true });
   await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  // El puerto contesta antes que la app: en la página en blanco de arranque `localStorage` da «Access is denied for this document».
+  const lista = await hasta(() => {
+    void localStorage.length;
+    return /^(file|http):$/.test(location.protocol) && document.readyState === "complete" && !!document.querySelector(".app .hilo");
+  });
+  if (!lista) throw new Error("la página no terminó de abrir");
   const a = {
     cdp, en, hasta, eventos,
     /** Recarga con ese tema, fondo y paso: pasa por el camino de verdad (el script de index.html). */
@@ -436,6 +442,12 @@ const pintados = () => {
     });
     if (sobre) letras.push(`${nombre(e.closest("[class]") ?? e)} «${n.textContent.trim().slice(0, 18).replace(/\d/g, "0")}» ${rgba(getComputedStyle(e).color).join(",")}`);
   }
+  // Y la palabra de guía de cada campo vacío («Escribile…», «Buscar hilos»).
+  for (const e of panel.querySelectorAll("input[placeholder], textarea[placeholder]")) {
+    if (!aLaVista(e)) continue;
+    const s = getComputedStyle(e, "::placeholder");
+    letras.push(`${nombre(e)} guía «${e.placeholder.slice(0, 18)}» ${rgba(s.color).join(",")} ${s.opacity}`);
+  }
   return { panel: nombre(panel), tinte: rgba(getComputedStyle(panel).backgroundColor), piezas: sale, letras };
 };
 
@@ -451,12 +463,19 @@ async function solidez() {
     ["lider-cola", "chat", {}],
     ["lider-plan", "chat", {}],
     ["lider-debate", "chat", {}],
+    ["normal", "chat", { cabecera: "header.migas", globo: "div.el#1", propio: "div.yo#1" }],
+    ["worker-vista", "chat", { cabecera: "header.migas", caja: "section.wk-fin", tira: "div.wk-tira", leyenda: "div.wk-ley-fila", pasos: "div.wk-lista" }],
+    ["worker-vista-vivo", "chat", { pasos: "div.wk-lista" }],
+    ["worker-vista-hilo", "chat", { pasos: "div.wk-lista" }],
+    // Los chats quietos y los calientes: cada uno, el resumen, el buscador y los proyectos en su pieza.
+    ["lista-celular", "lista", { resumen: "div.riel-res", buscador: "div.buscar", proyectos: "div.riel-tira-proyectos", barra: "div.riel-nav-celular" }, "fria"],
+    ["lista-celular", "lista", { barra: "div.riel-nav-celular" }, "tres"],
     ["lider", "lista", { barra: "div.riel-nav-celular", proyectos: "div.riel-tira-proyectos" }],
     ["ajustes", "ajustes", { cabecera: "div.ap-migas#1", globo: "div.el#1", propio: "div.yo#1" }],
   ];
   const visto = {};
-  const mirar = async ([estado, vista, deben]) => {
-    const a = await abrir(estado);
+  const mirar = async ([estado, vista, deben, variante]) => {
+    const a = await abrir(estado, variante ? { HILOS_VARIANTE: variante } : {});
     try {
       for (const tema of TEMAS) {
         const por = {};
@@ -477,7 +496,7 @@ async function solidez() {
           por[paso] = await a.en(pintados);
           if (!por[paso]) throw new Error(`${estado}/${vista}: no hay panel a la vista`);
         }
-        const donde = `${tema} ${estado}/${vista}`;
+        const donde = `${tema} ${estado}${variante ? ` ${variante}` : ""}/${vista}`;
         const de = (paso, clave) => por[paso].piezas.find((p) => p.que === clave || p.que.startsWith(`${clave}.`) || p.que.startsWith(`${clave}#`));
         for (const [que, clave] of Object.entries(deben)) {
           const p = TODOS.map((paso) => de(paso, clave));

@@ -150,20 +150,21 @@ html[data-fondo][data-vidrio][data-tema] {
   --enlace: var(--tinta-acento);
   --sint-com: var(--texto-3);
 }
-/* Las piezas: las del chat, las hojas y tarjetas, las de la lista y la muestra de Apariencia con su panel. La conversación de un worker va
-   suelta, sin globos: sus textos conservan el contraste de arriba. */
+/* Las piezas: las del chat, las hojas y tarjetas, las de la lista, las de la vista de un worker y la muestra de Apariencia con su panel. */
 :root[data-fondo]
   :is(
-    .migas-chat,
-    .hilo:has(> .migas-chat) .conv > :is(.el, .yo, .trabajo),
-    .hilo:has(> .migas-chat) .conv > .el + .hora:not([data-der]),
+    .hilo > .migas,
+    .hilo .conv > :is(.el, .yo, .trabajo),
+    .hilo .conv > .el + .hora:not([data-der]),
     .caja-zona > :is(.ech-tira, .ech, .tv, .cq),
     .caja.pozo,
     .hoja-c,
     .hoja-pil,
     .cp-volver,
     .wk-fin,
-    .wk-it[data-sel],
+    .wk-tira,
+    .wk-ley-fila,
+    .wk-lista,
     .rv,
     .dbt-acordo,
     .riel-res,
@@ -201,10 +202,6 @@ html[data-fondo][data-vidrio][data-tema] {
   --sint-com: var(--t-sint-com);
   --capa-div: var(--t-capa-div);
 }
-:root[data-fondo] :is(.barra-cuerpo, .hilo, .cs) :is(input, textarea)::placeholder {
-  color: var(--texto-3);
-  opacity: 1;
-}
 :root[data-fondo] .barra-cuerpo {
   background: var(--tinte-panel);
 }
@@ -215,9 +212,35 @@ html[data-fondo][data-vidrio][data-tema] {
   background: var(--tinte-panel-fijo);
 }
 @media (max-width: 35rem) {
-  /* La cabecera y el pie no tapan nada que se desplace (cada uno tiene su fila): les alcanza el tinte del panel y su línea. */
-  :root[data-fondo] .app .hilo > .migas:not(.migas-chat) {
-    background: transparent;
+  /* La vista de un worker, con la misma superficie que el chat: la cabecera, de orilla a orilla como siempre, y tres piezas (la caja de arriba,
+     la tira con su leyenda y la lista de pasos). Sueltos sobre el dibujo, los números de color bajaban de AA. */
+  :root[data-fondo] .app .hilo > .migas:not(.migas-chat),
+  :root[data-fondo] .hilo :is(.wk-fin:not([data-atencion]), .wk-tira, .wk-ley-fila, .wk-lista) {
+    background: var(--pieza);
+  }
+  :root[data-fondo] .hilo :is(.wk-tira, .wk-ley-fila, .wk-lista) {
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--r-lg);
+  }
+  :root[data-fondo] .hilo .wk-tira {
+    margin-top: var(--esp-2-5);
+    padding: var(--esp-3) var(--esp-3) var(--esp-1);
+    border-bottom: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+  :root[data-fondo] .hilo .wk-tira[data-bandera] {
+    padding-top: var(--esp-6);
+  }
+  :root[data-fondo] .hilo .wk-ley-fila {
+    margin-bottom: var(--esp-2-5);
+    padding: 0 var(--esp-3) var(--esp-2);
+    border-top: 0;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+  :root[data-fondo] .hilo .wk-lista {
+    padding: var(--esp-2) var(--esp-3);
   }
   /* Las piezas sueltas del chat (hilo/celular-chat.css) y de la lista (barra/celular-lista.css) no cambian con el fondo: `--pieza` sigue
      siendo la tarjeta sólida del teléfono (`--cel-tarjeta`, tokens.css). */
