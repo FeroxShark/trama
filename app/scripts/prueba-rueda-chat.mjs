@@ -155,11 +155,17 @@ async function piezas() {
     await sobre(a, ".conv-zona ~ .caja-zona > .bgt ~ *", "tarjeta de estado");
     await sobre(a, ".caja-zona .caja", "la caja de un renglón");
 
+    // La columna del chat es ancha: para que quede un margen de verdad al costado, este caso va en una ventana más ancha.
+    const ventana = (width) => a.cdp("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    await ventana(1800);
+    await espera(400);
     await a.en(alMedio);
     const m = await a.en(margen);
     const antes = await a.en(arriba);
     await a.rueda(m, -200);
     ok(m.hay > 40 && (await a.en(arriba)) < antes - 100, "margen al costado de la caja: la rueda mueve el chat");
+    await ventana(1400);
+    await espera(400);
 
     const antesCtrl = await a.en(arriba);
     await a.rueda(await a.en(centro, ".caja-zona .bgt-p"), -200, { modifiers: 2 });
