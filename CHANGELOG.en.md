@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **Trama no longer picks a pricier model that isn't better on its own:** if another one on the same quota is as good or better and costs no more, that one goes. In “spend” mode, frontend and large code tasks go to Opus instead of Fable, and a weaker free model no longer takes your subscription's place while it has quota.
+
 ## 0.3.94
 
 - **The chat on the phone, in separate pieces:** the header floats, each reply sits in its own bubble (full width when it has a table, code, an image or a diff), your message takes the accent color, and the steps line, “Waiting for N workers” and the message box are each their own piece.

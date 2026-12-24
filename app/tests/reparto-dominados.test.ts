@@ -35,6 +35,7 @@ const CONFIG = {
   minimo_por_tipo: { "codigo-acotado": "haiku", frontend: "sonnet", "codigo-multi": "sonnet" },
   costo: COSTO,
   excluir: ["agy:*"],
+  efforts_permitidos: { sonnet: ["high"] },
   calidad: { [EMBER]: 30.7 },
   calidad_effort: {
     haiku: { low: 18, medium: 22, high: 26, xhigh: 31 },
@@ -127,7 +128,7 @@ test("si a Opus lo apagó la persona o no tiene cupo, no tapa a Fable", () => {
     assert.doesNotMatch(s.motivo, /es igual o mejor/);
   }
   assert.equal(cand(elegir("frontend", "gastar", { modelos: { excluir: ["agy:*", "opus"] } }), FABLE).descartado_por, null);
-  assert.equal(cand(elegir("frontend", "gastar", { modelos: { efforts_permitidos: { opus: [] } } }), FABLE).descartado_por, null);
+  assert.equal(cand(elegir("frontend", "gastar", { modelos: { efforts_permitidos: { sonnet: ["high"], opus: [] } } }), FABLE).descartado_por, null);
   // el límite semanal propio de Opus, lleno: el resto de Claude sigue con cupo
   const lleno = elegir("frontend", "gastar", { cupos: cupos(0.4, 1, [{ id: "opus", nombre: "Opus", ventanas: [{ id: "7d", usado: 1, vuelve: en(75) }] }]) });
   assert.match(cand(lleno, OPUS).descartado_por ?? "", /límite semanal de Opus agotado/);

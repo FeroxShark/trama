@@ -19,7 +19,7 @@ Con `ahorro` o `agresivo`, `pa` avisa por stderr al lanzar (`avisoPerfilAhorro` 
 
 - **`ahorro` exige historial como `agresivo`:** la misma función (`exigirHistorialSinCupo` en `app/electron/cli/reparto.ts`): un modelo que no gasta cupo (local, dsh/OpenCode) sin 5 corridas con dato y ≥ 50 % sin retrabajo en ESE tipo sólo entra en `lectura`/`mecanico` (si no queda nada más, vuelve a entrar). Pasaba que un gratis sin historial (minimax-m3.1-flash-free) tomaba `frontend`/`codigo-multi` sólo por pasar el piso de calidad. Cada candidato suma `historial`.
 - **Mínimo de `diseno`:** `sonnet` (antes `argon`; medido: sonnet high 79 % ok a US$ 1,36).
-- **Opus no arranca de cero en `frontend` ni `codigo-multi`** (`TIPOS_SIN_OPUS`; medido: US$ 5,7 por corrida y 12-26 % ok): se descarta como candidato en cualquier perfil. Sólo entra por `-m` o `--seguir`, que no pasan por `reparto --tipo`.
+- **Opus no arranca de cero en `frontend` ni `codigo-multi`** (`TIPOS_SIN_OPUS`; lo que se midió entonces, US$ 5,7 por corrida y 12-26 % ok, era de Opus 5.5): se descarta como candidato en cualquier perfil. Sólo entra por `-m` o `--seguir`, que no pasan por `reparto --tipo`, o con el modo «gastar» (2026-12-24). El motivo dice lo medido del modelo de hoy, no un número fijo.
 - El python de `reparto` está congelado y NO sigue esta política: los casos de paridad afectados llevan `divergenciaSalida` (`tests/paridad/casos-reparto.ts`) y `tests/reparto-agresivo.test.ts` corre sólo el TS en diseno/frontend/codigo-multi y en ahorro.
 
 ## Gemini 4 Neon (2026-11-18, sólo en el TS)
@@ -149,4 +149,15 @@ Reemplaza lo de 5 h de la sección anterior (presión de 5 h, `libre5` en la hol
 - **Gastar:** perfil `rendimiento`, entre los que quedan a `MARGEN` de la mejor calidad, con el mejor effort medido hasta xhigh; el doble de workers por grupo. RAM, CPU y el tope de la PC frenan igual, y de la ventana de 5 h de Claude queda libre un 10 % para el chat (o `reserva_lider_5h`).
 - **A mano le gana:** con `-m` o `--effort`, `pa` dice en una línea que se sale del modo (`cli/pa/aviso-modo.ts`).
 - **El líder lo ve** en una línea al arrancar, después de compactar y cuando cambia (`motor/hooks/cierre-cupo.mjs`); en normal, nada. Los que no corren hooks (Gemini, ChatGPT, OpenCode, dsh) reciben la misma línea, con la misma marca, delante del mensaje que sale (`app/electron/modo-lider.ts`): lleva `[trama] `, así que en el chat no se ve.
-- Lo cubren `tests/modo-gasto.test.ts`, `tests/modo-gasto-lider.test.ts`, `tests/plan-dia.test.ts` y `tests/cierre-cupo-hook.test.ts`.
+- **Gastar no recorta a los mejores (2026-12-24):** no corre «Opus no arranca de cero» ni el corte fijo de `MEDIDO_FUERA_OK` para las suscripciones (el margen contra otro medido, `MEDIDO_MARGEN_OK`, sigue). Y un gratis de menor calidad no le saca el lugar a la suscripción con cupo que ganaría sin él (`sinGratisPeores`): si empata o la supera, compite; con las suscripciones llenas entra como siempre.
+- Lo cubren `tests/modo-gasto.test.ts`, `tests/reparto-dominados.test.ts`, `tests/modo-gasto-lider.test.ts`, `tests/plan-dia.test.ts` y `tests/cierre-cupo-hook.test.ts`.
+
+## Nunca uno igual o peor y más caro (2026-12-24, sólo en el TS)
+
+Pasaba: `frontend` y `codigo-multi` daban Fable (59, x2,5) habiendo Opus (62, x1) con el mismo cupo, porque Opus estaba afuera por no arrancar de cero.
+
+- **Regla** (`sacarDominados`, `cli/reparto.ts`, todos los tipos, perfiles y modos): queda afuera el que tiene, en su mismo grupo de cupo (`clave`), otro con calidad mayor o igual y costo menor o igual, con al menos una estricta. La calidad es la del effort que cada uno usaría en ese modo; el costo, el peso de la familia (no lo medido por corrida, que mezcla tareas distintas). Sin nombres de modelos.
+- **Quién tapa:** también uno que sacó una política nuestra (`_politica`, `_fuera_medido`, `_fuera_caro`). No tapa uno que apagó la persona (`excluir`, `efforts_permitidos`), no disponible, sin cupo o de calidad estimada.
+- **A igual costo manda lo medido:** no tapa uno que sacamos nosotros, ni uno sin medir o con menos ok% que el otro si ése rinde 50 % o más. Lo gratis no se compara entre sí: no puede ser más caro.
+- **Vuelve** sólo si no queda ningún otro vivo, después de «el más caro» y «rinde poco», y el motivo lo dice. Con `-m` entra siempre, y el que la persona puso en `preferido_por_tipo` se queda.
+- Lo cubre `tests/reparto-dominados.test.ts`.

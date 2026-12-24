@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Trama ya no elige solo un modelo más caro que no es mejor:** si otro con el mismo cupo es igual o mejor y no cuesta más, va ése. Con el modo «gastar», frontend y código grande salen con Opus en vez de Fable, y un modelo gratis más flojo no le saca el lugar a tu suscripción mientras tenga cupo.
+
 ## 0.3.94
 
 - **El chat del celular, en piezas sueltas:** la cabecera flota, cada respuesta va en su globo (a todo el ancho si trae una tabla, código, una imagen o un diff), tu mensaje toma el color de acento, y el renglón de pasos, «Esperando N workers» y la caja de escribir son cada uno su pieza.
