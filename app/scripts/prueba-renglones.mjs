@@ -135,7 +135,7 @@ function medir() {
     for (let e = el; e; e = e.parentElement) capas.push(rgba(getComputedStyle(e).backgroundColor));
     return capas.reverse().reduce((f, c) => sobre(c, f), rgba(getComputedStyle(document.documentElement).getPropertyValue("--fondo")));
   };
-  const visible = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden" && !e.closest(".sr-only");
+  const visible = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden" && !e.closest(".sr-only") && getComputedStyle(e).clipPath !== "inset(50%)"; // escondido a la vista, queda para el lector de pantalla
 
   const renglones = [...document.querySelectorAll(".lista :is(.cal-wbtn, .fila)[data-renglon]")].filter(visible);
   let minimo = { c: 99, que: "" };
