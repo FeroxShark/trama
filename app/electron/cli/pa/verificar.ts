@@ -101,7 +101,7 @@ function esProsa(cmd: string): boolean {
 /** ¿El shell que lo va a correr lo puede leer? (`sh -n`: sólo lo parsea). En Windows no hay con qué preguntar. */
 function seParsea(cmd: string, plat: Plataforma): boolean {
   if (plat === "win32" || process.platform === "win32") return true;
-  const r = spawnSync("/bin/sh", ["-n", "-c", cmd], { stdio: "ignore", timeout: 5000 });
+  const r = spawnSync("/bin/sh", ["-n", "-c", cmd], { stdio: "ignore", timeout: 5000, windowsHide: true });
   return r.status === 0 || r.status === null;
 }
 
