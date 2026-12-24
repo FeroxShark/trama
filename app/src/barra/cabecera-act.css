@@ -71,7 +71,7 @@
 /* Sin medida de cuánto va: el tramo entero late. */
 .cab-tramos i[data-late]::after {
   transform: none;
-  animation: cab-late 1400ms ease-in-out infinite;
+  animation: cab-late 1400ms ease-in-out 150;
 }
 /* El que falló va rayado, además del ícono y las palabras. */
 .cab-tramos i[data-e="roto"] {

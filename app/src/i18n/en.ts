@@ -2834,7 +2834,7 @@ export const en = {
   "tj.notas": "See the notes",
   "tj.todasNotas": "All notes",
   "tj.tarda": "Takes about {n} min.",
-  "tj.alFinal": "It restarts at the end and your leads come back on their own.",
+  "tj.alFinal": "It restarts at the end and your leaders come back on their own.",
   "tj.enEspera": "Waiting to update",
   "tj.error": "Couldn't update",
   "tj.faltaVentana": "The window still needs a restart.",

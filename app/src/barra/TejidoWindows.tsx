@@ -3,7 +3,7 @@
 // el motivo y Reintentar. No hay pasos ni espera: electron-updater no interrumpe nada hasta que la persona toca.
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Download } from "lucide-react";
-import { repository } from "../../package.json";
+import pkg from "../../package.json" with { type: "json" };
 import { carcasaActualiza } from "../carcasa";
 import { fuente, INSTANTE_CAPTURA } from "../datos/fuente";
 import { useFoco } from "../foco";
@@ -20,7 +20,7 @@ import "./marca-tejida.css";
 
 /** Las notas del release, del repo que dice package.json (ni el dueño ni el repo van escritos en el código). */
 const notasDe = (version: string) => {
-  const repo = /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(typeof repository === "string" ? repository : (repository as { url?: string }).url ?? "")?.[1];
+  const repo = /github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(typeof pkg.repository === "string" ? pkg.repository : (pkg.repository as { url?: string }).url ?? "")?.[1];
   return repo && /^\d+\.\d+\.\d+$/.test(version) ? () => fuente.abrirNotasTrama(`https://github.com/${repo}/releases/tag/v${version}`) : undefined;
 };
 
