@@ -244,7 +244,7 @@ try {
   await hasta(() => !!document.querySelector(".tb-det .tb-posponer button"), "el detalle de lo que se pospone");
   await en(() => document.querySelector(".tb-det .tb-posponer button").click());
   ok(await hastaDisco(() => !!item(E).hasta, "posponer"), "Posponer corre `tablero mover --hasta`");
-  ok(await hasta(() => document.querySelector(".tb-cuenta")?.textContent.includes("1 pospuestos"), "la cuenta"), "lo pospuesto sale de la vista y se cuenta");
+  ok(await hasta(() => { const b = document.querySelector(".tb-cuenta .tb-pos-b"); return b?.getAttribute("aria-label") === "1 pospuestos" && b.textContent.trim() === "1"; }, "la cuenta"), "lo pospuesto sale de la vista y se cuenta");
 
   // --- Soltar en Hecho (plegada) = cerrar ---
   await en(() => (document.querySelector(".tb-cols").scrollLeft = 1e6));
@@ -322,17 +322,17 @@ try {
   ok(item(L2).columna === "ideas", "lo destildado no se tocó");
   ok(enDisco().length === antes, "no se borró nada: los mismos items siguen en el tablero");
   ok(await hasta(() => !document.querySelector("[data-limpiar-tablero]"), "el diálogo cerrado"), "el diálogo se cierra al terminar");
-  ok(await hasta(() => !!document.querySelector("[data-aviso-limpieza] .tbl-deshacer"), "Deshacer"), "queda el aviso con «Deshacer»");
-  ok(await en(() => document.querySelector("[data-aviso-limpieza]").textContent.includes("33")), "que dice cuántos se cerraron");
+  ok(await hasta(() => !!document.querySelector(".tbl-aviso[data-aviso-limpieza] .tbl-deshacer"), "Deshacer"), "queda el aviso con «Deshacer»");
+  ok(await en(() => document.querySelector(".tbl-aviso[data-aviso-limpieza]").textContent.includes("33")), "que dice cuántos se cerraron");
   ok(await hasta((l1) => !document.querySelector(`.tb-card[data-id="${l1}"]`), "sin la tirada", L1), "y lo cerrado sale del tablero");
   // Deshacer: reabre cada uno en la columna de donde salió.
-  await en(() => document.querySelector("[data-aviso-limpieza] .tbl-deshacer").click());
+  await en(() => document.querySelector(".tbl-aviso[data-aviso-limpieza] .tbl-deshacer").click());
   ok(await hastaDisco(() => sugeridos.every((id) => item(id).columna === "bandeja" && !item(id).cerrado), "deshacer"), "Deshacer reabre lo de esa tanda en su columna de antes");
   ok(enDisco().length === antes, "y sigue sin faltar ni sobrar ningún item");
-  ok(await hasta(() => document.querySelector("[data-aviso-limpieza]")?.textContent.includes("Se reabrieron 33") && !document.querySelector("[data-aviso-limpieza] .tbl-deshacer"), "reabiertos"), "el aviso dice que se reabrieron y ya no ofrece deshacer");
+  ok(await hasta(() => document.querySelector(".tbl-aviso[data-aviso-limpieza]")?.textContent.includes("Se reabrieron 33") && !document.querySelector(".tbl-aviso[data-aviso-limpieza] .tbl-deshacer"), "reabiertos"), "el aviso dice que se reabrieron y ya no ofrece deshacer");
   ok(await hasta((l1) => !!document.querySelector(`.tb-card[data-id="${l1}"]`), "vuelve a verse", L1), "lo reabierto vuelve a verse en el tablero");
-  await en(() => document.querySelector("[data-aviso-limpieza] .tbl-ocultar").click());
-  ok(await hasta(() => !document.querySelector("[data-aviso-limpieza]"), "aviso oculto"), "Ocultar saca el aviso");
+  await en(() => document.querySelector(".tbl-aviso[data-aviso-limpieza] .tbl-ocultar").click());
+  ok(await hasta(() => !document.querySelector(".tbl-aviso[data-aviso-limpieza]"), "aviso oculto"), "Ocultar saca el aviso");
 
   // --- Proyectos ---
   await en(() => document.querySelectorAll(".tb .tb-vistas button")[1].click());
