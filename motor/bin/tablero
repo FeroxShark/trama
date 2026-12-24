@@ -1405,6 +1405,15 @@ def mandar_al_panel(it):
             retirar_del_panel(it["id"])
 
 
+def textos_opciones(it):
+    return [o.get("texto") for o in it.get("opciones") or []]
+
+
+def huella_pregunta(it):
+    """Lo que se le preguntó a la persona: si cambia, la respuesta que había era de otra cosa."""
+    return [it.get("titulo"), it.get("titulo_simple") or "", textos_opciones(it), it.get("prueba") if tipo_de(it) == "prueba" else ""]
+
+
 def traer_respuestas(lectura=False):
     """GET de las respuestas que {D} tocó en el panel. `lectura` (resumen, listar): 1,5 s, y no llama si la
     marca panel-caido es reciente. Cada una se guarda como `tablero responder <id> <opción>` si el item sigue
@@ -1428,18 +1437,23 @@ def traer_respuestas(lectura=False):
         with escritura() as tx:
             for rid, opcion in recibidas:
                 it = next((x for x in tx.items if x.get("id") == rid), None)
-                if it is None or not abierto(it) or "respuesta" in it:
+                dicho = " ".join(opcion.split())
+                if it is None or not abierto(it) or "respuesta" in it or not dicho:
                     continue
-                oid = id_opcion(it.get("opciones"), opcion)
-                if oid is None:
-                    continue
+                # El panel devuelve el TEXTO de la opción que se tocó (la letra sólo si no es texto de ninguna). `panel_viejo`: el
+                # aviso que hay en el celular es de la pregunta anterior (el panel no vuelve a avisar el mismo id).
+                ops = [] if it.get("panel_viejo") else it.get("opciones") or []
+                o = next((x for x in ops if x.get("texto") == dicho), None) or next((x for x in ops if x.get("id") == dicho.lower()), None)
                 ts = ahora()
-                texto_op = next(o["texto"] for o in it["opciones"] if o.get("id") == oid)
-                it["respuesta"] = {"texto": "", "opcion": oid, "opcion_texto": texto_op, "fecha": ts}
+                if o is not None:
+                    it["respuesta"] = {"texto": "", "opcion": o["id"], "opcion_texto": o["texto"], "fecha": ts}
+                    guardadas.append(rid)
+                else:
+                    sumar_detalle(it, f"desde el celular contestaron «{dicho}» a una versión anterior de esta pregunta")
+                    aviso(f"#{rid}: desde el celular contestaron «{dicho}» a una versión anterior de la pregunta; quedó anotado en el detalle")
                 it["tocado"] = ts
                 desmarcar_panel(it)
                 tx.cambio = True
-                guardadas.append(rid)
     for rid, _ in recibidas:
         retirar_del_panel(rid)
     return guardadas
@@ -1517,8 +1531,11 @@ def cmd_agregar(a):
             validar_pregunta_espera(tmp, a)
             parecido = None
             if col_dest == "espera-dueno" and proy and not a.igual_va:
+                # Si trae opciones o la otra ya está contestada, «casi igual» no alcanza: se perdería la pregunta nueva o heredaría la respuesta.
+                nuevas = textos_opciones(tmp)
                 for x in tx.items:
-                    if abierto(x) and x.get("columna") == "espera-dueno" and x.get("proyecto") == proy and titulos_casi_iguales(x.get("titulo") or "", titulo):
+                    if abierto(x) and x.get("columna") == "espera-dueno" and x.get("proyecto") == proy and titulos_casi_iguales(x.get("titulo") or "", titulo) \
+                            and ((not nuevas and not x.get("respuesta")) or (titulos_iguales(x.get("titulo") or "", titulo) and textos_opciones(x) == nuevas)):
                         parecido = x
                         break
             if parecido is not None:
@@ -1551,6 +1568,8 @@ def cmd_agregar(a):
                 tx.cambio = True
         else:
             viejas = fotos_de(it)
+            antes, reabre = huella_pregunta(it), not abierto(it)
+            titulo0, respuesta0 = it.get("titulo_simple") or it.get("titulo"), it.get("respuesta")
             poner_pregunta(it, a)
             poner_fotos(it, fotos, a.cmd, True)
             # Clave que ya está: se actualiza, no se duplica. Si estaba cerrada vuelve a abrirse
@@ -1570,6 +1589,13 @@ def cmd_agregar(a):
             if a.hasta is not None:
                 it["hasta"] = hasta
             it["tocado"] = ts
+            # Reabierta o con otra pregunta: la respuesta que había no es de ésta. Queda anotada, no contestada.
+            if reabre or huella_pregunta(it) != antes:
+                it.pop("respuesta", None)
+                if respuesta0:
+                    sumar_detalle(it, f"respuesta a la pregunta anterior «{titulo0}»: {texto_respuesta(respuesta0)}")
+                if not reabre and it.get("panel") == "enviado":
+                    it["panel_viejo"] = True
             validar_pregunta_espera(it, a)
             tx.cambio = True
     if it is None:

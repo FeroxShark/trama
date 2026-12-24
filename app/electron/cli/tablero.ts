@@ -321,6 +321,10 @@ function porClave(items: Item[], clave: string): Item | null {
   return hallado;
 }
 
+const textosOpciones = (it: Item): unknown[] => (Array.isArray(it.opciones) ? it.opciones : []).map((o: Item) => o.texto);
+/** Lo que se le preguntó a la persona: si cambia, la respuesta que había era de otra cosa. */
+const huellaPregunta = (it: Item) => JSON.stringify([it.titulo, it.titulo_simple ?? "", textosOpciones(it), tipoDe(it) === "prueba" ? it.prueba : ""]);
+
 // ---- probar: un item por proyecto, plataforma y versión, con un renglón por PROBAR
 
 const RE_VERSION = /^(v[0-9]+\.[0-9]+\.[0-9]+)(?![0-9])/;
@@ -1141,15 +1145,23 @@ export class Tablero {
       await this.escritura((tx) => {
         for (const [rid, opcion] of recibidas) {
           const it = tx.items.find((x) => x.id === rid);
-          if (!it || !abierto(it) || "respuesta" in it) continue;
-          const oid = idOpcion(it.opciones, opcion);
-          if (oid === null) continue;
+          const dicho = unirEspacios(opcion);
+          if (!it || !abierto(it) || "respuesta" in it || !dicho) continue;
+          // El panel devuelve el TEXTO de la opción que se tocó (la letra sólo si no es texto de ninguna). `panel_viejo`: el aviso
+          // que hay en el celular es de la pregunta anterior (el panel no vuelve a avisar el mismo id).
+          const ops: Item[] = Array.isArray(it.opciones) ? it.opciones : [];
+          const o = it.panel_viejo ? undefined : ops.find((x) => x.texto === dicho) ?? ops.find((x) => x.id === dicho.toLowerCase());
           const ts = isoLocal();
-          it.respuesta = { texto: "", opcion: oid, opcion_texto: (it.opciones as Item[]).find((o) => o.id === oid)?.texto, fecha: ts };
+          if (o) {
+            it.respuesta = { texto: "", opcion: o.id, opcion_texto: o.texto, fecha: ts };
+            guardadas.push(rid);
+          } else {
+            sumarDetalle(it, `desde el celular contestaron «${dicho}» a una versión anterior de esta pregunta`);
+            this.aviso(`#${rid}: desde el celular contestaron «${dicho}» a una versión anterior de la pregunta; quedó anotado en el detalle`);
+          }
           it.tocado = ts;
           this.desmarcarPanel(it);
           tx.cambio = true;
-          guardadas.push(rid);
         }
       });
     }
@@ -1216,9 +1228,14 @@ export class Tablero {
         this.poner_pregunta(tmp, a); // valida antes de gastar un id o fusionar
         this.ponerFotos(tmp, fotos, a.cmd, false);
         this.validarPreguntaEspera(tmp, a);
+        // Si trae opciones o la otra ya está contestada, «casi igual» no alcanza: se perdería la pregunta nueva o heredaría la respuesta.
+        const nuevas = textosOpciones(tmp);
+        const esLaMisma = (x: Item) =>
+          titulosCasiIguales(String(x.titulo ?? ""), titulo) &&
+          ((!nuevas.length && !verdad(x.respuesta)) || (titulosIguales(String(x.titulo ?? ""), titulo) && JSON.stringify(textosOpciones(x)) === JSON.stringify(nuevas)));
         const parecido =
           colDest === "espera-dueno" && proy && !a.igual_va
-            ? tx.items.find((x) => abierto(x) && x.columna === "espera-dueno" && x.proyecto === proy && titulosCasiIguales(String(x.titulo ?? ""), titulo)) ?? null
+            ? tx.items.find((x) => abierto(x) && x.columna === "espera-dueno" && x.proyecto === proy && esLaMisma(x)) ?? null
             : null;
         if (parecido !== null) {
           sumarDetalle(parecido, strip(a.detalle ?? "") || (titulo !== parecido.titulo ? titulo : ""));
@@ -1245,6 +1262,10 @@ export class Tablero {
         tx.items.push(it);
       } else {
         viejas = fotosDe(it);
+        const antes = huellaPregunta(it);
+        const reabre = !abierto(it);
+        const titulo0 = verdad(it.titulo_simple) ? it.titulo_simple : it.titulo;
+        const respuesta0 = it.respuesta;
         this.poner_pregunta(it, a);
         this.ponerFotos(it, fotos, a.cmd, true);
         // Clave que ya está: se actualiza, no se duplica. Si estaba cerrada vuelve a abrirse y la edad arranca de nuevo.
@@ -1258,6 +1279,12 @@ export class Tablero {
         if (proy !== null) it.proyecto = proy;
         if (a.hasta !== null) it.hasta = hasta;
         it.tocado = ts;
+        // Reabierta o con otra pregunta: la respuesta que había no es de ésta. Queda anotada, no contestada.
+        if (reabre || huellaPregunta(it) !== antes) {
+          delete it.respuesta;
+          if (verdad(respuesta0)) sumarDetalle(it, `respuesta a la pregunta anterior «${strPy(titulo0)}»: ${textoRespuesta(respuesta0)}`);
+          if (!reabre && it.panel === "enviado") it.panel_viejo = true;
+        }
       }
       this.validarPreguntaEspera(it, a);
       tx.cambio = true;
