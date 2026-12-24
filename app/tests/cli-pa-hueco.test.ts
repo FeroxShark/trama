@@ -2,7 +2,7 @@
 // terminar quede como «sin comando verificable».
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { avisoVerificacion } from "../electron/cli/pa/verificar.ts";
+import { avisoVerificacion, huecoDelBrief } from "../electron/cli/pa/verificar.ts";
 import { motivoVedado } from "../electron/cli/pa/comando-vedado.ts";
 import { avisarBrief } from "../electron/cli/pa/cli.ts";
 
@@ -17,8 +17,14 @@ test("hueco: al lanzar avisa que falta completarlo", () => {
 });
 
 test("hueco: no avisa por una redirección de verdad, un `<` entre comillas ni si hay otro comando completo", () => {
-  for (const v of ["node x.mjs <entrada.txt", "node x.mjs <entrada.txt >salida.txt", "python3 - <<EOF", "node x.mjs <(echo a) >b", "git log --grep '<b>'", "npm test 2>&1", "\n- npm test -- <los tuyos>\n- npx tsc --noEmit"])
+  for (const v of ["node x.mjs <entrada.txt", "node x.mjs <entrada.txt >salida.txt", "python3 - <<EOF", "node x.mjs <(echo a) >b", "git log --grep \"<b>\"", "npm test 2>&1", "\n- npm test -- <los tuyos>\n- npx tsc --noEmit"])
     assert.equal(aviso(v), "", v);
+});
+
+test("hueco: la comilla simple cita en Linux y Mac, no en el cmd.exe de Windows (ahí `<` redirige igual)", () => {
+  const brief = "Cómo verificar: git log --grep '<b>'";
+  assert.equal(huecoDelBrief(brief, "linux"), "");
+  assert.equal(huecoDelBrief(brief, "win32"), "<b>");
 });
 
 test("hueco: al terminar queda «sin comando verificable»", () => {

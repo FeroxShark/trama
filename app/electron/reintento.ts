@@ -15,6 +15,10 @@ export type OpcionesReintento = {
   juntar?: boolean;
 };
 
+/** Los guardados pedidos y sin terminar, también los que esperan turno: al cerrar hay que esperarlos (`esperarEscrituras`, pa.ts). */
+const pedidos = new Set<Promise<unknown>>();
+export const guardadosEnCurso = (): Promise<unknown>[] => [...pedidos];
+
 /**
  * `escribir` lee lo que hay que guardar al empezar, así un reintento lleva lo último. Las escrituras van de a una y en orden;
  * las que se piden mientras tanto salen juntas en la próxima. No rechaza nunca: `false` es que no se pudo y queda el reintento.
@@ -52,6 +56,9 @@ export function guardadoSeguro(escribir: () => Promise<unknown>, o: OpcionesRein
     );
     proxima = p;
     cadena = p;
+    pedidos.add(p);
+    const listo = () => void pedidos.delete(p);
+    p.then(listo, listo);
     return p;
   };
   return guardar;

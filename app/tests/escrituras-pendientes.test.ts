@@ -20,6 +20,7 @@ registerHooks({
 });
 
 const { escribirAtomico, esperarEscrituras } = await import("../electron/pa.ts");
+const { guardadoSeguro } = await import("../electron/reintento.ts");
 
 test("esperarEscrituras: las escrituras disparadas sin await terminan; después la carpeta se borra sin reintentos", async () => {
   const tmp = mkdtempSync(path.join(os.tmpdir(), "escrituras-"));
@@ -34,6 +35,28 @@ test("esperarEscrituras: las escrituras disparadas sin await terminan; después 
     // Sin reintentos: si quedara una escritura viva, esto da ENOTEMPTY.
     rmSync(tmp, { recursive: true, force: true, maxRetries: 0 });
     assert.equal(existsSync(tmp), false);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
+});
+
+test("esperarEscrituras: también espera al guardado que está en fila detrás de otro (guardadoSeguro)", async () => {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), "escrituras-"));
+  const archivo = path.join(tmp, "estado", "lideres.json");
+  let valor = 0;
+  const guardar = guardadoSeguro(() => escribirAtomico(archivo, String(valor)));
+  try {
+    for (let k = 0; k < 20; k++) {
+      // El segundo se pide con el primero a medio escribir: todavía no llegó a `escribirAtomico`, pero al cerrar no se puede perder.
+      valor = 2 * k + 1;
+      void guardar();
+      await Promise.resolve();
+      valor = 2 * k + 2;
+      void guardar();
+      await esperarEscrituras();
+      assert.equal(readFileSync(archivo, "utf8"), String(valor), "queda en disco lo último");
+    }
+    rmSync(tmp, { recursive: true, force: true, maxRetries: 0 });
   } finally {
     rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }

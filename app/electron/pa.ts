@@ -20,7 +20,7 @@ import { eventosDe, podarFrenados, sumarFrenados, type EventoPa, type Frenados }
 import { registro } from "./registro.ts";
 import { argvIntegrar, argvSettle, comoSettle } from "./settle.ts";
 import { verMuertes, type Muertes } from "./vigia.ts";
-import { guardadoSeguro } from "./reintento.ts";
+import { guardadoSeguro, guardadosEnCurso } from "./reintento.ts";
 
 /** Lo que se lanza para correr `pa`: `[<pa>]` (Linux) o `[node, pa.js]` (Windows; nunca un `.cmd`). */
 export const PA_CMD = comandoPropio("pa", process.env, os.homedir());
@@ -68,11 +68,13 @@ let tmps = 0;
 /**
  * Espera las escrituras atómicas pendientes (las que se dispararon sin esperarlas: `void guardar()`). Al cerrar un líder, sin
  * esto un tmp o un rename caían después del cierre: el `rmSync` de la casa de pruebas daba ENOTEMPTY sobre `estado/`.
+ * Cuenta también los guardados que esperan turno detrás de otro (`guardadosEnCurso`): todavía no llegaron a `escribirAtomico`.
  * Con `topeMs`, si siguen pendientes pasado el tope devuelve `false` (y las deja) en vez de colgar a quien cierra; `true` si terminaron.
  */
 export async function esperarEscrituras(topeMs?: number, pendientes: Map<string, Promise<void>> = escribiendo): Promise<boolean> {
+  const faltan = () => [...pendientes.values(), ...(pendientes === escribiendo ? guardadosEnCurso() : [])];
   const todas = (async () => {
-    while (pendientes.size) await Promise.allSettled([...pendientes.values()]);
+    for (let f = faltan(); f.length; f = faltan()) await Promise.allSettled(f);
     return true;
   })();
   if (topeMs === undefined) return todas;
