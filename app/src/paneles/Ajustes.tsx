@@ -353,7 +353,7 @@ export function Ajustes() {
     <>
       <AjustesMarco alCerrar={cerrarAjustes}>
         <Cat id="apariencia">
-          <AjustesApariencia Dato={Dato} DatoConTexto={DatoConTexto} />
+          <AjustesApariencia />
         </Cat>
         <Cat id="general">
           <Fijo k="ajustes.nota" bloque className="pn-nota" />

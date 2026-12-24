@@ -1,45 +1,143 @@
-/* Ajustes > Apariencia: la muestra y las tres pestañas. En ancho, la muestra a la izquierda y los controles a la derecha. */
-.ap { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--esp-3); align-items: start; }
-.ap-barra { display: flex; align-items: center; justify-content: flex-end; gap: var(--esp-2); grid-column: 1 / -1; }
-.ap-barra button { display: inline-flex; min-height: max(3rem, 48px); min-width: max(3rem, 48px); align-items: center; justify-content: center; gap: var(--esp-2); padding: 0 var(--esp-4); border: 0; border-radius: var(--r-cap); background: var(--sup-2); color: var(--texto); font: inherit; font-weight: 600; touch-action: none; user-select: none; }
-.ap-barra button:disabled { opacity: 0.4; }
-.ap-barra .ap-deshacer { padding: 0; margin-right: auto; }
-.ap-barra .ap-listo { background: var(--acento); color: var(--acento-texto); }
-.ap-nota { grid-column: 1 / -1; margin: 0; padding: var(--esp-2) var(--esp-3); border-radius: var(--r-md); background: var(--vidrio); color: var(--apagado); font-size: var(--letra-4); line-height: 1.4; }
-.ap-muestra { overflow: hidden; border-radius: var(--r-xl); background-color: var(--fondo); background-image: var(--fondo-dibujo); background-position: center; background-size: cover; box-shadow: inset 0 0 0 1px var(--contorno-isla); }
-.ap-chat { background: var(--tinte-panel-centro); }
-.ap-migas { padding: var(--esp-3) var(--esp-4); border-bottom: 1px solid var(--capa-div); color: var(--texto); font-weight: 600; }
-.ap-conv { display: flex; flex-direction: column; gap: var(--esp-5); padding: var(--esp-4); }
-.ap-conv > .el { align-self: flex-start; max-width: 90%; padding: var(--esp-3) var(--esp-4); border-radius: var(--r-lg); background: var(--isla-relleno); }
-.ap-panel { min-width: 0; padding: var(--esp-3); border-radius: var(--r-xl); background: var(--vidrio); }
-.ap-pestanas { display: flex; gap: var(--esp-1); margin-bottom: var(--esp-3); padding: var(--esp-1); border-radius: var(--r-xl); background: var(--sup-2); }
-.ap-pestanas button { display: inline-flex; min-height: max(3rem, 48px); flex: 1; align-items: center; justify-content: center; gap: var(--esp-2); border: 0; border-radius: var(--r-lg); background: transparent; color: var(--texto); font: inherit; }
+/* Ajustes > Apariencia (boceto A, «tu chat de muestra»): la cabecera y la muestra quietas, y abajo (o al costado, en una
+   ventana ancha) el panel con las tres pestañas, que es lo único que se desplaza. */
+
+/* --- El marco: mientras se ve Apariencia, Ajustes deja de desplazarse entero y le da todo el alto. --- */
+.pn.pn-ajustes:has(.aj-cont:not([hidden]) > .aj-cat[data-cat="apariencia"]:not([hidden])) { max-width: none; min-height: 0; height: 100%; overflow: clip; gap: 0; }
+.pn-ajustes:has(.aj-cont:not([hidden]) > .aj-cat[data-cat="apariencia"]:not([hidden])) .aj-raiz { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.pn-ajustes:has(.aj-cont:not([hidden]) > .aj-cat[data-cat="apariencia"]:not([hidden])) .aj { flex: 1; min-height: 0; grid-template-rows: auto minmax(0, 1fr); align-items: stretch; }
+.aj-raiz .aj-cont:has(> .aj-cat[data-cat="apariencia"]:not([hidden])) { min-height: 0; gap: 0; }
+.aj-cont:has(> .aj-cat[data-cat="apariencia"]:not([hidden])) > .aj-cab { display: none; }
+.aj-raiz .aj-cat[data-cat="apariencia"]:not([hidden]) { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.aj-nav { align-self: start; }
+
+.ap { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: var(--esp-2); }
+.ap button { -webkit-tap-highlight-color: transparent; }
+
+/* --- Cabecera: un solo título, deshacer y «Listo». --- */
+.ap-barra { display: flex; align-items: center; gap: var(--esp-2); }
+.ap-titulo { flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--texto); font-size: var(--letra-8); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ap-barra button { display: inline-flex; flex: none; min-height: max(3rem, 48px); min-width: max(3rem, 48px); align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--r-cap); background: transparent; color: var(--texto); font: inherit; font-weight: 600; }
+.ap-barra button:disabled, .ap-vista .ap-antes:disabled { visibility: hidden; }
+.ap-barra .ap-listo { padding: 0 var(--esp-5); background: var(--acento); color: var(--acento-texto); }
+
+/* --- La muestra: el mismo fondo, tinte, globos y texto que el chat. Lo último queda a la vista, como en un chat. --- */
+.ap-vista { position: relative; flex: none; height: clamp(11rem, 30dvh, 19rem); }
+.ap-muestra { height: 100%; overflow: hidden; border-radius: var(--r-xl); background-color: var(--fondo); background-image: var(--fondo-dibujo); background-position: center; background-size: cover; box-shadow: inset 0 0 0 1px var(--contorno-isla); }
+.ap-chat { display: flex; height: 100%; flex-direction: column; background: var(--tinte-panel-centro); }
+.ap-migas { display: flex; flex: none; min-height: 3.5rem; align-items: center; margin: var(--esp-2) var(--esp-2) 0; padding: 0 var(--esp-4); border-radius: var(--r-cap); background: var(--isla-relleno); color: var(--texto); font-weight: 600; }
+.ap-migas span { max-width: calc(100% - 9rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-conv { display: flex; flex: 1; min-height: 0; flex-direction: column; justify-content: flex-end; gap: var(--esp-2); overflow: hidden; padding: var(--esp-2) var(--esp-3) var(--esp-3); }
+.ap-conv > * { flex: none; }
+.ap-conv > .el { align-self: flex-start; max-width: 90%; padding: var(--esp-2-5) var(--esp-4); border-radius: var(--r-lg); background: var(--isla-relleno); }
+.ap-conv .ap-largo, .ap-chat > .ap-largo { display: none; }
+
+/* La píldora va sobre la cabecera de la muestra: así no tapa ningún mensaje. */
+.ap-vista .ap-antes { position: absolute; top: calc(var(--esp-2) + 0.25rem); right: calc(var(--esp-2) + 0.25rem); display: inline-flex; min-height: max(3rem, 48px); align-items: center; gap: var(--esp-2); padding: 0 var(--esp-4); border: 0; border-radius: var(--r-cap); background: var(--texto); color: var(--vidrio); font: inherit; font-size: var(--letra-4); font-weight: 600; touch-action: none; user-select: none; }
+
+/* --- El panel y sus pestañas. --- */
+.ap-panel { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--esp-3) var(--esp-3); border-radius: var(--r-xl); background: var(--vidrio); scrollbar-width: thin; }
+.ap-pestanas { position: sticky; top: 0; z-index: 2; display: flex; gap: var(--esp-1); margin: 0 calc(-1 * var(--esp-1)); padding: var(--esp-2) 0 var(--esp-1); background: var(--vidrio); }
+.ap-pestanas button { display: inline-flex; min-height: max(3rem, 48px); flex: 1; align-items: center; justify-content: center; gap: var(--esp-2); border: 0; border-radius: var(--r-cap); background: var(--sup-2); color: var(--texto); font: inherit; }
 .ap-pestanas button[aria-selected="true"] { background: var(--texto); color: var(--vidrio); font-weight: 600; }
-.pn-ajustes .ap .pn-dato { grid-template-columns: minmax(0, 1fr); gap: var(--esp-3); }
-.pn-ajustes .ap .pn-val { text-align: start; white-space: normal; }
-.pn-ajustes .ap .pn-temas.ap-temas { grid-template-columns: repeat(auto-fill, minmax(4.25rem, 1fr)); }
-.pn-ajustes .ap .ap-temas button { flex-direction: column; justify-content: flex-start; height: auto; min-height: 4.5rem; gap: var(--esp-1); padding: var(--esp-1-5) var(--esp-0-5); border-radius: var(--r-md); background: transparent; color: var(--texto); font-size: var(--letra-3); line-height: 1.2; white-space: normal; text-align: center; }
-.pn-ajustes .ap .ap-temas button[aria-checked="true"] { background: var(--acento-tinte); }
-.ap-temas button[aria-checked="true"]::after { content: "✓"; line-height: 1; }
-.ap-temas .pn-muestra { width: 2.5rem; height: 2.5rem; border-radius: 50%; }
-.pn-ajustes .ap :is(.pn-muestra-btn) { width: max(3rem, 48px); height: max(3rem, 48px); }
-.pn-ajustes .ap :is(.pn-acento-tema, .pn-acento-propio) { min-height: max(3rem, 48px); }
-.ap-fila { display: flex; width: 100%; min-height: max(3rem, 48px); align-items: center; gap: var(--esp-2); margin-bottom: var(--esp-2); padding: 0 var(--esp-4); border: 0; border-radius: var(--r-lg); background: var(--sup-2); color: var(--texto); font: inherit; text-align: start; }
-.ap-fila-d { margin-left: auto; color: var(--apagado); }
-.pn-ajustes .ap .pn-mio[hidden] { display: none; }
-.pn-ajustes .ap .pn-letra { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--esp-1); }
-.pn-ajustes .ap .pn-letra button { min-width: 0; height: max(3rem, 48px); padding: 0; }
-.pn-ajustes .ap .pn-mio-campo, .pn-ajustes .ap .pbtn, .pn-ajustes .ap .ui-btn, .pn-ajustes .ap .fondo-pie .pn-seg button { min-height: max(3rem, 48px); }
-.pn-ajustes .ap .fondo-pie .pn-seg { flex: 1 1 100%; }
-.pn-ajustes .ap .fondo-pie .pn-seg button { flex: 1; }
-@media (min-width: 70rem) {
-  .ap { grid-template-columns: minmax(0, 1fr) minmax(24rem, 28rem); }
-  .ap-muestra { position: sticky; top: 0; grid-column: 1; grid-row: 3; }
-  .ap-panel { grid-column: 2; grid-row: 3; }
-}
+.ap-hoja:not([hidden]) { display: flex; flex-direction: column; gap: var(--esp-2); }
+.ap-sec { display: flex; min-width: 0; flex-direction: column; gap: var(--esp-2); border-radius: var(--r-md); }
+.ap-sec-cab { display: flex; min-height: 1.75rem; align-items: center; gap: var(--esp-2); }
+.ap-sec-cab h3 { margin: 0; color: var(--texto); font-size: var(--letra-5); font-weight: 600; }
+.ap-sec-valor { margin-left: auto; color: var(--apagado); font-size: var(--letra-4); }
+.ap-sec-cab > .ui-interruptor, .ap-sec-cab > [role="switch"] { margin-left: auto; }
 .ap .apoyo-info { position: relative; }
 .ap .apoyo-info::after { content: ""; position: absolute; inset: -16px; }
+.ap-nota { margin: var(--esp-3) 0 0; color: var(--apagado); font-size: var(--letra-3); text-align: center; }
+
+/* --- Color: los temas. Cada muestra es un chat chico: el piso del tema, una línea de texto y un globo con su acento. --- */
+.pn-ajustes .ap .pn-temas.ap-temas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--esp-1) 0; }
+.pn-ajustes .ap .ap-temas button { display: flex; min-width: 0; height: auto; min-height: 4.5rem; flex-direction: column; align-items: center; justify-content: flex-start; gap: var(--esp-1); padding: var(--esp-1) 0 0; border: 0; border-radius: var(--r-md); background: transparent; box-shadow: none; color: var(--texto); font-size: var(--letra-3); line-height: 1.15; text-align: center; white-space: normal; }
+.pn-ajustes .ap .ap-temas button[aria-checked="true"] { font-weight: 700; }
+.ap-sw { position: relative; display: flex; flex: none; width: 3rem; height: 3rem; border-radius: 50%; }
+.ap-sw i { position: relative; flex: 1; border-radius: 50%; background: var(--sup-2); box-shadow: inset 0 0 0 1px var(--borde-6); }
+.ap-sw i::before { content: ""; position: absolute; top: 0.6875rem; left: 0.5rem; width: 1.375rem; height: 0.4375rem; border-radius: var(--r-cap); background: var(--texto); }
+.ap-sw i::after, .ap-sw b { content: ""; position: absolute; right: 0.4375rem; bottom: 0.5625rem; width: 1.75rem; height: 1.125rem; border-radius: 0.5625rem 0.5625rem 0.1875rem 0.5625rem; background: var(--acento); }
+.ap-sw i:nth-child(2) { border-radius: 0 50% 50% 0; }
+.ap-sw i:first-child:not(:only-child) { border-radius: 50% 0 0 50%; }
+.ap-sw i:not(:only-child)::before, .ap-sw i:not(:only-child)::after { content: none; }
+.ap-temas button[aria-checked="true"] .ap-sw { outline: 3px solid var(--acento); outline-offset: 2px; }
+/* La elegida no se distingue sólo por el color: lleva tilde y el nombre en negrita. */
+.ap-temas button[aria-checked="true"] .ap-sw::after { content: "✓"; position: absolute; top: -0.25rem; right: -0.25rem; display: grid; width: 1.125rem; height: 1.125rem; place-items: center; border-radius: 50%; background: var(--texto); color: var(--vidrio); font-size: 0.75rem; font-weight: 700; line-height: 1; }
+
+/* --- El acento: «Tema», los ocho y el propio, en dos filas de cinco. --- */
+.pn-ajustes .ap .pn-acento { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); justify-items: center; gap: var(--esp-1) 0; }
+.pn-ajustes .ap .pn-acento > * { min-width: max(3rem, 48px); }
+.pn-ajustes .ap .pn-acento .pn-muestra-btn, .pn-ajustes .ap .pn-acento-propio { width: max(3rem, 48px); height: max(3rem, 48px); justify-content: center; padding: 0; border: 4px solid var(--vidrio); border-radius: 50%; background: var(--muestra); box-shadow: none; color: var(--muestra-texto); }
+.pn-ajustes .ap .pn-muestra-btn[aria-pressed="true"], .pn-ajustes .ap .pn-acento-propio[data-activo] { outline: 2px solid var(--texto); outline-offset: -2px; box-shadow: none; }
+.pn-ajustes .ap .pn-acento-propio { position: relative; }
+.pn-ajustes .ap .pn-acento-propio:not([data-activo]) { border: 2px dashed var(--borde-6); background: transparent; color: var(--texto); }
+.pn-ajustes .ap .pn-acento-propio input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.pn-ajustes .ap .pn-acento-tema { height: max(3rem, 48px); justify-content: center; padding: 0 var(--esp-2); border-radius: var(--r-cap); }
+
+/* --- Armar el mío. --- */
+.ap-fila-zona { display: flex; align-items: center; gap: var(--esp-2); }
+.ap-fila { display: flex; flex: 1; min-width: 0; min-height: max(3rem, 48px); align-items: center; gap: var(--esp-3); padding: 0 var(--esp-4); border: 0; border-radius: var(--r-lg); background: var(--sup-2); color: var(--texto); font: inherit; text-align: start; }
+.ap-fila-d { margin-left: auto; color: var(--apagado); font-size: var(--letra-4); }
+.pn-ajustes .ap .pn-mio[hidden] { display: none; }
+.pn-ajustes .ap :is(.pn-mio-campo, .pbtn, .ui-btn) { min-height: max(3rem, 48px); }
+
+/* --- Fondo: las miniaturas, con el dibujo entero y sin tinte. --- */
+.fondo-ops { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--esp-2); }
+.ap .fondo-op { display: flex; min-width: 0; height: auto; flex-direction: column; align-items: center; gap: var(--esp-1); padding: 0; border: 0; border-radius: var(--r-lg); background: none; color: var(--apagado); font: inherit; font-size: var(--letra-3); line-height: 1.2; text-align: center; }
+.fondo-mini { position: relative; display: grid; width: 100%; aspect-ratio: 1; place-items: center; border-radius: var(--r-lg); background-color: var(--sup-2); background-image: var(--fondo-dibujo); background-position: center; background-repeat: no-repeat; background-size: cover; box-shadow: inset 0 0 0 1px var(--contorno-isla); color: var(--texto); }
+.fondo-op[aria-checked="true"] { color: var(--texto); font-weight: 700; }
+.fondo-op[aria-checked="true"] .fondo-mini { outline: 3px solid var(--acento); outline-offset: -3px; }
+.fondo-op:active .fondo-mini { scale: 0.97; }
+/* La tilde: la elegida no se distingue sólo por el color. */
+.fondo-tilde { position: absolute; right: var(--esp-1-5); bottom: var(--esp-1-5); display: grid; width: 1.25rem; height: 1.25rem; place-items: center; border-radius: 50%; background: var(--texto); color: var(--vidrio); }
+.fondo-nota { margin: 0; color: var(--apagado); font-size: var(--letra-4); line-height: 1.4; }
+.fondo-nota[role="alert"] { color: var(--fallo-texto); }
+.ap-otra { display: inline-flex; min-height: max(3rem, 48px); align-items: center; justify-content: center; gap: var(--esp-2); border: 0; border-radius: var(--r-cap); background: var(--sup-2); color: var(--texto); font: inherit; font-weight: 600; }
+
+/* --- Transparencia: el deslizador grueso, con la perilla a la vista. --- */
+.ap-trans { display: flex; flex-direction: column; gap: var(--esp-1); }
+.ap-rango { width: 100%; height: 48px; margin: 0; padding: 0; appearance: none; border-radius: var(--r-cap); background: linear-gradient(to right, var(--acento) calc(24px + var(--v) * (100% - 48px)), var(--sup-2) 0); cursor: pointer; touch-action: pan-y; }
+.ap-rango::-webkit-slider-thumb { width: 48px; height: 48px; appearance: none; border: 4px solid var(--acento); border-radius: 50%; background: var(--texto); }
+.ap-rango::-moz-range-thumb { box-sizing: border-box; width: 48px; height: 48px; border: 4px solid var(--acento); border-radius: 50%; background: var(--texto); }
+.ap-rango-marcas { display: flex; justify-content: space-between; padding: 0 var(--esp-1); color: var(--apagado); font-size: var(--letra-3); }
+.ap-rango-marcas span[data-puesto] { color: var(--texto); font-weight: 700; }
+
+/* --- Letra. --- */
+.pn-ajustes .ap .pn-letra { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--esp-1); }
+.pn-ajustes .ap .pn-letra button { min-width: 0; height: max(3rem, 48px); padding: 0; }
+.ap .pn-sel, .ap .pn-sel .pick, .ap .pn-sel .pick > .pbtn { width: 100%; }
+
+/* --- Celular: la cabecera de Apariencia es la única; la del panel, el «volver» y el botón del costado sobran. --- */
+@media (max-width: 35rem) {
+  .pn-main:has(.aj-cont:not([hidden]) > .aj-cat[data-cat="apariencia"]:not([hidden])) > .migas,
+  .aj-raiz:has(.aj-cont:not([hidden]) > .aj-cat[data-cat="apariencia"]:not([hidden])) .aj-volver,
+  .app:has(.aj-cont:not([hidden]) > .aj-cat[data-cat="apariencia"]:not([hidden])) > .ctx-boton { display: none; }
+  .pn.pn-ajustes:has(.aj-cont:not([hidden]) > .aj-cat[data-cat="apariencia"]:not([hidden])) { padding: calc(env(safe-area-inset-top, 0rem) + var(--esp-1)) var(--esp-2) calc(env(safe-area-inset-bottom, 0rem) + var(--esp-2)); }
+  .pn-ajustes:has(.aj-cont:not([hidden]) > .aj-cat[data-cat="apariencia"]:not([hidden])) .aj { display: flex; flex-direction: column; gap: 0; }
+  .aj .aj-cont:has(> .aj-cat[data-cat="apariencia"]:not([hidden])) { flex: 1; }
+}
+/* Pantalla baja (un teléfono chico o con el teclado): la muestra se achica y quedan a la vista dos filas de opciones. */
+@media (max-height: 44rem) {
+  .ap-vista { height: clamp(10rem, 30dvh, 14rem); }
+  .ap-migas { min-height: 3.25rem; margin-top: var(--esp-1); }
+}
+
+/* --- Ventana ancha: la muestra es un chat entero a la izquierda y las opciones, una columna a la derecha. --- */
+@container (min-width: 56rem) {
+  .ap { display: grid; grid-template-columns: minmax(0, 1fr) 26rem; grid-template-rows: auto minmax(0, 1fr); column-gap: var(--esp-4); }
+  .ap-vista { grid-column: 1; grid-row: 1 / -1; height: auto; min-height: 0; }
+  .ap-barra { grid-column: 2; grid-row: 1; }
+  .ap-panel { grid-column: 2; grid-row: 2; }
+  .ap-conv { padding-inline: var(--esp-5); }
+  .ap-conv .ap-largo { display: block; }
+  .ap-conv .yo.ap-largo { align-self: flex-end; }
+  .ap-conv .el.ap-largo { align-self: flex-start; }
+  .ap-conv .ap-hizo.ap-largo { display: flex; align-self: flex-start; align-items: center; gap: var(--esp-2); padding: var(--esp-2) var(--esp-4); border-radius: var(--r-cap); background: var(--isla-relleno); color: var(--apagado); font-size: var(--letra-4); }
+  .ap-chat > .ap-caja.ap-largo { display: flex; flex: none; min-height: 3.5rem; align-items: center; gap: var(--esp-3); margin: 0 var(--esp-3) var(--esp-3); padding: 0 var(--esp-2) 0 var(--esp-4); border-radius: var(--r-cap); background: var(--isla-relleno); color: var(--apagado); }
+  .ap-caja i { display: grid; width: 2.5rem; height: 2.5rem; margin-left: auto; place-items: center; border-radius: 50%; background: var(--acento); color: var(--acento-texto); }
+}
+
 /* El piso táctil: gana a la regla general del celular, que deja los botones en 44 px. */
 @media (pointer: coarse) {
-  .ap .ap-barra button, .ap .ap-pestanas button { min-height: 48px !important; min-width: 48px !important; height: auto !important; }
+  .ap .ap-barra button, .ap .ap-pestanas button, .ap .ap-antes { min-height: 48px !important; min-width: 48px !important; }
 }

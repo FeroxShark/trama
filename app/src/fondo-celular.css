@@ -75,21 +75,17 @@ html[data-fondo][data-vidrio][data-tema] {
 }
 
 /* --- Los tintes: cuánto del panel queda, en tres pasos. El chat lleva un poco más de cuerpo que la lista. */
-/* Los mismos tintes en la app y en la tarjeta de cada miniatura. */
-:root[data-fondo],
-.fondo-ops {
+:root[data-fondo] {
   --f-panel: 30%;
   --f-centro: 38%;
   --f-tarjeta: 42%;
 }
-:root[data-fondo][data-fondo-paso="poca"],
-.fondo-ops[data-fondo-paso="poca"] {
+:root[data-fondo][data-fondo-paso="poca"] {
   --f-panel: 78%;
   --f-centro: 82%;
   --f-tarjeta: 74%;
 }
-:root[data-fondo][data-fondo-paso="mucha"],
-.fondo-ops[data-fondo-paso="mucha"] {
+:root[data-fondo][data-fondo-paso="mucha"] {
   --f-panel: 12%;
   --f-centro: 20%;
   --f-tarjeta: 24%;
@@ -169,124 +165,13 @@ html[data-fondo][data-vidrio][data-tema] {
   :root[data-fondo] .riel[data-celular] :is(.riel-todos, .riel-r)[aria-pressed="true"] {
     background-color: color-mix(in srgb, var(--acento) 22%, var(--vidrio));
   }
-  :root[data-fondo] .fondo-pie .pn-seg {
-    background: var(--vidrio);
-  }
-  :root[data-fondo] .fondo-pie .pn-seg button {
-    color: var(--texto);
-    transition: none;
-  }
-  :root[data-fondo] .fondo-pie .pn-seg button[aria-pressed="true"] {
-    background: color-mix(in srgb, var(--acento) 22%, var(--vidrio));
-  }
 }
 
 /* «Reducir transparencia» del sistema: el fondo asoma apenas. */
 @media (prefers-reduced-transparency: reduce) {
-  :root[data-fondo][data-vidrio][data-tema][data-fondo-paso],
-  .fondo-ops[data-fondo-paso] {
+  :root[data-fondo][data-vidrio][data-tema][data-fondo-paso] {
     --f-panel: 94%;
     --f-centro: 95%;
     --f-tarjeta: 94%;
   }
-}
-
-/* --- Ajustes > Apariencia: las miniaturas y el control de transparencia. */
-.fondo-ops {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--esp-3) var(--esp-2);
-  max-width: 26rem;
-}
-.pn-dato .pn-val .fondo-op {
-  display: flex;
-  min-width: 0;
-  height: auto;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--esp-1-5);
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-md);
-  background: none;
-  color: var(--apagado);
-  font: inherit;
-  font-size: var(--letra-3);
-  line-height: 1.25;
-  text-align: center;
-}
-.fondo-mini {
-  position: relative;
-  display: grid;
-  width: 100%;
-  aspect-ratio: 4 / 5;
-  place-items: center;
-  border-radius: var(--r-md);
-  background-color: var(--fondo);
-  background-image: var(--fondo-dibujo);
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: cover;
-  box-shadow: inset 0 0 0 1px var(--contorno-isla);
-}
-.fondo-op[aria-checked="true"] {
-  color: var(--texto);
-  font-weight: 600;
-}
-.fondo-op[aria-checked="true"] .fondo-mini {
-  box-shadow: inset 0 0 0 2px var(--acento);
-}
-.fondo-op:active .fondo-mini {
-  scale: 0.97;
-}
-/* Dos líneas de muestra sobre un recorte de tarjeta, con el tinte efectivo del paso. */
-.fondo-mini[data-tarjeta]::before {
-  content: "";
-  position: absolute;
-  inset: 48% var(--esp-2) 15%;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--contorno-isla);
-  background:
-    linear-gradient(var(--texto-3), var(--texto-3)) 20% 34% / 60% 2px no-repeat,
-    linear-gradient(var(--texto-3), var(--texto-3)) 20% 64% / 42% 2px no-repeat,
-    color-mix(in srgb, var(--isla-base) var(--f-tarjeta), color-mix(in srgb, var(--vidrio) var(--f-panel), transparent));
-}
-/* La tilde: la elegida no se distingue sólo por el color. */
-.fondo-tilde {
-  position: absolute;
-  right: var(--esp-1-5);
-  bottom: var(--esp-1-5);
-  display: grid;
-  width: 1.25rem;
-  height: 1.25rem;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--acento);
-  color: var(--acento-texto);
-}
-.fondo-pie {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--esp-2) var(--esp-3);
-  margin-top: var(--esp-3);
-}
-.fondo-nota {
-  margin: 0;
-  flex: 1 1 12rem;
-  color: var(--apagado);
-  font-size: var(--letra-4);
-  line-height: 1.4;
-}
-.fondo-nota[role="alert"] {
-  flex-basis: 100%;
-  color: var(--fallo-texto);
-}
-.pn-dato:has(> .pn-val > .fondo-ops) {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--esp-3);
-}
-.pn-dato:has(> .pn-val > .fondo-ops) > .pn-val {
-  text-align: start;
-  white-space: normal;
 }

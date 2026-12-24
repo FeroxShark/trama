@@ -25,6 +25,12 @@ const ANCHO = 412;
 const ALTO = 915;
 const UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Corre el deslizador de transparencia como la persona (React escucha el `input` del campo). `i` cuenta desde «Poca» con `deNada` en 1. */
+const correr = (i) => {
+  const c = document.querySelector(".ap-rango");
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(c, String(i));
+  c.dispatchEvent(new Event("input", { bubbles: true }));
+};
 let fallas = 0;
 const ok = (cond, que) => {
   console.log(`${cond ? "ok   " : "FALLA"} ${que}`);
@@ -286,7 +292,7 @@ async function contraste() {
           await a.ir(vista);
           for (const paso of pasos) {
             if (vista === "ajustes") {
-              await a.en((i) => document.querySelectorAll(".fondo-pie .pn-seg button")[i].click(), PASOS.indexOf(paso));
+              await a.en(correr, PASOS.indexOf(paso) + 1);
             } else {
               // La prueba de arranque recorre el selector real; acá medimos los tres tintes sin recargar toda la conversación.
               await a.en((paso) => { document.documentElement.dataset.fondoPaso = paso; }, paso);
@@ -467,7 +473,7 @@ async function arranque() {
     ok(p?.capa?.startsWith("url(") && p.vidrio === "si", `con una foto, la app nace con el fondo pintado (${JSON.stringify(p)})`);
     await a.ir("ajustes");
     await a.en(() => document.querySelector('[data-fondo-id="marea"]').click());
-    await a.en(() => [...document.querySelectorAll(".fondo-pie .pn-seg button")].at(-1).click());
+    await a.en(correr, 3);
     const v = await a.en(() => [document.documentElement.dataset.fondo, document.documentElement.dataset.fondoPaso, localStorage.getItem("trama.fondo")]);
     ok(v[0] === "marea" && v[1] === "mucha" && v[2] === '{"id":"marea","paso":"mucha","v":2}', `elegir otro fondo y «Mucha» se ve al toque y queda guardado (${v.join(" ")})`);
     await a.cdp("Emulation.setDeviceMetricsOverride", { width: 1000, height: ALTO, deviceScaleFactor: 2, mobile: true });
@@ -550,7 +556,13 @@ async function aparienciaPrueba() {
     await probar("tema", "color", '.ap-temas button[data-tema-id="tinta"]', 0, "tema");
     await probar("acento", "color", '.pn-muestra-btn[data-acento="agua"]', 0, "acento");
     await probar("fondo", "fondo", '[data-fondo-id="aurora"]', 0, "fondo");
-    await probar("transparencia", "fondo", ".fondo-pie .pn-seg button", 2, "paso");
+    const paso0 = (await estado()).paso;
+    await a.en(correr, 3);
+    await espera(1100);
+    ok((await estado()).paso === "mucha", `transparencia: se ve al toque (${paso0} → mucha)`);
+    await click(".ap-deshacer");
+    ok((await estado()).paso === paso0, "transparencia: deshacer la devuelve");
+    await a.en(correr, 2);
     await probar("letra", "letra", ".pn-letra button", 2, "letra");
     for (const [opc, campo] of [["ajustes.fuente", "sans"], ["ajustes.mono", "mono"]]) {
       await click(`[data-opc="${opc}"] .pick > .pbtn`);

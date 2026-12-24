@@ -1,7 +1,7 @@
 // Ajustes > Apariencia: color, fondo y letra mirando un chat de muestra hecho con las piezas del chat de verdad.
 // Todo se guarda al momento (salir sin «Listo» no pierde nada); deshacer y «mantené: antes» salen de apariencia-historia.ts.
-import { useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { ChevronRight, Eye, Image as IcFoto, Palette, Type, Undo2 } from "lucide-react";
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { ArrowLeft, ChevronDown, ChevronRight, Eye, Image as IcFoto, Palette, Paperclip, Pipette, Send, Type, Undo2, X } from "lucide-react";
 import { useAngosto } from "../angosto";
 import { elegirApariencia } from "../apariencia";
 import { fuente } from "../datos/fuente";
@@ -18,15 +18,26 @@ import { ACENTOS, BASE_TEMA_DEF, TEMA_MIO, TEMAS, contraste, derivarTema, normal
 import { alCambiarApariencia, apariencia, FUENTES, LETRA_DEF, LETRA_MAX, LETRA_MIN, MONOS, verSinGuardar, type Apariencia, type Fuente } from "../tipografia";
 import { alCambiarVidrio, cambiarVidrio, vidrioElegido, vidrioEnWindows, vidrioSoportado } from "../vidrio";
 import { Boton, Interruptor } from "../ui/componentes";
-import { IcApariencia, IcAtencion, IcCodigo, IcEditar, IcImagen, IcLetra, IcOk, IcTipografia, ICONO } from "../ui/iconos";
-import { Tooltip } from "../ui/apoyo";
+import { IcAtencion, IcEditar, IcImagen, IcOk, ICONO } from "../ui/iconos";
+import { Info, Tooltip } from "../ui/apoyo";
 import { crearHistoria } from "./apariencia-historia";
 import { pendienteDeMostrar, suscribir } from "./ajustes-nav";
 import { CerrarApariencia } from "./AjustesNav";
 import "./apariencia.css";
 
-type DatoProps = { nombre: ClaveSola; que: ClaveSola; icono?: ReactNode; children: ReactNode };
-type Fila = (p: DatoProps) => ReactNode;
+/** Un bloque del panel: el nombre, su explicación en el ⓘ y lo elegido a la derecha. `data-opc` es adonde salta el buscador de Ajustes. */
+function Seccion({ nombre, que, valor, children }: { nombre: ClaveSola; que?: ClaveSola; valor?: string; children: ReactNode }) {
+  return (
+    <section className="ap-sec" data-opc={nombre}>
+      <div className="ap-sec-cab">
+        <h3>{t(nombre)}</h3>
+        {que ? <Info>{t(que)}</Info> : null}
+        {valor ? <span className="ap-sec-valor">{valor}</span> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
 
 /** Lo que había antes de un cambio: con esto se deshace y se compara. */
 type Antes = { a: Apariencia; f: Eleccion; v: boolean; foto?: Foto };
@@ -68,7 +79,7 @@ const CAMPOS_MIO: { k: CampoColor; label: ClaveSola }[] = [
   { k: "acento", label: "ajustes.temaMioAcento" },
 ];
 
-function Color({ Dato }: { Dato: Fila }) {
+function Color() {
   const a = useSyncExternalStore(alCambiarApariencia, apariencia);
   const acentoActivo = normalizarHex(a.acento);
   const esMuestraFija = acentoActivo !== null && ACENTOS.some((m) => m.hex === acentoActivo);
@@ -83,9 +94,12 @@ function Color({ Dato }: { Dato: Fila }) {
     if (a.mio && !borradorGuardado) setBorrador(a.mio);
   }, [a.mio]);
   const salto = useSyncExternalStore(suscribir, pendienteDeMostrar);
-  useEffect(() => {
+  // En el mismo dibujo (no en un efecto): cuando Ajustes trae la fila a la vista, ya está abierta.
+  const [visto, setVisto] = useState<typeof salto>(null);
+  if (salto !== visto) {
+    setVisto(salto);
     if (salto?.opc === "ajustes.temaMio") setArmando(true);
-  }, [salto]);
+  }
 
   const derivado = useMemo(() => derivarTema(borrador), [borrador]);
   const ratioMin = Math.min(
@@ -100,60 +114,35 @@ function Color({ Dato }: { Dato: Fila }) {
     setBorrador((prev) => (borradorGuardado = { ...prev, [k]: limpio }));
   };
 
+  const nombreAcento = acentoActivo === null ? t("ap.delTema") : esMuestraFija ? t(`ajustes.acento.${ACENTOS.find((m) => m.hex === acentoActivo)!.id}`) : t("ajustes.acentoPropio");
+
   return (
     <>
-      <Dato nombre="ajustes.tema" que="ajustes.temaQue" icono={<IcApariencia {...ICONO} />}>
+      <Seccion nombre="ajustes.tema" que="ajustes.temaQue" valor={t(a.tema === TEMA_MIO ? "ajustes.tema.mio" : `ajustes.tema.${a.tema}`)}>
         <div className="pn-temas ap-temas" role="radiogroup" aria-label={t("ajustes.tema")}>
-          {TEMAS.map((id) => (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={id === a.tema}
-              data-tema-id={id}
-              onClick={() => poner({ tema: id })}
-            >
-              {/* La muestra pinta con los tokens del tema de la propia muestra (temas-colores.css); "sistema" es mitad grafito, mitad claro. */}
-              <span className="pn-muestra" aria-hidden="true">
+          {[...TEMAS, ...(a.mio ? [TEMA_MIO] : [])].map((id) => (
+            <button key={id} type="button" role="radio" aria-checked={id === a.tema} data-tema-id={id} onClick={() => poner({ tema: id })}>
+              {/* Cada muestra es un chat chico pintado con los tokens de su tema (temas-colores.css); "sistema" es mitad grafito, mitad claro. */}
+              <span className="ap-sw" aria-hidden="true">
                 {id === "sistema" ? (
                   <>
                     <i data-tema="grafito" />
                     <i data-tema="claro" />
+                    <b data-tema="grafito" />
                   </>
+                ) : id === TEMA_MIO ? (
+                  <i style={derivarTema(a.mio!).vars as CSSProperties} />
                 ) : (
                   <i data-tema={id} />
                 )}
               </span>
-              {t(`ajustes.tema.${id}`)}
+              {t(id === TEMA_MIO ? "ajustes.tema.mio" : `ajustes.tema.${id}`)}
             </button>
           ))}
-          {a.mio ? (
-            <button
-              key={TEMA_MIO}
-              type="button"
-              role="radio"
-              aria-checked={a.tema === TEMA_MIO}
-              data-tema-id={TEMA_MIO}
-              onClick={() => poner({ tema: TEMA_MIO })}
-            >
-              <span className="pn-muestra" aria-hidden="true">
-                <i
-                  style={
-                    {
-                      "--fondo-ventana": a.mio.fondo,
-                      "--sup-1": a.mio.superficie,
-                      "--acento": a.mio.acento,
-                    } as CSSProperties
-                  }
-                />
-              </span>
-              {t("ajustes.tema.mio")}
-            </button>
-          ) : null}
         </div>
-      </Dato>
+      </Seccion>
 
-      <Dato nombre="ajustes.acento" que="ajustes.acentoQue" icono={<IcApariencia {...ICONO} />}>
+      <Seccion nombre="ajustes.acento" que="ajustes.acentoQue" valor={nombreAcento}>
         <div className="pn-acento" role="group" aria-label={t("ajustes.acento")}>
           <button
             type="button"
@@ -183,29 +172,33 @@ function Color({ Dato }: { Dato: Fila }) {
                   }
                   onClick={() => poner({ acento: m.hex })}
                 >
-                  {activo ? <IcOk size={14} strokeWidth={2.5} aria-hidden="true" /> : null}
+                  {activo ? <IcOk size={16} strokeWidth={2.5} aria-hidden="true" /> : null}
                 </button>
               </Tooltip>
             );
           })}
-          <label className="pn-acento-propio" data-activo={acentoEsPropio ? "" : undefined}>
+          <label className="pn-acento-propio" data-activo={acentoEsPropio ? "" : undefined} style={acentoEsPropio ? ({ "--muestra": acentoActivo, "--muestra-texto": textoSobreAcento(acentoActivo) } as CSSProperties) : undefined}>
             <input
               type="color"
               value={valorColorPropio}
               aria-label={t("ajustes.acentoPropioAria")}
               onChange={(e) => poner({ acento: e.target.value })}
             />
-            <span>{t("ajustes.acentoPropio")}</span>
+            {acentoEsPropio ? <IcOk size={16} strokeWidth={2.5} aria-hidden="true" /> : <Pipette size={18} aria-hidden="true" />}
           </label>
         </div>
-      </Dato>
+      </Seccion>
 
-      <Dato nombre="ajustes.temaMio" que="ajustes.temaMioQue" icono={<IcEditar {...ICONO} />}>
-        <button type="button" className="ap-fila" aria-expanded={armando} onClick={() => setArmando(!armando)}>
-          <span>{t("ap.armar")}</span>
-          <span className="ap-fila-d">{t("ap.cuatro")}</span>
-          <ChevronRight size={16} aria-hidden="true" />
-        </button>
+      <section className="ap-sec" data-opc="ajustes.temaMio">
+        <div className="ap-fila-zona">
+          <button type="button" className="ap-fila" aria-expanded={armando} onClick={() => setArmando(!armando)}>
+            <IcEditar {...ICONO} aria-hidden="true" />
+            <span>{t("ap.armar")}</span>
+            <span className="ap-fila-d">{t("ap.cuatro")}</span>
+            {armando ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
+          </button>
+          <Info>{t("ajustes.temaMioQue")}</Info>
+        </div>
         <div className="pn-mio" hidden={!armando}>
           <div className="pn-mio-cols">
             {CAMPOS_MIO.map((c) => (
@@ -272,7 +265,7 @@ function Color({ Dato }: { Dato: Fila }) {
             ) : null}
           </div>
         </div>
-      </Dato>
+      </section>
     </>
   );
 }
@@ -280,7 +273,7 @@ function Color({ Dato }: { Dato: Fila }) {
 function Muestra({ id, nombre, puesto, alElegir, foto, children }: { id: FondoId | null; nombre: string; puesto: boolean; alElegir: () => void; foto?: string; children?: ReactNode }) {
   return (
     <button type="button" role="radio" className="fondo-op" aria-checked={puesto} data-fondo-id={id ?? "sin"} onClick={alElegir}>
-      <span className="fondo-mini" data-fondo-muestra={id ?? "sin"} data-tarjeta={id && (id !== FONDO_FOTO || foto) ? "" : undefined} style={foto ? { backgroundImage: `url("${foto}")` } : undefined} aria-hidden="true">
+      <span className="fondo-mini" data-fondo-muestra={id ?? "sin"} style={foto ? { backgroundImage: `url("${foto}")` } : undefined} aria-hidden="true">
         {children}
         {puesto ? (
           <span className="fondo-tilde">
@@ -293,13 +286,13 @@ function Muestra({ id, nombre, puesto, alElegir, foto, children }: { id: FondoId
   );
 }
 
-function Fondo({ Dato }: { Dato: Fila }) {
+function Fondo() {
+  const angosto = useAngosto();
   const { id, paso } = useSyncExternalStore(alCambiarFondo, fondoElegido);
   const foto = useSyncExternalStore(alCambiarFondo, fotoLista);
   useSyncExternalStore(alCambiarApariencia, apariencia);
   const [estado, setEstado] = useState<"" | "preparando" | "error" | "sin-guardar">("");
   const campo = useRef<HTMLInputElement>(null);
-  const etiqueta = useId();
 
   useEffect(() => void traerFoto(), []);
 
@@ -321,9 +314,11 @@ function Fondo({ Dato }: { Dato: Fila }) {
   const claro = getComputedStyle(document.documentElement).colorScheme === "light";
 
   return (
-    <Dato nombre="ajustes.fondo" que="ajustes.fondoQue" icono={<IcApariencia {...ICONO} />}>
-      <div className="fondo-ops" data-luz={claro ? "claro" : "oscuro"} data-fondo-paso={paso} role="radiogroup" aria-label={t("ajustes.fondo")}>
-        <Muestra id={null} nombre={t("ajustes.fondo.sin")} puesto={id === null} alElegir={() => ponerFondo({ id: null })} />
+    <Seccion nombre="ajustes.fondo" que="ajustes.fondoQue" valor={t(id === null ? "ajustes.fondo.sin" : `ajustes.fondo.${id}`)}>
+      <div className="fondo-ops" data-luz={claro ? "claro" : "oscuro"} role="radiogroup" aria-label={t("ajustes.fondo")}>
+        <Muestra id={null} nombre={t("ajustes.fondo.sin")} puesto={id === null} alElegir={() => ponerFondo({ id: null })}>
+          <X size={22} strokeWidth={1.75} />
+        </Muestra>
         {FONDOS.map((f) => (
           <Muestra key={f} id={f} nombre={t(`ajustes.fondo.${f}`)} puesto={id === f} alElegir={() => ponerFondo({ id: f })} />
         ))}
@@ -334,7 +329,7 @@ function Fondo({ Dato }: { Dato: Fila }) {
           foto={foto?.[claro ? "claro" : "oscuro"]}
           alElegir={() => (foto ? ponerFondo({ id: FONDO_FOTO }) : abrirGaleria())}
         >
-          {foto ? null : <IcImagen size={20} strokeWidth={1.75} />}
+          {foto ? null : <IcImagen size={22} strokeWidth={1.75} />}
         </Muestra>
       </div>
       <input
@@ -348,32 +343,48 @@ function Fondo({ Dato }: { Dato: Fila }) {
           if (archivo) void usar(archivo);
         }}
       />
-      <div className="fondo-pie">
-        {foto ? <Boton onClick={abrirGaleria}>{t("ajustes.fondo.otraFoto")}</Boton> : null}
-        <p className="fondo-nota" role="status">
-          {t(estado === "preparando" ? "ajustes.fondo.preparando" : "ajustes.fondo.privada")}
-        </p>
-        {estado === "error" || estado === "sin-guardar" ? (
-          <p className="fondo-nota" role="alert">
-            {t(estado === "error" ? "ajustes.fondo.error" : "ajustes.fondo.sinGuardar")}
-          </p>
-        ) : null}
-      </div>
       {id ? (
-        <div className="fondo-pie">
-          <span id={etiqueta} className="fondo-nota">
-            {t("ajustes.fondo.transparencia")}
-          </span>
-          <div className="pn-seg" role="group" aria-labelledby={etiqueta}>
+        <div className="ap-trans">
+          <div className="ap-sec-cab">
+            <h3>{t("ajustes.fondo.transparencia")}</h3>
+            <span className="ap-sec-valor">{t(`ajustes.fondo.paso.${paso}`)}</span>
+          </div>
+          <input
+            type="range"
+            className="ap-rango"
+            min={0}
+            max={PASOS.length - 1}
+            step={1}
+            value={PASOS.indexOf(paso)}
+            style={{ "--v": PASOS.indexOf(paso) / (PASOS.length - 1) } as CSSProperties}
+            aria-label={t("ajustes.fondo.transparencia")}
+            aria-valuetext={t(`ajustes.fondo.paso.${paso}`)}
+            onChange={(e) => ponerFondo({ paso: PASOS[Number(e.target.value)] })}
+          />
+          <div className="ap-rango-marcas" aria-hidden="true">
             {PASOS.map((p) => (
-              <button key={p} type="button" aria-pressed={p === paso} onClick={() => ponerFondo({ paso: p })}>
+              <span key={p} data-puesto={p === paso ? "" : undefined}>
                 {t(`ajustes.fondo.paso.${p}`)}
-              </button>
+              </span>
             ))}
           </div>
         </div>
       ) : null}
-    </Dato>
+      {angosto ? null : <p className="fondo-nota">{t("ap.fondoAncho")}</p>}
+      <p className="fondo-nota" role="status">
+        {t(estado === "preparando" ? "ajustes.fondo.preparando" : "ajustes.fondo.privada")}
+      </p>
+      {estado === "error" || estado === "sin-guardar" ? (
+        <p className="fondo-nota" role="alert">
+          {t(estado === "error" ? "ajustes.fondo.error" : "ajustes.fondo.sinGuardar")}
+        </p>
+      ) : null}
+      {foto ? (
+        <button type="button" className="ap-otra" onClick={abrirGaleria}>
+          <IcImagen size={18} strokeWidth={1.75} aria-hidden="true" /> {t("ajustes.fondo.otraFoto")}
+        </button>
+      ) : null}
+    </Seccion>
   );
 }
 
@@ -381,11 +392,11 @@ const opcionesFuente = (fuentes: readonly Fuente[]): Opcion[] =>
   fuentes.map((f, i) => ({ id: f.id, nombre: f.nombre ?? t("ajustes.fuenteSistema"), desc: f.nombre === null ? t("ajustes.fuenteSistemaQue") : "", rec: i === 0, fuente: f.pila }));
 const LETRAS = Array.from({ length: LETRA_MAX - LETRA_MIN + 1 }, (_, i) => LETRA_MIN + i);
 
-function Letra({ Dato }: { Dato: Fila }) {
+function Letra() {
   const a = useSyncExternalStore(alCambiarApariencia, apariencia);
   return (
     <>
-      <Dato nombre="ajustes.letra" que="ajustes.letraQue" icono={<IcLetra {...ICONO} />}>
+      <Seccion nombre="ajustes.letra" que="ajustes.letraQue" valor={t("ajustes.letraPx", { n: a.letra })}>
         <div className="pn-letra" role="radiogroup" aria-label={t("ajustes.letra")}>
           {LETRAS.map((n) => (
             <button key={n} type="button" role="radio" aria-checked={n === a.letra} aria-label={t("ajustes.letraPx", { n })} data-def={n === LETRA_DEF ? "" : undefined} onClick={() => poner({ letra: n })}>
@@ -393,17 +404,17 @@ function Letra({ Dato }: { Dato: Fila }) {
             </button>
           ))}
         </div>
-      </Dato>
-      <Dato nombre="ajustes.fuente" que="ajustes.fuenteQue" icono={<IcTipografia {...ICONO} />}>
+      </Seccion>
+      <Seccion nombre="ajustes.fuente" que="ajustes.fuenteQue">
         <div className="pn-sel pn-abajo">
           <Selector etiqueta={t("ajustes.fuente")} opciones={opcionesFuente(FUENTES)} valor={a.fuente} alElegir={(fuente) => poner({ fuente })} abierto={MODO.variante === "fuente"} reserva={enOtros("ajustes.fuenteSistema")} />
         </div>
-      </Dato>
-      <Dato nombre="ajustes.mono" que="ajustes.monoQue" icono={<IcCodigo {...ICONO} />}>
+      </Seccion>
+      <Seccion nombre="ajustes.mono" que="ajustes.monoQue">
         <div className="pn-sel pn-abajo">
           <Selector etiqueta={t("ajustes.mono")} opciones={opcionesFuente(MONOS)} valor={a.mono} alElegir={(mono) => poner({ mono })} abierto={MODO.variante === "mono"} reserva={enOtros("ajustes.fuenteSistema")} />
         </div>
-      </Dato>
+      </Seccion>
     </>
   );
 }
@@ -416,11 +427,20 @@ function ChatMuestra({ fondo }: { fondo: Eleccion }) {
   const claro = document.documentElement.style.colorScheme === "light" || document.documentElement.dataset.tema === "claro";
   const url = id === FONDO_FOTO ? foto?.[claro ? "claro" : "oscuro"] : undefined;
   const ts = useMemo(() => new Date().setHours(20, 29, 0, 0), []);
+  const ts2 = ts + 180_000;
   return (
     <div className="ap-muestra" data-fondo-muestra={id ?? "sin"} style={url ? { backgroundImage: `url("${url}")` } : undefined}>
       <div className="ap-chat" inert>
-        <div className="ap-migas">{t("ap.muestraTitulo")}</div>
+        <div className="ap-migas">
+          <span>{t("ap.muestraTitulo")}</span>
+        </div>
         <div className="ap-conv">
+          <div className="yo ap-largo">
+            <Texto texto={t("ap.muestraPregunta")} propio />
+          </div>
+          <div className="ap-hizo ap-largo">
+            <ChevronRight size={14} aria-hidden="true" /> {t("ap.muestraHizo")}
+          </div>
           <div className="el">
             <Texto texto={t("ap.muestraEl")} vivo={false} />
           </div>
@@ -428,6 +448,19 @@ function ChatMuestra({ fondo }: { fondo: Eleccion }) {
           <div className="yo">
             <Texto texto={t("ap.muestraYo")} propio />
           </div>
+          <div className="el ap-largo">
+            <Texto texto={t("ap.muestraFin")} vivo={false} />
+          </div>
+          <div className="ap-largo">
+            <Hora ts={ts2} />
+          </div>
+        </div>
+        <div className="ap-caja ap-largo">
+          <Paperclip size={18} aria-hidden="true" />
+          <span>{t("ap.muestraCaja")}</span>
+          <i>
+            <Send size={16} aria-hidden="true" />
+          </i>
         </div>
       </div>
     </div>
@@ -437,8 +470,9 @@ function ChatMuestra({ fondo }: { fondo: Eleccion }) {
 type Pestana = "color" | "fondo" | "letra";
 const PESTANA_DE: Partial<Record<string, Pestana>> = { "ajustes.tema": "color", "ajustes.acento": "color", "ajustes.temaMio": "color", "ajustes.fondo": "fondo", "ajustes.vidrio": "fondo", "ajustes.letra": "letra", "ajustes.fuente": "letra", "ajustes.mono": "letra" };
 
-export function AjustesApariencia({ Dato, DatoConTexto }: { Dato: Fila; DatoConTexto: Fila }) {
+export function AjustesApariencia() {
   useIdioma();
+  const angosto = useAngosto();
   const pasos = useSyncExternalStore(historia.suscribir, historia.pasos);
   useSyncExternalStore(alCambiarApariencia, apariencia);
   const fondo = useSyncExternalStore(alCambiarFondo, fondoElegido);
@@ -449,10 +483,13 @@ export function AjustesApariencia({ Dato, DatoConTexto }: { Dato: Fila; DatoConT
   const [antes, setAntes] = useState(false);
   const hayFondo = fondoDisponible || vidrioSoportado;
 
-  useEffect(() => {
+  // En el mismo dibujo (no en un efecto): el salto del buscador busca la fila apenas se dibuja, y tiene que estar a la vista.
+  const [visto, setVisto] = useState<typeof salto>(null);
+  if (salto !== visto) {
+    setVisto(salto);
     const p = salto ? PESTANA_DE[salto.opc] : undefined;
     if (p) setPestana(p);
-  }, [salto]);
+  }
 
   // Mientras se mantiene, se ve lo de antes; no se guarda nada. Al soltar (o al irse) vuelve lo elegido.
   useEffect(() => {
@@ -477,10 +514,23 @@ export function AjustesApariencia({ Dato, DatoConTexto }: { Dato: Fila; DatoConT
 
   return (
     <div className="ap">
-      <div className="ap-barra">
+      <header className="ap-barra">
+        {angosto ? (
+          <button type="button" className="ap-volver" aria-label={t("panel.ajustes")} onClick={() => cerrar?.()}>
+            <ArrowLeft size={20} aria-hidden="true" />
+          </button>
+        ) : null}
+        <h2 className="ap-titulo">{t("aj.cat.apariencia")}</h2>
+        {/* Sin cambios no se ven, pero guardan su lugar: nada se corre al aparecer. */}
         <button type="button" className="ap-deshacer" disabled={!pasos} aria-label={t("ap.deshacer")} data-tip={t("ap.deshacer")} onClick={() => { const x = historia.deshacer(); if (x) void volverA(x); }}>
-          <Undo2 size={18} aria-hidden="true" />
+          <Undo2 size={20} aria-hidden="true" />
         </button>
+        <button type="button" className="ap-listo" onClick={() => { historia.borrar(); cerrar?.(); }}>
+          {t("ap.listo")}
+        </button>
+      </header>
+      <div className="ap-vista">
+        <ChatMuestra fondo={antes ? (historia.inicio()?.f ?? fondo) : fondo} />
         <button
           type="button"
           className="ap-antes"
@@ -496,12 +546,7 @@ export function AjustesApariencia({ Dato, DatoConTexto }: { Dato: Fila; DatoConT
         >
           <Eye size={16} aria-hidden="true" /> {t("ap.antes")}
         </button>
-        <button type="button" className="ap-listo" onClick={() => { historia.borrar(); cerrar?.(); }}>
-          {t("ap.listo")}
-        </button>
       </div>
-      <p className="ap-nota">{t("ap.guardado")}</p>
-      <ChatMuestra fondo={antes ? (historia.inicio()?.f ?? fondo) : fondo} />
       <div className="ap-panel">
         <div className="ap-pestanas" role="tablist">
           {pestanas.map((p) => (
@@ -510,24 +555,27 @@ export function AjustesApariencia({ Dato, DatoConTexto }: { Dato: Fila; DatoConT
             </button>
           ))}
         </div>
-        <div role="tabpanel" hidden={pestana !== "color"}>
-          <Color Dato={Dato} />
+        <div role="tabpanel" className="ap-hoja" hidden={pestana !== "color"}>
+          <Color />
         </div>
         {hayFondo ? (
-          <div role="tabpanel" hidden={pestana !== "fondo"}>
-            {fondoDisponible ? <Fondo Dato={Dato} /> : null}
+          <div role="tabpanel" className="ap-hoja" hidden={pestana !== "fondo"}>
+            {fondoDisponible ? <Fondo /> : null}
             {vidrioSoportado ? (
-              <DatoConTexto nombre="ajustes.vidrio" que={vidrioEnWindows ? "ajustes.vidrioQueWindows" : "ajustes.vidrioQue"} icono={<IcApariencia {...ICONO} />}>
-                <div className="pn-sel">
+              <section className="ap-sec" data-opc="ajustes.vidrio">
+                <div className="ap-sec-cab">
+                  <h3>{t("ajustes.vidrio")}</h3>
                   <Interruptor activo={vidrio} aria-label={t("ajustes.vidrio")} alCambiar={(si) => { anotar("vidrio"); elegirVidrio(si); }} />
                 </div>
-              </DatoConTexto>
+                <p className="fondo-nota">{t(vidrioEnWindows ? "ajustes.vidrioQueWindows" : "ajustes.vidrioQue")}</p>
+              </section>
             ) : null}
           </div>
         ) : null}
-        <div role="tabpanel" hidden={pestana !== "letra"}>
-          <Letra Dato={Dato} />
+        <div role="tabpanel" className="ap-hoja" hidden={pestana !== "letra"}>
+          <Letra />
         </div>
+        <p className="ap-nota">{t("ap.guardado")}</p>
       </div>
     </div>
   );
