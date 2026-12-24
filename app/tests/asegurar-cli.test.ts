@@ -136,7 +136,7 @@ test("dos recompilaciones a la vez: una compila, la otra espera y no vuelve a co
 /** Una copia con `scripts/test.mjs` y una prueba que corre el pa compilado; el .js es grande para que escribirlo lleve su tiempo. */
 function armarSuite(nombre: string) {
   const app = armar(nombre);
-  for (const f of ["test.mjs", "aislar-pruebas.mjs"]) copyFileSync(path.resolve(import.meta.dirname, "../scripts", f), path.join(app, "scripts", f));
+  for (const f of ["test.mjs", "aislar-pruebas.mjs", "temporales.mjs"]) copyFileSync(path.resolve(import.meta.dirname, "../scripts", f), path.join(app, "scripts", f));
   for (const f of ["aislar.ts", "sesion-prueba.ts", "turno.ts"]) copyFileSync(path.resolve(import.meta.dirname, "../electron", f), path.join(app, "electron", f)); // los cargan aislar-pruebas.mjs y test.mjs
   writeFileSync(path.join(app, "package.json"), '{ "type": "module" }\n');
   const relleno = Array.from({ length: 4000 }, (_, i) => `export const r${i} = "${"x".repeat(60)}";`).join("\n");
