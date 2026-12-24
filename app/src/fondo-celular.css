@@ -76,13 +76,13 @@ html[data-fondo][data-vidrio][data-tema] {
   --fondo-dibujo: none;
 }
 
-/* --- Los tintes: cuánto del panel queda delante del dibujo, en tres pasos parejos (con «Ninguna», todo). Sólo el panel: ninguna pieza sale
+/* --- Los tintes: cuánto del panel queda delante del dibujo, en tres pasos que se distinguen a simple vista (con «Ninguna», todo). Sólo el panel: ninguna pieza sale
    de estos números. */
 :root[data-fondo] {
-  --f-panel: 34%;
+  --f-panel: 40%;
 }
 :root[data-fondo][data-fondo-paso="poca"] {
-  --f-panel: 67%;
+  --f-panel: 72%;
 }
 :root[data-fondo][data-fondo-paso="mucha"] {
   --f-panel: 0%;

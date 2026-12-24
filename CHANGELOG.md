@@ -40,6 +40,7 @@
 - **Los mensajes programados no se pierden si falla un guardado:** el próximo guardado escribe todo lo que faltaba.
 - **Al limpiar ramas ya integradas,** no se toca la de un worker que sigue trabajando.
 - **La lista del celular, prolija también con los chats quietos:** cada chat es su propia pieza con sus workers adentro, cada proyecto plegado es un solo renglón de orilla a orilla con sus datos en columna, «Archivados» es un rótulo corto y el último renglón ya no se corta contra la barra de abajo.
+- **La transparencia del fondo ya no toca los mensajes:** en el celular, «Transparencia» cambia sólo cuánto se ve el dibujo o la foto entre las piezas, con cuatro pasos bien distintos. Los globos, las tarjetas, la cabecera, la caja de escribir y la lista quedan sólidos y se ven igual en todos, también en la muestra de Apariencia. En la computadora, los globos quedan sólidos con la ventana translúcida.
 
 ## 0.3.94
 
