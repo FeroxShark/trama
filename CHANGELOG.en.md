@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.93
 
 - **The desktop window is easier to read:** chats and workers are spaced and aligned, the summary on top is lighter, the bottom buttons have names, the chat is wider and a narrow sidebar leaves room for names.
 - **Trama can be updated from your phone:** the notice sits under the name, shows what is running and what gets cut, asks for the PC password and follows the progress until it is back. Cancelling a wait now always cancels.

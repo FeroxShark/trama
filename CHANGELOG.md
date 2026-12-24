@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.93
 
 - **La ventana de la computadora se lee mejor:** chats y workers separados y alineados, un resumen liviano arriba, nombres en los botones de abajo, el chat más ancho y, con la barra angosta, lugar para los nombres.
 - **Trama se actualiza desde el celular:** el aviso está debajo del nombre, muestra qué está corriendo y qué se corta, pide la contraseña de la PC y sigue el avance hasta que vuelve. Cancelar una espera ahora cancela siempre.
