@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.94
 
 - **The chat on the phone, in separate pieces:** the header floats, each reply sits in its own bubble (full width when it has a table, code, an image or a diff), your message takes the accent color, and the steps line, “Waiting for N workers” and the message box are each their own piece.
 - **The chat list on the phone, in separate pieces:** the summary, projects with their color and name, search, each chat with its workers inside and the bottom bar each float in their own piece, with or without a chosen background.

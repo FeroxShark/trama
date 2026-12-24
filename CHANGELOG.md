@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.94
 
 - **El chat del celular, en piezas sueltas:** la cabecera flota, cada respuesta va en su globo (a todo el ancho si trae una tabla, código, una imagen o un diff), tu mensaje toma el color de acento, y el renglón de pasos, «Esperando N workers» y la caja de escribir son cada uno su pieza.
 - **La lista de chats del celular, en piezas sueltas:** el resumen, los proyectos con su color y su nombre, el buscador, cada chat con sus workers adentro y la barra de abajo flotan cada uno en su pieza, con o sin fondo elegido.
