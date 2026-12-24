@@ -109,14 +109,15 @@ export function crearProgramados(deps: Deps) {
   let foto: Foto = { version: 1, siguiente: 1, mensajes: [], pospuestos: [] };
   let cargado: Promise<void> | null = null;
   let timer: unknown = null;
-  /** Guardados en orden: dos escrituras no se pisan. */
+  /** Guardados en orden: dos escrituras no se pisan. Una que falla la recibe quien la pidió y no traba las siguientes. */
   let escritura: Promise<void> = Promise.resolve();
 
   const estado = (): Estado => ({ mensajes: foto.mensajes.map((m) => ({ ...m })), pospuestos: foto.pospuestos.map((p) => ({ ...p })) });
   const guardar = () => {
     const json = JSON.stringify(foto);
-    escritura = escritura.then(() => deps.escribir(json));
-    return escritura;
+    const esta = escritura.then(() => deps.escribir(json));
+    escritura = esta.catch(() => {});
+    return esta;
   };
   const cargar = () => (cargado ??= deps.leer().then((j) => {
     // Un archivo ilegible o de otra versión no autoriza a sobrescribirlo con una lista vacía.
@@ -156,13 +157,22 @@ export function crearProgramados(deps: Deps) {
         const despiertan = foto.pospuestos.filter((p) => p.hasta <= ahora);
         if (despiertan.length) {
           foto = { ...foto, pospuestos: foto.pospuestos.filter((p) => p.hasta > ahora) };
-          await guardar();
+          // Sin guardar no se avisa: vuelven a la lista para que el guardado siguiente no los borre.
+          await guardar().catch((e) => {
+            const nuevos = despiertan.filter((p) => !foto.pospuestos.some((x) => x.sid === p.sid));
+            foto = { ...foto, pospuestos: [...foto.pospuestos, ...nuevos] };
+            throw e;
+          });
           for (const p of despiertan) deps.avisar({ ...estado(), desperto: p });
         }
         for (const m of salen) {
           // Primero se saca de la lista (y se guarda): si Trama se cierra a mitad de la entrega no sale dos veces.
           foto = { ...foto, mensajes: foto.mensajes.filter((x) => x.id !== m.id) };
-          await guardar();
+          // Sin guardar no sale: vuelve a la lista para que el guardado siguiente no lo borre.
+          await guardar().catch((e) => {
+            foto = { ...foto, mensajes: [...foto.mensajes, m].sort((a, b) => a.cuando - b.cuando || a.id - b.id) };
+            throw e;
+          });
           try {
             await deps.encolar(m);
             deps.avisar({ ...estado(), salio: { id: m.id, sid: m.sid } });

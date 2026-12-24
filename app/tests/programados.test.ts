@@ -242,3 +242,54 @@ test("resolverCuando rechaza horas, minutos y días desbordados en una fecha com
   }
   assert.equal(resolverCuando("2026-11-05 23:59", T0), new Date(2026, 10, 5, 23, 59).getTime());
 });
+
+/** Un disco que falla las veces que se le pida; lo demás anda. */
+function discoQueFalla() {
+  const d = { json: null as string | null, fallas: 0, enviados: [] as string[], avisos: [] as Aviso[] };
+  let t = T0;
+  const p = crearProgramados({
+    leer: async () => d.json,
+    escribir: async (j) => {
+      if (d.fallas > 0) {
+        d.fallas--;
+        throw new Error("disco lleno");
+      }
+      d.json = j;
+    },
+    ahora: () => t,
+    poner: () => ({}),
+    cancelar: () => {},
+    encolar: async (m) => void d.enviados.push(m.texto),
+    avisar: (a) => void d.avisos.push(a),
+  });
+  return { d, p, adelantar: (hasta: number) => void (t = hasta) };
+}
+
+test("un guardado fallido lo recibe quien lo pidió y no traba los siguientes", async () => {
+  const { d, p } = discoQueFalla();
+  d.fallas = 1;
+  const uno = p.programar(pedido(T0 + 10 * MIN, "uno"));
+  const dos = p.programar(pedido(T0 + 20 * MIN, "dos"));
+  await assert.rejects(uno, /disco lleno/);
+  await dos;
+  assert.deepEqual(leerFoto(d.json).mensajes.map((m) => m.texto), ["uno", "dos"]);
+});
+
+test("si no se puede guardar al vencer, el mensaje y el pospuesto no se pierden con el guardado siguiente", async () => {
+  const { d, p, adelantar } = discoQueFalla();
+  await p.programar(pedido(T0 + 10 * MIN, "uno"));
+  adelantar(T0 + 10 * MIN);
+  d.fallas = 1;
+  await assert.rejects(p.vencer(), /disco lleno/);
+  await p.posponer("sid-b", T0 + 20 * MIN);
+  assert.deepEqual(d.enviados, []);
+  assert.deepEqual(leerFoto(d.json).mensajes.map((m) => m.texto), ["uno"]);
+
+  adelantar(T0 + 20 * MIN);
+  d.fallas = 1;
+  await assert.rejects(p.vencer(), /disco lleno/);
+  await p.vencer();
+  assert.deepEqual(d.enviados, ["uno"]);
+  assert.equal(d.avisos.filter((a) => a.desperto?.sid === "sid-b").length, 1);
+  assert.deepEqual(leerFoto(d.json), { version: 1, siguiente: 2, mensajes: [], pospuestos: [] });
+});
