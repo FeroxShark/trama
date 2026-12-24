@@ -12,7 +12,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { lanzarElectron } from "./electron-aislado.mjs";
+import { cerrarElectron, lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-uso-")));
@@ -226,7 +226,7 @@ try {
   await foto("tope");
 } finally {
   ws.close();
-  app.kill();
+  await cerrarElectron(app);
   rmSync(tmp, { recursive: true, force: true });
 }
 console.log(fallas ? `${fallas} falla(s)` : "todo ok");

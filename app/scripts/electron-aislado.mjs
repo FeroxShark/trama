@@ -58,6 +58,16 @@ export function lanzarElectron(args, opciones = {}) {
   return spawn(ELECTRON, p.args, { windowsHide: true, ...opciones, env: p.env });
 }
 
+/** Cierra la app y espera a que salga (al cerrar todavía guarda): recién ahí se puede borrar su carpeta. Pasado `tope`, la corta. */
+export async function cerrarElectron(app, tope = 10_000) {
+  if (app.exitCode !== null || app.signalCode !== null) return;
+  const salio = new Promise((ok) => app.once("exit", ok));
+  app.kill();
+  const reloj = setTimeout(() => app.kill("SIGKILL"), tope);
+  await salio;
+  clearTimeout(reloj);
+}
+
 /** `spawnSync` de Electron. */
 export function lanzarElectronSync(args, opciones = {}) {
   const p = preparar(args, opciones.env);
