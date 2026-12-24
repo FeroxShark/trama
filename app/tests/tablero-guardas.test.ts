@@ -137,7 +137,6 @@ for (const rt of ["ts", "py"] as const) {
     assert.equal(red(env), "");
   });
 
-  // En Windows el home del sistema no se puede fingir en el hijo de Python, que además no corre ahí.
   test(`[${rt}] con el ~/tablero de siempre sí se habla con el panel de verdad`, opts, async () => {
     const { casa, env } = entorno(rt);
     const a = await correr(rt, { ...env, GUARDAS_CASA: casa }, pregunta("Azul", "Gris"));
