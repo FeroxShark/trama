@@ -5,7 +5,7 @@
 // como lo mata systemd-oomd: sin evento en `eventos.jsonl` y sin borrar la sesión. La
 // barra tiene que enterarse sola (≤ 10 s): los dos salen de "Hot" y la carpeta de su proyecto, plegada, dice
 // "2 died"; al abrirla el líder sigue ahí, marcado "Died", con el worker colgando, "Died" y sin el anillo. Después lo retoma con
-// el botón (no lanza nada) y le escribe: recién ahí sale el `claude --resume`, en su carpeta.
+// el botón (sale un `claude --resume` ocioso, en su carpeta, sin mandarle nada) y le escribe: el mensaje llega a ese proceso.
 // Nada toca `pa` ni a Claude de verdad: PA_STATE, HILOS_STATE, CLAUDE_CONFIG_DIR, el perfil
 // y el registry son temporales.
 //   npm run build && node scripts/prueba-vigia.mjs
@@ -36,7 +36,7 @@ writeFileSync(
 const lider = spawn("sleep", ["120"], { stdio: "ignore" });
 const sesiones = path.join(tmp, "sesiones");
 mkdirSync(sesiones);
-const arranque = Number(readFileSync(`/proc/${lider.pid}/stat`, "utf8").split(") ").at(-1).split(" ")[19]);
+const arranque = readFileSync(`/proc/${lider.pid}/stat`, "utf8").split(") ").at(-1).split(" ")[19]; // texto, como lo anota Claude Code
 writeFileSync(
   path.join(sesiones, `${lider.pid}.json`),
   JSON.stringify({
@@ -54,6 +54,7 @@ writeFileSync(
 
 // Su conversación en el disco, como la deja Claude Code: de ahí sale la carpeta al retomarlo.
 const logClaude = path.join(tmp, "claude-falso.log");
+const logDicho = path.join(tmp, "claude-dicho.log");
 mkdirSync(path.join(tmp, "claude", "projects", "-proy-brote"), { recursive: true });
 writeFileSync(
   path.join(tmp, "claude", "projects", "-proy-brote", `${SID}.jsonl`),
@@ -78,6 +79,7 @@ const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
     HILOS_CLAUDE: path.join(raiz, "scripts/claude-falso.mjs"),
     CLAUDE_CONFIG_DIR: path.join(tmp, "claude"),
     TRAMA_FALSO_LOG: logClaude,
+    TRAMA_FALSO_DICHO: logDicho,
     HILOS_NPM: path.join(raiz, "scripts/npm-falso.sh"),
     HILOS_AGY: "/nonexistent/agy", // sin agy instalado: el aviso de agy no sale ni toca la red
     NPM_FALSO_LOG: path.join(tmp, "npm-falso.log"),
@@ -153,6 +155,8 @@ const resumes = () =>
   existsSync(logClaude)
     ? readFileSync(logClaude, "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x)).filter((x) => x.args?.includes("--resume"))
     : [];
+/** Los mensajes de la persona que le llegaron a algún claude. */
+const dichos = () => (existsSync(logDicho) ? readFileSync(logDicho, "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x)) : []);
 const json = (f) => {
   try {
     return JSON.parse(readFileSync(path.join(tmp, "hilos", f), "utf8"));
@@ -204,7 +208,7 @@ try {
   const c = json("caidos.json");
   ok(c?.caidos?.some((x) => x.id === SID && x.nombre === "ana-prueba"), "caidos.json recuerda al líder caído");
 
-  // Retomarlo: un clic en su vista. Pasa a ser de la app sin lanzar nada ni mandarle nada.
+  // Retomarlo: un clic en su vista. Pasa a ser de la app y se levanta ocioso (`--resume`), sin mandarle nada.
   await en((sid) => document.querySelector(`[data-lider="${sid}"]`)?.click(), SID);
   ok(await hasta(() => !!document.querySelector("[data-retomar-lider]"), 5), "abierto, ofrece Resume en vez de la caja");
   ok(!(await en(() => !!document.querySelector(".caja textarea"))), "sin retomarlo no hay dónde escribirle");
@@ -213,19 +217,27 @@ try {
   ok(caja, `tras Resume, la caja de siempre${caja ? "" : ": " + (await en(() => document.querySelector(".composer, .caja")?.parentElement?.innerText))}`);
   const g = json("lideres.json")?.lideres?.find((x) => x.sid === SID);
   ok(g?.nombre === "ana-prueba" && g.cwd === path.join(tmp, "proy", "brote"), `lideres.json lo tiene, con su carpeta: ${JSON.stringify(g)}`);
-  ok(!resumes().length, "retomar no lanzó ningún claude");
-  ok(!(await en((sid) => !!document.querySelector(`[data-lider="${sid}"][data-caido]`), SID)), "en la barra ya no figura como muerto");
-
-  // Escribirle: recién ahora sale el `claude -p --resume`, en la carpeta donde vivía.
-  await en(() => document.querySelector(".caja textarea")?.focus());
-  await cdp("Input.insertText", { text: "seguimos" });
-  for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
   let lanzado = null;
   for (let i = 0; i < 100 && !lanzado; i++) {
     [lanzado] = resumes();
     if (!lanzado) await espera(100);
   }
-  ok(lanzado?.args?.[lanzado.args.indexOf("--resume") + 1] === SID && lanzado.cwd === path.join(tmp, "proy", "brote"), `al escribirle, claude --resume en su carpeta: ${lanzado?.cwd}`);
+  ok(lanzado?.args?.[lanzado.args.indexOf("--resume") + 1] === SID && lanzado.cwd === path.join(tmp, "proy", "brote"), `al retomarlo, claude --resume en su carpeta: ${lanzado?.cwd}`);
+  await espera(500);
+  ok(!dichos().length, "retomar no le mandó ningún mensaje");
+  ok(!(await en((sid) => !!document.querySelector(`[data-lider="${sid}"][data-caido]`), SID)), "en la barra ya no figura como muerto");
+
+  // Escribirle: el mensaje va al proceso que ya está levantado.
+  await en(() => document.querySelector(".caja textarea")?.focus());
+  await cdp("Input.insertText", { text: "seguimos" });
+  for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  let dicho = null;
+  for (let i = 0; i < 100 && !dicho; i++) {
+    [dicho] = dichos();
+    if (!dicho) await espera(100);
+  }
+  ok(dicho?.sid === SID && dicho.texto.includes("seguimos"), `al escribirle, le llega: ${JSON.stringify(dicho)}`);
+  ok(resumes().length === 1, `sin lanzar otro claude (${resumes().length})`);
 } finally {
   lider.kill("SIGKILL");
   app.kill();

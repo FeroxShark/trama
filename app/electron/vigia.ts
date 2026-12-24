@@ -9,6 +9,8 @@
 
 export type Proc = { pid: number; procStart: string | null };
 
+const clave = (p: Proc) => `${p.pid}:${p.procStart}`;
+
 /** Cada cuánto se pregunta por los procesos mirados. */
 export const CADA_MS = 10_000;
 
@@ -27,8 +29,9 @@ export function crearVigia(vive: (p: Proc) => boolean | Promise<boolean>, alMori
       const antes = mirados;
       const vivos = await Promise.all(antes.map((p) => vive(p)));
       if (vivos.every(Boolean)) return;
-      // Si mientras tanto llegó otro juego, ese manda: los muertos de este ya no están en él.
-      if (mirados === antes) poner(antes.filter((_, i) => vivos[i]));
+      // Sobre los de ahora: mientras se preguntaba pudo llegar otro juego, y los muertos pueden seguir en él.
+      const muertos = new Set(antes.filter((_, i) => !vivos[i]).map(clave));
+      poner(mirados.filter((p) => !muertos.has(clave(p))));
       alMorir();
     } finally {
       mirando = false;
@@ -45,8 +48,14 @@ export function crearVigia(vive: (p: Proc) => boolean | Promise<boolean>, alMori
     }
   };
   return {
-    /** Los procesos vivos de ahora (reemplaza a los de antes). */
-    mirar: (procs: readonly Proc[]) => poner(procs.map((p) => ({ pid: p.pid, procStart: p.procStart }))),
+    /**
+     * Los procesos vivos de ahora. Uno mirado que ya no viene no se olvida: se lo sigue hasta verlo morir. Cualquier
+     * relectura de las sesiones entre la muerte y la próxima vuelta lo saca de la lista, y sin eso nadie avisaba.
+     */
+    mirar: (procs: readonly Proc[]) => {
+      const nuevos = new Set(procs.map((p) => p.pid));
+      poner([...procs.map((p) => ({ pid: p.pid, procStart: p.procStart })), ...mirados.filter((p) => !nuevos.has(p.pid))]);
+    },
     /** Una vuelta ya (los tests; el reloj hace lo mismo). */
     tic,
     parar: () => poner([]),

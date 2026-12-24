@@ -5,6 +5,7 @@
 - **Lo que pediste no se da por terminado sin comparar:** cada pedido queda abierto hasta que el líder dice cómo lo comprobó, y le avisa cuáles faltan.
 - **Guardar en Ajustes > Modelos ya no pisa lo que cambiaste mientras tanto** desde el celular u otra ventana. Si es lo mismo, no guarda nada y te avisa.
 - **Turno de pruebas ocupado:** si `pa` no puede repetir la verificación porque hay otra batería corriendo, reintenta y, si sigue igual, dice «no se pudo comprobar» en vez de FALLA. Esa rama no entra sola.
+- **Un worker o un chat de terminal que se muere de golpe** se marca «Murió» enseguida. Antes a veces seguía figurando «Trabajando».
 
 ## 0.3.96
 

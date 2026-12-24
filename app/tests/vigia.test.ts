@@ -63,6 +63,25 @@ test("vigía: si llega otro juego de procesos mientras pregunta, manda el nuevo"
   v.parar();
 });
 
+test("vigía: una relectura que ya no trae al muerto no lo hace olvidar", async () => {
+  const vivos = new Set([1, 2]);
+  let avisos = 0;
+  const v = crearVigia(
+    (x) => vivos.has(x.pid),
+    () => avisos++,
+    3_600_000,
+  );
+  v.mirar([p(1), p(2)]);
+  vivos.delete(1);
+  // Otro cambio relee las sesiones antes de la vuelta del reloj: el muerto ya no viene.
+  v.mirar([p(2)]);
+  await v.tic();
+  assert.equal(avisos, 1);
+  await v.tic();
+  assert.equal(avisos, 1);
+  v.parar();
+});
+
 test("vivoEnPa: trabajando, trabado o en cola", () => {
   assert.equal(vivoEnPa({ estado: "trabajando", en_cola: false }), true);
   assert.equal(vivoEnPa({ estado: "colgado" }), true);
