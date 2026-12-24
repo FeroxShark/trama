@@ -16,6 +16,8 @@ import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
 
+/** Lo que el dedo corre antes de que la lista lo siga 1 a 1 (`UMBRAL_TOMA` de src/deslizar.ts). */
+const TOMA = 12;
 const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
 if (fotos) mkdirSync(fotos, { recursive: true });
@@ -802,7 +804,7 @@ try {
       await a.arrastrar({ x: p.x, y: p.y, dx: -206, pasos: 16, cada: 24, soltar: false });
       await espera(120);
       r = await g();
-      ok(Math.abs(r.listaDer - (W - 206)) <= 2, `arrastre: a mitad de camino la lista sigue al dedo (borde derecho ${r.listaDer.toFixed(1)}, esperado ${W - 206})`);
+      ok(Math.abs(r.listaDer - (W - 206 + TOMA)) <= 2, `arrastre: a mitad de camino la lista sigue al dedo (borde derecho ${r.listaDer.toFixed(1)}, esperado ${W - 206 + TOMA})`);
       ok(Math.abs(r.listaDer - r.hiloIzq) <= 1, `arrastre: el borde de la lista coincide con el del chat (${r.listaDer.toFixed(1)} y ${r.hiloIzq.toFixed(1)})`);
       ok(r.hiloVisible && r.listaVisible && r.scrollX <= 0, `arrastre: se ven los dos y la página no corre de costado (${JSON.stringify(r)})`);
       await a.foto("arrastre-mitad");
@@ -810,7 +812,7 @@ try {
       await a.dedo.mover(p.x - 60, p.y);
       await espera(1700);
       r = await g();
-      ok(Math.abs(r.listaDer - (W - 60)) <= 2, `arrastre: se puede volver atrás y quedarse quieto más de 1,5 s (${r.listaDer.toFixed(1)}, esperado ${W - 60})`);
+      ok(Math.abs(r.listaDer - (W - 60 + TOMA)) <= 2, `arrastre: se puede volver atrás y quedarse quieto más de 1,5 s (${r.listaDer.toFixed(1)}, esperado ${W - 60 + TOMA})`);
       await a.dedo.levantar();
       ok(await a.hasta(() => !document.querySelector(".app").hasAttribute("data-oculta") && !document.querySelector(".app > .barra > .barra-cuerpo").getAnimations().some((x) => !(x instanceof CSSTransition)), "lista"), "arrastre: soltado antes de la mitad y sin envión, vuelve a la lista");
       await espera(300);
@@ -831,7 +833,7 @@ try {
       await a.arrastrar({ x: 100, y: 500, dx: 150, pasos: 20, cada: 80, soltar: false });
       await espera(120);
       r = await g();
-      ok(Math.abs(r.listaDer - 150) <= 2 && Math.abs(r.listaDer - r.hiloIzq) <= 1, `arrastre: del chat, la lista entra con el dedo (borde ${r.listaDer.toFixed(1)}, chat ${r.hiloIzq.toFixed(1)}, esperado 150)`);
+      ok(Math.abs(r.listaDer - (150 - TOMA)) <= 2 && Math.abs(r.listaDer - r.hiloIzq) <= 1, `arrastre: del chat, la lista entra con el dedo (borde ${r.listaDer.toFixed(1)}, chat ${r.hiloIzq.toFixed(1)}, esperado ${150 - TOMA})`);
       ok(r.hiloVisible && r.listaVisible, "arrastre: del chat, se ven los dos");
       await a.dedo.levantar();
       serie = await a.en(serieHilo, 700);
@@ -937,7 +939,7 @@ try {
       await a.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
       await a.arrastrar({ x: 80, y: 500, dx: 150, pasos: 10, cada: 20, soltar: false });
       r = await g();
-      ok(Math.abs(r.listaDer - 150) <= 2, `arrastre: con «reducir movimiento» sigue al dedo (${r.listaDer.toFixed(1)})`);
+      ok(Math.abs(r.listaDer - (150 - TOMA)) <= 2, `arrastre: con «reducir movimiento» sigue al dedo (${r.listaDer.toFixed(1)})`);
       await a.dedo.levantar();
       await espera(60);
       r = await g();
