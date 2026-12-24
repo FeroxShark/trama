@@ -8,7 +8,7 @@
 //   cuadros    con la CPU 4 veces más lenta: el arrastre de la lista y el scroll del chat contra «Sin fondo»
 //   fotos      las capturas, en DIR (default /tmp/celu/fondo)
 //   arranque   al recargar con una foto puesta, la app aparece con el fondo ya pintado (sin un cuadro opaco) y «Sin fondo» no deja nada
-//   npm run build && node scripts/prueba-fondo.mjs [solidez|contraste|cuadros|arranque|fotos]   TEMAS=nord,claro  VISTAS=tablero,mision (las capturas de otros estados)  FOTO=<imagen para las capturas>
+//   npm run build && VENTANAS=4 node scripts/prueba-fondo.mjs [solidez|contraste|cuadros|arranque|fotos]   TEMAS=nord,claro  VISTAS=tablero,mision (las capturas de otros estados)  FOTO=<imagen para las capturas>
 // Requiere ImageMagick (`magick`) y, para los cuadros, Chrome (`CHROME=<binario>`).
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -34,6 +34,16 @@ const correr = (i) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(c, String(i));
   c.dispatchEvent(new Event("input", { bubbles: true }));
 };
+/** Varias ventanas a la vez (VENTANAS, cuatro si no se dice): cada una con su perfil y su puerto. */
+const enTandas = async (lista, hacer) => {
+  const cola = [...lista];
+  const turno = async () => {
+    while (cola.length) await hacer(cola.shift());
+  };
+  await Promise.all(Array.from({ length: Math.min(Number(process.env.VENTANAS ?? 4), lista.length) }, turno));
+};
+/** Un puerto por ventana: al azar, dos ventanas a la vez podían pedir el mismo. */
+let puertos = 9300 + Math.floor(Math.random() * 400);
 let fallas = 0;
 let medidas = 0;
 const ok = (cond, que) => {
@@ -65,7 +75,7 @@ async function chrome(puerto, perfil, consulta) {
 
 async function abrir(estado, extra = {}, navegador = null) {
   const tmp = mkdtempSync(path.join(taller, "app-"));
-  const puerto = 9300 + Math.floor(Math.random() * 600);
+  const puerto = puertos++;
   const app = navegador ? await chrome(puerto, path.join(tmp, "perfil"), navegador) : lanzarElectron([raiz, `--remote-debugging-port=${puerto}`, `--ozone-override-screen-size=${ANCHO * 2},${ALTO * 2}`], {
     env: { ...process.env, HILOS_CAPTURA: estado, HILOS_CAPTURA_MS: "900000", HILOS_PRUEBA: "900", HILOS_IDIOMA: "es", HILOS_STATE: path.join(tmp, "estado"), HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil"), PA_STATE: path.join(tmp, "pa"), HILOS_TABLERO: "/bin/false", HILOS_AGY: "/nonexistent/agy", ...extra },
     stdio: ["ignore", "ignore", process.env.DEPURAR ? "inherit" : "ignore"],
@@ -286,7 +296,7 @@ async function contraste() {
     for (const n of nombres) document.documentElement.style.removeProperty(n);
     for (const [k, v] of vars) document.documentElement.style.setProperty(k, v);
   }, VARS_ACENTO, hex ? Object.entries(derivarAcento(hex)) : []);
-  for (const [estado, vista] of VISTAS) {
+  const mirar = async ([estado, vista, tema]) => {
     const a = await abrir(estado);
     // En Ajustes se miden las tres pestañas de Apariencia, no sólo la del fondo.
     const partes = vista === "ajustes" ? ["fondo", "color", "letra"] : [null];
@@ -300,7 +310,7 @@ async function contraste() {
     };
     try {
       // La foto se elige en Ajustes y queda en este perfil: en las otras vistas se abre Ajustes una vez para ponerla.
-      for (const tema of TEMAS) {
+      {
         await a.poner(tema, null);
         await a.ir(vista);
         const base = new Map();
@@ -350,7 +360,8 @@ async function contraste() {
     } finally {
       a.cerrar();
     }
-  }
+  };
+  await enTandas(TEMAS.flatMap((tema) => VISTAS.map((v) => [...v, tema])), mirar);
 }
 
 /** La foto, desde cualquier vista: abre el panel de Ajustes por su botón de la lista y usa el campo de archivo. */
@@ -392,7 +403,7 @@ const pintados = () => {
   const sale = [];
   const conFondo = [];
   for (const e of panel.querySelectorAll("*")) {
-    if (e.closest("svg") || !aLaVista(e)) continue;
+    if (e.closest("svg") || e.matches(".hoja-velo") || !aLaVista(e)) continue; // el velo de una hoja abierta oscurece a propósito
     const s = getComputedStyle(e);
     if (s.visibility === "hidden" || s.display === "none") continue;
     const c = rgba(s.backgroundColor);
@@ -412,7 +423,20 @@ const pintados = () => {
     veces.set(n, (veces.get(n) ?? 0) + 1);
     sale.push({ que: `${n}#${veces.get(n)}`, c: c.join(","), alfa: c[3], sobreSolido });
   }
-  return { panel: nombre(panel), tinte: rgba(getComputedStyle(panel).backgroundColor), piezas: sale };
+  // Las letras que van sobre algo sólido: su color tampoco puede depender del paso.
+  const letras = [];
+  const w = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const e = n.parentElement;
+    if (!n.textContent.trim() || e.closest("svg, script, style") || !aLaVista(e) || getComputedStyle(e).visibility === "hidden") continue;
+    const r = e.getBoundingClientRect();
+    const sobre = solidas.some((p) => {
+      const q = p.getBoundingClientRect();
+      return p.contains(e) || (q.left <= r.left + 1 && q.top <= r.top + 1 && q.right >= r.right - 1 && q.bottom >= r.bottom - 1);
+    });
+    if (sobre) letras.push(`${nombre(e.closest("[class]") ?? e)} «${n.textContent.trim().slice(0, 18).replace(/\d/g, "0")}» ${rgba(getComputedStyle(e).color).join(",")}`);
+  }
+  return { panel: nombre(panel), tinte: rgba(getComputedStyle(panel).backgroundColor), piezas: sale, letras };
 };
 
 /** La transparencia sólo cambia el tinte del panel: los globos, las tarjetas y las piezas son sólidos y del mismo color en los cuatro pasos,
@@ -420,14 +444,18 @@ const pintados = () => {
 async function solidez() {
   const TODOS = ["nada", ...PASOS];
   // Lo que tiene que estar en cada vista: sin esto la prueba pasaría con una pantalla vacía.
-  const VISTAS = [
+  const VISTAS = process.env.ESTADOS?.split(",").map((e) => [e, "chat", {}]) ?? [
     ["lider", "chat", { cabecera: "header.migas", globo: "div.el#1", propio: "div.yo#1", caja: "div.caja.pozo" }],
     ["lider-formato", "chat", { globo: "div.el#1" }],
+    ["lider-tabla", "chat", {}],
+    ["lider-cola", "chat", {}],
+    ["lider-plan", "chat", {}],
+    ["lider-debate", "chat", {}],
     ["lider", "lista", { barra: "div.riel-nav-celular", proyectos: "div.riel-tira-proyectos" }],
     ["ajustes", "ajustes", { cabecera: "div.ap-migas#1", globo: "div.el#1", propio: "div.yo#1" }],
   ];
   const visto = {};
-  for (const [estado, vista, deben] of VISTAS) {
+  const mirar = async ([estado, vista, deben]) => {
     const a = await abrir(estado);
     try {
       for (const tema of TEMAS) {
@@ -467,6 +495,10 @@ async function solidez() {
           const otros = por[paso].piezas.filter((p) => base.get(p.que) !== p.c);
           ok(!otros.length && por[paso].piezas.length === base.size, `${donde}: de «poca» a «${paso}» no cambia el fondo de ninguna pieza${otros.length ? ` | ${otros.slice(0, 10).map((p) => `${p.que} ${base.get(p.que)} → ${p.c}`).join(" · ")}` : ""}`);
         }
+        for (const paso of PASOS) {
+          const otras = por[paso].letras.filter((l) => !por.nada.letras.includes(l));
+          ok(!otras.length, `${donde} ${paso}: ${por[paso].letras.length} textos sobre piezas, con el color de «Ninguna»${otras.length ? ` | ${otras.length} distintos: ${otras.slice(0, 12).join(" · ")}` : ""}`);
+        }
         const alfas = TODOS.map((paso) => por[paso].tinte[3]);
         ok(alfas[0] === 1 && alfas[1] < 1 && alfas[1] - alfas[2] >= 0.15 && alfas[2] - alfas[3] >= 0.15, `${donde}: el tinte del panel sí cambia (${por.nada.panel}: ${alfas.join(" > ")})`);
         (visto[`${tema} tinte`] ??= {})[`${estado}/${vista}`] = alfas.slice(1).join(" ");
@@ -474,7 +506,36 @@ async function solidez() {
     } finally {
       a.cerrar();
     }
-  }
+  };
+  /** La «Ventana translúcida» de la computadora: los globos de la muestra y el mensaje propio del chat, sólidos. */
+  const deEscritorio = async () => {
+    for (const [estado, sel] of [["ajustes", [".ap-migas", ".ap-conv > .el", ".ap-conv > .yo", ".ap-hizo", ".ap-caja"]], ["lider", [".conv > .yo"]]]) {
+      const a = await abrir(estado);
+      try {
+        await a.poner("grafito", null);
+        await a.ir(estado === "ajustes" ? "ajustes" : "chat");
+        await a.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+        await espera(500);
+        for (const tema of TEMAS) {
+          const alfas = await a.en((tema, sel) => {
+            Object.assign(document.documentElement.dataset, { tema, vidrio: "si" });
+            document.head.insertAdjacentHTML("beforeend", "<style>*{transition:none!important}</style>");
+            return sel.map((s) => {
+              const e = document.querySelector(s);
+              return e?.getClientRects().length ? getComputedStyle(e).backgroundColor : "no está";
+            });
+          }, tema, sel);
+          // Un color sin alfa: `rgb(r, g, b)` o `color(srgb r g b)`.
+          ok(alfas.every((c) => c !== "no está" && !/[/]|rgba|transparent/.test(c)), `${tema} ${estado}, ventana translúcida de la computadora: globos sólidos (${sel.map((s, i) => `${s} ${alfas[i]}`).join(" · ")})`);
+          if (process.env.DEPURAR_DIR) writeFileSync(path.join(process.env.DEPURAR_DIR, `vidrio-${estado}-${tema}.png`), await a.captura());
+        }
+      } finally {
+        a.cerrar();
+      }
+    }
+  };
+  if (!process.env.ESTADOS) await deEscritorio();
+  await enTandas(VISTAS, mirar);
   // La muestra y el chat de verdad, lo mismo.
   for (const [que, v] of Object.entries(visto)) {
     const [chat, muestra] = [v["lider/chat"], v["ajustes/ajustes"]];

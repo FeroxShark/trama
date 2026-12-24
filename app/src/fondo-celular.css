@@ -76,23 +76,20 @@ html[data-fondo][data-vidrio][data-tema] {
   --fondo-dibujo: none;
 }
 
-/* --- Los tintes: cuánto del panel queda, en tres pasos. El chat lleva un poco más de cuerpo que la lista. Sólo el panel: ninguna pieza
-   sale de estos números. */
+/* --- Los tintes: cuánto del panel queda delante del dibujo, en tres pasos parejos (con «Ninguna», todo). Sólo el panel: ninguna pieza sale
+   de estos números. */
 :root[data-fondo] {
-  --f-panel: 30%;
-  --f-centro: 38%;
+  --f-panel: 34%;
 }
 :root[data-fondo][data-fondo-paso="poca"] {
-  --f-panel: 78%;
-  --f-centro: 82%;
+  --f-panel: 67%;
 }
 :root[data-fondo][data-fondo-paso="mucha"] {
-  --f-panel: 12%;
-  --f-centro: 20%;
+  --f-panel: 0%;
 }
 :root[data-fondo][data-vidrio][data-tema] {
   --tinte-panel: color-mix(in srgb, var(--vidrio) var(--f-panel), transparent);
-  --tinte-panel-centro: color-mix(in srgb, var(--vidrio) var(--f-centro), transparent);
+  --tinte-panel-centro: color-mix(in srgb, var(--vidrio) var(--f-panel), transparent);
   --tinte-panel-fijo: color-mix(in srgb, var(--vidrio) 97%, transparent);
   --lienzo: transparent;
   --vidrio-grano: none;
@@ -109,7 +106,29 @@ html[data-fondo][data-vidrio][data-tema] {
 :root[data-fondo] :is(.barra-cuerpo, .hilo, .cs) {
   --capa-div: color-mix(in srgb, var(--texto) 12%, transparent);
 }
-/* Los textos secundarios necesitan contraste sobre cada zona del dibujo. */
+/* Los textos secundarios que van sueltos necesitan contraste sobre cada zona del dibujo. Sobre una pieza sólida no hace falta: ahí vuelven a
+   los tonos del tema (las copias `--t-*`), así una pieza se ve igual con cualquier transparencia. */
+:root[data-fondo] {
+  --t-inactivo: var(--inactivo);
+  --t-apagado: var(--apagado);
+  --t-txt-2: var(--txt-2);
+  --t-txt-3: var(--txt-3);
+  --t-txt-4: var(--txt-4);
+  --t-texto-3: var(--texto-3);
+  --t-texto-4: var(--texto-4);
+  --t-texto-5: var(--texto-5);
+  --t-texto-6: var(--texto-6);
+  --t-texto-7: var(--texto-7);
+  --t-aviso: var(--aviso);
+  --t-decision-texto: var(--decision-texto);
+  --t-critico: var(--critico);
+  --t-fallo-texto: var(--fallo-texto);
+  --t-rojo-texto: var(--rojo-texto);
+  --t-ok: var(--ok);
+  --t-tinta-acento: var(--tinta-acento);
+  --t-sint-com: var(--sint-com);
+  --t-capa-div: var(--capa-div);
+}
 :root[data-fondo] :is(.barra-cuerpo, .hilo, .cs) {
   --inactivo: var(--texto-2);
   --apagado: var(--texto-2);
@@ -131,13 +150,60 @@ html[data-fondo][data-vidrio][data-tema] {
   --enlace: var(--tinta-acento);
   --sint-com: var(--texto-3);
 }
+/* Las piezas: las del chat, las hojas y tarjetas, las de la lista y la muestra de Apariencia con su panel. La conversación de un worker va
+   suelta, sin globos: sus textos conservan el contraste de arriba. */
+:root[data-fondo]
+  :is(
+    .migas-chat,
+    .hilo:has(> .migas-chat) .conv > :is(.el, .yo, .trabajo),
+    .hilo:has(> .migas-chat) .conv > .el + .hora:not([data-der]),
+    .caja-zona > :is(.ech-tira, .ech, .tv, .cq),
+    .caja.pozo,
+    .hoja-c,
+    .hoja-pil,
+    .cp-volver,
+    .wk-fin,
+    .wk-it[data-sel],
+    .rv,
+    .dbt-acordo,
+    .riel-res,
+    .riel-tira-proyectos,
+    .buscar,
+    .cal-cab,
+    .gl-cab,
+    .cal-isla,
+    .lp-lista,
+    .gl-otros,
+    .gl-sueltos,
+    .riel-nav-celular,
+    .ap-migas,
+    .ap-conv > *,
+    .ap-panel
+  ) {
+  --inactivo: var(--t-inactivo);
+  --apagado: var(--t-apagado);
+  --txt-2: var(--t-txt-2);
+  --txt-3: var(--t-txt-3);
+  --txt-4: var(--t-txt-4);
+  --texto-3: var(--t-texto-3);
+  --texto-4: var(--t-texto-4);
+  --texto-5: var(--t-texto-5);
+  --texto-6: var(--t-texto-6);
+  --texto-7: var(--t-texto-7);
+  --aviso: var(--t-aviso);
+  --decision-texto: var(--t-decision-texto);
+  --critico: var(--t-critico);
+  --fallo-texto: var(--t-fallo-texto);
+  --rojo-texto: var(--t-rojo-texto);
+  --ok: var(--t-ok);
+  --tinta-acento: var(--t-tinta-acento);
+  --enlace: var(--acento);
+  --sint-com: var(--t-sint-com);
+  --capa-div: var(--t-capa-div);
+}
 :root[data-fondo] :is(.barra-cuerpo, .hilo, .cs) :is(input, textarea)::placeholder {
   color: var(--texto-3);
   opacity: 1;
-}
-/* «Murió» sobre la tarjeta: en su tono de texto. */
-:root[data-fondo] .dw[data-tipo="fallo"] .dw-estado {
-  color: var(--fallo-texto);
 }
 :root[data-fondo] .barra-cuerpo {
   background: var(--tinte-panel);
@@ -155,6 +221,13 @@ html[data-fondo][data-vidrio][data-tema] {
   }
   /* Las piezas sueltas del chat (hilo/celular-chat.css) y de la lista (barra/celular-lista.css) no cambian con el fondo: `--pieza` sigue
      siendo la tarjeta sólida del teléfono (`--cel-tarjeta`, tokens.css). */
+  /* Un botón suelto y un mensaje que espera en la cola van directo sobre el dibujo: con el piso del panel debajo. */
+  :root[data-fondo] :is(.conv .btn2, .btn2[data-cerrar]):not(.wk-fin *) {
+    background: linear-gradient(var(--control-relleno), var(--control-relleno)), var(--vidrio);
+  }
+  :root[data-fondo] .conv > .yo.encolado {
+    background: var(--vidrio);
+  }
   /* La selección del riel necesita un piso estable aun sobre el tramo más luminoso de una foto. */
   :root[data-fondo] .riel[data-celular] .riel-r[aria-pressed="true"] {
     background-color: color-mix(in srgb, var(--acento) 22%, var(--vidrio));
@@ -165,6 +238,5 @@ html[data-fondo][data-vidrio][data-tema] {
 @media (prefers-reduced-transparency: reduce) {
   :root[data-fondo][data-vidrio][data-tema][data-fondo-paso] {
     --f-panel: 94%;
-    --f-centro: 95%;
   }
 }

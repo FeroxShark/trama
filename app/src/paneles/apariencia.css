@@ -32,6 +32,9 @@
 .ap-conv > .el { align-self: flex-start; max-width: 90%; padding: var(--esp-2-5) var(--esp-4); border-radius: var(--r-lg); background: var(--isla-relleno); }
 .ap-conv .ap-largo, .ap-chat > .ap-largo { display: none; }
 
+/* Con la ventana translúcida, las piezas de la muestra son sólidas: el mismo relleno, ya mezclado sobre el panel liso. */
+:root[data-vidrio="si"]:not([data-fondo]) .ap-chat :is(.ap-migas, .ap-conv > .el, .ap-hizo.ap-largo, .ap-caja.ap-largo) { background: linear-gradient(var(--isla-relleno), var(--isla-relleno)), var(--vidrio); }
+
 /* La píldora va sobre la cabecera de la muestra: así no tapa ningún mensaje. */
 .ap-vista .ap-antes { position: absolute; top: calc(var(--esp-2) + 0.25rem); right: calc(var(--esp-2) + 0.25rem); display: inline-flex; min-height: max(3rem, 48px); align-items: center; gap: var(--esp-2); padding: 0 var(--esp-4); border: 0; border-radius: var(--r-cap); background: var(--texto); color: var(--vidrio); font: inherit; font-size: var(--letra-4); font-weight: 600; touch-action: none; user-select: none; }
 
@@ -122,6 +125,9 @@
   .ap-migas { margin: var(--orilla-pieza) var(--orilla-pieza) 0; border: 1px solid var(--pieza-filo); border-radius: calc(var(--pieza-radio) + var(--esp-1)); background: var(--pieza); }
   .ap-conv > .el { border: 1px solid var(--pieza-filo); border-radius: var(--pieza-radio) var(--pieza-radio) var(--pieza-radio) var(--esp-2); background: var(--pieza); }
   .ap-conv > .yo { border-radius: var(--pieza-radio) var(--pieza-radio) var(--esp-2) var(--pieza-radio); background: var(--pieza-propia); box-shadow: inset 0 0 0 1px var(--pieza-propia-filo); }
+  /* La hora, adentro del globo como en el chat. */
+  .ap-conv > .el { padding: var(--esp-3) var(--esp-4) calc(var(--esp-3) + 1rem + var(--esp-1)); }
+  .ap-conv > .el + .hora { position: relative; margin-top: calc(-1 * (var(--esp-3) + 1rem + var(--esp-3))); margin-bottom: calc(var(--esp-3) + 1px); padding-inline: calc(var(--esp-4) + 1px); }
 }
 /* Pantalla baja (un teléfono chico o con el teclado): la muestra se achica y quedan a la vista dos filas de opciones. */
 @media (max-height: 44rem) {
