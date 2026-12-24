@@ -293,7 +293,30 @@ async function buscarWtDetached(x: Proy, t: string, rama: string, fila: string[]
 /** `decision_es_nada` (decision-nada.ts). */
 export { decisionEsNada };
 
-/** `tablero_mudo`: corre bin/tablero con tope, sin stdin ni stderr; con un PA_STATE de mentira y sin TABLERO_DIR no se llama. */
+/** Cómo empieza, en stderr y en el `.log` de la corrida, el aviso de una pregunta que `tablero` guardó y no pudo mandar al celular. */
+const SIN_CELULAR = "pa: la pregunta #";
+const NO_MANDADA = "quedó guardada pero NO se mandó al celular";
+
+/** De lo que `tablero` dijo por stderr, sólo las preguntas que no salieron al celular: una línea cada una. */
+export function avisoSinCelular(errores: string): string {
+  return errores
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith("tablero: #") && l.includes(NO_MANDADA))
+    .map((l) => `${SIN_CELULAR}${l.slice("tablero: #".length)}\n`)
+    .join("");
+}
+
+/** Lo mismo, sacado del `.log` de una corrida `--async`: ahí quedó su stderr, que el que espera no ve. */
+export function avisoSinCelularDeLog(log: string): string {
+  try {
+    const l = readFileSync(log, "utf8").split(/\r?\n/).filter((x) => x.startsWith(SIN_CELULAR) && x.includes(NO_MANDADA));
+    return l.map((x) => `${x}\n`).join("");
+  } catch {
+    return "";
+  }
+}
+
+/** `tablero_mudo`: corre bin/tablero con tope y sin stdin; de su stderr sólo pasa `avisoSinCelular`. Con un PA_STATE de mentira y sin TABLERO_DIR no se llama. */
 export async function tableroMudo(pa: Pa, topeS: number, args: string[]): Promise<boolean> {
   const tb = prefijoDe(pa, "tablero", pa.env.PA_TABLERO, pa.env.PA_TABLERO || path.join(pa.bin, "tablero"));
   if (!pa.env.TABLERO_DIR && pa.env.PA_STATE) return false;
@@ -302,6 +325,8 @@ export async function tableroMudo(pa: Pa, topeS: number, args: string[]): Promis
     return false;
   }
   const r = await correr(tb[0]!, [...tb.slice(1), ...args], { env: entornoCmd(tb, pa.env), timeoutMs: topeS * 1000, killAfterMs: 1000, plat: pa.plat });
+  const aviso = avisoSinCelular(r.errores);
+  if (aviso) pa.io.err(aviso);
   return r.codigo === 0;
 }
 

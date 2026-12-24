@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { testPosix } from "./plataforma.ts";
+import { cmdEsperar } from "../electron/cli/pa/async.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { armarLanzamiento, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { anotarTablero, bloqueDe, decisionEmpiezaConNada } from "../electron/cli/pa/ganchos.ts";
@@ -448,5 +449,57 @@ test("6. Instrucciones en contrato, lider-arma y ayuda de tablero agregar (sin a
     assert.match(h.out, /sobrevive a la sesión/);
     assert.match(h.out, /tablero listar --proyecto/);
     assert.match(h.out, /publicar/);
+  });
+});
+
+// ----------------------------------------------------------------------------- la pregunta que no salió al celular
+
+const NO_SALIO = /^pa: la pregunta #1 quedó guardada pero NO se mandó al celular: la opción a .* tiene 200 letras y el tope es \d+\n$/;
+
+testPosix("anotarTablero: si `tablero` guardó la pregunta y no la mandó al celular, pa lo dice en una línea; el resto de su stderr no pasa", async () => {
+  await conTmp("anotar-celular-", async (raiz) => {
+    // El `tablero` de verdad, con una opción que el panel no acepta: avisa sin llegar a llamar a nadie (y el puerto no es de nadie).
+    const tb = path.join(raiz, "tb");
+    const cli = fileURLToPath(new URL("../dist-electron/cli/tablero.js", import.meta.url));
+    writeFileSync(tb, `#!/bin/sh\necho 'tablero: otra cosa' >&2\nexec '${process.execPath}' '${cli}' "$@"\n`, { mode: 0o755 });
+    const correrCon = async (opcion: string, ts: string) => {
+      const dicho: string[] = [];
+      const pa = paFalso(raiz, { PA_TABLERO: tb, TABLERO_DIR: path.join(raiz, ts), TABLERO_VISTA: path.join(raiz, `${ts}.json`), TABLERO_PANEL_URL: "http://127.0.0.1:1", PA_STATE: path.join(raiz, "state") });
+      const l = armarLanzamiento(pa, corrida(raiz, { ts }));
+      pa.io.err = (t) => void dicho.push(t);
+      mkdirSync(path.dirname(l.out), { recursive: true });
+      writeFileSync(l.out, JSON.stringify({ result: `RESULTADO: listo.\nDECISION: elegir.\nSIGUE: nada\n\nPREGUNTA: ¿De qué color va el botón?\nMOTIVO: se-ve\nOPCION: ${opcion}\nOPCION: La otra\nDEFECTO: 1` }));
+      await anotarTablero(pa, l);
+      assert.match(readFileSync(path.join(raiz, ts, "items.jsonl"), "utf8"), /color va el botón/, "la pregunta quedó guardada");
+      return dicho.join("");
+    };
+    assert.match(await correrCon("x".repeat(200), "20261224-200000-1"), NO_SALIO);
+    assert.equal(await correrCon("Ésta", "20261224-200000-2"), "");
+  });
+});
+
+testPosix("--esperar muestra el aviso del celular aunque la corrida lo escriba en su .log después de entregar el resultado", async () => {
+  await conTmp("esperar-celular-", async (raiz) => {
+    const aviso = "pa: la pregunta #7 quedó guardada pero NO se mandó al celular: el panel contestó 400";
+    const dicho: string[] = [];
+    let salida = "";
+    const pa = paFalso(raiz, { PA_JEFE: "", PA_JEFE_ID: "" });
+    const dir = path.join(pa.state, "demo");
+    mkdirSync(dir, { recursive: true });
+    const base = path.join(dir, "20261224-210000-1");
+    writeFileSync(`${base}.json`, JSON.stringify({ result: "RESULTADO: listo.\nDECISION: elegir.\n\nPREGUNTA: ¿Cuál va?\nMOTIVO: se-ve\nOPCION: a\nOPCION: b" }));
+    writeFileSync(`${base}.log`, "arrancó\n");
+    writeFileSync(`${base}.listo`, `salida=${base}.json\nrc=0\nsid=\n`);
+    // La corrida sigue viva (somos nosotros) hasta que, con el resultado ya mostrado, termina de anotar.
+    writeFileSync(`${base}.pid`, `${process.pid}\n`);
+    pa.io.err = (t) => void dicho.push(t);
+    pa.io.out = (t) => void (salida += t);
+    const espera = cmdEsperar(pa, ["demo", "--id", path.basename(base)], { pausaMs: 10 });
+    await esperarHasta(() => salida.includes("RESULTADO"));
+    writeFileSync(`${base}.log`, `arrancó\n${aviso}\notra línea\n`);
+    rmSync(`${base}.pid`);
+    assert.equal(await espera, 0);
+    assert.ok(dicho.includes(`${aviso}\n`), dicho.join(""));
+    assert.doesNotMatch(dicho.join(""), /otra línea|arrancó/);
   });
 });

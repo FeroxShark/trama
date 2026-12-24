@@ -40,7 +40,10 @@ import {
   workersSueltos,
   filaIntegrada,
 } from "./corridas.ts";
+import { bloqueDe } from "./decision-bloque.ts";
 import { avisoSinEncierro } from "./encierro.ts";
+import { avisoSinCelularDeLog } from "./ramas.ts";
+import { leerSalida, textoResultado } from "./resultado-lanzar.ts";
 import { topeAhora } from "./aviso-modo.ts";
 import { cargaAlcanza } from "./carga.ts";
 import { leerMuerte, muerteDe } from "./muerte.ts";
@@ -53,6 +56,8 @@ import { podarRamaVaciaPorCorrida } from "./worktrees.ts";
 
 /** Interno entre `--esperar-todos` y su `--esperar --id`: el resultado ya lo entregó otra espera. Nunca sale de pa. */
 export const OTRA_ESPERA = 94;
+/** Cuánto espera `--esperar`, con el resultado ya mostrado, a que la corrida termine de anotar sus preguntas en el tablero. */
+const ESPERA_PREGUNTAS_MS = 8000;
 
 /** Interruptor de la capacidad de workers en otra máquina: apagada por defecto hasta completar todos los pedazos. */
 export const ENV_WORKERS_REMOTOS = "TRAMA_WORKERS_REMOTOS";
@@ -571,6 +576,12 @@ export async function cmdEsperar(pa: Pa, args: string[], oe: OpcionesEsperar = {
     if (rc === "81" || rc === "84") claudeFalla(pa, rc);
     // Uno que esperó en cola todavía no lo sabía al lanzarse.
     io.err(avisoSinEncierro(f.replace(/\.listo$/, ".log")));
+    // Las preguntas van al tablero DESPUÉS del `.listo`: si dejó alguna, se le da un rato a la corrida para terminar de anotarlas.
+    if (out && bloqueDe(textoResultado(leerSalida(out))).preguntas) {
+      const limite = Date.now() + ESPERA_PREGUNTAS_MS;
+      while (Date.now() < limite && pidCorridaVivo(f.replace(/\.listo$/, ".pid")) !== null) await dormir(100);
+      io.err(avisoSinCelularDeLog(f.replace(/\.listo$/, ".log")));
+    }
     // el id va visible: si este resultado ya había llegado por mensaje, acá se nota
     io.out(`— corrida ${path.basename(f).replace(/\.listo$/, "")} · rc=${rc || "0"}\n`);
     const autopsia = f.replace(/\.listo$/, ".autopsia.md");

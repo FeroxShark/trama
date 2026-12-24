@@ -86,8 +86,17 @@ abre `VerArchivo` y no elige. El marco reserva el lugar con la medida del item (
 `imagen:leer`, sin canal nuevo. Sin fotos no se agrega ningún elemento: la tarjeta queda igual.
 - **Capturas:** `lider-tablero-dejado` y `tablero-nuevo-proyecto` con `HILOS_VARIANTE=fotos|fotos-paradas|foto-unica|foto-falta|foto-sin`. Lo cubre `tests/tablero-fotos.test.ts`.
 
+## Un solo candado para los dos programas
+
+- **Quién manda:** toda escritura (`escritura` en `app/electron/cli/tablero.ts` y en `motor/bin/tablero`) toma el candado de `cli/base/lock.ts`: el socket abstracto `trama-<sha1(<dir>/.lock)>`. El Python lo toma
+  con `candado_trama`, después de su `flock` sobre `.lock`, que queda para excluirse con un Python viejo. El TS no toma el `flock`. Si el dueño muere, el kernel suelta los dos. Si cambia el nombre del socket o la
+  clave, va en los dos programas. El archivo siempre se escribe en un temporal y se renombra: nadie lee uno cortado.
+- **Lo que no cubre:** un Python de antes de este cambio contra el TS (sólo conoce el `flock`): no rompe el archivo, pero puede pisar un cambio. Lo cubre `tests/tablero-candado.test.ts`.
+
 ## Preguntas en el celular
 
+- **La que no salió:** si `tablero` avisa «quedó guardada pero NO se mandó al celular», `pa` lo repite en su cierre, una línea por pregunta (`avisoSinCelular`, `cli/pa/ramas.ts`). Con `--async` queda en el `.log` y lo
+  muestra `--esperar`, que si el resultado trae una PREGUNTA espera hasta 8 s a que la corrida termine de anotarla. Lo demás del stderr de `tablero` se sigue descartando. Lo cubre `tests/tablero-filtro.test.ts`.
 - **Panel del Dell** (`motor/bin/tablero` y `app/electron/cli/tablero.ts`): sólo se mandan preguntas en `espera-dueno` con opciones y sin respuesta ni marca `panel: enviado`.
   `editar` intenta mandarlas únicamente si cambia el título, título simple, tipo explícito u opciones. El título del aviso incluye el proyecto si existe y se recorta a 120 caracteres.
   `cerrar`, `tirar`, `responder` con respuesta y `mover` fuera de `espera-dueno` quitan la marca y piden al panel retirar la decisión, fuera del lock.
