@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **Saving in Settings > Models no longer overwrites what you changed in the meantime** from your phone or another window. If it is the same setting, nothing is saved and you are told.
+
 ## 0.3.96
 
 - **The advisor model and the context limit can be saved from your phone** (Settings > Models). The rest of that screen is dimmed and says it can only be changed on the PC.

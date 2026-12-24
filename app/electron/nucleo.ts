@@ -2526,9 +2526,10 @@ export function armarNucleo() {
     }),
   );
   // Quién entra por la tailnet no cambia a dónde mandan los prompts ni sondea direcciones desde la PC: guardar todo y sondear, sólo en la PC.
-  manejar("modelos:guardar", async (e, config: unknown) => {
+  // `base`: lo que la pantalla tenía al abrirse, para no pisar lo que se haya cambiado después desde el celular u otra ventana.
+  manejar("modelos:guardar", async (e, config: unknown, base: unknown) => {
     if (tailnet(e)) throw errorT("main.modelosSoloPc");
-    const r = await guardarModelos(config);
+    const r = await guardarModelos(config, undefined, undefined, base);
     cierreChats.ajustesCambiaron();
     return r;
   });

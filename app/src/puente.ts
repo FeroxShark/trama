@@ -334,7 +334,7 @@ export type Main = {
     /** Con cuántos tokens compacta de verdad un líder con ese modelo y ese tope, medido con Claude Code (electron/compacta-real.ts); en el orden pedido. */
     compactaModelos(pedidos: { modelo: string; tope: number | null }[]): Promise<unknown>;
     /** Guarda esa config (atómico; rechaza con el motivo sin escribir) (sólo `modelos.json`; las filas de `~/CLAUDE.md` no se tocan: eso es `routing`); devuelve cómo quedó. */
-    guardarModelos(config: unknown): Promise<unknown>;
+    guardarModelos(config: unknown, base?: unknown): Promise<unknown>;
     /** Cambia sólo el consejero y el contexto (electron/modelos-celular.ts): lo único de esa config que se guarda también desde el celular. */
     cambiarModelos(cambios: unknown): Promise<unknown>;
     /** Pregunta a un Ollama (`GET <url>/api/tags`) qué modelos tiene; nunca rechaza por no contestar. */

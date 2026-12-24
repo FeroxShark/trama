@@ -219,3 +219,24 @@ test("la ventana manda sólo los campos abiertos que cambiaron", async () => {
   assert.deepEqual(cambiosCelular(c, ahora), [...cambio("advisor", { sonnet: "opus" }, { opus: "fable" }), ...cambio("preset_contexto", "equilibrado", "ahorro")]);
   assert.equal(CAMPOS_CELULAR.length, 6);
 });
+
+/** La ventana de la PC: el mismo servidor, sin ser de la tailnet. */
+const ventana = (canal: string, ...args: unknown[]) => nucleo.llamarRemoto(canal, args, "pc", "127.0.0.1", { tailnet: false });
+type Vista = { config: Awaited<ReturnType<typeof leerModelos>>["config"] };
+
+test("guardar en la PC con una pantalla vieja no pisa el consejero que se guardó desde el celular", async () => {
+  const vieja = ((await ventana("modelos:leer")) as Vista).config;
+  await celular("modelos:cambiar", cambio("advisor", BASE.advisor, { opus: "fable" }));
+  await ventana("modelos:guardar", { ...vieja, excluir: ["haiku"] }, vieja);
+  assert.deepEqual(leer().advisor, { opus: "fable" });
+  assert.deepEqual(leer().excluir, ["haiku"]);
+  assert.deepEqual(leer().desconocido, BASE.desconocido);
+});
+
+test("si el celular y la PC cambiaron lo mismo, el Guardar de la PC no escribe nada", async () => {
+  const vieja = ((await ventana("modelos:leer")) as Vista).config;
+  await celular("modelos:cambiar", cambio("advisor", BASE.advisor, { sonnet: "fable" }));
+  const antes = readFileSync(ruta, "utf8");
+  await assert.rejects(ventana("modelos:guardar", { ...vieja, excluir: ["haiku"], advisor: {} }, vieja), /main\.modelosCambioOtro/);
+  assert.equal(readFileSync(ruta, "utf8"), antes);
+});

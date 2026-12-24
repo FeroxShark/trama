@@ -3629,6 +3629,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "main.modelosVersion": "{ruta} es de la versión {v} y sólo conozco la 1. No escribo encima.",
   "main.modelosSoloPc": "Los modelos sólo se guardan desde la computadora, no por la tailnet",
   "main.modelosValorCelular": "Eso no se puede poner desde el celular. Elegí una de las opciones que se ven.",
+  "main.modelosCambioOtro": "No se guardó nada: esto se cambió desde el celular u otra ventana mientras tanto. Ya ves lo de ahora: elegí de nuevo y guardá.",
   "main.modelosCambioEnPc": "Esto cambió en la computadora mientras tanto. Ya ves lo de ahora: elegí de nuevo y guardá.",
   "main.ollamaHttp": "Ollama contestó con un error ({n})",
   "main.ollamaNoEs": "Esa dirección contesta, pero no parece Ollama",

@@ -156,10 +156,73 @@ export async function leerModelos(correr?: CorrerPa, ruta = rutaModelos()): Prom
  * Valida y escribe (tmp + rename en la misma carpeta; crea `~/.config/trama` si falta). Rechaza sin tocar nada si lo que
  * llega no vale o el archivo de ahora no se puede leer (no se escribe encima de un JSON roto ni de otra versión).
  */
-export async function guardarModelos(x: unknown, correr?: CorrerPa, ruta = rutaModelos()): Promise<EstadoModelos> {
+export async function guardarModelos(x: unknown, correr?: CorrerPa, ruta = rutaModelos(), base?: unknown): Promise<EstadoModelos> {
   const c = validarConfig(x);
-  await reescribir(ruta, (obj) => unir(obj, c));
+  const vista = base === undefined || base === null ? null : vistaDeBase(base);
+  await reescribir(ruta, (obj) => {
+    if (!vista) return unir(obj, c);
+    const mio = canonica(c);
+    // Sin nada tocado en la pantalla no hay qué escribir.
+    if (mismoValor(mio, vista)) return null;
+    return unir(obj, validarConfig(mezclar(vista, mio, canonica(leerConfig(obj ?? {})), [])));
+  });
   return leerModelos(correr, ruta);
+}
+
+/** La config como queda al pasar por el archivo: lo que vale lo de fábrica sale, así «no estar» y «valer el default» no parecen un cambio. */
+const canonica = (c: ConfigModelos): ConfigModelos => leerConfig(unir(null, c));
+
+/** Lo que la pantalla tenía al abrirse, en la misma forma que lo del archivo; si no tiene la forma de una config, no se escribe nada. */
+function vistaDeBase(base: unknown): ConfigModelos {
+  try {
+    return canonica(base as ConfigModelos);
+  } catch {
+    throw errorT("main.modelosForma");
+  }
+}
+
+/** Objetos que se mezclan clave por clave; en los de esta lista, además, no estar es lo mismo que estar vacío. */
+const POR_CLAVE: Record<string, object> = {
+  workers: {},
+  calidad: {},
+  efforts_permitidos: {},
+  autocompact: { defecto: null, por_modelo: {} },
+  advisor: {},
+  advisor_orquestador: {},
+  orquestacion: { activo: false },
+  memoria_compartida: {},
+  cierre: {},
+  claude: {},
+  gemini: {},
+  topes_uso: {},
+  destrabar: {},
+  planes: {},
+};
+/** Estos también van clave por clave, pero sólo si los tienen los dos lados: no estar quiere decir otra cosa que estar vacío. */
+const SI_ESTAN = ["autocompact_lider", "autocompact_orquestador", "tope_vivos"];
+
+const esObjeto = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+
+/**
+ * Tres versiones: `base` (lo que la pantalla tenía al abrirse), `mio` (lo que manda) y `disco` (lo de ahora). Lo que la pantalla no tocó
+ * queda como está en el disco, lo que tocó se escribe, y si lo mismo cambió en los dos lados a valores distintos se rechaza todo.
+ */
+function mezclar(base: unknown, mio: unknown, disco: unknown, ruta: string[]): unknown {
+  if (mismoValor(mio, base)) return disco;
+  if (mismoValor(disco, base) || mismoValor(disco, mio)) return mio;
+  const clave = ruta.at(-1)!;
+  const vacio = ruta.length === 1 ? POR_CLAVE[clave] : clave === "por_modelo" ? {} : undefined;
+  const lados = [base, mio, disco].map((x) => x ?? vacio);
+  const entrar = ruta.length === 0 || vacio !== undefined || (ruta.length === 1 && SI_ESTAN.includes(clave));
+  const [b, m, d] = lados;
+  if (!entrar || !esObjeto(m) || !esObjeto(d)) throw errorT("main.modelosCambioOtro");
+  const antes = esObjeto(b) ? b : {};
+  const o: Record<string, unknown> = {};
+  for (const k of new Set([...Object.keys(antes), ...Object.keys(m), ...Object.keys(d)])) {
+    const v = mezclar(antes[k], m[k], d[k], [...ruta, k]);
+    if (v !== undefined) o[k] = v;
+  }
+  return o;
 }
 
 /**

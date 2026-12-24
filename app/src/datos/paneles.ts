@@ -177,7 +177,8 @@ export interface FuentePaneles {
   /** Con cuántos tokens compacta de verdad un chat con ese modelo y ese tope, medido con Claude Code; en el orden pedido. Sin medir (o si falla), `ok: false`. */
   compactaModelos(pedidos: PedidoCompacta[]): Promise<Compacta[]>;
   /** Guarda esa config (y las filas de `~/CLAUDE.md` que salen de ella); rechaza con el motivo sin haber escrito nada. */
-  guardarModelos(config: ConfigModelos): Promise<EstadoModelos>;
+  /** `base`: lo que la pantalla tenía al abrirse; con ella sólo se escribe lo que cambió y no se pisa lo ajeno. */
+  guardarModelos(config: ConfigModelos, base?: ConfigModelos): Promise<EstadoModelos>;
   /** Cambia sólo el consejero y el contexto: lo que se puede guardar desde el celular. Rechaza si en la PC cambió lo mismo mientras tanto. */
   cambiarModelos(cambios: CambioCelular[]): Promise<EstadoModelos>;
   /** Presets de skills por tipo de worker (`~/.config/trama/presets.json`). */
@@ -960,8 +961,8 @@ const conPa = (m: NonNullable<typeof main>): FuentePaneles => ({
   async compactaModelos(pedidos) {
     return ((await m.paneles.compactaModelos(pedidos).catch(() => null)) as Compacta[] | null) ?? pedidos.map(() => ({ ok: false, motivo: "sin-respuesta" }));
   },
-  async guardarModelos(config) {
-    return (await m.paneles.guardarModelos(config).catch(fallar)) as EstadoModelos;
+  async guardarModelos(config, base) {
+    return (await m.paneles.guardarModelos(config, base).catch(fallar)) as EstadoModelos;
   },
   async cambiarModelos(cambios) {
     return (await m.paneles.cambiarModelos(cambios).catch(fallar)) as EstadoModelos;

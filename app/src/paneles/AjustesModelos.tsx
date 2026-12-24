@@ -209,8 +209,8 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
-  /** Lo que se quiso guardar desde el celular había cambiado en la PC: el panel ya muestra lo de ahora. */
-  const [choque, setChoque] = useState(false);
+  /** Lo que se quiso guardar había cambiado mientras tanto en otro lado: el aviso; el panel ya muestra lo de ahora. */
+  const [choque, setChoque] = useState<"main.modelosCambioEnPc" | "main.modelosCambioOtro" | null>(null);
   const [estados, setEstados] = useState<Record<string, Estado>>(() => Object.fromEntries((b?.locales ?? []).flatMap((l) => { const s = sabido<Sondeo>(`ollama:${l.url}`); return s ? [[l.url, s]] : []; })));
   const [ag, setAg] = useState<{ url: string; sondeo: Estado | null } | null>(null);
   const [ollama, setOllama] = useState<Estado>(() => sabido<Sondeo>(`ollama:${URL_OLLAMA}`) ?? "comprobando");
@@ -395,7 +395,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
     setB(nuevo);
     setError(null);
     setOk(false);
-    setChoque(false);
+    setChoque(null);
   };
   const soloPc = e.soloPc === true;
   const config = configDe(b);
@@ -412,7 +412,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
     setGuardando(true);
     setError(null);
     try {
-      const nuevo = await (soloPc ? fuentePaneles.cambiarModelos(cambiosCelular(e.config, config)) : fuentePaneles.guardarModelos(config));
+      const nuevo = await (soloPc ? fuentePaneles.cambiarModelos(cambiosCelular(e.config, config)) : fuentePaneles.guardarModelos(config, configDe(borradorDe(e)) ?? e.config));
       if (!vivo.current) return;
       if (nuevo.version !== VERSION) throw new Error(t("error.version", { que: t("ajustes.mdlTitulo"), v: nuevo.version, conozco: VERSION }));
       setE(nuevo);
@@ -424,13 +424,14 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
       // La barra de cupos muestra el perfil guardado.
       avisarPerfil(perfilDe(nuevo.config));
     } catch (x) {
-      // Desde el celular, si en la PC cambió lo mismo: se muestra lo de ahora, para elegir de nuevo sobre eso.
-      const nuevo = soloPc && mensaje(x) === t("main.modelosCambioEnPc") ? await fuentePaneles.modelos().catch(() => null) : null;
+      // Si lo mismo cambió en otro lado (en la PC, visto desde el celular; o al revés): se muestra lo de ahora, para elegir de nuevo sobre eso.
+      const aviso = soloPc ? "main.modelosCambioEnPc" : "main.modelosCambioOtro";
+      const nuevo = mensaje(x) === t(aviso) ? await fuentePaneles.modelos().catch(() => null) : null;
       if (!vivo.current) return;
       if (nuevo?.version === VERSION && !nuevo.error) {
         setE(nuevo);
         setB(borradorDe(nuevo));
-        setChoque(true);
+        setChoque(aviso);
       } else setError(mensaje(x));
     } finally {
       if (vivo.current) setGuardando(false);
@@ -472,6 +473,13 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
   const urlValida = ag ? urlOllama(ag.url) !== null : true;
   const instalados = ag && typeof ag.sondeo === "object" && ag.sondeo && ag.sondeo.ok ? ag.sondeo.modelos : null;
   const motivoNo = ag && typeof ag.sondeo === "object" && ag.sondeo && !ag.sondeo.ok ? ag.sondeo.motivo : null;
+
+  // Se repite en cada categoría desde la que se puede guardar (sólo se ve la abierta): así el rechazo nunca queda escondido.
+  const avisoChoque = choque ? (
+    <div className="pn-error" role="alert" ref={aLaVista}>
+      {t(choque)}
+    </div>
+  ) : null;
 
   if (e.error)
     return (
@@ -611,11 +619,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
             <Interruptor activo={b.avancesVivo} alCambiar={(v) => cambiar(ponerAvancesVivo(b, v))} aria-label={t("ajustes.mdlAvances")} />
           </Dato>
 
-          {choque ? (
-            <div className="pn-error" role="alert" ref={aLaVista}>
-              {t("main.modelosCambioEnPc")}
-            </div>
-          ) : null}
+          {avisoChoque}
           <Dato nombre="ajustes.mdlCompactar" que="ajustes.mdlCompactarQue">
             <AutocompactFilas b={b} cambiar={cambiar} soloPc={soloPc} />
           </Dato>
@@ -654,6 +658,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
 
       <Cat id="locales">
         <section className="pn-sec pn-edita">
+          {avisoChoque}
           <Cerrado si={soloPc}>
           <LocalesDetectados b={b} cambiar={cambiar} />
 
@@ -837,6 +842,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
         <CuposTarjetas b={b} uso={uso} plan={plan} />
       </Cat>
       <Cat id="cupos" orden={2}>
+        {avisoChoque}
         <Cerrado si={soloPc}>
           <PlanesSuscripcion b={b} cambiar={cambiar} planes={planes} />
           <AjustesCupos Dato={Dato} b={b} cambiar={cambiar} uso={uso} />

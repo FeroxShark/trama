@@ -520,3 +520,37 @@ test("memoria_compartida: validarConfig acepta booleanos por motor y rechaza lo 
   // Un archivo con basura: leerConfig se queda con lo que vale.
   assert.deepEqual(leerConfig({ memoria_compartida: { gemini: false, raro: false, codex: "x" } }).memoria_compartida, { gemini: false });
 });
+
+test("con la base de la pantalla se mezcla campo por campo: queda lo de los dos lados", async () => {
+  const ruta = nuevaRuta();
+  escribir(ruta, CONTRATO);
+  const base = (await leerModelos(undefined, ruta)).config;
+  // Mientras la pantalla seguía abierta, otro lado cambió un worker, un tope, el orquestador y el perfil.
+  const otro = structuredClone(base);
+  otro.workers.debug = { modelo: "claude-opus-5-5", effort: "max" };
+  otro.autocompact = { defecto: null, por_modelo: { opus: 200_000 } };
+  otro.orquestacion = { activo: false, preset_contexto: "ahorro" };
+  otro.perfil = "rendimiento";
+  await guardarModelos(otro, undefined, ruta, base);
+  // La pantalla vieja cambia otras claves de esos mismos objetos.
+  const mio = structuredClone(base);
+  mio.workers.lectura = { modelo: "claude-haiku-5-5" };
+  mio.autocompact = { defecto: null, por_modelo: { sonnet: 500_000 } };
+  mio.orquestacion = { activo: true };
+  const r = (await guardarModelos(mio, undefined, ruta, base)).config;
+  assert.deepEqual(r.workers.debug, { modelo: "claude-opus-5-5", effort: "max" });
+  assert.deepEqual(r.workers.lectura, { modelo: "claude-haiku-5-5" });
+  assert.deepEqual(r.autocompact?.por_modelo, { opus: 200_000, sonnet: 500_000 });
+  assert.deepEqual(r.orquestacion, { activo: true, preset_contexto: "ahorro" });
+  assert.equal(r.perfil, "rendimiento");
+  // Sin tocar nada, una pantalla vieja no escribe.
+  const antes = readFileSync(ruta, "utf8");
+  await guardarModelos(base, undefined, ruta, base);
+  assert.equal(readFileSync(ruta, "utf8"), antes);
+  // El mismo campo a valores distintos se rechaza entero; con el mismo valor no es un choque.
+  await assert.rejects(guardarModelos({ ...base, perfil: "ahorro", permitir_max: !base.permitir_max }, undefined, ruta, base), lanza(/se cambió desde el celular/));
+  assert.equal(readFileSync(ruta, "utf8"), antes);
+  await guardarModelos({ ...base, perfil: "rendimiento" }, undefined, ruta, base);
+  assert.equal(readFileSync(ruta, "utf8"), antes);
+  await assert.rejects(guardarModelos(base, undefined, ruta, "no es una config"), lanza(/./));
+});

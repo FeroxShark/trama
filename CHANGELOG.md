@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Guardar en Ajustes > Modelos ya no pisa lo que cambiaste mientras tanto** desde el celular u otra ventana. Si es lo mismo, no guarda nada y te avisa.
+
 ## 0.3.96
 
 - **Desde el celular se guardan el modelo consejero y el contexto** (Ajustes > Modelos). Lo demás de esa pantalla se ve apagado y dice «Sólo desde la PC».
