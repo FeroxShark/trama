@@ -3336,13 +3336,19 @@ const okMedido = (c: Obj): number | null => (c.medido ? (c.medido.ok_pct as numb
 /** No gasta cupo de Claude: Gemini/agy, Codex, OpenCode/dsh o local. */
 const sinCupoClaude = (c: Obj): boolean => c.proveedor !== "claude";
 
-/** Opus no arranca de cero en frontend ni codigo-multi (cualquier perfil): se descarta como candidato; `-m` y `--seguir` no pasan por acá. */
-function sinOpusDeCero(out: Obj[], tipo: string): void {
-  if (!TIPOS_SIN_OPUS.includes(tipo)) return;
+/**
+ * Opus no arranca de cero en frontend ni codigo-multi (cualquier perfil): se descarta como candidato; `-m` y `--seguir` no pasan por acá.
+ * Con el modo «gastar» no se aplica: la persona pidió los mejores. El motivo dice lo medido de ESE modelo, no un número fijo de otra versión.
+ */
+function sinOpusDeCero(out: Obj[], tipo: string, modo: ModoGasto | undefined): void {
+  if (!TIPOS_SIN_OPUS.includes(tipo) || modo === "gastar") return;
   for (const c of out) {
     if (c.familia !== "opus" || c.descartado_por) continue;
-    c.descartado_por = `Opus no arranca ${tipo} de cero (medido: US$ 5,7 por corrida y 12-26 % ok); sólo por -m o --seguir`;
+    const h = c.historial as { n: number; ok_pct: number } | undefined;
+    const medido = h && h.n >= RINDE_MIN_N ? ` (${c.nombre}${c.effort ? ` ${c.effort}` : ""}: ${h.ok_pct} % sin retrabajo en ${h.n} corridas)` : "";
+    c.descartado_por = `Opus no arranca ${tipo} de cero${medido}: es caro para empezar; sólo por -m, --seguir o con el modo gastar`;
     c.duro = true;
+    oculto(c, "_politica", true);
   }
 }
 
@@ -4017,7 +4023,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
   pesarObediencia(out, leerObediencia(), cfg.peso_obediencia);
   if (perfil.costo_primero) aplicarAgresivo(out, tipo, cfg, now);
   else if (cfg.perfil === "ahorro") aplicarAhorro(out, tipo, now);
-  sinOpusDeCero(out, tipo);
+  sinOpusDeCero(out, tipo, cfg._modo);
   cupoQueSePierde(out, cfg, !sinRitmo);
   return [out, minimo, minimoFam];
 }
@@ -4051,6 +4057,61 @@ function sacarElMasCaro(cands: Obj[], tipo: string, cfg: Obj): void {
     c.descartado_por = `el más caro para ${tipo}: ${c.nombre} cuesta ${fmtG(pyRound(max / costoDe(barato), 1))} veces lo que ${barato.nombre}, que también sirve; entra con -m o si no queda otro con cupo`;
     oculto(c, "_fuera_caro", true);
   }
+}
+
+/** Lo que cuesta usar un candidato para comparar dentro de su grupo de cupo: el peso de su familia (lo medido por corrida mezcla tareas distintas). */
+const costoDeFamilia = (c: Obj, cfg: Obj): number => (typeof c._costo_familia === "number" ? (c._costo_familia as number) : costoRelativo(c, cfg));
+
+/**
+ * Nunca se elige solo uno igual o peor Y más caro: queda afuera si otro de su mismo grupo de cupo tiene calidad mayor o igual y costo menor
+ * o igual, con al menos una estricta. La calidad es la del effort que cada uno usaría en este modo. Quien domina cuenta aunque lo haya sacado
+ * una política nuestra (Opus de cero, el más caro, lo que rinde poco), pero no si lo apagó la persona, no está disponible o no tiene cupo, ni si su
+ * calidad es estimada. Si cuestan lo mismo, uno que nosotros sacamos no tapa a otro: ahí no hay nada más caro que evitar y manda lo medido.
+ * Lo gratis no se compara: no puede ser más caro, y un gratis con buenas corridas no cede ante otro que nunca se probó.
+ * El que la persona puso a mano de preferido se queda. Marca `_dominado`: vuelve si no queda ningún otro vivo.
+ */
+function sacarDominados(cands: Obj[], tipo: string, cfg: Obj): void {
+  const politica = (c: Obj): boolean => c._politica === true || c._fuera_medido === true || c._fuera_caro === true;
+  const pueden = cands.filter((c) => !c.estimada && (!c.descartado_por || politica(c)));
+  const pref = preferidoDe(cfg, tipo);
+  const aMano = (c: Obj): boolean => pref !== null && pref !== PREFERIDO_POR_TIPO[tipo] && (c.modelo === pref || c.familia === pref);
+  const fuera: [Obj, Obj][] = [];
+  for (const c of cands) {
+    if ((c.descartado_por && !c._fuera_medido && !c._fuera_caro) || aMano(c)) continue;
+    const costo = costoDeFamilia(c, cfg);
+    if (costo <= 0) continue;
+    const mejores = pueden.filter((o) => {
+      if (o === c || o.clave !== c.clave) return false;
+      const [dq, dc] = [Number(o.calidad) - Number(c.calidad), costo - costoDeFamilia(o, cfg)];
+      return dq >= 0 && dc >= -1e-9 && (dc > 1e-9 || (dq > 0 && !politica(o)));
+    });
+    if (mejores.length) fuera.push([c, maxPor(mejores, (o) => [o.calidad, -costoDeFamilia(o, cfg)])]);
+  }
+  for (const [c, o] of fuera) {
+    const [cc, co] = [costoDeFamilia(c, cfg), costoDeFamilia(o, cfg)];
+    c.descartado_por = `${o.nombre} es igual o mejor y no cuesta más con el mismo cupo: calidad ${fn(o.calidad)} contra ${fn(c.calidad)}, costo x${fmtG(co)} contra x${fmtG(cc)}; ${c.nombre} entra con -m o si no queda otro`;
+    oculto(c, "_fuera_medido", false);
+    oculto(c, "_fuera_caro", false);
+    oculto(c, "_dominado", o);
+    if (c._mas_barato !== true) continue;
+    // era el más barato de su grupo: lo pasa a ser el más barato de los que quedan
+    oculto(c, "_mas_barato", false);
+    const quedan = cands.filter((x) => x.clave === c.clave && !x.descartado_por);
+    if (quedan.length && !quedan.some((x) => x._mas_barato === true)) oculto(minPor(quedan, (x) => [costoBase(x, cfg)]), "_mas_barato", true);
+  }
+}
+
+/** Lo que no gasta cupo ni plata: los locales y los gratis de OpenCode o dsh. */
+const esGratis = (c: Obj): boolean => c.proveedor === "local" || (c.proveedor === "dsh" && c.gratis === true);
+/**
+ * Modo «gastar»: un gratis de menor calidad no le saca el lugar a la suscripción con cupo que ganaría sin él. Si empata o la supera, compite; una
+ * suscripción que espera su ventana de 5 h no cuenta como con cupo.
+ */
+function sinGratisPeores(pool: Obj[]): Obj[] {
+  const subs = pool.filter((c) => esSuscripcion(c) && !c.espera);
+  if (!subs.length) return pool;
+  const s = maxPor(subs, (c) => [c.puntaje, c.calidad]);
+  return pool.filter((c) => !esGratis(c) || Number(c.calidad) >= Number(s.calidad));
 }
 
 type Eleccion = Obj & { _reservar?: string };
@@ -4091,6 +4152,8 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   // Lo medido que rinde menos de MEDIDO_FUERA_OK en este tipo queda fuera (sólo si nada más lo descartó: un apagado en Ajustes sigue apagado)
   for (const c of cands) {
     const ok = okMedido(c);
+    // en «gastar» no hay corte fijo: la persona pidió los mejores, y uno que rinde claramente menos que otro medido ya no compite (más abajo)
+    if (cfg._modo === "gastar" && esSuscripcion(c)) continue;
     if (c.descartado_por || ok === null || ok >= MEDIDO_FUERA_OK) continue;
     c.descartado_por = `rinde poco en ${tipo}: ${c.nombre}${c.effort ? ` ${c.effort}` : ""} salió bien ${ok} % de ${c.medido.n} corridas (pa --rinde), menos que el ${MEDIDO_FUERA_OK} % que pide; vuelve si no queda otro con cupo`;
     oculto(c, "_fuera_medido", true);
@@ -4109,7 +4172,9 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   }
   if (soloCuenta) cands = cands.filter((c) => get(c, "cuenta") === soloCuenta);
   else cands = soloLaPreferida(cands, cupos); // la cuenta la elige la persona (`cuentas preferir`), nunca el cupo
+  sacarDominados(cands, tipo, cfg);
   let vivos = cands.filter((c) => !c.descartado_por);
+  let volvioDominado: Obj[] = [];
   let volvioMedido: Obj[] = [];
   let volvioCaro: Obj[] = [];
   if (!vivos.length) {
@@ -4123,6 +4188,12 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
     volvioMedido = cands.filter((c) => c._fuera_medido === true);
     for (const c of volvioMedido) c.descartado_por = null;
     vivos = volvioMedido;
+  }
+  if (!vivos.length) {
+    // último: el que es igual o peor y más caro que otro que tampoco se puede usar
+    volvioDominado = cands.filter((c) => c._dominado);
+    for (const c of volvioDominado) c.descartado_por = null;
+    vivos = volvioDominado;
   }
   if (!vivos.length && tipo === "mecanico" && !soloCuenta && E.REPARTO_SIN_DSH !== "1" && E.REPARTO_DSH !== "0") {
     const qwen = (cfg.locales as { id: unknown; modelo: unknown; url: unknown }[]).find(esQwen4Local);
@@ -4160,7 +4231,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   let primeroGratis = false;
   if (vivos.length && !mismoProveedor && E.REPARTO_CON_CHEQUEO === "1" && TIPOS_CON_CHEQUEO.includes(tipo)) {
     // una tarea mecánica o de lectura que trae su chequeo aguanta un modelo flojo: los gratis de OpenCode con todo el cupo van primero
-    const gr = vivos.filter((c) => get(c, "grupo") === "opencode-free" && (verdad(get(c, "cupo_libre")) ? c.cupo_libre : 0.0) >= 0.999);
+    const gr = (cfg._modo === "gastar" ? sinGratisPeores(vivos) : vivos).filter((c) => get(c, "grupo") === "opencode-free" && (verdad(get(c, "cupo_libre")) ? c.cupo_libre : 0.0) >= 0.999);
     if (gr.length) [vivos, primeroGratis] = [gr, true];
   }
   if (vivos.length) {
@@ -4213,6 +4284,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
       const okMejores = Math.max(RINDE_MIN_OK, ...mejores.map((c) => okMedido(c) ?? -1));
       if (mejores.length) [pool, banda] = [[...mejores, ...vivos.filter((c) => !mejores.includes(c) && (okMedido(c) ?? -1) >= okMejores)], null];
     }
+    if (cfg._modo === "gastar") pool = sinGratisPeores(pool);
   } else {
     pool = cands.filter((c) => !c.duro && c._fuera_medido !== true);
     todoLleno = true;
@@ -4299,6 +4371,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   if (dominados.length) motivo += ` Por lo medido en ${tipo} no compiten: ${dominados.map((c) => `${c.nombre} (${okMedido(c)} %)`).join(", ")}; rinden ${MEDIDO_MARGEN_OK} puntos o más por debajo del mejor medido (${mejorOk} %).`;
   if (volvioMedido.includes(gana)) motivo += ` Ningún otro modelo tiene cupo: entra ${gana.nombre} aunque rinde poco en ${tipo} (${okMedido(gana)} % ok).`;
   if (volvioCaro.includes(gana)) motivo += ` Ningún otro modelo tiene cupo: entra ${gana.nombre} aunque es el más caro para ${tipo}.`;
+  if (volvioDominado.includes(gana)) motivo += ` No queda ningún otro con cupo que se pueda usar para ${tipo}: entra ${gana.nombre} aunque ${gana._dominado.nombre} es igual o mejor y no cuesta más.`;
   if (banda) motivo += ` Para ${tipo} se prefiere la calidad de ${banda}: los modelos más caros o menos parejos sólo entran si no queda cupo de esa banda.`;
   // Qué ventana frenó y cuándo vuelve: la de 5 h del que gana deja la tarea en cola con el mismo modelo; la llena de otra suscripción la
   // manda a éste («Claude semanal llena: vuelve lun 12:00, va con Gemini 4 Neon»).
