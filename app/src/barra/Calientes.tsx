@@ -66,7 +66,7 @@ export function useVencimiento(lideres: readonly Lider[]): number {
 }
 
 /** «55 min», «1 h 5 min» o «menos de 1 min» (`r` en segundos, positivo). */
-const textoQueda = (r: number) => {
+export const textoQueda = (r: number) => {
   const { h, m } = quedan(r);
   return h > 0 ? tr("calientes.quedanHoras", { h, m }) : m > 0 ? tr("calientes.quedanMin", { m }) : tr("calientes.quedanPoco");
 };
@@ -295,7 +295,8 @@ export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cur
   const marcha = (corriendo ? ` · ${tr("barra.nCorriendo", { n: corriendo })}` : "") + (enCola ? ` · ${tr("barra.nEnCola", { n: enCola })}` : "");
   return (
     <div className="cal-workers pozo">
-      <button type="button" className="cal-wtog" aria-expanded={!plegada} aria-label={tr("calientes.workersDe", { c: titulo, n }) + marcha} onClick={alPlegar}>
+      {/* En la computadora, abierta la lista esta línea no ocupa lugar: queda la flecha al costado (lista-grupos.css), con lo mismo en el globo. */}
+      <button type="button" className="cal-wtog" aria-expanded={!plegada} aria-label={tr("calientes.workersDe", { c: titulo, n }) + marcha} data-tip={angosto || plegada ? undefined : (n === 1 ? tr("calientes.worker1") : tr("calientes.workersN", { n })) + marcha} onClick={alPlegar}>
         <ChevronDown className="cal-chev" size={12} strokeWidth={2} aria-hidden="true" />
         <span>{n === 1 ? tr("calientes.worker1") : tr("calientes.workersN", { n })}{marcha}</span>
       </button>
@@ -311,12 +312,12 @@ export function Workers({ titulo, workers, plegada, alPlegar, workerAbierto, cur
 }
 
 /** Un worker dentro de la isla de su líder: su nombre y su estado en palabras. Es el mismo botón que el de la lista (`wbtn`: el cursor lo busca ahí). */
-export const Worker = memo(function Worker({ it, proyecto, abierto, cursor, alAbrir, acciones }: { it: Item; proyecto?: string; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; acciones?: (it: Item) => ReactNode }) {
+export const Worker = memo(function Worker({ it, proyecto, abierto, cursor, alAbrir, acciones, unRenglon = false }: { it: Item; proyecto?: string; abierto: boolean; cursor: boolean; alAbrir: (id: string) => void; acciones?: (it: Item) => ReactNode; /** Un suelto adentro de su carpeta, en la computadora: también en un renglón, con lo que le queda de caché. */ unRenglon?: boolean }) {
   useIdioma();
   const h = it.h;
   const tipo = tipoDe(h, it.estado);
   // Adentro de un chat, en la computadora, un renglón; el suelto lleva proyecto y caché en el segundo.
-  const renglon = !useAngosto() && proyecto == null;
+  const renglon = !useAngosto() && (proyecto == null || unRenglon);
   return (
     <li data-fila={h.id} className={proyecto != null ? "cal-w cal-suelta" : "cal-w"}>
       <button
@@ -331,7 +332,7 @@ export const Worker = memo(function Worker({ it, proyecto, abierto, cursor, alAb
         aria-current={abierto ? "true" : undefined}
         onClick={() => alAbrir(h.id)}
       >
-        <DetalleWorker h={h} estado={it.estado} renglon={renglon} datosSuelto={proyecto != null ? (
+        <DetalleWorker h={h} estado={it.estado} renglon={renglon} cache={renglon && unRenglon ? <Queda modelo={h.modelo} vence={h.cache_vence} /> : null} datosSuelto={proyecto != null ? (
           <>
             <ProyectoModelo nombre={proyecto} modelo={h.modelo} effort={h.effort} />
             <EtiquetaMaquina maquina={h.maquina} />

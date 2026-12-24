@@ -251,7 +251,8 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
               onClick={() => (n > 0 || ver === r) && alVer(r)}
             >
               {Icono ? <Icono strokeWidth={2} aria-hidden="true" /> : <Girando activo={n > 0} strokeWidth={2} />}
-              <span className="riel-r-t">{nombre}</span>
+              {/* En la columna única de la computadora, sin lugar para «Para integrar» va «Integrar» (lista-grupos.css); el nombre accesible es el entero. */}
+              <span className="riel-r-t">{r === "integrar" && !celular ? <><span className="riel-r-largo">{nombre}</span><span className="riel-r-corto" aria-hidden="true">{t("riel.res.integrarCorto")}</span></> : nombre}</span>
               <b>{cuentaCorta(n)}</b>
             </button>
           );

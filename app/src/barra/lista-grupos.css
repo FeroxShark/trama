@@ -284,7 +284,319 @@
   padding: 0;
 }
 
+/* La caja del buscador: en el celular no existe (sus botones siguen en la fila de arriba). */
+.buscar-caja {
+  display: contents;
+}
+.riel-r-corto {
+  display: none;
+}
+
+/* ---- La computadora (boceto A, con los workers separados como en el C) ----
+   Cada chat de líder es su propia pieza, con fondo; sus workers van debajo, afuera de la pieza, corridos y más livianos. Sin cajas dentro
+   de cajas: la carpeta del proyecto ya no lleva superficie en lo caliente. Todo en un renglón; el segundo, sólo en el chat abierto. */
+@media (min-width: 35.01rem) {
+  .lista > .gl {
+    gap: var(--esp-1-5);
+  }
+  .gl > .gl-proy {
+    margin-bottom: var(--esp-0-5);
+    padding: 0;
+    border-radius: var(--r-lg);
+    background: none;
+  }
+  .gl > .gl-proy > .gl-cab-fila .gl-cab {
+    min-height: 2.25rem;
+    padding-inline: var(--esp-2);
+  }
+  .gl .gl-nom {
+    font-size: var(--letra-6);
+    font-weight: 600;
+  }
+  .gl .gl-cab .lp-proy {
+    width: 1.5rem;
+  }
+  .gl .cal-lista,
+  .gl > .gl-proy > .lp-lista {
+    display: flex;
+    flex-direction: column;
+    gap: var(--esp-1);
+  }
+  .gl > .gl-proy > .cal-lista + .lp-lista,
+  .gl > .gl-proy > .gl-sueltos + .lp-lista {
+    margin-top: var(--esp-1);
+  }
+  .gl > .gl-proy > .lp-lista {
+    padding: 0;
+  }
+  .gl .cal-isla,
+  .gl .cal-isla[data-estado="espera"],
+  .gl .cal-isla:has(> .cal-abrir[aria-current="true"]) {
+    border-radius: 0;
+    background: none;
+    overflow: visible;
+  }
+  /* La pieza. */
+  .gl .cal-isla > .cal-abrir,
+  .gl > .gl-proy > .lp-lista > .lp-fila > .lp-chat {
+    border-radius: var(--r-md);
+    background-color: var(--isla-relleno);
+  }
+  .gl .cal-isla > .cal-abrir {
+    display: flex;
+    min-height: 2rem;
+    padding: var(--esp-1) var(--esp-2);
+  }
+  .gl .cal-cuerpo {
+    flex: 1;
+  }
+  .gl .cal-isla > .cal-abrir[aria-current="true"],
+  .gl > .gl-proy > .lp-lista > .lp-fila > .lp-chat.isla-elegida {
+    background-color: var(--barra-abierta);
+    box-shadow: inset 0 0 0 1px var(--acento);
+  }
+  .gl .cal-isla > .cal-abrir[aria-current="true"] {
+    padding-block: var(--esp-1-5);
+  }
+  .gl .cal-r1 {
+    gap: var(--esp-1-5);
+  }
+  .gl-glifo {
+    display: grid;
+    width: 1rem;
+    flex: none;
+    place-items: center;
+    color: var(--texto-3);
+  }
+  .gl-glifo[data-estado="corre"] {
+    color: var(--texto-2);
+  }
+  .gl-glifo[data-estado="espera"] {
+    color: var(--decision-texto);
+  }
+  .lista .gl [aria-current="true"] .gl-glifo {
+    color: var(--texto);
+  }
+  .gl .cal-abrir[data-renglon] .cal-tit-chat {
+    flex: 1;
+    font-weight: 450;
+  }
+  .gl .cal-abrir[data-renglon][aria-current="true"] .cal-tit-chat,
+  .gl .cal-isla[data-estado="espera"] .cal-abrir[data-renglon] .cal-tit-chat {
+    font-weight: 650;
+  }
+  .gl .cal-abrir[data-renglon] :is(.cal-est, .cal-queda) {
+    margin-left: 0;
+    font-size: var(--letra-4);
+  }
+  .gl .cal-abrir[data-renglon] .cal-queda {
+    color: var(--texto-3);
+  }
+  .gl .cal-abrir[data-renglon][aria-current="true"] :is(.cal-queda, .cal-r2) {
+    color: var(--texto-2);
+  }
+  /* El segundo renglón del abierto arranca debajo del título; con modelo y esfuerzo, y el caché a la derecha. */
+  .gl .cal-abrir[data-renglon] .cal-r2 {
+    padding-left: calc(1rem + var(--esp-1-5));
+  }
+  .gl .cal-abrir[data-renglon] .cal-r2 .cal-queda {
+    margin-left: auto;
+  }
+  .gl .cal-abrir[data-renglon] .cal-r2 .marca-modelo > :not(.mm-logo, .mm-nombre, .mm-palabra) {
+    display: none;
+  }
+  .gl .cal-abrir[data-renglon] .cal-r2 .marca-modelo > .mm-palabra {
+    display: inline;
+  }
+
+  /* Los workers: afuera de la pieza, corridos y más livianos. */
+  .gl .cal-isla > .cal-workers.pozo,
+  .gl .lp-fila .cal-workers.pozo {
+    position: relative;
+    margin: 0;
+    padding: var(--esp-0-5) 0 0 var(--esp-5);
+  }
+  .gl .cal-workers .cal-wlista .cal-wbtn[data-renglon] .dw-nombre {
+    color: var(--texto-2);
+    font-weight: 450;
+  }
+  .gl .cal-workers .cal-wlista .cal-wbtn[data-renglon]:is([data-activa], [data-tipo="fallo"], [data-tipo="nec"]) .dw-nombre {
+    color: var(--texto);
+  }
+  .gl .cal-workers .cal-wlista .cal-wbtn[data-renglon][data-activa] .dw-nombre {
+    font-weight: 700;
+  }
+  /* Con la lista abierta, plegarla es una flecha al costado del primer worker: no suma un renglón. */
+  .gl .cal-workers > .cal-wtog[aria-expanded="true"] {
+    position: absolute;
+    top: var(--esp-0-5);
+    left: 0;
+    width: var(--esp-5);
+    height: max(1.5rem, 24px);
+    min-height: 0;
+    justify-content: center;
+    padding: 0;
+    opacity: 0;
+  }
+  .gl .cal-workers > .cal-wtog[aria-expanded="true"] > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .gl .cal-isla:hover .cal-wtog,
+  .gl .lp-fila:hover .cal-wtog,
+  .gl .cal-workers:focus-within > .cal-wtog {
+    opacity: 1;
+  }
+  .gl .cal-workers > .cal-wtog[aria-expanded="false"] {
+    color: var(--texto-3);
+    font-weight: 450;
+  }
+
+  /* Un suelto en un renglón: no cuelga de nadie, así que no va corrido ni lleva pieza. */
+  .gl .gl-sueltos .cal-wbtn[data-renglon] {
+    min-height: 2rem;
+    padding: 0 var(--esp-2);
+  }
+  .gl .gl-sueltos .dw-r .dw-nombre {
+    font-size: var(--letra-5);
+    font-weight: 450;
+  }
+  .gl .gl-sueltos .dw-r .cal-queda {
+    margin-left: 0;
+  }
+
+  /* El chat frío abierto: su modelo, debajo. */
+  .gl .lp-fila .lp-abrir {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .gl .lp-r2 {
+    display: flex;
+    flex: 0 0 100%;
+    color: var(--texto-2);
+    font-size: var(--letra-4);
+  }
+
+  .gl-masproy {
+    display: flex;
+    width: 100%;
+    min-height: 1.75rem;
+    align-items: center;
+    gap: var(--esp-1-5);
+    padding: 0 var(--esp-2) 0 calc(1.75rem + var(--esp-4));
+    border: 0;
+    border-radius: var(--r-md);
+    background: none;
+    color: var(--texto-3);
+    font: inherit;
+    font-size: var(--letra-4);
+    text-align: left;
+    cursor: pointer;
+  }
+  .gl-masproy[aria-expanded="true"] > svg {
+    rotate: 180deg;
+  }
+  .gl-masproy:hover {
+    background: var(--capa-hover);
+    color: var(--texto);
+  }
+  .gl-masproy:focus-visible {
+    outline: 2px solid var(--acento);
+    outline-offset: -2px;
+  }
+
+  /* El buscador: el campo, el orden y la memoria en una sola cápsula; «Ctrl F», al pasar o al escribir. */
+  .barra-col .buscar-caja {
+    display: flex;
+    min-width: 0;
+    height: 2.125rem;
+    flex: 1;
+    align-items: center;
+    padding-right: var(--esp-0-5);
+    border: 1px solid var(--contorno-isla);
+    border-radius: var(--r-cap);
+    background: var(--isla-relleno);
+    box-shadow: var(--isla-luz);
+  }
+  .barra-col .buscar-caja:hover {
+    border-color: var(--ajustes-acento-borde);
+  }
+  .barra-col .buscar-caja:has(input:focus-visible) {
+    border-color: var(--acento);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--acento) 35%, transparent);
+  }
+  .barra-col .buscar-caja .buscar,
+  .barra-col .buscar-caja .buscar:is(:hover, :focus-within, :not(:hover)) {
+    height: 100%;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    outline: none;
+  }
+  .barra-col .buscar:not(:hover, :focus-within) kbd[data-atajo] {
+    display: none;
+  }
+  .barra-col .buscar-caja :is(.orden-top, .memoria-abrir) {
+    width: 1.75rem;
+    height: 1.75rem;
+    flex: none;
+    border-radius: 50%;
+    background: transparent;
+  }
+  .barra-col .buscar-caja :is(.orden-top, .memoria-abrir):is(:hover, [aria-expanded="true"]) {
+    background: var(--capa-track);
+    color: var(--texto);
+  }
+  .barra-col .fila-top .nueva {
+    width: 2.125rem;
+    height: 2.125rem;
+  }
+
+  /* «Para integrar» entero donde entra; si no, «Integrar», con los íconos a la vista como en el boceto. */
+  @container riel-res (max-width: 23.5rem) {
+    .riel[data-marco] .riel-r-largo {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .riel[data-marco] .riel-r-corto {
+      display: inline;
+    }
+  }
+  @container riel-res (min-width: 18.5rem) and (max-width: 21.5rem) {
+    .riel[data-marco] .riel-r > svg {
+      display: block;
+      width: 0.875rem;
+      height: 0.875rem;
+    }
+    .riel[data-marco] .riel-r {
+      gap: var(--esp-1);
+      padding-inline: var(--esp-1);
+    }
+  }
+}
+@media (min-width: 35.01rem) and (hover: hover) and (pointer: fine) {
+  .gl .cal-isla > .cal-abrir:hover,
+  .gl > .gl-proy > .lp-lista > .lp-fila > .lp-chat:hover {
+    background-color: color-mix(in srgb, var(--texto) 7%, var(--isla-relleno));
+  }
+  .gl .cal-isla > .cal-abrir[aria-current="true"]:hover {
+    background-color: var(--barra-abierta);
+  }
+}
+@media (min-width: 35.01rem) and (hover: none) {
+  .gl .cal-workers > .cal-wtog[aria-expanded="true"] {
+    opacity: 1;
+  }
+}
+
 @media (pointer: coarse), (max-width: 35rem) {
+  .gl-masproy,
   .gl-cab,
   .gl .lp-fila .lp-abrir,
   .gl-todos {

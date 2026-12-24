@@ -209,7 +209,7 @@ const CLAVE_COLAPSADOS = "hilos:barra:colapsados";
 const CLAVE_ANCHO = "hilos:barra:ancho";
 const CLAVE_ABIERTA = "hilos:barra:abierta";
 
-const ANCHO = 320;
+const ANCHO = 340;
 const ANCHO_MIN = 240;
 /** Hasta este ancho (px de pantalla de la columna de chats, medida de verdad) es «estrecha»: los chips de modelo van abreviados. */
 const ESTRECHA = 340;
@@ -2902,10 +2902,12 @@ export function Barra() {
   <div className="barra-col">
   <div className="top">
     <div className="fila-top">
+      {/* En la computadora, el campo, el orden y la memoria son una sola pieza (lista-grupos.css); en el celular la caja no existe. */}
+      <div className="buscar-caja">
       <label className="buscar">
         <Search size={14} strokeWidth={2} />
         <CampoBuscar ref={campo} buscador={buscador} />
-        <kbd>{buscando ? tr("barra.nDeTotal", { n: hilosArbol(arbolVisto), total: hilosArbol(arbolSinBuscar) }) : "Ctrl F"}</kbd>
+        <kbd data-atajo={buscando ? undefined : ""}>{buscando ? tr("barra.nDeTotal", { n: hilosArbol(arbolVisto), total: hilosArbol(arbolSinBuscar) }) : "Ctrl F"}</kbd>
       </label>
       {/* Cómo se acomoda lo que no se movió a mano. */}
       <button
@@ -2924,6 +2926,7 @@ export function Barra() {
         <ListFilter size={16} strokeWidth={2} aria-hidden="true" />
       </button>
       <BotonMemoria abierto={memoria} alClic={() => setMemoria(true)} />
+      </div>
       <button
         type="button"
         className="nueva"

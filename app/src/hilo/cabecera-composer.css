@@ -19,8 +19,33 @@
   --ancho-columna-chat: 45rem;
   --margen-columna-chat: var(--esp-6);
 }
-.hilo:has(> .migas-chat) :is(.conv, .caja-zona) {
+.hilo:has(> .migas-chat) :is(.conv, .caja-zona, .lider-linea) {
   max-width: var(--ancho-columna-chat);
+}
+/* La computadora (boceto A): columna de 940 px de contenido y letra de 15,5 px con la letra de fábrica. Todo en rem: sigue a la letra
+   elegida en Ajustes. El texto corrido tiene tope de lectura (84 caracteres); código, tablas e imágenes usan toda la columna. El celular
+   no cambia. */
+@media (min-width: 35.01rem) {
+  .hilo:has(> .migas-chat) {
+    --ancho-columna-chat: 62rem;
+    --letra-chat: 0.96875rem;
+  }
+  .hilo:has(> .migas-chat) .conv :is(.el, .yo, .pregunta):not(.sis-rem-t) {
+    font-size: var(--letra-chat);
+  }
+  .hilo:has(> .migas-chat) .conv .el {
+    line-height: 1.56;
+  }
+  .hilo:has(> .migas-chat) .conv :is(.el, .pregunta) :is(p, h4, blockquote, li):not(:has(.codigo, .tabla, img)) {
+    max-width: 84ch;
+  }
+  /* La burbuja propia no llega a toda la columna, salvo que traiga código, una tabla, fotos o se esté editando. */
+  .hilo:has(> .migas-chat) .conv .yo:not([data-editando], :has(.codigo, .tabla, .minis)) {
+    max-width: min(80%, 40rem);
+  }
+  .hilo:has(> .migas-chat) .caja textarea {
+    font-size: 0.9375rem;
+  }
 }
 .hilo:has(> .migas-chat) .conv {
   padding-inline: var(--margen-columna-chat);

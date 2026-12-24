@@ -24,6 +24,18 @@ En la computadora, adentro de su chat (Calientes, Anteriores y un proyecto elegi
 
 Lo controla `scripts/prueba-renglones.mjs`.
 
+## La computadora: un renglón por chat (boceto A con la separación del C)
+
+- Cada chat de líder es su propia pieza con fondo; la carpeta del proyecto ya no lleva superficie en lo caliente. Sus workers van debajo, afuera de la pieza, corridos y más livianos.
+- En Calientes el chat es un renglón: estado (mano, anillo, llama o reloj), título, palabra si la hay (`Te espera`, `Tibio`, `hace 4 min`) y el rayito. Corriendo lo dice el anillo (la palabra, al lector de pantalla).
+- El modelo y el esfuerzo van en el segundo renglón sólo del chat abierto; en los demás, en el globo (mouse y teclado) y para el lector de pantalla.
+- La máquina se escribe sólo si es otra que la de esta trama; la local queda en el globo.
+- Con la lista de workers abierta, «N workers» no ocupa renglón: es una flecha al costado (al pasar el mouse, con foco o con puntero sin mouse). Plegada, la línea dice cuántos son.
+- Un chat sin líder, en un renglón sin pieza ni sangría, con su caché.
+- «Demás proyectos» muestra 5 y «N proyectos más»; nunca esconde uno abierto, el del chat que se mira ni uno con algo que decir.
+- El buscador, el orden y la memoria son una sola cápsula; `Ctrl F` se ve al pasar o con foco. Sin lugar, «Para integrar» dice «Integrar».
+- El celular no cambia.
+
 ## El líder
 
 | Señal | Qué dice | Por qué existe | Estado |

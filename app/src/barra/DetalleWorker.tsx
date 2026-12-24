@@ -68,7 +68,7 @@ export function datosWorker(h: Hilo, estado: Estado, maquina?: string | null) {
  * `renglon`: en la computadora, adentro de un chat, un worker es un solo renglón (estado, nombre, modelo y tiempo); la palabra sale sólo si
  * no corre ni terminó bien. Sin eso (celular, Misión), dos líneas. En Calientes, un worker sin líder usa la segunda para proyecto, modelo y caché.
  */
-export function DetalleWorker({ h, estado, datosSuelto, renglon }: { h: Hilo; estado: Estado; datosSuelto?: ReactNode; renglon?: boolean }) {
+export function DetalleWorker({ h, estado, datosSuelto, renglon, cache }: { h: Hilo; estado: Estado; datosSuelto?: ReactNode; renglon?: boolean; cache?: ReactNode }) {
   const angosto = useAngosto();
   const marca = tipoDe(h, estado);
   const tipo = marca?.tipo;
@@ -105,6 +105,7 @@ export function DetalleWorker({ h, estado, datosSuelto, renglon }: { h: Hilo; es
             <span className="sr-only">{[m.nombre, m.esfuerzo, cola ? h.cola_motivo : null].filter(Boolean).join(" · ")}</span>
           </span>
         ) : null}
+        {cache}
         {/* Sin tiempo (en cola) queda su lugar: el ícono del modelo no se corre cuando arranca. */}
         {tiempo ?? <span className="dw-tiempo" />}
       </span>
