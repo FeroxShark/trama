@@ -49,6 +49,8 @@ const EXCEPCIONES = [
 const PENDIENTES = [
   { que: "la caja de escribir del teléfono corta su texto de ejemplo", selector: "div.barra-c > textarea", ancho: 412, hasta: 125, claves: ["lider.ph", "lider.phOcupado", "lider.phSeguimiento", "ap.muestraCaja"] },
   { que: "el buscador de la lista, en inglés con letra grande", selector: "label.buscar > input", ancho: 412, hasta: 12, claves: ["barra.buscarHilos"] },
+  { que: "el buscador de la barra al ancho mínimo, en inglés con letra grande", selector: "label.buscar > input", ancho: 1898, hasta: 20, claves: ["barra.buscarHilos"] },
+  { que: "el buscador de la barra al ancho mínimo, en inglés con letra grande", selector: "label.buscar > input", ancho: 1366, hasta: 20, claves: ["barra.buscarHilos"] },
   { que: "el campo para contestar una pregunta, en inglés con letra grande", selector: "input.pozo.capsula.tp-campo", ancho: 412, hasta: 20, claves: ["pregunta.escribi"] },
   { que: "el estado de un worker en la cabecera del teléfono", selector: "span.estado.c-trab > span.estado-t", ancho: 412, hasta: 14, claves: ["privado.estado.trabajando"] },
   { que: "«Cerrar líder» queda debajo del botón del panel mientras compacta", selector: "button.btn2 > span.btn2-t", ancho: 1366, hasta: 32, claves: ["lider.cerrar"] },
