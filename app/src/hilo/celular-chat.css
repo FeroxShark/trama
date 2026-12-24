@@ -178,3 +178,119 @@
     display: none;
   }
 }
+
+/* --- Piezas sueltas (boceto A, 2026-12-23; tablero #3235), como la lista (barra/celular-lista.css): la cabecera flota; cada mensaje del
+   modelo va en su globo y el propio toma el acento; el renglón de pasos, «Esperando N workers» y la caja de escribir son piezas. Sin
+   sombras ni desenfoque por mensaje: con un fondo elegido, `--pieza` lleva más cuerpo (fondo-celular.css). Va al final: cambia la piel,
+   no dónde está cada cosa. */
+@media (max-width: 35rem) {
+  .app .hilo:has(> .migas-chat) {
+    --orilla-pieza: var(--esp-2-5);
+    --pieza: var(--isla-relleno);
+    --pieza-fija: var(--isla-relleno);
+    --pieza-filo: color-mix(in srgb, var(--texto) 12%, transparent);
+    --pieza-radio: var(--esp-6);
+    --pieza-propia: color-mix(in srgb, var(--acento) 30%, var(--sup-1));
+    --pieza-propia-filo: color-mix(in srgb, var(--acento) 55%, transparent);
+  }
+  /* La cabecera: una pieza con aire alrededor. El botón del panel la sigue (ancla `--cabecera-chat`); a la derecha se corre lo mismo
+     (`--orilla-pieza`, escrito a mano: el botón es hermano del chat y no hereda sus variables). */
+  .app .hilo > .migas.migas-chat {
+    margin: var(--orilla-pieza) var(--orilla-pieza) 0;
+    border: 1px solid var(--pieza-filo);
+    border-radius: calc(var(--pieza-radio) + var(--esp-1));
+    background: var(--pieza-fija);
+  }
+  .app:not([data-panel], [data-consumo="solo"]) .hilo:has(> .migas.migas-chat .cab-mas) ~ .ctx-boton {
+    right: calc(var(--esp-1) + var(--blanco-dedo) + var(--esp-2-5) + 1px);
+  }
+  @supports not (right: anchor(right)) {
+    .app:not([data-panel], [data-consumo="solo"]) .hilo:has(> .migas.migas-chat) ~ .ctx-boton {
+      top: calc(var(--franja-titulo, 0px) + var(--esp-2-5) + var(--esp-2-5));
+    }
+  }
+  /* El mensaje del modelo: un globo de hasta el 94 % del ancho, con la hora adentro. */
+  .app .hilo:has(> .migas-chat) .conv > .el:not(:empty) {
+    max-width: 94%;
+    padding: var(--esp-3) var(--esp-4);
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--pieza-radio) var(--pieza-radio) var(--pieza-radio) var(--esp-2);
+    background: var(--pieza);
+  }
+  .app .hilo:has(> .migas-chat) .conv > .el:not(:empty):has(+ .hora:not([data-der])) {
+    padding-bottom: calc(var(--esp-3) + 1rem + var(--esp-1));
+  }
+  .app .hilo:has(> .migas-chat) .conv > .el:not(:empty) + .hora:not([data-der]) {
+    position: relative;
+    margin-top: calc(-1 * (var(--gap-conv) + 1rem + var(--esp-3)));
+    padding-inline: calc(var(--esp-4) + 1px);
+    pointer-events: none;
+  }
+  .app .hilo:has(> .migas-chat) .conv > .el + .hora > * {
+    pointer-events: auto;
+  }
+  /* Con una tabla, código, una imagen o un diff, el globo no aprieta: toma todo el ancho y casi no deja margen adentro. */
+  .app .hilo:has(> .migas-chat) .conv > .el:has(.codigo, .tabla, img, .minis, .cp-dif, .ll-diff) {
+    max-width: none;
+    margin-inline: calc(-1 * var(--esp-1-5));
+    padding-inline: var(--esp-2-5);
+  }
+  .app .hilo:has(> .migas-chat) .conv > .el:has(.codigo, .tabla, img, .minis, .cp-dif, .ll-diff) + .hora:not([data-der]) {
+    padding-inline: calc(var(--esp-1) + 1px);
+  }
+  /* El mensaje propio: el acento elegido al 30 %. */
+  .app .hilo:has(> .migas-chat) .conv > .yo:not(.encolado) {
+    border-radius: var(--pieza-radio) var(--pieza-radio) var(--esp-2) var(--pieza-radio);
+    background: var(--pieza-propia);
+    box-shadow: inset 0 0 0 1px var(--pieza-propia-filo);
+  }
+  /* El renglón de pasos: una cápsula del ancho de lo que dice; abierto, una pieza a todo el ancho. */
+  .app .hilo:has(> .migas-chat) .conv > .trabajo {
+    max-width: 100%;
+    align-self: flex-start;
+    padding: 0 var(--esp-3) 0 var(--esp-2);
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--r-lg);
+    background: var(--pieza);
+  }
+  .app .hilo:has(> .migas-chat) .conv > .trabajo:is([open], :has(> ul)) {
+    align-self: stretch;
+    padding-bottom: var(--esp-2);
+  }
+  .app .hilo:has(> .migas-chat) .conv > .trabajo > button[data-linea-pasos] {
+    margin-block: 0;
+  }
+  .app .hilo:has(> .migas-chat) .conv > .trabajo > summary {
+    min-height: var(--blanco-dedo, 2.75rem);
+  }
+  /* Lo que se desplaza no se corta pegado a la cabecera ni a lo de abajo: queda un respiro entre las piezas fijas y el chat. */
+  .app .hilo:has(> .migas-chat) > .conv-zona {
+    margin-top: var(--esp-1-5);
+  }
+  .app .hilo:has(> .migas-chat) > .caja-zona {
+    padding-top: var(--esp-1-5);
+  }
+  /* Abajo: «Esperando N workers», lo que corre y la caja de escribir, cada uno su pieza, todas del mismo ancho. */
+  .app .hilo:has(> .migas-chat) .caja-zona > .tv {
+    width: 100%;
+    box-sizing: border-box;
+    margin-inline: 0;
+  }
+  .app .hilo:has(> .migas-chat) .caja-zona > :is(.ech-tira, .ech, .tv) {
+    border-color: var(--pieza-filo);
+    border-radius: var(--pieza-radio);
+    background: var(--pieza-fija);
+    box-shadow: none;
+  }
+  .app .hilo:has(> .migas-chat) .caja-zona > .ech-tira {
+    padding-inline: var(--esp-4);
+  }
+  .app .hilo:has(> .migas-chat) .caja-zona .caja.pozo {
+    border-color: var(--pieza-filo);
+    border-radius: calc(var(--blanco-dedo, 2.75rem) / 2 + var(--esp-1) + 1px);
+    background: var(--pieza-fija);
+  }
+  .app .hilo:has(> .migas-chat) .caja-zona .caja.pozo:focus-within {
+    border-color: var(--acento);
+  }
+}

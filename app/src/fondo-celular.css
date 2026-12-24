@@ -161,8 +161,13 @@ html[data-fondo][data-vidrio][data-tema] {
 }
 @media (max-width: 35rem) {
   /* La cabecera y el pie no tapan nada que se desplace (cada uno tiene su fila): les alcanza el tinte del panel y su línea. */
-  :root[data-fondo] .app .hilo > .migas {
+  :root[data-fondo] .app .hilo > .migas:not(.migas-chat) {
     background: transparent;
+  }
+  /* Las piezas sueltas del chat (hilo/celular-chat.css): los globos como las de la lista; la cabecera, la caja y lo de abajo, casi sólidas. */
+  :root[data-fondo] .app .hilo:has(> .migas-chat) {
+    --pieza: color-mix(in srgb, var(--isla-base) var(--f-pieza), transparent);
+    --pieza-fija: color-mix(in srgb, var(--isla-base) 92%, transparent);
   }
   /* Las piezas sueltas de la lista (barra/celular-lista.css) y la barra de abajo, que flota casi sólida. */
   :root[data-fondo] .riel[data-celular] {
