@@ -76,13 +76,13 @@ function runnings(state: string, filtro: (nombre: string) => boolean = () => tru
 }
 
 /** `lock_de_puesto`: el lock del puesto k (`lock/<slug>`, `lock/<slug>@k`, `lock/<slug>@aca`). */
-export const lockDePuesto = (x: Proyecto, k: string) => path.join(x.pa.lockdir, `${x.slug}${sufPuesto(k)}`);
+export const lockDePuesto = (x: Pick<Proyecto, "pa" | "slug">, k: string) => path.join(x.pa.lockdir, `${x.slug}${sufPuesto(k)}`);
 
 /** `.running` del puesto k (`<slug>.running`, `<slug>@k.running`, `<slug>@aca.running`). */
-const runDePuesto = (x: Proyecto, k: string) => path.join(x.pa.state, `${x.slug}${sufPuesto(k)}.running`);
+const runDePuesto = (x: Pick<Proyecto, "pa" | "slug">, k: string) => path.join(x.pa.state, `${x.slug}${sufPuesto(k)}.running`);
 
 /** `puesto_libre`: nadie tiene el lock del puesto ni un proceso vivo en su `.running` (sondeo que no toma nada ni estorba a otro sondeo). */
-export const puestoLibre = async (x: Proyecto, k: string) =>
+export const puestoLibre = async (x: Pick<Proyecto, "pa" | "slug">, k: string) =>
   !(await probar(lockDePuesto(x, k), { plat: x.pa.plat, env: x.pa.env })) && !runningVivo(runDePuesto(x, k));
 
 /** `otros_writers`: los otros writers vivos del proyecto (`<slug>.running` y `<slug>@*.running`), sin la corrida propia. */

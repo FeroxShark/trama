@@ -5,9 +5,10 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSy
 import path from "node:path";
 import { git, parsearWorktrees, type ResultadoGit } from "../base/git.ts";
 import { borrarSinSeguir, enlazarArchivo, enlazarDir, esLink } from "../base/enlaces.ts";
-import { probar, tomar, type Lock } from "../base/lock.ts";
+import { tomar, type Lock } from "../base/lock.ts";
 import { rutaReal } from "../proyecto-ruta.ts";
 import type { Pa } from "./entorno.ts";
+import { puestoLibre } from "./puestos.ts";
 import { rescatarSiAjeno } from "./rescate.ts";
 import { puestoDeRuta as puestoDeRutaLanzar, raizWorktrees, wtDePuesto as wtDePuestoLanzar } from "./worktrees.ts";
 
@@ -130,8 +131,8 @@ export function puestoDeCorrida(x: Proy, c: string): string {
   return leerCampo(c, "puesto") || puestoDeRuta(x, leerCampo(c, "ruta_trabajo"));
 }
 
-/** `puesto_libre`: nadie lo tiene tomado. */
-export const puestoLibre = async (x: Proy, p: string) => !(await probar(lockDePuesto(x, p), { plat: x.pa.plat, env: x.pa.env }));
+/** `puesto_libre`: el mismo criterio que la admisión (candado Y `.running` con proceso vivo). */
+export { puestoLibre };
 
 /** `tomar_git`: el candado corto de git del proyecto (`-n` sin `esperarMs`, `-w N` con `esperarMs`). */
 export const tomarGit = (x: Proy, esperarMs?: number): Promise<Lock | null> =>

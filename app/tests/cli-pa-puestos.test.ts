@@ -4,13 +4,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { esperarHasta } from "./esperar.ts";
 import { probar } from "../electron/cli/base/lock.ts";
 import { prologo, Salida, type Env } from "../electron/cli/pa/entorno.ts";
 import { Admision, describirPuestos, grupoDeTope, lockDePuesto, memDisponibleMb, otrosWriters, puestoLibre, ramAlcanza, ramReservadaMb, workersSueltos } from "../electron/cli/pa/puestos.ts";
+import { puestoLibre as puestoLibreRamas, wtDePuesto } from "../electron/cli/pa/ramas-base.ts";
+import { podarIntegradas } from "../electron/cli/pa/ramas.ts";
 import { Modelos, problemaModelos, topeDeGrupo, type TopeVivos } from "../electron/cli/pa/modelos.ts";
 import type { Proyecto } from "../electron/cli/pa/worktrees.ts";
 
@@ -133,6 +135,28 @@ test("puestos: puestoLibre ve ocupado un puesto cuyo hijo sigue vivo; con otro p
   await d.tomarPuesto();
   assert.equal(d.puesto, "1");
   await d.soltarTodo();
+});
+
+test("ramas: podar no suelta la rama de un puesto cuyo hijo sigue vivo aunque el candado esté libre (#2861)", async () => {
+  const s = armar({ PA_PUESTOS: "1" });
+  const git = (...a: string[]) => spawnSync("git", ["-C", s.ruta, "-c", "user.email=a@b", "-c", "user.name=x", ...a], { encoding: "utf8" }).stdout.trim();
+  const x = s.proy("x");
+  const wt = wtDePuesto(x, "1");
+  const base = git("rev-parse", "HEAD");
+  git("worktree", "add", "-q", "-b", "pa/demo/w-vivo", wt);
+  git("-C", wt, "commit", "-q", "--allow-empty", "-m", "trabajo");
+  git("merge", "-q", "pa/demo/w-vivo"); // ya entera en el tree principal
+  mkdirSync(x.dir, { recursive: true });
+  writeFileSync(path.join(x.dir, "w-vivo.corrida"), `ruta_trabajo=${s.ruta}\nrama=pa/demo/w-vivo\nbase=${base}\n`);
+  const run = path.join(s.state, "demo.running");
+  writeFileSync(run, `id=w-vivo\npid=${process.pid}\npa_pid=999999999\n`);
+
+  assert.equal(await puestoLibreRamas(x, "1"), false, "el puesto con hijo vivo no está libre");
+  assert.equal(await podarIntegradas(x), 0);
+  assert.equal(git("-C", wt, "rev-parse", "--abbrev-ref", "HEAD"), "pa/demo/w-vivo", "el worktree sigue en su rama");
+
+  rmSync(run);
+  assert.equal(await podarIntegradas(x), 1, "sin el hijo vivo, la poda");
 });
 
 test("tope global: con PA_TOPE=1 y un worker vivo, el segundo sale 75 con el motivo y los vivos; al soltar entra", async () => {
