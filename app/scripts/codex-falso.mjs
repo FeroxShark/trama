@@ -15,6 +15,7 @@
 //   `codex login status`: «Logged in using ChatGPT» (TRAMA_FALSO_CODEX_LOGIN=0: «Not logged in», sale con 1).
 //   TRAMA_FALSO_LOG=<archivo>   una línea JSON por arranque ({ args, cwd, claves del entorno, prompt }).
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -52,7 +53,7 @@ if (process.env.TRAMA_FALSO_LOG)
     JSON.stringify({ codex: true, args, cwd: process.cwd(), env: Object.keys(process.env).filter((k) => /^(ANTHROPIC|CLAUDE|PA_|OLLAMA|OPENAI|CODEX_API)/.test(k)), path: process.env.PATH, prompt }) + "\n",
   );
 
-const dir = path.join(process.env.HILOS_STATE ?? "/tmp", "codex-falso");
+const dir = path.join(process.env.HILOS_STATE ?? os.tmpdir(), "codex-falso");
 mkdirSync(dir, { recursive: true });
 if (pedida && process.env.TRAMA_FALSO_FALLA) {
   // Un fallo que no es «no existe el hilo» (red, login, cuota): sale con 1 y lo dice por stderr, sin ningún evento.

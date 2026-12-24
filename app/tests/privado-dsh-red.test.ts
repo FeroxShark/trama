@@ -43,7 +43,7 @@ test("dsh en Privado sólo se conecta al relevo; a internet sale sólo lo que el
   const sid = "11111111-bbbb-4bbb-8bbb-000000000001";
   const [, , ...args] = argvDshPrivado({ sid, nombre: sid, modelo: "fake-model", cwd: "/boveda/proyectos/demo", effort: "high", niveles });
   const hijo = spawn(process.execPath, [path.join(import.meta.dirname, "..", "electron", "dsh-puente.ts"), ...args.map(aca)], {
-    env: { ...env, HILOS_DSH: DSH!, NODE_OPTIONS: `--import=${pathToFileURL(espia).href}`, ESPIA_LOG: log, ESPIA_RELEVO: relevo },
+    env: { ...env, TMPDIR: os.tmpdir(), HILOS_DSH: DSH!, NODE_OPTIONS: `--import=${pathToFileURL(espia).href}`, ESPIA_LOG: log, ESPIA_RELEVO: relevo },
     stdio: ["pipe", "pipe", "pipe"],
   });
   t.after(() => hijo.kill("SIGKILL"));
@@ -118,7 +118,7 @@ test("dsh en Privado sin internet: no ofrece web_fetch ni intenta salir afuera a
   const sid = "11111111-bbbb-4bbb-8bbb-000000000002";
   const [, , ...args] = argvDshPrivado({ sid, nombre: sid, modelo: "fake-model", cwd: "/boveda/proyectos/demo", effort: "high", niveles });
   const hijo = spawn(process.execPath, [path.join(import.meta.dirname, "..", "electron", "dsh-puente.ts"), ...args.map(aca)], {
-    env: { ...env, HILOS_DSH: DSH!, NODE_OPTIONS: `--import=${pathToFileURL(espia).href}`, ESPIA_LOG: log, ESPIA_RELEVO: relevo },
+    env: { ...env, TMPDIR: os.tmpdir(), HILOS_DSH: DSH!, NODE_OPTIONS: `--import=${pathToFileURL(espia).href}`, ESPIA_LOG: log, ESPIA_RELEVO: relevo },
     stdio: ["pipe", "pipe", "pipe"],
   });
   t.after(() => hijo.kill("SIGKILL"));
