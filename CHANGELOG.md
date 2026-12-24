@@ -9,6 +9,9 @@
 - **La pregunta de salir ya no queda tapada** por la bienvenida del primer arranque, y Esc la cierra a la primera.
 - **Lo que un worker lee de afuera queda marcado como dato también con Gemini, ChatGPT y OpenCode:** si una página o un archivo ajeno trae órdenes, las cuenta en vez de cumplirlas.
 - **Entran más trabajos de Claude a la vez:** Trama mide cuánto gasta de verdad cada tipo de trabajo. Antes reservaba siempre un 15 % por trabajo largo y los demás quedaban esperando.
+- **Lo que contestás desde el celular ya no se pierde:** cada respuesta queda en su pregunta, y una pregunta nueva parecida a otra vieja se muestra igual.
+- **Una pregunta que no se puede mandar al celular avisa por qué**, por ejemplo si una opción es demasiado larga.
+- **Trama gasta menos procesador mientras un chat contesta:** cada párrafo nuevo ya no recalcula toda la ventana.
 
 ## 0.3.96
 

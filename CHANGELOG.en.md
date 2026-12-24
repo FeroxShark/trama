@@ -9,6 +9,9 @@
 - **The quit question is no longer covered** by the first-launch welcome screen, and Esc closes it on the first press.
 - **What a worker reads from outside is marked as data with Gemini, ChatGPT and OpenCode too:** if a page or someone else’s file carries instructions, the worker reports them instead of following them.
 - **More Claude jobs fit at once:** Trama measures how much each type of job really uses. Before, it always reserved 15% per long job and the rest had to wait.
+- **What you answer from your phone is no longer lost:** each answer stays with its question, and a new question that resembles an old one is still shown.
+- **A question that can’t be sent to your phone says why**, for example when an option is too long.
+- **Trama uses less CPU while a chat is replying:** each new paragraph no longer recalculates the whole window.
 
 ## 0.3.96
 
