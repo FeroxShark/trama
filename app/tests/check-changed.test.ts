@@ -118,6 +118,12 @@ test("altas, bajas o renombres corren las pruebas que recorren el árbol aunque 
   assert.ok(r.motivos.some((m: string) => m.includes("mayusculas.test.ts") && m.includes("árbol")));
 });
 
+test("cambiar algo de app/electron corre la revisión sin bash del payload de Windows", () => {
+  const conPrueba = [...grafo, f("tests/payload-sin-bash.test.ts")];
+  assert.ok(elegir(["app/electron/cli/pa/verificar.ts"], conPrueba).pruebas.includes("payload-sin-bash.test.ts"));
+  assert.ok(!elegir(["app/src/nuevo.ts"], conPrueba).pruebas.includes("payload-sin-bash.test.ts"));
+});
+
 test("cada prueba de PRUEBAS_ARBOL existe en app/tests", () => {
   const appDir = path.resolve(import.meta.dirname, "..");
   assert.ok(PRUEBAS_ARBOL.includes("tests/mayusculas.test.ts"));

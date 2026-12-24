@@ -40,6 +40,8 @@ export const PRUEBAS_ARBOL = [
   "tests/sin-marcas.test.ts",
   "tests/tokens.test.ts",
 ];
+// Pruebas que revisan una carpeta entera leyendo sus archivos: corren siempre que cambie algo ahí adentro (rutas dentro de app/).
+const PRUEBAS_CARPETA = [["electron/", "tests/payload-sin-bash.test.ts"]];
 // Qué herramientas de paridad (campo `herramienta` de cada caso; sin campo = "pa") cubre cada archivo del motor o de su port.
 // Una ruta que no está en la tabla corre toda la paridad. [] = no afecta a ningún caso (documentación).
 const PARIDAD = [
@@ -130,6 +132,12 @@ export function elegir(cambiados, archivos, { paridadCompleta = false, arbolCamb
     if (!m) continue;
     seleccion.add(f.ruta);
     motivos.push(`${f.ruta}: corre motor/bin/${m[1]}`);
+  }
+
+  for (const [carpeta, prueba] of PRUEBAS_CARPETA) {
+    if (seleccion.has(prueba) || !enApp.some((r) => r.startsWith(carpeta)) || !pruebasTop.some((f) => f.ruta === prueba)) continue;
+    seleccion.add(prueba);
+    motivos.push(`${prueba}: cambió algo en app/${carpeta}`);
   }
 
   // Altas, bajas o renombres: las pruebas que recorren el árbol entero del repo siempre entran.

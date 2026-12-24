@@ -103,6 +103,9 @@ const EXCEPCIONES = [
   },
 ];
 
+/** Las formas de llamar a bash que hay en un texto (la misma regla la corre app/tests/payload-sin-bash.test.ts sobre las fuentes). */
+const invocacionesBash = (texto) => INVOCA_BASH.filter(([re]) => re.test(texto)).map(([, que]) => que);
+
 function* recorrer(dir, base = dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const ruta = path.join(dir, e.name);
@@ -121,8 +124,7 @@ function revisarSinBash(dir, excepciones = EXCEPCIONES) {
     if (NOMBRES_PROHIBIDOS.has(nombre.toLowerCase())) problemas.push({ archivo: rel, problema: "binario de bash/jq/flock/wsl" });
     if (!TEXTO.test(nombre)) continue;
     const texto = fs.readFileSync(path.join(dir, rel), "utf8");
-    for (const [re, que] of INVOCA_BASH) {
-      if (!re.test(texto)) continue;
+    for (const que of invocacionesBash(texto)) {
       const exc = excepciones.find((x) => x.archivo === rel);
       if (exc) usadas.add(exc.archivo);
       else problemas.push({ archivo: rel, problema: que });
@@ -190,4 +192,4 @@ function armarPayload({ repo, destino, nodeExe }) {
 
 const sha256 = (ruta) => crypto.createHash("sha256").update(fs.readFileSync(ruta)).digest("hex");
 
-module.exports = { NODE, HERRAMIENTAS, COPIAS, EXCEPCIONES, shimCmd, revisarSinBash, huella, paqueteReducido, armarPayload, sha256, recorrer };
+module.exports = { NODE, HERRAMIENTAS, COPIAS, EXCEPCIONES, shimCmd, invocacionesBash, revisarSinBash, huella, paqueteReducido, armarPayload, sha256, recorrer };
