@@ -1746,6 +1746,10 @@ fieldset.mdl-compactar {
 }
 
 /* Cerrar del todo (src/paneles/Salir.tsx): la caja del modal de atajos, más angosta y con dos salidas. */
+/* Pedir salir va sobre todo lo demás, también sobre la bienvenida si termina de cargar después. */
+.at:has(> .sa-caja) {
+  z-index: 700;
+}
 .sa-caja {
   width: min(26rem, 100%);
   gap: var(--esp-2);

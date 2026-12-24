@@ -55,7 +55,7 @@ function Dialogo({ f }: { f: NonNullable<Fase> }) {
   };
   return createPortal(
     <div className="at" onClick={(e) => e.target === e.currentTarget && cerrarSalir()}>
-      <div ref={caja} className="at-caja sa-caja" role="alertdialog" aria-modal="true" aria-labelledby="sa-titulo" tabIndex={-1}>
+      <div ref={caja} className="at-caja sa-caja" role="alertdialog" aria-modal="true" aria-labelledby="sa-titulo" tabIndex={-1} data-encima>
         {f.fase === "pregunta" ? (
           <>
             <h2 id="sa-titulo">{t("salir.titulo")}</h2>

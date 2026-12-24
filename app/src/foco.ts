@@ -49,6 +49,36 @@ export function teclaEsc(e: KeyboardEvent, { alCerrar, ignorar }: Pick<Opciones,
   if (!delTooltip) alCerrar?.();
 }
 
+/**
+ * El teclado de una capa abierta (`r`): Esc la cierra y Tab no se sale. `encima` es la que va sobre todo (`data-encima`: la
+ * pregunta de salir): mientras está, las teclas no son de las capas de abajo, aunque se hayan anotado antes.
+ */
+export function teclaDeCapa(e: KeyboardEvent, r: HTMLElement, o: Opciones, encima: Element | null = document.querySelector("[data-encima]")) {
+  if (encima && !encima.contains(r)) return;
+  const { atrapar = true } = o;
+  if (e.key === "Escape") return teclaEsc(e, o);
+  if (e.key !== "Tab" || !atrapar) return;
+  const lista = enfocables(r);
+  if (!lista.length) {
+    e.preventDefault();
+    r.focus({ preventScroll: true });
+    return;
+  }
+  const primero = lista[0];
+  const ultimo = lista[lista.length - 1];
+  const aca = document.activeElement as HTMLElement | null;
+  if (!aca || !r.contains(aca) || aca === r) {
+    e.preventDefault();
+    (e.shiftKey ? ultimo : primero).focus();
+  } else if (e.shiftKey && aca === primero) {
+    e.preventDefault();
+    ultimo.focus();
+  } else if (!e.shiftKey && aca === ultimo) {
+    e.preventDefault();
+    primero.focus();
+  }
+}
+
 export function useFoco(raiz: RefObject<HTMLElement | null>, o: Opciones) {
   const opc = useRef(o);
   opc.current = o;
@@ -61,30 +91,7 @@ export function useFoco(raiz: RefObject<HTMLElement | null>, o: Opciones) {
     if (el && donde === "primero") enfocarAdentro(el);
     else if (el && donde === "raiz") el.focus({ preventScroll: true });
     const tecla = (e: KeyboardEvent) => {
-      const r = raiz.current;
-      if (!r) return;
-      const { atrapar = true } = opc.current;
-      if (e.key === "Escape") return teclaEsc(e, opc.current);
-      if (e.key !== "Tab" || !atrapar) return;
-      const lista = enfocables(r);
-      if (!lista.length) {
-        e.preventDefault();
-        r.focus({ preventScroll: true });
-        return;
-      }
-      const primero = lista[0];
-      const ultimo = lista[lista.length - 1];
-      const aca = document.activeElement as HTMLElement | null;
-      if (!aca || !r.contains(aca) || aca === r) {
-        e.preventDefault();
-        (e.shiftKey ? ultimo : primero).focus();
-      } else if (e.shiftKey && aca === primero) {
-        e.preventDefault();
-        ultimo.focus();
-      } else if (!e.shiftKey && aca === ultimo) {
-        e.preventDefault();
-        primero.focus();
-      }
+      if (raiz.current) teclaDeCapa(e, raiz.current, opc.current);
     };
     addEventListener("keydown", tecla, true);
     return () => {

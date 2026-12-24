@@ -152,12 +152,24 @@ try {
     ok(d?.opciones?.join("|") === "Cerrar y dejar que sigan|Cerrar y parar todo", `[${titulo}] con las dos salidas (${d?.opciones})`);
     ok(d?.foco === "Cerrar y dejar que sigan", `[${titulo}] la que deja seguir al trabajo viene enfocada`);
     await pag.foto(`salir-${titulo}`);
+    // Perfil nuevo: la bienvenida carga sola y puede terminar después que la pregunta. La pregunta queda encima igual.
+    ok(await pag.hasta(() => !!document.querySelector(".bv-caja"), 15), `[${titulo}] con la bienvenida de primer arranque abierta`);
+    await espera(500);
+    ok(
+      await pag.en(() => {
+        const c = document.querySelector(".sa-caja");
+        const r = c?.getBoundingClientRect();
+        return !!r && c.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      }),
+      `[${titulo}] la pregunta queda encima de la bienvenida`,
+    );
     // Esc la cierra sin salir.
     await pag.en(esc);
     // React la saca en la vuelta siguiente: se espera a que no esté, no se mira en el mismo instante.
     ok(await pag.hasta(() => !document.querySelector('.sa-caja[role="alertdialog"]'), 3), `[${titulo}] Esc cierra la pregunta`);
     await espera(500);
     ok(vive(app), `[${titulo}] y no sale`);
+    ok(await pag.en(() => !!document.querySelector(".bv-caja")), `[${titulo}] ese Esc no cerró la bienvenida de abajo`);
     // La salida elegida: el proceso se va con el 3 (la unidad no lo levanta de nuevo).
     await pag.en(ctrlQ);
     await pag.hasta(dialogo, 5);

@@ -6,7 +6,7 @@ import { registerHooks } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { transformSync } from "esbuild";
-import { teclaEsc } from "../src/foco.ts";
+import { teclaDeCapa, teclaEsc } from "../src/foco.ts";
 import { controlTip, CORRE_PX, CRUCE_MS, DEMORA_MS, describir, ENFRIA_MS, hayTexto, LARGO_MS, QUEDA_MS, tonoAuto, toqueLargo, ubicar } from "../src/ui/apoyo-logica.ts";
 
 /** Un tooltip que anota cada cambio como [abierto, instante]. */
@@ -265,4 +265,19 @@ describe("hayTexto", () => {
     for (const vacio of [null, undefined, false, ""]) assert.equal(hayTexto(vacio), false);
     for (const algo of ["x", 0]) assert.equal(hayTexto(algo), true);
   });
+});
+
+it("Esc y Tab: con la pregunta de salir encima, las capas de abajo no se quedan con la tecla", () => {
+  let cerradas = 0;
+  let paradas = 0;
+  const e = { key: "Escape", target: {}, preventDefault() {}, stopImmediatePropagation: () => void paradas++ } as unknown as KeyboardEvent;
+  const abajo = {} as HTMLElement;
+  const salir = { contains: (x: unknown) => x === salir } as unknown as HTMLElement;
+  const o = { alCerrar: () => void cerradas++ };
+  teclaDeCapa(e, abajo, o, salir);
+  teclaDeCapa({ ...e, key: "Tab" } as KeyboardEvent, abajo, o, salir);
+  assert.deepEqual([cerradas, paradas], [0, 0]);
+  teclaDeCapa(e, salir, o, salir);
+  teclaDeCapa(e, abajo, o, null);
+  assert.equal(cerradas, 2);
 });
