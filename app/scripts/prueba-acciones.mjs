@@ -9,6 +9,7 @@
 // toca `pa` de verdad: PA_STATE, HILOS_STATE, el perfil de Chromium y el
 // registry son temporales.
 //   npm run build && node scripts/prueba-acciones.mjs
+import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -1183,6 +1184,20 @@ try {
   ok(await clic(".pie button", "Ramas"), "Ramas para lo de B22");
   ok(await hasta(() => document.querySelector(".pn-llave")?.getAttribute("aria-pressed") === "true", "llave"), "Integrar solo lo seguro arranca prendido");
   // Aparecen 12121, 13131 y 14141 (atlas, listas con DECISION: nada): un evento hace releer.
+  // Sus ramas existen de verdad y no traen nada sensible: si no se puede mirar qué cambia una rama, no entra sola (cli/pa/sensible.ts).
+  {
+    const repo = path.join(tmp, "proy", "atlas");
+    const git = (...args) => execFileSync("git", ["-c", "user.name=Prueba", "-c", "user.email=prueba@localhost", "-c", "commit.gpgsign=false", ...args], { cwd: repo, stdio: "pipe" });
+    git("init", "-q", "-b", "main");
+    git("commit", "-q", "--allow-empty", "-m", "base");
+    for (const id of ["20261003-100800-12121", "20261003-100900-13131", "20261003-101000-14141"]) {
+      git("checkout", "-q", "-b", `pa/atlas/${id}`, "main");
+      writeFileSync(path.join(repo, `${id}.ts`), "export const listo = true;\n");
+      git("add", `${id}.ts`);
+      git("commit", "-q", "-m", id);
+    }
+    git("checkout", "-q", "main");
+  }
   writeFileSync(path.join(tmp, "pa", "seguras"), "");
   appendFileSync(path.join(tmp, "pa", "eventos.jsonl"), `{"version":1,"ts":${Math.floor(Date.now() / 1000)},"tipo":"fin","id":"20261003-101000-14141","proyecto":"atlas"}\n`);
   const integrarAuto = (id) => lineas().filter((l) => l.includes(" PA_AUTO=1 ") && l.endsWith(` Atlas\\ Web --integrar ${id} --tests`));
