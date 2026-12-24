@@ -141,13 +141,14 @@ async function abrir(estado, extra = {}, navegador = null) {
           if (!(await hasta(() => !!document.querySelector(".pn-main")?.getClientRects().length))) throw new Error("no abrió Ajustes");
         }
         if (!(await esta())) {
-          for (let i = 0; i < 3 && !(await en(() => !!document.querySelector('.aj-it[data-cat="general"]')?.getClientRects().length)); i++) {
-            await en(() => document.querySelector(".pn-main .migas button, .pn-main header button")?.click());
+          for (let i = 0; i < 3 && !(await en(() => !!document.querySelector('.aj-it[data-cat="apariencia"]')?.getClientRects().length)); i++) {
+            await en(() => document.querySelector(".aj-volver, .pn-main .migas button")?.click());
             await espera(400);
           }
-          await en(() => document.querySelector('.aj-it[data-cat="general"]')?.click());
+          await en(() => document.querySelector('.aj-it[data-cat="apariencia"]')?.click());
           if (!(await hasta(() => !!document.querySelector('[data-opc="ajustes.fondo"]')?.getClientRects().length))) throw new Error("no abrió Apariencia");
         }
+        await en(() => document.querySelector('[data-pestana="fondo"]')?.click());
         await en(() => document.querySelector('[data-opc="ajustes.fondo"]').scrollIntoView({ block: "start" }));
       }
       await espera(500);
@@ -513,6 +514,89 @@ async function fotos() {
   console.log(`      capturas en ${DIR}`);
 }
 
+/** Ajustes > Apariencia: elegir, ver, deshacer, «antes», salir y volver a abrir; las capturas, en DIR. */
+async function aparienciaPrueba() {
+  mkdirSync(DIR, { recursive: true });
+  const a = await abrir("ajustes");
+  const click = async (sel, i = 0) => {
+    const hay = await a.en((sel, i) => { const b = document.querySelectorAll(sel)[i]; b?.click(); return !!b; }, sel, i);
+    if (!hay) ok(false, `no está ${sel} [${i}]`);
+    await espera(1100);
+  };
+  const estado = () => a.en(() => {
+    const r = document.documentElement;
+    return { tema: r.dataset.tema, acento: r.style.getPropertyValue("--acento"), letra: r.style.getPropertyValue("--letra"), sans: r.style.getPropertyValue("--font-sans"), mono: r.style.getPropertyValue("--font-mono"), fondo: r.dataset.fondo ?? "sin", paso: r.dataset.fondoPaso ?? "" };
+  });
+  const foto1 = async (nombre) => {
+    await a.en(() => { for (const e of document.querySelectorAll(".aj-cont, .conv-zona")) e.scrollTop = 0; });
+    await espera(400);
+    writeFileSync(path.join(DIR, `${nombre}.png`), await a.captura());
+  };
+  try {
+    await a.poner("grafito", null);
+    await a.ir("ajustes");
+    const antes = await estado();
+    ok(await a.en(() => document.querySelector(".ap-deshacer").disabled), "sin cambios no hay nada que deshacer");
+    const probar = async (que, pestana, sel, i, campo) => {
+      await click(`[data-pestana="${pestana}"]`);
+      const previo = await estado();
+      await click(sel, i);
+      const nuevo = await estado();
+      ok(nuevo[campo] !== previo[campo], `${que}: se ve al toque (${String(previo[campo]).slice(0, 20)} → ${String(nuevo[campo]).slice(0, 20)})`);
+      await click(".ap-deshacer");
+      ok((await estado())[campo] === previo[campo], `${que}: deshacer lo devuelve`);
+      await click(sel, i);
+    };
+    await probar("tema", "color", '.ap-temas button[data-tema-id="tinta"]', 0, "tema");
+    await probar("acento", "color", '.pn-muestra-btn[data-acento="agua"]', 0, "acento");
+    await probar("fondo", "fondo", '[data-fondo-id="aurora"]', 0, "fondo");
+    await probar("transparencia", "fondo", ".fondo-pie .pn-seg button", 2, "paso");
+    await probar("letra", "letra", ".pn-letra button", 2, "letra");
+    for (const [opc, campo] of [["ajustes.fuente", "sans"], ["ajustes.mono", "mono"]]) {
+      await click(`[data-opc="${opc}"] .pick > .pbtn`);
+      const previo = await estado();
+      await a.en(() => [...document.querySelectorAll('[role="option"], [role="menuitemradio"]')].filter((e) => e.getClientRects().length)[1]?.click());
+      await espera(1100);
+      ok((await estado())[campo] !== previo[campo], `${campo}: se ve al toque`);
+    }
+    const elegido = await estado();
+    const apretar = (tipo) => a.en((tipo) => document.querySelector(".ap-antes").dispatchEvent(new KeyboardEvent(tipo, { key: " ", bubbles: true })), tipo);
+    await apretar("keydown");
+    await espera(400);
+    const viendo = await estado();
+    ok(viendo.tema === antes.tema && viendo.fondo === antes.fondo, `«antes» muestra lo de antes (${viendo.tema}, ${viendo.fondo})`);
+    await apretar("keyup");
+    await espera(400);
+    ok(JSON.stringify(await estado()) === JSON.stringify(elegido), "al soltar vuelve lo elegido");
+    const chicos = await a.en(() => [...document.querySelectorAll(".ap button")].filter((b) => b.getClientRects().length && !b.closest("[inert]") && !b.classList.contains("ui-info")).map((b) => [b.className || b.textContent.trim(), Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)]).filter(([, w, h]) => w < 48 || h < 48));
+    ok(!chicos.length, `blancos de 48 px (letra) ${JSON.stringify(chicos)}`);
+    await foto1("letra");
+    await click('[data-pestana="color"]');
+    await foto1("color");
+    await click('[data-opc="ajustes.temaMio"] .ap-fila');
+    await a.en(() => document.querySelector('[data-opc="ajustes.temaMio"]').scrollIntoView({ block: "start" }));
+    await espera(400);
+    writeFileSync(path.join(DIR, "armar-el-mio.png"), await a.captura());
+    await click('[data-pestana="fondo"]');
+    await foto1("fondo");
+    await a.en(() => history.back());
+    await espera(600);
+    ok(JSON.stringify(await estado()) === JSON.stringify(elegido), "el Atrás sin «Listo» no pierde nada");
+    await a.poner(elegido.tema, "aurora", elegido.paso);
+    await a.ir("ajustes");
+    const re = await estado();
+    ok(re.tema === elegido.tema && re.fondo === "aurora", `al volver a abrir sigue lo elegido (${re.tema}, ${re.fondo})`);
+    const clara = process.env.FOTO ?? foto.contraste;
+    ok(await a.elegirFoto(clara), "la foto propia queda puesta");
+    await foto1("foto-propia");
+    await click(".ap-deshacer");
+    ok((await estado()).fondo === "aurora", "deshacer saca la foto");
+  } finally {
+    a.cerrar();
+  }
+}
+
+if (solo === "apariencia") await aparienciaPrueba();
 if (!solo || solo === "contraste") await contraste();
 if (!solo || solo === "cuadros") await cuadros();
 if (!solo || solo === "arranque") await arranque();

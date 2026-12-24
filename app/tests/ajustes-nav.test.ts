@@ -200,7 +200,7 @@ test("cada variante de captura de Ajustes cae en la categoría de lo que muestra
   assert.equal(deVariante("cupos-nim"), "cupos");
   assert.equal(deVariante("celular"), "celular");
   assert.equal(deVariante("mdl-lider"), "modelos");
-  assert.equal(deVariante("fuente"), "general");
+  assert.equal(deVariante("fuente"), "apariencia");
   assert.equal(deVariante("privado"), "privado");
   assert.equal(deVariante(undefined), null);
 });
