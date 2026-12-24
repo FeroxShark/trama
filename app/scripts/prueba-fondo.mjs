@@ -484,7 +484,7 @@ const pintados = () => {
 
 /** Cada deslizador toca sólo lo suyo, y la muestra de Apariencia coincide con el chat. Se lee el color calculado, no la captura. */
 async function solidez() {
-  const PASOS = ["ver:28", "ver:60", "fabrica"];
+  const PASOS = ["ver:30", "ver:60", "fabrica"];
   const TODOS = ["ver:0", ...PASOS];
   const SOLOS = { piezas: `piezas:${PISO.piezas}`, barras: "barras:20" };
   // Sin fondo, la conversación de un worker va sobre el panel, sin piezas: ahí se comparan entre sí los tres pasos con dibujo.
@@ -559,7 +559,7 @@ async function solidez() {
         }
         // Y ninguno cambia de color con el paso.
         const base = new Map(por.fabrica.piezas.map((p) => [p.que, p.c]));
-        for (const paso of ["ver:28", "ver:60"]) {
+        for (const paso of ["ver:30", "ver:60"]) {
           const otros = por[paso].piezas.filter((p) => base.get(p.que) !== p.c);
           ok(!otros.length && por[paso].piezas.length === base.size, `${donde}: de fábrica a «${paso}» no cambia el fondo de ninguna pieza${otros.length ? ` | ${otros.slice(0, 10).map((p) => `${p.que} ${base.get(p.que)} → ${p.c}`).join(" · ")}` : ""}`);
         }
@@ -844,7 +844,14 @@ async function fotos() {
         for (const fondo of fondos) for (const paso of fondo === "sin" ? pasos.slice(0, 1) : pasos) {
           await a.poner(tema, fondo === "sin" ? null : fondo, caso(paso));
           await a.ir(vista);
-          writeFileSync(path.join(DIR, `${vista}-${fondo}-${tema === "claro" ? "claro" : tema === "grafito" ? "oscuro" : tema}${fondo === "sin" ? "" : `-${paso.replace(":", "")}`}.png`), await a.captura());
+          const cola = `${fondo}-${tema === "claro" ? "claro" : tema === "grafito" ? "oscuro" : tema}${fondo === "sin" ? "" : `-${paso.replace(":", "")}`}.png`;
+          writeFileSync(path.join(DIR, `${vista}-${cola}`), await a.captura());
+          if (vista === "ajustes" && fondo !== "sin") {
+            // Con lugar para las pestañas, que quedan fijas arriba.
+            await a.en(() => { document.querySelector(".ap-ajustes").style.scrollMarginTop = "4.5rem"; document.querySelector(".ap-ajustes").scrollIntoView({ block: "start" }); });
+            await espera(400);
+            writeFileSync(path.join(DIR, `deslizadores-${cola}`), await a.captura());
+          }
         }
       }
     } finally {
