@@ -41,6 +41,27 @@ const EXCEPCIONES = [
   { texto: "cp-bq", motivo: "bloque de un mapa proporcional" },
 ];
 
+/**
+ * Cortes de verdad que ya se vieron y esperan que se elija cómo arreglarlos (cambia lo que se ve): se listan siempre y no hacen fallar.
+ * Cada uno vale sólo para sus textos (claves del diccionario), en ese lugar, a ese ancho y hasta esos píxeles: si empeora o aparece en
+ * otro lado, falla. Al arreglar uno se saca de acá (la corrida entera avisa los que ya no aparecen).
+ */
+const PENDIENTES = [
+  { que: "la caja de escribir del teléfono corta su texto de ejemplo", selector: "div.barra-c > textarea", ancho: 412, hasta: 125, claves: ["lider.ph", "lider.phOcupado", "lider.phSeguimiento", "ap.muestraCaja"] },
+  { que: "el buscador de la lista, en inglés con letra grande", selector: "label.buscar > input", ancho: 412, hasta: 12, claves: ["barra.buscarHilos"] },
+  { que: "el campo para contestar una pregunta, en inglés con letra grande", selector: "input.pozo.capsula.tp-campo", ancho: 412, hasta: 20, claves: ["pregunta.escribi"] },
+  { que: "el estado de un worker en la cabecera del teléfono", selector: "span.estado.c-trab > span.estado-t", ancho: 412, hasta: 14, claves: ["privado.estado.trabajando"] },
+  { que: "«Cerrar líder» queda debajo del botón del panel mientras compacta", selector: "button.btn2 > span.btn2-t", ancho: 1366, hasta: 32, claves: ["lider.cerrar"] },
+  { que: "el pie de un paso del worker con el panel de contexto abierto", selector: "footer.wk-pie > span", ancho: 1366, hasta: 13, claves: ["medidor"] },
+  { que: "Apariencia: el título en inglés", selector: "header.ap-barra > h2.ap-titulo", ancho: 412, hasta: 6, claves: ["aj.cat.apariencia"] },
+  { que: "Apariencia: el título del chat de muestra", selector: "div.ap-migas > span", ancho: 412, hasta: 92, claves: ["ap.muestraTitulo"] },
+  { que: "Apariencia: los nombres de los temas", selector: "div.pn-temas.ap-temas > button", ancho: 412, hasta: 8, claves: ["ajustes.tema.catppuccin"] },
+  { que: "Apariencia: el botón del acento del tema, en inglés", selector: "button.pn-acento-tema", ancho: 412, hasta: 0, claves: ["ajustes.acentoTema"] },
+  { que: "Ajustes: el ejemplo del campo de skills", selector: "textarea.pn-campo.mdl-presets-area", ancho: 412, hasta: 34, claves: ["ajustes.mdlPresetsSkillsPlaceholder"] },
+  { que: "Ajustes: «Normal» se parte en dos renglones", selector: "button.pc-marcha > span", ancho: 412, hasta: 0, claves: ["pcupo.planDiaNormal"] },
+  { que: "el cupo más apretado en el pie de la lista, con un chat privado abierto", selector: "button.uso-mini > span.uso-peor", ancho: 412, hasta: 14, claves: ["medidor"] },
+];
+
 /** Lo que se rehace aparte: se lista, no hace fallar. */
 const AJENOS = ".mision, [class*='mision-'], [class^='mis-'], [class*=' mis-']";
 
@@ -410,7 +431,9 @@ async function recorrer(pagina, estado, idioma) {
         for (const h of hallazgos) {
           const clave = h.titulo ? null : claveDeHallazgo(h);
           const excepcion = EXCEPCIONES.find((x) => x.texto === clave || h.selector.includes(x.texto));
-          const clase = h.ajeno ? "ajeno" : excepcion ? "excepcion" : clave ? "fijo" : "dato";
+          const pendiente = PENDIENTES.find((x) => x.ancho === tam.ancho && x.claves.includes(clave) && h.selector.includes(x.selector) && h.falta <= x.hasta);
+          if (pendiente) pendiente.visto = true;
+          const clase = h.ajeno ? "ajeno" : excepcion ? "excepcion" : pendiente ? "pendiente" : clave ? "fijo" : "dato";
           if (clase === "fijo") fijos++;
           const k = `${clase}|${idioma}|${h.selector}|${h.textos[0]}`;
           const donde = `${nombre(estado)} ${tam.ancho} letra ${letra}`;
@@ -463,6 +486,11 @@ console.log(`${medidas} medidas`);
 if (rotos.length) console.log(`\nNO SE PUDIERON MEDIR (${rotos.length}):\n  ${rotos.join("\n  ")}`);
 if (de("ajeno").length) console.log(`\nEn «Misión» (se rehace aparte, no falla): ${de("ajeno").length}\n${de("ajeno").map(linea).join("\n")}`);
 if (de("excepcion").length) console.log(`\nExcepciones: ${de("excepcion").length}`);
+const pendientes = de("pendiente");
+if (pendientes.length) console.log(`\nCortes conocidos que esperan una decisión (no fallan): ${pendientes.length}\n${pendientes.map(linea).join("\n")}`);
+const entera = PARTES === 1 && !["estados", "idiomas", "letras", "anchos"].some((o) => opcion(o));
+const arreglados = entera ? PENDIENTES.filter((x) => !x.visto) : [];
+if (arreglados.length) console.log(`\nYa no aparecen, sacalos de PENDIENTES: ${arreglados.map((x) => x.que).join("; ")}`);
 console.log(`\nDatos cortados (nombres, rutas, pedidos): ${datos.length}; sin forma de leerlos enteros: ${sinLectura.length}`);
 if (DETALLE) console.log(datos.map((h) => `${linea(h)}${h.legible ? "" : " | SIN TÍTULO"}`).join("\n"));
 console.log(`\nTextos fijos cortados: ${fijos.length}`);

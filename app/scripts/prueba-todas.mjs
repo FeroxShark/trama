@@ -15,6 +15,9 @@ const raiz = path.resolve(import.meta.dirname, "..");
 /** Scripts que hoy fallan por algo conocido: nombre → por qué. Se corren igual y se anotan. */
 const CONOCIDAS = {};
 const tope = Number(process.env.PRUEBA_TOPE_S ?? 300) * 1000;
+/** Las que tardan más por lo que recorren (cortados: 384 estados en dos idiomas), en segundos. */
+const TOPES = { cortados: 1500 };
+const topeDe = (nombre) => Math.max(tope, (TOPES[nombre] ?? 0) * 1000);
 const verboso = !!process.env.PRUEBA_VERBOSO;
 
 const todos = readdirSync(import.meta.dirname)
@@ -74,7 +77,7 @@ function correr(nombre) {
       try {
         process.kill(-p.pid, "SIGKILL");
       } catch {}
-    }, tope);
+    }, topeDe(nombre));
     p.on("close", (codigo) => {
       clearTimeout(reloj);
       // Nada queda vivo del script (si salió por un error pudo dejar su Electron).
@@ -100,7 +103,7 @@ for (const nombre of lista) {
   const conocida = CONOCIDAS[nombre];
   const estado = bien ? "ok" : conocida ? "falla conocida" : "falló";
   if (!bien && !verboso) console.log(r.salida.split("\n").slice(-25).join("\n"));
-  console.log(`--- ${nombre}: ${estado}${bien ? "" : r.codigo === null ? ` (pasó el tope de ${tope / 1000} s)` : ` (código ${r.codigo})`} en ${r.seg} s`);
+  console.log(`--- ${nombre}: ${estado}${bien ? "" : r.codigo === null ? ` (pasó el tope de ${topeDe(nombre) / 1000} s)` : ` (código ${r.codigo})`} en ${r.seg} s`);
   resumen.push({ nombre, estado, seg: r.seg, conocida });
 }
 
