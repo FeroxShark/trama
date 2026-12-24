@@ -35,9 +35,9 @@ const leerPids = (archivo: string) => JSON.parse(readFileSync(archivo, "utf8")) 
 
 test("un archivo que se cuelga se corta a su tope y no deja vivo ni uno de sus procesos", { timeout: 60_000 }, async () => {
   const pids = pidsEn();
-  const r = await runner("cuelga", { TRAMA_TEST_ARCHIVO_S: "2", TRAMA_TEST_PIDS: pids }).fin;
+  const r = await runner("cuelga", { TRAMA_TEST_ARCHIVO_S: "5", TRAMA_TEST_PIDS: pids }).fin;
   assert.notEqual(r.codigo, 0);
-  assert.match(r.salida, /sin terminar un caso en 2 s; se cortó/);
+  assert.match(r.salida, /sin terminar un caso en 5 s; se cortó/);
   const lista = leerPids(pids);
   assert.equal(lista.length, 2);
   await esperar(() => lista.every((p) => !vivo(p)));
@@ -45,20 +45,21 @@ test("un archivo que se cuelga se corta a su tope y no deja vivo ni uno de sus p
 });
 
 test("el tope mira si siguen terminando casos: uno que avanza pasa aunque tarde más, y un caso colgado después de otros se corta igual", { timeout: 60_000 }, async () => {
-  // 6 casos de 0,8 s: 4,8 s en total contra un tope de 3 s.
-  const bien = await runner("avanza", { TRAMA_TEST_ARCHIVO_S: "3" }, ["--paridad"]).fin;
+  // 6 casos de 0,8 s: 4,8 s en total contra un tope de 4 s (deja 3,2 s para que arranque el proceso: en Windows tarda).
+  const bien = await runner("avanza", { TRAMA_TEST_ARCHIVO_S: "4" }, ["--paridad"]).fin;
   assert.equal(bien.codigo, 0, bien.salida);
   assert.match(bien.salida, /# pass 6/);
-  const mal = await runner("avanza", { TRAMA_TEST_ARCHIVO_S: "3", TRAMA_TEST_CUELGA: "1" }, ["--paridad"]).fin;
+  const mal = await runner("avanza", { TRAMA_TEST_ARCHIVO_S: "4", TRAMA_TEST_CUELGA: "1" }, ["--paridad"]).fin;
   assert.equal(mal.codigo, 124, mal.salida);
   // «caso 5 (806ms)» en Node 26, «caso 5» en Node 22 (sale en TAP).
-  assert.match(mal.salida, /sin terminar un caso en 3 s; se cortó \(lo último que informó: caso [56]\b/);
+  assert.match(mal.salida, /sin terminar un caso en 4 s; se cortó \(lo último que informó: caso [56]\b/);
 });
 
 test("un archivo que avanza sin fin se corta en el techo", { timeout: 60_000 }, async () => {
-  const r = await runner("avanza", { TRAMA_TEST_ARCHIVO_S: "2", TRAMA_TEST_TECHO_S: "3" }, ["--paridad"]).fin;
+  // 8 casos de 0,8 s: 6,4 s contra un techo de 5 s. El tope por caso (4 s) no puede llegar antes aunque el arranque tarde.
+  const r = await runner("avanza", { TRAMA_TEST_ARCHIVO_S: "4", TRAMA_TEST_TECHO_S: "5", TRAMA_TEST_CASOS: "8" }, ["--paridad"]).fin;
   assert.equal(r.codigo, 124, r.salida);
-  assert.match(r.salida, /sigue tras 3 s, el techo por archivo; se cortó/);
+  assert.match(r.salida, /sigue tras 5 s, el techo por archivo; se cortó/);
 });
 
 test("un archivo que termina con un proceso desprendido vivo: lo mata y avisa, sin fallar", { skip: process.platform !== "linux", timeout: 60_000 }, async () => {
