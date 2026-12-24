@@ -678,8 +678,15 @@
     background: none;
     box-shadow: none;
   }
+  /* «Todo» queda fuera de la fila que se desliza: su borde va por dentro, así la tira no lo recorta. */
+  .riel[data-celular][data-modo] .riel-todos[aria-pressed="true"] > svg:first-child {
+    outline-offset: -2px;
+  }
+  /* «Todo» lleva su ícono en un cuadrado como el de los proyectos (el riel angosto lo escondía y lo dejaba fuera del flujo). */
   .riel[data-celular][data-modo] .riel-todos > svg:first-child {
+    position: static;
     display: block;
+    opacity: 1;
     width: 2.5rem;
     height: 2.5rem;
     box-sizing: border-box;
@@ -781,7 +788,7 @@
     flex: 0 1 auto;
     margin-right: auto;
     margin-left: calc(-1 * (1.75rem + 2 * var(--esp-2)));
-    padding: 0 var(--esp-4) 0 calc(1.75rem + 2 * var(--esp-2) + var(--esp-2));
+    padding: 0 var(--esp-4) 0 calc(1.75rem + 2 * var(--esp-2));
     border: 1px solid var(--pieza-filo);
     border-radius: var(--r-xl);
     background: var(--pieza);
@@ -803,6 +810,35 @@
   }
   .riel[data-celular] .gl-mas:empty {
     display: none;
+  }
+  /* Un proyecto sin nada corriendo: la edad, la cuenta y la flecha van juntas en una sola cápsula, la haya o no la edad. La cuenta cierra
+     la cápsula por detrás de la flecha y la edad, si está, la abre: dos tramos pegados, sin línea entre ellos. */
+  .riel[data-celular] .gl-cab > .gl-n {
+    height: 2.5rem;
+    min-width: 0;
+    padding: 0 var(--esp-3-5);
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--r-xl);
+    background: var(--pieza);
+    color: var(--texto);
+    font-size: var(--letra-5);
+    line-height: calc(2.5rem - 2px);
+  }
+  .riel[data-celular] .gl-cab > .gl-n:has(+ .gl-flecha) {
+    margin-right: calc(-1 * (0.9375rem + var(--esp-2) + var(--esp-2-5)));
+    padding-right: calc(0.9375rem + var(--esp-2) + var(--esp-2-5));
+  }
+  .riel[data-celular] .gl-cab > .gl-mas:has(+ .gl-n) {
+    margin-right: 0;
+    padding: 0 var(--esp-2) 0 var(--esp-3-5);
+    border-right: 0;
+    border-radius: var(--r-xl) 0 0 var(--r-xl);
+  }
+  .riel[data-celular] .gl-cab > .gl-mas + .gl-n {
+    margin-left: calc(-1 * var(--esp-2));
+    padding-left: 0;
+    border-left: 0;
+    border-radius: 0 var(--r-xl) var(--r-xl) 0;
   }
   .riel[data-celular] .gl-flecha {
     position: relative;
