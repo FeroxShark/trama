@@ -73,7 +73,7 @@ export function velocidadFinal(muestras: readonly Muestra[], fin: number): numbe
   return b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
 }
 
-/** A dónde termina: un envión decide por su sentido (hacia afuera el costado entra, hacia adentro se va); si no, un tercio largo. */
+/** A dónde termina: un envión decide por su sentido (hacia afuera el costado entra, hacia adentro se va); si no, la mitad. */
 export function destinoAlSoltar(p: number, velocidad: number): Lugar {
   const lado = p < 0 ? -1 : 1;
   const afuera = velocidad * lado;

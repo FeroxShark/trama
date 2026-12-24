@@ -232,31 +232,41 @@ const lugares = (W, H, extra = {}) =>
     ok(await a.queda("mision"), q + "un deslizamiento corto y lento con envión alcanza para pasar a Misión");
     await a.atras();
     await a.queda("chat");
+    await a.llevar(W * 0.6, y, -30, 0, { pasos: 4, cada: 15, pausa: 0 });
+    await espera(400);
+    ok(await a.queda("chat"), q + "un toquecito rápido de 30 px no cambia de lugar");
+    await a.llevar(W * 0.9, y, -W * 0.3, 0, { soltar: false });
+    ok((await a.lugar()).mano && (await a.en(() => String(getSelection()))) === "", q + "arrastrar no selecciona texto");
+    await espera(130);
+    await a.dedo.levantar();
+    await a.queda("chat");
     await a.en(() => (document.querySelector(".conv-zona").scrollTop = 300));
     await espera(150);
     const antesVert = await a.en(() => document.querySelector(".conv-zona").scrollTop);
-    await a.dedo.apoyar(W * 0.6, y + 80);
+    const medio = await a.en(() => { const r = document.querySelector(".conv-zona").getBoundingClientRect(); return { y: (r.top + r.bottom) / 2, recorrido: Math.min(200, r.height * 0.4), bajo: !!document.elementFromPoint(innerWidth * 0.6, (r.top + r.bottom) / 2)?.closest(".conv-zona") }; });
+    ok(medio.bajo, q + "en el medio de la conversación no hay nada flotando");
+    const desde = medio.y + medio.recorrido / 2;
+    await a.dedo.apoyar(W * 0.6, desde);
     for (let i = 1; i <= 3; i++) {
-      await a.dedo.mover(W * 0.6 - (10 * i) / 3, y + 80);
+      await a.dedo.mover(W * 0.6 - (10 * i) / 3, desde);
       await espera(18);
     }
     for (let i = 1; i <= 12; i++) {
-      await a.dedo.mover(W * 0.6 - 10, y + 80 - (200 * i) / 12);
+      await a.dedo.mover(W * 0.6 - 10, desde - (medio.recorrido * i) / 12);
       await espera(18);
     }
+    // Quieto antes de soltar: sin inercia, que un toque durante ella sólo la frena (no hace clic).
+    await espera(130);
     await a.dedo.levantar();
+    await espera(200);
     const vertDespues = await a.en(() => document.querySelector(".conv-zona").scrollTop);
     const lVert = await a.lugar();
-    const vertMovo = vertDespues !== antesVert;
-    ok((await a.queda("chat")) && vertMovo, q + `10 px de costado y después vertical desplaza la conversación y no cambia de lugar (${antesVert}→${vertDespues}, ${lVert.donde}, mano ${lVert.mano})`);
-    await a.en(() => (document.querySelector(".conv-zona").scrollTop = 300));
+    ok((await a.queda("chat")) && vertDespues > antesVert, q + `10 px de costado y después vertical desplaza la conversación y no cambia de lugar (${antesVert}→${vertDespues}, ${lVert.donde})`);
 
     // Tocar los filos, y agarrar en el aire lo que se abrió tocando.
     const zona = await a.en(() => { const r = document.querySelector(".conv-zona").getBoundingClientRect(); return (r.top + r.bottom) / 2; });
     await a.tocar(W - 6, zona);
-    const infoToque = await a.en((x, y) => ({ el: document.elementFromPoint(x, y)?.className ?? null, sel: String(getSelection()), hoja: !!document.querySelector(".hoja-cel[data-abierta]"), datos: document.querySelector(".app").outerHTML.slice(0, 60) }), W - 6, zona);
-    const lToque = await a.lugar();
-    ok(await a.queda("mision"), q + `tocar el filo derecho abre Misión (${JSON.stringify(infoToque)}, ${lToque.donde}, mano ${lToque.mano}, hoja ${lToque.hoja})`);
+    ok(await a.queda("mision"), q + "tocar el filo derecho abre Misión");
     await a.tocarSel(".cs .cp-cab .lado");
     ok(await a.queda("chat"), q + "la flecha de Misión vuelve al chat");
     await a.en((z, W) => { const o = document.querySelector('.filo[data-lado="mision"]'); o.click(); }, zona, W);
@@ -376,10 +386,13 @@ const codigo = () =>
     ok((await a.lugar()).mano, "código: ya en su final, el mismo gesto trae Misión");
     await a.dedo.cancelar();
     await a.queda("chat");
-    // La caja llega a su tope a mitad del gesto: lo que sobra tiene que pasar a la página.
+    // La caja llega a su tope a mitad del gesto: ese dedo es de ella (como en una app nativa) y el siguiente trae Misión.
     await a.en(() => { const e = document.querySelector("[data-prueba-caja]"); e.scrollLeft = Math.max(0, e.scrollWidth - e.clientWidth - 8); });
     await a.llevar(330, caja.y, -220, 0, { pasos: 14, cada: 16, pausa: 0 });
-    ok(await a.queda("mision"), "código: si la caja llega a su tope a mitad del gesto, sigue Misión");
+    ok((await a.queda("chat")) && (await corrido()) > 100, "código: si la caja llega a su tope a mitad del gesto, ese gesto no cambia de lugar");
+    await espera(400);
+    await a.llevar(330, caja.y, -160, 0, { pasos: 14, cada: 16, pausa: 0 });
+    ok(await a.queda("mision"), "código: y el siguiente trae Misión");
     await a.atras();
     await a.queda("chat");
     // En su principio, ir hacia la lista no se queda trabado en la caja.
