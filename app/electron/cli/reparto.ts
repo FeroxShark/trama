@@ -4066,7 +4066,8 @@ const costoDeFamilia = (c: Obj, cfg: Obj): number => (typeof c._costo_familia ==
  * Nunca se elige solo uno igual o peor Y más caro: queda afuera si otro de su mismo grupo de cupo tiene calidad mayor o igual y costo menor
  * o igual, con al menos una estricta. La calidad es la del effort que cada uno usaría en este modo. Quien domina cuenta aunque lo haya sacado
  * una política nuestra (Opus de cero, el más caro, lo que rinde poco), pero no si lo apagó la persona, no está disponible o no tiene cupo, ni si su
- * calidad es estimada. Si cuestan lo mismo, uno que nosotros sacamos no tapa a otro: ahí no hay nada más caro que evitar y manda lo medido.
+ * calidad es estimada. Si cuestan lo mismo no hay nada más caro que evitar y manda lo medido: no tapa a otro uno que nosotros sacamos, ni uno
+ * con menos ok% medido (o sin medir) que el otro, si ése rinde RINDE_MIN_OK o más.
  * Lo gratis no se compara: no puede ser más caro, y un gratis con buenas corridas no cede ante otro que nunca se probó.
  * El que la persona puso a mano de preferido se queda. Marca `_dominado`: vuelve si no queda ningún otro vivo.
  */
@@ -4080,16 +4081,17 @@ function sacarDominados(cands: Obj[], tipo: string, cfg: Obj): void {
     if ((c.descartado_por && !c._fuera_medido && !c._fuera_caro) || aMano(c)) continue;
     const costo = costoDeFamilia(c, cfg);
     if (costo <= 0) continue;
+    const okC = okMedido(c) ?? -1;
     const mejores = pueden.filter((o) => {
       if (o === c || o.clave !== c.clave) return false;
       const [dq, dc] = [Number(o.calidad) - Number(c.calidad), costo - costoDeFamilia(o, cfg)];
-      return dq >= 0 && dc >= -1e-9 && (dc > 1e-9 || (dq > 0 && !politica(o)));
+      return dq >= 0 && dc >= -1e-9 && (dc > 1e-9 || (dq > 0 && !politica(o) && !(okC >= RINDE_MIN_OK && (okMedido(o) ?? -1) < okC)));
     });
     if (mejores.length) fuera.push([c, maxPor(mejores, (o) => [o.calidad, -costoDeFamilia(o, cfg)])]);
   }
   for (const [c, o] of fuera) {
     const [cc, co] = [costoDeFamilia(c, cfg), costoDeFamilia(o, cfg)];
-    c.descartado_por = `${o.nombre} es igual o mejor y no cuesta más con el mismo cupo: calidad ${fn(o.calidad)} contra ${fn(c.calidad)}, costo x${fmtG(co)} contra x${fmtG(cc)}; ${c.nombre} entra con -m o si no queda otro`;
+    c.descartado_por ??= `${o.nombre} es igual o mejor y no cuesta más con el mismo cupo: calidad ${fn(o.calidad)} contra ${fn(c.calidad)}, costo x${fmtG(co)} contra x${fmtG(cc)}; ${c.nombre} entra con -m o si no queda otro`;
     oculto(c, "_fuera_medido", false);
     oculto(c, "_fuera_caro", false);
     oculto(c, "_dominado", o);
@@ -4223,6 +4225,8 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   }
   // Lo medido manda entre lo medido: uno que rinde MEDIDO_MARGEN_OK puntos menos que el mejor medido vivo no compite (lo sin medir, como siempre)
   let dominados: Obj[] = [];
+  // gastar: un gratis de menor calidad no le saca el lugar a la suscripción que ganaría sin él (antes de que lo medido la corra)
+  if (cfg._modo === "gastar") vivos = sinGratisPeores(vivos);
   const mejorOk = Math.max(-1, ...vivos.map((c) => okMedido(c) ?? -1));
   if (mejorOk >= 0) {
     dominados = vivos.filter((c) => okMedido(c) !== null && okMedido(c)! < mejorOk - MEDIDO_MARGEN_OK);
@@ -4231,7 +4235,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   let primeroGratis = false;
   if (vivos.length && !mismoProveedor && E.REPARTO_CON_CHEQUEO === "1" && TIPOS_CON_CHEQUEO.includes(tipo)) {
     // una tarea mecánica o de lectura que trae su chequeo aguanta un modelo flojo: los gratis de OpenCode con todo el cupo van primero
-    const gr = (cfg._modo === "gastar" ? sinGratisPeores(vivos) : vivos).filter((c) => get(c, "grupo") === "opencode-free" && (verdad(get(c, "cupo_libre")) ? c.cupo_libre : 0.0) >= 0.999);
+    const gr = vivos.filter((c) => get(c, "grupo") === "opencode-free" && (verdad(get(c, "cupo_libre")) ? c.cupo_libre : 0.0) >= 0.999);
     if (gr.length) [vivos, primeroGratis] = [gr, true];
   }
   if (vivos.length) {
@@ -4282,9 +4286,8 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
       const tope = Math.max(...deFiar.map((c) => Number(c.calidad)));
       const mejores = deFiar.filter((c) => Number(c.calidad) >= tope - MARGEN);
       const okMejores = Math.max(RINDE_MIN_OK, ...mejores.map((c) => okMedido(c) ?? -1));
-      if (mejores.length) [pool, banda] = [[...mejores, ...vivos.filter((c) => !mejores.includes(c) && (okMedido(c) ?? -1) >= okMejores)], null];
+      if (mejores.length) [pool, banda] = [sinGratisPeores([...mejores, ...vivos.filter((c) => !mejores.includes(c) && (okMedido(c) ?? -1) >= okMejores)]), null];
     }
-    if (cfg._modo === "gastar") pool = sinGratisPeores(pool);
   } else {
     pool = cands.filter((c) => !c.duro && c._fuera_medido !== true);
     todoLleno = true;

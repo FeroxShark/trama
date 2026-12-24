@@ -95,7 +95,8 @@ const comparable = (crudo: string) => {
   if (/argon/.test(String(resto.modelo))) delete resto.modelo;
   const cs = candidatos
     .filter((c) => !/^gemini-4-(?:hydrogen|neon|argon)|^gemini-helium|^gemini-3\.8-flash/.test(c.modelo))
-    .map((c) => JSON.stringify([c.modelo, c.effort, c.calidad, c.cupo_libre, c.descartado_por]))
+    // el python congelado no saca al que es igual o peor y más caro que otro de su cupo (2026-12-24)
+    .map((c) => JSON.stringify([c.modelo, c.effort, c.calidad, c.cupo_libre, / es igual o mejor y no cuesta más /.test(c.descartado_por ?? "") ? null : c.descartado_por]))
     .sort();
   return JSON.stringify({ ...resto, candidatos: cs });
 };

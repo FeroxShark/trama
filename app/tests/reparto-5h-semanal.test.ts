@@ -66,7 +66,7 @@ function correr(args: string[], fijos: string, modelos: object = {}, extra: Reco
 type Cand = { modelo: string; effort: string | null; descartado_por: string | null; puntaje: number | null; espera?: { ventana: string; vuelve: string; texto: string } };
 type Sal = { modelo: string; effort: string | null; motivo: string; todo_lleno: boolean; candidatos: Cand[]; espera?: { ventana: string; vuelve: string; texto: string } };
 const elegir = (tipo: string, fijos: string, modelos: object = {}, extra: Record<string, string> = {}) => JSON.parse(correr(["--tipo", tipo, "--json"], fijos, modelos, extra)) as Sal;
-const claudes = (s: Sal) => s.candidatos.filter((c) => c.modelo.startsWith("claude-") && !/^calidad|Opus no arranca/.test(c.descartado_por ?? ""));
+const claudes = (s: Sal) => s.candidatos.filter((c) => c.modelo.startsWith("claude-") && !/^calidad|Opus no arranca|es igual o mejor y no cuesta más/.test(c.descartado_por ?? ""));
 
 test("(a) 4 % semanal libre con el reinicio en 37 min: la reserva del líder baja a ~1 % y Claude es elegible (perfil ahorro)", () => {
   const f = cupos({ claude: { u5: 0.2, h5: 3, u7: 0.96, h7: 37 / 60 }, gemini: GEMINI });
