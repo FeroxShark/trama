@@ -88,3 +88,11 @@
     animation: none;
   }
 }
+.tj-cambios {
+  list-style: disc;
+}
+.riel-avisos .ra-pas .avc-g .avc-a .avc-u:not(:disabled) {
+  border-color: transparent;
+  background: var(--acento);
+  color: var(--acento-texto);
+}

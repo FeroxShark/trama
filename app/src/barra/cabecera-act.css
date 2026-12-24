@@ -263,3 +263,9 @@
     animation: none;
   }
 }
+
+/* El bloque ocupa el ancho de la columna (`.avc` es flex: sin esto se encoge a su texto). */
+.cab-alto {
+  width: 100%;
+  flex: none;
+}

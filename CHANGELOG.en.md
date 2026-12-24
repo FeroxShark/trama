@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **Updating is told at the top of the sidebar, next to the weaving logo,** with no popups covering it: the step, how long is left (from the second time on), who it is waiting for and what to do if it fails.
+
 ## 0.3.91
 
 - **The chat list is organized in project folders:** each project shows once, with its hot chats in view and the rest under “N more”. Folded, the folder tells you if something died, is waiting for you or is ready to merge.

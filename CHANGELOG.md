@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Actualizar se cuenta arriba de la barra, al lado del logo que se teje,** sin globitos que la tapen: el paso, cuánto falta (desde la segunda vez), a quién espera y qué hacer si falla.
+
 ## 0.3.91
 
 - **La lista de chats va en carpetas por proyecto:** cada proyecto aparece una vez, con sus chats calientes a la vista y el resto en «N más». Plegada, la carpeta avisa si algo murió, te espera o está para integrar.
