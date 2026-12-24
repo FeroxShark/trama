@@ -161,7 +161,7 @@ test("esperando: a quién, lo que corta «Reiniciar igual» y cancelar", () => {
 
 test("error: el motivo en llano, en qué versión seguís, reintentar, registro y descartar", () => {
   const n = Fallo({ hilos: ["roto", "falta", "falta", "falta"], texto: "Could not resolve host", instalada: "0.3.91", alReintentar: nada, alRegistro: nada, alDescartar: nada });
-  assert.match(dice(n), /No se pudo actualizar/);
+  assert.match(dice(n), /No se actualizó/);
   assert.match(dice(n), /No hay conexión a internet\./);
   assert.match(dice(n), /Seguís en la 0\.3\.91\./);
   assert.deepEqual(Object.keys(ver(n).botones), ["Reintentar", "Ver registro", "Descartar"]);

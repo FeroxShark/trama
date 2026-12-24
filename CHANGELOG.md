@@ -3,6 +3,11 @@
 ## Sin publicar
 
 - **Actualizar se cuenta arriba de la barra, al lado del logo que se teje,** sin globitos que la tapen: el paso, cuánto falta (desde la segunda vez), a quién espera y qué hacer si falla.
+- **Mientras se actualiza, el logo de Trama se teje** en la ventana de la computadora, y si algo falla lo dice en palabras claras.
+- **Trama aparece en el menú Compartir del celular:** compartís una foto, un link o un archivo, elegís el chat y queda en su caja, sin mandarse. Hay que reinstalar Trama en el celular una vez, abriéndola por su dirección `https`.
+- **El menú del clip en el celular es nuevo,** con dibujos propios que responden al dedo y el chat a la vista detrás.
+- **En el celular, una pregunta nueva ya no tapa la pantalla sola:** queda un aviso arriba de la caja, también mientras grabás un audio, y sus fotos entran chicas.
+- **Pasar con el dedo entre la lista, el chat y Misión** pide menos recorrido, sigue al dedo y no le roba el desplazamiento a la conversación.
 
 ## 0.3.91
 

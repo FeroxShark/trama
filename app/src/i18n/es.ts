@@ -2839,7 +2839,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "tj.tarda": "Tarda unos {n} min.",
   "tj.alFinal": "Al final se reinicia y los líderes vuelven solos.",
   "tj.enEspera": "Esperando para actualizar",
-  "tj.error": "No se pudo actualizar",
+  "tj.error": "No se actualizó",
   "tj.faltaVentana": "Falta reiniciar la ventana.",
   "tj.esperaUno": "«{a}» está trabajando. Trama se reinicia sola cuando termine.",
   "tj.esperaDos": "«{a}» y «{b}» están trabajando. Trama se reinicia sola cuando terminen.",

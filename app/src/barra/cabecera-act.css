@@ -198,6 +198,26 @@
 .riel[data-modo="ancho"] .riel-arriba:has(.cab-act) .riel-nombre {
   opacity: 0;
 }
+/* Los controles del panel (acople-paneles.css) van sólo en el renglón del título: el resto usa la columna entera. */
+.app[data-acople] .acople-panel[data-marco] .riel .ra-pas:has(.cab-act) {
+  padding-right: 0;
+}
+@container marco-cab (min-width: 18.01rem) {
+  .app[data-acople] .acople-panel[data-marco] .riel .ra-pas .cab-act > .cab-tit {
+    margin-right: 5.25rem;
+  }
+}
+@media (pointer: coarse) {
+  @container marco-cab (min-width: 18.01rem) {
+    .app[data-acople] .acople-panel[data-marco] .riel .ra-pas .cab-act > .cab-tit {
+      margin-right: 8.75rem;
+    }
+  }
+}
+/* «Actualizar» solo en la cabecera: con aire después de «Trama». */
+.riel[data-modo="ancho"] .riel-avisos .ra-pas:has(> [data-cual="trama"]):not(:has(.cab-act, > .rei)) {
+  padding-left: 6rem;
+}
 .ra-pas:has(.cab-act) > .tj-trama {
   display: block;
   align-self: stretch;
