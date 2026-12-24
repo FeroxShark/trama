@@ -9,7 +9,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { lanzarElectron } from "./electron-aislado.mjs";
+import { cerrarElectron, lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-ajustes-")));
@@ -115,6 +115,8 @@ const apagado = (_b, cual) => en((c) => document.querySelectorAll(".pn-barra .bt
 const aviso = () => en(() => document.querySelector(".pn-barra")?.textContent ?? "");
 const PUERTO = '[data-celular] input[aria-label="Puerto"]';
 const NUEVO = "[data-celular] .pn-nuevo .pn-campo";
+/** La dirección está en el paso 3 de la guía, plegada cuando ya hay un celular conectado: se abre como lo haría la persona. */
+const abrirGuia = () => en(() => document.querySelector("[data-celular] .cel-guia-b[aria-expanded='false']")?.click());
 const agregar = () => en(() => document.querySelector("[data-celular] .pn-nuevo button")?.click());
 const agregarApagado = () => en(() => document.querySelector("[data-celular] .pn-nuevo button")?.disabled);
 const lista = async () => (await en(() => [...document.querySelectorAll("[data-celular] .pn-disp-nom")].map((e) => e.textContent))).join(",");
@@ -122,7 +124,7 @@ const errores = () => en(() => [...document.querySelectorAll("[data-celular] .pn
 /** El interruptor del celular: abre su selector y elige la opción cuyo nombre empieza con `txt` ("Prendido" / "Apagado"). */
 const ACCESO = "[data-opc='ajustes.celAcceso']";
 const elegirAcceso = async (txt) => {
-  await en((c) => document.querySelector(`${c} button`)?.click(), ACCESO);
+  await en((c) => document.querySelector(`${c} .pn-sel button`)?.click(), ACCESO);
   await hasta(() => document.querySelectorAll("[role=option]").length > 0, 3);
   await en((txt) => [...document.querySelectorAll("[role=option]")].find((o) => o.textContent.trim().startsWith(txt))?.click(), txt);
 };
@@ -225,6 +227,7 @@ try {
     el?.focus();
     el?.blur();
   }, PUERTO);
+  await abrirGuia();
   ok(await hasta(() => /8800/.test(document.querySelector("[data-celular] code")?.textContent ?? ""), 5), "el puerto se aplica al salir del campo y la dirección lo muestra");
 
   // Apagar y prender: 'Prendiendo…' mientras contesta; si había un nombre escrito, se agrega al prender.
@@ -234,6 +237,7 @@ try {
   await elegirAcceso("Prendido");
   ok(await hasta(() => /Prendiendo/.test(document.querySelector("[data-celular] [role=status]")?.textContent ?? ""), 1), "prender muestra 'Prendiendo…' mientras contesta");
   ok(await hasta(() => /Escuchando/.test(document.querySelector("[data-celular] [role=status]")?.textContent ?? "") && /8800/.test(document.querySelector("[data-celular] code")?.textContent ?? ""), 5), "y después 'Escuchando' con la dirección y el código");
+  await foto("ajustes-celular-escucha");
   ok((await lista()) === "tablet-sala,mi-tablet,mi-celu,mi-reloj" && (await valor(NUEVO)) === "", "al prender, el nombre escrito se agregó");
   await foto("ajustes-celular");
 
@@ -245,7 +249,7 @@ try {
   ok((await lista()) === "" && /Apagado/.test(await texto("[data-celular] [role=status]")), "quitar todos deja el acceso apagado, sin dispositivos");
   await elegirAcceso("Prendido");
   ok(await hasta(() => /agregá al menos un dispositivo/.test(document.querySelector("[data-celular] [role=alert]")?.textContent ?? ""), 5), "prender sin dispositivos dice por qué");
-  ok(/Apagado/.test(await texto(`${ACCESO} button`)), "y el acceso sigue apagado");
+  ok(/Apagado/.test(await texto(`${ACCESO} .pn-sel button`)), "y el acceso sigue apagado");
 
   // Lo aplicado vuelve al reabrir (el motor lo guardó), no lo que se quedó escrito.
   await reabrir();
@@ -261,12 +265,12 @@ try {
   const activa = () => en(() => document.querySelector(".aj-it[aria-current='page']")?.dataset.cat ?? null);
   const visibles = () => en(() => [...new Set([...document.querySelectorAll(".aj-cat:not([hidden])")].map((c) => c.dataset.cat))].join(","));
   const ir = (c) => en((c) => document.querySelector(`.aj-it[data-cat="${c}"]`)?.click(), c);
-  ok((await cats()) === "modelos,cupos,locales,opencode,dsh,conectores,celular,actualizaciones,proyectos,general,guia", "la barra lateral lista las categorías de esta máquina (sin Cuentas: es del .exe de Windows)");
+  ok((await cats()) === "modelos,cupos,locales,opencode,dsh,conectores,celular,apariencia,proyectos,actualizaciones,privado,general,guia", "la barra lateral lista las categorías de esta máquina (sin Cuentas: es del .exe de Windows)");
   ok((await activa()) === "modelos" && (await visibles()) === "modelos", "arranca en Modelos y sólo se ve esa categoría");
   ok(await en(() => [...document.querySelectorAll(".aj-it")].every((b) => b.querySelector("svg"))), "cada categoría lleva su ícono");
   await ir("cupos");
   ok((await activa()) === "cupos" && (await visibles()) === "cupos" && (await en(() => location.hash)) === "#ajustes/cupos", "elegir una categoría muestra sólo esa y la recuerda en la URL");
-  ok(await en(() => !!document.querySelector(".aj-cat:not([hidden]) [data-opc='ajustes.planSus']") && !document.querySelector(".aj-cat:not([hidden]) [data-opc='ajustes.idioma']")), "lo de otras categorías no se ve");
+  ok(await en(() => !!document.querySelector(".aj-cat:not([hidden]) [data-opc='cu.plan.claude']") && !document.querySelector(".aj-cat:not([hidden]) [data-opc='ajustes.idioma']")), "lo de otras categorías no se ve");
   await foto("ajustes-cupos");
 
   // Escribir y cambiar de categoría no pierde el borrador: todo sigue montado.
@@ -313,7 +317,7 @@ try {
   ok(await en(() => getComputedStyle(document.querySelector(".aj-nav")).display !== "none" && getComputedStyle(document.querySelector(".aj-sel")).display === "none"), "a 1280 px vuelve la barra lateral y el selector se esconde");
 } finally {
   ws.close();
-  app.kill();
+  await cerrarElectron(app);
   rmSync(tmp, { recursive: true, force: true });
 }
 console.log(fallas ? `${fallas} falla(s)` : "todo ok");
