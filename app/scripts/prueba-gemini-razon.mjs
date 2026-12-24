@@ -10,7 +10,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { lanzarElectron } from "./electron-aislado.mjs";
+import { cerrarElectron, lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-gemini-razon-")));
@@ -150,11 +150,13 @@ try {
   await tecla("N", 78, 2);
   if (!(await hasta(() => !!document.querySelector(".caja-zona textarea"), 3))) await tecla("N", 78, 2);
   ok(await hasta(() => !!document.querySelector(".caja-zona textarea"), 8), "Ctrl+N abre un líder nuevo");
-  // Gemini 4 Hydrogen en el selector de modelo de la caja.
-  await en(() => document.querySelector(".caja-zona .pbtn")?.click());
-  ok(await hasta(() => !![...document.querySelectorAll(".caja-zona [role=option]")].find((o) => /Hydrogen/.test(o.textContent)), 3), "el selector ofrece Gemini 4 Hydrogen");
-  await en(() => [...document.querySelectorAll(".caja-zona [role=option]")].find((o) => /Hydrogen/.test(o.textContent))?.click());
-  ok(await hasta(() => /Hydrogen/.test(document.querySelector(".caja-zona .pbtn")?.textContent ?? ""), 3), "el líder quedó en Gemini 4 Hydrogen");
+  // Gemini 4 Hydrogen en el menú de modelo de la caja: el botón, «Todos los modelos» y la opción.
+  await en(() => document.querySelector(".caja-zona .cm-boton")?.click());
+  await hasta(() => !!document.querySelector(".cm-pop .cm-todos"), 3);
+  await en(() => document.querySelector(".cm-pop .cm-todos")?.click());
+  ok(await hasta(() => !![...document.querySelectorAll(".cm-pop .cm-lista [role=option]")].find((o) => /Hydrogen/.test(o.textContent)), 3), "el selector ofrece Gemini 4 Hydrogen");
+  await en(() => [...document.querySelectorAll(".cm-pop .cm-lista [role=option]")].find((o) => /Hydrogen/.test(o.textContent))?.click());
+  ok(await hasta(() => !document.querySelector(".cm-pop") && /Hydrogen/.test(document.querySelector(".caja-zona .cm-boton .cm-n")?.textContent ?? ""), 3), "el líder quedó en Gemini 4 Hydrogen");
 
   await mandar("pienso herramienta falla despacio");
   const a = await esperar((v) => v.hay && v.lineas.some((l) => l.k === "pensamiento"), 20);
@@ -199,7 +201,7 @@ try {
   await espera(1500);
   await foto("terminado");
 } finally {
-  app.kill();
+  await cerrarElectron(app);
 }
 console.log(fallas ? `${fallas} falla(s)` : "todo ok");
 process.exit(fallas ? 1 : 0);
