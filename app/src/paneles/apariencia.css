@@ -26,7 +26,7 @@
 .ap-chat { display: flex; height: 100%; flex-direction: column; background: var(--tinte-panel-centro); }
 .ap-migas { display: flex; flex: none; min-height: 3.5rem; align-items: center; margin: var(--esp-2) var(--esp-2) 0; padding: 0 var(--esp-4); border-radius: var(--r-cap); background: var(--isla-relleno); color: var(--texto); font-weight: 600; }
 .ap-migas span { max-width: calc(100% - 9rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ap-conv { display: flex; flex: 1; min-height: 0; flex-direction: column; justify-content: flex-end; gap: var(--esp-2); overflow: hidden; padding: var(--esp-2) var(--esp-3) var(--esp-3); }
+.ap-conv { display: flex; flex: 1; min-height: 0; flex-direction: column; justify-content: flex-end; gap: var(--esp-3); overflow: hidden; padding: var(--esp-2) var(--esp-3) var(--esp-3); }
 .ap-conv > * { flex: none; }
 .ap-conv > .el { align-self: flex-start; max-width: 90%; padding: var(--esp-2-5) var(--esp-4); border-radius: var(--r-lg); background: var(--isla-relleno); }
 .ap-conv .ap-largo, .ap-chat > .ap-largo { display: none; }
@@ -35,8 +35,8 @@
 .ap-vista .ap-antes { position: absolute; top: calc(var(--esp-2) + 0.25rem); right: calc(var(--esp-2) + 0.25rem); display: inline-flex; min-height: max(3rem, 48px); align-items: center; gap: var(--esp-2); padding: 0 var(--esp-4); border: 0; border-radius: var(--r-cap); background: var(--texto); color: var(--vidrio); font: inherit; font-size: var(--letra-4); font-weight: 600; touch-action: none; user-select: none; }
 
 /* --- El panel y sus pestañas. --- */
-.ap-panel { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--esp-3) var(--esp-3); border-radius: var(--r-xl); background: var(--vidrio); scrollbar-width: thin; }
-.ap-pestanas { position: sticky; top: 0; z-index: 2; display: flex; gap: var(--esp-1); margin: 0 calc(-1 * var(--esp-1)); padding: var(--esp-2) 0 var(--esp-1); background: var(--vidrio); }
+.ap-panel { flex: 1; min-height: 0; min-width: 0; overflow: clip auto; overscroll-behavior: contain; padding: 0 var(--esp-3) var(--esp-3); border-radius: var(--r-xl); background: var(--vidrio); scrollbar-width: thin; }
+.ap-pestanas { position: sticky; top: 0; z-index: 2; display: flex; gap: var(--esp-1); padding: var(--esp-2) 0 var(--esp-1); background: var(--vidrio); }
 .ap-pestanas button { display: inline-flex; min-height: max(3rem, 48px); flex: 1; align-items: center; justify-content: center; gap: var(--esp-2); border: 0; border-radius: var(--r-cap); background: var(--sup-2); color: var(--texto); font: inherit; }
 .ap-pestanas button[aria-selected="true"] { background: var(--texto); color: var(--vidrio); font-weight: 600; }
 .ap-hoja:not([hidden]) { display: flex; flex-direction: column; gap: var(--esp-2); }
@@ -57,8 +57,8 @@
 .ap-sw i { position: relative; flex: 1; border-radius: 50%; background: var(--sup-2); box-shadow: inset 0 0 0 1px var(--borde-6); }
 .ap-sw i::before { content: ""; position: absolute; top: 0.6875rem; left: 0.5rem; width: 1.375rem; height: 0.4375rem; border-radius: var(--r-cap); background: var(--texto); }
 .ap-sw i::after, .ap-sw b { content: ""; position: absolute; right: 0.4375rem; bottom: 0.5625rem; width: 1.75rem; height: 1.125rem; border-radius: 0.5625rem 0.5625rem 0.1875rem 0.5625rem; background: var(--acento); }
-.ap-sw i:nth-child(2) { border-radius: 0 50% 50% 0; }
-.ap-sw i:first-child:not(:only-child) { border-radius: 50% 0 0 50%; }
+.ap-sw i:nth-child(2) { border-radius: 0 1.5rem 1.5rem 0; }
+.ap-sw i:first-child:not(:only-child) { border-radius: 1.5rem 0 0 1.5rem; }
 .ap-sw i:not(:only-child)::before, .ap-sw i:not(:only-child)::after { content: none; }
 .ap-temas button[aria-checked="true"] .ap-sw { outline: 3px solid var(--acento); outline-offset: 2px; }
 /* La elegida no se distingue sólo por el color: lleva tilde y el nombre en negrita. */
