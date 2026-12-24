@@ -134,7 +134,7 @@ async function abrir(estado, extra = {}, navegador = null) {
         }
       }
       if (vista === "ajustes") {
-        const esta = () => en(() => !!document.querySelector('[data-opc="ajustes.fondo"]')?.getClientRects().length);
+        const esta = () => en(() => !!document.querySelector('.ap')?.getClientRects().length);
         if (!(await esta()) && !(await en(() => !!document.querySelector(".pn-main")?.getClientRects().length))) {
           await a.ir("lista");
           await en(() => [...document.querySelectorAll(".riel button")].find((b) => /ajustes/i.test(b.getAttribute("aria-label") ?? b.dataset.tip ?? ""))?.click());
@@ -146,7 +146,7 @@ async function abrir(estado, extra = {}, navegador = null) {
             await espera(400);
           }
           await en(() => document.querySelector('.aj-it[data-cat="apariencia"]')?.click());
-          if (!(await hasta(() => !!document.querySelector('[data-opc="ajustes.fondo"]')?.getClientRects().length))) throw new Error("no abrió Apariencia");
+          if (!(await hasta(() => !!document.querySelector('.ap')?.getClientRects().length))) throw new Error("no abrió Apariencia");
         }
         await en(() => document.querySelector('[data-pestana="fondo"]')?.click());
         await en(() => document.querySelector('[data-opc="ajustes.fondo"]').scrollIntoView({ block: "start" }));
@@ -568,7 +568,7 @@ async function aparienciaPrueba() {
     await apretar("keyup");
     await espera(400);
     ok(JSON.stringify(await estado()) === JSON.stringify(elegido), "al soltar vuelve lo elegido");
-    const chicos = await a.en(() => [...document.querySelectorAll(".ap button")].filter((b) => b.getClientRects().length && !b.closest("[inert]") && !b.classList.contains("ui-info")).map((b) => [b.className || b.textContent.trim(), Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)]).filter(([, w, h]) => w < 48 || h < 48));
+    const chicos = await a.en(() => [...document.querySelectorAll(".ap button")].filter((b) => b.getClientRects().length && !b.closest("[inert]") && !b.classList.contains("apoyo-info")).map((b) => [b.className || b.textContent.trim(), Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)]).filter(([, w, h]) => w < 48 || h < 48));
     ok(!chicos.length, `blancos de 48 px (letra) ${JSON.stringify(chicos)}`);
     await foto1("letra");
     await click('[data-pestana="color"]');
