@@ -350,3 +350,11 @@
 .migas.migas-chat .ruta-sub:not(.cab-lider, .cab-worker) {
   white-space: normal;
 }
+
+/* La computadora: la tarjeta de pregunta del chat acompaña el ancho de la columna. */
+@media (min-width: 35.01rem) {
+  .hilo:has(> .migas-chat) .conv .tp-mensaje {
+    width: 100%;
+    max-width: none;
+  }
+}

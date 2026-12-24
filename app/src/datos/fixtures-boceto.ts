@@ -92,7 +92,7 @@ export const HILOS_BOCETO: RespuestaHilos = {
     worker(2, "s-boc-buscador", "atlas", "Auditar índices de tabla", { inicio: AHORA - 4 * MIN, puesto: "2" }),
     worker(3, "s-boc-buscador", "atlas", "Pruebas de la cola", { en_cola: true, cola_motivo: "Los 3 puestos ocupados" }),
     worker(4, "s-boc-banco", "cauce", "Buscar movimiento duplicado", { estado: "murio", inicio: AHORA - 5 * MIN, duracion_s: 3 * MIN, murio_en: AHORA - 2 * MIN }),
-    worker(5, "s-boc-banco", "cauce", "Rediseñar la conciliación", { estado: "decision", inicio: AHORA - 9 * MIN, duracion_s: 6 * MIN, decision: "Cómo se muestran los duplicados" }),
+    worker(5, "s-boc-banco", "cauce", "Rediseñar la conciliación", { estado: "falta-info", inicio: AHORA - 9 * MIN, duracion_s: 6 * MIN }),
     worker(6, "s-boc-integrar", "brote", "Calibrar el sensor", { estado: "listo", inicio: AHORA - 3 * HORA, duracion_s: 4 * MIN, rama: "pa/brote/sensor", commits: 2, resultado: "Hecho." }),
   ],
 };

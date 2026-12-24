@@ -580,102 +580,6 @@
     height: 2.125rem;
   }
 
-  /* El resumen es un renglón liviano (boceto A): una sola píldora sin bordes ni divisiones, con ícono, palabra y número. */
-  .riel[data-marco] .riel-res {
-    gap: var(--esp-1);
-    padding: 3px;
-    border: 0;
-    background: var(--isla-relleno);
-  }
-  .riel[data-marco] .riel-r {
-    height: 1.75rem;
-    justify-content: center;
-    gap: var(--esp-1-5);
-    border-radius: var(--r-cap);
-    color: var(--texto-2);
-  }
-  .riel[data-marco] .riel-r + .riel-r {
-    border-left: 0;
-  }
-  .riel[data-marco] .riel-r > b {
-    margin-left: 0;
-    color: var(--texto);
-  }
-  .riel[data-marco] .riel-r[data-cero] > b {
-    color: var(--inactivo);
-  }
-  /* «Para integrar» entero donde entra; si no, «Integrar». */
-  @container riel-res (max-width: 23.5rem) {
-    .riel[data-marco] .riel-r[data-res="integrar"] .riel-r-t {
-      display: flex;
-      height: 1.25rem;
-      align-items: center;
-      font-size: 0;
-    }
-    /* La palabra corta es dibujo: el nombre accesible del botón sigue siendo el entero. */
-    .riel[data-marco] .riel-r[data-res="integrar"] .riel-r-t::after {
-      content: "Integrar" / "";
-      font-size: var(--letra-3);
-    }
-    .riel[data-marco] .riel-r[data-res="integrar"] .riel-r-t:lang(en)::after {
-      content: "Merge" / "";
-    }
-  }
-  @container riel-res (min-width: 16.5rem) and (max-width: 21.5rem) {
-    .riel[data-marco] .riel-r > svg {
-      display: block;
-      width: 0.875rem;
-      height: 0.875rem;
-    }
-    .riel[data-marco] .riel-r {
-      gap: var(--esp-1);
-      padding-inline: var(--esp-1);
-    }
-  }
-  /* El pie, con el nombre debajo de cada botón. Con Privado son siete y piden un poco más de ancho. */
-  .riel[data-marco] .pie {
-    gap: 0;
-    padding-inline: var(--esp-0-5);
-  }
-  @container pie-riel (min-width: 17.5rem) {
-    .riel[data-marco] .pie:not(:has(> button:nth-child(7))) button {
-      flex: 1 1 0;
-      width: auto;
-      min-width: max-content;
-      height: auto;
-      align-content: center;
-      grid-auto-flow: row;
-      gap: var(--esp-0-5);
-      padding: var(--esp-1) 0;
-    }
-    .riel[data-marco] .pie:not(:has(> button:nth-child(7))) .pie-etq {
-      display: block;
-      color: var(--texto-2);
-      font-size: var(--letra-2);
-      line-height: 1.1;
-      white-space: nowrap;
-    }
-  }
-  @container pie-riel (min-width: 19.5rem) {
-    .riel[data-marco] .pie button {
-      flex: 1 1 0;
-      width: auto;
-      min-width: max-content;
-      height: auto;
-      align-content: center;
-      grid-auto-flow: row;
-      gap: var(--esp-0-5);
-      padding: var(--esp-1) 0;
-    }
-    .riel[data-marco] .pie .pie-etq {
-      display: block;
-      color: var(--texto-2);
-      font-size: var(--letra-2);
-      line-height: 1.1;
-      white-space: nowrap;
-    }
-  }
-
   /* Barra angosta: el nombre se queda con el lugar. El dibujo del modelo y la palabra del estado dejan de verse (cada estado tiene su
      ícono; la palabra sigue para el lector de pantalla y el modelo en el globo). */
   @container gl (max-width: 17rem) {
@@ -717,7 +621,7 @@
   }
 }
 /* Sin puntero que apunte, la flecha está siempre: la pieza le deja su lugar delante del estado. */
-@media (min-width: 35.01rem) and (hover: none) {
+@media (min-width: 35.01rem) and (hover: none) and (any-pointer: coarse) {
   .gl .cal-workers > .cal-wtog[aria-expanded="true"] {
     opacity: 1;
   }
