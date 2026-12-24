@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- **The chat on the phone, in separate pieces:** the header floats, each reply sits in its own bubble (full width when it has a table, code, an image or a diff), your message takes the accent color, and the steps line, “Waiting for N workers” and the message box are each their own piece.
+- **The chat list on the phone, in separate pieces:** the summary, projects with their color and name, search, each chat with its workers inside and the bottom bar each float in their own piece, with or without a chosen background.
+
 ## 0.3.93
 
 - **The desktop window is easier to read:** chats and workers are spaced and aligned, the summary on top is lighter, the bottom buttons have names, the chat is wider and a narrow sidebar leaves room for names.
@@ -7,8 +12,6 @@
 - **The usage at the bottom matches the detail:** on phones and in the narrow sidebar, the number next to the Gemini logo is Gemini's, not the one for “Claude and GPT through Google”.
 - **The message box no longer hides its buttons:** with photos attached and a long text, the text scrolls inside and send, dictate and the paperclip always stay in view.
 - **Appearance has its own screen in Settings:** pick color, background and font while a sample chat changes live, undo or press and hold to see how it was, and everything is saved on its own.
-- **The chat on the phone, in separate pieces:** the header floats, each reply sits in its own bubble (full width when it has a table, code, an image or a diff), your message takes the accent color, and the steps line, “Waiting for N workers” and the message box are each their own piece.
-- **The chat list on the phone, in separate pieces:** the summary, projects with their color and name, search, each chat with its workers inside and the bottom bar each float in their own piece, with or without a chosen background.
 
 ## 0.3.92
 

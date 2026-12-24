@@ -1,5 +1,10 @@
 # Cambios
 
+## Sin publicar
+
+- **El chat del celular, en piezas sueltas:** la cabecera flota, cada respuesta va en su globo (a todo el ancho si trae una tabla, código, una imagen o un diff), tu mensaje toma el color de acento, y el renglón de pasos, «Esperando N workers» y la caja de escribir son cada uno su pieza.
+- **La lista de chats del celular, en piezas sueltas:** el resumen, los proyectos con su color y su nombre, el buscador, cada chat con sus workers adentro y la barra de abajo flotan cada uno en su pieza, con o sin fondo elegido.
+
 ## 0.3.93
 
 - **La ventana de la computadora se lee mejor:** chats y workers separados y alineados, un resumen liviano arriba, nombres en los botones de abajo, el chat más ancho y, con la barra angosta, lugar para los nombres.
@@ -7,8 +12,6 @@
 - **El uso de abajo coincide con el del detalle:** en el celular y en la barra angosta, el número junto al dibujo de Gemini es el de Gemini, no el de «Claude y GPT por Google».
 - **La caja de escribir no tapa sus botones:** con fotos adjuntas y un texto largo, el texto se desliza adentro y mandar, dictar y el clip quedan siempre a la vista.
 - **Apariencia tiene pantalla propia en Ajustes:** elegís color, fondo y letra mirando un chat de muestra que cambia al instante, podés deshacer o mantener apretado para ver cómo estaba, y todo queda guardado solo.
-- **El chat del celular, en piezas sueltas:** la cabecera flota, cada respuesta va en su globo (a todo el ancho si trae una tabla, código, una imagen o un diff), tu mensaje toma el color de acento, y el renglón de pasos, «Esperando N workers» y la caja de escribir son cada uno su pieza.
-- **La lista de chats del celular, en piezas sueltas:** el resumen, los proyectos con su color y su nombre, el buscador, cada chat con sus workers adentro y la barra de abajo flotan cada uno en su pieza, con o sin fondo elegido.
 
 ## 0.3.92
 
