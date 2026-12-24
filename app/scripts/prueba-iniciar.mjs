@@ -9,8 +9,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { ponerDueno } from "../src/datos/dueno.ts";
 import { promptIniciar } from "../src/datos/iniciar.ts";
-import { lanzarElectron } from "./electron-aislado.mjs";
+import { cerrarElectron, lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 // Antes de crear nada en /tmp. Sin CLI no es una falla: se salta.
@@ -41,6 +42,8 @@ const env = {
   HILOS_PRUEBA: "90",
   HILOS_FIXTURES: "0",
   HILOS_IDIOMA: "es",
+  // El mensaje nombra al dueño de la máquina (electron/dueno.ts): acá uno fijo, el mismo que arma `promptIniciar` en esta prueba.
+  TRAMA_DUENO: "Ana",
   HILOS_PA: path.join(raiz, "scripts/pa-falso.sh"),
   PA_FALSO_LOG: path.join(tmp, "pa-falso.log"),
   HILOS_STATE: path.join(tmp, "hilos"),
@@ -55,6 +58,7 @@ const env = {
 };
 // Sin esto el CLI escribiría la vista en la real aunque el tablero sea temporal.
 delete env.TABLERO_VISTA;
+ponerDueno(env.TRAMA_DUENO);
 
 const tablero = (...args) => execFileSync(bin, args, { env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 const enDisco = () => JSON.parse(tablero("listar", "--todo", "--json"));
@@ -211,13 +215,25 @@ const abrirTablero = async () => {
   return hasta(() => !!document.querySelector(".tb-cols .tb-card"), "el tablero");
 };
 /** Los líderes de la app en la barra (el `pa` falso trae además uno de terminal), cada uno con la carpeta donde está. */
-const lideres = () =>
-  en(() =>
+// La barra va por carpetas: un líder quieto de una carpeta plegada no se dibuja. Antes de contarlos se abre todo, como lo haría la persona.
+const desplegar = () => en(() => document.querySelectorAll('.lista .gl-masproy[aria-expanded="false"], .lista [data-carpeta][aria-expanded="false"]').forEach((b) => b.click()));
+const lideres = async () => {
+  await desplegar();
+  await espera(100);
+  return en(() =>
     [...document.querySelectorAll(".lista [data-lider]")]
       .filter((l) => !l.dataset.lider.startsWith("s-falso"))
       .map((l) => ({ id: l.dataset.lider, carpeta: l.closest(".gl-proy")?.dataset.proyecto ?? null })),
   );
-const hastaLideres = (n) => hasta((n) => [...document.querySelectorAll(".lista [data-lider]")].filter((l) => !l.dataset.lider.startsWith("s-falso")).length === n, `${n} líderes`, n);
+};
+const hastaLideres = async (n) => {
+  for (let i = 0; i < 50; i++) {
+    if ((await lideres()).length === n) return true;
+    await espera(100);
+  }
+  console.log(`      (se esperó en vano: ${n} líderes)`);
+  return false;
+};
 /** Lo que recibió ese líder, tal cual le llegó a su `claude` (el falso lo anota): la vista lo muestra como markdown. */
 const recibidos = (sid) => {
   try {
@@ -314,6 +330,8 @@ try {
   if (d[0] !== mensajeFaro) console.log(`      se esperaba: ${mensajeFaro}\n      llegó:       ${d[0]}`);
   ok(mensajeFaro.includes(`1. #${D}: Probar la exportación`) && mensajeFaro.includes(`2. #${E}: Paginar la lista`) && mensajeFaro.includes("- Proyecto: faro-web"), "numeradas, con el nombre que el proyecto tiene en el tablero");
   await foto("5-lider-faro");
+  await desplegar();
+  await espera(100);
   await en((sid) => document.querySelector(`.lista [data-lider="${sid}"]`)?.click(), LN);
   await hasta((sid) => document.querySelector(".lista [data-lider][aria-current]")?.dataset.lider === sid && [...document.querySelectorAll(".conv-zona")].some((z) => z.clientHeight > 0 && z.querySelector(".conv .yo")), "el de nube", LN);
   await hastaRecibidos(LN, 1);
@@ -342,9 +360,10 @@ try {
   await botonDe(C, ".tb-play");
   await hasta(() => !!document.querySelector(".tb-ini-c .tb-ini-d .pbtn"), "el selector");
   await clicEn(".tb-ini-c .tb-ini-d .pbtn");
-  ok(await hasta(() => document.querySelectorAll('.tb-ini-c [role="listbox"] .op').length === 2, "el menú"), "el selector ofrece el líder que está y uno nuevo");
+  ok(await hasta(() => document.querySelectorAll('[role="listbox"][aria-label="Líder que recibe estas tareas"] .op').length === 2, "el menú"), "el selector ofrece el líder que está y uno nuevo");
+  // El menú se dibuja fuera del diálogo (portal): se lo busca por su nombre.
   await foto("6-selector");
-  await en(() => [...document.querySelectorAll('.tb-ini-c [role="listbox"] .op')].at(-1).click());
+  await en(() => [...document.querySelectorAll('[role="listbox"][aria-label="Líder que recibe estas tareas"] .op')].at(-1).click());
   ok(await hasta(() => document.querySelector(".tb-ini-c .tb-ini-d .pbtn")?.textContent.includes("líder nuevo en atlas"), "elegido"), 'se elige "líder nuevo en atlas"');
   await enviar();
   ok(await hastaDisco(() => item(C).columna === "en-curso" && lanzados() === 4, "otro líder"), "y la tarea va a un líder nuevo");
@@ -406,7 +425,7 @@ try {
   ok(false, String(e?.stack ?? e));
 } finally {
   ws.close();
-  app.kill();
+  await cerrarElectron(app);
   console.log(`tablero temporal: ${env.TABLERO_DIR}`);
   console.log(fallas ? `${fallas} fallas` : "todo ok");
   process.exit(fallas ? 1 : 0);
