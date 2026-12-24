@@ -44,12 +44,12 @@ export const DibujoArchivos = () =>
   marco(
     "d-archivos",
     <>
-      <path className="hondo" d="M4 11a5 5 0 0 1 5-5h6.200a4 4 0 0 1 2.900 1.200L20.600 10H31a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" />
+      <path className="hondo" d="M4 10a5 5 0 0 1 5-5h6.200a4 4 0 0 1 2.900 1.200L20.600 9H31a5 5 0 0 1 5 5v15a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" />
       <g className="g-hoja">
-        <rect className="claro" x="10.500" y="12" width="19" height="19" rx="3.500" />
-        <path className="renglon" d="M14.500 16.500h11M14.500 20.500h7" />
+        <rect className="claro" x="10" y="9.500" width="20" height="21" rx="3.500" />
+        <path className="renglon" d="M14.500 14.500h11M14.500 19h7" />
       </g>
-      <path className="g-tapa pleno" d="M4 22.500a5 5 0 0 1 5-5h22a5 5 0 0 1 5 5V29a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" />
+      <path className="g-tapa pleno" d="M4 25a5 5 0 0 1 5-5h22a5 5 0 0 1 5 5v4a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" />
     </>,
   );
 

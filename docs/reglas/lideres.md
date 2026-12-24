@@ -152,12 +152,13 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **No falta nada:** `tests/inventario-celular.test.ts` lista cada función del celular (lista, chat y Misión) y dónde queda; si una se mueve, se actualiza su fila.
 - Lo cubre `tests/hoja-celular.test.ts`. Se mira con `CELU=412x915 scripts/captura.sh lider-preguntas|lider-permiso|lider-estado`.
 
-## Adjuntar desde el celular (2026-12-22)
+## Adjuntar desde el celular (2026-12-22; el menú, 2026-12-23)
 
-- **Qué es (`src/hilo/Adjuntar.tsx`, lo puro en `adjuntar-logica.ts`, estilos en `adjuntar-celular.css`):** con `useAngosto` y `esTactil`, el clip de la caja y del editor de un mensaje abre la hoja del celular (Fotos, Cámara, Archivos y, si hay una imagen en el portapapeles, Pegar imagen); en el escritorio es el `<input>` de siempre. Privado no la usa: sólo existe en la ventana de la PC y no importa de `hilo/`.
+- **Qué es (`src/hilo/Adjuntar.tsx`, lo puro en `adjuntar-logica.ts`, estilos en `adjuntar-celular.css`):** con `useAngosto` y `esTactil`, el clip de la caja y del editor de un mensaje abre la caja hacia arriba (`MenuClip.tsx`, dibujos en `iconos-clip.tsx`: Fotos, Cámara, Archivos y, si hay una imagen en el portapapeles, Pegar imagen); en el escritorio es el `<input>` de siempre. Privado no la usa: sólo existe en la ventana de la PC y no importa de `hilo/`.
 - **Selectores:** `SELECTORES` dice qué `accept`/`capture` lleva cada opción y por qué (con la fuente en Chromium). No agregarle a «Fotos» un tipo que no sea imagen o video: vuelve el menú de cámara y archivos. El selector se abre en el mismo toque.
 - **La tira:** lo elegido se ve al instante; lo que falla queda con su motivo y Reintentar (`colaDeSubidas`), y mientras algo se prepara no se manda.
-- **Una hoja a la vez:** con la del clip puesta, ni un pedido nuevo ni «Cómo va» suben solos (`hayAdjuntando`); tocar el clip baja «Cómo va». La del clip, mientras baja, no toma toques (`seSuelta`).
+- **El menú no es una hoja:** va adentro de la caja (`.caja`, o el globo `.yo` al editar) y no mueve el chat. Sale de atrás de la caja sólo con `transform`/`opacity` en transiciones de CSS (se corta a la mitad y sigue); la caja pinta su fondo en `::before` y el velo es apenas, el chat se sigue leyendo. No darle `content-visibility`, `overflow` ni `contain` a la caja mientras está: lo recorta. Sin lugar arriba (mensaje editado pegado al borde) se abre hacia abajo. Se cierra con la cruz, tocando fuera, Atrás, arrastrando y Esc; con el dedo no saca el foco del texto.
+- **Una cosa a la vez:** con el menú puesto, ni un pedido nuevo ni «Cómo va» suben solos (`hayAdjuntando`); tocar el clip baja «Cómo va».
 - **HEIC/HEIF:** ningún modelo la lee. `prepararAdjunto` la pasa a JPEG donde el navegador la abre (Safari); si no, la rechaza en el momento con su motivo: nunca viaja como archivo.
 - Lo cubren `tests/adjuntar.test.ts` y `node scripts/prueba-adjuntar.mjs` (con el dedo; `FOTOS=<carpeta>` deja las capturas).
 

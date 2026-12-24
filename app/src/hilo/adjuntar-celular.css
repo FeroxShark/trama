@@ -10,6 +10,12 @@
     height: 48px;
     place-items: center;
     padding: 0;
+    border-radius: 50%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  /* Con el dedo el `:hover` queda pegado después del toque: se veía un recuadro. */
+  .hilo .caja .barra-c .clip[data-adj-clip]:hover {
+    background: none;
   }
   .am-editor-b .clip[data-adj-clip] {
     margin-block: -10px;
@@ -77,10 +83,14 @@
     position: fixed;
     z-index: -2;
     inset: 0;
-    background: rgb(0 0 0 / 0.3);
+    background: rgb(0 0 0 / 0.22);
     opacity: 0;
     touch-action: none;
     transition: opacity 0.2s ease-out;
+  }
+  /* Sobre fondo claro el mismo negro se ve el doble. */
+  :root:is([data-tema="claro"], [data-tema="mio"][style*="color-scheme: light"]) .adj-velo {
+    background: rgb(0 0 0 / 0.1);
   }
   /* Recorta lo que todavía no salió: termina adentro de la caja, justo donde se acaban sus esquinas. */
   .adj-ventana {
@@ -91,6 +101,20 @@
     left: calc(-1 * var(--adj-borde));
     overflow: hidden;
     pointer-events: none;
+  }
+  /* Mientras sale o entra, los renglones no se asoman por encima de lo que hay en la caja: una franja del mismo color, sin tocar las esquinas. */
+  .adj-ventana::after {
+    position: absolute;
+    right: 14px;
+    bottom: 0;
+    left: 14px;
+    height: calc(var(--adj-r) - 6px);
+    background: var(--sup-1);
+    content: "";
+  }
+  .adj-ventana[data-lado="abajo"]::after {
+    top: 0;
+    bottom: auto;
   }
   /* Cerrado queda asomado justo el alto de las esquinas, calcado sobre las de la caja: no se ve dónde empieza. */
   .adj-cuerpo {
@@ -193,13 +217,13 @@
     background: color-mix(in srgb, var(--tono) 14%, transparent);
   }
   .adj-op::after {
-    top: calc(var(--y, 29px) - 210px);
-    left: calc(var(--x, 50%) - 210px);
-    width: 420px;
-    height: 420px;
+    top: calc(var(--y, 29px) - 420px);
+    left: calc(var(--x, 50%) - 420px);
+    width: 840px;
+    height: 840px;
     border-radius: 50%;
     background: color-mix(in srgb, var(--tono) 16%, transparent);
-    transform: scale(0.08);
+    transform: scale(0.04);
     transition:
       opacity 0.25s ease-out,
       transform 0s 0.25s;
