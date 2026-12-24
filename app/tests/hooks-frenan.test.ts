@@ -86,6 +86,7 @@ const AVISOS: Record<string, ConModulo | null> = {
   },
   "resumen-modelos.mjs": null,
   "resumen-modelos.sh": null,
+  "salida-larga.mjs": null,
   "statusline-espejo.mjs": null,
   "statusline-espejo.sh": null,
 };

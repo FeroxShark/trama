@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { cierreCupoRegistrado, comandoCierreCupo, comandoNotaCompactar, EVENTOS_CIERRE_CUPO, EVENTOS_NOTA_COMPACTAR } from "./cli/hooks.ts";
+import { cierreCupoRegistrado, comandoCierreCupo, comandoNotaCompactar, EVENTOS_CIERRE_CUPO, EVENTOS_NOTA_COMPACTAR, hookSalidaLarga, matcherShell } from "./cli/hooks.ts";
 import { resolverMotor } from "./cli/pa/entorno.ts";
 import { entradaRigeAModelo, suscripcionDeModelo, type EntradaCierre } from "./cierre-cupo.ts";
 
@@ -19,6 +19,16 @@ export function carpetaHooksCierre(env: NodeJS.ProcessEnv = process.env): string
   try {
     const dir = resolverMotor(env).hooks;
     return existsSync(path.join(dir, "cierre-cupo.mjs")) && existsSync(path.join(dir, "cierre-cupo-textos.mjs")) ? dir : null;
+  } catch {
+    return null;
+  }
+}
+
+/** La carpeta de los hooks del motor si tiene el que recorta las salidas largas; `null` si no. */
+export function carpetaHooksSalida(env: NodeJS.ProcessEnv = process.env): string | null {
+  try {
+    const dir = resolverMotor(env).hooks;
+    return existsSync(path.join(dir, "salida-larga.mjs")) ? dir : null;
   } catch {
     return null;
   }
@@ -69,6 +79,8 @@ export type OpcionesSettingsHooks = {
   baseNota?: number | null;
   /** Agregar `nota-compactar.mjs` sin `--umbral` (sólo copiar/devolver). */
   notaSinUmbral?: boolean;
+  /** Recortar las salidas largas de la terminal (`salida-larga.mjs`). */
+  conSalida?: boolean;
   /** Incluir `cierre-cupo.mjs` (default `true`). */
   conCierre?: boolean;
 };
@@ -99,6 +111,7 @@ export function settingsCierreCupo(hooks: string, o: OpcionesSettingsHooks = {})
       sumar(e.evento, { ...matcher, hooks: [{ type: "command", command: cmd, timeout: 10 }] });
     }
   }
+  if (o.conSalida) for (const g of hookSalidaLarga(hooks, matcherShell(o.plataforma ?? process.platform), o)) sumar("PostToolUse", g);
   return JSON.stringify({ hooks: porEvento });
 }
 

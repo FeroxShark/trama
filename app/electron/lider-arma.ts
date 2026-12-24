@@ -271,6 +271,8 @@ export function entornoLider(env: Env, home: string): Env {
 export function entornoClaude(env: Env, home: string): Env {
   const out = entornoLider(env, home);
   if (!out.ENABLE_TOOL_SEARCH) out.ENABLE_TOOL_SEARCH = "true";
+  // El final de un comando que falla (ver `SALIDA_DE_ERROR_MAX`, cli/hooks.ts: este archivo no la importa para seguir sin node:fs).
+  if (!out.BASH_MAX_OUTPUT_LENGTH) out.BASH_MAX_OUTPUT_LENGTH = "150000";
   return out;
 }
 

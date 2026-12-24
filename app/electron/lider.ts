@@ -85,7 +85,7 @@ import { arranqueDe } from "./local.js";
 import { armarContexto, prefacioDsh, prefacioGemini } from "./contexto-local.ts";
 import { settingsLider } from "./apagados.ts";
 import { ajustesDeClaude, skillsDeLider } from "./skills-lider.ts";
-import { carpetaHooksCierre, carpetaHooksNota, cierreRegistradoEn, settingsCierreCupo } from "./cierre-cupo-texto.ts";
+import { carpetaHooksCierre, carpetaHooksNota, carpetaHooksSalida, cierreRegistradoEn, settingsCierreCupo } from "./cierre-cupo-texto.ts";
 import { conClaves } from "./claves.ts";
 import { anotarTramaEnAgy, anotarTramaEnClaude, anotarTramaEnCodex, archivoMcpClaudeSync, servidorTramaApp, tramaParaAcp } from "./mcp.ts";
 import { paraAcp, resueltos } from "./mcp-config.ts";
@@ -789,7 +789,8 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
     const deVerdad = clase === "claude" && !local && !extra.ollama;
     const hooksCierre = deVerdad ? carpetaHooksCierre() : null;
     const hooksNota = deVerdad && notaCompactarGuardado() ? hooksBase : null;
-    const hooks = hooksCierre ?? hooksNota;
+    const hooksSalida = deVerdad ? carpetaHooksSalida() : null;
+    const hooks = hooksCierre ?? hooksNota ?? hooksSalida;
     if (hooks) {
       const u = hooksNota
         ? umbralesNota({
@@ -804,6 +805,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
         umbralNota: u?.fuerte ?? null,
         umbralTareaNota: u?.suave ?? null,
         baseNota: u ? baseNota({ tope: topeNota, ventana: ventanaDe(g.modelo) }) : null,
+        conSalida: Boolean(hooksSalida),
         // Si el settings del usuario (el de la cuenta de este líder) ya lo registra, no se repite: correría dos veces por evento.
         conCierre: Boolean(hooksCierre) && !cierreRegistradoEn(cuenta?.dir ?? process.env.CLAUDE_CONFIG_DIR ?? path.join(HOME, ".claude")),
       });

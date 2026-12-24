@@ -281,6 +281,18 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 - Las consultas a `opencode` van con `--standalone` (`electron/opencode-consulta.ts`): sin él quedan servidores vivos. Las pruebas
   ven uno falso (`app/scripts/falsos/`).
 
+## Salidas largas de la terminal (2026-12-24, sólo en el TS)
+
+- **`motor/hooks/salida-larga.mjs`** (PostToolUse de `Bash` y `PowerShell`, en workers y líderes del `claude` oficial): más de 16 000 caracteres entran con 2 000 del principio, 2 000 del
+  final y la ruta de la salida entera, en `<transcript>/tool-results/` (donde Claude Code guarda las suyas y las limpia). La cambia con `updatedToolOutput`. Lo registran `settingsWorker` y
+  `settingsCierreCupo` (`conSalida`), con `hookSalidaLarga`.
+- **Por qué no alcanza con lo de Claude Code** (probado en 2.1.357): guarda lo que pasa de 30 000 pero muestra sólo los primeros 2 KB. `BASH_MAX_OUTPUT_LENGTH` no mueve ese tope, lo mueve el ajuste
+  `bashOutputMaxChars`, que tampoco muestra el final.
+- **Un comando que falla** no pasa por el hook (`PostToolUseFailure` no puede cambiar la salida). Claude Code deja unos 10 000 caracteres y saca el medio, pero de los primeros `BASH_MAX_OUTPUT_LENGTH`:
+  con el default (30 000) a una salida más larga le faltaba el final. Por eso workers y líderes llevan 150 000, salvo que la persona haya fijado el suyo. El medio de un error no queda en ningún archivo.
+- **El tope:** en 3 días (14 700 llamadas) recortar a 16 000 sacaba 10,6 % de la relectura. Descontando lo que se vuelve a pedir (0,3 a 0,4 vueltas de más por salida, estimado), queda cerca de 3,5 %.
+  A 8 000 quedaba en 1,6 %: con un tope más bajo, las vueltas de más se comen el ahorro.
+
 ## Trampas conocidas
 
 - **Wayland en la laptop (2026-11-15):** `ozone-platform-hint=auto` cae en X11 (XWayland, ventana borrosa con escala 1.25) si al proceso le falta `WAYLAND_DISPLAY` y tiene `DISPLAY`. Lo relanza el actualizador o el motor con un entorno sin sesión gráfica. Por eso `app/electron/wayland.ts` exporta el socket `wayland-N` y fuerza `ozone-platform=wayland` (test `wayland-sesion.test.ts`); el lanzador de `scripts/instalar.sh` hace lo mismo. Si tocás uno, tocá el otro.

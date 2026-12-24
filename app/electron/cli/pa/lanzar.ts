@@ -20,7 +20,7 @@ import { esEjecutable } from "../base/buscar.ts";
 import { paraLanzar, resolverClaude } from "../../binario.ts";
 import { tomar } from "../base/lock.ts";
 import { matarArbol } from "../base/proc.ts";
-import { comandoCierreCupo, comandoHook, comandoNotaCompactar, comillasShell, EVENTOS_NOTA_COMPACTAR, matcherShell, type VarianteHook } from "../hooks.ts";
+import { comandoCierreCupo, comandoHook, comandoNotaCompactar, comillasShell, EVENTOS_NOTA_COMPACTAR, hookSalidaLarga, matcherShell, SALIDA_DE_ERROR_MAX, type VarianteHook } from "../hooks.ts";
 import { CIERRE_TAREA, CIERRE_TURNOS, SIN_JEFE, conJefe } from "./contrato.ts";
 import { refrescarDeCorrida } from "./sesion.ts";
 import { contratoActualizar } from "./auditar.ts";
@@ -411,6 +411,7 @@ export function settingsWorker(
       PostToolUse: [
         { hooks: [{ type: "command", command: `${latido} ${hb} post` }] },
         ...filtroInyecciones,
+        ...hookSalidaLarga(hooks, matcherShell(pa.plat), opc),
         ...cierreCupo,
         ...(porEventoNota.PostToolUse ?? []),
       ],
@@ -754,6 +755,7 @@ export function envDeLaLlamada(pa: Pa, c: Corrida): Env {
   // del usuario heredados, sólo los nombres entran al contexto hasta que el worker los busca con ToolSearch. Lo que el usuario
   // fijó en su entorno manda.
   if (!pa.env.ENABLE_TOOL_SEARCH) e.ENABLE_TOOL_SEARCH = "true";
+  if (!pa.env.BASH_MAX_OUTPUT_LENGTH) e.BASH_MAX_OUTPUT_LENGTH = SALIDA_DE_ERROR_MAX;
   if (c.maxTurns) e.PA_MAX_TURNS = c.maxTurns;
   return e;
 }

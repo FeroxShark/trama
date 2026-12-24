@@ -7,6 +7,8 @@
 - **A model's success rate** ignores freshly merged runs until the rework wait is over: a new model no longer shows 0%.
 - **Checking for a running game** (every 30 seconds) is about ten times faster.
 - **Publishing a release:** the lead publishes and tells you if your instructions allow it when everything passes; if they say nothing, it asks.
+- **A huge command output is no longer re-read in full on every turn:** Claude chats and workers see the beginning, the end and the path of the file that holds all of it.
+- **A failing command with lots of output** no longer loses its end, which is where the error is.
 
 ## 0.3.95
 

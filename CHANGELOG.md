@@ -7,6 +7,8 @@
 - **El porcentaje de aciertos de un modelo** no cuenta las corridas recién integradas hasta que vence la espera del retrabajo: un modelo nuevo ya no figura con 0 %.
 - **Mirar si hay un juego abierto** (cada 30 segundos) tarda unas diez veces menos.
 - **Publicar una versión:** el líder la publica y avisa si tus instrucciones lo autorizan con todo en verde; si no dicen nada, pregunta.
+- **Una salida enorme de un comando ya no se relee entera en cada turno:** los chats y workers de Claude ven el principio, el final y la ruta del archivo donde quedó completa.
+- **Un comando que falla con mucha salida** ya no pierde el final, que es donde está el error.
 
 ## 0.3.95
 

@@ -16,7 +16,7 @@ import { isDeepStrictEqual } from "node:util";
 import { escribirAtomicoSync } from "./base/archivo.ts";
 
 export type VarianteHook = "sh" | "mjs";
-export type NombreHook = "latido" | "destructive-guard" | "statusline-espejo" | "agy-pa" | "cierre-cupo" | "nota-compactar" | "hook-compactando" | "resumen-modelos" | "filtro-inyecciones" | "ajustes-guard";
+export type NombreHook = "latido" | "destructive-guard" | "statusline-espejo" | "agy-pa" | "cierre-cupo" | "nota-compactar" | "hook-compactando" | "resumen-modelos" | "filtro-inyecciones" | "ajustes-guard" | "salida-larga";
 
 /** Los hooks que `instalar-producto.sh` enlaza en `~/.claude/hooks`. */
 export const HOOKS_DE_CLAUDE: readonly NombreHook[] = ["latido", "destructive-guard", "statusline-espejo"];
@@ -36,6 +36,17 @@ export const EVENTOS_CIERRE_CUPO = ["PostToolUse", "UserPromptSubmit"] as const;
 export const ARCHIVOS_CIERRE_CUPO = ["cierre-cupo.mjs", "cierre-cupo-textos.mjs"] as const;
 /** Su comando: `node '<carpeta>/cierre-cupo.mjs'`. */
 export const comandoCierreCupo = (carpeta: string, o: OpcionesComando = {}): string => comandoHook("cierre-cupo", "mjs", carpeta, o);
+
+/**
+ * Lo que Claude Code lee de un comando que falla antes de sacarle el medio (default 30 000, máximo 150 000): con el default, a una salida
+ * más larga le faltaba justo el final, donde está el error.
+ */
+export const SALIDA_DE_ERROR_MAX = "150000";
+/** El grupo de PostToolUse que recorta una salida larga (`salida-larga.mjs`), en workers y líderes. Vacío si el motor no lo trae. */
+export function hookSalidaLarga(carpeta: string, matcher: string, o: OpcionesComando = {}): Json[] {
+  if (!existsSync(path.join(carpeta, "salida-larga.mjs"))) return [];
+  return [{ matcher, hooks: [{ type: "command", command: comandoHook("salida-larga", "mjs", carpeta, o), timeout: 10 }] }];
+}
 
 /**
  * Nota antes de compactar (`nota-compactar.mjs`, con sus textos en `nota-compactar-textos.mjs`): pide una nota al pasar el umbral,
