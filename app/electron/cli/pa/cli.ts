@@ -251,7 +251,7 @@ export function avisoCaroAMano(pa: Pa, modelo: string, tipo: string, ahora = new
   } catch {
     return "";
   }
-  const dato = datoDelMasCaro(sinVentanasAbiertas(texto, pa.state, pa.env, ahora), new Date(ahora.getTime() - 30 * 86400_000).toISOString().slice(0, 10), tipo, modelo);
+  const dato = datoDelMasCaro(sinVentanasAbiertas(texto, pa.state, pa.env ?? {}, ahora), new Date(ahora.getTime() - 30 * 86400_000).toISOString().slice(0, 10), tipo, modelo);
   return dato ? `pa: aviso: es el modelo que más gasta en ${tipo}: ${dato} (30 días). Va igual con el que pediste.\n` : "";
 }
 

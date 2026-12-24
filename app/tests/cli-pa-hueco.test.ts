@@ -1,30 +1,27 @@
-// Un «Cómo verificar» con un hueco sin completar (`<los tuyos>`) no se corre: el shell lo lee como redirección y sale rojo sin nada roto.
+// Un «Cómo verificar» con un hueco sin completar (`<los tuyos>`): pa ya no lo corre (comando-vedado.ts); acá, que al lanzar avise y que al
+// terminar quede como «sin comando verificable».
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { comandoDelBrief } from "../electron/cli/pa/verificar.ts";
+import { avisoVerificacion } from "../electron/cli/pa/verificar.ts";
+import { motivoVedado } from "../electron/cli/pa/comando-vedado.ts";
 import { avisarBrief } from "../electron/cli/pa/cli.ts";
 
-const brief = (v: string) => `Objetivo: x\nListo cuando: y\nCómo verificar: ${v}\nNo tocar: z`;
 const aviso = (v: string) => {
   let err = "";
-  avisarBrief({ out: () => {}, err: (s) => (err += s) }, brief(v));
+  avisarBrief({ out: () => {}, err: (s) => (err += s) }, `Objetivo: x\nListo cuando: y\nCómo verificar: ${v}\nNo tocar: z`);
   return err;
 };
 
-test("hueco: el comando no se corre y al lanzar se avisa", () => {
-  for (const v of ["node scripts/test.mjs <los tuyos>", "`npm test -- <archivo.test.ts>` desde app/", "<comando exacto>"]) {
-    assert.equal(comandoDelBrief(brief(v), undefined, "linux"), null, v);
-    assert.match(aviso(v), /falta completar <[^>]+>/, v);
-  }
+test("hueco: al lanzar avisa que falta completarlo", () => {
+  for (const v of ["node scripts/test.mjs <los tuyos>", "`npm test -- <archivo.test.ts>` desde app/", "<comando exacto>"]) assert.match(aviso(v), /falta completar <[^>]+>/, v);
 });
 
-test("hueco: si hay otro comando completo, se corre ése", () => {
-  assert.equal(comandoDelBrief(brief("\n- npm test -- <los tuyos>\n- npx tsc --noEmit"), undefined, "linux"), "npx tsc --noEmit");
-});
-
-test("hueco: las redirecciones de verdad y los `<` entre comillas se corren", () => {
-  for (const v of ["node x.mjs <entrada.txt", "node x.mjs <entrada.txt >salida.txt", "python3 - <<EOF", "node x.mjs <(echo a) >b", "git log --grep '<b>'", 'node -e "a<b>0"', "npm test 2>&1"]) {
-    assert.equal(comandoDelBrief(brief(v), undefined, "linux"), v, v);
+test("hueco: no avisa por una redirección de verdad, un `<` entre comillas ni si hay otro comando completo", () => {
+  for (const v of ["node x.mjs <entrada.txt", "node x.mjs <entrada.txt >salida.txt", "python3 - <<EOF", "node x.mjs <(echo a) >b", "git log --grep '<b>'", "npm test 2>&1", "\n- npm test -- <los tuyos>\n- npx tsc --noEmit"])
     assert.equal(aviso(v), "", v);
-  }
+});
+
+test("hueco: al terminar queda «sin comando verificable»", () => {
+  const motivo = motivoVedado("test -f <los tuyos>", "linux");
+  assert.match(avisoVerificacion({ rc: 1, salida: "", noRepetible: motivo }, ""), /^sin comando verificable \(tiene un hueco sin completar \(«<los tuyos>»\)\)$/);
 });
