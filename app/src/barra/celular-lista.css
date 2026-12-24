@@ -844,10 +844,11 @@
     font-weight: 700;
   }
   /* Con el dedo no salen botones sobre el renglón: el estado y la hora no les dejan el lugar, ni el worker tocado cambia de fondo. */
-  .riel[data-celular] .gl :is(.lp-est, .lp-cuando, .dw-tiempo) {
+  .riel[data-celular] .gl .lp-fila > .lp-chat .lp-abrir > :is(.lp-est, .lp-cuando),
+  .riel[data-celular] .gl .cal-w > .cal-wbtn .dw-tiempo {
     visibility: visible;
   }
-  .riel[data-celular] .gl .cal-w,
+  .riel[data-celular] .gl :is(.cal-workers, .gl-sueltos) .cal-w,
   .riel[data-celular] .gl .lp-fila > .cal-workers .cal-wbtn:not([data-activa]) {
     background: none;
     box-shadow: none;

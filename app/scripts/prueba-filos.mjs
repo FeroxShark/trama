@@ -377,9 +377,11 @@ const cola = () =>
 const FONDO = { id: "aurora", paso: "media", v: 2 };
 /** Pone un fondo elegido como lo deja Ajustes y recarga. */
 const conFondo = async (a) => {
+  // El fondo es del navegador del teléfono: con la marca de Electron la página no lo pone.
+  await a.cdp("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36" });
   await a.en((f) => (window.__vieja = true, localStorage.setItem("trama.fondo", f)), JSON.stringify(FONDO));
   await a.cdp("Page.reload");
-  await a.hasta(() => !window.__vieja && document.documentElement.hasAttribute("data-fondo") && !!document.querySelector(".gl-cab"));
+  if (!(await a.hasta(() => !window.__vieja && document.documentElement.hasAttribute("data-fondo") && !!document.querySelector(".gl-cab")))) throw new Error("el fondo no se puso");
   await espera(700);
 };
 const medirQuieta = () => {
@@ -404,7 +406,7 @@ const medirQuieta = () => {
   });
   const cabs = [...lista.querySelectorAll(".gl-quietos .gl-cab")];
   const columna = (sel) => { const xs = cabs.map((c) => c.querySelector(sel)).filter((x) => x?.getClientRects().length).map((x) => caja(x).right); return Math.max(...xs) - Math.min(...xs); };
-  return { cuantas: piezas.length, fuera, anchas, chats, columnas: [columna(".gl-n"), columna(".gl-flecha"), columna(".gl-mas, .gl-senal")], cabs: cabs.length, arch: caja(lista.querySelector("[data-archivados]")).height };
+  return { cuantas: piezas.length, fuera, anchas, chats, columnas: [columna(".gl-n"), columna(".gl-flecha"), columna(".gl-mas, .gl-senal")], cabs: cabs.length, arch: caja(lista.querySelector("[data-archivados]")).height, dedo: 2.75 * parseFloat(getComputedStyle(document.documentElement).fontSize) };
 };
 const fria = (W, H, extra = {}, fondo = false) =>
   con({ HILOS_CAPTURA: "lista-celular", HILOS_VARIANTE: "fria", ...extra }, W, H, async (a) => {
@@ -421,7 +423,7 @@ const fria = (W, H, extra = {}, fondo = false) =>
     ok(m.chats.every((c) => c.visible && c.workers < 3 && !c.cajas && c.borde > 0), q + `cada chat con su borde, su estado a la vista y sus workers alineados y sin otra caja (${JSON.stringify(m.chats)})`);
     ok(m.chats[0].elegido && !m.chats[1].elegido && m.chats[0].color !== m.chats[1].color, q + "el elegido lleva otro borde en su propia pieza");
     ok(m.columnas.every((d) => d < 1), q + `las columnas de la derecha coinciden entre proyectos (${m.columnas.map((d) => d.toFixed(1)).join(", ")})`);
-    ok(m.arch >= 43.5 && m.arch <= 52, q + `«Archivados» mide 44 px o poco más (${m.arch})`);
+    ok(m.arch >= 43.5 && m.arch <= m.dedo + 8, q + `«Archivados» mide lo que el dedo o poco más (${m.arch} de ${m.dedo})`);
     const fin = await a.en(async () => {
       const l = document.querySelector(".riel[data-celular] .lista");
       l.scrollTop = l.scrollHeight;
