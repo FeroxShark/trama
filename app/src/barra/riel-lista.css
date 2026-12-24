@@ -1389,7 +1389,7 @@
     padding-inline: var(--esp-0-5);
   }
   @container pie-riel (min-width: 17.5rem) {
-    .riel[data-marco] .pie:not(:has(> button:nth-child(7))) button {
+    html .riel[data-marco] .pie:not(:has(> button:nth-child(7))) :where(.pie-b) {
       flex: 1 1 0;
       width: auto;
       min-width: max-content;

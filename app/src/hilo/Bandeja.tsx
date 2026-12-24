@@ -308,7 +308,7 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
           ) : null}
           {cab.enviar ? (
             <button type="button" className="band-ya" data-enviar-cola data-activo={conf ? "" : undefined} aria-expanded={!!conf} data-tip={t(enviados ? "cola.interrumpirTip" : "cola.enviarYaTip")} onClick={enviarYa}>
-              <span>{t(enviados ? "cola.interrumpir" : "cola.enviarYa")}</span>
+              <span className="band-ya-txt">{t(enviados ? "cola.interrumpir" : "cola.enviarYa")}</span>
               {enviados ? null : <ArrowUpRight size={13} strokeWidth={2.2} aria-hidden="true" />}
             </button>
           ) : null}
@@ -364,6 +364,7 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
           {!plegada ? (
             <motion.div
               key="filas"
+              className="band-filas"
               initial={quieto ? false : { height: 0, opacity: 0, overflow: "hidden" }}
               animate={{ height: "auto", opacity: 1, transitionEnd: { overflow: "visible" } }}
               exit={quieto ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0, overflow: "hidden" }}

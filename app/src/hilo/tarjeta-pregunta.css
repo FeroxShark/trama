@@ -714,7 +714,7 @@
     width: auto;
     margin: 0;
   }
-  .caja-zona:has(> .tp-salto) > .tv .tv-viva > :is(button, div) {
+  html .caja-zona:has(> .tp-salto) > .tv .tv-viva > :where(.tv-linea) {
     grid-template: "senal encabezado abrir" auto / auto minmax(0, 1fr) auto;
     min-height: 2.75rem;
     padding: 0 var(--esp-2);
@@ -736,7 +736,7 @@
     align-items: center;
     padding: 0 var(--esp-1) 0 var(--esp-2);
   }
-  .caja-zona:has(> .tp-salto) .band:has(.band-li:only-child) :is(.band-tope, .band-der, .band-hoja, .band-hoja > div, .band-lista, .band-li, .band-fila, .band-acc) {
+  html .caja-zona:has(> .tp-salto) .band:has(.band-li:only-child) :is(.band-tope, .band-der, .band-hoja, .band-filas, .band-lista, .band-li, .band-fila, .band-acc) {
     display: contents;
   }
   .caja-zona:has(> .tp-salto) .band:has(.band-li:only-child) > .band-conf-marco {
@@ -769,7 +769,7 @@
     min-height: 2.75rem;
     justify-content: center;
   }
-  .caja-zona:has(> .tp-salto) .band:has(.band-li:only-child) .band-ya:has(> svg) > span {
+  html .caja-zona:has(> .tp-salto) .band:has(.band-li:only-child) .band-ya:has(> svg) > :where(.band-ya-txt) {
     position: absolute;
     width: 1px;
     height: 1px;

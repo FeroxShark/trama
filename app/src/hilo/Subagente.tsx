@@ -26,7 +26,7 @@ export function EstadoSub({ u, vive }: { u: Subagente | null; vive: boolean }) {
   const pinta = pintaSub(u, vive);
   return (
     <span className={`estado c-${pinta.tipo}`}>
-      <i />
+      <i className="estado-punto" />
       {t(pinta.clave)}
     </span>
   );

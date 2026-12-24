@@ -2816,7 +2816,7 @@ export function Barra() {
         ) : null}
         {esVentana() && !angosto ? (
           // Con Privado abierto queda `aria-disabled` (no `disabled`): así el tooltip y el lector de pantalla llegan a la explicación.
-          <button type="button" aria-label={puedeReportar(privadoAbierto) ? tr("reporte.boton") : `${tr("reporte.boton")}: ${tr("reporte.noPrivado")}`}
+          <button type="button" className="pie-b" aria-label={puedeReportar(privadoAbierto) ? tr("reporte.boton") : `${tr("reporte.boton")}: ${tr("reporte.noPrivado")}`}
             data-tip={puedeReportar(privadoAbierto) ? tr("reporte.boton") : tr("reporte.noPrivado")} data-panel="reporte" aria-pressed={reporte !== undefined}
             aria-disabled={!puedeReportar(privadoAbierto) || undefined} onClick={(e) => void abrirReporte(e.currentTarget)}>
             <Bug size={16} strokeWidth={1.8} />
@@ -2824,7 +2824,7 @@ export function Barra() {
           </button>
         ) : null}
         {angosto ? (
-          <button type="button" aria-label={tr("pie.mas")} data-tip={tr("pie.mas")} data-panel="mas" aria-haspopup="menu" aria-expanded={menuPie !== null}
+          <button type="button" className="pie-b" aria-label={tr("pie.mas")} data-tip={tr("pie.mas")} data-panel="mas" aria-haspopup="menu" aria-expanded={menuPie !== null}
             aria-pressed={enMas.some(([cual]) => cual === panel)}
             onClick={(e) => {
               const r = e.currentTarget.getBoundingClientRect();
@@ -3815,7 +3815,7 @@ function BotonPie({ panel, icono: I, etq, palabra, activo, alClic, alAcercarse, 
   const nombre = actividad ? `${etq} · ${tr(CLAVE_ACTIVIDAD[actividad])}` : etq;
   useEffect(() => (actividad === "trabajando" ? latir() : undefined), [actividad]);
   return (
-    <button type="button" aria-label={n > 0 ? `${nombre}: ${tr("pd.pieEsperan", { n })}` : nombre} data-tip={nombre} data-panel={panel}
+    <button type="button" className="pie-b" aria-label={n > 0 ? `${nombre}: ${tr("pd.pieEsperan", { n })}` : nombre} data-tip={nombre} data-panel={panel}
       data-actividad={actividad ?? undefined} aria-pressed={activo} onClick={alClic} onPointerEnter={alAcercarse} onFocus={alAcercarse}>
       <I size={16} strokeWidth={1.8} />
       {/* La palabra sólo se ve con la columna ancha (consulta de contenedor en riel-lista.css); el nombre accesible es el de arriba. */}

@@ -645,7 +645,7 @@
   padding: var(--esp-2) var(--esp-3);
   border-radius: inherit;
 }
-.caja-zona > .tv:has(.tv-viva) > div:first-child,
+html .caja-zona > .tv:has(.tv-viva) > :where(.tv-raiz):first-child,
 .caja-zona > .tv .tv-viva {
   border-radius: inherit;
 }
@@ -685,7 +685,7 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.caja-zona > .tv .tv-viva > :is(button, div):not(:has(.tv-detalle)) {
+html .caja-zona > .tv .tv-viva > :where(.tv-linea):not(:has(.tv-detalle)) {
   grid-template-areas: "senal encabezado abrir";
   grid-template-rows: auto;
 }

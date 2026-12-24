@@ -240,7 +240,7 @@ export function Vista({
         <ChipFalta className="chip-falta-cab" />
       ) : (
         <span className={`estado c-${t?.tipo ?? "cerrado"}`}>
-          <i>{t?.tipo === "nec" ? <span className="halo" /> : null}</i>
+          <i className="estado-punto">{t?.tipo === "nec" ? <span className="halo" /> : null}</i>
           <span className="estado-t">{angosto && t?.tipo === "cola" ? tr(`cola.corta.${motivoCola(h.cola_motivo)}`) : textoEstado(h, estado) ?? cierre(estado)}</span>
         </span>
       )
@@ -256,6 +256,8 @@ export function Vista({
     <main
       className="hilo"
       data-chat-lider={chatLider ? "" : undefined}
+      // Lo mismo que `:has(> .migas-chat)`, para las reglas que terminan en una etiqueta (#2440).
+      data-migas-chat={alinearCabecera ? "" : undefined}
       style={chatLider ? { "--modo-bypass-corto": JSON.stringify(tr("modo.bypassCorto")) } as CSSProperties : undefined}
     >
       {angosto ? <Filos alLista={alAlternarBarra} alMision={alMision} /> : null}
@@ -264,7 +266,7 @@ export function Vista({
         {h && estado ? (
           <>
             <div className="ruta" data-desliza>
-              <b title={tareaDe(h)}>{tareaDe(h)}</b>
+              <b className="ruta-tit" title={tareaDe(h)}>{tareaDe(h)}</b>
               <span className="ruta-sub cab-worker">
                 {angosto ? estadoWorker : null}
                 <span className="cab-proy" title={nombreCarpeta(h.proyecto, MODO.usuario, tr("barra.home"), titulos[h.proyecto])}>{nombreCarpeta(h.proyecto, MODO.usuario, tr("barra.home"), titulos[h.proyecto])}</span>
@@ -306,7 +308,7 @@ export function Vista({
         ) : sub && !lider ? (
           <>
             <div className="ruta" data-desliza>
-              <b>{sub.u?.descripcion ?? tr("subv.marca")}</b>
+              <b className="ruta-tit">{sub.u?.descripcion ?? tr("subv.marca")}</b>
               {sub.lider || (angosto && sub.u) ? (
                 <span className="ruta-sub">
                   {angosto ? <EstadoSub u={sub.u} vive={vive} /> : null}
@@ -319,7 +321,7 @@ export function Vista({
         ) : lider || liderNuevo ? (
           <>
             <div className="ruta" data-desliza>
-              <b title={lider?.nombre || undefined}>{lider ? lider.nombre || tr("lider.sesionJefe") : tr("lider.nuevo")}</b>
+              <b className="ruta-tit" title={lider?.nombre || undefined}>{lider ? lider.nombre || tr("lider.sesionJefe") : tr("lider.nuevo")}</b>
               {lider ? (
                 <span className="ruta-sub cab-lider">
                   {angosto ? estadoLider : null}
@@ -734,7 +736,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
               <ChipFalta />
             ) : (
               <span className={`estado c-${tipoDe(h, estado)?.tipo ?? "cerrado"}`}>
-                <i />
+                <i className="estado-punto" />
                 {textoEstado(h, estado) ?? cierre(estado)}
               </span>
             )

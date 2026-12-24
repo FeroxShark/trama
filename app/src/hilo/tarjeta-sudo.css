@@ -393,7 +393,7 @@
 .tsudo-error:has(> .tsudo-destrabar) {
   flex-wrap: wrap;
 }
-.tsudo-error:has(> .tsudo-destrabar) > span {
+html .tsudo-error:has(> .tsudo-destrabar) > :where(.tsudo-error-txt) {
   flex: 1 1 14rem;
 }
 .tsudo-destrabar {

@@ -24,7 +24,7 @@ export function PildoraTrabajando({ l }: { l: Lider }) {
   if (l.origen === "app" && hace && hace.que !== "compactando") return null;
   return (
     <span className="estado c-trab" role="status" data-pildora-trabajando data-tip={t("estado.trabajando")}>
-      <i />
+      <i className="estado-punto" />
       <Girando className="cab-ico" size={14} strokeWidth={2} />
       <span className="estado-t">
         {t("estado.trabajando")}

@@ -71,7 +71,7 @@ export function AjustesSudo({ Dato }: { Dato: FilaDato }) {
           {h.trabado ? (
             <div className="tsudo-error" role="alert" data-sudo-trabado="">
               <TriangleAlert size={15} strokeWidth={2.2} aria-hidden="true" />
-              <span>{t("sudo.claveTrabadaAca")}</span>
+              <span className="tsudo-error-txt">{t("sudo.claveTrabadaAca")}</span>
               <DestrabarSudo
                 alListo={(e) => {
                   if (e?.clave === "trabada") return;

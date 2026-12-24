@@ -27,7 +27,7 @@ const PROPIOS: Record<string, LucideIcon> = {
   trabajo: Activity,
 };
 
-const claseLineaPasos = "flex w-full min-w-0 items-center gap-[var(--esp-2)] px-[var(--esp-1)] min-h-[var(--esp-8)] text-left text-[length:var(--letra-5)] text-[color:var(--texto-5)] tabular-nums whitespace-nowrap";
+const claseLineaPasos = "tv-linea flex w-full min-w-0 items-center gap-[var(--esp-2)] px-[var(--esp-1)] min-h-[var(--esp-8)] text-left text-[length:var(--letra-5)] text-[color:var(--texto-5)] tabular-nums whitespace-nowrap";
 export const claseTextoPasos = "min-w-0 truncate";
 export const claseEstadoPasos = "max-w-[50%] shrink-0 truncate";
 
@@ -329,7 +329,7 @@ export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, raz
   if (saliendo) return null;
   return (
     <div className="tv" data-t={act.tipo} data-e={estado} data-estado={estadoVisible(quieto !== null, !!fallo)} data-clase={claseSenal} data-abierto={abierto ? "" : undefined} data-error={fallo ? "" : undefined}>
-      <div className={fallo ? "tv-tar" : undefined}>
+      <div className={fallo ? "tv-raiz tv-tar" : "tv-raiz"}>
         {fallo ? (
           <>
             <span className="tv-an" data-clase="fallo" aria-hidden="true">

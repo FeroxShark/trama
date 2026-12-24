@@ -1,6 +1,6 @@
 // Los paneles del pie de la barra (Ajustes, Ramas, Estadísticas, Tablero): ocupan
 // el lado derecho, donde va la conversación. Esc o "Volver" los cierra.
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { useFoco } from "../foco";
 import { alPedirCierre } from "./ajustes-nav";
 import type { PropsRamas } from "./Ramas";
@@ -72,6 +72,12 @@ export function Panel({ cual, puentePrivado, barraAbierta, alAlternarBarra, alVo
   const raiz = useRef<HTMLElement>(null);
   useFoco(raiz, { atrapar: false, enfocar: "raiz" });
   useEffect(() => alPedirCierre(alVolver), [alVolver]);
+  // Los menús de Ajustes se dibujan en `body`: la marca les llega desde ahí sin un `:has` (#2440).
+  useLayoutEffect(() => {
+    if (cual !== "ajustes") return;
+    document.body.dataset.ajustes = "";
+    return () => void delete document.body.dataset.ajustes;
+  }, [cual]);
   const lado = barraAbierta ? t("panel.ocultarBarra") : t("panel.mostrarBarra");
   return (
     <main ref={raiz} className="hilo pn-main" data-panel={cual} tabIndex={-1} aria-label={t(PANELES[cual])}>

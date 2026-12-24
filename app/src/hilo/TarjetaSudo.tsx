@@ -527,7 +527,7 @@ export const TarjetaSudo = memo(function TarjetaSudo({
         {textoError ? (
           <div id={idErr} className="tsudo-error" role="alert">
             <TriangleAlert size={15} strokeWidth={2.2} aria-hidden="true" />
-            <span>{textoError}</span>
+            <span className="tsudo-error-txt">{textoError}</span>
             {trabada ? (
               <DestrabarSudo
                 alListo={(queda) => {

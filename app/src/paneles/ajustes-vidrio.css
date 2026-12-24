@@ -493,7 +493,7 @@
     translate: 0 -50%;
   }
   /* Los selectores dibujan su menú al lado de la app. */
-  body:has(.pn-ajustes) > .menu :is(.op, button, input) {
+  body[data-ajustes] > .menu :is(.op, button, input) {
     min-height: 44px;
   }
   /* Fila de sólo interruptor: el nombre parte en dos líneas y el interruptor queda a su derecha, centrado. */
