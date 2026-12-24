@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **If saving to disk fails**, Trama retries: what you typed or chose (drafts, settings, chat names, scheduled messages, “Dismiss”) is no longer silently lost.
 - **Merging or discarding a branch** no longer touches the folder of a worker that is still running, even if the `pa` that launched it was cut off.
 - **A brief with an unfilled placeholder** (`<yours>` in “Cómo verificar”): `pa` warns at launch and at the end says there was no command to verify.
 - **A model's success rate** ignores freshly merged runs until the rework wait is over: a new model no longer shows 0%.

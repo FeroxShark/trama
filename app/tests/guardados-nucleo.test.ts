@@ -61,12 +61,13 @@ test("avisos de workers: el que se soltó queda anotado", tope, async () => {
   await queda(en("avisos-lider.json"), salioDe("w1", "retenido"));
 });
 
-test("la lista de líderes: un chat nuevo y lo elegido en él quedan", tope, async () => {
-  await lider.lideresApp();
-  let sid = "";
-  await fallaUnaVez(en("lideres.json"), async () => (sid = await lider.nuevo({ ...MODELO, texto: "hola", carpeta: mkdtempSync(path.join(tmp, "p-")) })));
-  await queda(en("lideres.json"), (j) => JSON.stringify(j).includes(sid));
+test("la lista de líderes: lo elegido en un chat queda", tope, async () => {
+  const sid = await lider.nuevo({ ...MODELO, texto: "hola", carpeta: mkdtempSync(path.join(tmp, "p-")) });
   await esperarHasta(() => lider.procDe(sid)?.ocupado === false, { tope: 15_000 });
+  await queda(en("lideres.json"), (j) => JSON.stringify(j).includes(sid));
+  // Con el chat quieto, sólo el reintento puede volver a escribir la lista.
+  await fallaUnaVez(en("lideres.json"), () => pedir("lider:modo", { sid, modo: "plan" }));
+  await queda(en("lideres.json"), (j) => JSON.stringify(j).includes('"plan"'));
 });
 
 test("preguntas abiertas del chat: quedan", tope, async () => {
