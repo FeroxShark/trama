@@ -91,15 +91,19 @@ async function abrir(env, W = 412, H = 915) {
     if (c) await tocar(c.x, c.y, ms);
     return !!c;
   };
-  const llevar = async (x, y, dx, dy = 0, { pasos = 10, cada = 14, soltar = true } = {}) => {
+  const llevar = async (x, y, dx, dy = 0, { pasos = 10, cada = 14, soltar = true, pausa = 130 } = {}) => {
     await dedo.apoyar(x, y);
+    const t0 = performance.now();
+    const enviados = [];
     for (let i = 1; i <= pasos; i++) {
-      await dedo.mover(x + (dx * i) / pasos, y + (dy * i) / pasos);
-      await espera(cada);
+      const at = i * cada - (performance.now() - t0);
+      if (at > 0) await espera(at);
+      enviados.push(dedo.mover(x + (dx * i) / pasos, y + (dy * i) / pasos));
     }
+    await Promise.all(enviados);
     if (soltar) {
-      // Quieto antes de soltar: sin envión.
-      await espera(130);
+      // Quieto antes de soltar: sin envión (pausa 0 = con el envión del dedo).
+      if (pausa) await espera(pausa);
       await dedo.levantar();
     }
   };
@@ -178,7 +182,8 @@ const lugares = (W, H, extra = {}) =>
     // Derecha a mitad, devolver, y pasada la mitad.
     await a.llevar(W * 0.8, y, -W * 0.4, 0, { soltar: false });
     l = await a.lugar();
-    ok(l.mano && Math.abs(l.h + W * 0.4) < 3 && Math.abs(l.m - (l.h + W)) < 1, q + `Misión sigue al dedo pegada al chat (${l.h.toFixed(0)}, ${l.m?.toFixed(0)})`);
+    // Los primeros 12 px despegan el gesto: desde ahí sigue al dedo 1 a 1, sin saltar.
+    ok(l.mano && Math.abs(l.h + (W * 0.4 - 12)) < 3 && Math.abs(l.m - (l.h + W)) < 1, q + `Misión sigue al dedo pegada al chat (${l.h.toFixed(0)}, ${l.m?.toFixed(0)})`);
     await espera(130);
     await a.dedo.levantar();
     ok(await a.queda("chat"), q + "soltada antes de la mitad, vuelve al chat");
@@ -207,16 +212,51 @@ const lugares = (W, H, extra = {}) =>
     await a.atras();
     ok(await a.queda("chat"), q + "Atrás cierra Misión antes que el chat");
 
+    // Cada lugar conserva su lugar en la conversación.
+    await a.en(() => (document.querySelector(".conv-zona").scrollTop = 360));
+    const scrollChat = await a.en(() => document.querySelector(".conv-zona").scrollTop);
+    await a.llevar(W * 0.9, y, -W * 0.65);
+    await a.queda("mision");
+    await a.atras();
+    await a.queda("chat");
+    ok((await a.en(() => document.querySelector(".conv-zona").scrollTop)) === scrollChat, q + "el chat conserva su scroll al ir a Misión y volver");
+
     // El dedo que sale de Misión no pasa de largo hasta la lista.
     await a.llevar(W * 0.9, y, -W * 0.65);
     await a.queda("mision");
     await a.llevar(20, y, W - 30);
     ok(await a.queda("chat"), q + "de Misión se vuelve al chat, no a la lista");
 
+    // Un pulgar de verdad: un deslizamiento corto con envión alcanza, y uno que arranca al costado y sigue vertical no se roba el scroll.
+    await a.llevar(W * 0.65, y, -90, 0, { pasos: 12, cada: 25, pausa: 0 });
+    ok(await a.queda("mision"), q + "un deslizamiento corto y lento con envión alcanza para pasar a Misión");
+    await a.atras();
+    await a.queda("chat");
+    await a.en(() => (document.querySelector(".conv-zona").scrollTop = 300));
+    await espera(150);
+    const antesVert = await a.en(() => document.querySelector(".conv-zona").scrollTop);
+    await a.dedo.apoyar(W * 0.6, y + 80);
+    for (let i = 1; i <= 3; i++) {
+      await a.dedo.mover(W * 0.6 - (10 * i) / 3, y + 80);
+      await espera(18);
+    }
+    for (let i = 1; i <= 12; i++) {
+      await a.dedo.mover(W * 0.6 - 10, y + 80 - (200 * i) / 12);
+      await espera(18);
+    }
+    await a.dedo.levantar();
+    const vertDespues = await a.en(() => document.querySelector(".conv-zona").scrollTop);
+    const lVert = await a.lugar();
+    const vertMovo = vertDespues !== antesVert;
+    ok((await a.queda("chat")) && vertMovo, q + `10 px de costado y después vertical desplaza la conversación y no cambia de lugar (${antesVert}→${vertDespues}, ${lVert.donde}, mano ${lVert.mano})`);
+    await a.en(() => (document.querySelector(".conv-zona").scrollTop = 300));
+
     // Tocar los filos, y agarrar en el aire lo que se abrió tocando.
     const zona = await a.en(() => { const r = document.querySelector(".conv-zona").getBoundingClientRect(); return (r.top + r.bottom) / 2; });
     await a.tocar(W - 6, zona);
-    ok(await a.queda("mision"), q + "tocar el filo derecho abre Misión");
+    const infoToque = await a.en((x, y) => ({ el: document.elementFromPoint(x, y)?.className ?? null, sel: String(getSelection()), hoja: !!document.querySelector(".hoja-cel[data-abierta]"), datos: document.querySelector(".app").outerHTML.slice(0, 60) }), W - 6, zona);
+    const lToque = await a.lugar();
+    ok(await a.queda("mision"), q + `tocar el filo derecho abre Misión (${JSON.stringify(infoToque)}, ${lToque.donde}, mano ${lToque.mano}, hoja ${lToque.hoja})`);
     await a.tocarSel(".cs .cp-cab .lado");
     ok(await a.queda("chat"), q + "la flecha de Misión vuelve al chat");
     await a.en((z, W) => { const o = document.querySelector('.filo[data-lado="mision"]'); o.click(); }, zona, W);
@@ -335,6 +375,22 @@ const codigo = () =>
     await a.llevar(330, caja.y, -160, 0, { soltar: false });
     ok((await a.lugar()).mano, "código: ya en su final, el mismo gesto trae Misión");
     await a.dedo.cancelar();
+    await a.queda("chat");
+    // La caja llega a su tope a mitad del gesto: lo que sobra tiene que pasar a la página.
+    await a.en(() => { const e = document.querySelector("[data-prueba-caja]"); e.scrollLeft = Math.max(0, e.scrollWidth - e.clientWidth - 8); });
+    await a.llevar(330, caja.y, -220, 0, { pasos: 14, cada: 16, pausa: 0 });
+    ok(await a.queda("mision"), "código: si la caja llega a su tope a mitad del gesto, sigue Misión");
+    await a.atras();
+    await a.queda("chat");
+    // En su principio, ir hacia la lista no se queda trabado en la caja.
+    await a.en(() => (document.querySelector("[data-prueba-caja]").scrollLeft = 0));
+    await a.llevar(110, caja.y, 160, 0, { pasos: 12, cada: 16, pausa: 0 });
+    ok(await a.queda("lista"), "código: desde su principio el gesto hacia la lista pasa a la lista");
+    await a.tocarSel(FILA);
+    await a.queda("chat");
+    await espera(500);
+    if ((await a.lugar()).hoja) await a.atras();
+    await a.hoja(false);
     await a.queda("chat");
     const antes = await a.en(() => document.querySelector(".conv-zona").scrollTop);
     await a.llevar(8, 300, 0, 150);

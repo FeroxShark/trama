@@ -5,14 +5,16 @@ import { useEffect, useRef, type RefObject } from "react";
 // Esta parte es pura (la prueba `tests/deslizar.test.ts`); el DOM va más abajo.
 
 /** Lo que hay que mover el dedo, en horizontal, para tomar el gesto. */
-export const UMBRAL_TOMA = 8;
-/** Tramo (px) en que se recupera lo no seguido hasta tomar el gesto: sin salto al tomarlo, 1 a 1 después. */
-const TRAMO_ALCANCE = 40;
+export const UMBRAL_TOMA = 12;
+/** Cuánto tiene que pesar un eje sobre el otro para decidir: en diagonal el dedo sigue su camino. */
+export const DOMINIO_TOMA = 1.5;
 /** Velocidad (px/ms) desde la que lo del final cuenta como un envión. */
-export const VELOCIDAD_ENVION = 0.45;
+export const VELOCIDAD_ENVION = 0.18;
+/** Proporción de la pantalla que hay que recorrer, sin envión, para cambiar de lugar. */
+export const UMBRAL_FINAL = 0.5;
 /** Ventana (ms) del final del gesto con la que se mide la velocidad. */
 const VENTANA_VELOCIDAD = 100;
-export const DURACION_MIN = 150;
+export const DURACION_MIN = 110;
 export const DURACION_MAX = 300;
 
 export type Toma = "esperar" | "tomar" | "ceder";
@@ -21,23 +23,29 @@ export type Muestra = { t: number; x: number };
 export type Lugar = -1 | 0 | 1;
 
 /**
- * Qué hacer con un dedo que se movió (dx, dy) desde que se apoyó: tomarlo (horizontal), cederlo al navegador (más vertical
- * que horizontal: es scroll) o seguir esperando. Sin límite de tiempo.
+ * Qué hacer con un dedo que se movió (dx, dy) desde que se apoyó: tomarlo (claramente horizontal), cederlo al navegador
+ * (claramente vertical: es scroll) o seguir esperando. En diagonal no se decide: el eje que se escape primero manda.
  */
-export function tomarGesto(dx: number, dy: number, umbral = UMBRAL_TOMA): Toma {
+export function tomarGesto(dx: number, dy: number, umbral = UMBRAL_TOMA, dominio = DOMINIO_TOMA): Toma {
   const h = Math.abs(dx);
   const v = Math.abs(dy);
-  if (h >= umbral && h > v) return "tomar";
-  if (v >= umbral && v >= h) return "ceder";
+  if (h >= umbral && h >= v * dominio) return "tomar";
+  if (v >= umbral && v >= h * dominio) return "ceder";
   return "esperar";
 }
 
-/** Cuánto sigue la lista al dedo (px con signo): nada hasta el umbral y, desde ahí, alcanza al dedo sin saltar. */
-export function desplazamientoGesto(dx: number, umbral = UMBRAL_TOMA, tramo = TRAMO_ALCANCE): number {
+/** Cuánto sigue la lista al dedo (px con signo): nada durante el despegue y, desde el umbral, 1 a 1 con el dedo. */
+export function desplazamientoGesto(dx: number, umbral = UMBRAL_TOMA): number {
   const h = Math.abs(dx);
-  if (h < umbral) return 0;
-  const atraso = umbral * Math.max(0, 1 - (h - umbral) / tramo);
-  return Math.sign(dx) * (h - atraso);
+  return h <= umbral ? 0 : Math.sign(dx) * (h - umbral);
+}
+
+/** Reparte un arrastre horizontal entre una caja que se corre de costado y la página: primero la caja hasta su tope, después la página. */
+export function repartoGesto(dx: number, scrollLeft: number, maxScroll: number): { scrollLeft: number; dxPagina: number } {
+  const tope = Math.max(0, maxScroll);
+  const deseado = Math.min(tope, Math.max(0, scrollLeft - dx));
+  const dxCaja = -(deseado - scrollLeft);
+  return { scrollLeft: deseado, dxPagina: dx - dxCaja };
 }
 
 /** Dónde queda (−1 a 1) con el dedo `desplazamiento` px desde `p0`. No pasa de `min` ni de `max`: los lugares a los que se puede ir. */
@@ -66,21 +74,31 @@ export function velocidadFinal(muestras: readonly Muestra[], fin: number): numbe
   return b.t > a.t ? (b.x - a.x) / (b.t - a.t) : 0;
 }
 
-/** A dónde termina: un envión decide por su sentido (hacia afuera el costado entra, hacia adentro se va); si no, la mitad. */
+/** A dónde termina: un envión decide por su sentido (hacia afuera el costado entra, hacia adentro se va); si no, un tercio largo. */
 export function destinoAlSoltar(p: number, velocidad: number): Lugar {
   const lado = p < 0 ? -1 : 1;
   const afuera = velocidad * lado;
-  const entra = Math.abs(velocidad) >= VELOCIDAD_ENVION ? afuera > 0 : Math.abs(p) > 0.5;
+  const entra = Math.abs(velocidad) >= VELOCIDAD_ENVION ? afuera > 0 : Math.abs(p) > UMBRAL_FINAL;
   return p !== 0 && entra ? lado : 0;
 }
 
-/** Cuánto dura lo que falta (150 a 300 ms): más cuanto más resta, y menos si el dedo ya iba rápido hacia el destino. */
+/** Cuánto dura lo que falta (110 a 300 ms): lo que el dedo venía a esa velocidad si iba hacia el destino, o según lo que resta. */
 export function duracionFinal(p: number, destino: Lugar, velocidad: number, ancho: number): number {
   const falta = Math.abs(destino - p);
-  let ms = DURACION_MIN + (DURACION_MAX - DURACION_MIN) * falta;
+  const distancia = falta * Math.max(0, ancho);
   const hacia = destino > p ? velocidad : -velocidad;
-  if (hacia > 0 && ancho > 0) ms = Math.min(ms, (falta * ancho) / hacia);
+  let ms = DURACION_MIN + (DURACION_MAX - DURACION_MIN) * Math.sqrt(falta);
+  if (hacia > 0.05 && distancia > 0) ms = Math.min(ms, distancia / hacia);
   return Math.round(Math.min(DURACION_MAX, Math.max(DURACION_MIN, ms)));
+}
+
+/** La curva del final: arranca a la velocidad que traía el dedo (o suave si se soltó quieto) y frena al llegar. */
+export function curvaFinal(p: number, destino: Lugar, velocidad: number, ancho: number, duracion: number): string {
+  const cambio = (destino - p) * Math.max(0, ancho);
+  if (Math.abs(cambio) < 0.5 || duracion <= 0) return "cubic-bezier(0.2, 0.8, 0.2, 1)";
+  const pendiente = (velocidad * duracion) / cambio;
+  const y1 = Math.min(0.9, Math.max(0.02, pendiente * 0.2));
+  return `cubic-bezier(0.2, ${Number(y1.toFixed(3))}, 0.2, 1)`;
 }
 
 // --- DOM ---------------------------------------------------------------------------------------
@@ -102,13 +120,13 @@ function inicioReservado(origen: Element, raiz: HTMLElement): boolean {
   // La raíz reserva el paneo horizontal para este gesto; los controles de adentro pueden reservarlo para el suyo.
   for (let el: Element | null = origen; el && el !== raiz; el = el.parentElement) {
     if (el.matches('input[type="range"], [role="slider"], [data-agarre], [role="separator"][aria-valuenow]')) return true;
+    // Un bloque de código o una tabla angosta dejan el costado al gesto de la página: el scroll horizontal lo hace el arrastre.
+    if (el.matches("pre, .tabla") && el.scrollWidth > el.clientWidth + 1) continue;
     const accion = getComputedStyle(el).touchAction;
     if (!accion.split(" ").some((a) => ["auto", "manipulation", "pan-x", "pan-left", "pan-right"].includes(a))) return true;
   }
   return false;
 }
-
-const CURVA = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 
 type Opciones = {
   activo: boolean;
@@ -152,6 +170,10 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
     let revisionInicial = 0;
     let cajas: HTMLElement[] = [];
     let muestras: Muestra[] = [];
+    let cajaActiva: { el: HTMLElement; base: number; max: number } | null = null;
+    let enCaja = false;
+    let origenPagina = 0;
+    let movioPagina = false;
     let cuadro = 0;
     let animaciones: Animation[] = [];
     let parar: (() => void) | null = null;
@@ -184,7 +206,12 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
     };
     const preparar = () => {
       raiz.setAttribute("data-arrastre", "");
-      for (const [n] of piezas()) suelta(n);
+      for (const [n] of piezas()) {
+        suelta(n);
+        n.style.transition = "none";
+        // Una transición CSS en curso (la que abre o cierra Misión) taparía el `transform` inline: se cancela para agarrar en el aire.
+        for (const a of n.getAnimations()) if (a.playState !== "idle" && !animaciones.includes(a)) a.cancel();
+      }
       raiz.style.userSelect = "none";
       raiz.style.setProperty("-webkit-user-select", "none");
     };
@@ -249,10 +276,11 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
         asentar();
         return;
       }
+      const curva = curvaFinal(p, destino, velocidad, w, duracion);
       animaciones = piezas().map(([n, lugar]) =>
         n.animate(
           [{ transform: `translate3d(${(p + lugar) * w}px, 0, 0)` }, { transform: `translate3d(${(destino + lugar) * w}px, 0, 0)` }],
-          { duration: duracion, easing: CURVA, fill: "forwards" },
+          { duration: duracion, easing: curva, fill: "forwards" },
         ),
       );
       if (animaciones.length) animaciones[0].onfinish = asentar;
@@ -305,6 +333,10 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       id = -1;
       cajas = [];
       muestras = [];
+      cajaActiva = null;
+      enCaja = false;
+      origenPagina = 0;
+      movioPagina = false;
     };
     // Si cambió el tamaño ya no vale la geometría medida al apoyar ni la animación en píxeles.
     const descartar = () => {
@@ -399,14 +431,18 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
         const hay = dx > 0 ? p0 < max : p0 > min;
         // Mantener apretado seleccionó texto: el dedo está eligiendo hasta dónde.
         const eligiendo = String(getSelection() ?? "") !== seleccion;
-        if (toma === "ceder" || !hay || eligiendo || cajas.some((c) => cajaSeLoQueda(c, dx))) {
+        if (toma === "ceder" || !hay || eligiendo) {
           fase = "reposo";
           soltarTodo();
           return;
         }
+        const caja = cajas.find((c) => cajaSeLoQueda(c, dx));
         fase = "arrastre";
         op.current.alTomar?.(p0 !== 0 ? (p0 as Lugar) : dx > 0 ? 1 : -1);
-        preparar();
+        if (caja) {
+          enCaja = true;
+          cajaActiva = { el: caja, base: caja.scrollLeft, max: Math.max(0, caja.scrollWidth - caja.clientWidth) };
+        } else preparar();
         try {
           raiz.setPointerCapture(e.pointerId);
         } catch {
@@ -416,8 +452,23 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       if (fase !== "arrastre") return;
       muestras.push({ t: e.timeStamp, x: e.clientX });
       if (muestras.length > 24) muestras.shift();
+      if (enCaja && cajaActiva) {
+        const r = repartoGesto(dx, cajaActiva.base, cajaActiva.max);
+        cajaActiva.el.scrollLeft = r.scrollLeft;
+        if (Math.abs(r.dxPagina) < 0.01) {
+          p = p0;
+          return;
+        }
+        // La caja llegó a su tope: lo que sobra del mismo gesto pasa a la página, sin cortar el movimiento.
+        enCaja = false;
+        origenPagina = dx - r.dxPagina;
+        movioPagina = true;
+        muestras = [{ t: e.timeStamp, x: e.clientX }];
+        preparar();
+      }
       const { min, max } = alcance();
-      p = progresoLista(p0, agarrado ? dx : desplazamientoGesto(dx), ancho(), min, max);
+      const recorrido = cajaActiva ? dx - origenPagina : agarrado ? dx : desplazamientoGesto(dx);
+      p = progresoLista(p0, recorrido, ancho(), min, max);
       if (!cuadro) cuadro = requestAnimationFrame(comoSigue);
     };
 
@@ -430,6 +481,12 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
       }
       if (fase !== "arrastre") return;
       tragarClic();
+      if (cajaActiva && !movioPagina) {
+        const donde = estadoActual();
+        soltarTodo();
+        terminarEn(donde, 0);
+        return;
+      }
       const v = velocidadFinal(muestras, e.timeStamp);
       // Agarrado y sin moverlo (un toque): sigue a donde iba.
       const quieto = agarrado && Math.abs(e.clientX - x0) < 4 && Math.abs(e.clientY - y0) < 4;
