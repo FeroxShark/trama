@@ -201,7 +201,8 @@
   order: -1;
 }
 .riel[data-modo="ancho"] .ra-pas:has(> .rei, > [data-cual="trama"]) {
-  padding-left: 5.375rem;
+  /* El nombre «Trama» termina a 5,25rem: la pastilla arranca con aire. */
+  padding-left: 5.75rem;
 }
 .riel[data-modo="ancho"] .riel-avisos .ra-pas:has(> .rei, > [data-cual="trama"]) > .avn > .avc-b {
   width: 1.25rem;

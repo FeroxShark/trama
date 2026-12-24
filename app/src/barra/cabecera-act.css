@@ -189,6 +189,10 @@
 .riel[data-modo="ancho"] .riel-avisos .ra-pas .cab-act > * {
   pointer-events: auto;
 }
+/* En el acople la fila de avisos reserva a la derecha el lugar de los controles: el bloque no, usa todo el ancho de la columna. */
+.app[data-acople] .acople-panel[data-marco] .riel[data-modo="ancho"] .riel-avisos .ra-pas:has(.cab-act) {
+  padding: 0;
+}
 /* A la izquierda queda el logo y a la derecha, plegar: el título no los tapa. */
 .riel[data-modo="ancho"] .riel-avisos .ra-pas .cab-tit,
 .riel[data-modo="ancho"] .riel-avisos .ra-pas .cab-act > .cab-tit {

@@ -205,3 +205,10 @@ Un modelo se ve igual en toda la app (`src/ui/MarcaModelo.tsx`, lógica pura en 
 - Una línea por hilo (28 px), elegida por el dueño contra dos líneas (`maquetas/rediseno-0.4/barra-densa-b.html`): entran 26 hilos en vez de 6. A cambio, lo que no entra va al tooltip.
 - A la derecha, siempre en este orden: frase tierna, modelo y esfuerzo, rayito, palabra o píldora, tiempo. Si falta lugar cede primero la frase, después el título; el modelo no cede.
 - CSS sólo con tokens; textos en `es.ts` y `en.ts`; movimiento por `latido.ts` y con `prefers-reduced-motion` respetado.
+
+## Flecha en el chat y barra angosta (computadora)
+
+- La flecha que pliega los workers es de la pieza del chat y no suma renglón: aparece al apuntar la pieza o con el teclado, en el lugar del
+  ícono de estado. En un chat quieto y en táctil está siempre. Plegada, es un renglón con texto.
+- Con la lista a 17rem o menos se ocultan a la vista el dibujo del modelo y la palabra del estado del worker (queda el ícono; la palabra
+  sigue para el lector de pantalla y el modelo en el globo). Las señales del proyecto quedan en ícono y número, y con señales no va «N más».

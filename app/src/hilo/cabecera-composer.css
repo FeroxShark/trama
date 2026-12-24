@@ -358,3 +358,18 @@
     max-width: none;
   }
 }
+
+/* La computadora: el título arranca a 16 px del borde del panel. */
+@media (min-width: 35.01rem) {
+  .hilo > .migas-chat {
+    padding-inline-start: var(--esp-4);
+  }
+  /* Con una pregunta pendiente, la mesa que junta el chip y la caja mide lo que la columna y se ve entera. */
+  .hilo:has(> .migas-chat) .caja-zona:has(.tp-salto) {
+    width: calc(100% - 2 * var(--margen-columna-chat));
+    max-width: calc(var(--ancho-columna-chat) - 2 * var(--margen-columna-chat));
+    margin-bottom: var(--esp-3);
+    border: 1px solid var(--contorno-isla);
+    border-inline-start: var(--esp-0-5) solid var(--turno-guia);
+  }
+}

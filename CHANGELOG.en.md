@@ -8,6 +8,7 @@
 
 ## 0.3.92
 
+- **The desktop window is easier to read:** chats and workers are spaced and aligned, the summary on top is lighter, the bottom buttons have names, the chat is wider and a narrow sidebar leaves room for names.
 - **Updating is told at the top of the sidebar, next to the weaving logo,** with no popups covering it: the step, how long is left (from the second time on), who it is waiting for and what to do if it fails.
 - **While updating, the Trama logo weaves itself** in the computer window, and if something fails it says so in plain words.
 - **Trama shows up in the phone's Share menu:** share a photo, a link or a file, pick the chat and it lands in its box, unsent. You need to reinstall Trama on the phone once, opening it at its `https` address.

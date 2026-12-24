@@ -8,6 +8,7 @@
 
 ## 0.3.92
 
+- **La ventana de la computadora se lee mejor:** chats y workers separados y alineados, un resumen liviano arriba, nombres en los botones de abajo, el chat más ancho y, con la barra angosta, lugar para los nombres.
 - **Actualizar se cuenta arriba de la barra, al lado del logo que se teje,** sin globitos que la tapen: el paso, cuánto falta (desde la segunda vez), a quién espera y qué hacer si falla.
 - **Mientras se actualiza, el logo de Trama se teje** en la ventana de la computadora, y si algo falla lo dice en palabras claras.
 - **Trama aparece en el menú Compartir del celular:** compartís una foto, un link o un archivo, elegís el chat y queda en su caja, sin mandarse. Hay que reinstalar Trama en el celular una vez, abriéndola por su dirección `https`.

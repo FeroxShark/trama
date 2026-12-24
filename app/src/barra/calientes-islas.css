@@ -319,6 +319,15 @@
     background-image: linear-gradient(var(--control-realce), var(--control-realce));
   }
 }
+/* En la computadora el renglón va al medio de su fondo, y dos fondos seguidos no se tocan. */
+@media (min-width: 35.01rem) {
+  .lista .cal-workers .cal-wlista:has(.cal-wbtn[data-renglon]) {
+    gap: var(--esp-1);
+  }
+  .lista .cal-wlista .cal-wbtn[data-renglon] {
+    align-content: center;
+  }
+}
 /* Sobre el chat abierto el coral y el ámbar no llegan a 4,5: la palabra se acerca al color del texto. */
 .lista :is(.cal-isla:has(> .cal-abrir[aria-current="true"]), .lp-fila:has(> .isla-elegida)) .cal-wbtn[data-renglon]:not([data-activa]) .dw[data-tipo="fallo"] .dw-estado {
   color: color-mix(in srgb, var(--fallo-texto) 45%, var(--texto));
