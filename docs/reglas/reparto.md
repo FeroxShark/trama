@@ -161,3 +161,10 @@ Pasaba: `frontend` y `codigo-multi` daban Fable (59, x2,5) habiendo Opus (62, x1
 - **A igual costo manda lo medido:** no tapa uno que sacamos nosotros, ni uno sin medir o con menos ok% que el otro si ése rinde 50 % o más. Lo gratis no se compara entre sí: no puede ser más caro.
 - **Vuelve** sólo si no queda ningún otro vivo, después de «el más caro» y «rinde poco», y el motivo lo dice. Con `-m` entra siempre, y el que la persona puso en `preferido_por_tipo` se queda.
 - Lo cubre `tests/reparto-dominados.test.ts`.
+
+## `modelos.json` desde el celular (2026-12-24)
+
+- **Qué se abre:** `modelos:guardar` manda la config entera (a dónde van los prompts, las direcciones de Ollama) y sigue siendo sólo de la PC. Por la tailnet entra `modelos:cambiar`, sólo con el
+  consejero y el contexto: `CAMPOS_CELULAR` y `TOPES_CELULAR` en `app/electron/modelos-celular.ts`, revisados en el motor (`cambiarModelos`). Un campo nuevo se abre ahí, con sus valores cerrados, nunca sólo en la vista.
+- **No pisa la PC:** cada cambio lleva lo que se veía (`antes`) y se compara adentro de la fila del archivo; si ya vale otra cosa, rechaza (`main.modelosCambioEnPc`), no escribe nada y el panel muestra lo de ahora.
+- **La vista:** `modelos:leer` dice `soloPc` a quien entra por la tailnet; lo cerrado va en un `fieldset disabled` (`Dato cerrado`, `Cerrado`) con «Sólo desde la PC». Capturas: `ajustes` con `HILOS_VARIANTE=mdl-cel|mdl-compactar-cel`. Lo cubre `tests/modelos-celular.test.ts`.
