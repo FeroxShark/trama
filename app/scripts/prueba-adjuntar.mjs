@@ -537,6 +537,20 @@ await con({ HILOS_CAPTURA: "lider-imagenes", HILOS_VARIANTE: "cuadrada", HILOS_T
   } else ok(false, "tocar la imagen del chat la abre");
 });
 
+// --- Fotos y un texto largo: los botones quedan adentro de la caja --------------------------------------------------------------------------
+for (const [W, H, celular] of [[412, 915, true], [360, 640, true], [412, 520, true], [1280, 600, false]])
+  await con({ HILOS_CAPTURA: "lider-trabajando", HILOS_VARIANTE: "borrador-largo", HILOS_TEMA: "oscuro" }, { W, H, celular }, async (a) => {
+    await a.hasta(() => !!document.querySelector(".caja .barra-c[data-alta]") && !!document.querySelector(".caja :is(.adj-ficha, .adjuntos .miniatura)"));
+    await espera(400);
+    const m = await a.en(() => {
+      const caja = document.querySelector(".caja.pozo").getBoundingClientRect();
+      const texto = document.querySelector(".caja.pozo textarea");
+      const botones = [...document.querySelectorAll(".caja.pozo .barra-c :is(.clip, .prim, .dic-b)")].filter((b) => b.getClientRects().length).map((b) => b.getBoundingClientRect());
+      return { caja: caja.bottom, alto: innerHeight, n: botones.length, abajo: Math.max(...botones.map((b) => b.bottom)), arriba: Math.min(...botones.map((b) => b.top)), texto: texto.getBoundingClientRect().bottom, renglones: texto.clientHeight / parseFloat(getComputedStyle(texto).lineHeight), sigue: texto.scrollHeight > texto.clientHeight };
+    });
+    ok(m.n >= 2 && m.abajo <= m.caja && m.caja <= m.alto && m.texto <= m.arriba + 1 && m.renglones >= 2 && m.sigue, `${W}×${H}: con fotos y un texto largo los botones quedan adentro de la caja (${JSON.stringify(m)})`);
+  });
+
 // --- En la computadora, como siempre ------------------------------------------------------------------------------------------------------
 await con({ HILOS_CAPTURA: "lider-imagenes", HILOS_TEMA: "oscuro" }, { W: 1280, H: 800, celular: false }, async (a) => {
   const c = await a.centro(".caja .clip");
