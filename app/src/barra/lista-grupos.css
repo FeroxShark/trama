@@ -551,7 +551,8 @@
   }
   .barra-col .buscar-caja:has(input:focus-visible) {
     border-color: var(--acento);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--acento) 35%, transparent);
+    /* Con `outline` y no con sombra: el anillo se sigue viendo en alto contraste. */
+    outline: 2px solid color-mix(in srgb, var(--acento) 35%, transparent);
   }
   .barra-col .buscar-caja .buscar,
   .barra-col .buscar-caja .buscar:is(:hover, :focus-within, :not(:hover)) {

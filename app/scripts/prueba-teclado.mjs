@@ -149,7 +149,7 @@ const parada = () => {
   return {
     cuerpo: false,
     id: `${a.tagName.toLowerCase()}.${String(a.className).slice(0, 30)}|${a.getAttribute("aria-label") ?? a.textContent?.trim().slice(0, 20) ?? ""}`,
-    anillo: a.matches(":focus-visible") && (anillo(a) || (a.closest(".buscar, .caja") ? anillo(a.closest(".buscar, .caja")) : false)),
+    anillo: a.matches(":focus-visible") && (anillo(a) || [a.closest(".buscar, .caja"), a.closest(".buscar-caja")].some((x) => x && anillo(x))),
     visible: r.width > 0 && r.height > 0,
     en: dentro ? `${dentro.tagName.toLowerCase()}.${String(dentro.className).slice(0, 20)}` : "",
   };
