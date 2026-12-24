@@ -172,6 +172,7 @@
   --fondo-modal: rgb(0 0 0 / 70%);
   --sombra-popover: rgb(0 0 0 / 70%);
   --velo: rgb(0 0 0 / 0.82);
+  --velo-suave: rgb(0 0 0 / 0.22); /* el chat de atrás se sigue leyendo */
   --resalte-1: rgb(255 255 255 / 0.02);
   --resalte-2: rgb(255 255 255 / 0.06);
 

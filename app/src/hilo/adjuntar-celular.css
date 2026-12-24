@@ -83,14 +83,14 @@
     position: fixed;
     z-index: -2;
     inset: 0;
-    background: rgb(0 0 0 / 0.22);
+    background: var(--velo-suave);
     opacity: 0;
     touch-action: none;
     transition: opacity 0.2s ease-out;
   }
   /* Sobre fondo claro el mismo negro se ve el doble. */
   :root:is([data-tema="claro"], [data-tema="mio"][style*="color-scheme: light"]) .adj-velo {
-    background: rgb(0 0 0 / 0.1);
+    background: color-mix(in srgb, var(--velo-suave) 45%, transparent);
   }
   /* Recorta lo que todavía no salió: termina adentro de la caja, justo donde se acaban sus esquinas. */
   .adj-ventana {
