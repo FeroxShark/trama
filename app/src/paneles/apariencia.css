@@ -39,3 +39,7 @@
 }
 .ap .apoyo-info { position: relative; }
 .ap .apoyo-info::after { content: ""; position: absolute; inset: -16px; }
+/* El piso táctil: gana a la regla general del celular, que deja los botones en 44 px. */
+@media (pointer: coarse) {
+  .ap .ap-barra button, .ap .ap-pestanas button { min-height: 48px !important; min-width: 48px !important; height: auto !important; }
+}
