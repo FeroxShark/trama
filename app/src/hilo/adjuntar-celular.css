@@ -1,69 +1,325 @@
-/* Adjuntar en el celular (Adjuntar.tsx): las tres opciones de la hoja y la tira de miniaturas de la caja. La hoja es la de hoja-celular.css.
+/* Adjuntar en el celular (Adjuntar.tsx, MenuClip.tsx): el menú del clip y la tira de miniaturas de la caja.
    Todo vive en el corte angosto y con fondo sólido: en el escritorio nada de esto existe. */
 @media (max-width: 35rem) {
-  .adj-hoja {
-    display: flex;
-    min-height: 0;
-    flex-direction: column;
-    gap: var(--esp-2);
-    padding: var(--esp-1) var(--esp-4) var(--esp-4);
-    overflow-y: auto;
+  /* ---- El clip que se vuelve cruz. En px: los blancos no crecen ni se achican con la letra. ---- */
+  .hilo .caja .barra-c .clip[data-adj-clip],
+  .am-editor-b .clip[data-adj-clip] {
+    display: inline-grid;
+    width: 48px;
+    min-width: 48px;
+    height: 48px;
+    place-items: center;
+    padding: 0;
   }
-  .adj-ops {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--esp-2);
-  }
-  .adj-op,
-  .adj-pegar {
+  .am-editor-b .clip[data-adj-clip] {
+    margin-block: -10px;
+    margin-inline-start: -12px;
     border: 0;
-    border-radius: 1rem;
-    background: var(--sup-2);
+    background: none;
+  }
+  .clip[data-adj-clip] > svg {
+    grid-area: 1 / 1;
+    transition:
+      transform 0.24s cubic-bezier(0.2, 0, 0, 1),
+      opacity 0.16s ease-out;
+  }
+  .clip[data-adj-clip] > .adj-cruz {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.6);
+  }
+  .clip[data-adj-clip][aria-expanded="true"] > svg {
+    opacity: 0;
+    transform: rotate(90deg) scale(0.6);
+  }
+  .clip[data-adj-clip][aria-expanded="true"] > .adj-cruz {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  .clip[data-adj-clip]:active > svg {
+    scale: 0.86;
+  }
+
+  /* ---- La caja mientras está el menú: pasa adelante del chat y pinta su fondo en una capa propia, por encima del velo y por debajo de
+     lo que tiene adentro. Así el menú puede salir de atrás de ella. ---- */
+  .hilo .caja:has(> .adj-menu),
+  .yo:has(> .am-editor > .adj-menu) {
+    --adj-borde: 1px;
+    --adj-r: var(--r-xl);
+    position: relative;
+    z-index: 30;
+    isolation: isolate;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+  .yo:has(> .am-editor > .adj-menu) {
+    --adj-borde: 0px;
+    --adj-r: var(--r-lg);
+    content-visibility: visible;
+  }
+  .hilo .caja:has(> .adj-menu)::before,
+  .yo:has(> .am-editor > .adj-menu)::before {
+    position: absolute;
+    z-index: -1;
+    inset: calc(-1 * var(--adj-borde));
+    border: 1px solid var(--borde-5);
+    border-radius: inherit;
+    background: var(--sup-1);
+    content: "";
+  }
+
+  /* ---- El menú ---- */
+  .adj-menu {
+    display: contents;
+  }
+  /* Apagado apenas: el chat se sigue leyendo. */
+  .adj-velo {
+    position: fixed;
+    z-index: -2;
+    inset: 0;
+    background: rgb(0 0 0 / 0.3);
+    opacity: 0;
+    touch-action: none;
+    transition: opacity 0.2s ease-out;
+  }
+  /* Recorta lo que todavía no salió: termina adentro de la caja, justo donde se acaban sus esquinas. */
+  .adj-ventana {
+    position: absolute;
+    z-index: -1;
+    right: calc(-1 * var(--adj-borde));
+    bottom: calc(100% + var(--adj-borde) - var(--adj-r));
+    left: calc(-1 * var(--adj-borde));
+    overflow: hidden;
+    pointer-events: none;
+  }
+  /* Cerrado queda asomado justo el alto de las esquinas, calcado sobre las de la caja: no se ve dónde empieza. */
+  .adj-cuerpo {
+    padding: 8px 8px calc(var(--adj-r) + 1px);
+    border: 1px solid var(--borde-5);
+    border-bottom: 0;
+    border-radius: var(--adj-r) var(--adj-r) 0 0;
+    background: var(--sup-1);
+    pointer-events: auto;
+    touch-action: none;
+    transform: translateY(calc(100% - var(--adj-r)));
+    transition: transform 0.22s cubic-bezier(0.3, 0, 0.2, 1);
+    user-select: none;
+  }
+  .adj-ventana[data-lado="abajo"] {
+    top: calc(100% + var(--adj-borde) - var(--adj-r));
+    bottom: auto;
+  }
+  [data-lado="abajo"] > .adj-cuerpo {
+    padding: calc(var(--adj-r) + 1px) 8px 8px;
+    border-width: 0 1px 1px;
+    border-radius: 0 0 var(--adj-r) var(--adj-r);
+    transform: translateY(calc(var(--adj-r) - 100%));
+  }
+  .adj-menu[data-abierto] > .adj-velo {
+    opacity: 1;
+  }
+  .adj-menu[data-abierto] .adj-cuerpo {
+    transform: translateY(var(--tiro, 0px));
+    transition-duration: 0.28s;
+    transition-timing-function: cubic-bezier(0.2, 0.9, 0.2, 1);
+  }
+  .adj-menu[data-abierto] .adj-cuerpo[data-arrastra] {
+    transition: none;
+  }
+  .adj-menu:not([data-abierto]) * {
+    pointer-events: none;
+  }
+  /* Al bajar espera apenas: se alcanza a ver el gesto de lo elegido. */
+  .adj-menu:not([data-abierto]) > .adj-ventana > .adj-cuerpo {
+    transition-delay: 0.02s;
+  }
+
+  /* ---- Cada opción: el renglón entero se toca ---- */
+  .adj-op {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 58px;
+    align-items: center;
+    gap: 16px;
+    padding: 0 14px;
+    overflow: hidden;
+    isolation: isolate;
+    border: 0;
+    border-radius: 20px;
+    background: none;
     color: var(--texto-1);
     font: inherit;
-    transition: transform 0.12s cubic-bezier(0.23, 1, 0.32, 1);
+    opacity: 0;
+    text-align: left;
+    touch-action: none;
+    transform: translateY(10px);
+    transition:
+      opacity 0.1s ease-out,
+      transform 0.18s cubic-bezier(0.2, 0, 0, 1);
+    -webkit-tap-highlight-color: transparent;
   }
-  .adj-op {
-    display: flex;
-    min-width: 0;
-    min-height: 7.5rem;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: var(--esp-1-5);
-    padding: var(--esp-3) var(--esp-1);
-    text-align: center;
+  .adj-menu[data-abierto] .adj-op {
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity 0.18s ease-out calc(var(--i) * 30ms),
+      transform 0.3s cubic-bezier(0.34, 1.4, 0.6, 1) calc(var(--i) * 30ms);
   }
-  .adj-op svg {
-    color: var(--tinta-acento);
+  .adj-op[data-op="fotos"] {
+    --tono: var(--probar);
+  }
+  .adj-op[data-op="camara"] {
+    --tono: var(--acento);
+  }
+  .adj-op[data-op="archivos"] {
+    --tono: var(--carpeta);
+  }
+  .adj-op[data-op="pegar"] {
+    --tono: var(--ok);
+  }
+  /* El renglón se enciende en su color y, desde donde cayó el dedo, se abre un círculo. Al apoyar es al toque; al soltar se va despacio. */
+  .adj-op::before,
+  .adj-op::after {
+    position: absolute;
+    z-index: -1;
+    content: "";
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease-out;
+  }
+  .adj-op::before {
+    inset: 0;
+    background: color-mix(in srgb, var(--tono) 14%, transparent);
+  }
+  .adj-op::after {
+    top: calc(var(--y, 29px) - 210px);
+    left: calc(var(--x, 50%) - 210px);
+    width: 420px;
+    height: 420px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--tono) 16%, transparent);
+    transform: scale(0.08);
+    transition:
+      opacity 0.25s ease-out,
+      transform 0s 0.25s;
+  }
+  .adj-op:is([data-apretada], [data-elegida])::before {
+    opacity: 1;
+    transition: none;
+  }
+  .adj-op:is([data-apretada], [data-elegida])::after {
+    opacity: 1;
+    transform: none;
+    transition: transform 0.34s cubic-bezier(0.2, 0, 0, 1);
   }
   .adj-op b {
-    font-size: var(--letra-7);
+    min-width: 0;
+    flex: 1;
+    font-size: 17px;
     font-weight: 600;
     line-height: 1.2;
+    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
   }
-  .adj-op small {
-    color: var(--texto-3);
-    font-size: var(--letra-4);
-    line-height: 1.25;
-    text-wrap: balance;
+  .adj-op:is([data-apretada], [data-elegida]) b {
+    transform: translateX(4px);
+    transition-duration: 0.1s;
   }
-  .adj-pegar {
-    display: flex;
-    min-height: 3.5rem;
-    align-items: center;
-    justify-content: center;
-    gap: var(--esp-2);
-    font-size: var(--letra-7);
-    font-weight: 600;
+  .adj-copiada {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 12px;
+    object-fit: cover;
   }
-  .adj-pegar svg {
-    color: var(--tinta-acento);
+
+  /* ---- Los dibujos y su gesto ---- */
+  .adj-dibujo {
+    flex: none;
+    overflow: visible;
+    transition: transform 0.3s cubic-bezier(0.34, 1.6, 0.6, 1);
   }
-  :is(.adj-op, .adj-pegar):active {
-    transform: scale(0.96);
+  .adj-dibujo .pleno {
+    fill: var(--tono);
   }
-  :is(.adj-op, .adj-pegar, .adj-ver, .adj-x, .adj-otra):focus-visible {
+  .adj-dibujo .hondo {
+    fill: color-mix(in srgb, var(--tono) 52%, var(--sup-1));
+  }
+  .adj-dibujo .claro {
+    fill: var(--texto-1);
+  }
+  .adj-dibujo .tinta {
+    fill: var(--sup-0);
+  }
+  .adj-dibujo :is(.renglon, .trazo) {
+    fill: none;
+    stroke: var(--sup-0);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-width: 2.6;
+  }
+  .adj-dibujo .renglon {
+    stroke: color-mix(in srgb, var(--tono) 70%, var(--sup-0));
+  }
+  .adj-dibujo [class*="g-"] {
+    transform-box: fill-box;
+    transform-origin: center;
+    transition:
+      transform 0.3s cubic-bezier(0.34, 1.6, 0.6, 1),
+      opacity 0.2s ease-out;
+  }
+  .adj-dibujo .g-atras {
+    transform: rotate(-8deg);
+  }
+  .adj-dibujo .g-frente {
+    transform: rotate(3deg);
+  }
+  .adj-dibujo .g-destello {
+    opacity: 0.55;
+  }
+  .adj-dibujo .g-tapa {
+    transform-origin: bottom;
+  }
+  .adj-op:is([data-apretada], [data-elegida]) .adj-dibujo {
+    transform: scale(1.14);
+    transition-duration: 0.14s;
+  }
+  .adj-op:is([data-apretada], [data-elegida]) .adj-dibujo [class*="g-"] {
+    transition-duration: 0.18s;
+  }
+  .adj-op:is([data-apretada], [data-elegida]) .g-atras {
+    transform: translate(-5px, -1px) rotate(-22deg);
+  }
+  .adj-op:is([data-apretada], [data-elegida]) .g-frente {
+    transform: translate(3px, -2px) rotate(13deg);
+  }
+  .adj-op:is([data-apretada], [data-elegida]) .g-sol {
+    transform: translate(-1px, -1.5px) scale(1.35);
+  }
+  .adj-op:is([data-apretada], [data-elegida]) .g-boton {
+    transform: translateY(3.5px);
+  }
+  .adj-op:is([data-apretada], [data-elegida]) .g-lente {
+    transform: scale(0.38) rotate(90deg);
+  }
+  .adj-op:is([data-apretada], [data-elegida]) .g-destello {
+    opacity: 1;
+    transform: scale(2.1);
+  }
+  .adj-op:is([data-apretada], [data-elegida]) .g-hoja {
+    transform: translateY(-9px) rotate(-7deg);
+  }
+  .adj-op:is([data-apretada], [data-elegida]) .g-tapa {
+    transform: skewX(-8deg) scaleY(0.78);
+  }
+  .adj-op:is([data-apretada], [data-elegida]) .g-cae {
+    transform: translateY(3px) scale(0.92);
+  }
+  .adj-op:is([data-apretada], [data-elegida]) .g-pinza {
+    transform: translateY(2.5px) scaleX(1.18);
+  }
+
+  :is(.adj-op, .adj-ver, .adj-x, .adj-otra):focus-visible {
     outline: 2px solid var(--acento);
     outline-offset: -2px;
   }
@@ -264,8 +520,18 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .clip[data-adj-clip] > svg,
+  .adj-velo,
+  .adj-cuerpo,
+  .adj-menu[data-abierto] .adj-cuerpo,
   .adj-op,
-  .adj-pegar {
-    transition: none;
+  .adj-menu[data-abierto] .adj-op,
+  .adj-op::before,
+  .adj-op::after,
+  .adj-op:is([data-apretada], [data-elegida])::after,
+  .adj-op b,
+  .adj-dibujo,
+  .adj-dibujo [class*="g-"] {
+    transition: none !important;
   }
 }

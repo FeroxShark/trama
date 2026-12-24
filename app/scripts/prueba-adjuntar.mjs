@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Prueba de adjuntar desde el celular con el dedo (CDP, sin ventana, datos inventados): el clip abre la hoja, cada opción abre su selector en el
-// mismo toque, las miniaturas (una, varias, una que falla y su reintento), el visor con dos dedos y el Atrás, las imágenes del chat a todo el
+// Prueba de adjuntar desde el celular con el dedo (CDP, sin ventana, datos inventados): el clip abre el menú (la caja se abre), cada opción abre su selector en el
+// mismo toque, las cinco maneras de cerrarlo, el editor de un mensaje, 412×915 y 360×640, las miniaturas (una, varias, una que falla y su reintento), el visor con dos dedos y el Atrás, las imágenes del chat a todo el
 // ancho, y que en la computadora el clip siga igual. Las cuentas puras están en tests/adjuntar.test.ts.
 //   npm run build && node scripts/prueba-adjuntar.mjs
 //   FOTOS=<carpeta>   además deja las capturas (412×915, claro y oscuro)
@@ -144,18 +144,19 @@ async function abrir(env, { W = 412, H = 915, celular = true } = {}) {
     for (let i = 0; i < at.length; i += 2) o[at[i]] = at[i + 1];
     return { modo: s.mode, cual: o["data-adjuntar"], accept: o.accept ?? null, capture: o.capture ?? null };
   };
-  const hoja = async (si) => !!(await hasta((si) => !!document.querySelector(".hoja-cel[data-abierta]") === si, si));
-  /** Toca el clip y espera a que la hoja esté quieta y ya tome toques. */
-  const abrirHoja = async () => {
-    await tocarSel(".caja .clip");
-    const si = await hoja(true);
-    await espera(650);
+  /** El menú del clip: abierto, o cerrado y ya sacado. */
+  const menu = async (si) => !!(await hasta((si) => (si ? !!document.querySelector(".adj-menu[data-abierto]") : !document.querySelector(".adj-menu")), si));
+  /** Toca el clip y espera a que el menú esté quieto. */
+  const abrirMenu = async (clip = ".caja .clip") => {
+    await tocarSel(clip);
+    const si = await menu(true);
+    await espera(500);
     return si;
   };
   const foto = async (nombre) => {
     if (fotos) writeFileSync(path.join(fotos, nombre), Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
   };
-  return { cdp, en, hasta, centro, tocar, tocarSel, arrastrar, pellizcar, poner, abierto, selectores, hoja, abrirHoja, foto, atras: () => en(() => history.back()), cerrar: () => (ws.close(), app.kill()) };
+  return { cdp, en, hasta, centro, tocar, tocarSel, toque, arrastrar, pellizcar, poner, abierto, selectores, menu, abrirMenu, foto, atras: () => en(() => history.back()), cerrar: () => (ws.close(), app.kill()) };
 }
 
 const con = async (env, opciones, fn) => {
@@ -184,32 +185,48 @@ const sacarTodo = async (a) => {
   }
 };
 
+// Lo que mide cada blanco del menú y del clip, y si entra entero en la pantalla.
+const medidas = () =>
+  [...document.querySelectorAll(".adj-op, [data-adj-clip]")]
+    .filter((b) => b.getClientRects().length)
+    .map((b) => {
+      const r = b.getBoundingClientRect();
+      return { n: b.querySelector("b")?.textContent ?? "clip", w: Math.round(r.width), h: Math.round(r.height), dentro: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight };
+    });
+
 // --- El recorrido ----------------------------------------------------------------------------------------------------------------------------
 await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, {}, async (a) => {
-  ok(await a.abrirHoja(), "tocar el clip abre la hoja");
-  const ops = await a.en(() => [...document.querySelectorAll(".adj-op")].map((b) => ({ n: b.querySelector("b").textContent, w: b.offsetWidth, h: b.offsetHeight })));
-  ok(ops.map((x) => x.n).join() === "Fotos,Cámara,Archivos" && ops.every((x) => x.w >= 100 && x.h >= 100), `tres opciones grandes: ${ops.map((x) => `${x.n} ${x.w}×${x.h}`).join(", ")}`);
-  ok(a.selectores.length === 0, "abrir la hoja todavía no abre ningún selector");
+  await a.en(escribir, "Mirá cómo quedó");
+  await a.en(() => document.querySelector(".caja textarea").focus());
+  const antes = await a.en(() => Math.round(document.querySelector(".caja").getBoundingClientRect().top));
+  ok(await a.abrirMenu(), "tocar el clip abre el menú");
+  const ops = await a.en(medidas);
+  ok(ops.map((x) => x.n).join() === "clip,Fotos,Cámara,Archivos" || ops.map((x) => x.n).join() === "Fotos,Cámara,Archivos,clip", `las tres opciones: ${ops.map((x) => `${x.n} ${x.w}×${x.h}`).join(", ")}`);
+  ok(ops.every((x) => x.w >= 48 && x.h >= 48 && x.dentro), "blancos de 48 px o más, enteros en la pantalla");
+  const est = await a.en(() => ({ foco: document.activeElement.tagName, texto: document.querySelector(".caja textarea").value, caja: Math.round(document.querySelector(".caja").getBoundingClientRect().top), exp: document.querySelector(".caja .clip").getAttribute("aria-expanded"), nombre: document.querySelector(".caja .clip").getAttribute("aria-label") }));
+  ok(est.foco === "TEXTAREA" && est.texto === "Mirá cómo quedó" && est.caja === antes, `el texto, el teclado y la caja quedan como estaban ${JSON.stringify(est)}`);
+  ok(est.exp === "true" && est.nombre === "Cerrar", "el clip es la cruz y lo dice");
+  ok(a.selectores.length === 0, "abrir el menú todavía no abre ningún selector");
 
   await a.tocarSel('.adj-op[data-op="fotos"]');
   let s = await a.abierto(0);
   ok(s?.cual === "fotos" && s.accept === "image/*" && s.capture === null && s.modo === "selectMultiple", `Fotos abre en el mismo toque: ${JSON.stringify(s)}`);
-  ok(await a.hoja(false), "la hoja se cierra al elegir la opción (y por lo tanto queda cerrada si se cancela)");
+  ok(await a.menu(false), "el menú se cierra al elegir la opción (y por lo tanto queda cerrado si se cancela)");
   ok((await a.en(fichas)) === 0, "cancelar el selector no adjunta nada");
 
-  await a.abrirHoja();
+  await a.abrirMenu();
   await a.tocarSel('.adj-op[data-op="camara"]');
   s = await a.abierto(1);
   ok(s?.cual === "camara" && s.accept === "image/*" && s.capture === "environment" && s.modo === "selectSingle", `Cámara: ${JSON.stringify(s)}`);
-  await a.hoja(false);
+  await a.menu(false);
 
   // Sin el explorador directo (iPhone, o Trama sin https) va el input sin `accept`.
   await a.en(() => (window.showOpenFilePicker = undefined));
-  await a.abrirHoja();
+  await a.abrirMenu();
   await a.tocarSel('.adj-op[data-op="archivos"]');
   s = await a.abierto(2);
   ok(s?.cual === "archivos" && s.accept === null && s.capture === null && s.modo === "selectMultiple", `Archivos sin explorador directo: ${JSON.stringify(s)}`);
-  await a.hoja(false);
+  await a.menu(false);
 
   // Con él (Chrome de Android), sin pasar por el menú de cámara.
   await a.en(() => {
@@ -219,26 +236,95 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, {}, async (a) => {
       throw new DOMException("cancelado", "AbortError");
     };
   });
-  await a.abrirHoja();
+  await a.abrirMenu();
   await a.tocarSel('.adj-op[data-op="archivos"]');
-  await a.hoja(false);
+  await a.menu(false);
   await espera(200);
   const directo = await a.en(() => window.__directo);
   ok(directo.length === 1 && directo[0].multiple === true && directo[0].gesto === true && a.selectores.length === 3, `Archivos con explorador directo, dentro del toque y sin input: ${JSON.stringify(directo)}; cancelar no hace nada`);
 
-  // La hoja también se cierra sin elegir: tocando afuera y con el Atrás.
-  await a.abrirHoja();
-  await a.tocar(200, 120);
-  ok(await a.hoja(false), "tocar afuera cierra la hoja");
-  await a.abrirHoja();
-  await a.atras();
-  ok((await a.hoja(false)) && (await a.en(() => document.querySelector(".app").hasAttribute("data-oculta"))), "el Atrás cierra la hoja y el chat sigue");
+  // Las cinco maneras de cerrar sin elegir: la cruz, tocando afuera, el Atrás, arrastrando y Esc.
+  const sigue = () => a.en(() => document.querySelector(".app").hasAttribute("data-oculta") && document.querySelector(".caja textarea").value === "Mirá cómo quedó" && history.state?.tramaCapa !== "hoja");
+  const cierra = async (como, hacer) => {
+    await a.abrirMenu();
+    await hacer();
+    const si = await a.menu(false);
+    await espera(100);
+    ok(si && (await sigue()), `${como} cierra el menú; el chat y el texto siguen`);
+  };
+  await cierra("la cruz", () => a.tocarSel(".caja .clip"));
+  await cierra("tocar afuera", () => a.tocar(200, 200));
+  await cierra("el Atrás", () => a.atras());
+  const arrastre = async (dy) => {
+    const c = await a.centro('.adj-op[data-op="fotos"]');
+    await a.toque("touchStart", [{ x: c.x, y: c.y }]);
+    for (let i = 1; i <= 8; i++) {
+      await a.toque("touchMove", [{ x: c.x, y: c.y + (dy * i) / 8 }]);
+      await espera(16);
+    }
+    const tiro = await a.en(() => new DOMMatrix(getComputedStyle(document.querySelector(".adj-cuerpo")).transform).m42);
+    await espera(130);
+    await a.toque("touchEnd");
+    return tiro;
+  };
+  await cierra("arrastrarlo para abajo", async () => ok(Math.abs((await arrastre(130)) - 130) < 12, "arrastrando sigue al dedo"));
+  await a.abrirMenu();
+  await arrastre(30);
+  await espera(400);
+  ok((await a.en(() => !!document.querySelector(".adj-menu[data-abierto]") && !document.querySelector("[data-apretada], [data-elegida]") && new DOMMatrix(getComputedStyle(document.querySelector(".adj-cuerpo")).transform).m42 === 0)) && a.selectores.length === 3, "un arrastre corto vuelve a su lugar sin elegir nada");
+  await a.tocarSel(".caja .clip");
+  await a.menu(false);
+  await cierra("Esc", () => a.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }));
+
+  // La respuesta llega al apoyar, y el menú se puede dar vuelta a mitad de camino.
+  await a.abrirMenu();
+  const c = await a.centro('.adj-op[data-op="camara"]');
+  await a.toque("touchStart", [{ x: c.x, y: c.y }]);
+  ok(await a.en(() => document.querySelector('.adj-op[data-op="camara"]').hasAttribute("data-apretada")), "al apoyar el dedo ya responde");
+  await a.toque("touchCancel");
+  await a.tocarSel(".caja .clip");
+  await a.menu(false);
+  const medio = await a.en(async () => {
+    const clip = document.querySelector(".caja .clip");
+    const y = () => new DOMMatrix(getComputedStyle(document.querySelector(".adj-cuerpo")).transform).m42;
+    const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+    clip.click();
+    await esperar(80);
+    const abriendo = y();
+    clip.click();
+    await esperar(0);
+    const alCortar = y();
+    await esperar(80);
+    const volviendo = y();
+    clip.click();
+    await esperar(0);
+    const alRetomar = y();
+    await esperar(80);
+    return { abriendo, alCortar, volviendo, alRetomar, abriendoOtra: y(), cerrado: document.querySelector(".adj-cuerpo").offsetHeight - 28 };
+  });
+  const sinSalto = (x, y) => Math.abs(x - y) < medio.cerrado * 0.3;
+  ok(
+    medio.abriendo > 0 && medio.abriendo < medio.cerrado && sinSalto(medio.abriendo, medio.alCortar) && medio.volviendo > medio.alCortar && medio.volviendo <= medio.cerrado && sinSalto(medio.volviendo, medio.alRetomar) && medio.abriendoOtra < medio.alRetomar,
+    `cortado a la mitad sigue desde ahí ${JSON.stringify(Object.fromEntries(Object.entries(medio).map(([k, v]) => [k, Math.round(v)])))}`,
+  );
+  await espera(500);
+
+  // Con el teclado (o el lector de pantalla) el foco entra al menú y vuelve al clip.
+  await a.tocarSel(".caja .clip");
+  await a.menu(false);
+  await a.en(() => document.querySelector(".caja .clip").click());
+  await a.menu(true);
+  ok(await a.hasta(() => document.activeElement?.matches('.adj-op[data-op="fotos"]')), "sin el dedo, el foco va a la primera opción");
+  await a.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await a.menu(false);
+  ok(await a.en(() => document.activeElement?.matches(".caja .clip")), "y al cerrar vuelve al clip");
 
   // Una, con el texto ya escrito.
   await espera(300);
   await a.en(escribir, "Mirá cómo quedó");
   await a.poner("fotos", [IMAGENES[0]]);
   ok(await a.hasta(hay, 1), "una foto queda en la caja");
+  await espera(400);
   const x = await a.centro(".adj-x");
   const f = await a.centro(".adj-ficha");
   ok(x.w >= 44 && x.h >= 44 && f.w >= 90, `miniatura de ${f.w}×${f.h} con × de ${x.w}×${x.h} de toque`);
@@ -325,46 +411,85 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, {}, async (a) => {
   ok(/HEIC/.test(heic ?? "") && (await a.en(() => !document.querySelector(".adj-otra, .adj-ficha img, .adj-ficha:not([data-estado])"))), `una HEIC se rechaza con el motivo («${heic}»), sin reintento ni archivo`);
   await sacarTodo(a);
 
-  // Mientras la hoja baja, la caja ya se puede tocar.
-  await a.abrirHoja();
-  const clip = await a.centro(".caja .clip");
-  await a.atras();
-  await a.hoja(false);
-  const debajo = await a.en(({ x, y }) => ({ clip: !!document.elementFromPoint(x, y)?.closest(".clip"), bajando: !!document.querySelector(".hoja-cel:not([data-abierta])") }), clip);
-  ok(debajo.clip && debajo.bajando, `bajando, la hoja no tapa el clip ${JSON.stringify(debajo)}`);
 });
 
-// --- Una hoja a la vez: la del clip y «Cómo va» ------------------------------------------------------------------------------------------
+// --- Una cosa a la vez: el menú del clip y «Cómo va» ----------------------------------------------------------------------------------------
 await con({ HILOS_CAPTURA: "lider-estado", HILOS_VARIANTE: "abierta", HILOS_TEMA: "oscuro" }, {}, async (a) => {
-  ok(await a.hoja(true), "«Cómo va» abierta, con la caja a la vista");
+  ok(!!(await a.hasta(() => !!document.querySelector(".hoja-cel[data-abierta]"))), "«Cómo va» abierta, con la caja a la vista");
   await espera(900);
-  await a.tocarSel(".caja .clip");
-  await a.hasta(() => !!document.querySelector(".hoja-cel[data-abierta] .adj-ops"));
-  await espera(700);
-  const n = await a.en(() => ({ abiertas: document.querySelectorAll(".hoja-cel[data-abierta]").length, clip: !!document.querySelector(".hoja-cel[data-abierta] .adj-ops"), puestas: document.querySelectorAll(".hoja-cel").length, capa: history.state?.tramaCapa }));
-  ok(n.abiertas === 1 && n.clip && n.puestas === 1 && n.capa === "hoja", `tocar el clip baja «Cómo va»: queda una sola hoja ${JSON.stringify(n)}`);
+  await a.abrirMenu();
+  await espera(300);
+  const n = await a.en(() => ({ hoja: document.querySelectorAll(".hoja-cel[data-abierta]").length, menu: !!document.querySelector(".adj-menu[data-abierto]"), capa: history.state?.tramaCapa }));
+  ok(n.hoja === 0 && n.menu && n.capa === "hoja", `tocar el clip baja «Cómo va»: queda sólo el menú ${JSON.stringify(n)}`);
   await a.atras();
-  ok((await a.hoja(false)) && (await a.en(() => document.querySelector(".app").hasAttribute("data-oculta"))), "un Atrás la cierra y el chat sigue");
+  ok((await a.menu(false)) && (await a.en(() => document.querySelector(".app").hasAttribute("data-oculta"))), "un Atrás lo cierra y el chat sigue");
 });
+
+// --- El editor de un mensaje, y el teléfono chico --------------------------------------------------------------------------------------------
+for (const [W, H] of [[412, 915], [360, 640]]) {
+  await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, { W, H }, async (a) => {
+    ok(await a.abrirMenu(), `${W}×${H}: el menú abre`);
+    const m = await a.en(medidas);
+    ok(m.every((x) => x.w >= 48 && x.h >= 48 && x.dentro), `${W}×${H}: blancos ${m.map((x) => `${x.w}×${x.h}`).join(" ")}`);
+    await a.foto(`menu-${W}x${H}.png`);
+  });
+  await con({ HILOS_CAPTURA: "lider-editar", HILOS_TEMA: "oscuro" }, { W, H }, async (a) => {
+    const editor = ".am-editor [data-adj-clip]";
+    await a.hasta(() => !!document.querySelector(".am-editor [data-adj-clip]"));
+    await a.en(() => document.querySelector(".am-editor").scrollIntoView({ block: "end" }));
+    await espera(300);
+    const texto = await a.en(() => document.querySelector(".am-editor textarea").value);
+    ok(await a.abrirMenu(editor), `${W}×${H} editor: el clip abre el menú`);
+    const m = await a.en(medidas);
+    ok(m.length >= 4 && m.every((x) => x.w >= 48 && x.h >= 48), `${W}×${H} editor: blancos ${m.map((x) => `${x.n} ${x.w}×${x.h}`).join(" ")}`);
+    // Que no lo recorte la conversación (`content-visibility`): lo que se toca en cada opción es ella.
+    const tapado = await a.en(() => [...document.querySelectorAll(".am-editor .adj-op")].filter((b) => { const r = b.getBoundingClientRect(); return !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).length);
+    ok(tapado === 0, `${W}×${H} editor: nada tapa las opciones (${tapado})`);
+    await a.foto(`editor-${W}x${H}.png`);
+    const desde = a.selectores.length;
+    await a.tocarSel('.am-editor .adj-op[data-op="fotos"]');
+    ok((await a.abierto(desde))?.cual === "fotos" && (await a.menu(false)), `${W}×${H} editor: Fotos abre y el menú se cierra`);
+    for (const como of ["la cruz", "tocar afuera", "el Atrás", "Esc", "arrastrar"]) {
+      await a.abrirMenu(editor);
+      if (como === "la cruz") await a.tocarSel(editor);
+      else if (como === "tocar afuera") await a.tocar(W / 2, 90);
+      else if (como === "el Atrás") await a.atras();
+      else if (como === "Esc") await a.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      else {
+        const c = await a.centro('.am-editor .adj-op[data-op="camara"]');
+        const s = await a.en(() => (document.querySelector(".adj-ventana").dataset.lado === "abajo" ? -1 : 1));
+        await a.toque("touchStart", [{ x: c.x, y: c.y }]);
+        for (let i = 1; i <= 8; i++) await a.toque("touchMove", [{ x: c.x, y: c.y + s * 16 * i }]);
+        await espera(130);
+        await a.toque("touchEnd");
+      }
+      const si = await a.menu(false);
+      await espera(100);
+      ok(si && (await a.en((t) => document.querySelector(".am-editor textarea")?.value === t, texto)), `${W}×${H} editor: ${como} cierra el menú y la edición sigue`);
+    }
+  });
+}
 
 // --- Las capturas, y que la imagen del chat ocupe el ancho ---------------------------------------------------------------------------------
 for (const tema of ["oscuro", "claro"]) {
   await con({ HILOS_CAPTURA: "lider-nuevo", HILOS_TEMA: tema }, {}, async (a) => {
-    ok((await a.abrirHoja()) && (await a.en(() => document.querySelectorAll(".hoja-cel[data-abierta]").length === 1)), `${tema}: en un chat nuevo el clip abre la hoja`);
-    await a.foto(`chat-nuevo-hoja-412x915-${tema}.png`);
+    ok((await a.abrirMenu()) && (await a.en(() => document.querySelectorAll(".adj-menu[data-abierto]").length === 1)), `${tema}: en un chat nuevo el clip abre el menú`);
+    await a.foto(`chat-nuevo-menu-412x915-${tema}.png`);
   });
   const nombre = (que) => `fotos-${que}-412x915-${tema}.png`;
   await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: tema }, {}, async (a) => {
-    // La hoja con «Pegar imagen»: un portapapeles de mentira con una imagen.
+    // El menú con «Pegar imagen»: un portapapeles de mentira con una imagen.
     await a.en(() => {
       Object.defineProperty(navigator, "permissions", { value: { query: async () => ({ state: "granted" }) }, configurable: true });
       Object.defineProperty(navigator, "clipboard", { value: { read: async () => [{ types: ["image/png"], getType: async () => new Blob(["x"], { type: "image/png" }) }] }, configurable: true });
     });
-    await a.abrirHoja();
-    ok(await a.hasta(() => document.querySelector(".adj-pegar")?.offsetHeight >= 44), `${tema}: con una imagen en el portapapeles aparece «Pegar imagen»`);
-    await a.foto(nombre("1-hoja"));
-    await a.atras();
-    await a.hoja(false);
+    await a.abrirMenu();
+    ok(await a.hasta(() => document.querySelector('.adj-op[data-op="pegar"]')?.offsetHeight >= 48), `${tema}: con una imagen en el portapapeles aparece «Pegar imagen»`);
+    await a.foto(nombre("1-menu"));
+    await a.tocarSel('.adj-op[data-op="pegar"]');
+    ok((await a.menu(false)) && (await a.hasta(() => !!document.querySelector(".adj-ficha"))), `${tema}: «Pegar imagen» la trae a la caja`);
+    await espera(400);
+    await sacarTodo(a);
     await espera(400);
     await a.en(escribir, "Mirá cómo quedó");
     await a.poner("fotos", [IMAGENES[0]]);
@@ -419,7 +544,7 @@ await con({ HILOS_CAPTURA: "lider-imagenes", HILOS_TEMA: "oscuro" }, { W: 1280, 
   await a.cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x: c.x, y: c.y, button: "left", clickCount: 1 });
   const s = await a.abierto(0);
   ok(s?.cual === "escritorio" && s.accept === null && s.capture === null && s.modo === "selectMultiple", `computadora: el clip abre el selector de siempre ${JSON.stringify(s)}`);
-  ok(await a.en(() => !document.querySelector(".hoja-cel, .adj-tira") && document.querySelectorAll('input[type="file"][data-adjuntar]').length === 1 && !!document.querySelector(".caja .adjuntos .miniatura")), "computadora: sin hoja ni tira, las miniaturas de siempre");
+  ok(await a.en(() => !document.querySelector(".hoja-cel, .adj-tira, .adj-menu") && document.querySelectorAll('input[type="file"][data-adjuntar]').length === 1 && !!document.querySelector(".caja .adjuntos .miniatura")), "computadora: sin menú ni tira, las miniaturas de siempre");
 });
 
 console.log(fallas ? `${fallas} fallas` : "todo bien");

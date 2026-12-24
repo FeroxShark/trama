@@ -1,9 +1,9 @@
 // Adjuntar, una sola pieza para la caja del líder y el editor de un mensaje (Privado no: sólo existe en la ventana de la PC y no importa de hilo/). En la computadora el clip abre el selector de siempre; en el
-// celular abre una hoja (la de HojaCelular.tsx) con Fotos, Cámara y Archivos, y lo elegido se ve al instante en una tira de miniaturas.
+// celular abre la caja hacia arriba (MenuClip.tsx) con Fotos, Cámara y Archivos, y lo elegido se ve al instante en una tira de miniaturas.
 // Lo que decide, en adjuntar-logica.ts.
-import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
-import { Camera, ClipboardPaste, FileText, Folder, Images, RotateCw, TriangleAlert, X } from "lucide-react";
+import { FileText, Paperclip, RotateCw, TriangleAlert, X } from "lucide-react";
 import { esTactil, useAngosto } from "../angosto";
 import { latir } from "../barra/latido";
 import { t } from "../i18n";
@@ -11,7 +11,8 @@ import { useIdioma } from "../i18n/react";
 import { colaDeSubidas, conHoja, elegirConSistema, imagenesDelPortapapeles, SELECTORES, type Fallo, type Selector, type Subida } from "./adjuntar-logica";
 import { ErrorAdjunto } from "./adjuntos";
 import { marcarAdjuntando } from "./hoja-celular-logica";
-import { HojaCelular } from "./HojaCelular";
+import { MODO } from "../modo";
+import { MenuClip, SALIDA_MS, type OpcionClip } from "./MenuClip";
 import { ARCHIVO_MAX } from "../../electron/imagenes";
 import { mensaje } from "../puente";
 import { VerFotos } from "./VerArchivo";
@@ -35,14 +36,16 @@ export const explicarAdjunto = (e: unknown): Fallo =>
         : { motivo: t("adjunto.leer"), reintentable: true };
 
 /**
- * El clip: `abrir` va en su `onClick` y `piezas` (los `<input>` y la hoja) se dibuja en cualquier lado de la caja. El selector del sistema se abre
- * en el mismo toque que elige la opción; la hoja se cierra ahí, así queda cerrada tanto si se elige como si se cancela.
+ * El clip: `boton` lo dibuja, `menu` va adentro de la caja (el menú del celular) y `piezas` (los `<input>`) en cualquier lado de ella. El
+ * selector del sistema se abre en el mismo toque que elige la opción; el menú se cierra ahí, así queda cerrado tanto si se elige como si se cancela.
  */
-export function useAdjuntar({ alElegir, alAbrir }: { alElegir: (fs: File[]) => void; /** Antes de subir la hoja: para bajar la que hubiera. */ alAbrir?: () => void }) {
+export function useAdjuntar({ alElegir, alAbrir }: { alElegir: (fs: File[]) => void; /** Antes de abrir: para bajar la hoja que hubiera. */ alAbrir?: () => void }) {
   useIdioma();
   const celular = useCelular();
   const [abierta, setAbierta] = useState(false);
   const [pegables, setPegables] = useState<File[]>([]);
+  const [porTeclado, setPorTeclado] = useState(false);
+  const idMenu = useId();
   const vez = useRef(0);
   const entradas = useRef<Partial<Record<Selector, HTMLInputElement | null>>>({});
   const elegir = useRef(alElegir);
@@ -51,21 +54,30 @@ export function useAdjuntar({ alElegir, alAbrir }: { alElegir: (fs: File[]) => v
   useEffect(() => {
     if (abierta && celular) return marcarAdjuntando();
   }, [abierta, celular]);
+  const cerrar = useCallback(() => setAbierta(false), []);
 
-  const abrir = () => {
+  const clic = (e: MouseEvent) => {
     if (!celular) return entradas.current.escritorio?.click();
+    if (abierta) return cerrar();
     alAbrir?.();
     setPegables([]);
+    setPorTeclado(e.detail === 0);
     setAbierta(true);
     const esta = ++vez.current;
     void imagenesDelPortapapeles(navigator).then((fs) => esta === vez.current && setPegables(fs));
   };
-  const opcion = (cual: "fotos" | "camara" | "archivos") => {
+  const opcion = (cual: OpcionClip) => {
     const input = () => entradas.current[cual]?.click();
     const directo = cual === "archivos" ? elegirConSistema(window) : null;
     if (directo) void directo.then((fs) => fs.length && elegir.current(fs), input);
     else input();
     setAbierta(false);
+  };
+  // Lo pegado entra cuando el menú terminó de bajar: la caja no crece abajo de algo que se está moviendo.
+  const pegarCopiadas = () => {
+    const fs = pegables;
+    setAbierta(false);
+    setTimeout(() => elegir.current(fs), SALIDA_MS);
   };
 
   const entrada = (cual: Selector) => (
@@ -84,60 +96,69 @@ export function useAdjuntar({ alElegir, alAbrir }: { alElegir: (fs: File[]) => v
     />
   );
 
-  const piezas = !celular ? (
-    entrada("escritorio")
-  ) : (
-    <>
-      {/* Afuera de la conversación: con la hoja abierta lo de atrás queda inerte, y el `<input>` tiene que responder. */}
-      {createPortal(<>{(["fotos", "camara", "archivos"] as const).map(entrada)}</>, document.body)}
-      <HojaCelular
-        abierta={abierta}
-        clave="adjuntar"
-        nombre={t("adjuntar.titulo")}
-        alCerrar={() => setAbierta(false)}
-        seSuelta
-        cabecera={<p className="hoja-cab-t">{t("adjuntar.titulo")}</p>}
+  /** El clip de siempre; en el celular, con el menú abierto es la cruz que lo cierra. */
+  const boton = (tamaño: number, trazo: number) => {
+    const nombre = t(abierta && celular ? "adjunto.cerrar" : "adjunto.adjuntar");
+    return (
+      <button
+        type="button"
+        className="clip"
+        data-adj-clip={celular ? "" : undefined}
+        aria-label={nombre}
+        aria-expanded={celular ? abierta : undefined}
+        aria-controls={abierta && celular ? idMenu : undefined}
+        data-tip={nombre}
+        // Sin sacarle el foco al texto: el teclado queda como estaba.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={clic}
       >
-        <div className="adj-hoja">
-          <div className="adj-ops">
-            {(
-              [
-                ["fotos", Images, t("adjuntar.fotos"), t("adjuntar.fotosD")],
-                ["camara", Camera, t("adjuntar.camara"), t("adjuntar.camaraD")],
-                ["archivos", Folder, t("adjuntar.archivos"), t("adjuntar.archivosD")],
-              ] as const
-            ).map(([cual, Icono, nombre, detalle]) => (
-              <button key={cual} type="button" className="adj-op" data-op={cual} onClick={() => opcion(cual)}>
-                <Icono size={30} strokeWidth={1.75} aria-hidden="true" />
-                <b>{nombre}</b>
-                <small>{detalle}</small>
-              </button>
-            ))}
-          </div>
-          {pegables.length ? (
-            <button
-              type="button"
-              className="adj-pegar"
-              data-op="pegar"
-              onClick={() => {
-                setAbierta(false);
-                elegir.current(pegables);
-              }}
-            >
-              <ClipboardPaste size={22} strokeWidth={1.9} aria-hidden="true" />
-              {t("adjuntar.pegar")}
-            </button>
-          ) : null}
-        </div>
-      </HojaCelular>
-    </>
-  );
+        <Paperclip size={tamaño} strokeWidth={trazo} aria-hidden="true" />
+        {celular ? <X className="adj-cruz" size={tamaño} strokeWidth={trazo} aria-hidden="true" /> : null}
+      </button>
+    );
+  };
 
-  return { celular, abrir, piezas };
+  // Afuera de la conversación: con el menú abierto lo de atrás queda inerte, y el `<input>` tiene que responder.
+  const piezas = celular ? createPortal(<>{(["fotos", "camara", "archivos"] as const).map(entrada)}</>, document.body) : entrada("escritorio");
+  const menu = celular ? <MenuClip id={idMenu} abierta={abierta} pegables={pegables} porTeclado={porTeclado} alElegir={opcion} alPegar={pegarCopiadas} alCerrar={cerrar} /> : null;
+
+  return { celular, boton, piezas, menu };
 }
 
 /** Algo que ya está en la caja. `vista`: la URL de la imagen; `null`: un archivo. */
 export type Ficha = { id: number; nombre: string; vista: string | null };
+
+/**
+ * La primera miniatura, sin salto: el borde de arriba de la caja sube desde donde estaba, la tira aparece creciendo y, si el chat estaba
+ * al pie, los mensajes suben a la par. La caja ya mide lo nuevo; sólo se anima lo que se ve.
+ */
+function useEntrada(tira: React.RefObject<HTMLDivElement | null>, hay: boolean) {
+  const habia = useRef(hay);
+  useLayoutEffect(() => {
+    const antes = habia.current;
+    habia.current = hay;
+    const el = tira.current;
+    if (antes || !hay || !el || MODO.quieto || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const como = { duration: 260, easing: "cubic-bezier(0.2, 0, 0, 1)" };
+    el.animate([{ opacity: 0, transform: "translateY(16px) scale(0.86)" }, { opacity: 1, transform: "none" }], { ...como, composite: "replace" });
+    const caja = el.closest<HTMLElement>(".caja");
+    if (!caja) return;
+    const radio = getComputedStyle(caja).borderTopLeftRadius;
+    caja.animate([{ clipPath: `inset(${el.offsetHeight}px 0 0 0 round ${radio})` }, { clipPath: `inset(0 0 0 0 round ${radio})` }], como);
+    const conv = caja.closest(".hilo")?.querySelector<HTMLElement>(".conv");
+    const ultimo = conv?.lastElementChild;
+    if (!conv?.parentElement || !ultimo) return;
+    // Acá todavía no se movió el chat; el que lo sigue al pie avisa antes que este, que se creó después.
+    const y = ultimo.getBoundingClientRect().top;
+    const ojo = new ResizeObserver(() => {
+      ojo.disconnect();
+      const d = y - ultimo.getBoundingClientRect().top;
+      if (d > 1) conv.animate([{ transform: `translateY(${d}px)` }, { transform: "none" }], como);
+    });
+    ojo.observe(conv.parentElement);
+    return () => ojo.disconnect();
+  }, [hay, tira]);
+}
 
 /** La tira del celular: lo que está en la caja, lo que se prepara y lo que falló. Se desliza de costado: la caja no crece a lo ancho. */
 export const TiraAdjuntos = memo(function TiraAdjuntos({ clave, fichas, alQuitar }: { clave: string; fichas: readonly Ficha[]; alQuitar: (id: number) => void }) {
@@ -146,13 +167,15 @@ export const TiraAdjuntos = memo(function TiraAdjuntos({ clave, fichas, alQuitar
   const [grande, setGrande] = useState<{ src: string; desde: HTMLElement } | null>(null);
   const cerrar = useCallback(() => setGrande(null), []);
   const gira = pendientes.some((x) => x.estado === "preparando");
+  const raiz = useRef<HTMLDivElement>(null);
+  useEntrada(raiz, fichas.length > 0 || pendientes.length > 0);
   useEffect(() => {
     if (gira) latir();
   }, [gira]);
   if (!fichas.length && !pendientes.length) return null;
   const imagen = (vista: string) => (
     <button type="button" className="adj-ver" data-foto="" aria-label={t("adjunto.ver")} onMouseDown={(e) => e.preventDefault()} onClick={(e) => setGrande({ src: vista, desde: e.currentTarget })}>
-      <img src={vista} alt="" decoding="async" />
+      <img src={vista} alt="" decoding="sync" />
     </button>
   );
   const documento = (nombre: string) => (
@@ -170,7 +193,7 @@ export const TiraAdjuntos = memo(function TiraAdjuntos({ clave, fichas, alQuitar
   );
   const fallas = pendientes.filter((x) => x.estado === "falla");
   return (
-    <div className="adj-caja">
+    <div ref={raiz} className="adj-caja">
       <div className="adj-tira" role="list" data-galeria="aparte" aria-label={t("adjuntar.tira")}>
         {fichas.map((a) => (
           <div key={a.id} role="listitem" className="adj-ficha">

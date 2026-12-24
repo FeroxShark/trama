@@ -2,7 +2,7 @@
 // La fila vive aparte de `Turno` y de `Yo` (un hermano más en `.conv`, sin alto: no mueve nada) y se muestra al pasar el mouse
 // por el mensaje o al tener el foco adentro; con el dedo, al tocar el mensaje, y ocupa su lugar debajo (no tapa el texto).
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type PointerEvent as EventoPuntero } from "react";
-import { Check, Copy, GitBranch, Paperclip, Pencil, Undo2 } from "lucide-react";
+import { Check, Copy, GitBranch, Pencil, Undo2 } from "lucide-react";
 import { copiar } from "../copiar";
 import { es } from "../atajos";
 import { esTactil } from "../angosto";
@@ -198,6 +198,7 @@ export function EditorMensaje({
   };
   return (
     <div className="am-editor">
+      {clip.menu}
       {clip.celular ? (
         <TiraAdjuntos clave={cajaId} fichas={lista.map((a) => (esArchivo(a) ? { id: a.id, nombre: a.nombre, vista: null } : { id: a.id, nombre: t("adjunto.imagen"), vista: urlDe(a) }))} alQuitar={quitar} />
       ) : lista.length ? (
@@ -207,9 +208,7 @@ export function EditorMensaje({
       {error ? <div className="caja-error" role="alert">{error}</div> : null}
       <div className="am-editor-b">
         {clip.piezas}
-        <button type="button" className="clip" aria-label={t("adjunto.adjuntar")} data-tip={t("adjunto.adjuntar")} onMouseDown={(e) => e.preventDefault()} onClick={clip.abrir}>
-          <Paperclip size={13} strokeWidth={2} />
-        </button>
+        {clip.boton(13, 2)}
         <button type="button" className="am-cancelar" onClick={alCancelar}>
           {t("acciones.cancelar")}
         </button>

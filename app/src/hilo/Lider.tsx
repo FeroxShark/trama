@@ -19,7 +19,7 @@
 // clip; miniaturas con × en la caja (src/hilo/adjuntos.ts) y en el globo.
 import { es } from "../atajos";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
-import { RefreshCw, ArrowUp, Check, CircleUserRound, Clock, Cpu, LoaderCircle, Minimize2, Paperclip, ScanSearch, Square, TriangleAlert, Undo2 } from "lucide-react";
+import { RefreshCw, ArrowUp, Check, CircleUserRound, Clock, Cpu, LoaderCircle, Minimize2, ScanSearch, Square, TriangleAlert, Undo2 } from "lucide-react";
 import { flushSync } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { VERSION, type Hilo, type Lider, type Mensaje, type MotivoRetomar, type MotivoTraer, type PuntoControl, type Tokens, type Uso } from "../datos/contrato";
@@ -2090,6 +2090,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         >
         {(cuposCaja, frenarEnvio) => puede ? (
           <div className="caja pozo" data-arrastra={arrastra ? "" : undefined}>
+            {clip.menu}
             {/* La cola va adentro del bloque del compositor, arriba del campo: una sola superficie. */}
             {l ? <Bandeja key={l.id} sid={l.id} dentro ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
             {(modo !== MODO_DEFAULT && !modoFijo) || (l && ctx.pct >= 85) || otraCuenta ? (
@@ -2178,9 +2179,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             </label>
             {clip.piezas}
             <div ref={barra} className="barra-c">
-              <button type="button" className="clip" aria-label={tr("adjunto.adjuntar")} data-tip={tr("adjunto.adjuntar")} onMouseDown={(e) => e.preventDefault()} onClick={clip.abrir}>
-                <Paperclip size={18} strokeWidth={1.75} aria-hidden="true" />
-              </button>
+              {clip.boton(18, 1.75)}
             <textarea
               id={id}
               ref={caja}
