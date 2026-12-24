@@ -476,11 +476,82 @@
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
     color: var(--texto-3);
+    overflow-wrap: anywhere;
     font-size: var(--letra-6);
     line-height: 1.35;
+  }
+  /* Llegó algo: un aro que se apaga solo, dos veces. No mueve nada (ni la píldora ni lo de arriba). */
+  .hoja-pil {
+    position: relative;
+  }
+  .hoja-senal {
+    position: absolute;
+    inset: -1px;
+    border: 2px solid var(--decision-relleno);
+    border-radius: inherit;
+    opacity: 0;
+    pointer-events: none;
+    animation: hoja-senal 0.7s cubic-bezier(0.23, 1, 0.32, 1) 2;
+  }
+  @keyframes hoja-senal {
+    from {
+      background: var(--decision-fondo);
+      box-shadow: 0 0 0 0 var(--decision-borde);
+      opacity: 1;
+    }
+    to {
+      background: transparent;
+      box-shadow: 0 0 0 0.375rem var(--decision-borde);
+      opacity: 0;
+    }
+  }
+  .hoja-voz {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* Las fotos, chicas: una fila por opción (la foto a la izquierda, su botón al lado), para comparar sin desplazar. Tocar la foto la agranda. */
+  .hoja-pedido .fp-unica {
+    width: min(100%, calc(11rem * var(--fp-forma)));
+    margin: var(--esp-3) auto 0;
+  }
+  .hoja-pedido .tp-ops.tp-ops[data-fotos] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hoja-pedido .fp-op {
+    min-height: 7.5rem;
+    flex-direction: row;
+    border-radius: 1rem;
+  }
+  .hoja-pedido .fp-op > .fp-marco {
+    width: 9rem;
+    max-height: none;
+    flex: none;
+    align-self: stretch;
+    aspect-ratio: auto;
+  }
+  .hoja-pedido .fp-op > .capsula.tp-op {
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    border-radius: 0;
+    overflow-wrap: anywhere;
+  }
+  .hoja-pedido .fp-op > .fp-marco + .capsula.tp-op {
+    border-top: 0;
+    border-left: 1px solid var(--contorno-isla);
+  }
+  .hoja-pedido .fp-lupa {
+    width: 1.5rem;
+    height: 1.5rem;
   }
   .hoja-pil-i {
     color: var(--acento);
@@ -582,6 +653,18 @@
   }
 }
 @media (max-width: 35rem) and (prefers-reduced-motion: reduce) {
+  /* Sólo se funde: el aro no crece. */
+  .hoja-senal {
+    animation-name: hoja-senal-quieta;
+  }
+  @keyframes hoja-senal-quieta {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
   :is(.hoja-pil, .hoja-b, .hoja-pedido .tp-op, .hoja-pedido .pide-b > button):not(:disabled):active {
     scale: none;
   }

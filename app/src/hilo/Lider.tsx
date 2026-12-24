@@ -138,7 +138,7 @@ import { Bandeja } from "./Bandeja";
 import { Fondo } from "./Fondo";
 import { EstadoChat } from "./EstadoChat";
 import { PedidosCelular, type PedidoHoja } from "./HojaCelular";
-import { llamadaDe, permisoClaro } from "./hoja-celular-logica";
+import { enPlano, llamadaDe, permisoClaro } from "./hoja-celular-logica";
 import { cerrarEstado } from "./estado-chat-abierto";
 import { imagenFija } from "../datos/fixtures";
 import { Adjuntos, Miniaturas } from "./Imagenes";
@@ -1048,12 +1048,13 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   useLayoutEffect(() => {
     const claves = preguntas.map((p) => p.clave);
     const z = zona.current;
-    if (z && aparecioPregunta(preguntasVistas.current, claves)) {
+    // En el celular la pregunta queda en la píldora: lo que se está leyendo no se mueve.
+    if (z && !angosto && aparecioPregunta(preguntasVistas.current, claves)) {
       soltarScroll(clave);
       bajar(z, seg);
     }
     preguntasVistas.current = claves;
-  }, [preguntas, clave, seg]);
+  }, [preguntas, clave, seg, angosto]);
 
   // La solapa de la cola (o la caja) crece, se pliega o se va: la zona cambia de alto. Pegado al fondo, sigue pegado.
   useEffect(() => {
@@ -1862,10 +1863,12 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       .map((p) => {
         const llamada = llamadaDe(p.tool_use_id, mensajes);
         const c = permisoClaro(p, llamada);
-        const titulo = p.herramienta === "ExitPlanMode" ? tr(trasRevision ? "plan.tituloRevisado" : "plan.titulo") : c.para || tr(c.titulo, { herramienta: p.herramienta });
+        // Sin descripción, el primer renglón de lo que corre: la píldora tiene que alcanzar para saber qué se pide.
+        const que = tr(c.titulo, { herramienta: p.herramienta });
+        const titulo = p.herramienta === "ExitPlanMode" ? tr(trasRevision ? "plan.tituloRevisado" : "plan.titulo") : c.para || (c.corre ? `${que}: ${c.corre.split("\n")[0]}` : que);
         return { clave: p.id, titulo, nodo: <PedidoPermiso sid={sid} p={p} revisado={trasRevision} llamada={llamada} /> };
       }),
-    ...preguntas.map((q) => ({ clave: q.clave, titulo: q.pregunta, nodo: enHoja(q.clave) })),
+    ...preguntas.map((q) => ({ clave: q.clave, titulo: enPlano(q.pregunta), nodo: enHoja(q.clave) })),
   ];
   const vista = (piePreguntas: ReactNode, enHoja: (clave: string) => ReactNode) => (
     <>

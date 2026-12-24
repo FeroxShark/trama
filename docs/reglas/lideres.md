@@ -144,13 +144,16 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - Lo cubren `tests/respuesta-larga.test.ts` y, en la app, `scripts/prueba-respuesta-larga.mjs` (requiere build). Se mira con `scripts/captura.sh lider-larga`.
 
 ## La hoja del celular (2026-12-22)
-- **Qué es (`src/hilo/HojaCelular.tsx`, lo puro en `hoja-celular-logica.ts`, estilos en `hoja-celular.css`):** sólo con `useAngosto`, la pregunta, el permiso y «Cómo va» suben desde abajo sobre la conversación atenuada; bajada, queda una píldora arriba de la caja. En el escritorio siguen las tarjetas de siempre: nada de la hoja sale de `@media (max-width: 35rem)`.
+- **Qué es (`src/hilo/HojaCelular.tsx`, lo puro en `hoja-celular-logica.ts`, estilos en `hoja-celular.css`):** sólo con `useAngosto`, la pregunta, el permiso y «Cómo va» son una hoja que sube desde abajo sobre la conversación atenuada; bajada, queda una píldora arriba de la caja. En el escritorio siguen las tarjetas de siempre: nada de la hoja sale de `@media (max-width: 35rem)`.
+- **Nunca sube sola (2026-12-23):** una pregunta o un permiso nuevo (al entrar al chat, escribiendo, dictando o sin hacer nada) deja sólo la píldora, con un aro que se apaga solo (`.hoja-senal`) y el anuncio para el lector (`.hoja-voz`): sin mover el foco, sin tapar y sin correr la conversación. La hoja sube cuando la persona toca la píldora. La píldora dice la pregunta (hasta 3 renglones, sin markdown: `enPlano`) o qué pide el permiso. Las fotos de `scripts/captura.sh` sí la abren solas (ahí no hay dedo), salvo con `HILOS_VARIANTE` que diga `pildora`.
+- **Dictando:** si se abre con el micrófono abierto (`hayGrabacion`), la hoja va `conCaja`: la caja queda a la vista para terminar o cancelar (en angosto, `Dictar` muestra ✕ mientras graba). Lo dictado va siempre al borrador de la caja, nunca al campo de la pregunta.
+- **Fotos en la hoja:** una fila por opción (foto chica de 9rem a la izquierda, botón al lado) y la foto sola de la pregunta con tope de 11rem; con tres opciones entra todo en 412×915. Tocar la foto abre el visor y no elige.
 - **Atrás:** la hoja pone `tramaCapa: "hoja"` encima de la entrada del chat; el Atrás del teléfono la cierra a ella y recién el siguiente cierra el chat.
-- **Toque accidental:** lo recién aparecido ignora toques `ESPERA_TOQUE_MS`, y si llega otro pedido el que se mira no cambia (`pedidoVigente`). Uno nuevo no sube solo si la persona está escribiendo o mirando «Cómo va».
+- **Toque accidental:** lo recién aparecido ignora toques `ESPERA_TOQUE_MS`, y si llega otro pedido el que se mira no cambia (`pedidoVigente`).
 - **Permiso:** la descripción la escribe el modelo: se muestra como «para qué», y el comando entero está siempre a un toque («Ver qué corre»). Con un motivo de un hook, o sin descripción, el comando va a la vista. No se dice si se puede deshacer: la app no lo sabe.
 - **Cabecera:** flecha (con cuántos otros chats esperan una pregunta o un permiso, `otrosEsperan`), título, contexto, botón de Misión y «⋯». Debajo del título van siempre dos renglones: estado, proyecto y máquina; modelo y esfuerzo. En uno solo se cortaba el nombre del modelo. El proyecto es el único que se achica. El número va dentro del botón de la flecha, y los botones miden `min(2.75rem, 12.5vw)` para que la letra agrandada no se coma el título. «Cómo va», Dormir, Flujo, Archivar y Cerrar están en el «⋯».
 - **No falta nada:** `tests/inventario-celular.test.ts` lista cada función del celular (lista, chat y Misión) y dónde queda; si una se mueve, se actualiza su fila.
-- Lo cubre `tests/hoja-celular.test.ts`. Se mira con `CELU=412x915 scripts/captura.sh lider-preguntas|lider-permiso|lider-estado`.
+- Lo cubren `tests/hoja-celular.test.ts` y, en la app (los cuatro casos), `node scripts/prueba-preguntas.mjs`. Se mira con `CELU=412x915 scripts/captura.sh lider-preguntas|lider-permiso|lider-estado`.
 
 ## Adjuntar desde el celular (2026-12-22; el menú, 2026-12-23)
 
@@ -158,7 +161,7 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Selectores:** `SELECTORES` dice qué `accept`/`capture` lleva cada opción y por qué (con la fuente en Chromium). No agregarle a «Fotos» un tipo que no sea imagen o video: vuelve el menú de cámara y archivos. El selector se abre en el mismo toque.
 - **La tira:** lo elegido se ve al instante; lo que falla queda con su motivo y Reintentar (`colaDeSubidas`), y mientras algo se prepara no se manda.
 - **El menú no es una hoja:** va adentro de la caja (`.caja`, o el globo `.yo` al editar) y no mueve el chat. Sale de atrás de la caja sólo con `transform`/`opacity` en transiciones de CSS (se corta a la mitad y sigue); la caja pinta su fondo en `::before` y el velo es apenas, el chat se sigue leyendo. No darle `content-visibility`, `overflow` ni `contain` a la caja mientras está: lo recorta. Sin lugar arriba (mensaje editado pegado al borde) se abre hacia abajo. Se cierra con la cruz, tocando fuera, Atrás, arrastrando y Esc; con el dedo no saca el foco del texto.
-- **Una cosa a la vez:** con el menú puesto, ni un pedido nuevo ni «Cómo va» suben solos (`hayAdjuntando`); tocar el clip baja «Cómo va».
+- **Una cosa a la vez:** con el menú puesto, «Cómo va» no sube solo (`hayAdjuntando`; un pedido nuevo nunca sube); tocar el clip baja «Cómo va».
 - **HEIC/HEIF:** ningún modelo la lee. `prepararAdjunto` la pasa a JPEG donde el navegador la abre (Safari); si no, la rechaza en el momento con su motivo: nunca viaja como archivo.
 - Lo cubren `tests/adjuntar.test.ts` y `node scripts/prueba-adjuntar.mjs` (con el dedo; `FOTOS=<carpeta>` deja las capturas).
 

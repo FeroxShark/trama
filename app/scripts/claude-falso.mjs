@@ -27,7 +27,7 @@
 // modo: can_use_tool con requires_user_interaction; allow con `answers` → tool_result "The user answered: …"
 // y contesta "respuestas: <answers en JSON>"; deny → "sin respuesta: <message>".
 // Como el real, un mensaje que llega con esa pregunta abierta se absorbe recién cuando se contesta (o se la suelta).
-// "tres preguntas" pregunta igual, pero en una tanda de tres, todas de una sola opción.
+// "tres preguntas" pregunta igual, pero en una tanda de tres, todas de una sola opción. Con "en un rato", pregunta recién a los 4 s.
 // TRAMA_FALSO_MCP=<mcp-trama.js>: el mensaje que llega con la nota de las preguntas abiertas (electron/preguntas-chat.ts) lo mira este
 //   «líder»: por cada pregunta de la nota de la que el mensaje nombra una opción entera, llama a contestar_pregunta por ese MCP de verdad.
 // TRAMA_FALSO_TRANSCRIPT=1: escribe la conversación en $CLAUDE_CONFIG_DIR/projects/<carpeta>/<sid>.jsonl, como el real (lo que se ve al recargar).
@@ -331,6 +331,7 @@ async function turno(crudo) {
       ],
     };
     const id = `toolu_q${n}`;
+    if (/en un rato/.test(texto)) await new Promise((r) => setTimeout(r, 4000));
     out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}q`, model: modelo, role: "assistant", content: [{ type: "tool_use", id, name: "AskUserQuestion", input }] } });
     herramientaEnVuelo = true;
     const r = await pedir("AskUserQuestion", input, id);

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Una pregunta contestada escribiendo en el chat, de punta a punta y en un celular de mentira (412×915): la app offscreen con el `claude`
+// Una pregunta en el celular, de punta a punta y en un celular de mentira (412×915): nunca sube sola (al entrar, escribiendo, dictando ni
+// sin hacer nada) y se contesta escribiendo en el chat o desde la hoja. La app va offscreen, con un micrófono y un `handy` de mentira y el `claude`
 // falso, que recibe la nota y contesta por el MCP de Trama de verdad (TRAMA_FALSO_MCP). Nada toca `pa`, el tablero ni Claude de verdad.
 //   npm run build && node scripts/prueba-preguntas.mjs
 //   FOTOS=<carpeta>   además deja las capturas de antes y después
@@ -75,6 +76,7 @@ async function abrir(env, maquinas = null) {
     HILOS_TABLERO: "/bin/false",
     HILOS_TAILSCALE: "/bin/false",
     HILOS_HISTORIAL: "0",
+    HILOS_HANDY: path.join(raiz, "scripts/handy-falso.sh"),
     HILOS_LOCAL: path.join(tmp, "run"),
     HILOS_BUILD: tmp,
     CLAUDE_CONFIG_DIR: path.join(tmp, "claude"),
@@ -140,6 +142,10 @@ async function abrir(env, maquinas = null) {
   // Con fixtures la guía se recuerda en el navegador: se apaga ahí y se recarga.
   await cdp("Page.enable");
   await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("trama.guias", JSON.stringify({ off: true, vistas: {} }))` });
+  // El micrófono es un tono: nunca el de la máquina.
+  await cdp("Page.addScriptToEvaluateOnNewDocument", {
+    source: `navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(); const o = c.createOscillator(); const d = c.createMediaStreamDestination(); o.connect(d); o.start(); return d.stream; };`,
+  });
   await cdp("Page.reload");
   await hasta(() => !!document.querySelector(".app"), "la app montada");
   await espera(500);
@@ -238,8 +244,17 @@ try {
   await a.hasta(() => !!document.querySelector(".caja textarea"), "la caja");
   await escribir("tres preguntas");
   ok(await a.hasta(() => /^Te esperan 3/.test(document.querySelector(".hoja-pil-t b")?.textContent ?? ""), "las tres"), `el líder pregunta tres cosas (${await tarjetas()})`);
-  ok(await a.hasta(hojaArriba, "la hoja"), "y la hoja sube sola");
-  await a.foto("1-antes-preguntas-abiertas");
+  // Sin hacer nada: sólo la píldora, con la señal y el anuncio; el foco no se mueve.
+  await a.hasta(() => !!document.querySelector(".hoja-senal"), "la señal");
+  ok(!(await a.en(hojaArriba)), "quieto: la hoja no sube sola");
+  ok(await a.en(() => !!document.querySelector(".hoja-senal") && /Te espera: ¿Qué base usamos\?/.test(document.querySelector('.hoja-voz[role="status"]')?.textContent ?? "")), "la píldora avisa que llegó, a la vista y para el lector");
+  ok(await a.en(() => !document.activeElement?.closest(".hoja-cel, .hoja-pil")), "sin llevarse el foco");
+  ok((await tarjetas()).includes("¿Qué base usamos?"), "y dice qué se pregunta");
+  await espera(1800); // la señal termina de apagarse
+  await a.foto("pildora");
+  ok(await a.tocar(".hoja-pil"), "tocar la píldora");
+  ok(await a.hasta(hojaArriba, "la hoja"), "la sube");
+  await a.foto("hoja-sin-fotos");
   await achicar();
 
   const t0 = Date.now();
@@ -274,12 +289,76 @@ try {
   }
   ok(await a.hasta(() => document.querySelectorAll("[data-pregunta-resp]").length === 2 && document.querySelector(".hoja-pil-t b")?.textContent === "Te espera", "lo mismo al recargar"), "recargar conserva las dos cosas");
 
-  ok(await a.hasta(hojaArriba, "la hoja al recargar"), "al abrir de nuevo, la hoja sube con la que queda");
+  // Al entrar a un chat con una pregunta ya abierta.
+  await espera(900);
+  ok(!(await a.en(hojaArriba)), "al entrar: la hoja no sube sola");
+  ok(await a.tocar(".hoja-pil"), "se abre tocándola");
+  ok(await a.hasta(hojaArriba, "la hoja"), "con la que queda");
   ok(await a.tocar(".hoja-c .tp-op", "Inglés"), "tocar la que queda");
   ok(await a.hasta(() => document.querySelectorAll("[data-pregunta-resp]").length === 3 && !document.querySelector(".hoja-pil") && !document.querySelector(".hoja-cel[data-abierta]"), "ninguna abierta"), "todavía sirve: no queda ninguna abierta");
   ok(await a.hasta(() => document.querySelector(".conv")?.textContent.includes("eco: Respuesta a tu pregunta"), "que le llegue"), "y al líder le llega como respuesta");
   ok((await globos("Nota interna")) === 0, "la nota sigue sin verse");
   await a.foto("4-despues-todas-contestadas");
+  await libre();
+
+  // Escribiendo: llega con el teclado en la caja y algo a medio escribir.
+  await escribir("tres preguntas en un rato");
+  await a.tocar(".caja textarea");
+  await a.cdp("Input.insertText", { text: "esto va a medias" });
+  ok(await a.hasta(() => !!document.querySelector(".hoja-pil"), "la píldora"), "escribiendo: llega la pregunta");
+  await espera(700);
+  ok(!(await a.en(hojaArriba)), "escribiendo: la hoja no sube sola");
+  ok(await a.en(() => document.activeElement?.matches(".caja textarea") && document.activeElement.value === "esto va a medias"), "el foco y lo escrito siguen ahí");
+  // Se sueltan para la prueba que sigue.
+  await a.tocar(".hoja-pil");
+  await a.hasta(hojaArriba, "la hoja");
+  await espera(600);
+  ok(await a.tocar(".hoja-c .tp-saltar"), "no contestarlas");
+  ok(await a.hasta(() => !document.querySelector(".hoja-pil") && !document.querySelector(".hoja-cel[data-abierta]"), "sin preguntas"), "se van");
+  await libre();
+  await a.en(() => {
+    const c = document.querySelector(".caja textarea");
+    c.focus();
+    c.select();
+    document.execCommand("delete");
+  });
+
+  // Dictando: el micrófono abierto, sin foco en ningún campo.
+  await escribir("tres preguntas en un rato");
+  await a.en(() => document.activeElement?.blur());
+  ok(await a.tocar(".dic .dic-b"), "apretar el micrófono");
+  ok(await a.hasta(() => document.querySelector(".dic .dic-b")?.dataset.fase === "grabando", "grabando"), "graba");
+  ok(await a.hasta(() => !!document.querySelector(".hoja-pil"), "la píldora"), "dictando: llega la pregunta");
+  await espera(900);
+  ok(!(await a.en(hojaArriba)), "dictando: la hoja no sube sola");
+  ok(await a.en(() => document.querySelector(".dic .dic-b")?.dataset.fase === "grabando"), "y sigue grabando");
+  await a.foto("dictando-con-pregunta");
+  ok(await a.tocar(".hoja-pil"), "abrir la hoja grabando");
+  ok(await a.hasta(hojaArriba, "la hoja"), "sube");
+  await espera(700);
+  const libres = () =>
+    a.en(() =>
+      [...document.querySelectorAll(".dic button")].every((b) => {
+        const r = b.getBoundingClientRect();
+        return !b.closest("[inert]") && b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }),
+    );
+  ok((await a.en(() => document.querySelectorAll(".dic button").length)) === 2 && (await libres()), "con la hoja arriba se puede terminar o cancelar");
+  ok(await a.en(() => document.querySelector(".hoja-c").getBoundingClientRect().bottom <= document.querySelector(".caja-zona .caja").getBoundingClientRect().top), "la hoja no tapa la caja");
+  await a.foto("5-hoja-grabando");
+  ok(await a.tocar('.dic .dic-b[data-fase="grabando"]'), "terminar");
+  ok(await a.hasta(() => document.querySelector(".caja textarea")?.value.startsWith("dictado de prueba"), "el texto"), "lo dictado queda en la caja del chat");
+  ok(await a.en(() => [...document.querySelectorAll(".hoja-c .tp-campo")].every((c) => !c.value)), "y no en la respuesta de la pregunta");
+  ok((await a.en(hojaArriba)) && /^Te esperan 3/.test(await tarjetas()), "la pregunta sigue abierta");
+  await achicar();
+  ok(await a.en(() => document.querySelector(".caja textarea").value.startsWith("dictado de prueba")), "bajarla no pierde nada");
+  // Cancelar: la grabación se va y lo escrito queda.
+  const escrito = await a.en(() => document.querySelector(".caja textarea").value);
+  ok(await a.tocar(".dic .dic-b"), "grabar otra vez");
+  ok(await a.hasta(() => document.querySelector(".dic .dic-b")?.dataset.fase === "grabando", "grabando"), "graba");
+  ok(await a.tocar(".dic .clip"), "cancelar");
+  ok(await a.hasta(() => document.querySelector(".dic .dic-b")?.dataset.fase === "libre", "libre"), "corta sin transcribir");
+  ok((await a.en(() => document.querySelector(".caja textarea").value)) === escrito, "y no toca lo escrito");
 } finally {
   a.cerrar();
 }

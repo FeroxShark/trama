@@ -1,6 +1,6 @@
 // La hoja del celular: lo que el chat pregunta, el permiso y «Cómo va» suben desde abajo sobre la conversación atenuada (sólo con `useAngosto`).
 // Una sola pieza: sigue al dedo 1 a 1 (desde la cabecera, o desde el contenido si está arriba de todo), se agarra a mitad de camino, y al bajarla
-// queda la píldora arriba de la caja. El Atrás del teléfono la cierra a ella antes que al chat. Se dibuja adentro de `.hilo`: con la lista
+// queda la píldora arriba de la caja. Ninguna pregunta ni permiso sube solo. El Atrás del teléfono la cierra a ella antes que al chat. Se dibuja adentro de `.hilo`: con la lista
 // adelante se va con él. Lo recién aparecido no toma toques por un instante (`toqueVale`).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -11,7 +11,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { cerrarEstado, useEstadoAbierto } from "./estado-chat-abierto";
-import { bajaAlSoltar, conDedo, cuadro, hayAdjuntando, pedidoVigente, toqueVale, type Punto } from "./hoja-celular-logica";
+import { bajaAlSoltar, conDedo, cuadro, hayGrabacion, pedidoVigente, toqueVale, type Punto } from "./hoja-celular-logica";
 import { aparecioPregunta } from "./preguntas-logica";
 import "./hoja-celular.css";
 
@@ -40,8 +40,10 @@ type Props = {
   nombre: string;
   /** El renglón de arriba: lo que se agarra. */
   cabecera: ReactNode;
-  /** La caja de escribir queda a la vista y en uso debajo de la hoja («Cómo va»). */
+  /** La caja de escribir queda a la vista y en uso debajo de la hoja («Cómo va», o una pregunta abierta mientras se dicta). */
   conCaja?: boolean;
+  /** Adónde vuelve el foco al bajar, si estaba adentro. */
+  vuelveA?: string;
   /** Bajando ya no toma toques (ni se la puede volver a agarrar): lo de abajo se usa en el acto. */
   seSuelta?: boolean;
   alCerrar: () => void;
@@ -52,7 +54,7 @@ type Props = {
 
 export function HojaCelular(p: Props) {
   useIdioma();
-  const { clave, conCaja = false, seSuelta = false, alCerrar, alAbrir } = p;
+  const { clave, conCaja = false, vuelveA = conCaja ? ".ech-tira" : ".hoja-pil", seSuelta = false, alCerrar, alAbrir } = p;
   const marca = useRef<HTMLSpanElement>(null);
   const raiz = useRef<HTMLDivElement>(null);
   const hoja = useRef<HTMLDivElement>(null);
@@ -227,7 +229,7 @@ export function HojaCelular(p: Props) {
     return () => {
       const suyo = hoja.current?.contains(document.activeElement);
       for (const n of atras) n.inert = false;
-      if (suyo) casa.querySelector<HTMLElement>(conCaja ? ".ech-tira" : ".hoja-pil")?.focus({ preventScroll: true });
+      if (suyo) casa.querySelector<HTMLElement>(vuelveA)?.focus({ preventScroll: true });
     };
   }, [abierta, casa, conCaja, montada]);
   useLayoutEffect(() => {
@@ -292,7 +294,7 @@ export function HojaCelular(p: Props) {
 }
 
 /** La píldora de arriba de la caja: qué hay, y un toque para verlo. */
-export function Pildora({ icono, titulo, junto, detalle, abierta, alAbrir, pide = false }: { icono: ReactNode; titulo: string; /** Al lado del título. */ junto?: ReactNode; detalle: string; abierta: boolean; alAbrir: () => void; pide?: boolean }) {
+export function Pildora({ icono, titulo, junto, detalle, abierta, alAbrir, pide = false, llegada = 0 }: { icono: ReactNode; titulo: string; /** Al lado del título. */ junto?: ReactNode; detalle: string; abierta: boolean; alAbrir: () => void; pide?: boolean; /** Cambia cuando llega algo: repite la señal. */ llegada?: number }) {
   return (
     // `pide`: el mismo nombre de la tarjeta del escritorio, que es donde Misión y «Cómo va» van a contestar.
     <div className={pide ? "hoja-lugar pide" : "hoja-lugar"}>
@@ -306,6 +308,7 @@ export function Pildora({ icono, titulo, junto, detalle, abierta, alAbrir, pide 
           <small>{detalle}</small>
         </span>
         <ChevronUp className="hoja-pil-ir" size={20} strokeWidth={2} aria-hidden="true" />
+        {llegada ? <span key={llegada} className="hoja-senal" aria-hidden="true" /> : null}
       </button>
     </div>
   );
@@ -314,12 +317,16 @@ export function Pildora({ icono, titulo, junto, detalle, abierta, alAbrir, pide 
 /** Algo que espera a la persona: su clave estable, en una línea, y lo que va adentro de la hoja. */
 export type PedidoHoja = { clave: string; titulo: string; nodo: ReactNode };
 
-/** Los permisos y las preguntas abiertas del chat, de a uno. Uno nuevo sube solo, salvo que la persona esté escribiendo o mirando «Cómo va». */
+/** Los permisos y las preguntas abiertas del chat, de a uno. Uno nuevo nunca sube solo (ni al entrar al chat): deja la píldora, con una señal
+ *  corta y el anuncio para el lector de pantalla, sin mover el foco ni tapar. La hoja sube cuando la persona la toca. */
 export function PedidosCelular({ sid, maquina, pedidos }: { sid: string; /** Dónde corre el chat (`undefined`: acá). */ maquina?: string; pedidos: readonly PedidoHoja[] }) {
   useIdioma();
   const claves = pedidos.map((x) => x.clave);
   const [actual, setActual] = useState<string | null>(null);
   const [abierta, setAbierta] = useState(false);
+  // Abierta mientras se dicta: la caja queda en uso, y así hasta que la hoja se vuelva a abrir (cambiarlo al parar la haría saltar).
+  const [conCaja, setConCaja] = useState(false);
+  const [llegada, setLlegada] = useState(0);
   const estado = useEstadoAbierto(sid);
   const antes = useRef<readonly string[]>([]);
   const vigente = pedidoVigente(claves, actual);
@@ -328,10 +335,10 @@ export function PedidosCelular({ sid, maquina, pedidos }: { sid: string; /** Dó
   useEffect(() => {
     if (vigente !== actual) setActual(vigente);
     if (!claves.length) setAbierta(false);
-    const escribe = document.activeElement?.matches("textarea, input:not([type=button])") ?? false;
-    if (aparecioPregunta(antes.current, claves) && !escribe && !hayAdjuntando() && (!estado || estado.sola)) {
-      cerrarEstado(sid, true);
-      setAbierta(true);
+    if (aparecioPregunta(antes.current, claves)) {
+      setLlegada((n) => n + 1);
+      // Las fotos de la hoja (`scripts/captura.sh`): ahí no hay dedo que toque la píldora.
+      if (MODO.captura && !MODO.interactivo && !MODO.variante?.includes("pildora")) setAbierta(true);
     }
     antes.current = claves;
   }, [claves.join("\n")]);
@@ -339,12 +346,21 @@ export function PedidosCelular({ sid, maquina, pedidos }: { sid: string; /** Dó
     if (estado && abierta) estado.sola ? cerrarEstado(sid) : setAbierta(false);
   }, [estado]);
   const n = pedidos.length;
+  const abrir = () => {
+    cerrarEstado(sid);
+    setConCaja(hayGrabacion());
+    setAbierta(true);
+  };
   return (
     <>
       <HojaCelular
         abierta={abierta && !!x}
         clave={vigente ?? ""}
         nombre={x ? `${t("hoja.teEspera")}. ${x.titulo}` : t("hoja.teEspera")}
+        conCaja={conCaja}
+        // Con la caja a la vista, bajando no le tapa los botones.
+        seSuelta={conCaja}
+        vuelveA=".hoja-pil"
         alCerrar={() => setAbierta(false)}
         alAbrir={x ? () => setAbierta(true) : undefined}
         cabecera={
@@ -385,12 +401,14 @@ export function PedidosCelular({ sid, maquina, pedidos }: { sid: string; /** Dó
           junto={<EtiquetaMaquina maquina={maquina} size={15} soloOtra />}
           detalle={x.titulo}
           abierta={abierta}
-          alAbrir={() => {
-            cerrarEstado(sid);
-            setAbierta(true);
-          }}
+          alAbrir={abrir}
+          llegada={llegada}
         />
       ) : null}
+      {/* Puesto siempre: un lector de pantalla no anuncia una región que aparece ya con el texto. */}
+      <span className="hoja-voz" role="status">
+        {x && llegada ? <span key={llegada}>{`${t("hoja.teEspera")}: ${x.titulo}`}</span> : null}
+      </span>
     </>
   );
 }

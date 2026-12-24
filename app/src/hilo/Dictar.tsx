@@ -5,12 +5,13 @@
 // callada. Por http (el celular en la tailnet) el navegador no deja usar el micrófono: el botón se ve apagado y dice por qué.
 import { LoaderCircle, Mic, RotateCcw, Square, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { esAngosto } from "../angosto";
+import { esAngosto, useAngosto } from "../angosto";
 import { latir } from "../barra/latido";
 import { fuente } from "../datos/fuente";
 import { t as tr } from "../i18n";
 import { MODO } from "../modo";
 import { leerBorrador, llenarBorrador } from "./borradores";
+import { marcarGrabando } from "./hoja-celular-logica";
 import { aWav, agregarDictado, empezar, ErrorDictado, MINIMO_S, reloj, soporte, TOPE_S, type Grabacion } from "./dictado";
 
 type Fase = "libre" | "pidiendo" | "grabando" | "transcribiendo" | "error";
@@ -55,6 +56,10 @@ export function Dictar({ clave, alError, alNota, alListo }: Props) {
     }, 250);
     return () => clearInterval(id);
   }, [fase]);
+
+  // Con el micrófono abierto, la hoja de una pregunta deja la caja a la vista (HojaCelular.tsx).
+  const angosto = useAngosto();
+  useEffect(() => (fase === "pidiendo" || fase === "grabando" ? marcarGrabando() : undefined), [fase]);
 
   // El punto que late y el aro que gira los mueve latido.ts (nada de animaciones CSS infinitas).
   useEffect(() => {
@@ -135,6 +140,8 @@ export function Dictar({ clave, alError, alNota, alListo }: Props) {
   };
 
   const descartar = () => {
+    grabando.current?.g.cancelar();
+    grabando.current = null;
     guardado.current = null;
     alError(null);
     setFase("libre");
@@ -155,7 +162,7 @@ export function Dictar({ clave, alError, alNota, alListo }: Props) {
 
   return (
     <div className="dic" data-fase={fase} data-sop={sop === "si" ? undefined : sop}>
-      {fase === "error" ? (
+      {fase === "error" || (fase === "grabando" && angosto) ? (
         <button type="button" className="clip" aria-label={tr("dictado.descartar")} data-tip={tr("dictado.descartar")} onMouseDown={(e) => e.preventDefault()} onClick={descartar}>
           <X size={13} strokeWidth={2} />
         </button>

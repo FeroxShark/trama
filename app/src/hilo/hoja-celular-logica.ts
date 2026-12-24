@@ -34,12 +34,27 @@ export function bajaAlSoltar(y: number, v: number, alto: number): boolean {
 // --- Una hoja a la vez -----------------------------------------------------------------------------------------------------------
 
 let adjuntando = 0;
-/** La del clip quedó abierta (devuelve cómo soltarla): mientras está, ni un pedido nuevo ni «Cómo va» suben solos, que sería una hoja sobre otra. */
+/** La del clip quedó abierta (devuelve cómo soltarla): mientras está, «Cómo va» no sube solo, que sería una hoja sobre otra. */
 export function marcarAdjuntando(): () => void {
   adjuntando++;
   return () => void adjuntando--;
 }
 export const hayAdjuntando = (): boolean => adjuntando > 0;
+
+// --- El micrófono abierto --------------------------------------------------------------------------------------------------------
+
+let grabando = 0;
+/** Se está dictando (devuelve cómo soltarlo): la hoja de una pregunta se abre dejando la caja a la vista, así la grabación se puede terminar. */
+export function marcarGrabando(): () => void {
+  grabando++;
+  return () => void grabando--;
+}
+export const hayGrabacion = (): boolean => grabando > 0;
+
+// --- Lo que dice la píldora ------------------------------------------------------------------------------------------------------
+
+/** La pregunta sin las marcas de markdown: la píldora es texto plano. */
+export const enPlano = (s: string): string => s.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/\*\*|__|`/g, "").replace(/\s+/g, " ").trim();
 
 // --- El toque accidental ---------------------------------------------------------------------------------------------------------
 

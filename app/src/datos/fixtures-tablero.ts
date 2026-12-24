@@ -254,12 +254,13 @@ export function conDejados(crudo: unknown, ahora: number, variante: string | und
   return { ...t, vista: { ...t.vista, columnas: { ...t.vista.columnas, "espera-dueno": [...abiertos, ...t.vista.columnas["espera-dueno"]] } }, hecho: [...hechos, ...t.hecho] };
 }
 
-/** Una pregunta con fotos inventadas: `fotos` (tres acostadas), `fotos-paradas`, `foto-unica`, `foto-falta` (la segunda no está) y `foto-sin` (la misma, sin fotos). */
+/** Una pregunta con fotos inventadas: `fotos` (tres acostadas), `fotos-paradas`, `fotos-mezcla` (una de celular, una de PC y una común), `foto-unica`, `foto-falta` (la segunda no está) y `foto-sin` (la misma, sin fotos). */
 export function preguntaConFotos(base: object, variante: string): Record<string, unknown> {
   const [ancho, alto] = variante === "fotos-paradas" ? [412, 915] : [960, 600];
-  const foto = (tono: number, falta = false) => ({ imagen: { ruta: `/muestra/fotos/${falta ? "falta-" : ""}${ancho}x${alto}-${tono}.png`, ancho, alto } });
+  const foto = (tono: number, falta = false, [w, h] = [ancho, alto]) => ({ imagen: { ruta: `/muestra/fotos/${falta ? "falta-" : ""}${w}x${h}-${tono}.png`, ancho: w, alto: h } });
+  const mezcla: [number, number][] | null = variante === "fotos-mezcla" ? [[412, 915], [1920, 1080], [960, 600]] : null;
   const una = variante === "foto-unica";
-  const cada = (tono: number, k: number) => (una || variante === "foto-sin" ? {} : foto(tono, variante === "foto-falta" && k === 1));
+  const cada = (tono: number, k: number) => (una || variante === "foto-sin" ? {} : foto(tono, variante === "foto-falta" && k === 1, mezcla?.[k]));
   return {
     ...base,
     id: 9001,

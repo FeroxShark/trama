@@ -1,7 +1,7 @@
 // La hoja del celular (src/hilo/hoja-celular-logica.ts): cómo se mueve, cuándo vale un toque, qué pedido se ve y cómo se cuenta un permiso.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bajaAlSoltar, conDedo, cuadro, ESPERA_TOQUE_MS, llamadaDe, otrosEsperan, pedidoVigente, permisoClaro, toqueVale } from "../src/hilo/hoja-celular-logica.ts";
+import { bajaAlSoltar, conDedo, cuadro, enPlano, ESPERA_TOQUE_MS, hayGrabacion, llamadaDe, marcarGrabando, otrosEsperan, pedidoVigente, permisoClaro, toqueVale } from "../src/hilo/hoja-celular-logica.ts";
 
 test("el resorte llega y se queda, y cortado a mitad sigue desde donde estaba", () => {
   let p = { y: 600, v: 0 };
@@ -61,4 +61,16 @@ test("sin descripción se ve lo que corre; sin la llamada no se hace pasar la de
   assert.equal(permisoClaro({ herramienta: "Bash", detalle: "ls" }, { entrada: { command: "ls" } }).aLaVista, true);
   assert.equal(permisoClaro({ herramienta: "Bash", detalle: "Lista la carpeta" }, null).corre, null);
   assert.equal(permisoClaro({ herramienta: "mcp__x__y", detalle: null }, null).titulo, "permiso.titulo");
+});
+
+test("la píldora dice la pregunta sin las marcas de markdown", () => {
+  assert.equal(enPlano("¿Borro **todo** en `dist` o sólo\n[lo viejo](http://x.y)?"), "¿Borro todo en dist o sólo lo viejo?");
+});
+
+test("con el micrófono abierto se sabe hasta que se suelta", () => {
+  assert.equal(hayGrabacion(), false);
+  const soltar = marcarGrabando();
+  assert.equal(hayGrabacion(), true);
+  soltar();
+  assert.equal(hayGrabacion(), false);
 });
