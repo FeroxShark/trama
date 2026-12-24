@@ -1,12 +1,12 @@
 // Los topes de memoria del motor: cada prueba falla si lo que retiene o reserva vuelve a crecer sin límite.
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { after, mock, test } from "node:test";
+import { mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // El main se importa con los .js de sus imports (como en dist-electron): se mapean a los .ts del checkout.
 registerHooks({
@@ -24,11 +24,8 @@ const { delgado } = await import("../electron/cli/pa/hilos.ts");
 const { Lector } = await import("../electron/transcripts.ts");
 const { AlmacenMemoria } = await import("../electron/memoria-almacen.ts");
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-memoria-"));
+const tmp = carpetaTemporal("trama-memoria-");
 // La carpeta se va siempre al salir. Si matan la prueba, la borra scripts/test.mjs, que le da a este archivo un TMPDIR propio.
-const limpiar = () => rmSync(tmp, { recursive: true, force: true });
-after(limpiar);
-process.on("exit", limpiar);
 /** Un transcript de unos `mb` MB. */
 function transcript(nombre: string, mb: number): string {
   const f = path.join(tmp, `${nombre}.jsonl`);

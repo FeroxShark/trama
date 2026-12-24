@@ -4,8 +4,7 @@
 // el mismo puesto y la misma rama, con sesión limpia, el modelo elegido y el resumen de la anterior como tarea.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { testPosix } from "./plataforma.ts";
@@ -15,6 +14,7 @@ import { escapar } from "../electron/cli/pa/lanzar.ts";
 import { deps as depsReales } from "../electron/cli/pa.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const GUION = path.join(import.meta.dirname, "paridad", "claude-guion.mjs");
 const ID = "20261101-120000-4242";
@@ -26,7 +26,7 @@ const captura = (): Io & { o: string; e: string } => {
 };
 
 function sandbox(): { env: Env; raiz: string; proyecto: string; estado: string; proj: string } {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "cli-pa-seguir-con-")));
+  const raiz = realpathSync(carpetaTemporal("cli-pa-seguir-con-"));
   const home = path.join(raiz, "home");
   const proyecto = path.join(raiz, "demo");
   const estado = path.join(raiz, "estado");

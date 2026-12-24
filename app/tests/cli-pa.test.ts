@@ -3,8 +3,7 @@
 // bash en tests/paridad/casos-pa-cli.ts.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { testPosix } from "./plataforma.ts";
@@ -23,6 +22,7 @@ import type { Reparto } from "../electron/cli/pa/programas.ts";
 import { resolverRubrica } from "../electron/cli/pa/rubrica.ts";
 import { familiasTodas } from "../electron/cli/reparto.ts";
 import { GEMINI } from "../electron/modelos-tipos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const PA_BASH = path.join(import.meta.dirname, "..", "..", "motor", "bin", "pa");
 
@@ -33,7 +33,7 @@ function captura(): Io & { o: string; e: string } {
 
 /** Un sandbox: HOME, estado, registry con el proyecto git `demo`, y un env limpio (sin PA_*). */
 function sandbox(extra: Env = {}): { env: Env; raiz: string; proyecto: string; estado: string } {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "cli-pa-")));
+  const raiz = realpathSync(carpetaTemporal("cli-pa-"));
   const home = path.join(raiz, "home");
   const proyecto = path.join(raiz, "demo");
   const estado = path.join(raiz, "estado");

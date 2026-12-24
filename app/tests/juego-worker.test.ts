@@ -4,14 +4,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { esperarHasta } from "./esperar.ts";
 import { prologo, Salida, type Env } from "../electron/cli/pa/entorno.ts";
 import { Admision, puestoLibre, type OpcionesPuesto } from "../electron/cli/pa/puestos.ts";
 import type { Proyecto } from "../electron/cli/pa/worktrees.ts";
 import type { CorrerComando } from "../electron/cli/pa/prioridad.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const REMOTO: Env = { TRAMA_WORKERS_REMOTOS: "1", PA_JEFE_MAQUINA: "laptop", PA_PROTEGER_JUEGO: "1" };
 const NUBE = "claude-sonnet-5-5";
@@ -19,7 +19,7 @@ const NUBE = "claude-sonnet-5-5";
 type Foto = "sin-juego" | "juego" | "juego-sin-cuota" | "desconocido";
 
 function armar(extra: Env = {}) {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "pa-juego-"));
+  const raiz = carpetaTemporal("pa-juego-");
   const state = path.join(raiz, "estado");
   const ruta = path.join(raiz, "demo");
   mkdirSync(ruta, { recursive: true });

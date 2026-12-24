@@ -25,6 +25,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { sinSesionReal, taparPortales } from "../electron/sesion-prueba.ts";
 import { paraleloPorMemoria, turnoOSalir } from "../electron/turno.ts";
+import { sobrasEn } from "./temporales.mjs";
 
 const MARCA = "TRAMA_TEST_MARCA";
 const POSIX = process.platform !== "win32";
@@ -362,6 +363,13 @@ function correr(archivo) {
       hijo.stderr.destroy();
       await bajados(hijo.pid, clave);
       activos.delete(clave);
+      // Una carpeta nuestra que sigue ahí es de este archivo (el temporal es sólo suyo): suelto la dejaría en /tmp (tablero #3190).
+      // En Windows sólo se avisa: un hijo que todavía la tiene abierta no deja borrarla.
+      const quedo = colgado ? [] : sobrasEn(temporal);
+      if (quedo.length) {
+        trozos.push(Buffer.from(`\n##[${POSIX ? "error" : "warning"}]${archivo}: dejó sin borrar ${quedo.length} carpeta(s) temporal(es): ${quedo.slice(0, 5).join(", ")} (scripts/temporales.mjs)\n`));
+        if (POSIX) codigo ||= 1;
+      }
       borrar(temporal);
       resolve({ archivo, codigo, colgado, sobraron, salida: Buffer.concat(trozos).toString("utf8") });
     };

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { esperarHasta } from "./esperar.ts";
@@ -15,9 +15,10 @@ import { puestoLibre as puestoLibreRamas, wtDePuesto } from "../electron/cli/pa/
 import { podarIntegradas } from "../electron/cli/pa/ramas.ts";
 import { Modelos, problemaModelos, topeDeGrupo, type TopeVivos } from "../electron/cli/pa/modelos.ts";
 import type { Proyecto } from "../electron/cli/pa/worktrees.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 function armar(extra: Env = {}, conGit = true) {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "pa-puestos-"));
+  const raiz = carpetaTemporal("pa-puestos-");
   const state = path.join(raiz, "estado");
   const ruta = path.join(raiz, "demo");
   mkdirSync(ruta, { recursive: true });
@@ -230,7 +231,7 @@ test("cola: se reescribe sólo al cambiar de clase o cada 5 s", () => {
 });
 
 test("RAM: MemAvailable de PA_MEMINFO en MB, -1 sin dato; fuera de Linux sale de la memoria libre inyectada (por defecto os.freemem())", () => {
-  const d = mkdtempSync(path.join(os.tmpdir(), "pa-meminfo-"));
+  const d = carpetaTemporal("pa-meminfo-");
   const f = path.join(d, "meminfo");
   writeFileSync(f, "MemTotal:       32000000 kB\nMemFree:          100000 kB\nMemAvailable:    4096000 kB\n");
   assert.equal(memDisponibleMb({ PA_MEMINFO: f }), 4000);
@@ -426,7 +427,7 @@ test("tope_vivos: un worker suelto (su pa ya no está) cuenta para su grupo por 
 
 test("tope_vivos: modelos.json lo valida y lo lee (número, objeto con `*`, default 3, 0 = apagado)", () => {
   const leer = (extra: Record<string, unknown>) => {
-    const raiz = mkdtempSync(path.join(os.tmpdir(), "pa-tope-"));
+    const raiz = carpetaTemporal("pa-tope-");
     const archivo = path.join(raiz, "modelos.json");
     writeFileSync(archivo, JSON.stringify({ version: 1, ...extra }));
     return new Modelos({ TRAMA_MODELOS: archivo }, { out: () => {}, err: () => {} }, raiz).topeVivos();
@@ -437,7 +438,7 @@ test("tope_vivos: modelos.json lo valida y lo lee (número, objeto con `*`, defa
   assert.deepEqual(leer({ tope_vivos: { "*": 4, claude: 2 } }), { defecto: 4, porGrupo: { claude: 2 } });
   assert.deepEqual(leer({ tope_vivos: { claude: 2 } }), { defecto: 3, porGrupo: { claude: 2 } });
   // PA_TOPE_VIVOS (el arnés de paridad) lo pisa
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "pa-tope-"));
+  const raiz = carpetaTemporal("pa-tope-");
   assert.deepEqual(new Modelos({ PA_TOPE_VIVOS: "0" }, { out: () => {}, err: () => {} }, raiz).topeVivos(), { defecto: 0, porGrupo: {} });
   assert.match(problemaModelos({ version: 1, tope_vivos: -1 }), /^tope_vivos -1/);
   assert.match(problemaModelos({ version: 1, tope_vivos: "tres" }), /^tope_vivos "tres"/);

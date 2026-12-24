@@ -1,4 +1,4 @@
-// `npm run check:changed`: el chequeo rápido para workers. Mira lo que cambió contra main (o contra HEAD~1 si la rama es main)
+// `npm run check:changed`: el chequeo rápido para workers. Corre siempre los tres chequeos rápidos de `npm test`, mira lo que cambió contra main (o contra HEAD~1 si la rama es main)
 // y corre sólo lo que toca: tsc de la interfaz y de electron; los tests de app/tests que importan un archivo cambiado (directo
 // o por cadena de imports), lo nombran, tienen su nombre o corren su comando de motor/bin; la paridad de las herramientas del motor (o de su port en
 // electron/cli) que cambiaron, o de las que importan lo cambiado; y los tests de windows/ si tocaron algo ahí. Si cambia la casa
@@ -166,6 +166,24 @@ export function elegir(cambiados, archivos, { paridadCompleta = false, arbolCamb
   return { completo: todo, pruebas: [...seleccion].map((r) => path.posix.basename(r)), paridad, windows, motivos, sinTabla: huerfanos };
 }
 
+// Pruebas de pantalla que sólo corre el CI: acá se avisa cuál cubre lo tocado, no se corren (tablero #3277).
+const PANTALLA = [
+  { prueba: "prueba-acciones", toca: /^app\/(?:(?:src|electron(?!\/cli\/))\/.*(?:autointegrar|orques|ramas)|scripts\/prueba-acciones\.mjs$)/i },
+];
+
+/** Las líneas de aviso de las pruebas de pantalla que cubren lo cambiado (rutas del repo), cada una con su comando. */
+export function avisosDePantalla(cambiados) {
+  return PANTALLA.flatMap(({ prueba, toca }) => {
+    const tocados = (cambiados ?? []).filter((r) => toca.test(r));
+    if (!tocados.length) return [];
+    const mas = tocados.length > 3 ? ` y ${tocados.length - 3} más` : "";
+    return [`FALTA la prueba de pantalla ${prueba} (la corre el CI y check:changed no): cubre ${tocados.slice(0, 3).join(", ")}${mas}. Desde app/: npm run build && node scripts/${prueba}.mjs`];
+  });
+}
+
+/** Los chequeos rápidos de `npm test`: van siempre, toquen lo que toquen (tablero #3247). */
+export const RAPIDOS = ["chequeo-esperas", "chequeo-colores", "chequeo-i18n"];
+
 // ── Lo que lee del repo y de git (no cubierto por elegir) ──────────────────────────────────────────────────────
 
 export const git = (...args) => {
@@ -286,6 +304,14 @@ async function main() {
   if (base) process.stdout.write(`check:changed: contra ${base.slice(0, 9)}\n`);
   else process.stdout.write("check:changed: no hay contra qué comparar (sin main ni HEAD~1): corre todo\n");
   const cambiados = base ? cambiadosDesde(base) : null;
+  // Tardan 1 s y van antes que nada: ni esperan turno ni gastan los tsc si ya fallan.
+  for (const c of RAPIDOS) {
+    const r = await correr(c, process.execPath, [path.join(APP, "scripts", `${c}.mjs`)]);
+    if (!r.ok) return r.codigo || 1;
+  }
+  const avisos = avisosDePantalla(cambiados);
+  const avisar = () => avisos.forEach((a) => process.stdout.write(`\n${a}\n`));
+  process.once("exit", avisar); // al final, con verde o con falla: que sea lo último que se lee
   // Al integrar, las pruebas que recorren el árbol van siempre: también miran el contenido de archivos que ningún test importa.
   const arbolCambiado = base && !INTEGRANDO ? arbolCambiadoDesde(base) : true;
   const archivos = leerArchivos();

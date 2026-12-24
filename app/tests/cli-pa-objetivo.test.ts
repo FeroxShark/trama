@@ -2,8 +2,7 @@
 // --seguir mientras falle. El motor es falso: cada "intento" es una función que deja el rastro que dejaría un pa de verdad.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { tipoAlSalir } from "./tipo-al-salir.ts";
@@ -13,6 +12,7 @@ import type { Env, Io } from "../electron/cli/pa/entorno.ts";
 import { mensajeDeFalla, resultadoFinal, ultimasLineas } from "../electron/cli/pa/objetivo.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 function captura(): Io & { o: string; e: string } {
   const c = { o: "", e: "", out: (s: string) => void (c.o += s), err: (s: string) => void (c.e += s) };
@@ -21,7 +21,7 @@ function captura(): Io & { o: string; e: string } {
 
 /** Un sandbox: HOME, estado, registry con el proyecto git `demo`, un worktree de mentira y un env limpio. */
 function sandbox() {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "cli-pa-objetivo-")));
+  const raiz = realpathSync(carpetaTemporal("cli-pa-objetivo-"));
   const home = path.join(raiz, "home");
   const proyecto = path.join(raiz, "demo");
   const estado = path.join(raiz, "estado");

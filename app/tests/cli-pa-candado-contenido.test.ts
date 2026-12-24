@@ -5,8 +5,7 @@
 // sustitución) sí cae, pero sólo con Claude instalado y con sesión. Un motivo que no es el candado se queda como siempre.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
@@ -14,9 +13,10 @@ import type { Env, Io } from "../electron/cli/pa/entorno.ts";
 import { chequeoAgy, chequeoCodex, esCandado, textoDe, type ResultadoChequeo } from "../electron/cli/pa/motores/chequeo.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 function sandbox(extra: Env = {}): Env {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "cli-pa-candado-")));
+  const raiz = realpathSync(carpetaTemporal("cli-pa-candado-"));
   const home = path.join(raiz, "home");
   const proyecto = path.join(raiz, "demo");
   mkdirSync(path.join(home, ".config", "proyectos"), { recursive: true });
@@ -103,7 +103,7 @@ for (const [motor, modelo] of MODELOS) {
 
   test(`candado + -m explícito a ${motor}: sin_cupo no cambia nada (ni otro ni fallar)`, async () => {
     for (const v of ["otro", "fallar"]) {
-      const f = path.join(realpathSync(mkdtempSync(path.join(os.tmpdir(), "cli-pa-candado-m-"))), "m.json");
+      const f = path.join(realpathSync(carpetaTemporal("cli-pa-candado-m-")), "m.json");
       writeFileSync(f, JSON.stringify({ version: 1, sin_cupo: v }));
       const r = await correr({ via: "explicito", modelo, motivo: CANDADO, env: { TRAMA_MODELOS: f } });
       assert.equal(r.rc, 96, `${v}: ${r.e}`);
@@ -179,7 +179,7 @@ test("otro motivo (no el candado) + -m explícito a gemini: sigue como siempre (
 });
 
 test("otro motivo + -m explícito a codex con sin_cupo=fallar: 96 por sin_cupo, no por el candado", async () => {
-  const f = path.join(realpathSync(mkdtempSync(path.join(os.tmpdir(), "cli-pa-candado-m-"))), "m.json");
+  const f = path.join(realpathSync(carpetaTemporal("cli-pa-candado-m-")), "m.json");
   writeFileSync(f, JSON.stringify({ version: 1, sin_cupo: "fallar" }));
   const r = await correr({ via: "explicito", modelo: "codex:gpt-6-luna-low", motivo: "codex no tiene sesión iniciada (codex login)", env: { TRAMA_MODELOS: f } });
   assert.equal(r.rc, 96, r.e);

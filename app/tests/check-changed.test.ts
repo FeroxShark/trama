@@ -1,10 +1,10 @@
 // `npm run check:changed` (scripts/check-changed.mjs): la elección de qué correr, sin git ni disco. Un grafo chico de archivos
 // inventados: qué test entra por import, por nombre, por mención, y cuándo la paridad o todo el suite.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { elegir, PRUEBAS_ARBOL } from "../scripts/check-changed.mjs";
+import { avisosDePantalla, elegir, PRUEBAS_ARBOL, RAPIDOS } from "../scripts/check-changed.mjs";
 
 /** Un archivo de app/ del grafo: ruta, texto y lo que importa. */
 const f = (ruta: string, importa: string[] = [], texto = "") => ({ ruta, texto, importa });
@@ -123,4 +123,17 @@ test("cada prueba de PRUEBAS_ARBOL existe en app/tests", () => {
   assert.ok(PRUEBAS_ARBOL.includes("tests/mayusculas.test.ts"));
   assert.ok(PRUEBAS_ARBOL.includes("tests/rutas.test.ts"));
   for (const r of PRUEBAS_ARBOL) assert.ok(existsSync(path.join(appDir, r)), `falta ${r}`);
+});
+
+test("los tres chequeos rápidos de npm test están en check:changed", () => {
+  const npmTest = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "..", "package.json"), "utf8")).scripts.test as string;
+  assert.deepEqual([...npmTest.matchAll(/scripts\/(chequeo-[a-z0-9]+)\.mjs/g)].map((m) => m[1]).sort(), [...RAPIDOS].sort());
+});
+
+test("tocar integrar solo, orquestación o ramas avisa que falta prueba-acciones, con su comando", () => {
+  for (const r of ["app/electron/autointegrar.ts", "app/electron/orquestacion.ts", "app/src/hilo/Ramas.tsx"]) {
+    assert.match(avisosDePantalla([r]).join(), /prueba-acciones.*node scripts\/prueba-acciones\.mjs/, r);
+  }
+  assert.deepEqual(avisosDePantalla(["app/electron/cli/pa/ramas.ts", "app/src/tokens.css", "app/src/programados.ts"]), []);
+  assert.deepEqual(avisosDePantalla(null), []);
 });

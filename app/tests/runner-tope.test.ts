@@ -120,3 +120,12 @@ test("si el runner muere sin avisar (SIGKILL), el vigía borra los temporales", 
   await esperar(() => readdirSync(c.base).length === 0, 15_000);
   assert.ok(existsSync(path.join(c.afuera, "intacto")));
 });
+
+test("una carpeta nuestra que queda falla el archivo; con carpetaTemporal no queda aunque la prueba falle", { timeout: 60_000 }, async () => {
+  const mal = await runner("sobras", { TRAMA_TEST_SOBRA: "1" }).fin;
+  assert.equal(mal.codigo, process.platform === "win32" ? 0 : 1, mal.salida);
+  assert.match(mal.salida, /dejó sin borrar 1 carpeta\(s\) temporal\(es\): pa-juego-/);
+  const bien = await runner("sobras", {}).fin;
+  assert.match(bien.salida, /falla a propósito/);
+  assert.doesNotMatch(bien.salida, /dejó sin borrar/);
+});

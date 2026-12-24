@@ -6,11 +6,11 @@
 //   npm run build && node scripts/medir-celular.mjs [carpeta de otra app compilada, para comparar] [--pedidos]
 import "./electron-aislado.mjs"; // primero: Chrome y el núcleo quedan sin la sesión de la persona
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { carpetaTemporal } from "./temporales.mjs";
 
 const HILOS = 579;
 const RED = { latency: 100, downloadThroughput: (10e6 / 8), uploadThroughput: (10e6 / 8) };
@@ -82,7 +82,7 @@ function lista() {
 async function medir(que, app) {
   const args = process.argv;
   const espera = (ms) => new Promise((r) => setTimeout(r, ms));
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-medir-cel-"));
+  const tmp = carpetaTemporal("trama-medir-cel-");
   const de = (...p) => path.join(tmp, ...p);
   for (const d of ["pa", "hilos", "sesiones", "tablero", "home", "claude"]) mkdirSync(de(d));
   const json = JSON.stringify(lista());
