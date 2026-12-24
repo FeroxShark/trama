@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.92
 
 - **Updating is told at the top of the sidebar, next to the weaving logo,** with no popups covering it: the step, how long is left (from the second time on), who it is waiting for and what to do if it fails.
 - **While updating, the Trama logo weaves itself** in the computer window, and if something fails it says so in plain words.

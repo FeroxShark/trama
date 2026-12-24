@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.92
 
 - **Actualizar se cuenta arriba de la barra, al lado del logo que se teje,** sin globitos que la tapen: el paso, cuánto falta (desde la segunda vez), a quién espera y qué hacer si falla.
 - **Mientras se actualiza, el logo de Trama se teje** en la ventana de la computadora, y si algo falla lo dice en palabras claras.
