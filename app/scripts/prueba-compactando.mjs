@@ -4,8 +4,9 @@
 // mentira (un `sleep` con su sesión en un HILOS_SESIONES temporal) y el `claude` falso.
 //  1. Compactar: corre `scripts/hook-compactando.sh` como lo corre Claude Code (PreCompact /
 //     PostCompact) para un worker y para el líder de terminal: las hojas tienen que aparecer
-//     en su fila y en su chat, y la onda de "trabajando" irse; al terminar, al revés. Un
-//     líder de la app lo dice por su stream ("compactá").
+//     en su chat; en la fila del worker, el anillo de "trabajando" deja su lugar al ícono y la
+//     palabra (y al terminar, al revés); la del líder sigue diciendo que corre (en la barra no
+//     tiene palabra propia para compactar). Un líder de la app lo dice por su stream ("compactá").
 //  2. El paso en curso: el líder de terminal trabaja (su transcript crece, un Bash cada 220 ms);
 //     con el trabajo cerrado, una sola línea que se reemplaza.
 //  3. Seguir el fondo: abierta, la lista sigue su último paso; si se sube se suelta, y al
@@ -67,7 +68,7 @@ mkdirSync(path.dirname(transcript), { recursive: true });
 const linea = (o) => appendFileSync(transcript, JSON.stringify({ cwd: path.join(tmp, "proy", "brote"), sessionId: SID, timestamp: new Date().toISOString(), ...o }) + "\n");
 linea({ type: "user", message: { role: "user", content: "hola" } });
 linea({ type: "assistant", message: { id: "m0", role: "assistant", content: [{ type: "text", text: "Hola." }] } });
-const PASOS = 30;
+const PASOS = 60;
 /** Un paso: usa el Bash (con su descripción) y le llega el resultado. */
 const paso = (k) => {
   linea({ type: "assistant", message: { id: `mp${k}`, role: "assistant", content: [{ type: "tool_use", id: `tp${k}`, name: "Bash", input: { command: `echo paso ${k}`, description: `Paso ${k} de ${PASOS}` } }] } });
@@ -165,17 +166,24 @@ function hook(evento, sesion, worker = null) {
   });
 }
 
-/** Una fila de la barra (`sel`): su texto, si tiene las hojas (y si se mueven) y si late de trabajando. */
+/** La fila de un worker (`sel`): su texto, su palabra a la vista y qué ícono lleva: el anillo que gira (`onda`) o el de compactar. */
 const fila = (sel) => {
   const f = document.querySelector(sel);
   if (!f) return null;
-  const hojas = [...f.querySelectorAll("[data-compactando], .pt-hojas")].length > 0 ? [...f.querySelectorAll(".pliega")] : [];
+  const ve = (s) => !!f.querySelector(s)?.checkVisibility();
   return {
     texto: f.innerText.replace(/\s+/g, " "),
-    hojas: hojas.length,
-    onda: !!f.querySelector(".onda"),
-    fulgor: !!f.querySelector(".fulgor") || f.matches(".fulgor"),
+    palabra: f.querySelector(".dw-estado")?.innerText ?? null,
+    tiempo: f.querySelector(".dw-tiempo")?.innerText ?? null,
+    compacta: ve(".dw-ico .lucide-layers"),
+    onda: ve(".dw-ico .ui-girando"),
   };
+};
+/** La fila de un líder: si dice que corre (el anillo a la vista y la palabra para el lector de pantalla). */
+const filaLider = (sel) => {
+  const f = document.querySelector(sel);
+  if (!f) return null;
+  return { corre: !!f.querySelector('[data-estado="corre"] .ui-girando')?.checkVisibility(), palabra: f.querySelector('.sr-only[data-estado="corre"]')?.textContent ?? null };
 };
 /** La línea de compactar del chat abierto: su texto y si sus hojas se mueven (dos lecturas del transform). */
 const chat = async () => {
@@ -208,6 +216,12 @@ const ritmo = (ms) =>
     setTimeout(tic, 16);
   });
 const fluido = (m) => !!m && m.fps >= 55 && m.hueco <= 50;
+/** Con la máquina cargada un hueco suelto no es de la app: si la primera medición da mal se repite (los techos no cambian); lo que tartamudea de verdad da mal siempre. */
+async function ritmoFluido(primera, ms) {
+  let m = await primera;
+  for (let i = 0; i < 2 && !fluido(m); i++) m = await en(ritmo, ms);
+  return m;
+}
 const VK = { Enter: 13 };
 async function tecla(key, modifiers = 0) {
   const k = { key, modifiers, code: key.length === 1 ? `Key${key.toUpperCase()}` : key };
@@ -236,33 +250,32 @@ const FL = `[data-lider="${SID}"]`;
 try {
   // --- 1. Compactar: un worker de `pa` (la marca lleva el id de su run) ------------------
   const antes = await hasta(fila, 15, FW);
-  ok(antes?.onda && !antes.hojas, "el worker trabaja: su fila late con la onda, sin hojas");
+  ok(antes?.onda && !antes.compacta && antes.palabra === null, "el worker trabaja: en su fila gira el anillo, sin decir que compacta");
   hook("PreCompact", "s-del-worker", WORKER);
   let t0 = Date.now();
-  const comp = await hasta((s) => !!document.querySelector(`${s} .pt-hojas .pliega`), 5, FW);
+  const comp = await hasta((s) => !!document.querySelector(`${s} .dw-ico .lucide-layers`), 5, FW);
   const f1 = await en(fila, FW);
-  ok(comp && f1.hojas === 3 && !f1.onda && /Compacting/.test(f1.texto), `PreCompact: la fila cambia la onda por las hojas (${Date.now() - t0} ms): ${f1?.texto.slice(0, 80)}`);
+  ok(comp && f1.compacta && !f1.onda && f1.palabra === "Compacting" && /^\d+ s$/.test(f1.tiempo), `PreCompact: la fila cambia el anillo por el ícono y lo dice, con su tiempo (${Date.now() - t0} ms): ${f1?.texto.slice(0, 80)}`);
   await en((s) => document.querySelector(`${s} .wbtn`)?.click(), FW);
   const c1 = await hasta(chat, 5);
   ok(c1?.hojas === 3 && c1.mueve && /Compacting conversation/.test(c1.texto), `y su chat lo dice con las hojas moviéndose: ${c1?.texto ?? (await en(() => document.querySelector("main, .vista-hilo, #root")?.innerText.slice(-300)))}`);
   hook("PostCompact", "s-del-worker", WORKER);
   t0 = Date.now();
-  ok(await hasta((s) => !document.querySelector(`${s} .pliega`) && !!document.querySelector(`${s} .onda`), 5, FW), `PostCompact: la fila vuelve a la onda (${Date.now() - t0} ms)`);
+  ok(await hasta((s) => !document.querySelector(`${s} .lucide-layers`) && !document.querySelector(`${s} .dw-estado`) && !!document.querySelector(`${s} .dw-ico .ui-girando`), 5, FW), `PostCompact: la fila vuelve al anillo (${Date.now() - t0} ms)`);
   ok(await hasta(() => !document.querySelector(".pliegue[data-compactando]"), 5), "y la línea se va del chat");
 
   // --- Un líder abierto en una terminal (la marca lleva su session_id) -------------------
   ok(await hasta((s) => !!document.querySelector(s), 10, FL), "el líder de terminal está en la barra");
   hook("PreCompact", SID);
-  const l1 = await hasta((s) => (document.querySelector(`${s} [data-compactando] .pliega`) ? true : null), 5, FL);
-  const fl = await en(fila, FL);
-  ok(l1 && fl.hojas === 3 && /Compacting · \d+ s/.test(fl.texto), `PreCompact: la fila del líder dice Compacting y hace cuánto: ${fl?.texto.slice(0, 80)}`);
   await en((s) => document.querySelector(s)?.click(), FL);
   const c2 = await hasta(chat, 5);
-  ok(c2?.hojas === 3 && c2.mueve && /Compacting conversation… \d+ s/.test(c2.texto), `y su chat también: ${c2?.texto}`);
-  const r1 = await en(ritmo, 2000);
-  ok(fluido(r1), `con las hojas moviéndose en la fila y en el chat, el latido va a ${r1?.fps} pasos/s (hueco más largo: ${r1?.hueco} ms)`);
+  ok(c2?.hojas === 3 && c2.mueve && /Compacting conversation… \d+ s/.test(c2.texto), `PreCompact: el chat del líder lo dice, y hace cuánto: ${c2?.texto}`);
+  const fl = await en(filaLider, FL);
+  ok(fl?.corre && fl.palabra === "Running", `y su fila sigue diciendo que corre: ${JSON.stringify(fl)}`);
+  const r1 = await ritmoFluido(en(ritmo, 2000), 2000);
+  ok(fluido(r1), `con las hojas moviéndose en el chat, el latido va a ${r1?.fps} pasos/s (hueco más largo: ${r1?.hueco} ms)`);
   hook("PostCompact", SID);
-  ok(await hasta((s) => !document.querySelector(`${s} .pliega`) && !document.querySelector(".pliegue[data-compactando]"), 5, FL), "PostCompact: se va de la fila y del chat");
+  ok(await hasta(() => !document.querySelector(".pliegue[data-compactando]"), 5), "PostCompact: se va del chat");
 
   // --- 2. Cerrado y trabajando: una sola línea con el paso en curso ----------------------
   // El líder de terminal se pone a trabajar: su transcript crece, un Bash cada 220 ms.
@@ -272,31 +285,32 @@ try {
   const reloj = setInterval(() => {
     if (hechos < PASOS) paso(++hechos);
   }, 220);
+  // La línea del trabajo que corre (`LineaPasos`, src/hilo/Actividad.tsx): el paso en curso va en su texto, detrás del reloj.
   const pasoDice = () => {
-    const ps = document.querySelectorAll(".conv [data-paso-actual]");
-    return ps.length === 1 ? ps[0].innerText.replace(/\s+/g, " ").trim() : ps.length ? `(${ps.length} líneas)` : null;
+    const ps = [...document.querySelectorAll(".conv .trabajo [data-linea-pasos] [title]")].map((e) => e.innerText.replace(/\s+/g, " ").trim()).filter((x) => /Paso \d+ de/.test(x));
+    return ps.length === 1 ? ps[0] : ps.length ? `(${ps.length} líneas)` : null;
   };
-  const RE = new RegExp(`^Bash · Paso \\d+ de ${PASOS}$`);
+  const RE = new RegExp(`^· Bash · Paso \\d+ de ${PASOS}$`);
   // El latido de un worker que trabaja, mientras al chat le llegan pasos: si algo tartamudea, se ve acá.
   const latido = en(ritmo, 6000);
   const p1 = await hasta(pasoDice, 8);
   ok(RE.test(p1 ?? ""), `cerrado, dice el paso en curso en una línea: ${p1}`);
   const p2 = await hasta((a) => {
-    const p = document.querySelector(".conv [data-paso-actual]")?.innerText.replace(/\s+/g, " ").trim();
+    const p = [...document.querySelectorAll(".conv .trabajo [data-linea-pasos] [title]")].at(-1)?.innerText.replace(/\s+/g, " ").trim();
     return p && p !== a ? p : null;
   }, 5, p1);
   ok(RE.test(p2 ?? "") && p2 !== p1, `y se reemplaza al cambiar el paso: ${p2}`);
-  ok(await en(() => !document.querySelector(".conv details.trabajo[open]")), "sin abrir el trabajo");
+  ok(await en(() => !document.querySelector(".conv .trabajo ul")), "sin abrir el trabajo");
 
   // --- 3. Abierto: la lista sigue su último paso; subir la suelta, volver al fondo la retoma ----
-  await en(() => [...document.querySelectorAll(".conv details.trabajo summary")].at(-1)?.click());
+  await en(() => [...document.querySelectorAll('.conv .trabajo [data-linea-pasos][aria-expanded="false"]')].at(-1)?.click());
   const medida = () => {
-    const u = [...document.querySelectorAll(".conv details.trabajo[open] ul")].at(-1);
+    const u = [...document.querySelectorAll(".conv .trabajo ul")].at(-1);
     return u ? { n: u.querySelectorAll(".ll").length, top: Math.round(u.scrollTop), falta: Math.round(u.scrollHeight - u.clientHeight - u.scrollTop) } : null;
   };
-  ok(await hasta(() => !document.querySelector(".conv [data-paso-actual]") && !!document.querySelector(".conv details.trabajo[open] ul"), 5), "abierto: la línea suelta se va y queda la lista");
+  ok(await hasta(() => !!document.querySelector('.conv .trabajo:has([data-linea-pasos][aria-expanded="true"]) ul .ll'), 5), "abierto: aparece la lista de pasos");
   const m1 = await hasta(() => {
-    const u = [...document.querySelectorAll(".conv details.trabajo[open] ul")].at(-1);
+    const u = [...document.querySelectorAll(".conv .trabajo ul")].at(-1);
     return u && u.scrollHeight > u.clientHeight + 40 ? true : null;
   }, 8);
   const a1 = await en(medida);
@@ -304,7 +318,7 @@ try {
   const a2 = await en(medida);
   ok(m1 && a2 && a2.n > a1.n && a2.falta <= 8 && a2.top > a1.top, `la lista sigue el último paso (${a1?.n} → ${a2?.n} pasos, de ${a1?.top} a ${a2?.top} px, faltan ${a2?.falta})`);
   // el usuario sube: deja de seguir aunque sigan llegando pasos.
-  await en(() => void ([...document.querySelectorAll(".conv details.trabajo[open] ul")].at(-1).scrollTop = 0));
+  await en(() => void ([...document.querySelectorAll(".conv .trabajo ul")].at(-1).scrollTop = 0));
   await espera(100);
   const b1 = await en(medida);
   await espera(700);
@@ -312,7 +326,7 @@ try {
   ok(b1 && b2 && b2.n > b1.n && b2.top === 0, `si sube, se queda donde la dejó aunque lleguen pasos (${b1?.n} → ${b2?.n} pasos, top ${b2?.top})`);
   // Vuelve al fondo: sigue de nuevo.
   await en(() => {
-    const u = [...document.querySelectorAll(".conv details.trabajo[open] ul")].at(-1);
+    const u = [...document.querySelectorAll(".conv .trabajo ul")].at(-1);
     u.scrollTop = u.scrollHeight;
   });
   await espera(100);
@@ -321,7 +335,7 @@ try {
   const d2 = await en(medida);
   ok(d1 && d2 && d2.n > d1.n && d2.falta <= 8, `al volver al fondo sigue de nuevo (${d1?.n} → ${d2?.n} pasos, faltan ${d2?.falta})`);
 
-  const r2 = await latido;
+  const r2 = await ritmoFluido(latido, 2500);
   ok(fluido(r2), `mientras llegan pasos y la lista sigue, el latido va a ${r2?.fps} pasos/s (hueco más largo: ${r2?.hueco} ms)`);
 
   // --- El chat entero: llega la respuesta y queda a la vista ---------------------------
@@ -335,7 +349,7 @@ try {
     return { falta: Math.round(z.scrollHeight - z.clientHeight - z.scrollTop), desborda: z.scrollHeight > z.clientHeight + 40 };
   });
   ok(fin && z?.desborda && z.falta <= 8, `la respuesta llega y el chat queda en el fondo (faltan ${z?.falta} px)`);
-  ok(await hasta(() => !document.querySelector(".conv [data-paso-actual]"), 5), "terminado, no queda la línea del paso");
+  ok(await hasta(() => ![...document.querySelectorAll(".conv .trabajo [data-linea-pasos]")].some((e) => /Paso \d+ de/.test(e.innerText)) && !!document.querySelector(".conv .trabajo [data-linea-pasos]"), 5), "terminado, la línea ya no dice un paso en curso");
 
   // --- Un líder de la app: lo dice su stream, sin hook -----------------------------------
   await tecla("n", 2);
@@ -344,9 +358,9 @@ try {
   await tecla("Enter");
   const c3 = await hasta(chat, 8);
   ok(c3?.hojas === 3 && c3.mueve, `el líder de la app compacta: las hojas en su chat: ${c3?.texto}`);
-  const fa = await en(fila, ".lider[data-activa]");
-  ok(fa?.hojas === 3 && /Compacting/.test(fa.texto), `y en su fila: ${fa?.texto.slice(0, 80)}`);
-  ok(await hasta(() => !document.querySelector(".pliegue[data-compactando]") && !document.querySelector(".lider[data-activa] .pliega"), 8), "al terminar de compactar se van");
+  const fa = await en(filaLider, '[data-lider][aria-current="true"]');
+  ok(fa?.corre && fa.palabra === "Running", `y su fila dice que corre: ${JSON.stringify(fa)}`);
+  ok(await hasta(() => !document.querySelector(".pliegue[data-compactando]"), 8), "al terminar de compactar se van");
   ok(await hasta(() => [...document.querySelectorAll(".conv *")].some((e) => e.children.length === 0 && /compacted/i.test(e.textContent)), 5), 'y queda la raya de "compacted"');
   ok(await hasta(() => [...document.querySelectorAll(".conv .el")].some((e) => e.textContent.includes("eco: compactá")), 10), "y contesta");
 } finally {

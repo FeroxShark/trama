@@ -118,7 +118,13 @@ try {
       return { x, y, ancho: c.width, alto: c.height, arriba: e.contains(document.elementFromPoint(x, y)) };
     }, sel, i);
   const tocar = async (sel, i = 0) => {
-    const p = await donde(sel, i);
+    // Lo recién aparecido no se puede tocar hasta que se pinta (`content-visibility: auto` lo saltea en el primer cuadro): se espera un
+    // rato corto; si algo lo tapa de verdad, sigue tapado y falla.
+    let p = await donde(sel, i);
+    for (let k = 0; k < 20 && !p?.arriba; k++) {
+      await espera(50);
+      p = await donde(sel, i);
+    }
     if (!p?.arriba) throw new Error(`no se puede tocar ${sel}: ${JSON.stringify(p)}`);
     await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: p.x, y: p.y }] });
     await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });

@@ -5,6 +5,7 @@
 // error; lo que escribe la persona o viene de sus datos (títulos, rutas, nombres) puede llevar «…» y sólo se lista.
 //   npx vite build && npx tsc -p tsconfig.electron.json && node scripts/prueba-cortados.mjs
 //   --estados=lider,ajustes   sólo esos estados (con sus variantes)    --idiomas=es    --letras=17
+//   --parte=2/4               una de cada cuatro tareas (el CI las reparte en varias máquinas)
 //   --anchos=412              --procesos=4    --detalle (lista también lo que no falla)    --json=<archivo>
 //   --foto=<carpeta>          además guarda un PNG de cada combinación con un texto fijo cortado
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -25,6 +26,11 @@ const TAMANOS = [
 ].filter((t) => !opcion("anchos") || opcion("anchos").split(",").includes(String(t.ancho)));
 const PROCESOS = Number(opcion("procesos", Math.max(2, Math.min(6, Math.floor(os.cpus().length / 2)))));
 const FOTO = opcion("foto");
+const [PARTE, PARTES] = opcion("parte", "1/1").split("/").map(Number);
+if (!(PARTE >= 1 && PARTE <= PARTES)) {
+  console.error(`--parte=${opcion("parte")}: va como 2/4`);
+  process.exit(2);
+}
 
 /**
  * Textos fijos que sí pueden llevar «…», cada uno con su motivo. `texto` es la clave del diccionario o el
@@ -169,6 +175,8 @@ function medir(ajenos) {
       tipo,
       legible: entero(el),
       ajeno: !!el.closest(ajenos),
+      // El título de un chat o de un worker lo escribe la persona, aunque el del ejemplo coincida con un texto del diccionario.
+      titulo: !!el.closest("[data-titulo]"),
     });
 
   for (const el of document.body.querySelectorAll("*")) {
@@ -384,6 +392,12 @@ async function recorrer(pagina, estado, idioma) {
     await pagina.cdp("Emulation.setTouchEmulationEnabled", dedo ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
     await pagina.navegar("about:blank");
     await pagina.navegar(`${base}?${q}${estado.hash ? `#${estado.hash}` : ""}`);
+    // Lo que está fuera de la vista en una conversación (`content-visibility: auto`) no tiene medidas de verdad: se arma todo.
+    await pagina.en(() => {
+      const e = document.createElement("style");
+      e.textContent = "*, *::before, *::after { content-visibility: visible !important; }";
+      document.head.append(e);
+    });
     if (!(await pagina.en(quieta, 700, 250, 4000))) throw new Error("la página no pintó");
     for (const tam of tamanos) {
       await medidasDe(tam);
@@ -394,7 +408,7 @@ async function recorrer(pagina, estado, idioma) {
         medidas++;
         let fijos = 0;
         for (const h of hallazgos) {
-          const clave = claveDeHallazgo(h);
+          const clave = h.titulo ? null : claveDeHallazgo(h);
           const excepcion = EXCEPCIONES.find((x) => x.texto === clave || h.selector.includes(x.texto));
           const clase = h.ajeno ? "ajeno" : excepcion ? "excepcion" : clave ? "fijo" : "dato";
           if (clase === "fijo") fijos++;
@@ -417,9 +431,9 @@ async function recorrer(pagina, estado, idioma) {
   }
 }
 
-const cola = IDIOMAS.flatMap((idioma) => ESTADOS.map((estado) => ({ estado, idioma })));
+const cola = IDIOMAS.flatMap((idioma) => ESTADOS.map((estado) => ({ estado, idioma }))).filter((_, i) => i % PARTES === PARTE - 1);
 const total = cola.length;
-console.log(`${ESTADOS.length} estados × ${IDIOMAS.length} idiomas × ${LETRAS.length} letras × ${TAMANOS.length} anchos, ${PROCESOS} procesos`);
+console.log(`${ESTADOS.length} estados × ${IDIOMAS.length} idiomas × ${LETRAS.length} letras × ${TAMANOS.length} anchos${PARTES > 1 ? `, parte ${PARTE} de ${PARTES}` : ""}, ${PROCESOS} procesos`);
 await Promise.all(
   Array.from({ length: Math.min(PROCESOS, total) }, async (_, n) => {
     let pagina = await abrir(n);
