@@ -185,14 +185,19 @@ const filaLider = (sel) => {
   if (!f) return null;
   return { corre: !!f.querySelector('[data-estado="corre"] .ui-girando')?.checkVisibility(), palabra: f.querySelector('.sr-only[data-estado="corre"]')?.textContent ?? null };
 };
-/** La línea de compactar del chat abierto: su texto y si sus hojas se mueven (dos lecturas del transform). */
+/** La línea de compactar del chat abierto: su texto y si sus hojas se mueven (lecturas del transform, hasta 1 s). */
 const chat = async () => {
   const c = document.querySelector(".conv-zona .pliegue[data-compactando], .hilo .pliegue[data-compactando], .pliegue[data-compactando]");
   if (!c) return null;
   const h = c.querySelector('.pliega[data-k="1"], .pliega');
   const a = h ? getComputedStyle(h).transform : null;
-  await new Promise((r) => setTimeout(r, 300));
-  return { texto: c.innerText.replace(/\s+/g, " "), hojas: c.querySelectorAll(".pliega").length, mueve: !!h && getComputedStyle(h).transform !== a };
+  // Van y vuelven cada 1,6 s (PLIEGUE_MS, src/barra/latido.ts): dos lecturas solas pueden caer a la misma altura, una de ida y otra de vuelta.
+  let mueve = false;
+  for (let i = 0; i < 10 && h && !mueve; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    mueve = getComputedStyle(h).transform !== a;
+  }
+  return { texto: c.innerText.replace(/\s+/g, " "), hojas: c.querySelectorAll(".pliega").length, mueve };
 };
 /**
  * El ritmo del hilo principal durante `ms`, medido como anda el latido (src/barra/latido.ts): un
