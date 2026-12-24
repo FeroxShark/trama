@@ -191,7 +191,7 @@ def dir_de_siempre():
         casa = pwd.getpwuid(os.getuid()).pw_dir
     except (ImportError, KeyError, AttributeError):
         return False
-    return os.path.realpath(DIR) == os.path.realpath(os.path.join(casa, "tablero"))
+    return os.path.abspath(DIR) == os.path.abspath(os.path.join(casa, "tablero"))  # sólo rutas: ni se mira el disco
 
 
 # Con otro TABLERO_DIR (una prueba, un ensayo) no se habla con el panel de verdad: sólo con el que diga TABLERO_PANEL_URL.

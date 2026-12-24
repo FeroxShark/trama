@@ -1050,14 +1050,8 @@ export class Tablero {
     } catch {
       return false;
     }
-    const real = (p: string) => {
-      try {
-        return realpathSync(p);
-      } catch {
-        return path.resolve(p);
-      }
-    };
-    return real(this.dir) === real(path.join(casa, "tablero"));
+    // Sólo se comparan las rutas: ni se mira el disco.
+    return path.resolve(this.dir) === path.resolve(casa, "tablero");
   }
   private get panelUrl(): string {
     return (this.env.TABLERO_PANEL_URL || "http://100.112.210.22:8787").replace(/\/+$/, "");
