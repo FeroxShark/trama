@@ -334,6 +334,7 @@
   .gl .cal-isla:has(> .cal-abrir[aria-current="true"]) {
     border-radius: 0;
     background: none;
+    box-shadow: none;
     overflow: visible;
   }
   /* La pieza. */
