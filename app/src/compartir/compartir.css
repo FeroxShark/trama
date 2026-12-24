@@ -56,9 +56,18 @@
   align-items: center;
   gap: var(--esp-2);
 }
-.compartir .cmp-no {
-  min-height: 3rem;
+.compartir .cmp-salida {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2);
   color: var(--texto-2);
+}
+.compartir .cmp-no {
+  flex: none;
+  min-height: 3rem;
+  padding: 0 var(--esp-2);
+  color: var(--texto-1);
 }
 .compartir .cmp-tira img {
   display: block;

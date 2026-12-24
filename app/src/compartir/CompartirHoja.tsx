@@ -86,10 +86,12 @@ export default function CompartirHoja({ compartido, antes, lideres, listos, alAb
             {compartido.cortado ? <p className="cmp-nota">{t("compartir.cortado")}</p> : null}
             {antes ? <p className="cmp-nota">{t("compartir.deAntes", { n: antes })}</p> : null}
             {/* Arriba de los chats: si esto no lo compartiste vos, la salida se ve sin bajar. */}
-            <p className="cmp-nota">{t("compartir.siNoFuiste")}</p>
-            <button type="button" className="cmp-no" onClick={descartar}>
-              {t("compartir.descartar")}
-            </button>
+            <div className="cmp-salida">
+              <p className="cmp-nota">{t("compartir.siNoFuiste")}</p>
+              <button type="button" className="cmp-no" onClick={descartar}>
+                {t("compartir.descartar")}
+              </button>
+            </div>
             {esperando ? (
               <p className="cmp-nota" role="status">
                 {t("compartir.esperando")}
