@@ -5048,7 +5048,6 @@ export const es: { [K in keyof typeof en]: string } = {
   "riel.res.necesita": "Te necesita",
   "riel.res.corriendo": "Corriendo",
   "riel.res.integrar": "Para integrar",
-  "riel.res.integrarCorto": "Integrar",
   "riel.verSolo": "Ver sólo este proyecto",
   "riel.grupo.quieto": "Quietos",
   "riel.todosProyectos": "Todos los proyectos",

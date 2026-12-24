@@ -5062,7 +5062,6 @@ export const en = {
   "riel.res.necesita": "Needs you",
   "riel.res.corriendo": "Running",
   "riel.res.integrar": "To merge",
-  "riel.res.integrarCorto": "Merge",
   "riel.verSolo": "See only this project",
   "riel.grupo.quieto": "Quiet",
   "riel.todosProyectos": "All projects",

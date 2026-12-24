@@ -554,13 +554,16 @@
 
   /* «Para integrar» entero donde entra; si no, «Integrar», con los íconos a la vista como en el boceto. */
   @container riel-res (max-width: 23.5rem) {
-    .riel[data-marco] .riel-r-t[data-corto] {
+    .riel[data-marco] .riel-r[data-res="integrar"] .riel-r-t {
       font-size: 0;
     }
     /* La palabra corta es dibujo: el nombre accesible del botón sigue siendo el entero. */
-    .riel[data-marco] .riel-r-t[data-corto]::after {
-      content: attr(data-corto) / "";
+    .riel[data-marco] .riel-r[data-res="integrar"] .riel-r-t::after {
+      content: "Integrar" / "";
       font-size: var(--letra-3);
+    }
+    .riel[data-marco] .riel-r[data-res="integrar"] .riel-r-t:lang(en)::after {
+      content: "Merge" / "";
     }
   }
   @container riel-res (min-width: 18.5rem) and (max-width: 21.5rem) {
