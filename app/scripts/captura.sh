@@ -18,7 +18,7 @@
 #           tablero | tablero-detalle | tablero-proyectos | tablero-iniciar | tablero-pospuestos | tablero-maquinas | tablero-vacio | maquinas-selector[-caida] | acople-app-tira[HILOS_VARIANTE=abierta] (la columna derecha plegada) | tablero-nuevo[-proyecto[HILOS_VARIANTE=fotos|…]|-chat|-avisar|-limpiar|-repasar[HILOS_VARIANTE=tiradas|vacio|deshacer]] | lider-muerto | lider-app-muerto |
 #           apoyo-demo | compactando | mision[HILOS_VARIANTE=contexto] (el panel «Misión») | contexto-panel[HILOS_VARIANTE=refrescado] | contexto-panel-cat | contexto-panel-ayuda | contexto-panel-skills[HILOS_VARIANTE=buscar] | contexto-panel-previa[HILOS_VARIANTE=sin-base] | contexto-panel-sub | orden-arrastrando | orden-menu | orden-prioridad | proyectos | activas[plegada|fijo] | calientes (líderes con el caché caliente) | mover-menu | pc-apagada | pc-prendiendo | pc-prendida   (ver `Captura` en src/modo.ts)
 #           con CELU=412x915, lider-permiso[HILOS_VARIANTE=descrito|largo] (la hoja del celular con lo que dijo que hace, y con un comando de 30 renglones)
-#           lista-celular (con CELU): el teléfono con varios chats y sus workers; HILOS_VARIANTE=chat|mision|pregunta|tres|nada|vacia|muchos|largos|sin-abrir y dosmaq, que se juntan con guiones.
+#           lista-celular (con CELU): el teléfono con varios chats y sus workers; HILOS_VARIANTE=chat|mision|pregunta|tres|nada|vacia|muchos|largos|sin-abrir, fria (todo quieto: un proyecto abierto y ocho plegados) y dosmaq, que se juntan con guiones.
 #   DIR=prueba       subcarpeta de bench-resultados/captura/ donde va el PNG (default: la carpeta misma);
 #                    con una "/" es la ruta entera (DIR=/tmp/capturas)
 #   TAM="1920 1200"  tamaño del PNG en px

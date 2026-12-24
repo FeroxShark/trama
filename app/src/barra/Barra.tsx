@@ -52,6 +52,7 @@ import { enviado } from "../hilo/vivo";
 import type { LiderAviso } from "../datos/avisar";
 import { modeloDeInicio, type LiderDe } from "../datos/iniciar";
 import { armarMensaje, armarProyectos, sumarAlBorrador, tocadas } from "../datos/pendientes";
+import { ELEGIDO_FRIO, FRIA, PROYECTO_FRIO } from "../datos/fixtures-celular";
 import { tableroFijo } from "../datos/fixtures-tablero";
 import { validar } from "../datos/tablero";
 import { muestraTocada } from "../datos/tocado";
@@ -1911,7 +1912,12 @@ export function Barra() {
     else if (c === "calientes" && !MODO.real) setActiva(LIDER + (MODO.variante === "abierto-anteriores" ? CALIENTES_ABIERTO_ANTERIORES : CALIENTES_ABIERTO));
     // La lista del celular: un chat abierto detrás; `chat`, `mision` y `pregunta` muestran esa pantalla en vez de la lista.
     const celu = c === "lista-celular" ? (/chat|mision|pregunta/.exec(MODO.variante ?? "")?.[0] ?? "lista") : null;
-    if (celu && !MODO.variante?.includes("sin-abrir")) setActiva(`${LIDER}s-act-${celu === "pregunta" ? "c1" : "c2"}`);
+    // `fria`: todo quieto, con un proyecto abierto y su primer chat elegido.
+    if (celu && FRIA) {
+      setAperturas(new Map([[claveGrupo(PROYECTO_FRIO), true]]));
+      setPliegues(new Set([claveWorkers(ELEGIDO_FRIO)]));
+      setActiva(LIDER + ELEGIDO_FRIO);
+    } else if (celu && !MODO.variante?.includes("sin-abrir")) setActiva(`${LIDER}s-act-${celu === "pregunta" ? "c1" : "c2"}`);
     if (celu === "mision") setConsumo(true);
     if (c === "arrancando") setActiva(ARRANCANDO.id);
     else if (c === "frenado") setActiva(FRENADO.id);

@@ -46,7 +46,7 @@ import type { Aviso as AvisoProgramados, Estado as EstadoProgramados } from "../
 import { charlaReal, HILOS_REAL, HILOS_REAL_ACTIVOS, HILOS_REAL_CALIENTES, ICONOS_REAL, LIDERES_REAL, LIDERES_REAL_CALIENTES, PROYECTOS_REAL, USO_REAL } from "./fixtures-real";
 import { charlaBoceto, HILOS_BOCETO, ICONOS_BOCETO, LIDERES_BOCETO, PREGUNTA_BOCETO, PROYECTOS_BOCETO, CHAT_BOCETO } from "./fixtures-boceto";
 import { DOS_MAQUINAS, hilosEnDos, lideresEnDos, maquinasDos } from "./fixtures-maquinas";
-import { charlaDeLaLista, HILOS_CELULAR, LIDERES_CELULAR, pendientesCelular } from "./fixtures-celular";
+import { charlaDeLaLista, FRIA, HILOS_CELULAR, historialFrio, LIDERES_CELULAR, pendientesCelular } from "./fixtures-celular";
 import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaRespuestaLarga, RESPUESTA_LARGA, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaRegistro, renglonesDeCaptura, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, LIDERES_RENGLONES, HILOS_RENGLONES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, fotoFija, imagenFija, paisajeFijo, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
 
 /** Lo que vuelve de «Reportar un bug»: la carpeta escrita y la URL del issue, o el error. */
@@ -2875,7 +2875,7 @@ const fija: Fuente = {
     return MODO.real ? [] : claudeCodeFijas();
   },
   async historialChats() {
-    return MODO.real ? [] : historialFijo().filter((c) => !borradosFijos.has(c.sid));
+    return MODO.real ? [] : (MODO.captura === "lista-celular" && FRIA ? historialFrio() : historialFijo()).filter((c) => !borradosFijos.has(c.sid));
   },
   async historialBorrar(sid) {
     if (/en-curso/.test(sid)) return { ok: false, motivo: "enCurso" };

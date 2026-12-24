@@ -1,7 +1,9 @@
 // La captura `lista-celular`: el teléfono con seis chats, sus workers (uno en cola por memoria) y el cupo de tres proveedores. `HILOS_VARIANTE`, que
 // se juntan con guiones: `chat`, `mision` o `pregunta` muestran esa pantalla; `tres` esperan; `nada` falta; `vacia`; `muchos` (40 chats); `largos`
 // (títulos larguísimos); `sin-abrir`, ningún chat abierto; `dosmaq`, dos máquinas (fixtures-maquinas.ts). Todo inventado.
-import type { Hilo, Lider, Mensaje, RespuestaHilos } from "./contrato";
+// `fria`: la lista con todo quieto, que es como se la ve casi siempre: ningún chat caliente, un proyecto abierto con dos chats (el primero
+// elegido y con un worker que no terminó; el segundo, para integrar) y 24 archivados, y ocho proyectos plegados con edades y cuentas distintas.
+import type { ChatHistorial, Hilo, Lider, Mensaje, RespuestaHilos } from "./contrato";
 import { MODO } from "../modo";
 import { deActivas, hilo, imagenFija } from "./fixtures";
 
@@ -19,8 +21,31 @@ const PEGADO = "exportar_planilla_de_turnos_confirmados_y_cancelados_del_ultimo_
 
 const tibio = (min: number): Partial<Lider> => ({ effort: "high", cache_vence: AHORA + min * MIN + 20 });
 
+/** `fria`: el proyecto que queda abierto y el chat elegido. */
+export const FRIA = con("fria");
+export const PROYECTO_FRIO = "taller";
+export const ELEGIDO_FRIO = "s-act-f1";
+/** Los plegados: nombre, hace cuánto se movió el último chat y cuántos tiene. «turnos» guarda uno para integrar. */
+const PLEGADOS: readonly [string, number, number][] = [
+  ["apuntes", 20 * MIN, 1],
+  ["Club de ajedrez", 11 * HORA, 2],
+  ["vivero", 9 * DIA, 1],
+  ["casa", 5 * HORA, 7],
+  ["turnos", 2 * HORA, 4],
+  ["recetas", 16 * HORA, 1],
+  ["mudanza", 3 * DIA, 12],
+  ["facturas", 40 * DIA, 3],
+];
+const TITULOS = ["Ordenar las facturas", "Carteles de la feria", "Mapa de las paradas", "Clases de guitarra", "Lista de libros", "Fotos del viaje", "Presupuesto del mes"];
+const frios = (): Lider[] => [
+  deActivas("f1", "Mejoras de la barra del chat", PROYECTO_FRIO, { origen: "app", actividad: AHORA - 5 * HORA }),
+  deActivas("f2", "Captura de la pantalla", PROYECTO_FRIO, { origen: "app", actividad: AHORA - 7 * HORA }),
+  ...PLEGADOS.flatMap(([proyecto, hace, n], p) => Array.from({ length: n }, (_, i) => deActivas(`p${p}-${i}`, `${TITULOS[(p + i) % TITULOS.length]}${i ? ` ${i + 1}` : ""}`, proyecto, { actividad: AHORA - hace - i * DIA }))),
+];
+
 const base = (): Lider[] => {
   if (con("vacia")) return [];
+  if (FRIA) return frios();
   const nada = con("nada");
   const tres = con("tres");
   const largos = con("largos");
@@ -46,10 +71,28 @@ const de = (id: string, min: number, tarea: string, p: Partial<Hilo> = {}): Hilo
 };
 /** Como lo escribe `pa` cuando no alcanza la memoria (electron/cli/pa/puestos.ts). */
 const enCola = (disponible: number): Partial<Hilo> => ({ en_cola: true, cola_motivo: `RAM: disponible ${disponible} MB, reservada 2048 MB (workers recién admitidos), hacen falta 8192 MB (costo 2048 + reserva 6144)` });
+/** `fria`: el worker que no terminó del chat elegido, y los dos que dejaron una rama para integrar (el de un chat a la vista y el de un proyecto plegado). */
+const hilosFrios = (): Hilo[] => {
+  const deJefe = (jefe: string, proyecto: string, min: number, tarea: string, p: Partial<Hilo> & Pick<Hilo, "estado">): Hilo =>
+    hilo({ id: `20261222-1002${String(min).padStart(2, "0")}-94${String(min).padStart(3, "0")}`, jefe: LIDERES_CELULAR.find((l) => l.id === jefe)?.nombre, jefe_id: jefe, proyecto, tarea, titulo: tarea, effort: "high", inicio: AHORA - min * MIN, ...p });
+  return [
+    deJefe(ELEGIDO_FRIO, PROYECTO_FRIO, 40, "Pasar la barra al celular", { estado: "entregado", fallo: true, modelo: "opencode:deepseek-v4.1", duracion_s: 15 * MIN }),
+    deJefe("s-act-f2", PROYECTO_FRIO, 90, "Recortar la captura", { estado: "listo", duracion_s: 20 * MIN, rama: "pa/taller/captura", commits: 2 }),
+    deJefe("s-act-p4-0", "turnos", 55, "Avisar a los que no confirman", { estado: "listo", duracion_s: 12 * MIN, rama: "pa/turnos/avisos", commits: 1 }),
+  ];
+};
+/** `fria`: lo archivado a mano del proyecto abierto. */
+export const historialFrio = (): ChatHistorial[] =>
+  Array.from({ length: 24 }, (_, i) => {
+    const cuando = (AHORA - (i + 1) * DIA) * 1000;
+    return { sid: `00000000-0000-4000-8000-${`f${i}`.padStart(12, "0")}`, titulo: `${TITULOS[i % TITULOS.length]} ${i + 1}`, ms: cuando, cuando, modelo: "claude-opus-5-5", cwd: `/home/ana/${PROYECTO_FRIO}`, proyecto: PROYECTO_FRIO, existe: true, ajena: false, como: "archivado" };
+  });
 export const HILOS_CELULAR: RespuestaHilos = {
   version: 1,
   hilos: con("vacia")
     ? []
+    : FRIA
+    ? hilosFrios()
     : [
         de("c1", 6, "Ver quién no confirma"),
         de("c1", 2, "Página para pedir turno", enCola(6055)),
