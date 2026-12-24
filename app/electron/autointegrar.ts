@@ -28,7 +28,7 @@ import { enCola, ejecutar } from "./paneles.js";
 import { registro } from "./registro.js";
 import { mientrasIntegra } from "./salud.js";
 import {
-  estadoLider, idLanzado, lideresPorRama, motivoAjena, motivoAlTerminar, motivoNoReintentar, ramasEnRojo, RC_CONFLICTO, RC_OCUPADO, RESUELTO, seguras, ultimasPorRama, vivo,
+  estadoLider, idLanzado, lideresPorRama, motivoAjena, motivoAlTerminar, motivoNoReintentar, ramasEnRojo, ramasSinComprobar, RC_CONFLICTO, RC_OCUPADO, RESUELTO, seguras, ultimasPorRama, vivo,
   type Contexto, type EstadoLider, type HiloSeguro,
 } from "./seguro.js";
 import { sesiones } from "./sesiones.js";
@@ -157,6 +157,7 @@ const frenoDeHilo = (h: HiloSeguro) => frenoDe(path.join(PA_STATE, h.proyecto), 
  */
 async function frenadaAhora(h: HiloAuto): Promise<string | null> {
   if (ramasEnRojo(ultimaLista ?? [h]).has(h.rama!)) return "en rojo";
+  if (ramasSinComprobar(ultimaLista ?? [h]).has(h.rama!)) return "sin comprobar";
   const lideres = lideresPorRama(ultimaLista ?? [h]).get(h.rama!) ?? (h.jefe_id ? [h.jefe_id] : []);
   const estados = await estadosDe(lideres);
   return motivoAjena(h, { tests: () => true, lider: (sid) => estados.get(sid) ?? "desconocido", freno: frenoDeHilo }, lideres);
@@ -292,6 +293,7 @@ export async function barrer(hilos: HiloAuto[]) {
   prendido = (await leerPreferencias()).autoIntegrar !== false;
   const ultimas = ultimasPorRama(hilos);
   const rojas = ramasEnRojo(hilos);
+  const sinComprobar = ramasSinComprobar(hilos);
 
   for (const e of [...enCurso.values()]) {
     if (e.fase !== "actualizando") continue;
@@ -304,7 +306,7 @@ export async function barrer(hilos: HiloAuto[]) {
     }
     // Si después del `--actualizar` ya terminó otra corrida de la rama, la que vale es ésa.
     const cierre = u && !vivo(u) ? u : lanzada;
-    if (motivoNoReintentar(cierre, rojas.has(e.rama))) {
+    if (motivoNoReintentar(cierre, rojas.has(e.rama), sinComprobar.has(e.rama))) {
       soltar(e.rama);
       continue;
     }
@@ -360,6 +362,6 @@ export function integracionDe(id: string): string {
   if (apagado() || !prendido) return "espera integración: integrar solo está apagado";
   const h = ultimaLista?.find((x) => x.id === id);
   const rama = h?.rama ?? "";
-  const motivo = h && ultimoContexto ? motivoAlTerminar(h, ultimasPorRama(ultimaLista!).get(rama), ultimoContexto, lideresPorRama(ultimaLista!).get(rama), ramasEnRojo(ultimaLista!).has(rama)) : null;
+  const motivo = h && ultimoContexto ? motivoAlTerminar(h, ultimasPorRama(ultimaLista!).get(rama), ultimoContexto, lideresPorRama(ultimaLista!).get(rama), ramasEnRojo(ultimaLista!).has(rama), ramasSinComprobar(ultimaLista!).has(rama)) : null;
   return `espera integración: ${motivo ?? esperas.get(rama) ?? (h ? "la barrida todavía no la tomó" : "la integra el líder (`pa --integrar`)")}`;
 }

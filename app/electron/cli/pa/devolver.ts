@@ -1,7 +1,7 @@
 // El worker no puede decir «listo» con el chequeo en rojo (idea 70, 2026-12-21): cuando uno que escribe termina, pa repite el comando de
 // «Cómo verificar» y, si da rojo de verdad, se lo devuelve UNA vez con la salida. Va alrededor de `ejecutar`, por donde pasan todos los
 // motores (Claude, agy, codex, opencode…), así que no depende de los hooks de ninguno. Si sigue en rojo, el RESULTADO y el `.hilo`
-// (`verificacion=rojo`) quedan marcados. No se devuelve: una lectura, sin comando, lo que pa no pudo repetir (o pasó el tope), un worker
+// (`verificacion=rojo`) quedan marcados. No se devuelve: una lectura, sin comando, lo que pa no pudo repetir (o pasó el tope, o el turno de pruebas estaba ocupado: `verificacion=ocupado`), un worker
 // que frenó por falta de información, ni sin turnos o plata para arreglarlo.
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -145,7 +145,7 @@ export function conDevolucion(ejecutar: Ejecutar): Ejecutar {
         }
       }
       anotarVerificacion(c.ts, v);
-      if (v) await hiloPoner(lz.dir, c.ts, "verificacion", enRojo(v) ? "rojo" : v.noRepetible ? "no-repetida" : "ok");
+      if (v) await hiloPoner(lz.dir, c.ts, "verificacion", enRojo(v) ? "rojo" : v.ocupado ? "ocupado" : v.noRepetible ? "no-repetida" : "ok");
     } catch (e) {
       pa.io.err(`pa: no pude repetir la verificación de '${c.slug}': ${(e as Error).message}\n`);
     }

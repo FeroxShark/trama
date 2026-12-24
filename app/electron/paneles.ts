@@ -11,6 +11,7 @@ import { leerUmbral } from "./contexto.js";
 import { errorT, textoT } from "./errores.ts";
 import { lanzarCmd } from "./binario.js";
 import { argvIntegrarPa, ENV, ID, nombrePa, PA, PA_CMD, PA_STATE, PROYECTO, proyectoPa } from "./pa.js";
+import { sinVentanasAbiertas } from "./cli/pa/ventana.js";
 import { registro } from "./registro.js";
 import { leerRouting, type Routing } from "./routing.js";
 import { mientrasIntegra, estadoSalud, type Chequeo, type FilaIntegrada } from "./salud.js";
@@ -192,7 +193,8 @@ export async function leerMedicion(ahora = Date.now() / 1000): Promise<Medicion>
     if ((e as NodeJS.ErrnoException)?.code === "ENOENT") return { version: 1, vacia: true };
     return { version: 1, error: textoT("main.medicionNoLee", { que: (e as NodeJS.ErrnoException)?.code ?? "error" }) };
   }
-  const [cab, ...lineas] = texto.split("\n");
+  // la misma ventana que `reparto` y `pa --rinde`: lo recién integrado todavía no cuenta como acierto ni como retrabajo
+  const [cab, ...lineas] = sinVentanasAbiertas(texto, PA_STATE, process.env, new Date(ahora * 1000)).split("\n");
   const col = new Map(cab.split("\t").map((n, i) => [n.trim(), i]));
   const faltan = ["fecha", "proyecto", "modelo", "duration_s", "tokens"].filter((c) => !col.has(c));
   if (faltan.length) return { version: 1, error: textoT("main.medicionColumnas", { c: faltan.join(", ") }) };

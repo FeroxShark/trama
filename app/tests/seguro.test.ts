@@ -175,6 +175,21 @@ test("ramasEnRojo: manda el último veredicto de la rama; una corrida sin veredi
   assert.equal(ramasEnRojo([{ ...r2!, estado: "integrado" }, sin!]).size, 0, "si alguien la integró igual, ese rojo ya se resolvió");
 });
 
+test("turno ocupado: la rama no entra sola hasta que otra corrida la deje en verde", () => {
+  const OCUPADO = "no se pudo comprobar: el turno de pruebas estaba ocupado";
+  const x = h({ verificacion: "ocupado" });
+  assert.equal(motivoNoSeguro(x, undefined, ctx), OCUPADO);
+  assert.equal(motivoAlTerminar(x, undefined, ctx), OCUPADO);
+  assert.equal(motivoNoReintentar(x), OCUPADO);
+  assert.deepEqual(seguras([x], ctx), []);
+  const de = (...vs: (string | undefined)[]) => vs.map((verificacion, i) => h({ id: `20261003-10000${i}-1`, rama: "r/x", inicio: 100 + i, verificacion }));
+  assert.deepEqual(seguras(de("ocupado", undefined), ctx), [], "un --actualizar no comprueba nada");
+  assert.deepEqual(seguras(de("ocupado", "no-repetida"), ctx), []);
+  assert.equal(seguras(de("ocupado", "ok"), ctx).length, 1);
+  assert.equal(motivoNoSeguro(de("rojo", "ocupado")[1]!, undefined, ctx), OCUPADO);
+  assert.deepEqual(seguras(de("rojo", "ocupado"), ctx), []);
+});
+
 test("motivoNoReintentar: la misma regla de la primera vez para el rojo y la DECISION del --actualizar", () => {
   assert.equal(motivoNoReintentar(h()), null);
   assert.equal(motivoNoReintentar(h({ verificacion: "no-repetida" })), null);

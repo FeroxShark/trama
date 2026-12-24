@@ -1,11 +1,12 @@
 // Lo que pa hace con la verificación de un worker: la repite en la carpeta que corresponde, distingue «no se pudo comprobar» de «falla» y, si da
 // rojo de verdad, se lo devuelve una sola vez, con cualquier motor. Todo en carpetas temporales y con un worker de mentira.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { pathToFileURL } from "node:url";
 import { cmdEstado } from "../electron/cli/pa/async.ts";
 import { conDevolucion } from "../electron/cli/pa/devolver.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
@@ -246,6 +247,61 @@ test("no gasta otra vuelta: verde, lectura, sin comando, no repetible, sin turno
   const verde = await correr(s, [nada]);
   assert.deepEqual([verde.vistas.length, verde.marca], [1, "ok"]);
   assert.ok(!existsSync(path.join(s.pa.state, "demo", `${TS}.stream.jsonl.previo`)));
+});
+
+// ---------------------------------------------------------------- el turno de pruebas ocupado
+
+const TURNO_TS = pathToFileURL(path.join(import.meta.dirname, "..", "electron", "turno.ts")).href;
+const CARTEL = "turno: sigue ocupado; NO corrí nada y no es una falla. Volvé a correr el mismo comando (con el timeout largo del tool).";
+/** Anota cada vez que corre en `veces` y sale 75 (con `dice`) las primeras `n`. */
+const sale75 = (s: ReturnType<typeof sandbox>, n: number, dice = CARTEL) =>
+  s.escribir("turno.mjs", `import { appendFileSync, readFileSync } from "node:fs"; appendFileSync("veces", "x"); if (readFileSync("veces", "utf8").length <= ${n}) { console.log(${JSON.stringify(dice)}); process.exit(75); } console.log("ok");`);
+const veces = (s: ReturnType<typeof sandbox>) => readFileSync(path.join(s.wt, "veces"), "utf8").length;
+const sinPausa = (s: ReturnType<typeof sandbox>) => ((s.pa.env.PA_VERIFICAR_PAUSA_S = "0.05"), s);
+
+test("turno ocupado y después libre: pa repite y queda ok", async (t) => {
+  const s = sinPausa(sandbox(t));
+  sale75(s, 1);
+  const v = await repetirVerificacion(s.pa, `Cómo verificar: ${NODE} turno.mjs`, s.wt, "", "");
+  assert.equal(avisoVerificacion(v, ""), "verificado por pa: ok (rc 0) · sin salida reportada para comparar");
+  assert.equal(veces(s), 2);
+});
+
+test("un 75 sin el cartel del turno es FALLA, y no se repite", async (t) => {
+  const s = sinPausa(sandbox(t));
+  sale75(s, 9, "algo dio mal");
+  const v = await repetirVerificacion(s.pa, `Cómo verificar: ${NODE} turno.mjs`, s.wt, "", "");
+  assert.match(avisoVerificacion(v, ""), /^verificado por pa: FALLA rc 75 /);
+  assert.equal(veces(s), 1);
+});
+
+test("turno ocupado siempre (con la guardia de verdad): no se pudo comprobar, no se lo devuelve al worker y queda «ocupado»", async (t) => {
+  const s = sinPausa(sandbox(t));
+  const clave = `prueba-verif-${process.pid}`;
+  // lo tiene otro proceso, hermano del verificador: un hijo del dueño no espera
+  const dueno = spawn(process.execPath, ["--input-type=module", "-e", `import { tomarTurno } from ${JSON.stringify(TURNO_TS)}; await tomarTurno("otra batería", { env: { TRAMA_TURNO_CLAVE: ${JSON.stringify(clave)} } }); console.log("tomado"); setInterval(() => {}, 1000);`], { stdio: ["ignore", "pipe", "inherit"], env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot }, windowsHide: true });
+  t.after(() => void dueno.kill());
+  await new Promise<void>((ok) => dueno.stdout.once("data", () => ok()));
+  Object.assign(s.pa.env, { TRAMA_TURNO_CLAVE: clave, TRAMA_TURNO_ESPERA_S: "0.05" });
+  s.escribir("turno.mjs", `import { appendFileSync } from "node:fs"; import { turnoOSalir } from ${JSON.stringify(TURNO_TS)}; appendFileSync("veces", "x"); await turnoOSalir("prueba"); console.log("corrí");`);
+  const r = await correr(s, [nada], { tareaJefe: `Cómo verificar: ${NODE} turno.mjs` });
+  assert.equal(r.vistas.length, 1, "no se lo devuelve");
+  assert.equal(veces(s), 3, "tres intentos");
+  assert.match(r.j.result, /^RESULTADO: listo\.\nverificado por pa: no se pudo comprobar \(el turno de pruebas estaba ocupado\)\n/);
+  assert.equal(r.marca, "ocupado");
+  let estado = "";
+  await cmdEstado({ ...s.pa, io: { out: (x) => void (estado += x), err: () => {} } });
+  assert.doesNotMatch(estado, /EN ROJO/);
+});
+
+test("turno ocupado en el cierre sin devolución (auto-cierre por turnos): también queda «ocupado»", async (t) => {
+  const s = sinPausa(sandbox(t));
+  sale75(s, 9);
+  let aviso = "";
+  let visto: unknown;
+  aviso = await verificarBrief(s.pa, `Cómo verificar: ${NODE} turno.mjs`, s.wt, BLOQUE, "", (v) => void (visto = v?.ocupado));
+  assert.match(aviso, /no se pudo comprobar \(el turno de pruebas estaba ocupado\)/);
+  assert.equal(visto, true);
 });
 
 test("el lanzamiento real pasa por la devolución (orquesta.ts)", () => {

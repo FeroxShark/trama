@@ -13,7 +13,7 @@ export type HiloSeguro = {
   decision_nada: boolean | null;
   /** El texto de su DECISION; `null`: no dijo ninguna. */
   decision?: string | null;
-  /** Cómo le fue a `pa` al repetir la prueba del encargo: "ok", "rojo" o "no-repetida". Sin venir: no había nada para repetir. */
+  /** Cómo le fue a `pa` al repetir la prueba del encargo: "ok", "rojo", "ocupado" (no corrió: el turno de pruebas) o "no-repetida". Sin venir: no había nada para repetir. */
   verificacion?: string | null;
   en_cola?: boolean;
   jefe_id?: string | null;
@@ -94,6 +94,21 @@ export function ramasEnRojo(hilos: readonly HiloSeguro[]): Set<string> {
   return r;
 }
 
+/**
+ * Las ramas donde la prueba no llegó a correr porque el turno estaba ocupado (`verificacion=ocupado`): no está en rojo, pero tampoco
+ * comprobada. La saca un verde o un rojo posterior (el rojo ya la frena solo), o haberla integrado a mano.
+ */
+export function ramasSinComprobar(hilos: readonly HiloSeguro[]): Set<string> {
+  const r = new Set<string>();
+  for (const h of [...hilos].sort((a, b) => a.inicio - b.inicio)) {
+    if (!h.rama) continue;
+    if (h.estado === "integrado" || h.verificacion === "ok" || h.verificacion === "rojo") r.delete(h.rama);
+    else if (h.verificacion === "ocupado") r.add(h.rama);
+  }
+  return r;
+}
+
+const MOTIVO_OCUPADO = "no se pudo comprobar: el turno de pruebas estaba ocupado";
 const MOTIVO_ROJO = "la prueba que pedía el encargo sigue fallando";
 const MOTIVO_DECISION = "pide una decisión";
 
@@ -120,7 +135,7 @@ export function motivoAjena(h: HiloSeguro, ctx: Contexto, lideres: readonly stri
 /**
  * Por qué una rama NO se integra sola, en pocas palabras (`null`: es segura). Es la fuente de `esSeguro`: un solo lugar para la
  * regla y para decírsela al líder (electron/autointegrar.ts, `integracionDe`). `lideres`: los de la rama (`lideresPorRama`); `rojo`: si
- * la rama está en rojo (`ramasEnRojo`; sin la lista, lo que diga la corrida).
+ * la rama está en rojo (`ramasEnRojo`; sin la lista, lo que diga la corrida) y `sinComprobar` igual (`ramasSinComprobar`).
  */
 export function motivoNoSeguro(
   h: HiloSeguro,
@@ -128,6 +143,7 @@ export function motivoNoSeguro(
   ctx: Contexto,
   lideres?: readonly string[],
   rojo = h.verificacion === "rojo",
+  sinComprobar = h.verificacion === "ocupado",
 ): string | null {
   if (!h.rama) return "no tiene rama";
   const freno = motivoAjena(h, ctx, []);
@@ -138,6 +154,7 @@ export function motivoNoSeguro(
   const evaluable = h.estado === "listo" || h.estado === "decision" || (h.estado === "entregado" && h.rc === 0);
   if (!evaluable) return h.estado === "entregado" ? "ya se entregó y no se sabe si terminó bien" : "no terminó bien";
   if (rojo) return MOTIVO_ROJO;
+  if (sinComprobar) return MOTIVO_OCUPADO;
   if (h.decision_nada !== true) return MOTIVO_DECISION;
   if (!((h.commits ?? 0) > 0)) return "no tiene commits";
   if (vivo(h)) return "sigue corriendo";
@@ -149,8 +166,9 @@ export function motivoNoSeguro(
  * Por qué NO se reintenta después de un `--actualizar` que terminó (`null`: se reintenta). Es la misma regla de la primera vez para el rojo
  * y la DECISION. Si salió mal sin pedir nada se reintenta igual: `pa` ve si la rama quedó bien, y otro conflicto queda como falla.
  */
-export function motivoNoReintentar(actualizada: HiloSeguro, rojo = actualizada.verificacion === "rojo"): string | null {
+export function motivoNoReintentar(actualizada: HiloSeguro, rojo = actualizada.verificacion === "rojo", sinComprobar = actualizada.verificacion === "ocupado"): string | null {
   if (rojo) return MOTIVO_ROJO;
+  if (sinComprobar) return MOTIVO_OCUPADO;
   if (actualizada.rc != null && actualizada.rc !== 0 && !actualizada.decision) return null;
   return actualizada.decision_nada === true ? null : MOTIVO_DECISION;
 }
@@ -159,9 +177,9 @@ export function motivoNoReintentar(actualizada: HiloSeguro, rojo = actualizada.v
  * El motivo para el aviso de fin de un worker (autointegrar.ts, `integracionDe`). La fila es de la última barrida: si ahí el worker
  * seguía, su motivo de entonces («no terminó bien», «sigue corriendo») ya no vale, porque el aviso llega justo porque terminó.
  */
-export function motivoAlTerminar(h: HiloSeguro, ultima: HiloSeguro | undefined, ctx: Contexto, lideres?: readonly string[], rojo?: boolean): string | null {
+export function motivoAlTerminar(h: HiloSeguro, ultima: HiloSeguro | undefined, ctx: Contexto, lideres?: readonly string[], rojo?: boolean, sinComprobar?: boolean): string | null {
   if (vivo(h)) return motivoAjena(h, ctx, lideres) ?? "la barrida todavía no la tomó";
-  return motivoNoSeguro(h, ultima, ctx, lideres, rojo);
+  return motivoNoSeguro(h, ultima, ctx, lideres, rojo, sinComprobar);
 }
 
 /**
@@ -171,16 +189,17 @@ export function motivoAlTerminar(h: HiloSeguro, ultima: HiloSeguro | undefined, 
  * manos un líder (`EstadoLider`: vivo, activo hace menos de 48 h, o no se sabe).
  * Se mira la última corrida de su rama (`ultima`): si es otra, tiene que ser ella.
  */
-export const esSeguro = (h: HiloSeguro, ultima: HiloSeguro | undefined, ctx: Contexto, lideres?: readonly string[], rojo?: boolean): boolean =>
-  motivoNoSeguro(h, ultima, ctx, lideres, rojo) === null;
+export const esSeguro = (h: HiloSeguro, ultima: HiloSeguro | undefined, ctx: Contexto, lideres?: readonly string[], rojo?: boolean, sinComprobar?: boolean): boolean =>
+  motivoNoSeguro(h, ultima, ctx, lideres, rojo, sinComprobar) === null;
 
 /** Las ramas que se pueden integrar solas, en orden de llegada (lo más viejo primero). */
 export function seguras<H extends HiloSeguro>(hilos: H[], ctx: Contexto): H[] {
   const ultimas = ultimasPorRama(hilos);
   const lideres = lideresPorRama(hilos);
   const rojas = ramasEnRojo(hilos);
+  const sinComprobar = ramasSinComprobar(hilos);
   return [...ultimas.values()]
-    .filter((h) => !RESUELTO.has(h.estado) && esSeguro(h, ultimas.get(h.rama!), ctx, lideres.get(h.rama!), rojas.has(h.rama!)))
+    .filter((h) => !RESUELTO.has(h.estado) && esSeguro(h, ultimas.get(h.rama!), ctx, lideres.get(h.rama!), rojas.has(h.rama!), sinComprobar.has(h.rama!)))
     .sort((a, b) => a.inicio - b.inicio);
 }
 

@@ -1343,7 +1343,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
         if (cabecera) {
           try {
             const aviso = c.usaWorktree
-              ? await verificarBrief({ ...pa, env: { ...pa.env, [VAR_CORRIDA]: c.ts } }, c.tareaJefe, c.rutaTrabajo, j.result, rutaGuardia(pa))
+              ? await verificarBrief({ ...pa, env: { ...pa.env, [VAR_CORRIDA]: c.ts } }, c.tareaJefe, c.rutaTrabajo, j.result, rutaGuardia(pa), (v) => (v?.ocupado ? hiloPoner(l.dir, c.ts, "verificacion", "ocupado") : undefined))
               : "sin comando verificable (corrida sin worktree)";
             // El RESULTADO viaja también por --esperar y al líder. Conservá el bloque VERIFICACION del worker.
             const i = cabecera.index + cabecera[0].length;

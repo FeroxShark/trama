@@ -312,6 +312,25 @@ test("--integrar-si-pasa: si el objetivo no se cumple no integra y lo dice", asy
   assert.match(r.o.trimEnd().split("\n").pop()!, /^no integrada: rc 94, el objetivo no se cumplió/);
 });
 
+test("--integrar-si-pasa con el turno de pruebas siempre ocupado: no relanza, no integra y queda «ocupado»", async () => {
+  const s = sandbox();
+  s.env.PA_VERIFICAR_PAUSA_S = "0.05";
+  const m = motorFalso(s);
+  let llamado = false;
+  const js = path.join(s.raiz, "ocupado.mjs");
+  writeFileSync(js, 'console.log("turno: sigue ocupado; NO corrí nada y no es una falla."); process.exit(75);');
+  const r = await pa(["demo", "--objetivo", "x", "--verificar", `"${process.execPath}" "${js}"`, "--integrar-si-pasa"], s, {
+    relanzar: m.relanzar,
+    objetivo: { integrar: () => void (llamado = true) ?? 0 },
+  });
+  assert.equal(r.rc, 75, r.e);
+  assert.equal(llamado, false);
+  assert.equal(m.llamados.length, 1, "no se lo devuelve al worker");
+  assert.match(r.o, /RESULTADO: no se pudo comprobar: el turno de pruebas estaba ocupado \(1 intento de 3\)/);
+  assert.match(r.o.trimEnd().split("\n").pop()!, /^no integrada: rc 75, no se pudo comprobar: el turno de pruebas estaba ocupado$/);
+  assert.match(readFileSync(path.join(s.dir, `${m.llamados[0]!.extra.PA_TS}.hilo`), "utf8"), /^verificacion=ocupado$/m);
+});
+
 test("sin --integrar-si-pasa no integra ni agrega línea; y el flag solo, sin --objetivo, se rechaza", async () => {
   const s = sandbox();
   const m = motorFalso(s);

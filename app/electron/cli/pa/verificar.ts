@@ -1,6 +1,7 @@
 // Repetir la verificación de una corrida: el comando sale de «Cómo verificar» del brief (nunca del texto del worker), la carpeta de lo que
 // dice su VERIFICACION («desde `app/`»), y el aviso «verificado por pa: …» va al RESULTADO. Tres finales: ok, FALLA (rojo de verdad) y
-// «no se pudo comprobar» (no existe el script, falta un programa, se venció el tiempo): eso no es una falla del worker.
+// «no se pudo comprobar» (no existe el script, falta un programa, se venció el tiempo, el turno de pruebas estaba ocupado): eso no es una
+// falla del worker.
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -22,6 +23,15 @@ const MAX_CHARS = 12_000;
  * cargada (medido el 2026-12-22: 267 s); menos de 10, que es cuando un worker sin latido pasa por colgado.
  */
 const TOPE_BRIEF_S = 9 * 60;
+/**
+ * El turno de pruebas pesadas (electron/turno.ts) sale 75 con este cartel si se cansa de esperar: no corrió nada. pa lo repite hasta
+ * completar INTENTOS_TURNO, con una pausa en el medio (`PA_VERIFICAR_PAUSA_S`), todo dentro del mismo tope de una sola corrida: la guardia
+ * ya espera 180 s por intento a un worker.
+ */
+const CARTEL_TURNO = /^turno: sigue ocupado; NO corrí nada/m;
+const INTENTOS_TURNO = 3;
+const PAUSA_TURNO_S = 20;
+export const TURNO_OCUPADO = "el turno de pruebas estaba ocupado";
 const CABECERA_BRIEF = /^[ \t*#>_-]*(objetivo|archivos|pasos|listo cuando|c[oó]mo verificar|no tocar)[*_]*:[*_]*[ \t]*(.*)$/i;
 const COMANDO_COMUN = /^(?:bun|cargo|cd|cmake|ctest|dir|dotnet|echo|false|git|go|gradlew?|ls|make|mvnw?|node|npm|npx|pnpm|powershell|printf|pwsh|pytest|python[23]?|test|true|uv|yarn)$/i;
 
@@ -30,6 +40,8 @@ export interface Verificado {
   rc: number;
   salida: string;
   noRepetible?: string;
+  /** El turno de pruebas no se liberó: no corrió nada. No es un ok ni una falla, y la rama no puede entrar sola. */
+  ocupado?: boolean;
   /** Lo que se cuenta de la devolución al worker (devolver.ts). */
   nota?: string;
   cmd?: string;
@@ -218,6 +230,23 @@ export function carpetaDelComando(cmd: string, raiz: string, textos: string[]): 
 export async function correrVerificador(pa: Pa, cmd: string, cwd: string, tope = Number(pa.env.PA_OBJETIVO_TOPE_S || "1800") * 1000): Promise<Verificado> {
   const veto = motivoVedado(cmd, pa.plat);
   if (veto) return { rc: 1, salida: "", noRepetible: veto };
+  const fin = Date.now() + tope;
+  const pausa = (Number(pa.env.PA_VERIFICAR_PAUSA_S) > 0 ? Number(pa.env.PA_VERIFICAR_PAUSA_S) : PAUSA_TURNO_S) * 1000;
+  const turnoOcupado = (v: Verificado) => v.rc === 75 && CARTEL_TURNO.test(ultimasLineas(v.salida));
+  let v = await correrUnaVez(pa, cmd, cwd, tope);
+  for (let i = 1; turnoOcupado(v); i++) {
+    const ocupado = { rc: 75, salida: v.salida, ocupado: true, noRepetible: TURNO_OCUPADO };
+    if (i >= INTENTOS_TURNO || fin - Date.now() <= pausa) return ocupado;
+    await new Promise((r) => setTimeout(r, pausa));
+    v = await correrUnaVez(pa, cmd, cwd, Math.max(1, fin - Date.now()));
+    // un reintento que se queda sin el tope que sobraba tampoco comprobó nada
+    if (v.agotado) return ocupado;
+  }
+  const { agotado: _, ...r } = v;
+  return r;
+}
+
+async function correrUnaVez(pa: Pa, cmd: string, cwd: string, tope: number): Promise<Verificado & { agotado?: boolean }> {
   const win = pa.plat === "win32";
   const r = await correr(win ? pa.env.ComSpec || "cmd.exe" : "/bin/sh", win ? ["/d", "/s", "/c", `"${cmd}"`] : ["-c", cmd], {
     cwd,
@@ -234,7 +263,7 @@ export async function correrVerificador(pa: Pa, cmd: string, cwd: string, tope =
     : r.agotado
       ? `pasó el tope de ${Math.round(tope / 1000)} s`
       : motivoPropio(r.codigo, salida);
-  return { rc: r.codigo, salida, ...(noRepetible ? { noRepetible } : {}) };
+  return { rc: r.codigo, salida, ...(noRepetible ? { noRepetible } : {}), ...(r.agotado ? { agotado: true } : {}) };
 }
 
 /** ¿El código distinto de 0 es porque el comando no se pudo correr, y no porque el chequeo dio mal? El motivo, o "". */
@@ -319,7 +348,7 @@ const hechas = new Map<string, Verificado | null>();
 export const anotarVerificacion = (ts: string, v: Verificado | null): void => void hechas.set(ts, v);
 
 /** El aviso del cierre de una corrida: con lo que ya se repitió, o repitiéndolo ahora; y, si hay algo que decir, lo que no cierra del bloque. */
-export async function verificarBrief(pa: Pa, brief: string, cwd: string, resultado: string, guardia: string): Promise<string> {
+export async function verificarBrief(pa: Pa, brief: string, cwd: string, resultado: string, guardia: string, alVerificar?: (v: Verificado | null) => unknown): Promise<string> {
   const ts = pa.env[VAR_CORRIDA] ?? "";
   // Antes de repetir nada: el comando puede dejar archivos en el worktree.
   const revisado = await revisarResultado(pa, cwd, resultado);
@@ -328,5 +357,6 @@ export async function verificarBrief(pa: Pa, brief: string, cwd: string, resulta
     v = hechas.get(ts)!;
     hechas.delete(ts);
   } else v = await repetirVerificacion(pa, brief, cwd, resultado, guardia);
+  await alVerificar?.(v);
   return [avisoVerificacion(v, resultado), revisado].filter(Boolean).join("\n");
 }

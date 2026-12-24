@@ -15,7 +15,9 @@ import { idCorrida } from "./corridas.ts";
 import type { Env, Pa } from "./entorno.ts";
 import { cupoLibreDe, leerCampo, type Llamada } from "./politica.ts";
 import { motivoVedado } from "./comando-vedado.ts";
-import { correrVerificador, LINEAS_VERIFICADOR, ultimasLineas } from "./verificar.ts";
+import { RC_OCUPADO } from "../../seguro.ts";
+import { hiloPoner } from "./lanzar.ts";
+import { correrVerificador, LINEAS_VERIFICADOR, TURNO_OCUPADO, ultimasLineas } from "./verificar.ts";
 import type { Proyecto } from "./cli.ts";
 import type { Reparto } from "./programas.ts";
 
@@ -172,6 +174,7 @@ export async function correrObjetivo(l: Llamada, pa: Pa, p: Proyecto, d: DepsObj
   let motivo = "";
   let codigo = 0;
   let cumplido = false;
+  let sinComprobar = false;
   let modelo = l.modeloDeM ? l.modelo : "";
   let effort = l.esfuerzoPedido;
 
@@ -203,6 +206,14 @@ export async function correrObjetivo(l: Llamada, pa: Pa, p: Proyecto, d: DepsObj
       cumplido = true;
       break;
     }
+    if (v.ocupado) {
+      sinComprobar = true;
+      motivo = `no se pudo comprobar: ${TURNO_OCUPADO}`;
+      codigo = RC_OCUPADO;
+      // sin esta marca, Trama integraría sola el intento (el verificador no llegó a decir nada de él)
+      await hiloPoner(p.dir, ts, "verificacion", "ocupado");
+      break;
+    }
     if (n === l.intentos) {
       motivo = `se agotaron los ${l.intentos} intentos sin que el verificador pasara`;
       codigo = RC_INTENTOS_AGOTADOS;
@@ -220,11 +231,11 @@ export async function correrObjetivo(l: Llamada, pa: Pa, p: Proyecto, d: DepsObj
 
   let linea = "";
   if (l.integrarSiPasa) {
-    const r = cumplido ? await integrarIntento(l, d, intentos[intentos.length - 1]!.ts) : { rc: codigo, motivo: "el objetivo no se cumplió" };
+    const r = cumplido ? await integrarIntento(l, d, intentos[intentos.length - 1]!.ts) : { rc: codigo, motivo: sinComprobar ? motivo : "el objetivo no se cumplió" };
     linea = lineaIntegracion(r.rc, r.motivo, cumplido);
     if (cumplido) codigo = r.rc;
   }
-  const texto = resultadoFinal(l, { cumplido, motivo, intentos, ultimo }) + linea;
+  const texto = resultadoFinal(l, { cumplido, sinComprobar, motivo, intentos, ultimo }) + linea;
   decir(`${texto}\n`);
   // Para `pa --esperar`: el resultado como un .json de una línea y el .listo con el código (sólo el hijo de --async tiene quien lo espere).
   if (hijoAsync) {
@@ -282,7 +293,7 @@ async function cupoDe(reparto: Reparto, modelo: string): Promise<number | null> 
 /** El RESULTADO del objetivo: cuántos intentos hizo y la salida del último verificador (con VERIFICACION, para que no salga «SIN VERIFICAR»). */
 export function resultadoFinal(
   l: Llamada,
-  r: { cumplido: boolean; motivo: string; intentos: { ts: string; rc: number }[]; ultimo: { rc: number; salida: string; cwd: string } | null },
+  r: { cumplido: boolean; sinComprobar?: boolean; motivo: string; intentos: { ts: string; rc: number }[]; ultimo: { rc: number; salida: string; cwd: string } | null },
 ): string {
   const n = r.intentos.length;
   const cuantos = `${n} ${n === 1 ? "intento" : "intentos"} de ${l.intentos}`;
@@ -292,6 +303,6 @@ export function resultadoFinal(
     : `VERIFICACION: ninguna, el verificador no llegó a correr (\`${l.verificar.trim()}\`)`;
   const cabeza = r.cumplido
     ? `RESULTADO: objetivo cumplido, el verificador pasó (${cuantos}). Meta: ${l.objetivo.trim()}`
-    : `RESULTADO: objetivo NO cumplido: ${r.motivo} (${cuantos}). Meta: ${l.objetivo.trim()}`;
+    : `RESULTADO: ${r.sinComprobar ? "" : "objetivo NO cumplido: "}${r.motivo} (${cuantos}). Meta: ${l.objetivo.trim()}`;
   return `${cabeza}\nINTENTOS: ${ids}\n${verif}`;
 }
