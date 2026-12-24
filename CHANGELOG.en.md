@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.96
 
 - **The advisor model and the context limit can be saved from your phone** (Settings > Models). The rest of that screen is dimmed and says it can only be changed on the PC.
 - **Less CPU while a chat is answering:** messages that did not change are no longer redrawn.

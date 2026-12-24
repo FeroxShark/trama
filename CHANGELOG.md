@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.96
 
 - **Desde el celular se guardan el modelo consejero y el contexto** (Ajustes > Modelos). Lo demás de esa pantalla se ve apagado y dice «Sólo desde la PC».
 - **Menos procesador mientras un chat contesta:** los mensajes que no cambiaron ya no se vuelven a dibujar.
