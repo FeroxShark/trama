@@ -2104,19 +2104,14 @@ export function Barra() {
     vista: panel ?? activa,
     alMostrarLista: abierta || misionAdelante ? undefined : volverALista,
     alMostrarChat: abierta ? cerrarChats : misionAdelante ? cerrarMision : undefined,
-    alMostrarMision:
-      hayMision && !abierta && !misionAdelante
-        ? () => {
-            misionCerca.despertar();
-            alternarConsumo();
-          }
-        : undefined,
+    alMostrarMision: hayMision && !abierta && !misionAdelante ? alternarConsumo : undefined,
     // Mantener apretado y después mover es arrastrar: si en el medio salió el menú de la fila, se va.
     alTomar: (hacia) => {
       cancelarToqueLargo();
       setMenu(null);
+      if (hacia === -1) misionCerca.despertar();
       // Con la lista todavía escondida, que entre con el dedo ya ubicada en el chat abierto.
-      if (hacia !== -1 && !abierta) ubicarAbierto(lista.current);
+      else if (!abierta) ubicarAbierto(lista.current);
     },
   });
 

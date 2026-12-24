@@ -200,12 +200,7 @@ export function useDeslizar(elemento: RefObject<HTMLElement | null>, opciones: O
     // Sin `user-select` en la raíz: se hereda y rehace el estilo de toda la conversación (350 ms por gesto en un chat largo). La selección se frena en `selectstart`.
     const preparar = () => {
       raiz.setAttribute("data-arrastre", "");
-      for (const [n] of piezas()) {
-        suelta(n);
-        n.style.transition = "none";
-        // Una transición CSS en curso (la que abre o cierra Misión) taparía el `transform` inline: se cancela para agarrar en el aire.
-        for (const a of n.getAnimations()) if (a.playState !== "idle" && !animaciones.includes(a)) a.cancel();
-      }
+      for (const [n] of piezas()) suelta(n);
     };
     const limpiar = () => {
       raiz.removeAttribute("data-arrastre");
