@@ -5,8 +5,8 @@
 // y el jefe, así que toda escritura va con lock + archivo temporal + rename atómico, y los que leen no toman el lock. Las vistas
 // (ficha, proyectos, hoy, resumen) se generan en el momento desde git + el estado de `pa` + el tablero.
 //
-// Diferencia con el Python: el lock es el de base/lock.ts (socket abstracto / named pipe), no `flock` sobre `.lock`; mientras convivan
-// los dos `tablero` (hasta el cambio de la etapa 11) no se excluyen entre sí.
+// El lock es el de base/lock.ts (socket abstracto / named pipe) con `<dir>/.lock` como clave. El Python toma ése además de su `flock`
+// (`candado_trama`), así que los dos se excluyen: si cambia el nombre del socket o la clave, va en los dos (tests/tablero-candado.test.ts).
 // Entorno: TABLERO_DIR, TABLERO_VISTA, PA_STATE, PROYECTOS_REGISTRY, BARRENDERO_DIR, TRAMA_DUENO, TRAMA_PERFIL.
 import { appendFileSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import os from "node:os";

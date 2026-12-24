@@ -12,12 +12,14 @@ Las vistas (ficha, proyectos, hoy, resumen) se generan en el momento desde git +
 """
 import argparse
 import contextlib
+import errno
 import fcntl
 import functools
 import glob
 import hashlib
 import json
 import os
+import random
 import re
 import shutil
 import socket
@@ -442,18 +444,49 @@ class Tx:
         self.cambio = False
 
 
+def candado_trama(ruta):
+    """El candado del `tablero` TS (app/electron/cli/base/lock.ts): lo tiene el que escucha en el socket abstracto
+    `trama-<sha1(ruta)>`. El kernel lo cierra si el proceso muere, y un hijo (git) no lo hereda. Se suelta con close()."""
+    clave = "/" + os.path.abspath(ruta).lstrip("/")  # como path.posix.resolve: sin seguir enlaces y con una sola barra
+    nombre = "\0trama-" + hashlib.sha1(os.fsencode(clave)).hexdigest()
+    while True:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            s.bind(nombre)
+            s.listen()  # para que `probar` (lock.ts) lo vea tomado
+            return s
+        except OSError as e:
+            s.close()
+            if e.errno != errno.EADDRINUSE:
+                raise
+        except BaseException:
+            s.close()
+            raise
+        time.sleep(random.uniform(0.05, 0.1))
+
+
 @contextlib.contextmanager
 def escritura():
-    """Lock exclusivo, items leídos adentro del lock y, si hubo cambio, items + vista reescritos."""
+    """Lock exclusivo, items leídos adentro del lock y, si hubo cambio, items + vista reescritos.
+
+    Son dos candados, siempre en este orden: el `flock` de `.lock` (un Python viejo sólo conoce ése) y el del TS, que es
+    el que respetan los dos programas. El TS nunca toma el `flock`, así que no se pueden trabar entre sí."""
     os.makedirs(ARCHIVO, exist_ok=True)
-    with open(os.path.join(DIR, ".lock"), "w") as lock:
+    ruta = os.path.join(DIR, ".lock")
+    with open(ruta, "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        preparar_repo()
-        tx = Tx(leer_items(estricto=True))
-        yield tx
-        if tx.cambio:
-            escribir_atomico(ITEMS, "".join(json.dumps(it, ensure_ascii=False) + "\n" for it in tx.items))
-            escribir_vista(tx.items)
+        # Los sockets abstractos son de Linux; en otro sistema queda el flock solo.
+        with candado_trama(ruta) if sys.platform == "linux" else contextlib.nullcontext():
+            yield from _escritura()
+
+
+def _escritura():
+    preparar_repo()
+    tx = Tx(leer_items(estricto=True))
+    yield tx
+    if tx.cambio:
+        escribir_atomico(ITEMS, "".join(json.dumps(it, ensure_ascii=False) + "\n" for it in tx.items))
+        escribir_vista(tx.items)
 
 
 def nuevo_id(items):
