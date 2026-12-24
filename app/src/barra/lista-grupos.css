@@ -288,10 +288,6 @@
 .buscar-caja {
   display: contents;
 }
-.riel-r-corto {
-  display: none;
-}
-
 /* ---- La computadora (boceto A, con los workers separados como en el C) ----
    Cada chat de líder es su propia pieza, con fondo; sus workers van debajo, afuera de la pieza, corridos y más livianos. Sin cajas dentro
    de cajas: la carpeta del proyecto ya no lleva superficie en lo caliente. Todo en un renglón; el segundo, sólo en el chat abierto. */
@@ -558,15 +554,13 @@
 
   /* «Para integrar» entero donde entra; si no, «Integrar», con los íconos a la vista como en el boceto. */
   @container riel-res (max-width: 23.5rem) {
-    .riel[data-marco] .riel-r-largo {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
+    .riel[data-marco] .riel-r-t[data-corto] {
+      font-size: 0;
     }
-    .riel[data-marco] .riel-r-corto {
-      display: inline;
+    /* La palabra corta es dibujo: el nombre accesible del botón sigue siendo el entero. */
+    .riel[data-marco] .riel-r-t[data-corto]::after {
+      content: attr(data-corto) / "";
+      font-size: var(--letra-3);
     }
   }
   @container riel-res (min-width: 18.5rem) and (max-width: 21.5rem) {
