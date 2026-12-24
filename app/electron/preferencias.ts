@@ -16,6 +16,7 @@ import { esPrefCache, type PrefCache } from "./cache-pregunta.ts";
 import { CONFIG_SIN_CONTESTAR, configSinContestar, type ConfigSinContestar } from "./sin-contestar.ts";
 import { compararVersiones, versionNormal } from "./novedades-cambios.ts";
 import { esTerminalAgentes, TERMINAL_AGENTES_DEFAULT, type TerminalAgentes } from "./terminal-agentes.ts";
+import { guardadoSeguro } from "./reintento.ts";
 
 const ARCHIVO = path.join(ESTADO, "preferencias.json");
 const VERSION = 1;
@@ -202,7 +203,8 @@ export function aparienciaGuardada(): Apariencia {
   };
 }
 
-const guardar = (p: Preferencias) => escribirAtomico(ARCHIVO, JSON.stringify({ version: VERSION, ...p })).catch(silencio("preferencias"));
+// Escribe `prefs`, la copia en memoria que todos cambian: un reintento lleva lo último elegido.
+const guardar = guardadoSeguro(() => escribirAtomico(ARCHIVO, JSON.stringify({ version: VERSION, ...prefs })), { fallo: silencio("preferencias") });
 
 /** Largo máximo de un modelo o un esfuerzo guardado. */
 const TOPE_CLAVE = 100;
@@ -214,7 +216,7 @@ export async function guardarEffort(modelo: string, effort: string) {
   const p = await leerPreferencias();
   if (p.effort[modelo] === effort) return;
   p.effort[modelo] = effort;
-  await guardar(p);
+  await guardar();
 }
 
 export async function guardarIdioma(idioma: unknown) {
@@ -222,7 +224,7 @@ export async function guardarIdioma(idioma: unknown) {
   const p = await leerPreferencias();
   if (p.idioma === idioma) return;
   p.idioma = idioma;
-  await guardar(p);
+  await guardar();
 }
 
 /** Sólo lo que viene y es válido; lo demás queda como estaba. */
@@ -257,7 +259,7 @@ export async function guardarApariencia(a: unknown) {
       cambio = true;
     }
   }
-  if (cambio) await guardar(p);
+  if (cambio) await guardar();
 }
 
 /** Los mensajes tiernos guardados, síncrono como el idioma: van en la query. Sin nada guardado, prendidos. */
@@ -275,7 +277,7 @@ export async function guardarTiernos(si: unknown) {
   const p = await leerPreferencias();
   if ((p.tiernos !== false) === si) return;
   p.tiernos = si;
-  await guardar(p);
+  await guardar();
 }
 
 /** El aviso de "te espera" guardado, síncrono como los tiernos: va en la query. Sin nada guardado, prendido. */
@@ -293,7 +295,7 @@ export async function guardarAvisarEspera(si: unknown) {
   const p = await leerPreferencias();
   if ((p.avisarEspera !== false) === si) return;
   p.avisarEspera = si;
-  await guardar(p);
+  await guardar();
 }
 
 /** La ventana translúcida elegida, síncrona: la lee main.ts al crear la ventana. `undefined`: sin elegir. */
@@ -310,7 +312,7 @@ export async function guardarVidrio(si: unknown) {
   const p = await leerPreferencias();
   if (p.vidrio === si) return;
   p.vidrio = si;
-  await guardar(p);
+  await guardar();
 }
 
 /** El aviso de workers guardado, síncrono como el de "te espera": va en la query. Sin nada guardado, prendido. */
@@ -328,7 +330,7 @@ export async function guardarAvisarWorkers(si: unknown) {
   const p = await leerPreferencias();
   if ((p.avisarWorkers !== false) === si) return;
   p.avisarWorkers = si;
-  await guardar(p);
+  await guardar();
 }
 
 /** Cómo se avisa al líder de un worker (Ajustes > General): sin nada guardado, al terminar la tanda. Síncrono, como el de workers. */
@@ -346,7 +348,7 @@ export async function guardarAvisoLider(v: unknown) {
   const p = await leerPreferencias();
   if ((p.avisoLider ?? "tanda") === v) return;
   p.avisoLider = v;
-  await guardar(p);
+  await guardar();
 }
 
 /** La limpieza de `pa` (Ajustes > Proyectos): sin nada guardado, apagada, a los 7 días y con el aviso sin contestar. */
@@ -361,7 +363,7 @@ export async function guardarLimpieza(cambio: unknown): Promise<ConfigLimpieza> 
   const nueva = configLimpieza(actual, cambio);
   if (nueva.auto !== actual.auto || nueva.dias !== actual.dias || nueva.comprimir !== actual.comprimir || nueva.contestado !== actual.contestado) {
     p.limpieza = nueva;
-    await guardar(p);
+    await guardar();
   }
   return nueva;
 }
@@ -372,7 +374,7 @@ export async function guardarAutoIntegrar(si: unknown): Promise<boolean> {
   const p = await leerPreferencias();
   if ((p.autoIntegrar !== false) === si) return false;
   p.autoIntegrar = si;
-  await guardar(p);
+  await guardar();
   return true;
 }
 
@@ -395,7 +397,7 @@ export async function guardarTerminalAgentes(t: unknown): Promise<boolean> {
   const p = await leerPreferencias();
   if ((p.terminalAgentes ?? TERMINAL_AGENTES_DEFAULT) === t) return false;
   p.terminalAgentes = t;
-  await guardar(p);
+  await guardar();
   return true;
 }
 
@@ -414,7 +416,7 @@ export async function guardarConsumo(si: unknown) {
   const p = await leerPreferencias();
   if ((p.consumo === true) === si) return;
   p.consumo = si;
-  await guardar(p);
+  await guardar();
 }
 
 /** El modelo del dictado que se eligió en Ajustes (rige desde la próxima transcripción). Devuelve si cambió. */
@@ -423,7 +425,7 @@ export async function guardarDictadoModelo(id: unknown): Promise<boolean> {
   const p = await leerPreferencias();
   if (p.dictadoModelo === id) return false;
   p.dictadoModelo = id;
-  await guardar(p);
+  await guardar();
   return true;
 }
 
@@ -442,7 +444,7 @@ export async function guardarBienvenida(si: unknown) {
   const p = await leerPreferencias();
   if ((p.bienvenida === true) === si) return;
   p.bienvenida = si;
-  await guardar(p);
+  await guardar();
 }
 
 /** Una corrida de prueba (bench, captura, pruebas, fixtures): ninguna abre avisos ni guardas por su cuenta. */
@@ -464,7 +466,7 @@ export async function novedadesVista(actual: string | null): Promise<string | nu
   if (p.novedades) return p.novedades;
   if (p.bienvenida === true) return null;
   p.novedades = a;
-  await guardar(p);
+  await guardar();
   return a;
 }
 
@@ -475,7 +477,7 @@ export async function guardarNovedadesVista(v: unknown) {
   const p = await leerPreferencias();
   if (p.novedades && compararVersiones(p.novedades, n) >= 0) return;
   p.novedades = n;
-  await guardar(p);
+  await guardar();
 }
 
 /**
@@ -496,7 +498,7 @@ export async function guardarGuias(op: unknown): Promise<EstadoGuias> {
   const despues = aplicarOpGuias(antes, op);
   if (despues !== antes) {
     p.guias = despues;
-    await guardar(p);
+    await guardar();
   }
   return despues;
 }
@@ -508,7 +510,7 @@ export async function guardarCacheVencida(v: unknown) {
   if ((p.cacheVencida ?? "preguntar") === v) return;
   if (v === "preguntar") delete p.cacheVencida;
   else p.cacheVencida = v;
-  await guardar(p);
+  await guardar();
 }
 
 export async function sinContestarGuardado(): Promise<ConfigSinContestar> {
@@ -519,6 +521,6 @@ export async function sinContestarGuardado(): Promise<ConfigSinContestar> {
 export async function guardarSinContestar(x: unknown): Promise<ConfigSinContestar> {
   const p = await leerPreferencias();
   p.sinContestar = configSinContestar(p.sinContestar ?? CONFIG_SIN_CONTESTAR, x);
-  await guardar(p);
+  await guardar();
   return p.sinContestar;
 }

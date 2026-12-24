@@ -9,6 +9,7 @@
 // locales (el archivo y la escritura atómica vienen de nucleo.ts): lo prueba
 // `tests/nombres.test.ts`.
 import { readFile } from "node:fs/promises";
+import { conReintento } from "./reintento.ts";
 
 const VERSION = 1;
 /** Un título más largo que esto se corta: es una fila de la barra, no un párrafo. */
@@ -66,7 +67,7 @@ function deTexto(crudo: string): Nombres | null {
   }
 }
 
-export function almacenNombres(archivo: string, escribir: (archivo: string, texto: string) => Promise<void>) {
+export function almacenNombres(archivo: string, escribir: (archivo: string, texto: string) => Promise<void>, reintento?: number) {
   let nombres: Nombres | null = null;
 
   /**
@@ -119,21 +120,16 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
   }
 
   /**
-   * Una escritura a la vez y en orden: dos cambios juntos no pueden pisarse en disco ni ganar el más viejo, cualquiera sea `escribir`.
-   * El texto se arma recién al escribir: lleva todo lo cambiado hasta ahí. Una escritura que falla se la dice a quien la pidió y no traba las siguientes.
+   * Una escritura a la vez y en orden (reintento.ts): dos cambios juntos no pueden pisarse en disco ni ganar el más viejo, cualquiera sea `escribir`.
+   * El texto se arma recién al escribir: lleva todo lo cambiado hasta ahí. Una escritura que falla se la dice a quien la pidió y se reintenta.
    */
-  let cola: Promise<void> = Promise.resolve();
-  const guardar = (n: Nombres): Promise<void> => {
-    const esta = cola.then(async () => {
-      const texto = JSON.stringify({ version: VERSION, ...n });
-      await escribir(archivo, texto);
-      // El respaldo es igual a lo último que se escribió bien: si el archivo se rompe después (cortado a medias, truncado),
-      // se vuelve a eso sin perder lo elegido a mano.
-      await escribir(`${archivo}.bak`, texto).catch(() => {});
-    });
-    cola = esta.catch(() => {});
-    return esta;
-  };
+  const guardar = conReintento(async () => {
+    const texto = JSON.stringify({ version: VERSION, ...nombres });
+    await escribir(archivo, texto);
+    // El respaldo es igual a lo último que se escribió bien: si el archivo se rompe después (cortado a medias, truncado),
+    // se vuelve a eso sin perder lo elegido a mano.
+    await escribir(`${archivo}.bak`, texto).catch(() => {});
+  }, { reintento });
 
   return {
     leer,
@@ -144,7 +140,7 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
       const t = limpiarTitulo(titulo);
       if (t) n.titulos[id] = t;
       else delete n.titulos[id];
-      await guardar(n);
+      await guardar();
     },
     /**
      * La carpeta de un líder (Mover a proyecto…); `null` la vuelve a la de sus workers o su primer mensaje (también
@@ -162,7 +158,7 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
         if (slug) n.proyectos[sid] = slug;
         else delete n.proyectos[sid];
       }
-      await guardar(n);
+      await guardar();
     },
     /** Esconder (o volver a mostrar) los workers terminados de una carpeta. */
     async oculto(slug: unknown, si: unknown) {
@@ -170,13 +166,13 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
       const n = await paraEscribir();
       n.ocultos = n.ocultos.filter((x) => x !== slug);
       if (si) n.ocultos.push(slug);
-      await guardar(n);
+      await guardar();
     },
     /** El orden entero que quedó tras arrastrar (ya sin lo que no existe); devuelve lo guardado. */
     async orden(orden: unknown): Promise<Nombres> {
       const n = await paraEscribir();
       n.orden = limpiarOrden(orden);
-      await guardar(n);
+      await guardar();
       return n;
     },
   };

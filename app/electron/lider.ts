@@ -126,6 +126,7 @@ import { anotarCarpeta, anotarCarpetas } from "./proyectos-auto.ts";
 import { carpetaAuto } from "./carpeta-auto.ts";
 import { plataformaActual } from "./rutas.ts";
 import { debeLevantarse } from "./actividad-lider.ts";
+import { guardadoSeguro, textoConReintento } from "./reintento.ts";
 
 const HOME = os.homedir();
 const ARCHIVO = path.join(ESTADO, "lideres.json");
@@ -291,7 +292,8 @@ const procs = new Map<string, Proc>();
 const CONTESTAR_PREGUNTA = "mcp__trama__contestar_pregunta";
 const ARCHIVO_PREGUNTAS = path.join(ESTADO, "preguntas-chat.json");
 /** Las preguntas abiertas de cada chat (preguntas-chat.ts). */
-export const preguntasChat = crearPreguntasChat({ guardar: (json) => escribirAtomico(ARCHIVO_PREGUNTAS, json).catch(silencio("preguntas-chat")), ahora: Date.now });
+const guardarPreguntas = textoConReintento((json) => escribirAtomico(ARCHIVO_PREGUNTAS, json), { fallo: silencio("preguntas-chat") });
+export const preguntasChat = crearPreguntasChat({ guardar: (json) => guardarPreguntas(json).catch(() => {}), ahora: Date.now });
 try {
   preguntasChat.cargar(readFileSync(ARCHIVO_PREGUNTAS, "utf8"));
 } catch {
@@ -382,7 +384,8 @@ export async function lideresApp(): Promise<Guardado[]> {
   return guardados;
 }
 
-const guardar = () => escribirAtomico(ARCHIVO, escribirGuardados(guardados ?? [])).catch(silencio("lider"));
+/** La lista de líderes, con lo que la persona eligió en cada uno: si no se puede escribir, se reintenta. */
+const guardar = guardadoSeguro(() => escribirAtomico(ARCHIVO, escribirGuardados(guardados ?? [])), { fallo: silencio("lider") });
 
 /** Al abrir Trama: las carpetas de los líderes que ya existen quedan en el registry de proyectos (los del home y los sin carpeta, no). */
 export async function anotarProyectosDeLideres(): Promise<string[]> {

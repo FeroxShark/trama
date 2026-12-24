@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ESTADO, escribirAtomico } from "./pa.js";
 import { silencio } from "./log.js";
+import { guardadoSeguro } from "./reintento.ts";
 
 const ARCHIVO = path.join(ESTADO, "leidos.json");
 const VERSION = 1;
@@ -43,15 +44,22 @@ function texto() {
   return JSON.stringify({ version: VERSION, leidos });
 }
 
+/** La última escritura falló y el reintento está pendiente. */
+let sinGuardar = false;
+const escribir = guardadoSeguro(() => escribirAtomico(ARCHIVO, texto()), {
+  fallo: (e) => ((sinGuardar = true), silencio("leidos")(e)),
+  recuperado: () => (sinGuardar = false),
+});
+
 function guardar() {
   timer = null;
-  if (leidos) void escribirAtomico(ARCHIVO, texto()).catch(silencio("leidos"));
+  if (leidos) void escribir();
 }
 
 /** Al salir: lo que quedó esperando el debounce se escribe ya (sincrónico). */
 export function guardarYa() {
-  if (!timer || !leidos) return;
-  clearTimeout(timer);
+  if ((!timer && !sinGuardar) || !leidos) return;
+  if (timer) clearTimeout(timer);
   timer = null;
   try {
     mkdirSync(ESTADO, { recursive: true });

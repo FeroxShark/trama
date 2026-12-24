@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { silencio } from "./log.js";
 import { ESTADO, escribirAtomico } from "./pa.js";
+import { guardadoSeguro } from "./reintento.ts";
 
 export type Acceso = {
   /** El nombre corto del dispositivo en la tailnet (el de `remoto.json`). */
@@ -52,7 +53,8 @@ export function crearAccesos(archivo = ARCHIVO_ACCESOS, ahora: () => number = Da
     })());
 
   const vigentes = (m: Map<string, Acceso>) => [...m.values()].filter((a) => ahora() - a.visto < RECUERDA_MS).sort((a, b) => b.visto - a.visto).slice(0, TOPE);
-  const guardar = (m: Map<string, Acceso>) => escribirAtomico(archivo, JSON.stringify({ version: 1, dispositivos: vigentes(m) }, null, 2) + "\n").catch(silencio("celular-accesos"));
+  // Escribe `mapa` (ya cargado por quien pide guardar): un dispositivo olvidado no vuelve porque el disco falló una vez.
+  const guardar = guardadoSeguro(() => escribirAtomico(archivo, JSON.stringify({ version: 1, dispositivos: vigentes(mapa!) }, null, 2) + "\n"), { fallo: silencio("celular-accesos") });
 
   return {
     /** Un pedido de `nombre` (ya reconocido por Tailscale y anotado en `remoto.json`). */
@@ -65,7 +67,7 @@ export function crearAccesos(archivo = ARCHIVO_ACCESOS, ahora: () => number = Da
       const cambio = !antes || antes.sistema !== sistema || antes.ip !== ip;
       if (cambio || t - (escrito.get(nombre) ?? 0) >= ESCRIBE_CADA_MS) {
         escrito.set(nombre, t);
-        await guardar(m);
+        await guardar();
       }
     },
     /** Los dispositivos que entraron en el último mes, el más reciente primero. */
@@ -83,7 +85,7 @@ export function crearAccesos(archivo = ARCHIVO_ACCESOS, ahora: () => number = Da
           escrito.delete(k);
           cambio = true;
         }
-      if (cambio) await guardar(m);
+      if (cambio) await guardar();
     },
   };
 }

@@ -177,6 +177,7 @@ import { clavePcReal, type ClavePc, type ResultadoClave } from "./clave-pc.ts";
 import { crearMaquinas, type Maquinas, type RespuestaBusqueda } from "./maquinas.ts";
 import { crearPc, type Pc } from "./pc-estado.ts";
 import { leer as leerEventosSalud } from "./salud-eventos.ts";
+import { textoConReintento } from "./reintento.ts";
 export { CANAL_WORKERS, compatible, EVENTOS, PROTOCOLO, RUTAS, type Ruta, type Saludo } from "./maquinas-contrato.ts";
 
 const DEBOUNCE_MS = 150;
@@ -456,7 +457,7 @@ const claudeCode = crearIndiceClaudeCode({
 const ARCHIVO_CIERRES = path.join(ESTADO, "historial-chats.json");
 const cierres = crearRegistroCierres({
   leer: () => readFile(ARCHIVO_CIERRES, "utf8").catch(() => null),
-  guardar: (json) => escribirAtomico(ARCHIVO_CIERRES, json),
+  guardar: textoConReintento((json) => escribirAtomico(ARCHIVO_CIERRES, json)),
   ahora: () => Date.now(),
 });
 /** "Medir exacto" el peso de arrancar (arranque.ts): a pedido, con el mismo `claude` y entorno que los líderes. */
@@ -707,10 +708,11 @@ let ultimosHilos: readonly { id?: unknown; estado?: unknown; en_cola?: unknown; 
 // Sin proceso (el líder o Trama se reiniciaron) espera, y al volver el líder recibe un resumen de lo que terminó mientras no estaba.
 // Entregado = la cola de mensajes confirmó que se mandó. La ventana y el celular reciben cada aviso para la notificación.
 const ARCHIVO_AVISOS = path.join(ESTADO, "avisos-lider.json");
+const escribirAvisos = textoConReintento((json) => escribirAtomico(ARCHIVO_AVISOS, json), { fallo: silencio("avisos") });
 const avisosL = crearAvisosPendientes({
-  guardar: (json) => escribirAtomico(ARCHIVO_AVISOS, json).catch(silencio("avisos")),
-  // Los de otra máquina: recién con el disco confirmado se acusan, y la ventana se entera.
-  confirmar: (json) => escribirAtomico(ARCHIVO_AVISOS, json),
+  guardar: (json) => escribirAvisos(json).catch(() => {}),
+  // Los de otra máquina: recién con el disco confirmado se acusan, y la ventana se entera. Va por el mismo camino: un reintento viejo no pisa esto.
+  confirmar: escribirAvisos,
   emitir: (a) => enviar("workers:aviso", a),
   guardarResultado: (maquina, corrida, texto) => guardarResultadoRemoto(path.join(ESTADO, "workers-resultados"), maquina, corrida, texto),
   proceso: (sid) => lider.seleccionDe(sid),
@@ -895,7 +897,8 @@ export function avisarReinicio() {
 
 const borradores = almacenBorradores(
   () => readFile(path.join(ESTADO, "borradores.json"), "utf8").catch(() => null),
-  (json) => escribirAtomico(path.join(ESTADO, "borradores.json"), json),
+  // Si falla se reintenta; hasta que esté escrito no se borra ninguna imagen (borradores.ts).
+  textoConReintento((json) => escribirAtomico(path.join(ESTADO, "borradores.json"), json)),
   { imagenes: discoImagenesFs(path.join(ESTADO, "borradores-img")) },
 );
 // Mensajes programados y conversaciones pospuestas (programados.ts): un timer en este proceso, guardado en `programados.json`.
@@ -1188,6 +1191,8 @@ function revisarCierre(s: Statusline) {
 const ARCHIVO_CIERRE_CHATS = path.join(ESTADO, "cierre-chats.json");
 /** Una marca por corte ya retomado: dos Trama con este mismo estado no mandan las dos. */
 const TOMAS_CIERRE = path.join(ESTADO, "cierre-tomas");
+/** Lleva el interruptor «Retomar solo» de cada chat, que lo elige la persona. */
+const guardarCierreChats = textoConReintento((json) => escribirAtomico(ARCHIVO_CIERRE_CHATS, json), { fallo: silencio("cierre-chats") });
 const ventanaDeCierre = (v: string) => (v === "5h" ? "five_hour" : v === "7d" ? "seven_day" : v);
 function identidadParaCierre(sid: string, guardados: Awaited<ReturnType<typeof lider.lideresApp>>) {
   const g = guardados.find((l) => l.sid === sid);
@@ -1214,7 +1219,7 @@ export const cierreChats = crearCierreChats({
       return null;
     }
   },
-  guardar: (json) => void escribirAtomico(ARCHIVO_CIERRE_CHATS, json).catch(silencio("cierre-chats")),
+  guardar: (json) => void guardarCierreChats(json).catch(() => {}),
   ahora: () => Math.floor(Date.now() / 1000),
   trabajando: () => lider.respondiendoSids(),
   modeloDe: (sid) => lider.seleccionDe(sid)?.modelo ?? null,
@@ -3288,7 +3293,8 @@ export function armarNucleo() {
     return escribe(tablero.responder(id, r));
   });
   // Lo que el usuario tocó en el tablero nuevo y no mandó (pendientes.json): sobrevive a un reinicio.
-  const pendientes = almacenPendientes(path.join(ESTADO, "pendientes.json"), escribirAtomico);
+  const escribirPendientes = textoConReintento((json) => escribirAtomico(path.join(ESTADO, "pendientes.json"), json), { fallo: silencio("pendientes") });
+  const pendientes = almacenPendientes(path.join(ESTADO, "pendientes.json"), (_a, json) => escribirPendientes(json));
   manejar("pendientes:leer", () => pendientes.leer());
   manejar("pendientes:guardar", (_e, x: unknown) => pendientes.guardar(x));
   manejar("tablero:mover", (_e, id: unknown, columna: unknown) => escribe(tablero.mover(id, columna)));

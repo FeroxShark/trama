@@ -15,6 +15,7 @@ import { sondearOllama } from "./modelos-config.ts";
 import { URL_OLLAMA } from "./modelos-tipos.ts";
 import { ESTADO, escribirAtomico } from "./pa.js";
 import { silencio } from "./log.js";
+import { guardadoSeguro } from "./reintento.ts";
 
 export type FaltaId = "handy" | "agy" | "ollama" | "login";
 /** Lo que falta y a dónde se va a conseguirlo (un enlace que se abre afuera). */
@@ -52,7 +53,14 @@ export async function estadoSetup(s: Sondas): Promise<EstadoSetup> {
 
 const esId = (x: unknown): x is FaltaId => typeof x === "string" && (IDS as string[]).includes(x);
 
+/** Lo descartado en esta corrida, por archivo: vale aunque todavía no se haya podido escribir. */
+const anotados = new Map<string, { ids: Set<FaltaId>; guardar: () => Promise<boolean> }>();
+
 export async function leerDescartados(archivo = ARCHIVO): Promise<FaltaId[]> {
+  return [...new Set([...(await enDisco(archivo)), ...(anotados.get(archivo)?.ids ?? [])])];
+}
+
+async function enDisco(archivo: string): Promise<FaltaId[]> {
   try {
     const j = JSON.parse(await readFile(archivo, "utf8")) as { version?: unknown; descartados?: unknown };
     return j.version === 1 && Array.isArray(j.descartados) ? j.descartados.filter(esId) : [];
@@ -64,9 +72,15 @@ export async function leerDescartados(archivo = ARCHIVO): Promise<FaltaId[]> {
 /** Anota que `id` no se avisa más (idempotente). Un id que no existe no escribe nada. */
 export async function descartarSetup(id: unknown, archivo = ARCHIVO): Promise<void> {
   if (!esId(id)) return;
-  const antes = await leerDescartados(archivo);
-  if (antes.includes(id)) return;
-  await escribirAtomico(archivo, JSON.stringify({ version: 1, descartados: [...antes, id] })).catch(silencio("setup"));
+  if ((await leerDescartados(archivo)).includes(id)) return;
+  let a = anotados.get(archivo);
+  if (!a) {
+    const ids = new Set<FaltaId>();
+    const guardar = guardadoSeguro(async () => escribirAtomico(archivo, JSON.stringify({ version: 1, descartados: await leerDescartados(archivo) })), { fallo: silencio("setup") });
+    anotados.set(archivo, (a = { ids, guardar }));
+  }
+  a.ids.add(id);
+  await a.guardar();
 }
 
 /** `claude auth status` dice `{"loggedIn": false}` sin sesión. Cualquier otra cosa (un claude falso, un error) no acusa. */

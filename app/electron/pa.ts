@@ -20,6 +20,7 @@ import { eventosDe, podarFrenados, sumarFrenados, type EventoPa, type Frenados }
 import { registro } from "./registro.ts";
 import { argvIntegrar, argvSettle, comoSettle } from "./settle.ts";
 import { verMuertes, type Muertes } from "./vigia.ts";
+import { guardadoSeguro } from "./reintento.ts";
 
 /** Lo que se lanza para correr `pa`: `[<pa>]` (Linux) o `[node, pa.js]` (Windows; nunca un `.cmd`). */
 export const PA_CMD = comandoPropio("pa", process.env, os.homedir());
@@ -130,8 +131,10 @@ async function frenadosGuardados(): Promise<Frenados> {
 
 async function guardarFrenados(f: Frenados): Promise<void> {
   frenados = f;
-  await escribirAtomico(FRENADOS, JSON.stringify({ version: 1, frenados: f })).catch(silencio("pa"));
+  await escribirFrenados();
 }
+
+const escribirFrenados = guardadoSeguro(() => escribirAtomico(FRENADOS, JSON.stringify({ version: 1, frenados })), { fallo: silencio("pa") });
 
 /** Anota los `parar` de una tanda de eventos (para la próxima lista). */
 export async function anotarFrenados(eventos: readonly EventoPa[]): Promise<void> {

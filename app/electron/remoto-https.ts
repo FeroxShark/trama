@@ -5,6 +5,7 @@ import os from "node:os";
 import { paraLanzar, resolverTailscale } from "./binario.ts";
 import { escribirAtomico } from "./pa.js";
 import { plataformaActual, type Plataforma } from "./rutas.ts";
+import { guardadoSeguro } from "./reintento.ts";
 
 export type AvisoHttpsRemoto = { tipo: "operador" } | { tipo: "activar"; enlace: string };
 type Resultado = { url: string; aviso?: AvisoHttpsRemoto };
@@ -75,14 +76,21 @@ export function remotoHttps(archivo: string, plat: Plataforma = plataformaActual
     }
     return { aviso: avisoDe(r, plat) };
   };
+  // La ruta que creó Trama y falta anotar: sin ese registro, apagar el acceso remoto no la retiraría nunca.
+  let creada: Ruta | null = null;
+  const anotarRuta = guardadoSeguro(async () => {
+    if (creada) await escribirAtomico(archivo, JSON.stringify(creada));
+  });
+  const laPropia = async () => creada ?? (await rutaPropia(archivo));
   const retirar = async (c: ConfigServe, r: Ruta) => {
     if (coincide(c, r) && !(await correr([`--https=${r.puerto}`, "off"])).ok) return false;
+    creada = null;
     await unlink(archivo).catch(() => {});
     return true;
   };
   return {
     async apagar(nombreActual: () => Promise<string | undefined>) {
-      const r = await rutaPropia(archivo);
+      const r = await laPropia();
       if (!r || r.nombre !== await nombreActual()) return;
       const { config } = await estado();
       if (config) await retirar(config, r);
@@ -94,7 +102,7 @@ export function remotoHttps(archivo: string, plat: Plataforma = plataformaActual
       const inicial = await estado();
       let c = inicial.config;
       if (!c) return { ...http, aviso: inicial.aviso };
-      const propia = await rutaPropia(archivo);
+      const propia = await laPropia();
       if (propia?.nombre === nombre && (!destinos.includes(propia.destino) || propia.puerto === puertoHttp)) {
         if (!await retirar(c, propia)) return http;
         c = (await estado()).config;
@@ -119,7 +127,8 @@ export function remotoHttps(archivo: string, plat: Plataforma = plataformaActual
       // El CLI puede salir con código 0 aunque todavía espere que habiliten HTTPS en la cuenta.
       const final = (await estado()).config;
       if (!final || !coincide(final, ruta)) return http;
-      await escribirAtomico(archivo, JSON.stringify(ruta)).catch(() => {});
+      creada = ruta;
+      await anotarRuta();
       return https(puerto);
     },
   };

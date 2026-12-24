@@ -20,6 +20,7 @@
 // el main (electron/nucleo.ts) y, con fixtures, el renderer; la prueba tests/cola.test.ts.
 
 import { limpiarRemitente, sacarRotulo, sinRotulos, type Remitente } from "./mensaje-lider.ts";
+import { guardadoSeguro } from "./reintento.ts";
 
 export type Encolado = {
   id: number;
@@ -90,7 +91,7 @@ export type Deps = {
   textoError: (x: { motivo: string } | { error: unknown }) => string;
   /** Si no pudo escribir tiene que fallar: con el JSON viejo en disco no se borra ninguna imagen y se reintenta. */
   guardar: (json: string) => Promise<void>;
-  /** Cuánto se espera antes del primer reintento de un guardado fallido; se duplica hasta `REINTENTO_TOPE_MS`. */
+  /** Cuánto se espera antes del primer reintento de un guardado fallido; se duplica hasta un tope (reintento.ts). */
   reintento?: number;
   /** Las imágenes, cada una en su archivo. Sin esto (fixtures, pruebas chicas) van adentro del JSON. */
   adjuntos?: {
@@ -140,9 +141,6 @@ export const AGRUPAR_MS = 8000;
 export const GRACIA_MS = 4000;
 /** Editar, arrastrar o confirmar frena la salida; si la vista desaparece sin soltarla, se suelta sola. La vista la renueva mientras tanto. */
 export const RETENER_MS = 120_000;
-/** La espera antes de reintentar un guardado fallido, y hasta dónde crece. */
-const REINTENTO_MS = 1000;
-const REINTENTO_TOPE_MS = 60_000;
 /** Imágenes por mensaje (el tope de `imagenesDe`): un lote que pasara de acá se parte en dos. */
 export const LOTE_IMAGENES_MAX = 20;
 
@@ -307,43 +305,14 @@ export function crearCola(d: Deps) {
     enDisco = vivos;
   }
 
-  // Un guardado que falló se reintenta solo, cada vez más espaciado; `alEstar` son los avisos de «ya está en disco» que quedaron esperando.
-  let reintento: ReturnType<typeof setTimeout> | null = null;
-  let demora = 0;
+  // Una escritura por vez; la que falla se reintenta sola (reintento.ts). `alEstar` son los avisos de «ya está en disco» que quedaron esperando.
   const alEstar: (() => void)[] = [];
-  function escrito() {
-    if (reintento) clearTimeout(reintento);
-    reintento = null;
-    demora = 0;
-    for (const f of alEstar.splice(0)) queueMicrotask(f);
-  }
-  function reintentar() {
-    if (reintento) return;
-    demora = Math.min(demora ? demora * 2 : (d.reintento ?? REINTENTO_MS), REINTENTO_TOPE_MS);
-    reintento = setTimeout(() => {
-      reintento = null;
-      void guardar();
-    }, demora);
-    (reintento as { unref?: () => void }).unref?.();
-  }
-
-  // Una escritura por vez, en orden; las que se piden mientras tanto salen juntas en la próxima (lee el estado al empezar).
-  // No rechaza nunca (lo que sigue no se traba): `false` es que no se pudo y queda el reintento.
-  let cadena: Promise<unknown> = Promise.resolve();
-  let proxima: Promise<boolean> | null = null;
-  const guardar = (): Promise<boolean> => {
-    if (proxima) return proxima;
-    const p = cadena.then(() => {
-      proxima = null;
-      return escribir();
-    }).then(
-      () => (escrito(), true),
-      () => (reintentar(), false),
-    );
-    proxima = p;
-    cadena = p;
-    return p;
-  };
+  const guardar = guardadoSeguro(escribir, {
+    reintento: d.reintento,
+    recuperado: () => {
+      for (const f of alEstar.splice(0)) queueMicrotask(f);
+    },
+  });
 
   // --- Avisar a las vistas -----------------------------------------------------------------------------------------
   const enBandeja = (sid: string) => caminoDe(sid).filter((c) => c.enTurno).flatMap((c) => c.lote);

@@ -59,6 +59,7 @@ import { prefijoBajaPrioridad, SLICE_WORKERS } from "./cli/pa/prioridad.ts";
 import { argsTraerTag, crearPreparador, SALIDA_OCUPADO, type FasePreparacion, type Preparador } from "./preparar-trama.js";
 import { comparar, desdeArchivo, hayQueConsultar, normal, type Chequeo } from "./version.js";
 import { historiaValida, previstoDe, sumarCorrida, tiemposValidos, totalPrevisto, vinetasDe, type Tiempos } from "./actualizacion-tiempos.ts";
+import { textoConReintento } from "./reintento.ts";
 
 const URL_RELEASE = (repo: string | null) => process.env.TRAMA_RELEASES_URL ?? (repo ? `https://api.github.com/repos/${repo}/releases/latest` : null);
 /** Un tag de versión estricto: es lo único que llega a `git`. */
@@ -445,7 +446,10 @@ export function crearActualizacionTrama(deps: Deps = {}) {
     }
     return estado;
   }
-  const guardar = (c: Chequeo) => escribirAtomico(archivo, JSON.stringify({ version: 1, ...c, etag, cambios })).catch(silencio("actualizacion-trama"));
+  // El chequeo lleva el «Dismiss» de la persona, y la instalación, que la haya dejado para después: si fallan, se reintentan.
+  const escribirChequeo = textoConReintento((json) => escribirAtomico(archivo, json), { fallo: silencio("actualizacion-trama") });
+  const escribirAct = textoConReintento((json) => escribirAtomico(archivoAct, json), { fallo: silencio("actualizacion-trama") });
+  const guardar = (c: Chequeo) => escribirChequeo(JSON.stringify({ version: 1, ...c, etag, cambios })).catch(() => {});
 
   /** ¿El checkout tiene cambios sin commitear? (Lo sin seguimiento no cuenta: no frena un checkout de tag.) */
   async function sucioEn(checkout: string): Promise<boolean> {
@@ -589,7 +593,7 @@ export function crearActualizacionTrama(deps: Deps = {}) {
   prep?.alCambiar(() => void cargarAct().then((e) => (e.fase === "nada" || e.fase === "esperando") && avisarAct(e)));
   async function poner(e: Interno): Promise<void> {
     act = e;
-    await escribirAtomico(archivoAct, JSON.stringify({ version: 1, ...e })).catch(silencio("actualizacion-trama"));
+    await escribirAct(JSON.stringify({ version: 1, ...e })).catch(() => {});
     avisarAct(e);
   }
   async function cargarAct(): Promise<Interno> {

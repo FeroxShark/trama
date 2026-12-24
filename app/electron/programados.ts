@@ -9,6 +9,7 @@
 // Sin imports de Electron: el reloj, el timer, el disco y la cola se inyectan; lo prueba tests/programados.test.ts.
 import { silencio } from "./log.ts";
 import { LEJOS_MS } from "./programados-hora.ts";
+import { conReintento } from "./reintento.ts";
 
 export type Programado = {
   id: number;
@@ -94,6 +95,8 @@ export function leerFoto(json: string | null): Foto {
 export type Deps = {
   leer: () => Promise<string | null>;
   escribir: (json: string) => Promise<void>;
+  /** La espera antes del primer reintento de un guardado fallido. */
+  reintento?: number;
   ahora: () => number;
   /** Un timer de una sola vez; devuelve lo que `cancelar` necesita. */
   poner: (ms: number, fn: () => void) => unknown;
@@ -109,21 +112,18 @@ export function crearProgramados(deps: Deps) {
   let foto: Foto = { version: 1, siguiente: 1, mensajes: [], pospuestos: [] };
   let cargado: Promise<void> | null = null;
   let timer: unknown = null;
-  /** Guardados en orden: dos escrituras no se pisan. Una que falla la recibe quien la pidió y no traba las siguientes. */
-  let escritura: Promise<void> = Promise.resolve();
-
   const estado = (): Estado => ({ mensajes: foto.mensajes.map((m) => ({ ...m })), pospuestos: foto.pospuestos.map((p) => ({ ...p })) });
-  const guardar = () => {
-    const json = JSON.stringify(foto);
-    const esta = escritura.then(() => deps.escribir(json));
-    escritura = esta.catch(() => {});
-    return esta;
-  };
   const cargar = () => (cargado ??= deps.leer().then((j) => {
     // Un archivo ilegible o de otra versión no autoriza a sobrescribirlo con una lista vacía.
     if (j !== null && JSON.parse(j)?.version !== 1) throw new Error("programados: versión de archivo desconocida");
     foto = leerFoto(j);
   }));
+
+  /**
+   * Guardados en orden. Uno que falla lo recibe quien lo pidió y se reintenta solo (reintento.ts) con lo que haya en memoria;
+   * cuando sale se vuelve a armar el timer: lo que se había devuelto a la lista no queda esperando otro cambio.
+   */
+  const guardar = conReintento(() => deps.escribir(JSON.stringify(foto)), { reintento: deps.reintento, recuperado: () => armar() });
 
   /** Lo que falta para el próximo vencimiento (un mensaje sin error o un pospuesto), o `null` si no hay nada. */
   const proximo = (): number | null => {
@@ -190,7 +190,7 @@ export function crearProgramados(deps: Deps) {
       venciendo = null;
       armar();
     }, (e) => {
-      // Sin persistencia no se entrega ni se vuelve a armar un timer que insistiría sobre el mismo error.
+      // Sin persistencia no se entrega ni se arma el timer acá: lo arma el reintento del guardado cuando sale.
       venciendo = null;
       throw e;
     });

@@ -19,6 +19,7 @@ import { log, silencio } from "./log.js";
 import { esWindows, delimitadorDe, plataformaActual } from "./rutas.ts";
 import { clavePath, paraLanzar } from "./binario.ts";
 import { envoltorioWindows, resolverTerminal } from "./terminal-lanzar.js";
+import { textoConReintento } from "./reintento.ts";
 
 /** Abierta desde el menú de apps la sesión gráfica puede no traer estas carpetas en el PATH (ver binario.ts). En Windows el PATH va con `;` y la clave es `Path`. */
 export function entorno(): NodeJS.ProcessEnv {
@@ -154,7 +155,9 @@ export function crearActualizador(cfg: Config) {
     return estado;
   }
 
-  const guardar = (c: Chequeo) => escribirAtomico(cfg.archivo, JSON.stringify({ version: VERSION_ARCHIVO, ...c })).catch(silencio(cfg.nombre));
+  // Lleva el «Dismiss» de la persona: si no se puede escribir, se reintenta.
+  const escribirChequeo = textoConReintento((json) => escribirAtomico(cfg.archivo, json), { fallo: silencio(cfg.nombre) });
+  const guardar = (c: Chequeo) => escribirChequeo(JSON.stringify({ version: VERSION_ARCHIVO, ...c })).catch(() => {});
   function armarAviso(c: Chequeo, bin: string): AvisoActualizacion | null {
     const aviso = avisoDe(c);
     if (!aviso) return null;
