@@ -439,6 +439,8 @@ export interface Fuente {
   saludEventos(dias: number): Promise<unknown>;
   /** Qué cortaría Actualizar ahora. */
   ocupacionTrama(): Promise<OcupacionTrama>;
+  /** Qué equipo es el del motor y si puede actualizarse solo; `null`: no contestó. */
+  equipoTrama(): Promise<EquipoTrama | null>;
   /** Reinicia la ventana de la PC (sin el main de la ventana, recarga la página). */
   reiniciarVentana(): void;
   /** Actualizar seguro: la versión anterior guardada a la que se puede volver (`version: null` si no hay); `null` si esta ventana no maneja versiones (el navegador, el celular). */
@@ -491,7 +493,11 @@ export interface Fuente {
 }
 
 /** Lo que cortaría reiniciar el motor (electron/actualizacion-trama.ts `Ocupacion`). */
-export type OcupacionTrama = { lideres: number; workers: number; otras: number; leyendo: boolean };
+export type OcupacionTrama = { lideres: number; workers: number; otras: number; leyendo: boolean; detalle?: CorriendoTrama[] };
+/** Cada cosa que está corriendo (electron/actualizacion-trama.ts `Corriendo`). */
+export type CorriendoTrama = { tipo: "chat" | "worker" | "integracion"; id: string; nombre: string; chat?: string; enCola?: true };
+/** El equipo del motor (electron/equipo.ts). */
+export type EquipoTrama = { so: string; tipo: "pc" | "laptop" | "servidor"; version: string | null; puede: boolean };
 export const SIN_OCUPAR: OcupacionTrama = { lideres: 0, workers: 0, otras: 0, leyendo: false };
 /** En qué anda Actualizar (electron/actualizacion-trama.ts `EstadoAct`, con la tabla de lo que significa cada uno; `etapaTrama` lo da en una palabra). */
 export type EstadoActTrama =
@@ -655,7 +661,18 @@ const ponerReinicioFijo = (r: Reinicio) => {
 const natural = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x > 0 ? Math.floor(x) : 0);
 const ocupacionValida = (x: unknown): OcupacionTrama => {
   const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
-  return { lideres: natural(o.lideres), workers: natural(o.workers), otras: natural(o.otras), leyendo: o.leyendo === true };
+  return { lideres: natural(o.lideres), workers: natural(o.workers), otras: natural(o.otras), leyendo: o.leyendo === true, ...(Array.isArray(o.detalle) ? { detalle: o.detalle.flatMap(corriendoValido) } : {}) };
+};
+const corriendoValido = (x: unknown): CorriendoTrama[] => {
+  const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+  const tipo = (["chat", "worker", "integracion"] as const).find((t) => t === o.tipo);
+  if (!tipo || typeof o.id !== "string") return [];
+  return [{ tipo, id: o.id, nombre: typeof o.nombre === "string" ? o.nombre : "", ...(typeof o.chat === "string" && o.chat ? { chat: o.chat } : {}), ...(o.enCola === true ? { enCola: true as const } : {}) }];
+};
+const equipoValido = (x: unknown): EquipoTrama | null => {
+  const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+  const tipo = (["pc", "laptop", "servidor"] as const).find((t) => t === o.tipo);
+  return tipo && typeof o.so === "string" ? { so: o.so, tipo, version: typeof o.version === "string" ? o.version : null, puede: o.puede === true } : null;
 };
 const estadoActValido = (x: unknown): EstadoActTrama => {
   const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
@@ -2399,6 +2416,9 @@ const fija: Fuente = {
   async ocupacionTrama() {
     return ocupacionTramaFija;
   },
+  async equipoTrama() {
+    return { so: "linux", tipo: "pc" as const, version: "0.1.0", puede: true };
+  },
   reiniciarVentana() {},
   // Las capturas (`HILOS_VARIANTE=volver|volver-aviso`) fingen una anterior guardada y el aviso de que se volvió sola.
   async historialSudo() {
@@ -3237,6 +3257,14 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   },
   async saludEventos(dias) {
     return await m.salud.eventos(dias).catch(() => []);
+  },
+  async equipoTrama() {
+    // Un puente anterior no tiene `equipo`: también es «no contestó».
+    try {
+      return equipoValido(await m.trama.equipo());
+    } catch {
+      return null;
+    }
   },
   async ocupacionTrama() {
     return ocupacionValida(await m.trama.ocupacion().catch(() => null));

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from "react";
 import { Barra } from "./barra/Barra";
+import { ActualizarCelu } from "./barra/ActualizarCelu";
 import { abrirAjustes } from "./paneles/ajustes-nav";
 import { Conexion } from "./Conexion";
 import { Atajos } from "./paneles/Atajos";
@@ -47,6 +48,7 @@ export function App() {
       <MaquinasDialogo />
       <Guia />
       <PasoLanzar />
+      <ActualizarCelu />
     </>
   );
 }

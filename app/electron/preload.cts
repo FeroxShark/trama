@@ -395,6 +395,7 @@ const puente = {
     limpiar: (): Promise<void> => invocar("trama:limpiar"),
     actualizacion: (): Promise<unknown> => invocar("trama:actualizacion"),
     ocupacion: (): Promise<unknown> => invocar("trama:ocupacion"),
+    equipo: (): Promise<unknown> => invocar("trama:equipo"),
     reiniciarVentana: (): Promise<void> => invocar("trama:reiniciarVentana"),
     notas: (url: string): Promise<void> => invocar("trama:notas", url),
     anterior: (): Promise<unknown> => invocar("trama:anterior"),

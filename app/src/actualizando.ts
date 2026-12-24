@@ -7,6 +7,7 @@
 //   4 Cargando      el motor contestó y falta la primera lista de hilos
 // y al llegar la lista el cartel se va. Sólo avanza (un paso atrás no existe), y cada paso de la ventana nueva queda
 // como marca en electron/reinicio-marcas.ts (`pagina-monto`, `pagina-conecto`, `lista`).
+import { celuAbierta } from "./barra/celu-estado";
 import { fuente } from "./datos/fuente";
 import { MODO } from "./modo";
 import { main } from "./puente";
@@ -79,7 +80,8 @@ export function armarActualizando() {
   // Una captura fija el paso que se quiere ver (`actualizando-1` … `actualizando-4`).
   const c = /^actualizando-([1-4])$/.exec(MODO.captura ?? "");
   if (c) return void pantalla()?.paso(Number(c[1]), Number(c[1]) <= 2);
-  fuente.alCambiarReinicio((r) => r.saliendo && seq.saliendo());
+  // Con la pantalla de actualizar del celular a la vista, el corte lo cuenta ella (barra/ActualizarCelu.tsx).
+  fuente.alCambiarReinicio((r) => r.saliendo && !celuAbierta() && seq.saliendo());
   main?.conexion?.alCambiar((ok) => ok === false && seq.motorCaido());
   if (!MODO.actualizando && pantalla()?.pc) {
     const ver = (e: { fase: string }) => seq.instalando(e.fase === "instalando");

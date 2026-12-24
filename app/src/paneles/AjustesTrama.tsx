@@ -3,6 +3,9 @@
 // la avisa sola con su Actualizar (el evento `trama:version`); acá sólo se muestra el resultado de esa consulta.
 import { useEffect, useId, useState } from "react";
 import { version as VERSION_TRAMA } from "../../package.json";
+import { useAngosto } from "../angosto";
+import { abrirActualizarCelu } from "../barra/celu-estado";
+import { carcasa, carcasaActualiza } from "../carcasa";
 import { fuente, type BuscadaTrama, type EstadoActTrama } from "../datos/fuente";
 import { useSabido } from "../datos/sabido";
 import { MODO } from "../modo";
@@ -31,6 +34,7 @@ function textoBusqueda(e: Estado): string {
 }
 
 export function TramaActualizaciones({ Dato }: { Dato: FilaDato }) {
+  const angosto = useAngosto();
   const [estado, setEstado] = useState<Estado>(estadoInicial);
   const buscar = () => {
     setEstado({ paso: "buscando" });
@@ -65,6 +69,11 @@ export function TramaActualizaciones({ Dato }: { Dato: FilaDato }) {
             <button type="button" className="btn2" disabled={estado.paso === "buscando"} onClick={buscar}>
               {t("carcasa.buscar")}
             </button>
+            {angosto && !carcasa() && !carcasaActualiza ? (
+              <button type="button" className="btn2" data-actualizar-celu="" onClick={abrirActualizarCelu}>
+                {t("ac.ajustes")}
+              </button>
+            ) : null}
           </div>
           <div className="pn-car-estado" role="status" aria-live="polite" aria-atomic="true">
             {textoBusqueda(estado)}

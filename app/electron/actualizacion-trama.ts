@@ -21,7 +21,9 @@
 // fuera de la instalada, así que una falla o un corte deja andando la de antes; el checkout vuelve a donde estaba (`vuelta`).
 //
 // El instalador reinicia `trama-motor.service`: los líderes con turno en curso se cortan (quedan `dormido` y vuelven con
-// `--resume`, sin perder historial) y lo que espera un worker se pierde. Por eso Actualizar tiene dos modos (`pedir`): "ya"
+// `--resume`, sin perder historial): se pierde la respuesta que estaban escribiendo y lo que corrían por su cuenta (comandos,
+// subagentes). Los workers no: corren aparte del motor, su resultado queda en disco y al volver se lo entrega al chat que los
+// lanzó (leído para Linux; en Windows no está comprobado). Actualizar tiene dos modos (`pedir`): "ya"
 // (la UI lo confirma diciendo qué se corta) y "esperar" (prepara si hace falta y recién para aplicar espera a que no haya líder trabajando
 // ni worker vivo, dos miradas seguidas). "ya" también vale mientras espera, desde el primer momento: es «Reiniciar igual».
 // El instalador corre suelto (detached, su salida a un archivo): el motor que lo lanzó muere a
@@ -213,7 +215,24 @@ export type Aviso = { instalada: string; ultima: string; sucio: boolean; notas: 
 export type Buscada = { ultima: string | null; nueva: boolean };
 export type Actualizado = { ok: true; version: string } | { ok: false; error: string };
 /** Lo que un reinicio del motor cortaría: líderes con un turno o un mensaje saliendo, workers vivos, integraciones; `leyendo`: la lista de workers se está releyendo (no se sabe). `nombres`: los chats que se esperan. */
-export type Ocupacion = { lideres: number; workers: number; otras: number; leyendo: boolean; nombres?: string[] };
+export type Ocupacion = { lideres: number; workers: number; otras: number; leyendo: boolean; nombres?: string[]; detalle?: Corriendo[] };
+/** Cada cosa que está corriendo, con su nombre, para decir qué le pasa a cada una. `chat`: el nombre del chat que lanzó a ese worker. */
+export type Corriendo = { tipo: "chat" | "worker" | "integracion"; id: string; nombre: string; chat?: string; enCola?: true };
+type HiloCorriendo = { id?: unknown; estado?: unknown; en_cola?: unknown; jefe_id?: unknown; titulo?: unknown; tarea?: unknown; proyecto?: unknown };
+/** `chats`: los líderes cuya respuesta se cortaría. `workers`: los hilos que frenan un reinicio (relanzar.ts `frenaReinicio`). */
+export function detalleDe(chats: Iterable<string>, workers: readonly HiloCorriendo[], integraciones: number, nombreDe: (sid: string) => string | null, corto: (tarea: string) => string): Corriendo[] {
+  const texto = (x: unknown) => (typeof x === "string" ? x.trim() : "");
+  return [
+    ...[...chats].map((id): Corriendo => ({ tipo: "chat", id, nombre: nombreDe(id) ?? id.slice(0, 8) })),
+    ...workers.map((h): Corriendo => {
+      const id = texto(h.id);
+      const chat = texto(h.jefe_id) ? nombreDe(texto(h.jefe_id)) : null;
+      const nombre = texto(h.titulo) || (texto(h.tarea) && corto(texto(h.tarea))) || texto(h.proyecto) || id.slice(0, 8);
+      return { tipo: "worker", id, nombre, ...(chat ? { chat } : {}), ...(h.en_cola === true && h.estado !== "trabajando" ? { enCola: true as const } : {}) };
+    }),
+    ...Array.from({ length: integraciones }, (_, i): Corriendo => ({ tipo: "integracion", id: `integracion-${i}`, nombre: "" })),
+  ];
+}
 export const total = (o: Ocupacion) => o.lideres + o.workers + o.otras + (o.leyendo ? 1 : 0);
 /**
  * En qué paso real va la instalación (`instalando`): bajando (git, y los paquetes y Electron si cambiaron), compilando (el build de la app),
@@ -645,6 +664,8 @@ export function crearActualizacionTrama(deps: Deps = {}) {
     pararEspera();
     let seguidas = 0;
     reloj = setInterval(() => {
+      // Cancelada mientras se armaba la espera: este reloj sobra.
+      if (act?.fase !== "esperando") return pararEspera();
       if (mirarOcupado() || prep?.corriendo()) {
         seguidas = 0;
         return;
@@ -687,6 +708,8 @@ export function crearActualizacionTrama(deps: Deps = {}) {
       const version = versionDeTag(v.tag);
       const falta = modo === "esperar" && !!prep && !prep.fallo(v.tag) && !(await prep.lista(v.tag, v.checkout));
       if (modo === "esperar" && (mirarOcupado() || falta)) {
+        // Mientras se validaba, otro pedido («ya», desde la otra pantalla) pudo arrancar la instalación: no se pisa con una espera.
+        if (actualizando) return { ok: false, error: textoT("main.tramaYaEnCurso") };
         if (falta) void prep!.preparar(v.tag, v.checkout, true);
         await poner({ fase: "esperando", version });
         armarEspera();
@@ -747,6 +770,7 @@ export function crearActualizacionTrama(deps: Deps = {}) {
   function actualizar(): Promise<Actualizado> {
     actualizando ??= (async (): Promise<Actualizado> => {
       pararEspera();
+      const deEspera = act?.fase === "esperando";
       const v = await validar();
       if ("error" in v) {
         if ((act?.fase ?? "nada") === "esperando") await poner({ fase: "error", error: v.error });
@@ -762,6 +786,8 @@ export function crearActualizacionTrama(deps: Deps = {}) {
       let vuelta: string | undefined;
       let tiempos: Tiempos = {};
       await cargarHistoria();
+      // Venía de una espera y la cancelaron mientras se miraba: no se instala.
+      if (deEspera && act?.fase !== "esperando") return { ok: false, error: "" };
       const instalando = () => poner({ fase: "instalando", version, ...(pidAct ? { pid: pidAct } : {}), ...(vuelta ? { vuelta } : {}), ...pasoAct, ultima: ultimaAct, registro, tiempos });
       await instalando();
       // La etiqueta pudo cambiar de commit desde que se preparó: entonces lo preparado es de otra cosa y va el camino de siempre.

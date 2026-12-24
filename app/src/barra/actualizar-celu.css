@@ -1,0 +1,396 @@
+/* Actualizar desde el celular (ActualizarCelu.tsx y AvisoCelu.tsx). Botones de 48 px de alto: siempre más que el dedo. */
+.ac {
+  position: fixed;
+  inset: 0;
+  /* Debajo de la línea «reconectando» (.cx, 200): el corte dibuja su propia pantalla y la tapa. */
+  z-index: 190;
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2-5);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--esp-2) + env(safe-area-inset-top, 0rem)) var(--esp-4) calc(var(--esp-5) + env(safe-area-inset-bottom, 0rem));
+  background: var(--fondo);
+  color: var(--texto-1);
+  outline: 0;
+  animation: ac-entra 240ms cubic-bezier(0.2, 0, 0, 1);
+}
+.ac h1 {
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.ac h2 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.ac p {
+  text-wrap: pretty;
+}
+.ac-cab {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1);
+  min-height: 3.25rem;
+}
+.ac-volver {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--r-lg);
+}
+.ac-tj {
+  display: grid;
+  flex: none;
+  gap: var(--esp-4);
+  padding: var(--esp-4);
+  border-radius: 1.25rem;
+  background: var(--sup-0);
+}
+.ac-tj-c {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-4);
+}
+.ac-tj-c > div {
+  flex: 1;
+  min-width: 0;
+}
+.ac-l {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  color: var(--texto-5);
+  font-size: 0.9375rem;
+}
+.ac-l svg {
+  flex: none;
+}
+.ac-l[data-tono="espera"] {
+  color: var(--decision-texto);
+}
+.ac-l[data-tono="mal"] {
+  color: var(--fallo-texto);
+}
+.ac-p {
+  color: var(--texto-4);
+  font-size: 0.9375rem;
+}
+.ac-bs {
+  display: grid;
+  gap: var(--esp-2);
+}
+.ac-bs[data-dos] {
+  grid-template-columns: 1fr 1fr;
+}
+.ac-b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-2);
+  width: 100%;
+  min-height: 3rem;
+  padding: var(--esp-2-5) var(--esp-4);
+  border-radius: 0.875rem;
+  background: var(--control-relleno);
+  font-weight: 600;
+  text-align: center;
+  transition: scale 120ms;
+}
+.ac-b:active {
+  scale: 0.97;
+}
+.ac-b[data-principal] {
+  background: var(--acento);
+  color: var(--acento-texto);
+}
+.ac-b[data-llano] {
+  background: none;
+  color: var(--texto-3);
+  font-weight: 500;
+}
+.ac-b:disabled {
+  background: var(--sup-1);
+  color: var(--texto-5);
+  cursor: default;
+}
+.ac-co {
+  display: grid;
+  gap: var(--esp-3-5);
+  list-style: none;
+}
+.ac-co li {
+  display: grid;
+  grid-template-columns: 1.375rem minmax(0, 1fr);
+  gap: 0 var(--esp-2-5);
+}
+.ac-co li svg {
+  margin-top: 2px;
+}
+.ac-co li b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ac-co li span {
+  grid-column: 2;
+  color: var(--texto-4);
+  font-size: 0.9375rem;
+}
+.ac-se-corta {
+  color: var(--decision-texto);
+}
+.ac-sigue {
+  color: var(--tinta-acento);
+}
+/* La contraseña: el mismo formulario del aviso (ClaveTrama.tsx), al tamaño del dedo. */
+.ac-clave .avc-clave-campo {
+  width: 100%;
+  min-height: 3.25rem;
+  font-size: 1.0625rem;
+}
+.ac .ac-clave .avc-a.avc-clave-a {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--esp-2);
+  margin-top: var(--esp-3);
+}
+.ac .ac-clave .avc-clave-a button[type="submit"]:not(:disabled) {
+  background: var(--acento);
+  color: var(--acento-texto);
+}
+.ac .ac-clave .avc-clave-a button {
+  justify-content: center;
+  width: 100%;
+  min-height: 3rem;
+  border-radius: 0.875rem;
+  font-size: 1rem;
+}
+.ac-clave .avc-n {
+  font-size: 0.9375rem;
+}
+.ac-otras {
+  display: grid;
+  gap: var(--esp-2-5);
+  margin-top: var(--esp-2);
+}
+.ac-otras .ac-tj {
+  display: flex;
+  padding-block: var(--esp-3);
+}
+.ac-otra-i {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: 2.5rem;
+  color: var(--texto-5);
+}
+.ac-nota {
+  display: flex;
+  gap: var(--esp-2-5);
+  padding: var(--esp-3) var(--esp-3-5);
+  border-radius: 0.875rem;
+  font-size: 0.9375rem;
+}
+.ac-nota svg {
+  flex: none;
+}
+.ac-nota[data-tono="espera"] {
+  background: var(--decision-fondo);
+  color: var(--decision-texto);
+}
+.ac-nota[data-tono="mal"] {
+  background: var(--fallo-fondo);
+  color: var(--fallo-texto);
+}
+.ac-det summary {
+  min-height: 2.75rem;
+  align-content: center;
+  color: var(--texto-3);
+  font-size: 0.9375rem;
+}
+.ac-det p {
+  color: var(--texto-5);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.ac-pie {
+  display: grid;
+  flex: none;
+  gap: var(--esp-2);
+  margin-top: auto;
+  padding-top: var(--esp-3);
+}
+.ac-podes {
+  padding: 0 var(--esp-3);
+  color: var(--texto-5);
+  font-size: 0.9375rem;
+  text-align: center;
+}
+.ac-rueda {
+  flex: none;
+  width: 1.0625rem;
+  height: 1.0625rem;
+  border: 2.5px solid var(--sup-4);
+  border-top-color: var(--acento);
+  border-radius: 50%;
+  animation: ac-gira 1.1s linear 200;
+}
+
+/* El corte: el equipo al centro. */
+.ac-corte {
+  z-index: 210;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-8);
+  padding-inline: var(--esp-8);
+  text-align: center;
+  animation: none;
+}
+.ac-corte h1 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-2);
+}
+.ac-corte p {
+  margin-top: var(--esp-2);
+  color: var(--texto-4);
+  font-size: 1.0625rem;
+}
+.ac-corte .ac-b {
+  margin-top: var(--esp-6);
+}
+.ac-aviso-i {
+  flex: none;
+  color: var(--decision-texto);
+}
+
+/* El equipo que se llena de abajo hacia arriba. */
+.ac-ap {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.ac-ap[data-grande] {
+  width: 7.5rem;
+  height: 7.5rem;
+}
+.ac-ap svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ac-ap-f {
+  opacity: 0.28;
+}
+.ac-ap-m {
+  clip-path: inset(0);
+  transition: clip-path 500ms cubic-bezier(0.65, 0, 0.15, 1);
+}
+.ac-ap[data-n="0"] .ac-ap-m {
+  clip-path: inset(100% 0 0 0);
+}
+.ac-ap[data-n="1"] .ac-ap-m {
+  clip-path: inset(70% 0 0 0);
+}
+.ac-ap[data-n="2"] .ac-ap-m {
+  clip-path: inset(48% 0 0 0);
+}
+.ac-ap[data-n="3"] .ac-ap-m {
+  clip-path: inset(26% 0 0 0);
+}
+.ac-ap[data-modo="corre"] .ac-ap-f {
+  animation: ac-late 1400ms ease-in-out 150;
+}
+.ac-ap[data-modo="onda"] .ac-ap-m {
+  animation: ac-onda 1400ms ease-in-out 150;
+}
+.ac-ap[data-modo="roto"] {
+  color: var(--fallo-texto);
+}
+.ac-ap[data-modo="roto"] .ac-ap-f {
+  opacity: 0.8;
+  stroke-dasharray: 2 2.5;
+}
+
+/* El aviso a la vista, debajo de «Trama» en la lista de chats. */
+.riel[data-celular] .riel-cab:has(.ac-aviso) {
+  width: 12rem;
+}
+.riel[data-celular] .riel-cab:has(.ac-aviso) .riel-nombre {
+  line-height: 1.5rem;
+}
+.riel[data-celular] .ac-aviso {
+  position: absolute;
+  top: 0;
+  left: calc(var(--blanco-dedo) + var(--esp-1));
+  display: flex;
+  align-items: flex-end;
+  gap: var(--esp-1);
+  max-width: calc(100% - var(--blanco-dedo) - var(--esp-1));
+  height: var(--blanco-dedo);
+  padding-bottom: 0.3125rem;
+  color: var(--tinta-acento);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
+}
+.ac-aviso span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ac-aviso[data-fase="esperando"] {
+  color: var(--decision-texto);
+}
+.ac-aviso[data-fase="error"] {
+  color: var(--fallo-texto);
+}
+
+@keyframes ac-entra {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes ac-late {
+  50% {
+    opacity: 0.6;
+  }
+}
+@keyframes ac-onda {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes ac-gira {
+  to {
+    rotate: 360deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac {
+    animation: none;
+  }
+  .ac-ap-m {
+    transition: none;
+  }
+  .ac-ap svg,
+  .ac-rueda {
+    animation: none !important;
+  }
+}
+
+/* La guía de un navegador nuevo quedaba encima (su capa es más alta): con esta pantalla abierta no va. */
+body:has(.ac) .tour {
+  display: none;
+}

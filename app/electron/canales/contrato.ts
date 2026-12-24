@@ -291,6 +291,7 @@ export const CANALES = [
   ["trama:limpiar", "invoke"],
   ["trama:actualizacion", "invoke"],
   ["trama:ocupacion", "invoke"],
+  ["trama:equipo", "invoke"],
   ["trama:reiniciarVentana", "invoke", "ventana"],
   ["trama:notas", "invoke", "ventana"],
   ["trama:anterior", "invoke", "ventana"],

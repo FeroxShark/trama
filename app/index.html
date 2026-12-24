@@ -281,6 +281,14 @@
           },
         };
         // La que llega se destapa sola si el motor no contesta (la que se va lo hace con SE_RINDE_MS, src/actualizando.ts).
+        // El celular se recarga solo cuando el motor vuelve con la versión nueva: hasta que React monte, el cartel y no una
+        // pantalla en blanco (barra/ActualizarCelu.tsx lo saca; la clave es la de barra/celu-estado.ts).
+        try {
+          if (!pc && /"instalando":true/.test(sessionStorage.getItem("trama.actualizar-celu") || "")) {
+            window.__act.paso(3, false);
+            setTimeout(window.__act.fin, 30000);
+          }
+        } catch (e) {}
         if (q.get("actualizando") === "1") {
           window.__act.paso(2, false);
           setTimeout(window.__act.fin, 30000);

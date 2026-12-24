@@ -542,6 +542,8 @@ export type Main = {
     /** En qué anda Actualizar (`{ fase, version | error }`, sin validar) y qué cortaría hoy (`{ lideres, workers, otras, leyendo }`). */
     actualizacion(): Promise<unknown>;
     ocupacion(): Promise<unknown>;
+    /** Qué equipo es el del motor (`{ so, tipo, version, puede }`, sin validar). */
+    equipo(): Promise<unknown>;
     /** Reinicia el proceso de la ventana (sólo la ventana de la PC; en el navegador no existe). */
     reiniciarVentana?(): Promise<void>;
     /** Actualizar seguro (sólo la ventana de la PC): la versión anterior guardada a la que se puede volver, o `null`; volver a ella; y el aviso de que se volvió sola, que se gasta al leerlo. Sin validar. */

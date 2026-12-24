@@ -152,7 +152,7 @@ test("leerCheckout: la ruta anotada si sigue siendo un checkout de Trama; si no,
 // --- el aviso entero, con GitHub y git de mentira ---
 
 type Llamada = { cmd: string; args: string[]; cwd: string; env?: Record<string, string> };
-type Opciones = { instalada: string; tag?: string | null; sucio?: boolean; advertenciaGit?: boolean; sinRed?: boolean; falla?: string; avisoInstalador?: string; checkout?: string | null; archivo?: string; archivoAct?: string; ocupacion?: () => import("../electron/actualizacion-trama.ts").Ocupacion; vivo?: (pid: number) => boolean; esperaMs?: number; quietas?: number; antes?: () => Promise<void>; rechazada?: string | null };
+type Opciones = { instalada: string; tag?: string | null; sucio?: boolean; advertenciaGit?: boolean; sinRed?: boolean; falla?: string; avisoInstalador?: string; checkout?: string | null; archivo?: string; archivoAct?: string; ocupacion?: () => import("../electron/actualizacion-trama.ts").Ocupacion; vivo?: (pid: number) => boolean; esperaMs?: number; quietas?: number; antes?: () => Promise<void>; rechazada?: string | null; puerta?: (p: { cmd: string; args: string[] }) => unknown };
 function armar(o: Opciones) {
   const llamadas: Llamada[] = [];
   let pedidos = 0;
@@ -182,6 +182,7 @@ function armar(o: Opciones) {
     },
     correr: async (p) => {
       llamadas.push({ cmd: p.cmd, args: p.args, cwd: p.cwd, env: p.env });
+      await o.puerta?.(p);
       if (p.cmd === "git" && p.args[0] === "status") return { code: 0, stdout: o.sucio ? " M motor/bin/pa\n" : "", salida: o.advertenciaGit ? "warning: configuración de prueba\n" : o.sucio ? " M motor/bin/pa\n" : "" };
       if (o.falla && p.args.join(" ").includes(o.falla)) return { code: 128, salida: "fatal: unable to access 'https://github.com/x': Could not resolve host\n" };
       if (p.cmd === "bash") return { code: 0, salida: o.avisoInstalador ?? "listo. Para abrir la interfaz: trama-motor abrir\n" };
@@ -563,6 +564,71 @@ test("cancelarEspera: deja de esperar y no instala aunque después se libere", a
   ocupado = false;
   await dormir(40);
   assert.equal(instalador(x).length, 0);
+});
+
+/** Desde `frenar()`, el `git status` número `cual` queda parado hasta `soltar()`: la validación queda a medias. */
+function frenoStatus() {
+  let cual = 0;
+  let parado = false;
+  let soltar = () => {};
+  const sigue = new Promise<void>((r) => (soltar = r));
+  const puerta = (p: { cmd: string; args: string[] }) => {
+    if (p.cmd !== "git" || p.args[0] !== "status" || !cual || --cual) return;
+    parado = true;
+    return sigue;
+  };
+  return { puerta, frenar: (n: number) => (cual = n), parado: () => hasta(async () => parado), soltar: () => soltar() };
+}
+
+test("cancelar mientras Actualizar está validando: la que venía de una espera no instala", async () => {
+  let ocupado = true;
+  const f = frenoStatus();
+  const x = armar({ instalada: "0.1.0", tag: "v0.1.4", puerta: f.puerta, ocupacion: () => (ocupado ? { lideres: 1, workers: 0, otras: 0, leyendo: false } : LIBRE) });
+  await x.act.leerAviso();
+  await x.act.pedir("esperar");
+  f.frenar(1); // el de actualizar, cuando ya no hay nada ocupado
+  ocupado = false;
+  await f.parado();
+  const enCurso = x.act.actualizar(); // el mismo que ya arrancó la espera
+  await x.act.cancelarEspera();
+  f.soltar();
+  assert.equal((await enCurso).ok, false);
+  assert.equal(instalador(x).length, 0);
+  assert.deepEqual(await x.act.estadoActual(), { fase: "nada" });
+});
+
+test("dos pedidos a la vez («esperar» y «ya»): la espera no pisa a la instalación en curso", async () => {
+  const f = frenoStatus();
+  let terminar = () => {};
+  const instalando = new Promise<void>((r) => (terminar = r));
+  const x = armar({ instalada: "0.1.0", tag: "v0.1.4", puerta: (p) => (p.cmd === "bash" ? instalando : f.puerta(p)), ocupacion: () => ({ lideres: 1, workers: 0, otras: 0, leyendo: false }) });
+  await x.act.leerAviso();
+  f.frenar(1);
+  const celu = x.act.pedir("esperar");
+  await f.parado();
+  assert.equal((await x.act.pedir("ya")).ok, true);
+  await hasta(async () => instalador(x).length === 1);
+  f.soltar();
+  const r = await celu;
+  assert.match(String(!r.ok && r.error), /main\.tramaYaEnCurso/);
+  assert.equal((await x.act.estadoActual()).fase, "instalando");
+  terminar();
+  await hasta(async () => (await x.act.estadoActual()).fase === "hecho");
+  assert.equal(instalador(x).length, 1);
+});
+
+test("cancelar mientras se está anotando la espera: no queda un reloj que instale igual", async () => {
+  let ocupado = true;
+  const x = armar({ instalada: "0.1.0", tag: "v0.1.4", ocupacion: () => (ocupado ? { lideres: 1, workers: 0, otras: 0, leyendo: false } : LIBRE) });
+  await x.act.leerAviso();
+  let cancelada: Promise<void> | null = null;
+  x.act.alCambiarActualizacion((e) => e.fase === "esperando" && (cancelada ??= x.act.cancelarEspera()));
+  await x.act.pedir("esperar");
+  await cancelada;
+  ocupado = false;
+  await dormir(60);
+  assert.equal(instalador(x).length, 0);
+  assert.deepEqual(await x.act.estadoActual(), { fase: "nada" });
 });
 
 test("pedir otra espera mientras espera se rechaza con el motivo («ya» sí vale: preparar-trama.test.ts); sin versión nueva o con checkout sucio ni siquiera espera", async () => {

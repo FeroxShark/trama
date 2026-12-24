@@ -38,7 +38,8 @@ import { alCambiarSalud, barrerSalud, cortarChequeos, estadoSalud, integrando, i
 import { actualizar, alCambiarAviso, descartar, leerAviso } from "./actualizacion.js";
 import { actualizarAgy, alCambiarAvisoAgy, descartarAgy, leerAvisoAgy } from "./actualizacion-agy.js";
 import { actualizarCodex, alCambiarAvisoCodex, descartarCodex, leerAvisoCodex } from "./actualizacion-codex.js";
-import { alCambiarActualizacionTrama, alCambiarAvisoTrama, armarActualizacionTrama, buscarTrama, cancelarEsperaTrama, descartarTrama, estadoActualizacionTrama, leerAvisoTrama, limpiarTrama, ocupacionTrama, pedirTrama, retomarTrama, type Ocupacion } from "./actualizacion-trama.js";
+import { alCambiarActualizacionTrama, alCambiarAvisoTrama, armarActualizacionTrama, detalleDe, buscarTrama, cancelarEsperaTrama, descartarTrama, estadoActualizacionTrama, leerAvisoTrama, limpiarTrama, ocupacionTrama, pedirTrama, retomarTrama, type Ocupacion } from "./actualizacion-trama.js";
+import { equipoDeAqui } from "./equipo.ts";
 import { crearCompactando } from "./compactando.js";
 import { crearCompactaQuieto, crearEscribiendo } from "./compacta-quieto.ts";
 import { anotarSigue, jefeVigente, leerSigue, quitarSigue } from "./jefe-vigente.ts";
@@ -834,6 +835,7 @@ export const ocupacionDeTrama = (): Ocupacion => ({
   otras: integrando(),
   leyendo: leyendoHilos(),
   nombres: queEspera().nombres,
+  detalle: detalleDe(new Set([...lider.respondiendoSids(), ...cola.enCaminoSids()]), ultimosHilos.filter(frenaReinicio), integrando(), lider.nombreDe, tareaCorta),
 });
 
 /** Cuándo arrancó este proceso (ms): lo que nadie movió desde entonces cuenta desde acá. */
@@ -3210,6 +3212,7 @@ export function armarNucleo() {
   manejar("trama:limpiar", () => limpiarTrama());
   manejar("trama:actualizacion", () => estadoActualizacionTrama());
   manejar("trama:ocupacion", () => ocupacionTrama());
+  manejar("trama:equipo", () => equipoDeAqui());
   // "Falta algo del setup" (Handy, agy, Ollama, el login): se mira al pedirlo, no hay reloj. Descartar anota una falta aparte.
   manejar("setup:estado", () => setupDeEstaMaquina());
   manejar("setup:descartar", (_e, id: unknown) => descartarSetup(id));

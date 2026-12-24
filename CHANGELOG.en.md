@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Trama can be updated from your phone:** the notice sits under the name, shows what is running and what gets cut, asks for the PC password and follows the progress until it is back. Cancelling a wait now always cancels.
 - **The usage at the bottom matches the detail:** on phones and in the narrow sidebar, the number next to the Gemini logo is Gemini's, not the one for “Claude and GPT through Google”.
 - **The message box no longer hides its buttons:** with photos attached and a long text, the text scrolls inside and send, dictate and the paperclip always stay in view.
 - **Appearance has its own screen in Settings:** pick color, background and font while a sample chat changes live, undo or press and hold to see how it was, and everything is saved on its own.

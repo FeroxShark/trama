@@ -15,6 +15,9 @@ import { Girando } from "../ui/Girando";
 import { OTRAS } from "./claude-code";
 import { cuentaCorta } from "./cuenta";
 import { useMenuAvisos } from "./AvisosRiel";
+import { AvisoCelu } from "./AvisoCelu";
+import "./actualizar-celu.css";
+import { carcasa, carcasaActualiza } from "../carcasa";
 import { descartar, useIconos, useMonogramas } from "./Logo";
 import { monogramaDe, tonoRiel } from "./logo-logica";
 import { Marca } from "./Marca";
@@ -206,6 +209,7 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
           <span className="riel-nombre" aria-hidden="true">
             Trama
           </span>
+          {celular && !carcasa() && !carcasaActualiza ? <AvisoCelu /> : null}
           {alModo ? (
             <button type="button" className="riel-modo" aria-label={etiquetaModo} aria-keyshortcuts="Control+B" data-tip={`${etiquetaModo} · Ctrl+B`} onClick={alModo}>
               {angosto ? <ChevronsRight strokeWidth={1.8} aria-hidden="true" /> : <ChevronsLeft strokeWidth={1.8} aria-hidden="true" />}
