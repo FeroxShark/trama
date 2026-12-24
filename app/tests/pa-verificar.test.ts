@@ -315,7 +315,7 @@ test("una frase en «Cómo verificar» no se corre: queda sin comando verificabl
     "python3 a.py y python3 b.py, pegá 2-6 líneas",
     "test de humo en la pantalla",
     "npm test y mirar la salida",
-    "cargo test (con la guardia)",
+    ...(process.platform === "win32" ? [] : ["cargo test (con la guardia)"]), // lo descubre `sh -n`, que en Windows no está
     "git status tiene que quedar limpio",
     "node --version: que diga 22",
   ]) assert.equal(de(prosa), null, prosa);

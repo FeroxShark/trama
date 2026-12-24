@@ -1,6 +1,7 @@
 // Lo que pa no corre nunca al repetir una verificación (tableros 3220 y 3213). Los vedados son programas falsos en un PATH temporal que dejan una
 // marca: el sudo de la máquina no se toca, y las rutas como /usr/bin/… sólo se miran con `comandoDelBrief`, que no corre nada.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -151,7 +152,6 @@ test("los comandos de todos los días salen igual", () => {
     "test -f a && [ -s a ]",
     "node x.mjs < entrada.txt > salida.txt",
     "sort <a >b",
-    "diff <(sort a) <(sort b)",
     'grep -c "<div>" index.html',
     'git log --grep="sudo" --oneline',
     "grep -rn 'ssh\\|su' motor/",
@@ -162,5 +162,9 @@ test("los comandos de todos los días salen igual", () => {
     "find . -name '*.ts' | xargs -I {} grep -l x {}",
     "n=$(ls | wc -l); test $n -gt 0 # sin sudo",
   ]) assert.equal(comandoDelBrief(`Cómo verificar: \`${cmd}\``, hay, "linux"), cmd);
+  // `<(…)` es de bash: con un sh que no lo entiende (dash, el de Ubuntu) ese comando no se puede correr y no cuenta
+  const conSustitucion = "diff <(sort a) <(sort b)";
+  const loLee = process.platform === "win32" || spawnSync("/bin/sh", ["-n", "-c", conSustitucion]).status === 0;
+  assert.equal(comandoDelBrief(`Cómo verificar: \`${conSustitucion}\``, hay, "linux"), loLee ? conSustitucion : null);
   assert.equal(comandoDelBrief('Cómo verificar: "C:\\Mi carpeta\\prueba.cmd" /q', () => false, "win32"), '"C:\\Mi carpeta\\prueba.cmd" /q');
 });

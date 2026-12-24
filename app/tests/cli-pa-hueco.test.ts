@@ -17,8 +17,10 @@ test("hueco: al lanzar avisa que falta completarlo", () => {
 });
 
 test("hueco: no avisa por una redirección de verdad, un `<` entre comillas ni si hay otro comando completo", () => {
-  for (const v of ["node x.mjs <entrada.txt", "node x.mjs <entrada.txt >salida.txt", "python3 - <<EOF", "node x.mjs <(echo a) >b", "git log --grep \"<b>\"", "npm test 2>&1", "\n- npm test -- <los tuyos>\n- npx tsc --noEmit"])
+  for (const v of ["node x.mjs <entrada.txt", "node x.mjs <entrada.txt >salida.txt", "python3 - <<EOF", "git log --grep \"<b>\"", "npm test 2>&1", "\n- npm test -- <los tuyos>\n- npx tsc --noEmit"])
     assert.equal(aviso(v), "", v);
+  // con un sh que no entiende `<(…)` (dash, el de Ubuntu) avisa que no se lee, pero nunca que falta completar un hueco
+  assert.doesNotMatch(aviso("node x.mjs <(echo a) >b"), /falta completar/);
 });
 
 test("hueco: la comilla simple cita en Linux y Mac, no en el cmd.exe de Windows (ahí `<` redirige igual)", () => {
@@ -33,7 +35,8 @@ test("hueco: al terminar queda «sin comando verificable»", () => {
 });
 
 test("prosa: al lanzar avisa en una línea que no lo va a correr", () => {
-  for (const v of ["test de humo en la pantalla", "cargo test (con la guardia)", "mirar el formulario"])
+  // el paréntesis suelto lo descubre `sh -n`, que en Windows no está
+  for (const v of ["test de humo en la pantalla", ...(process.platform === "win32" ? [] : ["cargo test (con la guardia)"]), "mirar el formulario"])
     assert.match(aviso(v), /^pa: aviso: «Cómo verificar» no se lee como un comando[^\n]*\n$/, v);
   for (const v of ["npm test", "corré `npm test` y mirá"]) assert.equal(aviso(v), "", v);
 });
