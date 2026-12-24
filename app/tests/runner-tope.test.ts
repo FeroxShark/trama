@@ -1,8 +1,8 @@
 // scripts/test.mjs: el tope por archivo mata el árbol entero (también lo que se desprendió) y ningún archivo deja procesos
-// vivos. Corre el runner sobre las carpetas de scripts/fixtures (TRAMA_TEST_DIR) y mira cada proceso por su pid.
+// vivos ni carpetas temporales. Corre el runner sobre las carpetas de scripts/fixtures (TRAMA_TEST_DIR) y mira cada proceso por su pid.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -80,4 +80,43 @@ test("si el runner muere sin avisar (SIGKILL), el vigía mata lo que dejó", { s
   const lista = leerPids(pids);
   await esperar(() => lista.every((p) => !vivo(p)), 15_000);
   assert.deepEqual(lista.filter((p) => vivo(p)), []);
+});
+
+/** Un temporal vacío para el runner de adentro, una carpeta de afuera que no se puede tocar y donde los fixtures anotan el suyo. */
+function campo() {
+  const base = mkdtempSync(path.join(os.tmpdir(), "tp-"));
+  const afuera = mkdtempSync(path.join(os.tmpdir(), "af-"));
+  writeFileSync(path.join(afuera, "intacto"), "x");
+  const anota = path.join(afuera, "anotado.txt");
+  const env = { TMPDIR: base, TEMP: base, TMP: base, TRAMA_TEST_AFUERA: afuera, TRAMA_TEST_ANOTA: anota };
+  const anotadas = () => (existsSync(anota) ? readFileSync(anota, "utf8").trim().split("\n") : []);
+  return { base, afuera, env, anotadas };
+}
+
+test("cada archivo tiene su temporal y no queda nada: sano, con fallas o cortado por el tope", { timeout: 60_000 }, async () => {
+  const c = campo();
+  const r = await runner("temporal", { ...c.env, TRAMA_TEST_ARCHIVO_S: "5" }).fin;
+  assert.equal(r.codigo, 124, r.salida);
+  assert.match(r.salida, /✔ \[\d\/3\] .*deja\.test\.ts/);
+  assert.match(r.salida, /✖ \[\d\/3\] .*falla\.test\.ts/);
+  assert.match(r.salida, /cuelga\.test\.ts: sin terminar un caso/);
+  const temporales = c.anotadas();
+  assert.equal(new Set(temporales).size, 3, "uno por archivo");
+  for (const t of temporales) {
+    assert.ok(t.startsWith(c.base + path.sep), t);
+    // El de adentro suma «/tt-XXXXXX/tN»: corto, para los sockets.
+    assert.ok(t.length - c.base.length <= 16, t);
+  }
+  assert.deepEqual(readdirSync(c.base), []);
+  assert.ok(existsSync(path.join(c.afuera, "intacto")), "no sigue enlaces hacia afuera");
+});
+
+test("si el runner muere sin avisar (SIGKILL), el vigía borra los temporales", { skip: process.platform !== "linux", timeout: 60_000 }, async () => {
+  const c = campo();
+  const { hijo } = runner("temporal", { ...c.env, TRAMA_TEST_ARCHIVO_S: "100" }, ["cuelga.test.ts"]);
+  assert.ok(await esperar(() => c.anotadas().length === 1), "el archivo no llegó a colgarse");
+  assert.equal(readdirSync(c.base).length, 1);
+  hijo.kill("SIGKILL");
+  await esperar(() => readdirSync(c.base).length === 0, 15_000);
+  assert.ok(existsSync(path.join(c.afuera, "intacto")));
 });

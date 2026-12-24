@@ -7,6 +7,8 @@ Salieron de `AGENTS.md` (sección «Cómo se trabaja» y «Mapa rápido»): van 
 - **Tests:** los tests no esperan por reloj; usá `esperarHasta` de `app/tests/esperar.ts` o `mock.timers`; una espera legítima lleva `// espera-justificada: <motivo>`.
 Bajo carga: un `probarLocal`/`asegurarLocal` sin `await` deja el lock `probando` tomado y la carpeta de la prueba sin borrar (ENOTEMPTY); cada probe se espera o se suelta en el `finally`. Un `setTimeout` de 20-30 ms para «que arranque lo otro» no alcanza: se espera la condición. Las escrituras disparadas con `void` las espera `esperarEscrituras` (`electron/pa.ts`) al cerrar. Altas en vuelo de `nuevo` (`registrarCarpetas`): `esperarRegistros` antes de tocar el registry en un test.
 
+- **Temporales:** `test.mjs` le da a cada archivo su propio `TMPDIR` (y `TEMP`/`TMP`), corto, y lo borra al terminar (o el vigía, si matan al runner). Una prueba crea lo suyo en `os.tmpdir()` y le pasa `TMPDIR` a lo que lance con un entorno armado a mano. Una ruta `/tmp/…` escrita a mano queda afuera: esa la borra la prueba.
+
 - **Una prueba que corre `pa`** arma su entorno con `entornoPa` (`tests/entorno-pa.ts`): saca las `PA_*` de quien la corre (casi siempre un worker) y la prueba dice las suyas, `PA_TIPO` incluida si su tarea no dice de qué tipo es. Lo controla `tests/pa-tipo-lanzamientos.test.ts`.
 
 ## Tests y plataforma

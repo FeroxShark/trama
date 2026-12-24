@@ -12,7 +12,11 @@
 // (taskkill /T /F). Lo que se desprendió con setsid no está en el grupo: en Linux se lo encuentra por una marca en el
 // entorno (TRAMA_TEST_MARCA=<pid del runner>:<n>) que heredan los hijos. Si el runner muere sin avisar (SIGKILL, como
 // cuando el tool corta el comando), un vigía desprendido barre lo que quedó con su marca.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+//
+// Las pruebas no limpian sus temporales y /tmp puede ser memoria: cada archivo corre con su propia carpeta temporal (TMPDIR,
+// TEMP y TMP), adentro de la de la corrida, y se borra cuando terminó y sus procesos ya bajaron, pase lo que pase con él. La de
+// la corrida se borra al salir, o la borra el vigía. Los nombres son cortos a propósito: hay sockets adentro (107 caracteres).
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -92,7 +96,7 @@ env.TRAMA_GO_SIN_RED = "1"; // las pruebas no leen opencode.ai/go (los topes de 
 // Una casa vacía para toda la corrida: HOME, los XDG_*, el perfil de Windows y el socket del motor (XDG_RUNTIME_DIR) van a una
 // carpeta temporal. Así una prueba que no aísla su estado no escribe en lo de la persona (lideres.json, los transcripts de
 // ~/.claude, el motor real). HILOS_STATE y HILOS_LOCAL del shell se quitan por lo mismo: apuntarían al estado real.
-const casa = mkdtempSync(path.join(os.tmpdir(), "trama-test-casa-"));
+const casa = mkdtempSync(path.join(os.tmpdir(), "tt-"));
 const en = (...p) => path.join(casa, ...p);
 mkdirSync(en("home"));
 mkdirSync(en("run"), { mode: 0o700 });
@@ -118,15 +122,6 @@ if (LINUX) {
   for (const k of Object.keys(env)) if (limpio[k] === undefined) delete env[k];
   Object.assign(env, limpio);
 }
-// Borrar la casa nunca cambia el resultado de la corrida: podman rootless (lo llaman tests de hooks y agy) deja en
-// .local/share/containers carpetas de overlay sin permiso de lectura, y rmSync tiraba EACCES al salir (CI rojo con
-// 655/655 en verde). Se devuelven los permisos y se reintenta; si igual queda algo, sólo se avisa.
-process.on("exit", () => {
-  try { rmSync(casa, { recursive: true, force: true }); return; } catch {}
-  if (process.platform !== "win32") spawnSync("chmod", ["-R", "u+rwX", casa], { stdio: "ignore" });
-  try { rmSync(casa, { recursive: true, force: true }); } catch (e) { console.error(`aviso: no se pudo borrar ${casa}: ${e.code ?? e}`); }
-});
-
 // Cada archivo arranca con electron/aislar.ts armado (scripts/aislar-pruebas.mjs): un acceso al home de la persona queda anotado
 // y el archivo falla. Lo permitido es el checkout entero (el repo, no sólo app/).
 const precarga = pathToFileURL(path.join(raiz, "scripts", "aislar-pruebas.mjs")).href;
@@ -156,7 +151,8 @@ for (const [variable, nombre] of [
   usuario.push(...conReal(ruta));
 }
 // HILOS_AISLAR_PERMITE del shell nunca se hereda: sólo el checkout y las herramientas declaradas acá.
-env.HILOS_AISLAR_PERMITE = [path.dirname(raiz), ...usuario].filter(Boolean).join(path.delimiter);
+// La casa también: en Windows %TEMP% cuelga del perfil y, con el temporal propio de cada archivo, ya no queda dentro de su os.tmpdir().
+env.HILOS_AISLAR_PERMITE = [path.dirname(raiz), ...usuario, casa, realpathSync.native(casa)].filter(Boolean).join(path.delimiter);
 
 // Con `opencode` instalado, las pruebas ven primero uno falso (scripts/falsos): el de verdad deja servidores vivos. Sin instalarlo, como siempre.
 if (hallar("opencode")) env.PATH = [path.join(raiz, "scripts", "falsos"), env.PATH].join(path.delimiter);
@@ -213,6 +209,49 @@ function matar(pid, clave) {
   marcadosDe(clave).forEach(matarPid);
 }
 
+/** ¿Queda algo en el grupo del archivo? Alcanza también a lo que arrancó con un entorno limpio, sin la marca. */
+function grupoVivo(pid) {
+  if (!POSIX || !pid) return false;
+  try {
+    process.kill(-pid, 0);
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+/** Tras `matar`: espera (con tope) a que no quede nadie que pueda escribir en el temporal. */
+async function bajados(pid, clave) {
+  for (let t = 0; t < 5000; t += 20) {
+    const vivos = marcadosDe(clave);
+    if (!vivos.length && !grupoVivo(pid)) return;
+    vivos.forEach(matarPid);
+    await dormir(20);
+  }
+}
+
+/**
+ * Borra una carpeta que creó el runner. No sigue enlaces, y si en su lugar ya no hay una carpeta no toca nada. Borrar nunca cambia
+ * el resultado de la corrida: hay pruebas que dejan carpetas sin permisos (podman rootless en .local/share/containers hacía tirar
+ * EACCES y el CI salía rojo en verde). Se devuelven los permisos y se reintenta; si igual queda algo, sólo se avisa.
+ */
+function borrar(carpeta) {
+  const tirar = () => rmSync(carpeta, { recursive: true, force: true, maxRetries: 3 });
+  try {
+    if (!lstatSync(carpeta).isDirectory()) return;
+    tirar();
+    return;
+  } catch (e) {
+    if (e.code === "ENOENT") return;
+  }
+  if (POSIX) spawnSync("chmod", ["-R", "u+rwX", carpeta], { stdio: "ignore" });
+  try {
+    tirar();
+  } catch (e) {
+    console.error(`aviso: no se pudo borrar ${carpeta}: ${e.code ?? e}`);
+  }
+}
+
 /** Los procesos del archivo que siguen vivos tras `graciaMs` (un hijo que ya se iba sale solo). */
 async function esperarVacio(clave, graciaMs) {
   let vivos = marcadosDe(clave);
@@ -238,14 +277,16 @@ function vivoPid(pid) {
  */
 async function vigilar(pid, prefijo, carpeta) {
   while (vivoPid(pid)) await dormir(500);
-  marcados((e) => e.startsWith(prefijo)).forEach(matarPid);
-  if (!carpeta) return;
-  await dormir(200); // que terminen de morir: nadie escribe mientras se borra
-  try {
-    rmSync(carpeta, { recursive: true, force: true, maxRetries: 3 });
-  } catch {
-    /* lo que no deja borrar (overlays de podman) queda */
+  // Hasta que no quede ninguno: nadie escribe mientras se borra.
+  for (let t = 0; t < 5000; t += 100) {
+    const vivos = marcados((e) => e.startsWith(prefijo));
+    if (!vivos.length) break;
+    vivos.forEach(matarPid);
+    await dormir(100);
   }
+  if (!carpeta) return;
+  await dormir(200); // lo del grupo que arrancó sin la marca ya recibió la señal
+  borrar(carpeta);
 }
 
 const activos = new Map(); // clave → pid del hijo, de los archivos en curso
@@ -260,6 +301,7 @@ const vigia = LINUX
 vigia?.unref();
 process.on("exit", () => {
   for (const [clave, pid] of activos) matar(pid, clave);
+  borrar(casa); // antes de soltar al vigía: si algo corta acá, la borra él
   if (vigia?.pid) {
     try {
       process.kill(-vigia.pid, "SIGKILL");
@@ -268,10 +310,6 @@ process.on("exit", () => {
     }
   }
 });
-
-// Archivos que escriben cientos de MB temporales: su TMPDIR es una carpeta propia dentro de la casa, que se borra al terminar el
-// archivo (pase lo que pase con él) y con la casa si matan al runner. Sólo ellos: a los demás no se les cambia el temporal.
-const CON_TEMPORAL_PROPIO = new Set(["memoria-motor.test.ts"]);
 
 let seq = 0;
 /** Corre un archivo; devuelve { archivo, codigo, colgado, sobraron, salida }; `colgado`: por qué se cortó, o "". `sobraron`: procesos suyos que seguían vivos al salir (se mataron). */
@@ -285,11 +323,9 @@ function correr(archivo) {
       envArchivo.HILOS_CLAUDE = rutaClaude;
       envArchivo.HILOS_AISLAR_PERMITE = [envArchivo.HILOS_AISLAR_PERMITE, ...permisosClaude].filter(Boolean).join(path.delimiter);
     }
-    let temporal;
-    if (CON_TEMPORAL_PROPIO.has(path.basename(archivo))) {
-      temporal = mkdtempSync(path.join(casa, "tmp-"));
-      Object.assign(envArchivo, { TMPDIR: temporal, TEMP: temporal, TMP: temporal });
-    }
+    const temporal = path.join(casa, `t${seq}`);
+    mkdirSync(temporal);
+    Object.assign(envArchivo, { TMPDIR: temporal, TEMP: temporal, TMP: temporal });
     const hijo = spawn(process.execPath, ["--import", precarga, "--test", "--test-force-exit", ...extra, archivo], {
       cwd: raiz,
       env: envArchivo,
@@ -317,21 +353,16 @@ function correr(archivo) {
     let colgado = "";
     let sobraron = 0;
     let listo = false;
-    const fin = () => {
+    const fin = async () => {
       if (listo) return;
       listo = true;
       clearTimeout(reloj);
       clearTimeout(techo);
-      activos.delete(clave);
       hijo.stdout.destroy();
       hijo.stderr.destroy();
-      if (temporal) {
-        try {
-          rmSync(temporal, { recursive: true, force: true, maxRetries: 3 });
-        } catch {
-          /* se va con la casa al salir */
-        }
-      }
+      await bajados(hijo.pid, clave);
+      activos.delete(clave);
+      borrar(temporal);
       resolve({ archivo, codigo, colgado, sobraron, salida: Buffer.concat(trozos).toString("utf8") });
     };
     const cortar = (motivo) => {
