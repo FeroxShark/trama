@@ -141,7 +141,7 @@ try {
   ok((await cuantas("[data-pestana-btn]")) === 4, "hay cuatro pestañas (Skills, Conectores, Plugins y Hooks)");
   ok(await hasta(() => [...document.querySelectorAll(".ti-pestana-n")].every((e) => /^\d+$/.test(e.textContent)), 5), "cada pestaña dice cuántos hay (número, no sólo color)");
   ok((await seleccionada()) === "skills", "arranca en Skills");
-  ok(await en(() => document.querySelector("[role=tablist]")?.getAttribute("aria-label")), "las pestañas son un tablist con nombre");
+  ok(await en(() => document.querySelector("[data-pestana-btn]")?.closest("[role=tablist]")?.getAttribute("aria-label")), "las pestañas son un tablist con nombre");
   ok(await en(() => document.querySelector("[data-pestana-btn='skills']")?.getAttribute("aria-selected") === "true" && document.querySelectorAll("[data-pestana-btn][aria-selected='true']").length === 1), "una sola está elegida");
 
   // --- Tuyos: tarjetas con nombre, de quién es, qué hace y un dato ---------------------------------------------------------

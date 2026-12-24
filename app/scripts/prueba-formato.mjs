@@ -167,14 +167,20 @@ const desbordes = () => {
   };
   const c = conv.getBoundingClientRect();
   const pad = parseFloat(getComputedStyle(conv).paddingRight);
+  // En el celular el globo que trae código, una tabla o una imagen toma todo el ancho a propósito (hilo/celular-chat.css): sale
+  // `--esp-1-5` de cada lado sobre el margen de la columna. Sólo ese globo, sólo eso, y siempre con margen hasta el borde.
+  const GLOBO_ANCHO = 6;
+  const angosto = innerWidth <= 560;
+  const gracia = (el) => (angosto && el.matches(".conv > .el") && el.querySelector(".codigo, .tabla, img, .minis, .cp-dif, .ll-diff") ? Math.min(GLOBO_ANCHO, pad - 4) : 0);
   for (const el of conv.querySelectorAll("*")) {
     if (mal.length >= 8) break;
     if (!el.getClientRects().length || deslizable(el)) continue;
     const s = getComputedStyle(el);
     if (s.visibility === "hidden" || s.position === "absolute") continue;
     // Renglón por renglón: un enlace que da la vuelta mide lo que su renglón más largo.
+    const g = gracia(el);
     for (const r of el.getClientRects()) {
-      if (r.right > c.right - pad + 1 || r.left < c.left + pad - 1) {
+      if (r.right > c.right - pad + g + 1 || r.left < c.left + pad - g - 1) {
         mal.push(`${nombre(el)} ${Math.round(r.left)}..${Math.round(r.right)} fuera de la columna ${Math.round(c.left + pad)}..${Math.round(c.right - pad)}`);
         break;
       }
