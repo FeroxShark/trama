@@ -58,12 +58,59 @@ jobs:
         env:
           ELECTRON_DISABLE_SANDBOX: "1"
         run: xvfb-run -a node scripts/prueba-chat-activo.mjs
+      - name: app - límites de uso del riel (sin dato, con dato, tope)
+        working-directory: app
+        timeout-minutes: 3
+        env:
+          ELECTRON_DISABLE_SANDBOX: "1"
+        run: xvfb-run -a node scripts/prueba-uso.mjs
+      - name: app - compactar y el paso en curso (barra y chat)
+        working-directory: app
+        timeout-minutes: 3
+        env:
+          ELECTRON_DISABLE_SANDBOX: "1"
+        run: xvfb-run -a node scripts/prueba-compactando.mjs
+      - name: app - «Repasar» del Tablero (con el dedo y con el teclado)
+        working-directory: app
+        timeout-minutes: 3
+        env:
+          ELECTRON_DISABLE_SANDBOX: "1"
+        run: xvfb-run -a node scripts/prueba-repasar.mjs
       - name: windows - dependencias
         working-directory: windows
         run: npm ci
       - name: windows - tests
         working-directory: windows
         run: npm test
+
+  # Los textos cortados: todas las pantallas en dos idiomas, dos letras y tres anchos. Aparte y en cuatro, así no alarga a `linux`.
+  textos-cortados:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: app - dependencias
+        working-directory: app
+        run: npm ci
+      - name: app - vite build
+        working-directory: app
+        run: npx vite build
+      - name: app - build de electron (dist-electron)
+        working-directory: app
+        run: npx tsc -p tsconfig.electron.json
+      - name: app - textos cortados (parte ${{ matrix.parte }} de 4)
+        working-directory: app
+        timeout-minutes: 15
+        env:
+          ELECTRON_DISABLE_SANDBOX: "1"
+        run: xvfb-run -a node scripts/prueba-cortados.mjs --parte=${{ matrix.parte }}/4 --procesos=4
 
   windows:
     runs-on: windows-latest
