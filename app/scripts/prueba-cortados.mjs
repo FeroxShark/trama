@@ -7,7 +7,7 @@
 //   --estados=lider,ajustes   sólo esos estados (con sus variantes)    --idiomas=es    --letras=17
 //   --parte=2/4               una de cada cuatro tareas (el CI las reparte en varias máquinas)
 //   --anchos=412              --procesos=4    --detalle (lista también lo que no falla)    --json=<archivo>
-//   --foto=<carpeta>          además guarda un PNG de cada combinación con un texto fijo cortado
+//   --foto=<carpeta>          además guarda un PNG de cada combinación con un texto fijo cortado, también los pendientes
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -47,19 +47,11 @@ const EXCEPCIONES = [
  * otro lado, falla. Al arreglar uno se saca de acá (la corrida entera avisa los que ya no aparecen).
  */
 const PENDIENTES = [
-  { que: "la caja de escribir del teléfono corta su texto de ejemplo", selector: "div.barra-c > textarea", ancho: 412, hasta: 125, claves: ["lider.ph", "lider.phOcupado", "lider.phSeguimiento", "ap.muestraCaja"] },
   { que: "el buscador de la lista, en inglés con letra grande", selector: "label.buscar > input", ancho: 412, hasta: 12, claves: ["barra.buscarHilos"] },
   { que: "el buscador de la barra al ancho mínimo, en inglés con letra grande", selector: "label.buscar > input", ancho: 1898, hasta: 20, claves: ["barra.buscarHilos"] },
   { que: "el buscador de la barra al ancho mínimo, en inglés con letra grande", selector: "label.buscar > input", ancho: 1366, hasta: 20, claves: ["barra.buscarHilos"] },
-  { que: "el campo para contestar una pregunta, en inglés con letra grande", selector: "input.pozo.capsula.tp-campo", ancho: 412, hasta: 20, claves: ["pregunta.escribi"] },
   { que: "el estado de un worker en la cabecera del teléfono", selector: "span.estado.c-trab > span.estado-t", ancho: 412, hasta: 14, claves: ["privado.estado.trabajando"] },
-  { que: "«Cerrar líder» queda debajo del botón del panel mientras compacta", selector: "button.btn2 > span.btn2-t", ancho: 1366, hasta: 32, claves: ["lider.cerrar"] },
   { que: "el pie de un paso del worker con el panel de contexto abierto", selector: "footer.wk-pie > span", ancho: 1366, hasta: 13, claves: ["medidor"] },
-  { que: "Apariencia: el título en inglés", selector: "header.ap-barra > h2.ap-titulo", ancho: 412, hasta: 6, claves: ["aj.cat.apariencia"] },
-  { que: "Apariencia: los nombres de los temas", selector: "div.pn-temas.ap-temas > button", ancho: 412, hasta: 8, claves: ["ajustes.tema.catppuccin"] },
-  { que: "Apariencia: el botón del acento del tema, en inglés", selector: "button.pn-acento-tema", ancho: 412, hasta: 0, claves: ["ajustes.acentoTema"] },
-  { que: "Ajustes: el ejemplo del campo de skills", selector: "textarea.pn-campo.mdl-presets-area", ancho: 412, hasta: 34, claves: ["ajustes.mdlPresetsSkillsPlaceholder"] },
-  { que: "Ajustes: «Normal» se parte en dos renglones", selector: "button.pc-marcha > span", ancho: 412, hasta: 0, claves: ["pcupo.planDiaNormal"] },
   { que: "el cupo más apretado en el pie de la lista, con un chat privado abierto", selector: "button.uso-mini > span.uso-peor", ancho: 412, hasta: 14, claves: ["medidor"] },
 ];
 
@@ -435,14 +427,14 @@ async function recorrer(pagina, estado, idioma) {
         await pagina.en(quieta, 250, 150, 1500);
         const hallazgos = await pagina.en(medir, AJENOS);
         medidas++;
-        let fijos = 0;
+        let cortes = 0;
         for (const h of hallazgos) {
           const clave = h.titulo ? null : claveDeHallazgo(h, estado.captura);
           const excepcion = EXCEPCIONES.find((x) => x.texto === clave || h.selector.includes(x.texto));
           const pendiente = PENDIENTES.find((x) => x.ancho === tam.ancho && x.claves.includes(clave) && h.selector.includes(x.selector) && h.falta <= x.hasta);
           if (pendiente) pendiente.visto = true;
           const clase = h.ajeno ? "ajeno" : excepcion ? "excepcion" : pendiente ? "pendiente" : clave ? "fijo" : "dato";
-          if (clase === "fijo") fijos++;
+          if (clase === "fijo" || clase === "pendiente") cortes++;
           const k = `${clase}|${idioma}|${h.selector}|${h.textos[0]}`;
           const donde = `${nombre(estado)} ${tam.ancho} letra ${letra}`;
           const ya = vistos.get(k);
@@ -452,7 +444,7 @@ async function recorrer(pagina, estado, idioma) {
             if (h.falta > ya.falta) Object.assign(ya, { falta: h.falta, donde });
           }
         }
-        if (FOTO && fijos) {
+        if (FOTO && cortes) {
           mkdirSync(FOTO, { recursive: true });
           const png = await pagina.cdp("Page.captureScreenshot", {});
           writeFileSync(path.join(FOTO, `${nombre(estado).replace(/[^\w-]+/g, "_")}-${tam.ancho}-${letra}-${idioma}.png`), Buffer.from(png.result.data, "base64"));

@@ -802,3 +802,12 @@
   justify-content: flex-end;
   white-space: normal;
 }
+
+/* El modo de gasto: cada opción ocupa lo que mide su palabra, así la elegida (que suma la tilde) no la parte al medio. */
+.aj-raiz .pc-marchas {
+  grid-template-columns: repeat(3, auto);
+}
+.aj-raiz .pc-marcha > span {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}

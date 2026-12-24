@@ -26,7 +26,7 @@
 .ap-muestra { height: 100%; overflow: hidden; border-radius: var(--r-xl); background-color: var(--fondo); background-image: var(--fondo-dibujo); background-position: center; background-size: cover; box-shadow: inset 0 0 0 1px var(--contorno-isla); }
 .ap-chat { display: flex; height: 100%; flex-direction: column; background: var(--tinte-panel-centro); }
 .ap-migas { display: flex; flex: none; min-height: 3.5rem; align-items: center; margin: var(--esp-2) var(--esp-2) 0; padding: 0 var(--esp-4); border-radius: var(--r-cap); background: var(--isla-relleno); color: var(--texto); font-weight: 600; }
-.ap-migas span { max-width: calc(100% - 9rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-migas span { min-width: 0; max-width: calc(100% - 9rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ap-conv { display: flex; flex: 1; min-height: 0; flex-direction: column; justify-content: flex-end; gap: var(--esp-3); overflow: hidden; padding: var(--esp-2) var(--esp-3) var(--esp-3); }
 .ap-conv > * { flex: none; }
 .ap-conv > .el { align-self: flex-start; max-width: 90%; padding: var(--esp-2-5) var(--esp-4); border-radius: var(--r-lg); background: var(--isla-relleno); }
@@ -54,7 +54,7 @@
 .ap-nota { margin: var(--esp-3) 0 0; color: var(--apagado); font-size: var(--letra-3); text-align: center; }
 
 /* --- Color: los temas. Cada muestra es un chat chico: el piso del tema, una línea de texto y un globo con su acento. --- */
-.pn-ajustes .ap .pn-temas.ap-temas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--esp-1) 0; }
+.pn-ajustes .ap .pn-temas.ap-temas { display: grid; grid-template-columns: repeat(5, minmax(min-content, 1fr)); gap: var(--esp-1) 0; }
 .pn-ajustes .ap .ap-temas button { display: flex; min-width: 0; height: auto; min-height: 4.5rem; flex-direction: column; align-items: center; justify-content: flex-start; gap: var(--esp-1); padding: var(--esp-1) 0 0; border: 0; border-radius: var(--r-md); background: transparent; box-shadow: none; color: var(--texto); font-size: var(--letra-3); line-height: 1.15; text-align: center; white-space: normal; overflow-wrap: normal; word-break: normal; }
 .pn-ajustes .ap .ap-temas button[aria-checked="true"] { font-weight: 700; }
 .ap-sw { position: relative; display: flex; flex: none; width: 3rem; height: 3rem; border-radius: 50%; }
@@ -69,14 +69,14 @@
 .ap-temas button[aria-checked="true"] .ap-sw::after { content: "✓"; position: absolute; top: -0.25rem; right: -0.25rem; display: grid; width: 1.125rem; height: 1.125rem; place-items: center; border-radius: 50%; background: var(--texto); color: var(--vidrio); font-size: 0.75rem; font-weight: 700; line-height: 1; }
 
 /* --- El acento: «Tema», los ocho y el propio, en dos filas de cinco. --- */
-.pn-ajustes .ap .pn-acento { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); justify-items: center; gap: var(--esp-1) 0; }
+.pn-ajustes .ap .pn-acento { display: grid; grid-template-columns: repeat(5, minmax(min-content, 1fr)); justify-items: center; gap: var(--esp-1) 0; }
 .pn-ajustes .ap .pn-acento > * { min-width: max(3rem, 48px); }
 .pn-ajustes .ap .pn-acento .pn-muestra-btn, .pn-ajustes .ap .pn-acento-propio { width: max(3rem, 48px); height: max(3rem, 48px); justify-content: center; padding: 0; border: 4px solid var(--vidrio); border-radius: 50%; background: var(--muestra); box-shadow: none; color: var(--muestra-texto); }
 .pn-ajustes .ap .pn-muestra-btn[aria-pressed="true"], .pn-ajustes .ap .pn-acento-propio[data-activo] { outline: 2px solid var(--texto); outline-offset: -2px; box-shadow: none; }
 .pn-ajustes .ap .pn-acento-propio { position: relative; }
 .pn-ajustes .ap .pn-acento-propio:not([data-activo]) { border: 2px dashed var(--borde-6); background: transparent; color: var(--texto); }
 .pn-ajustes .ap .pn-acento-propio input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.pn-ajustes .ap .pn-acento-tema { height: max(3rem, 48px); justify-content: center; padding: 0 var(--esp-2); border-radius: var(--r-cap); }
+.pn-ajustes .ap .pn-acento-tema { height: max(3rem, 48px); justify-content: center; padding: 0 var(--esp-2); overflow-wrap: normal; white-space: nowrap; border-radius: var(--r-cap); }
 
 /* --- Armar el mío. --- */
 .ap-fila-zona { display: flex; align-items: center; gap: var(--esp-2); }
@@ -132,6 +132,7 @@
   /* La hora, adentro del globo como en el chat. */
   .ap-conv > .el { padding: var(--esp-3) var(--esp-4) calc(var(--esp-3) + 1rem + var(--esp-1)); }
   .ap-conv > .el + .hora { position: relative; margin-top: calc(-1 * (var(--esp-3) + 1rem + var(--esp-3))); margin-bottom: calc(var(--esp-3) + 1px); padding-inline: calc(var(--esp-4) + 1px); }
+  .ap-barra .ap-listo { padding-inline: var(--esp-4); }
 }
 /* Pantalla baja (un teléfono chico o con el teclado): la muestra se achica y quedan a la vista dos filas de opciones. */
 @media (max-height: 44rem) {

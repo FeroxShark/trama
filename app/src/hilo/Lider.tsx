@@ -258,6 +258,15 @@ function estadoInicialCambio(): EstadoCambioCompactado {
 
 /** Lo mínimo que se le deja al texto en el renglón (px) antes de que ceda el botón del modelo. */
 const RENGLON_MIN = 104;
+/** El texto de ejemplo de la caja y el corto, para cuando el entero no entra (el celular, la letra grande). */
+const GUIA_CORTA = {
+  "lider.ph": "lider.phCorto",
+  "lider.phDormido": "lider.phDormidoCorto",
+  "lider.phSeguimiento": "lider.phSeguimientoCorto",
+  "lider.phFin": "lider.phFinCorto",
+  "lider.phOcupado": "lider.phOcupadoCorto",
+  "vista.ph": "vista.ph",
+} as const;
 let lienzo: CanvasRenderingContext2D | null = null;
 /** La fuente para el lienzo, armada con las propiedades sueltas: Chromium devuelve `font` vacío acá, y el lienzo medía a 10 px. */
 function fuenteDe(el: Element): string {
@@ -666,6 +675,9 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   // nombre del modelo (`data-nivel`): el nombre accesible los dice siempre. Va por atributo, sin volver a dibujar.
   const barra = useRef<HTMLDivElement>(null);
   const angosto = useAngosto();
+  // El texto de ejemplo, según lo que entra: el entero, uno corto, el entero arriba (`data-alta`) o, dictando sin lugar, ninguno.
+  const [guia, setGuia] = useState<"entera" | "corta" | "nada">("entera");
+  const guias = useRef({ entera: "", corta: "" });
   const ajustarBarra = useCallback(() => {
     const b = barra.current;
     const c = caja.current;
@@ -682,7 +694,12 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     };
     ceder(RENGLON_MIN);
     const v = c.value;
-    const alta = v.includes("\n") || v.length > 400 || (v !== "" && anchoTexto(v, fuenteDe(c)) > libre() - 10);
+    const { entera, corta } = guias.current;
+    const entra = (t: string, ancho: number) => anchoTexto(t, fuenteDe(c)) <= ancho - 10;
+    const sinLugar = v === "" && !entra(entera, libre()) && !entra(corta, libre());
+    const dictando = !!der.querySelector('[data-fase="grabando"]');
+    const alta = v.includes("\n") || v.length > 400 || (v !== "" && !entra(v, libre())) || (sinLugar && !dictando);
+    if (v === "") setGuia(sinLugar && dictando ? "nada" : entra(entera, alta ? b.clientWidth : libre()) ? "entera" : "corta");
     b.toggleAttribute("data-alta", alta);
     if (alta) ceder(0);
   }, []);
@@ -1210,6 +1227,11 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const rebobinable = !!l && !sinWorkers(l.modelo);
   // "Mandar ya": Claude lo recibe en su stdin y el puente de agy o el de dsh corta en la próxima pausa y retoma; los locales no tienen canal.
   const puedeDirecto = !!l && !sinWorkers(l.modelo);
+  const claveGuia = ocupado
+    ? camino.length || encolados.length ? "lider.phSeguimiento" : ajeno || !puedeDirecto ? "lider.phFin" : "lider.phOcupado"
+    : l ? (app && !l.vivo && !l.caido ? "lider.phDormido" : "vista.ph") : "lider.ph";
+  guias.current = { entera: tr(claveGuia), corta: tr(GUIA_CORTA[claveGuia]) };
+  useLayoutEffect(ajustarBarra, [ajustarBarra, claveGuia, idioma()]);
   const sinRebobinar = ocupado || enviando ? tr("acciones.ocupado") : ajeno ? tr("acciones.abierto") : null;
   const acciones = useMemo<Acciones | null>(
     () =>
@@ -2233,7 +2255,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               // Con el dedo, enfocar abre el teclado y tapa lo que se vino a leer: se toca la caja.
               autoFocus={!MODO.captura && !esTactil()}
               // Que esté dormido se dice acá, donde se le escribe: un cartel arriba de la conversación tapaba los mensajes.
-              placeholder={ocupado ? tr(camino.length || encolados.length ? "lider.phSeguimiento" : ajeno || !puedeDirecto ? "lider.phFin" : "lider.phOcupado") : l ? tr(app && !l.vivo && !l.caido ? "lider.phDormido" : "vista.ph") : tr("lider.ph")}
+              placeholder={guia === "nada" ? "" : guias.current[guia]}
               onChange={(e) => escribir(e.target.value, e.target.selectionStart)}
               // El cursor se mueve con las flechas o el mouse, sin tecla que cambie el texto: el menú sigue al token.
               onSelect={(e) => {

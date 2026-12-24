@@ -190,6 +190,22 @@ html .migas:has(.ruta-sub) .estado :where(.estado-punto) {
   display: none;
   flex: none;
 }
+/* Trabajando, la píldora del estado ocupa lo suyo: «Cómo va» y «Flujo» quedan en su ícono y «Cerrar líder» no cae debajo del botón
+   del panel. */
+@container cab (max-width: 48rem) {
+  .migas:has(.estado[data-pildora-trabajando]) .flujo-toggle-t {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .migas:has(.estado[data-pildora-trabajando]) .flujo-toggle {
+    gap: var(--esp-1);
+    padding-inline: var(--esp-2);
+  }
+}
 @container cab (max-width: 36rem) {
   /* La pregunta de «Archivar» baja a su renglón: a la izquierda del nombre se lo comía. */
   .migas .settle-conf {
