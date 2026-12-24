@@ -70,8 +70,8 @@ const env = {
   CLAUDE_CONFIG_DIR: path.join(tmp, "claude"),
   AVISO_CONTEXTO: "",
   TRAMA_FALSO_LOG: logClaude,
-  // Tres deltas por respuesta: un turno de unos 6 s.
-  TRAMA_FALSO_MS: "2000",
+  // Tres deltas por respuesta: un turno de unos 9 s (con la máquina cargada, 6 s no alcanzaban para llegar a Restart con el turno en curso).
+  TRAMA_FALSO_MS: "3000",
   HILOS_NPM: path.join(raiz, "scripts/npm-falso.sh"),
   HILOS_AGY: "/nonexistent/agy", // sin agy instalado: el aviso de agy no sale ni toca la red
   NPM_FALSO_LOG: path.join(tmp, "npm-falso.log"),
@@ -274,7 +274,8 @@ try {
   ok((await pag.en(escrito)) === BORRADOR, "lo escrito sigue ahí");
 
   // --- Restart con el líder respondiendo: espera, y se puede cancelar -------------------
-  ok(!(await pag.en(() => window.__ev.some((x) => x.tipo === "fin"))), "el turno sigue en curso");
+  const va = await pag.en(() => window.__ev);
+  ok(!!va && !va.some((x) => x.tipo === "fin"), `el turno sigue en curso (${((Date.now() - t0) / 1000).toFixed(1)} s; eventos: ${va?.slice(-4).map((x) => `${x.tipo} ${((x.t - t0) / 1000).toFixed(1)}`).join(", ")})`);
   await pag.en(tocar);
   const esperando = await pag.hasta(aQuien, 3);
   ok(/^Waiting for \S+ to finish$/.test(esperando ?? ""), `Restart con un líder respondiendo: dice a quién espera, por su nombre (\"${esperando}\")`);
