@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **La ventana de la computadora se lee mejor:** chats y workers separados y alineados, un resumen liviano arriba, nombres en los botones de abajo, el chat más ancho y, con la barra angosta, lugar para los nombres.
 - **Trama se actualiza desde el celular:** el aviso está debajo del nombre, muestra qué está corriendo y qué se corta, pide la contraseña de la PC y sigue el avance hasta que vuelve. Cancelar una espera ahora cancela siempre.
 - **El uso de abajo coincide con el del detalle:** en el celular y en la barra angosta, el número junto al dibujo de Gemini es el de Gemini, no el de «Claude y GPT por Google».
 - **La caja de escribir no tapa sus botones:** con fotos adjuntas y un texto largo, el texto se desliza adentro y mandar, dictar y el clip quedan siempre a la vista.
@@ -9,7 +10,6 @@
 
 ## 0.3.92
 
-- **La ventana de la computadora se lee mejor:** chats y workers separados y alineados, un resumen liviano arriba, nombres en los botones de abajo, el chat más ancho y, con la barra angosta, lugar para los nombres.
 - **Actualizar se cuenta arriba de la barra, al lado del logo que se teje,** sin globitos que la tapen: el paso, cuánto falta (desde la segunda vez), a quién espera y qué hacer si falla.
 - **Mientras se actualiza, el logo de Trama se teje** en la ventana de la computadora, y si algo falla lo dice en palabras claras.
 - **Trama aparece en el menú Compartir del celular:** compartís una foto, un link o un archivo, elegís el chat y queda en su caja, sin mandarse. Hay que reinstalar Trama en el celular una vez, abriéndola por su dirección `https`.

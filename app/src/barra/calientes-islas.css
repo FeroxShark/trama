@@ -325,7 +325,7 @@
     gap: var(--esp-1);
   }
   .lista .cal-wlista .cal-wbtn[data-renglon] {
-    align-content: center;
+    justify-content: center;
   }
 }
 /* Sobre el chat abierto el coral y el ámbar no llegan a 4,5: la palabra se acerca al color del texto. */

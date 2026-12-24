@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The desktop window is easier to read:** chats and workers are spaced and aligned, the summary on top is lighter, the bottom buttons have names, the chat is wider and a narrow sidebar leaves room for names.
 - **Trama can be updated from your phone:** the notice sits under the name, shows what is running and what gets cut, asks for the PC password and follows the progress until it is back. Cancelling a wait now always cancels.
 - **The usage at the bottom matches the detail:** on phones and in the narrow sidebar, the number next to the Gemini logo is Gemini's, not the one for “Claude and GPT through Google”.
 - **The message box no longer hides its buttons:** with photos attached and a long text, the text scrolls inside and send, dictate and the paperclip always stay in view.
@@ -9,7 +10,6 @@
 
 ## 0.3.92
 
-- **The desktop window is easier to read:** chats and workers are spaced and aligned, the summary on top is lighter, the bottom buttons have names, the chat is wider and a narrow sidebar leaves room for names.
 - **Updating is told at the top of the sidebar, next to the weaving logo,** with no popups covering it: the step, how long is left (from the second time on), who it is waiting for and what to do if it fails.
 - **While updating, the Trama logo weaves itself** in the computer window, and if something fails it says so in plain words.
 - **Trama shows up in the phone's Share menu:** share a photo, a link or a file, pick the chat and it lands in its box, unsent. You need to reinstall Trama on the phone once, opening it at its `https` address.
