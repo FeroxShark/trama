@@ -51,7 +51,7 @@
 
 /* --- Color: los temas. Cada muestra es un chat chico: el piso del tema, una línea de texto y un globo con su acento. --- */
 .pn-ajustes .ap .pn-temas.ap-temas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--esp-1) 0; }
-.pn-ajustes .ap .ap-temas button { display: flex; min-width: 0; height: auto; min-height: 4.5rem; flex-direction: column; align-items: center; justify-content: flex-start; gap: var(--esp-1); padding: var(--esp-1) 0 0; border: 0; border-radius: var(--r-md); background: transparent; box-shadow: none; color: var(--texto); font-size: var(--letra-3); line-height: 1.15; text-align: center; white-space: normal; }
+.pn-ajustes .ap .ap-temas button { display: flex; min-width: 0; height: auto; min-height: 4.5rem; flex-direction: column; align-items: center; justify-content: flex-start; gap: var(--esp-1); padding: var(--esp-1) 0 0; border: 0; border-radius: var(--r-md); background: transparent; box-shadow: none; color: var(--texto); font-size: var(--letra-3); line-height: 1.15; text-align: center; white-space: normal; overflow-wrap: normal; word-break: normal; }
 .pn-ajustes .ap .ap-temas button[aria-checked="true"] { font-weight: 700; }
 .ap-sw { position: relative; display: flex; flex: none; width: 3rem; height: 3rem; border-radius: 50%; }
 .ap-sw i { position: relative; flex: 1; border-radius: 50%; background: var(--sup-2); box-shadow: inset 0 0 0 1px var(--borde-6); }

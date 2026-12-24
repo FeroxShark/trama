@@ -4,6 +4,7 @@
 
 - **The usage at the bottom matches the detail:** on phones and in the narrow sidebar, the number next to the Gemini logo is Gemini's, not the one for “Claude and GPT through Google”.
 - **The message box no longer hides its buttons:** with photos attached and a long text, the text scrolls inside and send, dictate and the paperclip always stay in view.
+- **Appearance has its own screen in Settings:** pick color, background and font while a sample chat changes live, undo or press and hold to see how it was, and everything is saved on its own.
 
 ## 0.3.92
 

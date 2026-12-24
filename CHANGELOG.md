@@ -4,6 +4,7 @@
 
 - **El uso de abajo coincide con el del detalle:** en el celular y en la barra angosta, el número junto al dibujo de Gemini es el de Gemini, no el de «Claude y GPT por Google».
 - **La caja de escribir no tapa sus botones:** con fotos adjuntas y un texto largo, el texto se desliza adentro y mandar, dictar y el clip quedan siempre a la vista.
+- **Apariencia tiene pantalla propia en Ajustes:** elegís color, fondo y letra mirando un chat de muestra que cambia al instante, podés deshacer o mantener apretado para ver cómo estaba, y todo queda guardado solo.
 
 ## 0.3.92
 
