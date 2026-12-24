@@ -420,16 +420,11 @@ test("trama-tope-juego: un proceso que muere mientras se lee su línea de comand
   const cmdline = `/proc/${victima.pid}/cmdline`;
   mkdirSync(path.join(f.procDir, "2001"));
   symlinkSync(cmdline, path.join(f.procDir, "2001", "cmdline"));
-  const tope = spawn(TOPE, ["--estado"], { env: f.env, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
-  t.after(() => tope.kill("SIGKILL"));
-  let salida = "";
-  tope.stdout.on("data", (d) => (salida += d));
-  const fin = once(tope, "close");
-  const leyendo = () => {
+  const leyendo = (pid: number | undefined) => {
     try {
-      return readdirSync(`/proc/${tope.pid}/fd`).some((n) => {
+      return readdirSync(`/proc/${pid}/fd`).some((n) => {
         try {
-          return readlinkSync(`/proc/${tope.pid}/fd/${n}`) === cmdline;
+          return readlinkSync(`/proc/${pid}/fd/${n}`) === cmdline;
         } catch {
           return false;
         }
@@ -438,9 +433,24 @@ test("trama-tope-juego: un proceso que muere mientras se lee su línea de comand
       return false;
     }
   };
-  await esperarHasta(leyendo, { tope: 10_000, cada: 1 });
-  // Quieto hasta que el proceso muera del todo: de un zombi se lee vacío (y corta bien); el error sale recién cuando ya no está.
-  tope.kill("SIGSTOP");
+  // Leer la línea lleva pocos milisegundos: si el script terminó antes de que se lo viera leyendo, se lo lanza de nuevo.
+  const atrapar = async () => {
+    for (let i = 0; i < 100; i++) {
+      const p = spawn(TOPE, ["--estado"], { env: f.env, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+      t.after(() => p.kill("SIGKILL"));
+      const r = { tope: p, salida: "", fin: once(p, "close") };
+      p.stdout.on("data", (d) => (r.salida += d));
+      await esperarHasta(() => leyendo(p.pid) || p.exitCode !== null, { tope: 10_000, cada: 1 });
+      // Quieto hasta que el proceso muera del todo: de un zombi se lee vacío (y corta bien); el error sale recién cuando ya no está.
+      p.kill("SIGSTOP");
+      if (p.exitCode === null && leyendo(p.pid)) return r;
+      p.kill("SIGCONT");
+      await r.fin;
+    }
+    throw new Error("nunca se lo vio leyendo la línea de comandos");
+  };
+  const corrida = await atrapar();
+  const { tope, fin } = corrida;
   const muerta = once(victima, "exit");
   victima.kill("SIGKILL");
   await muerta;
@@ -451,7 +461,7 @@ test("trama-tope-juego: un proceso que muere mientras se lee su línea de comand
   const codigo = await Promise.race([fin.then(([c]) => c as number), once(reloj.signal, "abort").then(() => "quedó girando")]);
   clearTimeout(colgado);
   assert.equal(codigo, 0);
-  assert.match(salida, /juego: no/);
+  assert.match(corrida.salida, /juego: no/);
 });
 
 test("trama-tope-juego: ve un juego de Proton por su ejecutable, pero no un proceso que sólo nombra steamapps en los argumentos", { skip: process.platform !== "linux" }, async (t) => {
