@@ -1,7 +1,7 @@
 // Adjuntar, una sola pieza para la caja del líder y el editor de un mensaje (Privado no: sólo existe en la ventana de la PC y no importa de hilo/). En la computadora el clip abre el selector de siempre; en el
 // celular abre la caja hacia arriba (MenuClip.tsx) con Fotos, Cámara y Archivos, y lo elegido se ve al instante en una tira de miniaturas.
 // Lo que decide, en adjuntar-logica.ts.
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { FileText, Paperclip, RotateCw, TriangleAlert, X } from "lucide-react";
 import { esTactil, useAngosto } from "../angosto";
@@ -119,7 +119,11 @@ export function useAdjuntar({ alElegir, alAbrir }: { alElegir: (fs: File[]) => v
   };
 
   // Afuera de la conversación: con el menú abierto lo de atrás queda inerte, y el `<input>` tiene que responder.
-  const piezas = celular ? createPortal(<>{(["fotos", "camara", "archivos"] as const).map(entrada)}</>, document.body) : entrada("escritorio");
+  // Los mismos mientras no cambie el tipo de pantalla (adentro sólo usan refs): React reescribe el `type` y el `name` de un `<input>` en cada render de la caja.
+  const piezas = useMemo(
+    () => (celular ? createPortal(<>{(["fotos", "camara", "archivos"] as const).map(entrada)}</>, document.body) : entrada("escritorio")),
+    [celular], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const menu = celular ? <MenuClip id={idMenu} abierta={abierta} pegables={pegables} porTeclado={porTeclado} alElegir={opcion} alPegar={pegarCopiadas} alCerrar={cerrar} /> : null;
 
   return { celular, boton, piezas, menu };

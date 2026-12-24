@@ -6,6 +6,7 @@
 // No es un intervalo fijo: duerme hasta el próximo texto que cambia (casi
 // siempre, el próximo minuto) y con la ventana oculta no corre.
 import { alCambiarIdioma } from "./i18n";
+import { ponerTexto } from "./poner-texto";
 
 export type Pintura = {
   texto: string;
@@ -32,7 +33,7 @@ const ahora = () => Date.now() + desfase;
 function pintar(e: Entrada, t: number) {
   const p = e.pintor(t / 1000);
   if (e.el.textContent !== p.texto) {
-    e.el.textContent = p.texto;
+    ponerTexto(e.el, p.texto);
     escrituras++;
   }
   for (const [k, v] of Object.entries(p.attrs ?? {})) {

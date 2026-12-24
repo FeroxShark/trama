@@ -35,6 +35,8 @@ function cierraCerca(linea: string, cerca: Cerca): boolean {
 
 /** Busca `objetivo` a partir de `desde`, ignorando cercas de código (```` / ~~~) y spans inline (`` `...` ``). */
 function buscarTagFueraDeCodigo(texto: string, objetivo: string, desde = 0): number {
+  // Casi ningún mensaje la trae, y con cada pedazo de texto que llega se pregunta por todos los del chat: sin la etiqueta no se recorre.
+  if (!texto.includes(objetivo, desde)) return -1;
   let i = desde;
   let cerca: Cerca | null = null;
   while (i < texto.length) {

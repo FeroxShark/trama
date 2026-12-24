@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { juntar, partirDecision, repiteElPrimero, turnos } from "../src/hilo/turnos.ts";
+import { conservar, juntar, partirDecision, repiteElPrimero, turnos } from "../src/hilo/turnos.ts";
 import { tituloLider } from "../electron/tema.ts";
 import type { Mensaje } from "../src/datos/contrato.ts";
 
@@ -125,4 +125,17 @@ test("la ruta automática de una imagen no se repite bajo el globo que ya la mue
   assert.deepEqual(clases([pedido(1000), auto(`${ruta}\n[Image: source: /tmp/inventada/2.png]`, 1000)]), ["yo", "imagen"]);
   assert.deepEqual(clases([yo("mirá", 1000), auto(ruta, 1000)]), ["yo", "imagen"]);
   assert.deepEqual(clases([pedido(1000), el("Leo.", ["Read"], 1005), auto(ruta, 1010)]), ["yo", "turno", "imagen"]);
+});
+
+test("con cada pedazo de texto, los mensajes de la persona que no cambiaron son el mismo objeto", () => {
+  n = 0;
+  const base = [{ ...yo("hacé X", 1000), uuid: "u1", previo: "p1" }, el("va", [], 1010), { ...yo("y esto", 1020), uuid: "u2" }];
+  const antes = turnos(base);
+  const ahora = conservar(antes, turnos([...base, el("lleg", [], 1030)]));
+  assert.equal(ahora[0], antes[0]);
+  assert.equal(ahora[2], antes[2]);
+  assert.equal(ahora.length, 4);
+  // Editado, salido de la cola o con otro punto de control: el nuevo.
+  const otro = (c: Partial<Mensaje>) => conservar(antes, turnos([{ ...base[0]!, ...c }, ...base.slice(1)]))[0]!;
+  for (const c of [{ texto: "otra cosa" }, { enCola: true }, { uuid: "u9" }, { previo: "p9" }, { imagenes: [{ tipo: "image/png", datos: "AAAA" }] }] as Partial<Mensaje>[]) assert.notEqual(otro(c), antes[0]);
 });

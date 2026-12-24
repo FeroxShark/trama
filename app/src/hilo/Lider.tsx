@@ -117,7 +117,7 @@ import { Sistema, type IntegrarAviso } from "./Sistema";
 import { EVENTO_CAMBIAR_MODELO, proveedorLibre } from "./agotados";
 import { estadosCupoModelos, estadosCupoProveedores } from "./cupo-modelos.ts";
 import { Compactando, Pasando, relevoEn, Sigue } from "./Posta";
-import { juntar, turnos, type Item, type Punto } from "./turnos";
+import { conservar, juntar, turnos, type Item, type Punto } from "./turnos";
 import { RegistroRenglon, useRegistroChat } from "./RegistroRenglon";
 import { AL_PRINCIPIO, lugaresDe, ubicar } from "./registro-renglon-logica";
 import type { RenglonChat } from "../../electron/registro-contrato.ts";
@@ -881,8 +881,9 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     return false;
   }, [mensajes]);
   const transcript = pag?.transcript ?? null;
+  const itemsDeAntes = useRef<Item[]>([]);
   const todos = useMemo(
-    () => turnos(mostrar ? mensajes.flatMap((m) => mostrar(m) ?? []) : mensajes, transcript),
+    () => (itemsDeAntes.current = conservar(itemsDeAntes.current, turnos(mostrar ? mensajes.flatMap((m) => mostrar(m) ?? []) : mensajes, transcript))),
     [mensajes, mostrar, transcript],
   );
   // Volver acá: lo de después de ese mensaje sale de la vista hasta que se escriba (o se deshaga).

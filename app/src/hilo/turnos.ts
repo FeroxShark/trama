@@ -58,6 +58,30 @@ export type Item =
  */
 export type Punto = { uuid: string; n: number; previo?: string; antes: number; previa?: true };
 
+/**
+ * Los mensajes de la persona que no cambiaron, con el mismo objeto de la pasada anterior: `turnos()` arma todo de nuevo con cada pedazo de texto
+ * que llega, y con objetos nuevos cada globo del chat se volvía a dibujar 20 veces por segundo (#2440).
+ */
+export function conservar(antes: readonly Item[], ahora: Item[]): Item[] {
+  const previos = new Map(antes.map((x) => [x.key, x]));
+  return ahora.map((x) => {
+    const a = previos.get(x.key);
+    return x.tipo === "yo" && a?.tipo === "yo" && mismoYo(a, x) ? a : x;
+  });
+}
+
+type ItemYo = Extract<Item, { tipo: "yo" }>;
+const mismoYo = (a: ItemYo, b: ItemYo) =>
+  a.texto === b.texto &&
+  a.ts === b.ts &&
+  a.imagenes === b.imagenes &&
+  a.enCola === b.enCola &&
+  a.punto?.uuid === b.punto?.uuid &&
+  a.punto?.n === b.punto?.n &&
+  a.punto?.antes === b.punto?.antes &&
+  a.punto?.previo === b.punto?.previo &&
+  a.punto?.previa === b.punto?.previa;
+
 const epoch = (ts: string | null) => {
   const t = ts ? Date.parse(ts) / 1000 : NaN;
   return Number.isFinite(t) ? t : null;
