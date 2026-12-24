@@ -495,7 +495,7 @@ function Lineal({ t: turno, vivo, enCurso = false, semilla, razon = false, fin }
       {hayPens && !pensDentro ? <Pensado items={pens} /> : null}
       {hayTrabajo ? (
         <details className="trabajo" data-fin={fin?.estado} open={abierto} onToggle={(e) => setAbierto(e.currentTarget.open)}>
-          <summary>
+          <summary className="trabajo-res">
             {fin ? null : <ChevronRight size={11} strokeWidth={2} />}
             <IconosAccion usos={volvieron} />
             {corre && tierno ? <Tierno semilla={semilla ?? turno.key} /> : null}
@@ -670,7 +670,7 @@ const Grupo = memo(function Grupo({ usos, reloj, semilla, tierno, fin, enCurso =
   return (
     <>
       <details className="trabajo" data-grupo="" data-fin={fin?.estado} open={abierto} onToggle={(e) => setAbierto(e.currentTarget.open)}>
-        <summary>
+        <summary className="trabajo-res">
           {fin ? null : <ChevronRight size={11} strokeWidth={2} />}
           <IconosAccion usos={volvieron} />
           {reloj && tierno ? <Tierno semilla={semilla} /> : null}

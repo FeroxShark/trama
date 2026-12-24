@@ -263,7 +263,7 @@
   .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) .conv > .trabajo > button[data-linea-pasos] {
     margin-block: 0;
   }
-  .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) .conv > .trabajo > summary {
+  .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) .conv > .trabajo > summary:where(.trabajo-res) {
     min-height: var(--blanco-dedo, 2.75rem);
   }
   /* Lo que se desplaza no se corta pegado a la cabecera ni a lo de abajo: queda un respiro entre las piezas fijas y el chat. */
