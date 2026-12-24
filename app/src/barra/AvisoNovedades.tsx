@@ -14,10 +14,8 @@ import { MODO } from "../modo";
 import { Vinetas } from "../ui/Vinetas";
 import { soloCierra } from "../toque-afuera";
 import "./novedades.css";
-import "./marca-tejida.css";
 
-/** `tejido`: en la computadora va debajo del nombre, «X.Y.Z, ver novedades» (tejido.css). */
-export const AvisoNovedades = memo(function AvisoNovedades({ tejido = false }: { tejido?: boolean }) {
+export const AvisoNovedades = memo(function AvisoNovedades() {
   const id = useIdioma();
   const [estado, setEstado] = useState<{ version: string; entradas: Entrada[] } | null>(null);
   const [abierto, setAbierto] = useState(MODO.captura === "novedades");
@@ -60,21 +58,26 @@ export const AvisoNovedades = memo(function AvisoNovedades({ tejido = false }: {
   const titulo = t("nov.disponible", { v: estado.version });
 
   return (
-    <div className={tejido ? "avc avn tj-nov" : "avc avn"} ref={caja}>
+    <div className="avc avn" ref={caja}>
       <button
         type="button"
         className="avc-b"
         aria-haspopup="dialog"
         aria-expanded={abierto}
-        aria-label={tejido ? t("tj.novedades", { v: estado.version }) : `${t("riel.av.novedades")}: ${titulo}`}
+        aria-label={`${t("riel.av.novedades")}: ${titulo}`}
         data-tip={abierto ? undefined : titulo}
-        onClick={() => (abierto ? listo() : setAbierto(true))}
+        onClick={(e) => {
+          if (abierto) return listo();
+          // La barra puede estar de cualquier lado: el globito sale hacia donde hay lugar, al costado.
+          const riel = e.currentTarget.closest(".riel")?.getBoundingClientRect();
+          if (riel) caja.current?.setAttribute("data-lado", riel.left + riel.width / 2 > innerWidth / 2 ? "izq" : "der");
+          setAbierto(true);
+        }}
       >
         <Sparkles className="avn-i" size={11} strokeWidth={2.2} aria-hidden="true" />
         <span className="avc-p" aria-hidden="true" />
         <span className="ra-corta">{t("riel.av.novedades")}</span>
         <span className="ra-larga">{titulo}</span>
-        {tejido ? <span className="tj-t">{t("tj.novedades", { v: estado.version })}</span> : null}
       </button>
       {abierto ? (
         <div ref={globo} className="avc-g avn-g" role="dialog" aria-label={titulo} tabIndex={-1}>

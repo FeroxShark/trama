@@ -13,15 +13,16 @@
 // sobrevive al reinicio del motor; instalada, ofrece reiniciar la ventana con un toque. Desde el celular pide además la contraseña de
 // la PC (ClaveTrama.tsx): el motor contesta `falta: "clave"` y no instala nada hasta que llegue bien.
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { ChevronUp, Clock, TriangleAlert } from "lucide-react";
-import { Avance } from "../ui/Avance";
+import { ChevronUp, Download } from "lucide-react";
+import { Avance, useAhora } from "../ui/Avance";
+import { avance, faltaMs } from "../ui/avance-logica";
 import { copiarConAviso } from "../copiar";
-import { fuente, SIN_OCUPAR, type AvisoClaude as Aviso, type EstadoActTrama, type OcupacionTrama } from "../datos/fuente";
+import { fuente, INSTANTE_CAPTURA, SIN_OCUPAR, type AvisoClaude as Aviso, type EstadoActTrama, type OcupacionTrama } from "../datos/fuente";
 import { claveAviso, faseEfectiva, faseVigente, yaEstrenada, type FaseAct as Fase } from "./version-pagina";
 import { useFoco } from "../foco";
 import { ClaveTrama } from "./ClaveTrama";
-import { EsperaTrama } from "./EsperaTrama";
-import { motivoError, palabraDe } from "./tejido";
+import { Actualizando, Desplegar, Esperando, Fallo, Instalada } from "./CabeceraAct";
+import { hilosDe } from "./tejido";
 import { useTejido } from "./tejido-estado";
 import "./marca-tejida.css";
 import { t, textoMain } from "../i18n";
@@ -69,13 +70,25 @@ const PREGUNTAR_MS = 30_000;
 /** Lo que se ve en una captura `claude-actualizado`: ya actualizado, con dos líderes abiertos. */
 const faseInicial = (): Fase => (MODO.captura === "claude-actualizado" ? { tipo: "hecho", version: "2.1.300", abiertos: 2 } : { tipo: "nada" });
 
-/** `tejido` (sólo Trama, en la computadora): en vez de la pastilla, la palabra debajo del nombre, y la espera y el error dichos enteros. */
+/** En las capturas con esto, el globito nace abierto. Lo que en la computadora se cuenta en la cabecera no tiene globito. */
+const naceAbierto = (trama: boolean, tejido: boolean) => {
+  const c = MODO.captura;
+  if (c === "claude-abierto" || c === "claude-actualizado") return true;
+  if (!trama) return false;
+  if (c === "trama-abierto" || c === "trama-sucio" || c === "trama-clave" || c === "trama-ocupado") return true;
+  return !tejido && (c === "trama-esperando" || c === "trama-error" || c?.startsWith("instalando-") === true);
+};
+
+/**
+ * `tejido` (sólo Trama, en la computadora): la pastilla y su globito sirven para decidir; desde que se pide, lo que pasa se cuenta en la
+ * cabecera (CabeceraAct.tsx), sin globitos.
+ */
 export const AvisoClaude = memo(function AvisoClaude({ cual = "claude", tejido = false }: { cual?: keyof typeof K; tejido?: boolean }) {
   useIdioma();
   const trama = cual === "trama";
   const acciones = ACCIONES[cual];
   const [aviso, setAviso] = useState<Aviso | null>(null);
-  const [abierto, setAbierto] = useState(MODO.captura === "claude-abierto" || MODO.captura === "claude-actualizado" || (trama && (MODO.captura === "trama-abierto" || MODO.captura === "trama-esperando" || MODO.captura === "trama-error" || MODO.captura === "trama-sucio" || MODO.captura === "trama-clave" || MODO.captura?.startsWith("instalando-") === true)));
+  const [abierto, setAbierto] = useState(() => naceAbierto(trama, tejido));
   const [faseLocal, setFase] = useState<Fase>(faseInicial);
   // Sólo Trama: en qué anda Actualizar (lo lleva el main), qué cortaría hoy, y si se está confirmando "Actualizar ya".
   const [act, setAct] = useState<EstadoActTrama>({ fase: "nada" });
@@ -146,13 +159,13 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude", tejido =
       setAct(e);
       setFase({ tipo: "nada" });
       // Que termine la instalación se avisa solo: el globito se abre. Si esta ventana ya es la nueva, no hay nada que pedir.
-      if (e.fase === "hecho" && !yaEstrenada(e.version)) setAbierto(true);
+      if (e.fase === "hecho" && !tejido && !yaEstrenada(e.version)) setAbierto(true);
     });
     return () => {
       vivo = false;
       soltar();
     };
-  }, [trama]);
+  }, [trama, tejido]);
   // Abierto (o esperando): qué hay ocupado, cada tanto.
   const mirando = trama && (abierto || act.fase === "esperando");
   useEffect(() => {
@@ -185,19 +198,11 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude", tejido =
 
   const { ultimo, registro } = useTejido();
   const conTejido = trama && tejido;
-  // En la computadora, al empezar a esperar y al fallar el globito se abre solo, sin sacarle el foco a lo que se está escribiendo.
-  const [solo, setSolo] = useState(false);
-  const hayQueDecir = conTejido && (faseEf.tipo === "esperando" || faseEf.tipo === "error") ? faseEf.tipo : null;
-  useEffect(() => {
-    if (!hayQueDecir) return;
-    setSolo(true);
-    setAbierto(true);
-  }, [hayQueDecir]);
   // Abierto: Esc (antes que la barra se entere), Tab que no se sale y un clic afuera lo cierran; el foco vuelve al botón.
   const globo = useRef<HTMLDivElement>(null);
   const boton = useRef<HTMLButtonElement>(null);
   const alCerrar = useCallback(() => setAbierto(false), []);
-  useFoco(globo, { activo: abierto, alCerrar, devolver: () => boton.current, atrapar: !solo, enfocar: solo ? false : undefined });
+  useFoco(globo, { activo: abierto, alCerrar, devolver: () => boton.current });
   useEffect(() => {
     if (!abierto) return;
     const afuera = (e: PointerEvent) => {
@@ -208,6 +213,14 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude", tejido =
     addEventListener("pointerdown", afuera, true);
     return () => removeEventListener("pointerdown", afuera, true);
   }, [abierto]);
+
+  // En la cabecera: todo lo que ya se pidió, salvo mientras falta la contraseña (que se pide en el globito).
+  const enCabecera = conTejido && faseEf.tipo !== "nada" && !(clave && act.fase !== "instalando" && act.fase !== "hecho" && act.fase !== "esperando");
+  useEffect(() => {
+    if (enCabecera) setAbierto(false);
+  }, [enCabecera]);
+  // El reloj de «Falta cerca de»: corre sólo instalando (una captura lo deja fijo).
+  const reloj = useAhora(enCabecera && act.fase === "instalando" && INSTANTE_CAPTURA === undefined);
 
   if (aviso) visto.current = aviso;
   // Instalada la nueva ya no hay aviso (la instalada es la última): el globito sigue con la versión que quedó.
@@ -220,16 +233,6 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude", tejido =
   // Trama es una pastilla junto a su nombre: con el riel ancho dice sólo en qué está; el texto entero va en el tooltip.
   const corto2 = t(faseEf.tipo === "esperando" ? "riel.av.espera" : faseEf.tipo === "actualizando" ? "riel.av.instalando" : "riel.av.actualizar");
 
-  const p = conTejido ? palabraDe(faseEf.tipo, act, faseEf.tipo === "instalada" ? faseEf.version : a.ultima, ultimo) : null;
-  const palabra = p ? t(p.clave as "tj.hay", p.vars as never) : "";
-  const Icono = p?.icono === "error" ? TriangleAlert : p?.icono === "espera" ? Clock : null;
-  const esperando = conTejido && faseEf.tipo === "esperando" && act.fase === "esperando";
-  const fallo = conTejido && faseEf.tipo === "error" ? faseEf.texto : null;
-  const descartarError = () => {
-    fuente.limpiarTrama();
-    setFase({ tipo: "nada" });
-    setAbierto(false);
-  };
   const pedirTrama = (modo: "ya" | "esperar", contra?: string) => {
     setConfirmando(false);
     setFase({ tipo: "actualizando" });
@@ -285,6 +288,10 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude", tejido =
   // El botón del renglón: con algo que instalar y sin comando a mano. Trama es una pastilla y todo va en su globito.
   const directo = !trama && !comando && !!aviso && (faseEf.tipo === "nada" || faseEf.tipo === "actualizando" || faseEf.tipo === "error");
   const etiqueta = !trama && faseEf.tipo === "error" ? t(K[cual].fallo, { e: corto(faseEf.texto) }) : titulo;
+  const descartarError = () => {
+    fuente.limpiarTrama();
+    setFase({ tipo: "nada" });
+  };
   const textoBoton = (
     <Reserva
       texto={t(faseEf.tipo === "actualizando" ? "claude.actualizando" : "claude.actualizar")}
@@ -292,13 +299,42 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude", tejido =
     />
   );
 
+  if (enCabecera) {
+    const alNotas = a.notas ? () => fuente.abrirNotasTrama(a.notas ?? "") : undefined;
+    const alRegistro = registro ? () => void fuente.archivoAbrir(registro) : undefined;
+    const hilos = hilosDe(act, ultimo);
+    const bloque = () => {
+      if (faseEf.tipo === "instalada") return <Instalada version={faseEf.version} alReiniciar={reiniciarVentana} alNotas={alNotas} />;
+      if (faseEf.tipo === "error") {
+        // Si el pedido falló sin que el main cambie de estado, no hay paso que romper.
+        return <Fallo hilos={hilos} texto={faseEf.texto} crudo={textoMain(faseEf.texto)} instalada={a.instalada === a.ultima ? "" : a.instalada} alReintentar={() => pedirTrama("esperar")} alRegistro={alRegistro} alDescartar={descartarError} />;
+      }
+      if (faseEf.tipo === "esperando" && act.fase === "esperando")
+        return <Esperando hilos={hilos} espera={act.espera ?? []} que={queHay(ocup)} preparando={act.preparacion === "preparando"} alCancelar={() => void fuente.cancelarEsperaTrama()} alIgual={() => pedirTrama("ya")} />;
+      const i = act.fase === "instalando" ? act : null;
+      const ahora = INSTANTE_CAPTURA ?? reloj;
+      const medido = i?.desde && i.previsto?.[i.paso ?? "bajando"];
+      return (
+        <Actualizando
+          paso={i?.paso}
+          hilos={(i ? hilos : null) ?? ["corre", "falta", "falta", "falta"]}
+          falta={i ? faltaMs({ ...i, ahora }) : null}
+          parte={medido ? (ahora - i!.desde!) / medido : null}
+          lento={!!i && avance({ paso: i.paso, desde: i.desde, ultimaLinea: i.ultima, ahora }).lento}
+          alNotas={alNotas}
+          alRegistro={alRegistro}
+        />
+      );
+    };
+    return (
+      <div className="avc tj-trama" data-cual="trama" data-bloque="" data-fase={faseEf.tipo} data-vivo={faseEf.tipo === "actualizando" ? "" : undefined}>
+        <Desplegar>{bloque()}</Desplegar>
+      </div>
+    );
+  }
+
   return (
-    <div className={conTejido ? "avc tj-trama" : "avc"} data-cual={cual} data-fase={conTejido ? faseEf.tipo : undefined} data-vivo={conTejido && faseEf.tipo === "actualizando" ? "" : undefined} ref={caja}>
-      {conTejido ? (
-        <span className="sr-tj" role="status">
-          {palabra}
-        </span>
-      ) : null}
+    <div className={conTejido ? "avc tj-trama" : "avc"} data-cual={cual} ref={caja}>
       <div className="avc-fila">
         <button
           ref={boton}
@@ -306,21 +342,18 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude", tejido =
           className="avc-b"
           aria-haspopup="dialog"
           aria-expanded={abierto}
-          aria-label={conTejido ? palabra : trama ? `${corto2}: ${titulo}` : undefined}
-          data-icono={p?.icono}
-          data-tip={!abierto && ((trama && !conTejido) || (!trama && faseEf.tipo === "error")) ? etiqueta : undefined}
-          onClick={() => {
-            setSolo(false);
+          aria-label={trama ? `${corto2}: ${titulo}` : undefined}
+          data-tip={!abierto && (trama || faseEf.tipo === "error") ? etiqueta : undefined}
+          onClick={(e) => {
+            // La barra puede estar de cualquier lado: el globito sale hacia donde hay lugar, al costado.
+            const riel = e.currentTarget.closest(".riel")?.getBoundingClientRect();
+            if (conTejido && riel) caja.current?.setAttribute("data-lado", riel.left + riel.width / 2 > innerWidth / 2 ? "izq" : "der");
             setAbierto((x) => !x);
           }}
         >
           <span className="avc-p" aria-hidden="true" />
-          {conTejido ? (
-            <>
-              {Icono ? <Icono className="tj-ic" aria-hidden="true" /> : null}
-              <span className="tj-t">{palabra}</span>
-            </>
-          ) : trama ? (
+          {conTejido ? <Download className="tj-ic" aria-hidden="true" /> : null}
+          {trama ? (
             <span className="avc-etq">
               <span className="ra-corta">{corto2}</span>
               <span className="ra-larga">{titulo}</span>
@@ -338,56 +371,19 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude", tejido =
       </div>
       {abierto ? (
         <div ref={globo} className="avc-g" role="dialog" aria-label={t(K[cual].titulo)} tabIndex={-1}>
-          {esperando && act.fase === "esperando" ? (
-            <>
-              <div className="avc-t tj-h" data-icono="espera">
-                <Clock aria-hidden="true" />
-                {palabra}
-              </div>
-              <EsperaTrama
-                espera={act.espera ?? []}
-                que={queHay(ocup)}
-                preparando={act.preparacion === "preparando"}
-                alCancelar={() => {
-                  void fuente.cancelarEsperaTrama();
-                  setAbierto(false);
-                }}
-                alIgual={() => pedirTrama("ya")}
-              />
-            </>
-          ) : fallo !== null ? (
-            <>
-              <div className="avc-t tj-h" data-icono="error">
-                <TriangleAlert aria-hidden="true" />
-                {t("tj.errorTitulo", { v: a.ultima })}
-              </div>
-              <div className="avc-n" role="alert" data-tip={textoMain(fallo)}>
-                {t(motivoError(fallo) as "tj.motivoRed")}
-              </div>
-              <div className="avc-n">{t("tj.seguis", { v: a.instalada })}</div>
-              <div className="avc-a">
-                <button type="button" className="avc-u" onClick={() => pedirTrama("esperar")}>
-                  {t("tj.reintentar")}
-                </button>
-                {registro ? (
-                  <button type="button" className="avc-l" onClick={() => void fuente.archivoAbrir(registro)}>
-                    {t("avance.verRegistro")}
-                  </button>
-                ) : null}
-                <span className="esp" />
-                <button type="button" className="avc-d" onClick={descartarError}>
-                  {t("tj.descartar")}
-                </button>
-              </div>
-            </>
-          ) : (
-          <>
           <div className="avc-t">{t(K[cual].titulo)}</div>
           <div className="avc-v">
             <span>{a.instalada}</span>
             <span aria-hidden="true">→</span>
             <b>{a.ultima}</b>
           </div>
+          {conTejido && a.cambios && faseEf.tipo === "nada" && !confirmando && !pideClave ? (
+            <ul className="tj-cambios">
+              {a.cambios.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          ) : null}
           {pideClave ? (
             <ClaveTrama
               error={pideClave.error}
@@ -414,7 +410,9 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude", tejido =
                 ? t("trama.confirmaYa", { que: queHay(ocup) })
                 : trama && !a.sucio && hayTrabajo(ocup)
                   ? t("trama.ocupado", { que: queHay(ocup) })
-                  : t(comando ? "codex.manual" : trama && a.sucio ? "trama.sucio" : K[cual].nota)}
+                  : conTejido && !a.sucio
+                    ? [a.tardaMs ? t("tj.tarda", { n: Math.max(1, Math.round(a.tardaMs / 60_000)) }) : null, t("tj.alFinal")].filter(Boolean).join(" ")
+                    : t(comando ? "codex.manual" : trama && a.sucio ? "trama.sucio" : K[cual].nota)}
             </div>
           ) : faseEf.tipo === "error" ? (
             <div className="avc-n avc-e" data-tip={faseEf.texto} role="alert">
@@ -473,7 +471,7 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude", tejido =
               <button type="button" className="avc-u" onClick={() => void copiarConAviso(comando)}>
                 {t("codex.copiar")}
               </button>
-            ) : (
+            ) : conTejido && a.sucio ? null : (
               <button type="button" className="avc-u" disabled={faseEf.tipo === "actualizando" || (trama && a.sucio === true)} onClick={() => actualizar()}>
                 {textoBoton}
               </button>
@@ -483,7 +481,7 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude", tejido =
               // Un enlace de verdad no sirve acá (es un botón de la fila): lo abre el main (trama:notas) o, en el navegador, otra pestaña.
               a.notas ? (
                 <button type="button" className="avc-l" onClick={() => fuente.abrirNotasTrama(a.notas ?? "")}>
-                  {t("trama.notas")}
+                  {t(conTejido ? "tj.todasNotas" : "trama.notas")}
                 </button>
               ) : null
             ) : cual === "claude" ? (
@@ -497,8 +495,6 @@ export const AvisoClaude = memo(function AvisoClaude({ cual = "claude", tejido =
               </button>
             ) : null}
           </div>
-          </>
-          )}
         </div>
       ) : null}
     </div>

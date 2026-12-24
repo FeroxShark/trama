@@ -56,6 +56,7 @@ import { comandosGpu, estadoJuego } from "./memoria-gpu.ts";
 import { prefijoBajaPrioridad, SLICE_WORKERS } from "./cli/pa/prioridad.ts";
 import { argsTraerTag, crearPreparador, SALIDA_OCUPADO, type FasePreparacion, type Preparador } from "./preparar-trama.js";
 import { comparar, desdeArchivo, hayQueConsultar, normal, type Chequeo } from "./version.js";
+import { historiaValida, previstoDe, sumarCorrida, tiemposValidos, totalPrevisto, vinetasDe, type Tiempos } from "./actualizacion-tiempos.ts";
 
 const URL_RELEASE = (repo: string | null) => process.env.TRAMA_RELEASES_URL ?? (repo ? `https://api.github.com/repos/${repo}/releases/latest` : null);
 /** Un tag de versión estricto: es lo único que llega a `git`. */
@@ -206,7 +207,8 @@ export const falloDelInstalador = (salida: string): string | null => {
   return l ? l.replace(/^AVISO\s+/, "").trim().slice(0, 200) : null;
 };
 
-export type Aviso = { instalada: string; ultima: string; sucio: boolean; notas: string | null };
+/** `cambios`: las primeras viñetas de las notas; `tardaMs`: lo que tardó en las últimas veces (sin medidas, no está). */
+export type Aviso = { instalada: string; ultima: string; sucio: boolean; notas: string | null; cambios?: string[]; tardaMs?: number };
 /** Ajustes > "Check for updates": lo último que dijo GitHub (null si no se pudo saber) y si es más nueva que la instalada. */
 export type Buscada = { ultima: string | null; nueva: boolean };
 export type Actualizado = { ok: true; version: string } | { ok: false; error: string };
@@ -244,11 +246,12 @@ export function pasoDesdeLog(texto: string, previo?: { paso?: PasoAct; desde?: n
 export type EstadoAct =
   | { fase: "nada"; preparacion?: FasePreparacion; version?: string }
   | { fase: "esperando"; version: string; preparacion?: FasePreparacion; espera?: string[] }
-  | { fase: "instalando"; version: string; paso?: PasoAct; desde?: number; ultima?: number; registro?: string }
+  | { fase: "instalando"; version: string; paso?: PasoAct; desde?: number; ultima?: number; registro?: string; /** Cuánto tardó cada paso las últimas veces. */ previsto?: Tiempos }
   | { fase: "hecho"; version: string }
   | { fase: "error"; error: string };
 /** Lo que se guarda además: el pid del instalador y a dónde vuelve el checkout si no llega a cambiar la app. */
-type Interno = EstadoAct & { pid?: number; vuelta?: string };
+/** `tiempos`: lo que tardó cada paso ya terminado de esta instalación. */
+type Interno = EstadoAct & { pid?: number; vuelta?: string; tiempos?: Tiempos };
 export type Modo = "ya" | "esperar";
 export const modoValido = (x: unknown): x is Modo => x === "ya" || x === "esperar";
 
@@ -313,7 +316,7 @@ const vivoReal = (pid: number) => {
 };
 
 /** Lo que contestó GitHub: un release (con su ETag), lo mismo que antes (304), un límite (403/429), otra falla o sin red. */
-export type Consulta = { estado: "nueva"; tag: string; etag: string | null } | { estado: "igual" } | { estado: "limite"; retryAfter: string | null; reset: string | null } | { estado: "fallo" } | { estado: "red" };
+export type Consulta = { estado: "nueva"; tag: string; etag: string | null; cambios?: string[] } | { estado: "igual" } | { estado: "limite"; retryAfter: string | null; reset: string | null } | { estado: "fallo" } | { estado: "red" };
 
 /**
  * Pregunta a GitHub por el último release. Con el ETag de la última respuesta va condicional: el 304 no gasta el límite de la API
@@ -329,8 +332,10 @@ export async function consultarRelease(traer: Traer = fetch, repo: string | null
     if (r.status === 304) return { estado: "igual" };
     if (r.status === 403 || r.status === 429) return { estado: "limite", retryAfter: r.headers?.get("retry-after") ?? null, reset: r.headers?.get("x-ratelimit-reset") ?? null };
     if (!r.ok) return { estado: "fallo" };
-    const tag = tagDeRelease(await r.json().catch(() => null));
-    return tag ? { estado: "nueva", tag, etag: r.headers?.get("etag") ?? null } : { estado: "fallo" };
+    const j = (await r.json().catch(() => null)) as { body?: unknown } | null;
+    const tag = tagDeRelease(j);
+    const cambios = vinetasDe(j?.body);
+    return tag ? { estado: "nueva", tag, etag: r.headers?.get("etag") ?? null, ...(cambios.length ? { cambios } : {}) } : { estado: "fallo" };
   } catch {
     return { estado: "red" };
   }
@@ -370,6 +375,7 @@ export function crearActualizacionTrama(deps: Deps = {}) {
   let armado = false;
   // La consulta a GitHub: el ETag va con `ultima` (es del mismo release); la pausa y el mínimo entre intentos espacian sin mostrar nada.
   let etag: string | null = null;
+  let cambios: string[] = [];
   let intentoEn = 0;
   let pausaHasta = 0;
   let reintentoArmado = false;
@@ -392,6 +398,21 @@ export function crearActualizacionTrama(deps: Deps = {}) {
   let esperaA: string[] = [];
   let reloj: NodeJS.Timeout | null = null;
   const oyentesAct = new Set<(e: EstadoAct) => void>();
+  // --- Cuánto tardó cada paso las últimas veces que salió bien ---
+  const archivoTiempos = path.join(path.dirname(archivoAct), "trama-tiempos.json");
+  let historia: Tiempos[] | null = null;
+  async function cargarHistoria(): Promise<Tiempos[]> {
+    historia ??= await readFile(archivoTiempos, "utf8").then((t) => historiaValida(JSON.parse(t)), () => []);
+    return historia;
+  }
+  /** Lo medido hasta acá más el paso que venía andando, cerrado ahora. */
+  const cerrarPaso = (tiempos: Tiempos | undefined, paso: PasoAct | undefined, desde: number | undefined): Tiempos =>
+    paso && typeof desde === "number" ? tiemposValidos({ ...tiempos, [paso]: ahora() - desde }) : (tiempos ?? {});
+  /** La instalación salió bien: sus tiempos pasan a la historia. */
+  async function anotarTiempos(t: Tiempos): Promise<void> {
+    historia = sumarCorrida(await cargarHistoria(), t);
+    await escribirAtomico(archivoTiempos, JSON.stringify(historia)).catch(silencio("actualizacion-trama"));
+  }
 
   async function cargar(): Promise<Chequeo> {
     if (estado) return estado;
@@ -399,12 +420,13 @@ export function crearActualizacionTrama(deps: Deps = {}) {
       const j = JSON.parse(await readFile(archivo, "utf8")) as Record<string, unknown>;
       estado = desdeArchivo(j, 1);
       etag = typeof j.etag === "string" ? j.etag : null;
+      cambios = Array.isArray(j.cambios) ? j.cambios.filter((x): x is string => typeof x === "string") : [];
     } catch {
       estado = desdeArchivo(null, 1);
     }
     return estado;
   }
-  const guardar = (c: Chequeo) => escribirAtomico(archivo, JSON.stringify({ version: 1, ...c, etag })).catch(silencio("actualizacion-trama"));
+  const guardar = (c: Chequeo) => escribirAtomico(archivo, JSON.stringify({ version: 1, ...c, etag, cambios })).catch(silencio("actualizacion-trama"));
 
   /** ¿El checkout tiene cambios sin commitear? (Lo sin seguimiento no cuenta: no frena un checkout de tag.) */
   async function sucioEn(checkout: string): Promise<boolean> {
@@ -420,7 +442,8 @@ export function crearActualizacionTrama(deps: Deps = {}) {
     if (c.descartada && comparar(ultima, c.descartada) <= 0) return null;
     // La que arranque-seguro desechó por no arrancar bien no se ofrece de nuevo: se espera a una más nueva.
     if (normal(rechazadaDe()) === ultima) return null;
-    return { instalada, ultima, sucio: await sucioEn(checkout), notas: urlNotas(`v${ultima}`, repoDeAqui()) };
+    const tardaMs = totalPrevisto(previstoDe(await cargarHistoria()), !!(await prep?.lista(`v${ultima}`, checkout)));
+    return { instalada, ultima, sucio: await sucioEn(checkout), notas: urlNotas(`v${ultima}`, repoDeAqui()), ...(cambios.length ? { cambios } : {}), ...(tardaMs ? { tardaMs } : {}) };
   }
 
   /**
@@ -436,6 +459,7 @@ export function crearActualizacionTrama(deps: Deps = {}) {
     const r = await consultarRelease(deps.traer, repoDeAqui(), etag);
     if (r.estado === "nueva") {
       etag = r.etag;
+      cambios = r.cambios ?? [];
       estado = { ...c, ultima: versionDeTag(r.tag), chequeado: t };
       await guardar(estado);
     } else if (r.estado === "igual") {
@@ -531,10 +555,14 @@ export function crearActualizacionTrama(deps: Deps = {}) {
   }
 
   const publico = (e: Interno): EstadoAct => {
-    const { pid: _pid, vuelta: _vuelta, ...resto } = e;
+    const { pid: _pid, vuelta: _vuelta, tiempos: _tiempos, ...resto } = e;
     const p = prep?.estado() ?? null;
     if (resto.fase === "nada") return p && comparar(p.version, normal(instaladaDe())) > 0 ? { fase: "nada", preparacion: p.fase, version: p.version } : { fase: "nada" };
     if (resto.fase === "esperando") return { ...resto, ...(p?.version === resto.version ? { preparacion: p.fase } : {}), ...(esperaA.length ? { espera: esperaA } : {}) };
+    if (resto.fase === "instalando") {
+      const previsto = previstoDe(historia ?? []);
+      return Object.keys(previsto).length ? { ...resto, previsto } : resto;
+    }
     return resto as EstadoAct;
   };
   const avisarAct = (e: Interno) => oyentesAct.forEach((f) => f(publico(e)));
@@ -547,12 +575,13 @@ export function crearActualizacionTrama(deps: Deps = {}) {
   }
   async function cargarAct(): Promise<Interno> {
     if (act) return act;
+    await cargarHistoria();
     try {
       const j = JSON.parse(await readFile(archivoAct, "utf8")) as Record<string, unknown>;
       const v = typeof j.version === "string" ? j.version : "";
       const pid = typeof j.pid === "number" ? j.pid : undefined;
       if (j.fase === "esperando" && v) act = { fase: "esperando", version: v };
-      else if (j.fase === "instalando" && v) act = { fase: "instalando", version: v, ...(pid ? { pid } : {}), ...(vueltaValida(j.vuelta) ? { vuelta: vueltaValida(j.vuelta) } : {}), ...(pasoActValido(j.paso) ? { paso: j.paso } : {}), ...(typeof j.desde === "number" && Number.isFinite(j.desde) ? { desde: j.desde } : {}), ...(typeof j.ultima === "number" && Number.isFinite(j.ultima) ? { ultima: j.ultima } : {}), ...(typeof j.registro === "string" && j.registro ? { registro: j.registro } : {}) };
+      else if (j.fase === "instalando" && v) act = { fase: "instalando", version: v, ...(pid ? { pid } : {}), ...(vueltaValida(j.vuelta) ? { vuelta: vueltaValida(j.vuelta) } : {}), ...(pasoActValido(j.paso) ? { paso: j.paso } : {}), ...(typeof j.desde === "number" && Number.isFinite(j.desde) ? { desde: j.desde } : {}), ...(typeof j.ultima === "number" && Number.isFinite(j.ultima) ? { ultima: j.ultima } : {}), ...(typeof j.registro === "string" && j.registro ? { registro: j.registro } : {}), ...(j.tiempos ? { tiempos: tiemposValidos(j.tiempos) } : {}) };
       else if (j.fase === "hecho" && v) act = { fase: "hecho", version: v };
       else if (j.fase === "error" && typeof j.error === "string") act = { fase: "error", error: j.error };
       else act = { fase: "nada" };
@@ -590,6 +619,7 @@ export function crearActualizacionTrama(deps: Deps = {}) {
         } catch {}
         const falla = falloDelInstalador(salida);
         const llego = !falla && !!e.pid && (e.version === instalada || /^listo\./m.test(salida));
+        if (llego) await anotarTiempos(cerrarPaso(e.tiempos, e.paso, e.desde));
         await poner(llego ? { fase: "hecho", version: e.version } : { fase: "error", error: falla ?? textoT("main.tramaInterrumpida") });
         if (!llego) await volverCheckout(e.version, e.vuelta);
       }
@@ -696,8 +726,8 @@ export function crearActualizacionTrama(deps: Deps = {}) {
       const e = await cargarAct();
       if (e.fase !== "instalando" || actualizando) return parar();
       if (!(e.pid && vivo(e.pid))) return parar(), void (await estadoActual());
-      const n = pasoDesdeLog(await readFile(registro, "utf8").catch(() => ""), e);
-      if (n && n.paso !== e.paso && act === e) await poner({ ...e, ...n, ultima: n.desde });
+      const n = pasoDesdeLog(await readFile(registro, "utf8").catch(() => ""), e, ahora());
+      if (n && n.paso !== e.paso && act === e) await poner({ ...e, ...n, ultima: n.desde, tiempos: cerrarPaso(e.tiempos, e.paso, e.desde) });
     };
     siguiendo = setInterval(() => void mirar().catch(silencio("actualizacion-trama")), deps.pasoMs ?? 2000);
     siguiendo.unref();
@@ -727,17 +757,19 @@ export function crearActualizacionTrama(deps: Deps = {}) {
       // El estado que se va armando mientras instala: el pid y el paso (git baja primero; el log del instalador marca los demás).
       let pidAct: number | undefined;
       let lista = (await prep?.lista(tag, checkout)) ?? null;
-      let pasoAct: { paso: PasoAct; desde: number } = { paso: lista ? "motor" : "bajando", desde: Date.now() };
-      let ultimaAct = Date.now();
+      let pasoAct: { paso: PasoAct; desde: number } = { paso: lista ? "motor" : "bajando", desde: ahora() };
+      let ultimaAct = ahora();
       let vuelta: string | undefined;
-      const instalando = () => poner({ fase: "instalando", version, ...(pidAct ? { pid: pidAct } : {}), ...(vuelta ? { vuelta } : {}), ...pasoAct, ultima: ultimaAct, registro });
+      let tiempos: Tiempos = {};
+      await cargarHistoria();
+      const instalando = () => poner({ fase: "instalando", version, ...(pidAct ? { pid: pidAct } : {}), ...(vuelta ? { vuelta } : {}), ...pasoAct, ultima: ultimaAct, registro, tiempos });
       await instalando();
       // La etiqueta pudo cambiar de commit desde que se preparó: entonces lo preparado es de otra cosa y va el camino de siempre.
       if (lista) {
         await correr(pasoTraerTag(tag, checkout));
         lista = (await prep?.lista(tag, checkout)) ?? null;
         if (!lista) {
-          pasoAct = { paso: "bajando", desde: Date.now() };
+          pasoAct = { paso: "bajando", desde: ahora() };
           await instalando();
         }
       }
@@ -764,12 +796,12 @@ export function crearActualizacionTrama(deps: Deps = {}) {
         let largo = -1;
         const mirar = paso.registro ? setInterval(() => {
           void readFile(paso.registro!, "utf8").then((t) => {
-            const n = pasoDesdeLog(t, pasoAct);
-            const ahora = Date.now();
+            const n = pasoDesdeLog(t, pasoAct, ahora());
+            const ya = ahora();
             const creció = largo >= 0 && t.length !== largo;
             largo = t.length;
-            if (n && n.paso !== pasoAct.paso) { pasoAct = n; ultimaAct = ahora; void instalando(); }
-            else if (creció && ahora - ultimaAct >= RESOLUCION_ULTIMA_MS) { ultimaAct = ahora; void instalando(); }
+            if (n && n.paso !== pasoAct.paso) { tiempos = cerrarPaso(tiempos, pasoAct.paso, pasoAct.desde); pasoAct = n; ultimaAct = ya; void instalando(); }
+            else if (creció && ya - ultimaAct >= RESOLUCION_ULTIMA_MS) { ultimaAct = ya; void instalando(); }
           }).catch(silencio("actualizacion-trama"));
         }, deps.pasoMs ?? 2000) : null;
         mirar?.unref();
@@ -779,6 +811,7 @@ export function crearActualizacionTrama(deps: Deps = {}) {
         if (falla) return fallo(falla);
       }
       cerrando = true;
+      await anotarTiempos(cerrarPaso(tiempos, pasoAct.paso, pasoAct.desde));
       await poner({ fase: "hecho", version });
       return { ok: true, version };
     })()

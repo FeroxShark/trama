@@ -86,3 +86,17 @@ export function propsDeActualizador(
   if (e.fase === "instalando") return { estado: { fase: "instalando", version, paso: "ventana" }, texto: t("carcasa.instalando", { v: version }) };
   return null;
 }
+
+/**
+ * Lo que falta, en ms, con lo que tardó cada paso las últimas veces (`previsto`). `null` cuando no hay con qué decirlo: la primera vez
+ * (falta medir el paso en curso o alguno de los que vienen) o si el paso en curso ya se pasó de lo estimado.
+ */
+export function faltaMs(e: { paso?: PasoInstalacion; desde?: number; ahora: number; previsto?: Partial<Record<PasoInstalacion, number>> }): number | null {
+  const paso = e.paso && PASOS.includes(e.paso) ? e.paso : PASOS[0];
+  const previsto = e.previsto ?? {};
+  const resto = PASOS.slice(PASOS.indexOf(paso));
+  if (!finito(e.desde) || !resto.every((p) => finito(previsto[p]))) return null;
+  const va = Math.max(0, e.ahora - e.desde);
+  if (va >= previsto[paso]!) return null;
+  return resto.reduce((s, p) => s + previsto[p]!, 0) - va;
+}

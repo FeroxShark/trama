@@ -11,7 +11,7 @@ import { IcAtencion, ICONO } from "./iconos";
 type Instalando = Extract<EstadoActTrama, { fase: "instalando" }>;
 
 /** El reloj de la interfaz: el `ahora` de la cuenta, cada segundo (sólo mientras hay algo que contar). */
-function useAhora(activo: boolean): number {
+export function useAhora(activo: boolean): number {
   const [ahora, setAhora] = useState(() => Date.now());
   useEffect(() => {
     if (!activo) return;

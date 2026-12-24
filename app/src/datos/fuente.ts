@@ -497,7 +497,7 @@ export type EstadoActTrama =
   | { fase: "nada"; preparacion?: "preparando" | "lista"; version?: string }
   | { fase: "esperando"; version: string; preparacion?: "preparando" | "lista"; /** Los chats que se esperan. */ espera?: string[] }
   | { fase: "hecho"; version: string }
-  | { fase: "instalando"; version: string; paso?: PasoInstalacion; desde?: number; ultima?: number; registro?: string }
+  | { fase: "instalando"; version: string; paso?: PasoInstalacion; desde?: number; ultima?: number; registro?: string; previsto?: Partial<Record<PasoInstalacion, number>> }
   | { fase: "error"; error: string };
 /** En qué paso va la instalación (electron/actualizacion-trama.ts `PasoAct`). */
 export type PasoInstalacion = "bajando" | "compilando" | "motor" | "ventana";
@@ -509,7 +509,7 @@ export type Actualizado = { ok: true; version: string; abiertos: number } | { ok
 export type Umbrales = { autoCompact: number | null; /** «Contexto antes de compactar» (modelos.json y PA_AUTOCOMPACT), para resolver el tope de un líder por su modelo. */ tope?: { conf: TopeConf | null; env: TopeEntorno }; /** Ofrecer «Seguir en un chat limpio» (`chat_limpio`). */ limpio?: boolean };
 
 /** `sucio` (sólo el de Trama): el checkout de donde se instaló tiene cambios sin commitear y Actualizar no tocaría nada. */
-export type AvisoClaude = { instalada: string; ultima: string; sucio?: boolean; notas?: string; comando?: string };
+export type AvisoClaude = { instalada: string; ultima: string; sucio?: boolean; notas?: string; comando?: string; /** Sólo Trama: las primeras viñetas de la nueva y lo que tardó en actualizarse las últimas veces. */ cambios?: string[]; tardaMs?: number };
 export type BuscadaTrama = { ultima: string | null; nueva: boolean };
 /** Trama volvió a una versión anterior: `de` es la que no sirvió, `a` la que quedó; `motivo`, por qué (electron/arranque-seguro.ts). */
 export type AvisoVuelta = { de: string; a: string; motivo: "lento" | "cierres" | "manual" };
@@ -662,7 +662,11 @@ const estadoActValido = (x: unknown): EstadoActTrama => {
     const ms = (x: unknown) => (typeof x === "number" && Number.isFinite(x) && x > 0 ? x : undefined);
     const paso = PASOS_INSTALACION.find((p) => p === o.paso);
     const [desde, ultima] = [ms(o.desde), ms(o.ultima)];
-    return { fase: "instalando", version: o.version, ...(paso ? { paso } : {}), ...(desde ? { desde } : {}), ...(ultima ? { ultima } : {}), ...(typeof o.registro === "string" && o.registro ? { registro: o.registro } : {}) };
+    const medidos = PASOS_INSTALACION.flatMap((p) => {
+      const v = ms((o.previsto as Record<string, unknown> | undefined)?.[p]);
+      return v ? [[p, v] as const] : [];
+    });
+    return { ...(medidos.length ? { previsto: Object.fromEntries(medidos) } : {}), fase: "instalando", version: o.version, ...(paso ? { paso } : {}), ...(desde ? { desde } : {}), ...(ultima ? { ultima } : {}), ...(typeof o.registro === "string" && o.registro ? { registro: o.registro } : {}) };
   }
   const preparacion = o.preparacion === "preparando" || o.preparacion === "lista" ? { preparacion: o.preparacion as "preparando" | "lista" } : {};
   if (o.fase === "esperando" && typeof o.version === "string" && o.version) {
@@ -687,6 +691,8 @@ const avisoValido = (x: unknown): AvisoClaude | null => {
     ...(a.sucio === true ? { sucio: true } : {}),
     ...(typeof a.notas === "string" && a.notas.startsWith("https://github.com/") ? { notas: a.notas } : {}),
     ...(typeof a.comando === "string" && a.comando ? { comando: a.comando } : {}),
+    ...(Array.isArray(a.cambios) && a.cambios.length ? { cambios: a.cambios.filter((x) => typeof x === "string").slice(0, 3) } : {}),
+    ...(typeof a.tardaMs === "number" && a.tardaMs > 0 ? { tardaMs: a.tardaMs } : {}),
   };
 };
 
@@ -707,7 +713,14 @@ const CON_AVISOS = MODO.variante?.startsWith("avisos") === true;
 // El de Trama sólo sale en sus capturas, forzando una versión vieja (la instalada 0.1.0 contra la última 0.2.0).
 let avisoTramaFijo: AvisoClaude | null =
   CON_AVISOS || MODO.captura === "trama" || MODO.captura === "trama-abierto" || MODO.captura === "trama-sucio" || MODO.captura === "trama-ocupado" || MODO.captura === "trama-instalada" || MODO.captura === "trama-clave" || MODO.captura === "trama-esperando" || MODO.captura === "trama-error" || MODO.captura?.startsWith("instalando-")
-    ? { instalada: "0.1.0", ultima: "0.2.0", notas: "https://github.com/trama/trama/releases/tag/v0.2.0", ...(MODO.captura === "trama-sucio" ? { sucio: true } : {}) }
+    ? {
+        instalada: "0.1.0",
+        ultima: "0.2.0",
+        notas: "https://github.com/trama/trama/releases/tag/v0.2.0",
+        cambios: ["La barra ocupa menos y se lee de un vistazo.", "El chat aprovecha mejor la pantalla.", "Actualizar ya no tapa nada."],
+        tardaMs: 170_000,
+        ...(MODO.captura === "trama-sucio" ? { sucio: true } : {}),
+      }
     : null;
 const oyentesAvisoTrama = new Set<(a: AvisoClaude | null) => void>();
 // Actualizar con fixtures: la captura "trama-ocupado" tiene trabajo en curso; la "trama-instalada", la nueva ya instalada.
@@ -715,14 +728,16 @@ let ocupacionTramaFija: OcupacionTrama =
   MODO.captura === "trama-ocupado" ? { lideres: 2, workers: 3, otras: 0, leyendo: false } : MODO.captura === "trama-esperando" ? { lideres: 1, workers: 0, otras: 0, leyendo: false } : SIN_OCUPAR;
 // Las capturas `instalando-*` (y Ajustes con `HILOS_VARIANTE=trama-instalando`): Trama instalándose en cada paso, con el reloj fijo
 // (`INSTANTE_CAPTURA`) para que el tiempo y lo lento salgan siempre iguales. `-lento`: el paso lleva 7 min y el log calló hace 4.
+// `-primera`: sin tiempos de actualizaciones anteriores (no hay «Falta cerca de»).
 const CAPTURA_INSTALANDO = MODO.captura?.startsWith("instalando-") ? MODO.captura.slice("instalando-".length) : MODO.captura === "ajustes" && MODO.variante === "trama-instalando" ? "compilando" : null;
 const T0_CAPTURA = Date.UTC(2026, 10, 11, 12, 0, 0);
 export const INSTANTE_CAPTURA: number | undefined = CAPTURA_INSTALANDO ? T0_CAPTURA + (CAPTURA_INSTALANDO === "lento" ? 7 * 60_000 : 72_000) : undefined;
 const instalandoFijo = (): EstadoActTrama | null => {
   if (!CAPTURA_INSTALANDO) return null;
   const lento = CAPTURA_INSTALANDO === "lento";
-  const paso = lento ? "compilando" : PASOS_INSTALACION.find((p) => p === CAPTURA_INSTALANDO);
-  return { fase: "instalando", version: "0.2.0", ...(paso ? { paso } : {}), desde: T0_CAPTURA, ...(lento ? { ultima: T0_CAPTURA + 3 * 60_000 } : {}), registro: "/tmp/trama-actualizacion.log" };
+  const paso = lento || CAPTURA_INSTALANDO === "primera" ? "compilando" : PASOS_INSTALACION.find((p) => p === CAPTURA_INSTALANDO);
+  const previsto = { bajando: 20_000, compilando: 150_000, motor: 20_000, ventana: 10_000 };
+  return { fase: "instalando", version: "0.2.0", ...(paso ? { paso } : {}), ...(CAPTURA_INSTALANDO === "primera" ? {} : { previsto }), desde: T0_CAPTURA, ...(lento ? { ultima: T0_CAPTURA + 3 * 60_000 } : {}), registro: "/tmp/trama-actualizacion.log" };
 };
 const actCaptura = (): EstadoActTrama | null =>
   MODO.captura === "trama-instalada"

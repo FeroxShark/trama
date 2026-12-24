@@ -1,0 +1,265 @@
+/* Actualizar en la cabecera de la barra (CabeceraAct.tsx): título y paso al lado del logo, cuatro tramos y la línea de abajo. */
+.cab-alto {
+  overflow: hidden;
+}
+.cab-alto[data-vivo] {
+  transition: height 280ms var(--riel-e, cubic-bezier(0.2, 0, 0, 1));
+}
+.cab-act {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding: 0 var(--esp-2) var(--esp-2);
+  color: var(--apagado);
+  font-size: var(--letra-3);
+  line-height: 1.35;
+  text-align: left;
+}
+.cab-tit {
+  display: flex;
+  min-height: 2.25rem;
+  flex-direction: column;
+  justify-content: center;
+}
+.cab-t {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  color: var(--texto);
+  font-size: var(--letra-5);
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.cab-t svg,
+.cab-lento svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.cab-act[data-tipo="esperando"] .cab-t {
+  color: var(--aviso);
+}
+.cab-act[data-tipo="error"] .cab-t {
+  color: var(--critico);
+}
+.cab-s {
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+.cab-tramos {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--esp-1);
+}
+.cab-tramos i {
+  position: relative;
+  overflow: hidden;
+  height: 0.25rem;
+  border-radius: var(--r-cap);
+  background: var(--capa-track);
+}
+.cab-tramos i::after {
+  position: absolute;
+  inset: 0;
+  background: var(--acento);
+  content: "";
+  transform: scaleX(var(--lleno, 0));
+  transform-origin: left;
+  transition: transform 600ms cubic-bezier(0.2, 0, 0, 1);
+}
+/* Sin medida de cuánto va: el tramo entero late. */
+.cab-tramos i[data-late]::after {
+  transform: none;
+  animation: cab-late 1400ms ease-in-out infinite;
+}
+/* El que falló va rayado, además del ícono y las palabras. */
+.cab-tramos i[data-e="roto"] {
+  background: repeating-linear-gradient(90deg, var(--critico) 0 0.3125rem, transparent 0.3125rem 0.5rem);
+}
+@keyframes cab-late {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+.cab-pie,
+.cab-bs {
+  display: flex;
+  min-height: 1.25rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-1) var(--esp-2);
+  font-variant-numeric: tabular-nums;
+}
+.cab-bs {
+  justify-content: flex-start;
+}
+.cab-bs .cab-en {
+  margin-left: auto;
+}
+.cab-lento {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+  color: var(--aviso);
+}
+.cab-en {
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--acento);
+  font: inherit;
+  cursor: pointer;
+}
+.cab-en:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.cab-b,
+.cab-act .avc-a button {
+  min-height: 1.75rem;
+  padding: 0 var(--esp-3);
+  border: 1px solid var(--contorno-isla);
+  border-radius: var(--r-cap);
+  background: transparent;
+  color: var(--texto);
+  font-size: var(--letra-3);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--t-snappy),
+    scale var(--t-snappy);
+}
+.cab-b:hover,
+.cab-act .avc-a button:hover {
+  background: var(--capa-tile);
+}
+.cab-b:active,
+.cab-act .avc-a button:active {
+  scale: 0.96;
+}
+.cab-pri,
+.cab-act .avc-a .avc-u {
+  border-color: transparent;
+  background: var(--acento);
+  color: var(--acento-texto);
+}
+.cab-pri:hover,
+.cab-act .avc-a .avc-u:hover {
+  background: color-mix(in srgb, var(--acento) 85%, var(--texto));
+}
+/* La espera (EsperaTrama.tsx, con las clases del globito) dentro de la cabecera. */
+.cab-act .avc-n {
+  margin: 0;
+  color: inherit;
+}
+.cab-act .avc-a {
+  margin: 0;
+  justify-content: flex-start;
+}
+
+/* --- En su lugar: la fila de avisos pasa a ocupar espacio y el título queda al lado del logo, donde decía «Trama». */
+.riel[data-modo="ancho"] .riel-avisos .ra-pas:has(.cab-act) {
+  position: static;
+  display: block;
+  height: auto;
+  padding: 0;
+  pointer-events: none;
+}
+.riel[data-modo="ancho"] .riel-arriba:has(.cab-act) {
+  gap: 0;
+}
+.riel[data-modo="ancho"] .riel-arriba:has(.cab-act) .riel-avisos {
+  margin-top: -2.25rem;
+  pointer-events: none;
+}
+.riel[data-modo="ancho"] .riel-arriba:has(.cab-act) .riel-avisos > * {
+  pointer-events: auto;
+}
+.riel[data-modo="ancho"] .riel-avisos .ra-pas .avc[data-bloque] {
+  padding: 0 var(--esp-2);
+}
+.riel[data-modo="ancho"] .riel-avisos .ra-pas .cab-act > * {
+  pointer-events: auto;
+}
+/* A la izquierda queda el logo y a la derecha, plegar: el título no los tapa. */
+.riel[data-modo="ancho"] .riel-avisos .ra-pas .cab-tit,
+.riel[data-modo="ancho"] .riel-avisos .ra-pas .cab-act > .cab-tit {
+  margin: 0 2.25rem 0 2rem;
+  pointer-events: none;
+}
+.riel[data-modo="ancho"] .riel-arriba:has(.cab-act) .riel-nombre {
+  opacity: 0;
+}
+.ra-pas:has(.cab-act) > .tj-trama {
+  display: block;
+  align-self: stretch;
+  width: 100%;
+}
+.riel .ra-pas:has(> .rei) > .tj-trama[data-bloque] {
+  display: block;
+}
+/* Se dice una sola vez: mientras tanto no van las otras pastillas de la cabecera. */
+.ra-pas:has(.cab-act) > :is(.avn, .rei) {
+  display: none;
+}
+@media (pointer: coarse) {
+  .riel[data-modo="ancho"] .riel-arriba:has(.cab-act) .riel-avisos {
+    margin-top: -2.75rem;
+  }
+}
+
+/* --- Barra plegada: los tramos debajo del logo; el bloque entero, en el menú de avisos que sale al costado. */
+.tj-mini {
+  display: flex;
+  width: 2.25rem;
+  min-height: 1.75rem;
+  flex-direction: column;
+  align-items: center;
+  align-self: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--apagado);
+  font-size: var(--letra-2, 0.6875rem);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.tj-mini:hover {
+  background: var(--capa-hover);
+}
+.tj-mini .cab-tramos {
+  width: 100%;
+  gap: 0.125rem;
+}
+.tj-mini svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.tj-mini[data-tipo="esperando"] {
+  color: var(--aviso);
+}
+.tj-mini[data-tipo="error"] {
+  color: var(--critico);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cab-alto[data-vivo],
+  .cab-tramos i::after {
+    transition: none;
+  }
+  .cab-tramos i[data-late]::after {
+    opacity: 0.6;
+    animation: none;
+  }
+}

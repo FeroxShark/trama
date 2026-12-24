@@ -1,5 +1,5 @@
-/* Actualizar en la computadora, «el logo se teje»: la marca de cuatro hilos (MarcaTejida.tsx) y la palabra debajo del nombre
-   (AvisoClaude.tsx, AvisoNovedades.tsx, TejidoWindows.tsx). Se anima sólo recorte y opacidad. */
+/* Actualizar en la computadora, «el logo se teje»: la marca de cuatro hilos (MarcaTejida.tsx, la dibuja Riel.tsx), y la pastilla y
+   los globitos de la cabecera. Lo que se cuenta al lado del logo está en CabeceraAct.tsx. La marca se anima sólo con recorte y opacidad. */
 .tej {
   position: relative;
   display: block;
@@ -51,102 +51,33 @@
   }
 }
 
-/* --- La palabra debajo del nombre (riel ancho). Va en la fila de pastillas de los avisos, sacada de la fila. */
-.riel[data-modo="ancho"] .riel-arriba:has(.tj-trama, .ra-pas:not(:has(> .rei, > [data-cual="trama"])) > .tj-nov, .tj-win) .riel-cab {
-  height: 2.75rem;
-}
-.riel[data-modo="ancho"] .ra-pas > .tj-trama,
-.riel[data-modo="ancho"] .ra-pas:not(:has(> .rei, > [data-cual="trama"])) > .tj-nov,
-.riel[data-modo="ancho"] .ra-pas > .tj-win {
-  position: absolute;
-  top: 1.5rem;
-  left: 2.875rem;
-  max-width: calc(100% - 5.5rem);
-}
-/* Una instalación en marcha no se esconde porque además haya un build listo. */
-.riel .ra-pas:has(> .rei) > .tj-trama[data-vivo] {
-  display: block;
-}
-.riel[data-modo="ancho"] .riel-avisos .ra-pas > .tj-trama .avc-b,
-.riel[data-modo="ancho"] .riel-avisos .ra-pas:not(:has(> .rei, > [data-cual="trama"])) > .tj-nov > .avc-b {
-  width: auto;
-  min-height: 1.125rem;
-  gap: var(--esp-1);
-  padding: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--apagado);
-  font-size: var(--letra-3);
-  font-weight: 500;
-  justify-content: flex-start;
-}
-/* Lo que se toca para hacer algo va en el acento; lo que sólo cuenta, apagado. */
-.riel[data-modo="ancho"] .riel-avisos .ra-pas > .tj-trama:is([data-fase="nada"], [data-fase="instalada"]) .avc-b,
-.riel[data-modo="ancho"] .riel-avisos .ra-pas:not(:has(> .rei, > [data-cual="trama"])) > .tj-nov > .avc-b {
-  color: var(--acento);
-}
-.riel[data-modo="ancho"] .riel-avisos .ra-pas > .tj-trama[data-fase="esperando"] .avc-b[data-icono="espera"] {
-  color: var(--aviso);
-}
-.riel[data-modo="ancho"] .riel-avisos .ra-pas > .tj-trama[data-fase="error"] .avc-b {
-  color: var(--critico);
-}
-.riel[data-modo="ancho"] .riel-avisos .ra-pas > :is(.tj-trama, .tj-nov) .avc-b:is(:hover, :focus-visible) {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
+/* --- La pastilla «Actualizar» y los globitos de la cabecera: al costado de la barra, nunca encima. */
 .tj-ic {
   flex: none;
   width: 0.8125rem;
   height: 0.8125rem;
 }
-.tj-t {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.riel[data-modo="ancho"] .riel-avisos .ra-pas .avc .avc-g {
+  top: 0;
+  right: auto;
+  left: calc(100% + var(--gap-paneles));
+  width: 25rem;
+  transform-origin: top left;
 }
-/* La palabra de las novedades es sólo para debajo del nombre: en el resto, la pastilla de siempre. */
-.avn .tj-t {
-  display: none;
+.riel[data-modo="ancho"] .riel-avisos .ra-pas .avc[data-lado="izq"] .avc-g {
+  right: calc(100% + var(--gap-paneles));
+  left: auto;
+  transform-origin: top right;
 }
-.riel[data-modo="ancho"] .ra-pas:not(:has(> .rei, > [data-cual="trama"])) > .tj-nov .tj-t {
-  display: block;
-}
-.riel[data-modo="ancho"] .ra-pas:not(:has(> .rei, > [data-cual="trama"])) > .tj-nov .ra-corta {
-  display: none;
-}
-.tj-win {
+.tj-cambios {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1);
+  margin: var(--esp-2) 0;
+  padding-left: 1.125rem;
   color: var(--apagado);
   font-size: var(--letra-3);
-}
-
-/* El globito: el título con su ícono y el aviso de lo que corta «Reiniciar igual». */
-.tj-h {
-  display: flex;
-  align-items: center;
-  gap: var(--esp-1-5);
-}
-.tj-h svg {
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-}
-.tj-h[data-icono="espera"] {
-  color: var(--aviso);
-}
-.tj-h[data-icono="error"] {
-  color: var(--critico);
-}
-.tj-corta {
-  color: var(--texto-5);
-}
-.sr-tj {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  line-height: 1.45;
 }
 
 @media (prefers-reduced-motion: reduce) {

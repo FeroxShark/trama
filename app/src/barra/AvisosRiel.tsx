@@ -22,7 +22,7 @@ import { TejidoWindows } from "./TejidoWindows";
 import "./avisos-riel.css";
 
 /** `trama`: falso en la carcasa de Windows, que actualiza el .exe con lo suyo (Ajustes > Trama para Windows). */
-/** `celular`: la lista del teléfono, donde Actualizar queda como estaba; en la computadora va debajo del nombre (marca-tejida.css). */
+/** `celular`: la lista del teléfono, donde Actualizar queda como estaba; en la computadora se cuenta en la cabecera (CabeceraAct.tsx). */
 export const AvisosRiel = memo(function AvisosRiel({ trama, celular = false }: { trama: boolean; celular?: boolean }) {
   return (
     <>
@@ -30,7 +30,7 @@ export const AvisosRiel = memo(function AvisosRiel({ trama, celular = false }: {
         <Reinicio />
         {trama ? <AvisoClaude cual="trama" tejido={!celular} /> : null}
         {carcasaActualiza && !celular ? <TejidoWindows /> : null}
-        <AvisoNovedades tejido={!celular} />
+        <AvisoNovedades />
       </div>
       <div className="ra-lin">
         <AvisoSudo />

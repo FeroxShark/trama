@@ -62,7 +62,7 @@ export type CarcasaActualiza = {
 };
 
 const v = MODO.variante ?? "";
-export const FIXTURE_CARCASA = MODO.captura === "ajustes" && v.startsWith("carcasa");
+export const FIXTURE_CARCASA = (MODO.captura === "ajustes" || MODO.captura === "normal") && v.startsWith("carcasa");
 
 const PLAN_MUESTRA: PlanRestos = {
   modo: "restos",

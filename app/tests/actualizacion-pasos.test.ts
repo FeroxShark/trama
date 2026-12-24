@@ -105,7 +105,9 @@ test("actualizar: trama-actualizacion.json lleva `paso` y `desde` y avanza con e
   const viejo = path.join(dir, "viejo.json");
   writeFileSync(viejo, '{"fase":"instalando","version":"0.1.4","pid":7}');
   const b = m.crearActualizacionTrama({ archivo: path.join(dir, "v2.json"), archivoAct: viejo, registro, instalada: () => "0.1.0", vivo: () => true });
-  assert.deepEqual(await b.estadoActual(), { fase: "instalando", version: "0.1.4" });
+  // Comparte carpeta con lo de arriba, así que trae los tiempos que aquella anotó.
+  const { previsto: _previsto, ...leido } = (await b.estadoActual()) as Record<string, unknown>;
+  assert.deepEqual(leido, { fase: "instalando", version: "0.1.4" });
 });
 
 test("motor nuevo a mitad de la instalación: sigue los pasos del log y la cierra solo cuando el instalador termina, sin que nadie pregunte", async () => {

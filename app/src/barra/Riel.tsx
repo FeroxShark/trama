@@ -19,6 +19,7 @@ import { descartar, useIconos, useMonogramas } from "./Logo";
 import { monogramaDe, tonoRiel } from "./logo-logica";
 import { Marca } from "./Marca";
 import { MarcaTejida } from "./MarcaTejida";
+import { MiniTejido } from "./MiniTejido";
 import { hilosDe, hilosWindows } from "./tejido";
 import { useTejido } from "./tejido-estado";
 import { nombreCarpeta } from "./arbol";
@@ -212,6 +213,7 @@ export function Riel({ fichas, filtro, viendo, alFiltrar, alMenu, alOcultar, mod
           ) : null}
           {marco ? controles : null}
         </div>
+        {angosto && !celular ? <MiniTejido alTocar={menu.alternar} /> : null}
         <div className="riel-avisos" role="group" aria-label={t("riel.av.menu")}>
           {avisos}
           {conMenu ? (

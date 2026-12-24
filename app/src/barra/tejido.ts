@@ -1,9 +1,10 @@
 // El logo que se teje mientras Trama se actualiza: los cuatro hilos de la marca son los cuatro pasos de verdad (bajando, compilando,
-// motor, ventana). Puro, sin React: qué muestra cada hilo y qué palabra va debajo del nombre. Nada de porcentajes inventados: en Linux
+// motor, ventana). Puro, sin React: qué muestra cada hilo y qué se cuenta en la cabecera. Nada de porcentajes inventados: en Linux
 // un hilo se teje cuando su paso terminó; en Windows, con el porcentaje real de la bajada. Lo prueba tests/tejido.test.ts.
 import type { EstadoActTrama, PasoInstalacion } from "../datos/fuente.ts";
 import type { EstadoActualizacion } from "../carcasa.ts";
 import { PASOS } from "../ui/avance-logica.ts";
+import { historiaValida, sumarCorrida, type Tiempos } from "../../electron/actualizacion-tiempos.ts";
 
 /** `corre`: late. `roto`: el paso que falló (rayado, además de la palabra y el ícono). */
 export type Hilo = "hecho" | "corre" | "falta" | "roto";
@@ -48,25 +49,47 @@ const MOTIVOS: [RegExp, string][] = [
 ];
 export const motivoError = (texto: string): string => MOTIVOS.find(([re]) => re.test(texto))?.[1] ?? "tj.motivoOtraCosa";
 
-export type Palabra = { clave: string; vars?: Record<string, string | number>; icono?: "error" | "espera" };
+/** El paso en que va una instalación, 1 a 4. */
+export const numeroDePaso = (paso: PasoInstalacion | undefined): number => Math.max(0, PASOS.indexOf(paso ?? PASOS[0])) + 1;
 
-const DEL_PASO = { bajando: "tj.bajando", compilando: "tj.compilando", motor: "tj.motor", ventana: "tj.ventana" } as const;
+/**
+ * Cuánto de cada tramo de la barra va lleno (0 a 1). El que corre se llena sólo si hay una medida (`parte`); si no, `null` y late.
+ */
+export const tramosDe = (hilos: readonly Hilo[], parte: number | null = null): { estado: Hilo; lleno: number | null }[] =>
+  hilos.map((estado) => ({ estado, lleno: estado === "hecho" ? 1 : estado === "corre" ? (parte === null ? null : Math.min(0.92, Math.max(0.04, parte))) : 0 }));
 
-/** La palabra debajo del nombre. `tipo`: la fase que muestra el aviso (barra/version-pagina.ts `faseEfectiva`); `version`: la nueva. */
-export function palabraDe(tipo: string, act: EstadoActTrama, version: string, ultimo?: PasoInstalacion): Palabra {
-  if (tipo === "instalada") return { clave: "tj.instalada", vars: { v: version } };
-  if (tipo === "error") return { clave: ultimo === "bajando" ? "tj.errorBajar" : "tj.error", icono: "error" };
-  if (tipo === "esperando") {
-    if (act.fase === "esperando" && act.preparacion === "preparando" && !act.espera?.length) return { clave: "tj.preparando" };
-    const n = act.fase === "esperando" ? (act.espera?.length ?? 0) : 0;
-    return { clave: n === 1 ? "tj.espera1" : n > 1 ? "tj.esperaN" : "tj.espera", vars: { n }, icono: "espera" };
+/** «Falta cerca de N min» (o menos de uno). */
+export const textoFalta = (ms: number): { clave: string; vars?: { n: number } } => (ms < 60_000 ? { clave: "tj.faltaPoco" } : { clave: "tj.falta", vars: { n: Math.round(ms / 60_000) } });
+
+/** Lo que se recuerda en Windows entre arranques: cuánto tardaron la bajada y la instalación, y lo que está en curso. */
+export type MemoriaWindows = { historia: Tiempos[]; bajaDesde?: number; instalaDesde?: number; version?: string };
+
+export function leerMemoria(texto: string | null): MemoriaWindows {
+  try {
+    const o = JSON.parse(texto ?? "") as Partial<MemoriaWindows>;
+    return { ...o, historia: historiaValida(o.historia) };
+  } catch {
+    return { historia: [] };
   }
-  if (tipo === "actualizando") return { clave: act.fase === "instalando" && act.paso ? DEL_PASO[act.paso] : "tj.preparando" };
-  return { clave: "tj.hay", vars: { v: version } };
 }
 
-/** La palabra de Windows (sin botón: allá se actualiza desde Ajustes). */
-export function palabraWindows(e: EstadoActualizacion | null): Palabra | null {
+/** Un evento del actualizador de la carcasa: la bajada se mide de «descargando» a «lista»; la instalación arranca en «instalando». */
+export function anotarWindows(m: MemoriaWindows, e: EstadoActualizacion, ahora: number): MemoriaWindows {
+  if (e.fase === "descargando") return m.bajaDesde ? m : { ...m, bajaDesde: ahora };
+  if (e.fase === "lista") return m.bajaDesde ? { historia: sumarCorrida(m.historia, { bajando: ahora - m.bajaDesde }) } : m;
+  if (e.fase === "instalando") return m.instalaDesde ? m : { historia: m.historia, instalaDesde: ahora, version: e.version };
+  if (e.fase === "error") return { historia: m.historia };
+  return m;
+}
+
+/** Al arrancar: si corre la que se estaba instalando, la instalación salió bien y su tiempo se guarda. */
+export function arrancoWindows(m: MemoriaWindows, version: string, ahora: number): MemoriaWindows {
+  if (!m.instalaDesde) return m;
+  return { historia: m.version === version ? sumarCorrida(m.historia, { ventana: ahora - m.instalaDesde }) : m.historia };
+}
+
+/** Qué dice la cabecera en Windows mientras baja (con el porcentaje de verdad) o instala; `null`: nada que contar. */
+export function palabraWindows(e: EstadoActualizacion | null): { clave: string; vars?: { p: number } } | null {
   if (e?.fase === "descargando") return { clave: "tj.bajandoPct", vars: { p: porciento(e) } };
   if (e?.fase === "instalando") return { clave: "tj.instalandoSin" };
   return null;
