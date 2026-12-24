@@ -3,8 +3,8 @@
 // offscreen (HILOS_PRUEBA, sin ventana) con un líder de terminal de mentira (un `sleep`
 // con su sesión en un HILOS_SESIONES temporal) y su worker trabajando. Después lo mata
 // como lo mata systemd-oomd: sin evento en `eventos.jsonl` y sin borrar la sesión. La
-// barra tiene que enterarse sola (≤ 10 s): el worker pasa a "Died", sin onda, y el
-// líder sigue en la barra, marcado "Died", con el worker colgando. Después lo retoma con
+// barra tiene que enterarse sola (≤ 10 s): los dos salen de "Hot" y la carpeta de su proyecto, plegada, dice
+// "2 died"; al abrirla el líder sigue ahí, marcado "Died", con el worker colgando, "Died" y sin el anillo. Después lo retoma con
 // el botón (no lanza nada) y le escribe: recién ahí sale el `claude --resume`, en su carpeta.
 // Nada toca `pa` ni a Claude de verdad: PA_STATE, HILOS_STATE, CLAUDE_CONFIG_DIR, el perfil
 // y el registry son temporales.
@@ -142,11 +142,11 @@ async function hasta(fn, tope, ...args) {
   return null;
 }
 
-/** La fila del worker: su texto, si late (onda) y si tiene el punto de lo que murió. */
+/** La fila del worker: su texto a la vista, si trabaja (el anillo que gira) y si lleva la marca de lo que murió. */
 const fila = (id) => {
   const f = document.querySelector(`[data-fila="${id}"]`);
   if (!f) return null;
-  return { texto: f.innerText.replace(/\s+/g, " "), onda: !!f.querySelector(".onda"), fallo: !!f.querySelector(".pt-fallo") };
+  return { texto: f.innerText.replace(/\s+/g, " "), estado: f.querySelector(".dw-estado")?.innerText ?? null, onda: !!f.querySelector(".dw-ico .ui-girando")?.checkVisibility(), fallo: !!f.querySelector('.dw[data-tipo="fallo"] .dw-ico')?.checkVisibility() };
 };
 /** Los `claude --resume` que salieron (el falso anota cada arranque; también el de `--version`). */
 const resumes = () =>
@@ -163,30 +163,35 @@ const json = (f) => {
 
 try {
   const antes = await hasta(fila, 15, WORKER);
-  ok(antes?.onda && !antes.fallo, "vivo: la fila del worker late como siempre");
-  ok(await hasta((sid) => !!document.querySelector(`[data-lider="${sid}"]`), 10, SID), "vivo: cuelga de su líder");
+  ok(antes?.onda && !antes.fallo, "vivo: la fila del worker dice que trabaja (el anillo)");
+  ok(await hasta((sid, id) => !!document.querySelector(`.cal-isla[data-estado="corre"]:has([data-lider="${sid}"]) [data-fila="${id}"]`), 10, SID, WORKER), "vivo: cuelga de su líder");
 
   // Los matan: `pa` lo va a decir cuando le pregunten, pero nadie escribe un evento ni borra la sesión.
-  const pliegue = (sid) => `.arbol:has([data-lider="${sid}"]) .pliegue .mini-pliegue`;
   writeFileSync(path.join(tmp, "pa", "muertos"), "");
   lider.kill("SIGKILL");
   const t0 = Date.now();
-  // Lo que murió ya no ocupa fila bajo su líder: la vista de todo lo pliega en "N terminados" ("N done"). Que el líder
-  // figure caído y la fila ya no esté a la vista es que la app se enteró; un clic en el pliegue la despliega, ya sin latir.
-  const murio = await hasta((sid, id) => !!document.querySelector(`[data-lider="${sid}"][data-caido="murio"]`) && !document.querySelector(`[data-fila="${id}"]`), 20, SID, WORKER);
-  ok(murio, `la app se entera sola de la muerte (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
-  await en((s) => document.querySelector(s)?.click(), pliegue(SID));
-  // La fila vieja (bajo el líder) sale animada: se espera a que quede una sola.
-  await hasta((id) => document.querySelectorAll(`[data-fila="${id}"]`).length === 1 && !document.querySelector(`[data-fila="${id}"] .onda`), 3, WORKER);
+  // Sin nada caliente, su proyecto baja a "Other projects", plegado: la carpeta no puede callar que adentro murieron el líder y su worker.
+  const CARPETA = '.gl-cab[data-carpeta="brote"]';
+  const senal = await hasta((c) => {
+    const e = document.querySelector(`${c} .gl-senal[data-senal="fallo"]`);
+    return e?.checkVisibility() && /2 died/i.test(e.innerText) ? e.innerText : null;
+  }, 20, CARPETA);
+  ok(senal, `la app se entera sola de la muerte y la carpeta plegada lo dice: ${senal} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+  await en((c) => document.querySelector(`${c}[aria-expanded="false"]`)?.click(), CARPETA);
+  await hasta((sid) => !!document.querySelector(`[data-lider="${sid}"][data-caido="murio"]`), 5, SID);
+  // Los workers de un líder quieto pueden venir plegados: se despliegan.
+  await en((sid) => document.querySelector(`.lp-fila:has([data-lider="${sid}"]) .cal-wtog[aria-expanded="false"]`)?.click(), SID);
+  // La fila vieja (en "Hot") sale animada: se espera a que quede una sola.
+  await hasta((id) => document.querySelectorAll(`[data-fila="${id}"]`).length === 1, 3, WORKER);
   const despues = await en(fila, WORKER);
-  ok(despues && !despues.onda && despues.fallo && /Died/.test(despues.texto), `la fila dice "Died" y no late: ${despues?.texto.slice(0, 70)}`);
+  ok(despues && !despues.onda && despues.fallo && /Died/.test(despues.estado), `la fila dice "Died" y no trabaja: ${despues?.texto.slice(0, 70)}`);
   // El líder muerto sigue en la barra, marcado, con su worker colgando (nada de "sin líder").
   const caido = await hasta((sid) => {
     const e = document.querySelector(`[data-lider="${sid}"][data-caido="murio"]`);
     return e ? e.innerText.replace(/\s+/g, " ") : null;
   }, 5, SID);
   ok(caido && /ana-prueba/.test(caido) && /Died/.test(caido), `el líder sigue en la barra y dice "Died": ${caido}`);
-  ok(await en((sid, id) => !!document.querySelector(`.arbol:has([data-lider="${sid}"]) [data-fila="${id}"]`), SID, WORKER), 'su worker cuelga de él, no de "no lead"');
+  ok(await en((sid, id) => !!document.querySelector(`.lp-fila:has([data-lider="${sid}"]) [data-fila="${id}"]`), SID, WORKER), 'su worker cuelga de él, no de "no lead"');
 
   // Al abrirla, sin Stop: lo que murió no se para.
   await en((id) => document.querySelector(`[data-fila="${id}"] button, [data-fila="${id}"]`)?.click(), WORKER);

@@ -83,7 +83,9 @@ const D = Number(tablero("agregar", "--columna=sigue", "--proyecto=faro-web", "-
 const E = Number(tablero("agregar", "--columna=sigue", "--proyecto=faro-web", "--detalle=Se corta a los 20 renglones.", "--", "Paginar la lista"));
 const F = Number(tablero("agregar", "--columna=sigue", "--proyecto=nube", "--", "Renovar el certificado"));
 const G = Number(tablero("agregar", "--proyecto=casa", "--", "Pedir turno para la caldera"));
-const H = Number(tablero("agregar", "--columna=espera-dueno", "--proyecto=atlas", "--", "Esto no se inicia"));
+// Una pregunta sin opciones ya no entra directo a espera-dueno: se agrega y se mueve (como en prueba-pendientes.mjs).
+const H = Number(tablero("agregar", "--proyecto=atlas", "--", "Esto no se inicia"));
+tablero("mover", String(H), "--columna=espera-dueno");
 
 const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], { env, stdio: "ignore" });
 
@@ -211,11 +213,11 @@ const abrirTablero = async () => {
 /** Los líderes de la app en la barra (el `pa` falso trae además uno de terminal), cada uno con la carpeta donde está. */
 const lideres = () =>
   en(() =>
-    [...document.querySelectorAll(".lider[data-lider]")]
+    [...document.querySelectorAll(".lista [data-lider]")]
       .filter((l) => !l.dataset.lider.startsWith("s-falso"))
-      .map((l) => ({ id: l.dataset.lider, carpeta: l.closest(".proy")?.querySelector(":scope > [data-carpeta]")?.dataset.carpeta ?? null })),
+      .map((l) => ({ id: l.dataset.lider, carpeta: l.closest(".gl-proy")?.dataset.proyecto ?? null })),
   );
-const hastaLideres = (n) => hasta((n) => [...document.querySelectorAll(".lider[data-lider]")].filter((l) => !l.dataset.lider.startsWith("s-falso")).length === n, `${n} líderes`, n);
+const hastaLideres = (n) => hasta((n) => [...document.querySelectorAll(".lista [data-lider]")].filter((l) => !l.dataset.lider.startsWith("s-falso")).length === n, `${n} líderes`, n);
 /** Lo que recibió ese líder, tal cual le llegó a su `claude` (el falso lo anota): la vista lo muestra como markdown. */
 const recibidos = (sid) => {
   try {
@@ -231,7 +233,7 @@ const propios = () =>
     const z = [...document.querySelectorAll(".conv-zona")].find((z) => z.clientHeight > 0);
     return z ? z.querySelectorAll(".conv .yo").length : 0;
   });
-const liderAbierto = () => en(() => document.querySelector(".lider[data-activa]")?.dataset.lider ?? null);
+const liderAbierto = () => en(() => document.querySelector(".lista [data-lider][aria-current]")?.dataset.lider ?? null);
 /** El mensaje que tiene que haber recibido un líder por esas tareas (lo arma `promptIniciar` con lo que dice el CLI). */
 const esperado = (ids, carpeta) => {
   const items = ids.map((id) => item(id));
@@ -264,7 +266,7 @@ try {
   await foto("1-confirmar-una");
   ok(await enviar(), "clic en Enviar");
   ok(await hastaDisco(() => item(A).columna === "en-curso", "mover A"), "el item pasó a en-curso (`tablero mover`)");
-  ok(await hasta(() => !document.querySelector(".tb") && !!document.querySelector(".lider[data-activa]"), "el líder abierto"), "el Tablero se cierra y queda el líder a la vista");
+  ok(await hasta(() => !document.querySelector(".tb") && !!document.querySelector(".lista [data-lider][aria-current]"), "el líder abierto"), "el Tablero se cierra y queda el líder a la vista");
   let ls = await lideres();
   const L1 = await liderAbierto();
   ok(ls.length === 1 && ls[0].carpeta === "atlas" && ls[0].id === L1, `hay un líder, en la carpeta atlas (${JSON.stringify(ls)})`);
@@ -312,8 +314,8 @@ try {
   if (d[0] !== mensajeFaro) console.log(`      se esperaba: ${mensajeFaro}\n      llegó:       ${d[0]}`);
   ok(mensajeFaro.includes(`1. #${D}: Probar la exportación`) && mensajeFaro.includes(`2. #${E}: Paginar la lista`) && mensajeFaro.includes("- Proyecto: faro-web"), "numeradas, con el nombre que el proyecto tiene en el tablero");
   await foto("5-lider-faro");
-  await en((sid) => document.querySelector(`.lider[data-lider="${sid}"]`)?.click(), LN);
-  await hasta((sid) => document.querySelector(".lider[data-activa]")?.dataset.lider === sid && [...document.querySelectorAll(".conv-zona")].some((z) => z.clientHeight > 0 && z.querySelector(".conv .yo")), "el de nube", LN);
+  await en((sid) => document.querySelector(`.lista [data-lider="${sid}"]`)?.click(), LN);
+  await hasta((sid) => document.querySelector(".lista [data-lider][aria-current]")?.dataset.lider === sid && [...document.querySelectorAll(".conv-zona")].some((z) => z.clientHeight > 0 && z.querySelector(".conv .yo")), "el de nube", LN);
   await hastaRecibidos(LN, 1);
   d = recibidos(LN);
   ok(d.length === 1 && d[0] === mensajeNube && (await propios()) === 1, "el de nube recibió la suya");
@@ -328,7 +330,7 @@ try {
   ok(c.length === 1 && c[0].selector && !c[0].destino.includes("líder nuevo"), `con un líder ya en la carpeta, lo propone a él (${c[0]?.destino})`);
   await enviar();
   ok(await hastaDisco(() => item(B).columna === "en-curso", "mover B"), "la tarea pasó a en-curso");
-  ok(await hasta((sid) => !document.querySelector(".tb") && document.querySelector(".lider[data-activa]")?.dataset.lider === sid, "el mismo líder", L1), "y se abre el líder que ya estaba");
+  ok(await hasta((sid) => !document.querySelector(".tb") && document.querySelector(".lista [data-lider][aria-current]")?.dataset.lider === sid, "el mismo líder", L1), "y se abre el líder que ya estaba");
   ok(await hasta(() => [...document.querySelectorAll(".conv-zona")].some((z) => z.clientHeight > 0 && z.querySelectorAll(".conv .yo").length === 2), "el segundo mensaje"), "que recibe un segundo mensaje");
   await hastaRecibidos(L1, 2);
   d = recibidos(L1);

@@ -154,7 +154,8 @@ try {
     await pag.foto(`salir-${titulo}`);
     // Esc la cierra sin salir.
     await pag.en(esc);
-    ok(!(await pag.en(dialogo)), `[${titulo}] Esc cierra la pregunta`);
+    // React la saca en la vuelta siguiente: se espera a que no esté, no se mira en el mismo instante.
+    ok(await pag.hasta(() => !document.querySelector('.sa-caja[role="alertdialog"]'), 3), `[${titulo}] Esc cierra la pregunta`);
     await espera(500);
     ok(vive(app), `[${titulo}] y no sale`);
     // La salida elegida: el proceso se va con el 3 (la unidad no lo levanta de nuevo).
