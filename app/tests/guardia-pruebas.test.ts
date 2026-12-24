@@ -2,7 +2,7 @@
 // una corrida deja vivo. Todo contra rutas y un /proc de mentira, salvo la limpieza real de un hijo propio (Linux).
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -105,6 +105,140 @@ test("la guardia muerta con SIGKILL: la prueba se baja y la próxima guardia bor
   }
 });
 
+/** Una guardia con un nieto (sin `exec`: el hijo directo es el `sh` que lo espera). */
+async function conNieto() {
+  const g = spawn("python3", [GUARDIA, "--", "sh", "-c", 'sleep 120 & echo "$XDG_RUNTIME_DIR $(dirname "$HOME") $!"; wait'], { stdio: ["ignore", "pipe", "inherit"] });
+  const salio = new Promise<number | null>((ok) => g.on("exit", ok));
+  let texto = "";
+  g.stdout.on("data", (d) => (texto += d));
+  await esperarHasta(() => texto.includes("\n"), { tope: 10_000 });
+  const [run, base, nieto] = texto.trim().split(" ") as [string, string, string];
+  return { g, salio, run, base, nieto: Number(nieto) };
+}
+
+/** Muerto o zombi: el zombi ya no corre ni usa las carpetas. */
+const corre = (pid: number) => {
+  try {
+    return !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+  } catch {
+    return false;
+  }
+};
+const matar = (pid: number) => {
+  if (pid > 0 && corre(pid)) process.kill(pid, "SIGKILL");
+};
+
+test("la guardia cortada baja también al nieto antes de borrar", linux, async () => {
+  const { g, salio, run, base, nieto } = await conNieto();
+  try {
+    g.kill("SIGTERM");
+    assert.equal(await salio, 143);
+    assert.equal(corre(nieto), false, "el nieto sigue vivo");
+    for (const f of [run, base]) assert.equal(existsSync(f), false, f);
+  } finally {
+    matar(nieto);
+  }
+});
+
+test("la guardia muerta con SIGKILL: la próxima baja al nieto y recién ahí borra", linux, async () => {
+  const { g, salio, run, base, nieto } = await conNieto();
+  try {
+    g.kill("SIGKILL");
+    await salio;
+    assert.equal(spawnSync("python3", [GUARDIA, "--", "true"]).status, 0);
+    await esperarHasta(() => !corre(nieto), { tope: 5000 });
+    for (const f of [run, base]) assert.equal(existsSync(f), false, f);
+  } finally {
+    matar(nieto);
+  }
+});
+
+test("la guardia: una señal en plena limpieza no la corta", linux, async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "guardia-limpieza-"));
+  const aviso = path.join(dir, "term");
+  // El suelto ignora el SIGTERM y avisa que le llegó: en ese momento la guardia está limpiando.
+  const suelto = `trap 'touch ${aviso}' TERM; echo listo > ${dir}/listo; while :; do sleep 0.05; done`;
+  const g = spawn("python3", [GUARDIA, "--", "sh", "-c", `sh -c "$1" >/dev/null 2>&1 & echo "$XDG_RUNTIME_DIR $(dirname "$HOME") $!"; while [ ! -e ${dir}/listo ]; do sleep 0.02; done`, "sh", suelto],
+    { stdio: ["ignore", "pipe", "inherit"] });
+  const salio = new Promise<number | null>((ok) => g.on("exit", ok));
+  let texto = "";
+  g.stdout.on("data", (d) => (texto += d));
+  let pid = 0;
+  try {
+    await esperarHasta(() => texto.includes("\n"), { tope: 10_000 });
+    const [run, base, n] = texto.trim().split(" ") as [string, string, string];
+    pid = Number(n);
+    await esperarHasta(() => existsSync(aviso), { tope: 5000 });
+    g.kill("SIGTERM");
+    assert.equal(await salio, 143);
+    assert.equal(corre(pid), false);
+    for (const f of [run, base]) assert.equal(existsSync(f), false, f);
+  } finally {
+    matar(pid);
+    g.kill("SIGKILL");
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** Python con la guardia importada, para las piezas que no se pueden provocar desde afuera. */
+const conGuardia = (codigo: string, ...args: string[]) =>
+  spawnSync("python3", ["-c", `import os, signal, sys, tempfile\nsys.path.insert(0, ${JSON.stringify(path.dirname(GUARDIA))})\nimport guardia_pruebas as g\n${codigo}`, ...args],
+    { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+
+test("la guardia: una señal mientras crea las carpetas no deja ninguna", linux, () => {
+  const r = conGuardia(`
+real, hechas = tempfile.mkdtemp, []
+def mkdtemp(*a, **k):
+    hechas.append(real(*a, **k))
+    print(hechas[-1], flush=True)
+    if len(hechas) == 1:
+        os.kill(os.getpid(), signal.SIGTERM)
+    return hechas[-1]
+tempfile.mkdtemp = mkdtemp
+try:
+    with g.cortes(), g.carpetas():
+        sys.exit("entró a la prueba con la señal pendiente")
+except g.Cortada:
+    pass
+`);
+  const hechas = r.stdout.trim().split("\n").filter(Boolean);
+  try {
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(hechas.length >= 1);
+    for (const f of hechas) assert.equal(existsSync(f), false, f);
+  } finally {
+    for (const f of hechas) rmSync(f, { recursive: true, force: true });
+  }
+});
+
+test("la guardia: una marca que no es UTF-8 no la rompe", linux, () => {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), "guardia-marca-"));
+  mkdirSync(path.join(tmp, "pa-rara"));
+  writeFileSync(path.join(tmp, "pa-rara", ".guardia"), Buffer.from([0xff, 0xfe]));
+  const r = conGuardia("g.barrer(sys.argv[1])", tmp);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(existsSync(path.join(tmp, "pa-rara")));
+  rmSync(tmp, { recursive: true, force: true });
+});
+
+test("la guardia: borrar un enlace saca el enlace y no toca lo de atrás", linux, () => {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), "guardia-enlace-"));
+  const ajena = path.join(tmp, "ajena");
+  mkdirSync(path.join(ajena, "adentro"), { recursive: true });
+  chmodSync(path.join(ajena, "adentro"), 0o750);
+  symlinkSync(ajena, path.join(tmp, "enlace"));
+  const r = conGuardia("g.borrar(sys.argv[1])", path.join(tmp, "enlace"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(statSync(path.join(ajena, "adentro")).mode & 0o777, 0o750);
+  assert.deepEqual(readdirSync(tmp), ["ajena"]);
+  rmSync(tmp, { recursive: true, force: true });
+});
+
+test("la guardia: la prueba no recibe NOTIFY_SOCKET", linux, () => {
+  const r = spawnSync("python3", [GUARDIA, "--", "sh", "-c", 'test -z "${NOTIFY_SOCKET+x}"'], { env: { ...process.env, NOTIFY_SOCKET: "/no-existe/notify" } });
+  assert.equal(r.status, 0);
+});
+
 // scripts/test.mjs corre sin el bus del usuario. Acá se lo nombra a propósito, sólo para la guardia (que le pide un scope) y para una
 // unidad transitoria nuestra que hace de «servicio real»; la prueba de adentro no lo recibe.
 const conBus = { ...process.env, XDG_RUNTIME_DIR: real, DBUS_SESSION_BUS_ADDRESS: `unix:path=${real}/bus` };
@@ -133,6 +267,47 @@ echo "pid=$(systemctl --user show -P MainPID queda)"
     assert.equal(systemctl("is-active", ajena).stdout.trim(), "active");
   } finally {
     systemctl("stop", ajena);
+  }
+});
+
+test("--systemd-propio: el entorno de la prueba no aparece en la descripción del scope ni en ninguna línea de comandos", { skip: sinSystemd && "no hay systemd de usuario o dbus-daemon" }, async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "guardia-entorno-"));
+  const valor = `inventado-${process.pid}-${Date.now()}`;
+  // Un systemd-run de por medio anota con qué argumentos lo llamaron (antes de cualquier exec) y los permisos del archivo del entorno.
+  const systemdRun = spawnSync("sh", ["-c", "command -v systemd-run"], { encoding: "utf8" }).stdout.trim();
+  writeFileSync(path.join(dir, "systemd-run"), `#!/bin/sh
+printf '%s\\n' "$@" > ${dir}/argumentos
+for a in "$@"; do case "$a" in *.json) stat -c %a "$a" > ${dir}/permisos ;; esac; done
+exec ${systemdRun} "$@"
+`, { mode: 0o755 });
+  // Entorno mínimo: si esto fallara, que no termine en el journal nada del entorno real.
+  const env = { PATH: `${dir}:${process.env.PATH}`, HOME: dir, XDG_RUNTIME_DIR: real, DBUS_SESSION_BUS_ADDRESS: `unix:path=${real}/bus`, TRAMA_VALOR_DE_PRUEBA: valor };
+  const g = spawn("python3", [GUARDIA, "--systemd-propio", "--", "sh", "-c", 'echo "$XDG_RUNTIME_DIR $(systemctl --user show-environment | grep -c "^TRAMA_VALOR_DE_PRUEBA=$TRAMA_VALOR_DE_PRUEBA")"; exec sleep 60'],
+    { env, stdio: ["ignore", "pipe", "inherit"] });
+  const salio = new Promise<number | null>((ok) => g.on("exit", ok));
+  let texto = "";
+  g.stdout.on("data", (d) => (texto += d));
+  try {
+    await esperarHasta(() => texto.includes("\n"), { tope: 20_000 });
+    const [run, llego] = texto.trim().split(" ") as [string, string];
+    assert.equal(llego, "1", "el entorno le tiene que llegar igual al systemd propio");
+    const descripcion = systemctl("show", `${path.basename(run)}-${g.pid}.scope`, "-p", "Description").stdout.trim();
+    assert.ok(!descripcion.includes(valor), "el valor está en la descripción del scope");
+    assert.equal(descripcion, "Description=guardia de pruebas");
+    assert.ok(!readFileSync(path.join(dir, "argumentos"), "utf8").includes(valor), "el valor viaja en los argumentos de systemd-run");
+    const conValor = readdirSync("/proc").filter((pid) => {
+      try {
+        return /^\d+$/.test(pid) && readFileSync(`/proc/${pid}/cmdline`, "utf8").includes(valor);
+      } catch {
+        return false;
+      }
+    });
+    assert.deepEqual(conValor, []);
+    assert.equal(readFileSync(path.join(dir, "permisos"), "utf8").trim(), "600");
+  } finally {
+    g.kill("SIGTERM");
+    await salio;
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

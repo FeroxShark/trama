@@ -11,10 +11,11 @@ Uso:
   desde un test de Python:                        sys.path.insert(0, os.path.dirname(G)); import guardia_pruebas; guardia_pruebas.exigir()
                                                   (corriendo adentro de la guardia alcanza con el import: ya está en PYTHONPATH)
 La carpeta de ejecución (XDG_RUNTIME_DIR) va afuera de /tmp y es corta. Se borra al terminar, también con Ctrl-C, SIGTERM o SIGHUP; si a la
-guardia la matan con SIGKILL, la borra la próxima que arranque.
+guardia la matan con SIGKILL, la borra la próxima que arranque. Antes de borrar baja lo que siga corriendo con ese XDG_RUNTIME_DIR.
 En Windows no hace nada.
 """
 import contextlib
+import json
 import os
 import re
 import shutil
@@ -102,7 +103,8 @@ def entorno_aislado(base, env=None, run=None):
     e = dict(os.environ if env is None else env)
     real_home = e.get("HOME", "")
     for k in list(e):
-        if k.startswith(("PIPEWIRE_", "PULSE_", "HYPRLAND_")) or k in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "SWAYSOCK"):
+        if k.startswith(("PIPEWIRE_", "PULSE_", "HYPRLAND_")) or k in ("WAYLAND_DISPLAY", "WAYLAND_SOCKET", "DISPLAY", "SWAYSOCK",
+                                                                       "NOTIFY_SOCKET"):
             del e[k]
     home, run = os.path.join(base, "home"), run or os.path.join(base, "run")
     os.makedirs(home, exist_ok=True)
@@ -127,6 +129,10 @@ def entorno_aislado(base, env=None, run=None):
 
 def borrar(ruta):
     """Borra una carpeta nuestra aunque adentro haya otras sin permisos (las deja systemd)."""
+    if os.path.islink(ruta):  # la prueba la cambió por un enlace: se saca el enlace y lo de atrás no se toca
+        with contextlib.suppress(OSError):
+            os.unlink(ruta)
+        return
     for raiz, carpetas, _ in os.walk(ruta):
         for d in carpetas:
             d = os.path.join(raiz, d)
@@ -136,6 +142,53 @@ def borrar(ruta):
     shutil.rmtree(ruta, ignore_errors=True)
 
 
+def los_de(run):
+    """Pids nuestros cuyo XDG_RUNTIME_DIR es `run`, sin contar la guardia ni sus padres (sólo Linux). Nunca por nombre."""
+    if not sys.platform.startswith("linux"):
+        return []
+    marca, fuera, p = os.fsencode(f"XDG_RUNTIME_DIR={run}"), set(), os.getpid()
+    while p > 1:
+        fuera.add(p)
+        try:
+            with open(f"/proc/{p}/stat", "rb") as f:
+                p = int(f.read().rsplit(b")", 1)[1].split()[1])
+        except OSError:
+            break
+    r = []
+    for n in os.listdir("/proc"):
+        if n.isdigit() and int(n) not in fuera:
+            with contextlib.suppress(OSError):
+                if os.stat(f"/proc/{n}").st_uid == os.getuid():
+                    with open(f"/proc/{n}/environ", "rb") as f:
+                        if marca in f.read().split(b"\0"):
+                            r.append(int(n))
+    return r
+
+
+def bajar_los_de(run, gracia=2):
+    """Baja a hijos, nietos y sueltos de una prueba: SIGTERM y, a los que sigan, SIGKILL."""
+    for senal, espera in ((signal.SIGTERM, gracia), (signal.SIGKILL, 1)):
+        pids = los_de(run)
+        if not pids:
+            return
+        for pid in pids:
+            with contextlib.suppress(OSError):
+                os.kill(pid, senal)
+        tope = time.monotonic() + espera
+        while los_de(run) and time.monotonic() < tope:
+            time.sleep(0.05)
+
+
+@contextlib.contextmanager
+def sin_cortes():
+    """Demora Ctrl-C, SIGTERM y SIGHUP hasta salir del bloque: ni crear las carpetas ni limpiar queda a medias."""
+    antes = signal.pthread_sigmask(signal.SIG_BLOCK, (signal.SIGINT, signal.SIGTERM, signal.SIGHUP))
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, antes)
+
+
 def barrer(tmp="/tmp"):
     """Borra lo que dejó una guardia muerta con SIGKILL: su marca ya no tiene quién la trabe. Lo que no tiene marca no es nuestro."""
     import fcntl
@@ -143,12 +196,14 @@ def barrer(tmp="/tmp"):
         base = os.path.join(tmp, n)
         if not n.startswith("pa-") or os.path.islink(base):
             continue
-        with contextlib.suppress(OSError), open(os.path.join(base, MARCA), encoding="utf-8") as f:
+        # ValueError: una marca que no es UTF-8 no es nuestra y no tiene que romper la guardia
+        with contextlib.suppress(OSError, ValueError), open(os.path.join(base, MARCA), encoding="utf-8") as f:
             if os.fstat(f.fileno()).st_uid != os.getuid():
                 continue
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
             run = f.read()
             if os.path.dirname(run) in CARPETAS_RUN and re.fullmatch(r"pa-\w{8}", os.path.basename(run)) and not os.path.islink(run):
+                bajar_los_de(run)
                 borrar(run)
             borrar(base)
 
@@ -157,27 +212,33 @@ def barrer(tmp="/tmp"):
 def carpetas():
     """(base, run): la carpeta de la prueba y la de ejecución. Las borra al salir."""
     import fcntl
-    barrer()
-    base = tempfile.mkdtemp(dir="/tmp", prefix="pa-")
-    run = None
+    base = run = marca = None
     try:
-        for d in CARPETAS_RUN:
-            with contextlib.suppress(OSError):
-                run = tempfile.mkdtemp(dir=d, prefix="pa-")
-                break
-        if not run:
-            raise OSError(f"no pude crear la carpeta de ejecución en {', '.join(CARPETAS_RUN)}")
-        # Se traba antes de darle el nombre que mira barrer(): nunca se ve una marca suelta de una guardia viva.
-        with open(os.path.join(base, f"{MARCA}.nueva"), "w", encoding="utf-8") as f:
-            fcntl.flock(f, fcntl.LOCK_EX)
-            f.write(run)
-            f.flush()
-            os.rename(f.name, os.path.join(base, MARCA))
-            yield base, run
+        with sin_cortes():
+            barrer()
+            base = tempfile.mkdtemp(dir="/tmp", prefix="pa-")
+            for d in CARPETAS_RUN:
+                with contextlib.suppress(OSError):
+                    run = tempfile.mkdtemp(dir=d, prefix="pa-")
+                    break
+            if not run:
+                raise OSError(f"no pude crear la carpeta de ejecución en {', '.join(CARPETAS_RUN)}")
+            # Se traba antes de darle el nombre que mira barrer(): nunca se ve una marca suelta de una guardia viva.
+            marca = open(os.path.join(base, f"{MARCA}.nueva"), "w", encoding="utf-8")
+            fcntl.flock(marca, fcntl.LOCK_EX)
+            marca.write(run)
+            marca.flush()
+            os.rename(marca.name, os.path.join(base, MARCA))
+        yield base, run
     finally:
-        if run:
-            borrar(run)
-        borrar(base)
+        with sin_cortes():
+            if run:
+                bajar_los_de(run)
+                borrar(run)
+            if base:
+                borrar(base)
+            if marca:
+                marca.close()
 
 
 class Cortada(BaseException):
@@ -238,7 +299,8 @@ def correr(cmd, env):
                 p.wait(3)
         raise
     finally:
-        bajar(p)
+        with sin_cortes():
+            bajar(p)
 
 
 class SinSystemd(Exception):
@@ -261,6 +323,15 @@ BUS = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration
 <busconfig><type>session</type><listen>unix:path={run}/bus</listen><auth>EXTERNAL</auth>
 <policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>
 """
+
+
+# El entorno llega por un archivo y no como argumentos: la línea de comandos la ve cualquiera en /proc y systemd-run la copia en la
+# descripción del scope, que queda en el journal real.
+LANZAR = ("import json, os, sys\n"
+          "with open(sys.argv[1], encoding='utf-8') as f:\n"
+          "    env = json.load(f)\n"
+          "os.remove(sys.argv[1])\n"
+          "os.execve(sys.argv[2], sys.argv[2:], env)\n")
 
 
 @contextlib.contextmanager
@@ -290,11 +361,14 @@ def systemd_propio(base, env, real=None):
     suyo.update(SYSTEMD_UNIT_PATH=f"{dir_u}:{env['XDG_CONFIG_HOME']}/systemd/user", SYSTEMD_GENERATOR_PATH=vacia,
                 SYSTEMD_ENVIRONMENT_GENERATOR_PATH=vacia)
     scope = f"{os.path.basename(run)}-{os.getpid()}.scope"
-    # systemd-run habla con el bus real; recién el `env -i` de adentro pasa al entorno aislado.
+    archivo = os.path.join(base, "entorno.json")
+    with open(os.open(archivo, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
+        json.dump(suyo, f)
+    # systemd-run habla con el bus real; recién LANZAR, adentro del scope, pasa al entorno aislado.
     registro = os.path.join(base, "systemd.log")
     with open(registro, "wb") as log:
-        p = subprocess.Popen(["systemd-run", "--user", "--scope", "--quiet", "--collect", "-p", "Delegate=yes", f"--unit={scope}", "--",
-                              "env", "-i", *(f"{k}={v}" for k, v in suyo.items()),
+        p = subprocess.Popen(["systemd-run", "--user", "--scope", "--quiet", "--collect", "-p", "Delegate=yes", f"--unit={scope}",
+                              "--description=guardia de pruebas", "--", sys.executable, "-I", "-c", LANZAR, archivo,
                               systemd, "--user", "--unit=guardia.target", "--log-target=console"],
                              env=real, stdin=subprocess.DEVNULL, stdout=log, stderr=log, preexec_fn=morir_con_la_guardia)
     try:
@@ -309,8 +383,9 @@ def systemd_propio(base, env, real=None):
             time.sleep(0.05)
         yield
     finally:
-        bajar(p, 10)  # con SIGTERM baja sus unidades y sale
-        subprocess.run(["systemctl", "--user", "stop", scope], env=real, capture_output=True)  # el scope que creamos, por si quedó algo
+        with sin_cortes():
+            bajar(p, 10)  # con SIGTERM baja sus unidades y sale
+            subprocess.run(["systemctl", "--user", "stop", scope], env=real, capture_output=True)  # el scope que creamos, por si quedó algo
 
 
 def main(argv):
