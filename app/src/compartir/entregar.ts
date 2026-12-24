@@ -13,22 +13,13 @@ export async function entregar(c: Compartido, clave: string, maquina?: string): 
   const texto = textoCompartido(c);
   if (texto) llenarBorrador(clave, unirTexto(leerBorrador(clave).texto, texto));
   const archivos = c.archivos.map((a) => new File([a.datos], a.nombre, { type: a.tipo }));
-  const fallados = new Set<File>();
+  // Elegido el chat, lo guardado se borra ya: lo que no suba queda como ficha en la caja, con su «reintentar», y la hoja no vuelve.
+  await soltar(c).catch(() => {});
   await subidas.subir(clave, archivos, {
-    preparar: (f) =>
-      prepararAdjunto(f, (n, d) => fuente.liderArchivo(n, d, maquina)).then(
-        (x) => (fallados.delete(f), x),
-        (e) => {
-          fallados.add(f);
-          throw e;
-        },
-      ),
+    preparar: (f) => prepararAdjunto(f, (n, d) => fuente.liderArchivo(n, d, maquina)),
     entregar: (listos) => {
       if (agregarAdjuntos(clave, listos)) llenarBorrador(clave, leerBorrador(clave).texto, t("adjunto.muchas", { n: IMAGENES_MAX }));
     },
     explicar: explicarAdjunto,
   });
-  // Lo que no entró queda guardado (con su plazo); lo demás, ya está en la caja.
-  const quedan = c.archivos.filter((_, i) => fallados.has(archivos[i]));
-  await soltar(c, quedan.length ? { ...c, titulo: "", texto: "", url: "", rechazados: [], archivos: quedan } : undefined);
 }

@@ -6,7 +6,8 @@
 
 const BASE = "trama-compartido";
 const ALMACEN = "pendiente";
-const CLAVE = "ultimo";
+/** Cuántos compartidos sin ubicar se guardan a la vez: uno nuevo no pisa a los de antes. */
+const PENDIENTES_MAX = 5;
 // Los topes: los mismos de src/compartir/logica.ts y electron/imagenes.ts (lo controla el test).
 const VIVE_MS = 3600000;
 const TOPE_ARCHIVOS = 20;
@@ -15,6 +16,10 @@ const TOPE_ARCHIVO = 25 * 1024 * 1024;
 const TOPE_IMAGEN = 50 * 1024 * 1024;
 const TOPE_TOTAL = 100 * 1024 * 1024;
 const TOPE_TEXTO = 100000;
+/** El envío entero: los archivos, los textos y las cabeceras de cada parte. Pasado esto se deja de leer. */
+const TOPE_ENVIO = TOPE_TOTAL + 2 * 1024 * 1024;
+/** Desde este Chrome, Android manda lo compartido a nombre de la propia app (`Origin`); antes lo mandaba con `Origin: null`. */
+const CHROME_CON_ORIGEN = 156;
 const ESPERA_MOTOR_MS = 6000;
 
 // Lo que se ve sin la app (la PC no contesta): los mismos textos que `compartir.*` de src/i18n (lo controla el test).
@@ -24,19 +29,30 @@ const TEXTOS = {
     "compartir.sinSesion": "Todavía no abriste sesión. Lo que compartiste quedó guardado en el celular: entrá a Trama antes de una hora y vas a poder elegir el chat.",
     "compartir.noSePudo": "No se pudo guardar lo que compartiste. Probá de nuevo.",
     "compartir.reintentar": "Abrir Trama",
+    "compartir.ajeno": "No se guardó nada: esto no vino del menú Compartir del celular.",
+    "compartir.muyGrande": "No se guardó nada: es demasiado grande. El tope son 100 MB.",
+    "compartir.lleno": "No se guardó: hay demasiadas cosas compartidas sin ubicar. Abrí Trama, elegí un chat o descartalas, y compartí de nuevo.",
   },
   en: {
     "compartir.sinMotor": "Your computer is not answering. What you shared is saved on this phone: open Trama within an hour and you can pick the chat.",
     "compartir.sinSesion": "You are not signed in yet. What you shared is saved on this phone: sign in to Trama within an hour and you can pick the chat.",
     "compartir.noSePudo": "What you shared could not be saved. Try again.",
     "compartir.reintentar": "Open Trama",
+    "compartir.ajeno": "Nothing was saved: this did not come from the phone's Share menu.",
+    "compartir.muyGrande": "Nothing was saved: it is too large. The limit is 100 MB.",
+    "compartir.lleno": "Not saved: too many shared things are waiting. Open Trama, pick a chat or discard them, and share again.",
   },
 };
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(Promise.all([self.clients.claim(), vencer().catch(() => {})])));
 
+// Lo vencido se borra cada vez que el navegador despierta este archivo y en cada visita a Trama, sin esperar a que la app abra. Si en
+// esa hora no se entra ni se comparte nada, queda en el celular hasta la próxima vez: un service worker no tiene reloj propio.
+vencer().catch(() => {});
+
 self.addEventListener("fetch", (e) => {
+  if (e.request.mode === "navigate") e.waitUntil(vencer().catch(() => {}));
   const destino = new URL("compartir", self.registration.scope);
   const url = new URL(e.request.url);
   // Todo lo demás pasa de largo: sin `respondWith`, el navegador lo pide como siempre.
@@ -111,8 +127,7 @@ async function con(modo, hacer) {
 
 /** Borra lo que nadie usó en una hora. */
 async function vencer() {
-  const c = await con("readonly", (s) => s.get(CLAVE));
-  if (c && !(Date.now() - c.cuando < VIVE_MS)) await con("readwrite", (s) => s.delete(CLAVE));
+  for (const c of await con("readonly", (s) => s.getAll())) if (!(Date.now() - c.cuando < VIVE_MS)) await con("readwrite", (s) => s.delete(c.id));
 }
 
 /** Si la PC está y deja entrar: `null` (sí), `"compartir.sinSesion"` o `"compartir.sinMotor"`. */
@@ -141,17 +156,57 @@ function aviso(clave) {
   );
 }
 
-async function recibir(pedido) {
-  const inicio = self.registration.scope;
-  // El menú Compartir no tiene página de origen: un formulario de otro sitio sí, y no se guarda nada.
-  if (pedido.referrer && pedido.referrer !== "about:client" && !pedido.referrer.startsWith(inicio)) return Response.redirect(inicio, 303);
+/**
+ * Lo que se reconoce como de otro sitio. Con Chrome `CHROME_CON_ORIGEN` o más nuevo alcanza el `Origin`: el menú Compartir manda el de la
+ * app y cualquier página ajena manda el suyo o `null` (con `no-referrer` o `sandbox`). En navegadores anteriores o distintos el menú
+ * Compartir también manda `null`, así que ahí esas dos páginas NO se distinguen: lo que dejen se ve en la hoja antes de elegir, se puede
+ * descartar, no pisa lo pendiente y no se manda solo. `Sec-Fetch-Site` no sirve acá: el navegador no se lo muestra a un service worker.
+ */
+function ajeno(pedido) {
+  const referente = pedido.referrer;
+  if (referente && referente !== "about:client" && !referente.startsWith(self.registration.scope)) return true;
+  const origen = pedido.headers.get("origin");
+  if (origen === new URL(self.registration.scope).origin) return false;
+  if (origen && origen !== "null") return true;
+  const chrome = self.navigator.userAgentData?.brands?.find((b) => b.brand === "Google Chrome");
+  return Number(chrome?.version) >= CHROME_CON_ORIGEN;
+}
+
+/** El formulario, leído de a pedazos: apenas pasa `TOPE_ENVIO` se corta, sin juntar el resto en memoria (`null`). */
+async function formulario(pedido) {
+  let leidos = 0;
+  let pasado = false;
+  const corte = new TransformStream({
+    transform(pedazo, salida) {
+      leidos += pedazo.byteLength;
+      if (leidos <= TOPE_ENVIO) return salida.enqueue(pedazo);
+      pasado = true;
+      salida.error(new Error("muy grande"));
+    },
+  });
   try {
-    const c = armar(await pedido.formData(), Date.now());
-    // Lo de antes sin usar se reemplaza: queda sólo lo último que se compartió.
-    if (c) await con("readwrite", (s) => s.put(c, CLAVE));
+    return await new Response(pedido.body.pipeThrough(corte), { headers: { "content-type": pedido.headers.get("content-type") } }).formData();
+  } catch (e) {
+    if (pasado) return null;
+    throw e;
+  }
+}
+
+async function recibir(pedido) {
+  if (ajeno(pedido)) return aviso("compartir.ajeno");
+  try {
+    const forma = await formulario(pedido);
+    if (!forma) return aviso("compartir.muyGrande");
+    const c = armar(forma, Date.now());
+    if (c) {
+      await vencer();
+      if ((await con("readonly", (s) => s.count())) >= PENDIENTES_MAX) return aviso("compartir.lleno");
+      c.id = `${c.cuando}-${Math.random().toString(36).slice(2, 10)}`;
+      await con("readwrite", (s) => s.put(c, c.id));
+    }
   } catch {
     return aviso("compartir.noSePudo");
   }
   const falta = await motor();
-  return falta ? aviso(falta) : Response.redirect(inicio, 303);
+  return falta ? aviso(falta) : Response.redirect(self.registration.scope, 303);
 }

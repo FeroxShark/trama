@@ -3417,7 +3417,7 @@ export function Barra() {
       </div>
       {compartido ? (
         <Suspense fallback={null}>
-          <CompartirHoja compartido={compartido} lideres={lideresVistos} listos={listosLideres} alAbrirChat={abrirLider} alAbrirNuevo={abrirLiderNuevo} alTerminar={soltarCompartido} />
+          <CompartirHoja compartido={compartido.c} antes={compartido.antes} lideres={lideresVistos} listos={listosLideres} alAbrirChat={abrirLider} alAbrirNuevo={abrirLiderNuevo} alTerminar={soltarCompartido} />
         </Suspense>
       ) : null}
     </MotionConfig>

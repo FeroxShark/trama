@@ -33,6 +33,11 @@ export function fotoArchivos(): Record<string, Archivo[]> {
   return r;
 }
 
+/** Todo lo adjunto de cada caja, sin topes: para volver tras una recarga en el celular (src/volver.ts). */
+export function fotoAdjuntos(): [string, (Imagen | Archivo)[]][] {
+  return [...cajas].map(([clave, l]) => [clave, [...archivosDe(l), ...imagenesDe(l)]]);
+}
+
 /**
  * Las imágenes pegadas de cada caja que entran en el guardado en disco (src/volver.ts; el tope, `acotarImagenes`).
  * Las que pasan el tope no van: la caja avisa con `imagenesSinGuardar`.

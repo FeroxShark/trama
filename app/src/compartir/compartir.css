@@ -38,10 +38,8 @@
   flex: none;
 }
 .compartir .cmp-texto {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  max-height: 9rem;
+  overflow-y: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--texto-1);

@@ -5,8 +5,9 @@
 //   electron/borradores.ts); la trama nueva lo trae antes del primer render. Nada se guarda hasta haber traído lo
 //   de la vez anterior: la foto vacía lo pisaría.
 // - El navegador (el celular): la página se recarga sola cuando la trama de la PC vuelve; se lo guarda
-//   ella misma en `sessionStorage` al irse o esconderse, así que también vale para una recarga a mano.
-import { agregarAdjuntos, esArchivo, esImagen, fotoArchivos, fotoImagenes, leerAdjuntos } from "./hilo/adjuntos";
+//   ella misma en `sessionStorage` al irse o esconderse, así que también vale para una recarga a mano. Ahí van
+//   también los adjuntos ya subidos a cada caja (lo compartido desde otra app recarga la página).
+import { agregarAdjuntos, esArchivo, esImagen, fotoAdjuntos, fotoArchivos, fotoImagenes, leerAdjuntos, type Archivo } from "./hilo/adjuntos";
 import { fotoBorradores, ponerBorrador, restaurarBorrador } from "./hilo/borradores";
 import { alHaberCambios, huboCambio } from "./hilo/cambios";
 import { crearEscribiendo } from "./hilo/escribiendo";
@@ -25,6 +26,7 @@ export type Vuelta = {
 type Vista = Pick<Vuelta, "activa" | "panel" | "abierta">;
 
 const CLAVE = "trama:volver";
+const CLAVE_ADJUNTOS = "trama:volver:adjuntos";
 /** La ventana de Electron (el `preload` de verdad); si no, un navegador por la tailnet. */
 const ventana = esVentana();
 /** Cuánto espera el primer render a que el main diga cómo estaba. */
@@ -65,6 +67,32 @@ function aplicar(x: unknown) {
   vuelta = valida(x);
   for (const [clave, b] of vuelta?.borradores ?? []) ponerBorrador(clave, b);
   ponerScrolls(vuelta?.scrolls);
+}
+
+// --- El celular: los adjuntos en `sessionStorage` -------------------------------------
+
+/**
+ * De a uno, y cada vez se escribe lo que ya entró: el que no quepa en el cupo del navegador queda afuera. Primero los archivos, que son
+ * sólo una ruta.
+ */
+function guardarAdjuntos() {
+  sessionStorage.removeItem(CLAVE_ADJUNTOS);
+  const r: Record<string, unknown[]> = {};
+  const todos = fotoAdjuntos().flatMap(([clave, l]) => l.map((a) => [clave, a] as const));
+  for (const [clave, a] of todos.sort((x, y) => Number(esArchivo(y[1])) - Number(esArchivo(x[1])))) {
+    (r[clave] ??= []).push(a);
+    try {
+      sessionStorage.setItem(CLAVE_ADJUNTOS, JSON.stringify(r));
+    } catch {
+      r[clave].pop();
+    }
+  }
+}
+
+function aplicarAdjuntos() {
+  const crudo = sessionStorage.getItem(CLAVE_ADJUNTOS);
+  sessionStorage.removeItem(CLAVE_ADJUNTOS);
+  for (const [clave, l] of Object.entries((crudo ? JSON.parse(crudo) : {}) as Record<string, (Archivo | Leida)[]>)) agregarAdjuntos(clave, l);
 }
 
 // --- La ventana: a disco ---------------------------------------------------------------
@@ -122,11 +150,15 @@ export function traerVuelta(): Promise<void> | null {
       const crudo = sessionStorage.getItem(CLAVE);
       sessionStorage.removeItem(CLAVE);
       if (crudo) aplicar(JSON.parse(crudo));
+      aplicarAdjuntos();
     } catch {}
     const guardar = () => {
       try {
         const f = foto();
         if (f) sessionStorage.setItem(CLAVE, JSON.stringify(f));
+      } catch {}
+      try {
+        guardarAdjuntos();
       } catch {}
     };
     // `pagehide`: la recarga. Escondida: el teléfono puede descartar la pestaña sin avisar más.

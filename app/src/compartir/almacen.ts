@@ -4,7 +4,8 @@ import { vigente, VIVE_MS, type Compartido } from "./logica";
 
 const BASE = "trama-compartido";
 const ALMACEN = "pendiente";
-const CLAVE = "ultimo";
+
+export type Pendiente = { c: Compartido; antes: number };
 
 function abrir(): Promise<IDBDatabase> {
   return new Promise((ok, mal) => {
@@ -29,36 +30,35 @@ async function con<T>(modo: IDBTransactionMode, hacer: (s: IDBObjectStore) => ID
   }
 }
 
-/** Saca lo guardado; con `queda`, deja sólo eso (lo que no se pudo adjuntar). Si mientras tanto se compartió otra cosa, no la toca. */
-export async function soltar(c: Compartido, queda?: Compartido): Promise<void> {
-  const hay = (await con("readonly", (s) => s.get(CLAVE))) as Compartido | undefined;
-  if (hay?.cuando !== c.cuando) return;
-  await con("readwrite", (s) => (queda ? s.put(queda, CLAVE) : s.delete(CLAVE)) as IDBRequest<unknown>);
+/** Saca uno de los guardados. */
+export const soltar = (c: Compartido): Promise<unknown> => con("readwrite", (s) => s.delete(c.id) as IDBRequest<unknown>);
+
+/** El último compartido sin vencer y cuántos hay de antes. Borra los vencidos. */
+async function leer(): Promise<Pendiente | null> {
+  const todos = (await con("readonly", (s) => s.getAll())) as Compartido[];
+  for (const c of todos) if (!vigente(c)) await soltar(c);
+  const vivos = todos.filter((c) => vigente(c)).sort((a, b) => b.cuando - a.cuando);
+  return vivos[0] ? { c: vivos[0], antes: vivos.length - 1 } : null;
 }
 
-async function leer(): Promise<Compartido | null> {
-  const c = (await con("readonly", (s) => s.get(CLAVE))) as Compartido | undefined;
-  if (!c) return null;
-  if (vigente(c)) return c;
-  await soltar(c);
-  return null;
-}
-
-/** Lo que espera un chat (o `null`), y cómo dejar de mostrarlo. Se mira al arrancar y cada vez que Trama vuelve al frente. */
-export function useCompartido(): [Compartido | null, () => void] {
-  const [c, setC] = useState<Compartido | null>(null);
+/**
+ * Lo que espera un chat (o `null`), y cómo dejar de mostrarlo. Se mira al arrancar y cada vez que Trama vuelve al frente: lo que se haya
+ * compartido antes que esto aparece ahí, no encima del chat que se acaba de elegir.
+ */
+export function useCompartido(): [Pendiente | null, () => void] {
+  const [p, setP] = useState<Pendiente | null>(null);
   useEffect(() => {
     if (typeof indexedDB === "undefined") return;
-    const mirar = () => document.visibilityState !== "hidden" && void leer().then(setC, () => {});
+    const mirar = () => document.visibilityState !== "hidden" && void leer().then(setP, () => {});
     mirar();
     document.addEventListener("visibilitychange", mirar);
     return () => document.removeEventListener("visibilitychange", mirar);
   }, []);
   // Abierta una hora sin elegir: se borra igual.
   useEffect(() => {
-    if (!c) return;
-    const reloj = setTimeout(() => void soltar(c).then(() => setC(null), () => {}), Math.max(0, c.cuando + VIVE_MS - Date.now()));
+    if (!p) return;
+    const reloj = setTimeout(() => void soltar(p.c).then(() => setP(null), () => {}), Math.max(0, p.c.cuando + VIVE_MS - Date.now()));
     return () => clearTimeout(reloj);
-  }, [c]);
-  return [c, useCallback(() => setC(null), [])];
+  }, [p]);
+  return [p, useCallback(() => setP(null), [])];
 }

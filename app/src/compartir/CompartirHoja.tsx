@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { FileText, Plus } from "lucide-react";
 import { FilaLider } from "../barra/Fila";
+import { TIPOS_IMAGEN } from "../../electron/imagenes";
 import type { Lider } from "../datos/contrato";
 import { BORRADOR_LIDER } from "../hilo/borradores";
 import { HojaCelular } from "../hilo/HojaCelular";
@@ -18,6 +19,8 @@ import "./compartir.css";
 
 type Props = {
   compartido: Compartido;
+  /** Cuántos compartidos de antes siguen sin ubicar. */
+  antes: number;
   lideres: readonly Lider[];
   /** La lista de chats ya llegó del motor. */
   listos: boolean;
@@ -28,14 +31,14 @@ type Props = {
 
 const nada = () => {};
 
-export default function CompartirHoja({ compartido, lideres, listos, alAbrirChat, alAbrirNuevo, alTerminar }: Props) {
+export default function CompartirHoja({ compartido, antes, lideres, listos, alAbrirChat, alAbrirNuevo, alTerminar }: Props) {
   useIdioma();
   const [casa, setCasa] = useState<HTMLDivElement | null>(null);
   const [conectado, setConectado] = useState(true);
   useEffect(() => main?.conexion?.alCambiar((ok) => setConectado(ok === true)), []);
   const [vistas, setVistas] = useState<string[]>([]);
   useEffect(() => {
-    const urls = compartido.archivos.map((a) => (a.tipo.startsWith("image/") ? URL.createObjectURL(a.datos) : ""));
+    const urls = compartido.archivos.map((a) => ((TIPOS_IMAGEN as readonly string[]).includes(a.tipo) ? URL.createObjectURL(a.datos) : ""));
     setVistas(urls);
     return () => urls.forEach((u) => u && URL.revokeObjectURL(u));
   }, [compartido]);
@@ -74,13 +77,19 @@ export default function CompartirHoja({ compartido, lideres, listos, alAbrirChat
               </div>
             ) : null}
             {/* Siempre como texto: nada de HTML ni links que se abran. */}
-            {texto ? <p className="cmp-texto">{texto.slice(0, 400)}</p> : null}
+            {texto ? <p className="cmp-texto">{texto.length > 4000 ? `${texto.slice(0, 4000)}…` : texto}</p> : null}
             {compartido.rechazados.map((r, i) => (
               <p key={i} className="cmp-nota" role="alert">
                 {t(r.motivo === "grande" ? "compartir.noEntraGrande" : "compartir.noEntraMuchos", { nombre: r.nombre })}
               </p>
             ))}
             {compartido.cortado ? <p className="cmp-nota">{t("compartir.cortado")}</p> : null}
+            {antes ? <p className="cmp-nota">{t("compartir.deAntes", { n: antes })}</p> : null}
+            {/* Arriba de los chats: si esto no lo compartiste vos, la salida se ve sin bajar. */}
+            <p className="cmp-nota">{t("compartir.siNoFuiste")}</p>
+            <button type="button" className="cmp-no" onClick={descartar}>
+              {t("compartir.descartar")}
+            </button>
             {esperando ? (
               <p className="cmp-nota" role="status">
                 {t("compartir.esperando")}
@@ -96,9 +105,6 @@ export default function CompartirHoja({ compartido, lideres, listos, alAbrirChat
                 ))}
               </div>
             )}
-            <button type="button" className="cmp-no" onClick={descartar}>
-              {t("compartir.descartar")}
-            </button>
           </div>
         </HojaCelular>
       ) : null}
