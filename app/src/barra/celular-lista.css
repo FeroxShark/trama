@@ -258,26 +258,26 @@
   margin-top: var(--esp-2);
 }
 /* El renglón de workers mide 44 de toque; el aire de más se lo come el relleno de alrededor. */
-.riel[data-celular] .cal-isla > .cal-workers.pozo {
+.riel[data-celular] :is(.cal-isla, .lp-fila) > .cal-workers.pozo {
   padding: 0 0 var(--esp-1);
 }
-.riel[data-celular] .cal-isla > .cal-workers::before {
+.riel[data-celular] :is(.cal-isla, .lp-fila) > .cal-workers::before {
   margin: 0 var(--esp-3);
 }
-.riel[data-celular] .cal-isla > .cal-workers .cal-wtog {
+.riel[data-celular] :is(.cal-isla, .lp-fila) > .cal-workers .cal-wtog {
   padding-inline: var(--esp-3);
   font-size: var(--letra-4);
 }
-.riel[data-celular] .cal-isla > .cal-workers .cal-wlista {
+.riel[data-celular] :is(.cal-isla, .lp-fila) > .cal-workers .cal-wlista {
   gap: 0;
   margin-top: calc(-1 * var(--esp-1));
 }
-.riel[data-celular] .cal-isla > .cal-workers .cal-wbtn {
+.riel[data-celular] :is(.cal-isla, .lp-fila) > .cal-workers .cal-wbtn {
   padding-inline: var(--esp-3);
   border-radius: 0;
 }
 
-/* --- Anteriores: renglones sobre el fondo, sin caja; la línea arranca donde arranca el título. */
+/* --- Lo frío no lleva caja de grupo: cada chat es su propia pieza (abajo, «Piezas sueltas»). */
 .riel[data-celular] .lista-plana {
   gap: 0;
   margin: 0;
@@ -286,49 +286,6 @@
   border-radius: 0;
   background: none;
   box-shadow: none;
-}
-.riel[data-celular] .lp-fila {
-  border: 0;
-  border-radius: 0;
-}
-.riel[data-celular] .lp-fila + .lp-fila::before {
-  top: 0;
-  right: 0;
-  left: calc(1.5rem + var(--esp-2-5));
-}
-.riel[data-celular] .lp-fila .lp-abrir {
-  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
-  column-gap: var(--esp-2-5);
-  min-height: 3rem;
-  padding: var(--esp-2) 0;
-}
-.riel[data-celular] .lp-fila .lp-abrir .lp-proy {
-  width: 1.5rem;
-  height: 1.5rem;
-}
-.riel[data-celular] .lp-nom {
-  font-size: var(--letra-5);
-}
-.riel[data-celular] :is(.lp-chat, .lp-fila).isla-elegida {
-  border: 0;
-  isolation: isolate;
-  background: none;
-  box-shadow: none;
-}
-/* El chat abierto: el fondo y el contorno de 2 px del acento, un poco más ancho que el renglón, en la orilla de la pantalla. */
-.riel[data-celular] :is(.lp-chat, .lp-fila).isla-elegida::after {
-  position: absolute;
-  inset: 0 calc(-1 * var(--esp-2));
-  border: 2px solid var(--acento);
-  z-index: -1;
-  border-radius: var(--r-md);
-  background: var(--barra-abierta);
-  content: "";
-  pointer-events: none;
-}
-.riel[data-celular] .lp-fila .cal-workers.pozo {
-  margin: 0 0 var(--esp-1) calc(1.5rem + var(--esp-2-5));
-  padding: 0 0 0 0;
 }
 
 /* --- El pie: una fila de 56 px, de borde a borde, con su línea arriba. La lista se funde con él en vez de cortarse. */
@@ -520,30 +477,27 @@
     background: var(--isla-relleno);
     box-shadow: inset 0 0 0 1px var(--acento);
   }
-  .riel[data-celular] :is(.lp-chat, .lp-fila).isla-elegida::after {
-    background: var(--cel-tarjeta);
-  }
   /* Los workers: un bloque adentro de la tarjeta, con sus filas separadas por una línea. */
-  .riel[data-celular] .cal-isla > .cal-workers::before {
+  .riel[data-celular] :is(.cal-isla, .lp-fila) > .cal-workers::before {
     content: none;
   }
-  .riel[data-celular] .cal-isla > .cal-workers.pozo {
+  .riel[data-celular] :is(.cal-isla, .lp-fila) > .cal-workers.pozo {
     margin: 0 var(--esp-1-5) var(--esp-1-5);
     padding: 0;
     overflow: clip;
     border-radius: calc(var(--radio-isla) - var(--esp-1-5));
     background: var(--cel-dentro);
   }
-  .riel[data-celular] .cal-isla > .cal-workers :is(.cal-wtog, .cal-wbtn) {
+  .riel[data-celular] :is(.cal-isla, .lp-fila) > .cal-workers :is(.cal-wtog, .cal-wbtn) {
     padding-inline: var(--esp-2-5);
   }
-  .riel[data-celular] .cal-isla > .cal-workers .cal-wlista {
+  .riel[data-celular] :is(.cal-isla, .lp-fila) > .cal-workers .cal-wlista {
     margin-top: 0;
   }
-  .riel[data-celular] .cal-isla > .cal-workers .cal-w {
+  .riel[data-celular] :is(.cal-isla, .lp-fila) > .cal-workers .cal-w {
     border-top: 1px solid var(--contorno-isla);
   }
-  .riel[data-celular] .cal-isla > .cal-workers .cal-wbtn {
+  .riel[data-celular] :is(.cal-isla, .lp-fila) > .cal-workers .cal-wbtn {
     padding-block: var(--esp-1-5);
   }
   .riel[data-celular] .cal-isla .cal-wbtn[data-activa] {
@@ -730,7 +684,9 @@
   }
   /* La lista: el rótulo de cada parte y el nombre de cada proyecto, en su cápsula. */
   .riel[data-celular] .lista {
-    padding: var(--esp-1-5) var(--orilla) var(--esp-4);
+    padding: var(--esp-1-5) var(--orilla) var(--esp-8);
+    /* El último renglón se desvanece antes de la barra de abajo en vez de cortarse; al final queda aire de sobra para verlo entero. */
+    mask-image: linear-gradient(to top, transparent, black var(--esp-6));
   }
   .riel[data-celular] .lista > .gl {
     gap: var(--esp-1-5);
@@ -760,20 +716,22 @@
   .riel[data-celular] .gl-quietos {
     display: flex;
     flex-direction: column;
-    gap: var(--esp-1);
+    gap: var(--esp-2);
   }
+  /* Un proyecto: una sola pieza de orilla a orilla. A la izquierda, su dibujo y su nombre; a la derecha, la señal o la edad, la cuenta y la
+     flecha, en columnas que coinciden de un renglón al otro. Abierto es la misma pieza, con sus chats debajo: tocarla no mueve nada. */
   .riel[data-celular] .gl-cab {
     min-height: var(--blanco-dedo);
-    gap: var(--esp-2);
-    padding: 0;
+    gap: var(--esp-2-5);
+    padding: 0 var(--esp-3-5) 0 var(--esp-2);
+    border: 1px solid var(--pieza-filo);
     border-radius: var(--pildora);
+    background: var(--pieza);
   }
-  /* El botón es uno solo: la cápsula la dibuja el nombre, que se estira por detrás del color del proyecto. */
   .riel[data-celular] .gl-cab .lp-proy {
     position: relative;
     z-index: 1;
     width: 1.75rem;
-    margin-left: var(--esp-2);
     border-radius: var(--r-sm);
     background: var(--h, var(--control-relleno));
     box-shadow: none;
@@ -784,76 +742,72 @@
     background: var(--control-relleno);
   }
   .riel[data-celular] .gl-nom {
-    height: 2.5rem;
-    flex: 0 1 auto;
-    margin-right: auto;
-    margin-left: calc(-1 * (1.75rem + 2 * var(--esp-2)));
-    padding: 0 var(--esp-4) 0 calc(1.75rem + 2 * var(--esp-2));
-    border: 1px solid var(--pieza-filo);
-    border-radius: var(--r-xl);
-    background: var(--pieza);
     font-size: var(--letra-6);
     font-weight: 700;
-    line-height: calc(2.5rem - 2px);
   }
-  /* «N más»: lo mismo del otro lado, por detrás de la flecha. */
-  .riel[data-celular] .gl-mas {
-    height: 2.5rem;
-    margin-right: calc(-1 * (0.9375rem + var(--esp-2) + var(--esp-2-5)));
-    padding: 0 calc(0.9375rem + var(--esp-2) + var(--esp-2-5)) 0 var(--esp-3-5);
-    border: 1px solid var(--pieza-filo);
-    border-radius: var(--r-xl);
-    background: var(--pieza);
-    color: var(--texto);
+  .riel[data-celular] .gl-cab > :is(.gl-mas, .gl-n) {
+    color: var(--texto-2);
     font-size: var(--letra-5);
-    line-height: calc(2.5rem - 2px);
+  }
+  .riel[data-celular] .gl-cab > .gl-n {
+    min-width: 1.25rem;
+    color: var(--texto);
   }
   .riel[data-celular] .gl-mas:empty {
     display: none;
   }
-  /* Un proyecto sin nada corriendo: la edad, la cuenta y la flecha van juntas en una sola cápsula, la haya o no la edad. La cuenta cierra
-     la cápsula por detrás de la flecha y la edad, si está, la abre: dos tramos pegados, sin línea entre ellos. */
-  .riel[data-celular] .gl-cab > .gl-n {
-    height: 2.5rem;
-    min-width: 0;
-    padding: 0 var(--esp-3-5);
-    border: 1px solid var(--pieza-filo);
-    border-radius: var(--r-xl);
-    background: var(--pieza);
-    color: var(--texto);
-    font-size: var(--letra-5);
-    line-height: calc(2.5rem - 2px);
-  }
-  .riel[data-celular] .gl-cab > .gl-n:has(+ .gl-flecha) {
-    margin-right: calc(-1 * (0.9375rem + var(--esp-2) + var(--esp-2-5)));
-    padding-right: calc(0.9375rem + var(--esp-2) + var(--esp-2-5));
-  }
-  .riel[data-celular] .gl-cab > .gl-mas:has(+ .gl-n) {
-    margin-right: 0;
-    padding: 0 var(--esp-2) 0 var(--esp-3-5);
-    border-right: 0;
-    border-radius: var(--r-xl) 0 0 var(--r-xl);
-  }
-  .riel[data-celular] .gl-cab > .gl-mas + .gl-n {
-    margin-left: calc(-1 * var(--esp-2));
-    padding-left: 0;
-    border-left: 0;
-    border-radius: 0 var(--r-xl) var(--r-xl) 0;
-  }
   .riel[data-celular] .gl-flecha {
     position: relative;
     z-index: 1;
-    margin-right: var(--esp-2-5);
     color: var(--texto);
   }
+  /* Con chats calientes debajo y nada que avisar, el nombre es un rótulo: su cápsula a la izquierda y «N más», si hay, a la derecha. El botón
+     es uno solo: cada cápsula se estira por detrás del dibujo del proyecto y de la flecha. */
+  .riel[data-celular] .calientes .gl-cab:not(:has(> .gl-senal)) {
+    gap: var(--esp-2);
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .riel[data-celular] .calientes .gl-cab:not(:has(> .gl-senal)) > .lp-proy {
+    margin-left: var(--esp-2);
+  }
+  .riel[data-celular] .calientes .gl-cab:not(:has(> .gl-senal)) > :is(.gl-nom, .gl-mas) {
+    height: 2.5rem;
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--r-xl);
+    background: var(--pieza);
+    line-height: calc(2.5rem - 2px);
+  }
+  .riel[data-celular] .calientes .gl-cab:not(:has(> .gl-senal)) > .gl-nom {
+    flex: 0 1 auto;
+    margin-right: auto;
+    margin-left: calc(-1 * (1.75rem + 2 * var(--esp-2)));
+    padding: 0 var(--esp-4) 0 calc(1.75rem + 2 * var(--esp-2));
+  }
+  .riel[data-celular] .calientes .gl-cab:not(:has(> .gl-senal)) > .gl-mas {
+    margin-right: calc(-1 * (0.9375rem + var(--esp-2) + var(--esp-2-5)));
+    padding: 0 calc(0.9375rem + var(--esp-2) + var(--esp-2-5)) 0 var(--esp-3-5);
+    color: var(--texto);
+  }
+  .riel[data-celular] .calientes .gl-cab:not(:has(> .gl-senal)) > .gl-flecha {
+    margin-right: var(--esp-2-5);
+  }
   /* Cada chat, su pieza; los workers van adentro, sin caja propia ni líneas. */
-  .riel[data-celular] .gl .cal-lista {
+  .riel[data-celular] .gl :is(.cal-lista, .lp-lista) {
     gap: var(--esp-2-5);
   }
-  .riel[data-celular] .gl > .gl-proy > .cal-lista {
+  .riel[data-celular] .gl .gl-proy > :is(.cal-lista, .lp-lista) {
     margin: var(--esp-0-5) 0 var(--esp-2);
+    padding: 0;
   }
-  .riel[data-celular] .gl .cal-isla,
+  .riel[data-celular] .gl .gl-quietos > .gl-proy > .lp-lista {
+    margin-top: var(--esp-2);
+  }
+  .riel[data-celular] .gl .gl-proy > :is(.cal-lista, .gl-sueltos) + .lp-lista {
+    margin-top: var(--esp-2-5);
+  }
+  .riel[data-celular] .gl :is(.cal-isla, .lp-fila),
   .riel[data-celular] .gl .cal-isla[data-estado="espera"] {
     overflow: clip;
     border: 1px solid var(--pieza-filo);
@@ -862,7 +816,7 @@
     box-shadow: none;
   }
   /* El chat abierto: el borde del acento, de 2 px sin mover nada. */
-  .riel[data-celular] .gl .cal-isla:has(> .cal-abrir[aria-current="true"]) {
+  .riel[data-celular] .gl :is(.cal-isla:has(> .cal-abrir[aria-current="true"]), .lp-fila:has(> .isla-elegida), .lp-fila.isla-elegida) {
     border-color: var(--acento);
     background: var(--pieza);
     box-shadow: inset 0 0 0 1px var(--acento);
@@ -870,30 +824,113 @@
   .riel[data-celular] .gl .cal-isla > .cal-abrir {
     padding: var(--esp-3) var(--esp-4);
   }
-  .riel[data-celular] .cal-isla > .cal-workers.pozo {
-    margin: 0;
+  /* Un chat frío es un renglón: el título como en los calientes y, a la derecha, la máquina y su estado o hace cuánto. */
+  .riel[data-celular] .gl .lp-fila > .lp-chat {
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .riel[data-celular] .gl .lp-fila .lp-abrir {
+    min-height: 3.25rem;
+    gap: var(--esp-2-5);
+    padding: var(--esp-3) var(--esp-4);
+    border-radius: 0;
+  }
+  .riel[data-celular] .gl .lp-nom {
+    font-size: var(--letra-6);
+    font-weight: 600;
+  }
+  .riel[data-celular] .gl .lp-nom[data-nuevo] {
+    font-weight: 700;
+  }
+  /* Con el dedo no salen botones sobre el renglón: el estado y la hora no les dejan el lugar, ni el worker tocado cambia de fondo. */
+  .riel[data-celular] .gl :is(.lp-est, .lp-cuando, .dw-tiempo) {
+    visibility: visible;
+  }
+  .riel[data-celular] .gl .cal-w,
+  .riel[data-celular] .gl .lp-fila > .cal-workers .cal-wbtn:not([data-activa]) {
+    background: none;
+    box-shadow: none;
+  }
+  .riel[data-celular] .gl .cal-w > .cal-wbtn {
+    min-width: 0;
+    flex: 1;
+  }
+  .riel[data-celular] .gl .dw {
+    row-gap: var(--esp-0-5);
+  }
+  /* El renglón de workers se arrima al título: sube sobre el aire de abajo del chat, sin perder sus 44 px. */
+  .riel[data-celular] :is(.cal-isla, .lp-fila) > .cal-workers.pozo {
+    margin: calc(-1 * var(--esp-2)) 0 0;
     padding: 0 0 var(--esp-1-5);
     border-radius: 0;
     background: none;
   }
-  .riel[data-celular] .cal-isla > .cal-workers :is(.cal-wtog, .cal-wbtn) {
+  .riel[data-celular] :is(.cal-isla, .lp-fila) > .cal-workers :is(.cal-wtog, .cal-wbtn) {
     padding-inline: var(--esp-4);
   }
-  .riel[data-celular] .cal-isla > .cal-workers .cal-w {
+  .riel[data-celular] :is(.cal-isla, .lp-fila) > .cal-workers .cal-w {
     border-top: 0;
   }
-  /* Lo frío de un proyecto y lo que corre sin líder: una pieza por grupo, con sus renglones. */
-  .riel[data-celular] .gl :is(.lp-lista, .gl-otros, .gl-sueltos) {
+  /* Lo que corre sin líder: una pieza por grupo, con sus renglones. */
+  .riel[data-celular] .gl .gl-sueltos {
     margin: var(--esp-0-5) 0 var(--esp-2);
     padding: var(--esp-1);
     border: 1px solid var(--pieza-filo);
     border-radius: var(--pieza-radio);
     background: var(--pieza);
   }
-  .riel[data-celular] .gl :is(.lp-chat, .lp-fila).isla-elegida {
-    border-radius: calc(var(--pieza-radio) - var(--esp-1));
+  /* «Archivados (N)» y las conversaciones de Claude Code: un rótulo corto cada uno, juntos en un renglón. Se toca en 44 px y se dibuja en 32.
+     Abierto toma todo el ancho y sus renglones van en una pieza. */
+  .riel[data-celular] .gl-otros {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--esp-2);
+    margin: 0 0 var(--esp-1);
+    padding: 0;
+  }
+  .riel[data-celular] .gl-otros > .cc {
+    min-width: 0;
+  }
+  .riel[data-celular] .gl-otros > .cc:has(> .cc-cuerpo) {
+    flex: 0 0 100%;
+  }
+  .riel[data-celular] .gl-otros .cc > .mini-pliegue {
+    position: relative;
+    isolation: isolate;
+    height: var(--blanco-dedo);
+    padding: 0 var(--esp-3-5);
     background: none;
-    box-shadow: inset 0 0 0 2px var(--acento);
+    color: var(--texto-2);
+    font-size: var(--letra-4);
+  }
+  .riel[data-celular] .gl-otros .cc > .mini-pliegue::before {
+    position: absolute;
+    z-index: -1;
+    inset: var(--esp-1-5) 0;
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--esp-4);
+    background: var(--pieza);
+    content: "";
+  }
+  .riel[data-celular] .gl-otros .cc-cuerpo {
+    margin: var(--esp-0-5) 0 var(--esp-2);
+    padding: var(--esp-1-5) 0;
+    overflow: clip;
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--pieza-radio);
+    background: var(--pieza);
+  }
+  .riel[data-celular] .gl-otros .cc-cuerpo > :is(.cc-buscar, .cc-aviso) {
+    margin-inline: var(--esp-4);
+  }
+  .riel[data-celular] .gl-otros :is(.cc-fila, .cc-ayuda, .cc-vacio, .cc-mas) {
+    padding-inline: var(--esp-4);
+    border-radius: 0;
+  }
+  .riel[data-celular] .gl-otros .cc-fila .t {
+    color: var(--texto);
+    font-size: var(--letra-5);
   }
   /* La barra de abajo: flota, separada de los bordes. */
   .riel[data-celular] > .riel-nav-celular {

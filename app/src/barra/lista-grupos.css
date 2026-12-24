@@ -647,15 +647,6 @@
 .riel[data-celular] .gl-solo {
   margin-right: 0;
 }
-.riel[data-celular] :is(.gl > .gl-proy, .gl-quietos) {
-  background: var(--cel-tarjeta);
-}
-.riel[data-celular] .gl :is(.lp-chat, .lp-fila).isla-elegida {
-  background: var(--barra-abierta);
-}
-.riel[data-celular] .gl .isla-elegida::after {
-  content: none;
-}
 @media (prefers-reduced-motion: reduce) {
   .gl-cab,
   .gl-flecha {
