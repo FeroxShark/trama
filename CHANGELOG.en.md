@@ -39,6 +39,7 @@
 - **A message sent from the phone arrives only once:** if the network drops right as you send it and it is retried, the leader no longer gets it twice.
 - **Scheduled messages survive a failed save:** the next save writes everything that was missing.
 - **Cleaning up already merged branches** no longer touches the one of a worker that is still running.
+- **The phone list is tidy with quiet chats too:** each chat is its own piece with its workers inside, each folded project is a single edge-to-edge row with its details in columns, “Archived” is a short label and the last row no longer gets cut off against the bottom bar.
 
 ## 0.3.94
 

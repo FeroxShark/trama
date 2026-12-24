@@ -39,6 +39,7 @@
 - **Un mensaje mandado desde el celular llega una sola vez:** si se corta la red justo al mandarlo y se reintenta, el líder ya no lo recibe repetido.
 - **Los mensajes programados no se pierden si falla un guardado:** el próximo guardado escribe todo lo que faltaba.
 - **Al limpiar ramas ya integradas,** no se toca la de un worker que sigue trabajando.
+- **La lista del celular, prolija también con los chats quietos:** cada chat es su propia pieza con sus workers adentro, cada proyecto plegado es un solo renglón de orilla a orilla con sus datos en columna, «Archivados» es un rótulo corto y el último renglón ya no se corta contra la barra de abajo.
 
 ## 0.3.94
 
