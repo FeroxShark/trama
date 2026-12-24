@@ -335,6 +335,8 @@ export type Main = {
     compactaModelos(pedidos: { modelo: string; tope: number | null }[]): Promise<unknown>;
     /** Guarda esa config (atómico; rechaza con el motivo sin escribir) (sólo `modelos.json`; las filas de `~/CLAUDE.md` no se tocan: eso es `routing`); devuelve cómo quedó. */
     guardarModelos(config: unknown): Promise<unknown>;
+    /** Cambia sólo el consejero y el contexto (electron/modelos-celular.ts): lo único de esa config que se guarda también desde el celular. */
+    cambiarModelos(cambios: unknown): Promise<unknown>;
     /** Pregunta a un Ollama (`GET <url>/api/tags`) qué modelos tiene; nunca rechaza por no contestar. */
     sondearOllama(url: string): Promise<unknown>;
     /** Empieza a bajar un modelo de Ollama (`/api/pull`); el progreso llega por `alBajar`. Rechaza con el motivo (sólo desde la PC). */

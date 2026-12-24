@@ -202,6 +202,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "modelos:efectivo": "local",
   "modelos:compacta": "local",
   "modelos:guardar": "local",
+  "modelos:cambiar": "local",
   "modelos:sondear": "local",
   "modelos:bajar": "local",
   "modelos:cancelarBajada": "local",

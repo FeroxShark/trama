@@ -175,6 +175,38 @@
   text-align: right;
   white-space: nowrap;
 }
+/* Lo que desde el celular se ve pero no se cambia: apagado y con «Sólo desde la PC» al lado o arriba (la palabra, no sólo el tono). */
+fieldset.pn-cerrado,
+fieldset.mdl-compactar {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pn-cerrado {
+  opacity: 0.45;
+}
+.pn-cerrado :disabled {
+  cursor: not-allowed;
+}
+.pn-cerrado .ui-sw:disabled {
+  opacity: 1;
+}
+.pn-chip-f:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.pn-cerrado .pn-chip-f:disabled {
+  opacity: 1;
+}
+.pn-solo-pc {
+  flex: none;
+  margin: 0;
+  color: var(--texto-6);
+  font-family: var(--font-sans);
+  font-size: var(--letra-4);
+  font-weight: 400;
+}
 /* Los botones dentro de un valor son botones, no datos: en la letra de la interfaz. */
 .pn-val button {
   font-family: var(--font-sans);

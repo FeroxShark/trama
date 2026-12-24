@@ -106,8 +106,9 @@ function elegirTiernos(id: string) {
 /**
  * Una fila de Ajustes. El nombre va en un renglón (cortado con "…" y entero en el
  * tooltip) y la explicación, en el ⓘ de al lado: en pantalla quedan el nombre y el control.
+ * `cerrado`: desde el celular se ve pero no se cambia (apagado, con «Sólo desde la PC»).
  */
-function Dato({ nombre, que, icono, children }: { nombre: ClaveSola; que: ClaveSola; icono?: ReactNode; children: ReactNode }) {
+function Dato({ nombre, que, icono, cerrado, children }: { nombre: ClaveSola; que: ClaveSola; icono?: ReactNode; cerrado?: boolean; children: ReactNode }) {
   return (
     <div className="pn-dato" data-opc={nombre}>
       <div className="pn-dato-id">
@@ -118,10 +119,17 @@ function Dato({ nombre, que, icono, children }: { nombre: ClaveSola; que: ClaveS
               {nombre === "ajustes.compactar" ? <Fijo k={nombre} /> : t(nombre)}
             </div>
             <Info>{t(que)}</Info>
+            {cerrado ? <span className="pn-solo-pc">{t("ajustes.aaSoloPc")}</span> : null}
           </div>
         </div>
       </div>
-      <div className="pn-val">{children}</div>
+      {cerrado ? (
+        <fieldset disabled className="pn-val pn-cerrado">
+          {children}
+        </fieldset>
+      ) : (
+        <div className="pn-val">{children}</div>
+      )}
     </div>
   );
 }

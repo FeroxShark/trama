@@ -87,7 +87,7 @@ import { CONFIRMAR_VOLVIO_S } from "./cierre-cupo.ts";
 import { crearCierreChats, MAX_RETOMAS, rechazoDeTurno, rechazoVisto, type Deps as DepsCierreChats, type RechazoVisto } from "./cierre-chats.ts";
 import { epochReset } from "./cli/pa/resultado-lanzar.ts";
 import { avisarLideres, carpetaHooksCierre } from "./cierre-cupo-texto.ts";
-import { asesorDeOrquestador, autocompactLiderGuardado, chatLimpioGuardado, compactarQuietoGuardado, cierreGuardado, claseDeModelo, efectivoDePa, excluirGuardado, guardarModelos, leerModelos, modelosConfig, orquestacionGuardada, sondearOllama, topeDeOrquestador, topeEntorno, vistaModelos } from "./modelos-config.ts";
+import { asesorDeOrquestador, autocompactLiderGuardado, chatLimpioGuardado, compactarQuietoGuardado, cierreGuardado, claseDeModelo, efectivoDePa, excluirGuardado, cambiarModelos, guardarModelos, leerModelos, modelosConfig, orquestacionGuardada, sondearOllama, topeDeOrquestador, topeEntorno, vistaModelos } from "./modelos-config.ts";
 import { estadoPresets, guardarPresets } from "./presets.ts";
 import { correrModeloOrquestador, crearOrquestador, MODELO_ORQ_DEFECTO, type PedidoOrquestador } from "./orquestador.ts";
 import { accesos } from "./celular-accesos.js";
@@ -2508,7 +2508,7 @@ export function armarNucleo() {
   // La config de modelos que comparten pa y trama (`~/.config/trama/modelos.json`, modelos-config.ts): leerla, guardarla y preguntarle a un Ollama qué modelos tiene.
   // `leer` y `guardar` devuelven enseguida (sin `efectivo`): lo que elegiría `reparto` hoy sale de `pa --modelos --json`, que corre `reparto`
   // por cada tipo y tarda; el panel lo pide aparte (`modelos:efectivo`) para no hacer esperar a todo lo demás.
-  manejar("modelos:leer", () => leerModelos());
+  manejar("modelos:leer", async (e) => ({ ...(await leerModelos()), soloPc: tailnet(e) }));
   manejar("modelos:efectivo", () => efectivoDePa(ejecutar));
   // Cuándo compacta de verdad un líder con ese modelo y tope: se lo pregunta a Claude Code, sin mandarle nada al modelo, y queda guardado (compacta-real.ts).
   manejar("modelos:compacta", (_e, pedidos: unknown) =>
@@ -2520,13 +2520,15 @@ export function armarNucleo() {
       envExtra: envTerminalAgentes(plataformaActual(), terminalAgentesGuardada()),
     }),
   );
-  // Quién entra por la tailnet no cambia a dónde mandan los prompts ni sondea direcciones desde la PC: guardar y sondear, sólo en la PC.
+  // Quién entra por la tailnet no cambia a dónde mandan los prompts ni sondea direcciones desde la PC: guardar todo y sondear, sólo en la PC.
   manejar("modelos:guardar", async (e, config: unknown) => {
     if (tailnet(e)) throw errorT("main.modelosSoloPc");
     const r = await guardarModelos(config);
     cierreChats.ajustesCambiaron();
     return r;
   });
+  // Del mismo archivo, sólo el consejero y el contexto se cambian también desde el celular: campos y valores de una lista cerrada (modelos-celular.ts).
+  manejar("modelos:cambiar", async (e, cambios: unknown) => ({ ...(await cambiarModelos(cambios)), soloPc: tailnet(e) }));
   manejar("modelos:sondear", (e, url: unknown) => {
     if (tailnet(e)) throw errorT("main.modelosSoloPc");
     return sondearOllama(url);

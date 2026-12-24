@@ -29,6 +29,8 @@ import { asesorDe, envDeSettings, motivoAdvisor, type AdvisorConfig, type Famili
 import { entornoLider } from "./lider-arma.ts";
 import { destrabarActivo, leerConfig, memoriaCompartidaDe, NOTA_PCT_DEFECTO, NOTA_TAREA_PCT_DEFECTO, unir, urlOllama, validarConfig, TIPOS, type ConfigModelos, type ConfigOrquestacion, type Eleccion, type MotorMemoria, type Tipo } from "./modelos-tipos.ts";
 
+import { leerCambios, mismoValor, ponerCampo, valorDe, valorValido } from "./modelos-celular.ts";
+
 export { esPresetContextoOrq, PRESETS_CONTEXTO_ORQ, topeOrquestadorDePreset, topeWorkerDePreset, type ConfigOrquestacion, type PresetContextoOrq };
 
 /** Dónde está el archivo (se mira cada vez: los tests lo cambian por el entorno). */
@@ -64,6 +66,8 @@ export type EstadoModelos = {
   destrabo?: CuentaDestrabos;
   /** Si el advisor de Claude Code anda en esta máquina: `motivo: null` anda; si no, qué lo apaga (una variable o el proveedor). */
   advisor?: { motivo: MotivoAdvisor | null };
+  /** Quien pregunta entró por la tailnet (el celular): sólo cambia los campos de `CAMPOS_CELULAR` (modelos-celular.ts). */
+  soloPc?: boolean;
 };
 
 export type CorrerPa = (args: string[]) => Promise<{ rc: number; out: string; dijo: string }>;
@@ -154,6 +158,35 @@ export async function leerModelos(correr?: CorrerPa, ruta = rutaModelos()): Prom
  */
 export async function guardarModelos(x: unknown, correr?: CorrerPa, ruta = rutaModelos()): Promise<EstadoModelos> {
   const c = validarConfig(x);
+  await reescribir(ruta, (obj) => unir(obj, c));
+  return leerModelos(correr, ruta);
+}
+
+/**
+ * Cambia sólo el consejero y el contexto (`modelos:cambiar`, lo que se abre desde el celular; reglas en modelos-celular.ts). Se compara y se
+ * escribe adentro de la fila: si un campo ya no vale lo que se veía al cambiarlo, rechaza sin tocar nada. O entran todos o ninguno.
+ */
+export async function cambiarModelos(x: unknown, correr?: CorrerPa, ruta = rutaModelos()): Promise<EstadoModelos> {
+  const cambios = leerCambios(x);
+  if (cambios === "cerrado") throw errorT("main.modelosSoloPc");
+  if (cambios === "forma") throw errorT("main.modelosForma");
+  await reescribir(ruta, (obj) => {
+    const hoy = leerConfig(obj ?? {});
+    let nuevo: Record<string, unknown> = obj ?? { version: 1 };
+    for (const { campo, antes, valor } of cambios) {
+      if (!valorValido(campo, valor, hoy)) throw errorT("main.modelosValorCelular");
+      const actual = valorDe(hoy, campo);
+      if (mismoValor(actual, valor)) continue;
+      if (!mismoValor(actual, antes)) throw errorT("main.modelosCambioEnPc");
+      nuevo = ponerCampo(nuevo, campo, valor);
+    }
+    return nuevo === obj || (!obj && Object.keys(nuevo).length === 1) ? null : nuevo;
+  });
+  return leerModelos(correr, ruta);
+}
+
+/** Lee el archivo, le aplica `fn` y lo escribe (tmp + rename), en fila con los demás guardados. `fn` devuelve `null` si no hay nada que escribir. */
+async function reescribir(ruta: string, fn: (obj: Record<string, unknown> | null) => Record<string, unknown> | null): Promise<void> {
   // Todo leer → unir → escribir va en fila por archivo: dos guardados seguidos se aplican uno tras otro (el segundo ve lo del primero).
   // La clave se saca sin esperar: con un `realpath` asíncrono el orden de la fila dependía de cuál terminaba primero, y en Windows el
   // realpath del archivo ya creado expande los nombres cortos (RUNNER~1) y daba otra clave que el del que todavía no existía.
@@ -161,7 +194,9 @@ export async function guardarModelos(x: unknown, correr?: CorrerPa, ruta = rutaM
   await enFilaModelos(clave, async () => {
     const crudo = await leerCrudo(ruta);
     if (crudo.error) throw new Error(crudo.error);
-    const texto = JSON.stringify(unir(crudo.obj, c), null, 2) + "\n";
+    const nuevo = fn(crudo.obj);
+    if (!nuevo) return;
+    const texto = JSON.stringify(nuevo, null, 2) + "\n";
     if (texto === crudo.texto) return;
     await mkdir(path.dirname(ruta), { recursive: true });
     // Si es un enlace (dotfiles), se escribe el archivo al que apunta.
@@ -175,7 +210,6 @@ export async function guardarModelos(x: unknown, correr?: CorrerPa, ruta = rutaM
       throw e;
     }
   });
-  return leerModelos(correr, ruta);
 }
 
 let tmps = 0;

@@ -2,8 +2,9 @@
 // los modelos locales y los límites de Gemini. Es el archivo `~/.config/trama/modelos.json` que también lee `pa`. Trabaja
 // sobre un borrador (modelos-borrador.ts): nada se escribe hasta Guardar, y sin archivo se muestra lo que corre hoy y no se
 // crea nada hasta que se guarda un cambio. Los modelos locales se detectan preguntándole a Ollama (`/api/tags`); acá no se
-// carga ninguno. Sólo se edita desde la PC (por la tailnet el main rechaza guardar).
-import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
+// carga ninguno. Desde el celular (`soloPc`) se cambian sólo el consejero y el
+// contexto (`cambiarModelos`, electron/modelos-celular.ts); lo demás se ve apagado, porque el main lo rechaza.
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { FileClock, Plus, X } from "lucide-react";
 import { Interruptor } from "../ui/componentes";
 import { MarcaModelo } from "../ui/MarcaModelo";
@@ -80,6 +81,7 @@ import {
   type Tipo,
 } from "./modelos-borrador";
 import { esClaude, urlOllama } from "../../electron/modelos-tipos";
+import { cambiosCelular } from "../../electron/modelos-celular";
 import type { EfectivoPa } from "../../electron/modelos-config";
 
 /** Para las capturas: `mdl` (con archivo), `mdl-agregar` (con el panel de otra dirección abierto), `mdl-lider` (el selector del líder abierto), `mdl-bajando` (un modelo a mitad de bajada), `mdl-sinollama` (Ollama sin instalar), `mdl-apagado` (instalado y apagado), `mdl-sugeridos` (los modelos sugeridos), `mdl-servidores` (lo que se detecta en la máquina), `mdl-prender` (con el aviso de prender abierto), `mdl-guias` (las guías de instalación), `mdl-win` (lo mismo visto desde Windows), `mdl-tope` (el aviso de un tope cruzado) y `sinmdl` (sin archivo). */
@@ -148,6 +150,22 @@ const gb = (n: number | null) => (n === null ? "" : `${(n / 1e9).toFixed(1)} GB`
 
 type Estado = Sondeo | "comprobando";
 
+/** El aviso aparece arriba de lo que se estaba cambiando, que puede haber quedado lejos. */
+const aLaVista = (n: HTMLElement | null) => n?.scrollIntoView({ block: "center" });
+
+/** Un pedazo de Ajustes que desde el celular se ve pero no se cambia: apagado y con «Sólo desde la PC». En la PC no agrega nada. */
+function Cerrado({ si, children }: { si: boolean; children: ReactNode }) {
+  if (!si) return children;
+  return (
+    <>
+      <p className="pn-solo-pc">{t("ajustes.aaSoloPc")}</p>
+      <fieldset disabled className="pn-cerrado">
+        {children}
+      </fieldset>
+    </>
+  );
+}
+
 /** El modelo de una fila y, si es de Claude, su esfuerzo. */
 export function EleccionSel({
   etiqueta,
@@ -191,6 +209,8 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
+  /** Lo que se quiso guardar desde el celular había cambiado en la PC: el panel ya muestra lo de ahora. */
+  const [choque, setChoque] = useState(false);
   const [estados, setEstados] = useState<Record<string, Estado>>(() => Object.fromEntries((b?.locales ?? []).flatMap((l) => { const s = sabido<Sondeo>(`ollama:${l.url}`); return s ? [[l.url, s]] : []; })));
   const [ag, setAg] = useState<{ url: string; sondeo: Estado | null } | null>(null);
   const [ollama, setOllama] = useState<Estado>(() => sabido<Sondeo>(`ollama:${URL_OLLAMA}`) ?? "comprobando");
@@ -375,7 +395,9 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
     setB(nuevo);
     setError(null);
     setOk(false);
+    setChoque(false);
   };
+  const soloPc = e.soloPc === true;
   const config = configDe(b);
   const hayCambio = sucio(e, b);
   const instaladosOl = typeof ollama === "object" && ollama.ok ? ollama.modelos : null;
@@ -390,7 +412,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
     setGuardando(true);
     setError(null);
     try {
-      const nuevo = await fuentePaneles.guardarModelos(config);
+      const nuevo = await (soloPc ? fuentePaneles.cambiarModelos(cambiosCelular(e.config, config)) : fuentePaneles.guardarModelos(config));
       if (!vivo.current) return;
       if (nuevo.version !== VERSION) throw new Error(t("error.version", { que: t("ajustes.mdlTitulo"), v: nuevo.version, conozco: VERSION }));
       setE(nuevo);
@@ -402,7 +424,14 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
       // La barra de cupos muestra el perfil guardado.
       avisarPerfil(perfilDe(nuevo.config));
     } catch (x) {
-      if (vivo.current) setError(mensaje(x));
+      // Desde el celular, si en la PC cambió lo mismo: se muestra lo de ahora, para elegir de nuevo sobre eso.
+      const nuevo = soloPc && mensaje(x) === t("main.modelosCambioEnPc") ? await fuentePaneles.modelos().catch(() => null) : null;
+      if (!vivo.current) return;
+      if (nuevo?.version === VERSION && !nuevo.error) {
+        setE(nuevo);
+        setB(borradorDe(nuevo));
+        setChoque(true);
+      } else setError(mensaje(x));
     } finally {
       if (vivo.current) setGuardando(false);
     }
@@ -471,7 +500,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
             ) : null}
           </div>
 
-          <Dato nombre="ajustes.mdlLider" que="ajustes.mdlLiderQue">
+          <Dato cerrado={soloPc} nombre="ajustes.mdlLider" que="ajustes.mdlLiderQue">
             <EleccionSel
               etiqueta={t("ajustes.mdlLider")}
               modelos={modelos}
@@ -488,7 +517,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
             ) : null}
           </Dato>
 
-          <Dato nombre="ajustes.mdlAutomatico" que="ajustes.mdlAutomaticoQue">
+          <Dato cerrado={soloPc} nombre="ajustes.mdlAutomatico" que="ajustes.mdlAutomaticoQue">
             <Interruptor activo={auto} alCambiar={(v) => cambiar(ponerAutomatico(b, v))} aria-label={t("ajustes.mdlAutomatico")} />
           </Dato>
 
@@ -527,7 +556,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
             </>
           ) : (
             <>
-              <Dato nombre="ajustes.mdlTodo" que="ajustes.mdlTodoQue">
+              <Dato cerrado={soloPc} nombre="ajustes.mdlTodo" que="ajustes.mdlTodoQue">
                 <div className="pn-sel">
                   <Selector
                     etiqueta={t("ajustes.mdlSelTodo")}
@@ -545,7 +574,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
                 const nombre = `mdl.t.${tipo}` as ClaveSola;
                 const eleccion = b.workers[tipo];
                 return (
-                  <Dato key={tipo} nombre={nombre} que={`mdl.t.${tipo}Que` as ClaveSola}>
+                  <Dato cerrado={soloPc} key={tipo} nombre={nombre} que={`mdl.t.${tipo}Que` as ClaveSola}>
                     <EleccionSel
                       etiqueta={t(nombre)}
                       modelos={modelos}
@@ -566,38 +595,45 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
           )}
 
           <CurvaModelos b={b} />
-          <ModelosParaWorkers b={b} cambiar={cambiar} planes={planes} />
+          <Cerrado si={soloPc}>
+            <ModelosParaWorkers b={b} cambiar={cambiar} planes={planes} />
+          </Cerrado>
 
-          <Dato nombre="ajustes.mdlOrquestador" que="ajustes.mdlOrquestadorQue">
+          <Dato cerrado={soloPc} nombre="ajustes.mdlOrquestador" que="ajustes.mdlOrquestadorQue">
             <AjustesOrquestador b={b} cambiar={cambiar} modelos={modelos} />
           </Dato>
 
-          <Dato nombre="ajustes.mdlPresets" que="ajustes.mdlPresetsQue">
+          <Dato cerrado={soloPc} nombre="ajustes.mdlPresets" que="ajustes.mdlPresetsQue">
             <AjustesPresets />
           </Dato>
 
-          <Dato nombre="ajustes.mdlAvances" que="ajustes.mdlAvancesQue">
+          <Dato cerrado={soloPc} nombre="ajustes.mdlAvances" que="ajustes.mdlAvancesQue">
             <Interruptor activo={b.avancesVivo} alCambiar={(v) => cambiar(ponerAvancesVivo(b, v))} aria-label={t("ajustes.mdlAvances")} />
           </Dato>
 
+          {choque ? (
+            <div className="pn-error" role="alert" ref={aLaVista}>
+              {t("main.modelosCambioEnPc")}
+            </div>
+          ) : null}
           <Dato nombre="ajustes.mdlCompactar" que="ajustes.mdlCompactarQue">
-            <AutocompactFilas b={b} cambiar={cambiar} />
+            <AutocompactFilas b={b} cambiar={cambiar} soloPc={soloPc} />
           </Dato>
 
           <Dato nombre="ajustes.mdlAdvisor" que="ajustes.mdlAdvisorQue">
             <AdvisorFilas b={b} cambiar={cambiar} motivo={e?.advisor?.motivo} />
           </Dato>
 
-          <Dato nombre="ajustes.mdlMemoria" que="ajustes.mdlMemoriaQue">
+          <Dato cerrado={soloPc} nombre="ajustes.mdlMemoria" que="ajustes.mdlMemoriaQue">
             <AjustesMemoria b={b} cambiar={cambiar} />
           </Dato>
 
-          <Dato nombre="ajustes.mdlPermitirMax" que="ajustes.mdlPermitirMaxQue">
+          <Dato cerrado={soloPc} nombre="ajustes.mdlPermitirMax" que="ajustes.mdlPermitirMaxQue">
             <Interruptor activo={b.permitir_max} alCambiar={(v) => cambiar(ponerPermitirMax(b, v))} aria-label={t("ajustes.mdlPermitirMax")} />
           </Dato>
 
           {e.agy ?? true ? (
-            <Dato nombre="ajustes.mdlDestrabar" que="ajustes.mdlDestrabarQue">
+            <Dato cerrado={soloPc} nombre="ajustes.mdlDestrabar" que="ajustes.mdlDestrabarQue">
               <ul className="pn-disp mdl-destrabar" aria-label={t("ajustes.mdlDestrabar")}>
                 {DESTRABAR_MODELOS.map((m) => {
                   const nombre = nombreGemini(`${m}-low`).replace(/ · low$/, "");
@@ -618,6 +654,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
 
       <Cat id="locales">
         <section className="pn-sec pn-edita">
+          <Cerrado si={soloPc}>
           <LocalesDetectados b={b} cambiar={cambiar} />
 
           <GuiaOllama estado={ollama} entorno={entorno} alMirar={() => void mirarOllama()} />
@@ -783,7 +820,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
               ) : null}
             </div>
           ) : null}
-
+          </Cerrado>
         </section>
       </Cat>
 
@@ -800,8 +837,10 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
         <CuposTarjetas b={b} uso={uso} plan={plan} />
       </Cat>
       <Cat id="cupos" orden={2}>
-        <PlanesSuscripcion b={b} cambiar={cambiar} planes={planes} />
-        <AjustesCupos Dato={Dato} b={b} cambiar={cambiar} uso={uso} />
+        <Cerrado si={soloPc}>
+          <PlanesSuscripcion b={b} cambiar={cambiar} planes={planes} />
+          <AjustesCupos Dato={Dato} b={b} cambiar={cambiar} uso={uso} />
+        </Cerrado>
       </Cat>
 
       <Acciones id="modelos" sucio={hayCambio} valido={valido} guardando={guardando} ok={ok} error={error} alGuardar={guardar} alCancelar={() => cambiar(borradorDe(e))} />

@@ -5,6 +5,7 @@
 import { useState, type ReactNode } from "react";
 import { t } from "../i18n";
 import { Interruptor } from "../ui/componentes";
+import { TOPES_CELULAR } from "../../electron/modelos-celular";
 import type { Borrador } from "./modelos-borrador";
 import {
   AUTOCOMPACT_FAMILIAS,
@@ -40,10 +41,14 @@ import { CompactaA, CompactaAvisos, CompactaResumen, useCompacta } from "./Ajust
 
 const NOMBRE: Record<Familia, string> = { haiku: "Haiku", sonnet: "Sonnet", opus: "Opus", gemini: "Gemini", codex: "ChatGPT" };
 
-/** `real`: cuándo compacta de verdad con ese tope (sólo en los líderes, AjustesCompactaReal.tsx). */
-function Fila({ fam, b, cambiar, rol, real }: { fam: Familia; b: Borrador; cambiar: (b: Borrador) => void; rol: Rol; real?: ReactNode }) {
+/**
+ * `real`: cuándo compacta de verdad con ese tope (sólo en los líderes, AjustesCompactaReal.tsx). `soloPc` (desde el celular): se elige de
+ * la lista que acepta el motor (`TOPES_CELULAR`); escribir otro número es de la PC.
+ */
+function Fila({ fam, b, cambiar, rol, real, soloPc = false }: { fam: Familia; b: Borrador; cambiar: (b: Borrador) => void; rol: Rol; real?: ReactNode; soloPc?: boolean }) {
+  const presets = soloPc ? TOPES_CELULAR : COMPACTAR_PRESETS;
   const valor = topeEfectivo(b, fam, rol);
-  const preset = valor !== null && (COMPACTAR_PRESETS as readonly number[]).includes(valor);
+  const preset = valor !== null && (presets as readonly number[]).includes(valor);
   const [abierto, setAbierto] = useState(false);
   const [texto, setTexto] = useState(valor !== null && !preset ? kDeTope(valor) : "");
   const otro = valor !== null && !preset ? true : abierto;
@@ -69,12 +74,12 @@ function Fila({ fam, b, cambiar, rol, real }: { fam: Familia; b: Borrador; cambi
         <button type="button" className="pn-chip-f" aria-pressed={valor === null} onClick={() => elegir(null)}>
           {t("ajustes.mdlCompactarNativo")}
         </button>
-        {COMPACTAR_PRESETS.map((n) => (
+        {presets.map((n) => (
           <button key={n} type="button" className="pn-chip-f" aria-pressed={valor === n} onClick={() => elegir(n)}>
             {kDeTope(n)} k
           </button>
         ))}
-        <button type="button" className="pn-chip-f" aria-pressed={otro} onClick={() => setAbierto(true)}>
+        <button type="button" className="pn-chip-f" aria-pressed={otro} disabled={soloPc} data-tip={soloPc ? t("ajustes.aaSoloPc") : undefined} onClick={() => setAbierto(true)}>
           {t("ajustes.mdlCompactarOtro")}
         </button>
       </div>
@@ -87,6 +92,7 @@ function Fila({ fam, b, cambiar, rol, real }: { fam: Familia; b: Borrador; cambi
             min={COMPACTAR_MIN_K}
             max={COMPACTAR_MAX_K}
             step={10}
+            disabled={soloPc}
             value={texto}
             placeholder={valor === null ? "300" : kDeTope(valor)}
             aria-label={t("ajustes.mdlCompactarOtroDe", { modelo: nombre })}
@@ -206,7 +212,7 @@ function ChatsLargosFilas({ b, cambiar }: { b: Borrador; cambiar: (b: Borrador) 
   );
 }
 
-export function AutocompactFilas({ b, cambiar }: { b: Borrador; cambiar: (b: Borrador) => void }) {
+export function AutocompactFilas({ b, cambiar, soloPc = false }: { b: Borrador; cambiar: (b: Borrador) => void; soloPc?: boolean }) {
   const igual = b.autocompactLider === null;
   const medidas = useCompacta(b);
   const igualOrquestador = b.autocompactOrquestador === null;
@@ -226,9 +232,9 @@ export function AutocompactFilas({ b, cambiar }: { b: Borrador; cambiar: (b: Bor
         </div>
         {!manual ? <p className="pn-alt">{presets.find((p) => p.id === b.orquestacion.presetContexto)?.nota}</p> : <>
           <div className="mdl-compactar-tit">{t("ajustes.mdlCompactarWorkers")}</div>
-          {AUTOCOMPACT_FAMILIAS.map((f) => <Fila key={f} fam={f} b={b} cambiar={cambiar} rol="workers" />)}
+          {AUTOCOMPACT_FAMILIAS.map((f) => <Fila key={f} fam={f} b={b} cambiar={cambiar} rol="workers" soloPc={soloPc} />)}
           <div className="mdl-compactar-tit mdl-compactar-igual"><span>{t("ajustes.mdlCompactarOrquestadorIgual")}</span><Interruptor activo={igualOrquestador} alCambiar={(v) => cambiar(separarOrquestador(b, !v))} aria-label={t("ajustes.mdlCompactarOrquestadorIgual")} /></div>
-          {igualOrquestador ? null : AUTOCOMPACT_FAMILIAS.map((f) => <Fila key={`o-${f}`} fam={f} b={b} cambiar={cambiar} rol="orquestador" />)}
+          {igualOrquestador ? null : AUTOCOMPACT_FAMILIAS.map((f) => <Fila key={`o-${f}`} fam={f} b={b} cambiar={cambiar} rol="orquestador" soloPc={soloPc} />)}
         </>}
       </section>
       <section className="mdl-compactar-grupo">
@@ -238,10 +244,13 @@ export function AutocompactFilas({ b, cambiar }: { b: Borrador; cambiar: (b: Bor
         <Interruptor activo={igual} alCambiar={(v) => cambiar(separarLideres(b, !v))} aria-label={t("ajustes.mdlCompactarIgual")} />
       </div>
       <CompactaAvisos medidas={medidas} />
-      {igual ? <CompactaResumen b={b} medidas={medidas} /> : AUTOCOMPACT_FAMILIAS.map((f) => <Fila key={`l-${f}`} fam={f} b={b} cambiar={cambiar} rol="lideres" real={<CompactaA fam={f} medidas={medidas} />} />)}
+      {igual ? <CompactaResumen b={b} medidas={medidas} /> : AUTOCOMPACT_FAMILIAS.map((f) => <Fila key={`l-${f}`} fam={f} b={b} cambiar={cambiar} rol="lideres" soloPc={soloPc} real={<CompactaA fam={f} medidas={medidas} />} />)}
       </section>
-      <NotaCompactarFilas b={b} cambiar={cambiar} />
-      <ChatsLargosFilas b={b} cambiar={cambiar} />
+      {soloPc ? <p className="pn-solo-pc">{t("ajustes.aaSoloPc")}</p> : null}
+      <fieldset disabled={soloPc} className={`mdl-compactar${soloPc ? " pn-cerrado" : ""}`}>
+        <NotaCompactarFilas b={b} cambiar={cambiar} />
+        <ChatsLargosFilas b={b} cambiar={cambiar} />
+      </fieldset>
     </div>
   );
 }

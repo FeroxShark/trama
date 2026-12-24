@@ -23,7 +23,7 @@ import { cancelarTodo, guardarTodo, publicar, resumen, suscribir } from "./ajust
 import { agregarDispositivo, alternarAcceso, quitarAplicando, remotoDesde, remotoPara, type BorradorRemoto } from "./ajustes-borrador";
 
 /** Las partes de una fila de Ajustes (la misma de Ajustes.tsx, que la pasa para no repetirla). */
-export type FilaDato = (p: { nombre: ClaveSola; que: ClaveSola; icono?: ReactNode; children: ReactNode }) => ReactNode;
+export type FilaDato = (p: { nombre: ClaveSola; que: ClaveSola; icono?: ReactNode; cerrado?: boolean; children: ReactNode }) => ReactNode;
 
 /**
  * El motivo de una validación: la clave que devuelve valida-ajustes.ts, traducida. Los topes que mencionan van como

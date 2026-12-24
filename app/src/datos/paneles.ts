@@ -19,6 +19,7 @@ import type { Arranque, Medido } from "../../electron/arranque";
 import type { EstadoModelos, Sondeo } from "../../electron/modelos-config";
 import type { Compacta, PedidoCompacta } from "../../electron/compacta-real";
 import type { ConfigModelos } from "../../electron/modelos-tipos";
+import { ponerCampo, type CambioCelular } from "../../electron/modelos-celular";
 import { presetsFabrica, type ConfigPresets } from "../../electron/presets-tipos";
 import type { EstadoPresets } from "../../electron/presets";
 import type { Bajada } from "../../electron/ollama-bajar";
@@ -177,6 +178,8 @@ export interface FuentePaneles {
   compactaModelos(pedidos: PedidoCompacta[]): Promise<Compacta[]>;
   /** Guarda esa config (y las filas de `~/CLAUDE.md` que salen de ella); rechaza con el motivo sin haber escrito nada. */
   guardarModelos(config: ConfigModelos): Promise<EstadoModelos>;
+  /** Cambia sólo el consejero y el contexto: lo que se puede guardar desde el celular. Rechaza si en la PC cambió lo mismo mientras tanto. */
+  cambiarModelos(cambios: CambioCelular[]): Promise<EstadoModelos>;
   /** Presets de skills por tipo de worker (`~/.config/trama/presets.json`). */
   presets(): Promise<EstadoPresets>;
   /** Guarda los presets de skills; rechaza con el motivo sin haber escrito nada. */
@@ -405,7 +408,8 @@ const fija: FuentePaneles = {
     // `mdl-curva*`: con ChatGPT Plus elegido, para que el gráfico tenga las tres suscripciones.
     if (MODO.variante?.startsWith("mdl-curva")) modelosFijos.config.planes = { openai: "ChatGPT Plus" };
     // Como el real: la config enseguida, sin `efectivo` (eso va por `efectivoModelos`).
-    return { ...structuredClone(modelosFijos), efectivo: null };
+    // `mdl-cel`, `mdl-compactar-cel`: lo que ve quien entra desde el celular (sólo cambia el consejero y el contexto).
+    return { ...structuredClone(modelosFijos), efectivo: null, soloPc: MODO.variante?.startsWith("mdl") === true && MODO.variante.endsWith("-cel") };
   },
   async efectivoModelos() {
     // `mdl-efectivo-tarda`: `pa --modelos` no contesta nunca (se ve «Hoy elegiría» en espera con el resto ya a la vista).
@@ -427,6 +431,14 @@ const fija: FuentePaneles = {
     }
     modelosFijos = { ...(modelosFijos ?? MODELOS_FIJOS(false)), existe: true, config: structuredClone(config) };
     return { ...structuredClone(modelosFijos), efectivo: null };
+  },
+  async cambiarModelos(cambios) {
+    await espera(150);
+    const hoy = modelosFijos ?? MODELOS_FIJOS(false);
+    let c: Record<string, unknown> = structuredClone(hoy.config);
+    for (const x of cambios) c = ponerCampo(c, x.campo, x.valor);
+    modelosFijos = { ...hoy, existe: true, config: c as ConfigModelos };
+    return { ...structuredClone(modelosFijos), efectivo: null, soloPc: true };
   },
   async presets() {
     presetsFijos ??= { version: 1, ruta: "presets.json", existe: false, config: presetsFabrica() };
@@ -950,6 +962,9 @@ const conPa = (m: NonNullable<typeof main>): FuentePaneles => ({
   },
   async guardarModelos(config) {
     return (await m.paneles.guardarModelos(config).catch(fallar)) as EstadoModelos;
+  },
+  async cambiarModelos(cambios) {
+    return (await m.paneles.cambiarModelos(cambios).catch(fallar)) as EstadoModelos;
   },
   async presets() {
     return (await m.paneles.presets().catch(fallar)) as EstadoPresets;

@@ -3642,6 +3642,8 @@ export const en = {
   "main.modelosRoto": "Can't read {ruta}: {e}. I won't write over it; fix it or delete it first.",
   "main.modelosVersion": "{ruta} has version {v}, and I only know version 1. I won't write over it.",
   "main.modelosSoloPc": "The models can only be saved from the computer, not through the tailnet",
+  "main.modelosValorCelular": "That can't be set from the phone. Pick one of the options shown.",
+  "main.modelosCambioEnPc": "This changed on the computer in the meantime. You're now seeing the current values: choose again and save.",
   "main.ollamaHttp": "Ollama answered with an error ({n})",
   "main.ollamaNoEs": "That address answers, but it doesn't look like Ollama",
   "main.ollamaTarda": "Ollama took too long to answer",
