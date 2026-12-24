@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { tiposDeRutas } from "../electron/archivo-existe.ts";
-import { carpetasDeBusqueda, esNombreSuelto, nombresSueltosDe, partirNombres, planDeNombres, resolverNombres } from "../src/hilo/nombres-sueltos.ts";
+import { bloques } from "../src/hilo/markdown.ts";
+import { carpetasDeBusqueda, esNombreSuelto, nombresSueltosDe, partirNombres, planDeNombres, resolverNombres, rutaDeNombre, ultimaCarpeta } from "../src/hilo/nombres-sueltos.ts";
 
 /** Lo que contestaría el main: sólo existen las rutas de `existen` (como archivo). */
 const existen = (...rutas: string[]) => Object.fromEntries(rutas.map((r) => [r, "archivo" as const]));
@@ -20,15 +21,15 @@ test("Linux: una carpeta y debajo a.wav y b.wav que existen se vuelven tocables 
   assert.deepEqual(nombresSueltosDe(texto, "linux"), ["b.wav", "a.wav", "c.wav"].sort((x, y) => texto.indexOf(x) - texto.indexOf(y)));
   const plan = planDeNombres(texto, null, "linux");
   const res = resolverNombres(plan, existen("/home/ana/voz/a.wav", "/home/ana/voz/b.wav"), "linux");
-  assert.equal(res.get("a.wav"), "/home/ana/voz/a.wav");
-  assert.equal(res.get("b.wav"), "/home/ana/voz/b.wav");
-  assert.equal(res.has("c.wav"), false, "lo que no existe queda como texto");
+  assert.equal(res.porNombre.get("a.wav"), "/home/ana/voz/a.wav");
+  assert.equal(res.porNombre.get("b.wav"), "/home/ana/voz/b.wav");
+  assert.equal(res.porNombre.has("c.wav"), false, "lo que no existe queda como texto");
 });
 
 test("si nada existe, no se vuelve tocable", () => {
   const plan = planDeNombres("En `/home/ana/voz/`:\n\n- a.wav\n- b.wav", null, "linux");
-  assert.equal(resolverNombres(plan, {}, "linux").size, 0);
-  assert.equal(resolverNombres(plan, { "/home/ana/voz/a.wav": null, "/home/ana/voz/b.wav": "carpeta" }, "linux").size, 0);
+  assert.equal(resolverNombres(plan, {}, "linux").porNombre.size, 0);
+  assert.equal(resolverNombres(plan, { "/home/ana/voz/a.wav": null, "/home/ana/voz/b.wav": "carpeta" }, "linux").porNombre.size, 0);
 });
 
 test("`../x.wav` nunca se resuelve, ni como código ni en una lista", () => {
@@ -42,14 +43,16 @@ test("sin carpeta que lo nombre ni carpeta del chat no se busca nada; con la del
   const plan = planDeNombres("En `/home/ana/voz/`:\n\n- a.wav", "/home/ana/proyecto", "linux");
   assert.deepEqual(plan.rutas, ["/home/ana/voz/a.wav", "/home/ana/proyecto/a.wav"]);
   const soloChat = resolverNombres(plan, existen("/home/ana/proyecto/a.wav"), "linux");
-  assert.equal(soloChat.get("a.wav"), "/home/ana/proyecto/a.wav");
+  assert.equal(soloChat.porNombre.get("a.wav"), "/home/ana/proyecto/a.wav");
   const ambas = resolverNombres(plan, existen("/home/ana/proyecto/a.wav", "/home/ana/voz/a.wav"), "linux");
-  assert.equal(ambas.get("a.wav"), "/home/ana/voz/a.wav", "gana la carpeta del mensaje");
+  assert.equal(ambas.porNombre.get("a.wav"), "/home/ana/voz/a.wav", "gana la carpeta del mensaje");
 });
 
-test("en prosa fuera de una lista un nombre suelto no se toca; en una lista, sí; una ruta absoluta no se parte", () => {
-  assert.deepEqual(nombresSueltosDe("Mirá `/home/ana/voz/` y a.wav.", "linux"), []);
+test("en prosa y en tabla también se buscan (después de los de lista o código); una ruta absoluta no se parte", () => {
+  assert.deepEqual(nombresSueltosDe("Mirá `/home/ana/voz/` y a.wav.", "linux"), ["a.wav"]);
+  assert.deepEqual(nombresSueltosDe("Está prosa.wav.\n\n| archivo |\n|---|\n| tabla.wav |\n\n- lista.wav: enojado", "linux"), ["lista.wav", "prosa.wav", "tabla.wav"]);
   assert.deepEqual(nombresSueltosDe("- /home/ana/voz/a.wav\n- ver a.wav.", "linux"), ["a.wav"]);
+  assert.deepEqual(partirNombres("ver codigo.ts:12"), ["ver codigo.ts:12"]);
   assert.deepEqual(partirNombres("ver a.wav, luego b.mp3."), ["ver ", { nombre: "a.wav" }, ", luego ", { nombre: "b.mp3" }, "."]);
   assert.deepEqual(partirNombres("sin nada.aquí zzz"), ["sin nada.aquí zzz"]);
 });
@@ -63,9 +66,9 @@ test("Windows (path.win32): carpeta con letra de unidad, barras mezcladas y may�
     rutas: [path.win32.join("C:\\MaxCurat\\vista_previa\\voz", "intensidad_neutral.wav"), "D:\\Trabajo\\intensidad_neutral.wav"],
   });
   const res = resolverNombres(plan, existen("C:\\MaxCurat\\vista_previa\\voz\\intensidad_neutral.wav", "C:\\MaxCurat\\vista_previa\\voz\\Intensidad_Enojado_3.WAV"), "win32");
-  assert.equal(res.get("intensidad_neutral.wav"), "C:\\MaxCurat\\vista_previa\\voz\\intensidad_neutral.wav");
-  assert.equal(res.get("intensidad_enojado_3.wav"), "C:\\MaxCurat\\vista_previa\\voz\\Intensidad_Enojado_3.WAV", "la clave no distingue mayúsculas en Windows");
-  assert.equal(res.size, 2);
+  assert.equal(res.porNombre.get("intensidad_neutral.wav"), "C:\\MaxCurat\\vista_previa\\voz\\intensidad_neutral.wav");
+  assert.equal(res.porNombre.get("intensidad_enojado_3.wav"), "C:\\MaxCurat\\vista_previa\\voz\\Intensidad_Enojado_3.WAV", "la clave no distingue mayúsculas en Windows");
+  assert.equal(res.porNombre.size, 2);
   assert.equal(plan.rutas.some((r) => r.includes("fuera")), false);
 });
 
@@ -86,4 +89,26 @@ test("tiposDeRutas (el main): archivo, carpeta, lo que falta, un secreto y lo no
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+for (const [plat, a, b, sep] of [["linux", "/home/ana/voz", "/home/ana/otra", "/"], ["win32", "C:\\MaxCurat\\voz", "C:\\MaxCurat\\otra", "\\"]] as const) {
+  test(`${plat}: el mismo nombre en dos carpetas abre el de la carpeta nombrada antes de él`, () => {
+    const texto = `En \`${a}${sep}\`:\n\n- x.wav\n\nEn \`${b}${sep}\`:\n\n- x.wav\n- solo.wav`;
+    const res = resolverNombres(planDeNombres(texto, null, plat), existen(`${a}${sep}x.wav`, `${b}${sep}x.wav`, `${a}${sep}solo.wav`), plat);
+    const bs = bloques(texto);
+    assert.equal(ultimaCarpeta(bs.slice(0, 2), plat), a);
+    assert.equal(ultimaCarpeta(bs, plat), b);
+    assert.equal(rutaDeNombre("x.wav", a, res, plat), `${a}${sep}x.wav`);
+    assert.equal(rutaDeNombre("x.wav", b, res, plat), `${b}${sep}x.wav`);
+    assert.equal(rutaDeNombre("solo.wav", b, res, plat), `${a}${sep}solo.wav`, "si en la cercana no está, el que exista");
+    assert.equal(rutaDeNombre("x.wav", null, res, plat), `${a}${sep}x.wav`);
+    assert.equal(rutaDeNombre("falta.wav", a, res, plat), undefined);
+  });
+}
+
+test("el mensaje de la captura de #7 (Windows): los cinco nombres se buscan en la carpeta nombrada", () => {
+  const nombres = ["neutral", "enojado_3", "enojado_9", "triste_3", "triste_8"].map((x) => `intensidad_${x}.wav`);
+  const texto = `**Para que escuches** (mismo texto en las cinco, en \`C:\\MaxCurat\\vista_previa\\voz\\\`):\n\n${nombres.map((n) => `- \`${n}\`: enojado.`).join("\n")}`;
+  const plan = planDeNombres(texto, null, "win32");
+  assert.deepEqual(plan.rutas, nombres.map((n) => `C:\\MaxCurat\\vista_previa\\voz\\${n}`));
 });

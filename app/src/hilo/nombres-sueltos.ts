@@ -5,7 +5,7 @@
 import { tipoDeArchivo } from "../../electron/archivo-ruta.ts";
 import type { Plataforma } from "../../electron/rutas.ts";
 import { bloques, trozos, type Bloque } from "./markdown.ts";
-import { rutasMencionadas } from "./rutas-mencionadas.ts";
+import { rutasDeBloques, rutasMencionadas } from "./rutas-mencionadas.ts";
 
 /** Cuántos nombres distintos se buscan por mensaje, y cuántas carpetas donde buscar. */
 export const MAX_NOMBRES = 24;
@@ -25,7 +25,7 @@ export function esNombreSuelto(s: string): boolean {
 export const claveNombre = (n: string, plat: Plataforma): string => (plat === "win32" ? n.toLowerCase() : n);
 
 // Un nombre en prosa: sin espacios, sin pegarse a una ruta (`/a/b.wav`), ni a otra palabra, ni a un guion o punto.
-const NOMBRE_EN_PROSA = /(?<![\p{L}\p{N}_.\-\\\/:~])[\p{L}\p{N}_][\p{L}\p{N}_\-.]*\.[A-Za-z0-9]{1,8}(?![\p{L}\p{N}_\-\\\/:])/gu;
+const NOMBRE_EN_PROSA = /(?<![\p{L}\p{N}_.\-\\\/:~])[\p{L}\p{N}_][\p{L}\p{N}_\-.]*\.[A-Za-z0-9]{1,8}(?![\p{L}\p{N}_\-\\\/]|:\S)/gu;
 
 /** Parte un trozo de prosa en texto y nombres sueltos (lo que `esNombreSuelto` acepta), en su lugar. */
 export function partirNombres(texto: string): Array<string | { nombre: string }> {
@@ -43,17 +43,18 @@ export function partirNombres(texto: string): Array<string | { nombre: string }>
   return out;
 }
 
-type Agregar = (nombre: string) => void;
+/** `seguro`: en código en línea o en una lista; lo demás (prosa, tabla) entra al tope después. */
+type Agregar = (nombre: string, seguro: boolean) => void;
 
 function deLinea(texto: string, enLista: boolean, agregar: Agregar) {
   for (const x of trozos(texto)) {
     if (x.tipo === "link" || x.tipo === "img") continue;
     if (x.tipo === "code") {
-      if (esNombreSuelto(x.texto)) agregar(x.texto);
+      if (esNombreSuelto(x.texto)) agregar(x.texto, true);
     } else if (x.tipo === "b" || x.tipo === "i" || x.tipo === "s") {
       deLinea(x.texto, enLista, agregar);
-    } else if (enLista) {
-      for (const p of partirNombres(x.texto)) if (typeof p !== "string") agregar(p.nombre);
+    } else {
+      for (const p of partirNombres(x.texto)) if (typeof p !== "string") agregar(p.nombre, enLista);
     }
   }
 }
@@ -75,19 +76,40 @@ function deBloques(bs: readonly Bloque[], agregar: Agregar, enLista = false) {
   }
 }
 
-/** Los nombres sueltos del mensaje (en código en línea o en una lista), sin repetir, hasta `MAX_NOMBRES`. */
+/** Los nombres sueltos del mensaje, sin repetir, hasta `MAX_NOMBRES`: primero los de código en línea o lista, después los de la prosa. */
 export function nombresSueltosDe(texto: string, plat: Plataforma = "linux"): string[] {
   if (!texto) return [];
-  const vistos = new Set<string>();
-  const out: string[] = [];
-  deBloques(bloques(texto), (n) => {
+  const seguros: string[] = [];
+  const resto: string[] = [];
+  deBloques(bloques(texto), (n, seguro) => (seguro ? seguros : resto).push(n));
+  const vistos = new Map<string, string>();
+  for (const n of [...seguros, ...resto]) {
     const k = claveNombre(n, plat);
-    if (vistos.has(k) || out.length >= MAX_NOMBRES) return;
-    vistos.add(k);
-    out.push(n);
-  });
-  return out;
+    if (!vistos.has(k) && vistos.size < MAX_NOMBRES) vistos.set(k, n);
+  }
+  return [...vistos.values()];
 }
+
+/** La última carpeta absoluta que nombran estos bloques: la que vale para los nombres que vienen después. */
+export function ultimaCarpeta(bs: readonly Bloque[], plat: Plataforma = "linux"): string | null {
+  return rutasDeBloques(bs, plat).filter((r) => r.tipo === "carpeta").at(-1)?.ruta.replace(/[\\\/]+$/, "") ?? null;
+}
+
+/**
+ * Qué archivo abre un nombre: el de la carpeta que el mensaje nombró último antes de él (el mismo nombre puede estar en dos) y,
+ * si ahí no está, el primero hallado. Sólo devuelve rutas que el main confirmó.
+ */
+export function rutaDeNombre(nombre: string, cercana: string | null, res: Resueltos, plat: Plataforma = "linux"): string | undefined {
+  const junto = cercana ? unir(cercana, nombre, plat) : null;
+  return junto && res.existen.has(junto) ? junto : res.porNombre.get(claveNombre(nombre, plat));
+}
+
+export type Resueltos = {
+  /** `claveNombre` → la primera ruta (en el orden de búsqueda) que es un archivo. */
+  porNombre: ReadonlyMap<string, string>;
+  /** Todas las rutas preguntadas que son un archivo. */
+  existen: ReadonlySet<string>;
+};
 
 const esAbsoluta = (s: string, plat: Plataforma) =>
   plat === "win32" ? /^(?:[A-Za-z]:[\\\/]|~[\\\/])/.test(s) : /^(?:\/(?!\/)|~\/)/.test(s);
@@ -132,17 +154,19 @@ export function planDeNombres(texto: string, cwd: string | null, plat: Plataform
   return { candidatos, rutas: candidatos.flatMap((c) => c.rutas) };
 }
 
-/** Los nombres que el main confirmó como archivo: cada uno con la primera ruta (en el orden de búsqueda) que existe. La clave es `claveNombre`. */
+/** Lo que el main confirmó como archivo, a partir de sus respuestas (una por `plan.rutas`). */
 export function resolverNombres(
   plan: PlanNombres,
   tipos: Readonly<Record<string, "archivo" | "carpeta" | null | undefined>> | ReadonlyMap<string, "archivo" | "carpeta" | null>,
   plat: Plataforma = "linux",
-): Map<string, string> {
+): Resueltos {
   const tipo = (r: string) => (tipos instanceof Map ? tipos.get(r) : (tipos as Record<string, string | null | undefined>)[r]);
-  const out = new Map<string, string>();
+  const porNombre = new Map<string, string>();
+  const existen = new Set<string>();
   for (const c of plan.candidatos) {
-    const hallada = c.rutas.find((r) => tipo(r) === "archivo");
-    if (hallada) out.set(claveNombre(c.nombre, plat), hallada);
+    const halladas = c.rutas.filter((r) => tipo(r) === "archivo");
+    for (const r of halladas) existen.add(r);
+    if (halladas.length) porNombre.set(claveNombre(c.nombre, plat), halladas[0]);
   }
-  return out;
+  return { porNombre, existen };
 }

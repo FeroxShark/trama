@@ -37,7 +37,7 @@ import {
   CopiarRuta,
 } from "./TarjetaRuta";
 import { partirProsa, rutaDeCodigo } from "./rutas-mencionadas";
-import { claveNombre, esNombreSuelto, partirNombres, planDeNombres, resolverNombres } from "./nombres-sueltos";
+import { esNombreSuelto, partirNombres, planDeNombres, resolverNombres, rutaDeNombre, ultimaCarpeta, type Resueltos } from "./nombres-sueltos";
 import {
   bloques,
   carpetaRelativa,
@@ -144,20 +144,23 @@ function Carpeta({ texto }: { texto: string }) {
 
 /**
  * Los nombres sueltos del mensaje (`a.wav`) que el main confirmó que existen en una carpeta que el mismo mensaje nombra o en la del
- * chat: nombre (`claveNombre`) → ruta absoluta. Vacío hasta que el main contesta; sin él, el nombre queda como texto.
+ * chat. Vacío hasta que el main contesta; sin él, el nombre queda como texto.
  */
-const NombresResueltos = createContext<ReadonlyMap<string, string>>(new Map());
+const SIN_NOMBRES: Resueltos = { porNombre: new Map(), existen: new Set() };
+const NombresResueltos = createContext<Resueltos>(SIN_NOMBRES);
+/** La carpeta nombrada último antes de donde se está pintando: decide entre dos archivos del mismo nombre. */
+const CarpetaCercana = createContext<string | null>(null);
 
 /** Pregunta al main cuáles de los nombres sueltos de `texto` existen (una sola vez por mensaje terminado). */
-function useNombresResueltos(texto: string, vivo: boolean): ReadonlyMap<string, string> {
+function useNombresResueltos(texto: string, vivo: boolean): Resueltos {
   const cwd = useContext(CarpetaDelChat);
   const maquina = useContext(MaquinaDelChat);
   const plat = plataformaActual();
   const plan = useMemo(() => (vivo || maquina || !esVentana() ? null : planDeNombres(texto, cwd, plat)), [texto, cwd, maquina, plat, vivo]);
-  const [res, setRes] = useState<ReadonlyMap<string, string>>(new Map());
+  const [res, setRes] = useState<Resueltos>(SIN_NOMBRES);
   useEffect(() => {
     if (!plan?.rutas.length) {
-      setRes((a) => (a.size ? new Map() : a));
+      setRes(SIN_NOMBRES);
       return;
     }
     let vigente = true;
@@ -175,7 +178,7 @@ function useNombresResueltos(texto: string, vivo: boolean): ReadonlyMap<string, 
 
 /** Un nombre suelto: tocable (visor, «Mostrar en la carpeta», «Copiar la ruta») si el main lo encontró; si no, el texto de siempre. */
 function NombreSuelto({ nombre, codigo }: { nombre: string; codigo: boolean }) {
-  const ruta = useContext(NombresResueltos).get(claveNombre(nombre, plataformaActual()));
+  const ruta = rutaDeNombre(nombre, useContext(CarpetaCercana), useContext(NombresResueltos), plataformaActual());
   if (!ruta) return codigo ? <code data-ruta="">{nombre}</code> : <>{nombre}</>;
   return <ArchivoEnLinea item={{ tipo: /\.html?$/i.test(ruta) ? "html" : "archivo", ruta }} texto={nombre} />;
 }
@@ -192,10 +195,10 @@ function archivoDeCodigo(texto: string, plat: Plataforma) {
 
 function enLinea(
   texto: string,
-  op: { vivo?: boolean; enlaces?: boolean; lista?: boolean; plat?: Plataforma } = {},
+  op: { vivo?: boolean; enlaces?: boolean; plat?: Plataforma } = {},
 ): ReactNode[] {
   const plat = op.plat ?? plataformaActual();
-  const adentro = (s: string) => enLinea(s, { enlaces: op.enlaces, lista: op.lista, plat });
+  const adentro = (s: string) => enLinea(s, { enlaces: op.enlaces, plat });
   return trozos(texto, op).map((x, i) =>
     x.tipo === "code" &&
     op.enlaces !== false &&
@@ -231,7 +234,7 @@ function enLinea(
         {x.texto === x.url ? x.texto : enLinea(x.texto, { enlaces: false, plat })}
       </Enlace>
     ) : op.enlaces !== false && esVentana() ? (
-      <Fragment key={i}>{prosa(x.texto, op.lista, plat)}</Fragment>
+      <Fragment key={i}>{prosa(x.texto, plat)}</Fragment>
     ) : (
       x.texto
     ),
@@ -239,18 +242,14 @@ function enLinea(
 }
 
 /** Las rutas que la prosa nombra sin comillas invertidas también se tocan donde están. */
-function prosa(texto: string, lista = false, plat: Plataforma = plataformaActual()): ReactNode[] {
+function prosa(texto: string, plat: Plataforma = plataformaActual()): ReactNode[] {
   return partirProsa(texto, plat).map((p, j) =>
     typeof p === "string" ? (
-      lista ? (
-        <Fragment key={j}>
-          {partirNombres(p).map((n, k) =>
-            typeof n === "string" ? n : <NombreSuelto key={k} nombre={n.nombre} codigo={false} />,
-          )}
-        </Fragment>
-      ) : (
-        p
-      )
+      <Fragment key={j}>
+        {partirNombres(p).map((n, k) =>
+          typeof n === "string" ? n : <NombreSuelto key={k} nombre={n.nombre} codigo={false} />,
+        )}
+      </Fragment>
     ) : p.tipo === "carpeta" ? (
       <Carpeta key={j} texto={p.ruta} />
     ) : (
@@ -323,10 +322,12 @@ const Codigo = memo(function Codigo({
 
 function Items({ l, vivo, plat, cifras = 0 }: { l: Lista; vivo: boolean; plat: Plataforma; cifras?: number }) {
   const L = l.tipo;
+  let cercana = useContext(CarpetaCercana);
   return (
     <L start={l.desde} {...(L === "ol" ? margenNumeros(Math.max(cifras, cifrasDe(l))) : {})}>
       {l.items.map((x, k) => {
         const ultimo = vivo && k === l.items.length - 1;
+        cercana = ultimaCarpeta([{ tipo: "p", texto: x.texto }], plat) ?? cercana;
         return (
           <li
             key={k}
@@ -334,7 +335,8 @@ function Items({ l, vivo, plat, cifras = 0 }: { l: Lista; vivo: boolean; plat: P
               x.hecho === undefined ? undefined : x.hecho ? "x" : ""
             }
           >
-            {enLinea(x.texto, { vivo: ultimo && !x.sub && !x.bloques, lista: true, plat })}
+            <CarpetaCercana.Provider value={cercana}>
+            {enLinea(x.texto, { vivo: ultimo && !x.sub && !x.bloques, plat })}
             {x.bloques?.map((b, j) => (
               <Pieza
                 key={j}
@@ -343,6 +345,7 @@ function Items({ l, vivo, plat, cifras = 0 }: { l: Lista; vivo: boolean; plat: P
               />
             ))}
             {x.sub ? <Items l={x.sub} vivo={ultimo} plat={plat} /> : null}
+            </CarpetaCercana.Provider>
           </li>
         );
       })}
@@ -468,8 +471,25 @@ export const Texto = memo(function Texto({
   );
   const cifras = useMemo(() => cifrasDelMensaje(bs), [bs]);
   const nombres = useNombresResueltos(texto, vivo || propio);
+  const plat = usePlataformaChat();
+  // La carpeta vigente al empezar cada bloque (y adentro de él, salvo en las listas, que la llevan ítem por ítem).
+  const cercanas = useMemo(() => {
+    const out = new Map<Bloque, string | null>();
+    if (!nombres.existen.size) return out;
+    let c: string | null = null;
+    for (const b of bs) {
+      const despues: string | null = ultimaCarpeta([b], plat) ?? c;
+      out.set(b, b.tipo === "ol" || b.tipo === "ul" ? c : despues);
+      c = despues;
+    }
+    return out;
+  }, [bs, nombres, plat]);
   const pintar = (l: Bloque[]) =>
-    l.map((b, i) => <Pieza key={i} b={b} vivo={vivo && i === l.length - 1} cifras={b.tipo === "ol" ? cifras : undefined} />);
+    l.map((b, i) => (
+      <CarpetaCercana.Provider key={i} value={cercanas.get(b) ?? null}>
+        <Pieza b={b} vivo={vivo && i === l.length - 1} cifras={b.tipo === "ol" ? cifras : undefined} />
+      </CarpetaCercana.Provider>
+    ));
   const partes = corte ? partir(bs, corte) : null;
   return (
     <NombresResueltos.Provider value={nombres}>

@@ -180,7 +180,11 @@ function recorrerBloques(bs: readonly Bloque[], plat: Plataforma, agregar: (tipo
  * nombrados en `texto` para la plataforma `plat`, en orden de aparición, sin duplicados y hasta 6.
  */
 export function rutasMencionadas(texto: string, plat: Plataforma = "linux"): RutaMencionada[] {
-  if (!texto) return [];
+  return texto ? rutasDeBloques(bloques(texto), plat) : [];
+}
+
+/** Lo mismo sobre bloques ya parseados. */
+export function rutasDeBloques(bs: readonly Bloque[], plat: Plataforma = "linux"): RutaMencionada[] {
   const out: RutaMencionada[] = [];
   const vistas = new Set<string>();
   const agregar = (tipo: TipoRutaMencionada, ruta: string) => {
@@ -190,7 +194,7 @@ export function rutasMencionadas(texto: string, plat: Plataforma = "linux"): Rut
     vistas.add(clave);
     out.push({ tipo, ruta });
   };
-  recorrerBloques(bloques(texto), plat, agregar);
+  recorrerBloques(bs, plat, agregar);
   return out;
 }
 
