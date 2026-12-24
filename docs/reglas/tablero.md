@@ -97,3 +97,14 @@ abre `VerArchivo` y no elige. El marco reserva el lugar con la medida del item (
 - **La respuesta es de la pregunta que se contestó:** si `agregar --clave` reabre un item o cambia título, opciones (o `prueba`, en una prueba), la `respuesta` anterior pasa al detalle.
   Lo contestado en el panel lo trae el motor solo (`programarRespuestasDelPanel`, `electron/tablero.ts`): cada 30 s corre `tablero respuestas`, únicamente si hay una pregunta con `panel: enviado` sin respuesta.
   Lo cubre `tests/tablero-decisiones.test.ts` con un panel y tablero locales temporales.
+
+## Qué llega al celular (panel del Dell)
+
+- **Sólo el `~/tablero` de siempre habla con el panel de verdad** (`panelOn` en `electron/cli/tablero.ts`, `PANEL_ON` en `motor/bin/tablero`): con otro `TABLERO_DIR`
+(o un `$HOME` de mentira: el home se le pide al sistema) no se manda, ni se trae, ni se retira nada, salvo que `TABLERO_PANEL_URL` diga con qué panel. Una prueba que
+quiere un panel de juguete pone esa variable; `TABLERO_PANEL=0` lo apaga siempre.
+- **Lo que el panel no acepta se avisa** por stderr (cuál opción y por qué) y el item queda guardado sin `panel: enviado`. Topes, en un solo lugar por programa
+(`PANEL_OPCION_MAX`, `PANEL_OPCION_MAL`, `PANEL_OPCIONES_MAX`), tomados de `panel-casa/servidor/panel_servidor.py`: 40 letras, sin saltos de línea ni caracteres de
+control, hasta 10 opciones; comas, punto y coma y comillas van bien. Si el panel contesta 400 igual, se repite su motivo.
+- **PROBAR:** un item contestado «anda» no recibe más renglones; su clave pasa a `probar:<proyecto>:<plataforma>@anda-<id>` y el siguiente abre otro.
+Lo cubre `tests/tablero-guardas.test.ts`.

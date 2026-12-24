@@ -125,7 +125,11 @@ PANEL_URL = os.environ.get("TABLERO_PANEL_URL") or "http://100.112.210.22:8787"
 PANEL_TIMEOUT = 3
 PANEL_TIMEOUT_LECTURA = 1.5  # resumen y listar: no esperan más que esto
 PANEL_VENTANA = 600         # s: con la marca panel-caido de hace menos, resumen y listar no llaman
-PANEL_ON = os.environ.get("TABLERO_PANEL", "1") != "0"
+# Lo que el panel acepta en una decisión (panel-casa, servidor/panel_servidor.py: DEC_OPCION_MAX, DEC_OPCION_MAL y
+# DEC_MAX_OPCIONES). Comas, punto y coma y comillas van bien. Mismos topes en app/electron/cli/tablero.ts.
+PANEL_OPCION_MAX = 40
+PANEL_OPCION_MAL = re.compile(r"[\x00-\x1f\x7f]")
+PANEL_OPCIONES_MAX = 10
 
 HOME = os.path.expanduser("~")
 
@@ -178,6 +182,20 @@ VISTA = os.environ.get("TABLERO_VISTA") or (
     os.path.join(DIR, "vista.json") if _dir_env else os.path.join(HOME, ".local/state/tablero/vista.json"))
 PA_STATE = os.environ.get("PA_STATE") or os.path.join(HOME, ".local/state/pa")
 REGISTRY = os.environ.get("PROYECTOS_REGISTRY") or os.path.join(HOME, ".config/proyectos/registry.json")
+
+
+def dir_de_siempre():
+    """¿DIR es el ~/tablero del usuario? El home sale del sistema y no de $HOME: una prueba con HOME de mentira tampoco cuenta."""
+    try:
+        import pwd
+        casa = pwd.getpwuid(os.getuid()).pw_dir
+    except (ImportError, KeyError, AttributeError):
+        return False
+    return os.path.realpath(DIR) == os.path.realpath(os.path.join(casa, "tablero"))
+
+
+# Con otro TABLERO_DIR (una prueba, un ensayo) no se habla con el panel de verdad: sólo con el que diga TABLERO_PANEL_URL.
+PANEL_ON = os.environ.get("TABLERO_PANEL", "1") != "0" and (bool(os.environ.get("TABLERO_PANEL_URL")) or dir_de_siempre())
 
 
 def aviso(msg):
@@ -470,6 +488,11 @@ def leer_archivo(mes=None):
 
 def abierto(it):
     return it.get("columna") not in CERRADAS
+
+
+def contestado_anda(it):
+    r = it.get("respuesta")
+    return isinstance(r, dict) and r.get("anda") is True
 
 
 def pospuesto(it, hoy=None):
@@ -1351,7 +1374,11 @@ def panel_llamar(metodo, ruta, cuerpo=None, timeout=None):
         with _ABRIR_PANEL.open(req, timeout=timeout or PANEL_TIMEOUT) as r:
             estado, raw = r.status, r.read(1 << 20)
     except urllib.error.HTTPError as e:
-        estado, raw = e.code, b""
+        estado = e.code
+        try:
+            raw = e.read(1 << 20)
+        except OSError:
+            raw = b""
     except Exception:  # sin red, timeout o panel caído: el tablero sigue igual
         marcar_caido()
         return None
@@ -1387,6 +1414,9 @@ def mandar_al_panel(it):
     contesta 200, el item queda con `panel: enviado` para no reenviarla."""
     if not PANEL_ON or not decision_pendiente(it) or it.get("panel") == "enviado":
         return
+    malas = opciones_que_el_panel_rechaza([str(o["texto"]) for o in it["opciones"]])
+    if malas:
+        return avisar_no_mandada(it, "; ".join(malas))
     titulo = it.get("titulo_simple") or it["titulo"]
     if it.get("proyecto"):
         titulo = f"{it['proyecto']}: {titulo}"
@@ -1403,6 +1433,26 @@ def mandar_al_panel(it):
         # El item pudo cerrarse mientras el POST estaba en vuelo.
         if not pendiente:
             retirar_del_panel(it["id"])
+    elif r is not None and r[0] == 400:
+        motivo = r[1].get("error") if isinstance(r[1], dict) else None
+        avisar_no_mandada(it, "el panel contestó 400" + (f": {motivo}" if isinstance(motivo, str) else ""))
+
+
+def avisar_no_mandada(it, motivo):
+    aviso(f"#{it['id']} quedó guardada pero NO se mandó al celular: {motivo}")
+
+
+def opciones_que_el_panel_rechaza(textos):
+    """Qué opciones rechazaría el panel y por qué ([] = entran todas)."""
+    malas = []
+    for i, t in enumerate(textos):
+        motivo = (f"tiene {len(t)} letras y el tope es {PANEL_OPCION_MAX}" if len(t) > PANEL_OPCION_MAX
+                  else "tiene saltos de línea o caracteres de control" if PANEL_OPCION_MAL.search(t) else "")
+        if motivo:
+            malas.append(f"la opción {LETRAS[i]} («{PANEL_OPCION_MAL.sub(' ', t)}») {motivo}")
+    if len(textos) > PANEL_OPCIONES_MAX:
+        malas.append(f"son {len(textos)} opciones y el tope es {PANEL_OPCIONES_MAX}")
+    return malas
 
 
 def textos_opciones(it):
@@ -1462,7 +1512,7 @@ def traer_respuestas(lectura=False):
 def cmd_respuestas(a):
     ids = traer_respuestas()
     if ids is None:
-        morir("respuestas: el panel no contesta (o está apagado con TABLERO_PANEL=0)")
+        morir("respuestas: el panel no contesta (o está apagado: TABLERO_PANEL=0, o un TABLERO_DIR propio sin TABLERO_PANEL_URL)")
     if not ids:
         return print("sin respuestas nuevas")
     for it in leer_items():
@@ -1845,12 +1895,17 @@ def cmd_probar(a):
             it["clave"] = f"{base}@{version}"
             it["tocado"] = ts
             it = None
+        elif it is not None and contestado_anda(it):
+            # Ya lo dieron por bueno: deja de recibir renglones y el nuevo abre otro item.
+            it["clave"] = f"{base}@anda-{it['id']}"
+            it = None
 
         def propio(x):
             c = str(x.get("clave") or "")
             return abierto(x) and (c == base or c.startswith(f"{base}@")) and isinstance(x.get("renglones"), list)
 
-        previo = next(((x, r) for x in tx.items if propio(x) for r in x["renglones"] if r.get("clave") == a.clave), None) if a.clave else None
+        previo = next(((x, r) for x in tx.items if propio(x) for r in x["renglones"]
+                       if r.get("clave") == a.clave and (r.get("texto") == texto or not contestado_anda(x))), None) if a.clave else None
         if previo:
             dueno, r = previo
             if r.get("texto") != texto:

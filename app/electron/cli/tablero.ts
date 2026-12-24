@@ -100,6 +100,11 @@ const LETRAS = "abcdefghijklmnopqrstuvwxyz"; // ids de las opciones, en orden
 const PANEL_TIMEOUT_MS = 3000;
 const PANEL_TIMEOUT_LECTURA_MS = 1500;
 const PANEL_VENTANA_MS = 10 * 60 * 1000;
+// Lo que el panel acepta en una decisión (panel-casa, servidor/panel_servidor.py: DEC_OPCION_MAX, DEC_OPCION_MAL y DEC_MAX_OPCIONES).
+// Comas, punto y coma y comillas van bien. Mismos topes en motor/bin/tablero.
+const PANEL_OPCION_MAX = 40;
+const PANEL_OPCION_MAL = /[\x00-\x1f\x7f]/;
+const PANEL_OPCIONES_MAX = 10;
 
 // ------------------------------------------------------------------------------------------------ utilidades al estilo Python
 
@@ -293,6 +298,17 @@ const strPyVacio = (x: unknown) => (verdad(x) ? String(x) : "");
 // ------------------------------------------------------------------------------------------------ items
 
 const abierto = (it: Item) => !CERRADAS.includes(it.columna);
+const contestadoAnda = (it: Item) => it.respuesta?.anda === true;
+/** Qué opciones rechazaría el panel y por qué ([] = entran todas). */
+function opcionesQueElPanelRechaza(textos: string[]): string[] {
+  const malas = textos.flatMap((t, i) => {
+    const letras = [...t].length;
+    const motivo = letras > PANEL_OPCION_MAX ? `tiene ${letras} letras y el tope es ${PANEL_OPCION_MAX}` : PANEL_OPCION_MAL.test(t) ? "tiene saltos de línea o caracteres de control" : "";
+    return motivo ? [`la opción ${LETRAS[i]} («${t.replace(new RegExp(PANEL_OPCION_MAL, "g"), " ")}») ${motivo}`] : [];
+  });
+  if (textos.length > PANEL_OPCIONES_MAX) malas.push(`son ${textos.length} opciones y el tope es ${PANEL_OPCIONES_MAX}`);
+  return malas;
+}
 const pospuesto = (it: Item, hoy = hoyStr()) => verdad(it.hasta) && String(it.hasta) > hoy;
 const visible = (it: Item, hoy = hoyStr()) => abierto(it) && !pospuesto(it, hoy);
 const idNum = (it: Item) => (typeof it.id === "number" ? it.id : verdad(it.id) ? Number(it.id) : 0);
@@ -1023,7 +1039,25 @@ export class Tablero {
 
   /** Panel del Dell (panel-casa): las decisiones con opciones llegan al celular con botones. Igual que el Python. */
   private get panelOn(): boolean {
-    return this.env.TABLERO_PANEL !== "0";
+    // Con otro TABLERO_DIR (una prueba, un ensayo) no se habla con el panel de verdad: sólo con el que diga TABLERO_PANEL_URL.
+    return this.env.TABLERO_PANEL !== "0" && (!!this.env.TABLERO_PANEL_URL || this.dirDeSiempre());
+  }
+  /** ¿`dir` es el ~/tablero del usuario? El home sale del sistema y no de $HOME: una prueba con HOME de mentira tampoco cuenta. */
+  private dirDeSiempre(): boolean {
+    let casa: string;
+    try {
+      casa = os.userInfo().homedir;
+    } catch {
+      return false;
+    }
+    const real = (p: string) => {
+      try {
+        return realpathSync(p);
+      } catch {
+        return path.resolve(p);
+      }
+    };
+    return real(this.dir) === real(path.join(casa, "tablero"));
   }
   private get panelUrl(): string {
     return (this.env.TABLERO_PANEL_URL || "http://100.112.210.22:8787").replace(/\/+$/, "");
@@ -1105,6 +1139,8 @@ export class Tablero {
   /** POST de la decisión. Fuera del lock (puede tardar hasta 3 s). Con 200 queda `panel: enviado`. */
   async mandarAlPanel(it: Item) {
     if (!this.panelOn || !this.decisionPendiente(it) || it.panel === "enviado") return;
+    const malas = opcionesQueElPanelRechaza((it.opciones as Item[]).map((o) => String(o.texto)));
+    if (malas.length) return this.avisarNoMandada(it, malas.join("; "));
     const titulo = verdad(it.titulo_simple) ? it.titulo_simple : it.titulo;
     const r = await this.panelLlamar("POST", "/api/decisiones", {
       origen: this.origenPanel(),
@@ -1122,7 +1158,14 @@ export class Tablero {
       });
       // El item pudo cerrarse mientras el POST estaba en vuelo.
       if (!pendiente) await this.retirarDelPanel(it.id);
+    } else if (r?.status === 400) {
+      const motivo = (r.json as { error?: unknown } | null)?.error;
+      this.avisarNoMandada(it, `el panel contestó 400${typeof motivo === "string" ? `: ${motivo}` : ""}`);
     }
+  }
+
+  private avisarNoMandada(it: Item, motivo: string) {
+    this.aviso(`#${strPy(it.id)} quedó guardada pero NO se mandó al celular: ${motivo}`);
   }
 
   /** GET de lo que el usuario tocó en el panel. `lectura` (resumen, listar): 1,5 s y no llama si la marca es reciente.
@@ -1171,7 +1214,7 @@ export class Tablero {
 
   async cmdRespuestas() {
     const ids = await this.traerRespuestas();
-    if (ids === null) this.morir("respuestas: el panel no contesta (o está apagado con TABLERO_PANEL=0)");
+    if (ids === null) this.morir("respuestas: el panel no contesta (o está apagado: TABLERO_PANEL=0, o un TABLERO_DIR propio sin TABLERO_PANEL_URL)");
     if (!ids!.length) return this.print("sin respuestas nuevas");
     for (const it of this.leerItems()) {
       if (ids!.includes(it.id)) this.print(linea(it) + `  respuesta: ${textoRespuesta(it.respuesta)}`);
@@ -1510,9 +1553,13 @@ export class Tablero {
         it.clave = `${base}@${version}`;
         it.tocado = ts;
         it = null;
+      } else if (it && contestadoAnda(it)) {
+        // Ya lo dieron por bueno: deja de recibir renglones y el nuevo abre otro item.
+        it.clave = `${base}@anda-${strPy(it.id)}`;
+        it = null;
       }
       const propio = (x: Item) => abierto(x) && (x.clave === base || String(x.clave ?? "").startsWith(`${base}@`)) && Array.isArray(x.renglones);
-      const previo = verdad(a.clave) ? tx.items.filter(propio).flatMap((x) => (x.renglones as Item[]).map((r) => [x, r] as const)).find(([, r]) => r.clave === a.clave) : undefined;
+      const previo = verdad(a.clave) ? tx.items.filter(propio).flatMap((x) => (x.renglones as Item[]).map((r) => [x, r] as const)).find(([x, r]) => r.clave === a.clave && (r.texto === texto || !contestadoAnda(x))) : undefined;
       if (previo) {
         const [dueno, r] = previo;
         if (r.texto !== texto) Object.assign(r, { texto, hecho: false });
