@@ -174,10 +174,11 @@ export async function cambiarModelos(x: unknown, correr?: CorrerPa, ruta = rutaM
     const hoy = leerConfig(obj ?? {});
     let nuevo: Record<string, unknown> = obj ?? { version: 1 };
     for (const { campo, antes, valor } of cambios) {
-      if (!valorValido(campo, valor, hoy)) throw errorT("main.modelosValorCelular");
       const actual = valorDe(hoy, campo);
       if (mismoValor(actual, valor)) continue;
+      // Primero si cambió en la PC: un tope escrito ahí a mano también hace inválido el valor, y con el otro aviso el panel no se recarga.
       if (!mismoValor(actual, antes)) throw errorT("main.modelosCambioEnPc");
+      if (!valorValido(campo, valor, hoy)) throw errorT("main.modelosValorCelular");
       nuevo = ponerCampo(nuevo, campo, valor);
     }
     return nuevo === obj || (!obj && Object.keys(nuevo).length === 1) ? null : nuevo;

@@ -181,6 +181,15 @@ test("dos cambios a la vez: lo que cambió en la PC no se pisa", async () => {
   );
   assert.deepEqual(leer().advisor, { opus: "fable" });
   assert.equal(leer().orquestacion.preset_contexto, undefined);
+  // En la PC se escribió un tope a mano que el celular no vio: el aviso es que cambió en la PC (recarga el panel), no que el valor está mal.
+  const tope = leer().autocompact;
+  const aMano = (await leerModelos(undefined, ruta)).config;
+  await guardarModelos({ ...aMano, autocompact: { defecto: null, por_modelo: { ...tope.por_modelo, "claude-sonnet-5-5": 410_000 } } }, undefined, ruta);
+  await assert.rejects(
+    celular("modelos:cambiar", cambio("autocompact", tope, { ...tope, por_modelo: { ...tope.por_modelo, sonnet: 200_000 } })),
+    /main\.modelosCambioEnPc/,
+  );
+  assert.equal(leer().autocompact.por_modelo["claude-sonnet-5-5"], 410_000);
   // Dos celulares sobre lo mismo: gana el primero y el segundo se entera.
   const r = await Promise.allSettled([
     celular("modelos:cambiar", cambio("advisor", { opus: "fable" }, { sonnet: "opus" })),
