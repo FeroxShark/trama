@@ -53,7 +53,7 @@ export async function estadoSetup(s: Sondas): Promise<EstadoSetup> {
 
 const esId = (x: unknown): x is FaltaId => typeof x === "string" && (IDS as string[]).includes(x);
 
-/** Lo descartado en esta corrida, por archivo: vale aunque todavía no se haya podido escribir. */
+/** Lo descartado que todavía no se pudo escribir, por archivo: ya cuenta. */
 const anotados = new Map<string, { ids: Set<FaltaId>; guardar: () => Promise<boolean> }>();
 
 export async function leerDescartados(archivo = ARCHIVO): Promise<FaltaId[]> {
@@ -76,7 +76,12 @@ export async function descartarSetup(id: unknown, archivo = ARCHIVO): Promise<vo
   let a = anotados.get(archivo);
   if (!a) {
     const ids = new Set<FaltaId>();
-    const guardar = guardadoSeguro(async () => escribirAtomico(archivo, JSON.stringify({ version: 1, descartados: await leerDescartados(archivo) })), { fallo: silencio("setup") });
+    const guardar = guardadoSeguro(async () => {
+      const lista = await leerDescartados(archivo);
+      await escribirAtomico(archivo, JSON.stringify({ version: 1, descartados: lista }));
+      // Lo que ya está en disco manda desde ahí.
+      for (const x of lista) ids.delete(x);
+    }, { fallo: silencio("setup") });
     anotados.set(archivo, (a = { ids, guardar }));
   }
   a.ids.add(id);

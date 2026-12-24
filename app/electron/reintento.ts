@@ -11,6 +11,8 @@ export type OpcionesReintento = {
   fallo?: (e: unknown) => void;
   /** Volvió a escribir después de haber fallado. */
   recuperado?: () => void;
+  /** `false`: cada pedido escribe por su cuenta y sabe cómo le fue a él (por defecto se juntan los que esperan turno). */
+  juntar?: boolean;
 };
 
 /**
@@ -40,7 +42,7 @@ export function guardadoSeguro(escribir: () => Promise<unknown>, o: OpcionesRein
     (reintento as { unref?: () => void }).unref?.();
   }
   const guardar = (): Promise<boolean> => {
-    if (proxima) return proxima;
+    if (proxima && o.juntar !== false) return proxima;
     const p = cadena.then(() => {
       proxima = null;
       return escribir();
@@ -58,7 +60,7 @@ export function guardadoSeguro(escribir: () => Promise<unknown>, o: OpcionesRein
 /** Como `guardadoSeguro`, pero quien pidió guardar recibe la falla (y el reintento queda igual). */
 export function conReintento(escribir: () => Promise<unknown>, o: OpcionesReintento = {}): () => Promise<void> {
   let falla: unknown;
-  const guardar = guardadoSeguro(escribir, { ...o, fallo: (e) => ((falla = e), o.fallo?.(e)) });
+  const guardar = guardadoSeguro(escribir, { ...o, juntar: false, fallo: (e) => ((falla = e), o.fallo?.(e)) });
   return async () => {
     if (!(await guardar())) throw falla;
   };
