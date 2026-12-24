@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { enPath } from "../base/buscar.ts";
 import { correr } from "../base/proc.ts";
+import { shellDe } from "../../procesos.ts";
 import { caminoDe, plataformaActual, type Plataforma } from "../../rutas.ts";
 import { motivoVedado } from "./comando-vedado.ts";
 import type { Pa } from "./entorno.ts";
@@ -101,7 +102,8 @@ function esProsa(cmd: string): boolean {
 /** ¿El shell que lo va a correr lo puede leer? (`sh -n`: sólo lo parsea). En Windows no hay con qué preguntar. */
 function seParsea(cmd: string, plat: Plataforma): boolean {
   if (plat === "win32" || process.platform === "win32") return true;
-  const r = spawnSync("/bin/sh", ["-n", "-c", cmd], { stdio: "ignore", timeout: 5000, windowsHide: true });
+  const sh = shellDe("sh", cmd, process.env, plat);
+  const r = spawnSync(sh.file, ["-n", ...sh.args], { stdio: "ignore", timeout: 5000, windowsHide: true });
   return r.status === 0 || r.status === null;
 }
 
