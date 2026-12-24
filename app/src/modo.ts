@@ -382,7 +382,11 @@ const real =
   (vReal === "real" || (captura === "lider-trabajando" && vReal === "borrador-largo") || realAccion !== null || vTarjeta?.[1] !== undefined) &&
   (captura === "normal" || captura === "proyectos" || captura === "calientes" || captura === "mision" || captura === "lider-cola" || captura === "lider-trabajando" || captura === "lider-preguntas");
 
+// `boceto` (capturas `calientes` y `mision`): los datos del boceto de la ventana de la computadora (src/datos/fixtures-boceto.ts).
+const boceto = vReal === "boceto" && (captura === "calientes" || captura === "mision");
+
 export const MODO = {
+  boceto,
   /**
    * `b0`: la pantalla de prueba de B0. `barra`: la barra corriendo su guion de
    * medición. `paneles`: lo mismo con los paneles del pie (src/paneles/guion.ts).

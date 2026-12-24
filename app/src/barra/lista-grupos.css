@@ -294,6 +294,8 @@
 @media (min-width: 35.01rem) {
   .lista > .gl {
     gap: var(--esp-1-5);
+    /* Lo angosto de la barra se mide acá: abajo de 17rem el nombre se queda con el lugar. */
+    container: gl / inline-size;
   }
   .gl > .gl-proy {
     margin-bottom: var(--esp-0-5);
@@ -316,7 +318,7 @@
   .gl > .gl-proy > .lp-lista {
     display: flex;
     flex-direction: column;
-    gap: var(--esp-1);
+    gap: var(--esp-1-5);
   }
   .gl > .gl-proy > .cal-lista + .lp-lista,
   .gl > .gl-proy > .gl-sueltos + .lp-lista {
@@ -406,12 +408,19 @@
     display: inline;
   }
 
-  /* Los workers: afuera de la pieza, corridos y más livianos. */
+  /* Los workers: afuera de la pieza, con aire, corridos (su estado cae debajo del título del chat) y más livianos. */
+  .gl .cal-isla,
+  .gl .lp-fila {
+    position: relative;
+  }
   .gl .cal-isla > .cal-workers.pozo,
   .gl .lp-fila .cal-workers.pozo {
-    position: relative;
+    position: static;
     margin: 0;
-    padding: var(--esp-0-5) 0 0 var(--esp-5);
+    padding: var(--esp-1) 0 0 calc(var(--esp-5) + var(--esp-1-5));
+  }
+  .lista .gl .cal-workers .cal-wlista .cal-wbtn[data-renglon] {
+    height: max(1.625rem, 24px);
   }
   .gl .cal-workers .cal-wlista .cal-wbtn[data-renglon] .dw-nombre {
     color: var(--texto-2);
@@ -423,16 +432,25 @@
   .gl .cal-workers .cal-wlista .cal-wbtn[data-renglon][data-activa] .dw-nombre {
     font-weight: 700;
   }
-  /* Con la lista abierta, plegarla es una flecha al costado del primer worker: no suma un renglón. */
+  /* Nombre, palabra y tiempo tienen letras de distinto cuerpo: se alinean por la línea de base. Los dibujos, al medio. */
+  .gl .dw.dw-r {
+    align-items: baseline;
+  }
+  .gl .dw-r > :is(.dw-ico, .dw-modelo, .maq-e) {
+    align-self: center;
+  }
+  /* Con la lista abierta, plegarla es de la pieza del chat y no suma un renglón: al apuntarla (o con el teclado) la flecha ocupa el
+     lugar del estado. */
   .gl .cal-workers > .cal-wtog[aria-expanded="true"] {
     position: absolute;
-    top: var(--esp-0-5);
-    left: 0;
-    width: var(--esp-5);
-    height: max(1.5rem, 24px);
+    top: 0.125rem;
+    left: var(--esp-0-5);
+    width: 1.75rem;
+    height: max(1.75rem, 24px);
     min-height: 0;
     justify-content: center;
     padding: 0;
+    border-radius: var(--r-sm);
     opacity: 0;
   }
   .gl .cal-workers > .cal-wtog[aria-expanded="true"] > span {
@@ -442,9 +460,19 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  .gl .cal-isla:hover .cal-wtog,
-  .gl .lp-fila:hover .cal-wtog,
-  .gl .cal-workers:focus-within > .cal-wtog {
+  .gl .cal-isla:has(> .cal-abrir:hover) .cal-wtog[aria-expanded="true"],
+  .gl .cal-workers > .cal-wtog[aria-expanded="true"]:is(:hover, :focus-visible) {
+    opacity: 1;
+  }
+  .gl .cal-isla:has(> .cal-abrir:hover, > .cal-workers > .cal-wtog[aria-expanded="true"]:is(:hover, :focus-visible)) > .cal-abrir:has(~ .cal-workers > .cal-wtog[aria-expanded="true"]) .gl-glifo {
+    visibility: hidden;
+  }
+  /* Un chat quieto no tiene estado donde poner la flecha: la lleva siempre, en su margen. */
+  .gl .lp-fila:has(.cal-workers) > .lp-chat .lp-abrir {
+    padding-left: 1.875rem;
+  }
+  .gl .lp-fila .cal-workers > .cal-wtog[aria-expanded="true"] {
+    color: var(--texto-3);
     opacity: 1;
   }
   .gl .cal-workers > .cal-wtog[aria-expanded="false"] {
@@ -552,9 +580,36 @@
     height: 2.125rem;
   }
 
-  /* «Para integrar» entero donde entra; si no, «Integrar», con los íconos a la vista como en el boceto. */
+  /* El resumen es un renglón liviano (boceto A): una sola píldora sin bordes ni divisiones, con ícono, palabra y número. */
+  .riel[data-marco] .riel-res {
+    gap: var(--esp-1);
+    padding: 3px;
+    border: 0;
+    background: var(--isla-relleno);
+  }
+  .riel[data-marco] .riel-r {
+    height: 1.75rem;
+    justify-content: center;
+    gap: var(--esp-1-5);
+    border-radius: var(--r-cap);
+    color: var(--texto-2);
+  }
+  .riel[data-marco] .riel-r + .riel-r {
+    border-left: 0;
+  }
+  .riel[data-marco] .riel-r > b {
+    margin-left: 0;
+    color: var(--texto);
+  }
+  .riel[data-marco] .riel-r[data-cero] > b {
+    color: var(--inactivo);
+  }
+  /* «Para integrar» entero donde entra; si no, «Integrar». */
   @container riel-res (max-width: 23.5rem) {
     .riel[data-marco] .riel-r[data-res="integrar"] .riel-r-t {
+      display: flex;
+      height: 1.25rem;
+      align-items: center;
       font-size: 0;
     }
     /* La palabra corta es dibujo: el nombre accesible del botón sigue siendo el entero. */
@@ -566,7 +621,7 @@
       content: "Merge" / "";
     }
   }
-  @container riel-res (min-width: 18.5rem) and (max-width: 21.5rem) {
+  @container riel-res (min-width: 16.5rem) and (max-width: 21.5rem) {
     .riel[data-marco] .riel-r > svg {
       display: block;
       width: 0.875rem;
@@ -575,6 +630,80 @@
     .riel[data-marco] .riel-r {
       gap: var(--esp-1);
       padding-inline: var(--esp-1);
+    }
+  }
+  /* El pie, con el nombre debajo de cada botón. Con Privado son siete y piden un poco más de ancho. */
+  .riel[data-marco] .pie {
+    gap: 0;
+    padding-inline: var(--esp-0-5);
+  }
+  @container pie-riel (min-width: 17.5rem) {
+    .riel[data-marco] .pie:not(:has(> button:nth-child(7))) button {
+      flex: 1 1 0;
+      width: auto;
+      min-width: max-content;
+      height: auto;
+      align-content: center;
+      grid-auto-flow: row;
+      gap: var(--esp-0-5);
+      padding: var(--esp-1) 0;
+    }
+    .riel[data-marco] .pie:not(:has(> button:nth-child(7))) .pie-etq {
+      display: block;
+      color: var(--texto-2);
+      font-size: var(--letra-2);
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+  }
+  @container pie-riel (min-width: 19.5rem) {
+    .riel[data-marco] .pie button {
+      flex: 1 1 0;
+      width: auto;
+      min-width: max-content;
+      height: auto;
+      align-content: center;
+      grid-auto-flow: row;
+      gap: var(--esp-0-5);
+      padding: var(--esp-1) 0;
+    }
+    .riel[data-marco] .pie .pie-etq {
+      display: block;
+      color: var(--texto-2);
+      font-size: var(--letra-2);
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+  }
+
+  /* Barra angosta: el nombre se queda con el lugar. El dibujo del modelo y la palabra del estado dejan de verse (cada estado tiene su
+     ícono; la palabra sigue para el lector de pantalla y el modelo en el globo). */
+  @container gl (max-width: 17rem) {
+    .gl .cal-isla > .cal-workers.pozo,
+    .gl .lp-fila .cal-workers.pozo {
+      padding-left: var(--esp-4);
+    }
+    .gl .dw-r > .dw-modelo,
+    .gl .dw-r > .dw-estado {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .gl .dw-r .dw-tiempo {
+      min-width: 3ch;
+    }
+    .gl .gl-senal > span {
+      font-size: 0;
+    }
+    .gl .gl-senal > span::after {
+      content: attr(data-n);
+      font-size: var(--letra-4);
+    }
+    .gl .gl-cab:has(.gl-senal) .gl-mas {
+      display: none;
     }
   }
 }
@@ -587,9 +716,13 @@
     background-color: var(--barra-abierta);
   }
 }
+/* Sin puntero que apunte, la flecha está siempre: la pieza le deja su lugar delante del estado. */
 @media (min-width: 35.01rem) and (hover: none) {
   .gl .cal-workers > .cal-wtog[aria-expanded="true"] {
     opacity: 1;
+  }
+  .gl .cal-isla:has(> .cal-workers) > .cal-abrir {
+    padding-left: 1.875rem;
   }
 }
 

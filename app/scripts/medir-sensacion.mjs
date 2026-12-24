@@ -6,7 +6,8 @@
 // `timeStamp` del evento hasta que el cuadro que muestra el resultado ya se pintó.
 //   npm run build && node scripts/medir-sensacion.mjs [--salida <tabla.json>] [--perfil <carpeta>] [--solo a,b] [--dejar]
 //   --perfil   además deja un .cpuprofile de la página y otro del motor por acción (con eso los tiempos salen inflados: no comparar con una corrida normal)
-//   --solo     sólo esas partes: workers (abrir el chat de un worker), chats, teclas, mandar, rueda, paneles, buscar, contexto, cpu (abrir va siempre: es quien levanta la ventana)
+//   --chats    cuántos chats hay en la lista (91)
+//   --solo     sólo esas partes: lista (abrir y cerrar una carpeta), workers (abrir el chat de un worker), chats, teclas, mandar, rueda, paneles, buscar, contexto, cpu (abrir va siempre: es quien levanta la ventana)
 //   --encima   ms con el puntero sobre la fila del worker antes del clic (60: casi un toque)
 //   --captura  png de la ventana con un worker grande abierto
 //   --carga    n procesos que giran en vacío mientras se mide (la PC cargada)
@@ -34,7 +35,8 @@ const CAPTURA = arg("--captura", "");
 // Sólo los workers: una sola ventana, para que la corrida dure alrededor de un minuto.
 const APERTURAS = va("chats") || va("paneles") ? REP : 1;
 const N_HILOS = 579;
-const N_CHATS = 91;
+// `--chats 400`: la lista con cientos de chats.
+const N_CHATS = Number(arg("--chats", "91"));
 const SEG_CPU = 8;
 if (!existsSync(path.join(APP, "dist", "index.html")) || !existsSync(path.join(APP, "dist-electron", "motor.js"))) {
   console.error("falta el build (npm run build)");
@@ -597,6 +599,17 @@ await parte("contexto", async () => {
     const t = performance.now();
     await conPerfil("contexto de un chat largo: pedido al motor", () => rpc("contexto:desglose", [{ lider: c.sid }]));
     anotar("contexto de un chat largo: pedido al motor", performance.now() - t);
+  }
+});
+await parte("lista", async () => {
+  const filas = () => en(`() => document.querySelectorAll(".lista [data-lider]").length`);
+  const cual = await en(`() => [...document.querySelectorAll('.lista .gl-cab[aria-expanded="false"]')].at(0)?.closest(".gl-proy")?.querySelector(".gl-nom")?.textContent ?? null`);
+  if (!cual) return;
+  await en((n) => { [...document.querySelectorAll(".lista .gl-proy")].find((g) => g.querySelector(".gl-nom")?.textContent === n).querySelector(".gl-cab").dataset.medida = ""; }, cual);
+  for (let k = 0; k < REP * 2; k++) {
+    const antes = await filas();
+    await medir(k % 2 ? "lista: cerrar una carpeta" : "lista: abrir una carpeta", `() => document.querySelectorAll(".lista [data-lider]").length !== ${antes}`, () => clic(".lista .gl-cab[data-medida]"));
+    await dormir(500);
   }
 });
 await parte("buscar", async () => {

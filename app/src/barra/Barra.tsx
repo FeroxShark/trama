@@ -1907,7 +1907,8 @@ export function Barra() {
     if (c === "lider-muerto" || c === "lider-app-muerto") setActiva(LIDER + (lideres.find((l) => l.caido)?.id ?? ""));
     if (c === "maquinas-lider") setActiva(LIDER + (lideres.find((l) => l.maquina)?.id ?? ""));
     // «Calientes»: el chat abierto (un tibio; con `abierto-anteriores`, uno frío de «Anteriores»), para ver cómo se marca.
-    if (c === "calientes" && !MODO.real) setActiva(LIDER + (MODO.variante === "abierto-anteriores" ? CALIENTES_ABIERTO_ANTERIORES : CALIENTES_ABIERTO));
+    if (MODO.boceto) setActiva(LIDER + (lideres[0]?.id ?? ""));
+    else if (c === "calientes" && !MODO.real) setActiva(LIDER + (MODO.variante === "abierto-anteriores" ? CALIENTES_ABIERTO_ANTERIORES : CALIENTES_ABIERTO));
     // La lista del celular: un chat abierto detrás; `chat`, `mision` y `pregunta` muestran esa pantalla en vez de la lista.
     const celu = c === "lista-celular" ? (/chat|mision|pregunta/.exec(MODO.variante ?? "")?.[0] ?? "lista") : null;
     if (celu && !MODO.variante?.includes("sin-abrir")) setActiva(`${LIDER}s-act-${celu === "pregunta" ? "c1" : "c2"}`);

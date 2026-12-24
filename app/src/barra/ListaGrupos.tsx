@@ -157,7 +157,7 @@ function GrupoProyecto({ g, vivo, p }: { g: Grupo; vivo: boolean; p: Props }) {
           {senales.map(({ k, I, n, t }, i) => (
             <span key={t} className="gl-senal" data-senal={k}>
               <I size={14} strokeWidth={2} aria-hidden="true" />
-              {i === 0 ? <span>{t}</span> : n}
+              {i === 0 ? <span data-n={n}>{t}</span> : n}
             </span>
           ))}
           {vivo ? <span className="gl-mas">{mas}</span> : (
