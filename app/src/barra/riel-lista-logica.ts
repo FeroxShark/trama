@@ -374,12 +374,15 @@ export function peorUso(columnas: readonly ColumnaUso[]): VentanaUso | null {
   return peor;
 }
 
-/** Un motor del riel angosto: un número solo, el de su ventana más apretada (5 h, semana o el tope de un modelo); `peor` null: sin dato. */
+/** Un motor del riel angosto y del pie del celular: un número solo, el de la ventana más apretada de su columna principal; `peor` null: sin dato. */
 export type MotorUso = { proveedor: string; peor: VentanaUso | null; sinTope: boolean; columnas: ColumnaUso[] };
 
-/** Las columnas juntas por motor (los grupos de Google o Fable comparten logo: separados no se distinguían), en el orden en que salen. */
+/**
+ * Las columnas juntas por motor, en el orden en que salen. El número es el de la primera (Claude, Gemini, Codex…), la que el logo nombra: así
+ * dice lo mismo que esa columna en el detalle. Los topes aparte del mismo motor (Fable, «Claude y GPT por Google») van en el globo y en el detalle.
+ */
 export function usoPorMotor(columnas: readonly ColumnaUso[]): MotorUso[] {
   const motores = new Map<string, ColumnaUso[]>();
   for (const c of columnas) motores.set(c.proveedor, [...(motores.get(c.proveedor) ?? []), c]);
-  return [...motores].map(([proveedor, de]) => ({ proveedor, peor: peorUso(de), sinTope: de.every((c) => c.sinTope), columnas: de }));
+  return [...motores].map(([proveedor, de]) => ({ proveedor, peor: peorUso(de.slice(0, 1)), sinTope: de[0]!.sinTope, columnas: de }));
 }

@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **El uso de abajo coincide con el del detalle:** en el celular y en la barra angosta, el número junto al dibujo de Gemini es el de Gemini, no el de «Claude y GPT por Google».
+
 ## 0.3.92
 
 - **Actualizar se cuenta arriba de la barra, al lado del logo que se teje,** sin globitos que la tapen: el paso, cuánto falta (desde la segunda vez), a quién espera y qué hacer si falla.

@@ -153,12 +153,24 @@ test("el uso: datos para siete renglones con 5 h y semana, incluida la cuenta de
   assert.equal(cols[5].sem?.nivel, "rojo");
   assert.equal(peorUso(cols)?.pct, 100);
   assert.equal(peorUso([]), null);
-  // Angosto: un renglón por motor (los grupos de un mismo motor se juntan) con la ventana más apretada de todas.
+  // Angosto: un renglón por motor (los grupos de un mismo motor se juntan) con el número de su columna principal, la que nombra el logo.
   const motores = usoPorMotor(cols);
   assert.equal(new Set(motores.map((m) => m.proveedor)).size, motores.length);
   assert.equal(motores.flatMap((m) => m.columnas).length, cols.length);
-  assert.equal(Math.max(...motores.map((m) => m.peor?.pct ?? -1)), peorUso(cols)?.pct);
+  for (const m of motores) assert.equal(m.peor, peorUso([cols.find((c) => c.proveedor === m.proveedor)!]));
   assert.deepEqual(usoPorMotor([]), []);
+});
+
+test("el número de abajo es el de Gemini en el detalle, no el de «Claude y GPT por Google» que comparte su logo", () => {
+  const grupo = (id: string, sem: number | null) => ({ id, nombre: id, ventanas: [{ id: "5h", pct: 0, vuelve: null }, { id: "7d", pct: sem, vuelve: AHORA + 86400 }] });
+  const google = (gemini: number | null, otros: number) =>
+    ({ s: { id: "google", nombre: "Google AI Pro", proveedor: "google", ts: AHORA, grupos: [grupo("gemini", gemini), grupo("claude-gpt", otros)] }, nombre: "Google AI Pro", corto: "Google", proveedor: "google", primera: true, cuenta: true }) as unknown as FilaSusc;
+  const motor = (f: FilaSusc) => usoPorMotor(columnasUso(limitesRiel(null, [], [f]), [f], null, AHORA))[0];
+  const m = motor(google(95, 100));
+  assert.equal(m.peor?.pct, 95);
+  assert.equal(m.peor?.nivel, "ambar");
+  assert.equal(m.columnas.length, 2);
+  assert.equal(motor(google(100, 20)).peor?.nivel, "rojo");
 });
 
 test("uso con marca 429 (Codex): las ventanas medidas se muestran en su columna y el 100 va en la que se llenó", () => {

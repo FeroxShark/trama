@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **The usage at the bottom matches the detail:** on phones and in the narrow sidebar, the number next to the Gemini logo is Gemini's, not the one for “Claude and GPT through Google”.
+
 ## 0.3.92
 
 - **Updating is told at the top of the sidebar, next to the weaving logo,** with no popups covering it: the step, how long is left (from the second time on), who it is waiting for and what to do if it fails.
