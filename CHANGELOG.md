@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.97
 
 - **El tablero ya no pierde cambios** cuando Trama y otro programa anotan a la vez.
 - **Si una pregunta de un worker no pudo salir al celular, `pa` lo dice al cerrar.** Antes quedaba guardada en el tablero sin que nadie avisara.

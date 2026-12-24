@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.97
 
 - **The board no longer loses changes** when Trama and another program write to it at the same time.
 - **If a question from a worker could not be sent to your phone, `pa` says so when it finishes.** Before, it stayed saved on the board and nobody was told.
