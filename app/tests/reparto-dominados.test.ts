@@ -61,7 +61,7 @@ const medicion = (filas: [string, string, string, number, number][]) => {
   return arch(t);
 };
 type Modo = "normal" | "gastar" | "ahorrar";
-type Cand = { modelo: string; effort: string | null; nombre: string; calidad: number; cupo_libre: number | null; grupo: string; estimada: boolean; descartado_por: string | null };
+type Cand = { modelo: string; effort: string | null; nombre: string; calidad: number; puntaje: number; cupo_libre: number | null; grupo: string; estimada: boolean; descartado_por: string | null };
 type Sal = { modelo: string; effort: string | null; motivo: string; candidatos: Cand[] };
 type Opciones = { modelos?: object; cupos?: string; medicion?: string; gratis?: string[] };
 function elegir(tipo: string, modo: Modo, o: Opciones = {}): Sal {
@@ -150,11 +150,11 @@ test("la regla sale de la calidad y el costo, no del nombre; y lo que la persona
 
 test("gastar: un gratis de menor calidad no le saca el lugar a una suscripción con cupo; si empata o supera, puede", () => {
   const gratis = ["muse-ember-1.1-free"];
-  // sin peso de costo a favor de Claude: el gratis ganaría por puntaje
+  // Haiku caro y sin los otros Claude: por puntaje ganaría el gratis
   const caro = { costo: { ...COSTO, haiku: 0.9 }, excluir: ["agy:*", "sonnet", "opus", "fable", "argon"] };
-  assert.equal(elegir("codigo-acotado", "normal", { gratis, modelos: caro }).modelo, EMBER);
   const s = elegir("codigo-acotado", "gastar", { gratis, modelos: caro });
   assert.equal(s.modelo, HAIKU, ver(s));
+  assert.ok(cand(s, EMBER).puntaje > cand(s, HAIKU).puntaje, "por puntaje ganaba el gratis");
   for (const q of [31, 33]) {
     const e = elegir("codigo-acotado", "gastar", { gratis, modelos: { ...caro, calidad: { [EMBER]: q } } });
     assert.equal(e.modelo, EMBER, `calidad ${q}\n${ver(e)}`);

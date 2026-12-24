@@ -106,9 +106,9 @@ function tipo(t: string, fijos: string, mod: string, med = SIN_HISTORIAL) {
   const ahorro = JSON.parse(readFileSync(mod, "utf8")).perfil === "ahorro";
   if (DIVERGEN_DEL_PY.includes(t) || ahorro) return { ...ts, py: ts };
   const py = correr("py", t, fijos, mod, med);
-  // Gemini 4 Hydrogen (2026-11-12) es una familia sólo del TS: si el motivo lo nombra, el python no puede decir lo mismo; si no, se
+  // Gemini 4 Hydrogen (2026-11-12), como Neon y Helium, es una familia sólo del TS (y Argon, solo_final en el python): si el motivo lo nombra, el python no puede decir lo mismo; si no, se
   // compara sin sus candidatos.
-  if (/Hydrogen|Neon/.test(ts.sal.motivo)) return { ...ts, py: ts };
+  if (/Hydrogen|Neon|Helium|Argon/.test(ts.sal.motivo)) return { ...ts, py: ts };
   assert.equal(comparable(ts.crudo), comparable(py.crudo), `ts y python difieren en ${t}`);
   return { ...ts, py };
 }

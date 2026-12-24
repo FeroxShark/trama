@@ -132,10 +132,10 @@ test("en diseño el modelo más caro no sale solo; con preferido de la persona s
   assert.notEqual(r.modelo, "claude-fable-5-2", r.motivo);
   assert.match(cand(r, "claude-fable-5-2").descartado_por ?? "", /^el más caro para diseno: .* cuesta 7\.1 veces lo que Claude Sonnet 5\.6/);
   // en los otros tipos esa regla no corre, pero uno más caro y de menos calidad que otro con el mismo cupo tampoco sale (2026-12-24)
-  const mejor = { ...soloClaude, calidad: { fable: 100 } };
+  const mejor = { ...soloClaude, calidad_unidades: "aa", calidad: { fable: 58.5 } };
   assert.match(cand(reparto("debug", med, soloClaude), "claude-fable-5-2").descartado_por ?? "", /es igual o mejor y no cuesta más/);
   const dbg = reparto("debug", med, mejor);
-  assert.equal(dbg.modelo, "claude-fable-5-2", dbg.motivo + JSON.stringify(dbg.candidatos.map((c) => [c.modelo, (c as { calidad?: number }).calidad, c.descartado_por])) + "si es el mejor, los otros tipos como siempre");
+  assert.equal(dbg.modelo, "claude-fable-5-2", dbg.motivo);
   // sale del costo, no del nombre: con otros costos en modelos.json el que queda afuera es otro
   const alReves = reparto("diseno", med, { ...soloClaude, costo: { fable: 0.3, opus: 3, sonnet: 0.35 } });
   assert.equal(alReves.modelo, "claude-fable-5-2", alReves.motivo);
