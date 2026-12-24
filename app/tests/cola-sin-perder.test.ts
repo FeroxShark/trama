@@ -16,7 +16,7 @@ function disco() {
 }
 type Disco = ReturnType<typeof disco>;
 
-function armar(dd: Disco, o: { disp?: Disponible; verificar?: Deps["verificar"]; canal?: boolean; gracia?: number } = {}) {
+function armar(dd: Disco, o: { disp?: Disponible; verificar?: Deps["verificar"]; canal?: boolean; gracia?: number; fallas?: { quedan: number; vistas: number } } = {}) {
   const e = { disp: o.disp ?? ("ocupado" as Disponible), canal: o.canal ?? false };
   const mandados: Encolado[] = [];
   const enTurnos: Encolado[] = [];
@@ -33,7 +33,15 @@ function armar(dd: Disco, o: { disp?: Disponible; verificar?: Deps["verificar"];
     },
     total: async () => 7,
     textoError: (y) => ("motivo" in y ? `motivo:${y.motivo}` : (y.error as Error).message),
-    guardar: async (j) => void (dd.json = j),
+    guardar: async (j) => {
+      if (o.fallas && o.fallas.quedan > 0) {
+        o.fallas.quedan--;
+        o.fallas.vistas++;
+        throw new Error("ENOSPC");
+      }
+      dd.json = j;
+    },
+    reintento: 5,
     adjuntos: {
       guardar: async (a, datos) => void dd.imagenes.set(a, datos),
       leer: async (a) => dd.imagenes.get(a) ?? null,
@@ -420,4 +428,46 @@ test("cerrar el líder adrede también suelta lo que estaba en camino (no vuelve
   await tic();
   assert.ok(!dd.json!.includes("uno"));
   assert.deepEqual(a.cola.todas(), []);
+});
+
+const IMG = [{ tipo: "image/png", datos: "AAAA" }];
+const alDisco = () => new Promise((r) => setTimeout(r, 100));
+
+test("un guardado que falla no borra la imagen que el archivo viejo todavía nombra: al reiniciar el mensaje sigue", async () => {
+  const dd = disco();
+  const fallas = { quedan: 0, vistas: 0 };
+  const a = armar(dd, { fallas });
+  const uno = a.cola.encolar(SID, x("uno", IMG));
+  await tic();
+  const viejo = dd.json;
+  assert.equal(dd.imagenes.size, 1);
+  fallas.quedan = 1;
+  a.cola.quitar(SID, uno.id);
+  await tic();
+  assert.equal(fallas.vistas, 1);
+  assert.deepEqual([dd.json, dd.borradas], [viejo, []]);
+
+  const b = armar({ ...dd, imagenes: new Map(dd.imagenes) });
+  await b.cola.cargar(viejo);
+  assert.deepEqual(b.cola.lista(SID).map((y) => [y.texto, y.imagenes]), [["uno", IMG]]);
+
+  // Recién cuando el reintento escribe se borra la que sobra.
+  await alDisco();
+  assert.equal(JSON.parse(dd.json!).colas[SID], undefined);
+  assert.equal(dd.imagenes.size, 0);
+});
+
+test("un guardado fallido se reintenta solo con todo, y «ya está en disco» se avisa recién entonces", async () => {
+  const dd = disco();
+  const fallas = { quedan: 3, vistas: 0 };
+  const a = armar(dd, { fallas });
+  let avisado = 0;
+  a.cola.encolar(SID, x("uno", IMG), () => avisado++);
+  await tic();
+  assert.deepEqual([dd.json, avisado], [null, 0]);
+  await alDisco();
+  assert.deepEqual([fallas.vistas, avisado], [3, 1]);
+  const b = armar(dd);
+  await b.cola.cargar(dd.json);
+  assert.deepEqual(b.cola.lista(SID).map((y) => [y.texto, y.imagenes]), [["uno", IMG]]);
 });

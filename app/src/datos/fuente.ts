@@ -3642,7 +3642,9 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     });
   },
   async liderNuevo(x) {
-    return m.lider.nuevo(x).catch((e) => {
+    // Sin líder todavía, lo que distingue un reintento es el destino: el mismo texto para otra carpeta u otro modelo es otro chat.
+    const destino = JSON.stringify(["nuevo", x.maquina, x.carpeta, x.auto, x.cuenta, x.modelo, x.effort, x.modo, x.rol]);
+    return envioUnico(destino, x, (clave) => m.lider.nuevo({ ...x, clave })).catch((e) => {
       throw new Error(mensaje(e));
     });
   },

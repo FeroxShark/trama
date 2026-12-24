@@ -666,7 +666,11 @@ const cola = crearCola({
   // El «Volvió el cupo» se vuelve a mirar al salir: mientras esperaba, la persona pudo escribir, apagar «Seguir solo» o cerrar el chat.
   vale: (sid, x) => !x.cupo || cierreChats.vale(sid),
   textoError: (x) => ("motivo" in x ? (NO_TRAE[x.motivo] ?? NO_TRAE.abierto) : String((x.error as Error)?.message ?? x.error)),
-  guardar: (json) => escribirAtomico(ARCHIVO_COLA, json).catch(silencio("cola")),
+  // La falla se anota y sigue para arriba: cola.ts no borra imágenes sin el JSON escrito y reintenta.
+  guardar: (json) => escribirAtomico(ARCHIVO_COLA, json).catch((e) => {
+    silencio("cola")(e);
+    throw e;
+  }),
   // El archivo no se pudo leer (o es de otra versión): se copia a un respaldo antes de seguir con la cola vacía.
   respaldo: (motivo) => respaldoDeCola(motivo),
   adjuntos: {
@@ -2793,14 +2797,11 @@ export function armarNucleo() {
     void avisarSl();
     cambioLider();
   });
-  manejar("lider:nuevo", (_e, x: { modelo: string; effort: string; texto: string; imagenes?: unknown; modo?: string; rol?: string; carpeta?: unknown; auto?: unknown; cuenta?: unknown; ultracode?: unknown; fast?: unknown }) =>
-    lider.nuevo({ modelo: x?.modelo, effort: x?.effort, texto: x?.texto, imagenes: x?.imagenes, modo: x?.modo, rol: x?.rol, carpeta: x?.carpeta, auto: x?.auto, cuenta: x?.cuenta, ultracode: x?.ultracode, fast: x?.fast }),
-  );
   // El cierre por cupo en cada chat (la tarjeta del chat): lo que hay, y el interruptor «Retomar solo cuando vuelva el cupo».
   manejar("lider:cierres", () => cierreChats.lista());
   manejar("lider:cierreRetomar", (_e, x: { sid: string; on: boolean }) => cierreChats.ponerRetomar(String(x?.sid), x?.on === true));
   // Lo que manda la persona lleva una `clave` por mensaje (src/datos/envio-unico.ts): si la red se cortó y lo reintenta, por cualquiera de
-  // los tres canales, no entra dos veces. Sin clave (una ventana vieja) todo sigue como antes.
+  // los tres canales, no entra dos veces; con `lider:nuevo` no abre dos chats. Sin clave (una ventana vieja) todo sigue como antes.
   const envios = porClaveDeLider();
   const unaVez = <T>(x: { sid?: unknown; clave?: unknown }, hacer: () => Promise<T>): Promise<T> => {
     const sid = String(x?.sid);
@@ -2817,6 +2818,12 @@ export function armarNucleo() {
       return r;
     });
   };
+  // Todavía no hay líder: la clave de un chat nuevo vale en un casillero propio.
+  manejar("lider:nuevo", (_e, x: { modelo: string; effort: string; texto: string; imagenes?: unknown; modo?: string; rol?: string; carpeta?: unknown; auto?: unknown; cuenta?: unknown; ultracode?: unknown; fast?: unknown; clave?: unknown }) =>
+    unaVez({ sid: "nuevo", clave: x?.clave }, () =>
+      lider.nuevo({ modelo: x?.modelo, effort: x?.effort, texto: x?.texto, imagenes: x?.imagenes, modo: x?.modo, rol: x?.rol, carpeta: x?.carpeta, auto: x?.auto, cuenta: x?.cuenta, ultracode: x?.ultracode, fast: x?.fast }),
+    ),
+  );
   manejar("lider:mandar", (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; empezar?: unknown; preguntas?: unknown; clave?: unknown }) => unaVez(x, async () => {
     sinContestar.cancelar(String(x?.sid));
     escribioPersona(String(x?.sid));

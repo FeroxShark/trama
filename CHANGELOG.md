@@ -2,6 +2,8 @@
 
 ## 0.3.95
 
+- **Los mensajes en cola aguantan un guardado fallido:** si el disco falla, no se borra ninguna imagen, Trama vuelve a intentar sola y lo anota en el registro.
+- **Un chat nuevo desde el celular se abre una sola vez:** si la red se corta y lo mandás de nuevo, va al mismo chat en vez de abrir otro.
 - **Trama ya no elige solo un modelo más caro que no es mejor:** si otro con el mismo cupo es igual o mejor y no cuesta más, va ése. Con el modo «gastar», frontend y código grande salen con Opus en vez de Fable, y un modelo gratis más flojo no le saca el lugar a tu suscripción mientras tenga cupo.
 - **Un mensaje mandado desde el celular llega una sola vez:** si se corta la red justo al mandarlo y se reintenta, el líder ya no lo recibe repetido.
 - **Los mensajes programados no se pierden si falla un guardado:** el próximo guardado escribe todo lo que faltaba.

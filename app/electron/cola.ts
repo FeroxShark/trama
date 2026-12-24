@@ -88,7 +88,10 @@ export type Deps = {
   total: (sid: string) => Promise<number | null>;
   /** El texto (ya como lo entiende la vista) de por qué no se pudo: un motivo de `traer` o un error de `mandar`. */
   textoError: (x: { motivo: string } | { error: unknown }) => string;
+  /** Si no pudo escribir tiene que fallar: con el JSON viejo en disco no se borra ninguna imagen y se reintenta. */
   guardar: (json: string) => Promise<void>;
+  /** Cuánto se espera antes del primer reintento de un guardado fallido; se duplica hasta `REINTENTO_TOPE_MS`. */
+  reintento?: number;
   /** Las imágenes, cada una en su archivo. Sin esto (fixtures, pruebas chicas) van adentro del JSON. */
   adjuntos?: {
     guardar: (archivo: string, datos: string) => Promise<void>;
@@ -137,6 +140,9 @@ export const AGRUPAR_MS = 8000;
 export const GRACIA_MS = 4000;
 /** Editar, arrastrar o confirmar frena la salida; si la vista desaparece sin soltarla, se suelta sola. La vista la renueva mientras tanto. */
 export const RETENER_MS = 120_000;
+/** La espera antes de reintentar un guardado fallido, y hasta dónde crece. */
+const REINTENTO_MS = 1000;
+const REINTENTO_TOPE_MS = 60_000;
 /** Imágenes por mensaje (el tope de `imagenesDe`): un lote que pasara de acá se parte en dos. */
 export const LOTE_IMAGENES_MAX = 20;
 
@@ -301,16 +307,41 @@ export function crearCola(d: Deps) {
     enDisco = vivos;
   }
 
+  // Un guardado que falló se reintenta solo, cada vez más espaciado; `alEstar` son los avisos de «ya está en disco» que quedaron esperando.
+  let reintento: ReturnType<typeof setTimeout> | null = null;
+  let demora = 0;
+  const alEstar: (() => void)[] = [];
+  function escrito() {
+    if (reintento) clearTimeout(reintento);
+    reintento = null;
+    demora = 0;
+    for (const f of alEstar.splice(0)) queueMicrotask(f);
+  }
+  function reintentar() {
+    if (reintento) return;
+    demora = Math.min(demora ? demora * 2 : (d.reintento ?? REINTENTO_MS), REINTENTO_TOPE_MS);
+    reintento = setTimeout(() => {
+      reintento = null;
+      void guardar();
+    }, demora);
+    (reintento as { unref?: () => void }).unref?.();
+  }
+
   // Una escritura por vez, en orden; las que se piden mientras tanto salen juntas en la próxima (lee el estado al empezar).
-  let cadena: Promise<void> = Promise.resolve();
-  let proxima: Promise<void> | null = null;
-  const guardar = (): Promise<void> => {
+  // No rechaza nunca (lo que sigue no se traba): `false` es que no se pudo y queda el reintento.
+  let cadena: Promise<unknown> = Promise.resolve();
+  let proxima: Promise<boolean> | null = null;
+  const guardar = (): Promise<boolean> => {
     if (proxima) return proxima;
     const p = cadena.then(() => {
       proxima = null;
       return escribir();
-    }).catch(() => {});
-    proxima = cadena = p;
+    }).then(
+      () => (escrito(), true),
+      () => (reintentar(), false),
+    );
+    proxima = p;
+    cadena = p;
     return p;
   };
 
@@ -663,7 +694,7 @@ export function crearCola(d: Deps) {
       const e = { ...x, id: ++n };
       const g = poner(sid, [...lista(sid), e]);
       // Corre antes de que el mensaje salga: para mandarlo hay que guardar otra vez, y las escrituras van en orden.
-      if (enDisco) void g.then(enDisco);
+      if (enDisco) void g.then((ok) => (ok ? enDisco() : void alEstar.push(enDisco)));
       tocar(sid);
       return e;
     },

@@ -127,6 +127,21 @@ test("repetido con el líder quieto: avisa que no hay turno, así la ventana no 
   assert.equal(veces(sid, "ya contestado"), 1);
 });
 
+test("lider:nuevo: el reintento con la misma clave no abre otro chat; sin clave o con otra, sí", { timeout: 60_000 }, async () => {
+  const x = { ...MODELO, texto: "abrime uno", carpeta: mkdtempSync(path.join(tmp, "p-")), clave: "k-nuevo" };
+  const [a, b] = await Promise.all([pedir("lider:nuevo", x), pedir("lider:nuevo", x)]);
+  assert.equal(b, a, "con el primero en curso");
+  await libre(a);
+  assert.equal(await pedir("lider:nuevo", x), a, "después de abierto");
+  await cierre(a, 6);
+  assert.equal(veces(a, "abrime uno"), 1);
+  const otro = await pedir("lider:nuevo", { ...x, clave: "k-nuevo-2" });
+  const { clave: _, ...sin } = x;
+  const viejo = await pedir("lider:nuevo", sin);
+  const viejo2 = await pedir("lider:nuevo", sin);
+  assert.equal(new Set([a, otro, viejo, viejo2]).size, 4);
+});
+
 test("las claves recordadas tienen tope por líder y vencimiento", async () => {
   let ahora = 0;
   const envios = porClaveDeLider(() => ahora);

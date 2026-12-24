@@ -2,6 +2,8 @@
 
 ## 0.3.95
 
+- **Queued messages survive a failed save:** if the disk fails, no image is deleted, Trama retries on its own and notes it in the log.
+- **A new chat from the phone opens only once:** if the network drops and you send it again, it goes to the same chat instead of opening another.
 - **Trama no longer picks a pricier model that isn't better on its own:** if another one on the same quota is as good or better and costs no more, that one goes. In “spend” mode, frontend and large code tasks go to Opus instead of Fable, and a weaker free model no longer takes your subscription's place while it has quota.
 - **A message sent from the phone arrives only once:** if the network drops right as you send it and it is retried, the leader no longer gets it twice.
 - **Scheduled messages survive a failed save:** the next save writes everything that was missing.
