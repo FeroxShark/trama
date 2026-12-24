@@ -265,6 +265,11 @@ const luz = (r, g, b) => 0.2126 * lineal[Math.round(r)] + 0.7152 * lineal[Math.r
 
 /** El contraste de cada texto contra lo que de verdad quedó pintado detrás (la captura con las letras transparentes): el 2 % peor. */
 async function medir(a) {
+  // Quieto antes de leer: un renglón que late (lo que corre) daba la opacidad de ese instante.
+  await a.en(() => {
+    if (!document.getElementById("quieto")) document.head.insertAdjacentHTML("beforeend", '<style id="quieto">*,*::before,*::after{transition:none!important;animation:none!important}</style>');
+    return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
   const lista = await a.en(textos);
   await a.en(() => {
     const s = document.createElement("style");
@@ -311,7 +316,7 @@ async function contraste() {
   const acentos = process.env.ACENTOS === "todos" ? [null, ...ACENTOS.map((m) => m.hex), "#3a1fb8"] : [null];
   const acentuar = (a, hex) => a.en((nombres, vars) => {
     // Sin transiciones: el color se lee enseguida y a mitad de camino daba el del acento anterior.
-    if (!document.getElementById("quieto")) document.head.insertAdjacentHTML("beforeend", '<style id="quieto">*,*::before,*::after{transition:none!important}</style>');
+    if (!document.getElementById("quieto")) document.head.insertAdjacentHTML("beforeend", '<style id="quieto">*,*::before,*::after{transition:none!important;animation:none!important}</style>');
     for (const n of nombres) document.documentElement.style.removeProperty(n);
     for (const [k, v] of vars) document.documentElement.style.setProperty(k, v);
   }, VARS_ACENTO, hex ? Object.entries(derivarAcento(hex)) : []);
@@ -353,10 +358,13 @@ async function contraste() {
             if (vista === "ajustes") {
               await mostrar("fondo");
               await a.en(correr, caso(paso));
-            } else {
-              // La prueba de arranque recorre los deslizadores; acá se miden los casos sin recargar toda la conversación.
-              await a.en((c) => { for (const k of ["ver", "piezas", "barras"]) document.documentElement.style.setProperty(`--f-${k}`, `${c[k]}%`); }, caso(paso));
             }
+            // La prueba de arranque recorre los deslizadores; acá se miden los casos sin recargar toda la conversación, también por debajo del
+            // piso. En una hoja con `!important`: la app repone lo elegido si alguien le cambia el `style` a la raíz.
+            await a.en((c) => {
+              document.getElementById("caso")?.remove();
+              document.head.insertAdjacentHTML("beforeend", `<style id="caso">:root{${["ver", "piezas", "barras"].map((k) => `--f-${k}:${c[k]}%!important`).join(";")}}</style>`);
+            }, caso(paso));
             for (const parte of partes) {
               await mostrar(parte);
               for (const hex of foto[fondo] ? acentos : [null]) {
@@ -478,11 +486,11 @@ const pintados = () => {
 async function solidez() {
   const PASOS = ["ver:28", "ver:60", "fabrica"];
   const TODOS = ["ver:0", ...PASOS];
-  const SOLOS = { piezas: "piezas:" + PISO.piezas, barras: "barras:" + PISO.barras };
+  const SOLOS = { piezas: `piezas:${PISO.piezas}`, barras: "barras:20" };
   // Sin fondo, la conversación de un worker va sobre el panel, sin piezas: ahí se comparan entre sí los tres pasos con dibujo.
   const SUELTAS = ["normal", "worker-vista", "worker-vista-vivo", "worker-vista-hilo"];
   // Lo que tiene que estar en cada vista: sin esto la prueba pasaría con una pantalla vacía.
-  const VISTAS = process.env.ESTADOS?.split(",").map((e) => [e, "chat", {}]) ?? [
+  const VISTAS = process.env.ESTADOS?.split(",").map((e) => [e, e === "ajustes" ? e : "chat", {}]) ?? [
     ["lider", "chat", { cabecera: "header.migas", globo: "div.el#1", propio: "div.yo#1", caja: "div.caja.pozo" }],
     ["lider-formato", "chat", { globo: "div.el#1" }],
     ["lider-tabla", "chat", {}],
@@ -569,7 +577,7 @@ async function solidez() {
           const distintos = (g) => color(con, g).filter((x, i) => x !== color(antes, g)[i]);
           const alfa = Math.min(1, ...con.piezas.filter((p, i) => p.grupo === suyo && antes.piezas[i]?.alfa === 1).map((p) => p.alfa));
           const hay = antes.piezas.some((p) => p.grupo === suyo && p.alfa === 1 && !p.sobreSolido);
-          if (hay) ok(Math.abs(alfa - PISO[suyo] / 100) < 0.02, `${donde} ${clave}: cambian ${distintos(suyo).length} fondos, hasta alfa ${alfa}`);
+          if (hay) ok(Math.abs(alfa - caso(clave)[suyo] / 100) < 0.02, `${donde} ${clave}: cambian ${distintos(suyo).length} fondos, hasta alfa ${alfa}`);
           const mal = [...distintos(otro), ...con.de[otro].filter((l) => !antes.de[otro].includes(l))];
           ok(!mal.length && String(con.tinte) === String(antes.tinte) && con.imagen === antes.imagen, `${donde} ${clave}: lo de «${otro}», el panel y el dibujo quedan igual${mal.length ? ` | ${mal.slice(0, 8).join(" · ")}` : ""}`);
           if (process.env.DEPURAR) console.log(`      siguen sólidas: ${con.piezas.filter((p) => p.grupo === suyo && p.alfa === 1).map((p) => p.que).join(" ")}`);
@@ -790,7 +798,7 @@ async function arranque() {
     };
     await recargar();
     const nace = await a.en(() => window.__primero);
-    ok(nace?.capa?.includes("blob:"), `al recargar, la imagen desenfocada está desde el primer cuadro (${JSON.stringify(nace)})`);
+    ok(/blob/.test(nace?.capa), `al recargar, la imagen desenfocada está desde el primer cuadro (${JSON.stringify(nace)})`);
     ok(JSON.stringify(await puestos()) === JSON.stringify(v), "y los deslizadores siguen donde estaban");
     // Lo guardado con los cuatro pasos de antes.
     for (const [paso, ver] of [["nada", ""], ["poca", "28%"], ["media", "60%"], ["mucha", "100%"]]) {

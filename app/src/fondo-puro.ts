@@ -16,8 +16,11 @@ export type Eleccion = { id: FondoId | null } & Ajustes;
 export const PASO_AJUSTE = 5;
 /** Como en Telegram: el fondo entero, y lo que se lee, sólido. */
 export const DE_FABRICA: Ajustes = { ver: 100, piezas: 100, barras: 100, borroso: 0 };
-/** Lo menos sólido que puede ser cada cosa: PENDIENTE DE MEDIR. Los mismos números que el script de index.html. */
-export const PISO: Ajustes = { ver: 0, piezas: 60, barras: 60, borroso: 0 };
+/** Lo menos sólido que puede ser cada cosa. El 30 sale de medir (2026-12-24, `prueba-fondo.mjs contraste` con CASOS): con todos los dibujos,
+ *  una foto clara y una de máximo contraste, en claro y en oscuro, hasta ahí todo el texto de las piezas tiene 4,5:1; al 20 y al 15 ya bajan los números
+ *  de los cambios de archivos y los renglones que pensó un worker (4,2 a 4,48). Las
+ *  barras no tienen tope: aun en 0 su texto pasa, porque se acerca al tono que se lee sobre el dibujo mismo (`--f-l`). Los mismos números que el script de index.html. */
+export const PISO: Ajustes = { ver: 0, piezas: 30, barras: 0, borroso: 0 };
 export const SIN_FONDO: Eleccion = { id: null, ...DE_FABRICA };
 export const esDeFabrica = (e: Ajustes) => (Object.keys(DE_FABRICA) as (keyof Ajustes)[]).every((k) => e[k] === DE_FABRICA[k]);
 

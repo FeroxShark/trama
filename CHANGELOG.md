@@ -1,5 +1,11 @@
 # Cambios
 
+## Sin publicar
+
+- **El fondo del celular se regula como en Telegram** (Ajustes > Apariencia > Fondo): tres deslizadores, «Cuánto se ve el fondo», «Mensajes y tarjetas» y «Barra de arriba y caja de escribir». Cada uno cambia sólo lo suyo y muestra su número. Un fondo nuevo se ve entero, con los mensajes sólidos.
+- **«Desenfocar el fondo»** lo vuelve borroso sin gastar más batería: la imagen se prepara una vez, al soltar el dedo.
+- **«Volver a como viene»** deja los cuatro como de fábrica. La transparencia que ya tenías elegida se conserva.
+
 ## 0.3.97
 
 - **El tablero ya no pierde cambios** cuando Trama y otro programa anotan a la vez.

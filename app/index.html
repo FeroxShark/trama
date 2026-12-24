@@ -109,8 +109,8 @@
             root.setAttribute("data-fondo", f.id);
             var pct = function (x, piso, fabrica) { return typeof x === "number" && isFinite(x) ? Math.min(100, Math.max(piso, Math.round(x))) : fabrica; };
             st.setProperty("--f-ver", pct(f.ver, 0, 100) + "%");
-            st.setProperty("--f-piezas", pct(f.piezas, 60, 100) + "%");
-            st.setProperty("--f-barras", pct(f.barras, 60, 100) + "%");
+            st.setProperty("--f-piezas", pct(f.piezas, 30, 100) + "%");
+            st.setProperty("--f-barras", pct(f.barras, 0, 100) + "%");
             var borroso = pct(f.borroso, 0, 0);
             root.setAttribute("data-fondo-luz", luz);
             root.setAttribute("data-vidrio", "si");

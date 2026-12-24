@@ -2958,7 +2958,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "ajustes.fondo.piezas": "Mensajes y tarjetas",
   "ajustes.fondo.piezasQue": "Qué tan sólidos son los mensajes, las tarjetas y las piezas de la lista. No baja más porque el texto dejaría de leerse bien.",
   "ajustes.fondo.barras": "Barra de arriba y caja de escribir",
-  "ajustes.fondo.barrasQue": "Qué tan sólidas son. No baja más porque el texto dejaría de leerse bien.",
+  "ajustes.fondo.barrasQue": "Qué tan sólidas son. En 0 % sólo queda el borde.",
   "ajustes.fondo.borroso": "Desenfocar el fondo",
   "ajustes.fondo.borrosoQue": "Se aplica al soltar.",
   "ajustes.fondo.deFabrica": "Volver a como viene",

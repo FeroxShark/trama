@@ -121,6 +121,8 @@ html[data-fondo][data-vidrio][data-tema] {
   --t-fallo-texto: var(--fallo-texto);
   --t-rojo-texto: var(--rojo-texto);
   --t-ok: var(--ok);
+  --t-mas: var(--mas);
+  --t-menos: var(--menos);
   --t-tinta-acento: var(--tinta-acento);
   --t-sint-com: var(--sint-com);
   --t-capa-div: var(--capa-div);
@@ -193,10 +195,20 @@ html[data-fondo][data-vidrio][data-tema] {
   --fallo-texto: color-mix(in srgb, var(--f-fallo) var(--f-l), var(--t-fallo-texto));
   --rojo-texto: color-mix(in srgb, var(--f-fallo) var(--f-l), var(--t-rojo-texto));
   --ok: color-mix(in srgb, var(--f-ok) var(--f-l), var(--t-ok));
+  --mas: color-mix(in srgb, var(--f-ok) var(--f-l), var(--t-mas));
+  --menos: color-mix(in srgb, var(--f-fallo) var(--f-l), var(--t-menos));
   --tinta-acento: color-mix(in srgb, var(--f-acento) var(--f-l), var(--t-tinta-acento));
   --enlace: color-mix(in srgb, var(--f-acento) var(--f-l), var(--acento));
   --sint-com: color-mix(in srgb, var(--texto-3) var(--f-l), var(--t-sint-com));
   --capa-div: var(--t-capa-div);
+}
+/* El acento como letra suelta, con el mismo cuidado que los enlaces: con la pieza sólida es el acento de siempre. */
+:root[data-fondo] .hilo :is(.wk-hash, .wk-ruta:not([data-sin-enlace])) {
+  color: var(--enlace);
+}
+/* El estado de la cabecera ya mezcla su tono con el del texto (cabecera-composer.css): acá, más texto cuanto más se ve el dibujo. */
+:root[data-fondo] .hilo > .migas:has(.ruta-sub) .estado-t {
+  color: color-mix(in srgb, var(--texto-2) calc(var(--f-l) * 0.8), color-mix(in srgb, currentColor 65%, var(--texto-1)));
 }
 /* La cabecera y la caja de escribir siguen a su propio deslizador. */
 :root[data-fondo] :is(.hilo > .migas, .caja.pozo, .ap-migas, .ap-caja) {

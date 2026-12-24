@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- **The phone background adjusts like in Telegram** (Settings > Appearance > Background): three sliders, “How much background shows”, “Messages and cards” and “Top bar and message box”. Each one changes only its own part and shows its number. A new background shows in full, with solid messages.
+- **“Blur the background”** softens it without using more battery: the image is prepared once, when you let go.
+- **“Back to default”** resets all four. The transparency you had already chosen is kept.
+
 ## 0.3.97
 
 - **The board no longer loses changes** when Trama and another program write to it at the same time.

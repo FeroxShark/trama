@@ -2969,7 +2969,7 @@ export const en = {
   "ajustes.fondo.piezas": "Messages and cards",
   "ajustes.fondo.piezasQue": "How solid messages, cards and list items are. It stops where text would become hard to read.",
   "ajustes.fondo.barras": "Top bar and message box",
-  "ajustes.fondo.barrasQue": "How solid they are. It stops where text would become hard to read.",
+  "ajustes.fondo.barrasQue": "How solid they are. At 0% only the outline is left.",
   "ajustes.fondo.borroso": "Blur the background",
   "ajustes.fondo.borrosoQue": "Applied when you let go.",
   "ajustes.fondo.deFabrica": "Back to default",
