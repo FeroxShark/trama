@@ -185,8 +185,12 @@ try {
     tarjeta: document.querySelector(".tv")?.dataset.t ?? null,
     reloj: document.querySelector(".tv .tv-tiempo")?.textContent ?? "",
     fondo: !!document.querySelector(".bgt .gira-arco"),
-    // Las filas que corren: la palabra «Corriendo» de las islas de Calientes (el chat suelto o el líder) y, en la lista de abajo, la onda y la lanzadera de un worker.
-    corren: document.querySelectorAll(".calientes .cal-est[data-estado=\"corre\"], .lista .onda, .lista .lanzadera").length,
+    // Las filas que corren: en Calientes, el chat (anillo a la vista y la palabra «Corriendo», que en el renglón queda para el
+    // lector de pantalla) y, en la lista de abajo, la onda y la lanzadera de un worker.
+    corren:
+      [...document.querySelectorAll(".calientes .cal-abrir")].filter(
+        (f) => f.querySelector('[data-estado="corre"] .ui-girando')?.checkVisibility() && /Corriendo/.test(f.querySelector('[data-estado="corre"]:is(.cal-est, .sr-only)')?.textContent ?? ""),
+      ).length + document.querySelectorAll(".lista .onda, .lista .lanzadera").length,
     infinitas: document
       .getAnimations()
       .filter((a) => a.playState === "running" && a.effect?.getComputedTiming().iterations === Infinity && a.id !== "latido-compositor")
