@@ -234,6 +234,12 @@ export function HojaCelular(p: Props) {
       if (suyo) casa.querySelector<HTMLElement>(vuelveA)?.focus({ preventScroll: true });
     };
   }, [abierta, casa, conCaja, montada]);
+  // Con la caja en uso («Cómo va», o dictando), lo demás de su zona se apaga. El atributo y no un `:has`: tests/css-has.test.ts.
+  useLayoutEffect(() => {
+    if (!casa || !montada || !abierta || !conCaja) return;
+    casa.setAttribute("data-hoja-caja", "");
+    return () => casa.removeAttribute("data-hoja-caja");
+  }, [abierta, casa, conCaja, montada]);
   useLayoutEffect(() => {
     if (!montada || !casa) return;
     const vv = window.visualViewport;

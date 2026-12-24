@@ -74,7 +74,7 @@
   justify-content: center;
   gap: var(--esp-0-5);
 }
-.migas:has(.ruta-sub) .ruta > * {
+.migas:has(.ruta-sub) .ruta > :where(b, .ruta-sub) {
   max-width: 100%;
   min-width: 0;
 }

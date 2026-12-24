@@ -51,7 +51,7 @@ export function Hora({ ts, dura = null, der = false }: { ts: number; dura?: numb
   const tip = cuandoLargo(ts) + (dura !== null && dura > 0 ? ` · ${t("turno.tardo", { d: duracion(dura) })}` : "");
   return (
     <div className="hora" data-der={der ? "" : undefined}>
-      <span data-tip={tip}>{cuando(ts)}</span>
+      <span className="hora-t" data-tip={tip}>{cuando(ts)}</span>
     </div>
   );
 }

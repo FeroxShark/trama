@@ -68,7 +68,8 @@
     background: var(--sup-1);
     pointer-events: auto;
   }
-  .hilo:has(> .hoja-cel[data-con-caja][data-abierta]) .caja-zona > :not(.caja, :has(.caja)) {
+  /* `data-hoja-caja` lo pone HojaCelular; repetido pesa lo mismo que el `:has` que había. */
+  .hilo[data-hoja-caja][data-hoja-caja][data-hoja-caja] .caja-zona > :not(.caja) {
     visibility: hidden;
   }
 

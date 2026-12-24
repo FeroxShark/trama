@@ -699,7 +699,7 @@
     column-gap: var(--esp-2);
     row-gap: var(--esp-1-5);
   }
-  .caja-zona:has(> .tp-salto) > * {
+  .caja-zona[data-salto] > * {
     grid-column: 1 / -1;
   }
   .caja-zona:has(> .tp-salto) > .tp-salto {

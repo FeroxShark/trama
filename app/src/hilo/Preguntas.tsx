@@ -56,7 +56,8 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
   abiertas: readonly Tarjeta[];
   posiciones: ReadonlyMap<string, string>;
   /** `enHoja`: la tarjeta de una pregunta para la hoja del celular (HojaCelular.tsx), que ahí no va en la conversación. */
-  children: (pie: ReactNode, enHoja: (clave: string) => ReactNode) => ReactNode;
+  /** `salto`: el pie es la cápsula «hay una pregunta», y la caja de abajo lo dice con un atributo (tarjeta-pregunta.css). */
+  children: (pie: ReactNode, enHoja: (clave: string) => ReactNode, salto: boolean) => ReactNode;
   alMandar: (texto: string) => void;
 }) {
   useIdioma();
@@ -287,7 +288,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
           </button>
           {aviso}
         </div>
-      ) : aviso, enHoja)}
+      ) : aviso, enHoja, !!total && !angosto)}
     </LugaresPregunta.Provider>
   );
 }
@@ -625,7 +626,7 @@ export const PreguntaEnHilo = memo(function PreguntaEnHilo({ tanda }: { tanda: T
           ) : null}
           {tanda.ts !== null && (p.descartada || p.respuesta !== null) ? (
             <div className="hora" data-der="">
-              <span data-tip={cuandoLargo(tanda.ts)}>{cuando(tanda.ts)}</span>
+              <span className="hora-t" data-tip={cuandoLargo(tanda.ts)}>{cuando(tanda.ts)}</span>
             </div>
           ) : null}
         </Fragment>

@@ -1023,7 +1023,7 @@ img.logo-carpeta {
 .acc:focus-within > *,
 .lw:hover > .acc > *,
 .lider[data-cursor] ~ .acc > *,
-.lw > .acc:has(.settle-conf) > * {
+.lw > .acc:has(.settle-conf) > :where(.mini, .settle-conf) {
   pointer-events: auto;
 }
 /* La descripción (modelo · hora) NO se esconde: cede el ancho de los botones (--acc-w, medido en Fila.tsx) y se corta con puntos suspensivos. */
@@ -1045,16 +1045,16 @@ img.logo-carpeta {
   left: 1.875rem;
   height: auto;
 }
-.lw:has(> .acc):hover > .lider > .txt ~ *,
-.lw:has(> .acc:focus-within) > .lider > .txt ~ *,
-.lw:has(> .acc .settle-conf) > .lider > .txt ~ *,
-.lider[data-cursor]:has(~ .acc) > .txt ~ * {
+.lw:has(> .acc):hover > .lider > .txt ~ :where(.chip-mod, .cache, .subs-chip, .chip-at, .pal, .cuando),
+.lw:has(> .acc:focus-within) > .lider > .txt ~ :where(.chip-mod, .cache, .subs-chip, .chip-at, .pal, .cuando),
+.lw:has(> .acc .settle-conf) > .lider > .txt ~ :where(.chip-mod, .cache, .subs-chip, .chip-at, .pal, .cuando),
+.lider[data-cursor]:has(~ .acc) > .txt ~ :where(.chip-mod, .cache, .subs-chip, .chip-at, .pal, .cuando) {
   visibility: hidden;
 }
-.lw:has(> .acc):hover .txt > :last-child,
-.lw:has(> .acc:focus-within) .txt > :last-child,
-.lw:has(> .acc .settle-conf) .txt > :last-child,
-.lider[data-cursor]:has(~ .acc) .txt > :last-child {
+.lw:has(> .acc):hover .txt > :where(.t, .tierno-fila, .maq-e):last-child,
+.lw:has(> .acc:focus-within) .txt > :where(.t, .tierno-fila, .maq-e):last-child,
+.lw:has(> .acc .settle-conf) .txt > :where(.t, .tierno-fila, .maq-e):last-child,
+.lider[data-cursor]:has(~ .acc) .txt > :where(.t, .tierno-fila, .maq-e):last-child {
   padding-right: calc(var(--acc-w, 0px) + var(--esp-1-5));
 }
 /* El numerito de caché va al medio de la fila: se esconde mientras se ven los botones (sin transición), así no se pisan. */

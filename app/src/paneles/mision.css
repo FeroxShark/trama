@@ -393,7 +393,8 @@
   cursor: auto;
 }
 /* Desplegado en el lugar, el detalle reemplaza al resumen: ni el título ni las filas se repiten. */
-.ms-bloque:has(> .ms-tarjeta[data-en-lugar]:not([hidden])) > :not(h4, .ms-tarjeta),
+/* El atributo repetido iguala el peso que tenía la regla con :has (sin él perdería contra el resumen). */
+.ms-bloque[data-desplegada][data-desplegada][data-desplegada] > :not(h4, .ms-tarjeta),
 .ms-tarjeta[data-en-lugar] .ms-sec > h4 {
   display: none;
 }

@@ -154,6 +154,7 @@ export function Bloque({ id, titulo, tarjetas, resumen, children }: { id: string
       data-bloque={id}
       data-abierto={fijada || flotante || undefined}
       data-fijada={fijada || undefined}
+      data-desplegada={(dentro && (fijada || flotante)) || undefined}
       data-flecha={tarjetas.enLugar ? "abajo" : lado}
       aria-labelledby={idCab}
       onPointerEnter={(e) => e.pointerType !== "touch" && tarjetas.entrar(id)}

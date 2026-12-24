@@ -27,6 +27,7 @@ export const PRUEBAS_ARBOL = [
   "tests/agentes-tamano.test.ts",
   "tests/animaciones-reposo.test.ts",
   "tests/atajos.test.ts",
+  "tests/css-has.test.ts",
   "tests/cuentas-windows.test.ts",
   "tests/hooks-sin-condicion.test.ts",
   "tests/i18n.test.ts",

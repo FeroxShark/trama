@@ -1873,7 +1873,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       }),
     ...preguntas.map((q) => ({ clave: q.clave, titulo: enPlano(q.pregunta), nodo: enHoja(q.clave) })),
   ];
-  const vista = (piePreguntas: ReactNode, enHoja: (clave: string) => ReactNode) => (
+  const vista = (piePreguntas: ReactNode, enHoja: (clave: string) => ReactNode, salto = false) => (
     <>
       {/* El nombre, el modelo y el esfuerzo ya van en la cabecera; acá sólo lo que cambia (caché, subagentes o si cayó). Un líder nuevo no tiene nada. */}
       {l ? (
@@ -1964,6 +1964,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       <motion.div
         className="caja-zona"
         data-preguntas={preguntas.length > 0 || undefined}
+        data-salto={salto || undefined}
         data-desliza
         layout={l ? false : "position"}
         transition={quieto ? { duration: 0 } : BAJAR}

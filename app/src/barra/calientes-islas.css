@@ -449,7 +449,7 @@
 }
 .cal-w:hover > .acc > *,
 .cal-w:focus-within > .acc > *,
-.cal-w:has(> .wbtn[data-cursor]) > .acc > * {
+.cal-w:has(> .wbtn[data-cursor]) > .acc > :where(.mini, .settle-conf) {
   pointer-events: auto;
 }
 /* Con los botones a la vista el estado les cede el lugar. */

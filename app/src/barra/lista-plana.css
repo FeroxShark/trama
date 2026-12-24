@@ -221,7 +221,7 @@
 }
 .lp-chat:hover > .acc > *,
 .lp-chat:focus-within > .acc > *,
-.lp-chat:has(> .wbtn[data-cursor]) > .acc > * {
+.lp-chat:has(> .wbtn[data-cursor]) > .acc > :where(.mini, .settle-conf) {
   pointer-events: auto;
 }
 .lp-chat:has(> .acc):is(:hover, :focus-within, :has(.wbtn[data-cursor])) .lp-cuando {

@@ -227,7 +227,7 @@
     padding-inline: calc(var(--esp-4) + 1px);
     pointer-events: none;
   }
-  .app .hilo:has(> .migas-chat) .conv > .el + .hora > * {
+  .app .hilo:has(> .migas-chat) .conv > .el + .hora > :where(.hora-t) {
     pointer-events: auto;
   }
   /* Con una tabla, código, una imagen o un diff, el globo no aprieta: toma todo el ancho y casi no deja margen adentro. */

@@ -180,7 +180,7 @@
   margin-top: -2.25rem;
   pointer-events: none;
 }
-.riel[data-modo="ancho"] .riel-arriba:has(.cab-act) .riel-avisos > * {
+.riel[data-modo="ancho"] .riel-arriba:has(.cab-act) .riel-avisos > :where(.ra-pas, .ra-lin, .ra-ocultar) {
   pointer-events: auto;
 }
 .riel[data-modo="ancho"] .riel-avisos .ra-pas .avc[data-bloque] {
