@@ -259,7 +259,7 @@ export const TOPE_HOOK = 9_500;
 const NADA = "_(nada)_";
 
 /**
- * Recorta el cuerpo de la bitácora a `libre` caracteres. Los pedidos textuales de la persona no se sacan nunca. Orden, hasta que entre:
+ * Recorta el cuerpo de la bitácora a `libre` caracteres. Los pedidos abiertos de la persona no se sacan nunca. Orden, hasta que entre:
  *   1. salen las líneas viejas de Hecho e Integrado y los pendientes ya cerrados;
  *   2. se acortan las líneas largas de lo demás (menos Objetivo y Pedidos);
  *   3. salen las de En curso y Espera integración (las rearma `pa --sesion`);
@@ -323,6 +323,7 @@ function recortarBitacora(cuerpo, libre, lang) {
   sacarViejas(hecho);
   sacarViejas(integrado);
   sacarViejas(pendiente, (l) => /^- \[x\]/i.test(l));
+  sacarViejas(pedidos, (l) => /^- \[x\]/i.test(l));
   acortar([...auto, ...pendiente, ...noPerder], 160);
   sacarViejas(auto);
   acortar([...pedidos, ...pendiente, ...noPerder], 80);
@@ -330,6 +331,25 @@ function recortarBitacora(cuerpo, libre, lang) {
   sacarViejas(pendiente);
   acortar(pedidos, 24);
   return cortar(armar(), libre);
+}
+
+/**
+ * La línea de aviso si la bitácora tiene pedidos de la persona sin cumplir (`pa --sesion`; una línea sin `[x]` está abierta, también las de
+ * antes, sin número). Los nombra por número y no los repite: el texto de cada uno ya va, en su línea, en la sección de pedidos, y esas no
+ * se sacan nunca. Vacío si no queda ninguno.
+ */
+function avisoPedidos(cuerpo, lang) {
+  const seccion = cuerpo.split(/\n(?=## )/).find((s) => /^## Pedidos\b/i.test(s));
+  if (!seccion) return "";
+  const [titulo, ...lineas] = seccion.split("\n");
+  const abiertos = lineas.filter((l) => l.startsWith("- ") && !l.startsWith("- [x]"));
+  if (!abiertos.length) return "";
+  const nombre = titulo.replace(/^##\s+/, "").trim();
+  const ids = abiertos.flatMap((l) => /^- \[ \] (k\d+) · /.exec(l)?.[1] ?? []).join(", ");
+  const cuales = ids ? ` (${ids})` : "";
+  return lang === "en"
+    ? `Still open: ${abiertos.length} request(s)${cuales}, the lines without \`[x]\` in «${nombre}». Compare each with what was done before calling anything finished; close with \`pa --sesion cerrar kN --prueba "…"\`.`
+    : `Sin cumplir: ${abiertos.length} pedido(s)${cuales}, las líneas sin \`[x]\` de «${nombre}». Compará cada uno con lo hecho antes de dar algo por terminado; se cierran con \`pa --sesion cerrar kN --prueba "…"\`.`;
 }
 
 /** La línea que arma `pa` debajo del título («_Actualizada …_»): dice lo mismo que el encabezado con que se devuelve. */
@@ -366,7 +386,7 @@ export function textoDevolucionSesion({ idioma, sesion, minutos = null, archivo 
     lang === "en"
       ? `Session log${donde}${min !== null ? `; updated ${min} min ago` : ""}. It is the source of truth for what is pending: continue from here. In course / awaiting integration / integrated are rebuilt by \`pa --sesion\`; log with \`pa --sesion anotar\` and close with \`pa --sesion cerrar pN\`.`
       : `Bitácora de la sesión${donde}${min !== null ? `; actualizada hace ${min} min` : ""}. Es la fuente de verdad de lo pendiente: seguí desde acá. En curso / Espera integración / Integrado los rearma \`pa --sesion\`; anotá con \`pa --sesion anotar\` y cerrá con \`pa --sesion cerrar pN\`.`;
-  const encabezado = conRetomo(titulo, lang, retomo);
+  const encabezado = [conRetomo(titulo, lang, retomo), avisoPedidos(cuerpo, lang)].filter(Boolean).join("\n\n");
   // Si ni así entra, se recorta la original: lo que se saque de Hecho puede ser justo lo que se quitó de Integrado.
   const completo = `${encabezado}\n\n${sinIntegradoRepetido(cuerpo)}`;
   if (completo.length <= tope) return completo;

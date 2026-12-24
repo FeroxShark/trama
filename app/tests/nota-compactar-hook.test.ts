@@ -1490,3 +1490,29 @@ test("varios procesos a la vez sobre un candado huérfano: la nota vuelve una so
   assert.equal(salidas.filter((s) => s.includes("nota única")).length, 1);
   assert.equal(existsSync(candado), false);
 });
+
+test("al volver de compactar avisa los pedidos abiertos, cada uno en su línea (bitácora nueva o vieja), sin tocar el archivo", async () => {
+  const dir = nuevoDir();
+  mkdirSync(path.join(dir, "sesiones"), { recursive: true });
+  const bit = path.join(dir, "sesiones", "ses.md");
+  const volver = async () =>
+    (await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "ses", transcript: path.join(dir, "ses.jsonl"), hilos: dir, idioma: "es" }))?.hookSpecificOutput.additionalContext ?? "";
+  const texto = "# Sesión de x\n\n## Pedidos de Ana\n- [ ] k1 · 12-23 10:00 · arreglar el lag\n- [x] k2 · 12-23 10:01 · ya está · cumplido 12-23 11:00 · prueba: visto\n- 12-23 10:02 · uno viejo\n";
+  writeFileSync(bit, texto);
+  const t = await volver();
+  assert.match(t.split("\n\n")[1]!, /^Sin cumplir: 2 pedido\(s\) \(k1\), las líneas sin `\[x\]` de «Pedidos de Ana»/);
+  assert.match(t, /^- \[ \] k1 · 12-23 10:00 · arreglar el lag$/m);
+  assert.match(t, /^- 12-23 10:02 · uno viejo$/m);
+  assert.equal(readFileSync(bit, "utf8"), texto);
+
+  // Todos cumplidos: sin aviso.
+  writeFileSync(bit, "## Pedidos de Ana\n- [x] k1 · 12-23 10:00 · listo · cumplido 12-23 11:00 · prueba: visto\n");
+  assert.doesNotMatch(await volver(), /Sin cumplir/);
+
+  // Enorme: entra en el tope y cada pedido abierto sigue en su línea.
+  const muchos = Array.from({ length: 30 }, (_, i) => `- [ ] k${i + 1} · 12-23 10:00 · pedido ${i + 1} ${"x".repeat(380)}`);
+  writeFileSync(bit, `## Pedidos de Ana\n${muchos.join("\n")}\n\n## Hecho\n${"- 12-23 10:00 · algo largo\n".repeat(400)}`);
+  const grande = await volver();
+  assert.ok(grande.length <= 8000, String(grande.length));
+  for (let i = 1; i <= 30; i++) assert.match(grande, new RegExp(`^- \\[ \\] k${i} · .*pedido ${i} `, "m"));
+});

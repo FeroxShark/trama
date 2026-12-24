@@ -155,6 +155,7 @@ export const AYUDA: readonly string[] = [
   "  pa --nota \"<texto>\"                  nota del jefe para el traspaso (también combinable: pa <p> --nota '…' '<tarea>')",
   "  pa --sesion [ver|anotar|cerrar|ruta] bitácora de la sesión del líder (`sesiones/<id>.md`): lo automático lo arma `pa`; vos anotás con",
   "                                       `pa --sesion anotar --hecho|--pendiente [--tablero N]|--pedido|--no-perder|--objetivo \"…\"` y `pa --sesion cerrar pN`",
+  "                                       cada pedido queda abierto (kN) hasta `pa --sesion cerrar kN --prueba \"<cómo se comprobó>\"`",
   "  pa --limpiar [--ver|--si] [--dias N] [--json]",
   "                         worktrees y ramas viejos y ya integrados, build viejo (>7 días) y, de más de 1 día, .running sin proceso y corridas muertas en cola (se cierran, el .log queda); sin --si sólo muestra",
   "  pa --comprimir [--ver|--si] [--dias N] [--json]",

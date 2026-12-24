@@ -35,7 +35,7 @@ test("anotar crea el archivo con las secciones y la hora, sin leerlo antes", asy
   const { env } = entorno(t);
   const r = await pa(["--sesion", "anotar", "--objetivo", "Arreglar el lag", "--pedido", "que no se pierda nada", "--hecho", "lancé el worker", "--pendiente", "probar en la laptop", "--tablero", "2962", "--pendiente", "avisar a Gonza", "--no-perder", "no tocar main"], env);
   assert.equal(r.rc, 0, r.err);
-  assert.match(r.out, /anotado \(p1, p2\)/);
+  assert.match(r.out, /anotado \(k1, p1, p2\)/);
   const md = readFileSync(ruta(env), "utf8");
   assert.match(md, /^# Sesión de lider-x · 1111/);
   assert.match(seccion(md, "Objetivo")!, /^- \d\d-\d\d \d\d:\d\d · Arreglar el lag$/);
@@ -209,4 +209,83 @@ test("una corrida viva va a «En curso» con cuánto lleva", async (t) => {
   assert.equal(a.curso.length, 1, JSON.stringify(a));
   assert.match(a.curso[0]!, /Andando · hace 2m/);
   assert.deepEqual(a.espera, []);
+});
+
+// Los pedidos de la persona: número propio, abierto o cumplido, y aviso si queda alguno sin comparar.
+const bitacoraVieja = (env: Env, pedidos: string[]) => {
+  mkdirSync(path.dirname(ruta(env)), { recursive: true });
+  writeFileSync(ruta(env), ["# Sesión de lider-x", "", "## Pendiente (1 abiertos)", "- [ ] p1 · 12-23 10:00 · probar", "", "## Pedidos de Ana", ...pedidos, "", "## Hecho", "- 12-23 10:00 · algo", ""].join("\n"));
+};
+
+test("cada pedido anotado tiene número propio y nace abierto", async (t) => {
+  const { env } = entorno(t);
+  const r = await pa(["--sesion", "anotar", "--pedido", "arreglar el lag", "--pedido", "no tocar el tema"], env);
+  assert.equal(r.out, "pa: anotado (k1, k2).\n");
+  await pa(["--sesion", "anotar", "--pedido", "otra cosa"], env);
+  const s = seccion(readFileSync(ruta(env), "utf8"), "Pedidos de Ana")!.split("\n");
+  assert.deepEqual(s.map((l) => l.replace(/\d\d-\d\d \d\d:\d\d/, "H")), ["- [ ] k1 · H · arreglar el lag", "- [ ] k2 · H · no tocar el tema", "- [ ] k3 · H · otra cosa"]);
+});
+
+test("cerrar un pedido sin --prueba se niega y dice qué falta; con prueba lo cumple", async (t) => {
+  const { env } = entorno(t);
+  await pa(["--sesion", "anotar", "--pedido", "arreglar el lag", "--pedido", "otra cosa"], env);
+  for (const extra of [[], ["--prueba"], ["--prueba", "  "]]) {
+    const no = await pa(["--sesion", "cerrar", "k2", ...extra], env);
+    assert.equal(no.rc, 2);
+    assert.match(no.err, /falta --prueba "<cómo se comprobó>"/);
+    assert.match(readFileSync(ruta(env), "utf8"), /- \[ \] k2 · /);
+  }
+  const dos = await pa(["--sesion", "cerrar", "k1", "k2", "--prueba", "miré"], env);
+  assert.equal(dos.rc, 2);
+  assert.match(dos.err, /de a un pedido/);
+  const si = await pa(["--sesion", "cerrar", "k2", "--prueba", "medí antes y después: 80 ms → 20 ms"], env);
+  assert.deepEqual([si.rc, si.out], [0, "pa: k2 cumplido.\n"]);
+  const s = seccion(readFileSync(ruta(env), "utf8"), "Pedidos de Ana")!;
+  assert.match(s, /- \[ \] k1 · /);
+  assert.match(s, /- \[x\] k2 · .* · otra cosa · cumplido \d\d-\d\d \d\d:\d\d · prueba: medí antes y después: 80 ms → 20 ms/);
+  assert.equal((await pa(["--sesion", "cerrar", "k2", "--prueba", "x"], env)).out, "pa: k2 ya estaba cumplido.\n");
+  const falta = await pa(["--sesion", "cerrar", "k9", "--prueba", "x"], env);
+  assert.equal(falta.rc, 1);
+  assert.match(falta.err, /no hay un pedido k9/);
+});
+
+test("al cerrar el último pendiente nombra los pedidos abiertos, uno por línea, sin bloquear", async (t) => {
+  const { env } = entorno(t);
+  await pa(["--sesion", "anotar", "--pedido", "arreglar el lag", "--pedido", "no tocar el tema", "--pendiente", "a", "--pendiente", "b"], env);
+  assert.doesNotMatch((await pa(["--sesion", "cerrar", "p1"], env)).out, /k1/);
+  const r = await pa(["--sesion", "cerrar", "p2"], env);
+  assert.equal(r.rc, 0);
+  assert.match(r.out, /^pa: p2 hecho\.\npa: quedan pedidos de Ana sin cumplir[^\n]*\n  k1 · arreglar el lag\n  k2 · no tocar el tema\n$/);
+  await pa(["--sesion", "cerrar", "k1", "--prueba", "ok"], env);
+  await pa(["--sesion", "cerrar", "k2", "--prueba", "ok"], env);
+  await pa(["--sesion", "anotar", "--pendiente", "c"], env);
+  assert.equal((await pa(["--sesion", "cerrar", "p3"], env)).out, "pa: p3 hecho.\n");
+});
+
+test("una bitácora vieja: los pedidos se leen como abiertos, no se pierde ninguno y lo demás queda igual", async (t) => {
+  const { env } = entorno(t);
+  const viejos = Array.from({ length: TOPES.pedidos + 5 }, (_, i) => `- 12-23 01:${String(i).padStart(2, "0")} · 23/12: pedido «${i}»`);
+  bitacoraVieja(env, viejos);
+  assert.equal((await pa(["--sesion"], env)).rc, 0);
+  const texto = readFileSync(ruta(env), "utf8");
+  assert.deepEqual(seccion(texto, "Pedidos de Ana")!.split("\n"), viejos.map((l, i) => l.replace("- ", `- [ ] k${i + 1} · `)));
+  assert.equal(seccion(texto, "Hecho"), "- 12-23 10:00 · algo");
+  assert.match(seccion(texto, "Pendiente")!, /^- \[ \] p1 · 12-23 10:00 · probar/);
+  // Releer no renumera.
+  await pa(["--sesion"], env);
+  assert.equal(seccion(readFileSync(ruta(env), "utf8"), "Pedidos de Ana"), seccion(texto, "Pedidos de Ana"));
+  // Una línea sin número sumada por un `pa` anterior toma el siguiente.
+  const mezcla = leerManual("## Pedidos de Ana\n- 12-24 09:00 · suelto\n- [x] k4 · 12-24 08:00 · con número");
+  assert.deepEqual(mezcla.pedidos, ["- [ ] k5 · 12-24 09:00 · suelto", "- [x] k4 · 12-24 08:00 · con número"]);
+});
+
+test("recortar nunca saca un pedido abierto; de los cumplidos quedan los últimos", () => {
+  const m = leerManual("");
+  anotarEn(m, { pedido: Array.from({ length: TOPES.pedidos + 10 }, (_, i) => `x${i}`) });
+  assert.equal(recortar(m).pedidos.length, TOPES.pedidos + 10);
+  m.pedidos = m.pedidos.map((l) => l.replace("- [ ]", "- [x]"));
+  anotarEn(m, { pedido: ["nuevo"] });
+  const r = recortar(m).pedidos;
+  assert.equal(r.length, TOPES.pedidos + 1);
+  assert.match(r.at(-1)!, new RegExp(`k${TOPES.pedidos + 11} · .* · nuevo$`));
 });

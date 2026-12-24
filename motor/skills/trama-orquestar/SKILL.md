@@ -153,7 +153,11 @@ al lanzar un worker (`--hecho`/`--pendiente`), al integrar, y al recibir un pedi
 ```
 pa --sesion anotar --pedido "<lo que pidió, literal>" --pendiente "<qué falta>" [--tablero N] --hecho "<qué quedó>" --no-perder "<decisión, ruta o qué NO hacer>"
 pa --sesion cerrar p3      pa --sesion       # ver (y refrescar lo automático)
+pa --sesion cerrar k2 --prueba "<cómo se comprobó>"
 ```
+
+Cada pedido anotado queda abierto (`k1`, `k2`, …). Antes de darlo por cumplido comparalo, con sus palabras, contra lo que quedó
+hecho: sin `--prueba` no se cierra. Con el último pendiente cerrado, y al volver de compactar, `pa` avisa los que siguen abiertos.
 
 En curso, Espera integración e Integrado los arma `pa` solo desde tus corridas: no los escribas. El tablero sigue
 siendo lo que sobrevive a la sesión: un pendiente que no puede perderse lleva `--tablero N` o se pasa con `tablero agregar`.

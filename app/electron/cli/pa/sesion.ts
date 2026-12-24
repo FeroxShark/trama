@@ -17,7 +17,7 @@ import { carpetasDeProyecto, esArchivo, filaIntegrada, leerCampo, listar, nombre
 import { jefeId, jefeNombre, nombreDueno, type Pa } from "./entorno.ts";
 import { commitsPendientes } from "./ramas-base.ts";
 
-/** Cuántas líneas se guardan de cada sección manual (las más nuevas). Pendientes: todos los abiertos y los últimos cerrados. */
+/** Cuántas líneas se guardan de cada sección manual (las más nuevas). Pendientes y pedidos: todos los abiertos y los últimos cerrados. */
 export const TOPES = { pedidos: 15, hecho: 25, noPerder: 25, cerrados: 5 } as const;
 /** Cuánto se mira para atrás al armar las secciones automáticas. */
 export const VENTANA_DIAS = 3;
@@ -69,7 +69,35 @@ export function leerManual(texto: string): Manual {
     }
     if (actual && linea.trim() && !DE_PA.test(linea.trim())) actual.push(linea.replace(/\s+$/, ""));
   }
+  m.pedidos = numerarPedidos(m.pedidos);
   return m;
+}
+
+// Cada pedido: `- [ ] kN · MM-DD HH:MM · texto`, y cumplido `- [x] … · cumplido MM-DD HH:MM · prueba: …`.
+const PEDIDO = /^- \[( |x)\] k(\d+) · /;
+const ultimoPedido = (l: string[]) => Math.max(0, ...l.map((x) => Number(PEDIDO.exec(x)?.[2] ?? 0)));
+
+/** Los pedidos sin número (bitácoras de antes) quedan abiertos y toman los que siguen, en el orden en que están. */
+function numerarPedidos(lineas: string[]): string[] {
+  let n = ultimoPedido(lineas);
+  return lineas.map((l) => (l.startsWith("- ") && !PEDIDO.test(l) ? `- [ ] k${++n} · ${l.slice(2)}` : l));
+}
+
+/** Los pedidos sin cumplir, con las palabras de la persona (sin la hora). */
+export const pedidosAbiertos = (m: Manual): { n: number; texto: string }[] =>
+  m.pedidos.flatMap((l) => {
+    const x = PEDIDO.exec(l);
+    return x && x[1] === " " ? [{ n: Number(x[2]), texto: l.slice(x[0].length).replace(/^\d\d-\d\d \d\d:\d\d · /, "") }] : [];
+  });
+
+/** Marca cumplido el pedido `n`, con cómo se comprobó. `null` si no existe; `ya` si ya estaba cumplido. */
+export function cumplirEn(m: Manual, n: number, prueba: string, ahora = new Date()): "cumplido" | "ya" | null {
+  const i = m.pedidos.findIndex((l) => PEDIDO.exec(l)?.[2] === String(n));
+  if (i < 0) return null;
+  const l = m.pedidos[i]!;
+  if (PEDIDO.exec(l)![1] === "x") return "ya";
+  m.pedidos[i] = `${l.replace(/^- \[ \]/, "- [x]")} · cumplido ${sello(ahora)} · prueba: ${limpio(prueba)}`;
+  return "cumplido";
 }
 
 const PEND = /^- \[( |x)\] p(\d+) · /;
@@ -85,15 +113,20 @@ export const sinTablero = (m: Manual): Pendiente[] => pendientes(m).filter((p) =
 
 const ultimas = <T>(l: T[], n: number): T[] => (l.length > n ? l.slice(l.length - n) : l);
 
-/** Recorta cada sección a su tope: los pendientes abiertos nunca se pierden; de los cerrados quedan los últimos. */
+/** Saca las líneas cerradas (`[x]`) más viejas, dejando las últimas `tope`. */
+function sinCerradasViejas(lineas: string[], forma: RegExp, tope: number): string[] {
+  const cerradas = lineas.filter((l) => forma.exec(l)?.[1] === "x");
+  const sobran = new Set(cerradas.slice(0, Math.max(0, cerradas.length - tope)));
+  return lineas.filter((l) => !sobran.has(l));
+}
+
+/** Recorta cada sección a su tope: los pendientes y pedidos abiertos nunca se pierden; de los cerrados quedan los últimos. */
 export function recortar(m: Manual): Manual {
-  const cerrados = m.pendiente.filter((l) => PEND.exec(l)?.[1] === "x");
-  const sobran = new Set(cerrados.slice(0, Math.max(0, cerrados.length - TOPES.cerrados)));
   return {
     objetivo: ultimas(m.objetivo, 3),
-    pedidos: ultimas(m.pedidos, TOPES.pedidos),
+    pedidos: sinCerradasViejas(m.pedidos, PEDIDO, TOPES.pedidos),
     hecho: ultimas(m.hecho, TOPES.hecho),
-    pendiente: m.pendiente.filter((l) => !sobran.has(l)),
+    pendiente: sinCerradasViejas(m.pendiente, PEND, TOPES.cerrados),
     noPerder: ultimas(m.noPerder, TOPES.noPerder),
   };
 }
@@ -106,7 +139,7 @@ export function anotarEn(m: Manual, a: Anotacion, ahora = new Date()): number[] 
   const nuevos: number[] = [];
   // Con la hora: el panel «Misión» cuenta lo de la misión desde que se anotó.
   if (a.objetivo) m.objetivo = [`- ${h} · ${limpio(a.objetivo)}`];
-  for (const t of a.pedido ?? []) m.pedidos.push(`- ${h} · ${limpio(t)}`);
+  for (const t of a.pedido ?? []) m.pedidos.push(`- [ ] k${ultimoPedido(m.pedidos) + 1} · ${h} · ${limpio(t)}`);
   for (const t of a.hecho ?? []) m.hecho.push(`- ${h} · ${limpio(t)}`);
   for (const t of a.noPerder ?? []) m.noPerder.push(`- ${limpio(t)}`);
   for (const p of a.pendiente ?? []) {
@@ -285,6 +318,7 @@ export const USO_SESION = [
   '     pa --sesion anotar [--objetivo "…"] [--pedido "…"] [--hecho "…"] [--pendiente "…" [--tablero N]] [--no-perder "…"]',
   "                                              (se pueden repetir y combinar en una sola llamada; --tablero va con el --pendiente de antes)",
   "     pa --sesion cerrar <n|pN> ...           marca hecho un pendiente",
+  '     pa --sesion cerrar kN --prueba "…"      da por cumplido un pedido; la prueba es cómo se comprobó (de a uno)',
   "     pa --sesion ruta                        sólo la ruta del archivo",
   "     (la sesión sale de PA_JEFE_ID o de la sesión de Claude de arriba; --id <id> la fuerza)",
 ].join("\n");
@@ -326,6 +360,61 @@ export function parsearAnotar(args: string[]): { a: Anotacion } | { error: strin
   return { a };
 }
 
+const USO_CERRAR = 'uso: pa --sesion cerrar <n|pN> ...  |  pa --sesion cerrar kN --prueba "<cómo se comprobó>"';
+
+/** `pa --sesion cerrar`: pendientes (`pN`) y pedidos (`kN`, sólo con `--prueba`). Si algo falta no cierra nada. */
+async function cmdCerrar(pa: Pa, yo: string, args: string[], deps: DepsSesion): Promise<number> {
+  const { io } = pa;
+  const resto = [...args];
+  const i = resto.indexOf("--prueba");
+  const prueba = i < 0 ? undefined : (resto.splice(i, 2)[1] ?? "").trim();
+  const ids = resto.map((x) => /^([pk]?)(\d+)$/i.exec(x.trim()));
+  if (!ids.length || ids.some((x) => !x)) {
+    io.err(`${USO_CERRAR}\n`);
+    return 2;
+  }
+  const pedidos = ids.filter((x) => x![1]!.toLowerCase() === "k").map((x) => Number(x![2]));
+  const quien = nombreDueno(pa.env, pa.home, pa.plat);
+  let error = "";
+  if (pedidos.length && !prueba) error = `para cerrar k${pedidos[0]} falta --prueba "<cómo se comprobó>": compará lo que pidió ${quien} con lo que quedó hecho`;
+  else if (pedidos.length > 1) error = "se cierra de a un pedido, cada uno con su --prueba";
+  else if (!pedidos.length && prueba !== undefined) error = "--prueba es para un pedido (kN)";
+  if (error) {
+    io.err(`pa: ${error}.\n${USO_CERRAR}\n`);
+    return 2;
+  }
+  let rc = 0;
+  let cerroPendiente = false;
+  const r = await actualizarSesion(
+    pa,
+    yo,
+    (m) => {
+      const ahora = deps.ahora ?? new Date();
+      for (const x of ids) {
+        const n = Number(x![2]);
+        const esPedido = x![1]!.toLowerCase() === "k";
+        const res = esPedido ? cumplirEn(m, n, prueba!, ahora) : cerrarEn(m, n, ahora);
+        const id = `${esPedido ? "k" : "p"}${n}`;
+        if (res === null) {
+          io.err(`pa: no hay un ${esPedido ? "pedido" : "pendiente"} ${id}.\n`);
+          rc = 1;
+          continue;
+        }
+        if (res === "cerrado") cerroPendiente = true;
+        io.out(res === "ya" ? `pa: ${id} ya estaba ${esPedido ? "cumplido" : "hecho"}.\n` : `pa: ${id} ${esPedido ? "cumplido" : "hecho"}.\n`);
+      }
+    },
+    deps,
+  );
+  // Sólo avisa: con el último pendiente cerrado, lo que la persona pidió y nadie comparó.
+  const abiertos = pedidosAbiertos(r.manual);
+  if (cerroPendiente && abiertos.length && !pendientes(r.manual).some((p) => !p.hecho)) {
+    io.out(`pa: quedan pedidos de ${quien} sin cumplir (compará antes de dar por terminado; \`pa --sesion cerrar kN --prueba "…"\`):\n`);
+    for (const p of abiertos) io.out(`  k${p.n} · ${p.texto}\n`);
+  }
+  return rc;
+}
+
 /** `pa --sesion …`: devuelve el código de salida. */
 export async function cmdSesion(pa: Pa, args: string[], deps: DepsSesion = {}): Promise<number> {
   const { io } = pa;
@@ -353,36 +442,22 @@ export async function cmdSesion(pa: Pa, args: string[], deps: DepsSesion = {}): 
     io.out(`${r.texto}\n(${r.ruta})\n`);
     return 0;
   }
-  if (sub === "cerrar") {
-    const ns = resto.slice(1).map((x) => /^p?(\d+)$/i.exec(x.trim())?.[1]);
-    if (!ns.length || ns.some((n) => !n)) {
-      io.err("uso: pa --sesion cerrar <n|pN> ...\n");
-      return 2;
-    }
-    let rc = 0;
-    await actualizarSesion(
-      pa,
-      yo,
-      (m) => {
-        const ahora = deps.ahora ?? new Date();
-        for (const n of ns) {
-          const x = cerrarEn(m, Number(n), ahora);
-          if (x === null) {
-            io.err(`pa: no hay un pendiente p${n}.\n`);
-            rc = 1;
-          } else io.out(x === "ya" ? `pa: p${n} ya estaba hecho.\n` : `pa: p${n} hecho.\n`);
-        }
-      },
-      deps,
-    );
-    return rc;
-  }
+  if (sub === "cerrar") return cmdCerrar(pa, yo, resto.slice(1), deps);
   const p = parsearAnotar(resto.slice(1));
   if ("error" in p) {
     io.err(`pa: ${p.error}.\n${USO_SESION}\n`);
     return 2;
   }
-  const r = await actualizarSesion(pa, yo, (m) => anotarEn(m, p.a, deps.ahora), deps);
-  io.out(`pa: anotado${r.valor?.length ? ` (${r.valor.map((n) => `p${n}`).join(", ")})` : ""}.\n`);
+  const r = await actualizarSesion(
+    pa,
+    yo,
+    (m) => {
+      const antes = ultimoPedido(m.pedidos);
+      const nuevos = anotarEn(m, p.a, deps.ahora);
+      return [...(p.a.pedido ?? []).map((_, i) => `k${antes + i + 1}`), ...nuevos.map((n) => `p${n}`)];
+    },
+    deps,
+  );
+  io.out(`pa: anotado${r.valor?.length ? ` (${r.valor.join(", ")})` : ""}.\n`);
   return 0;
 }
