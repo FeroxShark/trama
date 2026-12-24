@@ -3,6 +3,9 @@
 ## Sin publicar
 
 - **Trama ya no elige solo un modelo más caro que no es mejor:** si otro con el mismo cupo es igual o mejor y no cuesta más, va ése. Con el modo «gastar», frontend y código grande salen con Opus en vez de Fable, y un modelo gratis más flojo no le saca el lugar a tu suscripción mientras tenga cupo.
+- **Un mensaje mandado desde el celular llega una sola vez:** si se corta la red justo al mandarlo y se reintenta, el líder ya no lo recibe repetido.
+- **Los mensajes programados no se pierden si falla un guardado:** el próximo guardado escribe todo lo que faltaba.
+- **Al limpiar ramas ya integradas,** no se toca la de un worker que sigue trabajando.
 
 ## 0.3.94
 

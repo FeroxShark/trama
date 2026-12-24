@@ -3,6 +3,9 @@
 ## Unreleased
 
 - **Trama no longer picks a pricier model that isn't better on its own:** if another one on the same quota is as good or better and costs no more, that one goes. In “spend” mode, frontend and large code tasks go to Opus instead of Fable, and a weaker free model no longer takes your subscription's place while it has quota.
+- **A message sent from the phone arrives only once:** if the network drops right as you send it and it is retried, the leader no longer gets it twice.
+- **Scheduled messages survive a failed save:** the next save writes everything that was missing.
+- **Cleaning up already merged branches** no longer touches the one of a worker that is still running.
 
 ## 0.3.94
 
