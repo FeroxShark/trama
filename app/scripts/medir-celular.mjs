@@ -214,7 +214,14 @@ async function medir(que, app) {
     for (const f of filas) console.log(`FILA ${JSON.stringify(f)}`);
     ws.close();
   } finally {
-    for (const p of procesos) p.kill();
+    // Se espera a que bajen: el navegador escribe su perfil al irse y volvería a crear la carpeta ya borrada.
+    await Promise.all(procesos.map((p) => new Promise((listo) => {
+      if (p.exitCode !== null || p.signalCode) return listo();
+      const tope = setTimeout(() => p.kill("SIGKILL"), 5000);
+      p.once("exit", () => (clearTimeout(tope), listo()));
+      p.kill();
+    })));
+    await espera(300); // sus hijos se van un momento después
   }
   process.exit(0);
 }
