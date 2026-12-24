@@ -466,6 +466,8 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
   const tareaJefe = l.tarea;
   const lanzo = /^[a-z0-9_-]+$/.test(env.PA_ORIGEN || "jefe") ? env.PA_ORIGEN || "jefe" : "jefe";
   const xw: ProyectoWt = { pa, proyecto: l.proyecto, ruta, slug, dir, ts, motor };
+  // La que Trama relanza por cupo sigue donde estaba: si esa corrida fue con --aca, ésta también.
+  if (env.PA_SIGUE_ESPERA && leerCampo(path.join(dir, `${tsRetomada}.corrida`), "puesto") === "aca") l.aca = true;
   const parar = new AbortController();
   const adm = new Admision(xw, {
     leer,
@@ -669,6 +671,8 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     if (tsRetomada && tsRetomada !== "-" && esArch(cRet)) origen = leerCampo(cRet, "origen");
     if (!origen) origen = tsRetomada;
     if (origen === "-") origen = "";
+    // rama nueva (la de la corrida retomada ya entró o no está): esta corrida es la dueña, para `--ramas` y la integración
+    const ramaPropia = t.usaWorktree && t.rama !== leerCampo(cRet, "rama");
     let tipo = l.tipo;
     let fase = l.fase;
     let tareaId = l.tareaId;
@@ -714,6 +718,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       rama: t.rama,
       base: t.base,
       origen,
+      ramaPropia,
       puesto,
       espera: adm.espera,
       leer,

@@ -31,3 +31,9 @@ test("hueco: al terminar queda «sin comando verificable»", () => {
   const motivo = motivoVedado("test -f <los tuyos>", "linux");
   assert.match(avisoVerificacion({ rc: 1, salida: "", noRepetible: motivo }, ""), /^sin comando verificable \(tiene un hueco sin completar \(«<los tuyos>»\)\)$/);
 });
+
+test("prosa: al lanzar avisa en una línea que no lo va a correr", () => {
+  for (const v of ["test de humo en la pantalla", "cargo test (con la guardia)", "mirar el formulario"])
+    assert.match(aviso(v), /^pa: aviso: «Cómo verificar» no se lee como un comando[^\n]*\n$/, v);
+  for (const v of ["npm test", "corré `npm test` y mirá"]) assert.equal(aviso(v), "", v);
+});

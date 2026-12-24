@@ -307,3 +307,22 @@ test("turno ocupado en el cierre sin devolución (auto-cierre por turnos): tambi
 test("el lanzamiento real pasa por la devolución (orquesta.ts)", () => {
   assert.match(readFileSync(new URL("../electron/cli/pa/orquesta.ts", import.meta.url), "utf8"), /ejecutar: conDevolucion\(conCompuerta\)/);
 });
+
+test("una frase en «Cómo verificar» no se corre: queda sin comando verificable", async (t) => {
+  const s = sandbox(t);
+  const de = (v: string) => comandoDelBrief(`Cómo verificar: ${v}\nNo tocar: z`, () => false, "linux");
+  for (const prosa of [
+    "python3 a.py y python3 b.py, pegá 2-6 líneas",
+    "test de humo en la pantalla",
+    "npm test y mirar la salida",
+    "cargo test (con la guardia)",
+    "git status tiene que quedar limpio",
+    "node --version: que diga 22",
+  ]) assert.equal(de(prosa), null, prosa);
+  // el comando citado dentro de una frase es el que vale, también si la frase arranca como un comando
+  assert.equal(de("test manual: corré `npm test` y mirá"), "npm test");
+  assert.equal(de("`python3 a.py` y `python3 b.py`, pegá 2-6 líneas"), "python3 a.py");
+  for (const cmd of ["npm run check:changed", "test -f a -o -f b", 'git log --grep "que la y el" -1', "cd app && npm test", "node x.mjs # el de la y"])
+    assert.equal(de(cmd), cmd);
+  assert.equal(await repetirVerificacion(s.pa, "Cómo verificar: python3 a.py y python3 b.py, pegá 2-6 líneas", s.wt, "", ""), null);
+});

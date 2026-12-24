@@ -86,6 +86,8 @@ export interface Corrida {
   base: string;
   /** El ts de la corrida que sacó la rama (un --seguir), o "". */
   origen: string;
+  /** La rama la sacó esta corrida aunque retome otra: su `.corrida` no lleva `origen` (el `.hilo` sí). */
+  ramaPropia?: boolean;
   /** "" (--leer), "aca" o el número de puesto. */
   puesto: string;
   /** Segundos que esperó lugar y puesto antes de arrancar (0 o sin dato: no esperó). Lo anotan el `.hilo` y `medicion.tsv`. */
@@ -973,7 +975,7 @@ export function escribirCorrida(l: Lanzamiento): void {
   const maquina = maquinaDelJefe(l);
   writeFileSync(
     f,
-    `ruta_trabajo=${c.rutaTrabajo}\nrama=${c.rama}\nbase=${c.base}\nproyecto=${c.proyecto}\norigen=${c.origen}\nleer=${c.leer ? 1 : 0}\npuesto=${c.puesto}\njefe=${c.jefe}\njefe_id=${c.jefeId}\n${maquina ? `jefe_maquina=${maquina}\n` : ""}`,
+    `ruta_trabajo=${c.rutaTrabajo}\nrama=${c.rama}\nbase=${c.base}\nproyecto=${c.proyecto}\norigen=${c.ramaPropia ? "" : c.origen}\nleer=${c.leer ? 1 : 0}\npuesto=${c.puesto}\njefe=${c.jefe}\njefe_id=${c.jefeId}\n${maquina ? `jefe_maquina=${maquina}\n` : ""}`,
   );
 }
 
@@ -1509,7 +1511,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       io.err("pa: el cierre automático tampoco terminó bien.\n");
     }
     io.err(conPa((await delta()).msg));
-    io.err(`pa: para cerrarlo a mano: pa '${c.proyecto}' --seguir --id ${c.ts} 'commiteá lo que hiciste y reportá'.\n`);
+    io.err(`pa: para cerrarlo a mano: pa '${c.proyecto}' --seguir${c.puesto === "aca" ? " --aca" : ""} --id ${c.ts} 'commiteá lo que hiciste y reportá'.\n`);
     return salir(78);
   }
 
@@ -1544,8 +1546,8 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     io.err(`pa: el worker de '${c.slug}' terminó SIN el bloque RESULTADO (arriba está lo que dijo).\n`);
     const d = await delta();
     const msg = d.msg.replace(/\n$/, "");
-    if (d.hay) io.err(`pa: ${msg} Cerralo con: pa '${c.proyecto}' --seguir --id ${c.ts} 'commiteá lo que hiciste y reportá'.\n`);
-    else io.err(`pa: ${msg} No hay nada que cerrar. Si te mandó el resultado por SendMessage, ése es el bueno; si no, pedíselo con: pa '${c.proyecto}' --seguir --id ${c.ts} 'reportá lo que hiciste'.\n`);
+    if (d.hay) io.err(`pa: ${msg} Cerralo con: pa '${c.proyecto}' --seguir${c.puesto === "aca" ? " --aca" : ""} --id ${c.ts} 'commiteá lo que hiciste y reportá'.\n`);
+    else io.err(`pa: ${msg} No hay nada que cerrar. Si te mandó el resultado por SendMessage, ése es el bueno; si no, pedíselo con: pa '${c.proyecto}' --seguir${c.puesto === "aca" ? " --aca" : ""} --id ${c.ts} 'reportá lo que hiciste'.\n`);
     return salir(78, mostrar);
   }
 

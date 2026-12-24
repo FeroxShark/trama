@@ -314,15 +314,17 @@ testPosix("retomar: vuelve a la rama de la corrida en su puesto; rama borrada = 
   // sin puesto= en la .corrida: se deduce de ruta_trabajo
   writeFileSync(path.join(s.state, "demo", "viejo.corrida"), `ruta_trabajo=${path.join(s.state, "worktrees", "demo@3")}\nrama=x\n`);
   assert.equal(puestoDeCorrida(x3, path.join(s.state, "demo", "viejo.corrida")), "3");
-  assert.equal(await puestoParaRetomar(x3, "-"), "aca");
-  assert.equal(await puestoParaRetomar(x3, "no-existe"), "aca");
-  assert.equal(await puestoParaRetomar(x3, "viejo"), "aca");
-  assert.match(s.err(), /pa: la rama x de la corrida viejo ya no existe \(¿integrada o descartada\?\): la retomo en el tree principal\.\n/);
+  // sin rama a la que volver no se va al tree principal: cualquier puesto, con rama nueva
+  for (const id of ["-", "no-existe", "viejo"]) assert.equal(await puestoParaRetomar(x3, id), "", id);
   // la rama está checkouteada en otro worktree: git se niega y pa NO cae al tree principal
   const r2 = await prepararWorktree(s.proy("20261028-100000-4"), "20261028-100000-1", "1");
   assert.equal(r2.codigo, 87);
   assert.equal(r2.rutaTrabajo, s.ruta);
   assert.match(s.err(), /pa: no pude volver a la rama pa\/demo\/20261028-100000-1 en .*demo: .*\npa: NO corro en el tree principal\./);
+  // una corrida sin rama a la que volver saca la suya, y lo dice
+  const nueva = await prepararWorktree(s.proy("20261028-100000-5"), "viejo", "3");
+  assert.deepEqual([nueva.usaWorktree, nueva.rama], [true, "pa/demo/20261028-100000-5"]);
+  assert.match(s.err(), /pa: la rama de la corrida viejo ya no está \(¿integrada o descartada\?\): sigo en un worktree nuevo desde la rama principal, pa\/demo\/20261028-100000-5\.\n/);
 });
 
 testPosix("build: dirs por nombre o CACHEDIR.TAG (no trackeados, no enlaces); borrar no atraviesa enlaces ni toca un CACHEDIR ajeno", async () => {

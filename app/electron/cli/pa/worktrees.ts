@@ -744,7 +744,7 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
     if (!(await commitearHuerfano(x, wt))) return await fallo("pa: NO corro en el tree principal ni sobre ese trabajo sin guardar.\n");
     let rama: string;
     let base: string;
-    if (retomada && retomada !== "-") {
+    if (await ramaRetomable(x, retomada)) {
       const c = path.join(x.dir, `${retomada}.corrida`);
       rama = leerCampo(c, "rama");
       base = leerCampo(c, "base");
@@ -779,6 +779,8 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
       rama = `pa/${x.slug}/${x.ts}`;
       if ((await g(x, wt, ["checkout", "-qB", rama, base])).codigo !== 0)
         return await fallo(`pa: no pude sacar la rama ${rama} en ${wt}. NO corro en el tree principal.\n`);
+      if (retomada)
+        x.pa.io.err(`pa: ${retomada === "-" ? "la sesión que retomo no tiene una rama anotada" : `la rama de la corrida ${retomada} ya no está (¿integrada o descartada?)`}: sigo en un worktree nuevo desde la rama principal, ${rama}.\n`);
     }
     // Red de seguridad: poda ramas vacías de corridas muertas de este proyecto (después de rescatar huérfanos y mover este worktree).
     await podarRamasVaciasDeProyecto(x, { tieneGitLock: true, excluirRama: rama, puestoTomado: puesto }).catch(() => {});
@@ -791,22 +793,21 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
   }
 }
 
+/** ¿La corrida que se retoma todavía tiene rama a la que volver? (Existe, o es una vacía que `pa` borró y se recrea.) */
+async function ramaRetomable(x: Proyecto, retomada: string): Promise<boolean> {
+  if (!retomada || retomada === "-") return false;
+  const c = path.join(x.dir, `${retomada}.corrida`);
+  const r = leerCampo(c, "rama");
+  return Boolean(r) && (leerCampo(c, "rama_vacia") === "1" || (await verifica(x, x.ruta, `refs/heads/${r}`)));
+}
+
 /**
- * `puesto_para_retomar`: el puesto que le toca a un --seguir (el de la corrida que retoma: su transcript vive bajo ese cwd). Si
- * esa corrida corrió en el tree principal o su rama ya no existe (salvo vacía borrada por `pa`), el tree principal (`aca`).
+ * `puesto_para_retomar`: el puesto que le toca a un --seguir (el de la corrida que retoma: su transcript vive bajo ese cwd). Sin
+ * rama a la que volver (integrada, descartada o corrió en el tree principal), "": cualquier puesto libre, con rama nueva. Al tree
+ * principal sólo se va con --aca.
  */
 export async function puestoParaRetomar(x: Proyecto, retomada: string): Promise<string> {
-  if (retomada === "-") return "aca";
-  const c = path.join(x.dir, `${retomada}.corrida`);
-  if (!existsSync(c)) return "aca";
-  const r = leerCampo(c, "rama");
-  if (!r) return "aca";
-  if (!(await verifica(x, x.ruta, `refs/heads/${r}`))) {
-    if (leerCampo(c, "rama_vacia") === "1") return puestoDeCorrida(x, c);
-    x.pa.io.err(`pa: la rama ${r} de la corrida ${retomada} ya no existe (¿integrada o descartada?): la retomo en el tree principal.\n`);
-    return "aca";
-  }
-  return puestoDeCorrida(x, c);
+  return (await ramaRetomable(x, retomada)) ? puestoDeCorrida(x, path.join(x.dir, `${retomada}.corrida`)) : "";
 }
 
 // ---------------------------------------------------------------- ramas vacías

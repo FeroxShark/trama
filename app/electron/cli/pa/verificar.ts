@@ -2,6 +2,7 @@
 // dice su VERIFICACION («desde `app/`»), y el aviso «verificado por pa: …» va al RESULTADO. Tres finales: ok, FALLA (rojo de verdad) y
 // «no se pudo comprobar» (no existe el script, falta un programa, se venció el tiempo, el turno de pruebas estaba ocupado): eso no es una
 // falla del worker.
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -82,15 +83,39 @@ function sinCarpetaEnProsa(cmd: string): string {
 /** Entre comillas invertidas, una palabra sin argumentos es prosa («usa `cmp`»), salvo que sola ya sea un chequeo. */
 const CHEQUEO_SOLO = /^(?:(?:make|pytest|ctest|tox|nox|tsc|vitest|jest|gradlew|mvnw)|(?:\.{1,2}[/\\]|[/\\]|[a-z]:[/\\])(?:[^\s]*[/\\])?(?:[^\s/\\.]+|[^\s/\\]+\.(?:sh|py|cmd|bat|ps1|exe|mjs)))$/i;
 
+/** Palabras sueltas que en un comando casi no aparecen: dos o más dicen que es una frase. */
+const DE_FRASE = /^(?:y|o|que|el|la|los|las|de|del|en|con|para|por|sin|al|un|una|tiene|tienen|debe|deben)$/i;
+
+/** ¿Lo que arranca como comando sigue como una frase? Se mira fuera de las comillas. */
+function esProsa(cmd: string): boolean {
+  const libre = cmd.replace(/"(?:\\.|[^"\\])*"|'[^']*'|`[^`]*`|\$\([^)]*\)/g, " _ ").replace(/(^|\s)#.*$/, "$1");
+  const sueltas = libre.split(/\s+/);
+  return (
+    /\p{L}[,:]\s+\p{L}/u.test(libre) ||
+    sueltas.some((p) => /[¿¡áéíóú]/i.test(p) && !/[/\\.=]/.test(p)) ||
+    sueltas.filter((p) => DE_FRASE.test(p)).length > 1 ||
+    sueltas.some((p, i) => p === "y" && COMANDO_COMUN.test(sueltas[i + 1] ?? ""))
+  );
+}
+
+/** ¿El shell que lo va a correr lo puede leer? (`sh -n`: sólo lo parsea). En Windows no hay con qué preguntar. */
+function seParsea(cmd: string, plat: Plataforma): boolean {
+  if (plat === "win32" || process.platform === "win32") return true;
+  const r = spawnSync("/bin/sh", ["-n", "-c", cmd], { stdio: "ignore", timeout: 5000 });
+  return r.status === 0 || r.status === null;
+}
+
 /**
  * Sólo toma comandos de «Cómo verificar», nunca de otra sección ni del RESULTADO del worker. El primero que pa puede correr; si ninguno puede,
- * el primero igual (quien lo corre lo frena con su motivo: comando-vedado.ts).
+ * el primero igual (quien lo corre lo frena con su motivo: comando-vedado.ts). Lo que no se lee como comando (una frase) no cuenta.
  */
 export function comandoDelBrief(brief: string, existe = (_: string) => false, plat: Plataforma = plataformaActual()): string | null {
   let frenado: string | null = null;
   const sirve = (cmd: string) => {
-    if (!motivoVedado(cmd, plat)) return true;
-    frenado ??= cmd;
+    const motivo = motivoVedado(cmd, plat);
+    if (!motivo) return !esProsa(cmd) && seParsea(cmd, plat);
+    // lo vedado y el hueco (`<los tuyos>`) se cuentan con su motivo; una frase que ni se parsea no cuenta como comando
+    if (!motivo.startsWith("no puedo asegurar") || seParsea(cmd, plat)) frenado ??= cmd;
     return false;
   };
   const pareceComando = (linea: string) => {
@@ -100,14 +125,16 @@ export function comandoDelBrief(brief: string, existe = (_: string) => false, pl
   };
   for (const linea of seccionVerificar(brief)) {
     const cuerpo = linea.trim().replace(/^(?:[-*]|\d+[.)]|\$)\s+/, "");
-    if (pareceComando(cuerpo)) {
-      const cmd = sinCarpetaEnProsa(cuerpo);
+    const citados = [...cuerpo.matchAll(/(?<!`)`([^`]+)`(?!`)/g)]
+      .map((m) => m[1]!.trim())
+      .filter((c) => (/\s/.test(c) || CHEQUEO_SOLO.test(c)) && pareceComando(c));
+    // con un comando citado adentro, la línea es una frase («test manual: corré `npm test`»): vale el citado
+    if (!citados.length && pareceComando(cuerpo)) {
+      const cmd = sinCarpetaEnProsa(cuerpo).replace(/[,:]$/, "");
       if (sirve(cmd)) return cmd;
     }
-    for (const m of cuerpo.matchAll(/(?<!`)`([^`]+)`(?!`)/g)) {
-      const cmd = m[1]!.trim();
-      if ((/\s/.test(cmd) || CHEQUEO_SOLO.test(cmd)) && pareceComando(cmd) && sirve(cmd)) return cmd;
-    }
+    const citado = citados.find(sirve);
+    if (citado) return citado;
   }
   return frenado;
 }
@@ -121,6 +148,11 @@ export function huecoDelBrief(brief: string, plat: Plataforma = plataformaActual
   const motivo = cmd ? motivoVedado(cmd, plat) : "";
   if (cmd) return esHueco(motivo) ? /<[^<>]*>/.exec(motivo)![0] : "";
   return seccionVerificar(brief).map((l) => /^\s*(?:[-*]\s+)?(<[^<>\s][^<>]*>)/.exec(l)?.[1]).find(Boolean) ?? "";
+}
+
+/** ¿«Cómo verificar» dice algo y nada se lee como comando? (El hueco sin completar tiene su propio aviso.) */
+export function verificarSinComando(brief: string, existe?: (nombre: string) => boolean, plat: Plataforma = plataformaActual()): boolean {
+  return seccionVerificar(brief).some((l) => l.trim()) && !comandoDelBrief(brief, existe, plat) && !huecoDelBrief(brief, plat);
 }
 
 // ---------------------------------------------------------------- la carpeta

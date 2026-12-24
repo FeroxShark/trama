@@ -103,6 +103,7 @@ export function mensajeDeFalla(l: Llamada, rc: number, salida: string): string {
 /** Los argumentos de un `--seguir` sobre el intento anterior: mismo modelo (la sesión es de ése) y mismo esfuerzo. */
 function argvSeguir(l: Llamada, previo: string, modelo: string, effort: string, mensaje: string): string[] {
   const a: string[] = [l.proyecto, "--seguir", "--id", previo];
+  if (l.aca) a.push("--aca");
   if (modelo) a.push("-m", modelo, "--exacto");
   if (effort && effort !== "settings" && effort !== "-") a.push("--effort", effort);
   a.push("--max-turns", l.maxTurns || "0");
