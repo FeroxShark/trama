@@ -635,8 +635,8 @@ test("el costo crece como el largo: el doble de texto no lleva más del triple",
       const medidas: string[] = [];
       let lineal = false;
       // Con pocos milisegundos pesa más el ruido que el costo: si no da, se repite con textos cuatro veces más largos, donde un
-      // costo cuadrático se nota más, no menos.
-      for (const n of [10_000, 40_000]) {
+      // costo cuadrático se nota más, no menos. El tercer largo es por Windows, donde el tiempo de procesador avanza de a 15,6 ms.
+      for (const n of [10_000, 40_000, 160_000]) {
         const [corto, largo] = [armar(n), armar(2 * n)];
         let [a, b] = [Infinity, Infinity];
         // Con la máquina ocupada una vuelta no dice nada: se queda con lo mejor de cada largo hasta que alcanza (o hasta doce vueltas).
