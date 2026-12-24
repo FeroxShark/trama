@@ -388,9 +388,10 @@ const codigo = () =>
     await a.queda("chat");
     // La caja llega a su tope a mitad del gesto: ese dedo es de ella (como en una app nativa) y el siguiente trae Misión.
     await a.en(() => { const e = document.querySelector("[data-prueba-caja]"); e.scrollLeft = Math.max(0, e.scrollWidth - e.clientWidth - 8); });
-    await a.llevar(330, caja.y, -220, 0, { pasos: 14, cada: 16, pausa: 0 });
+    // Soltado quieto: un toque durante la inercia de la caja sólo la frena.
+    await a.llevar(330, caja.y, -220, 0, { pasos: 14, cada: 16 });
     ok((await a.queda("chat")) && (await corrido()) > 100, "código: si la caja llega a su tope a mitad del gesto, ese gesto no cambia de lugar");
-    await espera(400);
+    await espera(200);
     await a.llevar(330, caja.y, -160, 0, { pasos: 14, cada: 16, pausa: 0 });
     ok(await a.queda("mision"), "código: y el siguiente trae Misión");
     await a.atras();
