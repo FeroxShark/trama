@@ -317,6 +317,8 @@ export function Pildora({ icono, titulo, junto, detalle, abierta, alAbrir, pide 
 /** Algo que espera a la persona: su clave estable, en una línea, y lo que va adentro de la hoja. */
 export type PedidoHoja = { clave: string; titulo: string; nodo: ReactNode };
 
+const CON_HOJA = new Set(["lider-preguntas", "lider-preguntas-dos", "lider-permiso", "lider-tablero-dejado"]);
+
 /** Los permisos y las preguntas abiertas del chat, de a uno. Uno nuevo nunca sube solo (ni al entrar al chat): deja la píldora, con una señal
  *  corta y el anuncio para el lector de pantalla, sin mover el foco ni tapar. La hoja sube cuando la persona la toca. */
 export function PedidosCelular({ sid, maquina, pedidos }: { sid: string; /** Dónde corre el chat (`undefined`: acá). */ maquina?: string; pedidos: readonly PedidoHoja[] }) {
@@ -338,7 +340,7 @@ export function PedidosCelular({ sid, maquina, pedidos }: { sid: string; /** Dó
     if (aparecioPregunta(antes.current, claves)) {
       setLlegada((n) => n + 1);
       // Las fotos de la hoja (`scripts/captura.sh`): ahí no hay dedo que toque la píldora.
-      if (MODO.captura && !MODO.interactivo && !MODO.variante?.includes("pildora")) setAbierta(true);
+      if (CON_HOJA.has(MODO.captura ?? "") && !MODO.interactivo && !MODO.variante?.includes("pildora")) setAbierta(true);
     }
     antes.current = claves;
   }, [claves.join("\n")]);

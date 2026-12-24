@@ -144,7 +144,11 @@ const lugares = (W, H, extra = {}) =>
     const y = Math.round(H * 0.4);
     const largo0 = await a.en(() => history.length);
     await a.tocarSel(QUE_ESPERA);
-    ok((await a.queda("chat")) && (await a.hoja(true)), q + "tocar el chat que espera lo abre y la pregunta sube sola");
+    ok((await a.queda("chat")) && !!(await a.hasta(() => !!document.querySelector(".hoja-pil"))), q + "tocar el chat que espera lo abre con la pregunta en la píldora");
+    await espera(500);
+    ok(!(await a.lugar()).hoja, q + "y la hoja no sube sola");
+    await a.tocarSel(".hoja-pil");
+    ok(await a.hoja(true), q + "tocar la píldora la sube");
     if (!(await a.lugar()).hoja) return;
     await espera(500);
     await a.llevar(W * 0.3, y * 0.5, W * 0.5, 0, { soltar: false });
