@@ -7,7 +7,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { lanzarElectron } from "./electron-aislado.mjs";
+import { cerrarElectron, lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-lanzar-")));
@@ -156,9 +156,10 @@ const dePaso = () =>
 /** Abre el selector `i` del paso y elige la opción que dice `nombre`. */
 async function elegir(i, nombre) {
   await en((i) => document.querySelectorAll(".lz-caja .pick > .pbtn")[i]?.click(), i);
-  await hasta(() => !!document.querySelector('.lz-caja [role="option"]'), 3);
+  // El menú se dibuja en el body, afuera de la caja.
+  await hasta(() => !!document.querySelector('[role="listbox"] [role="option"]'), 3);
   return en((nombre) => {
-    const o = [...document.querySelectorAll('.lz-caja [role="option"]')].find((e) => e.querySelector(".on1")?.textContent.startsWith(nombre));
+    const o = [...document.querySelectorAll('[role="listbox"] [role="option"]')].find((e) => e.querySelector(".on1")?.textContent.startsWith(nombre));
     o?.click();
     return !!o;
   }, nombre);
@@ -172,7 +173,7 @@ const botonActualizar = () => {
 
 try {
   ok(await hasta(() => !!document.querySelector(".pie button"), 20), "la app abrió");
-  await en(() => document.querySelectorAll(".pie button")[1]?.click()); // Ramas
+  await en(() => document.querySelector('.pie [data-panel="ramas"]')?.click());
   ok(await hasta(() => !!document.querySelector(".pn-rama"), 10), "Ramas lista las ramas");
 
   // --- Actualizar: el default de lo mecánico y nada sale hasta Lanzar -----------------------------
@@ -209,7 +210,7 @@ try {
   // Lo elegido llega a pa: otro modelo, otro esfuerzo y un texto.
   await en(botonActualizar);
   ok(await hasta(() => !!document.querySelector(".lz-caja"), 5), "otra vez el paso");
-  ok(await elegir(0, "Sonnet"), "elige Sonnet 5.5");
+  ok(await elegir(0, "Sonnet 5.5"), "elige Sonnet 5.5");
   ok(await elegir(1, "high"), "elige high");
   ok(await escribir(".lz-texto", "solo los conflictos de package.json"), "escribe el texto");
   await foto("lanzar-elegido");
@@ -226,7 +227,7 @@ try {
   // --- Analizar ramas: un líder, nada sale hasta Lanzar ---------------------------------------------
   const arranques = () => lineas(logClaude).filter((l) => l.includes('"args"')).length;
   const antes = arranques();
-  await en(() => document.querySelector(".pn-analista-btn")?.click());
+  await en(() => document.querySelector(".pn-analista .pn-analista-btn")?.click());
   ok(await hasta(() => !!document.querySelector(".lz-caja"), 5), "Analizar ramas abre el paso previo");
   p = await dePaso();
   ok(p.tipo === "", "un líder no muestra tipo de pa");
@@ -237,7 +238,7 @@ try {
   ok(await hasta(() => !document.querySelector(".lz-caja"), 3), "Cancelar cierra el paso");
   await espera(400);
   ok(arranques() === antes, "Cancelar no lanza nada");
-  await en(() => document.querySelector(".pn-analista-btn")?.click());
+  await en(() => document.querySelector(".pn-analista .pn-analista-btn")?.click());
   ok(await hasta(() => !!document.querySelector(".lz-caja"), 5), "otra vez");
   await tecla("Enter");
   ok(await hasta(() => !document.querySelector(".lz-caja"), 5), "Enter lanza");
@@ -247,7 +248,7 @@ try {
   ok(false, String(e?.stack ?? e));
 } finally {
   ws.close();
-  app.kill();
+  await cerrarElectron(app);
   rmSync(tmp, { recursive: true, force: true });
 }
 console.log(fallas ? `${fallas} falla(s)` : "todo ok");

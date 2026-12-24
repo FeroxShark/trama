@@ -76,6 +76,9 @@ const env = {
   HILOS_AGY: "/nonexistent/agy", // sin agy instalado: el aviso de agy no sale ni toca la red
   NPM_FALSO_LOG: path.join(tmp, "npm-falso.log"),
   HILOS_TABLERO: "/bin/false",
+  // Sin `reparto`: el de verdad hereda el puerto de CDP de la app y, si tarda (HOME vacío), lo retiene cuando ella ya salió:
+  // la que se relanza vuelve bien, pero sin puerto, y la prueba la daba por caída.
+  HILOS_REPARTO: "/bin/false",
   TABLERO_DIR: path.join(tmp, "tablero"),
 };
 for (const k of ["TRAMA_UNIDAD", "HILOS_PRUEBA", "HILOS_BENCH", "HILOS_GUION", "HILOS_CAPTURA", "HILOS_CAPTURA_PNG", "HILOS_DEV_URL"]) delete env[k];

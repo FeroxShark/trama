@@ -115,12 +115,11 @@ async function mandar(texto) {
 const vista = () =>
   en(() => {
     const z = [...document.querySelectorAll(".conv-zona")].find((x) => x.querySelector(".conv > *")) ?? document.querySelector(".conv-zona");
-    const tv = z?.querySelector(".tv");
+    const tv = document.querySelector(".tv"); // la tarjeta vive junto a la caja, afuera de la conversación
     const r = tv?.getBoundingClientRect();
-    const zr = z?.getBoundingClientRect();
     return {
       hay: !!tv,
-      reloj: tv?.querySelector(".tv-est .tv-x")?.textContent ?? null,
+      reloj: tv?.querySelector(".tv-tiempo")?.textContent ?? null,
       // El progreso de la tarjeta: cada línea con su clase (pensamiento / herramienta / vivo) y su texto.
       lineas: [...(tv?.querySelectorAll(".tv-lt .tv-li") ?? [])].map((li) => ({ k: li.getAttribute("data-k"), t: li.textContent })),
       plegados: [...(tv?.querySelectorAll(".tv-lt .tv-pb[aria-expanded=false]") ?? [])].map((b) => b.textContent),
@@ -130,9 +129,9 @@ const vista = () =>
       estados: [...z.querySelectorAll(".ll .ll-e")].map((e) => e.getAttribute("data-e")),
       llamadas: [...z.querySelectorAll(".ll .ll-n")].map((e) => e.textContent),
       cuerpos: z.querySelectorAll(".ll .ll-res").length,
-      abierto: !!z.querySelector("details.trabajo[open]"),
+      abierto: !!z.querySelector(".trabajo [data-linea-pasos][aria-expanded=true]"),
       pensado: [...z.querySelectorAll(".tv-pensados .tv-pb")].map((e) => e.textContent),
-      visible: r && zr ? r.bottom <= zr.bottom + 1 && r.top >= zr.top : null,
+      visible: r ? r.height > 0 && r.top >= 0 && r.bottom <= innerHeight : null,
     };
   });
 async function esperar(cumple, seg) {
@@ -159,6 +158,8 @@ try {
   ok(await hasta(() => !document.querySelector(".cm-pop") && /Hydrogen/.test(document.querySelector(".caja-zona .cm-boton .cm-n")?.textContent ?? ""), 3), "el líder quedó en Gemini 4 Hydrogen");
 
   await mandar("pienso herramienta falla despacio");
+  // El progreso va plegado en la línea de estado de la tarjeta: un clic lo abre y sigue abierto hasta que se cierra.
+  ok(await hasta(() => { const b = document.querySelector(".tv [data-linea-pasos][aria-expanded=false]"); b?.click(); return !!b; }, 10), "la línea de estado abre el progreso");
   const a = await esperar((v) => v.hay && v.lineas.some((l) => l.k === "pensamiento"), 20);
   ok(!!a && /Primero miro/.test(a.lineas.find((l) => l.k === "pensamiento")?.t ?? ""), `el primer pensamiento queda como línea terminada: «${a?.lineas.find((l) => l.k === "pensamiento")?.t.slice(0, 60)}»`);
   ok(a?.tierno === false, "con razonamiento visible no hay frase tierna");
@@ -167,37 +168,36 @@ try {
   ok(a?.abierto === false, "el trabajo del turno sigue cerrado: las herramientas están en el progreso");
   await foto("razonando");
 
-  // El progreso va en «Ver todo», que sigue abierto hasta que se cierra.
-  await en(() => document.querySelector(".conv-zona .tv .tv-ver")?.click());
-    // Un comando corriendo y después ok; el que falla, error; todos en el progreso, en orden y sin que un pensamiento borre al anterior.
+  // Un comando corriendo y después ok; el que falla, error; todos en el progreso, en orden y sin que un pensamiento borre al anterior.
   const c = await esperar((v) => v.herr.some(([n, e]) => n === "Bash" && e === "corriendo"), 20);
   ok(!!c, `un comando se ve «corriendo»: ${JSON.stringify(c?.herr)}`);
   const f = await esperar((v) => v.herr.some(([, e]) => e === "error"), 30);
   ok(!!f && f.herr.some(([, e]) => e === "ok"), `el que falló dice error y el anterior ok: ${JSON.stringify(f?.herr)}`);
   ok(!!f && f.visible !== false, "la tarjeta queda a la vista, al fondo de la conversación");
   const ps = f?.lineas.filter((l) => l.k === "pensamiento") ?? [];
-  ok(ps.length >= 2 && /Primero miro/.test(ps[0].t), `con más pensamientos, el primero sigue ahí: ${ps.length} líneas`);
+  ok(ps.length === 1 && /· [2-9]$/.test(ps[0].t), `varios pensamientos quedan juntos en una fila plegada: «${ps[0]?.t}»`);
   const orden = (f?.lineas ?? []).map((l) => l.k).join(",");
-  ok(/pensamiento,herramienta,.*pensamiento/.test(orden), `pensamientos y herramientas intercalados en orden: ${orden}`);
-  await en(() => document.querySelector(".conv-zona .tv .tv-lt .tv-pb[aria-expanded=false]")?.click());
+  ok(/^pensamiento,herramienta,herramienta/.test(orden), `los pensamientos arriba y las herramientas en orden: ${orden}`);
+  await en(() => document.querySelector(".tv .tv-lt .tv-pg > .tv-pb[aria-expanded=false]")?.click());
+  await hasta(() => !!document.querySelector(".tv .tv-pgl .tv-pb"), 3);
+  await en(() => document.querySelector(".tv .tv-pgl .tv-pb[aria-expanded=false]")?.click());
   const e = await esperar((v) => !!v.entero, 3);
-  ok(!!e?.entero && /Primero miro/.test(e.entero), `un clic en una línea abre el pensamiento entero: ${e?.entero?.length ?? 0} caracteres`);
+  ok(!!e?.entero && /Primero miro/.test(e.entero), `abierta la fila, el primero sigue ahí y un clic lo abre entero: ${e?.entero?.length ?? 0} caracteres`);
   await foto("pensamiento-abierto");
-  await en(() => document.querySelector(".conv-zona .tv .tv-lt .tv-pb[aria-expanded=true]")?.click());
+  await en(() => document.querySelector(".tv .tv-pgl .tv-pb[aria-expanded=true]")?.click());
   ok((await vista()).entero === null, "otro clic lo pliega");
-  await en(() => document.querySelector(".conv-zona details.trabajo:not([open]) summary")?.click());
-  await en(() => document.querySelector(".conv-zona .ll-b")?.click());
-  const d = await esperar((v) => v.cuerpos > 0, 3);
-  ok(!!d, "en el trabajo del turno, tocar un comando abre su salida");
-  await foto("comando-abierto");
 
-  // Terminó: la tarjeta se va y el razonamiento queda en «Pensó», con los comandos y sus estados.
-  const fin = await esperar((v) => !v.hay && v.pensado.length > 0, 40);
-  ok(!!fin, `al terminar la tarjeta se va y quedan sus pensamientos plegados: ${JSON.stringify(fin?.pensado)}`);
+  // Terminó: la tarjeta se va y queda la línea plegada del trabajo; adentro, los pensamientos y los comandos con sus estados.
+  const abrirTrabajo = () => { const b = document.querySelector(".conv-zona .trabajo [data-linea-pasos][aria-expanded=false]"); b?.click(); return !!b; };
+  ok(!!(await esperar((v) => !v.hay, 40)), "al terminar la tarjeta se va");
+  await espera(500);
   ok((await en(() => document.querySelectorAll(".conv-zona .el").length)) === 1, "la respuesta aparece una sola vez");
-  await en(() => document.querySelector(".conv-zona details.trabajo:not([open]) summary")?.click());
+  ok(await hasta(abrirTrabajo, 5), "el trabajo queda plegado en una línea");
   const fin2 = await esperar((v) => v.estados.length > 0, 3);
   ok(!!fin2 && fin2.estados.includes("error") && fin2.estados.includes("ok"), `abierto el trabajo, los comandos conservan su estado: ${JSON.stringify(fin2?.estados)}`);
+  ok(fin2?.pensado.length === 1 && /· 3$/.test(fin2.pensado[0]), `y los pensamientos, juntos y plegados: ${JSON.stringify(fin2?.pensado)}`);
+  await en(() => document.querySelector(".conv-zona .ll-b")?.click());
+  ok(!!(await esperar((v) => v.cuerpos > 0, 3)), "tocar un comando abre su salida");
   await espera(1500);
   await foto("terminado");
 } finally {
