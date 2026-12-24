@@ -11,11 +11,17 @@
 // actividad desde hace más de 48 h (`estadosDe`). Lo frenado con `pa
 // --no-integrar` no entra nunca, ni lo que quedó con la prueba del encargo en
 // rojo hasta que otra corrida de la rama la deje en verde (`ramasEnRojo`).
+// Una rama sensible (cli/pa/sensible.ts) entra sola sólo con una auditoría buena de ese mismo commit (cli/pa/auditoria.ts): si nadie lo
+// miró se lanza una, una sola vez por commit, y se espera; con un veredicto malo o dudoso queda para el líder.
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { gitOk } from "./cli/base/git.ts";
+import { estadoAuditoria } from "./cli/pa/auditoria.ts";
 import { frenoDe, RC_FRENADA } from "./cli/pa/freno.ts";
+import { decirMotivos, sensibleEntre, type Motivo } from "./cli/pa/sensible.ts";
 import { crearRegistroCierres } from "./historial-chats.ts";
 import { lideresApp, procDe, transcriptDe } from "./lider.js";
+import { argvAuditarSensible } from "./orquestacion.ts";
 import { leerPreferencias } from "./preferencias.js";
 import { argvIntegrarPa, ENV, ESTADO, escribirAtomico, nombrePa, PA_STATE } from "./pa.js";
 import { enCola, ejecutar } from "./paneles.js";
@@ -35,7 +41,9 @@ const TOPE = 50;
 type HiloAuto = HiloSeguro & { tarea?: string };
 
 export type Integrada = { id: string; proyecto: string; tarea: string; ts: number };
-export type Falla = { id: string; rama: string; proyecto: string; error: string; rc: number; ts: number };
+export type Falla = { id: string; rama: string; proyecto: string; error: string; rc: number; ts: number; /** El commit cuya auditoría no salió bien: si la rama cambia, o se la audita de nuevo, se vuelve a mirar. */ sha?: string };
+/** Una auditoría que lanzó Trama; `reintento`: la rama ya gastó su `--actualizar`, otro conflicto es una falla. */
+type Pedida = { rama: string; proyecto: string; sha: string; id: string | null; ts: number; reintento?: boolean };
 export type EnCurso = { id: string; rama: string; fase: "integrando" | "actualizando" };
 
 /** Lo que ve el panel de Ramas. */
@@ -43,7 +51,7 @@ export type EstadoAuto = { version: 1; prendido: boolean; enCurso: EnCurso[]; in
 
 type Marcha = EnCurso & { proyecto: string; tarea: string; desde?: number; lanzada?: string | null };
 
-type Guardado = { version: 1; integradas: Integrada[]; fallas: Falla[] };
+type Guardado = { version: 1; integradas: Integrada[]; fallas: Falla[]; auditorias: Pedida[] };
 
 let guardado: Guardado | null = null;
 /** rama → lo que se está haciendo con ella; `desde`: cuándo se lanzó el `--actualizar`. */
@@ -62,9 +70,10 @@ async function leer(): Promise<Guardado> {
       version: 1,
       integradas: j?.version === 1 && Array.isArray(j.integradas) ? j.integradas : [],
       fallas: j?.version === 1 && Array.isArray(j.fallas) ? j.fallas : [],
+      auditorias: j?.version === 1 && Array.isArray(j.auditorias) ? j.auditorias : [],
     };
   } catch {
-    guardado = { version: 1, integradas: [], fallas: [] };
+    guardado = { version: 1, integradas: [], fallas: [], auditorias: [] };
   }
   return guardado;
 }
@@ -153,6 +162,73 @@ async function frenadaAhora(h: HiloAuto): Promise<string | null> {
   return motivoAjena(h, { tests: () => true, lider: (sid) => estados.get(sid) ?? "desconocido", freno: frenoDeHilo }, lideres);
 }
 
+/** Lo sensible de cada commit ya mirado (`<repo> <sha>`): una barrida no repite el diff. */
+const sensibles = new Map<string, Motivo[]>();
+/** rama → por qué espera (una auditoría en curso, o no se pudo mirar), para `integracionDe`. */
+const esperas = new Map<string, string>();
+/** Las ramas que otra barrida está mirando ahora: así nadie lanza dos auditorías del mismo commit. */
+const mirando = new Set<string>();
+
+/**
+ * ¿Puede entrar sola por lo que trae? Lo no sensible pasa sin más. Lo sensible, sólo con una auditoría buena del commit que tiene hoy la
+ * rama: si falta la lanza (una vez por commit), si corre la espera, y si salió mal o dudosa lo deja anotado para el líder.
+ */
+async function puedeEntrar(h: HiloAuto, reintento = false): Promise<boolean> {
+  const rama = h.rama!;
+  const esperar = (motivo: string) => (esperas.set(rama, motivo), false);
+  let sha: string;
+  let motivos: Motivo[] | null | undefined;
+  try {
+    const repo = (await registro()).find((p) => p.slug === h.proyecto || p.nombre === h.proyecto)?.ruta;
+    if (!repo) return esperar("no se encontró la carpeta del proyecto para mirar qué cambia");
+    sha = await gitOk(["rev-parse", "--verify", "--end-of-options", `refs/heads/${rama}`], { cwd: repo, env: ENV });
+    const clave = `${repo} ${sha}`;
+    motivos = sensibles.get(clave) ?? (await sensibleEntre(repo, "HEAD", sha, ENV));
+    if (motivos) sensibles.set(clave, motivos);
+  } catch {
+    return esperar("no se pudo mirar qué cambia la rama");
+  }
+  if (!motivos) return esperar("no se pudo mirar qué cambia la rama");
+  const g = await leer();
+  if (!motivos.length) {
+    esperas.delete(rama);
+    return true;
+  }
+  const e = estadoAuditoria(path.join(PA_STATE, h.proyecto), rama, sha);
+  const pedida = g.auditorias.find((a) => a.rama === rama && a.proyecto === h.proyecto && a.sha === sha);
+  if (e.estado === "buena") {
+    esperas.delete(rama);
+    return true;
+  }
+  const paraElLider = async (error: string) => {
+    esperas.delete(rama);
+    if (g.fallas.some((f) => f.rama === rama && f.sha === sha && f.error === error)) return false;
+    g.fallas = [...g.fallas.filter((f) => f.rama !== rama), { id: h.id, rama, proyecto: h.proyecto, error, rc: -1, ts: ahora(), sha }];
+    await guardar();
+    emitir();
+    return false;
+  };
+  if (e.estado === "mala") return paraElLider(`toca algo sensible y la auditoría ${e.id} pide cambios`);
+  if (e.estado === "dudosa") return paraElLider(`toca algo sensible y la auditoría ${e.id} no dio un veredicto claro`);
+  // Lo que se dijo de un commit anterior ya no vale.
+  if (g.fallas.some((f) => f.rama === rama && f.sha)) {
+    g.fallas = g.fallas.filter((f) => f.rama !== rama || !f.sha);
+    await guardar();
+    emitir();
+  }
+  if (e.estado === "en-curso") return esperar(`toca algo sensible y la está revisando otro worker (${e.id})`);
+  if (pedida) return paraElLider(`toca algo sensible y la auditoría ${pedida.id ?? "que pidió Trama"} no llegó a correr`);
+  const nueva: Pedida = { rama, proyecto: h.proyecto, sha, id: null, ts: ahora(), ...(reintento || g.auditorias.some((a) => a.rama === rama && a.reintento) ? { reintento: true } : {}) };
+  // Se anota antes de lanzarla: si Trama se cierra en el medio, no se pide dos veces.
+  g.auditorias = [nueva, ...g.auditorias].slice(0, TOPE);
+  await guardar();
+  const r = await ejecutar(argvAuditarSensible(h.id, await nombrePa(h.proyecto), decirMotivos(motivos)), { ...ENV, PA_AUTO: "1" });
+  if (r.rc !== 0) return paraElLider(`toca algo sensible y no se pudo lanzar su auditoría: ${r.dijo || `rc ${r.rc}`}`);
+  nueva.id = idLanzado(r.out);
+  await guardar();
+  return esperar(`toca algo sensible y la está revisando otro worker${nueva.id ? ` (${nueva.id})` : ""}`);
+}
+
 const REPASO_MS = 60_000;
 let repaso: NodeJS.Timeout | null = null;
 /** Había otra integración corriendo: se barre de nuevo al rato, aunque no llegue una lista nueva. */
@@ -177,7 +253,7 @@ async function integrar(h: HiloAuto, previo: Marcha | null) {
   enCurso.set(e.rama, e);
   emitir();
   const r = await enCola(h.proyecto, async () => {
-    if (await frenadaAhora(h)) return null;
+    if ((await frenadaAhora(h)) || !(await puedeEntrar(h, !!previo))) return null;
     return mientrasIntegra(h.proyecto, async () => ejecutar(await argvIntegrarPa(h.proyecto, h.id), { ...ENV, PA_AUTO: "1" }));
   }).catch((err) => ({ rc: -1, out: "", dijo: String(err?.message ?? err) }));
   if (!r || r.rc === RC_FRENADA) return soltar(e.rama);
@@ -196,7 +272,7 @@ async function integrar(h: HiloAuto, previo: Marcha | null) {
     await guardar();
     return emitir();
   }
-  if (r.rc !== RC_CONFLICTO || previo) return fallo(e, r.rc, r.dijo);
+  if (r.rc !== RC_CONFLICTO || previo || (await leer()).auditorias.some((a) => a.rama === e.rama && a.reintento)) return fallo(e, r.rc, r.dijo);
   // Conflicto: que un worker rebasee la rama sobre main, y se reintenta cuando termine.
   const nombre = await nombrePa(h.proyecto);
   const a = await enCola(h.proyecto, async () => ((await frenadaAhora(h)) ? null : ejecutar([nombre, "--actualizar", h.id, "--async"], { ...ENV, PA_AUTO: "1" })));
@@ -257,10 +333,16 @@ export async function barrer(hilos: HiloAuto[]) {
   const conTests = new Set(reg.filter((p) => p.tests).flatMap((p) => [p.slug, p.nombre]));
   const ctx: Contexto = { tests: (p) => conTests.has(p), lider: (sid) => estados.get(sid) ?? "desconocido", freno: frenoDeHilo };
   ultimoContexto = ctx;
-  const yaFallo = new Set(g.fallas.map((f) => f.rama));
+  // Lo que frenó una auditoría se vuelve a mirar: la rama pudo cambiar, o alguien la auditó de nuevo.
+  const yaFallo = new Set(g.fallas.filter((f) => !f.sha).map((f) => f.rama));
   for (const h of seguras(hilos, ctx)) {
-    if (enCurso.has(h.rama!) || yaFallo.has(h.rama!) || g.integradas.some((x) => x.id === h.id)) continue;
-    void integrar(h, null);
+    if (enCurso.has(h.rama!) || yaFallo.has(h.rama!) || g.integradas.some((x) => x.id === h.id) || mirando.has(h.rama!)) continue;
+    mirando.add(h.rama!);
+    try {
+      if (await puedeEntrar(h)) void integrar(h, null);
+    } finally {
+      mirando.delete(h.rama!);
+    }
   }
 }
 
@@ -273,10 +355,11 @@ export function integracionDe(id: string): string {
   const curso = [...enCurso.values()].find((e) => e.id === id);
   if (curso) return `espera integración: ${curso.fase === "integrando" ? "se está integrando sola" : "se está actualizando contra main para integrarla sola"}`;
   const falla = guardado?.fallas.find((f) => f.id === id);
+  if (falla?.sha) return `espera integración: ${falla.error}: la integra el líder`;
   if (falla) return `espera integración: la integración sola falló (${(falla.error || `rc ${falla.rc}`).replace(/\s+/g, " ").slice(0, 80)})`;
   if (apagado() || !prendido) return "espera integración: integrar solo está apagado";
   const h = ultimaLista?.find((x) => x.id === id);
   const rama = h?.rama ?? "";
   const motivo = h && ultimoContexto ? motivoAlTerminar(h, ultimasPorRama(ultimaLista!).get(rama), ultimoContexto, lideresPorRama(ultimaLista!).get(rama), ramasEnRojo(ultimaLista!).has(rama)) : null;
-  return `espera integración: ${motivo ?? (h ? "la barrida todavía no la tomó" : "la integra el líder (`pa --integrar`)")}`;
+  return `espera integración: ${motivo ?? esperas.get(rama) ?? (h ? "la barrida todavía no la tomó" : "la integra el líder (`pa --integrar`)")}`;
 }

@@ -24,6 +24,8 @@ import { resolverProyecto } from "../proyecto-ruta.ts";
 import { pidCorridaVivo } from "./corridas.ts";
 import { VAR_CORRIDA } from "./procesos-corrida.ts";
 import { decisionEsNada } from "./decision-nada.ts";
+import { estadoAuditoria } from "./auditoria.ts";
+import { decirMotivos, sensibleEntre } from "./sensible.ts";
 import { frenoDe, frenos, ponerFreno, RC_FRENADA, sacarFreno, type Freno } from "./freno.ts";
 import { instalarTrasIntegrar } from "./instalar.ts";
 import { avisarFalta, jefeNombre, prologo, Salida, salir, v, type Env, type Io, type Pa } from "./entorno.ts";
@@ -677,6 +679,16 @@ export async function cmdNoIntegrar(x: Proy, t: string, o: { motivo?: string; sa
 const paraElRegistro = (x: Proy, id: string, antes: string, despues: string) =>
   registrarIntegracion(x.pa, { id, proyecto: x.slug, dirEstado: x.dir, repo: x.ruta, antes, despues }, (repo, args) => gs(x, repo, args));
 
+/** A mano una rama sensible sin auditoría buena de ese commit entra igual: sólo se avisa (sola no entra: electron/autointegrar.ts). */
+async function avisarSensible(x: Proy, id: string, rama: string, desde: string, hasta: string): Promise<void> {
+  const ms = await sensibleEntre(x.ruta, desde, hasta, x.pa.env);
+  if (!ms?.length) return;
+  const { estado, id: aud } = estadoAuditoria(x.dir, rama, await gs(x, x.ruta, ["rev-parse", hasta]), x.pa.plat);
+  if (estado === "buena") return;
+  const como = { falta: "nadie auditó este commit", "en-curso": `la auditoría ${aud} todavía no terminó`, mala: `la auditoría ${aud} pide cambios`, dudosa: `la auditoría ${aud} no dio un veredicto claro` }[estado];
+  x.pa.io.err(`pa: OJO: ${rama} toca algo sensible y ${como}: ${decirMotivos(ms)}. La integro igual.\n    Para que la revise otro worker: pa ${comoQ(x.proyecto)} --auditar ${id} --async --tipo debug\n`);
+}
+
 /** `cmd_integrar`. */
 export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; completos?: boolean } = {}): Promise<number> {
   const { pa } = x;
@@ -885,6 +897,7 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
     io.err("    Suelen ser cache de pa (node_modules/.venv/.env): sacalos de la rama y volvé a correr --integrar. No toqué nada.\n");
     return 83;
   }
+  await avisarSensible(x, t, r, headPpal, objetivo);
   // 2. rebase adentro del puesto (el tree principal no se toca)
   if (headPpal !== b) {
     if (prestado && !(await commitearHuerfano(x, wt))) {

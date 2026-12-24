@@ -5,11 +5,13 @@
 import { registerHooks } from "node:module";
 import { beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { esperarHasta } from "./esperar.ts";
 import { testPosix as test } from "./plataforma.ts";
+import { conCommit } from "../electron/cli/pa/auditoria.ts";
 import type { HiloSeguro } from "../electron/seguro.ts";
 
 // Los módulos del main se importan entre sí con «.js» (lo que deja tsc): acá se corre el .ts.
@@ -61,6 +63,7 @@ writeFileSync(
   pa,
   `#!/bin/sh
 echo "$*" >> '${LLAMADAS}'
+[ "$2" = --auditar ] && { echo "pa: 'demo' lanzado en background (id: $(cat '${RCS}/auditor'), log: /tmp/x)."; exit 0; }
 [ "$2" = --actualizar ] && { echo "pa: 'demo' lanzado en background (id: 20261222-020000-9, log: /tmp/x)."; exit 0; }
 f='${RCS}'/"$3"
 [ -f "$f" ] && { rc=$(head -n1 "$f"); sed -i 1d "$f"; [ -s "$f" ] || rm "$f"; exit "$rc"; }
@@ -82,9 +85,28 @@ Object.assign(process.env, {
 for (const k of ["HILOS_BENCH", "HILOS_CAPTURA", "HILOS_CAPTURA_PNG"]) delete process.env[k];
 const auto = await import("../electron/autointegrar.ts");
 
+const git = (...a: string[]) => {
+  const r = spawnSync("git", ["-C", repo, "-c", "user.email=a@b", "-c", "user.name=x", ...a], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim();
+};
+git("init", "-q", "-b", "main");
+git("commit", "-q", "--allow-empty", "-m", "init");
+/** Un commit en `rama` (la crea si falta) que deja `ruta` con `texto`; devuelve su sha. */
+const commitear = (rama: string, ruta = "a.ts", texto = "export const a = 1;\n") => {
+  git("checkout", "-q", ...(spawnSync("git", ["-C", repo, "rev-parse", "-q", "--verify", rama]).status === 0 ? [rama] : ["-b", rama, "main"]));
+  writeFileSync(path.join(repo, ruta), texto);
+  git("add", ruta);
+  git("commit", "-q", "-m", `toca ${ruta}`);
+  const sha = git("rev-parse", "HEAD");
+  git("checkout", "-q", "main");
+  return sha;
+};
+
 let n = 0;
 const h = (x: Partial<HiloSeguro> & { sigue_de?: string } = {}): HiloSeguro => {
   const id = `20261222-010000-${++n}`;
+  if (!x.rama) commitear(`pa/demo/${id}`);
   return { id, proyecto: "demo", estado: "listo", inicio: S - 1000 + n, rama: `pa/demo/${id}`, commits: 1, decision_nada: true, en_cola: false, jefe_id: null, rc: 0, ...x };
 };
 const llamadas = () => (existsSync(LLAMADAS) ? readFileSync(LLAMADAS, "utf8").trim().split("\n") : []);
@@ -196,4 +218,97 @@ test("el reintento después del --actualizar: con la DECISION en nada va; en roj
     assert.equal(e.enCurso.some((y) => y.rama === r.rama), false, "no queda esperando para siempre");
     assert.equal(e.fallas.some((y) => y.rama === r.rama), false, "no es una falla: espera a alguien");
   }
+});
+
+// --- ramas sensibles -----------------------------------------------------------------------------
+
+const auditadas = () => llamadas().filter((l) => l.includes("--auditar"));
+let nAud = 0;
+/** La próxima auditoría que lance Trama tendrá este id. */
+const proximoAuditor = () => {
+  const id = `20261222-030000-${++nAud}`;
+  writeFileSync(path.join(RCS, "auditor"), id);
+  return id;
+};
+/** Lo que deja en disco una auditoría de `sha`: corriendo (el pid de esta prueba) o terminada con ese RESULTADO. */
+const auditoria = (id: string, rama: string, sha: string, resultado: string | null) => {
+  const f = (e: string) => path.join(paDir, "demo", `${id}.${e}`);
+  writeFileSync(f("leer"), "");
+  writeFileSync(f("hilo"), `tarea=${conCommit(`AUDITORÍA de la rama ${rama} (sólo lectura: no modificás nada).\nQué hacer:`, sha).replaceAll("\n", " ")}\nleer=1\norigen=\n`);
+  if (resultado === null) return writeFileSync(f("pid"), String(process.pid));
+  rmSync(f("pid"), { force: true });
+  writeFileSync(f("json"), JSON.stringify({ result: resultado }));
+};
+/** Una rama sensible, ya barrida una vez: se pidió su auditoría y está corriendo. */
+const sensible = async () => {
+  const r = h();
+  const sha = commitear(r.rama!, "instalar.ts", 'spawn("sudo", ["-n", "true"]);\n');
+  const aud = proximoAuditor();
+  assert.deepEqual(await barrer(r), []);
+  assert.equal(auditadas().length, 1);
+  assert.match(auditadas()[0]!, new RegExp(`^demo --auditar ${r.id} --async --tipo debug .*sudo \\(instalar\\.ts\\)`));
+  auditoria(aud, r.rama!, sha, null);
+  return { r, sha, aud };
+};
+
+test("sensible sin auditar: no entra, pide la auditoría una sola vez y espera", async () => {
+  const { r, aud } = await sensible();
+  assert.deepEqual(await barrer(r), []);
+  assert.deepEqual(await barrer(r), []);
+  assert.equal(auditadas().length, 1);
+  assert.equal(auto.integracionDe(r.id), `espera integración: toca algo sensible y la está revisando otro worker (${aud})`);
+});
+
+test("sensible y auditada bien en ese commit: entra sola, sin pedir otra", async () => {
+  const { r, sha, aud } = await sensible();
+  auditoria(aud, r.rama!, sha, "RESULTADO: VEREDICTO: sin problemas\nDECISION: nada");
+  assert.deepEqual(await barrer(r), [r.id]);
+  assert.equal(auditadas().length, 1);
+});
+
+test("sensible y auditada mal, dudosa o cortada: queda para el líder y no se pide otra", async () => {
+  for (const [dijo, motivo] of [
+    ["VEREDICTO: hay que arreglar\n1. ALTO a.ts:1", /pide cambios/],
+    ["Se puede integrar, creo.", /no dio un veredicto claro/],
+    ["", /no dio un veredicto claro/],
+  ] as const) {
+    rmSync(LLAMADAS, { force: true });
+    const { r, sha, aud } = await sensible();
+    auditoria(aud, r.rama!, sha, dijo);
+    assert.deepEqual(await barrer(r), []);
+    assert.deepEqual(await barrer(r), []);
+    assert.equal(auditadas().length, 1);
+    assert.match(auto.integracionDe(r.id), motivo);
+    assert.match((await auto.estadoAuto()).fallas.find((f) => f.rama === r.rama)?.error ?? "", motivo);
+  }
+});
+
+test("la rama cambió después de la auditoría: la vieja no vale (ni buena ni mala) y se pide una del commit nuevo", async () => {
+  for (const antes of ["VEREDICTO: sin problemas", "VEREDICTO: no integrar"]) {
+    rmSync(LLAMADAS, { force: true });
+    const { r, sha, aud } = await sensible();
+    auditoria(aud, r.rama!, sha, antes);
+    if (antes.includes("no integrar")) assert.deepEqual(await barrer(r), []);
+    const nuevo = commitear(r.rama!, "b.ts");
+    const otra = proximoAuditor();
+    assert.deepEqual(await barrer(r), [], antes);
+    assert.equal(auditadas().length, 2);
+    assert.equal((await auto.estadoAuto()).fallas.some((f) => f.rama === r.rama), false);
+    auditoria(otra, r.rama!, nuevo, "VEREDICTO: sin problemas");
+    assert.deepEqual(await barrer(r), [r.id]);
+    assert.equal(auditadas().length, 2);
+  }
+});
+
+test("lo no sensible entra directo: ni una auditoría", async () => {
+  const r = h();
+  commitear(r.rama!, "LEEME.md", "Se instala con sudo.\n");
+  assert.deepEqual(await barrer(r), [r.id]);
+  assert.deepEqual(auditadas(), []);
+});
+
+test("si no se puede mirar qué trae la rama, no entra sola", async () => {
+  const r = h({ rama: "pa/demo/no-existe" });
+  assert.deepEqual(await barrer(r), []);
+  assert.match(auto.integracionDe(r.id), /no se pudo mirar qué cambia la rama/);
 });

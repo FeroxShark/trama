@@ -8,6 +8,7 @@ import { esPrincipal } from "./base/principal.ts";
 import { cmdArchivar } from "./pa/archivar.ts";
 import { cerrarRaices } from "./base/permisos.ts";
 import { prepararAuditar } from "./pa/auditar.ts";
+import { conCommit } from "./pa/auditoria.ts";
 import { main, type Deps } from "./pa/cli.ts";
 import { cmdEsperar, cmdEsperarTodos, cmdEstado } from "./pa/async.ts";
 import { salir, type Env } from "./pa/entorno.ts";
@@ -23,7 +24,7 @@ import { lanzarProyecto } from "./pa/orquesta.ts";
 import { motoresDe } from "./pa/otros-motores.ts";
 import { cmdProyectos, cmdRenombrar } from "./pa/proyectos.ts";
 import { cmdDescartar, cmdDescartarId, cmdIntegrar, cmdNoIntegrar, cmdRamas, cmdRamasPodar } from "./pa/ramas.ts";
-import { fijarProyecto } from "./pa/ramas-base.ts";
+import { fijarProyecto, gs } from "./pa/ramas-base.ts";
 import { cmdInstalado } from "./pa/instalar.ts";
 import { cmdRevertir } from "./pa/revertir.ts";
 import { cmdTraspaso } from "./pa/traspaso.ts";
@@ -87,12 +88,14 @@ export const deps: Deps = {
     lanzar: lanzarProyecto(),
   },
   auditar: async (l, pa, p) => {
-    const r = await prepararAuditar(fijarProyecto(pa, l.proyecto, p.ruta), l.auditar, l.decisiones, l.tarea);
+    const x = fijarProyecto(pa, l.proyecto, p.ruta);
+    const r = await prepararAuditar(x, l.auditar, l.decisiones, l.tarea);
     if (!r.ok) {
       pa.io.err(r.mensaje);
       return salir(r.codigo);
     }
-    return r.tarea;
+    // la auditoría vale para el commit que mira: queda dicho en la tarea (auditoria.ts)
+    return conCommit(r.tarea, await gs(x, x.ruta, ["rev-parse", `refs/heads/${r.rama}`]));
   },
   motores: motoresDe,
   // agents-md, unificar-md, hilos y el resto: siguen en el bash (70).

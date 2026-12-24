@@ -74,6 +74,8 @@ export const casosE2e: Caso[] = [
     pasos: [{ args: LANZA, rc: 0 }, { args: (c) => ["demo", "--sin-jefe", "--actualizar", idDe(c), "-m", M], rc: 0 }],
   }),
   e2e("--auditar una rama", {
+    divergencia: "el TS dice en la tarea qué commit se audita y pide la línea VEREDICTO (cli/pa/auditoria.ts); el bash está congelado",
+    divergenciaEstado: "la tarea del .hilo lleva ese agregado",
     preparar: guion([{ ...ok(BLOQUE), commitear: ["nuevo.txt"] }]),
     pasos: [{ args: LANZA, rc: 0 }, { args: (c) => ["demo", "--sin-jefe", "--auditar", idDe(c), "-m", M], rc: 0 }],
   }),
