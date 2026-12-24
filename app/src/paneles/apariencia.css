@@ -76,6 +76,8 @@
 
 /* --- Armar el mío. --- */
 .ap-fila-zona { display: flex; align-items: center; gap: var(--esp-2); }
+/* El ⓘ toca 16 px más que su dibujo: con este margen no se pasa del borde del panel. */
+.ap-fila-zona .apoyo-info { margin-right: var(--esp-1-5); }
 .ap-fila { display: flex; flex: 1; min-width: 0; min-height: max(3rem, 48px); align-items: center; gap: var(--esp-3); padding: 0 var(--esp-4); border: 0; border-radius: var(--r-lg); background: var(--sup-2); color: var(--texto); font: inherit; text-align: start; }
 .ap-fila-d { margin-left: auto; color: var(--apagado); font-size: var(--letra-4); }
 .pn-ajustes .ap .pn-mio[hidden] { display: none; }
@@ -139,5 +141,5 @@
 
 /* El piso táctil: gana a la regla general del celular, que deja los botones en 44 px. */
 @media (pointer: coarse) {
-  .ap .ap-barra button, .ap .ap-pestanas button, .ap .ap-antes { min-height: 48px !important; min-width: 48px !important; }
+  .ap .ap-barra button, .ap .ap-pestanas button, .ap .ap-antes, .ap .ap-fila, .ap .ap-otra { min-height: 48px !important; min-width: 48px !important; }
 }

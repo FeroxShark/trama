@@ -643,6 +643,131 @@ async function aparienciaPrueba() {
     await foto1("foto-propia");
     await click(".ap-deshacer");
     ok((await estado()).fondo === "aurora", "deshacer saca la foto");
+
+    const poneColor = (sel, hex) => a.en((sel, hex) => {
+      const c = document.querySelector(sel);
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(c, hex);
+      c.dispatchEvent(new Event("input", { bubbles: true }));
+    }, sel, hex);
+    const hay = (sel) => a.en((sel) => !!document.querySelector(sel)?.getClientRects().length, sel);
+
+    // Acento propio.
+    await click('[data-pestana="color"]');
+    const sinPropio = (await estado()).acento;
+    await poneColor(".pn-acento-propio input", "#12ab34");
+    await espera(1100);
+    ok((await estado()).acento === "#12ab34" && (await hay(".pn-acento-propio[data-activo]")), "acento propio: se ve al toque y queda marcado");
+    await click(".ap-deshacer");
+    ok((await estado()).acento === sinPropio, "acento propio: deshacer lo devuelve");
+
+    // «Mío»: guardar, volver a abrir, borrar con confirmación y deshacer.
+    if (!(await hay(".pn-mio"))) await click('[data-opc="ajustes.temaMio"] .ap-fila');
+    const temaAntes = (await estado()).tema;
+    await poneColor('.pn-mio-campo input[aria-label="Fondo"]', "#101820");
+    await poneColor('.pn-mio-campo input[aria-label="Acento"]', "#ff9900");
+    await espera(300);
+    await click(".pn-mio-acc button", 0);
+    const conMio = await estado();
+    ok(conMio.tema === "mio" && (await hay('[data-tema-id="mio"]')), `«Mío»: guardar lo pone y aparece entre los temas (${conMio.tema})`);
+    await a.poner("mio", "aurora", conMio.paso);
+    await a.ir("ajustes");
+    await click('[data-pestana="color"]');
+    ok(await hay('[data-tema-id="mio"]'), "«Mío» sigue al volver a abrir");
+    if (!(await hay(".pn-mio"))) await click('[data-opc="ajustes.temaMio"] .ap-fila');
+    await click(".pn-mio-acc button", 1);
+    ok(await hay(".pn-mio-conf"), "«Mío»: borrar pide confirmación");
+    await click(".pn-mio-conf button", 0);
+    ok(!(await hay('[data-tema-id="mio"]')) && (await estado()).tema !== "mio", "«Mío»: borrado, y el tema vuelve a uno de fábrica");
+    await click(".ap-deshacer");
+    ok((await hay('[data-tema-id="mio"]')) && (await estado()).tema === "mio", "«Mío»: deshacer lo devuelve");
+    await click(`[data-tema-id="${temaAntes === "mio" ? "grafito" : temaAntes}"]`);
+
+    // Los 48 px y lo que no se sale de costado, en las tres pestañas.
+    for (const pestana of ["color", "fondo", "letra"]) {
+      await click(`[data-pestana="${pestana}"]`);
+      const mal = await a.en(() => [...document.querySelectorAll('.ap button, .ap input[type="range"], .ap [role="switch"]')].filter((b) => b.getClientRects().length && !b.closest("[inert]") && !b.classList.contains("apoyo-info")).map((b) => { const r = b.getBoundingClientRect(); return [b.className || b.textContent.trim(), Math.round(r.width), Math.round(r.height)]; }).filter(([, w, h]) => w < 48 || h < 48));
+      ok(!mal.length, `blancos de 48 px (${pestana}) ${JSON.stringify(mal)}`);
+      const sale = await a.en(() => { const p = document.querySelector(".ap-panel"); const d = p.getBoundingClientRect(); return p.scrollWidth <= p.clientWidth + 1 ? [] : [`${p.scrollWidth}/${p.clientWidth}`, ...[...p.querySelectorAll("*")].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > d.right + 1).slice(0, 6).map((e) => `${e.tagName}.${e.className.baseVal ?? e.className} ${Math.round(e.getBoundingClientRect().right - d.right)}`)]; });
+      ok(!sale.length, `${pestana}: nada se sale de costado ${sale.join(" · ")}`);
+    }
+
+    // «Listo»: vuelve a las categorías, lo elegido queda y ya no hay qué deshacer.
+    const listo = await estado();
+    await click(".ap-listo");
+    ok(!(await hay(".ap")) && JSON.stringify(await estado()) === JSON.stringify(listo), "«Listo» vuelve a Ajustes sin perder nada");
+
+    // El salto desde el buscador de Ajustes abre la pestaña de la fila.
+    // Sin ventana a la vista no hay foco, y la lista de resultados sólo sale con el campo enfocado.
+    await a.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+    for (const [texto, opc, pestana] of [["Fuente de código", "ajustes.mono", "letra"], ["Transparencia", "ajustes.fondo", "fondo"], ["Tema personalizado", "ajustes.temaMio", "color"]]) {
+      if (await hay(".ap")) await click(".ap-volver");
+      await a.en((texto) => {
+        const c = document.querySelector(".aj-busca-c");
+        c.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(c, texto);
+        c.dispatchEvent(new Event("input", { bubbles: true }));
+      }, texto);
+      await espera(400);
+      await click(".aj-res-f");
+      const donde = await a.en((opc) => {
+        const f = document.querySelector(`[data-opc="${opc}"]`)?.getBoundingClientRect();
+        const p = document.querySelector(".ap-panel")?.getBoundingClientRect();
+        return { pestana: document.querySelector('.ap-pestanas [aria-selected="true"]')?.dataset.pestana, vista: !!f && !!p && f.height > 0 && f.top < p.bottom - 20 && f.bottom > p.top + 20 };
+      }, opc);
+      ok(donde.pestana === pestana && donde.vista, `buscador «${texto}»: abre ${donde.pestana} con la fila a la vista (${donde.vista})`);
+    }
+    ok(await a.en(() => document.querySelector(".ap-deshacer").disabled), "después de «Listo» no hay nada que deshacer");
+
+    // Teléfono bajo: la muestra y dos filas de temas, y los selectores de letra con el panel ya desplazado.
+    await a.cdp("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 2, mobile: true });
+    await a.ir("ajustes");
+    await click('[data-pestana="color"]');
+    await a.en(() => { document.querySelector(".ap-panel").scrollTop = 0; });
+    await espera(400);
+    const bajo = await a.en(() => {
+      const p = document.querySelector(".ap-panel").getBoundingClientRect();
+      return { muestra: Math.round(document.querySelector(".ap-muestra").getBoundingClientRect().height), temas: [...document.querySelectorAll(".ap-temas button")].filter((b) => b.getBoundingClientRect().bottom <= Math.min(p.bottom, innerHeight) + 1).length };
+    });
+    ok(bajo.muestra >= 120 && bajo.temas >= 10, `360×640: muestra de ${bajo.muestra} px y ${bajo.temas} temas a la vista`);
+    writeFileSync(path.join(DIR, "360.png"), await a.captura());
+    await click('[data-pestana="letra"]');
+    for (const opc of ["ajustes.fuente", "ajustes.mono"]) {
+      await a.en(() => { document.querySelector(".ap-panel").scrollTop = 9999; });
+      await espera(300);
+      await click(`[data-opc="${opc}"] .pick > .pbtn`);
+      const m = await a.en(() => {
+        const op = [...document.querySelectorAll('[role="option"]')].filter((e) => e.getClientRects().length);
+        let caja = op[0]?.closest('[role="listbox"]');
+        const r = caja?.getBoundingClientRect();
+        return { n: op.length, r: r ? [r.left, r.top, r.right, r.bottom].map(Math.round) : null, ancho: innerWidth, alto: innerHeight };
+      });
+      ok(m.n > 1 && m.r && m.r[0] >= 0 && m.r[1] >= 0 && m.r[2] <= m.ancho && m.r[3] <= m.alto, `${opc}: el menú abre entero en la pantalla con el panel desplazado (${JSON.stringify(m)})`);
+      writeFileSync(path.join(DIR, `menu-${opc.split(".")[1]}.png`), await a.captura());
+      const previo = await estado();
+      await a.en(() => [...document.querySelectorAll('[role="option"]')].filter((e) => e.getClientRects().length).find((e) => e.getAttribute("aria-selected") !== "true")?.click());
+      await espera(1100);
+      ok(JSON.stringify(await estado()) !== JSON.stringify(previo), `${opc}: lo elegido ahí se aplica`);
+    }
+
+    // La ventana de la computadora: translúcida (sólo ahí hay interruptor; el fondo del celular no existe).
+    const { userAgent } = (await a.cdp("Browser.getVersion")).result;
+    await a.cdp("Emulation.setUserAgentOverride", { userAgent });
+    await a.cdp("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await a.cdp("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await a.en(() => { const q = new URLSearchParams(location.search); q.set("vidrioaj", "si"); history.replaceState(null, "", `?${q}`); });
+    await a.poner("grafito", null);
+    if (!(await hay(".pn-main"))) await a.en(() => [...document.querySelectorAll(".riel button")].find((b) => /ajustes/i.test(b.getAttribute("aria-label") ?? b.dataset.tip ?? ""))?.click());
+    await a.hasta(() => !!document.querySelector('.aj-it[data-cat="apariencia"]'));
+    await click('.aj-it[data-cat="apariencia"]');
+    await click('[data-pestana="fondo"]');
+    const sw = '[data-opc="ajustes.vidrio"] [role="switch"]';
+    const puesto = () => a.en((sw) => document.querySelector(sw)?.getAttribute("aria-checked"), sw);
+    ok((await hay(sw)) && !(await hay('[data-opc="ajustes.fondo"]')), "computadora: está la ventana translúcida y no el fondo del celular");
+    const v0 = await puesto();
+    await click(sw);
+    ok((await puesto()) !== v0, `ventana translúcida: cambia (${v0} → ${await puesto()})`);
+    await click(".ap-deshacer");
+    ok((await puesto()) === v0, "ventana translúcida: deshacer la devuelve");
   } finally {
     a.cerrar();
   }
