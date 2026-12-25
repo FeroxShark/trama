@@ -109,13 +109,15 @@ export async function wtDeRama(x: Proy, rama: string): Promise<string> {
   return (await worktrees(x, x.ruta)).find((w) => w.rama === `refs/heads/${rama}`)?.ruta ?? "";
 }
 
-/** El entorno para un git que commitea: si no hay nombre y mail configurados, uno de respaldo (como puntos.ts). Lo configurado no se toca. */
+/** El entorno para un git que commitea: si falta el nombre o el mail, uno de respaldo (como puntos.ts) sólo para lo que falta. Lo configurado no se toca. */
 export async function conIdentidad(x: Proy, cwd: string): Promise<Record<string, string | undefined>> {
   const env = { ...x.pa.env };
   for (const quien of ["AUTHOR", "COMMITTER"]) {
     if (await gOk(x, cwd, ["var", `GIT_${quien}_IDENT`])) continue;
-    env[`GIT_${quien}_NAME`] ||= "trama";
-    env[`GIT_${quien}_EMAIL`] ||= "trama@localhost";
+    for (const [campo, clave, respaldo] of [["NAME", "name", "trama"], ["EMAIL", "email", "trama@localhost"]] as const) {
+      const tiene = env[`GIT_${quien}_${campo}`] || (campo === "EMAIL" && env.EMAIL) || (await gs(x, cwd, ["config", `${quien.toLowerCase()}.${clave}`])) || (await gs(x, cwd, ["config", `user.${clave}`]));
+      if (!tiene) env[`GIT_${quien}_${campo}`] = respaldo;
+    }
   }
   return env;
 }
