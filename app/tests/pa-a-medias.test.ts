@@ -1,0 +1,250 @@
+// El trabajo que un worker cortado deja a medias en su puesto (rebase, merge, choques, commits en HEAD suelto) no se pierde cuando
+// otra corrida toma el puesto, y `--ramas` y `--descartar` no mienten. Repos inventados en una carpeta temporal.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, test } from "node:test";
+import { prologo, Salida, type Env } from "../electron/cli/pa/entorno.ts";
+import { Admision } from "../electron/cli/pa/puestos.ts";
+import { commitearHuerfano as huerfanoIntegrar, fijarProyecto, PUESTO_INTEGRAR, wtDePuesto } from "../electron/cli/pa/ramas-base.ts";
+import { cmdDescartar, cmdIntegrar, cmdRamas } from "../electron/cli/pa/ramas.ts";
+import { ramasSinIntegrar as ramasDelResultado } from "../electron/cli/pa/resultado.ts";
+import { commitearCambiosDelWorker, commitearHuerfano as huerfanoLanzar, prepararWorktree, type Proyecto } from "../electron/cli/pa/worktrees.ts";
+
+const raices: string[] = [];
+after(() => raices.forEach((r) => rmSync(r, { recursive: true, force: true })));
+
+const UNO = "20261110-100000-1";
+const DOS = "20261110-110000-2";
+
+function armar(extra: Env = {}) {
+  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-a-medias-")));
+  raices.push(raiz);
+  const ruta = path.join(raiz, "demo");
+  mkdirSync(ruta);
+  const nada = path.join(raiz, "sin-config");
+  writeFileSync(nada, "");
+  const base: Env = { HOME: raiz, USERPROFILE: raiz, PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, GIT_CONFIG_GLOBAL: nada, GIT_CONFIG_SYSTEM: nada };
+  const en = (cwd: string, ...a: string[]) => {
+    const r = spawnSync("git", ["-c", "user.email=a@b", "-c", "user.name=x", "-c", "core.autocrlf=false", ...a], { cwd, encoding: "utf8", env: base as NodeJS.ProcessEnv, windowsHide: true });
+    return { rc: r.status ?? 1, sal: r.stdout.trim(), err: r.stderr };
+  };
+  const git = (...a: string[]) => en(ruta, ...a);
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "a@b");
+  git("config", "user.name", "x");
+  let io = "";
+  const env: Env = { ...base, PA_STATE: path.join(raiz, "estado"), PA_PROJ: path.join(raiz, "proj"), PA_MEMINFO: path.join(raiz, "no-hay-meminfo"), PROYECTOS_REGISTRY: path.join(raiz, "registry.json"), TRAMA_EMPUJE: path.join(raiz, "no-hay.json"), ...extra };
+  const pa = prologo([], env, { out: (s) => (io += s), err: (s) => (io += s) });
+  const x = fijarProyecto(pa, "demo", ruta);
+  mkdirSync(x.dir, { recursive: true });
+  writeFileSync(path.join(raiz, "registry.json"), JSON.stringify({ projects: [{ name: "demo", path: ruta }] }));
+  const proy = (ts: string): Proyecto => ({ pa, proyecto: "demo", ruta, slug: x.slug, dir: x.dir, ts });
+  const s = { raiz, ruta, git, en, x, pa, proy, io: () => io };
+  commit(s, { "a.txt": "a\n" }, "init");
+  return s;
+}
+type S = ReturnType<typeof armar>;
+
+const pon = (dir: string, rel: string, texto = "x\n") => writeFileSync(path.join(dir, rel), texto);
+function commit(s: { ruta: string; en: (cwd: string, ...a: string[]) => { rc: number; sal: string; err: string } }, archivos: Record<string, string>, msg: string, dir = s.ruta) {
+  for (const [rel, texto] of Object.entries(archivos)) pon(dir, rel, texto);
+  assert.equal(s.en(dir, "add", "--", ...Object.keys(archivos)).rc, 0);
+  const r = s.en(dir, "commit", "-qm", msg);
+  assert.equal(r.rc, 0, r.err);
+  return s.en(dir, "rev-parse", "HEAD").sal;
+}
+/** La corrida `id` en el puesto 1, con un commit propio. */
+async function corrida(s: S, id = UNO, archivos: Record<string, string> = { "a.txt": "de la rama\n" }) {
+  const t = await prepararWorktree(s.proy(id), "", "1");
+  assert.equal(t.codigo, 0, s.io());
+  commit(s, archivos, `trabajo-${id}`, t.rutaTrabajo);
+  writeFileSync(path.join(s.x.dir, `${id}.corrida`), `ruta_trabajo=${t.rutaTrabajo}\nrama=${t.rama}\nbase=${t.base}\nproyecto=demo\norigen=\nleer=0\npuesto=1\n`);
+  return { wt: t.rutaTrabajo, rama: t.rama };
+}
+type Que = "rebase" | "merge" | "cherry-pick" | "stash pop";
+/** Deja el puesto como un worker que murió con choques en `a.txt` (ya editado a mano, sin `add`). */
+function chocar(s: S, wt: string, que: Que) {
+  if (que === "stash pop") {
+    pon(wt, "a.txt", "sin commitear\n");
+    assert.equal(s.en(wt, "stash", "push").rc, 0);
+    commit(s, { "a.txt": "encima\n" }, "encima", wt);
+    assert.notEqual(s.en(wt, "stash", "pop").rc, 0);
+  } else {
+    commit(s, { "a.txt": "de main\n" }, "main avanza");
+    assert.notEqual(s.en(wt, que, "main").rc, 0, "tenía que chocar");
+  }
+  pon(wt, "a.txt", `<<<<<<< a medio resolver\n${que}\n`);
+}
+const gitDir = (s: S, wt: string) => s.en(wt, "rev-parse", "--absolute-git-dir").sal;
+/** Todo lo que no puede cambiar en un puesto a medias. */
+const foto = (s: S, wt: string) => [
+  s.en(wt, "rev-parse", "HEAD").sal,
+  s.en(wt, "status", "--porcelain", "-uall").sal,
+  s.en(wt, "ls-files", "-s").sal,
+  readFileSync(path.join(wt, "a.txt"), "utf8"),
+  ["rebase-merge", "MERGE_HEAD", "CHERRY_PICK_HEAD"].filter((m) => existsSync(path.join(gitDir(s, wt), m))).join(" "),
+  s.git("for-each-ref", "--format=%(refname) %(objectname)", "refs/heads").sal,
+];
+const ramas = (s: S) => s.git("for-each-ref", "--format=%(refname:short)", "refs/heads").sal.split("\n");
+const huerfanas = (s: S) => ramas(s).filter((r) => r.startsWith("pa/demo/huerfano-"));
+
+// ---- 1 y 3: algo a medias con choques
+
+for (const que of ["rebase", "merge", "cherry-pick", "stash pop"] as const) {
+  test(`${que} con choques: otra corrida no lo toca ni dice que lo guardó; la misma entra sin tocar nada`, async () => {
+    const s = armar();
+    const { wt } = await corrida(s);
+    chocar(s, wt, que);
+    const antes = foto(s, wt);
+    const otra = await prepararWorktree(s.proy(DOS), "", "1");
+    assert.deepEqual(foto(s, wt), antes, s.io());
+    assert.equal(otra.codigo, 87, s.io());
+    assert.doesNotMatch(s.io(), /quedó commiteado/);
+    assert.equal(await huerfanoIntegrar(s.x, wt), false);
+    assert.deepEqual(foto(s, wt), antes, s.io());
+    const misma = await prepararWorktree(s.proy(DOS), UNO, "1");
+    assert.equal(misma.codigo, 0, s.io());
+    assert.equal(misma.rutaTrabajo, wt);
+    assert.deepEqual(foto(s, wt), antes, s.io());
+  });
+}
+
+test("un puesto con algo a medias de otra corrida se saltea, diciendo cuál y por qué", async () => {
+  const s = armar({ PA_PUESTOS: "2" });
+  const { wt } = await corrida(s);
+  chocar(s, wt, "rebase");
+  const a = new Admision(s.proy(DOS));
+  await a.tomarPuesto();
+  assert.equal(a.puesto, "2", s.io());
+  assert.match(s.io(), /salteo el puesto 1: tiene un rebase a medias.*pa\/demo\/20261110-100000-1/);
+  await a.soltarTodo();
+  // la corrida que lo dejó sí vuelve a ese puesto
+  const b = new Admision(s.proy("20261110-120000-3"), { tsRetomada: UNO });
+  await b.tomarPuesto();
+  assert.equal(b.puesto, "1", s.io());
+  await b.soltarTodo();
+});
+
+test("seguir una corrida cuyo puesto quedó a medias por otra: va a otro puesto", async () => {
+  const s = armar({ PA_PUESTOS: "2" });
+  const { wt } = await corrida(s);
+  assert.equal((await prepararWorktree(s.proy(DOS), "", "1")).codigo, 0, s.io());
+  commit(s, { "a.txt": "de la segunda\n" }, "segunda", wt);
+  chocar(s, wt, "rebase");
+  const a = new Admision(s.proy("20261110-120000-3"), { tsRetomada: UNO });
+  await a.tomarPuesto();
+  assert.equal(a.puesto, "2", s.io());
+  await a.soltarTodo();
+});
+
+test("si todos los puestos tienen algo a medias de otra corrida: 87 explicando, sin quedarse en cola", async () => {
+  const s = armar({ PA_PUESTOS: "1", PA_ASYNC: "1" });
+  const { wt } = await corrida(s);
+  chocar(s, wt, "merge");
+  const a = new Admision(s.proy(DOS));
+  await assert.rejects(a.tomarPuesto(), (e: unknown) => e instanceof Salida && e.codigo === 87);
+  assert.match(s.io(), /salteo el puesto 1: tiene un merge a medias/);
+  assert.match(readFileSync(path.join(s.x.dir, `${DOS}.listo`), "utf8"), /rc=87/);
+});
+
+for (const [quien, barrer] of Object.entries({
+  lanzar: (s: S, wt: string) => huerfanoLanzar(s.proy(DOS), wt),
+  integrar: (s: S, wt: string) => huerfanoIntegrar(s.x, wt, DOS),
+})) {
+  test(`${quien}: si no puede crear la rama huérfana, no commitea en el aire ni dice que guardó`, async () => {
+    const s = armar();
+    const { wt } = await corrida(s);
+    s.en(wt, "checkout", "-q", "--detach");
+    pon(wt, "suelto.txt");
+    // esa rama ya está tomada por otro worktree: el `checkout -B` falla
+    s.git("worktree", "add", "-q", "-b", `pa/demo/huerfano-${DOS}`, path.join(s.raiz, "otro"), "main");
+    const antes = s.en(wt, "rev-parse", "HEAD").sal;
+    assert.equal(await barrer(s, wt), false, s.io());
+    assert.equal(s.en(wt, "rev-parse", "HEAD").sal, antes);
+    assert.equal(s.en(wt, "status", "--porcelain").sal, "?? suelto.txt");
+    assert.doesNotMatch(s.io(), /quedó commiteado/);
+  });
+
+  // ---- 2: commits en HEAD suelto con la carpeta limpia
+
+  test(`${quien}: los commits en HEAD suelto que ninguna rama tiene quedan en una rama huérfana`, async () => {
+    const s = armar();
+    const { wt } = await corrida(s);
+    s.en(wt, "checkout", "-q", "--detach");
+    const punta = commit(s, { "suelto.txt": "x\n" }, "en el aire", wt);
+    assert.equal(await barrer(s, wt), true, s.io());
+    const [h] = huerfanas(s);
+    assert.ok(h, s.io());
+    assert.equal(s.git("rev-parse", h!).sal, punta);
+    assert.ok(existsSync(path.join(s.x.dir, `${h!.slice("pa/demo/".length)}.corrida`)), "--ramas la ve");
+  });
+}
+
+test("una punta descartada no se resucita, ni un commit viejo de la rama principal", async () => {
+  const s = armar();
+  const { wt } = await corrida(s);
+  assert.equal(await cmdDescartar(s.x, UNO), 0, s.io());
+  assert.equal(await huerfanoLanzar(s.proy(DOS), wt), true, s.io());
+  assert.deepEqual(huerfanas(s), []);
+  // main se enmienda: el puesto quedó parado en el commit de antes
+  s.en(wt, "checkout", "-q", "--detach", "main");
+  assert.equal(s.git("commit", "-q", "--amend", "-m", "init corregido").rc, 0);
+  assert.equal(await huerfanoLanzar(s.proy("20261110-120000-3"), wt), true, s.io());
+  assert.deepEqual(huerfanas(s), []);
+});
+
+test("un rebase que pa dejó cortado con choques en el puesto de integrar no lo traba, y lo que había queda guardado", async () => {
+  const s = armar();
+  const { wt, rama } = await corrida(s);
+  s.en(wt, "checkout", "-q", "--detach", "main");
+  commit(s, { "z.txt": "z\n" }, "main avanza");
+  const pi = wtDePuesto(s.x, PUESTO_INTEGRAR);
+  s.git("worktree", "add", "-q", "--detach", pi, rama);
+  commit(s, { "a.txt": "de main\n" }, "choca");
+  assert.notEqual(s.en(pi, "rebase", "-q", "main").rc, 0);
+  pon(pi, "a.txt", "resuelto a mano\n");
+  const punta = s.git("rev-parse", rama).sal;
+  assert.equal(await cmdIntegrar(s.x, UNO), 80, s.io());
+  assert.equal(s.git("rev-parse", rama).sal, punta);
+  assert.deepEqual(huerfanas(s), []);
+  const [ref] = s.git("for-each-ref", "--format=%(refname)", "refs/pa/rescate").sal.split("\n");
+  assert.ok(ref, s.io());
+  assert.equal(s.git("show", `${ref}:a.txt`).sal, "resuelto a mano");
+});
+
+test("al cerrar la corrida con choques de un stash pop, las marcas no se commitean", async () => {
+  const s = armar();
+  const { wt, rama } = await corrida(s);
+  chocar(s, wt, "stash pop");
+  const punta = s.en(wt, "rev-parse", "HEAD").sal;
+  await assert.rejects(commitearCambiosDelWorker(s.proy(UNO), wt, rama), /choques sin resolver/);
+  assert.equal(s.en(wt, "rev-parse", "HEAD").sal, punta);
+});
+
+// ---- 4: --ramas después de una limpieza
+
+test("una rama sin integrar se sigue viendo aunque su puesto ya no exista", async () => {
+  const s = armar();
+  const { wt, rama } = await corrida(s);
+  assert.equal(s.git("worktree", "remove", "--force", wt).rc, 0);
+  assert.equal(await cmdRamas(s.x), 0);
+  assert.match(s.io(), new RegExp(`${UNO}  1 commit\\(s\\) sin integrar`));
+  assert.deepEqual((await ramasDelResultado(s.x.dir, s.pa.env, s.ruta)).map((r) => r[1]), [rama]);
+});
+
+// ---- 6: --descartar cuando git se niega
+
+test("descartar una rama con un rebase a medias: git se niega, sale 1 y no borra el rastro", async () => {
+  const s = armar();
+  const { wt, rama } = await corrida(s);
+  chocar(s, wt, "rebase");
+  const punta = s.git("rev-parse", rama).sal;
+  assert.equal(await cmdDescartar(s.x, UNO), 1, s.io());
+  assert.equal(s.git("rev-parse", rama).sal, punta);
+  assert.ok(existsSync(path.join(s.x.dir, `${UNO}.corrida`)));
+  assert.doesNotMatch(s.io(), /pa: descartada/);
+  assert.equal(existsSync(path.join(s.pa.state, "integradas.tsv")), false);
+});

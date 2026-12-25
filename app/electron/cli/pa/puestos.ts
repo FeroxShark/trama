@@ -23,7 +23,7 @@ import { lectorRevocados, REVOCADOS_ARCHIVO } from "../../remoto.ts";
 import { estadoHilos } from "../../rutas.ts";
 import type { ModoGasto } from "../modo-gasto.ts";
 import { topeDeGrupo, topeGlobalConModo, topesConModo, type TopeVivos } from "./modelos.ts";
-import { leerCampo, puestoParaRetomar, sufPuesto, tieneHead, tocar, type Proyecto } from "./worktrees.ts";
+import { leerCampo, puestoParaRetomar, sufPuesto, tieneHead, tocar, trabaDePuesto, type Proyecto } from "./worktrees.ts";
 
 const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** `sleep 0.$(( 5 + RANDOM % 5 ))`: entre 0,5 y 0,9 s. */
@@ -662,10 +662,25 @@ export class Admision {
     this.sacarCola();
   }
 
+  /** Todos los puestos que servían tienen algo a medias: deja el cierre con su motivo y sale 87. */
+  private async sinPuesto(): Promise<never> {
+    const motivo = `no hay puesto libre de '${this.x.slug}': todos los que servían tienen algo a medias (arriba dice cómo liberarlos); no corrió nada`;
+    await this.soltarTodo();
+    if (this.async) {
+      mkdirSync(this.x.dir, { recursive: true });
+      writeFileSync(path.join(this.x.dir, `${this.x.ts}.listo`), `salida=\nrc=87\nsid=\nmotivo=${motivo}\n`);
+      this.sacarCola();
+    }
+    this.x.pa.io.err(`pa: ${motivo}.\n`);
+    return salir(87);
+  }
+
   /**
    * `tomar_puesto`: el lugar global y después el puesto. Corrida nueva: el primer puesto libre de 1..PA_PUESTOS; --seguir: el de
    * su corrida; --aca: el tree principal; sin git o sin commits: el 1. En primer plano sin lugar o sin puesto sale 75; con --async
    * hace cola. Deja `<ts>.puesto` apenas toma el puesto y limpia el `.running` de un worker muerto de ese puesto.
+   * El puesto con algo a medias de otra corrida se saltea diciendo por qué (un --seguir prueba entonces los demás); si no queda
+   * ninguno, 87.
    */
   async tomarPuesto(): Promise<void> {
     const x = this.x;
@@ -673,7 +688,9 @@ export class Admision {
     if (!(await tieneHead(x))) pedido = "1";
     else if (this.o.aca) pedido = "aca";
     else if (this.o.tsRetomada) pedido = await puestoParaRetomar(x, this.o.tsRetomada);
-    const cands = pedido ? [pedido] : Array.from({ length: x.pa.puestos }, (_, i) => String(i + 1));
+    const todos = Array.from({ length: x.pa.puestos }, (_, i) => String(i + 1));
+    const cands = pedido ? [pedido] : [...todos];
+    const avisados = new Set<string>();
     for (;;) {
       let motivo: string;
       await this.cancelarSiRevocado();
@@ -682,6 +699,7 @@ export class Admision {
         await this.esperarJuego(previa);
         continue;
       }
+      const trabados = new Set<string>();
       if (await this.tomarLugar()) {
         for (const k of cands) {
           tocar(lockDePuesto(x, k));
@@ -692,6 +710,16 @@ export class Admision {
           const run = runDePuesto(x, k);
           if (existsSync(run) && runningVivo(run)) {
             await l.liberar();
+            continue;
+          }
+          const traba = k === "aca" ? "" : await trabaDePuesto(x, k, this.o.tsRetomada ?? "");
+          if (traba) {
+            await l.liberar();
+            trabados.add(k);
+            if (!avisados.has(k)) x.pa.io.err(`pa: salteo el puesto ${k}: ${traba}\n`);
+            avisados.add(k);
+            // el de la corrida que se retoma no sirve: cualquier otro (el `for` recorre también lo que se agrega acá)
+            if (k === pedido) cands.push(...todos.filter((j) => !cands.includes(j)));
             continue;
           }
           this.puestoLock = l;
@@ -710,7 +738,10 @@ export class Admision {
         }
         await this.soltarLugar();
         await this.soltarTope();
-        motivo = pedido ? `esperando ${pedido === "aca" ? "el tree principal" : `el puesto ${pedido}`}` : `los ${cands.length} puestos ocupados`;
+        // nadie va a soltar esos puestos: esperar no sirve
+        if (trabados.size === cands.length) await this.sinPuesto();
+        const ocupados = cands.filter((k) => !trabados.has(k));
+        motivo = pedido && cands.length === 1 ? `esperando ${pedido === "aca" ? "el tree principal" : `el puesto ${pedido}`}` : `los ${ocupados.length} puestos ocupados`;
       } else {
         if (!this.async) this.topeLleno75();
         motivo = this.motivoTope;
@@ -718,10 +749,10 @@ export class Admision {
       if (!this.async) {
         const io = x.pa.io;
         if (pedido === "aca") io.err(`pa: ya hay un worker corriendo en el tree principal de '${x.slug}' (--aca o sin worktree):\n`);
-        else if (pedido)
+        else if (pedido && cands.length === 1)
           io.err(`pa: ya hay un worker corriendo en el puesto ${pedido} de '${x.slug}', que es donde vive la rama de la corrida ${this.o.tsRetomada}:\n`);
-        else io.err(`pa: ya hay un worker corriendo en cada uno de los ${cands.length} puesto(s) de '${x.slug}':\n`);
-        io.err(describirPuestos(x, cands));
+        else io.err(`pa: ya hay un worker corriendo en cada uno de los ${cands.length - trabados.size} puesto(s) de '${x.slug}':\n`);
+        io.err(describirPuestos(x, cands.filter((k) => !trabados.has(k))));
         io.err(`pa: esperá uno con: pa --esperar '${x.proyecto}' --id <id>   o lanzalo con --async (hace cola y arranca solo).\n`);
         salir(75);
       }

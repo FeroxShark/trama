@@ -664,6 +664,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     }
 
     if (t.clavesAjenas?.length) tarea = `${tarea}\n\n${avisoClavesAjenas(t.clavesAjenas)}`;
+    if (t.aMedias) tarea = `${tarea}\n\nAVISO DEL ORQUESTADOR: el worktree quedó a medias (${t.aMedias}) por la corrida que retomás. Miralo con git status antes de tocar nada, terminalo sin descartar lo resuelto y no commitees marcas de choque.`;
     if (t.apartadas?.length) tarea = `${tarea}\n\n${avisoApartadas(t.apartadas)}`;
 
     // --- el transcript de una sesión retomada tiene que verse desde el cwd de la corrida
