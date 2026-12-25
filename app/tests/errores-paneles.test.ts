@@ -35,6 +35,7 @@ test("cada código de salida de pa conocido dice su frase, sin mirar el texto", 
     [79, "error.sucio"],
     [80, "error.conflicto"],
     [86, "error.sinGuardar"],
+    [87, "error.noArranca"],
     [92, "error.vivo"],
   ];
   for (const [rc, clave] of casos) assert.equal(fraseError("algo raro que no se reconoce", rc), es[clave], String(rc));
@@ -51,6 +52,33 @@ test("integrar una rama con trabajo sin guardar: la frase sale de las dos últim
   const suelto = "pa: NO integro: la corrida 1 dejó trabajo SIN COMMITEAR en su worktree (/x): a.ts ·     Cerrala con: pa 'demo' --seguir --id 1 'commiteá lo que hiciste y reportá'  (o tirala: --descartar 1).";
   const parche = "    Que lo sume el worker: pa demo --seguir --id 1 'lo que no commiteaste quedó en /x/p.patch: sumá lo que falte, commitealo y reportá' ·     Si ya está o no hace falta: pa demo --no-integrar 1 --sacar   (y volvé a correr --integrar).";
   for (const d of [suelto, parche]) assert.equal(fraseError(d), es["error.sinGuardar"]);
+});
+
+test("cada freno de integrar tiene su frase, con lo que de verdad dice pa (las dos últimas líneas)", () => {
+  const casos: [string, keyof typeof es][] = [
+    ["    b.txt ·     Commitealos, movelos o tiralos, y volvé a correr --integrar. No fuerzo nada.", "error.sucio"],
+    ["pa: NO integro: en la carpeta de 'demo' hay un revert a medias, y seguir podría borrar lo que ya se resolvió. No toqué nada. ·     Terminalo (git -C '/x' revert --continue) o cancelalo (--abort), y volvé a correr esto.", "error.aMedias"],
+    ["pa: NO revierto: la carpeta de 'demo' no está en ninguna rama (HEAD suelto): los commits quedarían sin rama y se perderían. No toqué nada. ·     Volvé a la rama principal", "error.sinRama"],
+    ["pa: NO integro: no pude poner r encima de main, y no es un choque entre cambios. La rama quedó como estaba. ·     git dijo: error: gpg failed to sign the data", "error.gitNoPudo"],
+    ["pa: NO integro: la corrida 1 dejó un rebase a medias en su worktree (/x) y no lo cancelo: puede tener trabajo. ·     Cerrala con: pa 'demo' --seguir --id 1 'terminá el rebase que quedó a medias, commiteá y reportá'  (o tirala: --descartar 1).", "error.sinGuardar"],
+    ["pa: guardé 'dist' de demo en /x, pero no la pude sacar del puesto (EBUSY). No arranco encima: sacala a mano. · pa: NO corro en el tree principal ni sobre ese trabajo sin guardar.", "error.noArranca"],
+  ];
+  for (const [d, clave] of casos) {
+    assert.equal(fraseError(d), es[clave], d);
+    assert.equal(errorCorto(d), es[clave], d);
+  }
+});
+
+test("si pa salió con 1 y no dijo nada, la frase dice qué hacer", () => {
+  assert.equal(fraseError("pa --integrar: salió con 1", 1), es["error.sinMotivo"]);
+  assert.equal(fraseError("pa --integrar: exited with 1", 1), es["error.sinMotivo"]);
+});
+
+test("las frases de un choque dicen qué hacer, sin palabras de git", () => {
+  for (const k of ["error.sucio", "error.conflicto", "error.sinGuardar", "error.noArranca", "error.sinMotivo", "error.aMedias", "error.sinRama", "error.gitNoPudo"] as const) {
+    assert.doesNotMatch(es[k], /commit|tree|rebase|HEAD|worktree/i, k);
+    assert.match(es[k], /[Pp]edi|[Tt]ocá|[Pp]robá/, k);
+  }
 });
 
 test("sin conexión, por red: ECONNREFUSED, fetch failed…", () => {

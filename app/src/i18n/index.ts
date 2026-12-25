@@ -128,7 +128,13 @@ const FRASES: { rc?: number; clave: ClaveSola; re: RegExp }[] = [
   { rc: 78, clave: "error.sinResultado", re: /para cerrarlo a mano|se qued[oó] sin turnos|sin (?:el bloque )?RESULTADO|error_max_turns/i },
   { rc: 79, clave: "error.sucio", re: /Commitealos, movelos o tiralos|sin commitear archivos que la rama/i },
   { rc: 80, clave: "error.conflicto", re: /rebase de .* tiene conflictos|pa .* --actualizar/i },
-  { rc: 86, clave: "error.sinGuardar", re: /dej[oó] trabajo SIN COMMITEAR|lo que no commiteaste qued[oó] en/ },
+  { rc: 86, clave: "error.sinGuardar", re: /dej[oó] trabajo SIN COMMITEAR|lo que no commiteaste qued[oó] en|dej[oó] un \S+ a medias en su worktree/ },
+  { rc: 87, clave: "error.noArranca", re: /ni sobre ese trabajo sin guardar|sin commitear del puesto prestado|No arranco encima/ },
+  { clave: "error.aMedias", re: /en la carpeta de .* hay un \S+ a medias/ },
+  { clave: "error.sinRama", re: /no est[aá] en ninguna rama \(HEAD suelto\)/ },
+  { clave: "error.gitNoPudo", re: /no es un choque entre cambios/ },
+  // 1 es «no se pudo» por cualquier cosa: la frase va sólo si `pa` no dijo cuál.
+  { clave: "error.sinMotivo", re: /^pa --[\w-]+: (?:sali[oó] con|exited with) 1$/ },
   { rc: 92, clave: "error.vivo", re: /sigue viva \(corriendo o en cola\)|Paralo primero/i },
   { clave: "error.sinConexion", re: /ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|fetch failed|failed to fetch|network ?error|Unable to connect|sin conexi[oó]n|ERR_(?:INTERNET|NETWORK|CONNECTION)/i },
 ];
