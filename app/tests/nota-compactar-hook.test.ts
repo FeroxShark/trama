@@ -1420,7 +1420,7 @@ test("idea 19: lo que vuelve tras compactar pide contar en una frase qué se est
   const tr = path.join(dir, "sola.jsonl");
   escribirTranscript(tr, [persona("ordená"), trabajo, limite("auto")]);
   const sola = await hookMod.decidir({ evento: "SessionStart", source: "compact", sesion: "sola", transcript: tr, hilos: dir, idioma: "es" });
-  assert.match(sola?.hookSpecificOutput.additionalContext ?? "", /^Nota que te escribiste.*\nEmpezá tu primera respuesta.*\n\n## Qué sigue/);
+  assert.match(sola?.hookSpecificOutput.additionalContext ?? "", /^Nota que te escribiste.*\nSi le escribís a la persona.*\n\n## Qué sigue/);
 });
 
 test("idea 22: la bitácora devuelta no dice dos veces lo mismo, y lo que saca está en otra sección", () => {
