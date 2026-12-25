@@ -29,6 +29,12 @@ export type Idioma = "en" | "es";
  */
 export type TemaMio = { fondo: string; superficie: string; texto: string; acento: string };
 
+/** El estilo de la ventana (tres formas de repartir vidrio y negro: ver estilos-ventana.css). Sin el campo, `vidrio`. */
+export type EstiloVentana = "vidrio" | "ventana" | "islas";
+export const ESTILOS_VENTANA = ["vidrio", "ventana", "islas"] as const;
+export const ESTILO_DEFECTO: EstiloVentana = "vidrio";
+export const esEstiloVentana = (x: unknown): x is EstiloVentana => x === "vidrio" || x === "ventana" || x === "islas";
+
 export type Apariencia = {
   letra?: number;
   fuente?: string;
@@ -36,6 +42,7 @@ export type Apariencia = {
   tema?: string;
   acento?: string | null;
   mio?: TemaMio | null;
+  estilo?: EstiloVentana;
 };
 
 function normalizarHex(v: unknown): string | null {
@@ -118,6 +125,7 @@ function desde(j: {
   tema?: unknown;
   acento?: unknown;
   mio?: unknown;
+  estilo?: unknown;
   tiernos?: unknown;
   terminalAgentes?: unknown;
   avisarEspera?: unknown;
@@ -145,6 +153,7 @@ function desde(j: {
   const ac = normalizarHex(j.acento);
   if (ac) p.acento = ac;
   if (esTemaMio(j.mio)) p.mio = limpiarTemaMio(j.mio);
+  if (esEstiloVentana(j.estilo)) p.estilo = j.estilo;
   if (typeof j.tiernos === "boolean") p.tiernos = j.tiernos;
   if (esTerminalAgentes(j.terminalAgentes)) p.terminalAgentes = j.terminalAgentes;
   if (typeof j.avisarEspera === "boolean") p.avisarEspera = j.avisarEspera;
@@ -218,6 +227,7 @@ export function aparienciaGuardada(): Apariencia {
     tema: p.tema,
     acento: p.acento ?? null,
     mio: p.mio ?? null,
+    estilo: p.estilo ?? ESTILO_DEFECTO,
   };
 }
 
@@ -248,13 +258,14 @@ export async function guardarIdioma(idioma: unknown) {
 /** Sólo lo que viene y es válido; lo demás queda como estaba. */
 export async function guardarApariencia(a: unknown) {
   if (!a || typeof a !== "object") return;
-  const { letra, fuente, mono, tema, acento, mio } = a as Record<string, unknown>;
+  const { letra, fuente, mono, tema, acento, mio, estilo } = a as Record<string, unknown>;
   const p = await leerPreferencias();
   let cambio = false;
   if (esLetra(letra) && p.letra !== letra) (p.letra = letra), (cambio = true);
   if (esFuente(fuente) && p.fuente !== fuente) (p.fuente = fuente), (cambio = true);
   if (esFuente(mono) && p.mono !== mono) (p.mono = mono), (cambio = true);
   if (esFuente(tema) && p.tema !== tema) (p.tema = tema), (cambio = true);
+  if (esEstiloVentana(estilo) && (p.estilo ?? ESTILO_DEFECTO) !== estilo) (p.estilo = estilo), (cambio = true);
   if (acento === null) {
     if (p.acento !== undefined) (delete p.acento), (cambio = true);
   } else {

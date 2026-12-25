@@ -52,11 +52,13 @@ export function crearConsulta(base: Record<string, string>, modo: boolean): () =
     const mono = process.env.HILOS_MONO ?? guardada.mono;
     const tema = process.env.HILOS_TEMA ?? guardada.tema;
     const acento = process.env.HILOS_ACENTO ?? guardada.acento;
+    const estilo = process.env.HILOS_ESTILO ?? guardada.estilo;
     if (tema) q.tema = tema;
     if (acento) q.acento = acento;
     if (!process.env.HILOS_TEMA && guardada.mio) q.mio = JSON.stringify(guardada.mio);
     // Capturas: `HILOS_TEMA=mio` con `HILOS_MIO='{"fondo":…,"superficie":…,"texto":…,"acento":…}'` (el renderer valida: src/temas.ts).
     if (modo && tema === "mio" && process.env.HILOS_MIO) q.mio = process.env.HILOS_MIO;
+    if (estilo) q.estilo = estilo;
     if (letra) q.letra = String(letra);
     if (fuente) q.fuente = fuente;
     if (mono) q.mono = mono;

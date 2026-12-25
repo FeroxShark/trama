@@ -64,9 +64,17 @@ export const MONOS: readonly Fuente[] = [
   { id: "sistema", nombre: null, pila: "ui-monospace, monospace" },
 ];
 
-export type Apariencia = { letra: number; fuente: string; mono: string; tema: Tema; acento: string | null; mio: BaseTema | null };
+/** Los tres estilos de ventana (contrato en estilos-ventana.css): `vidrio` es el de siempre; desconocido o ausente = `vidrio`. */
+export const ESTILOS_VENTANA = ["vidrio", "ventana", "islas"] as const;
+export type EstiloVentana = (typeof ESTILOS_VENTANA)[number];
+export const ESTILO_DEF: EstiloVentana = "vidrio";
+/** Espejo para el script de index.html (primer pintado): misma clave que lee el head. */
+export const CLAVE_ESTILO = "trama.estilo";
+export const esEstiloVentana = (x: unknown): x is EstiloVentana => x === "vidrio" || x === "ventana" || x === "islas";
 
-export const APARIENCIA_DEF: Apariencia = { letra: LETRA_DEF, fuente: FUENTES[0].id, mono: MONOS[0].id, tema: TEMA_DEF, acento: null, mio: null };
+export type Apariencia = { letra: number; fuente: string; mono: string; tema: Tema; acento: string | null; mio: BaseTema | null; estilo: EstiloVentana };
+
+export const APARIENCIA_DEF: Apariencia = { letra: LETRA_DEF, fuente: FUENTES[0].id, mono: MONOS[0].id, tema: TEMA_DEF, acento: null, mio: null, estilo: ESTILO_DEF };
 
 const entero = (x: unknown): number | null => {
   const n = typeof x === "string" && x.trim() ? Number(x) : x;
@@ -77,7 +85,7 @@ const igualMio = (a: BaseTema | null, b: BaseTema | null): boolean =>
   a === b || (!!a && !!b && a.fondo === b.fondo && a.superficie === b.superficie && a.texto === b.texto && a.acento === b.acento);
 
 /** Lo que venga (query, preferencias.json) llevado a algo válido: lo que no se entiende, default. */
-export function normalizar(x: { letra?: unknown; fuente?: unknown; mono?: unknown; tema?: unknown; acento?: unknown; mio?: unknown } | null | undefined): Apariencia {
+export function normalizar(x: { letra?: unknown; fuente?: unknown; mono?: unknown; tema?: unknown; acento?: unknown; mio?: unknown; estilo?: unknown } | null | undefined): Apariencia {
   const n = entero(x?.letra);
   const mio = validarBaseTema(x?.mio);
   const tema: Tema = x?.tema === TEMA_MIO ? (mio ? TEMA_MIO : TEMA_DEF) : esTema(x?.tema) ? x.tema : TEMA_DEF;
@@ -88,6 +96,7 @@ export function normalizar(x: { letra?: unknown; fuente?: unknown; mono?: unknow
     tema,
     acento: normalizarHex(x?.acento),
     mio,
+    estilo: esEstiloVentana(x?.estilo) ? x.estilo : ESTILO_DEF,
   };
 }
 
@@ -164,6 +173,18 @@ export function aplicarTema(tema: Tema, acento: string | null = null, mio: BaseT
 }
 let quitarSistema: (() => void) | null = null;
 
+/** El estilo de ventana va en `<html data-estilo>` (siempre puesto) y se espeja en localStorage para el primer pintado. */
+export function aplicarEstilo(estilo: EstiloVentana, espejar = true) {
+  if (typeof document === "undefined") return;
+  const v = esEstiloVentana(estilo) ? estilo : ESTILO_DEF;
+  document.documentElement.dataset.estilo = v;
+  if (espejar) try {
+    localStorage.setItem(CLAVE_ESTILO, v);
+  } catch {
+    // sin almacenamiento (ventana privada, bloqueado): el estilo igual rige en esta sesión
+  }
+}
+
 /** La de la query (la pone el main desde preferencias.json o `HILOS_LETRA`/`HILOS_FUENTE`/`HILOS_MONO`/`HILOS_TEMA`). */
 function inicial(): Apariencia {
   if (typeof location === "undefined") return { ...APARIENCIA_DEF };
@@ -174,6 +195,14 @@ function inicial(): Apariencia {
       mio = leerTemaMioJson(localStorage.getItem(CLAVE_TEMA_MIO));
     } catch {
       mio = null;
+    }
+  }
+  let estilo = q.get("estilo");
+  if (!esEstiloVentana(estilo)) {
+    try {
+      estilo = localStorage.getItem(CLAVE_ESTILO);
+    } catch {
+      estilo = null;
     }
   }
   let tema = q.get("tema");
@@ -197,13 +226,14 @@ function inicial(): Apariencia {
     tema = TEMA_MIO;
     acento = "#7fd1c7";
   }
-  return normalizar({ letra: q.get("letra"), fuente: q.get("fuente"), mono: q.get("mono"), tema, acento, mio });
+  return normalizar({ letra: q.get("letra"), fuente: q.get("fuente"), mono: q.get("mono"), tema, acento, mio, estilo });
 }
 
 let actual: Apariencia = inicial();
 if (typeof document !== "undefined") {
   aplicar(document.documentElement.style, actual);
   aplicarTema(actual.tema, actual.acento, actual.mio);
+  aplicarEstilo(actual.estilo);
 }
 const oyentes = new Set<() => void>();
 
@@ -223,11 +253,13 @@ export function cambiarApariencia(cambio: Partial<Apariencia>): Partial<Aparienc
   if (nueva.tema !== actual.tema) dif.tema = nueva.tema;
   if (nueva.acento !== actual.acento) dif.acento = nueva.acento;
   if (!igualMio(nueva.mio, actual.mio)) dif.mio = nueva.mio;
+  if (nueva.estilo !== actual.estilo) dif.estilo = nueva.estilo;
   if (!Object.keys(dif).length) return null;
   actual = nueva;
   if (typeof document !== "undefined") {
     aplicar(document.documentElement.style, actual);
     if ("tema" in dif || "acento" in dif || "mio" in dif) aplicarTema(actual.tema, actual.acento, actual.mio);
+    if ("estilo" in dif) aplicarEstilo(actual.estilo);
   }
   for (const f of oyentes) f();
   return dif;
@@ -239,6 +271,7 @@ export function verSinGuardar(a: Apariencia | null) {
   const v = a ?? actual;
   aplicar(document.documentElement.style, v);
   aplicarTema(v.tema, v.acento, v.mio, a === null);
+  aplicarEstilo(v.estilo, a === null);
 }
 
 export function alCambiarApariencia(f: () => void): () => void {

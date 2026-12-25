@@ -128,6 +128,7 @@ export interface Fuente {
     tema?: string;
     acento?: string | null;
     mio?: { fondo: string; superficie: string; texto: string; acento: string } | null;
+    estilo?: string;
   }): void;
   /** Los mensajes tiernos (Ajustes), en el mismo archivo. */
   guardarTiernos(si: boolean): void;

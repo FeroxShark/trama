@@ -70,7 +70,7 @@ export type Main = {
     leer(): Promise<{ effort: Record<string, string>; cacheVencida?: "seguir" | "resumen"; sinContestar?: import("../electron/sin-contestar").ConfigSinContestar }>;
     effort(modelo: string, effort: string): Promise<void>;
     idioma(idioma: string): Promise<void>;
-    apariencia(a: { letra?: number; fuente?: string; mono?: string; tema?: string }): Promise<void>;
+    apariencia(a: { letra?: number; fuente?: string; mono?: string; tema?: string; acento?: string | null; mio?: unknown; estilo?: string }): Promise<void>;
     /** Los mensajes tiernos (B17), prendidos o apagados. */
     tiernos(si: boolean): Promise<void>;
     /** La notificación de "te espera", prendida o apagada. */
