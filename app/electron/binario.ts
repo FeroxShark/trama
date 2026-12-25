@@ -274,6 +274,45 @@ export const hallarCodex = (env: Env, home: string, esEjecutable: (f: string) =>
   return r === "codex" ? null : r;
 };
 
+/**
+ * El programa oficial `grok` (xAI): `HILOS_GROK`, el del PATH, `$GROK_HOME/bin`, `~/.grok/bin` y `~/.local/bin`
+ * (Windows: `%USERPROFILE%\.grok\bin\grok.exe`, `%USERPROFILE%\.local\bin`, prefijo de npm; lanzar siempre con `paraLanzar`).
+ * Nunca busca `agent` (puede ser de otro programa). Sin nada: `grok` pelado.
+ */
+export function resolverGrok(
+  env: Env = process.env,
+  home?: string,
+  esEjecutable: (f: string) => boolean = ejecutable,
+  plat: Plataforma = plataformaActual(),
+): string {
+  const h = home ?? homeDe(env, plat);
+  const r = resolverBinario("grok", "HILOS_GROK", env, h, esEjecutable, plat);
+  if (r !== "grok") return r;
+  const c = caminoDe(plat);
+  const grokHomeBin = env.GROK_HOME ? c.join(env.GROK_HOME, "bin") : "";
+  if (plat === "win32") {
+    const propios = [grokHomeBin, c.join(h, ".grok", "bin"), c.join(h, ".local", "bin")].filter(Boolean);
+    for (const d of propios) {
+      for (const n of ["grok.exe", "grok"]) if (esEjecutable(c.join(d, n))) return c.join(d, n);
+    }
+    return resolverNpm("grok", env, h, [...propios, carpetaBin(env, h, plat)], esEjecutable, plat);
+  }
+  const donde = [grokHomeBin, c.join(h, ".grok", "bin"), c.join(h, ".local", "bin"), "/usr/local/bin"].filter(Boolean);
+  for (const d of donde) if (esEjecutable(c.join(d, "grok"))) return c.join(d, "grok");
+  return resolverNpm("grok", env, h, [], esEjecutable, plat);
+}
+
+/** `grok` como `hallarCodex`: la ruta, o null si no está. Acepta llamarse sin argumentos (lo usa la parte 2). */
+export const hallarGrok = (
+  env: Env = process.env,
+  home?: string,
+  esEjecutable: (f: string) => boolean = ejecutable,
+  plat: Plataforma = plataformaActual(),
+): string | null => {
+  const r = resolverGrok(env, home, esEjecutable, plat);
+  return r === "grok" ? null : r;
+};
+
 /** `claude` como `hallarAgy`: la ruta, o null si no está (no devuelve el nombre pelado). */
 export const hallarClaude = (env: Env, home: string, esEjecutable: (f: string) => boolean = ejecutable, plat: Plataforma = plataformaActual()): string | null => {
   const r = resolverClaude(env, home, esEjecutable, plat);
