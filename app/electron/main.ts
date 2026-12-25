@@ -299,8 +299,13 @@ function crearVentana() {
   });
 
   marcar("ventana", "ventana-creada");
-  ventana.webContents.once("did-finish-load", () => {
-    void marcar("ventana", "pagina-cargada");
+  ventana.webContents.once("did-finish-load", () => void marcar("ventana", "pagina-cargada"));
+  // Actualizar seguro: cargar no alcanza (una interfaz rota también carga). La versión es buena cuando su página avisa que dibujó;
+  // si no avisa, el reloj de version-anterior.ts no la da por buena. Una sola vez: las recargas vuelven a avisar.
+  let dibujo = false;
+  ipcMain.on("pagina:dibujada", (e) => {
+    if (dibujo || ventana.isDestroyed() || e.sender !== ventana.webContents) return;
+    dibujo = true;
     void versionAnterior.alVentanaLista();
   });
   // Volvió a la vista con otra versión: la página lo dice (src/novedades/Portero.tsx).

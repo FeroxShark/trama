@@ -356,6 +356,7 @@ export const CANALES = [
   ["sudo:destrabar", "invoke"],
   ["sudo:cambio", "on"],
   ["captura:pintado", "send"],
+  ["pagina:dibujada", "send"],
   ["app:salir", "invoke", "ventana"],
   ["app:recargar", "invoke", "ventana"],
   ["app:pararTodo", "invoke", "ventana"],

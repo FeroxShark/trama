@@ -494,6 +494,8 @@ const puente = {
   },
   /** Para la captura offscreen: avisa que los datos ya están pintados. */
   pintado: (): void => ipcRenderer.send("captura:pintado" satisfies CanalEnvio),
+  /** Actualizar seguro: la página dibujó (src/avisar-dibujada.ts). */
+  pagina: { dibujada: (): void => ipcRenderer.send("pagina:dibujada") },
   salir: (x: { modo: "seguir" | "parar"; forzar: boolean }): Promise<number> => invocar("app:salir", x),
   /** La bandeja del sistema (sólo la ventana de la PC): los textos de su menú ya traducidos, y el pedido de "Cerrar del todo" desde ahí. */
   bandeja: {

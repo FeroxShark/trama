@@ -4,6 +4,7 @@ import "./apariencia";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { armarActualizando } from "./actualizando";
+import { AvisarDibujada } from "./avisar-dibujada";
 import { registrarCompartir } from "./compartir/registrar";
 import { App } from "./App";
 import { pedirDueno } from "./datos/dueno-pedir";
@@ -45,6 +46,7 @@ const pintar = () =>
       ) : (
         <ErrorBoundary>
           <App />
+          <AvisarDibujada />
         </ErrorBoundary>
       )}
     </StrictMode>,

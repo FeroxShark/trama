@@ -622,6 +622,8 @@ export type Main = {
   /** El orquestador de fondo (electron/orquestador.ts): encargos recientes, lanzar o retomar uno y cambios en vivo. */
   orquestador: { listar(liderSid?: string): Promise<unknown>; encargar(x: unknown): Promise<unknown>; alCambiar(fn: (lista: unknown) => void): Soltar };
   pintado(): void;
+  /** La página de la ventana dibujó (Actualizar seguro). Por la tailnet no existe. */
+  pagina?: { dibujada(): void };
   /** Cerrar del todo (Ctrl+Q, la bandeja) con lo elegido en el diálogo. Con líderes respondiendo y sin `forzar` no hace nada: devuelve cuántos son. Por la tailnet no existe. */
   salir(x: { modo: "seguir" | "parar"; forzar: boolean }): Promise<number>;
   /** La bandeja del sistema: sus textos traducidos, y el pedido de "Cerrar del todo" desde su menú. */

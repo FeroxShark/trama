@@ -211,7 +211,7 @@ export function crearVersionAnterior(d: Deps) {
     return false;
   }
 
-  /** La ventana cargó: la versión anda, y se guarda como respaldo de la próxima (así una actualización a mano también deja a dónde volver). */
+  /** La página dibujó: la versión anda, y se guarda como respaldo de la próxima (así una actualización a mano también deja a dónde volver). */
   async function alVentanaListaProceso(): Promise<void> {
     if (!d.inst) return;
     reloj?.cancelar();

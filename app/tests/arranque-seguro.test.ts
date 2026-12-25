@@ -145,8 +145,13 @@ test("salir a propósito sólo limpia el arranque propio; mientras se instala un
   assert.match(resumen(r.estado, 5020), /^0\.2\.26, fallas 0, buena no, arrancó hace 5 s sin llegar a ventana lista$/);
 });
 
-test("instalando: en fase instalando siempre; recién escrito con otra fase, sólo dentro del tope; esperando no", () => {
-  assert.equal(instalandoSegun({ fase: "instalando", version: "0.2.26" }, 0, 10_000_000), true);
+test("instalando: en fase instalando, con el instalador vivo o el archivo reciente; recién escrito con otra fase, sólo dentro del tope; esperando no", () => {
+  const vivo = (pid: number) => pid === 7;
+  assert.equal(instalandoSegun({ fase: "instalando", pid: 7 }, 0, 10_000_000, vivo), true, "instalador vivo, aunque no escriba hace rato");
+  assert.equal(instalandoSegun({ fase: "instalando", pid: 8 }, 0, 10_000_000, vivo), false, "quedó «instalando» de un instalador que ya no está");
+  assert.equal(instalandoSegun({ fase: "instalando" }, 0, 10_000_000, vivo), false, "sin pid y viejo");
+  assert.equal(instalandoSegun({ fase: "instalando" }, 1000, 1000 + 59_000, vivo), true, "todavía sin pid (bajando con git)");
+  assert.equal(instalandoSegun({ fase: "instalando", pid: 8 }, 1000, 1000 + 59_000, vivo), true, "recién escrito: el instalador acaba de terminar");
   assert.equal(instalandoSegun({ fase: "hecho", version: "0.2.26" }, 1000, 1000 + 59_000), true);
   assert.equal(instalandoSegun({ fase: "hecho", version: "0.2.26" }, 1000, 1000 + 61_000), false);
   assert.equal(instalandoSegun({ fase: "esperando", version: "0.2.26" }, 1000, 1001), false);
@@ -207,6 +212,16 @@ async function instalacionNueva() {
   }
   return { almacen, actualizacion, reinicios, registro, arrancar, app };
 }
+
+test("cableado: un «instalando» viejo, de un instalador que ya no está, no tapa los cierres solos", async () => {
+  const c = await instalacionNueva();
+  mkdirSync(path.dirname(c.actualizacion), { recursive: true });
+  writeFileSync(c.actualizacion, JSON.stringify({ version: 1, fase: "instalando", pid: 2 ** 30 }));
+  utimesSync(c.actualizacion, 1, 1);
+  assert.equal((await c.arrancar()).volvio, false);
+  assert.equal((await c.arrancar()).volvio, false);
+  assert.equal((await c.arrancar()).volvio, true);
+});
 
 test("cableado: tres arranques cortados por SIGTERM mientras se instala no vuelven a la anterior", async () => {
   const c = await instalacionNueva();

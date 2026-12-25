@@ -14,7 +14,8 @@
 // Reglas: una versión nueva no probada (`buena` falso) vuelve sola a `anterior` si no llega a ventana lista en `ARRANQUE_MAX_MS`
 // ("lento") o si se cierra sola `FALLAS_MAX` veces seguidas ("cierres"). Sin copia de la anterior no hay a dónde volver.
 // Un cierre desde afuera no es «se cerró sola»: una señal (SIGTERM de systemd, Ctrl+C) sale a propósito, y mientras se instala
-// (`trama-actualizacion.json` en `instalando`, o recién terminado) un arranque sin terminar no suma falla.
+// (`trama-actualizacion.json` en `instalando` con el instalador vivo, o recién escrito) un arranque sin terminar no suma falla.
+// «Ventana lista» es que la página avisó que dibujó (src/avisar-dibujada.ts), no que se haya cargado.
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tomar } from "./cli/base/lock.ts";
@@ -106,16 +107,28 @@ export const alVentanaLista = (e: Estado): Estado => ({ ...e, arrancando: null, 
 export const alSalirAProposito = (e: Estado, desde?: number | null): Estado =>
   e.arrancando === null || (desde !== undefined && e.arrancando !== desde) ? e : { ...e, arrancando: null };
 
+/** ¿Sigue vivo ese pid? (`EPERM`: existe y es de otro). */
+function pidVivo(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as { code?: string }).code === "EPERM";
+  }
+}
+
 /**
- * ¿Se está instalando? Mira `trama-actualizacion.json` (lo escribe Actualizar, electron/actualizacion-trama.ts): en `instalando`, o
- * escrito hace menos de `ARRANQUE_MAX_MS` con otra fase que `esperando` (el instalador terminó y reinició todo). Puro: `j` es el
- * JSON leído y `mtimeMs` cuándo se escribió.
+ * ¿Se está instalando? Mira `trama-actualizacion.json` (lo escribe Actualizar, electron/actualizacion-trama.ts): en `instalando` con el
+ * pid del instalador vivo, o escrito hace menos de `ARRANQUE_MAX_MS` con cualquier fase que no sea `esperando` (recién arrancó, o
+ * terminó y reinició todo). Un `instalando` viejo de un instalador que ya no está no vale: taparía los cierres solos para siempre.
+ * `j` es el JSON leído y `mtimeMs` cuándo se escribió.
  */
-export function instalandoSegun(j: unknown, mtimeMs: number | null, ahora: number): boolean {
+export function instalandoSegun(j: unknown, mtimeMs: number | null, ahora: number, vivo: (pid: number) => boolean = pidVivo): boolean {
   if (!j || typeof j !== "object") return false;
-  const fase = (j as Record<string, unknown>).fase;
-  if (fase === "instalando") return true;
-  return fase !== "esperando" && mtimeMs !== null && ahora - mtimeMs >= 0 && ahora - mtimeMs < ARRANQUE_MAX_MS;
+  const { fase, pid } = j as Record<string, unknown>;
+  if (fase === "esperando") return false;
+  if (fase === "instalando" && typeof pid === "number" && Number.isInteger(pid) && pid > 0 && vivo(pid)) return true;
+  return mtimeMs !== null && ahora - mtimeMs >= 0 && ahora - mtimeMs < ARRANQUE_MAX_MS;
 }
 /** `instalandoSegun` con el archivo del disco (si no está o está roto: no se instala). */
 export function instalandoAhora(archivo: string, ahora: number): boolean {
