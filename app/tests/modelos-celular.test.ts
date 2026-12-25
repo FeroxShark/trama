@@ -220,6 +220,16 @@ test("la ventana manda sólo los campos abiertos que cambiaron", async () => {
   assert.equal(CAMPOS_CELULAR.length, 7);
 });
 
+test("el ajuste de no entrenar se cambia desde el celular y queda en el archivo; sólo sí o no", async () => {
+  await celular("modelos:cambiar", cambio("evitar_modelos_que_entrenan", null, true));
+  assert.equal(leer().evitar_modelos_que_entrenan, true);
+  await celular("modelos:cambiar", cambio("evitar_modelos_que_entrenan", true, false));
+  assert.equal(leer().evitar_modelos_que_entrenan, false);
+  assert.deepEqual(leer().excluir, BASE.excluir);
+  await assert.rejects(celular("modelos:cambiar", cambio("evitar_modelos_que_entrenan", false, "true")));
+  assert.equal(leer().evitar_modelos_que_entrenan, false);
+});
+
 /** La ventana de la PC: el mismo servidor, sin ser de la tailnet. */
 const ventana = (canal: string, ...args: unknown[]) => nucleo.llamarRemoto(canal, args, "pc", "127.0.0.1", { tailnet: false });
 type Vista = { config: Awaited<ReturnType<typeof leerModelos>>["config"] };

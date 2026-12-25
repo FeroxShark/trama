@@ -5,9 +5,32 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { registerHooks } from "node:module";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { transformSync } from "esbuild";
 import { asegurarEvitarEntrenan } from "../electron/modelos-config.ts";
 import { entrenaDe, filtrado, usadosEnReglas } from "../electron/opencode-entrenan.ts";
 import { sinEntrenar } from "../electron/opencode-ajustes.ts";
+
+registerHooks({
+  resolve(spec, ctx, next) {
+    if (spec.startsWith(".") && !path.extname(spec) && ctx.parentURL?.includes("src")) {
+      const base = path.join(path.dirname(fileURLToPath(ctx.parentURL)), spec);
+      for (const f of [base + ".ts", base + ".tsx", path.join(base, "index.ts")])
+        if (existsSync(f)) return next(path.relative(path.dirname(fileURLToPath(ctx.parentURL)), f).replace(new RegExp("\\\\", "g"), "/").replace(new RegExp("^(?!\\.)"), "./"), ctx);
+    }
+    return next(spec, ctx);
+  },
+  load(url, ctx, next) {
+    if (url.endsWith(".css")) return { format: "module", source: "export default {};", shortCircuit: true };
+    if (!url.endsWith(".tsx")) return next(url, ctx);
+    const { code } = transformSync(readFileSync(fileURLToPath(url), "utf8"), { loader: "tsx", format: "esm", jsx: "automatic", sourcefile: url });
+    return { format: "module", source: code, shortCircuit: true };
+  },
+});
+
+const { modeloDe, nombreModelo, aplicarModelos, conNoDisponible, MODELOS } = await import("../src/hilo/opciones.tsx");
 
 const MALO = "opencode:opencode/big-pickle";
 
@@ -63,8 +86,20 @@ test("reparto: la regla con un modelo filtrado cae al siguiente y lo dice; apaga
     return JSON.parse(r.stdout) as { modelo: string | null; avisos: string[] };
   };
   const on = correr(true);
-  assert.notEqual(on.modelo, MALO);
+  assert.equal(on.modelo, "opencode:opencode/deepseek-v4.1-flash-free");
   assert.ok(on.avisos.some((a) => a.includes("usa tus datos para entrenar")), on.avisos.join(" | "));
   assert.equal(correr(false).modelo, MALO);
   assert.equal(correr(undefined).modelo, MALO);
+});
+
+test("un chat que usaba un modelo filtrado lo sigue mostrando como suyo, no disponible: nunca pasa solo a otro", () => {
+  const base = { gemini: false, locales: [], lider: null, opencodeModelos: ["opencode/big-pickle", "opencode/deepseek-v4.1-flash-free"] };
+  aplicarModelos({ ...base, sinEntrenar: true });
+  assert.ok(!MODELOS.some((m) => m.id === MALO), "no se ofrece");
+  assert.equal(modeloDe(MALO), MALO);
+  assert.match(nombreModelo(MALO), /Big Pickle/);
+  assert.equal(conNoDisponible(MODELOS, MALO).find((m) => m.id === MALO)?.id, MALO);
+  assert.equal(conNoDisponible(MODELOS, "claude-opus-5-6"), MODELOS);
+  aplicarModelos(base);
+  assert.equal(conNoDisponible(MODELOS, MALO), MODELOS);
 });

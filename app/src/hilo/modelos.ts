@@ -307,6 +307,7 @@ export function agyDeCuenta(ofrecidos: readonly { id: string; nombre: string }[]
  * (`null`: Opus, el de siempre). Idempotente. Los ids de Ollama traen el prefijo; la clave es el id entero (un nombre como "haiku" dentro no confunde).
  */
 export function ponerConfig(c: ConfigModelos | null): { modelo: string; effort: string | null } | null {
+  sinEntrenar = c?.sinEntrenar === true;
   const ollama: ModeloDef[] = (c?.locales ?? []).map((l) => ({
     id: l.id,
     clave: l.id,
@@ -398,6 +399,18 @@ function recomendadoConectado(): ModeloDef | undefined {
 }
 
 /** La fila de un modelo por su id exacto (o por la clave dentro del id de un hilo, que puede traer fecha o sufijo). */
+/** El ajuste «No usar modelos que entrenan» como lo tiene la tabla de ahora. */
+let sinEntrenar = false;
+
+/** ¿Es un modelo que el ajuste sacó de la tabla? El chat que lo usaba lo sigue mostrando como suyo. */
+export const noDisponible = (modelo: string | null | undefined): boolean => !!modelo && filtrado(modelo, sinEntrenar);
+
+/** La fila de un modelo sacado por el ajuste: sólo para la caja del chat que lo tiene. */
+export function filaNoDisponible(id: string): ModeloDef {
+  const m = opencode(id.replace(/^(?:opencode|dsh):/, ""));
+  return { ...m, id, clave: id, desc: "modelo.opencodeBloqueado", datos: "entrena", ...(id.startsWith("dsh:") ? { empresa: "dsh" as const } : {}) };
+}
+
 export const defDe = (modelo: string | null | undefined): ModeloDef | undefined => {
   if (!modelo) return undefined;
   const base = partirGeminiId(modelo)[0];

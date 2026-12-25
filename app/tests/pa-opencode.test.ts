@@ -162,3 +162,20 @@ test("NVIDIA NIM: pa --modelos lista los de nvidia_modelos; con key quedan dispo
   assert.ok(sin.every((m) => m.gratis && !m.disponible && /NVIDIA_API_KEY/.test(m.detalle ?? "")));
   assert.ok(nv({ NVIDIA_API_KEY: "k" }).every((m) => m.gratis && m.disponible));
 });
+
+test("reparto «fijo» con un modelo que entrena y el ajuste prendido: pa usa el siguiente que no entrene en vez de cortar", () => {
+  const conf = path.join(tmp, "entrenan.json");
+  writeFileSync(conf, JSON.stringify({ version: 1, reparto: "fijo", evitar_modelos_que_entrenan: true, workers: { lectura: { modelo: "opencode:opencode/big-pickle" } } }));
+  const r = pa(["demo", "haceme algo"], { PA_TIPO: "lectura", TRAMA_MODELOS: conf, REPARTO_CLAUDE: "0", REPARTO_AGY: "0", REPARTO_STATE: path.join(tmp, "rep3") });
+  assert.equal(r.rc, 0, r.err + r.out);
+  assert.match(r.out, /-m opencode\/beam-free/);
+  assert.doesNotMatch(r.out, /-m opencode\/big-pickle/);
+});
+
+test("un modelos.json con otro campo inválido no apaga el filtro de pa", () => {
+  const conf = path.join(tmp, "roto.json");
+  writeFileSync(conf, JSON.stringify({ version: 1, perfil: "x", evitar_modelos_que_entrenan: true }));
+  const r = pa(["demo", "-m", "opencode:opencode/big-pickle", "x"], { TRAMA_MODELOS: conf });
+  assert.equal(r.rc, 98, r.err + r.out);
+  assert.doesNotMatch(r.out, /llamado:/);
+});

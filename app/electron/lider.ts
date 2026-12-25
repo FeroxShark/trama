@@ -98,7 +98,7 @@ import { partirCodex } from "./codex-stream.ts";
 import { parsearGrok } from "./grok-lider.ts";
 import { ventanaCodex } from "./cli/codex-modelos.ts";
 import { hijoEnGrupo, interrumpir, matarArbol, plazoParar } from "./procesos.ts";
-import { avancesVivoGuardado, claseDeModelo, effortsPermitidosGuardado, excluirGuardado, familiaDeModelo, idAgy, localDeModelo, localOllama, memoriaCompartidaGuardada, notaCompactarGuardado, notaCompactarPctGuardado, notaCompactarTareaPctGuardado, orquestacionGuardada, partirGemini, topeDeLider, asesorDeLider, type Clase } from "./modelos-config.js";
+import { bloqueadoPorEntrenar, avancesVivoGuardado, claseDeModelo, effortsPermitidosGuardado, excluirGuardado, familiaDeModelo, idAgy, localDeModelo, localOllama, memoriaCompartidaGuardada, notaCompactarGuardado, notaCompactarPctGuardado, notaCompactarTareaPctGuardado, orquestacionGuardada, partirGemini, topeDeLider, asesorDeLider, type Clase } from "./modelos-config.js";
 import { baseNota, umbralesNota } from "./modelos-tipos.ts";
 import { VENTANA_GEMINI } from "./agy-stream.ts";
 import { cargarTextosNota, debeAutoCompactar, extraerNotaDeTexto, guardarNotaSiCambia, idiomaDeEstado, leerNotaGuardada, mtimeNota, textosNotaCargados, usoDeLineaStream, type UmbralesNota } from "./nota-compactar-main.ts";
@@ -649,6 +649,11 @@ export function barrerGrupo(pid: number | undefined, kill: (pid: number, senal: 
   setTimeout(() => matarArbol(pid, "SIGKILL", { kill }), esperaMs).unref();
 }
 
+/** Con «No usar modelos que entrenan» prendido no sale nada a uno que entrena: ni chat nuevo ni mensaje de uno ya abierto (con proceso vivo). */
+function exigirSinEntrenar(modelo: string): void {
+  if (bloqueadoPorEntrenar(modelo)) throw errorT("main.opencodeEntrena", { v: modelo.slice(0, 80) });
+}
+
 /** Lo que un líder de otra clase necesita para arrancar: adónde habla uno de Ollama, o el prefacio de uno de Gemini o de dsh (con su URL propia si es de Ollama). */
 type Extra = { ollama?: Ollama; prefacio?: string; desde?: string; dshUrl?: string };
 
@@ -660,6 +665,7 @@ export const archivoRelevo = (sid: string) => path.join(ESTADO, "relevos", `${si
  * lo dice. El prefacio de Gemini (sus CLAUDE.md, sin memoria ni hooks) se lee una vez por proceso y un archivo ilegible no lo tira.
  */
 async function extraDe(modelo: string, cwd: string | undefined): Promise<Extra> {
+  exigirSinEntrenar(modelo);
   const clase = claseDeModelo(modelo);
   if (clase === "ollama") {
     const o = localOllama(modelo);
@@ -1547,7 +1553,7 @@ async function cambiarYa(sid: string, s: { modelo: string; effort: string }): Pr
   const p = procs.get(sid);
   // Ocioso también (esperando una tarea de fondo, que puede retomar sola): con las reglas de siempre, sin relanzar; lo que no se pueda en
   // vivo va con el próximo mensaje.
-  if (!p || (p.modelo === s.modelo && p.effort === s.effort)) return false;
+  if (!p || (p.modelo === s.modelo && p.effort === s.effort) || bloqueadoPorEntrenar(s.modelo)) return false;
   // Siempre como «en turno»: ocioso puede estar esperando una tarea de fondo que lo retoma sin mensaje nuevo (y relanzar la perdería).
   const ok = await cambiarEnVivo(p, s.modelo, s.effort, true).catch(() => false);
   // Aunque sólo haya entrado una parte (el modelo sí, el esfuerzo no), lo guardado sigue al proceso: la vista deja de marcarlo pendiente.
@@ -1766,6 +1772,8 @@ export async function mandarDirecto(x: { sid: string; texto: string; imagenes?: 
     await mandar(x);
     return "normal";
   }
+  // A mitad de un turno el mensaje lo recibe el modelo que está corriendo, no el elegido en la caja.
+  exigirSinEntrenar(p.modelo);
   const imagenes = imagenesDe(x.imagenes);
   const texto = textoDe(x.texto, imagenes);
   const dicho = await paraModelo(texto, x.remitente);
@@ -1810,6 +1818,7 @@ async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; mod
   const g = (await lideresApp()).find((l) => l.sid === x.sid);
   if (!g) throw errorT("main.noEsDeLaApp");
   const { modelo, effort } = normalizar(sueltoDe("modelo", x.modelo), sueltoDe("effort", x.effort));
+  exigirSinEntrenar(modelo);
   // Un modelo de otro motor: la conversación sigue acá mismo (mismo líder), con una sesión nueva del motor que toca y lo hablado como relevo.
   const cruza = familiaDeModelo(g.modelo) !== familiaDeModelo(modelo);
   let p = procs.get(g.sid);

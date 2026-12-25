@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
 import { t, type ClaveSola } from "../i18n";
 import type { Opcion } from "./Selector";
 import { GENERAL, type Lider } from "../datos/contrato";
-import { defDe, effortDeModelo, effortsDe, EMPRESAS, type Empresa, partirGeminiId, ponerConfig, porClave, TABLA, type ConfigModelos, type ModeloDef } from "./modelos";
+import { defDe, effortDeModelo, effortsDe, EMPRESAS, filaNoDisponible, noDisponible, type Empresa, partirGeminiId, ponerConfig, porClave, TABLA, type ConfigModelos, type ModeloDef } from "./modelos";
 import { Logo } from "./Logos";
 import { marcaConexion } from "./conectar";
 
@@ -170,6 +170,8 @@ export let INICIO_MODELO: "listo" | "mirando" | "conectar" = "listo";
 /** El id del selector para el modelo de un hilo ("claude-sonnet-5-5[1m]" → Sonnet). */
 export const modeloDe = (m: string | null | undefined) => {
   if (!m) return null;
+  // Uno que el ajuste sacó sigue siendo el del chat: nunca se pasa solo a otro.
+  if (noDisponible(m)) return m;
   const base = partirGeminiId(m)[0];
   const prefijo = /^(?:ollama|agy|dsh|codex|grok):/.exec(m)?.[0];
   return (
@@ -187,7 +189,10 @@ export const modeloDe = (m: string | null | undefined) => {
 export const effortDe = (e: string | null | undefined, modelo?: string | null) =>
   modelo ? effortDeModelo(modelo, e) : (Object.keys(DESC_EFFORT).find((x) => x === e) ?? null);
 
-export const nombreModelo = (id: string) => MODELOS.find((m) => m.id === id)?.nombre ?? id;
+export const nombreModelo = (id: string) => MODELOS.find((m) => m.id === id)?.nombre ?? (noDisponible(id) ? filaNoDisponible(id).nombre : id);
+
+/** La lista de la caja: si el modelo elegido lo sacó el ajuste, se suma su fila, marcada como no disponible. */
+export const conNoDisponible = (lista: typeof MODELOS, modelo: string): typeof MODELOS => (noDisponible(modelo) ? [...lista, filaDe(filaNoDisponible(modelo))] : lista);
 
 /** Un líder recién lanzado, hasta que el statusline lo lista. */
 export function fantasma(sid: string, e: { modelo: string; effort: string; modo?: string; texto?: string; maquina?: string }, proyecto: string = GENERAL): Lider {

@@ -556,7 +556,11 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   // modelos.json: con reparto=fijo o si reparto falló, el tipo (o `default`) elige modelo y effort.
   if (!l.modelo && l.lanza && modelos.cargar()) {
     const w = modelos.worker(l.tipo);
-    if (w?.modelo) {
+    if (w?.modelo && modelos.entrena(w.modelo)) {
+      // Regla fija con un modelo filtrado: el siguiente que no entrene. Sin reparto (o si pide Claude), queda el default de siempre.
+      io.err(`pa: modelos.json pide '${w.modelo}', que usa tus datos para entrenar y «No usar modelos que entrenan» está prendido: uso otro.\n`);
+      if (!l.seguir && !l.aca && !l.conMcp && !l.maxBudget) await elegirConReparto(l.tipo || (l.leer ? "lectura" : "codigo-acotado"), []);
+    } else if (w?.modelo) {
       l.modelo = w.modelo;
       if (w.effort && !l.esfuerzo) ponerEffort(w.effort);
     }

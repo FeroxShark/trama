@@ -48,8 +48,8 @@ import "./compositor.css";
 import { esClaudeOficial, soportaFast } from "../../electron/esfuerzo-extras";
 import { esfuerzosDeRevisor, type PermitidosAjustes } from "./esfuerzo-revisor";
 import { effortsLeidos, leerEfforts, recordarEffort } from "./efforts";
-import { effortDe, effortsOpciones, INICIO_MODELO, MODELO_DEFAULT, MODELOS, modeloDe, modeloVigente, nombreModelo, useModelosVivos } from "./opciones";
-import { effortsDe, esAgy, esCodex, esDsh, esGrok, esOpencode, esLocal, familiaDe, motorNombre, reajustarEffort, sinWorkers, TABLA } from "./modelos";
+import { effortDe, effortsOpciones, INICIO_MODELO, MODELO_DEFAULT, MODELOS, modeloDe, conNoDisponible, modeloVigente, nombreModelo, useModelosVivos } from "./opciones";
+import { noDisponible, effortsDe, esAgy, esCodex, esDsh, esGrok, esOpencode, esLocal, familiaDe, motorNombre, reajustarEffort, sinWorkers, TABLA } from "./modelos";
 import { ContextoLocal } from "./ContextoLocal";
 import { idioma, locale, t as tr, textoMain } from "../i18n";
 import { useCorrector } from "../paneles/ajustes-corrector";
@@ -475,7 +475,6 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   // El cupo de cada modelo y de cada proveedor: el mismo dato que la tarjeta de cupos (sin cupo, con su hora; poco cupo, el punto ámbar).
   // La tabla de modelos cambia sin reiniciar (catálogo nuevo, Ajustes): lo armado con ella se rehace.
   const tablaModelos = useModelosVivos();
-  const modelos = useMemo(() => [...MODELOS], [tablaModelos]);
   const [configModelos, setConfigModelos] = useState<{ excluir: string[]; permitidos: PermitidosAjustes }>({
     excluir: [],
     permitidos: null,
@@ -535,6 +534,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         ? (effortDe(l?.effort, modelo) ?? effortPara(modelo, effortsLeidos() ?? {}))
         : (iniCaja.current?.caja?.effort ?? effortPara(modelo, effortsLeidos() ?? {})),
   );
+  const modelos = useMemo(() => conNoDisponible([...MODELOS], modelo), [tablaModelos, modelo]);
   // Ultracode y Fast (sólo modelos oficiales de Anthropic): los que dice el líder y, en uno nuevo, los que se dejan prendidos antes del primer mensaje.
   const [ultracode, setUltracode] = useState(!!l?.ultracode || (MODO.captura === "esfuerzo" && MODO.variante !== undefined));
   const [fast, setFast] = useState(!!l?.fast || (MODO.captura === "esfuerzo" && MODO.variante !== undefined));
@@ -608,7 +608,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const turnoModelo = modeloDe(l?.modelo);
   const enTurno = app && ocupado;
   const pend = pendienteDe({ ocupado: enTurno, modelo, effort, turno: l ? { modelo: turnoModelo ?? undefined, effort: effortDe(l.effort, turnoModelo) } : null });
-  const modelosEnTurno = useMemo(() => opcionesEnTurno(MODELOS, enTurno, l?.modelo, tr("lider.cruceEnTurno")), [enTurno, l?.modelo, tablaModelos]);
+  const modelosEnTurno = useMemo(() => opcionesEnTurno(modelos, enTurno, l?.modelo, tr("lider.cruceEnTurno")), [enTurno, l?.modelo, modelos]);
   // Con mensajes en la cola o un líder de la app, cada cambio de la caja se avisa al main: el que sale de la cola lleva lo vigente al
   // desencolarse, y el proceso vivo lo toma ya si se puede, también a mitad de un turno (si no, queda marcado «próx.» hasta el próximo mensaje).
   const selVista = useRef<string | null>(null);
@@ -2411,7 +2411,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         )}
         </div>}
         </CupoDelChat>
-        {errorCaja ? <div className="caja-error" role="alert">{errorCaja}</div> : null}
+        {errorCaja ? <div className="caja-error" role="alert">{errorCaja}</div> : noDisponible(modelo) ? <div className="caja-error" role="alert">{tr("lider.modeloEntrena", { v: nombreModelo(modelo) })}</div> : null}
         {ofertaCuenta ? <OfertaCuenta oferta={ofertaCuenta} alPasar={() => elegirCuenta(ofertaCuenta.otra.id)} deshabilitado={ocupado} /> : null}
         {cruceDatos ? (
           <DialogoCambio

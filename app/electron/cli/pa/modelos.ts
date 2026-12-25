@@ -277,8 +277,14 @@ export class Modelos {
 
   /** ¿«No usar modelos que entrenan» está prendido y éste entrena? No lo salta --ok-dueno. */
   entrena(modelo: string): boolean {
-    const c = this.conf();
-    return filtrado(modelo, (c as Record<string, unknown> | null)?.[CLAVE_ENTRENAN]);
+    // La clave se lee del JSON aunque otro campo del archivo no valga: un error ajeno no puede apagar el filtro.
+    let prendido: unknown;
+    try {
+      prendido = (JSON.parse(readFileSync(this.archivo, "utf8")) as Record<string, unknown> | null)?.[CLAVE_ENTRENAN];
+    } catch {
+      return false;
+    }
+    return filtrado(modelo, prendido);
   }
 
   /** `excluido_por`: la entrada de `excluir` que atrapa al modelo, o null. */

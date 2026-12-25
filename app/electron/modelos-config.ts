@@ -14,7 +14,7 @@ import type { ModeloClaudeCuenta } from "./claude-catalogo.ts";
 import { leerDestrabos, type CuentaDestrabos } from "./destrabar-registro.ts";
 import { errorT, textoT } from "./errores.ts";
 import { hayOpencode } from "./opencode.ts";
-import { CLAVE_ENTRENAN, usadosEnReglas } from "./opencode-entrenan.ts";
+import { CLAVE_ENTRENAN, filtrado, usadosEnReglas } from "./opencode-entrenan.ts";
 import {
   esPresetContextoOrq,
   PRESETS_CONTEXTO_ORQ,
@@ -582,6 +582,9 @@ function configGuardada(): ConfigModelos | null {
     return null;
   }
 }
+
+/** ¿«No usar modelos que entrenan» está prendido (según el archivo de ahora) y éste entrena? */
+export const bloqueadoPorEntrenar = (modelo: string): boolean => filtrado(modelo, configGuardada()?.evitar_modelos_que_entrenan);
 
 /** El `autocompact_orquestador` del archivo guardado (`null` si no hay archivo, no se entiende o no dice nada). */
 export const autocompactOrquestadorGuardado = (): TopeConf | null => configGuardada()?.autocompact_orquestador ?? null;
