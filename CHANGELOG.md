@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.3.99
 
 - **Trama tiene tres estilos de ventana** (Ajustes > Apariencia > Fondo, en la computadora): «Todo vidrio», que viene puesto, «Una sola ventana» e «Islas». Se ve tu fondo por detrás y el cambio es al instante.
 - **Tocar un proyecto quieto abre un menú al costado** con sus chats, sin desplegar la lista. También anda con el teclado.

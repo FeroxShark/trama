@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.99
 
 - **Trama has three window styles** (Settings > Appearance > Background, on the computer): “All glass”, which is the default, “One window” and “Islands”. Your background shows through and the change is instant.
 - **Clicking a quiet project opens a side menu** with its chats, without expanding the list. It works with the keyboard too.
