@@ -87,6 +87,14 @@ export const historialFrio = (): ChatHistorial[] =>
     const cuando = (AHORA - (i + 1) * DIA) * 1000;
     return { sid: `00000000-0000-4000-8000-${`f${i}`.padStart(12, "0")}`, titulo: `${TITULOS[i % TITULOS.length]} ${i + 1}`, ms: cuando, cuando, modelo: "claude-opus-5-5", cwd: `/home/ana/${PROYECTO_FRIO}`, proyecto: PROYECTO_FRIO, existe: true, ajena: false, como: "archivado" };
   });
+/** `lista`: un líder con dos que nunca arrancaron: una la sacó `pa --parar` (frenada, sin rojo, fuera de la lista) y otra murió sola (en rojo). */
+const enColaSacadas = (): Hilo[] => {
+  const base = { jefe: LIDERES_CELULAR.find((l) => l.id === "s-act-c1")?.nombre, jefe_id: "s-act-c1", proyecto: "turnos", tarea: "", estado: "murio" as const, inicio: AHORA - 15 * MIN };
+  return [
+    hilo({ ...base, id: "20261222-100901-93901", sacada: true, frenado_en: AHORA - 9 * MIN, murio_en: AHORA - 9 * MIN }),
+    hilo({ ...base, id: "20261222-100902-93902", sin_arrancar: true, murio_en: AHORA - 4 * MIN }),
+  ];
+};
 export const HILOS_CELULAR: RespuestaHilos = {
   version: 1,
   hilos: con("vacia")
@@ -107,6 +115,7 @@ export const HILOS_CELULAR: RespuestaHilos = {
         de("c3", 9, "Copiar las fotos de 2025"),
         de("c3", 14, "Buscar las repetidas"),
         de("c3", 40, "Ordenar por año", { estado: "listo", duracion_s: 25 * MIN }),
+        ...(MODO.variante === "lista" ? enColaSacadas() : []),
       ],
 };
 
