@@ -374,8 +374,20 @@ span.techo-f-b {
   .techo-linea:has(> .techo-mas > span) > .tv-detalle {
     display: none;
   }
+  /* Con letra grande en el teléfono: primero ceden el detalle y las cuentas de al lado (una abajo de la otra) y, si igual no entra, lo que dice Trama pasa a dos renglones en vez de cortarse. */
+  .techo-linea > .tv-detalle {
+    flex-shrink: 1000;
+  }
+  .techo-linea :is(.tv-accion, .hace-v) {
+    line-height: 1.2;
+    text-wrap: balance;
+    white-space: normal;
+  }
   .techo-mas {
-    gap: var(--esp-2);
+    flex: 0 1000 auto;
+    flex-wrap: wrap;
+    gap: 0 var(--esp-2);
+    line-height: 1.2;
   }
   .techo-cuerpo {
     padding: 0 var(--esp-2);
