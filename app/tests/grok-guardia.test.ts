@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { danaElRepo, revisar, revisarLider } from "../../motor/hooks/grok-guard.mjs";
 import { errorDeGrok, grokSinConversacion, grokSinCupo } from "../electron/cli/pa/cupo-grok.ts";
+import { decidirGrok, pedidoGrok } from "../electron/grok-lider.ts";
 import { chequeoGrok } from "../electron/cli/pa/motores/chequeo.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
 import { testPosix } from "./plataforma.ts";
@@ -121,4 +122,22 @@ testPosix("vaciar la raíz del worktree se frena como borrarla; con un filtro o 
     assert.ok(danaElRepo(c, cwd, env), c);
   for (const c of ["find . -name '*.tmp' -delete", "find . -type d -empty -delete", "find sub -delete", "cd sub && find . -delete", "rm -r sub/*", "cd sub && rm -r *", "rm -r *.tmp", "rm -r build*"]) assert.equal(danaElRepo(c, cwd, env), null, c);
   assert.equal(danaElRepo("rm -r *", path.join(cwd, "sub"), env, cwd), null);
+});
+
+test("la del chat en Windows: la terminal es PowerShell y sus borrados se frenan o se preguntan, también en «sin preguntar»", async () => {
+  const { PA_WORKER: _w, ...persona } = env;
+  const borrar = "Remove-Item -Recurse -Force C:\\Users\\ana\\Documents";
+  const va = (command: string, plat: string, toolName = "run_terminal_command") => revisarLider({ toolName, toolInput: { command }, cwd }, persona, undefined, plat);
+  // El hook recibe el nombre de Grok; el puente, `PowerShell`.
+  for (const nombre of ["run_terminal_command", "PowerShell"]) {
+    const r = va(borrar, "win32", nombre);
+    assert.ok(r.frena || r.pregunta, `${nombre}: ${JSON.stringify(r)}`);
+  }
+  assert.ok(va(borrar, "linux", "PowerShell").frena ?? va(borrar, "linux", "PowerShell").pregunta, "lo que llega como PowerShell no vuelve a Bash");
+  assert.deepEqual(va("Get-ChildItem", "win32"), {});
+
+  const guardia = path.join(import.meta.dirname, "../../motor/hooks/grok-guard.mjs");
+  const p = pedidoGrok({ entrada: {}, toolCall: { title: "run_terminal_command", rawInput: { command: borrar } } } as never);
+  const d = await decidirGrok(p, { modo: "bypassPermissions", cwd, guardia, env: persona, plat: "win32" });
+  assert.ok(d.que === "negar" || (d.que === "preguntar" && d.motivo !== undefined), JSON.stringify(d));
 });

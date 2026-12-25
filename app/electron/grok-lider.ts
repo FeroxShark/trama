@@ -51,6 +51,8 @@ export function armarGrokLider(o: { programa: string; slug: string; plan: boolea
   const larga = plat === "win32" ? noEntraEnWindows(o.programa, args) : "";
   if (larga) throw new Error(larga);
   const { CLAUDE_CONFIG_DIR: _c, TRAMA_MCP_ACP: _m, GROK_CONFIG: _g, GROK_CONFIG_PATH: _p, ...limpio } = o.env;
+  // La guardia cuenta con que en Windows la terminal es PowerShell.
+  if (plat === "win32") delete limpio.GROK_SHELL;
   return {
     args,
     env: { ...entornoAgy(entornoConsultaGrok({ ...limpio, PA_JEFE: o.nombre, PA_JEFE_ID: o.sid }), o.home), ...SIN_COMPAT, GROK_MEMORY: "0", GROK_WORKFLOWS: "0", GROK_SUBAGENTS: "0", GROK_AUTO_PERMISSION_MODE: "0", GROK_SANDBOX_AUTO_ALLOW_BASH: "0" },
@@ -171,7 +173,7 @@ export function secretoDe(p: PedidoGrok, cwd: string): string | null {
 }
 
 /** Corre la guardia de Trama. `frena`: por qué no va. `pregunta`: por qué lo tiene que decidir la persona, en cualquier modo. */
-export function correrGuardia(p: PedidoGrok, o: { guardia: string | null; cwd: string; env: Env; node?: string; idioma?: Idioma }): Promise<{ frena?: string; pregunta?: string }> {
+export function correrGuardia(p: PedidoGrok, o: { guardia: string | null; cwd: string; env: Env; node?: string; idioma?: Idioma; plat?: Plataforma }): Promise<{ frena?: string; pregunta?: string }> {
   const guardia = o.guardia;
   const falta = MOTIVOS.guardia[o.idioma ?? "es"];
   if (!guardia) return Promise.resolve({ frena: falta });
@@ -187,14 +189,15 @@ export function correrGuardia(p: PedidoGrok, o: { guardia: string | null; cwd: s
       }
     });
     h.stdin?.on("error", () => {});
-    h.stdin?.end(JSON.stringify({ toolName: p.claude.startsWith("mcp__") ? p.claude.slice(5) : p.claude, toolInput: p.input, cwd: o.cwd }));
+    const terminal = p.claude === "Bash" && (o.plat ?? plataformaActual()) === "win32" ? "PowerShell" : p.claude;
+    h.stdin?.end(JSON.stringify({ toolName: terminal.startsWith("mcp__") ? terminal.slice(5) : terminal, toolInput: p.input, cwd: o.cwd }));
   });
 }
 
 export type Decision = { que: "negar"; motivo: string } | { que: "permitir" } | { que: "preguntar"; motivo?: string };
 
 /** Qué se hace con un permiso: el candado y la guardia primero; después, el modo del chat. `preguntar` lo contesta la ventana. */
-export async function decidirGrok(p: PedidoGrok | null, o: { modo: string; cwd: string; guardia: string | null; env: Env; node?: string; idioma?: Idioma }): Promise<Decision> {
+export async function decidirGrok(p: PedidoGrok | null, o: { modo: string; cwd: string; guardia: string | null; env: Env; node?: string; idioma?: Idioma; plat?: Plataforma }): Promise<Decision> {
   const motivo = (k: keyof typeof MOTIVOS) => MOTIVOS[k][o.idioma ?? "es"];
   if (!p) return { que: "negar", motivo: motivo("raro") };
   if (secretoDe(p, o.cwd)) return { que: "negar", motivo: motivo("secreto") };

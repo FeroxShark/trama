@@ -279,13 +279,15 @@ export function revisar(pedido, env = process.env, raiz = undefined) {
  * El pedido de un líder (un chat de la ventana): corre lo mismo que frena a los de Claude, `destructive-guard.mjs`, sin las reglas de los workers.
  * `{ frena }`: no corre. `{ pregunta }`: el JSON con que la guardia pide el sí de la persona. Vacío: sigue lo que diga el modo del chat.
  */
-export function revisarLider(pedido, env = process.env, raiz = undefined) {
+export function revisarLider(pedido, env = process.env, raiz = undefined, plat = process.platform) {
   if (sinModulos) return { frena: sinModulos };
   if (pedido === null || typeof pedido !== "object" || typeof (pedido.toolName ?? pedido.tool_name) !== "string") return { frena: "no pude leer qué se quiere correr, así que no lo dejo pasar. Volvé a mandarlo." };
   const d = comoClaude(pedido, raiz, env);
   // Una herramienta que no está en la lista pero trae un comando es una terminal.
   if (d.tool_name === undefined) d.tool_name = typeof d.tool_input.command === "string" ? "Bash" : (pedido.toolName ?? pedido.tool_name);
   if (d.tool_name === "Bash" && typeof d.tool_input.command !== "string") return { frena: "el pedido no trae el comando, así que no lo dejo pasar." };
+  // En Windows la terminal de Grok es PowerShell, y las reglas de sus cmdlets (que suman a las otras) sólo valen con ese nombre.
+  if ((d.tool_name === "Bash" && plat === "win32") || (pedido.toolName ?? pedido.tool_name) === "PowerShell") d.tool_name = "PowerShell";
   const r = spawnSync(process.execPath, [path.join(AQUI, "destructive-guard.mjs")], { input: JSON.stringify(d), encoding: "utf8", env, timeout: 10_000, windowsHide: true });
   if (r.status !== 0) return { frena: (r.stderr || "").trim() || "no pude revisar el pedido, así que no lo dejo pasar." };
   return (r.stdout || "").trim() ? { pregunta: r.stdout.trim() } : {};
