@@ -7,6 +7,7 @@ import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { after, mock } from "node:test";
+import { completarCola } from "../electron/cola-pa.ts";
 import { planLeer, planGrabar, ponerModo } from "../electron/cli/modo-gasto.ts";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
 import { prologo } from "../electron/cli/pa/entorno.ts";
@@ -20,6 +21,7 @@ import { esperarRitmo, frenoRitmo, relanzamiento, type Reloj } from "../electron
 import { esperarHasta } from "./esperar.ts";
 import { testPosix as test } from "./plataforma.ts";
 
+const PA = path.join(import.meta.dirname, "..", "electron", "cli", "pa.ts");
 const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "ritmo-5h-")));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 let seq = 0;
@@ -82,14 +84,14 @@ function reloj() {
 const adm = (colas: string[] = []) => ({ escribirCola: (m: string) => void colas.push(m), reiniciarCola: () => {} });
 
 /** `pa demo …` entero, con el motor de mentira. */
-async function lanzar(m: Maquina, args: string[], extra: Env = {}, o: { rep?: Reparto; reloj?: Reloj; comandoAsync?: string[] } = {}) {
+async function lanzar(m: Maquina, args: string[], extra: Env = {}, o: { rep?: Reparto; reloj?: Reloj; comandoAsync?: string[]; entornos?: Env[] } = {}) {
   let err = "";
   const corrio: { ts: string; modelo: string }[] = [];
   const env = { ...m.env, ...extra };
   const deps = {
     claudeConSesion: () => true,
     esEjecutable: () => true,
-    ...(o.rep ? { reparto: () => o.rep! } : {}),
+    ...(o.rep ? { reparto: (pa: Pa) => (o.entornos?.push(pa.env), o.rep!) } : {}),
     proyecto: {
       lanzar: lanzarProyecto({
         claude: m.claude,
@@ -107,6 +109,20 @@ async function lanzar(m: Maquina, args: string[], extra: Env = {}, o: { rep?: Re
   const rc = await main(["demo", ...args], env, { out: () => {}, err: (t) => void (err += t) }, deps);
   return { rc, err, corrio, env };
 }
+
+/** Lo que `lanzarAsync` deja antes de lanzar al hijo. */
+function dejarHijo(m: Maquina, id: string) {
+  const x = (e: string) => path.join(m.dir, `${id}.${e}`);
+  mkdirSync(m.dir, { recursive: true });
+  writeFileSync(x("pid"), String(process.pid));
+  writeFileSync(x("jefe"), "jefe=\njefe_id=\n");
+  writeFileSync(x("log"), "");
+  return x;
+}
+
+/** El `pa` de verdad, en otro proceso. */
+const paReal = (m: Maquina, args: string[]) =>
+  cp.spawnSync(process.execPath, [PA, ...args], { env: m.env, encoding: "utf8", timeout: 60_000 });
 
 /** El hijo de --async, como lo lanza el padre (`argsHijo`). */
 const HIJO = ["-m", "claude-opus-5-5", "--force", "--", "tarea"];
@@ -159,9 +175,10 @@ test("3. la espera mira cada minuto y sale al apagarse, al vencer, en la última
     m.uso(10);
     const r = reloj();
     preparar(m, r);
-    const x = await esperarRitmo({ ...m.pa, env: { ...m.env, PA_ASYNC: "1" } }, llamada(), adm(), m.dir, "t", r.r);
+    const x = await esperarRitmo({ ...m.pa, env: { ...m.env, PA_ASYNC: "1" } }, llamada(), adm(), m.dir, r.r);
     assert.ok(x && "esperado" in x, nombre);
-    assert.ok(Math.abs(r.pasado() - tarda) < 61_000, `${nombre}: tardó ${r.pasado()} y no ${tarda}`);
+    // en la última hora se suma el desfase de 0 a 90 s con el que salen repartidas
+    assert.ok(r.pasado() - tarda > -61_000 && r.pasado() - tarda < 91_000, `${nombre}: tardó ${r.pasado()} y no ${tarda}`);
     assert.ok(r.dormidas.every((d) => d <= 60_000), nombre);
   }
   // nunca hay lugar y la ventana se corre siempre: a las 12 h sale igual, y ya no vuelve a esperar
@@ -170,11 +187,11 @@ test("3. la espera mira cada minuto y sale al apagarse, al vencer, en la última
   m.uso(10, 40 * H);
   const r = reloj();
   const env: Env = { ...m.env, PA_ASYNC: "1", PA_ESPERA_PASO_S: "3600" };
-  const x = await esperarRitmo({ ...m.pa, env }, llamada(), adm(), m.dir, "t", r.r);
+  const x = await esperarRitmo({ ...m.pa, env }, llamada(), adm(), m.dir, r.r);
   assert.deepEqual(x, { esperado: 12 * H });
-  assert.equal(await esperarRitmo({ ...m.pa, env: { ...env, PA_RITMO_ESPERO: String(12 * H) } }, llamada(), adm(), m.dir, "t", r.r), null);
+  assert.equal(await esperarRitmo({ ...m.pa, env: { ...env, PA_RITMO_ESPERO: String(12 * H) } }, llamada(), adm(), m.dir, r.r), null);
   // lo ya esperado cuenta para el total
-  const y = await esperarRitmo({ ...m.pa, env: { ...env, PA_RITMO_ESPERO: String(10 * H) } }, llamada(), adm(), m.dir, "t", reloj().r);
+  const y = await esperarRitmo({ ...m.pa, env: { ...env, PA_RITMO_ESPERO: String(10 * H) } }, llamada(), adm(), m.dir, reloj().r);
   assert.deepEqual(y, { esperado: 12 * H });
 });
 
@@ -193,11 +210,16 @@ test("4. al salir se elige de nuevo desde cero: otra vez reparto, con el mismo i
     ofrece = "claude-haiku-5-5";
     m.uso(90);
   });
-  const x = await lanzar(m, ["-m", "claude-opus-5-5", "--force", "--tipo", "codigo-acotado", "--", "tarea"], { ...hijo("20270101-000000-1", ""), PA_REPARTO: "" }, { rep, reloj: r.r });
+  const entornos: Env[] = [];
+  const x = await lanzar(m, ["-m", "claude-opus-5-5", "--force", "--tipo", "codigo-acotado", "--", "tarea"], { ...hijo("20270101-000000-1", ""), PA_REPARTO: "" }, { rep, reloj: r.r, entornos });
   assert.equal(x.rc, 0, x.err);
   assert.equal(pedidos.length, 1, "el hijo no elige al arrancar (lo hizo el padre): sólo después de esperar");
   assert.deepEqual(x.corrio, [{ ts: "20270101-000000-1", modelo: "claude-haiku-5-5" }]);
-  assert.equal(x.env.PA_ASYNC, "1");
+  // el primero es el del hijo al arrancar; el segundo, el de la vuelta: sigue siendo el hijo de --async, con lo ya esperado anotado
+  assert.equal(entornos.length, 2);
+  assert.equal(entornos[1]!.PA_ASYNC, "1");
+  assert.equal(entornos[1]!.PA_TS, "20270101-000000-1");
+  assert.ok(Number(entornos[1]!.PA_RITMO_ESPERO) >= 2 * 60_000);
   assert.equal(existsSync(path.join(m.dir, "20270101-000000-1.cola")), false);
 });
 
@@ -210,9 +232,14 @@ test("4. al volver a elegir corren los frenos de siempre: un límite anotado dur
     writeFileSync(path.join(m.state, "limite.hasta"), String(Math.floor(Date.now() / 1000) + 3600));
     m.ritmo(null);
   });
-  const x = await lanzar(m, HIJO, hijo("20270101-000000-2"), { reloj: r.r });
+  const id = "20270101-000000-2";
+  const archivo = dejarHijo(m, id);
+  const x = await lanzar(m, HIJO, hijo(id), { reloj: r.r });
   assert.equal(x.rc, 76, x.err);
   assert.deepEqual(x.corrio, []);
+  assert.match(readFileSync(archivo("listo"), "utf8"), /^salida=\nrc=76\n[\s\S]*^motivo=.*límite de sesión/m);
+  assert.equal(existsSync(archivo("pid")), true);
+  assert.equal(existsSync(archivo("cola")), false);
 });
 
 test("5. no frena --seguir, --seguir-con, la retoma tras un corte, --sin-ritmo, PA_SIN_RITMO=1 ni nada de --objetivo", async () => {
@@ -236,7 +263,7 @@ test("6. haciendo cola dice hasta cuándo guarda; sin --async no lanza (75)", as
   const colas: string[] = [];
   const r = reloj();
   r.al(60_000, () => m.ritmo(null));
-  await esperarRitmo({ ...m.pa, env: { ...m.env, PA_ASYNC: "1" } }, llamada(), adm(colas), m.dir, "t", r.r);
+  await esperarRitmo({ ...m.pa, env: { ...m.env, PA_ASYNC: "1" } }, llamada(), adm(colas), m.dir, r.r);
   const hasta = hm(Math.floor((T0 + 4 * H) / 1000) * 1000 - H);
   assert.deepEqual(colas, [`guarda el 38 % hasta las ${hasta}`]);
   m.ritmo();
@@ -251,7 +278,7 @@ test("6. pa --parar lo saca de la cola como a cualquiera", async () => {
   m.ritmo();
   m.uso(10);
   const id = "20270101-000000-7";
-  const h = cp.spawn(process.execPath, [path.join(import.meta.dirname, "..", "electron", "cli", "pa.ts"), "demo", ...HIJO], { env: { ...m.env, ...hijo(id) }, stdio: "ignore" });
+  const h = cp.spawn(process.execPath, [PA, "demo", ...HIJO], { env: { ...m.env, ...hijo(id) }, stdio: "ignore" });
   const fin = new Promise((r) => h.once("exit", (rc, s) => r(s ?? rc)));
   try {
     await esperarHasta(() => existsSync(path.join(m.dir, `${id}.cola`)), { tope: 20_000 });
@@ -325,7 +352,7 @@ test("diez trabajos esperando no lanzan ningún proceso", async () => {
   syncBuiltinESMExports();
   try {
     const todos = await Promise.all(
-      Array.from({ length: 10 }, (_, i) => esperarRitmo({ ...m.pa, env: { ...m.env, PA_ASYNC: "1" } }, llamada(), adm(), m.dir, `t${i}`, reloj().r)),
+      Array.from({ length: 10 }, (_, i) => esperarRitmo({ ...m.pa, env: { ...m.env, PA_ASYNC: "1" } }, llamada(), adm(), m.dir, reloj().r)),
     );
     assert.equal(todos.filter((x) => x && "esperado" in x).length, 10);
     assert.equal(procesos, 0);
@@ -354,4 +381,143 @@ test("pa --plan ritmo: se prende, se apaga, vence al final del día y no lo pisa
   for (const mal of [["0"], ["100"], ["hasta", "2020-01-01"], ["hasta"], ["x"]]) assert.equal((await correr(...mal)).rc, 2, mal.join(" "));
   assert.match((await correr("no")).t, /apagado/);
   assert.equal(existsSync(plan), false, "sin nada más que guardar, el archivo se borra como siempre");
+});
+
+test("un trabajo que esperó y después no puede arrancar no desaparece: queda su resultado con el código y el motivo", async () => {
+  const m = maquina();
+  m.ritmo();
+  m.uso(10);
+  const git = (...a: string[]) => spawnSync("git", ["-C", m.ruta, ...a]);
+  git("branch", "vieja");
+  mkdirSync(m.dir, { recursive: true });
+  writeFileSync(path.join(m.dir, "20270101-000000-0.corrida"), "rama=vieja\n");
+  const id = "20270101-000000-3";
+  const archivo = dejarHijo(m, id);
+  const r = reloj();
+  r.al(60_000, () => {
+    git("branch", "-D", "vieja");
+    m.ritmo(null);
+  });
+  const x = await lanzar(m, ["-m", "claude-opus-5-5", "--force", "--actualizar", "20270101-000000-0", "--", "tarea"], hijo(id), { reloj: r.r });
+  assert.equal(x.rc, 2, x.err);
+  assert.match(readFileSync(archivo("listo"), "utf8"), /^salida=\nrc=2\n[\s\S]*^motivo=.*la rama vieja ya no existe/m);
+  for (const e of ["pid", "jefe", "log"]) assert.equal(existsSync(archivo(e)), true, e);
+  assert.match(paReal(m, ["--estado"]).stdout, new RegExp(`NO ARRANCÓ +\\S+ +\\(id: ${id}, .*la rama vieja ya no existe`));
+  const e = paReal(m, ["--esperar", "demo"]);
+  assert.equal(e.status, 2, e.stderr);
+  assert.match(e.stderr, /la rama vieja ya no existe/);
+  assert.match(e.stdout, new RegExp(`corrida ${id} · rc=2`));
+});
+
+test("lo mismo con 76: `pa --esperar --id` lo entrega", async () => {
+  const m = maquina();
+  m.ritmo();
+  m.uso(10);
+  const id = "20270101-000000-4";
+  dejarHijo(m, id);
+  const r = reloj();
+  r.al(60_000, () => {
+    writeFileSync(path.join(m.state, "limite.hasta"), String(Math.floor(Date.now() / 1000) + 3600));
+    m.ritmo(null);
+  });
+  await lanzar(m, HIJO, hijo(id), { reloj: r.r });
+  const e = paReal(m, ["--esperar", "demo", "--id", id]);
+  assert.equal(e.status, 76, e.stderr);
+  assert.match(e.stderr, /límite de sesión/);
+});
+
+/** Un hijo de --async de verdad que ya salió de la espera y está eligiendo de nuevo (un reparto de mentira que no contesta). */
+async function eligiendoDeNuevo(m: Maquina, id: string) {
+  m.ritmo();
+  m.uso(10);
+  const reparto = path.join(m.base, "reparto");
+  const marca = path.join(m.base, "eligiendo");
+  writeFileSync(reparto, `#!/bin/sh\n[ "$1" = --tipo ] || exit 1\n: > ${marca}\nexec sleep 30\n`);
+  chmodSync(reparto, 0o755);
+  const archivo = dejarHijo(m, id);
+  const h = cp.spawn(process.execPath, [PA, "demo", "-m", "claude-opus-5-5", "--force", "--tipo", "codigo-acotado", "--", "tarea"], {
+    env: { ...m.env, ...hijo(id, ""), PA_REPARTO: reparto, PA_ESPERA_PASO_S: "1" },
+    stdio: "ignore",
+  });
+  writeFileSync(archivo("pid"), String(h.pid));
+  const fin = new Promise((r) => h.once("exit", (rc, s) => r(s ?? rc)));
+  await esperarHasta(() => existsSync(archivo("cola")), { tope: 20_000 });
+  m.ritmo(null);
+  await esperarHasta(() => existsSync(marca), { tope: 20_000 });
+  return { h, fin, archivo };
+}
+
+test("mientras vuelve a elegir sigue en la cola: `pa --parar` lo deja frenado, no como falla", async () => {
+  const m = maquina();
+  const id = "20270101-000000-5";
+  const x = await eligiendoDeNuevo(m, id);
+  try {
+    assert.equal(existsSync(x.archivo("cola")), true);
+    let out = "";
+    const io = { out: (t: string) => void (out += t), err: (t: string) => void (out += t) };
+    assert.equal(await cmdParar(prologo(["--parar", id], m.env, io, "linux"), [id]), 0, out);
+    await x.fin;
+    assert.match(readFileSync(x.archivo("muerte"), "utf8"), /^clase=parada$/m);
+    const fila = { id, proyecto: path.basename(m.dir), estado: "murio" } as Parameters<typeof completarCola>[0][number];
+    await completarCola([fila], m.state);
+    assert.equal(fila.sacada, true);
+    assert.equal(fila.sin_arrancar, undefined);
+  } finally {
+    x.h.kill("SIGKILL");
+  }
+});
+
+test("mientras vuelve a elegir, una señal deja escrito el motivo", async () => {
+  const m = maquina();
+  const x = await eligiendoDeNuevo(m, "20270101-000000-6");
+  try {
+    x.h.kill("SIGTERM");
+    assert.equal(await x.fin, "SIGTERM");
+    assert.match(readFileSync(x.archivo("muerte"), "utf8"), /^clase=senal$/m);
+  } finally {
+    x.h.kill("SIGKILL");
+  }
+});
+
+test("al empezar la última hora cada trabajo sale con su desfase, de 0 a 90 segundos", async () => {
+  const m = maquina();
+  m.ritmo();
+  m.uso(10);
+  const salidas = await Promise.all(
+    Array.from({ length: 10 }, async () => {
+      const r = reloj();
+      await esperarRitmo({ ...m.pa, env: { ...m.env, PA_ASYNC: "1" } }, llamada(), adm(), m.dir, r.r);
+      return r.pasado();
+    }),
+  );
+  const empieza = Math.floor((T0 + 4 * H) / 1000) * 1000 - H - T0;
+  for (const s of salidas) assert.ok(s >= empieza && s <= empieza + 90_000, `salió a ${s - empieza} ms`);
+  assert.ok(new Set(salidas).size > 1, "no despiertan todos en el mismo momento");
+});
+
+test("si reparto había fallado y en la vuelta anda, no queda el aviso viejo", async () => {
+  const m = maquina();
+  m.ritmo();
+  m.uso(10);
+  const id = "20270101-000000-8";
+  const r = reloj();
+  r.al(60_000, () => m.ritmo(null));
+  const x = await lanzar(m, HIJO, { ...hijo(id), PA_REPARTO_FALLO: "reparto no contestó" }, { reloj: r.r });
+  assert.equal(x.rc, 0, x.err);
+  assert.equal(x.corrio.length, 1);
+  assert.equal(existsSync(path.join(m.dir, `${id}.reparto-fallo`)), false);
+});
+
+test("pa --plan ver agrega la línea del ritmo sólo con el ritmo prendido", async () => {
+  const m = maquina();
+  const rep = { ruta: "/falso", ejecutable: () => true, plan: () => 0 } as unknown as Reparto;
+  const ver = async () => {
+    let t = "";
+    const rc = await main(["--plan", "ver"], { ...m.env }, { out: (s) => void (t += s), err: (s) => void (t += s) }, { reparto: () => rep } as unknown as Deps);
+    assert.equal(rc, 0, t);
+    return t;
+  };
+  assert.doesNotMatch(await ver(), /Ritmo/);
+  m.ritmo();
+  assert.match(await ver(), /Ritmo de 5 h de Claude: guarda el 38 % libre/);
 });
