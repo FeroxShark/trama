@@ -13,7 +13,7 @@ import { rutaReal, resolverProyecto } from "../../proyecto-ruta.ts";
 import { faltaParaEncierro } from "../encierro.ts";
 import { piezaMotor, type Env, type OpcionesMotor } from "../entorno.ts";
 import { calza, dshGratis, dshModeloDe, dshProveedor, esNvidia, esOpencode, OC_MODELOS } from "./modelos.ts";
-import { privacidad } from "./privacidad.ts";
+import { privacidad, esOllamaNube } from "./privacidad.ts";
 
 /** Las rutas de los runners (PA_DSH_CORRER, PA_OPENCODE_CORRER o los del motor). */
 export const dshCorrer = (env: Env, o?: OpcionesMotor) => env.PA_DSH_CORRER || piezaMotor("dsh/correr.mjs", env, o);
@@ -309,7 +309,12 @@ export function chequeoOpencode(modelo: string, d: DatosChequeo): ResultadoChequ
   return "";
 }
 
-/** dsh: privacidad (salvo ollama, que es local), node, el runner, dsh, la key y (ollama) el servidor con el modelo. */
+/** Los candados de un `…-cloud` de Ollama ("" = puede ir, o el modelo corre en la máquina). */
+export function chequeoOllamaNube(modelo: string, d: DatosChequeo): ResultadoChequeo {
+  return esOllamaNube(modelo) ? privacidadDe(d.proyecto, d.tarea, "Ollama Cloud", d.env) : "";
+}
+
+/** dsh: privacidad (salvo un ollama que corra en la máquina), node, el runner, dsh, la key y (ollama) el servidor con el modelo. */
 export async function chequearDsh(modelo: string, d: DatosChequeo & { locales?: Local[] | null }): Promise<string> {
   return textoDe(await chequeoDsh(modelo, d));
 }
@@ -319,10 +324,8 @@ export async function chequeoDsh(modelo: string, d: DatosChequeo & { locales?: L
   const plat = d.plat ?? plataformaActual();
   const prov = dshProveedor(modelo);
   const mod = dshModeloDe(modelo);
-  if (prov !== "ollama") {
-    const m = privacidadDe(d.proyecto, d.tarea, prov, d.env);
-    if (m) return m;
-  }
+  const m = prov === "ollama" ? chequeoOllamaNube(mod, d) : privacidadDe(d.proyecto, d.tarea, prov, d.env);
+  if (m) return m;
   if (!nodeDisponible(d.env, plat)) return "node no está en el PATH (dsh lo necesita)";
   if (!existsSync(dshCorrer(d.env))) return `falta ${dshCorrer(d.env)}`;
   if (!dshBin(d.env, plat))

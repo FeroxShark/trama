@@ -86,6 +86,12 @@ export function secretoTrackeado(repo: string): string {
 /** A quién no se le manda, según el motor: el texto que dice el motivo de la caída. */
 export type Destino = "Google" | "OpenAI" | "OpenCode" | string;
 
+/**
+ * ¿Es un modelo de nube de Ollama (`gpt-oss:120b-cloud`, `kimi-k2.5:cloud`)? Se pide al Ollama de la máquina, pero corre en
+ * ollama.com: el pedido y el código salen, así que pasa por los candados como cualquier otro remoto.
+ */
+export const esOllamaNube = (modelo: string): boolean => /[:-]cloud$/i.test(modelo);
+
 /** Los dos candados juntos → el motivo de la caída a Claude ("" = puede ir). `ruta` es la carpeta real del proyecto. */
 export function privacidad(ruta: string, tarea: string, destino: Destino = "Google"): string {
   const m = secretoEn(tarea);
