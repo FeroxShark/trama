@@ -151,7 +151,7 @@ const COMUN = /[^\s\\'"\x60$()<#;&|]+/y;
  * que `corren` unas comillas dobles o invertidas (`cuerpo`, y en `fin` dónde termina la palabra que lo tiene). Ante la duda no es un comentario:
  * sacar de más escondería un comando. Por eso, si algo queda sin cerrar, sólo valen los de antes de eso.
  */
-function recorrer(c, powershell) {
+export function recorrer(c, powershell) {
   const comentarios = [];
   const corren = [];
   let dentro = null; // el que se está leyendo: lo de más adentro va con él
