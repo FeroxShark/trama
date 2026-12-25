@@ -2,7 +2,8 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { leerArchivoVisto } from "../electron/archivo-ver.ts";
@@ -11,7 +12,7 @@ import { leerImagenConMtime } from "../electron/imagen-local.ts";
 import { crearCacheImagenesRemotas } from "../electron/imagen-remota.ts";
 import { resolverImports } from "../electron/instrucciones-md.ts";
 import { antes, despues, dif, lista } from "../electron/puntos.ts";
-import { enZona, seVeDeLejos, zonaRemota } from "../electron/zona-remota.ts";
+import { enZona, proyectoCerrado, seVeDeLejos, zonaRemota } from "../electron/zona-remota.ts";
 import { POSIX } from "./plataforma.ts";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
@@ -72,8 +73,8 @@ const NEGADOS = [
 test("archivo:ver: lo permitido se lee y lo oculto o de afuera dice que se abre en la PC", POSIX, async () => {
   for (const r of PERMITIDOS) assert.match(String(await ver(r)), /^(texto|markdown)$/, r);
   for (const r of NEGADOS) assert.equal(await ver(r), "enPc", r);
-  // Sin zona (la ventana de la PC) todo sigue como estaba.
-  for (const r of NEGADOS) assert.notEqual((await leerArchivoVisto(r, process.platform, home))?.tipo, "enPc", r);
+  // Sin zona (la ventana de la PC) todo sigue como estaba: se lee de verdad.
+  for (const r of NEGADOS) assert.match(String((await leerArchivoVisto(r, process.platform, home))?.tipo), /^(texto|markdown)$/, r);
 });
 
 test("archivo:ver: lo que no está contesta igual que siempre adentro, y no delata nada afuera", POSIX, async () => {
@@ -120,7 +121,10 @@ test("imagen:leer: permitido, oculto, enlace que sale y revalidación", POSIX, a
   assert.equal(await imagen(sale), "enPc");
   assert.equal(await imagen(poner(proyecto, "b.png", PNG)), "imagen");
   assert.equal(await imagen(poner(temporal, "c.png", PNG)), "imagen");
-  assert.deepEqual(await leerImagenConMtime(mala, { zona: await zona(), siMtime: 1 }), { enPc: true });
+  // Con el mtime de verdad: sin la regla contestaría `sinCambio` (y así confirmaría que el archivo está y no cambió).
+  const siMtime = Math.trunc(statSync(mala).mtimeMs);
+  assert.deepEqual(await leerImagenConMtime(mala, { siMtime }), { sinCambio: true, mtime: siMtime });
+  assert.deepEqual(await leerImagenConMtime(mala, { zona: await zona(), siMtime }), { enPc: true });
 });
 
 test("la caché de imágenes de otra máquina pasa el aviso y olvida lo que tenía", async () => {
@@ -217,4 +221,118 @@ test("Windows: una ruta de red que no se ve no se toca en el disco", async () =>
   tocadas.length = 0;
   assert.equal(await seVeDeLejos("\\\\malo\\x\\a.png", z), false);
   assert.deepEqual(tocadas, []);
+});
+
+// 7c: con archivos, enlaces y lectores de verdad también en Windows (una junction no pide permisos; en Linux es un enlace común).
+test("lectores de verdad, sin inyectar nada: lo que entra o sale por un enlace de carpeta", async () => {
+  poner(afuera, "solo-real/nota.txt");
+  poner(proyecto, "solo-real/nota.txt");
+  poner(proyecto, "solo-real/a.png", PNG);
+  poner(afuera, "solo-real/a.png", PNG);
+  const sale = path.join(temporal, "junta-sale");
+  const entra = path.join(afuera, "junta-entra");
+  symlinkSync(path.join(afuera, "solo-real"), sale, "junction");
+  symlinkSync(path.join(proyecto, "solo-real"), entra, "junction");
+  assert.equal(await ver(path.join(sale, "nota.txt")), "enPc");
+  assert.equal(await ver(path.join(entra, "nota.txt")), "texto");
+  assert.equal(await imagen(path.join(sale, "a.png")), "enPc");
+  assert.equal(await imagen(path.join(entra, "a.png")), "imagen");
+  assert.deepEqual(await tiposDeRutas([path.join(sale, "nota.txt"), path.join(entra, "nota.txt")], process.platform, home, await zona()), [null, "archivo"]);
+});
+
+// ---- Lo que hoy se usa sigue andando ----
+
+test("tool-results, image-cache, CLAUDE.md, worktrees y skills de Claude se ven; el resto de esas carpetas no", POSIX, async () => {
+  const fuente = path.join(home, ".local", "share", "fuente", "skills", "enlazada");
+  poner(fuente, "SKILL.md");
+  symlinkSync(fuente, path.join(home, ".claude", "skills", "enlazada"));
+  const si = [
+    poner(home, ".claude/projects/p/sid/tool-results/salida.txt"),
+    poner(home, ".config/trama/cuentas/dos/projects/p/sid/tool-results/salida.txt"),
+    poner(home, ".claude/image-cache/s/nota.txt"),
+    poner(home, ".claude/CLAUDE.md"),
+    poner(home, ".claude/worktrees/w/nota.txt"),
+    poner(home, "repo/.claude/worktrees/w/nota.txt"),
+    poner(home, "repo/.claude/skills/s/SKILL.md"),
+    poner(home, ".claude/plugins/cache/m/p/1.0/skills/s/SKILL.md"),
+    poner(home, ".gemini/config/skills/s/SKILL.md"),
+    poner(home, ".codex/skills/s/SKILL.md"),
+    path.join(home, ".claude", "skills", "enlazada", "SKILL.md"),
+    poner(home, ".local/state/hilos/gemini/sid/img-1.png.txt".replace(".txt", "")),
+  ];
+  const no = [
+    poner(home, ".claude/projects/p/sid.jsonl", "{}"),
+    poner(home, ".claude/projects/p/sid/subagents/a.jsonl", "{}"),
+    poner(home, ".claude/projects/p/tool-results/x.txt"),
+    poner(home, ".claude/plugins/installed_plugins.json", "{}"),
+    poner(home, ".claude/plugins/cache/m/p/1.0/config.json", "{}"),
+    poner(home, "repo/.claude/settings.json", "{}"),
+    poner(home, "repo/.claude/worktrees/w/.claude/settings.json", "{}"),
+    poner(home, ".oculto/.claude/worktrees/w/nota.txt"),
+    poner(home, ".local/share/fuente/otro.txt"),
+  ];
+  const z = await zona();
+  for (const r of si) assert.equal(await seVeDeLejos(r, z), true, r);
+  for (const r of no) assert.equal(await seVeDeLejos(r, z), false, r);
+});
+
+test("del estado de Trama sólo se ve lo que se muestra en el chat", POSIX, async () => {
+  const z = await zona();
+  const e = ".local/state/hilos";
+  for (const r of [`${e}/adjuntos/u/foto.png`, `${e}/gemini/sid/img-2.jpg`]) assert.equal(await seVeDeLejos(poner(home, r), z), true, r);
+  for (const r of [`${e}/remoto.json`, `${e}/maquinas.json`, `${e}/sudo-historial.jsonl`, `${e}/borradores/a.json`, `${e}/lideres.json`, `${e}/gemini/sid.jsonl`, `${e}/gemini/sid/otra.txt`, `${e}/codex/sid.jsonl`])
+    assert.equal(await seVeDeLejos(poner(home, r), z), false, r);
+});
+
+test("Windows: los worktrees de pa (%LOCALAPPDATA%\\trama\\wt) se ven", async () => {
+  const z = await zonaRemota({ plat: "win32", env: { LOCALAPPDATA: "D:\\Local" }, home: "C:\\Users\\Ana", registry: path.join(tmp, "no-hay.json"), tmps: [], real: async (r) => r });
+  assert.equal(await seVeDeLejos("D:\\Local\\trama\\wt\\proy\\1\\app\\a.txt", z), true);
+  assert.equal(await seVeDeLejos("D:\\Local\\trama\\config\\routing.json", z), false);
+});
+
+test("un proyecto registrado oculto o del sistema no abre su árbol", POSIX, async () => {
+  const casa = path.join(tmp, "casa3");
+  const reg = path.join(casa, "registry.json");
+  const ocultas = [".config", ".claude", ".config/trama", ".cache/proyecto"].map((d) => path.join(casa, d));
+  for (const d of ocultas) mkdirSync(d, { recursive: true });
+  poner(casa, "registry.json", JSON.stringify({ projects: [...ocultas, "/etc", "/var"].map((r, i) => ({ name: `p${i}`, path: r })) }));
+  const z = await zonaRemota({ env: {}, home: casa, registry: reg, tmps: [temporal] });
+  for (const r of [".config/app/a.txt", ".claude/settings.json", ".config/trama/modelos.json"]) assert.equal(await seVeDeLejos(path.join(casa, r), z), false, r);
+  for (const r of ["/etc/hostname", "/var/lib/a.txt"]) assert.equal(await seVeDeLejos(r, z), false, r);
+  // La excepción: lo que ya está en la lista corta.
+  assert.equal(await seVeDeLejos(path.join(casa, ".cache/proyecto/a.txt"), z), true);
+  // En Windows, sobre la función: `registro()` no lee rutas de Windows desde Linux.
+  const cerrado = (r: string) => proyectoCerrado(r, "C:\\Users\\Ana", "win32");
+  for (const r of ["C:\\Windows", "c:\\users\\ana\\AppData\\Roaming", "C:\\Users\\Ana\\.config", "C:\\", "C:\\ProgramData\\x", "C:\\Program Files (x86)\\y", "D:\\otro\\AppData\\z"]) assert.equal(cerrado(r), true, r);
+  for (const r of ["D:\\proyectos\\uno", "C:\\Users\\Ana\\Documents\\p", "C:\\dev\\p"]) assert.equal(cerrado(r), false, r);
+});
+
+// ---- `..` y carreras ----
+
+test("seVeDeLejos rechaza `..` antes de normalizar: detrás de un enlace sube por otro lado", POSIX, async () => {
+  const enlace = path.join(temporal, "enlace-etc");
+  symlinkSync(path.join(afuera, "otro"), enlace);
+  assert.equal(await seVeDeLejos(`${enlace}/../x.txt`, await zona()), false);
+});
+
+/** Una zona que, apenas resuelve `ruta`, deja que se la cambien: la carrera entre revisar y leer. */
+const conCarrera = async (ruta: string, cambiar: () => void) => {
+  const z = await zona();
+  let hecho = false;
+  return { ...z, real: async (r: string) => { const v = await realpath(r); if (r === ruta && !hecho) { hecho = true; cambiar(); } return v; } };
+};
+
+test("archivo:existen decide sobre la misma ruta real que confirma", POSIX, async () => {
+  const enlace = path.join(temporal, "carrera.txt");
+  symlinkSync(path.join(proyecto, "src", "nota.txt"), enlace);
+  const z = await conCarrera(enlace, () => (unlinkSync(enlace), symlinkSync(path.join(home, ".bashrc.txt"), enlace)));
+  assert.deepEqual(await tiposDeRutas([enlace], process.platform, home, z), [null]);
+});
+
+test("@archivo lee el mismo archivo que revisó, aunque lo cambien por un enlace en el medio", { skip: process.platform !== "linux" }, async () => {
+  const dir = path.join(temporal, "md");
+  const reglas = poner(dir, "reglas.md", "BUENAS\n");
+  const otra = poner(home, ".config/app/carrera.md", "OCULTO\n");
+  const r = await resolverImports("@reglas.md", dir, () => (unlinkSync(reglas), symlinkSync(otra, reglas), true));
+  assert.equal(r, "@reglas.md");
 });

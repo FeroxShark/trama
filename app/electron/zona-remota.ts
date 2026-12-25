@@ -1,9 +1,11 @@
 // Qué archivos ve quien pide desde lejos (el celular, otra máquina): el ÚNICO lugar donde se decide. La ventana de la PC no pasa por acá.
-// Se niega por defecto. Se ve: lo que no está oculto en la carpeta personal, los proyectos del registry, lo temporal y la lista corta
-// de `permitidas`. Todo se decide con la ruta real (enlaces resueltos), y la lista de secretos (archivos-secretos.ts) vale encima.
-import { realpath } from "node:fs/promises";
+// Se niega por defecto. Se ve: lo que no está oculto en la carpeta personal, los proyectos del registry, lo temporal, la lista corta
+// de `permitidas` y lo que de Claude y de Trama se muestra en el chat (`deClaude`, `imagenDeGemini`). Todo se decide con la ruta real (enlaces resueltos), y la lista de secretos (archivos-secretos.ts) vale encima.
+import { access, readdir, realpath } from "node:fs/promises";
 import os from "node:os";
 import { carpetasDeCuentas } from "./archivos-secretos.ts";
+import { carpetaSkillsDe } from "./cli/pa/skills-motores.ts";
+import { raizWorktrees } from "./cli/pa/worktrees.ts";
 import { registro } from "./registro.ts";
 import { caminoDe, estadoHilos, estadoPa, homeDe, plataformaActual, registroProyectos, type Plataforma } from "./rutas.ts";
 
@@ -16,15 +18,26 @@ export type Zona = {
   libres: string[];
   /** Las carpetas de archivos temporales. */
   tmps: string[];
+  /** Las carpetas de Claude (`~/.claude` y las de las cuentas agregadas): de adentro, sólo lo de `deClaude`. */
+  claudes: string[];
+  /** El estado de Trama: de adentro, los adjuntos (en `libres`) y las imágenes de `imagenDeGemini`. */
+  hilos: string;
   real: (ruta: string) => Promise<string>;
 };
 
 export type OpcionesZona = { env?: Env; home?: string; plat?: Plataforma; registry?: string; tmps?: string[]; real?: (ruta: string) => Promise<string> };
 
+/** Las carpetas de Claude: la principal, la de `CLAUDE_CONFIG_DIR` y las de las cuentas agregadas. */
+function carpetasClaude(env: Env, home: string, plat: Plataforma): string[] {
+  const propias = [caminoDe(plat).join(home, ".claude"), env.CLAUDE_CONFIG_DIR];
+  return [...propias, ...carpetasDeCuentas({ env, home }).filter((c) => c.proveedor === "claude").map((c) => c.dir)].filter((d): d is string => !!d);
+}
+
 /**
- * La lista corta: lo de una carpeta oculta que igual se ve desde lejos. Planes y skills de Claude (también de las cuentas agregadas),
- * el `brain/` de Antigravity, las imágenes que genera Codex, `~/.cache`, y los datos y adjuntos de Trama y de `pa` (ahí viven los
- * worktrees de los workers). La configuración de Trama NO va: tiene claves y las carpetas enteras de las cuentas.
+ * La lista corta: lo de una carpeta oculta que igual se ve desde lejos. Planes, skills, imágenes pegadas y CLAUDE.md de Claude (también
+ * de las cuentas agregadas), las carpetas de skills que Trama arma para los otros motores, el `brain/` de Antigravity, las imágenes que
+ * genera Codex, `~/.cache`, los adjuntos de Trama, y los datos y worktrees de `pa`. La configuración de Trama NO va: tiene claves y las
+ * carpetas enteras de las cuentas.
  */
 function permitidas(env: Env, home: string, plat: Plataforma): string[] {
   const p = caminoDe(plat);
@@ -33,16 +46,39 @@ function permitidas(env: Env, home: string, plat: Plataforma): string[] {
     [...propia, ...cuentas.filter((c) => c.proveedor === proveedor).map((c) => c.dir)].flatMap((d) => (d ? adentro.map((a) => p.join(d, ...a)) : []));
   const brain = [".gemini", "antigravity-cli", "brain"];
   return [
-    ...de("claude", [p.join(home, ".claude"), env.CLAUDE_CONFIG_DIR], ["plans"], ["skills"]),
+    ...carpetasClaude(env, home, plat).flatMap((d) => ["plans", "skills", "image-cache", "CLAUDE.md"].map((x) => p.join(d, x))),
+    ...(["agy", "codex", "opencode"] as const).map((m) => carpetaSkillsDe(m, env, home, plat)),
     ...de("google", [home], brain),
     ...de("chatgpt", [p.join(home, ".codex"), env.CODEX_HOME], ["generated_images"]),
     ...(env.HILOS_AGY_BRAIN ? [env.HILOS_AGY_BRAIN] : []),
     p.join(home, ".cache"),
     ...(env.XDG_CACHE_HOME ? [env.XDG_CACHE_HOME] : []),
-    estadoHilos(env, home, plat),
+    p.join(estadoHilos(env, home, plat), "adjuntos"),
     estadoPa(env, home, plat),
+    // En Windows los worktrees de `pa` no viven adentro de su estado.
+    raizWorktrees({ plat, env, home, state: estadoPa(env, home, plat) }),
   ];
 }
+
+/** Las skills que son un enlace a otra carpeta (así las instala mucha gente): la carpeta a la que llevan, si tiene un `SKILL.md`. */
+async function skillsEnlazadas(carpetas: string[], plat: Plataforma, real: (r: string) => Promise<string>): Promise<string[]> {
+  const p = caminoDe(plat);
+  const una = async (dir: string): Promise<string[]> => {
+    const entradas = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    const destinos = entradas.filter((e) => e.isSymbolicLink()).map(async (e) => {
+      const destino = await real(p.join(dir, e.name)).catch(() => null);
+      return destino && (await access(p.join(destino, "SKILL.md")).then(() => true, () => false)) ? destino : null;
+    });
+    return (await Promise.all(destinos)).filter((d): d is string => d !== null);
+  };
+  return (await Promise.all(carpetas.map(una))).flat();
+}
+
+/** De una carpeta de Claude, además de lo de `permitidas`: las salidas guardadas de una sesión y las carpetas de skills de sus plugins. */
+const deClaude = (r: string[]): boolean => (r[0] === "projects" && r[3] === "tool-results") || (r[0] === "plugins" && r.indexOf("skills", 1) > 0);
+
+/** De `estado/gemini`, las imágenes que la persona adjuntó (`<sid>/img-N.ext`): el chat muestra cuando agy las abre (agy-puente.ts). */
+const imagenDeGemini = (r: string[]): boolean => r.length === 3 && r[0] === "gemini" && /^img-\d+\.(png|jpe?g|gif|webp)$/.test(r[2]!);
 
 /** La forma en que se comparan dos rutas. En Windows y macOS no importan las mayúsculas. */
 function comparable(ruta: string, plat: Plataforma): string {
@@ -69,15 +105,35 @@ export function enZona(real: string, z: Zona): boolean {
   if (z.plat === "win32" && ruta.slice(2).includes(":")) return false;
   const en = (base: string) => dentro(ruta, comparable(base, z.plat), p.sep);
   if (z.libres.some((b) => en(b))) return true;
+  if (z.claudes.some((b) => deClaude(en(b) ?? []))) return true;
+  if (imagenDeGemini(en(z.hilos) ?? [])) return true;
   const casa = en(z.home);
   if (casa) {
     // Lo temporal de Windows está adentro de la carpeta personal (en AppData).
     if (z.tmps.some((t) => en(t) && dentro(comparable(t, z.plat), comparable(z.home, z.plat), p.sep))) return true;
-    if (casa.some((x) => x.startsWith("."))) return false;
+    // `.claude/worktrees` y `.claude/skills` de una carpeta que se ve, se ven: el resto de lo oculto de adentro, no.
+    const i = casa.findIndex((x, k) => x === ".claude" && (casa[k + 1] === "worktrees" || casa[k + 1] === "skills"));
+    if ((i < 0 ? casa : casa.toSpliced(i, 2)).some((x) => x.startsWith("."))) return false;
     // Ocultas sin punto: las de cada sistema.
     return !(z.plat === "win32" && casa[0] === "appdata") && !(z.plat === "darwin" && casa[0] === "library");
   }
   return z.tmps.some((t) => en(t));
+}
+
+/** Las carpetas del sistema, fuera de la personal: un proyecto ahí adentro, o que las contiene, no abre su árbol. */
+const DEL_SISTEMA = ["/etc", "/root", "/proc", "/sys", "/dev", "/boot", "/usr", "/var/lib", "/var/log", "/run/user", "/private/etc", "/System", "/Library"];
+
+/** ¿Una carpeta del registry que no abre su árbol? Oculta de la carpeta personal o del sistema. Las dos rutas ya resueltas. */
+export function proyectoCerrado(ruta: string, casa: string, plat: Plataforma): boolean {
+  const sep = caminoDe(plat).sep;
+  const r = comparable(ruta, plat);
+  const enCasa = dentro(r, comparable(casa, plat), sep);
+  if (enCasa) return enCasa.some((x) => x.startsWith(".")) || (plat === "win32" && enCasa[0] === "appdata") || (plat === "darwin" && enCasa[0] === "library");
+  if (plat === "win32") {
+    const [, primera = "", ...resto] = r.split(sep);
+    return !primera || /^(windows|programdata|program files( \(x86\))?)$/.test(primera) || resto.includes("appdata");
+  }
+  return DEL_SISTEMA.map((s) => comparable(s, plat)).some((s) => dentro(r, s, sep) !== null || dentro(s, r, sep) !== null);
 }
 
 /** La ruta real; si no está, la de lo que sí está con el resto pegado. */
@@ -95,6 +151,8 @@ async function realDe(ruta: string, z: Pick<Zona, "plat" | "real">): Promise<str
 export async function seVeDeLejos(ruta: string, z: Zona): Promise<boolean> {
   const p = caminoDe(z.plat);
   if (!p.isAbsolute(ruta)) return false;
+  // Antes de normalizar: detrás de un enlace, `..` sube desde donde apunta y no desde donde dice.
+  if (ruta.split(z.plat === "win32" ? /[\\/]/ : "/").includes("..")) return false;
   // Una ruta de red ajena ni se toca: resolverla ya manda las credenciales de Windows a ese servidor.
   if (z.plat === "win32" && /^[\\/]{2}(?![?.][\\/][A-Za-z]:)/.test(ruta) && !enZona(ruta, z)) return false;
   return enZona(await realDe(p.normalize(ruta), z), z);
@@ -112,12 +170,18 @@ export async function zonaRemota(o: OpcionesZona = {}): Promise<Zona> {
   // Una raíz que contiene a la carpeta personal (o es ella) abriría todo: no cuenta.
   const abarca = (r: string) => dentro(comparable(casa, plat), comparable(r, plat), sep) !== null;
   const raices = async (l: string[]) => (await Promise.all(l.map(resolver))).filter((r) => !abarca(r));
-  const proyectos = (await registro(o.registry ?? registroProyectos(env, home, plat))).map((x) => x.ruta);
+  const registrados = (await registro(o.registry ?? registroProyectos(env, home, plat))).map((x) => x.ruta);
+  const proyectos = (await raices(registrados)).filter((r) => !proyectoCerrado(r, casa, plat));
+  const claudes = await Promise.all(carpetasClaude(env, home, plat).map(resolver));
+  const p = caminoDe(plat);
+  const skills = await skillsEnlazadas([...claudes.map((d) => p.join(d, "skills")), ...proyectos.map((d) => p.join(d, ".claude", "skills"))], plat, real);
   return {
     plat,
     home: casa,
-    libres: await raices([...permitidas(env, home, plat), ...proyectos]),
+    libres: [...(await raices([...permitidas(env, home, plat), ...skills])), ...proyectos],
     tmps: await raices(o.tmps ?? [os.tmpdir(), ...(plat === "win32" ? [] : ["/tmp"])]),
+    claudes,
+    hilos: await resolver(estadoHilos(env, home, plat)),
     real,
   };
 }

@@ -4,7 +4,7 @@
 // (motor/bin/pa: md_resolver, md_es_stub, md_limpio) hace igual en bash: tests/unificar-md.test.ts los cruza.
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import { clavesMovidas, esSecreto } from "./archivos-secretos.ts";
+import { abrirReal, clavesMovidas, esSecreto } from "./archivos-secretos.ts";
 
 /** Cuántos caracteres de AGENTS.md reciben los modelos que no son Claude (`PA_AGENTS_MAX` en `pa`). */
 export const AGENTS_MAX_DEFECTO = 20000;
@@ -102,7 +102,8 @@ export async function resolverImports(texto: string, dir: string, puede: (real: 
         if (dest && !secreto && puede(dest) && dest.startsWith(raiz + path.sep)) {
           const st = await stat(dest).catch(() => null);
           if (st?.isFile() && st.size <= MD_MAX_BYTES) {
-            const t = await readFile(dest, "utf8").catch(() => null);
+            // Con `abrirReal`: se lee el mismo archivo que se revisó, no al que lleve un enlace puesto en el medio.
+            const t = await abrirReal(dest).then((f) => f.readFile("utf8").finally(() => f.close())).catch(() => null);
             if (t !== null) {
               salida.push(t.replace(/\r/g, "").replace(/\n+$/, ""));
               continue;

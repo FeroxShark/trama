@@ -6,7 +6,7 @@ import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { candidatasArchivo } from "./archivo-candidatas.ts";
 import { clavesMovidas, enLugarSecreto, rutaMostrable } from "./archivos-secretos.ts";
-import { seVeDeLejos, type Zona } from "./zona-remota.ts";
+import { enZona, seVeDeLejos, type Zona } from "./zona-remota.ts";
 
 export type TipoExistente = "archivo" | "carpeta";
 
@@ -25,8 +25,13 @@ export async function tiposDeRutas(x: unknown, plataforma: NodeJS.Platform = pro
         try {
           if (zona && !(await seVeDeLejos(ruta, zona))) return null;
           const st = await stat(ruta);
-          if (st.isFile()) return (await rutaMostrable(ruta, movidas)) ? "archivo" : null;
-          if (st.isDirectory()) return (await rutaMostrable(ruta, movidas, enLugarSecreto)) ? "carpeta" : null;
+          if (!st.isFile() && !st.isDirectory()) continue;
+          // Se decide y se confirma sobre la misma ruta real: entre mirar y contestar pueden cambiar un enlace.
+          const real = await rutaMostrable(ruta, movidas, st.isDirectory() ? enLugarSecreto : undefined);
+          if (!real || (zona && !enZona(real, zona))) return null;
+          const s = await stat(real);
+          if (s.isFile() !== st.isFile()) return null;
+          return s.isFile() ? "archivo" : "carpeta";
         } catch {
           /* no está */
         }
