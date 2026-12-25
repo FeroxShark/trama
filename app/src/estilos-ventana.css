@@ -2,18 +2,23 @@
    Sólo escritorio y sin fondo elegido en el navegador (`data-fondo`): el teléfono queda como estaba. La transparencia de la ventana
    (`data-vidrio="si"`) es un ajuste aparte: sin ella los paneles van sólidos. El desenfoque lo pone el escritorio (ningún panel lleva
    `backdrop-filter`). Ningún color es fijo: salen de --texto, --vidrio, --fondo y --negro, así los heredan todos los temas.
-   Los porcentajes de los tintes salen de medir el contraste (≥ 4,5 sobre el fondo y sobre un fondo blanco liso). */
+   Los velos sobre los que se escribe son grises (vidrio con un poco de texto) y no blancos: sobre algo claro no aclaran más el fondo.
+   Lo que mide tests/estilos-ventana.test.ts: texto normal y apagado a 4,5 o más en los 12 temas de fábrica, sobre los tintes y sus velos,
+   con blanco, negro o gris medio liso detrás. No mide el acrílico de Windows (debajo va el material del sistema, que no se puede calcular),
+   ni los colores de estado, ni el tema «Mío». */
 @media (min-width: 35.0625rem) {
   /* ---------- Lo común a los tres: menos cajas, más aire, el elegido claro ---------- */
   :root:is([data-estilo="vidrio"], [data-estilo="ventana"], [data-estilo="islas"]):not([data-fondo]) {
     --estilo-tx2: color-mix(in srgb, var(--texto) 92%, var(--vidrio)); /* el texto secundario sobre vidrio */
-    --estilo-velo: color-mix(in srgb, var(--texto) 9%, transparent);
-    --estilo-velo-suave: color-mix(in srgb, var(--texto) 7%, transparent);
+    --estilo-gris: color-mix(in srgb, var(--vidrio) 70%, var(--texto));
+    --estilo-velo: color-mix(in srgb, var(--estilo-gris) 28%, transparent);
+    --estilo-velo-suave: color-mix(in srgb, var(--estilo-gris) 22%, transparent);
     --estilo-linea: color-mix(in srgb, var(--texto) 11%, transparent);
     --estilo-brillo: var(--texto); /* la luz del borde de arriba */
     --estilo-chat: color-mix(in srgb, var(--vidrio) 57%, var(--fondo)); /* el chat «negro» */
     --estilo-caja: color-mix(in srgb, var(--vidrio) 96.5%, var(--texto));
-    --estilo-velo-arriba: linear-gradient(180deg, color-mix(in srgb, var(--estilo-brillo) 6%, transparent), transparent 26%);
+    --estilo-velo-brillo: color-mix(in srgb, color-mix(in srgb, var(--vidrio) 70%, var(--estilo-brillo)) 20%, transparent);
+    --estilo-velo-arriba: linear-gradient(180deg, var(--estilo-velo-brillo), transparent 26%);
     /* Los estados dentro del elegido claro, donde el fondo está invertido. */
     --estilo-sel-atencion: color-mix(in srgb, var(--atencion) 42%, var(--vidrio));
     --estilo-sel-ok: color-mix(in srgb, var(--ok) 42%, var(--vidrio));
@@ -130,6 +135,15 @@
     & .hilo .caja.pozo:not(.lider-ajeno, [data-arrastra], :focus-within) {
       border-color: transparent;
     }
+    /* La pieza única de abajo (hilo/techo.css: lo que corre, lo que espera y la caja): el marco es un velo, no un bloque opaco. */
+    & .hilo .compo {
+      --borde-2: var(--estilo-linea);
+      --control-relleno: var(--estilo-velo);
+    }
+    & .hilo .compo:has(> .techo, > .band-marco)::before {
+      border-color: var(--estilo-linea);
+      background: var(--estilo-bloque);
+    }
   }
 
   /* ---------- «Todo vidrio» (por defecto): tres paneles translúcidos, también el chat ---------- */
@@ -137,8 +151,10 @@
     --contorno-vidrio: color-mix(in srgb, var(--texto) 22%, transparent);
     --luz-panel: inset 0 1px 0 color-mix(in srgb, var(--estilo-brillo) 30%, transparent);
     --sombra-panel: 0 1.5rem 3rem -1.75rem color-mix(in srgb, var(--negro) 52%, transparent);
-    --mensaje-propio: color-mix(in srgb, var(--texto) 15%, transparent);
-    --estilo-caja: color-mix(in srgb, var(--texto) 10%, transparent);
+    --mensaje-propio: color-mix(in srgb, var(--estilo-gris) 45%, transparent);
+    --estilo-caja: color-mix(in srgb, var(--estilo-gris) 28%, transparent);
+    --estilo-bloque: color-mix(in srgb, var(--estilo-gris) 16%, transparent);
+    --estilo-elegida: color-mix(in srgb, var(--estilo-gris) 34%, transparent);
 
     &[data-vidrio="si"] {
       --tinte-panel: color-mix(in srgb, var(--vidrio) 68%, transparent);
@@ -147,6 +163,11 @@
     &[data-vidrio="si"]:is([data-tema="claro"], [data-tema="mio"][style*="color-scheme: light"]) {
       --tinte-panel: color-mix(in srgb, var(--vidrio) 78%, transparent);
       --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 82%, transparent);
+    }
+    /* Los temas de texto suave (menos blanco) necesitan más cuerpo para llegar a 4,5 sobre un fondo blanco. */
+    &[data-vidrio="si"]:is([data-tema="catppuccin"], [data-tema="tokyo"], [data-tema="gruvbox"], [data-tema="nord"], [data-tema="rosepine"], [data-tema="dracula"]) {
+      --tinte-panel: color-mix(in srgb, var(--vidrio) 80%, transparent);
+      --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 80%, transparent);
     }
     &[data-vidrio="si"][data-vidrio-material="acrilico"] {
       --tinte-panel: color-mix(in srgb, var(--vidrio) 30%, transparent);
@@ -171,10 +192,10 @@
     }
     & .hilo .caja.pozo:not(.lider-ajeno, [data-arrastra]) {
       background: var(--estilo-caja);
-      box-shadow: inset 0 0 0 1px var(--estilo-velo);
+      box-shadow: inset 0 0 0 1px var(--estilo-linea);
     }
     & :is(.app, .lista) {
-      --barra-abierta: color-mix(in srgb, var(--texto) 14%, transparent);
+      --barra-abierta: var(--estilo-elegida);
     }
     & .lista :is(.cal-abrir[aria-current="true"], .isla-elegida) {
       border-radius: var(--r-md);
@@ -190,6 +211,7 @@
     --tinte-panel: color-mix(in srgb, var(--vidrio) 95%, var(--texto));
     --tinte-panel-centro: var(--estilo-chat);
     --tinte-hilo: var(--estilo-chat);
+    --estilo-bloque: color-mix(in srgb, var(--estilo-caja) 50%, var(--estilo-chat));
 
     &[data-vidrio="si"] {
       --tinte-panel: color-mix(in srgb, var(--vidrio) 68%, transparent);
@@ -198,6 +220,9 @@
     }
     &[data-vidrio="si"]:is([data-tema="claro"], [data-tema="mio"][style*="color-scheme: light"]) {
       --tinte-panel: color-mix(in srgb, var(--vidrio) 76%, transparent);
+    }
+    &[data-vidrio="si"]:is([data-tema="catppuccin"], [data-tema="tokyo"], [data-tema="gruvbox"], [data-tema="nord"], [data-tema="rosepine"], [data-tema="dracula"]) {
+      --tinte-panel: color-mix(in srgb, var(--vidrio) 80%, transparent);
     }
     &[data-vidrio="si"][data-vidrio-material="acrilico"] {
       --tinte-panel: color-mix(in srgb, var(--vidrio) 30%, transparent);
@@ -362,12 +387,12 @@
     }
 
     & .riel .nueva {
-      background: color-mix(in srgb, var(--texto) 16%, transparent);
+      background: color-mix(in srgb, var(--estilo-gris) 50%, transparent);
       color: var(--texto);
     }
     & .ms :is(.btn2, .ms-res-turno button) {
       border-color: transparent;
-      background: color-mix(in srgb, var(--texto) 10%, transparent);
+      background: var(--estilo-velo);
       box-shadow: none;
     }
   }
