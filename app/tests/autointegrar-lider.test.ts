@@ -330,3 +330,20 @@ test("una rama que frenó por trabajo sin commitear (86) no se insiste, y se vue
   assert.deepEqual(await barrer(r), [r.id]);
   await esperarHasta(async () => !(await auto.estadoAuto()).fallas.some((f) => f.rama === r.rama));
 });
+
+test("con el proyecto en un commit suelto, o con algo de la persona a medias, espera sin anotar una falla y entra cuando se arregla", async () => {
+  const r = h();
+  git("checkout", "-q", "--detach");
+  await auto.barrer([r]);
+  assert.deepEqual(integradas(), []);
+  assert.match(auto.integracionDe(r.id), /no está en ninguna rama/);
+  git("checkout", "-q", "main");
+  const marca = path.join(repo, ".git", "REVERT_HEAD");
+  writeFileSync(marca, `${git("rev-parse", "HEAD")}\n`);
+  await auto.barrer([r]);
+  rmSync(marca);
+  assert.deepEqual(integradas(), []);
+  assert.match(auto.integracionDe(r.id), /un revert a medias/);
+  assert.deepEqual(await barrer(r), [r.id]);
+  assert.equal((await auto.estadoAuto()).fallas.some((f) => f.rama === r.rama), false);
+});

@@ -1,6 +1,8 @@
 // git con los `-c` fijos de Windows, siempre con array de args (nunca shell) y helpers de worktree.
 // Los `-c core.longpaths=true -c core.autocrlf=false` van por GIT_CONFIG_COUNT/KEY_n/VALUE_n (git ≥ 2.31): valen para TODOS los git que
 // lance este git (hooks, submódulos) y no ensucian el argv. Si el entorno ya trae GIT_CONFIG_COUNT, se agrega a continuación.
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { ejecutar } from "./proc.ts";
 import { plataformaActual, type Plataforma } from "../../rutas.ts";
 
@@ -36,6 +38,27 @@ export async function gitOk(args: string[], o: OpcionesGit = {}): Promise<string
   const r = await git(args, o);
   if (r.codigo !== 0) throw new Error(`git ${args.join(" ")} falló (${r.codigo}): ${r.errores.trim() || r.error?.message || ""}`);
   return r.salida.replace(/\r?\n$/, "");
+}
+
+/**
+ * Lo que quedó a medias en el árbol de ese directorio git (`rev-parse --absolute-git-dir`): `merge`, `rebase`, `revert`, `cherry-pick` o `am`; "" si
+ * nada. Con algo así ni se integra ni se revierte: un `--abort` nuestro se llevaría lo de la persona, con los choques que ya había resuelto.
+ */
+export function operacionAMedias(gitDir: string): string {
+  if (!gitDir) return "";
+  const hay = (n: string) => existsSync(path.join(gitDir, n));
+  if (hay("rebase-merge") || (hay("rebase-apply") && !hay("rebase-apply/applying"))) return "rebase";
+  if (hay("rebase-apply")) return "am";
+  if (hay("MERGE_HEAD")) return "merge";
+  if (hay("CHERRY_PICK_HEAD")) return "cherry-pick";
+  if (hay("REVERT_HEAD")) return "revert";
+  if (!hay("sequencer")) return "";
+  // entre dos commits de una tanda no queda ningún *_HEAD: qué era lo dice la lista
+  try {
+    return /^(revert|r) /m.test(readFileSync(path.join(gitDir, "sequencer", "todo"), "utf8")) ? "revert" : "cherry-pick";
+  } catch {
+    return "cherry-pick";
+  }
 }
 
 export type Worktree = {

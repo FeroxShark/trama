@@ -15,7 +15,7 @@
 // miró se lanza una, una sola vez por commit, y se espera; con un veredicto malo o dudoso queda para el líder.
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { git, gitOk } from "./cli/base/git.ts";
+import { git, gitOk, operacionAMedias } from "./cli/base/git.ts";
 import { estadoAuditoria } from "./cli/pa/auditoria.ts";
 import { frenoDe, RC_FRENADA } from "./cli/pa/freno.ts";
 import { huellaSinCommitear } from "./cli/pa/rescate.ts";
@@ -197,6 +197,10 @@ async function puedeEntrar(h: HiloAuto, reintento = false): Promise<boolean> {
   try {
     const repo = await repoDe(h.proyecto);
     if (!repo) return esperar("no se encontró la carpeta del proyecto para mirar qué cambia");
+    // `pa` se negaría: no es una falla de la rama, se vuelve a mirar en cada barrida.
+    const que = operacionAMedias(await gitOk(["rev-parse", "--absolute-git-dir"], { cwd: repo, env: ENV }));
+    if (que) return esperar(`en la carpeta del proyecto hay un ${que} a medias`);
+    if ((await git(["symbolic-ref", "-q", "HEAD"], { cwd: repo, env: ENV })).codigo !== 0) return esperar("la carpeta del proyecto no está en ninguna rama");
     sha = await gitOk(["rev-parse", "--verify", "--end-of-options", `refs/heads/${rama}`], { cwd: repo, env: ENV });
     const clave = `${repo} ${sha}`;
     motivos = sensibles.get(clave) ?? (await sensibleEntre(repo, "HEAD", sha, ENV));

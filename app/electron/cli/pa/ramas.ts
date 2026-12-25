@@ -35,6 +35,7 @@ import { sinSesionReal, taparPortales } from "../../sesion-prueba.ts";
 import { tomarTurno } from "../../turno.ts";
 import {
   adoptarHuerfanas,
+  aMedias,
   archivosCon,
   asegurarWorktree,
   commitearHuerfano,
@@ -51,6 +52,7 @@ import {
   leerCampo,
   limpiarBuild,
   lockDePuesto,
+  porqueNoMover,
   puestoDeRuta,
   puestoLibre,
   PUESTO_INTEGRAR,
@@ -878,6 +880,12 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
     if (prestado) await g(x, wt, ["checkout", "-q", "--detach"]);
   };
 
+  const noMover = await porqueNoMover(x);
+  if (noMover) {
+    await finIntegrar();
+    io.err(`pa: NO integro: ${noMover}`);
+    return 1;
+  }
   const headPpal = await gs(x, x.ruta, ["rev-parse", "HEAD"]);
   const ramaPpal = await gs(x, x.ruta, ["rev-parse", "--abbrev-ref", "HEAD"]);
   let objetivo = r;
@@ -929,7 +937,14 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
     io.err(`pa: la rama ${r} no tiene commits; no hay nada que integrar. Tirala con: pa '${x.proyecto}' --descartar ${t}\n`);
     return 1;
   }
-  // 0. lo que la corrida dejó sin commitear en su worktree
+  // 0. lo que la corrida dejó a medias o sin commitear en su worktree
+  const mediasWt = wr ? await aMedias(x, wt) : "";
+  if (mediasWt) {
+    await finIntegrar();
+    io.err(`pa: NO integro: la corrida ${t} dejó un ${mediasWt} a medias en su worktree (${wt}) y no lo cancelo: puede tener trabajo.\n`);
+    io.err(`    Cerrala con: pa '${x.proyecto}' --seguir --id ${t} 'terminá el ${mediasWt} que quedó a medias, commiteá y reportá'  (o tirala: --descartar ${t}).\n`);
+    return 86;
+  }
   desenlazarCaches(wt, x.ruta);
   // Un `.env` sin ignorar no frena (nadie lo tiene que commitear): se avisa y se queda en el puesto.
   const gitWt = (a: string[]) => g(x, wt, a);
@@ -983,6 +998,8 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
       io.err(`pa: no pude entrar a ${r} en ${wt}.\n`);
       return 1;
     }
+    // Un --integrar cortado a mitad del rebase lo deja empezado acá: la rama no se había movido, así que se olvida (sin mover nada).
+    if (prestado && (await aMedias(x, wt)) === "rebase") await g(x, wt, ["rebase", "--quit"]);
     if ((await g(x, wt, ["rebase", "-q", headPpal], { ...pa.env, GIT_EDITOR: "true" })).codigo !== 0) {
       await g(x, wt, ["rebase", "--abort"]);
       await detachSiPrestado();
@@ -1063,6 +1080,13 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
     await detachSiPrestado();
     await finIntegrar();
     return seNiega(frenoTarde);
+  }
+  // Lo mismo si la persona cambió de rama o empezó algo en la carpeta: el ff-only movería otra rama.
+  if ((await porqueNoMover(x)) || (await gs(x, x.ruta, ["rev-parse", "--abbrev-ref", "HEAD"])) !== ramaPpal) {
+    await detachSiPrestado();
+    await finIntegrar();
+    io.err(`pa: NO integro: la carpeta de '${x.slug}' ya no está en ${ramaPpal}, o quedó algo a medias ahí mientras tanto. No toqué nada; volvé a correr --integrar cuando esté en ${ramaPpal}.\n`);
+    return 75;
   }
   // 3. ff-only en el tree principal, y la rama se va
   if (!(await gOk(x, x.ruta, ["merge", "-q", "--ff-only", objetivo]))) {

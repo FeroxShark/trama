@@ -3,7 +3,7 @@
 // Todo git va por base/git.ts (sin shell) y los candados por base/lock.ts (las mismas rutas de `lock/` que el flock del bash, como clave).
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { git, parsearWorktrees, type ResultadoGit } from "../base/git.ts";
+import { git, operacionAMedias, parsearWorktrees, type ResultadoGit } from "../base/git.ts";
 import { borrarSinSeguir, enlazarArchivo, enlazarDir, esLink } from "../base/enlaces.ts";
 import { tomar, type Lock } from "../base/lock.ts";
 import { rutaReal } from "../proyecto-ruta.ts";
@@ -107,6 +107,18 @@ export async function commitsPendientes(x: Proy, repo: string, rama: string): Pr
 /** `wt_de_rama`: el worktree donde está checkouteada la rama, o "". */
 export async function wtDeRama(x: Proy, rama: string): Promise<string> {
   return (await worktrees(x, x.ruta)).find((w) => w.rama === `refs/heads/${rama}`)?.ruta ?? "";
+}
+
+/** Lo que alguien dejó a medias en ese árbol (base/git.ts), o "". */
+export const aMedias = async (x: Proy, ruta: string): Promise<string> => operacionAMedias(await gs(x, ruta, ["rev-parse", "--absolute-git-dir"]));
+
+/** Por qué no se puede mover la rama del tree principal ahora, listo para mostrar, o "": algo a medias, o ninguna rama donde dejar los commits. */
+export async function porqueNoMover(x: Proy): Promise<string> {
+  const que = await aMedias(x, x.ruta);
+  if (que)
+    return `en la carpeta de '${x.slug}' hay un ${que} a medias, y seguir podría borrar lo que ya se resolvió. No toqué nada.\n    Terminalo (git -C '${x.ruta}' ${que} --continue) o cancelalo (--abort), y volvé a correr esto.\n`;
+  if (await gOk(x, x.ruta, ["symbolic-ref", "-q", "HEAD"])) return "";
+  return `la carpeta de '${x.slug}' no está en ninguna rama (HEAD suelto): los commits quedarían sin rama y se perderían. No toqué nada.\n    Volvé a la rama principal (git -C '${x.ruta}' checkout main, o la que uses) y volvé a correr esto.\n`;
 }
 
 // ---------------------------------------------------------------- puestos y candados

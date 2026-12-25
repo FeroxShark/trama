@@ -2,12 +2,11 @@
 // head_antes..head_despues (commits nuevos arriba; nunca reescribe historia ni fuerza nada). Mismo candado que --integrar (git + el del
 // tree principal). Se niega si lo sucio del tree principal se cruza con lo que hay que revertir (89), si el revert choca con algo que
 // entró después (90: lo aborta y deja todo como estaba) o si la integración no trajo commits (91).
-import { existsSync } from "node:fs";
 import path from "node:path";
 import type { Lock } from "../base/lock.ts";
 import type { Pa } from "./entorno.ts";
 import { anotarIntegrada, filaIntegrada, usarId } from "./ramas.ts";
-import { g, gOk, gs, lockDePuesto, rutaPorcelain, suciosDe, tomarGit, tomarLock } from "./ramas-base.ts";
+import { aMedias, g, gOk, gs, lockDePuesto, porqueNoMover, rutaPorcelain, suciosDe, tomarGit, tomarLock } from "./ramas-base.ts";
 
 const soltar = async (...ls: (Lock | null)[]) => {
   for (const l of ls) await l?.liberar();
@@ -52,6 +51,13 @@ export async function cmdRevertir(pa: Pa, t = ""): Promise<number> {
     return 75;
   }
   try {
+    // Lo que la persona tenga a medias se mira ANTES: el `--abort` de abajo no distingue su revert del nuestro.
+    const noMover = await porqueNoMover(x);
+    if (noMover) {
+      await soltar(l7, lg);
+      io.err(`pa: NO revierto: ${noMover}`);
+      return 1;
+    }
     if (!(await gOk(x, x.ruta, ["merge-base", "--is-ancestor", despues, "HEAD"]))) {
       await soltar(l7, lg);
       io.err(`pa: el HEAD del tree principal de '${x.slug}' no contiene la integración de ${t} (${despues.slice(0, 7)}): ¿otra rama checkouteada? No toqué nada.\n`);
@@ -70,11 +76,10 @@ export async function cmdRevertir(pa: Pa, t = ""): Promise<number> {
     const cabeza = await gs(x, x.ruta, ["rev-parse", "HEAD"]);
     const rv = await g(x, x.ruta, ["revert", "--no-edit", `${antes}..${despues}`]);
     if (rv.codigo !== 0) {
-      const gd = await gs(x, x.ruta, ["rev-parse", "--absolute-git-dir"]);
-      const aMedias = !!gd && (existsSync(path.join(gd, "REVERT_HEAD")) || existsSync(path.join(gd, "sequencer")));
-      if (aMedias) await g(x, x.ruta, ["revert", "--abort"]);
+      const empezado = (await aMedias(x, x.ruta)) === "revert";
+      if (empezado) await g(x, x.ruta, ["revert", "--abort"]);
       await soltar(l7, lg);
-      if (aMedias) {
+      if (empezado) {
         io.err(`pa: el revert de ${t} choca con algo que entró después a ${ramaPpal} (toca lo mismo). Lo aborté: ${ramaPpal} quedó como estaba.\n`);
         io.err(`    Que lo deshaga un worker que entienda los dos cambios: pa '${x.proyecto}' 'revertí a mano lo que metió ${r}'.\n`);
         return 90;
