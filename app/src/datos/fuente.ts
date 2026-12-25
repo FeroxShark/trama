@@ -1540,7 +1540,7 @@ const grokFijo = {
   },
   cuenta(): CuentaEstado {
     const v = MODO.variante ?? "";
-    const listo = !this.salio && (v === "cupos-grok-listo" || v === "cupos-lista" || v === "mdl-wk-grok");
+    const listo = !this.salio && (v === "cupos-grok-listo" || v === "cupos-lista");
     return { instalado: /^cupos-grok-(?!falta)/.test(v) || listo, logueado: listo, cuenta: null, error: v === "cupos-grok-roto" ? "main.grokTiempo" : null };
   },
 };

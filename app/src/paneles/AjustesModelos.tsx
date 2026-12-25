@@ -607,7 +607,6 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
             </>
           )}
 
-          <CurvaModelos b={b} />
           {e.grok && !e.grok.listo ? (
             <p className="pn-nota" data-grok-sin-sesion>
               {t("ajustes.mdlGrokSinSesion")}{" "}
@@ -616,6 +615,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
               </button>
             </p>
           ) : null}
+          <CurvaModelos b={b} />
           <Cerrado si={soloPc}>
             <ModelosParaWorkers b={b} cambiar={cambiar} planes={planes} />
           </Cerrado>

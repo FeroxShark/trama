@@ -29,6 +29,7 @@ registerHooks({
   },
 });
 const { modelosPara, nombreDe } = await import("../src/paneles/modelos-borrador.ts");
+const { grupoDe, reglaQueExcluye } = await import("../src/paneles/modelos-workers.ts");
 /** Arrancar un programa con la máquina cargada puede tardar: el tope es holgado, se sigue apenas se cumple. */
 const esperarHasta = (f: () => boolean) => esperar(f, { tope: 20_000 });
 
@@ -192,4 +193,11 @@ nodeTest("Grok para los tipos de tarea: con sesión, sólo los suyos y uno por e
   const base = leerConfig({});
   assert.equal(validarConfig({ ...base, workers: { lectura: { modelo: "grok:grok-4.6-high" } } }).workers.lectura?.modelo, "grok:grok-4.6-high");
   assert.throws(() => validarConfig({ ...base, lider: { modelo: "grok:grok-4.6-high" } }));
+});
+
+nodeTest("en «Modelos para workers» Grok tiene su grupo y su interruptor apaga el modelo entero", () => {
+  const fila = { id: "grok:grok-4.6", proveedor: "grok", familia: "grok", familiaExcluir: "grok" } as Parameters<typeof grupoDe>[0];
+  assert.equal(grupoDe(fila), "grok");
+  assert.equal(reglaQueExcluye(fila, ["grok:grok-4.6-high"]), "grok:grok-4.6-high");
+  assert.equal(reglaQueExcluye(fila, ["grok:grok-4.5"]), null);
 });

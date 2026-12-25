@@ -27,6 +27,7 @@
 #                    las fuentes (ids en src/tipografia.ts); HILOS_ESTILO=ventana|islas|vidrio
 #                    el estilo de la ventana (sin él, vidrio: las capturas no leen preferencias.json);
 #                    con `ajustes`, HILOS_VARIANTE=fuente|mono deja abierto ese selector
+#                    con `ajustes`, HILOS_VARIANTE=cupos-grok-falta|cupos-grok-sesion|cupos-grok-codigo|cupos-grok-listo|cupos-grok-roto|cupos-grok-celu: Grok en Plan y cupos (sin instalar, sin sesión, con el código, conectado, roto, desde el celular); mdl-grok|mdl-grok-sesion: Grok en los tipos de tarea, y por qué no está
 #                    con `ajustes`/`estadisticas`, HILOS_VARIANTE=error deja el panel
 #                    que no cargó, con su Reintentar
 #                    con `ajustes`, HILOS_VARIANTE=mdl-curva|mdl-curva-tabla|mdl-curva-tip|mdl-curva-viejo|mdl-curva-vacio: el gráfico «Qué modelo conviene» de Modelos; HILOS_TEMA=claro el tema claro

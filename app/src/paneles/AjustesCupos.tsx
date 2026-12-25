@@ -590,6 +590,13 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
   const suscGrok: SuscripcionCupo | undefined = uso && !("error" in uso) ? suscripcionDe(uso.suscripciones, "grok") : undefined;
   const grokSinCupo = suscGrok ? ["lleno", "parcial"].includes(resumenSusc(suscGrok, Date.now() / 1000).nivel) : false;
 
+  // Las capturas `cupos-grok-*` bajan hasta Grok, que va al final; los pasos de sus datos llegan un momento después.
+  useEffect(() => {
+    if (!cuentas || !MODO.variante?.startsWith("cupos-grok-")) return;
+    const ids = [0, 400, 900].map((ms) => window.setTimeout(() => document.querySelector('[data-opc="cu.grok"]')?.scrollIntoView({ block: "center" }), ms));
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [cuentas]);
+
   // El plan de la cuenta de siempre: el que trajo Ajustes, y el que se acaba de elegir en su renglón (sin esperar a que Ajustes lo relea).
   const [planSiempre, setPlanSiempre] = useState(plan);
   useEffect(() => setPlanSiempre(plan), [plan]);

@@ -87,10 +87,11 @@ export function ConectarGrok({ c, grok, alMirar }: { c: CuentaEstado | undefined
   if (l?.fase === "codigo") return <Codigo l={l} cancelar={grok.cancelar} />;
   if (!c?.instalado)
     return (
-      <div className="cu-como" role="status">
-        <span>
-          <ComoInstalar id="grok" /> {t("cu.grokIncluye")}
-        </span>
+      <div className="cg" role="status">
+        <p className="cg-que">
+          <ComoInstalar id="grok" />
+        </p>
+        <p className="cg-que">{t("cu.grokIncluye")}</p>
         {mirar}
       </div>
     );
