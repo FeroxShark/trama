@@ -955,6 +955,8 @@ const lideresFijos = (): RespuestaLideres =>
   conEspera(
     MODO.captura === "lider-gemini" || capturaCupoGoogle
       ? conGemini(lideresBase(), capturaCupoGoogle ? "gemini-4-neon" : undefined)
+      : MODO.variante === "grok"
+        ? conGemini(lideresBase(), "grok:grok-4.6")
       : MODO.captura === "contexto-prefacio-codex"
         ? conCodex(lideresBase())
         : MODO.captura === "lider-aviso-cambio"
@@ -963,7 +965,7 @@ const lideresFijos = (): RespuestaLideres =>
           ? conLimpio(lideresBase(), MODO.variante)
           : lideresBase(),
   );
-/** Captura `lider-gemini`: el líder de la app que se abre corre con Gemini (su razonamiento y sus comandos se ven, no la frase tierna). */
+/** Captura `lider-gemini` (y las de un líder con `HILOS_VARIANTE=grok`): el líder de la app que se abre corre con Gemini (su razonamiento y sus comandos se ven, no la frase tierna). */
 const conGemini = (r: RespuestaLideres, modelo = "gemini-4-hydrogen"): RespuestaLideres => {
   const id = r.lideres.find((l) => l.origen === "app" && l.vivo)?.id ?? r.lideres[0]?.id;
   return { ...r, lideres: r.lideres.map((l) => (l.id === id ? { ...l, modelo, effort: "low" } : l)) };

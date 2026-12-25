@@ -165,3 +165,22 @@ test("mientras no se sabe qué está conectado no se muestra un modelo que despu
   dejarDeEsperar();
   assert.equal(opciones.INICIO_MODELO, "listo", "si el motor no contestó, como siempre");
 });
+
+test("Grok en el selector del chat: conectado, los modelos de la cuenta con sus niveles; sin conectar, uno que lleva a Plan y cupos; sin el dato, ninguno", async () => {
+  const M = await import("../src/hilo/modelos.ts");
+  const poner = (extra: object) => M.ponerConfig(configValida({ version: 1, gemini: false, locales: [], llama: [], lider: null, ...extra }));
+  const deGrok = () => M.TABLA.filter((m) => m.empresa === "grok");
+  poner({ conexion: { anthropic: true, grok: true }, grokModelos: [{ slug: "grok-4.6", nombre: "Grok 4.6", efforts: ["low", "high", "raro"] }, { slug: "claude-opus-5-5", nombre: "x", efforts: ["high"] }] });
+  assert.deepEqual(deGrok().map((m) => [m.id, m.efforts, m.sinConectar]), [["grok:grok-4.6", ["low", "high"], undefined]]);
+  assert.equal(M.defDe("grok:grok-4.6-high")?.id, "grok:grok-4.6");
+  assert.equal(M.familiaDe("grok:grok-4.6"), "grok");
+  assert.equal(M.sinWorkers("grok:grok-4.6"), false);
+  poner({ conexion: { anthropic: true, grok: false } });
+  assert.deepEqual(deGrok().map((m) => m.sinConectar), [true]);
+  assert.deepEqual(DESTINO_CONECTAR.grok, { cat: "cupos", opc: "cu.grok" });
+  // El líder por defecto con el nivel pegado, como lo guarda Ajustes.
+  assert.deepEqual(poner({ conexion: { grok: true }, lider: { modelo: "grok:grok-4.6-low" } }), { modelo: "grok:grok-4.6", effort: "low" });
+  poner({ conexion: { anthropic: true } });
+  assert.equal(deGrok().length, 0);
+  M.ponerConfig(null);
+});

@@ -501,7 +501,9 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   // Captura `aviso`: otro modelo elegido con el caché vivo.
   const [modelo, setModelo] = useState(() =>
     // Captura `modelo` con `HILOS_VARIANTE=sin-cupo`: Argon elegido, sin cupo, para ver la marca del chip.
-    MODO.captura === "modelo" && MODO.variante === "sin-cupo"
+    MODO.captura === "modelo" && (MODO.variante === "grok" || MODO.variante === "grok-sin")
+      ? (MODELOS.find((m) => m.id.startsWith("grok:"))?.id ?? MODELO_DEFAULT)
+      : MODO.captura === "modelo" && MODO.variante === "sin-cupo"
       ? (MODELOS.find((m) => m.id === "gemini-4-argon")?.id ?? MODELO_DEFAULT)
       : // Captura `lider-trabajando` con `HILOS_VARIANTE=pendiente-modelo`: otro modelo del mismo motor elegido con el turno en curso.
     MODO.captura === "lider-trabajando" && MODO.variante === "pendiente-modelo" && l

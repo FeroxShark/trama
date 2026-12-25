@@ -236,7 +236,7 @@ test("Ajustes > Modelos sabe de Grok sin lanzar el programa", async () => {
   assert.deepEqual(grokSinLanzar(d), { listo: false, modelos: [] });
 });
 
-nodeTest("Grok para los tipos de tarea: con sesión, sólo los suyos y uno por esfuerzo; nunca para el líder", () => {
+nodeTest("Grok para los tipos de tarea: con sesión, sólo los suyos y uno por esfuerzo; en el líder por defecto sí, orquestando no", () => {
   const modelos = [{ slug: "grok-4.6", nombre: "Grok 4.6", efforts: ["low", "high"] }];
   const ids = (g?: { listo: boolean; modelos: typeof modelos }) => modelosPara([], [], true, g).filter((m) => m.proveedor === "grok").map((m) => m.id);
   assert.deepEqual(ids({ listo: true, modelos }), ["grok:grok-4.6-low", "grok:grok-4.6-high"]);
@@ -246,7 +246,9 @@ nodeTest("Grok para los tipos de tarea: con sesión, sólo los suyos y uno por e
   assert.equal(esGrok("grok:claude-opus-5-5-high"), false);
   const base = leerConfig({});
   assert.equal(validarConfig({ ...base, workers: { lectura: { modelo: "grok:grok-4.6-high" } } }).workers.lectura?.modelo, "grok:grok-4.6-high");
-  assert.throws(() => validarConfig({ ...base, lider: { modelo: "grok:grok-4.6-high" } }));
+  assert.equal(validarConfig({ ...base, lider: { modelo: "grok:grok-4.6-high" } }).lider?.modelo, "grok:grok-4.6-high");
+  assert.throws(() => validarConfig({ ...base, lider: { modelo: "grok:claude-opus-5-5-high" } }));
+  assert.throws(() => validarConfig({ ...base, orquestacion: { ...base.orquestacion, modelo: { modelo: "grok:grok-4.6-high" } } }));
 });
 
 nodeTest("en «Modelos para workers» Grok tiene su grupo y su interruptor apaga el modelo entero", () => {

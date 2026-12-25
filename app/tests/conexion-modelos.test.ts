@@ -5,14 +5,14 @@ import { conexionDe, cuentasConCache, olvidarConexion } from "../electron/conexi
 import type { Cuenta, EstadoCuentas } from "../electron/cuentas.ts";
 
 const cta = (logueado: boolean): Cuenta => ({ instalado: true, logueado, cuenta: null, error: null });
-const estado = (claude: boolean, agy: boolean, codex?: boolean): EstadoCuentas => ({ version: 1, claude: cta(claude), agy: cta(agy), ...(codex === undefined ? {} : { codex: cta(codex) }) });
+const estado = (claude: boolean, agy: boolean, codex?: boolean, grok?: boolean): EstadoCuentas => ({ version: 1, claude: cta(claude), agy: cta(agy), ...(codex === undefined ? {} : { codex: cta(codex) }), ...(grok === undefined ? {} : { grok: cta(grok) }) });
 const todo = { agy: true, dsh: true, opencode: true, local: true };
 
 beforeEach(() => olvidarConexion());
 
 test("cada proveedor está conectado según su sesión o su programa", () => {
-  assert.deepEqual(conexionDe(estado(true, true, true), todo), { anthropic: true, google: true, openai: true, opencode: true, dsh: true, local: true });
-  assert.deepEqual(conexionDe(estado(false, false, false), { agy: false, dsh: false, opencode: false, local: false }), { anthropic: false, google: false, openai: false, opencode: false, dsh: false, local: false });
+  assert.deepEqual(conexionDe(estado(true, true, true, true), todo), { anthropic: true, google: true, openai: true, grok: true, opencode: true, dsh: true, local: true });
+  assert.deepEqual(conexionDe(estado(false, false, false), { agy: false, dsh: false, opencode: false, local: false }), { anthropic: false, google: false, openai: false, grok: false, opencode: false, dsh: false, local: false });
 });
 
 test("Gemini necesita agy instalado Y con sesión; ChatGPT sin `codex` en el estado cuenta como sin conectar", () => {
@@ -21,8 +21,8 @@ test("Gemini necesita agy instalado Y con sesión; ChatGPT sin `codex` en el est
   assert.equal(conexionDe(estado(true, true), todo).openai, false);
 });
 
-test("si las cuentas no se pudieron leer, Gemini y ChatGPT quedan sin conectar; Claude no se bloquea", () => {
-  assert.deepEqual(conexionDe(null, todo), { anthropic: true, google: false, openai: false, opencode: true, dsh: true, local: true });
+test("si las cuentas no se pudieron leer, Gemini, ChatGPT y Grok quedan sin conectar; Claude no se bloquea", () => {
+  assert.deepEqual(conexionDe(null, todo), { anthropic: true, google: false, openai: false, grok: false, opencode: true, dsh: true, local: true });
 });
 
 test("Claude sólo queda «Sin conectar» si no está instalado o dijo que no hay sesión; si no contestó, sigue elegible", () => {

@@ -40,6 +40,7 @@ const CAPTURAS = [
   "lider-techo",
   "lider-avisos",
   "lider-plan",
+  // `HILOS_VARIANTE=grok`: el mismo pedido en un chat de Grok (con `modelo`, el selector con Grok conectado; `grok-sin`, sin conectar).
   "lider-permiso",
   // Tarjeta de pedido de sudo sobre la caja del líder (`HILOS_VARIANTE=error` muestra clave incorrecta; `=editado` marca el comando editado; `=desconocido`, un pedido que no salió de ningún líder; `=leido` después de «Ya lo leí»; `=largo` varias líneas; `=guion` corre un archivo; `=temporal` sólo para copiar; `=parecidas` una letra de otro alfabeto; `=espacios` una barra invertida que no une las líneas; `=generado` código que sale de otro comando; `=trabado` sudo no aceptó la contraseña; `=sin-respuesta` no se sabe si corrió).
   "lider-sudo",

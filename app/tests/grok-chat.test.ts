@@ -38,6 +38,7 @@ process.env.TRAMA_DUENO = "Ana";
 process.env.HILOS_CLAUDE = path.join(raiz, "scripts", "claude-falso.mjs");
 process.env.HILOS_GROK = path.join(raiz, "scripts", "grok-falso.mjs");
 process.env.GROK_FALSO_LOG = path.join(tmp, "grok.log");
+process.env.LC_ALL = "es_AR.UTF-8";
 process.env.XAI_API_KEY = "xai-no-se-usa";
 process.env.PATH = [path.dirname(process.execPath), "/usr/bin", "/bin"].join(":");
 

@@ -76,7 +76,9 @@ export async function pedirModelos(tope = 1500): Promise<ConfigModelos | null> {
       ...(MODO.captura === "lider-nuevo" && (MODO.variante === "sin-conectar" || MODO.variante === "solo-chatgpt")
         ? { llama: [], conexion: { anthropic: false, google: false, openai: MODO.variante === "solo-chatgpt", opencode: false, dsh: false, local: false } }
         : {}),
-      ...(MODO.captura === "modelo" ? { conexion: { anthropic: true, google: true, openai: false, opencode: true, dsh: true, local: true } } : {}),
+      // `HILOS_VARIANTE=grok`: Grok conectado, con sus modelos; sin ella, en `modelo`, está sin conectar.
+      ...(MODO.variante === "grok" ? { grokModelos: ["4.6", "4.5"].map((v) => ({ slug: `grok-${v}`, nombre: `Grok ${v}`, efforts: [...EFFORTS_GROK] })), conexion: { grok: true } } : {}),
+      ...(MODO.captura === "modelo" ? { conexion: { anthropic: true, google: true, openai: false, grok: MODO.variante === "grok", opencode: true, dsh: true, local: true } } : {}),
     };
   }
   const m = main?.modelos;

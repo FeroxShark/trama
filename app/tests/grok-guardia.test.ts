@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { danaElRepo, revisar } from "../../motor/hooks/grok-guard.mjs";
+import { danaElRepo, revisar, revisarLider } from "../../motor/hooks/grok-guard.mjs";
 import { errorDeGrok, grokSinConversacion, grokSinCupo } from "../electron/cli/pa/cupo-grok.ts";
 import { chequeoGrok } from "../electron/cli/pa/motores/chequeo.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
@@ -15,6 +15,16 @@ const cwd = path.join(casa, "worktree");
 mkdirSync(path.join(cwd, "sub"), { recursive: true });
 const env = { ...process.env, HOME: casa, USERPROFILE: casa, XDG_CONFIG_HOME: path.join(casa, ".config"), PA_WORKER: "1" };
 const pedido = (command: string) => ({ hookEventName: "pre_tool_use", toolName: "run_terminal_command", toolInput: { command }, cwd });
+
+testPosix("la del chat: frena lo que rompe, deja lo de todos los días y lo que no entiende no pasa; las reglas de los workers no corren ahí", () => {
+  const { PA_WORKER: _w, ...persona } = env;
+  assert.deepEqual(revisarLider(pedido("ls -la && git status"), persona), {});
+  assert.deepEqual(revisarLider({ toolName: "write", toolInput: { file_path: path.join(cwd, "a.ts"), content: "x" }, cwd }, persona), {});
+  assert.deepEqual(revisarLider(pedido("git add -A"), persona), {}, "es una regla de los workers");
+  for (const c of ["rm -rf ~", "dd if=/dev/zero of=/dev/sda"]) assert.match(revisarLider(pedido(c), persona).frena ?? "", /GUARD|BLOQUEADO/, c);
+  assert.match(revisarLider({ toolName: "algo_nuevo", toolInput: { command: "rm -rf ~" }, cwd }, persona).frena ?? "", /GUARD|BLOQUEADO/, "lo que trae un comando es una terminal");
+  for (const roto of [null, {}, { toolName: "Shell", toolInput: {}, cwd }]) assert.ok(revisarLider(roto, persona).frena);
+});
 
 testPosix("frena los borrados que se escapan del worktree o tocan .git, y las ramas del repo compartido", () => {
   for (const c of ["rm -r ../otra", "rm -Rf ../otra", "rm --recursive ../otra", "cd .. && rm -r otra", "rm -r .", "rm -r .git", "rm -r .grok", "sudo rm -r /x", "rm -r $X/y", "find .. -name x -delete", "find -L ../otra -name x -delete", "find -D tree -O3 .git -name x -delete", "find ../otra -exec rm {} +", "git update-ref -d refs/heads/main", "git -C ../otra update-ref -d refs/heads/x", "git reflog expire --all", "git gc --prune=now"])
