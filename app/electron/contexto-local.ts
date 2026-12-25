@@ -424,12 +424,18 @@ export const PROMPT_CODEX = PROMPT_DSH.replace(
 ).replace("Tus herramientas son las de dsh (bash, read, write, edit, glob, grep y la web).", "Tus herramientas son las de codex (la terminal y la edición de archivos).")
   .replace("leelo con read", "leelo con la terminal (`cat`)");
 
+/** Lo mismo para un líder de Grok (`grok agent stdio`). No lee CLAUDE.md ni AGENTS.md: Trama le apaga lo de Claude y todo va acá. */
+export const PROMPT_GROK = PROMPT_DSH.replace(
+  "corrés dentro de DeepSeek Harness (`dsh`), no como Claude.",
+  "corrés dentro de Grok (`grok`, de xAI), no como Claude.",
+).replace("las de dsh", "las de Grok");
+
 /**
  * El prefacio completo de un líder de dsh u opencode en `cwd` (ver `PROMPT_DSH`/`PROMPT_OPENCODE`). `modelo`: el id con el que lo lanzó
  * Trama; se le dice tal cual, así cuando le preguntan qué modelo es no adivina por el nombre del harness.
  */
-export const prefacioDsh = (x: EntradaPrefacio & { motor?: "dsh" | "opencode" | "codex"; modelo?: string }): Promise<string> => {
-  const base = x.motor === "opencode" ? PROMPT_OPENCODE : x.motor === "codex" ? PROMPT_CODEX : PROMPT_DSH;
+export const prefacioDsh = (x: EntradaPrefacio & { motor?: "dsh" | "opencode" | "codex" | "grok"; modelo?: string }): Promise<string> => {
+  const base = x.motor === "opencode" ? PROMPT_OPENCODE : x.motor === "codex" ? PROMPT_CODEX : x.motor === "grok" ? PROMPT_GROK : PROMPT_DSH;
   return prefacioCon(x.modelo ? `${base}\nEl modelo con el que corrés es \`${x.modelo}\`; si te preguntan qué modelo sos, decí ese.` : base, x, x.motor === "codex");
 };
 
@@ -438,9 +444,9 @@ export const prefacioDsh = (x: EntradaPrefacio & { motor?: "dsh" | "opencode" | 
  * `prefacioDsh` (motor `gemini`, `dsh`, `opencode`, `codex`) o, en un modelo local u Ollama (`local`), las de `armarContexto` con el `-c` de su
  * llama-server (`ctx`), que es lo que lleva su `--system-prompt`. Sin leer nada nuevo ni lanzar nada: sólo archivos y el hook del usuario.
  */
-export async function partesDePrefacio(x: EntradaPrefacio & { motor: "gemini" | "dsh" | "opencode" | "codex" | "local"; modelo?: string; ctx?: number }): Promise<Parte[]> {
+export async function partesDePrefacio(x: EntradaPrefacio & { motor: "gemini" | "dsh" | "opencode" | "codex" | "grok" | "local"; modelo?: string; ctx?: number }): Promise<Parte[]> {
   if (x.motor === "local") return (await armarContexto({ home: x.home, cwd: x.cwd, ctx: x.ctx ?? 8192, compartir: x.compartir, env: x.env, deps: x.deps, plat: x.plat }).catch(() => null))?.partes ?? [];
   if (x.motor === "gemini") return (await armarPrefacio(PROMPT_GEMINI, x, true)).partes;
-  const base = x.motor === "opencode" ? PROMPT_OPENCODE : x.motor === "codex" ? PROMPT_CODEX : PROMPT_DSH;
+  const base = x.motor === "opencode" ? PROMPT_OPENCODE : x.motor === "codex" ? PROMPT_CODEX : x.motor === "grok" ? PROMPT_GROK : PROMPT_DSH;
   return (await armarPrefacio(x.modelo ? `${base}\nEl modelo con el que corrés es \`${x.modelo}\`; si te preguntan qué modelo sos, decí ese.` : base, x, x.motor === "codex")).partes;
 }

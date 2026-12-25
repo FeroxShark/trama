@@ -275,17 +275,39 @@ export function revisar(pedido, env = process.env, raiz = undefined) {
   return r.status === 0 ? null : (r.stderr || "").trim() || "no pude revisar el comando, así que no lo dejo pasar.";
 }
 
-/** Lo que corre el hook: el pedido por stdin. La llama el `node -e` que registra `ponerGuardia` con el worktree (suelta, con `correr` como argumento). */
-export function correr(raiz = undefined) {
+/**
+ * El pedido de un líder (un chat de la ventana): corre lo mismo que frena a los de Claude, `destructive-guard.mjs`, sin las reglas de los workers.
+ * `{ frena }`: no corre. `{ pregunta }`: el JSON con que la guardia pide el sí de la persona. Vacío: sigue lo que diga el modo del chat.
+ */
+export function revisarLider(pedido, env = process.env, raiz = undefined) {
+  if (sinModulos) return { frena: sinModulos };
+  if (pedido === null || typeof pedido !== "object" || typeof (pedido.toolName ?? pedido.tool_name) !== "string") return { frena: "no pude leer qué se quiere correr, así que no lo dejo pasar. Volvé a mandarlo." };
+  const d = comoClaude(pedido, raiz, env);
+  // Una herramienta que no está en la lista pero trae un comando es una terminal.
+  if (d.tool_name === undefined) d.tool_name = typeof d.tool_input.command === "string" ? "Bash" : (pedido.toolName ?? pedido.tool_name);
+  if (d.tool_name === "Bash" && typeof d.tool_input.command !== "string") return { frena: "el pedido no trae el comando, así que no lo dejo pasar." };
+  const r = spawnSync(process.execPath, [path.join(AQUI, "destructive-guard.mjs")], { input: JSON.stringify(d), encoding: "utf8", env, timeout: 10_000, windowsHide: true });
+  if (r.status !== 0) return { frena: (r.stderr || "").trim() || "no pude revisar el pedido, así que no lo dejo pasar." };
+  return (r.stdout || "").trim() ? { pregunta: r.stdout.trim() } : {};
+}
+
+/**
+ * Lo que corre el hook: el pedido por stdin. La llama el `node -e` que registra `ponerGuardia` con el worktree (suelta, con `correr` como argumento).
+ * Con `lider`, la de un chat: la corre el puente antes de cada permiso y el hook que Trama le pasa a Grok en ese chat (`grok-lider.ts`).
+ */
+export function correr(raiz = undefined, lider = false) {
   let pedido = null;
   try {
     pedido = JSON.parse(readFileSync(0, "utf8"));
   } catch {
     /* `revisar` lo frena */
   }
-  const motivo = revisar(pedido, process.env, raiz);
+  const r = lider ? revisarLider(pedido, process.env, raiz) : { frena: revisar(pedido, process.env, raiz) };
+  if (r.pregunta) process.stdout.write(r.pregunta);
+  const motivo = r.frena;
   if (!motivo) return;
   process.stderr.write(`BLOQUEADO: ${motivo.replace(/^BLOQUEADO: /, "")}\n`);
   process.exitCode = 2;
 }
 if (process.argv[2] === "correr") correr();
+if (process.argv[2] === "lider") correr(process.argv[3], true);

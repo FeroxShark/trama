@@ -14,7 +14,7 @@ import { cacheDe } from "./cache.ts";
 import { textoT } from "./errores.ts";
 import { ESTADO, escribirAtomico, PA_STATE } from "./pa.js";
 import { lideresApp, preguntasChat, procDe, transcriptDe, transcriptDsh, transcriptFamilia, transcriptGemini, transcriptOpencode,
-  transcriptCodex, transcriptPorDefecto, usoVisto } from "./lider.js";
+  transcriptCodex, transcriptGrok, transcriptPorDefecto, usoVisto } from "./lider.js";
 import { claseDeModelo, familiaDeModelo } from "./modelos-config.js";
 import { localDe } from "./locales.js";
 import { real, registro, rutasDeBarra, vivosDe, type Proyecto } from "./registro.js";
@@ -189,7 +189,7 @@ async function deQueTrata(sid: string, cwd: string | null, sesion: string, regs:
   // Un líder de Gemini (o de dsh) no escribe en `~/.claude/projects`: su puente guarda el transcript en `$HILOS_STATE/gemini/` (agy-puente.ts) o `$HILOS_STATE/dsh/` (dsh-puente.ts).
   // `modelo`: el de con que empezó la conversación (si cambió de motor, el título sale del primer transcript, no del último).
   const clase = modelo ? claseDeModelo(modelo) : "claude";
-  const archivo = cwd === null ? (clase === "gemini" ? transcriptGemini(sid) : clase === "dsh" ? transcriptDsh(sid) : clase === "opencode" ? transcriptOpencode(sid) : clase === "codex" ? transcriptCodex(sid) : transcriptPorDefecto(sid)) : (await transcriptFamilia(sid, familiaDeModelo(modelo ?? "claude"), cwd).catch(() => null)) ?? (await transcriptDe(sid, cwd).catch(() => null));
+  const archivo = cwd === null ? (clase === "gemini" ? transcriptGemini(sid) : clase === "dsh" ? transcriptDsh(sid) : clase === "opencode" ? transcriptOpencode(sid) : clase === "codex" ? transcriptCodex(sid) : clase === "grok" ? transcriptGrok(sid) : transcriptPorDefecto(sid)) : (await transcriptFamilia(sid, familiaDeModelo(modelo ?? "claude"), cwd).catch(() => null)) ?? (await transcriptDe(sid, cwd).catch(() => null));
   const t = await temaDe(sid, archivo);
   // La «tarea corta» del primer pedido que sirva (nombre-corto.ts); lo ya fijado no se recalcula (titulo-estable.ts).
   const proyectos = regs.flatMap(nombresDe);

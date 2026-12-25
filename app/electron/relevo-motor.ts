@@ -7,7 +7,7 @@ import { abrirSobre, paraRelevo } from "./mensaje-lider.ts";
 import { convNueva, type Cambio, type Corte, type Crudo, type Det, type EstadoConv } from "./lider-arma.ts";
 
 /** Los motores que no se mezclan en una misma sesión (`familiaDeModelo`, modelos-config.ts). */
-export type Familia = "claude" | "gemini" | "dsh" | "opencode" | "codex";
+export type Familia = "claude" | "gemini" | "dsh" | "opencode" | "codex" | "grok";
 
 /** Cuánto pesa, como mucho, el historial que se le pasa al motor nuevo (caracteres): lo más nuevo entra, lo viejo se omite. */
 export const TOPE_RELEVO = 40_000;
@@ -62,7 +62,7 @@ export function limpiarTextoUsuario(texto: string): string | null {
 }
 
 /** Un modelo "genérico" de cada familia, para anotar de dónde venía una sesión cuando no se sabe el modelo exacto. */
-export const MODELO_DE_FAMILIA: Record<Familia, string> = { claude: "claude", gemini: "gemini", dsh: "dsh:", opencode: "opencode:", codex: "codex:" };
+export const MODELO_DE_FAMILIA: Record<Familia, string> = { claude: "claude", gemini: "gemini", dsh: "dsh:", opencode: "opencode:", codex: "codex:", grok: "grok:" };
 
 /** La hora (ms) de un mensaje; `null` si no la trae. */
 export const msDe = (m: Crudo): number | null => {

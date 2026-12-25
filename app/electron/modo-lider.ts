@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import { carpetaHooksCierre, type Idioma } from "./cierre-cupo-texto.ts";
 
 /** Los motores que reciben la línea por el mensaje. Un modelo local (Ollama) no maneja `pa`: no le sirve. */
-const POR_MENSAJE: ReadonlySet<string> = new Set(["gemini", "codex", "opencode", "dsh"]);
+const POR_MENSAJE: ReadonlySet<string> = new Set(["gemini", "codex", "opencode", "dsh", "grok"]);
 
 type Hook = { lineaDeModo?: (o: { plan: unknown; sesion: string; e: object; estado: string; idioma: Idioma; ahora?: number }) => Promise<string> };
 

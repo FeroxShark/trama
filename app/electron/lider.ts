@@ -94,6 +94,7 @@ import { anotarTramaEnAgy, anotarTramaEnClaude, anotarTramaEnCodex, archivoMcpCl
 import { paraAcp, resueltos } from "./mcp-config.ts";
 import { paraLanzar, resolverClaude, resolverPa } from "./binario.ts";
 import { partirCodex } from "./codex-stream.ts";
+import { parsearGrok } from "./grok-lider.ts";
 import { ventanaCodex } from "./cli/codex-modelos.ts";
 import { hijoEnGrupo, interrumpir, matarArbol, plazoParar } from "./procesos.ts";
 import { avancesVivoGuardado, claseDeModelo, effortsPermitidosGuardado, excluirGuardado, familiaDeModelo, idAgy, localDeModelo, localOllama, memoriaCompartidaGuardada, notaCompactarGuardado, notaCompactarPctGuardado, notaCompactarTareaPctGuardado, orquestacionGuardada, partirGemini, topeDeLider, asesorDeLider, type Clase } from "./modelos-config.js";
@@ -682,6 +683,11 @@ async function extraDe(modelo: string, cwd: string | undefined): Promise<Extra> 
     if (!parsearOpencode(modelo)) throw errorT("main.opencodeModelo", { v: modelo.slice(0, 80) });
     return { prefacio: await prefacioDsh({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("opencode"), pa: resolverPa(process.env, HOME), env: process.env, motor: "opencode", modelo: modelo.replace(/^opencode:/, ""), avances, orquestador, plat }).catch((e) => (silencio("contexto-opencode")(e), "")) };
   }
+  // Grok (el puente ACP de dsh-puente.ts, con `grok agent stdio`): sólo los modelos propios; los de otras compañías se cobran aparte.
+  if (clase === "grok") {
+    if (!parsearGrok(modelo)) throw errorT("main.grokModelo", { v: modelo.slice(0, 80) });
+    return { prefacio: await prefacioDsh({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("grok"), pa: resolverPa(process.env, HOME), env: process.env, motor: "grok", modelo: modelo.replace(/^grok:/, ""), avances, orquestador, plat }).catch((e) => (silencio("contexto-grok")(e), "")) };
+  }
   // ChatGPT (codex-puente.ts): codex lee AGENTS.md pero no los CLAUDE.md de la persona: el mismo prefacio que dsh, con lo de codex.
   if (clase === "codex") return { prefacio: await prefacioDsh({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("codex"), pa: resolverPa(process.env, HOME), env: process.env, motor: "codex", modelo: modelo.replace(/^codex:/, ""), avances, orquestador, plat }).catch((e) => (silencio("contexto-codex")(e), "")) };
   return {};
@@ -694,6 +700,10 @@ function normalizar(modelo: string, effort: string): { modelo: string; effort: s
     const x = partirCodex(modelo, effort);
     return { modelo: `codex:${x.modelo}`, effort: x.effort };
   }
+  if (c === "grok") {
+    const x = /^(grok:.+)-(low|medium|high|xhigh)$/.exec(modelo);
+    return x ? { modelo: x[1]!, effort: x[2]! } : { modelo, effort };
+  }
   return c === "gemini" ? partirGemini(modelo, effort) : { modelo, effort };
 }
 
@@ -701,7 +711,7 @@ function normalizar(modelo: string, effort: string): { modelo: string; effort: s
 function cortesParaPuente(g: Guardado, clase: Clase, relevo: string | undefined): NodeJS.ProcessEnv {
   const cortes = g.cortes?.length ? { TRAMA_CORTES: JSON.stringify(g.cortes.slice(-50)) } : {};
   // Dsh y OpenCode necesitan el aviso explícito de que el relevo ya trae todo lo hablado.
-  if (!relevo || (clase !== "dsh" && clase !== "opencode") || existsSync(lado(g.sid, clase))) return cortes;
+  if (!relevo || (clase !== "dsh" && clase !== "opencode" && clase !== "grok") || existsSync(lado(g.sid, clase))) return cortes;
   let completo = false;
   try {
     completo = /^# Historial de esta conversación \((?:se volvió atrás|rama|cambio de motor)\)/.test(readFileSync(relevo, "utf8").slice(0, 200));
@@ -798,14 +808,14 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
   // (También el de una rama hecha con relevo o una vuelta atrás en un motor sin `--resume-session-at`: el archivo sólo existe si hace falta.)
   const relevo = existsSync(archivoRelevo(g.sid)) ? archivoRelevo(g.sid) : undefined;
   // En una sesión nueva los puentes respetan los cortes y no vuelven a agregar lo hablado si el relevo ya lo trae.
-  const cortesPuente: NodeJS.ProcessEnv = clase === "gemini" || clase === "dsh" || clase === "opencode" || clase === "codex" ? cortesParaPuente(g, clase, relevo) : {};
+  const cortesPuente: NodeJS.ProcessEnv = clase === "gemini" || clase === "dsh" || clase === "opencode" || clase === "codex" || clase === "grok" ? cortesParaPuente(g, clase, relevo) : {};
   // Los servidores MCP propios de Trama (Ajustes > Conectores), sólo a líderes. Un archivo 0600 / el entorno del puente, nunca el argv; un fallo no impide lanzar.
   let mcpClaude: string | undefined;
   let mcpAcp = "";
   // Con el MCP de Trama (cli/mcp-trama.ts): lanzar workers, su estado, el historial de hilos y mensajes a otro líder.
   try {
     const trama = local || extra.ollama ? null : servidorTramaApp();
-    if (clase === "dsh" || clase === "opencode") {
+    if (clase === "dsh" || clase === "opencode" || clase === "grok") {
       const x = [...paraAcp(resueltos()), ...tramaParaAcp(trama)];
       if (x.length) mcpAcp = JSON.stringify(x);
     } else if (clase === "claude" && !local && !extra.ollama) {
@@ -868,7 +878,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
   const chat = lineaChat(plat);
   const prefacioPuente = extra.prefacio ? (extra.prefacio.includes(chat) ? extra.prefacio : `${chat}\n\n${extra.prefacio}`) : chat;
   let prefacioArchivo: string | undefined;
-  if (clase === "gemini" || clase === "codex") {
+  if (clase === "gemini" || clase === "codex" || clase === "grok") {
     // En Windows el prefacio puede superar el tope de una variable de entorno.
     prefacioArchivo = path.join(ESTADO, "prefacios", `${g.sid}.md`);
     mkdirSync(path.dirname(prefacioArchivo), { recursive: true, mode: 0o700 });
@@ -878,7 +888,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
     !local && !extra.ollama
       ? lineaSistemaLider(plat, terminal, { delegar: true, avances: avancesVivoGuardado(), orquestador: orquestacionGuardada().activo })
       : lineaSistemaLider(plat, terminal);
-  const bin = clase === "gemini" ? "agy" : clase === "dsh" ? "dsh" : clase === "opencode" ? "opencode" : clase === "codex" ? "codex" : path.basename(CLAUDE).replace(/\.(exe|cmd|bat)$/i, "");
+  const bin = clase === "gemini" ? "agy" : clase === "dsh" ? "dsh" : clase === "opencode" ? "opencode" : clase === "codex" ? "codex" : clase === "grok" ? "grok" : path.basename(CLAUDE).replace(/\.(exe|cmd|bat)$/i, "");
   // En su propio scope de systemd (Linux, scope.ts): si el sistema mata por falta de memoria, cae este chat y no el motor con todos.
   let unidad: string | null = null;
   const nacer = (file: string, args: string[], op: SpawnOptions): ChildProcess => {
@@ -893,6 +903,13 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           [PUENTE_CODEX, "--sid", g.sid, "--nombre", g.nombre, "--modelo", g.modelo, "--effort", g.effort, "--cwd", base.cwd, "--modo", g.modo ?? MODO_DEFAULT],
           // Como el de Gemini: el Electron del motor como Node pelado. Codex usa su login de ChatGPT (el puente saca OPENAI_API_KEY).
           { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_CODEX_PREFACIO: undefined, TRAMA_CODEX_PREFACIO_ARCHIVO: prefacioArchivo, TRAMA_CODEX_RELEVO: relevo } },
+        )
+      : clase === "grok"
+      ? nacer(
+          process.execPath,
+          [PUENTE_DSH, "--sid", g.sid, "--nombre", g.nombre, "--modelo", g.modelo, "--effort", g.effort, "--cwd", base.cwd, "--modo", g.modo ?? MODO_DEFAULT],
+          // El mismo puente ACP, con la sesión de `grok login` de la persona: la clave de API la saca `entornoConsultaGrok`.
+          { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_DSH_PREFACIO: undefined, TRAMA_DSH_PREFACIO_ARCHIVO: prefacioArchivo, ...(mcpAcp ? { TRAMA_MCP_ACP: mcpAcp } : {}), TRAMA_DSH_RELEVO: relevo } },
         )
       : clase === "opencode"
       ? nacer(
@@ -1754,7 +1771,7 @@ export async function mandarDirecto(x: { sid: string; texto: string; imagenes?: 
   p.directos.push(texto.trim());
   // El puente de Gemini lo entrega en el próximo límite de paso de agy (corta a agy y sigue en la misma conversación) y devuelve el eco.
   // El de Codex no corta el turno: lo pone primero en el que sigue y ahí devuelve el eco.
-  p.p.stdin!.write(lineaUsuario((x.nota ?? "") + dicho, imagenes, p.clase === "gemini" || p.clase === "dsh" || p.clase === "opencode" || p.clase === "codex"));
+  p.p.stdin!.write(lineaUsuario((x.nota ?? "") + dicho, imagenes, p.clase === "gemini" || p.clase === "dsh" || p.clase === "opencode" || p.clase === "codex" || p.clase === "grok"));
   // Primero el mensaje y después soltar la pregunta: `claude` lo entrega junto con el resultado de la herramienta que esperaba.
   if (x.persona) soltarPreguntas(sid, p);
 }
@@ -2078,7 +2095,7 @@ const conVista = (g: Guardado) => !!(g.cambios?.length || g.cortes?.length || g.
 
 /** De qué motor es el transcript de un sid que no está en `lideres.json` (Claude si no hay de ninguno de los otros). */
 async function familiaDeTranscript(sid: string): Promise<Familia> {
-  for (const f of ["gemini", "dsh", "opencode", "codex"] as const) if (await transcriptFamilia(sid, f)) return f;
+  for (const f of ["gemini", "dsh", "opencode", "codex", "grok"] as const) if (await transcriptFamilia(sid, f)) return f;
   return "claude";
 }
 
@@ -2546,7 +2563,7 @@ async function anotar(
   }
   const t = await transcriptDe(sid);
   if (!t) return { ok: false, motivo: "sinSesion" };
-  const deLaFamilia = t === transcriptGemini(sid) ? "gemini" : t === transcriptDsh(sid) ? "dsh" : t === transcriptOpencode(sid) ? "opencode" : t === transcriptCodex(sid) ? "codex" : "claude";
+  const deLaFamilia = t === transcriptGemini(sid) ? "gemini" : t === transcriptDsh(sid) ? "dsh" : t === transcriptOpencode(sid) ? "opencode" : t === transcriptCodex(sid) ? "codex" : t === transcriptGrok(sid) ? "grok" : "claude";
   const f = await open(t, "r").catch(() => null);
   if (!f) return { ok: false, motivo: "sinSesion" };
   let cwd: string | null;
@@ -3156,6 +3173,8 @@ export async function transcriptDe(sid: string, cwd?: string): Promise<string | 
   if (await hay(opencode)) return opencode;
   const codex = transcriptCodex(sid);
   if (await hay(codex)) return codex;
+  const grok = transcriptGrok(sid);
+  if (await hay(grok)) return grok;
   for (const d of await readdir(PROYECTOS).catch(() => [] as string[])) {
     const f = path.join(PROYECTOS, d, `${sid}.jsonl`);
     if (await hay(f)) return enteroDe(f);
@@ -3176,7 +3195,7 @@ const deWorkerComprimido = (sid: string) => restaurarPorSid(PROYECTOS, sid).catc
 export async function transcriptFamilia(sid: string, familia: Familia, cwd?: string): Promise<string | null> {
   if (!SID.test(sid)) throw errorT("main.sesionRara", { v: sid });
   const hay = (f: string) => access(f).then(() => true, () => false);
-  const propio = familia === "gemini" ? transcriptGemini(sid) : familia === "dsh" ? transcriptDsh(sid) : familia === "opencode" ? transcriptOpencode(sid) : familia === "codex" ? transcriptCodex(sid) : null;
+  const propio = familia === "gemini" ? transcriptGemini(sid) : familia === "dsh" ? transcriptDsh(sid) : familia === "opencode" ? transcriptOpencode(sid) : familia === "codex" ? transcriptCodex(sid) : familia === "grok" ? transcriptGrok(sid) : null;
   if (propio) return (await hay(propio)) ? propio : null;
   const directa = path.join(PROYECTOS, dirProyecto(cwd ?? HOME), `${sid}.jsonl`);
   if (await hay(directa)) return enteroDe(directa);
@@ -3222,6 +3241,8 @@ export const transcriptDsh = (sid: string) => path.join(ESTADO, "dsh", `${sid}.j
 /** El transcript de un líder de opencode (lo escribe el mismo puente que el de dsh): `$HILOS_STATE/opencode/<sid>.jsonl`. */
 export const transcriptOpencode = (sid: string) => path.join(ESTADO, "opencode", `${sid}.jsonl`);
 
+/** El transcript de un líder de Grok (lo escribe el puente ACP, dsh-puente.ts): `$HILOS_STATE/grok/<sid>.jsonl`. */
+export const transcriptGrok = (sid: string) => path.join(ESTADO, "grok", `${sid}.jsonl`);
 /** El transcript de un líder de ChatGPT (lo escribe su puente, codex-puente.ts): `$HILOS_STATE/codex/<sid>.jsonl`. */
 export const transcriptCodex = (sid: string) => path.join(ESTADO, "codex", `${sid}.jsonl`);
 

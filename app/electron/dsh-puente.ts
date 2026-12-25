@@ -1,4 +1,5 @@
-// (También sirve a los líderes de `opencode:<proveedor>/<modelo>`: el mismo puente con `opencode acp` por detrás; el motor sale del prefijo del modelo.)
+// (También sirve a los líderes de `opencode:<proveedor>/<modelo>`, con `opencode acp` por detrás, y a los de `grok:<modelo>`, con `grok agent stdio`:
+// el motor sale del prefijo del modelo. Lo propio de Grok —permisos, guardia, candado— está en grok-lider.ts.)
 // El puente de un líder de DeepSeek Harness (`dsh`): un proceso Node que habla el stream-json de `claude -p` por
 // stdin/stdout (lo que lider.ts ya maneja: cola, interrupción, estado, fin de turno) y por dentro corre UN `dsh --profile acp`
 // vivo por líder, hablándole ACP (acp.ts). Lo lanza lider.ts en lugar de `claude` (como agy-puente.ts con Gemini). Sin Electron.
@@ -21,12 +22,16 @@
 // Escribe además, como Claude Code: su transcript (`$HILOS_STATE/dsh/<sid>.jsonl`, mismo formato que el de agy-puente) y su
 // `sessions/<pid>.json` (la barra lo ve vivo; `pa` busca al jefe de un worker subiendo por los padres hasta un pid con ese archivo).
 import { randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import path from "node:path";
 import os from "node:os";
-import { ClienteAcp, ErrorAcp, describirError, type BloqueAcp } from "./acp.ts";
-import { entornoAgy } from "./binario.ts";
+import { ClienteAcp, ErrorAcp, describirError, type BloqueAcp, type DecisionPermiso, type PedidoPermiso } from "./acp.ts";
+import { entornoAgy, hallarGrok } from "./binario.ts";
+import { armarGrokLider, decidirGrok, entradaClaude, errorConocidoGrok, nombreGrok, parsearGrok, pedidoGrok, ponerPluginGuardia } from "./grok-lider.ts";
+import { VENTANA_GROK_DEFECTO } from "./cli/grok-modelos.ts";
+import { grokSinConversacion } from "./cli/pa/cupo-grok.ts";
+import { carpetaHooksNota } from "./cierre-cupo-texto.ts";
 import { urlConCuerpo } from "./dsh-cuerpo.ts";
 import { contextoLocal, entornoDsh, escribirParche, esErrorCuota, falta, mensajeCuotaOpencode, parsearModelo, resolverDsh, valorModeloAcp } from "./dsh.ts";
 import { effortParaAcp, esModeloGo, politicaOpencode, entornoOpencode, conPermisoFuera, esErrorCuota as esCuotaOc, mensajeCuotaOpencode as mensajeCuotaOc, parsearModelo as parsearOpencode, resolverOpencode } from "./opencode.ts";
@@ -62,7 +67,15 @@ const relevo = (() => {
     return "";
   }
 })();
-const prefacio = [process.env.TRAMA_DSH_PREFACIO ?? "", relevo].filter(Boolean).join("\n\n---\n\n");
+/** El de Grok va en un archivo: en Windows puede superar el tope de una variable de entorno. */
+const prefacioArchivo = (() => {
+  try {
+    return process.env.TRAMA_DSH_PREFACIO_ARCHIVO ? readFileSync(process.env.TRAMA_DSH_PREFACIO_ARCHIVO, "utf8") : "";
+  } catch {
+    return "";
+  }
+})();
+const prefacio = [prefacioArchivo || (process.env.TRAMA_DSH_PREFACIO ?? ""), relevo].filter(Boolean).join("\n\n---\n\n");
 /** Lo que se descartó al volver atrás (lider.ts, `Guardado.cortes`): no se repite en una sesión nueva. Y si el relevo es de una vuelta atrás, ya trae todo. */
 const CORTES = cortesDeEntorno(process.env.TRAMA_CORTES);
 const SIN_REPETIR = process.env.TRAMA_SIN_REPETIR === "1";
@@ -83,7 +96,11 @@ const SIN_NUBE_WEB =
 
 /** El motor de este puente: `dsh:<proveedor>/<modelo>` (dsh --profile acp) u `opencode:<proveedor>/<modelo>` (opencode acp; mismo puente, otro agente ACP). */
 const oc = parsearOpencode(modelo);
-const MOTOR = oc ? "opencode" : "dsh";
+/** El modelo de Grok (`grok-4.6`) si el chat es de Grok. */
+const grok = parsearGrok(modelo);
+const MOTOR = grok ? "grok" : oc ? "opencode" : "dsh";
+/** El modo de permisos del chat. Sólo Grok lo usa: dsh y opencode corren siempre como `acceptEdits`. */
+let modo = grok ? (arg("modo") ?? "default") : "acceptEdits";
 
 const DIR = path.join(ESTADO, MOTOR);
 const TRANSCRIPT = path.join(DIR, `${sid}.jsonl`);
@@ -343,6 +360,13 @@ class Traductor {
     const id = texto(u.toolCallId);
     if (!id || this.herramientas.has(id)) return [];
     const out = this.vaciar();
+    if (grok) {
+      const { nombre, claude } = nombreGrok(u);
+      const input = u.rawInput && typeof u.rawInput === "object" ? u.rawInput : {};
+      this.herramientas.set(id, { name: claude ?? nombre, input, emitida: false, resultado: false });
+      if (this.conEntrada(input)) out.push(...this.anunciar(id));
+      return out;
+    }
     const t = herramientaClaude(texto(u.title) ?? "?", u.rawInput);
     this.herramientas.set(id, { name: texto(u.title) ?? "?", input: u.rawInput && typeof u.rawInput === "object" ? u.rawInput : {}, emitida: false, resultado: false });
     if (!oc || this.conEntrada(u.rawInput)) out.push(...this.anunciar(id, t));
@@ -356,7 +380,7 @@ class Traductor {
     const h = this.herramientas.get(id);
     if (!h || h.emitida) return [];
     h.emitida = true;
-    const c = t ?? herramientaClaude(h.name, h.input);
+    const c = t ?? (grok ? { name: h.name, input: entradaClaude(h.name, h.input) } : herramientaClaude(h.name, h.input));
     return [
       this.ev({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id, name: c.name, input: {} } }),
       { type: "assistant", message: { id: `msg_dsh_t_${id}`, role: "assistant", model: modelo, content: [{ type: "tool_use", id, name: c.name, input: c.input }] }, ...this.base() },
@@ -369,12 +393,16 @@ class Traductor {
     if (!id || !h || h.resultado) return [];
     const terminada = u.status === "completed" || u.status === "failed";
     if (u.rawInput && typeof u.rawInput === "object") h.input = { ...h.input, ...u.rawInput };
-    if (!terminada) return oc && this.conEntrada(h.input) ? this.anunciar(id) : [];
+    if (!terminada) return (oc || grok) && this.conEntrada(h.input) ? this.anunciar(id) : [];
     const out = this.anunciar(id);
     h.resultado = true;
     const malo = u.status === "failed";
     let contenido = textoDeContenido(u.content);
     if (!contenido && typeof u.rawOutput?.output === "string") contenido = u.rawOutput.output;
+    if (!contenido && grok) contenido = texto(u.rawOutput) ?? texto(u.rawOutput?.output_for_prompt) ?? texto(u.rawOutput?.error) ?? "";
+    // Lo que Trama negó: Grok sólo sabe que se rechazó; el motivo lo pone la ventana.
+    const negado = negados.get(id);
+    if (negado && malo) contenido = [negado, contenido].filter(Boolean).join("\n");
     contenido = contenido.replace(/^Error: /, malo ? "Error: " : "");
     out.push({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: contenido, ...(malo ? { is_error: true } : {}) }] }, ...this.base() });
     return out;
@@ -406,7 +434,7 @@ class Traductor {
         duration_ms: duracionMs,
         num_turns: 1,
         usage: { input_tokens: this.usado, output_tokens: 0 },
-        modelUsage: { [modelo]: { contextWindow: this.ventana || 262144 } },
+        modelUsage: { [modelo]: { contextWindow: this.ventana || (grok ? VENTANA_GROK_DEFECTO : 262144) } },
         ...this.base(),
       },
     ];
@@ -414,6 +442,52 @@ class Traductor {
 }
 
 // --- dsh ---------------------------------------------------------------------------------------------------------
+
+// --- los permisos de Grok -------------------------------------------------------------------------------------------
+
+/** Por qué Trama negó una herramienta (por su id): sale en su resultado. */
+const negados = new Map<string, string>();
+/** Los permisos que esperan a la persona, por el id del pedido a la ventana. */
+const esperando = new Map<string, (d: DecisionPermiso, motivo?: string) => void>();
+let nPermiso = 0;
+
+const carpetaHooks = grok ? carpetaHooksNota() : null;
+const GUARDIA = carpetaHooks && existsSync(path.join(carpetaHooks, "grok-guard.mjs")) ? path.join(carpetaHooks, "grok-guard.mjs") : null;
+
+/** Un `session/request_permission` de Grok: la guardia y el candado deciden primero; lo que queda se lo pregunta a la ventana como `claude -p`. */
+async function permisoGrok(p: PedidoPermiso): Promise<DecisionPermiso> {
+  const id = String(p.toolCall.toolCallId ?? "");
+  if (interrumpido || !ocupado || p.sessionId !== acpSid) return "cancelar";
+  const pedido = pedidoGrok(p);
+  const d = await decidirGrok(pedido, { modo, cwd, guardia: GUARDIA, env: process.env });
+  if (interrumpido || !ocupado) return "cancelar";
+  if (d.que === "permitir") return "permitir";
+  if (d.que === "negar") {
+    negados.set(id, d.motivo);
+    return "rechazar";
+  }
+  const pid = `grok-${process.pid}-${++nPermiso}`;
+  return new Promise((ok) => {
+    esperando.set(pid, (r, motivo) => {
+      esperando.delete(pid);
+      if (r === "rechazar" && motivo) negados.set(id, motivo);
+      ok(r);
+    });
+    salir({
+      type: "control_request",
+      request_id: pid,
+      request: { subtype: "can_use_tool", tool_name: pedido!.claude, input: pedido!.input, ...(id ? { tool_use_id: id } : {}), ...(d.motivo ? { decision_reason_type: "hook", decision_reason: d.motivo } : {}) },
+    });
+  });
+}
+
+/** El turno terminó o se cortó: lo que esperaba el sí se cancela y la ventana lo saca. */
+function soltarPermisos() {
+  for (const [id, f] of [...esperando]) {
+    salir({ type: "control_cancel_request", request_id: id });
+    f("cancelar");
+  }
+}
 
 type Imagen = { tipo: string; datos: string };
 /** Un mensaje de la persona: el texto, sus imágenes y si es un «Mandar ya» (`trama_directo`: entra a mitad del turno). */
@@ -570,6 +644,19 @@ function urlDelModelo(): Promise<string> | string | undefined {
   return conCuerpo(url, cuerpo);
 }
 
+/** Grok: ¿el proceso vivo se lanzó en modo plan? Entrar o salir de plan lo relanza (y retoma la misma sesión). */
+let enPlan = false;
+
+/** Su guía pide `{ value: "…" }`; ACP, el texto solo. Se prueba en ese orden. */
+async function configurarGrok(c: ClienteAcp, s: string, id: string, valor: string): Promise<Obj[]> {
+  return (
+    await c.configurar(s, id, { value: valor }).catch((e) => {
+      if (!(e instanceof ErrorAcp)) throw e;
+      return c.configurar(s, id, valor);
+    })
+  ).configOptions;
+}
+
 /** El `dsh` vivo con su sesión lista (lanzándolo y retomando o abriendo la sesión si hace falta). */
 function asegurar(): Promise<void> {
   if (cliente?.activo && acpSid) return Promise.resolve();
@@ -578,12 +665,19 @@ function asegurar(): Promise<void> {
 
 async function levantar(): Promise<void> {
   stderrPerdido = "";
-  if (!prov && !oc) throw new Error(`modelo «${modelo}» no es de dsh ni de opencode (dsh:<proveedor>/<modelo>, opencode:<proveedor>/<modelo>)`);
+  if (!prov && !oc && !grok) throw new Error(`modelo «${modelo}» no es de dsh ni de opencode (dsh:<proveedor>/<modelo>, opencode:<proveedor>/<modelo>)`);
   const env0 = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "CLAUDE_CONFIG_DIR" && k !== "TRAMA_MCP_ACP"));
   let env: Record<string, string | undefined>;
   let comando: string;
   let args: string[];
-  if (oc) {
+  if (grok) {
+    const programa = hallarGrok(process.env, os.homedir());
+    if (!programa) throw new Error(textoT("main.grokFalta"));
+    if (!GUARDIA) throw new Error(textoT("main.grokSinGuardia"));
+    comando = programa;
+    enPlan = modo === "plan";
+    ({ args, env } = armarGrokLider({ programa, slug: grok, plan: enPlan, guardia: ponerPluginGuardia(ESTADO, GUARDIA), env: env0, home: os.homedir(), sid, nombre }));
+  } else if (oc) {
     // opencode usa el login y la config de la persona (su HOME/XDG, sin tocarlos): el modelo se elige por ACP después de abrir la sesión.
     // Con TRAMA_OPENCODE_CUENTA=<id> corre con la cuenta agregada de OpenCode (su XDG_DATA_HOME y XDG_STATE_HOME; opencode-cuenta.ts): si no se puede armar, tira (no se usa
     // la de la persona en silencio). El entorno de la cuenta va ANTES de entornoOpencode: el modelo chico depende del plan de esa cuenta.
@@ -609,7 +703,7 @@ async function levantar(): Promise<void> {
     cwd,
     env,
     raiz: cwd,
-    ...(oc ? { permiso: politicaOpencode(cwd) } : {}),
+    ...(oc ? { permiso: politicaOpencode(cwd) } : grok ? { permiso: permisoGrok, soloUnaVez: true } : {}),
     // Los servidores MCP propios de Trama (Ajustes > Conectores), ya resueltos por lider.ts; ilegible = ninguno.
     mcpServers: mcpDeEntorno(),
     alActualizar: (s, u) => {
@@ -637,9 +731,10 @@ async function levantar(): Promise<void> {
     const lado = leerLado();
     let nueva = true;
     let opciones: Obj[] = [];
-    if (lado.acp_session && c.puedeRetomar) {
+    // Grok: si no sabe retomar sin reenviar la historia, la carga (lo que reenvía no se muestra: `acpSid` todavía no está).
+    if (lado.acp_session && (c.puedeRetomar || (grok && c.puedeCargar))) {
       try {
-        opciones = (await c.retomar(lado.acp_session, cwd)).configOptions;
+        opciones = (await (c.puedeRetomar ? c.retomar(lado.acp_session, cwd) : c.cargar(lado.acp_session, cwd))).configOptions;
         acpSid = lado.acp_session;
         nueva = false;
         if (process.env.TRAMA_DSH_AVISO_RED && !!lado.sin_red !== (process.env.TRAMA_DSH_SIN_RED === "1")) {
@@ -648,6 +743,8 @@ async function levantar(): Promise<void> {
         }
       } catch (e) {
         if (!(e instanceof ErrorAcp)) throw e; // se cayó dsh: eso no es "no hay sesión"
+        // Sin sesión iniciada, sin cupo o sin red la conversación guardada sigue sirviendo: no se tira.
+        if (grok && !grokSinConversacion(`${e.message} ${JSON.stringify(e.data ?? "")}`)) throw e;
         process.stderr.write(`dsh-puente: no se pudo retomar ${lado.acp_session} (${e.message}): sesión nueva\n`);
       }
     }
@@ -658,9 +755,12 @@ async function levantar(): Promise<void> {
       guardarLado(acpSid);
     }
     // Una sesión retomada trae el modelo con el que se guardó: si el líder cambió de modelo, se le dice.
-    const quiero = oc ? oc.valor : valorModeloAcp(prov!.proveedor, prov!.modelo);
+    const quiero = grok ?? (oc ? oc.valor : valorModeloAcp(prov!.proveedor, prov!.modelo));
     const actualOpt = opciones.find((o) => o?.id === "model")?.currentValue;
-    if (actualOpt !== undefined && actualOpt !== quiero) opciones = (await c.configurar(acpSid, "model", quiero)).configOptions;
+    if (grok) {
+      if (actualOpt !== quiero) opciones = await configurarGrok(c, acpSid, "model", quiero);
+      if (effort) await configurarGrok(c, acpSid, "reasoning_effort", effort).catch((e) => process.stderr.write(`grok: esfuerzo «${effort}» no aplicado (${String((e as Error)?.message ?? e).slice(0, 200)})\n`));
+    } else if (actualOpt !== undefined && actualOpt !== quiero) opciones = (await c.configurar(acpSid, "model", quiero)).configOptions;
     // opencode sin la opción `model` (o sin su valor actual) en `configOptions`: no se sabe con qué modelo quedó la sesión, se lo elige igual
     // (si lo rechaza se avisa por stderr y el turno sigue). dsh no: lleva el modelo fijo en su `--patch`.
     else if (actualOpt === undefined && oc) {
@@ -693,6 +793,10 @@ function textoDeError(e: unknown): string {
   const secretos = [process.env.OPENCODE_API_KEY, process.env.DEEPSEEK_API_KEY, ...secretosMcp()];
   // El detalle de un error JSON-RPC (`error.data`) también puede traer la cuota: cuenta como parte del error.
   const datos = e instanceof ErrorAcp && e.data != null ? (typeof e.data === "string" ? e.data : JSON.stringify(e.data)) : "";
+  if (grok) {
+    const conocido = errorConocidoGrok(`${String((e as Error)?.message ?? e)}\n${datos}\n${cliente?.stderr || stderrPerdido}`);
+    if (conocido) return conocido;
+  }
   const err = [cliente?.stderr || stderrPerdido, causaCorte && causaCorte !== "sin-eventos" ? causaCorte : "", datos].filter(Boolean).join("\n");
   // OpenCode Go: el cupo es por modelo. Un 429 marca agotado SOLO este modelo (~5 h); los demás de Go y el límite de los gratis no se tocan.
   if (oc && esModeloGo(oc.valor) && esCuotaOc(`${String((e as Error)?.message ?? e)}\n${err}`)) {
@@ -745,6 +849,7 @@ let temporizadorCancelar: NodeJS.Timeout | null = null;
 
 /** `session/cancel`; si dsh no cierra el turno a tiempo se lo mata (la sesión se retoma después). */
 function cancelarPrompt(plazo = MS_CANCELAR) {
+  soltarPermisos();
   if (!cliente || !acpSid) return;
   cliente.cancelar(acpSid);
   if (temporizadorCancelar) clearTimeout(temporizadorCancelar);
@@ -809,9 +914,15 @@ async function turno(m: Mensaje) {
   let error: string | null = null;
   try {
     refrescarClave();
+    if (grok && cliente?.activo && enPlan !== (modo === "plan")) {
+      await cliente.cerrar();
+      cliente = null;
+      acpSid = null;
+    }
     await asegurar();
     let enviado = { texto: faltaPrefacio ? conPrefacio(m.texto, previo) : m.texto, imagenes: m.imagenes };
     faltaPrefacio = false;
+    if (grok && modo === "plan") enviado = { ...enviado, texto: `${NOTA_PLAN}\n\n${enviado.texto}` };
     if (avisoRed) enviado = { ...enviado, texto: `${avisoRed}\n\n${enviado.texto}` };
     avisoRed = "";
     // Un «Mandar ya» que llegó mientras arrancaba dsh (todavía no había qué cancelar) va junto con el mensaje, en el mismo prompt.
@@ -837,6 +948,7 @@ async function turno(m: Mensaje) {
         }
         continue;
       }
+      if (grok && motivo === "refusal") error = textoT("main.grokRechazo");
       if (motivo === "max_tokens") error = `${modelo} llegó al máximo de tokens de salida y cortó la respuesta.`;
       break;
     }
@@ -844,6 +956,8 @@ async function turno(m: Mensaje) {
     error = interrumpido ? null : textoDeError(e);
   }
   actual = null;
+  soltarPermisos();
+  negados.clear();
   const ultimo = tr;
   for (const o of ultimo.cerrarAbiertas(interrumpido ? "Interrumpido." : (error ?? "El turno terminó antes de que esta herramienta contestara."))) salida(o);
   if (ultimo.usado) guardarLado(acpSid ?? leerLado().acp_session, ultimo.usado);
@@ -858,7 +972,7 @@ async function turnoSeguro(m: Mensaje) {
   try {
     await turno(m);
   } catch (e) {
-    const motivo = `el puente de dsh falló: ${String((e as Error)?.message ?? e).slice(0, 300)}`;
+    const motivo = `el puente de ${MOTOR} falló: ${String((e as Error)?.message ?? e).slice(0, 300)}`;
     process.stderr.write(`dsh-puente: ${motivo}\n`);
     try {
       for (const o of new Traductor().fin(motivo, 0)) salir(o);
@@ -929,6 +1043,10 @@ process.on("unhandledRejection", (e) => {
   process.stderr.write(`dsh-puente: promesa rechazada sin atrapar: ${String((e as Error)?.stack ?? e)}\n`);
 });
 
+/** En plan Grok no puede editar (`--deny Edit`): se le dice, para que no lo intente. */
+const NOTA_PLAN = "[Modo plan: podés leer, buscar y pensar, pero no editar archivos ni cambiar nada. Proponé el plan en tu respuesta; la persona cambia de modo cuando lo aprueba.]";
+const MODOS_GROK = new Set(["default", "acceptEdits", "plan", "bypassPermissions"]);
+
 const lector = createInterface({ input: process.stdin });
 lector.on("line", (linea) => {
   let o: any;
@@ -942,15 +1060,23 @@ lector.on("line", (linea) => {
     switch (q.subtype) {
       case "initialize":
         // dsh corre en `workspace-write` (escribe sólo bajo el cwd, sin preguntar); sin comandos ni output styles.
-        return respuesta(o.request_id, { commands: [], current_permission_mode: "acceptEdits", available_output_styles: [] });
+        // El chat de Grok sí tiene modos: los aplica `permisoGrok`.
+        return respuesta(o.request_id, { commands: [], current_permission_mode: modo, available_output_styles: [] });
       case "interrupt":
         interrumpir();
         return respuesta(o.request_id, {});
       case "set_permission_mode":
-        return respuesta(o.request_id, { mode: "acceptEdits" });
+        if (grok && MODOS_GROK.has(q.mode)) modo = q.mode;
+        return respuesta(o.request_id, { mode: modo });
       default:
-        return fallo(o.request_id, `dsh: ${String(q.subtype)} no aplica a un líder de dsh`);
+        return fallo(o.request_id, `${MOTOR}: ${String(q.subtype)} no aplica a un líder de ${MOTOR}`);
     }
+  }
+  if (o?.type === "control_response") {
+    // Sólo un `allow` claro permite; cualquier otra cosa niega.
+    const r = o.response?.subtype === "success" ? o.response.response : null;
+    esperando.get(String(o.response?.request_id))?.(r?.behavior === "allow" ? "permitir" : "rechazar", typeof r?.message === "string" ? r.message : undefined);
+    return;
   }
   if (o?.type === "user") {
     const m = mensajeDeUsuario(o);

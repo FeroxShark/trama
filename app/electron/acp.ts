@@ -97,6 +97,8 @@ export type OpcionesAcp = {
   tiempoMs?: number;
   /** Los servidores MCP que se le dan a cada sesión (`session/new` y `session/resume`), en el formato de ACP; con valores secretos, nunca se loguean. */
   mcpServers?: unknown[];
+  /** Contestar sólo con «una vez»: sin esa opción se cancela, y nunca se elige una de «siempre» (Grok las guarda en la carpeta de la persona). */
+  soloUnaVez?: boolean;
 };
 
 export type RespuestaInicio = { protocolVersion: number; agentCapabilities: Obj; agentInfo?: Obj; authMethods?: unknown[] };
@@ -150,6 +152,11 @@ export class ClienteAcp {
   /** ¿Anuncia el agente poder retomar sesiones (`session/resume`)? */
   get puedeRetomar(): boolean {
     return !!this.inicio?.agentCapabilities?.sessionCapabilities?.resume;
+  }
+
+  /** ¿Puede volver a cargar una sesión (`session/load`)? Reenvía toda la historia antes de contestar. */
+  get puedeCargar(): boolean {
+    return this.inicio?.agentCapabilities?.loadSession === true;
   }
 
   /** ¿Acepta imágenes en el prompt del modelo actual? */
@@ -223,8 +230,14 @@ export class ClienteAcp {
     return { configOptions: Array.isArray(r?.configOptions) ? r.configOptions : [] };
   }
 
+  /** `session/load`: como `retomar`, pero el agente manda de nuevo toda la historia por `session/update` antes de contestar. */
+  async cargar(sessionId: string, cwd: string): Promise<{ configOptions: Obj[] }> {
+    const r = await this.pedir("session/load", { sessionId, cwd: path.resolve(cwd), mcpServers: this.o.mcpServers ?? [] });
+    return { configOptions: Array.isArray(r?.configOptions) ? r.configOptions : [] };
+  }
+
   /** `session/set_config_option`; `value` va tal cual (dsh pide el modelo como string JSON `["proveedor","modelo"]`). */
-  async configurar(sessionId: string, configId: string, value: string): Promise<{ configOptions: Obj[] }> {
+  async configurar(sessionId: string, configId: string, value: string | { value: string }): Promise<{ configOptions: Obj[] }> {
     const r = await this.pedir("session/set_config_option", { sessionId, configId, value });
     return { configOptions: Array.isArray(r?.configOptions) ? r.configOptions : [] };
   }
@@ -359,7 +372,7 @@ export class ClienteAcp {
       d = "rechazar";
     }
     const quiero = d === "permitir" ? "allow_once" : "reject_once";
-    const op = opciones.find((x) => x.kind === quiero) ?? opciones.find((x) => x.kind.startsWith(d === "permitir" ? "allow" : "reject"));
+    const op = opciones.find((x) => x.kind === quiero) ?? (this.o.soloUnaVez ? undefined : opciones.find((x) => x.kind.startsWith(d === "permitir" ? "allow" : "reject")));
     if (d === "cancelar" || !op) return void responder({ result: { outcome: { outcome: "cancelled" } } });
     responder({ result: { outcome: { outcome: "selected", optionId: op.optionId } } });
   }

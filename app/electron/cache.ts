@@ -16,11 +16,11 @@ export type Cache = { cache_ttl_s: number | null; cache_vence: number | null };
  *  - codex (ChatGPT): caché automático de OpenAI, sin TTL que el stream diga;
  *  - ollama / local: no hay caché de prompt que venza, hay un modelo cargado en memoria hasta su `keep_alive`.
  */
-export type MotorCache = "claude" | "gemini" | "dsh" | "opencode" | "ollama" | "codex";
+export type MotorCache = "claude" | "gemini" | "dsh" | "opencode" | "ollama" | "codex" | "grok";
 
 export function motorDeCache(modelo: string | null | undefined): MotorCache {
   const m = modelo ?? "";
-  return m.startsWith("codex:") ? "codex" : m.startsWith("dsh:") ? "dsh" : m.startsWith("opencode:") ? "opencode" : m.startsWith("ollama:") ? "ollama" : /^(?:gemini(?:-|$)|agy:)/.test(m) ? "gemini" : "claude";
+  return m.startsWith("grok:") ? "grok" : m.startsWith("codex:") ? "codex" : m.startsWith("dsh:") ? "dsh" : m.startsWith("opencode:") ? "opencode" : m.startsWith("ollama:") ? "ollama" : /^(?:gemini(?:-|$)|agy:)/.test(m) ? "gemini" : "claude";
 }
 
 /** Motores con caché automático/implícito sin vencimiento informado en el stream: muestran `⚡ ?` sin marcarse fríos por reloj. */

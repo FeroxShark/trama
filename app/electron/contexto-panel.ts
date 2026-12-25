@@ -56,7 +56,7 @@ const firmaDe = (ruta: string, tr: TranscriptResumido, apagados: Apagados) => `$
  */
 async function desgloseDeOtroMotor(sid: string, l: { clase: string; modelo: string; cwd: string | undefined; local: boolean }, r: Resumen, fresco: boolean): Promise<Desglose> {
   const local = l.local || l.clase === "ollama";
-  const motor = local ? "local" : (l.clase as "gemini" | "dsh" | "opencode" | "codex");
+  const motor = local ? "local" : (l.clase as "gemini" | "dsh" | "opencode" | "codex" | "grok");
   const home = os.homedir();
   const cwd = l.cwd ?? home;
   const compartir = memoriaCompartidaGuardada(motor);

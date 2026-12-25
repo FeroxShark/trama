@@ -4,6 +4,8 @@
 
 /** Gemini 4 por agy: 1 M (el mismo número que `VENTANA_GEMINI` de agy-stream.ts). */
 export const VENTANA_AGY = 1_000_000;
+/** Los de Grok: 256 mil (`VENTANA_GROK_DEFECTO`, cli/grok-modelos.ts). */
+export const VENTANA_GROK = 256_000;
 /** Los modelos de OpenAI por `codex`: 400 mil. */
 export const VENTANA_CODEX = 400_000;
 /** DeepSeek por `dsh`: 128 mil. */
@@ -15,6 +17,7 @@ export const VENTANA_LOCAL = 32_768;
 
 export function ventanaDeMotor(modelo: string | null | undefined): number | null {
   const m = (modelo ?? "").toLowerCase();
+  if (m.startsWith("grok:")) return VENTANA_GROK;
   if (m.startsWith("codex:")) return VENTANA_CODEX;
   if (m.startsWith("dsh:")) return VENTANA_DSH;
   if (m.startsWith("opencode:")) return VENTANA_OPENCODE;

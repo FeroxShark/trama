@@ -165,7 +165,7 @@ export type ConfigOrquestacion = { activo: boolean; modelo?: Eleccion; revision_
 /** Un modelo servido por Ollama: `id` es `ollama:<modelo>` y es lo que se elige en los selectores. */
 export type Local = { id: string; nombre: string; url: string; modelo: string };
 /** Los motores de líder que no son Claude y reciben (o no) la memoria del dueño: la clave de cada uno en `memoria_compartida`. */
-export const MOTORES_MEMORIA = ["gemini", "codex", "dsh", "opencode", "local"] as const;
+export const MOTORES_MEMORIA = ["gemini", "codex", "grok", "dsh", "opencode", "local"] as const;
 export type MotorMemoria = (typeof MOTORES_MEMORIA)[number];
 const esMotorMemoria = (k: string): k is MotorMemoria => (MOTORES_MEMORIA as readonly string[]).includes(k);
 
