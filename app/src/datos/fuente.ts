@@ -4070,7 +4070,8 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     void m.lider.colaYa({ sid, cortar }).catch(() => {});
   },
   async liderColas() {
-    const r = await m.lider.colas().catch(() => []);
+    // Rechaza si no se pudo leer: «no sé» no es «no hay nada en la cola».
+    const r = await m.lider.colas();
     return (Array.isArray(r) ? r : []).flatMap((x) => avisoCola(x) ?? []);
   },
   async programados() {

@@ -2117,6 +2117,7 @@ export const en = {
   "cola.cortar": "Cut and send",
   "cola.guardar": "Save",
   "cola.cancelar": "Cancel",
+  "cola.editadoTarde": "That message had already gone out. Your changes are here.",
   "cola.editarCampo": "Edit the queued message",
   "cola.imagenUna": "One image",
   "cola.imagenN": "{n} images",

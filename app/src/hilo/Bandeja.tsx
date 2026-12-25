@@ -16,6 +16,7 @@ import { MODO } from "../modo";
 import { urlDe } from "./adjuntos";
 import { aplicarOrden, cabecera, canalDe, confirmacion, corrimiento, destinoArrastre, mover, pasoDe, sobraConfirmar, type IconoTab } from "./bandeja-logica";
 import type { Encolado } from "./cola";
+import { guardando as marcarGuardando, leerEdicion, olvidarEdicion, ponerEdicion } from "./cola-edicion";
 import { useCorrector } from "../paneles/ajustes-corrector";
 import { VerFotos } from "./VerArchivo";
 import { Sistema, type IntegrarAviso } from "./Sistema";
@@ -106,7 +107,11 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
   const canal = canalDe({ ocupado, ajeno, directo });
   const paso = canal === "turno" || canal === "fin" ? pasoDe(ind, ahora) : null;
   const [plegadaSid, setPlegadaSid] = useState(() => PLEGADAS.has(sid));
-  const [abierta, setAbierta] = useState<Abierta>(null);
+  // Lo que quedó a medio editar (otro chat, una recarga) se abre como estaba: mientras tanto no sale.
+  const [abierta, setAbierta] = useState<Abierta>(() => {
+    const x = lista.find((y) => leerEdicion(sid, y));
+    return x ? { tipo: "editar", id: x.id } : null;
+  });
   const [arrastre, setArrastre] = useState<Arrastre | null>(null);
   // El orden que se acaba de pedir, hasta que el main conteste: la fila no vuelve a su lugar por un instante.
   const [pedido, setPedido] = useState<readonly number[] | null>(null);
@@ -147,6 +152,10 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
   useEffect(() => {
     if (abierta?.tipo === "confirmar" && sobraConfirmar({ canal, enviar: cab.enviar })) setAbierta(null);
   }, [abierta, canal, cab.enviar]);
+  // El que se editaba ya salió: el editor se fue con él, y no hay nada que retener.
+  useEffect(() => {
+    if (abierta?.tipo === "editar" && !lista.some((x) => x.id === abierta.id)) setAbierta(null);
+  }, [abierta, lista]);
   const plegada = plegadaSid && n > 1 && !error && !abierta;
   const primero = camino[0] ?? visual[0];
 
@@ -160,6 +169,7 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
 
   const quitar = (x: Encolado) => {
     if (abierta?.tipo === "editar" && abierta.id === x.id) setAbierta(null);
+    olvidarEdicion(sid, x.id);
     callado(cola.quitar(sid, x.id));
   };
   const enviarYa = () => {
@@ -573,8 +583,9 @@ const Minis = memo(function Minis({ imagenes }: { imagenes: readonly Imagen[] })
 /** Editar en su lugar: Enter guarda, Shift+Enter baja de línea, Esc cancela. Las imágenes se pueden sacar. */
 function Editor({ sid, x, inicial, archivos, alCerrar }: { sid: string; x: Encolado; inicial: string; archivos: readonly { nombre: string; ruta: string }[]; alCerrar: () => void }) {
   const corrige = useCorrector();
-  const [texto, setTexto] = useState(inicial.trim());
-  const [sin, setSin] = useState<readonly number[]>([]);
+  const [previa] = useState(() => leerEdicion(sid, x));
+  const [texto, setTexto] = useState(previa?.texto ?? inicial.trim());
+  const [sin, setSin] = useState<readonly number[]>(previa?.sin ?? []);
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const campo = useRef<HTMLTextAreaElement>(null);
@@ -587,15 +598,30 @@ function Editor({ sid, x, inicial, archivos, alCerrar }: { sid: string; x: Encol
     c.focus({ preventScroll: true });
     c.setSelectionRange(c.value.length, c.value.length);
   }, []);
+  const finalDe = (v: string) => [v.trim(), archivos.map((a) => t("adjunto.linea", { ruta: a.ruta })).join("\n")].filter(Boolean).join("\n\n");
+  // Cada cambio queda guardado: si el mensaje sale antes, lo editado pasa a la caja (cola-edicion.ts).
+  const cambiar = (v: string, s: readonly number[]) => {
+    setTexto(v);
+    setSin(s);
+    ponerEdicion(sid, x, { texto: v, final: finalDe(v), sin: [...s] });
+  };
+  const cancelar = () => {
+    olvidarEdicion(sid, x.id);
+    alCerrar();
+  };
   const guardar = () => {
     if (vacio || guardando) return;
     setGuardando(true);
     setError(null);
-    const lineas = archivos.map((a) => t("adjunto.linea", { ruta: a.ruta })).join("\n");
-    const final = [texto.trim(), lineas].filter(Boolean).join("\n\n");
-    Promise.resolve(cola.editar(sid, x.id, final, [...sin]))
-      .then(() => alCerrar())
+    marcarGuardando(sid, x.id, true);
+    Promise.resolve(cola.editar(sid, x.id, finalDe(texto), [...sin]))
+      .then(() => {
+        marcarGuardando(sid, x.id, false);
+        cancelar();
+      })
       .catch((e) => {
+        marcarGuardando(sid, x.id, false);
+        cola.repasar(sid); // si ya había salido, lo editado pasa a la caja
         setGuardando(false);
         setError(textoMain(String((e as Error)?.message ?? e)));
       });
@@ -607,7 +633,7 @@ function Editor({ sid, x, inicial, archivos, alCerrar }: { sid: string; x: Encol
         if (e.key !== "Escape") return;
         e.preventDefault();
         e.stopPropagation();
-        alCerrar();
+        cancelar();
       }}
     >
       {imagenes.length ? (
@@ -616,7 +642,7 @@ function Editor({ sid, x, inicial, archivos, alCerrar }: { sid: string; x: Encol
             sin.includes(k) ? null : (
               <div key={k} className="band-mini" data-en-editor>
                 <img src={urlDe(img)} alt="" decoding="async" />
-                <button type="button" className="band-mini-x" aria-label={t("adjunto.quitar")} data-tip={t("adjunto.quitar")} onClick={() => setSin((s) => [...s, k])}>
+                <button type="button" className="band-mini-x" aria-label={t("adjunto.quitar")} data-tip={t("adjunto.quitar")} onClick={() => cambiar(texto, [...sin, k])}>
                   <X size={10} strokeWidth={2.6} aria-hidden="true" />
                 </button>
               </div>
@@ -631,7 +657,7 @@ function Editor({ sid, x, inicial, archivos, alCerrar }: { sid: string; x: Encol
         spellCheck={corrige}
         value={texto}
         aria-label={t("cola.editarCampo")}
-        onChange={(e) => setTexto(e.target.value)}
+        onChange={(e) => cambiar(e.target.value, sin)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
           if (e.key === "Enter" && !e.shiftKey) {
@@ -646,7 +672,7 @@ function Editor({ sid, x, inicial, archivos, alCerrar }: { sid: string; x: Encol
         </p>
       ) : null}
       <div className="band-editor-acc">
-        <button type="button" className="band-sec" data-cancelar-editor onClick={alCerrar}>
+        <button type="button" className="band-sec" data-cancelar-editor onClick={cancelar}>
           {t("cola.cancelar")}
         </button>
         <button type="button" className="band-guardar" data-guardar-editor disabled={vacio || guardando} onClick={guardar}>

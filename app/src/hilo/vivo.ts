@@ -204,7 +204,14 @@ export async function ponerPedidosAlDia(sid: string): Promise<void> {
 /** Volvió la conexión con el motor: lo que cambió mientras tanto puede no haber llegado. */
 const alVolver = () => {
   for (const sid of rehidratados) void ponerPedidosAlDia(sid).catch(() => {});
+  leerColas();
 };
+
+/** Todas las colas, del main. Si no se pudo leer, queda lo que había. */
+function leerColas() {
+  const desde = espejo.marca();
+  void fuente.liderColas().then((cs) => espejo.sincronizar(cs, desde), () => {});
+}
 
 /** Cambió la cola de un líder: lo que salió o entró va a la tanda (como lo que se manda a mano); lo que no llegó, vuelve. */
 function alCola(a: AvisoCola) {
@@ -492,7 +499,7 @@ export function suscribir(sid: string, fn: () => void) {
     main?.conexion?.alCambiar((ok) => ok === true && alVolver());
     // Otra máquina que vuelve (su motor se reinició o estuvo sin red) no repite lo que avisó mientras no estaba.
     main?.maquinas?.alCambiar?.(alVolver);
-    void fuente.liderColas().then((cs) => cs.forEach((a) => espejo.poner(a)));
+    leerColas();
   }
   if (sid && !rehidratados.has(sid)) {
     rehidratados.add(sid);
@@ -606,6 +613,8 @@ export const cola = {
   lista: espejo.lista,
   error: espejo.error,
   suscribir: espejo.suscribir,
+  cargada: espejo.cargada,
+  repasar: espejo.repasar,
   encolar: (sid: string, x: Omit<Encolado, "id">) => fuente.liderEncolar(sid, x),
   elegir: (sid: string, modelo: string, effort: string) => fuente.liderColaSeleccion(sid, modelo, effort),
   quitar: (sid: string, id: number) => fuente.liderColaQuitar(sid, id),

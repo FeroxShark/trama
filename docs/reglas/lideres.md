@@ -202,3 +202,9 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - Dedo: un toque esconde o muestra la barra (nunca cierra ni agranda), dos agrandan en ese punto, tirar hacia abajo cierra, y agrandada contra el borde pasa a la otra.
 - Mouse: la rueda recorre la que no entra y en la que entra no hace nada; Ctrl + rueda agranda hacia el puntero; arrastrar la mueve; doble clic alterna; un clic al costado cierra.
 - Se prueba con `app/scripts/prueba-gestos.mjs`, `prueba-galeria.mjs`, `prueba-visor.mjs` y `medir-visor.mjs` (cuadro por cuadro).
+
+## Lo escrito no se pierde (2026-12-25)
+
+- **Celular (`src/hilo/cajas-locales.ts`):** cada caja va a `localStorage` con cada cambio (texto, `extra` y rutas; las imágenes, sólo a `sessionStorage`). Cada caja es un papel aparte y cada pestaña recuerda qué decía el suyo: si otra lo cambió o lo mandó y acá no se escribió, la sigue; si se escribió en las dos, quedan los dos. Vence a los 30 días.
+- **Lo que viaja (`src/hilo/envios-borrador.ts`):** al mandar, el texto sale de la caja con `partio` y termina en `llego` o `volvio` (que lo une a lo escrito después). Nada de `setTexto(crudo)` en un `catch`. Uno que falló y se ve en el chat o en la cola sale solo de la caja (`conciliar`).
+- **Aparte del texto, en `Borrador.extra`:** la respuesta a medio escribir de cada pregunta (`pregunta-borrador.ts`) y lo editado de un mensaje en cola (`cola-edicion.ts`, que pasa a la caja si el mensaje ya salió).

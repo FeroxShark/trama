@@ -37,6 +37,7 @@ import { MODO } from "../modo";
 import { esTactil, useAngosto } from "../angosto";
 import { pintorCache } from "../tiempo";
 import { cacheAplica, cacheSinTtlDe } from "../../electron/cache";
+import { revisarEdiciones } from "./cola-edicion";
 import { conciliar, desdeCuando, type Dicho, hayFallados, llego, partio as sacarDeLaCaja, volvio } from "./envios-borrador";
 import { BORRADOR_LIDER, cursorDe, escucharBorrador, guardarCursor, leerBorrador, ponerBorrador } from "./borradores";
 import { effortPara } from "./elegir";
@@ -1322,6 +1323,15 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     );
   };
 
+  // Un mensaje de la cola salió mientras se lo editaba: lo editado pasa a la caja.
+  useEffect(() => {
+    if (!sid) return;
+    const ver = () => {
+      if (cola.cargada() && revisarEdiciones(sid, cola.lista(sid))) setNota(tr("cola.editadoTarde"));
+    };
+    ver();
+    return cola.suscribir(sid, ver);
+  }, [sid]);
   // Lo que falló y volvió a la caja pudo haber llegado igual: si se lo ve en el chat o en la cola, sale de la caja (no se manda dos veces).
   const dichos = (): Dicho[] => [...items.flatMap((x) => (x.tipo === "yo" ? [{ texto: x.texto, ts: (x.ts ?? 0) * 1000 }] : [])), ...[...encolados, ...camino].map((x) => ({ texto: x.texto, ts: x.persona ?? 0 }))];
   useEffect(() => {
