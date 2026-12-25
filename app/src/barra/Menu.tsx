@@ -68,7 +68,7 @@ const MUCHOS = 8;
  * no la mueve (el anclaje de scroll de Chromium cuando cambia algo de arriba al
  * llegar datos nuevos) no: el menú sigue en su lugar.
  */
-function useAncla(ancla: HTMLElement | null | undefined, propio: RefObject<HTMLElement | null>, alMoverse: () => void) {
+export function useAncla(ancla: HTMLElement | null | undefined, propio: RefObject<HTMLElement | null>, alMoverse: () => void) {
   const fn = useRef(alMoverse);
   fn.current = alMoverse;
   useEffect(() => {

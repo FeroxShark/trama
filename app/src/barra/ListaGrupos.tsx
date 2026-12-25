@@ -1,7 +1,7 @@
 // La lista de chats en carpetas por proyecto. Arriba, «Calientes»: los proyectos con algo que te espera, corre o sigue tibio, con esos chats
 // siempre a la vista; abajo, «Demás proyectos». Plegar esconde sólo lo frío, y el encabezado dice si ahí adentro algo murió, te espera o está
 // para integrar. La lógica: `grupos-logica.ts`. Arrastrar (el encabezado ordena, un chat sobre otro proyecto se mueve): `arrastre.ts`.
-import { memo, useEffect, useMemo, type ReactNode } from "react";
+import { memo, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, CircleX, Clock, Flame, Folder, GitMerge, Hand, Zap } from "lucide-react";
 import { GENERAL } from "../datos/contrato";
 import { t as tr } from "../i18n";
@@ -25,6 +25,7 @@ import { nombreMaquina, useMaquinas } from "../maquinas";
 import { latir } from "./latido";
 import { EtiquetaMaquina } from "./Maquina";
 import { MarcaProyecto } from "./MarcaProyecto";
+import { alTocarProyecto, chatsDelMenu, MenuProyecto, type ChatMenu } from "./MenuProyecto";
 import { Reloj } from "./piezas";
 import { estiloProyecto } from "./Riel";
 import { esTactil, useAngosto } from "../angosto";
@@ -62,6 +63,8 @@ type Props = {
   /** Las conversaciones de Claude Code y los archivados del proyecto, al final del grupo abierto. */
   otros: (proyecto: string) => ReactNode;
   arrastra: boolean;
+  /** Un chat nuevo en ese proyecto (el «+» de su menú). */
+  alNueva: (proyecto: string) => void;
 };
 
 export function ListaGrupos(p: Props) {
@@ -140,6 +143,19 @@ function GrupoProyecto({ g, vivo, p }: { g: Grupo; vivo: boolean; p: Props }) {
   const mas = !pliega ? "" : abierto ? tr("barra.verMenos") : resto > 0 ? tr("grupo.mas", { n: cuentaCorta(resto) }) : g.otros ? tr("grupo.mas", { n: cuentaCorta(g.otros) }) : "";
   const etiqueta = [nombre, ...senales.map((s) => s.t), vivo ? mas : tr(cuenta === 1 ? "grupo.chats1" : "grupo.chatsN", { n: cuenta })].filter(Boolean).join(", ");
   const mueve = p.arrastra && g.proyecto !== GENERAL && g.proyecto !== OTRAS;
+  // En la computadora, un proyecto quieto y plegado abre su menú al costado. Desplegado («Ver todos»), tocarlo lo pliega.
+  const toque = alTocarProyecto({ vivo, angosto, pliega, abierto });
+  const conMenu = toque === "menu";
+  const [menu, setMenu] = useState<HTMLElement | null>(null);
+  const idMenu = useId();
+  const cerrarMenu = (volver: boolean) => {
+    if (volver) menu?.focus();
+    setMenu(null);
+  };
+  const conElMenu = (hacer: () => void) => {
+    cerrarMenu(true);
+    hacer();
+  };
   return (
     <div className="gl-proy" style={estiloProyecto(g.proyecto)} data-proyecto={g.proyecto} data-fuera={g.proyecto === OTRAS ? "" : undefined} data-mueve={mueve ? g.proyecto : undefined} data-grupo={mueve ? CARPETAS : undefined}>
       <h4 className="gl-cab-fila">
@@ -147,10 +163,16 @@ function GrupoProyecto({ g, vivo, p }: { g: Grupo; vivo: boolean; p: Props }) {
           type="button"
           className="gl-cab"
           data-carpeta={g.proyecto}
-          aria-expanded={pliega ? abierto : undefined}
+          aria-expanded={conMenu ? !!menu : pliega ? abierto : undefined}
+          aria-haspopup={conMenu ? "menu" : undefined}
+          aria-controls={conMenu && menu ? idMenu : undefined}
           aria-label={etiqueta}
-          data-tip={!esTactil() && senales.length ? senales.map((s) => s.t).join(" · ") : undefined}
-          onClick={() => pliega && p.alAlternar(g.proyecto)}
+          data-tip={!esTactil() && !menu && senales.length ? senales.map((s) => s.t).join(" · ") : undefined}
+          onClick={(e) => {
+            if (conMenu) setMenu(menu ? null : e.currentTarget);
+            else if (toque) p.alAlternar(g.proyecto);
+          }}
+          onContextMenu={() => setMenu(null)}
         >
           <MarcaProyecto proyecto={g.proyecto} nombre={nombre} />
           <span className="gl-nom" data-aqui={tr("barra.moverAqui")}>{nombre}</span>
@@ -185,6 +207,19 @@ function GrupoProyecto({ g, vivo, p }: { g: Grupo; vivo: boolean; p: Props }) {
       ) : null}
       {frias.length ? <ul className="lp-lista">{frias.map((e) => <Frio key={e.clave} e={e} nombre={nombre} p={p} />)}</ul> : null}
       {abierto && g.otros > 0 && !p.fijo ? <div className="gl-otros">{p.otros(g.proyecto)}</div> : null}
+      {conMenu && menu ? (
+        <MenuProyecto
+          id={idMenu}
+          ancla={menu}
+          nombre={nombre}
+          cuenta={cuentaCorta(cuenta)}
+          chats={chatsDelMenu(g.frias, p)}
+          alCerrar={cerrarMenu}
+          alAbrir={(c: ChatMenu) => conElMenu(() => (c.lider ? p.alAbrirLider(c.id) : p.alAbrirWorker(c.id)))}
+          alNuevo={g.proyecto === OTRAS ? undefined : () => conElMenu(() => p.alNueva(g.proyecto))}
+          alVerTodos={() => conElMenu(() => p.alAlternar(g.proyecto))}
+        />
+      ) : null}
     </div>
   );
 }

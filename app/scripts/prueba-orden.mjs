@@ -246,7 +246,7 @@ const todos = async () => {
 };
 /** Abre todas las carpetas plegadas. */
 const desplegar = async () => {
-  await a.en(() => document.querySelectorAll('.gl-cab[aria-expanded="false"]').forEach((b) => b.click()));
+  await a.en(() => document.querySelectorAll('.gl-cab[aria-expanded="false"]').forEach((b) => { b.click(); document.querySelector('.mp-todos')?.click(); }));
   await espera(300);
 };
 /** «Ver sólo este proyecto», del clic derecho en su encabezado. */
@@ -277,7 +277,10 @@ try {
   ok(await a.en((c) => document.querySelectorAll(`.calientes [data-lider="${c}"]`).length === 1 && document.querySelectorAll(`.gl [data-lider="${c}"]`).length === 1 && !document.querySelector(".gl .lp-abrir"), CUATRO), "plegado se ve el chat caliente, una vez, y nada de lo frío");
   const grupo = () => a.en(() => ({ abierto: document.querySelector('.gl-cab[data-carpeta="atlas"]')?.getAttribute("aria-expanded"), filas: document.querySelectorAll('.gl-proy[data-proyecto="atlas"] .lp-fila').length }));
   ok(igual(await grupo(), { abierto: "false", filas: 0 }), `atlas nace plegado: ${JSON.stringify(await grupo())}`);
-  await a.en(() => document.querySelector('.gl-cab[data-carpeta="atlas"]').click());
+  await a.en(() => {
+    document.querySelector('.gl-cab[data-carpeta="atlas"]').click();
+    document.querySelector('.mp-todos')?.click();
+  });
   await espera(300);
   ok(igual(await grupo(), { abierto: "true", filas: 3 }), `el encabezado lo abre: ${JSON.stringify(await grupo())}`);
   await a.cdp("Page.reload", {});
