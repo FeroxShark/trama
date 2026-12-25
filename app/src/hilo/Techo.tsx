@@ -1,7 +1,7 @@
 // El techo de la caja de escribir: lo que está corriendo en este chat, en una sola pieza con el mensaje en espera (Bandeja.tsx) y la caja. Cerrado
 // es una línea: lo más importante con palabras y cuánto más hay. Abierto, hasta tres partes (Ahora, Workers, De fondo), cada cosa con su tiempo, su
 // salida y Parar. Sin nada corriendo no está. Qué se cuenta y qué manda lo decide techo-logica.ts: cada cosa entra una sola vez.
-// La caja está anclada abajo: lo que aparece crece para arriba y ella no se mueve (techo.css).
+// La caja está anclada abajo: lo que aparece crece para arriba y ella no se mueve (techo-caja.css).
 import { memo, useId, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ChevronDown, ChevronRight, CircleX } from "lucide-react";
@@ -26,7 +26,7 @@ import { IconoClave } from "./IconoAccion";
 import { Parar } from "./Parar";
 import { Compactando, Pasando } from "./Posta";
 import { armarTecho, lineaTecho, unaSola, type FilaTecho, type Techo as Datos } from "./techo-logica";
-import "./techo.css";
+import "./techo-caja.css";
 
 /** Lo que hace el líder según quien monta la caja: `vivo`, lo cuenta su stream; con `desde`, trabaja y no dice en qué; `null`, nada que mostrar acá. */
 export type PasoChat = "vivo" | "pasando" | { desde: number | null } | { compacta: number | null } | null;

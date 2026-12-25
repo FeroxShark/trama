@@ -135,7 +135,7 @@
     & .hilo .caja.pozo:not(.lider-ajeno, [data-arrastra], :focus-within) {
       border-color: transparent;
     }
-    /* La pieza única de abajo (hilo/techo.css: lo que corre, lo que espera y la caja): el marco es un velo, no un bloque opaco. */
+    /* La pieza única de abajo (hilo/techo-caja.css: lo que corre, lo que espera y la caja): el marco es un velo, no un bloque opaco. */
     & .hilo .compo {
       --borde-2: var(--estilo-linea);
       --control-relleno: var(--estilo-velo);

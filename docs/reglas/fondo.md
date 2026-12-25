@@ -12,7 +12,7 @@ rutas libres. La salida de un Agent es un enlace al transcript (fuera del tempor
 
 ## El techo de la caja: lo que está corriendo en un chat
 
-- **Una sola pieza (`app/src/hilo/Techo.tsx`, `techo.css`):** `.compo` envuelve, de arriba abajo, el techo (lo que corre), la cola (`Bandeja.tsx`) y la caja. El marco se dibuja por
+- **Una sola pieza (`app/src/hilo/Techo.tsx`, `techo-caja.css`):** `.compo` envuelve, de arriba abajo, el techo (lo que corre), la cola (`Bandeja.tsx`) y la caja. El marco se dibuja por
 fuera (`.compo::before`, `--marco`), así que la caja no se mueve ni un píxel cuando algo aparece: todo crece para arriba. Nada de lo que corre va en otra tarjeta suelta.
 - **Cada cosa se cuenta una vez (`techo-logica.ts`, `armarTecho`):** una tarea de fondo o un paso que sólo espera a un worker (`pa --esperar … --id X`, `--esperar-todos`) ES ese worker.
 La línea cerrada dice lo más importante (el paso, si no los workers, si no lo de fondo) y «+N»; sin nada corriendo no hay línea. Lo cubre `tests/techo-logica.test.ts`.

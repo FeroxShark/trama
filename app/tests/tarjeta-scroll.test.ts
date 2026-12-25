@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const css = readFileSync(new URL("../src/hilo/techo.css", import.meta.url), "utf8");
+const css = readFileSync(new URL("../src/hilo/techo-caja.css", import.meta.url), "utf8");
 const regla = (sel: string) => css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.*+?^${}()|[\]\\>]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[1] ?? "";
 
 test("techo abierto: se desplazan las partes juntas; ni los pasos ni la lista de progreso suman otra barra, y el pie queda a la vista", () => {
