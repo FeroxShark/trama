@@ -154,7 +154,7 @@
     --mensaje-propio: color-mix(in srgb, var(--estilo-gris) 45%, transparent);
     --estilo-caja: color-mix(in srgb, var(--estilo-gris) 28%, transparent);
     --estilo-bloque: color-mix(in srgb, var(--estilo-gris) 16%, transparent);
-    --estilo-elegida: color-mix(in srgb, var(--estilo-gris) 34%, transparent);
+    --estilo-elegida: color-mix(in srgb, var(--estilo-gris) 32%, transparent);
 
     &[data-vidrio="si"] {
       --tinte-panel: color-mix(in srgb, var(--vidrio) 68%, transparent);
