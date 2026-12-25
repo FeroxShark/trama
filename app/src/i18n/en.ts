@@ -5190,7 +5190,6 @@ export const en = {
   // The project tray above the chat list.
   "riel.uso": "Usage",
   "riel.usoLeyenda": "highest use of each",
-  "riel.medidorPorGoogle": "by Google",
   "riel.usoEsta": "This machine",
   "riel.usoEstaCorto": "This PC",
   "riel.sinTopeCorto": "free",

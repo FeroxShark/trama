@@ -6,7 +6,7 @@
 // ("sin dato"), que con la primera respuesta de un líder de la app aparecen los dos límites (los
 // dice su stream: un `claude -p` no tiene statusline), que quedan guardados (`uso.json`), que un
 // statusline nuevo de una terminal sigue valiendo y que el tope de 5 h se ve entero. Mira el medidor de Claude
-// del riel (`.med`, src/barra/CuposRiel.tsx): sus dos cifras, su globo y el detalle que abre.
+// del riel (`.med`, src/barra/CuposRiel.tsx): su número (la ventana más usada), su globo y el detalle que abre.
 // Nada toca `pa` ni a Claude de verdad: todo es temporal o falso.
 //   npm run build && node scripts/prueba-uso.mjs        (FOTOS=<carpeta> deja capturas)
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -122,32 +122,27 @@ async function mandar(texto) {
   await cdp("Input.insertText", { text: texto });
   await tecla("Enter", 13);
 }
-/** El medidor de Claude: por ventana (5 h y semana), su cifra, el nivel del aviso y lo que mide; y lo que dicen el globo y el lector de pantalla. */
+/** La columna de Claude en la tira: su número (la ventana más usada), el nivel del aviso y lo que mide; y lo que dicen el globo y el lector de pantalla. */
 const medidor = () =>
   en(() => {
     const m = [...document.querySelectorAll(".uso-riel .med")].find((e) => e.querySelector(".med-nombre")?.textContent === "Claude");
-    if (!m) return null;
-    const barras = [...m.querySelectorAll(".med-barra")];
+    const n = m?.querySelector(".med-n");
+    if (!n) return null;
     return {
-      ventanas: [...m.querySelector(".med-cifras").children].map((c, i) => ({
-        cifra: c.textContent,
-        nivel: c.dataset.nivel ?? null,
-        llena: barras[i]?.querySelector("i").style.getPropertyValue("--p"),
-        sin: barras[i]?.hasAttribute("data-sin"),
-        alto: Math.round(c.getBoundingClientRect().height),
-      })),
+      cifra: n.textContent,
+      nivel: n.dataset.nivel ?? null,
+      llena: m.querySelector(".med-linea > i")?.style.getPropertyValue("--p") ?? null,
+      sin: m.querySelector(".med-linea")?.hasAttribute("data-sin"),
+      alto: Math.round(n.getBoundingClientRect().height),
       globo: m.dataset.tip ?? "",
       aria: m.getAttribute("aria-label") ?? "",
     };
   });
-const con = (cifras) =>
+const con = (cifra) =>
   hasta(
-    (cifras) => {
-      const m = [...document.querySelectorAll(".uso-riel .med")].find((e) => e.querySelector(".med-nombre")?.textContent === "Claude");
-      return !!m && JSON.stringify([...m.querySelector(".med-cifras").children].map((b) => b.textContent)) === JSON.stringify(cifras);
-    },
+    (cifra) => [...document.querySelectorAll(".uso-riel .med")].some((e) => e.querySelector(".med-nombre")?.textContent === "Claude" && e.querySelector(".med-n")?.textContent === cifra),
     10,
-    cifras,
+    cifra,
   );
 /** Abre el detalle desde el medidor de Claude, lo lee y lo cierra con Esc. */
 async function detalle() {
@@ -178,13 +173,13 @@ async function foto(nombre) {
 }
 
 try {
-  ok(await con(["–", "–"]), "la app abrió y el medidor de Claude está, con una raya por límite (nunca un 0 inventado)");
+  ok(await con("—"), "la app abrió y Claude está en la tira, con una raya (nunca un 0 inventado)");
 
   // --- Sin dato: lo dice, no queda vacío ---------------------------------------------------
   let m = await medidor();
-  ok(m?.ventanas.length === 2 && m.ventanas.every((v) => v.sin && v.alto > 8), `los dos límites ocupan su lugar: ${JSON.stringify(m?.ventanas)}`);
-  ok(/5 horas: sin dato/.test(m?.globo) && /Semana: sin dato/.test(m?.globo), `sin ninguna lectura que valga, el globo dice "sin dato" de cada uno: ${JSON.stringify(m?.globo)}`);
-  ok(/5 horas: sin dato/.test(m?.aria) && /Semana: sin dato/.test(m?.aria), "y también para un lector de pantalla");
+  ok(m?.sin && m.alto > 8, `el número ocupa su lugar: ${JSON.stringify(m)}`);
+  ok(/Claude: sin dato/.test(m?.globo), `sin ninguna lectura que valga, el globo dice "sin dato": ${JSON.stringify(m?.globo)}`);
+  ok(/Claude: sin dato/.test(m?.aria), "y también para un lector de pantalla");
   let d = await detalle();
   ok(d?.ventanas.length === 2 && d.ventanas.every((v) => v[1] === "—" && v[2] === "sin dato"), `el detalle también: ${JSON.stringify(d?.ventanas)}`);
   ok(d?.releer, "Actualizar límites se puede tocar");
@@ -194,12 +189,12 @@ try {
   await tecla("N", 78, CTRL);
   ok(await hasta(() => !!document.querySelector(".caja-zona textarea"), 8), "Ctrl+N abre un líder nuevo");
   await mandar("hola");
-  ok(await con(["12", "34"]), "con la primera respuesta del líder aparecen los dos: 12 % y 34 %");
+  ok(await con("34 %"), "con la primera respuesta del líder aparece el más usado: 34 %");
   m = await medidor();
-  ok(m?.ventanas.map((v) => v.llena).join() === "12%,34%" && m.ventanas.every((v) => !v.sin), `con las barras llenas hasta ahí: ${JSON.stringify(m?.ventanas)}`);
+  ok(m?.llena === "34%" && !m.sin, `con la barrita llena hasta ahí: ${JSON.stringify(m?.llena)}`);
   ok(/5 horas: 12 % usado.*\nvuelve en .*\n.*Semana: 34 % usado.*\nvuelve en /.test(m?.globo), `el globo dice de cada uno cuándo vuelve: ${JSON.stringify(m?.globo)}`);
   d = await detalle();
-  ok(d?.ventanas.map((v) => v[1]).join() === "12,34" && d.ventanas.every((v) => /^vuelve /.test(v[2])), `y el detalle: ${JSON.stringify(d?.ventanas)}`);
+  ok(d?.ventanas.map((v) => v[1].replace(/\s*%$/, "")).join() === "12,34" && d.ventanas.every((v) => /^vuelve /.test(v[2])), `y el detalle: ${JSON.stringify(d?.ventanas)}`);
   await foto("con-dato");
   const guardado = path.join(tmp, "hilos", "uso.json");
   ok(await hasta0(() => existsSync(guardado)), "quedó guardado en uso.json (sobrevive a un relanzo)");
@@ -214,15 +209,16 @@ try {
     five_hour: { used_percentage: 55, resets_at: g.five_hour.resets_at },
     seven_day: { used_percentage: 36, resets_at: g.seven_day.resets_at },
   });
-  ok(await con(["55", "36"]), "un statusline más nuevo que el stream se ve solo: 55 % y 36 %");
+  ok(await con("55 %"), "un statusline más nuevo que el stream se ve solo: 55 %");
 
   // --- El tope de 5 h: el líder lo dice y la barra lo muestra entero ------------------------
   await hasta(() => !!document.querySelector(".caja-zona textarea:not([readonly])"), 8);
   await espera(1100);
   await mandar("límite");
-  ok(await con(["100", "36"]), "con el tope de 5 h alcanzado dice 100 %, y la semana sigue en 36 % (el uso no baja dentro de su ventana)");
+  ok(await con("100 %"), "con el tope de 5 h alcanzado dice 100 %");
   m = await medidor();
-  ok(m?.ventanas[0].nivel === "rojo" && /sin cupo/i.test(m.globo) && /sin cupo/i.test(m.aria), `y lo dice en palabras, no sólo en rojo: ${JSON.stringify(m?.aria)}`);
+  ok(/Semana: 36 % usado/.test(m?.globo), "y la semana sigue en 36 % (el uso no baja dentro de su ventana)");
+  ok(m?.nivel === "rojo" && /sin cupo/i.test(m.globo) && /sin cupo/i.test(m.aria), `y lo dice en palabras, no sólo en rojo: ${JSON.stringify(m?.aria)}`);
   await foto("tope");
 } finally {
   ws.close();

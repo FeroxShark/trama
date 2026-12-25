@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { Arbol, Carpeta, Item, Rama } from "../src/barra/arbol.ts";
 import { ariaProyecto, modoVisto, CLAVE_MODO, columnasUso, contarResumen, estaDesplegada, fichasRiel, filtrarResumen, grupoDe, guardarModo, leerAperturas, leerModo, paraIntegrar, peorUso, usoPorMotor, verDe, muestraSinLider, proyectoAbierto } from "../src/barra/riel-lista-logica.ts";
-import { abiertoEnOtra, limitesRiel, medidoresDe, type LimiteRiel } from "../src/barra/cupos-riel-logica.ts";
+import { abiertoEnOtra, limitesRiel, type LimiteRiel } from "../src/barra/cupos-riel-logica.ts";
 import type { FilaSusc } from "../src/datos/cuentas.ts";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
 
@@ -188,8 +188,6 @@ test("uso con marca 429 (Codex): las ventanas medidas se muestran en su columna 
   assert.equal(col.sem?.pct, 16);
   assert.equal(col.sem?.nivel, "ok");
   assert.equal(col.sem?.hasta, vuelve7d);
-  const [med] = medidoresDe([col]);
-  assert.deepEqual([med.h5.cifra, med.sem.cifra, med.aviso], ["100", "16", "rojo"]);
 
   // Ninguna llegó al 100 todavía, pero `agotado` coincide con la vuelta de las 5 h (exacta o redondeada al minuto).
   for (const ag of [vuelve5h, vuelve5h - 30]) {

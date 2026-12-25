@@ -1213,15 +1213,6 @@
 .riel[data-marco] .med {
   gap: var(--esp-0-5);
 }
-.riel[data-marco] .med-barras {
-  height: 1.375rem;
-}
-.riel[data-marco] .med-barra {
-  background: var(--control-realce);
-}
-.riel[data-marco] .med-cifras {
-  font-size: var(--letra-2);
-}
 .riel[data-marco] .med-nombre {
   width: min-content;
   font-size: var(--letra-2);
