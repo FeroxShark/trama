@@ -58,7 +58,7 @@ export interface DatosLlamada {
   actualizar?: boolean;
   maxTurns?: string;
   /** grok: la sesión (`c.sid`), si se retoma, si es el cierre (va sólo el pedido corto: el contrato ya está en la conversación), el perfil de su sandbox y los archivos de claves que no puede leer (motores/grok.ts). */
-  grok?: { sesion: string; resume?: boolean; cierre?: boolean; perfil?: string; secretos: string[] };
+  grok?: { sesion: string; resume?: boolean; cierre?: boolean; perfil?: string; secretos: string[]; guardia?: boolean; sinCommit?: boolean };
   /** opencode: el effort pedido (su `--variant`). */
   ocEffort?: string;
   /** `locales` de modelos.json (dsh:ollama sale de ahí, o del Ollama de siempre). */
@@ -238,6 +238,8 @@ export function armarLlamada(d: DatosLlamada): Llamada {
       resume: d.grok?.resume,
       perfil: d.grok?.perfil,
       secretos: d.grok?.secretos,
+      guardia: d.grok?.guardia,
+      sinCommit: d.grok?.sinCommit,
       leer: d.leer,
       maxTurns: d.maxTurns,
       web: d.web,

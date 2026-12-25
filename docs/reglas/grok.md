@@ -23,7 +23,7 @@ Reglas del proveedor `grok` (la suscripción de X que incluye Grok y Cursor / Gr
 ## Privacidad y compatibilidad con Claude/Cursor
 
 - En toda llamada de `grok` se pasan `--no-auto-update`, `GROK_DISABLE_AUTOUPDATER=1`, `GROK_TELEMETRY_ENABLED=0`, `GROK_TELEMETRY_TRACE_UPLOAD=0`, `DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1`.
-- **Lo de Claude y Cursor que Grok lee solo** va apagado por entorno (`SIN_COMPAT`: `GROK_{CLAUDE,CURSOR}_{AGENTS,RULES,HOOKS,MCPS,SKILLS}_ENABLED=false`): los hooks de Trama no corren dos veces y las reglas llegan una sola vez, en el pedido que arma `pa`. Excepción conocida: el `AGENTS.md` propio de Grok se lee sólo en una carpeta que la persona marcó de confianza; los worktrees no lo son, pero con `--aca` en una carpeta de confianza llega dos veces.
+- **Lo de Claude y Cursor que Grok lee solo** va apagado por entorno (`SIN_COMPAT`: `GROK_{CLAUDE,CURSOR}_{AGENTS,RULES,HOOKS,MCPS,SKILLS}_ENABLED=false`): los hooks de Trama no corren dos veces y las reglas llegan una sola vez, en el pedido que arma `pa`. Excepción conocida: en Linux Grok lee también el `AGENTS.md` del repo, así que ése llega dos veces (ver «El hook es de la corrida»).
 - El candado de secretos (`motores/privacidad.ts`, destino `"xAI"`) y el encierro de credenciales (`encierro.ts`) valen igual que en los otros motores ajenos.
 
 ## Qué encierra al worker
@@ -39,14 +39,24 @@ Un hook de Grok se puede apagar desde el mismo Grok, así que ninguna de estas g
 - **Hace falta `bwrap`, y que ande.** El chequeo lo prueba (`faltaParaEncierro`): si falta o el sistema no lo deja, la corrida pasa a otro candidato.
 - **Una ruta con `[`, `*`, `{` o `\`** (`app/[id]/.env`) va al perfil con `?` en esos lugares: en `deny` son siempre comodines, o no dejan arrancar.
 - **El `.git` común queda escribible** (objetos y ramas), porque sin él no se puede commitear. Ahí el kernel no alcanza y van dos frenos más:
-  - **La guardia de comandos** (`motor/hooks/grok-guard.mjs`, la pone `ponerGuardia` en `$GROK_HOME/hooks/trama-guardia.json`): las reglas de los workers (`guardiasWorker("grok", …)`), `destructive-guard.mjs`, y lo que daña el repo: `rm -r` y `find -delete` afuera del worktree o en `.git`, `git update-ref -d`, `reflog expire`, `gc --prune`. Va con `failClosed`: si no arranca o se cae, el comando no corre.
+  - **La guardia de comandos** (`motor/hooks/grok-guard.mjs`), en todas las herramientas: las reglas de los workers (`guardiasWorker("grok", …)`), `destructive-guard.mjs`, y lo que daña el repo: `rm -r` y `find -delete` afuera del worktree o en `.git`, `git update-ref -d`, `reflog expire`, `gc --prune`. Va con `failClosed`: si no arranca o se cae, no corre.
+    - La raíz permitida es el worktree de la corrida, que llega como argumento: el `cwd` o el `working_directory` del comando no la cambian. Algo entero en `/tmp`, con la ruta escrita, se puede borrar.
+    - Mira adentro de `bash -c` (y `sh`, `zsh`…), `eval`, `env -S`, `$(…)` y los heredocs. Lo que ahí no se puede leer (`bash -c "$X"`, `curl … | sh`) se niega.
+    - Sólo pasan las herramientas de su lista (`DE_CLAUDE`). `monitor` y un MCP que trae un comando se revisan como la terminal.
   - **Reglas `--deny`** con las formas literales más comunes, por si el hook no cargó. Son prefijos: no ven otras formas.
   - Límite: un programa propio (`python -c …`) que escriba en ese `.git` no lo frena nadie, igual que en Codex y OpenCode.
-- **El hook es global**, porque `grok -p` no acepta uno por corrida. En las sesiones de la persona (sin `PA_WORKER`) sale sin mirar nada. Efecto conocido: con un hook puesto, el Grok interactivo pregunta una vez por carpeta si es de confianza.
+- **El hook es de la corrida, no de la persona** (`ponerGuardia`): `pa` lo escribe en `<worktree>/.grok/hooks/trama-guardia-<pid>-<id>.json` y lo saca al terminar. En `~/.grok/hooks` no queda nada. Cada corrida tiene su archivo, git no los ve (un `.gitignore` al lado) y los de un `pa` que murió se barren en la siguiente.
+  - Grok lo lee por `GROK_FOLDER_TRUST=0` en el entorno de esa corrida. Lo respalda su documentación (`~/.grok/docs/user-guide/10-hooks.md`, «Trusting a project»): «disabling folder-trust (`GROK_FOLDER_TRUST=0` …) ungates those surfaces together». `--trust` no va, porque anota la carpeta en `trusted_folders.toml`.
+  - Efecto: en esa corrida también se cargan los hooks, MCP, skills y `AGENTS.md` propios del repo, todo adentro del encierro (con `--leer`, los MCP siguen negados). El `AGENTS.md` llega dos veces: `pa` lo sigue mandando, por si Grok no lo leyó.
+  - Con `--aca` o `--leer` la carpeta es la de la persona. Si abre Grok ahí mientras tanto, un `/bin/sh` sale con 0 sin `PA_WORKER`, antes de llamar a node.
+  - Grok no lee hooks de proyecto en la carpeta personal, en `/` ni en `/tmp` (`sinHooksDeProyecto`): ahí no se lanza para escribir, y con `--leer` va sin guardia, porque el perfil ya deja todo en sólo lectura.
+  - Límite: si un administrador fija `[folder_trust] enabled = true` en `requirements.toml`, la variable no vale y la guardia no corre. Quedan el encierro y las reglas `--deny`.
+  - Descartado: un `GROK_HOME` propio con un enlace a la sesión. El perfil sólo deja escribir en `$GROK_HOME`, así que Grok no podría guardar la sesión renovada; y darle permiso sobre `~/.grok` se lo daría también a los comandos del worker.
+- **Las herramientas van por lista de lo permitido** (`--tools`): leer, buscar, editar, terminal, `monitor`, internet y tareas. Sin subagentes, workflows (`GROK_WORKFLOWS=0`) ni tareas programadas, que correrían cosas por su cuenta.
 
 **Windows: no hay aislamiento de disco, así que Grok no tiene terminal.** Nada garantiza qué toca un comando: las reglas son prefijos literales y un hook se puede apagar.
 
-- `--deny Bash`, `--deny MCPTool` y las herramientas de terminal quitadas. Lee, busca y edita archivos; no corre pruebas ni commitea (lo hace `pa` al terminar). `pa` lo avisa al lanzar y el pedido se lo dice al worker.
+- `--deny Bash`, `--deny MCPTool` y las herramientas que corren comandos quitadas (también `monitor`, que además no está en `--tools`). Lee, busca y edita archivos; no corre pruebas ni commitea. Lo hace `pa` al terminar, salvo con `--aca`, y el pedido dice cuál de las dos. `pa` lo avisa al lanzar y el pedido se lo dice al worker.
 - `--sandbox workspace --permission-mode dontAsk`, con un `--allow` por herramienta. `Edit` y `Write` quedan en las carpetas del perfil.
 - **Secretos, todos:** primero los patrones por nombre (`**/.env`, `**/*.env`, `**/.secretos/**`…) y después una regla por cada uno de los demás de `tapados`. Si no entran en la línea de comandos de Windows (`noEntraEnWindows`), no se lanza y se dice.
 - **`--leer` no se ofrece con Grok en Windows**: `pa` sale 2 y `reparto` no lo elige para leer.
@@ -58,7 +68,7 @@ Un hook de Grok se puede apagar desde el mismo Grok, así que ninguna de estas g
 - Pedido por stdin (`-p -`), `--cwd <rutaTrabajo>`, `--no-memory --no-plan --no-subagents`, `--max-turns <N>`, `--disable-web-search` si `web === false`, y los shims de git y cargo en el `PATH`. En Linux, al escribir, `--always-approve`: el límite es el perfil.
 - **Sesión:** `-s <uuid>` nuevo por corrida (es el `.sid`) y `-r <uuid>` para `--seguir`. Grok no deja crear dos con el mismo id: una corrida relanzada estrena uno. Al pasar de Claude a Grok, o al revés, la conversación no se retoma: el otro no la tiene.
 - **Sin turnos** (`error_max_turns`): el cierre (`Lanzamiento.cierre`) retoma la misma sesión con `CIERRE_TAREA` y su tope corto, y su salida va atrás de la que ya está. Si Grok no dijo qué sesión era, no se relanza.
-- **`--seguir` de una sesión que no existe** (murió antes de crearla): arranca una nueva en la misma rama y lo avisa (`grokSinConversacion`).
+- **`--seguir` de una sesión que no existe** (murió antes de crearla): arranca una nueva en la misma rama y lo avisa (`grokSinConversacion`). Como no vio la conversación, recibe el pedido nuevo y también la tarea original (el `.hilo` de la corrida que abrió la rama).
 - **Salida:** `--output-format streaming-messages-json` es casi el `stream-json` de Claude, y se lee con lo mismo (`hilo-stream.ts`, `workers-formato.ts`). `grokAJson` cubre lo distinto: en un error el texto viene en `errors[]`, `total_cost_usd` va en 0 y un proceso que muere antes no deja `result`.
 
 ## Cupo y `reparto`

@@ -3,14 +3,14 @@
 // la documentación de Grok (docs/reglas/grok.md).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { relanzarPorCupo } from "../electron/cli/pa/cupo.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { mensajesDeStream } from "../electron/cli/pa/hilo-stream.ts";
 import { armarLanzamiento, type Corrida } from "../electron/cli/pa/lanzar.ts";
-import { armarGrok, denyDe, noEntraEnWindows, perfilGrok, ponerPerfil, textoPerfil } from "../electron/cli/pa/motores/grok.ts";
+import { armarGrok, denyDe, noEntraEnWindows, perfilGrok, ponerGuardia, ponerPerfil, textoPerfil } from "../electron/cli/pa/motores/grok.ts";
 import { grokAJson } from "../electron/cli/pa/motores/salida.ts";
 import { llamadaDe, type Llamada, type Motores } from "../electron/cli/pa/politica.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
@@ -172,7 +172,10 @@ const fs = require("node:fs");
 const a = process.argv.slice(2);
 if (a[0] === "models") { console.log("Default model: grok-4.6\\nAvailable models:\\n  * grok-4.6 (default)\\n  - grok-4.5"); process.exit(0); }
 const stdin = fs.readFileSync(0, "utf8");
-fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ a, stdin, cwd: process.cwd(), clave: process.env.XAI_API_KEY ?? null, hooks: process.env.GROK_CLAUDE_HOOKS_ENABLED }) + "\\n");
+const dh = ".grok/hooks";
+const guardias = fs.existsSync(dh) ? fs.readdirSync(dh).filter((f) => f.endsWith(".json")).map((f) => fs.readFileSync(dh + "/" + f, "utf8")) : [];
+const estado = require("node:child_process").execFileSync("git", ["status", "--short"], { encoding: "utf8" });
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ a, stdin, cwd: process.cwd(), clave: process.env.XAI_API_KEY ?? null, hooks: process.env.GROK_CLAUDE_HOOKS_ENABLED, confianza: process.env.GROK_FOLDER_TRUST ?? null, guardias, estado }) + "\\n");
 const sid = a[a.indexOf(a.includes("-r") ? "-r" : "-s") + 1];
 const modo = process.env.FALSO_MODO ?? "";
 const o = (x) => console.log(JSON.stringify({ ...(modo === "turnos-sin-id" ? {} : { session_id: sid }), ...x }));
@@ -200,7 +203,7 @@ o({ type: "result", subtype: "success", is_error: false, result: t, num_turns: 1
     const r = spawnSync(process.execPath, [path.join(import.meta.dirname, "..", "electron", "cli", "pa.ts"), ...args], { encoding: "utf8", timeout: 90_000, env: env(extra), windowsHide: true });
     return { rc: r.status, out: r.stdout ?? "", err: r.stderr ?? "" };
   };
-  const veces = (): { a: string[]; stdin: string; cwd: string; clave: string | null; hooks: string }[] => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x)) : []);
+  const veces = (): { a: string[]; stdin: string; cwd: string; clave: string | null; hooks: string; confianza: string | null; guardias: string[]; estado: string }[] => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x)) : []);
   return { tmp, home, proy, pa, veces, estado: path.join(tmp, "estado"), git };
 }
 
@@ -308,6 +311,8 @@ testPosix("--seguir de una sesión que Grok no llegó a crear: arranca una nueva
   assert.notEqual(val(tres!.a, "-s"), val(uno!.a, "-s"));
   assert.equal(tres!.cwd, uno!.cwd, "el mismo worktree, con su rama");
   assert.match(s.err, /no existe.*sesión nueva en la misma rama/);
+  assert.match(tres!.stdin, /y ahora y/);
+  assert.match(tres!.stdin, /hacé x/, "la nueva no vio la conversación: recibe también la tarea original");
   assert.equal(sidDe(m, idDe(m)), val(tres!.a, "-s"));
 });
 
@@ -318,18 +323,87 @@ testPosix("un worker que habla de límites y falla por otra cosa no marca a Grok
   assert.doesNotMatch(r.err, /cortó por el límite|dijo límite/);
 });
 
-testPosix("en Linux la guardia de comandos queda puesta para los workers y falla cerrada", () => {
+const GUARDIA = path.join(import.meta.dirname, "..", "..", "motor", "hooks", "grok-guard.mjs");
+const hooksEn = (d: string) => (existsSync(path.join(d, ".grok", "hooks")) ? readdirSync(path.join(d, ".grok", "hooks")).sort() : []);
+
+testPosix("la guardia va en el worktree sólo mientras dura la corrida: nada en la carpeta de Grok de la persona, ni en git, ni al terminar", () => {
   const m = mundo();
-  assert.equal(m.pa(["demo", "-m", "grok:grok-4.6-high", "x"]).rc, 0);
-  const j = JSON.parse(readFileSync(path.join(m.home, ".grok", "hooks", "trama-guardia.json"), "utf8"));
-  const [grupo] = j.hooks.PreToolUse;
-  const [h] = grupo.hooks;
-  assert.match(grupo.matcher, /Bash/);
+  const r = m.pa(["demo", "-m", "grok:grok-4.6-high", "x"]);
+  assert.equal(r.rc, 0, r.err);
+  const v = m.veces()[0]!;
+  assert.equal(existsSync(path.join(m.home, ".grok", "hooks")), false, "no deja nada global");
+  assert.equal(v.confianza, "0", "la confianza va por entorno, sólo para esta corrida");
+  assert.ok(!v.a.includes("--trust"), "--trust la dejaría anotada");
+  assert.equal(v.guardias.length, 1);
+  assert.equal(v.estado, "", "git no la ve");
+  assert.equal(existsSync(path.join(v.cwd, ".grok")), false, "al terminar no queda nada");
+  assert.doesNotMatch(spawnSync("git", ["-C", v.cwd, "log", "--stat", "-3"], { encoding: "utf8" }).stdout, /\.grok/);
+
+  const [grupo] = JSON.parse(v.guardias[0]!).hooks.PreToolUse;
+  const [h] = grupo.hooks as [{ command: string; args: string[]; failClosed: boolean }];
+  assert.equal(grupo.matcher, undefined, "todas las herramientas: la lista de lo permitido está en la guardia");
   assert.equal(h.failClosed, true);
-  const correr = (comando: string, worker = "1") => spawnSync(h.command, h.args, { input: JSON.stringify({ hook_event_name: "PreToolUse", toolName: "run_terminal_command", toolInput: { command: comando }, cwd: m.proy }), encoding: "utf8", env: { ...entornoPa({ HOME: m.home }), PA_WORKER: worker } });
-  assert.equal(correr("rm -Rf ../otra").status, 2);
-  assert.equal(correr("ls -la").status, 0);
-  assert.equal(correr("rm -Rf ../otra", "").status, 0, "en el Grok de la persona no se mete");
+  const correr = (comando: string, worker = "1", args = h.args, mas: object = {}) =>
+    spawnSync(h.command, args, { input: JSON.stringify({ hook_event_name: "PreToolUse", toolName: "run_terminal_command", toolInput: { command: comando, ...mas }, cwd: v.cwd }), encoding: "utf8", env: { ...entornoPa({ HOME: m.home }), PA_WORKER: worker } }).status;
+  assert.equal(correr("rm -Rf ../otra"), 2);
+  assert.equal(correr("rm -r refs", "1", h.args, { cwd: path.join(m.proy, ".git") }), 2, "la raíz es el worktree");
+  assert.equal(correr("ls -la"), 0);
+  assert.equal(correr("rm -Rf ../otra", ""), 0, "en el Grok de la persona no se mete");
+  const sinNode = h.args.map((x) => (x === process.execPath ? "/no/hay/node" : x));
+  assert.notDeepEqual(sinNode, h.args);
+  assert.equal(correr("ls", "", sinNode), 0, "sin node, la persona sigue trabajando");
+  assert.equal(correr("ls", "1", sinNode), 2, "y el worker no");
+});
+
+testPosix("ponerGuardia: dos corridas en la misma carpeta no se pisan, los restos de una muerta se barren y lo de la persona queda", () => {
+  const d = path.join(carpetaTemporal("pa-grok-poner-"), "wt");
+  const hooks = path.join(d, ".grok", "hooks");
+  mkdirSync(hooks, { recursive: true });
+  writeFileSync(path.join(hooks, "mio.json"), "{}");
+  writeFileSync(path.join(hooks, "trama-guardia-999999999-x.json"), "{}");
+  const o = { rutaTrabajo: d, guardia: GUARDIA, home: "/home/ana" };
+  const sacarA = ponerGuardia({ ...o, id: "a" });
+  const sacarB = ponerGuardia({ ...o, id: "b", node: "/tmp/.mount_TramaX/trama" });
+  const de = (id: string) => `trama-guardia-${process.pid}-${id}.json`;
+  assert.deepEqual(hooksEn(d), [".gitignore", "mio.json", de("a"), de("b")]);
+  sacarA();
+  assert.deepEqual(hooksEn(d), [".gitignore", "mio.json", de("b")]);
+  assert.match(readFileSync(path.join(hooks, de("b")), "utf8"), /ELECTRON_RUN_AS_NODE=1/, "con el binario de Electron o de un AppImage corre como node");
+  sacarB();
+  assert.deepEqual(hooksEn(d), ["mio.json"]);
+});
+
+testPosix("ponerGuardia no escribe por un enlace ni donde Grok no lee hooks de proyecto", () => {
+  const t = carpetaTemporal("pa-grok-enlace-");
+  const casa = path.join(t, "casa");
+  const d = path.join(t, "wt");
+  mkdirSync(path.join(casa, ".grok"), { recursive: true });
+  mkdirSync(d);
+  symlinkSync(path.join(casa, ".grok"), path.join(d, ".grok"));
+  assert.throws(() => ponerGuardia({ rutaTrabajo: d, guardia: GUARDIA, home: casa, id: "a" }), /enlace/);
+  assert.deepEqual(readdirSync(path.join(casa, ".grok")), []);
+  for (const rutaTrabajo of ["/", "/tmp", casa]) assert.throws(() => ponerGuardia({ rutaTrabajo, guardia: GUARDIA, home: casa, id: "a" }), /no lee hooks/, rutaTrabajo);
+});
+
+test("las herramientas van por lista de lo permitido: `monitor` sólo donde hay guardia, y sin subagentes ni workflows en ninguna", () => {
+  const de = (l: { args: string[] }) => val(l.args, "--tools")!.split(",");
+  const linux = de(armarGrok({ ...base, perfil: "p" }));
+  const leer = de(armarGrok({ ...base, perfil: "p", leer: true }));
+  const win = de(enWin([]));
+  assert.ok(linux.includes("run_terminal_cmd") && linux.includes("monitor") && leer.includes("run_terminal_cmd"));
+  assert.ok(!win.includes("run_terminal_cmd") && !win.includes("monitor") && !leer.includes("monitor"));
+  assert.ok(linux.includes("search_replace") && win.includes("search_replace") && !leer.includes("search_replace"));
+  for (const t of [linux, leer, win]) for (const no of ["task", "spawn_subagent", "workflow", "Execute", "scheduler_create"]) assert.ok(!t.includes(no), no);
+  assert.match(val(enWin([]).args, "--disallowed-tools")!, /\bmonitor\b/);
+  assert.ok(!de(armarGrok({ ...base, perfil: "p", web: false })).includes("web_fetch"));
+  assert.equal(armarGrok({ ...base, perfil: "p" }).env.GROK_WORKFLOWS, "0");
+});
+
+test("en Windows sólo promete el commit cuando Trama lo hace: con --aca, no", () => {
+  const con = (sinCommit: boolean) => armarGrok({ ...base, plat: "win32", env: { USERPROFILE: "C:\\Users\\ana" }, secretos: [], sinCommit }).stdin;
+  assert.match(con(false), /Trama commitea/);
+  assert.doesNotMatch(con(true), /Trama commitea/);
+  assert.match(con(true), /sin commitear/);
 });
 
 // ---------------------------------------------------------------- límite: pasa al siguiente candidato

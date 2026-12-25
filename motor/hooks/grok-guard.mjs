@@ -82,9 +82,9 @@ const real = (p) => {
   }
 };
 
-/** ¿`destino`, visto desde esas carpetas, puede quedar afuera de las `raices`, ser una de ellas o estar en un `.git`? Lo que no se sabe, cuenta como afuera. */
+/** ¿`destino`, visto desde esas carpetas, puede quedar afuera de las `raices`, ser una de ellas o estar en un `.git` (o en el `.grok` donde vive este hook)? Lo que no se sabe, cuenta como afuera. */
 function seSale(destino, carpetas, raices, env) {
-  const enGit = (f) => f.split(path.sep).includes(".git");
+  const enGit = (f) => f.split(path.sep).some((t) => t === ".git" || t === ".grok");
   const temporal = destinoTemporal(destino, () => null, { entorno: env });
   if (!temporal && (!carpetas || /[$\x60]/.test(destino))) return true;
   // Un comodín en /tmp no puede agarrar un worktree que vive ahí.
@@ -205,7 +205,7 @@ export function danaElRepo(comando, cwd, env = process.env, raiz = cwd, d = { cu
       }
       if (programa === "rm" && args.some((a) => /^-[a-z]*r/i.test(a) || a === "--recursive")) {
         const destinos = args.filter((a) => !a.startsWith("-"));
-        if (!destinos.length || destinos.some((a) => seSale(a, carpetas, raices, env))) return "borrar una carpeta afuera de tu worktree, el worktree entero o algo de .git. Borrá sólo lo tuyo, con su ruta relativa.";
+        if (!destinos.length || destinos.some((a) => seSale(a, carpetas, raices, env))) return "borrar una carpeta afuera de tu worktree, el worktree entero o algo de .git o .grok. Borrá sólo lo tuyo, con su ruta relativa.";
       }
       if (programa === "find" && (args.includes("-delete") || args.some((a, k) => /^-(exec|execdir|ok|okdir)$/.test(a) && binario(args[k + 1]) === "rm"))) {
         const corte = args.findIndex((a) => /^[-(!]/.test(a));

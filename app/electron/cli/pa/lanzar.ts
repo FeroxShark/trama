@@ -1483,6 +1483,8 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     if (sinGrok) {
       io.err(`pa: la sesión de Grok de '${c.slug}' no existe (se cortó antes de crearla o se borró); arranco una sesión nueva en la misma rama.\n`);
       c.tarea += `\n\n---\nLa conversación anterior de esta tarea no se guardó. Seguís en la misma rama${c.rama ? ` (${c.rama})` : ""} y la misma carpeta: mirá lo que ya está hecho (git log ${c.base || "HEAD"}..HEAD, git status) antes de seguir.`;
+      const original = c.origen && leerCampo(path.join(l.dir, `${c.origen}.hilo`), "tarea");
+      if (original && original !== plano(c.tareaJefe)) c.tarea += `\n\nLa tarea original de esa conversación era:\n${original}`;
     } else io.err(`pa: la sesión guardada de '${c.slug}' ya no existe; arranco una limpia.\n`);
     if (!c.leer) rmSync(l.sfile, { force: true });
     c.resume = false;

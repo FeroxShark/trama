@@ -25,7 +25,7 @@ import { chequeoAgy, chequeoCodex, chequeoDsh, chequeoGrok, dshBin, dshCorrer, l
 import { armarLlamada, conCuenta, type EntornoCuenta, type Llamada } from "./motores/llamada.ts";
 import { esOpencode, Modelos } from "./modelos.ts";
 import { tapados } from "./encierro.ts";
-import { noEntraEnWindows, ponerGuardia, prepararPerfil } from "./motores/grok.ts";
+import { noEntraEnWindows, ponerGuardia, prepararPerfil, sinHooksDeProyecto } from "./motores/grok.ts";
 import { GROK_SIN_LEER_WIN, motorMemoria } from "./motores/modelos.ts";
 import type { Llamada as LlamadaPa, Motores } from "./politica.ts";
 import { bajarPrioridad, conBajaPrioridad } from "./prioridad.ts";
@@ -60,7 +60,7 @@ function cuentaDe(c: Corrida): EntornoCuenta | undefined {
 }
 
 /** La llamada del motor para esta corrida (`armar_llamada`): programa, argv, entorno y rutas. `grok`: el perfil de su sandbox y lo que no puede leer. */
-export function llamadaDe(l: Lanzamiento, grok?: { perfil?: string; secretos: string[] }): Llamada {
+export function llamadaDe(l: Lanzamiento, grok?: { perfil?: string; secretos: string[]; guardia?: boolean }): Llamada {
   const { pa, c } = l;
   const cierre = l.cierre;
   const prompt = cierre ? CIERRE_TAREA : promptDe(pa, c);
@@ -80,7 +80,7 @@ export function llamadaDe(l: Lanzamiento, grok?: { perfil?: string; secretos: st
     actualizar: Boolean(c.actualizar),
     maxTurns: cierre ? String(CIERRE_TURNOS) : c.maxTurns,
     ocEffort: c.ocEffort,
-    ...(c.motor === "grok" ? { grok: { sesion: cierre?.sid ?? c.sid, resume: c.resume || Boolean(cierre), cierre: Boolean(cierre), perfil: grok?.perfil, secretos: grok?.secretos ?? [] } } : {}),
+    ...(c.motor === "grok" ? { grok: { sesion: cierre?.sid ?? c.sid, resume: c.resume || Boolean(cierre), cierre: Boolean(cierre), perfil: grok?.perfil, secretos: grok?.secretos ?? [], guardia: grok?.guardia, sinCommit: !c.usaWorktree } } : {}),
     locales: c.locales,
     cuenta: cuentaDe(c),
     compartir: new Modelos(pa.env, { out: () => {}, err: () => {} }, pa.home, pa.plat).memoriaCompartida(motorMemoria(c.motor ?? "", c.modelo)),
@@ -211,27 +211,35 @@ function sesionNuevaGrok(l: Lanzamiento): void {
   sesionesGrok.add(c.sid);
 }
 
-/** Lo que la corrida de Grok no puede leer y, en Linux, su perfil del sandbox ya escrito. Tira si no se pudo: sin encierro no se lanza. */
-async function encierroGrok(l: Lanzamiento): Promise<{ perfil?: string; secretos: string[] }> {
+/** Lo que la corrida de Grok no puede leer y, en Linux, su perfil del sandbox ya escrito y la guardia puesta (`sacar` al terminar). Tira si no se pudo: sin encierro no se lanza. */
+async function encierroGrok(l: Lanzamiento): Promise<{ perfil?: string; secretos: string[]; guardia?: boolean; sacar?: () => void }> {
   const { pa, c } = l;
   const secretos = tapados(pa, { cwd: c.rutaTrabajo, configClaude: configClaudeDe(pa, c), todos: true });
   if (pa.plat === "win32") {
     pa.io.err("pa: en Windows Grok trabaja sin terminal: lee y edita archivos, pero no corre comandos ni pruebas (ahí nada garantiza qué tocaría un comando).\n");
     return { secretos };
   }
-  ponerGuardia({ env: pa.env, guardia: path.join(pa.hooks ?? path.resolve(pa.bin, "..", "hooks"), "grok-guard.mjs"), plat: pa.plat });
-  return { secretos, perfil: await prepararPerfil({ rutaTrabajo: c.rutaTrabajo, leer: Boolean(c.leer), secretos, env: pa.env, plat: pa.plat }) };
+  const perfil = await prepararPerfil({ rutaTrabajo: c.rutaTrabajo, leer: Boolean(c.leer), secretos, env: pa.env, plat: pa.plat });
+  const home = homeDe(pa.env, pa.plat);
+  // Leyendo en la carpeta personal no hay hook que valga, pero tampoco hace falta: el perfil deja todo en sólo lectura.
+  if (c.leer && sinHooksDeProyecto(c.rutaTrabajo, home)) return { secretos, perfil, guardia: false };
+  return { secretos, perfil, guardia: true, sacar: ponerGuardia({ rutaTrabajo: c.rutaTrabajo, home, id: c.ts, guardia: path.join(pa.hooks ?? path.resolve(pa.bin, "..", "hooks"), "grok-guard.mjs") }) };
 }
 
 /** `OpcionesLanzar.ejecutar` para agy, codex, grok y dsh/opencode. */
 export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o) => {
   const { pa, c } = l;
   let ll: Llamada;
+  let limpiar = () => {};
   if (c.motor === "grok") sesionNuevaGrok(l);
   try {
-    ll = llamadaDe(l, c.motor === "grok" ? await encierroGrok(l) : undefined);
+    const encierro = c.motor === "grok" ? await encierroGrok(l) : undefined;
+    if (encierro?.sacar) process.once("exit", (limpiar = encierro.sacar));
+    ll = llamadaDe(l, encierro);
   } catch (e) {
     if (c.motor !== "grok") throw e;
+    process.removeListener("exit", limpiar);
+    limpiar();
     aErr(path.join(l.dir, `${c.ts}.err`), `pa: no pude armar el encierro de Grok, así que no lo lanzo: ${(e as Error).message}\n`);
     return 1;
   }
@@ -295,7 +303,6 @@ export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o
     }
   }
   // después de anotar el MCP y la guardia: la config aislada enlaza/copia lo ya escrito
-  let limpiar = () => {};
   if (aislar) {
     try {
       const a = aislarSkills(aislar, pa, entorno, res!.preset);
@@ -306,7 +313,7 @@ export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o
       writeSync(fe, `pa: no pude aislar las skills para ${aislar} (va con las de siempre): ${(e as Error).message}\n`);
     }
   }
-  process.once("exit", limpiar);
+  if (c.motor !== "grok") process.once("exit", limpiar);
   return new Promise<number>((resolve) => {
     let timer: NodeJS.Timeout | undefined;
     let vigia: NodeJS.Timeout | undefined;
