@@ -28,6 +28,7 @@ import path from "node:path";
 import os from "node:os";
 import { ClienteAcp, ErrorAcp, describirError, type BloqueAcp, type DecisionPermiso, type PedidoPermiso } from "./acp.ts";
 import { entornoAgy, hallarGrok } from "./binario.ts";
+import { idiomaDeEstado } from "./nota-compactar-main.ts";
 import { armarGrokLider, decidirGrok, entradaClaude, errorConocidoGrok, nombreGrok, parsearGrok, pedidoGrok, ponerPluginGuardia } from "./grok-lider.ts";
 import { VENTANA_GROK_DEFECTO } from "./cli/grok-modelos.ts";
 import { grokSinConversacion } from "./cli/pa/cupo-grok.ts";
@@ -459,7 +460,7 @@ async function permisoGrok(p: PedidoPermiso): Promise<DecisionPermiso> {
   const id = String(p.toolCall.toolCallId ?? "");
   if (interrumpido || !ocupado || p.sessionId !== acpSid) return "cancelar";
   const pedido = pedidoGrok(p);
-  const d = await decidirGrok(pedido, { modo, cwd, guardia: GUARDIA, env: process.env });
+  const d = await decidirGrok(pedido, { modo, cwd, guardia: GUARDIA, env: process.env, idioma: idiomaDeEstado(ESTADO) });
   if (interrumpido || !ocupado) return "cancelar";
   if (d.que === "permitir") return "permitir";
   if (d.que === "negar") {

@@ -7,6 +7,8 @@ const [orden, ...resto] = process.argv.slice(2);
 const modo = process.env.GROK_FALSO ?? "bien";
 const auth = path.join(process.env.GROK_HOME ?? "/nada", "auth.json");
 if (process.env.GROK_FALSO_LOG) appendFileSync(process.env.GROK_FALSO_LOG, `${JSON.stringify({ pid: process.pid, args: [orden, ...resto], clave: process.env.XAI_API_KEY ?? null, display: process.env.DISPLAY ?? null })}\n`);
+// El chat: `grok --deny … agent … stdio` (ACP).
+if (resto.includes("stdio")) await import("./grok-acp-falso.mjs");
 const quedarse = () => setInterval(() => {}, 1000);
 
 if (orden === "models") {

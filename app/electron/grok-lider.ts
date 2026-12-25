@@ -131,6 +131,20 @@ export function pedidoGrok(p: Pick<PedidoPermiso, "entrada" | "toolCall">): Pedi
   return { nombre, claude: c, input };
 }
 
+// --- por qué se negó ----------------------------------------------------------------------------------------------
+
+export type Idioma = "es" | "en";
+/**
+ * Van en el resultado de la herramienta, que la ventana recorta y muestra tal cual y que el relevo a otro motor puede citar: por eso son texto en
+ * el idioma de la persona y no una clave de i18n.
+ */
+const MOTIVOS = {
+  guardia: { es: "La guardia de comandos de Trama no está, así que no se corre nada. Reinstalá Trama.", en: "Trama's command guard is missing, so nothing runs. Reinstall Trama." },
+  raro: { es: "Trama no entendió qué quería hacer Grok, así que no lo dejó.", en: "Trama did not understand what Grok wanted to do, so it was not allowed." },
+  secreto: { es: "Es un archivo de claves: Grok no lo puede leer ni tocar.", en: "It is a secrets file: Grok cannot read or touch it." },
+  plan: { es: "En modo plan no se editan archivos.", en: "Files are not edited in plan mode." },
+} as const;
+
 // --- el candado de secretos y la guardia --------------------------------------------------------------------------
 
 /** El archivo de claves que tocaría ese pedido, o null. Un enlace vale por el archivo al que lleva. */
@@ -151,18 +165,19 @@ export function secretoDe(p: PedidoGrok, cwd: string): string | null {
 }
 
 /** Corre la guardia de Trama. `frena`: por qué no va. `pregunta`: por qué lo tiene que decidir la persona, en cualquier modo. */
-export function correrGuardia(p: PedidoGrok, o: { guardia: string | null; cwd: string; env: Env; node?: string }): Promise<{ frena?: string; pregunta?: string }> {
+export function correrGuardia(p: PedidoGrok, o: { guardia: string | null; cwd: string; env: Env; node?: string; idioma?: Idioma }): Promise<{ frena?: string; pregunta?: string }> {
   const guardia = o.guardia;
-  if (!guardia) return Promise.resolve({ frena: textoT("main.grokSinGuardia") });
+  const falta = MOTIVOS.guardia[o.idioma ?? "es"];
+  if (!guardia) return Promise.resolve({ frena: falta });
   return new Promise((ok) => {
     const h = execFile(o.node ?? process.execPath, [guardia, "lider", o.cwd], { env: { ...o.env, ELECTRON_RUN_AS_NODE: "1" } as NodeJS.ProcessEnv, cwd: o.cwd, timeout: 15_000, windowsHide: true }, (e, salida, err) => {
-      if (e) return ok({ frena: String(err).trim().slice(0, 600) || textoT("main.grokSinGuardia") });
+      if (e) return ok({ frena: String(err).trim().slice(0, 600) || falta });
       if (!salida.trim()) return ok({});
       try {
         const r = JSON.parse(salida).hookSpecificOutput;
-        ok(r?.permissionDecision === "ask" ? { pregunta: String(r.permissionDecisionReason ?? "") } : { frena: String(r?.permissionDecisionReason || textoT("main.grokSinGuardia")) });
+        ok(r?.permissionDecision === "ask" ? { pregunta: String(r.permissionDecisionReason ?? "") } : { frena: String(r?.permissionDecisionReason || falta) });
       } catch {
-        ok({ frena: textoT("main.grokSinGuardia") });
+        ok({ frena: falta });
       }
     });
     h.stdin?.on("error", () => {});
@@ -173,12 +188,12 @@ export function correrGuardia(p: PedidoGrok, o: { guardia: string | null; cwd: s
 export type Decision = { que: "negar"; motivo: string } | { que: "permitir" } | { que: "preguntar"; motivo?: string };
 
 /** Qué se hace con un permiso: el candado y la guardia primero; después, el modo del chat. `preguntar` lo contesta la ventana. */
-export async function decidirGrok(p: PedidoGrok | null, o: { modo: string; cwd: string; guardia: string | null; env: Env; node?: string }): Promise<Decision> {
-  if (!p) return { que: "negar", motivo: textoT("main.grokPermisoRaro") };
-  const secreto = secretoDe(p, o.cwd);
-  if (secreto) return { que: "negar", motivo: textoT("main.grokSecreto", { v: path.basename(secreto) }) };
+export async function decidirGrok(p: PedidoGrok | null, o: { modo: string; cwd: string; guardia: string | null; env: Env; node?: string; idioma?: Idioma }): Promise<Decision> {
+  const motivo = (k: keyof typeof MOTIVOS) => MOTIVOS[k][o.idioma ?? "es"];
+  if (!p) return { que: "negar", motivo: motivo("raro") };
+  if (secretoDe(p, o.cwd)) return { que: "negar", motivo: motivo("secreto") };
   const edita = p.claude === "Edit" || p.claude === "Write";
-  if (edita && o.modo === "plan") return { que: "negar", motivo: textoT("main.grokEnPlan") };
+  if (edita && o.modo === "plan") return { que: "negar", motivo: motivo("plan") };
   const g = await correrGuardia(p, o);
   if (g.frena) return { que: "negar", motivo: g.frena };
   if (g.pregunta !== undefined) return { que: "preguntar", motivo: g.pregunta };
