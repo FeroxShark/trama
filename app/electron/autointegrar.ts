@@ -230,7 +230,8 @@ export function mirarTrabas(): Promise<void> {
     let libre = false;
     for (const proyecto of [...trabas.keys()]) {
       const repo = await repoDe(proyecto);
-      const que = repo ? await trabaDe(repo) : null;
+      // Si no se puede mirar (la carpeta ya no está), eso no frena nada: lo dice la barrida, y se sigue con los demás.
+      const que = repo ? await trabaDe(repo).catch(() => null) : null;
       if (!trabas.has(proyecto)) continue;
       anotarTraba(proyecto, que);
       libre ||= que === null;
@@ -255,7 +256,10 @@ async function puedeEntrar(h: HiloAuto, reintento = false): Promise<boolean> {
     const repo = await repoDe(h.proyecto);
     if (!repo) return esperar("no se encontró la carpeta del proyecto para mirar qué cambia");
     // `pa` se negaría: no es una falla de la rama, se vuelve a mirar en cada barrida.
-    const que = await trabaDe(repo);
+    const que = await trabaDe(repo).catch((e) => {
+      anotarTraba(h.proyecto, null);
+      throw e;
+    });
     anotarTraba(h.proyecto, que);
     if (que !== null) return esperar(que ? `en la carpeta del proyecto hay un ${que} a medias` : "la carpeta del proyecto no está en ninguna rama");
     sha = await gitOk(["rev-parse", "--verify", "--end-of-options", `refs/heads/${rama}`], { cwd: repo, env: ENV });

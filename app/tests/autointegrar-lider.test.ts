@@ -397,3 +397,34 @@ test("el aviso nombra lo que quedó a medias, y se va si ya no hay ninguna rama 
     rmSync(marca, { force: true });
   }
 });
+
+test("si la carpeta de un proyecto desaparece, su aviso se va y los demás se siguen mirando", async () => {
+  const otro = path.join(raiz, "otro");
+  mkdirSync(path.join(paDir, "otro"), { recursive: true });
+  mkdirSync(otro);
+  spawnSync("git", ["init", "-q", "-b", "main", otro]);
+  writeFileSync(path.join(otro, ".git", "MERGE_HEAD"), "");
+  const registry = path.join(raiz, "registry.json");
+  const deAntes = readFileSync(registry, "utf8");
+  writeFileSync(registry, JSON.stringify({ projects: [{ name: "otro", path: otro, tests: "true" }, { name: "demo", path: repo, tests: "true" }] }));
+  const deOtro = h({ proyecto: "otro", rama: "pa/otro/1" });
+  const r = h();
+  mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  try {
+    git("checkout", "-q", "--detach");
+    await auto.barrer([deOtro, r]);
+    mock.timers.tick(11 * 60_000);
+    await auto.mirarTrabas();
+    assert.deepEqual((await auto.estadoAuto()).trabas.map((x) => x.proyecto), ["otro", "demo"]);
+    rmSync(otro, { recursive: true });
+    git("checkout", "-q", "main");
+    await auto.mirarTrabas();
+    assert.deepEqual((await auto.estadoAuto()).trabas, []);
+    mock.timers.reset();
+    await esperarHasta(() => integradas().includes(r.id));
+  } finally {
+    mock.timers.reset();
+    git("checkout", "-q", "main");
+    writeFileSync(registry, deAntes);
+  }
+});
