@@ -33,7 +33,7 @@ import { formatearFalta, type Unidades } from "./usoFila";
 
 
 /** Las capturas `uso*` dejan el detalle abierto. */
-const VER_ABIERTO = !!MODO.captura?.startsWith("uso");
+const VER_ABIERTO = !!MODO.captura?.startsWith("uso") || MODO.variante === "cupos-regalo"; // el teléfono lo abre sobre `lista-celular`
 
 /** El número, apagado si el dato es viejo (`data-viejo`, lo pone el reloj). */
 const pintorNumero =
