@@ -1,0 +1,135 @@
+// Lo que comparten las cuatro escenas: el lienzo que manda la animación y las piezas de Trama redibujadas. Todo es decorativo.
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowLeft, ArrowUp, Check, Ellipsis, Mic, PanelRight, Paperclip } from "lucide-react";
+import { t } from "../../i18n";
+import { useIdioma } from "../../i18n/react";
+import type { DibujoProps } from "../tipos";
+import "./comun.css";
+
+/** La demora de una pieza, en segundos, como estilo. */
+export const desde = (s: number, extra?: Record<string, string | number>) => ({ "--d": `${s}s`, ...extra }) as CSSProperties;
+
+/**
+ * El CSS dibuja el cuadro final; las animaciones (`from` → eso) sólo existen fuera de él.
+ * `corre`: la escena que se ve. `inicio`: todavía no se vio (pausada en cero). `final`: quieta, o ya se vio.
+ */
+export function Lienzo({ id, ancho, alto, activa, quieto, children }: DibujoProps & { id: string; ancho: number; alto: number; children: ReactNode }) {
+  useIdioma();
+  const [vista, setVista] = useState(activa);
+  if (activa && !vista) setVista(true);
+  const cuadro = quieto ? "final" : activa ? "corre" : vista ? "final" : "inicio";
+  return (
+    <div className={`qce qce-e-${id}`} data-cuadro={cuadro} style={{ width: ancho, height: alto }} aria-hidden="true">
+      {children}
+    </div>
+  );
+}
+
+/** El toque: un dedo que aparece, aprieta y se va. */
+export const Dedo = ({ d, x, y }: { d: number; x: number; y: number }) => <i className="qce-dedo" style={desde(d, { left: x, top: y })} />;
+
+export const Celular = ({ children }: { children: ReactNode }) => <div className="qce-cel">{children}</div>;
+
+/** El encabezado y los avisos del chat abierto. */
+export const Cabecera = () => (
+  <div className="qce-cab">
+    <ArrowLeft size={22} />
+    <span>
+      <b>{t("qc.e.chat.titulo")}</b>
+      <small>{t("qc.e.chat.proyecto")}</small>
+    </span>
+    <span className="qce-estira" />
+    <PanelRight size={20} />
+    <Ellipsis size={20} />
+  </div>
+);
+
+export const Mensajes = () => (
+  <>
+    <div className="qce-yo">{t("qc.e.chat.pregunta")}</div>
+    <div className="qce-el">{t("qc.e.chat.respuesta")}</div>
+  </>
+);
+
+/** La caja de escribir. `aro`: el resalte que entra al final. */
+export function Caja({ children, aro, className = "" }: { children?: ReactNode; aro?: number; className?: string }) {
+  return (
+    <div className={`qce-caja ${className}`}>
+      <div className="qce-texto">{children ?? <span className="qce-vacio">{t("qc.e.caja.vacia")}</span>}</div>
+      <div className="qce-botones">
+        {aro !== undefined && <i className="qce-aro" style={desde(aro)} />}
+        <span className="qce-bt">
+          <Paperclip size={21} />
+        </span>
+        <span className="qce-modelo">
+          Opus <small>{t("qc.e.caja.esfuerzo")}</small>
+        </span>
+        <span className="qce-estira" />
+        <span className="qce-bt">
+          <Mic size={21} />
+        </span>
+        <span className="qce-bt qce-enviar">
+          <ArrowUp size={22} />
+        </span>
+      </div>
+    </div>
+  );
+}
+
+const SUBS = [
+  { nombre: "Claude", letra: "C", color: "var(--carpeta)", usado: 42 },
+  { nombre: "ChatGPT", letra: "G", color: "var(--texto-2)", usado: 91 },
+  { nombre: "Gemini", letra: "✦", color: "var(--acento)", usado: 18 },
+  { nombre: null, letra: "O", color: "var(--ok)", usado: 0 },
+];
+
+const Letra = ({ s }: { s: (typeof SUBS)[number] }) => (
+  <i className="qce-letra" style={{ background: s.color }}>
+    {s.letra}
+  </i>
+);
+
+/** La tira «Uso» del pie de la lista. */
+export const TiraUso = () => (
+  <div className="qce-uso">
+    <b>{t("qc.e.uso.tira")}</b>
+    {SUBS.map((s) => (
+      <span key={s.letra}>
+        <Letra s={s} />
+        <em>
+          <u className={s.usado > 80 ? "qce-poco" : ""} style={{ height: `${s.usado}%` }} />
+        </em>
+        <small>{s.usado || "–"}</small>
+      </span>
+    ))}
+  </div>
+);
+
+/** La hoja con una fila por suscripción; las barras se llenan de a una desde `d`. */
+export function HojaUso({ d }: { d: number }) {
+  const estados = [t("qc.e.uso.lunes"), t("qc.e.uso.poco"), t("qc.e.uso.sobra"), t("qc.e.uso.sinTope")];
+  const vuelve = [t("qc.e.uso.vuelveHora"), t("qc.e.uso.vuelveSabado"), t("qc.e.uso.vuelveJueves"), ""];
+  return (
+    <>
+      <strong>{t("qc.e.uso.titulo")}</strong>
+      {SUBS.map((s, i) => {
+        const poco = s.usado > 80;
+        return (
+          <div key={s.letra} className={`qce-sub ${poco ? "qce-poco" : ""}`}>
+            <Letra s={s} />
+            <b>{s.nombre ?? t("qc.e.uso.gratis")}</b>
+            <span className="qce-estado">
+              {poco ? <i className="qce-alerta">!</i> : <Check size={15} />}
+              {estados[i]}
+            </span>
+            <span className="qce-barra">
+              <i style={desde(d + i * 0.09, { "--p": s.usado / 100 })} />
+            </span>
+            <small>{s.usado ? t("qc.e.uso.usado", { n: s.usado }) : t("qc.e.uso.gratis")}</small>
+            <small className="qce-vuelve">{vuelve[i]}</small>
+          </div>
+        );
+      })}
+    </>
+  );
+}
