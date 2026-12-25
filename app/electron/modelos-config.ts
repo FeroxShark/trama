@@ -345,6 +345,8 @@ export type ModelosConfig = {
   locales: LocalOllama[];
   /** El archivo trae la sección `gemini` (Gemini habilitado). */
   gemini: boolean;
+  /** «No usar modelos que entrenan» prendido: el selector no los ofrece. */
+  sinEntrenar?: boolean;
 };
 
 /** Qué clase de líder es un modelo: el `claude` de siempre, `agy` (Gemini), Ollama (el mismo `claude` contra otro endpoint) o `dsh` (DeepSeek Harness, `dsh:<proveedor>/<modelo>`). */
@@ -423,7 +425,7 @@ export function leerLider(texto: string): ModelosConfig | null {
   }
   const lider = c.lider && sano(c.lider.modelo) ? { modelo: c.lider.modelo, effort: sano(c.lider.effort) ? c.lider.effort : null } : null;
   const g = obj.gemini;
-  return { lider, locales, gemini: !!g && typeof g === "object" };
+  return { lider, locales, gemini: !!g && typeof g === "object", ...(c.evitar_modelos_que_entrenan ? { sinEntrenar: true } : {}) };
 }
 
 /** El archivo de verdad; `null` si no existe o no se entiende (y entonces todo es como siempre). */
@@ -672,5 +674,6 @@ export function vistaModelos(
     locales: cfg.locales.map((l) => ({ id: l.id, nombre: l.nombre, modelo: l.modelo })),
     llama,
     lider: cfg.lider,
+    ...(cfg.sinEntrenar ? { sinEntrenar: true } : {}),
   };
 }

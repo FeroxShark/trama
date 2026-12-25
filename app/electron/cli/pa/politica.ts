@@ -872,6 +872,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   const ojoEnv = env.PA_EFFORT ? " (ojo: puede venir de PA_EFFORT)" : "";
   const ef = l.esfuerzo.toLowerCase();
   if (l.lanza) politica();
+  if (l.lanza && modelos.entrena(l.modelo)) corta(pa, 98, `pa: '${l.modelo}' usa tus datos para entrenar y «No usar modelos que entrenan con tus datos» está prendido (Ajustes > OpenCode). Elegí otro con -m.`);
   if (l.lanza && !l.okDueno) {
     const m = l.modelo.toLowerCase();
     const conOk = conDueno("Si @DUENO@ aprobó esta corrida, repetila con --ok-dueno", env, pa.home);

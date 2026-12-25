@@ -293,6 +293,11 @@ export async function correrLista(args: string[], esc: Escaneo, modelos: Modelos
   for (let k = 1; k <= lista.length; k++) {
     const x = lista[k - 1]!;
     // Los que el dueño apagó en modelos.json (excluir, o el --effort pedido en efforts_permitidos) se saltean, salvo con --ok-dueno.
+    if (modelos.entrena(x)) {
+      io.err(`pa: -m: ${x} usa tus datos para entrenar (ajuste «No usar modelos que entrenan»): lo salteo.\n`);
+      apagados++;
+      continue;
+    }
     if (!esc.ok) {
       const excl = modelos.excluidoPor(x);
       if (excl !== null) {

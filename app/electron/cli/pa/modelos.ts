@@ -6,6 +6,7 @@
 // El aviso de archivo roto se repite como en el bash: allá cada `$(…)` es un subshell que vuelve a leer el archivo si el shell
 // principal todavía no lo leyó, así que un archivo roto avisa una vez por cada consulta hasta la primera lectura «de verdad»
 // (`cargar(false)`). Las consultas de acá llaman `cargar(true)` (las del bash van siempre dentro de `$(…)`).
+import { CLAVE_ENTRENAN, filtrado } from "../../opencode-entrenan.ts";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { configTrama, homeDe, plataformaActual, type Plataforma } from "../../rutas.ts";
@@ -272,6 +273,12 @@ export class Modelos {
     const v = c[k];
     if (v === null || v === undefined || v === false) return "";
     return typeof v === "string" ? v : JSON.stringify(v);
+  }
+
+  /** ¿«No usar modelos que entrenan» está prendido y éste entrena? No lo salta --ok-dueno. */
+  entrena(modelo: string): boolean {
+    const c = this.conf();
+    return filtrado(modelo, (c as Record<string, unknown> | null)?.[CLAVE_ENTRENAN]);
   }
 
   /** `excluido_por`: la entrada de `excluir` que atrapa al modelo, o null. */

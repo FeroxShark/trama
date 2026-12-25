@@ -14,6 +14,7 @@ import { Cat } from "./AjustesNav";
 import { CampoClave, Estado, Resultado, type Probando } from "./AjustesDsh";
 import type { FilaDato } from "./AjustesEditar";
 import { Comando } from "./AjustesLocales";
+import { NoEntrenar } from "./NoEntrenar";
 import { PanelCargando } from "./PanelCargando";
 import { EVENTO_PLAN_OPENCODE } from "./AjustesCupos";
 import { AjustesNvidia } from "./AjustesNvidia";
@@ -119,6 +120,8 @@ export function AjustesOpencode({ Dato }: { Dato: FilaDato }) {
           </div>
         ) : null}
         {err ? <div className="pn-error dsh-err" role="alert">{textoMain(err)}</div> : null}
+
+        {e?.instalado ? <NoEntrenar /> : null}
 
         <Dato nombre="ajustes.dshOpencode" que="ajustes.dshOpencodeQue">
           {dsh ? (

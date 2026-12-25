@@ -36,6 +36,8 @@ export type Opcion = {
   gratis?: boolean;
   /** De OpenCode Go (plan pago de OpenCode): la lista compacta lo marca con el texto «Plan Go» a la derecha. */
   go?: boolean;
+  /** OpenCode: entrena con lo que le mandás, o no se sabe. */
+  datos?: "entrena" | "nosabe";
   /** De pago (tu clave de API, se paga por uso): la lista compacta lo marca con "De pago" a la derecha. */
   pago?: boolean;
   /** Corre en la GPU de esta máquina: lleva el chip de "local" junto al nombre. */
@@ -461,6 +463,7 @@ export function Selector({ etiqueta, opciones, valor, alElegir, chip, disabled, 
             {o.sinConectar ? <span className="oculto">{t("selector.sinConectar")}</span> : null}
             {o.gratis ? <span className="oc-tag" data-tag="gratis">{t("selector.gratis")}</span> : null}
             {o.go ? <span className="oc-tag" data-tag="go">{t("selector.planGo")}</span> : null}
+            {o.datos ? <span className="oc-tag" data-tag="pago">{t(o.datos === "entrena" ? "selector.entrena" : "selector.noSeSabe")}</span> : null}
             {cupos?.get(o.id)?.sin ? (
               // En la columna angosta la hora de vuelta va en el tooltip (y para el lector): el renglón dice sólo «Sin cupo».
               <Tooltip texto={textoSinCupo(cupos.get(o.id)!)} alPaso>

@@ -5,6 +5,7 @@ import { Copy, ExternalLink, Eye, CircleQuestionMark, UserCheck } from "lucide-r
 import { copiarConAviso } from "../copiar";
 import { entradaDe } from "../datos/proveedores";
 import { t } from "../i18n";
+import { NoEntrenar } from "../paneles/NoEntrenar";
 import { Boton } from "../ui/componentes";
 import { FilaSuscripcion } from "./PanelSuscripciones";
 import type { EstadoDatos, FilaDatos } from "./datos-entrenar";
@@ -42,6 +43,7 @@ function Pasos({ f, varias, marcar }: { f: FilaDatos; varias: boolean; marcar: (
       ) : null}
       {varias && d.pasos.length && !vos ? <p className="ps-chico">{t("susc.d.varias")}</p> : null}
       {d.nota && !vos ? <p className={d.pasos.length ? "ps-chico" : undefined}>{t(d.nota)}</p> : null}
+      {f.id === "opencode" ? <NoEntrenar /> : null}
       {d.pasos.length ? (
         <div className="ps-acciones">
           {vos ? null : d.enlace ? (

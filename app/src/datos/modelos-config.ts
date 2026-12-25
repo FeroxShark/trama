@@ -8,7 +8,7 @@ import { EFFORTS_GROK, EMPRESAS, type ConfigModelos, type Empresa, type ModeloCl
 
 /** Lo que mandó el main, validado: lo que no se entiende no entra. */
 export function configValida(x: unknown): ConfigModelos | null {
-  const o = x as { version?: unknown; gemini?: unknown; dsh?: unknown; opencode?: unknown; opencodeEfforts?: unknown; opencodePlan?: unknown; agyModelos?: unknown; claudeModelos?: unknown; codexEfforts?: unknown; grokModelos?: unknown; conexion?: unknown; locales?: unknown; llama?: unknown; lider?: unknown } | null;
+  const o = x as { version?: unknown; gemini?: unknown; dsh?: unknown; opencode?: unknown; opencodeEfforts?: unknown; opencodePlan?: unknown; agyModelos?: unknown; claudeModelos?: unknown; codexEfforts?: unknown; grokModelos?: unknown; conexion?: unknown; locales?: unknown; llama?: unknown; lider?: unknown; sinEntrenar?: unknown } | null;
   if (!o || typeof o !== "object" || o.version !== 1) return null;
   const locales = (Array.isArray(o.locales) ? o.locales : [])
     .filter((l): l is { id: string; nombre: string; modelo?: unknown } => !!l && typeof l.id === "string" && l.id.startsWith("ollama:") && typeof l.nombre === "string")
@@ -54,7 +54,8 @@ export function configValida(x: unknown): ConfigModelos | null {
     }
   const l = o.lider as { modelo?: unknown; effort?: unknown } | null;
   const lider = l && typeof l.modelo === "string" ? { modelo: l.modelo, effort: typeof l.effort === "string" ? l.effort : null } : null;
-  return { gemini: o.gemini === true, ...(Object.keys(conexion).length ? { conexion } : {}), ...(agyModelos.length ? { agyModelos } : {}), ...(claudeModelos.length ? { claudeModelos } : {}), ...(Object.keys(codexEfforts).length ? { codexEfforts } : {}), ...(grokModelos.length ? { grokModelos } : {}), ...(o.dsh === true ? { dsh: true } : {}), ...(opencode.length ? { opencode } : {}), ...(Object.keys(opencodeEfforts).length ? { opencodeEfforts } : {}), ...(opencode.length && opencodePlan ? { opencodePlan } : {}), locales, llama, lider };
+  return {
+    ...(o.sinEntrenar === true ? { sinEntrenar: true } : {}), gemini: o.gemini === true, ...(Object.keys(conexion).length ? { conexion } : {}), ...(agyModelos.length ? { agyModelos } : {}), ...(claudeModelos.length ? { claudeModelos } : {}), ...(Object.keys(codexEfforts).length ? { codexEfforts } : {}), ...(grokModelos.length ? { grokModelos } : {}), ...(o.dsh === true ? { dsh: true } : {}), ...(opencode.length ? { opencode } : {}), ...(Object.keys(opencodeEfforts).length ? { opencodeEfforts } : {}), ...(opencode.length && opencodePlan ? { opencodePlan } : {}), locales, llama, lider };
 }
 
 /** Pide la configuración al main; si tarda más de `tope` ms (el motor reconectando) se sigue sin ella. */

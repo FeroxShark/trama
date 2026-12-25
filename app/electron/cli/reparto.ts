@@ -7,6 +7,7 @@
 //   sobre `<archivo>.lock`; el archivo de datos y su reemplazo atómico son los mismos.
 // - bin/cuentas no se importa: `listaCuentas` repite su `cargar()` (cuentas.json) y `entornoCuenta` su `entorno()`.
 // - Un float entero que el dueño escribe en modelos.json con "calidad_unidades": "aa" (p. ej. 50.0) sale como 50 en el JSON.
+import { CLAVE_ENTRENAN, filtrado } from "../opencode-entrenan.ts";
 import { agyIdDeNombre, agyParsearModelos, esAgyIgnorado } from "../agy-modelos.ts";
 export { agyIdDeNombre, agyParsearModelos };
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
@@ -266,6 +267,7 @@ function filasCodex(): Familia[] {
 function filasGrok(): Familia[] {
   return leerCatalogoGrokSync({ env: E, home: home() }).modelos.map((m) => [m.id, m.familia, m.nombre, "grok", "grok", m.slug, [...EFFORTS_GROK_PA]]);
 }
+const MOTIVO_ENTRENA = "ajuste «No usar modelos que entrenan con tus datos»";
 const DSH_OPENCODE_GRATIS = ["big-pickle", "deepseek-v4.1-flash-free", "glm-5.3-flash-free", "flint-40b-free", "longcat-2.5-preview-free"];
 const DSH_DEEPSEEK = ["deepseek-v4-flash"];
 const DSH_GRUPOS: Obj = { ollama: "dsh-ollama", opencode: "dsh-opencode", deepseek: "dsh-deepseek", "opencode-prog": "opencode-free", "opencode-go": "opencode-go", nvidia: "nvidia-nim" };
@@ -740,6 +742,8 @@ function cargarConfigBase(): Obj {
   if (esNum(j.reserva) || esDict(j.reserva)) cfg.reserva = j.reserva;
   if (j.perfil in PERFILES && typeof j.perfil === "string") cfg.perfil = j.perfil;
   if (PLANES_OPENCODE.includes(j.opencode_plan)) cfg.opencode_plan = j.opencode_plan;
+  // Sólo explícito: sin la clave, igual que el python.
+  if (j[CLAVE_ENTRENAN] === true) cfg.sin_entrenar = true;
   if (Array.isArray(j.nvidia_modelos)) cfg.nvidia_modelos = j.nvidia_modelos.filter((m: unknown) => typeof m === "string" && /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(m));
   if (esNum(j.reserva_lider)) {
     cfg.reserva_lider = j.reserva_lider;
@@ -4131,9 +4135,12 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       cand.descartado_por = `calidad ${fn(calidad)} menor que la ${fn(minimo)} que pide ${tipo}`;
       cand.duro = true;
       // sólo la calidad se puede relajar al final (`elegir`): un excluido, no disponible, enfriado o agotado no revive por eso
-      if (!x && !nd && !(mid.toLowerCase() in enfr) && !(gid in agot)) cand.duro_calidad = true;
+      if (!x && !nd && !filtrado(mid, cfg.sin_entrenar) && !(mid.toLowerCase() in enfr) && !(gid in agot)) cand.duro_calidad = true;
     } else if (x) {
       cand.descartado_por = `excluido en modelos.json (excluir: ${x})`;
+      cand.duro = true;
+    } else if (filtrado(mid, cfg.sin_entrenar)) {
+      cand.descartado_por = MOTIVO_ENTRENA;
       cand.duro = true;
     } else if (nd) {
       cand.descartado_por = `no disponible ahora según pa (${nd})`;
@@ -4271,7 +4278,9 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
     if (ef === "max" && !pyStr(get(w, "modelo", "")).toLowerCase().includes("haiku")) ef = "xhigh";
     // la persona apagó ese modelo en Ajustes (`excluir`): la asignación fija no lo salva, se elige entre los que quedan
     const apagado = excluidoPor(get(w, "modelo", sonnet), cfg.excluir);
-    if (!apagado) {
+    const entrena = filtrado(pyStr(get(w, "modelo", "")), cfg.sin_entrenar);
+    if (entrena) avisos.push(`el modelo fijo de ${tipo} (${get(w, "modelo", sonnet)}) usa tus datos para entrenar (${MOTIVO_ENTRENA}): elijo otro`);
+    if (!apagado && !entrena) {
       return {
         version: VERSION, modelo: get(w, "modelo", sonnet), effort: ef, cuenta: null,
         motivo: `El reparto está en "fijo" en modelos.json: uso el modelo que ese archivo asigna al tipo ${tipo}.`,
@@ -4279,7 +4288,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
         todo_lleno: false, sin_cupo: cfg.sin_cupo, vuelve_antes: null,
       };
     }
-    avisos.push(`el modelo fijo de ${tipo} (${get(w, "modelo", sonnet)}) está excluido en modelos.json (excluir: ${apagado}): elijo otro`);
+    if (apagado) avisos.push(`el modelo fijo de ${tipo} (${get(w, "modelo", sonnet)}) está excluido en modelos.json (excluir: ${apagado}): elijo otro`);
   }
   let [cands, minimo, minimoFam] = armarCandidatos(tipo, cfg, cupos, now);
   // Cierre por cupo (Ajustes > cierre, `$PA_STATE/cierre-cupo.json`): una suscripción bajo el umbral no se elige; si no queda ninguna con cupo
@@ -4996,7 +5005,7 @@ function tabla(cfg: Obj, cupos: Obj, now: Date): Obj[] {
   for (const c of cands) {
     let fam = c.familia;
     if (fam === "dsh") fam = c.modelo.startsWith("opencode:") ? "opencode" : "dsh";
-    const x = excluidoPor(c.modelo, cfg.excluir, fam);
+    const x = excluidoPor(c.modelo, cfg.excluir, fam) ?? (filtrado(c.modelo, cfg.sin_entrenar) ? "entrena con tus datos" : null);
     const gratis = c.proveedor === "local" || verdad(get(c, "gratis"));
     const fila: Obj = {
       id: c.modelo, nombre: c.nombre, proveedor: proveedorDe(c), cuenta: get(c, "cuenta"),

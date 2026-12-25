@@ -762,6 +762,10 @@ export function relanzarPorFallback(pa: Pa, l: Llamada): NonNullable<Ganchos["re
     for (let i = 0; i < items.length; i++) {
       const x = items[i]!;
       // los que el dueño apagó en modelos.json (excluir, o el effort pedido en efforts_permitidos) se saltean, salvo con --ok-dueno
+      if (modelos.entrena(x)) {
+        io.err(`pa: -m: ${x} usa tus datos para entrenar (ajuste «No usar modelos que entrenan»): lo salteo.\n`);
+        continue;
+      }
       if (!l.okDueno) {
         const excl = modelos.excluidoPor(x);
         if (excl !== null) {

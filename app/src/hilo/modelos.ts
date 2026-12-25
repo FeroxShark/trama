@@ -1,6 +1,7 @@
 // La tabla de modelos que ofrecen los selectores: UN lugar. Un modelo nuevo se agrega con una entrada acá
 // (y su texto en i18n); los niveles de esfuerzo que muestra, cuál es el de arranque y si corre en la GPU
 // local salen de su fila. Sin JSX ni imports locales de verdad: lo prueban los tests.
+import { entrenaDe, filtrado } from "../../electron/opencode-entrenan.ts";
 import type { ClaveSola } from "../i18n";
 
 /** Los niveles de esfuerzo de Claude Code: `pa` y `claude --effort` los conocen. */
@@ -42,6 +43,8 @@ export type ModeloDef = {
   rec?: boolean;
   /** Gratis (los `*-free` y `big-pickle` de OpenCode): el menú lo marca. */
   gratis?: boolean;
+  /** OpenCode: usa lo que le mandás para entrenar, o no se sabe (opencode-entrenan.ts). El menú lo dice con palabras. */
+  datos?: "entrena" | "nosabe";
   /** De OpenCode Go (plan pago de OpenCode, con el plan prendido en Ajustes > OpenCode): el menú lo marca con el texto «Plan Go». */
   go?: boolean;
   /** Corre en la GPU de esta máquina (llama-server): sin límites de Claude, con contexto a elegir. */
@@ -230,6 +233,8 @@ const BASE = CLAUDE.slice();
 export const TABLA: readonly ModeloDef[] = tabla;
 
 export type ConfigModelos = {
+  /** «No usar modelos que entrenan» (OpenCode) prendido. */
+  sinEntrenar?: boolean;
   /** Gemini disponible (el archivo lo habilita, o es el líder por defecto). */
   gemini: boolean;
   /** DeepSeek Harness disponible: `dsh` está instalado (o es el líder por defecto). */
@@ -352,11 +357,15 @@ export function ponerConfig(c: ConfigModelos | null): { modelo: string; effort: 
     : [];
   // Grok sólo figura si el main dijo cómo está: conectado, con los modelos de la cuenta; si no, uno para poder conectarlo.
   const grokFilas = con?.grok === undefined ? [] : con.grok && c?.grokModelos?.length ? c.grokModelos.map((m) => grok(m.slug, m.nombre, m.efforts)) : [grok("grok-4.6", "Grok 4.6")];
-  const opencodeFilas = opencodeTodos.length || !con ? opencodeTodos : [opencode("opencode/big-pickle")];
+  const opencodeFilas = opencodeTodos.length || !con ? opencodeTodos : [opencode(c?.sinEntrenar ? "opencode/deepseek-v4.1-flash-free" : "opencode/big-pickle")];
   const dshFilas = dshTodos.length || !con ? dshTodos : DSH.map((m) => ({ ...m }));
   const localesFilas: ModeloDef[] = con && !llama.length && !ollama.length ? [{ id: "local:sin-modelos", clave: "local:sin-modelos", empresa: "local", nombre: "", relleno: "modelo.sinLocalesNombre", desc: "modelo.sinLocales", efforts: [], effortDefecto: "medium" }] : [];
   tabla.length = 0;
-  tabla.push(...base, ...llama, ...google, ...openai, ...grokFilas, ...ollama, ...localesFilas, ...dshFilas, ...opencodeFilas);
+  tabla.push(...base, ...llama, ...google, ...openai, ...grokFilas, ...ollama, ...localesFilas, ...[...dshFilas, ...opencodeFilas].filter((m) => !filtrado(m.id, c?.sinEntrenar)));
+  for (const m of tabla) {
+    const d = m.empresa === "opencode" || m.id.startsWith("dsh:opencode/") ? entrenaDe(m.id) : null;
+    if (d === "entrena" || d === "nosabe") Object.assign(m, { datos: d, desc: d === "entrena" ? "modelo.opencodeEntrena" : "modelo.opencodeNoSabe" } satisfies Partial<ModeloDef>);
+  }
   if (con) for (const m of tabla) if (con[m.empresa === "ollama" ? "local" : m.empresa] === false) m.sinConectar = true;
   const lider = c?.lider ?? null;
   const [id, nivel] = partirGeminiId(lider?.modelo ?? "");
