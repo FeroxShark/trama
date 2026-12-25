@@ -1,5 +1,13 @@
 # Cambios
 
+## Sin publicar
+
+- **Trama tiene tres estilos de ventana** (Ajustes > Apariencia > Fondo, en la computadora): «Todo vidrio», que viene puesto, «Una sola ventana» e «Islas». Se ve tu fondo por detrás y el cambio es al instante.
+- **Tocar un proyecto quieto abre un menú al costado** con sus chats, sin desplegar la lista. También anda con el teclado.
+- **Lo que está corriendo va pegado a la caja de escribir**, en una sola pieza: lo que hace el líder, los workers, las tareas de fondo y tu mensaje en espera. Se abre para ver el detalle, y podés parar una tarea de fondo sola.
+- **Al tocar Uso ves todas tus suscripciones:** si te alcanzan, cuándo vuelve cada una y quién puede usar tus chats para entrenar, con los pasos para apagarlo.
+- **En el celular con letra grande**, el renglón de lo que está corriendo ya no se corta.
+
 ## 0.3.98
 
 - **El fondo del celular se regula como en Telegram** (Ajustes > Apariencia > Fondo): tres deslizadores, «Cuánto se ve el fondo», «Mensajes y tarjetas» y «Barra de arriba y caja de escribir». Cada uno cambia sólo lo suyo y muestra su número. Un fondo nuevo se ve entero, con los mensajes sólidos.

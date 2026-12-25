@@ -1,5 +1,13 @@
 # Changes
 
+## Unreleased
+
+- **Trama has three window styles** (Settings > Appearance > Background, on the computer): “All glass”, which is the default, “One window” and “Islands”. Your background shows through and the change is instant.
+- **Clicking a quiet project opens a side menu** with its chats, without expanding the list. It works with the keyboard too.
+- **What is running now sits right on the message box**, as a single piece: what the lead is doing, the workers, the background tasks and your queued message. Open it to see the details, and you can stop a single background task.
+- **Clicking Usage shows all your subscriptions:** whether they will last, when each one comes back and who can use your chats for training, with the steps to turn it off.
+- **On the phone with large text**, the line showing what is running is no longer cut off.
+
 ## 0.3.98
 
 - **The phone background adjusts like in Telegram** (Settings > Appearance > Background): three sliders, “How much background shows”, “Messages and cards” and “Top bar and message box”. Each one changes only its own part and shows its number. A new background shows in full, with solid messages.

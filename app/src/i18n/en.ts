@@ -2996,7 +2996,7 @@ export const en = {
   "ajustes.estilo.vidrio": "All glass",
   "ajustes.estilo.vidrioQue": "Everything shows through, the chat too.",
   "ajustes.estilo.ventana": "One window",
-  "ajustes.estilo.ventanaQue": "Panels joined together, a glass top bar, a dark chat.",
+  "ajustes.estilo.ventanaQue": "Panels joined together, with a glass sidebar and a dark chat.",
   "ajustes.estilo.islas": "Islands",
   "ajustes.estilo.islasQue": "Three separate panels, a dark chat.",
   "ajustes.estiloSinVidrio": "With transparency off, “All glass” looks plain.",
