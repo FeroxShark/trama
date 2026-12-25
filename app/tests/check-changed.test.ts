@@ -58,7 +58,7 @@ test("un cambio que no toca nada del grafo no elige pruebas", () => {
 });
 
 test("la paridad sale de la herramienta del motor que cambió", () => {
-  assert.deepEqual(elegir(["motor/bin/pa"], grafo).paridad, ["motores", "pa", "pa-async", "pa-cli"]);
+  assert.deepEqual(elegir(["motor/bin/pa"], grafo).paridad, ["motores", "pa-async", "pa-cli"]);
   assert.deepEqual(elegir(["motor/bin/tablero"], grafo).paridad, ["tablero"]);
   const lanzador = elegir(["motor/bin/trama-motor"], grafo);
   assert.deepEqual([lanzador.paridad, lanzador.sinTabla], [null, []], "trama-motor está en la tabla y no corre paridad");
@@ -71,8 +71,8 @@ test("la documentación del motor no corre paridad", () => {
 });
 
 test("un archivo de cli/pa/ corre sólo la paridad de las herramientas que lo importan, no toda", () => {
-  assert.deepEqual(elegir(["app/electron/cli/pa/rinde.ts"], grafo).paridad, ["pa", "pa-async", "pa-cli"]);
-  assert.deepEqual(elegir(["app/electron/cli/base/git.ts"], grafo).paridad, ["pa", "pa-async", "pa-cli", "tablero"]);
+  assert.deepEqual(elegir(["app/electron/cli/pa/rinde.ts"], grafo).paridad, ["pa-async", "pa-cli"]);
+  assert.deepEqual(elegir(["app/electron/cli/base/git.ts"], grafo).paridad, ["pa-async", "pa-cli", "tablero"]);
 });
 
 test("lo del motor que ninguna herramienta usa no corre paridad y queda anotado en sinTabla", () => {

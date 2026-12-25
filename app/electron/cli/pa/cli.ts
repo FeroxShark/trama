@@ -557,6 +557,8 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
     claudeEnPath: () => resolverClaude(env, pa.home, pa.esEjecutable ?? ((f) => esEjecutable(f, plat)), plat) !== "claude",
     claudeConSesion: deps.claudeConSesion ?? (() => Boolean(env.ANTHROPIC_API_KEY || env.CLAUDE_CODE_OAUTH_TOKEN) || haySesionClaude(env.CLAUDE_CONFIG_DIR || path.join(pa.home, ".claude"))),
   };
+  // Un proyecto que no existe se dice antes que lo que falte en la llamada (p. ej. --tipo): si no, hacen falta dos intentos.
+  if (l.lanza) rutaOSalir();
   const effortDado = l.esfuerzoPedido; // la política lo borra cuando el esfuerzo pasa al nombre del modelo
   await aplicarPolitica(l, pa, depsPol);
   // Un líder de agy (Gemini) corta lo que sigue vivo al terminar la llamada de su herramienta de comandos o el turno: un worker en primer plano

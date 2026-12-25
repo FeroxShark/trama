@@ -42,11 +42,11 @@ export const PRUEBAS_ARBOL = [
 ];
 // Pruebas que revisan una carpeta entera leyendo sus archivos: corren siempre que cambie algo ahí adentro (rutas dentro de app/).
 const PRUEBAS_CARPETA = [["electron/", "tests/payload-sin-bash.test.ts"]];
-// Qué herramientas de paridad (campo `herramienta` de cada caso; sin campo = "pa") cubre cada archivo del motor o de su port.
+// Qué herramientas de paridad (campo `herramienta` de cada caso) cubre cada archivo del motor o de su port.
 // Una ruta que no está en la tabla corre toda la paridad. [] = no afecta a ningún caso (documentación).
 const PARIDAD = [
   [/^motor\/.*\.md$/, []],
-  [/^motor\/bin\/pa$/, ["pa", "pa-async", "pa-cli", "motores"]],
+  [/^motor\/bin\/pa$/, ["pa-async", "pa-cli", "motores"]],
   [/^motor\/bin\/reparto$/, ["reparto"]],
   [/^motor\/bin\/tablero$/, ["tablero"]],
   [/^motor\/bin\/cuentas$/, ["cuentas"]],
@@ -60,7 +60,7 @@ const PARIDAD = [
   [/^motor\/hooks\/statusline-espejo\.(sh|mjs)$/, ["statusline-espejo"]],
   [/^motor\/hooks\/agy-pa\.(sh|mjs)$/, ["agy-pa"]],
   [/^motor\/opencode\//, ["motores"]],
-  [/^app\/electron\/cli\/pa\.ts$/, ["pa", "pa-async", "pa-cli"]],
+  [/^app\/electron\/cli\/pa\.ts$/, ["pa-async", "pa-cli"]],
   [/^app\/electron\/cli\/(reparto|reparto-py)\.ts$/, ["reparto"]],
   [/^app\/electron\/cli\/tablero(-args|-ayuda)?\.ts$/, ["tablero"]],
   [/^app\/electron\/cli\/cuentas(-ayuda)?\.ts$/, ["cuentas"]],
@@ -365,7 +365,7 @@ async function main() {
   }
 
   if (paridad) {
-    // La paridad va en PARTES procesos a la vez (cada uno con su casa): serie son ~5 min para pa, pa-async y pa-cli.
+    // La paridad va en PARTES procesos a la vez (cada uno con su casa): serie son ~5 min para pa-async y pa-cli.
     const todas = paridad === "todas";
     const tope = String(TOPE_PARIDAD_S);
     const partes = Math.max(1, Math.min(PARTES, nCasos));
