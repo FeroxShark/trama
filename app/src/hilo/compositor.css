@@ -626,3 +626,25 @@ body .menu.cm-lista {
     transition: none;
   }
 }
+/* Con el teclado del celular abierto: el texto conserva 3 renglones (más su relleno) y la caja no tiene tope propio, así la fila de
+   botones nunca se sale de ella. Lo que cede es lo de arriba (celular-chat.css). */
+@media (max-width: 35rem) and (max-height: 40rem) {
+  .hilo .caja.pozo {
+    max-block-size: none;
+  }
+  .hilo .caja.pozo .barra-c > textarea {
+    max-block-size: max(3lh + var(--esp-3), min(12lh, 28cqb, 40cqb - var(--tira) - 4.25rem));
+  }
+}
+/* Angosto y bajo con la letra agrandada: los botones de 2,75 rem no entraban en un renglón y la fila se partía en dos. En px, como
+   `.hoja-ib`: 44 px sigue siendo un blanco entero para el dedo. */
+@media (max-width: 24rem) and (max-height: 40rem) {
+  .hilo .caja .barra-c {
+    --toque: 44px;
+  }
+  .hilo .caja .barra-c .prim:not([data-texto]),
+  .hilo .caja .barra-c .caja-parar[data-solo] {
+    width: 44px;
+    height: 44px;
+  }
+}

@@ -297,3 +297,44 @@
     border-color: var(--acento);
   }
 }
+
+/* El celular con el teclado abierto (`interactive-widget=resizes-content`: la ventana mide menos). La zona de la caja nunca mide más que
+   lo que deja la cabecera y ceden las piezas de arriba, en este orden: avisos y tarjetas, la píldora «Te espera» y al final lo que
+   corre y la cola. La fila de botones no cede nunca. Sin teclado nada de esto corre (scripts/prueba-caja-teclado.mjs). */
+@media (max-width: 35rem) and (max-height: 40rem) {
+  .app .hilo > .caja-zona {
+    display: flex;
+    min-height: 0;
+    flex: 0 1 auto;
+    flex-direction: column;
+  }
+  .app .hilo > .caja-zona > :not(.compo, .caja) {
+    min-height: 0;
+    flex: 0 10000 auto;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .app .hilo > .caja-zona > .hoja-lugar {
+    flex-shrink: 100;
+  }
+  .app .hilo > .caja-zona > .compo {
+    display: flex;
+    min-height: 0;
+    flex: 0 1 auto;
+    flex-direction: column;
+  }
+  .app .hilo > .caja-zona > .caja {
+    flex: none;
+  }
+  /* Mientras se escribe (el foco en la zona: tocar una de estas piezas no las vuelve a estirar bajo el dedo) quedan en un renglón. */
+  .app .hilo > .caja-zona:focus-within > .cq > :not(.cq-cab),
+  .app .hilo > .caja-zona:focus-within > .cq .cq-s,
+  .app .hilo > .caja-zona:focus-within > .hoja-lugar small {
+    display: none;
+  }
+  .app .hilo > .caja-zona:focus-within > .hoja-lugar > .hoja-pil {
+    min-height: var(--blanco-dedo, 2.75rem);
+    padding-block: var(--esp-1);
+  }
+}

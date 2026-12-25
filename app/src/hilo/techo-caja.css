@@ -451,3 +451,17 @@ span.techo-f-b {
     transition: none;
   }
 }
+/* Con el teclado del celular abierto: lo que corre y la cola se achican y se desplazan adentro; la caja queda entera. El `overflow` va
+   con `!important` porque la animación del techo deja `overflow: visible` en el estilo del elemento. */
+@media (max-width: 35rem) and (max-height: 40rem) {
+  .compo > :is(.techo, .band-marco) {
+    min-height: 0;
+    flex: 0 1 auto;
+    overflow: hidden auto !important;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .compo > .caja {
+    flex: none;
+  }
+}
