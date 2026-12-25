@@ -16,6 +16,8 @@ import { EtiquetaMaquina } from "./Maquina";
 import { cierre as cierreDe, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
 import "./lista-plana.css";
 import { adelanto } from "../hilo/adelanto";
+import { useCompactando } from "../hilo/compactando";
+import { Hojas } from "../hilo/Posta";
 
 /** El título y, a la derecha, el estado con ícono y palabra o, quieto, hace cuánto. El proyecto lo dice el encabezado de su grupo. */
 function Renglon({ titulo, nuevo, estado, marca, cuando, maquina }: { titulo: string; nuevo?: boolean; estado: ReactNode; maquina: string | undefined; /** Un ícono al lado del nombre (se maneja desde el celular). */ marca?: ReactNode; cuando: ReturnType<typeof pintorEdad> }) {
@@ -37,13 +39,14 @@ export const RenglonLider = memo(function RenglonLider({ l, integrar, nombre, el
   const titulo = l.nombre || tr("lider.sesionJefe");
   // En la computadora el chat abierto dice en un segundo renglón con qué modelo y esfuerzo habla; los demás, en el globo.
   const detalle = !useAngosto() && elegido && !!l.modelo?.trim();
+  const compacta = useCompactando(l.caido ? null : l.id) !== null;
   const palabra = l.caido ? tr(l.caido === "murio" ? "estado.fallo" : "lider.cerrado") : null;
   const esf = esfuerzoDe(l.modelo, l.effort);
   const tip = [titulo, tr("ficha.proyecto", { v: nombre }), l.modelo ? tr("ficha.modelo", { v: `${l.modelo}${esf ? ` · ${esf.nivel}` : ""}` }) : null, l.remota ? tr("lider.celular") : null].filter(Boolean).join("\n");
   return (
     <div className={elegido ? "lp-chat isla-elegida" : "lp-chat"}>
       <button type="button" className="lp-abrir" data-lider={l.id} data-caido={l.caido} data-tip={tip} aria-current={elegido ? "true" : undefined} onClick={() => alAbrir(l.id)}>
-        <Renglon titulo={titulo} maquina={l.maquina} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{l.caido === "murio" ? <CircleX size={14} strokeWidth={2} aria-hidden="true" /> : null}{palabra}</span> : integrar ? paraIntegrar() : null} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} cuando={cuando} />
+        <Renglon titulo={titulo} maquina={l.maquina} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{l.caido === "murio" ? <CircleX size={14} strokeWidth={2} aria-hidden="true" /> : null}{palabra}</span> : compacta ? <span className="lp-est" data-compactando=""><Hojas chica />{tr("barra.compactando")}</span> : integrar ? paraIntegrar() : null} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} cuando={cuando} />
         {detalle ? <span className="lp-r2"><MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" tip={false} /></span> : null}
       </button>
       {acciones}

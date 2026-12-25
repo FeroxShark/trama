@@ -1944,6 +1944,7 @@ export function escenaFija(sid: string, escena: "trabajando" | "avisos" | "plan"
   if (escena === "compactando") {
     // B19: compacta y no termina nunca (la captura lo agarra a mitad).
     ev({ tipo: "hace", hace: { que: "compactando", nombre: null, detalle: null } });
+    compactarFijo(sid, true);
     return;
   }
   if (escena === "gemini") {

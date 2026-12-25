@@ -8,6 +8,8 @@ import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { IcCelular } from "../ui/iconos";
 import { Girando } from "../ui/Girando";
+import { useCompactando } from "../hilo/compactando";
+import { Hojas } from "../hilo/Posta";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { marcaModelo } from "../ui/marca-modelo";
 import { cacheAplica } from "../../electron/cache";
@@ -278,12 +280,14 @@ function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; t
   const marca = marcaModelo(l.modelo, l.effort);
   const modelo = marca ? [marca.nombre, marca.esfuerzo].filter(Boolean).join(" · ") : null;
   const palabra = PALABRA[c.estado];
+  // Compactando: las hojas en el lugar del anillo y la palabra a la vista, como la tarjeta. Si te espera, manda eso.
+  const compacta = useCompactando(l.id) !== null && c.estado !== "espera";
   // El globo se arma al entrar, así el tiempo que dice es el de ahora.
   const ayuda = () => {
     const queda = l.cache_vence != null && cacheAplica(l.modelo) ? l.cache_vence - Math.floor(Date.now() / 1000) : 0;
     return [
       titulo,
-      palabra ? tr(palabra) : null,
+      compacta ? tr("barra.compactando") : palabra ? tr(palabra) : null,
       modelo,
       l.maquina ? tr("maquina.de", { maquina: nombreMaquina(maquinas, l.maquina) }) : null,
       queda > 0 ? `${tr("calientes.cache")}: ${textoQueda(queda)}` : null,
@@ -298,11 +302,13 @@ function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; t
       <span className="cal-cuerpo">
         <span className="cal-r1">
           <span className="gl-glifo" data-estado={c.estado} aria-hidden="true">
-            {corre ? <Girando size={14} strokeWidth={2} /> : <Icono size={14} strokeWidth={2} />}
+            {compacta ? <Hojas chica /> : corre ? <Girando size={14} strokeWidth={2} /> : <Icono size={14} strokeWidth={2} />}
           </span>
           <span className="cal-tit-chat" data-titulo="">{titulo}</span>
           {/* Lo que corre lo dice el anillo que gira; la palabra queda para el lector de pantalla. */}
-          {c.estado === "reciente" ? (
+          {compacta ? (
+            <span className="cal-est" data-estado="corre" data-compactando>{tr("barra.compactando")}</span>
+          ) : c.estado === "reciente" ? (
             <span className="cal-est" data-estado="reciente">{pintor ? <Reloj pintor={pintor} /> : null}</span>
           ) : palabra ? (
             <span className={corre ? "sr-only" : "cal-est"} data-estado={c.estado}>{tr(palabra)}</span>

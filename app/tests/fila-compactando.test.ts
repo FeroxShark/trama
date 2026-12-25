@@ -40,6 +40,7 @@ const { createElement: h } = await import("react");
 const { cambiarIdioma } = await import("../src/i18n/index.ts");
 const { FilaLider } = await import("../src/barra/Fila.tsx");
 const { Estado } = await import("../src/barra/Calientes.tsx");
+const { RenglonLider } = await import("../src/barra/ListaPlana.tsx");
 
 const lider = { id: "l-prueba", nombre: "Chat de prueba", proyecto: "atlas", titulo: "Opus 5.5", modelo: "claude-opus-5-5", actividad: 1, creado: 1, cache_ttl_s: null, cache_vence: null, origen: "app", pid: 1, vivo: true, ocupado: true };
 const pinta = (l: object = lider) =>
@@ -66,5 +67,15 @@ test("la tarjeta del chat en el celular (Calientes) también lo dice, salvo que 
   marcas[lider.id] = Math.floor(Date.now() / 1000);
   assert.match(tarjeta("corre"), /compactando/);
   assert.doesNotMatch(tarjeta("espera"), /compactando/);
+  delete marcas[lider.id];
+});
+
+test("el renglón de un chat quieto también lo dice; uno cerrado, no", () => {
+  cambiarIdioma("es");
+  const renglon = (l: object) => renderToStaticMarkup(h(RenglonLider, { l: l as never, integrar: false, nombre: "atlas", elegido: false, alAbrir: () => {}, acciones: null }));
+  assert.doesNotMatch(renglon(lider), /compactando/);
+  marcas[lider.id] = Math.floor(Date.now() / 1000);
+  assert.match(renglon(lider), /data-compactando.*compactando/);
+  assert.doesNotMatch(renglon({ ...lider, caido: "cerrado" }), /compactando/);
   delete marcas[lider.id];
 });

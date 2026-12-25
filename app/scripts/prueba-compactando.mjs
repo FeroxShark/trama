@@ -183,7 +183,7 @@ const fila = (sel) => {
 const filaLider = (sel) => {
   const f = document.querySelector(sel);
   if (!f) return null;
-  return { hojas: !!f.querySelector(".pt-hojas")?.checkVisibility(), palabra: [...f.querySelectorAll(".pal")].find((p) => p.checkVisibility())?.textContent ?? null };
+  return { corre: !!f.querySelector('[data-estado="corre"] .ui-girando')?.checkVisibility(), hojas: !!f.querySelector(".pliegue-f")?.checkVisibility(), palabra: [...f.querySelectorAll(".pal, [data-compactando]")].find((p) => p.checkVisibility())?.textContent ?? null };
 };
 /** La línea de compactar del chat abierto: su texto y si sus hojas se mueven (lecturas del transform, hasta 1 s). */
 const chat = async () => {
@@ -364,7 +364,8 @@ try {
   const c3 = await hasta(chat, 8);
   ok(c3?.hojas === 3 && c3.mueve, `el líder de la app compacta: las hojas en su chat: ${c3?.texto}`);
   const fa = await en(filaLider, '[data-lider][aria-current="true"]');
-  ok(fa?.corre && fa.palabra === "Running", `y su fila dice que corre: ${JSON.stringify(fa)}`);
+  // Sin el hook (este claude es falso) la fila no lo sabe: sigue diciendo que corre. En la app de verdad la marca la pone el hook.
+  ok(fa?.corre && !fa.hojas, `y su fila, sin la marca del hook, dice que corre: ${JSON.stringify(fa)}`);
   ok(await hasta(() => !document.querySelector(".pliegue[data-compactando]"), 8), "al terminar de compactar se van");
   ok(await hasta(() => [...document.querySelectorAll(".conv *")].some((e) => e.children.length === 0 && /compacted/i.test(e.textContent)), 5), 'y queda la raya de "compacted"');
   ok(await hasta(() => [...document.querySelectorAll(".conv .el")].some((e) => e.textContent.includes("eco: compactá")), 10), "y contesta");
