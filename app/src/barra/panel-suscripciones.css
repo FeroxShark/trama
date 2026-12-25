@@ -34,6 +34,7 @@
   padding: var(--esp-2-5) var(--esp-2) var(--esp-1-5) var(--esp-4);
 }
 .ps-cab h2 {
+  flex: none;
   margin-right: auto;
   font-size: var(--letra-7);
   font-weight: 600;
@@ -43,6 +44,7 @@
   color: var(--texto-5);
   font-size: var(--letra-4);
   text-align: right;
+  text-wrap: balance;
 }
 .ps-act[data-fallo] {
   color: var(--cupo-poco-texto);
@@ -379,6 +381,10 @@
 .ps-ic[data-datos="vos"] {
   color: var(--ok);
 }
+.ps-cab[data-volver] h2 {
+  min-width: 0;
+  flex: 0 1 auto;
+}
 .ps-cab[data-volver] {
   padding-left: var(--esp-2);
 }
@@ -449,4 +455,34 @@
 }
 .ps-ver:hover {
   background: var(--sup-3);
+}
+/* Ventana baja: se desliza el panel entero, para que la lista no quede en nada entre la cabecera y el pie. */
+@media (max-height: 40rem) {
+  .vuelo.ps {
+    overflow-y: auto;
+  }
+  .vuelo.ps .ps-lista {
+    flex: none;
+    overflow: visible;
+  }
+}
+/* El celular: una hoja casi de borde a borde que tapa el pie y deja ver la cabecera, con blancos para el dedo. */
+@media (max-width: 35rem) {
+  .riel[data-celular] .vuelo.ps {
+    right: calc(-1 * var(--esp-1));
+    bottom: calc(-1 * var(--esp-1));
+    left: calc(-1 * var(--esp-1));
+    max-height: calc(100dvh - 4.75rem - env(safe-area-inset-bottom, 0px));
+  }
+}
+.riel[data-celular] .ps-redondo {
+  width: var(--blanco-dedo);
+  height: var(--blanco-dedo);
+}
+.riel[data-celular] .ps :is(.ps-ver, .ps-aviso, .ps-fuente, .ui-btn, .g-acc-btn) {
+  min-height: var(--blanco-dedo);
+}
+.riel[data-celular] .ps-fuente {
+  display: inline-flex;
+  align-items: center;
 }
