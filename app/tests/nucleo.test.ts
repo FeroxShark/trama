@@ -1020,6 +1020,19 @@ test("sudo:archivos desde lejos con el comando editado: los mismos archivos o lo
   await Promise.all([local.fin, otra.fin]);
 });
 
+test("archivo:ver e imagen:leer desde lejos: afuera de la zona no dicen si algo figura como clave", async () => {
+  nucleo.armarNucleo();
+  const clave = enCasa(".ssh/inventada.txt", "inventado\n");
+  const imagen = enCasa(".ssh/inventada.png", Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"));
+  assert.deepEqual(await desdeElCelu("archivo:ver", clave), { tipo: "enPc" });
+  assert.deepEqual(await desdeElCelu("imagen:leer", imagen), { enPc: true });
+  // Adentro de la zona y en la PC, una clave sigue sin mostrarse.
+  const adentro = enCasa("visible/.env", "CLAVE=inventada\n");
+  assert.equal(await desdeElCelu("archivo:ver", adentro), null);
+  assert.equal(await enLaPc("archivo:ver", clave), null);
+  assert.equal(await enLaPc("imagen:leer", imagen), null);
+});
+
 test("contexto:previa y contexto:desglose desde lejos: un @archivo de afuera no se lee", async () => {
   nucleo.armarNucleo();
   enCasa(".oculto-contexto.md", "x".repeat(7000));

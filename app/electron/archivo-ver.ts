@@ -8,7 +8,7 @@ import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { candidatasArchivo } from "./archivo-candidatas.ts";
 import { tipoDeArchivo, type ArchivoVisto } from "./archivo-ruta.ts";
-import { abrirReal, clavesMovidas, esSecreto, rutaMostrable } from "./archivos-secretos.ts";
+import { abrirReal, clavesMovidas, rutaMostrable } from "./archivos-secretos.ts";
 import { tipoPorBytes } from "./imagen-ruta.ts";
 import { enZona, seVeDeLejos, type Zona } from "./zona-remota.ts";
 
@@ -46,8 +46,8 @@ export async function leerArchivoVisto(x: unknown, plataforma: NodeJS.Platform =
   const movidas = clavesMovidas({ home });
   for (const pedida of candidatasArchivo(conHome, plataforma)) {
     try {
-      // Antes de mirar si está: afuera de la zona contesta lo mismo haya o no un archivo.
-      if (zona && !esSecreto(pedida, movidas) && !(await seVeDeLejos(pedida, zona))) return { tipo: "enPc" };
+      // Antes de mirar si está o si es de claves: afuera de la zona contesta siempre lo mismo.
+      if (zona && !(await seVeDeLejos(pedida, zona))) return { tipo: "enPc" };
       const ruta = await rutaMostrable(pedida, movidas);
       if (!ruta) return null;
       if (zona && !enZona(ruta, zona)) return { tipo: "enPc" };

@@ -3,7 +3,7 @@
 // Sólo lectura, sólo rutas absolutas de imágenes (imagen-ruta.ts), de a lo más IMAGEN_LOCAL_MAX bytes y que por
 // dentro sean de verdad una imagen. Nunca lanza: lo que no se puede leer es `null` ("Imagen no disponible").
 import { stat } from "node:fs/promises";
-import { abrirReal, esSecreto, rutaMostrable } from "./archivos-secretos.ts";
+import { abrirReal, rutaMostrable } from "./archivos-secretos.ts";
 import { rutaImagen, rutaWsl, tipoPorBytes } from "./imagen-ruta.ts";
 import type { EnPc, Imagen } from "./imagenes.ts";
 import { enZona, seVeDeLejos, type Zona } from "./zona-remota.ts";
@@ -50,7 +50,7 @@ export async function leerImagenConMtime(
   for (const pedida of candidatas(x, plataforma)) {
     try {
       const { zona } = opciones;
-      if (zona && !esSecreto(pedida) && !(await seVeDeLejos(pedida, zona))) return { enPc: true };
+      if (zona && !(await seVeDeLejos(pedida, zona))) return { enPc: true };
       const ruta = await rutaMostrable(pedida);
       if (!ruta) return null;
       if (zona && !enZona(ruta, zona)) return { enPc: true };
