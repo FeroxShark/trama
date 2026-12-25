@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.3.98
 
 - **The phone background adjusts like in Telegram** (Settings > Appearance > Background): three sliders, “How much background shows”, “Messages and cards” and “Top bar and message box”. Each one changes only its own part and shows its number. A new background shows in full, with solid messages.
 - **“Blur the background”** softens it without using more battery: the image is prepared once, when you let go.
