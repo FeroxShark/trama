@@ -444,6 +444,8 @@ export type Main = {
     remoto(): Promise<unknown>;
     /** Guarda el acceso desde el celular y deja el servidor como dice; rechaza con el motivo (nada se escribe). */
     guardarRemoto(config: { activo: boolean; puerto: number; dispositivos: string[] }): Promise<unknown>;
+    /** Permite el equipo que llegó con el nombre de uno de la lista y otra identidad; devuelve el acceso como quedó. */
+    permitirRemoto(nombre: string): Promise<unknown>;
     /** Las otras máquinas de maquinas.json para editar (electron/maquinas-escribir.ts `vistaMaquinas`), sin validar. */
     maquinasConfig(): Promise<unknown>;
     /** Guarda maquinas.json (lo valida el main; rechaza con el motivo sin escribir). */

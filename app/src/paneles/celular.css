@@ -152,6 +152,22 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.cel-disp-cambio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--esp-2);
+  margin-top: var(--esp-1);
+  font-size: var(--letra-4);
+}
+.cel-disp-cambio > svg {
+  flex: none;
+  margin-top: 0.125rem;
+}
+.cel-disp-cambio > span {
+  min-width: 12rem;
+  flex: 1;
+}
 .pn-quitar.cel-quitar {
   display: inline-flex;
   width: auto;

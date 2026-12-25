@@ -4,14 +4,16 @@
 // se levantó después, `tailscale down`/`up`, otra IP), cierra lo que tenía y vuelve a escuchar.
 // El cambio lo avisa `ip -o monitor address dev tailscale0` (un proceso hijo que espera sin gastar nada);
 // de respaldo, cada 5 min se le pregunta a Tailscale. Lo usan main.ts (todo en uno) y motor.ts.
-// `remoto.json` se vuelve a leer con cada revisión y cuando Ajustes lo cambia (`recargar`, por el enlace de
-// nucleo.ts): prender, apagar, otro puerto o quitar un dispositivo (se cortan sus conexiones) no piden reiniciar.
+// `remoto.json` se vuelve a leer con cada revisión, cuando Ajustes lo cambia (`recargar`, por el enlace de nucleo.ts)
+// y cuando alguien lo edita a mano (se vigila): prender, apagar, otro puerto o quitar un dispositivo (se cortan sus
+// conexiones) no piden reiniciar.
 import { spawn, type ChildProcess } from "node:child_process";
-import { watchFile } from "node:fs";
+import { readFileSync, watchFile } from "node:fs";
 import type http from "node:http";
 import path from "node:path";
 import { CHANGELOG } from "./actualizacion.js";
 import { accesos } from "./celular-accesos.js";
+import { nodosCelular } from "./celular-nodos.js";
 import { workersRemotosActivos } from "./cli/pa/async.js";
 import type { Env } from "./cli/pa/entorno.js";
 import { identidadEsta } from "./consulta.js";
@@ -84,6 +86,16 @@ export function revocacionDeWorkers(env: Env, estado: string) {
   return { archivo, revocado: lectorRevocados(archivo) };
 }
 
+/** Está pero no se entiende: un editor a medio guardar o una coma de más. Distinto de no estar o de estar apagado. */
+function aMedioEscribir(archivo: string): boolean {
+  try {
+    JSON.parse(readFileSync(archivo, "utf8"));
+    return false;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code !== "ENOENT";
+  }
+}
+
 /** El servidor de la tailnet (el celular): se arma, se rearma y se cierra según `remoto.json` y lo que diga Tailscale. */
 function armarTailnet(o: OpcionesArmar) {
   const archivo = path.join(ESTADO, "remoto.json");
@@ -123,7 +135,9 @@ function armarTailnet(o: OpcionesArmar) {
 
   /** Se pone al día con lo que dice Tailscale. `true` si quedó escuchando. */
   async function armar(): Promise<boolean> {
-    const c = (cfg = leerConfig(archivo));
+    // Con el archivo a medio escribir sigue valiendo lo último que se entendió: nadie queda afuera por eso.
+    const c = (cfg = leerConfig(archivo) ?? (aMedioEscribir(archivo) ? cfg : null));
+    if (c) nodosCelular.olvidar(c.dispositivos);
     if (!c) {
       desarmar();
       await https.apagar(async () => (await red.yo())?.nombre);
@@ -154,10 +168,13 @@ function armarTailnet(o: OpcionesArmar) {
       entra: async (ip) => {
         const nodo = await red.quien(ip);
         if (corte && nodo) nodos.set(ip, nodo.nodo);
-        const ok = permitido(yo, nodo, c.dispositivos) && !corte?.revocado(nodo?.nodo);
+        if (!nodo || !permitido(yo, nodo, c.dispositivos) || corte?.revocado(nodo.nodo)) return false;
+        const nombre = nodo.nombre.slice(0, -(yo.sufijo.length + 1));
+        // El nombre solo no alcanza: tiene que ser el mismo equipo que entró la primera vez.
+        if (!nodosCelular.admite(nombre, nodo.nodo)) return false;
         // Quien entró queda anotado para la lista de Ajustes > Celular (sólo nombre, sistema, IP y hora).
-        if (ok && nodo) void accesos.anotar(nodo.nombre.slice(0, -(yo.sufijo.length + 1)), nodo.sistema ?? null, nodo.ip ?? null).catch(silencio("remoto"));
-        return ok;
+        void accesos.anotar(nombre, nodo.sistema ?? null, nodo.ip ?? null).catch(silencio("remoto"));
+        return true;
       },
       ...(corte ? { revocado: (ip: string) => corte.revocado(nodos.get(ip)) } : {}),
       // `tailnet`: aun con el motor en modo local, lo que entra por acá es el celular (no puede lo de la PC).
@@ -209,6 +226,12 @@ function armarTailnet(o: OpcionesArmar) {
 
   // Panel Casa escribió una revocación: se corta lo abierto sin esperar a que haya algo para avisar.
   if (corte) watchFile(corte.archivo, { interval: 1000, persistent: false }, () => actual?.cortar());
+
+  // Alguien editó `remoto.json` a mano (por ssh, por ejemplo): se aplica ya, sin esperar el respaldo de 5 min.
+  watchFile(archivo, { interval: 1000, persistent: false }, () => {
+    intentos = 0;
+    void ciclo();
+  });
 
   // El aviso del kernel: cada dirección que entra o sale de tailscale0 es una línea.
   let hijo: ChildProcess | null = null;

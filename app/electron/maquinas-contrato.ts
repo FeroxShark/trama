@@ -176,6 +176,7 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "planDia:fijar": "local",
   "remoto:leer": "local",
   "remoto:guardar": "local",
+  "remoto:permitir": "local",
   "contexto:umbral": "local",
   "medicion:leer": "local",
   "claudeCode:listar": "local",

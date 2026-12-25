@@ -9,7 +9,8 @@ al main de Electron que ya está corriendo. Código: `electron/remoto.ts` (servi
 
 Apagado por default (también con el producto instalado, en modo local: ver abajo). Se prende desde **Ajustes → Acceso desde el celular** (Dejar entrar al celular: Prendido / Apagado,
 puerto y lista de dispositivos, con Guardar y Cancelar), o a mano en `~/.local/state/hilos/remoto.json`. Al guardar,
-trama relee el archivo y vuelve a armar los servidores sin reiniciar: un dispositivo quitado se corta en el acto.
+trama relee el archivo y vuelve a armar los servidores sin reiniciar: un dispositivo quitado se corta en el acto. El archivo se
+vigila, así que editarlo a mano se aplica en un par de segundos; mientras no sea JSON válido (a medio escribir) sigue valiendo lo anterior.
 
 ```json
 { "version": 1, "puerto": 8791, "dispositivos": ["mi-celu"] }
@@ -90,6 +91,11 @@ Quien llega a ese puerto maneja agentes que corren comandos en la PC. Por eso, e
    Si quien se conectó es esta misma máquina y viene `X-Forwarded-For`, es el proxy de
    `tailscale serve` (que pisa esa cabecera con la IP de origen): se usa esa IP. De cualquier otro
    origen la cabecera se ignora.
+
+El nombre solo no alcanza: la primera vez que entra un equipo de la lista se guarda su identidad fija (`Node.StableID`, en
+`celular-nodos.json` del estado) y después se le exige. Si llega otro con ese nombre (o el mismo equipo con Tailscale reinstalado)
+no entra, y Ajustes > Celular lo dice en su renglón, con **Volver a permitir** (sólo en la PC). Quitar un equipo de la lista olvida
+su identidad. Si Tailscale no informa la identidad, o ese archivo falta o está roto, vale el nombre.
 
 Sin identidad no se entrega **nada**: ni la página, ni el JS, ni el manifest (403, sin datos). La
 respuesta de `whois` se recuerda 60 s (también el "no es nadie").
