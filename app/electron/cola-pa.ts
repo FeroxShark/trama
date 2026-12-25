@@ -13,6 +13,10 @@ export type DeCola = {
   cola_motivo?: string;
   /** Murió en la cola, sin llegar a arrancar (su `pa` ya no vive y quedó el `.cola`). */
   sin_arrancar?: boolean;
+  /** La sacó `pa --parar` antes de que arrancara (su `.muerte` es de clase `parada`): no es una falla. Va con `frenado_en`. */
+  sacada?: boolean;
+  /** Cuándo la bajaron (epoch s), para la palabra «frenado». */
+  frenado_en?: number;
 };
 
 type Fila = {
@@ -139,8 +143,12 @@ export async function completarCola(hilos: Fila[], raiz: string, proc = "/proc")
       } else if (h.estado === "murio" && !h.tarea && !h.rama) {
         // El `.cola` se borra cuando consigue puesto: si sigue ahí y el proceso ya no vive, nunca arrancó.
         const cola = await stat(`${base}.cola`).then(() => true, () => false);
-        if (cola && !h.sin_arrancar) (h.sin_arrancar = true), tocadas++;
         if (cola) {
+          // Si la bajó `pa --parar` (lo anota `anotarParada`), es frenada y no una falla. Si no, murió sola: en rojo.
+          const muerte = await leer(`${base}.muerte`);
+          if (muerte && campo(muerte, "clase") === "parada") {
+            if (!h.sacada) (h.sacada = true), (h.frenado_en = Number(campo(muerte, "ts")) || Math.floor(Date.now() / 1000)), tocadas++;
+          } else if (!h.sin_arrancar) (h.sin_arrancar = true), tocadas++;
           const jefe = await leer(`${base}.jefe`);
           const jid = jefe ? campo(jefe, "jefe_id") : null;
           if (jid && !h.jefe_id) (h.jefe_id = jid), (h.jefe = campo(jefe!, "jefe") ?? h.jefe ?? null);

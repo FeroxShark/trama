@@ -91,6 +91,8 @@ export type Hilo = {
   espera_cupo?: number | null;
   /** Lo pone el main: murió en la cola, sin llegar a arrancar (nunca tuvo tarea escrita ni rama). */
   sin_arrancar?: boolean;
+  /** Lo pone el main (cola-pa.ts): la sacó `pa --parar` antes de que arrancara. Va con `frenado_en`: no es un fallo ni un worker del líder, sólo se encuentra buscando. */
+  sacada?: boolean;
   /** Lo arma la app con el evento `inicio`, antes de que la lista lo traiga: sin tarea, líder ni rama todavía. */
   arrancando?: boolean;
   /**

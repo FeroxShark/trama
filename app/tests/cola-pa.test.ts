@@ -84,6 +84,44 @@ test("murió en la cola sin arrancar: pid muerto + `.cola` que quedó → sin_ar
   }
 });
 
+test("sacada a propósito (`pa --parar` en cola): su `.muerte` es de clase parada → frenada, no sin_arrancar ni falla", async () => {
+  const { raiz, proc, limpiar } = armar();
+  const SACADA = "20261014-213400-100001";
+  try {
+    const f = (ext: string, texto: string) => writeFileSync(path.join(raiz, "atlas", `${SACADA}.${ext}`), texto);
+    f("cola", "los 3 puestos ocupados");
+    f("jefe", "jefe=ana-a3\njefe_id=s-fix-a3\n");
+    f("pid", "9998");
+    f("muerte", "clase=parada\nmotivo=la bajó «ana-a3» con pa --parar\nts=1790000000\n");
+    const s = fila(SACADA, { estado: "murio" });
+    await completarCola([s], raiz, proc);
+    assert.equal(s.sacada, true);
+    assert.equal(s.frenado_en, 1790000000, "la hora de la bajada, la que dice la palabra «frenado»");
+    assert.equal(s.sin_arrancar, undefined, "no es un fallo: no sale en rojo");
+    assert.equal(s.jefe_id, "s-fix-a3", "queda bajo su líder, para el historial");
+  } finally {
+    limpiar();
+  }
+});
+
+test("murió sola en la cola (sin `.muerte` o de clase golpe): sigue sin_arrancar, en rojo", async () => {
+  const { raiz, proc, limpiar } = armar();
+  try {
+    const sin = fila(MUERTO, { estado: "murio" });
+    await completarCola([sin], raiz, proc);
+    assert.equal(sin.sacada, undefined);
+    assert.equal(sin.frenado_en, undefined);
+    assert.equal((sin as any).sin_arrancar, true);
+    writeFileSync(path.join(raiz, "atlas", `${MUERTO}.muerte`), "clase=golpe\nmotivo=se cortó de golpe\nts=1790000000\n");
+    const golpe = fila(MUERTO, { estado: "murio" });
+    await completarCola([golpe], raiz, proc);
+    assert.equal(golpe.frenado_en, undefined, "un `.muerte` de golpe no es una bajada");
+    assert.equal((golpe as any).sin_arrancar, true);
+  } finally {
+    limpiar();
+  }
+});
+
 test("ids y carpetas raras no salen de $PA_STATE", async () => {
   const { raiz, proc, limpiar } = armar();
   try {
