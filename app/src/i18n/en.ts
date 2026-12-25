@@ -5112,6 +5112,8 @@ export const en = {
   "progr.pillP1": "1 snoozed",
   "progr.pillPN": "{n} snoozed",
   "progr.globoTitulo": "Scheduled and snoozed",
+  "progr.pillRoto": "Scheduled messages were damaged",
+  "progr.roto": "I couldn't read your scheduled messages. I kept a copy of the file and started a new list. Schedule again anything that's missing.",
   "progr.secMensajes": "Scheduled messages",
   "progr.secPospuestas": "Snoozed conversations",
   "progr.para": "To {nombre}",

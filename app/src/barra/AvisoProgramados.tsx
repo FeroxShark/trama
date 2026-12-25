@@ -1,7 +1,7 @@
 // Lo programado y lo pospuesto, al pie de la barra (#1792): una pastilla con cuántos mensajes hay programados y cuántas conversaciones
 // están pospuestas; el clic abre un globito con cada uno (a qué hora sale o vuelve) para quitarlo o traer la conversación ya.
-// Sin nada programado ni pospuesto no se ve nada. Lo guarda y lo dispara el main (electron/programados.ts); acá sólo se muestra.
-import { CalendarClock, X } from "lucide-react";
+// Si lo guardado estaba roto lo dice acá hasta que se abre y se cierra el globito. Sin nada de eso no se ve nada. Lo guarda y lo dispara el main (electron/programados.ts); acá sólo se muestra.
+import { CalendarClock, TriangleAlert, X } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { fuente } from "../datos/fuente";
 import { useFoco } from "../foco";
@@ -18,14 +18,21 @@ const hora = (ms: number) => cuandoFuturo(ms / 1000);
 
 export const AvisoProgramados = memo(function AvisoProgramados() {
   useIdioma();
-  const { mensajes, pospuestos } = useProgramados();
+  const { mensajes, pospuestos, roto } = useProgramados();
+  const [rotoVisto, setRotoVisto] = useState(false);
+  const avisoRoto = !!roto && !rotoVisto;
   const [abierto, setAbierto] = useState(false);
   const caja = useRef<HTMLDivElement>(null);
   const globo = useRef<HTMLDivElement>(null);
   const boton = useRef<HTMLButtonElement>(null);
-  const hay = mensajes.length + pospuestos.length;
+  const hay = mensajes.length + pospuestos.length + (avisoRoto ? 1 : 0);
 
   const alCerrar = useCallback(() => setAbierto(false), []);
+  const estuvo = useRef(false);
+  useEffect(() => {
+    if (!abierto && estuvo.current) setRotoVisto(true);
+    estuvo.current = abierto && !!roto;
+  }, [abierto, roto]);
   useFoco(globo, { activo: abierto, alCerrar, devolver: () => boton.current });
   useEffect(() => {
     if (!abierto) return;
@@ -44,6 +51,7 @@ export const AvisoProgramados = memo(function AvisoProgramados() {
   if (!hay) return null;
 
   const partes = [
+    avisoRoto ? t("progr.pillRoto") : "",
     mensajes.length ? t(mensajes.length === 1 ? "progr.pillM1" : "progr.pillMN", { n: mensajes.length }) : "",
     pospuestos.length ? t(pospuestos.length === 1 ? "progr.pillP1" : "progr.pillPN", { n: pospuestos.length }) : "",
   ].filter(Boolean);
@@ -51,12 +59,13 @@ export const AvisoProgramados = memo(function AvisoProgramados() {
   return (
     <div className="avc apr" ref={caja}>
       <button ref={boton} type="button" className="avc-b" aria-haspopup="dialog" aria-expanded={abierto} onClick={() => setAbierto((x) => !x)}>
-        <CalendarClock size={12} strokeWidth={2} aria-hidden="true" />
+        {avisoRoto ? <TriangleAlert size={12} strokeWidth={2} aria-hidden="true" /> : <CalendarClock size={12} strokeWidth={2} aria-hidden="true" />}
         {partes.join(" · ")}
       </button>
       {abierto ? (
         <div ref={globo} className="avc-g" role="dialog" aria-label={t("progr.globoTitulo")} tabIndex={-1}>
           <div className="avc-t">{t("progr.globoTitulo")}</div>
+          {avisoRoto ? <p className="avc-n">{t("progr.roto")}</p> : null}
           {mensajes.length ? (
             <section aria-label={t("progr.secMensajes")}>
               <div className="apr-sec">{t("progr.secMensajes")}</div>

@@ -27,7 +27,7 @@ function arrancar() {
   arrancado = true;
   void fuente.programados().then(poner, () => {});
   fuente.alProgramados((a) => {
-    poner({ mensajes: a.mensajes, pospuestos: a.pospuestos });
+    poner({ mensajes: a.mensajes, pospuestos: a.pospuestos, ...(a.roto ? { roto: true } : {}) });
     if (a.desperto) volvio(a.desperto);
   });
 }

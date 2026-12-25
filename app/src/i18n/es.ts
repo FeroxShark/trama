@@ -5098,6 +5098,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "progr.pillP1": "1 pospuesta",
   "progr.pillPN": "{n} pospuestas",
   "progr.globoTitulo": "Programados y pospuestas",
+  "progr.pillRoto": "Se dañaron los programados",
+  "progr.roto": "No pude leer los mensajes programados. Guardé una copia del archivo y empecé una lista nueva. Volvé a programar lo que falte.",
   "progr.secMensajes": "Mensajes programados",
   "progr.secPospuestas": "Conversaciones pospuestas",
   "progr.para": "Para {nombre}",

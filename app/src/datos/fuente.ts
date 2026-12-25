@@ -4011,7 +4011,7 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   },
   async programados() {
     const a = avisoProgramados(await m.programados.leer().catch(() => null));
-    return a ? { mensajes: a.mensajes, pospuestos: a.pospuestos } : { mensajes: [], pospuestos: [] };
+    return a ? { mensajes: a.mensajes, pospuestos: a.pospuestos, ...(a.roto === true ? { roto: true } : {}) } : { mensajes: [], pospuestos: [] };
   },
   async programar(x) {
     await m.programados.programar(x).catch((e) => {

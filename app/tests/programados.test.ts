@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { crearProgramados, leerFoto, MENSAJES_MAX, REVISAR_MS, type Aviso, type Programado } from "../electron/programados.ts";
+import { esperarHasta } from "./esperar.ts";
 import { RAPIDOS, resolverCuando } from "../electron/programados-hora.ts";
 
 const MIN = 60_000;
@@ -186,25 +187,71 @@ test("resolverCuando entiende duraciones, horas y días en español y en inglés
 });
 
 
-test("una lectura fallida, rota o de otra versión bloquea cualquier escritura", async () => {
-  for (const leer of [
-    async (): Promise<string | null> => { throw Object.assign(new Error("EACCES"), { code: "EACCES" }); },
-    async () => "{roto",
-    async () => JSON.stringify({ version: 2, mensajes: [] }),
-  ]) {
-    let escrituras = 0;
-    const p = crearProgramados({
-      leer, escribir: async () => { escrituras++; }, ahora: () => T0,
-      poner: () => assert.fail("no debe armar un timer"), cancelar: () => {},
-      encolar: async () => assert.fail("no debe enviar"), avisar: () => {},
-    });
-    await assert.rejects(p.arrancar());
-    await assert.rejects(p.programar(pedido(T0 + MIN)));
-    await assert.rejects(p.posponer("sid", T0 + MIN));
-    assert.equal(escrituras, 0);
-  }
+/** Un arranque sobre un disco que contesta lo que diga `leer`; los timers quedan a mano. */
+function arranque(leer: () => Promise<string | null>, respaldar?: () => Promise<void>) {
+  const w = { escrito: [] as string[], enviados: [] as string[], avisos: [] as Aviso[], timers: [] as (() => void)[] };
+  const p = crearProgramados({
+    leer, respaldar, escribir: async (j) => void w.escrito.push(j), ahora: () => T0,
+    poner: (_ms, fn) => w.timers.push(fn), cancelar: () => {},
+    encolar: async (m) => void w.enviados.push(m.texto), avisar: (a) => void w.avisos.push(a),
+  });
+  return { w, p };
+}
+const VENCIDO = JSON.stringify({ version: 1, siguiente: 2, mensajes: [{ id: 1, sid: "s", texto: "salí", modelo: "m", effort: "e", cuando: T0 - 1, creado: T0 - 2 }], pospuestos: [] });
+
+test("la primera lectura falla y la segunda anda: el mensaje sale solo, sin reiniciar y sin pisar nada mientras tanto", async () => {
+  let veces = 0;
+  const { w, p } = arranque(async () => {
+    if (!veces++) throw Object.assign(new Error("EIO"), { code: "EIO" });
+    return VENCIDO;
+  });
+  await assert.rejects(p.arrancar(), /EIO/);
+  assert.deepEqual(w.escrito, []);
+  assert.equal(w.timers.length, 1, "queda armado el reintento");
+  w.timers[0]();
+  await esperarHasta(() => w.enviados.length === 1);
+  assert.deepEqual(w.enviados, ["salí"]);
 });
 
+test("tras una lectura fallida, programar otro vuelve a leer y no pierde lo que había", async () => {
+  let veces = 0;
+  const { w, p } = arranque(async () => {
+    if (!veces++) throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+    return VENCIDO;
+  });
+  await assert.rejects(p.programar(pedido(T0 + MIN, "nuevo")), /EACCES/);
+  await p.programar(pedido(T0 + MIN, "nuevo"));
+  assert.deepEqual(leerFoto(w.escrito.at(-1)!).mensajes.map((m) => m.texto), ["salí", "nuevo"]);
+});
+
+test("el archivo roto se respalda antes de escribir, se avisa una vez y lo nuevo se puede programar", async () => {
+  const pasos: string[] = [];
+  const { w, p } = arranque(async () => "{roto", async () => void pasos.push(`copia con ${w.escrito.length} escrituras`));
+  await p.arrancar();
+  assert.deepEqual(pasos, ["copia con 0 escrituras"]);
+  assert.equal(w.avisos.filter((a) => a.roto).length, 1);
+  assert.equal((await p.estado()).roto, true, "la ventana que abre después también se entera");
+  assert.deepEqual(leerFoto(w.escrito[0]).mensajes, [], "queda un archivo sano: la próxima vez no avisa de nuevo");
+  await p.programar(pedido(T0 + MIN, "nuevo"));
+  assert.equal(pasos.length, 1);
+  assert.ok(!w.escrito.at(-1)!.includes("roto"), "el aviso no va al disco");
+});
+
+test("si el roto no se puede respaldar, no se pisa y se reintenta", async () => {
+  const { w, p } = arranque(async () => "{roto", async () => { throw new Error("ENOSPC"); });
+  await assert.rejects(p.arrancar(), /ENOSPC/);
+  await assert.rejects(p.programar(pedido(T0 + MIN)), /ENOSPC/);
+  assert.deepEqual(w.escrito, []);
+  assert.equal(w.timers.length, 1);
+});
+
+test("una versión desconocida bloquea cualquier escritura y no se copia ni se manda nada", async () => {
+  const { w, p } = arranque(async () => JSON.stringify({ version: 2, mensajes: [] }), async () => assert.fail("no hay nada que respaldar"));
+  await assert.rejects(p.arrancar(), /versión/);
+  await assert.rejects(p.programar(pedido(T0 + MIN)), /versión/);
+  await assert.rejects(p.posponer("sid", T0 + MIN), /versión/);
+  assert.deepEqual([w.escrito, w.enviados, w.timers], [[], [], []]);
+});
 
 test("una escritura fallida rechaza programar y evita entregar mensajes que siguen en disco", async () => {
   let json: string | null = null;

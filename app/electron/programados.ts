@@ -7,6 +7,7 @@
 // si el líder está a mitad de un turno espera su turno, y si no tiene proceso se lo retoma, igual que cualquier mensaje encolado.
 // Un mensaje que no pudo salir NO se reintenta solo (un `claude` que no arranca sería un bucle): queda con su error hasta que se saque.
 // Sin imports de Electron: el reloj, el timer, el disco y la cola se inyectan; lo prueba tests/programados.test.ts.
+import { mirarTexto } from "./archivo-fiel.ts";
 import { silencio } from "./log.ts";
 import { LEJOS_MS } from "./programados-hora.ts";
 import { conReintento } from "./reintento.ts";
@@ -29,7 +30,12 @@ export type Programado = {
 
 export type Pospuesto = { sid: string; hasta: number; desde: number; nombre?: string };
 
-export type Estado = { mensajes: Programado[]; pospuestos: Pospuesto[] };
+export type Estado = {
+  mensajes: Programado[];
+  pospuestos: Pospuesto[];
+  /** Al abrir, el archivo estaba roto: se guardó una copia y la lista empezó de nuevo. Dura hasta cerrar Trama; no va al disco. */
+  roto?: true;
+};
 
 /** Lo que se avisa a las vistas: cómo quedó todo y, si corresponde, qué acaba de pasar. */
 export type Aviso = Estado & { salio?: { id: number; sid: string }; desperto?: Pospuesto };
@@ -43,6 +49,8 @@ export const POSPUESTOS_MAX = 200;
 export const TEXTO_MAX = 100_000;
 /** El timer no espera más que esto de una vez: cubre la suspensión de la máquina y un cambio de hora. */
 export const REVISAR_MS = 30_000;
+/** Si al arrancar no se pudo leer lo guardado, cuánto se espera para volver a leer; se duplica hasta `REVISAR_MS`. */
+export const RELEER_MS = 2_000;
 /** Un `setTimeout` no pasa de 2^31-1 ms; por debajo de eso, además, `REVISAR_MS` manda. */
 const POR_DEBAJO_DE = 2 ** 31 - 1;
 
@@ -93,7 +101,10 @@ export function leerFoto(json: string | null): Foto {
 }
 
 export type Deps = {
+  /** Lo guardado; `null` si no hay archivo. Cualquier otro error rechaza y se vuelve a intentar. */
   leer: () => Promise<string | null>;
+  /** Copia el archivo roto a un lado antes de escribir encima. Sin esto, uno roto no se pisa. */
+  respaldar?: () => Promise<void>;
   escribir: (json: string) => Promise<void>;
   /** La espera antes del primer reintento de un guardado fallido. */
   reintento?: number;
@@ -112,11 +123,28 @@ export function crearProgramados(deps: Deps) {
   let foto: Foto = { version: 1, siguiente: 1, mensajes: [], pospuestos: [] };
   let cargado: Promise<void> | null = null;
   let timer: unknown = null;
-  const estado = (): Estado => ({ mensajes: foto.mensajes.map((m) => ({ ...m })), pospuestos: foto.pospuestos.map((p) => ({ ...p })) });
-  const cargar = () => (cargado ??= deps.leer().then((j) => {
-    // Un archivo ilegible o de otra versión no autoriza a sobrescribirlo con una lista vacía.
-    if (j !== null && JSON.parse(j)?.version !== 1) throw new Error("programados: versión de archivo desconocida");
-    foto = leerFoto(j);
+  let roto = false;
+  /** Otra versión de Trama escribió el archivo: no se toca, y releerlo no lo cambia. */
+  let ajeno = false;
+  const estado = (): Estado => ({ mensajes: foto.mensajes.map((m) => ({ ...m })), pospuestos: foto.pospuestos.map((p) => ({ ...p })), ...(roto ? { roto: true as const } : {}) });
+  const leerDisco = async () => {
+    const crudo = await deps.leer();
+    const m = mirarTexto(crudo, 1, () => leerFoto(crudo));
+    ajeno = m.como === "version";
+    if (ajeno) throw new Error("programados: versión de archivo desconocida");
+    if (m.como === "bien") foto = m.datos;
+    if (m.como !== "roto") return;
+    if (!deps.respaldar) throw new Error("programados: archivo roto");
+    await deps.respaldar();
+    roto = true;
+    // Queda uno sano en su lugar: la próxima vez no se copia ni se avisa de nuevo. Si no se puede, el guardado se reintenta solo.
+    await guardar().catch(silencio("programados"));
+    deps.avisar(estado());
+  };
+  /** Lee lo guardado una vez. Una lectura que falla no se recuerda: el que llame después vuelve a leer. */
+  const cargar = () => (cargado ??= leerDisco().catch((e) => {
+    cargado = null;
+    throw e;
   }));
 
   /**
@@ -197,6 +225,22 @@ export function crearProgramados(deps: Deps) {
     return venciendo;
   };
 
+  const releer = (ms: number) => {
+    if (timer !== null) deps.cancelar(timer);
+    timer = deps.poner(ms, () => {
+      timer = null;
+      void cargar().then(
+        async () => {
+          deps.avisar(estado());
+          await vencer();
+        },
+        () => {
+          if (!ajeno) releer(Math.min(ms * 2, REVISAR_MS));
+        },
+      ).catch(silencio("programados"));
+    });
+  };
+
   const cambio = async () => {
     await guardar();
     armar();
@@ -206,7 +250,13 @@ export function crearProgramados(deps: Deps) {
   return {
     /** Al arrancar la app: lee el disco, manda lo que venció mientras estaba cerrada y arma el timer. */
     async arrancar(): Promise<void> {
-      await cargar();
+      try {
+        await cargar();
+      } catch (e) {
+        // Lo programado no puede quedar frenado hasta reiniciar: se vuelve a leer solo.
+        if (!ajeno) releer(RELEER_MS);
+        throw e;
+      }
       await vencer();
     },
     async estado(): Promise<Estado> {

@@ -33,7 +33,7 @@ import os from "node:os";
 import path from "node:path";
 import { almacenBorradores, discoImagenesFs } from "./borradores.js";
 import { crearProgramados } from "./programados.js";
-import { discoFiel } from "./archivo-fiel.ts";
+import { apartar, discoFiel, leerSiEsta } from "./archivo-fiel.ts";
 import { alCambiarAuto, barrer, cambioPrendido, estadoAuto, integracionDe } from "./autointegrar.js";
 import { alCambiarSalud, barrerSalud, cortarChequeos, estadoSalud, integrando, integrandoDesde, mientrasIntegra } from "./salud.js";
 import { actualizar, alCambiarAviso, descartar, leerAviso } from "./actualizacion.js";
@@ -903,12 +903,11 @@ const borradores = almacenBorradores(
 );
 // Mensajes programados y conversaciones pospuestas (programados.ts): un timer en este proceso, guardado en `programados.json`.
 // Al llegar la hora el mensaje entra por la cola del líder (sale cuando el líder pueda recibirlo, o lo retoma si no tiene proceso).
+const ARCHIVO_PROGRAMADOS = path.join(ESTADO, "programados.json");
 const programados = crearProgramados({
-  leer: () => readFile(path.join(ESTADO, "programados.json"), "utf8").catch((e: NodeJS.ErrnoException) => {
-    if (e.code === "ENOENT") return null;
-    throw e;
-  }),
-  escribir: (json) => escribirAtomico(path.join(ESTADO, "programados.json"), json),
+  leer: () => leerSiEsta(ARCHIVO_PROGRAMADOS),
+  respaldar: () => apartar(ARCHIVO_PROGRAMADOS),
+  escribir: (json) => escribirAtomico(ARCHIVO_PROGRAMADOS, json, { firme: true }),
   ahora: Date.now,
   poner: (ms, fn) => setTimeout(fn, ms).unref(),
   cancelar: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
