@@ -608,6 +608,8 @@ export function armarArbol(hilos: Hilo[], { optimista, lideres: todos, settleado
 
   const sueltos: Item[] = [];
   for (const h of hilos) {
+    // Lo que `pa --parar` sacó de la cola no es un worker del líder: ni cuenta ni se lista. Buscando, sigue en el historial (frenado).
+    if (h.sacada && !buscando) continue;
     const it: Item = { h, estado: estadoVisto(h, optimista?.get(h.id)) };
     const l = h.jefe_id ? lid.get(h.jefe_id) : undefined;
     // Un hilo coincide por su título (o porque su carpeta coincide), no por la rama ni el id.

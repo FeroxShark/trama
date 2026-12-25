@@ -12,8 +12,10 @@ import {
   MUERTO_S,
   comoQuitar,
   ESPERA_S,
+  esFallo,
   estadoVisto,
   filasVisibles,
+  frenado,
   plegarTerminados,
   terminadosVisibles,
   fin,
@@ -237,6 +239,22 @@ test("bajo el líder: lo terminado se esconde solo (viejas) hasta el Settle, sin
   // El Settle optimista de uno de líder lo archiva: deja de colgar.
   const b = armarArbol([viejo], { lideres: [lider("a")], optimista: new Map([[viejo.id, "archivado" as Estado]]), ahora: AHORA });
   assert.deepEqual(ids(b.cerrados), [viejo.id]);
+});
+
+test("una sacada a propósito (`pa --parar` en cola) no cuenta bajo su líder ni como fallo; buscando sigue en el historial, frenada", () => {
+  const sacada = hilo({ proyecto: "atlas", estado: "murio", tarea: "", sacada: true, frenado_en: AHORA - 5 * MIN, murio_en: AHORA - 5 * MIN, ...deL("a") });
+  const muerta = hilo({ proyecto: "atlas", estado: "murio", tarea: "", sin_arrancar: true, murio_en: AHORA - 4 * MIN, ...deL("a") });
+  const a = plegarTerminados(armarArbol([sacada, muerta], { lideres: [lider("a")], ahora: AHORA }));
+  const r = a.carpetas[0].ramas[0];
+  assert.deepEqual(ids([...r.vivas, ...r.viejas]), [muerta.id], "la sacada no está en la lista del líder ni en sus terminados");
+  assert.deepEqual(pendientes(a).fallos.map((d) => d.id), [muerta.id], "el fallo cuenta sólo la que murió sola");
+  assert.equal(esFallo({ h: muerta, estado: "murio" }, AHORA), true, "la que murió sola sigue en rojo");
+  assert.equal(esFallo({ h: sacada, estado: "murio" }, AHORA), false);
+  const busq = plegarTerminados(armarArbol([sacada, muerta], { lideres: [lider("a")], busqueda: "atlas", ahora: AHORA }));
+  const rb = busq.carpetas[0].ramas[0];
+  assert.ok(ids([...rb.vivas, ...rb.viejas]).includes(sacada.id), "buscando, el historial la encuentra");
+  const item = [...rb.vivas, ...rb.viejas].find((it) => it.h.id === sacada.id)!;
+  assert.equal(frenado(item), true, "y dice «frenado», no «falló»");
 });
 
 test("lo activo no sube: ni el líder que responde ni el que tiene workers trabajando pasan al que se creó antes", () => {
