@@ -1,7 +1,7 @@
 // El acceso desde el celular (electron/remoto-armar.ts) con el servidor de verdad en 127.0.0.1 y un `tailscale` falso: cada equipo
 // es la IP que dice X-Forwarded-For (como detrás de `tailscale serve`). El permiso va por la identidad fija del equipo y no sólo por
 // su nombre, y lo que se quita editando `remoto.json` a mano se corta enseguida (un archivo a medio escribir no corta a nadie).
-import { after } from "node:test";
+import { after, test as suelto } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -131,7 +131,10 @@ test("otro equipo que toma el nombre de uno permitido no entra", { timeout: 30_0
 });
 
 test("Ajustes dice cuál cambió de identidad y con un toque lo vuelve a permitir", { timeout: 30_000 }, async () => {
-  assert.deepEqual(((await manejador("remoto:leer")(ventana)) as Estado).cambiados, ["cel"]);
+  const cambiados = async () => ((await manejador("remoto:leer")(ventana)) as Estado).cambiados;
+  assert.deepEqual(await cambiados(), [], "el de siempre volvió a entrar: no hay nada que avisar");
+  assert.equal(await entra(IP_OTRO), false);
+  assert.deepEqual(await cambiados(), ["cel"]);
   const r = (await manejador("remoto:permitir")(ventana, "cel")) as Estado;
   assert.deepEqual(r.cambiados, []);
   assert.equal(await entra(IP_OTRO), true, "el permitido ahora");
@@ -154,4 +157,26 @@ test("un remoto.json a medio escribir no deja afuera a nadie; apagarlo a mano s�
   assert.equal(await entra(IP_OTRO), true);
   writeFileSync(remotoJson, "{}");
   await esperarHasta(async () => (await codigo(IP_OTRO)) === 0, { tope: 10_000 });
+});
+
+// Lo que falta o está roto no puede dejar afuera a nadie que hoy entra: ahí vale el nombre.
+suelto("la identidad anotada: sin dato, sin archivo o con el archivo roto entra", async () => {
+  const { crearNodos } = await import("../electron/celular-nodos.ts");
+  const archivo = path.join(tmp, "nodos", "celular-nodos.json");
+  const nodos = crearNodos(archivo);
+  assert.equal(nodos.admite("cel", undefined), true, "Tailscale no la informa y no había archivo");
+  assert.equal(nodos.admite("cel", "nA"), true);
+  assert.equal(nodos.admite("cel", undefined), true, "Tailscale dejó de informarla");
+  assert.equal(crearNodos(archivo).admite("cel", "nB"), false, "queda guardada entre corridas");
+  for (const roto of ["{", "null", '{"version":2}', '{"version":1,"equipos":{"cel":null}}', '{"version":1,"equipos":{"cel":{"nodo":7}}}']) {
+    writeFileSync(archivo, roto);
+    assert.equal(nodos.admite("cel", "nB"), true, roto);
+  }
+  assert.equal(nodos.admite("cel", "nA"), false, "y vuelve a quedar anotada");
+  nodos.olvidar([]);
+  assert.equal(nodos.admite("cel", "nA"), true, "quitado y vuelto a agregar empieza de cero");
+  // Un archivo que no se puede leer (acá, una carpeta) no se exige ni se pisa.
+  const ilegible = path.join(tmp, "ilegible");
+  mkdirSync(ilegible);
+  assert.equal(crearNodos(ilegible).admite("cel", "nA"), true);
 });
