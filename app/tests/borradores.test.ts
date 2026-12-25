@@ -2,10 +2,11 @@
 // adjuntos cuyo archivo ya no está. Con el disco de mentira (una variable) y nunca el estado de Ana.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { almacenBorradores, armar, BORRADOR_MAX, BORRADORES_MAX, discoImagenesFs, GRACIA_IMAGEN_MS, type ImagenRef, leerFoto, recortar } from "../electron/borradores.ts";
+import { discoFiel } from "../electron/archivo-fiel.ts";
 import { acotarImagenes, BASE64_MAX, BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX } from "../electron/imagenes.ts";
 
 /** Un disco de mentira y una forma de "abrir la app de nuevo" sobre él. */
@@ -13,10 +14,12 @@ function disco(existe: (ruta: string) => boolean = () => true) {
   const d = { json: null as string | null, escrituras: 0, t: 1000 };
   const abrir = () =>
     almacenBorradores(
-      async () => d.json,
-      async (j) => {
-        d.json = j;
-        d.escrituras++;
+      {
+        leer: async () => d.json,
+        escribir: async (j) => {
+          d.json = j;
+          d.escrituras++;
+        },
       },
       { ahora: () => d.t++, existe },
     );
@@ -154,8 +157,7 @@ function discoImg() {
   const d = { json: null as string | null, escrituras: 0, t: 1000 };
   const abrir = () =>
     almacenBorradores(
-      async () => d.json,
-      async (j) => void ((d.json = j), d.escrituras++),
+      { leer: async () => d.json, escribir: async (j) => void ((d.json = j), d.escrituras++) },
       { ahora: () => d.t, imagenes: img },
     );
   return { img, d, abrir };
@@ -298,14 +300,14 @@ test("guardarImagen rechaza lo que no es una imagen en base64", async () => {
 test("la carpeta de verdad: escribe, lista, lee y borra sólo sus archivos", async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "borr-img-"));
   try {
-    const a = almacenBorradores(async () => null, async () => {}, { imagenes: discoImagenesFs(path.join(dir, "borradores-img")) });
+    const a = almacenBorradores({ leer: async () => null, escribir: async () => {} }, { imagenes: discoImagenesFs(path.join(dir, "borradores-img")) });
     const r = await subir(a, "image/png", datosDe(5));
     const nombre = `${r.hash}.png`;
     assert.deepEqual(await readdir(path.join(dir, "borradores-img")), [nombre]);
     assert.equal((await readFile(path.join(dir, "borradores-img", nombre))).toString("base64"), datosDe(5));
     await a.guardar({}); // sin referencia, pero recién subida: se protege
     assert.equal((await readdir(path.join(dir, "borradores-img"))).length, 1);
-    const b = almacenBorradores(async () => null, async () => {}, { imagenes: discoImagenesFs(path.join(dir, "borradores-img")) });
+    const b = almacenBorradores({ leer: async () => null, escribir: async () => {} }, { imagenes: discoImagenesFs(path.join(dir, "borradores-img")) });
     await b.leer(); // una trama nueva: lo suelto se limpia
     assert.deepEqual(await readdir(path.join(dir, "borradores-img")), []);
   } finally {
@@ -316,4 +318,93 @@ test("la carpeta de verdad: escribe, lista, lee y borra sólo sus archivos", asy
 test("una foto sin imágenes guardada por una versión anterior se lee igual", () => {
   const f = leerFoto(JSON.stringify({ version: 1, borradores: { x: { texto: "hola", ts: 5 } } }));
   assert.deepEqual(f.borradores.x, { texto: "hola", ts: 5 });
+});
+
+// --- El archivo roto, ilegible o de otra versión (archivo-fiel.ts) ---
+
+/** Una carpeta de verdad con un borrador y su imagen ya guardados; `abrir` es abrir Trama de nuevo. */
+async function carpetaConBorrador(t: { after(f: () => unknown): void }) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "trama-borradores-fiel-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const f = path.join(dir, "borradores.json");
+  const img = path.join(dir, "img");
+  let reloj = Date.now();
+  const abrir = () => almacenBorradores(discoFiel(f, (a, x) => writeFile(a, x)), { imagenes: discoImagenesFs(img), reintento: 5, ahora: () => (reloj += 2 * GRACIA_IMAGEN_MS) });
+  const a = abrir();
+  const datos = datosDe(300);
+  const hash = await a.guardarImagen("image/png", datos);
+  await a.guardar({ viejo: { texto: "no me pierdas", imagenes: [{ tipo: "image/png", hash, largo: datos.length }] } });
+  return { dir, f, img, abrir, hash };
+}
+const imagenesEn = (d: string) => readdir(d);
+
+test("borradores cortado: no se borra la imagen, vuelve del respaldo y el roto queda aparte", async (t) => {
+  const { dir, f, img, abrir, hash } = await carpetaConBorrador(t);
+  const cortado = (await readFile(f, "utf8")).slice(0, 40);
+  await writeFile(f, cortado);
+  const b = abrir();
+  assert.equal((await b.leer()).borradores.viejo?.texto, "no me pierdas");
+  await b.guardar({ viejo: { texto: "sigo", imagenes: [{ tipo: "image/png", hash, largo: 400 }] } });
+  assert.equal((await imagenesEn(img)).length, 1);
+  const copia = (await readdir(dir)).filter((n) => n.startsWith("borradores.json.bak-"));
+  assert.equal(copia.length, 1);
+  assert.equal(await readFile(path.join(dir, copia[0]), "utf8"), cortado);
+});
+
+test("borradores cortado y sin respaldo: ni leer ni guardar borran las imágenes, tampoco la vez siguiente", async (t) => {
+  const { f, img, abrir } = await carpetaConBorrador(t);
+  await writeFile(f, "{cortado");
+  await rm(`${f}.bak`, { force: true });
+  const b = abrir();
+  assert.deepEqual((await b.leer()).borradores, {});
+  await b.guardar({ nuevo: { texto: "otro" } });
+  await abrir().leer();
+  assert.equal((await imagenesEn(img)).length, 1);
+});
+
+test("borradores que una vez no se pudo leer: no se pisa ni se borra nada, y al arreglarse queda lo viejo y lo nuevo", async (t) => {
+  const { f, img, abrir } = await carpetaConBorrador(t);
+  await rm(`${f}.bak`, { force: true });
+  await rename(f, `${f}.aparte`);
+  await mkdir(f);
+  const b = abrir();
+  assert.deepEqual((await b.leer()).borradores, {});
+  await assert.rejects(b.guardar({ nuevo: { texto: "otro" } }));
+  assert.equal((await imagenesEn(img)).length, 1);
+  await rm(f, { recursive: true });
+  await rename(`${f}.aparte`, f);
+  // La ventana nunca vio el viejo: su foto no lo trae y no por eso se borra.
+  await b.guardar({ nuevo: { texto: "otro más" } });
+  await b.guardar({ nuevo: { texto: "otro más y más" } });
+  const r = (await abrir().leer()).borradores;
+  assert.equal(r.viejo.texto, "no me pierdas");
+  assert.equal(r.viejo.imagenes?.length, 1);
+  assert.equal(r.nuevo.texto, "otro más y más");
+});
+
+test("borradores de otra versión: no se escribe ni se borra una imagen", async (t) => {
+  const { f, img, abrir } = await carpetaConBorrador(t);
+  await rm(`${f}.bak`, { force: true });
+  const nuevo = JSON.stringify({ version: 2, cajas: [] });
+  await writeFile(f, nuevo);
+  const b = abrir();
+  await b.leer();
+  await b.guardar({ x: { texto: "algo" } });
+  assert.equal((await b.leer()).borradores.x.texto, "algo", "en esta sesión sigue a mano");
+  assert.equal(await readFile(f, "utf8"), nuevo);
+  assert.equal((await imagenesEn(img)).length, 1);
+});
+
+test("una imagen que no se pudo leer una vez conserva su referencia y su archivo", async (t) => {
+  const { f, img, hash } = await carpetaConBorrador(t);
+  const real = discoImagenesFs(img);
+  let falla = true;
+  const abrir = () => almacenBorradores(discoFiel(f, (a, x) => writeFile(a, x)), {
+    imagenes: { ...real, leer: async (n) => { if (falla) throw Object.assign(new Error("EIO"), { code: "EIO" }); return real.leer(n); } },
+  });
+  const b = abrir();
+  assert.equal((await b.leer()).borradores.viejo.imagenes, undefined);
+  await b.guardar({ viejo: { texto: "sigo" } });
+  falla = false;
+  assert.equal((await abrir().leer()).borradores.viejo.imagenes?.[0].hash, hash);
 });

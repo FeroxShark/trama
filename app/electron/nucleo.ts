@@ -33,6 +33,7 @@ import os from "node:os";
 import path from "node:path";
 import { almacenBorradores, discoImagenesFs } from "./borradores.js";
 import { crearProgramados } from "./programados.js";
+import { discoFiel } from "./archivo-fiel.ts";
 import { alCambiarAuto, barrer, cambioPrendido, estadoAuto, integracionDe } from "./autointegrar.js";
 import { alCambiarSalud, barrerSalud, cortarChequeos, estadoSalud, integrando, integrandoDesde, mientrasIntegra } from "./salud.js";
 import { actualizar, alCambiarAviso, descartar, leerAviso } from "./actualizacion.js";
@@ -896,10 +897,9 @@ export function avisarReinicio() {
 }
 
 const borradores = almacenBorradores(
-  () => readFile(path.join(ESTADO, "borradores.json"), "utf8").catch(() => null),
   // Si falla se reintenta; hasta que esté escrito no se borra ninguna imagen (borradores.ts).
-  textoConReintento((json) => escribirAtomico(path.join(ESTADO, "borradores.json"), json)),
-  { imagenes: discoImagenesFs(path.join(ESTADO, "borradores-img")) },
+  discoFiel(path.join(ESTADO, "borradores.json"), escribirAtomico),
+  { imagenes: discoImagenesFs(path.join(ESTADO, "borradores-img")), fallo: silencio("borradores") },
 );
 // Mensajes programados y conversaciones pospuestas (programados.ts): un timer en este proceso, guardado en `programados.json`.
 // Al llegar la hora el mensaje entra por la cola del líder (sale cuando el líder pueda recibirlo, o lo retoma si no tiene proceso).

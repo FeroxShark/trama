@@ -4,7 +4,6 @@
 // los mensajes tiernos (Ajustes) y si el panel de consumo está a la vista.
 // Se escribe sólo cuando cambia algo (pocas veces): sin debounce.
 import { readFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { ESTADO, escribirAtomico } from "./pa.ts";
 import { silencio } from "./log.ts";
@@ -16,6 +15,7 @@ import { esPrefCache, type PrefCache } from "./cache-pregunta.ts";
 import { CONFIG_SIN_CONTESTAR, configSinContestar, type ConfigSinContestar } from "./sin-contestar.ts";
 import { compararVersiones, versionNormal } from "./novedades-cambios.ts";
 import { esTerminalAgentes, TERMINAL_AGENTES_DEFAULT, type TerminalAgentes } from "./terminal-agentes.ts";
+import { crearFiel, discoFiel, fusionarClaves } from "./archivo-fiel.ts";
 import { guardadoSeguro } from "./reintento.ts";
 
 const ARCHIVO = path.join(ESTADO, "preferencias.json");
@@ -163,21 +163,39 @@ function desde(j: {
   return p;
 }
 
+/** `preferencias.json` sin volver a los valores de fábrica por una mala lectura (archivo-fiel.ts). */
+const archivo = crearFiel<Preferencias>({
+  disco: discoFiel(ARCHIVO, (f, t) => escribirAtomico(f, t, { firme: true }), escribirAtomico),
+  version: VERSION,
+  deJson: desde,
+  aTexto: (p) => JSON.stringify({ version: VERSION, ...p }),
+  vacio: () => ({ effort: {} }),
+  fusionar: (base, mio, disco) => fusionarClaves(base, mio, disco, true),
+  ver: () => prefs,
+  poner: (p) => (prefs = p),
+  fallo: silencio("preferencias"),
+});
+
 export async function leerPreferencias(): Promise<Preferencias> {
-  if (prefs) return prefs;
-  try {
-    prefs = desde(JSON.parse(await readFile(ARCHIVO, "utf8")));
-  } catch {
-    prefs = { effort: {} };
+  return archivo.datos();
+}
+
+/** El JSON guardado, síncrono; si el archivo no se puede leer, está roto o es de otra versión, el de su respaldo. */
+function leerYa(): Parameters<typeof desde>[0] {
+  for (const f of [ARCHIVO, `${ARCHIVO}.bak`]) {
+    try {
+      const j = JSON.parse(readFileSync(f, "utf8"));
+      if (j?.version === VERSION) return j;
+    } catch {}
   }
-  return prefs;
+  return {};
 }
 
 /** El idioma guardado, síncrono: el main lo pone en la query antes de cargar la página (sin parpadeo). */
 export function idiomaGuardado(): Idioma | null {
   if (prefs) return prefs.idioma ?? null;
   try {
-    return desde(JSON.parse(readFileSync(ARCHIVO, "utf8"))).idioma ?? null;
+    return desde(leerYa()).idioma ?? null;
   } catch {
     return null;
   }
@@ -188,7 +206,7 @@ export function aparienciaGuardada(): Apariencia {
   let p = prefs;
   if (!p) {
     try {
-      p = desde(JSON.parse(readFileSync(ARCHIVO, "utf8")));
+      p = desde(leerYa());
     } catch {
       return {};
     }
@@ -204,7 +222,7 @@ export function aparienciaGuardada(): Apariencia {
 }
 
 // Escribe `prefs`, la copia en memoria que todos cambian: un reintento lleva lo último elegido.
-const guardar = guardadoSeguro(() => escribirAtomico(ARCHIVO, JSON.stringify({ version: VERSION, ...prefs })), { fallo: silencio("preferencias") });
+const guardar = guardadoSeguro(() => archivo.guardar(), { fallo: silencio("preferencias") });
 
 /** Largo máximo de un modelo o un esfuerzo guardado. */
 const TOPE_CLAVE = 100;
@@ -266,7 +284,7 @@ export async function guardarApariencia(a: unknown) {
 export function tiernosGuardados(): boolean {
   if (prefs) return prefs.tiernos !== false;
   try {
-    return desde(JSON.parse(readFileSync(ARCHIVO, "utf8"))).tiernos !== false;
+    return desde(leerYa()).tiernos !== false;
   } catch {
     return true;
   }
@@ -284,7 +302,7 @@ export async function guardarTiernos(si: unknown) {
 export function avisarEsperaGuardado(): boolean {
   if (prefs) return prefs.avisarEspera !== false;
   try {
-    return desde(JSON.parse(readFileSync(ARCHIVO, "utf8"))).avisarEspera !== false;
+    return desde(leerYa()).avisarEspera !== false;
   } catch {
     return true;
   }
@@ -301,7 +319,7 @@ export async function guardarAvisarEspera(si: unknown) {
 /** La ventana translúcida elegida, síncrona: la lee main.ts al crear la ventana. `undefined`: sin elegir. */
 export function vidrioGuardado(): boolean | undefined {
   try {
-    return (prefs ?? desde(JSON.parse(readFileSync(ARCHIVO, "utf8")))).vidrio;
+    return (prefs ?? desde(leerYa())).vidrio;
   } catch {
     return undefined;
   }
@@ -319,7 +337,7 @@ export async function guardarVidrio(si: unknown) {
 export function avisarWorkersGuardado(): boolean {
   if (prefs) return prefs.avisarWorkers !== false;
   try {
-    return desde(JSON.parse(readFileSync(ARCHIVO, "utf8"))).avisarWorkers !== false;
+    return desde(leerYa()).avisarWorkers !== false;
   } catch {
     return true;
   }
@@ -337,7 +355,7 @@ export async function guardarAvisarWorkers(si: unknown) {
 export function avisoLiderGuardado(): ModoAvisoLider {
   if (prefs) return prefs.avisoLider ?? "tanda";
   try {
-    return desde(JSON.parse(readFileSync(ARCHIVO, "utf8"))).avisoLider ?? "tanda";
+    return desde(leerYa()).avisoLider ?? "tanda";
   } catch {
     return "tanda";
   }
@@ -385,7 +403,7 @@ export async function guardarAutoIntegrar(si: unknown): Promise<boolean> {
 export function terminalAgentesGuardada(): TerminalAgentes {
   if (prefs) return prefs.terminalAgentes ?? TERMINAL_AGENTES_DEFAULT;
   try {
-    return desde(JSON.parse(readFileSync(ARCHIVO, "utf8"))).terminalAgentes ?? TERMINAL_AGENTES_DEFAULT;
+    return desde(leerYa()).terminalAgentes ?? TERMINAL_AGENTES_DEFAULT;
   } catch {
     return TERMINAL_AGENTES_DEFAULT;
   }
@@ -405,7 +423,7 @@ export async function guardarTerminalAgentes(t: unknown): Promise<boolean> {
 export function consumoGuardado(): boolean {
   if (prefs) return prefs.consumo === true;
   try {
-    return desde(JSON.parse(readFileSync(ARCHIVO, "utf8"))).consumo === true;
+    return desde(leerYa()).consumo === true;
   } catch {
     return false;
   }

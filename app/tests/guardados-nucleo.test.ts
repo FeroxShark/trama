@@ -77,6 +77,7 @@ test("preguntas abiertas del chat: quedan", tope, async () => {
 });
 
 test("borradores: lo escrito sin mandar queda", tope, async () => {
+  await pedir("borradores:leer"); // la ventana lee antes de guardar: sin haber podido leer no se escribe
   await fallaUnaVez(en("borradores.json"), () => pedir("borradores:guardar", { chat: { texto: "a medio escribir" } }));
   await queda(en("borradores.json"), (j) => j.borradores.chat?.texto === "a medio escribir");
 });

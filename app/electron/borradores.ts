@@ -7,12 +7,16 @@
 // y el JSON sólo guarda la referencia (`ImagenRef`): escribir texto no reescribe megas. Tope por borrador (4 imágenes,
 // 8 MB de base64: `acotarPorPeso`) y total (`IMAGENES_TOTAL_MAX`, se van las de los borradores más viejos): lo que
 // pasa no se guarda. Un archivo que ningún borrador referencia se borra (al mandar, al sacar con ×, al recortar).
+// Una mala lectura no es «no había nada» (archivo-fiel.ts): sin saber qué dice el archivo no se escribe ni se borra ninguna imagen, y mientras
+// haya una copia apartada de los últimos `APARTADO_DIAS` tampoco se limpian (puede nombrarlas).
 // Sin `electron`: lo prueba tests/borradores.test.ts.
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { crearFiel, type DiscoFiel, fusionarClaves } from "./archivo-fiel.ts";
 import { acotarPorPeso, BASE64_MAX, type Imagen, TIPOS_IMAGEN } from "./imagenes.ts";
+import { conReintento } from "./reintento.ts";
 
 /** Lo más que se guarda de un borrador (texto + lo elegido en sus preguntas), en bytes. Lo que pasa se recorta. */
 export const BORRADOR_MAX = 200 * 1024;
@@ -24,6 +28,9 @@ export const IMAGENES_TOTAL_MAX = 24 * 1024 * 1024;
 
 /** Cuánto se protege una imagen recién guardada (la ventana la sube antes de que una foto la referencie) de la limpieza. */
 export const GRACIA_IMAGEN_MS = 60_000;
+
+/** Cuánto se guardan las imágenes que podía nombrar un archivo de borradores roto. */
+export const APARTADO_DIAS = 30;
 
 /** Una imagen pegada ya guardada en su archivo: el JSON sólo lleva esto. `largo`: caracteres de su base64 (para los topes). */
 export type ImagenRef = { tipo: string; hash: string; largo: number };
@@ -153,6 +160,7 @@ function hayArchivo(ruta: string): boolean {
 /** Donde viven los archivos de las imágenes (una carpeta). */
 export type DiscoImagenes = {
   escribir(nombre: string, bytes: Buffer): Promise<void>;
+  /** `null` si no está; cualquier otro error rechaza. */
   leer(nombre: string): Promise<Buffer | null>;
   listar(): Promise<string[]>;
   borrar(nombre: string): Promise<void>;
@@ -167,7 +175,11 @@ export function discoImagenesFs(dir: string): DiscoImagenes {
       await writeFile(tmp, bytes);
       await rename(tmp, path.join(dir, nombre));
     },
-    leer: (nombre) => readFile(path.join(dir, nombre)).catch(() => null),
+    leer: (nombre) =>
+      readFile(path.join(dir, nombre)).catch((e: NodeJS.ErrnoException) => {
+        if (e?.code === "ENOENT") return null;
+        throw e;
+      }),
     listar: () => readdir(dir).catch(() => []),
     borrar: (nombre) => rm(path.join(dir, nombre), { force: true }),
   };
@@ -180,14 +192,35 @@ export type FotoLeida = { version: 1; borradores: Record<string, BorradorLeido> 
 
 /** El archivo de borradores: `leer` una vez al abrir la ventana, `guardar` con cada foto nueva. */
 export function almacenBorradores(
-  leerArchivo: () => Promise<string | null>,
-  escribir: (json: string) => Promise<void>,
-  opciones: { ahora?: () => number; existe?: (ruta: string) => boolean; imagenes?: DiscoImagenes } = {},
+  archivo: DiscoFiel,
+  opciones: { ahora?: () => number; existe?: (ruta: string) => boolean; imagenes?: DiscoImagenes; reintento?: number; fallo?: (e: unknown) => void } = {},
 ) {
   const ahora = opciones.ahora ?? Date.now;
   const disco = opciones.imagenes;
   let actual: Record<string, BorradorGuardado> | null = null;
-  const cargar = async () => (actual ??= leerFoto(await leerArchivo().catch(() => null), opciones.existe).borradores);
+  /** Lo que está guardado y la ventana todavía no vio (se leyó tarde, o su imagen no se dejó leer): que falte en su foto no es haberlo borrado. */
+  const sinMostrar = new Set<string>();
+  /** Las imágenes que no se dejaron leer, por caja: la ventana no las tiene, pero la referencia sigue. */
+  const sinLeer = new Map<string, ImagenRef[]>();
+  const fiel = crearFiel<Record<string, BorradorGuardado>>({
+    disco: archivo,
+    version: 1,
+    deJson: (j) => (j.borradores && typeof j.borradores === "object" ? leerFoto(JSON.stringify(j), opciones.existe).borradores : null),
+    aTexto: (borradores) => JSON.stringify({ version: 1, borradores } satisfies Foto),
+    vacio: () => ({}),
+    fusionar: (base, mio, disco) => {
+      const junto = fusionarClaves(base, mio, disco);
+      for (const clave of Object.keys(junto)) if (!(clave in mio)) sinMostrar.add(clave);
+      return junto;
+    },
+    ver: () => actual,
+    poner: (b) => (actual = b),
+    fallo: opciones.fallo,
+  });
+  const cargar = fiel.datos;
+  const escribir = conReintento(fiel.guardar, { reintento: opciones.reintento });
+  /** Hay una copia apartada que puede nombrar imágenes. Se mira una vez; después, cada vez que se aparta una. */
+  let apartado: Promise<boolean> | null = null;
   /** Archivos recién subidos por la ventana y todavía sin referencia en ninguna foto: hasta entonces (o `GRACIA_IMAGEN_MS`) no se limpian. */
   const pendientes = new Map<string, number>();
   // Una cosa a la vez: una limpieza con una foto vieja no puede borrar lo que una foto nueva ya referencia.
@@ -203,6 +236,8 @@ export function almacenBorradores(
   /** Borra los archivos que ningún borrador referencia (salvo los recién subidos). */
   async function limpiar(bs: Record<string, BorradorGuardado>) {
     if (!disco) return;
+    if (fiel.estado() !== "fiel") return void (apartado = null);
+    if (await (apartado ??= archivo.apartado?.(APARTADO_DIAS).catch(() => true) ?? Promise.resolve(false))) return;
     const usados = nombresUsados(bs);
     const t = ahora();
     for (const n of usados) pendientes.delete(n);
@@ -211,17 +246,39 @@ export function almacenBorradores(
       if (NOMBRE_IMAGEN.test(n) && !usados.has(n) && !pendientes.has(n)) await disco.borrar(n).catch(() => {});
   }
 
+  /** La foto de la ventana más lo guardado que ella no llegó a ver. */
+  function conLoNoVisto(entrada: unknown, antes: Record<string, BorradorGuardado>): unknown {
+    if (!entrada || typeof entrada !== "object" || Array.isArray(entrada)) return entrada;
+    const r: Record<string, unknown> = { ...entrada };
+    for (const clave of sinMostrar) if (!(clave in r) && antes[clave]) r[clave] = antes[clave];
+    for (const [clave, refs] of sinLeer) {
+      const b = r[clave] as { imagenes?: unknown } | null | undefined;
+      if (b && b !== antes[clave] && typeof b === "object") r[clave] = { ...b, imagenes: [...(Array.isArray(b.imagenes) ? b.imagenes : []), ...refs] };
+    }
+    return r;
+  }
+
   return {
     async leer(): Promise<FotoLeida> {
       return enFila(async () => {
         const bs = await cargar();
         const borradores: Record<string, BorradorLeido> = {};
         const sanos: Record<string, BorradorGuardado> = {};
+        sinMostrar.clear();
+        sinLeer.clear();
         for (const [clave, b] of Object.entries(bs)) {
           const imagenes: ImagenLeida[] = [];
           const refs: ImagenRef[] = [];
           for (const r of b.imagenes ?? []) {
-            const bytes = disco ? await disco.leer(nombreImagen(r.hash, r.tipo)) : null;
+            let bytes: Buffer | null = null;
+            try {
+              bytes = disco ? await disco.leer(nombreImagen(r.hash, r.tipo)) : null;
+            } catch {
+              // Está pero no se dejó leer: la referencia sigue, para la próxima vez.
+              refs.push(r);
+              sinLeer.set(clave, [...(sinLeer.get(clave) ?? []), r]);
+              continue;
+            }
             if (!bytes?.length) continue; // el archivo falta: la referencia se descarta, sin error
             const datos = bytes.toString("base64");
             imagenes.push({ tipo: r.tipo, hash: r.hash, datos });
@@ -230,7 +287,8 @@ export function almacenBorradores(
           const { imagenes: _, ...resto } = b;
           if (!resto.texto && !resto.extra && !resto.archivos && !refs.length) continue;
           sanos[clave] = refs.length ? { ...resto, imagenes: refs } : resto;
-          borradores[clave] = imagenes.length ? { ...resto, imagenes } : { ...resto };
+          if (!resto.texto && !resto.extra && !resto.archivos && !imagenes.length) sinMostrar.add(clave);
+          else borradores[clave] = imagenes.length ? { ...resto, imagenes } : { ...resto };
         }
         actual = sanos;
         await limpiar(sanos); // restos de un cierre a medias, o de un borrador que ya no está
@@ -243,10 +301,10 @@ export function almacenBorradores(
     guardar(entrada: unknown): Promise<void> {
       return enFila(async () => {
         const antes = await cargar();
-        const foto = armar(entrada, antes, ahora());
-        actual = foto.borradores;
-        await escribir(JSON.stringify(foto));
-        await limpiar(foto.borradores);
+        actual = armar(conLoNoVisto(entrada, antes), antes, ahora()).borradores;
+        if (fiel.estado() !== "fiel") apartado = null;
+        await escribir();
+        await limpiar(actual);
       });
     },
     /**
@@ -261,7 +319,7 @@ export function almacenBorradores(
       const hash = createHash("sha256").update(bytes).digest("hex");
       const nombre = nombreImagen(hash, tipo);
       pendientes.set(nombre, ahora()); // antes de escribir: que una limpieza en curso no se la lleve
-      const hay = await disco.leer(nombre);
+      const hay = await disco.leer(nombre).catch(() => null);
       if (!hay || hay.length !== bytes.length) await disco.escribir(nombre, bytes);
       return hash;
     },

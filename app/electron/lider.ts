@@ -39,6 +39,7 @@ import {
   esModo,
   hastaUuid,
   leerGuardados,
+  VERSION_LIDERES,
   lineaInicio,
   lineaEffort,
   lineaAjustes,
@@ -126,6 +127,7 @@ import { anotarCarpeta, anotarCarpetas } from "./proyectos-auto.ts";
 import { carpetaAuto } from "./carpeta-auto.ts";
 import { plataformaActual } from "./rutas.ts";
 import { debeLevantarse } from "./actividad-lider.ts";
+import { crearFiel, discoFiel, fusionarClaves } from "./archivo-fiel.ts";
 import { guardadoSeguro, textoConReintento } from "./reintento.ts";
 
 const HOME = os.homedir();
@@ -379,13 +381,39 @@ export function alCambiar(fn: () => void) {
   alCambio = fn;
 }
 
+/**
+ * `lideres.json` sin perder la lista por una mala lectura (archivo-fiel.ts). Al juntar lo leído tarde con lo de memoria, la lista y cada
+ * líder siguen siendo los mismos objetos: hay quien los tiene en la mano.
+ */
+const lista = crearFiel<Guardado[]>({
+  disco: discoFiel(ARCHIVO, (f, t) => escribirAtomico(f, t, { firme: true }), escribirAtomico),
+  version: VERSION_LIDERES,
+  deJson: (j) => (Array.isArray(j.lideres) ? leerGuardados(JSON.stringify(j)) : null),
+  aTexto: escribirGuardados,
+  vacio: () => [],
+  fusionar: (base, mio, disco) => {
+    const porSid = (l: Guardado[]) => Object.fromEntries(l.map((g) => [g.sid, g]));
+    const mios = porSid(mio);
+    const junto = Object.values(fusionarClaves(porSid(base), mios, porSid(disco), true)).map((g) => {
+      const m = mios[g.sid];
+      if (!m || m === g) return g;
+      for (const k of Object.keys(m)) if (!(k in g)) delete (m as Record<string, unknown>)[k];
+      return Object.assign(m, g);
+    });
+    mio.splice(0, mio.length, ...junto);
+    return mio;
+  },
+  ver: () => guardados,
+  poner: (l) => (guardados = l),
+  fallo: silencio("lider"),
+});
+
 export async function lideresApp(): Promise<Guardado[]> {
-  if (!guardados) guardados = leerGuardados(await readFile(ARCHIVO, "utf8").catch(() => ""));
-  return guardados;
+  return lista.datos();
 }
 
 /** La lista de líderes, con lo que la persona eligió en cada uno: si no se puede escribir, se reintenta. */
-const guardar = guardadoSeguro(() => escribirAtomico(ARCHIVO, escribirGuardados(guardados ?? [])), { fallo: silencio("lider") });
+const guardar = guardadoSeguro(() => lista.guardar(), { fallo: silencio("lider") });
 
 /** Al abrir Trama: las carpetas de los líderes que ya existen quedan en el registry de proyectos (los del home y los sin carpeta, no). */
 export async function anotarProyectosDeLideres(): Promise<string[]> {
@@ -510,8 +538,8 @@ export function liderDeEtiqueta(etiqueta: string): string | null {
   return null;
 }
 export const nombreDe = (sid: string) => guardados?.find((g) => g.sid === sid)?.nombre ?? null;
-/** ¿El líder sigue existiendo (tiene proceso, está en `lideres.json`, o todavía no se cargó `lideres.json`)? */
-export const existeLider = (sid: string): boolean => guardados === null || procs.has(sid) || guardados.some((g) => g.sid === sid);
+/** ¿El líder sigue existiendo (tiene proceso, está en `lideres.json`, o no se pudo leer entero `lideres.json`)? */
+export const existeLider = (sid: string): boolean => guardados === null || lista.estado() !== "fiel" || procs.has(sid) || guardados.some((g) => g.sid === sid);
 
 /**
  * Tras actualizar Claude Code: cierra los procesos de la app que no están respondiendo
