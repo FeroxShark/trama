@@ -55,7 +55,8 @@ function armar(caso: Caso, extra: Record<string, string> = {}) {
 }
 
 const AVISO = /trabajó directo sobre tus archivos, sin copia para volver atrás/;
-const OTRO_DUENO = { GIT_TEST_ASSUME_DIFFERENT_OWNER: "1" };
+// Sin la configuración de la máquina: el Windows de la CI trae `safe.directory = *` ahí, y con eso git no se queja nunca.
+const OTRO_DUENO = { GIT_TEST_ASSUME_DIFFERENT_OWNER: "1", GIT_CONFIG_NOSYSTEM: "1" };
 const SIN_GIT = () => ({ PATH: path.join(raiz, "no-hay-nada"), Path: path.join(raiz, "no-hay-nada") });
 
 test("estadoGit: cada motivo por separado", async () => {
