@@ -13,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { desplegarCarpetas } from "./desplegar-carpetas.mjs";
 import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
@@ -258,7 +259,7 @@ async function elegir(zona, i, opcion) {
 }
 
 /** Lo frío de cada proyecto nace plegado: abre las carpetas que queden cerradas (lo elegido se recuerda; un proyecto nuevo nace plegado). */
-const desplegar = () => en(() => document.querySelectorAll('.gl-cab[aria-expanded="false"]').forEach((b) => b.click()));
+const desplegar = () => desplegarCarpetas(en);
 
 try {
   ok(await hasta(() => !!document.querySelector('.gl-cab[aria-expanded="false"]'), "carpetas"), "llegan los proyectos, con lo frío plegado");

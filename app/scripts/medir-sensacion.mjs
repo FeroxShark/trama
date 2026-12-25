@@ -608,7 +608,13 @@ await parte("lista", async () => {
   await en((n) => { [...document.querySelectorAll(".lista .gl-proy")].find((g) => g.querySelector(".gl-nom")?.textContent === n).querySelector(".gl-cab").dataset.medida = ""; }, cual);
   for (let k = 0; k < REP * 2; k++) {
     const antes = await filas();
-    await medir(k % 2 ? "lista: cerrar una carpeta" : "lista: abrir una carpeta", `() => document.querySelectorAll(".lista [data-lider]").length !== ${antes}`, () => clic(".lista .gl-cab[data-medida]"));
+    const abre = k % 2 === 0;
+    // Plegado, el encabezado abre su menú al costado, y «Ver todos los chats» lo despliega en la lista.
+    if (abre) {
+      await medir("lista: abrir el menú de un proyecto", `() => !!document.querySelector(".mp-menu[data-lado]")`, () => clic(".lista .gl-cab[data-medida]"));
+      await dormir(300);
+    }
+    await medir(abre ? "lista: abrir una carpeta" : "lista: cerrar una carpeta", `() => document.querySelectorAll(".lista [data-lider]").length !== ${antes}`, () => clic(abre ? ".mp-todos" : ".lista .gl-cab[data-medida]"));
     await dormir(500);
   }
 });

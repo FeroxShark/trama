@@ -12,6 +12,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { desplegarCarpetas } from "./desplegar-carpetas.mjs";
 import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
@@ -110,6 +111,14 @@ function lanzar() {
   p.salio = new Promise((r) => p.on("exit", r));
   return p;
 }
+/** Los que quedaron sueltos; uno puede irse solo entre que se lo lista y se lo mata. */
+function barrerHuerfanos() {
+  for (const h of huerfanos()) {
+    try {
+      process.kill(h, "SIGKILL");
+    } catch {}
+  }
+}
 /** Mata por pid y espera a que se vaya (nada de guardar al salir). */
 async function matar(p) {
   // Puede haberse ido sola (Ctrl+Q forzado): matar a un pid que ya salió no es un fallo.
@@ -117,7 +126,7 @@ async function matar(p) {
     process.kill(p.pid, "SIGKILL");
   } catch {}
   await p.salio;
-  for (const h of huerfanos()) process.kill(h, "SIGKILL");
+  barrerHuerfanos();
   await espera(300);
 }
 
@@ -285,7 +294,7 @@ try {
   await espera(1500);
   pag.cerrar();
   await matar(app);
-  for (const h of huerfanos()) process.kill(h, "SIGKILL");
+  barrerHuerfanos();
   app = lanzar();
   pag = await pagina();
   ok(await pag.hasta(listo, 20), "arranca de nuevo");
@@ -305,7 +314,7 @@ try {
   await espera(1500);
   // Nada abierto a la derecha, y el chat sigue estando: quieto, vive plegado en su carpeta, así que se abren las carpetas para verlo.
   const nada = await pag.en(() => !document.querySelector("[data-activa], [data-lider][aria-current]"));
-  await pag.en(() => document.querySelectorAll('.gl-cab[aria-expanded="false"]').forEach((e) => { e.click(); document.querySelector('.mp-todos')?.click(); }));
+  await desplegarCarpetas(pag.en);
   const esta = await pag.hasta((sid) => !!document.querySelector(`[data-lider="${sid}"]`), 5, sid);
   ok(nada && esta, `abre normal: la lista, sin nada abierto ${JSON.stringify(await pag.en(() => [...document.querySelectorAll("[data-activa], [data-lider][aria-current]")].map((e) => e.className)))}`);
   await pag.foto("inexistente");

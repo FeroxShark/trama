@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { desplegarCarpetas } from "./desplegar-carpetas.mjs";
 import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
@@ -246,7 +247,7 @@ const todos = async () => {
 };
 /** Abre todas las carpetas plegadas. */
 const desplegar = async () => {
-  await a.en(() => document.querySelectorAll('.gl-cab[aria-expanded="false"]').forEach((b) => { b.click(); document.querySelector('.mp-todos')?.click(); }));
+  await desplegarCarpetas(a.en);
   await espera(300);
 };
 /** «Ver sólo este proyecto», del clic derecho en su encabezado. */
@@ -277,12 +278,12 @@ try {
   ok(await a.en((c) => document.querySelectorAll(`.calientes [data-lider="${c}"]`).length === 1 && document.querySelectorAll(`.gl [data-lider="${c}"]`).length === 1 && !document.querySelector(".gl .lp-abrir"), CUATRO), "plegado se ve el chat caliente, una vez, y nada de lo frío");
   const grupo = () => a.en(() => ({ abierto: document.querySelector('.gl-cab[data-carpeta="atlas"]')?.getAttribute("aria-expanded"), filas: document.querySelectorAll('.gl-proy[data-proyecto="atlas"] .lp-fila').length }));
   ok(igual(await grupo(), { abierto: "false", filas: 0 }), `atlas nace plegado: ${JSON.stringify(await grupo())}`);
-  await a.en(() => {
-    document.querySelector('.gl-cab[data-carpeta="atlas"]').click();
-    document.querySelector('.mp-todos')?.click();
-  });
+  await a.en(() => document.querySelector('.gl-cab[data-carpeta="atlas"]').click());
+  ok(await a.hasta(() => !!document.querySelector(".mp-menu .mp-todos"), "el menú de atlas"), "tocar el encabezado abre su menú al costado");
+  ok((await grupo()).filas === 0, "y no despliega nada en la lista");
+  await a.en(() => document.querySelector(".mp-todos").click());
   await espera(300);
-  ok(igual(await grupo(), { abierto: "true", filas: 3 }), `el encabezado lo abre: ${JSON.stringify(await grupo())}`);
+  ok(igual(await grupo(), { abierto: "true", filas: 3 }) && (await a.en(() => !document.querySelector(".mp-menu"))), `«Ver todos los chats» lo abre en la lista: ${JSON.stringify(await grupo())}`);
   await a.cdp("Page.reload", {});
   await espera(500);
   ok(await a.hasta(() => document.querySelectorAll('.gl-proy[data-proyecto="atlas"] .lp-fila').length === 3, "abierto tras recargar"), "al recargar sigue abierto");

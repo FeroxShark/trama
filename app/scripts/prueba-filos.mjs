@@ -7,6 +7,7 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { desplegarCarpetas } from "./desplegar-carpetas.mjs";
 import { lanzarElectron } from "./electron-aislado.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
@@ -351,7 +352,7 @@ const lista = () =>
     const H = a.H;
     // Lo frío nace plegado: se abren las carpetas.
     await a.hasta(() => !!document.querySelector('.gl-cab[aria-expanded="false"]'));
-    await a.en(() => document.querySelectorAll('.gl-cab[aria-expanded="false"]').forEach((b) => b.click()));
+    await desplegarCarpetas(a.en);
     ok(await a.hasta((f) => document.querySelectorAll(f).length > 3, FILA), q + "llegan los chats");
     await espera(400);
     await a.tocarSel(FILA, 700);

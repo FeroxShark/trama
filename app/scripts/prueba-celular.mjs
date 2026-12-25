@@ -14,6 +14,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { desplegarCarpetas } from "./desplegar-carpetas.mjs";
 import { lanzarElectron } from "./electron-aislado.mjs";
 
 /** Lo que el dedo corre antes de que la lista lo siga 1 a 1 (`UMBRAL_TOMA` de src/deslizar.ts). */
@@ -1132,7 +1133,7 @@ try {
       await a.pantalla(400);
       await a.hasta(() => !!document.querySelector('.gl-cab[aria-expanded="false"]'), "carpetas");
       ok(await a.tocar('.gl-cab[aria-expanded="false"]'), "toque en el encabezado de un proyecto plegado");
-      await a.en(() => document.querySelectorAll('.gl-cab[aria-expanded="false"]').forEach((b) => b.click()));
+      await desplegarCarpetas(a.en);
       ok(await a.hasta(() => document.querySelectorAll("[data-fila]").length >= 3 && !!document.querySelector("[data-lider]"), "filas"), "llegan las filas de pa-falso");
       ok(await a.tocar(".nueva"), "toque en Nueva tarea");
       ok(await a.hasta(() => document.querySelector(".app").hasAttribute("data-oculta") && !!document.querySelector(".caja textarea"), "caja"), "abre el líder nuevo, con su caja");
