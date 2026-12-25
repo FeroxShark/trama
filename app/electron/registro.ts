@@ -8,13 +8,14 @@ import { claveRuta } from "./proyectos-auto.ts";
 import { dondeSeVe, esRetirado, mapaReemplazos } from "./reemplazos.ts";
 import { registroProyectos } from "./rutas.ts";
 import { esWorktreePa, WORKTREE_PA } from "./worktrees-pa.ts";
+import { slugDeNombre } from "./slug.ts";
 
 const rutaRegistry = () => registroProyectos();
 
 const expandir = (p: string) => (p === "~" ? os.homedir() : p.startsWith("~/") ? path.join(os.homedir(), p.slice(2)) : p);
 
 /** Igual que `slug_de` en `pa`: así se llama el proyecto en `pa --hilos`. */
-export const slug = (ruta: string) => path.basename(ruta).replace(/[^A-Za-z0-9._-]/g, "-").toLowerCase();
+export const slug = (ruta: string) => slugDeNombre(path.basename(ruta));
 
 export const real = (p: string) => realpath(p).catch(() => path.resolve(p));
 

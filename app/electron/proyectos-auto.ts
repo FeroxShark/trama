@@ -11,6 +11,7 @@ import { copyFile, mkdir, readFile, realpath, rename, rm, stat, writeFile } from
 import path from "node:path";
 import { caminoDe, homeDe, plataformaActual, registroProyectos, type Plataforma } from "./rutas.ts";
 import { WORKTREE_PA } from "./worktrees-pa.ts";
+import { slugDeNombre } from "./slug.ts";
 
 type Env = Record<string, string | undefined>;
 
@@ -63,7 +64,7 @@ export function esCarpetaDeSistema(ruta: string, home: string, plat: Plataforma 
 /** Los textos de un campo opcional del registry que puede ser uno o varios (`alias`, `aliases`). */
 const textos = (x: unknown): string[] => (Array.isArray(x) ? x : typeof x === "string" ? [x] : []).filter((a): a is string => typeof a === "string" && a.trim() !== "").map((a) => a.trim());
 
-const slugDe = (ruta: string, plat: Plataforma) => caminoDe(plat).basename(ruta).replace(/[^A-Za-z0-9._-]/g, "-").toLowerCase();
+const slugDe = (ruta: string, plat: Plataforma) => slugDeNombre(caminoDe(plat).basename(ruta));
 
 const expandirHome = (p: string, home: string, plat: Plataforma) => (p === "~" ? home : /^~[\\/]/.test(p) ? caminoDe(plat).join(home, p.slice(2)) : p);
 

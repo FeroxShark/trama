@@ -22,6 +22,7 @@ import { tomar, type Lock } from "../base/lock.ts";
 import { pidDeCorrida, pidDeRunning } from "../base/proc.ts";
 import type { Pa } from "./entorno.ts";
 import { rescatarSiAjeno } from "./rescate.ts";
+import { slugDeNombre } from "../../slug.ts";
 
 /** Lo que `pa <proyecto>` deja armado antes de tocar puestos y worktrees. */
 export interface Proyecto {
@@ -48,7 +49,7 @@ const camino = (pa: Pa) => (pa.plat === "win32" ? path.win32 : path.posix);
 export const escapar = (s: string) => s.replace(/[^A-Za-z0-9]/g, "-");
 
 /** `slug_de`: ruta real -> clave de estado (basename, lo raro a `-`, en minúscula: `pa miapp` y `pa MiApp` comparten). */
-export const slugDe = (ruta: string) => path.basename(ruta).replace(/[^A-Za-z0-9._-]/g, "-").toLowerCase();
+export const slugDe = (ruta: string) => slugDeNombre(path.basename(ruta));
 
 /** Sufijo de estado/lock de un puesto: 1 -> "" (los nombres de siempre), k -> "@k", aca -> "@aca". */
 export const sufPuesto = (p: string | number = "1") => (String(p || "1") === "1" ? "" : `@${p}`);

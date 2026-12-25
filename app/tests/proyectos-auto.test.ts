@@ -141,3 +141,11 @@ test("Linux real: un symlink a una carpeta ya anotada es el mismo proyecto", { s
   assert.deepEqual(await registrarCarpetas(f, [real, enlace], { home: "/nadie", plat: "linux" }), []);
   assert.equal(existsSync(`${f}.bak`), false);
 });
+
+test("carpetas con tildes, ñ y punto adelante: se anotan en las dos plataformas, y dos que comparten el estado siguen sin juntarse solas", async () => {
+  const f = nuevoRegistro();
+  assert.deepEqual(await registrarCarpetas(f, ["C:\\Users\\Ana\\Diseño web", "C:\\Users\\Ana\\Índice"], WIN), ["Diseño web", "Índice"]);
+  const g = nuevoRegistro();
+  assert.deepEqual(await registrarCarpetas(g, ["/home/ana/Índice", "/home/ana/.config-mia", "/home/ana/config-mia"], LIN), ["Índice", ".config-mia", "config-mia"]);
+  assert.deepEqual(await registrarCarpetas(g, ["/home/ana/Ándice"], LIN), [], "mismo slug que Índice: compartirían `$STATE/<slug>` (B079)");
+});

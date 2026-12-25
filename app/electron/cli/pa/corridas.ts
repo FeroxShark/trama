@@ -11,6 +11,7 @@ import { tomar } from "../base/lock.ts";
 import { pidDeCampoRunning, pidDeCorrida, pidDeRunning, vivo as vivoProc } from "../base/proc.ts";
 import { resolverProyecto, rutaReal } from "../proyecto-ruta.ts";
 import { salir, type Pa } from "./entorno.ts";
+import { slugDeNombre } from "../../slug.ts";
 
 export const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export const ahoraS = () => Math.floor(Date.now() / 1000);
@@ -76,10 +77,10 @@ export function listar(dir: string, filtro: (n: string) => boolean = () => true)
 export const carpetasDeProyecto = (state: string) => listar(state, (n) => n !== "lock" && n !== "worktrees" && esCarpeta(path.join(state, n)));
 
 /** `slug_de`: la clave de estado de una ruta real (el nombre de la carpeta, saneado y en minúsculas). */
-export const slugDe = (ruta: string) => path.basename(ruta).replace(/[^A-Za-z0-9._-]/g, "-").toLowerCase();
+export const slugDe = (ruta: string) => slugDeNombre(path.basename(ruta));
 
 /** El slug que escribió el usuario (`${proy,,}` saneado), sin pasar por el registry. */
-export const slugCrudo = (proy: string) => proy.toLowerCase().replace(/[^A-Za-z0-9._-]/g, "-");
+export const slugCrudo = (proy: string) => slugDeNombre(proy);
 
 /** El id de una corrida: `AAAAMMDD-HHMMSS-<pid>` en hora local (el `$(date +%Y%m%d-%H%M%S)-$$` del bash). */
 export function idCorrida(pid: number = process.pid, d: Date = new Date()): string {

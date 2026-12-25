@@ -265,7 +265,12 @@ test("lanzar_worker: el proyecto puede ser el nombre del registry con espacios; 
   const bien = (await atender({ id: 1, method: "tools/call", params: { name: "lanzar_worker", arguments: { proyecto: "Bootstrap NAS", tarea: "t" } } }, d, {})) as any;
   assert.equal(bien.result.isError, undefined, bien.result.content[0].text);
   assert.equal(llamadas.at(-1)![0], "Bootstrap NAS");
-  for (const proyecto of ["../x", "a/b", "x;rm"]) {
+  for (const proyecto of ["Diseño web", "Índice", ".dotfiles"]) {
+    const r = (await atender({ id: 1, method: "tools/call", params: { name: "lanzar_worker", arguments: { proyecto, tarea: "t" } } }, d, {})) as any;
+    assert.equal(r.result.isError, undefined, r.result.content[0].text);
+    assert.equal(llamadas.at(-1)![0], proyecto);
+  }
+  for (const proyecto of ["../x", "a/b", "x;rm", "..", "-Índice", 'Dise"ño', "Diseño\nweb"]) {
     const malo = (await atender({ id: 2, method: "tools/call", params: { name: "lanzar_worker", arguments: { proyecto, tarea: "t" } } }, d, {})) as any;
     assert.equal(malo.result.isError, true, proyecto);
     assert.match(malo.result.content[0].text, /proyecto inválido/);

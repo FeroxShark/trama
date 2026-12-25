@@ -23,6 +23,7 @@ import { topeReparto, type Cuentas, type Reparto } from "./programas.ts";
 import { soltarLimite } from "../../cupo-volvio.ts";
 import { resolverRubrica, type Rubrica } from "./rubrica.ts";
 import { esperaVentana, frenoDeVentanas, textoLlena } from "../cupo-ventana.ts";
+import { slugDeNombre } from "../../slug.ts";
 
 export type Motor = "claude" | "agy" | "codex" | "dsh" | "ollama";
 
@@ -143,7 +144,7 @@ export function leerCampo(f: string, campo: string): string {
 }
 
 /** `slug_de`: ruta real → clave de estado (basename, caracteres raros a `-`, minúscula). */
-export const slugDe = (ruta: string) => path.basename(ruta).replace(/[^A-Za-z0-9._-]/g, "-").toLowerCase();
+export const slugDe = (ruta: string) => slugDeNombre(path.basename(ruta));
 
 const esArchivo = (f: string) => {
   try {

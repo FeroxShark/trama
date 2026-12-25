@@ -11,6 +11,7 @@ import type { Pa } from "./entorno.ts";
 import { puestoLibre, workerVivoEn } from "./puestos.ts";
 import { rescatarSiAjeno } from "./rescate.ts";
 import { puestoDeRuta as puestoDeRutaLanzar, raizWorktrees, wtDePuesto as wtDePuestoLanzar } from "./worktrees.ts";
+import { slugDeNombre } from "../../slug.ts";
 
 /** Un proyecto ya resuelto (lo que deja `fijar_proyecto` del bash): nombre como lo dijo el que llama, ruta real, slug y su carpeta de estado. */
 export interface Proy {
@@ -22,7 +23,7 @@ export interface Proy {
 }
 
 /** `slug_de`: el basename con lo raro a `-`, en minúsculas. */
-export const slugDe = (ruta: string) => path.basename(ruta).replace(/[^A-Za-z0-9._-]/g, "-").toLowerCase();
+export const slugDe = (ruta: string) => slugDeNombre(path.basename(ruta));
 
 export function fijarProyecto(pa: Pa, proyecto: string, ruta: string): Proy {
   const slug = slugDe(ruta);

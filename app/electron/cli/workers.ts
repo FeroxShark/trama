@@ -22,6 +22,7 @@ import { esPrincipal } from "./base/principal.ts";
 import { pidDeRunning, vivo as pidVivo } from "./base/proc.ts";
 import { resolverProyecto } from "./proyecto-ruta.ts";
 import { CON_COLOR, SIN_COLOR, crearFormateador, formatoDe, type Colores, type Formato } from "./workers-formato.ts";
+import { slugDeNombre } from "../slug.ts";
 
 type Env = Record<string, string | undefined>;
 export type Io = { out: (s: string) => void; err: (s: string) => void; tty: boolean };
@@ -523,7 +524,7 @@ export async function ultimo(args: string[], x: Contexto): Promise<number> {
   }
   const ruta = r.ruta;
   // Mismo slug que `pa` (slug_de): sin sanear, un proyecto con espacio en la carpeta no encontraba su .session.
-  const slug = path.basename(ruta).replace(/[^A-Za-z0-9._-]/g, "-").toLowerCase();
+  const slug = slugDeNombre(path.basename(ruta));
   const dir = path.join(x.proyectos, escapar(ruta));
   let tr = "";
 

@@ -24,6 +24,7 @@ import { ErrorFoto, borrarFotos, conRutas, fotosDe, guardarFoto, nombraFoto, pre
 import { palabras, sonParecidas, titulosIguales } from "../tablero-parecido.ts";
 import { ErrorTipo, Salida, enteroPy, parsear, reprPy, type Accion, type Io, type Parser } from "./tablero-args.ts";
 import { crearRegistro } from "../registro-cambios.ts";
+import { slugDeNombre } from "../slug.ts";
 
 type Env = Record<string, string | undefined>;
 /** Lo que vino en `--imagen` (`null` = sacarla) y en cada `--opcion-imagen`. */
@@ -231,7 +232,7 @@ class Registro {
 
   /** El slug de pa: basename de la ruta real en minúscula (carpeta de $PA_STATE y de pa/<slug>/*). */
   slug(p: Entrada): string {
-    return path.basename(this.ruta(p)).replace(/[^A-Za-z0-9._-]/g, "-").toLowerCase();
+    return slugDeNombre(path.basename(this.ruta(p)));
   }
 
   // Varios nombres con la MISMA carpeta son alias: el canónico es el primero.

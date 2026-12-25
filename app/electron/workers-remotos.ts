@@ -27,6 +27,7 @@ import { leerMaquinas, parWorkerPorNodo } from "./maquinas-config.ts";
 import { lectorRevocados, REVOCADOS_ARCHIVO } from "./remoto.ts";
 import { estadoHilos, estadoPa, registroProyectos } from "./rutas.ts";
 import { clavePar, type ParAutorizado } from "./tailnet.ts";
+import { NOMBRE_PROYECTO } from "./slug.ts";
 
 /** El encargo tal como viaja: campos tipados y nada más (ni rutas, ni comandos, ni entorno). */
 export type PedidoRemoto = {
@@ -97,8 +98,6 @@ export type OpcionesPedidos = {
 };
 
 const ID_PEDIDO = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
-/** Nombre o slug de proyecto: puede tener espacios por dentro, nunca al principio ni al final (largo 1 a 100). */
-const NOMBRE_PROYECTO = /^[A-Za-z0-9_](?:[A-Za-z0-9._ -]{0,98}[A-Za-z0-9._-])?$/;
 const MODELO = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/;
 const EFFORT = /^(low|medium|high|xhigh|max)$/;
 const CAMPOS = new Set(["id", "proyecto", "tarea", "jefe", "modelo", "effort", "leer", "seguir"]);

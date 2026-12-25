@@ -22,6 +22,7 @@ import { idCorrida } from "./pa/corridas.ts";
 import { jefeCampo } from "./pa/entorno.ts";
 import { VAR_CORRIDA } from "./pa/procesos-corrida.ts";
 import { TIPO_DE_RESPALDO, tipoSiFalta } from "./pa/tipo-tarea.ts";
+import { NOMBRE_PROYECTO } from "../slug.ts";
 
 type Env = Record<string, string | undefined>;
 type J = Record<string, unknown>;
@@ -146,9 +147,6 @@ const corto = (s: unknown, n: number) => {
   const t = typeof s === "string" ? s.replace(/\s+/g, " ").trim() : "";
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 };
-const SLUG = /^[A-Za-z0-9._][A-Za-z0-9._-]*$/;
-/** El proyecto de `lanzar_worker`: slug o nombre del registry, que puede tener espacios por dentro (no al principio ni al final). */
-const PROYECTO_LANZAR = /^[A-Za-z0-9._](?:[A-Za-z0-9._ -]{0,98}[A-Za-z0-9._-])?$/;
 const SUELTO = /^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/;
 /** El id de una corrida de pa (`20261112-112822-1495239`). */
 const CORRIDA = /^\d{8}-\d{6}-\d+$/;
@@ -416,7 +414,7 @@ async function buscarMemoria(a: J, d: Deps): Promise<string> {
   const malas = fuentes.filter((f) => !(FUENTES_MEMORIA as readonly string[]).includes(f));
   if (malas.length) falla(`fuentes inválidas: ${corto(malas.join(", "), 60)} (sirven ${FUENTES_MEMORIA.join(", ")})`);
   const proyecto = texto(a.proyecto);
-  if (proyecto && !SLUG.test(proyecto)) falla("proyecto inválido");
+  if (proyecto && !NOMBRE_PROYECTO.test(proyecto)) falla("proyecto inválido");
   const maquina = texto(a.maquina);
   if (maquina && !MAQUINA.test(maquina)) falla(`maquina inválida: ${corto(maquina, 40)}`);
   const limite = a.limite === undefined ? 8 : Number(a.limite);
@@ -593,7 +591,7 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
   if (nombre === "lanzar_worker") {
     const proyecto = texto(a.proyecto);
     const tarea = typeof a.tarea === "string" ? a.tarea.trim() : "";
-    if (!PROYECTO_LANZAR.test(proyecto)) falla("proyecto inválido");
+    if (!NOMBRE_PROYECTO.test(proyecto)) falla("proyecto inválido");
     if (!tarea) falla("falta la tarea");
     const extra: string[] = [];
     for (const [k, flag] of [["modelo", "-m"], ["effort", "--effort"], ["tipo", "--tipo"], ["preset", "--preset"], ["advisor", "--advisor"]] as const) {
@@ -742,7 +740,7 @@ export async function llamarHerramienta(nombre: string, a: J, d: Deps, env: Env 
   }
   if (nombre === "encargar_orquestador") {
     const proyecto = texto(a.proyecto);
-    if (!SLUG.test(proyecto)) falla("proyecto inválido");
+    if (!NOMBRE_PROYECTO.test(proyecto)) falla("proyecto inválido");
     const objetivo = texto(a.objetivo);
     if (!objetivo) falla("falta el objetivo");
     const id = texto(a.id);
