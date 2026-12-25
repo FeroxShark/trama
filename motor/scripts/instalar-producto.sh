@@ -7,7 +7,7 @@
 #
 # Idempotente (correrlo dos veces no rompe ni duplica) y sale 0 aunque algo de red falle: lo que no pudo hacer
 # sale como AVISO y `trama-estado --json` dice qué quedó. Sale 2 sólo por uso o por una fuente rota, 1 si la
-# versión nueva no está entera (no la pone) y 75 si había otro instalador andando (sólo por eso: la app reintenta).
+# versión nueva no está entera (no la pone) o si su motor no contestó (vuelve a la de antes) y 75 si había otro instalador andando (sólo por eso: la app reintenta).
 #
 #   --fuente DIR   árbol de `trama-exportar` (motor/ + app/), o el repo del motor suelto (bin/, hooks/, skills/…)
 #                  (default: la raíz del checkout/árbol del propio script si trae motor/ y app/; si no, el motor suelto)
@@ -32,6 +32,8 @@
 # Si corre como root también hace el paso apt (y entonces instala TODO para root: sirve para contenedores).
 # Nada de timers ni de repos remotos.
 # TRAMA_SIN_REINICIO_VENTANA=1 no reinicia la ventana de trama al terminar (la usa la app al actualizarse a sí misma).
+# TRAMA_MOTOR_ESPERA_S (60) es cada una de las dos esperas al motor nuevo antes de volver atrás; TRAMA_MOTOR_ESTABLE_S (5), cuánto tiene
+# que seguir contestando para darlo por bueno.
 # Entorno (pruebas): TRAMA_INSTALAR_CLI=0 no baja claude/agy/dsh · TRAMA_INSTALAR_DSH=0 no instala dsh · TRAMA_NODE_MAJOR (mínimo, default 22).
 set -uo pipefail
 
@@ -51,7 +53,7 @@ while (( $# )); do
     --preparada) PREPARADA="${2:-}"; shift 2 || { echo "uso: --preparada DIR" >&2; exit 2; } ;;
     --tag)       TAG="${2:-}"; shift 2 || { echo "uso: --tag vX.Y.Z" >&2; exit 2; } ;;
     --commit)    COMMIT="${2:-}"; shift 2 || { echo "uso: --commit SHA" >&2; exit 2; } ;;
-    -h|--help)  sed -n '2,33p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)  sed -n '2,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "uso: instalar-producto.sh [--fuente DIR] [--app DIR] [--escritorio|--sin-escritorio] | --solo-apt [--usuario U]" >&2; exit 2 ;;
   esac
 done
@@ -99,6 +101,8 @@ timers_usuario() {
 #               cambió de node_modules son los mismos archivos por enlace duro: no se baja ni ocupa de nuevo.
 #   poner_app   cambia esa carpeta por la instalada de una (`intercambiar`) y reinicia el motor. Hasta ese instante todo sigue siendo la
 #               versión de antes, package.json incluido; un corte antes no deja nada a medias y uno después deja la nueva entera.
+# La de antes queda en preparada/anterior hasta que el motor nuevo atienda (`confirmar_motor`); si no atiende, vuelve (`volver_atras`). Mientras
+# tanto la instalada lleva la marca `.sin-confirmar`, así una corrida que se corte en el medio la siguiente lo termina de mirar.
 # Las carpetas de trabajo viven en ~/.local/share/trama/preparada/<nombre>, cada una con la marca `.trama-preparada`: sin ella no se borra nada.
 #   preparada/directa   la que arma una instalación común.
 #   preparada/vX.Y.Z    la que la app preparó antes, de fondo (electron/preparar-trama.ts), con `--preparar`. Se usa con `--preparada` y sólo
@@ -312,10 +316,27 @@ poner_app() {
   local nueva="$1/app"
   esta_entera "$nueva" "$2" || return 3
   : >"$nueva/.reinicio-pendiente" || return 1
-  if [[ -e "$INSTALADA" ]]; then intercambiar "$nueva" "$INSTALADA" || return 1
-  else mv -T -- "$nueva" "$INSTALADA" || return 1; fi
+  if [[ -e "$INSTALADA" ]]; then
+    : >"$nueva/.sin-confirmar" || return 1
+    intercambiar "$nueva" "$INSTALADA" || return 1
+    guardar_anterior "$1"
+  else
+    mv -T -- "$nueva" "$INSTALADA" || return 1
+    borrar_preparada "$ANTERIOR" || true
+  fi
   reiniciar_motor
 }
+
+# La versión que se acaba de sacar (<carpeta de trabajo>/app) queda en preparada/anterior, que no la pisa ninguna otra corrida. Si la que
+# se sacó nunca se confirmó y ya hay una guardada, vale la guardada: es la última que se sabe que andaba.
+ANTERIOR="$DATOS/preparada/anterior"
+guardar_anterior() {
+  [[ "$1" != "$ANTERIOR" ]] || return 0
+  if [[ -e "$1/app/.sin-confirmar" && -f "$ANTERIOR/app/dist-electron/motor.js" ]]; then borrar_preparada "$1" || true; return 0; fi
+  borrar_preparada "$ANTERIOR" || true
+  [[ -e "$ANTERIOR" ]] || mv -T -- "$1" "$ANTERIOR" || aviso "no pude guardar la versión de antes en $ANTERIOR"
+}
+hay_anterior() { [[ -e "$INSTALADA/.sin-confirmar" && -f "$ANTERIOR/app/dist-electron/motor.js" ]] && es_preparada "$ANTERIOR"; }
 
 # Lo que queda en las carpetas de trabajo cuando la instalada ya es la buena; `directa` puede ser de una corrida que se cortó entre el
 # cambio y el reinicio. Si el motor no se pudo reiniciar se deja: la versión de antes, que es la que corre, está ahí.
@@ -777,6 +798,64 @@ motor_arriba() {
   fi
   MOTOR_VIA="127.0.0.1:$puerto"
 }
+# ¿Atiende de verdad? Contesta, y un rato después sigue contestando el mismo proceso: uno que arranca y se cae (systemd lo vuelve a
+# levantar) no vale. motor_atiende <plazo en segundos>
+ESPERA_MOTOR="${TRAMA_MOTOR_ESPERA_S:-60}" ESTABLE_MOTOR="${TRAMA_MOTOR_ESTABLE_S:-5}"
+[[ "$ESPERA_MOTOR" =~ ^[0-9]+$ ]] || ESPERA_MOTOR=60
+[[ "$ESTABLE_MOTOR" =~ ^[0-9]+$ ]] || ESTABLE_MOTOR=5
+pid_motor() { systemctl --user show -p MainPID --value trama-motor.service 2>/dev/null || true; }
+motor_atiende() {
+  local hasta=$((SECONDS + $1)) pid
+  while :; do
+    if motor_arriba; then
+      pid="$(pid_motor)"
+      sleep "$ESTABLE_MOTOR"
+      motor_arriba && [[ "$(pid_motor)" == "$pid" ]] && return 0
+    fi
+    (( SECONDS < hasta )) || return 1
+    sleep 1
+  done
+}
+# Un motor lento en una PC cargada no es uno roto: pasado el plazo se le vuelve a preguntar otro tanto antes de darlo por caído.
+motor_nuevo_atiende() {
+  motor_atiende "$ESPERA_MOTOR" && return 0
+  ok "el motor nuevo todavía no contesta: espero un poco más antes de volver atrás"
+  motor_atiende "$ESPERA_MOTOR"
+}
+reiniciar_del_todo() {
+  if systemctl --user show-environment >/dev/null 2>&1; then
+    # Un motor que se cayó muchas veces queda «failed» y systemd no lo arranca sin esto.
+    systemctl --user reset-failed trama-motor.service >/dev/null 2>&1 || true
+    systemctl --user restart trama-motor.service >/dev/null 2>&1 || aviso "no arrancó trama-motor.service (journalctl --user -u trama-motor)"
+  else
+    trama-motor stop >/dev/null 2>&1 || true
+    trama-motor start >/dev/null 2>&1 || aviso "trama-motor start falló"
+  fi
+}
+# El motor nuevo no atiende: vuelve la carpeta de antes (con sus node_modules y su Electron) y la unit que había. Se hace una sola vez y sale
+# con error. No toca nada de la persona: sólo la carpeta de la app y la unit que genera este script.
+volver_atras() {
+  local unit="$UNITS/trama-motor.service" como="ya está andando"
+  intercambiar "$ANTERIOR/app" "$INSTALADA" || { aviso "app: el motor nuevo no contestó y no pude volver a la versión de antes (quedó en $ANTERIOR/app)"; exit 1; }
+  rm -f "$INSTALADA/.sin-confirmar" "$INSTALADA/.reinicio-pendiente"
+  if [[ -f "$ANTERIOR/unidad" ]] && ! cmp -s "$ANTERIOR/unidad" "$unit"; then
+    cp -f "$ANTERIOR/unidad" "$unit" && systemctl --user daemon-reload >/dev/null 2>&1
+  fi
+  reiniciar_del_todo
+  motor_atiende "$ESPERA_MOTOR" || como=""
+  borrar_preparada "$ANTERIOR" || true
+  if [[ -n "$como" ]]; then aviso "app: la versión nueva no arrancó, el motor no contestó: volví a la versión de antes, que ya está andando"
+  else aviso "app: la versión nueva no arrancó: volví a la versión de antes, pero el motor todavía no contesta. Reiniciá la PC"; fi
+  exit 1
+}
+# Con el motor nuevo atendiendo se borra la versión de antes; si no atiende, vuelve. Si el reinicio había fallado, lo que contesta puede ser
+# el motor viejo: la copia se deja y lo mira la próxima corrida.
+confirmar_motor() {
+  motor_nuevo_atiende || volver_atras
+  [[ -e "$INSTALADA/.reinicio-pendiente" ]] && return 0
+  rm -f "$INSTALADA/.sin-confirmar"
+  borrar_preparada "$ANTERIOR" || true
+}
 paso_motor
 if [[ -z "$APP" || ! -f "$APP/dist-electron/motor.js" ]]; then
   aviso "no encontré la app (dist-electron/motor.js) en '${APP:-?}': pasala con --app DIR; sin ella no se instala la unit del motor"
@@ -819,6 +898,8 @@ TimeoutStopSec=30
 [Install]
 WantedBy=default.target
 EOF
+    # La unit que había viaja con la versión de antes, por si hay que volver a ella.
+    if hay_anterior && [[ -f "$unit" && ! -e "$ANTERIOR/unidad" ]]; then cp "$unit" "$ANTERIOR/unidad"; fi
     if cmp -s "$unit.tmp.$$" "$unit"; then rm -f "$unit.tmp.$$"; ok "$unit"; cambio=0
     else mv -f "$unit.tmp.$$" "$unit"; hecho "unit $unit"; cambio=1; fi
     if systemctl --user show-environment >/dev/null 2>&1; then
@@ -830,7 +911,8 @@ EOF
       aviso "no hay systemd de usuario en esta sesión: lanzo el motor suelto con 'trama-motor start' (en WSL2 activá systemd: --solo-apt lo deja en /etc/wsl.conf)"
       trama-motor start >/dev/null 2>&1 || aviso "trama-motor start falló"
     fi
-    for _ in $(seq 1 20); do motor_arriba && break; sleep 1; done
+    if [[ "$APP" == "$INSTALADA" ]] && hay_anterior; then confirmar_motor
+    else for _ in $(seq 1 20); do motor_arriba && break; sleep 1; done; fi
     motor_arriba && ok "motor vivo (${MOTOR_VIA})" || aviso "el motor no responde todavía (ni por el socket ni en http://127.0.0.1:${TRAMA_PUERTO:-8791})"
   fi
 fi

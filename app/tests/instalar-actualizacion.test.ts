@@ -52,7 +52,8 @@ JS
   run) if [ -n "$PRUEBA_COMPILA_ESPERA" ]; then mkdir -p dist; : >dist/a-medias; : >"$PRUEBA_COMPILA_ESPERA.llego"; while [ ! -e "$PRUEBA_COMPILA_ESPERA" ]; do /bin/sleep 0.05; done; fi
       if [ "$PRUEBA_FRENA" = compilar ]; then mkdir -p dist; : >dist/a-medias; : >"$PRUEBA_FRENADO"; exec sleep 60; fi
       [ -z "$PRUEBA_BUILD_FALLA" ] || exit 1
-      mkdir -p dist dist-electron; cp package.json dist/index.html; : >dist-electron/motor.js; : >dist-electron/main.js ;;
+      mkdir -p dist dist-electron; cp package.json dist/index.html; : >dist-electron/motor.js; : >dist-electron/main.js
+      [ -z "$PRUEBA_MOTOR" ] || cp "$PRUEBA_MOTOR" dist-electron/motor.js ;;
 esac
 exit 0
 `;
@@ -144,7 +145,7 @@ function casa(nombre: string) {
       const env = {
         ...process.env, USER: "trama", HOME: home, XDG_DATA_HOME: path.join(home, ".local", "share"), XDG_CONFIG_HOME: path.join(home, ".config"), XDG_RUNTIME_DIR: dir,
         PATH: `${bin}:${process.env.PATH}`, TRAMA_INSTALAR_CLI: "0", TRAMA_PUERTO: String((srv.address() as { port: number }).port), TRAMA_SIN_REINICIO_VENTANA: "1",
-        WAYLAND_DISPLAY: "", DISPLAY: "", PRUEBA_LOG: log, PRUEBA_REGISTRO: salida, PRUEBA_FRENADO: frenado, ...extra,
+        TRAMA_MOTOR_ESTABLE_S: "0", WAYLAND_DISPLAY: "", DISPLAY: "", PRUEBA_LOG: log, PRUEBA_REGISTRO: salida, PRUEBA_FRENADO: frenado, ...extra,
       };
       const fd = openSync(salida, "w");
       const hijo = spawn("bash", [instalador, "--app", fuente, ...mas], { env, detached: true, stdio: ["ignore", fd, fd] });
@@ -552,7 +553,7 @@ test("cortada entre el cambio y el reinicio, la corrida siguiente también borra
   await c.instalar();
   c.version("0.1.1", { electron: "44.0.0" });
   await c.instalar({ PRUEBA_FRENA: "reiniciar" });
-  assert.deepEqual(readdirSync(c.preparada), ["directa"], "quedó la de antes");
+  assert.deepEqual(readdirSync(c.preparada), ["anterior"], "quedó la de antes");
   const r = await c.instalar();
   assert.equal(r.hizo.filter((l) => l.startsWith("reinicia el motor")).length, 1);
   assert.deepEqual(readdirSync(c.preparada), []);
@@ -565,5 +566,145 @@ test("cortada entre el cambio y el reinicio, la corrida siguiente también borra
   await c.instalar({}, ["--escritorio", "--preparada", p.carpeta]);
   assert.deepEqual(readdirSync(c.preparada), []);
   assert.equal(c.puesta(), "0.1.3");
+});
+});
+
+// Con un motor de verdad: el systemctl de mentira lanza el dist-electron/motor.js instalado, que atiende (o no) en un socket de la prueba.
+const SYSTEMCTL_MOTOR = `#!/bin/sh
+P="$HILOS_LOCAL/motor.pid"
+vivo() { [ -s "$P" ] && ps -o state= -p "$(cat "$P")" 2>/dev/null | grep -qv Z; }
+matar() { if vivo; then kill "$(cat "$P")"; while vivo; do /bin/sleep 0.05; done; fi; rm -f "$P" "$HILOS_LOCAL/motor.sock"; }
+arrancar() { setsid node "$HOME/.local/share/trama/app/dist-electron/motor.js" >/dev/null 2>&1 </dev/null & echo $! >"$P"; }
+case "$*" in
+  *is-enabled*) exit 1 ;;
+  *MainPID*) if vivo; then cat "$P"; else echo 0; fi ;;
+  *"is-active --quiet trama-motor"*) vivo || exit 3 ;;
+  *"try-restart trama-motor"*) if vivo; then echo reinicia >>"$PRUEBA_LOG"; matar; arrancar; fi ;;
+  *"restart trama-motor"*) echo reinicia >>"$PRUEBA_LOG"; matar; arrancar ;;
+  *"start trama-motor"*) vivo || arrancar ;;
+esac
+exit 0
+`;
+const atiende = (v: string, demora = 0) => `const s = process.env.HILOS_LOCAL + "/motor.sock";
+setTimeout(() => { require("fs").rmSync(s, { force: true }); require("http").createServer((_, r) => r.end(${JSON.stringify(v)})).listen(s); }, ${demora});`;
+const MOTORES = {
+  "se cae al arrancar": "process.exit(1);",
+  "queda el proceso y no atiende": "setInterval(() => {}, 1000);",
+  "atiende un instante y se cae": `${atiende("x")}\nsetTimeout(() => process.exit(1), 700);`,
+};
+
+/** Una casa con un motor de verdad. `poner(v, fuente)` instala la versión `v` con ese motor.js. */
+async function casaConMotor(nombre: string) {
+  const c = casa(nombre);
+  const run = path.join(c.dir, "r");
+  mkdirSync(run);
+  ejecutable(path.join(c.bin, "systemctl"), SYSTEMCTL_MOTOR);
+  rmSync(path.join(c.bin, "curl")); // el de verdad: sólo habla con el socket de la prueba y con un puerto cerrado
+  const cerrado = http.createServer();
+  await new Promise<void>((r) => cerrado.listen(0, "127.0.0.1", r));
+  const puerto = String((cerrado.address() as { port: number }).port);
+  cerrado.close();
+  const env = { HILOS_LOCAL: run, TRAMA_PUERTO: puerto, TRAMA_MOTOR_ESPERA_S: "3", TRAMA_MOTOR_ESTABLE_S: "2" };
+  const unidad = path.join(c.home, ".config", "systemd", "user", "trama-motor.service");
+  return {
+    ...c,
+    env,
+    unidad,
+    motor(v: string, texto: string, electron = "44.0.0") {
+      c.version(v, { electron });
+      const f = path.join(c.dir, `motor-${v}.js`);
+      writeFileSync(f, texto);
+      return { ...env, PRUEBA_MOTOR: f };
+    },
+    /** Qué contesta el motor que anda, o null. */
+    contesta: () =>
+      new Promise<string | null>((res) => {
+        http.get({ socketPath: path.join(run, "motor.sock"), path: "/" }, (r) => {
+          let t = "";
+          r.on("data", (d) => (t += d));
+          r.on("end", () => res(t));
+        }).on("error", () => res(null));
+      }),
+    bajar() {
+      try {
+        process.kill(Number(readFileSync(path.join(run, "motor.pid"), "utf8")), "SIGKILL");
+      } catch {}
+    },
+  };
+}
+const primerAvisoApp = (dicho: string) => dicho.split("\n").find((l) => /^AVISO\s+app/.test(l)) ?? "";
+
+describe("si el motor nuevo no atiende, vuelve la versión de antes", { concurrency: 3 }, () => {
+for (const [i, [como, roto]] of Object.entries(MOTORES).entries()) {
+  test(`el motor nuevo ${como}: vuelve la anterior entera, atendiendo, y sale con error diciéndolo`, { skip: comoRoot }, async () => {
+    const c = await casaConMotor(`vuelta-${i}`);
+    try {
+      await c.instalar(c.motor("0.1.0", atiende("0.1.0")));
+      assert.equal(await c.contesta(), "0.1.0");
+      const antes = foto(c.app);
+      appendFileSync(c.unidad, "# la de antes\n"); // la versión nueva la reescribe: tiene que volver ésta
+      const unidad = readFileSync(c.unidad, "utf8");
+      const r = await c.instalar(c.motor("0.1.1", roto, "45.0.0"), ["--escritorio"], 1);
+      assert.deepEqual(foto(c.app), antes, "la de antes, con su node_modules");
+      assert.equal(c.puesta(), "0.1.0");
+      assert.match(readFileSync(c.electron, "utf8"), /44\.0\.0/);
+      assert.equal(await c.contesta(), "0.1.0", "el motor de antes queda contestando");
+      assert.match(primerAvisoApp(r.dicho), /no contestó: volví a la versión de antes, que ya está andando/, r.dicho);
+      assert.equal(r.dicho.trim().split("\n").at(-1), primerAvisoApp(r.dicho), "es lo último que dice");
+      assert.equal(r.hizo.filter((l) => l === "reinicia").length, 2, "una vez la nueva y una la vieja: sin ciclo");
+      assert.equal(readFileSync(c.unidad, "utf8"), unidad);
+      assert.deepEqual(readdirSync(c.preparada), []);
+    } finally {
+      c.bajar();
+    }
+  });
+}
+
+test("un motor lento no es uno roto: se le vuelve a preguntar y queda la versión nueva", { skip: comoRoot }, async () => {
+  const c = await casaConMotor("lento");
+  try {
+    await c.instalar(c.motor("0.1.0", atiende("0.1.0")));
+    const r = await c.instalar(c.motor("0.1.1", atiende("0.1.1", 4000)));
+    assert.equal(c.puesta(), "0.1.1", r.dicho);
+    assert.equal(await c.contesta(), "0.1.1");
+    assert.doesNotMatch(r.dicho, /^AVISO\s+app/m);
+    assert.deepEqual(readdirSync(c.preparada), [], "con el motor nuevo atendiendo, la copia se borra");
+    assert.equal(existsSync(path.join(c.app, ".sin-confirmar")), false);
+  } finally {
+    c.bajar();
+  }
+});
+
+test("cortado mientras esperaba al motor: la copia no se borra y la corrida siguiente vuelve atrás", { skip: comoRoot }, async () => {
+  const c = await casaConMotor("cortada-esperando");
+  try {
+    await c.instalar(c.motor("0.1.0", atiende("0.1.0")));
+    const roto = c.motor("0.1.1", MOTORES["queda el proceso y no atiende"]);
+    const dicho = path.join(c.dir, "dicho-cortada");
+    writeFileSync(path.join(c.dir, "log"), "");
+    const a = c.lanzar({ ...roto, TRAMA_MOTOR_ESPERA_S: "60" }, ["--escritorio"], dicho);
+    await esperarHasta(() => readFileSync(path.join(c.dir, "log"), "utf8").includes("reinicia"), { tope: 30_000 });
+    process.kill(-a.hijo.pid!, "SIGKILL");
+    await a.fin;
+    assert.deepEqual(readdirSync(c.preparada), ["anterior"]);
+    const r = await c.instalar(roto, ["--escritorio"], 1);
+    assert.equal(c.puesta(), "0.1.0", r.dicho);
+    assert.equal(await c.contesta(), "0.1.0");
+  } finally {
+    c.bajar();
+  }
+});
+
+test("si la de antes tampoco atiende, lo dice y no insiste", { skip: comoRoot }, async () => {
+  const c = await casaConMotor("ninguna");
+  try {
+    const mudo = MOTORES["se cae al arrancar"];
+    await c.instalar(c.motor("0.1.0", mudo));
+    const r = await c.instalar(c.motor("0.1.1", mudo), ["--escritorio"], 1);
+    assert.equal(c.puesta(), "0.1.0", r.dicho);
+    assert.match(primerAvisoApp(r.dicho), /volví a la versión de antes, pero el motor todavía no contesta/, r.dicho);
+  } finally {
+    c.bajar();
+  }
 });
 });
