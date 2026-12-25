@@ -192,7 +192,7 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 ## Instalar al integrar (2026-12-09)
 
 - `cli/pa/instalar.ts`: tras el ff-only, si `proyecto.toml` declara `[instalar] instalar`, el host coincide y lo integrado toca algo instalable, `--integrar` lo corre desde el tree principal (nunca un worktree, nunca con sudo, no en Windows), lista las copias que cambiaron, las que siguen distintas y las units a reiniciar. De las copias distintas del repo avisa sólo las que toca la rama (`--instalado` las dice todas), y `dist-electron` se recompila sólo si la rama toca `app/electron/`, su tsconfig o `package*.json`. Reinicia solas únicamente las de `[integrar] reiniciar = [...]`. `PA_INSTALAR=0` lo apaga. Log: `<id>.instalar.log`.
-- `pa <proyecto> --instalado` sale 1 si hay copias instaladas distintas del repo. Pruebas: `tests/cli-pa-instalar.test.ts`.
+- `pa <proyecto> --instalado` sale 1 si hay copias instaladas distintas del repo. Saltea los destinos que `~/dotfiles/manifest.tsv` (otra ruta: `PA_MANIFEST`) instala desde otro repo. Pruebas: `tests/cli-pa-instalar.test.ts`.
 
 ## Ramas vacías de workers (2026-12-17, sólo en el TS)
 
