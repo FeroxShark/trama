@@ -313,6 +313,7 @@ testComun("los argumentos en Windows: rutas con barra normal en las reglas y nad
   });
   const reglas = r.args.filter((_x, i) => r.args[i - 1] === "--deny");
   assert.ok(reglas.includes("Edit"));
+  for (const x of ["Edit(C:/Users/ana/.grok/**)", "Edit(~/.grok/**)"]) assert.ok(reglas.includes(x), x);
   assert.ok(reglas.every((x) => !x.includes("\\")), reglas.find((x) => x.includes("\\")));
   assert.ok(reglas.includes("Read(**/.ssh/**)"));
   assert.ok(reglas.some((x) => /^Read\(C:\/Users\/ana\/AppData\/Local\/trama\/config\//.test(x)), "las claves de Trama, con su ruta entera");

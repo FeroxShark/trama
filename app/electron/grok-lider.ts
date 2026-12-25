@@ -25,12 +25,14 @@ export function parsearGrok(modelo: string): string | null {
   return m && esModeloGrokValido(m[1]!) ? m[1]!.toLowerCase() : null;
 }
 
+/** Una ruta como la escriben las reglas de Grok: con `/`, y sin los signos que ahí significan otra cosa. */
+const limpia = (f: string) => f.replace(/\\/g, "/").replace(/[[\]{}()]/g, "?");
+
 /**
  * Los secretos como reglas de Grok: leer no pide permiso, así que ahí el candado son éstas. Salen de la misma lista que `esSecreto` y
  * `clavesMovidas` (archivos-secretos.ts): se agregan allá, no acá.
  */
 export function reglasSecretosGrok(env: Env, home: string, plat: Plataforma = plataformaActual()): string[] {
-  const limpia = (f: string) => f.replace(/\\/g, "/").replace(/[[\]{}()]/g, "?");
   // Las movidas pueden ser un archivo o una carpeta. La carpeta de cuentas de Trama va entera, como en el encierro de los lectores.
   const movidas = [...clavesMovidas({ env, home, plat }), ...CLAVES_DE_TRAMA.map((x) => path.join(configTrama(env, home, plat), x))].map(limpia);
   // Y lo que Grok deje al lado de su sesión.
@@ -38,11 +40,15 @@ export function reglasSecretosGrok(env: Env, home: string, plat: Plataforma = pl
   // En Windows las variantes no entran holgadas en la línea de comandos.
   const nombres = plat === "win32" ? globs : [...globs, ...globs.map(sinMayusculas)];
   const propias = [...movidas.flatMap((x) => [x, `${x}/**`]), `${limpia(grokHome(env, home, plat))}/auth*`];
-  // Lo que cae en la casa va además con `~/`: Grok compara un pedido escrito así sin expandirlo (guía 22).
+  const rutas = [...nombres, ...propias.flatMap((x) => conCasa(x, home, plat))];
+  return [...new Set(rutas)].map((x) => `Read(${x})`);
+}
+
+/** Lo que cae en la casa va además con `~/`: Grok compara un pedido escrito así sin expandirlo (guía 22). */
+function conCasa(ruta: string, home: string, plat: Plataforma): string[] {
   const casa = `${limpia(home).replace(/\/+$/, "")}/`;
   const igual = (x: string) => (plat === "win32" ? x.toLowerCase() : x);
-  const rutas = [...nombres, ...propias.flatMap((x) => (igual(x).startsWith(igual(casa)) ? [x, `~/${x.slice(casa.length)}`] : [x]))];
-  return [...new Set(rutas)].map((x) => `Read(${x})`);
+  return igual(ruta).startsWith(igual(casa)) ? [ruta, `~/${ruta.slice(casa.length)}`] : [ruta];
 }
 
 /** Argumentos y entorno del `grok` de un chat. `guardia`: la carpeta del plugin con el hook (`ponerPluginGuardia`). */
@@ -51,7 +57,7 @@ export function armarGrokLider(o: { programa: string; slug: string; plan: boolea
   const impide = impedimentoGrok({ env: o.env, home: o.home, cwd: o.cwd, plat, sistema: o.sistema });
   if (impide) throw errorT(impide.clave, { archivo: impide.archivo });
   // En plan, que no edite lo garantiza Grok: `deny` les gana a los permisos que la persona tenga guardados.
-  const negar = [...reglasSecretosGrok(o.env, o.home, plat), `Edit(${grokHome(o.env, o.home, plat).replace(/\\/g, "/")}/**)`, ...(o.plan ? ["Edit"] : [])];
+  const negar = [...reglasSecretosGrok(o.env, o.home, plat), ...conCasa(`${limpia(grokHome(o.env, o.home, plat))}/**`, o.home, plat).map((x) => `Edit(${x})`),...(o.plan ? ["Edit"] : [])];
   // `--no-leader`: con el proceso compartido de Grok, las reglas y el plugin de este chat no valdrían.
   // El modo de preguntar va en la línea de comandos, que le gana a la configuración.
   const args = ["--permission-mode", "default", ...negar.flatMap((r) => ["--deny", r]), "agent", "--no-leader", "-m", o.slug, "--plugin-dir", o.guardia, "stdio"];
