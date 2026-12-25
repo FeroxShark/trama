@@ -34,6 +34,7 @@ test("cada código de salida de pa conocido dice su frase, sin mirar el texto", 
     [78, "error.sinResultado"],
     [79, "error.sucio"],
     [80, "error.conflicto"],
+    [86, "error.sinGuardar"],
     [92, "error.vivo"],
   ];
   for (const [rc, clave] of casos) assert.equal(fraseError("algo raro que no se reconoce", rc), es[clave], String(rc));
@@ -44,6 +45,12 @@ test("sin código, la frase sale de lo que dijo pa", () => {
   assert.equal(fraseConocida("Reached your usage limit"), es["error.limite"]);
   assert.equal(fraseConocida("Commitealos, movelos o tiralos"), es["error.sucio"]);
   assert.equal(fraseConocida("el worker sigue viva (corriendo o en cola)"), es["error.vivo"]);
+});
+
+test("integrar una rama con trabajo sin guardar: la frase sale de las dos últimas líneas, en los dos casos", () => {
+  const suelto = "pa: NO integro: la corrida 1 dejó trabajo SIN COMMITEAR en su worktree (/x): a.ts ·     Cerrala con: pa 'demo' --seguir --id 1 'commiteá lo que hiciste y reportá'  (o tirala: --descartar 1).";
+  const parche = "    Que lo sume el worker: pa demo --seguir --id 1 'lo que no commiteaste quedó en /x/p.patch: sumá lo que falte, commitealo y reportá' ·     Si ya está o no hace falta: pa demo --no-integrar 1 --sacar   (y volvé a correr --integrar).";
+  for (const d of [suelto, parche]) assert.equal(fraseError(d), es["error.sinGuardar"]);
 });
 
 test("sin conexión, por red: ECONNREFUSED, fetch failed…", () => {

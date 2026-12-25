@@ -88,3 +88,17 @@ export async function repartir(git: GitDe, wt: string, rels: readonly string[]):
   }
   return r;
 }
+
+/**
+ * ¿Ese renglón de `git status` (`?? carpeta/`) es sólo de lo que no se commitea? git nombra la carpeta nueva de más arriba: con un `dist`
+ * adentro y nada más, parecía trabajo suelto y `--integrar` frenaba por eso.
+ */
+export async function soloDeFuera(git: GitDe, linea: string, ruta: string, fuera: ReadonlySet<string>): Promise<boolean> {
+  if (!linea.startsWith("??")) return false;
+  const rel = ruta.replace(/\/$/, "");
+  if (fuera.has(rel)) return true;
+  const adentro = [...fuera].filter((f) => f.startsWith(`${rel}/`));
+  if (!ruta.endsWith("/") || !adentro.length) return false;
+  const r = await git(["ls-files", "--others", "--exclude-standard", "--", `:(literal)${rel}`, ...adentro.map((f) => `:(exclude,literal)${f}`)]);
+  return r.codigo === 0 && !r.salida.trim();
+}

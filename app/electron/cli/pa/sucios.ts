@@ -7,7 +7,7 @@ import path from "node:path";
 import { plataformaActual, type Plataforma } from "../../rutas.ts";
 import { borrarSinSeguir } from "../base/enlaces.ts";
 import { git } from "../base/git.ts";
-import { NOMBRES_A_MIRAR, repartir } from "./dirs-build.ts";
+import { NOMBRES_A_MIRAR, repartir, soloDeFuera } from "./dirs-build.ts";
 import type { Env } from "./entorno.ts";
 import { raizWorktrees } from "./worktrees.ts";
 
@@ -84,7 +84,7 @@ export async function suciosDe(ruta: string, state: string, env: Env): Promise<s
   for (const l of r.salida.split("\n")) {
     if (!l) continue;
     const p = rutaPorcelain(l);
-    if (build.size && l.startsWith("??") && build.has(p.replace(/\/$/, ""))) continue;
+    if (build.size && (await soloDeFuera((a) => git(["-C", ruta, ...a], { env }), l, p, build))) continue;
     if (l.startsWith("??")) {
       const abs = path.join(ruta, p);
       let esLink = false;

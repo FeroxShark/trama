@@ -97,6 +97,17 @@ function destinoLibre(carpeta: string, rama: string, ext = ".patch"): string {
   return d;
 }
 
+/** Borra lo que quedó a medias; si no se puede, no tapa el error que lo trajo acá. */
+function tirar(...archivos: string[]): void {
+  for (const f of archivos) {
+    try {
+      if (f) rmSync(f, { force: true });
+    } catch {
+      /* la carpeta no es una carpeta, o es de sólo lectura */
+    }
+  }
+}
+
 /** Baja al disco esos archivos y, en Linux, las carpetas que los nombran (Windows no deja abrir una carpeta). Tira si no se pudo. */
 export function bajarAlDisco(archivos: readonly string[], plat: Plataforma): void {
   const uno = (ruta: string, modo: string) => {
@@ -163,7 +174,7 @@ export function apartarGrandes(o: { wt: string; rama: string; dir: string; rels:
       anotarSuelto(destino, o.rama);
       renameSync(path.join(o.wt, rel), destino);
     } catch (e) {
-      rmSync(nota, { force: true });
+      tirar(nota);
       o.err(`pa: ${path.basename(o.wt)} tiene '${rel}' sin commitear, muy grande para saber si es código o lo armó una herramienta, y no la pude guardar aparte (${(e as Error).message}). No la toco: movela o agregala al .gitignore.\n`);
       return false;
     }
@@ -264,7 +275,7 @@ export async function rescatarSiAjeno(o: {
     (o.alDisco ?? bajarAlDisco)([destino, anotado], o.plat);
   } catch (e) {
     if (dueña && rescatesDe(o.dir, dueña.id).includes(destino)) await hiloPoner(o.dir, dueña.id, "rescate", rescatesDe(o.dir, dueña.id).filter((p) => p !== destino).join(SEP));
-    for (const f of [destino, nota]) if (f) rmSync(f, { force: true });
+    tirar(destino, nota);
     o.err(`pa: ${path.basename(o.wt)} tiene en '${o.rama}' cambios sin commitear que no son de esa rama, y no los pude guardar aparte (${(e as Error).message}). No toqué nada.\n`);
     return false;
   } finally {

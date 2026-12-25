@@ -21,7 +21,7 @@ import { git, gitOk, parsearWorktrees } from "../base/git.ts";
 import { tomar, type Lock } from "../base/lock.ts";
 import { pidDeCorrida, pidDeRunning } from "../base/proc.ts";
 import type { Pa } from "./entorno.ts";
-import { aExcluir, NOMBRES_A_MIRAR, NOMBRES_BUILD, repartir, SOLO_HERRAMIENTA } from "./dirs-build.ts";
+import { aExcluir, NOMBRES_A_MIRAR, NOMBRES_BUILD, repartir, soloDeFuera, SOLO_HERRAMIENTA } from "./dirs-build.ts";
 import { apartarGrandes, avisoClaves, clavesNuevas, rescatarSiAjeno } from "./rescate.ts";
 import { slugDeNombre } from "../../slug.ts";
 
@@ -234,7 +234,7 @@ export async function suciosDe(x: Proyecto, ruta: string): Promise<string[]> {
   for (const l of r.codigo === 0 ? r.salida.split("\n") : []) {
     if (!l) continue;
     const p = rutaPorcelain(l);
-    if (build.length && l.startsWith("??") && build.includes(p.replace(/\/$/, ""))) continue;
+    if (build.length && (await soloDeFuera((a) => g(x, ruta, a), l, p, new Set(build)))) continue;
     if (l.startsWith("??") && esLink(path.join(ruta, p.replace(/\/$/, "")))) {
       const resuelto = real(path.join(ruta, p.replace(/\/$/, "")));
       if (resuelto && !adentro(x.pa, resuelto, ruta)) continue;
@@ -935,7 +935,7 @@ async function worktreeLimpio(x: Proyecto, wt: string): Promise<boolean> {
   for (const l of st.salida.split(/\r?\n/)) {
     if (!l) continue;
     const p = rutaPorcelain(l).replace(/\/$/, "");
-    if (build.length && l.startsWith("??") && build.includes(p)) continue;
+    if (build.length && (await soloDeFuera((a) => g(x, wt, a), l, rutaPorcelain(l), new Set(build)))) continue;
     if (l.startsWith("??") && esLink(path.join(wt, p))) {
       const resuelto = real(path.join(wt, p));
       if (resuelto && !adentro(x.pa, resuelto, wt)) continue;

@@ -514,3 +514,22 @@ test("un worker que se descubre al arrancar (Trama apagada) también lleva su re
   await t.cambio();
   assert.match(t.llegado()[0], /\(w1\): terminó\.\n    RESULTADO: listo el w1\.\n    DECISION: nada/);
 });
+
+test("Trama se cae a mitad de mirar lo que terminó: los que faltaban se avisan al volver, sin repetir los ya anotados", async () => {
+  const disco = nuevoDisco();
+  const lider: Lider = { proc: false, enTurno: false, mandarFalla: false };
+  const reloj = { ms: (T0 + 1000) * 1000 };
+  await arrancar(disco, lider, reloj).leer([fila("w1", "trabajando", { inicio: T0 }), fila("w2", "trabajando", { inicio: T0 })]);
+  reloj.ms += 3_600_000;
+  const filas = [lista("w1", "listo", T0, 1500), lista("w2", "listo", T0, 1500)];
+  // el resultado de w2 no llega nunca: ahí se corta la luz
+  const cortada = arrancar(disco, lider, reloj, "tanda", { leerResultado: (x) => (x.id === "w2" ? new Promise(() => {}) : Promise.resolve("")) });
+  void cortada.leer(filas);
+  await asentar();
+  assert.match(disco.avisos ?? "", /w1:fin/);
+  assert.doesNotMatch(disco.avisos ?? "", /w2:fin/);
+  reloj.ms += 60_000;
+  const t = arrancar(disco, lider, reloj);
+  await t.leer(filas);
+  assert.deepEqual(t.estados(), { "w1:fin": "pendiente", "w2:fin": "pendiente" });
+});

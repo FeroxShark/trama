@@ -9,7 +9,7 @@ import { tomar, type Lock } from "../base/lock.ts";
 import { rutaReal } from "../proyecto-ruta.ts";
 import type { Pa } from "./entorno.ts";
 import { puestoLibre, workerVivoEn } from "./puestos.ts";
-import { aExcluir, NOMBRES_A_MIRAR, repartir } from "./dirs-build.ts";
+import { aExcluir, NOMBRES_A_MIRAR, repartir, soloDeFuera } from "./dirs-build.ts";
 import { apartarGrandes, avisoClaves, clavesNuevas, rescatarSiAjeno } from "./rescate.ts";
 import { puestoDeRuta as puestoDeRutaLanzar, raizWorktrees, wtDePuesto as wtDePuestoLanzar } from "./worktrees.ts";
 import { slugDeNombre } from "../../slug.ts";
@@ -196,7 +196,7 @@ export async function suciosDe(x: Proy, ruta: string): Promise<string[]> {
   for (const l of st.split("\n")) {
     if (!l) continue;
     const p = rutaPorcelain(l);
-    if (build.size && l.startsWith("??") && build.has(p.replace(/\/$/, ""))) continue;
+    if (build.size && (await soloDeFuera((a) => g(x, ruta, a), l, p, build))) continue;
     if (l.startsWith("??") && esLink(path.join(ruta, p))) {
       const resuelto = rutaReal(path.join(ruta, p));
       if (resuelto && !adentroDe(resuelto, ruta)) continue;

@@ -312,3 +312,21 @@ test("si no se puede mirar qué trae la rama, no entra sola", async () => {
   assert.deepEqual(await barrer(r), []);
   assert.match(auto.integracionDe(r.id), /no se pudo mirar qué cambia la rama/);
 });
+
+test("una rama que frenó por trabajo sin commitear (86) no se insiste, y se vuelve a probar cuando el freno se fue", async () => {
+  const r = h();
+  const hilo = path.join(paDir, "demo", `${r.id}.hilo`);
+  const parche = path.join(raiz, "p.patch");
+  writeFileSync(parche, "x");
+  writeFileSync(path.join(paDir, "demo", `${r.id}.corrida`), `rama=${r.rama}\nruta_trabajo=${repo}\n`);
+  writeFileSync(hilo, `rama=${r.rama}\nrescate=${parche}\n`);
+  writeFileSync(path.join(RCS, r.id), "86\n");
+  assert.deepEqual(await barrer(r), [r.id]);
+  await esperarHasta(async () => (await auto.estadoAuto()).fallas.some((f) => f.rama === r.rama && f.rc === 86));
+  rmSync(LLAMADAS, { force: true });
+  assert.deepEqual(await barrer(r), [], "nada cambió: no insiste");
+  writeFileSync(hilo, `rama=${r.rama}\nrescate=\n`);
+  rmSync(LLAMADAS, { force: true });
+  assert.deepEqual(await barrer(r), [r.id]);
+  await esperarHasta(async () => !(await auto.estadoAuto()).fallas.some((f) => f.rama === r.rama));
+});

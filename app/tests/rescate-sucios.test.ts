@@ -1,0 +1,366 @@
+// Lo que queda sin commitear en un puesto de pa (cli/pa/rescate.ts y dirs-build.ts): o se guarda de verdad antes de limpiar, o no se toca
+// nada. Archivos de claves y carpetas enormes nunca entran solos en un commit, y el freno de `--integrar` no desaparece callado.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after, test } from "node:test";
+import { leerCampo } from "../electron/cli/pa/corridas.ts";
+import { prologo, type Env } from "../electron/cli/pa/entorno.ts";
+import { cmdLimpiar } from "../electron/cli/pa/limpiar.ts";
+import { commitearHuerfano as huerfanoIntegrar, fijarProyecto, limpiarBuild, suciosDe } from "../electron/cli/pa/ramas-base.ts";
+import { cmdIntegrar, cmdNoIntegrar, cmdRamas, cmdRamasPodar } from "../electron/cli/pa/ramas.ts";
+import { bajarAlDisco, commiteables, rescatarSiAjeno } from "../electron/cli/pa/rescate.ts";
+import { motivosSensibles } from "../electron/cli/pa/sensible.ts";
+import { esPuestoDePa, suciosDe as suciosLanzar } from "../electron/cli/pa/sucios.ts";
+import { commitearCambiosDelWorker, commitearHuerfano as huerfanoLanzar, prepararWorktree, type Proyecto } from "../electron/cli/pa/worktrees.ts";
+import { testPosix } from "./plataforma.ts";
+
+const raices: string[] = [];
+after(() => raices.forEach((r) => rmSync(r, { recursive: true, force: true })));
+
+const UNO = "20261110-043331-1";
+const DOS = "20261110-064406-2";
+const S0 = Math.floor(Date.now() / 1000);
+
+/** Un repo con su estado de pa. `sub`: el proyecto es esa carpeta del repo. */
+function armar(sub = "") {
+  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-rescate-t-")));
+  raices.push(raiz);
+  const repo = path.join(raiz, "demo");
+  const ruta = path.join(repo, sub);
+  mkdirSync(ruta, { recursive: true });
+  const git = (cwd: string, ...a: string[]) => spawnSync("git", ["-C", cwd, "-c", "user.email=a@b", "-c", "user.name=x", ...a], { encoding: "utf8" });
+  git(repo, "init", "-q", "-b", "main");
+  git(repo, "config", "user.email", "a@b");
+  git(repo, "config", "user.name", "x");
+  writeFileSync(path.join(repo, ".gitignore"), "node_modules/\n/target/\n");
+  writeFileSync(path.join(ruta, "a.txt"), "a\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-qm", "init");
+  let io = "";
+  const env: Env = { HOME: raiz, PA_STATE: path.join(raiz, "estado"), PA_PROJ: path.join(raiz, "proj"), PROYECTOS_REGISTRY: path.join(raiz, "registry.json"), TRAMA_EMPUJE: path.join(raiz, "no-hay.json"), PATH: process.env.PATH };
+  const pa = prologo([], env, { out: (s) => (io += s), err: (s) => (io += s) });
+  const x = fijarProyecto(pa, "demo", ruta);
+  mkdirSync(x.dir, { recursive: true });
+  const proy = (ts: string): Proyecto => ({ pa, proyecto: "demo", ruta, slug: x.slug, dir: x.dir, ts });
+  return { raiz, repo, ruta, pa, x, proy, git, io: () => io, limpiarIo: () => void (io = "") };
+}
+type S = ReturnType<typeof armar>;
+
+const pon = (wt: string, rel: string, texto: string | Buffer = "x\n") => {
+  mkdirSync(path.dirname(path.join(wt, rel)), { recursive: true });
+  writeFileSync(path.join(wt, rel), texto);
+};
+const VIEJO = new Date("2020-01-01T00:00:00Z");
+const ponViejo = (wt: string, rel: string, texto?: string) => (pon(wt, rel, texto), utimesSync(path.join(wt, rel), VIEJO, VIEJO));
+function anotar(s: S, id: string, rama: string, wt: string, inicio: number, origen = "", base = "") {
+  writeFileSync(path.join(s.x.dir, `${id}.corrida`), `ruta_trabajo=${wt}\nrama=${rama}\nbase=${base}\nproyecto=demo\norigen=${origen}\nleer=0\npuesto=1\n`);
+  writeFileSync(path.join(s.x.dir, `${id}.hilo`), `tarea=t\ninicio=${inicio}\nrama=${rama}\n`);
+}
+const rescate = (s: S, id = UNO) => leerCampo(path.join(s.x.dir, `${id}.hilo`), "rescate").split("\t").filter(Boolean);
+const enRama = (s: S, rama: string) => s.git(s.repo, "ls-tree", "-r", "--name-only", rama).stdout.trim().split("\n");
+
+/** Un puesto con la rama de UNO recién creada y su corrida anotada. */
+async function puesto(s: S) {
+  const a = await prepararWorktree(s.proy(UNO), "", "1");
+  assert.equal(a.codigo, 0, s.io());
+  anotar(s, UNO, a.rama, a.rutaTrabajo, S0 - 600, "", a.base);
+  return { rama: a.rama, wt: a.rutaTrabajo };
+}
+/** UNO dejó restos y DOS siguió su rama desde otro puesto y commiteó después: lo de UNO va a un parche. */
+async function superada(s: S, restos: (wt: string) => void) {
+  const p = await puesto(s);
+  restos(p.wt);
+  const otro = `${p.wt}@2`;
+  s.git(s.repo, "worktree", "add", "-q", "--detach", otro, p.rama);
+  anotar(s, DOS, p.rama, otro, S0 - 300, UNO);
+  pon(otro, "bueno.txt", "rehecho\n");
+  s.git(otro, "add", "bueno.txt");
+  s.git(otro, "commit", "-qm", "la corrida nueva");
+  s.git(s.repo, "update-ref", `refs/heads/${p.rama}`, s.git(otro, "rev-parse", "HEAD").stdout.trim());
+  s.git(p.wt, "reset", "-q"); // el índice del puesto, al día con la punta: lo que falta en la carpeta es un borrado
+  ponViejo(p.wt, "bueno.txt", "lo de antes\n");
+  return p;
+}
+const barridas = { lanzar: (s: S, wt: string) => huerfanoLanzar(s.proy("20261111-000000-3"), wt), integrar: (s: S, wt: string) => huerfanoIntegrar(s.x, wt) };
+/** El puesto entero, para comparar que no se tocó: índice, cambios y archivos nuevos. */
+const foto = (s: S, wt: string) => s.git(wt, "status", "--porcelain", "-uall").stdout + s.git(wt, "ls-files", "-s").stdout;
+
+for (const [quien, barrer] of Object.entries(barridas)) {
+  testPosix(`${quien}: si el parche no se puede anotar en su corrida, no se limpia nada y no arranca`, async () => {
+    if (process.getuid?.() === 0) return; // root escribe igual
+    const s = armar();
+    const { wt, rama } = await superada(s, (w) => ponViejo(w, "viejo.txt", "medio hecho\n"));
+    mkdirSync(path.join(s.x.dir, "rescates"));
+    const antes = foto(s, wt);
+    const hilo = path.join(s.x.dir, `${UNO}.hilo`);
+    chmodSync(hilo, 0o444);
+    chmodSync(s.x.dir, 0o555);
+    try {
+      assert.equal(await barrer(s, wt), false);
+    } finally {
+      chmodSync(s.x.dir, 0o755);
+      chmodSync(hilo, 0o644);
+    }
+    assert.equal(foto(s, wt), antes);
+    assert.equal(readFileSync(path.join(wt, "viejo.txt"), "utf8"), "medio hecho\n");
+    assert.deepEqual(readdirSync(path.join(s.x.dir, "rescates")), [], "no deja un parche que nadie recuerda");
+    assert.equal(s.git(s.repo, "log", "-1", "--format=%s", rama).stdout.trim(), "la corrida nueva");
+    assert.match(s.io(), /no los pude guardar aparte/);
+  });
+
+  testPosix(`${quien}: si el parche falla, no se commitea en la rama ajena ni se toca lo que el worker tenía en el índice`, async () => {
+    const s = armar();
+    const { wt, rama } = await superada(s, (w) => (ponViejo(w, "viejo.txt", "medio hecho\n"), ponViejo(w, "sumado.txt", "en el índice\n")));
+    s.git(wt, "add", "sumado.txt");
+    writeFileSync(path.join(s.x.dir, "rescates"), "un archivo donde iba la carpeta");
+    const antes = foto(s, wt);
+    assert.equal(await barrer(s, wt), false);
+    assert.equal(foto(s, wt), antes);
+    assert.equal(s.git(s.repo, "log", "-1", "--format=%s", rama).stdout.trim(), "la corrida nueva");
+  });
+
+  testPosix(`${quien}: un .env y una clave sin ignorar no van en el commit automático; se quedan y se nombran`, async () => {
+    const s = armar();
+    const { wt, rama } = await puesto(s);
+    pon(wt, "trabajo.ts", "export const a = 1;\n");
+    pon(wt, "secrets.ts", "export const nombres = ['a'];\n");
+    pon(wt, ".env", "CLAVE=1\n");
+    pon(wt, "conf/servidor.pem", "x\n");
+    s.git(wt, "add", ".env"); // el worker la llegó a sumar
+    assert.equal(await barrer(s, wt), true, s.io());
+    assert.deepEqual(enRama(s, rama), [".gitignore", "a.txt", "secrets.ts", "trabajo.ts"]);
+    assert.equal(readFileSync(path.join(wt, ".env"), "utf8"), "CLAVE=1\n");
+    assert.match(s.io(), /\.env, conf\/servidor\.pem parecen de claves/);
+  });
+
+  testPosix(`${quien}: dist con código nuevo es trabajo, sin el node_modules de adentro; sin código no se commitea ni se borra`, async () => {
+    const s = armar();
+    const { wt, rama } = await puesto(s);
+    s.git(s.repo, "config", "core.excludesFile", "/dev/null");
+    writeFileSync(path.join(wt, ".gitignore"), "/target/\n"); // este proyecto no ignora node_modules
+    pon(wt, "dist/hecho-a-mano.ts", "export const a = 1;\n");
+    pon(wt, "dist/node_modules/x/index.js");
+    pon(wt, "dist/py/__pycache__/m.py", "x\n");
+    pon(wt, "otro/dist/app.min.js");
+    pon(wt, "otro/dist/logo.png");
+    await limpiarBuild(s.x, wt);
+    assert.equal(existsSync(path.join(wt, "dist/hecho-a-mano.ts")), true);
+    assert.equal(existsSync(path.join(wt, "otro/dist/logo.png")), true, "no se sabe qué es: no se borra");
+    pon(wt, "dist/node_modules/x/index.js");
+    pon(wt, "dist/py/__pycache__/m.py", "x\n");
+    assert.equal(await barrer(s, wt), true, s.io());
+    assert.deepEqual(enRama(s, rama), [".gitignore", "a.txt", "dist/hecho-a-mano.ts"]);
+    assert.deepEqual(await suciosDe(s.x, wt), [], "lo demás no frena --integrar con un 86");
+  });
+
+  testPosix(`${quien}: una carpeta dist, target o build enorme ni se borra ni se commitea: se guarda aparte y --ramas la muestra`, async () => {
+    const s = armar();
+    const { wt, rama } = await puesto(s);
+    for (let i = 0; i < 201; i++) pon(wt, `dist/m${i}.js`);
+    pon(wt, "build/grande.js", Buffer.alloc(3 * 1024 * 1024, "a"));
+    pon(wt, "sub/build/icono.png");
+    await limpiarBuild(s.x, wt);
+    assert.equal(readdirSync(path.join(wt, "dist")).length, 201, "no se borra");
+    assert.equal(await barrer(s, wt), true, s.io());
+    assert.deepEqual(enRama(s, rama), [".gitignore", "a.txt", "sub/build/icono.png"]);
+    assert.equal(existsSync(path.join(wt, "dist")), false);
+    const guardadas = readdirSync(path.join(s.x.dir, "rescates")).filter((n) => !n.endsWith(".suelto"));
+    assert.equal(guardadas.length, 2);
+    assert.equal(readdirSync(path.join(s.x.dir, "rescates", guardadas.find((n) => n.endsWith("dist"))!)).length, 201);
+    s.limpiarIo();
+    await cmdRamas(s.x);
+    for (const g of guardadas) assert.ok(s.io().includes(g), s.io());
+  });
+}
+
+testPosix("si la carpeta enorme no se puede guardar aparte, el puesto no se usa (87) y queda igual", async () => {
+  const s = armar();
+  const { wt } = await puesto(s);
+  for (let i = 0; i < 201; i++) pon(wt, `dist/m${i}.js`);
+  writeFileSync(path.join(s.x.dir, "rescates"), "un archivo");
+  assert.equal((await prepararWorktree(s.proy(DOS), "", "1")).codigo, 87);
+  assert.equal(readdirSync(path.join(wt, "dist")).length, 201);
+});
+
+testPosix("parche: baja al disco con la anotación antes de limpiar; si eso falla no se limpia", async () => {
+  const s = armar();
+  const { wt, rama } = await superada(s, (w) => ponViejo(w, "viejo.txt", "medio hecho\n"));
+  const git = async (a: string[], extra?: Record<string, string>) => {
+    const r = spawnSync("git", ["-C", wt, ...a], { encoding: "utf8", env: { ...process.env, ...extra } });
+    return { codigo: r.status ?? 1, salida: r.stdout };
+  };
+  const o = { git, wt, rama, slug: s.x.slug, dir: s.x.dir, excluidos: [], plat: s.pa.plat, err: () => {} };
+  const antes = foto(s, wt);
+  assert.equal(await rescatarSiAjeno({ ...o, alDisco: () => { throw new Error("EIO"); } }), false);
+  assert.equal(foto(s, wt), antes);
+  assert.deepEqual(rescate(s), [], "no queda anotado un parche que se tiró");
+  let visto: string[] = [];
+  const parche = await rescatarSiAjeno({ ...o, alDisco: (fs, plat) => {
+    visto = [...fs];
+    assert.equal(foto(s, wt), antes, "todavía no limpió");
+    bajarAlDisco(fs, plat);
+  } });
+  assert.ok(parche);
+  assert.deepEqual(visto, [parche, path.join(s.x.dir, `${UNO}.hilo`)]);
+  assert.equal(s.git(wt, "status", "--porcelain").stdout, "");
+});
+
+testPosix("parche: el .env queda afuera y sigue en el puesto, aunque estuviera en el índice", async () => {
+  const s = armar();
+  const { wt } = await superada(s, (w) => (ponViejo(w, "viejo.txt"), ponViejo(w, ".env", "CLAVE=1\n")));
+  s.git(wt, "add", ".env");
+  assert.equal(await barridas.lanzar(s, wt), true, s.io());
+  const [p] = rescate(s);
+  assert.doesNotMatch(readFileSync(p!, "utf8"), /CLAVE/);
+  assert.equal(readFileSync(path.join(wt, ".env"), "utf8"), "CLAVE=1\n");
+});
+
+testPosix("un segundo rescate de la misma corrida se suma al primero, y --integrar frena por los dos", async () => {
+  const s = armar();
+  const { wt } = await superada(s, (w) => ponViejo(w, "viejo.txt"));
+  await barridas.lanzar(s, wt);
+  ponViejo(wt, "viejo2.txt");
+  await barridas.lanzar(s, wt);
+  assert.equal(rescate(s).length, 2);
+  rmSync(rescate(s)[1]!);
+  s.limpiarIo();
+  s.git(wt, "checkout", "-q", "--detach");
+  assert.equal(await cmdIntegrar(s.x, UNO), 86);
+  assert.ok(s.io().includes(rescate(s)[0]!));
+});
+
+testPosix("restos sin corrida dueña: el parche no queda olvidado, lo muestra --ramas hasta que alguien lo borra", async () => {
+  const s = armar();
+  const { wt } = await puesto(s);
+  rmSync(path.join(s.x.dir, `${UNO}.corrida`));
+  s.git(wt, "checkout", "-qB", "otra/cosa");
+  pon(wt, "resto.txt");
+  assert.equal(await barridas.lanzar(s, wt), true);
+  const p = readdirSync(path.join(s.x.dir, "rescates")).find((n) => n.endsWith(".patch"))!;
+  s.limpiarIo();
+  await cmdRamas(s.x);
+  assert.ok(s.io().includes(p), s.io());
+  rmSync(path.join(s.x.dir, "rescates", p));
+  s.limpiarIo();
+  await cmdRamas(s.x);
+  assert.ok(!s.io().includes(p));
+});
+
+/** UNO terminó con su rama y un parche anotado que a la rama le falta; el puesto ya está en otra cosa. */
+async function conParche(s: S, archivo = "olvidado.txt") {
+  const { wt, rama } = await puesto(s);
+  const raizWt = s.git(wt, "rev-parse", "--show-toplevel").stdout.trim();
+  pon(raizWt, "hecho.txt");
+  s.git(raizWt, "add", "-A");
+  s.git(raizWt, "commit", "-qm", "trabajo");
+  pon(raizWt, archivo);
+  s.git(raizWt, "add", "-N", ".");
+  const p = path.join(s.x.dir, "rescates", "p.patch");
+  mkdirSync(path.dirname(p), { recursive: true });
+  s.git(raizWt, "diff", `--output=${p}`, "HEAD");
+  s.git(raizWt, "reset", "-q", "--hard");
+  rmSync(path.join(raizWt, archivo), { force: true });
+  s.git(raizWt, "checkout", "-q", "--detach");
+  writeFileSync(path.join(s.x.dir, `${UNO}.hilo`), `rama=${rama}\nrescate=${p}\n`);
+  return { wt, rama, p };
+}
+
+testPosix("proyecto en una subcarpeta del repo: un parche de afuera de ella no se da por integrado", async () => {
+  const s = armar("paquete");
+  const { p } = await conParche(s, "de-la-raiz.txt");
+  assert.match(readFileSync(p, "utf8"), /b\/de-la-raiz\.txt/);
+  assert.equal(await cmdIntegrar(s.x, UNO), 86, s.io());
+});
+
+testPosix("si el parche anotado ya no existe, --integrar lo dice y frena; --sacar lo suelta", async () => {
+  const s = armar();
+  const { p } = await conParche(s);
+  rmSync(p);
+  assert.equal(await cmdIntegrar(s.x, UNO), 86);
+  assert.match(s.io(), /ese archivo ya no está/);
+  assert.equal(await cmdNoIntegrar(s.x, UNO, { sacar: true }), 0);
+  assert.equal(await cmdIntegrar(s.x, UNO), 0, s.io());
+});
+
+testPosix("--sacar con freno a mano y parche: saca el de mano, dice que queda el otro, y otra vez saca ése", async () => {
+  const s = armar();
+  const { p } = await conParche(s);
+  assert.equal(await cmdNoIntegrar(s.x, UNO, { motivo: "esperar" }), 0);
+  s.limpiarIo();
+  assert.equal(await cmdNoIntegrar(s.x, UNO, { sacar: true }), 0);
+  assert.ok(s.io().includes(p));
+  assert.doesNotMatch(s.io(), /ya se puede integrar/);
+  assert.equal(await cmdIntegrar(s.x, UNO), 86);
+  s.limpiarIo();
+  assert.equal(await cmdNoIntegrar(s.x, UNO, { sacar: true }), 0);
+  assert.match(s.io(), /ya se puede integrar/);
+  assert.equal(await cmdIntegrar(s.x, UNO), 0, s.io());
+});
+
+testPosix("--limpiar y --ramas-podar no borran la rama ni la corrida de un rescate pendiente", async () => {
+  const s = armar();
+  const { rama } = await conParche(s);
+  s.git(s.repo, "merge", "-q", "--ff-only", rama);
+  assert.equal(await cmdLimpiar(s.pa, ["--si", "--dias", "1"]), 0, s.io());
+  await cmdRamasPodar(s.x);
+  assert.equal(existsSync(path.join(s.x.dir, `${UNO}.corrida`)), true);
+  assert.equal(s.git(s.repo, "rev-parse", "-q", "--verify", rama).status, 0);
+  assert.match(s.io(), /quedó trabajo suyo en un parche/);
+});
+
+testPosix("un .env sin ignorar no frena --integrar; un archivo olvidado al lado, sí", async () => {
+  const s = armar();
+  const { wt, rama } = await puesto(s);
+  pon(wt, "hecho.txt");
+  s.git(wt, "add", "-A");
+  s.git(wt, "commit", "-qm", "trabajo");
+  pon(wt, ".env", "CLAVE=1\n");
+  pon(wt, "olvidado.txt");
+  s.limpiarIo();
+  assert.equal(await cmdIntegrar(s.x, UNO), 86);
+  assert.doesNotMatch(s.io(), /\.env/, "no pide que lo commiteen");
+  rmSync(path.join(wt, "olvidado.txt"));
+  assert.equal(await cmdIntegrar(s.x, UNO), 0, s.io());
+  assert.match(s.io(), /\.env parece de claves/);
+  assert.equal(enRama(s, "main").includes(".env"), false);
+  assert.equal(existsSync(path.join(wt, ".env")), true);
+  void rama;
+});
+
+testPosix("el commit de un worker que no puede escribir en git tampoco se lleva las claves", async () => {
+  const s = armar();
+  const { wt, rama } = await puesto(s);
+  pon(wt, "hecho.txt");
+  pon(wt, ".env", "CLAVE=1\n");
+  await commitearCambiosDelWorker(s.proy(UNO), wt, rama);
+  assert.deepEqual(enRama(s, rama), [".gitignore", "a.txt", "hecho.txt"]);
+  assert.match(s.io(), /\.env parece de claves/);
+});
+
+testPosix("el aviso de archivos sueltos no pide commitear lo de las herramientas ni las claves", async () => {
+  const s = armar();
+  const { wt } = await puesto(s);
+  writeFileSync(path.join(wt, ".gitignore"), "/target/\n");
+  s.git(wt, "commit", "-qam", "no ignora node_modules");
+  for (const f of ["a/b/c/d/e/__pycache__/m.pyc", "a/b/c/d/e/node_modules/x/i.js", "conf/.env", "nuevo/x.ts"]) pon(wt, f);
+  const git = async (a: string[]) => ({ codigo: 0, salida: s.git(wt, ...a).stdout });
+  const rutas = (await suciosLanzar(wt, s.pa.state, s.pa.env)).map((l) => l.slice(3));
+  assert.deepEqual(rutas, ["a/", "conf/", "nuevo/"]);
+  assert.deepEqual(await commiteables(git, wt, rutas), ["nuevo/"]);
+});
+
+test("puestos de Windows: los de %LOCALAPPDATA% cuentan como de pa", () => {
+  const env = { LOCALAPPDATA: "C:\\Users\\Ana\\AppData\\Local" };
+  const es = (wt: string) => esPuestoDePa(wt, "C:\\Users\\Ana\\estado", env, "win32", "C:\\Users\\Ana");
+  assert.equal(es("c:/users/ana/appdata/local/trama/wt/demo/1"), true);
+  assert.equal(es("C:\\Users\\Ana\\proyectos\\demo"), false);
+  assert.equal(esPuestoDePa("/e/worktrees/demo", "/e", {}, "linux", "/h"), true);
+  assert.equal(esPuestoDePa("/otro/demo", "/e", {}, "linux", "/h"), false);
+});
+
+test("código en dist/ cuenta para la auditoría como cualquier código", () => {
+  assert.equal(motivosSensibles([{ ruta: "dist/instalar.js", agregadas: ['spawn("sudo", ["rm"]);'] }])[0]?.tema, "sudo");
+});
