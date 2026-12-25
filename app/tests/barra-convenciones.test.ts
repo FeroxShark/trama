@@ -485,10 +485,10 @@ test("cabecera: no queda «sin líder» sin filas ni un cuerpo en blanco", () =>
   assert.equal(pintaCarpeta([]), "");
 });
 
-test("uso del riel: medidores con barras verticales, ámbar y rojo por tokens y el ícono del aviso (triángulo o círculo tachado)", () => {
+test("uso del riel: una columna por suscripción con su barrita, ámbar y rojo por tokens y el ícono del aviso (triángulo o círculo tachado)", () => {
   const css = leer("../src/barra/riel-lista.css");
-  assert.match(css, /\.med-barra\[data-nivel="ambar"\] > i \{\s*background: var\(--aviso\)/);
-  assert.match(css, /\.med-barra\[data-nivel="rojo"\] > i \{\s*background: var\(--critico\)/);
+  assert.match(css, /\.med-linea\[data-nivel="ambar"\] > i \{\s*background: var\(--aviso\)/);
+  assert.match(css, /\.med-linea\[data-nivel="rojo"\] > i \{\s*background: var\(--critico\)/);
   assert.match(css, /prefers-reduced-motion/);
   const comp = leer("../src/barra/CuposRiel.tsx");
   assert.match(comp, /<IcAtencion className="uso-alerta"/, "nunca sólo color: forma en el medidor que llegó al aviso");
