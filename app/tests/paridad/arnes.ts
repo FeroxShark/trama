@@ -355,6 +355,10 @@ function igualJson(a: string, b: string): boolean {
   }
 }
 
+/** Lo que sólo dice el TS (el `cuentas` de python está congelado): la fila de Grok, en texto y en JSON, y sus líneas de la ayuda. Lo demás se sigue comparando. */
+const sinGrok = (s: string): string =>
+  s.replace(/^grok +grok +.*\n/gm, "").replace(/, \{"id": "grok", [^}]*\}/g, "").replace(/^ {2}cuentas login grok {3}.*\n(?: {40,}.*\n)*/gm, "").replaceAll("OpenCode, Grok), cada una", "OpenCode), cada una");
+
 /** Las diferencias entre dos resultados, en texto legible; "" si son iguales. `ignorar` aparta una sección (argv, pasos, estado). */
 export function diferencias(a: Resultado, b: Resultado, o: { ignorar?: ("argv" | "pasos" | "estado" | "salida")[]; json?: boolean } = {}): string {
   const out: string[] = [];
@@ -368,9 +372,9 @@ export function diferencias(a: Resultado, b: Resultado, o: { ignorar?: ("argv" |
       if (x.rc !== y.rc) out.push(`paso ${i + 1}: código de salida ${x.rc} vs ${y.rc}`);
       if (ignorar.has("salida")) continue;
       const sx = sinAutopsia(sinAutocompact(x.stdout));
-      const sy = sinAutopsia(sinAutocompact(y.stdout));
+      const sy = sinGrok(sinAutopsia(sinAutocompact(y.stdout)));
       if (!(o.json ? igualJson(sx, sy) : sx === sy)) out.push(`paso ${i + 1}: stdout\n--- A\n${x.stdout}\n--- B\n${y.stdout}`);
-      if (x.stderr !== y.stderr) out.push(`paso ${i + 1}: stderr\n--- A\n${x.stderr}\n--- B\n${y.stderr}`);
+      if (x.stderr !== sinGrok(y.stderr)) out.push(`paso ${i + 1}: stderr\n--- A\n${x.stderr}\n--- B\n${y.stderr}`);
     }
   }
   if (!ignorar.has("argv") && JSON.stringify(a.argvClaude) !== JSON.stringify(b.argvClaude)) out.push(`argv de claude\n--- A\n${a.argvClaude.join("\n==\n")}\n--- B\n${b.argvClaude.join("\n==\n")}`);
