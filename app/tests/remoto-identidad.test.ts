@@ -26,6 +26,7 @@ registerHooks({
 const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-identidad-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 // El servidor mantiene vivo el proceso: si una prueba falla antes de apagarlo, igual termina (con el código que corresponda).
+// espera-justificada: da tiempo al runner antes de forzar la salida del proceso
 after(() => void setTimeout(() => process.exit(), 200).unref());
 
 const puerto = await new Promise<number>((ok) => {
