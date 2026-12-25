@@ -124,6 +124,8 @@ async function buscar(q) {
 }
 
 try {
+  // Sin ventana no hay foco del sistema: sin esto las teclas se pierden y el buscador no muestra resultados.
+  await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
   await medir(1600, 900);
   ok(await hasta(() => !!document.querySelector(".pie button"), 15), "la app abrió");
   ok((await estilo()) === "vidrio", "arranca con data-estilo=vidrio");
@@ -152,8 +154,6 @@ try {
   ok(await hasta(() => !!document.querySelector(".pie button"), 15), "la app volvió tras recargar");
   ok((await estilo()) === "ventana", "recargar conserva el estilo elegido");
 
-  // Sin ventana no hay foco del sistema, y el buscador sólo muestra resultados con el campo enfocado.
-  await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
   // El panel puede quedar abierto tras recargar (la categoría viaja en el hash).
   if (!(await en(() => !!document.querySelector(".aj-busca-c")))) await abrirAjustes();
   for (const q of ["estilo de la ventana", "vidrio", "islas", "transparente"]) {

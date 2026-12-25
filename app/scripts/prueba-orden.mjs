@@ -279,15 +279,25 @@ try {
   const grupo = () => a.en(() => ({ abierto: document.querySelector('.gl-cab[data-carpeta="atlas"]')?.getAttribute("aria-expanded"), filas: document.querySelectorAll('.gl-proy[data-proyecto="atlas"] .lp-fila').length }));
   ok(igual(await grupo(), { abierto: "false", filas: 0 }), `atlas nace plegado: ${JSON.stringify(await grupo())}`);
   await a.en(() => document.querySelector('.gl-cab[data-carpeta="atlas"]').click());
-  ok(await a.hasta(() => !!document.querySelector(".mp-menu .mp-todos"), "el menú de atlas"), "tocar el encabezado abre su menú al costado");
-  ok((await grupo()).filas === 0, "y no despliega nada en la lista");
-  await a.en(() => document.querySelector(".mp-todos").click());
   await espera(300);
-  ok(igual(await grupo(), { abierto: "true", filas: 3 }) && (await a.en(() => !document.querySelector(".mp-menu"))), `«Ver todos los chats» lo abre en la lista: ${JSON.stringify(await grupo())}`);
+  ok(igual(await grupo(), { abierto: "true", filas: 3 }), `el encabezado lo abre: ${JSON.stringify(await grupo())}`);
   await a.cdp("Page.reload", {});
   await espera(500);
   ok(await a.hasta(() => document.querySelectorAll('.gl-proy[data-proyecto="atlas"] .lp-fila').length === 3, "abierto tras recargar"), "al recargar sigue abierto");
   ok(await a.en(() => document.querySelector('.gl-cab[data-carpeta="brote"]')?.getAttribute("aria-expanded") === "false"), "y lo plegado sigue plegado");
+  // Un proyecto quieto no se despliega al tocarlo: abre su menú al costado, y «Ver todos los chats» lo despliega.
+  const quieto = await a.en(() => document.querySelector(".gl-cab[aria-haspopup=menu]")?.dataset.carpeta ?? null);
+  const filasDe = (c) => a.en((c) => document.querySelectorAll(`.gl-proy[data-proyecto="${c}"] .lp-fila`).length, c);
+  const tocarCab = (c) => a.en((c) => document.querySelector(`.gl-cab[data-carpeta="${c}"]`).click(), c);
+  ok(!!quieto, `hay un proyecto quieto: ${quieto}`);
+  await tocarCab(quieto);
+  ok((await a.hasta(() => !!document.querySelector(".mp-menu[data-lado] .mp-todos"), "el menú")) && (await filasDe(quieto)) === 0, "tocar un proyecto quieto abre su menú al costado, sin desplegarlo");
+  await a.en(() => document.querySelector(".mp-todos").click());
+  await espera(300);
+  ok((await filasDe(quieto)) > 0 && (await a.en(() => !document.querySelector(".mp-menu"))), "«Ver todos los chats» lo despliega y cierra el menú");
+  await tocarCab(quieto);
+  await espera(300);
+  ok((await filasDe(quieto)) === 0 && (await a.en(() => !document.querySelector(".mp-menu"))), "tocarlo desplegado lo pliega");
 
   await elegirProyecto("atlas");
   ok(igual(await a.lideresDe("atlas"), [UNO, DOS, TRES]), `con atlas elegido, a igual actividad, por creación: ${JSON.stringify(await a.lideresDe("atlas"))}`);
