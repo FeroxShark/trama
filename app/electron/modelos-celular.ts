@@ -1,5 +1,5 @@
-// Lo único de `modelos.json` que se puede cambiar desde el celular (`modelos:cambiar`): el consejero (`advisor`) y el contexto antes de
-// compactar. `modelos:guardar` manda la config entera (a dónde van los prompts, las direcciones de Ollama) y sigue siendo sólo de la PC.
+// Lo único de `modelos.json` que se puede cambiar desde el celular (`modelos:cambiar`): el consejero (`advisor`), el contexto antes de
+// compactar y «No usar modelos que entrenan». `modelos:guardar` manda la config entera (a dónde van los prompts, las direcciones de Ollama) y sigue siendo sólo de la PC.
 // Acá está la lista cerrada de campos y de valores, que el motor revisa (`cambiarModelos`, modelos-config.ts) y la vista también usa para
 // ofrecer lo mismo. Cada cambio viaja con lo que se veía antes: si en el archivo ya hay otra cosa, no se pisa.
 // Puro, sin imports de Node: lo prueba tests/modelos-celular.test.ts.
@@ -7,7 +7,7 @@ import { parValido } from "./advisor.ts";
 import { esPresetContextoOrq } from "./autocompact-tope.ts";
 import { AUTOCOMPACT_FAMILIAS, AUTOCOMPACT_HAIKU, leerConfig, type AutocompactConfig, type ConfigModelos } from "./modelos-tipos.ts";
 
-export const CAMPOS_CELULAR = ["advisor", "advisor_orquestador", "autocompact", "autocompact_lider", "autocompact_orquestador", "preset_contexto"] as const;
+export const CAMPOS_CELULAR = ["advisor", "advisor_orquestador", "autocompact", "autocompact_lider", "autocompact_orquestador", "preset_contexto", "evitar_modelos_que_entrenan"] as const;
 export type CampoCelular = (typeof CAMPOS_CELULAR)[number];
 export type CambioCelular = { campo: CampoCelular; antes: unknown; valor: unknown };
 
@@ -69,6 +69,7 @@ function topeValido(v: unknown, bases: AutocompactConfig[]): boolean {
 /** ¿Vale ese valor para ese campo, con lo que el archivo dice ahora? */
 export function valorValido(campo: CampoCelular, v: unknown, hoy: ConfigModelos): boolean {
   if (campo === "preset_contexto") return esPresetContextoOrq(v);
+  if (campo === "evitar_modelos_que_entrenan") return typeof v === "boolean";
   if (campo === "advisor" || campo === "advisor_orquestador") return v === null || (esObj(v) && Object.entries(v).every(([k, a]) => parValido(k, a)));
   const workers = hoy.autocompact ?? VACIO;
   if (campo === "autocompact") return topeValido(v ?? VACIO, [workers]);

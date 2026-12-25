@@ -88,7 +88,7 @@ import { CONFIRMAR_VOLVIO_S } from "./cierre-cupo.ts";
 import { crearCierreChats, MAX_RETOMAS, rechazoDeTurno, rechazoVisto, type Deps as DepsCierreChats, type RechazoVisto } from "./cierre-chats.ts";
 import { epochReset } from "./cli/pa/resultado-lanzar.ts";
 import { avisarLideres, carpetaHooksCierre } from "./cierre-cupo-texto.ts";
-import { asesorDeOrquestador, autocompactLiderGuardado, chatLimpioGuardado, compactarQuietoGuardado, cierreGuardado, claseDeModelo, efectivoDePa, excluirGuardado, cambiarModelos, guardarModelos, leerModelos, modelosConfig, orquestacionGuardada, sondearOllama, topeDeOrquestador, topeEntorno, vistaModelos } from "./modelos-config.ts";
+import { asesorDeOrquestador, autocompactLiderGuardado, chatLimpioGuardado, compactarQuietoGuardado, cierreGuardado, claseDeModelo, efectivoDePa, excluirGuardado, cambiarModelos, asegurarEvitarEntrenan, guardarModelos, leerModelos, modelosConfig, orquestacionGuardada, sondearOllama, topeDeOrquestador, topeEntorno, vistaModelos } from "./modelos-config.ts";
 import { estadoPresets, guardarPresets } from "./presets.ts";
 import { correrModeloOrquestador, crearOrquestador, MODELO_ORQ_DEFECTO, type PedidoOrquestador } from "./orquestador.ts";
 import { accesos } from "./celular-accesos.js";
@@ -2341,6 +2341,7 @@ export function armarNucleo() {
     return g?.listo ? g.modelos.map(({ slug, nombre, efforts }) => ({ slug, nombre, efforts })) : [];
   };
   manejar("modelos:config", async () => {
+    await asegurarEvitarEntrenan();
     const llama = vistaLocales();
     const cfg = modelosConfig();
     const opencode = modelosOpencode();
@@ -2539,7 +2540,7 @@ export function armarNucleo() {
     const g = grokSinLanzar();
     return g ? { grok: { listo: g.listo, modelos: g.modelos.map(({ slug, nombre, efforts }) => ({ slug, nombre, efforts })) } } : {};
   };
-  manejar("modelos:leer", async (e) => ({ ...(await leerModelos()), ...grokParaWorkers(), soloPc: tailnet(e) }));
+  manejar("modelos:leer", async (e) => ({ ...(await asegurarEvitarEntrenan().then(() => leerModelos())), ...grokParaWorkers(), soloPc: tailnet(e) }));
   manejar("modelos:efectivo", () => efectivoDePa(ejecutar));
   // Cuándo compacta de verdad un líder con ese modelo y tope: se lo pregunta a Claude Code, sin mandarle nada al modelo, y queda guardado (compacta-real.ts).
   manejar("modelos:compacta", (_e, pedidos: unknown) =>
@@ -2673,7 +2674,7 @@ export function armarNucleo() {
   };
   void alDiaPlanes().catch(silencio("planes"));
   setInterval(() => void alDiaPlanes().catch(silencio("planes")), 3_600_000).unref();
-  manejar("opencode:estado", () => vistaOpencode());
+  manejar("opencode:estado", () => asegurarEvitarEntrenan().then(() => vistaOpencode()));
   manejar("opencode:actualizar", () => actualizarOpencode());
   // OpenCode Go (plan pago, apagado por defecto): el plan y los topes por modelo; elegir el plan es sólo de la PC (`SOLO_PC_TAILNET`).
   // Los topes se leen de opencode.ai/go al arrancar y cada día (caché en el estado de trama; sin red queda el respaldo go-topes.json).

@@ -14,6 +14,7 @@ import type { Politica } from "./acp.ts";
 import { paraLanzar, resolverNpm } from "./binario.ts";
 import { caminoDe, configTrama, type Plataforma, plataformaActual } from "./rutas.ts";
 import { normal } from "./version.ts";
+import { CLAVE_ENTRENAN, usadosEnReglas } from "./opencode-entrenan.ts";
 import { banderaDesconocida, enFila, recordar } from "./opencode-consulta.ts";
 
 type Env = Record<string, string | undefined>;
@@ -166,6 +167,17 @@ export function planOpencode(env: Env = process.env, home: string = os.homedir()
     return (PLANES_OPENCODE as readonly unknown[]).includes(p) ? (p as PlanOpencode) : "gratis";
   } catch {
     return "gratis";
+  }
+}
+
+/** Lo que modelos.json dice de «No usar modelos que entrenan con tus datos» (`valor` sin definir: no está la clave) y cuáles de esos piden las reglas. */
+export function reglasEntrenan(env: Env = process.env, home: string = os.homedir()): { valor: boolean | undefined; usados: string[] } {
+  try {
+    const j = JSON.parse(readFileSync(rutaModelosOc(env, home), "utf8"));
+    const v = j?.[CLAVE_ENTRENAN];
+    return { valor: typeof v === "boolean" ? v : undefined, usados: usadosEnReglas(j) };
+  } catch {
+    return { valor: undefined, usados: [] };
   }
 }
 

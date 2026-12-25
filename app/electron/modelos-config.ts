@@ -13,6 +13,8 @@ import { hayAgy, hayClaude } from "./capacidades.ts";
 import type { ModeloClaudeCuenta } from "./claude-catalogo.ts";
 import { leerDestrabos, type CuentaDestrabos } from "./destrabar-registro.ts";
 import { errorT, textoT } from "./errores.ts";
+import { hayOpencode } from "./opencode.ts";
+import { CLAVE_ENTRENAN, usadosEnReglas } from "./opencode-entrenan.ts";
 import {
   esPresetContextoOrq,
   PRESETS_CONTEXTO_ORQ,
@@ -252,6 +254,18 @@ export async function cambiarModelos(x: unknown, correr?: CorrerPa, ruta = rutaM
 }
 
 /** Lee el archivo, le aplica `fn` y lo escribe (tmp + rename), en fila con los demás guardados. `fn` devuelve `null` si no hay nada que escribir. */
+/**
+ * «No usar modelos que entrenan con tus datos» arranca prendido: con OpenCode instalado y sin la clave, se escribe. Si las reglas ya piden alguno
+ * de esos modelos arranca apagado (Ajustes lo dice). Se escribe porque reparto y `pa` sólo filtran con la clave puesta. Un archivo que no se puede
+ * leer queda como está.
+ */
+export async function asegurarEvitarEntrenan(ruta = rutaModelos(), hay: () => boolean = hayOpencode): Promise<void> {
+  if (!hay()) return;
+  await reescribir(ruta, (obj) =>
+    typeof obj?.[CLAVE_ENTRENAN] === "boolean" ? null : { version: 1, ...obj, [CLAVE_ENTRENAN]: !usadosEnReglas(obj).length },
+  ).catch(() => {});
+}
+
 async function reescribir(ruta: string, fn: (obj: Record<string, unknown> | null) => Record<string, unknown> | null): Promise<void> {
   // Todo leer → unir → escribir va en fila por archivo: dos guardados seguidos se aplican uno tras otro (el segundo ve lo del primero).
   // La clave se saca sin esperar: con un `realpath` asíncrono el orden de la fila dependía de cuál terminaba primero, y en Windows el

@@ -5,9 +5,10 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ESTADO } from "./estado.ts";
 import { errorT, MARCA } from "./errores.ts";
-import { estadoOpencode, esGratis, esModeloGo, hayOpencode, listarModelosConEfforts, planOpencode, proveedoresConLogin, type EstadoOpencode, type PlanOpencode } from "./opencode.ts";
+import { estadoOpencode, esGratis, esModeloGo, hayOpencode, listarModelosConEfforts, planOpencode, proveedoresConLogin, reglasEntrenan, type EstadoOpencode, type PlanOpencode } from "./opencode.ts";
 import { cargarTablaGo, esPlanGo, ofertasGo, type TablaGo } from "./opencode-go.ts";
 import { olvidarConsultas } from "./opencode-consulta.ts";
+import { filtrado } from "./opencode-entrenan.ts";
 
 const CACHE = () => path.join(process.env.HILOS_STATE ?? ESTADO, "opencode-modelos.json");
 
@@ -25,6 +26,8 @@ export const GRATIS_CONOCIDOS = [
 ];
 
 export type EstadoOpencodeUi = EstadoOpencode & {
+  /** «No usar modelos que entrenan»: cómo está, cuáles de esos piden las reglas y cuántos quedaron fuera de la lista. */
+  entrenan?: { prendido: boolean; usados: string[]; ocultos: number };
   /** Cuántos modelos se ofrecen (los gratis y, con login, los de los proveedores conectados) y cuántos de ellos son gratis. */
   modelos: number;
   gratis: number;
@@ -85,8 +88,11 @@ export function modelosOpencode(env = process.env): string[] {
   const c = leerCache();
   // Una caché de antes de los niveles (sin `efforts`) se pide de nuevo ya.
   if (!c || !c.efforts || Date.now() - c.en > 24 * 3600_000) void refrescarModelos().catch(() => {});
-  return elegibles(c?.modelos ?? GRATIS_CONOCIDOS, proveedoresConLogin(env), planOpencode(env), cargarTablaGo(env));
+  return sinEntrenar(elegibles(c?.modelos ?? GRATIS_CONOCIDOS, proveedoresConLogin(env), planOpencode(env), cargarTablaGo(env)), reglasEntrenan(env).valor);
 }
+
+/** La lista sin los que entrenan con tus datos, si el ajuste está prendido. */
+export const sinEntrenar = (lista: string[], prendido: boolean | undefined): string[] => lista.filter((m) => !filtrado(m, prendido));
 
 /** Los niveles de esfuerzo de los modelos que se ofrecen (de la caché): `opencode/xxx` → niveles. Sin caché (o sin niveles): `{}`. */
 export function effortsOpencode(env = process.env): Record<string, string[]> {
@@ -112,8 +118,10 @@ export async function vistaOpencode(): Promise<EstadoOpencodeUi> {
   const e = await estadoOpencode();
   const c = leerCache();
   const plan = planOpencode();
-  const lista = e.instalado ? elegibles(c?.modelos ?? GRATIS_CONOCIDOS, e.proveedores, plan, cargarTablaGo()) : [];
-  return { ...e, modelos: lista.length, gratis: lista.filter(esGratis).length, go: lista.filter(esModeloGo).length, plan, actualizado: c?.en ?? null };
+  const todos = e.instalado ? elegibles(c?.modelos ?? GRATIS_CONOCIDOS, e.proveedores, plan, cargarTablaGo()) : [];
+  const { valor, usados } = reglasEntrenan();
+  const lista = sinEntrenar(todos, valor);
+  return { ...e, entrenan: { prendido: valor === true, usados, ocultos: todos.length - lista.length }, modelos: lista.length, gratis: lista.filter(esGratis).length, go: lista.filter(esModeloGo).length, plan, actualizado: c?.en ?? null };
 }
 
 /** «Actualizar modelos»: pide la lista de nuevo y devuelve el estado de después. */

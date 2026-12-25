@@ -173,6 +173,8 @@ const esMotorMemoria = (k: string): k is MotorMemoria => (MOTORES_MEMORIA as rea
 export const memoriaCompartidaDe = (c: Pick<ConfigModelos, "memoria_compartida"> | undefined, motor: MotorMemoria): boolean => c?.memoria_compartida?.[motor] !== false;
 
 export type ConfigModelos = {
+  /** «No usar modelos que entrenan con tus datos» (OpenCode; lista en opencode-entrenan.ts). Sin la clave, no filtra nada. */
+  evitar_modelos_que_entrenan?: boolean;
   lider?: Eleccion;
   reparto?: ModoReparto;
   workers: Partial<Record<Tipo, Eleccion>>;
@@ -399,6 +401,7 @@ export function leerConfig(j: Record<string, unknown>): ConfigModelos {
   if (typeof j.nota_compactar === "boolean") c.nota_compactar = j.nota_compactar;
   for (const k of ["compactar_quieto", "chat_limpio"] as const) if (typeof j[k] === "boolean") c[k] = j[k];
   if (notaPctValido(j.nota_compactar_pct)) c.nota_compactar_pct = j.nota_compactar_pct;
+  if (typeof j.evitar_modelos_que_entrenan === "boolean") c.evitar_modelos_que_entrenan = j.evitar_modelos_que_entrenan;
   if (topeVivosValido(j.tope_vivos)) c.tope_vivos = typeof j.tope_vivos === "number" ? j.tope_vivos : { ...j.tope_vivos };
   if (notaTareaPctValido(j.nota_compactar_tarea_pct)) c.nota_compactar_tarea_pct = j.nota_compactar_tarea_pct;
   if (esObj(j.memoria_compartida)) {
@@ -471,7 +474,7 @@ function validarEleccion(x: unknown, donde: string, locales: Local[]): Eleccion 
 /** Lo que llega a guardar, revisado: tira con el motivo si algo no vale (y entonces no se escribe nada). */
 export function validarConfig(x: unknown): ConfigModelos {
   if (!esObj(x)) throw errorT("main.modelosForma");
-  const raro = Object.keys(x).find((k) => !["lider", "reparto", "workers", "locales", "excluir", "calidad", "efforts_permitidos", "autocompact", "autocompact_lider", "autocompact_orquestador", "nota_compactar", "compactar_quieto", "chat_limpio", "nota_compactar_pct", "nota_compactar_tarea_pct", "tope_vivos", "advisor", "advisor_orquestador", "avances_vivo", "orquestacion", "cierre", "memoria_compartida", "permitir_max", "gemini", "claude", "sin_cupo", "perfil", "destrabar", "topes_uso", "google_codigo_5h", "planes"].includes(k));
+  const raro = Object.keys(x).find((k) => !["lider", "reparto", "workers", "locales", "excluir", "calidad", "efforts_permitidos", "autocompact", "autocompact_lider", "autocompact_orquestador", "nota_compactar", "compactar_quieto", "chat_limpio", "nota_compactar_pct", "nota_compactar_tarea_pct", "tope_vivos", "advisor", "advisor_orquestador", "avances_vivo", "orquestacion", "cierre", "memoria_compartida", "permitir_max", "gemini", "claude", "sin_cupo", "perfil", "destrabar", "topes_uso", "google_codigo_5h", "planes", "evitar_modelos_que_entrenan"].includes(k));
   if (raro !== undefined) throw errorT("main.modelosCampo", { campo: raro.slice(0, 40) });
   const c = vacia();
 
@@ -554,6 +557,7 @@ export function validarConfig(x: unknown): ConfigModelos {
     if (typeof v !== "boolean") throw errorT("main.modelosForma");
     c[k] = v;
   }
+  if (typeof x.evitar_modelos_que_entrenan === "boolean") c.evitar_modelos_que_entrenan = x.evitar_modelos_que_entrenan;
   if (x.nota_compactar_pct !== undefined && x.nota_compactar_pct !== null) {
     if (!notaPctValido(x.nota_compactar_pct)) throw errorT("main.modelosNotaPct", { min: NOTA_PCT_MIN, max: NOTA_PCT_MAX });
     c.nota_compactar_pct = x.nota_compactar_pct;
@@ -786,6 +790,8 @@ export function unir(antes: Record<string, unknown> | null, c: ConfigModelos): R
     if (c[k] === defecto) delete base[k];
     else if (c[k] !== undefined) base[k] = c[k];
   }
+  // Sin la clave en lo que se guarda, la del archivo queda como está.
+  if (c.evitar_modelos_que_entrenan !== undefined) base.evitar_modelos_que_entrenan = c.evitar_modelos_que_entrenan;
   if (c.nota_compactar_pct === NOTA_PCT_DEFECTO) delete base.nota_compactar_pct;
   else if (c.nota_compactar_pct !== undefined) base.nota_compactar_pct = c.nota_compactar_pct;
   if (c.nota_compactar_tarea_pct === NOTA_TAREA_PCT_DEFECTO) delete base.nota_compactar_tarea_pct;
