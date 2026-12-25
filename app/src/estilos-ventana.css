@@ -203,6 +203,15 @@
     & :is(.app, .lista) {
       --barra-abierta: var(--estilo-elegida);
     }
+    /* Sólo el elegido lleva relleno: los demás van sobre el vidrio de la barra (en el elegido el velo lo pone su tarjeta). */
+    & .lista :is(.cal-isla > .cal-abrir, .lp-chat:not(.isla-elegida)) {
+      background-color: transparent;
+    }
+    @media (hover: hover) {
+      & .lista :is(.cal-isla > .cal-abrir:not([aria-current="true"]), .lp-chat:not(.isla-elegida)):hover {
+        background-color: var(--estilo-velo-suave);
+      }
+    }
     & .lista :is(.cal-abrir[aria-current="true"], .isla-elegida) {
       border-radius: var(--r-md);
       box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--texto) 34%, transparent);
