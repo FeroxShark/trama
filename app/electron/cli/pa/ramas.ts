@@ -58,6 +58,7 @@ import {
   puestoDeRuta,
   puestoLibre,
   PUESTO_INTEGRAR,
+  soltarRebaseDeIntegrar,
   realpathM,
   rutaPorcelain,
   sinGuardarQueChoca,
@@ -423,9 +424,9 @@ export async function ramasSinIntegrar(x: Proy, dir = x.dir): Promise<RamaPendie
   for (const c of archivosCon(dir, ".corrida")) {
     if (leerCampo(c, "origen")) continue;
     const rama = leerCampo(c, "rama");
-    const repo = leerCampo(c, "ruta_trabajo");
-    if (!rama || !repo || !existsSync(repo)) continue;
-    if (!(await existeRama(x, repo, rama))) continue;
+    // el repo del proyecto, no `ruta_trabajo`: el puesto pudo haberlo quitado `--limpiar` y la rama sigue
+    const repo = x.ruta;
+    if (!rama || !(await existeRama(x, repo, rama))) continue;
     const n = await commitsPendientes(x, repo, rama);
     if (n <= 0) continue;
     r.push({ id: path.basename(c).slice(0, -".corrida".length), rama, n, subject: await gs(x, repo, ["log", "-1", "--format=%s", rama]) });
@@ -440,9 +441,8 @@ async function ramasEnteras(x: Proy): Promise<{ c: string; id: string; r: string
     if (leerCampo(c, "origen")) continue;
     const r = leerCampo(c, "rama");
     const b = leerCampo(c, "base");
-    const repo = leerCampo(c, "ruta_trabajo");
-    if (!r || !b || !repo || !existsSync(repo)) continue;
-    if (!(await existeRama(x, repo, r))) continue;
+    const repo = x.ruta;
+    if (!r || !b || !(await existeRama(x, repo, r))) continue;
     if ((await contar(x, repo, `${b}..${r}`)) <= 0) continue;
     if ((await commitsPendientes(x, repo, r)) !== 0) continue;
     enteras.push({ c, id: path.basename(c).slice(0, -".corrida".length), r });
@@ -511,9 +511,8 @@ export async function cmdRamas(x: Proy): Promise<number> {
     if (leerCampo(c, "origen")) continue;
     const r = leerCampo(c, "rama");
     const b = leerCampo(c, "base");
-    const repo = leerCampo(c, "ruta_trabajo");
-    if (!r || !b || !repo || !existsSync(repo)) continue;
-    if (!(await existeRama(x, repo, r))) continue;
+    const repo = x.ruta;
+    if (!r || !b || !(await existeRama(x, repo, r))) continue;
     if ((await gs(x, repo, ["rev-list", "--count", `${b}..${r}`])) === "0") vacias += ` ${path.basename(c).slice(0, -".corrida".length)}`;
   }
   if (vacias) x.pa.io.out(`pa: además hay rama(s) sin commits (no cambiaron nada); se tiran con pa '${x.proyecto}' --descartar <id>:${vacias}\n`);
@@ -883,6 +882,10 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
     if (prestado) await g(x, wt, ["checkout", "-q", "--detach"]);
   };
 
+  if (p === PUESTO_INTEGRAR && !(await soltarRebaseDeIntegrar(x, wt))) {
+    await finIntegrar();
+    return 87;
+  }
   const noMover = await porqueNoMover(x);
   if (noMover) {
     await finIntegrar();
@@ -1019,8 +1022,6 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
       io.err(`pa: no pude entrar a ${r} en ${wt}: ${dijoGit(entrar)}\n`);
       return 1;
     }
-    // Un --integrar cortado a mitad del rebase lo deja empezado acá: la rama no se había movido, así que se olvida (sin mover nada).
-    if (prestado && (await aMedias(x, wt)) === "rebase") await g(x, wt, ["rebase", "--quit"]);
     // sin rerere sumando solo lo que ya resolvió otra vez: un choque tiene que verse como choque
     const rb = await g(x, wt, ["-c", "rerere.autoupdate=false", "rebase", "-q", headPpal], { ...(await conIdentidad(x, wt)), GIT_EDITOR: "true" });
     if (rb.codigo !== 0) {
@@ -1219,7 +1220,12 @@ export async function cmdDescartar(x: Proy, t: string): Promise<number> {
     }
     const punta = await gs(x, x.ruta, ["rev-parse", "-q", "--verify", `refs/heads/${r}`]);
     const pend = await commitsPendientes(x, x.ruta, r);
-    await g(x, x.ruta, ["branch", "-q", "-D", r]);
+    const borrada = await g(x, x.ruta, ["branch", "-q", "-D", r]);
+    if (borrada.codigo !== 0 && punta) {
+      io.err(`pa: NO descarté ${r}: git no la dejó borrar (${dijoGit(borrada)}). No toqué la corrida ni su freno.\n`);
+      io.err("    Si está en uso por un rebase a medias, terminalo o cancelalo (git rebase --abort en ese worktree) y volvé a descartar.\n");
+      return 1;
+    }
     await lg.liberar(); // antes de anotar, como el soltar_git del bash (liberar es idempotente)
     rmSync(c, { force: true });
     sacarFreno(x.dir, { rama: r, id: t }); // sin rama no hay nada que frenar

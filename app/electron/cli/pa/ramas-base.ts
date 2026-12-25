@@ -11,7 +11,7 @@ import type { Pa } from "./entorno.ts";
 import { puestoLibre, workerVivoEn } from "./puestos.ts";
 import { aExcluir, NOMBRES_A_MIRAR, repartir, soloDeFuera, sinContar } from "./dirs-build.ts";
 import { apartarGrandes, avisoClaves, clavesNuevas, devolverApartadas, rescatarSiAjeno, soloClaves } from "./rescate.ts";
-import { puestoDeRuta as puestoDeRutaLanzar, raizWorktrees, wtDePuesto as wtDePuestoLanzar } from "./worktrees.ts";
+import { aMediasEnPuesto, guardarPuntaSuelta, puestoDeRuta as puestoDeRutaLanzar, raizWorktrees, wtDePuesto as wtDePuestoLanzar } from "./worktrees.ts";
 import { slugDeNombre } from "../../slug.ts";
 
 /** Un proyecto ya resuelto (lo que deja `fijar_proyecto` del bash): nombre como lo dijo el que llama, ruta real, slug y su carpeta de estado. */
@@ -527,6 +527,12 @@ export async function adoptarHuerfanas(x: Proy): Promise<void> {
 
 /** `commitear_huerfano`: lo que quedó sin commitear en un worktree de pa se commitea entero (sin build ni symlinks externos). Requiere el candado de git. */
 export async function commitearHuerfano(x: Proy, wt: string, ts = ""): Promise<boolean> {
+  const medias = await aMediasEnPuesto(x, wt);
+  if (medias) {
+    x.pa.io.err(`pa: el worktree ${path.basename(wt)} quedó a medias (${medias.que}): no lo toco ni lo commiteo.\n`);
+    return false;
+  }
+  if (!(await guardarPuntaSuelta(x, wt, ts || `${marcaLocal()}-${process.pid}`))) return false;
   desenlazarCaches(wt, x.ruta);
   const git = async (a: string[], extra?: Record<string, string>) => {
     const r = await g(x, wt, a, extra && { ...x.pa.env, ...extra });
@@ -554,7 +560,11 @@ export async function commitearHuerfano(x: Proy, wt: string, ts = ""): Promise<b
   if (anterior === "HEAD") {
     baseH = await gs(x, wt, ["rev-parse", "HEAD"]);
     anterior = `pa/${x.slug}/huerfano-${ts || `${marcaLocal()}-${process.pid}`}`;
-    await g(x, wt, ["checkout", "-qB", anterior]);
+    const r = await g(x, wt, ["checkout", "-qB", anterior]);
+    if (r.codigo !== 0) {
+      x.pa.io.err(`pa: no pude guardar el trabajo huérfano de ${path.basename(wt)} en '${anterior}': ${r.errores.slice(0, 300).replace(/\n/g, " ")}\npa: lo dejé como estaba; no arranco.\n`);
+      return false;
+    }
   }
   const fuera = await dirsDeBuildOk(x, wt);
   const excluidos = await aExcluir(git, [...fuera, ...claves]);
@@ -594,6 +604,29 @@ export async function commitearHuerfano(x: Proy, wt: string, ts = ""): Promise<b
   }
   if (baseH) await corridaDeHuerfana(x, anterior, x.ruta, baseH);
   return true;
+}
+
+/**
+ * Un `--integrar` cortado a mitad del rebase lo deja empezado en el puesto reservado. La rama no se había movido, así que se cancela;
+ * si quedaron choques tocados, antes van enteros a `refs/pa/rescate/…` (no es una rama: no se integra ni se pierde). false si no pudo.
+ */
+export async function soltarRebaseDeIntegrar(x: Proy, wt: string): Promise<boolean> {
+  if ((await aMediasEnPuesto(x, wt))?.que !== "rebase") return true;
+  if (await gs(x, wt, ["ls-files", "-u"])) {
+    const env = await conIdentidad(x, wt);
+    const sumado = await g(x, wt, ["add", "-u"]);
+    const arbol = sumado.codigo === 0 ? await g(x, wt, ["write-tree"]) : sumado;
+    const commit = arbol.codigo === 0 ? await g(x, wt, ["commit-tree", arbol.salida.trim(), "-p", "HEAD", "-m", "pa: rebase de integrar cortado con choques"], env) : arbol;
+    const ref = `refs/pa/rescate/integrar-${marcaLocal()}-${process.pid}`;
+    const puesto = commit.codigo === 0 ? await g(x, wt, ["update-ref", ref, commit.salida.trim()]) : commit;
+    if (puesto.codigo !== 0) {
+      x.pa.io.err(`pa: no pude guardar lo que quedó del rebase cortado en ${wt}: ${dijoGit(puesto)}\n`);
+      return false;
+    }
+    x.pa.io.err(`pa: había un rebase cortado con choques en ${path.basename(wt)}; cómo estaba quedó en ${ref}.\n`);
+  }
+  if ((await g(x, wt, ["rebase", "--abort"])).codigo === 0) return true;
+  return (await g(x, wt, ["rebase", "--quit"])).codigo === 0;
 }
 
 /** `asegurar_worktree`: el worktree del puesto, creado si no existe. Requiere el candado de git. */

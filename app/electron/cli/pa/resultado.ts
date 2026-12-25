@@ -104,14 +104,15 @@ export async function treePrincipal(repo: string, env: Pa["env"]): Promise<strin
   return l.startsWith("worktree ") ? l.slice("worktree ".length) : "";
 }
 
-/** `ramas_sin_integrar`: «id \t rama \t commits pendientes \t asunto» de las corridas del proyecto con trabajo sin integrar. */
-export async function ramasSinIntegrar(dir: string, env: Pa["env"]): Promise<[string, string, string, string][]> {
+/** `ramas_sin_integrar`: «id \t rama \t commits pendientes \t asunto» de las corridas del proyecto con trabajo sin integrar. `ruta`: el tree principal, por si el puesto de la corrida ya no está. */
+export async function ramasSinIntegrar(dir: string, env: Pa["env"], ruta = ""): Promise<[string, string, string, string][]> {
   const r: [string, string, string, string][] = [];
   for (const n of listar(dir, (x) => x.endsWith(".corrida"))) {
     const c = path.join(dir, n);
     if (leerCampo(c, "origen")) continue;
     const rama = leerCampo(c, "rama");
-    const repo = leerCampo(c, "ruta_trabajo");
+    let repo = leerCampo(c, "ruta_trabajo");
+    if (repo && !esCarpeta(repo)) repo = ruta;
     if (!rama || !esCarpeta(repo)) continue;
     if ((await git(["-C", repo, "rev-parse", "-q", "--verify", `refs/heads/${rama}`], { env })).codigo !== 0) continue;
     const ppal = (await treePrincipal(repo, env)) || repo;
@@ -127,7 +128,7 @@ export async function solapamiento(pa: Pa, ruta: string, dir: string, proyecto: 
   const lista = mios.split("\n").filter(Boolean);
   if (!lista.length) return "";
   let s = "";
-  for (const [t, r] of await ramasSinIntegrar(dir, pa.env)) {
+  for (const [t, r] of await ramasSinIntegrar(dir, pa.env, ruta)) {
     if (t === propio) continue;
     const b = await gitSal(["-C", ruta, "merge-base", "HEAD", r], pa.env);
     if (b === null) continue;

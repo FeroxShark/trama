@@ -17,7 +17,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSy
 import path from "node:path";
 import { raizWindows } from "../../rutas.ts";
 import { enlazarArchivo, enlazarDir, borrarSinSeguir, esLink } from "../base/enlaces.ts";
-import { git, gitOk, parsearWorktrees } from "../base/git.ts";
+import { git, gitOk, operacionAMedias, parsearWorktrees } from "../base/git.ts";
 import { tomar, type Lock } from "../base/lock.ts";
 import { pidDeCorrida, pidDeRunning } from "../base/proc.ts";
 import type { Pa } from "./entorno.ts";
@@ -126,7 +126,7 @@ export function puestoDeCorrida(x: Proyecto, corrida: string): string {
 
 // ---------------------------------------------------------------- git
 
-const g = (x: Proyecto, cwd: string, args: string[], extra?: Record<string, string>) => git(args, { cwd, env: extra ? { ...x.pa.env, ...extra } : x.pa.env });
+const g = (x: Pick<Proyecto, "pa">, cwd: string, args: string[], extra?: Record<string, string>) => git(args, { cwd, env: extra ? { ...x.pa.env, ...extra } : x.pa.env });
 
 /** `git rev-parse -q --verify <ref>`: ¿existe? */
 const verifica = async (x: Proyecto, repo: string, ref: string) => (await g(x, repo, ["rev-parse", "-q", "--verify", ref])).codigo === 0;
@@ -543,6 +543,8 @@ export async function commitearCambiosDelWorker(x: Proyecto, wt: string, rama: s
   const opciones = { cwd: wt, env: x.pa.env };
   const estado = await gitOk(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], opciones);
   if (!estado) return;
+  // un `commit --only` de un archivo en choque lo da por resuelto, con las marcas adentro
+  if (await gitOk(["ls-files", "-u"], opciones)) throw new Error("hay choques sin resolver: no commiteo las marcas");
   const sucios = estado.split("\0");
   const claves = await clavesNuevas((a) => g(x, wt, a), wt);
   if (!claves) throw new Error("git no dice qué hay sin commitear");
@@ -591,7 +593,7 @@ const fechaId = (d = new Date()) => {
 };
 
 /** `corrida_de_huerfana`: la `.corrida` mínima de una rama huérfana, para que --ramas/--integrar/--descartar la vean. */
-export async function corridaDeHuerfana(x: Proyecto, rama: string, repo: string, base?: string): Promise<void> {
+export async function corridaDeHuerfana(x: Pick<Proyecto, "proyecto" | "dir" | "pa">, rama: string, repo: string, base?: string): Promise<void> {
   const id = rama.slice(rama.lastIndexOf("/") + 1);
   const f = path.join(x.dir, `${id}.corrida`);
   if (existsSync(f)) return;
@@ -613,12 +615,108 @@ export async function adoptarHuerfanas(x: Proyecto): Promise<void> {
   for (const rama of r.codigo === 0 ? r.salida.split("\n").filter(Boolean) : []) await corridaDeHuerfana(x, rama, x.ruta);
 }
 
+// ---------------------------------------------------------------- lo que quedó a medias
+
+/** Algo que un worker dejó a medias en un puesto: qué es y de qué rama ("" si no es de ninguna). */
+export interface AMedias {
+  que: string;
+  rama: string;
+}
+
+/** Un rebase, merge, cherry-pick… sin terminar, o choques sin resolver (un `stash pop`), en ese worktree; null si no hay. */
+export async function aMediasEnPuesto(x: Pick<Proyecto, "pa">, wt: string): Promise<AMedias | null> {
+  const d = await g(x, wt, ["rev-parse", "--absolute-git-dir"]);
+  if (d.codigo !== 0) return null;
+  const gitDir = d.salida.replace(/\r?\n$/, "");
+  let que = operacionAMedias(gitDir);
+  if (!que && (await g(x, wt, ["ls-files", "-u"])).salida.trim()) que = "choque sin resolver";
+  if (!que) return null;
+  let rama = "";
+  for (const f of ["rebase-merge/head-name", "rebase-apply/head-name"]) {
+    try {
+      rama ||= readFileSync(path.join(gitDir, f), "utf8").trim();
+    } catch {
+      /* no es un rebase */
+    }
+  }
+  rama ||= (await g(x, wt, ["symbolic-ref", "-q", "HEAD"])).salida.trim();
+  return { que, rama: rama.startsWith("refs/heads/") ? rama.slice("refs/heads/".length) : "" };
+}
+
+/** ¿Lo que quedó a medias es de la rama de la corrida que se retoma? */
+function esDeLaRetomada(x: Pick<Proyecto, "dir">, m: AMedias, retomada: string): boolean {
+  return Boolean(retomada) && retomada !== "-" && Boolean(m.rama) && leerCampo(path.join(x.dir, `${retomada}.corrida`), "rama") === m.rama;
+}
+
+/** Por qué no se toca ese worktree y cómo se sale. */
+function porqueAMedias(x: Pick<Proyecto, "proyecto" | "slug">, wt: string, m: AMedias): string {
+  const choque = m.que === "choque sin resolver";
+  const que = choque ? "choques sin resolver" : `un ${m.que} a medias`;
+  const id = m.rama.startsWith(`pa/${x.slug}/`) ? m.rama.slice(`pa/${x.slug}/`.length) : "";
+  const salidas = [
+    id ? `terminalo con: pa '${x.proyecto}' --seguir --id ${id} 'terminá lo que quedó a medias, commiteá y reportá'` : "",
+    choque ? `resolvelo a mano en ${wt}` : `cancelalo a mano (se pierde lo resuelto): git -C '${wt}' ${m.que} --abort`,
+  ].filter(Boolean);
+  return `tiene ${que}${m.rama ? ` de la rama ${m.rama}` : ""}; no lo toco ni lo commiteo, puede tener trabajo. Para liberarlo, ${salidas.join("; o ")}.`;
+}
+
+/** Por qué una corrida que retoma `retomada` ("" = nueva) no puede usar ese puesto, o "". Lo mira la admisión, con el puesto ya tomado. */
+export async function trabaDePuesto(x: Proyecto, puesto: string, retomada: string): Promise<string> {
+  const wt = wtDePuesto(x, puesto);
+  if (!existsSync(path.join(wt, ".git"))) return "";
+  const m = await aMediasEnPuesto(x, wt);
+  return m && !esDeLaRetomada(x, m, retomada) ? porqueAMedias(x, wt, m) : "";
+}
+
+/** ¿`--descartar` tiró esa punta? (integradas.tsv: la acción en la columna 10, la punta en la 7.) */
+function puntaDescartada(pa: Pa, sha: string): boolean {
+  try {
+    return readFileSync(path.join(pa.state, "integradas.tsv"), "utf8").split("\n").some((l) => {
+      const c = l.split("\t");
+      return c[9] === "descartada" && c[6] === sha;
+    });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Commits en HEAD suelto que ninguna rama ni tag tiene: antes de mover el puesto quedan en `pa/<slug>/huerfano-<id>`. No son trabajo
+ * del puesto una punta descartada ni un commit que la rama principal tuvo (enmendado o rebasado). false si no se pudieron guardar.
+ */
+export async function guardarPuntaSuelta(x: Pick<Proyecto, "pa" | "proyecto" | "ruta" | "slug" | "dir">, wt: string, id: string): Promise<boolean> {
+  if ((await g(x, wt, ["symbolic-ref", "-q", "HEAD"])).codigo === 0) return true;
+  const punta = await g(x, wt, ["rev-parse", "-q", "--verify", "HEAD"]);
+  if (punta.codigo !== 0) return true;
+  const sha = punta.salida.trim();
+  const refs = await g(x, wt, ["for-each-ref", "--contains", sha, "--count=1", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags"]);
+  if (refs.codigo === 0 && refs.salida.trim()) return true;
+  if (puntaDescartada(x.pa, sha)) return true;
+  const deLaPrincipal = await g(x, x.ruta, ["log", "-g", "--format=%H", "HEAD"]);
+  if (deLaPrincipal.codigo === 0 && deLaPrincipal.salida.split(/\r?\n/).includes(sha)) return true;
+  const rama = `pa/${x.slug}/huerfano-${id}`;
+  const r = await g(x, x.ruta, ["branch", "-q", rama, sha]);
+  if (r.codigo !== 0) {
+    x.pa.io.err(`pa: el worktree ${path.basename(wt)} tiene commits sin rama y no pude crear '${rama}': ${r.errores.slice(0, 300).replace(/\n/g, " ")}\npa: no lo toco.\n`);
+    return false;
+  }
+  await corridaDeHuerfana(x, rama, x.ruta);
+  x.pa.io.err(`pa: el worktree ${path.basename(wt)} tenía commits que no estaban en ninguna rama; quedaron en '${rama}'.\n`);
+  return true;
+}
+
 /**
  * `commitear_huerfano`: lo que quedó sin commitear en un worktree de pa (un worker que murió) se commitea entero en la rama que
  * estaba (o en `pa/<slug>/huerfano-<ts>` si estaba en HEAD suelto), sin dirs de build ni symlinks externos. Requiere el candado
  * de git.
  */
 export async function commitearHuerfano(x: Proyecto, wt: string): Promise<boolean> {
+  const medias = await aMediasEnPuesto(x, wt);
+  if (medias) {
+    x.pa.io.err(`pa: el worktree ${path.basename(wt)} ${porqueAMedias(x, wt, medias)}\n`);
+    return false;
+  }
+  if (!(await guardarPuntaSuelta(x, wt, x.ts || `${fechaId()}-${process.pid}`))) return false;
   await desenlazarCaches(x, wt);
   const git = async (a: string[], extra?: Record<string, string>) => {
     const r = await g(x, wt, a, extra);
@@ -646,7 +744,11 @@ export async function commitearHuerfano(x: Proyecto, wt: string): Promise<boolea
   if (anterior === "HEAD") {
     baseH = (await g(x, wt, ["rev-parse", "HEAD"])).salida.replace(/\n$/, "");
     anterior = `pa/${x.slug}/huerfano-${x.ts || `${fechaId()}-${process.pid}`}`;
-    await g(x, wt, ["checkout", "-qB", anterior]);
+    const r = await g(x, wt, ["checkout", "-qB", anterior]);
+    if (r.codigo !== 0) {
+      x.pa.io.err(`pa: no pude guardar el trabajo huérfano de ${path.basename(wt)} en '${anterior}': ${r.errores.slice(0, 300).replace(/\n/g, " ")}\npa: lo dejé como estaba; no arranco.\n`);
+      return false;
+    }
   }
   const fuera = await dirsDeBuild(x, wt);
   const excluidos = await aExcluir(git, [...fuera, ...claves]);
@@ -783,6 +885,8 @@ export interface Trabajo {
   cargoTargetDir?: string;
   /** Archivos de claves nuevos que ya estaban en el puesto antes de esta corrida: no son suyos. */
   clavesAjenas?: string[];
+  /** Al retomar un puesto que quedó a medias: qué es. Se entra sin tocar nada. */
+  aMedias?: string;
   /** Al retomar: las carpetas enormes que esa rama dejó sin commitear y ya no están en el puesto (rescate.ts). */
   apartadas?: Apartada[];
 }
@@ -823,12 +927,19 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
       return { ...ppal, codigo: 87 };
     }
     // si el trabajo huérfano no quedó guardado, no se sigue: la rama y sus cambios se conservan y no nace otra corrida encima
-    if (!(await commitearHuerfano(x, wt))) return await fallo("pa: NO corro en el tree principal ni sobre ese trabajo sin guardar.\n");
+    // Lo que la corrida que se retoma dejó a medias es suyo: entra como está, sin commitear ni cambiar de rama.
+    const medias = await aMediasEnPuesto(x, wt);
+    const suya = medias && esDeLaRetomada(x, medias, retomada) ? medias : null;
+    if (!suya && !(await commitearHuerfano(x, wt))) return await fallo("pa: NO corro en el tree principal ni sobre ese trabajo sin guardar.\n");
     // Al retomar no se sabe si son de esa misma corrida. Los que comparte `pa` con el tree principal no se nombran.
     const clavesAjenas = retomada ? [] : ((await clavesNuevas((a) => g(x, wt, a), wt)) ?? []).filter((c) => !esLink(path.join(wt, c)) && !esCopiaDe(path.join(x.ruta, c), path.join(wt, c)));
     let rama: string;
     let base: string;
-    if (await ramaRetomable(x, retomada)) {
+    if (suya) {
+      rama = suya.rama;
+      base = leerCampo(path.join(x.dir, `${retomada}.corrida`), "base");
+      x.pa.io.err(`pa: ${path.basename(wt)} quedó a medias (${suya.que}) en la rama ${rama}: entro sin tocar nada.\n`);
+    } else if (await ramaRetomable(x, retomada)) {
       const c = path.join(x.dir, `${retomada}.corrida`);
       rama = leerCampo(c, "rama");
       base = leerCampo(c, "base");
@@ -870,9 +981,9 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
     await candado.liberar();
     const { cargoTargetDir } = enlazarCaches(x, x.ruta, wt);
     compartirMemoria(x, x.ruta, wt);
-    const suya = retomada ? leerCampo(path.join(x.dir, `${retomada}.corrida`), "rama") : "";
-    const apartadas = suya ? apartadasDeRama(x.dir, suya) : [];
-    return { codigo: 0, rutaTrabajo: wt, rama, base, usaWorktree: true, cargoTargetDir, clavesAjenas, ...(apartadas.length ? { apartadas } : null) };
+    const deRama = retomada ? leerCampo(path.join(x.dir, `${retomada}.corrida`), "rama") : "";
+    const apartadas = deRama ? apartadasDeRama(x.dir, deRama) : [];
+    return { codigo: 0, rutaTrabajo: wt, rama, base, usaWorktree: true, cargoTargetDir, clavesAjenas, ...(suya ? { aMedias: suya.que } : null), ...(apartadas.length ? { apartadas } : null) };
   } finally {
     await candado.liberar();
   }
