@@ -2540,7 +2540,7 @@ export function armarNucleo() {
     const g = grokSinLanzar();
     return g ? { grok: { listo: g.listo, modelos: g.modelos.map(({ slug, nombre, efforts }) => ({ slug, nombre, efforts })) } } : {};
   };
-  manejar("modelos:leer", async (e) => ({ ...(await asegurarEvitarEntrenan().then(() => leerModelos())), ...grokParaWorkers(), soloPc: tailnet(e) }));
+  manejar("modelos:leer", async (e) => ({ ...(await leerModelos()), ...grokParaWorkers(), soloPc: tailnet(e) }));
   manejar("modelos:efectivo", () => efectivoDePa(ejecutar));
   // Cuándo compacta de verdad un líder con ese modelo y tope: se lo pregunta a Claude Code, sin mandarle nada al modelo, y queda guardado (compacta-real.ts).
   manejar("modelos:compacta", (_e, pedidos: unknown) =>
