@@ -225,6 +225,12 @@ export function dif(estado: string, sid: string, id: string, ruta?: string, zona
     if (!g || !p) return { ok: false, motivo: "sinPunto" };
     if (p.despues === null) return { ok: false, motivo: "ocupado" };
     const rutas = (p.archivos ?? []).map((a) => a.ruta);
+    const raiz = zona ? await zona.real(g.raiz).catch(() => g.raiz) : g.raiz;
+    // Por su nombre en el repo (lo que había) y por a dónde lleva hoy: las dos tienen que verse.
+    const seVe = async (r: string) => !zona || (enZona(path.join(raiz, r), zona) && (await seVeDeLejos(path.join(raiz, r), zona)));
+    const nada = { ok: true, valor: { texto: "", cortado: false, enPc: true } } as const;
+    // La zona va antes que todo: si no, «ajeno» o «secreto» dirían desde lejos qué hay donde no se puede mirar.
+    if (ruta && !(await seVe(ruta))) return nada;
     if (ruta && !rutas.includes(ruta)) return { ok: false, motivo: "ajeno" };
     const movidas = clavesMovidas();
     const secretos = rutas.filter((r) => esSecreto(path.join(g.raiz, r), movidas));
@@ -237,12 +243,9 @@ export function dif(estado: string, sid: string, id: string, ruta?: string, zona
       if (nombres.codigo !== 0) return { ok: false, motivo: "fallo", detalle: nombres.errores.trim().slice(-300) };
       // diff-tree con dos árboles imprime primero el id.
       const tocados = nombres.salida.split("\0").filter((n) => n && n !== p.antes && n !== p.despues);
-      const raiz = await zona.real(g.raiz).catch(() => g.raiz);
-      // Por su nombre en el repo (lo que había) y por a dónde lleva hoy: las dos tienen que verse.
-      const seVe = async (r: string) => enZona(path.join(raiz, r), zona) && (await seVeDeLejos(path.join(raiz, r), zona));
-      for (const r of new Set(ruta ? [ruta, ...tocados] : tocados)) if (!(await seVe(r))) fuera.push(r);
-      // Pidió uno que no se ve, o son tantos que no entran en la línea de comandos: no se manda nada.
-      if ((ruta && fuera.includes(ruta)) || fuera.length > MAX_FUERA) return { ok: true, valor: { texto: "", cortado: false, enPc: true } };
+      for (const r of tocados) if (!(await seVe(r))) fuera.push(r);
+      // Son tantos que no entran en la línea de comandos: no se manda nada.
+      if (fuera.length > MAX_FUERA) return nada;
       cuales.push(...fuera.map((r) => `:(top,exclude,literal)${r}`));
     }
     const args = ["diff-tree", "-p", "-r", "--no-renames", "--no-color", "--no-ext-diff", p.antes, p.despues, "--", ...cuales];

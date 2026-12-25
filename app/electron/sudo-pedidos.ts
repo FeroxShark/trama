@@ -422,7 +422,7 @@ export function crearSudoPedidos(d: DepSudo) {
 
     /**
      * Los guiones que corre ese pedido, con el comando como lo dejó la persona. `deLejos` (quien pide no está en la PC) dice si un archivo
-     * que el comando del pedido no nombraba se puede mostrar: sin eso, editar el comando leería cualquier archivo que se escriba.
+     * que el comando del pedido no nombraba (o no corría) se puede mostrar: sin eso, editar el comando leería cualquier archivo que se escriba.
      */
     async archivos(id: string, comando: string, deLejos?: (ruta: string) => Promise<boolean>): Promise<VistaArchivos | null> {
       const p = pendientes_.get(id);
@@ -431,8 +431,11 @@ export function crearSudoPedidos(d: DepSudo) {
       const corre = (c: string) => archivosQueCorre(sinSudo(c) ?? c);
       const { archivos: van, dudoso } = corre(comando);
       if (dudoso !== null) return { error: "sin ruta" };
-      const delPedido = new Set(corre(p.comando).archivos.map((a) => a.ruta));
-      const nuevos = van.map((a) => a.ruta).filter((r) => !delPedido.has(r));
+      const delPedido = corre(p.comando).archivos;
+      const nombrados = new Set(delPedido.map((a) => a.ruta));
+      // Uno que el pedido sólo nombraba como dato (`nginx -c X`) no vale para pasar a correrlo (`bash X`): eso lo muestra entero.
+      const corridos = new Set(delPedido.filter((a) => a.seguro).map((a) => a.ruta));
+      const nuevos = van.filter((a) => !(a.seguro ? corridos : nombrados).has(a.ruta)).map((a) => a.ruta);
       if (!nuevos.length) return d.archivos(p.maquina, comando);
       // En otra máquina no hay cómo saber qué es cada archivo.
       if (hostDe(p.maquina)) return { error: "en pc" };

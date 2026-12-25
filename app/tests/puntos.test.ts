@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import os from "node:os";
 import path from "node:path";
 import { antes, cambios, despues, dif, lista, raizDe, volver } from "../electron/puntos.ts";
+import { zonaRemota } from "../electron/zona-remota.ts";
 
 // `.native`: en Windows da el nombre largo (git lo devuelve así), no el corto 8.3 del tmp del runner.
 const tmp = () => realpathSync.native(mkdtempSync(path.join(os.tmpdir(), "trama-test-puntos-")));
@@ -158,5 +159,27 @@ test("antes cierra el punto que quedó abierto; sin repo no hay puntos; volver a
     assert.deepEqual(await cambios(raiz, l[0].antes, l[0].antes), []);
   } finally {
     limpiar(raiz, estado, suelta);
+  }
+});
+
+test("dif desde lejos: de lo que no se ve no dice si está en el turno ni si es de claves", async () => {
+  const { raiz, estado } = repo();
+  const home = tmp();
+  try {
+    const p = await antes(estado, "s1", raiz, 1);
+    for (const d of ["cerrado", "abierto"]) mkdirSync(path.join(raiz, d));
+    for (const f of ["cerrado/x.txt", "cerrado/.env", "abierto/y.txt", "abierto/.env"]) writeFileSync(path.join(raiz, f), "CLAVE=inventada\n");
+    await despues(estado, "s1", 2);
+    const z = await zonaRemota({ env: {}, home, registry: path.join(home, "no-hay.json"), tmps: [] });
+    const zona = { ...z, libres: [...z.libres, path.join(raiz, "abierto")] };
+    const nada = { ok: true, valor: { texto: "", cortado: false, enPc: true } };
+    for (const r of ["cerrado/x.txt", "cerrado/.env", "cerrado/no-esta.txt", "b.txt", "cerrado"]) assert.deepEqual(await dif(estado, "s1", p!.id, r, zona), nada, r);
+    // Lo que sí se ve contesta como en la PC.
+    const uno = await dif(estado, "s1", p!.id, "abierto/y.txt", zona);
+    assert.ok(uno.ok && uno.valor.texto.includes("+CLAVE") && !uno.valor.enPc);
+    assert.deepEqual(await dif(estado, "s1", p!.id, "abierto/.env", zona), { ok: false, motivo: "secreto" });
+    assert.deepEqual(await dif(estado, "s1", p!.id, "abierto/no-esta.txt", zona), { ok: false, motivo: "ajeno" });
+  } finally {
+    limpiar(raiz, estado, home);
   }
 });

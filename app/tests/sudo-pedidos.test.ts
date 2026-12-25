@@ -374,3 +374,25 @@ test("(p) el resultado ejecutado dice qué comando corrió: el texto editado o e
   assert.equal(recibido2.estado === "ejecutado" && recibido2.comando, "id");
   assert.equal(recibido2.estado === "ejecutado" && recibido2.editado, false);
 });
+
+test("desde lejos, un archivo que el pedido sólo nombraba como dato no se muestra por pasar a correrlo", async () => {
+  const mirados: string[] = [];
+  const d = crearSudoPedidos({ ahora: Date.now, correr: async () => ({ codigo: 0, salida: "" }), auditar: () => {}, guardia: () => null, archivos: async (_m, c) => (mirados.push(c), { archivos: [] }), trabar: async () => {}, comprobar: async () => ({ ok: true }), maquinas: { local: {} } });
+  const pedido = "sudo nginx -c /etc/trama-prueba.conf";
+  const fin = d.pedir({ lider: "l", comando: pedido, motivo: "m", maquina: "local" });
+  while (!d.pendientes().length) await new Promise((r) => setImmediate(r));
+  const id = d.pendientes()[0]!.id;
+  const no = async () => false;
+  for (const c of ["sudo bash /etc/trama-prueba.conf", "sudo /etc/trama-prueba.conf", "cat /etc/trama-prueba.conf | sudo sh"]) assert.deepEqual(await d.archivos(id, c, no), { error: "en pc" }, c);
+  assert.deepEqual(mirados, []);
+  // Sin cambiarle el uso, se sigue viendo: el pedido tal cual, y con una opción más.
+  for (const c of [pedido, "sudo nginx -t -c /etc/trama-prueba.conf"]) assert.deepEqual(await d.archivos(id, c, no), { archivos: [] }, c);
+  d.rechazar(id);
+  await fin;
+  // Lo que el pedido ya corría se sigue viendo.
+  const otro = d.pedir({ lider: "l", comando: "sudo bash /etc/trama-prueba.conf", motivo: "m", maquina: "local" });
+  while (!d.pendientes().length) await new Promise((r) => setImmediate(r));
+  for (const c of ["sudo bash /etc/trama-prueba.conf -x", "sudo bash /etc/trama-prueba.conf /etc/trama-prueba.conf"]) assert.deepEqual(await d.archivos(d.pendientes()[0]!.id, c, no), { archivos: [] }, c);
+  d.rechazar(d.pendientes()[0]!.id);
+  await otro;
+});
