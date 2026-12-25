@@ -244,7 +244,7 @@ const Vivo = memo(function Vivo({ c, elegida, plegada, mueve, workerAbierto, cur
           <span className="cal-cuerpo">
             <span className="cal-r1">
               <span className="cal-tit-chat" data-titulo="" title={titulo}>{titulo}</span>
-              <Estado estado={c.estado} pintor={pintor} />
+              <Estado sid={l.id} estado={c.estado} pintor={pintor} />
             </span>
             <span className="cal-r2">
               {l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" /> : null}

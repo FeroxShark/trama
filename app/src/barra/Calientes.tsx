@@ -3,6 +3,8 @@
 // `calientes-logica.ts`. Las islas se comportan como las filas de la lista: `data-lider` y `data-fila` son los de siempre, así el clic, el
 // menú contextual y las flechas (el cursor de `Barra`) funcionan sin código aparte. Los workers sin líder cierran el bloque en una lista propia.
 // Qué dice cada señal: CONVENCIONES.md.
+import { useCompactando } from "../hilo/compactando";
+import { Hojas } from "../hilo/Posta";
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Clock, Flame, Hand, Zap } from "lucide-react";
 import type { Lider } from "../datos/contrato";
@@ -191,7 +193,16 @@ export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, lider
 }
 
 /** El estado de una tarjeta, a la derecha del título: ícono y palabra; nunca sólo el color. */
-export function Estado({ estado, pintor }: { estado: EstadoCaliente; pintor?: Pintor | null }) {
+export function Estado({ sid, estado, pintor }: { sid: string; estado: EstadoCaliente; pintor?: Pintor | null }) {
+  // Compactando (la marca de compactando.ts): lo dice en vez de «Corriendo», como la fila. Si te espera, manda eso.
+  const compacta = useCompactando(sid);
+  if (compacta !== null && estado !== "espera")
+    return (
+      <span className="cal-est" data-estado="corre" data-compactando>
+        <Hojas chica />
+        {tr("barra.compactando")}
+      </span>
+    );
   return (
     <span className="cal-est" data-estado={estado}>
       {estado === "espera" ? (
@@ -253,7 +264,7 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
         <span className="cal-cuerpo">
           <span className="cal-r1">
             <span className="cal-tit-chat" data-titulo="" title={titulo}>{titulo}</span>
-            <Estado estado={c.estado} pintor={pintor} />
+            <Estado sid={l.id} estado={c.estado} pintor={pintor} />
           </span>
           <span className="cal-r2">
             <ProyectoModelo nombre={nombre} modelo={l.modelo} effort={l.effort} />

@@ -39,6 +39,7 @@ const { renderToStaticMarkup } = await import("react-dom/server");
 const { createElement: h } = await import("react");
 const { cambiarIdioma } = await import("../src/i18n/index.ts");
 const { FilaLider } = await import("../src/barra/Fila.tsx");
+const { Estado } = await import("../src/barra/Calientes.tsx");
 
 const lider = { id: "l-prueba", nombre: "Chat de prueba", proyecto: "atlas", titulo: "Opus 5.5", modelo: "claude-opus-5-5", actividad: 1, creado: 1, cache_ttl_s: null, cache_vence: null, origen: "app", pid: 1, vivo: true, ocupado: true };
 const pinta = (l: object = lider) =>
@@ -56,4 +57,14 @@ test("el chat que compacta lo dice con su palabra en la lista, y al terminar la 
   cambiarIdioma("es");
   delete marcas[lider.id];
   assert.doesNotMatch(pinta(), PALABRA);
+});
+
+test("la tarjeta del chat en el celular (Calientes) también lo dice, salvo que te espere", () => {
+  cambiarIdioma("es");
+  const tarjeta = (estado: string) => renderToStaticMarkup(h(Estado, { sid: lider.id, estado: estado as never, pintor: null }));
+  assert.doesNotMatch(tarjeta("corre"), /compactando/);
+  marcas[lider.id] = Math.floor(Date.now() / 1000);
+  assert.match(tarjeta("corre"), /compactando/);
+  assert.doesNotMatch(tarjeta("espera"), /compactando/);
+  delete marcas[lider.id];
 });
