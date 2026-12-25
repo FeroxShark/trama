@@ -193,7 +193,9 @@ test("la caja del líder queda de sólo lectura mientras espera el envío tras c
   assert.match(lider, /<textarea\b[^>]*readOnly=\{cajaSoloLectura\}/);
   assert.match(lider, /if \(leerBorrador\(clave\)\.texto === pend\.crudo\) enviar\(pend\.crudo/);
   const salir = lider.slice(lider.indexOf("const salir ="), lider.indexOf("fuente.liderMandar(l.id, empezar"));
-  assert.match(salir, /if \(leerBorrador\(clave\)\.texto === crudo\) \{\s+setTexto\(""\)/);
+  // Lo que haya cambiado en la caja mientras se esperaba no se borra al salir.
+  assert.match(salir, /viaje = soltarCaja\(true\)/);
+  assert.match(lider, /if \(tarde && ahora !== crudo\) escribir\(ahora\);\s+else \{\s+setTexto\(""\)/);
 });
 
 test("useCompactar vive en compactar.ts y las claves i18n nuevas existen en es y en", () => {
