@@ -274,6 +274,14 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 - **No vencen:** nada borra un `.zst` solo. `pa --descomprimir [--todo|<id>]` los devuelve como estaban (a los de más de 20 días les pone la fecha de hoy: Claude Code borra al arrancar lo que no se tocó en 30).
 - **Los resultados repetidos no se deduplican:** zstd ya los junta; medido el 2026-12-22 sobre 77 transcripts, deduplicar encima bajaba sólo un 2 % más y obligaba a reescribir archivos de Claude Code.
 
+## El nombre de un proyecto y el git de su carpeta (2026-12-24, sólo en el TS)
+
+- **Slug:** se calcula en un solo lugar, `slugDeNombre` (`electron/slug.ts`; lo controla `tests/slug.test.ts`). Nombra ramas, worktrees y estado que ya existen: lo que
+  da un slug válido no puede cambiar. El que empezaría con `-` o `.` (`Índice`, `.dotfiles`) lleva una `p` adelante. Un nombre que llega de afuera se valida con `NOMBRE_PROYECTO`.
+- **Sin git:** `estadoGit` (`cli/pa/worktrees.ts`) separa git ausente y git que falla (no arranca nada, sale 87) de carpeta sin repo o sin commits (corre en la carpeta real,
+  avisa al lanzar y pone en el RESULTADO que no hubo copia). `--leer` no lo mira. Trama no crea repos. Lo cubre `tests/pa-sin-git.test.ts`.
+- **Alta:** `pa --proyecto-alta <carpeta>` usa `registrarCarpetas`; ningún texto para un modelo manda a editar `registry.json` a mano.
+
 ## Memoria
 
 - Las baterías enteras (`npm test`, `check:changed`, `prueba-*.mjs`, `--integrar --tests`) van de a una en la máquina
