@@ -1,12 +1,12 @@
 // `pa --hilos [--json] [--todo]` (cmd_hilos de motor/bin/pa): el contrato JSON de las corridas para la app. Lectura pura: no toma locks
-// ni toca nada (pasa con modelo local). Un «hilo» es una corrida: su `.hilo` (o, en las de antes del `.hilo`, lo que quede de
+// ni toca las corridas (pasa con modelo local); lo único que escribe es su caché descartable (hilos-cache.ts). Un «hilo» es una corrida: su `.hilo` (o, en las de antes del `.hilo`, lo que quede de
 // `.corrida`/`.json`) más su estado de ahora. El bash junta los hechos y UN jq arma la salida; acá es todo TypeScript (en Windows no
 // hay jq), con las mismas reglas: `//` sólo cae con null (un "" cuenta), `.[a:b]` cuenta caracteres y el JSON sale con sangría de 2.
 import { jefeDePa } from "../../jefe-vigente.ts";
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, type Dirent } from "node:fs";
 import path from "node:path";
 import { pedidoDeMensaje } from "../../cache.ts";
-import { comprimidoDe, estadoTranscriptSync, hayTranscriptSync, leerTranscriptSync } from "../../transcript-zst.ts";
+import { apartadoDe, comprimidoDe, estadoTranscriptSync, hayTranscriptSync, leerTranscriptSync } from "../../transcript-zst.ts";
 import { claveRuta } from "../../proyectos-auto.ts";
 import { registroProyectos, type Plataforma } from "../../rutas.ts";
 import { git } from "../base/git.ts";
@@ -15,6 +15,7 @@ import { carpetasDeProyecto, corridaEnCola, esArchivo, leerCampo, listar, nombre
 import type { Pa } from "./entorno.ts";
 import { leerEspera } from "./espera-cupo.ts";
 import { decisionEsNada } from "./decision-nada.ts";
+import { CacheHilos, firmaDe, type DeTranscript } from "./hilos-cache.ts";
 import { carpetaProyectosClaude } from "./worktrees.ts";
 import { leerSalida, leerSalidaOPrimera } from "./resultado-lanzar.ts";
 
@@ -134,6 +135,12 @@ function lineasComprimidas(f: string): string[] | null {
   }
 }
 
+const contarSaltos = (b: Buffer): number => {
+  let n = 0;
+  for (let i = b.indexOf(10); i >= 0; i = b.indexOf(10, i + 1)) n++;
+  return n;
+};
+
 /** Las primeras `n` líneas de un archivo (sin leerlo entero). */
 export function primerasLineas(f: string, n: number): string[] {
   const c = lineasComprimidas(f);
@@ -153,7 +160,7 @@ export function primerasLineas(f: string, n: number): string[] {
       if (k <= 0) break;
       const t = b.subarray(0, k);
       trozos.push(t);
-      for (const c of t) if (c === 10) saltos++;
+      saltos += contarSaltos(t);
       if (saltos >= n) break;
     }
     const ls = Buffer.concat(trozos).toString("utf8").split("\n");
@@ -186,7 +193,7 @@ export function ultimasLineas(f: string, n: number): string[] {
       const b = Buffer.alloc(len);
       readSync(fd, b, 0, len, pos);
       trozos.unshift(b);
-      for (const c of b) if (c === 10) saltos++;
+      saltos += contarSaltos(b);
     }
     let t = Buffer.concat(trozos).toString("utf8");
     if (pos > 0) t = t.slice(t.indexOf("\n") + 1);
@@ -211,6 +218,26 @@ export function transcriptDe(pa: Pa, sid: string): string {
     if (esArchivo(t) || hayTranscriptSync(t)) return t;
   }
   return "";
+}
+
+/** Todos los transcripts de una vez, sesión → ruta del original (de cada una, el de la primera carpeta, como `transcriptDe`). */
+function indiceTranscripts(pa: Pa): Map<string, string> {
+  const proj = carpetaProyectosClaude(pa);
+  const r = new Map<string, string>();
+  for (const d of listar(proj)) {
+    let es: Dirent[];
+    try {
+      es = readdirSync(path.join(proj, d), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of es) {
+      const sid = /^([A-Za-z0-9._-]+)\.jsonl(?:\.zst|\.apartado)?$/.exec(e.name)?.[1];
+      if (!sid || r.has(sid) || (e.isSymbolicLink() && !existsSync(path.join(proj, d, e.name)))) continue;
+      r.set(sid, path.join(proj, d, `${sid}.jsonl`));
+    }
+  }
+  return r;
 }
 
 const parse = (l: string): unknown => {
@@ -314,21 +341,59 @@ interface Hecho {
   ppal: string;
   trans: string;
   sid: string;
-  /** El primer mensaje del usuario y los del asistente del final del transcript (200 líneas), sólo con lo que `armar` mira. */
-  cache: J[];
+  /** Lo que `armar` mira del transcript (de la caché, si la corrida terminó y el transcript no cambió). */
+  de: DeTranscript;
 }
+
+/** De un transcript: el primer mensaje del usuario y los del asistente del final (200 líneas). */
+function leerDeTranscript(trans: string): { d: DeTranscript; leyo: boolean } {
+  const msgs: J[] = [];
+  if (trans) {
+    const u = primerasLineas(trans, 30).find((l) => l.includes('"type":"user"'));
+    for (const l of u === undefined ? ultimasLineasAsistente(trans) : [u, ...ultimasLineasAsistente(trans)]) {
+      const m = parse(l);
+      if (esObj(m)) msgs.push(delgado(m));
+    }
+  }
+  const as = msgs.filter(esAsistente);
+  const primerUser = msgs.find((m) => m.type === "user");
+  let tarea: string | null = null;
+  if (primerUser) {
+    const c = ruta(primerUser, "message", "content");
+    const t = typeof c === "string" ? c : Array.isArray(c) ? c.filter((e) => esObj(e) && e.type === "text").map((e) => ((e as J).text === null || (e as J).text === undefined ? "" : String((e as J).text))).join(" ") : "";
+    tarea = noVacio(cortar(trimJq(t.replace(/\s+/g, " ")), 0, 500));
+  }
+  const u: J = as.length ? as[as.length - 1]! : {};
+  return {
+    d: {
+      cache: cacheCreada(as),
+      modelo: noVacio(ruta(u, "message", "model") as string | null | undefined),
+      cwd: typeof u.cwd === "string" ? u.cwd : "",
+      tarea,
+    },
+    // sin un solo mensaje puede haber sido un error de lectura: eso no se guarda
+    leyo: msgs.length > 0,
+  };
+}
+
+/** Una integrada (revertida, descartada) hace menos que esto todavía se está cerrando: no sale de la caché. */
+const RECIEN_S = 600;
 
 class Hilos {
   readonly now = Math.floor(Date.now() / 1000);
   readonly corte: string;
   readonly runDe = new Map<string, string>();
   readonly accDe = new Map<string, string>();
+  private readonly recienDe = new Set<string>();
+  readonly cache: CacheHilos;
+  private transcripts: Map<string, string> | null = null;
   private readonly rutaDe = new Map<string, string>();
   private readonly refsDe = new Set<string>();
 
   readonly pa: Pa;
   constructor(pa: Pa) {
     this.pa = pa;
+    this.cache = new CacheHilos(pa.state);
     const d = new Date(this.now * 1000);
     d.setDate(d.getDate() - 7);
     this.corte = sello(d);
@@ -342,7 +407,10 @@ class Hilos {
       t.split("\n").forEach((l, i) => {
         if (i === 0 || !l) return;
         const c = l.split("\t");
-        if (c[1]) this.accDe.set(c[1], c[9] ?? "");
+        if (!c[1]) return;
+        this.accDe.set(c[1], c[9] ?? "");
+        // con la fecha ilegible, la resta da NaN y cuenta como reciente
+        if (!(this.now - Date.parse(c[0]!) / 1000 >= RECIEN_S)) this.recienDe.add(c[1]);
       });
     }
   }
@@ -385,6 +453,18 @@ class Hilos {
     return this.tieneRef(s, rama);
   }
 
+  /** Lo del transcript de una corrida; `guardable`: ya terminó y nada la está moviendo. */
+  deTranscript(corrida: string, trans: string, guardable: boolean): DeTranscript {
+    // la firma se toma antes de leer: si cambia mientras tanto, la próxima lista relee
+    const firma = guardable && trans ? firmaDe([trans, comprimidoDe(trans), apartadoDe(trans)]) : null;
+    if (firma === null) return leerDeTranscript(trans).d;
+    const guardado = this.cache.pedir(corrida, firma);
+    if (guardado) return guardado;
+    const { d, leyo } = leerDeTranscript(trans);
+    if (leyo) this.cache.poner(corrida, firma, d);
+    return d;
+  }
+
   /** `hechos_de`: lo que el jq no puede ver. */
   async hechos(s: string, d: string, id: string, mtimes: string[]): Promise<Hecho> {
     const r = this.runDe.get(id);
@@ -418,17 +498,12 @@ class Hilos {
       if (m) sid = m[1]!;
     }
     let trans = "";
-    const cache: J[] = [];
     if (/^[A-Za-z0-9._-]+$/.test(sid)) {
-      trans = transcriptDe(this.pa, sid);
-      if (trans) {
-        const u = primerasLineas(trans, 30).find((l) => l.includes('"type":"user"'));
-        for (const l of u === undefined ? ultimasLineasAsistente(trans) : [u, ...ultimasLineasAsistente(trans)]) {
-          const m = parse(l);
-          if (esObj(m)) cache.push(delgado(m));
-        }
-      }
+      this.transcripts ??= indiceTranscripts(this.pa);
+      trans = this.transcripts.get(sid) ?? "";
     }
+    const guardable = !vivo && !this.recienDe.has(id) && leerEspera(d, id)?.esperando !== true;
+    const de = this.deTranscript(`${s}/${id}`, trans, guardable);
     if (!vivo && !this.accDe.get(id)) {
       for (const t of [path.join(d, `${id}.log`), path.join(d, `${id}.json`), path.join(d, `${id}.err`), trans]) if (t && hayTranscriptSync(t)) mtimes.push(t);
     }
@@ -450,7 +525,7 @@ class Hilos {
       ppal,
       trans,
       sid,
-      cache,
+      de,
     };
   }
 }
@@ -523,22 +598,11 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
     modelo = mejor;
   }
   // La lectura también renueva el caché con el TTL conocido.
-  const msgs = h.cache;
-  const as = msgs.filter(esAsistente);
-  const cache = cacheCreada(as);
+  const { cache, cwd, tarea: tareaT } = h.de;
   const ttl = cache?.ttl ?? null;
   const vence = cache ? cache.desde + cache.ttl : null;
-  const primerUser = msgs.find((m) => m.type === "user");
-  let tareaT: string | null = null;
-  if (primerUser) {
-    const c = ruta(primerUser, "message", "content");
-    const t = typeof c === "string" ? c : Array.isArray(c) ? c.filter((e) => esObj(e) && e.type === "text").map((e) => ((e as J).text === null || (e as J).text === undefined ? "" : String((e as J).text))).join(" ") : "";
-    tareaT = noVacio(cortar(trimJq(t.replace(/\s+/g, " ")), 0, 500));
-  }
-  const u: J = as.length ? as[as.length - 1]! : {};
-  const cmod = ttl === null ? null : noVacio(ruta(u, "message", "model") as string | null | undefined);
+  const cmod = ttl === null ? null : h.de.modelo;
   const esperado = (noVacio(C.ruta_trabajo) ?? h.ppal).replace(/[\\/]$/, "");
-  const cwd = typeof u.cwd === "string" ? u.cwd : "";
   let frio: string | null = null;
   if (ttl !== null) {
     if (ahora >= vence!) frio = "vencido";
@@ -685,6 +749,8 @@ export async function cmdHilos(pa: Pa, args: string[]): Promise<number> {
   const ultSid = new Map<string, string>();
   for (const h of hechos) if (h.sid && (ultSid.get(h.sid) ?? "") < h.id) ultSid.set(h.sid, h.id);
   const offs = -new Date().getTimezoneOffset() * 60;
+  // la consulta de un worker no escribe nada en el estado
+  if (!pa.env.PA_WORKER) H.cache.guardar();
   // Un chat que siguió en uno limpio le dejó sus workers (jefe-vigente.ts). Los de un jefe de otra máquina los resuelve la suya.
   const hilos = hechos.map((h) => {
     const f = armar(h, mtimes, H.now, offs, ultSid, pa.plat);
