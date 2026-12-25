@@ -2,12 +2,14 @@
 
 ## Unreleased
 
+- **When you open Trama after an update, it shows you what changed**, one thing at a time and with an animation. You can try it right there, go to the next one or leave. You can see it again from Settings > Updates.
 - **What you type is no longer lost.** If the phone closes the app, a message fails to send, you switch chats halfway through an answer or a queued message goes out while you were editing it, your text stays in the message box.
 - **A worker’s work is no longer lost without notice.** If it ends with something unsaved, Trama keeps it aside, tells you and does not merge until it is sorted out. Cleanup never touches a folder that may hold work.
 - **Merging, undoing and cleaning up no longer overwrite anything of yours without notice.** If you have unsaved work or a git operation halfway, Trama stops before touching it, names the files and says what to do.
 - **A job you took out of the queue no longer shows up as a failure.** It leaves the chat’s list and you can find it by searching, as “stopped”. One that fails on its own still shows in red.
 - **If a provider refills your limit early, Usage shows it** as “Gift from Google”, with how long it lasts. It also shows how many saved resets you have in Antigravity. Trama never redeems them by itself.
 - **A chat that is compacting says so in the list**, also on the phone and in Gemini and Codex chats.
+- **From the phone you can only open files from your projects and your chats.** Anything else says “open this file on the computer”. Nothing changes on the computer.
 - **Workers can leave part of Claude's 5-hour limit free for you.** With `pa --plan ritmo` they keep 38% aside until the last hour, then use what is left. Off by default; turn it off with `pa --plan ritmo no`.
 
 ## 0.3.99
