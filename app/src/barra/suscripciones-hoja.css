@@ -415,7 +415,9 @@
   font-size: var(--letra-4);
   font-weight: 600;
 }
+/* `inline`: en el celular los `kbd` se esconden porque anuncian atajos, y acá dicen qué escribir. */
 .ps-pasos kbd {
+  display: inline;
   padding: 0.0625rem var(--esp-1-5);
   border: 1px solid var(--borde-4);
   border-radius: var(--r-xs);
