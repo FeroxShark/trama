@@ -26,7 +26,7 @@ function escenario(casos: ((wt: string, repo: string) => void)[]) {
   const repo = path.join(base, "jardin");
   mkdirSync(repo, { recursive: true });
   git(repo, "init", "-q", "-b", "main");
-  writeFileSync(path.join(repo, ".gitignore"), "node_modules\n.env\n*.db\n.claude/\ndist-electron/\nsalida/\n");
+  writeFileSync(path.join(repo, ".gitignore"), "node_modules\n.env\n*.db\n.claude/\ndist-electron/\nsalida/\n/target/\n");
   writeFileSync(path.join(repo, "a.ts"), "1\n");
   git(repo, "add", ".");
   git(repo, "commit", "-qm", "semilla");
@@ -84,11 +84,12 @@ test("la automática no toca un puesto con un archivo nuevo o ignorado que no pu
     pon("notas.txt"),
     pon("carpeta con espacios/ñandú.txt"),
     pon(".claude/apuntes.md"),
+    pon("src/target/a.ts"),
   ];
   const x = escenario(casos);
   const j = JSON.parse(await x.limpiar("--si", "--fondo", "--json")) as { worktrees: unknown[]; conArchivos: { puesto: string; archivos: string[] }[] };
   assert.deepEqual(j.worktrees, []);
-  assert.deepEqual(j.conArchivos.map((c) => c.archivos), [[".env"], ["datos/local.db"], ["salida/informe.txt"], ["notas.txt"], ["carpeta con espacios/ñandú.txt"], [".claude/apuntes.md"]]);
+  assert.deepEqual(j.conArchivos.map((c) => c.archivos), [[".env"], ["datos/local.db"], ["salida/informe.txt"], ["notas.txt"], ["carpeta con espacios/ñandú.txt"], [".claude/apuntes.md"], ["src/target/a.ts"]]);
   for (const w of x.wts) assert.ok(existsSync(w), w);
   assert.match(await x.limpiar("--si", "--fondo"), /jardin@2: tiene archivos que no puso pa \(\.env\), no lo toco/);
   // la manual: con la lista a la vista

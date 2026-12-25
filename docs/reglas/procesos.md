@@ -92,6 +92,15 @@ muertos a lo bruto, en Windows `taskkill /F` no corre el trap) lleva un número 
 rastro (anota `fin=`, borra el `.running`) y `--matar` nunca señala un pid no validado. El límite de sesión (76) NO deja zombis: `pa` sale limpio (el trap borra el
 `.running`, deja `.listo` y `fin`) y escribe `limite-<cuenta>`; `-m a,b,c` pasa al siguiente modelo en esa misma corrida.
 
+## Lo que un worker deja sin commitear, y el que muere sin nadie mirando (2026-12-24)
+
+- **Restos de un puesto (`cli/pa/rescate.ts`):** al tomar el puesto otra corrida, van en un commit a la rama donde estaban. A un parche (`<estado>/<proy>/rescates/`) sólo si la punta es de OTRA corrida que la que los dejó y son más viejos: que sean más viejos que el commit no alcanza, una corrida que commitea a medias deja justo eso. El parche lo escribe git (`--output`; pasarlo por texto rompe el latin1) y se comprueba antes de limpiar.
+- **`rescate=` en el `.hilo`** de la dueña: `--integrar` sale 86 con la ruta hasta que lo del parche esté en la rama o alguien corra `--no-integrar <id> --sacar`. El que termina bien con archivos sueltos lo dice arriba de su RESULTADO.
+- **`target` y `dist` (`cli/pa/dirs-build.ts`)** son de compilación sólo si git los ignora o tienen `CACHEDIR.TAG`; si no, son trabajo. `node_modules`, `.venv` y `__pycache__` van por el nombre. Una carpeta ignorada no se nombra en un `:(exclude)`: hace fallar todo el `git add`.
+- **`<id>.primera.json`:** el resultado que ya dio un worker mientras corrige un chequeo en rojo (`devolver.ts`). Se borra al cerrar; si `pa` se cae antes, lo leen `--hilos`, el aviso al líder y `--seguir-con` (`leerSalidaOPrimera`).
+- **Turnos que le quedan** en esa segunda vuelta: respuestas del modelo (`message.id` distintos), que es lo que cuenta `--max-turns`. `num_turns` suma uno por herramienta.
+- **Muertos con Trama apagada (`electron/avisos-pendientes.ts`):** un `murio` no tiene `duracion_s`. Se avisa si andaba en la última lista que Trama miró (`vivos` en `avisos-lider.json`) o arrancó después; `murio_en` solo no alcanza, porque una limpieza posterior la cambia. Para lo terminado manda `fin`.
+
 ## Seguir solo cuando se renueva el cupo de Claude (2026-12-22)
 
 - **Reconocer el corte:** sólo por `electron/limite-claude.ts` (`esLimiteDeClaude`: primero `api_error: "usage_limit_reached"` del resultado, después la frase; `vuelveDeClaude`: la hora o la fecha). Claude Code cambia la frase («session limit», «5-hour limit», «Fable limit»): nunca otra regex suelta.

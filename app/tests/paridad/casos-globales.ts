@@ -284,13 +284,15 @@ function paraTraspaso(c: Contexto) {
 // ---------------------------------------------------------------- limpiar
 
 const dias = (n: number) => ahora - n * 86_400;
-function build(c: Contexto, puesto: string, dir: string, viejo: boolean, bytes = 1000) {
+/** Un dir de build como lo deja la herramienta, con su CACHEDIR.TAG. `sinMarca`: sólo el nombre, que puede ser código. */
+function build(c: Contexto, puesto: string, dir: string, viejo: boolean, bytes = 1000, sinMarca = false) {
   const wt = path.join(c.estado, "worktrees", puesto);
   mkdirSync(path.join(wt, dir), { recursive: true });
   writeFileSync(path.join(wt, ".git"), "gitdir: /no/existe\n");
   writeFileSync(path.join(wt, dir, "x.bin"), "x".repeat(bytes));
+  if (!sinMarca) writeFileSync(path.join(wt, dir, "CACHEDIR.TAG"), "");
   writeFileSync(path.join(wt, "codigo.ts"), "export {};\n");
-  if (viejo) for (const p of [path.join(wt, dir, "x.bin"), path.join(wt, dir), wt]) utimesSync(p, dias(30), dias(30));
+  if (viejo) for (const p of [path.join(wt, dir, "x.bin"), ...(sinMarca ? [] : [path.join(wt, dir, "CACHEDIR.TAG")]), path.join(wt, dir), wt]) utimesSync(p, dias(30), dias(30));
 }
 
 // puestos y ramas de verdad (git worktree add) para lo que quita --limpiar
@@ -555,6 +557,10 @@ export const casosGlobales: Caso[] = [
   lim("puesto con commits sueltos no se quita", ["--limpiar"], { preparar: (c) => puestoReal(c, `${SLUG}@2`, 30, { huerfano: true }) }),
   lim("puesto sucio no se quita", ["--limpiar"], { preparar: (c) => puestoReal(c, `${SLUG}@2`, 30, { sucio: true }) }),
   lim("puesto con git roto no se quita", ["--limpiar"], { preparar: (c) => build(c, `${SLUG}@2`, "target", true) }),
+  lim("un `target` que git no da por ignorado puede ser código", ["--limpiar"], {
+    divergenciaSalida: "sólo el TS (bash congelado): `target` y `dist` se borran si git los ignora o tienen CACHEDIR.TAG, no por el nombre (dirs-build.ts)",
+    preparar: (c) => build(c, `${SLUG}@2`, "target", true, 1000, true),
+  }),
   lim("quita con --si", ["--limpiar", "--si"], {
     preparar: (c) => (puestoReal(c, `${SLUG}@2`, 30), puestoReal(c, `${SLUG}@3`, 3), puestoReal(c, `${SLUG}@4`, 30, { sucio: true })),
     pasos: [{ args: ["--limpiar", "--si"], rc: 0 }, { args: ["--limpiar", "--ver"], rc: 0 }],

@@ -21,11 +21,11 @@ export async function aExcluir(git: GitDe, rels: string[]): Promise<string[]> {
   return r;
 }
 
-/** ¿La carpeta `rel` de `wt` es de compilación? Nunca si tiene algo versionado; si git no contesta, tampoco. */
+/** ¿La carpeta `rel` de `wt` es de compilación? Nunca si tiene algo versionado; si git no contesta, sólo la que se reconoce sin él. */
 export async function esDeBuild(git: GitDe, wt: string, rel: string): Promise<boolean> {
   const segura = SOLO_HERRAMIENTA.has(path.posix.basename(rel)) || existsSync(path.join(wt, rel, "CACHEDIR.TAG"));
   // Una carpeta ignorada (o con todo ignorado adentro) no lista nada como nuevo.
   const nuevos = segura ? [] : ["--others", "--exclude-standard", "--directory", "--no-empty-directory"];
   const r = await git(["--literal-pathspecs", "ls-files", "--cached", ...nuevos, "--", rel]);
-  return r.codigo === 0 && !r.salida.trim();
+  return (segura || r.codigo === 0) && !r.salida.trim();
 }
