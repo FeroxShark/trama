@@ -219,6 +219,25 @@ export function entroEn(mensajes: readonly { rol?: string; texto?: string }[], t
   return mensajes.some((m, k) => primero + k >= desde && m.rol === "user" && String(m.texto ?? "").trim().endsWith(t));
 }
 
+/** Una página del transcript, como la da `conversacionLider`: los mensajes de `desde` a `hasta` de los `total` que tiene. */
+export type PaginaCola = { mensajes: readonly { rol?: string; texto?: string }[]; total: number; desde: number; hasta: number };
+
+/**
+ * `entroEn` sobre TODO lo que hay de `desde` en adelante, página por página hacia atrás: un turno largo suma cientos de mensajes después del que
+ * lo abrió, y darlo por «no entró» lo manda dos veces. `pagina(antes)`: la que termina en `antes` (`null`: la última). `null` = no se puede saber,
+ * también si el chat tiene menos mensajes que al mandarlo (no se está leyendo el mismo transcript).
+ */
+export async function entroDesde(pagina: (antes: number | null) => Promise<PaginaCola>, texto: string, desde: number | null): Promise<boolean | null> {
+  if (desde === null || !texto.trim()) return null;
+  let p = await pagina(null);
+  if (p.total < desde) return null;
+  for (;;) {
+    if (entroEn(p.mensajes, p.hasta, texto, desde)) return true;
+    if (p.desde <= desde || !p.mensajes.length) return false;
+    p = await pagina(p.desde);
+  }
+}
+
 /** Lo encolado por una versión anterior de otro agente sólo trae el rótulo: sin sacarle el remitente se juntaría con lo de la persona. */
 function conOrigen(e: Encolado): Encolado {
   if (e.remitente || e.persona !== undefined || e.dichos || e.aviso) return e;
@@ -385,7 +404,8 @@ export function crearCola(d: Deps) {
       alFrente(sid, c);
       // A mitad de un turno es lo que se soltó al cortar: sale como uno propio. Uno que iba solo y se cayó no se reintenta por su cuenta (sería un bucle).
       if (c.enTurno && hay === false) d.avisar(foto(sid));
-      else fallar(sid, d.textoError({ motivo: "noEntro" }), c.lote[0]?.id ?? null, !c.enTurno);
+      // Sin poder saber si entró no sale solo, y el aviso lo dice: que se mire el chat antes de reintentar.
+      else fallar(sid, d.textoError({ motivo: hay === null ? "noSeSabe" : "noEntro" }), c.lote[0]?.id ?? null, !c.enTurno);
       void guardar();
     }
     await libre(sid);

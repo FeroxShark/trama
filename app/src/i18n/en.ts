@@ -2093,6 +2093,7 @@ export const en = {
   "main.colaYaSalio": "This message already went out: it can't be changed",
   "lider.colaNoEntro": "It didn't get in: the engine closed first. It stays saved, even if you close Trama.",
   "lider.colaCortado": "Trama closed while this message was going out, and there's no way to tell whether it got in. It stays saved: retry or delete it.",
+  "lider.colaNoSeSabe": "There's no way to tell whether this message got in, so it won't go out on its own. Check the chat: if it isn't there, retry it; if it is, delete it.",
   "lider.colaSinImagen": "An image from this message was lost: its file is gone. The text stays saved.",
   "cola.region": "Queued messages",
   "cola.uno": "Queued",

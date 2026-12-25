@@ -2081,6 +2081,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "main.colaYaSalio": "Este mensaje ya salió: no se puede cambiar",
   "lider.colaNoEntro": "No llegó a entrar: el motor se cerró antes. Sigue guardado, también si cerrás Trama.",
   "lider.colaCortado": "Trama se cerró con este mensaje saliendo y no se puede saber si entró. Sigue guardado: reintentá o borralo.",
+  "lider.colaNoSeSabe": "No se puede saber si este mensaje entró, así que no sale solo. Fijate en el chat: si no está, reintentalo; si está, borralo.",
   "lider.colaSinImagen": "Se perdió una imagen de este mensaje: su archivo ya no está. El texto sigue guardado.",
   "cola.region": "Mensajes en cola",
   "cola.uno": "En cola",

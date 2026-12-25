@@ -102,7 +102,7 @@ import { esperandoWorkers, frenaReinicio, lideresConWorkers, workersEsperados, w
 import * as lider from "./lider.js";
 import { dueno, nombreDueno } from "./dueno.ts";
 import { entornoLider } from "./lider-arma.js";
-import { crearCola, dichosDe, entroEn } from "./cola.js";
+import { crearCola, dichosDe, entroDesde } from "./cola.js";
 import { limpiarRemitente, sacarRotulo } from "./mensaje-lider.ts";
 import { loEscribio, mensajeDeRespuesta, notaDePreguntas, opcionesDe, Rechazo, type Dicho } from "./preguntas-chat.js";
 import { crearLecturaCola } from "./cola-lectura.ts";
@@ -491,6 +491,7 @@ const NO_TRAE: Record<string, string> = {
   sinCarpeta: textoT("lider.noCarpeta"),
   noEntro: textoT("lider.colaNoEntro"),
   cortado: textoT("lider.colaCortado"),
+  noSeSabe: textoT("lider.colaNoSeSabe"),
   sinImagen: textoT("lider.colaSinImagen"),
 };
 /** Cada imagen de la cola, en su archivo (cola.ts): `cola.json` queda chico. El nombre lo arma la cola; uno raro (un archivo tocado a mano) no se lee ni se borra. */
@@ -694,10 +695,7 @@ const cola = crearCola({
     listar: async () => (await readdir(DIR_COLA_IMAGENES).catch(() => [] as string[])).filter((a) => ARCHIVO_COLA_IMAGEN.test(a)),
   },
   // ¿Entró lo que el motor tomó? Lo dice el transcript (cola.ts: nunca se pierde ni se manda dos veces).
-  verificar: async (sid, texto, desde) => {
-    const c = await lider.conversacionLider({ sid, n: 60 });
-    return entroEn(c.mensajes as { rol?: string; texto?: string }[], c.total, texto, desde);
-  },
+  verificar: (sid, texto, desde) => entroDesde((antes) => lider.conversacionLider({ sid, n: 500, antes }), texto, desde),
   // «Cortar y enviar ahora» con un líder de la app: se para el turno; al terminar (el evento `estado`) la cola sigue sola.
   cortar: (sid) => lider.parar(sid),
   avisar: (a) => {

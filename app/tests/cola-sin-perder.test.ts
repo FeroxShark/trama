@@ -3,7 +3,7 @@
 // transcript ya lo tiene no se manda dos veces, y si no se puede saber se pregunta. Y el punto 3: editar, ordenar, frenar la salida y cortar el turno.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { crearCola, entroEn, type AvisoCola, type Deps, type Disponible, type Encolado } from "../electron/cola.ts";
+import { crearCola, entroDesde, entroEn, type AvisoCola, type Deps, type Disponible, type Encolado } from "../electron/cola.ts";
 
 const SID = "5a1f0c1d-0000-4000-8000-00000000c01a";
 const tic = () => new Promise((r) => setImmediate(r));
@@ -471,4 +471,41 @@ test("un guardado fallido se reintenta solo con todo, y «ya está en disco» se
   const b = armar(dd);
   await b.cola.cargar(dd.json);
   assert.deepEqual(b.cola.lista(SID).map((y) => [y.texto, y.imagenes]), [["uno", IMG]]);
+});
+
+/** Un transcript de `n` mensajes con `pedido` en la posición `en`, servido de a 500 como `conversacionLider`. */
+const paginas = (n: number, en: number, pedido = "uno", leidas: number[] = []) => async (antes: number | null) => {
+  const hasta = antes ?? n;
+  const desde = Math.max(0, hasta - 500);
+  leidas.push(desde);
+  return { total: n, desde, hasta, mensajes: Array.from({ length: hasta - desde }, (_, k) => (desde + k === en ? { rol: "user", texto: pedido } : { rol: "assistant", texto: "…" })) };
+};
+
+test("entroDesde: busca de `desde` hacia adelante, también si el turno sumó más de una página", async () => {
+  const leidas: number[] = [];
+  assert.equal(await entroDesde(paginas(1300, 7, "uno", leidas), "uno", 7), true);
+  assert.deepEqual(leidas, [800, 300, 0]);
+  assert.equal(await entroDesde(paginas(1300, 6), "uno", 7), false, "el de antes de `desde` no es este");
+  assert.equal(await entroDesde(paginas(7, 6), "uno", 7), false, "no se sumó nada: no entró");
+});
+
+test("entroDesde: un chat más corto que al mandar, sin posición o sin texto es «no se puede saber»", async () => {
+  assert.equal(await entroDesde(paginas(0, -1), "uno", 7), null);
+  assert.equal(await entroDesde(paginas(10, 8), "uno", null), null);
+  assert.equal(await entroDesde(paginas(10, 8), " ", 7), null);
+});
+
+test("el motor se cerró y no se puede saber si entró: queda en la cola con su aviso y no sale solo", async () => {
+  const dd = disco();
+  const a = armar(dd, { disp: "app", verificar: async () => null });
+  a.cola.encolar(SID, x("uno"));
+  await tic();
+  await a.contestar();
+  a.e.disp = "app";
+  await a.cola.libre(SID);
+  await a.pausa();
+  assert.equal(a.cola.error(SID), "motivo:noSeSabe");
+  assert.deepEqual(textos(a.cola.lista(SID)), ["uno"]);
+  await a.cola.libre(SID);
+  assert.equal(a.mandados.length, 1);
 });
