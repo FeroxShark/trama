@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hayAdjuntando, marcarAdjuntando } from "../src/hilo/hoja-celular-logica.ts";
 import { ErrorAdjunto, prepararAdjunto } from "../src/hilo/adjuntos.ts";
-import { colaDeSubidas, conHoja, elegirConSistema, esHeic, imagenesDelPortapapeles, preparando, SELECTORES, type Tarea } from "../src/hilo/adjuntar-logica.ts";
+import { colaDePreparaciones, colaDeSubidas, conHoja, elegirConSistema, esHeic, imagenesDelPortapapeles, preparando, SELECTORES, type Tarea } from "../src/hilo/adjuntar-logica.ts";
 
 const foto = (nombre: string, tipo = "image/jpeg") => new File(["x"], nombre, { type: tipo });
 const vistas = () => {
@@ -135,4 +135,32 @@ test("con la hoja del clip puesta nada sube solo; al soltarla vuelve a poder", (
   assert.equal(hayAdjuntando(), true);
   soltar();
   assert.equal(hayAdjuntando(), false);
+});
+
+test("computadora: se cuenta lo que se prepara, y deja de contarse con lo listo ya en la caja", async () => {
+  const p = colaDePreparaciones();
+  const listos: string[][] = [];
+  const vistos: [boolean, number][] = [];
+  p.escuchar(() => vistos.push([p.preparando("a"), listos.length]));
+  let soltar = () => {};
+  const lenta: Tarea<string> = { ...tarea(listos), preparar: (f) => new Promise((ok) => (soltar = () => ok(f.name))) };
+  const una = p.correr("a", [foto("grande.jpg")], lenta);
+  assert.equal(p.preparando("a"), true);
+  assert.equal(p.preparando("b"), false, "por caja");
+  await p.correr("a", [foto("chica.jpg")], tarea(listos));
+  assert.equal(p.preparando("a"), true, "falta la otra tanda");
+  soltar();
+  await una;
+  assert.equal(p.preparando("a"), false);
+  assert.deepEqual(listos, [["chica.jpg"], ["grande.jpg"]]);
+  assert.deepEqual(vistos.at(-1), [false, 2], "al avisar que terminó, ya se entregó todo");
+});
+
+test("computadora: lo que falla queda contado con su motivo, y lo que salió bien de la tanda se entrega", async () => {
+  const p = colaDePreparaciones();
+  const listos: string[][] = [];
+  await p.correr("a", [foto("a.jpg"), foto("rota.jpg")], tarea(listos, (f) => f.name === "rota.jpg"));
+  assert.deepEqual(listos, [["a.jpg"]]);
+  assert.deepEqual(p.fallas("a"), { n: 1, motivo: "no se lee" });
+  assert.equal(p.preparando("a"), false);
 });

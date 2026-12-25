@@ -1939,6 +1939,8 @@ export const en = {
   "main.imagenGrande": "Image too large (max 5 MB)",
   "main.imagenesMuchas": "Up to {n} images per message",
   "adjunto.grande": "Can't attach {v}: files up to {n} MB",
+  "adjunto.esperando": "Preparing the attachment: the message goes out as soon as it's done.",
+  "adjunto.noSalio": "The message didn't go out. {motivo}",
   "adjunto.linea": "Attached file (read it with Read): {ruta}",
   "main.archivoRaro": "Malformed file",
   "main.archivoGrande": "File too large (max {n} MB)",

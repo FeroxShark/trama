@@ -562,4 +562,77 @@ await con({ HILOS_CAPTURA: "lider-imagenes", HILOS_TEMA: "oscuro" }, { W: 1280, 
 });
 
 console.log(fallas ? `${fallas} fallas` : "todo bien");
+// --- En la computadora: Enter con un adjunto que todavía se prepara -----------------------------------------------------------------------------
+// La preparación se frena a mano (`createImageBitmap` no contesta hasta `soltar`): como una foto enorme.
+const frenarPreparacion = () => {
+  const real = window.createImageBitmap;
+  window.__frenadas = [];
+  window.createImageBitmap = (...a) => new Promise((ok, mal) => window.__frenadas.push(() => real(...a).then(ok, mal)));
+};
+const soltar = () => window.__frenadas.splice(0).forEach((f) => f());
+const enter = async (a, sel = ".caja textarea") => {
+  await a.en((sel) => document.querySelector(sel).focus(), sel);
+  const tecla = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+  await a.cdp("Input.dispatchKeyEvent", { type: "keyDown", text: "\r", ...tecla });
+  await a.cdp("Input.dispatchKeyEvent", { type: "keyUp", ...tecla });
+};
+/** El mensaje del chat con ese texto: cuántas imágenes lleva, o `null` si no salió. */
+const salio = (texto) => {
+  const m = [...document.querySelectorAll(".conv .yo:not([data-editando])")].find((e) => e.textContent.includes(texto));
+  return m ? { imagenes: m.querySelectorAll("img").length } : null;
+};
+const enLaCaja = () => document.querySelector(".caja textarea").value;
+const preparandose = () => window.__frenadas.length > 0;
+const escritorio = { W: 1280, H: 800, celular: false };
+
+await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, escritorio, async (a) => {
+  await a.en(frenarPreparacion);
+  await a.en(escribir, "Va con la foto");
+  await a.poner("escritorio", [IMAGENES[0]]);
+  ok(!!(await a.hasta(preparandose)), "computadora: la foto queda preparándose");
+  await enter(a);
+  await espera(600);
+  ok(!(await a.en(salio, "Va con la foto")) && (await a.en(enLaCaja)) === "Va con la foto", "Enter con la foto a medias: todavía no sale");
+  await a.en(soltar);
+  const m = await a.hasta(salio, "Va con la foto");
+  ok(m?.imagenes === 1, `al terminar sale solo, con la foto (${JSON.stringify(m)})`);
+  ok((await a.en(enLaCaja)) === "" && !(await a.en(() => !!document.querySelector(".caja .adjuntos"))), "la caja queda vacía");
+
+  await a.en(escribir, "Va con la rota");
+  await a.poner("escritorio", [ROTA]);
+  await a.hasta(preparandose);
+  await enter(a);
+  await a.en(soltar);
+  await espera(600);
+  ok(!(await a.en(salio, "Va con la rota")) && (await a.en(enLaCaja)) === "Va con la rota", "si la foto falla no sale, y el texto queda");
+  const aviso = await a.en(() => [...document.querySelectorAll('.caja [role="alert"], .compo [role="alert"]')].map((e) => e.textContent).join(" "));
+  ok(/no salió/i.test(aviso), `y se dice que no salió (${JSON.stringify(aviso)})`);
+
+  // Si se sigue escribiendo después del Enter, no sale a medias: se vuelve a apretar Enter.
+  await a.en(escribir, "Primera parte");
+  await a.poner("escritorio", [IMAGENES[1]]);
+  await a.hasta(preparandose);
+  await enter(a);
+  await a.en(escribir, "Primera parte y sigo");
+  await a.en(soltar);
+  await espera(900);
+  ok(!(await a.en(salio, "Primera parte")), "cambiar el texto mientras espera cancela ese Enter");
+});
+
+await con({ HILOS_CAPTURA: "lider-editar", HILOS_TEMA: "oscuro" }, escritorio, async (a) => {
+  const cuantas = () => document.querySelectorAll(".am-editor .miniatura").length;
+  ok(!!(await a.hasta(() => !!document.querySelector(".am-editor textarea"))), "computadora: el editor abierto");
+  const antes = await a.en(cuantas);
+  await a.en(frenarPreparacion);
+  await a.poner("escritorio", [IMAGENES[2]]);
+  await a.hasta(preparandose);
+  await enter(a, ".am-editor textarea");
+  await espera(600);
+  ok(await a.en(() => !!document.querySelector(".am-editor textarea")), "Enter en el editor con la foto a medias: sigue abierto");
+  await a.en(soltar);
+  ok(!!(await a.hasta(() => !document.querySelector(".am-editor"))), "al terminar se manda solo");
+  const n = await a.hasta(() => [...document.querySelectorAll(".conv .yo")].at(-1)?.querySelectorAll("img").length);
+  ok(n === antes + 1, `con la foto nueva (${antes} antes, ${n} ahora)`);
+});
+
 process.exit(fallas ? 1 : 0);

@@ -1927,6 +1927,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "main.imagenGrande": "imagen demasiado grande (máx. 5 MB)",
   "main.imagenesMuchas": "hasta {n} imágenes por mensaje",
   "adjunto.grande": "No se puede adjuntar {v}: archivos de hasta {n} MB",
+  "adjunto.esperando": "Preparando el adjunto: el mensaje sale apenas termine.",
+  "adjunto.noSalio": "El mensaje no salió. {motivo}",
   "adjunto.linea": "Archivo adjunto (leelo con Read): {ruta}",
   "main.archivoRaro": "archivo mal formado",
   "main.archivoGrande": "archivo demasiado grande (máx. {n} MB)",

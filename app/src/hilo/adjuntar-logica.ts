@@ -180,5 +180,43 @@ export function colaDeSubidas(vistas: Vistas = VISTAS) {
   };
 }
 
+/**
+ * Lo que se está preparando en la computadora, por caja (en el celular lo lleva `colaDeSubidas`, con su tira). Vive fuera de la vista: salir del
+ * chat y volver no lo olvida. `fallas`: cuántas tandas fallaron, y el motivo de la última, para saber si falló algo mientras se esperaba.
+ */
+export function colaDePreparaciones() {
+  const enCurso = new Map<string, number>();
+  const fallas = new Map<string, { n: number; motivo: string }>();
+  const SIN_FALLAS = { n: 0, motivo: "" };
+  const oyentes = new Set<() => void>();
+  const contar = (clave: string, d: number) => {
+    const n = (enCurso.get(clave) ?? 0) + d;
+    if (n) enCurso.set(clave, n);
+    else enCurso.delete(clave);
+    oyentes.forEach((f) => f());
+  };
+  const deClave = (clave: string) => fallas.get(clave) ?? SIN_FALLAS;
+  return {
+    escuchar(fn: () => void) {
+      oyentes.add(fn);
+      return () => void oyentes.delete(fn);
+    },
+    preparando: (clave: string) => enCurso.has(clave),
+    fallas: deClave,
+    /** Prepara una tanda. Deja de contarla recién con lo que salió bien ya entregado: quien espera encuentra la caja completa. */
+    async correr<T>(clave: string, archivos: readonly File[], tarea: Tarea<T>): Promise<void> {
+      contar(clave, 1);
+      try {
+        const rs = await Promise.allSettled(archivos.map(tarea.preparar));
+        tarea.entregar(rs.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
+        const mal = rs.find((r): r is PromiseRejectedResult => r.status === "rejected");
+        if (mal) fallas.set(clave, { n: deClave(clave).n + 1, motivo: tarea.explicar(mal.reason).motivo });
+      } finally {
+        contar(clave, -1);
+      }
+    },
+  };
+}
+
 /** Mientras algo se prepara no se manda: saldría el mensaje sin esa foto. Lo que falló no traba el resto. */
 export const preparando = (l: readonly Subida[]): boolean => l.some((x) => x.estado !== "falla");

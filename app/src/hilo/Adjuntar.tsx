@@ -8,7 +8,7 @@ import { esTactil, useAngosto } from "../angosto";
 import { latir } from "../barra/latido";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { colaDeSubidas, conHoja, elegirConSistema, imagenesDelPortapapeles, SELECTORES, type Fallo, type Selector, type Subida } from "./adjuntar-logica";
+import { colaDePreparaciones, colaDeSubidas, conHoja, elegirConSistema, imagenesDelPortapapeles, SELECTORES, type Fallo, type Selector, type Subida } from "./adjuntar-logica";
 import { ErrorAdjunto } from "./adjuntos";
 import { marcarAdjuntando } from "./hoja-celular-logica";
 import { MODO } from "../modo";
@@ -20,6 +20,8 @@ import "./adjuntar-celular.css";
 
 /** Lo que se prepara o falló, por caja: vive fuera de la vista, como los adjuntos (cambiar de chat no lo pierde). */
 export const subidas = colaDeSubidas();
+export const preparaciones = colaDePreparaciones();
+export const usePreparando = (clave: string): boolean => useSyncExternalStore(preparaciones.escuchar, () => preparaciones.preparando(clave));
 
 export const useSubidas = (clave: string): readonly Subida[] => useSyncExternalStore(subidas.escuchar, () => subidas.leer(clave));
 
