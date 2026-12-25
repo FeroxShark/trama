@@ -1207,6 +1207,7 @@ function cargarConfig(): Obj {
       cfg.calidad_modelo[base] = r[0];
       cfg.origen_modelo[base] = "artificial-analysis";
       cfg.calidad_ef_modelo[base] = aaCalidadEfforts(aa, base);
+      if (fam === "grok") continue; // un Grok sin medir no toma la calidad de la familia: podría ser la de uno más nuevo (`grokAnterior`)
       if (!cfg.calidad_usuario.has(fam) && cfg.origen[fam] !== "artificial-analysis") {
         cfg.calidad[fam] = r[0];
         cfg.origen[fam] = "artificial-analysis";
