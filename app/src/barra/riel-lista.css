@@ -772,9 +772,14 @@
   align-items: flex-start;
   gap: var(--esp-1);
   margin-top: var(--esp-1);
+  padding: 0 var(--esp-1);
   color: var(--texto-3);
   font-size: var(--letra-2);
   line-height: 1.35;
+}
+/* El último renglón queda lejos de la esquina redonda del bloque. */
+.uso-sin:last-child {
+  margin-bottom: var(--esp-1-5);
 }
 .uso-sin > svg {
   flex: none;
