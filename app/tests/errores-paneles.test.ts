@@ -57,11 +57,14 @@ test("integrar una rama con trabajo sin guardar: la frase sale de las dos últim
 test("cada freno de integrar tiene su frase, con lo que de verdad dice pa (las dos últimas líneas)", () => {
   const casos: [string, keyof typeof es][] = [
     ["    b.txt ·     Commitealos, movelos o tiralos, y volvé a correr --integrar. No fuerzo nada.", "error.sucio"],
-    ["pa: NO integro: en la carpeta de 'demo' hay un revert a medias, y seguir podría borrar lo que ya se resolvió. No toqué nada. ·     Terminalo (git -C '/x' revert --continue) o cancelalo (--abort), y volvé a correr esto.", "error.aMedias"],
+    ["pa: NO integro: en la carpeta de 'demo' hay un revert a medias, y seguir podría borrar lo que ya se resolvió. No toqué nada. ·     Elegí una y volvé a correr esto: git -C '/x' revert --continue lo termina; git -C '/x' revert --quit sólo se olvida de lo que faltaba.", "error.aMedias"],
     ["pa: NO revierto: la carpeta de 'demo' no está en ninguna rama (HEAD suelto): los commits quedarían sin rama y se perderían. No toqué nada. ·     Volvé a la rama principal", "error.sinRama"],
     ["pa: NO integro: no pude poner r encima de main, y no es un choque entre cambios. La rama quedó como estaba. ·     git dijo: error: gpg failed to sign the data", "error.gitNoPudo"],
     ["pa: NO integro: la corrida 1 dejó un rebase a medias en su worktree (/x) y no lo cancelo: puede tener trabajo. ·     Cerrala con: pa 'demo' --seguir --id 1 'terminá el rebase que quedó a medias, commiteá y reportá'  (o tirala: --descartar 1).", "error.sinGuardar"],
     ["pa: guardé 'dist' de demo en /x, pero no la pude sacar del puesto (EBUSY). No arranco encima: sacala a mano. · pa: NO corro en el tree principal ni sobre ese trabajo sin guardar.", "error.noArranca"],
+    ["    b.txt ·     Commitealos, o dejá de tenerlos sumados sin perder los cambios (git -C '/x' restore --staged .), y volvé a correr --revertir. No toqué nada.", "error.sumados"],
+    ["pa: NO revierto: git se negó a hacer el revert de 1. main quedó como estaba. ·     git dijo: error: gpg failed to sign the data", "error.gitNoPudo"],
+    ["pa: NO integro: poner r encima de main pisaría archivos SIN COMMITEAR que están en su worktree (/x): datos/local.db ·     Movelos o borralos de ahí, y volvé a correr --integrar. No toqué nada.", "error.noArranca"],
   ];
   for (const [d, clave] of casos) {
     assert.equal(fraseError(d), es[clave], d);
@@ -75,7 +78,7 @@ test("si pa salió con 1 y no dijo nada, la frase dice qué hacer", () => {
 });
 
 test("las frases de un choque dicen qué hacer, sin palabras de git", () => {
-  for (const k of ["error.sucio", "error.conflicto", "error.sinGuardar", "error.noArranca", "error.sinMotivo", "error.aMedias", "error.sinRama", "error.gitNoPudo"] as const) {
+  for (const k of ["error.sucio", "error.conflicto", "error.sinGuardar", "error.noArranca", "error.sinMotivo", "error.aMedias", "error.sinRama", "error.gitNoPudo", "error.sumados"] as const) {
     assert.doesNotMatch(es[k], /commit|tree|rebase|HEAD|worktree/i, k);
     assert.match(es[k], /[Pp]edi|[Tt]ocá|[Pp]robá/, k);
   }

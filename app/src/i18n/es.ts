@@ -45,6 +45,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "error.aMedias": "En la carpeta del proyecto quedó algo de git a medio hacer. No se tocó nada. Pedile al líder que lo termine o lo cancele y probá de nuevo",
   "error.sinRama": "La carpeta del proyecto no está en ninguna rama y los cambios se perderían. No se tocó nada. Pedile al líder que vuelva a main y probá de nuevo",
   "error.gitNoPudo": "Git no pudo juntar los cambios, y no es porque choquen. Todo quedó como estaba. Pedile al líder que mire por qué",
+  "error.sumados": "Hay archivos tuyos ya preparados para guardar en la carpeta del proyecto, y deshacer la rama los podría borrar. No se tocó nada. Pedile al líder que los guarde y probá de nuevo",
   "error.sinMotivo": "No se pudo hacer y no se sabe por qué. Probá de nuevo y, si sigue igual, pedile al líder que lo mire",
   "error.vivo": "El worker sigue vivo, paralo primero",
   "error.sinConexion": "Sin conexión, revisá la red y volvé a probar",
