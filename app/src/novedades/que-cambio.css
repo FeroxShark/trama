@@ -192,8 +192,8 @@
 }
 .qc-sig {
   flex: 1.4;
-  background: var(--acento);
-  color: var(--acento-texto);
+  background: var(--texto-1);
+  color: var(--fondo);
 }
 .qc-voz {
   position: absolute;
@@ -202,6 +202,44 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* En la compu se reserva un renglón para la frase y otro para la nota: el resto es para la escena. */
+@media (min-width: 35.0625rem) {
+  .qc-lamina {
+    padding-top: 0.5rem;
+  }
+  .qc-frase {
+    max-width: 60rem;
+    min-height: 0;
+  }
+  .qc-abajo {
+    gap: 0.25rem;
+    padding-block: 0.375rem 1rem;
+  }
+  .qc-nota {
+    min-height: 1.35em;
+  }
+}
+
+/* Con la ventana de vidrio se ve lo mismo que detrás de ella, oscurecido (74 %: la frase da 4,5 o más sobre blanco y sobre negro).
+   La app se esconde para que no se transparente. Sin vidrio, o con fondo elegido en el teléfono, queda el fondo liso. */
+:root[data-vidrio="si"]:not([data-fondo]) {
+  & .qc {
+    background: color-mix(in srgb, var(--fondo) 74%, transparent);
+  }
+  & body:has(> .qc) #root {
+    opacity: 0;
+  }
+  & .qc-frase {
+    text-shadow: 0 1px 0.5rem color-mix(in srgb, var(--fondo) 60%, transparent);
+  }
+  & .qc-nota {
+    color: var(--texto-1);
+  }
+  & :is(.qc-salir, .qc-probar) {
+    background: color-mix(in srgb, var(--vidrio) 90%, var(--texto));
+  }
 }
 
 /* El aviso de después (Portero.tsx). */

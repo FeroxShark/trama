@@ -7,6 +7,8 @@ import { Avisos, Cabecera, Caja, Celular, Dedo, Lienzo, Mensajes, desde } from "
 const ANCHO = 360;
 const ALTO = 480;
 const ESCRIBIR = 0.8;
+// Las letras no arrancan en los primeros cuadros: ahí una animación de 1 ms puede quedar sin pintar (la «ñ» de «Mañana», a ~16 ms).
+const ARRANQUE = 0.12;
 
 // Adentro del Lienzo, para que el idioma la vuelva a pintar.
 function Contenido() {
@@ -29,11 +31,11 @@ function Contenido() {
       </div>
       <Caja aro={2.45}>
         {letras.map((c, i) => (
-          <span key={i} className="qce-tecleo" style={desde(i * paso, { "--paso": `${paso}s` })}>
+          <span key={i} className="qce-tecleo" style={desde(ARRANQUE + i * paso, { "--paso": `${paso}s` })}>
             {c}
           </span>
         ))}
-        <i className="qce-cursor" style={desde(ESCRIBIR)} />
+        <i className="qce-cursor" style={desde(ARRANQUE + ESCRIBIR)} />
       </Caja>
     </Celular>
   );

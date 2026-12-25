@@ -121,7 +121,7 @@ export default function QueCambio({ escenas, mas, alSalir }: PropsQueCambio) {
         onPointerCancel={(ev) => soltar(ev, false)}
       >
         {escenas.map((x, j) => (
-          <Lamina key={x.id} escena={x} lugar={j - i} quieto={quieto} tope={angosto ? 1.08 : 1.25} />
+          <Lamina key={x.id} escena={x} lugar={j - i} quieto={quieto} tope={angosto ? 1.08 : 2} />
         ))}
       </div>
       <div className="qc-abajo">
