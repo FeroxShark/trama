@@ -5,7 +5,7 @@
 import { app, ipcMain } from "electron";
 import * as nucleo from "./nucleo.js";
 import { cerrarDelTodo } from "./cierre.js";
-import { armarCanalesVentana, iconosVentana, ocultar, salirAProposito, ventanas } from "./ventana-canales.js";
+import { armarCanalesVentana, achicarLogo, ocultar, salirAProposito, ventanas } from "./ventana-canales.js";
 
 export { pedirVista, ponerAnotadorDeVista, ponerRecarga, ponerRelanzo, ponerVistas } from "./ventana-canales.js";
 
@@ -19,7 +19,7 @@ export function armarIpc(irse: () => void) {
   nucleo.contarClientes(() => ventanas().filter((v) => v.isVisible()).length);
   nucleo.armarNucleo();
   // Los logos achicados con `nativeImage`: también para el celular.
-  nucleo.manejar("proyectos:iconos", () => iconosVentana());
+  nucleo.ponerAchicador(achicarLogo);
   for (const [canal, fn] of nucleo.manejadoresAnotados()) ipcMain.handle(canal, fn);
 
   // Sólo de la ventana: no pasan por el núcleo, así que por red no existen.

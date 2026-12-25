@@ -180,7 +180,7 @@ import { clavePcReal, type ClavePc, type ResultadoClave } from "./clave-pc.ts";
 import { crearMaquinas, type Maquinas, type RespuestaBusqueda } from "./maquinas.ts";
 import { crearPc, type Pc } from "./pc-estado.ts";
 import { leer as leerEventosSalud } from "./salud-eventos.ts";
-import { enlaceSeVe, enZona, seVeDeLejos, zonaRemota } from "./zona-remota.js";
+import { enZona, seVeDeLejos, zonaRemota } from "./zona-remota.js";
 import { textoConReintento } from "./reintento.ts";
 export { CANAL_WORKERS, compatible, EVENTOS, PROTOCOLO, RUTAS, type Ruta, type Saludo } from "./maquinas-contrato.ts";
 
@@ -209,6 +209,10 @@ const tailnet = (e: Origen) => {
 const esPc = (e: Origen) => !("remoto" in e) || ("navegador" in e && modoLocal() && !tailnet(e));
 /** Qué archivos puede ver quien pide (zona-remota.ts): la PC, todo lo de siempre (`undefined`); desde lejos, sólo lo permitido. */
 const zonaDe = async (e: Origen) => (esPc(e) ? undefined : zonaRemota());
+
+/** Con qué se achican los logos: lo pone quien tiene Electron (ipc.ts). Nunca se pisa el manejador, que es el que mira la zona. */
+let achicador: Parameters<typeof iconosDe>[1] = null;
+export const ponerAchicador = (f: typeof achicador) => void (achicador = f);
 
 /** Los manejadores, por canal: los mismos para la ventana y para quien entra por red. */
 const manejadores = new Map<string, Manejador>();
@@ -2774,10 +2778,10 @@ export function armarNucleo() {
     conversacion({ id: x?.id, n: x?.n, antes: x?.antes ?? null }),
   );
   manejar("pa:parar", (_e, id: string) => parar({ id }));
-  // Los logos de las carpetas: sin Electron no se achican (van enteros los chicos); ipc.ts lo reemplaza por el que achica.
+  // Los logos de las carpetas: sin Electron no se achican (van enteros los chicos); la app todo en uno pone su achicador (`ponerAchicador`).
   manejar("proyectos:iconos", async (e) => {
     const zona = await zonaDe(e);
-    return iconosDe(await registro(), null, zona && ((archivo: string) => enlaceSeVe(archivo, zona)));
+    return iconosDe(await registro(), achicador, zona && ((archivo: string) => seVeDeLejos(archivo, zona)));
   });
 
   // Líderes de la app: lo del stream va tal cual; un cambio de estado relee la lista.

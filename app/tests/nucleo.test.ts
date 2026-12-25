@@ -6,7 +6,7 @@ import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { createRequire, registerHooks } from "node:module";
 import os from "node:os";
@@ -956,6 +956,34 @@ const enCasa = (rel: string, contenido: string | Buffer) => {
   writeFileSync(r, contenido);
   return r;
 };
+
+test("proyectos:iconos desde lejos: todo ícono pasa por la zona, también con el achicador de la ventana", async () => {
+  nucleo.armarNucleo();
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
+  enCasa("visible/icon.svg", svg);
+  const afuera = enCasa(".iconos-ocultos/afuera.svg", svg);
+  mkdirSync(path.join(casa, "enlazado"), { recursive: true });
+  symlinkSync(afuera, path.join(casa, "enlazado", "icon.svg"));
+  mkdirSync(path.join(casa, "declarado"), { recursive: true });
+  enCasa(".proyecto-oculto/icon.svg", svg);
+  const proyectos = [
+    { name: "visible", path: path.join(casa, "visible") },
+    { name: "enlazado", path: path.join(casa, "enlazado") },
+    { name: "declarado", path: path.join(casa, "declarado"), icono: afuera },
+    { name: "cerrado", path: path.join(casa, ".proyecto-oculto") },
+  ];
+  enCasa(".config/proyectos/registry.json", JSON.stringify({ projects: proyectos }));
+  // Lo que hace ipc.ts en la app todo en uno.
+  nucleo.ponerAchicador(() => null);
+  try {
+    assert.deepEqual(Object.keys((await desdeElCelu("proyectos:iconos")) as object), ["visible"]);
+    assert.deepEqual(Object.keys((await enLaPc("proyectos:iconos")) as object).sort(), ["declarado", "enlazado", "p.proyecto-oculto", "visible"]);
+  } finally {
+    nucleo.ponerAchicador(null);
+  }
+  // Un solo manejador: quien lo pisara se saltearía la zona.
+  assert.doesNotMatch(readFileSync(path.join(import.meta.dirname, "..", "electron", "ipc.ts"), "utf8"), /manejar\("proyectos:iconos"/);
+});
 
 test("contexto:previa y contexto:desglose desde lejos: un @archivo de afuera no se lee", async () => {
   nucleo.armarNucleo();

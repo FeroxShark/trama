@@ -10,7 +10,7 @@ import { armarContexto } from "../electron/contexto-local.ts";
 import { iconosDe } from "../electron/iconos.ts";
 import { crearSudoPedidos } from "../electron/sudo-pedidos.ts";
 import { leerSalidaTarea } from "../electron/tarea-salida.ts";
-import { enlaceSeVe, zonaRemota } from "../electron/zona-remota.ts";
+import { seVeDeLejos, zonaRemota } from "../electron/zona-remota.ts";
 import { avisoEnPc } from "../src/hilo/punto-logica.ts";
 import { es } from "../src/i18n/es.ts";
 import { en } from "../src/i18n/en.ts";
@@ -59,7 +59,7 @@ test("iconos y @archivo del prefacio: desde lejos no se sigue un enlace que sale
   const z = await zonaRemota({ env: {}, home: casa, registry: path.join(tmp, "no.json"), tmps: [] });
   const proyectos = [{ slug: "p", ruta: path.join(casa, "p") }];
   assert.ok((await iconosDe(proyectos)).p);
-  assert.deepEqual(await iconosDe(proyectos, null, (a) => enlaceSeVe(a, z)), {});
+  assert.deepEqual(await iconosDe(proyectos, null, (a) => seVeDeLejos(a, z)), {});
   poner("casa/p/CLAUDE.md", "@reglas.md\n");
   poner("casa/p/reglas.md", "MARCA-IMPORTADA\n");
   const leer = async (r: string) => (await import("node:fs/promises")).readFile(r, "utf8").catch(() => null);

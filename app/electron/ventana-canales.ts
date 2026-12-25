@@ -78,7 +78,7 @@ export function pedirVista(): Promise<unknown> {
 }
 
 /** Un PNG/JPG/WebP achicado a `LADO_MAX` px de lado (sin agrandar lo que ya es más chico), como data URL; `null` si no se pudo leer. */
-function achicarLogo(crudo: Buffer): string | null {
+export function achicarLogo(crudo: Buffer): string | null {
   const img = nativeImage.createFromBuffer(crudo);
   if (img.isEmpty()) return null;
   const { width, height } = img.getSize();
