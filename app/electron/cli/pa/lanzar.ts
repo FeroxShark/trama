@@ -60,7 +60,7 @@ import {
 import { corregirDespertar, esDespertar } from "./despertar.ts";
 import { verificarBrief } from "./objetivo.ts";
 import { VAR_CORRIDA, avisoBajados, avisoQuedaron, bajarDeCorrida, procesosDeCorrida, quedaronAlTerminar, avisoServicios, serviciosDeCorrida } from "./procesos-corrida.ts";
-import { deltaSucios, limpiarBuild } from "./sucios.ts";
+import { deltaSucios, limpiarBuild, rutaPorcelain, suciosDe } from "./sucios.ts";
 import { commitearCambiosDelWorker, podarRamaVaciaDeCorrida } from "./worktrees.ts";
 import { codexAgotadoHasta, codexResetDicho } from "./cupo-codex.ts";
 import { errorDeGrok, grokAgotadoHasta, grokSinConversacion } from "./cupo-grok.ts";
@@ -1344,6 +1344,13 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       .filter((x, i, a) => x !== "" || i < a.length - 1)
       .map((x) => `pa: ${x}\n`)
       .join("");
+  /** Terminó y dejó archivos sin commitear: su rama está incompleta, y el RESULTADO solo no lo dice. */
+  const avisoSueltos = async (): Promise<string> => {
+    const rs = (await suciosDe(c.rutaTrabajo, pa.state, pa.env)).map(rutaPorcelain);
+    if (!rs.length) return "";
+    const cuales = rs.slice(0, 5).join(", ") + (rs.length > 5 ? "…" : "");
+    return `pa: OJO: terminó con ${rs.length} archivo(s) sin commitear (${cuales}): a su rama le faltan. Cerralo con: pa '${c.proyecto}' --seguir --id ${c.ts} 'commiteá lo que hiciste y reportá'.\n`;
+  };
   const verificarResultado = async () => {
     if (!pa.env.PA_INTENTO_OBJETIVO) {
       const j = leerSalida(l.out);
@@ -1355,9 +1362,11 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
             const aviso = c.usaWorktree
               ? await verificarBrief({ ...pa, env: { ...pa.env, [VAR_CORRIDA]: c.ts } }, c.tareaJefe, c.rutaTrabajo, j.result, rutaGuardia(pa), (v) => (v?.ocupado ? hiloPoner(l.dir, c.ts, "verificacion", "ocupado") : undefined))
               : "sin comando verificable (corrida sin worktree)";
+            // Se mira al final: lo que haya creado el propio chequeo también frena a --integrar.
+            const sueltos = c.usaWorktree ? await avisoSueltos() : "";
             // El RESULTADO viaja también por --esperar y al líder. Conservá el bloque VERIFICACION del worker.
             const i = cabecera.index + cabecera[0].length;
-            j.result = `${j.result.slice(0, i)}\n${directo}${aviso}${j.result.slice(i)}`;
+            j.result = `${j.result.slice(0, i)}\n${directo}${sueltos}${aviso}${j.result.slice(i)}`;
             escribirAtomicoSync(l.out, JSON.stringify(j));
           } catch {
             /* El aviso nunca cambia el código de salida de la corrida. */

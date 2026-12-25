@@ -8,6 +8,7 @@ import { gitOk } from "../electron/cli/base/git.ts";
 import { prologo } from "../electron/cli/pa/entorno.ts";
 import { contratoClaude, lanzarClaude, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { armarLlamada, contratoBase, type DatosLlamada, type Llamada } from "../electron/cli/pa/motores/llamada.ts";
+import { compactarResultado } from "../electron/avisos-worker.ts";
 import { rutasParaCommit } from "../electron/cli/pa/worktrees.ts";
 
 function carpeta(t: TestContext): string {
@@ -158,4 +159,20 @@ test("si falla el commit de cierre, avisa y conserva el código de la corrida y 
   assert.match(readFileSync(path.join(pa.state, c.slug, `${c.ts}.listo`), "utf8"), /^rc=0$/m);
   assert.equal(await enWorktree(["rev-parse", "HEAD"]), c.base);
   assert.equal(readFileSync(nuevo, "utf8"), "trabajo\n");
+});
+
+test("un worker que termina bien con archivos sin commitear: el RESULTADO se lo dice al líder; con todo commiteado, nada", async (t) => {
+  const { pa, c, correr, enWorktree } = await repo(t);
+  Object.assign(c, { motor: "claude", modelo: "claude-sonnet-5-6" }); // sólo Codex commitea al cerrar
+  const json = () => JSON.parse(readFileSync(path.join(pa.state, c.slug, `${c.ts}.json`), "utf8")).result as string;
+  assert.equal(await correr(() => {
+    writeFileSync(path.join(c.rutaTrabajo, "editar.txt"), "cambio\n");
+    writeFileSync(path.join(c.rutaTrabajo, "olvidado.txt"), "nuevo\n");
+  }), 0);
+  assert.match(json(), /^RESULTADO: listo\.\npa: OJO: terminó con 2 archivo\(s\) sin commitear \(editar\.txt, olvidado\.txt\): a su rama le faltan.*--seguir --id 20261121-010101-1/);
+  assert.ok(compactarResultado(json()).texto.includes("sin commitear (editar.txt, olvidado.txt)"), "llega en el aviso");
+  await enWorktree(["add", "--", "editar.txt", "olvidado.txt"]);
+  await enWorktree(["commit", "-qm", "todo"]);
+  assert.equal(await correr(() => {}), 0);
+  assert.doesNotMatch(json(), /sin commitear/);
 });

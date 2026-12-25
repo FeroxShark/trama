@@ -424,8 +424,8 @@ export async function commitearHuerfano(x: Proy, wt: string, ts = ""): Promise<b
       rama: anterior,
       slug: x.slug,
       dir: x.dir,
-      sucios: await suciosDe(x, wt),
       excluidos: fuera,
+      plat: x.pa.plat,
       err: (m) => x.pa.io.err(m),
     });
     if (parche) return true;

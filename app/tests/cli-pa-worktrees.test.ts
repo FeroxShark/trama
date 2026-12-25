@@ -202,35 +202,120 @@ const rescates = (s: ReturnType<typeof armar>) => {
 };
 const hace = (ruta: string) => utimesSync(ruta, new Date("2020-01-01T00:00:00Z"), new Date("2020-01-01T00:00:00Z"));
 
-testPosix("huérfano superado: restos más viejos que la punta de la rama (otra corrida commiteó después) van a un parche, no a un commit", async () => {
-  const s = armar();
-  const a = await prepararWorktree(s.proy("20261110-043331-1"), "", "1");
+/** Lo que `pa` deja anotado de una corrida: dónde trabajó, en qué rama y desde cuándo. */
+function anotar(s: ReturnType<typeof armar>, id: string, rama: string, wt: string, inicio: number, origen = "") {
+  const dir = path.join(s.state, "demo");
+  writeFileSync(path.join(dir, `${id}.corrida`), `ruta_trabajo=${wt}\nrama=${rama}\nbase=\nproyecto=demo\norigen=${origen}\nleer=0\npuesto=1\n`);
+  writeFileSync(path.join(dir, `${id}.hilo`), `tarea=t\ninicio=${inicio}\nrama=${rama}\n`);
+}
+const hilo = (s: ReturnType<typeof armar>, id: string) => readFileSync(path.join(s.state, "demo", `${id}.hilo`), "utf8");
+const S0 = Math.floor(Date.now() / 1000);
+const UNO = "20261110-043331-1";
+const DOS = "20261110-064406-2";
+
+/** Una corrida que tocó dos archivos y commiteó uno: el otro quedó suelto y es más viejo que su propio commit. */
+async function commitParcial(s: ReturnType<typeof armar>) {
+  const a = await prepararWorktree(s.proy(UNO), "", "1");
+  anotar(s, UNO, a.rama, a.rutaTrabajo, S0 - 600);
+  writeFileSync(path.join(a.rutaTrabajo, "olvidado.txt"), "me olvidé de éste\n");
+  hace(path.join(a.rutaTrabajo, "olvidado.txt"));
+  writeFileSync(path.join(a.rutaTrabajo, "bueno.txt"), "listo\n");
+  s.git(a.rutaTrabajo, "add", "bueno.txt");
+  s.git(a.rutaTrabajo, "commit", "-q", "-m", "a medias");
+  return a;
+}
+
+/**
+ * La superada de verdad: la corrida uno dejó restos en su puesto y otra, en OTRO puesto, siguió la rama y commiteó después. El puesto de
+ * la primera queda parado en la rama nueva con los archivos de antes.
+ */
+async function superada(s: ReturnType<typeof armar>, restos: (wt: string) => void) {
+  const a = await prepararWorktree(s.proy(UNO), "", "1");
   const wt = a.rutaTrabajo;
-  // la corrida vieja dejó esto sin commitear...
-  writeFileSync(path.join(wt, "viejo.txt"), "medio hecho\n");
-  hace(path.join(wt, "viejo.txt"));
-  // ...y una corrida posterior (--seguir-con) commiteó después en la misma rama
-  writeFileSync(path.join(wt, "bueno.txt"), "rehecho\n");
-  s.git(wt, "add", "bueno.txt");
-  s.git(wt, "commit", "-q", "-m", "la corrida nueva");
-  writeFileSync(path.join(wt, "viejo.txt"), "medio hecho\n");
-  hace(path.join(wt, "viejo.txt"));
-  const b = await prepararWorktree(s.proy("20261110-064406-2"), "", "1");
-  assert.equal(b.codigo, 0);
-  assert.equal(s.git(s.ruta, "log", "-1", "--format=%s", a.rama).stdout.trim(), "la corrida nueva");
-  assert.doesNotMatch(s.git(s.ruta, "log", "--format=%s", a.rama).stdout, /huérfano/);
-  const parches = rescates(s);
-  assert.equal(parches.length, 1);
-  assert.match(path.basename(parches[0]!), /^\d{8}-\d{6}-pa-demo-20261110-043331-1\.patch$/);
-  assert.match(readFileSync(parches[0]!, "utf8"), /\+medio hecho/);
-  assert.match(s.err(), /más viejos que la punta de 'pa\/demo\/20261110-043331-1'.*quedaron como parche en .*rescates/);
-  assert.equal(s.git(wt, "status", "--porcelain").stdout, "");
+  anotar(s, UNO, a.rama, wt, S0 - 600);
+  restos(wt);
+  const otro = path.join(s.state, "worktrees", "demo@2");
+  s.git(s.ruta, "worktree", "add", "-q", "--detach", otro, a.rama);
+  anotar(s, DOS, a.rama, otro, S0 - 300, UNO);
+  writeFileSync(path.join(otro, "bueno.txt"), "rehecho\n");
+  s.git(otro, "add", "bueno.txt");
+  s.git(otro, "commit", "-q", "-m", "la corrida nueva");
+  s.git(s.ruta, "update-ref", `refs/heads/${a.rama}`, s.git(otro, "rev-parse", "HEAD").stdout.trim());
+  writeFileSync(path.join(wt, "bueno.txt"), "lo de antes\n");
+  hace(path.join(wt, "bueno.txt"));
+  return a;
+}
+
+testPosix("huérfano de una sola corrida con commit parcial: lo que olvidó commitear queda en su rama, no en un parche", async () => {
+  for (const barrer of ["lanzar", "integrar"]) {
+    const s = armar();
+    const a = await commitParcial(s);
+    if (barrer === "lanzar") assert.equal((await prepararWorktree(s.proy("20261111-000000-3"), "", "1")).codigo, 0);
+    else assert.equal(await commitearHuerfanoBase(fijarProyecto(s.pa, "demo", s.ruta), a.rutaTrabajo), true);
+    assert.deepEqual(rescates(s), [], barrer);
+    assert.equal(s.git(s.ruta, "show", `${a.rama}:olvidado.txt`).stdout, "me olvidé de éste\n", barrer);
+  }
+});
+
+testPosix("el --seguir que recomienda el 86 encuentra lo que la corrida dejó sin commitear", async () => {
+  const s = armar();
+  const a = await commitParcial(s);
+  const b = await prepararWorktree(s.proy("20261111-000000-3"), UNO, "1");
+  assert.deepEqual([b.codigo, b.rama], [0, a.rama]);
+  assert.equal(readFileSync(path.join(b.rutaTrabajo, "olvidado.txt"), "utf8"), "me olvidé de éste\n");
+  assert.deepEqual(rescates(s), []);
+});
+
+testPosix("huérfano superado: otra corrida siguió la rama desde otro puesto y commiteó después; los restos van a un parche anotado en su dueña", async () => {
+  for (const barrer of ["lanzar", "integrar"]) {
+    const s = armar();
+    const a = await superada(s, (wt) => {
+      writeFileSync(path.join(wt, "viejo.txt"), "medio hecho\n");
+      hace(path.join(wt, "viejo.txt"));
+    });
+    const wt = a.rutaTrabajo;
+    if (barrer === "lanzar") assert.equal((await prepararWorktree(s.proy("20261111-000000-3"), "", "1")).codigo, 0);
+    else assert.equal(await commitearHuerfanoBase(fijarProyecto(s.pa, "demo", s.ruta), wt), true);
+    assert.equal(s.git(s.ruta, "log", "-1", "--format=%s", a.rama).stdout.trim(), "la corrida nueva");
+    assert.equal(s.git(s.ruta, "show", `${a.rama}:bueno.txt`).stdout, "rehecho\n", "no deshizo lo de la otra");
+    const parches = rescates(s);
+    assert.equal(parches.length, 1);
+    assert.match(path.basename(parches[0]!), /^\d{8}-\d{6}-pa-demo-20261110-043331-1\.patch$/);
+    assert.match(readFileSync(parches[0]!, "utf8"), /\+medio hecho/);
+    assert.match(s.err(), /más viejos que la punta de 'pa\/demo\/20261110-043331-1'.*quedaron como parche en .*rescates/);
+    assert.equal(s.git(wt, "status", "--porcelain").stdout, "");
+    assert.match(hilo(s, UNO), new RegExp(`^rescate=${parches[0]}$`, "m"));
+    assert.doesNotMatch(hilo(s, DOS), /^rescate=/m);
+  }
+});
+
+testPosix("el parche guarda los bytes tal cual: latin1, binario, vacío y nombres con ñ, aunque git tenga colores o prefijos propios", async () => {
+  const s = armar();
+  const bytes: Record<string, Buffer> = {
+    "latin1.txt": Buffer.from("a\xf1o y coraz\xf3n\r\nsin fin de l\xednea", "latin1"),
+    "imagen.bin": Buffer.from(Array.from({ length: 700 }, (_, i) => (i * 37) % 256)),
+    "vacio.txt": Buffer.alloc(0),
+    "ca\u00f1a.txt": Buffer.from("ñandú\n"),
+  };
+  for (const [k, v] of [["color.ui", "always"], ["diff.noprefix", "true"]]) s.git(s.ruta, "config", k!, v!);
+  const a = await superada(s, (wt) => {
+    for (const [n, b] of Object.entries(bytes)) (writeFileSync(path.join(wt, n), b), hace(path.join(wt, n)));
+  });
+  await prepararWorktree(s.proy("20261111-000000-3"), "", "1");
+  const [parche] = rescates(s);
+  assert.ok(parche, s.err());
+  const limpio = path.join(s.raiz, "limpio");
+  s.git(s.ruta, "worktree", "add", "-q", "--detach", limpio, a.rama);
+  const r = s.git(limpio, "apply", parche);
+  assert.equal(r.status, 0, r.stderr);
+  for (const [n, b] of Object.entries(bytes)) assert.deepEqual(readFileSync(path.join(limpio, n)), b, n);
 });
 
 testPosix("huérfano sin dueño conocido: un puesto parado en una rama que no es de pa no commitea sus restos ahí; quedan como parche", async () => {
   const s = armar();
   const a = await prepararWorktree(s.proy("20261110-043331-1"), "", "1");
   const wt = a.rutaTrabajo;
+  anotar(s, UNO, a.rama, wt, S0 - 600);
   s.git(wt, "checkout", "-q", "-B", "otra/cosa");
   writeFileSync(path.join(wt, "resto.txt"), "de quién sabe\n");
   const antes = s.git(s.ruta, "rev-parse", "otra/cosa").stdout.trim();
@@ -241,24 +326,9 @@ testPosix("huérfano sin dueño conocido: un puesto parado en una rama que no es
   assert.equal(parches.length, 1);
   assert.match(path.basename(parches[0]!), /-otra-cosa\.patch$/);
   assert.match(readFileSync(parches[0]!, "utf8"), /\+de quién sabe/);
+  assert.match(hilo(s, UNO), /^rescate=.*-otra-cosa\.patch$/m, "la última que trabajó en ese puesto se entera");
   assert.match(s.err(), /estaba en 'otra\/cosa' \(no es una rama de pa\).*quedaron como parche en/);
   assert.equal(existsSync(path.join(b.rutaTrabajo, "resto.txt")), false);
-});
-
-testPosix("huérfano superado, también en ramas-base (el que usa --integrar)", async () => {
-  const s = armar();
-  const a = await prepararWorktree(s.proy("20261110-043331-1"), "", "1");
-  const wt = a.rutaTrabajo;
-  writeFileSync(path.join(wt, "bueno.txt"), "rehecho\n");
-  s.git(wt, "add", "bueno.txt");
-  s.git(wt, "commit", "-q", "-m", "la corrida nueva");
-  writeFileSync(path.join(wt, "viejo.txt"), "medio hecho\n");
-  hace(path.join(wt, "viejo.txt"));
-  await commitearHuerfanoBase(fijarProyecto(s.pa, "demo", s.ruta), wt);
-  assert.equal(s.git(s.ruta, "log", "-1", "--format=%s", a.rama).stdout.trim(), "la corrida nueva");
-  assert.equal(rescates(s).length, 1);
-  assert.match(s.err(), /quedaron como parche en/);
-  assert.equal(s.git(wt, "status", "--porcelain").stdout, "");
 });
 
 testPosix("huérfano que no se puede commitear (un hook lo rechaza): sale 87, conserva la rama y sus cambios y no nace otra rama de trabajo (B080)", async () => {

@@ -9,7 +9,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import os from "node:os";
 import path from "node:path";
 import { prologo, type Env, type Pa } from "../electron/cli/pa/entorno.ts";
-import { cmdDescartar, cmdIntegrar, cmdRamas, cmdRamasPodar, correrTests, empujarMain, planDeTests, rutaEmpujar } from "../electron/cli/pa/ramas.ts";
+import { cmdDescartar, cmdIntegrar, cmdNoIntegrar, cmdRamas, cmdRamasPodar, correrTests, empujarMain, planDeTests, rutaEmpujar } from "../electron/cli/pa/ramas.ts";
 import { fijarProyecto, lockDePuesto, PUESTO_INTEGRAR, wtDePuesto, type Proy } from "../electron/cli/pa/ramas-base.ts";
 import { puestoDeRuta, type Proyecto } from "../electron/cli/pa/worktrees.ts";
 import { probar, tomar, type Lock } from "../electron/cli/base/lock.ts";
@@ -429,4 +429,46 @@ test("integrar: el .running de la corrida propia no la frena", async () => {
   corridaEnWorktree(s);
   huerfanoVivo(s, "", ID);
   assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
+});
+
+/** Una corrida cuyos restos terminaron en un parche: la rama está entera, menos eso. */
+function conParche(s: ReturnType<typeof armar>) {
+  const c = corridaEnWorktree(s, ID, "1", true);
+  writeFileSync(path.join(c.wt, "olvidado.txt"), "me olvidé\n");
+  c.gitWt("add", "-N", "olvidado.txt");
+  const parche = path.join(s.x.dir, "rescates", "20261223-204155-x.patch");
+  mkdirSync(path.dirname(parche), { recursive: true });
+  c.gitWt("diff", "--binary", `--output=${parche}`, "HEAD");
+  c.gitWt("reset", "-q", "--hard");
+  c.gitWt("clean", "-fdq");
+  c.gitWt("checkout", "-q", "--detach"); // el puesto ya lo tomó otra
+  writeFileSync(path.join(s.x.dir, `${ID}.hilo`), `proyecto=demo\nrama=${c.rama}\nrescate=${parche}\n`);
+  return { ...c, parche };
+}
+
+test("integrar: si lo que la corrida no commiteó quedó en un parche, frena con 86, dice dónde está y vale para la que siguió la rama", async () => {
+  const s = armar();
+  const { rama, parche, wt } = conParche(s);
+  const ID2 = "20261110-120000-2";
+  writeFileSync(path.join(s.x.dir, `${ID2}.corrida`), `ruta_trabajo=${wt}\nrama=${rama}\nbase=\nproyecto=demo\norigen=${ID}\nleer=0\npuesto=1\n`);
+  for (const id of [ID, ID2]) {
+    assert.equal(await cmdIntegrar(s.x, id), 86, s.err());
+    assert.ok(s.err().includes(parche));
+  }
+  assert.match(s.err(), /--seguir --id 20261110-100000-1 '.*rescates.*'/);
+  assert.doesNotMatch(s.git("log", "--oneline", "main").stdout, /trabajo/);
+  // la persona dice que eso no hace falta
+  assert.equal(await cmdNoIntegrar(s.x, ID, { sacar: true }), 0, s.err());
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
+  assert.equal(existsSync(parche), true, "el parche no se borra");
+});
+
+test("integrar: cuando lo del parche ya está en la rama, entra sin pedir nada", async () => {
+  const s = armar();
+  const { rama, parche, gitWt } = conParche(s);
+  gitWt("checkout", "-q", rama);
+  assert.equal(gitWt("apply", "--index", parche).status, 0);
+  gitWt("commit", "-q", "-m", "lo que faltaba");
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.err());
+  assert.match(s.git("log", "--oneline", "main").stdout, /lo que faltaba/);
 });

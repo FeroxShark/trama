@@ -26,6 +26,7 @@ import { VAR_CORRIDA } from "./procesos-corrida.ts";
 import { decisionEsNada } from "./decision-nada.ts";
 import { estadoAuditoria } from "./auditoria.ts";
 import { decirMotivos, sensibleEntre } from "./sensible.ts";
+import { parcheEnRama, rescatesDeRama, soltarRescates } from "./rescate.ts";
 import { frenoDe, frenos, ponerFreno, RC_FRENADA, sacarFreno, type Freno } from "./freno.ts";
 import { instalarTrasIntegrar } from "./instalar.ts";
 import { avisarFalta, jefeNombre, prologo, Salida, salir, v, type Env, type Io, type Pa } from "./entorno.ts";
@@ -680,7 +681,8 @@ export async function cmdNoIntegrar(x: Proy, t: string, o: { motivo?: string; sa
   }
   const rama = ramaDeCorrida(x, t);
   if (o.sacar) {
-    if (!sacarFreno(x.dir, { rama, id: t })) {
+    // Lo que quedó en un parche (rescate.ts) se suelta aparte: quien saca un freno puesto a mano puede no saber que además falta eso.
+    if (!sacarFreno(x.dir, { rama, id: t }) && !(rama && (await soltarRescates(x.dir, rama)))) {
       io.err(`pa: la rama de la corrida '${t}' de '${x.slug}' no está frenada.\n`);
       return 1;
     }
@@ -725,6 +727,17 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
   const cerradaAntes = fila?.[9] === "descartada" || fila?.[9] === "revertida";
   let r = "";
   let detached: { wt: string; head: string } | null = null;
+  /** Lo que una corrida de esta rama no commiteó y quedó en un parche al tomar otra su puesto (rescate.ts): si a `punta` le falta, lo dice. */
+  const faltaRescate = async (punta: string): Promise<boolean> => {
+    for (const s of rescatesDeRama(x.dir, r)) {
+      if (punta && (await parcheEnRama((a, extra) => g(x, x.ruta, a, { ...pa.env, ...extra }), punta, s.parche))) continue;
+      io.err(`pa: NO integro: la corrida ${s.id} dejó trabajo SIN COMMITEAR y a esta rama le falta. Está guardado en ${s.parche}\n`);
+      io.err(`    Que lo sume el worker: pa ${comoQ(x.proyecto)} --seguir --id ${t} 'lo que no commiteaste quedó en ${s.parche}: sumá lo que falte, commitealo y reportá'\n`);
+      io.err(`    Si ya está o no hace falta: pa ${comoQ(x.proyecto)} --no-integrar ${t} --sacar   (y volvé a correr --integrar).\n`);
+      return true;
+    }
+    return false;
+  };
   if (!existsSync(c)) {
     if (integradaAntes) {
       const rAntes = fila?.[3] ?? "";
@@ -750,6 +763,7 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
       if (!cerradaAntes) detached = await buscarWtDetached(x, t, r, fila);
       if (!detached) {
         if (leerCampo(c, "rama_vacia") === "1") {
+          if (await faltaRescate("")) return 86;
           io.err(`pa: la rama ${r} no tenía commits (no cambió nada) y ya se borró; no hay nada que integrar.\n`);
           return 1;
         }
@@ -854,6 +868,11 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
       return 1;
     }
     objetivo = headActual;
+  }
+  // Antes que nada: sin esto, a una rama sin commits se la mandaba a tirar con el trabajo todavía en el parche.
+  if (await faltaRescate(objetivo)) {
+    await finIntegrar();
+    return 86;
   }
   const mb = await g(x, x.ruta, ["merge-base", headPpal, objetivo]);
   if (mb.codigo !== 0) {
