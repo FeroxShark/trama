@@ -155,6 +155,7 @@ html[data-fondo][data-vidrio][data-tema] {
     .hilo .conv > :is(.el, .yo, .trabajo),
     .hilo .conv > .el + .hora:not([data-der]),
     .caja-zona > :is(.ech-tira, .ech, .tv, .cq),
+    .caja-zona > .compo > :is(.techo, .band-marco),
     .caja.pozo,
     .hoja-c,
     .hoja-pil,
