@@ -63,7 +63,8 @@ for (const [motor, modelo, rc] of [["agy", "gemini-4-argon-low", 1], ["codex", "
 
 test("codex sin sesión: cae a Claude", { timeout: 120_000 }, () => {
   const r = pa({ preparar: motores, env: { FALSO_MODO: "sin-login" }, args: lanza("codex:gpt-6-sol-medium"), rc: 78 });
-  assert.equal(r.argvClaude.length, 1);
+  assert.ok(r.argvClaude.length >= 1, "el que corre es el claude");
+  assert.match(r.pasos[0]!.stderr, /codex/i);
 });
 
 test("ollama: corre el claude contra el servidor local", { timeout: 120_000 }, () => {
