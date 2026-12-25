@@ -266,7 +266,8 @@ export function ramAlcanza(x: Proyecto, vivos: number, clase = ""): Ram {
   const r: Ram = { disp, reservada, haceFalta, costo, motivo: "" };
   if (vivos === 0 || disp < 0) return r;
   if (disp - reservada >= haceFalta) return r;
-  r.motivo = `RAM: disponible ${disp} MB, reservada ${reservada} MB (workers recién admitidos), hacen falta ${haceFalta} MB (costo ${costo} + reserva ${x.pa.ramReservaMb})`;
+  // Lo que falta libre para que entre uno, sin tocar la reserva (la cola lo muestra; no entra ninguno más hasta juntarlo).
+  r.motivo = `RAM: disponible ${disp} MB, reservada ${reservada} MB (workers recién admitidos), hacen falta ${haceFalta} MB (costo ${costo} + reserva ${x.pa.ramReservaMb}); ahora no entra ninguno más: faltan ${haceFalta - (disp - reservada)} MB libres para uno`;
   // Con un meminfo de mentira (las pruebas) no se mira la máquina de verdad.
   const top = x.pa.env.PA_MEMINFO ? "" : ocupantes(x.pa.plat);
   if (top) r.motivo += `; lo que más ocupa: ${top}`;

@@ -290,6 +290,10 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 - `pa` mide cada scope (`memoria.tsv` en su estado) y reserva según el tipo de corrida (`cli/pa/memoria.ts`, sólo en el TS; sin
   scope, como en Windows, vale `PA_RAM_WORKER_MB`). La reserva (`PA_RAM_RESERVA_MB`, 6144) son 4 GB para escritorio y juegos más
   2 GB de margen para la batería en turno: no la bajes sin medir.
+  - La reserva es una sola para toda la máquina (no se suma por worker). Lo que sí cuesta por worker es su costo: el medido por clase (p90 de la memoria anónima habitual + 512, mínimo 768; 2048 sólo si la clase tiene menos de 5 corridas).
+  - Medido el 2026-12-25 (453 corridas que no son de leer): anónima habitual mediana 77 MB, p90 495; pico con caché mediana 1,45 GB, p90 4,1 GB. Costo que cobra hoy: leer 768, diseno 768, codigo-acotado 1031, codigo-multi 1048, frontend 1365, debug 2162.
+  - Con 6,9 GB libres y la reserva de 6144 entra un worker de hasta 756 MB. La cola dice cuánto falta para uno («ahora no entra ninguno más: faltan N MB libres para uno»).
+  - Sin medir: el pico de memoria anónima de una batería (`memoria.tsv` no lo guarda). Hasta tenerlo no se baja la reserva. Con workers de 2 GB, bajarla a 4096 dejaría entrar uno más, no cinco (tablero #2755, lo decide Ferox).
 - Las consultas a `opencode` van con `--standalone` (`electron/opencode-consulta.ts`): sin él quedan servidores vivos. Las pruebas
   ven uno falso (`app/scripts/falsos/`).
 

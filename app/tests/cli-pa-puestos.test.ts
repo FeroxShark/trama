@@ -257,7 +257,7 @@ test("RAM: con 0 vivos entra siempre; con uno, hace falta costo + reserva por en
   assert.equal(ramReservadaMb(x), 1000);
   assert.equal(existsSync(path.join(s.pa.lockdir, "@ram", "999999999")), false);
   const r = ramAlcanza(x, 1);
-  assert.equal(r.motivo, "RAM: disponible 4000 MB, reservada 1000 MB (workers recién admitidos), hacen falta 3500 MB (costo 1000 + reserva 2500)");
+  assert.equal(r.motivo, "RAM: disponible 4000 MB, reservada 1000 MB (workers recién admitidos), hacen falta 3500 MB (costo 1000 + reserva 2500); ahora no entra ninguno más: faltan 500 MB libres para uno");
 
   // y tomarLugar lo usa como motivo del tope
   writeFileSync(path.join(s.state, "otro.running"), `id=o\nproyecto=otro\npid=${process.pid}\n`);
@@ -270,6 +270,35 @@ test("RAM: con 0 vivos entra siempre; con uno, hace falta costo + reserva por en
   await sale(async () => b.topeLleno75(), 75);
   assert.match(s.err(), /pa: sin RAM para otro worker \(1 vivos entre todos los proyectos\): RAM: disponible/);
   await a.soltarTodo();
+});
+
+test("RAM con memoria inventada: qué entra y cuánto falta; con poca memoria de verdad sigue frenando", () => {
+  const s = armar({ PA_RAM_WORKER_MB: "2048", PA_RAM_RESERVA_MB: "6144" });
+  const x = s.proy("t1");
+  const con = (mb: number) => writeFileSync(s.pa.env.PA_MEMINFO!, `MemAvailable: ${mb * 1024} kB\n`);
+  // Con 6,9 GB libres (un juego abierto) y un worker vivo: 2048 de costo + 6144 de reserva = 8192 hacen falta. Antes sólo decía eso.
+  con(6900);
+  assert.equal(
+    ramAlcanza(x, 1).motivo,
+    "RAM: disponible 6900 MB, reservada 0 MB (workers recién admitidos), hacen falta 8192 MB (costo 2048 + reserva 6144); ahora no entra ninguno más: faltan 1292 MB libres para uno",
+  );
+  con(8191);
+  assert.match(ramAlcanza(x, 1).motivo, /faltan 1 MB libres para uno$/);
+  con(8192);
+  assert.equal(ramAlcanza(x, 1).motivo, ""); // justo: entra
+  // poca memoria de verdad: sigue frenando y dice cuánto falta
+  con(1000);
+  assert.match(ramAlcanza(x, 1).motivo, /^RAM: disponible 1000 MB.*faltan 7192 MB libres para uno$/);
+  assert.equal(ramAlcanza(x, 0).motivo, ""); // sin vivos, entra siempre (como antes)
+  // con 5 corridas medidas de la clase (50 MB habituales) el costo es el piso de 768, no 2048 (sin PA_RAM_WORKER_MB, que lo fija a mano)
+  const m = armar({ PA_RAM_RESERVA_MB: "6144" });
+  const y = m.proy("t2");
+  mkdirSync(m.state, { recursive: true });
+  writeFileSync(path.join(m.state, "memoria.tsv"), "2026-12-23T09:00:00Z\tw\tleer\t100\t50\n".repeat(5));
+  writeFileSync(m.pa.env.PA_MEMINFO!, "MemAvailable: 7065600 kB\n"); // 6900 MB
+  assert.match(ramAlcanza(y, 1, "leer").motivo, /hacen falta 6912 MB \(costo 768 \+ reserva 6144\); ahora no entra ninguno más: faltan 12 MB libres para uno$/);
+  writeFileSync(m.pa.env.PA_MEMINFO!, "MemAvailable: 7077888 kB\n"); // 6912 MB
+  assert.equal(ramAlcanza(y, 1, "leer").motivo, "");
 });
 
 test("workers sueltos: un claude vivo con su pa muerto cuenta; con el pa vivo no (ya tiene lugar)", () => {
