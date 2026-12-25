@@ -17,9 +17,9 @@ const env = { ...process.env, HOME: casa, USERPROFILE: casa, XDG_CONFIG_HOME: pa
 const pedido = (command: string) => ({ hookEventName: "pre_tool_use", toolName: "run_terminal_command", toolInput: { command }, cwd });
 
 testPosix("frena los borrados que se escapan del worktree o tocan .git, y las ramas del repo compartido", () => {
-  for (const c of ["rm -r ../otra", "rm -Rf ../otra", "rm --recursive ../otra", "cd .. && rm -r otra", "rm -r .", "rm -r .git", "rm -r .grok", "sudo rm -r /x", "rm -r $X/y", "find .. -name x -delete", "find ../otra -exec rm {} +", "git update-ref -d refs/heads/main", "git -C ../otra update-ref -d refs/heads/x", "git reflog expire --all", "git gc --prune=now"])
+  for (const c of ["rm -r ../otra", "rm -Rf ../otra", "rm --recursive ../otra", "cd .. && rm -r otra", "rm -r .", "rm -r .git", "rm -r .grok", "sudo rm -r /x", "rm -r $X/y", "find .. -name x -delete", "find -L ../otra -name x -delete", "find -D tree -O3 .git -name x -delete", "find ../otra -exec rm {} +", "git update-ref -d refs/heads/main", "git -C ../otra update-ref -d refs/heads/x", "git reflog expire --all", "git gc --prune=now"])
     assert.ok(danaElRepo(c, cwd, env), c);
-  for (const c of ["rm -r sub", "cd sub && rm -r cosa", "rm nota.txt", "find . -name '*.tmp' -delete", "find sub -delete", "git commit -m 'rm -r ../otra'", "git branch --list", "git gc", "echo 'git update-ref -d x'", "npm test"])
+  for (const c of ["rm -r sub", "cd sub && rm -r cosa", "rm nota.txt", "find . -name '*.tmp' -delete", "find sub -delete", "find -L sub -delete", "find -H . -name x.tmp -delete", "git commit -m 'rm -r ../otra'", "git branch --list", "git gc", "echo 'git update-ref -d x'", "npm test"])
     assert.equal(danaElRepo(c, cwd, env), null, c);
 });
 

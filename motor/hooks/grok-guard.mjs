@@ -235,8 +235,11 @@ export function danaElRepo(comando, cwd, env = process.env, raiz = cwd, d = { cu
         if (!destinos.length || destinos.some((a) => seSale(a, carpetas, raices, env) || barreRaiz(a, carpetas, raices, env))) return "borrar una carpeta afuera de tu worktree, el worktree entero o algo de .git o .grok. Borrá sólo lo tuyo, con su ruta relativa.";
       }
       if (programa === "find" && (args.includes("-delete") || args.some((a, k) => /^-(exec|execdir|ok|okdir)$/.test(a) && binario(args[k + 1]) === "rm"))) {
-        const corte = args.findIndex((a) => /^[-(!]/.test(a));
-        const desde = args.slice(0, corte < 0 ? args.length : corte);
+        // Las opciones que van antes de la ruta (`find -L x`, `find -D tree x`) no la cortan.
+        let ini = 0;
+        while (/^-(?:[HLP]|D.*|O.*|-)$/.test(args[ini] ?? "")) ini += args[ini] === "-D" ? 2 : 1;
+        const corte = args.findIndex((a, k) => k >= ini && /^[-(!]/.test(a));
+        const desde = args.slice(ini, corte < 0 ? args.length : corte);
         const esRaiz = (f) => raices.includes(f);
         // `find . -name x -delete` limpia adentro del worktree: ahí la raíz vale como punto de partida.
         const puntos = desde.length ? desde : ["."];

@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- **Lo que escribís ya no se pierde.** Si el celular cierra la app, si falla un envío, si cambiás de chat a mitad de una respuesta o si el mensaje en espera sale mientras lo editabas, tu texto sigue en la caja de escribir.
 - **Si un proveedor te llena el cupo antes de tiempo, Uso lo muestra** como «Regalo de Google», con hasta cuándo dura. También cuántos reinicios guardados tenés en Antigravity. Trama nunca los canjea sola.
 
 ## 0.3.99
