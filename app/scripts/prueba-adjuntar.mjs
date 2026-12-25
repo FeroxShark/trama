@@ -620,21 +620,28 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, escritorio, async (a
 });
 
 await con({ HILOS_CAPTURA: "lider-editar", HILOS_TEMA: "oscuro" }, escritorio, async (a) => {
-  // En esta captura todos los pedidos se abren editando (también el que sale): se sigue al primer editor por su nodo.
-  const cuantas = () => document.querySelector(".am-editor").querySelectorAll(".miniatura").length;
-  ok(!!(await a.hasta(() => !!document.querySelector(".am-editor textarea"))), "computadora: el editor abierto");
-  const antes = await a.en(cuantas);
-  await a.en(() => (window.__editor = document.querySelector(".am-editor")));
+  // En esta captura todos los pedidos se abren editando. Se usa el segundo: el primero no se puede editar (no hay de dónde seguir) y ahí no saldría nada.
+  const listo = await a.hasta(() => {
+    const [primero, segundo] = document.querySelectorAll(".am-editor");
+    if (!segundo) return false;
+    primero.querySelector('input[data-adjuntar="escritorio"]').removeAttribute("data-adjuntar");
+    segundo.id = "editor-de-prueba";
+    window.__editor = segundo;
+    return true;
+  });
+  ok(!!listo, "computadora: el editor abierto");
+  const antes = await a.en(() => window.__editor.querySelectorAll(".miniatura").length);
+  const texto = await a.en(() => window.__editor.querySelector("textarea").value);
   await a.en(frenarPreparacion);
   await a.poner("escritorio", [IMAGENES[2]]);
   await a.hasta(preparandose);
-  await enter(a, ".am-editor textarea");
+  await enter(a, "#editor-de-prueba textarea");
   await espera(600);
   ok(await a.en(() => window.__editor.isConnected), "Enter en el editor con la foto a medias: sigue abierto");
   await a.en(soltar);
   ok(!!(await a.hasta(() => !window.__editor.isConnected)), "al terminar se manda solo");
   await espera(400);
-  const n = await a.en(() => document.querySelector(".am-editor")?.querySelectorAll(".miniatura").length ?? null);
+  const n = (await a.en(salio, texto))?.imagenes ?? null;
   ok(n === antes + 1, `con la foto nueva (${antes} antes, ${n} ahora)`);
 });
 
