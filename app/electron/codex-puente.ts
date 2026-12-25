@@ -34,6 +34,7 @@ import { avancesVivoGuardado, notaCompactarGuardado, orquestacionGuardada } from
 import { cargarTextosNota, consumirNotaParaDevolver, idiomaDeEstado, textosNotaCargados } from "./nota-compactar-main.ts";
 import { hijoEnGrupo, matarArbol, matarArbolAlSalir } from "./procesos.ts";
 import { textoT } from "./errores.ts";
+import { textoSinArranque } from "./falta-programa.ts";
 import { murioPorMemoria, unidadPropia } from "./scope.ts";
 import { SESIONES } from "./sesiones.ts";
 import { recordatorioLiderPostCompact } from "./terminal-agentes.ts";
@@ -349,7 +350,7 @@ function correrCodex(prompt: string, thread: string | null, imagenes: string[], 
       for (const o of tr.fin(error)) escribir(o);
       ok(v);
     };
-    p.on("error", (e) => fin(null, `${path.basename(CODEX)}: ${e.message}`));
+    p.on("error", (e) => fin(null, textoSinArranque(e, "Codex CLI", cwd) ?? `${path.basename(CODEX)}: ${e.message}`));
     p.on("close", (codigo, senal) => {
       if (senal !== "SIGKILL" || interrumpido) return fin(codigo, null);
       // Lo mató otro: si fue el sistema por falta de memoria (este puente y su hijo comparten el scope del chat, scope.ts), se dice.

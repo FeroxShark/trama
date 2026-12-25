@@ -40,6 +40,7 @@ import { esEnUso, estadoCuenta, hallazgo, ventanasDeSusc, type FilaResumen } fro
 import { PERFILES, SIN_CUPO, TOPE_VIVOS_DEFECTO, TOPE_VIVOS_UI_MAX, ponerTopeVivos, topeVivosDe, type Borrador, type Perfil, type SinCupo } from "./modelos-borrador";
 import { reservaDePerfil, ritmoSemanal, type Ritmo } from "./cupos-ritmo";
 import { AjustesCierre } from "./AjustesCierre";
+import { ComoInstalar } from "./ComoInstalar";
 
 const SIN_CUPO_CLAVES: Record<SinCupo, { nombre: ClaveSola; que: ClaveSola }> = {
   otro: { nombre: "cu.sinCupoOtro", que: "cu.sinCupoOtroQue" },
@@ -239,15 +240,19 @@ function abrirLogin(id: Proveedor, c: CuentaEstado | undefined) {
 }
 
 /** Cómo se conecta, con «Volver a mirar». */
-const ComoConectar = ({ como, alMirar }: { como: string; alMirar: () => void }) => (
+const ComoConectar = ({ como, alMirar }: { como: ReactNode; alMirar: () => void }) => (
   <div className="cu-como" role="status">
     <span>{como}</span>
     <Boton onClick={alMirar}>{t("cu.volverAMirar")}</Boton>
   </div>
 );
 
+/** Cómo se conecta Claude o Google: si el programa no está, primero hay que instalarlo. */
+export const comoEntrar = (id: "claude" | "google", c: CuentaEstado | undefined): ReactNode =>
+  c && !c.instalado ? <ComoInstalar id={id} /> : t(id === "claude" ? "cu.comoClaude" : "cu.comoGoogle");
+
 /** "Conectar": abre el login donde se puede y en todos lados explica cómo se hace, sin prometer nada que no pasa solo. */
-function Conectar({ id, c, como, alMirar }: { id: Proveedor; c: CuentaEstado | undefined; como: string; alMirar: () => void }) {
+function Conectar({ id, c, como, alMirar }: { id: Proveedor; c: CuentaEstado | undefined; como: ReactNode; alMirar: () => void }) {
   const [abierto, setAbierto] = useState(false);
   if (c?.logueado) return null;
   return (
@@ -648,13 +653,13 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
     nvidia: nim?.hayClave === false && !(conDatos(uso) && uso.suscripciones?.some((x) => x.id === "nvidia-nim" && x.grupos?.length)),
   };
   const estadoDe = (c: CuentaEstado | undefined) => (c ? estadoProv(c).texto : t("cu.noInstalado"));
-  const panel = (como: string, proveedor?: ProveedorCuenta) => (
+  const panel = (como: ReactNode, proveedor?: ProveedorCuenta) => (
     <>
       <ComoConectar como={como} alMirar={mirar} />
       {proveedor && lista ? <AgregarCuenta proveedor={proveedor} alCambiar={alCambiarCuentas} /> : null}
     </>
   );
-  const login = (id: Proveedor, opc: string, nombre: string, c: CuentaEstado | undefined, como: string, proveedor?: ProveedorCuenta): Suelto => ({
+  const login = (id: Proveedor, opc: string, nombre: string, c: CuentaEstado | undefined, como: ReactNode, proveedor?: ProveedorCuenta): Suelto => ({
     id,
     opc,
     nombre,
@@ -664,8 +669,8 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
     alAbrir: () => abrirLogin(id, c),
   });
   const sueltos: Suelto[] = [
-    ...(fuera.claude ? [login("claude", "cu.claude", t("cu.claude"), cuentas?.claude, t("cu.comoClaude"), "claude")] : []),
-    ...(fuera.google ? [login("google", "cu.google", t("cu.google"), cuentas?.agy, t("cu.comoGoogle"), "google")] : []),
+    ...(fuera.claude ? [login("claude", "cu.claude", t("cu.claude"), cuentas?.claude, comoEntrar("claude", cuentas?.claude), "claude")] : []),
+    ...(fuera.google ? [login("google", "cu.google", t("cu.google"), cuentas?.agy, comoEntrar("google", cuentas?.agy), "google")] : []),
     ...(fuera.opencode ? [login("opencode", "cu.opencode", t("cu.opencode"), undefined, t("cu.comoOpencodeInstalar"), "opencode")] : []),
     ...(fuera.chatgpt ? [login("chatgpt", "cu.chatgpt", t("cu.chatgpt"), cuentas?.codex, t(cuentas?.codex?.instalado ? "cu.comoCodex" : "cu.comoCodexInstalar"), pChatgpt.length ? "chatgpt" : undefined)] : []),
     ...(fuera.nvidia ? [{ id: "nvidia" as const, opc: "cu.nvidia", nombre: t("cu.nvidia"), tip: t("cu.nvidia.sinClaveQue"), alTocar: () => irA("opencode", "ajustes.nimClave", true) }] : []),
@@ -698,7 +703,7 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
             pie={
               <>
                 <UsarReset c={cuentas?.claude} />
-                {pClaude.length > 1 ? null : <Conectar id="claude" c={cuentas?.claude} como={t("cu.comoClaude")} alMirar={mirar} />}
+                {pClaude.length > 1 ? null : <Conectar id="claude" c={cuentas?.claude} como={comoEntrar("claude", cuentas?.claude)} alMirar={mirar} />}
                 {lista ? <AgregarCuenta proveedor="claude" alCambiar={alCambiarCuentas} /> : null}
               </>
             }
@@ -727,7 +732,7 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
         ) : (
           <Chica id="google" opc="cu.google" nombre={t("cu.google")} estado={estadoProv(cuentas?.agy)} resumen={<CupoChico s={google} sinDatos={sinDatosTxt(uso)} />} ayuda={<Ayuda lineas={AYUDA_GOOGLE} />}>
             {cupoGoogle}
-            <Conectar id="google" c={cuentas?.agy} como={t("cu.comoGoogle")} alMirar={mirar} />
+            <Conectar id="google" c={cuentas?.agy} como={comoEntrar("google", cuentas?.agy)} alMirar={mirar} />
             {lista ? <AgregarCuenta proveedor="google" alCambiar={alCambiarCuentas} /> : null}
           </Chica>
         )}

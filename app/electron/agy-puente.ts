@@ -37,6 +37,7 @@ import { colaDeHablado, empiezaConSobre, renglonHablado } from "./mensaje-lider.
 import { recordatorioLiderPostCompact } from "./terminal-agentes.ts";
 import { hijoEnGrupo, matarArbol, matarArbolAlSalir } from "./procesos.ts";
 import { textoT } from "./errores.ts";
+import { textoSinArranque } from "./falta-programa.ts";
 import { murioPorMemoria, unidadPropia } from "./scope.ts";
 import { SESIONES } from "./sesiones.ts";
 
@@ -415,7 +416,7 @@ function correrAgy(prompt: string, conversacion: string | null, tr: Traductor): 
       for (const o of tr.fin(error)) escribir(o);
       ok(v);
     };
-    p.on("error", (e) => fin(null, `${path.basename(AGY)}: ${e.message}`));
+    p.on("error", (e) => fin(null, textoSinArranque(e, "Antigravity CLI (agy)", cwd) ?? `${path.basename(AGY)}: ${e.message}`));
     p.on("close", (codigo, senal) => {
       if (senal !== "SIGKILL" || interrumpido || v.corte || v.bucle || v.exito !== null) return fin(codigo, null);
       // Lo mató otro: si fue el sistema por falta de memoria (este puente y su hijo comparten el scope del chat, scope.ts), se dice.

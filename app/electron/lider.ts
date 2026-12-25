@@ -106,6 +106,7 @@ import { pedidoDe } from "./cache.ts";
 import { convDe, olvidarConv } from "./conv-cache.ts";
 import { guardada, igual, juntar, lecturaDe, oficialDe, type Lectura } from "./uso.ts";
 import { errorT, textoT } from "./errores.ts";
+import { textoSinArranque } from "./falta-programa.ts";
 import { enScope, murioPorMemoria, SLICE_CHATS, unidadNueva, unidadPropia } from "./scope.ts";
 import { ESTADO, escribirAtomico, esperarEscrituras, PA_STATE } from "./pa.js";
 import { asegurarCuenta } from "./cli/cuentas.ts";
@@ -1122,7 +1123,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
     alCambio();
   };
   // No se pudo ni lanzar (la carpeta ya no está, `claude` no existe): Murió con el motivo, no un líder callado.
-  p.on("error", (e) => fin(null, `${bin}: ${e.message}`, !x.adrede));
+  p.on("error", (e) => fin(null, textoSinArranque(e, clase === "claude" ? "Claude Code" : bin, base.cwd) ?? `${bin}: ${e.message}`, !x.adrede));
   p.on("exit", (code, senal) => {
     const cerrar = (dicho: string | null) => fin(code, code ? "" : dicho, murioProceso(x.adrede, code, code ? "" : null));
     if (senal !== "SIGKILL" || !unidad || x.adrede) return cerrar(null);

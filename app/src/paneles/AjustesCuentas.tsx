@@ -113,7 +113,7 @@ export function AjustesCuentas({ Dato }: { Dato: FilaDato }) {
                     {t(cuenta.logueado ? "ajustes.ctaReconectar" : f.id === "claude" ? "ajustes.ctaConectarClaude" : "ajustes.ctaConectarGemini")}
                   </button>
                 </div>
-                {cuenta.error ? <div className="pn-nota" role="status">{cuenta.error}</div> : null}
+                {cuenta.error ? <div className="pn-nota" role="status">{textoMain(cuenta.error)}</div> : null}
                 {esperando === f.id && !cuenta.logueado ? <div className="pn-nota">{t("ajustes.ctaConsola")}</div> : null}
               </Dato>
             );

@@ -14,6 +14,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createInterface } from "node:readline";
 import path from "node:path";
 import { paraLanzar } from "./binario.ts";
+import { textoSinArranque } from "./falta-programa.ts";
 import { hijoEnGrupo, matarArbol, matarArbolAlSalir } from "./procesos.ts";
 
 type Obj = Record<string, any>;
@@ -180,7 +181,12 @@ export class ClienteAcp {
       this.o.alStderr?.(t);
     });
     createInterface({ input: p.stdout! }).on("line", (l) => this.linea(l));
-    p.on("error", (e) => this.caer(`no se pudo lanzar ${this.o.comando}: ${e.message}`));
+    p.on("error", (e) => {
+      const opencode = /opencode/i.test(path.basename(this.o.comando));
+      const dsh = /^dsh\b/i.test(path.basename(this.o.comando));
+      const dicho = opencode || dsh ? textoSinArranque(e, opencode ? "OpenCode" : "DeepSeek Harness", this.o.cwd, opencode) : null;
+      this.caer(dicho ?? `no se pudo lanzar ${this.o.comando}: ${e.message}`);
+    });
     p.on("close", (codigo, senal) => {
       this.salio = { codigo, senal };
       const dijo = this.stderr.trim().split("\n").slice(-2).join(" · ");

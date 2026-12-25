@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { correrReal, crearSondeoAgy, cuentaValida, estadoCuentas, sondearAgy, sondearClaude, sondearCodex, type Deps, type Salida } from "../electron/cuentas.ts";
 import { hayAgy } from "../electron/capacidades.ts";
 import { resolverAgy } from "../electron/binario.ts";
+import { textoT } from "../electron/errores.ts";
 
 // Un PATH mínimo donde esté el `node` que corre la prueba (agy-falso.mjs es `#!/usr/bin/env node`).
 const BASICO = [path.dirname(process.execPath), "/usr/bin", "/bin"].join(":");
@@ -52,6 +53,49 @@ test("agy se sondea al abrir y cada 30 minutos, aunque se consulte su estado ent
   } finally {
     parar();
   }
+});
+
+test("agy sin sesión o con error se vuelve a sondear al pedirlo (cada 10 s como mucho, uno solo a la vez); con sesión no", async () => {
+  let reloj = 0;
+  let llamadas = 0;
+  let conSesion = false;
+  let soltar = () => {};
+  const sondeo = crearSondeoAgy(async () => {
+    llamadas++;
+    await new Promise<void>((ok) => (soltar = ok));
+    return { instalado: true, logueado: conSesion, cuenta: null, error: null };
+  }, () => reloj);
+  const primero = sondeo.leer();
+  reloj = 60_000;
+  assert.equal(sondeo.leer(), primero, "con uno en vuelo no sale otro");
+  soltar();
+  assert.equal((await primero).logueado, false);
+  reloj += 9_999;
+  assert.equal(sondeo.leer(), primero, "antes de los 10 s queda lo que había");
+  assert.equal(llamadas, 1);
+  // La persona inició sesión y vuelve a la ventana.
+  conSesion = true;
+  reloj += 1;
+  const segundo = sondeo.leer();
+  assert.equal(sondeo.leer(), segundo);
+  soltar();
+  assert.equal((await segundo).logueado, true);
+  assert.equal(llamadas, 2);
+  reloj += 10 * 60_000;
+  assert.equal(sondeo.leer(), segundo, "con sesión no se vuelve a preguntar");
+  assert.equal(llamadas, 2);
+});
+
+test("un sondeo de agy que revienta queda como error y se reintenta", async () => {
+  let reloj = 0;
+  let llamadas = 0;
+  const sondeo = crearSondeoAgy(async () => {
+    if (++llamadas === 1) throw new Error("x");
+    return { instalado: true, logueado: true, cuenta: null, error: null };
+  }, () => reloj);
+  assert.equal((await sondeo.leer()).error, textoT("main.agyNoConsultado"));
+  reloj = 10_000;
+  assert.equal((await sondeo.leer()).logueado, true);
 });
 
 test("agy models corre en una carpeta temporal que se borra y sin acceso a la pantalla", async () => {
@@ -116,7 +160,7 @@ test("agy que falla (sin red) o no contesta: error con el motivo, nunca 'sin con
   assert.equal(c.logueado, false);
   assert.equal(c.error, "dial tcp: lookup falló");
   const colgado: Deps = { env: { HILOS_AGY: FALSO }, home: tmp, correr: async () => ({ code: null, stdout: "", stderr: "", tiempo: true, noExiste: false }) };
-  assert.equal((await sondearAgy(colgado)).error, "agy no contestó a tiempo");
+  assert.equal((await sondearAgy(colgado)).error, textoT("main.agyTiempo"));
 });
 
 const claudeDice = (s: Partial<Salida>): Deps => ({
@@ -152,5 +196,5 @@ test("codex (ChatGPT): conectado, sin sesión, no instalado (lo normal, no un er
   assert.deepEqual(await sondearCodex(codexDice({ stderr: "Logged in using ChatGPT\n" })), { instalado: true, logueado: true, cuenta: null, error: null });
   assert.deepEqual(await sondearCodex(codexDice({ code: 1, stderr: "Not logged in\n" })), { instalado: true, logueado: false, cuenta: null, error: null });
   assert.deepEqual(await sondearCodex(codexDice({ noExiste: true })), { instalado: false, logueado: false, cuenta: null, error: null });
-  assert.equal((await sondearCodex(codexDice({ tiempo: true }))).error, "codex no contestó a tiempo");
+  assert.equal((await sondearCodex(codexDice({ tiempo: true }))).error, textoT("main.codexTiempo"));
 });

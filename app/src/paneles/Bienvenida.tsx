@@ -21,6 +21,7 @@ import { cuentasDe, AgregarCuenta, CuentaFila, useCuentas } from "./CuentasVaria
 import { UmbralCompactar } from "./UmbralCompactar";
 import { CuerpoMaquinas, useMaquinas } from "./Maquinas";
 import { ClaveArtificialAnalysis } from "./AjustesWorkersAA";
+import { ComoInstalar } from "./ComoInstalar";
 import {
   automaticoPrendido,
   COMPACTACION_SUGERIDA,
@@ -328,7 +329,7 @@ function detalleLocales(s: ReturnType<typeof estadoLocales>): string | undefined
   return undefined;
 }
 
-function PasoProveedores({ ctx }: { ctx: Ctx }) {
+export function PasoProveedores({ ctx }: { ctx: Ctx }) {
   useIdioma();
   const { cuentas } = ctx.d;
   const puente = carcasa();
@@ -352,6 +353,7 @@ function PasoProveedores({ ctx }: { ctx: Ctx }) {
     { id: "claude" as const, nombre: "bv.provClaude" as const, e: estadoCuenta(cuentas?.claude), conectar: "claude" as const, conectada: cuentas?.claude?.logueado === true },
     { id: "google" as const, nombre: "bv.provGoogle" as const, e: estadoCuenta(cuentas?.agy), conectar: "gemini" as const, conectada: cuentas?.agy?.logueado === true },
   ];
+  const chatgpt = estadoCuenta(cuentas?.codex);
   // Las cuentas agregadas (no la de siempre): se listan aparte, con sus acciones.
   const extras = lista ? (["claude", "google"] as const).map((p) => ({ p, cs: cuentasDe(lista, p).filter((c) => !c.defecto) })).filter((x) => x.cs.length > 0) : [];
   const sinConectar = filas.some((f) => f.e.conectable);
@@ -361,7 +363,7 @@ function PasoProveedores({ ctx }: { ctx: Ctx }) {
       <Tarjeta>
         {filas.map((f) => (
           <Fragment key={f.id}>
-            <FilaAjuste icono={<LogoCaja id={f.id} />} titulo={t(f.nombre)} detalle={f.e.cuenta ? t("bv.provConectadoComo", { cuenta: f.e.cuenta }) : undefined}>
+            <FilaAjuste icono={<LogoCaja id={f.id} />} titulo={t(f.nombre)} detalle={f.e.chip === "bv.provNoInstalado" ? <ComoInstalar id={f.id} /> : f.e.cuenta ? t("bv.provConectadoComo", { cuenta: f.e.cuenta }) : undefined}>
               {f.e.conectable && puente ? (
                 <Boton onClick={() => void puente.conectar(f.conectar)}>{t("bv.provConectar")}</Boton>
               ) : (
@@ -376,8 +378,12 @@ function PasoProveedores({ ctx }: { ctx: Ctx }) {
             ) : null}
           </Fragment>
         ))}
-        <FilaAjuste icono={<LogoCaja id="chatgpt" />} titulo={t("bv.provChatgpt")}>
-          <Chip>{t("bv.provSinDato")}</Chip>
+        <FilaAjuste
+          icono={<LogoCaja id="chatgpt" />}
+          titulo={t("bv.provChatgpt")}
+          detalle={chatgpt.chip === "bv.provNoInstalado" ? <ComoInstalar id="chatgpt" /> : chatgpt.conectable ? t("cu.comoCodex") : undefined}
+        >
+          <Chip tono={chatgpt.tono}>{t(chatgpt.chip)}</Chip>
         </FilaAjuste>
         <FilaAjuste icono={<IcLocal {...ICONO} />} titulo={t("bv.provLocal")} detalle={sit ? detalleLocales(sit) : undefined}>
           {sit ? <Chip tono={sit.estado === "andando" ? "ok" : undefined}>{t(CHIP_LOCALES[sit.estado])}</Chip> : null}

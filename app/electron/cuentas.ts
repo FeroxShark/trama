@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { agyParsearModelos } from "./agy-modelos.ts";
 import { envSinNavegador, paraLanzar, pathConLocal, resolverAgy, resolverCodex } from "./binario.ts";
+import { textoT } from "./errores.ts";
 import { resolverClaude } from "./plugins-claude.ts";
 import { type Plataforma } from "./rutas.ts";
 
@@ -21,7 +22,7 @@ export type Cuenta = {
   logueado: boolean;
   /** Con quién está conectada (el correo), si el CLI lo dice. */
   cuenta: string | null;
-  /** Por qué no se pudo saber (una clave `main.*` sin variables no hace falta: es el motivo en palabras de máquina, corto). */
+  /** Por qué no se pudo saber: lo propio va como clave de i18n (`textoT`, la ventana la pasa por `textoMain`); lo que dijo el CLI, tal cual. */
   error: string | null;
 };
 /** `codex` es de la tarjeta ChatGPT de Plan y cupos (sólo se mira si está conectado: no se usa para correr nada); puede faltar de un motor viejo. */
@@ -50,11 +51,11 @@ export async function sondearAgy(d: Deps): Promise<Cuenta> {
   const r = await d.correr(bin, ["models"], env, TOPE_AGY, cwd)
     .finally(() => rm(cwd, { recursive: true, force: true }).catch(() => {}));
   if (r.noExiste) return sin(false);
-  if (r.tiempo) return sin(true, "agy no contestó a tiempo");
+  if (r.tiempo) return sin(true, textoT("main.agyTiempo"));
   // El mismo parser que usa el reparto: id solo, id con tabulación o nombre legible.
   const modelos = agyParsearModelos(r.stdout);
   if (modelos.length > 0) return { instalado: true, logueado: true, cuenta: null, error: null };
-  if (r.code !== 0 && r.code !== null) return sin(true, ultimaLinea(r.stderr) || ultimaLinea(r.stdout) || `agy salió con ${r.code}`);
+  if (r.code !== 0 && r.code !== null) return sin(true, ultimaLinea(r.stderr) || ultimaLinea(r.stdout) || textoT("main.agySalio", { rc: r.code }));
   return sin(true);
 }
 
@@ -62,7 +63,7 @@ export async function sondearClaude(d: Deps): Promise<Cuenta> {
   const bin = resolverClaude(d.env, d.home, d.esEjecutable, d.plat);
   const r = await d.correr(bin, ["auth", "status"], { ...d.env, PATH: pathConLocal(d.env, d.home, d.plat) }, TOPE_CLAUDE);
   if (r.noExiste) return sin(false);
-  if (r.tiempo) return sin(true, "claude no contestó a tiempo");
+  if (r.tiempo) return sin(true, textoT("main.claudeTiempo"));
   // `claude auth status` sale con 1 y dice el JSON igual cuando no hay sesión.
   try {
     const j = JSON.parse(r.stdout) as { loggedIn?: unknown; email?: unknown };
@@ -71,7 +72,7 @@ export async function sondearClaude(d: Deps): Promise<Cuenta> {
   } catch {
     /* un claude viejo sin `auth status` o con otra salida: abajo */
   }
-  return sin(true, ultimaLinea(r.stderr) || ultimaLinea(r.stdout) || "claude no dijo si hay sesión");
+  return sin(true, ultimaLinea(r.stderr) || ultimaLinea(r.stdout) || textoT("main.claudeSinDato"));
 }
 
 /**
@@ -82,11 +83,11 @@ export async function sondearCodex(d: Deps): Promise<Cuenta> {
   const bin = resolverCodex(d.env, d.home, d.esEjecutable, d.plat);
   const r = await d.correr(bin, ["login", "status"], { ...d.env, PATH: pathConLocal(d.env, d.home, d.plat) }, TOPE_CLAUDE);
   if (r.noExiste) return sin(false);
-  if (r.tiempo) return sin(true, "codex no contestó a tiempo");
+  if (r.tiempo) return sin(true, textoT("main.codexTiempo"));
   const dicho = `${r.stdout}\n${r.stderr}`;
   if (/not logged in/i.test(dicho)) return sin(true);
   if (r.code === 0 && /logged in/i.test(dicho)) return { instalado: true, logueado: true, cuenta: null, error: null };
-  return sin(true, ultimaLinea(r.stderr) || ultimaLinea(r.stdout) || "codex no dijo si hay sesión");
+  return sin(true, ultimaLinea(r.stderr) || ultimaLinea(r.stdout) || textoT("main.codexSinDato"));
 }
 
 export async function estadoCuentas(d: Deps, leerAgy = () => sondearAgy(d)): Promise<EstadoCuentas> {
@@ -111,11 +112,30 @@ export const correrReal: Deps["correr"] = (bin, args, env, timeout, cwd) =>
     hijo.stdin?.end();
   });
 
-export function crearSondeoAgy(sondear: () => Promise<Cuenta>) {
+/** Lo mínimo entre dos sondeos de agy pedidos a mano (sin sesión). */
+const ENTRE_SONDEOS_AGY = 10_000;
+
+/**
+ * El último sondeo de agy, con uno solo a la vez. Con sesión se renueva sólo cada 30 minutos (preguntarle a agy es caro y puede abrir cosas);
+ * sin sesión o con error se vuelve a mirar al pedirlo, para que quien recién inició sesión se vea conectado al volver a la ventana.
+ */
+export function crearSondeoAgy(sondear: () => Promise<Cuenta>, ahora: () => number = Date.now) {
   let ultima: Promise<Cuenta> | undefined;
-  const refrescar = () => ultima = sondear().catch(() => sin(true, "no se pudo consultar agy"));
+  let dio: Cuenta | undefined;
+  let cuando = 0;
+  let enCurso = false;
+  const refrescar = () => {
+    if (enCurso) return ultima!;
+    enCurso = true;
+    return (ultima = sondear()
+      .catch(() => sin(true, textoT("main.agyNoConsultado")))
+      .then((c) => {
+        [dio, cuando, enCurso] = [c, ahora(), false];
+        return c;
+      }));
+  };
   return {
-    leer: () => ultima ?? refrescar(),
+    leer: () => (!ultima || (!enCurso && !dio?.logueado && ahora() - cuando >= ENTRE_SONDEOS_AGY) ? refrescar() : ultima),
     programar() {
       void (ultima ?? refrescar());
       const timer = setInterval(refrescar, 30 * 60_000).unref();
