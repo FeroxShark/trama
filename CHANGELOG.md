@@ -1,5 +1,18 @@
 # Cambios
 
+## Sin publicar
+
+- **Podés evitar los modelos que entrenan con lo que escribís.** En Ajustes > OpenCode hay un interruptor, «No usar modelos que entrenan con tus datos». La lista de modelos marca cuáles lo hacen y de cuáles no se sabe.
+- **Un mensaje con una foto sale entero.** Si apretás Enter mientras la foto se prepara, el mensaje espera y sale con ella. Si la foto falla, no sale y te dice por qué.
+- **Un mensaje ya no sale dos veces después de un reinicio.** Si no se puede saber si entró, queda a la vista con el aviso para que lo decidas vos.
+- **Los trabajos frenan cuando Claude llega al 100 %**, en vez de seguir con créditos que se cobran aparte. Los que faltan esperan a que el cupo vuelva.
+- **Pasar un chat por Gemini, OpenCode o DeepSeek Harness ya no le cambia los permisos.** Si algún chat quedó en un modo que no elegiste, volvé a ponerlo desde su caja de escribir.
+- **Lo que un worker dejó a medias no se pierde** cuando otro trabajo usa la misma carpeta.
+- **El celular entra por su identidad y no sólo por su nombre.** Si reinstalás Tailscale en el teléfono, hay que tocar «Volver a permitir» en la PC, en Ajustes > Celular.
+- **Los modelos de Ollama que corren en la nube se tratan como de afuera.** Ya no reciben tu lista de pendientes ni los pedidos que llevan claves.
+- **La lista de trabajos carga mucho más rápido** cuando hay muchos.
+- **Menos textos cortados**, sobre todo en la caja de escribir del celular.
+
 ## 0.4.0
 
 - **Al abrir Trama después de una actualización, te muestra qué cambió**, de a una cosa y con una animación. Podés probarlo ahí mismo, pasar a la siguiente o salir. Se vuelve a ver desde Ajustes > Actualizaciones.

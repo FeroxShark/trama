@@ -1,5 +1,18 @@
 # Changes
 
+## Unreleased
+
+- **You can avoid models that train on what you write.** Settings > OpenCode has a switch, “Don't use models that train on your data”. The model list marks which ones do and which ones are unknown.
+- **A message with a photo goes out whole.** If you press Enter while the photo is being prepared, the message waits and goes out with it. If the photo fails, it is not sent and you are told why.
+- **A message no longer goes out twice after a restart.** If there is no way to know whether it arrived, it stays in view with a notice so you can decide.
+- **Jobs stop when Claude reaches 100%** instead of carrying on with credits that are billed separately. The rest wait for the limit to come back.
+- **Switching a chat to Gemini, OpenCode or DeepSeek Harness no longer changes its permissions.** If a chat was left in a mode you did not choose, set it again from its message box.
+- **What a worker left halfway is not lost** when another job uses the same folder.
+- **The phone is recognised by its identity, not just its name.** If you reinstall Tailscale on the phone, you have to press “Allow again” on the computer, in Settings > Phone access.
+- **Ollama models that run in the cloud are treated as external.** They no longer get your list of pending items, nor requests that contain keys.
+- **The list of jobs loads much faster** when there are many.
+- **Fewer cut-off texts**, especially in the phone's message box.
+
 ## 0.4.0
 
 - **When you open Trama after an update, it shows you what changed**, one thing at a time and with an animation. You can try it right there, go to the next one or leave. You can see it again from Settings > Updates.
