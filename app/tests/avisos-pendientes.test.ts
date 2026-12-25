@@ -237,6 +237,66 @@ test("Trama apagada cuando el worker terminó: al arrancar se descubre y el líd
   assert.equal(t.estados()["w1:fin"], "entregado");
 });
 
+/** Como sale un muerto de verdad de `pa --hilos`: sin `duracion_s` (no dejó `.json`) y con `murio_en`. */
+const muerto = (id: string, ini: number, en: number, extra: Partial<FilaHilo> = {}) => fila(id, "murio", { inicio: ini, duracion_s: null, murio_en: en, ...extra });
+
+test("worker que murió con Trama apagada: el líder se entera al volver, y una sola vez", async () => {
+  const disco = nuevoDisco();
+  const lider: Lider = { proc: false, enTurno: false, mandarFalla: false };
+  const reloj = { ms: (T0 + 1000) * 1000 };
+  await arrancar(disco, lider, reloj).leer([fila("w1", "trabajando", { inicio: T0 }), fila("w2", "trabajando", { inicio: T0 })]);
+  reloj.ms += 3_600_000;
+  const t = arrancar(disco, lider, reloj);
+  // w1 murió después; a w2 lo cortó la luz junto con Trama: lo último que movió es de antes de la última lectura
+  const filas = [muerto("w1", T0, T0 + 1500), muerto("w2", T0, T0 + 700)];
+  await t.leer(filas);
+  assert.deepEqual(t.estados(), { "w1:falla": "pendiente", "w2:falla": "pendiente" });
+  lider.proc = true;
+  await t.cambio();
+  assert.equal(t.llegado().length, 1);
+  assert.match(t.llegado()[0], /w1\): falló/);
+  assert.match(t.llegado()[0], /w2\): falló/);
+  await t.leer(filas);
+  // `pa --limpiar` cierra el rastro días después, con Trama cerrada: la hora de la muerte pasa a ser la de la limpieza
+  reloj.ms += 5 * 24 * 3_600_000;
+  const t2 = arrancar(disco, lider, reloj);
+  await t2.leer([muerto("w1", T0, reloj.ms / 1000 - 60), muerto("w2", T0, reloj.ms / 1000 - 60)]);
+  assert.deepEqual([...t.llegado().slice(1), ...t2.llegado()], [], "ya estaba dicho");
+});
+
+test("al abrir la versión nueva no llueven los muertos viejos: sólo el de después de la última vez, y nada la primera vez", async () => {
+  const lider: Lider = { proc: true, enTurno: false, mandarFalla: false };
+  const reloj = { ms: (T0 + 10_000) * 1000 };
+  const viejos = Array.from({ length: 45 }, (_, i) => muerto(`v${i}`, T0 - 5000, T0 + i));
+  // lo que dejó la versión anterior: sabe cuándo miró por última vez, y no quién andaba
+  const disco: Disco = { cola: null, avisos: JSON.stringify({ version: 1, ultimaVez: T0 + 5000, entradas: [] }) };
+  const t = arrancar(disco, lider, reloj);
+  await t.leer([...viejos, muerto("nuevo", T0 + 4000, T0 + 6000), muerto("frenado", T0 + 4000, T0 + 6000, { frenado_en: T0 + 6000 })]);
+  assert.deepEqual(Object.keys(t.estados()), ["nuevo:falla"]);
+  const primera = arrancar(nuevoDisco(), lider, reloj);
+  await primera.leer(viejos);
+  assert.deepEqual(primera.estados(), {});
+});
+
+test("un colgado ya avisado que después muere con Trama apagada también se avisa", async () => {
+  const lider: Lider = { proc: true, enTurno: false, mandarFalla: false };
+  const reloj = { ms: (T0 + 10_000) * 1000 };
+  const aviso = { tipo: "colgado", clave: "w1:colgado", id: "w1", proyecto: "trama", tarea: "x", modelo: "", jefe_id: JEFE, jefe: "ana", motivo: "", ts: (T0 + 5001) * 1000 };
+  const entrada = { clave: "w1:colgado", jefe_id: JEFE, worker: "w1", aviso, estado: "entregado", ts: aviso.ts };
+  const t = arrancar({ cola: null, avisos: JSON.stringify({ version: 1, ultimaVez: T0 + 5000, vivos: ["w1"], entradas: [entrada] }) }, lider, reloj);
+  await t.leer([muerto("w1", T0, T0 + 4000)]);
+  assert.deepEqual(t.estados(), { "w1:colgado": "entregado", "w1:falla": "entregado" });
+});
+
+test("el que esperó cupo horas y terminó con Trama cerrada cuenta por la hora en que cerró, no por inicio + duración", async () => {
+  const lider: Lider = { proc: true, enTurno: false, mandarFalla: false };
+  const reloj = { ms: (T0 + 10_000) * 1000 };
+  const t = arrancar({ cola: null, avisos: JSON.stringify({ version: 1, ultimaVez: T0 + 5000, entradas: [] }) }, lider, reloj);
+  await t.leer([lista("w1", "entregado", T0, 60, { fin: T0 + 9000 }), lista("w2", "entregado", T0, 60, { fin: T0 + 60 })]);
+  await t.pasar(20_000);
+  assert.deepEqual(Object.keys(t.estados()), ["w1:fin"]);
+});
+
 test("dos workers terminando juntos con el líder a mitad de un turno: un solo mensaje con los dos", async () => {
   const disco = nuevoDisco();
   const lider: Lider = { proc: true, enTurno: true, mandarFalla: false };

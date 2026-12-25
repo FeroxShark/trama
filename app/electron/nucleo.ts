@@ -725,6 +725,7 @@ const avisosL = crearAvisosPendientes({
   filas: () => ultimosHilos as readonly FilaHilo[],
   procesoVivo: (h) => procesoVivoDe(PA_STATE, h),
   leerResultado: (h) => resultadoDeWorker(PA_STATE, h),
+  leerRastro: (h) => rastroDeWorker(PA_STATE, h),
   integracion: (id) => integracionDe(id),
 });
 /**

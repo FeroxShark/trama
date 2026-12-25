@@ -272,6 +272,23 @@ test("--hilos: `verificacion` del .hilo sale tal cual, y sin ella la clave no ap
   assert.equal("verificacion" in hs.get(ids[3]!)!, false);
 });
 
+test("--hilos: `fin` del .hilo sale en lo terminado (cuenta la espera de cupo); en un muerto es `murio_en` y en lo demás no aparece", async () => {
+  const { env, estado } = sandbox({ TZ: "UTC" });
+  const dia = new Date().toISOString().slice(0, 10).replaceAll("-", "");
+  const dir = path.join(estado, "demo");
+  mkdirSync(dir, { recursive: true });
+  const ahora = Math.floor(Date.now() / 1000);
+  const [termino, sinFin, murio] = [1, 2, 3].map((i) => `${dia}-00040${i}-470${i}`) as [string, string, string];
+  for (const id of [termino, sinFin, murio]) writeFileSync(path.join(dir, `${id}.hilo`), `inicio=${ahora - 9000}\ntarea=t\n${id === sinFin ? "" : `fin=${ahora - 60}\n`}`);
+  for (const id of [termino, sinFin]) writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ type: "result", is_error: false, result: "RESULTADO: x\nDECISION: nada\n", duration_ms: 1000 }));
+  const r = await pa(["--hilos", "--json"], env, { globales: { hilos: (a, x) => cmdHilos(x, a) } });
+  assert.equal(r.rc, 0, r.e);
+  const hs = new Map((JSON.parse(r.o) as { hilos: Record<string, unknown>[] }).hilos.map((h) => [h.id, h]));
+  assert.deepEqual([hs.get(termino)!.fin, hs.get(termino)!.duracion_s], [ahora - 60, 1]);
+  assert.equal("fin" in hs.get(sinFin)!, false);
+  assert.deepEqual([hs.get(murio)!.estado, hs.get(murio)!.murio_en, hs.get(murio)!.duracion_s, "fin" in hs.get(murio)!], ["murio", ahora - 60, null, false]);
+});
+
 test("--hilos: el código de salida durable manda: una corrida con rc≠0 o is_error no queda lista ni con decisión, y cobrarla no cambia su rc (B081, B085)", async () => {
   const { env, estado } = sandbox({ TZ: "UTC" });
   const d = new Date();

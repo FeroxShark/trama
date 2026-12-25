@@ -611,6 +611,8 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
     ...(noVacio(H.cupo_retomas) === null || h.vivo !== "" ? {} : { cupo_retomas: num(H.cupo_retomas) }),
     murio_en: murioEn,
     murio_en_exacta: estado === "murio" ? fin !== null : null,
+    // sólo si terminó y se sabe: `inicio` + `duracion_s` no cuenta lo que esperó cupo (avisos-pendientes.ts)
+    ...(estado !== "murio" && h.vivo === "" && fin !== null ? { fin } : {}),
     inicio: ini,
     duracion_s: duracion,
     puesto: esLeer ? null : (noVacio(H.puesto) ?? noVacio(C.puesto)),

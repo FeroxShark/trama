@@ -22,7 +22,15 @@ import type { Env } from "./cli/pa/entorno.ts";
 import type { AvisoRemoto } from "./workers-remotos.ts";
 
 /** Una fila de `pa --hilos` con lo que hace falta para saber cuándo terminó. */
-export type FilaHilo = FilaWorker & { inicio?: number | null; duracion_s?: number | null; archivado?: boolean | null };
+export type FilaHilo = FilaWorker & {
+  inicio?: number | null;
+  duracion_s?: number | null;
+  archivado?: boolean | null;
+  /** Cuándo murió (epoch s). Un `murio` no tiene `duracion_s`: sale del `.json`, que justamente falta. */
+  murio_en?: number | null;
+  /** La hora en que `pa` lo vio terminar (el `fin=` del `.hilo`): cuenta la espera de cupo, que `duracion_s` no trae. */
+  fin?: number | null;
+};
 
 export type EstadoEntrada = "retenido" | "pendiente" | "encolado" | "entregado" | "descartado";
 
@@ -71,6 +79,8 @@ export type Deps = {
   filas: () => readonly FilaHilo[];
   /** `descubrir`: el `result` completo de un worker que terminó (para su resultado compacto en el aviso). Sin esto, el aviso va sin él. */
   leerResultado?: (h: FilaWorker) => Promise<string>;
+  /** `descubrir`: el final de lo que dejó escrito un worker que murió, para decir por qué. Sin esto, el aviso va sin motivo. */
+  leerRastro?: (h: FilaWorker) => Promise<string>;
   /** Cómo está la integración de un worker que terminó, al momento de decírselo al líder («integrada sola» o «espera integración: …»). */
   integracion?: (id: string) => string | undefined;
   /** `descubrir`: ¿un worker listado `murio` sigue corriendo? Sin esto, no. */
@@ -106,6 +116,8 @@ export function crearAvisosPendientes(d: Deps) {
   let entradas: Entrada[] = [];
   /** epoch s de la última lista que se miró: los workers que terminaron después y nadie anotó se descubren. `null`: primera vez. */
   let ultimaVez: number | null = null;
+  /** Los que andaban en esa lista. Uno de ellos que ahora está muerto murió después, diga lo que diga `murio_en`. `null`: no se guardó. */
+  let vivos: ReadonlySet<string> | null = null;
   /** Las claves ya recibidas de otra máquina → cuándo (epoch ms): un reenvío no repite el aviso. */
   let remotos: Record<string, number> = {};
   /** Importadas que todavía no se confirmaron en disco: no se entregan. */
@@ -128,7 +140,7 @@ export function crearAvisosPendientes(d: Deps) {
     const t = ahora();
     entradas = entradas.filter((e) => (e.estado === "entregado" || e.estado === "descartado" ? t - e.ts < GUARDAR_ENTREGADOS_MS : t - e.ts < VENCE_PENDIENTE_MS));
     if (entradas.length > MAX_ENTRADAS) entradas = entradas.slice(-MAX_ENTRADAS);
-    return JSON.stringify({ version: 1, ultimaVez, entradas, ...(Object.keys(remotos).length ? { remotos } : {}) });
+    return JSON.stringify({ version: 1, ultimaVez, ...(vivos ? { vivos: [...vivos] } : {}), entradas, ...(Object.keys(remotos).length ? { remotos } : {}) });
   };
   const guardar = () => {
     try {
@@ -247,6 +259,7 @@ export function crearAvisosPendientes(d: Deps) {
         const j = JSON.parse(json ?? "");
         if (j?.version !== 1) return;
         if (typeof j.ultimaVez === "number") ultimaVez = j.ultimaVez;
+        if (Array.isArray(j.vivos)) vivos = new Set(j.vivos.filter((x: unknown) => typeof x === "string"));
         if (Array.isArray(j.entradas)) entradas = j.entradas.filter(esEntrada);
         if (j.remotos && typeof j.remotos === "object") remotos = { ...j.remotos };
       } catch {
@@ -390,17 +403,29 @@ export function crearAvisosPendientes(d: Deps) {
     async descubrir(lista: readonly FilaHilo[]): Promise<void> {
       const t = Math.floor(ahora() / 1000);
       const desde = ultimaVez;
+      const andaban = vivos;
+      const andan = new Set(lista.filter((h) => vivo(h)).map((h) => h.id));
       ultimaVez = t;
+      vivos = andan;
       if (desde === null) return void guardar();
       for (const h of lista) {
         const jefe = jefeLocal(h);
-        const terminado = TERMINADOS.has(h.estado) || (h.estado === "murio" && !h.frenado_en);
-        if (!jefe || !terminado || h.archivado || h.inicio == null || h.duracion_s == null) continue;
-        const fin = h.inicio + h.duracion_s;
-        if (fin <= desde - 5) continue;
-        if (entradas.some((e) => e.worker === h.id && e.ts >= fin * 1000)) continue;
-        if (h.estado === "murio" && (await d.procesoVivo?.(h).catch(() => false))) continue;
-        const detalle = motivoDe(h.resultado ?? "");
+        const murio = h.estado === "murio";
+        const terminado = TERMINADOS.has(h.estado) || (murio && !h.frenado_en);
+        if (!jefe || !terminado || h.archivado || h.inicio == null) continue;
+        const andaba = andaban?.has(h.id) === true;
+        const fin = murio ? h.murio_en : (h.fin ?? (h.duracion_s == null ? null : h.inicio + h.duracion_s));
+        // La hora de una muerte puede ser la del último archivo que tocó o la de una limpieza posterior: si se sabe quién andaba, manda eso.
+        const nuevo = andaba || (murio && andaban ? h.inicio > desde - 5 : fin != null && fin > desde - 5);
+        if (!nuevo) continue;
+        // Ya anotado: después de que terminó o, de un muerto que andaba, después de esa lectura. Haberlo visto colgado no es haberlo visto terminar.
+        const dicho = (murio && andaba ? desde : (fin ?? h.inicio)) * 1000;
+        if (entradas.some((e) => e.worker === h.id && e.aviso.tipo !== "colgado" && e.ts >= dicho)) continue;
+        if (murio && (await d.procesoVivo?.(h).catch(() => false))) {
+          andan.add(h.id);
+          continue;
+        }
+        const detalle = motivoDe(`${murio ? ((await d.leerRastro?.(h).catch(() => "")) ?? "") : ""}\n${h.resultado ?? ""}`);
         const raw = h.estado === "murio" ? "" : await d.leerResultado?.(h).catch(() => "") ?? "";
         const a: AvisoWorker = {
           tipo: h.estado === "murio" ? "falla" : "fin",
