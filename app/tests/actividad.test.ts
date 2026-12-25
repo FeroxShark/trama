@@ -268,14 +268,14 @@ test("vista: varias herramientas a la vez se cuentan, con su resumen y una ficha
   const hace = bash("npm test");
   const paralelas = [par("Task", "espera", "delegar"), par("Bash", "corriendo"), par("Grep", "listo", "buscar")];
   const v = vistaDe({ act: clasificar(hace), hace, pasos: [], paralelas });
-  assert.equal(v.verbo, "Esperando 3 cosas en paralelo");
+  assert.equal(v.verbo, "Haciendo 3 cosas a la vez");
   assert.equal(v.sub, "1 lista · 1 corriendo · 1 en espera");
   assert.equal(v.n, 3);
   assert.equal(v.detalle.tipo, "chips");
   cambiarIdioma("en");
-  assert.equal(vistaDe({ act: clasificar(hace), hace, pasos: [], paralelas }).verbo, "Waiting on 3 things in parallel");
+  assert.equal(vistaDe({ act: clasificar(hace), hace, pasos: [], paralelas }).verbo, "Doing 3 things at once");
   cambiarIdioma("es");
-  // Todas terminadas, o una sola: no es «en paralelo».
+  // Todas terminadas, o una sola: no es «a la vez».
   assert.equal(hayParalelas([par("Bash", "listo"), par("Grep", "listo")]), false);
   assert.equal(hayParalelas([par("Bash", "corriendo")]), false);
   assert.equal(hayParalelas([par("Bash", "corriendo"), par("Grep", "error")]), true);

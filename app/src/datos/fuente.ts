@@ -189,6 +189,8 @@ export interface Fuente {
   /** `maquina`: la del líder al que va (o la elegida para uno nuevo): la ruta que vuelve es de esa máquina. */
   liderArchivo(nombre: string, datos: Uint8Array, maquina?: string): Promise<string>;
   liderParar(sid: string): Promise<void>;
+  /** Frena una tarea de fondo de ese líder; falla con el motivo si no se pudo. */
+  liderFrenarTarea(sid: string, tarea: string): Promise<void>;
   /** Dictar: el WAV 16 kHz mono de lo grabado (src/hilo/dictado.ts) → el texto que dijo; no se manda solo. */
   dictar(datos: Uint8Array): Promise<string>;
   /** Con qué modelo de Handy se dicta (Ajustes): los que hay en la máquina del motor y el que rige. */
@@ -2782,6 +2784,7 @@ const fija: Fuente = {
   async liderArchivo(nombre) {
     return `/tmp/trama-adjuntos/${nombre}`;
   },
+  async liderFrenarTarea() {},
   async liderParar(sid) {
     // `lider-trabajando` con `HILOS_VARIANTE=parado`: el Parar de la caja hace lo mismo que con `claude` de verdad.
     if (MODO.captura !== "lider-trabajando" || MODO.variante !== "parado") return;
@@ -3762,6 +3765,9 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     return m.lider.archivo({ nombre, datos, ...(maquina ? { maquina } : {}) }).catch((e) => {
       throw new Error(mensaje(e));
     });
+  },
+  async liderFrenarTarea(sid, tarea) {
+    await m.lider.frenarTarea(sid, tarea);
   },
   async liderParar(sid) {
     await m.lider.parar(sid).catch(() => {});

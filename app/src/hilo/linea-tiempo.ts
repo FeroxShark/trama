@@ -3,6 +3,7 @@
 import type { Mensaje } from "../datos/contrato";
 import { iconoDe, type Icono, type Paralela } from "./actividad-logica";
 import { archivoDe, usosDe } from "./herramientas";
+import { esperaDeWorker, type EsperaWorker } from "./techo-logica";
 import type { ArchivoDeHerramienta } from "../../electron/archivo-ruta.ts";
 
 /** Cómo va una herramienta: sin resultado y la última del turno, corriendo; con resultado, ok o error; una anterior sin resultado, nada. */
@@ -16,7 +17,7 @@ export type EstadoLinea = "corriendo" | "ok" | "error" | null;
  */
 export type LineaTiempo =
   | { tipo: "pensamiento"; key: string; texto: string }
-  | { tipo: "herramienta"; key: string; icono: Icono; nombre: string; detalle: string; estado: EstadoLinea; /** El archivo que lee, escribe o edita (si es de archivo y trae la ruta). */ archivo?: ArchivoDeHerramienta };
+  | { tipo: "herramienta"; key: string; icono: Icono; nombre: string; detalle: string; estado: EstadoLinea; /** El archivo que lee, escribe o edita (si es de archivo y trae la ruta). */ archivo?: ArchivoDeHerramienta; /** Un comando que sólo espera workers. */ espera?: EsperaWorker };
 
 export function lineaDeTiempo(msgs: Mensaje[], transcript: string | null = null): LineaTiempo[] {
   const out: LineaTiempo[] = [];
@@ -29,7 +30,8 @@ export function lineaDeTiempo(msgs: Mensaje[], transcript: string | null = null)
       const estado: EstadoLinea = r ? (r.error ? "error" : "ok") : ultimo ? "corriendo" : null;
       const icono = iconoDe({ que: "herramienta", nombre: u.nombre, detalle: u.resumen || null });
       const archivo = archivoDe(u);
-      out.push({ tipo: "herramienta", key: `h${m.i}.${j}`, icono, nombre: u.nombre, detalle: u.resumen, estado, ...(archivo ? { archivo } : {}) });
+      const espera = u.nombre === "Bash" ? esperaDeWorker(u.det?.entrada.command) : null;
+      out.push({ tipo: "herramienta", key: `h${m.i}.${j}`, icono, nombre: u.nombre, detalle: u.resumen, estado, ...(archivo ? { archivo } : {}), ...(espera ? { espera } : {}) });
     });
   });
   return out;
@@ -51,6 +53,7 @@ export function paralelasDe(lineas: LineaTiempo[]): Paralela[] {
       nombre: x.nombre,
       icono: x.icono,
       detalle: x.detalle,
+      ...(x.espera ? { espera: x.espera } : {}),
       estado: x.estado === "error" ? "error" : x.estado === "corriendo" ? (x.icono === "delegar" ? "espera" : "corriendo") : "listo",
     }));
 }

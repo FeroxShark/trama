@@ -49,6 +49,7 @@ import {
   lineaModelo,
   lineaModo,
   lineaParar,
+  lineaFrenarTarea,
   lineaPermiso,
   aplicarModo,
   autoaprueba,
@@ -2913,6 +2914,14 @@ export const cancelarRevision = (sid: string) => revisiones.cancelar(String(sid)
 export const reintentarRevision = (sid: string) => revisiones.reintentar(String(sid), (t) => entregaRevision(String(sid), t));
 /** Saca de la vista la última revisión terminada. */
 export const descartarRevision = (sid: string) => revisiones.descartar(String(sid));
+
+/** Frena una tarea de fondo de ese líder (un Bash o un Agent), sin tocar el turno. Sólo `claude` con el proceso vivo: los demás no tienen tareas con id. */
+export async function frenarTarea(sid: string, tarea: string): Promise<void> {
+  const p = procs.get(sid);
+  if (!p || p.clase !== "claude" || !/^[\w-]{1,64}$/.test(tarea)) throw errorT("main.tareaNoFreno");
+  const r = await control(p, (id) => lineaFrenarTarea(id, tarea));
+  if (!r?.ok) throw errorT("main.tareaNoFreno");
+}
 
 /** Parar la respuesta: interrupt por stdin; si no contesta, SIGINT. */
 export function parar(sid: string) {

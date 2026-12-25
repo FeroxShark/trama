@@ -180,6 +180,7 @@ export type Main = {
     /** Guarda un archivo adjunto (no imagen) y devuelve su ruta absoluta. */
     archivo(x: { nombre: string; datos: Uint8Array }): Promise<string>;
     parar(sid: string): Promise<void>;
+    frenarTarea(sid: string, tarea: string): Promise<void>;
     /** Cambiar el modo de permisos (vivo: `set_permission_mode`; dormido: para el próximo `--resume`). */
     modo(x: { sid: string; modo: string }): Promise<void>;
     cuenta(x: { sid: string; cuenta: string }): Promise<void>;

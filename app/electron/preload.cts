@@ -168,6 +168,7 @@ const puente = {
     mandarYa: (x: unknown): Promise<void> => invocar("lider:mandarYa", x),
     archivo: (x: unknown): Promise<string> => invocar("lider:archivo", x),
     parar: (sid: string): Promise<void> => invocar("lider:parar", sid),
+    frenarTarea: (sid: string, tarea: string): Promise<void> => invocar("lider:frenarTarea", sid, tarea),
     modo: (x: unknown): Promise<void> => invocar("lider:modo", x),
     cuenta: (x: unknown): Promise<void> => invocar("lider:cuenta", x),
     ausencia: (x: unknown): Promise<unknown> => invocar("lider:ausencia", x),

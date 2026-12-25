@@ -135,7 +135,7 @@ test("varias herramientas a la vez: una línea de resumen y las fichas con palab
     { nombre: "Grep", icono: "buscar" as const, estado: "listo" as const, detalle: "«x»" },
   ];
   const html = tarjeta({ hace: bash("npm test"), paralelas });
-  assert.match(sinMarcas(html), /Esperando 3 cosas en paralelo.*1 lista · 1 corriendo · 1 en espera/);
+  assert.match(sinMarcas(html), /Haciendo 3 cosas a la vez.*1 lista · 1 corriendo · 1 en espera/);
   assert.doesNotMatch(html, /tv-chips|Subagente · en espera|explorar/);
   const abierta = sinMarcas(tarjeta({ hace: bash("npm test"), paralelas, abierto: true }));
   assert.match(abierta, /Subagente · en espera.*Bash · corriendo.*Grep · listo/);

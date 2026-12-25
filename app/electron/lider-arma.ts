@@ -407,6 +407,9 @@ const pedido = (id: string, request: object) => JSON.stringify({ type: "control_
 /** El pedido de interrupción (lo contesta con un `control_response`). */
 export const lineaParar = (id: string) => pedido(id, { subtype: "interrupt" });
 
+/** Frenar una sola tarea de fondo, sin cortar el turno (contesta `success` o el motivo, y la sesión recibe su `<task-notification>`). */
+export const lineaFrenarTarea = (id: string, tarea: string) => pedido(id, { subtype: "stop_task", task_id: tarea });
+
 /** Cambiar el modo de permisos de la sesión viva (contesta `{ mode }` y manda `system/status` con `permissionMode`). */
 export const lineaModo = (id: string, modo: Modo) => pedido(id, { subtype: "set_permission_mode", mode: modo });
 

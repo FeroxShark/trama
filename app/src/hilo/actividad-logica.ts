@@ -2,6 +2,7 @@
 // referencias/maquetas/actividad): el tipo de escena (pensando, web, código, editando, comando, delegando, permiso,
 // escribiendo), el verbo, lo concreto en una pastilla y los pasos que ya pasaron. Sin React: devuelve claves
 // (`hz.*`) y textos ya limpios; los traduce la vista.
+import type { EsperaWorker } from "./techo-logica.ts";
 import type { HaceLider } from "../datos/contrato";
 import { t, type Clave } from "../i18n/index.ts";
 import { esEspera } from "./accion-tipo.ts";
@@ -303,7 +304,7 @@ const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 export type EstadoParalela = "corriendo" | "espera" | "listo" | "error";
 
 /** Una de las herramientas que el modelo lanzó juntas en un mismo mensaje (`paralelasDe`, src/hilo/linea-tiempo.ts). */
-export type Paralela = { nombre: string; icono: Icono; estado: EstadoParalela; detalle: string };
+export type Paralela = { nombre: string; icono: Icono; estado: EstadoParalela; detalle: string; /** Sólo espera workers (`pa --esperar`): el techo la cuenta como ellos. */ espera?: EsperaWorker };
 
 /** Lo que va en el renglón de abajo de la tarjeta: el comando o lo concreto (mono), lo que piensa (texto), una ficha por herramienta o nada. */
 export type DetalleVista = { tipo: "mono" | "texto"; texto: string } | { tipo: "chips"; items: Paralela[] } | { tipo: "vacio" };

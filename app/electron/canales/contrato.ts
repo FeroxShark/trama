@@ -98,6 +98,7 @@ export const CANALES = [
   ["lider:mandarYa", "invoke"],
   ["lider:archivo", "invoke"],
   ["lider:parar", "invoke"],
+  ["lider:frenarTarea", "invoke"],
   ["lider:modo", "invoke"],
   ["lider:cuenta", "invoke"],
   ["lider:ausencia", "invoke"],

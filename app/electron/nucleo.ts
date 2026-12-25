@@ -2958,6 +2958,7 @@ export function armarNucleo() {
     cierreChats.paro(String(sid));
     return lider.parar(String(sid));
   });
+  manejar("lider:frenarTarea", (_e, sid: unknown, tarea: unknown) => lider.frenarTarea(String(sid), String(tarea)));
   // "Cerrar y parar todo" con la ventana como cliente: la ventana se lo pide al motor (no existe por red: SOLO_VENTANA).
   manejar("app:pararTodo", (_e, forzar: unknown) => pararTodo(forzar === true));
   manejar("lider:modo", (_e, x: { sid: string; modo: string }) => lider.cambiarModo(String(x?.sid), x?.modo));
