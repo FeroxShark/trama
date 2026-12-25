@@ -2719,7 +2719,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "ajustes.celNoAplico": "No se pudo aplicar: {error}",
   "ajustes.celNuncaEntro": "Todavía no entró",
   "ajustes.celQuitarAcceso": "Quitar acceso",
-  "ajustes.celCambiado": "No entra: llegó con este nombre un equipo con otra identidad de Tailscale. Si reinstalaste Tailscale o cambiaste de equipo, volvé a permitirlo; si no reconocés el cambio, quitale el acceso.",
+  "ajustes.celCambiado": "No entra: cambió la identidad del equipo. Si reinstalaste Tailscale o lo cambiaste, volvé a permitirlo; si no, quitale el acceso.",
   "ajustes.celPermitir": "Volver a permitir",
   "ajustes.celSinTsT": "Falta Tailscale en esta computadora",
   "ajustes.celSinTsWin": "Instalá Tailscale para Windows desde tailscale.com/download (o con «winget install Tailscale.Tailscale» en una terminal) y entrá con tu cuenta. Trama lo encuentra solo en Archivos de programa.",
