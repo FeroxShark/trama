@@ -101,7 +101,7 @@ export type Main = {
   /** Las novedades de cada versión (electron/novedades.ts): lo que contesta va sin validar (`novedadesDe`). */
   novedades: {
     leer(idioma?: string): Promise<unknown>;
-    cerrar(version: string): Promise<void>;
+    cerrar(version: string, cual?: "queCambio"): Promise<void>;
   };
   /** El modo de gasto de `pa` (`plan.json`): ahorrar / normal / gastar y hasta cuándo, más los días ausentes vigentes. */
   planDia: {

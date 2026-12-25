@@ -79,7 +79,7 @@ const puente = {
   /** Las novedades de cada versión: el CHANGELOG del build y la última que se cerró con «Listo». */
   novedades: {
     leer: (idioma?: string): Promise<unknown> => invocar("novedades:leer", idioma),
-    cerrar: (version: string): Promise<void> => invocar("novedades:cerrar", version),
+    cerrar: (version: string, cual?: "queCambio"): Promise<void> => invocar("novedades:cerrar", version, cual),
   },
   planDia: {
     leer: (): Promise<unknown> => invocar("planDia:leer"),

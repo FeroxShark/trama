@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { guardarNovedadesVista, novedadesVista, idiomaGuardado } from "./preferencias.js";
+import { guardarNovedadesVista, guardarQueCambio, novedadesVista, queCambioVista, idiomaGuardado } from "./preferencias.js";
 import { versionInstalada } from "./actualizacion-trama.js";
 import { combinarCambios } from "./novedades-cambios.js";
 
@@ -10,6 +10,8 @@ export type Novedades = {
   texto: string;
   actual: string | null;
   vista: string | null;
+  /** La de la pantalla «Qué cambió»; null = nunca se vio. */
+  queCambio: string | null;
 };
 
 async function leerPrimero(rutas: readonly URL[]): Promise<string> {
@@ -36,8 +38,11 @@ export async function leerCambios(idiomaORutas?: string | readonly URL[], rutasE
 
 export async function leerNovedades(idioma?: string): Promise<Novedades> {
   const actual = versionInstalada();
+  // En orden: ver `queCambioVista`.
+  const queCambio = await queCambioVista(actual);
   const [texto, vista] = await Promise.all([leerCambios(idioma), novedadesVista(actual)]);
-  return { texto, actual, vista };
+  return { texto, actual, vista, queCambio };
 }
 
-export const cerrarNovedades = (version: unknown) => guardarNovedadesVista(version);
+/** `cual` "queCambio": la marca de la pantalla «Qué cambió»; sin él, la de la pastilla de novedades. */
+export const cerrarNovedades = (version: unknown, cual?: unknown) => (cual === "queCambio" ? guardarQueCambio(version) : guardarNovedadesVista(version));

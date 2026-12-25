@@ -159,6 +159,7 @@ import { useAlAbrirEspera, useEspera } from "./useEspera";
 import { useProgramados } from "../programados";
 import { sinPospuestas } from "../programados-logica";
 import { AvisosRiel } from "./AvisosRiel";
+import { alPedirChat, entrarQueCambio } from "../novedades/control";
 import { ColaSudoHost } from "../hilo/ColaSudo";
 import { es } from "../atajos";
 import { abrirSalir } from "../paneles/Salir";
@@ -2769,6 +2770,22 @@ export function Barra() {
     setPanel("registro");
   };
   useEffect(() => alPedirRegistro(() => traerRegistro.current()), []);
+  // «Probarlo» de «Qué cambió» en algo del chat: el abierto, o el primero de la lista.
+  const volverAlChat = useRef(() => {});
+  volverAlChat.current = () => {
+    const lider = lideres.find((l) => !l.caido);
+    if (activa?.startsWith(LIDER)) abrir(activa);
+    else if (lider) abrir(LIDER + lider.id);
+    else abrirLiderNuevo();
+  };
+  useEffect(() => alPedirChat(() => volverAlChat.current()), []);
+  // «Qué cambió» se abre sola al entrar, con todo cargado, salvo que algo esté esperando a la persona.
+  const hayPedido = useRef(false);
+  hayPedido.current = lideres.some((l) => !l.caido && (l.pide || l.espera?.motivo === "pide"));
+  const cargado = listosLideres && hilos !== null;
+  useEffect(() => {
+    if (cargado) void entrarQueCambio(() => hayPedido.current);
+  }, [cargado]);
   // En el celular quedan el Tablero, «Más» y Ajustes (y Privado cuando tiene algo para decir); lo demás va al menú de «Más».
   const enMas: [CualPanel, string][] = angosto
     ? [

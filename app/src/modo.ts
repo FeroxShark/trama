@@ -108,6 +108,8 @@ const CAPTURAS = [
   "instalando-lento",
   // Las novedades de la versión recién instalada en el pie: cerrada y abierta (`HILOS_VARIANTE=abierto`).
   "novedades",
+  // «Qué cambió» abierta (src/novedades); `HILOS_VARIANTE=paso3` abre en esa lámina.
+  "que-cambio",
   // "Falta configurar" en el pie (Handy y Ollama por instalar), cerrada y abierta.
   "setup",
   "setup-abierto",

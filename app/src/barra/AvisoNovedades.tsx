@@ -1,9 +1,10 @@
 // «Novedades», la pastilla junto a «Trama» (AvisosRiel.tsx): tras arrancar con una versión nueva abre un globito con las viñetas de
 // esa versión (y de las intermedias si saltó varias) del CHANGELOG.md del build. Cerrarlo de cualquier forma las da por vistas y la
 // pastilla se va (guarda la versión en preferencias.json: ventana y celular comparten). Sin toasts ni sonidos y sin abrirse solo.
+// Con escenas sin ver, la pastilla dice «Qué cambió» y abre esa pantalla (src/novedades), que si no estorba ya se abrió sola.
 // En la primera instalación no aparece. La regla de qué mostrar es pura (`versionesAMostrar`, electron/novedades-cambios.ts); los
 // textos del historial, en Ajustes.
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Sparkles } from "lucide-react";
 import { fuente } from "../datos/fuente";
 import { parsearCambios, versionesAMostrar, type Entrada } from "../../electron/novedades-cambios";
@@ -11,6 +12,7 @@ import { useFoco } from "../foco";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
+import { abrirPendiente, estadoQueCambio, prepararQueCambio, suscribirQueCambio } from "../novedades/control";
 import { Vinetas } from "../ui/Vinetas";
 import { soloCierra } from "../toque-afuera";
 import "./novedades.css";
@@ -24,7 +26,8 @@ export const AvisoNovedades = memo(function AvisoNovedades() {
 
   useEffect(() => {
     let vivo = true;
-    void fuente.novedades(id).then((n) => {
+    // Primero la pantalla: así la pastilla no dice una cosa y cambia a otra.
+    void prepararQueCambio().then(() => fuente.novedades(id)).then((n) => {
       if (!vivo || !n.actual) return;
       const entradas = versionesAMostrar(parsearCambios(n.texto), n.vista, n.actual);
       if (entradas.length > 0) setEstado({ version: n.actual, entradas });
@@ -53,7 +56,20 @@ export const AvisoNovedades = memo(function AvisoNovedades() {
     return () => removeEventListener("pointerdown", afuera, true);
   }, [abierto, version, listo]);
 
-  if (!estado) return null;
+  const qc = useSyncExternalStore(suscribirQueCambio, estadoQueCambio, estadoQueCambio);
+  if (qc.pendiente)
+    return (
+      <div className="avc avn">
+        <button type="button" className="avc-b" aria-haspopup="dialog" aria-label={t("qc.nombre")} onClick={abrirPendiente}>
+          <Sparkles className="avn-i" size={11} strokeWidth={2.2} aria-hidden="true" />
+          <span className="avc-p" aria-hidden="true" />
+          <span className="ra-corta">{t("qc.nombre")}</span>
+          <span className="ra-larga">{t("qc.nombre")}</span>
+        </button>
+      </div>
+    );
+
+  if (!estado || qc.vista) return null;
   const { entradas } = estado;
   const titulo = t("nov.disponible", { v: estado.version });
 

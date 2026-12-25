@@ -164,7 +164,8 @@ export interface Fuente {
   /** Las novedades de cada versión: el CHANGELOG del build, la versión que corre y la última cerrada con «Listo». */
   novedades(id?: string): Promise<EstadoNovedades>;
   /** «Listo»: las novedades hasta esa versión ya se vieron (no vuelven a avisar). */
-  cerrarNovedades(version: string): void;
+  /** `cual` "queCambio": la marca de la pantalla «Qué cambió». */
+  cerrarNovedades(version: string, cual?: "queCambio"): void;
   /** Un cambio de las guías (vista, apagar/prender, reiniciar); devuelve el estado que quedó. */
   guardarGuias(op: OpGuias): Promise<EstadoGuias>;
   /** Empieza a mirar el consumo de esos líderes y workers (o cambia cuáles) y contesta cómo está. */
@@ -1551,10 +1552,12 @@ let sinContestarFijo: ConfigSinContestar = CONFIG_SIN_CONTESTAR;
 /** Las guías sin motor (el navegador): en el almacenamiento local, si hay; si no (ventana privada, bloqueado) valen sólo mientras la página siga abierta. Las capturas no recuerdan nada. */
 let guiasMemoria: EstadoGuias = GUIAS_VACIO;
 /** Lo que contesta `novedades:leer`, validado: sin texto no hay novedades, y una versión que no es X.Y.Z es "no sé". */
-export type EstadoNovedades = { texto: string; actual: string | null; vista: string | null };
+export type EstadoNovedades = { texto: string; actual: string | null; vista: string | null; queCambio: string | null };
 export const novedadesDe = (x: unknown): EstadoNovedades => {
   const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
-  return { texto: typeof o.texto === "string" ? o.texto : "", actual: versionNormal(o.actual), vista: versionNormal(o.vista) };
+  const actual = versionNormal(o.actual);
+  // Un motor de antes no manda `queCambio` ni sabe guardarlo: se da por vista.
+  return { texto: typeof o.texto === "string" ? o.texto : "", actual, vista: versionNormal(o.vista), queCambio: "queCambio" in o ? versionNormal(o.queCambio) : actual };
 };
 
 /**
@@ -1614,7 +1617,9 @@ const CAMBIOS_FIJOS_EN = `# Changes
 function novedadesFijas(id?: string): EstadoNovedades {
   const lang = id ?? idioma();
   const nuevas = MODO.real || CON_AVISOS || MODO.captura === "novedades" || (MODO.captura === "ajustes" && MODO.variante === "novedades");
-  return { texto: lang === "en" ? CAMBIOS_FIJOS_EN : CAMBIOS_FIJOS, actual: "0.2.57", vista: nuevas ? "0.2.55" : "0.2.57" };
+  // La pantalla «Qué cambió» sólo se abre en su captura; con 9.9.9 entran las escenas de cualquier versión.
+  if (MODO.captura === "que-cambio") return { texto: lang === "en" ? CAMBIOS_FIJOS_EN : CAMBIOS_FIJOS, actual: "9.9.9", vista: "9.9.9", queCambio: null };
+  return { texto: lang === "en" ? CAMBIOS_FIJOS_EN : CAMBIOS_FIJOS, actual: "0.2.57", vista: nuevas ? "0.2.55" : "0.2.57", queCambio: "0.2.57" };
 }
 
 function guiasLocal(op?: OpGuias): EstadoGuias {
@@ -3711,8 +3716,8 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   async novedades(id?: string) {
     return novedadesDe(await m.novedades.leer(id ?? idioma()).catch(() => null));
   },
-  cerrarNovedades(version) {
-    void m.novedades.cerrar(version).catch(() => {});
+  cerrarNovedades(version, cual) {
+    void m.novedades.cerrar(version, cual).catch(() => {});
   },
   async guardarGuias(op) {
     return normalizarGuias(await m.preferencias.guiasOp(op).catch(() => null));

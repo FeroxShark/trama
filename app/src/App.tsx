@@ -12,6 +12,7 @@ import { Guia } from "./guia/Guia";
 import { ApoyoDemo } from "./ui/ApoyoDemo";
 import { BarraCupoDemo } from "./ui/BarraCupoDemo";
 import { MODO } from "./modo";
+import { PorteroQueCambio } from "./novedades/Portero";
 
 // La pantalla de B0 queda detrás de `HILOS_GUION=b0` para volver a medir el motor pelado.
 // Va en un chunk aparte: el import() sólo corre cuando se renderiza (sólo con MODO.guion === "b0").
@@ -49,6 +50,7 @@ export function App() {
       <Guia />
       <PasoLanzar />
       <ActualizarCelu />
+      <PorteroQueCambio />
     </>
   );
 }

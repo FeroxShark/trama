@@ -88,6 +88,7 @@ export const ITEMS: readonly Item[] = [
 
   { cat: "actualizaciones", nombre: "carcasa.act", que: "carcasa.actQue", sin: "windows update version buscar check descargar download reiniciar restart exe trama github release novedades" },
   { cat: "actualizaciones", nombre: "salud.titulo", que: "salud.tituloQue", sin: "salud health todo bien all good vueltas de version rollback reinicios lentos slow restarts lideres cortados cut off avisos descartados dropped notices 30 dias days" },
+  { cat: "actualizaciones", nombre: "qc.nombre", que: "qc.verQue", sin: "novedades que cambio what changed whats new tour recorrido animacion ver de nuevo" },
   { cat: "actualizaciones", nombre: "nov.titulo", que: "nov.tituloQue", sin: "novedades changelog cambios changes notas release notes versiones versions historial history que trajo whats new news" },
   { cat: "actualizaciones", nombre: "carcasa.restos", que: "carcasa.restosQue", sin: "windows limpiar clean restos leftovers versiones anteriores previous desinstalar uninstall", soloWindows: true },
 

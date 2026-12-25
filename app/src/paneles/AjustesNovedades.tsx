@@ -8,6 +8,7 @@ import { useSabido } from "../datos/sabido";
 import { parsearCambios, versionNormal, type Entrada } from "../../electron/novedades-cambios";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
+import { hayQueVer, verQueCambio } from "../novedades/control";
 import { Vinetas } from "../ui/Vinetas";
 import type { FilaDato } from "./AjustesEditar";
 import "./novedades-ajustes.css";
@@ -25,8 +26,24 @@ export function Novedades({ Dato }: { Dato: FilaDato }) {
     };
   }, [id]);
 
+  const [hay, setHay] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    void hayQueVer().then((h) => vivo && setHay(h));
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
   return (
     <section className="pn-sec nov-sec">
+      {hay ? (
+        <Dato nombre="qc.nombre" que="qc.verQue">
+          <button type="button" className="btn2" onClick={() => void verQueCambio()}>
+            {t("qc.ver")}
+          </button>
+        </Dato>
+      ) : null}
       <Dato nombre="nov.titulo" que="nov.tituloQue">
         {lista && lista.entradas.length > 0 ? t(lista.entradas.length === 1 ? "nov.versiones1" : "nov.versiones", { n: lista.entradas.length }) : lista === null ? t("ajustes.locMirando") : null}
       </Dato>

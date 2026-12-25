@@ -98,6 +98,8 @@ export type Preferencias = {
   bienvenida?: boolean;
   /** `novedades`: la última versión cuyas novedades se cerraron con «Listo» (X.Y.Z); sin el campo, ninguna (src/datos/novedades.ts). */
   novedades?: string;
+  /** `queCambio`: la última versión cuya pantalla «Qué cambió» se cerró (X.Y.Z); sin el campo, nunca se vio (src/novedades). */
+  queCambio?: string;
   /** `guias`: qué guías de pantalla ya se vieron (versión por id) y si están apagadas (src/guia); sin el campo, todas por ver. */
   guias?: EstadoGuias;
   /** `limpieza`: la limpieza de worktrees y ramas viejos de `pa` (limpieza-pa.ts): la pasada semanal, los días de antigüedad (7), si comprime las conversaciones de workers y si la persona ya contestó el aviso (hasta entonces no corre nada). */
@@ -147,6 +149,7 @@ function desde(j: {
   dictadoModelo?: unknown;
   bienvenida?: unknown;
   novedades?: unknown;
+  queCambio?: unknown;
   guias?: unknown;
   limpieza?: unknown;
   sinContestar?: unknown;
@@ -175,6 +178,7 @@ function desde(j: {
   if (esModeloDictado(j.dictadoModelo)) p.dictadoModelo = j.dictadoModelo;
   if (typeof j.bienvenida === "boolean") p.bienvenida = j.bienvenida;
   if (versionNormal(j.novedades)) p.novedades = versionNormal(j.novedades)!;
+  if (versionNormal(j.queCambio)) p.queCambio = versionNormal(j.queCambio)!;
   if (j.guias && typeof j.guias === "object") p.guias = normalizarGuias(j.guias);
   if (j.limpieza && typeof j.limpieza === "object") p.limpieza = limpiezaGuardada(j.limpieza);
   if (j.sinContestar && typeof j.sinContestar === "object") p.sinContestar = configSinContestar(CONFIG_SIN_CONTESTAR, j.sinContestar);
@@ -517,6 +521,33 @@ export async function guardarNovedadesVista(v: unknown) {
   const p = await leerPreferencias();
   if (p.novedades && compararVersiones(p.novedades, n) >= 0) return;
   p.novedades = n;
+  await guardar();
+}
+
+/**
+ * La última versión cuya pantalla «Qué cambió» se cerró. Primera instalación (ni bienvenida ni novedades guardadas): se anota
+ * `actual` y no hay nada que mostrar. Ya usaba Trama y nunca la vio: `null`. Una corrida de prueba dice que ya está vista.
+ * Se llama antes que `novedadesVista`, que en una instalación nueva anota `novedades` y la haría parecer usada.
+ */
+export async function queCambioVista(actual: string | null): Promise<string | null> {
+  const a = versionNormal(actual);
+  if (!a) return null;
+  if (corridaDePrueba()) return a;
+  const p = await leerPreferencias();
+  if (p.queCambio) return p.queCambio;
+  if (p.bienvenida === true || p.novedades) return null;
+  p.queCambio = a;
+  await guardar();
+  return a;
+}
+
+/** Salir de «Qué cambió», de cualquier forma. Nunca retrocede. */
+export async function guardarQueCambio(v: unknown) {
+  const n = versionNormal(v);
+  if (!n) return;
+  const p = await leerPreferencias();
+  if (p.queCambio && compararVersiones(p.queCambio, n) >= 0) return;
+  p.queCambio = n;
   await guardar();
 }
 

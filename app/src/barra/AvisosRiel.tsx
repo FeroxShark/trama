@@ -88,13 +88,14 @@ export function useMenuAvisos(caja: RefObject<HTMLDivElement | null>, angosto: b
   useEffect(() => {
     if (!abierto) return;
     const afuera = (e: PointerEvent) => {
-      if (caja.current?.contains(e.target as Node)) return;
+      // Lo que va encima de todo (`data-encima`: «Qué cambió», salir) no es «afuera».
+      if (caja.current?.contains(e.target as Node) || (e.target as Element).closest?.("[data-encima]")) return;
       soloCierra(e);
       cerrar();
     };
     const tecla = (e: KeyboardEvent) => {
       // Con un globito abierto, Esc es de él.
-      if (e.key !== "Escape" || caja.current?.querySelector('[role="dialog"]')) return;
+      if (e.key !== "Escape" || caja.current?.querySelector('[role="dialog"]') || document.querySelector("[data-encima]")) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       cerrar();
