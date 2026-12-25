@@ -119,7 +119,7 @@ const vista = () =>
     const r = tv?.getBoundingClientRect();
     return {
       hay: !!tv,
-      reloj: tv?.querySelector(".tv-tiempo")?.textContent ?? null,
+      reloj: tv?.querySelector(".tv-tiempo, .techo-t")?.textContent ?? null,
       // El progreso de la tarjeta: cada línea con su clase (pensamiento / herramienta / vivo) y su texto.
       lineas: [...(tv?.querySelectorAll(".tv-lt .tv-li") ?? [])].map((li) => ({ k: li.getAttribute("data-k"), t: li.textContent })),
       plegados: [...(tv?.querySelectorAll(".tv-lt .tv-pb[aria-expanded=false]") ?? [])].map((b) => b.textContent),

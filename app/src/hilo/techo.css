@@ -216,6 +216,17 @@ span.techo-f-b {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.techo-f-v {
+  flex: none;
+  max-width: 100%;
+}
+.techo-f-q {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--texto-5);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .techo-junta {
   padding-left: calc(0.875rem + var(--esp-2));
 }

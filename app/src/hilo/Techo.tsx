@@ -15,7 +15,7 @@ import { MODO } from "../modo";
 import { pintorDura } from "../tiempo";
 import { Girando } from "../ui/Girando";
 import { Actividad, Senal } from "./Actividad";
-import { clasificar, ocultarSecretos, vistaDe, type Paralela } from "./actividad-logica";
+import { clasificar, detalleLinea, ocultarSecretos, vistaDe, type Paralela } from "./actividad-logica";
 import { cuantos, EstadoTexto, ICONO, nombreDe } from "./EstadoChat";
 import { abrirEstado } from "./estado-chat-abierto";
 import { tandaDeWorkers, type FilaWorker } from "./estado-chat-logica";
@@ -255,6 +255,8 @@ function FilaAhora({ viva, sola, alParar }: { viva: Viva; sola: boolean; alParar
   const pintor = useMemo(() => (viva.desde !== null ? pintorDura(viva.desde) : null), [viva.desde]);
   const vista = vistaDe({ act: viva.act, hace: viva.hace, pasos: viva.pasos, salida: viva.salida, pensando: viva.razon?.pensando, paralelas: viva.paralelas });
   const cuerpo = <Actividad {...viva} abierto parte="cuerpo" />;
+  // Plegada dice en qué está (el comando, el archivo); desplegada ya está entero en el cuerpo, y con varias a la vez va una fila por cada una.
+  const enQue = abierta || vista.detalle.tipo === "chips" ? "" : detalleLinea({ act: viva.act, hace: viva.hace, vista, salida: viva.salida }).texto;
   const alternar = () => {
     viva.alAbrir(!abierta);
     setAbierta(!abierta);
@@ -265,7 +267,8 @@ function FilaAhora({ viva, sola, alParar }: { viva: Viva; sola: boolean; alParar
         <div className="techo-f">
           <button type="button" className="techo-f-b" data-techo-ahora aria-expanded={abierta} aria-label={t("techo.detalle", { que: vista.verbo })} onClick={alternar}>
             <ChevronRight className="techo-f-c" size={14} strokeWidth={2} aria-hidden="true" />
-            <span className="techo-f-n">{vista.verbo}</span>
+            <span className="techo-f-n techo-f-v">{vista.verbo}</span>
+            {enQue ? <span className="techo-f-q">{enQue}</span> : null}
           </button>
           {pintor ? <Reloj className="techo-t" pintor={pintor} /> : null}
           {alParar ? <Parar parar={async () => alParar()} nombre={t("hoja.pararDe", { nombre: vista.verbo })} texto={t("accion.parar")} clase="techo-parar" claseError="techo-error" /> : null}
