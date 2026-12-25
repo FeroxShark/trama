@@ -1286,6 +1286,7 @@ export const en = {
   "sudo.archivoMirando": "Looking at the file it runs…",
   "sudo.archivoReintentar": "Look again",
   "sudo.sinMirar": "The file it runs couldn't be read on {maquina}, and it can't be approved unseen.",
+  "sudo.archivoEnPc": "That file is viewed on the computer, and it can't be approved unseen.",
   "sudo.guionCambio": "The file it runs changed since you read it, so nothing ran. Read it again.",
   "sudo.sinRuta": "There is no telling which file it runs. Write its full path, without variables, wildcards or “~”.",
   "sudo.noCorrio": "It didn't get to run on {maquina}: sudo refused or didn't start.",

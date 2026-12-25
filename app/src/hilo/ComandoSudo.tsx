@@ -73,7 +73,7 @@ export function ComandoSudo({ comando }: { comando: string }) {
   );
 }
 
-export type EstadoArchivos = { estado: "mirando" } | { estado: "listo"; archivos: ArchivoSudo[] } | { estado: "no"; porque: "temporal" | "sin mirar" };
+export type EstadoArchivos = { estado: "mirando" } | { estado: "listo"; archivos: ArchivoSudo[] } | { estado: "no"; porque: "temporal" | "sin mirar" | "en pc" };
 const NINGUNO: EstadoArchivos = { estado: "listo", archivos: [] };
 const MIRANDO: EstadoArchivos = { estado: "mirando" };
 const SIN_MIRAR: EstadoArchivos = { estado: "no", porque: "sin mirar" };
@@ -94,7 +94,8 @@ export function useArchivosSudo(puente: PuenteSudo | null, id: string, comando: 
       puente.archivos(id, comando, maquina).then(
         (x) => {
           const archivos = normalizarArchivos(x);
-          poner(archivos ? { estado: "listo", archivos } : (x as { error?: unknown } | null)?.error === "temporal" ? { estado: "no", porque: "temporal" } : SIN_MIRAR);
+          const error = (x as { error?: unknown } | null)?.error;
+          poner(archivos ? { estado: "listo", archivos } : error === "temporal" || error === "en pc" ? { estado: "no", porque: error } : SIN_MIRAR);
         },
         () => poner(SIN_MIRAR),
       );
@@ -121,7 +122,7 @@ export function ArchivosSudo({ vista, maquina }: { vista: EstadoArchivos; maquin
     return vista.porque === "temporal" ? null : (
       <p className="csudo-aviso" data-mal="" role="alert">
         <TriangleAlert size={15} strokeWidth={2.2} aria-hidden="true" />
-        <span>{t("sudo.sinMirar", { maquina })}</span>
+        <span>{vista.porque === "en pc" ? t("sudo.archivoEnPc") : t("sudo.sinMirar", { maquina })}</span>
       </p>
     );
   return vista.archivos.map((a) => {

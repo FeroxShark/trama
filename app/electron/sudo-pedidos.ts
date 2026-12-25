@@ -24,6 +24,7 @@ import { configTrama } from "./rutas.ts";
 import { SIN_PERMISO, type ResultadoClave } from "./clave-pc.ts";
 import { cambioAlguno, leidoDe, type Leido, type Mirador, type VistaArchivos } from "./sudo-archivos.ts";
 import { citado, porQueNoCorre, sinSudo, type NoCorre } from "./sudo-comando.ts";
+import { archivosQueCorre } from "./sudo-corre.ts";
 import { cerrarAuditoria, rutaAuditoria } from "./sudo-historial.ts";
 
 export type Maquina = { host?: string };
@@ -419,13 +420,31 @@ export function crearSudoPedidos(d: DepSudo) {
 
     pendientes,
 
-    /** Los guiones que corre ese pedido, con el comando como lo dejó la persona. */
-    async archivos(id: string, comando: string, exacto = false): Promise<VistaArchivos | null> {
+    /**
+     * Los guiones que corre ese pedido, con el comando como lo dejó la persona. `deLejos` (quien pide no está en la PC) dice si un archivo
+     * que el comando del pedido no nombraba se puede mostrar: sin eso, editar el comando leería cualquier archivo que se escriba.
+     */
+    async archivos(id: string, comando: string, deLejos?: (ruta: string) => Promise<boolean>): Promise<VistaArchivos | null> {
       const p = pendientes_.get(id);
       if (!p) return null;
-      // Desde lejos sólo se miran los del comando guardado en el pedido: con otro, esto leería cualquier archivo que se nombre.
-      if (exacto && comando !== p.comando) return { error: "sin mirar" };
-      return d.archivos(p.maquina, exacto ? p.comando : comando);
+      if (!deLejos || comando === p.comando) return d.archivos(p.maquina, comando);
+      const corre = (c: string) => archivosQueCorre(sinSudo(c) ?? c);
+      const { archivos: van, dudoso } = corre(comando);
+      if (dudoso !== null) return { error: "sin ruta" };
+      const delPedido = new Set(corre(p.comando).archivos.map((a) => a.ruta));
+      const nuevos = van.map((a) => a.ruta).filter((r) => !delPedido.has(r));
+      if (!nuevos.length) return d.archivos(p.maquina, comando);
+      // En otra máquina no hay cómo saber qué es cada archivo.
+      if (hostDe(p.maquina)) return { error: "en pc" };
+      // Como los va a mirar la sonda: desde la carpeta personal, y uno sin carpeta, en las del sistema.
+      const enteras = nuevos.map((r) => (r.startsWith("/") ? r : r.includes("/") ? `${homedir()}/${r}` : null));
+      // Antes de mirar: si no, la respuesta diría si el archivo está.
+      for (const r of enteras) if (r === null || !(await deLejos(r))) return { error: "en pc" };
+      const v = await d.archivos(p.maquina, comando);
+      if ("error" in v) return v;
+      // Y después, por si un enlace cambió en el medio.
+      for (const a of v.archivos) if (enteras.includes(a.ruta) && !(await deLejos(a.real))) return { error: "en pc" };
+      return v;
     },
 
     /** La persona aprueba (con el comando como lo dejó, o editado) lo que leyó (`leido`) y pone su clave. Un error con clave mal deja el pedido pendiente. */

@@ -24,15 +24,16 @@ const poner = (rel: string, contenido = "hola\n") => {
   return r;
 };
 
-test("sudo desde lejos: sólo los archivos del comando guardado", async () => {
+test("sudo desde lejos: un archivo que el pedido no nombraba, sólo si se puede leer", async () => {
   const mirados: string[] = [];
   const d = crearSudoPedidos({ ahora: Date.now, correr: async () => ({ codigo: 0, salida: "" }), auditar: () => {}, guardia: () => null, archivos: async (_m, c) => (mirados.push(c), { archivos: [] }), trabar: async () => {}, comprobar: async () => ({ ok: true }), maquinas: { local: {} } });
   const fin = d.pedir({ lider: "l", comando: "sudo true", motivo: "m", maquina: "local" });
   while (!d.pendientes().length) await new Promise((r) => setImmediate(r));
   const id = d.pendientes()[0]!.id;
-  assert.deepEqual(await d.archivos(id, "sh /etc/otro.sh", true), { error: "sin mirar" });
+  const no = async () => false;
+  assert.deepEqual(await d.archivos(id, "sh /etc/otro.sh", no), { error: "en pc" });
   assert.deepEqual(mirados, []);
-  assert.deepEqual(await d.archivos(id, "sudo true", true), { archivos: [] });
+  assert.deepEqual(await d.archivos(id, "sudo true", no), { archivos: [] });
   // La ventana de la PC sigue mirando lo que edita.
   await d.archivos(id, "sudo false");
   assert.deepEqual(mirados, ["sudo true", "sudo false"]);

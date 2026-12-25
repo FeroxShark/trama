@@ -985,6 +985,41 @@ test("proyectos:iconos desde lejos: todo ícono pasa por la zona, también con e
   assert.doesNotMatch(readFileSync(path.join(import.meta.dirname, "..", "electron", "ipc.ts"), "utf8"), /manejar\("proyectos:iconos"/);
 });
 
+test("sudo:archivos desde lejos con el comando editado: los mismos archivos o los de la zona; lo demás, en la PC", async () => {
+  enCasa(".config/trama/maquinas-sudo.json", JSON.stringify({ local: {}, otra: { host: "otra.invalid" } }));
+  nucleo.armarNucleo();
+  const propio = enCasa("guiones/uno.sh", "#!/bin/sh\necho uno\n");
+  const visible = enCasa("guiones/dos.sh", "#!/bin/sh\necho dos\n");
+  const oculto = enCasa(".oculto-sudo/tres.sh", "#!/bin/sh\necho tres\n");
+  const secreto = enCasa("guiones/.env", "CLAVE=inventada\n");
+  const pedir = async (maquina: string) => {
+    const antes = ((await enLaPc("sudo:pendientes")) as unknown[]).length;
+    const fin = new Map(nucleo.manejadoresAnotados()).get("sudo:pedir")!({ local: "mcp" }, { comando: `sudo bash ${propio}`, maquina, lider: "l", motivo: "m" }) as Promise<unknown>;
+    let pendientes: { id: string }[] = [];
+    await esperarHasta(async () => (pendientes = (await enLaPc("sudo:pendientes")) as { id: string }[]).length > antes);
+    return { id: pendientes.at(-1)!.id, fin };
+  };
+  const local = await pedir("local");
+  // La casa de prueba está en /tmp: que conteste "temporal" (o los archivos) quiere decir que se miró.
+  const miro = async (comando: string, id = local.id) => {
+    const r = (await desdeElCelu("sudo:archivos", id, comando, "local")) as { error?: string };
+    assert.notEqual(r.error, "en pc", comando);
+    assert.notEqual(r.error, "sin mirar", comando);
+  };
+  await miro(`sudo bash ${propio}`);
+  await miro(`sudo bash ${propio} --dry-run`);
+  await miro(`sudo bash ${propio} && sudo bash ${visible}`);
+  for (const nuevo of [oculto, secreto, path.join(casa, ".oculto-sudo", "no-esta.sh"), "/usr/local/sbin/no-esta.sh", `${casa}/guiones/../.oculto-sudo/tres.sh`])
+    assert.deepEqual(await desdeElCelu("sudo:archivos", local.id, `sudo bash ${propio}; sudo bash ${nuevo}`, "local"), { error: "en pc" }, nuevo);
+  // La ventana de la PC mira lo que edita, como siempre.
+  assert.notEqual(((await enLaPc("sudo:archivos", local.id, `sudo bash ${oculto}`, "local")) as { error?: string }).error, "en pc");
+  const otra = await pedir("otra");
+  assert.deepEqual(await desdeElCelu("sudo:archivos", otra.id, `sudo bash ${visible}`, "otra"), { error: "en pc" });
+  await enLaPc("sudo:rechazar", local.id);
+  await enLaPc("sudo:rechazar", otra.id);
+  await Promise.all([local.fin, otra.fin]);
+});
+
 test("contexto:previa y contexto:desglose desde lejos: un @archivo de afuera no se lee", async () => {
   nucleo.armarNucleo();
   enCasa(".oculto-contexto.md", "x".repeat(7000));

@@ -28,8 +28,8 @@ export type ArchivoSudo = {
   /** `texto` no entró entero. */
   cortado: boolean;
 };
-/** `sin mirar`: no se pudo (la máquina no contesta, o el archivo no se deja leer): no se corre. */
-export type VistaArchivos = { archivos: ArchivoSudo[] } | { error: "temporal" | "sin ruta" | "sin mirar" };
+/** `sin mirar`: no se pudo (la máquina no contesta, o el archivo no se deja leer): no se corre. `en pc`: desde lejos ese archivo no se muestra. */
+export type VistaArchivos = { archivos: ArchivoSudo[] } | { error: "temporal" | "sin ruta" | "sin mirar" | "en pc" };
 export type Mirador = (maquina: string, comando: string) => Promise<VistaArchivos>;
 
 /** Lo que la persona tuvo a la vista al decir «Ya lo leí»: a qué host va y la huella de cada archivo. */

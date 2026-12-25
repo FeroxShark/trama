@@ -180,7 +180,7 @@ import { clavePcReal, type ClavePc, type ResultadoClave } from "./clave-pc.ts";
 import { crearMaquinas, type Maquinas, type RespuestaBusqueda } from "./maquinas.ts";
 import { crearPc, type Pc } from "./pc-estado.ts";
 import { leer as leerEventosSalud } from "./salud-eventos.ts";
-import { enZona, seVeDeLejos, zonaRemota } from "./zona-remota.js";
+import { enZona, seLeeDeLejos, seVeDeLejos, zonaRemota } from "./zona-remota.js";
 import { textoConReintento } from "./reintento.ts";
 export { CANAL_WORKERS, compatible, EVENTOS, PROTOCOLO, RUTAS, type Ruta, type Saludo } from "./maquinas-contrato.ts";
 
@@ -1031,7 +1031,7 @@ export type SudoPedidos = {
   aprobar(id: string, comandoFinal: string, clave: string, leido?: unknown): Promise<unknown>;
   rechazar(id: string): unknown;
   /** Los guiones que corre un pedido (sudo-archivos.ts); un doble de las pruebas puede no traerlo. */
-  archivos?(id: string, comando: string, exacto?: boolean): Promise<VistaArchivos | null>;
+  archivos?(id: string, comando: string, deLejos?: (ruta: string) => Promise<boolean>): Promise<VistaArchivos | null>;
   /** Un comando del tablero (sudo-espera.ts); un doble de las pruebas puede no traerlo. */
   correrSuelto?(x: { id: string; origen: OrigenSudo; maquina: string; comando: string; clave: string; leido?: unknown }): Promise<ResultadoAprobar>;
   alCambiar(cb: () => void): (() => void) | void;
@@ -3459,7 +3459,8 @@ export function armarNucleo() {
     const s = obtenerSudoPedidos();
     if (!s || !sudoHabilitado()) throw new Error("el panel de sudo está apagado");
     const [idStr, cmdStr] = [String(id ?? ""), String(comando ?? "").slice(0, 4000)];
-    return (await s.archivos?.(idStr, String(comando ?? ""), !esPc(e))) ?? (await espera.archivos(idStr, cmdStr, String(maquina ?? ""))) ?? { error: "no pendiente" };
+    const zona = await zonaDe(e);
+    return (await s.archivos?.(idStr, String(comando ?? ""), zona && ((ruta: string) => seLeeDeLejos(ruta, zona)))) ?? (await espera.archivos(idStr, cmdStr, String(maquina ?? ""))) ?? { error: "no pendiente" };
   });
   // `leido`: a qué host iba y la huella de cada guion que la persona tuvo a la vista.
   manejar("sudo:aprobar", async (e, id: unknown, comando: unknown, clave: unknown, leido: unknown) => {

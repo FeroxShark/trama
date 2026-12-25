@@ -3,7 +3,7 @@
 // de `permitidas` y lo que de Claude y de Trama se muestra en el chat (`deClaude`, `imagenDeGemini`). Todo se decide con la ruta real (enlaces resueltos), y la lista de secretos (archivos-secretos.ts) vale encima.
 import { access, readdir, realpath } from "node:fs/promises";
 import os from "node:os";
-import { carpetasDeCuentas } from "./archivos-secretos.ts";
+import { carpetasDeCuentas, esSecreto } from "./archivos-secretos.ts";
 import { carpetaSkillsDe } from "./cli/pa/skills-motores.ts";
 import { raizWorktrees } from "./cli/pa/worktrees.ts";
 import { registro } from "./registro.ts";
@@ -156,6 +156,12 @@ export async function seVeDeLejos(ruta: string, z: Zona): Promise<boolean> {
   // Una ruta de red ajena ni se toca: resolverla ya manda las credenciales de Windows a ese servidor.
   if (z.plat === "win32" && /^[\\/]{2}(?![?.][\\/][A-Za-z]:)/.test(ruta) && !enZona(ruta, z)) return false;
   return enZona(await realDe(p.normalize(ruta), z), z);
+}
+
+/** ¿Se puede leer desde lejos lo que hay en `ruta`? En la zona y sin ser de claves, ni el nombre ni a donde lleva. */
+export async function seLeeDeLejos(ruta: string, z: Zona): Promise<boolean> {
+  if (!(await seVeDeLejos(ruta, z))) return false;
+  return !esSecreto(ruta) && !esSecreto(await z.real(ruta).catch(() => ruta));
 }
 
 /** La zona de ahora (las cuentas y los proyectos cambian). */

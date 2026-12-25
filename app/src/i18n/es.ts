@@ -1275,6 +1275,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "sudo.archivoMirando": "Mirando qué hay en el archivo que corre…",
   "sudo.archivoReintentar": "Mirar de nuevo",
   "sudo.sinMirar": "No se pudo mirar en {maquina} el archivo que corre, y sin verlo no se aprueba.",
+  "sudo.archivoEnPc": "Ese archivo se mira en la PC, y sin verlo no se aprueba.",
   "sudo.guionCambio": "El archivo que corre cambió desde que lo leíste, así que no corrió. Leelo de nuevo.",
   "sudo.sinRuta": "No se puede saber qué archivo corre. Escribí su ruta entera, sin variables, comodines ni «~».",
   "sudo.noCorrio": "No llegó a correr en {maquina}: sudo no lo dejó o no arrancó.",
