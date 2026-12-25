@@ -200,7 +200,7 @@ export function Estado({ sid, estado, pintor }: { sid: string; estado: EstadoCal
     return (
       <span className="cal-est" data-estado="corre" data-compactando>
         <Hojas chica />
-        {tr("barra.compactando")}
+        {tr("hace.compactando")}
       </span>
     );
   return (

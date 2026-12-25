@@ -287,7 +287,7 @@ function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; t
     const queda = l.cache_vence != null && cacheAplica(l.modelo) ? l.cache_vence - Math.floor(Date.now() / 1000) : 0;
     return [
       titulo,
-      compacta ? tr("barra.compactando") : palabra ? tr(palabra) : null,
+      compacta ? tr("hace.compactando") : palabra ? tr(palabra) : null,
       modelo,
       l.maquina ? tr("maquina.de", { maquina: nombreMaquina(maquinas, l.maquina) }) : null,
       queda > 0 ? `${tr("calientes.cache")}: ${textoQueda(queda)}` : null,
@@ -307,7 +307,7 @@ function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; t
           <span className="cal-tit-chat" data-titulo="">{titulo}</span>
           {/* Lo que corre lo dice el anillo que gira; la palabra queda para el lector de pantalla. */}
           {compacta ? (
-            <span className="cal-est" data-estado="corre" data-compactando>{tr("barra.compactando")}</span>
+            <span className="cal-est" data-estado="corre" data-compactando>{tr("hace.compactando")}</span>
           ) : c.estado === "reciente" ? (
             <span className="cal-est" data-estado="reciente">{pintor ? <Reloj pintor={pintor} /> : null}</span>
           ) : palabra ? (

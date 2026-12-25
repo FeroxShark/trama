@@ -276,7 +276,7 @@ try {
   const c2 = await hasta(chat, 5);
   ok(c2?.hojas === 3 && c2.mueve && /Compacting conversation… \d+ s/.test(c2.texto), `PreCompact: el chat del líder lo dice, y hace cuánto: ${c2?.texto}`);
   const fl = await en(filaLider, FL);
-  ok(fl?.hojas && fl.palabra === "compacting", `y su fila lo dice, con su palabra: ${JSON.stringify(fl)}`);
+  ok(fl?.hojas && fl.palabra === "Compacting", `y su fila lo dice, con su palabra: ${JSON.stringify(fl)}`);
   const r1 = await ritmoFluido(en(ritmo, 2000), 2000);
   ok(fluido(r1), `con las hojas moviéndose en el chat, el latido va a ${r1?.fps} pasos/s (hueco más largo: ${r1?.hueco} ms)`);
   hook("PostCompact", SID);

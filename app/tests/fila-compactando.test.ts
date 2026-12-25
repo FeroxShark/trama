@@ -63,19 +63,19 @@ test("el chat que compacta lo dice con su palabra en la lista, y al terminar la 
 test("la tarjeta del chat en el celular (Calientes) también lo dice, salvo que te espere", () => {
   cambiarIdioma("es");
   const tarjeta = (estado: string) => renderToStaticMarkup(h(Estado, { sid: lider.id, estado: estado as never, pintor: null }));
-  assert.doesNotMatch(tarjeta("corre"), /compactando/);
+  assert.doesNotMatch(tarjeta("corre"), /Compactando/);
   marcas[lider.id] = Math.floor(Date.now() / 1000);
-  assert.match(tarjeta("corre"), /compactando/);
-  assert.doesNotMatch(tarjeta("espera"), /compactando/);
+  assert.match(tarjeta("corre"), /Compactando/);
+  assert.doesNotMatch(tarjeta("espera"), /Compactando/);
   delete marcas[lider.id];
 });
 
 test("el renglón de un chat quieto también lo dice; uno cerrado, no", () => {
   cambiarIdioma("es");
   const renglon = (l: object) => renderToStaticMarkup(h(RenglonLider, { l: l as never, integrar: false, nombre: "atlas", elegido: false, alAbrir: () => {}, acciones: null }));
-  assert.doesNotMatch(renglon(lider), /compactando/);
+  assert.doesNotMatch(renglon(lider), /Compactando/);
   marcas[lider.id] = Math.floor(Date.now() / 1000);
-  assert.match(renglon(lider), /data-compactando.*compactando/);
-  assert.doesNotMatch(renglon({ ...lider, caido: "cerrado" }), /compactando/);
+  assert.match(renglon(lider), /data-compactando.*Compactando/);
+  assert.doesNotMatch(renglon({ ...lider, caido: "cerrado" }), /Compactando/);
   delete marcas[lider.id];
 });

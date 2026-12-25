@@ -46,7 +46,7 @@ export const RenglonLider = memo(function RenglonLider({ l, integrar, nombre, el
   return (
     <div className={elegido ? "lp-chat isla-elegida" : "lp-chat"}>
       <button type="button" className="lp-abrir" data-lider={l.id} data-caido={l.caido} data-tip={tip} aria-current={elegido ? "true" : undefined} onClick={() => alAbrir(l.id)}>
-        <Renglon titulo={titulo} maquina={l.maquina} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{l.caido === "murio" ? <CircleX size={14} strokeWidth={2} aria-hidden="true" /> : null}{palabra}</span> : compacta ? <span className="lp-est" data-compactando=""><Hojas chica />{tr("barra.compactando")}</span> : integrar ? paraIntegrar() : null} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} cuando={cuando} />
+        <Renglon titulo={titulo} maquina={l.maquina} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{l.caido === "murio" ? <CircleX size={14} strokeWidth={2} aria-hidden="true" /> : null}{palabra}</span> : compacta ? <span className="lp-est" data-compactando=""><Hojas chica />{tr("hace.compactando")}</span> : integrar ? paraIntegrar() : null} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} cuando={cuando} />
         {detalle ? <span className="lp-r2"><MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" tip={false} /></span> : null}
       </button>
       {acciones}
