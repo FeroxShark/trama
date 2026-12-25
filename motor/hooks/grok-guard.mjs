@@ -76,7 +76,7 @@ export function revisar(pedido, env = process.env) {
   return r.status === 0 ? null : (r.stderr || "").trim() || "no pude revisar el comando, así que no lo dejo pasar.";
 }
 
-/** Lo que corre el hook: el pedido por stdin. La llama el `node -e` que registra `ponerGuardia` (sola, esta dirección no hace nada). */
+/** Lo que corre el hook: el pedido por stdin. La llama el `node -e` que registra `ponerGuardia` (suelta, con `correr` como argumento). */
 export function correr() {
   let pedido = null;
   try {
@@ -89,3 +89,4 @@ export function correr() {
   process.stderr.write(`BLOQUEADO: ${motivo.replace(/^BLOQUEADO: /, "")}\n`);
   process.exitCode = 2;
 }
+if (process.argv[2] === "correr") correr();
