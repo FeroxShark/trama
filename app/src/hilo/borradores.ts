@@ -1,8 +1,8 @@
 // Lo que el usuario dejó escrito en cada caja (por id de hilo, o BORRADOR_LIDER para el líder nuevo), y el error
 // de `pa` si el envío falló: sobrevive a cambiar de hilo y a que la vista se
 // desmonte mientras `pa` contesta. En memoria; los guarda en disco la ventana (demorado, src/volver.ts →
-// electron/borradores.ts) y los devuelve en cualquier arranque; la recarga de la página en el celular los
-// devuelve por su sessionStorage.
+// electron/borradores.ts) y los devuelve en cualquier arranque; el celular los guarda en su
+// localStorage (cajas-locales.ts).
 import { huboCambio } from "./cambios";
 
 /** La clave del borrador del líder nuevo (vive acá y no en Lider.tsx para que la barra no arrastre el chat al arranque). */
@@ -54,13 +54,20 @@ export function llenarBorrador(clave: string, texto: string, error: string | nul
   for (const f of oyentes.get(clave) ?? []) f();
 }
 
+/** Deja la caja entera como estaba en otro lado (otra pestaña la cambió o la mandó) y avisa a la que esté montada. */
+export function reemplazarBorrador(clave: string, texto: string, extra: Record<string, string> = {}) {
+  ponerBorrador(clave, { texto, extra, error: null });
+  for (const f of oyentes.get(clave) ?? []) f();
+}
+
 /**
  * Pone lo de la vez anterior, si la caja todavía no tiene nada escrito (llegó tarde: El usuario ya pudo empezar a
- * escribir), y avisa a la caja si está montada.
+ * escribir), y avisa a la caja si está montada. Lo que va aparte del texto (`extra`) vuelve cada cosa por su lado.
  */
 export function restaurarBorrador(clave: string, texto: string, extra?: Record<string, string>) {
   const b = leerBorrador(clave);
-  if (b.texto || Object.values(b.extra ?? {}).some(Boolean)) return;
-  ponerBorrador(clave, extra ? { texto, extra } : { texto });
-  for (const f of oyentes.get(clave) ?? []) f();
+  const pone = !b.texto && !!texto;
+  if (!pone && !extra) return;
+  ponerBorrador(clave, { ...(pone ? { texto } : {}), ...(extra ? { extra: { ...extra, ...b.extra } } : {}) });
+  if (pone) for (const f of oyentes.get(clave) ?? []) f();
 }

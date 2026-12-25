@@ -84,6 +84,12 @@ export function agregarAdjuntos(clave: string, nuevos: readonly (Imagen | Archiv
 }
 
 export const quitarAdjunto = (clave: string, id: number) => poner(clave, leerAdjuntos(clave).filter((a) => a.id !== id));
+/** Los archivos de la caja pasan a ser éstos (otra pestaña los cambió, src/volver.ts); las imágenes de acá quedan. */
+export function reemplazarArchivos(clave: string, archivos: readonly Archivo[]) {
+  const antes = leerAdjuntos(clave);
+  if (JSON.stringify(archivosDe(antes)) === JSON.stringify(archivos)) return;
+  poner(clave, sumarAdjuntos(antes.filter((a) => !esArchivo(a)), archivos).lista);
+}
 export const vaciarAdjuntos = (clave: string) => poner(clave, VACIO);
 
 /** Para el IPC: sólo las imágenes, sin el id. */

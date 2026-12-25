@@ -4,11 +4,12 @@
 //   manda al main lo abierto (`volver.json`, electron/volver.ts) y lo escrito sin mandar (`borradores.json`,
 //   electron/borradores.ts); la trama nueva lo trae antes del primer render. Nada se guarda hasta haber traído lo
 //   de la vez anterior: la foto vacía lo pisaría.
-// - El navegador (el celular): la página se recarga sola cuando la trama de la PC vuelve; se lo guarda
-//   ella misma en `sessionStorage` al irse o esconderse, así que también vale para una recarga a mano. Ahí van
-//   también los adjuntos ya subidos a cada caja (lo compartido desde otra app recarga la página).
-import { agregarAdjuntos, esArchivo, esImagen, fotoAdjuntos, fotoArchivos, fotoImagenes, leerAdjuntos, type Archivo } from "./hilo/adjuntos";
-import { fotoBorradores, ponerBorrador, restaurarBorrador } from "./hilo/borradores";
+// - El navegador (el celular): lo escrito y la ruta de los archivos van a `localStorage` con cada cambio (hilo/cajas-locales.ts):
+//   el teléfono cierra la app sin avisar. Lo abierto, el scroll y las imágenes pegadas (pesan) van a `sessionStorage` al irse o
+//   esconderse: alcanza para una recarga, sola o a mano. Lo que no entró en `localStorage` también va ahí.
+import { agregarAdjuntos, esArchivo, esImagen, fotoAdjuntos, fotoArchivos, fotoImagenes, leerAdjuntos, reemplazarArchivos, type Archivo } from "./hilo/adjuntos";
+import { fotoBorradores, reemplazarBorrador, restaurarBorrador } from "./hilo/borradores";
+import { almacenLocal, crearCajasLocales, type CajaGuardada } from "./hilo/cajas-locales";
 import { alHaberCambios, huboCambio } from "./hilo/cambios";
 import { crearEscribiendo } from "./hilo/escribiendo";
 import { crearImagenesGuardadas, type ImagenRef } from "./hilo/imagenes-guardadas";
@@ -29,6 +30,8 @@ const CLAVE = "trama:volver";
 const CLAVE_ADJUNTOS = "trama:volver:adjuntos";
 /** La ventana de Electron (el `preload` de verdad); si no, un navegador por la tailnet. */
 const ventana = esVentana();
+/** En el celular, lo escrito se guarda casi con cada letra: puede no haber otro aviso. */
+const DEMORA_LOCAL_MS = 200;
 /** Cuánto espera el primer render a que el main diga cómo estaba. */
 const ESPERA_MS = 400;
 /** Desde el último cambio hasta escribir en disco (varios seguidos, como un scroll o teclear, hacen una sola escritura). */
@@ -65,20 +68,28 @@ function valida(x: unknown): Vuelta | null {
 
 function aplicar(x: unknown) {
   vuelta = valida(x);
-  for (const [clave, b] of vuelta?.borradores ?? []) ponerBorrador(clave, b);
+  for (const [clave, b] of vuelta?.borradores ?? []) restaurarBorrador(clave, b.texto, b.extra);
   ponerScrolls(vuelta?.scrolls);
 }
 
-// --- El celular: los adjuntos en `sessionStorage` -------------------------------------
+// --- El celular ------------------------------------------------------------------------
+
+/** Lo que va a `localStorage` de cada caja: todo menos las imágenes. */
+function fotoCajas(): Record<string, CajaGuardada> {
+  const r: Record<string, CajaGuardada> = {};
+  for (const [clave, b] of fotoBorradores()) r[clave] = { ...b };
+  for (const [clave, archivos] of Object.entries(fotoArchivos())) r[clave] = { ...(r[clave] ?? { texto: "" }), archivos };
+  return r;
+}
 
 /**
  * De a uno, y cada vez se escribe lo que ya entró: el que no quepa en el cupo del navegador queda afuera. Primero los archivos, que son
- * sólo una ruta.
+ * sólo una ruta (y sólo los de las cajas que no entraron en `localStorage`, `sueltas`).
  */
-function guardarAdjuntos() {
+function guardarAdjuntos(sueltas: (clave: string) => boolean) {
   sessionStorage.removeItem(CLAVE_ADJUNTOS);
   const r: Record<string, unknown[]> = {};
-  const todos = fotoAdjuntos().flatMap(([clave, l]) => l.map((a) => [clave, a] as const));
+  const todos = fotoAdjuntos().flatMap(([clave, l]) => l.filter((a) => !esArchivo(a) || sueltas(clave)).map((a) => [clave, a] as const));
   for (const [clave, a] of todos.sort((x, y) => Number(esArchivo(y[1])) - Number(esArchivo(x[1])))) {
     (r[clave] ??= []).push(a);
     try {
@@ -139,31 +150,70 @@ export function traerVuelta(): Promise<void> | null {
   const vista = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
   alHaberCambios(
     crearEscribiendo({
-      claves: () => [...fotoBorradores().map(([k]) => k), ...Object.keys(fotoArchivos()), ...Object.keys(fotoImagenes())],
+      claves: () => [...fotoBorradores().flatMap(([k, b]) => (b.texto ? [k] : [])), ...Object.keys(fotoArchivos()), ...Object.keys(fotoImagenes())],
       decir: (sid, hay) => void m.lider.escribiendo?.({ sid, vista, hay })?.catch(() => {}),
       poner: (ms, f) => setTimeout(f, ms),
       soltar: (r) => clearTimeout(r as ReturnType<typeof setTimeout>),
     }),
   );
   if (!ventana) {
+    const almacen = almacenLocal();
+    const cajas = almacen
+      ? crearCajasLocales({
+          almacen,
+          leer: fotoCajas,
+          poner: (clave, c) => {
+            reemplazarBorrador(clave, c?.texto ?? "", c?.extra);
+            reemplazarArchivos(clave, c?.archivos ?? []);
+          },
+        })
+      : null;
+    /** Las cajas que no están en `localStorage` (`null`: ninguna está). */
+    let sueltas: Set<string> | null = null;
+    try {
+      cajas?.abrir();
+      if (cajas) sueltas = new Set();
+    } catch {}
     try {
       const crudo = sessionStorage.getItem(CLAVE);
       sessionStorage.removeItem(CLAVE);
       if (crudo) aplicar(JSON.parse(crudo));
       aplicarAdjuntos();
     } catch {}
+    let reloj: ReturnType<typeof setTimeout> | null = null;
+    const guardarCajas = () => {
+      if (reloj) clearTimeout(reloj);
+      reloj = null;
+      try {
+        if (cajas) sueltas = new Set(cajas.guardar());
+      } catch {
+        sueltas = null;
+      }
+    };
+    alHaberCambios(() => {
+      reloj ??= setTimeout(guardarCajas, DEMORA_LOCAL_MS);
+    });
+    const suelta = (clave: string) => !sueltas || sueltas.has(clave);
     const guardar = () => {
+      guardarCajas();
       try {
         const f = foto();
-        if (f) sessionStorage.setItem(CLAVE, JSON.stringify(f));
+        if (f) sessionStorage.setItem(CLAVE, JSON.stringify({ ...f, borradores: f.borradores.filter(([clave]) => suelta(clave)) }));
       } catch {}
       try {
-        guardarAdjuntos();
+        guardarAdjuntos(suelta);
       } catch {}
     };
     // `pagehide`: la recarga. Escondida: el teléfono puede descartar la pestaña sin avisar más.
     addEventListener("pagehide", guardar);
-    document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && guardar());
+    const alDia = (k: string | null) => {
+      guardarCajas(); // lo recién escrito acá, antes de mirar qué dejó la otra
+      try {
+        cajas?.alCambiar(k);
+      } catch {}
+    };
+    addEventListener("storage", (e) => alDia(e.key));
+    document.addEventListener("visibilitychange", () => (document.visibilityState === "hidden" ? guardar() : alDia(null)));
     return null;
   }
   m.volver.alPedir(() => void m.volver.guardar(foto()).catch(() => {}));
