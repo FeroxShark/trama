@@ -9,9 +9,17 @@ import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loQueCorre, recorrer } from "./ajustes-guard.mjs";
-import { destinoTemporal } from "./destructive-guard.mjs";
 import { guardiasWorker, separar, subcomandoGit } from "./guardias-worker.mjs";
+
+// Con un `import` común, un módulo que falta saldría con código 1. Así `revisar` lo dice y frena.
+let sinModulos = "";
+let loQueCorre, recorrer, destinoTemporal;
+try {
+  ({ loQueCorre, recorrer } = await import("./ajustes-guard.mjs"));
+  ({ destinoTemporal } = await import("./destructive-guard.mjs"));
+} catch (e) {
+  sinModulos = `no cargó la guardia de comandos (${e?.message ?? e}), así que no dejo pasar nada. Cómo seguir: restaurá motor/hooks de Trama o reinstalá Trama.`;
+}
 
 /** Las herramientas permitidas de Grok (los nombres de sus dos juegos y los de Claude) → las de Claude, que son las que entienden las reglas. */
 const DE_CLAUDE = {
@@ -228,6 +236,7 @@ export function danaElRepo(comando, cwd, env = process.env, raiz = cwd, d = { cu
 
 /** El motivo por el que no corre, o null. `raiz`: el worktree de la corrida. */
 export function revisar(pedido, env = process.env, raiz = undefined) {
+  if (sinModulos) return sinModulos;
   if (pedido === null || typeof pedido !== "object" || typeof (pedido.toolName ?? pedido.tool_name) !== "string") return "no pude leer qué se quiere correr, así que no lo dejo pasar. Volvé a mandarlo.";
   const base = raiz ?? pedido.workspaceRoot ?? pedido.cwd ?? process.cwd();
   const d = comoClaude(pedido, base, env);
