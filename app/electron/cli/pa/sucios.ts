@@ -2,11 +2,14 @@
 // Port de sucios_de, ruta_porcelain, edad_sucios, delta_sucios, dirs_de_build y limpiar_build de motor/bin/pa. Los mensajes
 // son contrato (salen por stderr y se comparan con los del bash en tests/paridad).
 import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { plataformaActual, type Plataforma } from "../../rutas.ts";
 import { borrarSinSeguir } from "../base/enlaces.ts";
 import { git } from "../base/git.ts";
-import { esDeBuild, NOMBRES_BUILD } from "./dirs-build.ts";
+import { NOMBRES_A_MIRAR, repartir } from "./dirs-build.ts";
 import type { Env } from "./entorno.ts";
+import { raizWorktrees } from "./worktrees.ts";
 
 /** Ruta de una línea porcelain (en un rename, el destino; sin las comillas de las rutas raras). */
 export function rutaPorcelain(l: string): string {
@@ -15,9 +18,15 @@ export function rutaPorcelain(l: string): string {
   return r.replace(/"$/, "").replace(/^"/, "");
 }
 
-/** `dirs_de_build`: los dirs de build sueltos (no trackeados, y `target`/`dist` sólo si git los ignora: dirs-build.ts) de un worktree de pa, relativos; con `borrar`, sólo los borrables. */
+/** ¿`wt` es un puesto de pa? En Windows viven en `%LOCALAPPDATA%\\trama\\wt`, no en el estado. */
+export function esPuestoDePa(wt: string, state: string, env: Env, plat: Plataforma = plataformaActual(), home = env.HOME || os.homedir()): boolean {
+  const raiz = raizWorktrees({ plat, env, home, state });
+  return plat === "win32" ? path.win32.normalize(wt).toLowerCase().startsWith(`${raiz}\\`.toLowerCase()) : wt.startsWith(`${raiz}/`);
+}
+
+/** `dirs_de_build`: los dirs de build sueltos (no trackeados, y `target`/`dist` sin código que git no conozca: dirs-build.ts) de un worktree de pa, relativos; con `borrar`, sólo los borrables. */
 export async function dirsDeBuild(wt: string, state: string, env: Env, borrar = false): Promise<string[]> {
-  if (!wt.startsWith(path.join(state, "worktrees") + path.sep) || !existsSync(path.join(wt, ".git"))) return [];
+  if (!esPuestoDePa(wt, state, env) || !existsSync(path.join(wt, ".git"))) return [];
   const hallados: string[] = [];
   // find -maxdepth 4 -name .git -prune -o -type d ( nombres | CACHEDIR.TAG ) -print -prune
   const caminar = (d: string, prof: number) => {
@@ -37,7 +46,7 @@ export async function dirsDeBuild(wt: string, state: string, env: Env, borrar = 
         continue;
       }
       if (!st.isDirectory()) continue;
-      if (NOMBRES_BUILD.has(n) || existsSync(path.join(abs, "CACHEDIR.TAG"))) {
+      if (NOMBRES_A_MIRAR.has(n) || existsSync(path.join(abs, "CACHEDIR.TAG"))) {
         hallados.push(abs);
         continue;
       }
@@ -45,13 +54,14 @@ export async function dirsDeBuild(wt: string, state: string, env: Env, borrar = 
     }
   };
   caminar(wt, 1);
-  const out: string[] = [];
+  const rels: string[] = [];
   for (const d of hallados) {
     const rel = path.relative(wt, d).split(path.sep).join("/");
-    if (borrar && !NOMBRES_BUILD.has(path.basename(d)) && !existsSync(path.join(d, ".rustc_info.json"))) continue;
-    if (await esDeBuild((a) => git(["-C", wt, ...a], { env }), wt, rel)) out.push(rel);
+    if (borrar && !NOMBRES_A_MIRAR.has(path.basename(d)) && !existsSync(path.join(d, ".rustc_info.json"))) continue;
+    rels.push(rel);
   }
-  return out;
+  const r = await repartir((a) => git(["-C", wt, ...a], { env }), wt, rels);
+  return borrar ? r.borrables : r.fuera;
 }
 
 /** `limpiar_build`: borra los dirs de build de un worktree de pa sin atravesar enlaces. El que llama tiene el puesto. */

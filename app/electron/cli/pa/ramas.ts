@@ -26,7 +26,7 @@ import { VAR_CORRIDA } from "./procesos-corrida.ts";
 import { decisionEsNada } from "./decision-nada.ts";
 import { estadoAuditoria } from "./auditoria.ts";
 import { decirMotivos, sensibleEntre } from "./sensible.ts";
-import { parcheEnRama, rescatesDeRama, soltarRescates } from "./rescate.ts";
+import { avisoClaves, clavesNuevas, commiteables, parcheEnRama, rescatesDeRama, rescatesSueltos, soltarRescates } from "./rescate.ts";
 import { frenoDe, frenos, ponerFreno, RC_FRENADA, sacarFreno, type Freno } from "./freno.ts";
 import { instalarTrasIntegrar } from "./instalar.ts";
 import { avisarFalta, jefeNombre, prologo, Salida, salir, v, type Env, type Io, type Pa } from "./entorno.ts";
@@ -452,6 +452,10 @@ export async function podarIntegradas(x: Proy, esperarMs?: number): Promise<numb
   let n = 0;
   try {
     for (const { c, r } of await ramasEnteras(x)) {
+      if (rescatesDeRama(x.dir, r).length) {
+        x.pa.io.err(`pa: ${r} ya está entera, pero quedó trabajo suyo en un parche: no la borro. Lo dice pa ${comoQ(x.proyecto)} --integrar ${path.basename(c).slice(0, -".corrida".length)}\n`);
+        continue;
+      }
       const wr = await wtDeRama(x, r);
       if (wr) {
         const p = puestoDeRuta(x, wr);
@@ -510,6 +514,7 @@ export async function cmdRamas(x: Proy): Promise<number> {
   if (vacias) x.pa.io.out(`pa: además hay rama(s) sin commits (no cambiaron nada); se tiran con pa '${x.proyecto}' --descartar <id>:${vacias}\n`);
   const enteras = await ramasEnteras(x);
   if (enteras.length) x.pa.io.out(`pa: además hay rama(s) ya enteras en el tree principal; se borran con pa '${x.proyecto}' --ramas-podar: ${enteras.map((e) => e.id).join(" ")}\n`);
+  for (const s of rescatesSueltos(x.dir)) x.pa.io.out(`pa: además quedó trabajo sin commitear guardado aparte${s.rama ? ` (estaba en '${s.rama}')` : ""}, no sé de qué corrida: ${s.guardado}. Cuando no haga falta, borralo.\n`);
   return 0;
 }
 
@@ -682,7 +687,15 @@ export async function cmdNoIntegrar(x: Proy, t: string, o: { motivo?: string; sa
   const rama = ramaDeCorrida(x, t);
   if (o.sacar) {
     // Lo que quedó en un parche (rescate.ts) se suelta aparte: quien saca un freno puesto a mano puede no saber que además falta eso.
-    if (!sacarFreno(x.dir, { rama, id: t }) && !(rama && (await soltarRescates(x.dir, rama)))) {
+    const sacado = sacarFreno(x.dir, { rama, id: t });
+    const parches = rama ? rescatesDeRama(x.dir, rama) : [];
+    if (sacado && parches.length) {
+      await evento(x.pa, "sacar-freno", t, x.slug);
+      io.out(`pa: saqué el freno puesto a mano de ${rama} de '${x.slug}', pero queda otro: hay trabajo sin commitear en ${parches.map((p) => p.parche).join(", ")}\n`);
+      io.out(`    Si ya está o no hace falta, corré lo mismo otra vez: pa ${comoQ(x.proyecto)} --no-integrar ${t} --sacar\n`);
+      return 0;
+    }
+    if (!sacado && !(rama && (await soltarRescates(x.dir, rama)))) {
       io.err(`pa: la rama de la corrida '${t}' de '${x.slug}' no está frenada.\n`);
       return 1;
     }
@@ -729,8 +742,17 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
   let detached: { wt: string; head: string } | null = null;
   /** Lo que una corrida de esta rama no commiteó y quedó en un parche al tomar otra su puesto (rescate.ts): si a `punta` le falta, lo dice. */
   const faltaRescate = async (punta: string): Promise<boolean> => {
-    for (const s of rescatesDeRama(x.dir, r)) {
-      if (punta && (await parcheEnRama((a, extra) => g(x, x.ruta, a, { ...pa.env, ...extra }), punta, s.parche))) continue;
+    const parches = rescatesDeRama(x.dir, r);
+    if (!parches.length) return false;
+    // Desde la raíz: con el proyecto en una subcarpeta, `git apply` se saltea callado lo de afuera y daba por integrado lo que falta.
+    const raiz = (await gs(x, x.ruta, ["rev-parse", "--show-toplevel"])) || x.ruta;
+    for (const s of parches) {
+      if (s.falta) {
+        io.err(`pa: NO integro: la corrida ${s.id} dejó trabajo SIN COMMITEAR guardado en ${s.parche}, y ese archivo ya no está. No sé si a esta rama le falta algo.\n`);
+        io.err(`    Si no hace falta: pa ${comoQ(x.proyecto)} --no-integrar ${t} --sacar   (y volvé a correr --integrar).\n`);
+        return true;
+      }
+      if (punta && (await parcheEnRama((a, extra) => g(x, raiz, a, { ...pa.env, ...extra }), punta, s.parche))) continue;
       io.err(`pa: NO integro: la corrida ${s.id} dejó trabajo SIN COMMITEAR y a esta rama le falta. Está guardado en ${s.parche}\n`);
       io.err(`    Que lo sume el worker: pa ${comoQ(x.proyecto)} --seguir --id ${t} 'lo que no commiteaste quedó en ${s.parche}: sumá lo que falte, commitealo y reportá'\n`);
       io.err(`    Si ya está o no hace falta: pa ${comoQ(x.proyecto)} --no-integrar ${t} --sacar   (y volvé a correr --integrar).\n`);
@@ -767,6 +789,7 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
           io.err(`pa: la rama ${r} no tenía commits (no cambió nada) y ya se borró; no hay nada que integrar.\n`);
           return 1;
         }
+        if (!cerradaAntes && (await faltaRescate(""))) return 86;
         rmSync(c, { force: true });
         if (yaResuelta(pa, t)) return 0;
         io.err(`pa: la rama ${r} ya no existe (¿ya integrada o descartada?).\n`);
@@ -908,11 +931,17 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
   }
   // 0. lo que la corrida dejó sin commitear en su worktree
   desenlazarCaches(wt, x.ruta);
-  const estadoWt = await suciosDe(x, wt);
-  if (wr && estadoWt.length) {
+  // Un `.env` sin ignorar no frena (nadie lo tiene que commitear): se avisa y se queda en el puesto.
+  const gitWt = (a: string[]) => g(x, wt, a);
+  const estadoWt = wr ? await commiteables(gitWt, wt, (await suciosDe(x, wt)).map(rutaPorcelain)) : [];
+  if (wr && !estadoWt.length) {
+    const claves = await clavesNuevas(gitWt, wt);
+    if (claves?.length) io.err(avisoClaves(claves, wt));
+  }
+  if (estadoWt.length) {
     const sucioWt = estadoWt
       .slice(0, 5)
-      .map((l) => rutaPorcelain(l) + " ")
+      .map((r) => r + " ")
       .join("");
     await finIntegrar();
     io.err(`pa: NO integro: la corrida ${t} dejó trabajo SIN COMMITEAR en su worktree (${wt}): ${sucioWt}\n`);

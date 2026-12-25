@@ -15,7 +15,7 @@ export type Tema = "sudo" | "llaves o contraseñas" | "hooks que frenan" | "perm
 
 /** Lo que nunca corre en la máquina de nadie: documentación, estilos, imágenes, textos traducidos, datos de muestra y pruebas. */
 const NO_CUENTA =
-  /\.(md|mdx|txt|rst|adoc|css|scss|svg|png|jpe?g|webp|gif|ico|woff2?|ttf|map|snap|lock)$|(^|\/)(tests?|__tests__|spec|fixtures?|i18n|locales|docs?|node_modules|dist)\/|(^|\/)(test_|prueba[-_]|medir[-_])[^/]*$|[._-](test|spec)\.[^/]+$|(^|\/)fixtures[^/]*$|(^|\/)package-lock\.json$/i;
+  /\.(md|mdx|txt|rst|adoc|css|scss|svg|png|jpe?g|webp|gif|ico|woff2?|ttf|map|snap|lock)$|(^|\/)(tests?|__tests__|spec|fixtures?|i18n|locales|docs?|node_modules)\/|(^|\/)(test_|prueba[-_]|medir[-_])[^/]*$|[._-](test|spec)\.[^/]+$|(^|\/)fixtures[^/]*$|(^|\/)package-lock\.json$/i;
 export const cuenta = (ruta: string): boolean => !NO_CUENTA.test(ruta);
 
 const RUTAS: readonly [Tema, RegExp][] = [

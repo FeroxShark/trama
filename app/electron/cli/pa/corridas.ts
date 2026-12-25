@@ -2,11 +2,11 @@
 // `clave=valor` del estado, el slug de un proyecto, el id de una corrida, `eventos.jsonl`, el `.hilo`, ¿vive el pid? y la admisión
 // por RAM. Copia de los helpers de motor/bin/pa con el mismo nombre (leer_campo, slug_de, evento, hilo_poner, anotar_fin,
 // proyecto_de_id, nombre_registry, usar_id, workers_sueltos, mem_disponible_mb, ram_reservada_mb, ram_alcanza).
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { registroProyectos, type Plataforma } from "../../rutas.ts";
-import { agregarLinea } from "../base/archivo.ts";
+import { agregarLinea, escribirAtomicoSync } from "../base/archivo.ts";
 import { tomar } from "../base/lock.ts";
 import { pidDeCampoRunning, pidDeCorrida, pidDeRunning, vivo as vivoProc } from "../base/proc.ts";
 import { resolverProyecto, rutaReal } from "../proyecto-ruta.ts";
@@ -177,7 +177,8 @@ export async function hiloPoner(dir: string, id: string, campo: string, valor: s
     const lineas = previo.split("\n");
     if (lineas[lineas.length - 1] === "") lineas.pop();
     const quedan = lineas.filter((l) => !l.startsWith(`${campo}=`));
-    writeFileSync(h, [...quedan, `${campo}=${valor.replace(/\n/g, " ")}`].join("\n") + "\n");
+    // Con el disco lleno, escribir en el lugar deja el `.hilo` vacío: así queda el de antes.
+    escribirAtomicoSync(h, [...quedan, `${campo}=${valor.replace(/\n/g, " ")}`].join("\n") + "\n", previo ? { modo: statSync(h).mode & 0o777 } : {});
   } catch {
     /* `|| true` del bash */
   } finally {

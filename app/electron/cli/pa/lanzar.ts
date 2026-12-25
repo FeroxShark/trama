@@ -61,6 +61,8 @@ import { corregirDespertar, esDespertar } from "./despertar.ts";
 import { verificarBrief } from "./objetivo.ts";
 import { VAR_CORRIDA, avisoBajados, avisoQuedaron, bajarDeCorrida, procesosDeCorrida, quedaronAlTerminar, avisoServicios, serviciosDeCorrida } from "./procesos-corrida.ts";
 import { deltaSucios, limpiarBuild, rutaPorcelain, suciosDe } from "./sucios.ts";
+import { commiteables } from "./rescate.ts";
+import { git } from "../base/git.ts";
 import { commitearCambiosDelWorker, podarRamaVaciaDeCorrida } from "./worktrees.ts";
 import { codexAgotadoHasta, codexResetDicho } from "./cupo-codex.ts";
 import { errorDeGrok, grokAgotadoHasta, grokSinConversacion } from "./cupo-grok.ts";
@@ -1346,7 +1348,8 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       .join("");
   /** Terminó y dejó archivos sin commitear: su rama está incompleta, y el RESULTADO solo no lo dice. */
   const avisoSueltos = async (): Promise<string> => {
-    const rs = (await suciosDe(c.rutaTrabajo, pa.state, pa.env)).map(rutaPorcelain);
+    // Un `__pycache__` o un `.env` no se le piden: no van en ningún commit.
+    const rs = await commiteables((a) => git(a, { cwd: c.rutaTrabajo, env: pa.env }), c.rutaTrabajo, (await suciosDe(c.rutaTrabajo, pa.state, pa.env)).map(rutaPorcelain));
     if (!rs.length) return "";
     const cuales = rs.slice(0, 5).join(", ") + (rs.length > 5 ? "…" : "");
     return `pa: OJO: terminó con ${rs.length} archivo(s) sin commitear (${cuales}): a su rama le faltan. Cerralo con: pa '${c.proyecto}' --seguir --id ${c.ts} 'commiteá lo que hiciste y reportá'.\n`;

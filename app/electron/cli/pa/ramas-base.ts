@@ -9,8 +9,8 @@ import { tomar, type Lock } from "../base/lock.ts";
 import { rutaReal } from "../proyecto-ruta.ts";
 import type { Pa } from "./entorno.ts";
 import { puestoLibre, workerVivoEn } from "./puestos.ts";
-import { aExcluir, esDeBuild, NOMBRES_BUILD } from "./dirs-build.ts";
-import { rescatarSiAjeno } from "./rescate.ts";
+import { aExcluir, NOMBRES_A_MIRAR, repartir } from "./dirs-build.ts";
+import { apartarGrandes, avisoClaves, clavesNuevas, rescatarSiAjeno } from "./rescate.ts";
 import { puestoDeRuta as puestoDeRutaLanzar, raizWorktrees, wtDePuesto as wtDePuestoLanzar } from "./worktrees.ts";
 import { slugDeNombre } from "../../slug.ts";
 
@@ -232,7 +232,7 @@ function buscarBuild(raiz: string): string[] {
       if (n === ".git") continue;
       const p = path.join(d, n);
       if (!esDir(p)) continue;
-      if (NOMBRES_BUILD.has(n) || existsSync(path.join(p, "CACHEDIR.TAG"))) {
+      if (NOMBRES_A_MIRAR.has(n) || existsSync(path.join(p, "CACHEDIR.TAG"))) {
         r.push(p);
         continue;
       }
@@ -256,16 +256,16 @@ const adentroPuestos = (x: Proy, wt: string) => {
 function dirsDeBuild(x: Proy, wt: string, borrar = false): string[] {
   if (!adentroPuestos(x, wt) || !existsSync(path.join(wt, ".git"))) return [];
   return buscarBuild(wt)
-    .filter((d) => !borrar || NOMBRES_BUILD.has(path.basename(d)) || existsSync(path.join(d, ".rustc_info.json")))
+    .filter((d) => !borrar || NOMBRES_A_MIRAR.has(path.basename(d)) || existsSync(path.join(d, ".rustc_info.json")))
     .map((d) => path.relative(wt, d).split(path.sep).join("/"));
 }
 
-/** `dirs_de_build` completo: sin los que tienen archivos trackeados (un `dist/` versionado es del proyecto) ni los que git no ignora (dirs-build.ts). */
+/** `dirs_de_build` completo: sin los que tienen archivos trackeados (un `dist/` versionado es del proyecto) ni los que tienen código que git no conoce (dirs-build.ts). */
 export async function dirsDeBuildOk(x: Proy, wt: string, borrar = false): Promise<string[]> {
-  const r: string[] = [];
-  for (const rel of dirsDeBuild(x, wt, borrar)) if (await esDeBuild((a) => g(x, wt, a), wt, rel)) r.push(rel);
-  return r;
+  const r = await repartirDirs(x, wt, borrar);
+  return borrar ? r.borrables : r.fuera;
 }
+const repartirDirs = (x: Proy, wt: string, borrar = false) => repartir((a) => g(x, wt, a), wt, dirsDeBuild(x, wt, borrar));
 
 /** `limpiar_build`: borra los dirs de build del worktree (sin atravesar enlaces). El que llama tiene el puesto. */
 export async function limpiarBuild(x: Proy, wt: string): Promise<void> {
@@ -400,7 +400,21 @@ export async function adoptarHuerfanas(x: Proy): Promise<void> {
 /** `commitear_huerfano`: lo que quedó sin commitear en un worktree de pa se commitea entero (sin build ni symlinks externos). Requiere el candado de git. */
 export async function commitearHuerfano(x: Proy, wt: string, ts = ""): Promise<boolean> {
   desenlazarCaches(wt, x.ruta);
+  const git = async (a: string[], extra?: Record<string, string>) => {
+    const r = await g(x, wt, a, extra && { ...x.pa.env, ...extra });
+    return { codigo: r.codigo, salida: r.salida };
+  };
+  const { grandes } = await repartirDirs(x, wt);
+  if (grandes.length) {
+    const donde = (await git(["rev-parse", "--abbrev-ref", "HEAD"])).salida.trim();
+    if (!apartarGrandes({ wt, rama: donde === "HEAD" ? "" : donde, dir: x.dir, rels: grandes, err: (m) => x.pa.io.err(m) })) return false;
+  }
   if ((await suciosDe(x, wt)).length === 0) return true;
+  const claves = await clavesNuevas(git, wt);
+  if (!claves) {
+    x.pa.io.err(`pa: git no dice qué hay sin commitear en ${path.basename(wt)}: no lo toco.\n`);
+    return false;
+  }
   let anterior = await gs(x, wt, ["rev-parse", "--abbrev-ref", "HEAD"]);
   let baseH = "";
   if (anterior === "HEAD") {
@@ -409,13 +423,10 @@ export async function commitearHuerfano(x: Proy, wt: string, ts = ""): Promise<b
     await g(x, wt, ["checkout", "-qB", anterior]);
   }
   const fuera = await dirsDeBuildOk(x, wt);
-  const excluidos = await aExcluir((a) => g(x, wt, a), fuera);
+  const excluidos = await aExcluir(git, [...fuera, ...claves]);
   if (!baseH) {
     const parche = await rescatarSiAjeno({
-      git: async (a) => {
-        const r = await g(x, wt, a);
-        return { codigo: r.codigo, salida: r.salida };
-      },
+      git,
       wt,
       rama: anterior,
       slug: x.slug,
@@ -424,10 +435,18 @@ export async function commitearHuerfano(x: Proy, wt: string, ts = ""): Promise<b
       plat: x.pa.plat,
       err: (m) => x.pa.io.err(m),
     });
-    if (parche) return true;
+    if (parche === false) return false;
+    if (parche) {
+      if (claves.length) x.pa.io.err(avisoClaves(claves, wt));
+      return true;
+    }
   }
   const agregado = await g(x, wt, ["add", "-A", "--", ".", ...excluidos.map((r) => `:(exclude,literal)${r}`)]);
   if (fuera.length) x.pa.io.err(`pa: no commiteo artefactos de build del huérfano: ${fuera.join(" ")}\n`);
+  if (claves.length) {
+    await g(x, wt, ["--literal-pathspecs", "reset", "-q", "--", ...claves]); // el worker pudo haberlas sumado al índice
+    x.pa.io.err(avisoClaves(claves, wt));
+  }
   await excluirSymlinksExternos(x, wt);
   if (agregado.codigo !== 0 || !(await gOk(x, wt, ["diff", "--cached", "--quiet"]))) {
     const c = agregado.codigo === 0 ? await g(x, wt, ["commit", "-qm", `pa: huérfano de ${anterior}`]) : agregado;

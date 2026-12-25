@@ -23,6 +23,7 @@ import { v, type Pa } from "./entorno.ts";
 import { cerrarRunningMuerto } from "./matar.ts";
 import { irAlFondo } from "./prioridad.ts";
 import { isoSegundos } from "./ramas.ts";
+import { rescatesDeRama } from "./rescate.ts";
 import { archivosAjenos, dirsDeBuild, marcarRamaVaciaEnCorridas, raizWorktrees, rutaPorcelain, sufPuesto, tomarGit, wtDePuesto, type Proyecto } from "./worktrees.ts";
 
 const esDirReal = (p: string) => {
@@ -299,6 +300,7 @@ export async function cmdLimpiar(pa: Pa, args: string[], dep: { cargada?: () => 
       if (nacio === null || ahoraS - nacio < dias * 86400) continue;
       // el repo: el worktree de la corrida o, si ya se quitó, el puesto 1 del proyecto
       let repo = leerCampo(c, "ruta_trabajo");
+      if (rescatesDeRama(dir, rama).length) continue; // su `.corrida` es lo que recuerda que quedó trabajo en un parche
       if (!repo || !esCarpeta(repo)) repo = wtDePuesto(proy(pa, slug), 1);
       if (!esCarpeta(repo)) continue;
       const arbol = await arbolPrincipal(pa, repo);
