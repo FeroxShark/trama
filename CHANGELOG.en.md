@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.0
 
 - **When you open Trama after an update, it shows you what changed**, one thing at a time and with an animation. You can try it right there, go to the next one or leave. You can see it again from Settings > Updates.
 - **What you type is no longer lost.** If the phone closes the app, a message fails to send, you switch chats halfway through an answer or a queued message goes out while you were editing it, your text stays in the message box.

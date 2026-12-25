@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.0
 
 - **Al abrir Trama después de una actualización, te muestra qué cambió**, de a una cosa y con una animación. Podés probarlo ahí mismo, pasar a la siguiente o salir. Se vuelve a ver desde Ajustes > Actualizaciones.
 - **Lo que escribís ya no se pierde.** Si el celular cierra la app, si falla un envío, si cambiás de chat a mitad de una respuesta o si el mensaje en espera sale mientras lo editabas, tu texto sigue en la caja de escribir.
