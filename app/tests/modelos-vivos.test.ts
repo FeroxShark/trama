@@ -82,7 +82,7 @@ test("un catálogo nuevo aparece en el selector sin reiniciar y avisa a quien mi
 
 test("el catálogo vivo invalida el segundo nivel de /model y la lista de Seguir con otro modelo", () => {
   const lider = readFileSync(path.join(import.meta.dirname, "..", "src", "hilo", "Lider.tsx"), "utf8");
-  assert.match(lider, /const modelos = useMemo\(\(\) => \[\.\.\.MODELOS\], \[tablaModelos\]\)/);
+  assert.match(lider, /const modelos = useMemo\(\(\) => conNoDisponible\(\[\.\.\.MODELOS\], modelo\), \[tablaModelos, modelo\]\)/);
   const valores = lider.slice(lider.indexOf("const valores ="), lider.indexOf("const mn ="));
   assert.match(valores, /lista: modelos\.map\(/);
   assert.match(valores, /\[[^\n]*, modelos\],/);

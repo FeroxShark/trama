@@ -261,7 +261,8 @@ test("OpenCode (el programa opencode): los modelos de `opencode models`, los gra
       assert.equal(esOpencode(m.id), true);
       assert.equal(familiaDe(m.id), "opencode");
     }
-    assert.equal(defDe("opencode:opencode/big-pickle")?.desc, "modelo.opencodeGratis");
+    // Big Pickle entrena con lo que le mandan: la fila lo dice aunque el ajuste esté apagado (opencode-entrenan.ts).
+    assert.equal(defDe("opencode:opencode/big-pickle")?.desc, "modelo.opencodeEntrena");
     assert.equal(defDe("opencode:opencode/gpt-5")?.desc, "modelo.opencode");
     assert.equal(esDsh("opencode:opencode/big-pickle"), false);
     assert.equal(familiaDe("dsh:deepseek/deepseek-v4-flash"), "dsh");
