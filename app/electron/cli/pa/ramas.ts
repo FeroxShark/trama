@@ -41,8 +41,10 @@ import {
   commitearHuerfano,
   commitsPendientes,
   comoQ,
+  conIdentidad,
   contar,
   desenlazarCaches,
+  dijoGit,
   enlazarCaches,
   existeRama,
   fijarProyecto,
@@ -993,17 +995,26 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
       io.err("pa: NO integro: el trabajo sin commitear del puesto prestado no se pudo guardar.\n");
       return 87;
     }
-    if (!detached && !(await gOk(x, wt, ["checkout", "-q", r]))) {
+    const entrar = detached ? null : await g(x, wt, ["checkout", "-q", r]);
+    if (entrar && entrar.codigo !== 0) {
       await finIntegrar();
-      io.err(`pa: no pude entrar a ${r} en ${wt}.\n`);
+      io.err(`pa: no pude entrar a ${r} en ${wt}: ${dijoGit(entrar)}\n`);
       return 1;
     }
     // Un --integrar cortado a mitad del rebase lo deja empezado acá: la rama no se había movido, así que se olvida (sin mover nada).
     if (prestado && (await aMedias(x, wt)) === "rebase") await g(x, wt, ["rebase", "--quit"]);
-    if ((await g(x, wt, ["rebase", "-q", headPpal], { ...pa.env, GIT_EDITOR: "true" })).codigo !== 0) {
+    // sin rerere sumando solo lo que ya resolvió otra vez: un choque tiene que verse como choque
+    const rb = await g(x, wt, ["-c", "rerere.autoupdate=false", "rebase", "-q", headPpal], { ...(await conIdentidad(x, wt)), GIT_EDITOR: "true" });
+    if (rb.codigo !== 0) {
+      const chocan = await gs(x, wt, ["diff", "--name-only", "--diff-filter=U"]);
       await g(x, wt, ["rebase", "--abort"]);
       await detachSiPrestado();
       await finIntegrar();
+      if (!chocan) {
+        io.err(`pa: NO integro: no pude poner ${r} encima de ${ramaPpal}, y no es un choque entre cambios. La rama quedó como estaba.\n`);
+        io.err(`    git dijo: ${dijoGit(rb)}\n`);
+        return 1;
+      }
       io.err(`pa: el rebase de ${r} sobre ${ramaPpal} (${headPpal.slice(0, 7)}) tiene conflictos: otro cambio que ya entró toca lo mismo.\n`);
       io.err(`    Que lo resuelva un worker que entienda los dos cambios: pa '${x.proyecto}' --actualizar ${t}   (y después --integrar ${t} de nuevo).\n`);
       return 80;

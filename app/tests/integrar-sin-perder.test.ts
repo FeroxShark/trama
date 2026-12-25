@@ -163,3 +163,47 @@ test("un rebase que el worker dejó a medias en su puesto no se aborta al integr
   assert.equal(s.en(wt, "rev-parse", "HEAD").sal, nuevo, s.io());
   assert.ok(existsSync(path.join(s.en(wt, "rev-parse", "--absolute-git-dir").sal, "rebase-merge")), s.io());
 });
+
+// ---- C: 80 sólo si de verdad choca
+
+const SIN_IDENTIDAD = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "user.useConfigOnly", GIT_CONFIG_VALUE_0: "true" };
+
+test("sin nombre ni mail en git, integrar y revertir andan igual, sin tocar la autoría", async () => {
+  const s = armar(SIN_IDENTIDAD);
+  corrida(s, { "c.txt": "c\n" });
+  commit(s, { "z.txt": "z\n" }, "main avanza");
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.io());
+  assert.equal(s.git("log", "-1", "--format=%an %ae", "main").sal, "x a@b");
+  assert.equal(await cmdRevertir(s.pa, ID), 0, s.io());
+  assert.equal(enMain(s).includes("c.txt"), false);
+});
+
+test("si el rebase falla por otra cosa que un choque, no es 80: dice qué dijo git y la rama queda igual", async () => {
+  const s = armar({ GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "commit.gpgsign", GIT_CONFIG_VALUE_0: "true", GIT_CONFIG_KEY_1: "gpg.program", GIT_CONFIG_VALUE_1: "no-existe-este-gpg" });
+  const { rama, punta } = corrida(s, { "c.txt": "c\n" });
+  commit(s, { "z.txt": "z\n" }, "main avanza");
+  assert.equal(await cmdIntegrar(s.x, ID), 1, s.io());
+  assert.equal(s.git("rev-parse", rama).sal, punta);
+  assert.match(s.io(), /no es un choque/);
+  assert.match(s.io(), /no-existe-este-gpg|gpg/);
+  assert.doesNotMatch(s.io(), /--actualizar/);
+});
+
+test("un choque de verdad sigue siendo 80", async () => {
+  const s = armar();
+  const { rama, punta } = corrida(s, { "a.txt": "rama\n" });
+  commit(s, { "a.txt": "main\n" }, "main avanza");
+  assert.equal(await cmdIntegrar(s.x, ID), 80, s.io());
+  assert.equal(s.git("rev-parse", rama).sal, punta);
+});
+
+test("un rebase que pa dejó cortado en el puesto de integrar no traba la próxima integración", async () => {
+  const s = armar();
+  corridaSuelta(s, { "c.txt": "c\n" });
+  commit(s, { "z.txt": "z\n" }, "main avanza");
+  const pi = wtDePuesto(s.x, PUESTO_INTEGRAR);
+  s.git("worktree", "add", "-q", "--detach", pi, `pa/demo/${ID}`);
+  assert.notEqual(s.en(pi, "rebase", "-q", "--exec", "false", "main").rc, 0);
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.io());
+  assert.ok(enMain(s).includes("c.txt"));
+});

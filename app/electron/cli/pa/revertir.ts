@@ -6,7 +6,7 @@ import path from "node:path";
 import type { Lock } from "../base/lock.ts";
 import type { Pa } from "./entorno.ts";
 import { anotarIntegrada, filaIntegrada, usarId } from "./ramas.ts";
-import { aMedias, g, gOk, gs, lockDePuesto, porqueNoMover, rutaPorcelain, suciosDe, tomarGit, tomarLock } from "./ramas-base.ts";
+import { aMedias, conIdentidad, dijoGit, g, gOk, gs, lockDePuesto, porqueNoMover, rutaPorcelain, suciosDe, tomarGit, tomarLock } from "./ramas-base.ts";
 
 const soltar = async (...ls: (Lock | null)[]) => {
   for (const l of ls) await l?.liberar();
@@ -74,11 +74,16 @@ export async function cmdRevertir(pa: Pa, t = ""): Promise<number> {
       return 89;
     }
     const cabeza = await gs(x, x.ruta, ["rev-parse", "HEAD"]);
-    const rv = await g(x, x.ruta, ["revert", "--no-edit", `${antes}..${despues}`]);
+    const rv = await g(x, x.ruta, ["-c", "rerere.autoupdate=false", "revert", "--no-edit", `${antes}..${despues}`], await conIdentidad(x, x.ruta));
     if (rv.codigo !== 0) {
       const empezado = (await aMedias(x, x.ruta)) === "revert";
+      const chocan = await gs(x, x.ruta, ["diff", "--name-only", "--diff-filter=U"]);
       if (empezado) await g(x, x.ruta, ["revert", "--abort"]);
       await soltar(l7, lg);
+      if (empezado && !chocan) {
+        io.err(`pa: NO revierto: git no pudo hacer el revert de ${t}, y no es un choque entre cambios. Lo aborté: ${ramaPpal} quedó como estaba.\n    git dijo: ${dijoGit(rv)}\n`);
+        return 1;
+      }
       if (empezado) {
         io.err(`pa: el revert de ${t} choca con algo que entró después a ${ramaPpal} (toca lo mismo). Lo aborté: ${ramaPpal} quedó como estaba.\n`);
         io.err(`    Que lo deshaga un worker que entienda los dos cambios: pa '${x.proyecto}' 'revertí a mano lo que metió ${r}'.\n`);

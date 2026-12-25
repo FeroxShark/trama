@@ -109,6 +109,20 @@ export async function wtDeRama(x: Proy, rama: string): Promise<string> {
   return (await worktrees(x, x.ruta)).find((w) => w.rama === `refs/heads/${rama}`)?.ruta ?? "";
 }
 
+/** El entorno para un git que commitea: si no hay nombre y mail configurados, uno de respaldo (como puntos.ts). Lo configurado no se toca. */
+export async function conIdentidad(x: Proy, cwd: string): Promise<Record<string, string | undefined>> {
+  const env = { ...x.pa.env };
+  for (const quien of ["AUTHOR", "COMMITTER"]) {
+    if (await gOk(x, cwd, ["var", `GIT_${quien}_IDENT`])) continue;
+    env[`GIT_${quien}_NAME`] ||= "trama";
+    env[`GIT_${quien}_EMAIL`] ||= "trama@localhost";
+  }
+  return env;
+}
+
+/** Lo que dijo git al fallar, en un renglón corto. */
+export const dijoGit = (r: ResultadoGit) => (r.errores.trim() || r.salida.trim() || r.error?.message || `salió con ${r.codigo}`).replace(/\s+/g, " ").slice(0, 300);
+
 /** Lo que alguien dejó a medias en ese árbol (base/git.ts), o "". */
 export const aMedias = async (x: Proy, ruta: string): Promise<string> => operacionAMedias(await gs(x, ruta, ["rev-parse", "--absolute-git-dir"]));
 
