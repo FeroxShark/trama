@@ -177,7 +177,9 @@ test("dif desde lejos: de lo que no se ve no dice si está en el turno ni si es 
     // Lo que sí se ve contesta como en la PC.
     const uno = await dif(estado, "s1", p!.id, "abierto/y.txt", zona);
     assert.ok(uno.ok && uno.valor.texto.includes("+CLAVE") && !uno.valor.enPc);
-    assert.deepEqual(await dif(estado, "s1", p!.id, "abierto/.env", zona), { ok: false, motivo: "secreto" });
+    // Uno de claves contesta lo mismo lo haya tocado el turno o no; en la PC sigue diciendo cuál de las dos.
+    for (const r of ["abierto/.env", "abierto/.env.local", "abierto/./.env"]) assert.deepEqual(await dif(estado, "s1", p!.id, r, zona), nada, r);
+    assert.deepEqual(await dif(estado, "s1", p!.id, "abierto/.env"), { ok: false, motivo: "secreto" });
     assert.deepEqual(await dif(estado, "s1", p!.id, "abierto/no-esta.txt", zona), { ok: false, motivo: "ajeno" });
   } finally {
     limpiar(raiz, estado, home);

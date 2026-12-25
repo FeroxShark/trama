@@ -24,7 +24,7 @@ import { configTrama } from "./rutas.ts";
 import { SIN_PERMISO, type ResultadoClave } from "./clave-pc.ts";
 import { cambioAlguno, leidoDe, type Leido, type Mirador, type VistaArchivos } from "./sudo-archivos.ts";
 import { citado, porQueNoCorre, sinSudo, type NoCorre } from "./sudo-comando.ts";
-import { archivosQueCorre } from "./sudo-corre.ts";
+import { archivosQueCorre, esGuion } from "./sudo-corre.ts";
 import { cerrarAuditoria, rutaAuditoria } from "./sudo-historial.ts";
 
 export type Maquina = { host?: string };
@@ -365,11 +365,39 @@ export function crearSudoPedidos(d: DepSudo) {
     cerrar(p, { estado: "vencido" }, "vencido");
   };
 
+  /**
+   * Los guiones que corre ese pedido con `comando`. `deLejos` (quien pide no está en la PC) dice si un archivo que el comando del pedido no
+   * nombraba (o no corría) se puede mirar: sin eso, editar el comando leería cualquier archivo que se escriba, o diría si está.
+   */
+  async function mirar(p: Pendiente, comando: string, deLejos?: (ruta: string) => Promise<boolean>): Promise<VistaArchivos> {
+    if (!deLejos || comando === p.comando) return d.archivos(p.maquina, comando);
+    const corre = (c: string) => archivosQueCorre(sinSudo(c) ?? c);
+    const { archivos: van, dudoso } = corre(comando);
+    if (dudoso !== null) return { error: "sin ruta" };
+    const delPedido = corre(p.comando).archivos;
+    const nombrados = new Set(delPedido.map((a) => a.ruta));
+    // Uno que el pedido sólo nombraba como dato (`nginx -c X`) no vale para pasar a correrlo (`bash X`): eso lo muestra entero.
+    const corridos = new Set(delPedido.filter(esGuion).map((a) => a.ruta));
+    const nuevos = van.filter((a) => !(esGuion(a) ? corridos : nombrados).has(a.ruta)).map((a) => a.ruta);
+    if (!nuevos.length) return d.archivos(p.maquina, comando);
+    // En otra máquina no hay cómo saber qué es cada archivo.
+    if (hostDe(p.maquina)) return { error: "en pc" };
+    // Como los va a mirar la sonda: desde la carpeta personal, y uno sin carpeta, en las del sistema.
+    const enteras = nuevos.map((r) => (r.startsWith("/") ? r : r.includes("/") ? `${homedir()}/${r}` : null));
+    // Antes de mirar: si no, la respuesta diría si el archivo está.
+    for (const r of enteras) if (r === null || !(await deLejos(r))) return { error: "en pc" };
+    const v = await d.archivos(p.maquina, comando);
+    if ("error" in v) return v;
+    // Y después, por si un enlace cambió en el medio.
+    for (const a of v.archivos) if (enteras.includes(a.ruta) && !(await deLejos(a.real))) return { error: "en pc" };
+    return v;
+  }
+
   /** Que lo que va a correr sea lo que se leyó: el mismo host y los mismos guiones. Da sus huellas, o por qué no corre. */
-  async function revisar(maquina: string, comando: string, leido: Leido): Promise<{ huellas: Record<string, string> } | { error: string }> {
+  async function revisar(maquina: string, comando: string, leido: Leido, mirarlos = () => d.archivos(maquina, comando)): Promise<{ huellas: Record<string, string> } | { error: string }> {
     // Una página vieja no dice el host: en ésta da igual; en otra no se sabe a dónde creyó la persona que iba.
     if ((leido.host ?? "") !== (hostDe(maquina) ?? "")) return { error: "cambio" };
-    const v = await d.archivos(maquina, comando);
+    const v = await mirarlos();
     if ("error" in v) return v;
     return cambioAlguno(v.archivos, leido) ? { error: "guion_cambio" } : { huellas: Object.fromEntries(v.archivos.map((a) => [a.ruta, a.huella])) };
   }
@@ -420,38 +448,14 @@ export function crearSudoPedidos(d: DepSudo) {
 
     pendientes,
 
-    /**
-     * Los guiones que corre ese pedido, con el comando como lo dejó la persona. `deLejos` (quien pide no está en la PC) dice si un archivo
-     * que el comando del pedido no nombraba (o no corría) se puede mostrar: sin eso, editar el comando leería cualquier archivo que se escriba.
-     */
+    /** Los guiones que corre ese pedido, con el comando como lo dejó la persona (`mirar`). */
     async archivos(id: string, comando: string, deLejos?: (ruta: string) => Promise<boolean>): Promise<VistaArchivos | null> {
       const p = pendientes_.get(id);
-      if (!p) return null;
-      if (!deLejos || comando === p.comando) return d.archivos(p.maquina, comando);
-      const corre = (c: string) => archivosQueCorre(sinSudo(c) ?? c);
-      const { archivos: van, dudoso } = corre(comando);
-      if (dudoso !== null) return { error: "sin ruta" };
-      const delPedido = corre(p.comando).archivos;
-      const nombrados = new Set(delPedido.map((a) => a.ruta));
-      // Uno que el pedido sólo nombraba como dato (`nginx -c X`) no vale para pasar a correrlo (`bash X`): eso lo muestra entero.
-      const corridos = new Set(delPedido.filter((a) => a.seguro).map((a) => a.ruta));
-      const nuevos = van.filter((a) => !(a.seguro ? corridos : nombrados).has(a.ruta)).map((a) => a.ruta);
-      if (!nuevos.length) return d.archivos(p.maquina, comando);
-      // En otra máquina no hay cómo saber qué es cada archivo.
-      if (hostDe(p.maquina)) return { error: "en pc" };
-      // Como los va a mirar la sonda: desde la carpeta personal, y uno sin carpeta, en las del sistema.
-      const enteras = nuevos.map((r) => (r.startsWith("/") ? r : r.includes("/") ? `${homedir()}/${r}` : null));
-      // Antes de mirar: si no, la respuesta diría si el archivo está.
-      for (const r of enteras) if (r === null || !(await deLejos(r))) return { error: "en pc" };
-      const v = await d.archivos(p.maquina, comando);
-      if ("error" in v) return v;
-      // Y después, por si un enlace cambió en el medio.
-      for (const a of v.archivos) if (enteras.includes(a.ruta) && !(await deLejos(a.real))) return { error: "en pc" };
-      return v;
+      return p ? mirar(p, comando, deLejos) : null;
     },
 
     /** La persona aprueba (con el comando como lo dejó, o editado) lo que leyó (`leido`) y pone su clave. Un error con clave mal deja el pedido pendiente. */
-    async aprobar(id: string, comandoFinal: string, clave: string, leido?: unknown): Promise<ResultadoAprobar> {
+    async aprobar(id: string, comandoFinal: string, clave: string, leido?: unknown, deLejos?: (ruta: string) => Promise<boolean>): Promise<ResultadoAprobar> {
       const p = pendientes_.get(id);
       if (!p) return { error: "no pendiente" };
       if (p.enCurso) return { error: "en curso" };
@@ -490,7 +494,7 @@ export function crearSudoPedidos(d: DepSudo) {
       p.error = undefined;
       let r: Salida;
       try {
-        const visto = await revisar(p.maquina, final, leidoDe(leido));
+        const visto = await revisar(p.maquina, final, leidoDe(leido), () => mirar(p, final, deLejos));
         if ("error" in visto) {
           clave = "";
           soltar();

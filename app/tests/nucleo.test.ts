@@ -1015,6 +1015,8 @@ test("sudo:archivos desde lejos con el comando editado: los mismos archivos o lo
   assert.notEqual(((await enLaPc("sudo:archivos", local.id, `sudo bash ${oculto}`, "local")) as { error?: string }).error, "en pc");
   const otra = await pedir("otra");
   assert.deepEqual(await desdeElCelu("sudo:archivos", otra.id, `sudo bash ${visible}`, "otra"), { error: "en pc" });
+  // Aprobar tampoco mira (en la otra máquina, que no existe: nada llega a probar la contraseña).
+  assert.deepEqual(await desdeElCelu("sudo:aprobar", otra.id, `sudo bash /usr/local/sbin/no-esta.sh`, "inventada", { host: "otra.invalid" }), { error: "en pc" });
   await enLaPc("sudo:rechazar", local.id);
   await enLaPc("sudo:rechazar", otra.id);
   await Promise.all([local.fin, otra.fin]);

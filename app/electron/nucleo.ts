@@ -1028,7 +1028,7 @@ export type EntradaSudoPedir = {
 export type SudoPedidos = {
   pedir(x: { lider: string; comando: string; motivo: string; maquina: string; origen?: OrigenSudo }): Promise<unknown>;
   pendientes(): PedidoSudoVista[];
-  aprobar(id: string, comandoFinal: string, clave: string, leido?: unknown): Promise<unknown>;
+  aprobar(id: string, comandoFinal: string, clave: string, leido?: unknown, deLejos?: (ruta: string) => Promise<boolean>): Promise<unknown>;
   rechazar(id: string): unknown;
   /** Los guiones que corre un pedido (sudo-archivos.ts); un doble de las pruebas puede no traerlo. */
   archivos?(id: string, comando: string, deLejos?: (ruta: string) => Promise<boolean>): Promise<VistaArchivos | null>;
@@ -3475,7 +3475,8 @@ export function armarNucleo() {
       if (pendiente?.maquina === "local") throw new Error("sudo local no disponible en Windows");
     }
     try {
-      return await s.aprobar(idStr, cmdStr, claveStr, leido);
+      const zona = await zonaDe(e);
+      return await s.aprobar(idStr, cmdStr, claveStr, leido, zona && ((ruta: string) => seLeeDeLejos(ruta, zona)));
     } catch (err) {
       throw errorSinClave(err, claveStr);
     }

@@ -396,3 +396,28 @@ test("desde lejos, un archivo que el pedido sólo nombraba como dato no se muest
   d.rechazar(d.pendientes()[0]!.id);
   await otro;
 });
+
+test("aprobar desde lejos con el comando editado no mira un archivo que no se puede ver; un pedido común se aprueba", async () => {
+  const mirados: string[] = [];
+  const claves: string[] = [];
+  const d = crearSudoPedidos({ ahora: Date.now, correr: async () => ({ codigo: 0, salida: "" }), auditar: () => {}, guardia: () => null, archivos: async (_m, c) => (mirados.push(c), { archivos: [] }), trabar: async () => {}, comprobar: async (_m, c) => (claves.push(c), { ok: true }), maquinas: { local: {} } });
+  const fin = d.pedir({ lider: "l", comando: "sudo bash /etc/trama-prueba.sh", motivo: "m", maquina: "local" });
+  while (!d.pendientes().length) await new Promise((r) => setImmediate(r));
+  const id = d.pendientes()[0]!.id;
+  const no = async () => false;
+  assert.deepEqual(await d.aprobar(id, "sudo bash /etc/trama-oculto/x", "inventada", {}, no), { error: "en pc" });
+  assert.deepEqual([mirados, claves], [[], []]);
+  const r = await d.aprobar(id, "sudo bash /etc/trama-prueba.sh -x", "inventada", {}, no);
+  assert.ok("estado" in r && r.estado === "ejecutado", JSON.stringify(r));
+  await fin;
+});
+
+test("desde lejos, un guion que el pedido ya mostraba por su extensión se sigue viendo al correrlo de otra forma", async () => {
+  const d = crearSudoPedidos({ ahora: Date.now, correr: async () => ({ codigo: 0, salida: "" }), auditar: () => {}, guardia: () => null, archivos: async () => ({ archivos: [] }), trabar: async () => {}, comprobar: async () => ({ ok: true }), maquinas: { local: {} } });
+  const fin = d.pedir({ lider: "l", comando: "sudo flock /run/trama.lock /etc/trama-prueba.sh", motivo: "m", maquina: "local" });
+  while (!d.pendientes().length) await new Promise((r) => setImmediate(r));
+  const id = d.pendientes()[0]!.id;
+  assert.deepEqual(await d.archivos(id, "sudo bash /etc/trama-prueba.sh", async () => false), { archivos: [] });
+  d.rechazar(id);
+  await fin;
+});

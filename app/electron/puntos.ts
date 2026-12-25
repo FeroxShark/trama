@@ -231,8 +231,10 @@ export function dif(estado: string, sid: string, id: string, ruta?: string, zona
     const nada = { ok: true, valor: { texto: "", cortado: false, enPc: true } } as const;
     // La zona va antes que todo: si no, «ajeno» o «secreto» dirían desde lejos qué hay donde no se puede mirar.
     if (ruta && !(await seVe(ruta))) return nada;
-    if (ruta && !rutas.includes(ruta)) return { ok: false, motivo: "ajeno" };
     const movidas = clavesMovidas();
+    // Desde lejos, uno de claves tampoco dice si lo tocó el turno.
+    if (zona && ruta && (esSecreto(path.join(raiz, ruta), movidas) || esSecreto(path.join(g.raiz, ruta), movidas))) return nada;
+    if (ruta && !rutas.includes(ruta)) return { ok: false, motivo: "ajeno" };
     const secretos = rutas.filter((r) => esSecreto(path.join(g.raiz, r), movidas));
     if (ruta && secretos.includes(ruta)) return { ok: false, motivo: "secreto" };
     // Los secretos se excluyen también al pedir uno solo: si `conf` pasó de archivo a carpeta, para git `conf` incluye `conf/.env`.
