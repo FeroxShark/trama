@@ -14,7 +14,7 @@ import { motoresDictado, traductor, type Motor } from "./dictado-windows.ts";
 import { modelosDeHandy, opcionesDictado, type ModelosDictado } from "./dictado-modelos.ts";
 import { errorT } from "./errores.ts";
 
-/** Lo más que se graba (el tope de la caja): 5 min. */
+/** Lo más que dura un audio: 5 min. La caja del chat no tiene tope: un dictado largo llega en partes (src/hilo/dictado-chat.ts). */
 export const DICTADO_MAX_S = 300;
 /** Lo que pide `handy --transcribe-file`. */
 export const WAV_HZ = 16000;

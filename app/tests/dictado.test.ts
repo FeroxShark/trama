@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { codificarWav, agregarDictado, reloj, soporte, TOPE_S } from "../src/hilo/dictado.ts";
+import { agregarDictado, codificarWav, convieneCortar, CORTE_FUERZA_S, partirWav, reloj, sinSolape, soporte, TOPE_S } from "../src/hilo/dictado.ts";
 import { DICTADO_MAX_S, WAV_MAX, entornoGrafico, modelosDictado, motorHandy, textoDe, transcribir, wavDe, type Ejecutar } from "../electron/dictado.ts";
 import { MODELO_LARGE_V3, MODELO_TURBO, esModeloDictado, modelosDeHandy, opcionesDictado } from "../electron/dictado-modelos.ts";
 
@@ -32,8 +32,34 @@ test("codificarWav: cabecera PCM de 16 bits, mono, 16 kHz, con sus muestras", ()
   assert.deepEqual([0, 1, 2, 3, 4].map((i) => v.getInt16(44 + i * 2, true)), [0, 32767, -32768, 32767, -32768]);
 });
 
-test("el tope del cliente y el del motor son los mismos", () => {
+test("el tope del cliente y el del motor son los mismos, y una parte del chat entra de sobra", () => {
   assert.equal(TOPE_S, DICTADO_MAX_S);
+  assert.ok(CORTE_FUERZA_S * 2 < DICTADO_MAX_S);
+});
+
+test("convieneCortar: nunca antes de los 45 s, en un silencio después y a los 120 s igual", () => {
+  assert.equal(convieneCortar(44, 0, 0.1), false);
+  assert.equal(convieneCortar(46, 0, 0.1), true);
+  assert.equal(convieneCortar(46, 0.05, 0.1), false);
+  assert.equal(convieneCortar(110, 0.05, 0.1), true, "cerca del tope alcanza con una pausa menos clara");
+  assert.equal(convieneCortar(110, 0.1, 0.1), false);
+  assert.equal(convieneCortar(60, null, 0.1), false, "sin saber el volumen no se adivina");
+  assert.equal(convieneCortar(120, null, 0), true);
+});
+
+test("sinSolape: saca sólo lo repetido en el corte", () => {
+  assert.equal(sinSolape("vamos a la casa", "La casa, de mi tía"), "de mi tía");
+  assert.equal(sinSolape("vamos a la casa", "de mi tía"), "de mi tía");
+  assert.equal(sinSolape("", "hola"), "hola");
+});
+
+test("partirWav: uno largo sale en partes que el motor acepta, sin perder una muestra", () => {
+  const largo = codificarWav(Float32Array.from({ length: 16000 * 400 }, (_, i) => (i % 16000 < 8000 ? ((i % 97) + 1) / 200 : 0)));
+  const partes = partirWav(largo);
+  assert.ok(partes.length > 1);
+  for (const p of partes) assert.equal(wavDe({ datos: p }), p);
+  assert.ok(Buffer.concat(partes.map((p) => p.subarray(44))).equals(Buffer.from(largo.subarray(44))));
+  assert.deepEqual(partirWav(wav()), [wav()]);
 });
 
 test("wavDe: acepta el WAV del cliente y rechaza lo raro", () => {
