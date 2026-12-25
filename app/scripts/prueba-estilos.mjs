@@ -125,8 +125,6 @@ async function buscar(q) {
 
 try {
   await medir(1600, 900);
-  // Sin ventana no hay foco del sistema, y el buscador sólo muestra resultados con el campo enfocado.
-  await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
   ok(await hasta(() => !!document.querySelector(".pie button"), 15), "la app abrió");
   ok((await estilo()) === "vidrio", "arranca con data-estilo=vidrio");
 
@@ -143,6 +141,8 @@ try {
   await en(() => document.querySelector('.ajes-tarjeta[aria-checked="true"]').focus());
   for (const [key, code, queda] of [["ArrowRight", 39, "ventana"], ["ArrowDown", 40, "islas"], ["ArrowRight", 39, "vidrio"], ["ArrowLeft", 37, "islas"], ["ArrowUp", 38, "ventana"]]) {
     await tecla(key, code);
+    // Con la máquina cargada el cuadro tarda: se espera al cambio, no a un tiempo fijo.
+    await hasta((q) => document.documentElement.dataset.estilo === q && document.activeElement?.dataset.estiloId === q, 5, queda);
     const foco = await en(() => document.activeElement?.dataset.estiloId ?? null);
     ok((await estilo()) === queda && (await elegida()) === queda && foco === queda, `${key} mueve la elección y el foco a «${queda}»`);
   }
@@ -152,6 +152,8 @@ try {
   ok(await hasta(() => !!document.querySelector(".pie button"), 15), "la app volvió tras recargar");
   ok((await estilo()) === "ventana", "recargar conserva el estilo elegido");
 
+  // Sin ventana no hay foco del sistema, y el buscador sólo muestra resultados con el campo enfocado.
+  await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
   // El panel puede quedar abierto tras recargar (la categoría viaja en el hash).
   if (!(await en(() => !!document.querySelector(".aj-busca-c")))) await abrirAjustes();
   for (const q of ["estilo de la ventana", "vidrio", "islas", "transparente"]) {
