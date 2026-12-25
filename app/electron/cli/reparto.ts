@@ -13,7 +13,7 @@ import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { envSinNavegador, fijarAlmacenAgy, hallarAgy, hallarClaude, hallarCodex } from "../binario.ts";
+import { envSinNavegador, fijarAlmacenAgy, hallarAgy, hallarClaude, hallarCodex, hallarGrok } from "../binario.ts";
 import { haySesionClaude, hayEntradaAlternativaClaude } from "../credenciales-claude.ts";
 import { hijoEnGrupo, matarArbol } from "../procesos.ts";
 import { enPath, esEjecutable } from "./base/buscar.ts";
@@ -45,6 +45,7 @@ import { lanzarSuelto, pidDeCorrida, pidDeRunning } from "./base/proc.ts";
 import { piezaMotor, type PiezaMotor } from "./pa/entorno.ts";
 import { datoDeFila } from "./pa/dato-medicion.ts";
 import { sinVentanasAbiertas } from "./pa/ventana.ts";
+import { compararVersionGrok, EFFORTS_GROK_PA, grokListo, leerCatalogoGrokSync, nombreGrokLegible, tieneArchivoSesionGrok, veredictoGrok } from "./grok-modelos.ts";
 import { CODEX_RESPALDO, EFFORTS_CODEX_PA, aliasMasNuevosCodex, effortsCodexSoportados, familiaCodexDeId, leerCodexModelos, type CodexModelo } from "./codex-modelos.ts";
 import { modelosClaudeCuenta } from "../claude-catalogo.ts";
 import { claudeActual } from "../claude-actual.ts";
@@ -261,6 +262,10 @@ function gruposOpenai(): Grupo[] {
 function filasCodex(): Familia[] {
   return modelosCodexCatalogo().map((m) => [m.id, m.familia, m.nombre, "openai", "codex", m.slug, effortsCodexSoportados(m)]);
 }
+/** Los modelos de Grok como candidatos. Sólo entran con sesión (`grokDisponible`): sin ella reparto no cambia en nada. */
+function filasGrok(): Familia[] {
+  return leerCatalogoGrokSync({ env: E, home: home() }).modelos.map((m) => [m.id, m.familia, m.nombre, "grok", "grok", m.slug, [...EFFORTS_GROK_PA]]);
+}
 const DSH_OPENCODE_GRATIS = ["big-pickle", "deepseek-v4.1-flash-free", "glm-5.3-flash-free", "flint-40b-free", "longcat-2.5-preview-free"];
 const DSH_DEEPSEEK = ["deepseek-v4-flash"];
 const DSH_GRUPOS: Obj = { ollama: "dsh-ollama", opencode: "dsh-opencode", deepseek: "dsh-deepseek", "opencode-prog": "opencode-free", "opencode-go": "opencode-go", nvidia: "nvidia-nim" };
@@ -305,7 +310,7 @@ function filaClaude(c: Familia, cuentaS?: Obj): Familia {
   return id === base ? c : [id, fam, nombreClaudeDeId(id), "claude", null, null, null];
 }
 export function familiasTodas(): Familia[] {
-  return [...FAMILIAS_BASE.map((c) => filaClaude(c)), ...filasCodex()];
+  return [...FAMILIAS_BASE.map((c) => filaClaude(c)), ...filasCodex(), ...(grokDisponible() ? filasGrok() : [])];
 }
 function familiasRespaldoAA(): Familia[] {
   return [
@@ -498,6 +503,7 @@ const PROVEEDORES_CUENTAS: Record<string, [string, string]> = {
   google: ["Google AI Pro", "agy"],
   chatgpt: ["ChatGPT", "codex"],
   opencode: ["OpenCode", "opencode"],
+  grok: ["Grok", "grok"],
 };
 const ID_OK = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const DBUS_ROTO = "unix:path=/nonexistent/trama-sin-llavero";
@@ -561,6 +567,7 @@ function listaCuentas(): Obj[] {
   // ChatGPT entra si hay una cuenta agregada o si `codex` está instalado con login (como opencode): sin esto, con varias cuentas, Codex no se repartía.
   if (ent.some((c) => c.proveedor === "chatgpt") || codexDisponible()) provs.push("chatgpt");
   if (opencodeBinCuentas() || ent.some((c) => c.proveedor === "opencode")) provs.push("opencode");
+  if (grokDisponible()) provs.push("grok");
   for (const p of provs) {
     const r = porId.get(p);
     out.push({ id: p, proveedor: p, motor: PROVEEDORES_CUENTAS[p]![1], nombre: get(r, "nombre") || PROVEEDORES_CUENTAS[p]![0], dir: null, defecto: true });
@@ -621,7 +628,7 @@ function envCuenta(c: Obj | null | undefined): NodeJS.ProcessEnv | undefined {
   return e;
 }
 
-const PROVEEDORES = ["claude", "google", "chatgpt"];
+const PROVEEDORES = ["claude", "google", "chatgpt", "grok"];
 /** Proveedor de una suscripción de --cupos. */
 const provDe = (s: Obj) => get(s, "proveedor") || get(s, "id");
 const cuentaDe = (s: Obj) => get(s, "cuenta") || get(s, "id") || provDe(s);
@@ -772,7 +779,7 @@ function cargarConfigBase(): Obj {
 }
 
 // --- Artificial Analysis (inteligencia medida) ------------------------------------------------------
-const AA_PREFIJOS = /^(?:opencode|dsh|agy|codex|ollama):/;
+const AA_PREFIJOS = /^(?:opencode|dsh|agy|codex|grok|ollama):/;
 const AA_NIVELES: Obj = { minimal: "low", low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max" };
 const AA_NIVELES_SUFIJO = new Set(Object.keys(AA_NIVELES).filter((k) => k !== "max"));
 const AA_CALIFICADORES = new Set(["reasoning", "thinking", "adaptive", "effort", "non", "nonreasoning", "default", "fallback"]);
@@ -937,9 +944,24 @@ function aaIndice(modelos: Obj[]): [Map<string, EntradaAA>, Map<string, EntradaA
   return [exacto, conjunto, exEf, coEf];
 }
 
+/** El Grok medido más parecido hacia abajo (la versión anterior más cercana de la misma línea): uno más nuevo le inventaría calidad. */
+function grokAnterior(aa: IndiceAA, mid: string): string | null {
+  const [, ver, linea] = /^grok:grok-(\d+(?:[.-]\d+)?)((?:-[a-z]+)*)$/i.exec(mid) ?? [];
+  if (!ver) return null;
+  const previas: string[] = [];
+  for (const k of aa.exacto.keys()) {
+    const m = /^grok (\d+(?:\.\d+)?)((?: [a-z]+)*)$/.exec(k);
+    if (!m || m[2]!.replaceAll(" ", "-") !== (linea ?? "").toLowerCase() || compararVersionGrok(m[1]!, ver) >= 0) continue;
+    const id = `grok:grok-${m[1]}${m[2]!.replaceAll(" ", "-")}`;
+    if (aaEntradaPropia(aa, id)[0]?.int) previas.push(id);
+  }
+  return previas.sort((a, b) => compararVersionGrok(b.slice(5), a.slice(5)))[0] ?? null;
+}
+
 /** El Claude anterior de la familia del que `mid` hereda calidad y costo cuando AA todavía no lo mide; `null` si tiene dato propio. */
 function aaHeredado(aa: IndiceAA | null, mid: string): string | null {
   if (!aa || aaEntradaPropia(aa, mid)[0]?.int) return null;
+  if (mid.startsWith("grok:")) return grokAnterior(aa, mid);
   return anterioresClaude(mid).find((x) => aaEntradaPropia(aa, x)[0]?.int) ?? null;
 }
 
@@ -1231,6 +1253,7 @@ function familiaDe(mid: unknown): string | null {
   const m = pyStr(mid || "").toLowerCase();
   for (const f of FAMILIAS_EXCLUIBLES) if (m.includes(f)) return f;
   if (m.startsWith("codex:")) return familiaCodexDeId(m) || null;
+  if (m.startsWith("grok:")) return "grok";
   return null;
 }
 
@@ -1857,6 +1880,23 @@ function codexConSesion(): string | null {
 }
 
 const codexDisponible = () => codexConSesion() !== null;
+/** ¿Hay programa y sesión de Grok? Nunca lanza nada: usa lo último que contestó `grok models` (`prepararGrok`). */
+function grokDisponible(): boolean {
+  if (E.REPARTO_GROK === "0" || !tieneArchivoSesionGrok(E, home())) return false;
+  return veredictoGrok({ env: E, home: home() })?.listo === true && hallarGrok(E, home()) !== null;
+}
+
+let grokPendiente: Promise<unknown> | null = null;
+/** Pregunta por la sesión de Grok si lo último que se supo venció. Sin archivo de sesión no hace nada. Sólo la primera vez espera (hasta 4 s): después
+ *  vale lo último mientras se vuelve a preguntar junto con las otras lecturas (`leerEnParalelo`). */
+async function prepararGrok(): Promise<void> {
+  if (E.REPARTO_GROK === "0" || E.REPARTO_CUPOS_FIJOS || !tieneArchivoSesionGrok(E, home())) return;
+  const antes = veredictoGrok({ env: E, home: home() });
+  if (antes?.vigente) return;
+  grokPendiente = grokListo({ env: E, home: home() }).catch(() => false);
+  if (!antes) await grokPendiente;
+}
+
 const archivoDeCupoCodex = () => archivoCupoCodex(stateDir(), codexHome());
 
 async function prepararCupoCodex(): Promise<LecturaCodex | null> {
@@ -2309,6 +2349,12 @@ function cuposOpenai(cfg: Obj, now: Date, lectura?: LecturaCodex | null): Obj {
   return { id: "openai", nombre: "ChatGPT", grupos };
 }
 
+/** Grok no da una lectura del uso que se pueda leer (docs/reglas/grok.md): va sin dato, y sólo se sabe que se acabó cuando corta (`--agotar`). */
+function cuposGrok(): Obj {
+  const modelos = filasGrok().flatMap(([id, , , , , , efs]) => (efs ?? []).map((e) => `${id}-${e}`));
+  return { id: "grok", nombre: "Grok", grupos: [{ id: "grok", nombre: "Grok", modelos, ventanas: [ventana("5h", null, null)], nota: "sin lectura: se usa hasta que Grok avise el límite" }] };
+}
+
 function stateDir(): string {
   if (E.REPARTO_STATE) return E.REPARTO_STATE;
   return path.join(estadoPaPlat(), "reparto");
@@ -2581,6 +2627,7 @@ export function grupoDeModelo(mid: unknown): string | null {
   if (m === "opencode-free" || m.startsWith("opencode:")) return "opencode-free";
   for (const [prov, gid] of Object.entries(DSH_GRUPOS)) if (prov !== "opencode-prog" && (m === gid || m.startsWith(`dsh:${prov}/`))) return gid;
   if (m.startsWith("codex:")) return "codex";
+  if (m === "grok" || m.startsWith("grok:")) return "grok";
   for (const [gid, , , bases] of [...GRUPOS_GOOGLE, ...gruposOpenai()]) if (m === gid || bases.some((b) => m === b || m.startsWith(b + "-"))) return gid;
   if (m.startsWith("agy:")) return idGrupo(m.slice(4)); // un modelo que esta cuenta de agy ofrece y la tabla no conoce: su grupo sale del nombre
   if (m === CLAUDE_OFICIAL || m.startsWith("claude-")) return CLAUDE_OFICIAL;
@@ -2723,7 +2770,7 @@ function ventanasDelGrupo(cfg: Obj, gid: string, cuenta: string | null, now: Dat
 async function agotar(mid: string, hastaArg: string | null, cfg: Obj, now: Date, cuenta: string | null = null): Promise<number> {
   let gid = grupoDeModelo(mid);
   if (!gid) {
-    err(`${mid} no es un modelo de agy, de codex, de dsh ni del Claude oficial, ni un grupo: no hay cupo que marcar`);
+    err(`${mid} no es un modelo de agy, de codex, de grok, de dsh ni del Claude oficial, ni un grupo: no hay cupo que marcar`);
     return 1;
   }
   const state = stateDir();
@@ -2804,7 +2851,7 @@ async function leerEnParalelo(now: Date, elegir = false): Promise<LecturaCodex |
   if (E.REPARTO_CUPOS_FIJOS) return null;
   const state = stateDir();
   const codex = prepararCupoCodex();
-  const tareas: Promise<void>[] = [];
+  const tareas: Promise<unknown>[] = grokPendiente ? [grokPendiente] : [];
   const pedir = (cmd: string, args: string[], o: { timeoutS: number; cwd?: string; env?: NodeJS.ProcessEnv }) => {
     const k = claveSalida(cmd, args, o.env);
     if (SALIDAS.has(k)) return;
@@ -2855,6 +2902,7 @@ function leerCupos(cfg: Obj, now: Date, codex?: LecturaCodex | null): Obj {
     subs = [cuposClaude(E.PA_STATE, now)];
     if (agyDisponible()) subs.push(cuposGoogle(cfg, state, now));
     if (codexDisponible()) subs.push(cuposOpenai(cfg, now, codex));
+    if (grokDisponible()) subs.push(cuposGrok());
     const nom: Obj = {};
     for (const c of cs) nom[c.id] = c.nombre;
     for (const x of subs) x.nombre = nom[x.id] ?? x.nombre;
@@ -2864,6 +2912,7 @@ function leerCupos(cfg: Obj, now: Date, codex?: LecturaCodex | null): Obj {
       if (c.proveedor === "claude") subs.push(cuposClaude(E.PA_STATE, now, c));
       else if (c.proveedor === "google" && agyDisponible()) subs.push(cuposGoogle(cfg, state, now, c));
       else if (c.proveedor === "chatgpt" && c.defecto && codexDisponible()) subs.push(cuposOpenai(cfg, now, codex));
+      else if (c.proveedor === "grok" && c.defecto && grokDisponible()) subs.push(cuposGrok());
       else {
         const nota =
           c.proveedor === "chatgpt" && c.defecto
@@ -3355,6 +3404,27 @@ function exigirHistorialSinCupo(c: Obj, tipo: string, rinde: Map<string, [number
   }
 }
 
+/**
+ * Grok es nuevo y no dice cuánto cupo queda: hasta tener historial propio en ESE tipo sólo entra en TIPOS_GRATIS_SIN_DATOS, en cualquier perfil
+ * (con `-m` corre lo que se le pida). Y en Windows no lee: ahí nada le impide escribir (docs/reglas/grok.md).
+ */
+function prudenciaGrok(out: Obj[], tipo: string, rinde: Map<string, [number, number]>): void {
+  for (const c of out) {
+    if (c.proveedor !== "grok" || c.descartado_por) continue;
+    if (tipo === "lectura" && plataformaActual() === "win32") {
+      c.descartado_por = "en Windows Grok no se ofrece para leer: no se le puede impedir que escriba";
+      c.duro = true;
+      continue;
+    }
+    if (TIPOS_GRATIS_SIN_DATOS.includes(tipo)) continue;
+    const [d, ok] = rinde.get(`${tipo}\t${canonico(c.modelo, c.effort).modelo}`) ?? [0, 0];
+    if (d >= RINDE_MIN_N && 100 * ok >= RINDE_MIN_OK * d) continue;
+    c.historial = { n: d, ok_pct: d ? pyRound((100 * ok) / d, 0) : null };
+    c.descartado_por = `sin historial en ${tipo}: ${c.nombre} tiene ${d} corridas con dato${d ? ` (${c.historial.ok_pct} % ok)` : ""} y para elegirlo solo hacen falta ${RINDE_MIN_N} o más con ${RINDE_MIN_OK} % o más sin retrabajo (pa --rinde); con -m corre igual`;
+    c.duro = c.duro_historial = true;
+  }
+}
+
 /** Lo medido de un candidato en ese tipo, a su effort: `{n, ok_pct}` con MEDIDO_MIN_N corridas con dato o más; si no, null. */
 function medidoDe(c: Obj, tipo: string, rinde: Map<string, [number, number]>): { n: number; ok_pct: number } | null {
   const cn = canonico(c.modelo, c.effort);
@@ -3445,7 +3515,7 @@ function oculto(o: Obj, k: string, v: unknown): void {
 /** El costo base de un candidato (relativo a Opus): el de su familia o el medido por corrida; lo gratis, 0. */
 const costoBase = (c: Obj, cfg: Obj): number => (typeof c._costo_base === "number" ? (c._costo_base as number) : costoRelativo(c, cfg));
 /** ¿Es candidato de una suscripción paga con ventanas de cupo (Claude, Google/agy o OpenAI/Codex)? */
-const esSuscripcion = (c: Obj): boolean => ["claude", "google", "openai"].includes(c.proveedor);
+const esSuscripcion = (c: Obj): boolean => ["claude", "google", "openai", "grok"].includes(c.proveedor);
 /** ¿La suscripción expone sus ventanas dentro de `grupos` (Google, OpenAI/Codex o cualquiera que traiga grupos)? */
 const tieneGrupos = (s: Obj): boolean => provDe(s) === "google" || provDe(s) === "openai" || verdad(get(s, "grupos"));
 /** Holgura de una suscripción: la de su semanal (la de 5 h sólo sin dato de la semanal); null si no hay dato. */
@@ -3541,6 +3611,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     if (fijoMs.length) googles = googles.map((g) => (get(g, "agy_modelos") == null ? { ...g, agy_modelos: fijoMs } : g));
   }
   const openais = subs.filter((s) => get(s, "id") === "openai" || provDe(s) === "openai");
+  const groks = subs.filter((s) => provDe(s) === "grok");
 
   const ofertasDsh = dshOfertas(cfg, now);
   if (!claudeInstalado()) claudes = [];
@@ -3795,6 +3866,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       const llena = sus !== "claude" ? ventanaLlena(cfg, sus, gid, w) : (reservaUsr(w) === null || reservaUsr(w) === undefined) && libre < cfg.llena;
       if (llena && sus !== "claude" && verdad(get(grupos.get(gid) || {}, "agotado"))) {
         // Codex agotado por corte de cupo: duro (ni de último recurso lo elige reparto hasta el reset)
+        if (sus === "grok") return { ventana: w.id, vuelve: get(w, "vuelve"), texto: `Grok dijo que se acabó el cupo, vuelve en ${humano(horasHasta(get(w, "vuelve"), now))}`, duro: true, agotado: true };
         const texto = `ventana ${w.id} llena: ${sus === "openai" ? "codex" : "agy (429)"} dijo que se acabó el cupo, vuelve en ${humano(horasHasta(get(w, "vuelve"), now))}`;
         return { ventana: w.id, vuelve: get(w, "vuelve"), texto, duro: sus === "openai", agotado: true };
       }
@@ -3930,8 +4002,10 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
     out.push(cand);
   };
   // Fable es un candidato más (calidad 93, costo 2,5× Opus): entra por calidad y cupo y sólo sale si Ajustes lo excluye (`excluir: ["fable"]`).
-  for (const c of familiasTodas()) {
-    for (const cs of c[3] === "claude" ? claudes : c[3] === "openai" ? openais : googles) hacer(filaClaude(c, cs), cs);
+  const familias = familiasTodas().filter((c) => c[3] !== "grok");
+  if (groks.length) familias.push(...filasGrok());
+  for (const c of familias) {
+    for (const cs of c[3] === "claude" ? claudes : c[3] === "openai" ? openais : c[3] === "grok" ? groks : googles) hacer(filaClaude(c, cs), cs);
   }
   // Familias nuevas de Claude que ofrece el catálogo de esta cuenta y FAMILIAS_BASE no conoce: entran solas con sus efforts y AA (o estimadas).
   if (miraCatalogo()) {
@@ -4090,6 +4164,7 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
   if (perfil.costo_primero) aplicarAgresivo(out, tipo, cfg, now);
   else if (cfg.perfil === "ahorro") aplicarAhorro(out, tipo, now);
   sinOpusDeCero(out, tipo, cfg._modo);
+  if (groks.length) prudenciaGrok(out, tipo, rinde);
   cupoQueSePierde(out, cfg, !sinRitmo);
   return [out, minimo, minimoFam];
 }
@@ -4566,7 +4641,8 @@ function motivoDe(gana: Obj, pool: Obj[], tipo: string, minimo: number, _minimoF
     partes.push(`Le gana a ${sig.nombre} (${fmtF(gana.puntaje, 1)} contra ${fmtF(sig.puntaje, 1)} puntos)`);
   }
   if (gana.grupo === "claude-gpt" && (gana.familia === "opus" || gana.familia === "sonnet")) partes.push("El Claude de Google se gasta antes que la ventana de 5 h del Claude oficial");
-  if (gana.hereda_de) partes.push(`Artificial Analysis todavía no lo mide: calidad y costo estimados, los de ${nombreClaudeDeId(gana.hereda_de)}`);
+  if (gana.hereda_de) partes.push(`Artificial Analysis todavía no lo mide: calidad y costo estimados, los de ${pyStr(gana.hereda_de).startsWith("grok:") ? nombreGrokLegible(pyStr(gana.hereda_de).slice(5)) : nombreClaudeDeId(gana.hereda_de)}`);
+  else if (gana.estimada && gana.proveedor === "grok") partes.push("Artificial Analysis no lo mide, ni a uno anterior: calidad estimada");
   return partes.join(". ") + ".";
 }
 
@@ -4644,7 +4720,7 @@ function ventanasTxt(vs: Obj[], now: Date): string {
 }
 
 // --- resolver un id de modelo ------------------------------------------------------------------------
-/** Cómo lanzar un id de reparto. {motor: claude|agy|codex|ollama|dsh|opencode, modelo, effort?}. null si no se reconoce. */
+/** Cómo lanzar un id de reparto. {motor: claude|agy|codex|grok|ollama|dsh|opencode, modelo, effort?}. null si no se reconoce. */
 export function resolver(mid: string): Obj | null {
   if (mid.startsWith("agy:")) return { motor: "agy", modelo: mid.slice(4), id: mid, nota: `agy --model ${mid.slice(4)}` };
   if (mid.startsWith("gemini-")) return { motor: "agy", modelo: mid, id: mid, nota: `agy --model ${mid}` };
@@ -4657,6 +4733,8 @@ export function resolver(mid: string): Obj | null {
     const idResuelto = `codex:${slug}-${m[2]}`;
     return { motor: "codex", modelo: slug, effort: m[2], id: idResuelto, nota: `codex exec -m ${slug} -c model_reasoning_effort=${m[2]}` };
   }
+  m = new RegExp(`^grok:(grok-.+)-(${EFFORTS_GROK_PA.join("|")})$`, "s").exec(mid);
+  if (m) return { motor: "grok", modelo: m[1], effort: m[2], id: mid, nota: `grok -m ${m[1]} --reasoning-effort ${m[2]}` };
   if (mid.startsWith("ollama:")) return { motor: "ollama", modelo: mid.slice(7), id: mid };
   m = /^dsh:(ollama|opencode|deepseek)\/(.+)$/s.exec(mid);
   if (m) return { motor: "dsh", modelo: m[2], proveedor: m[1], id: mid, nota: `pa -m ${mid} (motor/dsh/correr.mjs)` };
@@ -4669,6 +4747,7 @@ export function resolver(mid: string): Obj | null {
 function cuentaPara(mid: string, cupos: Obj, _now: Date): Obj | null {
   const r = resolver(mid);
   if (r && r.motor === "codex") return { cuenta: "chatgpt", proveedor: "chatgpt", cupo_libre: null, agotada: false };
+  if (r && r.motor === "grok") return { cuenta: "grok", proveedor: "grok", cupo_libre: null, agotada: false };
   if (!r || (r.motor !== "claude" && r.motor !== "agy")) return null;
   const prov = r.motor === "claude" ? "claude" : "google";
   const gid = prov === "claude" ? null : grupoDeModelo(mid);
@@ -4863,7 +4942,7 @@ export function textoCupos(d: Obj, now: Date): string {
     } else {
       L.push(`${s.nombre}:`);
       for (const g of get(s, "grupos", []) || []) {
-        L.push(`  ${g.nombre}: ${ventanasTxt(get(g, "ventanas", []), now)}${verdad(get(g, "hasta")) ? `  (hasta el ${g.hasta})` : ""}`);
+        L.push(`  ${g.nombre}: ${ventanasTxt(get(g, "ventanas", []), now)}${verdad(get(g, "hasta")) ? `  (hasta el ${g.hasta})` : ""}${verdad(get(g, "nota")) ? `  (${g.nota})` : ""}`);
         const regalo = lineaRegalo(get(g, "regalo"));
         if (regalo) L.push(`    ${regalo}`);
       }
@@ -5461,10 +5540,11 @@ async function mainDe(argv: string[], inyectado: { ejecutor?: Ejecutor }): Promi
     }
   }
   if ("--mismo-proveedor" in opt && !PROVEEDORES.includes(opt["--mismo-proveedor"]!)) {
-    err("--mismo-proveedor quiere claude, google o chatgpt");
+    err("--mismo-proveedor quiere claude, google, chatgpt o grok");
     return 2;
   }
   if (!a.length || a[0] === "-h" || a[0] === "--help") return uso();
+  if (["--tipo", "--cupos", "--tabla", "--resumen", "--entra", "--plan"].includes(a[0]!)) await prepararGrok();
   const cfg = cargarConfig();
   const now = ahora();
   let codex: LecturaCodex | null = null;
@@ -5589,6 +5669,7 @@ async function mainDe(argv: string[], inyectado: { ejecutor?: Ejecutor }): Promi
       if (leerAgotados(stateDir(), now)["codex"]) aplicarAgotados(E.REPARTO_CUPOS_FIJOS ? leerJson(readFileSync(E.REPARTO_CUPOS_FIJOS, "utf8")) : { suscripciones: [cuposOpenai(cfg, now)] }, stateDir(), now);
       hasta = leerAgotados(stateDir(), now)["codex"];
     }
+    if (!hasta && grupoDeModelo(mid) === "grok") hasta = leerAgotados(stateDir(), now)["grok"];
     if (hasta) console.log(hasta);
     return hasta ? 0 : 1;
   }

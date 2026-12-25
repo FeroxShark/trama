@@ -25,7 +25,7 @@ import { armarLlamada, conCuenta, type EntornoCuenta, type Llamada } from "./mot
 import { esOpencode, Modelos } from "./modelos.ts";
 import { tapados } from "./encierro.ts";
 import { prepararPerfil } from "./motores/grok.ts";
-import { motorMemoria } from "./motores/modelos.ts";
+import { GROK_SIN_LEER_WIN, motorMemoria } from "./motores/modelos.ts";
 import type { Llamada as LlamadaPa, Motores } from "./politica.ts";
 import { bajarPrioridad, conBajaPrioridad } from "./prioridad.ts";
 import { escribirAgyJson, escribirCodexJson, escribirGrokJson, latir, pasosDeCodex } from "./motores/salida.ts";
@@ -573,7 +573,7 @@ export function motoresDe(pa: Pa): Partial<Motores> {
       return chequeoAgy({ ...datos(l), envCuenta: conCuenta(pa.env, { sacar: e.quitar, poner: e.poner }) });
     },
     chequearCodex: async (_m, l) => chequeoCodex(datos(l)),
-    chequearGrok: async (_m, l) => chequeoGrok(datos(l)),
+    chequearGrok: async (_m, l) => (l.leer && pa.plat === "win32" ? `no sirve para ${GROK_SIN_LEER_WIN}` : chequeoGrok(datos(l))),
     chequearDsh: async (m, l) => {
       const modelos = new Modelos(pa.env, mudo, pa.home, pa.plat);
       const locales = localesDe(modelos);
