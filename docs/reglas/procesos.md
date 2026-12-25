@@ -204,10 +204,13 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
 
 ## Integrar y revertir sin perder nada (2026-12-25)
 
-- **No se mueve la rama del proyecto** (`porqueNoMover`, `cli/pa/ramas-base.ts`; sale 1) si está en HEAD suelto o si hay un merge, rebase, revert, cherry-pick o am a medias (`operacionAMedias`, `cli/base/git.ts`): se mira antes de empezar, porque un `--abort` nuestro se llevaba lo de la persona. La automática no lo cuenta como falla: espera. Se vuelve a mirar después de los tests (75 si cambió). Lo mismo a medias en el puesto de la corrida es 86.
-- **80 sólo con archivos en conflicto** (`diff --diff-filter=U`). Cualquier otro fallo del rebase sale 1 con lo que dijo git. Sin nombre ni mail, `conIdentidad` pone uno de respaldo.
+- **No se mueve la rama del proyecto** (`porqueNoMover`, `cli/pa/ramas-base.ts`; sale 1) si está en HEAD suelto o si hay un merge, rebase, revert, cherry-pick o am a medias (`operacionAMedias`, `cli/base/git.ts`): se mira antes de empezar, porque un `--abort` nuestro se llevaba lo de la persona. La automática no lo cuenta como falla: espera. Se vuelve a mirar después de los tests (75 si cambió). Lo mismo a medias en el puesto de la corrida es 86. El mensaje nombra `--continue`, `--quit` y `--abort` con lo que hace cada uno (`salidasDe`): un `--abort` de una tanda vieja puede llevarse commits.
+- **80 sólo con archivos en conflicto** (`diff --diff-filter=U`). Cualquier otro fallo del rebase sale 1 con lo que dijo git. Si falta el nombre o el mail, `conIdentidad` completa sólo el que falta.
 - **Lo sin commitear del puesto (86) va antes de contar commits.**
-- **Lo que se pisaría (79, y 89 al revertir)** lo dice `sinGuardarQueChoca`: todo con `-z` y `--untracked-files=all`, más los archivos que git ignora, que un merge pisa callado (por eso el ff-only lleva `--no-overwrite-ignore`). Para comparar rutas no uses `rutaPorcelain`.
+- **Lo que se pisaría (79, y 89 al revertir)** lo dice `sinGuardarQueChoca`: todo con `-z` y `--untracked-files=all`, más los archivos que git ignora, que un merge pisa callado (por eso el ff-only lleva `--no-overwrite-ignore`). Para comparar rutas no uses `rutaPorcelain`. Un ignorado idéntico al que trae la rama no choca.
+- **Un revert y un rebase pasan commit por commit** (`rutasPorCommit`): un archivo que un commit agrega y otro saca no se ve de punta a punta, pero pisa el ignorado de la persona. Por eso `--revertir`, y `--integrar` antes de rebasear en el puesto (86), miran las rutas de cada commit. El ff-only no lo necesita.
+- **Con algo sumado (`git add`) no se revierte (89), aunque no se cruce:** git se niega pero deja `.git/sequencer`, y `revert --abort` borra lo sumado. Si el revert falla sin haber aplicado nada, `--quit`; `--abort` sólo si aplicó algo nuestro.
+- **La espera de la automática se avisa:** a los 10 minutos con la carpeta a medias o en HEAD suelto, `trabas` en `auto:cambio` y `src/barra/AvisoTrabas.tsx`, una vez por espera. Mientras tanto `mirarTrabas` mira cada minuto y barre apenas se arregla.
 - `--limpiar` a mano nombra los archivos ignorados que se van con cada worktree (`archivos` en el JSON). Pruebas: `tests/integrar-sin-perder.test.ts`, `rescate-sucios`, `limpiar-ajenos`.
 
 ## Instalar al integrar (2026-12-09)
