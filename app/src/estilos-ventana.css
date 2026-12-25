@@ -194,6 +194,12 @@
       background: var(--estilo-caja);
       box-shadow: inset 0 0 0 1px var(--estilo-linea);
     }
+    /* Un velo gris casi no se ve sobre un fondo de tono medio: el borde fino dice dónde está cada pieza sin aclarar lo de atrás del texto. */
+    & .hilo .migas :is(.btn2, .flujo-toggle, .cache):not([aria-pressed="true"], [aria-expanded="true"]),
+    & .hilo .conv .yo:not([data-editando]),
+    & .ms .ms-res-turno button {
+      box-shadow: inset 0 0 0 1px var(--estilo-linea);
+    }
     & :is(.app, .lista) {
       --barra-abierta: var(--estilo-elegida);
     }
