@@ -286,3 +286,18 @@ describe("sondeoDeFondo (CTX-35)", () => {
     assert.deepEqual(orden, ["lectura", "pedido"]);
   });
 });
+
+it("regalo y guardados del reparto llegan a la suscripción, al grupo y a Claude; lo que no viene no se inventa", () => {
+  const regalo = { ventana: "7d", cuando: "2026-12-24T23:17:00Z", antes: 0.95, vence: "2026-12-26T22:30:00Z" };
+  const guardados = { quedan: 2, canjeables: 0, vence: null, motivo: "poco-uso" };
+  const ventanas = [{ id: "7d", usado: 0, vuelve: null }];
+  const c = parsearCuposReparto(
+    JSON.stringify({ version: 1, suscripciones: [{ id: "claude", ventanas, regalo }, { id: "google", grupos: [{ id: "gemini", ventanas, regalo, guardados }, { id: "otro", ventanas, guardados: { quedan: 0 } }] }] }),
+    Date.parse("2026-12-25T00:00:00Z"),
+  )!;
+  const vence = Date.parse(regalo.vence) / 1000;
+  assert.deepEqual(c.claude?.regalo, { ventana: "7d", vence });
+  const [gemini, otro] = c.suscripciones[0]!.grupos!;
+  assert.deepEqual([gemini!.regalo, gemini!.guardados], [{ ventana: "7d", vence }, { quedan: 2, canjeables: 0, motivo: "poco-uso" }]);
+  assert.deepEqual([otro!.regalo, otro!.guardados], [undefined, undefined]);
+});

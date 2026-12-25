@@ -1696,6 +1696,19 @@ export const USO_GOOGLE: Uso = {
   ],
 };
 
+/** La variante `cupos-regalo`: lo de `cupos-google` con el cupo de Gemini recién llenado antes de hora y dos reinicios guardados. */
+export const USO_REGALO: Uso = {
+  ...USO_GOOGLE,
+  suscripciones: [
+    {
+      ...USO_GOOGLE.suscripciones![0],
+      grupos: USO_GOOGLE.suscripciones![0].grupos!.map((g) =>
+        g.id === "gemini" ? { ...g, regalo: { ventana: "7d", vence: AHORA + 1 * DIA + 22 * HORA }, guardados: { quedan: 2, canjeables: 2, motivo: null } } : g,
+      ),
+    },
+  ],
+};
+
 /**
  * La variante `cupos-todo`: Claude, Google con un grupo con 5 h y semana, uno sólo con 5 h y uno sin ventanas (desconocido), ChatGPT y OpenCode
  * (una sola cuenta, plan Go con pedidos contados). `cupos-todo-dos`: lo mismo con una segunda cuenta de OpenCode («Casa», gratis, sin tope).

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bloquesMotores, cuentasClaude, limitesRiel, lineasCuentas, lineasModelos } from "../src/barra/cupos-riel-logica.ts";
-import { diaDicho, filasPanel } from "../src/barra/panel-suscripciones.ts";
+import { diaDicho, filasPanel, hastaDicho } from "../src/barra/panel-suscripciones.ts";
 import { columnasUso } from "../src/barra/riel-lista-logica.ts";
 import { cifraTira, suscripcionesTira } from "../src/barra/suscripciones-tira.ts";
 import { filasDeCupos, type ListaCuentas } from "../src/datos/cuentas.ts";
@@ -17,7 +17,7 @@ const AHORA = new Date(2026, 11, 23, 12).getTime() / 1000;
 const w = (id: string, pct: number | null, vuelve: number | null = AHORA + 3 * D): VentanaCupo => ({ id, pct, vuelve });
 const susc = (id: string, ventanas: VentanaCupo[], mas: Partial<SuscripcionCupo> = {}): SuscripcionCupo => ({ id, nombre: id, proveedor: id, ts: AHORA, ventanas, ...mas });
 
-function panel(suscripciones: SuscripcionCupo[], claude: { h5?: number; sem?: number; fable?: number } = {}, cuentas: ListaCuentas | null = null) {
+function panel(suscripciones: SuscripcionCupo[], claude: { h5?: number; sem?: number; fable?: number } = {}, cuentas: ListaCuentas | null = null, extra: Partial<Extract<Uso, { ts: number }>> = {}) {
   const uso = {
     version: 1 as const,
     ts: AHORA,
@@ -25,11 +25,12 @@ function panel(suscripciones: SuscripcionCupo[], claude: { h5?: number; sem?: nu
     seven_day: { pct: claude.sem ?? 40, resets_at: AHORA + 3 * D },
     por_modelo: [{ modelo: "Fable", pct: claude.fable ?? 7, resets_at: AHORA + 3 * D }],
     suscripciones,
+    ...extra,
   } satisfies Uso;
   const filas = filasDeCupos(suscripciones, undefined, "principal").filas;
   const todas = cuentasClaude(uso, filas, "Claude", cuentas);
   const tira = suscripcionesTira(columnasUso(limitesRiel(uso, todas, filas), filas, null, AHORA), filas);
-  const de = filasPanel(tira, bloquesMotores(filas, AHORA), { cuenta: todas[0]!.id, modelos: lineasModelos({ por_modelo: todas[0]!.porModelo }), otras: lineasCuentas(todas) }, AHORA);
+  const de = filasPanel(tira, bloquesMotores(filas, AHORA), { cuenta: todas[0]!.id, regalo: todas[0]!.regalo, guardados: todas[0]!.guardados, modelos: lineasModelos({ por_modelo: todas[0]!.porModelo }), otras: lineasCuentas(todas) }, AHORA);
   return { tira, de, fila: (p: string) => de.find((f) => f.proveedor === p)! };
 }
 
@@ -103,4 +104,32 @@ test("sumar un proveedor es agregar una entrada en PROVEEDORES_USO: nombre, lím
   } finally {
     delete PROVEEDORES_USO.nuevo;
   }
+});
+
+const conGemini = (mas: Partial<NonNullable<SuscripcionCupo["grupos"]>[number]>) => [{ ...GOOGLE, grupos: [{ ...GOOGLE.grupos![0]!, ...mas }, ...GOOGLE.grupos!.slice(1)] }];
+const regalo = (vence: number) => ({ ventana: "7d", vence });
+
+test("regalo de cupo: un renglón con el proveedor y hasta cuándo dura, sólo si hay y no venció", () => {
+  const sabado = new Date(2026, 11, 26, 19, 30).getTime() / 1000;
+  const g = panel(conGemini({ regalo: regalo(sabado) })).fila("google");
+  assert.deepEqual(g.regalos.map((r) => [r.nombre, r.texto]), [[t("susc.regaloDe", { quien: "Google" }), hastaDicho(sabado, AHORA)]]);
+  assert.match(g.regalos[0]!.texto, /26, 19:30$/);
+  for (const p of [panel([GOOGLE]), panel(conGemini({ regalo: regalo(AHORA - 60) })), panel(conGemini({ regalo: regalo(AHORA) }))]) assert.deepEqual(p.fila("google").regalos, []);
+});
+
+test("regalo de Claude y de una suscripción sin grupos; con dos, cada uno dice de qué grupo es", () => {
+  const claude = panel([], {}, null, { regalo: regalo(AHORA + D) }).fila("claude");
+  assert.deepEqual(claude.regalos.map((r) => r.nombre), [t("susc.regaloDe", { quien: "Claude" })]);
+  assert.equal(panel([susc("chatgpt", [w("7d", 0)], { regalo: regalo(AHORA + D) })]).fila("chatgpt").regalos.length, 1);
+  const dos = panel([{ ...GOOGLE, grupos: GOOGLE.grupos!.slice(0, 2).map((x) => ({ ...x, regalo: regalo(AHORA + D) })) }]).fila("google");
+  assert.equal(new Set(dos.regalos.map((r) => r.nombre)).size, 2);
+});
+
+test("reinicios guardados: canjeables, poco uso y sólo el titular; sin ellos no se dibuja nada", () => {
+  const de = (canjeables: number, motivo: "poco-uso" | "solo-titular" | null, quedan = 2) => panel(conGemini({ guardados: { quedan, canjeables, motivo } })).fila("google").guardados;
+  assert.deepEqual(de(2, null).map((g) => [g.renglon.nombre, g.renglon.texto, g.nota]), [[t("susc.guardados"), t("susc.quedanN", { n: 2 }), t("susc.canjear")]]);
+  assert.deepEqual([de(0, "poco-uso")[0]!.nota, de(0, "solo-titular", 1)[0]!.nota], [t("susc.pocoUso"), t("susc.soloTitular")]);
+  assert.equal(de(0, "solo-titular", 1)[0]!.renglon.texto, t("susc.queda1"));
+  assert.equal(de(0, null)[0]!.nota, null);
+  assert.deepEqual(panel([GOOGLE]).fila("google").guardados, []);
 });

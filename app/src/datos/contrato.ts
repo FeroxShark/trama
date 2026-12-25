@@ -151,8 +151,15 @@ export type VentanaCupo = {
   tope?: number;
 };
 
+/** El proveedor vació el uso antes de hora: se usa hasta `vence` (epoch s) y no hay nada que canjear. */
+export type RegaloCupo = { ventana: string; vence: number };
+/** Reinicios guardados (Antigravity): cuántos quedan y cuántos se pueden canjear ya. Los canjea la persona allá, Trama nunca. */
+export type GuardadosCupo = { quedan: number; canjeables: number; motivo: "poco-uso" | "solo-titular" | null };
+/** Sólo vienen si existen: sin ellos, no hay o no se sabe. */
+export type Reinicios = { regalo?: RegaloCupo; guardados?: GuardadosCupo };
+
 /** Un grupo de modelos de una suscripción con sus propias ventanas; `hasta` (YYYY-MM-DD) si el cupo vence en una fecha. */
-export type GrupoCupo = {
+export type GrupoCupo = Reinicios & {
   id: string;
   nombre: string;
   ventanas: VentanaCupo[];
@@ -165,7 +172,7 @@ export type GrupoCupo = {
  * Una suscripción conectada que no es Claude (esa sale de `five_hour`/`seven_day`), tal como la dice
  * `reparto --cupos --json`: con `ventanas` propias o repartida en `grupos`. `ts`: cuándo se leyó (epoch s).
  */
-export type SuscripcionCupo = {
+export type SuscripcionCupo = Reinicios & {
   id: string;
   nombre: string;
   /** De qué proveedor es (`claude`, `google`, `chatgpt`) y cuál es su cuenta (id); la de siempre tiene el id del proveedor. Falta en un `reparto` viejo. */
@@ -185,7 +192,7 @@ export type SuscripcionCupo = {
  * los líderes de la app (electron/uso.ts). Una ventana en `null`: no se sabe ("sin dato").
  */
 export type Uso =
-  | {
+  | (Reinicios & {
       version: 1;
       /** Cuándo se vio lo más nuevo que se muestra (0: nada). */
       ts: number;
@@ -202,7 +209,7 @@ export type Uso =
       claudeNombre?: string;
       /** Si la primera lectura de `reparto` sigue en curso. */
       leyendo?: boolean;
-    }
+    })
   | { version: number; error: string };
 
 /**

@@ -1,7 +1,7 @@
 // Los cupos del riel (rediseño 0.4), sin React: la cuenta de Claude en uso (sus dos anillos) y las líneas del detalle que se abre
 // al tocarlos: las otras cuentas de Claude y los otros motores. Nada de acá supone qué grupos hay: salen como vienen de `reparto`.
 // Puro: lo prueba `tests/riel.test.ts`.
-import type { Hilo, Lider, Uso, VentanaCupo, VentanaModelo } from "../datos/contrato";
+import type { Hilo, Lider, Uso, VentanaCupo, VentanaModelo, Reinicios } from "../datos/contrato";
 import { t } from "../i18n/index.ts";
 import type { FilaSusc, ListaCuentas, ProveedorCuenta } from "../datos/cuentas.ts";
 import { marcaDe } from "../datos/proveedores.ts";
@@ -13,7 +13,7 @@ import { filaDe } from "./usoFila.ts";
 /** Una ventana de los anillos: `pct` null = sin dato; `hasta` en epoch s (0: no se sabe cuándo vuelve). */
 export type VentanaRiel = { pct: number | null; hasta: number };
 
-export type CuentaRiel = {
+export type CuentaRiel = Reinicios & {
   /** El id de la cuenta (`claude`, la de siempre). */
   id: string;
   nombre: string;
@@ -71,6 +71,9 @@ export function vueltaDe(ventanas: readonly VentanaCupo[]): number | null {
   return peor.vuelve ?? null;
 }
 
+/** Sólo los campos que vinieron: sin regalo ni guardados no se suma nada. */
+const reinicios = (o: Reinicios | null | undefined): Reinicios => ({ ...(o?.regalo ? { regalo: o.regalo } : null), ...(o?.guardados ? { guardados: o.guardados } : null) });
+
 const SIN: VentanaRiel = { pct: null, hasta: 0 };
 
 const ventanaCupo = (v: VentanaCupo | null): VentanaRiel => (v ? { pct: v.pct, hasta: v.vuelve ?? 0 } : SIN);
@@ -79,7 +82,7 @@ const ventanaCupo = (v: VentanaCupo | null): VentanaRiel => (v ? { pct: v.pct, h
  * Las cuentas de Claude, la que está en uso primero: la de siempre (lo que dice la statusline) y las agregadas (`reparto`). Sin ninguna
  * preferida en la lista de cuentas, la de siempre. Los anillos muestran la primera: lo que se está gastando, no siempre la de fábrica.
  */
-export function cuentasClaude(uso: Pick<Extract<Uso, { ts: number }>, "five_hour" | "seven_day" | "ts" | "por_modelo"> | null | undefined, filas: readonly FilaSusc[], nombreSiempre: string, cuentas: ListaCuentas | null): CuentaRiel[] {
+export function cuentasClaude(uso: Pick<Extract<Uso, { ts: number }>, "five_hour" | "seven_day" | "ts" | "por_modelo" | "regalo" | "guardados"> | null | undefined, filas: readonly FilaSusc[], nombreSiempre: string, cuentas: ListaCuentas | null): CuentaRiel[] {
   const preferida = cuentas?.cuentas.find((c) => c.proveedor === "claude" && c.preferida)?.id ?? "claude";
   const a = filaDe(uso?.five_hour);
   const b = filaDe(uso?.seven_day);
@@ -90,6 +93,7 @@ export function cuentasClaude(uso: Pick<Extract<Uso, { ts: number }>, "five_hour
     h5: { pct: a.pct, hasta: a.hasta ?? 0 },
     sem: { pct: b.pct, hasta: b.hasta ?? 0 },
     ...(uso?.por_modelo?.length ? { porModelo: uso.por_modelo } : null),
+    ...reinicios(uso),
     ts: uso?.ts ?? 0,
   };
   const otras = filas
@@ -104,6 +108,7 @@ export function cuentasClaude(uso: Pick<Extract<Uso, { ts: number }>, "five_hour
         h5: ventanaCupo(x),
         sem: ventanaCupo(y),
         ...(f.s.por_modelo?.length ? { porModelo: f.s.por_modelo } : null),
+        ...reinicios(f.s),
         ts: f.s.ts ?? 0,
       };
     });
@@ -112,7 +117,7 @@ export function cuentasClaude(uso: Pick<Extract<Uso, { ts: number }>, "five_hour
 }
 
 /** Un renglón del detalle: una cuenta o un grupo de cupo, con un número o la palabra que lo reemplaza. */
-export type LineaRiel = {
+export type LineaRiel = Reinicios & {
   clave: string;
   nombre: string;
   /** El nombre entero, para el tooltip. */
@@ -267,6 +272,7 @@ export function bloquesMotores(filas: readonly FilaSusc[], ahoraS: number): Bloq
         ...(r.pedidos !== undefined ? { pedidos: r.pedidos } : null),
         ...(gratis ? { gratis } : null),
         ...(filas ? { ventanas: filas } : null),
+        ...reinicios(f.s),
         cuenta,
       });
       continue;
@@ -286,6 +292,7 @@ export function bloquesMotores(filas: readonly FilaSusc[], ahoraS: number): Bloq
         ...(sinLimite ? { sinLimite } : null),
         ...(gratis ? { gratis } : null),
         ...(filas ? { ventanas: filas } : null),
+        ...reinicios(g),
         ...(i === 0 ? { cuenta } : null),
       });
     });

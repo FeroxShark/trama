@@ -4,7 +4,8 @@
 // informa uso lo dice. No hay casos por proveedor: lo propio de cada uno está en datos/proveedores.ts.
 // Puro: lo prueba `tests/panel-suscripciones.test.ts`.
 import { diaSemana, locale, t } from "../i18n/index.ts";
-import { entradaDe } from "../datos/proveedores.ts";
+import type { Reinicios } from "../datos/contrato.ts";
+import { entradaDe, marcaDe } from "../datos/proveedores.ts";
 import { cuandoFuturo } from "../tiempo.ts";
 import { AMBAR_DESDE, estadoAnillo, nivelCupo, nombreVentanaRiel, type BloqueRiel, type FilaVentana, type LineaRiel } from "./cupos-riel-logica.ts";
 import { cifraTira, type SuscripcionTira } from "./suscripciones-tira.ts";
@@ -28,6 +29,10 @@ export type FilaPanel = {
   /** La frase del ritmo, con la fila abierta. */
   largo: { texto: string; tono: TonoPanel } | null;
   adentro: RenglonPanel[];
+  /** El proveedor llenó el cupo antes de hora: un renglón por regalo vigente. */
+  regalos: RenglonPanel[];
+  /** Reinicios guardados, con la frase de abajo (`null`: no se sabe por qué no se pueden canjear). */
+  guardados: { renglon: RenglonPanel; nota: string | null }[];
   otras: RenglonPanel[];
   /** La cuenta que se está mostrando, para «En uso» / «Usar en nuevos». */
   cuenta: { proveedor: string; id: string };
@@ -48,6 +53,31 @@ export function diaDicho(epoch: number, ahora: number): string {
 
 const sinCupoHasta = (hasta: number | null, ahora: number) =>
   hasta ? t("riel.sinCupoVuelve", { vuelve: t("cu.w.vuelve", { cuando: cuandoFuturo(hasta, ahora) }) }) : t("cupos.sinCupo");
+
+/** Hasta cuándo dura un regalo, con el día entero: «hoy, 19:30», «mañana, 19:30» o «el sábado 26, 19:30». */
+export function hastaDicho(epoch: number, ahora: number): string {
+  const f = new Date(epoch * 1000);
+  const corto = diaDicho(epoch, ahora);
+  const dia = corto === t("susc.hoy") || corto === t("susc.manana") ? corto : t("susc.elDiaNum", { dia: diaSemana(f, true), n: f.getDate() });
+  return t("susc.usaloHasta", { dia, hora: [f.getHours(), f.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":") });
+}
+
+/** Los regalos vigentes y los reinicios guardados de los renglones de una suscripción. Con más de uno, cada nombre dice de qué grupo es. */
+export function reiniciosPanel(proveedor: string, lineas: readonly (Reinicios & { clave: string; nombre: string })[], ahora: number): Pick<FilaPanel, "regalos" | "guardados"> {
+  const quien = marcaDe(proveedor);
+  const conRegalo = lineas.filter((l) => l.regalo && l.regalo.vence > ahora);
+  const conGuardados = lineas.filter((l) => l.guardados);
+  const nombrar = (base: string, l: { nombre: string }, cuantos: number) => (cuantos > 1 ? `${base} (${l.nombre})` : base);
+  return {
+    regalos: conRegalo.map((l): RenglonPanel => ({ clave: l.clave, nombre: nombrar(t("susc.regaloDe", { quien }), l, conRegalo.length), texto: hastaDicho(l.regalo!.vence, ahora), tono: "bien" })),
+    guardados: conGuardados.map((l) => {
+      const g = l.guardados!;
+      const nota = g.canjeables > 0 ? t("susc.canjear") : g.motivo === "poco-uso" ? t("susc.pocoUso") : g.motivo === "solo-titular" ? t("susc.soloTitular") : null;
+      const texto = g.quedan === 1 ? t("susc.queda1") : t("susc.quedanN", { n: g.quedan });
+      return { renglon: { clave: l.clave, nombre: nombrar(t("susc.guardados"), l, conGuardados.length), texto, tono: "bien" }, nota };
+    }),
+  };
+}
 
 /** Lo que dice debajo de una ventana: cuándo vuelve, con la advertencia si queda poco o se acabó. Con 0 % no hay nada que esperar: «sin usar». */
 export function notaVentana(v: FilaVentana, ahora: number): string {
@@ -126,7 +156,7 @@ const claveLinea = (c: string) => c.replace(/:$/, "");
 export function filasPanel(
   tira: readonly SuscripcionTira[],
   bloques: readonly BloqueRiel[],
-  claude: { cuenta: string; modelos: readonly LineaRiel[]; otras: readonly LineaRiel[] },
+  claude: Reinicios & { cuenta: string; modelos: readonly LineaRiel[]; otras: readonly LineaRiel[] },
   ahora: number,
 ): FilaPanel[] {
   return tira.map((m) => {
@@ -158,6 +188,7 @@ export function filasPanel(
       corto: llenos.length && corto.tono !== "agotada" ? { texto: t("susc.adentroSin", { nombres: llenos.join(", ") }), tono: "agotada" } : corto,
       largo,
       adentro,
+      ...reiniciosPanel(m.proveedor, m.proveedor === "claude" ? [{ ...claude, clave: "claude", nombre: m.nombre }] : propias, ahora),
       otras,
       cuenta: { proveedor: m.proveedor, id: m.proveedor === "claude" ? claude.cuenta : (general?.cuenta?.id ?? propias[0]?.cuenta?.id ?? m.id) },
     };

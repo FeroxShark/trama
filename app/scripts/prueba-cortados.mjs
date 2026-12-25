@@ -73,7 +73,7 @@ const CAPTURAS = [...modo.slice(modo.indexOf("const CAPTURAS = ["), modo.indexOf
 /** Las variantes que cambian qué textos hay a la vista (ver `variante` en src/modo.ts y scripts/captura.sh). */
 const VARIANTES = {
   normal: ["cupos-todo", "cupos-google", "cupos-sin-cupo", "cupos-todo-angosta", "lista"],
-  uso: ["cupos-fable"],
+  uso: ["cupos-fable", "cupos-regalo"],
   modelo: ["sin-cupo"],
   esfuerzo: ["rechazo"],
   ajustes: [

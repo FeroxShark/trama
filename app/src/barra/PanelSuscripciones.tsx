@@ -109,6 +109,24 @@ function Detalle({ f, plan, error, cuentas, alCambiar }: { f: FilaPanel; plan: s
               </ul>
             </div>
           ) : null}
+          {f.regalos.length ? (
+            <div className="ps-grupo">
+              <ul>
+                {f.regalos.map((r) => (
+                  <Renglon key={r.clave} r={r} />
+                ))}
+              </ul>
+              <p className="ps-chico">{t("susc.regaloQue")}</p>
+            </div>
+          ) : null}
+          {f.guardados.map((g) => (
+            <div key={g.renglon.clave} className="ps-grupo">
+              <ul>
+                <Renglon r={g.renglon} />
+              </ul>
+              {g.nota ? <p className="ps-chico">{g.nota}</p> : null}
+            </div>
+          ))}
         </>
       )}
       {plan || mia || control ? (

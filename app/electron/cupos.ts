@@ -7,6 +7,25 @@ import { comandoPropio, entornoPa, lanzarCmd } from "./binario.js";
 import type { VentanaModelo } from "./uso.js";
 
 
+/** El proveedor vació el uso antes de hora (`reinicios-cupo.ts`): se usa hasta `vence` (epoch s). */
+export interface RegaloCupo {
+  ventana: string;
+  vence: number;
+}
+
+/** Reinicios guardados de Antigravity: los canjea la persona allá, Trama nunca. */
+export interface GuardadosCupo {
+  quedan: number;
+  canjeables: number;
+  motivo: "poco-uso" | "solo-titular" | null;
+}
+
+/** Los dos campos de un grupo o una suscripción que `reparto` manda sólo si existen. */
+export interface Reinicios {
+  regalo?: RegaloCupo;
+  guardados?: GuardadosCupo;
+}
+
 /** Una ventana de cupo: `pct` 0..100 (`null`: sin dato) y cuándo vuelve (epoch s, `null`: no se sabe). */
 export interface VentanaCupo {
   id: string;
@@ -19,7 +38,7 @@ export interface VentanaCupo {
   tope?: number;
 }
 
-export interface GrupoCupo {
+export interface GrupoCupo extends Reinicios {
   id: string;
   nombre: string;
   ventanas: VentanaCupo[];
@@ -30,7 +49,7 @@ export interface GrupoCupo {
 }
 
 /** Una suscripción con ventanas propias (`ventanas`) o repartidas en grupos (`grupos`). `ts`: cuándo se leyó (epoch s). */
-export interface SuscripcionCupo {
+export interface SuscripcionCupo extends Reinicios {
   id: string;
   nombre: string;
   /** El proveedor (`claude`, `google`, `chatgpt`) y la cuenta (su id) cuando `reparto` los dice; la cuenta de siempre tiene el id del proveedor. */
@@ -48,7 +67,7 @@ export interface CuposLeidos {
   /** Epoch ms de la lectura. */
   ts: number;
   /** Las dos ventanas de Claude, si el reparto las sabe (una fuente más para la barra de Claude; epoch ms). */
-  claude?: {
+  claude?: Reinicios & {
     /** `null`: esa ventana no se sabe (con la otra conocida); nunca se inventa un 0 %. */
     cincoH: number | null;
     sieteD: number | null;
@@ -71,6 +90,20 @@ function isoMs(s: unknown): number | null {
 }
 
 const texto = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+
+const cantidad = (n: unknown): number => (typeof n === "number" && Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+
+/** `regalo` y `guardados` tal como vienen; lo que falta o no se entiende no se inventa. */
+function reiniciosDe(o: Record<string, unknown>): Reinicios {
+  const r = (o.regalo ?? {}) as Record<string, unknown>;
+  const g = (o.guardados ?? {}) as Record<string, unknown>;
+  const vence = isoMs(r.vence);
+  const quedan = cantidad(g.quedan);
+  return {
+    ...(vence !== null ? { regalo: { ventana: texto(r.ventana), vence: Math.round(vence / 1000) } } : {}),
+    ...(quedan ? { guardados: { quedan, canjeables: cantidad(g.canjeables), motivo: g.motivo === "poco-uso" || g.motivo === "solo-titular" ? g.motivo : null } } : {}),
+  };
+}
 
 function ventanasDe(raw: unknown): VentanaCupo[] {
   if (!Array.isArray(raw)) return [];
@@ -121,7 +154,7 @@ function gruposDe(raw: unknown, ahoraMs: number): GrupoCupo[] {
     const hasta = texto(o.hasta) || undefined;
     const agotado = agotadoDe(o.agotado, ahoraMs);
     if (!id || ventanas.length === 0 || vencido(hasta, ahoraMs)) continue;
-    res.push({ id, nombre: texto(o.nombre) || id, ventanas, ...(hasta ? { hasta } : {}), ...(agotado ? { agotado } : {}) });
+    res.push({ id, nombre: texto(o.nombre) || id, ventanas, ...(hasta ? { hasta } : {}), ...(agotado ? { agotado } : {}), ...reiniciosDe(o) });
   }
   return res;
 }
@@ -170,13 +203,15 @@ export function parsearCuposReparto(salida: string, ahoraMs = Date.now()): Cupos
       claudeNombre = texto(o.nombre);
       const c5 = ventanas.find((v) => v.id === "5h");
       const c7 = ventanas.find((v) => v.id === "7d");
-      if (c5?.pct != null || c7?.pct != null || porModelo.length > 0) {
+      const reinicios = reiniciosDe(o);
+      if (c5?.pct != null || c7?.pct != null || porModelo.length > 0 || reinicios.regalo || reinicios.guardados) {
         claude = {
           cincoH: c5?.pct ?? null,
           sieteD: c7?.pct ?? null,
           ...(c5?.pct != null && c5.vuelve !== null ? { reseteaCincoH: c5.vuelve * 1000 } : {}),
           ...(c7?.pct != null && c7.vuelve !== null ? { reseteaSieteD: c7.vuelve * 1000 } : {}),
           ...(porModelo.length ? { porModelo } : {}),
+          ...reinicios,
         };
       }
       continue;
@@ -196,6 +231,7 @@ export function parsearCuposReparto(salida: string, ahoraMs = Date.now()): Cupos
       ...(grupos.length ? { grupos } : {}),
       ...(porModelo.length ? { por_modelo: porModelo } : {}),
       ...(agotado ? { agotado } : {}),
+      ...reiniciosDe(o),
     });
   }
   if (!claude && suscripciones.length === 0) return null;

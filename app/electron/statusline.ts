@@ -24,7 +24,7 @@ import { generadorDeNombres } from "./nombre-modelo.ts";
 import { nombresChats, titulosFijos } from "./titulo-fijo.js";
 import { creadoEn, nombresDe, proyectoEnTexto, proyectoPorUso, temaDe, tituloDeRama } from "./tema.js";
 import { hayClaves, leerClavesSync } from "./claves.ts";
-import { cuposActuales, cuposLeyendo, lecturaClaudeDeCupos, type SuscripcionCupo } from "./cupos.js";
+import { cuposActuales, cuposLeyendo, lecturaClaudeDeCupos, type Reinicios, type SuscripcionCupo } from "./cupos.js";
 import { modelosNim, TOPE_NIM_MIN } from "./nvidia-nim.ts";
 import { marcasOpencode } from "./opencode-agotado.js";
 import { hayOpencode, planOpencode } from "./opencode.js";
@@ -42,7 +42,7 @@ const VIVO_S = 6 * 3600;
 const GENERAL = "general";
 
 type Uso =
-  | { version: 1; ts: number; five_hour: Ventana | null; seven_day: Ventana | null; por_modelo?: VentanaModelo[]; suscripciones?: SuscripcionCupo[] }
+  | (Reinicios & { version: 1; ts: number; five_hour: Ventana | null; seven_day: Ventana | null; por_modelo?: VentanaModelo[]; suscripciones?: SuscripcionCupo[] })
   | { version: number; error: string };
 type Lider = {
   id: string;
@@ -290,6 +290,8 @@ export async function leerStatusline(): Promise<Statusline> {
           ...baseUso,
           ts: baseUso.ts || tsCupos || (hayFuentes ? Math.floor(ahora) : 0),
           ...(hayOtras ? { suscripciones } : {}),
+          ...(cupos?.claude?.regalo ? { regalo: cupos.claude.regalo } : {}),
+          ...(cupos?.claude?.guardados ? { guardados: cupos.claude.guardados } : {}),
           ...(cupos?.claudeNombre ? { claudeNombre: cupos.claudeNombre } : {}),
           ...(leyendo ? { leyendo: true } : {}),
         }

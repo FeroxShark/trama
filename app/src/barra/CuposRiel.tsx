@@ -148,7 +148,7 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
   const { uso, fallo, pausa, releer } = useUso();
   const [abierto, setAbierto] = useState(VER_ABIERTO);
   // Qué suscripción está abierta adentro del panel: la de la columna que se tocó.
-  const [sub, setSub] = useState<string | null>(VER_ABIERTO ? "claude" : null);
+  const [sub, setSub] = useState<string | null>(VER_ABIERTO ? (MODO.variante === "cupos-regalo" ? "google" : "claude") : null);
   const [enDatos, setEnDatos] = useState(false);
   const caja = useRef<HTMLDivElement>(null);
   // El botón que abrió el detalle: a él vuelve el foco con Esc. Y el ancho útil del bloque, para repartir los medidores en una o dos filas.
@@ -215,6 +215,8 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
         bloquesMotores(cupos.filas, ahora),
         {
           cuenta: cuentaClaude.id,
+          regalo: cuentaClaude.regalo,
+          guardados: cuentaClaude.guardados,
           modelos: lineasModelos({ por_modelo: cuentaClaude.porModelo }),
           otras: lineasCuentas(todas.map((c) => ({ ...c, enUso: c === cuentaClaude }))),
         },
