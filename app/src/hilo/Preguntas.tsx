@@ -24,6 +24,7 @@ import { mensaje } from "../puente";
 import { cuando, cuandoLargo } from "../tiempo";
 import { BORRADOR_LIDER, leerBorrador, llenarBorrador } from "./borradores";
 import { alternar, armar, completo, conContestadas, contextoDePregunta, dichoPor, escribirEnPregunta, indicePregunta, mandaSola, moverPregunta, pasoPorTeclaPregunta, resultadoRespuestas, tarjetaDeDecision, tarjetaDeItem, tocadaDe, type Eleccion, type OpcionTarjeta, type TandaHilo, type Tarjeta } from "./preguntas-logica";
+import { borrarRespuesta, leerRespuesta, ponerRespuesta } from "./pregunta-borrador";
 import { FotoDePregunta, grupoConFotos, OpcionConFoto } from "./FotosPregunta";
 import { EnLinea, Texto } from "./Texto";
 import { useTableroDejado } from "./tablero-dejado-fuente";
@@ -62,6 +63,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
 }) {
   useIdioma();
   const angosto = useAngosto();
+  const chat = `lider:${sid}`;
   const [, repintar] = useReducer((n: number) => n + 1, 0);
   const [error, setError] = useState<string | null>(null);
   const [ocupadas, setOcupadas] = useState<ReadonlySet<string>>(new Set());
@@ -94,6 +96,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
       .liderPermiso(sid, tanda.id, true, undefined, answers)
       .then(() => {
         elecciones.delete(tanda.id);
+        borrarRespuesta(chat, (c) => c.startsWith(`${tanda.id}#`));
         contestarPregunta(sid, tanda.id, tanda.tool_use_id, { texto: resultadoRespuestas(answers), error: false });
         marcar(tanda.id, false);
         repintar();
@@ -107,6 +110,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
       .liderPermiso(sid, tanda.id, false, NO_CONTESTA)
       .then(() => {
         elecciones.delete(tanda.id);
+        borrarRespuesta(chat, (c) => c.startsWith(`${tanda.id}#`));
         contestarPregunta(sid, tanda.id, tanda.tool_use_id, { texto: NO_CONTESTA, error: true });
         marcar(tanda.id, false);
       })
@@ -122,6 +126,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     fuenteTablero.responder(t.item.id, cli).then(
       () => {
         marcar(t.clave, false);
+        borrarRespuesta(chat, (c) => c === t.clave);
         alMandar(armarAviso(t.item!.item.proyecto, tocada));
       },
       (e: unknown) => {
@@ -136,6 +141,8 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     if (t.origen === "modelo") {
       const tanda = tandas.find((x) => x.id === t.pedido);
       if (!tanda || t.q === undefined) return;
+      // Tocar una opción reemplaza lo que ya se había contestado escribiendo.
+      if (esDe(tanda)[t.q]?.otro) borrarRespuesta(chat, (c) => c === t.clave);
       const es = esDe(tanda).map((e, n) => (n === t.q ? alternar(tanda.preguntas[n], e, o.id) : e));
       guardar(tanda.id, es);
       if (mandaSola(tanda.preguntas) && completo(tanda.preguntas, es)) enviarTanda(tanda, es);
@@ -163,6 +170,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
     if (!t.item || ocupadas.has(t.clave)) return;
     marcar(t.clave, true);
     void fuenteTablero.cerrar(t.item.id)
+      .then(() => borrarRespuesta(chat, (c) => c === t.clave))
       .catch((e: unknown) => setError(mensaje(e)))
       .finally(() => marcar(t.clave, false));
   };
@@ -231,6 +239,7 @@ export function PreguntasDelChat({ sid, tandas, abiertas, alMandar, posiciones, 
         sinTitulo={sinTitulo}
         alPlegar={() => {}}
         campo={{ escribir: (x) => escribir(t, x) }}
+        borradorDe={chat}
         elegidas={e?.elegidas ?? []}
         otro={e?.otro ?? null}
         animar={cambio && !MODO.quieto}
@@ -323,6 +332,8 @@ type PropsTarjeta = {
   alSaltar?: () => void;
   /** El campo propio de esta pregunta: lo que se escribe ahí es SU respuesta (lo de la caja del chat nunca lo es). */
   campo?: { escribir: (texto: string) => void };
+  /** La clave del borrador donde se guarda lo que se va escribiendo en el campo. */
+  borradorDe?: string;
   compacta?: boolean;
   sinTitulo?: boolean;
   /** Adentro de la hoja del celular: el contexto va entero y la recomendada, en su renglón. */
@@ -332,7 +343,7 @@ type PropsTarjeta = {
 /**
  * Tab entra al grupo por una sola opción; las flechas pasan de una a otra y Enter elige.
  */
-export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, plegada, alPlegar, elegidas, otro, animar, navegacion, ocupada, alElegir, alEnviar, alSaltar, campo, compacta, sinTitulo, hoja = false }: PropsTarjeta) {
+export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, plegada, alPlegar, elegidas, otro, animar, navegacion, ocupada, alElegir, alEnviar, alSaltar, campo, borradorDe, compacta, sinTitulo, hoja = false }: PropsTarjeta) {
   useIdioma();
   const id = useId();
   const grupo = useRef<HTMLDivElement>(null);
@@ -341,7 +352,8 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
   const [claveVista, setClaveVista] = useState(t.clave);
   const [otroVisto, setOtroVisto] = useState(otro ?? "");
   const [activo, setActivo] = useState(0);
-  const [escrito, setEscrito] = useState(otro ?? "");
+  const guardado = () => (borradorDe && leerRespuesta(borradorDe, t.clave)) || (otro ?? "");
+  const [escrito, setEscrito] = useState(guardado);
   const contexto = compacta ? contextoDePregunta(t.pregunta, t.contexto) : t.contexto;
   // El contexto largo se pliega a unos renglones con «ver más»: nunca el título ni las opciones.
   const ctx = useRef<HTMLParagraphElement>(null);
@@ -351,7 +363,7 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
     setClaveVista(t.clave);
     setOtroVisto(otro ?? "");
     setActivo(0);
-    setEscrito(otro ?? "");
+    setEscrito(guardado());
     setCtxLargo(false);
     setCtxAbierto(false);
   } else if (otroVisto !== (otro ?? "")) {
@@ -487,7 +499,10 @@ export const TarjetaPregunta = memo(function TarjetaPregunta({ t, n, total, pleg
                 placeholder={tr(t.opciones.length ? "pregunta.escribi" : "pregunta.escribiLibre")}
                 aria-label={tr(t.opciones.length ? "pregunta.escribi" : "pregunta.escribiLibre")}
                 disabled={ocupada}
-                onChange={(ev) => setEscrito(ev.target.value)}
+                onChange={(ev) => {
+                  setEscrito(ev.target.value);
+                  if (borradorDe) ponerRespuesta(borradorDe, t.clave, ev.target.value);
+                }}
                 onKeyDown={(ev) => {
                   if (ev.key !== "Enter" || ev.nativeEvent.isComposing || !escrito.trim()) return;
                   ev.preventDefault();
@@ -545,6 +560,7 @@ export function TarjetaDecision({ clave, worker, texto, alContestar }: { clave: 
   const item = (tablero?.columnas["espera-dueno"] ?? []).find((i) => i.tipo === "pregunta" && !i.maquina && /^pa:/.test(i.clave) && i.clave.split(":")[1] === worker) ?? null;
   const pend = item ? desdeItem(item) : null;
   const t = pend && pend.opciones.length && !pend.respuesta ? tarjetaDeItem(pend) : tarjetaDeDecision(clave, texto);
+  const chat = `pregunta:${worker}`;
   const contestar = (o: OpcionTarjeta | null, escrito?: string) => {
     const dice = dichoPor(o, escrito);
     if (!dice || ocupada) return;
@@ -555,7 +571,10 @@ export function TarjetaDecision({ clave, worker, texto, alContestar }: { clave: 
     guardada
       .then(() => alContestar(dice))
       .then(
-        () => setDicho(dice),
+        () => {
+          borrarRespuesta(chat, () => true);
+          setDicho(dice);
+        },
         (e: unknown) => {
           setOcupada(false);
           setError(mensaje(e));
@@ -574,7 +593,7 @@ export function TarjetaDecision({ clave, worker, texto, alContestar }: { clave: 
   if (!t) return null;
   return (
     <>
-      <TarjetaPregunta key={t.clave} t={t} n={1} total={1} plegada={plegada === t.clave} alPlegar={() => setPlegada(plegada === t.clave ? null : t.clave)} elegidas={[]} ocupada={ocupada} alElegir={(o) => contestar(o)} campo={{ escribir: (x) => contestar(null, x) }} />
+      <TarjetaPregunta key={t.clave} t={t} n={1} total={1} plegada={plegada === t.clave} alPlegar={() => setPlegada(plegada === t.clave ? null : t.clave)} elegidas={[]} ocupada={ocupada} alElegir={(o) => contestar(o)} campo={{ escribir: (x) => contestar(null, x) }} borradorDe={chat} />
       {error ? (
         <div className="caja-error" role="alert">
           {error}

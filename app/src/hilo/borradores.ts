@@ -16,6 +16,7 @@ export const leerBorrador = (clave: string): Borrador => borradores.get(clave) ?
 
 export function ponerBorrador(clave: string, b: Partial<Borrador>) {
   const n = { ...leerBorrador(clave), ...b };
+  if (n.extra && !Object.keys(n.extra).length) delete n.extra;
   if (!n.texto && !n.error && !Object.values(n.extra ?? {}).some(Boolean)) borradores.delete(clave);
   else borradores.set(clave, n);
   huboCambio();
