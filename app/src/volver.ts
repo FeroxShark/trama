@@ -8,9 +8,10 @@
 //   el teléfono cierra la app sin avisar. Lo abierto, el scroll y las imágenes pegadas (pesan) van a `sessionStorage` al irse o
 //   esconderse: alcanza para una recarga, sola o a mano. Lo que no entró en `localStorage` también va ahí.
 import { agregarAdjuntos, esArchivo, esImagen, fotoAdjuntos, fotoArchivos, fotoImagenes, leerAdjuntos, reemplazarArchivos, type Archivo } from "./hilo/adjuntos";
-import { fotoBorradores, reemplazarBorrador, restaurarBorrador } from "./hilo/borradores";
-import { almacenLocal, crearCajasLocales, type CajaGuardada } from "./hilo/cajas-locales";
+import { fotoBorradores, reemplazarBorrador } from "./hilo/borradores";
+import { almacenLocal, crearCajasLocales } from "./hilo/cajas-locales";
 import { alHaberCambios, huboCambio } from "./hilo/cambios";
+import { fotoGuardable, hayEnViaje, restaurarCaja } from "./hilo/envios-borrador";
 import { crearEscribiendo } from "./hilo/escribiendo";
 import { crearImagenesGuardadas, type ImagenRef } from "./hilo/imagenes-guardadas";
 import { fotoScrolls, ponerScrolls } from "./hilo/scrollGuardado";
@@ -50,7 +51,7 @@ export function alLeerVista(fn: () => Vista) {
   };
 }
 
-const foto = (): Vuelta | null => (leerVista ? { ...leerVista(), scrolls: fotoScrolls(), borradores: fotoBorradores() } : null);
+const foto = (): Vuelta | null => (leerVista ? { ...leerVista(), scrolls: fotoScrolls(), borradores: Object.entries(fotoGuardable()).map(([k, { texto, extra }]) => [k, extra ? { texto, extra } : { texto }]) } : null);
 
 const cadena = (x: unknown): x is string => typeof x === "string";
 function valida(x: unknown): Vuelta | null {
@@ -68,19 +69,11 @@ function valida(x: unknown): Vuelta | null {
 
 function aplicar(x: unknown) {
   vuelta = valida(x);
-  for (const [clave, b] of vuelta?.borradores ?? []) restaurarBorrador(clave, b.texto, b.extra);
+  for (const [clave, b] of vuelta?.borradores ?? []) restaurarCaja(clave, b.texto, b.extra);
   ponerScrolls(vuelta?.scrolls);
 }
 
 // --- El celular ------------------------------------------------------------------------
-
-/** Lo que va a `localStorage` de cada caja: todo menos las imágenes. */
-function fotoCajas(): Record<string, CajaGuardada> {
-  const r: Record<string, CajaGuardada> = {};
-  for (const [clave, b] of fotoBorradores()) r[clave] = { ...b };
-  for (const [clave, archivos] of Object.entries(fotoArchivos())) r[clave] = { ...(r[clave] ?? { texto: "" }), archivos };
-  return r;
-}
 
 /**
  * De a uno, y cada vez se escribe lo que ya entró: el que no quepa en el cupo del navegador queda afuera. Primero los archivos, que son
@@ -113,9 +106,7 @@ type Leida = { tipo: string; hash: string; datos: string };
 
 /** Lo escrito sin mandar en todas las cajas, y los archivos adjuntos (por ruta) de cada una. */
 function fotoDisco(imagenes: ReturnType<typeof crearImagenesGuardadas>): Record<string, Guardado> {
-  const r: Record<string, Guardado> = {};
-  for (const [clave, b] of fotoBorradores()) r[clave] = { ...b };
-  for (const [clave, archivos] of Object.entries(fotoArchivos())) r[clave] = { ...(r[clave] ?? { texto: "" }), archivos };
+  const r: Record<string, Guardado> = fotoGuardable();
   for (const [clave, refs] of Object.entries(imagenes.refs(fotoImagenes()))) r[clave] = { ...(r[clave] ?? { texto: "" }), imagenes: refs };
   return r;
 }
@@ -127,7 +118,7 @@ function aplicarBorradores(x: unknown, imagenes: ReturnType<typeof crearImagenes
   for (const [clave, g] of Object.entries(b)) {
     if (!g || typeof g.texto !== "string") continue;
     const extra = g.extra && typeof g.extra === "object" ? Object.fromEntries(Object.entries(g.extra).filter((e): e is [string, string] => cadena(e[1]))) : undefined;
-    if (g.texto || (extra && Object.keys(extra).length)) restaurarBorrador(clave, g.texto, extra && Object.keys(extra).length ? extra : undefined);
+    if (g.texto || (extra && Object.keys(extra).length)) restaurarCaja(clave, g.texto, extra && Object.keys(extra).length ? extra : undefined);
     const archivos = Array.isArray(g.archivos) ? g.archivos.filter((a): a is { nombre: string; ruta: string } => !!a && cadena(a.nombre) && cadena(a.ruta)) : [];
     const leidas = Array.isArray(g.imagenes) ? g.imagenes.filter((i): i is Leida => !!i && cadena(i.tipo) && cadena(i.hash) && cadena(i.datos) && esImagen(i.tipo)) : [];
     // Llegó tarde y la caja ya tiene imágenes (pegó otra mientras tanto): no se duplican.
@@ -161,9 +152,10 @@ export function traerVuelta(): Promise<void> | null {
     const cajas = almacen
       ? crearCajasLocales({
           almacen,
-          leer: fotoCajas,
+          leer: fotoGuardable,
+          ocupada: hayEnViaje,
           poner: (clave, c) => {
-            reemplazarBorrador(clave, c?.texto ?? "", c?.extra);
+            restaurarCaja(clave, c?.texto ?? "", c?.extra, reemplazarBorrador);
             reemplazarArchivos(clave, c?.archivos ?? []);
           },
         })
