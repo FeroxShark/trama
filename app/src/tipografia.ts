@@ -177,7 +177,9 @@ let quitarSistema: (() => void) | null = null;
 export function aplicarEstilo(estilo: EstiloVentana, espejar = true) {
   if (typeof document === "undefined") return;
   const v = esEstiloVentana(estilo) ? estilo : ESTILO_DEF;
-  document.documentElement.dataset.estilo = v;
+  // Un DOM de prueba puede no traer dataset: en la app real siempre está.
+  const raiz = document.documentElement;
+  if (raiz?.dataset) raiz.dataset.estilo = v;
   if (espejar) try {
     localStorage.setItem(CLAVE_ESTILO, v);
   } catch {
