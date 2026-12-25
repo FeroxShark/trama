@@ -67,7 +67,7 @@ export type Main = {
   slugsPorNombre(): Promise<unknown>;
   /** Lo que la app recuerda (`~/.local/state/hilos/preferencias.json`): el esfuerzo por modelo, el idioma, la letra, las fuentes y la vista de la barra. */
   preferencias: {
-    leer(): Promise<{ effort: Record<string, string>; cacheVencida?: "seguir" | "resumen"; sinContestar?: import("../electron/sin-contestar").ConfigSinContestar }>;
+    leer(): Promise<{ effort: Record<string, string>; datosApagado?: Record<string, string>; cacheVencida?: "seguir" | "resumen"; sinContestar?: import("../electron/sin-contestar").ConfigSinContestar }>;
     effort(modelo: string, effort: string): Promise<void>;
     idioma(idioma: string): Promise<void>;
     apariencia(a: { letra?: number; fuente?: string; mono?: string; tema?: string; acento?: string | null; mio?: unknown; estilo?: string }): Promise<void>;
@@ -76,6 +76,8 @@ export type Main = {
     /** La notificación de "te espera", prendida o apagada. */
     avisarEspera(si: boolean): Promise<void>;
     /** El aviso al celular de un líder sin contestar (electron/sin-contestar.ts): guarda y devuelve lo que quedó. */
+    /** «Ya lo apagué» en un proveedor (o deshacerlo): la lista como quedó, sin validar. */
+    datosApagado(proveedor: string, si: boolean): Promise<unknown>;
     sinContestar(c: import("../electron/sin-contestar").ConfigSinContestar): Promise<import("../electron/sin-contestar").ConfigSinContestar>;
     vidrio(si: boolean): Promise<void>;
     /** La notificación de un worker que falla o de una tanda que terminó, prendida o apagada. */

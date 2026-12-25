@@ -104,6 +104,8 @@ export type Preferencias = {
   limpieza?: ConfigLimpieza;
   /** `sinContestar`: el aviso al panel del celular de un líder sin contestar (sin-contestar.ts); sin el campo, prendido a los 30 min y sin dirección (no manda nada). */
   sinContestar?: ConfigSinContestar;
+  /** `datosApagado`: en qué proveedores la persona dijo que apagó el uso de sus chats para entrenar, y qué día (AAAA-MM-DD). Trama no lo puede comprobar. */
+  datosApagado?: Record<string, string>;
 } & Apariencia;
 
 let prefs: Preferencias | null = null;
@@ -114,6 +116,12 @@ const esIdioma = (x: unknown): x is Idioma => x === "en" || x === "es";
 const esAvisoLider = (x: unknown): x is ModoAvisoLider => x === "tanda" || x === "worker";
 const esLetra = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= 8 && x <= 40;
 const esFuente = (x: unknown): x is string => typeof x === "string" && /^[a-z0-9-]{1,32}$/.test(x);
+
+/** Sólo «proveedor → día»; lo que no tiene esa forma se descarta. */
+export const datosApagadoValido = (x: unknown): Record<string, string> =>
+  x && typeof x === "object" && !Array.isArray(x)
+    ? Object.fromEntries(Object.entries(x).filter(([k, v]) => /^[a-z][a-z0-9-]{0,31}$/.test(k) && typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)).slice(0, 50))
+    : {};
 
 function desde(j: {
   version?: unknown;
@@ -142,6 +150,7 @@ function desde(j: {
   guias?: unknown;
   limpieza?: unknown;
   sinContestar?: unknown;
+  datosApagado?: unknown;
 }): Preferencias {
   if (j.version !== VERSION) return { effort: {} };
   const p: Preferencias = { effort: texto(j.effort) ? j.effort : {} };
@@ -169,6 +178,8 @@ function desde(j: {
   if (j.guias && typeof j.guias === "object") p.guias = normalizarGuias(j.guias);
   if (j.limpieza && typeof j.limpieza === "object") p.limpieza = limpiezaGuardada(j.limpieza);
   if (j.sinContestar && typeof j.sinContestar === "object") p.sinContestar = configSinContestar(CONFIG_SIN_CONTESTAR, j.sinContestar);
+  const datos = datosApagadoValido(j.datosApagado);
+  if (Object.keys(datos).length) p.datosApagado = datos;
   return p;
 }
 
@@ -552,4 +563,15 @@ export async function guardarSinContestar(x: unknown): Promise<ConfigSinContesta
   p.sinContestar = configSinContestar(p.sinContestar ?? CONFIG_SIN_CONTESTAR, x);
   await guardar();
   return p.sinContestar;
+}
+
+/** «Ya lo apagué» (o deshacerlo) en un proveedor, con el día de hoy. Devuelve cómo quedó la lista. */
+export async function guardarDatosApagado(proveedor: unknown, si: unknown, ahora = new Date()): Promise<Record<string, string>> {
+  const p = await leerPreferencias();
+  if (typeof proveedor !== "string") return p.datosApagado ?? {};
+  const { [proveedor]: _, ...resto } = p.datosApagado ?? {};
+  const dos = (n: number) => String(n).padStart(2, "0");
+  p.datosApagado = datosApagadoValido(si === true ? { ...resto, [proveedor]: `${ahora.getFullYear()}-${dos(ahora.getMonth() + 1)}-${dos(ahora.getDate())}` } : resto);
+  await guardar();
+  return p.datosApagado;
 }

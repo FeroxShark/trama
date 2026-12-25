@@ -1,14 +1,17 @@
 // «Tus suscripciones»: lo que se abre al tocar Uso (boceto A, «la lista»). Una fila por suscripción y una abierta: sus ventanas con cuándo vuelven,
 // si alcanza a este ritmo, los límites de adentro y sus cuentas. En el celular es la misma pieza como hoja (celular-lista.css). Qué dice cada
 // fila lo arma `panel-suscripciones.ts`; acá sólo se dibuja. Ningún estado va sólo con color: siempre lleva su ícono y su palabra.
-import { useMemo, type CSSProperties, type ReactNode } from "react";
-import { Ban, Check, ChevronDown, ChevronRight, CircleQuestionMark, RotateCw, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowLeft, Ban, Check, ChevronDown, ChevronRight, CircleQuestionMark, RotateCw, X } from "lucide-react";
 import { cuentaParaElegir, type ListaCuentas } from "../datos/cuentas";
+import { fuente } from "../datos/fuente";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import type { Pintor } from "../reloj";
 import { VIEJO_S } from "../tiempo";
 import { IcAtencion } from "../ui/iconos";
+import { avisoDatos, filasDatos, type Apagados } from "./datos-entrenar";
+import { DatosEntrenar, IconoDatos } from "./DatosEntrenar";
 import { ElegirCuenta } from "./ElegirCuenta";
 import { LogoUso } from "./LogoUso";
 import { Reloj } from "./piezas";
@@ -173,11 +176,57 @@ export type PropsPanel = {
   cuentas: ListaCuentas | null;
   alCambiarCuenta: () => void;
   alCerrar: () => void;
+  /** Se está viendo «¿Quién entrena con tus chats?» en lugar de la lista. */
+  enDatos: boolean;
+  verDatos: (si: boolean) => void;
   verPlan: () => void;
 };
 
 export function PanelSuscripciones(p: PropsPanel) {
   useIdioma();
+  const [apagados, setApagados] = useState<Apagados | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    void fuente.datosApagado().then((x) => vivo && setApagados(x), () => vivo && setApagados({}));
+    return () => void (vivo = false);
+  }, []);
+  // El foco sigue a la vista: al entrar va a «Volver» y al salir, al aviso de donde se vino.
+  const volver = useRef<HTMLButtonElement>(null);
+  const aviso = useRef<HTMLButtonElement>(null);
+  const antes = useRef(p.enDatos);
+  useEffect(() => {
+    if (antes.current === p.enDatos) return;
+    antes.current = p.enDatos;
+    (p.enDatos ? volver : aviso).current?.focus();
+  }, [p.enDatos]);
+  // Hasta saber qué marcó la persona no se avisa nada: un aviso que aparece y se va sería mentira.
+  const datos = apagados ? filasDatos(p.filas, apagados) : [];
+  const dice = avisoDatos(datos);
+  const marcar = async (id: string, si: boolean) => {
+    try {
+      setApagados(await fuente.marcarDatosApagado(id, si));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  if (p.enDatos)
+    return (
+      <section className="vuelo ps" role="dialog" aria-labelledby="ps-titulo">
+        <header className="ps-cab" data-volver="">
+          <button ref={volver} type="button" className="ps-redondo" aria-label={t("susc.volver")} onClick={() => p.verDatos(false)}>
+            <ArrowLeft strokeWidth={2} aria-hidden="true" />
+          </button>
+          <h2 id="ps-titulo">{t("susc.d.titulo")}</h2>
+          <button type="button" className="ps-redondo" aria-label={t("susc.cerrar")} onClick={p.alCerrar}>
+            <X strokeWidth={2} aria-hidden="true" />
+          </button>
+        </header>
+        {apagados ? <DatosEntrenar filas={datos} conVarias={new Set(p.filas.filter((f) => f.otras.length).map((f) => f.proveedor))} marcar={marcar} /> : null}
+      </section>
+    );
+
   return (
     <section className="vuelo ps" role="dialog" aria-labelledby="ps-titulo">
       <header className="ps-cab">
@@ -215,6 +264,19 @@ export function PanelSuscripciones(p: PropsPanel) {
         <button type="button" className="ps-ver" onClick={p.verPlan}>
           {t("riel.verPlan")}
         </button>
+        {dice ? (
+          <button ref={aviso} type="button" className="ps-aviso" data-tono={dice.tono} onClick={() => p.verDatos(true)}>
+            <IconoDatos estado={dice.tono === "pide" ? "prendido" : dice.tono === "nosabe" ? "nosabe" : datos.some((f) => f.estado === "vos") ? "vos" : "modelos"} />
+            <span className="ps-aviso-txt">
+              <span>{dice.texto}</span>
+              {dice.detalle ? <small>{dice.detalle}</small> : null}
+            </span>
+            <span className="ps-aviso-ver">
+              {t(dice.tono === "pide" ? "susc.a.apagarlo" : dice.tono === "nosabe" ? "susc.a.revisar" : "susc.a.ver")}
+              <ChevronRight strokeWidth={2} aria-hidden="true" />
+            </span>
+          </button>
+        ) : null}
       </footer>
     </section>
   );

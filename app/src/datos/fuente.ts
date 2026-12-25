@@ -135,6 +135,9 @@ export interface Fuente {
   /** La notificación de "te espera" (Ajustes), en el mismo archivo. */
   guardarAvisarEspera(si: boolean): void;
   /** El aviso al celular de un líder sin contestar (Ajustes), en el mismo archivo: lo guardado y el guardado, que devuelve lo que quedó. */
+  /** En qué proveedores la persona dijo que apagó el uso de sus chats para entrenar: proveedor → día (AAAA-MM-DD). */
+  datosApagado(): Promise<Record<string, string>>;
+  marcarDatosApagado(proveedor: string, si: boolean): Promise<Record<string, string>>;
   sinContestar(): Promise<ConfigSinContestar>;
   guardarSinContestar(c: ConfigSinContestar): Promise<ConfigSinContestar>;
   guardarVidrio(si: boolean): void;
@@ -1517,6 +1520,7 @@ function responderFijo(sid: string, texto: string, modelo: string, imagenes?: Im
 }
 const effortsFijos: Record<string, string> = {};
 let cacheFija: PrefCache = "preguntar";
+let datosApagadoFijo: Record<string, string> = {};
 let sinContestarFijo: ConfigSinContestar = CONFIG_SIN_CONTESTAR;
 
 /** Las guías sin motor (el navegador): en el almacenamiento local, si hay; si no (ventana privada, bloqueado) valen sólo mientras la página siga abierta. Las capturas no recuerdan nada. */
@@ -2644,6 +2648,13 @@ const fija: Fuente = {
   guardarApariencia() {},
   guardarTiernos() {},
   guardarAvisarEspera() {},
+  async datosApagado() {
+    return datosApagadoFijo;
+  },
+  async marcarDatosApagado(proveedor, si) {
+    const { [proveedor]: _, ...resto } = datosApagadoFijo;
+    return (datosApagadoFijo = si ? { ...resto, [proveedor]: new Date().toLocaleDateString("sv") } : resto);
+  },
   async sinContestar() {
     return sinContestarFijo;
   },
@@ -3617,6 +3628,12 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
       throw new Error(mensaje(e));
     })) as { rc?: number; dijo?: string } | undefined;
     if (r && r.rc !== 0) throw new Error(r.dijo || `pa: ${r.rc}`);
+  },
+  async datosApagado() {
+    return (await m.preferencias.leer()).datosApagado ?? {};
+  },
+  async marcarDatosApagado(proveedor, si) {
+    return ((await m.preferencias.datosApagado(proveedor, si)) ?? {}) as Record<string, string>;
   },
   async sinContestar() {
     return (await m.preferencias.leer()).sinContestar ?? CONFIG_SIN_CONTESTAR;

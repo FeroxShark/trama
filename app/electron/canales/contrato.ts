@@ -52,6 +52,7 @@ export const CANALES = [
   ["preferencias:tiernos", "invoke"],
   ["preferencias:avisarEspera", "invoke"],
   ["preferencias:sinContestar", "invoke"],
+  ["preferencias:datosApagado", "invoke"],
   ["preferencias:vidrio", "invoke"],
   ["preferencias:avisarWorkers", "invoke"],
   ["preferencias:terminalAgentes", "invoke"],

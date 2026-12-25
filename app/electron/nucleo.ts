@@ -63,7 +63,7 @@ import { guardarYa, leerLeidos, marcarLeido } from "./leidos.js";
 import { nombresChats, titulosFijos } from "./titulo-fijo.js";
 import { tituloDeHistorial } from "./titulo-estable.ts";
 import { almacenPendientes } from "./pendientes.js";
-import { guardarApariencia, guardarAutoIntegrar, guardarAvisarEspera, guardarAvisarWorkers, guardarAvisoLider, avisoLiderGuardado, guardarCacheVencida, bienvenidaPendiente, guardarBienvenida, guardarConsumo, guardarDictadoModelo, guardarEffort, guardarGuias, guardarIdioma, idiomaGuardado, guardarTerminalAgentes, guardarTiernos, guardarVidrio, guiasEstado, guardarLimpieza, leerLimpieza, leerPreferencias, guardarSinContestar, sinContestarGuardado, terminalAgentesGuardada } from "./preferencias.js";
+import { guardarApariencia, guardarAutoIntegrar, guardarAvisarEspera, guardarAvisarWorkers, guardarAvisoLider, avisoLiderGuardado, guardarCacheVencida, bienvenidaPendiente, guardarBienvenida, guardarConsumo, guardarDictadoModelo, guardarEffort, guardarGuias, guardarIdioma, idiomaGuardado, guardarTerminalAgentes, guardarTiernos, guardarVidrio, guiasEstado, guardarLimpieza, leerLimpieza, leerPreferencias, guardarSinContestar, guardarDatosApagado, sinContestarGuardado, terminalAgentesGuardada } from "./preferencias.js";
 import { medirCompacta, pedidosCompacta } from "./compacta-real.ts";
 import { envTerminalAgentes } from "./terminal-agentes.ts";
 import { cerrarNovedades, leerNovedades } from "./novedades.js";
@@ -2721,6 +2721,7 @@ export function armarNucleo() {
     await sinContestar.reprogramar();
     return c;
   });
+  manejar("preferencias:datosApagado", (_e, proveedor: unknown, si: unknown) => guardarDatosApagado(proveedor, si));
   manejar("preferencias:vidrio", (_e, si: unknown) => guardarVidrio(si));
   manejar("preferencias:avisarWorkers", (_e, si: unknown) => guardarAvisarWorkers(si));
   manejar("preferencias:terminalAgentes", (_e, t: unknown) => guardarTerminalAgentes(t));

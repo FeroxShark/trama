@@ -149,6 +149,7 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
   const [abierto, setAbierto] = useState(VER_ABIERTO);
   // Qué suscripción está abierta adentro del panel: la de la columna que se tocó.
   const [sub, setSub] = useState<string | null>(VER_ABIERTO ? "claude" : null);
+  const [enDatos, setEnDatos] = useState(false);
   const caja = useRef<HTMLDivElement>(null);
   // El botón que abrió el detalle: a él vuelve el foco con Esc. Y el ancho útil del bloque, para repartir los medidores en una o dos filas.
   const boton = useRef<HTMLButtonElement | null>(null);
@@ -167,6 +168,8 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
     const tecla = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();
+      // Desde el detalle de los datos, Esc vuelve a la lista; desde la lista, cierra.
+      if (enDatos) return setEnDatos(false);
       setAbierto(false);
       boton.current?.focus();
     };
@@ -176,8 +179,7 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
       document.removeEventListener("pointerdown", afuera, true);
       document.removeEventListener("keydown", tecla, true);
     };
-  }, [abierto]);
-
+  }, [abierto, enDatos]);
 
   const error = uso && "error" in uso ? uso.error : null;
   const datos = uso && !("error" in uso) ? uso : null;
@@ -251,6 +253,7 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
     boton.current = b;
     setAbierto((x) => !x || (b.classList.contains("med") && cual !== sub));
     setSub(cual);
+    setEnDatos(false);
   };
 
   return (
@@ -331,6 +334,8 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
           cuentas={cuentas}
           alCambiarCuenta={releerCuentas}
           alCerrar={cerrar}
+          enDatos={enDatos}
+          verDatos={setEnDatos}
           verPlan={verPlan}
         />
       ) : null}
