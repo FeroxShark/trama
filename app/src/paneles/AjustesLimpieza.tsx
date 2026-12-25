@@ -129,7 +129,10 @@ export function LimpiezaPa() {
               <h3 className="pn-sub-h">{t("lmp.secWt")}</h3>
               <ul className="lmp-lista">
                 {plan.worktrees.map((w) => (
-                  <li key={w.puesto}>{t("lmp.filaWt", { puesto: w.puesto, dias: w.dias, tam: tamano(w.bytes, coma) })}</li>
+                  <li key={w.puesto}>
+                    {t("lmp.filaWt", { puesto: w.puesto, dias: w.dias, tam: tamano(w.bytes, coma) })}
+                    {w.archivos ? <> · {t(w.masArchivos ? "lmp.archivosMas" : "lmp.archivos", { lista: w.archivos.join(", ") })}</> : null}
+                  </li>
                 ))}
               </ul>
             </>

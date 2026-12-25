@@ -516,6 +516,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "lmp.enUso": "Puestos en uso, no se tocan: {lista}.",
   "lmp.secWt": "Worktrees sin uso",
   "lmp.filaWt": "{puesto} · sin uso hace {dias} días · {tam}",
+  "lmp.archivos": "también se borra, y no está guardado en git: {lista}",
+  "lmp.archivosMas": "también se borra, y no está guardado en git: {lista} y más",
   "lmp.secRamas": "Ramas ya integradas en main",
   "lmp.filaRama": "{rama} · {estado}, de hace {dias} días",
   "lmp.ramaIntegrada": "con commits ya integrados",

@@ -97,6 +97,8 @@ test("limpieza: planDe lee lo que dice pa y descarta lo mal formado", () => {
   assert.equal(hayAlgo(p), true);
   const raro = planDe(JSON.stringify({ dias: 7, aplicado: true, worktrees: [{ puesto: 3 }, "x", { puesto: "a", dias: 1, bytes: 2 }], ramas: "no" }));
   assert.deepEqual(raro.worktrees, [{ puesto: "a", dias: 1, bytes: 2 }]);
+  const con = planDe(JSON.stringify({ dias: 7, worktrees: [{ puesto: "a", dias: 1, bytes: 2, archivos: [".env", 3], masArchivos: true }, { puesto: "b", dias: 1, bytes: 2, archivos: "x" }] }));
+  assert.deepEqual(con.worktrees, [{ puesto: "a", dias: 1, bytes: 2, archivos: [".env"], masArchivos: true }, { puesto: "b", dias: 1, bytes: 2 }]);
   assert.deepEqual(raro.ramas, []);
   assert.equal(raro.aplicado, true);
   assert.equal(hayAlgo(planDe(JSON.stringify({ dias: 7 }))), false);

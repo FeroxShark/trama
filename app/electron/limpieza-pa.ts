@@ -18,7 +18,8 @@ export type ConfigLimpieza = { auto: boolean; dias: number; comprimir: boolean; 
 export const CONFIG_LIMPIEZA_DEFAULT: ConfigLimpieza = { auto: false, dias: LIMPIEZA_DIAS_DEFAULT, comprimir: false, contestado: false };
 
 export type BuildViejo = { puesto: string; dir: string; bytes: number };
-export type WorktreeViejo = { puesto: string; dias: number; bytes: number };
+/** `archivos`: los que git ignora y no puso `pa`, que se van con él; `masArchivos`: hay más que ésos. */
+export type WorktreeViejo = { puesto: string; dias: number; bytes: number; archivos?: string[]; masArchivos?: true };
 export type RamaVieja = { proyecto: string; rama: string; dias: number; commits: number };
 /** Lo que dice `pa --limpiar --json`: lo que se quitaría (`aplicado: false`) o lo que se quitó. */
 export type PlanLimpieza = {
@@ -67,6 +68,11 @@ const lista = <T>(x: unknown, ok: (f: Record<string, unknown>) => T | null): T[]
 const txt = (x: unknown) => (typeof x === "string" ? x : null);
 const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
 
+const archivosDe = (f: Record<string, unknown>): Pick<WorktreeViejo, "archivos" | "masArchivos"> => {
+  const archivos = Array.isArray(f.archivos) ? f.archivos.filter((x): x is string => typeof x === "string") : [];
+  return archivos.length ? { archivos, ...(f.masArchivos === true ? { masArchivos: true as const } : null) } : {};
+};
+
 /** El JSON de `pa --limpiar --json` → un plan con los tipos comprobados. Rechaza si no es lo que `pa` dice que da. */
 export function planDe(salida: string): PlanLimpieza {
   let j: Record<string, unknown>;
@@ -81,7 +87,7 @@ export function planDe(salida: string): PlanLimpieza {
     aplicado: j.aplicado === true,
     enUso: Array.isArray(j.enUso) ? j.enUso.filter((x): x is string => typeof x === "string") : [],
     builds: lista(j.builds, (f) => (txt(f.puesto) !== null && txt(f.dir) !== null && num(f.bytes) !== null ? { puesto: f.puesto as string, dir: f.dir as string, bytes: f.bytes as number } : null)),
-    worktrees: lista(j.worktrees, (f) => (txt(f.puesto) !== null && num(f.dias) !== null && num(f.bytes) !== null ? { puesto: f.puesto as string, dias: f.dias as number, bytes: f.bytes as number } : null)),
+    worktrees: lista(j.worktrees, (f) => (txt(f.puesto) !== null && num(f.dias) !== null && num(f.bytes) !== null ? { puesto: f.puesto as string, dias: f.dias as number, bytes: f.bytes as number, ...archivosDe(f) } : null)),
     ramas: lista(j.ramas, (f) =>
       txt(f.proyecto) !== null && txt(f.rama) !== null && num(f.dias) !== null && num(f.commits) !== null
         ? { proyecto: f.proyecto as string, rama: f.rama as string, dias: f.dias as number, commits: f.commits as number }

@@ -26,7 +26,7 @@ const planFalso = (dias: number, aplicado: boolean): PlanLimpieza => ({
   enUso: ["proyecto-demo@2"],
   builds: [{ puesto: "proyecto-demo@3", dir: "target", bytes: 3.4 * GB }],
   worktrees: [
-    { puesto: "proyecto-demo@4", dias: dias + 13, bytes: 1.2 * GB },
+    { puesto: "proyecto-demo@4", dias: dias + 13, bytes: 1.2 * GB, archivos: [".env", "datos/local.db"] },
     { puesto: "proyecto-demo@5", dias: dias + 9, bytes: 0.8 * GB },
   ],
   ramas: [

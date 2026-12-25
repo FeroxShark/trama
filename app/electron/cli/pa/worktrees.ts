@@ -485,10 +485,10 @@ const SUELTOS_CONOCIDOS = /\.(tsbuildinfo|pyc)$/;
 
 /**
  * Los archivos nuevos o ignorados por git de un worktree que no puso `pa` ni son salidas de compilación: un `.env` escrito a mano, una base
- * local, notas. `git status` a secas no muestra los ignorados, ni los nuevos si git tiene `status.showUntrackedFiles=no`. Corta en el
- * tercero; null si no se pudo mirar.
+ * local, notas. `git status` a secas no muestra los ignorados, ni los nuevos si git tiene `status.showUntrackedFiles=no`. Corta en
+ * `tope`; null si no se pudo mirar.
  */
-export async function archivosAjenos(x: Proyecto, wt: string, ppal: string): Promise<string[] | null> {
+export async function archivosAjenos(x: Proyecto, wt: string, ppal: string, tope = 3): Promise<string[] | null> {
   const r = await g(x, wt, ["status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching"]);
   if (r.codigo !== 0) return null;
   const builds = await dirsDeBuild(x, wt, true); // `fuera` trae carpetas que pueden ser trabajo
@@ -499,7 +499,7 @@ export async function archivosAjenos(x: Proyecto, wt: string, ppal: string): Pro
   };
   const ajenos: string[] = [];
   const mirar = (rel: string, ignorado: boolean): void => {
-    if (ajenos.length >= 3 || dePa(rel, ignorado)) return;
+    if (ajenos.length >= tope || dePa(rel, ignorado)) return;
     const abs = path.join(wt, rel);
     let dir: boolean;
     try {

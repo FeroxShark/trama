@@ -98,6 +98,21 @@ test("la automática no toca un puesto con un archivo nuevo o ignorado que no pu
   assert.equal(m.conArchivos, undefined);
 });
 
+test("a mano, la lista nombra los archivos que git ignora y se irían con cada worktree, antes de confirmar", async () => {
+  const x = escenario([pon(".env", "PUERTO=2\n"), (wt) => { for (let i = 0; i < 25; i++) pon(`datos/${i}.db`)(wt); }, pon("node_modules/x/index.js")]);
+  type Fila = { puesto: string; archivos?: string[]; masArchivos?: boolean };
+  const j = JSON.parse(await x.limpiar("--ver", "--json")) as { worktrees: Fila[] };
+  assert.deepEqual(j.worktrees[0]!.archivos, [".env"]);
+  assert.equal(j.worktrees[0]!.masArchivos, undefined);
+  assert.equal(j.worktrees[1]!.archivos!.length, 20);
+  assert.equal(j.worktrees[1]!.masArchivos, true);
+  assert.equal("archivos" in j.worktrees[2]!, false);
+  const o = await x.limpiar("--ver");
+  assert.match(o, /jardin@2 .*\n {4}se borra también, que git ignora: \.env\n/);
+  assert.match(o, /datos\/0\.db, .* y más\n/);
+  for (const w of x.wts) assert.ok(existsSync(w), w);
+});
+
 // En Linux un nombre es una tira de bytes; en Windows y macOS no se puede crear uno así.
 test("la automática no toca un puesto con un archivo ignorado que no puede mirar (un nombre que no es UTF-8)", { skip: process.platform !== "linux" }, async () => {
   const raro = (wt: string) => Buffer.concat([Buffer.from(`${wt}/a`), Buffer.from([0xf1]), Buffer.from("o.db")]);

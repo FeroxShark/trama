@@ -119,7 +119,9 @@ function puestos(pa: Pa): { nombre: string; ruta: string }[] {
 
 
 type Build = { puesto: string; dir: string; bytes: number };
-type WtViejo = { puesto: string; dias: number; bytes: number };
+/** `archivos`: los que git ignora y no puso pa, que se van con el puesto (hasta `TOPE_ARCHIVOS`; `masArchivos` si hay más). */
+type WtViejo = { puesto: string; dias: number; bytes: number; archivos?: string[]; masArchivos?: true };
+const TOPE_ARCHIVOS = 20;
 type RamaVieja = { proyecto: string; rama: string; dias: number; commits: number };
 /** Un `.running` sin proceso vivo de hace más de `MIN_RASTRO` minutos. */
 type RunningHuerfano = { proyecto: string; id: string; archivo: string; dias: number };
@@ -253,6 +255,14 @@ export async function cmdLimpiar(pa: Pa, args: string[], dep: { cargada?: () => 
       const edad = await puestoViejo(pa, w, dias, ahoraS);
       if (edad !== null) {
         const arbol = await arbolPrincipal(pa, w.ruta);
+        // `git status` no nombra lo ignorado (un `.env` propio, una base local): quien confirma tiene que verlo en la lista.
+        const ajenos = await archivosAjenos(x, w.ruta, arbol, TOPE_ARCHIVOS + 1);
+        if (!ajenos) {
+          dec(`  ${w.nombre}: no pude mirar qué tiene, no lo toco\n`);
+          continue;
+        }
+        const archivos = ajenos.slice(0, TOPE_ARCHIVOS);
+        const mas = ajenos.length > TOPE_ARCHIVOS;
         const n = tamanoDe(w.ruta);
         let hecho = !aplicar;
         if (aplicar && arbol) {
@@ -269,8 +279,9 @@ export async function cmdLimpiar(pa: Pa, args: string[], dep: { cargada?: () => 
         }
         if (hecho && arbol) {
           total += n;
-          worktrees.push({ puesto: w.nombre, dias: edad, bytes: n });
+          worktrees.push({ puesto: w.nombre, dias: edad, bytes: n, ...(archivos.length ? { archivos } : null), ...(mas ? { masArchivos: true as const } : null) });
           dec(`  ${w.nombre}  worktree sin uso hace ${edad} días  ${numfmtIec(n)}\n`);
+          if (archivos.length) dec(`    ${aplicar ? "se borró" : "se borra"} también, que git ignora: ${archivos.join(", ")}${mas ? " y más" : ""}\n`);
           continue;
         }
       }

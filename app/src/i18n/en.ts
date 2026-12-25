@@ -526,6 +526,8 @@ export const en = {
   "lmp.enUso": "Stations in use, left alone: {lista}.",
   "lmp.secWt": "Unused worktrees",
   "lmp.filaWt": "{puesto} · unused for {dias} days · {tam}",
+  "lmp.archivos": "also deleted, and not saved in git: {lista}",
+  "lmp.archivosMas": "also deleted, and not saved in git: {lista} and more",
   "lmp.secRamas": "Branches already integrated into main",
   "lmp.filaRama": "{rama} · {estado}, from {dias} days ago",
   "lmp.ramaIntegrada": "its commits are already in",
