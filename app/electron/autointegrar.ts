@@ -15,9 +15,10 @@
 // miró se lanza una, una sola vez por commit, y se espera; con un veredicto malo o dudoso queda para el líder.
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { gitOk } from "./cli/base/git.ts";
+import { git, gitOk } from "./cli/base/git.ts";
 import { estadoAuditoria } from "./cli/pa/auditoria.ts";
 import { frenoDe, RC_FRENADA } from "./cli/pa/freno.ts";
+import { huellaSinCommitear } from "./cli/pa/rescate.ts";
 import { decirMotivos, sensibleEntre, type Motivo } from "./cli/pa/sensible.ts";
 import { crearRegistroCierres } from "./historial-chats.ts";
 import { lideresApp, procDe, transcriptDe } from "./lider.js";
@@ -41,7 +42,7 @@ const TOPE = 50;
 type HiloAuto = HiloSeguro & { tarea?: string };
 
 export type Integrada = { id: string; proyecto: string; tarea: string; ts: number };
-export type Falla = { id: string; rama: string; proyecto: string; error: string; rc: number; ts: number; /** El commit cuya auditoría no salió bien: si la rama cambia, o se la audita de nuevo, se vuelve a mirar. */ sha?: string };
+export type Falla = { id: string; rama: string; proyecto: string; error: string; rc: number; ts: number; /** El commit cuya auditoría no salió bien: si la rama cambia, o se la audita de nuevo, se vuelve a mirar. */ sha?: string; /** Frenó por trabajo sin commitear (86): cómo estaba eso. Cuando cambia, se vuelve a probar. */ huella?: string };
 /** Una auditoría que lanzó Trama; `reintento`: la rama ya gastó su `--actualizar`, otro conflicto es una falla. */
 type Pedida = { rama: string; proyecto: string; sha: string; id: string | null; ts: number; reintento?: boolean };
 export type EnCurso = { id: string; rama: string; fase: "integrando" | "actualizando" };
@@ -110,9 +111,23 @@ let ultimaLista: HiloAuto[] | null = null;
 let ultimoContexto: Contexto | null = null;
 const ahora = () => Math.floor(Date.now() / 1000);
 
+/** `pa --integrar` se negó: quedó trabajo sin commitear de esa rama. */
+const RC_SIN_COMMITEAR = 86;
+const repoDe = async (proyecto: string) => (await registro()).find((p) => p.slug === proyecto || p.nombre === proyecto)?.ruta;
+/** Cómo está ahora lo que hace frenar a esa rama con 86; `undefined` si no se pudo mirar. */
+async function huellaDe(x: { proyecto: string; rama: string }): Promise<string | undefined> {
+  try {
+    const repo = await repoDe(x.proyecto);
+    return repo ? await huellaSinCommitear((cwd, args) => git(args, { cwd, env: ENV }), repo, path.join(PA_STATE, x.proyecto), x.rama) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function fallo(e: EnCurso & { proyecto: string }, rc: number, dijo: string) {
+  const huella = rc === RC_SIN_COMMITEAR ? await huellaDe(e) : undefined;
   const g = await leer();
-  g.fallas = [...g.fallas.filter((f) => f.rama !== e.rama), { id: e.id, rama: e.rama, proyecto: e.proyecto, error: dijo || `rc ${rc}`, rc, ts: ahora() }];
+  g.fallas = [...g.fallas.filter((f) => f.rama !== e.rama), { id: e.id, rama: e.rama, proyecto: e.proyecto, error: dijo || `rc ${rc}`, rc, ts: ahora(), ...(huella ? { huella } : {}) }];
   enCurso.delete(e.rama);
   await guardar();
   emitir();
@@ -180,7 +195,7 @@ async function puedeEntrar(h: HiloAuto, reintento = false): Promise<boolean> {
   let sha: string;
   let motivos: Motivo[] | null | undefined;
   try {
-    const repo = (await registro()).find((p) => p.slug === h.proyecto || p.nombre === h.proyecto)?.ruta;
+    const repo = await repoDe(h.proyecto);
     if (!repo) return esperar("no se encontró la carpeta del proyecto para mirar qué cambia");
     sha = await gitOk(["rev-parse", "--verify", "--end-of-options", `refs/heads/${rama}`], { cwd: repo, env: ENV });
     const clave = `${repo} ${sha}`;
@@ -335,6 +350,14 @@ export async function barrer(hilos: HiloAuto[]) {
   const conTests = new Set(reg.filter((p) => p.tests).flatMap((p) => [p.slug, p.nombre]));
   const ctx: Contexto = { tests: (p) => conTests.has(p), lider: (sid) => estados.get(sid) ?? "desconocido", freno: frenoDeHilo };
   ultimoContexto = ctx;
+  // Lo que frenó por trabajo sin commitear se vuelve a probar cuando eso cambió: entró en la rama, o alguien dijo que no hacía falta.
+  for (const f of g.fallas.filter((x) => x.rc === RC_SIN_COMMITEAR && !enCurso.has(x.rama))) {
+    const hoy = await huellaDe(f);
+    if (!hoy || hoy === f.huella) continue;
+    g.fallas = g.fallas.filter((x) => x !== f);
+    await guardar();
+    emitir();
+  }
   // Lo que frenó una auditoría se vuelve a mirar: la rama pudo cambiar, o alguien la auditó de nuevo.
   const yaFallo = new Set(g.fallas.filter((f) => !f.sha).map((f) => f.rama));
   for (const h of seguras(hilos, ctx)) {

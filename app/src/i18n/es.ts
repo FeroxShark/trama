@@ -40,6 +40,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "error.sinResultado": "El worker se quedó sin turnos antes de terminar",
   "error.sucio": "El tree principal tiene cambios sin commitear que la rama también toca",
   "error.conflicto": "La rama choca con main, hay que actualizarla",
+  "error.sinGuardar": "Quedó trabajo sin guardar de esta rama. Pedile al worker que lo guarde y volvé a integrar",
   "error.vivo": "El worker sigue vivo, paralo primero",
   "error.sinConexion": "Sin conexión, revisá la red y volvé a probar",
 

@@ -128,6 +128,7 @@ const FRASES: { rc?: number; clave: ClaveSola; re: RegExp }[] = [
   { rc: 78, clave: "error.sinResultado", re: /para cerrarlo a mano|se qued[oó] sin turnos|sin (?:el bloque )?RESULTADO|error_max_turns/i },
   { rc: 79, clave: "error.sucio", re: /Commitealos, movelos o tiralos|sin commitear archivos que la rama/i },
   { rc: 80, clave: "error.conflicto", re: /rebase de .* tiene conflictos|pa .* --actualizar/i },
+  { rc: 86, clave: "error.sinGuardar", re: /dej[oó] trabajo SIN COMMITEAR|lo que no commiteaste qued[oó] en/ },
   { rc: 92, clave: "error.vivo", re: /sigue viva \(corriendo o en cola\)|Paralo primero/i },
   { clave: "error.sinConexion", re: /ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|fetch failed|failed to fetch|network ?error|Unable to connect|sin conexi[oó]n|ERR_(?:INTERNET|NETWORK|CONNECTION)/i },
 ];

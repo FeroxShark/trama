@@ -41,6 +41,7 @@ export const en = {
   "error.sinResultado": "The worker ran out of turns before finishing",
   "error.sucio": "The main tree has uncommitted changes the branch also touches",
   "error.conflicto": "The branch conflicts with main, it needs updating",
+  "error.sinGuardar": "This branch has unsaved work. Ask the worker to save it, then integrate again",
   "error.vivo": "The worker is still alive, stop it first",
   "error.sinConexion": "No connection, check the network and try again",
 
