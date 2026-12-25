@@ -13,6 +13,11 @@
 // entorno (TRAMA_TEST_MARCA=<pid del runner>:<n>) que heredan los hijos. Si el runner muere sin avisar (SIGKILL, como
 // cuando el tool corta el comando), un vigía desprendido barre lo que quedó con su marca.
 //
+// Memoria: cada archivo son dos procesos de node (más los que lance) y van muchos a la vez. Los hijos heredan una generación
+// joven de V8 chica, dos arenas de malloc (glibc) y una caché de compilación compartida por la corrida (así no vuelve cada uno a
+// quitar los tipos de los mismos .ts). Cuántos a la vez: por hilos, por memoria libre y con un techo (MAX_PARALELO). Los archivos
+// largos (LARGOS) arrancan primero: con menos a la vez no queda uno de tres minutos corriendo solo al final.
+//
 // Las pruebas no limpian sus temporales y /tmp puede ser memoria: cada archivo corre con su propia carpeta temporal (TMPDIR,
 // TEMP y TMP), adentro de la de la corrida, y se borra cuando terminó y sus procesos ya bajaron, pase lo que pase con él. La de
 // la corrida se borra al salir, o la borra el vigía. Los nombres son cortos a propósito: hay sockets adentro (107 caracteres).
@@ -116,6 +121,12 @@ delete env.HILOS_STATE;
 delete env.HILOS_LOCAL;
 delete env.HILOS_CLAUDE;
 delete env.HILOS_AISLAR_PERMITE;
+// Menos memoria por proceso (ver arriba). Lo que ya venga del shell manda.
+env.NODE_COMPILE_CACHE ||= en("cc");
+if (LINUX) env.MALLOC_ARENA_MAX ||= "2";
+if (process.allowedNodeEnvironmentFlags.has("--max-semi-space-size") && !env.NODE_OPTIONS?.includes("semi-space")) {
+  env.NODE_OPTIONS = [env.NODE_OPTIONS, "--max-semi-space-size=2"].filter(Boolean).join(" ");
+}
 // Tampoco la pantalla, el D-Bus ni el audio de la sesión, y ningún bus propio de una prueba abre el portal del escritorio (tablero #3069).
 if (LINUX) {
   taparPortales(en("run"), en("home", ".local", "share"));
@@ -168,9 +179,11 @@ const TOPE_MS = Math.max(1, Number(env.TRAMA_TEST_ARCHIVO_S) || 300) * 1000;
 const TECHO_MS = Math.max(TOPE_MS, Number(env.TRAMA_TEST_TECHO_S) * 1000 || TOPE_MS * 12);
 /** Una línea de `node --test` que dice que un caso terminó: spec («✔ nombre (3ms)», «✖», «﹣») o TAP («ok 3 - nombre»). */
 const CASO = /^\s*(?:[✔✖﹣]|(?:not )?ok \d+ -) ?(.+)$/u;
-// Por hilos y además por la memoria disponible. Medido con la suite entera: ~150 MB por archivo a la vez sobre ~1,6 GB de base.
+// Por hilos, por la memoria disponible y con techo: pasado ese número la suite casi no termina antes y cada archivo más suma
+// otros ~150 MB al pico.
 const MB_POR_ARCHIVO = 400;
-const PARALELO = Math.max(1, Number(env.TRAMA_TEST_PARALELO) || paraleloPorMemoria(Math.max(1, (os.availableParallelism?.() ?? os.cpus().length) - 1), MB_POR_ARCHIVO));
+const MAX_PARALELO = 8;
+const PARALELO = Math.max(1, Number(env.TRAMA_TEST_PARALELO) || paraleloPorMemoria(Math.max(1, Math.min(MAX_PARALELO, (os.availableParallelism?.() ?? os.cpus().length) - 1)), MB_POR_ARCHIVO));
 const extra = process.argv.slice(2).filter((a) => a !== "--paridad" && !esRutaDeTest(a));
 
 /** Linux: los pids cuyo entorno cumple `coincide` (los hijos heredan la marca; un zombie no tiene entorno). */
@@ -404,7 +417,13 @@ function correr(archivo) {
   });
 }
 
-const cola = [...archivos];
+// Los de más de ~40 s, de mayor a menor. Es sólo el orden: uno que falte o ya no exista no cambia qué corre.
+const LARGOS = ["destructive-guard", "pa-fases", "pa-orquestacion", "reglas-worker", "encierro-lector", "reparto-agresivo", "hooks-mjs", "lectura-permitida", "reparto-aa", "grok-motor", "cli-pa-punta", "hooks-frenan", "pa-autocompact", "reparto-entra"];
+const puesto = (f) => {
+  const i = LARGOS.indexOf(path.basename(f, ".test.ts"));
+  return i < 0 ? LARGOS.length : i;
+};
+const cola = archivos.toSorted((a, b) => puesto(a) - puesto(b));
 const fallas = [];
 const totales = { tests: 0, pass: 0, fail: 0, cancelled: 0, skipped: 0 };
 /** Suma los «# pass 3» (TAP) o «ℹ pass 3» (spec) que imprime cada node --test, para dar un total como antes. */
@@ -431,7 +450,8 @@ async function obrero() {
 }
 await Promise.all(Array.from({ length: Math.min(PARALELO, archivos.length) }, obrero));
 
-console.log(`\n${archivos.length - fallas.length}/${archivos.length} archivos sin fallas`);
+console.log(`\n${PARALELO} archivos a la vez`);
+console.log(`${archivos.length - fallas.length}/${archivos.length} archivos sin fallas`);
 console.log(Object.entries(totales).map(([k, v]) => `# ${k} ${v}`).join("\n"));
 if (fallas.length) {
   console.log(`Con fallas:\n  ${fallas.join("\n  ")}`);
