@@ -6,6 +6,14 @@
 - **«Desenfocar el fondo»** lo vuelve borroso sin gastar más batería: la imagen se prepara una vez, al soltar el dedo.
 - **«Volver a como viene»** deja los cuatro como de fábrica. La transparencia que ya tenías elegida se conserva.
 - **El celular ya no muestra «HTTP 502» con Trama andando**, ni la ventana «read ECONNRESET»: pasaba cuando la PC estaba muy ocupada. Si igual se corta una lectura, se pide una vez más. Lo que escribe nunca se manda dos veces.
+- **La lista del celular, más parecida a Telegram:** cada chat y cada proyecto va en su propia pieza sobre el fondo, y el chat abierto se marca con el color del acento.
+- **Contestar preguntas desde Misión > Tablero:** podés escribir tu propia respuesta, ampliar la foto de cada opción y deshacer. «Sugerida» ahora se lee bien, en la computadora y en el celular.
+- **Dictar sin límite de tiempo** en el chat. Cambiar de chat, un error o cerrar la app ya no pierden lo grabado.
+- **Proyectos en carpetas con tildes, ñ o punto adelante** se lanzan y se integran bien. En una carpeta sin git, avisa que los cambios van sobre los archivos originales.
+- **La primera vez que abrís Trama** se ve qué falta instalar y qué ya está conectado. Un chat nuevo arranca con un proveedor que tengas conectado.
+- **El instalador de Windows** baja lo que falta desde la página oficial, y suma ChatGPT como tercera cuenta.
+- **El visor de archivos nunca muestra contraseñas ni claves**, tampoco dentro de los cambios de un turno.
+- **Un archivo de chats, ajustes o borradores que se rompe ya no se pisa:** queda una copia y te avisa una vez. Lo mismo con los mensajes programados.
 
 ## 0.3.97
 

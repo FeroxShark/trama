@@ -6,6 +6,14 @@
 - **“Blur the background”** softens it without using more battery: the image is prepared once, when you let go.
 - **“Back to default”** resets all four. The transparency you had already chosen is kept.
 - **The phone no longer shows “HTTP 502” while Trama is running**, nor the window “read ECONNRESET”: it happened when the PC was very busy. If a read still gets cut off, it is requested once more. Anything that writes is never sent twice.
+- **The phone list looks more like Telegram:** each chat and each project sits in its own piece over the background, and the open chat is marked with the accent color.
+- **Answer questions from Mission > Board:** you can write your own answer, enlarge the photo of each option and undo. “Suggested” is now easy to read, on the computer and on the phone.
+- **Dictate with no time limit** in the chat. Switching chats, an error or closing the app no longer lose the recording.
+- **Projects in folders with accents, ñ or a leading dot** launch and merge correctly. In a folder without git, it warns that changes go to the original files.
+- **The first time you open Trama** you see what is missing and what is already connected. A new chat starts with a provider you have connected.
+- **The Windows installer** gets what is missing from the official page, and adds ChatGPT as a third account.
+- **The file viewer never shows passwords or keys**, not even inside the changes of a turn.
+- **A broken chats, settings or drafts file is no longer overwritten:** a copy is kept and you are told once. The same goes for scheduled messages.
 
 ## 0.3.97
 
