@@ -13,7 +13,7 @@
 // Diferencias conocidas: `desc` se corta a 160 BYTES como `cut -c` de GNU (igual que el .sh); el candado de `.turnos` es una
 // carpeta (`<hb>.turnos.lock.d`) en lugar de flock, así que no excluye a un latido.sh corriendo a la vez sobre el mismo archivo.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, openSync, closeSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync, accessSync, constants, writeSync } from "node:fs";
+import { fstatSync, mkdirSync, openSync, closeSync, readFileSync, readSync, readdirSync, renameSync, rmSync, rmdirSync, statSync, writeFileSync, accessSync, constants, writeSync } from "node:fs";
 import { homedir, uptime, userInfo } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -321,7 +321,9 @@ if (fase === "pre" && esShell && cmd) {
 }
 
 // --- aviso de turnos ----------------------------------------------------------------------
-// Se cuentan acá: un PostToolUse por herramienta, que es aproximadamente un turno.
+// Se cuentan acá las RESPUESTAS del modelo, que es lo que cuenta `--max-turns`: cinco herramientas juntas son un turno. La respuesta sale de
+// la cola del transcript (`message.id` de la línea que trae el `tool_use_id`). Lo de un subagente (llega con `agent_id`) no gasta los turnos
+// del worker y no se cuenta. Sin transcript se cuenta de a uno por herramienta: mejor avisar temprano que no avisar.
 let aviso = "";
 
 // El harness puede mandar a background un comando que el modelo pidió en foreground: el aviso tiene que salir del RESULTADO.
@@ -340,8 +342,81 @@ if (/did not complete within its [\s\S]*timeout and was moved to the background/
     "AVISO DEL ORQUESTADOR: el harness mandó ese comando a background porque le faltó el parámetro 'timeout' del tool. NO lo pollees (ni sleep, ni cat de la salida, ni jobs: cada vuelta es un turno y nadie te va a despertar cuando termine). Relanzá el MISMO comando en foreground agregando timeout: 600000.";
 }
 
-/** leer-sumar-escribir del contador bajo un candado (los post de subagentes en paralelo perdían cuentas). */
-function sumarTurno() {
+const COLA_CHICA = 256 * 1024;
+const COLA_GRANDE = 2 * 1024 * 1024;
+/**
+ * Las respuestas del modelo que hay al final del transcript, en orden, y a cuál pertenece `idUso` (null si su línea todavía no está: Claude
+ * Code lo escribe con demora). Un transcript pesa decenas de MB: se lee la cola chica, y la grande sólo si no llega hasta `ultimo`. null = no se pudo leer.
+ */
+function respuestasDeLaCola(archivo, idUso, ultimo) {
+  let fd;
+  try {
+    fd = openSync(archivo, "r");
+    const total = fstatSync(fd).size;
+    for (const tope of [COLA_CHICA, COLA_GRANDE]) {
+      const desde = Math.max(0, total - tope);
+      const buf = Buffer.allocUnsafe(total - desde);
+      const leidos = readSync(fd, buf, 0, buf.length, desde);
+      const lineas = buf.toString("utf8", 0, leidos).split("\n");
+      if (desde > 0) lineas.shift(); // viene cortada
+      const ids = new Set();
+      let propia = null;
+      for (const l of lineas) {
+        if (!l.includes('"type":"assistant"')) continue;
+        let d;
+        try {
+          d = JSON.parse(l);
+        } catch {
+          continue; // a medio escribir
+        }
+        const m = d?.message;
+        if (d?.type !== "assistant" || d.isSidechain || typeof m?.id !== "string" || m.model === "<synthetic>") continue;
+        ids.add(m.id);
+        if (Array.isArray(m.content) && m.content.some((c) => c?.type === "tool_use" && c.id === idUso)) propia = m.id;
+      }
+      if (desde === 0 || !ultimo || ids.has(ultimo)) return { ids: [...ids], propia };
+      if (tope === COLA_GRANDE) return { ids: [...ids], propia };
+    }
+  } catch {
+  } finally {
+    try {
+      if (fd !== undefined) closeSync(fd);
+    } catch {}
+  }
+  return null;
+}
+
+/**
+ * La cuenta que sigue. `base` son los turnos hasta la respuesta `ultimo` inclusive, y `n` lo que se informa. Contar desde `ultimo` suma también
+ * las respuestas cuyas herramientas fallaron todas (no dan PostToolUse). Si la línea propia no está escrita, su respuesta es la que sigue a las
+ * visibles: los post en paralelo dan el mismo número, y como `base` no se mueve, el próximo lo corrige.
+ */
+function cuentaNueva(previo, estado) {
+  const idUso = campo("tool_use_id");
+  const transcript = campo("transcript_path");
+  const cola = idUso && transcript ? respuestasDeLaCola(transcript, idUso, estado?.ultimo) : null;
+  if (!cola) return { n: previo + 1, estado: null };
+  const { ids, propia } = cola;
+  if (!estado) {
+    // La primera: lo que ya había puede ser de una corrida anterior (`--resume`), así que no se cuenta.
+    if (propia) return { n: previo + 1, estado: { base: previo + 1, ultimo: propia } };
+    return { n: previo + 1, estado: { base: previo, ultimo: ids.at(-1) ?? "" } };
+  }
+  const { base, ultimo } = estado;
+  const iUltimo = ultimo ? ids.indexOf(ultimo) : -1;
+  if (!propia) return { n: Math.min(base + ids.length - iUltimo, previo + 1), estado };
+  const iPropia = ids.indexOf(propia);
+  if (iPropia <= iUltimo) return { n: previo, estado };
+  let n = base + iPropia - iUltimo;
+  if (!ultimo) n = Math.min(n, previo + 1); // el transcript estaba vacío: que una historia copiada no cuente entera
+  return { n, estado: { base: n, ultimo: propia } };
+}
+
+/**
+ * leer-sumar-escribir del contador bajo un candado (los post en paralelo perdían cuentas). El archivo es el número y, si se pudo leer el
+ * transcript, una segunda línea con el estado. Devuelve la cuenta de antes (null si estaba rota), la de ahora y si ya se había avisado del 80 %.
+ */
+function sumarTurno(umbral) {
   const archivo = `${hb}.turnos`;
   const candado = `${archivo}.lock.d`;
   const fin = Date.now() + 5000;
@@ -358,38 +433,47 @@ function sumarTurno() {
       dormir(10);
     }
   }
-  let m = 1;
+  let r = { previo: null, n: 1, avisado: false };
   try {
     // `$(( $(cat) + 1 ))` con `set -u`: un contador con algo que no es un número aborta la cuenta (n = 1) y no reescribe el archivo.
     let texto = "";
+    let estado = null;
     try {
-      texto = readFileSync(archivo, "utf8").replace(/\n+$/, "").trim();
+      const [numero, ...resto] = readFileSync(archivo, "utf8").trim().split("\n");
+      texto = numero.trim();
+      const e = JSON.parse(resto.join("\n"));
+      if (Number.isInteger(e?.base) && typeof e.ultimo === "string") estado = e;
     } catch {}
     let previo = 0;
     if (/^0[0-9]+$/.test(texto)) previo = /^[0-7]+$/.test(texto) ? parseInt(texto, 8) : NaN; // aritmética de bash: 0NN es octal
     else if (/^[0-9]+$/.test(texto)) previo = parseInt(texto, 10);
     else if (texto !== "") previo = NaN;
     if (!Number.isNaN(previo)) {
-      m = previo + 1;
-      writeFileSync(archivo, String(m));
+      const nueva = cuentaNueva(previo, estado);
+      const avisado = estado?.avisado === true;
+      r = { previo, n: nueva.n, avisado };
+      const e = nueva.estado && { base: nueva.estado.base, ultimo: nueva.estado.ultimo, avisado: avisado || nueva.n >= umbral };
+      writeFileSync(archivo, e ? `${nueva.n}\n${JSON.stringify(e)}` : String(nueva.n));
     }
   } catch {}
   try {
     rmdirSync(candado);
   } catch {}
-  return m;
+  return r;
 }
 
-if (fase === "post" && hb && /^[0-9]+$/.test(env.PA_MAX_TURNS ?? "")) {
-  const n = sumarTurno();
+if (fase === "post" && hb && /^[0-9]+$/.test(env.PA_MAX_TURNS ?? "") && !campo("agent_id")) {
   const tope = parseInt(env.PA_MAX_TURNS, 10);
+  const umbral = Math.floor((tope * 8 + 9) / 10);
+  const { previo, n, avisado } = sumarTurno(umbral);
   const quedan = tope - n;
-  // Una sola vez, al pasar el 80 % del tope: el contador pasa por cada número una vez (va bajo candado). Con un tope chico ya cae
-  // en el aviso de los últimos 5.
-  if (quedan > 5 && n === Math.floor((tope * 8 + 9) / 10)) {
+  // Una sola vez, al pasar el 80 % del tope: la cuenta puede saltearse el número exacto, y también bajar cuando se corrige. Con un tope
+  // chico ya cae en el aviso de los últimos 5.
+  if (quedan > 5 && n >= umbral && (previo ?? 0) < umbral && !avisado) {
     aviso = `${aviso ? `${aviso} ` : ""}AVISO DEL ORQUESTADOR: ya usaste el 80 % de los turnos (${n} de ${tope}). No empieces nada nuevo: cerrá lo que tenés a medias, commiteá y escribí el RESULTADO con lo que haya; lo que falte va en SIGUE.`;
   }
-  if (quedan <= 5 && quedan >= 0) {
+  // Una vez por turno: los demás post de la misma respuesta no lo repiten.
+  if (quedan <= 5 && quedan >= 0 && n !== previo) {
     aviso = `${aviso ? `${aviso} ` : ""}AVISO DEL ORQUESTADOR: te quedan como mucho ${quedan} turnos. Commiteá lo que hiciste (archivo por archivo) y respondé YA con RESULTADO/ARCHIVOS/DECISION, aunque falte algo: decilo en DECISION.`;
   }
 }

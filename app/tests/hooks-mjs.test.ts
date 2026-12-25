@@ -2,7 +2,7 @@
 // paridad contra los .sh (mismas entradas, mismas salidas) está en tests/paridad/casos-hooks.ts.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -821,6 +821,136 @@ test("agy-pa: --leer y un escritor buscan y leen en internet (search_web, read_u
     assert.equal(pre(llamada("run_command", { CommandLine: "curl https://example.com" }), { PA_AGY_MODO: "" }), null, "un escritor puede usar la red");
     assert.equal(pre(llamada("search_web", { query: "x" }), { PA_AGY_MODO: "" }), null, "un escritor también busca en internet");
     assert.equal(pre(llamada("read_url_content", { Url: "https://example.com" }), { PA_AGY_MODO: "" }), null);
+  });
+});
+
+// ---- latido: turnos del modelo (una respuesta con varias herramientas es un turno)
+
+/** Las líneas que escribe Claude Code: una por bloque, todas con el `message.id` de su respuesta. */
+const respuesta = (id: string, usos: string[], extra: Record<string, unknown> = {}) =>
+  usos.map((u) => `${JSON.stringify({ type: "assistant", message: { id, model: "m", content: [{ type: "tool_use", id: u, name: "Read", input: {} }] }, ...extra })}\n`).join("");
+/** Un worker de mentira: su transcript, su contador y un PostToolUse por `tool_use_id`. */
+function workerConTurnos(dir: string, tope: string) {
+  const transcript = path.join(dir, "sesion.jsonl");
+  const hb = path.join(dir, "w.heartbeat");
+  const env = entorno(dir, { PA_MAX_TURNS: tope });
+  const entrada = (uso: string, extra: Record<string, unknown> = {}) => JSON.stringify({ tool_name: "Read", tool_input: {}, tool_use_id: uso, transcript_path: transcript, ...extra });
+  return {
+    transcript,
+    hb,
+    env,
+    entrada,
+    post: (uso: string, extra: Record<string, unknown> = {}) => {
+      const r = correr("latido", [hb, "post"], entrada(uso, extra), env);
+      assert.deepEqual([r.rc, r.stderr], [0, ""]);
+      return r.stdout;
+    },
+    turnos: () => Number(readFileSync(`${hb}.turnos`, "utf8").split("\n")[0]),
+  };
+}
+
+test("latido: cinco herramientas de la misma respuesta son un turno, y dos respuestas son dos", () => {
+  conTemporal((dir) => {
+    const w = workerConTurnos(dir, "6");
+    writeFileSync(w.transcript, respuesta("vieja", ["v1"]) + respuesta("r1", ["a", "b", "c", "d", "e"]));
+    const avisos = ["a", "b", "c", "d", "e"].map((u) => w.post(u)).filter(Boolean);
+    assert.equal(w.turnos(), 1, "lo de una corrida anterior no cuenta");
+    assert.equal(avisos.length, 1, "el aviso de los últimos 5 sale una vez por turno");
+    assert.match(avisos[0]!, /te quedan como mucho 5 turnos/);
+    writeFileSync(w.transcript, respuesta("r2", ["f", "g"]), { flag: "a" });
+    assert.match(w.post("f"), /te quedan como mucho 4 turnos/);
+    w.post("g");
+    assert.equal(w.turnos(), 2);
+  });
+});
+
+test("latido: los post en paralelo de la misma respuesta suman un turno, esté o no escrita su línea", async () => {
+  const dir = temporal();
+  try {
+    const w = workerConTurnos(dir, "50");
+    const juntos = (usos: string[]) =>
+      Promise.all(
+        usos.map(
+          (u) =>
+            new Promise<void>((ok, mal) => {
+              const p = spawn(process.execPath, [hook("latido"), w.hb, "post"], { env: w.env, stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
+              p.on("error", mal);
+              p.on("close", () => ok());
+              p.stdin.end(w.entrada(u));
+            }),
+        ),
+      );
+    writeFileSync(w.transcript, respuesta("r1", ["a", "b", "c", "d", "e"]));
+    await juntos(["a", "b", "c", "d", "e"]);
+    assert.equal(w.turnos(), 1);
+    await juntos(["f", "g", "h"]);
+    assert.equal(w.turnos(), 2, "sin su línea escrita, los tres son la respuesta que sigue");
+    writeFileSync(w.transcript, respuesta("r2", ["f", "g", "h"]) + respuesta("r3", ["i"]), { flag: "a" });
+    w.post("i");
+    assert.equal(w.turnos(), 3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("latido: sin transcript, o con uno que no se puede leer, cuenta de a uno", () => {
+  conTemporal((dir) => {
+    const w = workerConTurnos(dir, "50");
+    w.post("a");
+    w.post("b");
+    w.post("c", { transcript_path: undefined });
+    assert.equal(readFileSync(`${w.hb}.turnos`, "utf8"), "3");
+  });
+});
+
+test("latido: con el transcript todavía vacío no pierde el primer turno", () => {
+  conTemporal((dir) => {
+    const w = workerConTurnos(dir, "50");
+    writeFileSync(w.transcript, "");
+    w.post("a");
+    w.post("b");
+    assert.equal(w.turnos(), 1);
+    writeFileSync(w.transcript, respuesta("r1", ["a", "b"]) + respuesta("r2", ["c"]));
+    w.post("c");
+    assert.equal(w.turnos(), 2);
+  });
+});
+
+test("latido: lo que hace un subagente no gasta los turnos del worker", () => {
+  conTemporal((dir) => {
+    const w = workerConTurnos(dir, "3");
+    writeFileSync(w.transcript, respuesta("r1", ["a"]));
+    assert.equal(w.post("sub", { agent_id: "a2e8", agent_type: "general-purpose" }), "");
+    assert.equal(existsSync(`${w.hb}.turnos`), false);
+    w.post("a", { agent_type: "revisor" });
+    assert.equal(w.turnos(), 1, "agent_type solo es `--agent`, no un subagente");
+  });
+});
+
+test("latido: cuenta las respuestas que fallaron enteras, y el 80 % sale una vez aunque se saltee el número", () => {
+  conTemporal((dir) => {
+    const w = workerConTurnos(dir, "40");
+    writeFileSync(w.transcript, respuesta("r1", ["a"]));
+    writeFileSync(`${w.hb}.turnos`, "29");
+    assert.equal(w.post("a"), "");
+    // dos respuestas sin PostToolUse (sus herramientas fallaron) y la que sí lo da: de 30 a 33, sin pasar por 32
+    writeFileSync(w.transcript, respuesta("r2", ["b"]) + respuesta("r3", ["c"]) + respuesta("lateral", ["x"], { isSidechain: true }) + respuesta("r4", ["d"]), { flag: "a" });
+    assert.match(w.post("d"), /ya usaste el 80 % de los turnos \(33 de 40\)/);
+    writeFileSync(w.transcript, respuesta("r5", ["e"]), { flag: "a" });
+    assert.equal(w.post("e"), "");
+    assert.equal(w.turnos(), 34);
+  });
+});
+
+test("latido: encuentra la respuesta detrás de una salida enorme sin leer el transcript entero", () => {
+  conTemporal((dir) => {
+    const w = workerConTurnos(dir, "50");
+    const relleno = (bytes: number) => `${JSON.stringify({ type: "user", message: { content: "x".repeat(bytes) } })}\n`;
+    writeFileSync(w.transcript, relleno(20_000_000) + respuesta("r1", ["a", "b"]));
+    w.post("a");
+    writeFileSync(w.transcript, relleno(600_000), { flag: "a" });
+    w.post("b");
+    assert.equal(w.turnos(), 1);
   });
 });
 
