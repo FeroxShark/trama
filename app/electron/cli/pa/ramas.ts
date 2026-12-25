@@ -970,16 +970,16 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
   const tocados = await gs(x, x.ruta, ["diff", "--name-only", b, objetivo]);
   // para instalar y recompilar: sin comillas de git y con las dos puntas de un renombre
   const rutasTocadas = (await gs(x, x.ruta, ["diff", "--name-only", "--no-renames", "-z", b, objetivo])).split("\0").filter(Boolean);
-  const choque = await sinGuardarQueChoca(x, b, objetivo);
+  const choque = await sinGuardarQueChoca(x, b, objetivo, { queda: objetivo });
   if (!choque) {
     await finIntegrar();
     io.err(`pa: NO integro: git no pudo decir qué hay sin commitear en la carpeta de '${x.slug}'. No toqué nada.\n`);
     return 1;
   }
-  if (choque.length) {
+  if (choque.chocan.length) {
     await finIntegrar();
     io.err(`pa: NO integro: el tree principal de '${x.slug}' tiene sin commitear archivos que la rama ${r} toca:\n`);
-    for (const s of choque) io.err(`    ${s}\n`);
+    for (const s of choque.chocan) io.err(`    ${s}\n`);
     io.err("    Commitealos, movelos o tiralos, y volvé a correr --integrar. No fuerzo nada.\n");
     return 79;
   }
@@ -995,6 +995,19 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
   await avisarSensible(x, t, r, headPpal, objetivo);
   // 2. rebase adentro del puesto (el tree principal no se toca)
   if (headPpal !== b) {
+    // El rebase pasa commit por commit y pisa callado lo que git ignora: un `.env` o una base que alguien dejó en el puesto.
+    const pisa = wr ? await sinGuardarQueChoca(x, b, objetivo, { ruta: wt, commitPorCommit: true, ademas: [objetivo, headPpal] }) : null;
+    if (wr && !pisa) {
+      await finIntegrar();
+      io.err(`pa: NO integro: git no pudo decir qué hay sin commitear en ${wt}. No toqué nada.\n`);
+      return 1;
+    }
+    if (pisa?.chocan.length) {
+      await finIntegrar();
+      io.err(`pa: NO integro: poner ${r} encima de ${ramaPpal} pisaría archivos SIN COMMITEAR que están en su worktree (${wt}): ${pisa.chocan.slice(0, 5).join(" ")}\n`);
+      io.err("    Movelos o borralos de ahí, y volvé a correr --integrar. No toqué nada.\n");
+      return 86;
+    }
     if (prestado && !(await commitearHuerfano(x, wt))) {
       await finIntegrar();
       io.err("pa: NO integro: el trabajo sin commitear del puesto prestado no se pudo guardar.\n");
@@ -1105,7 +1118,9 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
     return 75;
   }
   // 3. ff-only en el tree principal, y la rama se va
-  const ff = await g(x, x.ruta, ["merge", "-q", "--ff-only", "--no-overwrite-ignore", objetivo]);
+  // Los ignorados idénticos a los de la rama no se pierden, pero git se niega igual: sólo si siguen idénticos (y nada más choca) va sin ese freno.
+  const soloIguales = choque.iguales.length > 0 && (await sinGuardarQueChoca(x, headPpal, objetivo, { queda: objetivo }))?.chocan.length === 0;
+  const ff = await g(x, x.ruta, ["merge", "-q", "--ff-only", ...(soloIguales ? [] : ["--no-overwrite-ignore"]), objetivo]);
   if (ff.codigo !== 0) {
     await detachSiPrestado();
     await finIntegrar();

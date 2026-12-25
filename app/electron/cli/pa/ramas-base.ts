@@ -243,18 +243,40 @@ export async function suciosDe(x: Proy, ruta: string): Promise<string[]> {
   return r;
 }
 
+/** Las rutas que toca cada commit de `desde..hasta`, aunque uno deshaga lo de otro. null si git no contesta. */
+export async function rutasPorCommit(x: Proy, ruta: string, desde: string, hasta: string): Promise<string[] | null> {
+  const cs = await g(x, ruta, ["rev-list", `${desde}..${hasta}`]);
+  if (cs.codigo !== 0) return null;
+  const r = await git(["diff-tree", "--stdin", "-r", "-m", "--root", "--no-commit-id", "--name-only", "--no-renames", "-z"], { cwd: ruta, env: x.pa.env, input: cs.salida });
+  return r.codigo === 0 ? [...new Set(r.salida.split("\0").filter(Boolean))] : null;
+}
+
 /**
  * Lo que la persona tiene en el tree principal sin guardar en git y se pisaría al aplicar el diff `desde..hasta`: cambios sin commitear, archivos
  * nuevos (también adentro de una carpeta nueva, o un archivo donde va una carpeta) y los que git ignora, que un merge pisa sin avisar. Las rutas
  * son desde la raíz del repo. null si git no contesta.
+ *
+ * `commitPorCommit`: git va a pasar por cada commit del rango (un revert, un rebase), así que cuenta también lo que uno agrega y otro saca, que de
+ * punta a punta no se ve. `ademas`: otro diff que se aplica en el mismo paso. `ruta`: otro árbol del repo. `queda`: el árbol que va a quedar; un
+ * archivo ignorado idéntico al de ahí no se pierde y va en `iguales`.
  */
-export async function sinGuardarQueChoca(x: Proy, desde: string, hasta: string): Promise<string[] | null> {
-  const raiz = (await gs(x, x.ruta, ["rev-parse", "--show-toplevel"])) || x.ruta;
+export async function sinGuardarQueChoca(
+  x: Proy,
+  desde: string,
+  hasta: string,
+  o: { commitPorCommit?: boolean; ademas?: [string, string]; ruta?: string; queda?: string } = {},
+): Promise<{ chocan: string[]; iguales: string[] } | null> {
+  const ruta = o.ruta ?? x.ruta;
+  const raiz = (await gs(x, ruta, ["rev-parse", "--show-toplevel"])) || ruta;
   const lista = async (args: string[]) => {
     const r = await g(x, raiz, args);
     return r.codigo === 0 ? r.salida.split("\0").filter(Boolean) : null;
   };
-  const tocados = await lista(["diff", "--name-only", "--no-renames", "-z", desde, hasta]);
+  const dif = (a: string, b: string) => lista(["diff", "--name-only", "--no-renames", "-z", a, b]);
+  const partes = [await dif(desde, hasta)];
+  if (o.ademas) partes.push(await dif(...o.ademas));
+  if (o.commitPorCommit) partes.push(await rutasPorCommit(x, raiz, desde, hasta));
+  const tocados = partes.includes(null) ? null : [...new Set(partes.flatMap((p) => p!))];
   const sucios = (await lista(["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]))?.map((l) => l.slice(3).replace(/\/$/, ""));
   const conocidos = await lista(["ls-files", "-z"]);
   if (!tocados || !sucios || !conocidos) return null;
@@ -265,6 +287,7 @@ export async function sinGuardarQueChoca(x: Proy, desde: string, hasta: string):
   const suyos = new Set(tocados.map(k));
   const conPadres = new Set(tocados.flatMap((r) => padres(k(r))));
   const choca = sucios.filter((s) => conPadres.has(k(s)) || padres(k(s)).some((p) => suyos.has(p)));
+  const iguales: string[] = [];
   const vistos = new Set([...conocidos, ...choca].map(k));
   for (const t of tocados) {
     if (vistos.has(k(t))) continue;
@@ -274,10 +297,13 @@ export async function sinGuardarQueChoca(x: Proy, desde: string, hasta: string):
     } catch {
       continue; // no hay nada ahí
     }
-    if (!dir) choca.push(t);
-    else choca.push(...((await lista(["--literal-pathspecs", "ls-files", "-z", "--others", "--", t])) ?? [t]).filter((r) => !choca.includes(r)));
+    if (!dir) {
+      const suyo = o.queda && lstatSync(path.join(raiz, t)).isFile() ? await gs(x, raiz, ["hash-object", "--", t]) : "";
+      const esIgual = !!suyo && suyo === (await gs(x, raiz, ["rev-parse", "-q", "--verify", `${o.queda}:${t}`]));
+      (esIgual ? iguales : choca).push(t);
+    } else choca.push(...((await lista(["--literal-pathspecs", "ls-files", "-z", "--others", "--", t])) ?? [t]).filter((r) => !choca.includes(r)));
   }
-  return choca;
+  return { chocan: choca, iguales };
 }
 
 // ---------------------------------------------------------------- dirs de build

@@ -270,3 +270,164 @@ test("un dist sin código adentro de una carpeta nueva con tilde no frena la int
   pon(wt, "Diseño/dist/logo.png");
   assert.equal(await cmdIntegrar(s.x, ID), 0, s.io());
 });
+
+// ---- segunda revisión: los caminos de --revertir que borraban
+
+/** Integra una corrida con esos archivos y deja a la persona con lo suyo. */
+async function integrada(s: S, archivos: Record<string, string> = { "c.txt": "c\n" }) {
+  corrida(s, archivos);
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.io());
+  s.limpiarIo();
+}
+const IDENTIDAD = { GIT_AUTHOR_NAME: "x", GIT_AUTHOR_EMAIL: "a@b", GIT_COMMITTER_NAME: "x", GIT_COMMITTER_EMAIL: "a@b" };
+
+test("revertir con algo sumado con git add que no se cruza: se niega, lo nombra, dice qué hacer y no lo borra", async () => {
+  const s = armar(IDENTIDAD);
+  await integrada(s);
+  pon(s.ruta, "notas ñ.md", "mío\n");
+  pon(s.ruta, "b.txt", "b mío\n");
+  s.git("add", "notas ñ.md", "b.txt");
+  const foto = () => [s.git("rev-parse", "HEAD").sal, s.git("status", "--porcelain").sal, existsSync(path.join(s.ruta, ".git", "sequencer"))];
+  const antes = foto();
+  const rc = await cmdRevertir(s.pa, ID);
+  assert.deepEqual(foto(), antes, s.io());
+  assert.equal(lee(s.ruta, "notas ñ.md"), "mío\n");
+  assert.equal(rc, 89, s.io());
+  assert.match(s.io(), /^ {4}notas ñ\.md$/m);
+  assert.match(s.io(), /git add/);
+  s.git("commit", "-qm", "lo mío");
+  assert.equal(await cmdRevertir(s.pa, ID), 0, s.io());
+});
+
+/** Un git de mentira que, antes del revert, hace `antes` (lo que la persona hace justo en el medio). */
+function conGitQueMeteMano(s: S, antes: string) {
+  const bin = path.join(s.raiz, "bin");
+  mkdirSync(bin);
+  const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncase " $* " in *" revert --no-edit "*) ${antes} ;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  return { ...s.pa, env: { ...s.pa.env, PATH: `${bin}:${process.env.PATH}` } };
+}
+const posix = { skip: process.platform === "win32" };
+
+test("si la persona suma algo justo cuando arranca el revert, tampoco se borra ni queda nada a medias", posix, async () => {
+  const s = armar(IDENTIDAD);
+  await integrada(s);
+  const pa = conGitQueMeteMano(s, `echo mío > '${s.ruta}/tarde.md'; "$0" -C '${s.ruta}' add tarde.md`);
+  assert.equal(await cmdRevertir(pa, ID), 1, s.io());
+  assert.equal(lee(s.ruta, "tarde.md"), "mío\n");
+  assert.equal(s.git("status", "--porcelain").sal, "A  tarde.md");
+  assert.equal(existsSync(path.join(s.ruta, ".git", "sequencer")), false);
+});
+
+test("si el revert se aplica pero no se puede commitear, main queda como estaba", posix, async () => {
+  const s = armar(IDENTIDAD);
+  await integrada(s);
+  s.git("config", "commit.gpgsign", "true");
+  s.git("config", "gpg.program", "no-existe-este-gpg");
+  const antes = s.git("rev-parse", "HEAD").sal;
+  assert.equal(await cmdRevertir(s.pa, ID), 1, s.io());
+  assert.equal(s.git("rev-parse", "HEAD").sal, antes);
+  assert.equal(s.git("status", "--porcelain").sal, "");
+  assert.equal(existsSync(path.join(s.ruta, ".git", "sequencer")), false);
+});
+
+test("si después renombraron un archivo y el revert choca a mitad de camino, vuelve entero para atrás", async () => {
+  const s = armar(IDENTIDAD);
+  const largo = Array.from({ length: 30 }, (_, i) => `renglón ${i}\n`).join("");
+  commit(s, { "largo.txt": largo }, "largo");
+  const { wt } = corrida(s, { "a.txt": "rama\n" });
+  commit(s, { "largo.txt": largo.replace("renglón 3\n", "cambiado\n") }, "toca largo", wt);
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.io());
+  s.git("mv", "largo.txt", "otro.txt");
+  s.git("commit", "-qm", "renombra");
+  const antes = commit(s, { "a.txt": "después\n" }, "toca a");
+  assert.equal(await cmdRevertir(s.pa, ID), 90, s.io());
+  assert.equal(s.git("rev-parse", "HEAD").sal, antes);
+  assert.equal(s.git("status", "--porcelain").sal, "");
+  assert.equal(existsSync(path.join(s.ruta, ".git", "sequencer")), false);
+});
+
+/** El worker commiteó `datos/local.db` y en el commit siguiente lo sacó y lo ignoró: de punta a punta no se ve. */
+function deIdaYVuelta(s: S, wt: string) {
+  commit(s, { "datos/local.db": "del worker\n" }, "de más", wt);
+  s.en(wt, "rm", "-q", "--cached", "datos/local.db");
+  commit(s, { ".gitignore": "*.db\n" }, "lo saca y lo ignora", wt);
+  rmSync(path.join(wt, "datos"), { recursive: true });
+}
+
+test("revertir una rama que agregó y sacó un archivo que la persona tiene ignorado: 89 y no lo pisa", async () => {
+  const s = armar(IDENTIDAD);
+  const { wt } = corrida(s, { "c.txt": "c\n" });
+  deIdaYVuelta(s, wt);
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.io());
+  pon(s.ruta, "datos/local.db", "mío\n");
+  const rc = await cmdRevertir(s.pa, ID);
+  assert.ok(existsSync(path.join(s.ruta, "datos/local.db")), s.io());
+  assert.equal(lee(s.ruta, "datos/local.db"), "mío\n");
+  assert.equal(rc, 89, s.io());
+  assert.match(s.io(), /^ {4}datos\/local\.db$/m);
+});
+
+test("integrar una rama así con el archivo ignorado de la persona en el proyecto entra y no lo pisa", async () => {
+  const s = armar(IDENTIDAD);
+  pon(s.ruta, ".git/info/exclude", "*.db\n");
+  const { wt } = corrida(s, { "c.txt": "c\n" });
+  deIdaYVuelta(s, wt);
+  commit(s, { "z.txt": "z\n" }, "main avanza");
+  pon(s.ruta, "datos/local.db", "mío\n");
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.io());
+  assert.equal(lee(s.ruta, "datos/local.db"), "mío\n");
+});
+
+test("y si el ignorado está en el puesto del worker, el rebase no lo pisa: 86 y lo nombra", async () => {
+  const s = armar(IDENTIDAD);
+  pon(s.ruta, ".git/info/exclude", "*.db\n");
+  const { wt } = corrida(s, { "c.txt": "c\n" });
+  deIdaYVuelta(s, wt);
+  commit(s, { "z.txt": "z\n" }, "main avanza");
+  pon(wt, "datos/local.db", "del puesto\n");
+  const rc = await cmdIntegrar(s.x, ID);
+  assert.ok(existsSync(path.join(wt, "datos/local.db")), s.io());
+  assert.equal(lee(wt, "datos/local.db"), "del puesto\n");
+  assert.equal(rc, 86, s.io());
+  assert.match(s.io(), /datos\/local\.db/);
+});
+
+test("un sequencer viejo: dice qué hace cada salida, y --quit para no deshacer commits", async () => {
+  const s = armar(IDENTIDAD);
+  await integrada(s);
+  pon(s.ruta, ".git/sequencer/todo", "revert abc algo\n");
+  assert.equal(await cmdRevertir(s.pa, ID), 1);
+  assert.match(s.io(), /--continue/);
+  assert.match(s.io(), /--abort[^.]*deshace también los commits/);
+  assert.match(s.io(), /--quit[^.]*no cambia ningún archivo ni commit/);
+});
+
+for (const [tiene, config, sale] of [
+  ["nombre y no mail", { "user.name": "Ana" }, "Ana <trama@localhost>"],
+  ["mail y no nombre", { "user.email": "ana@casa" }, "trama <ana@casa>"],
+] as const) {
+  test(`con ${tiene} en git, se usa lo que la persona tiene y se completa sólo lo que falta`, async () => {
+    const s = armar(SIN_IDENTIDAD);
+    await integrada(s);
+    for (const [k, v] of Object.entries(config)) s.git("config", k, v);
+    assert.equal(await cmdRevertir(s.pa, ID), 0, s.io());
+    assert.equal(s.git("log", "-1", "--format=%an <%ae>").sal, sale);
+    assert.equal(s.git("log", "-1", "--format=%cn <%ce>").sal, sale);
+  });
+}
+
+test("un archivo ignorado idéntico al que trae la rama no frena; uno distinto, sí", async () => {
+  const s = armar(IDENTIDAD);
+  commit(s, { ".gitignore": "*.db\n" }, "ignora");
+  corrida(s, { "datos/igual.db": "lo mismo\n", "datos/otro.db": "rama\n" });
+  pon(s.ruta, "datos/igual.db", "lo mismo\n");
+  pon(s.ruta, "datos/otro.db", "mío\n");
+  assert.equal(await cmdIntegrar(s.x, ID), 79, s.io());
+  assert.match(s.io(), /^ {4}datos\/otro\.db$/m);
+  assert.doesNotMatch(s.io(), /igual\.db/);
+  rmSync(path.join(s.ruta, "datos/otro.db"));
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.io());
+  assert.equal(lee(s.ruta, "datos/igual.db"), "lo mismo\n");
+  assert.equal(s.git("status", "--porcelain").sal, "");
+});

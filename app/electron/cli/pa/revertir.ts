@@ -6,7 +6,7 @@ import path from "node:path";
 import type { Lock } from "../base/lock.ts";
 import type { Pa } from "./entorno.ts";
 import { anotarIntegrada, filaIntegrada, usarId } from "./ramas.ts";
-import { aMedias, conIdentidad, dijoGit, g, gOk, gs, lockDePuesto, porqueNoMover, sinGuardarQueChoca, tomarGit, tomarLock } from "./ramas-base.ts";
+import { aMedias, conIdentidad, dijoGit, g, gOk, gs, lockDePuesto, porqueNoMover, rutasPorCommit, sinGuardarQueChoca, tomarGit, tomarLock } from "./ramas-base.ts";
 
 const soltar = async (...ls: (Lock | null)[]) => {
   for (const l of ls) await l?.liberar();
@@ -63,17 +63,26 @@ export async function cmdRevertir(pa: Pa, t = ""): Promise<number> {
       io.err(`pa: el HEAD del tree principal de '${x.slug}' no contiene la integración de ${t} (${despues.slice(0, 7)}): ¿otra rama checkouteada? No toqué nada.\n`);
       return 1;
     }
-    const choque = await sinGuardarQueChoca(x, antes, despues);
+    const choque = await sinGuardarQueChoca(x, antes, despues, { commitPorCommit: true });
     if (!choque) {
       await soltar(l7, lg);
       io.err(`pa: NO revierto: git no pudo decir qué hay sin commitear en la carpeta de '${x.slug}'. No toqué nada.\n`);
       return 1;
     }
-    if (choque.length) {
+    if (choque.chocan.length) {
       await soltar(l7, lg);
       io.err(`pa: NO revierto: el tree principal de '${x.slug}' tiene sin commitear archivos que el revert de ${t} toca:\n`);
-      io.err(choque.map((c) => `    ${c}\n`).join(""));
+      io.err(choque.chocan.map((c) => `    ${c}\n`).join(""));
       io.err("    Commitealos, movelos o tiralos, y volvé a correr --revertir. No fuerzo nada.\n");
+      return 89;
+    }
+    // Con algo sumado (`git add`), aunque no se cruce, git se niega a revertir pero deja el revert empezado, y cancelarlo borra lo sumado.
+    const sumados = async () => (await gs(x, x.ruta, ["diff", "--cached", "--name-only", "--no-renames", "-z"])).split("\0").filter(Boolean);
+    if (!(await gOk(x, x.ruta, ["diff", "--cached", "--quiet"]))) {
+      await soltar(l7, lg);
+      io.err(`pa: NO revierto: en la carpeta de '${x.slug}' hay archivos sumados con git add y sin commitear:\n`);
+      io.err((await sumados()).map((c) => `    ${c}\n`).join(""));
+      io.err(`    Commitealos, o dejá de tenerlos sumados sin perder los cambios (git -C '${x.ruta}' restore --staged .), y volvé a correr --revertir. No toqué nada.\n`);
       return 89;
     }
     const cabeza = await gs(x, x.ruta, ["rev-parse", "HEAD"]);
@@ -81,8 +90,17 @@ export async function cmdRevertir(pa: Pa, t = ""): Promise<number> {
     if (rv.codigo !== 0) {
       const empezado = (await aMedias(x, x.ruta)) === "revert";
       const chocan = await gs(x, x.ruta, ["diff", "--name-only", "--diff-filter=U"]);
-      if (empezado) await g(x, x.ruta, ["revert", "--abort"]);
+      // `--abort` descarta todo lo sumado: sólo si git llegó a aplicar algo nuestro (con algo ajeno sumado se niega entero). Si no, alcanza con olvidarlo.
+      const tocados = new Set((await rutasPorCommit(x, x.ruta, antes, despues)) ?? []);
+      const hay = await sumados();
+      const aplicado = !!chocan || (await gs(x, x.ruta, ["rev-parse", "HEAD"])) !== cabeza || hay.some((s) => tocados.has(s));
+      if (empezado) await g(x, x.ruta, ["revert", aplicado ? "--abort" : "--quit"]);
       await soltar(l7, lg);
+      if (empezado && !aplicado) {
+        const quedo = hay.length ? ` No borré lo que está sumado con git add, por si es tuyo: ${hay.slice(0, 5).join(" ")}.` : "";
+        io.err(`pa: NO revierto: git se negó a hacer el revert de ${t}. ${ramaPpal} quedó como estaba.${quedo}\n    git dijo: ${dijoGit(rv)}\n`);
+        return 1;
+      }
       if (empezado && !chocan) {
         io.err(`pa: NO revierto: git no pudo hacer el revert de ${t}, y no es un choque entre cambios. Lo aborté: ${ramaPpal} quedó como estaba.\n    git dijo: ${dijoGit(rv)}\n`);
         return 1;
