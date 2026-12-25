@@ -45,7 +45,7 @@ import { cacheDeSesion } from "./hilos.ts";
 import { fijarProyecto as fijarProy } from "./ramas-base.ts";
 import { campoJson, contarCompactaciones, horaMinuto, leerSalida, textoResultado } from "./resultado-lanzar.ts";
 import { edadSucios, suciosDe } from "./sucios.ts";
-import { guardarDuenoDelEstado, prepararWorktree, type Proyecto as ProyectoWt } from "./worktrees.ts";
+import { estadoGit, guardarDuenoDelEstado, motivoSinGit, porqueSinCopia, prepararWorktree, type Proyecto as ProyectoWt } from "./worktrees.ts";
 import type { Llamada } from "./politica.ts";
 import { ORDEN_PARAR } from "./matar.ts";
 import { vigilarCola } from "./muerte.ts";
@@ -206,6 +206,18 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
   // --- dueño del estado: dos carpetas con el mismo nombre comparten `$STATE/<slug>` (también con --leer y --aca, que no pasan por el
   // worktree). Va acá y no en un helper común: `--hilos` consulta el mismo estado y no puede salir 87.
   if (!(await guardarDuenoDelEstado({ pa, proyecto: l.proyecto, ruta, slug, dir, ts: "", motor }))) return 87;
+
+  // --- con qué git cuenta la carpeta. Se dice acá, antes de reclamar el id y de soltar al hijo de --async, así lo lee quien lanza.
+  if (!leer) {
+    const e = await estadoGit({ pa, proyecto: l.proyecto, ruta, slug, dir, ts: "", motor });
+    const motivo = motivoSinGit(ruta, e);
+    if (motivo) {
+      io.err(motivo);
+      return 87;
+    }
+    if (e.estado !== "ok" && !env.PA_ASYNC)
+      io.err(`pa: aviso: ${porqueSinCopia(e)}. El worker va a trabajar directo sobre tus archivos, sin copia para volver atrás.\n`);
+  }
 
   // Corte temprano si un id reservado ya fue reclamado antes (el reclamo atómico definitivo corre antes del fork).
   if (remoto.idReservado && estaReclamado(dir, remoto.idReservado)) {
@@ -723,6 +735,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       espera: adm.espera,
       leer,
       usaWorktree: t.usaWorktree,
+      sinCopia: t.sinCopia,
       tengoLock,
       modelo: l.modelo,
       esfuerzo: l.esfuerzo,

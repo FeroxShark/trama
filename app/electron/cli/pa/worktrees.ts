@@ -133,6 +133,45 @@ const verifica = async (x: Proyecto, repo: string, ref: string) => (await g(x, r
 /** ¿El tree principal tiene git y al menos un commit? (sin eso todo corre en el tree principal, un solo puesto). */
 export const tieneHead = (x: Proyecto) => verifica(x, x.ruta, "HEAD");
 
+/** Con qué git cuenta el tree principal. Sólo con `ok` hay worktree; `sin-git` (no está instalado) y `error` (git falla) no arrancan nada. */
+export type EstadoGit = { estado: "ok" | "sin-repo" | "sin-commits" | "sin-git" } | { estado: "error"; detalle: string };
+
+/** Por qué no hay HEAD, sin tomar cualquier falla como «no es un repo»: ahí el worker escribiría sobre los archivos originales sin avisar. */
+export async function estadoGit(x: Proyecto): Promise<EstadoGit> {
+  // en inglés: se mira el texto del error
+  const correr = (args: string[]) => git(args, { cwd: x.ruta, env: { ...x.pa.env, LC_ALL: "C", LANGUAGE: "C" } });
+  const head = await correr(["rev-parse", "-q", "--verify", "HEAD"]);
+  if (head.codigo === 0) return { estado: "ok" };
+  // con la carpeta borrada también da ENOENT: ésa la frena antes `proyecto-ruta`
+  if ((head.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") return { estado: "sin-git" };
+  const falla = (r: { errores: string; error?: Error }): EstadoGit => ({ estado: "error", detalle: (r.errores.trim() || r.error?.message || "").split(/\r?\n/)[0]!.slice(0, 300) });
+  const dir = await correr(["rev-parse", "--git-dir"]);
+  // sin repo de verdad; si la carpeta tiene un `.git`, el repo está y git no lo entiende
+  if (dir.codigo !== 0) return /not a git repository/i.test(dir.errores) && !existsSync(path.join(x.ruta, ".git")) ? { estado: "sin-repo" } : falla(dir);
+  // sin commits: HEAD apunta a una rama que todavía no existe. Si el archivo de la rama está y no se pudo leer, el repo está dañado.
+  const rama = await correr(["symbolic-ref", "-q", "HEAD"]);
+  if (rama.codigo !== 0) return falla(rama.errores.trim() ? rama : { errores: "HEAD no apunta a ningún commit" });
+  const archivo = await correr(["rev-parse", "--git-path", rama.salida.trim()]);
+  if (archivo.codigo !== 0) return falla(archivo);
+  return existsSync(path.resolve(x.ruta, archivo.salida.trim())) ? { estado: "error", detalle: `no se puede leer ${rama.salida.trim()}` } : { estado: "sin-commits" };
+}
+
+/** Lo que se le dice a quien lanza cuando git no está o falla ("" si se puede arrancar). */
+export function motivoSinGit(ruta: string, e: EstadoGit): string {
+  const porque = "Sin git el worker cambiaría tus archivos originales, sin copia para volver atrás. No arranco.";
+  if (e.estado === "sin-git")
+    return `pa: no encuentro git en esta computadora. ${porque}\n    Instalalo desde https://git-scm.com/downloads, cerrá y volvé a abrir Trama, y probá de nuevo.\n`;
+  if (e.estado !== "error") return "";
+  const deOtro = /dubious ownership/i.test(e.detalle);
+  return (
+    `pa: git no pudo leer la carpeta ${ruta}. ${porque}\n    Git dice: ${e.detalle}\n` +
+    (deOtro ? `    La carpeta figura a nombre de otro usuario de la computadora. Si confiás en ella: git config --global --add safe.directory "${ruta.replace(/\\/g, "/")}"\n` : "")
+  );
+}
+
+/** Por qué no hubo copia, para el aviso al lanzar y el del RESULTADO. */
+export const porqueSinCopia = (e: EstadoGit) => (e.estado === "sin-commits" ? "el repo todavía no tiene commits" : "esta carpeta no usa git");
+
 /** `wt_de_rama`: el worktree donde está checkouteada una rama, o "". */
 export async function wtDeRama(x: Proyecto, rama: string): Promise<string> {
   const r = await g(x, x.ruta, ["worktree", "list", "--porcelain"]);
@@ -711,6 +750,8 @@ export interface Trabajo {
   rama: string;
   base: string;
   usaWorktree: boolean;
+  /** El worker escribe sobre los archivos originales porque no hay git del que sacar una copia: el porqué (`porqueSinCopia`). */
+  sinCopia?: string;
   /** El `CARGO_TARGET_DIR` a exportar al worker (proyectos de cargo con worktree). */
   cargoTargetDir?: string;
 }
@@ -718,12 +759,18 @@ export interface Trabajo {
 /**
  * `preparar_worktree`: deja el worktree del puesto (ya tomado) listo. Con `retomada` (el ts de una corrida) vuelve a ESA rama;
  * sin ella, rama nueva `pa/<slug>/<ts>` desde el HEAD del tree principal. --leer, el tree principal (`aca`) y los proyectos sin
- * git o sin commits corren en el tree principal. Si no puede, 87 (con el aviso ya dado).
+ * git o sin commits corren en el tree principal. Si no puede (también si git falta o falla), 87 (con el aviso ya dado).
  */
 export async function prepararWorktree(x: Proyecto, retomada: string, puesto: string, o: { leer?: boolean } = {}): Promise<Trabajo> {
   const ppal: Trabajo = { codigo: 0, rutaTrabajo: x.ruta, rama: "", base: "", usaWorktree: false };
   if (o.leer || puesto === "aca") return ppal;
-  if (!(await tieneHead(x))) return ppal;
+  const e = await estadoGit(x);
+  const motivo = motivoSinGit(x.ruta, e);
+  if (motivo) {
+    x.pa.io.err(motivo);
+    return { ...ppal, codigo: 87 };
+  }
+  if (e.estado !== "ok") return { ...ppal, sinCopia: porqueSinCopia(e) };
   const wt = wtDePuesto(x, puesto);
   const candado = await tomarGit(x, 60_000);
   if (!candado) {

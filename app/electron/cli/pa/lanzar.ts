@@ -94,6 +94,8 @@ export interface Corrida {
   espera?: number;
   leer: boolean;
   usaWorktree: boolean;
+  /** Corrió sobre los archivos originales por no haber git del que sacar una copia: el porqué. Va en el RESULTADO. */
+  sinCopia?: string;
   /** ¿Tenemos el lock del puesto? (sin él no se escribe el .ultimo: es del que está corriendo). */
   tengoLock: boolean;
   modelo: string;
@@ -1344,12 +1346,13 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
         const cabecera = /^[*#> \t-]*RESULTADO[*]*:[^\r\n]*/m.exec(j.result);
         if (cabecera) {
           try {
+            const directo = c.sinCopia ? `pa: trabajó directo sobre tus archivos, sin copia para volver atrás (${c.sinCopia}).\n` : "";
             const aviso = c.usaWorktree
               ? await verificarBrief({ ...pa, env: { ...pa.env, [VAR_CORRIDA]: c.ts } }, c.tareaJefe, c.rutaTrabajo, j.result, rutaGuardia(pa), (v) => (v?.ocupado ? hiloPoner(l.dir, c.ts, "verificacion", "ocupado") : undefined))
               : "sin comando verificable (corrida sin worktree)";
             // El RESULTADO viaja también por --esperar y al líder. Conservá el bloque VERIFICACION del worker.
             const i = cabecera.index + cabecera[0].length;
-            j.result = `${j.result.slice(0, i)}\n${aviso}${j.result.slice(i)}`;
+            j.result = `${j.result.slice(0, i)}\n${directo}${aviso}${j.result.slice(i)}`;
             escribirAtomicoSync(l.out, JSON.stringify(j));
           } catch {
             /* El aviso nunca cambia el código de salida de la corrida. */

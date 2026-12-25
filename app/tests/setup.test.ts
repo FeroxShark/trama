@@ -25,6 +25,7 @@ after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const sondas = (o: Partial<Sondas> = {}): Sondas => ({
   activo: () => true,
+  git: async () => true,
   handy: async () => true,
   agy: () => true,
   ollama: async () => true,
@@ -37,9 +38,9 @@ test("todo en su lugar: nada que avisar", async () => {
   assert.deepEqual(await estadoSetup(sondas()), { version: 1, faltas: [] });
 });
 
-test("lo que falta sale en un orden fijo (handy, agy, ollama, login) con su enlace", async () => {
-  const r = await estadoSetup(sondas({ handy: async () => false, agy: () => false, ollama: async () => false, login: async () => false }));
-  assert.deepEqual(r.faltas.map((f) => f.id), ["handy", "agy", "ollama", "login"]);
+test("lo que falta sale en un orden fijo (git, handy, agy, ollama, login) con su enlace", async () => {
+  const r = await estadoSetup(sondas({ git: async () => false, handy: async () => false, agy: () => false, ollama: async () => false, login: async () => false }));
+  assert.deepEqual(r.faltas.map((f) => f.id), ["git", "handy", "agy", "ollama", "login"]);
   for (const f of r.faltas) assert.equal(f.url, URLS[f.id]);
   assert.ok(Object.values(URLS).every((u) => u.startsWith("https://")));
 });

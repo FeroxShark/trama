@@ -3732,6 +3732,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "ajustes.barra": "Guardar los cambios de Ajustes",
   "setup.pastilla": "Falta configurar · {n}",
   "setup.titulo": "Falta configurar",
+  "setup.git": "Git",
+  "setup.gitNota": "Para que los workers trabajen sobre una copia y no sobre tus archivos. Sin git no arrancan. Después de instalarlo, cerrá y volvé a abrir Trama.",
   "setup.handy": "Handy",
   "setup.handyNota": "Para dictar con el micrófono. Hasta instalarlo se usa el reconocimiento de voz de Windows.",
   "setup.agy": "Antigravity (agy)",

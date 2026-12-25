@@ -1,5 +1,5 @@
 // "Falta configurar", al pie de la barra, junto a los avisos de Claude Code y agy: una pastilla chica con un puntito
-// ámbar y cuántas cosas faltan (Handy para dictar, agy, Ollama, el login de Claude). El clic abre un globito con cada una:
+// ámbar y cuántas cosas faltan (git, Handy para dictar, agy, Ollama, el login de Claude). El clic abre un globito con cada una:
 // "Abrir" lleva a donde se consigue (el navegador) y la ✕ la descarta para siempre. Descartada la última, la pastilla se
 // va. Lo pregunta el main al abrir y con "Revisar de nuevo"; no hay reloj (electron/setup.ts). Sin faltas no se ve nada.
 import { memo, useCallback, useEffect, useRef, useState } from "react";
@@ -15,6 +15,7 @@ import { soloCierra } from "../toque-afuera";
 
 /** Las claves de cada una (literales: `t` las comprueba contra el diccionario). */
 const K = {
+  git: { nombre: "setup.git", nota: "setup.gitNota" },
   handy: { nombre: "setup.handy", nota: "setup.handyNota" },
   agy: { nombre: "setup.agy", nota: "setup.agyNota" },
   ollama: { nombre: "setup.ollama", nota: "setup.ollamaNota" },

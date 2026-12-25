@@ -3746,6 +3746,8 @@ export const en = {
   "ajustes.barra": "Save the Settings changes",
   "setup.pastilla": "Setup incomplete · {n}",
   "setup.titulo": "Setup incomplete",
+  "setup.git": "Git",
+  "setup.gitNota": "So workers edit a copy instead of your files. Without git they don't start. After installing it, close and reopen Trama.",
   "setup.handy": "Handy",
   "setup.handyNota": "Dictate with the microphone. Until you install it, Windows' own speech recognition is used.",
   "setup.agy": "Antigravity (agy)",

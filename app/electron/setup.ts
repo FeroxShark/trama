@@ -1,4 +1,4 @@
-// "Falta algo del setup": qué de lo que trama usa no está en esta máquina (Handy para dictar, agy, Ollama, el login de
+// "Falta algo del setup": qué de lo que trama usa no está en esta máquina (git, Handy para dictar, agy, Ollama, el login de
 // Claude). Es el aviso chico de la barra (src/barra/AvisoSetup.tsx). Sólo se mira cuando se pide (al abrir la app y con
 // "Revisar"), nunca con un reloj. Sólo se avisa en el producto (`TRAMA_LOCAL=1`, la carcasa de Windows) o con
 // `HILOS_SETUP=1`: en una instalación propia o en un servidor hay otras cosas y no se molesta con lo que a propósito no tienen.
@@ -17,12 +17,13 @@ import { ESTADO, escribirAtomico } from "./pa.js";
 import { silencio } from "./log.js";
 import { guardadoSeguro } from "./reintento.ts";
 
-export type FaltaId = "handy" | "agy" | "ollama" | "login";
+export type FaltaId = "git" | "handy" | "agy" | "ollama" | "login";
 /** Lo que falta y a dónde se va a conseguirlo (un enlace que se abre afuera). */
 export type Falta = { id: FaltaId; url: string };
 export type EstadoSetup = { version: 1; faltas: Falta[] };
 
 export const URLS: Record<FaltaId, string> = {
+  git: "https://git-scm.com/downloads",
   handy: "https://handy.computer",
   agy: "https://antigravity.google",
   ollama: "https://ollama.com/download",
@@ -35,6 +36,8 @@ const ARCHIVO = path.join(ESTADO, "setup.json");
 export type Sondas = {
   /** ¿Se avisa? (producto o forzado). */
   activo: () => boolean;
+  /** Sin git los workers no arrancan (cli/pa/worktrees.ts, `estadoGit`). */
+  git: () => Promise<boolean>;
   handy: () => Promise<boolean>;
   agy: () => boolean;
   ollama: () => Promise<boolean>;
@@ -46,8 +49,8 @@ export type Sondas = {
 /** Lo que falta, sin lo descartado. */
 export async function estadoSetup(s: Sondas): Promise<EstadoSetup> {
   if (!s.activo()) return { version: 1, faltas: [] };
-  const [descartados, handy, ollama, login] = await Promise.all([s.descartados(), s.handy(), s.ollama(), s.login()]);
-  const faltan: Record<FaltaId, boolean> = { login: !login, handy: !handy, agy: !s.agy(), ollama: !ollama };
+  const [descartados, git, handy, ollama, login] = await Promise.all([s.descartados(), s.git(), s.handy(), s.ollama(), s.login()]);
+  const faltan: Record<FaltaId, boolean> = { git: !git, login: !login, handy: !handy, agy: !s.agy(), ollama: !ollama };
   return { version: 1, faltas: IDS.filter((id) => faltan[id] && !descartados.includes(id)).map((id) => ({ id, url: URLS[id] })) };
 }
 
@@ -99,6 +102,8 @@ export const loginDe = (salida: string): boolean => {
 
 const sondasReales = (): Sondas => ({
   activo: () => modoLocal() || process.env.HILOS_SETUP === "1",
+  // Sólo si no está: un git que falla no se arregla instalándolo.
+  git: () => correrTexto("git", ["--version"], 8000).then(() => true, (e: NodeJS.ErrnoException) => e.code !== "ENOENT"),
   handy: () => hayHandy({ correr: (b, a, o) => correrTexto(b, a, o.timeout) }),
   agy: () => hayAgy(),
   ollama: async () => (await sondearOllama(URL_OLLAMA, 1500).catch(() => ({ ok: false }))).ok,

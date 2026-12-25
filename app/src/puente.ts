@@ -557,7 +557,7 @@ export type Main = {
     alCambiar(fn: (a: unknown) => void): Soltar;
     alCambiarActualizacion(fn: (e: unknown) => void): Soltar;
   };
-  /** Lo que falta del setup (Handy, agy, Ollama, el login): `{ version, faltas: [{ id, url }] }`, sin validar. */
+  /** Lo que falta del setup (git, Handy, agy, Ollama, el login): `{ version, faltas: [{ id, url }] }`, sin validar. */
   setup: {
     estado(): Promise<unknown>;
     descartar(id: string): Promise<void>;
