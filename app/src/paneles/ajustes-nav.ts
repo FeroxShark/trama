@@ -20,7 +20,7 @@ export const GRUPOS: readonly { id: "modelos" | "conexiones" | "trama"; titulo: 
 export const esCat = (x: unknown): x is CatId => typeof x === "string" && (CATS as readonly string[]).includes(x);
 
 /** Una fila de Ajustes que se puede buscar: `nombre` es la misma clave con que se pinta (`data-opc` de la fila). */
-export type Item = { cat: CatId; nombre: ClaveSola; que: ClaveSola | null; sin: string; /** Sólo existe en el .exe de Windows (la fila no se pinta en Linux). */ soloWindows?: true; /** Sólo existe en el navegador (el teléfono): la ventana de la PC tiene el vidrio del sistema. */ soloNavegador?: true };
+export type Item = { cat: CatId; nombre: ClaveSola; que: ClaveSola | null; sin: string; /** Sólo existe en el .exe de Windows (la fila no se pinta en Linux). */ soloWindows?: true; /** Sólo existe en el navegador (el teléfono): la ventana de la PC tiene el vidrio del sistema. */ soloNavegador?: true; /** La fila no se pinta en el teléfono (hasta 35rem). */ soloEscritorio?: true };
 
 const tipoDe = (tipo: (typeof TIPOS)[number]): Item => ({
   cat: "modelos",
@@ -111,6 +111,7 @@ export const ITEMS: readonly Item[] = [
   { cat: "general", nombre: "ajustes.idioma", que: "ajustes.idiomaQue", sin: "language english espanol ingles spanish traduccion idioma" },
   { cat: "apariencia", nombre: "ajustes.tema", que: "ajustes.temaQue", sin: "theme tema color colores oscuro dark claro light sistema system modo apariencia appearance grafito graphite tinta ink carbon charcoal shell catppuccin tokyo gruvbox nord rosepine dracula contraste contrast daltonismo mio personalizado" },
   { cat: "apariencia", nombre: "ajustes.fondo", que: "ajustes.fondoQue", sin: "fondo background wallpaper foto photo imagen image galeria gallery transparencia transparency desenfocar desenfoque blur solido solid translucido translucent vidrio glass celular phone", soloNavegador: true },
+  { cat: "apariencia", nombre: "ajustes.estilo", que: "ajustes.estiloQue", sin: "estilo style ventana window vidrio glass todo all islas islands una sola one transparente transparent translucido translucent paneles panels apariencia appearance modo mode", soloEscritorio: true },
   { cat: "apariencia", nombre: "ajustes.vidrio", que: "ajustes.vidrioQue", sin: "translucida translucent transparente transparent vidrio glass blur desenfoque escritorio desktop ventana window hyprland acrilico acrylic mica" },
   { cat: "apariencia", nombre: "ajustes.acento", que: "ajustes.acentoQue", sin: "accent acento color colors highlight primario boton focus foco muestra swatch paleta palette" },
   { cat: "apariencia", nombre: "ajustes.temaMio", que: "ajustes.temaMioQue", sin: "custom tema personalizado mio theme builder paleta palette fondo background superficie surface texto text contraste contrast" },
