@@ -128,11 +128,20 @@ export const dijoGit = (r: ResultadoGit) => (r.errores.trim() || r.salida.trim()
 /** Lo que alguien dejó a medias en ese árbol (base/git.ts), o "". */
 export const aMedias = async (x: Proy, ruta: string): Promise<string> => operacionAMedias(await gs(x, ruta, ["rev-parse", "--absolute-git-dir"]));
 
+/** Cómo salir de algo a medias, y qué le hace cada salida al trabajo. Un `--abort` de una tanda vieja puede llevarse commits. */
+function salidasDe(que: string, ruta: string): string {
+  const cmd = (o: string) => `git -C '${ruta}' ${que} ${o}`;
+  const r = [`${cmd("--continue")} lo termina`];
+  if (que === "revert" || que === "cherry-pick") r.push(`${cmd("--quit")} sólo se olvida de lo que faltaba y no cambia ningún archivo ni commit (si es viejo o no te acordás, es ésta)`);
+  r.push(`${cmd("--abort")} lo cancela y borra lo que se haya resuelto${que === "merge" ? "" : ", y deshace también los commits que ya había hecho"}`);
+  return `${r.join("; ")}.`;
+}
+
 /** Por qué no se puede mover la rama del tree principal ahora, listo para mostrar, o "": algo a medias, o ninguna rama donde dejar los commits. */
 export async function porqueNoMover(x: Proy): Promise<string> {
   const que = await aMedias(x, x.ruta);
   if (que)
-    return `en la carpeta de '${x.slug}' hay un ${que} a medias, y seguir podría borrar lo que ya se resolvió. No toqué nada.\n    Terminalo (git -C '${x.ruta}' ${que} --continue) o cancelalo (--abort), y volvé a correr esto.\n`;
+    return `en la carpeta de '${x.slug}' hay un ${que} a medias, y seguir podría borrar lo que ya se resolvió. No toqué nada.\n    Elegí una y volvé a correr esto: ${salidasDe(que, x.ruta)}\n`;
   if (await gOk(x, x.ruta, ["symbolic-ref", "-q", "HEAD"])) return "";
   return `la carpeta de '${x.slug}' no está en ninguna rama (HEAD suelto): los commits quedarían sin rama y se perderían. No toqué nada.\n    Volvé a la rama principal (git -C '${x.ruta}' checkout main, o la que uses) y volvé a correr esto.\n`;
 }
