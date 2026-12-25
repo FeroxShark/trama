@@ -5,6 +5,7 @@
 - **Lo que escribís ya no se pierde.** Si el celular cierra la app, si falla un envío, si cambiás de chat a mitad de una respuesta o si el mensaje en espera sale mientras lo editabas, tu texto sigue en la caja de escribir.
 - **El trabajo de un worker ya no se pierde sin avisar.** Si termina con algo sin guardar, Trama lo guarda aparte, te lo dice y no integra hasta que se resuelva. La limpieza no toca una carpeta que pueda tener trabajo.
 - **Integrar, deshacer y limpiar ya no pisan nada tuyo sin avisar.** Si tenés algo sin guardar o algo de git a medias, Trama frena antes de tocarlo, nombra los archivos y dice qué hacer.
+- **Un trabajo que sacaste de la cola ya no aparece como una falla.** Deja la lista del chat y se encuentra buscando, como «frenado». El que se cae solo sigue en rojo.
 - **Si un proveedor te llena el cupo antes de tiempo, Uso lo muestra** como «Regalo de Google», con hasta cuándo dura. También cuántos reinicios guardados tenés en Antigravity. Trama nunca los canjea sola.
 - **Un chat que está compactando lo dice en la lista**, también en el celular y en los chats de Gemini y Codex.
 
