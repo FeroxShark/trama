@@ -370,6 +370,20 @@ export function crearCanal(o: OpcionesCanal) {
   return { difundir, eventos, rpc, conectados };
 }
 
+/** Más que lo que guarda una conexión quieta quien la reusa: `tailscale serve` 90 s, la ventana (el agente de Node) 5 s. */
+const QUIETA_MS = 120_000;
+
+/**
+ * Que una conexión quieta la cierre siempre el cliente. Con los 5 s de Node, si el bucle se traba justo al vencer, el reloj corre antes que
+ * la lectura: se cierra una conexión que ya tenía un pedido adentro, y del otro lado es un «connection reset» (el proxy contesta 502).
+ */
+export function guardarConexiones<S extends http.Server>(s: S): S {
+  s.keepAliveTimeout = QUIETA_MS;
+  // Mayor que el de arriba y menor que `requestTimeout` (300 s).
+  s.headersTimeout = QUIETA_MS + 5_000;
+  return s;
+}
+
 export function negar(res: ServerResponse, codigo: number) {
   if (res.headersSent) return void res.destroy();
   res.writeHead(codigo, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
@@ -569,7 +583,7 @@ export function crearRemoto(o: OpcionesRemoto) {
   function escuchar(ip: string, puerto: number): Promise<http.Server> {
     return new Promise((resolve, reject) => {
       if (!ip || ip === "0.0.0.0" || ip === "::") return reject(new Error("sin IP"));
-      const s = http.createServer((req, res) => void atender(req, res).catch(() => negar(res, 500)));
+      const s = guardarConexiones(http.createServer((req, res) => void atender(req, res).catch(() => negar(res, 500))));
       s.once("error", reject);
       s.listen(puerto, ip, () => resolve(s));
     });

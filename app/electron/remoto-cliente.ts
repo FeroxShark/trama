@@ -115,6 +115,35 @@ export function cliente(cfg: ConfigCliente, preload: (require: (m: string) => un
   const binarios = (_k: string, v: unknown) =>
     v instanceof Uint8Array ? { $bin: b64(v) } : v instanceof ArrayBuffer ? { $bin: b64(new Uint8Array(v)) } : v;
 
+  // Lo que se puede pedir dos veces: sólo lecturas, nombradas una por una. Uno que escribe no va nunca acá: el pedido que se cortó pudo haber llegado.
+  const RELEER = new Set([
+    "ajustes:leer",
+    "compactando:leer",
+    "contexto:desglose",
+    "contexto:subagentes",
+    "hilos:leer",
+    "leidos:leer",
+    "lider:colas",
+    "lider:conversacion",
+    "lider:marcas",
+    "lider:pendientes",
+    "modelos:config",
+    "modelos:leer",
+    "nombres:leer",
+    "pa:hilo",
+    "pendientes:leer",
+    "preferencias:leer",
+    "programados:leer",
+    "proyectos:lista",
+    "salud:eventos",
+    "sesion:leer",
+    "statusline:leer",
+    "subagentes:leer",
+    "tablero:esperan",
+    "tablero:leer",
+  ]);
+  const RELEER_MS = 300;
+
   // Lo que avisa la carcasa de Windows (espera:abrir) no viene del SSE: se suscribe a su preload, y el off lo suelta.
   const porCarcasa = new Map<Oyente, () => void>();
   const ipcRenderer = {
@@ -129,18 +158,21 @@ export function cliente(cfg: ConfigCliente, preload: (require: (m: string) => un
       // Las notas de Trama: en el navegador se abren acá (la URL, sólo de github.com: igual que notasDeGithub en enlace.ts, que acá no se puede importar).
       if (canal === "trama:notas") return void (typeof args[0] === "string" && args[0].startsWith("https://github.com/") && g.open(args[0], "_blank", "noopener"));
       // No se espera a estar oyendo: lo que cambie desde el primer pedido lo trae el flujo al conectarse (remoto.ts, `desde`).
-      const r = await g
-        .fetch("rpc", {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-trama-cliente": id },
-          body: JSON.stringify({ canal, args }, binarios),
-        })
-        .catch((e: unknown) => {
-          sospechar();
-          throw e;
-        });
-      const j = await r.json().catch(() => null);
-      if (!j && r.status >= 502 && r.status <= 504) sospechar();
+      const body = JSON.stringify({ canal, args }, binarios);
+      const pedir = async () => {
+        const r = await g.fetch("rpc", { method: "POST", headers: { "content-type": "application/json", "x-trama-cliente": id }, body });
+        return { r, j: await r.json().catch(() => null) };
+      };
+      // Un corte suelto (sin red, o el 502 del proxy): `null` si hay que pedirlo otra vez.
+      const cortado = (x: { r: { status: number }; j: unknown }) => !x.j && x.r.status >= 502 && x.r.status <= 504;
+      let x = RELEER.has(canal) ? await pedir().then((y) => (cortado(y) ? null : y), () => null) : undefined;
+      if (x === null) await new Promise((ok) => g.setTimeout(ok, RELEER_MS));
+      x ??= await pedir().catch((e: unknown) => {
+        sospechar();
+        throw e;
+      });
+      const { r, j } = x;
+      if (cortado(x)) sospechar();
       if (!j) throw new Error(`HTTP ${r.status}`);
       if (!j.ok) throw new Error(String(j.error));
       return j.valor;

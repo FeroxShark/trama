@@ -9,7 +9,7 @@ import { chmodSync, lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { crearCanal, negar, type OpcionesCanal } from "./remoto.js";
+import { crearCanal, guardarConexiones, negar, type OpcionesCanal } from "./remoto.js";
 import { errorT } from "./errores.ts";
 import { CABECERA_LLAVE, crearLlaves, SIN_LLAVE, VENTANA_VIEJA, type RolLocal } from "./llave.ts";
 import { hayMotor } from "./motor-socket.ts";
@@ -169,6 +169,7 @@ export async function abrirLocal(o: OpcionesLocal): Promise<Local | null> {
     if (url.pathname === "/eventos" && req.method === "GET") return rol === "ventana" ? canal.eventos(req, res, url) : rechazar(req, res, 403, "los eventos son sólo de la ventana de Trama");
     negar(res, 404);
   });
+  guardarConexiones(servidor);
   const escuchar = () =>
     new Promise<void>((ok, mal) => {
       servidor.once("error", mal);

@@ -5,6 +5,7 @@
 - **The phone background adjusts like in Telegram** (Settings > Appearance > Background): three sliders, “How much background shows”, “Messages and cards” and “Top bar and message box”. Each one changes only its own part and shows its number. A new background shows in full, with solid messages.
 - **“Blur the background”** softens it without using more battery: the image is prepared once, when you let go.
 - **“Back to default”** resets all four. The transparency you had already chosen is kept.
+- **The phone no longer shows “HTTP 502” while Trama is running**, nor the window “read ECONNRESET”: it happened when the PC was very busy. If a read still gets cut off, it is requested once more. Anything that writes is never sent twice.
 
 ## 0.3.97
 

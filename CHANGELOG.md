@@ -5,6 +5,7 @@
 - **El fondo del celular se regula como en Telegram** (Ajustes > Apariencia > Fondo): tres deslizadores, «Cuánto se ve el fondo», «Mensajes y tarjetas» y «Barra de arriba y caja de escribir». Cada uno cambia sólo lo suyo y muestra su número. Un fondo nuevo se ve entero, con los mensajes sólidos.
 - **«Desenfocar el fondo»** lo vuelve borroso sin gastar más batería: la imagen se prepara una vez, al soltar el dedo.
 - **«Volver a como viene»** deja los cuatro como de fábrica. La transparencia que ya tenías elegida se conserva.
+- **El celular ya no muestra «HTTP 502» con Trama andando**, ni la ventana «read ECONNRESET»: pasaba cuando la PC estaba muy ocupada. Si igual se corta una lectura, se pide una vez más. Lo que escribe nunca se manda dos veces.
 
 ## 0.3.97
 
