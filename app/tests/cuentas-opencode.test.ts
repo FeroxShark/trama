@@ -93,7 +93,7 @@ describe("agregar", () => {
     // Ni dentro del estado ni de los datos de la persona.
     assert.ok(!dir.startsWith(estadoDueno) && !dir.startsWith(datosDueno));
     const l = json(["--json"]).cuentas;
-    assert.deepEqual(l.map((c: any) => [c.id, c.defecto, c.plan ?? null]), [["claude", true, null], ["google", true, null], ["opencode", true, null], ["trabajo", false, "gratis"]]);
+    assert.deepEqual(l.map((c: any) => [c.id, c.defecto, c.plan ?? null]), [["claude", true, null], ["google", true, null], ["opencode", true, null], ["trabajo", false, "gratis"], ["grok", true, null]]);
     assert.equal(huellaDueno(), antes);
   });
 

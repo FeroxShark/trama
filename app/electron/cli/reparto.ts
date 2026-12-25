@@ -573,7 +573,7 @@ function listaCuentas(): Obj[] {
     out.push({ id: p, proveedor: p, motor: PROVEEDORES_CUENTAS[p]![1], nombre: get(r, "nombre") || PROVEEDORES_CUENTAS[p]![0], dir: null, defecto: true });
   }
   for (const c of ent) {
-    if (c.id in PROVEEDORES_CUENTAS || c !== porId.get(c.id)) continue;
+    if (c.id in PROVEEDORES_CUENTAS || c.proveedor === "grok" || c !== porId.get(c.id)) continue;
     const d = expandir(c.dir || path.join(path.dirname(path.resolve(rutaCuentas())), "cuentas", c.id));
     const cu: Obj = { id: c.id, proveedor: c.proveedor, motor: PROVEEDORES_CUENTAS[c.proveedor]![1], nombre: c.nombre || c.id, dir: path.resolve(d), defecto: false };
     if (c.proveedor === "opencode") cu.plan = PLANES_OPENCODE.includes(c.plan) ? c.plan : "gratis";

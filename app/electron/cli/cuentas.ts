@@ -7,7 +7,7 @@
 import { spawn } from "node:child_process";
 import { chmodSync, closeSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { envSinNavegador, fijarAlmacenAgy, hallarAgy, hallarClaude, hallarCodex, paraLanzar } from "../binario.ts";
+import { envSinNavegador, fijarAlmacenAgy, hallarAgy, hallarClaude, hallarCodex, hallarGrok, paraLanzar } from "../binario.ts";
 import { homeDe, plataformaActual } from "../rutas.ts";
 import { unirEnlace } from "./base/compartir.ts";
 import { borrarSinSeguir, type OpcionesEnlace } from "./base/enlaces.ts";
@@ -16,6 +16,7 @@ import { tomar } from "./base/lock.ts";
 import { esPrincipal } from "./base/principal.ts";
 import { correr } from "./base/proc.ts";
 import { AYUDA_CUENTAS } from "./cuentas-ayuda.ts";
+import { entornoConsultaGrok, grokListo, tieneArchivoSesionGrok, veredictoGrok } from "./grok-modelos.ts";
 import { dirsOpencode } from "./pa/motores/chequeo.ts";
 import { jsonPy } from "./trama-estado.ts";
 import { enFila } from "../opencode-consulta.ts";
@@ -32,6 +33,13 @@ const PROVEEDORES: Record<string, [string, string]> = {
   google: ["Google AI Pro", "agy"],
   chatgpt: ["ChatGPT", "codex"],
   opencode: ["OpenCode", "opencode"],
+  grok: ["Grok", "grok"], // una sola cuenta: la de siempre (`grok` guarda la sesión en su carpeta)
+};
+/** Cómo se conecta Grok, según lo que falte. */
+const CONECTAR_GROK: Record<string, string> = {
+  "no instalado": "instalá el programa `grok` de xAI y después: cuentas login grok",
+  "sin sesión": "cuentas login grok (con tu cuenta de Grok, X o Cursor)",
+  "sesión sin verificar": "cuentas --verificar",
 };
 const PLANES_OPENCODE = ["gratis", "go", "go-plus"];
 /** El plan de una cuenta AGREGADA de Claude; el de la de siempre es `pa --plan` (`<estado>/plan`). */
@@ -82,7 +90,9 @@ const esArchivo = (p: string) => {
 };
 const expandir = (p: string, home: string) => (p === "~" ? home : p.startsWith("~/") ? path.join(home, p.slice(2)) : p);
 
-type Cuenta = { id: string; proveedor: string; motor: string; nombre: string; dir: string | null; defecto: boolean; preferida?: boolean; plan?: string; logueado?: boolean | null; plan_detectado?: string | null };
+type Cuenta = { id: string; proveedor: string; motor: string; nombre: string; dir: string | null; defecto: boolean; preferida?: boolean; plan?: string; logueado?: boolean | null; plan_detectado?: string | null ; estado?: string; conectar?: string};
+
+const estadoGrok = (estado: string) => ({ estado, ...(CONECTAR_GROK[estado] ? { conectar: CONECTAR_GROK[estado] } : {}) });
 
 export class Cuentas {
   readonly env: Env;
@@ -141,14 +151,14 @@ export class Cuentas {
     const ent = this.leerArchivo();
     const porId = new Map<string, Ent>();
     for (const c of ent) if (!porId.has(c.id)) porId.set(c.id, c);
-    const provs = ["claude", "google", ...(ent.some((c) => c.proveedor === "chatgpt") || hallarCodex(this.env, this.homeReal()) ? ["chatgpt"] : []), ...(this.opencodeBin() || ent.some((c) => c.proveedor === "opencode") ? ["opencode"] : [])];
+    const provs = ["claude", "google", ...(ent.some((c) => c.proveedor === "chatgpt") || hallarCodex(this.env, this.homeReal()) ? ["chatgpt"] : []), ...(this.opencodeBin() || ent.some((c) => c.proveedor === "opencode") ? ["opencode"] : []), ...(hallarGrok(this.env, this.homeReal()) ? ["grok"] : [])];
     const out: Cuenta[] = [];
     for (const p of provs) {
       const r = porId.get(p);
       out.push({ id: p, proveedor: p, motor: PROVEEDORES[p]![1], nombre: (verdad(r?.nombre) ? r!.nombre : PROVEEDORES[p]![0]) as string, dir: null, defecto: true });
     }
     for (const c of ent) {
-      if (c.id in PROVEEDORES || c !== porId.get(c.id)) continue;
+      if (c.id in PROVEEDORES || c.proveedor === "grok" || c !== porId.get(c.id)) continue;
       const d = expandir(verdad(c.dir) ? String(c.dir) : this.dirDefault(c.id), homeDe(this.env));
       const cu: Cuenta = { id: c.id, proveedor: c.proveedor, motor: PROVEEDORES[c.proveedor]![1], nombre: verdad(c.nombre) ? c.nombre : c.id, dir: path.resolve(d), defecto: false };
       if (c.proveedor === "opencode") cu.plan = PLANES_OPENCODE.includes(c.plan) ? c.plan : "gratis";
@@ -258,6 +268,7 @@ export class Cuentas {
       claude: ["claude", "auth", "login"],
       google: ["agy"],
       chatgpt: ["codex", "login"],
+      grok: ["grok", "login", "--device-code"],
       opencode: [this.opencodeBin() || "opencode", "auth", "login", ...(c.proveedor === "opencode" ? await this.opencodeStandalone(c, ["auth", "login"]) : [])],
     }[c.proveedor]!;
     const pares = Object.entries(poner).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
@@ -325,6 +336,11 @@ export class Cuentas {
     }
     if (p === "chatgpt") return existsSync(path.join(c.dir || this.env.CODEX_HOME || path.join(this.homeReal(), ".codex"), "auth.json"));
     if (p === "opencode") return this.logueadoOpencode(c, verificar);
+    if (p === "grok") {
+      if (!tieneArchivoSesionGrok(this.env, this.homeReal())) return false;
+      if (verificar) return grokListo({ env: this.env, home: this.homeReal(), forzar: true });
+      return veredictoGrok({ env: this.env, home: this.homeReal() })?.listo ?? null;
+    }
     const agy = hallarAgy(this.env, this.homeReal());
     if (verificar && agy) {
       const l = paraLanzar(agy, ["models"], this.env);
@@ -360,6 +376,7 @@ export class Cuentas {
   async publico(c: Cuenta, verificar = false): Promise<Cuenta> {
     const d: Cuenta = { ...c };
     d.logueado = await this.logueado(c, verificar);
+    if (c.proveedor === "grok") Object.assign(d, estadoGrok(d.logueado === null ? "sesión sin verificar" : d.logueado ? "listo" : "sin sesión"));
     if (verificar && c.proveedor === "opencode") d.plan_detectado = await this.planDetectado(c);
     return d;
   }
@@ -370,11 +387,17 @@ export class Cuentas {
     const ver = a.includes("--verificar");
     const cs: Cuenta[] = [];
     for (const c of this.cargar()) cs.push(await this.publico(c, ver));
+    // Grok sale siempre, también sin instalar: es la forma de enterarse de cómo se conecta
+    if (!cs.some((c) => c.id === "grok")) cs.push({ id: "grok", proveedor: "grok", motor: "grok", nombre: "Grok", dir: null, defecto: true, preferida: true, logueado: false, ...estadoGrok("no instalado") });
     if (a.includes("--json")) {
       this.print(jsonPy({ version: VERSION, archivo: this.ruta(), cuentas: cs }));
       return 0;
     }
     for (const c of cs) {
+      if (c.estado) {
+        this.print(`${izq(c.id, 22)} ${izq(c.proveedor, 8)} ${izq(c.nombre, 24)} ${c.estado}${c.conectar ? `  (${c.conectar})` : ""}`);
+        continue;
+      }
       const lg = c.logueado === true ? "con sesión" : c.logueado === false ? "sin sesión" : "sesión sin verificar";
       this.print(`${izq(c.id, 22)} ${izq(c.proveedor, 8)} ${izq(c.nombre, 24)} ${lg}${c.defecto ? "" : `  (${c.dir})`}`);
     }
@@ -384,6 +407,7 @@ export class Cuentas {
   async cmdAgregar(a: string[]): Promise<number> {
     const uso = 'uso: cuentas agregar claude|google|chatgpt|opencode "Nombre" [--id ID]';
     if (a.length < 2 || !(a[0]! in PROVEEDORES)) return this.err(uso), 2;
+    if (a[0] === "grok") return this.err("Grok usa una sola cuenta, la de siempre: cuentas login grok"), 2;
     const [prov, nombre, ...resto] = a as [string, string, ...string[]];
     let cid: string | null = null;
     if (resto[0] === "--id" && resto.length === 2) cid = resto[1]!;
@@ -710,12 +734,14 @@ export class Cuentas {
     const i = cmd[0] === "env" ? cmd.findIndex((x, k) => k > 0 && !x.includes("=") && !x.startsWith("-u")) : 0;
     const prog = cmd[i]!;
     // claude y agy se buscan con el resolvedor de la app (npm, %LOCALAPPDATA%); el .cmd de npm va por paraLanzar.
-    const bin = prog === "agy" ? hallarAgy(this.env, this.homeReal()) : prog === "claude" ? hallarClaude(this.env, this.homeReal()) : enPath(prog, [], this.env);
+    const bin = prog === "agy" ? hallarAgy(this.env, this.homeReal()) : prog === "claude" ? hallarClaude(this.env, this.homeReal()) : prog === "grok" ? hallarGrok(this.env, this.homeReal()) : enPath(prog, [], this.env);
     if (!bin) return this.err(`no está instalado el CLI de ${c.proveedor}`), 1;
     const l = paraLanzar(bin, cmd.slice(i + 1), this.env);
+    const esGrok = c.proveedor === "grok";
+    if (esGrok) this.io.err("cuentas: después de entrar, escribí /privacy dentro de `grok` para que xAI no use tus charlas para entrenar.\n");
     // Python hacía `exec`; acá el login corre como hijo con la terminal heredada y su código es el nuestro
     return new Promise<number>((resolve) => {
-      const h = spawn(l.file, l.args, { stdio: "inherit", env: this.envDe(c) as NodeJS.ProcessEnv, windowsHide: true, windowsVerbatimArguments: l.verbatim });
+      const h = spawn(l.file, l.args, { stdio: "inherit", env: (esGrok ? entornoConsultaGrok(this.envDe(c)) : this.envDe(c)) as NodeJS.ProcessEnv, windowsHide: true, windowsVerbatimArguments: l.verbatim });
       h.on("error", () => resolve(127));
       h.on("close", (code, senal) => resolve(code ?? (senal ? 128 : 1)));
     });
