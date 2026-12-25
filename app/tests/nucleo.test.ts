@@ -946,3 +946,32 @@ test("desde lejos los canales que leen archivos sólo abren lo permitido; la ven
   for (const c of ["orq:agentsLeer", "orq:mdPlan", "orq:mdEstado"]) await assert.rejects(async () => lejos(c, slug), /main\.enPc/, c);
   assert.equal(await fn("orq:agentsLeer")({}, slug), "DOS\n");
 });
+
+/** El que pide desde el celular, por la puerta del servidor de la tailnet. */
+const desdeElCelu = (canal: string, ...args: unknown[]) => nucleo.llamarRemoto(canal, args, "cel", "100.64.0.9", { tailnet: true });
+const enLaPc = (canal: string, ...args: unknown[]) => new Map(nucleo.manejadoresAnotados()).get(canal)!({}, ...args);
+const enCasa = (rel: string, contenido: string | Buffer) => {
+  const r = path.join(casa, rel);
+  mkdirSync(path.dirname(r), { recursive: true });
+  writeFileSync(r, contenido);
+  return r;
+};
+
+test("contexto:previa y contexto:desglose desde lejos: un @archivo de afuera no se lee", async () => {
+  nucleo.armarNucleo();
+  enCasa(".oculto-contexto.md", "x".repeat(7000));
+  const memoria = enCasa("CLAUDE.md", "@.oculto-contexto.md\n");
+  enCasa(".config/trama/prompt-base.json", JSON.stringify({ version: 1, bases: { "2.1.287": { version: "2.1.287", partes: ["base"], herramientas: [], diferidas: [], capturadoEn: 1 } } }));
+  const sid = "22222222-2222-2222-2222-222222222222";
+  const linea = { type: "assistant", uuid: "u1", sessionId: sid, cwd: casa, message: { id: "m1", role: "assistant", model: "claude-sonnet-5-5", content: [{ type: "text", text: "hola" }], usage: { input_tokens: 90000, output_tokens: 1 } } };
+  mkdirSync(path.join(process.env.CLAUDE_CONFIG_DIR!, "projects", "casa"), { recursive: true });
+  writeFileSync(path.join(process.env.CLAUDE_CONFIG_DIR!, "projects", "casa", `${sid}.jsonl`), JSON.stringify(linea) + "\n");
+  type D = { memoria: { ruta: string; tokens: number }[] };
+  const tokens = (d: D) => d.memoria.find((m) => m.ruta === memoria)!.tokens;
+  const previa = async (p: unknown) => tokens(((await p) as { desglose: D }).desglose);
+  const pedido = { tipo: "lider", modelo: "sonnet" };
+  assert.ok((await previa(enLaPc("contexto:previa", pedido))) > 1000);
+  assert.ok((await previa(desdeElCelu("contexto:previa", pedido))) < 100);
+  assert.ok(tokens((await enLaPc("contexto:desglose", { lider: sid })) as D) > 1000);
+  assert.ok(tokens((await desdeElCelu("contexto:desglose", { lider: sid })) as D) < 100);
+});
