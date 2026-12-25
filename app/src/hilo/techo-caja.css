@@ -74,10 +74,11 @@ button.techo-linea {
   color: var(--texto-1);
   font-size: inherit;
 }
+/* A cualquier ancho cede primero el detalle: lo que dice Trama («Corriendo un comando») se lee entero. */
 .techo-linea .tv-detalle {
   display: block;
   min-width: 0;
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
   overflow: hidden;
   color: var(--texto-5);
   text-overflow: ellipsis;
@@ -374,10 +375,7 @@ span.techo-f-b {
   .techo-linea:has(> .techo-mas > span) > .tv-detalle {
     display: none;
   }
-  /* Con letra grande en el teléfono: primero ceden el detalle y las cuentas de al lado (una abajo de la otra) y, si igual no entra, lo que dice Trama pasa a dos renglones en vez de cortarse. */
-  .techo-linea > .tv-detalle {
-    flex-shrink: 1000;
-  }
+  /* Con letra grande en el teléfono: después del detalle ceden las cuentas de al lado (una abajo de la otra) y, si igual no entra, lo que dice Trama pasa a dos renglones en vez de cortarse. */
   .techo-linea :is(.tv-accion, .hace-v) {
     line-height: 1.2;
     text-wrap: balance;
