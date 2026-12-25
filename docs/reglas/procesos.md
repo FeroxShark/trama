@@ -332,6 +332,8 @@ En Windows lo hace la carcasa (paso «sistema» de `windows/src/pasos-nativo.js`
   con el default (30 000) a una salida más larga le faltaba el final. Por eso workers y líderes llevan 150 000, salvo que la persona haya fijado el suyo. El medio de un error no queda en ningún archivo.
 - **El tope:** en 3 días (14 700 llamadas) recortar a 16 000 sacaba 10,6 % de la relectura. Descontando lo que se vuelve a pedir (0,3 a 0,4 vueltas de más por salida, estimado), queda cerca de 3,5 %.
   A 8 000 quedaba en 1,6 %: con un tope más bajo, las vueltas de más se comen el ahorro.
+- **Las de más de 20 000 ya no entran** (2026-12-25, tarjeta #3356): las 1 308 guardadas del 21 al 24/12 son anteriores al recorte o de un `pa` lanzado antes de instalarlo (12, esperaban en la cola con el código viejo);
+  pasadas por el hook quedan 0. De 6 517 llamadas de `Bash` de corridas lanzadas después, 942 entraron recortadas y ninguna entera con más de 16 000. Al medir, separá por la hora en que se instaló la versión.
 
 ## Trampas conocidas
 
