@@ -431,7 +431,7 @@ export function historialFalso(dias: 7 | 30, rol?: "lider" | "worker" | "subagen
 
 /** OpenCode en la máquina de las capturas: `oc-sin` (no instalado), `oc-sin-login` (instalado, sin conectar); si no, instalado y conectado a OpenCode Console. */
 export const ESTADO_OPENCODE = (variante: string | null): EstadoOpencodeUi => {
-  const comun = { version: 1 as const, comando: "npm i -g opencode-ai" };
+  const comun = { version: 1 as const, comando: "npm i -g opencode-ai", entrenan: { prendido: variante === "oc-entrena", usados: variante === "oc-entrena" ? ["Big Pickle"] : [], ocultos: variante === "oc-entrena" ? 1 : 0 } };
   if (variante === "oc-sin") return { ...comun, instalado: false, versionOpencode: null, logueado: null, proveedores: [], consola: false, modelos: 0, gratis: 0, go: 0, plan: "gratis", actualizado: null };
   if (variante === "oc-sin-login") return { ...comun, instalado: true, versionOpencode: "2.1.4", logueado: false, proveedores: [], consola: false, modelos: 9, gratis: 9, go: 0, plan: "gratis", actualizado: null };
   if (variante === "oc-go") return { ...comun, instalado: true, versionOpencode: "2.1.4", logueado: true, proveedores: ["opencode", "opencode-go"], consola: true, modelos: 20, gratis: 9, go: 11, plan: "go", actualizado: 1_760_000_000_000 };
