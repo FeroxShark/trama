@@ -355,9 +355,10 @@ function igualJson(a: string, b: string): boolean {
   }
 }
 
-/** Lo que sólo dice el TS (el `cuentas` de python está congelado): la fila de Grok, en texto y en JSON, y sus líneas de la ayuda. Lo demás se sigue comparando. */
+/** Lo que sólo dice el TS (el `cuentas` de python está congelado): la fila de Grok, en texto y en JSON, sus líneas de la ayuda y su nombre en dos errores. Lo demás se sigue comparando. */
 const sinGrok = (s: string): string =>
-  s.replace(/^grok +grok +.*\n/gm, "").replace(/, \{"id": "grok", [^}]*\}/g, "").replace(/^ {2}cuentas login grok {3}.*\n(?: {40,}.*\n)*/gm, "").replaceAll("OpenCode, Grok), cada una", "OpenCode), cada una");
+  s.replace(/^grok +grok +.*\n/gm, "").replace(/, \{"id": "grok", [^}]*\}/g, "").replace(/^ {2}cuentas login grok {3}.*\n(?: {40,}.*\n)*/gm, "").replaceAll("OpenCode, Grok), cada una", "OpenCode), cada una")
+    .replaceAll("de codex, de grok, de dsh", "de codex, de dsh").replaceAll("agy:…, codex:… o grok:… de pa", "agy:… o codex:… de pa");
 
 /** Las diferencias entre dos resultados, en texto legible; "" si son iguales. `ignorar` aparta una sección (argv, pasos, estado). */
 export function diferencias(a: Resultado, b: Resultado, o: { ignorar?: ("argv" | "pasos" | "estado" | "salida")[]; json?: boolean } = {}): string {
