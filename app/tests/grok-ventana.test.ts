@@ -142,7 +142,7 @@ test("login en curso: el código a la vista, uno solo a la vez, y cancelar mata 
   const c = caso("terco");
   const { l, fases } = login(c);
   l.conectar();
-  await esperarHasta(() => l.leer().fase === "codigo");
+  await esperarHasta(() => l.leer().codigo === "ABCD-1234");
   const e = l.leer();
   assert.equal(e.url, "https://accounts.x.ai/oauth2/device");
   assert.equal(e.codigo, "ABCD-1234");

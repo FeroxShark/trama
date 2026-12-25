@@ -49,7 +49,7 @@ en Windows (su cliente puede abrir «Welcome to Ollama»): del servidor sólo se
 | `app/src/hilo/`, `app/electron/cola.ts`, `app/electron/titulo-estable.ts`, `app/electron/actividad-lider.ts`, `app/electron/carpeta-auto.ts`, `app/electron/reemplazos.ts` | `docs/reglas/lideres.md` |
 | `app/tests/`, `app/scripts/test.mjs` | `docs/reglas/tests.md` |
 | `app/electron/cli/`, `motor/bin/`, `motor/hooks/`, `app/electron/turno.ts`, `app/electron/wayland.ts`, `app/electron/binario.ts`, `app/electron/contexto-jsonl.ts`, `app/electron/conv-cache.ts`, `app/electron/transcripts.ts` | `docs/reglas/procesos.md`, `docs/reglas/reparto.md`, `docs/reglas/internet-workers.md` |
-| `app/electron/grok.ts`, `app/electron/cli/grok-modelos.ts`, `app/electron/cli/pa/cupo-grok.ts`, `app/electron/cli/pa/motores/grok.ts`, `app/electron/grok-login.ts`, `app/src/paneles/ConectarGrok.tsx` | `docs/reglas/grok.md` |
+| `app/electron/grok.ts`, `app/electron/cli/grok-modelos.ts`, `app/electron/cli/pa/cupo-grok.ts`, `app/electron/cli/pa/motores/grok.ts`, `app/electron/grok-login.ts`, `app/electron/grok-lider.ts`, `app/src/paneles/ConectarGrok.tsx` | `docs/reglas/grok.md` |
 | `app/src/paneles/LimpiarTablero.tsx`, `app/src/datos/tablero-*.ts`, `app/src/hilo/tablero-dejado.ts` | `docs/reglas/tablero.md` |
 | `app/electron/proyectos-borrar.ts`, `app/src/paneles/AjustesLimpieza.tsx` | `docs/reglas/proyectos.md` |
 | `app/electron/descubrir.ts`, `app/electron/plugins-claude.ts`, `app/electron/usos-historial.ts` | `docs/reglas/conectores.md` |

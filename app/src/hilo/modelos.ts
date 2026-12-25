@@ -183,7 +183,7 @@ const OPENAI: ModeloDef[] = [
   codex("gpt-6-astra", "GPT-6 Astra · OpenAI", "modelo.gpt6astra"),
 ];
 /** Grok (`grok`, por la suscripción): `grok:<modelo>`, con el esfuerzo aparte. Los que ofrece los dice el main (`grokModelos`); sin conectar se ve uno solo. */
-const grok = (slug: string, nombre: string, efforts: readonly string[] = EFFORTS_GROK): ModeloDef => ({ id: `grok:${slug}`, clave: `grok:${slug}`, empresa: "grok", nombre: `${nombre} · xAI`, desc: "modelo.grok", soloLider: true, efforts, effortDefecto: efforts.includes("high") ? "high" : (efforts.at(-1) ?? "high") });
+const grok = (slug: string, nombre: string, efforts: readonly string[] = EFFORTS_GROK): ModeloDef => ({ id: `grok:${slug}`, clave: `grok:${slug}`, empresa: "grok", nombre, desc: "modelo.grok", soloLider: true, efforts, effortDefecto: efforts.includes("high") ? "high" : (efforts.at(-1) ?? "high") });
 /**
  * DeepSeek Harness (`dsh`): el de la API de DeepSeek, siempre (los gratis de OpenCode ya no están: sólo andan por el programa `opencode`, abajo); los de Ollama salen de `locales`
  * (`dsh:ollama/<modelo>`, el mismo modelo que ya agregó el usuario). Un líder de dsh sí delega con `pa` (no hay `sinWorkers`); sin

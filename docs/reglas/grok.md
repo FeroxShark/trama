@@ -93,5 +93,19 @@ Un hook de Grok se puede apagar desde el mismo Grok, así que ninguna de estas g
 - **Quién puede:** los canales `grok:*` son `ventana-menos-local`: por la tailnet no existen, como `cuentas:login`; el navegador del modo local (la carcasa de Windows) sí. En el celular la fila dice que se hace desde la PC.
 - **Desconectar:** `grok logout`. **Instalar:** sólo el enlace oficial; Trama nunca corre el instalador.
 - **Datos para entrenar:** la pieza `DatosEntrenar` con lo de `src/datos/proveedores.ts`. Nunca se dice «comprobado».
-- **Elegirlo:** en los tipos de tarea (un id por esfuerzo, `modelosDeGrok`) y en «Modelos para workers». Nunca en el líder ni en el orquestador (`validarEleccion` lo rechaza). Sin sesión no se ofrece y la pantalla dice por qué.
+- **Elegirlo:** en los tipos de tarea (un id por esfuerzo, `modelosDeGrok`), en «Modelos para workers» y en el chat. Nunca en el orquestador (`validarEleccion` lo rechaza). Sin sesión no se ofrece y la pantalla dice por qué.
 - **Pruebas y capturas:** `scripts/grok-falso.mjs` y las variantes `cupos-grok-*`. Nunca el `grok` de verdad.
+
+## El chat (un líder con Grok)
+
+- **Por ACP (`grok agent stdio`) y no con `-p` por turno:** con `-p` los permisos no se pueden preguntar ni contestar desde la ventana, sólo quedaría aprobar todo o negar todo. ACP los pide uno por uno, deja cortar un turno y retomar la sesión. Lo corre el mismo puente que dsh y OpenCode (`electron/dsh-puente.ts`); lo propio de Grok está en `electron/grok-lider.ts`.
+- **Modelo:** `grok:<modelo>` con el esfuerzo aparte (el id de los workers lo lleva pegado; `normalizar` lo separa). En el selector salen los de la cuenta (`grokSinLanzar`, sin correr nada); sin conectar, uno solo que lleva a Plan y cupos.
+- **Permisos:** Grok va siempre en su modo de preguntar y el modo del chat lo aplica Trama al contestar (`decidirGrok`). Orden: lo que no se entiende se niega, el candado de secretos (`esSecreto`), el modo plan, la guardia (`grok-guard.mjs lider`, que corre `destructive-guard.mjs`) y recién ahí el modo. Valen los cuatro: preguntar, aceptar ediciones (sólo dentro de la carpeta), plan y sin preguntar.
+- **Nunca se contesta «siempre»** (`soloUnaVez`): Grok lo guardaría en la carpeta de la persona. Tampoco se pasa `--always-approve`.
+- **Modo plan:** relanza Grok con `--deny Edit` y retoma la misma sesión. Los comandos se preguntan.
+- **Leer no pide permiso:** ahí el candado son las reglas `--deny Read(...)` de `reglasSecretosGrok`.
+- **Segunda barrera:** la guardia va además como hook de un plugin de Trama (`--plugin-dir`, en el estado de Trama), para lo que Grok corre sin preguntar. Trama no escribe en `~/.grok`.
+- **Apagado:** subagentes, workflows y memoria de Grok, porque trabajarían sin que Trama los vea. Los conectores de Trama sí le llegan.
+- **Lo que no se puede asegurar:** un comando que la persona ya permitió «siempre» en Grok (o en las reglas `allow` de Claude que Grok lee) no se pregunta, y si la carpeta no está marcada como de confianza en Grok, el hook del plugin puede no correr. No se usa `GROK_FOLDER_TRUST=0`: cargaría los hooks y MCP del repo. El líder tampoco lleva sandbox: taparía las credenciales que `pa` necesita para delegar. Y Grok sólo se entera de que se negó algo, no del motivo: ése lo muestra la ventana.
+- **Retomar:** `session/resume`, o `session/load` si no lo sabe (lo que reenvía no se vuelve a mostrar). Sólo si Grok dice que la sesión no existe se abre otra con lo hablado; sin sesión iniciada, sin cupo o sin red no se tira.
+- **Pruebas y capturas:** `tests/grok-chat.test.ts` con `scripts/grok-acp-falso.mjs` (lo abre `grok-falso.mjs`). `HILOS_VARIANTE=grok` con `modelo` o `lider-permiso`, y `grok-sin` con `modelo`.
