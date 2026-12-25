@@ -10,7 +10,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
 import type { Env, Io } from "../electron/cli/pa/entorno.ts";
-import { chequeoAgy, chequeoCodex, esCandado, textoDe, type ResultadoChequeo } from "../electron/cli/pa/motores/chequeo.ts";
+import { chequeoAgy, chequeoCodex, chequeoDsh, esCandado, textoDe, type ResultadoChequeo } from "../electron/cli/pa/motores/chequeo.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
@@ -212,4 +212,63 @@ test("el chequeo de verdad: un brief con una clave y -m gemini explícito sale 9
   assert.equal(rc, 96, e);
   assert.match(e, /una clave de API/);
   assert.match(e, /Pediste ese modelo con -m/);
+});
+
+// Un modelo `…-cloud` de Ollama corre en ollama.com: aunque se llame por el Ollama de la máquina, es remoto y pasa por el candado.
+const NUBE = ["gpt-oss:120b-cloud", "kimi-k2.5:cloud"];
+
+/** `pa` de punta a punta hasta el lanzamiento, con los chequeos de verdad de Ollama y dsh. */
+async function lanzarLocal(args: string[], o: { reparto?: string; env?: Env } = {}) {
+  let e = "";
+  let l: Llamada | null = null;
+  const io: Io = { out: () => {}, err: (s) => void (e += s) };
+  const env = sandbox(o.env);
+  const rc = await main(["demo", ...args], env, io, {
+    ...(o.reparto ? { reparto: () => repartoDe(o.reparto!) } : {}),
+    motores: {
+      estadoLocal: async () => "ok",
+      chequearDsh: async (m, ll) => chequeoDsh(m, { proyecto: ll.proyecto, tarea: ll.tarea, env }),
+    },
+    esEjecutable: (f) => /claude/i.test(f),
+    claudeConSesion: () => true,
+    proyecto: { lanzar: (ll) => ((l = ll), 0) },
+  });
+  return { rc, e, l: l as Llamada | null };
+}
+
+for (const modelo of NUBE.flatMap((m) => [`ollama:${m}`, `dsh:ollama/${m}`])) {
+  test(`un modelo de nube no es local: ${modelo} con una clave en el pedido no sale`, async () => {
+    const r = await lanzarLocal(["-m", modelo, "mirá sk-abcd1234efgh"]);
+    assert.equal(r.rc, 96, r.e);
+    assert.equal(r.l, null);
+    assert.match(r.e, /una clave de API \(no se manda a Ollama Cloud\)/);
+  });
+}
+
+test("un modelo de nube en un repo que trackea secretos tampoco sale", async () => {
+  const env = sandbox();
+  const repo = path.join(path.dirname(env.HOME!), "demo");
+  writeFileSync(path.join(repo, ".env"), "X=1\n");
+  for (const a of [["add", ".env"], ["-c", "user.name=a", "-c", "user.email=a@b.co", "commit", "-qm", "x"]]) spawnSync("git", ["-C", repo, ...a]);
+  let e = "";
+  const rc = await main(["demo", "-m", "ollama:gpt-oss:120b-cloud", "arreglá el README"], env, { out: () => {}, err: (s) => void (e += s) }, {
+    motores: { estadoLocal: async () => "ok" },
+    esEjecutable: (f) => /claude/i.test(f),
+    claudeConSesion: () => true,
+    proyecto: { lanzar: () => 0 },
+  });
+  assert.equal(rc, 96, e);
+  assert.match(e, /archivo de secretos \(\.env\)/);
+});
+
+test("si al modelo de nube lo eligió reparto, cae a Claude", async () => {
+  const r = await lanzarLocal(["mirá sk-abcd1234efgh"], { reparto: "ollama:gpt-oss:120b-cloud" });
+  assert.equal(r.rc, 0, r.e);
+  assert.match(r.l?.modelo ?? "", /^claude-/);
+});
+
+test("un modelo que corre en la máquina sigue sin candado", async () => {
+  const r = await lanzarLocal(["-m", "ollama:qwen3-coder:30b", "mirá sk-abcd1234efgh"]);
+  assert.equal(r.rc, 0, r.e);
+  assert.equal(r.l?.modelo, "ollama:qwen3-coder:30b");
 });

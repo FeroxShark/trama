@@ -10,7 +10,7 @@ import { ahoraS, leerTexto } from "./corridas.ts";
 import { salir, conDueno, dondeSeBusco, type Pa } from "./entorno.ts";
 import { limiteDe } from "./lanzar.ts";
 import { errorModeloAgy, errorModeloGrok, GROK_SIN_LEER_WIN, grokEquivalente, geminiEquivalente as equivalenteDeMotores } from "./motores/modelos.ts";
-import { esCandado, textoDe, type ResultadoChequeo } from "./motores/chequeo.ts";
+import { chequeoOllamaNube, esCandado, textoDe, type ResultadoChequeo } from "./motores/chequeo.ts";
 import {
   DSH_MODELOS, GEMINI_MODELOS, OC_MODELOS, TIPOS_VALIDOS, calza, esCodex, esDsh, esGemini, esGrok, esLocal, esOpencode,
   type Modelos, type Politica,
@@ -849,6 +849,18 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
         ponerEffort("high");
       } else corta(pa, 95, `pa: no lanzo '${l.modelo}': ${motivo}.`);
     } else l.motor = "dsh";
+  }
+  // Un `ollama:…-cloud` no es local. Va antes de elegir la cuenta: si el candado lo manda a Claude, la cuenta es de Claude.
+  if (l.lanza && esLocal(l.modelo) && !env.PA_ASYNC) {
+    const res = chequeoOllamaNube(localDe(l.modelo, pa, modelos).modelo, { proyecto: l.proyecto, tarea: l.tarea, env });
+    if (textoDe(res)) {
+      caeAClaudePorCandado(l.modelo, textoDe(res));
+      const sonnet = claudeActual("sonnet", pa.env, pa.home);
+      io.err(`pa: ${l.modelo} → ${sonnet} effort high: ${textoDe(res)}.\n`);
+      l.geminiPedido = l.modelo;
+      l.modelo = sonnet;
+      ponerEffort("high");
+    }
   }
   // La cuenta de Claude (o ninguna, para un local). Si agy cayó al equivalente Claude, la --cuenta pedida era de Google.
   if (l.lanza && l.motor !== "agy") {

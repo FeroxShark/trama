@@ -53,6 +53,7 @@ import {
   lineaFrenarTarea,
   lineaPermiso,
   aplicarModo,
+  manejaModos,
   autoaprueba,
   lineaUsuario,
   lineaUso,
@@ -1088,8 +1089,9 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
             else if (!e.lista) x.estilo = null;
             recordarEstilos(e.actual, e.lista);
           }
-          if (e.tipo === "modo" && aplicarModo(g, e.modo)) {
-            void guardar();
+          if (e.tipo === "modo") {
+            if (!manejaModos(clase)) continue;
+            if (aplicarModo(g, e.modo)) void guardar();
           }
           // El parser no conoce al líder: la cuenta de antes (si Trama la cambió) la pone acá.
           if (e.tipo === "aviso" && e.aviso.clase === "cuenta") e.aviso.anterior = g.cuentaAnterior ?? null;
@@ -2709,7 +2711,8 @@ export async function cambiarModo(sid: string, m: unknown): Promise<void> {
     await guardar();
   }
   const p = procs.get(sid);
-  if (p) {
+  // Con un motor sin modos el puente contestaría el suyo y se perdería lo elegido: se anota acá.
+  if (p && manejaModos(claseDeModelo(g.modelo))) {
     p.p.stdin!.write(lineaModo(idPedido(), modo));
     return;
   }
