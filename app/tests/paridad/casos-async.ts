@@ -121,6 +121,7 @@ const casosEstado: Caso[] = [
       escribir(path.join(c.estado, "proy.running"), `proyecto=proy\npid=${vivo()}\npa_pid=${muerto()}\ninicio=${ahora()}\nid=${T1}\n`);
     },
     estadoIgnorar: [/\.running$/],
+    divergenciaSalida: "sólo el TS (bash congelado): el motivo dice además cuánto falta para que entre uno (cli/pa/puestos.ts, tests/cli-pa-puestos.test.ts)",
   }),
   pa("estado: RAM sin dato (meminfo ilegible)", { args: ["--estado"], rc: 0, env: (c) => ({ PA_MEMINFO: path.join(c.aux, "no-hay") }) }),
 ];
