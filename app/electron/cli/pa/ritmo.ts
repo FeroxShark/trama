@@ -1,8 +1,7 @@
 // El ritmo del cupo de 5 h de Claude (`pa --plan ritmo`, apagado de fábrica): con menos de lo que guarda libre y antes de la última hora de la
 // ventana, un trabajo nuevo que iría a Claude espera. No entra en cómo elige reparto: se pregunta con el modelo ya elegido (orquesta.ts) y,
 // al soltarlo, se vuelve a elegir desde cero. Ante un dato que falta, no frena. Lo prueba tests/ritmo-5h.test.ts.
-import { mkdirSync, rmSync } from "node:fs";
-import path from "node:path";
+import { mkdirSync } from "node:fs";
 import { leerUsoClaude } from "../../cupo-volvio.ts";
 import { finDelDia, planGrabar, textoHasta, type Plan } from "../modo-gasto.ts";
 import { planDePa, rutaPlanDePa } from "./aviso-modo.ts";
@@ -13,6 +12,8 @@ import { horaMinuto } from "./resultado-lanzar.ts";
 
 const LIBRE_DEFECTO = 38;
 const ULTIMA_HORA_MS = 3600_000;
+/** Todos los que esperan tienen la misma hora: al empezar la última salen repartidos en este margen. */
+const DESFASE_MS = 90_000;
 /** Lo más que un trabajo espera en total, sumando ventanas. */
 const TOPE_MS = 12 * 3600_000;
 
@@ -41,14 +42,14 @@ const textoFreno = (f: Freno, env: Env): string => `guarda el ${Math.round(f.gua
 
 /**
  * El enganche. null: sigue como siempre. `rc`: en primer plano no se lanza (como sin cupo). `esperado`: el hijo de --async esperó (ms en total);
- * hay que volver a elegir. Mientras espera sólo lee `plan.json` y `uso.json`, sin puesto ni lugar del tope.
+ * hay que volver a elegir. Mientras espera sólo lee `plan.json` y `uso.json`, sin puesto ni lugar del tope. El `.cola` queda puesto: lo saca
+ * quien sigue, al tomar puesto.
  */
 export async function esperarRitmo(
   pa: Pa,
   l: Llamada,
   adm: Pick<Admision, "escribirCola" | "reiniciarCola">,
   dir: string,
-  ts: string,
   reloj: Reloj = RELOJ,
 ): Promise<null | { rc: number } | { esperado: number }> {
   let esperado = Number(pa.env.PA_RITMO_ESPERO) || 0;
@@ -61,6 +62,7 @@ export async function esperarRitmo(
   }
   const paso = Math.max(1, Number(pa.env.PA_ESPERA_PASO_S) || 60) * 1000;
   const primero = f.reinicio;
+  const ultimaHora = f.hasta;
   const motivo = textoFreno(f, pa.env);
   pa.io.err(`pa: ${motivo} (ritmo de 5 h): queda en cola.\n`);
   mkdirSync(dir, { recursive: true });
@@ -72,7 +74,14 @@ export async function esperarRitmo(
     esperado += reloj.ahora() - antes;
     f = frenoRitmo(pa, l, reloj.ahora());
   }
-  rmSync(path.join(dir, `${ts}.cola`), { force: true });
+  if (reloj.ahora() >= ultimaHora) {
+    const sale = reloj.ahora() + Math.min(Math.random() * DESFASE_MS, TOPE_MS - esperado);
+    while (reloj.ahora() < sale) {
+      const antes = reloj.ahora();
+      await reloj.dormir(Math.min(paso, sale - antes));
+      esperado += reloj.ahora() - antes;
+    }
+  }
   pa.io.err(`pa: dejo de guardar el cupo (${motivo}): elijo de nuevo.\n`);
   return { esperado };
 }

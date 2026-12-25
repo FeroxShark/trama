@@ -359,6 +359,17 @@ export async function cmdEstado(pa: Pa): Promise<void> {
     if (m.clase === "parada") io.out(`BAJADA     ${pad(c.slug, 20)} (${quien})\n`);
     else io.out(`${c.leer ? `MURIÓ      ${pad(c.slug, 20)}` : `MURIÓ EN COLA ${pad(c.slug, 17)}`} (${quien}; mirá ${x("log")})\n`);
   }
+  // Las que esperaron por el ritmo de 5 h y después no pudieron arrancar (orquesta.ts): tienen `.listo` sin haber tomado puesto.
+  for (const slug of carpetasDeProyecto(state)) {
+    const d = path.join(state, slug);
+    for (const n of listar(d, (x) => x.endsWith(".listo"))) {
+      const f = path.join(d, n);
+      const id = n.slice(0, -".listo".length);
+      if (leerCampo(f, "ritmo") !== "1" || murioHaceMucho(f)) continue;
+      hubo = true;
+      io.out(`NO ARRANCÓ ${pad(slug, 20)} (id: ${id}, ${leerCampo(f, "motivo")}; mirá ${path.join(d, `${id}.log`)})\n`);
+    }
+  }
   io.out(avisoMuertasEnCola(pa));
   if (!hubo) io.out("no hay workers corriendo.\n");
   if (viejas > 0) io.out(`MURIÓ EN COLA hace más de 7 días: ${viejas} (no se listan).\n`);

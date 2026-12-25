@@ -74,7 +74,7 @@ export interface Llamada extends Opciones {
   flojo?: boolean;
   /** Para el ritmo de 5 h (ritmo.ts): lo pedido antes de la política y, en el hijo de --async, cómo volver a elegir tras esperar. */
   pedido?: Pedido;
-  reelegir?: (esperado: number) => Promise<number>;
+  reelegir?: (esperado: number, oir: (t: string) => void) => Promise<number>;
 }
 
 /** ¿La tarea trae su chequeo (un brief con «Cómo verificar» o «Listo cuando»)? Con chequeo, mecanico y lectura ofrecen primero los gratis de OpenCode. */

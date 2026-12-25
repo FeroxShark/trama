@@ -32,7 +32,7 @@ import { armarSeguirCon, secretoDelResumen } from "./seguir-con.ts";
 import { leerEspera, ponerEspera, quitarEspera } from "./espera-cupo.ts";
 import { isoSegundos } from "./ramas.ts";
 import { hiloPoner, esArchivo, idCorrida, leerCampo, leerTexto, listar, pidCorridaVivo } from "./corridas.ts";
-import { avisarFalta, type Env, type Pa } from "./entorno.ts";
+import { Salida, avisarFalta, type Env, type Pa } from "./entorno.ts";
 import { comprimidoDe, estadoTranscriptSync, hayTranscriptSync, restaurarTranscript } from "../../transcript-zst.ts";
 import { advisorDe, presetDe, carpetaProyectos, claudeFalla, claudeRc, correrClaude, escapar, limiteDe, lanzarClaude, llevaWeb, type Corrida, type Ganchos, type OpcionesLanzar } from "./lanzar.ts";
 import { TIPOS_VALIDOS } from "./modelos.ts";
@@ -49,7 +49,7 @@ import { edadSucios, suciosDe } from "./sucios.ts";
 import { estadoGit, guardarDuenoDelEstado, motivoSinGit, porqueSinCopia, prepararWorktree, type Proyecto as ProyectoWt } from "./worktrees.ts";
 import type { Llamada } from "./politica.ts";
 import { ORDEN_PARAR } from "./matar.ts";
-import { vigilarCola } from "./muerte.ts";
+import { tieneCierre, vigilarCola } from "./muerte.ts";
 import { Modelos } from "./modelos.ts";
 import { soltarLimite } from "../../cupo-volvio.ts";
 import { modoDePa } from "./aviso-modo.ts";
@@ -558,11 +558,30 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       return sinCupo;
     }
     // ritmo del cupo de 5 h, con el modelo ya elegido y todavía sin puesto (ritmo.ts)
-    ritmo = await esperarRitmo(pa, l, adm, dir, ts, o.relojRitmo);
+    ritmo = await esperarRitmo(pa, l, adm, dir, o.relojRitmo);
     if (ritmo && "rc" in ritmo) return ritmo.rc;
     if (ritmo) {
-      dejarDeVigilar();
-      return await l.reelegir!(ritmo.esperado);
+      // la vuelta es un lanzamiento nuevo: el aviso del primer intento no vale. El `.cola` y la vigilancia siguen hasta que pone los suyos
+      rmSync(path.join(dir, `${ts}.reparto-fallo`), { force: true });
+      let rc = 1;
+      let dijo = "";
+      try {
+        rc = await l.reelegir!(ritmo.esperado, (t) => {
+          if (!t.startsWith("pa: si creés")) dijo = t.trim().split("\n").at(-1)!.replace(/^pa: /, "").replace(/[.]$/, "") || dijo;
+        });
+        return rc;
+      } catch (e) {
+        if (e instanceof Salida) rc = e.codigo;
+        else dijo = `falló por dentro: ${e instanceof Error ? e.message : String(e)}`;
+        throw e;
+      } finally {
+        // no llegó a tomar puesto: sin un `.listo` el trabajo desaparece (o queda como un pid muerto sin causa)
+        if (rc !== 0 && !tieneCierre(dir, ts)) {
+          const motivo = `no arrancó tras esperar por el ritmo de 5 h (código ${rc})${dijo ? `: ${dijo.replace(/\s+/g, " ")}` : ""}`;
+          await escribirAtomico(path.join(dir, `${ts}.listo`), `salida=\nrc=${rc}\nsid=${sid}\nmotivo=${motivo}\nritmo=1\n`).catch(() => {});
+          rmSync(path.join(dir, `${ts}.cola`), { force: true });
+        }
+      }
     }
     // Qwen 4 con un juego abierto no toma puesto para después rechazarse: si lo eligió reparto va a Claude; si no, hace cola (o sale 75).
     let enCola = false;

@@ -585,9 +585,9 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
     for (const k of ["PA_ESPERA_HASTA", "PA_ESPERA_MOTIVO", "PA_ESPERA_TIPO", "PA_REPARTO_ESPERAR"]) delete env[k];
   }
   if (entradaHijo)
-    l.reelegir = (esperado) => {
+    l.reelegir = (esperado, oir) => {
       const r = relanzamiento(argv, entradaHijo, esperado);
-      return correrPa(r.argv, r.env, io, deps);
+      return correrPa(r.argv, r.env, { ...io, err: (s) => (oir(s), io.err(s)) }, deps);
     };
   // Un líder de agy (Gemini) corta lo que sigue vivo al terminar la llamada de su herramienta de comandos o el turno: un worker en primer plano
   // moría con `error: interrupted` a los 3 min. Desde ahí todo worker sale `--async` (el aviso de Trama le dice al líder cuándo terminó).

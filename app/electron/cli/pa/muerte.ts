@@ -86,9 +86,11 @@ export const anotarParada = (dir: string, id: string, quien: string, comando: st
 export const tieneCierre = (dir: string, id: string) => ["puesto", "corrida", "listo", "entregado"].some((e) => existsSync(path.join(dir, `${id}.${e}`)));
 
 const SENALES: NodeJS.Signals[] = ["SIGTERM", "SIGHUP", "SIGINT"];
+const vigiladas = new Map<string, () => void>();
 /**
  * Mientras la corrida espera, una señal que la cierra deja escrito cuál fue y sigue su curso. Devuelve cómo sacar la vigilancia: desde que
- * toma puesto las señales son de `lanzar.ts`.
+ * toma puesto las señales son de `lanzar.ts`. Una vigilancia nueva de la misma corrida releva a la anterior (el hijo que vuelve a elegir
+ * tras el ritmo de 5 h): sin hueco en el medio y sin que la vieja siga escuchando con la corrida ya andando.
  */
 export function vigilarCola(dir: string, id: string): () => void {
   const alLlegar = (s: NodeJS.Signals) => {
@@ -98,5 +100,8 @@ export function vigilarCola(dir: string, id: string): () => void {
   };
   const sacar = () => SENALES.forEach((s) => process.off(s, alLlegar));
   for (const s of SENALES) process.on(s, alLlegar);
+  const clave = path.join(dir, id);
+  vigiladas.get(clave)?.();
+  vigiladas.set(clave, sacar);
   return sacar;
 }
