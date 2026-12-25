@@ -1434,7 +1434,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       setEnviando(false);
     };
     // El de la terminal: también si ya hay algo esperando (no se le adelanta a lo que está en la cola).
-    if (l && (ocupado || (!app && encolados.length > 0))) return aLaCola(l.id, l.nombre);
+    if (l && (ocupado || (!app && encolados.length > 0))) return aLaCola(l.id, l.nombre, !!eleccion);
     anotarUso({ modelo, effort });
     const e: EnvioLider = { texto: t, modelo, effort, ...conPreguntas, ...(imagenes ? { imagenes } : {}), ...(l ? {} : { modo: modoNuevoYa ?? modoNuevo, ...(maquinaDe ? { maquina: maquinaDe } : {}), ...(cuentaNueva && familiaDe(modelo) === "claude" && !esLocal(modelo) ? { cuenta: cuentaNueva } : {}), ...(ultracode && esClaudeOficial(modelo) ? { ultracode: true } : {}), ...(fast && soportaFast(modelo) ? { fast: true } : {}), ...carpetaDeEnvio(carpeta, carpetaAMano) }) };
     setEnviando(true);
