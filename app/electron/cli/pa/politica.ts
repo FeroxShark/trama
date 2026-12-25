@@ -947,7 +947,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
       const topeMin = Number(env.PA_GEMINI_ESPERA_MAX_MIN);
       const espera = (tope.hasta - ahoraS()) / 60 <= (env.PA_GEMINI_ESPERA_MAX_MIN && Number.isFinite(topeMin) ? topeMin : 720);
       if (l.async && espera && l.politica.sinCupo !== "fallar") dejarEnCola(texto, vuelve);
-      else corta(pa, 76, `pa: ${texto} (100 % usado). No lanzo, para no gastar por fuera de la suscripción; con otra suscripción: -m <modelo>.`);
+      else corta(pa, 76, `pa: ${texto} (100 % usado). No lanzo, para no gastar por fuera de la suscripción; con otra suscripción: -m <modelo>. ¿El cupo volvió antes de la hora? Con Trama abierta se confirma solo en unos minutos, o tocá «Actualizar límites».`);
     }
   }
   return l;

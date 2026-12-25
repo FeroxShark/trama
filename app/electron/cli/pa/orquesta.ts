@@ -55,6 +55,7 @@ import { soltarLimite } from "../../cupo-volvio.ts";
 import { modoDePa } from "./aviso-modo.ts";
 import { cierreDeModelo, cierresVigentes, textoSinCupo } from "../cierre-cupo-lectura.ts";
 import { dshProveedor, esNvidia, esOpencode, horasEnfriar } from "./motores/modelos.ts";
+import { esOllamaNube } from "./motores/privacidad.ts";
 import { PAUSA_JUEGO_MS, type OpcionesJuego } from "./juego-worker.ts";
 import { conDevolucion } from "./devolver.ts";
 import { planDePa } from "./aviso-modo.ts";
@@ -165,6 +166,16 @@ async function fichaDe(pa: Pa, slug: string): Promise<string> {
   } catch {
     return "";
   }
+}
+
+/**
+ * ¿La tarea lleva la ficha del proyecto? Son los pendientes del dueño y lo que va a otra empresa no se recupera: sólo con Claude o con un modelo
+ * que corre en la máquina (`ollama:…` y `dsh:ollama/…`, salvo los `…-cloud`, que corren en ollama.com).
+ */
+export function llevaFicha(motor: string, modelo: string): boolean {
+  if (motor === "claude") return true;
+  const deOllama = motor === "ollama" || (motor === "dsh" && !esOpencode(modelo) && dshProveedor(modelo) === "ollama");
+  return deOllama && !esOllamaNube(modelo);
 }
 
 const corteBytes120 = (t: string) => {
@@ -751,9 +762,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     if (!l.maxTurnsDado) l.maxTurns = String(topeDeTurnos(tipo, pa.plan, leer, Boolean(l.indivisible)));
 
     // --- la ficha va en la TAREA (no en el contrato: el contrato es el prefijo del caché)
-    // (a un agy, codex u opencode no: son los pendientes del dueño y lo que va a otra empresa no se recupera; dsh:ollama es local)
-    const conFicha = motor === "claude" || motor === "ollama" || (motor === "dsh" && !esOpencode(l.modelo) && dshProveedor(l.modelo) === "ollama");
-    const ficha = !resume && conFicha ? await fichaDe(pa, slug) : "";
+    const ficha = !resume && llevaFicha(motor, l.modelo) ? await fichaDe(pa, slug) : "";
     const paralelos = leer
       ? ""
       : otrosWriters(xw, ts)

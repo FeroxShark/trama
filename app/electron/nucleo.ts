@@ -1334,11 +1334,15 @@ function mirarSl() {
   setInterval(() => {
     fijarAlmacenAgy();
     if (hayClientes()) {
-      sondeoDeFondo(() => lider.pedirUsoCuentas());
+      sondeoDeFondo(async () => {
+        const confirmado = await lider.confirmarUsoLleno();
+        return (await lider.pedirUsoCuentas()) || confirmado;
+      });
       avisar(); // el uso gratis de OpenCode lo anota el puente (otro proceso) en agotado.json: se relee acá
     } else {
       // Sin nadie mirando, el cierre por cupo igual vigila.
       void refrescarCupos(true, true).then(() => leerStatusline()).then(revisarCierre, silencio("cierre-cupo"));
+      void lider.confirmarUsoLleno().catch(silencio("uso-lleno"));
     }
   }, 60_000).unref();
 }

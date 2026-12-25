@@ -114,6 +114,15 @@ export function usoAlTope(l: Lectura | null, modelo: string, ahora: number, fres
   return tope;
 }
 
+/**
+ * ¿El uso guardado dice que Claude está lleno, con una lectura vieja? Si el cupo volvió antes de la hora (un reset, otro plan) nadie se entera: una
+ * lectura común con menos uso en la misma ventana se toma por atrasada. Hay que pedir la oficial, o `pa` no lanza hasta la hora del reinicio.
+ */
+export function llenoSinConfirmar(l: Lectura | null, ahora: number): boolean {
+  const vistas = l ? [l.five_hour, l.seven_day, ...(l.por_modelo ?? [])] : [];
+  return vistas.some((x) => !!x && x.pct >= 100 && x.resets_at !== null && x.resets_at > ahora && ahora - x.ts > USO_FRESCO_S);
+}
+
 /** La frase del corte que corresponde a esa ventana: la que `ventanaDeTexto` sabe leer. */
 export const fraseDeVentana = (v: VentanaCorte): string => (v.grupo ? `hit your ${v.grupo} limit` : v.ventana === "5h" ? "5-hour limit" : "weekly limit");
 

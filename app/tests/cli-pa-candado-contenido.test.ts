@@ -11,6 +11,7 @@ import { test } from "node:test";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
 import type { Env, Io } from "../electron/cli/pa/entorno.ts";
 import { chequeoAgy, chequeoCodex, chequeoDsh, esCandado, textoDe, type ResultadoChequeo } from "../electron/cli/pa/motores/chequeo.ts";
+import { llevaFicha } from "../electron/cli/pa/orquesta.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
@@ -271,4 +272,13 @@ test("un modelo que corre en la máquina sigue sin candado", async () => {
   const r = await lanzarLocal(["-m", "ollama:qwen3-coder:30b", "mirá sk-abcd1234efgh"]);
   assert.equal(r.rc, 0, r.e);
   assert.equal(r.l?.modelo, "ollama:qwen3-coder:30b");
+});
+
+test("la ficha del proyecto (los pendientes del dueño) va a Claude y a lo que corre en la máquina, nunca a la nube", () => {
+  for (const [motor, modelo] of [["claude", "claude-sonnet-5-6"], ["ollama", "ollama:qwen3-coder:30b"], ["dsh", "dsh:ollama/qwen3-coder:30b"]] as const) assert.equal(llevaFicha(motor, modelo), true, modelo);
+  for (const m of NUBE) {
+    assert.equal(llevaFicha("ollama", `ollama:${m}`), false, m);
+    assert.equal(llevaFicha("dsh", `dsh:ollama/${m}`), false, m);
+  }
+  for (const [motor, modelo] of [["agy", "gemini-4-argon-high"], ["codex", "codex:gpt-5"], ["dsh", "dsh:deepseek/deepseek-chat"], ["dsh", "opencode:opencode/gratis"], ["grok", "grok:grok-4"]] as const) assert.equal(llevaFicha(motor, modelo), false, modelo);
 });

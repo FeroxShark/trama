@@ -4,7 +4,7 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -102,4 +102,31 @@ test("con un líder vivo se le pregunta a él (sin lanzar otro) y lo oficial le 
   assert.equal(arranques().length, n);
   assert.equal(pedidos(), g + 1);
   assert.equal((await lider.usoVisto())?.five_hour?.pct, 64);
+});
+
+test("guardado al 100 % y viejo: se confirma con el oficial una vez; fresco o con lugar, no se pide nada", { timeout: 30_000 }, async () => {
+  const { llenoSinConfirmar } = await import("../electron/cupo-volvio.ts");
+  const ahora = Math.floor(Date.now() / 1000);
+  const v = (pct: number, hace: number, en = 86_400) => ({ pct, resets_at: ahora + en, ts: ahora - hace });
+  assert.equal(llenoSinConfirmar(null, ahora), false);
+  assert.equal(llenoSinConfirmar({ five_hour: v(10, 0), seven_day: v(100, 3600) }, ahora), true, "la semanal, vista hace una hora");
+  assert.equal(llenoSinConfirmar({ five_hour: null, seven_day: null, por_modelo: [{ modelo: "Fable", ...v(100, 3600) }] }, ahora), true, "el límite de una familia");
+  assert.equal(llenoSinConfirmar({ five_hour: v(100, 30), seven_day: v(100, 30) }, ahora), false, "recién vista");
+  assert.equal(llenoSinConfirmar({ five_hour: v(100, 3600, -5), seven_day: v(99, 3600) }, ahora), false, "ya se reinició, o le queda lugar");
+
+  const archivo = path.join(process.env.HILOS_STATE!, "uso.json");
+  mkdirSync(path.dirname(archivo), { recursive: true });
+  const antes = pedidos();
+  writeFileSync(archivo, JSON.stringify({ version: 1, five_hour: v(5, 0), seven_day: v(40, 0) }));
+  assert.equal(await lider.confirmarUsoLleno(ahora), false);
+  assert.equal(pedidos(), antes, "con lugar no pide");
+  writeFileSync(archivo, JSON.stringify({ version: 1, five_hour: v(5, 0), seven_day: v(100, 3600) }));
+  // Contesta el líder vivo de la prueba anterior: 64 y 8.
+  assert.equal(await lider.confirmarUsoLleno(ahora), true);
+  assert.equal((await lider.usoVisto())?.seven_day?.pct, 8);
+  const uno = pedidos();
+  assert.ok(uno > antes);
+  writeFileSync(archivo, JSON.stringify({ version: 1, five_hour: v(5, 0), seven_day: v(100, 3600) }));
+  assert.equal(await lider.confirmarUsoLleno(ahora + 60), false);
+  assert.equal(pedidos(), uno, "a lo sumo uno cada diez minutos");
 });

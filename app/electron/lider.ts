@@ -14,6 +14,7 @@ import { marcarCompactando } from "./compactando.ts";
 import { lineaModoLider, olvidarModoLider } from "./modo-lider.ts";
 import { rutaPlan } from "./cli/reparto.ts";
 import { claudeActual } from "./claude-actual.ts";
+import { leerUsoClaude, llenoSinConfirmar, USO_FRESCO_S } from "./cupo-volvio.ts";
 import { imagenesDe, type Imagen } from "./imagenes.ts";
 import { inputRespondido, respuestasValidas, type Pregunta } from "./preguntas.ts";
 import { crearPreguntasChat, SUELTA, textoDeEstado, type EstadoPregunta, type PedidoPregunta } from "./preguntas-chat.ts";
@@ -1314,6 +1315,18 @@ function usoDeUnRato(dir?: string, alLeer: (l: Lectura) => void = anotarUso): Pr
     p.stdin!.write(lineaInicio(`${ID}-inicio`));
     p.stdin!.write(lineaUso(ID));
   });
+}
+
+let usoLlenoTs = 0;
+
+/**
+ * Con la cuenta de siempre guardada al 100 % y sin confirmar hace rato, pide el uso oficial: si el cupo volvió antes de la hora, `pa` vuelve a
+ * lanzar sin esperar al reinicio. A lo sumo un pedido cada `USO_FRESCO_S`, conteste o no. `true`: llegó un dato nuevo.
+ */
+export function confirmarUsoLleno(ahora = Math.floor(Date.now() / 1000)): Promise<boolean> {
+  if (ahora - usoLlenoTs < USO_FRESCO_S || !llenoSinConfirmar(leerUsoClaude(PA_STATE, null), ahora)) return Promise.resolve(false);
+  usoLlenoTs = ahora;
+  return pedirUsoOficial();
 }
 
 /** Cada cuántos s se vuelve a pedir el uso de las cuentas agregadas (salvo `forzar`): cada pedido arranca un `claude`. */
