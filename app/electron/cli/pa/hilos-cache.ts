@@ -6,7 +6,7 @@ import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { escribirAtomicoSync } from "../base/archivo.ts";
 
-/** Subirla SIEMPRE que cambie lo que se guarda o cómo se lo saca del transcript (`deTranscript`, `delgado`, `pedidoDeMensaje`). */
+/** Subirla SIEMPRE que cambie lo que se guarda o cómo se lo saca del transcript (`leerDeTranscript`, `delgado`, `cacheCreada`, `pedidoDeMensaje`). */
 export const VERSION_CACHE = 1;
 
 /** Lo que la lista usa de un transcript. */
