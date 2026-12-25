@@ -440,6 +440,8 @@ const pintados = () => {
     if (c[3] >= 0.02) conFondo.push([e, c]);
   }
   const solidas = conFondo.filter(([, c]) => c[3] >= 0.99).map(([e]) => e);
+  // El bloque de la caja pinta su marco en `::before` (hilo/techo-caja.css): lo de adentro va sobre algo sólido aunque su fondo no se vea acá.
+  solidas.push(...[...panel.querySelectorAll(".compo")].filter((e) => aLaVista(e) && rgba(getComputedStyle(e, "::before").backgroundColor)[3] >= 0.99));
   for (const [e, c] of conFondo) {
     // Algo sólido debajo: un ancestro, o una pieza sólida que lo contiene entero (el ícono de un proyecto va montado sobre su cápsula).
     const r = e.getBoundingClientRect();
@@ -592,7 +594,10 @@ async function solidez() {
       a.cerrar();
     }
   };
-  /** La «Ventana translúcida» de la computadora: los globos de la muestra y el mensaje propio del chat, sólidos. */
+  /**
+   * La «Ventana translúcida» de la computadora, con cada estilo de ventana: los globos de la muestra y el mensaje propio del chat, sólidos.
+   * Salvo el mensaje propio en «Todo vidrio», que es un velo a propósito (estilos-ventana.css; su contraste lo mide tests/estilos-ventana.test.ts).
+   */
   const deEscritorio = async () => {
     for (const [estado, sel] of [["ajustes", [".ap-migas", ".ap-conv > .el", ".ap-conv > .yo", ".ap-hizo", ".ap-caja"]], ["lider", [".conv > .yo"]]]) {
       const a = await abrir(estado);
@@ -601,18 +606,19 @@ async function solidez() {
         await a.ir(estado === "ajustes" ? "ajustes" : "chat");
         await a.cdp("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
         await espera(500);
-        for (const tema of TEMAS) {
-          const alfas = await a.en((tema, sel) => {
-            Object.assign(document.documentElement.dataset, { tema, vidrio: "si" });
+        for (const [tema, estilo] of TEMAS.flatMap((t) => ["vidrio", "ventana", "islas"].map((e) => [t, e]))) {
+          const alfas = await a.en((tema, estilo, sel) => {
+            Object.assign(document.documentElement.dataset, { tema, estilo, vidrio: "si" });
             document.head.insertAdjacentHTML("beforeend", "<style>*{transition:none!important}</style>");
             return sel.map((s) => {
               const e = document.querySelector(s);
               return e?.getClientRects().length ? getComputedStyle(e).backgroundColor : "no está";
             });
-          }, tema, sel);
-          // Un color sin alfa: `rgb(r, g, b)` o `color(srgb r g b)`.
-          ok(alfas.every((c) => c !== "no está" && !/[/]|rgba|transparent/.test(c)), `${tema} ${estado}, ventana translúcida de la computadora: globos sólidos (${sel.map((s, i) => `${s} ${alfas[i]}`).join(" · ")})`);
-          if (process.env.DEPURAR_DIR) writeFileSync(path.join(process.env.DEPURAR_DIR, `vidrio-${estado}-${tema}.png`), await a.captura());
+          }, tema, estilo, sel);
+          // Un color sin alfa: `rgb(r, g, b)` o `color(srgb r g b)`. El velo de «Todo vidrio» es el 45 % de un gris.
+          const bien = (c, s) => (estilo === "vidrio" && s.endsWith("> .yo") ? /[/] 0\.45\)$/.test(c) : c !== "no está" && !/[/]|rgba|transparent/.test(c));
+          ok(alfas.every((c, i) => bien(c, sel[i])), `${tema} ${estado} ${estilo}, ventana translúcida de la computadora: globos sólidos${estilo === "vidrio" ? " y el propio en su velo" : ""} (${sel.map((s, i) => `${s} ${alfas[i]}`).join(" · ")})`);
+          if (process.env.DEPURAR_DIR) writeFileSync(path.join(process.env.DEPURAR_DIR, `vidrio-${estado}-${estilo}-${tema}.png`), await a.captura());
         }
       } finally {
         a.cerrar();
