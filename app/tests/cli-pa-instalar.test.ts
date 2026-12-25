@@ -162,3 +162,38 @@ testPosix("integrar: avisa «instalado distinto del repo» sólo de las copias q
   assert.equal(cmdInstalado(s.pa, "demo", s.ruta), 1);
   assert.match(s.out(), /otro\.py/, "--instalado las sigue diciendo todas");
 });
+
+testPosix("--instalado: saltea lo que el manifest de los dotfiles instala desde otro repo", () => {
+  const s = armar();
+  s.escribir("install.sh", 'cp demo.py otro.py "$HOME/.local/bin/"\n');
+  for (const f of ["demo.py", "otro.py"]) {
+    s.escribir(f, "v1\n");
+    s.escribir(f, "de otro\n", s.bin);
+  }
+  s.base();
+  const dichas = () => {
+    const desde = s.out().length;
+    const rc = cmdInstalado(s.pa, "demo", s.ruta);
+    return { rc, archivos: [...s.out().slice(desde).matchAll(/^ +~\/\.local\/bin\/(\S+)/gm)].map((m) => m[1]) };
+  };
+  const manifest = (dir: string, ...filas: string[][]) => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "manifest.tsv"), ["# tipo\ttag\torigen\tdestino\tporque", ...filas.map((f) => f.join("\t"))].join("\n") + "\n");
+    return path.join(dir, "manifest.tsv");
+  };
+  const otro = ["archivo", "desktop", "desktop/demo/demo.py", "~/.local/bin/demo.py", "ahora vive acá"];
+  const deEste = ["archivo", "desktop", path.join(s.ruta, "otro.py"), "~/.local/bin/otro.py", "sale de este repo"];
+
+  assert.deepEqual(dichas(), { rc: 1, archivos: ["demo.py", "otro.py"] }, "sin manifest, todo sigue como antes");
+  // el de siempre, ~/dotfiles/manifest.tsv: el origen relativo es de ese repo; el que apunta a éste se sigue mirando
+  manifest(path.join(s.home, "dotfiles"), otro, deEste);
+  assert.deepEqual(dichas(), { rc: 1, archivos: ["otro.py"] });
+  // otra ruta, por PA_MANIFEST
+  s.pa.env.PA_MANIFEST = manifest(path.join(s.raiz, "otros"), otro, ["archivo", "desktop", "otro.py", "~/.local/bin/otro.py", ""]);
+  assert.deepEqual(dichas(), { rc: 0, archivos: [] });
+  // el repo del propio manifest sigue viendo lo suyo
+  s.pa.env.PA_MANIFEST = manifest(s.ruta, ["archivo", "desktop", "demo.py", "~/.local/bin/demo.py", ""]);
+  assert.deepEqual(dichas(), { rc: 1, archivos: ["demo.py", "otro.py"] });
+  s.pa.env.PA_MANIFEST = path.join(s.raiz, "no-existe.tsv");
+  assert.deepEqual(dichas(), { rc: 1, archivos: ["demo.py", "otro.py"] });
+});

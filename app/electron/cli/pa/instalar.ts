@@ -7,7 +7,7 @@
 // toca la rama (su archivo del repo, o el instalador): las que ya estaban distintas por otra cosa las dice `--instalado`.
 // `pa <proyecto> --instalado` es el mismo chequeo suelto (sale 1 si algo difiere), para el doctor.
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { v, type Env, type Pa } from "./entorno.ts";
@@ -195,8 +195,43 @@ export interface Copia {
   igual: boolean;
 }
 
+/** La ruta sin symlinks, o la misma si no existe. */
+const real = (p: string) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+};
+
+/**
+ * Los destinos que el manifest de los dotfiles (`tipo⇥tag⇥origen⇥destino⇥porque`) instala desde otro repo: ya no son copias de éste.
+ * El origen es relativo a la carpeta del manifest, o absoluto (`~`). `PA_MANIFEST` cambia cuál se lee; si no existe, ninguno.
+ */
+function destinosAjenos(ruta: string, home: string, env: Env): Set<string> {
+  const manifest = expandir(v(env, "PA_MANIFEST", path.join(home, "dotfiles", "manifest.tsv")), home);
+  const ajenos = new Set<string>();
+  let filas: string[];
+  try {
+    filas = readFileSync(manifest, "utf8").split(/\r?\n/);
+  } catch {
+    return ajenos;
+  }
+  const raiz = real(ruta);
+  const propios = new Set<string>();
+  for (const fila of filas) {
+    const [tipo, , origen, destino] = fila.split("\t");
+    if (!["archivo", "enlace", "semilla"].includes(tipo ?? "") || !origen || origen === "-" || !destino) continue;
+    const rel = path.relative(raiz, real(path.resolve(path.dirname(manifest), expandir(origen, home))));
+    const propio = rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+    (propio ? propios : ajenos).add(path.resolve(expandir(destino, home)));
+  }
+  for (const d of propios) ajenos.delete(d);
+  return ajenos;
+}
+
 /** Las copias instaladas (archivos comunes, no symlinks) de archivos del repo, y si son iguales a alguno de ellos. */
-export function copias(ruta: string, receta: Receta, home: string): Copia[] {
+export function copias(ruta: string, receta: Receta, home: string, env: Env): Copia[] {
   const archivos = trackeados(ruta);
   const porNombre = new Map<string, string[]>();
   for (const f of archivos) {
@@ -218,8 +253,10 @@ export function copias(ruta: string, receta: Receta, home: string): Copia[] {
     }
     for (const n of nombres) if (porNombre.has(n) && (ins.dirs.has(dir) || nombrado(n))) candidatos.add(path.join(dir, n));
   }
+  const ajenos = destinosAjenos(ruta, home, env);
   const r: Copia[] = [];
   for (const destino of [...candidatos].sort()) {
+    if (ajenos.has(path.resolve(destino))) continue;
     const fuentes = porNombre.get(path.basename(destino));
     if (!fuentes) continue;
     // un archivo que ni los instaladores nombran, en una carpeta que no es de ellos (lo instala otro repo), no es copia de éste
@@ -270,7 +307,7 @@ export async function instalarTrasIntegrar(pa: Pa, ruta: string, tocados: string
   const { receta, error } = leerReceta(ruta);
   if (error) return io.err(`pa: OJO: no instalo nada. ${error}\n`);
   const home = homeDe(env, pa);
-  const antes = copias(ruta, receta, home);
+  const antes = copias(ruta, receta, home, env);
   const setTocados = new Set(tocados);
   const tocaInstalador = tocados.some((f) => ES_INSTALADOR.test(f) || f === receta.instalar.split(/\s+/)[0]?.replace(/^\.\//, ""));
   const distintas = (cs: Copia[]) => cs.filter((c) => !c.igual && (tocaInstalador || c.fuentes.some((f) => setTocados.has(f))));
@@ -300,7 +337,7 @@ export async function instalarTrasIntegrar(pa: Pa, ruta: string, tocados: string
 
   const palabra = receta.instalar.split(/\s+/)[0]!;
   const cmd = !palabra.includes("/") && existsSync(path.join(ruta, palabra)) ? `./${receta.instalar}` : receta.instalar;
-  const foto = () => new Map(copias(ruta, receta, home).map((c) => [c.destino, marca(c.destino)]));
+  const foto = () => new Map(copias(ruta, receta, home, env).map((c) => [c.destino, marca(c.destino)]));
   const marca = (f: string) => {
     try {
       const s = statSync(f);
@@ -312,7 +349,7 @@ export async function instalarTrasIntegrar(pa: Pa, ruta: string, tocados: string
   const previa = foto();
   io.out(`pa: instalando (${cmd}) desde ${ruta}…\n`);
   const rc = await correr(cmd, ruta, log, Number(v(env, "PA_INSTALAR_MAX", "600")) || 600, env, pa.plat);
-  const despues = copias(ruta, receta, home);
+  const despues = copias(ruta, receta, home, env);
   const cambiados = despues.filter((c) => previa.get(c.destino) !== marca(c.destino));
   if (rc !== 0) {
     io.out(`pa: OJO: la instalación salió con rc ${rc}. Log: ${log}\n`);
@@ -389,7 +426,7 @@ export function cmdInstalado(pa: Pa, slug: string, ruta: string): number {
     return 1;
   }
   const home = homeDe(pa.env, pa);
-  const mal = copias(ruta, receta, home).filter((c) => !c.igual);
+  const mal = copias(ruta, receta, home, pa.env).filter((c) => !c.igual);
   if (!mal.length) {
     pa.io.out(`pa: ${slug}: sin copias instaladas distintas del repo.\n`);
     return 0;
