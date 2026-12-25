@@ -261,7 +261,7 @@ export async function cmdLimpiar(pa: Pa, args: string[], dep: { cargada?: () => 
           dec(`  ${w.nombre}: no pude mirar qué tiene, no lo toco\n`);
           continue;
         }
-        const archivos = ajenos.slice(0, TOPE_ARCHIVOS);
+        const archivos = ajenos.slice(0, TOPE_ARCHIVOS).filter((f) => !esLink(path.join(w.ruta, f))); // de un enlace se va sólo el enlace
         const mas = ajenos.length > TOPE_ARCHIVOS;
         const n = tamanoDe(w.ruta);
         let hecho = !aplicar;
