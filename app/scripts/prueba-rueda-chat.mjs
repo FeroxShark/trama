@@ -197,8 +197,14 @@ async function piezas() {
     } else ok(false, "no está el selector de esfuerzo");
 
     // El techo abierto: su desplazamiento primero, el chat cuando no le queda.
+    await a.en(alMedio);
+    await espera(250);
+    const lugar = () => [document.querySelector(".conv-zona").scrollTop, document.querySelector(".caja").getBoundingClientRect().bottom];
+    const antesAbrir = await a.en(lugar);
     await a.en(() => document.querySelector(".caja-zona .techo-linea").click());
     await espera(400);
+    const alAbrir = await a.en(lugar);
+    ok(String(antesAbrir) === String(alAbrir), `abrir el techo no mueve la caja ni lo que se está leyendo (${antesAbrir} → ${alAbrir})`);
     await a.en(() => {
       const l = document.querySelector(".techo-rollo");
       l.style.maxHeight = "3rem";

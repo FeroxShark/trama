@@ -8,7 +8,7 @@ Salieron de `AGENTS.md` (sección «Cómo se trabaja» y «Mapa rápido»): van 
 final (16 KB, 200 líneas) de `<tmp>/claude[-<uid>]/<cwd>/<sid>/tasks/<id>.output` (la ruta sale de "Output is being written to:" del resultado), con la ruta
 resuelta (`realpath.native`) antes de validar: un enlace o un `../` fuera de eso es `null`. El canal también lo llama el celular, así que NUNCA se le agrega lectura de
 rutas libres. La salida de un Agent es un enlace al transcript (fuera del temporal): queda "sin salida todavía" a propósito. Sin polling en reposo: el `setTimeout`
-(2 s) vive sólo mientras la fila está desplegada y la ventana visible. Variantes de captura: `HILOS_VARIANTE=fondo` / `fondo-abierto` en `lider-imagenes`.
+(2 s) vive sólo mientras la fila está desplegada y la ventana visible. Captura: `HILOS_VARIANTE=tres-abierto` en `lider-techo`.
 
 ## El techo de la caja: lo que está corriendo en un chat
 
