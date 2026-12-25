@@ -88,7 +88,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 .tarjeta .quien { flex: 1; min-width: 0; }
 .tarjeta b { display: block; font-weight: 600; color: var(--texto-1); }
 .tarjeta span.sub { color: var(--texto-6); font-size: 0.75rem; }
-.tarjeta .salto { flex-basis: 100%; text-align: left; }
 .chip { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.6875rem; font-weight: 500; padding: 0.1875rem 0.5rem; border-radius: 999px; border: 1px solid var(--borde-4); color: var(--texto-4); white-space: nowrap; }
 .chip i { width: 0.375rem; height: 0.375rem; border-radius: 50%; background: currentColor; }
 .chip.ok { color: var(--verde); background: var(--verde-tinte); border-color: transparent; }

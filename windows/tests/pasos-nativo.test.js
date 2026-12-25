@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const { crearAsistenteNativo, PASOS_NATIVO, A_MEDIAS } = require("../src/pasos-nativo");
 const { rutasNativas, agregarAlPath } = require("../src/nativo");
+const { TEXTOS, traductor } = require("../src/ui/textos");
 
 const EXE = "C:\\Users\\Ana\\AppData\\Local\\Programs\\Trama\\Trama.exe";
 const estadoJson = (o = {}) =>
@@ -32,6 +33,8 @@ function banco(sobre = {}) {
     pathUsuario: "C:\\Windows",
     run: null,
     estadoTrama: estadoJson(),
+    // Lo que lista `cuentas --json`: la de ChatGPT sólo está si encuentra codex.
+    cuentas: [{ id: "claude", logueado: false }, { id: "google", logueado: null }],
     ollama: null,
     fasesup: "parado",
     sup: [],
@@ -64,6 +67,7 @@ function banco(sobre = {}) {
     correrCli: async (nombre, args) => {
       b.cli.push([nombre, ...args]);
       if (nombre === "trama-estado") return { code: 0, stdout: b.estadoTrama, stderr: "" };
+      if (nombre === "cuentas" && args[0] === "--json") return { code: 0, stdout: JSON.stringify({ version: 1, cuentas: b.cuentas }), stderr: "" };
       if (nombre === "cuentas") return { code: b.importarRc ?? 0, stdout: b.importarOut ?? '{"importadas": 0, "omitidas": 0, "cuentas": []}\n', stderr: "" };
       if (nombre === "instalar-nativo") return { code: b.instaladorRc, stdout: "hecho  settings.json: destructive-guard y statusline-espejo registrados\n", stderr: "" };
       return { code: 1, stdout: "", stderr: "?" };
@@ -94,7 +98,7 @@ function banco(sobre = {}) {
 
 test("los pasos nativos no tienen WSL ni Ubuntu, y la pantalla sabe que son nativos", () => {
   assert.deepEqual(PASOS_NATIVO.map((p) => p.id), ["instalar", "sistema", "login", "ollama", "motor"]);
-  assert.ok(PASOS_NATIVO.every((p) => p.nativo && !/wsl|ubuntu/i.test(p.titulo)));
+  assert.ok(PASOS_NATIVO.every((p) => p.nativo && !/wsl|ubuntu/i.test(TEXTOS.es[`paso.${p.id}`] + TEXTOS.en[`paso.${p.id}`])));
 });
 
 test("de cero: copia el payload, corre instalar-nativo, PATH y Run, y se para en las cuentas", async () => {
@@ -229,7 +233,8 @@ test("conectar abre la consola con el CLI del proveedor; uno desconocido es un e
   const b = banco();
   await b.asistente.conectar("claude");
   await b.asistente.conectar("gemini");
-  assert.deepEqual(b.lineas, ["consola claude", "consola agy"]);
+  await b.asistente.conectar("chatgpt");
+  assert.deepEqual(b.lineas, ["consola claude", "consola agy", "consola codex login"]);
   await assert.rejects(b.asistente.conectar("otro"), /desconocido/);
 });
 
@@ -254,14 +259,14 @@ test("al instalar corre `cuentas importar-perfiles` una sola vez y muestra «Se 
   b.importarOut = '{"importadas": 2, "omitidas": 1, "cuentas": ["ana", "bruno"]}\n';
   const ev = [];
   const r = await b.asistente.avanzar((e) => ev.push(e));
-  assert.deepEqual(b.cli.filter(([n]) => n === "cuentas"), [["cuentas", "importar-perfiles", "--json"]]);
+  assert.deepEqual(b.cli.filter(([n, a]) => n === "cuentas" && a === "importar-perfiles"), [["cuentas", "importar-perfiles", "--json"]]);
   assert.ok(ev.some((e) => e.tipo === "linea" && e.texto === "Se importaron 2 cuentas de tu Trama anterior"));
   assert.equal(b.guardado.cuentasImportadas.n, 2);
   assert.equal(r.info.cuentasImportadas, 2, "la pantalla de cuentas lo recibe");
   // otra instalación (actualización): no se vuelve a correr
   b.archivos.set(b.rutas.marca, "v1");
   await b.asistente.avanzar();
-  assert.equal(b.cli.filter(([n]) => n === "cuentas").length, 1);
+  assert.equal(b.cli.filter(([n, a]) => n === "cuentas" && a === "importar-perfiles").length, 1);
 });
 
 test("sin Trama vieja (0 importadas) no dice nada; si el comando falla no frena la instalación y se reintenta", async () => {
@@ -353,4 +358,57 @@ test("dos pedidos a la vez (segundo plano y la ventana que se abre) hacen una so
   assert.equal(b.copias.length, 3);
   assert.equal(b.cli.filter(([n]) => n === "instalar-nativo").length, 1);
   assert.equal(ev.filter((e) => e.tipo === "progreso").at(-1).porcentaje, 100);
+});
+
+test("sólo con ChatGPT conectado se puede continuar, sin saltar Claude ni Gemini, y no vuelve a preguntar", async () => {
+  const b = banco();
+  b.cuentas.push({ id: "chatgpt", logueado: true });
+  b.guardado.ollamaResuelto = true;
+  const r = await b.asistente.avanzar();
+  assert.equal(r.espera, "login");
+  assert.deepEqual(r.info.codex, { instalado: true, logueado: true, saltado: false });
+  assert.equal(r.info.puedeContinuar, true);
+  await b.asistente.continuarLogin();
+  assert.equal(b.guardado.loginSaltado, undefined);
+  assert.equal((await b.asistente.avanzar()).listo, true);
+  assert.equal((await b.asistente.comprobar("login")).ok, true);
+});
+
+test("sin ninguna cuenta no se continúa; salteando las tres, sí", async () => {
+  const b = banco();
+  b.guardado.ollamaResuelto = true;
+  assert.equal((await b.asistente.avanzar()).info.puedeContinuar, false);
+  await assert.rejects(b.asistente.continuarLogin(), /al menos una cuenta/);
+  b.asistente.saltarLogin("claude");
+  b.asistente.saltarLogin("gemini");
+  assert.equal((await b.asistente.avanzar()).espera, "login", "falta ChatGPT");
+  b.asistente.saltarLogin("chatgpt");
+  assert.equal((await b.asistente.avanzar()).listo, true);
+});
+
+test("quien ya había salteado Claude y Gemini en una versión sin ChatGPT no vuelve a ver las cuentas", async () => {
+  const b = banco();
+  b.guardado = { loginHecho: true, loginSaltado: { claude: true, gemini: true } };
+  assert.equal((await b.asistente.comprobar("login")).ok, true);
+});
+
+test("ChatGPT: sin codex es «no instalado», y si `cuentas` no contesta algo legible las otras dos siguen andando", async () => {
+  const b = banco();
+  b.estadoTrama = estadoJson({ claude: { logueado: true } });
+  const sin = await b.asistente.comprobar("login");
+  assert.deepEqual(sin.codex, { instalado: false, logueado: false, saltado: false });
+  b.cuentas = undefined;
+  const roto = await b.asistente.comprobar("login");
+  assert.equal(roto.codex.instalado, false);
+  assert.equal(roto.puedeContinuar, true);
+});
+
+test("en inglés, las líneas y los errores de los pasos salen en inglés", async () => {
+  const b = banco({ t: traductor("en") });
+  const ev = [];
+  await b.asistente.avanzar((e) => ev.push(e));
+  assert.ok(ev.some((e) => e.texto === "Copying node…"));
+  await assert.rejects(b.asistente.continuarLogin(), /at least one account/);
+  b.estadoTrama = "nada";
+  await assert.rejects(b.asistente.avanzar(), /didn't return anything readable/);
 });

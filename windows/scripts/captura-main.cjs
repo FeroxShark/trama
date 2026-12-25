@@ -8,7 +8,7 @@ app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
   const w = new BrowserWindow({ width: 1180, height: 760, show: false, webPreferences: { offscreen: true } });
   w.setContentSize(1180, 760);
-  await w.loadFile(path.join(__dirname, "..", "src", "ui", "index.html"), { query: { demo } });
+  await w.loadFile(path.join(__dirname, "..", "src", "ui", "index.html"), { query: { demo, idioma: process.env.TRAMA_IDIOMA || "es" } });
   await new Promise((r) => setTimeout(r, 600));
   const img = await w.webContents.capturePage();
   fs.writeFileSync(salida, img.toPNG());

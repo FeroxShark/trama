@@ -5,20 +5,22 @@
 //   instalar  el payload del instalador (node.exe, la app compilada, los hooks .mjs, bin\*.cmd) copiado a %LOCALAPPDATA%\trama,
 //             y `instalar-nativo` (los hooks en ~/.claude/settings.json, la skill, las plantillas, el registry)
 //   sistema   bin\ en el PATH del usuario y la clave Run (Trama arranca con la sesión, en segundo plano)
-//   login     Claude o Gemini con sesión (o «lo hago después»)
+//   login     Claude, Gemini o ChatGPT con sesión: con una alcanza (o «lo hago después»)
 //   ollama    opcional; en Windows el localhost es el mismo
 //   motor     el supervisor (nativo.js) lo lanza y espera a que conteste por /rpc
 
 const { createHash, randomBytes } = require("node:crypto");
 const { ErrorPaso, parsearEstado, ultimasLineas, OLLAMA_URL } = require("./pasos-comun");
 const { MOTOR_URL_NATIVO, comandoArranque } = require("./nativo");
+const { traductor } = require("./ui/textos");
 
+// El título de cada paso lo pone la pantalla (`paso.<id>` en ui/textos.js).
 const PASOS_NATIVO = [
-  { id: "instalar", titulo: "Instalar Trama", nativo: true },
-  { id: "sistema", titulo: "Comandos y arranque", nativo: true },
-  { id: "login", titulo: "Conectar tu cuenta", nativo: true },
-  { id: "ollama", titulo: "Modelos locales (Ollama)", nativo: true },
-  { id: "motor", titulo: "Arrancar Trama", nativo: true },
+  { id: "instalar", nativo: true },
+  { id: "sistema", nativo: true },
+  { id: "login", nativo: true },
+  { id: "ollama", nativo: true },
+  { id: "motor", nativo: true },
 ];
 
 // Lo que se copia del payload a la carpeta de Trama (archivo por archivo: lo ajeno que haya adentro no se toca).
@@ -43,6 +45,7 @@ function crearAsistenteNativo(deps) {
     exe = null, // el Trama.exe instalado (sin él, en desarrollo, no se toca la clave Run)
     version = null,
     log = () => {},
+    t = traductor("es"), // (clave, vars) → el texto en el idioma de la persona (ui/textos.js)
   } = deps;
 
   const guardado = () => ({ ...(store.cargar() || {}) });
@@ -50,13 +53,26 @@ function crearAsistenteNativo(deps) {
 
   async function estadoTrama() {
     const r = await correrCli("trama-estado", ["--json"], { timeoutMs: 30000 });
-    if (r.code !== 0 && !String(r.stdout).includes("{")) throw new ErrorPaso("login", "No pude preguntarle a Trama cómo está.", ultimasLineas(r.stderr || r.stdout));
-    return parsearEstado(r.stdout);
+    if (r.code !== 0 && !String(r.stdout).includes("{")) throw new ErrorPaso("login", t("falla.estado"), ultimasLineas(r.stderr || r.stdout));
+    return parsearEstado(r.stdout, t);
+  }
+
+  // `trama-estado` no dice nada de ChatGPT y el motor (que sí lo sabe) todavía no corre: sale de `cuentas --json`, que sólo lista la
+  // cuenta de siempre de ChatGPT si encuentra `codex`. Si no se pudo saber, queda como no instalado y no frena a las otras dos.
+  async function estadoCodex() {
+    try {
+      const r = await correrCli("cuentas", ["--json"], { timeoutMs: 30000 });
+      const c = JSON.parse(String(r.stdout)).cuentas.find((x) => x.id === "chatgpt");
+      return { instalado: !!c, logueado: c?.logueado === true };
+    } catch (e) {
+      log(`cuentas --json: ${e.message}`);
+      return { instalado: false, logueado: false };
+    }
   }
 
   // ---------- instalar ----------
   /** «Se importaron N cuentas de tu Trama anterior» (una cuenta: «Se importó 1 cuenta…»). */
-  const textoImportadas = (n) => `Se ${n === 1 ? "importó 1 cuenta" : `importaron ${n} cuentas`} de tu Trama anterior`;
+  const textoImportadas = (n) => (n === 1 ? t("linea.importada") : t("linea.importadas", { n }));
 
   // Una sola vez: `cuentas importar-perfiles` copia (nunca mueve) las cuentas de Claude de una Trama vieja (perfiles_claude\) y no hace
   // nada si esa carpeta no existe. Si falla no frena la instalación y se reintenta en la próxima; el resultado queda en el estado
@@ -97,14 +113,14 @@ function crearAsistenteNativo(deps) {
       return instalando;
     },
     async copiar(emit) {
-      if (!payload.version || !disco.existe(payload.dir)) throw new ErrorPaso("instalar", "Este instalador no trae los archivos de Trama.", `falta ${payload.dir}`);
-      const noPude = (a, e) => new ErrorPaso("instalar", "No pude copiar los archivos de Trama.", `${a}: ${e.message}`);
+      if (!payload.version || !disco.existe(payload.dir)) throw new ErrorPaso("instalar", t("falla.sinArchivos"), t("falla.faltaRuta", { ruta: payload.dir }));
+      const noPude = (a, e) => new ErrorPaso("instalar", t("falla.copiar"), `${a}: ${e.message}`);
       // El total se sabe antes de empezar: el avance es de bytes copiados, entre las tres carpetas.
       const medidas = new Map();
       let total = 0;
       for (const c of CARPETAS_PAYLOAD) {
         const de = disco.unir(payload.dir, c);
-        if (!disco.existe(de)) throw new ErrorPaso("instalar", "Este instalador vino incompleto.", `falta ${de}`);
+        if (!disco.existe(de)) throw new ErrorPaso("instalar", t("falla.incompleto"), t("falla.faltaRuta", { ruta: de }));
         const m = await disco.medir(de).catch((e) => { throw noPude(de, e); });
         medidas.set(c, m);
         total += m.bytes;
@@ -133,7 +149,7 @@ function crearAsistenteNativo(deps) {
       for (const c of CARPETAS_PAYLOAD) {
         const de = disco.unir(payload.dir, c);
         const a = disco.unir(rutas.raiz, c);
-        emit({ tipo: "linea", texto: `Copiando ${c}…` });
+        emit({ tipo: "linea", texto: t("linea.copiando", { carpeta: c }) });
         let r;
         try {
           r = await disco.instalarCarpeta(de, a, marca, { medida: medidas.get(c), alAvanzar });
@@ -142,23 +158,23 @@ function crearAsistenteNativo(deps) {
         }
         if (r.apartados.length) {
           log(`instalar: ${c}: aparté ${r.apartados.length} archivo(s) en uso`);
-          emit({ tipo: "linea", texto: `Había programas usando ${r.apartados.length} archivo(s) de ${c}\\: los dejé a un lado y puse los nuevos.` });
+          emit({ tipo: "linea", texto: t("linea.enUso", { n: r.apartados.length, carpeta: c }) });
         }
         sinReemplazar.push(...r.sinReemplazar);
       }
       if (sinReemplazar.length) {
         const nombres = sinReemplazar.slice(0, 3).map((x) => x.ruta.split(/[\\/]/).slice(-2).join("\\"));
-        const mas = sinReemplazar.length > 3 ? ` y ${sinReemplazar.length - 3} más` : "";
+        const archivos = sinReemplazar.length > 3 ? t("falla.yMas", { archivos: nombres.join(", "), n: sinReemplazar.length - 3 }) : nombres.join(", ");
         throw new ErrorPaso(
           "instalar",
-          `No pude reemplazar ${nombres.join(", ")}${mas}: otro programa los tiene abiertos o en uso. Cerralo (suele ser una terminal o un servidor MCP que corre desde la carpeta de Trama) y reintentá.`,
+          t("falla.reemplazar", { archivos }),
           sinReemplazar.map((x) => `${x.ruta}: ${x.motivo}`).join("\n"),
         );
       }
-      emit({ tipo: "linea", texto: "Registrando los hooks de Claude Code…" });
+      emit({ tipo: "linea", texto: t("linea.hooks") });
       const r = await correrCli("instalar-nativo", [], { timeoutMs: 120000 });
       for (const l of String(r.stdout).split(/\r?\n/).filter(Boolean)) emit({ tipo: "linea", texto: l });
-      if (r.code === -1) throw new ErrorPaso("instalar", "No pude correr el instalador de Trama.", ultimasLineas(r.stderr));
+      if (r.code === -1) throw new ErrorPaso("instalar", t("falla.instalador"), ultimasLineas(r.stderr));
       // Con avisos (un settings.json que no se pudo tocar) se sigue: el motor anda igual; quedan en el registro.
       if (r.code !== 0) log(`instalar-nativo terminó con ${r.code}:\n${ultimasLineas(r.stdout + r.stderr)}`);
       await importarCuentasViejas(emit);
@@ -176,10 +192,10 @@ function crearAsistenteNativo(deps) {
       return { ok: enPath && conArranque, enPath, conArranque };
     },
     async hacer(emit) {
-      emit({ tipo: "linea", texto: "Sumando los comandos de Trama (pa, trama-estado…) a tu PATH…" });
+      emit({ tipo: "linea", texto: t("linea.path") });
       await pathUsuario.agregar(rutas.bin);
       if (exe) {
-        emit({ tipo: "linea", texto: "Trama va a arrancar con Windows, en segundo plano…" });
+        emit({ tipo: "linea", texto: t("linea.arranque") });
         await arranque.registrar(comandoArranque(exe));
       }
       return {};
@@ -187,40 +203,43 @@ function crearAsistenteNativo(deps) {
   };
 
   // ---------- login ----------
-  const PROVEEDORES_LOGIN = { claude: "claude", gemini: "agy" };
+  const PROVEEDORES_LOGIN = { claude: "claude", gemini: "agy", chatgpt: "codex login" };
   const pasoLogin = {
     async comprobar() {
-      const e = await estadoTrama();
+      const [e, dicho] = await Promise.all([estadoTrama(), estadoCodex()]);
       const g = guardado();
       const saltado = g.loginSaltado || {};
       const claude = { ...e.claude, saltado: !!saltado.claude };
       const agy = { ...e.agy, saltado: !!saltado.gemini };
+      const codex = { ...dicho, saltado: !!saltado.chatgpt };
       const resuelto = (p) => p.logueado || p.saltado;
-      const algunaConectada = claude.logueado || agy.logueado;
-      const ok = resuelto(claude) && resuelto(agy) ? true : algunaConectada && !!g.loginHecho;
-      return { ok, claude, agy, puedeContinuar: algunaConectada, nativo: true, cuentasImportadas: (g.cuentasImportadas && g.cuentasImportadas.n) || 0 };
+      const algunaConectada = claude.logueado || agy.logueado || codex.logueado;
+      // Quien ya había pasado este paso salteando Claude y Gemini, cuando ChatGPT no estaba, no lo ve de nuevo por la tarjeta nueva.
+      const pasado = !!g.loginHecho && (algunaConectada || (resuelto(claude) && resuelto(agy)));
+      const ok = pasado || [claude, agy, codex].every(resuelto);
+      return { ok, claude, agy, codex, puedeContinuar: algunaConectada, nativo: true, cuentasImportadas: (g.cuentasImportadas && g.cuentasImportadas.n) || 0 };
     },
   };
 
   function saltarLogin(proveedor) {
-    if (!Object.hasOwn(PROVEEDORES_LOGIN, proveedor)) throw new Error(`Proveedor desconocido: ${proveedor}`);
+    if (!Object.hasOwn(PROVEEDORES_LOGIN, proveedor)) throw new Error(t("falla.proveedor", { proveedor }));
     guardar({ loginSaltado: { ...(guardado().loginSaltado || {}), [proveedor]: true } });
   }
 
   async function continuarLogin() {
     const c = await pasoLogin.comprobar();
-    if (!c.puedeContinuar) throw new Error("Conectá al menos una cuenta (Claude o Gemini), o elegí «lo hago después» en las dos.");
+    if (!c.puedeContinuar) throw new Error(t("falla.sinCuenta"));
     guardar({ loginHecho: true });
   }
 
   async function cuentas() {
-    const e = await estadoTrama();
-    return { claude: e.claude, agy: e.agy };
+    const [e, codex] = await Promise.all([estadoTrama(), estadoCodex()]);
+    return { claude: e.claude, agy: e.agy, codex };
   }
 
   async function conectar(proveedor) {
     const cli = Object.hasOwn(PROVEEDORES_LOGIN, proveedor) ? PROVEEDORES_LOGIN[proveedor] : null;
-    if (!cli) throw new Error(`Proveedor desconocido: ${proveedor}`);
+    if (!cli) throw new Error(t("falla.proveedor", { proveedor }));
     await abrirConsola(cli);
   }
 
@@ -256,11 +275,11 @@ function crearAsistenteNativo(deps) {
       return { ok: f === "vivo" || f === "adoptado" };
     },
     async hacer(emit) {
-      emit({ tipo: "linea", texto: "Arrancando el motor de Trama…" });
+      emit({ tipo: "linea", texto: t("linea.motor") });
       await supervisor.iniciar();
       if (await supervisor.esperarVivo(60000)) return {};
       const e = supervisor.estado();
-      throw new ErrorPaso("motor", "El motor de Trama no arrancó.", [e.ultimo, ultimasLineas(disco.leer(rutas.logMotor) || "", 20)].filter(Boolean).join("\n"));
+      throw new ErrorPaso("motor", t("falla.motor"), [e.ultimo, ultimasLineas(disco.leer(rutas.logMotor) || "", 20)].filter(Boolean).join("\n"));
     },
   };
 
@@ -291,7 +310,7 @@ function crearAsistenteNativo(deps) {
       emit({ tipo: "inicia", paso: id, actualizacion: !!c.actualizacion });
       await p.hacer((e) => emit({ ...e, paso: id }));
       c = await p.comprobar();
-      if (!c.ok) throw new ErrorPaso(id, "El paso terminó pero el sistema sigue sin estar listo.");
+      if (!c.ok) throw new ErrorPaso(id, t("falla.sigueSinEstar"));
       emit({ tipo: "ok", paso: id });
     }
     if (!guardado().loginHecho) guardar({ loginHecho: true });

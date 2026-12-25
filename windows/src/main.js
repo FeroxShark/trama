@@ -23,17 +23,20 @@ const { crearCanalesVentana } = require("./ventana");
 const { crearAlmacen } = require("./arranque-seguro");
 const discoInstalacion = require("./disco-instalacion");
 const salud = require("./salud-eventos");
+const { elegirIdioma, idiomaGuardado } = require("./idioma");
+const { ENLACES } = require("./ui/enlaces");
+const { traductor } = require("./ui/textos");
 const { atenderSenales, crearVersionAnterior, fsCrudo, instalacionDe, lanzarRestauracion } = require("./version-anterior");
 
 // TRAMA_CAPTURA=<png> (sólo para la prueba de arranque sin Windows): offscreen, foto a los 4 s y sale.
 const CAPTURA = process.env.TRAMA_CAPTURA || "";
 
 const COLOR_FONDO = "#0a0a0a";
-const ENLACES_OK = new Set(["https://ollama.com/download", "https://ollama.com"]);
+const ENLACES_OK = new Set([...Object.values(ENLACES), "https://ollama.com"]);
 // Lo mismo que CHANGELOG de app/electron/actualizacion.ts (la página de Trama lo abre por "claude:changelog").
 const CHANGELOG = "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md";
-// Los textos del menú de la bandeja: la página los manda ya traducidos (bandeja:textos); esto es lo que hay hasta que llegan.
-let textosBandeja = { abrir: "Abrir Trama", cerrar: "Salir (apaga el motor y los líderes)" };
+// Los textos del menú de la bandeja: la página los manda ya traducidos (bandeja:textos); hasta que llegan van los de ui/textos.js.
+let textosBandeja = null;
 
 // El desinstalador de Windows (build/installer.nsh) nos llama con --desinstalar: quita lo que Trama dejó fuera de su
 // carpeta, sin ventana y sin candado de instancia única. Su userData va a una carpeta temporal para no recrear ni
@@ -106,6 +109,10 @@ function versionPayload(dir = dirPayload()) {
 const guardiaFoco = crearGuardiaFoco();
 
 const rutasNativas = nativo.rutasNativas();
+
+// Se mira en cada texto: la persona puede elegir otro idioma en Trama con la carcasa andando. `getLocale` vale desde `ready`.
+const idioma = () => elegirIdioma({ guardado: idiomaGuardado(rutasNativas.preferencias), sistema: app.getLocale() });
+const t = (clave, vars) => traductor(idioma())(clave, vars);
 const supervisor = nativo.crearSupervisor({
   lanzar: nativo.lanzarMotor(rutasNativas),
   chequear: nativo.chequearRpc({ token: () => nativo.leerToken(rutasNativas.token) }),
@@ -121,7 +128,7 @@ const supervisor = nativo.crearSupervisor({
 });
 
 // La limpieza sólo ve el lado de Windows (manifiesto-nativo.js), con el PATH de usuario.
-const limpieza = crearLimpiezaNativa({ win: { ...entornoWindows(), path: nativo.pathUsuario() }, estado: store, version: app.getVersion() });
+const limpieza = crearLimpiezaNativa({ win: { ...entornoWindows(), path: nativo.pathUsuario(process.env, t) }, estado: store, version: app.getVersion() });
 
 const disco = {
   existe: (r) => fs.existsSync(r),
@@ -144,8 +151,8 @@ const asistente = crearAsistenteNativo({
   payload: { get dir() { return dirPayloadNativo(); }, get version() { return versionPayload(dirPayloadNativo()); } },
   disco,
   correrCli: nativo.correrCli(rutasNativas),
-  pathUsuario: nativo.pathUsuario(),
-  arranque: nativo.arranqueSesion(),
+  pathUsuario: nativo.pathUsuario(process.env, t),
+  arranque: nativo.arranqueSesion(undefined, t),
   supervisor,
   abrirConsola: nativo.abrirConsolaNativa(rutasNativas),
   fetch: (...a) => fetch(...a),
@@ -153,6 +160,7 @@ const asistente = crearAsistenteNativo({
   exe: process.platform === "win32" && app.isPackaged ? process.execPath : null,
   version: app.getVersion(),
   log,
+  t,
 });
 
 function enviar(canal, dato) {
@@ -161,7 +169,7 @@ function enviar(canal, dato) {
 
 function mostrarAsistente() {
   enMotor = false;
-  return ventana.loadFile(path.join(__dirname, "ui", "index.html"));
+  return ventana.loadFile(path.join(__dirname, "ui", "index.html"), { query: { idioma: idioma() } });
 }
 
 let limpiezaProgramada = false;
@@ -213,7 +221,7 @@ function correrAsistente() {
         (e) => {
           traerAlFrente();
           log(`${e.paso || "?"}: ${e.message}\n${e.detalle || e.stack || ""}`);
-          return { error: { paso: e.paso || null, mensaje: e instanceof ErrorPaso ? e.message : `Algo falló sin que lo esperara: ${e.message}`, detalle: e.detalle || "" } };
+          return { error: { paso: e.paso || null, mensaje: e instanceof ErrorPaso ? e.message : t("error.inesperado", { motivo: e.message }), detalle: e.detalle || "" } };
         },
       )
       .finally(() => {
@@ -229,11 +237,11 @@ const AVISO_JS = (version) => `(() => {
   const d = document.createElement("div");
   d.id = "trama-carcasa-aviso";
   d.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:2147483647;display:flex;gap:10px;align-items:center;padding:6px 8px 6px 12px;background:#171717;color:#e5e5e5;border:1px solid #333;border-radius:999px;font:12px system-ui,sans-serif";
-  const t = document.createElement("span"); t.textContent = ${JSON.stringify(`Trama ${version} está lista`)};
-  const b = document.createElement("button"); b.textContent = "Reiniciar";
+  const s = document.createElement("span"); s.textContent = ${JSON.stringify(t("actualizacion.lista", { version }))};
+  const b = document.createElement("button"); b.textContent = ${JSON.stringify(t("actualizacion.reiniciar"))};
   b.style.cssText = "all:unset;cursor:pointer;padding:3px 10px;border-radius:999px;background:#fafafa;color:#0a0a0a;font-weight:500";
   b.onclick = () => window.carcasa.reiniciarParaActualizar();
-  d.append(t, b); document.body.append(d);
+  d.append(s, b); document.body.append(d);
 })()`;
 
 const actualizador = { instalar() {}, buscar: async () => {}, refrescar: async () => {}, bajada: () => false };
@@ -312,8 +320,8 @@ async function bajarMotorNativo() {
 
 async function desinstalar() {
   await bajarMotorNativo();
-  const lista = (items) => items.map((i) => `• ${i.que}`).join("\n");
-  const preguntar = (opts) => dialog.showMessageBox({ type: "question", noLink: true, defaultId: 0, cancelId: 0, title: "Quitar Trama", ...opts });
+  const lista = (items) => items.map((i) => `• ${t(`que.${i.id}`)}`).join("\n");
+  const preguntar = (opts) => dialog.showMessageBox({ type: "question", noLink: true, defaultId: 0, cancelId: 0, title: t("quitar.titulo"), ...opts });
   let plan;
   try {
     plan = await limpieza.planificar({ modo: "desinstalar" });
@@ -325,9 +333,9 @@ async function desinstalar() {
   const ids = [];
   if (quitar.length) {
     const r = await preguntar({
-      message: "Trama también instaló cosas fuera de su carpeta.",
-      detail: `${lista(quitar)}\n\nNo se toca nada tuyo: ni tus proyectos, ni el tablero, ni las sesiones, ni tus cuentas de Claude y Gemini.`,
-      buttons: ["Quitar todo eso", "Dejarlo"],
+      message: t("quitar.fuera"),
+      detail: t("quitar.fueraDetalle", { lista: lista(quitar) }),
+      buttons: [t("quitar.todo"), t("quitar.dejarlo")],
       cancelId: 1,
     });
     if (r.response === 0) ids.push(...quitar.map((i) => i.id));
@@ -336,9 +344,9 @@ async function desinstalar() {
   const borrarDatos = [];
   if (datos.length) {
     const r = await preguntar({
-      message: "¿Borrar también los datos de Trama en Windows?",
-      detail: `${lista(datos)}\n\nSi pensás volver a instalarla, conservalos.`,
-      buttons: ["Conservarlos", "Borrarlos"],
+      message: t("quitar.datos"),
+      detail: t("quitar.datosDetalle", { lista: lista(datos) }),
+      buttons: [t("quitar.conservar"), t("quitar.borrar")],
       cancelId: 0,
     });
     if (r.response === 1) borrarDatos.push(...datos.map((i) => i.id));
@@ -356,8 +364,8 @@ async function desinstalar() {
     await dialog.showMessageBox({
       type: "info",
       noLink: true,
-      title: "Quitar Trama",
-      message: "Esto queda en tu máquina",
+      title: t("quitar.titulo"),
+      message: t("quitar.queda"),
       detail: lista(quedan),
     });
   }
@@ -465,9 +473,9 @@ function mostrarVentana() {
 // El ícono de la bandeja es lo que queda cuando la ventana está cerrada (o arrancó con la sesión, sin ventana).
 function menuBandeja() {
   return Menu.buildFromTemplate([
-    { label: textosBandeja.abrir, click: () => mostrarVentana() },
+    { label: textosBandeja?.abrir ?? t("bandeja.abrir"), click: () => mostrarVentana() },
     { type: "separator" },
-    { label: textosBandeja.cerrar, click: () => app.quit() },
+    { label: textosBandeja?.cerrar ?? t("bandeja.cerrar"), click: () => app.quit() },
   ]);
 }
 function crearBandeja() {

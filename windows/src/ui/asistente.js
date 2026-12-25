@@ -1,26 +1,17 @@
 "use strict";
 // El asistente en pantalla: una pantalla por paso. La lógica (qué falta, qué hacer) está en el main
 // (src/pasos-nativo.js); esto sólo pinta lo que ese devuelve y manda los clics. Todo texto entra por
-// textContent: nada de innerHTML.
+// textContent: nada de innerHTML. Las palabras están en textos.js (es y en) y las páginas oficiales en enlaces.js: acá no va ninguna suelta.
 
-const TEXTOS = {
-  abriendo: { t: "Abriendo Trama…", d: "Un momento." },
-  login: { t: "Conectá tus cuentas", d: "Trama usa tu propio Claude Code y tu Gemini (agy). Con una alcanza: conectá la que tengas o las dos. Lo que dejes para después lo conectás desde Ajustes." },
-  ollama: { t: "Modelos locales", d: "Opcional: con Ollama podés correr modelos en tu propia PC." },
-  motor: { t: "Arrancando Trama", d: "Casi listo." },
-};
-
-// Los pasos de instalación (pasos-nativo.js).
-const TEXTOS_INSTALACION = {
-  instalar: {
-    t: "Instalando Trama",
-    d: "Copiamos el motor y sus herramientas a tu carpeta de usuario. Tarda un momento.",
-    n: "Trama corre directo en Windows: no hace falta WSL ni Linux.",
-  },
-  instalarAct: { t: "Actualizando el motor", d: "Hay una versión nueva. Queda lista en un momento." },
-  sistema: { t: "Comandos y arranque", d: "Sumamos los comandos de Trama a tu PATH y la dejamos arrancando con Windows, en segundo plano. No pide permiso de administrador." },
-};
-const texto = (clave) => TEXTOS_INSTALACION[clave] || TEXTOS[clave];
+const consulta = new URLSearchParams(location.search);
+const idioma = consulta.get("idioma") === "es" ? "es" : "en";
+const t = traductor(idioma);
+// Lo que va en cada tarjeta de cuentas: `info` es la clave con que lo manda el main y `programa`, lo que hay que instalar.
+const PROVEEDORES = [
+  { clave: "claude", info: "claude", nombre: "Claude", programa: "Claude Code" },
+  { clave: "gemini", info: "agy", nombre: "Gemini", programa: "Antigravity CLI" },
+  { clave: "chatgpt", info: "codex", nombre: "ChatGPT", programa: "Codex CLI" },
+];
 
 const ahora = { paso: "abriendo", pasos: [], hechos: new Set(), lineas: [], actualizando: false, conectado: null, sondeo: null, ocupado: false, avance: null };
 const $ = (id) => document.getElementById(id);
@@ -40,37 +31,36 @@ function pintarProgreso() {
   const lista = $("progreso");
   lista.replaceChildren(...ahora.pasos.map((p) => h("li", { "data-estado": ahora.hechos.has(p.id) ? "ok" : p.id === ahora.paso ? "actual" : "" })));
   const i = ahora.pasos.findIndex((p) => p.id === ahora.paso);
-  $("contador").textContent = i >= 0 ? `Paso ${i + 1} de ${ahora.pasos.length}` : "";
+  $("contador").textContent = i >= 0 ? t("contador", { n: i + 1, total: ahora.pasos.length }) : "";
 }
 
 // Con `avance` (0–100, mientras se copian los archivos) la barra mide y dice el porcentaje; sin él, sólo muestra que algo corre.
 function barra() {
-  if (ahora.avance === null) return [h("div", { class: "barra", role: "progressbar", "aria-label": "En curso" }, h("i"))];
-  const b = h("div", { class: "barra medida", role: "progressbar", "aria-label": "Copiando archivos", "aria-valuemin": 0, "aria-valuemax": 100 }, h("i"));
-  const t = h("p", { class: "nota avance" });
-  medirBarra(b, t);
-  return [b, t];
+  if (ahora.avance === null) return [h("div", { class: "barra", role: "progressbar", "aria-label": t("enCurso") }, h("i"))];
+  const b = h("div", { class: "barra medida", role: "progressbar", "aria-label": t("copiando"), "aria-valuemin": 0, "aria-valuemax": 100 }, h("i"));
+  const p = h("p", { class: "nota avance" });
+  medirBarra(b, p);
+  return [b, p];
 }
-function medirBarra(b, t) {
+function medirBarra(b, p) {
   b.setAttribute("aria-valuenow", ahora.avance);
   b.firstChild.style.width = `${ahora.avance}%`;
-  t.textContent = `Copiando archivos: ${ahora.avance} %`;
+  p.textContent = t("copiandoAvance", { n: ahora.avance });
 }
-const registro = () => h("ul", { class: "registro", "aria-label": "Detalle" }, ahora.lineas.slice(-6).map((l) => h("li", {}, l)));
+const registro = () => h("ul", { class: "registro", "aria-label": t("detalle") }, ahora.lineas.slice(-6).map((l) => h("li", {}, l)));
 
 function pantallaTrabajo(clave) {
-  const x = texto(clave);
-  return [h("h1", {}, x.t), h("p", {}, x.d), x.n ? h("p", { class: "nota ancho" }, x.n) : null, ...barra(), ahora.lineas.length ? registro() : null];
+  return [h("h1", {}, t(`${clave}.t`)), h("p", {}, t(`${clave}.d`)), clave === "instalar" ? h("p", { class: "nota ancho" }, t("instalar.n")) : null, ...barra(), ahora.lineas.length ? registro() : null];
 }
 
 function pantallaError(e) {
-  const nombre = (ahora.pasos.find((p) => p.id === e.paso) || {}).titulo;
+  const paso = ahora.pasos.some((p) => p.id === e.paso) ? t(`paso.${e.paso}`) : null;
   return [
-    h("h1", {}, "No pudimos terminar"),
-    h("div", { class: "error", role: "alert" }, nombre ? h("b", {}, `${nombre}: `) : null, e.mensaje),
-    e.detalle ? h("details", {}, h("summary", {}, "Ver detalle"), h("pre", {}, e.detalle)) : null,
-    h("div", { class: "acciones" }, h("button", { class: "primario", onclick: () => iniciar() }, "Reintentar")),
-    h("p", { class: "nota ancho" }, `Si se repite, el registro está en %APPDATA%\\Trama-nativo\\carcasa.log.`),
+    h("h1", {}, t("error.t")),
+    h("div", { class: "error", role: "alert" }, paso ? h("b", {}, t("error.paso", { paso })) : null, e.mensaje),
+    e.detalle ? h("details", {}, h("summary", {}, t("error.detalle")), h("pre", {}, e.detalle)) : null,
+    h("div", { class: "acciones" }, h("button", { class: "primario", onclick: () => iniciar() }, t("error.reintentar"))),
+    h("p", { class: "nota ancho" }, t("error.registro")),
   ];
 }
 
@@ -79,38 +69,45 @@ function chip(texto, ok) {
 }
 
 function estadoProveedor(p) {
-  return p.logueado ? "Conectado" : p.saltado ? "Lo hago después" : p.instalado ? "Sin conectar" : "No instalado";
+  return t(p.logueado ? "login.conectado" : p.saltado ? "login.despues" : p.instalado ? "login.sinConectar" : "login.noInstalado");
 }
 
 function pantallaLogin(info) {
-  const tarjeta = (clave, nombre, boton, prov) =>
+  const provs = PROVEEDORES.map((p) => ({ ...p, ...info[p.info] }));
+  // Sin el programa no hay nada que conectar: el botón lleva a la página oficial (enlaces.js) y no abre ninguna consola.
+  const boton = (p) =>
+    p.logueado
+      ? null
+      : p.instalado
+        ? h("button", { class: ahora.conectado || info.puedeContinuar ? "" : "primario", onclick: () => conectar(p.clave) }, t("login.conectar", { nombre: p.nombre }))
+        : h("button", { onclick: () => window.carcasa.abrir(ENLACES[p.clave]) }, t("login.instalar", { nombre: p.nombre }));
+  const tarjeta = (p) =>
     h(
       "div",
       { class: "tarjeta" },
-      h("div", { class: "quien" }, h("b", {}, nombre), h("span", { class: "sub" }, prov.instalado || prov.logueado ? "Con tu cuenta personal" : "Hay que instalarlo primero")),
-      chip(estadoProveedor(prov), prov.logueado),
-      prov.logueado ? null : h("button", { class: ahora.conectado || info.puedeContinuar ? "" : "primario", onclick: () => conectar(clave) }, boton),
-      prov.logueado || prov.saltado ? null : h("button", { class: "suave salto", onclick: () => saltarLogin(clave) }, "Seguir sin iniciar sesión (lo hago después)"),
+      h("div", { class: "quien" }, h("b", {}, p.nombre), h("span", { class: "sub" }, p.instalado || p.logueado ? t("login.personal") : t("login.falta", { programa: p.programa }))),
+      chip(estadoProveedor(p), p.logueado),
+      boton(p),
     );
+  const nota = (clave, vars) => h("p", { class: "nota ancho" }, t(clave, vars));
+  const n = info.cuentasImportadas || 0;
+  const porConectar = provs.some((p) => p.instalado && !p.logueado);
   return [
-    h("h1", {}, TEXTOS.login.t),
-    h("p", {}, TEXTOS.login.d),
-    h("div", { class: "tarjetas" }, tarjeta("claude", "Claude", "Conectar Claude", info.claude), tarjeta("gemini", "Gemini", "Conectar Gemini", info.agy)),
-    info.cuentasImportadas > 0
-      ? h("p", { class: "nota ancho" }, `Se ${info.cuentasImportadas === 1 ? "importó 1 cuenta" : `importaron ${info.cuentasImportadas} cuentas`} de tu Trama anterior.`)
-      : null,
-    ahora.conectado
-      ? h("p", { class: "nota ancho" }, "Se abrió una consola. Iniciá sesión ahí y volvé: acá se detecta solo. Trama no se pone encima mientras escribís.")
-      : h("p", { class: "nota ancho" }, "Se abre una consola para que inicies sesión; Trama nunca ve tu contraseña."),
-    h("p", { class: "nota ancho" }, "Claude va a abrir tu navegador y pedir «autorizar acceso»: es normal, es el inicio de sesión de tu cuenta."),
-    info.puedeContinuar
-      ? null
-      : h("p", { class: "nota ancho" }, "Podés entrar sin cuenta (usando sólo Ollama) y conectarte después desde Ajustes: elegí «Seguir sin iniciar sesión» en las dos tarjetas."),
+    h("h1", {}, t("login.t")),
+    h("p", { class: "ancho" }, t("login.d")),
+    h("div", { class: "tarjetas" }, provs.map(tarjeta)),
+    n > 0 ? nota(n === 1 ? "login.importada" : "login.importadas", { n }) : null,
+    provs.some((p) => !p.instalado && !p.logueado) ? nota("login.comoInstalar") : null,
+    porConectar ? nota(ahora.conectado ? "login.consolaAbierta" : "login.consola") : null,
+    porConectar ? nota("login.navegador") : null,
+    info.puedeContinuar ? null : nota("login.sinCuenta"),
     h(
       "div",
       { class: "acciones" },
-      info.puedeContinuar ? h("button", { class: "primario", onclick: () => continuarLogin() }, "Continuar") : null,
-      h("button", { class: "suave", onclick: () => iniciar() }, "Revisar ahora"),
+      info.puedeContinuar ? h("button", { class: "primario", onclick: () => continuarLogin() }, t("login.continuar")) : null,
+      h("button", { class: info.puedeContinuar ? "suave" : "", onclick: (e) => revisar(e.currentTarget) }, t("login.revisar")),
+      // Con una conectada ya se puede continuar. Sin ninguna, un solo botón deja las tres para después.
+      info.puedeContinuar ? null : h("button", { class: "suave", onclick: () => saltarLogin() }, t("login.saltar")),
     ),
   ];
 }
@@ -120,15 +117,16 @@ function pantallaOllama(info) {
   const acciones = [];
   let cuerpo;
   if (info.detectado) {
-    cuerpo = h("p", { class: "ancho" }, `Detectamos Ollama en tu PC${info.modelos.length ? ` con ${info.modelos.length} modelo${info.modelos.length === 1 ? "" : "s"}` : ""}.`);
+    const n = info.modelos.length;
+    cuerpo = h("p", { class: "ancho" }, n > 1 ? t("ollama.detectadoVarios", { n }) : t(n ? "ollama.detectadoUno" : "ollama.detectado"));
   } else {
-    cuerpo = h("p", { class: "ancho" }, "No encontramos Ollama. Instalalo si querés usar modelos en tu PC; si no, podés seguir sin él y sumarlo después.");
-    acciones.push(h("button", { onclick: () => window.carcasa.abrir("https://ollama.com/download") }, "Abrir ollama.com"), h("button", { onclick: () => iniciar() }, "Ya lo instalé"));
+    cuerpo = h("p", { class: "ancho" }, t("ollama.falta"));
+    acciones.push(h("button", { onclick: () => window.carcasa.abrir(ENLACES.ollama) }, t("ollama.abrir")), h("button", { onclick: () => iniciar() }, t("ollama.yaEsta")));
   }
-  acciones.push(h("button", { class: "primario", onclick: () => saltar() }, "Continuar sin Ollama"));
+  acciones.push(h("button", { class: "primario", onclick: () => saltar() }, t("ollama.seguir")));
   return [
-    h("h1", {}, TEXTOS.ollama.t),
-    h("div", { class: "tarjeta" }, h("div", { class: "quien" }, h("b", {}, "Ollama"), h("span", { class: "sub" }, "http://localhost:11434")), chip(info.detectado ? "Detectado" : "No detectado", info.detectado)),
+    h("h1", {}, t("ollama.t")),
+    h("div", { class: "tarjeta" }, h("div", { class: "quien" }, h("b", {}, "Ollama"), h("span", { class: "sub" }, "http://localhost:11434")), chip(t(info.detectado ? "ollama.si" : "ollama.no"), info.detectado)),
     cuerpo,
     aviso ? h("p", { class: "nota ancho" }, aviso) : null,
     h("div", { class: "acciones" }, acciones),
@@ -208,19 +206,28 @@ async function iniciar() {
 async function conectar(proveedor) {
   ahora.conectado = proveedor;
   const r = await window.carcasa.conectar(proveedor);
-  if (r?.error) return pintar(pantallaError({ paso: "login", mensaje: "No pude abrir la consola.", detalle: r.error }));
+  if (r?.error) return pintar(pantallaError({ paso: "login", mensaje: t("error.consola"), detalle: r.error }));
   iniciar();
+}
+
+// Mirar las cuentas tarda unos segundos: mientras tanto el botón lo dice, y al volver se pinta de nuevo aunque nada haya cambiado.
+async function revisar(boton) {
+  if (ahora.ocupado) return;
+  boton.disabled = true;
+  boton.textContent = t("login.revisando");
+  ahora.firma = null;
+  await iniciar();
 }
 
 async function continuarLogin() {
   const r = await window.carcasa.continuarLogin();
-  if (r?.error) return pintar(pantallaError({ paso: "login", mensaje: "No pude seguir.", detalle: r.error }));
+  if (r?.error) return pintar(pantallaError({ paso: "login", mensaje: t("error.seguir"), detalle: r.error }));
   ahora.firma = null;
   iniciar();
 }
 
-async function saltarLogin(proveedor) {
-  await window.carcasa.saltarLogin(proveedor);
+async function saltarLogin() {
+  for (const p of PROVEEDORES) await window.carcasa.saltarLogin(p.clave);
   ahora.firma = null;
   iniciar();
 }
@@ -233,37 +240,34 @@ async function saltar() {
 
 function avisoActualizacion(a) {
   const cont = $("actualizacion");
-  if (!a || a.fase !== "lista") return cont.replaceChildren(a?.fase === "descargando" ? `Descargando la versión ${a.version}…` : "");
-  cont.replaceChildren(`Trama ${a.version} está lista · `, h("button", { class: "suave", onclick: () => window.carcasa.reiniciarParaActualizar() }, "Reiniciar"));
+  if (!a || a.fase !== "lista") return cont.replaceChildren(a?.fase === "descargando" ? t("actualizacion.bajando", { version: a.version }) : "");
+  cont.replaceChildren(`${t("actualizacion.lista", { version: a.version })} · `, h("button", { class: "suave", onclick: () => window.carcasa.reiniciarParaActualizar() }, t("actualizacion.reiniciar")));
 }
 
 // ?demo=<pantalla> pinta una pantalla sin hablar con el main (capturas y diseño).
 function demo(nombre) {
-  ahora.pasos = [
-    { id: "instalar", titulo: "Instalar Trama" }, { id: "sistema", titulo: "Comandos y arranque" }, { id: "login", titulo: "Conectar tu cuenta" },
-    { id: "ollama", titulo: "Modelos locales (Ollama)" }, { id: "motor", titulo: "Arrancar Trama" },
-  ];
+  ahora.pasos = ["instalar", "sistema", "login", "ollama", "motor"].map((id) => ({ id }));
   $("version").textContent = "Trama";
-  const previos = { instalar: [], login: ["instalar", "sistema"], "login-uno": ["instalar", "sistema"], ollama: ["instalar", "sistema", "login"], error: [] };
+  const previos = { instalar: [], login: ["instalar", "sistema"], "login-uno": ["instalar", "sistema"], "login-nada": ["instalar", "sistema"], ollama: ["instalar", "sistema", "login"], error: [] };
   ahora.hechos = new Set(previos[nombre] || []);
-  if (nombre === "login" || nombre === "login-uno") {
+  const cuenta = (instalado, logueado = false) => ({ instalado, logueado });
+  const cuentas = {
+    login: { claude: cuenta(true), agy: cuenta(true), codex: cuenta(true) },
+    "login-uno": { claude: cuenta(false), agy: cuenta(true), codex: cuenta(true, true), puedeContinuar: true },
+    "login-nada": { claude: cuenta(false), agy: cuenta(false), codex: cuenta(false) },
+  };
+  if (Object.hasOwn(cuentas, nombre)) {
     ahora.paso = "login";
-    pintar(
-      pantallaLogin(
-        nombre === "login-uno"
-          ? { claude: { instalado: true, logueado: true }, agy: { instalado: true, logueado: false }, puedeContinuar: true }
-          : { claude: { instalado: true, logueado: false }, agy: { instalado: true, logueado: false } },
-      ),
-    );
+    pintar(pantallaLogin(cuentas[nombre]));
   } else if (nombre === "ollama") {
     ahora.paso = "ollama";
     pintar(pantallaOllama({ detectado: true, modelos: ["qwen3-coder:30b"] }));
   } else if (nombre === "error") {
     ahora.paso = "instalar";
-    pintar(pantallaError({ paso: "instalar", mensaje: "No pude correr el instalador de Trama.", detalle: "EPERM: operation not permitted, copyfile 'node.exe'" }));
+    pintar(pantallaError({ paso: "instalar", mensaje: t("falla.instalador"), detalle: "EPERM: operation not permitted, copyfile 'node.exe'" }));
   } else {
     ahora.paso = "instalar";
-    ahora.lineas = ["Copiando node…", "Copiando app…"];
+    ahora.lineas = ["node", "app"].map((carpeta) => t("linea.copiando", { carpeta }));
     ahora.avance = 42;
     pintar(pantallaTrabajo("instalar"));
   }
@@ -271,7 +275,9 @@ function demo(nombre) {
 }
 
 async function arrancar() {
-  const demoId = new URLSearchParams(location.search).get("demo");
+  document.documentElement.lang = idioma;
+  $("progreso").setAttribute("aria-label", t("progreso"));
+  const demoId = consulta.get("demo");
   if (demoId) return demo(demoId);
   ahora.pasos = await window.carcasa.pasos();
   $("version").textContent = `Trama ${await window.carcasa.version()}`;

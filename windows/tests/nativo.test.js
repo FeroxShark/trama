@@ -321,3 +321,12 @@ test("supervisor: parar() con un adoptado sin pid legible no mata nada ni tira",
   await b.sup.parar();
   assert.deepEqual(b.matados, []);
 });
+
+test("la consola de login encuentra lo que se instaló con Trama abierta: suma al final las carpetas de los instaladores, sin repetir", () => {
+  const rutas = n.rutasNativas({ LOCALAPPDATA: "C:\\L", USERPROFILE: "C:\\U" });
+  const env = { LOCALAPPDATA: "C:\\L", APPDATA: "C:\\R", Path: "C:\\Windows;C:\\R\\npm" };
+  const partes = n.entornoConsola(env, rutas).Path.split(";");
+  assert.deepEqual(partes.slice(0, 3), ["C:\\L\\trama\\bin", "C:\\Windows", "C:\\R\\npm"]);
+  assert.deepEqual(partes.slice(-3), ["C:\\U\\.local\\bin", "C:\\L\\agy\\bin", "C:\\L\\Programs\\OpenAI\\Codex\\bin"]);
+  assert.equal(partes.filter((p) => p === "C:\\R\\npm").length, 1);
+});

@@ -10,6 +10,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
+const { traductor } = require("./ui/textos");
 
 const PUERTO = 8791;
 const MOTOR_URL_NATIVO = `http://localhost:${PUERTO}`;
@@ -429,17 +430,18 @@ if ($k -ne $null) { $k.DeleteValue($env:TRAMA_NOMBRE, $false); $k.Close() }`;
 // acento del perfil («José») llegaría roto, y al reescribir el PATH se perdería esa entrada.
 const deBase64 = (s) => Buffer.from(String(s).trim(), "base64").toString("utf8");
 
-function falla(r, que) {
-  if (r.code !== 0) throw Object.assign(new Error(`No pude ${que}.`), { detalle: String(r.stderr || r.stdout).trim().slice(-600) });
+/** Tira el error `clave` (ui/textos.js) si el comando falló. */
+function falla(r, clave, t) {
+  if (r.code !== 0) throw Object.assign(new Error(t(clave)), { detalle: String(r.stderr || r.stdout).trim().slice(-600) });
   return r;
 }
 
 const expandirCon = (env) => (s) => String(s).replace(/%([^%]+)%/g, (m, n) => env[Object.keys(env).find((k) => k.toLowerCase() === n.toLowerCase()) || ""] ?? m);
 
 /** El PATH de usuario (HKCU\Environment): leer, sumar y quitar la carpeta bin de Trama. */
-function pathUsuario(env = process.env) {
+function pathUsuario(env = process.env, t = traductor("es")) {
   const expandir = expandirCon(env);
-  const leer = async () => deBase64(falla(await ps(PS_LEER_PATH), "leer el PATH de tu usuario").stdout);
+  const leer = async () => deBase64(falla(await ps(PS_LEER_PATH), "falla.leerPath", t).stdout);
   return {
     async tiene(carpeta) {
       return agregarAlPath(await leer(), carpeta, expandir) === null;
@@ -447,29 +449,29 @@ function pathUsuario(env = process.env) {
     async agregar(carpeta) {
       const nuevo = agregarAlPath(await leer(), carpeta, expandir);
       if (nuevo === null) return false;
-      falla(await ps(PS_ESCRIBIR_PATH, { TRAMA_VALOR: nuevo }), "agregar Trama al PATH de tu usuario");
+      falla(await ps(PS_ESCRIBIR_PATH, { TRAMA_VALOR: nuevo }), "falla.agregarPath", t);
       return true;
     },
     async quitar(carpeta) {
       const nuevo = quitarDelPath(await leer(), carpeta, expandir);
       if (nuevo === null) return false;
-      falla(await ps(PS_ESCRIBIR_PATH, { TRAMA_VALOR: nuevo }), "quitar Trama del PATH de tu usuario");
+      falla(await ps(PS_ESCRIBIR_PATH, { TRAMA_VALOR: nuevo }), "falla.quitarPath", t);
       return true;
     },
   };
 }
 
 /** La clave Run de HKCU (arrancar con la sesión, sin administrador). */
-function arranqueSesion(nombre = VALOR_RUN) {
+function arranqueSesion(nombre = VALOR_RUN, t = traductor("es")) {
   return {
     async leer() {
-      return deBase64(falla(await ps(PS_LEER_RUN, { TRAMA_NOMBRE: nombre }), "leer el arranque de Windows").stdout).trim() || null;
+      return deBase64(falla(await ps(PS_LEER_RUN, { TRAMA_NOMBRE: nombre }), "falla.leerArranque", t).stdout).trim() || null;
     },
     async registrar(comando) {
-      falla(await ps(PS_ESCRIBIR_RUN, { TRAMA_NOMBRE: nombre, TRAMA_VALOR: comando }), "registrar Trama en el arranque de Windows");
+      falla(await ps(PS_ESCRIBIR_RUN, { TRAMA_NOMBRE: nombre, TRAMA_VALOR: comando }), "falla.registrarArranque", t);
     },
     async quitar() {
-      falla(await ps(PS_QUITAR_RUN, { TRAMA_NOMBRE: nombre }), "quitar Trama del arranque de Windows");
+      falla(await ps(PS_QUITAR_RUN, { TRAMA_NOMBRE: nombre }), "falla.quitarArranque", t);
     },
   };
 }
@@ -479,12 +481,31 @@ function correrCli(rutas, env = process.env) {
   return (nombre, args = [], o = {}) => correr(rutas.node, [rutas.cli(nombre), ...args], { env: entornoMotor(env, rutas), timeoutMs: o.timeoutMs ?? 60000, cwd: carpetaDeTrabajo(rutas) });
 }
 
-/** Abre una consola de Windows (cmd) con un programa, para iniciar sesión en claude o agy. */
+/**
+ * El entorno de la consola de login: el del motor, con las carpetas donde dejan sus programas los instaladores de Claude, agy y Codex y
+ * npm. Trama arrancó antes de que la persona los instalara, así que el PATH que heredó todavía no los tiene. Van al final: lo que ya
+ * estaba en el PATH manda.
+ */
+function entornoConsola(env, rutas) {
+  const e = entornoMotor(env, rutas);
+  const w = path.win32;
+  const local = env.LOCALAPPDATA || w.join(rutas.home, "AppData", "Local");
+  const clave = Object.keys(e).find((k) => k.toLowerCase() === "path");
+  for (const d of [
+    w.join(rutas.home, ".local", "bin"),
+    w.join(local, "agy", "bin"),
+    w.join(local, "Programs", "OpenAI", "Codex", "bin"),
+    w.join(env.APPDATA || w.join(rutas.home, "AppData", "Roaming"), "npm"),
+  ]) e[clave] = agregarAlPath(e[clave], d) ?? e[clave];
+  return e;
+}
+
+/** Abre una consola de Windows (cmd) con un programa, para iniciar sesión en claude, agy o codex. */
 function abrirConsolaNativa(rutas, env = process.env) {
   return async (programa) => {
     // `start ""` (el título va vacío y entre comillas, si no lo toma como programa) abre una ventana nueva; `cmd /k` la deja
     // abierta si el programa sale con error.
-    const p = spawn("cmd.exe", ["/c", "start", "", "cmd.exe", "/k", programa], { cwd: carpetaDeTrabajo(rutas), env: entornoMotor(env, rutas), detached: true, stdio: "ignore", windowsHide: false });
+    const p = spawn("cmd.exe", ["/c", "start", "", "cmd.exe", "/k", programa], { cwd: carpetaDeTrabajo(rutas), env: entornoConsola(env, rutas), detached: true, stdio: "ignore", windowsHide: false });
     p.on("error", () => {});
     p.unref();
   };
@@ -502,6 +523,7 @@ module.exports = {
   quitarDelPath,
   comandoArranque,
   entornoMotor,
+  entornoConsola,
   crearSupervisor,
   chequearRpc,
   llamarRpc,

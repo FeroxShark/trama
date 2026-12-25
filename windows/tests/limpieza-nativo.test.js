@@ -72,7 +72,7 @@ test("ejecutar quita la entrada del PATH (y sólo ésa), la clave Run y las carp
   assert.ok(w.carpetas.has(`${L}\\trama\\config`));
 });
 
-test("desinstalar con «Borrarlos» no recrea Trama-nativo, estado.json ni carcasa.log", async () => {
+for (const [sistema, borrarlos, titulo] of [["es-AR", "Borrarlos", "Quitar Trama"], ["en-US", "Delete it", "Uninstall Trama"]]) test(`desinstalar con «${borrarlos}» (${sistema}) no recrea Trama-nativo, estado.json ni carcasa.log`, async () => {
   const w = windowsFalso();
   const estado = win32.join(CARCASA, "estado.json");
   const log = win32.join(CARCASA, "carcasa.log");
@@ -95,11 +95,13 @@ test("desinstalar con «Borrarlos» no recrea Trama-nativo, estado.json ni carca
   const app = {
     getPath: () => ENV.APPDATA,
     getVersion: () => "0.2.0",
+    getLocale: () => sistema,
     setAppUserModelId() {}, setPath() {}, on() {}, exit() {},
     whenReady: () => ({ then(fn) { alEstarLista = fn; } }),
   };
+  const titulos = [];
   const dialog = {
-    showMessageBox: async ({ buttons }) => ({ response: buttons?.includes("Borrarlos") ? buttons.indexOf("Borrarlos") : 0 }),
+    showMessageBox: async ({ title, buttons }) => (titulos.push(title), { response: buttons?.includes(borrarlos) ? buttons.indexOf(borrarlos) : 0 }),
   };
   const main = require.resolve("../src/main.js");
   const cargar = createRequire(main);
@@ -115,6 +117,7 @@ test("desinstalar con «Borrarlos» no recrea Trama-nativo, estado.json ni carca
     require: (nombre) => falsos[nombre] ?? cargar(nombre),
   }, { filename: main });
   await alEstarLista();
+  assert.ok(titulos.length >= 2 && titulos.every((t) => t === titulo), titulos.join());
   assert.ok(w.borrados.includes(CARCASA));
   assert.ok(!w.carpetas.has(CARCASA));
   assert.ok(!archivos.has(estado));
