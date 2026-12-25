@@ -213,7 +213,9 @@ export class AlmacenMemoria {
   static abrir(ruta: string, opciones: { modeloId: string; dims?: number }): AlmacenMemoria {
     const dims = opciones.dims ?? DIMS_DEFECTO;
     const db = new DatabaseSync(ruta);
-    db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+    // `NORMAL`: con WAL no rompe la base y saca el `fsync` de cada documento, que con el disco ocupado trababa el motor. Un corte de luz pierde
+    // a lo sumo lo último, y el índice se rehace solo desde los archivos.
+    db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;");
     db.exec(ESQUEMA);
     const leer = (clave: string) =>
       (db.prepare("SELECT valor FROM meta WHERE clave = ?").get(clave) as { valor: string } | undefined)?.valor;

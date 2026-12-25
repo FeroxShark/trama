@@ -255,6 +255,8 @@ export function crearServicioMemoria(o: OpcionesServicio): ServicioMemoria {
     let embebio = false;
 
     for (let i = 0; i < trabajo.length; i++) {
+      // Que el motor atienda lo demás entre documento y documento: sin nada que embeber, nada de acá suelta el bucle.
+      await new Promise((ok) => setImmediate(ok));
       if (detenido) throw new Pausa("detenido");
       const d = trabajo[i];
       const sinVec = d.fragmentos.map((_, j) => j).filter((j) => vecs[i][j] === null);

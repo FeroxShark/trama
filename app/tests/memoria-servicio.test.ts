@@ -329,3 +329,25 @@ test("a una base que no tiene los índices nuevos se le crean en otro hilo sin t
   assert.match(plan("SELECT DISTINCT d.clave FROM fragmentos f CROSS JOIN documentos d ON d.clave = f.doc_clave WHERE f.embedding IS NULL AND d.fuente = ?"), /fragmentos_sin_vector/);
   c.close();
 });
+
+test("una pasada larga suelta el bucle entre documento y documento, también sin embebedor", async () => {
+  const f = fixture();
+  const DOCS = 40;
+  for (let i = 0; i < DOCS; i++) writeFileSync(path.join(f.cfg.memoriaDir, `n${i}.md`), `# Nota ${i}\ntexto ${i}\n`);
+  const emb = embedderFalso();
+  emb.st.sinServ = true;
+  const s = crear(f, { emb, r: relojFalso(), vig: vigilanciaFalsa() });
+  s.encolar("memoria");
+  let sigue = true;
+  /** Cuántos documentos había guardados en cada vuelta del bucle: si la pasada lo acapara, salta de 0 a todos. */
+  const vistos = new Set<number>();
+  const fin = s.reposo().then(() => (sigue = false));
+  while (sigue) {
+    if (existsSync(f.db)) vistos.add(contar(f.db, "SELECT count(*) n FROM sqlite_master WHERE name = 'documentos'") && contar(f.db, "SELECT count(*) n FROM documentos"));
+    await new Promise((ok) => setImmediate(ok));
+  }
+  await fin;
+  assert.equal(contar(f.db, "SELECT count(*) n FROM documentos"), DOCS);
+  assert.ok(vistos.size > DOCS / 2, `el bucle sólo corrió con ${[...vistos].join(", ")} documentos`);
+  await s.detener();
+});
