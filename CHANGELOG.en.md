@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.1
 
 - **You can avoid models that train on what you write.** Settings > OpenCode has a switch, “Don't use models that train on your data”. The model list marks which ones do and which ones are unknown.
 - **A message with a photo goes out whole.** If you press Enter while the photo is being prepared, the message waits and goes out with it. If the photo fails, it is not sent and you are told why.

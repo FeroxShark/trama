@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.1
 
 - **Podés evitar los modelos que entrenan con lo que escribís.** En Ajustes > OpenCode hay un interruptor, «No usar modelos que entrenan con tus datos». La lista de modelos marca cuáles lo hacen y de cuáles no se sabe.
 - **Un mensaje con una foto sale entero.** Si apretás Enter mientras la foto se prepara, el mensaje espera y sale con ella. Si la foto falla, no sale y te dice por qué.
