@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -100,7 +100,7 @@ async function repo(t: TestContext) {
   const enWorktree = (args: string[]) => gitOk(args, { cwd: rutaTrabajo, env });
   mkdirSync(ruta);
   await principal(["init", "-q", "-b", "main", "--template="]);
-  writeFileSync(path.join(ruta, ".gitignore"), "ignorado.txt\n");
+  writeFileSync(path.join(ruta, ".gitignore"), "ignorado.txt\n/nuevo/dist/\n");
   writeFileSync(path.join(ruta, "borrar.txt"), "anterior\n");
   writeFileSync(path.join(ruta, "editar.txt"), "anterior\n");
   await principal(["add", "--", ".gitignore", "borrar.txt", "editar.txt"]);
@@ -175,4 +175,21 @@ test("un worker que termina bien con archivos sin commitear: el RESULTADO se lo 
   await enWorktree(["commit", "-qm", "todo"]);
   assert.equal(await correr(() => {}), 0);
   assert.doesNotMatch(json(), /sin commitear/);
+});
+
+test("una carpeta `target` o `dist` que git no ignora es código: sobrevive al cierre y entra en el commit de Codex", async (t) => {
+  for (const motor of ["claude", "codex"]) {
+    const { c, correr, enWorktree } = await repo(t);
+    if (motor === "claude") Object.assign(c, { motor, modelo: "claude-sonnet-5-6" });
+    const wt = c.rutaTrabajo;
+    const poner = (rel: string) => (mkdirSync(path.dirname(path.join(wt, rel)), { recursive: true }), writeFileSync(path.join(wt, rel), "x\n"));
+    assert.equal(await correr(() => {
+      for (const r of ["src/target/a.ts", "dist/index.ts", "nuevo/dist/salida.js", "cargo/target/CACHEDIR.TAG", "cargo/target/debug/bin", "py/__pycache__/a.pyc"]) poner(r);
+    }), 0);
+    const hay = (r: string) => existsSync(path.join(wt, r));
+    assert.deepEqual([hay("src/target/a.ts"), hay("dist/index.ts")], [true, true], `${motor}: el código sigue`);
+    assert.deepEqual([hay("nuevo/dist"), hay("cargo/target"), hay("py/__pycache__")], [false, false, false], `${motor}: lo compilado se va`);
+    if (motor === "codex") assert.equal(await enWorktree(["show", "--format=", "--name-only", "HEAD"]), "dist/index.ts\nsrc/target/a.ts");
+    else assert.equal(await enWorktree(["status", "--porcelain", "--untracked-files=all"]), "?? dist/index.ts\n?? src/target/a.ts");
+  }
 });

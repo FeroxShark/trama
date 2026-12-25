@@ -8,9 +8,11 @@ import os from "node:os";
 import path from "node:path";
 import { testPosix } from "./plataforma.ts";
 import { prologo, type Env, type Pa } from "../electron/cli/pa/entorno.ts";
-import { commitearHuerfano as commitearHuerfanoBase, fijarProyecto, puestoDeRuta as puestoDeRutaBase, PUESTO_INTEGRAR, wtDePuesto as wtDePuestoBase } from "../electron/cli/pa/ramas-base.ts";
+import { commitearHuerfano as commitearHuerfanoBase, fijarProyecto, limpiarBuild as limpiarBuildBase, suciosDe as suciosDeBase, puestoDeRuta as puestoDeRutaBase, PUESTO_INTEGRAR, wtDePuesto as wtDePuestoBase } from "../electron/cli/pa/ramas-base.ts";
+import { limpiarBuild as limpiarBuildLanzar, suciosDe as suciosDeLanzar } from "../electron/cli/pa/sucios.ts";
 import {
   adoptarHuerfanas,
+  archivosAjenos,
   desenlazarCaches,
   dirsDeBuild,
   enlazarCaches,
@@ -36,7 +38,7 @@ function armar(extra: Env = {}) {
   mkdirSync(ruta, { recursive: true });
   const git = (cwd: string, ...a: string[]) => spawnSync("git", ["-C", cwd, "-c", "user.email=a@b", "-c", "user.name=x", ...a], { encoding: "utf8" });
   git(ruta, "init", "-q", "-b", "main");
-  writeFileSync(path.join(ruta, ".gitignore"), "node_modules/\n.env\n");
+  writeFileSync(path.join(ruta, ".gitignore"), "node_modules/\n.env\n/target/\n");
   git(ruta, "add", ".gitignore");
   git(ruta, "commit", "-q", "-m", "init");
   let err = "";
@@ -185,7 +187,7 @@ testPosix("huérfano: lo que dejó un worker muerto se commitea en su rama, sin 
   writeFileSync(path.join(wt, "target", "debug", "bin"), "x");
   symlinkSync(os.tmpdir(), path.join(wt, "afuera"));
   const b = await prepararWorktree(s.proy("20261028-100000-2"), "", "1");
-  assert.equal(b.codigo, 0);
+  assert.equal(b.codigo, 0, s.err());
   assert.equal(b.rama, "pa/demo/20261028-100000-2");
   assert.match(s.err(), /pa: no commiteo artefactos de build del huérfano: target\n/);
   assert.match(s.err(), /pa: OJO: 'afuera' es un symlink que apunta fuera del worktree/);
@@ -272,6 +274,8 @@ testPosix("huérfano superado: otra corrida siguió la rama desde otro puesto y 
     const a = await superada(s, (wt) => {
       writeFileSync(path.join(wt, "viejo.txt"), "medio hecho\n");
       hace(path.join(wt, "viejo.txt"));
+      mkdirSync(path.join(wt, "target")); // ignorada por git: no puede hacer que el parche salga sin los archivos nuevos
+      writeFileSync(path.join(wt, "target", "bin"), "x");
     });
     const wt = a.rutaTrabajo;
     if (barrer === "lanzar") assert.equal((await prepararWorktree(s.proy("20261111-000000-3"), "", "1")).codigo, 0);
@@ -425,6 +429,26 @@ testPosix("build: dirs por nombre o CACHEDIR.TAG (no trackeados, no enlaces); bo
   assert.equal(existsSync(path.join(wt, "models", "hf", "CACHEDIR.TAG")), true);
   assert.equal(existsSync(path.join(wt, "dist", "versionado.js")), true);
   assert.equal(existsSync(path.join(shared, "pkg", "index.js")), true, "el node_modules compartido sigue entero");
+});
+
+testPosix("build: `src/target` y `dist` sin ignorar son trabajo: se ven sucios, no se borran, no los da por propios la limpieza y el huérfano los commitea", async () => {
+  const s = armar();
+  const t = await prepararWorktree(s.proy("t1"), "", "1");
+  const wt = t.rutaTrabajo;
+  const x = s.proy("t1");
+  const base = fijarProyecto(s.pa, "demo", s.ruta);
+  for (const r of ["src/target/a.ts", "dist/index.ts", "target/debug/bin", "__pycache__/a.pyc"]) (mkdirSync(path.dirname(path.join(wt, r)), { recursive: true }), writeFileSync(path.join(wt, r), "x\n"));
+  const sucios = ["?? dist/", "?? src/"];
+  assert.deepEqual((await suciosDe(x, wt)).sort(), sucios);
+  assert.deepEqual((await suciosDeBase(base, wt)).sort(), sucios);
+  assert.deepEqual((await suciosDeLanzar(wt, s.state, s.pa.env)).sort(), sucios);
+  assert.deepEqual((await archivosAjenos(x, wt, s.ruta))!.sort(), ["dist/index.ts", "src/target/a.ts"]);
+  await limpiarBuildLanzar(wt, s.state, s.pa.env);
+  await limpiarBuildBase(base, wt);
+  await limpiarBuild(x, wt);
+  assert.deepEqual(["src/target/a.ts", "dist/index.ts", "target", "__pycache__"].map((r) => existsSync(path.join(wt, r))), [true, true, false, false]);
+  await prepararWorktree(s.proy("t2"), "", "1");
+  assert.equal(s.git(s.ruta, "show", "--name-only", "--format=", t.rama).stdout, "dist/index.ts\nsrc/target/a.ts\n");
 });
 
 /** Un repo con package.json + package-lock.json commiteados, el node_modules del tree principal y un `npm` falso (PA_NPM). */

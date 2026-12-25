@@ -9,6 +9,7 @@ import { tomar, type Lock } from "../base/lock.ts";
 import { rutaReal } from "../proyecto-ruta.ts";
 import type { Pa } from "./entorno.ts";
 import { puestoLibre, workerVivoEn } from "./puestos.ts";
+import { aExcluir, esDeBuild, NOMBRES_BUILD } from "./dirs-build.ts";
 import { rescatarSiAjeno } from "./rescate.ts";
 import { puestoDeRuta as puestoDeRutaLanzar, raizWorktrees, wtDePuesto as wtDePuestoLanzar } from "./worktrees.ts";
 import { slugDeNombre } from "../../slug.ts";
@@ -189,7 +190,7 @@ export function rutaPorcelain(l: string): string {
 
 /** `sucios_de`: las líneas porcelain sin los dirs de build sueltos ni los symlinks sueltos que apuntan fuera del repo. */
 export async function suciosDe(x: Proy, ruta: string): Promise<string[]> {
-  const build = new Set(dirsDeBuild(x, ruta));
+  const build = new Set(await dirsDeBuildOk(x, ruta));
   const st = await gs(x, ruta, ["status", "--porcelain"]);
   const r: string[] = [];
   for (const l of st.split("\n")) {
@@ -206,8 +207,6 @@ export async function suciosDe(x: Proy, ruta: string): Promise<string[]> {
 }
 
 // ---------------------------------------------------------------- dirs de build
-
-const NOMBRES_BUILD = new Set(["target", "target-wt", "node_modules", ".venv", "dist", "__pycache__"]);
 
 function esDir(p: string): boolean {
   try {
@@ -244,9 +243,6 @@ function buscarBuild(raiz: string): string[] {
   return r;
 }
 
-/** ¿Tiene algo trackeado adentro? */
-const trackeados = (x: Proy, wt: string, rel: string) => git(["ls-files", "--", rel], { cwd: wt, env: x.pa.env }).then((r) => r.salida.trim() !== "");
-
 /** ¿`wt` está adentro de la carpeta de worktrees de pa (la larga de Linux o la corta de Windows)? */
 const adentroPuestos = (x: Proy, wt: string) => {
   const raiz = raizWorktrees(x.pa);
@@ -255,20 +251,19 @@ const adentroPuestos = (x: Proy, wt: string) => {
 
 /**
  * `dirs_de_build`: rutas relativas de los dirs de build/cache de un worktree de pa (nunca del tree principal). Con `borrar`, uno con CACHEDIR.TAG que no está en la lista de nombres sólo vale si es de cargo.
- * Ésta es la búsqueda (síncrona); el filtro de trackeados lo agrega `dirsDeBuildOk`. Para `sucios_de` alcanza con ésta: un `??` nunca
- * tiene nada trackeado.
+ * Ésta es la búsqueda (síncrona), sólo candidatos: cuáles son de compilación de verdad lo dice `dirsDeBuildOk`.
  */
-export function dirsDeBuild(x: Proy, wt: string, borrar = false): string[] {
+function dirsDeBuild(x: Proy, wt: string, borrar = false): string[] {
   if (!adentroPuestos(x, wt) || !existsSync(path.join(wt, ".git"))) return [];
   return buscarBuild(wt)
     .filter((d) => !borrar || NOMBRES_BUILD.has(path.basename(d)) || existsSync(path.join(d, ".rustc_info.json")))
     .map((d) => path.relative(wt, d).split(path.sep).join("/"));
 }
 
-/** `dirs_de_build` completo: sin los que tienen archivos trackeados (un `dist/` versionado es del proyecto). */
+/** `dirs_de_build` completo: sin los que tienen archivos trackeados (un `dist/` versionado es del proyecto) ni los que git no ignora (dirs-build.ts). */
 export async function dirsDeBuildOk(x: Proy, wt: string, borrar = false): Promise<string[]> {
   const r: string[] = [];
-  for (const rel of dirsDeBuild(x, wt, borrar)) if (!(await trackeados(x, wt, rel))) r.push(rel);
+  for (const rel of dirsDeBuild(x, wt, borrar)) if (await esDeBuild((a) => g(x, wt, a), wt, rel)) r.push(rel);
   return r;
 }
 
@@ -414,6 +409,7 @@ export async function commitearHuerfano(x: Proy, wt: string, ts = ""): Promise<b
     await g(x, wt, ["checkout", "-qB", anterior]);
   }
   const fuera = await dirsDeBuildOk(x, wt);
+  const excluidos = await aExcluir((a) => g(x, wt, a), fuera);
   if (!baseH) {
     const parche = await rescatarSiAjeno({
       git: async (a) => {
@@ -424,13 +420,13 @@ export async function commitearHuerfano(x: Proy, wt: string, ts = ""): Promise<b
       rama: anterior,
       slug: x.slug,
       dir: x.dir,
-      excluidos: fuera,
+      excluidos,
       plat: x.pa.plat,
       err: (m) => x.pa.io.err(m),
     });
     if (parche) return true;
   }
-  const agregado = await g(x, wt, ["add", "-A", "--", ".", ...fuera.map((r) => `:(exclude,literal)${r}`)]);
+  const agregado = await g(x, wt, ["add", "-A", "--", ".", ...excluidos.map((r) => `:(exclude,literal)${r}`)]);
   if (fuera.length) x.pa.io.err(`pa: no commiteo artefactos de build del huérfano: ${fuera.join(" ")}\n`);
   await excluirSymlinksExternos(x, wt);
   if (agregado.codigo !== 0 || !(await gOk(x, wt, ["diff", "--cached", "--quiet"]))) {

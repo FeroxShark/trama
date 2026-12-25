@@ -5,6 +5,7 @@ import { existsSync, lstatSync, readdirSync, realpathSync, statSync } from "node
 import path from "node:path";
 import { borrarSinSeguir } from "../base/enlaces.ts";
 import { git } from "../base/git.ts";
+import { esDeBuild, NOMBRES_BUILD } from "./dirs-build.ts";
 import type { Env } from "./entorno.ts";
 
 /** Ruta de una línea porcelain (en un rename, el destino; sin las comillas de las rutas raras). */
@@ -14,9 +15,7 @@ export function rutaPorcelain(l: string): string {
   return r.replace(/"$/, "").replace(/^"/, "");
 }
 
-const NOMBRES_BUILD = new Set(["target", "target-wt", "node_modules", ".venv", "dist", "__pycache__"]);
-
-/** `dirs_de_build`: los dirs de build sueltos (no trackeados) de un worktree de pa, relativos; con `borrar`, sólo los borrables. */
+/** `dirs_de_build`: los dirs de build sueltos (no trackeados, y `target`/`dist` sólo si git los ignora: dirs-build.ts) de un worktree de pa, relativos; con `borrar`, sólo los borrables. */
 export async function dirsDeBuild(wt: string, state: string, env: Env, borrar = false): Promise<string[]> {
   if (!wt.startsWith(path.join(state, "worktrees") + path.sep) || !existsSync(path.join(wt, ".git"))) return [];
   const hallados: string[] = [];
@@ -50,9 +49,7 @@ export async function dirsDeBuild(wt: string, state: string, env: Env, borrar = 
   for (const d of hallados) {
     const rel = path.relative(wt, d).split(path.sep).join("/");
     if (borrar && !NOMBRES_BUILD.has(path.basename(d)) && !existsSync(path.join(d, ".rustc_info.json"))) continue;
-    const r = await git(["-C", wt, "ls-files", "--", rel], { env });
-    if (r.salida.trim()) continue;
-    out.push(rel);
+    if (await esDeBuild((a) => git(["-C", wt, ...a], { env }), wt, rel)) out.push(rel);
   }
   return out;
 }

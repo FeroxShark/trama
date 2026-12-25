@@ -119,7 +119,8 @@ export async function rescatarSiAjeno(o: {
   const destino = destinoLibre(carpeta, o.rama);
   try {
     mkdirSync(carpeta, { recursive: true });
-    await o.git(["add", "-N", "--", ".", ...fuera]); // los archivos nuevos entran en el diff
+    // Los archivos nuevos entran en el diff; si esto falla no entrarían, y la limpieza de abajo se los llevaría.
+    if ((await o.git(["add", "-N", "--", ".", ...fuera])).codigo !== 0) throw new Error("no pude sumar los archivos nuevos");
     // Lo escribe git: pasarlo por texto cambia los bytes que no son UTF-8 (un archivo en latin1).
     const d = await o.git([...DIFF, `--output=${destino}`, "HEAD", "--", ".", ...fuera]);
     // Antes de limpiar: el parche, al revés, tiene que calzar justo con lo que hay en el puesto.

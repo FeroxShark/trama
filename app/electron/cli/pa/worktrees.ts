@@ -21,6 +21,7 @@ import { git, gitOk, parsearWorktrees } from "../base/git.ts";
 import { tomar, type Lock } from "../base/lock.ts";
 import { pidDeCorrida, pidDeRunning } from "../base/proc.ts";
 import type { Pa } from "./entorno.ts";
+import { aExcluir, esDeBuild, NOMBRES_BUILD, SOLO_HERRAMIENTA } from "./dirs-build.ts";
 import { rescatarSiAjeno } from "./rescate.ts";
 import { slugDeNombre } from "../../slug.ts";
 
@@ -442,11 +443,9 @@ export async function excluirSymlinksExternos(x: Proyecto, wt: string): Promise<
   }
 }
 
-const NOMBRES_BUILD = new Set(["target", "target-wt", "node_modules", ".venv", "dist", "__pycache__"]);
-
 /**
  * `dirs_de_build`: los dirs de build/cache de un worktree de pa (relativos), por nombre o por tener CACHEDIR.TAG; nunca enlaces ni
- * uno con archivos trackeados, y sólo adentro de la carpeta de worktrees. Con `borrar`, un CACHEDIR.TAG que no es de cargo
+ * uno con archivos trackeados ni un `target`/`dist` que git no ignora (es código: dirs-build.ts), y sólo adentro de la carpeta de worktrees. Con `borrar`, un CACHEDIR.TAG que no es de cargo
  * (.rustc_info.json) no cuenta (huggingface también lo pone).
  */
 export async function dirsDeBuild(x: Proyecto, wt: string, borrar = false): Promise<string[]> {
@@ -474,9 +473,7 @@ export async function dirsDeBuild(x: Proyecto, wt: string, borrar = false): Prom
   caminar(wt, "", 1);
   const out: string[] = [];
   for (const rel of cands) {
-    const t = await g(x, wt, ["ls-files", "--", rel]);
-    if (t.salida.trim()) continue;
-    out.push(rel);
+    if (await esDeBuild((a) => g(x, wt, a), wt, rel)) out.push(rel);
   }
   return out;
 }
@@ -494,14 +491,14 @@ export async function archivosAjenos(x: Proyecto, wt: string, ppal: string): Pro
   const r = await g(x, wt, ["status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching"]);
   if (r.codigo !== 0) return null;
   const builds = await dirsDeBuild(x, wt);
-  const dePa = (rel: string) => {
-    if (rel.split("/").some((s) => NOMBRES_BUILD.has(s) || SALIDAS_CONOCIDAS.has(s)) || SUELTOS_CONOCIDOS.test(rel)) return true;
+  const dePa = (rel: string, ignorado: boolean) => {
+    if (rel.split("/").some((s) => (ignorado ? NOMBRES_BUILD : SOLO_HERRAMIENTA).has(s) || SALIDAS_CONOCIDAS.has(s)) || SUELTOS_CONOCIDOS.test(rel)) return true;
     if (builds.some((b) => rel === b || rel.startsWith(`${b}/`))) return true;
     return COMPARTIDOS_CLAUDE.includes(rel) && (esLink(path.join(wt, rel)) || esCopiaDe(path.join(ppal, rel), path.join(wt, rel)));
   };
   const ajenos: string[] = [];
-  const mirar = (rel: string): void => {
-    if (ajenos.length >= 3 || dePa(rel)) return;
+  const mirar = (rel: string, ignorado: boolean): void => {
+    if (ajenos.length >= 3 || dePa(rel, ignorado)) return;
     const abs = path.join(wt, rel);
     let dir: boolean;
     try {
@@ -517,9 +514,9 @@ export async function archivosAjenos(x: Proyecto, wt: string, ppal: string): Pro
     } catch {
       return void ajenos.push(rel);
     }
-    for (const n of ns) mirar(`${rel}/${n}`);
+    for (const n of ns) mirar(`${rel}/${n}`, ignorado);
   };
-  for (const l of r.salida.split("\0")) if (/^(\?\?|!!) /.test(l)) mirar(l.slice(3).replace(/\/$/, ""));
+  for (const l of r.salida.split("\0")) if (/^(\?\?|!!) /.test(l)) mirar(l.slice(3).replace(/\/$/, ""), l.startsWith("!!"));
   return ajenos;
 }
 
@@ -628,6 +625,7 @@ export async function commitearHuerfano(x: Proyecto, wt: string): Promise<boolea
     await g(x, wt, ["checkout", "-qB", anterior]);
   }
   const fuera = await dirsDeBuild(x, wt);
+  const excluidos = await aExcluir((a) => g(x, wt, a), fuera);
   if (!baseH) {
     const parche = await rescatarSiAjeno({
       git: async (a) => {
@@ -638,13 +636,13 @@ export async function commitearHuerfano(x: Proyecto, wt: string): Promise<boolea
       rama: anterior,
       slug: x.slug,
       dir: x.dir,
-      excluidos: fuera,
+      excluidos,
       plat: x.pa.plat,
       err: (m) => x.pa.io.err(m),
     });
     if (parche) return true;
   }
-  const agregado = await g(x, wt, ["add", "-A", "--", ".", ...fuera.map((r) => `:(exclude,literal)${r}`)]);
+  const agregado = await g(x, wt, ["add", "-A", "--", ".", ...excluidos.map((r) => `:(exclude,literal)${r}`)]);
   if (fuera.length) x.pa.io.err(`pa: no commiteo artefactos de build del huérfano: ${fuera.join(" ")}\n`);
   await excluirSymlinksExternos(x, wt);
   if (agregado.codigo !== 0 || (await g(x, wt, ["diff", "--cached", "--quiet"])).codigo !== 0) {

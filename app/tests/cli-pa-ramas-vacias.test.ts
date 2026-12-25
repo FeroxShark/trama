@@ -180,12 +180,12 @@ test("aviso de rama vacía después de limpiar el build listado como archivos su
   const t = await prepararWorktree(s.proy(ts), "", "1");
   assert.equal(t.codigo, 0);
   // Git puede listar los archivos sueltos uno por uno. Antes de limpiar el build,
-  // worktreeLimpio no reconoce «dist/out.js» como el directorio de build «dist».
+  // worktreeLimpio no reconoce «__pycache__/out.js» como el directorio de build «__pycache__».
   assert.equal(s.git(s.ruta, "config", "status.showUntrackedFiles", "all").status, 0);
-  const dist = path.join(t.rutaTrabajo, "dist");
+  const dist = path.join(t.rutaTrabajo, "__pycache__");
   mkdirSync(dist);
   writeFileSync(path.join(dist, "out.js"), "x");
-  assert.equal(s.git(t.rutaTrabajo, "status", "--porcelain").stdout.trim(), "?? dist/out.js");
+  assert.equal(s.git(t.rutaTrabajo, "status", "--porcelain").stdout.trim(), "?? __pycache__/out.js");
   const rc = await lanzarClaude(s.pa, corridaBase(s, ts, t), {
     senalesProceso: false,
     ejecutar: async (l) => (writeFileSync(l.out, RES_OK), 0),
@@ -552,8 +552,8 @@ test("encadenado de --seguir --id sin commits, --integrar conserva .corrida, nun
   assert.equal(t2.codigo, 0);
   assert.equal(s.existeRama(t1.rama), true);
   // build dir suelto no impide borrar la rama vacía
-  mkdirSync(path.join(t2.rutaTrabajo, "dist"), { recursive: true });
-  writeFileSync(path.join(t2.rutaTrabajo, "dist", "out.js"), "x");
+  mkdirSync(path.join(t2.rutaTrabajo, "__pycache__"), { recursive: true });
+  writeFileSync(path.join(t2.rutaTrabajo, "__pycache__", "out.js"), "x");
   s.limpiarIo();
   await lanzarClaude(s.pa, corridaBase(s, ts2, t2, { origen: ts1 }), {
     senalesProceso: false,
