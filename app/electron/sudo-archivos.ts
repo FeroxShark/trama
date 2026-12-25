@@ -7,7 +7,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
-import { esSecreto } from "./archivo-ver.ts";
+import { esSecreto } from "./archivos-secretos.ts";
 import { archivosQueCorre, esGuion, esTemporal } from "./sudo-corre.ts";
 import { citado, sinSudo } from "./sudo-comando.ts";
 

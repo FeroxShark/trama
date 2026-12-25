@@ -3,6 +3,7 @@
 // Sólo lectura, sólo rutas absolutas de imágenes (imagen-ruta.ts), de a lo más IMAGEN_LOCAL_MAX bytes y que por
 // dentro sean de verdad una imagen. Nunca lanza: lo que no se puede leer es `null` ("Imagen no disponible").
 import { open, readFile, stat } from "node:fs/promises";
+import { rutaMostrable } from "./archivos-secretos.ts";
 import { rutaImagen, rutaWsl, tipoPorBytes } from "./imagen-ruta.ts";
 import type { Imagen } from "./imagenes.ts";
 
@@ -45,8 +46,10 @@ export async function leerImagenConMtime(
 ): Promise<ResultadoImagenLocal> {
   const plataforma = opciones.plataforma ?? process.platform;
   const siMtime = typeof opciones.siMtime === "number" && Number.isFinite(opciones.siMtime) ? opciones.siMtime : undefined;
-  for (const ruta of candidatas(x, plataforma)) {
+  for (const pedida of candidatas(x, plataforma)) {
     try {
+      const ruta = await rutaMostrable(pedida);
+      if (!ruta) return null;
       const s = await stat(ruta);
       if (!s.isFile() || s.size > IMAGEN_LOCAL_MAX) continue;
       const mtime = Math.trunc(s.mtimeMs);

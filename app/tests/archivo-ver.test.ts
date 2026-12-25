@@ -2,13 +2,17 @@
 // (archivo-abrir.ts): imagen, PDF, texto, markdown, audio; lo que ya no está, lo que miente su extensión y los secretos son null.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { abrirArchivo, abrirCarpeta } from "../electron/archivo-abrir.ts";
 import { candidatasArchivo } from "../electron/archivo-candidatas.ts";
 import { archivoVistoDe, abribleConSistema } from "../electron/archivo-ruta.ts";
-import { esSecreto, leerArchivoVisto, TOPES_ARCHIVO } from "../electron/archivo-ver.ts";
+import { tiposDeRutas } from "../electron/archivo-existe.ts";
+import { clavesMovidas, esSecreto } from "../electron/archivos-secretos.ts";
+import { leerArchivoVisto, TOPES_ARCHIVO } from "../electron/archivo-ver.ts";
+import { leerImagenLocal } from "../electron/imagen-local.ts";
+import { POSIX } from "./plataforma.ts";
 
 // Un PNG de 1×1 (inventado, público).
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
@@ -81,6 +85,70 @@ test("esSecreto: claves y credenciales no se muestran", () => {
 test("leerArchivoVisto: un secreto es null aunque exista", async () => {
   assert.equal(await leerArchivoVisto(en("proy/.env", "TOKEN=inventado")), null);
   assert.equal(await leerArchivoVisto(en("home/.ssh/config", "Host x")), null);
+});
+
+/** Las credenciales de una carpeta personal, todas inventadas. */
+const CREDENCIALES = `
+  .claude/.credentials.json .claude.json .codex/auth.json .gemini/oauth_creds.json .gemini/antigravity-cli/antigravity-oauth-token
+  .gemini/antigravity-cli/settings.json .gemini/antigravity-cli/mcp/x.json .local/share/opencode/auth.json .grok/auth.json .config/gh/hosts.yml
+  .docker/config.json .netrc .git-credentials .npmrc .pypirc .secretos/notas.md .password-store/banco.txt proy/nube.secreto proy/.secretos/a.json
+  .config/trama/token .config/trama/cuentas/x/datos.json .config/trama/claves.env .config/trama/maquinas-sudo.json .config/trama/maquinas-sudo.json.apagado`
+  .trim()
+  .split(/\s+/);
+/** Lo que se llama parecido y se tiene que seguir viendo. */
+const SE_VEN = `
+  proy/secrets.py proy/credentials.ts proy/src/tokens.css proy/token.ts proy/cuentas/lista.json proy/cuentas/token.md proy/config.json proy/auth.json
+  proy/hosts.yml .claude/settings.json .codex/config.toml .config/trama/modelos.json .gemini/antigravity-cli/brain/1/plan.md`
+  .trim()
+  .split(/\s+/);
+
+test("leerArchivoVisto: ninguna credencial de la carpeta personal se muestra; el código que se llama parecido, sí", async () => {
+  const casa = path.join(dir, "casa");
+  for (const f of CREDENCIALES) {
+    const r = en(`casa/${f}`, "inventado");
+    assert.equal(await leerArchivoVisto(r, process.platform, casa), null, f);
+    assert.equal(await leerArchivoVisto(`~/${f}`, process.platform, casa), null, `~/${f}`);
+    // Varias no se verían igual por no tener extensión: la regla se mira aparte, con las dos barras y con mayúsculas.
+    assert.equal(esSecreto(`/home/ana/${f}`, []), true, f);
+    assert.equal(esSecreto(`C:\\Users\\Ana\\${f.replaceAll("/", "\\").toUpperCase()}`, []), true, `Windows: ${f}`);
+    assert.deepEqual(await tiposDeRutas([r]), [null], f);
+  }
+  for (const f of SE_VEN) {
+    const r = en(`casa/${f}`, "a la vista");
+    const v = await leerArchivoVisto(r, process.platform, casa);
+    assert.equal(v && "texto" in v && v.texto, "a la vista", f);
+    assert.equal(esSecreto(`C:\\Users\\Ana\\${f.replaceAll("/", "\\")}`, []), false, `Windows: ${f}`);
+    assert.deepEqual(await tiposDeRutas([r]), ["archivo"], f);
+  }
+});
+
+test("esSecreto: la carpeta de Trama en Windows y las claves que una variable o una cuenta agregada mueven de lugar", () => {
+  for (const f of ["token", "claves.env", "cuentas\\x\\auth.json", "maquinas-sudo.json"]) assert.equal(esSecreto(`C:\\Users\\Ana\\AppData\\Local\\trama\\config\\${f}`, []), true, f);
+  assert.equal(esSecreto("C:\\Users\\Ana\\AppData\\Local\\trama\\config\\modelos.json", []), false);
+  const casa = path.join(dir, "movida");
+  en("movida/.config/trama/cuentas.json", JSON.stringify({ cuentas: [{ id: "a", proveedor: "chatgpt", dir: "~/otra" }] }));
+  const env = { XDG_CONFIG_HOME: path.join(casa, "xdg"), CODEX_HOME: path.join(casa, "cx"), TRAMA_CLAVES: path.join(casa, "mias.txt") };
+  const movidas = clavesMovidas({ env, home: casa });
+  const propias = POSIX ? ["xdg/trama/token"] : [];
+  for (const f of ["otra/auth.json", "cx/auth.json", "mias.txt", ...propias]) assert.equal(esSecreto(path.join(casa, f), movidas), true, f);
+  for (const f of ["otra/config.toml", "xdg/trama/modelos.json", "cx/config.toml"]) assert.equal(esSecreto(path.join(casa, f), movidas), false, f);
+});
+
+test("un enlace a un secreto, o a una carpeta de secretos, no se muestra ni existe; uno a un archivo común, sí", { skip: !POSIX && "crear enlaces pide permisos en Windows" }, async () => {
+  const enlace = (a: string, n: string) => {
+    symlinkSync(a, path.join(dir, "enlaces", n));
+    return path.join(dir, "enlaces", n);
+  };
+  const comun = en("enlaces/comun.txt", "hola");
+  const clave = enlace(en("guardado/claves.env", "CLAVE=inventada"), "notas.txt");
+  const carpeta = path.join(enlace(path.dirname(en("guardado/.secretos/lista.md", "inventado")), "docs"), "lista.md");
+  const doble = enlace(clave, "doble.txt");
+  const imagen = enlace(en("guardado/.secretos/qr.png", PNG), "foto.png");
+  for (const r of [clave, carpeta, doble, imagen]) assert.equal(await leerArchivoVisto(r), null, r);
+  assert.equal(await leerImagenLocal(imagen), null);
+  const bueno = enlace(comun, "bueno.txt");
+  assert.deepEqual(await leerArchivoVisto(bueno), { tipo: "texto", texto: "hola", recortado: false });
+  assert.deepEqual(await tiposDeRutas([clave, carpeta, doble, imagen, bueno]), [null, null, null, null, "archivo"]);
 });
 
 test("abribleConSistema: documentos y medios sí; programas, scripts y texto no", () => {

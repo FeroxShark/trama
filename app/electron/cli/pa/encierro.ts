@@ -14,11 +14,11 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, unlinkSync, writeFileSync, type Dirent } from "node:fs";
 import path from "node:path";
+import { CLAVES_DE_CASA, CLAVES_DE_TRAMA, clavesDeCuentas, FORMATOS, seTapa } from "../../archivos-secretos.ts";
 import { configTrama, registroProyectos } from "../../rutas.ts";
 import { tomar } from "../base/lock.ts";
 import { kill0 } from "./corridas.ts";
 import { avisarUnaVez, type Env, type Pa } from "./entorno.ts";
-import { esArchivoSecreto, EXT_CODIGO } from "./motores/privacidad.ts";
 
 /** Lo que Claude Code recibe en la clave `sandbox` de `--settings`. */
 export interface Encierro {
@@ -31,30 +31,6 @@ export interface Encierro {
   credentials: { preset: "standard" };
 }
 
-/**
- * Los archivos y carpetas de claves de la carpeta personal. Los de Google Cloud, Azure y la sesión de Claude los tapa Claude Code
- * (`credentials.preset`, desde la 2.1.341); los de SSH, AWS y GnuPG también, pero van nombrados para no depender de su versión. Tapar uno que
- * no existe no molesta, y así queda tapado si aparece a mitad de la corrida.
- */
-const CLAVES_DE_CASA = `
-  .ssh .aws .gnupg .secretos .netrc .git-credentials .config/git/credentials .npmrc .yarnrc.yml .pypirc .cargo/credentials .cargo/credentials.toml
-  .config/gh/hosts.yml .docker/config.json .kube .pgpass .my.cnf .password-store .local/share/keyrings .claude.json .codex/auth.json
-  .gemini/oauth_creds.json .gemini/antigravity-cli/antigravity-oauth-token .local/share/opencode/auth.json`
-  .trim()
-  .split(/\s+/);
-
-/** Las claves que guarda Trama en su carpeta de configuración. */
-const CLAVES_DE_TRAMA = ["claves.env", "token", "cuentas", "maquinas-sudo*"];
-
-/** El formato de secretos de la casa. Con comodín: así queda tapado también uno que aparezca a mitad de la corrida. */
-const FORMATOS = [".secretos", "*.secreto"];
-
-/**
- * ¿Se tapa por el nombre? La regla de `esArchivoSecreto`, salvo el código que se llama así (`secrets.py`, `credentials.ts`). Claude Code no la puede
- * decir en su configuración (sólo entiende `*` y `**`, y recorre el proyecto por cada `**` en cada comando): `pa` busca los archivos al lanzar.
- */
-const seTapa = (nombre: string): boolean => esArchivoSecreto(nombre) && !(/^(secrets|credentials)/.test(nombre) && EXT_CODIGO.test(nombre));
-
 /** Más no entran en el argumento de `--settings` (128 KB en Linux). */
 const TOPE_ARCHIVOS = 300;
 
@@ -63,37 +39,6 @@ function proyectosDelRegistry(pa: Pa): string[] {
   try {
     const j = JSON.parse(readFileSync(registroProyectos(pa.env, pa.home, pa.plat), "utf8")) as { projects?: { path?: unknown }[] };
     return (j.projects ?? []).flatMap((p) => (typeof p?.path === "string" && p.path ? [path.resolve(pa.home, p.path.replace(/^~(?=\/|$)/, () => pa.home))] : []));
-  } catch {
-    return [];
-  }
-}
-
-/** Dónde guarda la sesión cada proveedor, adentro de la carpeta propia de una cuenta agregada (`entorno`, cli/cuentas.ts). */
-const CLAVES_DE_CUENTA: Record<string, string[]> = {
-  claude: [".credentials.json", ".claude.json"],
-  chatgpt: ["auth.json"],
-  google: [".gemini/oauth_creds.json", ".gemini/antigravity-cli/antigravity-oauth-token", ".local/share/keyrings"],
-  opencode: ["data/opencode/auth.json"],
-};
-
-/** Las claves de las cuentas agregadas (cuentas.json): las que tienen `dir` propio quedan fuera de la carpeta de Trama. */
-function clavesDeCuentas(pa: Pa): string[] {
-  const f = path.resolve(pa.env.TRAMA_CUENTAS || path.join(pa.env.TRAMA_CUENTAS_HOME || pa.home, ".config", "trama", "cuentas.json"));
-  try {
-    const j = JSON.parse(readFileSync(f, "utf8")) as { cuentas?: { id?: unknown; proveedor?: unknown; dir?: unknown }[] };
-    return (j.cuentas ?? []).flatMap((c) => {
-      const claves = CLAVES_DE_CUENTA[String(c?.proveedor)];
-      const dir = typeof c?.dir === "string" && c.dir ? c.dir.replace(/^~(?=\/|$)/, () => pa.home) : typeof c?.id === "string" && c.id ? path.join(path.dirname(f), "cuentas", c.id) : "";
-      if (!claves || !dir) return [];
-      // Con su ruta y con la real: la carpeta puede ser un enlace.
-      const carpetas = new Set([path.resolve(dir)]);
-      try {
-        carpetas.add(realpathSync(path.resolve(dir)));
-      } catch {
-        /* todavía no existe */
-      }
-      return [...carpetas].flatMap((d) => claves.map((x) => path.join(d, x)));
-    });
   } catch {
     return [];
   }
