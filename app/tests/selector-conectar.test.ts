@@ -106,3 +106,62 @@ test("cada destino de «Conectar» es una fila que existe en Ajustes", () => {
     assert.ok(ITEMS.some((i) => i.cat === d.cat && i.nombre === d.opc), `${e}: ${d.cat}/${d.opc}`);
   }
 });
+
+// ---- con qué modelo arranca un chat nuevo
+
+const opciones = (await import("../src/hilo/opciones.tsx")) as unknown as { MODELO_DEFAULT: string; INICIO_MODELO?: string };
+const { empezarSinSaber, dejarDeEsperar } = (await import("../src/hilo/opciones.tsx")) as unknown as { empezarSinSaber: () => void; dejarDeEsperar: () => void };
+const nada: Record<string, boolean> = { anthropic: false, google: false, openai: false, opencode: false, dsh: false, local: false };
+const conLider = (conexion: Record<string, boolean>, lider: { modelo: string; effort?: string } | null, extra = {}) => aplicarModelos(configValida({ version: 1, gemini: false, locales: [], llama: [], lider, conexion, ...extra }));
+const conMarca = () => MODELOS.filter((m) => m.rec).map((m) => m.id);
+
+test("chat nuevo sin modelo elegido: con Claude conectado, Opus; con sólo ChatGPT o sólo Gemini, el recomendado de ése", () => {
+  aplicar(todos);
+  assert.equal(opciones.MODELO_DEFAULT, "claude-opus-5-6");
+  aplicar({ ...nada, openai: true });
+  assert.equal(opciones.MODELO_DEFAULT, "codex:gpt-6.3-astra");
+  assert.deepEqual(conMarca(), ["codex:gpt-6.3-astra"], "la marca «por defecto» va con él");
+  aplicar({ ...nada, google: true });
+  assert.equal(opciones.MODELO_DEFAULT, "gemini-4-neon");
+  aplicar({ ...nada, google: true, openai: true });
+  assert.equal(opciones.MODELO_DEFAULT, "gemini-4-neon", "el primero en el orden del menú");
+  assert.equal(opciones.INICIO_MODELO, "listo");
+  aplicar(todos);
+  assert.equal(opciones.MODELO_DEFAULT, "claude-opus-5-6", "al conectar Claude vuelve Opus");
+});
+
+test("con sólo Gemini, el recomendado no depende del orden en que lo lista agy, ni de que ofrezca Neon", () => {
+  const agy = (ids: string[]) => ({ gemini: true, agyModelos: ids.map((id) => ({ id, nombre: id })) });
+  conLider({ ...nada, google: true }, null, agy(["agy:gpt-oss-120b-medium", "gemini-4-argon-high", "gemini-4-neon-high"]));
+  assert.equal(opciones.MODELO_DEFAULT, "gemini-4-neon");
+  conLider({ ...nada, google: true }, null, agy(["agy:gpt-oss-120b-medium", "gemini-4-argon-high"]));
+  assert.equal(opciones.MODELO_DEFAULT, "gemini-4-argon");
+});
+
+test("lo elegido a mano en Ajustes se respeta aunque no esté conectado", () => {
+  conLider({ ...nada, openai: true }, { modelo: "claude-sonnet-5-6" });
+  assert.equal(opciones.MODELO_DEFAULT, "claude-sonnet-5-6");
+  assert.equal(opciones.INICIO_MODELO, "listo");
+});
+
+test("sin ningún proveedor conectado se pide conectar; el relleno de «Local» no cuenta como modelo", () => {
+  aplicar(nada);
+  assert.equal(opciones.INICIO_MODELO, "conectar");
+  aplicar({ ...nada, local: true });
+  assert.equal(opciones.INICIO_MODELO, "conectar");
+  aplicar(undefined);
+  assert.equal(opciones.INICIO_MODELO, "listo", "un main viejo no dice qué está conectado: como siempre");
+});
+
+test("mientras no se sabe qué está conectado no se muestra un modelo que después cambia", () => {
+  empezarSinSaber();
+  assert.equal(opciones.INICIO_MODELO, "mirando");
+  aplicar({ ...nada, openai: true });
+  assert.equal(opciones.INICIO_MODELO, "listo");
+  assert.equal(opciones.MODELO_DEFAULT, "codex:gpt-6.3-astra");
+  dejarDeEsperar();
+  assert.equal(opciones.MODELO_DEFAULT, "codex:gpt-6.3-astra", "lo ya sabido no se pierde");
+  empezarSinSaber();
+  dejarDeEsperar();
+  assert.equal(opciones.INICIO_MODELO, "listo", "si el motor no contestó, como siempre");
+});

@@ -40,7 +40,8 @@ import { llanaRuta } from "../hilo/carpeta-nueva";
 import { pedirCarpeta } from "../hilo/carpeta-nueva-estado";
 import { fuenteProyectos, useProyectos } from "../datos/proyectos";
 import { dondeSeVe, mapaQuitados, mapaReemplazos } from "../../electron/reemplazos";
-import { fantasma, MODELO_DEFAULT, MODELOS, MODELOS_WORKER, modeloDe, primeraLinea, useModelosVivos } from "../hilo/opciones";
+import { familiaDe } from "../hilo/modelos";
+import { fantasma, MODELO_DEFAULT, MODELOS, MODELOS_WORKER, modeloDe, modeloVigente, primeraLinea, useModelosVivos } from "../hilo/opciones";
 import { SeguirCon } from "../hilo/SeguirCon";
 import { ClaudeCode } from "./ClaudeCode";
 import { GRACIA_LLEGADO_S, llegadoDeEvento, reconciliarLlegados, unirHilos } from "./llegados-logica";
@@ -1216,7 +1217,7 @@ export function Barra() {
   // Tocar una conversación de Claude Code: pasa a ser un líder de Trama (`--resume` en su carpeta, con el primer mensaje) y se abre. Devuelve por qué no, o `null`.
   const abrirClaude = useCallback(
     async (c: ConvClaudeCode): Promise<string | null> => {
-      const modelo = modeloDe(c.modelo) ?? MODELO_DEFAULT;
+      const modelo = modeloDe(c.modelo) ?? (familiaDe(MODELO_DEFAULT) === "claude" ? MODELO_DEFAULT : modeloVigente("claude-opus-5-6"));
       const effort = effortPara(modelo, effortsLeidos() ?? {});
       try {
         const r = await fuente.liderRetomar(c.sid, { modelo, effort });

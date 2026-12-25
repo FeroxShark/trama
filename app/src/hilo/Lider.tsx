@@ -47,7 +47,7 @@ import "./compositor.css";
 import { esClaudeOficial, soportaFast } from "../../electron/esfuerzo-extras";
 import { esfuerzosDeRevisor, type PermitidosAjustes } from "./esfuerzo-revisor";
 import { effortsLeidos, leerEfforts, recordarEffort } from "./efforts";
-import { effortDe, effortsOpciones, MODELO_DEFAULT, MODELOS, modeloDe, modeloVigente, nombreModelo, useModelosVivos } from "./opciones";
+import { effortDe, effortsOpciones, INICIO_MODELO, MODELO_DEFAULT, MODELOS, modeloDe, modeloVigente, nombreModelo, useModelosVivos } from "./opciones";
 import { effortsDe, esAgy, esCodex, esDsh, esOpencode, esLocal, familiaDe, motorNombre, reajustarEffort, sinWorkers, TABLA } from "./modelos";
 import { ContextoLocal } from "./ContextoLocal";
 import { idioma, locale, t as tr, textoMain } from "../i18n";
@@ -543,6 +543,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     setEffort((antes) => reajustarEffort(nuevo, antes, effortsLeidos() ?? {}));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tablaModelos]);
+  // (Con otra máquina elegida, lo conectado es lo de ella: acá no se sabe.)
+  const inicioModelo = !l && !maquinaDe && !tocado.current && INICIO_MODELO !== "listo" ? INICIO_MODELO : undefined;
   const [cambioCompacto, dispatchCambio] = useReducer(siguienteCambio, undefined, estadoInicialCambio);
   const [compactoCache, setCompactoCache] = useState<{
     crudo: string;
@@ -1326,6 +1328,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     const imgs = imagenesDe(adjuntos);
     const imagenes = imgs.length ? imgs : undefined;
     if ((!t && !imagenes) || enviando || !puede || subiendo) return;
+    // Sin ningún proveedor conectado no hay con qué mandar: el texto queda en la caja.
+    if (inicioModelo === "conectar") return setErrorCaja(tr("lider.sinConectar"));
     // «Cómo va» que se abrió sola al volver: ya cumplió.
     if (sid) cerrarEstado(sid, true);
     // Escribir es haber vuelto de «Me voy a dormir» (el aviso mismo no pasa por acá: va por la cola).
@@ -2229,6 +2233,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                 {esLocal(modelo) ? <ContextoLocal modelo={modelo} abierto={MODO.captura === "local-ctx"} /> : null}
                 {l && !enCabecera ? <Contexto sid={sid} modelo={modelo} vence={l.cache_vence ?? null} abierto={MODO.captura === "contexto-abierto"} /> : null}
                 <MenuModelo
+                  inicio={inicioModelo}
                   modelo={modelo}
                   effort={effort}
                   niveles={effortsOpciones(modelo)}

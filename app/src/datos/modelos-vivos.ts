@@ -4,7 +4,7 @@
 // Lo que tarda (el `agy models` del main) no se pierde: el arranque no espera más de `tope`, pero la respuesta tardía se aplica igual.
 import { main } from "../puente";
 import { MODO } from "../modo";
-import { aplicarModelos } from "../hilo/opciones";
+import { aplicarModelos, dejarDeEsperar, empezarSinSaber } from "../hilo/opciones";
 import { configValida, pedirModelos } from "./modelos-config";
 import type { ConfigModelos } from "../hilo/modelos";
 
@@ -33,6 +33,7 @@ export function refrescarModelos(ahora = Date.now()): Promise<void> {
   enCurso = (MODO.fixtures ? pedirModelos() : leerCompleto())
     .then((c) => {
       if (c) aplicarModelos(c);
+      else dejarDeEsperar();
     })
     .finally(() => {
       enCurso = null;
@@ -50,8 +51,8 @@ export async function arrancarModelosVivos(tope = 1500): Promise<void> {
   const primera = await Promise.race([completo, espera]);
   if (primera === "tarde") {
     // Sin la config se pinta con la tabla de siempre, pero la respuesta que viene en camino se aplica cuando llega.
-    aplicarModelos(null);
-    void completo.then((c) => c && aplicarModelos(c));
+    empezarSinSaber();
+    void completo.then((c) => (c ? aplicarModelos(c) : dejarDeEsperar()));
   } else aplicarModelos(primera);
   if (MODO.fixtures || typeof window === "undefined") return;
   const mirar = () => {

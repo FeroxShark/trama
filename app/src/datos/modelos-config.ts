@@ -68,6 +68,10 @@ export async function pedirModelos(tope = 1500): Promise<ConfigModelos | null> {
       llama: LLAMA_FIJOS,
       lider: null,
       // `modelo`: todos los proveedores a la vista, con OpenAI sin conectar para ver «Sin conectar» y «Conectar».
+      // `lider-nuevo` con `sin-conectar` | `solo-chatgpt`: con qué arranca un chat nuevo sin Claude conectado.
+      ...(MODO.captura === "lider-nuevo" && (MODO.variante === "sin-conectar" || MODO.variante === "solo-chatgpt")
+        ? { llama: [], conexion: { anthropic: false, google: false, openai: MODO.variante === "solo-chatgpt", opencode: false, dsh: false, local: false } }
+        : {}),
       ...(MODO.captura === "modelo" ? { conexion: { anthropic: true, google: true, openai: false, opencode: true, dsh: true, local: true } } : {}),
     };
   }

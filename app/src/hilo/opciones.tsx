@@ -59,7 +59,7 @@ export const MODELOS: (Opcion & { clave: string })[] = TABLA.map(filaDe);
 export const MODELOS_WORKER: (Opcion & { clave: string })[] = MODELOS.filter((m) => !defDe(m.id)?.local && !defDe(m.id)?.soloLider && !defDe(m.id)?.relleno);
 
 /** Lo que identifica a la tabla de hoy (ids, nombres, niveles, cuál es el default): si no cambia, un refresco no repinta nada. */
-const firmaTabla = () => JSON.stringify([MODELO_DEFAULT, TABLA.map((m) => [m.id, m.nombre, m.rec === true, m.anterior === true, m.efforts, m.effortDefecto, m.sinConectar === true])]);
+const firmaTabla = () => JSON.stringify([MODELO_DEFAULT, INICIO_MODELO, TABLA.map((m) => [m.id, m.nombre, m.rec === true, m.anterior === true, m.efforts, m.effortDefecto, m.sinConectar === true])]);
 let firma = "";
 let version = 0;
 const oyentes = new Set<() => void>();
@@ -85,6 +85,25 @@ export function aplicarModelos(c: ConfigModelos | null) {
   MODELOS.splice(0, MODELOS.length, ...TABLA.map(filaDe));
   MODELOS_WORKER.splice(0, MODELOS_WORKER.length, ...MODELOS.filter((m) => !defDe(m.id)?.local && !defDe(m.id)?.soloLider && !defDe(m.id)?.relleno));
   MODELO_DEFAULT = lider?.modelo ?? TABLA.find((m) => m.rec)?.id ?? "claude-opus-5-6";
+  INICIO_MODELO = !lider && defDe(MODELO_DEFAULT)?.sinConectar ? "conectar" : "listo";
+  avisarSiCambio();
+}
+
+/** El arranque sin respuesta del main todavía: la tabla de siempre, y los chats nuevos no muestran un modelo que al rato puede ser otro. */
+export function empezarSinSaber() {
+  aplicarModelos(null);
+  INICIO_MODELO = "mirando";
+  avisarSiCambio();
+}
+
+/** El main contestó que no sabe (o falló): si se lo estaba esperando, se sigue con el modelo de siempre. Lo ya sabido no se toca. */
+export function dejarDeEsperar() {
+  if (INICIO_MODELO !== "mirando") return;
+  INICIO_MODELO = "listo";
+  avisarSiCambio();
+}
+
+function avisarSiCambio() {
   const nueva = firmaTabla();
   if (nueva === firma) return;
   const habia = firma !== "";
@@ -140,6 +159,12 @@ export function effortsOpciones(modelo: string | null | undefined): Opcion[] {
 export const effortsDeMenu = (modelo: string | null | undefined): Opcion[] => effortsOpciones(modelo).reverse();
 
 export let MODELO_DEFAULT = "claude-opus-5-6";
+
+/**
+ * Con qué arranca un chat nuevo si nadie eligió modelo: `listo` (`MODELO_DEFAULT`), `mirando` (todavía no se sabe qué está conectado) o
+ * `conectar` (ningún proveedor lo está: no hay con qué mandar).
+ */
+export let INICIO_MODELO: "listo" | "mirando" | "conectar" = "listo";
 
 /** El id del selector para el modelo de un hilo ("claude-sonnet-5-5[1m]" → Sonnet). */
 export const modeloDe = (m: string | null | undefined) => {

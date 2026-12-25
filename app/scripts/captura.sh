@@ -31,6 +31,7 @@
 #                    con `ajustes`, HILOS_VARIANTE=mdl-curva|mdl-curva-tabla|mdl-curva-tip|mdl-curva-viejo|mdl-curva-vacio: el gráfico «Qué modelo conviene» de Modelos; HILOS_TEMA=claro el tema claro
 #                    con `ajustes`, HILOS_VARIANTE=cuentas|celular|editando|editando-mal: las cuentas (Windows), el acceso desde el celular, lo editado sin guardar, lo que no vale
 #                    con `lider-trabajando`, HILOS_VARIANTE=pendiente|pendiente-modelo: otro esfuerzo / otro modelo elegido con el turno en curso (la marca "próx.")
+#                    con `lider-nuevo`, HILOS_VARIANTE=sin-conectar|solo-chatgpt: ningún proveedor conectado (el botón dice «Conectar») / sólo ChatGPT
 #                    con `lider-nuevo-carpeta`, HILOS_VARIANTE=buscar: el selector de carpeta abierto y filtrado con "trama" (el buscador y la lista; Otra carpeta… sigue abajo); =buscar-nada: sin coincidencias ("zzz"), con Otra carpeta… sola
 #                    con `herramientas-resultados`, HILOS_VARIANTE=archivo-imagen|archivo-texto|archivo-md|archivo-pdf deja abierto el visor con el primer archivo de ese tipo
 #                    con `contexto-panel`, HILOS_VARIANTE=lleno: el líder con la ventana casi llena (la tarjeta del anillo en ámbar, con "Casi llena"); HILOS_TEMA=claro el tema claro

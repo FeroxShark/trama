@@ -4,7 +4,7 @@
 // botón; en el celular es una hoja (HojaCelular.tsx). La rueda sobre el botón sube o baja el esfuerzo sin abrir.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Ban, CalendarClock, Check, ChevronRight, CircleUserRound, Clock, Columns2, FastForward, Hand, Layers, Undo2, Workflow, Zap } from "lucide-react";
+import { Ban, CalendarClock, Check, ChevronRight, CircleUserRound, Clock, Columns2, FastForward, Hand, Layers, Plug, Undo2, Workflow, Zap } from "lucide-react";
 import { acumularRueda, indiceDe, nivelEn, nivelPorPasos } from "../../electron/esfuerzo-extras";
 import { useAngosto } from "../angosto";
 import type { ResultadoExtras } from "../datos/fuente";
@@ -19,6 +19,7 @@ import { DialogoCambio, type DatosCambio } from "./DialogoCambio";
 import { HojaCelular } from "./HojaCelular";
 import { ASPECTO, MODOS, type Modo } from "./modos";
 import { nombreModelo } from "./opciones";
+import { conectarEmpresa } from "./conectar";
 import { colocar, Selector, type Opcion } from "./Selector";
 
 const OLVIDO_RUEDA_MS = 350;
@@ -49,6 +50,8 @@ type Props = {
   pestana: string | null;
   /** Lo elegido que el turno en curso todavía no usa. */
   pendiente?: string;
+  /** Un chat nuevo sin modelo elegido: todavía no se sabe qué está conectado (`mirando`) o no hay nada conectado (`conectar`: el botón lleva a Ajustes). */
+  inicio?: "mirando" | "conectar";
   ultracode: boolean;
   alUltracode?: (v: boolean) => Promise<ResultadoExtras>;
   fast: boolean;
@@ -418,6 +421,24 @@ export function MenuModelo(p: Props) {
   );
   const cuerpo = todos ? catalogo : principal;
   const titulo = t(todos ? "cm.todos" : "cm.titulo");
+  if (p.inicio && !abierto)
+    return (
+      <div className="cm" data-guia="modelo-caja">
+        <button
+          ref={boton}
+          type="button"
+          className="cm-boton"
+          aria-label={t(p.inicio === "conectar" ? "selector.conectar" : "cm.mirando")}
+          data-tip={p.inicio === "conectar" ? t("cm.conectarTip") : undefined}
+          aria-busy={p.inicio === "mirando" ? true : undefined}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => (p.inicio === "conectar" ? conectarEmpresa("anthropic") : abrir())}
+        >
+          {p.inicio === "conectar" ? <Plug size={16} strokeWidth={2} aria-hidden="true" /> : <Clock size={16} strokeWidth={2} aria-hidden="true" />}
+          <span className="cm-n">{t(p.inicio === "conectar" ? "selector.conectar" : "cm.mirando")}</span>
+        </button>
+      </div>
+    );
   return (
     <div className="cm" data-guia="modelo-caja">
       <button

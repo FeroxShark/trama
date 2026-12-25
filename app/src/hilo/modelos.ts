@@ -351,15 +351,33 @@ export function ponerConfig(c: ConfigModelos | null): { modelo: string; effort: 
   tabla.push(...base, ...llama, ...google, ...openai, ...ollama, ...localesFilas, ...dshFilas, ...opencodeFilas);
   if (con) for (const m of tabla) if (con[m.empresa === "ollama" ? "local" : m.empresa] === false) m.sinConectar = true;
   const lider = c?.lider ?? null;
-  if (!lider) return null;
-  const [id, nivel] = partirGeminiId(lider.modelo);
-  const fila = tabla.find((m) => m.id === id);
-  if (!fila) return null;
+  const [id, nivel] = partirGeminiId(lider?.modelo ?? "");
+  const fila = lider ? tabla.find((m) => m.id === id) : undefined;
+  if (!lider || !fila) {
+    // Nadie eligió: si el de siempre no está conectado, el default (y su marca) pasa al recomendado del primer proveedor que sí.
+    const otro = tabla.find((m) => m.rec)?.sinConectar ? recomendadoConectado() : undefined;
+    if (otro) {
+      for (const m of tabla) delete m.rec;
+      otro.rec = true;
+    }
+    return null;
+  }
   const effort = [nivel, lider.effort].find((e): e is string => !!e && fila.efforts.includes(e)) ?? null;
   for (const m of tabla) delete m.rec;
   fila.rec = true;
   if (effort) fila.effortDefecto = effort;
   return { modelo: fila.id, effort };
+}
+
+/** El modelo recomendado del primer proveedor conectado, en el orden del menú (Claude, Google, OpenAI, OpenCode, DeepSeek Harness, locales). */
+function recomendadoConectado(): ModeloDef | undefined {
+  for (const e of ["anthropic", "google", "openai", "opencode", "dsh", "local", "ollama"] as const) {
+    const filas = tabla.filter((m) => m.empresa === e && !m.sinConectar && !m.relleno && !m.anterior);
+    // agy lista los de Google en cualquier orden: manda el nuestro
+    const f = e === "google" ? (GEMINI.map((g) => filas.find((m) => m.id === g.id)).find(Boolean) ?? filas[0]) : filas[0];
+    if (f) return f;
+  }
+  return undefined;
 }
 
 /** La fila de un modelo por su id exacto (o por la clave dentro del id de un hilo, que puede traer fecha o sufijo). */
