@@ -22,7 +22,7 @@ import { tomar, type Lock } from "../base/lock.ts";
 import { pidDeCorrida, pidDeRunning } from "../base/proc.ts";
 import type { Pa } from "./entorno.ts";
 import { aExcluir, NOMBRES_A_MIRAR, NOMBRES_BUILD, repartir, soloDeFuera, SOLO_HERRAMIENTA, sinContar } from "./dirs-build.ts";
-import { apartarGrandes, avisoClaves, clavesNuevas, rescatarSiAjeno, soloClaves } from "./rescate.ts";
+import { apartarGrandes, apartadasDeRama, avisoClaves, clavesNuevas, devolverApartadas, rescatarSiAjeno, soloClaves, type Apartada } from "./rescate.ts";
 import { slugDeNombre } from "../../slug.ts";
 
 /** Lo que `pa <proyecto>` deja armado antes de tocar puestos y worktrees. */
@@ -624,6 +624,7 @@ export async function commitearHuerfano(x: Proyecto, wt: string): Promise<boolea
     const r = await g(x, wt, a, extra);
     return { codigo: r.codigo, salida: r.salida };
   };
+  devolverApartadas(wt);
   const { grandes } = await repartirDirs(x, wt);
   if (grandes.length) {
     const donde = (await git(["rev-parse", "--abbrev-ref", "HEAD"])).salida.trim();
@@ -782,6 +783,8 @@ export interface Trabajo {
   cargoTargetDir?: string;
   /** Archivos de claves nuevos que ya estaban en el puesto antes de esta corrida: no son suyos. */
   clavesAjenas?: string[];
+  /** Al retomar: las carpetas enormes que esa rama dejó sin commitear y ya no están en el puesto (rescate.ts). */
+  apartadas?: Apartada[];
 }
 
 /** El renglón con el porqué de git (un archivo suelto del puesto que la rama principal ya trae, por ejemplo). */
@@ -867,7 +870,9 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
     await candado.liberar();
     const { cargoTargetDir } = enlazarCaches(x, x.ruta, wt);
     compartirMemoria(x, x.ruta, wt);
-    return { codigo: 0, rutaTrabajo: wt, rama, base, usaWorktree: true, cargoTargetDir, clavesAjenas };
+    const suya = retomada ? leerCampo(path.join(x.dir, `${retomada}.corrida`), "rama") : "";
+    const apartadas = suya ? apartadasDeRama(x.dir, suya) : [];
+    return { codigo: 0, rutaTrabajo: wt, rama, base, usaWorktree: true, cargoTargetDir, clavesAjenas, ...(apartadas.length ? { apartadas } : null) };
   } finally {
     await candado.liberar();
   }

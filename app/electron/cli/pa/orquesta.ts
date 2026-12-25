@@ -44,7 +44,7 @@ import { ganchosDe } from "./ganchos.ts";
 import { cacheDeSesion } from "./hilos.ts";
 import { fijarProyecto as fijarProy } from "./ramas-base.ts";
 import { campoJson, contarCompactaciones, horaMinuto, leerSalida, textoResultado } from "./resultado-lanzar.ts";
-import { avisoClavesAjenas } from "./rescate.ts";
+import { avisoApartadas, avisoClavesAjenas } from "./rescate.ts";
 import { edadSucios, suciosDe } from "./sucios.ts";
 import { estadoGit, guardarDuenoDelEstado, motivoSinGit, porqueSinCopia, prepararWorktree, type Proyecto as ProyectoWt } from "./worktrees.ts";
 import type { Llamada } from "./politica.ts";
@@ -630,6 +630,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     }
 
     if (t.clavesAjenas?.length) tarea = `${tarea}\n\n${avisoClavesAjenas(t.clavesAjenas)}`;
+    if (t.apartadas?.length) tarea = `${tarea}\n\n${avisoApartadas(t.apartadas)}`;
 
     // --- el transcript de una sesión retomada tiene que verse desde el cwd de la corrida
     const transcript = path.join(carpetaProyectos(pa), escapar(t.rutaTrabajo), `${sid}.jsonl`);

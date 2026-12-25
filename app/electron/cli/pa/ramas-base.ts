@@ -10,7 +10,7 @@ import { rutaReal } from "../proyecto-ruta.ts";
 import type { Pa } from "./entorno.ts";
 import { puestoLibre, workerVivoEn } from "./puestos.ts";
 import { aExcluir, NOMBRES_A_MIRAR, repartir, soloDeFuera, sinContar } from "./dirs-build.ts";
-import { apartarGrandes, avisoClaves, clavesNuevas, rescatarSiAjeno, soloClaves } from "./rescate.ts";
+import { apartarGrandes, avisoClaves, clavesNuevas, devolverApartadas, rescatarSiAjeno, soloClaves } from "./rescate.ts";
 import { puestoDeRuta as puestoDeRutaLanzar, raizWorktrees, wtDePuesto as wtDePuestoLanzar } from "./worktrees.ts";
 import { slugDeNombre } from "../../slug.ts";
 
@@ -467,6 +467,7 @@ export async function commitearHuerfano(x: Proy, wt: string, ts = ""): Promise<b
     const r = await g(x, wt, a, extra && { ...x.pa.env, ...extra });
     return { codigo: r.codigo, salida: r.salida };
   };
+  devolverApartadas(wt);
   const { grandes } = await repartirDirs(x, wt);
   if (grandes.length) {
     const donde = (await git(["rev-parse", "--abbrev-ref", "HEAD"])).salida.trim();

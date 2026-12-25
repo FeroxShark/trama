@@ -2,7 +2,7 @@
 // nada. Archivos de claves y carpetas enormes nunca entran solos en un commit, y el freno de `--integrar` no desaparece callado.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -544,3 +544,118 @@ testPosix("si main ya trae un archivo que quedó suelto en el puesto, el 87 mues
   assert.equal((await prepararWorktree(s.proy(DOS), UNO, "1")).codigo, 87);
   assert.match(s.io(), /git dijo: .*conf\/\.env/);
 });
+
+testPosix("al retomar, el worker sabe dónde quedó su carpeta enorme: la que se acaba de mudar y la que se mudó antes", async () => {
+  const s = armar();
+  const p = await puesto(s);
+  pon(p.wt, "hecho.txt");
+  s.git(p.wt, "add", "-A");
+  s.git(p.wt, "commit", "-qm", "trabajo");
+  muchos(p.wt, "sub/dist");
+  const t = await prepararWorktree(s.proy(DOS), UNO, "1");
+  assert.equal(t.codigo, 0, s.io());
+  assert.equal(existsSync(path.join(p.wt, "sub/dist")), false);
+  const g = path.join(s.x.dir, "rescates", guardadas(s)[0]!);
+  assert.deepEqual(t.apartadas, [{ ruta: "sub/dist", guardada: g }]);
+  assert.ok(R.avisoApartadas(t.apartadas!).includes(`sub/dist (ahora en ${g})`));
+  assert.deepEqual((await prepararWorktree(s.proy("20261111-000000-3"), UNO, "1")).apartadas, [{ ruta: "sub/dist", guardada: g }]);
+  assert.equal((await prepararWorktree(s.proy("20261111-000000-4"), "", "1")).apartadas?.length ?? 0, 0, "a uno nuevo no se le dice: no es suya");
+});
+
+/** Como queda si se corta la luz a mitad de la mudanza a otro disco: anotada, a medio copiar y con la original en su lugar. */
+function cortada(s: S, wt: string) {
+  const d = path.join(s.x.dir, "rescates", "20261110-050000-cortada-dist");
+  pon(`${d}.parcial`, "m0.ts", "export const a0");
+  writeFileSync(`${d}.puesto`, `puesto=${wt}\nruta=dist\n`);
+  const hilo = path.join(s.x.dir, `${UNO}.hilo`);
+  writeFileSync(hilo, `${readFileSync(hilo, "utf8")}rescate=${d}\n`);
+  return d;
+}
+
+testPosix("una mudanza cortada a la mitad no frena la integración si la carpeta original sigue", async () => {
+  const s = armar();
+  const { wt } = await puesto(s);
+  muchos(wt);
+  cortada(s, wt);
+  assert.equal(await cmdIntegrar(s.x, UNO), 86, s.io());
+  assert.match(s.io(), /SIN COMMITEAR en su worktree .*dist\//, "frena por la que está ahí, no por la que no existe");
+  assert.doesNotMatch(s.io(), /ese archivo ya no está/);
+  writeFileSync(path.join(wt, ".gitignore"), "node_modules/\n/target/\ndist/\n");
+  s.git(wt, "commit", "-qam", "dist la arma una herramienta");
+  assert.equal(await cmdIntegrar(s.x, UNO), 0, s.io());
+});
+
+testPosix("una mudanza cortada a la mitad se rehace entera: sin el pedazo, sin la anotación vieja y sin perder nada", async () => {
+  const s = armar();
+  const p = await puesto(s);
+  muchos(p.wt);
+  const d = cortada(s, p.wt);
+  assert.equal(await barridas.lanzar(s, p.wt), true, s.io());
+  assert.equal(guardadas(s).length, 1);
+  assert.deepEqual(rescate(s), [path.join(s.x.dir, "rescates", guardadas(s)[0]!)]);
+  assert.equal(readdirSync(rescate(s)[0]!).length, 201);
+  assert.equal(existsSync(`${d}.puesto`), false);
+});
+
+testPosix("si lo guardado del todo ya no está, sigue frenando aunque haya otra carpeta con ese nombre; un pedazo con algo que la original no tiene se conserva", async () => {
+  const s = armar();
+  const p = await puesto(s);
+  muchos(p.wt);
+  assert.equal(await apartar(s, p), true, s.io());
+  rmSync(rescate(s)[0]!, { recursive: true });
+  pon(p.wt, "dist/otra.ts");
+  assert.equal(R.rescatesDeRama(s.x.dir, p.rama)[0]?.falta, true);
+  const t = armar();
+  const q = await puesto(t);
+  muchos(q.wt);
+  const d = cortada(t, q.wt);
+  pon(`${d}.parcial`, "sólo-acá.ts");
+  assert.equal(await apartar(t, q), true, t.io());
+  assert.equal(existsSync(path.join(`${d}.parcial`, "sólo-acá.ts")), true);
+});
+
+testPosix("lo que un proceso vivo escribe mientras se muda la carpeta no se borra", async () => {
+  // en el mismo disco: la vuelve a crear apenas se la llevan
+  const s = armar();
+  const p = await puesto(s);
+  muchos(p.wt);
+  assert.equal(await apartar(s, p, { mudar: (de: string, a: string) => (renameSync(de, a), pon(p.wt, "dist/tarde.ts")) }), true, s.io());
+  assert.equal(existsSync(path.join(p.wt, "dist/tarde.ts")), true);
+  // en otro disco, y cuando ya estaba guardada igual: entre la comparación y el borrado
+  for (const extra of [{ mudar: EXDEV }, {}]) {
+    const o = armar();
+    const q = await puesto(o);
+    muchos(q.wt);
+    if (!("mudar" in extra)) {
+      assert.equal(await apartar(o, q), true, o.io());
+      muchos(q.wt);
+    }
+    assert.equal(await apartar(o, q, { ...extra, antesDeBorrar: () => pon(q.wt, "dist/tarde.ts") }), true, o.io());
+    assert.deepEqual(readdirSync(path.join(q.wt, "dist")), ["tarde.ts"]);
+    assert.equal(readdirSync(rescate(o)[0]!).length, 201);
+    assert.equal(existsSync(path.join(q.wt, ".pa-apartando")), false);
+  }
+});
+
+testPosix("si alguien sigue escribiendo adentro de la carpeta que se muda, no se borra: vuelve a su lugar y no se arranca", async () => {
+  const s = armar();
+  const p = await puesto(s);
+  muchos(p.wt);
+  assert.equal(await apartar(s, p, { mudar: EXDEV, antesDeBorrar: (de: string) => pon(de, "m3.ts", "lo último\n") }), false);
+  assert.equal(readFileSync(path.join(p.wt, "dist/m3.ts"), "utf8"), "lo último\n");
+  assert.equal(readdirSync(path.join(p.wt, "dist")).length, 201);
+  assert.match(s.io(), /algo la está escribiendo/);
+});
+
+for (const [quien, barrer] of Object.entries(barridas)) {
+  testPosix(`${quien}: una carpeta que quedó corrida de lugar por un corte vuelve y se guarda como siempre`, async () => {
+    const s = armar();
+    const { wt, rama } = await puesto(s);
+    muchos(wt, ".pa-apartando/sub%2Fdist/dist");
+    assert.equal(await barrer(s, wt), true, s.io());
+    assert.equal(existsSync(path.join(wt, ".pa-apartando")), false);
+    assert.equal(readdirSync(rescate(s)[0]!).length, 201);
+    assert.equal(leerCampo(`${rescate(s)[0]!}.puesto`, "ruta"), "sub/dist");
+    assert.deepEqual(enRama(s, rama), [".gitignore", "a.txt"]);
+  });
+}

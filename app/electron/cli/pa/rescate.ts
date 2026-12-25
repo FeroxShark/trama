@@ -5,7 +5,7 @@
 // `<estado>/<proy>/rescates/<fecha>-<rama>.patch`, con el parche y su anotación ya en el disco el puesto queda limpio, se avisa por stderr y la rama de la corrida que lo dejó no se
 // integra (86) hasta que eso entre o alguien diga que no hace falta. Si algo de eso no se pudo, no se toca nada y no se arranca (87).
 import { createHash } from "node:crypto";
-import { closeSync, copyFileSync, cpSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, copyFileSync, cpSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmdirSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { claveRuta } from "../../proyectos-auto.ts";
@@ -170,7 +170,7 @@ export function rescatesSueltos(dir: string): { guardado: string; rama: string }
     .filter((x) => existsSync(x.guardado));
 }
 
-/** Al lado de una carpeta guardada: de qué puesto y qué ruta era, para no guardar dos veces lo mismo. */
+/** Al lado de una carpeta guardada: de qué puesto y qué ruta era, para no guardar dos veces lo mismo, y `guardada=1` cuando ya está entera. */
 const EXT_PUESTO = ".puesto";
 const EXT_PARCIAL = ".parcial";
 
@@ -270,6 +270,94 @@ function ultimaGuardada(carpeta: string, wt: string, rel: string, plat: Platafor
   return g && existsSync(g) ? g : null;
 }
 
+/** Adentro del puesto: donde espera la carpeta que se está comparando, copiando o por borrar, para que un proceso vivo no escriba en ella por su nombre. */
+const APARTANDO = ".pa-apartando";
+/** La ruta va en un solo nombre: `sub/dist` → `.pa-apartando/sub%2Fdist/dist`. */
+const lugarAparte = (wt: string, rel: string) => path.join(wt, APARTANDO, encodeURIComponent(rel), path.posix.basename(rel));
+
+/** Saca las carpetas vacías que quedaron de `lugarAparte`. */
+function sacarLugar(lugar: string): void {
+  try {
+    rmdirSync(path.dirname(lugar));
+    rmdirSync(path.dirname(path.dirname(lugar)));
+  } catch {
+    /* todavía hay otra */
+  }
+}
+
+/** Una mudanza cortada dejó la carpeta en `.pa-apartando`: vuelve a su lugar, si nadie puso otra ahí. Va antes de mirar qué hay en el puesto. */
+export function devolverApartadas(wt: string): void {
+  let ns: string[];
+  try {
+    ns = readdirSync(path.join(wt, APARTANDO));
+  } catch {
+    return;
+  }
+  for (const n of ns) {
+    try {
+      const rel = decodeURIComponent(n);
+      const lugar = lugarAparte(wt, rel);
+      if (!existsSync(lugar) || existsSync(path.join(wt, rel))) continue;
+      mkdirSync(path.dirname(path.join(wt, rel)), { recursive: true });
+      renameSync(lugar, path.join(wt, rel));
+      sacarLugar(lugar);
+    } catch {
+      /* se queda ahí: cuenta como cualquier carpeta sin commitear */
+    }
+  }
+}
+
+/** ¿Esa carpeta anotada no llegó a guardarse (se cortó en el medio) y la original sigue en su puesto? Entonces no falta nada. */
+function quedoEnSuLugar(guardada: string): boolean {
+  const nota = `${guardada}${EXT_PUESTO}`;
+  const [wt, rel] = [leerCampo(nota, "puesto"), leerCampo(nota, "ruta")];
+  return !!wt && !!rel && leerCampo(nota, "guardada") !== "1" && !existsSync(guardada) && (existsSync(path.join(wt, rel)) || existsSync(lugarAparte(wt, rel)));
+}
+
+/** ¿Todo lo de `pedazo` está en `entera`, con al menos lo mismo? Si no se puede mirar, no. */
+function esPedazoDe(pedazo: string, entera: string): boolean {
+  try {
+    const e = inventario(entera).cosas;
+    const pesa = (v: string) => Number(v.split(" ")[1]);
+    return [...inventario(pedazo).cosas].every(([k, v]) => {
+      const w = e.get(k);
+      return w !== undefined && (v === w || (v.startsWith("archivo ") && w.startsWith("archivo ") && pesa(v) <= pesa(w)));
+    });
+  } catch {
+    return false;
+  }
+}
+
+/** Olvida las mudanzas de `rel` que se cortaron a la mitad: la original sigue ahí y se va a mudar de nuevo. Un pedazo con algo que la original no tiene se queda. */
+async function olvidarCortadas(dir: string, wt: string, rel: string, plat: Plataforma): Promise<void> {
+  const carpeta = path.join(dir, "rescates");
+  let ns: string[];
+  try {
+    ns = readdirSync(carpeta).filter((n) => n.endsWith(EXT_PUESTO));
+  } catch {
+    return;
+  }
+  for (const n of ns) {
+    const nota = path.join(carpeta, n);
+    const guardada = nota.slice(0, -EXT_PUESTO.length);
+    if (leerCampo(nota, "ruta") !== rel || claveRuta(leerCampo(nota, "puesto"), plat) !== claveRuta(wt, plat) || !quedoEnSuLugar(guardada)) continue;
+    const parcial = `${guardada}${EXT_PARCIAL}`;
+    try {
+      if (existsSync(parcial) && esPedazoDe(parcial, path.join(wt, rel))) borrarSinSeguir(parcial);
+    } catch {
+      /* queda ocupando lugar, y --limpiar lo cuenta */
+    }
+    for (const c of anotadas(dir, () => true)) if (rescatesDe(dir, c.id).includes(guardada)) await desanotarRescate(dir, c.id, guardada);
+    tirar(`${guardada}${EXT_SUELTO}`, nota);
+  }
+}
+
+/** Cómo está la carpeta ahora, para saber si alguien la tocó después. */
+function fotoDe(raiz: string): string {
+  const inv = inventario(raiz);
+  return JSON.stringify([[...inv.cosas], inv.archivos.map((f) => lstatSync(path.join(raiz, f)).mtimeMs)]);
+}
+
 const lleno = (bytes: number, libre?: number) => {
   const mb = (n: number) => `${Math.ceil(n / 1048576)} MB`;
   return new Error(`no entra en el disco: ocupa ${mb(bytes)}${libre === undefined ? "" : ` y quedan ${mb(libre)}`}. Hacé lugar y volvé a probar`);
@@ -322,6 +410,8 @@ export async function apartarGrandes(o: {
   /** Inyectables: mudar en el mismo disco, y los bytes libres donde está esa carpeta. */
   mudar?: (de: string, a: string) => void;
   libreEn?: (carpeta: string) => number;
+  /** Para las pruebas: justo antes de borrar la original, ya guardada en otro lado. */
+  antesDeBorrar?: (de: string) => void;
 }): Promise<boolean> {
   const carpeta = path.join(o.dir, "rescates");
   const puesto = path.basename(o.wt);
@@ -332,9 +422,33 @@ export async function apartarGrandes(o: {
   });
   for (const rel of o.rels) {
     const de = path.join(o.wt, rel);
+    await olvidarCortadas(o.dir, o.wt, rel, o.plat);
     const previa = ultimaGuardada(carpeta, o.wt, rel, o.plat);
-    const repetida = previa !== null && mismaCarpeta(de, previa);
-    const destino = repetida ? previa : destinoLibre(carpeta, `${o.rama}-${rel}`, "");
+    // Si puede terminar en un borrado, primero sale de su lugar: lo que un proceso vivo escriba después cae en una carpeta nueva y no se pierde.
+    const lugar = lugarAparte(o.wt, rel);
+    let origen = de;
+    let foto = "";
+    const apartarla = () => {
+      if (origen === lugar) return;
+      mkdirSync(path.dirname(lugar), { recursive: true });
+      renameSync(de, lugar);
+      origen = lugar;
+      foto = fotoDe(lugar);
+    };
+    const devolverla = () => {
+      if (origen === lugar && existsSync(lugar) && !existsSync(de)) renameSync(lugar, de);
+      sacarLugar(lugar);
+    };
+    let repetida = false;
+    if (previa !== null) {
+      try {
+        apartarla();
+        repetida = mismaCarpeta(origen, previa);
+      } catch {
+        /* no se pudo mover o mirar: sigue por el camino de siempre, que lo dice */
+      }
+    }
+    const destino = repetida ? previa! : destinoLibre(carpeta, `${o.rama}-${rel}`, "");
     const notas: string[] = [];
     const yaDeElla = dueña !== null && rescatesDe(o.dir, dueña.id).includes(destino);
     let guardada = repetida;
@@ -354,15 +468,32 @@ export async function apartarGrandes(o: {
       bajarAlDisco(dueña ? [...notas, path.join(o.dir, `${dueña.id}.hilo`)] : notas, o.plat);
       if (!repetida) {
         try {
-          (o.mudar ?? renameSync)(de, destino);
+          (o.mudar ?? renameSync)(origen, destino);
         } catch (e) {
           if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
-          copiarComprobado(de, destino, o.plat, libreEn);
+          apartarla();
+          copiarComprobado(origen, destino, o.plat, libreEn);
         }
         guardada = true;
+        try {
+          appendFileSync(notas[0]!, "guardada=1\n");
+        } catch {
+          /* sólo sirve para saber, si después falta, que llegó a estar */
+        }
       }
-      if (existsSync(de)) borrarSinSeguir(de);
+      // Mudada en el mismo disco ya no está en `origen`: lo que haya ahora en `de` es nuevo y no se toca.
+      if (origen === lugar && existsSync(lugar)) {
+        o.antesDeBorrar?.(lugar);
+        if (fotoDe(lugar) !== foto) throw new Error("algo la está escribiendo");
+        borrarSinSeguir(lugar);
+      }
+      sacarLugar(lugar);
     } catch (e) {
+      try {
+        devolverla();
+      } catch {
+        /* queda en `.pa-apartando`: la próxima vez vuelve sola */
+      }
       if (guardada) {
         o.err(`pa: guardé '${rel}' de ${puesto} en ${destino}, pero no la pude sacar del puesto (${(e as Error).message}). No arranco encima: sacala a mano.\n`);
         return false;
@@ -518,8 +649,22 @@ export async function rescatarSiAjeno(o: {
 
 /** Los parches con trabajo de esa rama que siguen anotados, con la corrida que los dejó. `falta`: el archivo ya no está, y nadie dijo que sobraba. */
 export function rescatesDeRama(dir: string, rama: string): { id: string; parche: string; falta: boolean }[] {
-  return anotadas(dir, (c) => c.rama === rama).flatMap((c) => rescatesDe(dir, c.id).map((parche) => ({ id: c.id, parche, falta: !existsSync(parche) })));
+  return anotadas(dir, (c) => c.rama === rama).flatMap((c) => rescatesDe(dir, c.id).filter((p) => !quedoEnSuLugar(p)).map((parche) => ({ id: c.id, parche, falta: !existsSync(parche) })));
 }
+
+/** Una carpeta enorme que estaba en el puesto, y dónde quedó. */
+export type Apartada = { ruta: string; guardada: string };
+
+/** Las carpetas enormes que dejó esa rama y están guardadas aparte. */
+export const apartadasDeRama = (dir: string, rama: string): Apartada[] =>
+  rescatesDeRama(dir, rama).flatMap(({ parche, falta }) => {
+    const ruta = falta ? "" : leerCampo(`${parche}${EXT_PUESTO}`, "ruta"); // los parches no tienen esa nota
+    return ruta ? [{ ruta, guardada: parche }] : [];
+  });
+
+/** La línea del encargo para el worker que sigue una rama y no va a encontrar en su carpeta lo que había dejado. */
+export const avisoApartadas = (xs: readonly Apartada[]) =>
+  `OJO: lo que habías dejado sin commitear en ${xs.map((a) => `${a.ruta} (ahora en ${a.guardada})`).join(", ")} ya no está en tu carpeta: era muy grande para commitearlo solo y pa lo guardó aparte. Si te hace falta, copialo de ahí, sin borrarlo. Si lo arma una herramienta, agregalo al .gitignore.`;
 
 /** ¿Lo que guarda el parche ya está entero en `rama`? Lo mira en un índice aparte: no toca ningún árbol. `git` tiene que correr en la raíz del repo: desde una subcarpeta, `apply` se saltea callado lo de afuera. */
 export async function parcheEnRama(git: GitDe, rama: string, parche: string): Promise<boolean> {
