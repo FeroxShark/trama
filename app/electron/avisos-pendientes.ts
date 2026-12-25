@@ -136,11 +136,14 @@ export function crearAvisosPendientes(d: Deps) {
     relojes.delete(jefe);
   };
 
+  /** Lo que va al disco de esas dos: no avanza hasta que `descubrir` terminó, así lo que faltaba si Trama se cae en el medio se mira al volver. */
+  let miradas = 0;
+  let enDisco: { ultimaVez: number | null; vivos: ReadonlySet<string> | null } = { ultimaVez: null, vivos: null };
   const aJson = () => {
     const t = ahora();
     entradas = entradas.filter((e) => (e.estado === "entregado" || e.estado === "descartado" ? t - e.ts < GUARDAR_ENTREGADOS_MS : t - e.ts < VENCE_PENDIENTE_MS));
     if (entradas.length > MAX_ENTRADAS) entradas = entradas.slice(-MAX_ENTRADAS);
-    return JSON.stringify({ version: 1, ultimaVez, ...(vivos ? { vivos: [...vivos] } : {}), entradas, ...(Object.keys(remotos).length ? { remotos } : {}) });
+    return JSON.stringify({ version: 1, ultimaVez: enDisco.ultimaVez, ...(enDisco.vivos ? { vivos: [...enDisco.vivos] } : {}), entradas, ...(Object.keys(remotos).length ? { remotos } : {}) });
   };
   const guardar = () => {
     try {
@@ -260,6 +263,7 @@ export function crearAvisosPendientes(d: Deps) {
         if (j?.version !== 1) return;
         if (typeof j.ultimaVez === "number") ultimaVez = j.ultimaVez;
         if (Array.isArray(j.vivos)) vivos = new Set(j.vivos.filter((x: unknown) => typeof x === "string"));
+        enDisco = { ultimaVez, vivos };
         if (Array.isArray(j.entradas)) entradas = j.entradas.filter(esEntrada);
         if (j.remotos && typeof j.remotos === "object") remotos = { ...j.remotos };
       } catch {
@@ -401,13 +405,24 @@ export function crearAvisosPendientes(d: Deps) {
      * registran y se liberan. Compara cuándo terminaron contra la última lista que se miró. Va después de `avisosWorker.hilos`.
      */
     async descubrir(lista: readonly FilaHilo[]): Promise<void> {
+      miradas++;
+      try {
+        await api.mirarTerminados(lista);
+      } finally {
+        if (--miradas === 0) enDisco = { ultimaVez, vivos };
+      }
+      guardar();
+    },
+
+    /** El cuerpo de `descubrir`, sin dar por mirada la lista en el disco. */
+    async mirarTerminados(lista: readonly FilaHilo[]): Promise<void> {
       const t = Math.floor(ahora() / 1000);
       const desde = ultimaVez;
       const andaban = vivos;
       const andan = new Set(lista.filter((h) => vivo(h)).map((h) => h.id));
       ultimaVez = t;
       vivos = andan;
-      if (desde === null) return void guardar();
+      if (desde === null) return;
       for (const h of lista) {
         const jefe = jefeLocal(h);
         const murio = h.estado === "murio";
@@ -446,7 +461,6 @@ export function crearAvisosPendientes(d: Deps) {
         registrar(a);
         liberar(a);
       }
-      guardar();
     },
 
     /** Lo que hay anotado de un líder (para probar y para ver). */

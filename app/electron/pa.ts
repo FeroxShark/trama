@@ -128,12 +128,32 @@ let muertes: Muertes | null = null;
 /** Los que frenó `pa --parar` (de los eventos): `pa --hilos` los lista como `murio` sin decir que fue a propósito. */
 let frenados: Frenados | null = null;
 
+/** Cuánto del final de `eventos.jsonl` se mira al arrancar (una línea pesa ~100 bytes). */
+const COLA_EVENTOS = 1024 * 1024;
+async function colaDe(archivo: string): Promise<string> {
+  let fd;
+  try {
+    fd = await open(archivo, "r");
+    const { size } = await fd.stat();
+    const buf = Buffer.alloc(Math.min(size, COLA_EVENTOS));
+    await fd.read(buf, 0, buf.length, size - buf.length);
+    return buf.toString("utf8");
+  } catch {
+    return "";
+  } finally {
+    await fd?.close();
+  }
+}
+
 async function frenadosGuardados(): Promise<Frenados> {
   if (frenados) return frenados;
   const g = await readFile(FRENADOS, "utf8").then((t) => JSON.parse(t), () => null);
   frenados = {};
   if (g?.version === 1 && g.frenados && typeof g.frenados === "object")
     for (const [id, ts] of Object.entries(g.frenados)) if (typeof ts === "number") frenados[id] = ts;
+  // Los que alguien frenó con Trama cerrada: `mirarEventos` arranca al final del archivo y no los ve. Sin esto parecían muertos.
+  const deAntes = sumarFrenados(frenados, eventosDe(await colaDe(path.join(PA_STATE, "eventos.jsonl"))));
+  if (deAntes) await guardarFrenados(deAntes);
   return frenados;
 }
 
