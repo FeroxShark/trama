@@ -206,7 +206,7 @@ export function memDisponibleMb(
 const ahoraS = () => Math.floor(Date.now() / 1000);
 
 /** `ram_reservada_mb`: el costo entero de cada worker admitido hace menos de RAM_RECIEN_MIN minutos con su pa vivo; borra los vencidos. */
-export function ramReservadaMb(x: Proyecto): number {
+export function ramReservadaMb(x: Pick<Proyecto, "pa">): number {
   const d = path.join(x.pa.lockdir, "@ram");
   const vence = x.pa.ramRecienMin * 60;
   let n = 0;
@@ -256,8 +256,11 @@ export interface Ram {
   motivo: string;
 }
 
-/** `ram_alcanza`: ¿hay RAM para uno más? Con 0 vivos entra siempre (piso 1), y sin dato (-1) no se frena a nadie. */
-export function ramAlcanza(x: Proyecto, vivos: number, clase = ""): Ram {
+/**
+ * `ram_alcanza`: ¿hay RAM para uno más? Con 0 vivos entra siempre (piso 1), y sin dato (-1) no se frena a nadie. Con `clase` cobra el costo
+ * medido de esa clase (`costoEstimadoMb`). Es la única cuenta: `pa --estado` y la admisión la usan igual.
+ */
+export function ramAlcanza(x: Pick<Proyecto, "pa">, vivos: number, clase = ""): Ram {
   const disp = memDisponibleMb(x.pa.env, x.pa.plat);
   const reservada = ramReservadaMb(x);
   // Con `PA_RAM_WORKER_MB` puesto a mano manda ése; si no, lo medido en las corridas de ese tipo.

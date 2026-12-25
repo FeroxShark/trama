@@ -91,6 +91,22 @@ export function costoEstimadoMb(state: string, clase: string, defecto: number): 
   return Math.min(TECHO_MB, Math.max(PISO_MB, p90 + MARGEN_MB));
 }
 
+/** Las clases con datos suficientes para estimar (las que no llegan a `MINIMO_DATOS` corridas caen al costo fijo, como en `costoEstimadoMb`). */
+export function clasesMedidas(state: string): string[] {
+  let t: string;
+  try {
+    t = readFileSync(path.join(state, ARCHIVO_MEMORIA), "utf8");
+  } catch {
+    return [];
+  }
+  const n = new Map<string, number>();
+  for (const l of t.split("\n")) {
+    const c = l.split("\t");
+    if (c[2] && /^[0-9]+$/.test(c[4] ?? "")) n.set(c[2], (n.get(c[2]) ?? 0) + 1);
+  }
+  return [...n].filter(([, k]) => k >= MINIMO_DATOS).map(([clase]) => clase);
+}
+
 // ---------------------------------------------------------------- qué ocupa
 
 /** Nombres en palabras simples; lo que no está va con el nombre del programa. */

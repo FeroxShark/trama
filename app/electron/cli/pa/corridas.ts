@@ -1,9 +1,8 @@
 // Lo que comparten los subcomandos que miran corridas sin lanzarlas (--estado, --esperar, --parar, --matar): leer los archivos
 // `clave=valor` del estado, el slug de un proyecto, el id de una corrida, `eventos.jsonl`, el `.hilo`, ¿vive el pid? y la admisión
 // por RAM. Copia de los helpers de motor/bin/pa con el mismo nombre (leer_campo, slug_de, evento, hilo_poner, anotar_fin,
-// proyecto_de_id, nombre_registry, usar_id, workers_sueltos, mem_disponible_mb, ram_reservada_mb, ram_alcanza).
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
-import os from "node:os";
+// proyecto_de_id, nombre_registry, usar_id, workers_sueltos). La RAM (ram_alcanza y compañía) vive en `puestos.ts`.
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { registroProyectos, type Plataforma } from "../../rutas.ts";
 import { agregarLinea, escribirAtomicoSync } from "../base/archivo.ts";
@@ -290,56 +289,4 @@ export function workersSueltos(state: string): number {
     if (pidDeCampoRunning(r, "pid") !== null) n++;
   }
   return n;
-}
-
-/** `mem_disponible_mb`: MemAvailable en MB (PA_MEMINFO o /proc/meminfo; fuera de Linux, la memoria libre del sistema). -1 si no se sabe. */
-export function memDisponibleMb(pa: Pick<Pa, "env" | "plat">): number {
-  const f = pa.env.PA_MEMINFO || (pa.plat === "linux" ? "/proc/meminfo" : "");
-  if (!f) return Math.floor(os.freemem() / 1048576);
-  let t: string;
-  try {
-    t = readFileSync(f, "utf8");
-  } catch {
-    return -1;
-  }
-  for (const l of t.split("\n")) {
-    const [k, v] = l.trim().split(/\s+/);
-    if (k === "MemAvailable:") return /^[0-9]+$/.test(v ?? "") ? Math.floor(Number(v) / 1024) : -1;
-  }
-  return -1;
-}
-
-/** `ram_reservada_mb`: el costo de los workers recién admitidos (lock/@ram/<pid> con menos de RAM_RECIEN_MIN min y su pa vivo). Borra los vencidos. */
-export function ramReservadaMb(pa: Pa): number {
-  const dir = path.join(pa.lockdir, "@ram");
-  const ahora = ahoraS();
-  let n = 0;
-  for (const p of listar(dir)) {
-    const f = path.join(dir, p);
-    if (!esArchivo(f)) continue;
-    const t = (leerTexto(f).split("\n")[0] ?? "").trim();
-    if (/^[0-9]+$/.test(t) && ahora - Number(t) < pa.ramRecienMin * 60 && kill0(p)) n += pa.ramWorkerMb;
-    else rmSync(f, { force: true });
-  }
-  return n;
-}
-
-export interface Ram {
-  disp: number;
-  reservada: number;
-  haceFalta: number;
-  /** Vacío si alcanza. */
-  motivo: string;
-}
-
-/** `ram_alcanza`: ¿hay RAM para un worker más con `vivos` corriendo? (con 0 vivos, o sin dato, entra siempre). */
-export function ramAlcanza(pa: Pa, vivos: number): Ram {
-  const disp = memDisponibleMb(pa);
-  const reservada = ramReservadaMb(pa);
-  const haceFalta = pa.ramWorkerMb + pa.ramReservaMb;
-  const r: Ram = { disp, reservada, haceFalta, motivo: "" };
-  if (vivos === 0 || disp < 0) return r;
-  if (disp - reservada >= haceFalta) return r;
-  r.motivo = `RAM: disponible ${disp} MB, reservada ${reservada} MB (workers recién admitidos), hacen falta ${haceFalta} MB (costo ${pa.ramWorkerMb} + reserva ${pa.ramReservaMb})`;
-  return r;
 }

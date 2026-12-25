@@ -31,7 +31,6 @@ import {
   masViejoQue,
   pidCorridaVivo,
   proyectoDeId,
-  ramAlcanza,
   rutaDeProyecto,
   runningVivo,
   slugCrudo,
@@ -46,6 +45,8 @@ import { avisoSinCelularDeLog } from "./ramas.ts";
 import { leerSalida, textoResultado } from "./resultado-lanzar.ts";
 import { topeAhora } from "./aviso-modo.ts";
 import { cargaAlcanza } from "./carga.ts";
+import { clasesMedidas, costoEstimadoMb } from "./memoria.ts";
+import { ramAlcanza } from "./puestos.ts";
 import { leerMuerte, muerteDe } from "./muerte.ts";
 import { jefeDePa } from "../../jefe-vigente.ts";
 import { Salida, jefeId, jefeNombre, prologo, salir, type Env, type Io, type Pa } from "./entorno.ts";
@@ -374,17 +375,29 @@ export async function cmdEstado(pa: Pa): Promise<void> {
     io.out(`QUEDÓ VIVO ${pad(slug, 20)} (id: ${id}, la corrida terminó y dejó ${q.length === 1 ? "1 proceso" : `${q.length} procesos`}: ${listaDe(q)}; si sobran: kill ${q.map((x) => x.pid).join(" ")})\n`);
   }
 
-  // RAM: lo que decide si entra otro worker; sin lugares tomados entra siempre
+  // RAM: lo que decide si entra otro worker; sin lugares tomados entra siempre. Cada clase medida cobra su costo, igual que la admisión:
+  // la cuenta es la de la más barata y la de la más cara; sin clases medidas, el costo fijo.
   const vivos = (await lugaresTomados(pa)) + workersSueltos(state);
   const tope = topeAhora(pa, pa.tope);
-  const ram = ramAlcanza(pa, vivos);
+  const medidas = pa.env.PA_RAM_WORKER_MB ? [] : clasesMedidas(state).map((clase) => ({ clase, costo: costoEstimadoMb(state, clase, pa.ramWorkerMb) })).sort((a, b) => a.costo - b.costo);
+  const barata = medidas[0]?.clase ?? "";
+  const cara = medidas[medidas.length - 1]?.clase ?? "";
+  const ram = ramAlcanza({ pa }, vivos, barata);
+  const ramCara = ramAlcanza({ pa }, vivos, cara);
   const carga = cargaAlcanza(pa, vivos, { mirar: true }).motivo;
+  const cuenta =
+    medidas.length > 1
+      ? `hacen falta ${ram.haceFalta} MB (${barata}, la más barata) a ${ramCara.haceFalta} MB (${cara}, la más cara)`
+      : medidas.length === 1
+        ? `hacen falta ${ram.haceFalta} MB (${barata})`
+        : `hacen falta ${ram.haceFalta} MB (${pa.ramWorkerMb} + ${pa.ramReservaMb})`;
   io.out(
-    `\nRAM        disponible ${ram.disp >= 0 ? ram.disp : "?"} MB · reservada ${ram.reservada} MB (workers recién admitidos, ${pa.ramRecienMin} min) · hacen falta ${ram.haceFalta} MB (${pa.ramWorkerMb} + ${pa.ramReservaMb}) · ${vivos} vivos de ${tope} (tope${tope < pa.tope ? ", modo ahorro" : ""})\n`,
+    `\nRAM        disponible ${ram.disp >= 0 ? ram.disp : "?"} MB · reservada ${ram.reservada} MB (workers recién admitidos, ${pa.ramRecienMin} min) · ${cuenta} · ${vivos} vivos de ${tope} (tope${tope < pa.tope ? ", modo ahorro" : ""})\n`,
   );
   if (ram.motivo) io.out(`           un worker nuevo haría cola: ${ram.motivo.replace(/^RAM: /, "")}\n`);
   else if (vivos >= tope) io.out(`           un worker nuevo haría cola: tope global (${tope} vivos)\n`);
   else if (carga) io.out(`           un worker nuevo haría cola: ${carga.replace(/^carga: /, "")}\n`);
+  else if (ramCara.motivo) io.out(`           un worker nuevo entra si es «${barata}»; uno de «${cara}» haría cola: faltan ${ramCara.haceFalta - (ramCara.disp - ramCara.reservada)} MB libres para uno\n`);
   else io.out("           un worker nuevo entra ahora.\n");
 
   io.out("\n");
