@@ -449,15 +449,20 @@ export async function grokListo(opc: OpcionesGrok = {}): Promise<boolean> {
     const rutaCache = opc.rutaCache ?? rutaCacheModelosGrok(env, home, plat);
     escribirCacheModelosGrok(rutaCache, parsed.modelos, opc.ahoraMs ?? Date.now());
   }
-  // Sin una respuesta clara (sin red, se venció el tiempo) vale lo último que se supo, y no se guarda nada.
+  // Sin una respuesta clara (sin red, se venció el tiempo) vale lo último que se supo. Se anota por un rato corto, así `reparto` no la espera cada vez.
   const claro = !parsed.autenticado || (res.codigo === 0 && parsed.modelos.length > 0);
-  if (!claro) return guardado?.listo ?? false;
+  if (!claro) {
+    guardarVeredicto(opc, guardado?.listo ?? false, false);
+    return guardado?.listo ?? false;
+  }
   guardarVeredicto(opc, parsed.autenticado);
   return parsed.autenticado;
 }
 
 /** Cuánto vale lo que contestó `grok models` sobre la sesión, y cuánto se lo espera: `reparto` lo pregunta en cada reparto. */
 export const TTL_SESION_GROK_MS = 10 * 60_000;
+/** Cuánto vale un «no contestó». */
+export const TTL_SIN_RESPUESTA_GROK_MS = 60_000;
 const TIMEOUT_SESION_MS = 4_000;
 
 function rutaVeredicto(opc: OpcionesGrok): { archivo: string; auth: number } {
@@ -474,25 +479,27 @@ function rutaVeredicto(opc: OpcionesGrok): { archivo: string; auth: number } {
   return { archivo: c.join(c.dirname(opc.rutaCache ?? rutaCacheModelosGrok(env, home, plat)), "grok-sesion.json"), auth };
 }
 
-/** Lo último que se supo de la sesión, sin lanzar nada. Vigente: tiene menos de 10 minutos y `auth.json` no cambió (entrar o salir lo cambia). */
-export function veredictoGrok(opc: OpcionesGrok = {}): { listo: boolean; vigente: boolean } | null {
+/** Lo último que se supo de la sesión, sin lanzar nada. Vigente: tiene menos de 10 minutos y `auth.json` no cambió (entrar o salir lo cambia). `claro`: false si la
+ *  última vez no contestó; ahí `listo` es lo que se sabía de antes, vale un minuto y un `listo: false` quiere decir «no sé». */
+export function veredictoGrok(opc: OpcionesGrok = {}): { listo: boolean; vigente: boolean; claro: boolean } | null {
   const { archivo, auth } = rutaVeredicto(opc);
   try {
-    const j = JSON.parse(readFileSync(archivo, "utf8")) as { ts?: number; listo?: boolean; auth?: number };
+    const j = JSON.parse(readFileSync(archivo, "utf8")) as { ts?: number; listo?: boolean; auth?: number; claro?: boolean };
     if (typeof j.ts !== "number" || typeof j.listo !== "boolean") return null;
     const edad = (opc.ahoraMs ?? Date.now()) - j.ts;
-    return { listo: j.listo, vigente: j.auth === auth && edad >= 0 && edad < TTL_SESION_GROK_MS };
+    const claro = j.claro !== false;
+    return { listo: j.listo, vigente: j.auth === auth && edad >= 0 && edad < (claro ? TTL_SESION_GROK_MS : TTL_SIN_RESPUESTA_GROK_MS), claro };
   } catch {
     return null;
   }
 }
 
-function guardarVeredicto(opc: OpcionesGrok, listo: boolean): void {
+function guardarVeredicto(opc: OpcionesGrok, listo: boolean, claro = true): void {
   const { archivo, auth } = rutaVeredicto(opc);
   try {
     mkdirSync(path.dirname(archivo), { recursive: true });
     const tmp = `${archivo}.tmp.${process.pid}`;
-    writeFileSync(tmp, `${JSON.stringify({ ts: opc.ahoraMs ?? Date.now(), listo, auth })}\n`);
+    writeFileSync(tmp, `${JSON.stringify({ ts: opc.ahoraMs ?? Date.now(), listo, auth, ...(claro ? {} : { claro }) })}\n`);
     renameSync(tmp, archivo);
   } catch {
     /* la próxima se vuelve a preguntar */

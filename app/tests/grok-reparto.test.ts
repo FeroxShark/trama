@@ -68,6 +68,11 @@ test("si `grok` no contesta la primera vez, reparto sigue sin él", () => {
   const c = m.correr("reparto", ["--cupos"], { FALSO_CAIDO: "1" });
   assert.equal(c.rc, 0, c.err);
   assert.doesNotMatch(c.out, /Grok/);
+  assert.equal(m.veces(), 1);
+  m.correr("reparto", ["--cupos"], { FALSO_CAIDO: "1" });
+  assert.equal(m.veces(), 1, "el «no sé» queda anotado un rato: la segunda no lo vuelve a esperar");
+  const fila = (JSON.parse(m.correr("cuentas", ["--json", "--verificar"], { FALSO_CAIDO: "1" }).out) as { cuentas: { id: string; estado?: string }[] }).cuentas.find((x) => x.id === "grok")!;
+  assert.equal(fila.estado, "sesión sin verificar", "que no conteste no es que no haya sesión");
 });
 
 test("sin historial sólo entra para leer y lo mecánico; en lo demás dice por qué no", () => {

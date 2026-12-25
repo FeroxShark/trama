@@ -338,8 +338,9 @@ export class Cuentas {
     if (p === "opencode") return this.logueadoOpencode(c, verificar);
     if (p === "grok") {
       if (!tieneArchivoSesionGrok(this.env, this.homeReal())) return false;
-      if (verificar) return grokListo({ env: this.env, home: this.homeReal(), forzar: true });
-      return veredictoGrok({ env: this.env, home: this.homeReal() })?.listo ?? null;
+      if (verificar) await grokListo({ env: this.env, home: this.homeReal(), forzar: true });
+      const v = veredictoGrok({ env: this.env, home: this.homeReal() });
+      return v && (v.listo || v.claro) ? v.listo : null; // si no contestó no se sabe: no es «sin sesión»
     }
     const agy = hallarAgy(this.env, this.homeReal());
     if (verificar && agy) {
