@@ -226,6 +226,19 @@ async function encierroGrok(l: Lanzamiento): Promise<{ perfil?: string; secretos
   return { secretos, perfil, guardia: true, sacar: ponerGuardia({ rutaTrabajo: c.rutaTrabajo, home, id: c.ts, guardia: path.join(pa.hooks ?? path.resolve(pa.bin, "..", "hooks"), "grok-guard.mjs") }) };
 }
 
+/** Registra la guardia de workers en el `CODEX_HOME` del worker. "" si quedó puesta; si no, por qué. */
+function ponerGuardiaCodex({ pa }: Lanzamiento, env: Env): string {
+  const guardia = path.join(pa.hooks ?? path.resolve(pa.bin, "..", "hooks"), "guardias-worker.mjs");
+  if (!existsSync(guardia)) return `falta ${guardia}`;
+  try {
+    const codexHome = env.CODEX_HOME || path.join(homeDe(env, pa.plat), ".codex");
+    const r = registrarGuardiaCodex(codexHome, { guardia, node: process.execPath, plataforma: pa.plat, conservarExistente: true });
+    return r.estado === "invalido" ? r.motivo : "";
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
 /** `OpcionesLanzar.ejecutar` para agy, codex, grok y dsh/opencode. */
 export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o) => {
   const { pa, c } = l;
@@ -254,6 +267,13 @@ export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o
       aErr(ll.stderr, `pa: no lanzo '${c.modelo}': ${motivo}.\n`);
       return 95;
     }
+  }
+  // Guardia de workers en Codex (`hooks.json` + confianza en `config.toml`): corre siempre antes de aislar el preset. Sin ella, un
+  // worker que escribe no arranca (va con `danger-full-access`); uno de sólo lectura sí, con el aviso en su `.err`.
+  const sinGuardia = c.motor === "codex" ? ponerGuardiaCodex(l, ll.env) : "";
+  if (sinGuardia && !c.leer) {
+    aErr(ll.stderr, `pa: no pude activar la guardia de codex: ${sinGuardia}, así que no lo lanzo.\n`);
+    return 1;
   }
   const t0 = Date.now();
   for (const f of ll.borrarAntes) rmSync(f, { force: true });
@@ -289,19 +309,7 @@ export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o
   }
   // opencode lee ~/.claude/skills por su cuenta (sin el apagado de Trama y con las de plugins repetidas): que sólo cuente lo enlazado acá
   let entorno: Env = motor === "opencode" ? { ...ll.env, OPENCODE_DISABLE_CLAUDE_CODE_SKILLS: "1" } : ll.env;
-  // Guardia de workers en Codex (`hooks.json` + confianza en `config.toml`): corre siempre antes de aislar el preset
-  if (c.motor === "codex") {
-    const guardia = path.join(pa.hooks ?? path.resolve(pa.bin, "..", "hooks"), "guardias-worker.mjs");
-    if (existsSync(guardia)) {
-      try {
-        const codexHome = entorno.CODEX_HOME || path.join(homeDe(entorno, pa.plat), ".codex");
-        const r = registrarGuardiaCodex(codexHome, { guardia, node: process.execPath, plataforma: pa.plat, conservarExistente: true });
-        if (r.estado === "invalido") writeSync(fe, `pa: no pude activar la guardia de codex: ${r.motivo}\n`);
-      } catch (e) {
-        writeSync(fe, `pa: no pude activar la guardia de codex: ${(e as Error).message}\n`);
-      }
-    }
-  }
+  if (sinGuardia) writeSync(fe, `pa: no pude activar la guardia de codex: ${sinGuardia}\n`);
   // después de anotar el MCP y la guardia: la config aislada enlaza/copia lo ya escrito
   if (aislar) {
     try {

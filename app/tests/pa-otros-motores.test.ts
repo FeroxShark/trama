@@ -139,6 +139,55 @@ setTimeout(() => process.exit(0), 15000); // espera-justificada: red del codex f
   assert.equal(holgada.json.subtype, "success", "dentro del tope no corta");
 });
 
+test("codex: un worker que escribe no arranca si su guardia no se pudo poner", { skip: process.platform === "win32" }, async (t) => {
+  const raiz = mkdtempSync(path.join(os.tmpdir(), "otros-motores-guardia-"));
+  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  const bin = path.join(raiz, "bin");
+  mkdirSync(bin, { recursive: true });
+  const marca = path.join(raiz, "corrio");
+  writeFileSync(path.join(bin, "codex"), `#!/usr/bin/env node
+require("node:fs").writeFileSync(${JSON.stringify(marca)}, "");
+process.stdout.write(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "hola" } }) + "\\n");
+`, { mode: 0o755 });
+  const correr = async (nombre: string, o: { hooksJson?: string; hooks?: string; leer?: boolean }) => {
+    const casa = path.join(raiz, nombre);
+    mkdirSync(path.join(casa, ".codex"), { recursive: true });
+    if (o.hooksJson !== undefined) writeFileSync(path.join(casa, ".codex", "hooks.json"), o.hooksJson);
+    const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: casa, USERPROFILE: casa, PA_STATE: path.join(casa, "estado") };
+    const pa = prologo([], env, { out: () => {}, err: () => {} });
+    if (o.hooks) pa.hooks = o.hooks;
+    const c: Corrida = {
+      proyecto: "demo", slug: "demo", ts: "1", ruta: casa, rutaTrabajo: casa, rama: "", base: "", origen: "", puesto: "",
+      leer: o.leer ?? false, usaWorktree: false, tengoLock: false, modelo: "codex:gpt-6-sol-high", motor: "codex", esfuerzo: "", cuenta: "chatgpt",
+      tarea: "x", tareaJefe: "", lanzo: "jefe", sid: "sesion", resume: false, conMcp: false, maxTurns: "",
+      maxBudget: "", autocompact: "", baseDelta: [], jefe: "", jefeId: "", async: false,
+    };
+    const l = armarLanzamiento(pa, c);
+    mkdirSync(l.dir, { recursive: true });
+    rmSync(marca, { force: true });
+    const rc = await ejecutarOtro(l, { alArrancar: () => {} });
+    return { rc, corrio: existsSync(marca), err: existsSync(l.err) ? readFileSync(l.err, "utf8") : "" };
+  };
+  const sinGuardia = path.join(raiz, "sin-guardia");
+  mkdirSync(sinGuardia);
+  for (const [nombre, o] of [
+    ["roto", { hooksJson: "{" }],
+    ["no-es-lista", { hooksJson: '{"hooks":{"PreToolUse":{}}}' }],
+    ["falta-el-archivo", { hooks: sinGuardia }],
+  ] as const) {
+    const r = await correr(nombre, o);
+    assert.equal(r.corrio, false, `${nombre}: codex no tiene que arrancar`);
+    assert.equal(r.rc, 1, nombre);
+    assert.match(r.err, /no pude activar la guardia de codex: .+, así que no lo lanzo/, nombre);
+  }
+  const bien = await correr("sano", {});
+  assert.deepEqual([bien.rc, bien.corrio], [0, true], bien.err);
+  // En sólo lectura codex no puede escribir (`--sandbox read-only`): arranca igual y queda el aviso.
+  const lee = await correr("lee", { hooksJson: "{", leer: true });
+  assert.deepEqual([lee.rc, lee.corrio], [0, true], lee.err);
+  assert.match(lee.err, /no pude activar la guardia de codex/);
+});
+
 test("levantarQwen4Estado reconoce el modelo por aliases y arranca opciones.unit", { skip: process.platform !== "linux" }, async (t) => {
   assert.equal(UNIT_QWEN4_SC, "qwen-llama-server-qwen4-sincensura.service");
   const raiz = mkdtempSync(path.join(os.tmpdir(), "otros-motores-qwen4-"));

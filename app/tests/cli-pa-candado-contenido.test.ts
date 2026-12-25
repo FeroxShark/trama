@@ -227,7 +227,7 @@ async function lanzarLocal(args: string[], o: { reparto?: string; env?: Env } = 
     ...(o.reparto ? { reparto: () => repartoDe(o.reparto!) } : {}),
     motores: {
       estadoLocal: async () => "ok",
-      chequearDsh: async (m, ll) => chequeoDsh(m, { proyecto: ll.proyecto, tarea: ll.tarea, env, plat: "linux" }),
+      chequearDsh: async (m, ll) => chequeoDsh(m, { proyecto: ll.proyecto, tarea: ll.tarea, env }),
     },
     esEjecutable: (f) => /claude/i.test(f),
     claudeConSesion: () => true,
