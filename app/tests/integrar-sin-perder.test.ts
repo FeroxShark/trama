@@ -207,3 +207,17 @@ test("un rebase que pa dejó cortado en el puesto de integrar no traba la próxi
   assert.equal(await cmdIntegrar(s.x, ID), 0, s.io());
   assert.ok(enMain(s).includes("c.txt"));
 });
+
+// ---- D: sin commits, con trabajo suelto
+
+test("una rama sin commits con archivos sin commitear: 86, no «tirala»", async () => {
+  const s = armar();
+  const { wt } = corrida(s, null);
+  pon(wt, "hecho.txt");
+  assert.equal(await cmdIntegrar(s.x, ID), 86, s.io());
+  assert.match(s.io(), /SIN COMMITEAR en su worktree .*hecho\.txt/);
+  assert.doesNotMatch(s.io(), /no tiene commits/);
+  rmSync(path.join(wt, "hecho.txt"));
+  assert.equal(await cmdIntegrar(s.x, ID), 1);
+  assert.match(s.io(), /no tiene commits/);
+});

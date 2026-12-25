@@ -915,31 +915,7 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
   }
   const b = mb.salida.replace(/\n+$/, "");
   const n = await contar(x, x.ruta, `${b}..${objetivo}`);
-  if (n === 0) {
-    if (detached) {
-      await finIntegrar();
-      if (yaResuelta(pa, t)) return 0;
-      io.out(`pa: ${r} ya estaba entera en ${ramaPpal} de '${x.slug}'; no había nada que integrar.\n`);
-      return 0;
-    }
-    const bc = leerCampo(c, "base");
-    if (bc && (await contar(x, x.ruta, `${bc}..${r}`)) !== 0) {
-      // tiene commits propios y están todos en main: alguien la integró a mano
-      if (wr) await g(x, wr, ["checkout", "-q", "--detach"]);
-      await finIntegrar();
-      await anotarIntegrada(pa, { id: t, proyecto: x.slug, rama: r, ramaPpal, antes: headPpal, despues: headPpal, commits: 0, accion: "integrada" });
-      await paraElRegistro(x, t, bc, r);
-      await sigueAlTablero(x, t, headPpal);
-      if (await gOk(x, x.ruta, ["branch", "-q", "-d", r])) rmSync(c, { force: true });
-      io.out(`pa: ${r} ya estaba entera en ${ramaPpal} de '${x.slug}'; no había nada que integrar.\n`);
-      await empujarMain(x, x.ruta);
-      return 0;
-    }
-    await finIntegrar();
-    io.err(`pa: la rama ${r} no tiene commits; no hay nada que integrar. Tirala con: pa '${x.proyecto}' --descartar ${t}\n`);
-    return 1;
-  }
-  // 0. lo que la corrida dejó a medias o sin commitear en su worktree
+  // 0. lo que la corrida dejó a medias o sin commitear en su worktree. Antes de contar commits: a una rama sin ninguno se la mandaba a tirar con el trabajo suelto
   const mediasWt = wr ? await aMedias(x, wt) : "";
   if (mediasWt) {
     await finIntegrar();
@@ -964,6 +940,30 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
     io.err(`pa: NO integro: la corrida ${t} dejó trabajo SIN COMMITEAR en su worktree (${wt}): ${sucioWt}\n`);
     io.err(`    Cerrala con: pa '${x.proyecto}' --seguir --id ${t} 'commiteá lo que hiciste y reportá'  (o tirala: --descartar ${t}).\n`);
     return 86;
+  }
+  if (n === 0) {
+    if (detached) {
+      await finIntegrar();
+      if (yaResuelta(pa, t)) return 0;
+      io.out(`pa: ${r} ya estaba entera en ${ramaPpal} de '${x.slug}'; no había nada que integrar.\n`);
+      return 0;
+    }
+    const bc = leerCampo(c, "base");
+    if (bc && (await contar(x, x.ruta, `${bc}..${r}`)) !== 0) {
+      // tiene commits propios y están todos en main: alguien la integró a mano
+      if (wr) await g(x, wr, ["checkout", "-q", "--detach"]);
+      await finIntegrar();
+      await anotarIntegrada(pa, { id: t, proyecto: x.slug, rama: r, ramaPpal, antes: headPpal, despues: headPpal, commits: 0, accion: "integrada" });
+      await paraElRegistro(x, t, bc, r);
+      await sigueAlTablero(x, t, headPpal);
+      if (await gOk(x, x.ruta, ["branch", "-q", "-d", r])) rmSync(c, { force: true });
+      io.out(`pa: ${r} ya estaba entera en ${ramaPpal} de '${x.slug}'; no había nada que integrar.\n`);
+      await empujarMain(x, x.ruta);
+      return 0;
+    }
+    await finIntegrar();
+    io.err(`pa: la rama ${r} no tiene commits; no hay nada que integrar. Tirala con: pa '${x.proyecto}' --descartar ${t}\n`);
+    return 1;
   }
   // 1. lo sin commitear del tree principal no puede cruzarse con lo que trae la rama
   const tocados = await gs(x, x.ruta, ["diff", "--name-only", b, objetivo]);
