@@ -34,7 +34,8 @@
   padding: var(--esp-2-5) var(--esp-2) var(--esp-1-5) var(--esp-4);
 }
 .ps-cab h2 {
-  flex: none;
+  min-width: 0;
+  flex: 0 1 auto;
   margin-right: auto;
   font-size: var(--letra-7);
   font-weight: 600;
@@ -190,7 +191,7 @@
 }
 .ps-medidores {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--esp-3) var(--esp-5);
 }
 .ps-medidores[data-n="1"] {
@@ -204,9 +205,10 @@
 }
 .ps-m-cab {
   display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--esp-1);
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--esp-1);
   color: var(--texto-3);
   white-space: nowrap;
 }

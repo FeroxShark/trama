@@ -7,6 +7,7 @@ import { cuentaParaElegir, type ListaCuentas } from "../datos/cuentas";
 import { fuente } from "../datos/fuente";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
+import { MODO } from "../modo";
 import type { Pintor } from "../reloj";
 import { VIEJO_S } from "../tiempo";
 import { IcAtencion } from "../ui/iconos";
@@ -217,6 +218,10 @@ export function PanelSuscripciones(p: PropsPanel) {
     antes.current = p.enDatos;
     (p.enDatos ? volver : aviso).current?.focus();
   }, [p.enDatos]);
+  // La captura del regalo va hasta el final de la fila abierta: en el teléfono queda debajo del borde.
+  useEffect(() => {
+    if (MODO.variante === "cupos-regalo") document.querySelector(".ps-fila[data-abierta]")?.scrollIntoView({ block: "end" });
+  }, [p.filas]);
   // Hasta saber qué marcó la persona no se avisa nada: un aviso que aparece y se va sería mentira.
   const datos = apagados ? filasDatos(p.filas, apagados) : [];
   const dice = avisoDatos(datos);
