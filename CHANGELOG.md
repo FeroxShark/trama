@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Si un proveedor te llena el cupo antes de tiempo, Uso lo muestra** como «Regalo de Google», con hasta cuándo dura. También cuántos reinicios guardados tenés en Antigravity. Trama nunca los canjea sola.
+
 ## 0.3.99
 
 - **Trama tiene tres estilos de ventana** (Ajustes > Apariencia > Fondo, en la computadora): «Todo vidrio», que viene puesto, «Una sola ventana» e «Islas». Se ve tu fondo por detrás y el cambio es al instante.

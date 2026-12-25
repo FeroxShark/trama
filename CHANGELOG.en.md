@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **If a provider refills your limit early, Usage shows it** as “Gift from Google”, with how long it lasts. It also shows how many saved resets you have in Antigravity. Trama never redeems them by itself.
+
 ## 0.3.99
 
 - **Trama has three window styles** (Settings > Appearance > Background, on the computer): “All glass”, which is the default, “One window” and “Islands”. Your background shows through and the change is instant.
