@@ -331,12 +331,12 @@ test("la regla está escrita: hay que leer las convenciones antes de rediseñar 
   assert.ok(existsSync(fileURLToPath(new URL("../src/barra/CONVENCIONES.md", import.meta.url))));
 });
 
-test("el detalle de cupos (#1924): anillos con tooltip, ámbar a los 80, rojo sólo sin cupo, un bloque por suscripción y el enlace a Plan y cupos", () => {
+test("el detalle de cupos (#1924): anillos con tooltip, ámbar a los 80, rojo sólo sin cupo, una fila por suscripción y el enlace a Plan y cupos", () => {
   const riel = leer("../src/barra/CuposRiel.tsx");
   assert.match(riel, /pintorColumnaTip/, "cada columna dice sus ventanas, el % usado y cuándo vuelven");
   assert.match(riel, /bloquesMotores/, "agrupado por suscripción");
   assert.match(riel, /abrirAjustes\("cupos"\)/, "el pie lleva a Plan y cupos");
-  assert.match(riel, /hayCuentas \? <p className="v-pie">/, "«no cambia de cuenta sola» sólo con varias cuentas");
+  assert.match(leer("../src/barra/PanelSuscripciones.tsx"), /f\.otras\.length \? \([\s\S]*riel\.noCambia/, "«no cambia de cuenta sola» sólo con varias cuentas");
   assert.match(leer("../src/barra/cupos-riel-logica.ts"), /AMBAR_DESDE = 80/);
   const es = leer("../src/i18n/es.ts");
   for (const clave of ["riel.actualizado", "riel.noActualizo", "riel.sinLimiteConocido", "riel.verPlan", "cu.gp.claude-gpt"]) assert.match(es, new RegExp(`"${clave}"`));

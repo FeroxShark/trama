@@ -1596,6 +1596,36 @@ export const USO_CUENTAS: Uso = {
   ],
 };
 
+/** La variante `cupos-lista`: el caso del boceto de «Tus suscripciones» (Claude con Fable, Google con «Claude y GPT» sin cupo y Argon sin lectura, ChatGPT sin usar, OpenCode gratis y Grok, que no informa). `cupos-lista-justa`: ChatGPT que no llega y Claude con las 5 horas llenas. */
+export const USO_LISTA: Uso = {
+  version: 1,
+  ts: AHORA - 60,
+  five_hour: { pct: 27, resets_at: AHORA + 4 * HORA + 20 * MIN },
+  seven_day: { pct: 57, resets_at: AHORA + 2 * DIA + 15 * HORA },
+  por_modelo: [{ modelo: "Fable", pct: 7, resets_at: AHORA + 2 * DIA + 15 * HORA }],
+  suscripciones: [
+    {
+      id: "google",
+      nombre: "Google AI Pro",
+      proveedor: "google",
+      ts: AHORA - 60,
+      grupos: [
+        { id: "gemini", nombre: "Gemini", ventanas: [{ id: "5h", pct: 0, vuelve: null }, { id: "7d", pct: 0, vuelve: AHORA + 6 * DIA }] },
+        { id: "claude-gpt", nombre: "Claude y GPT", ventanas: [{ id: "5h", pct: 0, vuelve: null, deshabilitada: true }, { id: "7d", pct: 100, vuelve: AHORA + 18 * HORA + 45 * MIN }] },
+        { id: "gemini-4-argon", nombre: "Gemini 4 Argon", ventanas: [{ id: "7d", pct: null, vuelve: null }] },
+      ],
+    },
+    { id: "chatgpt", nombre: "ChatGPT", proveedor: "chatgpt", ts: AHORA - 60, ventanas: [{ id: "7d", pct: 0, vuelve: AHORA + 6 * DIA }] },
+    { id: "opencode", nombre: "OpenCode", proveedor: "opencode", ts: AHORA - 60, grupos: [{ id: "opencode-free", nombre: "Gratis", ventanas: [{ id: "5h", pct: null, vuelve: null, pedidos: 37 }] }] },
+    { id: "grok", nombre: "Grok", proveedor: "grok", ts: AHORA - 60, ventanas: [{ id: "7d", pct: null, vuelve: null }] },
+  ],
+};
+export const USO_LISTA_JUSTA: Uso = {
+  ...USO_LISTA,
+  five_hour: { pct: 100, resets_at: AHORA + 4 * HORA + 20 * MIN },
+  suscripciones: USO_LISTA.suscripciones!.map((s) => (s.id === "chatgpt" ? { ...s, ventanas: [{ id: "7d", pct: 64, vuelve: AHORA + 3 * DIA + 12 * HORA }] } : s)),
+};
+
 /** La variante `cupos-tres`: tres cuentas de Claude, una con poco cupo y otra sin cupo, más lo de `cupos-todo` para las demás tarjetas. */
 export const USO_TRES: Uso = {
   ...USO,

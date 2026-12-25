@@ -3,7 +3,8 @@
 // Puro: lo prueba `tests/riel.test.ts`.
 import type { Hilo, Lider, Uso, VentanaCupo, VentanaModelo } from "../datos/contrato";
 import { t } from "../i18n/index.ts";
-import { MARCA, type FilaSusc, type ListaCuentas, type ProveedorCuenta } from "../datos/cuentas.ts";
+import type { FilaSusc, ListaCuentas, ProveedorCuenta } from "../datos/cuentas.ts";
+import { marcaDe } from "../datos/proveedores.ts";
 import { columnas, estadoVentana, renglonesDeGrupos, resumenVentanas, USO_BAJO, type EstadoGrupo, type ResumenCupo } from "./cuposVista.ts";
 import { ritmoSemanal } from "../paneles/cupos-ritmo.ts";
 import { nombreGrupo, nombreGrupoCorto, nombreGrupoDetalle } from "./cuposNombres.ts";
@@ -246,7 +247,7 @@ export function bloquesMotores(filas: readonly FilaSusc[], ahoraS: number): Bloq
     let b = bloques.find((x) => x.proveedor === f.proveedor);
     if (!b) {
       // Con varias cuentas del mismo proveedor el bloque lleva la marca («OpenCode») y cada renglón su cuenta; con una, el nombre de la suscripción.
-      b = { clave: f.proveedor, proveedor: f.proveedor, titulo: cuantas(f.proveedor) > 1 ? ((MARCA as Record<string, string>)[f.proveedor] ?? f.nombre) : f.nombre, lineas: [] };
+      b = { clave: f.proveedor, proveedor: f.proveedor, titulo: cuantas(f.proveedor) > 1 ? marcaDe(f.proveedor, f.nombre) : f.nombre, lineas: [] };
       bloques.push(b);
     }
     const cuenta = { proveedor: f.proveedor, id: f.s.cuenta ?? f.s.id };

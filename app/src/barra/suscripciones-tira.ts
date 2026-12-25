@@ -1,20 +1,14 @@
 // La pieza de abajo de la barra, sin React: UNA columna por suscripción conectada, con un número (lo más usado entre sus ventanas generales).
 // Los límites de adentro (Fable en Claude; Argon y «Claude y GPT por Google» en Google) no tienen columna ni entran en el número: si uno se
 // quedó sin cupo, su suscripción lleva la marca y la tira lo dice en un renglón. Lo que no informa uso dice «—» o «libre», nunca un 0 inventado.
-// Los proveedores salen de lo conectado y se nombran con `MARCA` (datos/cuentas.ts): sumar uno es agregarlo ahí, acá no hay casos por proveedor.
+// Los proveedores salen de lo conectado y se describen en `PROVEEDORES_USO` (datos/proveedores.ts): sumar uno es agregarlo ahí, acá no hay casos por proveedor.
 // Puro: lo prueba `tests/suscripciones-tira.test.ts`.
-import { MARCA, type FilaSusc } from "../datos/cuentas.ts";
+import type { FilaSusc } from "../datos/cuentas.ts";
+import { entradaDe, esLimiteDeAdentro, marcaDe } from "../datos/proveedores.ts";
 import { t } from "../i18n/index.ts";
 import { nombreGrupoDetalle } from "./cuposNombres.ts";
 import type { AvisoMedidor } from "./cupos-riel-logica.ts";
 import { peorUso, type ColumnaUso, type VentanaUso } from "./riel-lista-logica.ts";
-
-/** Los grupos de cupo que son un límite de adentro de su suscripción; los modelos de OpenCode Go traen el suyo, uno por modelo. */
-const GRUPOS_DE_ADENTRO: ReadonlySet<string> = new Set(["claude-gpt", "gemini-4-argon"]);
-const esGrupoDeAdentro = (id: string): boolean => GRUPOS_DE_ADENTRO.has(id) || id.startsWith("opencode:");
-
-/** Los que se usan gratis y no publican un tope: sin porcentaje dicen «libre»; cualquier otro sin porcentaje es «sin lectura». */
-const SIN_TOPE_PUBLICADO: ReadonlySet<string> = new Set(["opencode", "nvidia"]);
 
 /** Algo sin cupo, para el renglón de la tira. `hasta` en epoch s (0: no se sabe cuándo vuelve). */
 export type SinCupo = { clave: string; nombre: string; hasta: number };
@@ -31,6 +25,10 @@ export type SuscripcionTira = {
   aviso: AvisoMedidor | null;
   /** El ícono de la columna: el de las generales o, con un límite de adentro agotado, el de sin cupo. */
   marca: AvisoMedidor | null;
+  /** El nombre de la suscripción («Google AI Pro»): el del panel. */
+  largo: string;
+  /** De qué suscripción (id) sale: la cuenta en uso si hay varias. */
+  id: string;
   /** Las ventanas generales, para el globo. */
   col: ColumnaUso;
   /** Los límites de adentro con dato, para el globo. */
@@ -50,11 +48,12 @@ export function suscripcionesTira(columnas: readonly ColumnaUso[], filas: readon
     const suyas = filas.filter((f) => f.proveedor === proveedor);
     const fila = proveedor === "claude" ? undefined : (suyas.find((f) => (f.s.cuenta ?? f.s.id) === preferidas[proveedor]) ?? suyas[0]);
     const base = fila ? `${fila.s.id}:` : "claude:";
-    const nombre = (MARCA as Record<string, string>)[proveedor] ?? fila?.corto ?? proveedor;
+    const nombre = marcaDe(proveedor, fila?.corto);
     const propias = columnas.filter((c) => c.proveedor === proveedor && (!fila || c.clave.startsWith(base)));
-    const deAdentro = (c: ColumnaUso) => (fila ? esGrupoDeAdentro(c.clave.slice(base.length)) : c.clave.startsWith("claude:modelo:"));
+    const deAdentro = (c: ColumnaUso) => (fila ? esLimiteDeAdentro(proveedor, c.clave.slice(base.length)) : c.clave.startsWith("claude:modelo:"));
     const col = propias.find((c) => !deAdentro(c)) ?? { clave: base, proveedor, nombre, h5: null, sem: null, sinTope: true };
-    const adentro = propias.filter(deAdentro);
+    // Un grupo que no es el general ni figura como de adentro (uno nuevo de Google) también es de adentro: no se pierde.
+    const adentro = propias.filter((c) => c !== col);
     const manda = peorUso([col]);
     const niveles = [col.h5?.nivel, col.sem?.nivel];
     const aviso = niveles.includes("rojo") ? "rojo" : niveles.includes("ambar") ? "ambar" : null;
@@ -71,8 +70,10 @@ export function suscripcionesTira(columnas: readonly ColumnaUso[], filas: readon
       clave: proveedor,
       proveedor,
       nombre,
+      largo: fila && !suyas.some((f) => f !== fila) ? fila.s.nombre : nombre,
+      id: fila?.s.id ?? "claude",
       manda,
-      libre: manda === null && SIN_TOPE_PUBLICADO.has(proveedor),
+      libre: manda === null && !!entradaDe(proveedor).sinTope,
       aviso,
       marca: sinCupo.length ? "rojo" : aviso,
       col,

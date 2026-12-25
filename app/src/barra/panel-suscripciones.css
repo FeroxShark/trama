@@ -1,0 +1,323 @@
+/* «Tus suscripciones» (PanelSuscripciones.tsx): lo que se abre al tocar Uso. La caja y su entrada son de `.vuelo` (riel-estilos.css); en el
+   celular es una hoja (al final). Fondo liso; ámbar y coral sólo donde hay algo que avisar, siempre al lado de su ícono y su palabra. */
+.vuelo.ps {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  font-size: var(--letra-5);
+  line-height: 1.4;
+}
+.ps :is(h2, h4, p, ul, ol) {
+  margin: 0;
+}
+.ps :is(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+.ps small {
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+}
+.ps :is(b, small) {
+  font-weight: inherit;
+}
+.ps button:focus-visible,
+.ps a:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.ps-cab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1);
+  padding: var(--esp-2-5) var(--esp-2) var(--esp-1-5) var(--esp-4);
+}
+.ps-cab h2 {
+  margin-right: auto;
+  font-size: var(--letra-7);
+  font-weight: 600;
+  text-wrap: balance;
+}
+.ps-act {
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+  text-align: right;
+}
+.ps-act[data-fallo] {
+  color: var(--cupo-poco-texto);
+}
+.ps-redondo {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  place-items: center;
+  border-radius: var(--r-cap);
+  color: var(--texto-3);
+  cursor: pointer;
+}
+.ps-redondo:hover:not(:disabled) {
+  background: var(--sup-3);
+  color: var(--texto);
+}
+.ps-redondo:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.ps-redondo > svg {
+  width: 1rem;
+  height: 1rem;
+}
+.ps-chico {
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+  text-wrap: pretty;
+}
+.ps-esta {
+  padding: 0 var(--esp-4) var(--esp-1-5);
+}
+.ps-lista {
+  display: grid;
+  min-height: 0;
+  flex: 0 1 auto;
+  align-content: start;
+  gap: var(--esp-0-5);
+  padding: 0 var(--esp-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ps-fila {
+  border-radius: var(--r-md);
+}
+.ps-fila[data-abierta] {
+  background: var(--sup-3);
+}
+.ps-fila-cab {
+  display: flex;
+  width: 100%;
+  min-height: 3.25rem;
+  align-items: center;
+  gap: var(--esp-3);
+  padding: var(--esp-2) var(--esp-2-5);
+  border-radius: var(--r-md);
+  color: var(--texto);
+  text-align: left;
+  cursor: pointer;
+}
+.ps-fila:not([data-abierta]) > .ps-fila-cab:hover {
+  background: var(--sup-3);
+}
+.ps-logo {
+  display: grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  place-items: center;
+  color: var(--texto-3);
+}
+.ps-logo > svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.ps-nombre {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+.ps-nombre > b {
+  overflow-wrap: anywhere;
+  font-size: var(--letra-6);
+  font-weight: 600;
+}
+.ps-nombre > small {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-1);
+}
+.ps-ic {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  margin-top: 0.125rem;
+  color: var(--texto-5);
+}
+.ps-ic[data-tono="bien"],
+.ps-ic[data-tono="libre"] {
+  color: var(--ok);
+}
+.ps-ic[data-tono="justa"] {
+  color: var(--cupo-poco-texto);
+}
+.ps-ic[data-tono="agotada"] {
+  color: var(--cupo-agotado-texto);
+}
+.ps-cifra {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  line-height: 1.25;
+}
+.ps-cifra > b {
+  font-size: var(--letra-7);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ps-flecha {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  color: var(--texto-5);
+}
+/* Lo de adentro arranca donde arranca el nombre: el logo queda solo en su columna. */
+.ps-cuerpo {
+  display: grid;
+  gap: var(--esp-3-5);
+  padding: var(--esp-1) var(--esp-3-5) var(--esp-3-5) 2.625rem;
+}
+.ps-cuerpo[hidden] {
+  display: none;
+}
+.ps-cuerpo h4 {
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+  font-weight: 500;
+}
+.ps-cuerpo > h4 {
+  margin-bottom: calc(-1 * var(--esp-2));
+}
+.ps-medidores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--esp-3) var(--esp-5);
+}
+.ps-medidores[data-n="1"] {
+  grid-template-columns: 1fr;
+}
+.ps-medidor {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--esp-1-5);
+}
+.ps-m-cab {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--esp-1);
+  color: var(--texto-3);
+  white-space: nowrap;
+}
+.ps-m-n {
+  color: var(--texto);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.ps-m-n[data-viejo],
+.cupos-riel[data-fallo] .ps-medidor {
+  opacity: 0.55;
+}
+.ps-barra {
+  display: block;
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: var(--r-cap);
+  background: var(--capa-track);
+}
+.ps-barra[data-sin] {
+  height: 0;
+  margin-block: 0.125rem;
+  border-top: 0.125rem dashed var(--inactivo);
+  border-radius: 0;
+  background: none;
+}
+.ps-barra > i {
+  display: block;
+  width: var(--p);
+  min-width: 0.25rem;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--acento);
+}
+.ps-medidor[data-nivel="ambar"] .ps-barra > i {
+  background: var(--aviso);
+}
+.ps-medidor[data-nivel="rojo"] .ps-barra > i {
+  background: var(--critico);
+}
+.ps-medidor[data-nivel="ambar"] :is(.ps-m-n, .ps-m-nota) {
+  color: var(--cupo-poco-texto);
+}
+.ps-medidor[data-nivel="rojo"] :is(.ps-m-n, .ps-m-nota) {
+  color: var(--cupo-agotado-texto);
+}
+.ps-m-nota,
+.ps-ritmo {
+  display: flex;
+  gap: var(--esp-1);
+  text-wrap: pretty;
+}
+.ps-ritmo {
+  gap: var(--esp-2);
+  color: var(--texto-3);
+}
+.ps-ritmo > .ps-ic {
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.0625rem;
+}
+.ps-error {
+  color: var(--cupo-poco-texto);
+}
+.ps-grupo,
+.ps-grupo > ul {
+  display: grid;
+  gap: var(--esp-1);
+}
+.ps-renglon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--esp-0-5) var(--esp-3);
+  color: var(--texto-3);
+  font-size: var(--letra-5);
+}
+.ps-r-dato {
+  display: flex;
+  gap: var(--esp-1);
+  color: var(--texto-5);
+  font-variant-numeric: tabular-nums;
+}
+.ps-renglon[data-tono="agotada"] > .ps-r-dato {
+  color: var(--cupo-agotado-texto);
+}
+.ps-renglon[data-tono="justa"] > .ps-r-dato {
+  color: var(--cupo-poco-texto);
+}
+.ps-plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-1) var(--esp-3);
+  color: var(--texto-5);
+  font-size: var(--letra-5);
+}
+.ps-pie {
+  flex: none;
+  padding: var(--esp-1) var(--esp-2) var(--esp-2);
+}
+.ps-ver {
+  min-height: 2.25rem;
+  padding: 0 var(--esp-2-5);
+  border-radius: var(--r-cap);
+  color: var(--tinta-acento);
+  font-size: var(--letra-5);
+  font-weight: 500;
+  cursor: pointer;
+}
+.ps-ver:hover {
+  background: var(--sup-3);
+}

@@ -15,6 +15,7 @@ import "./index.css";
 import "./popovers-vidrio.css";
 import "./ui/ui.css";
 import "./barra/riel-estilos.css";
+import "./barra/panel-suscripciones.css";
 import "./barra/riel-lista.css";
 import "./barra/celular-lista.css";
 import "./hilo/celular-chat.css";

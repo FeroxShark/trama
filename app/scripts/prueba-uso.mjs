@@ -158,7 +158,7 @@ async function detalle() {
     if (!v) return null;
     return {
       releer: v.querySelector(".releer")?.disabled === false,
-      ventanas: [...v.querySelectorAll("[data-claude] .v-ventana")].map((w) => ["v-nom", "v-cifra", "v-nota"].map((c) => w.querySelector(`.${c}`)?.textContent ?? "")),
+      ventanas: [...v.querySelectorAll('[data-proveedor="claude"] .ps-medidor')].map((w) => ["ps-m-cab > span", "ps-m-n", "ps-m-nota"].map((c) => w.querySelector(`.${c}`)?.textContent ?? "")),
     };
   });
   await tecla("Escape", 27);

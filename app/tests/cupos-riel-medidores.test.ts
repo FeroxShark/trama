@@ -110,8 +110,8 @@ test("el componente: un botón por medidor con globo, ícono distinto para aviso
 
 test("el detalle marca aria-expanded sólo en el medidor que lo abrió", () => {
   const comp = readFileSync(new URL("../src/barra/CuposRiel.tsx", import.meta.url), "utf8");
-  assert.match(comp, /abierto=\{abierto && abrio === m\.clave\}/);
-  assert.match(comp, /setAbrio\(m\.clave\)/);
+  assert.match(comp, /abierto=\{abierto && sub === m\.proveedor\}/);
+  assert.match(comp, /abrir\(b, m\.proveedor\)/);
   assert.doesNotMatch(comp, /<MedidorUso[^>]*abierto=\{abierto\}/s);
 });
 

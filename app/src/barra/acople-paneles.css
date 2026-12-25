@@ -283,8 +283,10 @@
 }
 .acople-panel[data-marco] .riel .vuelo {
   right: auto;
+  bottom: 0;
   left: calc(100% + var(--esp-2));
-  width: 17.5rem;
+  width: min(26.25rem, 100vw - 100% - var(--esp-6));
+  max-height: 100%;
 }
 .acople-panel[data-marco] .riel-cont > .barra-col {
   min-height: 0;

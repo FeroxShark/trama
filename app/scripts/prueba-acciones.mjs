@@ -518,18 +518,18 @@ try {
       const caja = r.getBoundingClientRect();
       return [...r.querySelectorAll("*")].filter((e) => !e.closest(".vuelo") && !e.closest(".riel-proys")).every((e) => e.getBoundingClientRect().right <= caja.right + 2);
     };
-    const cajas = [...document.querySelectorAll(".top, .cupos-riel, .uso-riel, .vuelo, .v-ventana, .v-nota")];
+    const cajas = [...document.querySelectorAll(".top, .cupos-riel, .uso-riel, .vuelo, .ps-medidor, .ps-m-nota")];
     const desbordaRiel = [...document.querySelectorAll(".riel")].filter((r) => !rielEntra(r)).map((e) => e.className);
     const vueloFuera = [...document.querySelectorAll(".vuelo")].filter((e) => e.getBoundingClientRect().right > innerWidth).map((e) => e.className);
     // El bloque es una fila de medidores (un botón `.med` por motor, con sus dos cifras: 5 h y semana). Se miden las dos cifras de Claude.
     const claude = [...document.querySelectorAll(".cupos-riel .med")].find((c) => c.querySelector(".med-nombre")?.textContent === "Claude");
-    const cifras = [...(claude?.querySelectorAll(".med-cifras .med-n") ?? [])];
+    const cifras = [...(claude?.querySelectorAll(".med-n") ?? [])];
     return {
       usos: cifras.length,
       logo: !!document.querySelector(".riel-logo svg"),
       botones: [...document.querySelectorAll(".cupos-riel button.med")].filter((c) => c.querySelector(".med-nombre")?.textContent === "Claude").length,
       desborda: [...desbordaRiel, ...vueloFuera, ...cajas.filter((e) => !entra(e)).map((e) => e.className)],
-      texto: [...document.querySelectorAll(".v-nota")].map((e) => e.textContent).join(" | "),
+      texto: [...document.querySelectorAll(".ps-m-nota")].map((e) => e.textContent).join(" | "),
       niveles: cifras.map((e) => e.dataset.nivel ?? "ok").join(","),
     };
   };
@@ -540,7 +540,7 @@ try {
       for (let i = 0; i < n; i++) document.querySelector(".acople-divisor").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
     }, key, n);
   ok(await clic(".cupos-riel .med"), "el medidor de Claude abre el detalle de cupos");
-  ok(await hasta(() => document.querySelectorAll(".vuelo .v-nota").length >= 2, "detalle de cupos"), "el detalle trae las dos ventanas");
+  ok(await hasta(() => document.querySelectorAll(".vuelo .ps-m-nota").length >= 2, "detalle de cupos"), "el detalle trae las dos ventanas");
   await rielQuieto();
   let cab = await en(cabecera);
   ok(cab.logo && cab.usos === 2 && cab.botones === 1, `el riel trae la marca y las dos ventanas de Claude en un botón: ${JSON.stringify(cab)}`);

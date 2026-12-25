@@ -2,11 +2,12 @@
 // vuelve a mirar porque llega de afuera), cómo se llama cada fila de la barra de cupos cuando hay más de una cuenta ("Claude ·
 // trabajo") y en qué orden van. Puro: lo prueba tests/cuentas-vista.test.ts. Quien tiene una sola cuenta por proveedor no pasa por acá.
 import type { SuscripcionCupo } from "./contrato";
+import { PROVEEDORES_USO } from "./proveedores.ts";
 
 export type ProveedorCuenta = "claude" | "google" | "chatgpt" | "opencode";
 export const PROVEEDORES: readonly ProveedorCuenta[] = ["claude", "google", "chatgpt", "opencode"];
 /** Cómo se nombra el proveedor delante de la cuenta (la tarjeta de Plan y cupos lleva el nombre largo de cada plan). */
-export const MARCA: Record<ProveedorCuenta, string> = { claude: "Claude", google: "Google", chatgpt: "ChatGPT", opencode: "OpenCode" };
+export const MARCA = Object.fromEntries(PROVEEDORES.map((p) => [p, PROVEEDORES_USO[p]!.marca])) as Record<ProveedorCuenta, string>;
 
 export type PlanCuentaOc = "gratis" | "go" | "go-plus";
 const PLANES_OC: readonly string[] = ["gratis", "go", "go-plus"];
