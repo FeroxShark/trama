@@ -749,7 +749,8 @@ export async function cmdHilos(pa: Pa, args: string[]): Promise<number> {
   const ultSid = new Map<string, string>();
   for (const h of hechos) if (h.sid && (ultSid.get(h.sid) ?? "") < h.id) ultSid.set(h.sid, h.id);
   const offs = -new Date().getTimezoneOffset() * 60;
-  H.cache.guardar();
+  // la consulta de un worker no escribe nada en el estado
+  if (!pa.env.PA_WORKER) H.cache.guardar();
   // Un chat que siguió en uno limpio le dejó sus workers (jefe-vigente.ts). Los de un jefe de otra máquina los resuelve la suya.
   const hilos = hechos.map((h) => {
     const f = armar(h, mtimes, H.now, offs, ultSid, pa.plat);
