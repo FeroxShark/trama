@@ -4,8 +4,18 @@ Salieron de `AGENTS.md` (sección «Cómo se trabaja» y «Mapa rápido»): van 
 
 ## Salida en vivo de una tarea de fondo
 
-- **Salida en vivo de una tarea de fondo (`app/electron/tarea-salida.ts`, canal `tarea:salida`, se ve al desplegar una tarea en `app/src/hilo/Fondo.tsx`):** lee sólo el
+- **Salida en vivo de una tarea de fondo (`app/electron/tarea-salida.ts`, canal `tarea:salida`, se ve al desplegar una tarea en el techo de la caja, fila y salida en `app/src/hilo/Fondo.tsx`):** lee sólo el
 final (16 KB, 200 líneas) de `<tmp>/claude[-<uid>]/<cwd>/<sid>/tasks/<id>.output` (la ruta sale de "Output is being written to:" del resultado), con la ruta
 resuelta (`realpath.native`) antes de validar: un enlace o un `../` fuera de eso es `null`. El canal también lo llama el celular, así que NUNCA se le agrega lectura de
 rutas libres. La salida de un Agent es un enlace al transcript (fuera del temporal): queda "sin salida todavía" a propósito. Sin polling en reposo: el `setTimeout`
 (2 s) vive sólo mientras la fila está desplegada y la ventana visible. Variantes de captura: `HILOS_VARIANTE=fondo` / `fondo-abierto` en `lider-imagenes`.
+
+## El techo de la caja: lo que está corriendo en un chat
+
+- **Una sola pieza (`app/src/hilo/Techo.tsx`, `techo.css`):** `.compo` envuelve, de arriba abajo, el techo (lo que corre), la cola (`Bandeja.tsx`) y la caja. El marco se dibuja por
+fuera (`.compo::before`, `--marco`), así que la caja no se mueve ni un píxel cuando algo aparece: todo crece para arriba. Nada de lo que corre va en otra tarjeta suelta.
+- **Cada cosa se cuenta una vez (`techo-logica.ts`, `armarTecho`):** una tarea de fondo o un paso que sólo espera a un worker (`pa --esperar … --id X`, `--esperar-todos`) ES ese worker.
+La línea cerrada dice lo más importante (el paso, si no los workers, si no lo de fondo) y «+N»; sin nada corriendo no hay línea. Lo cubre `tests/techo-logica.test.ts`.
+- **Parar una tarea de fondo sola (`lider:frenarTarea`):** manda `control_request` `stop_task` al `claude` del líder; la fila se va sola cuando llega su `<task-notification>`. Sólo líderes de
+Claude de la app con el proceso vivo.
+- **Capturas:** `HILOS_VARIANTE=nada|una|tres|tres-abierto|espera|fondo scripts/captura.sh lider-techo`.

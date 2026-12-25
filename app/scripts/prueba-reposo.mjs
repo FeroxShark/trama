@@ -53,7 +53,7 @@ const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
     HILOS_PERFIL: path.join(tmp, "perfil"),
     HILOS_AISLAR_PERMITE: motor,
     HILOS_CAPTURA: process.env.ESTADO ?? "lider-trabajando",
-    // Con dos tareas de fondo: la pastilla «2 en segundo plano» y su ícono que gira.
+    // Con dos tareas de fondo: la línea de la caja las cuenta («+2 de fondo») y su señal gira.
     HILOS_VARIANTE: process.env.VARIANTE ?? "fondo",
     HILOS_PANTALLA: path.join(tmp, "pantalla"),
     HILOS_PANTALLA_MS: String((SEG + 60) * 1000),
@@ -178,13 +178,13 @@ const metricas = async () => Object.fromEntries((await cdp("Performance.getMetri
 
 let codigo = 0;
 try {
-  if (!(await hasta(() => !!document.querySelector(".tv"), 20))) throw new Error("no apareció la línea de actividad");
+  if (!(await hasta(() => !!document.querySelector(".techo"), 20))) throw new Error("no apareció la línea de actividad");
   // Que termine de acomodarse (fuentes, la entrada de la tarjeta). espera-justificada: lo que se mide es el reposo, no hay condición que esperar.
   await espera(2500);
   const escena = await en(() => ({
-    tarjeta: document.querySelector(".tv")?.dataset.t ?? null,
-    reloj: document.querySelector(".tv .tv-tiempo")?.textContent ?? "",
-    fondo: !!document.querySelector(".bgt .gira-arco"),
+    tarjeta: document.querySelector(".techo")?.dataset.t ?? null,
+    reloj: document.querySelector(".techo .tv-tiempo")?.textContent ?? "",
+    fondo: !!document.querySelector(".techo .gira-arco"),
     // Las filas que corren: en Calientes, el chat (anillo a la vista y la palabra «Corriendo», que en el renglón queda para el
     // lector de pantalla) y, en la lista de abajo, la onda y la lanzadera de un worker.
     corren:
@@ -206,7 +206,7 @@ try {
     if (!cond) codigo = 1;
   };
   ok(escena.tarjeta === "comando" && /^\d+ s$/.test(escena.reloj), `la tarjeta de un comando con su reloj: ${escena.tarjeta} «${escena.reloj}»`);
-  ok(escena.fondo, "la pastilla de tareas de fondo con su ícono que gira");
+  ok(escena.fondo, "la línea de la caja con su señal que gira");
   ok(escena.corren > 0, `${escena.corren} filas de la barra con algo corriendo`);
   ok(escena.infinitas.length === 0, `ninguna animación CSS infinita colada: ${JSON.stringify(escena.infinitas)}`);
   ok(escena.compositor > 0, `${escena.compositor} piezas en marcha (latido-compositor)`);
@@ -283,7 +283,7 @@ try {
     if (fps.canto) ok(fps.canto_fps >= pisoFps && fps.canto_fps <= t.fpsMax, `${modo}: luz del canto a ${fps.canto_fps} fps (rango ${pisoFps}-${t.fpsMax}, rAF ${fps.rafs_s})`);
     ok(fps.gira_fps >= pisoFps && fps.gira_fps <= t.fpsMax, `${modo}: spinner a ${fps.gira_fps} fps (rango ${pisoFps}-${t.fpsMax}, rAF ${fps.rafs_s})`);
   }
-  const reloj = await en(() => document.querySelector(".tv .tv-tiempo")?.textContent ?? "");
+  const reloj = await en(() => document.querySelector(".techo .tv-tiempo")?.textContent ?? "");
   ok(reloj !== escena.reloj, `el reloj de la tarjeta avanzó: «${escena.reloj}» → «${reloj}»`);
   // Sin nada animado el compositor suelta todas las piezas y deja de componer a 60 Hz.
   if (process.env.TECHOS !== "0") {

@@ -105,7 +105,6 @@
   --alto-chip: 1.5rem;
   --alto-fila: 3rem;
   --alto-nav: 2.5rem;
-  --alto-actividad: 10rem; /* la tarjeta de actividad abierta: unos 8 renglones, pase lo que pase adentro */
 
   /* --- Movimiento: duraciones (los resortes viven en motion/JS; esto es para lo que se funde en CSS) --- */
   --t-snappy: 0.14s;

@@ -120,7 +120,7 @@ async function mandar(texto) {
  */
 const tarjeta = () =>
   en(() => {
-    const tv = document.querySelector(".tv");
+    const tv = document.querySelector(".techo");
     if (!tv) return null;
     const z = [...document.querySelectorAll(".conv-zona")].find((x) => x.getClientRects().length);
     const renglon = tv.querySelector("[data-linea-pasos]");
@@ -152,7 +152,7 @@ const tarjeta = () =>
     };
   });
 /** Abre o cierra la tarjeta tocando su renglón (queda así para el próximo turno). */
-const tocarRenglon = () => en(() => document.querySelector(".tv [data-linea-pasos]")?.click());
+const tocarRenglon = () => en(() => document.querySelector(".techo [data-linea-pasos]")?.click());
 /** Espera una tarjeta que cumpla `ok` (hasta `seg` s) y la devuelve. */
 async function esperar(cumple, seg) {
   let c = null;
@@ -163,8 +163,8 @@ async function esperar(cumple, seg) {
   }
   return c && cumple(c) ? c : null;
 }
-const huellaSenal = () => en(() => [...document.querySelectorAll(".tv .tv-aro")].map((e) => getComputedStyle(e).transform).join("|"));
-const libre = () => hasta(() => !document.querySelector(".tv") && !!document.querySelector(".caja-zona textarea:not([readonly])"), 20);
+const huellaSenal = () => en(() => [...document.querySelectorAll(".techo .tv-aro")].map((e) => getComputedStyle(e).transform).join("|"));
+const libre = () => hasta(() => !document.querySelector(".techo") && !!document.querySelector(".caja-zona textarea:not([readonly])"), 20);
 
 try {
   ok(await hasta(() => !!document.querySelector(".barra, .pie") && document.querySelectorAll(".pie button").length >= 4, 15), "la app abrió");
@@ -186,7 +186,7 @@ try {
   ok(c?.parar === 0 && c?.paradas === 1, `un solo Parar a la vista, el de la caja: ${c?.parar} en la tarjeta, ${c?.paradas} en pantalla`);
   ok(c?.pastilla === false, "la cabecera no repite la pastilla de trabajando");
   ok(!!c && c.abierto === false && c.alto < 110, `la tarjeta es baja: ${c?.alto} px`);
-  ok(!!c?.senal && Math.abs(c.senal.w - 2.25 * c.rem) < 0.5 && c.senal.h === c.senal.w, `la señal de vida mide 2,25 rem (letra ${c?.rem} px): ${JSON.stringify(c?.senal)}`);
+  ok(!!c?.senal && Math.abs(c.senal.w - 1.375 * c.rem) < 0.5 && c.senal.h === c.senal.w, `la señal de vida mide 1,375 rem (letra ${c?.rem} px): ${JSON.stringify(c?.senal)}`);
   ok(!!c && c.ancho <= c.zona, `la tarjeta cabe en la conversación: ${c?.ancho} ≤ ${c?.zona}`);
   await foto("comando");
   // La señal se mueve: el compositor gira el arco, y ninguna otra animación corre sin fin.
@@ -239,7 +239,7 @@ try {
   // La pregunta se ve entera en el chat y manda: la tarjeta de actividad le deja el lugar.
   const p = await hasta(() => {
     const q = document.querySelector('[data-guia="preguntas-chat"]');
-    return q?.getClientRects().length && !document.querySelector(".tv") ? q.textContent : null;
+    return q?.getClientRects().length && !document.querySelector(".techo") ? q.textContent : null;
   }, 15);
   ok(/¿Qué color\?/.test(p ?? ""), `la pregunta sin contestar manda: «${(p ?? "").slice(0, 80)}»`);
 } finally {

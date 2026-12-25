@@ -100,6 +100,7 @@ export const Techo = memo(function Techo(p: Props) {
             fallaron={tanda.fallaron}
             linea={linea}
             cabeza={figura ?? (propia ? <Actividad {...propia} parte="linea" /> : sinDetalle && datos.ahora ? <SinDetalle desde={sinDetalle.desde} /> : null)}
+            figura={!!figura}
             abrir={seAbre ? { abierto, id, alternar } : null}
           />
           {abierto && seAbre ? (
@@ -139,8 +140,8 @@ function SinDetalle({ desde }: { desde: number | null }) {
 
 const masWorkers = (n: number) => t(n === 1 ? "techo.masWorker1" : "techo.masWorkers", { n });
 
-/** La línea cerrada (y la cabecera, abierta): lo más importante, cuánto más hay y desde cuándo. */
-function Linea({ datos, fallaron, linea, cabeza, abrir }: { datos: Datos; fallaron: number; linea: NonNullable<ReturnType<typeof lineaTecho>>; cabeza: ReactNode; abrir: { abierto: boolean; id: string; alternar: () => void } | null }) {
+/** La línea: cerrada, lo más importante, cuánto más hay y desde cuándo; abierta, sólo el título, porque lo demás está abajo (salvo una figura, que abajo no está). */
+function Linea({ datos, fallaron, linea, cabeza, figura, abrir }: { datos: Datos; fallaron: number; linea: NonNullable<ReturnType<typeof lineaTecho>>; cabeza: ReactNode; figura: boolean; abrir: { abierto: boolean; id: string; alternar: () => void } | null }) {
   const { workers, fondo } = datos;
   const w = workers[0];
   const f = fondo[0];
@@ -148,7 +149,7 @@ function Linea({ datos, fallaron, linea, cabeza, abrir }: { datos: Datos; fallar
   const pintor = useMemo(() => (desde !== null ? pintorDura(desde) : null), [desde]);
   const titulo = linea.principal === "workers" ? cuantos(workers.length) : fondo.length > 1 ? t("fondo.cuantas", { n: fondo.length }) : t("techo.enFondo");
   const detalle = linea.principal === "workers" ? (w ? nombreDe(w) : "") : (f?.que ?? "");
-  const dentro = (
+  const cerrada = (
     <>
       {linea.principal === "ahora" ? (
         cabeza
@@ -174,6 +175,7 @@ function Linea({ datos, fallaron, linea, cabeza, abrir }: { datos: Datos; fallar
       </span>
     </>
   );
+  const dentro = !abrir?.abierto ? cerrada : figura ? cabeza : <span className="tv-accion">{t("techo.region")}</span>;
   return (
     <>
       {abrir ? (
@@ -207,31 +209,33 @@ function Parte({ titulo, nota, accion, children }: { titulo: string; nota?: stri
 }
 
 function Detalle({ app, l, corridas, datos, tanda, propia, figura, sinDetalle, alParar, alAbrirHilo }: Props & { datos: Datos; tanda: ReturnType<typeof tandaDeWorkers>; propia: Viva | null; figura: boolean; sinDetalle: { desde: number | null } | null }) {
-  const sola = unaSola(datos) || EN_CAPTURA;
+  const sola = unaSola(datos);
   const porId = useMemo(() => new Map(corridas.map((h) => [h.id, h])), [corridas]);
   const nota = [tanda.fallaron ? t(tanda.fallaron === 1 ? "estadoChat.fallo1" : "estadoChat.falloN", { n: tanda.fallaron }) : "", tanda.terminaron ? t(tanda.terminaron === 1 ? "estadoChat.termino1" : "estadoChat.terminoN", { n: tanda.terminaron }) : ""].filter(Boolean).join(", ");
   return (
     <>
-      {datos.ahora && !figura && (propia || sinDetalle) ? (
-        <Parte titulo={t("techo.ahora")}>{propia ? <FilaAhora key={propia.desde ?? 0} viva={propia} sola={sola} alParar={alParar} /> : <FilaSinDetalle desde={sinDetalle!.desde} />}</Parte>
-      ) : null}
-      {datos.workers.length ? (
-        <Parte titulo={t("techo.workers")} nota={nota}>
-          {datos.workers.map((f) => (
-            <FilaWorkerTecho key={f.id} f={f} h={porId.get(f.id) ?? null} sola={sola} alAbrir={alAbrirHilo} />
-          ))}
-          {datos.cerrados.map((f) => (
-            <FilaCerrada key={f.id} f={f} alAbrir={alAbrirHilo} />
-          ))}
-        </Parte>
-      ) : null}
-      {datos.fondo.length ? (
-        <Parte titulo={t("techo.deFondo")}>
-          {datos.fondo.map((x) => (
-            <FilaFondo key={x.id} x={x} abierta={sola} alParar={app && l ? () => fuente.liderFrenarTarea(l.id, x.id) : undefined} />
-          ))}
-        </Parte>
-      ) : null}
+      <div className="techo-rollo">
+        {datos.ahora && !figura && (propia || sinDetalle) ? (
+          <Parte titulo={t("techo.ahora")}>{propia ? <FilaAhora key={propia.desde ?? 0} viva={propia} sola={sola} alParar={alParar} /> : <FilaSinDetalle desde={sinDetalle!.desde} />}</Parte>
+        ) : null}
+        {datos.workers.length ? (
+          <Parte titulo={t("techo.workers")} nota={nota}>
+            {datos.workers.map((f) => (
+              <FilaWorkerTecho key={f.id} f={f} h={porId.get(f.id) ?? null} sola={sola} alAbrir={alAbrirHilo} />
+            ))}
+            {datos.cerrados.map((f) => (
+              <FilaCerrada key={f.id} f={f} alAbrir={alAbrirHilo} />
+            ))}
+          </Parte>
+        ) : null}
+        {datos.fondo.length ? (
+          <Parte titulo={t("techo.deFondo")}>
+            {datos.fondo.map((x) => (
+              <FilaFondo key={x.id} x={x} abierta={sola || EN_CAPTURA} alParar={app && l ? () => fuente.liderFrenarTarea(l.id, x.id) : undefined} />
+            ))}
+          </Parte>
+        ) : null}
+      </div>
       {l ? (
         <footer className="techo-pie">
           <button type="button" className="techo-lnk" onClick={() => abrirEstado(l.id)}>

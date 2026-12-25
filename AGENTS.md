@@ -53,7 +53,7 @@ en Windows (su cliente puede abrir «Welcome to Ollama»): del servidor sólo se
 | `app/src/paneles/LimpiarTablero.tsx`, `app/src/datos/tablero-*.ts`, `app/src/hilo/tablero-dejado.ts` | `docs/reglas/tablero.md` |
 | `app/electron/proyectos-borrar.ts`, `app/src/paneles/AjustesLimpieza.tsx` | `docs/reglas/proyectos.md` |
 | `app/electron/descubrir.ts`, `app/electron/plugins-claude.ts`, `app/electron/usos-historial.ts` | `docs/reglas/conectores.md` |
-| `app/electron/tarea-salida.ts`, `app/src/hilo/Fondo.tsx` | `docs/reglas/fondo.md` |
+| `app/electron/tarea-salida.ts`, `app/src/hilo/Fondo.tsx`, `app/src/hilo/Techo.tsx`, `app/src/hilo/techo-logica.ts` | `docs/reglas/fondo.md` |
 | capturas, `pantalla`, `app/scripts/captura.sh` | `docs/reglas/pantalla.md` |
 | `app/electron/privado/`, `app/electron/privado-*.ts`, `app/src/privado/`, `app/src/paneles/AjustesPrivado.tsx`, `app/scripts/privado-fugas.mjs` | `docs/reglas/privado.md` |
 | `reportes/`, `app/electron/reporte-anonimo.ts`, `app/electron/reportes-reglas.ts`, `app/src/barra/Reporte.tsx` | `docs/reglas/reportes.md` |

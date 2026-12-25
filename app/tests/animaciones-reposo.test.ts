@@ -59,11 +59,10 @@ test("ultracode: sus animaciones infinitas van en escalones (hasta 30 por segund
   assert.match(css, /\[data-sin-foco\] \.cm-lleno\[data-ultra\]::before\s*\{\s*animation-play-state: paused;/);
 });
 
-test("la pastilla de tareas de fondo gira con latido.ts, no con CSS", () => {
-  const tsx = readFileSync(path.join(src, "hilo/Fondo.tsx"), "utf8");
-  assert.match(tsx, /className="bgt-gira gira-arco"/);
-  assert.match(tsx, /latir\(\)/);
-  assert.doesNotMatch(readFileSync(path.join(src, "hilo/fondo-pastilla.css"), "utf8"), /@keyframes/);
+test("el techo de la caja gira con latido.ts, no con CSS", () => {
+  assert.match(readFileSync(path.join(src, "hilo/Techo.tsx"), "utf8"), /<Girando className="techo-anillo"/);
+  assert.match(readFileSync(path.join(src, "hilo/Actividad.tsx"), "utf8"), /tv-aro gira-arco/);
+  assert.doesNotMatch(readFileSync(path.join(src, "hilo/techo.css"), "utf8"), /@keyframes|infinite/);
 });
 
 test("el latido por timer va lejos de 60 pasos y el compositor va en escalones (60, 24 en batería, 0 oculta)", () => {

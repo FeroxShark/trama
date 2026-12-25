@@ -165,8 +165,8 @@ export const tourEn = {
 
   "tour.lider.tablero.t": "Left on the board",
   "tour.lider.tablero.b": "Shows up when the lead or a worker left you a question or test. Click it to jump straight to that item on the Board.",
-  "tour.lider.fondo.t": "Live background output",
-  "tour.lider.fondo.b": "Follow what the lead left running in the background: open the pill to see the latest lines of live output.",
+  "tour.lider.fondo.t": "What is running, above the box",
+  "tour.lider.fondo.b": "The line on top of the box says what the lead is doing, which workers it is waiting for and what it left in the background. Open it to see live output or stop one thing.",
   "tour.lider.cuenta.t": "Chat account",
   "tour.lider.cuenta.b": "Each chat shows which account it runs on and lets you change it here. \"Use for new\" only sets the account for upcoming chats.",
 
@@ -349,8 +349,8 @@ export const tourEs: Record<keyof typeof tourEn, string> = {
 
   "tour.lider.tablero.t": "Te dejé esto en el tablero",
   "tour.lider.tablero.b": "Aparece cuando el líder o un worker te dejaron una pregunta o prueba. Tocala para ir directo a ese item en el Tablero.",
-  "tour.lider.fondo.t": "Salida de tareas de fondo",
-  "tour.lider.fondo.b": "Seguí lo que el líder dejó corriendo en segundo plano: abrí la pastilla para ver las últimas líneas de salida en vivo.",
+  "tour.lider.fondo.t": "Lo que está corriendo, arriba de la caja",
+  "tour.lider.fondo.b": "La línea de arriba de la caja dice qué hace el líder, a qué workers espera y qué dejó de fondo. Abrila para ver la salida en vivo o parar una sola cosa.",
   "tour.lider.cuenta.t": "Cuenta del chat",
   "tour.lider.cuenta.b": "Cada chat muestra con qué cuenta corre y podés cambiarla acá. «Usar en nuevos» sólo define con qué cuenta arrancan los próximos.",
 

@@ -115,7 +115,7 @@ async function mandar(texto) {
 const vista = () =>
   en(() => {
     const z = [...document.querySelectorAll(".conv-zona")].find((x) => x.querySelector(".conv > *")) ?? document.querySelector(".conv-zona");
-    const tv = document.querySelector(".tv"); // la tarjeta vive junto a la caja, afuera de la conversación
+    const tv = document.querySelector(".techo"); // la tarjeta vive junto a la caja, afuera de la conversación
     const r = tv?.getBoundingClientRect();
     return {
       hay: !!tv,
@@ -159,7 +159,7 @@ try {
 
   await mandar("pienso herramienta falla despacio");
   // El progreso va plegado en la línea de estado de la tarjeta: un clic lo abre y sigue abierto hasta que se cierra.
-  ok(await hasta(() => { const b = document.querySelector(".tv [data-linea-pasos][aria-expanded=false]"); b?.click(); return !!b; }, 10), "la línea de estado abre el progreso");
+  ok(await hasta(() => { const b = document.querySelector(".techo [data-linea-pasos][aria-expanded=false]"); b?.click(); return !!b; }, 10), "la línea de estado abre el progreso");
   const a = await esperar((v) => v.hay && v.lineas.some((l) => l.k === "pensamiento"), 20);
   ok(!!a && /Primero miro/.test(a.lineas.find((l) => l.k === "pensamiento")?.t ?? ""), `el primer pensamiento queda como línea terminada: «${a?.lineas.find((l) => l.k === "pensamiento")?.t.slice(0, 60)}»`);
   ok(a?.tierno === false, "con razonamiento visible no hay frase tierna");
@@ -178,13 +178,13 @@ try {
   ok(ps.length === 1 && /· [2-9]$/.test(ps[0].t), `varios pensamientos quedan juntos en una fila plegada: «${ps[0]?.t}»`);
   const orden = (f?.lineas ?? []).map((l) => l.k).join(",");
   ok(/^pensamiento,herramienta,herramienta/.test(orden), `los pensamientos arriba y las herramientas en orden: ${orden}`);
-  await en(() => document.querySelector(".tv .tv-lt .tv-pg > .tv-pb[aria-expanded=false]")?.click());
-  await hasta(() => !!document.querySelector(".tv .tv-pgl .tv-pb"), 3);
-  await en(() => document.querySelector(".tv .tv-pgl .tv-pb[aria-expanded=false]")?.click());
+  await en(() => document.querySelector(".techo .tv-lt .tv-pg > .tv-pb[aria-expanded=false]")?.click());
+  await hasta(() => !!document.querySelector(".techo .tv-pgl .tv-pb"), 3);
+  await en(() => document.querySelector(".techo .tv-pgl .tv-pb[aria-expanded=false]")?.click());
   const e = await esperar((v) => !!v.entero, 3);
   ok(!!e?.entero && /Primero miro/.test(e.entero), `abierta la fila, el primero sigue ahí y un clic lo abre entero: ${e?.entero?.length ?? 0} caracteres`);
   await foto("pensamiento-abierto");
-  await en(() => document.querySelector(".tv .tv-pgl .tv-pb[aria-expanded=true]")?.click());
+  await en(() => document.querySelector(".techo .tv-pgl .tv-pb[aria-expanded=true]")?.click());
   ok((await vista()).entero === null, "otro clic lo pliega");
 
   // Terminó: la tarjeta se va y queda la línea plegada del trabajo; adentro, los pensamientos y los comandos con sus estados.

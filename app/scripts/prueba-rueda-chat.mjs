@@ -151,8 +151,7 @@ const margen = () => {
 async function piezas() {
   let a = await abrir("lider-trabajando", "fondo", 1400, 800);
   try {
-    await sobre(a, ".conv-zona ~ .caja-zona .bgt-p", "pastilla «N en segundo plano»");
-    await sobre(a, ".conv-zona ~ .caja-zona > .bgt ~ *", "tarjeta de estado");
+    await sobre(a, ".conv-zona ~ .caja-zona .techo-linea", "línea de lo que corre");
     await sobre(a, ".caja-zona .caja", "la caja de un renglón");
 
     // La columna del chat es ancha: para que quede un margen de verdad al costado, este caso va en una ventana más ancha.
@@ -168,7 +167,7 @@ async function piezas() {
     await espera(400);
 
     const antesCtrl = await a.en(arriba);
-    await a.rueda(await a.en(centro, ".caja-zona .bgt-p"), -200, { modifiers: 2 });
+    await a.rueda(await a.en(centro, ".caja-zona .techo-linea"), -200, { modifiers: 2 });
     ok((await a.en(arriba)) === antesCtrl, "Ctrl+rueda no mueve el chat");
 
     // La caja con muchas líneas se desplaza sola; en su tope, sigue el chat.
@@ -197,20 +196,20 @@ async function piezas() {
       ok(n1 !== n0 && (await a.en(arriba)) === c0, `la rueda sobre el esfuerzo cambia el nivel (${n0} → ${n1}) sin mover el chat`);
     } else ok(false, "no está el selector de esfuerzo");
 
-    // La lista de fondo abierta: su desplazamiento primero, el chat cuando no le queda.
-    await a.en(() => document.querySelector(".caja-zona .bgt-p").click());
+    // El techo abierto: su desplazamiento primero, el chat cuando no le queda.
+    await a.en(() => document.querySelector(".caja-zona .techo-linea").click());
     await espera(400);
     await a.en(() => {
-      const l = document.querySelector(".bgt-l");
+      const l = document.querySelector(".techo-rollo");
       l.style.maxHeight = "3rem";
       l.scrollTop = l.scrollHeight;
     });
     await a.en(alMedio);
-    const li = await a.en(centro, ".bgt-l");
-    const lista = () => document.querySelector(".bgt-l").scrollTop;
+    const li = await a.en(centro, ".techo-rollo");
+    const lista = () => document.querySelector(".techo-rollo").scrollTop;
     const [l0, c0] = [await a.en(lista), await a.en(arriba)];
     await a.rueda(li, -40);
-    ok((await a.en(lista)) < l0 && (await a.en(arriba)) === c0, "la lista de tareas abierta se mueve ella");
+    ok((await a.en(lista)) < l0 && (await a.en(arriba)) === c0, "el techo abierto se mueve él");
   } finally {
     a.cerrar();
   }
@@ -224,7 +223,7 @@ async function piezas() {
 
   a = await abrir("lider-estado", "doce", 1400, 800);
   try {
-    await sobre(a, ".caja-zona .ech-tira", "«Esperando N workers»");
+    await sobre(a, ".caja-zona .techo-linea", "«Esperando N workers»");
   } finally {
     a.cerrar();
   }

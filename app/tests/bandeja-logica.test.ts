@@ -31,13 +31,13 @@ const base = { enEspera: 0, enCamino: 0, fallo: false, canal: "turno" as const, 
 
 test("punto 2: la cola va DENTRO del bloque del compositor, arriba del campo; en la conversación no hay fila de cola", () => {
   const v = leer("hilo/Lider.tsx");
+  const techo = v.indexOf("<Techo");
+  const bandeja = v.indexOf("<Bandeja ");
   const caja = v.indexOf('<div className="caja pozo" data-arrastra');
-  const dentro = v.indexOf("<Bandeja ", caja);
-  const campo = v.indexOf("<textarea", caja);
-  assert.ok(caja > 0 && dentro > caja && campo > dentro, "la bandeja está adentro de la caja, antes del campo de texto");
-  assert.match(v.slice(dentro, dentro + 40), /dentro/, "se monta como parte del bloque");
-  const suelta = v.indexOf("<Bandeja ");
-  assert.ok(suelta > 0 && suelta < caja && /!puede/.test(v.slice(suelta - 160, suelta)), "sin caja para escribir queda suelta, en su isla");
+  assert.ok(v.lastIndexOf('<div className="compo">', techo) > 0, "todo adentro del mismo bloque");
+  assert.ok(techo > 0 && bandeja > techo && caja > bandeja, "el mensaje en espera va entre lo que corre y la caja");
+  assert.match(v.slice(bandeja, v.indexOf("/>", bandeja)), /\bdentro\b/, "se monta como parte del bloque");
+  assert.equal(v.indexOf("<Bandeja ", bandeja + 1), -1, "hay una sola");
   assert.doesNotMatch(v, /data-cola-resumen|encolado-x|encolado-re/);
   const css = leer("hilo/solapa-cola.css");
   assert.doesNotMatch(css, /\.band-marco \+ \.caja/, "ya no hay solapa pegada a la caja");

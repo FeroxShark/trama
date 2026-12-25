@@ -689,8 +689,8 @@
   margin-top: var(--esp-1-5);
 }
 
-/* Caja de abajo, angosta y con una pregunta pendiente: el chip comparte fila con la actividad, la actividad es un renglón y el mensaje en cola
-   (uno solo) también, con sus botones. Nada se saca: el detalle de la actividad sigue al abrir la tarjeta, y «Enviar ahora» pasa a ícono con su nombre. */
+/* Caja de abajo, angosta y con una pregunta pendiente: el mensaje en cola (uno solo) es un renglón con sus botones.
+   Nada se saca: «Enviar ahora» pasa a ícono con su nombre. */
 @media (max-width: 35rem) {
   .caja-zona:has(> .tp-salto) {
     display: grid;
@@ -708,27 +708,6 @@
   }
   .caja-zona:has(> .tp-salto) > .tp-salto .capsula.tp-chip {
     min-height: 2.75rem;
-  }
-  .caja-zona:has(> .tp-salto) > .tv {
-    grid-column: 2;
-    width: auto;
-    margin: 0;
-  }
-  html .caja-zona:has(> .tp-salto) > .tv .tv-viva > :where(.tv-linea) {
-    grid-template: "senal encabezado abrir" auto / auto minmax(0, 1fr) auto;
-    min-height: 2.75rem;
-    padding: 0 var(--esp-2);
-  }
-  .caja-zona:has(> .tp-salto) > .tv .tv-viva .tv-detalle {
-    display: none;
-  }
-  .caja-zona:has(> .tp-salto) > .tv .tv-viva .tv-senal {
-    width: 1.75rem;
-    height: 1.75rem;
-  }
-  .caja-zona:has(> .tp-salto) > .tv .tv-viva .tv-senal-svg {
-    width: 0.8125rem;
-    height: 0.8125rem;
   }
   .caja-zona:has(> .tp-salto) .band:has(.band-li:only-child):not([data-plegada]) {
     display: grid;

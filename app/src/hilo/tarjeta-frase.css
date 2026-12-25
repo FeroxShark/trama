@@ -405,55 +405,6 @@
   filter: brightness(1.08);
 }
 
-/* Al pie, fuera del desplazamiento del hilo. La acción y el reloj tienen prioridad
-   sobre el detalle, que se puede consultar aun en una columna angosta. */
-.caja-zona > .tv {
-  --senal: var(--tipo-neutro);
-  margin-block: var(--esp-1) var(--esp-2);
-  border: 1px solid var(--contorno-isla);
-  border-radius: var(--radio-isla);
-  background: var(--mensaje-propio);
-  box-shadow: var(--isla-luz);
-  animation: none;
-}
-.caja-zona > .tv[data-clase="leer"] {
-  --senal: var(--tipo-leer);
-}
-.caja-zona > .tv[data-clase="escribir"] {
-  --senal: var(--tipo-escribir);
-}
-.caja-zona > .tv[data-clase="comando"] {
-  --senal: var(--tipo-comando);
-}
-.caja-zona > .tv[data-clase="web"] {
-  --senal: var(--tipo-web);
-}
-.caja-zona > .tv[data-clase="neutro"] {
-  --senal: var(--tipo-neutro);
-}
-.caja-zona > .tv:is([data-estado="quieto"], [data-t="permiso"]) {
-  --senal: var(--decision-texto);
-}
-.caja-zona > .tv [role="status"] > :is(button, div) {
-  min-height: max(44px, var(--alto-nav));
-  padding-inline: var(--esp-2) var(--esp-3);
-  border-radius: var(--radio-isla);
-  color: var(--apagado);
-  font-size: var(--letra-4);
-  transition: background-color var(--t-snappy);
-}
-.caja-zona > .tv [data-linea-pasos] > svg:first-child {
-  order: 1;
-  margin-left: auto;
-}
-.caja-zona > .tv [data-linea-pasos]:focus-visible {
-  outline-color: var(--senal);
-}
-@media (hover: hover) and (pointer: fine) {
-  .caja-zona > .tv [data-linea-pasos]:hover {
-    background: var(--control-relleno);
-  }
-}
 /* El anillo fijo alrededor del ícono: pista entera siempre visible, arco girando sólo sobre ella (latido.ts) e ícono derecho. */
 .tv-senal {
   position: relative;
@@ -529,79 +480,7 @@
 .tv-detalle {
   color: var(--texto-5);
 }
-/* Desplegada, la tarjeta tiene UN solo scroll: el de la lista de progreso (`.tv-lt`) si hay, o el del cuerpo si no. Nunca uno dentro del otro.
-   Con el fondo nítido (modo sin desenfoque) el texto necesita un piso: el tinte del cristal con algo más de cuerpo que la cápsula, sin llegar
-   a ser un bloque opaco (la transparencia general no cambia). */
-.caja-zona > .tv[data-abierto] > div:first-child {
-  background: color-mix(in srgb, var(--cristal) 84%, transparent);
-}
-.caja-zona > .tv[data-abierto] .tv-cuerpo {
-  height: min(var(--alto-actividad), 32vh);
-  padding: var(--esp-1) var(--esp-3) var(--esp-3);
-  overflow: hidden;
-  overscroll-behavior: contain;
-}
-.caja-zona > .tv[data-abierto] .tv-cuerpo:not(:has(.tv-lt)) {
-  overflow-y: auto;
-}
-.caja-zona > .tv .tv-cuerpo > * {
-  flex-shrink: 0;
-}
-.caja-zona > .tv .tv-cuerpo > .tv-lt {
-  flex: 0 1 auto;
-  min-height: 0;
-  max-height: none;
-  padding: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  background: none;
-  box-shadow: none;
-}
-.caja-zona > .tv .tv-cuerpo .tv-pasos {
-  max-height: none;
-  overflow: visible;
-}
-
-/* El degradado sólo del lado donde queda contenido: se mueve con el scroll (sin JS) y no existe si todo entra. */
-@property --vela-arriba {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --vela-abajo {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@keyframes vela-arriba {
-  to {
-    --vela-arriba: var(--esp-6);
-  }
-}
-@keyframes vela-abajo {
-  from {
-    --vela-abajo: var(--esp-6);
-  }
-  to {
-    --vela-abajo: 0px;
-  }
-}
-.caja-zona > .tv[data-abierto] .tv-cuerpo > .tv-lt,
-.caja-zona > .tv[data-abierto] .tv-cuerpo:not(:has(.tv-lt)) {
-  mask-image: linear-gradient(to bottom, transparent, black var(--vela-arriba), black calc(100% - var(--vela-abajo)), transparent);
-  animation: vela-arriba linear both, vela-abajo linear both;
-  animation-timeline: scroll(self), scroll(self);
-  animation-range: 0px var(--esp-6), calc(100% - var(--esp-6)) 100%;
-}
-.caja-zona > .tv .tv-cuerpo .tv-det > .tv-ic {
-  display: block;
-}
 @container (max-width: 23rem) {
-  .caja-zona > .tv [role="status"] > :is(button, div) {
-    min-height: max(44px, var(--alto-nav));
-    padding-inline: var(--esp-2);
-    gap: var(--esp-1-5);
-  }
   .tv-senal {
     width: 1.625rem;
     height: 1.625rem;
@@ -625,35 +504,6 @@
   -webkit-line-clamp: 3;
 }
 
-/* Ancho reservado para el resumen: la acción, el reloj y el detalle cambian sin mover la tarjeta. */
-.caja-zona > .tv:has(.tv-viva) {
-  width: min(100%, calc(var(--esp-8) * 12));
-  margin-inline: auto;
-  border-radius: var(--r-cap);
-}
-.caja-zona > .tv[data-abierto]:has(.tv-viva) {
-  border-radius: var(--r-lg);
-}
-.caja-zona > .tv .tv-viva > :is(button, div) {
-  display: grid;
-  grid-template: "senal encabezado abrir" auto
-                 "senal detalle    abrir" auto / auto minmax(0, 1fr) auto;
-  align-content: center;
-  column-gap: var(--esp-2-5);
-  row-gap: var(--esp-0-5);
-  min-height: calc(var(--esp-8) * 2);
-  padding: var(--esp-2) var(--esp-3);
-  border-radius: inherit;
-}
-html .caja-zona > .tv:has(.tv-viva) > :where(.tv-raiz):first-child,
-.caja-zona > .tv .tv-viva {
-  border-radius: inherit;
-}
-.caja-zona > .tv .tv-viva [data-linea-pasos] > svg:first-child {
-  grid-area: abrir;
-  order: 0;
-  margin: 0;
-}
 .tv-viva .tv-senal {
   grid-area: senal;
   width: calc(var(--esp-8) + var(--esp-1));
@@ -684,10 +534,6 @@ html .caja-zona > .tv:has(.tv-viva) > :where(.tv-raiz):first-child,
   display: block;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-html .caja-zona > .tv .tv-viva > :where(.tv-linea):not(:has(.tv-detalle)) {
-  grid-template-areas: "senal encabezado abrir";
-  grid-template-rows: auto;
 }
 
 /* El resumen de lo que hizo («Corrió 3 comandos, leyó un archivo…») baja de renglón en vez de cortarse. */

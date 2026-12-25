@@ -147,7 +147,7 @@ test("las anclas data-guia del registro existen en el código", () => {
     "src/hilo/CuentaLider.tsx",
     "src/hilo/Selector.tsx",
     "src/hilo/DejadoTablero.tsx",
-    "src/hilo/Fondo.tsx",
+    "src/hilo/Techo.tsx",
     "src/paneles/TableroNuevo.tsx",
     "src/paneles/Ramas.tsx",
     "src/paneles/AjustesConectores.tsx",
