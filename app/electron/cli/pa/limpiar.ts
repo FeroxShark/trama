@@ -23,7 +23,7 @@ import { v, type Pa } from "./entorno.ts";
 import { cerrarRunningMuerto } from "./matar.ts";
 import { irAlFondo } from "./prioridad.ts";
 import { isoSegundos } from "./ramas.ts";
-import { rescatesDeRama } from "./rescate.ts";
+import { guardadoAparte, rescatesDeRama } from "./rescate.ts";
 import { archivosAjenos, dirsDeBuild, marcarRamaVaciaEnCorridas, raizWorktrees, rutaPorcelain, sufPuesto, tomarGit, wtDePuesto, type Proyecto } from "./worktrees.ts";
 
 const esDirReal = (p: string) => {
@@ -363,9 +363,18 @@ export async function cmdLimpiar(pa: Pa, args: string[], dep: { cargada?: () => 
       await hiloPoner(c.dir, c.id, "archivado", isoSegundos());
     }
   }
+  // Lo guardado aparte (rescate.ts) puede ser el único lugar donde está ese trabajo: se muestra, y borrarlo lo decide la persona.
+  const rescates: { proyecto: string; carpeta: string; cuantos: number; bytes: number; desde: string }[] = [];
+  for (const slug of listar(pa.state, (n) => n !== "worktrees" && n !== "lock" && esCarpeta(path.join(pa.state, n)))) {
+    const g = guardadoAparte(path.join(pa.state, slug));
+    if (!g) continue;
+    const bytes = tamanoDe(g.carpeta);
+    rescates.push({ proyecto: slug, ...g, bytes });
+    dec(`  ${slug}: ${g.cuantos} cosa(s) sin commitear guardada(s) aparte, ${numfmtIec(bytes)}${g.desde ? `, desde el ${g.desde}` : ""}, en ${g.carpeta}. No la(s) borro: si ya no hace(n) falta, borrala(s) vos.\n`);
+  }
   const gb = (total / 1073741824).toFixed(2);
   if (json) {
-    io.out(`${JSON.stringify({ dias, aplicado: aplicar, enUso, builds, worktrees, ramas, bytes: total, huerfanos, muertas, ...(o.fondo ? { conArchivos } : null) })}\n`);
+    io.out(`${JSON.stringify({ dias, aplicado: aplicar, enUso, builds, worktrees, ramas, bytes: total, huerfanos, muertas, ...(rescates.length ? { rescates } : null), ...(o.fondo ? { conArchivos } : null) })}\n`);
     return 0;
   }
   const cuenta = `${worktrees.length} worktree(s) y ${ramas.length} rama(s)`;

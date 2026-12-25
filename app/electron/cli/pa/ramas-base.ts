@@ -9,8 +9,8 @@ import { tomar, type Lock } from "../base/lock.ts";
 import { rutaReal } from "../proyecto-ruta.ts";
 import type { Pa } from "./entorno.ts";
 import { puestoLibre, workerVivoEn } from "./puestos.ts";
-import { aExcluir, NOMBRES_A_MIRAR, repartir, soloDeFuera } from "./dirs-build.ts";
-import { apartarGrandes, avisoClaves, clavesNuevas, rescatarSiAjeno } from "./rescate.ts";
+import { aExcluir, NOMBRES_A_MIRAR, repartir, soloDeFuera, sinContar } from "./dirs-build.ts";
+import { apartarGrandes, avisoClaves, clavesNuevas, rescatarSiAjeno, soloClaves } from "./rescate.ts";
 import { puestoDeRuta as puestoDeRutaLanzar, raizWorktrees, wtDePuesto as wtDePuestoLanzar } from "./worktrees.ts";
 import { slugDeNombre } from "../../slug.ts";
 
@@ -190,7 +190,7 @@ export function rutaPorcelain(l: string): string {
 
 /** `sucios_de`: las líneas porcelain sin los dirs de build sueltos ni los symlinks sueltos que apuntan fuera del repo. */
 export async function suciosDe(x: Proy, ruta: string): Promise<string[]> {
-  const build = new Set(await dirsDeBuildOk(x, ruta));
+  const build = sinContar(await repartirDirs(x, ruta));
   const st = await gs(x, ruta, ["status", "--porcelain"]);
   const r: string[] = [];
   for (const l of st.split("\n")) {
@@ -407,13 +407,18 @@ export async function commitearHuerfano(x: Proy, wt: string, ts = ""): Promise<b
   const { grandes } = await repartirDirs(x, wt);
   if (grandes.length) {
     const donde = (await git(["rev-parse", "--abbrev-ref", "HEAD"])).salida.trim();
-    if (!apartarGrandes({ wt, rama: donde === "HEAD" ? "" : donde, dir: x.dir, rels: grandes, err: (m) => x.pa.io.err(m) })) return false;
+    if (!(await apartarGrandes({ wt, rama: donde === "HEAD" ? "" : donde, slug: x.slug, dir: x.dir, plat: x.pa.plat, rels: grandes, err: (m) => x.pa.io.err(m) }))) return false;
   }
-  if ((await suciosDe(x, wt)).length === 0) return true;
+  const sucios = await suciosDe(x, wt);
+  if (!sucios.length) return true;
   const claves = await clavesNuevas(git, wt);
   if (!claves) {
     x.pa.io.err(`pa: git no dice qué hay sin commitear en ${path.basename(wt)}: no lo toco.\n`);
     return false;
+  }
+  if (await soloClaves(git, sucios, claves)) {
+    x.pa.io.err(avisoClaves(claves, wt));
+    return true;
   }
   let anterior = await gs(x, wt, ["rev-parse", "--abbrev-ref", "HEAD"]);
   let baseH = "";

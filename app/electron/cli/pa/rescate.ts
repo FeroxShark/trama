@@ -5,14 +5,15 @@
 // `<estado>/<proy>/rescates/<fecha>-<rama>.patch`, con el parche y su anotación ya en el disco el puesto queda limpio, se avisa por stderr y la rama de la corrida que lo dejó no se
 // integra (86) hasta que eso entre o alguien diga que no hace falta. Si algo de eso no se pudo, no se toca nada y no se arranca (87).
 import { createHash } from "node:crypto";
-import { closeSync, copyFileSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, cpSync, existsSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, readSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { claveRuta } from "../../proyectos-auto.ts";
 import type { Plataforma } from "../../rutas.ts";
+import { borrarSinSeguir } from "../base/enlaces.ts";
 import { parsearWorktrees } from "../base/git.ts";
 import { hiloPoner, leerCampo } from "./corridas.ts";
-import { SOLO_HERRAMIENTA } from "./dirs-build.ts";
+import { SOLO_HERRAMIENTA, soloDeFuera } from "./dirs-build.ts";
 import { esArchivoSecreto, EXT_CODIGO, secretoEn } from "./motores/privacidad.ts";
 
 /** Un `git -C <puesto> …` ya atado al puesto y al entorno (`extra` se le suma). */
@@ -83,6 +84,13 @@ async function sucioSuperado(o: { git: GitDe; wt: string; rama: string; dir: str
   return vistos > 0;
 }
 
+/** La última corrida que trabajó en ese puesto (y en esa rama, si es de pa): cada una arranca con el puesto limpio, así que lo que hay es de ella. */
+function dueñaDe(o: { dir: string; wt: string; rama: string; slug: string; plat: Plataforma }): Anotada | null {
+  const aca = claveRuta(o.wt, o.plat);
+  const ajena = !esRamaDePa(o.rama, o.slug);
+  return anotadas(o.dir, (c) => (ajena || c.rama === o.rama) && c.ruta !== "" && claveRuta(c.ruta, o.plat) === aca).at(-1) ?? null;
+}
+
 /** ¿La rama es de pa (`pa/<slug>/…`)? Un puesto parado en `main` o en una rama ajena no tiene dueño conocido. */
 export const esRamaDePa = (rama: string, slug: string) => rama.startsWith(`pa/${slug}/`);
 
@@ -108,19 +116,20 @@ function tirar(...archivos: string[]): void {
   }
 }
 
+function bajarUno(ruta: string, modo: string): void {
+  const fd = openSync(ruta, modo);
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /** Baja al disco esos archivos y, en Linux, las carpetas que los nombran (Windows no deja abrir una carpeta). Tira si no se pudo. */
 export function bajarAlDisco(archivos: readonly string[], plat: Plataforma): void {
-  const uno = (ruta: string, modo: string) => {
-    const fd = openSync(ruta, modo);
-    try {
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
-  };
-  for (const f of archivos) uno(f, "r+"); // en Windows, sin permiso de escritura no se puede
+  for (const f of archivos) bajarUno(f, "r+"); // en Windows, sin permiso de escritura no se puede
   if (plat === "win32") return;
-  for (const c of new Set(archivos.flatMap((f) => [path.dirname(f), path.dirname(path.dirname(f))]))) uno(c, "r");
+  for (const c of new Set(archivos.flatMap((f) => [path.dirname(f), path.dirname(path.dirname(f))]))) bajarUno(c, "r");
 }
 
 // ---------------------------------------------------------------- lo que quedó guardado, y de quién es
@@ -134,6 +143,8 @@ async function anotarRescate(dir: string, id: string, parche: string): Promise<v
   await hiloPoner(dir, id, "rescate", [...rescatesDe(dir, id), parche].join(SEP));
   if (!rescatesDe(dir, id).includes(parche)) throw new Error(`no pude anotarlo en la corrida ${id}`);
 }
+
+const desanotarRescate = (dir: string, id: string, parche: string) => hiloPoner(dir, id, "rescate", rescatesDe(dir, id).filter((p) => p !== parche).join(SEP));
 
 const EXT_SUELTO = ".suelto";
 /** Algo guardado que no es de ninguna corrida conocida: `<guardado>.suelto` al lado, para que `--ramas` lo muestre. */
@@ -159,26 +170,212 @@ export function rescatesSueltos(dir: string): { guardado: string; rama: string }
     .filter((x) => existsSync(x.guardado));
 }
 
+/** Al lado de una carpeta guardada: de qué puesto y qué ruta era, para no guardar dos veces lo mismo. */
+const EXT_PUESTO = ".puesto";
+const EXT_PARCIAL = ".parcial";
+
+/** Lo que ocupa `rescates/`: cuántas cosas guardadas y desde qué día (sale del nombre: mudar una carpeta no le cambia la fecha). null si no hay nada. */
+export function guardadoAparte(dir: string): { carpeta: string; cuantos: number; desde: string } | null {
+  const carpeta = path.join(dir, "rescates");
+  let ns: string[];
+  try {
+    ns = readdirSync(carpeta).filter((n) => !n.endsWith(EXT_SUELTO) && !n.endsWith(EXT_PUESTO));
+  } catch {
+    return null;
+  }
+  const dias = ns.flatMap((n) => /^(\d{4})(\d\d)(\d\d)-/.exec(n)?.slice(1).join("-") ?? []).sort();
+  return ns.length ? { carpeta, cuantos: ns.length, desde: dias[0] ?? "" } : null;
+}
+
+/** Todo lo que cuelga de `raiz`: qué es cada cosa y, si es un archivo, cuánto pesa. Tira si hay algo que no se puede mirar o copiar. */
+function inventario(raiz: string): { cosas: Map<string, string>; archivos: string[]; carpetas: string[]; bytes: number } {
+  const r = { cosas: new Map<string, string>(), archivos: [] as string[], carpetas: [""], bytes: 0 };
+  const caminar = (rel: string) => {
+    for (const n of readdirSync(path.join(raiz, rel))) {
+      const h = path.join(rel, n);
+      const st = lstatSync(path.join(raiz, h));
+      if (st.isSymbolicLink()) r.cosas.set(h, `enlace ${readlinkSync(path.join(raiz, h))}`);
+      else if (st.isDirectory()) {
+        r.cosas.set(h, "carpeta");
+        r.carpetas.push(h);
+        caminar(h);
+      } else if (st.isFile()) {
+        r.cosas.set(h, `archivo ${st.size} ${st.mode & 0o777}`);
+        r.archivos.push(h);
+        r.bytes += st.size;
+      } else throw new Error(`'${h}' no es un archivo común`);
+    }
+  };
+  caminar("");
+  return r;
+}
+
+function mismosBytes(a: string, b: string): boolean {
+  const [fa, fb] = [openSync(a, "r"), openSync(b, "r")];
+  try {
+    const [x, y] = [Buffer.alloc(1 << 16), Buffer.alloc(1 << 16)];
+    for (let pos = 0; ; ) {
+      const n = readSync(fa, x, 0, x.length, pos);
+      // una lectura puede traer menos de lo pedido: la otra se completa hasta ahí
+      for (let m = 0; m < n; ) {
+        const k = readSync(fb, y, m, n - m, pos + m);
+        if (!k) return false;
+        m += k;
+      }
+      if (!n) return readSync(fb, y, 0, 1, pos) === 0;
+      if (x.compare(y, 0, n, 0, n) !== 0) return false;
+      pos += n;
+    }
+  } finally {
+    closeSync(fa);
+    closeSync(fb);
+  }
+}
+
 /**
- * Las carpetas que pueden ser trabajo y pasaron el tope (dirs-build.ts): se mudan enteras a `rescates/`, sin borrarlas ni commitearlas, y se
- * avisa. false si alguna no se pudo mudar: el puesto queda como estaba y no se arranca encima.
+ * ¿Son la misma carpeta? Primero lo barato (nombres y tamaños); sólo si todo eso coincide se leen los bytes, porque con un sí se borra una de
+ * las dos. Las fechas no cuentan: una herramienta que rearma lo mismo las cambia. Si algo no se pudo mirar, no.
  */
-export function apartarGrandes(o: { wt: string; rama: string; dir: string; rels: readonly string[]; err: (s: string) => void }): boolean {
+function mismaCarpeta(a: string, b: string): boolean {
+  try {
+    const [ia, ib] = [inventario(a), inventario(b)];
+    if (ia.cosas.size !== ib.cosas.size) return false;
+    for (const [k, v] of ia.cosas) if (ib.cosas.get(k) !== v) return false;
+    return ia.archivos.every((f) => mismosBytes(path.join(a, f), path.join(b, f)));
+  } catch {
+    return false;
+  }
+}
+
+/** Lo último que se guardó de esa ruta de ese puesto, si todavía está. */
+function ultimaGuardada(carpeta: string, wt: string, rel: string, plat: Plataforma): string | null {
+  let ns: string[];
+  try {
+    ns = readdirSync(carpeta).filter((n) => n.endsWith(EXT_PUESTO));
+  } catch {
+    return null;
+  }
+  const hora = (f: string) => {
+    try {
+      return statSync(f).mtimeMs;
+    } catch {
+      return 0;
+    }
+  };
+  const suyas = ns
+    .map((n) => path.join(carpeta, n))
+    .filter((f) => leerCampo(f, "ruta") === rel && claveRuta(leerCampo(f, "puesto"), plat) === claveRuta(wt, plat))
+    .sort((a, b) => hora(a) - hora(b) || (a < b ? -1 : 1));
+  const g = suyas.at(-1)?.slice(0, -EXT_PUESTO.length);
+  return g && existsSync(g) ? g : null;
+}
+
+const lleno = (bytes: number, libre?: number) => {
+  const mb = (n: number) => `${Math.ceil(n / 1048576)} MB`;
+  return new Error(`no entra en el disco: ocupa ${mb(bytes)}${libre === undefined ? "" : ` y quedan ${mb(libre)}`}. Hacé lugar y volvé a probar`);
+};
+
+/** Copia una carpeta a otro disco: comprueba que entra, copia con otro nombre, compara byte por byte, la baja al disco y recién ahí le da el suyo. No toca el original. */
+function copiarComprobado(de: string, a: string, plat: Plataforma, libreEn: (carpeta: string) => number): void {
+  const parcial = `${a}${EXT_PARCIAL}`;
+  const inv = inventario(de);
+  const libre = libreEn(path.dirname(a));
+  if (inv.bytes > libre) throw lleno(inv.bytes, libre);
+  try {
+    cpSync(de, parcial, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true, errorOnExist: true, force: false });
+    if (!mismaCarpeta(de, parcial)) throw new Error("la copia no quedó igual");
+    for (const f of inv.archivos) {
+      try {
+        bajarUno(path.join(parcial, f), plat === "win32" ? "r+" : "r");
+      } catch (e) {
+        // Windows no deja bajar al disco un archivo de sólo lectura
+        if (plat !== "win32" || !/^(EPERM|EACCES)$/.test((e as NodeJS.ErrnoException).code ?? "")) throw e;
+      }
+    }
+    if (plat !== "win32") for (const c of inv.carpetas) bajarUno(path.join(parcial, c), "r");
+    renameSync(parcial, a);
+    if (plat !== "win32") bajarUno(path.dirname(a), "r");
+  } catch (e) {
+    try {
+      if (existsSync(parcial)) borrarSinSeguir(parcial);
+    } catch {
+      /* no tapa el error de verdad */
+    }
+    throw (e as NodeJS.ErrnoException).code === "ENOSPC" ? lleno(inv.bytes) : e;
+  }
+}
+
+/**
+ * Las carpetas que pueden ser trabajo y pasaron el tope (dirs-build.ts): se mudan enteras a `rescates/`, sin borrarlas ni commitearlas, se
+ * anotan en la corrida que las dejó (`rescate=`: su rama no se integra, 86) o, si no se sabe cuál fue, al lado, y se avisa. Si es igual a la
+ * última que se guardó de ese puesto no se guarda otra. false si alguna no se pudo: no se perdió nada y no se arranca encima.
+ */
+export async function apartarGrandes(o: {
+  wt: string;
+  /** "" en HEAD suelto: ahí no se sabe de qué corrida es. */
+  rama: string;
+  slug: string;
+  dir: string;
+  rels: readonly string[];
+  plat: Plataforma;
+  err: (s: string) => void;
+  /** Inyectables: mudar en el mismo disco, y los bytes libres donde está esa carpeta. */
+  mudar?: (de: string, a: string) => void;
+  libreEn?: (carpeta: string) => number;
+}): Promise<boolean> {
   const carpeta = path.join(o.dir, "rescates");
+  const puesto = path.basename(o.wt);
+  const dueña = o.rama ? dueñaDe(o) : null;
+  const libreEn = o.libreEn ?? ((c) => {
+    const f = statfsSync(c);
+    return f.bavail * f.bsize;
+  });
   for (const rel of o.rels) {
-    const destino = destinoLibre(carpeta, `${o.rama}-${rel}`, "");
-    let nota = "";
+    const de = path.join(o.wt, rel);
+    const previa = ultimaGuardada(carpeta, o.wt, rel, o.plat);
+    const repetida = previa !== null && mismaCarpeta(de, previa);
+    const destino = repetida ? previa : destinoLibre(carpeta, `${o.rama}-${rel}`, "");
+    const notas: string[] = [];
+    const yaDeElla = dueña !== null && rescatesDe(o.dir, dueña.id).includes(destino);
+    let guardada = repetida;
     try {
       mkdirSync(carpeta, { recursive: true });
-      nota = `${destino}${EXT_SUELTO}`;
-      anotarSuelto(destino, o.rama);
-      renameSync(path.join(o.wt, rel), destino);
+      // Primero queda dicho dónde va a estar, y en el disco: si se corta la luz justo después de mudarla, alguien la recuerda.
+      if (!repetida) {
+        notas.push(`${destino}${EXT_PUESTO}`);
+        writeFileSync(notas[0]!, `puesto=${o.wt}\nruta=${rel}\n`);
+      }
+      if (dueña) {
+        if (!yaDeElla) await anotarRescate(o.dir, dueña.id, destino);
+      } else if (!existsSync(`${destino}${EXT_SUELTO}`)) {
+        notas.push(`${destino}${EXT_SUELTO}`);
+        anotarSuelto(destino, o.rama);
+      }
+      bajarAlDisco(dueña ? [...notas, path.join(o.dir, `${dueña.id}.hilo`)] : notas, o.plat);
+      if (!repetida) {
+        try {
+          (o.mudar ?? renameSync)(de, destino);
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
+          copiarComprobado(de, destino, o.plat, libreEn);
+        }
+        guardada = true;
+      }
+      if (existsSync(de)) borrarSinSeguir(de);
     } catch (e) {
-      tirar(nota);
-      o.err(`pa: ${path.basename(o.wt)} tiene '${rel}' sin commitear, muy grande para saber si es código o lo armó una herramienta, y no la pude guardar aparte (${(e as Error).message}). No la toco: movela o agregala al .gitignore.\n`);
+      if (guardada) {
+        o.err(`pa: guardé '${rel}' de ${puesto} en ${destino}, pero no la pude sacar del puesto (${(e as Error).message}). No arranco encima: sacala a mano.\n`);
+        return false;
+      }
+      if (dueña && !yaDeElla && rescatesDe(o.dir, dueña.id).includes(destino)) await desanotarRescate(o.dir, dueña.id, destino);
+      tirar(...notas);
+      o.err(`pa: ${puesto} tiene '${rel}' sin commitear, muy grande para saber si es código o lo armó una herramienta, y no la pude guardar aparte (${(e as Error).message}). No la toco: movela o agregala al .gitignore.\n`);
       return false;
     }
-    o.err(`pa: ${path.basename(o.wt)} tenía '${rel}' sin commitear, muy grande para saber si es código o lo armó una herramienta: no la commiteo ni la borro, quedó en ${destino}. Si la arma una herramienta, agregala al .gitignore.\n`);
+    o.err(
+      `pa: ${puesto} tenía '${rel}' sin commitear, muy grande para saber si es código o lo armó una herramienta: no la commiteo ni la borro, ${repetida ? "ya estaba guardada igual" : "quedó"} en ${destino}. Si la arma una herramienta, agregala al .gitignore.\n` +
+        (dueña ? `pa: es de la corrida ${dueña.id}: su rama no se integra hasta que se resuelva.\n` : ""),
+    );
   }
   return true;
 }
@@ -210,6 +407,18 @@ export async function clavesNuevas(git: GitDe, wt: string): Promise<string[] | n
 export const avisoClaves = (claves: readonly string[], donde: string) =>
   `pa: OJO: ${claves.join(", ")} parece${claves.length > 1 ? "n" : ""} de claves y git no l${claves.length > 1 ? "os" : "o"} ignora: no lo commiteo, queda en ${donde}. Agregalo al .gitignore.\n`;
 
+/** ¿Todo eso que muestra `git status` son sólo esos archivos de claves? Entonces no hay trabajo que guardar. */
+export async function soloClaves(git: GitDe, lineas: readonly string[], claves: readonly string[]): Promise<boolean> {
+  const son = new Set(claves);
+  if (!son.size) return false;
+  for (const l of lineas) if (!(await soloDeFuera(git, l, l.slice(3).replace(/^"|"$/g, ""), son))) return false;
+  return true;
+}
+
+/** La línea del encargo para el worker que arranca en un puesto donde quedaron. */
+export const avisoClavesAjenas = (claves: readonly string[]) =>
+  `OJO: en tu carpeta hay ${claves.length > 1 ? "archivos" : "un archivo"} sin versionar que no ${claves.length > 1 ? "son tuyos" : "es tuyo"} (${claves.join(", ")}): no ${claves.length > 1 ? "los" : "lo"} agregues a ningún commit ni ${claves.length > 1 ? "los" : "lo"} borres.`;
+
 /** De esas rutas de `git status` (una carpeta nueva termina en `/`), las que tiene sentido pedir que alguien commitee. */
 export async function commiteables(git: GitDe, wt: string, rutas: readonly string[]): Promise<string[]> {
   const nuevos = await nuevosDe(git);
@@ -225,7 +434,7 @@ export async function commiteables(git: GitDe, wt: string, rutas: readonly strin
  * Si lo sucio no es de la rama actual, lo guarda como parche (incluye los archivos nuevos y los binarios), lo anota en el `.hilo` de la
  * corrida que lo dejó (`rescate=`: con eso `--integrar` frena) o, sin dueña, al lado del parche; con todo en el disco deja el puesto limpio
  * (sin tocar `excluidos`: los dirs de build y los archivos de claves) y avisa. Devuelve la ruta del parche, null si hay que commitearlo como
- * siempre, o false si no se pudo guardar: ahí no tocó nada y no se puede usar el puesto.
+ * siempre, o false si no se puede usar el puesto: no se pudo guardar (y no tocó nada), o se guardó pero no se pudo limpiar.
  */
 export async function rescatarSiAjeno(o: {
   git: GitDe;
@@ -242,17 +451,16 @@ export async function rescatarSiAjeno(o: {
 }): Promise<string | null | false> {
   const ajena = !esRamaDePa(o.rama, o.slug);
   const fuera = o.excluidos.map((r) => `:(exclude,literal)${r}`);
-  // La última que trabajó en este puesto: cada una arranca con el puesto limpio, así que lo que hay es de ella.
-  const aca = claveRuta(o.wt, o.plat);
-  const dueña = anotadas(o.dir, (c) => (ajena || c.rama === o.rama) && c.ruta !== "" && claveRuta(c.ruta, o.plat) === aca).at(-1) ?? null;
+  const dueña = dueñaDe(o);
   if (!ajena && !(await sucioSuperado({ ...o, fuera, dueña }))) return null;
   // Sólo quedaba lo excluido: no hay nada que guardar.
   const queda = await o.git(["status", "--porcelain", "--", ".", ...fuera]);
   if (queda.codigo === 0 && !queda.salida.trim()) return null;
   const carpeta = path.join(o.dir, "rescates");
-  const destino = destinoLibre(carpeta, o.rama);
+  let destino = destinoLibre(carpeta, o.rama);
   const tmp = mkdtempSync(path.join(os.tmpdir(), "pa-rescate-"));
   let nota = "";
+  let repetido = false;
   try {
     mkdirSync(carpeta, { recursive: true });
     // En una copia del índice: si algo falla, el del puesto está como lo dejó el worker.
@@ -268,22 +476,37 @@ export async function rescatarSiAjeno(o: {
     // Antes de limpiar: el parche, al revés, tiene que calzar justo con lo que hay en el puesto.
     const ok = d.codigo === 0 && statSync(destino).size > 0 && (await o.git(["apply", "--check", "-R", "--whitespace=nowarn", destino], env)).codigo === 0;
     if (!ok) throw new Error("el parche no quedó bien");
-    if (!dueña) nota = `${destino}${EXT_SUELTO}`;
-    const anotado = dueña ? path.join(o.dir, `${dueña.id}.hilo`) : anotarSuelto(destino, o.rama);
-    if (dueña) await anotarRescate(o.dir, dueña.id, destino);
+    // El mismo parche ya guardado (la limpieza de abajo falló la vez pasada): no se guarda otra copia.
+    const previos = dueña ? rescatesDe(o.dir, dueña.id) : rescatesSueltos(o.dir).filter((s) => s.rama === o.rama).map((s) => s.guardado);
+    const igual = previos.find((p) => existsSync(p) && statSync(p).isFile() && statSync(p).size === statSync(destino).size && mismosBytes(p, destino));
+    if (igual) {
+      tirar(destino);
+      destino = igual;
+      repetido = true;
+    }
+    if (!dueña && !repetido) nota = `${destino}${EXT_SUELTO}`;
+    const anotado = dueña ? path.join(o.dir, `${dueña.id}.hilo`) : repetido ? `${destino}${EXT_SUELTO}` : anotarSuelto(destino, o.rama);
+    if (dueña && !repetido) await anotarRescate(o.dir, dueña.id, destino);
     // Un corte de luz después de limpiar no puede dejar el parche en cero ni sin quién lo recuerde.
     (o.alDisco ?? bajarAlDisco)([destino, anotado], o.plat);
   } catch (e) {
-    if (dueña && rescatesDe(o.dir, dueña.id).includes(destino)) await hiloPoner(o.dir, dueña.id, "rescate", rescatesDe(o.dir, dueña.id).filter((p) => p !== destino).join(SEP));
-    tirar(destino, nota);
+    if (!repetido) {
+      if (dueña && rescatesDe(o.dir, dueña.id).includes(destino)) await desanotarRescate(o.dir, dueña.id, destino);
+      tirar(destino, nota);
+    }
     o.err(`pa: ${path.basename(o.wt)} tiene en '${o.rama}' cambios sin commitear que no son de esa rama, y no los pude guardar aparte (${(e as Error).message}). No toqué nada.\n`);
     return false;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
-  await o.git(["reset", "-q"]); // lo excluido que estaba en el índice (`git add .env`) deja de estarlo: el --hard lo borraría
-  await o.git(["reset", "-q", "--hard", "HEAD"]);
-  await o.git(["clean", "-fdq", "--", ".", ...fuera]);
+  // El primer reset: lo excluido que estaba en el índice (`git add .env`) deja de estarlo, que el --hard lo borraría. Si uno falla no se sigue.
+  for (const args of [["reset", "-q"], ["reset", "-q", "--hard", "HEAD"], ["clean", "-fdq", "--", ".", ...fuera]]) {
+    if ((await o.git(args)).codigo === 0) continue;
+    o.err(
+      `pa: guardé en ${destino} lo que ${path.basename(o.wt)} tenía sin commitear en '${o.rama}', pero no pude dejar limpio el puesto (falló git ${args.slice(0, 3).filter((a) => a !== "-q").join(" ")}: ¿un archivo abierto o sin permiso?). No arranco encima de esos restos.\n`,
+    );
+    return false;
+  }
   o.err(
     (ajena
       ? `pa: el worktree ${path.basename(o.wt)} estaba en '${o.rama}' (no es una rama de pa) con cambios sin commitear: no los commiteo, quedaron como parche en ${destino}\n`
@@ -319,11 +542,18 @@ export async function soltarRescates(dir: string, rama: string): Promise<number>
 
 /**
  * Lo que decide si `--integrar` frena por trabajo sin commitear (86), en un texto que cambia cuando eso cambia: la punta de la rama, sus
- * parches anotados y lo sucio del worktree que la tiene. «Integrar solo lo seguro» vuelve a probar una rama sólo cuando es otro.
+ * parches anotados y lo sucio del worktree que la tiene (o del que quedó en HEAD suelto con commits que nadie más tiene). «Integrar solo lo seguro» vuelve a probar una rama sólo cuando es otro.
  */
 export async function huellaSinCommitear(git: (cwd: string, args: string[]) => Promise<{ codigo: number; salida: string }>, repo: string, dir: string, rama: string): Promise<string> {
   const sha = await git(repo, ["rev-parse", "--verify", "--end-of-options", `refs/heads/${rama}`]);
-  const wt = parsearWorktrees((await git(repo, ["worktree", "list", "--porcelain"])).salida).find((w) => w.rama === `refs/heads/${rama}`);
-  const sucio = wt ? await git(wt.ruta, ["status", "--porcelain"]) : null;
-  return createHash("sha256").update(JSON.stringify([sha.salida, rescatesDeRama(dir, rama), sucio?.salida ?? ""])).digest("hex");
+  const wts = parsearWorktrees((await git(repo, ["worktree", "list", "--porcelain"])).salida);
+  const mirar = wts.filter((w) => w.rama === `refs/heads/${rama}`);
+  // Un puesto en HEAD suelto con commits que no están en otra rama: `--integrar` los toma como de ésta (`buscarWtDetached`) y frena por lo sucio de ahí.
+  for (const w of wts.filter((d) => d.detached && d.head)) {
+    const en = await git(repo, ["for-each-ref", "--contains", w.head!, "--format=%(refname)", "refs/heads"]);
+    if (en.codigo === 0 && !en.salida.split(/\r?\n/).some((r) => r && r !== `refs/heads/${rama}`)) mirar.push(w);
+  }
+  const sucio: string[] = [];
+  for (const w of mirar) sucio.push((await git(w.ruta, ["status", "--porcelain"])).salida, w.detached ? w.head! : "");
+  return createHash("sha256").update(JSON.stringify([sha.salida, rescatesDeRama(dir, rama), sucio])).digest("hex");
 }

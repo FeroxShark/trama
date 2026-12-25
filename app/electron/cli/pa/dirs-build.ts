@@ -22,6 +22,8 @@ const GENERADO = /\.min\.[a-z]+$|\.d\.[cm]?ts$|\.map$/i;
 
 type GitDe = (args: string[]) => Promise<{ codigo: number; salida: string }>;
 
+export type Reparto = { fuera: string[]; borrables: string[]; grandes: string[] };
+
 /**
  * De esas carpetas, las que hay que excluir a mano de un `git add`: las que git no ignora. Las ignoradas no entran igual y, nombradas en un
  * `:(exclude)`, hacen fallar el `git add` entero («The following paths are ignored…»): el puesto quedaba trabado en 87.
@@ -73,7 +75,7 @@ async function clasificar(git: GitDe, wt: string, rel: string): Promise<{ clase:
  * porque se vuelve a armar; `grandes`, lo que puede ser de alguien y pasó el tope (también está en `fuera`).
  * OJO: `fuera` NO quiere decir «lo puso pa»: tiene salidas y carpetas enormes que pueden ser trabajo. Para borrar, sólo `borrables`.
  */
-export async function repartir(git: GitDe, wt: string, rels: readonly string[]): Promise<{ fuera: string[]; borrables: string[]; grandes: string[] }> {
+export async function repartir(git: GitDe, wt: string, rels: readonly string[]): Promise<Reparto> {
   const r = { fuera: [] as string[], borrables: [] as string[], grandes: [] as string[] };
   for (const rel of rels) {
     const { clase, anidadas } = await clasificar(git, wt, rel);
@@ -89,6 +91,9 @@ export async function repartir(git: GitDe, wt: string, rels: readonly string[]):
   }
   return r;
 }
+
+/** Lo que no cuenta como sin commitear: `fuera` menos las enormes, que pueden ser trabajo y se tienen que ver. */
+export const sinContar = (r: Reparto): Set<string> => new Set(r.fuera.filter((f) => !r.grandes.includes(f)));
 
 /**
  * ¿Ese renglón de `git status` (`?? carpeta/`) es sólo de lo que no se commitea? git nombra la carpeta nueva de más arriba: con un `dist`

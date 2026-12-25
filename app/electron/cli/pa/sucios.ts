@@ -7,7 +7,7 @@ import path from "node:path";
 import { plataformaActual, type Plataforma } from "../../rutas.ts";
 import { borrarSinSeguir } from "../base/enlaces.ts";
 import { git } from "../base/git.ts";
-import { NOMBRES_A_MIRAR, repartir, soloDeFuera } from "./dirs-build.ts";
+import { NOMBRES_A_MIRAR, repartir, sinContar, soloDeFuera, type Reparto } from "./dirs-build.ts";
 import type { Env } from "./entorno.ts";
 import { raizWorktrees } from "./worktrees.ts";
 
@@ -26,7 +26,15 @@ export function esPuestoDePa(wt: string, state: string, env: Env, plat: Platafor
 
 /** `dirs_de_build`: los dirs de build sueltos (no trackeados, y `target`/`dist` sin código que git no conozca: dirs-build.ts) de un worktree de pa, relativos; con `borrar`, sólo los borrables. */
 export async function dirsDeBuild(wt: string, state: string, env: Env, borrar = false): Promise<string[]> {
-  if (!esPuestoDePa(wt, state, env) || !existsSync(path.join(wt, ".git"))) return [];
+  const r = await repartirDirs(wt, state, env, borrar);
+  return borrar ? r.borrables : r.fuera;
+}
+
+/** Las carpetas que pueden ser trabajo y pasaron el tope: no entran en ningún commit de `pa`. */
+export const grandesDe = async (wt: string, state: string, env: Env): Promise<string[]> => (await repartirDirs(wt, state, env)).grandes;
+
+async function repartirDirs(wt: string, state: string, env: Env, borrar = false): Promise<Reparto> {
+  if (!esPuestoDePa(wt, state, env) || !existsSync(path.join(wt, ".git"))) return { fuera: [], borrables: [], grandes: [] };
   const hallados: string[] = [];
   // find -maxdepth 4 -name .git -prune -o -type d ( nombres | CACHEDIR.TAG ) -print -prune
   const caminar = (d: string, prof: number) => {
@@ -60,8 +68,7 @@ export async function dirsDeBuild(wt: string, state: string, env: Env, borrar = 
     if (borrar && !NOMBRES_A_MIRAR.has(path.basename(d)) && !existsSync(path.join(d, ".rustc_info.json"))) continue;
     rels.push(rel);
   }
-  const r = await repartir((a) => git(["-C", wt, ...a], { env }), wt, rels);
-  return borrar ? r.borrables : r.fuera;
+  return repartir((a) => git(["-C", wt, ...a], { env }), wt, rels);
 }
 
 /** `limpiar_build`: borra los dirs de build de un worktree de pa sin atravesar enlaces. El que llama tiene el puesto. */
@@ -77,7 +84,7 @@ export async function limpiarBuild(wt: string, state: string, env: Env): Promise
 
 /** `sucios_de`: las líneas de `git status --porcelain`, sin dirs de build sueltos ni symlinks sueltos que apuntan afuera. */
 export async function suciosDe(ruta: string, state: string, env: Env): Promise<string[]> {
-  const build = new Set(await dirsDeBuild(ruta, state, env));
+  const build = sinContar(await repartirDirs(ruta, state, env));
   const r = await git(["-C", ruta, "status", "--porcelain"], { env });
   if (r.codigo !== 0) return [];
   const out: string[] = [];

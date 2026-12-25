@@ -60,7 +60,7 @@ import {
 import { corregirDespertar, esDespertar } from "./despertar.ts";
 import { verificarBrief } from "./objetivo.ts";
 import { VAR_CORRIDA, avisoBajados, avisoQuedaron, bajarDeCorrida, procesosDeCorrida, quedaronAlTerminar, avisoServicios, serviciosDeCorrida } from "./procesos-corrida.ts";
-import { deltaSucios, limpiarBuild, rutaPorcelain, suciosDe } from "./sucios.ts";
+import { deltaSucios, grandesDe, limpiarBuild, rutaPorcelain, suciosDe } from "./sucios.ts";
 import { commiteables } from "./rescate.ts";
 import { git } from "../base/git.ts";
 import { commitearCambiosDelWorker, podarRamaVaciaDeCorrida } from "./worktrees.ts";
@@ -1352,7 +1352,9 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     const rs = await commiteables((a) => git(a, { cwd: c.rutaTrabajo, env: pa.env }), c.rutaTrabajo, (await suciosDe(c.rutaTrabajo, pa.state, pa.env)).map(rutaPorcelain));
     if (!rs.length) return "";
     const cuales = rs.slice(0, 5).join(", ") + (rs.length > 5 ? "…" : "");
-    return `pa: OJO: terminó con ${rs.length} archivo(s) sin commitear (${cuales}): a su rama le faltan. Cerralo con: pa '${c.proyecto}' --seguir --id ${c.ts} 'commiteá lo que hiciste y reportá'.\n`;
+    const grandes = await grandesDe(c.rutaTrabajo, pa.state, pa.env);
+    const enormes = grandes.length ? ` ${grandes.join(", ")}: muy grande para saber si es código o lo armó una herramienta. Si la arma una herramienta, va en el .gitignore; si es trabajo, la tiene que commitear el worker.` : "";
+    return `pa: OJO: terminó con ${rs.length} archivo(s) sin commitear (${cuales}): a su rama le faltan.${enormes} Cerralo con: pa '${c.proyecto}' --seguir --id ${c.ts} 'commiteá lo que hiciste y reportá'.\n`;
   };
   const verificarResultado = async () => {
     if (!pa.env.PA_INTENTO_OBJETIVO) {

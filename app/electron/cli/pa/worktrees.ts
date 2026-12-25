@@ -21,8 +21,8 @@ import { git, gitOk, parsearWorktrees } from "../base/git.ts";
 import { tomar, type Lock } from "../base/lock.ts";
 import { pidDeCorrida, pidDeRunning } from "../base/proc.ts";
 import type { Pa } from "./entorno.ts";
-import { aExcluir, NOMBRES_A_MIRAR, NOMBRES_BUILD, repartir, soloDeFuera, SOLO_HERRAMIENTA } from "./dirs-build.ts";
-import { apartarGrandes, avisoClaves, clavesNuevas, rescatarSiAjeno } from "./rescate.ts";
+import { aExcluir, NOMBRES_A_MIRAR, NOMBRES_BUILD, repartir, soloDeFuera, SOLO_HERRAMIENTA, sinContar } from "./dirs-build.ts";
+import { apartarGrandes, avisoClaves, clavesNuevas, rescatarSiAjeno, soloClaves } from "./rescate.ts";
 import { slugDeNombre } from "../../slug.ts";
 
 /** Lo que `pa <proyecto>` deja armado antes de tocar puestos y worktrees. */
@@ -228,13 +228,13 @@ const adentro = (pa: Pa, p: string, dir: string) => {
  * enlazados) ni, en un worktree de pa, los dirs de build sueltos.
  */
 export async function suciosDe(x: Proyecto, ruta: string): Promise<string[]> {
-  const build = await dirsDeBuild(x, ruta);
+  const build = sinContar(await repartirDirs(x, ruta));
   const r = await g(x, ruta, ["status", "--porcelain"]);
   const out: string[] = [];
   for (const l of r.codigo === 0 ? r.salida.split("\n") : []) {
     if (!l) continue;
     const p = rutaPorcelain(l);
-    if (build.length && (await soloDeFuera((a) => g(x, ruta, a), l, p, new Set(build)))) continue;
+    if (build.size && (await soloDeFuera((a) => g(x, ruta, a), l, p, build))) continue;
     if (l.startsWith("??") && esLink(path.join(ruta, p.replace(/\/$/, "")))) {
       const resuelto = real(path.join(ruta, p.replace(/\/$/, "")));
       if (resuelto && !adentro(x.pa, resuelto, ruta)) continue;
@@ -627,13 +627,18 @@ export async function commitearHuerfano(x: Proyecto, wt: string): Promise<boolea
   const { grandes } = await repartirDirs(x, wt);
   if (grandes.length) {
     const donde = (await git(["rev-parse", "--abbrev-ref", "HEAD"])).salida.trim();
-    if (!apartarGrandes({ wt, rama: donde === "HEAD" ? "" : donde, dir: x.dir, rels: grandes, err: (m) => x.pa.io.err(m) })) return false;
+    if (!(await apartarGrandes({ wt, rama: donde === "HEAD" ? "" : donde, slug: x.slug, dir: x.dir, plat: x.pa.plat, rels: grandes, err: (m) => x.pa.io.err(m) }))) return false;
   }
-  if (!(await suciosDe(x, wt)).length) return true;
+  const sucios = await suciosDe(x, wt);
+  if (!sucios.length) return true;
   const claves = await clavesNuevas(git, wt);
   if (!claves) {
     x.pa.io.err(`pa: git no dice qué hay sin commitear en ${path.basename(wt)}: no lo toco.\n`);
     return false;
+  }
+  if (await soloClaves(git, sucios, claves)) {
+    x.pa.io.err(avisoClaves(claves, wt));
+    return true;
   }
   let anterior = (await g(x, wt, ["rev-parse", "--abbrev-ref", "HEAD"])).salida.replace(/\n$/, "");
   let baseH = "";
@@ -775,6 +780,8 @@ export interface Trabajo {
   sinCopia?: string;
   /** El `CARGO_TARGET_DIR` a exportar al worker (proyectos de cargo con worktree). */
   cargoTargetDir?: string;
+  /** Archivos de claves nuevos que ya estaban en el puesto antes de esta corrida: no son suyos. */
+  clavesAjenas?: string[];
 }
 
 /**
@@ -811,6 +818,8 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
     }
     // si el trabajo huérfano no quedó guardado, no se sigue: la rama y sus cambios se conservan y no nace otra corrida encima
     if (!(await commitearHuerfano(x, wt))) return await fallo("pa: NO corro en el tree principal ni sobre ese trabajo sin guardar.\n");
+    // Al retomar no se sabe si son de esa misma corrida. Los que comparte `pa` con el tree principal no se nombran.
+    const clavesAjenas = retomada ? [] : ((await clavesNuevas((a) => g(x, wt, a), wt)) ?? []).filter((c) => !esLink(path.join(wt, c)) && !esCopiaDe(path.join(x.ruta, c), path.join(wt, c)));
     let rama: string;
     let base: string;
     if (await ramaRetomable(x, retomada)) {
@@ -856,7 +865,7 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
     await candado.liberar();
     const { cargoTargetDir } = enlazarCaches(x, x.ruta, wt);
     compartirMemoria(x, x.ruta, wt);
-    return { codigo: 0, rutaTrabajo: wt, rama, base, usaWorktree: true, cargoTargetDir };
+    return { codigo: 0, rutaTrabajo: wt, rama, base, usaWorktree: true, cargoTargetDir, clavesAjenas };
   } finally {
     await candado.liberar();
   }
@@ -926,16 +935,20 @@ function desmarcarRamaVaciaEnCorridas(dir: string, rama: string, ids: string[] =
   for (const f of corridasDeRama(dir, rama, ids)) marcarCorridaRamaVacia(f, false, nuevaBase);
 }
 
-/** ¿El worktree está estrictamente limpio (sin cambios trackeados ni archivos nuevos, ignorando cachés y dirs de build)? Falla cerrado. */
+/**
+ * ¿El worktree está limpio como para podar su RAMA (sin cambios trackeados ni archivos nuevos)? No cuentan los cachés, los dirs de build ni un
+ * `.env` nuevo: podar no toca los archivos. Una carpeta enorme sí, puede ser el trabajo de esa rama. Falla cerrado.
+ */
 async function worktreeLimpio(x: Proyecto, wt: string): Promise<boolean> {
   await desenlazarCaches(x, wt);
   const st = await g(x, wt, ["status", "--porcelain"]);
   if (st.codigo !== 0) return false;
-  const build = await dirsDeBuild(x, wt);
+  const build = sinContar(await repartirDirs(x, wt));
+  for (const c of (await clavesNuevas((a) => g(x, wt, a), wt)) ?? []) build.add(c);
   for (const l of st.salida.split(/\r?\n/)) {
     if (!l) continue;
     const p = rutaPorcelain(l).replace(/\/$/, "");
-    if (build.length && (await soloDeFuera((a) => g(x, wt, a), l, rutaPorcelain(l), new Set(build)))) continue;
+    if (build.size && (await soloDeFuera((a) => g(x, wt, a), l, rutaPorcelain(l), build))) continue;
     if (l.startsWith("??") && esLink(path.join(wt, p))) {
       const resuelto = real(path.join(wt, p));
       if (resuelto && !adentro(x.pa, resuelto, wt)) continue;
