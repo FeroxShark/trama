@@ -87,14 +87,20 @@ export async function esperarEscrituras(topeMs?: number, pendientes: Map<string,
   }
 }
 
-export function escribirAtomico(archivo: string, texto: string): Promise<void> {
+/**
+ * `firme`: el contenido llega al disco (fsync) antes del rename, así un corte de luz deja el archivo viejo o el nuevo, nunca uno en cero.
+ * Medido en btrfs sobre NVMe con la PC cargada (24/12/2026, 60 escrituras): 20 KB, de 0,4 ms a 8 ms de mediana y 17 ms de peor caso; 1 KB,
+ * de 0,35 a 5,6 ms. Sólo para lo importante que se escribe por turno o por clic (chats, ajustes, programados), no para lo que se escribe
+ * mientras se tipea (borradores) ni para lo que se rehace solo.
+ */
+export function escribirAtomico(archivo: string, texto: string, o: { firme?: boolean } = {}): Promise<void> {
   const antes = escribiendo.get(archivo) ?? Promise.resolve();
   const esta = antes
     .catch(silencio("pa"))
     .then(async () => {
       mkdirSync(path.dirname(archivo), { recursive: true });
       const tmp = `${archivo}.${process.pid}.${++tmps}.tmp`;
-      await writeFile(tmp, texto);
+      await writeFile(tmp, texto, { flush: o.firme === true });
       await rename(tmp, archivo);
     });
   escribiendo.set(archivo, esta);
