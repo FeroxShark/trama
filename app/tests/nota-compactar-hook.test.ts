@@ -1377,9 +1377,9 @@ test("idea 17: las instrucciones entran en su tope sin perder ningún id; en ing
 
 const persona = (texto: string) => JSON.stringify({ type: "user", origin: { kind: "human" }, message: { role: "user", content: texto } });
 const limite = (trigger: string) => JSON.stringify({ type: "system", subtype: "compact_boundary", compactMetadata: { trigger } });
-const RETOMO = /«Retomo X, falta Y»/;
+const RETOMO = /contale en una frase simple qué estás haciendo ahora\. Sin resumen de lo anterior\./;
 
-test("idea 19: lo que vuelve tras compactar pide la línea «Retomo X, falta Y», salvo si el turno sigue solo por un aviso automático, en un worker o sin una persona", async () => {
+test("idea 19: lo que vuelve tras compactar pide contar en una frase qué se está haciendo, salvo si el turno sigue solo por un aviso automático, en un worker o sin una persona", async () => {
   assert.equal(hookMod.MARCA_AVISO, MARCA_AVISO_TRAMA);
   const dir = nuevoDir();
   mkdirSync(path.join(dir, "sesiones"), { recursive: true });
@@ -1403,13 +1403,13 @@ test("idea 19: lo que vuelve tras compactar pide la línea «Retomo X, falta Y»
   ];
   const conPersona = await volver([persona("ordená los estantes"), trabajo, resultado, limite("auto")]);
   assert.match(conPersona, RETOMO);
-  assert.match(conPersona, /^Bitácora de la sesión .*\nEmpezá tu primera respuesta/, "va arriba de todo, pegada al encabezado");
+  assert.match(conPersona, /^Bitácora de la sesión .*\nSi le escribís a la persona/, "va arriba de todo, pegada al encabezado");
   assert.equal(conPersona.match(new RegExp(RETOMO, "g"))?.length, 1);
-  assert.match(await volver([persona("order the shelves"), trabajo, limite("auto")], { idioma: "en" }), /"Resuming X, still to do: Y"/);
+  assert.match(await volver([persona("order the shelves"), trabajo, limite("auto")], { idioma: "en" }), /tell them in one plain sentence what you are doing now\. No recap of what came before\./);
   for (const aviso of avisos) {
     assert.doesNotMatch(await volver([persona("ordená"), trabajo, aviso, trabajo, resultado, limite("auto")]), RETOMO, aviso);
-    // Con /compact no se sabe qué viene después: se pide, y el pedido dice cuándo no ponerla.
-    assert.match(await volver([persona("ordená"), trabajo, aviso, trabajo, limite("manual")]), /No la pongas si lo que sigue es un aviso automático/);
+    // Con /compact no se sabe qué viene después: se pide, y el pedido vale sólo si se le escribe a la persona.
+    assert.match(await volver([persona("ordená"), trabajo, aviso, trabajo, limite("manual")]), /Si le escribís a la persona/);
   }
   assert.doesNotMatch(await volver([persona("ordená"), trabajo, limite("auto")], { esWorker: true }), RETOMO);
   assert.doesNotMatch(await volver([trabajo, limite("manual")]), RETOMO);

@@ -22,7 +22,7 @@ en Windows (su cliente puede abrir «Welcome to Ollama»): del servidor sólo se
 - **PR:** no se abren salvo que el dueño lo pida. Sin nombres de modelos de IA en commits ni en PR.
 - **CHANGELOG:** cada versión va en `CHANGELOG.md` y `CHANGELOG.en.md` con iguales viñetas y markdown.
 - **Publicar:** `scripts/version.sh X.Y.Z` (o `--dry-run`) actualiza versión, lock y CHANGELOG, commitea y taguea sin empujar.
-- **Antes de cada commit**, desde `app/`: `npx tsc -p tsconfig.json --noEmit`, `npx tsc -p tsconfig.electron.json --noEmit`,
+- **Antes de dar el trabajo por terminado** (commiteá antes de las pruebas largas), desde `app/`: `npx tsc -p tsconfig.json --noEmit`, `npx tsc -p tsconfig.electron.json --noEmit`,
 `npx vite build`, `npm test` (y `npm run test:paridad` si tocás el motor).
 - **Chequeo rápido:** desde `app/`, `npm run check:changed` compara contra main (`HEAD~1` en main) y corre tsc, tests y
   paridad afectados (sale 124 si algo se cuelga; completa con `--paridad-completa`). Un test: `node scripts/test.mjs tests/x.test.ts`.

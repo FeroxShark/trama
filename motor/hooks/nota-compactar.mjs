@@ -13,7 +13,7 @@
 //   - SessionStart con `source === "compact"` («devolver»): devuelve la bitácora de la sesión del líder (`<estado>/sesiones/<session_id>.md`,
 //     la arma `pa --sesion`; recortada a 8 000 caracteres) y, si hay, la nota (de `.md` o, si falta, de la cola del transcript) recortada a
 //     12 000 caracteres, y borra `.pedida`. Si el candado de la nota no se libera, devuelve la bitácora y dónde quedó la nota, y lo anota en
-//     `avisos.log`; uno de más de un minuto quedó huérfano y se descarta. Suma el pedido de la línea «Retomo X, falta Y», salvo en un worker,
+//     `avisos.log`; uno de más de un minuto quedó huérfano y se descarta. Suma el pedido de contar en una frase qué se está haciendo, salvo en un worker,
 //     sin una persona en la conversación o si el turno que se compactó a la mitad lo abrió un aviso automático. Con bitácora, y en los workers (`PA_WORKER=1`), el pedido de nota es más corto. Otros `source`: no hace nada.
 // Barato (lee sólo los últimos ~256 KB del transcript), ignora subagentes (`isSidechain`), nunca bloquea y siempre sale con 0.
 import { appendFileSync, chmodSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, rmdirSync, statSync, utimesSync, writeFileSync } from "node:fs";
@@ -509,9 +509,9 @@ function mensajeAutomatico(o) {
 }
 
 /**
- * ¿Se pide la línea «Retomo X, falta Y»? Sólo si hay una persona en la conversación. Si Claude Code compactó a mitad de un turno
+ * ¿Se pide la frase de qué se está haciendo? Sólo si hay una persona en la conversación. Si Claude Code compactó a mitad de un turno
  * (`trigger: "auto"`), el turno sigue solo: cuenta quién lo abrió, y a un aviso automático no se le contesta. Con `/compact` todavía no se sabe
- * qué viene; el mismo pedido dice cuándo no ponerla. `null`: en estas líneas no se ve.
+ * qué viene; el mismo pedido vale sólo si se le escribe a la persona. `null`: en estas líneas no se ve.
  */
 export function pideRetomo(lineas) {
   let trigger = null;

@@ -218,16 +218,16 @@ function recortarNota(cuerpo, libre, lang) {
 }
 
 const RETOMO = {
-  es: "Empezá tu primera respuesta a la persona con una línea «Retomo X, falta Y» (en qué estabas y qué queda). No la pongas si lo que sigue es un aviso automático y no hay nada que contarle.",
-  en: "Start your first reply to the user with one line: \"Resuming X, still to do: Y\" (what you were on and what is left). Skip it if what comes next is an automatic notice and there is nothing to tell them.",
+  es: "Si le escribís a la persona, contale en una frase simple qué estás haciendo ahora. Sin resumen de lo anterior.",
+  en: "If you write to the user, tell them in one plain sentence what you are doing now. No recap of what came before.",
 };
-/** El encabezado de lo que se devuelve, con el pedido de la línea de retomo pegado abajo si va. */
+/** El encabezado de lo que se devuelve, con el pedido de la frase de retomo pegado abajo si va. */
 const conRetomo = (encabezado, lang, retomo) => (retomo ? `${encabezado}\n${RETOMO[lang]}` : encabezado);
 
 /**
  * La nota que se devuelve tras compactar (`SessionStart` con `source: "compact"`), con encabezado de tiempo y recorte a `tope`
  * caracteres (12 000 por defecto), por secciones (`recortarNota`) y con aviso de recorte si se pasa.
- * `retomo`: suma el pedido de la línea «Retomo X, falta Y».
+ * `retomo`: suma el pedido de contar en una frase qué se está haciendo.
  */
 export function textoDevolucionNota({ idioma, nota, minutos = null, archivo = "", retomo = false, tope = TOPE_NOTA }) {
   const lang = idiomaValido(idioma);
@@ -375,7 +375,7 @@ function sinIntegradoRepetido(cuerpo) {
 /**
  * La bitácora de sesión que se devuelve tras compactar (`SessionStart` con `source: "compact"`): el `sesion.md` del líder (lo arma `pa`),
  * recortado a `tope` caracteres y sin lo que dice dos veces. Es la fuente de verdad de lo pendiente; la nota de compactar queda como
- * complemento. `retomo`: suma el pedido de la línea «Retomo X, falta Y».
+ * complemento. `retomo`: suma el pedido de contar en una frase qué se está haciendo.
  */
 export function textoDevolucionSesion({ idioma, sesion, minutos = null, archivo = "", retomo = false, tope = TOPE_SESION }) {
   const lang = idiomaValido(idioma);

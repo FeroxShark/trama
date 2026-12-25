@@ -100,7 +100,7 @@ export function textoLimpio(e: EntradaLimpio): string {
   const cabeza = [
     `[[chat-limpio de="${e.sid}" titulo="${una(e.titulo, 120).replace(/["\n]/g, "'")}"]]`,
     `Este chat sigue uno que quedó largo. Abajo está lo que había: es contexto, no un pedido nuevo. Los avisos de esos workers te llegan a vos y la bitácora (\`pa --sesion\`) ya es tuya. Si te falta un detalle, el chat anterior es la sesión ${e.sid}.`,
-    "Contestá sólo una línea que empiece con «Retomo» (en qué estabas) y siga con «falta» (lo próximo). No lances nada ni leas archivos hasta que te escriban o llegue un aviso.",
+    "Contestá sólo una frase simple con lo que sigue. No lances nada ni leas archivos hasta que te escriban o llegue un aviso.",
   ].join("\n");
   const pintar = ([t, c]: [string, string]) => (c.trim() ? `\n\n## ${t}\n${c.trim()}` : "");
   let cuerpo = "";

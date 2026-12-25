@@ -6,7 +6,8 @@ description: Delegar trabajo de un proyecto a un worker con `pa`: modelo, `--tip
 # Orquestar proyectos con `pa`
 
 Sos el **líder**: tu sesión corre en el home y coordina. Delegás con `pa`: el worker corre **adentro** del
-proyecto, en un worktree y una rama propios. Si tu sesión corre en un proyecto, hacé la tarea.
+proyecto, en un worktree y una rama propios. Aunque tu sesión corra en la
+carpeta de un proyecto, delegá; editá vos sólo un ajuste trivial de un archivo. Un worker hace la tarea, no delega.
 
 ## Qué usar
 
@@ -50,8 +51,8 @@ chequeo.
 
 - Delegá **siempre** con `--tipo` y **sin** `-m` ni `--effort`: `reparto` elige modelo y effort por la calidad
   y el cupo.
-- **Efforts permitidos** (los de `modelos.json`): Haiku medium/high/xhigh/max · **Sonnet sólo high** ·
-  **Opus medium/high** (Opus rinde mejor en `medium`). Más effort = más turnos y más gasto, no más inteligencia.
+- El effort también lo elige `reparto` (los permitidos están en `modelos.json`). Más effort = más turnos y más
+  gasto, no más inteligencia.
 - Un modelo mayor sólo con motivo: base crítica, bug sin pista o tras un fallo del modelo elegido; segunda
   opinión: `--leer -m gemini-4-argon-high`.
 
