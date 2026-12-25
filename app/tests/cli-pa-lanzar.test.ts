@@ -3,13 +3,14 @@
 // prueba directo. El recorrido entero contra el bash está en tests/paridad/lanzar.test.ts.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { testPosix } from "./plataforma.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
-import { alSalir, argsCierre, argsClaude, armarLanzamiento, configClaudeDe, contratoClaude, envDeLaLlamada, HERRAMIENTAS_LEER, lanzarClaude, lineaSkillsDiseno, promptDe, settingsWorker, skillsDisenoInstaladas, type Corrida } from "../electron/cli/pa/lanzar.ts";
+import { alSalir, argsCierre, argsClaude, armarLanzamiento, configClaudeDe, contratoClaude, envDeLaLlamada, HERRAMIENTAS_LEER, lanzarClaude, lineaSkillsDiseno, promptDe, guardarSesion, settingsWorker, skillsDisenoInstaladas, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { plataformaActual } from "../electron/rutas.ts";
 import { anotarTablero, faltaParaLider, medir } from "../electron/cli/pa/ganchos.ts";
 import { campoDe, decisionEsNada, epochReset, verificadoDe } from "../electron/cli/pa/resultado-lanzar.ts";
@@ -255,6 +256,45 @@ test("sesión que ya no existe: la corrida deja en <id>.sid la nueva sesión, as
   assert.equal(llamadas, 2);
   assert.notEqual(c.sid, viejo);
   assert.equal(readFileSync(path.join(pa.state, "demo", `${c.ts}.sid`), "utf8"), c.sid, "el .sid de la corrida es la sesión recuperada, no la rota");
+});
+
+test("guardarSesion: un --seguir que lee a mitad del guardado nunca ve la sesión sin su corrida (#3369)", () => {
+  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-casillero-"));
+  const pa = paFalso(raiz);
+  mkdirSync(pa.state, { recursive: true });
+  const l = armarLanzamiento(pa, corrida(raiz));
+  const leer = (f: string) => (existsSync(f) ? readFileSync(f, "utf8") : "");
+  const vistas: string[] = [];
+  // Lo que lee `pa --seguir` (orquesta.ts): la sesión y, de `.ts`, la corrida que va a `origen=`. Sin corrida, `origen=` queda vacío.
+  const mirar = () => {
+    if (leer(l.sfile)) vistas.push(leer(`${l.sfile}.ts`));
+  };
+  const { writeFileSync: escribir, renameSync: renombrar } = fs;
+  fs.writeFileSync = ((f: fs.PathOrFileDescriptor, ...resto: [string, fs.WriteFileOptions?]) => {
+    // Escribir sobre el archivo final primero lo trunca: otro proceso lo puede leer vacío.
+    if (f === l.sfile || f === `${l.sfile}.ts`) {
+      escribir(f, "");
+      mirar();
+    }
+    escribir(f, ...resto);
+    mirar();
+  }) as typeof fs.writeFileSync;
+  fs.renameSync = (de, a) => {
+    renombrar(de, a);
+    mirar();
+  };
+  syncBuiltinESMExports();
+  try {
+    guardarSesion(l, "sesion-1"); // la primera del proyecto
+    guardarSesion(l, "sesion-2"); // y pisando una anterior
+  } finally {
+    fs.writeFileSync = escribir;
+    fs.renameSync = renombrar;
+    syncBuiltinESMExports();
+  }
+  assert.ok(vistas.length > 0);
+  assert.deepEqual([...new Set(vistas)], [l.c.ts]);
+  assert.equal(leer(l.sfile), "sesion-2");
 });
 
 test("medicion.tsv: --indivisible deja el motivo en la última columna (sólo TS); sin él la columna queda vacía", async () => {

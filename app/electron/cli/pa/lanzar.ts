@@ -990,7 +990,6 @@ export function escribirCorrida(l: Lanzamiento): void {
   );
 }
 
-/** `guardar_sesion`: el casillero `<slug>.session` (+ `.ts`) para `--seguir`; un --leer no lo toca. */
 /** El `<ts>.sid` de la corrida (atómico): `--seguir --id <ts>` retoma esa sesión, así que tiene que ser la última que de verdad existió. */
 function escribirSidCorrida(l: Lanzamiento, sid: string): void {
   try {
@@ -1000,10 +999,14 @@ function escribirSidCorrida(l: Lanzamiento, sid: string): void {
   }
 }
 
+/**
+ * `guardar_sesion`: el casillero `<slug>.session` (+ `.ts`) para `--seguir`; un --leer no lo toca. Otro `pa` puede estar leyéndolo:
+ * primero el `.ts` y los dos atómicos, así quien ve la sesión ya tiene su corrida (si no, `origen=` quedaba vacío).
+ */
 export function guardarSesion(l: Lanzamiento, sid: string): void {
   if (l.c.leer) return;
-  writeFileSync(l.sfile, sid);
-  writeFileSync(`${l.sfile}.ts`, l.c.ts);
+  escribirAtomicoSync(`${l.sfile}.ts`, l.c.ts);
+  escribirAtomicoSync(l.sfile, sid);
 }
 
 // ---------------------------------------------------------------- correr
