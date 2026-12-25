@@ -2492,7 +2492,7 @@ export const en = {
   "pd.preguntas": "Questions",
   "pd.pruebas": "Tests",
   "pd.porDefecto": "suggested",
-  "pd.otraPh": "Or write something else…",
+  "pd.otraPh": "Or write your own…",
   "pd.sinContestar": "Not answered",
   "pd.dejar": "Leave for later",
   "pd.queProbar": "What to try",

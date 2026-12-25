@@ -132,7 +132,7 @@ class Grabador {
     this.state = "recording";
     this.desde = ms / 1000;
     vivos.push(this);
-    // Tarda en arrancar: lo de esos 60 ms no queda grabado.
+    // espera-justificada: corre con mock.timers, no por reloj. Tarda en arrancar: lo de esos 60 ms no queda grabado.
     setTimeout(() => {
       this.desde = ms / 1000;
       this.onstart?.();
