@@ -1,0 +1,374 @@
+/* Los tres estilos de ventana (`<html data-estilo="vidrio|ventana|islas">`): «Todo vidrio», «Una sola ventana» e «Islas».
+   Sólo escritorio y sin fondo elegido en el navegador (`data-fondo`): el teléfono queda como estaba. La transparencia de la ventana
+   (`data-vidrio="si"`) es un ajuste aparte: sin ella los paneles van sólidos. El desenfoque lo pone el escritorio (ningún panel lleva
+   `backdrop-filter`). Ningún color es fijo: salen de --texto, --vidrio, --fondo y --negro, así los heredan todos los temas.
+   Los porcentajes de los tintes salen de medir el contraste (≥ 4,5 sobre el fondo y sobre un fondo blanco liso). */
+@media (min-width: 35.0625rem) {
+  /* ---------- Lo común a los tres: menos cajas, más aire, el elegido claro ---------- */
+  :root:is([data-estilo="vidrio"], [data-estilo="ventana"], [data-estilo="islas"]):not([data-fondo]) {
+    --estilo-tx2: color-mix(in srgb, var(--texto) 92%, var(--vidrio)); /* el texto secundario sobre vidrio */
+    --estilo-velo: color-mix(in srgb, var(--texto) 9%, transparent);
+    --estilo-velo-suave: color-mix(in srgb, var(--texto) 7%, transparent);
+    --estilo-linea: color-mix(in srgb, var(--texto) 11%, transparent);
+    --estilo-brillo: var(--texto); /* la luz del borde de arriba */
+    --estilo-chat: color-mix(in srgb, var(--vidrio) 57%, var(--fondo)); /* el chat «negro» */
+    --estilo-caja: color-mix(in srgb, var(--vidrio) 96.5%, var(--texto));
+    --estilo-velo-arriba: linear-gradient(180deg, color-mix(in srgb, var(--estilo-brillo) 6%, transparent), transparent 26%);
+    /* Los estados dentro del elegido claro, donde el fondo está invertido. */
+    --estilo-sel-atencion: color-mix(in srgb, var(--atencion) 42%, var(--vidrio));
+    --estilo-sel-ok: color-mix(in srgb, var(--ok) 42%, var(--vidrio));
+    --estilo-sel-critico: color-mix(in srgb, var(--critico) 60%, var(--vidrio));
+    --popover-fondo: color-mix(in srgb, color-mix(in srgb, var(--vidrio) 88%, var(--texto)) 82%, transparent);
+    --popover-desenfoque: blur(2.25rem) saturate(1.25);
+    --vidrio-grano: none; /* liso, como los bocetos */
+
+    &:is([data-tema="claro"], [data-tema="mio"][style*="color-scheme: light"]) {
+      --estilo-brillo: var(--vidrio);
+      --estilo-chat: var(--vidrio);
+      --estilo-caja: color-mix(in srgb, var(--vidrio) 96%, var(--texto));
+    }
+
+    & .app {
+      --apagado: var(--estilo-tx2);
+      --texto-3: var(--estilo-tx2);
+      --texto-4: var(--estilo-tx2);
+      --texto-5: var(--estilo-tx2);
+      --texto-6: var(--estilo-tx2);
+      --texto-7: var(--estilo-tx2);
+      --txt-2: var(--estilo-tx2);
+      --txt-3: var(--estilo-tx2);
+      --txt-4: var(--estilo-tx2);
+      --inactivo: var(--estilo-tx2);
+    }
+
+    /* La barra */
+    & .riel .riel-res {
+      justify-content: flex-start;
+      border-color: transparent;
+      background: transparent;
+      box-shadow: none;
+    }
+    & .riel .buscar-caja {
+      border-color: transparent;
+      border-radius: var(--r-md);
+      background: var(--estilo-velo);
+      box-shadow: none;
+    }
+    & .riel .nueva {
+      border-color: transparent;
+      border-radius: var(--r-md);
+    }
+    & .lista .cal-cab {
+      padding-left: 0.6rem;
+    }
+    & .lista .cal-cab .cal-ico {
+      display: none;
+    }
+    & .lista :is(.cal-cab .cal-tit, .cal-cab .cal-n) {
+      color: var(--estilo-tx2);
+      font-size: var(--letra-2);
+      font-weight: 500;
+    }
+    & .lista .gl-quietos {
+      background: transparent;
+    }
+    & .lista :is(.gl-cab, .gl-nom) {
+      font-weight: 500;
+    }
+    @media (hover: hover) {
+      & .lista .gl-quietos .gl-cab:hover {
+        border-radius: var(--r-md);
+        background: var(--estilo-velo);
+      }
+    }
+    & .riel .cupos-riel {
+      border: 0;
+      border-top: 1px solid var(--estilo-linea);
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    & .riel .pie {
+      border-top: 0;
+    }
+
+    /* Misión: secciones sin caja, separadas por una línea */
+    & .ms .ms-bloque {
+      padding-inline: 0.25rem;
+      border: 0;
+      border-bottom: 1px solid var(--estilo-linea);
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    & .ms .ms-bloque:last-of-type {
+      border-bottom: 0;
+    }
+    & .ms .ms-franja {
+      border-color: transparent;
+      border-radius: var(--r-lg);
+      box-shadow: none;
+    }
+    & .ms .ms-cupo-fila {
+      border-color: var(--estilo-linea);
+    }
+    & .ms .ms-res-turno button {
+      border-color: transparent;
+      background: var(--estilo-velo);
+      box-shadow: none;
+    }
+
+    /* El chat */
+    & .hilo .migas :is(.btn2, .flujo-toggle, .cache):not([aria-pressed="true"], [aria-expanded="true"]) {
+      border-color: transparent;
+      background: var(--estilo-velo-suave);
+      box-shadow: none;
+    }
+    & .hilo .conv .yo:not([data-editando]) {
+      box-shadow: none;
+    }
+    & .hilo .caja.pozo:not(.lider-ajeno, [data-arrastra], :focus-within) {
+      border-color: transparent;
+    }
+  }
+
+  /* ---------- «Todo vidrio» (por defecto): tres paneles translúcidos, también el chat ---------- */
+  :root[data-estilo="vidrio"]:not([data-fondo]) {
+    --contorno-vidrio: color-mix(in srgb, var(--texto) 22%, transparent);
+    --luz-panel: inset 0 1px 0 color-mix(in srgb, var(--estilo-brillo) 30%, transparent);
+    --sombra-panel: 0 1.5rem 3rem -1.75rem color-mix(in srgb, var(--negro) 52%, transparent);
+    --mensaje-propio: color-mix(in srgb, var(--texto) 15%, transparent);
+    --estilo-caja: color-mix(in srgb, var(--texto) 10%, transparent);
+
+    &[data-vidrio="si"] {
+      --tinte-panel: color-mix(in srgb, var(--vidrio) 68%, transparent);
+      --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 72%, transparent);
+    }
+    &[data-vidrio="si"]:is([data-tema="claro"], [data-tema="mio"][style*="color-scheme: light"]) {
+      --tinte-panel: color-mix(in srgb, var(--vidrio) 78%, transparent);
+      --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 82%, transparent);
+    }
+    &[data-vidrio="si"][data-vidrio-material="acrilico"] {
+      --tinte-panel: color-mix(in srgb, var(--vidrio) 30%, transparent);
+      --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 54%, transparent);
+    }
+    &[data-vidrio="si"][data-vidrio-material="acrilico"]:is([data-tema="claro"], [data-tema="mio"][style*="color-scheme: light"]) {
+      --tinte-panel: color-mix(in srgb, var(--vidrio) 48%, transparent);
+      --tinte-panel-centro: color-mix(in srgb, var(--vidrio) 58%, transparent);
+    }
+    &[data-vidrio="si"] :is(.acople-zona, .app[data-acople] > .riel) {
+      background-image: var(--estilo-velo-arriba);
+    }
+
+    & .acople-centro {
+      border-color: color-mix(in srgb, var(--texto) 17%, transparent);
+    }
+    & .app[data-acople] > .riel {
+      border-color: var(--contorno-vidrio);
+      border-radius: var(--radio-panel);
+      background-color: var(--tinte-panel);
+      box-shadow: var(--luz-panel), var(--sombra-panel);
+    }
+    & .hilo .caja.pozo:not(.lider-ajeno, [data-arrastra]) {
+      background: var(--estilo-caja);
+      box-shadow: inset 0 0 0 1px var(--estilo-velo);
+    }
+    & :is(.app, .lista) {
+      --barra-abierta: color-mix(in srgb, var(--texto) 14%, transparent);
+    }
+    & .lista :is(.cal-abrir[aria-current="true"], .isla-elegida) {
+      border-radius: var(--r-md);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--texto) 34%, transparent);
+      --apagado: var(--texto);
+      --texto-6: var(--texto);
+      --txt-3: var(--texto);
+    }
+  }
+
+  /* ---------- «Una sola ventana» e «Islas»: chat negro y el elegido invertido ---------- */
+  :root:is([data-estilo="ventana"], [data-estilo="islas"]):not([data-fondo]) {
+    --tinte-panel: color-mix(in srgb, var(--vidrio) 95%, var(--texto));
+    --tinte-panel-centro: var(--estilo-chat);
+    --tinte-hilo: var(--estilo-chat);
+
+    &[data-vidrio="si"] {
+      --tinte-panel: color-mix(in srgb, var(--vidrio) 68%, transparent);
+      --tinte-panel-centro: var(--estilo-chat);
+      --tinte-hilo: var(--estilo-chat);
+    }
+    &[data-vidrio="si"]:is([data-tema="claro"], [data-tema="mio"][style*="color-scheme: light"]) {
+      --tinte-panel: color-mix(in srgb, var(--vidrio) 76%, transparent);
+    }
+    &[data-vidrio="si"][data-vidrio-material="acrilico"] {
+      --tinte-panel: color-mix(in srgb, var(--vidrio) 30%, transparent);
+    }
+    &[data-vidrio="si"][data-vidrio-material="acrilico"]:is([data-tema="claro"], [data-tema="mio"][style*="color-scheme: light"]) {
+      --tinte-panel: color-mix(in srgb, var(--vidrio) 48%, transparent);
+    }
+
+    & .acople-centro {
+      --fondo: var(--estilo-chat);
+      --fondo-ventana: var(--estilo-chat);
+    }
+    & .hilo .caja.pozo:not(.lider-ajeno, [data-arrastra]) {
+      background: var(--estilo-caja);
+    }
+    & :is(.app, .lista) {
+      --barra-abierta: color-mix(in srgb, var(--texto) 96%, var(--vidrio));
+    }
+    & .lista :is(.cal-abrir[aria-current="true"], .isla-elegida) {
+      border-radius: var(--r-md);
+      background-color: var(--barra-abierta);
+      color: var(--vidrio);
+      box-shadow: 0 0.625rem 1.5rem -0.625rem color-mix(in srgb, var(--negro) 45%, transparent);
+      --texto: var(--vidrio);
+      --texto-1: var(--vidrio);
+      --txt-1: var(--vidrio);
+      --apagado: var(--vidrio);
+      --texto-3: var(--vidrio);
+      --texto-4: var(--vidrio);
+      --texto-5: var(--vidrio);
+      --texto-6: var(--vidrio);
+      --texto-7: var(--vidrio);
+      --txt-2: var(--vidrio);
+      --txt-3: var(--vidrio);
+      --txt-4: var(--vidrio);
+      --inactivo: var(--vidrio);
+      --atencion: var(--estilo-sel-atencion);
+      --ok: var(--estilo-sel-ok);
+      --critico: var(--estilo-sel-critico);
+    }
+    /* El logo del modelo conserva su color. */
+    & .lista :is(.cal-abrir[aria-current="true"], .isla-elegida) *:not(.mm-logo, .mm-logo *) {
+      color: var(--vidrio);
+    }
+  }
+
+  /* ---------- «Islas»: tres paneles separados, vidrio a los costados y chat negro ---------- */
+  :root[data-estilo="islas"]:not([data-fondo]) {
+    --contorno-vidrio: color-mix(in srgb, var(--texto) 19%, transparent);
+    --luz-panel: inset 0 1px 0 color-mix(in srgb, var(--estilo-brillo) 24%, transparent);
+    --sombra-panel: 0 1.5rem 3rem -1.75rem color-mix(in srgb, var(--negro) 55%, transparent);
+    --mensaje-propio: color-mix(in srgb, var(--acento) 24%, var(--estilo-chat));
+
+    &[data-vidrio="si"] {
+      --mensaje-propio: color-mix(in srgb, var(--acento) 24%, var(--estilo-chat));
+    }
+    &[data-vidrio="si"] :is(.acople-zona, .app[data-acople] > .riel) {
+      background-image: var(--estilo-velo-arriba);
+    }
+    & .acople-centro {
+      border-color: color-mix(in srgb, var(--texto) 10%, transparent);
+    }
+    & .app[data-acople] > .riel {
+      border-color: var(--contorno-vidrio);
+      border-radius: var(--radio-panel);
+      background-color: var(--tinte-panel);
+      box-shadow: var(--luz-panel), var(--sombra-panel);
+    }
+  }
+
+  /* ---------- «Una sola ventana»: paneles pegados, la barra de vidrio, lo demás negro ---------- */
+  :root[data-estilo="ventana"]:not([data-fondo]) {
+    --mensaje-propio: color-mix(in srgb, var(--texto) 9%, var(--estilo-chat));
+    --estilo-marco: 0 0 0 1px color-mix(in srgb, var(--texto) 20%, transparent), 0 2.5rem 5rem -1.875rem color-mix(in srgb, var(--negro) 50%, transparent);
+
+    &[data-vidrio="si"] {
+      --mensaje-propio: color-mix(in srgb, var(--texto) 9%, var(--estilo-chat));
+    }
+
+    & .acople {
+      overflow: hidden;
+      border-radius: calc(var(--radio-panel) + 0.125rem);
+      box-shadow: var(--estilo-marco);
+    }
+    & :is(.acople-zona, .acople-centro) {
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    & :is(.acople-medio, .acople-zona) {
+      background: var(--estilo-chat);
+    }
+    & .acople-zona {
+      --fondo: var(--estilo-chat);
+      --fondo-ventana: var(--estilo-chat);
+    }
+    /* Abajo va dentro del centro: ya tiene el negro. */
+    & .acople-zona[data-zona="izq"] {
+      box-shadow: inset -1px 0 0 var(--estilo-linea);
+    }
+    & .acople-zona[data-zona="der"] {
+      box-shadow: inset 1px 0 0 var(--estilo-linea);
+    }
+    & .acople-zona[data-zona="abajo"] {
+      box-shadow: inset 0 1px 0 var(--estilo-linea);
+    }
+    /* La barra es la zona que tiene los chats, esté del lado que esté. */
+    & .acople-zona:has([data-panel="chats"]) {
+      --fondo: var(--tinte-panel-fijo);
+      --fondo-ventana: var(--tinte-panel-fijo);
+      background: var(--tinte-panel);
+    }
+    &[data-vidrio="si"] .acople-zona:has([data-panel="chats"]) {
+      background-image: var(--estilo-velo-arriba);
+    }
+    /* La barra suelta (plegada o clásica) se pega a la ventana. */
+    & .app[data-acople] {
+      gap: 0;
+    }
+    & .app[data-acople] > .riel {
+      border: 0;
+      border-radius: calc(var(--radio-panel) + 0.125rem) 0 0 calc(var(--radio-panel) + 0.125rem);
+      background: var(--tinte-panel);
+      box-shadow: var(--estilo-marco);
+    }
+    & .app[data-acople] > .riel ~ .acople {
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+    }
+
+    /* Los divisores no ocupan lugar; se agarran con una franja de 8 px y se ven al pasar y con el teclado. */
+    & .acople .acople-divisor {
+      z-index: 3;
+      width: 0;
+    }
+    & .acople .acople-divisor[aria-orientation="horizontal"] {
+      width: auto;
+      height: 0;
+    }
+    & .acople .acople-zona .acople-divisor[aria-orientation="horizontal"] {
+      box-shadow: 0 0 0 0.5px var(--estilo-linea);
+    }
+    & .acople .acople-divisor::before {
+      position: absolute;
+      inset-block: 0;
+      inset-inline: -4px;
+      content: "";
+    }
+    & .acople .acople-divisor[aria-orientation="horizontal"]::before {
+      inset-block: -4px;
+      inset-inline: 0;
+    }
+    & .acople .acople-divisor::after {
+      inset-inline: -1px;
+    }
+    & .acople .acople-divisor[aria-orientation="horizontal"]::after {
+      inset-block: -1px;
+      inset-inline: var(--esp-3);
+    }
+    & .acople .acople-divisor[data-inerte]::before {
+      display: none;
+    }
+
+    & .riel .nueva {
+      background: color-mix(in srgb, var(--texto) 16%, transparent);
+      color: var(--texto);
+    }
+    & .ms :is(.btn2, .ms-res-turno button) {
+      border-color: transparent;
+      background: color-mix(in srgb, var(--texto) 10%, transparent);
+      box-shadow: none;
+    }
+  }
+}

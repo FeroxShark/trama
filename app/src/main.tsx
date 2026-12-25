@@ -21,6 +21,7 @@ import "./hilo/celular-chat.css";
 import "./hilo/barra-chat.css";
 import "./paneles/celular-paneles.css";
 import "./movimiento-estilos.css";
+import "./estilos-ventana.css";
 import "./fondo-celular.css";
 import { fondoListo } from "./fondo";
 import { MODO } from "./modo";
