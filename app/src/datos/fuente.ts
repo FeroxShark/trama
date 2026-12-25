@@ -2444,6 +2444,11 @@ const fija: Fuente = {
   descartarSetup() {},
   // Con fixtures: Claude conectado, Gemini sin conectar (la captura `cuentas` de Ajustes).
   async cuentas() {
+    // La bienvenida de una máquina recién instalada (HILOS_VARIANTE=proveedores-sin).
+    if (MODO.variante === "proveedores-sin") {
+      const falta = { instalado: false, logueado: false, cuenta: null, error: null };
+      return { claude: falta, agy: falta, codex: falta };
+    }
     return {
       claude: { instalado: true, logueado: true, cuenta: "ana@ejemplo.org", error: null },
       agy: MODO.variante === "cuentas-error" ? { instalado: true, logueado: false, cuenta: null, error: "sin conexión con el servicio de Google" } : { instalado: true, logueado: (MODO.variante ?? "").startsWith("cupos") || (MODO.captura === "lider-plan" && !!MODO.variante) || (MODO.captura === "lider-revision-vivo" || MODO.captura === "lider-revision-chat"), cuenta: null, error: null },

@@ -307,3 +307,8 @@
     align-items: center;
   }
 }
+
+/* «Cómo instalarlo» no se parte en dos renglones (ComoInstalar.tsx). */
+.ui-fila-d .wk-aa-enlace {
+  white-space: nowrap;
+}
