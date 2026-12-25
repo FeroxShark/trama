@@ -3025,6 +3025,7 @@ export function Barra() {
           acciones={botonesPlana}
           accionesSuelta={botonesWorker}
           arrastra={!verVigente && !MODO.captura}
+          alNueva={nuevaAqui}
           otros={(p) => {
             const claude = porCarpetaCC.get(p) ?? SIN_CONVS;
             const guardados = archivadosDe(p);

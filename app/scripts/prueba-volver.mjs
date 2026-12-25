@@ -305,7 +305,7 @@ try {
   await espera(1500);
   // Nada abierto a la derecha, y el chat sigue estando: quieto, vive plegado en su carpeta, así que se abren las carpetas para verlo.
   const nada = await pag.en(() => !document.querySelector("[data-activa], [data-lider][aria-current]"));
-  await pag.en(() => document.querySelectorAll('.gl-cab[aria-expanded="false"]').forEach((e) => e.click()));
+  await pag.en(() => document.querySelectorAll('.gl-cab[aria-expanded="false"]').forEach((e) => { e.click(); document.querySelector('.mp-todos')?.click(); }));
   const esta = await pag.hasta((sid) => !!document.querySelector(`[data-lider="${sid}"]`), 5, sid);
   ok(nada && esta, `abre normal: la lista, sin nada abierto ${JSON.stringify(await pag.en(() => [...document.querySelectorAll("[data-activa], [data-lider][aria-current]")].map((e) => e.className)))}`);
   await pag.foto("inexistente");
