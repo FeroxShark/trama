@@ -7,6 +7,7 @@
 - **What is running now sits right on the message box**, as a single piece: what the lead is doing, the workers, the background tasks and your queued message. Open it to see the details, and you can stop a single background task.
 - **Clicking Usage shows all your subscriptions:** whether they will last, when each one comes back and who can use your chats for training, with the steps to turn it off.
 - **On the phone with large text**, the line showing what is running is no longer cut off.
+- **On the phone, the keyboard no longer covers the message box buttons** with a long message. While you type, the notices above shrink to one line.
 
 ## 0.3.98
 

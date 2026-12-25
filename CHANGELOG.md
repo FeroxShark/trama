@@ -7,6 +7,7 @@
 - **Lo que está corriendo va pegado a la caja de escribir**, en una sola pieza: lo que hace el líder, los workers, las tareas de fondo y tu mensaje en espera. Se abre para ver el detalle, y podés parar una tarea de fondo sola.
 - **Al tocar Uso ves todas tus suscripciones:** si te alcanzan, cuándo vuelve cada una y quién puede usar tus chats para entrenar, con los pasos para apagarlo.
 - **En el celular con letra grande**, el renglón de lo que está corriendo ya no se corta.
+- **En el celular, el teclado ya no tapa los botones de la caja de escribir** con un mensaje largo. Mientras escribís, los avisos de arriba se achican a un renglón.
 
 ## 0.3.98
 
