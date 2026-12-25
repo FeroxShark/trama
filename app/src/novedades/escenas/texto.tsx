@@ -2,50 +2,48 @@
 import { t } from "../../i18n";
 import { Marca } from "../../barra/Marca";
 import type { DibujoProps, Escena } from "../tipos";
-import { Cabecera, Caja, Celular, Dedo, Lienzo, Mensajes, desde } from "./partes";
+import { Avisos, Cabecera, Caja, Celular, Dedo, Lienzo, Mensajes, desde } from "./partes";
 
 const ANCHO = 360;
 const ALTO = 480;
 const ESCRIBIR = 0.8;
 
-function Dibujo(p: DibujoProps) {
-  return (
-    <Lienzo {...p} id="texto" ancho={ANCHO} alto={ALTO}>
-      <Celular>
-        <Contenido />
-      </Celular>
-    </Lienzo>
-  );
-}
-
 // Adentro del Lienzo, para que el idioma la vuelva a pintar.
 function Contenido() {
   const letras = [...t("qc.e.borrador")];
   const paso = ESCRIBIR / letras.length;
+  const inicio = (
+    <div className="qce-inicio">
+      <div className="qce-icono">
+        <Marca />
+      </div>
+      <span>Trama</span>
+    </div>
+  );
   return (
-    <>
-      <div className="qce-inicio">
-        <div className="qce-icono">
-          <Marca />
-        </div>
-        <span>Trama</span>
+    <Celular detras={inicio} encima={<Dedo d={1.65} x={ANCHO / 2} y={ALTO / 2 - 12} />}>
+      <Cabecera />
+      <Avisos abiertos />
+      <div className="qce-msjs">
+        <Mensajes />
       </div>
-      <div className="qce-app">
-        <Cabecera />
-        <div className="qce-msjs">
-          <Mensajes />
-        </div>
-        <Caja aro={2.45}>
-          {letras.map((c, i) => (
-            <span key={i} className="qce-tecleo" style={desde(i * paso, { "--paso": `${paso}s` })}>
-              {c}
-            </span>
-          ))}
-          <i className="qce-cursor" style={desde(ESCRIBIR)} />
-        </Caja>
-      </div>
-      <Dedo d={1.65} x={ANCHO / 2} y={ALTO / 2 - 12} />
-    </>
+      <Caja aro={2.45}>
+        {letras.map((c, i) => (
+          <span key={i} className="qce-tecleo" style={desde(i * paso, { "--paso": `${paso}s` })}>
+            {c}
+          </span>
+        ))}
+        <i className="qce-cursor" style={desde(ESCRIBIR)} />
+      </Caja>
+    </Celular>
+  );
+}
+
+function Dibujo(p: DibujoProps) {
+  return (
+    <Lienzo {...p} id="texto" ancho={ANCHO} alto={ALTO}>
+      <Contenido />
+    </Lienzo>
   );
 }
 

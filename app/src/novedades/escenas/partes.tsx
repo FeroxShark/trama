@@ -1,6 +1,6 @@
 // Lo que comparten las cuatro escenas: el lienzo que manda la animación y las piezas de Trama redibujadas. Todo es decorativo.
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeft, ArrowUp, Check, Ellipsis, Mic, PanelRight, Paperclip } from "lucide-react";
+import { ArrowLeft, ArrowUp, Check, Cpu, Ellipsis, Mic, PanelRight, Paperclip, TriangleAlert } from "lucide-react";
 import { t } from "../../i18n";
 import { useIdioma } from "../../i18n/react";
 import type { DibujoProps } from "../tipos";
@@ -28,7 +28,14 @@ export function Lienzo({ id, ancho, alto, activa, quieto, children }: DibujoProp
 /** El toque: un dedo que aparece, aprieta y se va. */
 export const Dedo = ({ d, x, y }: { d: number; x: number; y: number }) => <i className="qce-dedo" style={desde(d, { left: x, top: y })} />;
 
-export const Celular = ({ children }: { children: ReactNode }) => <div className="qce-cel">{children}</div>;
+/** El teléfono: `detras` es lo que queda a la vista si la app se va; `encima`, lo que no se mueve con ella. */
+export const Celular = ({ children, detras, encima }: { children: ReactNode; detras?: ReactNode; encima?: ReactNode }) => (
+  <div className="qce-cel">
+    {detras}
+    <div className="qce-app">{children}</div>
+    {encima}
+  </div>
+);
 
 /** El encabezado y los avisos del chat abierto. */
 export const Cabecera = () => (
@@ -41,6 +48,19 @@ export const Cabecera = () => (
     <span className="qce-estira" />
     <PanelRight size={20} />
     <Ellipsis size={20} />
+  </div>
+);
+
+/** La franja de ayudantes; `abiertos` muestra también en qué andan. */
+export const Avisos = ({ abiertos }: { abiertos?: boolean }) => (
+  <div className={abiertos ? "qce-avisos qce-abiertos" : "qce-avisos"}>
+    <i className="qce-fondo-alto" />
+    <i className="qce-fondo-bajo" />
+    <p>
+      <Cpu size={16} />
+      {t("qc.e.teclado.ayudantes")}
+    </p>
+    <p className="qce-segunda">{t("qc.e.teclado.tarea")}</p>
   </div>
 );
 
@@ -119,7 +139,7 @@ export function HojaUso({ d }: { d: number }) {
             <Letra s={s} />
             <b>{s.nombre ?? t("qc.e.uso.gratis")}</b>
             <span className="qce-estado">
-              {poco ? <i className="qce-alerta">!</i> : <Check size={15} />}
+              {poco ? <TriangleAlert size={15} /> : <Check size={15} />}
               {estados[i]}
             </span>
             <span className="qce-barra">

@@ -29,16 +29,13 @@
 .qce-cel,
 .qce-app,
 .qce-capa {
-  background: linear-gradient(150deg, color-mix(in srgb, var(--carpeta) 55%, var(--fondo)), color-mix(in srgb, var(--probar) 42%, var(--fondo)) 55%, color-mix(in srgb, var(--acento) 45%, var(--fondo)));
+  background: linear-gradient(150deg, color-mix(in srgb, var(--carpeta) 82%, var(--fondo)), color-mix(in srgb, var(--probar) 62%, var(--fondo)) 55%, color-mix(in srgb, var(--acento) 70%, var(--fondo)));
 }
-.qce-cel,
-.qce-app { --qce-tapa: color-mix(in srgb, var(--fondo) 84%, transparent); }
-.qce-cel,
-.qce-app { position: absolute; inset: 0; overflow: hidden; }
-.qce-cel { border-radius: 28px; box-shadow: inset 0 0 0 1px var(--qce-linea); }
-.qce-cel::before,
-.qce-app::before { content: ""; position: absolute; inset: 0; background: var(--qce-tapa); }
-.qce-cel > *,
+.qce-cel { position: absolute; inset: 0; overflow: hidden; border-radius: 28px; }
+.qce-cel::after { content: ""; position: absolute; inset: 0; z-index: 9; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blanco) 20%, transparent); }
+.qce-app { position: absolute; inset: 0; overflow: hidden; border-radius: 28px; }
+/* La app tapa casi todo el fondo: se adivina, no compite con el texto. */
+.qce-app::before { content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--fondo) 80%, transparent); }
 .qce-app > * { position: absolute; }
 
 .qce-cab { left: 8px; right: 8px; top: 8px; height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 14px; border-radius: 26px; background: var(--sup-0); }
@@ -46,7 +43,6 @@
 .qce-cab small { display: block; }
 .qce-marca { width: 24px; height: 24px; }
 .qce-msjs { display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; overflow: hidden; }
-.qce-cel .qce-msjs,
 .qce-app .qce-msjs { left: 12px; right: 12px; top: 128px; bottom: 150px; }
 .qce-msjs > div { flex: none; max-width: 84%; padding: 10px 14px; border-radius: 18px; }
 .qce-yo { align-self: flex-end; background: color-mix(in srgb, var(--acento) 24%, var(--sup-0)); border-bottom-right-radius: 6px !important; }
@@ -79,13 +75,13 @@
 .qce:not([data-cuadro="final"]) .qce-tecleo { animation: qce-aparece 1ms step-end var(--d) both; }
 .qce:not([data-cuadro="final"]) .qce-tecleo::after { animation: qce-seVa var(--paso) step-end var(--d); }
 .qce:not([data-cuadro="final"]) .qce-texto .qce-cursor[style] { animation: qce-aparece 1ms step-end var(--d) both; }
-.qce:not([data-cuadro="final"]) .qce-app { animation: qce-cerrar 2.9s linear both; }
+.qce-e-texto:not([data-cuadro="final"]) .qce-app { animation: qce-cerrar 2.9s linear both; }
 @keyframes qce-cerrar {
   0%, 34.5% { transform: none; animation-timing-function: var(--qce-resorte); }
   50%, 70.7% { transform: translateY(-108%) scale(0.78); animation-timing-function: var(--qce-resorte); }
   86%, 100% { transform: none; }
 }
-.qce-inicio { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 550; }
+.qce-inicio { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 550; }
 .qce-icono { width: 68px; height: 68px; border-radius: 20px; display: grid; place-items: center; background: var(--sup-0); }
 .qce-icono svg { width: 36px; height: 36px; }
 .qce:not([data-cuadro="final"]) .qce-icono { animation: qce-apretar 0.25s ease 1.8s; }
@@ -100,9 +96,11 @@
 .qce-avisos > i { position: absolute; inset: 0 0 auto; border-radius: 16px; background: var(--sup-2); }
 .qce-avisos .qce-fondo-alto { height: 54px; opacity: 0; }
 .qce-avisos .qce-fondo-bajo { height: 34px; }
+.qce-abiertos .qce-segunda,
+.qce-avisos.qce-abiertos .qce-fondo-alto { opacity: 1; }
 .qce-teclas { left: 0; right: 0; bottom: 0; height: 221px; display: flex; flex-direction: column; gap: 7px; padding: 8px 4px 10px; background: var(--sup-0); border-radius: 0 0 28px 28px; }
 .qce-teclas > div { flex: 1; display: flex; justify-content: center; gap: 5px; }
-.qce-teclas kbd { flex: 1; max-width: 40px; display: grid; place-items: center; border-radius: 7px; background: var(--sup-4); font-size: 17px; }
+.qce-teclas kbd { flex: 1; max-width: 40px; display: grid; place-items: center; border-radius: 7px; background: var(--sup-4); font-size: 17px; font-family: inherit; color: var(--texto); border: 0; box-shadow: none; padding: 0; }
 .qce-teclas .qce-k2 { flex: 1.5; max-width: 56px; background: var(--sup-2); font-size: 14px; }
 .qce-teclas .qce-espacio { flex: 5; max-width: 220px; font-size: 12px; color: var(--texto-3); }
 .qce:not([data-cuadro="final"]) .qce-teclas { animation: qce-subeTeclas 0.5s var(--qce-resorte) 0.35s both; }
@@ -141,8 +139,8 @@
 .qce-sub > b { font-size: 14px; }
 .qce-estado { justify-self: end; display: flex; align-items: center; gap: 5px; font-size: 12.5px; white-space: nowrap; }
 .qce-estado svg { color: var(--ok); }
-.qce-alerta { display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--aviso); color: var(--fondo); font-size: 11px; font-weight: 700; }
-.qce-sub.qce-poco .qce-estado { color: var(--aviso); }
+.qce-sub.qce-poco .qce-estado,
+.qce-sub.qce-poco .qce-estado svg { color: var(--aviso); }
 .qce-barra { grid-column: 2 / 4; height: 7px; overflow: hidden; border-radius: 4px; background: var(--sup-4); }
 .qce-barra i { display: block; height: 100%; background: var(--acento); transform: scaleX(var(--p)); transform-origin: 0 50%; }
 .qce-sub.qce-poco .qce-barra i { background: var(--aviso); }
@@ -158,7 +156,7 @@
 .qce-e-estilos { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; }
 .qce-monitor, .qce-mini { position: relative; overflow: hidden; }
 .qce-monitor { border-radius: 12px; }
-.qce-mini { border-radius: 7px; }
+.qce-mini { width: 100%; border-radius: 7px; }
 .qce-monitor::after, .qce-mini::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--qce-linea); }
 .qce-capa { position: absolute; inset: 0; }
 .qce:not([data-cuadro="final"]) .qce-entra { animation: qce-aparece 0.55s ease var(--d) both; }

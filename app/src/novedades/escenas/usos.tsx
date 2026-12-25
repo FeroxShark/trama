@@ -40,7 +40,6 @@ function Contenido() {
       <div className="qce-hoja">
         <HojaUso d={0.85} />
       </div>
-      <Dedo d={0.15} x={ANCHO / 2} y={ALTO - 40} />
     </>
   );
 }
@@ -48,7 +47,7 @@ function Contenido() {
 function Dibujo(p: DibujoProps) {
   return (
     <Lienzo {...p} id="usos" ancho={ANCHO} alto={ALTO}>
-      <Celular>
+      <Celular encima={<Dedo d={0.15} x={ANCHO / 2} y={ALTO - 40} />}>
         <Contenido />
       </Celular>
     </Lienzo>
