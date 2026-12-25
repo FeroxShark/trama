@@ -63,6 +63,7 @@ import { VAR_CORRIDA, avisoBajados, avisoQuedaron, bajarDeCorrida, procesosDeCor
 import { deltaSucios, limpiarBuild } from "./sucios.ts";
 import { commitearCambiosDelWorker, podarRamaVaciaDeCorrida } from "./worktrees.ts";
 import { codexAgotadoHasta, codexResetDicho } from "./cupo-codex.ts";
+import { grokAgotadoHasta } from "./cupo-grok.ts";
 import { contratoBase, entornoOllama, claveDeModelo } from "./motores/llamada.ts";
 import { arreglarJsonOllama } from "./motores/salida.ts";
 import { avisoSacadas, entornoDeCorrida } from "./entorno-worker.ts";
@@ -480,6 +481,8 @@ const txtLeer = (motor: string): string => {
   if (motor === "codex") {
     return "Modo LECTURA: podés leer archivos y correr comandos de lectura. No escribís nada. Para buscar en internet usá web_search. Si una herramienta te bloquea el acceso, decilo en DECISION. Sólo afirmá lo que pudiste comprobar.";
   }
+  if (motor === "grok")
+    return "Modo LECTURA: no escribís nada. El sandbox de Grok deja el disco en sólo lectura y la terminal sin red, y sólo corre comandos que leen (ls, cat, head, tail, wc, sort, git log/diff/show/status, find…). Para buscar en los archivos usá la herramienta grep y no rg en la terminal. Para internet, web_search y web_fetch. Si algo te lo bloquea, decilo en DECISION: no afirmes que leíste o comprobaste lo que no pudiste abrir.";
   const agy = motor === "agy";
   const terminal = agy ? "run_command" : "Bash";
   const web = agy ? "search_web y read_url_content" : "WebSearch y WebFetch";
@@ -593,7 +596,7 @@ export function bloqueVariable(pa: Pa, c: Corrida): string {
     if (l) p.push(l.trim());
   }
   // Codex, dsh y opencode no tienen un hook que avise a mitad de la corrida: el tope va dicho de entrada (los demás reciben el aviso al 80 %).
-  if ((c.motor === "codex" || c.motor === "dsh") && Number(c.maxTurns) > 0) p.push(avisoTope(Number(c.maxTurns), c.leer));
+  if ((c.motor === "codex" || c.motor === "grok" || c.motor === "dsh") && Number(c.maxTurns) > 0) p.push(avisoTope(Number(c.maxTurns), c.leer));
   // El worktree (o la rama que hay que rebasear).
   if (c.actualizar) p.push(contratoActualizar(c.rama, c.rutaTrabajo, c.actualizar.shaMain).trim());
   else if (c.usaWorktree) p.push(avisoWorktree(c));
@@ -1269,7 +1272,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
 
   let intentoCommit = false;
   const guardarCambios = async () => {
-    if (intentoCommit || c.motor !== "codex" || c.leer || !c.usaWorktree || !c.tengoLock) return;
+    if (intentoCommit || (c.motor !== "codex" && c.motor !== "grok") || c.leer || !c.usaWorktree || !c.tengoLock) return;
     intentoCommit = true;
     try {
       await commitearCambiosDelWorker({ pa, proyecto: c.proyecto, ruta: c.ruta, slug: c.slug, dir: l.dir, ts: c.ts }, c.rutaTrabajo, c.rama);
@@ -1420,6 +1423,14 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       const hasta = dicho === null ? undefined : new Date(dicho * 1000).toISOString();
       await g.agotar?.(c.modelo, { cuenta: c.cuenta || undefined, hasta }).catch(() => {});
       io.err(`pa: Codex cortó por cupo con ${c.modelo}: lo marco agotado en reparto ${hasta ? `hasta ${hasta}` : "hasta que vuelva la ventana llena"} o hasta que una lectura nueva diga que hay lugar.\n`);
+    }
+    // 00 bis. Grok no da una lectura de su cupo: el error de límite es lo único que se sabe. Queda agotado hasta la hora que diga, o un plazo corto.
+    const hastaGrok = c.motor === "grok" && !l.cupoCorte ? grokAgotadoHasta(`${leerErr()}\n${texto}`, pa.env, Math.floor(Date.now() / 1000)) : null;
+    if (hastaGrok !== null) {
+      l.cupoCorte = true;
+      const hasta = new Date(hastaGrok * 1000).toISOString();
+      await g.agotar?.(c.modelo, { cuenta: c.cuenta || undefined, hasta }).catch(() => {});
+      io.err(`pa: Grok cortó por el límite de uso con ${c.modelo}: lo marco agotado en reparto hasta ${hasta}.\n`);
     }
     // 0. OpenCode cortó por límite de uso (los gratis lo hacen seguido): código propio, y ESE modelo queda enfriado en reparto.
     if (c.motor === "dsh" && esOpencode(c.modelo) && dshSinCupo(l.err, texto)) {

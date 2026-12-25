@@ -542,6 +542,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
     motores: {
       chequearGemini: motores.chequearGemini ?? sinMotor("el chequeo de agy"),
       chequearCodex: motores.chequearCodex ?? sinMotor("el chequeo de codex"),
+      chequearGrok: motores.chequearGrok ?? sinMotor("el chequeo de grok"),
       chequearDsh: motores.chequearDsh ?? sinMotor("el chequeo de dsh/opencode"),
       estadoLocal: motores.estadoLocal ?? sinMotor("el chequeo del servidor local"),
     },

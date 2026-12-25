@@ -154,7 +154,7 @@ export function workersSueltos(state: string): number {
 }
 
 /** Las cuentas «de siempre» de cada proveedor: no llevan sufijo en el grupo (la cuenta agregada sí, porque tiene su propia ventana). */
-const CUENTAS_DE_SIEMPRE = ["", "claude", "google", "chatgpt", "openai", "opencode"];
+const CUENTAS_DE_SIEMPRE = ["", "claude", "google", "chatgpt", "openai", "grok", "opencode"];
 /** Sin tope de workers vivos: corren en la máquina o contra una API por minuto, no contra una ventana de suscripción. */
 const GRUPOS_SIN_TOPE = ["dsh-ollama", "nvidia-nim"];
 

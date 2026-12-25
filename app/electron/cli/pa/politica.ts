@@ -9,13 +9,14 @@ import { claudeActual } from "../../claude-actual.ts";
 import { ahoraS, leerTexto } from "./corridas.ts";
 import { salir, conDueno, dondeSeBusco, type Pa } from "./entorno.ts";
 import { limiteDe } from "./lanzar.ts";
-import { errorModeloAgy, geminiEquivalente as equivalenteDeMotores } from "./motores/modelos.ts";
+import { errorModeloAgy, errorModeloGrok, GROK_SIN_LEER_WIN, grokEquivalente, geminiEquivalente as equivalenteDeMotores } from "./motores/modelos.ts";
 import { esCandado, textoDe, type ResultadoChequeo } from "./motores/chequeo.ts";
 import {
-  DSH_MODELOS, GEMINI_MODELOS, OC_MODELOS, TIPOS_VALIDOS, calza, esCodex, esDsh, esGemini, esLocal, esOpencode,
+  DSH_MODELOS, GEMINI_MODELOS, OC_MODELOS, TIPOS_VALIDOS, calza, esCodex, esDsh, esGemini, esGrok, esLocal, esOpencode,
   type Modelos, type Politica,
 } from "./modelos.ts";
 import { familiaCodexDeId, resolverCodexPedido, resumenCodexAceptados } from "../codex-modelos.ts";
+import { resolverGrokPedido } from "../grok-modelos.ts";
 import { topeDeTurnos, type Opciones } from "./opciones.ts";
 import { deducirTipo, TIPO_DE_RESPALDO, TIPOS_EXPLICADOS } from "./tipo-tarea.ts";
 import { ENV_JEFE_MAQUINA } from "./async.ts";
@@ -25,7 +26,7 @@ import { resolverRubrica, type Rubrica } from "./rubrica.ts";
 import { esperaVentana, frenoDeVentanas, textoLlena } from "../cupo-ventana.ts";
 import { slugDeNombre } from "../../slug.ts";
 
-export type Motor = "claude" | "agy" | "codex" | "dsh" | "ollama";
+export type Motor = "claude" | "agy" | "codex" | "grok" | "dsh" | "ollama";
 
 /** Una llamada a `pa <proyecto>` ya parseada, con lo que la política resolvió (las variables globales del bash). */
 export interface Llamada extends Opciones {
@@ -113,6 +114,7 @@ export function llamadaDe(o: Opciones): Llamada {
 export interface Motores {
   chequearGemini(modelo: string, l: Llamada): Promise<ResultadoChequeo>;
   chequearCodex(modelo: string, l: Llamada): Promise<ResultadoChequeo>;
+  chequearGrok(modelo: string, l: Llamada): Promise<ResultadoChequeo>;
   chequearDsh(modelo: string, l: Llamada): Promise<ResultadoChequeo>;
   /** "ok" o el motivo (`local_estado`). */
   estadoLocal(url: string, modelo: string): Promise<string>;
@@ -204,6 +206,7 @@ export function proveedorDe(m: string, cuenta = false): string {
   if (cuenta && esOpencode(m)) return "opencode";
   if (esLocal(m) || esDsh(m)) return "";
   if (esCodex(m)) return "chatgpt";
+  if (esGrok(m)) return "grok";
   if (esGemini(m)) return "google";
   return "claude";
 }
@@ -226,7 +229,7 @@ function filasCuentas(pa: Pa): CuentaFila[] | null {
 
 /** `cuenta_proveedor`: el proveedor de una cuenta ("" si no existe). */
 export function cuentaProveedor(id: string, pa: Pa): string {
-  if (["claude", "google", "chatgpt", "opencode"].includes(id)) return id;
+  if (["claude", "google", "chatgpt", "grok", "opencode"].includes(id)) return id;
   const p = filasCuentas(pa)?.find((c) => c && c.id === id)?.proveedor;
   return p === undefined || p === null || p === false ? "" : String(p);
 }
@@ -246,7 +249,7 @@ async function cuentaPreparar(id: string, prov: string, l: Llamada, pa: Pa, deps
     return false;
   };
   l.cuentaEnv = [];
-  if (["claude", "google", "chatgpt", "opencode"].includes(id)) {
+  if (["claude", "google", "chatgpt", "grok", "opencode"].includes(id)) {
     if (id !== prov) return aviso(`pa: la cuenta '${id}' es de ${id} y el modelo '${l.modelo}' es de ${prov}.`);
     l.cuentaUsada = id;
     return true;
@@ -332,6 +335,17 @@ function effortDeSettings(pa: Pa): string {
   } catch {
     return "";
   }
+}
+
+/** `--seguir` con Grok: la corrida que se retoma tiene que ser de Grok (la sesión vive en su casa) y del mismo modo, porque Grok guarda el sandbox con la sesión. */
+function exigirMismaSesionGrok(l: Llamada, pa: Pa, deps: DepsPolitica): void {
+  const s = corridaSeguida(l, pa, deps);
+  const hilo = s?.ts ? path.join(pa.state, s.slug, `${s.ts}.hilo`) : "";
+  if (!hilo || !esArchivo(hilo)) return;
+  const de = leerCampo(hilo, "modelo");
+  if (de && !esGrok(de)) corta(pa, 2, `pa: la corrida ${s!.ts} es de ${de}: Grok no puede retomar esa conversación. Para pasársela con un resumen: --seguir-con ${l.modelo} --id ${s!.ts}.`);
+  const leia = leerCampo(hilo, "leer");
+  if (leia && (leia === "1") !== Boolean(l.leer)) corta(pa, 2, `pa: la corrida ${s!.ts} ${leia === "1" ? "era --leer" : "no era --leer"} y Grok no cambia eso al retomar. Repetila ${leia === "1" ? "con" : "sin"} --leer.`);
 }
 
 /** Una tarea de --seguir, --aca, --mcp (o --leer) que el motor no tiene: sale 2. */
@@ -464,9 +478,9 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
       l.vinoDeReparto = true;
       l.repartoTipoRelanzable = tipoRep;
       const m = l.modelo;
-      if (eRep && !esGemini(m) && !esCodex(m) && !esLocal(m) && !esDsh(m) && !l.esfuerzo) ponerEffort(eRep);
+      if (eRep && !esGemini(m) && !esCodex(m) && !esGrok(m) && !esLocal(m) && !esDsh(m) && !l.esfuerzo) ponerEffort(eRep);
       const suf = /^(.*)-(low|medium|high)$/.exec(l.modelo);
-      if (l.esfuerzoFlag && (esGemini(m) || esCodex(m)) && suf && /^(low|medium|high)$/.test(l.esfuerzo.toLowerCase())) {
+      if (l.esfuerzoFlag && (esGemini(m) || esCodex(m) || esGrok(m)) && suf && /^(low|medium|high)$/.test(l.esfuerzo.toLowerCase())) {
         const base = suf[1]!;
         l.modelo = base === "agy:gpt-oss-120b" ? `${base}-medium` : `${base}-${l.esfuerzo.toLowerCase()}`;
         l.esfuerzoFlag = false;
@@ -506,7 +520,8 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
       if (hilo && esArchivo(hilo)) {
         const m = leerCampo(hilo, "modelo");
         const e = leerCampo(hilo, "effort");
-        if (m.startsWith("claude-")) {
+        if (esGrok(m)) l.modelo = e && e !== "-" && !m.endsWith(`-${e}`) ? `${m}-${e}` : m;
+        else if (m.startsWith("claude-")) {
           l.modelo = m;
           if (!l.esfuerzo && e && e !== "-" && e !== "settings") ponerEffort(e);
         } else if (esCodex(m) || esGemini(m) || esDsh(m) || esOpencode(m)) {
@@ -629,6 +644,9 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
       } else if (esCodex(m)) {
         motivo = textoDe(await deps.motores.chequearCodex(m, l));
         patrones = ["codex:*"];
+      } else if (esGrok(m)) {
+        motivo = textoDe(await deps.motores.chequearGrok(m, l));
+        patrones = ["grok:*"];
       } else if (esDsh(m)) {
         motivo = textoDe(await deps.motores.chequearDsh(l.modelo, l));
         patrones = [m];
@@ -690,7 +708,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
     const modeloMin = l.modelo.toLowerCase();
     if (!calza(GEMINI_MODELOS, modeloMin)) {
       // el catálogo de agy cambia con la cuenta, la región y la versión: vale lo que el agy de esta cuenta ofrece (reparto --agy-modelos), también un Gemini nuevo que reparto ya puede elegir. Flash y Orchestrator no
-      const cuentaAgy = l.cuentaUsada && !["claude", "google", "chatgpt"].includes(l.cuentaUsada) ? l.cuentaUsada : undefined;
+      const cuentaAgy = l.cuentaUsada && !["claude", "google", "chatgpt", "grok"].includes(l.cuentaUsada) ? l.cuentaUsada : undefined;
       let ofrecidos = ((await deps.reparto.agyModelos?.({ cuenta: cuentaAgy })) ?? []).filter((m) => !esAgyIgnorado(m));
       if (!ofrecidos.includes(modeloMin)) {
         // sin ninguno fuera de los conocidos (sin agy o sin sesión, reparto devuelve los de siempre) la lista no dice nada nuevo
@@ -748,6 +766,33 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
         corta(pa, 96, `pa: ${l.modelo} no está disponible (${motivo}) y modelos.json dice sin_cupo=${l.politica.sinCupo}: no caigo a Claude. Esperar no lo arregla.`);
     } else l.motor = "codex";
   }
+  if (l.lanza && esGrok(l.modelo)) {
+    const o = { env: pa.env, home: pa.home, plat: pa.plat };
+    const r = resolverGrokPedido(l.modelo, { ...o, consultarCli: !env.PA_ASYNC });
+    if (!r) corta(pa, 2, `${errorModeloGrok(l.modelo, o)}.`);
+    l.modelo = r.id;
+    if (l.esfuerzoFlag) corta(pa, 2, `pa: --effort no va con '${l.modelo}': en Grok el effort es parte del nombre (…-low, …-medium, …-high, …-xhigh).`);
+    sacarEffort();
+    noVan({ ...l, seguir: false }, pa, l.modelo, "Grok");
+    if (l.seguir) exigirMismaSesionGrok(l, pa, deps);
+    if (l.leer && pa.plat === "win32") corta(pa, 2, `pa: ${GROK_SIN_LEER_WIN} no va con '${l.modelo}'. Sacalo, o usá un modelo Claude.`);
+    if (l.maxBudget) corta(pa, 2, `pa: --max-budget-usd no va con '${l.modelo}' (Grok se paga con la suscripción de X, no en US$).`);
+    politica();
+    if (!env.PA_ASYNC) {
+      const res = l.chequeado === l.modelo ? "" : await deps.motores.chequearGrok(l.modelo, l);
+      const motivo = textoDe(res);
+      if (esCandado(res)) caeAClaudePorCandado(l.modelo, motivo);
+      if (!motivo) l.motor = "grok";
+      else if (!l.seguir && (l.vinoDeReparto || l.politica.sinCupo === "otro" || esCandado(res))) {
+        const [m, e] = grokEquivalente(l.modelo).split(" ") as [string, string];
+        io.err(`pa: ${l.modelo} → ${m} effort ${e}: ${motivo}.\n`);
+        l.geminiPedido = l.modelo;
+        l.modelo = m;
+        ponerEffort(e);
+      } else
+        corta(pa, 96, `pa: ${l.modelo} no está disponible (${motivo})${l.seguir ? " y su conversación sólo la retoma Grok" : ` y modelos.json dice sin_cupo=${l.politica.sinCupo}`}: no caigo a Claude. Esperar no lo arregla.`);
+    } else l.motor = "grok";
+  }
   if (l.lanza && esDsh(l.modelo)) {
     let eng = "dsh";
     const resto = l.modelo.slice(l.modelo.indexOf(":") + 1);
@@ -801,7 +846,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
     }
     await cuentaResolver(proveedorDe(l.modelo, true), l, pa, deps);
   }
-  if (l.cuentaUsada && !["claude", "google", "chatgpt", "opencode"].includes(l.cuentaUsada)) io.err(`pa: cuenta ${l.cuentaUsada}.\n`);
+  if (l.cuentaUsada && !["claude", "google", "chatgpt", "grok", "opencode"].includes(l.cuentaUsada)) io.err(`pa: cuenta ${l.cuentaUsada}.\n`);
   if (l.lanza && esLocal(l.modelo)) {
     if (!/^[Oo][Ll][Ll][Aa][Mm][Aa]:\S+$/.test(l.modelo)) corta(pa, 2, `pa: modelo '${l.modelo}' no va: un local es ollama:<modelo> (ej. ollama:qwen3-coder:30b).`);
     l.modelo = `ollama:${l.modelo.slice(l.modelo.indexOf(":") + 1)}`;

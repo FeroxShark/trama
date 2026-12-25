@@ -10,7 +10,7 @@ import { ALIAS_HASTA, esFamiliaClaude } from "../../claude-familias.ts";
 const SUFIJO_EFFORT = /^(.+)-(low|medium|high|xhigh|max)$/;
 
 /** ¿El arnés lleva el effort pegado al nombre? agy (`agy:…` y los `gemini-…` sueltos), codex y dsh. */
-const effortEnElNombre = (m: string) => m.startsWith("agy:") || m.startsWith("gemini-") || m.startsWith("codex:") || m.startsWith("dsh:");
+const effortEnElNombre = (m: string) => m.startsWith("agy:") || m.startsWith("gemini-") || m.startsWith("codex:") || m.startsWith("grok:") || m.startsWith("dsh:");
 
 /** El effort sin anotar: "", "-" y `settings` (el de los ajustes de claude) son lo mismo. */
 export function effortCanonico(e: string | null | undefined): string {
@@ -40,7 +40,7 @@ export function canonico(modelo: string | null | undefined, effort?: string | nu
 }
 
 /** La cuenta que no distingue nada: la de siempre de cada proveedor (`opencode` sale del prefijo del modelo, no hace falta el `@opencode`). */
-const CUENTAS_POR_DEFECTO = new Set(["claude", "google", "chatgpt", "opencode"]);
+const CUENTAS_POR_DEFECTO = new Set(["claude", "google", "chatgpt", "grok", "opencode"]);
 
 /** La cuenta tal como se agrupa: "" si es la de siempre. */
 export function cuentaCanonica(cuenta: string | null | undefined): string {

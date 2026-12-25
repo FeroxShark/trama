@@ -46,8 +46,8 @@ function turnosQueQuedan(c: Corrida, j: Json, stream: string): number | null {
   return tope - Math.max(Number(j.num_turns) || 0, pasos);
 }
 
-/** Los motores que retoman la conversación (el CLI de claude); los demás arrancan de cero con la tarea y lo que ya hicieron. */
-const conSesion = (c: Corrida) => !c.motor || c.motor === "claude" || c.motor === "ollama";
+/** Los motores que retoman la conversación (el CLI de claude y Grok); los demás arrancan de cero con la tarea y lo que ya hicieron. */
+const conSesion = (c: Corrida) => !c.motor || c.motor === "claude" || c.motor === "ollama" || c.motor === "grok";
 
 const mensaje = (v: Verificado) =>
   [

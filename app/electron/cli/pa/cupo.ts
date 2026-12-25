@@ -17,10 +17,11 @@ import { esLimiteDeClaude, vuelveDeClaude } from "../../limite-claude.ts";
 import { leerEspera, MAX_RETOMAS, ponerEspera, retomaSolo } from "./espera-cupo.ts";
 import { archivoLimite, conLugar, leerUsoClaude, ventanaDeTexto, volvioAntes, type VentanaCorte } from "../../cupo-volvio.ts";
 import { codexResetDicho, codexSinCupo } from "./cupo-codex.ts";
+import { grokAgotadoHasta, grokSinCupo } from "./cupo-grok.ts";
 import { horaVuelve, textoLlena } from "../cupo-ventana.ts";
 import { esNvidia, esOpencode, horasEnfriar } from "./motores/modelos.ts";
 import { carpetaProyectos, colaDe, contratoClaude, dshSinCupo, escapar, escribirRunning, hiloPoner, limiteDe, type Corrida, type Ganchos, type Lanzamiento } from "./lanzar.ts";
-import { Modelos, esCodex, esDsh, esGemini, esLocal } from "./modelos.ts";
+import { Modelos, esCodex, esDsh, esGemini, esGrok, esLocal } from "./modelos.ts";
 import { textoDe } from "./motores/chequeo.ts";
 import { cuentaProveedor, frenoDeModelo, modeloFlojo, proveedorDe, sinCupoHasta, type DepsPolitica, type Llamada, type Motores } from "./politica.ts";
 import type { Admision } from "./puestos.ts";
@@ -76,21 +77,21 @@ function candidatoDe(salida: string): Candidato {
 async function aplicarCandidato(pa: Pa, l: Llamada, c: Candidato, motores: Partial<Motores>): Promise<string> {
   if (c.modelo.toLowerCase() === l.modelo.toLowerCase()) return "";
   const mRep = c.modelo;
-  if (esLocal(mRep) || !/^(claude-|gemini-|agy:|codex:|dsh:|opencode:)/i.test(mRep)) return "no es un modelo que pa sepa lanzar";
+  if (esLocal(mRep) || !/^(claude-|gemini-|agy:|codex:|grok:|dsh:|opencode:)/i.test(mRep)) return "no es un modelo que pa sepa lanzar";
   const pAnt = proveedorDe(l.modelo);
   const pRep = proveedorDe(mRep);
   const cRep = c.cuenta && cuentaProveedor(c.cuenta, pa) === pRep ? c.cuenta : pRep;
   if (pAnt && pRep === pAnt && cRep !== (l.cuentaUsada || pAnt)) return "es de otra cuenta del mismo proveedor (esa elección es de la persona)";
-  const otroMotor = esGemini(mRep) || esCodex(mRep) || esDsh(mRep);
+  const otroMotor = esGemini(mRep) || esCodex(mRep) || esGrok(mRep) || esDsh(mRep);
   const cuenta = esDsh(mRep) ? { cuenta: "", env: { poner: {}, quitar: [] } } : await prepararCuenta(pa, cRep, pRep);
   if (!cuenta) return `no hay una cuenta de ${pRep} para correrlo`;
   if (otroMotor) {
-    const chequeo = esCodex(mRep) ? motores.chequearCodex : esDsh(mRep) ? motores.chequearDsh : motores.chequearGemini;
+    const chequeo = esCodex(mRep) ? motores.chequearCodex : esGrok(mRep) ? motores.chequearGrok : esDsh(mRep) ? motores.chequearDsh : motores.chequearGemini;
     const motivo = textoDe((await chequeo?.(mRep, { ...l, cuentaEnv: cuentaEnvArgs(cuenta.env) })) ?? "");
     if (motivo) return motivo;
   }
   l.modelo = esGemini(mRep) ? mRep.toLowerCase() : mRep;
-  l.motor = !otroMotor ? "claude" : esDsh(mRep) ? "dsh" : esCodex(mRep) ? "codex" : "agy";
+  l.motor = !otroMotor ? "claude" : esDsh(mRep) ? "dsh" : esCodex(mRep) ? "codex" : esGrok(mRep) ? "grok" : "agy";
   l.esfuerzo = otroMotor ? "" : c.effort;
   l.efVacio = otroMotor ? "-" : "";
   l.ocEffort = "";
@@ -101,7 +102,7 @@ async function aplicarCandidato(pa: Pa, l: Llamada, c: Candidato, motores: Parti
 }
 
 /** Todo lo que no es Claude, con la sintaxis de `excluir` (REPARTO_NO_DISPONIBLE). */
-const SOLO_CLAUDE = "dsh:*,ollama:*,agy:*,codex:*,gemini-*,opencode:*";
+const SOLO_CLAUDE = "dsh:*,ollama:*,agy:*,codex:*,grok:*,gemini-*,opencode:*";
 
 /**
  * El Claude que reparto habría elegido sin Qwen 4, o por qué no se puede usar (string). Sólo para un Qwen 4 que eligió reparto: con -m,
@@ -244,7 +245,7 @@ export async function esperarReinicio(pa: Pa, l: Llamada, adm: Pick<Admision, "e
 /** `cuenta_preparar` sin tocar nada: la cuenta y su entorno (`env -u A K=V`), o null si no va con ese proveedor. */
 async function prepararCuenta(pa: Pa, id: string, prov: string): Promise<{ cuenta: string; env: NonNullable<Corrida["cuentaEnv"]> } | null> {
   const vacio = { poner: {}, quitar: [] };
-  if (["claude", "google", "chatgpt", "opencode"].includes(id)) return id === prov ? { cuenta: id, env: vacio } : null;
+  if (["claude", "google", "chatgpt", "grok", "opencode"].includes(id)) return id === prov ? { cuenta: id, env: vacio } : null;
   const r = await cuentasProceso(pa).env(id);
   if (r.rc !== 0) return null;
   let j: { proveedor?: unknown; sacar?: unknown; poner?: unknown } = {};
@@ -304,7 +305,7 @@ async function relanzarPorModeloAgy(pa: Pa, l: Llamada, lz: Lanzamiento): Promis
   const { io } = pa;
   const mAnt = c.modelo;
   const quien = `agy no reconoce ${mAnt}`;
-  const cuentaAgy = c.cuenta && !["claude", "google", "chatgpt"].includes(c.cuenta) ? ["--cuenta", c.cuenta] : [];
+  const cuentaAgy = c.cuenta && !["claude", "google", "chatgpt", "grok"].includes(c.cuenta) ? ["--cuenta", c.cuenta] : [];
   const tipo = l.repartoTipoRelanzable;
   const avisoOfrece = async () => {
     const r = await reparto(pa, ["--agy-modelos", "--refrescar", ...cuentaAgy], true);
@@ -350,6 +351,7 @@ const iso = (ep: number) => new Date(ep * 1000).toISOString().replace(/\.\d+Z$/,
 /** cambiar_de_modelo (Claude): modelo, effort, cuenta y, si no se retoma una sesión, sesión nueva (la del intento que chocó el límite puede haber quedado creada). */
 async function pasarAClaude(pa: Pa, lz: Lanzamiento, mRep: string, effort: string, cuenta: { cuenta: string; env: NonNullable<Corrida["cuentaEnv"]> }): Promise<void> {
   const c = lz.c;
+  if (c.motor === "grok") c.resume = false; // la conversación era de Grok: Claude no la puede retomar
   c.motor = "claude";
   c.modelo = mRep;
   c.esfuerzo = effort;
@@ -382,7 +384,13 @@ async function pasarAClaude(pa: Pa, lz: Lanzamiento, mRep: string, effort: strin
  */
 async function pasarAOtroMotor(pa: Pa, lz: Lanzamiento, mRep: string, cuenta: { cuenta: string; env: NonNullable<Corrida["cuentaEnv"]> } | null): Promise<void> {
   const c = lz.c;
-  c.motor = esDsh(mRep) ? "dsh" : esCodex(mRep) ? "codex" : "agy";
+  c.motor = esDsh(mRep) ? "dsh" : esCodex(mRep) ? "codex" : esGrok(mRep) ? "grok" : "agy";
+  if (c.motor === "grok") {
+    // sesión propia: la que traía (de Claude) Grok no la tiene
+    c.resume = false;
+    c.sid = randomUUID();
+    writeFileSync(path.join(lz.dir, `${c.ts}.sid`), c.sid);
+  }
   c.modelo = mRep;
   c.esfuerzo = "";
   c.efVacio = "-";
@@ -500,6 +508,7 @@ function corteDeCupo(pa: Pa, lz: Lanzamiento, ahoraMs: number): Corte | null {
   const texto = `${colaDe(lz.err)}\n${res}`;
   const ahoraS = Math.floor(ahoraMs / 1000);
   if (c.motor === "codex") return codexSinCupo(texto) ? { quien: "Codex", hasta: codexResetDicho(texto, pa.env, ahoraS), texto } : null;
+  if (c.motor === "grok") return grokSinCupo(texto) ? { quien: "Grok", hasta: grokAgotadoHasta(texto, pa.env, ahoraS), texto } : null;
   if (c.motor === "agy") return agySinCupo(texto) ? { quien: "agy", hasta: agyResetHasta(texto, ahoraS), texto } : null;
   if (c.motor === "dsh") return esOpencode(c.modelo) && dshSinCupo(lz.err, res) ? { quien: "OpenCode", hasta: null, texto } : null;
   if (c.motor === "ollama" || !claudeSinCupo(res, salida)) return null;
@@ -535,15 +544,15 @@ async function candidatoTrasCorte(pa: Pa, l: Llamada, c: Corrida, tipo: string, 
   const cRep = cand.cuenta && cuentaProveedor(cand.cuenta, pa) === pRep ? cand.cuenta : pRep;
   // Nunca de una cuenta a otra del mismo proveedor por falta de cupo: esa elección es de la persona (`cuentas preferir`, --cuenta).
   const mismo = mRep === mAnt && (cRep === (cAnt || pAnt) || !pRep);
-  if (!mRep || (mismo && !mismoVale) || (pAnt && pRep === pAnt && cRep !== (cAnt || pAnt)) || esLocal(mRep) || !/^(claude-|gemini-|agy:|codex:|dsh:|opencode:)/i.test(mRep))
+  if (!mRep || (mismo && !mismoVale) || (pAnt && pRep === pAnt && cRep !== (cAnt || pAnt)) || esLocal(mRep) || !/^(claude-|gemini-|agy:|codex:|grok:|dsh:|opencode:)/i.test(mRep))
     return no("reparto no ofrece otro candidato con cupo");
   // dsh no usa cuenta de Claude: el resto, la de reparto (o la de siempre del proveedor) si es del proveedor del modelo.
-  const otroMotor = esGemini(mRep) || esCodex(mRep) || esDsh(mRep);
+  const otroMotor = esGemini(mRep) || esCodex(mRep) || esGrok(mRep) || esDsh(mRep);
   const cuenta = esDsh(mRep) ? { cuenta: "", env: { poner: {}, quitar: [] } } : await prepararCuenta(pa, cRep, pRep);
   if (!cuenta) return no("reparto no ofrece otro candidato con cupo");
   if (otroMotor) {
     // el candidato pasa por los mismos candados que el primero (privacidad, el programa en el PATH, la sesión, la key)
-    const chequeo = esCodex(mRep) ? motores.chequearCodex : esDsh(mRep) ? motores.chequearDsh : motores.chequearGemini;
+    const chequeo = esCodex(mRep) ? motores.chequearCodex : esGrok(mRep) ? motores.chequearGrok : esDsh(mRep) ? motores.chequearDsh : motores.chequearGemini;
     const motivo = textoDe((await chequeo?.(mRep, { ...l, cuentaEnv: cuentaEnvArgs(cuenta.env) })) ?? "");
     if (motivo) return no(`reparto ofrece ${mRep} pero no puede correr (${motivo})`);
   }
@@ -664,7 +673,7 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
       const x = await candidatoTrasCorte(pa, l, c, tipo, motores, vuelta > 0);
       if ("cand" in x) {
         const { cand, cuenta, otroMotor } = x;
-        const cTxt = cuenta.cuenta !== c.cuenta && !["", "claude", "google", "chatgpt"].includes(cuenta.cuenta) ? ` (cuenta ${cuenta.cuenta})` : "";
+        const cTxt = cuenta.cuenta !== c.cuenta && !["", "claude", "google", "chatgpt", "grok"].includes(cuenta.cuenta) ? ` (cuenta ${cuenta.cuenta})` : "";
         io.err(`pa: ${quien}: lo marco agotado hasta que vuelva y relanzo con ${cand.modelo}${cand.effort ? ` effort ${cand.effort}` : ""}${cTxt}${hecho === "rama" ? `, en la misma rama (${c.rama}) con lo ya hecho` : ""}: ${cand.motivo}\n`);
         if (otroMotor) await pasarAOtroMotor(pa, lz, cand.modelo, cuenta.cuenta ? cuenta : null);
         else await pasarAClaude(pa, lz, cand.modelo, cand.effort, cuenta);

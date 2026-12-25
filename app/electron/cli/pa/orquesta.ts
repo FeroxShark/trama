@@ -285,7 +285,8 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
   let frioId = ""; // la corrida de la sesión fría: de ella sale el resumen de traspaso
   const fijo = /^[0-9]+$/.test(env.PA_CACHE_FRIO_MIN ?? "") ? Number(env.PA_CACHE_FRIO_MIN) : NaN;
   const frioMin = Number.isFinite(fijo) ? fijo : null;
-  if (l.seguir && frioMin !== 0) {
+  // Grok guarda la conversación en su casa: retomarla no depende del caché de Claude.
+  if (l.seguir && frioMin !== 0 && motor !== "grok") {
     let fsid = "";
     let farch = "";
     if (l.runId) {

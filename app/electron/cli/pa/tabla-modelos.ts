@@ -9,7 +9,7 @@ import { correr } from "../base/proc.ts";
 import { type Pa } from "./entorno.ts";
 import { dshBin, dshClave, clavesEnv, localDe, localEstado, localTags, opencodeBin, type Local } from "./motores/chequeo.ts";
 import { DSH_DEEPSEEK_MODELOS, OC_GRATIS_CONOCIDOS } from "./motores/modelos.ts";
-import { esCodex, esDsh, esGemini, esLocal, Modelos, problemaModelos, TIPOS_VALIDOS } from "./modelos.ts";
+import { esCodex, esDsh, esGemini, esGrok, esLocal, Modelos, problemaModelos, TIPOS_VALIDOS } from "./modelos.ts";
 import { prefijoDe, repartoProceso } from "./programas.ts";
 import { jsonJq } from "./rinde.ts";
 
@@ -39,6 +39,7 @@ function motor(m: string): string {
   if (m.startsWith("dsh:")) return "dsh";
   if (m.startsWith("opencode:")) return "opencode";
   if (m.startsWith("codex:")) return "codex";
+  if (m.startsWith("grok:")) return "grok";
   if (m.startsWith("gemini") || m.startsWith("agy:")) return "agy";
   return "claude";
 }
@@ -187,13 +188,13 @@ export async function cmdModelos(pa: Pa, args: string[]): Promise<number> {
       m = r.modelo;
       e = r.effort;
       de = `modelos.json (workers.${r.clave})`;
-      if (!e && !esGemini(m) && !esCodex(m) && !esLocal(m) && !esDsh(m)) {
+      if (!e && !esGemini(m) && !esCodex(m) && !esGrok(m) && !esLocal(m) && !esDsh(m)) {
         const x = m.toLowerCase();
         if (x.includes("haiku")) e = "xhigh";
         else if (x.includes("sonnet")) e = "high";
         else if (x.includes("opus")) e = pa.plan === "pro" ? "medium" : "settings";
       }
-      if (esGemini(m) || esCodex(m) || esLocal(m) || esDsh(m)) e = "-";
+      if (esGemini(m) || esCodex(m) || esGrok(m) || esLocal(m) || esDsh(m)) e = "-";
     } else {
       [m, e] = modeloDePa(t, pa);
       de = "default de pa";
