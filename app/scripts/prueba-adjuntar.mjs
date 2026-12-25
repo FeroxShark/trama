@@ -605,7 +605,7 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, escritorio, async (a
   await a.en(soltar);
   await espera(600);
   ok(!(await a.en(salio, "Va con la rota")) && (await a.en(enLaCaja)) === "Va con la rota", "si la foto falla no sale, y el texto queda");
-  const aviso = await a.en(() => [...document.querySelectorAll('.caja [role="alert"], .compo [role="alert"]')].map((e) => e.textContent).join(" "));
+  const aviso = await a.en(() => [...document.querySelectorAll('.caja-error')].map((e) => e.textContent).join(" "));
   ok(/no salió/i.test(aviso), `y se dice que no salió (${JSON.stringify(aviso)})`);
 
   // Si se sigue escribiendo después del Enter, no sale a medias: se vuelve a apretar Enter.
@@ -620,18 +620,21 @@ await con({ HILOS_CAPTURA: "lider", HILOS_TEMA: "oscuro" }, escritorio, async (a
 });
 
 await con({ HILOS_CAPTURA: "lider-editar", HILOS_TEMA: "oscuro" }, escritorio, async (a) => {
-  const cuantas = () => document.querySelectorAll(".am-editor .miniatura").length;
+  // En esta captura todos los pedidos se abren editando (también el que sale): se sigue al primer editor por su nodo.
+  const cuantas = () => document.querySelector(".am-editor").querySelectorAll(".miniatura").length;
   ok(!!(await a.hasta(() => !!document.querySelector(".am-editor textarea"))), "computadora: el editor abierto");
   const antes = await a.en(cuantas);
+  await a.en(() => (window.__editor = document.querySelector(".am-editor")));
   await a.en(frenarPreparacion);
   await a.poner("escritorio", [IMAGENES[2]]);
   await a.hasta(preparandose);
   await enter(a, ".am-editor textarea");
   await espera(600);
-  ok(await a.en(() => !!document.querySelector(".am-editor textarea")), "Enter en el editor con la foto a medias: sigue abierto");
+  ok(await a.en(() => window.__editor.isConnected), "Enter en el editor con la foto a medias: sigue abierto");
   await a.en(soltar);
-  ok(!!(await a.hasta(() => !document.querySelector(".am-editor"))), "al terminar se manda solo");
-  const n = await a.hasta(() => [...document.querySelectorAll(".conv .yo")].at(-1)?.querySelectorAll("img").length);
+  ok(!!(await a.hasta(() => !window.__editor.isConnected)), "al terminar se manda solo");
+  await espera(400);
+  const n = await a.en(() => document.querySelector(".am-editor")?.querySelectorAll(".miniatura").length ?? null);
   ok(n === antes + 1, `con la foto nueva (${antes} antes, ${n} ahora)`);
 });
 
