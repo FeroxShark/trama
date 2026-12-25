@@ -3,7 +3,7 @@
 // ni una con la prueba del encargo en rojo.
 // 22/12/2026: la PC se reinició, ningún líder estaba vivo todavía y se integró una rama que su líder estaba por integrar.
 import { registerHooks } from "node:module";
-import { beforeEach } from "node:test";
+import { beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -346,4 +346,54 @@ test("con el proyecto en un commit suelto, o con algo de la persona a medias, es
   assert.match(auto.integracionDe(r.id), /un revert a medias/);
   assert.deepEqual(await barrer(r), [r.id]);
   assert.equal((await auto.estadoAuto()).fallas.some((f) => f.rama === r.rama), false);
+});
+
+test("si esa espera pasa los 10 minutos se avisa una sola vez, con el motivo, y al arreglarse el aviso se va y la rama entra", async () => {
+  const r = h();
+  const avisos: { proyecto: string; que: string }[][] = [];
+  auto.alCambiarAuto((e) => avisos.push(e.trabas.map(({ proyecto, que }) => ({ proyecto, que }))));
+  const conAviso = () => avisos.filter((a) => a.length);
+  // Sólo el reloj y el repaso de cada minuto: lo que espera a `git` sigue con los suyos.
+  mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  const minuto = async () => {
+    mock.timers.tick(60_000);
+    await auto.mirarTrabas();
+  };
+  try {
+    git("checkout", "-q", "--detach");
+    await auto.barrer([r]);
+    for (let i = 0; i < 9; i++) await minuto();
+    assert.deepEqual((await auto.estadoAuto()).trabas, [], "a los 9 minutos todavía no");
+    for (let i = 0; i < 6; i++) await minuto();
+    await esperarHasta(() => conAviso().length > 0, { tope: Infinity });
+    assert.deepEqual(conAviso(), [[{ proyecto: "demo", que: "" }]], "una sola vez, aunque siga");
+    git("checkout", "-q", "main");
+    await minuto();
+    assert.deepEqual((await auto.estadoAuto()).trabas, []);
+    mock.timers.reset();
+    await esperarHasta(() => integradas().includes(r.id));
+    assert.deepEqual(avisos.at(-1), []);
+  } finally {
+    mock.timers.reset();
+    git("checkout", "-q", "main");
+    auto.alCambiarAuto(() => {});
+  }
+});
+
+test("el aviso nombra lo que quedó a medias, y se va si ya no hay ninguna rama esperando", async () => {
+  const r = h();
+  const marca = path.join(repo, ".git", "REVERT_HEAD");
+  mock.timers.enable({ apis: ["Date", "setInterval"], now: Date.now() });
+  try {
+    writeFileSync(marca, `${git("rev-parse", "HEAD")}\n`);
+    await auto.barrer([r]);
+    mock.timers.tick(11 * 60_000);
+    await auto.mirarTrabas();
+    assert.deepEqual((await auto.estadoAuto()).trabas.map((x) => [x.proyecto, x.que]), [["demo", "revert"]]);
+    await auto.barrer([{ ...r, estado: "integrado" }]);
+    assert.deepEqual((await auto.estadoAuto()).trabas, []);
+  } finally {
+    mock.timers.reset();
+    rmSync(marca, { force: true });
+  }
 });

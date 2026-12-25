@@ -47,8 +47,11 @@ export type Falla = { id: string; rama: string; proyecto: string; error: string;
 type Pedida = { rama: string; proyecto: string; sha: string; id: string | null; ts: number; reintento?: boolean };
 export type EnCurso = { id: string; rama: string; fase: "integrando" | "actualizando" };
 
-/** Lo que ve el panel de Ramas. */
-export type EstadoAuto = { version: 1; prendido: boolean; enCurso: EnCurso[]; integradas: Integrada[]; fallas: Falla[] };
+/** Un proyecto donde no entra nada desde hace más de `TRABA_MS`. `que`: lo de git que quedó a medias, o "" si no está en ninguna rama. */
+export type Traba = { proyecto: string; que: string; desde: number };
+
+/** Lo que ve el panel de Ramas; `trabas`, el aviso de la barra (src/barra/AvisoTrabas.tsx). */
+export type EstadoAuto = { version: 1; prendido: boolean; enCurso: EnCurso[]; integradas: Integrada[]; fallas: Falla[]; trabas: Traba[] };
 
 type Marcha = EnCurso & { proyecto: string; tarea: string; desde?: number; lanzada?: string | null };
 
@@ -90,6 +93,7 @@ export async function estadoAuto(): Promise<EstadoAuto> {
     enCurso: [...enCurso.values()].map(({ id, rama, fase }) => ({ id, rama, fase })),
     integradas: g.integradas,
     fallas: g.fallas,
+    trabas: [...trabas].filter(([, x]) => x.avisada).map(([proyecto, { que, desde }]) => ({ proyecto, que, desde })),
   };
 }
 
@@ -182,6 +186,59 @@ async function frenadaAhora(h: HiloAuto): Promise<string | null> {
 const sensibles = new Map<string, Motivo[]>();
 /** rama → por qué espera (una auditoría en curso, o no se pudo mirar), para `integracionDe`. */
 const esperas = new Map<string, string>();
+/** Cuánto se espera en silencio a que alguien termine lo que dejó a medias en la carpeta del proyecto. */
+const TRABA_MS = 10 * 60_000;
+/** proyecto → desde cuándo sus ramas esperan por el estado de la carpeta (algo a medias o HEAD suelto), y si ya se avisó. */
+const trabas = new Map<string, { que: string; desde: number; avisada: boolean }>();
+let vigia: NodeJS.Timeout | null = null;
+
+/** Por qué `pa` se negaría a mover la rama de esa carpeta: lo que quedó a medias, "" si no está en ninguna rama, o null si se puede. */
+async function trabaDe(repo: string): Promise<string | null> {
+  const que = operacionAMedias(await gitOk(["rev-parse", "--absolute-git-dir"], { cwd: repo, env: ENV }));
+  if (que) return que;
+  return (await git(["symbolic-ref", "-q", "HEAD"], { cwd: repo, env: ENV })).codigo !== 0 ? "" : null;
+}
+
+/** Anota lo que frena a un proyecto (null: nada). Avisa una sola vez, al pasar `TRABA_MS`, y otra al destrabarse. */
+function anotarTraba(proyecto: string, que: string | null) {
+  const t = trabas.get(proyecto);
+  if (que === null) {
+    trabas.delete(proyecto);
+    if (t?.avisada) emitir();
+  } else if (!t) trabas.set(proyecto, { que, desde: Date.now(), avisada: false });
+  else {
+    const cambia = t.avisada ? t.que !== que : Date.now() - t.desde >= TRABA_MS;
+    t.que = que;
+    if (cambia) {
+      t.avisada = true;
+      emitir();
+    }
+  }
+  if (trabas.size && !vigia) {
+    vigia = setInterval(() => void mirarTrabas().catch(silencio("autointegrar")), REPASO_MS);
+    vigia.unref?.();
+  } else if (!trabas.size && vigia) {
+    clearInterval(vigia);
+    vigia = null;
+  }
+}
+
+let mirandoTrabas: Promise<void> | null = null;
+/** Mientras algo esté trabado se vuelve a mirar cada minuto, sin esperar otra lista: para avisar a tiempo y para integrar apenas se arregle. */
+export function mirarTrabas(): Promise<void> {
+  return (mirandoTrabas ??= (async () => {
+    let libre = false;
+    for (const proyecto of [...trabas.keys()]) {
+      const repo = await repoDe(proyecto);
+      const que = repo ? await trabaDe(repo) : null;
+      if (!trabas.has(proyecto)) continue;
+      anotarTraba(proyecto, que);
+      libre ||= que === null;
+    }
+    if (libre && ultimaLista) await barrer(ultimaLista);
+  })().finally(() => (mirandoTrabas = null)));
+}
+
 /** Las ramas que otra barrida está mirando ahora: así nadie lanza dos auditorías del mismo commit. */
 const mirando = new Set<string>();
 
@@ -198,9 +255,9 @@ async function puedeEntrar(h: HiloAuto, reintento = false): Promise<boolean> {
     const repo = await repoDe(h.proyecto);
     if (!repo) return esperar("no se encontró la carpeta del proyecto para mirar qué cambia");
     // `pa` se negaría: no es una falla de la rama, se vuelve a mirar en cada barrida.
-    const que = operacionAMedias(await gitOk(["rev-parse", "--absolute-git-dir"], { cwd: repo, env: ENV }));
-    if (que) return esperar(`en la carpeta del proyecto hay un ${que} a medias`);
-    if ((await git(["symbolic-ref", "-q", "HEAD"], { cwd: repo, env: ENV })).codigo !== 0) return esperar("la carpeta del proyecto no está en ninguna rama");
+    const que = await trabaDe(repo);
+    anotarTraba(h.proyecto, que);
+    if (que !== null) return esperar(que ? `en la carpeta del proyecto hay un ${que} a medias` : "la carpeta del proyecto no está en ninguna rama");
     sha = await gitOk(["rev-parse", "--verify", "--end-of-options", `refs/heads/${rama}`], { cwd: repo, env: ENV });
     const clave = `${repo} ${sha}`;
     motivos = sensibles.get(clave) ?? (await sensibleEntre(repo, "HEAD", sha, ENV));
@@ -346,7 +403,10 @@ export async function barrer(hilos: HiloAuto[]) {
     emitir();
   }
 
-  if (!prendido) return;
+  if (!prendido) {
+    for (const p of [...trabas.keys()]) anotarTraba(p, null);
+    return;
+  }
   const lideres = lideresPorRama(hilos);
   // Sólo los de las ramas que siguen pendientes: buscar un transcript recorre carpetas.
   const pendientes = [...ultimas.values()].filter((h) => !RESUELTO.has(h.estado) && ((h.commits ?? 0) > 0 || vivo(h)));
@@ -364,7 +424,11 @@ export async function barrer(hilos: HiloAuto[]) {
   }
   // Lo que frenó una auditoría se vuelve a mirar: la rama pudo cambiar, o alguien la auditó de nuevo.
   const yaFallo = new Set(g.fallas.filter((f) => !f.sha).map((f) => f.rama));
-  for (const h of seguras(hilos, ctx)) {
+  const porEntrar = seguras(hilos, ctx);
+  // Sin ninguna rama esperando en ese proyecto, cómo está su carpeta no frena nada.
+  const esperan = new Set(porEntrar.filter((h) => !yaFallo.has(h.rama!) && !g.integradas.some((x) => x.id === h.id)).map((h) => h.proyecto));
+  for (const p of [...trabas.keys()]) if (!esperan.has(p)) anotarTraba(p, null);
+  for (const h of porEntrar) {
     if (enCurso.has(h.rama!) || yaFallo.has(h.rama!) || g.integradas.some((x) => x.id === h.id) || mirando.has(h.rama!)) continue;
     mirando.add(h.rama!);
     try {

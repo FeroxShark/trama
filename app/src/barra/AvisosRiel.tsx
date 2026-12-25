@@ -12,6 +12,7 @@ import { AvisoPath } from "./AvisoPath";
 import { AvisoProgramados } from "./AvisoProgramados";
 import { AvisoSetup } from "./AvisoSetup";
 import { AvisoSudo } from "./AvisoSudo";
+import { AvisoTrabas } from "./AvisoTrabas";
 import { AvisoVuelta } from "./AvisoVuelta";
 import { AvisoWorkers } from "./AvisoWorkers";
 import { carcasaActualiza } from "../carcasa";
@@ -42,6 +43,7 @@ export const AvisosRiel = memo(function AvisosRiel({ trama, celular = false }: {
         <AvisoWorkers />
         <AvisoProgramados />
         <AvisoVuelta />
+        <AvisoTrabas />
         <AvisoLimpieza />
         <AvisoPath />
         <AvisoSetup />

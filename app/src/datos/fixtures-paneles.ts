@@ -261,6 +261,7 @@ export const AUTO: EstadoAuto = {
       ts: AHORA - 600,
     },
   ],
+  trabas: MODO.variante?.includes("auto-traba") ? [{ proyecto: "duna", que: MODO.variante.includes("sin-rama") ? "" : "rebase", desde: 1 }] : [],
 };
 
 /**
