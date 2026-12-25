@@ -8,7 +8,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Cat } from "./AjustesNav";
 import { PanelCargando } from "./PanelCargando";
 import { declarar } from "./ajustes-nav";
-import { Plus, X } from "lucide-react";
+import { Plus, TriangleAlert, X } from "lucide-react";
 import { type Aplicando, detalleAcceso, EstadoEscucha, GuiaCelular } from "./CelularGuia";
 import { PUERTO_MAX, PUERTO_MIN } from "../../electron/valida-ajustes";
 import { VERSION } from "../datos/contrato";
@@ -142,7 +142,7 @@ export function Celular({ Dato }: { Dato: FilaDato }) {
       if (document.visibilityState === "hidden") return;
       fuentePaneles.remoto().then(
         (r) => vivo.current && r.editable && setE((antes) => (
-          antes?.editable ? { ...antes, escuchando: r.escuchando, accesos: r.accesos, avisoHttps: r.avisoHttps } : antes
+          antes?.editable ? { ...antes, escuchando: r.escuchando, accesos: r.accesos, cambiados: r.cambiados, avisoHttps: r.avisoHttps } : antes
         )),
         () => {},
       );
@@ -250,6 +250,16 @@ export function Celular({ Dato }: { Dato: FilaDato }) {
     void aplicar(borrador, on ? "prender" : "apagar", b.nuevo);
   };
   const quitar = (nombre: string) => void aplicar(quitarAplicando(b, nombre), "cambiar");
+  // No cambia la lista: sólo qué equipo es el de ese nombre.
+  const permitir = async (nombre: string) => {
+    setError(null);
+    try {
+      const n = await fuentePaneles.permitirRemoto(nombre);
+      if (vivo.current && n.editable) setE(n);
+    } catch (x) {
+      if (vivo.current) setError(t("ajustes.celNoAplico", { error: mensaje(x) }));
+    }
+  };
   const agregar = () => {
     if (!b.nuevo.trim()) return;
     const a = agregarDispositivo(b);
@@ -327,6 +337,15 @@ export function Celular({ Dato }: { Dato: FilaDato }) {
                 <div className="cel-disp-txt">
                   <div className="pn-disp-nom">{d}</div>
                   <div className="cel-disp-sub">{detalleAcceso(visto.get(d))}</div>
+                  {e.cambiados?.includes(d) ? (
+                    <div className="cel-disp-cambio" role="status">
+                      <TriangleAlert size={14} aria-hidden />
+                      <span>{t("ajustes.celCambiado")}</span>
+                      <button type="button" className="btn2" onClick={() => void permitir(d)}>
+                        {t("ajustes.celPermitir")}
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
                 <button type="button" className="pn-quitar cel-quitar" aria-label={t("ajustes.celQuitar", { nombre: d })} data-tip={t("ajustes.celQuitar", { nombre: d })} onClick={() => quitar(d)}>
                   <X size={14} aria-hidden />

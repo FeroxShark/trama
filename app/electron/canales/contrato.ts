@@ -240,6 +240,7 @@ export const CANALES = [
   ["reparto:tablaNueva", "on"],
   ["remoto:leer", "invoke"],
   ["remoto:guardar", "invoke"],
+  ["remoto:permitir", "invoke"],
   ["ramas:brief", "invoke"],
   ["limpieza:leer", "invoke"],
   ["limpieza:guardar", "invoke"],

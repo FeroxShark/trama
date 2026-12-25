@@ -92,6 +92,7 @@ import { asesorDeOrquestador, autocompactLiderGuardado, chatLimpioGuardado, comp
 import { estadoPresets, guardarPresets } from "./presets.ts";
 import { correrModeloOrquestador, crearOrquestador, MODELO_ORQ_DEFECTO, type PedidoOrquestador } from "./orquestador.ts";
 import { accesos } from "./celular-accesos.js";
+import { nodosCelular } from "./celular-nodos.js";
 import { guardarConfig, leerEditable } from "./remoto-config.js";
 import { sesionesVistas, vive } from "./sesiones.js";
 import { crearVigia, vivoEnPa } from "./vigia.js";
@@ -2360,20 +2361,28 @@ export function armarNucleo() {
   // También desde el celular: es un ajuste sin riesgo, que se deshace con un toque y vence solo.
   manejar("planDia:fijar", (_e, modo: unknown, hasta?: unknown) => fijarPlanDia(modo, hasta, { cupos: cuposActuales() }));
   // Quién entra por la tailnet no lo cambia nadie que haya entrado por ella: por red se contesta que no es editable.
+  const accesoCelular = async () => ({ ...(enlaceRemoto?.estado() ?? { escuchando: [] }), accesos: await accesos.leer(), cambiados: nodosCelular.cambiados() });
   manejar("remoto:leer", async (e) => {
     // Por red (el celular, o un navegador sin ser el local) no hay acceso por la tailnet que editar. En la PC sin Tailscale se explica cómo instalarlo.
     if (!esPc(e)) return { version: 1, editable: false };
     if (!capacidades().tailscale) return { version: 1, editable: false, sinTailscale: plataformaActual() };
     // Al volver de habilitar HTTPS en Tailscale se vuelve a intentar en el acto.
     if (enlaceRemoto?.estado().avisoHttps) await enlaceRemoto.recargar();
-    return { version: 1, editable: true, ...(await leerEditable()), ...(enlaceRemoto?.estado() ?? { escuchando: [] }), accesos: await accesos.leer() };
+    return { version: 1, editable: true, ...(await leerEditable()), ...(await accesoCelular()) };
   });
   manejar("remoto:guardar", async (e, config: unknown) => {
     if (!esPc(e)) throw errorT("main.remotoSoloPc");
     const c = await guardarConfig(config);
     await accesos.olvidar(c.dispositivos);
+    nodosCelular.olvidar(c.dispositivos);
     await enlaceRemoto?.recargar();
-    return { version: 1, editable: true, ...c, ...(enlaceRemoto?.estado() ?? { escuchando: [] }), accesos: await accesos.leer() };
+    return { version: 1, editable: true, ...c, ...(await accesoCelular()) };
+  });
+  // Un equipo permitido volvió con otra identidad (reinstaló Tailscale, o es otro): se permite con un toque, sólo en la PC.
+  manejar("remoto:permitir", async (e, nombre: unknown) => {
+    if (!esPc(e)) throw errorT("main.remotoSoloPc");
+    if (typeof nombre === "string") nodosCelular.permitir(nombre);
+    return { version: 1, editable: true, ...(await leerEditable()), ...(await accesoCelular()) };
   });
   // Los umbrales del anillo de contexto (B16): el relevo del líder y el autocompact.
   // `tope`: «Contexto antes de compactar» (modelos.json + PA_AUTOCOMPACT): el anillo de un líder lo resuelve por su modelo (autocompact-tope.ts).

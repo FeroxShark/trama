@@ -314,6 +314,7 @@ const puente = {
     guardarAjustes: (cambio: unknown): Promise<unknown> => invocar("ajustes:guardar", cambio),
     remoto: (): Promise<unknown> => invocar("remoto:leer"),
     guardarRemoto: (config: unknown): Promise<unknown> => invocar("remoto:guardar", config),
+    permitirRemoto: (nombre: string): Promise<unknown> => invocar("remoto:permitir", nombre),
     maquinasConfig: (): Promise<unknown> => invocar("maquinas:config"),
     guardarMaquinas: (config: unknown): Promise<unknown> => invocar("maquinas:guardar", config),
     equiposTailnet: (): Promise<unknown> => invocar("maquinas:equipos"),

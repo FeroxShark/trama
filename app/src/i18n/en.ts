@@ -2731,6 +2731,8 @@ export const en = {
   "ajustes.celNoAplico": "Couldn't apply it: {error}",
   "ajustes.celNuncaEntro": "Hasn't connected yet",
   "ajustes.celQuitarAcceso": "Remove access",
+  "ajustes.celCambiado": "Blocked: a device with a different Tailscale identity showed up under this name. If you reinstalled Tailscale or switched devices, allow it again; if you don't recognize the change, remove its access.",
+  "ajustes.celPermitir": "Allow again",
   "ajustes.celSinTsT": "Tailscale is not installed on this computer",
   "ajustes.celSinTsWin": "Install Tailscale for Windows from tailscale.com/download (or run “winget install Tailscale.Tailscale” in a terminal) and sign in. Trama finds it on its own in Program Files.",
   "ajustes.celSinTsLinux": "Install Tailscale with “curl -fsSL https://tailscale.com/install.sh | sh” and sign in with “sudo tailscale up”.",

@@ -93,7 +93,10 @@ export type EstadoRemoto =
   | { version: number; editable: false; sinTailscale?: "linux" | "win32" | "darwin" }
   | {
       version: number; editable: true; activo: boolean; puerto: number; dispositivos: string[];
-      escuchando: string[]; accesos: AccesoCelular[]; avisoHttps?: import("../../electron/remoto-https").AvisoHttpsRemoto;
+      escuchando: string[]; accesos: AccesoCelular[];
+      /** Los nombres con los que llegó un equipo de otra identidad y no entró. */
+      cambiados?: string[];
+      avisoHttps?: import("../../electron/remoto-https").AvisoHttpsRemoto;
     };
 
 /** Lo que Ajustes cambia del plan y de la red de seguridad (electron/ajustes-editar.ts). */
@@ -264,6 +267,7 @@ export interface FuentePaneles {
   remoto(): Promise<EstadoRemoto>;
   /** Guarda el acceso desde el celular (el servidor queda como dice); rechaza con el motivo sin haber escrito nada. */
   guardarRemoto(config: { activo: boolean; puerto: number; dispositivos: string[] }): Promise<EstadoRemoto>;
+  permitirRemoto(nombre: string): Promise<EstadoRemoto>;
   /** Las otras máquinas de maquinas.json para editar (la vista de electron/maquinas-escribir.ts). */
   maquinasConfig(): Promise<VistaMaquinas>;
   /** Guarda maquinas.json: el main lo valida y rechaza con el motivo sin haber escrito nada. */
@@ -729,6 +733,10 @@ const fija: FuentePaneles = {
     Object.assign(REMOTO, config);
     return this.remoto();
   },
+  async permitirRemoto() {
+    await espera(150);
+    return this.remoto();
+  },
   async medicion() {
     if (cae("medicion")) return { version: 1, error: FALLAS_PANEL.medicion };
     if (MODO.captura === "estadisticas-vacia") return { version: 1, vacia: true };
@@ -1112,6 +1120,9 @@ const conPa = (m: NonNullable<typeof main>): FuentePaneles => ({
   },
   async guardarRemoto(config) {
     return (await m.paneles.guardarRemoto(config).catch(fallar)) as EstadoRemoto;
+  },
+  async permitirRemoto(nombre) {
+    return (await m.paneles.permitirRemoto(nombre).catch(fallar)) as EstadoRemoto;
   },
   async brief(hs, actualizar) {
     const ramas = await m.paneles
