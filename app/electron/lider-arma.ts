@@ -507,6 +507,12 @@ export const autoaprueba = (modo: string, herramienta: string, previo?: string |
 };
 
 /**
+ * ¿Ese motor tiene modos de permisos? Gemini, OpenCode y dsh no: sus puentes contestan siempre el suyo (bypass o acceptEdits), que no es
+ * lo que eligió la persona y por eso no se guarda nunca.
+ */
+export const manejaModos = (clase: string) => clase !== "gemini" && clase !== "opencode" && clase !== "dsh";
+
+/**
  * Anota un cambio de modo en el líder: al entrar en plan guarda de qué modo venía (`modoPrevio`, sobrevive a un reinicio porque
  * va en `lideres.json`); al salir de plan lo borra. Plan → plan no toca nada. Devuelve si algo cambió (hay que guardar).
  */
