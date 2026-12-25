@@ -253,9 +253,11 @@ const lugares = (W, H, extra = {}) =>
     await a.en(() => (document.querySelector(".conv-zona").scrollTop = 300));
     await espera(150);
     const antesVert = await a.en(() => document.querySelector(".conv-zona").scrollTop);
-    const medio = await a.en(() => { const r = document.querySelector(".conv-zona").getBoundingClientRect(); return { y: (r.top + r.bottom) / 2, recorrido: Math.min(200, r.height * 0.4), bajo: !!document.elementFromPoint(innerWidth * 0.6, (r.top + r.bottom) / 2)?.closest(".conv-zona") }; });
+    const medio = await a.en(() => { const r = document.querySelector(".conv-zona").getBoundingClientRect(); return { y: (r.top + r.bottom) / 2, recorrido: Math.max(120, Math.min(200, r.height * 0.4)), bajo: !!document.elementFromPoint(innerWidth * 0.6, (r.top + r.bottom) / 2)?.closest(".conv-zona") }; });
     ok(medio.bajo, q + "en el medio de la conversación no hay nada flotando");
-    const desde = medio.y + medio.recorrido / 2;
+    // Con la letra grande a esta conversación le quedan unos 90 px (la tira, la tarjeta y el aviso de cupo): el dedo arranca adentro y
+    // recorre al menos 120, o no llega a pasar el umbral del toque. Sigue siendo de la conversación aunque salga de ella.
+    const desde = medio.y + Math.min(medio.recorrido / 2, 30);
     await a.dedo.apoyar(W * 0.6, desde);
     for (let i = 1; i <= 3; i++) {
       await a.dedo.mover(W * 0.6 - (10 * i) / 3, desde);

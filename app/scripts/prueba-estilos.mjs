@@ -127,6 +127,12 @@ try {
   // Sin ventana no hay foco del sistema: sin esto las teclas se pierden y el buscador no muestra resultados.
   await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
   await medir(1600, 900);
+  // Perfil nuevo: la guía de bienvenida aparece sola y se lleva el foco de las flechas. Sin ventana el estado de las guías vive en
+  // localStorage (datos/fuente.ts, `guiasLocal`): se dejan apagadas antes de cargar.
+  await cdp("Page.enable");
+  await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("trama.guias", JSON.stringify({ off: true, vistas: {} }))` });
+  await cdp("Page.reload");
+  await espera(500);
   ok(await hasta(() => !!document.querySelector(".pie button"), 15), "la app abrió");
   ok((await estilo()) === "vidrio", "arranca con data-estilo=vidrio");
 
