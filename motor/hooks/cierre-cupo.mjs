@@ -60,6 +60,8 @@ export function cuentaDeSesion(e = env, plat = process.platform) {
 /** Los textos se cargan sólo cuando hay algo que decir. */
 const cargarTextos = () => import(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), "cierre-cupo-textos.mjs")).href);
 const SESION_OK = /^[A-Za-z0-9._-]{1,128}$/;
+/** Con menos que esto para que se renueve la ventana de 5 h, a un worker no se le pide cerrar: cerraría sin hacer nada a minutos del cupo nuevo. */
+const RENUEVA_PRONTO_S = 900;
 
 /** Con la señal ya leída: lo que hay que inyectar (o `null`). Marca lo visto. Separado para probarlo sin stdin ni reloj. */
 export async function decidir({ senal, sesion, evento, e = env, ahora = Math.floor(Date.now() / 1000), estado = estadoPa(), hilos = estadoHilos(), idioma }) {
@@ -68,7 +70,9 @@ export async function decidir({ senal, sesion, evento, e = env, ahora = Math.flo
   const cuenta = cuentaDeSesion(e);
   if (!cuenta) return null;
   // Una entrada con `grupo` es el límite propio de un modelo (Fable): el hook no ve el modelo de la sesión y no la aplica a todas.
-  const vivas = senal.entradas.filter((x) => x && x.proveedor === "claude" && x.cuenta === cuenta && !x.grupo && (x.vuelve === null || x.vuelve === undefined || x.vuelve > ahora));
+  const esWorker = e.PA_WORKER === "1";
+  const renuevaPronto = (x) => x.ventana === "5h" && typeof x.vuelve === "number" && x.vuelve - ahora < RENUEVA_PRONTO_S;
+  const vivas = senal.entradas.filter((x) => x && x.proveedor === "claude" && x.cuenta === cuenta && !x.grupo && (x.vuelve === null || x.vuelve === undefined || x.vuelve > ahora) && !(esWorker && renuevaPronto(x)));
   if (!vivas.length) return null;
   // Una marca por sesión y ventana, creada con `wx`: si dos copias del hook corren a la vez (el de ~/.claude/settings.json y el que
   // la app agrega al líder) sólo una la crea y sólo esa inyecta.
@@ -92,7 +96,7 @@ export async function decidir({ senal, sesion, evento, e = env, ahora = Math.flo
   const mayor = nuevas.reduce((a, b) => ((b.vuelve ?? Infinity) > (a.vuelve ?? Infinity) ? b : a));
   limpiarVistos(path.dirname(dirMarcas), ahora);
   const { textoCierre } = await cargarTextos();
-  const rol = e.PA_WORKER === "1" ? "worker" : "lider";
+  const rol = esWorker ? "worker" : "lider";
   return {
     hookSpecificOutput: {
       hookEventName: evento === "UserPromptSubmit" ? "UserPromptSubmit" : "PostToolUse",

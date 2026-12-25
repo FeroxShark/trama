@@ -214,3 +214,12 @@ test("agotarse claude-gpt (Google) cierra sólo Claude/GPT por agy: no cierra ni
     assert.deepEqual(cola, ["opus", "oss"]);
   });
 });
+
+// Caso real (2026-12-25, 10:59): con la renovación a las 11:00, cuatro workers cerraron sin haber hecho nada.
+test("a menos de 15 minutos de renovarse la ventana de 5 h, a un worker no se le pide cerrar; al líder y por la semanal, sí", () => {
+  const pronto = estado([ent({ vuelve: AHORA + 600 })]);
+  assert.equal(correr(pronto, "w1", { PA_WORKER: "1" }), null);
+  assert.ok(correr(pronto, "l1"), "el líder recibe el aviso como siempre");
+  assert.ok(correr(estado([ent({ vuelve: AHORA + 1200 })]), "w2", { PA_WORKER: "1" }), "a 20 minutos sí se pide");
+  assert.ok(correr(estado([ent({ ventana: "7d", vuelve: AHORA + 600 })]), "w3", { PA_WORKER: "1" }), "la semanal no cambia");
+});

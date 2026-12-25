@@ -87,3 +87,67 @@ export function soltarLimite(paState: string, cuenta: string, modelo: string, en
     return false;
   }
 }
+
+/** Cuánto vale una lectura del uso para detener un trabajo que ya corre: una más vieja no detiene nada. */
+export const USO_FRESCO_S = 600;
+
+/** La ventana llena y hasta cuándo (epoch s). */
+export type AlTope = { hasta: number; ventana: VentanaCorte };
+
+/**
+ * La ventana de ese modelo que el uso guardado marca al 100 % y todavía no se reinició (la que más tarda en volver), o null. `frescaS`: sólo
+ * valen las lecturas vistas hace a lo sumo eso. Sin hora de reinicio no se sabe si sigue llena: no cuenta.
+ */
+export function usoAlTope(l: Lectura | null, modelo: string, ahora: number, frescaS = Infinity): AlTope | null {
+  if (!l) return null;
+  const m = modelo.toLowerCase();
+  const rigen: [Vista | null, VentanaCorte][] = [[l.five_hour, { ventana: "5h" }], [l.seven_day, { ventana: "7d" }]];
+  for (const x of l.por_modelo ?? []) {
+    const grupo = familiaDeLimite(x.modelo);
+    if (grupo && m.includes(grupo)) rigen.push([x, { ventana: "7d", grupo }]);
+  }
+  let tope: AlTope | null = null;
+  for (const [x, ventana] of rigen) {
+    if (!x || x.pct < 100 || x.resets_at === null || x.resets_at <= ahora || ahora - x.ts > frescaS) continue;
+    if (!tope || x.resets_at > tope.hasta) tope = { hasta: x.resets_at, ventana };
+  }
+  return tope;
+}
+
+/** La frase del corte que corresponde a esa ventana: la que `ventanaDeTexto` sabe leer. */
+export const fraseDeVentana = (v: VentanaCorte): string => (v.grupo ? `hit your ${v.grupo} limit` : v.ventana === "5h" ? "5-hour limit" : "weekly limit");
+
+/** La familia (`fable`) si el texto del corte es del límite propio del modelo que corría; "" si es de la cuenta. */
+export function familiaCortada(texto: string, modelo: string): string {
+  const g = ventanaDeTexto(texto)?.grupo;
+  return g && modelo.toLowerCase().includes(g) ? g : "";
+}
+
+/** El límite propio de una familia en una cuenta: frena sólo a sus modelos. No se llama `limite.*.hasta`, que es el de la cuenta entera. */
+export function archivoLimiteFamilia(paState: string, cuenta: string, familia: string): string {
+  return path.join(paState, `limite-familia.${familia}.${cuenta.replace(/[^A-Za-z0-9._-]/g, "-") || "claude"}`);
+}
+
+/** Hasta cuándo (epoch s) está anotado el límite propio de la familia de ese modelo, o null. Se borra si una lectura posterior dice que volvió. */
+export function limiteFamilia(paState: string, cuenta: string, modelo: string, env: NodeJS.ProcessEnv = process.env, h?: string, ahora = Math.floor(Date.now() / 1000)): number | null {
+  const grupo = familiaDeLimite(modelo);
+  if (!grupo) return null;
+  const f = archivoLimiteFamilia(paState, cuenta, grupo);
+  try {
+    const hasta = Number(readFileSync(f, "utf8"));
+    if (!(hasta > ahora)) return null;
+    if (!volvioAntes(leerUsoClaude(paState, cuenta, env, h), { desde: statSync(f).mtimeMs / 1000, modelo, ventanas: [{ ventana: "7d", grupo }] }, ahora)) return hasta;
+    rmSync(f, { force: true });
+  } catch {
+    /* sin límite anotado */
+  }
+  return null;
+}
+
+/** Lo que impide lanzar con ese modelo de Claude: una ventana al 100 % o el límite propio de su familia. null: hay lugar (o no se sabe). */
+export function claudeSinLugar(paState: string, cuenta: string, modelo: string, env: NodeJS.ProcessEnv = process.env, h?: string, ahora = Math.floor(Date.now() / 1000)): AlTope | null {
+  const tope = usoAlTope(leerUsoClaude(paState, cuenta, env, h), modelo, ahora);
+  if (tope) return tope;
+  const hasta = limiteFamilia(paState, cuenta, modelo, env, h, ahora);
+  return hasta === null ? null : { hasta, ventana: { ventana: "7d", grupo: familiaDeLimite(modelo) } };
+}

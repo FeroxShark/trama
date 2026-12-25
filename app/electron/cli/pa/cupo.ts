@@ -15,7 +15,7 @@ import { avisarFalta, type Pa } from "./entorno.ts";
 import { guardarLoHecho, notaDeLoHecho } from "./continuar.ts";
 import { esLimiteDeClaude, vuelveDeClaude } from "../../limite-claude.ts";
 import { leerEspera, MAX_RETOMAS, ponerEspera, retomaSolo } from "./espera-cupo.ts";
-import { archivoLimite, conLugar, leerUsoClaude, ventanaDeTexto, volvioAntes, type VentanaCorte } from "../../cupo-volvio.ts";
+import { archivoLimite, archivoLimiteFamilia, conLugar, familiaCortada, fraseDeVentana, leerUsoClaude, ventanaDeTexto, volvioAntes, type VentanaCorte } from "../../cupo-volvio.ts";
 import { codexResetDicho, codexSinCupo } from "./cupo-codex.ts";
 import { errorDeGrok, grokAgotadoHasta, grokSinCupo } from "./cupo-grok.ts";
 import { horaVuelve, textoLlena } from "../cupo-ventana.ts";
@@ -507,6 +507,8 @@ function corteDeCupo(pa: Pa, lz: Lanzamiento, ahoraMs: number): Corte | null {
   const res = textoResultado(salida);
   const texto = `${colaDe(lz.err)}\n${res}`;
   const ahoraS = Math.floor(ahoraMs / 1000);
+  // La detuvo `pa` al ver el uso al 100 % (lanzar.ts): no hay texto de Claude, vale la ventana que se llenó.
+  if (lz.topeUso) return { quien: "Claude", hasta: lz.topeUso.hasta, texto: fraseDeVentana(lz.topeUso.ventana), limite: true };
   if (c.motor === "codex") return codexSinCupo(texto) ? { quien: "Codex", hasta: codexResetDicho(texto, pa.env, ahoraS), texto } : null;
   if (c.motor === "grok") {
     const error = errorDeGrok(salida, colaDe(lz.err));
@@ -518,9 +520,16 @@ function corteDeCupo(pa: Pa, lz: Lanzamiento, ahoraMs: number): Corte | null {
   return { quien: "Claude", hasta: vuelveDeClaude(res, epochReset(res, pa.env, ahoraMs), ahoraMs, pa.env.TZ || undefined), texto: res, limite: esLimiteDeClaude(res, salida) };
 }
 
+/** Cuánto queda marcado un 429 de Claude que no dice cuándo vuelve. */
+const MARCA_429_S = 600;
+
 /** Marca en reparto lo que se acabó (el grupo, o ese modelo de OpenCode) y devuelve hasta cuándo (epoch ms), o null si no se sabe. */
-async function marcarCorte(pa: Pa, c: Corrida, corte: Corte): Promise<number | null> {
-  const hastaArgs = corte.hasta !== null ? ["--hasta", iso(corte.hasta)] : [];
+async function marcarCorte(pa: Pa, c: Corrida, corte: Corte, ahoraS: number): Promise<number | null> {
+  // El límite propio de una familia (Fable) no se marca en reparto: `--agotar` cerraría todo Claude. Queda en su archivo (seguirTrasCorte).
+  if (corte.quien === "Claude" && familiaCortada(corte.texto, c.modelo)) return corte.hasta !== null ? corte.hasta * 1000 : null;
+  // Un 429 suelto es del momento: sin hora, reparto lo dejaría marcado hasta que se reinicie la ventana de 5 h.
+  const vuelve = corte.hasta ?? (corte.quien === "Claude" && !corte.limite ? ahoraS + MARCA_429_S : null);
+  const hastaArgs = vuelve !== null ? ["--hasta", iso(vuelve)] : [];
   let dicho = "";
   if (c.motor === "dsh") {
     if (!esNvidia(c.modelo)) await repartoProceso(pa).opencodeLimite?.(corte.texto);
@@ -532,13 +541,15 @@ async function marcarCorte(pa: Pa, c: Corrida, corte: Corte): Promise<number | n
 }
 
 /** El candidato que ofrece reparto tras el corte, ya con su cuenta y chequeado; un texto = por qué no hay. */
-async function candidatoTrasCorte(pa: Pa, l: Llamada, c: Corrida, tipo: string, motores: Partial<Motores>, mismoVale: boolean): Promise<{ cand: Candidato; cuenta: { cuenta: string; env: NonNullable<Corrida["cuentaEnv"]> }; otroMotor: boolean } | { no: string; antes: number | null }> {
+async function candidatoTrasCorte(pa: Pa, l: Llamada, c: Corrida, tipo: string, motores: Partial<Motores>, mismoVale: boolean, corteTexto: string): Promise<{ cand: Candidato; cuenta: { cuenta: string; env: NonNullable<Corrida["cuentaEnv"]> }; otroMotor: boolean } | { no: string; antes: number | null }> {
   const mAnt = c.modelo;
   const cAnt = c.cuenta;
   // Se agotó el grupo de ESA cuenta; el siguiente candidato es del mismo proveedor (en la misma cuenta) o de otro, nunca de otra cuenta.
   const pAnt = proveedorDe(mAnt);
   // la marca es de recién: una lectura que todavía no se enteró del corte no la borra en este pedido
-  const r = await reparto(pa, ["--tipo", tipo, ...(pAnt ? ["--mismo-proveedor", pAnt] : []), "--json"], true, mismoVale ? {} : { REPARTO_MARCA_FIRME: "1" });
+  // la familia con su límite propio (Fable) no queda marcada en reparto: se le dice que no la ofrezca
+  const familia = familiaCortada(corteTexto, mAnt);
+  const r = await reparto(pa, ["--tipo", tipo, ...(pAnt ? ["--mismo-proveedor", pAnt] : []), "--json"], true, mismoVale ? {} : { REPARTO_MARCA_FIRME: "1", ...(familia ? { REPARTO_NO_DISPONIBLE: `claude-${familia}*` } : {}) });
   const cand = candidatoDe(r.rc === 0 ? r.salida : "");
   const antes = Date.parse(/"vuelve_antes": ?"([^"]+)"/.exec(r.salida)?.[1] ?? "");
   const no = (x: string) => ({ no: x, antes: Number.isFinite(antes) ? antes : null });
@@ -628,15 +639,18 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
   const { io } = pa;
   const mAnt = c.modelo;
   lz.cupoCorte = true;
+  const familia = corte.quien === "Claude" ? familiaCortada(corte.texto, mAnt) : "";
+  // El límite de la cuenta, o sólo el de la familia: que se acabe Fable no frena a Sonnet ni a Opus.
+  const archivo = familia ? archivoLimiteFamilia(pa.state, c.cuenta, familia) : limiteDe(pa, c.cuenta);
   if (corte.quien === "Claude" && corte.hasta !== null) {
     try {
-      writeFileSync(limiteDe(pa, c.cuenta), String(corte.hasta));
+      writeFileSync(archivo, String(corte.hasta));
     } catch {
       /* nada */
     }
   }
   if (!comandoReparto(pa)) return false;
-  let vuelve = await marcarCorte(pa, c, corte);
+  let vuelve = await marcarCorte(pa, c, corte, Math.floor(reloj.ahora() / 1000));
   const hecho = await guardarLoHecho(pa, lz);
   const quien = `${corte.quien} dijo límite (sin cupo) con ${mAnt}`;
   if (hecho === "ajeno") {
@@ -664,7 +678,7 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
   const esperar = async (hastaMs: number) => {
     const como = await esperarVuelta(pa, lz, hastaMs, reloj, puerta, volvio);
     if (como === "antes") {
-      rmSync(archivoLimite(pa.state, c.cuenta), { force: true });
+      rmSync(familia ? archivo : archivoLimite(pa.state, c.cuenta), { force: true });
       io.err(`pa: el cupo de ${mAnt} volvió antes de la hora.\n`);
     }
     return como !== "";
@@ -673,7 +687,7 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
   let porque = l.repartoTipoRelanzable ? "" : "se pidió ese modelo con -m y no lo cambio";
   for (let vuelta = 0; ; vuelta++) {
     if (tipo && (l.politica.sinCupo === "otro" || vuelta > 0) && !(retoma && vuelta > 0)) {
-      const x = await candidatoTrasCorte(pa, l, c, tipo, motores, vuelta > 0);
+      const x = await candidatoTrasCorte(pa, l, c, tipo, motores, vuelta > 0, corte.texto);
       if ("cand" in x) {
         const { cand, cuenta, otroMotor } = x;
         const cTxt = cuenta.cuenta !== c.cuenta && !["", "claude", "google", "chatgpt", "grok"].includes(cuenta.cuenta) ? ` (cuenta ${cuenta.cuenta})` : "";

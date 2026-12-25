@@ -12,7 +12,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { archivoLimite } from "../../cupo-volvio.ts";
+import { archivoLimite, archivoLimiteFamilia, familiaCortada, fraseDeVentana, leerUsoClaude, usoAlTope, USO_FRESCO_S, type AlTope } from "../../cupo-volvio.ts";
 import { esLimiteDeClaude, vuelveDeClaude } from "../../limite-claude.ts";
 import { leerEspera, MAX_RETOMAS, quitarEspera } from "./espera-cupo.ts";
 import { agregarLinea, escribirAtomico, escribirAtomicoSync } from "../base/archivo.ts";
@@ -246,6 +246,8 @@ export interface Lanzamiento {
   cierre?: { sid: string };
   /** Los modelos que se cortaron por cupo antes del último (la corrida siguió con otro, o con el mismo al volver). */
   cortes?: string[];
+  /** La detuvo `pa` porque el uso guardado marca esa ventana al 100 %: es un corte por cupo (`relanzarPorCupo`). */
+  topeUso?: AlTope;
   /** Bajaron la corrida (TERM, --matar): la espera de cupo de `relanzarPorCupo` no sigue. */
   matado?: boolean;
   /** La tarea sin la nota de «ya está empezada» (continuar.ts), para no apilar notas si se corta otra vez. */
@@ -1251,6 +1253,25 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
   o.senal?.addEventListener("abort", matar);
   if (o.senal?.aborted) matar();
 
+  // Al 100 %, `claude -p` no se corta si la cuenta tiene uso extra: sigue y se cobra aparte sin avisar (con `--output-format json` no llega el
+  // `rate_limit_event`). Se mira lo que Trama ya guarda y se detiene; una lectura vieja no detiene nada.
+  const vigilarUso = (): (() => void) => {
+    if ((c.motor ?? "claude") !== "claude" || c.local) return () => {};
+    const reloj = setInterval(() => {
+      if (matado || !l.hijo || l.topeUso) return;
+      const tope = usoAlTope(leerUsoClaude(pa.state, c.cuenta, pa.env, pa.home), c.modelo, ahoraS(), USO_FRESCO_S);
+      if (!tope) return;
+      l.topeUso = tope;
+      io.err(`pa: el uso de Claude llegó al 100 % (${fraseDeVentana(tope.ventana)}): detengo el worker de '${c.slug}' para que no gaste por fuera de la suscripción.\n`);
+      try {
+        matarArbol(l.hijo, "SIGTERM", { plat: pa.plat });
+      } catch {
+        /* ya no estaba */
+      }
+    }, (Number(pa.env.PA_USO_MIRAR_S) || 30) * 1000);
+    return () => clearInterval(reloj);
+  };
+
   const correr = async (): Promise<number> => {
     if (matado) return 130;
     const alArrancar = (pid: number) => {
@@ -1258,8 +1279,13 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       escribirRunning(l);
       if (matado) matar();
     };
-    const rc = o.ejecutar ? await o.ejecutar(l, { alArrancar }) : await correrClaude(l, { claude: o.claude, alArrancar });
+    l.topeUso = undefined;
+    const dejarDeMirar = vigilarUso();
+    const rc = await (o.ejecutar ? o.ejecutar(l, { alArrancar }) : correrClaude(l, { claude: o.claude, alArrancar })).finally(dejarDeMirar);
     l.hijo = null;
+    // Terminó bien justo cuando se lo iba a detener: no hay corte.
+    const fin = leerSalida(l.out);
+    if (rc === 0 && typeof fin?.result === "string" && fin.is_error !== true) l.topeUso = undefined;
     // El motor ya salió pero la corrida sigue viva (decide si la retoma otro, espera el cupo o cierra): el `.running` pasa a nombre de pa,
     // así nadie la da por muerta ni le poda la rama todavía vacía (`ramaEnUsoVivo`, worktrees.ts).
     escribirRunning(l);
@@ -1330,7 +1356,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
 
   const res = () => textoResultado(leerSalida(l.out));
   const esError = () => leerSalida(l.out)?.is_error === true;
-  const fallo = (rc: number) => rc !== 0 || esError();
+  const fallo = (rc: number) => rc !== 0 || esError() || l.topeUso !== undefined;
   const leerErr = () => {
     try {
       return readFileSync(l.err, "utf8");
@@ -1457,20 +1483,22 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       return salir(97);
     }
     // 1. límite de sesión de la suscripción: no se arregla reintentando.
-    const deClaude = (c.motor === undefined || c.motor === "claude") && esLimiteDeClaude(texto, leerSalida(l.out));
+    const deClaude = (c.motor === undefined || c.motor === "claude") && (l.topeUso !== undefined || esLimiteDeClaude(texto, leerSalida(l.out)));
     if (deClaude || texto.includes("session limit")) {
       const suelta = epochReset(texto, pa.env);
-      const hasta = deClaude ? vuelveDeClaude(texto, suelta, Date.now(), pa.env.TZ || undefined) : suelta;
+      const hasta = l.topeUso ? l.topeUso.hasta : deClaude ? vuelveDeClaude(texto, suelta, Date.now(), pa.env.TZ || undefined) : suelta;
+      // el límite propio de una familia (Fable) frena sólo a sus modelos, no a la cuenta
+      const familia = deClaude ? familiaCortada(l.topeUso ? fraseDeVentana(l.topeUso.ventana) : texto, c.modelo) : "";
       const retomas = leerEspera(l.dir, c.ts)?.retomas ?? 0;
       if (!l.esperaCupo && retomas >= MAX_RETOMAS) io.err(`pa: límite de Claude: la corrida ya siguió sola ${retomas} veces y se volvió a cortar; no insisto.\n`);
       if (!l.esperaCupo && retomas >= MAX_RETOMAS) await hiloPoner(l.dir, c.ts, "cupo_retomas", String(retomas)).catch(() => {});
       if (hasta !== null) {
         try {
-          writeFileSync(limiteDe(pa, c.cuenta), String(hasta));
+          writeFileSync(familia ? archivoLimiteFamilia(pa.state, c.cuenta, familia) : limiteDe(pa, c.cuenta), String(hasta));
         } catch {
           /* nada */
         }
-        io.err(`pa: límite de sesión de la suscripción. Se libera ${horaMinuto(hasta, pa.env.TZ)}. Sesión de '${c.slug}' INTACTA.\n`);
+        io.err(`pa: límite de ${familia ? `la familia ${familia} (los demás modelos de Claude siguen)` : "sesión de la suscripción"}. Se libera ${horaMinuto(hasta, pa.env.TZ)}. Sesión de '${c.slug}' INTACTA.\n`);
       } else {
         io.err(`pa: límite de sesión de la suscripción (no pude parsear la hora de reset). Sesión de '${c.slug}' INTACTA.\n`);
       }

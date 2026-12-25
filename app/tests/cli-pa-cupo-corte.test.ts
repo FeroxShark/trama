@@ -46,6 +46,7 @@ function armar(o: { motor: string; modelo: string; corte: string; ofertas?: obje
   const rep = path.join(dir, "reparto");
   writeFileSync(rep, `#!/bin/sh
 echo "$*" >> '${dir}/llamadas'
+[ "$1" = --tipo ] && echo "$REPARTO_NO_DISPONIBLE" >> '${dir}/no-disponible'
 case "$1" in
 --agotar) ${(o.agotarMudo ?? o.motor === "claude") ? ":" : `echo "grupo agotado hasta ${VUELVE}"`};;
 --enfriado) echo "${VUELVE}";;
@@ -79,7 +80,7 @@ esac
   } };
   const ok = async () => "";
   const hook = () => relanzarPorCupo(pa, l, { chequearCodex: ok, chequearDsh: ok, chequearGemini: ok }, reloj, o.puerta)(lz, 1);
-  return { estado: pa.state, reloj, modelos: path.join(dir, "no"), c, lz, git, hook, avisos: () => avisos, colas, ahora: () => t, llamadas: () => readFileSync(path.join(dir, "llamadas"), "utf8") };
+  return { estado: pa.state, reloj, modelos: path.join(dir, "no"), c, lz, git, hook, avisos: () => avisos, colas, ahora: () => t, llamadas: () => readFileSync(path.join(dir, "llamadas"), "utf8"), noDisponible: () => readFileSync(path.join(dir, "no-disponible"), "utf8") };
 }
 
 const CODEX = { motor: "codex", modelo: "codex:gpt-6.2-sol-high", corte: "You've hit your usage limit. Try again later." };
@@ -356,4 +357,22 @@ test("volvió la de 5 h pero la semanal sigue cerrada por cupo bajo: espera a é
   }), true);
   assert.ok(t.ahora() >= semana * 1000);
   assert.ok(vueltas < 10_000);
+});
+
+// --- Un límite ajeno no para a todos (2026-12-25).
+test("un 429 sin hora se marca 10 minutos, no la ventana de 5 h entera", async () => {
+  const t = armar({ ...CLAUDE, corte: "API Error: 429 rate limit", tipo: "codigo-multi", ofertas: [NEON] });
+  await t.hook();
+  assert.match(t.llamadas(), /^--agotar claude-opus-5-6 --hasta 2026-12-12T12:10:00(\.000)?Z$/m);
+});
+
+const FABLE = { motor: "claude", modelo: "claude-fable-5-2", corte: "You've hit your Fable limit · resets Dec 15, 8am (UTC)" };
+
+test("el límite propio de Fable no anota el de la cuenta ni marca todo Claude: sólo esa familia", async () => {
+  const t = armar({ ...FABLE, tipo: "codigo-multi", ofertas: [{ modelo: "claude-opus-5-6", effort: "high", motivo: "con cupo" }] });
+  assert.equal(await t.hook(), true);
+  assert.equal(t.c.modelo, "claude-opus-5-6", "sigue con otro Claude");
+  assert.doesNotMatch(t.llamadas(), /^--agotar/m, "--agotar marcaría todo Claude");
+  assert.equal(existsSync(path.join(t.estado, "limite.hasta")), false);
+  assert.match(t.noDisponible(), /claude-fable/, "y a reparto no le vale Fable en este relanzamiento");
 });

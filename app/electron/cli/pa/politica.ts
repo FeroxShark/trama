@@ -21,7 +21,8 @@ import { topeDeTurnos, type Opciones } from "./opciones.ts";
 import { deducirTipo, TIPO_DE_RESPALDO, TIPOS_EXPLICADOS } from "./tipo-tarea.ts";
 import { ENV_JEFE_MAQUINA } from "./async.ts";
 import { topeReparto, type Cuentas, type Reparto } from "./programas.ts";
-import { soltarLimite } from "../../cupo-volvio.ts";
+import { claudeSinLugar, limiteFamilia, soltarLimite } from "../../cupo-volvio.ts";
+import { familiaDeLimite } from "../../cierre-cupo.ts";
 import { resolverRubrica, type Rubrica } from "./rubrica.ts";
 import { esperaVentana, frenoDeVentanas, textoLlena } from "../cupo-ventana.ts";
 import { slugDeNombre } from "../../slug.ts";
@@ -664,6 +665,9 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
         if (/^[0-9]+$/.test(hasta) && Number(hasta) > ahoraS() && !soltarLimite(pa.state, l.cuentaUsada, l.modelo, env, pa.home)) {
           motivo = `la cuenta ${l.cuentaUsada || "claude"} tiene el límite de sesión de la suscripción`;
           patrones = ["claude-*"];
+        } else if (limiteFamilia(pa.state, l.cuentaUsada, l.modelo, env, pa.home, ahoraS()) !== null) {
+          motivo = `la cuenta ${l.cuentaUsada || "claude"} tiene el límite propio de ese modelo`;
+          patrones = [`claude-${familiaDeLimite(l.modelo)}*`];
         }
       }
       if (!motivo) {
@@ -919,6 +923,19 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
         );
         l.esfuerzo = ok[0]!;
       }
+    }
+  }
+  // Con la ventana de Claude al 100 % (o el límite propio del modelo) no se lanza, ni aunque reparto diga «todo lleno, va el más barato» o venga
+  // con -m: con el uso extra activado el trabajo entero se cobra aparte. Con --async espera el reinicio si entra en lo que `pa` espera.
+  if (l.lanza && !env.PA_ASYNC && l.motor === "claude" && !esLocal(l.modelo) && !env.PA_ESPERA_HASTA && !env.PA_REPARTO_ESPERAR) {
+    const tope = claudeSinLugar(pa.state, l.cuentaUsada, l.modelo, env, pa.home, ahoraS());
+    if (tope) {
+      const vuelve = new Date(tope.hasta * 1000).toISOString();
+      const texto = `${l.modelo}: ${textoLlena(tope.ventana.ventana, vuelve, new Date(ahoraS() * 1000))}`;
+      const topeMin = Number(env.PA_GEMINI_ESPERA_MAX_MIN);
+      const espera = (tope.hasta - ahoraS()) / 60 <= (env.PA_GEMINI_ESPERA_MAX_MIN && Number.isFinite(topeMin) ? topeMin : 720);
+      if (l.async && espera && l.politica.sinCupo !== "fallar") dejarEnCola(texto, vuelve);
+      else corta(pa, 76, `pa: ${texto} (100 % usado). No lanzo, para no gastar por fuera de la suscripción; con otra suscripción: -m <modelo>.`);
     }
   }
   return l;
