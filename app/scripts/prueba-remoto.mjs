@@ -189,7 +189,17 @@ async function pagina(cdpPuerto, url = null) {
     });
   };
   const dice = (texto) => hasta((t) => [...document.querySelectorAll(".conv .el")].some((e) => e.textContent.includes(t)), texto, texto);
-  return { en, hasta, tecla, mandar, dice, cerrar: () => ws.close() };
+  // La lista agrupa por proyecto y lo que no está caliente queda plegado en su carpeta: se despliegan todas, como con el dedo o el mouse
+  // (en la computadora, tocar una carpeta quieta abre su menú y de ahí «Ver todos»).
+  async function desplegar() {
+    for (const c of (await en(() => [...document.querySelectorAll('.gl-cab[aria-expanded="false"]')].map((e) => e.dataset.carpeta))) ?? []) {
+      await en((c) => document.querySelector(`.gl-cab[data-carpeta="${CSS.escape(c)}"][aria-expanded="false"]`)?.click(), c);
+      await espera(150);
+      await en(() => document.querySelector(".mp-todos")?.click());
+      await espera(150);
+    }
+  }
+  return { en, hasta, tecla, mandar, dice, desplegar, cerrar: () => ws.close() };
 }
 
 const procesos = [];
@@ -253,6 +263,8 @@ try {
     const celu = await pagina(cdpNav, url);
     const pc = await pagina(cdpApp);
     ok(await celu.hasta(() => typeof window.hilos?.lider?.mandar === "function" && !("require" in window), "window.hilos"), "navegador: está window.hilos (y no es Electron)");
+    ok(await celu.hasta(() => ["atlas", "brote", "cauce"].every((p) => document.querySelector(`.gl-cab[data-carpeta="${p}"]`)), "carpetas"), "navegador: llegan las carpetas de pa-falso");
+    await celu.desplegar();
     ok(await celu.hasta(() => document.querySelectorAll("[data-fila]").length >= 3, "filas"), "navegador: llegan las filas de pa-falso");
     ok(await celu.en(() => document.documentElement.lang === "es" || new URLSearchParams(location.search).has("idioma")), "navegador: la página recibió la configuración de la ventana");
     ok(await celu.en(() => !!document.querySelector('link[rel="manifest"]')), "navegador: el manifest está enlazado");
@@ -266,15 +278,24 @@ try {
     ok(arranques() >= 1, "el líder es el claude falso");
 
     // En la ventana de la PC aparece ese líder, con lo que contestó.
-    const sid = await pc.hasta(() => document.querySelector(".lider[data-lider]:not([data-lider='s-falso-lider'])")?.dataset.lider, "líder en la barra de la PC");
+    // El falso no deja transcript, así que ese chat no queda entre los calientes: está en su carpeta.
+    const nuevo = () => document.querySelector("[data-lider]:not([data-lider='s-falso-lider'])")?.dataset.lider;
+    await pc.hasta(() => !!document.querySelector(".gl-cab"), "la barra de la PC");
+    let sid = null;
+    for (let i = 0; i < 20 && !sid; i++) {
+      await pc.desplegar();
+      sid = await pc.en(nuevo);
+      if (!sid) await espera(500);
+    }
     ok(!!sid, `PC: el líder que abrió el celular está en la barra (${sid})`);
-    await pc.en((sid) => (document.querySelector(`.lider[data-lider="${sid}"] .wbtn`) ?? document.querySelector(`.lider[data-lider="${sid}"]`)).click(), sid);
+    await pc.en((sid) => document.querySelector(`[data-lider="${sid}"]`)?.click(), sid);
     ok(await pc.dice("eco: hola desde el celu"), "PC: se ve lo que contestó");
 
     // Y al revés: desde la PC se le sigue hablando y el celular lo ve en vivo.
     ok(await pc.mandar("y esto desde la pc"), "PC: se le escribe al mismo líder");
     ok(await pc.dice("eco: y esto desde la pc"), "PC: la respuesta llega");
     ok(await celu.dice("eco: y esto desde la pc"), "navegador: la respuesta a lo de la PC se ve sin tocar nada");
+    await pc.desplegar();
     ok(await pc.hasta(() => document.querySelectorAll("[data-fila]").length >= 3, "filas de la PC"), "PC: la ventana sigue con sus filas");
 
     // El texto del líder se ve mientras llega, también por la red: los pedazos salen juntados por el flujo de avisos.
