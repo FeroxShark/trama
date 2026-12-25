@@ -10,7 +10,7 @@
 import { agyIdDeNombre, agyParsearModelos, esAgyIgnorado } from "../agy-modelos.ts";
 export { agyIdDeNombre, agyParsearModelos };
 import { spawn, spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, readSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { envSinNavegador, fijarAlmacenAgy, hallarAgy, hallarClaude, hallarCodex } from "../binario.ts";
@@ -39,6 +39,7 @@ import {
   type Fila,
 } from "./reparto-costo.ts";
 import { fuentesUso, leerUsoClaude, volvioAntes } from "../cupo-volvio.ts";
+import { guardadosDe, regaloDe } from "../reinicios-cupo.ts";
 import { configTrama, estadoHilos, estadoPa, plataformaActual, type Plataforma } from "../rutas.ts";
 import { lanzarSuelto, pidDeCorrida, pidDeRunning } from "./base/proc.ts";
 import { piezaMotor, type PiezaMotor } from "./pa/entorno.ts";
@@ -1448,8 +1449,12 @@ function cuposClaude(estado: string | undefined, now: Date, cuenta: Obj | null =
   const conSuHora = (o: Obj): Obj => (oculto(o, "_hora", horas.length ? Math.min(...horas) : null), o);
   const modelos = [...porModelo.entries()].map(([nombre, m]) => ({ id: familiaDeLimite(nombre) || nombre.toLowerCase(), nombre, ventanas: [ventana("7d", m[1], m[2] !== null ? iso(new Date(m[2] * 1000)) : null)] }));
   const extra = modelos.length ? { modelos } : {};
-  if (!cuenta) return conSuHora({ id: "claude", nombre: "Claude", ventanas: vent, ...extra });
-  return conSuHora({ id: cuenta.id, nombre: cuenta.nombre, proveedor: "claude", cuenta: cuenta.id, ventanas: vent, ...extra });
+  const base: Obj = !cuenta
+    ? { id: "claude", nombre: "Claude", ventanas: vent, ...extra }
+    : { id: cuenta.id, nombre: cuenta.nombre, proveedor: "claude", cuenta: cuenta.id, ventanas: vent, ...extra };
+  const regalo = regaloDeClave(CLAUDE_OFICIAL + suf(get(cuenta, "id")), now);
+  if (regalo) base.regalo = regalo; // sólo si existe: sin regalo el JSON queda byte a byte como siempre
+  return conSuHora(base);
 }
 
 function ttlCache(j: unknown): number {
@@ -1582,6 +1587,48 @@ function lineasJson(f: string): Obj[] {
 
 const leerHistorialCupos = (): MuestraCupo[] => lineasJson(rutaHistorialCupos()).filter((m) => esNumPy(m.t) && esNumPy(m.usado) && typeof m.clave === "string") as MuestraCupo[];
 
+/** Cola del historial que alcanza para los regalos (el archivo ya se recorta a HISTORIAL_CUPOS_MAX al anotar). */
+const COLA_HISTORIAL_BYTES = 256 * 1024;
+/** El historial leído una sola vez por corrida; `anotarLectura` le suma lo que anota para no releer el archivo. */
+let historialParaRegalo: MuestraCupo[] | null = null;
+
+function leerColaHistorialCupos(): MuestraCupo[] {
+  if (historialParaRegalo) return historialParaRegalo;
+  const f = rutaHistorialCupos();
+  let fd: number | null = null;
+  try {
+    fd = openSync(f, "r");
+    const tam = statSync(f).size;
+    const desde = Math.max(0, tam - COLA_HISTORIAL_BYTES);
+    const buf = Buffer.alloc(tam - desde);
+    readSync(fd, buf, 0, buf.length, desde);
+    let texto = buf.toString("utf8");
+    if (desde > 0) {
+      const corte = texto.indexOf("\n"); // la primera línea salió cortada: no vale
+      texto = corte >= 0 ? texto.slice(corte + 1) : "";
+    }
+    historialParaRegalo = texto
+      .split("\n")
+      .filter(Boolean)
+      .flatMap((x) => {
+        try {
+          const j = JSON.parse(x) as unknown;
+          return esDict(j) && esNumPy(j.t) && esNumPy(j.usado) && typeof j.clave === "string" ? [(j as MuestraCupo)] : [];
+        } catch {
+          return []; // línea rota: se saltea
+        }
+      });
+  } catch {
+    historialParaRegalo = [];
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
+  return historialParaRegalo;
+}
+
+/** El regalo vigente de una clave, si lo hay (reinicios-cupo.ts). */
+const regaloDeClave = (clave: string, now: Date) => regaloDe(leerColaHistorialCupos(), clave, now);
+
 function anotarLectura(tS: number, grupos: { clave: string; ventanas: Obj[] }[]): void {
   const nuevas = grupos.flatMap((g) => g.ventanas.filter((w) => esNumPy(get(w, "usado"))).map((w): MuestraCupo => ({ t: Math.round(tS), clave: g.clave, ventana: w.id, usado: Number(w.usado), vuelve: (parseIso(get(w, "vuelve"))?.getTime() ?? NaN) / 1000 || null })));
   if (!nuevas.length || !Number.isFinite(tS)) return;
@@ -1595,6 +1642,7 @@ function anotarLectura(tS: number, grupos: { clave: string; ventanas: Obj[] }[])
     mkdirSync(path.dirname(f), { recursive: true });
     writeFileSync(tmp, texto);
     renameSync(tmp, f);
+    if (historialParaRegalo) historialParaRegalo.push(...nuevas); // la cola ya leída queda al día sin releer el archivo
   } catch {
     rmSync(tmp, { force: true }); // sin historial: valen los pisos
   }
@@ -1754,11 +1802,13 @@ function idGrupo(nombre: unknown): string {
 function cuposGoogle(cfg: Obj, state: string, now: Date, cuenta: Obj | null = null): Obj {
   const j = quotaAgy(state, now, cuenta);
   const porId: Obj = {};
+  const bucketsPorGid: Record<string, string[]> = {}; // ids de bucket de cada grupo (para los reinicios guardados)
   if (j) {
     for (const g of get(get(get(j, "command", {}), "data", {}), "groups", [])) {
       const gid = idGrupo(get(g, "name"));
       const vs: Obj = {};
       for (const b of get(g, "buckets", [])) {
+        if (typeof get(b, "id") === "string") (bucketsPorGid[gid] ??= []).push(get(b, "id"));
         const w = ({ weekly: "7d", "5h": "5h" } as Obj)[get(b, "window")];
         const rf = get(b, "remaining_fraction");
         const rt = parseIso(get(b, "reset_time"));
@@ -1780,6 +1830,12 @@ function cuposGoogle(cfg: Obj, state: string, now: Date, cuenta: Obj | null = nu
     grupos.push(g);
   }
   if (j && LECTURAS_NUEVAS.delete(j)) anotarLectura(LEIDO_QUOTA.get(j)! / 1000, grupos.map((g) => ({ clave: g.id + suf(get(cuenta, "id")), ventanas: g.ventanas })));
+  for (const g of grupos) {
+    const regalo = regaloDeClave(g.id + suf(get(cuenta, "id")), now);
+    if (regalo) g.regalo = regalo;
+    const guardados = j ? guardadosDe(j, bucketsPorGid[g.id] ?? [], now) : null;
+    if (guardados) g.guardados = guardados; // sólo si existen: sin ellos el JSON queda byte a byte como siempre
+  }
   const ms = modelosAgy(state, cuenta);
   const extra: Obj = ms !== null ? { agy_modelos: ms } : {}; // sin la lista (agy no contestó) reparto no filtra: se prueba y agy dirá
   if (!cuenta) return { id: "google", nombre: "Google AI Pro", grupos, ...extra };
@@ -2246,6 +2302,8 @@ function cuposOpenai(cfg: Obj, now: Date, lectura?: LecturaCodex | null): Obj {
     if (verdad(h)) g.hasta = h;
     // una ventana que el plan no tiene no viene en la lectura: para la marca de agotado valen las que sí
     oculto(g, "_lectura", { hora: vs._hora ?? null, ventanas: wids.map((w) => vs[w]).filter(Boolean) });
+    const regalo = regaloDeClave(gid, now); // en el historial, Codex anota con la clave del grupo, sin sufijo de cuenta
+    if (regalo) g.regalo = regalo; // sólo si existe: sin regalo el JSON queda byte a byte como siempre
     grupos.push(g);
   }
   return { id: "openai", nombre: "ChatGPT", grupos };
@@ -4777,15 +4835,38 @@ function caminosHoy(cfg: Obj, cupos: Obj, now: Date): string {
 }
 
 // --- main --------------------------------------------------------------------------------------------
-function textoCupos(d: Obj, now: Date): string {
+/** «24/12 a las 20:17» en hora local, o null si la fecha no se puede leer. */
+function fechaHoraCriolla(v: unknown): string | null {
+  const d = parseIso(v);
+  if (!d) return null;
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} a las ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** La línea del regalo para la salida en texto, o null si no hay regalo legible. */
+function lineaRegalo(r: unknown): string | null {
+  if (!esDict(r)) return null;
+  const cuando = fechaHoraCriolla(r.cuando);
+  const vence = fechaHoraCriolla(r.vence);
+  if (!cuando || !vence) return null;
+  return `regalo: se llenó antes de la hora el ${cuando}; vence el ${vence}`;
+}
+
+export function textoCupos(d: Obj, now: Date): string {
   const L = [`Cupos leídos ${pyStr(get(d, "leido", "?"))}`];
   for (const s of get(d, "suscripciones", [])) {
     if (!tieneGrupos(s)) {
       L.push(`${s.nombre}: ${ventanasTxt(get(s, "ventanas", []), now)}${verdad(get(s, "nota")) ? `  (${s.nota})` : ""}`);
+      const regalo = lineaRegalo(get(s, "regalo"));
+      if (regalo) L.push(`  ${regalo}`);
       for (const m of get(s, "modelos", []) || []) L.push(`  ${get(m, "nombre", get(m, "id"))}: ${ventanasTxt(get(m, "ventanas", []), now)}`);
     } else {
       L.push(`${s.nombre}:`);
-      for (const g of get(s, "grupos", []) || []) L.push(`  ${g.nombre}: ${ventanasTxt(get(g, "ventanas", []), now)}${verdad(get(g, "hasta")) ? `  (hasta el ${g.hasta})` : ""}`);
+      for (const g of get(s, "grupos", []) || []) {
+        L.push(`  ${g.nombre}: ${ventanasTxt(get(g, "ventanas", []), now)}${verdad(get(g, "hasta")) ? `  (hasta el ${g.hasta})` : ""}`);
+        const regalo = lineaRegalo(get(g, "regalo"));
+        if (regalo) L.push(`    ${regalo}`);
+      }
     }
   }
   return L.join("\n");
