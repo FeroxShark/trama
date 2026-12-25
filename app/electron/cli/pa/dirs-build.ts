@@ -71,6 +71,7 @@ async function clasificar(git: GitDe, wt: string, rel: string): Promise<{ clase:
 /**
  * De las carpetas candidatas de `wt`: `fuera`, lo que no se commitea ni cuenta como cambio (relativas); `borrables`, lo que se puede borrar
  * porque se vuelve a armar; `grandes`, lo que puede ser de alguien y pasó el tope (también está en `fuera`).
+ * OJO: `fuera` NO quiere decir «lo puso pa»: tiene salidas y carpetas enormes que pueden ser trabajo. Para borrar, sólo `borrables`.
  */
 export async function repartir(git: GitDe, wt: string, rels: readonly string[]): Promise<{ fuera: string[]; borrables: string[]; grandes: string[] }> {
   const r = { fuera: [] as string[], borrables: [] as string[], grandes: [] as string[] };

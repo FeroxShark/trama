@@ -159,9 +159,9 @@ async function puestoViejo(pa: Pa, w: { nombre: string; ruta: string }, dias: nu
   const alcanza = await gi(pa, w.ruta, ["for-each-ref", "--contains", "HEAD", "--count=1", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags"]);
   if (alcanza.codigo !== 0 || !alcanza.salida.trim()) return null;
   // nada sin commitear salvo lo que puso pa (enlaces de cachés y dirs de build sin trackear)
-  const st = await gi(pa, w.ruta, ["status", "--porcelain"]);
+  const st = await gi(pa, w.ruta, ["status", "--porcelain", "--untracked-files=normal"]);
   if (st.codigo !== 0) return null;
-  const builds = await dirsDeBuild(proy(pa, w.nombre.split("@")[0]!), w.ruta);
+  const builds = await dirsDeBuild(proy(pa, w.nombre.split("@")[0]!), w.ruta, true); // sólo lo que se vuelve a armar: un `dist` que no se sabe qué es puede ser trabajo
   for (const l of st.salida.split("\n")) {
     if (!l) continue;
     const p = rutaPorcelain(l).replace(/\/$/, "");

@@ -113,3 +113,23 @@ test("la automática ve los archivos nuevos aunque git esté configurado para no
   await x.limpiar("--si", "--fondo");
   assert.ok(existsSync(path.join(x.wts[0]!, "notas.txt")));
 });
+
+test("un dist enorme o sin código puede ser trabajo: no se borra el puesto, ni a mano ni sola", async () => {
+  const casos = [
+    (wt: string) => { for (let i = 0; i < 300; i++) pon(`dist/m${i}.ts`)(wt); },
+    pon("dist/informe.pdf"),
+  ];
+  for (const args of [["--si"], ["--si", "--fondo"]]) {
+    const x = escenario(casos);
+    const o = await x.limpiar(...args);
+    assert.ok(existsSync(path.join(x.wts[0]!, "dist/m299.ts")), o);
+    assert.ok(existsSync(path.join(x.wts[1]!, "dist/informe.pdf")), o);
+  }
+});
+
+test("a mano tampoco se borra un puesto con archivos nuevos que git está configurado para no mostrar", async () => {
+  const x = escenario([pon("notas.txt")]);
+  git(x.repo, "config", "status.showUntrackedFiles", "no");
+  await x.limpiar("--si");
+  assert.ok(existsSync(path.join(x.wts[0]!, "notas.txt")));
+});

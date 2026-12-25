@@ -491,7 +491,7 @@ const SUELTOS_CONOCIDOS = /\.(tsbuildinfo|pyc)$/;
 export async function archivosAjenos(x: Proyecto, wt: string, ppal: string): Promise<string[] | null> {
   const r = await g(x, wt, ["status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching"]);
   if (r.codigo !== 0) return null;
-  const builds = await dirsDeBuild(x, wt);
+  const builds = await dirsDeBuild(x, wt, true); // `fuera` trae carpetas que pueden ser trabajo
   const dePa = (rel: string, ignorado: boolean) => {
     if (rel.split("/").some((s) => (ignorado ? NOMBRES_BUILD : SOLO_HERRAMIENTA).has(s) || SALIDAS_CONOCIDAS.has(s)) || SUELTOS_CONOCIDOS.test(rel)) return true;
     if (builds.some((b) => rel === b || rel.startsWith(`${b}/`))) return true;
