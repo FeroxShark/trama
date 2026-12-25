@@ -1,5 +1,5 @@
 // Lo puro de «Qué cambió»: qué escenas tocan, cuántos cambios quedan para el historial y cuándo no se abre sola. Sin React ni fuente.
-import { compararVersiones, versionNormal, type Entrada } from "../../electron/novedades-cambios";
+import { compararVersiones, versionNormal, type Entrada } from "../../electron/novedades-cambios.ts";
 import type { Escena } from "./tipos";
 
 export const TOPE = 5;
