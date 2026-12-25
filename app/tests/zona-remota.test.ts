@@ -13,7 +13,10 @@ import { crearCacheImagenesRemotas } from "../electron/imagen-remota.ts";
 import { resolverImports } from "../electron/instrucciones-md.ts";
 import { antes, despues, dif, lista } from "../electron/puntos.ts";
 import { enZona, proyectoCerrado, seVeDeLejos, zonaRemota } from "../electron/zona-remota.ts";
-import { POSIX } from "./plataforma.ts";
+import { soloPosix } from "./plataforma.ts";
+
+// En Windows el HOME de la prueba está en AppData y el estado de Trama no vive en `.local/state`: ahí van las pruebas «Windows: …» de abajo.
+const POSIX = { skip: soloPosix("arma las carpetas como en Linux") };
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
@@ -226,13 +229,15 @@ test("Windows: una ruta de red que no se ve no se toca en el disco", async () =>
 // 7c: con archivos, enlaces y lectores de verdad también en Windows (una junction no pide permisos; en Linux es un enlace común).
 test("lectores de verdad, sin inyectar nada: lo que entra o sale por un enlace de carpeta", async () => {
   poner(afuera, "solo-real/nota.txt");
-  poner(proyecto, "solo-real/nota.txt");
-  poner(proyecto, "solo-real/a.png", PNG);
+  // Adentro de la carpeta personal: en Windows un proyecto en AppData (donde está lo temporal) no abre su árbol.
+  const permitida = path.join(home, "Documentos", "solo-real");
+  poner(permitida, "nota.txt");
+  poner(permitida, "a.png", PNG);
   poner(afuera, "solo-real/a.png", PNG);
   const sale = path.join(temporal, "junta-sale");
   const entra = path.join(afuera, "junta-entra");
   symlinkSync(path.join(afuera, "solo-real"), sale, "junction");
-  symlinkSync(path.join(proyecto, "solo-real"), entra, "junction");
+  symlinkSync(permitida, entra, "junction");
   assert.equal(await ver(path.join(sale, "nota.txt")), "enPc");
   assert.equal(await ver(path.join(entra, "nota.txt")), "texto");
   assert.equal(await imagen(path.join(sale, "a.png")), "enPc");

@@ -139,14 +139,17 @@ const nombre = (e) => e.captura + (e.variante ? `[${e.variante}]` : "") + (e.has
 
 const normal = (s) => s.replace(/\s+/g, " ").trim().toLowerCase();
 const exactos = new Map();
+const escenas = new Map();
 const moldes = [];
 for (const i of ["es", "en"]) {
   const d = (await import(pathToFileURL(path.join(raiz, `src/i18n/${i}.ts`)).href))[i];
   for (const [clave, valor] of Object.entries(d)) {
+    // Los dibujos de «Qué cambió» copian textos de la interfaz y datos de ejemplo: valen sólo en esa pantalla.
+    const mapa = clave.startsWith("qc.e.") ? escenas : exactos;
     for (const parte of [valor, ...valor.split("\n")]) {
       const v = normal(parte);
       if (!v) continue;
-      if (!v.includes("{")) exactos.set(v, clave);
+      if (!v.includes("{")) mapa.set(v, clave);
       else {
         const letras = v.replace(/\{\w+\}/g, "").replace(/[^\p{L}]/gu, "").length;
         if (letras < 4) continue;
@@ -166,7 +169,11 @@ function claveDe(texto) {
 }
 /** Los medidores (contadores, duraciones, fechas cortas) también son de la interfaz: «14», «1 m 30 s», «16/12». */
 const MEDIDOR = /^(?=.*\d)[\d\s.,:/%+-]+(?:(?:ms|m|s|h|d|k|min|MB|GB|px)(?![\p{L}])[\d\s.,:/%+-]*)*$/u;
-const claveDeHallazgo = (h) => {
+const claveDeHallazgo = (h, captura) => {
+  if (captura === "que-cambio") {
+    const k = h.textos.map((t) => escenas.get(normal(t))).find(Boolean);
+    if (k) return k;
+  }
   for (const t of h.textos) {
     if (MEDIDOR.test(t)) return "medidor";
     // Un texto armado con partes («a · b», «Corrió 3 comandos, leyó un archivo»): con « · » alcanza una; con comas, todas.
@@ -430,7 +437,7 @@ async function recorrer(pagina, estado, idioma) {
         medidas++;
         let fijos = 0;
         for (const h of hallazgos) {
-          const clave = h.titulo ? null : claveDeHallazgo(h);
+          const clave = h.titulo ? null : claveDeHallazgo(h, estado.captura);
           const excepcion = EXCEPCIONES.find((x) => x.texto === clave || h.selector.includes(x.texto));
           const pendiente = PENDIENTES.find((x) => x.ancho === tam.ancho && x.claves.includes(clave) && h.selector.includes(x.selector) && h.falta <= x.hasta);
           if (pendiente) pendiente.visto = true;

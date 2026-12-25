@@ -26,6 +26,8 @@ function armar(extra: Env = {}) {
   git("init", "-q", "-b", "main");
   git("config", "user.email", "a@b");
   git("config", "user.name", "x");
+  // Como `pa` (entornoGit): si no, en una máquina con `autocrlf=true` el git de la prueba escribe CRLF y `pa` lo ve como un cambio sin commitear.
+  git("config", "core.autocrlf", "false");
   git("commit", "-q", "--allow-empty", "-m", "init");
   let err = "";
   let out = "";
