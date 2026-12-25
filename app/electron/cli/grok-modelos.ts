@@ -79,6 +79,9 @@ export type OpcionesGrok = {
 const FORMA_GROK_SLUG = /^grok-[a-z0-9][a-z0-9._-]{0,60}$/i;
 const SIN_SESION_RE = /\byou are not authenticated\b|\bnot signed in\b|\brun [`'"]?grok login\b/i;
 
+/** ¿Esa salida de `grok` dice que no hay sesión? */
+export const sinSesionGrok = (salida: string): boolean => SIN_SESION_RE.test(salida);
+
 /** ¿El slug es un modelo propio de Grok (`grok-*`)? Descarta modelos de terceros (Claude, GPT, Gemini…). */
 export function esModeloGrokValido(slug: string): boolean {
   return FORMA_GROK_SLUG.test(slug.trim());
@@ -436,15 +439,64 @@ export async function grokListo(opc: OpcionesGrok = {}): Promise<boolean> {
   const hayAuth = opc.tieneAuth ? opc.tieneAuth() : tieneArchivoSesionGrok(env, home, plat);
   if (!hayAuth) return false;
   if (opc.verificar === false) return true;
+  const guardado = veredictoGrok(opc);
+  if (guardado?.vigente && !opc.forzar) return guardado.listo;
   const res = opc.correrModelos
     ? await opc.correrModelos()
-    : await ejecutarGrokModelos(bin, env, plat, opc.timeoutMs ?? TIMEOUT_MODELOS_MS);
+    : await ejecutarGrokModelos(bin, env, plat, opc.timeoutMs ?? TIMEOUT_SESION_MS);
   const parsed = parsearModelosGrok(res.salida);
   if (parsed.autenticado && parsed.modelos.length) {
     const rutaCache = opc.rutaCache ?? rutaCacheModelosGrok(env, home, plat);
     escribirCacheModelosGrok(rutaCache, parsed.modelos, opc.ahoraMs ?? Date.now());
   }
-  return res.codigo === 0 && parsed.autenticado;
+  // Sin una respuesta clara (sin red, se venció el tiempo) vale lo último que se supo, y no se guarda nada.
+  const claro = !parsed.autenticado || (res.codigo === 0 && parsed.modelos.length > 0);
+  if (!claro) return guardado?.listo ?? false;
+  guardarVeredicto(opc, parsed.autenticado);
+  return parsed.autenticado;
+}
+
+/** Cuánto vale lo que contestó `grok models` sobre la sesión, y cuánto se lo espera: `reparto` lo pregunta en cada reparto. */
+export const TTL_SESION_GROK_MS = 10 * 60_000;
+const TIMEOUT_SESION_MS = 4_000;
+
+function rutaVeredicto(opc: OpcionesGrok): { archivo: string; auth: number } {
+  const env = opc.env ?? process.env;
+  const plat = opc.plat ?? plataformaActual();
+  const home = opc.home ?? homeDe(env, plat);
+  let auth = 0;
+  try {
+    auth = statSync(rutaGrokAuth(env, home, plat)).mtimeMs;
+  } catch {
+    /* sin archivo: el veredicto queda atado a eso */
+  }
+  const c = caminoDe(plat);
+  return { archivo: c.join(c.dirname(opc.rutaCache ?? rutaCacheModelosGrok(env, home, plat)), "grok-sesion.json"), auth };
+}
+
+/** Lo último que se supo de la sesión, sin lanzar nada. Vigente: tiene menos de 10 minutos y `auth.json` no cambió (entrar o salir lo cambia). */
+export function veredictoGrok(opc: OpcionesGrok = {}): { listo: boolean; vigente: boolean } | null {
+  const { archivo, auth } = rutaVeredicto(opc);
+  try {
+    const j = JSON.parse(readFileSync(archivo, "utf8")) as { ts?: number; listo?: boolean; auth?: number };
+    if (typeof j.ts !== "number" || typeof j.listo !== "boolean") return null;
+    const edad = (opc.ahoraMs ?? Date.now()) - j.ts;
+    return { listo: j.listo, vigente: j.auth === auth && edad >= 0 && edad < TTL_SESION_GROK_MS };
+  } catch {
+    return null;
+  }
+}
+
+function guardarVeredicto(opc: OpcionesGrok, listo: boolean): void {
+  const { archivo, auth } = rutaVeredicto(opc);
+  try {
+    mkdirSync(path.dirname(archivo), { recursive: true });
+    const tmp = `${archivo}.tmp.${process.pid}`;
+    writeFileSync(tmp, `${JSON.stringify({ ts: opc.ahoraMs ?? Date.now(), listo, auth })}\n`);
+    renameSync(tmp, archivo);
+  } catch {
+    /* la próxima se vuelve a preguntar */
+  }
 }
 
 /** Lectura síncrona del catálogo de Grok (para validadores puros en `pa`): fijo → caché en disco → CLI opcional → respaldo. */
@@ -510,7 +562,7 @@ export function resolverGrokPedido(
   if (!esModeloGrokValido(slug)) return null;
   if (!(EFFORTS_GROK_PA as readonly string[]).includes(ef)) return null;
 
-  const { modelos } = leerCatalogoGrokSync(opc);
+  const { modelos } = leerCatalogoGrokSync({ ...opc, consultarCli: false });
   if (modelos.some((m) => m.slug === slug)) return { id: `grok:${slug}-${ef}`, slug, effort: ef };
   // Si el slug `grok-*` no figuraba en el caché o respaldo y no consultamos aún al CLI, reintentamos consultando `grok models`.
   if (opc?.consultarCli) {

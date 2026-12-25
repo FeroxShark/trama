@@ -129,7 +129,7 @@ test("esModeloGrokValido, esModeloGrokAjeno y resolverGrokPedido rechazan modelo
 });
 
 test("modelosGrok consulta el CLI, guarda caché en disco y respeta el TTL", async () => {
-  const tmp = carpetaTemporal("grok-cache-");
+  const tmp = carpetaTemporal("pa-grok-cache-");
   const rutaCache = path.join(tmp, "grok-modelos.json");
   let llamadas = 0;
   const correrModelos = async () => {
@@ -163,7 +163,7 @@ test("modelosGrok consulta el CLI, guarda caché en disco y respeta el TTL", asy
 // ---------------------------------------------------------------- sesión sin leer auth.json + entorno limpio
 
 test("tieneArchivoSesionGrok y grokListo comprueban auth.json sin leer su contenido", async () => {
-  const tmp = carpetaTemporal("grok-auth-");
+  const tmp = carpetaTemporal("pa-grok-auth-");
   const grokDir = path.join(tmp, ".grok");
   mkdirSync(grokDir, { recursive: true });
   const env = { HOME: tmp, GROK_HOME: grokDir };
@@ -201,6 +201,7 @@ test("tieneArchivoSesionGrok y grokListo comprueban auth.json sin leer su conten
         env,
         home: tmp,
         rutaCache,
+        forzar: true,
         buscar: () => "/fake/grok",
         correrModelos: async () => ({ codigo: 0, salida: "Default model: grok-4.6\nAvailable models:\n  * grok-4.6 (default)\n" }),
       }),
@@ -244,7 +245,7 @@ test("cupo-grok detecta límites de uso/tasa (no errores de sesión) y calcula c
 test("con el binario real de grok (si está instalado en el sistema) --version y models sin sesión responden en el formato esperado", () => {
   const bin = hallarGrok(process.env, process.env.HOME);
   if (!bin) return;
-  const tmp = carpetaTemporal("grok-real-");
+  const tmp = carpetaTemporal("pa-grok-real-");
   const env = entornoConsultaGrok({ ...process.env, HOME: tmp, GROK_HOME: path.join(tmp, ".grok") });
 
   const lv = paraLanzar(bin, ["--version"], env);

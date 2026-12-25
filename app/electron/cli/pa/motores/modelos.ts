@@ -6,12 +6,13 @@
 import { claudeActual } from "../../../claude-actual.ts";
 import { homeDe, plataformaActual, type Plataforma } from "../../../rutas.ts";
 import { familiaCodexDeId, resolverCodexPedido, resumenCodexAceptados } from "../../codex-modelos.ts";
+import { esModeloGrokAjeno, resolverGrokPedido, resumenGrokAceptados } from "../../grok-modelos.ts";
 import { GEMINI } from "../../../modelos-tipos.ts";
 import type { Env } from "../entorno.ts";
 
 /** El programa que corre al worker. `dsh` cubre también a opencode (runner node, stream NDJSON, sin --seguir). */
-export type Motor = "claude" | "agy" | "codex" | "dsh" | "ollama";
-export type Proveedor = "claude" | "google" | "chatgpt" | "opencode" | "";
+export type Motor = "claude" | "agy" | "codex" | "grok" | "dsh" | "ollama";
+export type Proveedor = "claude" | "google" | "chatgpt" | "grok" | "opencode" | "";
 
 /** Los Gemini que se lanzan por agy: la lista es `GEMINI` de modelos-tipos.ts (la misma de Ajustes). Un modelo nuevo se agrega sólo allá. */
 export const GEMINI_MODELOS = `${GEMINI.map((m) => m.replaceAll(".", "\\.")).join("|")}|agy:(claude-(opus|sonnet)-5-5-(low|medium|high)|gpt-oss-120b-medium)`;
@@ -44,6 +45,7 @@ export const calza = (re: string, x: string) => new RegExp(`^(${re})$`).test(x);
 const min = (m: string) => m.toLowerCase();
 export const esGemini = (m: string) => min(m).startsWith("gemini") || min(m).startsWith("agy:");
 export const esCodex = (m: string) => min(m).startsWith("codex:");
+export const esGrok = (m: string) => min(m).startsWith("grok:");
 export const esOpencode = (m: string) => min(m).startsWith("opencode:");
 export const esDsh = (m: string) => min(m).startsWith("dsh:") || esOpencode(m);
 export const esLocal = (m: string) => min(m).startsWith("ollama:");
@@ -52,6 +54,7 @@ export const esLocal = (m: string) => min(m).startsWith("ollama:");
 export function motorDe(m: string): Motor {
   if (esGemini(m)) return "agy";
   if (esCodex(m)) return "codex";
+  if (esGrok(m)) return "grok";
   if (esDsh(m)) return "dsh";
   if (esLocal(m)) return "ollama";
   return "claude";
@@ -64,12 +67,13 @@ export const dshProveedor = (m: string) => {
   return i < 0 ? r : r.slice(0, i);
 };
 /**
- * La clave de `memoria_compartida` (modelos.json) que manda sobre un worker: agy → gemini; codex → codex; opencode → opencode;
+ * La clave de `memoria_compartida` (modelos.json) que manda sobre un worker: agy → gemini; codex → codex; grok → grok; opencode → opencode;
  * dsh con Ollama → local; dsh con otro proveedor → dsh.
  */
-export function motorMemoria(motor: string, modelo: string): "gemini" | "codex" | "dsh" | "opencode" | "local" {
+export function motorMemoria(motor: string, modelo: string): "gemini" | "codex" | "grok" | "dsh" | "opencode" | "local" {
   if (motor === "agy") return "gemini";
   if (motor === "codex") return "codex";
+  if (motor === "grok") return "grok";
   if (esOpencode(modelo)) return "opencode";
   return dshProveedor(modelo) === "ollama" ? "local" : "dsh";
 }
@@ -109,6 +113,7 @@ export const horasEnfriar = (m: string, env: Record<string, string | undefined>)
 export function proveedorDeModelo(m: string): Proveedor {
   if (esLocal(m) || esDsh(m)) return "";
   if (esCodex(m)) return "chatgpt";
+  if (esGrok(m)) return "grok";
   if (esGemini(m)) return "google";
   return "claude";
 }
@@ -152,6 +157,17 @@ export function codexEquivalente(m: string): string {
   if (m.startsWith("codex:")) return `${claudeActual("sonnet")} ${e}`;
   return "";
 }
+
+/** `"modelo effort"` del Claude oficial al que cae un modelo de Grok. */
+export const grokEquivalente = (m: string): string => {
+  const e = m.slice(m.lastIndexOf("-") + 1);
+  return `${claudeActual("sonnet")} ${e === "xhigh" ? "high" : e}`;
+};
+/** El error de un `-m grok:…` que no va, sin el punto final. */
+export const errorModeloGrok = (m: string, o: Parameters<typeof resumenGrokAceptados>[0] = {}): string =>
+  `pa: modelo '${m}' no va. ${esModeloGrokAjeno(m) ? "Por Grok sólo van los modelos de xAI: los de otras compañías se cobran aparte. " : ""}Modelos de Grok en pa: ${resumenGrokAceptados(o)}`;
+/** Por qué un worker de Grok no corre con `--leer` en Windows. */
+export const GROK_SIN_LEER_WIN = "--leer (en Windows Grok no tiene un modo de sólo lectura que alcance a la terminal)";
 
 // ---------------------------------------------------------------- validar el -m y los flags que no van
 
@@ -206,6 +222,17 @@ export function validarOtroMotor(
     if (f.mcp) return err(noVa(m, "--mcp (los MCP de claude.ai no existen en codex)"));
     if (f.maxBudget) return err(`pa: --max-budget-usd no va con '${m}' (codex se paga con la suscripción de ChatGPT, no en US$).`);
     return { ok: true, modelo: m, motor: "codex" };
+  }
+  if (esGrok(modelo)) {
+    const resuelto = resolverGrokPedido(modelo, { env, home, plat, consultarCli: true });
+    if (!resuelto) return err(`${errorModeloGrok(modelo, { env, home, plat })}.`);
+    const m = resuelto.id;
+    if (f.esfuerzoFlag) return err(`pa: --effort no va con '${m}': en Grok el effort es parte del nombre (…-low, …-medium, …-high, …-xhigh).`);
+    if (f.aca) return err(noVa(m, "--aca/--sucio-mio (un worker de Grok trabaja siempre en su worktree)"));
+    if (f.mcp) return err(noVa(m, "--mcp (los MCP de claude.ai no existen en Grok)"));
+    if (f.leer && plat === "win32") return err(noVa(m, GROK_SIN_LEER_WIN));
+    if (f.maxBudget) return err(`pa: --max-budget-usd no va con '${m}' (Grok se paga con la suscripción de X, no en US$).`);
+    return { ok: true, modelo: m, motor: "grok" };
   }
   if (esDsh(modelo)) {
     let m: string;

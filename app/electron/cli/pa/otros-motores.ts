@@ -4,6 +4,7 @@
 // el latido de los que no tienen hooks (codex, dsh, opencode) y la conversión del stream a `<ts>.json` (agy y codex; dsh y
 // opencode lo deja su runner node). Sin bash, ps ni /proc: el runner de dsh/opencode se corre con este mismo node.
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import timers from "node:timers/promises";
@@ -13,26 +14,28 @@ import { borrarSinSeguir, enlazarArchivo, enlazarDir } from "../base/enlaces.ts"
 import { correr, matarArbol } from "../base/proc.ts";
 import { copiarHooksCodexAislado, registrarGuardiaCodex } from "../hooks.ts";
 import { esQwen4Local, excluidoPor, QWEN4_DSH, QWEN4_LOCAL } from "../reparto.ts";
-import { hallarCodex, paraLanzar, resolverAgy } from "../../binario.ts";
+import { hallarCodex, paraLanzar, resolverAgy, resolverGrok } from "../../binario.ts";
 import { leerApagadosTrama } from "../../apagados.ts";
 import { apagadasPorPreset, type PresetSkills } from "../../presets-tipos.ts";
 import { configTrama, homeDe } from "../../rutas.ts";
 import { salir, type Env, type Pa } from "./entorno.ts";
 import { configClaudeDe, entornoBase, mapaDe, presetDe, promptDe, usaSkills, usaSkillsPorTipo, type Corrida, type Lanzamiento, type OpcionesLanzar } from "./lanzar.ts";
-import { chequeoAgy, chequeoCodex, chequeoDsh, dshBin, dshCorrer, localEstado, type Local } from "./motores/chequeo.ts";
+import { chequeoAgy, chequeoCodex, chequeoDsh, chequeoGrok, dshBin, dshCorrer, localEstado, type Local } from "./motores/chequeo.ts";
 import { armarLlamada, conCuenta, type EntornoCuenta, type Llamada } from "./motores/llamada.ts";
 import { esOpencode, Modelos } from "./modelos.ts";
+import { tapados } from "./encierro.ts";
+import { prepararPerfil } from "./motores/grok.ts";
 import { motorMemoria } from "./motores/modelos.ts";
 import type { Llamada as LlamadaPa, Motores } from "./politica.ts";
 import { bajarPrioridad, conBajaPrioridad } from "./prioridad.ts";
-import { escribirAgyJson, escribirCodexJson, latir, pasosDeCodex } from "./motores/salida.ts";
+import { escribirAgyJson, escribirCodexJson, escribirGrokJson, latir, pasosDeCodex } from "./motores/salida.ts";
 import { type MotorSkills, sincronizarSkills, sincronizarSkillsParaMotor, skillsClaude } from "./skills-motores.ts";
 import { skillsPedidas } from "./skills-worker.ts";
 import { registrarParaMotor, scriptMcpTrama } from "../../mcp-trama-registro.ts";
 
 /** Los motores que corren por acá (ollama es el claude de siempre contra el servidor local; ver lanzar.ts). */
-export type MotorOtro = "agy" | "codex" | "dsh";
-export const esMotorOtro = (m: string | undefined): m is MotorOtro => m === "agy" || m === "codex" || m === "dsh";
+export type MotorOtro = "agy" | "codex" | "grok" | "dsh";
+export const esMotorOtro = (m: string | undefined): m is MotorOtro => m === "agy" || m === "codex" || m === "grok" || m === "dsh";
 
 /** `cuenta_env` (`env -u A -u B K=V …`) como lo entienden `entornoClaude` y `armarLlamada`. */
 export function cuentaEnvDe(a: string[]): { poner: Record<string, string>; quitar: string[] } {
@@ -55,8 +58,8 @@ function cuentaDe(c: Corrida): EntornoCuenta | undefined {
   return { sacar: e.quitar, poner: e.poner };
 }
 
-/** La llamada del motor para esta corrida (`armar_llamada`): programa, argv, entorno y rutas. */
-export function llamadaDe(l: Lanzamiento): Llamada {
+/** La llamada del motor para esta corrida (`armar_llamada`): programa, argv, entorno y rutas. `grok`: el perfil de su sandbox y lo que no puede leer. */
+export function llamadaDe(l: Lanzamiento, grok?: { perfil?: string; secretos: string[] }): Llamada {
   const { pa, c } = l;
   const prompt = promptDe(pa, c);
   return armarLlamada({
@@ -75,6 +78,7 @@ export function llamadaDe(l: Lanzamiento): Llamada {
     actualizar: Boolean(c.actualizar),
     maxTurns: c.maxTurns,
     ocEffort: c.ocEffort,
+    ...(c.motor === "grok" ? { grok: { sesion: c.sid, resume: c.resume, perfil: grok?.perfil, secretos: grok?.secretos ?? [] } } : {}),
     locales: c.locales,
     cuenta: cuentaDe(c),
     compartir: new Modelos(pa.env, { out: () => {}, err: () => {} }, pa.home, pa.plat).memoriaCompartida(motorMemoria(c.motor ?? "", c.modelo)),
@@ -111,6 +115,7 @@ export function programaDe(ll: Llamada, plat: Pa["plat"]): { cmd: string; args: 
   const ejecutable = (f: string) => esEjecutable(f, plat);
   // codex en Windows suele quedar en el prefijo de npm (`codex.cmd`), fuera del PATH: lo busca como Cuentas.
   const bin = ll.cmd === "agy" ? resolverAgy(ll.env, home, ejecutable, plat)
+    : ll.cmd === "grok" ? resolverGrok(ll.env, home, ejecutable, plat)
     : enPath(ll.cmd, [], ll.env, plat) ?? (ll.cmd === "codex" ? hallarCodex(ll.env, home, ejecutable, plat) : null) ?? ll.cmd;
   const guion = /\.m?js$/i.test(bin) ? bin : plat === "win32" && ll.cmd !== "agy" ? guionDeShim(bin) : null;
   const { file, args, verbatim } = guion ? paraLanzar(process.execPath, [guion, ...ll.args], ll.env, plat) : paraLanzar(bin, ll.args, ll.env, plat);
@@ -192,10 +197,37 @@ export function aislarSkills(motor: "codex" | "opencode", pa: Pa, env: Env, pres
   }
 }
 
-/** `OpcionesLanzar.ejecutar` para agy, codex y dsh/opencode. */
-export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o) => {
-  const ll = llamadaDe(l);
+/** Las sesiones de Grok que este `pa` ya abrió: Grok no deja crear dos con el mismo id, y una corrida relanzada (cupo, reintento) trae el de antes. */
+const sesionesGrok = new Set<string>();
+function sesionNuevaGrok(l: Lanzamiento): void {
+  const { c } = l;
+  if (!c.resume && sesionesGrok.has(c.sid)) {
+    c.sid = randomUUID();
+    writeFileSync(path.join(l.dir, `${c.ts}.sid`), c.sid);
+  }
+  sesionesGrok.add(c.sid);
+}
+
+/** Lo que la corrida de Grok no puede leer y, en Linux, su perfil del sandbox ya escrito. Tira si no se pudo: sin encierro no se lanza. */
+async function encierroGrok(l: Lanzamiento): Promise<{ perfil?: string; secretos: string[] }> {
   const { pa, c } = l;
+  const secretos = tapados(pa, { cwd: c.rutaTrabajo, configClaude: configClaudeDe(pa, c) });
+  if (pa.plat === "win32") return { secretos };
+  return { secretos, perfil: await prepararPerfil({ rutaTrabajo: c.rutaTrabajo, leer: Boolean(c.leer), secretos, env: pa.env, plat: pa.plat }) };
+}
+
+/** `OpcionesLanzar.ejecutar` para agy, codex, grok y dsh/opencode. */
+export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o) => {
+  const { pa, c } = l;
+  let ll: Llamada;
+  if (c.motor === "grok") sesionNuevaGrok(l);
+  try {
+    ll = llamadaDe(l, c.motor === "grok" ? await encierroGrok(l) : undefined);
+  } catch (e) {
+    if (c.motor !== "grok") throw e;
+    aErr(path.join(l.dir, `${c.ts}.err`), `pa: no pude armar el encierro de Grok, así que no lo lanzo: ${(e as Error).message}\n`);
+    return 1;
+  }
   // Qwen 4 se arranca acá, ya admitido (el puesto está tomado): antes de la admisión no se toca la GPU. Si no levanta, no se lanza:
   // queda anotado en `l.qwen4Caido` y, si lo había elegido reparto, `relanzarPorCupo` sigue la corrida con Claude.
   if (c.modelo === QWEN4_DSH) {
@@ -285,6 +317,7 @@ export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o
       try {
         // `>"$out" 2>/dev/null || true`
         if (ll.json === "agy") escribirAgyJson({ transcript: ll.transcript, err: ll.stderr, modelo: c.modelo, rc, out: ll.out });
+        if (ll.json === "grok") escribirGrokJson({ transcript: ll.transcript, err: ll.stderr, modelo: c.modelo, rc, segundos: Math.floor((Date.now() - t0) / 1000), out: ll.out });
         if (ll.json === "codex") {
           const ultimo = path.join(l.dir, `${c.ts}.codex-ultimo`);
           escribirCodexJson({ transcript: ll.transcript, err: ll.stderr, modelo: c.modelo, rc, ultimo, segundos: Math.floor((Date.now() - t0) / 1000), out: ll.out, cortadoPorTurnos: cortado });
@@ -540,6 +573,7 @@ export function motoresDe(pa: Pa): Partial<Motores> {
       return chequeoAgy({ ...datos(l), envCuenta: conCuenta(pa.env, { sacar: e.quitar, poner: e.poner }) });
     },
     chequearCodex: async (_m, l) => chequeoCodex(datos(l)),
+    chequearGrok: async (_m, l) => chequeoGrok(datos(l)),
     chequearDsh: async (m, l) => {
       const modelos = new Modelos(pa.env, mudo, pa.home, pa.plat);
       const locales = localesDe(modelos);

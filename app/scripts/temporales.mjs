@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 
 /** Los prefijos que se crean con `carpetaTemporal`: ninguno puede quedar después de un archivo de pruebas. */
-export const PREFIJOS = ["cli-pa-", "trama-memoria-", "trama-medir-cel-", "pa-puestos-", "pa-meminfo-", "pa-tope-", "pa-juego-", "grok-"];
+export const PREFIJOS = ["cli-pa-", "trama-memoria-", "trama-medir-cel-", "pa-puestos-", "pa-meminfo-", "pa-tope-", "pa-juego-", "pa-grok-"];
 
 const creadas = [];
 function borrarCreadas() {

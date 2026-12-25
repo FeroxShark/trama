@@ -10,6 +10,7 @@ import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { configTrama, homeDe, plataformaActual, type Plataforma } from "../../rutas.ts";
 import { baseDeExclusion } from "../../reparto-claude.ts";
+import { resolverGrokPedido } from "../grok-modelos.ts";
 import { familiaCodexDeSlug, leerCodexModelos, resolverCodexPedido } from "../codex-modelos.ts";
 import {
   FAMILIAS,
@@ -28,7 +29,7 @@ import { GEMINI_MODELOS, calza } from "./motores/modelos.ts";
 
 export const TIPOS_VALIDOS = "mecanico|lectura|codigo-acotado|codigo-multi|frontend|diseno|debug|final";
 // Lo que es igual para los motores vive en motores/modelos.ts. DSH_MODELOS y OC_MODELOS no: acá valen los blancos de jq (\S) y allá los del bash.
-export { CODEX_MODELOS, GEMINI_MODELOS, calza, esCodex, esDsh, esGemini, esLocal, esOpencode } from "./motores/modelos.ts";
+export { CODEX_MODELOS, GEMINI_MODELOS, calza, esCodex, esDsh, esGemini, esGrok, esLocal, esOpencode } from "./motores/modelos.ts";
 export const DSH_MODELOS = "dsh:(ollama|opencode|deepseek)/\\S+";
 export const OC_MODELOS = "opencode:[A-Za-z0-9][A-Za-z0-9._-]*/\\S+";
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -95,6 +96,7 @@ export function problemaModelos(c: Json, opts?: { env?: Env; home?: string; plat
       /^agy:[a-z0-9][a-z0-9.-]*$/.test(m) || // un modelo que ofrece el agy de la cuenta (el catálogo cambia): si no existe, agy lo rechaza al lanzar y pa relanza
       calza(GEMINI_MODELOS, m) ||
       (m === m.toLowerCase() && resolverCodexPedido(m, opts) !== null) ||
+      (m === m.toLowerCase() && resolverGrokPedido(m, opts) !== null) ||
       calza(DSH_MODELOS, m) ||
       calza(OC_MODELOS, m) ||
       (m.startsWith("ollama:") && ids.includes(m)));

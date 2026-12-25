@@ -9,6 +9,7 @@ import { CONTRATO, CONTRATO_AGY, CONTRATO_CODEX, FRASE_DATO, SIN_JEFE } from "..
 import type { Env, Io } from "../entorno.ts";
 import { VAR_CORRIDA } from "../procesos-corrida.ts";
 import { codexShims, dshBin, dshClave, dshCorrer, localDe, opencodeBin, opencodeCorrer, type Local } from "./chequeo.ts";
+import { armarGrok } from "./grok.ts";
 import { dshModeloDe, dshProveedor, esNvidia, esOpencode, type Motor } from "./modelos.ts";
 import { claudeMdDueno, memoriaDueno, promptOtroMotor } from "./prompt.ts";
 
@@ -19,7 +20,7 @@ import { claudeMdDueno, memoriaDueno, promptOtroMotor } from "./prompt.ts";
  */
 export function contratoBase(motor: Motor): string {
   if (motor === "agy") return `${CONTRATO_AGY}\n${FRASE_DATO}\n${SIN_JEFE}`;
-  if (motor === "codex" || motor === "dsh") return `${CONTRATO_CODEX}\n${FRASE_DATO}\n${SIN_JEFE}`;
+  if (motor === "codex" || motor === "grok" || motor === "dsh") return `${CONTRATO_CODEX}\n${FRASE_DATO}\n${SIN_JEFE}`;
   return CONTRATO;
 }
 
@@ -56,6 +57,8 @@ export interface DatosLlamada {
   /** --actualizar (rebase). */
   actualizar?: boolean;
   maxTurns?: string;
+  /** grok: la sesión (`c.sid`), si se retoma, el perfil de su sandbox y los archivos de claves que no puede leer (motores/grok.ts). */
+  grok?: { sesion: string; resume?: boolean; perfil?: string; secretos: string[] };
   /** opencode: el effort pedido (su `--variant`). */
   ocEffort?: string;
   /** `locales` de modelos.json (dsh:ollama sale de ahí, o del Ollama de siempre). */
@@ -96,9 +99,9 @@ export interface Llamada {
   /** Archivos a borrar antes de lanzar (codex: el último mensaje de una corrida anterior). */
   borrarAntes: string[];
   /** codex y dsh no tienen hooks: pa escribe el latido cada `cadaS` segundos. */
-  latido?: { tool: "codex" | "dsh" | "opencode"; cadaS: number };
+  latido?: { tool: "codex" | "grok" | "dsh" | "opencode"; cadaS: number };
   /** Cómo se arma el .json al terminar: agy y codex lo convierte pa; dsh lo deja su runner. */
-  json: "agy" | "codex" | "runner";
+  json: "agy" | "codex" | "grok" | "runner";
 }
 
 const BASE_WORKER: Env = { PA_WORKER: "1", GIT_EDITOR: "true", GIT_SEQUENCE_EDITOR: "true" };
@@ -126,7 +129,7 @@ export function claveDeModelo(motor: Motor | undefined, modelo: string): "" | "N
   return prov === "opencode" ? "OPENCODE_API_KEY" : prov === "deepseek" ? "DEEPSEEK_API_KEY" : "";
 }
 
-/** Arma la llamada de agy, codex o dsh/opencode. */
+/** Arma la llamada de agy, codex, grok o dsh/opencode. */
 export function armarLlamada(d: DatosLlamada): Llamada {
   const plat = d.plat ?? plataformaActual();
   const home = homeDe(d.env, plat);
@@ -221,6 +224,40 @@ export function armarLlamada(d: DatosLlamada): Llamada {
       borrarAntes: [ultimo],
       latido: { tool: "codex", cadaS: segundos(d.env.PA_CODEX_LATIDO_S, 15) },
       json: "codex",
+    };
+  }
+
+  if (d.motor === "grok") {
+    // Lo que se escribe afuera del worktree lo frena el sandbox: un `target` compartido con el tree principal no serviría.
+    const { CARGO_TARGET_DIR: _, ...deGrok } = conCuenta(conShims({ ...base, ...baseDe(d.ts) }, plat), d.cuenta);
+    const g = armarGrok({
+      modelo: d.modelo,
+      prompt: promptCon(),
+      rutaTrabajo: d.rutaTrabajo,
+      sesion: d.grok?.sesion,
+      resume: d.grok?.resume,
+      perfil: d.grok?.perfil,
+      secretos: d.grok?.secretos,
+      leer: d.leer,
+      maxTurns: d.maxTurns,
+      web: d.web,
+      env: deGrok,
+      plat,
+    });
+    return {
+      cmd: "grok",
+      args: g.args,
+      stdin: g.stdin,
+      cwd: d.rutaTrabajo,
+      env: g.env,
+      exporta: {},
+      stdout: transcript,
+      stderr,
+      transcript,
+      out,
+      borrarAntes: [],
+      latido: { tool: "grok", cadaS: segundos(d.env.PA_GROK_LATIDO_S, 15) },
+      json: "grok",
     };
   }
 
