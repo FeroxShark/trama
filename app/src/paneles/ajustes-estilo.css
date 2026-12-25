@@ -1,0 +1,207 @@
+/* Ajustes > Apariencia > Estilo de la ventana: tres tarjetas en fila (radio) con una miniatura dibujada con CSS.
+   La miniatura muestra la diferencia: vidrio en todo (un fondo de color se ve a través de cada pieza), una sola lámina
+   con el centro negro, o tres islas con el centro negro. Sólo tokens de src/tokens.css. */
+
+.ajes-estilo .ajes-tarjetas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--esp-3);
+}
+
+.ajes-estilo .ajes-tarjeta {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--esp-2);
+  padding: var(--esp-2);
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  box-shadow: none;
+  color: var(--texto);
+  font-size: var(--letra-4);
+  line-height: 1.25;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.ajes-estilo .ajes-tarjeta:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.ajes-estilo .ajes-tarjeta[aria-checked="true"] .ajes-nombre {
+  font-weight: 700;
+}
+
+.ajes-estilo .ajes-nombre {
+  color: var(--texto);
+  font-size: var(--letra-5);
+  font-weight: 600;
+}
+
+.ajes-estilo .ajes-frase {
+  color: var(--apagado);
+  font-size: var(--letra-4);
+}
+
+/* La miniatura: una «ventana» chica con su fondo y las piezas adentro. */
+.ajes-estilo .ajes-mini {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid var(--borde-2);
+  border-radius: var(--r-sm);
+  background: var(--fondo);
+}
+
+.ajes-estilo .ajes-tarjeta[aria-checked="true"] .ajes-mini {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+/* Una marca de elegido que no depende del color: un tilde en la esquina. */
+.ajes-estilo .ajes-tarjeta[aria-checked="true"] .ajes-mini::after {
+  content: "✓";
+  position: absolute;
+  top: var(--esp-1);
+  right: var(--esp-1);
+  display: grid;
+  width: 1.125rem;
+  height: 1.125rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--texto);
+  color: var(--fondo);
+  font-size: var(--letra-4);
+  font-weight: 700;
+  line-height: 1;
+  z-index: 2;
+}
+
+/* El círculo de color de atrás: lo que se ve a través de lo translúcido. */
+.ajes-estilo .ajes-bola {
+  position: absolute;
+  top: -12%;
+  left: 34%;
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--acento);
+  opacity: 0.7;
+}
+
+.ajes-estilo .ajes-p {
+  position: absolute;
+  display: block;
+  background: color-mix(in srgb, var(--sup-1) 55%, transparent);
+  box-shadow: inset 0 0 0 1px var(--borde-3);
+}
+
+/* Las rayitas de texto: sólo para que se lea como un chat y un panel. */
+.ajes-estilo .ajes-p::before,
+.ajes-estilo .ajes-p::after {
+  content: "";
+  position: absolute;
+  left: 12%;
+  height: 0.1875rem;
+  border-radius: var(--r-cap);
+  background: var(--apagado);
+  opacity: 0.6;
+}
+.ajes-estilo .ajes-p::before {
+  top: 22%;
+  width: 56%;
+}
+.ajes-estilo .ajes-p::after {
+  top: 36%;
+  width: 36%;
+}
+
+/* Todo vidrio: las piezas y el chat, todos translúcidos. */
+.ajes-estilo .ajes-mini[data-est="vidrio"] .ajes-barra {
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 16%;
+}
+.ajes-estilo .ajes-mini[data-est="vidrio"] .ajes-lado {
+  top: 16%;
+  bottom: 0;
+  left: 0;
+  width: 24%;
+}
+.ajes-estilo .ajes-mini[data-est="vidrio"] .ajes-cen {
+  top: 16%;
+  bottom: 0;
+  left: 24%;
+  right: 24%;
+}
+.ajes-estilo .ajes-mini[data-est="vidrio"] .ajes-der {
+  top: 16%;
+  right: 0;
+  bottom: 0;
+  width: 24%;
+}
+
+/* Una sola ventana: una lámina, paneles pegados, barra de vidrio y el centro negro. */
+.ajes-estilo .ajes-mini[data-est="ventana"] .ajes-p {
+  box-shadow: none;
+}
+.ajes-estilo .ajes-mini[data-est="ventana"] .ajes-barra {
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 16%;
+}
+.ajes-estilo .ajes-mini[data-est="ventana"] .ajes-lado {
+  top: 16%;
+  bottom: 0;
+  left: 0;
+  width: 24%;
+}
+.ajes-estilo .ajes-mini[data-est="ventana"] .ajes-cen {
+  top: 16%;
+  bottom: 0;
+  left: 24%;
+  right: 24%;
+  background: var(--negro);
+}
+.ajes-estilo .ajes-mini[data-est="ventana"] .ajes-der {
+  top: 16%;
+  right: 0;
+  bottom: 0;
+  width: 24%;
+}
+
+/* Islas: tres paneles separados, con el centro negro. */
+.ajes-estilo .ajes-mini[data-est="islas"] .ajes-barra {
+  display: none;
+}
+.ajes-estilo .ajes-mini[data-est="islas"] .ajes-lado {
+  top: 6%;
+  bottom: 6%;
+  left: 4%;
+  width: 23%;
+  border-radius: var(--r-sm);
+}
+.ajes-estilo .ajes-mini[data-est="islas"] .ajes-cen {
+  top: 6%;
+  bottom: 6%;
+  left: 31%;
+  right: 31%;
+  border-radius: var(--r-sm);
+  background: var(--negro);
+}
+.ajes-estilo .ajes-mini[data-est="islas"] .ajes-der {
+  top: 6%;
+  right: 4%;
+  bottom: 6%;
+  width: 23%;
+  border-radius: var(--r-sm);
+}

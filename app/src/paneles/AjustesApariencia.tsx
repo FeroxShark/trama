@@ -1,6 +1,6 @@
 // Ajustes > Apariencia: color, fondo y letra mirando un chat de muestra hecho con las piezas del chat de verdad.
 // Todo se guarda al momento (salir sin «Listo» no pierde nada); deshacer y «mantené: antes» salen de apariencia-historia.ts.
-import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowLeft, ChevronDown, ChevronRight, Eye, Image as IcFoto, Palette, Paperclip, Pipette, RotateCcw, Send, Type, Undo2, X } from "lucide-react";
 import { useAngosto } from "../angosto";
 import { elegirApariencia } from "../apariencia";
@@ -15,7 +15,7 @@ import { useIdioma } from "../i18n/react";
 import { enOtros } from "../i18n/Fijo";
 import { MODO } from "../modo";
 import { ACENTOS, BASE_TEMA_DEF, TEMA_MIO, TEMAS, contraste, derivarTema, normalizarHex, textoSobreAcento, type BaseTema } from "../temas";
-import { alCambiarApariencia, apariencia, FUENTES, LETRA_DEF, LETRA_MAX, LETRA_MIN, MONOS, verSinGuardar, type Apariencia, type Fuente } from "../tipografia";
+import { alCambiarApariencia, apariencia, FUENTES, LETRA_DEF, LETRA_MAX, LETRA_MIN, MONOS, verSinGuardar, type Apariencia, type EstiloVentana, type Fuente } from "../tipografia";
 import { alCambiarVidrio, cambiarVidrio, vidrioElegido, vidrioEnWindows, vidrioSoportado } from "../vidrio";
 import { Boton, Interruptor } from "../ui/componentes";
 import { IcAtencion, IcEditar, IcImagen, IcOk, ICONO } from "../ui/iconos";
@@ -24,6 +24,7 @@ import { crearHistoria } from "./apariencia-historia";
 import { pendienteDeMostrar, suscribir } from "./ajustes-nav";
 import { CerrarApariencia } from "./AjustesNav";
 import "./apariencia.css";
+import "./ajustes-estilo.css";
 
 /** Un bloque del panel: el nombre, su explicación en el ⓘ y lo elegido a la derecha. `data-opc` es adonde salta el buscador de Ajustes. */
 function Seccion({ nombre, que, valor, children }: { nombre: ClaveSola; que?: ClaveSola; valor?: string; children: ReactNode }) {
@@ -504,8 +505,58 @@ function ChatMuestra({ fondo }: { fondo: Eleccion }) {
   );
 }
 
+/** Los tres estilos de la ventana (src/estilos-ventana.css): una tarjeta por estilo, con su miniatura dibujada con CSS. */
+const ESTILOS_VENTANA_UI: { id: EstiloVentana; nombre: ClaveSola; frase: ClaveSola }[] = [
+  { id: "vidrio", nombre: "ajustes.estilo.vidrio", frase: "ajustes.estilo.vidrioQue" },
+  { id: "ventana", nombre: "ajustes.estilo.ventana", frase: "ajustes.estilo.ventanaQue" },
+  { id: "islas", nombre: "ajustes.estilo.islas", frase: "ajustes.estilo.islasQue" },
+];
+
+/** Sólo en escritorio: en el celular no cambia nada. Es un grupo de opciones (radio): flechas, Inicio y Fin; sólo el elegido entra con Tab. */
+function EstiloDeVentana() {
+  const a = useSyncExternalStore(alCambiarApariencia, apariencia);
+  const vidrio = useSyncExternalStore(alCambiarVidrio, vidrioElegido);
+  const teclas = (e: KeyboardEvent<HTMLDivElement>) => {
+    const paso = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+    if (!paso && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    const n = ESTILOS_VENTANA_UI.length;
+    const i = ESTILOS_VENTANA_UI.findIndex((x) => x.id === a.estilo);
+    const j = e.key === "Home" ? 0 : e.key === "End" ? n - 1 : (i + paso + n) % n;
+    poner({ estilo: ESTILOS_VENTANA_UI[j].id });
+    e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[j]?.focus();
+  };
+  return (
+    <section className="ap-sec ajes-estilo" data-opc="ajustes.estilo">
+      <div className="ap-sec-cab">
+        <h3>{t("ajustes.estilo")}</h3>
+        <Info>{t("ajustes.estiloQue")}</Info>
+      </div>
+      <div className="ajes-tarjetas" role="radiogroup" aria-label={t("ajustes.estilo")} onKeyDown={teclas}>
+        {ESTILOS_VENTANA_UI.map((e) => {
+          const elegido = a.estilo === e.id;
+          return (
+            <button key={e.id} type="button" role="radio" aria-checked={elegido} tabIndex={elegido ? 0 : -1} data-estilo-id={e.id} className="ajes-tarjeta" onClick={() => poner({ estilo: e.id })}>
+              <span className="ajes-mini" data-est={e.id} aria-hidden="true">
+                <i className="ajes-bola" />
+                <b className="ajes-p ajes-barra" />
+                <b className="ajes-p ajes-lado" />
+                <b className="ajes-p ajes-cen" />
+                <b className="ajes-p ajes-der" />
+              </span>
+              <span className="ajes-nombre">{t(e.nombre)}</span>
+              <span className="ajes-frase">{t(e.frase)}</span>
+            </button>
+          );
+        })}
+      </div>
+      {!vidrio ? <p className="fondo-nota">{t("ajustes.estiloSinVidrio")}</p> : null}
+    </section>
+  );
+}
+
 type Pestana = "color" | "fondo" | "letra";
-const PESTANA_DE: Partial<Record<string, Pestana>> = { "ajustes.tema": "color", "ajustes.acento": "color", "ajustes.temaMio": "color", "ajustes.fondo": "fondo", "ajustes.vidrio": "fondo", "ajustes.letra": "letra", "ajustes.fuente": "letra", "ajustes.mono": "letra" };
+const PESTANA_DE: Partial<Record<string, Pestana>> = { "ajustes.tema": "color", "ajustes.acento": "color", "ajustes.temaMio": "color", "ajustes.fondo": "fondo", "ajustes.vidrio": "fondo", "ajustes.estilo": "fondo","ajustes.letra": "letra", "ajustes.fuente": "letra", "ajustes.mono": "letra" };
 
 export function AjustesApariencia() {
   useIdioma();
@@ -518,7 +569,8 @@ export function AjustesApariencia() {
   const cerrar = useContext(CerrarApariencia);
   const [pestana, setPestana] = useState<Pestana>(() => (MODO.variante === "fondo" || MODO.variante === "letra" ? MODO.variante : MODO.variante === "fuente" || MODO.variante === "mono" ? "letra" : "color"));
   const [antes, setAntes] = useState(false);
-  const hayFondo = fondoDisponible || vidrioSoportado;
+  // En escritorio la pestaña Fondo siempre está: ahí van los estilos de la ventana, aunque no haya fondo ni transparencia que elegir.
+  const hayFondo = fondoDisponible || vidrioSoportado || !angosto;
 
   // En el mismo dibujo (no en un efecto): el salto del buscador busca la fila apenas se dibuja, y tiene que estar a la vista.
   const [visto, setVisto] = useState<typeof salto>(null);
@@ -598,6 +650,7 @@ export function AjustesApariencia() {
         </div>
         {hayFondo ? (
           <div role="tabpanel" className="ap-hoja" hidden={pestana !== "fondo"}>
+            {!angosto ? <EstiloDeVentana /> : null}
             {fondoDisponible ? <Fondo /> : null}
             {vidrioSoportado ? (
               <section className="ap-sec" data-opc="ajustes.vidrio">
