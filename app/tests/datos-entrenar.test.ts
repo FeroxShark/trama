@@ -1,12 +1,20 @@
 // El aviso de quién puede entrenar con los chats (src/barra/datos-entrenar.ts), lo que se sabe de cada proveedor y lo que se guarda.
 import assert from "node:assert/strict";
-import test from "node:test";
-import { datosApagadoValido } from "../electron/preferencias.ts";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test, { after } from "node:test";
 import { avisoDatos, filasDatos } from "../src/barra/datos-entrenar.ts";
 import { PROVEEDORES_USO } from "../src/datos/proveedores.ts";
 import { es } from "../src/i18n/es.ts";
 import { en } from "../src/i18n/en.ts";
 import { t } from "../src/i18n/index.ts";
+
+// Las preferencias se guardan en una carpeta de prueba: se fija antes de cargar el módulo.
+const estado = mkdtempSync(path.join(os.tmpdir(), "trama-datos-"));
+process.env.HILOS_STATE = estado;
+after(() => rmSync(estado, { recursive: true, force: true }));
+const { datosApagadoValido, guardarDatosApagado } = await import("../electron/preferencias.ts");
 
 const con = (...ids: string[]) => ids.map((proveedor) => ({ proveedor, nombre: PROVEEDORES_USO[proveedor]?.marca ?? proveedor }));
 const TODOS = con("claude", "google", "chatgpt", "opencode", "grok");
@@ -62,4 +70,13 @@ test("un proveedor nuevo con datos entra en el aviso sin tocar nada más", () =>
 test("lo guardado con mala forma se descarta", () => {
   assert.deepEqual(datosApagadoValido({ google: HOY, claude: "ayer", "../x": HOY, chatgpt: 3 }), { google: HOY });
   for (const x of [null, [], "x", 4]) assert.deepEqual(datosApagadoValido(x), {});
+});
+
+test("marcar guarda el día en preferencias.json y deshacer lo saca", async () => {
+  const enDisco = () => JSON.parse(readFileSync(path.join(estado, "preferencias.json"), "utf8")).datosApagado;
+  assert.deepEqual(await guardarDatosApagado("google", true, new Date(2026, 11, 24, 23, 30)), { google: HOY });
+  assert.deepEqual(enDisco(), { google: HOY });
+  assert.deepEqual(await guardarDatosApagado("../x", true), { google: HOY }, "un proveedor con mala forma no entra");
+  assert.deepEqual(await guardarDatosApagado("google", false), {});
+  assert.deepEqual(enDisco() ?? {}, {});
 });

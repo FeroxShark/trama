@@ -521,11 +521,12 @@ try {
     const cajas = [...document.querySelectorAll(".top, .cupos-riel, .uso-riel, .vuelo, .ps-medidor, .ps-m-nota")];
     const desbordaRiel = [...document.querySelectorAll(".riel")].filter((r) => !rielEntra(r)).map((e) => e.className);
     const vueloFuera = [...document.querySelectorAll(".vuelo")].filter((e) => e.getBoundingClientRect().right > innerWidth).map((e) => e.className);
-    // El bloque es una fila de medidores (un botón `.med` por motor, con sus dos cifras: 5 h y semana). Se miden las dos cifras de Claude.
+    // El bloque es una fila de medidores (un botón `.med` por suscripción, con la ventana más usada); las dos ventanas de Claude están en el panel, abierto.
     const claude = [...document.querySelectorAll(".cupos-riel .med")].find((c) => c.querySelector(".med-nombre")?.textContent === "Claude");
-    const cifras = [...(claude?.querySelectorAll(".med-n") ?? [])];
+    const cifras = [...document.querySelectorAll('.vuelo [data-proveedor="claude"] .ps-medidor')];
     return {
       usos: cifras.length,
+      tira: claude?.querySelector(".med-n")?.textContent ?? "",
       logo: !!document.querySelector(".riel-logo svg"),
       botones: [...document.querySelectorAll(".cupos-riel button.med")].filter((c) => c.querySelector(".med-nombre")?.textContent === "Claude").length,
       desborda: [...desbordaRiel, ...vueloFuera, ...cajas.filter((e) => !entra(e)).map((e) => e.className)],
@@ -543,10 +544,10 @@ try {
   ok(await hasta(() => document.querySelectorAll(".vuelo .ps-m-nota").length >= 2, "detalle de cupos"), "el detalle trae las dos ventanas");
   await rielQuieto();
   let cab = await en(cabecera);
-  ok(cab.logo && cab.usos === 2 && cab.botones === 1, `el riel trae la marca y las dos ventanas de Claude en un botón: ${JSON.stringify(cab)}`);
+  ok(cab.logo && cab.usos === 2 && cab.botones === 1 && cab.tira === "93 %", `el riel trae la marca y Claude en un botón, con la ventana más usada, y el panel las dos: ${JSON.stringify(cab)}`);
   // La regla: verde con tilde si va bien, ámbar desde 80 %, rojo sólo sin cupo. Van en orden de ventana: 5 h primero, después la semanal. 74 % en 5 h va bien; 93 % en la semanal va en ámbar.
   ok(cab.niveles === "ok,ambar", `74 % en 5 h va bien y 93 % en la semana en ámbar: ${cab.niveles}`);
-  ok(!cab.desborda.length && /23 h (49|50) min/.test(cab.texto), `a 18 px el uso entra entero: ${JSON.stringify(cab)}`);
+  ok(!cab.desborda.length && /^vuelve (hoy|mañana) \d\d:\d\d \| queda poco, vuelve (hoy|mañana) \d\d:\d\d$/.test(cab.texto), `a 18 px el uso entra entero: ${JSON.stringify(cab)}`);
   await teclaTirador("ArrowLeft", 40); // el divisor de la zona izquierda del acople (el `.tirador` es sólo del modo angosto)
   await espera(100);
   await rielQuieto();
@@ -562,7 +563,7 @@ try {
     );
     ok(await hasta(() => document.querySelectorAll('.cupos-riel .med .med-n[data-nivel="rojo"]').length === 1, "semana sin cupo"), "100 % sin cupo va en rojo");
     cab = await en(cabecera);
-    ok(cab.niveles === "ok,rojo" && /sin cupo, vuelve en 23 h (49|50) min/.test(cab.texto), `sin cupo: rojo y con la palabra: ${cab.niveles} · ${cab.texto}`);
+    ok(cab.niveles === "ok,rojo" && /sin cupo, vuelve (hoy|mañana) \d\d:\d\d$/.test(cab.texto), `sin cupo: rojo y con la palabra: ${cab.niveles} · ${cab.texto}`);
     ok(!cab.desborda.length, `sin cupo tampoco desborda con la barra en su mínimo: ${JSON.stringify(cab.desborda)}`);
   }
   await teclaTirador("ArrowRight", 40);

@@ -153,6 +153,7 @@ async function detalle() {
     if (!v) return null;
     return {
       releer: v.querySelector(".releer")?.disabled === false,
+      dice: v.querySelector('[data-proveedor="claude"] .ps-nombre')?.textContent ?? "",
       ventanas: [...v.querySelectorAll('[data-proveedor="claude"] .ps-medidor')].map((w) => ["ps-m-cab > span", "ps-m-n", "ps-m-nota"].map((c) => w.querySelector(`.${c}`)?.textContent ?? "")),
     };
   });
@@ -181,7 +182,7 @@ try {
   ok(/Claude: sin dato/.test(m?.globo), `sin ninguna lectura que valga, el globo dice "sin dato": ${JSON.stringify(m?.globo)}`);
   ok(/Claude: sin dato/.test(m?.aria), "y también para un lector de pantalla");
   let d = await detalle();
-  ok(d?.ventanas.length === 2 && d.ventanas.every((v) => v[1] === "—" && v[2] === "sin dato"), `el detalle también: ${JSON.stringify(d?.ventanas)}`);
+  ok(d?.ventanas.length === 0 && /sin lectura/i.test(d.dice), `el panel también, sin inventar medidores: ${JSON.stringify(d)}`);
   ok(d?.releer, "Actualizar límites se puede tocar");
   await foto("sin-dato");
 
