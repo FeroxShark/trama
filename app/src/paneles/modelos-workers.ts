@@ -8,14 +8,15 @@ import type { Empresa } from "../hilo/modelos";
 import { EXCLUIR_MAX, type Borrador } from "./modelos-borrador";
 
 /** Los grupos de la tabla, en el orden en que se muestran. */
-export const GRUPOS_TABLA = ["anthropic", "google", "openai", "opencode", "deepseek", "ollama", "local"] as const;
+export const GRUPOS_TABLA = ["anthropic", "google", "openai", "grok", "opencode", "deepseek", "ollama", "local"] as const;
 export type GrupoTabla = (typeof GRUPOS_TABLA)[number];
 
-/** El logo de cada grupo (`openai` no tiene: ChatGPT/Codex sale sólo con el nombre). */
+/** El logo de cada grupo (`openai` y `grok` no tienen: salen sólo con el nombre). */
 export const EMPRESA_DE_GRUPO: Record<GrupoTabla, Empresa | null> = {
   anthropic: "anthropic",
   google: "google",
   openai: null,
+  grok: null,
   opencode: "opencode",
   deepseek: "dsh",
   ollama: "ollama",
@@ -28,6 +29,7 @@ export function grupoDe(f: FilaTabla): GrupoTabla {
     case "claude": return "anthropic";
     case "google": return "google";
     case "openai": return "openai";
+    case "grok": return "grok";
     case "opencode": return "opencode";
     case "deepseek": return "deepseek";
     case "ollama": return "ollama";

@@ -23,7 +23,7 @@ export function familiaClaude(id: string): string {
 
 /** En `excluir`, los ids que llevan esfuerzo apuntan al modelo entero. */
 export function baseDeExclusion(id: string): string {
-  return id.replace(/^((?:codex:|agy:|gemini-).+)-(?:low|medium|high|xhigh|max)$/, "$1");
+  return id.replace(/^((?:codex:|grok:|agy:|gemini-).+)-(?:low|medium|high|xhigh|max)$/, "$1");
 }
 
 /** La regla de `excluir` que saca a ese id (familia, id, prefijo o patrón con `*`). */

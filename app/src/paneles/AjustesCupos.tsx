@@ -16,6 +16,7 @@ import { goAgotadosHasta } from "../hilo/agotados";
 import { fuentePaneles, type EstadoNim, type EstadoOpencodeUi, type VistaPlanGo } from "../datos/paneles";
 import { refrescarModelos } from "../datos/modelos-vivos";
 import { nombreOpencode } from "../hilo/modelos";
+import { MODO } from "../modo";
 import { mensaje } from "../puente";
 import { t, textoMain, type ClaveSola } from "../i18n";
 import { enOtros } from "../i18n/Fijo";
@@ -41,6 +42,8 @@ import { PERFILES, SIN_CUPO, TOPE_VIVOS_DEFECTO, TOPE_VIVOS_UI_MAX, ponerTopeViv
 import { reservaDePerfil, ritmoSemanal, type Ritmo } from "./cupos-ritmo";
 import { AjustesCierre } from "./AjustesCierre";
 import { ComoInstalar } from "./ComoInstalar";
+import { ConectarGrok, DesconectarGrok, EntrenaGrok, useLoginGrok } from "./ConectarGrok";
+import { loginEnCurso } from "../datos/grok";
 
 const SIN_CUPO_CLAVES: Record<SinCupo, { nombre: ClaveSola; que: ClaveSola }> = {
   otro: { nombre: "cu.sinCupoOtro", que: "cu.sinCupoOtroQue" },
@@ -215,9 +218,9 @@ function Cabecera({ id, nombre, estado, plan, ayuda, abierta, alTocar }: { id: P
  * Una suscripción en chico: nombre, estado y su cupo en una línea; al tocarla se abre a todo el ancho con el detalle (ventanas, plan, conectar). `abreCon`: las
  * filas de adentro que busca el buscador de Ajustes: con ese salto se abre sola, en el mismo render, para que el salto las encuentre a la vista.
  */
-function Chica({ id, opc, nombre, estado, plan, resumen, ayuda, abreCon = [], children }: { id: Proveedor; opc: string; nombre: string; estado: EstadoProv | null; plan?: string; resumen: ReactNode; ayuda: ReactNode; abreCon?: string[]; children: ReactNode }) {
+function Chica({ id, opc, nombre, estado, plan, resumen, ayuda, abreCon = [], deEntrada = false, children }: { id: Proveedor; opc: string; nombre: string; estado: EstadoProv | null; plan?: string; resumen: ReactNode; ayuda: ReactNode; abreCon?: string[]; /** Nace abierta (Grok recién conectado: el aviso de sus datos tiene que verse). */ deEntrada?: boolean; children: ReactNode }) {
   const salto = useSyncExternalStore(suscribir, pendienteDeMostrar);
-  const [tocada, setTocada] = useState(false);
+  const [tocada, setTocada] = useState(deEntrada);
   const [saltoCerrado, setSaltoCerrado] = useState<number | null>(null);
   const pedida = !!salto && abreCon.includes(salto.opc) && salto.n !== saltoCerrado;
   const abierta = tocada || pedida;
@@ -282,11 +285,13 @@ const ICONO_PROV: Record<Proveedor, IconoPastilla> = {
   chatgpt: logoDe("chatgpt"),
   opencode: logoDe("opencode"),
   nvidia: logoDe("nvidia"),
+  grok: logoDe("grok"),
 };
 
 /** Los proveedores sin conectar, todos en una fila: logo y nombre; tocar uno lo conecta. */
-function Sueltos({ lista }: { lista: Suelto[] }) {
-  const [abierto, setAbierto] = useState<Proveedor | null>(null);
+function Sueltos({ lista, deEntrada = null }: { lista: Suelto[]; /** El que se abre solo (Grok con un código a la vista). */ deEntrada?: Proveedor | null }) {
+  const [abierto, setAbierto] = useState<Proveedor | null>(deEntrada);
+  useEffect(() => void (deEntrada && setAbierto(deEntrada)), [deEntrada]);
   if (!lista.length) return null;
   const sel = lista.find((s) => s.id === abierto);
   return (
@@ -581,6 +586,10 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
     return () => window.removeEventListener("focus", mirar);
   }, [mirar]);
 
+  const grok = useLoginGrok(mirar);
+  const suscGrok: SuscripcionCupo | undefined = uso && !("error" in uso) ? suscripcionDe(uso.suscripciones, "grok") : undefined;
+  const grokSinCupo = suscGrok ? ["lleno", "parcial"].includes(resumenSusc(suscGrok, Date.now() / 1000).nivel) : false;
+
   // El plan de la cuenta de siempre: el que trajo Ajustes, y el que se acaba de elegir en su renglón (sin esperar a que Ajustes lo relea).
   const [planSiempre, setPlanSiempre] = useState(plan);
   useEffect(() => setPlanSiempre(plan), [plan]);
@@ -650,6 +659,8 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
     chatgpt: sinSesion(cuentas?.codex, pChatgpt),
     // Los gratis de OpenCode andan sin sesión: sólo sale si no está instalado. El buscador que salta a su plan necesita la tarjeta.
     opencode: opencode?.instalado === false && opencode.plan === "gratis" && cuentasDe(lista, "opencode").length <= 1 && salto?.opc !== "ajustes.ocPlan" && salto?.opc !== "cu.opencodeGo",
+    // Un motor viejo no dice nada de Grok: no se ofrece.
+    grok: !!cuentas?.grok && !cuentas.grok.logueado,
     nvidia: nim?.hayClave === false && !(conDatos(uso) && uso.suscripciones?.some((x) => x.id === "nvidia-nim" && x.grupos?.length)),
   };
   const estadoDe = (c: CuentaEstado | undefined) => (c ? estadoProv(c).texto : t("cu.noInstalado"));
@@ -673,6 +684,7 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
     ...(fuera.google ? [login("google", "cu.google", t("cu.google"), cuentas?.agy, comoEntrar("google", cuentas?.agy), "google")] : []),
     ...(fuera.opencode ? [login("opencode", "cu.opencode", t("cu.opencode"), undefined, t("cu.comoOpencodeInstalar"), "opencode")] : []),
     ...(fuera.chatgpt ? [login("chatgpt", "cu.chatgpt", t("cu.chatgpt"), cuentas?.codex, t(cuentas?.codex?.instalado ? "cu.comoCodex" : "cu.comoCodexInstalar"), pChatgpt.length ? "chatgpt" : undefined)] : []),
+    ...(fuera.grok ? [{ id: "grok" as const, opc: "cu.grok", nombre: t("cu.grok"), tip: cuentas?.grok?.error ? t("cu.grokFalla") : estadoDe(cuentas?.grok), panel: <ConectarGrok c={cuentas?.grok} grok={grok} alMirar={mirar} /> }] : []),
     ...(fuera.nvidia ? [{ id: "nvidia" as const, opc: "cu.nvidia", nombre: t("cu.nvidia"), tip: t("cu.nvidia.sinClaveQue"), alTocar: () => irA("opencode", "ajustes.nimClave", true) }] : []),
   ];
 
@@ -771,8 +783,24 @@ export function CuposTarjetas({ b, uso, plan }: { b: Borrador; uso: Uso | null; 
           </Chica>
         )}
 
+        {cuentas?.grok?.logueado ? (
+          <Chica
+            id="grok"
+            opc="cu.grok"
+            nombre={t("cu.grok")}
+            estado={estadoProv(cuentas.grok)}
+            resumen={grokSinCupo ? <CupoChico s={suscGrok} sinDatos={t("cu.grokSinCupo")} /> : <span className="cu-sin">{t("cu.grokSinCupo")}</span>}
+            ayuda={<Ayuda lineas={["cu.ayuda.grok1", "cu.ayuda.grok2"]} />}
+            deEntrada={grok.login?.fase === "listo" || MODO.variante === "cupos-grok-listo"}
+          >
+            {grokSinCupo ? <CupoChico s={suscGrok} sinDatos="" /> : <div className="cu-sin">{t("cu.grokSinCupoQue")}</div>}
+            <EntrenaGrok />
+            <DesconectarGrok puede={grok.login !== null} alMirar={mirar} />
+          </Chica>
+        ) : null}
+
         {fuera.nvidia ? null : <TarjetaNvidia e={nim} uso={uso} />}
-        <Sueltos lista={sueltos} />
+        <Sueltos lista={sueltos} deEntrada={fuera.grok && (loginEnCurso(grok.login ?? null) || MODO.variante?.startsWith("cupos-grok-")) ? "grok" : null} />
       </div>
     </section>
   );

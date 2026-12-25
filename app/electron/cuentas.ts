@@ -12,7 +12,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { agyParsearModelos } from "./agy-modelos.ts";
-import { envSinNavegador, paraLanzar, pathConLocal, resolverAgy, resolverCodex } from "./binario.ts";
+import { envSinNavegador, hallarGrok, paraLanzar, pathConLocal, resolverAgy, resolverCodex } from "./binario.ts";
+import { entornoConsultaGrok, grokListo, parsearModelosGrok, sinSesionGrok, tieneArchivoSesionGrok, veredictoGrok } from "./cli/grok-modelos.ts";
 import { textoT } from "./errores.ts";
 import { resolverClaude } from "./plugins-claude.ts";
 import { type Plataforma } from "./rutas.ts";
@@ -25,8 +26,8 @@ export type Cuenta = {
   /** Por qué no se pudo saber: lo propio va como clave de i18n (`textoT`, la ventana la pasa por `textoMain`); lo que dijo el CLI, tal cual. */
   error: string | null;
 };
-/** `codex` es de la tarjeta ChatGPT de Plan y cupos (sólo se mira si está conectado: no se usa para correr nada); puede faltar de un motor viejo. */
-export type EstadoCuentas = { version: 1; claude: Cuenta; agy: Cuenta; codex?: Cuenta };
+/** `codex` es de la tarjeta ChatGPT de Plan y cupos (sólo se mira si está conectado: no se usa para correr nada); puede faltar de un motor viejo. `grok`: ídem. */
+export type EstadoCuentas = { version: 1; claude: Cuenta; agy: Cuenta; codex?: Cuenta; grok?: Cuenta };
 
 export type Salida = { code: number | null; stdout: string; stderr: string; tiempo: boolean; noExiste: boolean };
 export type Deps = {
@@ -40,6 +41,7 @@ export type Deps = {
 
 const TOPE_CLAUDE = 10_000;
 const TOPE_AGY = 25_000;
+const TOPE_GROK = 12_000;
 
 const sin = (instalado: boolean, error: string | null = null): Cuenta => ({ instalado, logueado: false, cuenta: null, error });
 const ultimaLinea = (t: string) => t.trim().split(/\r?\n/).filter(Boolean).slice(-1)[0]?.slice(0, 200) ?? "";
@@ -90,9 +92,31 @@ export async function sondearCodex(d: Deps): Promise<Cuenta> {
   return sin(true, ultimaLinea(r.stderr) || ultimaLinea(r.stdout) || textoT("main.codexSinDato"));
 }
 
+/**
+ * Grok: `grok models` dice los modelos con sesión y «You are not authenticated.» sin ella. Con sesión vale lo que contestó hace poco (el mismo
+ * veredicto que usa `reparto`, que se cae si la sesión cambia). Un programa que no arranca o no contesta va como error, no como «sin conectar».
+ */
+export async function sondearGrok(d: Deps): Promise<Cuenta> {
+  const bin = hallarGrok(d.env, d.home, d.esEjecutable, d.plat);
+  if (!bin) return sin(false);
+  const base = { env: d.env, home: d.home, plat: d.plat };
+  const hayArchivo = tieneArchivoSesionGrok(d.env, d.home, d.plat);
+  const sabido = hayArchivo ? veredictoGrok(base) : null;
+  if (sabido?.vigente && sabido.claro && sabido.listo) return { instalado: true, logueado: true, cuenta: null, error: null };
+  const r = await d.correr(bin, ["models", "--no-auto-update"], { ...entornoConsultaGrok(d.env), PATH: pathConLocal(d.env, d.home, d.plat) }, TOPE_GROK);
+  if (r.noExiste) return sin(false);
+  if (r.tiempo) return sin(true, textoT("main.grokTiempo"));
+  const dicho = `${r.stdout}\n${r.stderr}`;
+  if (sinSesionGrok(dicho)) return sin(true);
+  if (r.code !== 0 || !parsearModelosGrok(dicho).modelos.length) return sin(true, ultimaLinea(r.stderr) || ultimaLinea(r.stdout) || textoT("main.grokRoto"));
+  // Queda anotado (la sesión y los modelos): `reparto` no lo vuelve a preguntar.
+  if (hayArchivo) await grokListo({ ...base, buscar: () => bin, forzar: true, correrModelos: async () => ({ codigo: 0, salida: dicho }) });
+  return { instalado: true, logueado: true, cuenta: null, error: null };
+}
+
 export async function estadoCuentas(d: Deps, leerAgy = () => sondearAgy(d)): Promise<EstadoCuentas> {
-  const [claude, agy, codex] = await Promise.all([sondearClaude(d), leerAgy(), sondearCodex(d)]);
-  return { version: 1, claude, agy, codex };
+  const [claude, agy, codex, grok] = await Promise.all([sondearClaude(d), leerAgy(), sondearCodex(d), sondearGrok(d)]);
+  return { version: 1, claude, agy, codex, grok };
 }
 
 export const correrReal: Deps["correr"] = (bin, args, env, timeout, cwd) =>

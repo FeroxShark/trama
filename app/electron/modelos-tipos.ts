@@ -337,6 +337,8 @@ export const esDsh = (m: string) => /^dsh:(?:ollama|opencode|deepseek)\/\S+$/.te
 export const esOpencode = (m: string) => /^opencode:[A-Za-z0-9][\w.-]*\/\S+$/.test(m);
 /** `codex:<modelo>[-esfuerzo]` (ChatGPT por Codex; el esfuerzo viaja en el id). */
 export const esCodex = (m: string) => /^codex:[A-Za-z0-9][\w.-]*$/.test(m);
+/** `grok:grok-<versión>-<esfuerzo>` (la suscripción de Grok): sólo los modelos propios, y sólo para workers. */
+export const esGrok = (m: string) => /^grok:grok-[a-z0-9][a-z0-9._-]*-(?:low|medium|high|xhigh)$/.test(m);
 /** Un id con forma de id (va a un archivo y a una línea de comandos): sin espacios ni comillas. */
 const FORMA_ID = /^[A-Za-z0-9][\w.:/[\]-]{0,120}$/;
 
@@ -455,7 +457,7 @@ export function leerConfig(j: Record<string, unknown>): ConfigModelos {
 function validarEleccion(x: unknown, donde: string, locales: Local[]): Eleccion {
   if (!esObj(x)) throw errorT("main.modelosForma");
   const m = x.modelo;
-  if (typeof m !== "string" || !FORMA_ID.test(m) || !(esClaude(m) || esGemini(m) || esAgy(m) || esOllama(m) || esDsh(m) || esOpencode(m) || esCodex(m))) throw errorT("main.modelosModelo", { donde, v: String(m).slice(0, 60) });
+  if (typeof m !== "string" || !FORMA_ID.test(m) || !(esClaude(m) || esGemini(m) || esAgy(m) || esOllama(m) || esDsh(m) || esOpencode(m) || esCodex(m) || (esGrok(m) && donde !== "lider" && donde !== "orquestacion"))) throw errorT("main.modelosModelo", { donde, v: String(m).slice(0, 60) });
   if (esOllama(m) && !locales.some((l) => l.id === m)) throw errorT("main.modelosLocalFalta", { donde, v: m.slice(0, 60) });
   const e: Eleccion = { modelo: m };
   if (x.effort !== undefined && x.effort !== null && x.effort !== "") {

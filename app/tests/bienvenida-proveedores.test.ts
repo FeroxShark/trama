@@ -51,7 +51,7 @@ const pintar = (cuentas: unknown) =>
 test("Claude y Google sin instalar: lo dicen y enlazan la instalación oficial", () => {
   for (const [idioma, frase] of [["es", "Para usarlo hay que instalar Claude Code."], ["en", "To use it you need to install Claude Code."]] as const) {
     cambiarIdioma(idioma);
-    const html = pintar({ version: 1, claude: cuenta(), agy: cuenta(), codex: cuenta() });
+    const html = pintar({ version: 1, claude: cuenta(), agy: cuenta(), codex: cuenta(), grok: cuenta() });
     assert.ok(html.includes(frase), html);
     for (const x of Object.values(INSTALAR)) assert.ok(html.includes(`href="${x.url}"`), x.url);
   }

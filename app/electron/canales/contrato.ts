@@ -314,6 +314,13 @@ export const CANALES = [
   ["cuentas:limiteReset", "invoke", "ventana"],
   ["cuentas:plan", "invoke"],
   ["cuentas:preferir", "invoke"],
+  // Conectar Grok (grok-login.ts): por la tailnet no, como el login de los demás; el navegador del modo local (la carcasa de Windows) sí, porque
+  // no abre nada en la pantalla. El aviso lleva sólo la fase, nunca el código.
+  ["grok:estado", "invoke", "ventana-menos-local"],
+  ["grok:conectar", "invoke", "ventana-menos-local"],
+  ["grok:cancelar", "invoke", "ventana-menos-local"],
+  ["grok:salir", "invoke", "ventana-menos-local"],
+  ["grok:cambio", "on"],
   ["remoto:conexion", "on"],
   ["tablero:leer", "invoke"],
   ["tablero:mover", "invoke"],

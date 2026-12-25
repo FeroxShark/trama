@@ -60,6 +60,8 @@ export type EstadoModelos = {
   efectivo: EfectivoPa | null;
   /** `agy` está instalado en esta máquina: los modelos de Google se ofrecen sin necesidad de `modelos.json`. */
   agy?: boolean;
+  /** Grok instalado en esta máquina: `listo` si tiene sesión, con los modelos que dice su programa. Sin instalar, la clave falta. */
+  grok?: { listo: boolean; modelos: { slug: string; nombre: string; efforts: string[] }[] };
   /** Hay `agy` y no `claude`: los defaults de los workers son los de Gemini. */
   solo_gemini?: boolean;
   /** Cuántas veces trama destrabó a un modelo que se repetía y cómo terminó (`destrabos.jsonl`); sin ninguna, todo en cero. */

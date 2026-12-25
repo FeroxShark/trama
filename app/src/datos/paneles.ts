@@ -410,6 +410,12 @@ const fija: FuentePaneles = {
     if (MODO.variante?.startsWith("mdl-curva")) modelosFijos.config.planes = { openai: "ChatGPT Plus" };
     // Como el real: la config enseguida, sin `efectivo` (eso va por `efectivoModelos`).
     // `mdl-cel`, `mdl-compactar-cel`: lo que ve quien entra desde el celular (sólo cambia el consejero y el contexto).
+    // `mdl-grok`: Grok conectado, en los tipos de tarea; `mdl-grok-sesion`: instalado sin sesión, con el porqué.
+    if (MODO.variante?.startsWith("mdl-grok")) {
+      const listo = MODO.variante === "mdl-grok";
+      modelosFijos.grok = { listo, modelos: listo ? ["4.6", "4.5"].map((v) => ({ slug: `grok-${v}`, nombre: `Grok ${v}`, efforts: ["low", "medium", "high", "xhigh"] })) : [] };
+      if (listo) modelosFijos.config = { ...modelosFijos.config, reparto: "fijo", workers: { ...modelosFijos.config.workers, lectura: { modelo: "grok:grok-4.6-high" } } };
+    }
     return { ...structuredClone(modelosFijos), efectivo: null, soloPc: MODO.variante?.startsWith("mdl") === true && MODO.variante.endsWith("-cel") };
   },
   async efectivoModelos() {

@@ -142,6 +142,8 @@ import { guardarClave, leerClaves } from "./claves.ts";
 import { estadoAA, refrescarAA } from "./artificial-analysis.ts";
 import { descartarSetup, setupDeEstaMaquina } from "./setup.ts";
 import { cuentasDeEstaMaquina, programarSondeoAgy } from "./cuentas.ts";
+import { crearLoginGrok } from "./grok-login.ts";
+import { grokListo, modelosGrok } from "./grok.ts";
 import { conexionDe, cuentasConCache, olvidarConexion } from "./conexion-modelos.ts";
 import { enTerminal } from "./actualizador.ts";
 import { armarReporte } from "./reporte.ts";
@@ -2513,7 +2515,16 @@ export function armarNucleo() {
   // La config de modelos que comparten pa y trama (`~/.config/trama/modelos.json`, modelos-config.ts): leerla, guardarla y preguntarle a un Ollama qué modelos tiene.
   // `leer` y `guardar` devuelven enseguida (sin `efectivo`): lo que elegiría `reparto` hoy sale de `pa --modelos --json`, que corre `reparto`
   // por cada tipo y tarda; el panel lo pide aparte (`modelos:efectivo`) para no hacer esperar a todo lo demás.
-  manejar("modelos:leer", async (e) => ({ ...(await leerModelos()), soloPc: tailnet(e) }));
+  // Grok sólo se ofrece con sesión; instalado y sin ella, la pantalla dice por qué no está. Sale de lo que ya se sabe de las cuentas (caché corta).
+  const grokParaWorkers = async () => {
+    const c = (await cuentasConCache(cuentasDeEstaMaquina))?.grok;
+    if (!c?.instalado) return {};
+    return { grok: { listo: c.logueado, modelos: c.logueado ? (await modelosGrok()).map(({ slug, nombre, efforts }) => ({ slug, nombre, efforts })) : [] } };
+  };
+  manejar("modelos:leer", async (e) => {
+    const [m, g] = await Promise.all([leerModelos(), grokParaWorkers()]);
+    return { ...m, ...g, soloPc: tailnet(e) };
+  });
   manejar("modelos:efectivo", () => efectivoDePa(ejecutar));
   // Cuándo compacta de verdad un líder con ese modelo y tope: se lo pregunta a Claude Code, sin mandarle nada al modelo, y queda guardado (compacta-real.ts).
   manejar("modelos:compacta", (_e, pedidos: unknown) =>
@@ -2531,10 +2542,10 @@ export function armarNucleo() {
     if (tailnet(e)) throw errorT("main.modelosSoloPc");
     const r = await guardarModelos(config, undefined, undefined, base);
     cierreChats.ajustesCambiaron();
-    return r;
+    return { ...r, ...(await grokParaWorkers()) };
   });
   // Del mismo archivo, sólo el consejero y el contexto se cambian también desde el celular: campos y valores de una lista cerrada (modelos-celular.ts).
-  manejar("modelos:cambiar", async (e, cambios: unknown) => ({ ...(await cambiarModelos(cambios)), soloPc: tailnet(e) }));
+  manejar("modelos:cambiar", async (e, cambios: unknown) => ({ ...(await cambiarModelos(cambios)), ...(await grokParaWorkers()), soloPc: tailnet(e) }));
   manejar("modelos:sondear", (e, url: unknown) => {
     if (tailnet(e)) throw errorT("main.modelosSoloPc");
     return sondearOllama(url);
@@ -3256,6 +3267,35 @@ export function armarNucleo() {
     // Ajustes mira las sesiones al conectar o desconectar: el selector de modelos no se queda con lo de hace unos segundos.
     olvidarConexion();
     return cuentasDeEstaMaquina();
+  });
+  // Conectar Grok sin terminal (grok-login.ts). El aviso lleva la fase sola: el código sólo se da a quien puede pedir `grok:estado`.
+  const grok = crearLoginGrok({
+    env: process.env,
+    home: os.homedir(),
+    verificar: () => grokListo({ forzar: true, timeoutMs: 15_000 }),
+    avisar: (fase) => {
+      if (fase === "listo") {
+        olvidarConexion();
+        void modelosGrok().catch(silencio("grok"));
+        void refrescarCupos(true);
+      }
+      enviar("grok:cambio", { fase });
+    },
+  });
+  alSalir(() => grok.cerrar());
+  manejar("grok:estado", () => grok.leer());
+  manejar("grok:conectar", () => grok.conectar());
+  manejar("grok:cancelar", () => grok.cancelar());
+  manejar("grok:salir", async () => {
+    try {
+      await grok.salir();
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    } finally {
+      olvidarConexion();
+      void refrescarCupos(true);
+    }
   });
   // Varias cuentas por proveedor (el CLI `cuentas`): lista, alta, renombre, baja y login. Después de un cambio el cupo se vuelve a pedir.
   // Con una cuenta recién conectada o agregada, su uso se pide ya (sin esperar a la vuelta de cada 5 minutos): si no, queda en «sin dato».

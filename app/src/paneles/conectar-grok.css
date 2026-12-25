@@ -1,0 +1,51 @@
+/* Conectar Grok (ConectarGrok.tsx) en Plan y cupos: el enlace, el código y qué hace xAI con los chats. */
+.cg {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-2-5);
+  width: 100%;
+  font-size: var(--letra-5);
+}
+.cg-que,
+.cg-falla,
+.cg-url {
+  margin: 0;
+  max-width: 34rem;
+}
+.cg-que,
+.cg-url {
+  color: var(--apagado);
+}
+.cg-url {
+  font-size: var(--letra-4);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.cg-falla {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--esp-1-5);
+  overflow-wrap: anywhere;
+}
+.cg-falla > svg {
+  flex: none;
+  margin-top: 0.15em;
+  color: var(--ambar);
+}
+.cg-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.cg-codigo {
+  font-family: var(--mono);
+  font-size: var(--letra-8);
+  letter-spacing: 0.08em;
+  user-select: all;
+}
+.cg-datos {
+  align-items: stretch;
+  max-width: 34rem;
+}

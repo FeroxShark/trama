@@ -413,6 +413,14 @@ const puente = {
     estado: (): Promise<unknown> => invocar("setup:estado"),
     descartar: (id: string): Promise<void> => invocar("setup:descartar", id),
   },
+  /** Conectar y desconectar Grok (electron/grok-login.ts); `alCambiar` trae sólo la fase, el código se pide con `estado`. */
+  grok: {
+    estado: (): Promise<unknown> => invocar("grok:estado"),
+    conectar: (): Promise<unknown> => invocar("grok:conectar"),
+    cancelar: (): Promise<unknown> => invocar("grok:cancelar"),
+    salir: (): Promise<unknown> => invocar("grok:salir"),
+    alCambiar: oir("grok:cambio"),
+  },
   /** Si Claude y Gemini (agy) están conectados (electron/cuentas.ts). */
   cuentas: {
     estado: (): Promise<unknown> => invocar("cuentas:estado"),

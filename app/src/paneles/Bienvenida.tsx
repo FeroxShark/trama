@@ -354,6 +354,7 @@ export function PasoProveedores({ ctx }: { ctx: Ctx }) {
     { id: "google" as const, nombre: "bv.provGoogle" as const, e: estadoCuenta(cuentas?.agy), conectar: "gemini" as const, conectada: cuentas?.agy?.logueado === true },
   ];
   const chatgpt = estadoCuenta(cuentas?.codex);
+  const grok = cuentas?.grok ? estadoCuenta(cuentas.grok) : null;
   // Las cuentas agregadas (no la de siempre): se listan aparte, con sus acciones.
   const extras = lista ? (["claude", "google"] as const).map((p) => ({ p, cs: cuentasDe(lista, p).filter((c) => !c.defecto) })).filter((x) => x.cs.length > 0) : [];
   const sinConectar = filas.some((f) => f.e.conectable);
@@ -385,6 +386,11 @@ export function PasoProveedores({ ctx }: { ctx: Ctx }) {
         >
           <Chip tono={chatgpt.tono}>{t(chatgpt.chip)}</Chip>
         </FilaAjuste>
+        {grok ? (
+          <FilaAjuste icono={<LogoCaja id="grok" />} titulo={t("bv.provGrok")} detalle={grok.chip === "bv.provNoInstalado" ? <ComoInstalar id="grok" /> : grok.conectable ? t("bv.provGrokComo") : undefined}>
+            <Chip tono={grok.tono}>{t(grok.chip)}</Chip>
+          </FilaAjuste>
+        ) : null}
         <FilaAjuste icono={<IcLocal {...ICONO} />} titulo={t("bv.provLocal")} detalle={sit ? detalleLocales(sit) : undefined}>
           {sit ? <Chip tono={sit.estado === "andando" ? "ok" : undefined}>{t(CHIP_LOCALES[sit.estado])}</Chip> : null}
         </FilaAjuste>

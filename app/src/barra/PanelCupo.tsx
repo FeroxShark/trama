@@ -26,7 +26,7 @@ import { formatearFalta, formatearHasta, type Unidades } from "./usoFila";
 import { pintorActualizado, useUso } from "./useUso";
 import "./panel-cupo.css";
 
-const PROVEEDORES_LOGO = new Set<string>(["claude", "google", "chatgpt", "opencode", "nvidia"]);
+const PROVEEDORES_LOGO = new Set<string>(["claude", "google", "chatgpt", "opencode", "nvidia", "grok"]);
 
 const unidades = (): Unidades => ({
   d: t("tiempo.unidadD"),

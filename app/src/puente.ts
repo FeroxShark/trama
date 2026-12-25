@@ -580,6 +580,14 @@ export type Main = {
     /** Deja a esa cuenta como la que se usa primero en su proveedor (`cuentas preferir`). */
     preferir(id: string): Promise<unknown>;
   };
+  /** Conectar Grok (electron/grok-login.ts), todo sin validar. Desde el celular no existe: rechaza. */
+  grok?: {
+    estado(): Promise<unknown>;
+    conectar(): Promise<unknown>;
+    cancelar(): Promise<unknown>;
+    salir(): Promise<unknown>;
+    alCambiar(fn: (x: unknown) => void): Soltar;
+  };
   /** `false` cuando se cae la conexión con la PC (el celular) o con el motor (la ventana), `true` al volver; `"vieja"`: hay que cerrar y abrir Trama. */
   conexion: {
     alCambiar(fn: (conectado: unknown) => void): Soltar;

@@ -44,7 +44,8 @@ import { AjustesOrquestador } from "./AjustesOrquestador";
 import { AjustesPresets } from "./AjustesPresets";
 import { GuiaOllama, SugeridosOllama, textoBajada } from "./AjustesLocales";
 import { LocalesDetectados } from "./LocalesDetectados";
-import { marcar } from "./ajustes-nav";
+import { irA, marcar } from "./ajustes-nav";
+import { LogoProveedor } from "../ui/logos";
 import { avisosTope } from "./cupos-aviso";
 import {
   agregarLocal,
@@ -80,7 +81,7 @@ import {
   type Proveedor,
   type Tipo,
 } from "./modelos-borrador";
-import { esClaude, urlOllama } from "../../electron/modelos-tipos";
+import { esClaude, esGrok, urlOllama } from "../../electron/modelos-tipos";
 import { cambiosCelular } from "../../electron/modelos-celular";
 import type { EfectivoPa } from "../../electron/modelos-config";
 
@@ -89,11 +90,12 @@ const VARIANTE = MODO.variante ?? "";
 
 const ES_CAPTURA = VARIANTE.startsWith("mdl") || VARIANTE === "sinmdl";
 
-const GRUPO: Record<Proveedor, string> = { anthropic: "Anthropic", google: "Google", ollama: "Ollama", otro: "" };
+const GRUPO: Record<Proveedor, string> = { anthropic: "Anthropic", google: "Google", grok: "Grok", ollama: "Ollama", otro: "" };
 /** El logo y el lugar de cada proveedor en el menú en columnas (los de Ollama van en "Local", como en el selector de modelos del hilo). */
-const COLUMNA: Record<Proveedor, { empresa: Empresa; col: string; colNombre: string; colOrden: number } | null> = {
+const COLUMNA: Record<Proveedor, { /** `null`: sin logo propio, va sólo el nombre. */ empresa: Empresa | null; col: string; colNombre: string; colOrden: number } | null> = {
   anthropic: { empresa: "anthropic", col: "anthropic", colNombre: EMPRESAS.anthropic, colOrden: 0 },
   google: { empresa: "google", col: "google", colNombre: EMPRESAS.google, colOrden: 1 },
+  grok: { empresa: null, col: "grok", colNombre: "Grok", colOrden: 2 },
   ollama: { empresa: "ollama", col: "local", colNombre: EMPRESAS.local, colOrden: 3 },
   otro: null,
 };
@@ -107,6 +109,7 @@ function descDe(m: Modelo): string {
   if (m.desc === "argon") return t("mdl.desc.argon");
   if (m.desc === "hydrogen") return t("mdl.desc.hydrogen");
   if (m.desc === "agy") return t("mdl.desc.agy");
+  if (m.desc === "grok") return t("mdl.desc.grok");
   if (m.desc === "local") return t("mdl.desc.local");
   if (m.desc === "otro") return t("mdl.desc.otro");
   const d = defDe(m.id);
@@ -123,10 +126,10 @@ function opcionesDe(modelos: Modelo[], comoHoy: boolean): Opcion[] {
       nombre: m.nombre,
       desc: descDe(m),
       grupo: GRUPO[m.proveedor],
-      marca: <Logo empresa={c.empresa} modelo={m.id} />,
+      marca: c.empresa ? <Logo empresa={c.empresa} modelo={m.id} /> : <LogoProveedor id="grok" />,
       col: c.col,
       colNombre: c.colNombre,
-      colMarca: <Logo empresa={c.col === "local" ? "local" : c.empresa} />,
+      colMarca: c.empresa ? <Logo empresa={c.col === "local" ? "local" : c.empresa} /> : <LogoProveedor id="grok" />,
       colOrden: c.colOrden,
     };
   });
@@ -405,7 +408,9 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
   const valido = config !== null;
   const auto = esAutomatico(b);
   const locales = b.locales;
-  const modelos = modelosPara(locales, [b.lider?.modelo ?? "", b.orquestacion.modelo?.modelo ?? "", ...TIPOS.map((x) => b.workers[x]?.modelo ?? "")], e.agy ?? true);
+  const modelos = modelosPara(locales, [b.lider?.modelo ?? "", b.orquestacion.modelo?.modelo ?? "", ...TIPOS.map((x) => b.workers[x]?.modelo ?? "").filter((x) => !esGrok(x))], e.agy ?? true);
+  // Los de Grok van sólo en los tipos de worker: no hay chat del líder ni orquestador con Grok.
+  const modelosWorker = modelosPara(locales, TIPOS.map((x) => b.workers[x]?.modelo ?? ""), e.agy ?? true, e.grok);
 
   const guardar = async () => {
     if (!config || !hayCambio) return;
@@ -585,7 +590,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
                   <Dato cerrado={soloPc} key={tipo} nombre={nombre} que={`mdl.t.${tipo}Que` as ClaveSola}>
                     <EleccionSel
                       etiqueta={t(nombre)}
-                      modelos={modelos}
+                      modelos={modelosWorker}
                       valor={eleccion}
                       comoHoy
                       alModelo={(id) => cambiar(elegirWorker(b, tipo, id))}
@@ -603,6 +608,14 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
           )}
 
           <CurvaModelos b={b} />
+          {e.grok && !e.grok.listo ? (
+            <p className="pn-nota" data-grok-sin-sesion>
+              {t("ajustes.mdlGrokSinSesion")}{" "}
+              <button type="button" className="btn2" onClick={() => irA("cupos", "cu.grok")}>
+                {t("ajustes.mdlGrokConectar")}
+              </button>
+            </p>
+          ) : null}
           <Cerrado si={soloPc}>
             <ModelosParaWorkers b={b} cambiar={cambiar} planes={planes} />
           </Cerrado>

@@ -46,6 +46,7 @@ import type { Aviso as AvisoProgramados, Estado as EstadoProgramados } from "../
 import { charlaReal, HILOS_REAL, HILOS_REAL_ACTIVOS, HILOS_REAL_CALIENTES, ICONOS_REAL, LIDERES_REAL, LIDERES_REAL_CALIENTES, PROYECTOS_REAL, USO_REAL } from "./fixtures-real";
 import { charlaBoceto, HILOS_BOCETO, ICONOS_BOCETO, LIDERES_BOCETO, PREGUNTA_BOCETO, PROYECTOS_BOCETO, CHAT_BOCETO } from "./fixtures-boceto";
 import { DOS_MAQUINAS, hilosEnDos, lideresEnDos, maquinasDos } from "./fixtures-maquinas";
+import { loginGrokValido, type LoginGrok } from "./grok";
 import { charlaDeLaLista, FRIA, HILOS_CELULAR, historialFrio, LIDERES_CELULAR, pendientesCelular } from "./fixtures-celular";
 import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaRespuestaLarga, RESPUESTA_LARGA, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaRegistro, renglonesDeCaptura, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, LIDERES_RENGLONES, HILOS_RENGLONES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_REGALO, USO_LISTA, USO_LISTA_JUSTA, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, fotoFija, imagenFija, paisajeFijo, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
 
@@ -491,6 +492,14 @@ export interface Fuente {
    * se confirman ahí). En Linux vuelve cuando la terminal se cierra, con el uso ya pedido de nuevo; en la carcasa de Windows, al abrirla.
    */
   limiteReset(): Promise<ResultadoCuenta>;
+  /** El inicio de sesión de Grok que hay en curso (o cómo terminó el último); `null`: desde acá no se puede conectar (el celular). */
+  loginGrok(): Promise<LoginGrok | null>;
+  conectarGrok(): Promise<LoginGrok | null>;
+  cancelarGrok(): Promise<LoginGrok | null>;
+  /** `grok logout`: cierra la sesión de Grok en la PC. */
+  salirGrok(): Promise<ResultadoCuenta>;
+  /** Cambió la fase (el aviso no trae el código: se vuelve a pedir con `loginGrok`). */
+  alCambiarGrok(fn: () => void): () => void;
   /** El plan de una cuenta agregada: el de OpenCode (gratis / go / go-plus) o el de Claude (pro / max), con `cuentas plan`. */
   planCuenta(id: string, plan: PlanCuentaOc | PlanCuentaClaude): Promise<ResultadoCuenta>;
   /** Deja a esa cuenta como la que se usa primero en su proveedor: los líderes y workers nuevos la usan, lo que ya corre no cambia. */
@@ -542,15 +551,15 @@ const avisoPathValido = (x: unknown): AvisoPath | null => {
 
 /** Una cuenta de un CLI: `cuenta` es con quién está conectada; `error`, por qué no se pudo saber. */
 export type CuentaEstado = { instalado: boolean; logueado: boolean; cuenta: string | null; error: string | null };
-export type EstadoCuentas = { claude: CuentaEstado; agy: CuentaEstado; codex?: CuentaEstado };
+export type EstadoCuentas = { claude: CuentaEstado; agy: CuentaEstado; codex?: CuentaEstado; grok?: CuentaEstado };
 const cuentaValida = (x: unknown): CuentaEstado => {
   const o = (x ?? {}) as Partial<CuentaEstado>;
   return { instalado: o.instalado === true, logueado: o.logueado === true, cuenta: typeof o.cuenta === "string" && o.cuenta ? o.cuenta : null, error: typeof o.error === "string" && o.error ? o.error : null };
 };
 /** Sólo la forma esperada; cualquier otra cosa es «no se pudo preguntar». */
 export const cuentasValidas = (x: unknown): EstadoCuentas | null => {
-  const o = x as { version?: unknown; claude?: unknown; agy?: unknown; codex?: unknown } | null;
-  return o && o.version === 1 && o.claude && o.agy ? { claude: cuentaValida(o.claude), agy: cuentaValida(o.agy), ...(o.codex ? { codex: cuentaValida(o.codex) } : {}) } : null;
+  const o = x as { version?: unknown; claude?: unknown; agy?: unknown; codex?: unknown; grok?: unknown } | null;
+  return o && o.version === 1 && o.claude && o.agy ? { claude: cuentaValida(o.claude), agy: cuentaValida(o.agy), ...(o.codex ? { codex: cuentaValida(o.codex) } : {}), ...(o.grok ? { grok: cuentaValida(o.grok) } : {}) } : null;
 };
 
 /** Lo que falta del setup de esta máquina (electron/setup.ts) y el enlace para conseguirlo. */
@@ -1521,6 +1530,20 @@ function responderFijo(sid: string, texto: string, modelo: string, imagenes?: Im
 const effortsFijos: Record<string, string> = {};
 let cacheFija: PrefCache = "preguntar";
 let datosApagadoFijo: Record<string, string> = {};
+/** Grok en las capturas de `ajustes`: `cupos-grok-falta` (sin instalar), `-sesion` (sin conectar), `-codigo`, `-listo` (conectado), `-roto` y `-celu` (desde el celular no se conecta). */
+const GROK_CODIGO: LoginGrok = { fase: "codigo", url: "https://accounts.x.ai/oauth2/device?user_code=TRMA-2026", codigo: "TRMA-2026", vence: Date.now() + 15 * 60_000, error: null };
+const grokFijo = {
+  salio: false,
+  login: (MODO.variante === "cupos-grok-celu" ? null : MODO.variante === "cupos-grok-codigo" ? GROK_CODIGO : { fase: "nada", url: null, codigo: null, vence: null, error: null }) as LoginGrok | null,
+  pasar(l: LoginGrok) {
+    return (this.login = l);
+  },
+  cuenta(): CuentaEstado {
+    const v = MODO.variante ?? "";
+    const listo = !this.salio && (v === "cupos-grok-listo" || v === "cupos-lista" || v === "mdl-wk-grok");
+    return { instalado: /^cupos-grok-(?!falta)/.test(v) || listo, logueado: listo, cuenta: null, error: v === "cupos-grok-roto" ? "main.grokTiempo" : null };
+  },
+};
 let sinContestarFijo: ConfigSinContestar = CONFIG_SIN_CONTESTAR;
 
 /** Las guías sin motor (el navegador): en el almacenamiento local, si hay; si no (ventana privada, bloqueado) valen sólo mientras la página siga abierta. Las capturas no recuerdan nada. */
@@ -2489,15 +2512,24 @@ const fija: Fuente = {
     // La bienvenida de una máquina recién instalada (HILOS_VARIANTE=proveedores-sin).
     if (MODO.variante === "proveedores-sin") {
       const falta = { instalado: false, logueado: false, cuenta: null, error: null };
-      return { claude: falta, agy: falta, codex: falta };
+      return { claude: falta, agy: falta, codex: falta, grok: falta };
     }
     return {
       claude: { instalado: true, logueado: true, cuenta: "ana@ejemplo.org", error: null },
       agy: MODO.variante === "cuentas-error" ? { instalado: true, logueado: false, cuenta: null, error: "sin conexión con el servicio de Google" } : { instalado: true, logueado: (MODO.variante ?? "").startsWith("cupos") || (MODO.captura === "lider-plan" && !!MODO.variante) || (MODO.captura === "lider-revision-vivo" || MODO.captura === "lider-revision-chat"), cuenta: null, error: null },
       // Codex sin instalar: la tarjeta ChatGPT de Plan y cupos explica cómo conectarlo.
       codex: { instalado: false, logueado: false, cuenta: null, error: null },
+      grok: grokFijo.cuenta(),
     };
   },
+  loginGrok: async () => grokFijo.login,
+  conectarGrok: async () => grokFijo.pasar({ ...GROK_CODIGO }),
+  cancelarGrok: async () => grokFijo.pasar({ ...GROK_CODIGO, fase: "cancelado", url: null, codigo: null, vence: null }),
+  async salirGrok() {
+    grokFijo.salio = true;
+    return { ok: true };
+  },
+  alCambiarGrok: () => () => {},
   ...cuentasFijas(),
   alCambiarAvisoAgy: () => () => {},
   descartarAvisoAgy() {},
@@ -3380,6 +3412,19 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   async limiteReset() {
     return resultadoValido(await m.cuentas.limiteReset().catch(() => null));
   },
+  async loginGrok() {
+    return loginGrokValido(await m.grok?.estado().catch(() => null));
+  },
+  async conectarGrok() {
+    return loginGrokValido(await m.grok?.conectar().catch(() => null));
+  },
+  async cancelarGrok() {
+    return loginGrokValido(await m.grok?.cancelar().catch(() => null));
+  },
+  async salirGrok() {
+    return resultadoValido(await m.grok?.salir().catch(() => null));
+  },
+  alCambiarGrok: (fn) => m.grok?.alCambiar(() => fn()) ?? (() => {}),
   async planCuenta(id, plan) {
     return resultadoValido(await m.cuentas.plan(id, plan).catch(() => null));
   },

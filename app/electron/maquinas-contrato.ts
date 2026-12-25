@@ -359,6 +359,10 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "cuentas:limiteReset": "local",
   "cuentas:plan": "local",
   "cuentas:preferir": "local",
+  "grok:estado": "local",
+  "grok:conectar": "local",
+  "grok:cancelar": "local",
+  "grok:salir": "local",
   "setup:descartar": "local",
   // La pantalla de la PC (ventana-canales.ts, bench.ts): no existen en un motor sin ventana.
   "app:salir": "local",

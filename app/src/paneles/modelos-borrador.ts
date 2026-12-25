@@ -15,6 +15,7 @@ import {
   esAgy,
   esClaude,
   esGemini,
+  esGrok,
   esOllama,
   EXCLUIR_MAX,
   FAMILIAS,
@@ -290,8 +291,18 @@ export function sucio(e: EstadoModelos, b: Borrador): boolean {
 
 // --- Qué se puede elegir ------------------------------------------------------------------
 
-export type Proveedor = "anthropic" | "google" | "ollama" | "otro";
-export type Modelo = { id: string; nombre: string; proveedor: Proveedor; desc: "neon" | "helium" | "argon" | "hydrogen" | "agy" | "local" | "otro" | null };
+export type Proveedor = "anthropic" | "google" | "grok" | "ollama" | "otro";
+export type Modelo = { id: string; nombre: string; proveedor: Proveedor; desc: "neon" | "helium" | "argon" | "hydrogen" | "agy" | "grok" | "local" | "otro" | null };
+
+/** `grok:grok-4.6-high` → `Grok 4.6 · high`. */
+export function nombreGrok(id: string): string {
+  const m = /^grok:grok-(.+)-(low|medium|high|xhigh)$/.exec(id);
+  return m ? `Grok ${m[1]!.split("-").map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" ")} · ${m[2]}` : id;
+}
+
+/** Los de Grok, uno por esfuerzo (va en el nombre, como en Gemini). Sólo para workers: el chat del líder con Grok no existe. */
+export const modelosDeGrok = (g: EstadoModelos["grok"]): Modelo[] =>
+  g?.listo ? g.modelos.flatMap((m) => m.efforts.map((e): Modelo => ({ id: `grok:${m.slug}-${e}`, nombre: nombreGrok(`grok:${m.slug}-${e}`), proveedor: "grok", desc: "grok" }))) : [];
 
 /** "gemini-4-argon-high" → "Gemini 4 Argon · high". */
 const NOMBRES_AGY: Record<string, string> = {
@@ -310,16 +321,17 @@ export function nombreGemini(id: string): string {
 }
 
 /** Todo lo que se ofrece en un selector de modelo: los de Claude de la tabla, los Gemini de `pa` y los locales de la config. */
-export function modelosPara(locales: Local[], actuales: string[] = [], agy = true): Modelo[] {
+export function modelosPara(locales: Local[], actuales: string[] = [], agy = true, grok?: EstadoModelos["grok"]): Modelo[] {
   const lista: Modelo[] = [
     ...TABLA.filter((m) => m.empresa === "anthropic").map((m): Modelo => ({ id: m.id, nombre: m.nombre, proveedor: "anthropic", desc: null })),
     ...(agy ? GEMINI.map((id): Modelo => ({ id, nombre: nombreGemini(id), proveedor: "google", desc: id.includes("neon") ? "neon" : id.includes("helium") ? "helium" : id.includes("argon") ? "argon" : "hydrogen" })) : []),
     ...(agy ? AGY.map((id): Modelo => ({ id, nombre: nombreGemini(id), proveedor: "google", desc: "agy" })) : []),
+    ...modelosDeGrok(grok),
     ...locales.map((l): Modelo => ({ id: l.id, nombre: l.nombre, proveedor: "ollama", desc: "local" })),
   ];
   for (const id of actuales) {
     if (!id || id === "auto" || lista.some((m) => m.id === id)) continue;
-    lista.push({ id, nombre: esGemini(id) || esAgy(id) ? nombreGemini(id) : id, proveedor: esClaude(id) ? "anthropic" : esGemini(id) || esAgy(id) ? "google" : esOllama(id) ? "ollama" : "otro", desc: "otro" });
+    lista.push({ id, nombre: esGemini(id) || esAgy(id) ? nombreGemini(id) : esGrok(id) ? nombreGrok(id) : id, proveedor: esGrok(id) ? "grok" : esClaude(id) ? "anthropic" : esGemini(id) || esAgy(id) ? "google" : esOllama(id) ? "ollama" : "otro", desc: "otro" });
   }
   return lista;
 }
@@ -328,6 +340,7 @@ export function modelosPara(locales: Local[], actuales: string[] = [], agy = tru
 export function nombreDe(id: string, locales: Local[]): string {
   if (esOllama(id)) return locales.find((l) => l.id === id)?.nombre ?? id.slice("ollama:".length);
   if (esGemini(id) || esAgy(id)) return nombreGemini(id);
+  if (esGrok(id)) return nombreGrok(id);
   return defDe(id)?.nombre ?? id;
 }
 
