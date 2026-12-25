@@ -784,6 +784,9 @@ export interface Trabajo {
   clavesAjenas?: string[];
 }
 
+/** El renglón con el porqué de git (un archivo suelto del puesto que la rama principal ya trae, por ejemplo). */
+const queDijoGit = (r: { errores: string } | null) => (r?.errores.trim() ? `    git dijo: ${r.errores.trim().replace(/\s+/g, " ").slice(0, 300)}\n` : "");
+
 /**
  * `preparar_worktree`: deja el worktree del puesto (ya tomado) listo. Con `retomada` (el ts de una corrida) vuelve a ESA rama;
  * sin ella, rama nueva `pa/<slug>/<ts>` desde el HEAD del tree principal. --leer, el tree principal (`aca`) y los proyectos sin
@@ -838,9 +841,8 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
         // la rama vacía se borró al cerrar la corrida anterior: se recrea desde su base o, si ya no existe, desde main
         const baseOk = Boolean(base) && (await verifica(x, x.ruta, `${base}^{commit}`));
         const desde = baseOk ? base : (await g(x, x.ruta, ["rev-parse", "HEAD"])).salida.trim();
-        if (!desde || (await g(x, wt, ["checkout", "-qB", rama, desde])).codigo !== 0) {
-          return await fallo(`pa: no pude recrear la rama ${rama} en ${wt}. NO corro en el tree principal.\n`);
-        }
+        const r = desde ? await g(x, wt, ["checkout", "-qB", rama, desde]) : null;
+        if (r?.codigo !== 0) return await fallo(`pa: no pude recrear la rama ${rama} en ${wt}. NO corro en el tree principal.\n${queDijoGit(r)}`);
         base = desde;
         desmarcarRamaVaciaEnCorridas(x.dir, rama, [retomada, leerCampo(c, "origen")].filter(Boolean), baseOk ? undefined : desde);
       } else {
@@ -855,8 +857,8 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
     } else {
       base = (await g(x, x.ruta, ["rev-parse", "HEAD"])).salida.trim();
       rama = `pa/${x.slug}/${x.ts}`;
-      if ((await g(x, wt, ["checkout", "-qB", rama, base])).codigo !== 0)
-        return await fallo(`pa: no pude sacar la rama ${rama} en ${wt}. NO corro en el tree principal.\n`);
+      const r = await g(x, wt, ["checkout", "-qB", rama, base]);
+      if (r.codigo !== 0) return await fallo(`pa: no pude sacar la rama ${rama} en ${wt}. NO corro en el tree principal.\n${queDijoGit(r)}`);
       if (retomada)
         x.pa.io.err(`pa: ${retomada === "-" ? "la sesión que retomo no tiene una rama anotada" : `la rama de la corrida ${retomada} ya no está (¿integrada o descartada?)`}: sigo en un worktree nuevo desde la rama principal, ${rama}.\n`);
     }

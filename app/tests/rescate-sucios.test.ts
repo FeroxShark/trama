@@ -523,3 +523,24 @@ testPosix("la huella de la integración sola ve lo sucio de un puesto en HEAD su
   assert.notEqual(await huella(), antes);
   assert.equal(await cmdIntegrar(s.x, UNO), 0, s.io());
 });
+
+// ---- tercera revisión (2026-12-25)
+
+testPosix("si main ya trae un archivo que quedó suelto en el puesto, el 87 muestra qué dijo git", async () => {
+  const s = armar();
+  const { wt, rama } = await puesto(s);
+  pon(wt, "conf/.env", "CLAVE=1\n");
+  assert.equal(await borrarRamaVacia(s.proy(UNO), rama), true, s.io());
+  pon(s.repo, "conf/.env", "CLAVE=ejemplo\n");
+  s.git(s.repo, "add", "-f", "conf/.env");
+  s.git(s.repo, "commit", "-qm", "un ejemplo");
+  s.limpiarIo();
+  assert.equal((await prepararWorktree(s.proy(DOS), "", "1")).codigo, 87);
+  assert.match(s.io(), /git dijo: .*conf\/\.env/);
+  assert.equal(readFileSync(path.join(wt, "conf/.env"), "utf8"), "CLAVE=1\n");
+  // retomar una rama vacía que se recrea desde main: lo mismo
+  s.limpiarIo();
+  writeFileSync(path.join(s.x.dir, `${UNO}.corrida`), `ruta_trabajo=${wt}\nrama=${rama}\nbase=\nproyecto=demo\norigen=\nleer=0\npuesto=1\nrama_vacia=1\n`);
+  assert.equal((await prepararWorktree(s.proy(DOS), UNO, "1")).codigo, 87);
+  assert.match(s.io(), /git dijo: .*conf\/\.env/);
+});
