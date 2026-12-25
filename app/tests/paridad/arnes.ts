@@ -355,13 +355,15 @@ function igualJson(a: string, b: string): boolean {
   }
 }
 
-/** Lo que sólo dice el TS (el `cuentas` de python está congelado): la fila de Grok, en texto y en JSON, sus líneas de la ayuda y su nombre en dos errores. Lo demás se sigue comparando. */
-const sinGrok = (s: string): string =>
-  s.replace(/^grok +grok +.*\n/gm, "").replace(/, \{"id": "grok", [^}]*\}/g, "").replace(/^ {2}cuentas login grok {3}.*\n(?: {40,}.*\n)*/gm, "").replaceAll("OpenCode, Grok), cada una", "OpenCode), cada una")
-    .replaceAll("de codex, de grok, de dsh", "de codex, de dsh").replaceAll("agy:…, codex:… o grok:… de pa", "agy:… o codex:… de pa");
+/** Lo que sólo dice el TS de `cuentas` (el de python está congelado): la fila de Grok, en texto y en JSON, sus líneas de la ayuda y su nombre en un error. */
+const sinGrokEnCuentas = (s: string): string =>
+  s.replace(/^grok +grok +.*\n/gm, "").replace(/, \{"id": "grok", [^}]*\}/g, "").replace(/^ {2}cuentas login grok {3}.*\n(?: {40,}.*\n)*/gm, "").replaceAll("OpenCode, Grok), cada una", "OpenCode), cada una");
+/** Los dos errores de `pa` que enumeran los motores: el TS suma a Grok. En lo demás Grok no se saca: si aparece, es una diferencia. */
+const sinGrokEnErrores = (s: string): string => s.replaceAll("de codex, de grok, de dsh", "de codex, de dsh").replaceAll("agy:…, codex:… o grok:… de pa", "agy:… o codex:… de pa");
 
 /** Las diferencias entre dos resultados, en texto legible; "" si son iguales. `ignorar` aparta una sección (argv, pasos, estado). */
-export function diferencias(a: Resultado, b: Resultado, o: { ignorar?: ("argv" | "pasos" | "estado" | "salida")[]; json?: boolean } = {}): string {
+export function diferencias(a: Resultado, b: Resultado, o: { ignorar?: ("argv" | "pasos" | "estado" | "salida")[]; json?: boolean; herramienta?: Herramienta } = {}): string {
+  const sinGrok = o.herramienta === "cuentas" ? sinGrokEnCuentas : (o.herramienta ?? "pa") === "pa" ? sinGrokEnErrores : (t: string) => t;
   const out: string[] = [];
   const ignorar = new Set(o.ignorar ?? []);
   if (!ignorar.has("pasos")) {

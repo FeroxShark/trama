@@ -27,7 +27,7 @@ for (const caso of casosDeLaParte(pedidos, process.env.TRAMA_PARIDAD_PARTE)) {
     });
     const b = correr(caso, comandoBDe(caso.herramienta));
     // el caso puede divergir a propósito del original (el bash está congelado): entonces no se compara el argv de claude.
-    const dif = diferencias(a, b, { json: !!caso.salidaJson, ignorar: [...(caso.divergencia ? ["argv" as const] : []), ...(caso.divergenciaSalida ? ["salida" as const] : []), ...(caso.divergenciaEstado ? ["estado" as const] : []), ...(caso.divergenciaPasos ? ["pasos" as const] : [])] });
+    const dif = diferencias(a, b, { herramienta: caso.herramienta, json: !!caso.salidaJson, ignorar: [...(caso.divergencia ? ["argv" as const] : []), ...(caso.divergenciaSalida ? ["salida" as const] : []), ...(caso.divergenciaEstado ? ["estado" as const] : []), ...(caso.divergenciaPasos ? ["pasos" as const] : [])] });
     assert.equal(dif, "", `A (original) y B difieren:\n${dif}`);
   });
 }
