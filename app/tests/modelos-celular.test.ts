@@ -217,7 +217,7 @@ test("la ventana manda sólo los campos abiertos que cambiaron", async () => {
   assert.deepEqual(cambiosCelular(c, structuredClone(c)), []);
   const ahora = { ...structuredClone(c), excluir: [], advisor: { opus: "fable" as const }, orquestacion: { activo: false, preset_contexto: "ahorro" as const } };
   assert.deepEqual(cambiosCelular(c, ahora), [...cambio("advisor", { sonnet: "opus" }, { opus: "fable" }), ...cambio("preset_contexto", "equilibrado", "ahorro")]);
-  assert.equal(CAMPOS_CELULAR.length, 6);
+  assert.equal(CAMPOS_CELULAR.length, 7);
 });
 
 /** La ventana de la PC: el mismo servidor, sin ser de la tailnet. */
