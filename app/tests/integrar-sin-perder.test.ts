@@ -221,3 +221,52 @@ test("una rama sin commits con archivos sin commitear: 86, no «tirala»", async
   assert.equal(await cmdIntegrar(s.x, ID), 1);
   assert.match(s.io(), /no tiene commits/);
 });
+
+// ---- E: lo que la persona tiene sin guardar en los mismos archivos
+
+const CHOQUES: Record<string, { rama: Record<string, string>; antes?: Record<string, string>; persona: (s: S) => void; dice: RegExp }> = {
+  "un archivo con tilde modificado": { antes: { "Año.txt": "1\n" }, rama: { "Año.txt": "2\n" }, persona: (s) => pon(s.ruta, "Año.txt", "mío\n"), dice: /^ {4}Año\.txt$/m },
+  "un archivo dentro de una carpeta nueva": { rama: { "docs/x.md": "rama\n" }, persona: (s) => pon(s.ruta, "docs/x.md", "mío\n"), dice: /^ {4}docs\/x\.md$/m },
+  "un archivo donde la rama trae una carpeta": { rama: { "docs/x.md": "rama\n" }, persona: (s) => pon(s.ruta, "docs", "mío\n"), dice: /^ {4}docs$/m },
+  "un archivo ignorado por git que la rama trae": { antes: { ".gitignore": "*.db\n" }, rama: { "datos/local.db": "rama\n" }, persona: (s) => pon(s.ruta, "datos/local.db", "mío\n"), dice: /^ {4}datos\/local\.db$/m },
+};
+for (const [que, c] of Object.entries(CHOQUES)) {
+  test(`integrar con ${que}: 79, lo nombra y no lo pisa`, async () => {
+    const s = armar();
+    if (c.antes) commit(s, c.antes, "antes");
+    corrida(s, c.rama);
+    c.persona(s);
+    const main = s.git("rev-parse", "main").sal;
+    assert.equal(await cmdIntegrar(s.x, ID), 79, s.io());
+    assert.match(s.io(), c.dice);
+    assert.equal(s.git("rev-parse", "main").sal, main);
+    const rel = Object.keys(c.rama)[0]!;
+    assert.equal(lee(s.ruta, que.includes("donde") ? "docs" : rel), "mío\n");
+  });
+}
+
+test("integrar con cambios sin guardar que no se cruzan (con tilde, con espacios, en una carpeta nueva) entra", async () => {
+  const s = armar();
+  corrida(s, { "docs de la rama/ñandú.md": "rama\n" });
+  pon(s.ruta, "docs/otra cosa.md", "mío\n");
+  pon(s.ruta, "Año.txt", "mío\n");
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.io());
+  assert.equal(lee(s.ruta, "Año.txt"), "mío\n");
+});
+
+test("revertir con un archivo con tilde modificado: 89 y lo nombra", async () => {
+  const s = armar();
+  corrida(s, { "Año.txt": "rama\n" });
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.io());
+  pon(s.ruta, "Año.txt", "mío\n");
+  assert.equal(await cmdRevertir(s.pa, ID), 89, s.io());
+  assert.match(s.io(), /^ {4}Año\.txt$/m);
+  assert.equal(lee(s.ruta, "Año.txt"), "mío\n");
+});
+
+test("un dist sin código adentro de una carpeta nueva con tilde no frena la integración", async () => {
+  const s = armar();
+  const { wt } = corrida(s, { "c.txt": "c\n" });
+  pon(wt, "Diseño/dist/logo.png");
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.io());
+});

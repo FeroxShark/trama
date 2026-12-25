@@ -6,7 +6,7 @@ import path from "node:path";
 import type { Lock } from "../base/lock.ts";
 import type { Pa } from "./entorno.ts";
 import { anotarIntegrada, filaIntegrada, usarId } from "./ramas.ts";
-import { aMedias, conIdentidad, dijoGit, g, gOk, gs, lockDePuesto, porqueNoMover, rutaPorcelain, suciosDe, tomarGit, tomarLock } from "./ramas-base.ts";
+import { aMedias, conIdentidad, dijoGit, g, gOk, gs, lockDePuesto, porqueNoMover, sinGuardarQueChoca, tomarGit, tomarLock } from "./ramas-base.ts";
 
 const soltar = async (...ls: (Lock | null)[]) => {
   for (const l of ls) await l?.liberar();
@@ -63,9 +63,12 @@ export async function cmdRevertir(pa: Pa, t = ""): Promise<number> {
       io.err(`pa: el HEAD del tree principal de '${x.slug}' no contiene la integración de ${t} (${despues.slice(0, 7)}): ¿otra rama checkouteada? No toqué nada.\n`);
       return 1;
     }
-    const tocados = new Set((await gs(x, x.ruta, ["diff", "--name-only", antes, despues])).split("\n"));
-    const sucios = (await suciosDe(x, x.ruta)).filter(Boolean).map(rutaPorcelain);
-    const choque = sucios.filter((s) => tocados.has(s));
+    const choque = await sinGuardarQueChoca(x, antes, despues);
+    if (!choque) {
+      await soltar(l7, lg);
+      io.err(`pa: NO revierto: git no pudo decir qué hay sin commitear en la carpeta de '${x.slug}'. No toqué nada.\n`);
+      return 1;
+    }
     if (choque.length) {
       await soltar(l7, lg);
       io.err(`pa: NO revierto: el tree principal de '${x.slug}' tiene sin commitear archivos que el revert de ${t} toca:\n`);

@@ -60,6 +60,7 @@ import {
   PUESTO_INTEGRAR,
   realpathM,
   rutaPorcelain,
+  sinGuardarQueChoca,
   slugDe,
   suciosDe,
   tomarGit,
@@ -969,8 +970,12 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
   const tocados = await gs(x, x.ruta, ["diff", "--name-only", b, objetivo]);
   // para instalar y recompilar: sin comillas de git y con las dos puntas de un renombre
   const rutasTocadas = (await gs(x, x.ruta, ["diff", "--name-only", "--no-renames", "-z", b, objetivo])).split("\0").filter(Boolean);
-  const setTocados = new Set(tocados.split("\n"));
-  const choque = (await suciosDe(x, x.ruta)).map(rutaPorcelain).filter((s) => setTocados.has(s));
+  const choque = await sinGuardarQueChoca(x, b, objetivo);
+  if (!choque) {
+    await finIntegrar();
+    io.err(`pa: NO integro: git no pudo decir qué hay sin commitear en la carpeta de '${x.slug}'. No toqué nada.\n`);
+    return 1;
+  }
   if (choque.length) {
     await finIntegrar();
     io.err(`pa: NO integro: el tree principal de '${x.slug}' tiene sin commitear archivos que la rama ${r} toca:\n`);
@@ -1100,10 +1105,11 @@ export async function cmdIntegrar(x: Proy, t: string, o: { tests?: boolean; comp
     return 75;
   }
   // 3. ff-only en el tree principal, y la rama se va
-  if (!(await gOk(x, x.ruta, ["merge", "-q", "--ff-only", objetivo]))) {
+  const ff = await g(x, x.ruta, ["merge", "-q", "--ff-only", "--no-overwrite-ignore", objetivo]);
+  if (ff.codigo !== 0) {
     await detachSiPrestado();
     await finIntegrar();
-    io.err(`pa: el merge ff-only de ${r} en ${ramaPpal} falló (¿HEAD se movió mientras tanto?). Nada se tocó.\n`);
+    io.err(`pa: NO integro: git no pudo sumar ${r} a ${ramaPpal}. No se tocó nada.\n    git dijo: ${dijoGit(ff)}\n`);
     return 1;
   }
   await g(x, wt, ["checkout", "-q", "--detach"]);

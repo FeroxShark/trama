@@ -217,7 +217,7 @@ export function rutaPorcelain(l: string): string {
 /** `sucios_de`: las líneas porcelain sin los dirs de build sueltos ni los symlinks sueltos que apuntan fuera del repo. */
 export async function suciosDe(x: Proy, ruta: string): Promise<string[]> {
   const build = sinContar(await repartirDirs(x, ruta));
-  const st = await gs(x, ruta, ["status", "--porcelain"]);
+  const st = await gs(x, ruta, ["-c", "core.quotePath=false", "status", "--porcelain"]); // con las tildes tal cual: son rutas que se vuelven a buscar
   const r: string[] = [];
   for (const l of st.split("\n")) {
     if (!l) continue;
@@ -230,6 +230,43 @@ export async function suciosDe(x: Proy, ruta: string): Promise<string[]> {
     r.push(l);
   }
   return r;
+}
+
+/**
+ * Lo que la persona tiene en el tree principal sin guardar en git y se pisaría al aplicar el diff `desde..hasta`: cambios sin commitear, archivos
+ * nuevos (también adentro de una carpeta nueva, o un archivo donde va una carpeta) y los que git ignora, que un merge pisa sin avisar. Las rutas
+ * son desde la raíz del repo. null si git no contesta.
+ */
+export async function sinGuardarQueChoca(x: Proy, desde: string, hasta: string): Promise<string[] | null> {
+  const raiz = (await gs(x, x.ruta, ["rev-parse", "--show-toplevel"])) || x.ruta;
+  const lista = async (args: string[]) => {
+    const r = await g(x, raiz, args);
+    return r.codigo === 0 ? r.salida.split("\0").filter(Boolean) : null;
+  };
+  const tocados = await lista(["diff", "--name-only", "--no-renames", "-z", desde, hasta]);
+  const sucios = (await lista(["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]))?.map((l) => l.slice(3).replace(/\/$/, ""));
+  const conocidos = await lista(["ls-files", "-z"]);
+  if (!tocados || !sucios || !conocidos) return null;
+  // En Windows y macOS `Notas.txt` y `notas.txt` son el mismo archivo.
+  const sinCaja = (await gs(x, raiz, ["config", "--type=bool", "core.ignorecase"])) === "true";
+  const k = (r: string) => (sinCaja ? r.toLowerCase() : r);
+  const padres = (r: string) => r.split("/").map((_, i, ps) => ps.slice(0, i + 1).join("/")); // con ella misma al final
+  const suyos = new Set(tocados.map(k));
+  const conPadres = new Set(tocados.flatMap((r) => padres(k(r))));
+  const choca = sucios.filter((s) => conPadres.has(k(s)) || padres(k(s)).some((p) => suyos.has(p)));
+  const vistos = new Set([...conocidos, ...choca].map(k));
+  for (const t of tocados) {
+    if (vistos.has(k(t))) continue;
+    let dir: boolean;
+    try {
+      dir = lstatSync(path.join(raiz, t)).isDirectory();
+    } catch {
+      continue; // no hay nada ahí
+    }
+    if (!dir) choca.push(t);
+    else choca.push(...((await lista(["--literal-pathspecs", "ls-files", "-z", "--others", "--", t])) ?? [t]).filter((r) => !choca.includes(r)));
+  }
+  return choca;
 }
 
 // ---------------------------------------------------------------- dirs de build
