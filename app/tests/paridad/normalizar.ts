@@ -92,6 +92,8 @@ export function normalizar(texto: string, raices: Raices): string {
       // Lo que no cierra del bloque del worker (revisar-resultado.ts), también sólo de TS.
       .replace(/\nrevisado por pa: [^\n]*(?=\n|$)/g, "")
       .replace(/\\nrevisado por pa: (?:[^"\\\n]|\\")*(?=(?:\\r)?\\n|")/g, "")
+      // Una corrida --aca se cierra con --aca (sólo de TS).
+      .replace(/( --seguir) --aca( --id )/g, "$1$2")
       // Al guardar el aviso se reescribe el JSON compacto sin el salto final del worker.
       .replace(/^(\{"type":"result",[^\n]*\})\n$/, "$1")
       // pids
