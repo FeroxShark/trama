@@ -6,9 +6,9 @@
 // Lee sólo el FINAL (tope de bytes) aunque el archivo pese GB, descarta la línea que quedó cortada al principio y limpia ANSI.
 // Nunca lanza: lo que no está o no es una salida de tarea es `null` ("sin salida todavía"). Lo prueba `tests/tarea-salida.test.ts`.
 import { realpath as realpathNativo } from "node:fs";
-import { open } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { abrirReal, clavesMovidas, esSecreto } from "./archivos-secretos.ts";
 
 /** Cuánto se lee del final del archivo (bytes). */
 export const TOPE_SALIDA = 16 * 1024;
@@ -71,16 +71,20 @@ export function colaDeBytes(b: Buffer, hayAntes: boolean): string {
 }
 
 /** Las últimas líneas de la salida de la tarea cuya ruta es `x`; `null` si no es una salida de tarea, no está o no se pudo leer. */
-export async function leerSalidaTarea(x: unknown, plataforma: NodeJS.Platform = process.platform, tmp: string = os.tmpdir()): Promise<SalidaTarea | null> {
+export async function leerSalidaTarea(x: unknown, plataforma: NodeJS.Platform = process.platform, tmp: string = os.tmpdir(), resolver: (r: string) => Promise<string> = real): Promise<SalidaTarea | null> {
   if (typeof x !== "string" || !x || x.length > LARGO_RUTA || /[\u0000-\u001f]/.test(x)) return null;
   const p = plataforma === "win32" ? path.win32 : path.posix;
   if (!p.isAbsolute(x) || x.split(/[\\/]/).includes("..")) return null;
+  // Una ruta de red ajena ni se toca: resolverla ya manda las credenciales de Windows a ese servidor.
+  if (plataforma === "win32" && /^[\\/]{2}(?![?.][\\/][A-Za-z]:)/.test(x) && !esSalidaDeTarea(x, [tmp], plataforma)) return null;
+  const movidas = clavesMovidas();
+  if (esSecreto(x, movidas)) return null;
   try {
-    const verdadera = await real(x);
+    const verdadera = await resolver(x);
     const raices: string[] = [];
-    for (const r of raicesTmp(plataforma, tmp)) raices.push(await real(r).catch(() => r));
-    if (!esSalidaDeTarea(verdadera, raices, plataforma)) return null;
-    const f = await open(verdadera, "r");
+    for (const r of raicesTmp(plataforma, tmp)) raices.push(await resolver(r).catch(() => r));
+    if (!esSalidaDeTarea(verdadera, raices, plataforma) || esSecreto(verdadera, movidas)) return null;
+    const f = await abrirReal(verdadera);
     try {
       const s = await f.stat();
       if (!s.isFile()) return null;

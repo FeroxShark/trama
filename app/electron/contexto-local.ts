@@ -147,6 +147,8 @@ export type Contexto = { texto: string; partes: Parte[]; tokens: number };
  * va bajo su título y recortada a su tope; en total, `topeParaCtx(ctx)`. Una parte que no existe no aparece.
  */
 export async function armarContexto(x: {
+  /** Desde lejos: qué `@archivo` se pueden meter (zona-remota.ts). */
+  puede?: (real: string) => boolean;
   home: string;
   cwd?: string;
   ctx: number;
@@ -205,7 +207,7 @@ export async function armarContexto(x: {
 
   // Un `@archivo` suelto en su línea (el import de Claude Code: CLAUDE.md que sólo dice `@AGENTS.md`) se reemplaza por el contenido del archivo,
   // un nivel y dentro de su carpeta: un modelo que no sigue imports no puede quedar sin las instrucciones del proyecto.
-  const conImports = async (ruta: string, texto: string | null) => (texto ? await resolverImports(texto, P.dirname(ruta)).catch(() => texto) : (texto ?? ""));
+  const conImports = async (ruta: string, texto: string | null) => (texto ? await resolverImports(texto, P.dirname(ruta), x.puede).catch(() => texto) : (texto ?? ""));
 
   type BloqueProyecto = { titulo: string; cuerpo: string; donde: string };
   type PlanDir = {
@@ -362,6 +364,8 @@ export const PROMPT_DSH = PROMPT_GEMINI.split("\n")
 
 /** `avances` (por defecto sí) y `orquestador` (por defecto no) son las reglas opcionales de Trama; `plat` por defecto la del proceso. */
 type EntradaPrefacio = {
+  /** Desde lejos: qué `@archivo` se pueden meter (zona-remota.ts). */
+  puede?: (real: string) => boolean;
   home: string;
   cwd?: string;
   pa?: string;
@@ -379,7 +383,7 @@ export const PARTE_INSTRUCCIONES = "Instrucciones de Trama para este motor";
 /** El prefacio y sus partes: lo mismo que se le manda al motor, medido pieza por pieza (el prompt fijo y cada parte de `armarContexto`). */
 async function armarPrefacio(prompt: string, x: EntradaPrefacio, leeAgentsNativo = false): Promise<{ texto: string; partes: Parte[] }> {
   const plat = x.plat ?? process.platform;
-  const c = await armarContexto({ home: x.home, cwd: x.cwd, ctx: 80000, perfil: "gemini", compartir: x.compartir, env: x.env, deps: x.deps, leeAgentsNativo, plat: x.plat }).catch(() => null);
+  const c = await armarContexto({ home: x.home, cwd: x.cwd, ctx: 80000, perfil: "gemini", compartir: x.compartir, env: x.env, deps: x.deps, leeAgentsNativo, plat: x.plat, puede: x.puede }).catch(() => null);
   const skill = await skillOrquestar(x.home, x.env);
   const base = skill === SKILL_GENERICA ? prompt : prompt.replaceAll(SKILL_GENERICA, skill);
   const conPa = x.pa && path.isAbsolute(x.pa) ? `${base}\nSi un comando dice "pa: command not found", \`pa\` está en \`${x.pa}\`: llamalo con esa ruta.` : base;
@@ -445,7 +449,7 @@ export const prefacioDsh = (x: EntradaPrefacio & { motor?: "dsh" | "opencode" | 
  * llama-server (`ctx`), que es lo que lleva su `--system-prompt`. Sin leer nada nuevo ni lanzar nada: sólo archivos y el hook del usuario.
  */
 export async function partesDePrefacio(x: EntradaPrefacio & { motor: "gemini" | "dsh" | "opencode" | "codex" | "grok" | "local"; modelo?: string; ctx?: number }): Promise<Parte[]> {
-  if (x.motor === "local") return (await armarContexto({ home: x.home, cwd: x.cwd, ctx: x.ctx ?? 8192, compartir: x.compartir, env: x.env, deps: x.deps, plat: x.plat }).catch(() => null))?.partes ?? [];
+  if (x.motor === "local") return (await armarContexto({ home: x.home, cwd: x.cwd, ctx: x.ctx ?? 8192, compartir: x.compartir, env: x.env, deps: x.deps, plat: x.plat, puede: x.puede }).catch(() => null))?.partes ?? [];
   if (x.motor === "gemini") return (await armarPrefacio(PROMPT_GEMINI, x, true)).partes;
   const base = x.motor === "opencode" ? PROMPT_OPENCODE : x.motor === "codex" ? PROMPT_CODEX : x.motor === "grok" ? PROMPT_GROK : PROMPT_DSH;
   return (await armarPrefacio(x.modelo ? `${base}\nEl modelo con el que corrés es \`${x.modelo}\`; si te preguntan qué modelo sos, decí ese.` : base, x, x.motor === "codex")).partes;

@@ -472,8 +472,8 @@ export type EventoLider =
 
 /** Un archivo que tocó un turno del líder (puntos de control, electron/puntos.ts): `A` nuevo, `M` cambiado, `D` borrado. */
 export type ArchivoPunto = { ruta: string; estado: "A" | "M" | "D"; mas: number; menos: number };
-/** El punto de control de un turno: cuándo salió el mensaje y cuándo terminó (epoch ms) y los archivos que tocó. */
-export type PuntoControl = { id: string; ts: number; fin: number | null; terminado: boolean; archivos: ArchivoPunto[]; vuelto?: number };
+/** El punto de control de un turno: cuándo salió el mensaje y cuándo terminó (epoch ms) y los archivos que tocó (`ocultos`: cuántos más se ven sólo en la PC). */
+export type PuntoControl = { id: string; ts: number; fin: number | null; terminado: boolean; archivos: ArchivoPunto[]; ocultos?: number; vuelto?: number };
 
 /** Los puntos de control como llegan del main (sin validar): sólo lo que la vista usa; lo que no cierra se descarta. */
 export function puntosValidos(x: unknown): PuntoControl[] {
@@ -492,6 +492,7 @@ export function puntosValidos(x: unknown): PuntoControl[] {
       fin: typeof p.fin === "number" ? p.fin : null,
       terminado: typeof p.despues === "string",
       archivos,
+      ...(typeof p.ocultos === "number" && p.ocultos > 0 ? { ocultos: p.ocultos } : {}),
       ...(typeof p.vuelto === "number" ? { vuelto: p.vuelto } : {}),
     });
   }

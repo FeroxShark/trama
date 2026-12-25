@@ -180,7 +180,7 @@ import { clavePcReal, type ClavePc, type ResultadoClave } from "./clave-pc.ts";
 import { crearMaquinas, type Maquinas, type RespuestaBusqueda } from "./maquinas.ts";
 import { crearPc, type Pc } from "./pc-estado.ts";
 import { leer as leerEventosSalud } from "./salud-eventos.ts";
-import { zonaRemota } from "./zona-remota.js";
+import { enlaceSeVe, enZona, seVeDeLejos, zonaRemota } from "./zona-remota.js";
 import { textoConReintento } from "./reintento.ts";
 export { CANAL_WORKERS, compatible, EVENTOS, PROTOCOLO, RUTAS, type Ruta, type Saludo } from "./maquinas-contrato.ts";
 
@@ -1027,7 +1027,7 @@ export type SudoPedidos = {
   aprobar(id: string, comandoFinal: string, clave: string, leido?: unknown): Promise<unknown>;
   rechazar(id: string): unknown;
   /** Los guiones que corre un pedido (sudo-archivos.ts); un doble de las pruebas puede no traerlo. */
-  archivos?(id: string, comando: string): Promise<VistaArchivos | null>;
+  archivos?(id: string, comando: string, exacto?: boolean): Promise<VistaArchivos | null>;
   /** Un comando del tablero (sudo-espera.ts); un doble de las pruebas puede no traerlo. */
   correrSuelto?(x: { id: string; origen: OrigenSudo; maquina: string; comando: string; clave: string; leido?: unknown }): Promise<ResultadoAprobar>;
   alCambiar(cb: () => void): (() => void) | void;
@@ -2477,18 +2477,25 @@ export function armarNucleo() {
     if (!p) throw errorT("main.proyectoRaro", { v: s });
     return p;
   };
-  manejar("orq:mdEstado", async (_e, slug: unknown) => {
+  // Desde lejos, las instrucciones de un proyecto se leen sólo si sus tres archivos se ven.
+  const mdDe = async (e: Origen, slug: unknown) => {
     const p = await carpetaDe(slug);
-    const st = await estadoMd(p.ruta);
+    const zona = await zonaDe(e);
+    if (zona) for (const n of ["AGENTS.md", "CLAUDE.md", "GEMINI.md"]) if (!(await seVeDeLejos(path.join(p.ruta, n), zona))) throw errorT("main.enPc");
+    return { ...p, puede: zona && ((real: string) => enZona(real, zona)) };
+  };
+  manejar("orq:mdEstado", async (e, slug: unknown) => {
+    const p = await mdDe(e, slug);
+    const st = await estadoMd(p.ruta, process.env, p.puede);
     st.tareaEnCurso = tareaMdEnCurso(p.slug, ultimosHilos);
     return st;
   });
-  manejar("orq:mdPlan", async (_e, slug: unknown) => planUnificar((await carpetaDe(slug)).ruta));
+  manejar("orq:mdPlan", async (e, slug: unknown) => planUnificar((await mdDe(e, slug)).ruta));
   manejar("orq:mdAplicar", async (_e, slug: unknown, huella: unknown) => {
     const p = await carpetaDe(slug);
     return aplicarUnificar(p.ruta, path.join(PA_STATE, p.slug), huella);
   });
-  manejar("orq:agentsLeer", async (_e, slug: unknown) => leerAgents((await carpetaDe(slug)).ruta));
+  manejar("orq:agentsLeer", async (e, slug: unknown) => leerAgents((await mdDe(e, slug)).ruta));
   manejar("orq:agentsGuardar", async (_e, slug: unknown, texto: unknown) => {
     const p = await carpetaDe(slug);
     return guardarAgents(p.ruta, path.join(PA_STATE, p.slug), texto);
@@ -2768,7 +2775,10 @@ export function armarNucleo() {
   );
   manejar("pa:parar", (_e, id: string) => parar({ id }));
   // Los logos de las carpetas: sin Electron no se achican (van enteros los chicos); ipc.ts lo reemplaza por el que achica.
-  manejar("proyectos:iconos", async () => iconosDe(await registro()));
+  manejar("proyectos:iconos", async (e) => {
+    const zona = await zonaDe(e);
+    return iconosDe(await registro(), null, zona && ((archivo: string) => enlaceSeVe(archivo, zona)));
+  });
 
   // Líderes de la app: lo del stream va tal cual; un cambio de estado relee la lista.
   lider.alEvento((sid, e) => {
@@ -2924,7 +2934,7 @@ export function armarNucleo() {
     return nuevo;
   });
   // Puntos de control por turno (#1787): los de una conversación, el diff de uno y volver a antes de él (puntos.ts).
-  manejar("lider:puntos", (_e, sid: string) => lider.puntosDe(String(sid)));
+  manejar("lider:puntos", async (e, sid: string) => lider.puntosDe(String(sid), await zonaDe(e)));
   manejar("lider:puntoDif", async (e, x: { sid: string; id: string; ruta?: string }) => lider.puntoDif({ sid: String(x?.sid), id: String(x?.id), ruta: typeof x?.ruta === "string" ? x.ruta : undefined }, await zonaDe(e)));
   manejar("lider:puntoVolver", (_e, x: { sid: string; id: string }) => lider.puntoVolver({ sid: String(x?.sid), id: String(x?.id) }));
   // El usuario abrió la conversación de un líder que lo esperaba (o la tiene a la vista y volvió a la ventana).
@@ -3445,7 +3455,7 @@ export function armarNucleo() {
     const s = obtenerSudoPedidos();
     if (!s || !sudoHabilitado()) throw new Error("el panel de sudo está apagado");
     const [idStr, cmdStr] = [String(id ?? ""), String(comando ?? "").slice(0, 4000)];
-    return (await s.archivos?.(idStr, cmdStr)) ?? (await espera.archivos(idStr, cmdStr, String(maquina ?? ""))) ?? { error: "no pendiente" };
+    return (await s.archivos?.(idStr, String(comando ?? ""), !esPc(e))) ?? (await espera.archivos(idStr, cmdStr, String(maquina ?? ""))) ?? { error: "no pendiente" };
   });
   // `leido`: a qué host iba y la huella de cada guion que la persona tuvo a la vista.
   manejar("sudo:aprobar", async (e, id: unknown, comando: unknown, clave: unknown, leido: unknown) => {

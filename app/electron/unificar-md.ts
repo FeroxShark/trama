@@ -54,11 +54,11 @@ export type EstadoMd = {
   tareaEnCurso?: "acortar" | "fusionar" | null;
 };
 
-export async function estadoMd(ruta: string, env: Record<string, string | undefined> = process.env): Promise<EstadoMd> {
+export async function estadoMd(ruta: string, env: Record<string, string | undefined> = process.env, puede?: (real: string) => boolean): Promise<EstadoMd> {
   const leidos = await Promise.all(ARCHIVOS_MD.map((n) => leer(ruta, n)));
   const por = Object.fromEntries(ARCHIVOS_MD.map((n, i) => [n, leidos[i]])) as Record<ArchivoMd, Leido>;
   const fuente = por["AGENTS.md"].tipo === "real" ? por["AGENTS.md"] : por["CLAUDE.md"].tipo === "real" ? por["CLAUDE.md"] : null;
-  const caracteres = fuente ? [...(await resolverImports(fuente.texto, ruta))].length : 0;
+  const caracteres = fuente ? [...(await resolverImports(fuente.texto, ruta, puede))].length : 0;
   const tope = topeAgents(env);
   const plan = await planUnificar(ruta);
   return {

@@ -28,6 +28,8 @@ export type Punto = {
   despues: string | null;
   /** Lo que tocó el turno; vacío si no cambió nada. */
   archivos: ArchivoPunto[];
+  /** Cuántos tocó que no se ven desde donde se pide (sólo desde lejos). */
+  ocultos?: number;
   /** Si se volvió a antes de este turno: cuándo. */
   vuelto?: number;
 };
@@ -194,6 +196,22 @@ export function despues(estado: string, sid: string, ahora = Date.now()): Promis
 /** Los puntos de una conversación, del más viejo al más nuevo (sin git ni nada guardado: vacío). */
 export function lista(estado: string, sid: string): Punto[] {
   return leer(estado, sid)?.puntos ?? [];
+}
+
+/** `lista` para quien pide desde lejos: de cada turno, sólo los nombres que se ven y no son de claves; de los demás, cuántos. */
+export async function listaVisible(estado: string, sid: string, zona: Zona): Promise<Punto[]> {
+  const g = leer(estado, sid);
+  if (!g) return [];
+  const raiz = await zona.real(g.raiz).catch(() => g.raiz);
+  const movidas = clavesMovidas();
+  const seVe = async (r: string) => !esSecreto(path.join(raiz, r), movidas) && enZona(path.join(raiz, r), zona) && (await seVeDeLejos(path.join(raiz, r), zona));
+  return Promise.all(
+    g.puntos.map(async (p) => {
+      const si = await Promise.all(p.archivos.map((a) => seVe(a.ruta)));
+      const archivos = p.archivos.filter((_, i) => si[i]);
+      return archivos.length === p.archivos.length ? p : { ...p, archivos, ocultos: p.archivos.length - archivos.length };
+    }),
+  );
 }
 
 /**

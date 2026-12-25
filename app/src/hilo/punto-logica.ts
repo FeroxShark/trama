@@ -31,6 +31,9 @@ export function archivosAlVolver(puntos: readonly PuntoControl[], id: string): A
   return [...por.values()];
 }
 
+/** El aviso de lo que no se manda desde lejos: distinto si se mostró algo o nada. */
+export const avisoEnPc = (filas: number) => (filas ? "punto.enPcResto" : "punto.enPc");
+
 /** Las líneas más y menos de un turno. */
 export const sumaDe = (archivos: readonly ArchivoPunto[]) => archivos.reduce((s, a) => ({ mas: s.mas + a.mas, menos: s.menos + a.menos }), { mas: 0, menos: 0 });
 

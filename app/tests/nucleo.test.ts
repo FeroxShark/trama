@@ -4,7 +4,7 @@
 import { after, type TestContext } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
@@ -901,15 +901,48 @@ test("workers entre máquinas: nodo ajeno, par incompatible y la ventana no entr
 
 test("desde lejos los canales que leen archivos sólo abren lo permitido; la ventana, como siempre", async () => {
   nucleo.armarNucleo();
+  // Por la misma puerta que usa el servidor de la tailnet y el navegador del modo local.
+  const lejos = (c: string, ...a: unknown[]) => nucleo.llamarRemoto(c, a, "cel", "100.64.0.9", { tailnet: true });
   const fn = (c: string) => new Map(nucleo.manejadoresAnotados()).get(c)!;
   const oculto = path.join(casa, ".oculto-prueba.txt");
   const imagenOculta = path.join(casa, ".oculto-prueba.png");
   writeFileSync(oculto, "inventado\n");
   writeFileSync(imagenOculta, Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"));
-  const celular = { remoto: "cel", ip: "100.64.0.9", tailnet: true };
-  assert.deepEqual(await fn("archivo:ver")(celular, oculto), { tipo: "enPc" });
-  assert.deepEqual(await fn("imagen:leer")(celular, imagenOculta), { enPc: true });
-  assert.deepEqual(await fn("archivo:existen")(celular, [oculto]), [null]);
+  assert.deepEqual(await lejos("archivo:ver", oculto), { tipo: "enPc" });
+  assert.deepEqual(await lejos("imagen:leer", imagenOculta), { enPc: true });
+  assert.deepEqual(await lejos("archivo:existen", [oculto]), [null]);
   assert.equal(((await fn("archivo:ver")({}, oculto)) as { tipo: string }).tipo, "texto");
   assert.deepEqual(await fn("archivo:existen")({}, [oculto]), ["archivo"]);
+  // El navegador del modo local es la PC; sin el modo local, no.
+  const navegador = () => nucleo.llamarRemoto("archivo:ver", [oculto], "nav", "127.0.0.1", { local: true }) as Promise<{ tipo: string }>;
+  assert.equal((await navegador()).tipo, "enPc");
+  process.env.TRAMA_LOCAL = "1";
+  try {
+    assert.equal((await navegador()).tipo, "texto");
+  } finally {
+    delete process.env.TRAMA_LOCAL;
+  }
+  // Un repo oculto: ni los nombres de lo que tocó el turno ni su diff, ni sus instrucciones.
+  const { antes, despues } = await import("../electron/puntos.ts");
+  const repo = path.join(casa, ".repo-oculto");
+  mkdirSync(repo);
+  const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: repo });
+  git("init", "-q");
+  writeFileSync(path.join(repo, "AGENTS.md"), "uno\n");
+  git("add", "-A");
+  git("commit", "-q", "-m", "base");
+  const sid = "11111111-1111-1111-1111-111111111111";
+  await antes(process.env.HILOS_STATE!, sid, repo);
+  writeFileSync(path.join(repo, "AGENTS.md"), "DOS\n");
+  await despues(process.env.HILOS_STATE!, sid);
+  const [punto] = (await lejos("lider:puntos", sid)) as { id: string; archivos: unknown[]; ocultos?: number }[];
+  assert.deepEqual([punto!.archivos, punto!.ocultos], [[], 1]);
+  assert.equal(((await fn("lider:puntos")({}, sid)) as { archivos: unknown[] }[])[0]!.archivos.length, 1);
+  assert.deepEqual(await lejos("lider:puntoDif", { sid, id: punto!.id }), { texto: "", cortado: false, enPc: true });
+  mkdirSync(path.join(casa, ".config", "proyectos"), { recursive: true });
+  writeFileSync(path.join(casa, ".config", "proyectos", "registry.json"), JSON.stringify({ projects: [{ name: "oculto", path: repo }] }));
+  const { registro } = await import("../electron/registro.ts");
+  const slug = (await registro())[0]!.slug;
+  for (const c of ["orq:agentsLeer", "orq:mdPlan", "orq:mdEstado"]) await assert.rejects(async () => lejos(c, slug), /en la PC|on the computer/, c);
+  assert.equal(await fn("orq:agentsLeer")({}, slug), "DOS\n");
 });

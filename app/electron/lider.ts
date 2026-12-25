@@ -1902,8 +1902,8 @@ async function mandarYa(x: { sid: string; texto: string; imagenes?: unknown; mod
 }
 
 /** Los puntos de control de una conversación (uno por turno: qué archivos tocó; electron/puntos.ts). */
-export async function puntosDe(sid: string): Promise<puntos.Punto[]> {
-  return puntos.lista(ESTADO, sid);
+export async function puntosDe(sid: string, zona?: Zona): Promise<puntos.Punto[]> {
+  return zona ? puntos.listaVisible(ESTADO, sid, zona) : puntos.lista(ESTADO, sid);
 }
 
 /** El diff de un turno (de un archivo, o de todos). */

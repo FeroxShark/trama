@@ -55,7 +55,7 @@ const firmaDe = (ruta: string, tr: TranscriptResumido, apagados: Apagados) => `$
  * El desglose de un líder que no es Claude (agy, Codex, dsh, OpenCode o un modelo local): el prefacio parte por parte y el resto, mensajes.
  * Lo usado sale del último pedido de su transcript (los puentes lo escriben con `usage`); sin pedidos todavía, sólo se sabe el prefacio.
  */
-async function desgloseDeOtroMotor(sid: string, l: { clase: string; modelo: string; cwd: string | undefined; local: boolean }, r: Resumen, fresco: boolean): Promise<Desglose> {
+async function desgloseDeOtroMotor(sid: string, l: { clase: string; modelo: string; cwd: string | undefined; local: boolean }, r: Resumen, fresco: boolean, puede?: (real: string) => boolean): Promise<Desglose> {
   const local = l.local || l.clase === "ollama";
   const motor = local ? "local" : (l.clase as "gemini" | "dsh" | "opencode" | "codex" | "grok");
   const home = os.homedir();
@@ -63,11 +63,11 @@ async function desgloseDeOtroMotor(sid: string, l: { clase: string; modelo: stri
   const compartir = memoriaCompartidaGuardada(motor);
   // El `-c` del llama-server de un local: es su ventana de verdad y lo que topa el contexto que se le arma.
   const ctx = local ? await destinoLocal(l.modelo).then((d) => d.ctx, () => null) : null;
-  const llave = `${motor}|${l.modelo}|${cwd}|${compartir}|${ctx}`;
+  const llave = `${motor}|${l.modelo}|${cwd}|${compartir}|${ctx}|${puede ? "lejos" : ""}`;
   const previo = ultimoPrefacio.get(sid);
   let partes = !fresco && previo && previo.llave === llave && Date.now() - previo.en < VIGENCIA_PREFACIO_MS ? previo.partes : null;
   if (!partes) {
-    partes = await partesDePrefacio({ home, cwd, motor, modelo: l.modelo.replace(/^(?:codex|dsh|opencode):/, ""), ctx: ctx ?? undefined, compartir, pa: resolverPa(process.env, home), env: process.env });
+    partes = await partesDePrefacio({ home, cwd, motor, modelo: l.modelo.replace(/^(?:codex|dsh|opencode):/, ""), ctx: ctx ?? undefined, compartir, pa: resolverPa(process.env, home), env: process.env, puede });
     ultimoPrefacio.set(sid, { llave, en: Date.now(), partes });
     if (ultimoPrefacio.size > TOPE) ultimoPrefacio.delete(ultimoPrefacio.keys().next().value as string);
   }
@@ -161,7 +161,7 @@ async function calcularDesglose(o: Record<string, unknown>, clave: string, fresc
     const previo = guardado(clave, firma, fresco);
     if (previo) return previo;
     // Un líder que no es Claude (agy, Codex, dsh, OpenCode, local, Ollama): no tiene `/context`; se mide lo que Trama le manda al arrancar.
-    if (l && (l.clase !== "claude" || l.local)) return recordar(clave, firma, await desgloseDeOtroMotor(sid, l, r, fresco));
+    if (l && (l.clase !== "claude" || l.local)) return recordar(clave, firma, await desgloseDeOtroMotor(sid, l, r, fresco, puede));
     const vivo = l && !l.local ? await medirConRespaldo(ultimaMedicion, sid, () => contextoVivo(sid), Date.now, r.compactada?.en ?? null) : null;
     if (vivo?.viejo) log.escribir("info", "contexto", `el líder ${sid} no contestó get_context_usage: queda la medición de ${new Date(vivo.en).toISOString()}`);
     // Lo que no es medición nueva no se guarda con la firma: el próximo refresco le vuelve a preguntar aunque el transcript no haya cambiado.

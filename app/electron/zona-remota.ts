@@ -158,6 +158,12 @@ export async function seVeDeLejos(ruta: string, z: Zona): Promise<boolean> {
   return enZona(await realDe(p.normalize(ruta), z), z);
 }
 
+/** ¿Se puede seguir `archivo`? Sin enlaces en el camino, sí; con alguno, sólo si a donde lleva se ve. */
+export async function enlaceSeVe(archivo: string, z: Zona): Promise<boolean> {
+  const real = await z.real(archivo).catch(() => null);
+  return real === null || real === caminoDe(z.plat).resolve(archivo) || enZona(real, z);
+}
+
 /** La zona de ahora (las cuentas y los proyectos cambian). */
 export async function zonaRemota(o: OpcionesZona = {}): Promise<Zona> {
   const env = o.env ?? process.env;

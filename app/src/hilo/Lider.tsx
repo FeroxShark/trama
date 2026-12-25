@@ -2633,7 +2633,7 @@ function CachePerdida({ p }: { p: PerdidaCache }) {
 /** El punto de control del turno que empezó en `desde`, si lo hay y tocó algo (si no, no se ve nada). */
 function PuntoDelTurno({ sid, puntos, desde, ocupado, alVolver }: { sid: string; puntos: PuntoControl[]; desde: number | null; ocupado: boolean; alVolver: () => void }) {
   const p = puntoDeTurno(puntos, desde);
-  return p && p.terminado && p.archivos.length ? <PuntoTurno sid={sid} punto={p} puntos={puntos} ocupado={ocupado} alVolver={alVolver} /> : null;
+  return p && p.terminado && (p.archivos.length || p.ocultos) ? <PuntoTurno sid={sid} punto={p} puntos={puntos} ocupado={ocupado} alVolver={alVolver} /> : null;
 }
 
 /** La captura `lider-editar`: el pedido ya abierto para editar (ver `charlaEditar` en datos/fuente.ts). */

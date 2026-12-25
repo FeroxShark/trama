@@ -153,9 +153,11 @@ export function candidatos(p: Origen): string[] {
 const leidos = new Map<string, string | null>();
 const configs = new Map<string, string[]>();
 
-async function leer(archivo: string, achicar: Achicar | null): Promise<string | null> {
+type Puede = (archivo: string) => Promise<boolean>;
+
+async function leer(archivo: string, achicar: Achicar | null, puede?: Puede): Promise<string | null> {
   const ext = path.extname(archivo).toLowerCase();
-  if (!TIPOS[ext]) return null;
+  if (!TIPOS[ext] || (puede && !(await puede(archivo)))) return null;
   const s = await stat(archivo).catch(() => null);
   if (!s?.isFile() || s.size === 0 || s.size > TOPE) return null;
   const clave = `${archivo}:${s.mtimeMs}:${s.size}:${achicar ? "a" : "-"}`;
@@ -187,11 +189,12 @@ function iconosDeConfig(archivo: string, texto: string): string[] {
 }
 
 /** Las rutas que declaran el `package.json` y electron-builder de la raíz (y de `app/`), en ese orden. */
-async function candidatosDeConfig(ruta: string): Promise<string[]> {
+async function candidatosDeConfig(ruta: string, puede?: Puede): Promise<string[]> {
   const salida: string[] = [];
   for (const sub of ["", "app"]) {
     for (const nombre of ["package.json", "electron-builder.yml", "electron-builder.yaml", "electron-builder.json"]) {
       const archivo = path.join(ruta, sub, nombre);
+      if (puede && !(await puede(archivo))) continue;
       const s = await stat(archivo).catch(() => null);
       if (!s?.isFile() || s.size > TOPE) continue;
       const clave = `${archivo}:${s.mtimeMs}:${s.size}`;
@@ -216,24 +219,24 @@ async function candidatosDeConfig(ruta: string): Promise<string[]> {
 }
 
 /** El ícono de un proyecto como data URL, o `null` si no tiene (va el monograma). */
-export async function iconoDe(p: Origen, achicar: Achicar | null = null): Promise<string | null> {
+export async function iconoDe(p: Origen, achicar: Achicar | null = null, puede?: Puede): Promise<string | null> {
   if (p.logo) {
     const l = validarLogo(p.logo);
     if (l) return l;
   }
   for (const c of candidatos(p)) {
-    const url = await leer(c, achicar);
+    const url = await leer(c, achicar, puede);
     if (url) return url;
   }
-  for (const c of await candidatosDeConfig(p.ruta)) {
-    const url = await leer(c, achicar);
+  for (const c of await candidatosDeConfig(p.ruta, puede)) {
+    const url = await leer(c, achicar, puede);
     if (url) return url;
   }
   return null;
 }
 
 /** slug → data URL, sólo de los proyectos que tienen ícono. */
-export async function iconosDe(proyectos: (Origen & { slug: string })[], achicar: Achicar | null = null): Promise<Record<string, string>> {
-  const pares = await Promise.all(proyectos.map(async (p) => [p.slug, await iconoDe(p, achicar)] as const));
+export async function iconosDe(proyectos: (Origen & { slug: string })[], achicar: Achicar | null = null, puede?: Puede): Promise<Record<string, string>> {
+  const pares = await Promise.all(proyectos.map(async (p) => [p.slug, await iconoDe(p, achicar, puede)] as const));
   return Object.fromEntries(pares.filter((x): x is [string, string] => x[1] !== null));
 }

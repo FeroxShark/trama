@@ -420,9 +420,12 @@ export function crearSudoPedidos(d: DepSudo) {
     pendientes,
 
     /** Los guiones que corre ese pedido, con el comando como lo dejó la persona. */
-    async archivos(id: string, comando: string): Promise<VistaArchivos | null> {
+    async archivos(id: string, comando: string, exacto = false): Promise<VistaArchivos | null> {
       const p = pendientes_.get(id);
-      return p ? d.archivos(p.maquina, comando) : null;
+      if (!p) return null;
+      // Desde lejos sólo se miran los del comando guardado en el pedido: con otro, esto leería cualquier archivo que se nombre.
+      if (exacto && comando !== p.comando) return { error: "sin mirar" };
+      return d.archivos(p.maquina, exacto ? p.comando : comando);
     },
 
     /** La persona aprueba (con el comando como lo dejó, o editado) lo que leyó (`leido`) y pone su clave. Un error con clave mal deja el pedido pendiente. */

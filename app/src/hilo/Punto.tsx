@@ -10,7 +10,7 @@ import { MODO } from "../modo";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { Filas } from "./Diff";
-import { archivosAlVolver, parsearDif, sumaDe } from "./punto-logica";
+import { archivosAlVolver, parsearDif, sumaDe, avisoEnPc } from "./punto-logica";
 import { extension } from "./worker-datos";
 import "./worker-logica.css";
 import "./punto-hilo.css";
@@ -66,7 +66,7 @@ function Archivo({ sid, punto, a, abrir }: { sid: string; punto: PuntoControl; a
           {vista && "error" in vista ? <div className="cp-nota cp-error" role="alert">{vista.error}</div> : null}
           {filas && filas.filas.length ? <Filas filas={filas.filas} lang={extension(a.ruta)} /> : null}
           {filas && !filas.filas.length && !filas.enPc ? <div className="cp-nota">{t("punto.sinVista")}</div> : null}
-          {filas?.enPc ? <div className="cp-nota" role="status">{t("punto.enPc")}</div> : null}
+          {filas?.enPc ? <div className="cp-nota" role="status">{t(avisoEnPc(filas.filas.length))}</div> : null}
           {filas?.cortado ? <div className="cp-nota">{t("punto.cortado")}</div> : null}
         </div>
       ) : null}
@@ -148,7 +148,7 @@ export const PuntoTurno = memo(function PuntoTurno({ sid, punto, puntos, ocupado
       .catch((e) => setError(String((e as Error)?.message ?? e)))
       .finally(() => setHaciendo(false));
   };
-  const cuantos = punto.archivos.length;
+  const cuantos = punto.archivos.length + (punto.ocultos ?? 0);
   return (
     <div className="cp" data-punto>
       <div className="cp-fila">
@@ -185,6 +185,7 @@ export const PuntoTurno = memo(function PuntoTurno({ sid, punto, puntos, ocupado
           {punto.archivos.map((a, i) => (
             <Archivo key={a.ruta} sid={sid} punto={punto} a={a} abrir={CAPTURA === "abierto" && i === 0} />
           ))}
+          {punto.ocultos ? <li className="cp-nota" role="status">{t(avisoEnPc(punto.archivos.length))}</li> : null}
         </ul>
       ) : null}
       {confirmando ? <Confirmar n={n} error={error} ocupado={haciendo || ocupado} alSi={volver} alNo={() => !haciendo && setConfirmando(false)} /> : null}
