@@ -132,7 +132,7 @@ export type Main = {
   proyectosNombres: { lista(maquina?: string): Promise<unknown>; renombrar(slug: string, nombre: string | null): Promise<unknown>; logo(slug: string, logo: string | null): Promise<unknown>; borrarVista(slug: string): Promise<unknown>; quitar(slug: string): Promise<unknown>; reactivar(slug: string): Promise<unknown>; papelera(slug: string, nombre: string): Promise<unknown> };
   /** slug → data URL del logo de cada proyecto que tiene uno. */
   iconos(): Promise<Record<string, string>>;
-  /** Dictar (electron/dictado.ts): un WAV 16 kHz mono de hasta 5 min → el texto que dijo (Handy, en la máquina del motor). */
+  /** Dictar (electron/dictado.ts): un WAV 16 kHz mono de hasta 5 min (un dictado largo llega en partes) → el texto que dijo (Handy, en la máquina del motor). */
   /** `modelos` / `elegirModelo`: el modelo de Handy de Ajustes (electron/dictado-modelos.ts), sin validar. */
   dictado: { transcribir(x: { datos: Uint8Array }): Promise<string>; modelos(): Promise<unknown>; elegirModelo(id: string): Promise<unknown> };
   /** Los modelos locales (electron/locales.ts): su contexto, la cuenta de la VRAM y Probar (carga el modelo de verdad). */

@@ -27,7 +27,11 @@ export const fotoBorradores = (): [string, { texto: string; extra?: Record<strin
 
 export const soltarBorrador = (clave: string) => {
   if (borradores.delete(clave)) huboCambio();
+  alSoltar.forEach((f) => f(clave));
 };
+const alSoltar = new Set<(clave: string) => void>();
+/** Avisa cuando se suelta un borrador (se cerró el chat): lo dictado para esa caja se va con él (dictado-chat.ts). */
+export const alSoltarBorrador = (fn: (clave: string) => void) => void alSoltar.add(fn);
 
 /** Dónde tenía el cursor en cada caja al irse (sólo en memoria): al volver no queda al inicio del texto. */
 const cursores = new Map<string, number>();
