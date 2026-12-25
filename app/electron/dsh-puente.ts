@@ -677,7 +677,7 @@ async function levantar(): Promise<void> {
     if (!GUARDIA) throw new Error(textoT("main.grokSinGuardia"));
     comando = programa;
     enPlan = modo === "plan";
-    ({ args, env } = armarGrokLider({ programa, slug: grok, plan: enPlan, guardia: ponerPluginGuardia(ESTADO, GUARDIA), env: env0, home: os.homedir(), sid, nombre }));
+    ({ args, env } = armarGrokLider({ programa, slug: grok, plan: enPlan, guardia: ponerPluginGuardia(ESTADO, GUARDIA), env: env0, home: os.homedir(), sid, nombre, cwd }));
   } else if (oc) {
     // opencode usa el login y la config de la persona (su HOME/XDG, sin tocarlos): el modelo se elige por ACP después de abrir la sesión.
     // Con TRAMA_OPENCODE_CUENTA=<id> corre con la cuenta agregada de OpenCode (su XDG_DATA_HOME y XDG_STATE_HOME; opencode-cuenta.ts): si no se puede armar, tira (no se usa

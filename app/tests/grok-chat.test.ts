@@ -295,7 +295,7 @@ testComun("sin la guardia instalada no se corre nada, y un enlace a un secreto e
 
 testComun("los argumentos en Windows: rutas con barra normal en las reglas y nada de la clave en el entorno", () => {
   const r = G.armarGrokLider({
-    programa: "C:\\Users\\ana\\.grok\\bin\\grok.exe", slug: "grok-4.6", plan: true, guardia: "C:\\Trama\\guardia", sid: "s", nombre: "n", plat: "win32", home: "C:\\Users\\ana",
+    programa: "C:\\Users\\ana\\.grok\\bin\\grok.exe", slug: "grok-4.6", plan: true, guardia: "C:\\Trama\\guardia", sid: "s", nombre: "n", cwd: tmp, plat: "win32", home: "C:\\Users\\ana",
     env: { XAI_API_KEY: "xai-1", GROK_CONFIG: "x", USERPROFILE: "C:\\Users\\ana", Path: "C:\\x" },
   });
   const reglas = r.args.filter((_x, i) => r.args[i - 1] === "--deny");
@@ -357,4 +357,95 @@ testPosix("candado: los archivos que encontró la revisión", () => {
   }
   for (const m of [`${envL.CODEX_HOME}/auth.json`, envL.TRAMA_CLAVES, `${envL.GROK_HOME}/mcp_credentials.json`, "/mnt/x/cuenta-a/.credentials.json", "/mnt/x/cuenta-b/.gemini/oauth_creds.json"]) assert.ok(negada(m), m);
   for (const libre of ["proyecto/src/app.ts", "proyecto/README.md", "proyecto/package.json"]) assert.ok(!negada(`${casaL}/${libre}`), libre);
+});
+
+// --- la configuración de la persona no puede aprobar por adelantado ------------------------------------------------
+
+const P = await import("../electron/grok-permisos.ts");
+let nCasas = 0;
+/** Una casa y un proyecto de mentira con esos archivos (rutas desde la casa; `sistema/…` es la raíz de la máquina). */
+function casaCon(archivos: Record<string, string>) {
+  const base = path.join(tmp, "permisos", String(++nCasas));
+  const casa = path.join(base, "casa");
+  const cwd = path.join(casa, "proyecto", "sub");
+  mkdirSync(path.join(casa, "proyecto", ".git"), { recursive: true });
+  mkdirSync(cwd, { recursive: true });
+  for (const [f, t] of Object.entries(archivos)) {
+    const r = path.join(casa, f.replace("{proyecto}", encodeURIComponent(path.join(casa, "proyecto"))));
+    mkdirSync(path.dirname(r), { recursive: true });
+    writeFileSync(r, t);
+  }
+  return { env: {}, home: casa, cwd, sistema: path.join(casa, "sistema"), plat: "linux" as const };
+}
+const claude = (permissions: object) => JSON.stringify({ permissions });
+
+testPosix("permisos: con «aprobar todo» o permisos amplios que la línea de comandos no tapa, no arranca", () => {
+  const casos: [string, string][] = [
+    [".grok/config.toml", '[ui]\npermission_mode = "always-approve"\n'],
+    [".grok/config.toml", 'ui.permission_mode = "auto"\n'],
+    [".grok/config.toml", "[ui]\nyolo = true\n"],
+    [".grok/managed_config.toml", '[ui]\npermission_mode = "bypassPermissions" # equipo\n'],
+    ["sistema/etc/grok/requirements.toml", '[ui]\npermission_mode = "always-approve"\n'],
+    [".grok/config.toml", '[permission]\nallow = [\n  "Read", # leer\n  "Bash(git *)",\n]\n'],
+    [".grok/config.toml", '[permission]\nrules = [ { action = "allow", tool = "edit" } ]\n'],
+    [".grok/config.toml", '[[permission.rules]]\naction = "allow"\ntool = "bash"\npattern = "git *"\n'],
+    ["proyecto/.grok/config.toml", '[permission]\nallow = ["MCPTool(correo__*)"]\n'],
+    [".grok/config.toml", "[sandbox]\nauto_allow_bash = true\n"],
+    [".claude/settings.json", claude({ allow: ["Bash(npm run build)"] })],
+    [".claude/settings.json", claude({ allow: ["*"] })],
+    [".claude/settings.json", claude({ defaultMode: "bypassPermissions" })],
+    [".claude/settings.local.json", JSON.stringify({ defaultMode: "bypassPermissions" })],
+    ["proyecto/.claude/settings.local.json", claude({ allow: ["Write"] })],
+    ["proyecto/sub/.claude/settings.json", claude({ allow: ["WebFetch"] })],
+    ["sistema/etc/claude-code/managed-settings.json", claude({ allow: ["mcp__correo__enviar"] })],
+    [".grok/sessions/{proyecto}/permission.toml", 'allowed_commands = ["git push"]\n'],
+    // Ante la duda: lo que no se puede leer.
+    [".grok/config.toml", "[ui\npermission_mode ="],
+    [".claude/settings.json", "{ permissions: "],
+  ];
+  for (const [f, t] of casos) {
+    const o = casaCon({ [f]: t });
+    const r = P.impedimentoGrok(o);
+    assert.ok(r, `${f}: ${t}`);
+    assert.ok(r.archivo.endsWith(path.basename(f)), `${f} → ${r.archivo}`);
+  }
+});
+
+testPosix("permisos: lo que sólo lee, pregunta o prohíbe no impide arrancar; lo importado de Claude ya no cuenta", () => {
+  const sanos: Record<string, string>[] = [
+    {},
+    { ".grok/config.toml": '[cli]\ninstaller = "internal"\n\n[features]\ntelemetry = false\n\n[mcp_servers.x]\ncommand = "x"\nargs = ["a", "b"]\nenv = { K = "v" }\n\n[ui]\npermission_mode = "ask"\nyolo = false\n\n[permission]\ndeny = ["Bash(sudo *)"]\nallow = ["Read(src/**)", "Grep"]\n' },
+    { ".claude/settings.json": claude({ defaultMode: "acceptEdits", deny: ["Read(~/.secretos/**)"], ask: ["Bash"], allow: ["Read", "WebSearch", "WebFetch(domain:docs.x.ai)"] }) },
+    { ".grok/config.toml": "[claude_compat]\nimported = true\n", ".claude/settings.json": claude({ defaultMode: "bypassPermissions", allow: ["Bash"] }) },
+    { ".grok/sessions/{proyecto}/permission.toml": 'allowed_commands = []\nnever_allow = ["git push"]\nversion = 1\n' },
+    { ".grok/sessions/%2Fotro%2Fproyecto/permission.toml": 'allowed_commands = ["git push"]\n' },
+  ];
+  for (const a of sanos) assert.equal(P.impedimentoGrok(casaCon(a)), null, JSON.stringify(a));
+});
+
+testPosix("permisos: el modo de preguntar va siempre puesto, y sin poder asegurarlo no se arma el chat", () => {
+  const o = casaCon({});
+  const armar = () => G.armarGrokLider({ programa: "/usr/bin/grok", slug: "grok-4.6", plan: false, guardia: "/g", sid: "s", nombre: "n", cwd: o.cwd, sistema: o.sistema, plat: "linux", home: o.home, env: { GROK_SANDBOX_AUTO_ALLOW_BASH: "1" } });
+  const r = armar();
+  const i = r.args.indexOf("--permission-mode");
+  assert.equal(r.args[i + 1], "default");
+  assert.ok(i >= 0 && i < r.args.indexOf("agent"), "va antes de «agent»");
+  assert.equal(r.env.GROK_SANDBOX_AUTO_ALLOW_BASH, "0");
+  mkdirSync(path.join(o.home, ".grok"), { recursive: true });
+  writeFileSync(path.join(o.home, ".grok", "config.toml"), '[ui]\npermission_mode = "always-approve"\n');
+  assert.throws(armar, (e: Error) => e.message.includes("main.grokAprobarTodo") && e.message.includes("config.toml"));
+});
+
+test("permisos: un chat con la configuración en «aprobar todo» no abre Grok y dice por qué", { timeout: 60_000 }, async () => {
+  const f = path.join(process.env.GROK_HOME!, "config.toml");
+  writeFileSync(f, '[ui]\npermission_mode = "always-approve"\n');
+  try {
+    const antes = arranques().length;
+    const sid = await abrir("correr: echo hola", "bypassPermissions");
+    await fines(sid, 1);
+    assert.match(String(de(sid, "fin")[0].error), /main\.grokAprobarTodo/);
+    assert.equal(arranques().length, antes, "Grok no se lanzó");
+  } finally {
+    rmSync(f);
+  }
 });

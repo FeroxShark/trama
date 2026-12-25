@@ -4431,6 +4431,8 @@ export const en = {
   "main.grokModelo": "“{v}” is not a Grok model",
   "main.grokSinGuardia": "Trama's command guard is missing, so nothing runs with Grok. Reinstall Trama.",
   "main.grokRechazo": "Grok refused to continue with this request.",
+  "main.grokAprobarTodo": "Grok won't start because your settings let it do things without asking. Remove that permission from {archivo} and try again.",
+  "main.grokPermisosIlegibles": "Grok won't start because {archivo} could not be read, so its permissions are unknown.",
   "main.grokChatSinSesion": "Grok is not signed in. Connect it in Settings, Plan and limits, and send the message again.",
   "main.grokChatSinCupo": "Grok is out of quota for now. Wait for it to come back or continue this chat with another model.",
   "main.codexSinDato": "codex didn't say whether you're signed in",

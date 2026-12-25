@@ -1,6 +1,7 @@
 // Lo propio de un chat (líder) de Grok: cómo se lanza `grok agent stdio` (ACP) y qué se hace con cada permiso que pide. Lo usa el puente
 // (dsh-puente.ts) y lo prueba tests/grok-chat.test.ts. Sin Electron. Reglas: docs/reglas/grok.md, «El chat».
-// - Grok va siempre en su modo de preguntar: el modo del chat lo aplica Trama al contestar, después de la guardia y del candado de secretos.
+// - Grok se lanza siempre en su modo de preguntar, y si la configuración de la persona le aprueba cosas por adelantado no arranca (grok-permisos.ts).
+//   El modo del chat lo aplica Trama al contestar, después de la guardia y del candado de secretos.
 // - Un permiso que no se entiende se niega, y nunca se contesta «siempre»: eso lo guardaría Grok en la carpeta de la persona.
 import { execFile } from "node:child_process";
 import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
@@ -11,7 +12,8 @@ import { entornoAgy } from "./binario.ts";
 import { grokSinCupo } from "./cli/pa/cupo-grok.ts";
 import { entornoConsultaGrok, esModeloGrokValido, grokHome, sinSesionGrok } from "./cli/grok-modelos.ts";
 import { noEntraEnWindows, SIN_COMPAT } from "./cli/pa/motores/grok.ts";
-import { textoT } from "./errores.ts";
+import { errorT, textoT } from "./errores.ts";
+import { impedimentoGrok } from "./grok-permisos.ts";
 import { configTrama, plataformaActual, type Plataforma } from "./rutas.ts";
 
 type Obj = Record<string, any>;
@@ -37,18 +39,21 @@ export function reglasSecretosGrok(env: Env, home: string, plat: Plataforma = pl
 }
 
 /** Argumentos y entorno del `grok` de un chat. `guardia`: la carpeta del plugin con el hook (`ponerPluginGuardia`). */
-export function armarGrokLider(o: { programa: string; slug: string; plan: boolean; guardia: string; env: Env; home: string; sid: string; nombre: string; plat?: Plataforma }): { args: string[]; env: Env } {
+export function armarGrokLider(o: { programa: string; slug: string; plan: boolean; guardia: string; env: Env; home: string; sid: string; nombre: string; cwd: string; plat?: Plataforma; sistema?: string }): { args: string[]; env: Env } {
   const plat = o.plat ?? plataformaActual();
+  const impide = impedimentoGrok({ env: o.env, home: o.home, cwd: o.cwd, plat, sistema: o.sistema });
+  if (impide) throw errorT(impide.clave, { archivo: impide.archivo });
   // En plan, que no edite lo garantiza Grok: `deny` les gana a los permisos que la persona tenga guardados.
   const negar = [...reglasSecretosGrok(o.env, o.home, plat), `Edit(${grokHome(o.env, o.home, plat).replace(/\\/g, "/")}/**)`, ...(o.plan ? ["Edit"] : [])];
   // `--no-leader`: con el proceso compartido de Grok, las reglas y el plugin de este chat no valdrían.
-  const args = [...negar.flatMap((r) => ["--deny", r]), "agent", "--no-leader", "-m", o.slug, "--plugin-dir", o.guardia, "stdio"];
+  // El modo de preguntar va en la línea de comandos, que le gana a la configuración.
+  const args = ["--permission-mode", "default", ...negar.flatMap((r) => ["--deny", r]), "agent", "--no-leader", "-m", o.slug, "--plugin-dir", o.guardia, "stdio"];
   const larga = plat === "win32" ? noEntraEnWindows(o.programa, args) : "";
   if (larga) throw new Error(larga);
   const { CLAUDE_CONFIG_DIR: _c, TRAMA_MCP_ACP: _m, GROK_CONFIG: _g, GROK_CONFIG_PATH: _p, ...limpio } = o.env;
   return {
     args,
-    env: { ...entornoAgy(entornoConsultaGrok({ ...limpio, PA_JEFE: o.nombre, PA_JEFE_ID: o.sid }), o.home), ...SIN_COMPAT, GROK_MEMORY: "0", GROK_WORKFLOWS: "0", GROK_SUBAGENTS: "0" },
+    env: { ...entornoAgy(entornoConsultaGrok({ ...limpio, PA_JEFE: o.nombre, PA_JEFE_ID: o.sid }), o.home), ...SIN_COMPAT, GROK_MEMORY: "0", GROK_WORKFLOWS: "0", GROK_SUBAGENTS: "0", GROK_AUTO_PERMISSION_MODE: "0", GROK_SANDBOX_AUTO_ALLOW_BASH: "0" },
   };
 }
 

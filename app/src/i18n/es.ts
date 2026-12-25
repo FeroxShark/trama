@@ -4417,6 +4417,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "main.grokModelo": "«{v}» no es un modelo de Grok",
   "main.grokSinGuardia": "La guardia de comandos de Trama no está, así que no se corre nada con Grok. Reinstalá Trama.",
   "main.grokRechazo": "Grok se negó a seguir con este pedido.",
+  "main.grokAprobarTodo": "Grok no arranca porque tu configuración le deja hacer cosas sin preguntar. Sacá ese permiso de {archivo} y probá de nuevo.",
+  "main.grokPermisosIlegibles": "Grok no arranca porque no se pudo leer {archivo} y no se sabe qué permisos le da.",
   "main.grokChatSinSesion": "Grok no tiene la sesión iniciada. Conectalo en Ajustes, Plan y cupos, y mandá el mensaje de nuevo.",
   "main.grokChatSinCupo": "Se acabó el cupo de Grok por ahora. Esperá a que vuelva o seguí este chat con otro modelo.",
   "main.codexSinDato": "codex no dijo si hay sesión",
