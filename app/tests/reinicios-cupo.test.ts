@@ -5,6 +5,11 @@
 // - Los guardados de Antigravity (`banked_resets`): lista y resumen, en `command.data` y en cada grupo,
 //   con vencidos descartados y formas desconocidas que no rompen nada.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import { guardadosDe, regaloDe } from "../electron/reinicios-cupo.ts";
 
@@ -231,4 +236,73 @@ test("la misma entrada repetida en data y en el grupo cuenta una vez", () => {
   const entrada = { reset_id: "dup", bucket_ids: ["gemini-weekly"], claimable: true, remaining_count: 2 };
   const j = { command: { data: { banked_resets: [entrada], groups: [{ name: "Gemini Models", banked_resets: [entrada] }] } } };
   assert.equal(guardadosDe(j, ["gemini-weekly"], AHORA)?.quedan, 2);
+});
+
+// --- en el reparto: `--cupos` con datos falsos (agy de mentira, caché fresca: nunca se llama a nada real) ---
+
+const tmp = mkdtempSync(path.join(os.tmpdir(), "reinicios-reparto-"));
+after(() => rmSync(tmp, { recursive: true, force: true }));
+
+function cuposDelReparto(nombre: string, historial: object[], guardados: unknown, ...formato: string[]): string {
+  const bin = path.join(tmp, nombre, "bin");
+  const estado = path.join(tmp, nombre, "estado");
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(estado, { recursive: true });
+  writeFileSync(path.join(bin, "agy"), `#!/bin/sh\n[ "$1" = "models" ] && printf 'gemini-4-neon-high\\tGemini 4 Neon\\n'\nexit 0\n`);
+  chmodSync(path.join(bin, "agy"), 0o755);
+  const json = { command: { data: {
+    groups: [{ name: "Gemini 4 Neon", buckets: [{ id: "gemini-weekly", window: "weekly", remaining_fraction: 1, reset_time: "2026-12-26T19:30:00Z" }] }],
+    ...(guardados === undefined ? {} : { banked_resets: guardados }),
+  } } };
+  writeFileSync(path.join(estado, "quota.json"), JSON.stringify({ leido: Math.floor(Date.now() / 1000) - 60, json })); // la edad de la caché va por el reloj real
+  if (historial.length) writeFileSync(path.join(estado, "cupos-historial.jsonl"), historial.map((l) => JSON.stringify(l)).join("\n") + "\n");
+  const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(PA_|REPARTO_|TRAMA_|CLAUDE_|CODEX_)/.test(k) && k !== "STATE"));
+  const r = spawnSync(process.execPath, [path.join(import.meta.dirname, "..", "electron", "cli", "reparto.ts"), "--cupos", ...formato], {
+    encoding: "utf8",
+    env: {
+      ...base,
+      TZ: "UTC",
+      HOME: path.join(tmp, nombre),
+      PATH: `${bin}:${process.env.PATH}`,
+      REPARTO_STATE: estado,
+      REPARTO_AHORA: AHORA.toISOString(),
+      PA_STATE: path.join(tmp, nombre, "pa-estado"),
+      REPARTO_CUENTAS_BIN: path.join(tmp, "no-hay-cuentas"),
+      REPARTO_AVISAR: "0",
+      REPARTO_CACHE_S: "600",
+      REPARTO_CODEX: "0",
+      REPARTO_DSH_FIJO: '{"ollama":[],"opencode":false,"deepseek":false}',
+      REPARTO_OPENCODE_FIJO: "[]",
+      TRAMA_MODELOS: path.join(tmp, "no-hay.json"),
+    },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout;
+}
+
+const suscripcionesDe = (salida: string) => JSON.parse(salida).suscripciones as Record<string, any>[];
+const geminiDe = (salida: string) => suscripcionesDe(salida).find((s) => s.id === "google")!.grupos.find((g: { id: string }) => g.id === "gemini") as Record<string, unknown>;
+const historialConRegalo = ["gemini", "claude-oficial"].flatMap((clave) => [
+  linea("2026-12-24T20:07:00Z", 0.9535, { clave }),
+  linea("2026-12-24T20:17:00Z", 0, { clave }),
+]);
+const REGALO = { ventana: "7d", cuando: "2026-12-24T20:17:00Z", antes: 0.9535, vence: "2026-12-26T19:30:00Z" };
+const sinMilis = (r: any) => ({ ...r, cuando: String(r?.cuando).replace(".000Z", "Z"), vence: String(r?.vence).replace(".000Z", "Z") });
+
+test("--cupos con regalo y guardados: en el JSON (Google y Claude) y en criollo en el texto", () => {
+  const guardados = [{ reset_id: "r1", bucket_ids: ["gemini-weekly"], claimable: true, remaining_count: 1 }];
+  const salida = cuposDelReparto("con", historialConRegalo, guardados, "--json");
+  const gemini = geminiDe(salida);
+  assert.deepEqual(sinMilis(gemini.regalo), REGALO);
+  assert.deepEqual(gemini.guardados, { quedan: 1, canjeables: 1, vence: null, motivo: null });
+  assert.deepEqual(sinMilis(suscripcionesDe(salida).find((s) => s.id === "claude")!.regalo), REGALO);
+  const texto = cuposDelReparto("con-texto", historialConRegalo, undefined);
+  assert.equal(texto.split("regalo: se llenó antes de la hora el 24/12 a las 20:17; vence el 26/12 a las 19:30").length - 1, 2, texto);
+});
+
+test("--cupos sin regalo ni guardados: no aparecen los campos ni la línea", () => {
+  const salida = cuposDelReparto("sin", [], undefined, "--json");
+  assert.ok(geminiDe(salida));
+  assert.doesNotMatch(salida, /regalo|guardados/);
+  assert.doesNotMatch(cuposDelReparto("sin-texto", [], undefined), /regalo/);
 });
