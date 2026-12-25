@@ -28,6 +28,7 @@
     var(--popover-luz),
     var(--popover-sombra);
   color: var(--texto);
+  font-size: var(--letra-5);
   outline: none;
   -webkit-app-region: no-drag;
 }
@@ -61,13 +62,14 @@
 .mp-nombre {
   overflow: hidden;
   min-width: 0;
+  font-size: var(--letra-6);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .mp-cuenta {
   color: var(--texto-2);
-  font-size: var(--letra-2);
+  font-size: var(--letra-4);
   font-variant-numeric: tabular-nums;
 }
 .mp-nuevo {
@@ -130,7 +132,7 @@
   flex-wrap: wrap;
   column-gap: var(--esp-1);
   color: var(--texto-2);
-  font-size: var(--letra-2);
+  font-size: var(--letra-4);
 }
 .mp-datos > span + span::before {
   content: "· ";
@@ -146,7 +148,7 @@
   margin: 0;
   padding: var(--esp-2);
   color: var(--texto-2);
-  font-size: var(--letra-2);
+  font-size: var(--letra-4);
 }
 
 .mp-todos {
@@ -172,7 +174,7 @@
   outline: 2px solid var(--acento);
   outline-offset: -2px;
 }
-.mp-chat:focus,
+.mp-chat:focus-visible,
 .mp-todos:focus-visible {
   background: var(--popover-fila);
 }
@@ -188,7 +190,7 @@
 
 /* La fila que lo abrió queda marcada, con la flecha mirando al costado (no está desplegada hacia abajo). */
 .gl .gl-cab[aria-haspopup][aria-expanded="true"] {
-  background: var(--capa-hover);
+  background: var(--control-realce);
 }
 .gl .gl-cab[aria-haspopup][aria-expanded="true"] .gl-flecha {
   transform: none;
