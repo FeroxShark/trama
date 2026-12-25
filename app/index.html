@@ -84,9 +84,11 @@
         // Estilo de la ventana (src/estilos-ventana.css): la query o el espejo de localStorage; desconocido o ausente = vidrio.
         // Se pone siempre antes del primer pintado.
         var estilo = q.get("estilo");
-        try {
-          if (!estilo) estilo = localStorage.getItem("trama.estilo");
-        } catch (e) {}
+        if (["vidrio", "ventana", "islas"].indexOf(estilo) < 0) {
+          try {
+            estilo = localStorage.getItem("trama.estilo");
+          } catch (e) {}
+        }
         if (["vidrio", "ventana", "islas"].indexOf(estilo) < 0) estilo = "vidrio";
         root.setAttribute("data-estilo", estilo);
         // Ventana translúcida: lo dice el main (la query) o la carcasa de Windows (su preload). Un navegador o el celular no tienen ninguna.
