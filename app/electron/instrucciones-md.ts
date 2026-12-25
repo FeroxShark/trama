@@ -80,8 +80,9 @@ export function sinImportAgents(texto: string): string {
  * resuelve de nuevo), ruta relativa a `dir` sin `..`, sin ser absoluta ni `~`, que termine DENTRO de `dir` aunque haya
  * symlinks de por medio, que sea un archivo de hasta 1 MB y que no sea de claves (esto se le manda al modelo). Lo que no se puede resolver queda como estaba. Fuera de los
  * bloques de código. Es lo que hace `md_resolver` en `pa`.
+ * `puede`: para quien pide desde lejos, lo que además no se ve (zona-remota.ts).
  */
-export async function resolverImports(texto: string, dir: string): Promise<string> {
+export async function resolverImports(texto: string, dir: string, puede: (real: string) => boolean = () => true): Promise<string> {
   const raiz = await realpath(dir).catch(() => path.resolve(dir));
   const lineas = texto.replace(/\r/g, "").split("\n");
   // `read` de bash descarta el último "" si el texto termina en salto: acá igual.
@@ -98,7 +99,7 @@ export async function resolverImports(texto: string, dir: string): Promise<strin
         const dest = await realpath(path.resolve(dir, rel)).catch(() => null);
         movidas ??= clavesMovidas();
         const secreto = esSecreto(path.resolve(dir, rel), movidas) || (dest !== null && esSecreto(dest, movidas));
-        if (dest && !secreto && dest.startsWith(raiz + path.sep)) {
+        if (dest && !secreto && puede(dest) && dest.startsWith(raiz + path.sep)) {
           const st = await stat(dest).catch(() => null);
           if (st?.isFile() && st.size <= MD_MAX_BYTES) {
             const t = await readFile(dest, "utf8").catch(() => null);

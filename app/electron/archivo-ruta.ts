@@ -146,12 +146,15 @@ export function archivoDeRuta(ruta: string, accion: AccionArchivo): ArchivoDeHer
 /** Lo que el visor sabe mostrar: los bytes en base64 (imagen, PDF, audio, video) o el texto. */
 export type ArchivoVisto =
   | { tipo: "imagen" | "pdf" | "audio" | "video"; mime: string; datos: string }
-  | { tipo: "texto" | "markdown"; texto: string; recortado: boolean };
+  | { tipo: "texto" | "markdown"; texto: string; recortado: boolean }
+  /** Existe o no, desde lejos no se muestra (electron/zona-remota.ts): se abre en la PC. */
+  | { tipo: "enPc" };
 
 /** Una respuesta del IPC sin validar → `ArchivoVisto`, o `null` si no tiene esa forma. */
 export function archivoVistoDe(x: unknown): ArchivoVisto | null {
   const o = x as Record<string, unknown> | null;
   if (!o || typeof o !== "object") return null;
+  if (o.tipo === "enPc") return { tipo: "enPc" };
   if ((o.tipo === "texto" || o.tipo === "markdown") && typeof o.texto === "string") return { tipo: o.tipo, texto: o.texto, recortado: o.recortado === true };
   if ((o.tipo === "imagen" || o.tipo === "pdf" || o.tipo === "audio" || o.tipo === "video") && typeof o.mime === "string" && /^[a-z]+\/[a-z0-9.+-]+$/.test(o.mime) && typeof o.datos === "string" && o.datos)
     return { tipo: o.tipo, mime: o.mime, datos: o.datos };

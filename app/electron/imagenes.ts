@@ -91,3 +91,7 @@ export function imagenDe(x: unknown): Imagen | null {
   if (typeof o?.tipo !== "string" || typeof o.datos !== "string" || !/^image\/[a-z0-9.+-]+$/.test(o.tipo) || !o.datos) return null;
   return { tipo: o.tipo, datos: o.datos };
 }
+
+/** En lugar de la imagen, para quien pide desde lejos: ese archivo se abre en la PC (electron/zona-remota.ts). */
+export type EnPc = { enPc: true };
+export const esEnPc = (x: unknown): x is EnPc => !!x && typeof x === "object" && (x as { enPc?: unknown }).enPc === true;

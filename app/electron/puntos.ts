@@ -12,6 +12,7 @@ import { mkdtemp, rm, unlink, rmdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { clavesMovidas, esSecreto } from "./archivos-secretos.ts";
+import { enZona, seVeDeLejos, type Zona } from "./zona-remota.ts";
 import { git, gitOk } from "./cli/base/git.ts";
 
 /** Un archivo que tocó el turno. `A` nuevo, `M` cambiado, `D` borrado. */
@@ -38,6 +39,8 @@ export const MAX_PUNTOS = 40;
 const TOPE_GIT_MS = 60_000;
 /** Un diff más grande que esto se corta (la vista lo dice). */
 export const MAX_DIF = 512 * 1024;
+/** Cuántos archivos se pueden excluir por no verse desde lejos: con más, no se manda nada. */
+const MAX_FUERA = 100;
 
 const IDENTIDAD = { GIT_AUTHOR_NAME: "trama", GIT_AUTHOR_EMAIL: "trama@localhost", GIT_COMMITTER_NAME: "trama", GIT_COMMITTER_EMAIL: "trama@localhost" };
 
@@ -197,7 +200,7 @@ export function lista(estado: string, sid: string): Punto[] {
  * El diff (unificado) de un turno, de un archivo o de todos. Cortado a `MAX_DIF`. Se pide también desde el celular: los archivos de claves
  * nunca entran (`secreto` si se pide uno), y `ruta` tiene que ser, exacta, una de las que tocó el turno (`ajeno` si no).
  */
-export function dif(estado: string, sid: string, id: string, ruta?: string): Promise<Resultado<{ texto: string; cortado: boolean }>> {
+export function dif(estado: string, sid: string, id: string, ruta?: string, zona?: Zona): Promise<Resultado<{ texto: string; cortado: boolean; enPc?: true }>> {
   return enCola(sid, async () => {
     const g = leer(estado, sid);
     const p = g?.puntos.find((x) => x.id === id);
@@ -210,13 +213,28 @@ export function dif(estado: string, sid: string, id: string, ruta?: string): Pro
     if (ruta && secretos.includes(ruta)) return { ok: false, motivo: "secreto" };
     // Los secretos se excluyen también al pedir uno solo: si `conf` pasó de archivo a carpeta, para git `conf` incluye `conf/.env`.
     const cuales = [ruta ? `:(top,literal)${ruta}` : ":(top)", ...secretos.map((r) => `:(top,exclude,literal)${r}`)];
+    let fuera: string[] = [];
+    if (zona) {
+      const nombres = await git(["diff-tree", "-r", "--no-renames", "--name-only", "-z", p.antes, p.despues, "--", ...cuales], { cwd: g.raiz, timeoutMs: TOPE_GIT_MS });
+      if (nombres.codigo !== 0) return { ok: false, motivo: "fallo", detalle: nombres.errores.trim().slice(-300) };
+      // diff-tree con dos árboles imprime primero el id.
+      const tocados = nombres.salida.split("\0").filter((n) => n && n !== p.antes && n !== p.despues);
+      const raiz = await zona.real(g.raiz).catch(() => g.raiz);
+      // Por su nombre en el repo (lo que había) y por a dónde lleva hoy: las dos tienen que verse.
+      const seVe = async (r: string) => enZona(path.join(raiz, r), zona) && (await seVeDeLejos(path.join(raiz, r), zona));
+      for (const r of new Set(ruta ? [ruta, ...tocados] : tocados)) if (!(await seVe(r))) fuera.push(r);
+      // Pidió uno que no se ve, o son tantos que no entran en la línea de comandos: no se manda nada.
+      if ((ruta && fuera.includes(ruta)) || fuera.length > MAX_FUERA) return { ok: true, valor: { texto: "", cortado: false, enPc: true } };
+      cuales.push(...fuera.map((r) => `:(top,exclude,literal)${r}`));
+    }
     const args = ["diff-tree", "-p", "-r", "--no-renames", "--no-color", "--no-ext-diff", p.antes, p.despues, "--", ...cuales];
     const r = await git(args, { cwd: g.raiz, timeoutMs: TOPE_GIT_MS });
     if (r.codigo !== 0) return { ok: false, motivo: "fallo", detalle: r.errores.trim().slice(-300) };
     // diff-tree con dos árboles imprime primero el id; el diff empieza en la primera línea `diff --git`.
     const i = r.salida.indexOf("diff --git");
     const texto = i < 0 ? "" : r.salida.slice(i);
-    return { ok: true, valor: texto.length > MAX_DIF ? { texto: texto.slice(0, MAX_DIF), cortado: true } : { texto, cortado: false } };
+    const aviso = fuera.length ? { enPc: true as const } : {};
+    return { ok: true, valor: texto.length > MAX_DIF ? { texto: texto.slice(0, MAX_DIF), cortado: true, ...aviso } : { texto, cortado: false, ...aviso } };
   });
 }
 

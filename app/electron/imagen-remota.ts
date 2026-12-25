@@ -2,7 +2,7 @@
 // Evita transferir los mismos bytes por la red dos veces cuando la imagen no cambió en el host:
 // manda `siMtime` y, si el host contesta `{ sinCambio: true, mtime }`, devuelve lo cacheado; si
 // cambió el `mtime`, pisa la entrada vieja; si el archivo se borró o el host no responde, devuelve `null`.
-import { imagenDe, type Imagen } from "./imagenes.ts";
+import { esEnPc, imagenDe, type EnPc, type Imagen } from "./imagenes.ts";
 
 /** Cuántas imágenes remotas como máximo se guardan en memoria. */
 export const CACHE_REMOTA_MAX_ENTRADAS = 48;
@@ -41,7 +41,7 @@ export function crearCacheImagenesRemotas(opciones: OpcionesCacheImagenes = {}) 
   /** Último `mtime` conocido para `${maquina}\0${ruta}`. */
   const ultimoMtime = new Map<string, number>();
   /** Pedidos en curso por `${maquina}\0${ruta}` para no duplicar pedidos simultáneos. */
-  const enVuelo = new Map<string, Promise<Imagen | null>>();
+  const enVuelo = new Map<string, Promise<Imagen | EnPc | null>>();
   let bytes = 0;
 
   const idRuta = (maquina: string, ruta: string) => `${maquina}\0${ruta}`;
@@ -72,7 +72,7 @@ export function crearCacheImagenesRemotas(opciones: OpcionesCacheImagenes = {}) 
     bytes += img.datos.length;
   }
 
-  function obtener(maquina: string, ruta: string, pedir: (siMtime?: number) => Promise<unknown>): Promise<Imagen | null> {
+  function obtener(maquina: string, ruta: string, pedir: (siMtime?: number) => Promise<unknown>): Promise<Imagen | EnPc | null> {
     const id = idRuta(maquina, ruta);
     const pendiente = enVuelo.get(id);
     if (pendiente) return pendiente;
@@ -81,7 +81,7 @@ export function crearCacheImagenesRemotas(opciones: OpcionesCacheImagenes = {}) 
     const clavePrev = mPrev !== undefined ? claveDe(maquina, ruta, mPrev) : null;
     const prev = clavePrev ? porClave.get(clavePrev) : undefined;
 
-    const tarea = (async (): Promise<Imagen | null> => {
+    const tarea = (async (): Promise<Imagen | EnPc | null> => {
       let res: unknown;
       try {
         res = await pedir(prev?.mtime);
@@ -93,6 +93,10 @@ export function crearCacheImagenesRemotas(opciones: OpcionesCacheImagenes = {}) 
         porClave.delete(clavePrev);
         porClave.set(clavePrev, prev);
         return prev.img;
+      }
+      if (esEnPc(res)) {
+        if (clavePrev) borrarClave(clavePrev);
+        return { enPc: true };
       }
       const img = imagenDe(res);
       if (!img) {

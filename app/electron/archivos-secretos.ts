@@ -67,27 +67,30 @@ const CLAVES_DE_CUENTA: Record<string, string[]> = {
   opencode: ["data/opencode/auth.json"],
 };
 
-/** Las claves de las cuentas agregadas (cuentas.json): las que tienen `dir` propio quedan fuera de la carpeta de Trama. */
-export function clavesDeCuentas(o: { env: Env; home: string }): string[] {
+/** Las cuentas agregadas (cuentas.json) con su carpeta: con su ruta y, si es un enlace, también con la real. */
+export function carpetasDeCuentas(o: { env: Env; home: string }): { proveedor: string; dir: string }[] {
   const f = path.resolve(o.env.TRAMA_CUENTAS || path.join(o.env.TRAMA_CUENTAS_HOME || o.home, ".config", "trama", "cuentas.json"));
   try {
     const j = JSON.parse(readFileSync(f, "utf8")) as { cuentas?: { id?: unknown; proveedor?: unknown; dir?: unknown }[] };
     return (j.cuentas ?? []).flatMap((c) => {
-      const claves = CLAVES_DE_CUENTA[String(c?.proveedor)];
       const dir = typeof c?.dir === "string" && c.dir ? c.dir.replace(/^~(?=[\\/]|$)/, () => o.home) : typeof c?.id === "string" && c.id ? path.join(path.dirname(f), "cuentas", c.id) : "";
-      if (!claves || !dir) return [];
-      // Con su ruta y con la real: la carpeta puede ser un enlace.
+      if (!dir) return [];
       const carpetas = new Set([path.resolve(dir)]);
       try {
         carpetas.add(realpathSync(path.resolve(dir)));
       } catch {
         /* todavía no existe */
       }
-      return [...carpetas].flatMap((d) => claves.map((x) => path.join(d, x)));
+      return [...carpetas].map((d) => ({ proveedor: String(c?.proveedor), dir: d }));
     });
   } catch {
     return [];
   }
+}
+
+/** Las claves de las cuentas agregadas: las que tienen `dir` propio quedan fuera de la carpeta de Trama. */
+export function clavesDeCuentas(o: { env: Env; home: string }): string[] {
+  return carpetasDeCuentas(o).flatMap((c) => (CLAVES_DE_CUENTA[c.proveedor] ?? []).map((x) => path.join(c.dir, x)));
 }
 
 // ---- Lo que no se muestra (los canales que entregan un archivo por su ruta) ----

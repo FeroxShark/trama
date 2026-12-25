@@ -3,9 +3,10 @@
 // Sólo lectura, sólo rutas absolutas de imágenes (imagen-ruta.ts), de a lo más IMAGEN_LOCAL_MAX bytes y que por
 // dentro sean de verdad una imagen. Nunca lanza: lo que no se puede leer es `null` ("Imagen no disponible").
 import { stat } from "node:fs/promises";
-import { abrirReal, rutaMostrable } from "./archivos-secretos.ts";
+import { abrirReal, esSecreto, rutaMostrable } from "./archivos-secretos.ts";
 import { rutaImagen, rutaWsl, tipoPorBytes } from "./imagen-ruta.ts";
-import type { Imagen } from "./imagenes.ts";
+import type { EnPc, Imagen } from "./imagenes.ts";
+import { enZona, seVeDeLejos, type Zona } from "./zona-remota.ts";
 
 /** El tope por archivo, en bytes. */
 export const IMAGEN_LOCAL_MAX = 10 * 1024 * 1024;
@@ -14,7 +15,7 @@ export const IMAGEN_LOCAL_MAX = 10 * 1024 * 1024;
 export type ImagenConMtime = Imagen & { mtime: number };
 
 /** Lo que devuelve `leerImagenConMtime`: la imagen con su `mtime`, aviso de que no cambió, o `null` si no vale o no está. */
-export type ResultadoImagenLocal = ImagenConMtime | { sinCambio: true; mtime: number } | null;
+export type ResultadoImagenLocal = ImagenConMtime | { sinCambio: true; mtime: number } | EnPc | null;
 
 /** Sólo los primeros 16 bytes del archivo, lo que alcanza para validar `tipoPorBytes` sin leer toda la imagen. */
 async function leerCabecera(ruta: string): Promise<Buffer | null> {
@@ -38,18 +39,21 @@ export function candidatas(x: unknown, plataforma: NodeJS.Platform = process.pla
 
 /**
  * La imagen de `x` con su `mtime`; si `siMtime` coincide con el `mtime` actual (y la cabecera sigue siendo de imagen),
- * devuelve `{ sinCambio: true, mtime }` sin leer ni mandar los bytes. Nunca lanza.
+ * devuelve `{ sinCambio: true, mtime }` sin leer ni mandar los bytes. Con `zona` (quien pide desde lejos), lo de afuera es `enPc`. Nunca lanza.
  */
 export async function leerImagenConMtime(
   x: unknown,
-  opciones: { plataforma?: NodeJS.Platform; siMtime?: number } = {},
+  opciones: { plataforma?: NodeJS.Platform; siMtime?: number; zona?: Zona } = {},
 ): Promise<ResultadoImagenLocal> {
   const plataforma = opciones.plataforma ?? process.platform;
   const siMtime = typeof opciones.siMtime === "number" && Number.isFinite(opciones.siMtime) ? opciones.siMtime : undefined;
   for (const pedida of candidatas(x, plataforma)) {
     try {
+      const { zona } = opciones;
+      if (zona && !esSecreto(pedida) && !(await seVeDeLejos(pedida, zona))) return { enPc: true };
       const ruta = await rutaMostrable(pedida);
       if (!ruta) return null;
+      if (zona && !enZona(ruta, zona)) return { enPc: true };
       const s = await stat(ruta);
       if (!s.isFile() || s.size > IMAGEN_LOCAL_MAX) continue;
       const mtime = Math.trunc(s.mtimeMs);

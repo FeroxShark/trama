@@ -8,8 +8,9 @@ import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { candidatasArchivo } from "./archivo-candidatas.ts";
 import { tipoDeArchivo, type ArchivoVisto } from "./archivo-ruta.ts";
-import { abrirReal, clavesMovidas, rutaMostrable } from "./archivos-secretos.ts";
+import { abrirReal, clavesMovidas, esSecreto, rutaMostrable } from "./archivos-secretos.ts";
 import { tipoPorBytes } from "./imagen-ruta.ts";
+import { enZona, seVeDeLejos, type Zona } from "./zona-remota.ts";
 
 /** Los topes por archivo, en bytes (lo que cruza el IPC en base64 pesa un tercio más). */
 export const TOPES_ARCHIVO = { imagen: 10 * 1024 * 1024, pdf: 30 * 1024 * 1024, audio: 40 * 1024 * 1024, video: 40 * 1024 * 1024, texto: 512 * 1024 } as const;
@@ -39,14 +40,17 @@ async function leerHasta(ruta: string, tope: number): Promise<{ b: Buffer; tam: 
   }
 }
 
-/** El archivo de `x` (una ruta absoluta de Windows o de Linux) para el visor; `null` si no está, no es lo que dice su extensión, pesa de más o no se muestra. */
-export async function leerArchivoVisto(x: unknown, plataforma: NodeJS.Platform = process.platform, home: string = homedir()): Promise<ArchivoVisto | null> {
+/** El archivo de `x` (una ruta absoluta de Windows o de Linux) para el visor; `null` si no está, no es lo que dice su extensión, pesa de más o no se muestra. Con `zona` (quien pide desde lejos), lo de afuera es `enPc`. */
+export async function leerArchivoVisto(x: unknown, plataforma: NodeJS.Platform = process.platform, home: string = homedir(), zona?: Zona): Promise<ArchivoVisto | null> {
   const conHome = typeof x === "string" ? x.trim().replace(/^~(?=$|[\\\/])/, home) : x;
   const movidas = clavesMovidas({ home });
   for (const pedida of candidatasArchivo(conHome, plataforma)) {
     try {
+      // Antes de mirar si está: afuera de la zona contesta lo mismo haya o no un archivo.
+      if (zona && !esSecreto(pedida, movidas) && !(await seVeDeLejos(pedida, zona))) return { tipo: "enPc" };
       const ruta = await rutaMostrable(pedida, movidas);
       if (!ruta) return null;
+      if (zona && !enZona(ruta, zona)) return { tipo: "enPc" };
       // El tipo, por el nombre real: un enlace `notas.txt` no vuelve texto a un archivo que no se muestra.
       const { tipo, mime } = tipoDeArchivo(ruta);
       if (tipo === "otro") continue;

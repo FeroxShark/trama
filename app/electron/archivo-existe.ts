@@ -6,6 +6,7 @@ import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { candidatasArchivo } from "./archivo-candidatas.ts";
 import { clavesMovidas, enLugarSecreto, rutaMostrable } from "./archivos-secretos.ts";
+import { seVeDeLejos, type Zona } from "./zona-remota.ts";
 
 export type TipoExistente = "archivo" | "carpeta";
 
@@ -13,7 +14,7 @@ export type TipoExistente = "archivo" | "carpeta";
 export const MAX_EXISTEN = 96;
 
 /** Una por ruta de `x` (una lista de textos), en el mismo orden; `null` si no está, no es absoluta o no se muestra. Nunca lanza. */
-export async function tiposDeRutas(x: unknown, plataforma: NodeJS.Platform = process.platform, home: string = homedir()): Promise<Array<TipoExistente | null>> {
+export async function tiposDeRutas(x: unknown, plataforma: NodeJS.Platform = process.platform, home: string = homedir(), zona?: Zona): Promise<Array<TipoExistente | null>> {
   if (!Array.isArray(x)) return [];
   const lista = x.slice(0, MAX_EXISTEN);
   const movidas = clavesMovidas({ home });
@@ -22,6 +23,7 @@ export async function tiposDeRutas(x: unknown, plataforma: NodeJS.Platform = pro
       const conHome = typeof r === "string" ? r.trim().replace(/^~(?=$|[\\\/])/, home) : r;
       for (const ruta of candidatasArchivo(conHome, plataforma)) {
         try {
+          if (zona && !(await seVeDeLejos(ruta, zona))) return null;
           const st = await stat(ruta);
           if (st.isFile()) return (await rutaMostrable(ruta, movidas)) ? "archivo" : null;
           if (st.isDirectory()) return (await rutaMostrable(ruta, movidas, enLugarSecreto)) ? "carpeta" : null;
