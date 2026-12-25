@@ -1,8 +1,9 @@
 // La llamada a Grok (xAI) y lo que lo encierra (docs/reglas/grok.md). Lo que un worker de Grok no puede hacer no depende de un hook, porque los de
 // Grok fallan abiertos: en Linux lo garantiza el kernel, con un perfil de su sandbox (Landlock + bubblewrap) que Grok aplica a todo su proceso o no
 // arranca; en Windows, donde Grok no aísla el disco, no tiene terminal. El hook de Linux (`ponerGuardia`), que vive en el worktree lo que dura la corrida, es una segunda barrera, no la garantía.
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { caminoDe, homeDe, plataformaActual, type Plataforma } from "../../../rutas.ts";
@@ -219,6 +220,20 @@ export function sinHooksDeProyecto(rutaTrabajo: string, home: string): boolean {
 const NOMBRE_GUARDIA = /^trama-guardia-(\d+)-.*\.json$/;
 const IGNORAR_GUARDIA = "# De Trama, mientras corre un worker de Grok\ntrama-guardia-*.json\n.gitignore\n";
 
+/**
+ * El repo ya trae su `.grok/hooks/.gitignore`, que no se toca: la guardia se ignora desde el `info/exclude` de git, que es local y no se commitea. Vale
+ * para todos sus worktrees y queda puesto, porque si `pa` muere de golpe el archivo sigue ahí. Si no es un repo, no hay de quién esconderla.
+ */
+function ignorarEnExclude(carpeta: string): void {
+  const r = spawnSync("git", ["-C", carpeta, "rev-parse", "--git-path", "info/exclude"], { encoding: "utf8", windowsHide: true });
+  if (r.status !== 0 || !r.stdout.trim()) return;
+  const archivo = path.resolve(carpeta, r.stdout.trim());
+  const antes = existsSync(archivo) ? readFileSync(archivo, "utf8") : "";
+  if (antes.split(/\r?\n/).includes("trama-guardia-*.json")) return;
+  mkdirSync(path.dirname(archivo), { recursive: true });
+  appendFileSync(archivo, `${antes && !antes.endsWith("\n") ? "\n" : ""}# De Trama: la guardia de los workers de Grok\ntrama-guardia-*.json\n`);
+}
+
 const vive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
@@ -270,6 +285,7 @@ export function ponerGuardia(o: { rutaTrabajo: string; guardia: string; home: st
   }
   try {
     if (!existsSync(ignorar)) writeFileSync(ignorar, IGNORAR_GUARDIA);
+    else if (!esNuestro()) ignorarEnExclude(carpeta);
     const codigo = 'import(require("node:url").pathToFileURL(process.argv[1]).href).then((m) => m.correr(process.argv[2])).catch((e) => { console.error("no cargó la guardia de comandos de Trama: " + e.message); process.exit(2); });';
     // Con `pa` corriendo sobre Electron (o un AppImage), `process.execPath` es Electron: la variable lo hace trabajar como node.
     const filtro = '[ "$PA_WORKER" = 1 ] || exit 0; ELECTRON_RUN_AS_NODE=1 "$0" "$@" || exit 2';

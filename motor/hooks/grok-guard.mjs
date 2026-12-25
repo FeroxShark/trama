@@ -43,6 +43,12 @@ const DE_CLAUDE = {
 const NOMBRES = new Map(Object.entries(DE_CLAUDE).flatMap(([claude, suyos]) => [claude, ...suyos].map((n) => [n, claude])));
 const AQUI = path.dirname(fileURLToPath(import.meta.url));
 
+/** Una ruta con su `~` del principio resuelto como en la terminal; null si es la casa de otro (`~ana/x`, `~+`): no se sabe cuál es. */
+function conCasa(ruta, env) {
+  if (!ruta.startsWith("~")) return ruta;
+  return /^~(?:\/|$)/.test(ruta) ? (env.HOME || homedir()) + ruta.slice(1) : null;
+}
+
 /** Una carpeta como la lee Grok: `file://` es su ruta, `~` la casa, y una relativa sale de la carpeta de la sesión (el worktree). */
 function carpetaDe(donde, raiz, env) {
   let d = donde;
@@ -53,8 +59,7 @@ function carpetaDe(donde, raiz, env) {
       return path.parse(raiz).root; // no se sabe cuál es: cuenta como afuera
     }
   }
-  if (d === "~" || d.startsWith("~/")) d = (env.HOME || homedir()) + d.slice(1);
-  return path.resolve(raiz, d);
+  return path.resolve(raiz, conCasa(d, env) ?? path.parse(raiz).root);
 }
 
 /** El pedido de Grok con la forma del de Claude Code. `raiz`: el worktree de la corrida. */
@@ -90,20 +95,34 @@ const real = (p) => {
   }
 };
 
-/** ¿`destino`, visto desde esas carpetas, puede quedar afuera de las `raices`, ser una de ellas o estar en un `.git` (o en el `.grok` donde vive este hook)? Lo que no se sabe, cuenta como afuera. */
-function seSale(destino, carpetas, raices, env) {
+/** ¿`escrito`, visto desde esas carpetas, puede quedar afuera de las `raices`, ser una de ellas o estar en un `.git` (o en el `.grok` donde vive este hook)? Lo que no se sabe, cuenta como afuera. */
+function seSale(escrito, carpetas, raices, env) {
+  const destino = conCasa(escrito, env);
+  if (destino === null) return true;
   const enGit = (f) => f.split(path.sep).some((t) => t === ".git" || t === ".grok");
-  const temporal = destinoTemporal(destino, () => null, { entorno: env });
+  const temporal = destinoTemporal(escrito, () => null, { entorno: env });
   if (!temporal && (!carpetas || /[$\x60]/.test(destino))) return true;
   // Un comodín en /tmp no puede agarrar un worktree que vive ahí.
   if (temporal && /[*?[{]/.test(destino) && raices.some((r) => r.startsWith("/tmp/"))) return true;
   return (carpetas ?? ["/"]).some((c) => {
     const f = path.resolve(c, destino);
     const r = raices.find((x) => f.startsWith(x + path.sep));
-    if (r) return enGit(f.slice(r.length));
+    // Un tramo `~ana` es de un `cd ~ana`: es la casa de otro, no una carpeta de acá.
+    if (r) return enGit(f.slice(r.length)) || f.slice(r.length).split(path.sep).some((t) => /^~./.test(t));
     return !temporal || enGit(f) || raices.some((x) => x === f || x.startsWith(f + path.sep));
   });
 }
+
+/** Un nombre que agarra todo: `*`, `**`, `*.*`, `.*`. */
+const TODO = /^[.?*]*\*[.?*]*$/;
+/** ¿La ruta es una de las `raices`, o todo lo que tiene adentro (`*`, `./*`)? Se mira desde la última carpeta donde se paró: `cd sub && rm -r *` es de `sub`. */
+function barreRaiz(escrito, carpetas, raices, env) {
+  const tramos = (conCasa(escrito, env) ?? "").replace(/\/+$/, "").split("/");
+  while (TODO.test(tramos.at(-1) ?? "")) tramos.pop();
+  return raices.includes(path.resolve(carpetas?.at(-1) ?? "/", tramos.join("/") || (escrito.startsWith("/") ? "/" : ".")));
+}
+/** ¿El `find` elige qué borrar? `-type f` y `-name '*'` solos agarran todo. */
+const elige = (args) => args.some((a, i) => (/^-(?:i?name|i?path|i?wholename|i?regex|l?name|type)$/.test(a) ? !TODO.test(args[i + 1] ?? "*") && !(a === "-type" && args[i + 1] === "f") : /^-(?:xtype|size|empty|[acm]min|[acm]time|newer\w*|user|group|uid|gid|nouser|nogroup|perm|links|samefile|inum|ilname)$/.test(a)));
 
 /** Las palabras de un comando sin sus redirecciones, y qué le entra: un archivo (`< x`), un texto (`<<< x`) o nada. */
 function sinRedirecciones(palabras) {
@@ -213,14 +232,16 @@ export function danaElRepo(comando, cwd, env = process.env, raiz = cwd, d = { cu
       }
       if (programa === "rm" && args.some((a) => /^-[a-z]*r/i.test(a) || a === "--recursive")) {
         const destinos = args.filter((a) => !a.startsWith("-"));
-        if (!destinos.length || destinos.some((a) => seSale(a, carpetas, raices, env))) return "borrar una carpeta afuera de tu worktree, el worktree entero o algo de .git o .grok. Borrá sólo lo tuyo, con su ruta relativa.";
+        if (!destinos.length || destinos.some((a) => seSale(a, carpetas, raices, env) || barreRaiz(a, carpetas, raices, env))) return "borrar una carpeta afuera de tu worktree, el worktree entero o algo de .git o .grok. Borrá sólo lo tuyo, con su ruta relativa.";
       }
       if (programa === "find" && (args.includes("-delete") || args.some((a, k) => /^-(exec|execdir|ok|okdir)$/.test(a) && binario(args[k + 1]) === "rm"))) {
         const corte = args.findIndex((a) => /^[-(!]/.test(a));
         const desde = args.slice(0, corte < 0 ? args.length : corte);
         const esRaiz = (f) => raices.includes(f);
         // `find . -name x -delete` limpia adentro del worktree: ahí la raíz vale como punto de partida.
-        if (!carpetas || (desde.length ? desde : ["."]).some((a) => carpetas.some((c) => !esRaiz(path.resolve(c, a)) && seSale(a, [c], raices, env)))) return "un find que borra afuera de tu worktree o en .git. Acotalo a una carpeta tuya.";
+        const puntos = desde.length ? desde : ["."];
+        if (!carpetas || puntos.some((a) => carpetas.some((c) => !esRaiz(path.resolve(c, conCasa(a, env) ?? "/")) && seSale(a, [c], raices, env)))) return "un find que borra afuera de tu worktree o en .git. Acotalo a una carpeta tuya.";
+        if (!elige(args) && puntos.some((a) => barreRaiz(a, carpetas, raices, env))) return "un find que borra el worktree entero. Decile qué borrar (`-name`) o acotalo a una carpeta tuya.";
       }
       if (programa === "git") {
         const { sub, resto } = subcomandoGit(args);

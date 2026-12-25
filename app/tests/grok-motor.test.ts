@@ -373,6 +373,27 @@ testPosix("ponerGuardia: dos corridas en la misma carpeta no se pisan, los resto
   assert.deepEqual(hooksEn(d), ["mio.json"]);
 });
 
+testPosix("si el repo ya trae su .grok/hooks/.gitignore, queda como estaba y la guardia igual no se ve ni se commitea, tampoco tras un corte", () => {
+  const m = mundo();
+  const suyo = path.join(m.proy, ".grok", "hooks", ".gitignore");
+  mkdirSync(path.dirname(suyo), { recursive: true });
+  writeFileSync(suyo, "*.log\n");
+  m.git("add", ".grok/hooks/.gitignore");
+  m.git("commit", "-qm", "suyo");
+  const wt = path.join(m.tmp, "wt");
+  m.git("worktree", "add", "-q", wt);
+  const o = { guardia: GUARDIA, home: m.home };
+  for (const [i, d] of [m.proy, wt].entries()) {
+    ponerGuardia({ ...o, rutaTrabajo: d, id: `a${i}` }); // sin sacarla: como si `pa` muriera
+    ponerGuardia({ ...o, rutaTrabajo: d, id: `b${i}` })();
+    assert.equal(hooksEn(d).filter((f) => f.startsWith("trama-guardia-")).length, 1);
+    spawnSync("git", ["-C", d, "add", "-A"]);
+    assert.equal(spawnSync("git", ["-C", d, "status", "--short"], { encoding: "utf8" }).stdout, "", d);
+    assert.equal(readFileSync(path.join(d, ".grok", "hooks", ".gitignore"), "utf8"), "*.log\n");
+  }
+  assert.equal(readFileSync(path.join(m.proy, ".git", "info", "exclude"), "utf8").split("trama-guardia-").length, 2, "una sola línea");
+});
+
 testPosix("ponerGuardia no escribe por un enlace ni donde Grok no lee hooks de proyecto", () => {
   const t = carpetaTemporal("pa-grok-enlace-");
   const casa = path.join(t, "casa");

@@ -96,3 +96,19 @@ testPosix("un bwrap que está pero no anda es motivo para pasar a otro candidato
   const r = chequeoGrok({ proyecto: "demo", tarea: "x", env: { HOME: h }, plat: "linux", buscar: () => "/bin/grok", spawn: spawn as never });
   assert.match(JSON.stringify(r), /bwrap no anda en este sistema/);
 });
+
+testPosix("`~` es la casa y no una carpeta del worktree; la casa de otro cuenta como afuera", () => {
+  const ana = { ...env, HOME: "/home/ana", USERPROFILE: "/home/ana" };
+  const wt = "/home/ana/worktree";
+  const otra = "/home/ana/Proyectos/trama";
+  for (const c of ["find ~/Proyectos/trama -delete", "find ~/Proyectos/trama -name x -delete", "rm --recursive ~/Proyectos/trama", "rm -r ~", "find $HOME/Proyectos/trama -delete", "rm -r ${HOME}/Proyectos/trama", `rm -r ${otra}`, `find ${otra} -delete`, "rm -r ~ana/x", "find ~ana -delete", "cd ~ana && rm -r x", "cd ~/Proyectos && rm -r trama", "rm -r ~/worktree", "rm -r ~/worktree/.git"])
+    assert.ok(danaElRepo(c, wt, ana), c);
+  for (const c of ["rm -r ~/worktree/sub", "find ~/worktree/sub -delete", "find ~/worktree -name '*.tmp' -delete"]) assert.equal(danaElRepo(c, wt, ana), null, c);
+});
+
+testPosix("vaciar la raíz del worktree se frena como borrarla; con un filtro o en una subcarpeta, no", () => {
+  for (const c of ["find . -delete", "find -delete", "find ./ -mindepth 1 -delete", "find . -type f -delete", "find . -name '*' -delete", "find ./* -delete", "find . -exec rm -r {} +", "rm -r *", "rm -rf ./*", "rm -r */", "rm -r .* *", "rm -r ~/worktree/*", `rm -r ${cwd}/*`, "bash -c 'rm -r *'"])
+    assert.ok(danaElRepo(c, cwd, env), c);
+  for (const c of ["find . -name '*.tmp' -delete", "find . -type d -empty -delete", "find sub -delete", "cd sub && find . -delete", "rm -r sub/*", "cd sub && rm -r *", "rm -r *.tmp", "rm -r build*"]) assert.equal(danaElRepo(c, cwd, env), null, c);
+  assert.equal(danaElRepo("rm -r *", path.join(cwd, "sub"), env, cwd), null);
+});
