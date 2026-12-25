@@ -85,7 +85,8 @@ test("modelos: leerModelos sin `pa` no espera a la tabla efectiva; efectivoDePa 
 test("cableado: leer y guardar no corren pa; el efectivo y el aviso de tabla nueva tienen su canal", async () => {
   const { readFileSync } = await import("node:fs");
   const nucleo = readFileSync(path.join(import.meta.dirname, "..", "electron", "nucleo.ts"), "utf8");
-  assert.match(nucleo, /manejar\("modelos:leer", async \(e\) => \(\{ \.\.\.\(await leerModelos\(\)\), soloPc: tailnet\(e\) \}\)\)/);
+  assert.match(nucleo, /manejar\("modelos:leer", async \(e\) => \(\{ \.\.\.\(await leerModelos\(\)\), \.\.\.grokParaWorkers\(\), soloPc: tailnet\(e\) \}\)\)/);
+  assert.match(nucleo, /const grokParaWorkers = \(\) => \{\s+const g = grokSinLanzar\(\);/, "Grok sale del disco, sin lanzar nada");
   assert.match(nucleo, /manejar\("modelos:efectivo", \(\) => efectivoDePa\(ejecutar\)\)/);
   assert.match(nucleo, /= await guardarModelos\(config, undefined, undefined, base\);/);
   assert.match(nucleo, /manejar\("reparto:tabla", \(\) => tablaReparto\(\)\)/);

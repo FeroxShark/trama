@@ -544,6 +544,20 @@ export function leerCatalogoGrokSync(
   return { modelos: GROK_RESPALDO.map(clonar), fallback: true, ruta };
 }
 
+/**
+ * Lo que se sabe de Grok sin lanzar nada (Ajustes > Modelos, que tiene que abrir enseguida): null si no está instalado; `listo` por el archivo de
+ * sesión, salvo que la última respuesta vigente haya dicho que no; los modelos, del caché aunque esté vencido.
+ */
+export function grokSinLanzar(opc: OpcionesGrok = {}): { listo: boolean; modelos: GrokModelo[] } | null {
+  const env = opc.env ?? process.env;
+  const plat = opc.plat ?? plataformaActual();
+  const home = opc.home ?? homeDe(env, plat);
+  if (!(opc.buscar ? opc.buscar() : hallarGrok(env, home, undefined, plat))) return null;
+  const v = veredictoGrok(opc);
+  const listo = (opc.tieneAuth ? opc.tieneAuth() : tieneArchivoSesionGrok(env, home, plat)) && !(v?.vigente && v.claro && !v.listo);
+  return { listo, modelos: listo ? leerCatalogoGrokSync(opc).modelos : [] };
+}
+
 /** ¿El modelo pedido empieza con `grok:` pero nombra un modelo que NO es `grok-*` (ej. `grok:claude-opus-5-5-high`)? */
 export function esModeloGrokAjeno(modeloConPrefijo: string): boolean {
   const raw = modeloConPrefijo.trim().toLowerCase();

@@ -40,7 +40,7 @@
   gap: var(--esp-2);
 }
 .cg-codigo {
-  font-family: var(--mono);
+  font-family: var(--font-mono);
   font-size: var(--letra-8);
   letter-spacing: 0.08em;
   user-select: all;

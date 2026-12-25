@@ -143,7 +143,7 @@ import { estadoAA, refrescarAA } from "./artificial-analysis.ts";
 import { descartarSetup, setupDeEstaMaquina } from "./setup.ts";
 import { cuentasDeEstaMaquina, programarSondeoAgy } from "./cuentas.ts";
 import { crearLoginGrok } from "./grok-login.ts";
-import { grokListo, modelosGrok } from "./grok.ts";
+import { grokListo, grokSinLanzar, modelosGrok } from "./grok.ts";
 import { conexionDe, cuentasConCache, olvidarConexion } from "./conexion-modelos.ts";
 import { enTerminal } from "./actualizador.ts";
 import { armarReporte } from "./reporte.ts";
@@ -2515,16 +2515,12 @@ export function armarNucleo() {
   // La config de modelos que comparten pa y trama (`~/.config/trama/modelos.json`, modelos-config.ts): leerla, guardarla y preguntarle a un Ollama qué modelos tiene.
   // `leer` y `guardar` devuelven enseguida (sin `efectivo`): lo que elegiría `reparto` hoy sale de `pa --modelos --json`, que corre `reparto`
   // por cada tipo y tarda; el panel lo pide aparte (`modelos:efectivo`) para no hacer esperar a todo lo demás.
-  // Grok sólo se ofrece con sesión; instalado y sin ella, la pantalla dice por qué no está. Sale de lo que ya se sabe de las cuentas (caché corta).
-  const grokParaWorkers = async () => {
-    const c = (await cuentasConCache(cuentasDeEstaMaquina))?.grok;
-    if (!c?.instalado) return {};
-    return { grok: { listo: c.logueado, modelos: c.logueado ? (await modelosGrok()).map(({ slug, nombre, efforts }) => ({ slug, nombre, efforts })) : [] } };
+  // Grok sólo se ofrece con sesión; instalado y sin ella, la pantalla dice por qué no está. Sale de lo que ya está en disco: acá no se lanza nada.
+  const grokParaWorkers = () => {
+    const g = grokSinLanzar();
+    return g ? { grok: { listo: g.listo, modelos: g.modelos.map(({ slug, nombre, efforts }) => ({ slug, nombre, efforts })) } } : {};
   };
-  manejar("modelos:leer", async (e) => {
-    const [m, g] = await Promise.all([leerModelos(), grokParaWorkers()]);
-    return { ...m, ...g, soloPc: tailnet(e) };
-  });
+  manejar("modelos:leer", async (e) => ({ ...(await leerModelos()), ...grokParaWorkers(), soloPc: tailnet(e) }));
   manejar("modelos:efectivo", () => efectivoDePa(ejecutar));
   // Cuándo compacta de verdad un líder con ese modelo y tope: se lo pregunta a Claude Code, sin mandarle nada al modelo, y queda guardado (compacta-real.ts).
   manejar("modelos:compacta", (_e, pedidos: unknown) =>
@@ -2542,10 +2538,10 @@ export function armarNucleo() {
     if (tailnet(e)) throw errorT("main.modelosSoloPc");
     const r = await guardarModelos(config, undefined, undefined, base);
     cierreChats.ajustesCambiaron();
-    return { ...r, ...(await grokParaWorkers()) };
+    return { ...r, ...grokParaWorkers() };
   });
   // Del mismo archivo, sólo el consejero y el contexto se cambian también desde el celular: campos y valores de una lista cerrada (modelos-celular.ts).
-  manejar("modelos:cambiar", async (e, cambios: unknown) => ({ ...(await cambiarModelos(cambios)), ...(await grokParaWorkers()), soloPc: tailnet(e) }));
+  manejar("modelos:cambiar", async (e, cambios: unknown) => ({ ...(await cambiarModelos(cambios)), ...grokParaWorkers(), soloPc: tailnet(e) }));
   manejar("modelos:sondear", (e, url: unknown) => {
     if (tailnet(e)) throw errorT("main.modelosSoloPc");
     return sondearOllama(url);

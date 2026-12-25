@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { correrReal, sondearGrok, type Deps, type Salida } from "../electron/cuentas.ts";
+import { grokListo, grokSinLanzar } from "../electron/grok.ts";
 import { enlaceOficialGrok } from "../electron/grok-enlace.ts";
 import { crearLoginGrok, leerLoginGrok, type DepsLoginGrok, type FaseGrok } from "../electron/grok-login.ts";
 import { textoT } from "../electron/errores.ts";
@@ -89,7 +90,8 @@ test("login que termina bien: da el código y al final queda listo", async () =>
   const { l, fases } = login(c);
   assert.equal(l.conectar().fase, "pidiendo");
   await esperarHasta(() => l.leer().fase === "listo");
-  assert.deepEqual(fases, ["pidiendo", "codigo", "comprobando", "listo"]);
+  // El código llega una línea después del enlace: si vienen en dos pedazos, `codigo` se avisa de nuevo para que la ventana lo vuelva a pedir.
+  assert.deepEqual(fases.filter((f, i) => f !== fases[i - 1]), ["pidiendo", "codigo", "comprobando", "listo"]);
   assert.deepEqual(l.leer(), { fase: "listo" }, "el código no queda en memoria");
   const [uno] = c.log();
   assert.deepEqual(uno!.args, ["login", "--device-code"]);
@@ -180,6 +182,21 @@ nodeTest("por la tailnet (el celular) no se conecta ni se ve el código; el nave
     assert.ok(SOLO_VENTANA.includes(c), c);
     assert.ok(!SOLO_VENTANA_LOCAL.includes(c), c);
   }
+});
+
+test("Ajustes > Modelos sabe de Grok sin lanzar el programa", async () => {
+  const c = caso("bien");
+  const d = { env: c.env, home: c.home };
+  assert.equal(grokSinLanzar({ ...d, buscar: () => null }), null, "sin instalar");
+  assert.deepEqual(grokSinLanzar(d), { listo: false, modelos: [] }, "sin sesión");
+  writeFileSync(c.auth, "falsa");
+  const g = grokSinLanzar(d)!;
+  assert.equal(g.listo, true);
+  assert.ok(g.modelos.length > 0 && g.modelos.every((m) => m.slug.startsWith("grok-")));
+  assert.equal(c.log().length, 0, "no se corrió nada");
+  // Hay archivo, pero la última respuesta fue que la sesión no sirve: no se ofrece.
+  await grokListo({ ...d, correrModelos: async () => ({ codigo: 1, salida: "You are not authenticated." }) });
+  assert.deepEqual(grokSinLanzar(d), { listo: false, modelos: [] });
 });
 
 nodeTest("Grok para los tipos de tarea: con sesión, sólo los suyos y uno por esfuerzo; nunca para el líder", () => {
