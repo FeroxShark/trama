@@ -156,8 +156,10 @@ for (const [motor, modelo] of MODELOS) {
 
 test("el chequeo de agy y codex no miran red ni rutas de afuera (sólo secretos)", () => {
   const env = sandbox();
+  // el candado va antes de buscar el programa: sin él no se corre el agy de verdad, que sin sesión espera 40 s por pedido
+  const buscar = () => null;
   for (const tarea of PEDIDOS_SIN_CANDADO) {
-    for (const r of [chequeoAgy({ proyecto: "demo", tarea, env, plat: "linux" }), chequeoCodex({ proyecto: "demo", tarea, env, plat: "linux" })]) {
+    for (const r of [chequeoAgy({ proyecto: "demo", tarea, env, plat: "linux", buscar }), chequeoCodex({ proyecto: "demo", tarea, env, plat: "linux", buscar })]) {
       assert.equal(esCandado(r), false, `${tarea}: ${textoDe(r)}`);
       assert.doesNotMatch(textoDe(r), /red|fuera del/);
     }
