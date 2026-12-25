@@ -254,6 +254,20 @@ export function conDejados(crudo: unknown, ahora: number, variante: string | und
   return { ...t, vista: { ...t.vista, columnas: { ...t.vista.columnas, "espera-dueno": [...abiertos, ...t.vista.columnas["espera-dueno"]] } }, hecho: [...hechos, ...t.hecho] };
 }
 
+/** Captura `mision` con `HILOS_VARIANTE=fotos…|foto-unica|foto-falta`: preguntas de hace un mes, que la Misión no muestra y se contestan en su Tablero. */
+export function conFotosViejas(crudo: unknown, ahora: number, variante: string): unknown {
+  const t = crudo as { vista: { columnas: Record<string, unknown[]> } };
+  const creado = (dias: number) => new Date(ahora - dias * 86_400_000).toISOString();
+  const base = { columna: "espera-dueno", detalle: "", prueba: "", origen: "jefe", clave: "", head: null, cerrado: null, hasta: null };
+  const corta = (id: number, proyecto: string, dias: number, titulo: string, contexto: string, textos: string[]) => ({ ...base, id, proyecto, creado: creado(dias), tocado: creado(dias), tipo: "pregunta", titulo, titulo_simple: titulo, contexto, opciones: textos.map((texto, k) => ({ id: "abc"[k], texto })), por_defecto: "a" });
+  const viejas = [
+    corta(9021, "cauce", 30, "¿Publico las páginas de muestra?", "Son la tienda, el estudio y la peluquería.", ["Sí, todas juntas", "Esperar"]),
+    { ...preguntaConFotos({ ...base, proyecto: "atlas", creado: creado(31), tocado: creado(31), hasta: null }, variante), id: 9023 },
+    corta(9022, "brote", 32, "¿Cómo se llama la lista nueva?", "", []),
+  ];
+  return { ...t, vista: { ...t.vista, columnas: { ...t.vista.columnas, "espera-dueno": viejas } } };
+}
+
 /** Una pregunta con fotos inventadas: `fotos` (tres acostadas), `fotos-paradas`, `fotos-mezcla` (una de celular, una de PC y una común), `foto-unica`, `foto-falta` (la segunda no está) y `foto-sin` (la misma, sin fotos). */
 export function preguntaConFotos(base: object, variante: string): Record<string, unknown> {
   const [ancho, alto] = variante === "fotos-paradas" ? [412, 915] : [960, 600];

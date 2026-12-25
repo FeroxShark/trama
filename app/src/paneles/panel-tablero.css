@@ -107,9 +107,15 @@
   gap: var(--esp-2);
 }
 
-.ptab-tit {
+.ptab-cab-txt {
+  display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--esp-0-5);
   min-width: 0;
+}
+
+.ptab-tit {
   margin: 0;
   color: var(--texto);
   font-size: var(--letra-4);
@@ -190,10 +196,143 @@
   border-color: var(--acento);
 }
 
+/* La letra es la misma del botón (`--acento-texto` es para ir ENCIMA del acento: sobre el botón oscuro no se leía); el acento va en el borde. */
 .ptab-sug {
   flex: none;
-  color: var(--acento-texto);
+  padding: 0 var(--esp-2);
+  border: 1px solid var(--acento);
+  border-radius: var(--r-cap);
+  color: var(--texto);
   font-size: var(--letra-3);
+  line-height: 1.5;
+}
+
+/* Con fotos (FotosPregunta.tsx): la tarjeta de cada opción es la foto y, pegado abajo, su botón. */
+.fp-op > .ptab-op {
+  width: 100%;
+  min-height: 2.75rem;
+  flex: 1 0 auto;
+  flex-wrap: wrap;
+  border: 0;
+  border-radius: 0;
+}
+.fp-op > .fp-marco + .ptab-op {
+  border-top: 1px solid var(--borde-3);
+}
+.fp-op > .ptab-op:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.fp-op:has(> .ptab-op[data-sugerida]) {
+  border-color: var(--acento);
+}
+.ptab-ops[data-fotos] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--esp-2-5);
+}
+@container (min-width: 27rem) {
+  .ptab-ops:is([data-fotos="2"], [data-fotos="4"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.ptab-otra {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--esp-1-5);
+  min-width: 0;
+}
+.ptab-otra textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 2.25rem;
+  max-height: 10rem;
+  padding: var(--esp-1-5) var(--esp-2-5);
+  border: 1px solid var(--borde-3);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--letra-4);
+  line-height: 1.4;
+  field-sizing: content;
+  resize: none;
+}
+.ptab-otra textarea::placeholder {
+  color: var(--inactivo);
+  opacity: 1;
+}
+.ptab-otra textarea:focus-visible {
+  border-color: var(--acento);
+  outline: none;
+}
+.ptab-mandar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: var(--acento);
+  color: var(--acento-texto);
+  cursor: pointer;
+}
+.ptab-mandar:disabled {
+  border-color: var(--borde-3);
+  background: transparent;
+  color: var(--inactivo);
+  cursor: default;
+}
+
+/* Lo último que se contestó, abajo de la lista y sin taparla: nada de la lista se corre cuando aparece o se va. */
+.ptab-hecha {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-3);
+  padding: var(--esp-2) var(--esp-3);
+  border-top: 1px solid var(--borde-3);
+  background: var(--capa-tile);
+}
+.ptab-hecha-txt {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+  color: var(--texto);
+  font-size: var(--letra-4);
+  line-height: 1.4;
+}
+.ptab-hecha-txt > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ptab-hecha-de {
+  color: var(--inactivo);
+  font-size: var(--letra-3);
+}
+.ptab-deshacer {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1-5);
+  min-height: 2.25rem;
+  padding: 0 var(--esp-3);
+  border: 1px solid var(--borde-6);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--letra-4);
+  font-weight: 600;
+  cursor: pointer;
+}
+.ptab-deshacer:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--capa-hover);
 }
 
 .ptab-cmd {
@@ -247,8 +386,22 @@
 }
 
 @media (pointer: coarse) {
-  .ptab-op {
+  .ptab-op,
+  .ptab-deshacer,
+  .ptab-otra textarea {
     min-height: 2.75rem;
+  }
+  .ptab-otra textarea {
+    padding-block: var(--esp-2-5);
+  }
+  .ptab-mandar {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  /* Blanco cómodo para el dedo que no estira el renglón del título. */
+  .ptab-cerrar {
+    margin-block: calc(var(--esp-2) * -1);
+    margin-inline-end: calc(var(--esp-2) * -1);
   }
   .ptab-cerrar,
   .ptab-copiar {

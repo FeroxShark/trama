@@ -5,7 +5,7 @@ import { tableroEstado } from "./fixtures-estado";
 import { MODO } from "../modo";
 import { t } from "../i18n";
 import { main, mensaje } from "../puente";
-import { conDejados, conIdeasViejas, tableroFijo } from "./fixtures-tablero";
+import { conDejados, conFotosViejas, conIdeasViejas, tableroFijo } from "./fixtures-tablero";
 import { tableroReal } from "./fixtures-real";
 import { ErrorTablero, validar, yaEstaba, type Abierta, type ItemId, type Tablero, type YaEstaba } from "./tablero";
 import type { RespuestaCli } from "../../electron/tablero";
@@ -80,7 +80,7 @@ const fija: FuenteTablero = (() => {
   // Sin tablero todavía (`tablero-vacio`): la vista no existe, como en una instalación nueva.
   const sinVista = MODO.captura === "tablero-vacio";
   return {
-    leer: async () => mirado(MODO.real ? tableroReal(ahora) : sinVista ? { version: 1, vista: null, hecho: [], proyectos: [], pospuestosLista: [], aviso: null } : MODO.captura === "lider-estado" ? tableroEstado(tableroFijo(ahora, false, false), ahora, MODO.variante) : MODO.captura === "lider-tablero-dejado" || (MODO.captura === "tablero-nuevo-proyecto" && MODO.variante?.startsWith("foto")) ? conDejados(tableroFijo(ahora, conPendientes, conMaquinas), ahora, MODO.variante ?? undefined) : MODO.captura === "tablero-nuevo-repasar" ? conIdeasViejas(tableroFijo(ahora, conPendientes), ahora, MODO.variante ?? undefined) : tableroFijo(ahora, conPendientes, conMaquinas)),
+    leer: async () => mirado(MODO.real ? tableroReal(ahora) : sinVista ? { version: 1, vista: null, hecho: [], proyectos: [], pospuestosLista: [], aviso: null } : MODO.captura === "lider-estado" ? tableroEstado(tableroFijo(ahora, false, false), ahora, MODO.variante) : MODO.captura === "mision" && MODO.variante?.startsWith("foto") ? conFotosViejas(tableroFijo(ahora, conPendientes, conMaquinas), ahora, MODO.variante) : MODO.captura === "lider-tablero-dejado" || (MODO.captura === "tablero-nuevo-proyecto" && MODO.variante?.startsWith("foto")) ? conDejados(tableroFijo(ahora, conPendientes, conMaquinas), ahora, MODO.variante ?? undefined) : MODO.captura === "tablero-nuevo-repasar" ? conIdeasViejas(tableroFijo(ahora, conPendientes), ahora, MODO.variante ?? undefined) : tableroFijo(ahora, conPendientes, conMaquinas)),
     guardado: () => ultimo,
     alCambiar: () => () => {},
     mover: accion,

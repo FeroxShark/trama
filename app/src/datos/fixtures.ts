@@ -359,6 +359,10 @@ export const HILOS: RespuestaHilos = {
       commits: 2,
       resultado: "Arranque 410 ms → 290 ms sacando un import perezoso.",
     }),
+    // Captura `mision` con fotos: el chat tocó dos proyectos, y su Tablero muestra las preguntas de todos.
+    ...(MODO.captura === "mision" && MODO.variante?.startsWith("foto")
+      ? [hilo({ id: "20261003-070012-43300", ...deLider(C7), proyecto: "cauce", tarea: "Páginas de muestra", estado: "integrado", inicio: AHORA - 5 * HORA, duracion_s: 9 * MIN, resultado: "Páginas armadas." })]
+      : []),
     // Las capturas con HILOS_VARIANTE=falta-info (`normal`, `worker-vista`): un worker de ana-a3 que frenó porque le falta información.
     ...(MODO.captura === "lider-tablero-dejado"
       ? [
