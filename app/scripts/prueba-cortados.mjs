@@ -56,7 +56,6 @@ const PENDIENTES = [
   { que: "«Cerrar líder» queda debajo del botón del panel mientras compacta", selector: "button.btn2 > span.btn2-t", ancho: 1366, hasta: 32, claves: ["lider.cerrar"] },
   { que: "el pie de un paso del worker con el panel de contexto abierto", selector: "footer.wk-pie > span", ancho: 1366, hasta: 13, claves: ["medidor"] },
   { que: "Apariencia: el título en inglés", selector: "header.ap-barra > h2.ap-titulo", ancho: 412, hasta: 6, claves: ["aj.cat.apariencia"] },
-  { que: "Apariencia: el título del chat de muestra", selector: "div.ap-migas > span", ancho: 412, hasta: 92, claves: ["ap.muestraTitulo"] },
   { que: "Apariencia: los nombres de los temas", selector: "div.pn-temas.ap-temas > button", ancho: 412, hasta: 8, claves: ["ajustes.tema.catppuccin"] },
   { que: "Apariencia: el botón del acento del tema, en inglés", selector: "button.pn-acento-tema", ancho: 412, hasta: 0, claves: ["ajustes.acentoTema"] },
   { que: "Ajustes: el ejemplo del campo de skills", selector: "textarea.pn-campo.mdl-presets-area", ancho: 412, hasta: 34, claves: ["ajustes.mdlPresetsSkillsPlaceholder"] },

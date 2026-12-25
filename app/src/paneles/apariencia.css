@@ -125,6 +125,8 @@
   .aj .aj-cont:has(> .aj-cat[data-cat="apariencia"]:not([hidden])) { flex: 1; }
   /* La muestra, con las piezas del chat del teléfono (`--pieza*` de hilo/celular-chat.css): la cabecera y el globo sólidos y el mensaje propio con el acento sobre un color liso. */
   .ap-migas { margin: var(--orilla-pieza) var(--orilla-pieza) 0; border: 1px solid var(--pieza-filo); border-radius: calc(var(--pieza-radio) + var(--esp-1)); background: var(--pieza); }
+  /* Al lado de «Mantené: antes» el título no entra en un renglón: usa hasta dos, dentro del mismo alto. */
+  .ap-migas span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; max-width: calc(100% - 8.5rem); line-height: 1.25; text-wrap: balance; white-space: normal; }
   .ap-conv > .el { border: 1px solid var(--pieza-filo); border-radius: var(--pieza-radio) var(--pieza-radio) var(--pieza-radio) var(--esp-2); background: var(--pieza); }
   .ap-conv > .yo { border-radius: var(--pieza-radio) var(--pieza-radio) var(--esp-2) var(--pieza-radio); background: var(--pieza-propia); box-shadow: inset 0 0 0 1px var(--pieza-propia-filo); }
   /* La hora, adentro del globo como en el chat. */
