@@ -31,10 +31,18 @@ const ALIAS_CLAVE: Record<string, string> = {
   Query: "query",
   Pattern: "pattern",
   Url: "url",
+  target_file: "file_path",
   URL: "url",
 };
 const ALIAS_NOMBRE: Record<string, string> = {
   run_command: "Bash",
+  run_terminal_cmd: "Bash",
+  run_terminal_command: "Bash",
+  search_replace: "Edit",
+  StrReplace: "Edit",
+  Shell: "Bash",
+  web_search: "WebSearch",
+  web_fetch: "WebFetch",
   read_file: "Read",
   edit_file: "Edit",
   write_file: "Write",
@@ -179,6 +187,22 @@ function ops(o: J): Op[] {
     return [{ op: "ux", u: uso(Number(alt(k.input_tokens, 0)) - Number(alt(k.cached_input_tokens, 0)), k.output_tokens, k.cached_input_tokens, 0) }];
   }
   if (tipo === "thread.started" && typeof o.thread_id === "string") return [{ op: "s", id: o.thread_id }];
+  // grok (`streaming-messages-json`): los mensajes de la API, como el stream de Claude, sin hora.
+  if (tipo === "system" && o.subtype === "init") return [{ op: "m", modelo: nul(o.model) }];
+  if ((tipo === "assistant" || tipo === "user") && esObj(o.message)) {
+    const bloques = (Array.isArray(o.message.content) ? o.message.content : []).filter(esObj);
+    const r: Op[] = tipo === "assistant" ? [{ op: "c" }] : [];
+    for (const b of bloques) {
+      if (b.type === "text" && tipo === "assistant") r.push(tx(alt(b.text, "")));
+      else if (b.type === "tool_use" || b.type === "server_tool_use") r.push(he(b.id, nom(alt(b.name, "?")), ent(alt(b.input, {}))));
+      else if (b.type === "tool_result" || b.type === "web_search_tool_result")
+        r.push({ op: "r", id: nul(b.tool_use_id), out: Array.isArray(b.content) ? b.content.filter(esObj).map((x) => str(alt(x.text, alt(x.url, "")))).join("\n") : alt(b.content, ""), error: b.is_error === true });
+    }
+    const us = esObj(o.message.usage) ? o.message.usage : null;
+    if (tipo === "assistant" && us) r.push({ op: "u", u: uso(us.input_tokens, us.output_tokens, us.cache_read_input_tokens, us.cache_creation_input_tokens) });
+    return r;
+  }
+  if (tipo === "result" && o.is_error === true) return [tx(`✗ grok: ${err300(alt(Array.isArray(o.errors) ? o.errors.map(str).join(" · ") : null, alt(o.result, o.subtype)))}`)];
   if (tipo === "turn.failed") return [tx(`✗ ${err300(ruta2(o, "error", "message"))}`)];
   if (tipo === "error") return [tx(`✗ ${err300(o.message)}`)];
   return [];

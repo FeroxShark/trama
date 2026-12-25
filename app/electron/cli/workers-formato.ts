@@ -327,7 +327,7 @@ export function formatoDe(modelo: string, primeraLinea: string): Formato {
   if (m.startsWith("dsh:")) return "dsh";
   if (m.startsWith("opencode:")) return "opencode";
   if (m.startsWith("gemini") || m.startsWith("agy:")) return "agy";
-  if (m.startsWith("claude-") || m.startsWith("ollama:")) return "claude";
+  if (m.startsWith("claude-") || m.startsWith("grok:") || m.startsWith("ollama:")) return "claude";
   const p = primeraLinea.slice(0, 300);
   if (p.includes('"event":')) return "agy";
   if (p.includes('"type":"thread.started"') || p.includes('"type":"turn.started"')) return "codex";

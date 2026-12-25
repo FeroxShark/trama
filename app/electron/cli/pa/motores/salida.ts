@@ -167,6 +167,51 @@ export function codexAJson(stream: string, err: string, modelo: string, rc: numb
   };
 }
 
+// ---------------------------------------------------------------- grok
+
+/**
+ * grok (`streaming-messages-json`, casi el stream-json de Claude) → el .json de pa. El `result` ya trae casi todo; cambia que en un error el texto
+ * viene en `errors[]`, que `total_cost_usd` no vale (es la suscripción) y que un proceso que muere antes no deja `result`.
+ */
+export function grokAJson(stream: string, err: string, modelo: string, rc: number, segundos: number): Obj {
+  const ev = eventos(stream);
+  const r = ev.filter((e) => e.type === "result").at(-1) ?? null;
+  const textos = ev
+    .filter((e) => e.type === "assistant" && hay(de(e, "message", "content")))
+    .flatMap((e) => (Array.isArray(de(e, "message", "content")) ? (de(e, "message", "content") as J[]) : []))
+    .filter((b) => de(b, "type") === "text")
+    .map((b) => de(b, "text"));
+  const errores = Array.isArray(r?.errors) ? r.errors.map((x) => (typeof x === "string" ? x : JSON.stringify(x))) : [];
+  const final = [alt(r?.result, ""), ...errores].filter((x) => x !== "").join("\n");
+  const falla = r === null || r.is_error === true || rc !== 0;
+  const uso = Object.values(esObj(r?.modelUsage) ? r.modelUsage : {}).filter(esObj);
+  const u = esObj(r?.usage) ? r.usage : {};
+  const cuenta = (k: string, enUsage: string) => (uso.length ? suma(uso.map((x) => num(x[k]))) : num(u[enUsage]));
+  const id = ev.map((e) => e.session_id).filter(hay);
+  return {
+    type: "result",
+    motor: "grok",
+    subtype: r === null ? "error" : falla && alt(r.subtype, "success") === "success" ? "error" : alt(r.subtype, "success"),
+    is_error: falla,
+    result: final || (falla && err ? err : alt(textos.at(-1), "")),
+    num_turns: num(r?.num_turns) || ev.filter((e) => e.type === "assistant").length,
+    duration_ms: num(r?.duration_ms) || segundos * 1000,
+    total_cost_usd: 0,
+    session_id: id.length ? id.at(-1) : null,
+    modelUsage:
+      uso.length || r?.usage
+        ? {
+            [modelo]: {
+              inputTokens: cuenta("inputTokens", "input_tokens"),
+              cacheReadInputTokens: cuenta("cacheReadInputTokens", "cache_read_input_tokens"),
+              cacheCreationInputTokens: cuenta("cacheCreationInputTokens", "cache_creation_input_tokens"),
+              outputTokens: cuenta("outputTokens", "output_tokens"),
+            },
+          }
+        : {},
+  };
+}
+
 // ---------------------------------------------------------------- escribir el .json al terminar
 
 /** `agy_a_json stream err modelo rc >out`: sin el stream, jq falla y el .json queda vacío. */
@@ -179,6 +224,12 @@ export function escribirAgyJson(o: { transcript: string; err: string; modelo: st
 export function escribirCodexJson(o: { transcript: string; err: string; modelo: string; rc: number; ultimo: string; segundos: number; out: string; cortadoPorTurnos?: boolean }): void {
   const txt = existsSync(o.transcript) ? readFileSync(o.transcript, "utf8") : null;
   writeFileSync(o.out, txt === null ? "" : comoJq(codexAJson(txt, colaDe(o.err), o.modelo, o.rc, leerSinFinal(o.ultimo), o.segundos, o.cortadoPorTurnos)) + "\n");
+}
+
+/** El .json de una corrida de grok. */
+export function escribirGrokJson(o: { transcript: string; err: string; modelo: string; rc: number; segundos: number; out: string }): void {
+  const txt = existsSync(o.transcript) ? readFileSync(o.transcript, "utf8") : "";
+  writeFileSync(o.out, comoJq(grokAJson(txt, colaDe(o.err), o.modelo, o.rc, o.segundos)) + "\n");
 }
 
 /**
@@ -276,6 +327,20 @@ export function descDsh(stream: string): string {
   return sinSaltosFinales(ultimo(xs));
 }
 
+/** Lo último que hizo un worker de grok: la herramienta y su argumento, el texto, o «pensando». */
+export function descGrok(stream: string): string {
+  const b = eventos(ultimasLineas(stream, 8).join("\n"))
+    .filter((e) => e.type === "assistant")
+    .flatMap((e) => (Array.isArray(de(e, "message", "content")) ? (de(e, "message", "content") as J[]) : []))
+    .filter(esObj)
+    .at(-1);
+  if (!b) return "";
+  if (b.type === "text") return sinSaltosFinales(aTexto(alt(b.text, "")));
+  if (b.type !== "tool_use") return "pensando";
+  const i = b.input;
+  return `${aTexto(alt(b.name, ""))} ${aTexto(primero(de(i, "command"), de(i, "file_path"), de(i, "path"), de(i, "target_file"), de(i, "pattern"), de(i, "query")))}`;
+}
+
 /** El archivo de latido (`$hb`): epoch, tool, envuelo=1 y desc (sin saltos ni tabs, cortado a 160 caracteres como `cut -c`). */
 export function escribirLatido(hb: string, tool: string, desc: string, ahora = Math.floor(Date.now() / 1000)): void {
   const d = Array.from(desc.replace(/[\n\r\t]/g, " ")).slice(0, 160).join("");
@@ -289,12 +354,12 @@ export function escribirLatido(hb: string, tool: string, desc: string, ahora = M
 }
 
 /** Una vuelta del latido: lee el transcript y escribe `$hb`. */
-export function latir(motor: "codex" | "dsh" | "opencode", transcript: string, hb: string): void {
+export function latir(motor: "codex" | "grok" | "dsh" | "opencode", transcript: string, hb: string): void {
   let txt = "";
   try {
     txt = readFileSync(transcript, "utf8");
   } catch {
     txt = "";
   }
-  escribirLatido(hb, motor, motor === "codex" ? descCodex(txt) : descDsh(txt));
+  escribirLatido(hb, motor, motor === "codex" ? descCodex(txt) : motor === "grok" ? descGrok(txt) : descDsh(txt));
 }
