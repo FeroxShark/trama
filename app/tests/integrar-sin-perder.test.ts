@@ -493,6 +493,71 @@ for (const [que, { pone, sigue, skip }] of Object.entries(SALIDAS)) {
   });
 }
 
+/** Una integración de dos commits: el revert deshace primero el de `d.txt` y después el de `c.txt`. */
+async function integradaDeDos(s: S) {
+  const { wt } = corrida(s, { "c.txt": "c\n" });
+  commit(s, { "d.txt": "d\n" }, "otro", wt);
+  assert.equal(await cmdIntegrar(s.x, ID), 0, s.io());
+  s.limpiarIo();
+}
+
+test("si la persona suma algo con el revert por la mitad, no se cancela: queda a medias, no se borra y dice cómo seguir", posix, async () => {
+  const s = armar(IDENTIDAD);
+  await integradaDeDos(s);
+  const antes = commit(s, { "c.txt": "después\n" }, "toca c");
+  // el segundo commit choca, y ahí mismo la persona suma lo suyo
+  const pa = conGitQueMeteMano(s, `[ -n "$YA" ] || { YA=1 "$0" "$@"; rc=$?; echo mío > '${s.ruta}/tarde.md'; "$0" -C '${s.ruta}' add tarde.md; exit $rc; }`);
+  assert.equal(await cmdRevertir(pa, ID), 1, s.io());
+  assert.ok(existsSync(path.join(s.ruta, "tarde.md")), s.io());
+  assert.equal(lee(s.ruta, "tarde.md"), "mío\n");
+  assert.doesNotMatch(s.io(), /quedó como estaba/);
+  assert.match(s.io(), /quedó por la mitad/);
+  assert.match(s.io(), /tarde\.md/);
+  // lo que dice que hay que hacer, hecho tal cual, vuelve todo para atrás sin perder lo de la persona
+  const pasos = [...s.io().matchAll(/\((git -C [^)]+)\)/g)].map((m) => m[1]!);
+  assert.equal(pasos.length, 2, s.io());
+  for (const c of pasos) assert.equal(spawnSync("sh", ["-c", c], { env: s.pa.env as NodeJS.ProcessEnv }).status, 0, c);
+  assert.equal(s.git("rev-parse", "HEAD").sal, antes);
+  assert.equal(lee(s.ruta, "tarde.md"), "mío\n");
+  assert.equal(s.git("status", "--porcelain").sal, "?? tarde.md");
+});
+
+test("un cambio sin sumar que no se cruza sobrevive a cancelar un revert que iba por la mitad", async () => {
+  const s = armar(IDENTIDAD);
+  await integradaDeDos(s);
+  const antes = commit(s, { "c.txt": "después\n" }, "toca c");
+  pon(s.ruta, "b.txt", "b mío\n");
+  assert.equal(await cmdRevertir(s.pa, ID), 90, s.io());
+  assert.equal(s.git("rev-parse", "HEAD").sal, antes);
+  assert.equal(lee(s.ruta, "b.txt"), "b mío\n");
+  assert.equal(s.en(s.ruta, "status", "--porcelain").sal, "M b.txt");
+});
+
+test("si cancelar el revert no sale bien, no dice que quedó como estaba", posix, async () => {
+  const s = armar(IDENTIDAD);
+  await integradaDeDos(s);
+  commit(s, { "c.txt": "después\n" }, "toca c");
+  const pa = conGitQueMeteMano(s, ":", '*" revert --abort "*) echo no pude >&2; exit 1 ;;');
+  assert.equal(await cmdRevertir(pa, ID), 1, s.io());
+  assert.doesNotMatch(s.io(), /quedó como estaba/);
+  assert.match(s.io(), /no pude/);
+});
+
+test("un revert que la persona empezó justo antes que el nuestro no se cancela ni se olvida", posix, async () => {
+  const s = armar(IDENTIDAD);
+  await integrada(s);
+  commit(s, { "a.txt": "uno\n" }, "uno");
+  const suyo = s.git("rev-parse", "HEAD").sal;
+  commit(s, { "a.txt": "dos\n" }, "dos");
+  // el suyo choca y ya resolvió una parte
+  const pa = conGitQueMeteMano(s, `"$0" -C '${s.ruta}' revert ${suyo} >/dev/null 2>&1; echo resuelto > '${s.ruta}/a.txt'`);
+  assert.equal(await cmdRevertir(pa, ID), 1, s.io());
+  assert.equal(lee(s.ruta, "a.txt"), "resuelto\n");
+  assert.equal(s.git("rev-parse", "REVERT_HEAD").sal, suyo);
+  assert.equal(existsSync(path.join(s.ruta, ".git", "sequencer")), false, "lo nuestro no queda mezclado con lo suyo");
+  assert.match(s.io(), /hay un revert a medias/);
+});
+
 test("mirar si los ignorados son idénticos cuesta lo mismo con uno que con muchos", posix, async () => {
   const cuenta = async (n: number) => {
     const s = armar(IDENTIDAD);

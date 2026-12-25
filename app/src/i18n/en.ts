@@ -47,6 +47,7 @@ export const en = {
   "error.sinRama": "The project folder is not on any branch and the changes would be lost. Nothing was touched. Ask the leader to go back to main, then try again",
   "error.gitNoPudo": "Git could not combine the changes, and not because they conflict. Everything is as it was. Ask the leader to find out why",
   "error.sumados": "Some files of yours are staged in the project folder, and undoing the branch could delete them. Nothing was touched. Ask the leader to save them, then try again",
+  "error.revertMitad": "Undoing the branch was left halfway, and it was not cancelled so nothing of yours gets deleted. Ask the leader to check how it stands and finish it",
   "error.sinMotivo": "It could not be done and the reason is unknown. Try again and, if it keeps failing, ask the leader to look into it",
   "error.vivo": "The worker is still alive, stop it first",
   "error.sinConexion": "No connection, check the network and try again",

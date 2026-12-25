@@ -134,6 +134,7 @@ const FRASES: { rc?: number; clave: ClaveSola; re: RegExp }[] = [
   { clave: "error.aMedias", re: /en la carpeta de .* hay un \S+ a medias/ },
   { clave: "error.sinRama", re: /no est[aá] en ninguna rama \(HEAD suelto\)/ },
   { clave: "error.gitNoPudo", re: /no es un choque entre cambios|git se neg[oó] a hacer el revert/ },
+  { clave: "error.revertMitad", re: /el revert de \S+ (?:qued[oó] por la mitad|fall[oó] y no lo pude cancelar)/ },
   { clave: "error.sumados", re: /sumados con git add y sin commitear|restore --staged \./ },
   // 1 es «no se pudo» por cualquier cosa: la frase va sólo si `pa` no dijo cuál.
   { clave: "error.sinMotivo", re: /^pa --[\w-]+: (?:sali[oó] con|exited with) 1$/ },

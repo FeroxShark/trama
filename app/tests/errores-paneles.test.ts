@@ -63,6 +63,8 @@ test("cada freno de integrar tiene su frase, con lo que de verdad dice pa (las d
     ["pa: NO integro: la corrida 1 dejó un rebase a medias en su worktree (/x) y no lo cancelo: puede tener trabajo. ·     Cerrala con: pa 'demo' --seguir --id 1 'terminá el rebase que quedó a medias, commiteá y reportá'  (o tirala: --descartar 1).", "error.sinGuardar"],
     ["pa: guardé 'dist' de demo en /x, pero no la pude sacar del puesto (EBUSY). No arranco encima: sacala a mano. · pa: NO corro en el tree principal ni sobre ese trabajo sin guardar.", "error.noArranca"],
     ["    b.txt ·     Commitealos, o dejá de tenerlos sumados sin perder los cambios (git -C '/x' restore --staged .), y volvé a correr --revertir. No toqué nada.", "error.sumados"],
+    ["pa: el revert de 1 quedó por la mitad: no lo cancelo porque se borraría lo que se sumó con git add mientras corría: a.md ·     Dejá de tenerlo sumado, sin perderlo (git -C '/x' restore --staged -- 'a.md'), cancelá el revert (git -C '/x' revert --abort) y volvé a correr --revertir.", "error.revertMitad"],
+    ["pa: el revert de 1 falló y no lo pude cancelar: puede haber quedado por la mitad. main estaba en abc1234. ·     Mirá qué quedó (git -C '/x' status) antes de seguir. git dijo: error", "error.revertMitad"],
     ["pa: NO revierto: git se negó a hacer el revert de 1. main quedó como estaba. ·     git dijo: error: gpg failed to sign the data", "error.gitNoPudo"],
     ["pa: NO integro: poner r encima de main pisaría archivos SIN COMMITEAR que están en su worktree (/x): datos/local.db ·     Movelos o borralos de ahí, y volvé a correr --integrar. No toqué nada.", "error.noArranca"],
   ];
@@ -78,7 +80,7 @@ test("si pa salió con 1 y no dijo nada, la frase dice qué hacer", () => {
 });
 
 test("las frases de un choque dicen qué hacer, sin palabras de git", () => {
-  for (const k of ["error.sucio", "error.conflicto", "error.sinGuardar", "error.noArranca", "error.sinMotivo", "error.aMedias", "error.sinRama", "error.gitNoPudo", "error.sumados"] as const) {
+  for (const k of ["error.sucio", "error.conflicto", "error.sinGuardar", "error.noArranca", "error.sinMotivo", "error.aMedias", "error.sinRama", "error.gitNoPudo", "error.sumados", "error.revertMitad"] as const) {
     assert.doesNotMatch(es[k], /commit|tree|rebase|HEAD|worktree/i, k);
     assert.match(es[k], /[Pp]edi|[Tt]ocá|[Pp]robá/, k);
   }

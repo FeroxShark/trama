@@ -2,11 +2,21 @@
 // head_antes..head_despues (commits nuevos arriba; nunca reescribe historia ni fuerza nada). Mismo candado que --integrar (git + el del
 // tree principal). Se niega si lo sucio del tree principal se cruza con lo que hay que revertir (89), si el revert choca con algo que
 // entró después (90: lo aborta y deja todo como estaba) o si la integración no trajo commits (91).
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { Lock } from "../base/lock.ts";
 import type { Pa } from "./entorno.ts";
 import { anotarIntegrada, filaIntegrada, usarId } from "./ramas.ts";
 import { aMedias, conIdentidad, dijoGit, g, gOk, gs, lockDePuesto, porqueNoMover, rutasPorCommit, sinGuardarQueChoca, tomarGit, tomarLock } from "./ramas-base.ts";
+
+/** Los commits que le faltan a la tanda de `git revert` empezada en ese directorio git (`sequencer/todo`, con el hash corto). */
+function faltanEnLaTanda(dirGit: string): string[] {
+  try {
+    return [...readFileSync(path.join(dirGit, "sequencer", "todo"), "utf8").matchAll(/^(?:revert|r) ([0-9a-f]+)/gm)].map((m) => m[1]!);
+  } catch {
+    return [];
+  }
+}
 
 const soltar = async (...ls: (Lock | null)[]) => {
   for (const l of ls) await l?.liberar();
@@ -88,14 +98,47 @@ export async function cmdRevertir(pa: Pa, t = ""): Promise<number> {
     const cabeza = await gs(x, x.ruta, ["rev-parse", "HEAD"]);
     const rv = await g(x, x.ruta, ["-c", "rerere.autoupdate=false", "revert", "--no-edit", `${antes}..${despues}`], await conIdentidad(x, x.ruta));
     if (rv.codigo !== 0) {
-      const empezado = (await aMedias(x, x.ruta)) === "revert";
+      // La persona pudo empezar algo suyo justo antes: es nuestro sólo si revierte un commit del rango.
+      const rango = (await gs(x, x.ruta, ["rev-list", `${antes}..${despues}`])).split("\n").filter(Boolean);
+      const dirGit = await gs(x, x.ruta, ["rev-parse", "--absolute-git-dir"]);
+      const faltan = faltanEnLaTanda(dirGit);
+      const tandaNuestra = faltan.length > 0 && faltan.every((c) => rango.some((r) => r.startsWith(c)));
+      const enCurso = await gs(x, x.ruta, ["rev-parse", "-q", "--verify", "REVERT_HEAD"]);
+      const empezado = (await aMedias(x, x.ruta)) === "revert" && (enCurso ? rango.includes(enCurso) : tandaNuestra);
+      if (!empezado) {
+        // Lo nuestro que haya quedado al lado de lo suyo: `revert --quit` se llevaría también su REVERT_HEAD.
+        if (tandaNuestra) rmSync(path.join(dirGit, "sequencer"), { recursive: true, force: true });
+        const ajeno = await porqueNoMover(x);
+        if (ajeno) {
+          await soltar(l7, lg);
+          io.err(`pa: NO revierto: ${ajeno}`);
+          return 1;
+        }
+      }
       const chocan = await gs(x, x.ruta, ["diff", "--name-only", "--diff-filter=U"]);
       // `--abort` descarta todo lo sumado: sólo si git llegó a aplicar algo nuestro (con algo ajeno sumado se niega entero). Si no, alcanza con olvidarlo.
       const tocados = new Set((await rutasPorCommit(x, x.ruta, antes, despues)) ?? []);
       const hay = await sumados();
-      const aplicado = !!chocan || (await gs(x, x.ruta, ["rev-parse", "HEAD"])) !== cabeza || hay.some((s) => tocados.has(s));
-      if (empezado) await g(x, x.ruta, ["revert", aplicado ? "--abort" : "--quit"]);
+      const movida = (await gs(x, x.ruta, ["rev-parse", "HEAD"])) !== cabeza;
+      const aplicado = !!chocan || movida || hay.some((s) => tocados.has(s));
+      const enChoque = new Set((await gs(x, x.ruta, ["diff", "--name-only", "--diff-filter=U", "-z"])).split("\0"));
+      const ajenos = hay.filter((s) => !tocados.has(s) && !enChoque.has(s));
+      if (empezado && movida && ajenos.length) {
+        // Lo que sólo está cambiado, sin sumar, el `--abort` lo respeta; lo sumado lo borra.
+        await soltar(l7, lg);
+        const git = `git -C '${x.ruta}'`;
+        io.err(`pa: el revert de ${t} quedó por la mitad: no lo cancelo porque se borraría lo que se sumó con git add mientras corría: ${ajenos.slice(0, 5).join(" ")}\n`);
+        io.err(`    Dejá de tenerlo sumado, sin perderlo (${git} restore --staged -- ${ajenos.map((a) => `'${a.replaceAll("'", "'\\''")}'`).join(" ")}), cancelá el revert (${git} revert --abort) y volvé a correr --revertir.\n`);
+        return 1;
+      }
+      const salida = empezado ? await g(x, x.ruta, ["revert", aplicado ? "--abort" : "--quit"]) : null;
+      const entero = !salida || (salida.codigo === 0 && (await gs(x, x.ruta, ["rev-parse", "HEAD"])) === cabeza && !(await aMedias(x, x.ruta)));
       await soltar(l7, lg);
+      if (!entero) {
+        io.err(`pa: el revert de ${t} falló y no lo pude cancelar: puede haber quedado por la mitad. ${ramaPpal} estaba en ${cabeza.slice(0, 7)}.\n`);
+        io.err(`    Mirá qué quedó (git -C '${x.ruta}' status) antes de seguir. git dijo: ${dijoGit(salida!)}\n`);
+        return 1;
+      }
       if (empezado && !aplicado) {
         const quedo = hay.length ? ` No borré lo que está sumado con git add, por si es tuyo: ${hay.slice(0, 5).join(" ")}.` : "";
         io.err(`pa: NO revierto: git se negó a hacer el revert de ${t}. ${ramaPpal} quedó como estaba.${quedo}\n    git dijo: ${dijoGit(rv)}\n`);

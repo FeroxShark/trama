@@ -46,6 +46,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "error.sinRama": "La carpeta del proyecto no está en ninguna rama y los cambios se perderían. No se tocó nada. Pedile al líder que vuelva a main y probá de nuevo",
   "error.gitNoPudo": "Git no pudo juntar los cambios, y no es porque choquen. Todo quedó como estaba. Pedile al líder que mire por qué",
   "error.sumados": "Hay archivos tuyos ya preparados para guardar en la carpeta del proyecto, y deshacer la rama los podría borrar. No se tocó nada. Pedile al líder que los guarde y probá de nuevo",
+  "error.revertMitad": "Deshacer la rama quedó por la mitad, y no se canceló para no borrar nada tuyo. Pedile al líder que mire cómo quedó y lo termine",
   "error.sinMotivo": "No se pudo hacer y no se sabe por qué. Probá de nuevo y, si sigue igual, pedile al líder que lo mire",
   "error.vivo": "El worker sigue vivo, paralo primero",
   "error.sinConexion": "Sin conexión, revisá la red y volvé a probar",
