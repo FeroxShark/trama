@@ -5189,7 +5189,7 @@ export const en = {
   "riel.estado.corriendoN": "{n} running",
   // The project tray above the chat list.
   "riel.uso": "Usage",
-  "riel.usoLeyenda": "% used · 5 h | week",
+  "riel.usoLeyenda": "highest use of each",
   "riel.medidorPorGoogle": "by Google",
   "riel.usoEsta": "This machine",
   "riel.usoEstaCorto": "This PC",

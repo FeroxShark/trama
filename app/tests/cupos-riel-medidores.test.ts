@@ -120,8 +120,8 @@ test("los textos nuevos están en español e inglés con las mismas claves", () 
     assert.ok(es[clave], clave);
     assert.ok(en[clave], clave);
   }
-  assert.equal(es["riel.usoLeyenda"], "% usado · 5 h | semana");
-  assert.equal(en["riel.usoLeyenda"], "% used · 5 h | week");
+  assert.equal(es["riel.usoLeyenda"], "lo más usado de cada una");
+  assert.equal(en["riel.usoLeyenda"], "highest use of each");
 });
 
 test("con 2 cuentas de Claude, el medidor de Fable sigue a la cuenta en uso (no mezcla el límite de la otra)", () => {

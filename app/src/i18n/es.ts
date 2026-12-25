@@ -5175,7 +5175,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "riel.estado.corriendoN": "{n} corriendo",
   // La bandeja de proyectos de arriba de la lista de chats.
   "riel.uso": "Uso",
-  "riel.usoLeyenda": "% usado · 5 h | semana",
+  "riel.usoLeyenda": "lo más usado de cada una",
   "riel.medidorPorGoogle": "por Google",
   "riel.usoEsta": "Esta máquina",
   "riel.usoEstaCorto": "Esta PC",

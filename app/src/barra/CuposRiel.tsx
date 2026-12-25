@@ -1,4 +1,4 @@
-// Los cupos en el riel (tablero #2964): bajo «Uso», un renglón por motor con dos ventanas (5 h y semana), lo usado y la rayita del ritmo parejo;
+// Los cupos en el riel (tablero #2964): bajo «Uso», una columna por suscripción (suscripciones-tira.ts) con lo más usado de sus ventanas generales;
 // en el riel angosto, un renglón por motor (logo y el % más apretado) y arriba el peor de todos si ya avisa. Salen TODAS las suscripciones conectadas (la cuenta de
 // Claude en contexto, el límite propio de un modelo como Fable, cada grupo de Google, Codex…) y la que no tiene tope medido lo dice. La ventana
 // que llegó al aviso lleva un triángulo además del color; el detalle, en su tooltip. Al tocar el bloque se abre el detalle, agrupado por suscripción y con UNA FILA POR VENTANA (5 h,
@@ -17,12 +17,12 @@ import { abrirAjustes } from "../paneles/ajustes-nav";
 import { suscribir, type Pintor } from "../reloj";
 import { VIEJO_S, cuandoFuturo, pintorHace, pintorVisto } from "../tiempo";
 import { IcAtencion } from "../ui/iconos";
-import { Logo } from "../hilo/Logos";
 import { LogoProveedor } from "../ui/logos";
 import { soloCierra } from "../toque-afuera";
-import { AMBAR_DESDE, bloquesMotores, cuentasClaude, dichoMedidor, disposicionMedidores, elegirContextoCupo, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, medidoresDe, nivelCupo, type BarraMedidor, type EntradaContextoCupo, type FilaVentana, type LineaRiel, type Medidor, type VentanaRiel } from "./cupos-riel-logica";
+import { AMBAR_DESDE, bloquesMotores, cuentasClaude, disposicionMedidores, elegirContextoCupo, estadoAnillo, limitesRiel, lineasCuentas, lineasModelos, nivelCupo, type EntradaContextoCupo, type FilaVentana, type LineaRiel, type VentanaRiel } from "./cupos-riel-logica";
 import { columnasUso, usoPorMotor, type ColumnaUso, type VentanaUso } from "./riel-lista-logica";
 import { textoVuelve } from "./cuposNota";
+import { adentroTira, cifraTira, dichoTira, sinPorcentaje, suscripcionesTira, type SuscripcionTira } from "./suscripciones-tira";
 import { ElegirCuenta, useCuentasBarra } from "./ElegirCuenta";
 import { PerfilRiel } from "./PerfilRiel";
 import { Reloj } from "./piezas";
@@ -100,19 +100,7 @@ const pintorColumnaTip =
     return { texto: "", en: Math.min(Infinity, ...de.map((x) => x.en)), attrs: { "data-tip": texto } };
   };
 
-/** El logo del fabricante del medidor: el mismo de `MarcaModelo`; Claude y GPT por Google lleva el de agy (la «G» con Anthropic). */
-function IconoMotor({ c }: { c: Medidor["col"] }) {
-  if (c.clave === "google:claude-gpt") return <Logo empresa="agy" />;
-  return <IconoProveedor id={c.proveedor} />;
-}
-
 const IconoProveedor = ({ id }: { id: string }) => (id in MARCA ? <LogoProveedor id={id as ProveedorCuenta} /> : <Cpu strokeWidth={1.8} />);
-
-/** La cifra de una barra: la raya si falta el dato (nunca un 0 inventado); si no, el número, apagado si el dato es viejo. */
-function Cifra({ b, v }: { b: BarraMedidor; v: VentanaUso | null }) {
-  const numero = useMemo(() => pintorNumero(Math.round(b.pct ?? 0), v?.ts ?? 0), [b.pct, v?.ts]);
-  return !v || b.pct === null ? <b>{b.cifra}</b> : <Reloj pintor={numero} className="med-n" data-nivel={b.aviso ?? undefined} />;
-}
 
 /** El ícono del aviso: triángulo si queda poco, círculo tachado si no hay cupo; el color nunca va solo. */
 const IconoAviso = ({ aviso }: { aviso: "ambar" | "rojo" }) =>
@@ -124,45 +112,47 @@ function CifraMini({ v }: { v: VentanaUso | null }) {
   return !v || v.pct === null ? <b>–</b> : <Reloj pintor={numero} className="uso-n" data-nivel={v.nivel !== "ok" ? v.nivel : undefined} />;
 }
 
-const BarraVertical = ({ b }: { b: BarraMedidor }) => (
-  <span className="med-barra" data-nivel={b.aviso ?? undefined} data-sin={b.pct === null ? "" : undefined}>
-    <i style={{ "--p": `${b.llena}%` } as CSSProperties} />
-  </span>
-);
+/** El globo de una columna: sus ventanas generales y, debajo, los límites de adentro. Sin porcentaje, dice por qué. */
+const pintorTira = (m: SuscripcionTira): Pintor => {
+  const adentro = adentroTira(m);
+  const general = m.manda ? pintorColumnaTip(m.col) : null;
+  return (a) => {
+    const g = general?.(a);
+    return { texto: "", en: g?.en ?? Infinity, attrs: { "data-tip": [g ? g.attrs!["data-tip"] : sinPorcentaje(m), ...adentro].join("\n") } };
+  };
+};
 
 /**
- * Un medidor: logo (con su aviso), dos barras que se llenan desde abajo (5 h a la izquierda, semana a la derecha), las dos cifras y el nombre corto.
- * Es un botón que abre el detalle; con el mouse o el foco del teclado muestra su globo (`data-tip`, que el reloj repinta con la hora de vuelta).
+ * Una suscripción de la tira: logo (con su marca), un número, una barrita y el nombre. Es un botón que abre el detalle; con el mouse o el foco del
+ * teclado muestra su globo (`data-tip`, que el reloj repinta con la hora de vuelta y que apaga el número si el dato es viejo).
  * El reloj reescribe el texto del nodo que anota: el pintor devuelve el que ya tiene para no pisar a los hijos.
  */
-function MedidorUso({ m, abierto, alTocar }: { m: Medidor; abierto: boolean; alTocar: (b: HTMLButtonElement) => void }) {
+function MedidorUso({ m, abierto, alTocar }: { m: SuscripcionTira; abierto: boolean; alTocar: (b: HTMLButtonElement) => void }) {
   const ref = useRef<HTMLButtonElement>(null);
-  const tip = useMemo(() => pintorColumnaTip(m.col), [m.col]);
+  const tip = useMemo(() => pintorTira(m), [m]);
   useLayoutEffect(() => suscribir(ref.current!, (a) => ({ ...tip(a), texto: ref.current?.textContent ?? "" })), [tip]);
+  const ts = m.manda?.ts ?? 0;
+  const numero = useMemo<Pintor>(() => (a) => ({ ...pintorNumero(0, ts)(a), texto: cifraTira(m) }), [m, ts]);
   return (
     <button
       ref={ref}
       type="button"
       className="med"
-      data-aviso={m.aviso ?? undefined}
+      data-aviso={m.marca ?? undefined}
       aria-expanded={abierto}
       aria-haspopup="dialog"
-      aria-label={t("riel.cuposAria", { lista: dichoMedidor(m) })}
+      aria-label={t("riel.cuposAria", { lista: dichoTira(m) })}
       onClick={(e) => alTocar(e.currentTarget)}
     >
       <span className="med-cab">
         <span className="uso-ico">
-          <IconoMotor c={m.col} />
+          <IconoProveedor id={m.proveedor} />
         </span>
-        {m.aviso ? <IconoAviso aviso={m.aviso} /> : null}
+        {m.marca ? <IconoAviso aviso={m.marca} /> : null}
       </span>
-      <span className="med-barras">
-        <BarraVertical b={m.h5} />
-        <BarraVertical b={m.sem} />
-      </span>
-      <span className="med-cifras">
-        <Cifra b={m.h5} v={m.col.h5} />
-        <Cifra b={m.sem} v={m.col.sem} />
+      <Reloj pintor={numero} className="med-n" data-nivel={m.aviso ?? undefined} />
+      <span className="med-linea" data-nivel={m.aviso ?? undefined} data-sin={m.manda ? undefined : ""}>
+        {m.manda ? <i style={{ "--p": `${Math.max(0, Math.min(100, m.manda.pct ?? 0))}%` } as CSSProperties} /> : null}
       </span>
       <span className="med-nombre">{m.nombre}</span>
     </button>
@@ -323,7 +313,8 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
   const motores = usoPorMotor(columnas);
   // En el teléfono entran dos o tres en el pie (celular-lista.css): primero los más comprometidos; sin dato, al final.
   const enFila = angosto ? [...motores].sort((a, b) => (b.peor?.pct ?? -1) - (a.peor?.pct ?? -1)) : motores;
-  const filaMedidores = medidoresDe(columnas);
+  const preferidas = Object.fromEntries((cuentas?.cuentas ?? []).filter((c) => c.preferida).map((c) => [c.proveedor, c.id]));
+  const filaMedidores = suscripcionesTira(columnas, cupos.filas, preferidas);
   const hay = columnas.length > 0;
   const { columnas: porFila } = disposicionMedidores(filaMedidores.length, ancho);
   // El ancho de la fila de medidores decide cuántos van por fila; lo mide el navegador (con el ancho de fábrica entran todos en una).
@@ -378,6 +369,12 @@ export function CuposRiel({ contexto, soloEsta }: { contexto?: EntradaContextoCu
                   />
                 ))}
               </span>
+              {filaMedidores.flatMap((m) => m.sinCupo).map((x) => (
+                <span key={x.clave} className="uso-sin">
+                  <Ban strokeWidth={2.2} aria-hidden="true" />
+                  <span>{`${x.nombre}: ${x.hasta ? t("riel.sinCupoVuelve", { vuelve: t("cu.w.vuelve", { cuando: cuandoFuturo(x.hasta) }) }) : t("cupos.sinCupo")}`}</span>
+                </span>
+              ))}
             </span>
             <button type="button" className="uso-mini" aria-expanded={abierto} aria-haspopup="dialog" aria-label={aria} onClick={(e) => { boton.current = e.currentTarget; setAbierto((x) => !x); }}>
               {soloEsta ? <span className="uso-esta">{t("riel.usoEstaCorto")}</span> : null}
