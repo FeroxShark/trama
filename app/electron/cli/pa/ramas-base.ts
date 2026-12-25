@@ -251,6 +251,21 @@ export async function rutasPorCommit(x: Proy, ruta: string, desde: string, hasta
   return r.codigo === 0 ? [...new Set(r.salida.split("\0").filter(Boolean))] : null;
 }
 
+/** De esos archivos, los idénticos a los del árbol `queda`. Dos procesos en total, sean cuantos sean; ante cualquier duda, no es idéntico. */
+async function identicos(x: Proy, raiz: string, queda: string, rutas: string[]): Promise<string[]> {
+  // git lee una ruta por renglón: estos nombres los leería mal
+  const van = rutas.filter((r) => !/^"|[\r\n]/.test(r));
+  if (!van.length) return [];
+  const pedir = async (args: string[], input: string) => {
+    const r = await git(args, { cwd: raiz, env: x.pa.env, input });
+    const l = r.salida.split("\n").slice(0, -1);
+    return r.codigo === 0 && l.length === van.length ? l : null;
+  };
+  const hoy = await pedir(["hash-object", "--stdin-paths"], van.map((r) => `${r}\n`).join(""));
+  const alla = await pedir(["cat-file", "--batch-check=%(objectname)"], van.map((r) => `${queda}:${r}\n`).join(""));
+  return hoy && alla ? van.filter((_, i) => !!hoy[i] && hoy[i] === alla[i]) : [];
+}
+
 /**
  * Lo que la persona tiene en el tree principal sin guardar en git y se pisaría al aplicar el diff `desde..hasta`: cambios sin commitear, archivos
  * nuevos (también adentro de una carpeta nueva, o un archivo donde va una carpeta) y los que git ignora, que un merge pisa sin avisar. Las rutas
@@ -287,22 +302,35 @@ export async function sinGuardarQueChoca(
   const suyos = new Set(tocados.map(k));
   const conPadres = new Set(tocados.flatMap((r) => padres(k(r))));
   const choca = sucios.filter((s) => conPadres.has(k(s)) || padres(k(s)).some((p) => suyos.has(p)));
-  const iguales: string[] = [];
   const vistos = new Set([...conocidos, ...choca].map(k));
+  const queHay = new Map<string, "nada" | "carpeta" | "archivo" | "otro">();
+  const mirar = (r: string) => {
+    let q = queHay.get(r);
+    if (q) return q;
+    try {
+      const st = lstatSync(path.join(raiz, r));
+      q = st.isDirectory() ? "carpeta" : st.isFile() ? "archivo" : "otro";
+    } catch {
+      q = "nada";
+    }
+    queHay.set(r, q);
+    return q;
+  };
+  const posibles: string[] = [];
   for (const t of tocados) {
     if (vistos.has(k(t))) continue;
-    let dir: boolean;
-    try {
-      dir = lstatSync(path.join(raiz, t)).isDirectory();
-    } catch {
-      continue; // no hay nada ahí
-    }
-    if (!dir) {
-      const suyo = o.queda && lstatSync(path.join(raiz, t)).isFile() ? await gs(x, raiz, ["hash-object", "--", t]) : "";
-      const esIgual = !!suyo && suyo === (await gs(x, raiz, ["rev-parse", "-q", "--verify", `${o.queda}:${t}`]));
-      (esIgual ? iguales : choca).push(t);
-    } else choca.push(...((await lista(["--literal-pathspecs", "ls-files", "-z", "--others", "--", t])) ?? [t]).filter((r) => !choca.includes(r)));
+    // Desde arriba: un archivo o un enlace ignorado donde va una carpeta se borra para crearla (y mirar a través del enlace engaña).
+    const primero = padres(t).find((p) => p === t || mirar(p) !== "carpeta")!;
+    const q = mirar(primero);
+    if (q === "nada" || vistos.has(k(primero))) continue;
+    vistos.add(k(primero));
+    if (q === "carpeta") choca.push(...((await lista(["--literal-pathspecs", "ls-files", "-z", "--others", "--", t])) ?? [t]).filter((r) => !choca.includes(r)));
+    else if (o.queda && q === "archivo" && primero === t) posibles.push(t);
+    else choca.push(primero);
   }
+  const iguales = o.queda ? await identicos(x, raiz, o.queda, posibles) : [];
+  const son = new Set(iguales);
+  choca.push(...posibles.filter((t) => !son.has(t)));
   return { chocan: choca, iguales };
 }
 

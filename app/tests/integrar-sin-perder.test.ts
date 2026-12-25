@@ -2,12 +2,12 @@
 // Repos inventados en una carpeta temporal, con HOME y PA_STATE temporales: nunca el estado real.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { prologo, type Env } from "../electron/cli/pa/entorno.ts";
-import { fijarProyecto, PUESTO_INTEGRAR, wtDePuesto } from "../electron/cli/pa/ramas-base.ts";
+import { fijarProyecto, PUESTO_INTEGRAR, sinGuardarQueChoca, wtDePuesto } from "../electron/cli/pa/ramas-base.ts";
 import { cmdIntegrar } from "../electron/cli/pa/ramas.ts";
 import { cmdRevertir } from "../electron/cli/pa/revertir.ts";
 
@@ -300,11 +300,11 @@ test("revertir con algo sumado con git add que no se cruza: se niega, lo nombra,
 });
 
 /** Un git de mentira que, antes del revert, hace `antes` (lo que la persona hace justo en el medio). */
-function conGitQueMeteMano(s: S, antes: string) {
+function conGitQueMeteMano(s: S, antes: string, otroCaso = "") {
   const bin = path.join(s.raiz, "bin");
   mkdirSync(bin);
   const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
-  writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncase " $* " in *" revert --no-edit "*) ${antes} ;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  writeFileSync(path.join(bin, "git"), `#!/bin/sh\ncase " $* " in *" revert --no-edit "*) ${antes} ;; ${otroCaso} esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
   return { ...s.pa, env: { ...s.pa.env, PATH: `${bin}:${process.env.PATH}` } };
 }
 const posix = { skip: process.platform === "win32" };
@@ -430,4 +430,82 @@ test("un archivo ignorado idéntico al que trae la rama no frena; uno distinto, 
   assert.equal(await cmdIntegrar(s.x, ID), 0, s.io());
   assert.equal(lee(s.ruta, "datos/igual.db"), "lo mismo\n");
   assert.equal(s.git("status", "--porcelain").sal, "");
+});
+
+// ---- tercera revisión
+
+const NOTA = "salida\n";
+/** Lo de la persona, llamado `salida`, donde el revert vuelve a crear la carpeta `salida/`. */
+const SALIDAS: Record<string, { pone: (s: S, p: string) => void; sigue: (p: string) => boolean; skip?: boolean }> = {
+  "un archivo": { pone: (_, p) => writeFileSync(p, "mío\n"), sigue: (p) => statSync(p, { throwIfNoEntry: false })?.isFile() === true && readFileSync(p, "utf8") === "mío\n" },
+  "un enlace roto": { pone: (_, p) => symlinkSync("no-hay", p), sigue: (p) => enlace(p) === "no-hay", skip: process.platform === "win32" },
+  "un enlace a una carpeta con ese mismo archivo": {
+    pone: (s, p) => (pon(s.raiz, "aparte/ejemplo.txt", "e\n"), symlinkSync(path.join(s.raiz, "aparte"), p)),
+    sigue: (p) => enlace(p).endsWith("aparte"),
+    skip: process.platform === "win32",
+  },
+};
+const enlace = (p: string) => {
+  try {
+    return readlinkSync(p);
+  } catch {
+    return "";
+  }
+};
+
+for (const [que, { pone, sigue, skip }] of Object.entries(SALIDAS)) {
+  test(`${que} ignorado donde va una carpeta: revertir (89), integrar (79) y el rebase en el puesto (86) no lo pisan`, { skip }, async () => {
+    // revertir: la rama sacó la carpeta
+    let s = armar(IDENTIDAD);
+    commit(s, { "salida/ejemplo.txt": "e\n" }, "con carpeta");
+    const { wt } = corrida(s, { "c.txt": "c\n" });
+    s.en(wt, "rm", "-qr", "salida");
+    commit(s, { ".gitignore": NOTA }, "saca la carpeta", wt);
+    assert.equal(await cmdIntegrar(s.x, ID), 0, s.io());
+    let p = path.join(s.ruta, "salida");
+    rmSync(p, { recursive: true, force: true });
+    pone(s, p);
+    const rcRevertir = await cmdRevertir(s.pa, ID);
+    assert.ok(sigue(p), `revertir: ${s.io()}`);
+    assert.equal(rcRevertir, 89, s.io());
+    assert.match(s.io(), /^ {4}salida$/m);
+
+    // integrar: la rama agrega la carpeta
+    s = armar(IDENTIDAD);
+    commit(s, { ".gitignore": NOTA }, "ignora");
+    corrida(s, { "salida/ejemplo.txt": "e\n" });
+    p = path.join(s.ruta, "salida");
+    pone(s, p);
+    const rcIntegrar = await cmdIntegrar(s.x, ID);
+    assert.ok(sigue(p), `integrar: ${s.io()}`);
+    assert.equal(rcIntegrar, 79, s.io());
+
+    // el rebase en el puesto: main agregó la carpeta
+    s = armar(IDENTIDAD);
+    commit(s, { ".gitignore": NOTA }, "ignora");
+    const c = corrida(s, { "c.txt": "c\n" });
+    commit(s, { "salida/ejemplo.txt": "e\n" }, "main agrega la carpeta");
+    p = path.join(c.wt, "salida");
+    pone(s, p);
+    const rcPuesto = await cmdIntegrar(s.x, ID);
+    assert.ok(sigue(p), `puesto: ${s.io()}`);
+    assert.equal(rcPuesto, 86, s.io());
+  });
+}
+
+test("mirar si los ignorados son idénticos cuesta lo mismo con uno que con muchos", posix, async () => {
+  const cuenta = async (n: number) => {
+    const s = armar(IDENTIDAD);
+    commit(s, { ".gitignore": "*.db\n" }, "ignora");
+    const suyos = Object.fromEntries(Array.from({ length: n }, (_, i) => [`datos ñ/${i}.db`, `${i}\n`]));
+    const { punta } = corrida(s, { ...suyos, "datos ñ/distinto.db": "rama\n" });
+    for (const [rel, texto] of Object.entries(suyos)) pon(s.ruta, rel, texto);
+    pon(s.ruta, "datos ñ/distinto.db", "mío\n");
+    const registro = path.join(s.raiz, "llamadas");
+    const x = { ...s.x, pa: conGitQueMeteMano(s, ":", `*) echo x >> '${registro}' ;;`) };
+    const r = await sinGuardarQueChoca(x, "main", punta, { queda: punta });
+    assert.deepEqual(r, { chocan: ["datos ñ/distinto.db"], iguales: Object.keys(suyos).sort() });
+    return readFileSync(registro, "utf8").length;
+  };
+  assert.equal(await cuenta(8), await cuenta(1));
 });
