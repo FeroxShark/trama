@@ -16,6 +16,7 @@ import type { Pa } from "./entorno.ts";
 import { leerEspera } from "./espera-cupo.ts";
 import { decisionEsNada } from "./decision-nada.ts";
 import { carpetaProyectosClaude } from "./worktrees.ts";
+import { leerSalida, leerSalidaOPrimera } from "./resultado-lanzar.ts";
 
 export type J = Record<string, unknown>;
 
@@ -489,13 +490,12 @@ export const mismaCarpeta = (a: string, b: string, plat: Plataforma): boolean =>
 function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: number, ultSid: Map<string, string>, plat: Plataforma): J {
   const hp = leerOpt(path.join(h.dir, `${h.id}.hilo`));
   const cp = leerOpt(path.join(h.dir, `${h.id}.corrida`));
-  const jp = contenido(path.join(h.dir, `${h.id}.json`));
   const H = hp ? campos(hp) : {};
   const C = cp ? campos(cp) : {};
   // Jefe de otra máquina: el primer rastro que lo nombre (`.hilo`, `.corrida`, `.running`, `.jefe`). Uno local no trae `jefe_maquina`.
   const remoto: Record<string, string> = [H, C, ...h.rastros].find((x) => noVacio(x.jefe_maquina) !== null) ?? {};
-  const jj = jp === null ? null : parse(jp);
-  const Jo: J | null = esObj(jj) ? jj : null;
+  // sin un `.json` bueno vale el primer resultado, si se cortó corrigiendo (devolver.ts): el texto ya dice que es el primero
+  const Jo: J | null = (h.vivo === "" ? leerSalidaOPrimera : leerSalida)(path.join(h.dir, `${h.id}.json`));
   const result = Jo === null ? null : (Jo.result ?? null);
   const dec: string | null = H.decision ?? (Jo === null ? null : decisionDe(comoString(result ?? "")));
   const dnada: string | null = H.decision_nada ?? (H.decision === undefined && dec !== null ? (decisionEsNada(dec) ? "1" : "0") : null);

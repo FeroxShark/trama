@@ -2,7 +2,7 @@
 // motor). Como no se puede retomar la sesión de un modelo en otro, arma un resumen de traspaso del transcript de esa corrida
 // (electron/resumen-traspaso.ts) y lo lanza como tarea de una corrida limpia en el mismo puesto y la misma rama (lo hace `retomaDe` en
 // orquesta.ts, igual que --actualizar). Acá está sólo el armado de la tarea y sus validaciones (los `exit 2`); el resto es lanzar.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { resumenDeTranscript, resumenTraspaso } from "../../resumen-traspaso.ts";
 import { hayTranscriptSync } from "../../transcript-zst.ts";
@@ -11,6 +11,7 @@ import type { Pa } from "./entorno.ts";
 import { carpetaProyectos, escapar } from "./lanzar.ts";
 import { dshProveedor, esOpencode } from "./motores/modelos.ts";
 import { secretoEn } from "./motores/privacidad.ts";
+import { leerSalidaOPrimera } from "./resultado-lanzar.ts";
 
 export type ResultadoSeguirCon = { ok: true; tarea: string } | { ok: false; mensaje: string; codigo: number };
 
@@ -45,7 +46,7 @@ function lineasDeRespaldo(dir: string, id: string): string[] {
   const tarea = leerCampo(path.join(dir, `${id}.hilo`), "tarea");
   if (tarea) out.push(jsonLinea("user", tarea));
   try {
-    const j = JSON.parse(readFileSync(path.join(dir, `${id}.json`), "utf8")) as { result?: unknown };
+    const j = (leerSalidaOPrimera(path.join(dir, `${id}.json`)) ?? {}) as { result?: unknown };
     if (typeof j.result === "string" && j.result.trim()) out.push(jsonLinea("assistant", [{ type: "text", text: j.result }]));
   } catch {
     /* sin resultado */

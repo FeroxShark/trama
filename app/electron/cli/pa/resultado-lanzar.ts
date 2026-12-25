@@ -22,6 +22,15 @@ export function leerSalida(out: string): Record<string, unknown> | null {
   }
 }
 
+/** Dónde queda el resultado que un worker ya había dado mientras corrige un chequeo en rojo (devolver.ts): al lado del `.json`. */
+export const rutaPrimera = (out: string) => out.replace(/\.json$/, "") + ".primera.json";
+
+/** `leerSalida` y, si no quedó una buena, el primer resultado: `pa` se cayó antes de cerrar la segunda vuelta. */
+export function leerSalidaOPrimera(out: string): Record<string, unknown> | null {
+  const j = leerSalida(out);
+  return j && j.is_error !== true ? j : (leerSalida(rutaPrimera(out)) ?? j);
+}
+
 /** `jq -r '.result // ""'` (con el `$(…)` del bash: sin los `\n` del final). */
 export function textoResultado(j: Record<string, unknown> | null): string {
   const r = j?.result;

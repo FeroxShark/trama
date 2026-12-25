@@ -7,6 +7,7 @@ import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { escribirAtomicoSync } from "./cli/base/archivo.ts";
 import { pidDeRunning } from "./cli/base/proc.ts";
+import { leerSalidaOPrimera } from "./cli/pa/resultado-lanzar.ts";
 
 const ID = /^\d{8}-\d{6}-\d+$/;
 const SLUG = /^[A-Za-z0-9._][A-Za-z0-9._-]*$/;
@@ -54,12 +55,8 @@ export async function resultadoDeWorker(raiz: string, h: { id: string; proyecto:
   if (!ID.test(h.id) || !SLUG.test(h.proyecto)) return "";
   const json = path.join(raiz, h.proyecto, `${h.id}.json`);
   if (((await stat(json).catch(() => null))?.size ?? Infinity) > TOPE_JSON) return "";
-  try {
-    const j = JSON.parse(await readFile(json, "utf8"));
-    return typeof j?.result === "string" ? j.result : "";
-  } catch {
-    return "";
-  }
+  const j = leerSalidaOPrimera(json);
+  return typeof j?.result === "string" ? j.result : "";
 }
 
 /** Un aviso que nadie recogió vence a los 14 días (avisos-pendientes.ts): su resultado, también. */

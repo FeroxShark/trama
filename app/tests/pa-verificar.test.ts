@@ -2,7 +2,7 @@
 // rojo de verdad, se lo devuelve una sola vez, con cualquier motor. Todo en carpetas temporales y con un worker de mentira.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { cmdEstado } from "../electron/cli/pa/async.ts";
 import { conDevolucion } from "../electron/cli/pa/devolver.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
+import { cmdHilos } from "../electron/cli/pa/hilos.ts";
 import { lanzarClaude, type Corrida, type Lanzamiento, type OpcionesLanzar } from "../electron/cli/pa/lanzar.ts";
 import { cotejarArchivos, partesQueFaltan, sinSalidaPegada } from "../electron/cli/pa/revisar-resultado.ts";
 import { avisoVerificacion, carpetaDelComando, comandoDelBrief, motivoPropio, repetirVerificacion, verificarBrief } from "../electron/cli/pa/verificar.ts";
@@ -211,6 +212,47 @@ test("si sigue en rojo no hay tercera vuelta: queda marcada y el RESULTADO lo di
   await cmdEstado({ ...s.pa, io: { out: (x) => void (estado += x), err: () => {} } });
   assert.match(estado, new RegExp(`^EN ROJO +demo +\\(id: ${TS}, `, "m"), "pa --estado también");
   assert.match(r.j.result, /^RESULTADO: listo\.\nverificado por pa: FALLA rc 1 · se lo devolví una vez y sigue en rojo · /);
+});
+
+test("si pa se cae de golpe mientras el worker corrige, el RESULTADO que ya había dado sigue en la lista, dicho como el primero y en rojo", async (t) => {
+  for (const motor of ["claude", "codex"]) {
+    const s = sandbox(t);
+    const copia = path.join(s.raiz, "como-quedo");
+    // un corte de luz en la segunda vuelta deja el disco como está en ese momento, con el `.json` recién abierto o sin él
+    const corte = (lz: Lanzamiento) => {
+      if (motor === "claude") writeFileSync(lz.out, "");
+      cpSync(s.pa.state, copia, { recursive: true });
+      return arregla(lz);
+    };
+    const r = await correr(s, [nada, corte], motor === "codex" ? { motor, modelo: "codex:gpt-6.2-sol-high", tengoLock: false } : {});
+    for (const f of readdirSync(copia)) if (f.endsWith(".running")) rmSync(path.join(copia, f));
+    let dijo = "";
+    assert.equal(await cmdHilos({ ...s.pa, state: copia, env: { ...s.pa.env, HOME: s.raiz }, io: { out: (x) => void (dijo += x), err: () => {} } }, ["--json", "--todo"]), 0);
+    const h = (JSON.parse(dijo) as { hilos: Record<string, unknown>[] }).hilos.find((x) => x.id === TS)!;
+    assert.deepEqual([h.estado, h.verificacion], ["entregado", "rojo"], motor);
+    assert.match(String(h.resultado), /^\(Es el primer resultado: .*\) listo\.$/, motor);
+    // y si la segunda vuelta termina, vale la segunda y no queda rastro de esto
+    assert.match(r.j.result, /^RESULTADO: listo\.\nverificado por pa: ok/, motor);
+    assert.deepEqual(readdirSync(path.join(s.pa.state, "demo")).filter((f) => /primera|segunda/.test(f)), [], motor);
+  }
+});
+
+test("los turnos que le quedan se cuentan por respuestas del modelo: ni una por herramienta, ni las de un subagente, ni las de antes", async (t) => {
+  const s = sandbox(t);
+  const proj = path.join(s.raiz, "sesiones", "wt");
+  mkdirSync(proj, { recursive: true });
+  s.pa.env.PA_PROJ = path.dirname(proj);
+  const linea = (id: string, ms: number, extra = {}) => JSON.stringify({ type: "assistant", timestamp: new Date(ms).toISOString(), message: { id, role: "assistant", content: [{ type: "tool_use", id: `${id}-t`, name: "Read", input: {} }] }, ...extra });
+  const primera = () => {
+    const a = Date.now() + 1000;
+    // tres respuestas con seis herramientas cada una: `num_turns` da 20
+    const propias = ["m1", "m2", "m3"].flatMap((id) => Array.from({ length: 6 }, () => linea(id, a)));
+    writeFileSync(path.join(proj, "11111111-0000-4000-8000-000000000001.jsonl"), [linea("vieja", a - 86_400_000), ...propias, linea("sub", a, { isSidechain: true })].join("\n") + "\n");
+    return {};
+  };
+  const r = await correr(s, [primera, arregla], { maxTurns: "22" });
+  assert.equal(r.vistas.length, 2, "con 22 de tope usó 3: le quedan 19, no 2");
+  assert.deepEqual([r.vistas[1]!.maxTurns, r.vistas[1]!.tope], ["19", "19"]);
 });
 
 test("con otro motor (sin sesión que retomar) va la tarea entera con lo que ya hizo, y el stream guarda las dos vueltas", async (t) => {

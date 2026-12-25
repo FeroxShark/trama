@@ -6,10 +6,11 @@
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { escribirAtomicoSync } from "../base/archivo.ts";
-import { argsClaude, escribirRunning, hiloPoner, rutaGuardia, type Corrida, type Lanzamiento, type OpcionesLanzar } from "./lanzar.ts";
+import { argsClaude, carpetaProyectos, escribirRunning, hiloPoner, rutaGuardia, type Corrida, type Lanzamiento, type OpcionesLanzar } from "./lanzar.ts";
 import { pasosDeCodex } from "./motores/salida.ts";
 import { VAR_CORRIDA } from "./procesos-corrida.ts";
-import { campoJson, decisionEsNada, faltaDe, leerSalida, textoResultado } from "./resultado-lanzar.ts";
+import { resumenTranscript } from "./despertar.ts";
+import { campoJson, decisionEsNada, faltaDe, leerSalida, rutaPrimera, textoResultado, transcriptDe } from "./resultado-lanzar.ts";
 import { secretoDelResumen } from "./seguir-con.ts";
 import { anotarVerificacion, LINEAS_VERIFICADOR, repetirVerificacion, ultimasLineas, type Verificado } from "./verificar.ts";
 
@@ -38,16 +39,38 @@ export function conUsoDeLasDos(base: Json, primera: Json, segunda: Json | null):
   return r;
 }
 
-/** Los turnos que le quedan de su tope; null = corre sin tope. Codex cuenta pasos y no mensajes. */
-function turnosQueQuedan(c: Corrida, j: Json, stream: string): number | null {
-  const tope = Number(c.maxTurns) || 0;
-  if (!tope) return null;
-  const pasos = c.motor === "codex" && existsSync(stream) ? pasosDeCodex(readFileSync(stream, "utf8")) : 0;
-  return tope - Math.max(Number(j.num_turns) || 0, pasos);
-}
-
 /** Los motores que retoman la conversación (el CLI de claude y Grok); los demás arrancan de cero con la tarea y lo que ya hicieron. */
 const conSesion = (c: Corrida) => !c.motor || c.motor === "claude" || c.motor === "ollama" || c.motor === "grok";
+
+/**
+ * Las respuestas del modelo en esta vuelta, que es lo que cuenta `--max-turns`; null si no se sabe. `num_turns` no sirve: suma uno por
+ * herramienta (dio 6 en una corrida que entró en `--max-turns 2`). Del transcript o, sin él, del contador del latido.
+ */
+function respuestas(lz: Lanzamiento, j: Json): number | null {
+  const r = resumenTranscript(transcriptDe(j, carpetaProyectos(lz.pa)) || lz.transcript, lz.inicio * 1000);
+  if (r?.turnos) return r.turnos;
+  try {
+    return Number(/^[1-9][0-9]*/.exec(readFileSync(`${lz.hb}.turnos`, "utf8"))?.[0]) || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Los turnos que le quedan de su tope; null = corre sin tope. Codex cuenta pasos y no mensajes. */
+function turnosQueQuedan(lz: Lanzamiento, j: Json, stream: string): number | null {
+  const { c } = lz;
+  const tope = Number(c.maxTurns) || 0;
+  if (!tope) return null;
+  const usados = Number(j.num_turns) || 0;
+  if (conSesion(c)) return tope - (respuestas(lz, j) ?? usados);
+  return tope - Math.max(usados, c.motor === "codex" && existsSync(stream) ? pasosDeCodex(readFileSync(stream, "utf8")) : 0);
+}
+
+/** El resultado que ya había dado, para el que lo lea si `pa` se cae antes de cerrar la segunda vuelta: lo primero que dice es eso. */
+const comoPrimera = (j: Json): Json => ({
+  ...j,
+  result: textoResultado(j).replace(/^([*#> \t-]*RESULTADO[*]*:[*]*)[ \t]*/m, "$1 (Es el primer resultado: su prueba dio rojo y se cortó mientras lo corregía.) "),
+});
 
 const mensaje = (v: Verificado) =>
   [
@@ -87,12 +110,14 @@ function preparar(lz: Lanzamiento, j: Json, v: Verificado, quedan: number | null
 }
 
 /** La segunda vuelta. El stream de los motores que lo pisan (agy, codex, opencode) queda con las dos. */
-async function otraVuelta(ejecutar: Ejecutar, lz: Lanzamiento, op: Parameters<Ejecutar>[1], stream: string, volver: () => void): Promise<{ rc: number; j: Json | null }> {
+async function otraVuelta(ejecutar: Ejecutar, lz: Lanzamiento, j: Json, op: Parameters<Ejecutar>[1], stream: string, volver: () => void): Promise<{ rc: number; j: Json | null }> {
   const previo = `${stream}.previo`;
   const hay = existsSync(stream);
   if (hay) renameSync(stream, previo);
-  rmSync(lz.out, { force: true }); // un motor que muere sin escribirlo no puede pasar por el resultado de antes
   try {
+    escribirAtomicoSync(rutaPrimera(lz.out), JSON.stringify(comoPrimera(j)));
+    await hiloPoner(lz.dir, lz.c.ts, "verificacion", "rojo"); // si se cae acá, la rama no puede pasar por buena
+    rmSync(lz.out, { force: true }); // un motor que muere sin escribirlo no puede pasar por el resultado de antes
     const rc = await ejecutar(lz, op);
     return { rc, j: leerSalida(lz.out) };
   } finally {
@@ -121,7 +146,7 @@ export function conDevolucion(ejecutar: Ejecutar): Ejecutar {
       let v = await repetir(j);
       if (v && enRojo(v) && !devuelto && !lz.matado) {
         const stream = path.join(lz.dir, `${c.ts}.stream.jsonl`);
-        const quedan = turnosQueQuedan(c, j, stream);
+        const quedan = turnosQueQuedan(lz, j, stream);
         const plata = Number(c.maxBudget) > 0 ? Math.round((Number(c.maxBudget) - (Number(j.total_cost_usd) || 0)) * 10_000) / 10_000 : null;
         const falta = faltaDe(textoResultado(j));
         const no =
@@ -134,11 +159,12 @@ export function conDevolucion(ejecutar: Ejecutar): Ejecutar {
         else {
           devuelto = true;
           pa.io.err(`pa: el chequeo de '${c.slug}' da rojo (rc ${v.rc}): se lo devuelvo una vez para que lo arregle…\n`);
-          const segunda = await otraVuelta(ejecutar, lz, op, stream, preparar(lz, j, v, quedan, plata)).catch(() => ({ rc: 1, j: null }));
+          const segunda = await otraVuelta(ejecutar, lz, j, op, stream, preparar(lz, j, v, quedan, plata)).catch(() => ({ rc: 1, j: null }));
           const sirve = conReporte(segunda.rc, segunda.j);
           // Si la segunda vuelta no llegó a cerrar (sin cupo, sin turnos), vale el resultado que ya había dado, con lo que gastaron las dos.
           const queda = conUsoDeLasDos(sirve ? segunda.j! : j, j, segunda.j);
           escribirAtomicoSync(lz.out, JSON.stringify(queda));
+          rmSync(rutaPrimera(lz.out), { force: true });
           if (lz.matado) return segunda.rc;
           v = await repetir(queda);
           if (v) v.nota = enRojo(v) ? (sirve ? "se lo devolví una vez y sigue en rojo" : "se lo devolví y no llegó a terminar el arreglo") : v.noRepetible ? "ya se lo había devuelto en rojo" : "arreglado al devolvérselo";
