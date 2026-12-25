@@ -5,7 +5,9 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { copyFileSync } from "node:fs";
 import path from "node:path";
+import { claveRuta, esCarpetaDeSistema, registrarCarpetas } from "../../proyectos-auto.ts";
 import { registroProyectos } from "../../rutas.ts";
+import { WORKTREE_PA } from "../../worktrees-pa.ts";
 import { escribirAtomicoSync } from "../base/archivo.ts";
 import { rutaReal } from "../proyecto-ruta.ts";
 import { esArchivo, rutaDeProyecto, slugDe } from "./corridas.ts";
@@ -173,4 +175,53 @@ export function cmdRenombrar(pa: Pa, args: string[]): number {
       `pa: '${n}' ahora se muestra como '${nuevo}' (pa '${nuevo}' … vale igual que pa '${n}' …). Sólo cambia el nombre que se ve: el slug '${slugP}', la ruta, las ramas pa/${slugP}/… y el historial quedan como están.\n`,
     );
   return 0;
+}
+
+const esCarpeta = (r: string) => {
+  try {
+    return statSync(r).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+/** `pa --proyecto-alta <carpeta>`: la anota en el registry con las reglas de la app (`registrarCarpetas`). Sólo en el TS: el bash está congelado. */
+export async function cmdProyectoAlta(pa: Pa, args: string[]): Promise<number> {
+  const { io, plat } = pa;
+  const pedida = (args[0] ?? "").trim();
+  if (!pedida || pedida.startsWith("-") || args.length > 1) {
+    io.err(`uso: pa --proyecto-alta <carpeta>${args.length > 1 ? "  (si la ruta tiene espacios, va entre comillas)" : ""}\n`);
+    return 2;
+  }
+  const ruta = path.resolve(/^~(?=[\\/]|$)/.test(pedida) ? pa.home + pedida.slice(1) : pedida);
+  const no = (porque: string) => (io.err(`pa: no anoté ${ruta}: ${porque}.\n`), 1);
+  if (!esCarpeta(ruta)) return no("no existe esa carpeta. Creala primero");
+  const real = rutaReal(ruta) ?? ruta;
+  if ([ruta, real].some((r) => esCarpetaDeSistema(r, pa.home, plat))) return no("es tu carpeta personal o una del sistema. Elegí la carpeta del proyecto");
+  if (WORKTREE_PA.test(ruta) || WORKTREE_PA.test(real)) return no("es la copia de trabajo de un worker, no un proyecto");
+  const reg = registroDe(pa);
+  let nombres: string[];
+  try {
+    nombres = await registrarCarpetas(reg, [ruta], { home: pa.home, plat });
+  } catch (e) {
+    return no(`no pude escribir ${reg} (${e instanceof Error ? e.message : String(e)})`);
+  }
+  if (nombres[0]) {
+    io.out(`pa: anoté '${nombres[0]}' (${ruta}). Para lanzarle un worker: pa '${nombres[0]}' "<tarea>"\n`);
+    return 0;
+  }
+  // No agregó nada: o ya estaba, o el registry no se entiende, o el nombre lo tiene otra carpeta.
+  try {
+    if (!Array.isArray((JSON.parse(readFileSync(reg, "utf8")) as { projects?: unknown } | null)?.projects)) throw new Error("sin projects");
+  } catch {
+    return no(`no pude leer la lista de proyectos (${reg}); no la toqué`);
+  }
+  const ps = leerProyectos(reg).filter((p) => comoTexto(p.path));
+  const ya = ps.find((p) => claveRuta(rutaRealDe(pa, comoTexto(p.path)), plat) === claveRuta(real, plat));
+  if (ya) {
+    io.out(`pa: ya estaba anotado como '${comoTexto(ya.name)}' (${ruta}).\n`);
+    return 0;
+  }
+  const otro = ps.find((p) => slugDe(rutaRealDe(pa, comoTexto(p.path))) === slugDe(real) || slugDe(rutaRealDe(pa, comoTexto(p.path))) === slugDe(ruta));
+  return no(otro ? `otra carpeta con el mismo nombre ya es un proyecto ('${comoTexto(otro.name)}', ${comoTexto(otro.path)}) y se mezclaría su historial. Cambiale el nombre a una de las dos` : "ese nombre de carpeta no sirve para un proyecto. Cambiáselo");
 }

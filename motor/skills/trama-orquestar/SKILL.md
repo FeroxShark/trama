@@ -39,8 +39,8 @@ reparto --resumen   reparto --tabla   reparto --cupos   reparto --tipo T
 pa --ayuda   proyecto-ruta --listar   opencode models
 ```
 
-`pa <proyecto>` resuelve el nombre contra `~/.config/proyectos/registry.json`; **proyecto nuevo: registralo vos**:
-`jq --arg n N --arg p "~/Proyectos/N" --arg d "d" '.projects += [{name:$n,desc:$d,path:$p,estado:"esqueleto"}]' ~/.config/proyectos/registry.json >/tmp/r.json && mv /tmp/r.json ~/.config/proyectos/registry.json`
+`pa <proyecto>` busca el nombre entre los proyectos anotados (`pa --proyectos`); **proyecto nuevo: anotalo vos** con
+`pa --proyecto-alta "<carpeta>"` (la carpeta tiene que existir; imprime el nombre que le quedó).
 
 ## `--tipo` y modelo
 

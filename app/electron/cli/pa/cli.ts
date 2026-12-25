@@ -60,6 +60,7 @@ export interface Globales {
   traspaso: Subcomando;
   proyectos: Subcomando;
   renombrar: Subcomando;
+  proyectoAlta: Subcomando;
   limpiar: Subcomando;
   /** `pa --comprimir`: los transcripts de workers viejos (comprimir.ts). */
   comprimir: Subcomando;
@@ -358,6 +359,7 @@ const GLOBALES: Record<string, keyof Globales> = {
   "--traspaso": "traspaso",
   "--proyectos": "proyectos",
   "--renombrar": "renombrar",
+  "--proyecto-alta": "proyectoAlta",
   "--limpiar": "limpiar",
   "--comprimir": "comprimir",
   "--descomprimir": "descomprimir",

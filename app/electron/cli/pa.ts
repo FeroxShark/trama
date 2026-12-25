@@ -22,7 +22,7 @@ import { cmdParar, matarProyecto } from "./pa/matar.ts";
 import { cmdAgentsMd, cmdUnificarMd } from "./pa/md-proyecto.ts";
 import { lanzarProyecto } from "./pa/orquesta.ts";
 import { motoresDe } from "./pa/otros-motores.ts";
-import { cmdProyectos, cmdRenombrar } from "./pa/proyectos.ts";
+import { cmdProyectoAlta, cmdProyectos, cmdRenombrar } from "./pa/proyectos.ts";
 import { cmdDescartar, cmdDescartarId, cmdIntegrar, cmdNoIntegrar, cmdRamas, cmdRamasPodar } from "./pa/ramas.ts";
 import { fijarProyecto, gs } from "./pa/ramas-base.ts";
 import { cmdInstalado } from "./pa/instalar.ts";
@@ -59,6 +59,7 @@ export const deps: Deps = {
     archivar: (a, pa) => cmdArchivar(pa, a[0]),
     revertir: (a, pa) => cmdRevertir(pa, a[0]),
     renombrar: (a, pa) => cmdRenombrar(pa, a),
+    proyectoAlta: (a, pa) => cmdProyectoAlta(pa, a),
     traspaso: (_a, pa) => cmdTraspaso(pa),
     proyectos: (a, pa) => cmdProyectos(pa, a),
     limpiar: (a, pa) => cmdLimpiar(pa, a),

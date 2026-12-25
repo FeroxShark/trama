@@ -99,6 +99,8 @@ export const AYUDA: readonly string[] = [
   "                                       opencode:nvidia/<modelo> (NVIDIA NIM, gratis: p. ej. opencode:nvidia/deepseek-ai/deepseek-v4.1-flash) usa",
   "                                       NVIDIA_API_KEY de claves.env; sin ella sale 95; un 429 lo enfría minutos, no horas",
   "  pa --proyectos [--json]              los proyectos del registry con su nombre para mostrar (`titulo`), slug y ruta",
+  "  pa --proyecto-alta <carpeta>         anota una carpeta que ya existe como proyecto, con el nombre de la carpeta (entre comillas si",
+  "                                       tiene espacios). Si ya estaba, dice con qué nombre. No toca nada adentro de la carpeta",
   "  pa --renombrar <proy> <nombre>       nombre para mostrar de un proyecto (la app lo muestra en todos lados y `pa <nombre> …`",
   "                                       vale como alias del suyo). SÓLO cambia lo que se ve: slug, ruta, ramas y estado quedan.",
   "                                       `--quitar` en vez del nombre lo deja como estaba. Único, ≤ 40 caracteres, sin `-` adelante",
