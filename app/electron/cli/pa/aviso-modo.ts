@@ -10,7 +10,8 @@ const ahoraDe = (pa: Pick<Pa, "env">): Date => {
   return Number.isFinite(t) ? new Date(t) : new Date();
 };
 /** El plan guardado, en el mismo archivo que usa el `reparto` que lanza este `pa`. */
-export const planDePa = (pa: Pick<Pa, "env" | "state">, now = ahoraDe(pa)): Plan => planLeer(now, path.join(pa.env.REPARTO_STATE || path.join(pa.state, "reparto"), "plan.json"));
+export const rutaPlanDePa = (pa: Pick<Pa, "env" | "state">): string => path.join(pa.env.REPARTO_STATE || path.join(pa.state, "reparto"), "plan.json");
+export const planDePa = (pa: Pick<Pa, "env" | "state">, now = ahoraDe(pa)): Plan => planLeer(now, rutaPlanDePa(pa));
 export const modoDePa = (pa: Pick<Pa, "env" | "state">): ModoGasto => modoDePlan(planDePa(pa));
 
 /** «claude-sonnet-5-6 medium» → sus dos partes; en agy y codex el esfuerzo va pegado al nombre. */

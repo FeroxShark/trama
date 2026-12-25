@@ -8,6 +8,7 @@
 - **A job you took out of the queue no longer shows up as a failure.** It leaves the chat’s list and you can find it by searching, as “stopped”. One that fails on its own still shows in red.
 - **If a provider refills your limit early, Usage shows it** as “Gift from Google”, with how long it lasts. It also shows how many saved resets you have in Antigravity. Trama never redeems them by itself.
 - **A chat that is compacting says so in the list**, also on the phone and in Gemini and Codex chats.
+- **Workers can leave part of Claude's 5-hour limit free for you.** With `pa --plan ritmo` they keep 38% aside until the last hour, then use what is left. Off by default; turn it off with `pa --plan ritmo no`.
 
 ## 0.3.99
 

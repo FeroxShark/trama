@@ -162,6 +162,11 @@ Pasaba: `frontend` y `codigo-multi` daban Fable (59, x2,5) habiendo Opus (62, x1
 - **Vuelve** sólo si no queda ningún otro vivo, después de «el más caro» y «rinde poco», y el motivo lo dice. Con `-m` entra siempre, y el que la persona puso en `preferido_por_tipo` se queda.
 - Lo cubre `tests/reparto-dominados.test.ts`.
 
+## Ritmo del cupo de 5 h de Claude (2026-12-25, `pa/ritmo.ts`; apagado de fábrica)
+
+- `pa --plan ritmo [38] [hasta <fecha>]` / `ritmo no`. Con menos de eso libre y más de una hora para el reinicio, un trabajo nuevo que iría a Claude espera (`--async`) o sale 75. Reparto no se entera: se pregunta con el modelo ya elegido, sin puesto, y ante un dato que falta no frena.
+- La espera sólo lee `plan.json` y `uso.json` (cada minuto, tope 12 h) y al salir elige de nuevo desde cero. No frena `--seguir` (ni la retoma tras un corte), `--seguir-con`, `--objetivo`, `--sin-ritmo` ni `PA_SIN_RITMO=1`. Lo cubre `tests/ritmo-5h.test.ts`.
+
 ## `modelos.json` desde el celular (2026-12-24)
 
 - **Qué se abre:** `modelos:guardar` manda la config entera (a dónde van los prompts, las direcciones de Ollama) y sigue siendo sólo de la PC. Por la tailnet entra `modelos:cambiar`, sólo con el

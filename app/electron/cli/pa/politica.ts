@@ -25,6 +25,7 @@ import { soltarLimite } from "../../cupo-volvio.ts";
 import { resolverRubrica, type Rubrica } from "./rubrica.ts";
 import { esperaVentana, frenoDeVentanas, textoLlena } from "../cupo-ventana.ts";
 import { slugDeNombre } from "../../slug.ts";
+import type { Pedido } from "./ritmo.ts";
 
 export type Motor = "claude" | "agy" | "codex" | "grok" | "dsh" | "ollama";
 
@@ -71,6 +72,9 @@ export interface Llamada extends Opciones {
   esfPedido: boolean;
   /** ¿Modelo de poca inteligencia? (lo calcula cli.ts antes de lanzar). */
   flojo?: boolean;
+  /** Para el ritmo de 5 h (ritmo.ts): lo pedido antes de la política y, en el hijo de --async, cómo volver a elegir tras esperar. */
+  pedido?: Pedido;
+  reelegir?: (esperado: number) => Promise<number>;
 }
 
 /** ¿La tarea trae su chequeo (un brief con «Cómo verificar» o «Listo cuando»)? Con chequeo, mecanico y lectura ofrecen primero los gratis de OpenCode. */

@@ -15,10 +15,11 @@ import { enPath, esEjecutable } from "../base/buscar.ts";
 import { resolverClaude } from "../../binario.ts";
 import { haySesionClaude } from "../../credenciales-claude.ts";
 import { git } from "../base/git.ts";
+import { cmdRitmo, relanzamiento, textoRitmo } from "./ritmo.ts";
 import { main as proyectoRutaMain, resolverProyecto } from "../proyecto-ruta.ts";
 import { AYUDA } from "./ayuda.ts";
 import { avisoMuertasEnCola } from "./async.ts";
-import { avisoModo, modoDePa } from "./aviso-modo.ts";
+import { avisoModo, modoDePa, planDePa } from "./aviso-modo.ts";
 import { anotarMuerte, tieneCierre } from "./muerte.ts";
 import { cmdSesion } from "./sesion.ts";
 import { Salida, conDueno, jefeId, nombreDueno, paqueteApp, prologo, salir, type Env, type Io, type Pa } from "./entorno.ts";
@@ -428,6 +429,7 @@ export function cerrarRastroRechazado(proyecto: string, id: string, env: Env, pl
 }
 
 async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<number> {
+  const entradaHijo = env.PA_ASYNC ? { ...env } : null; // antes de que la política lo toque
   const plat = deps.plat ?? plataformaActual();
   const pa = prologo(argv, env, io, plat);
   if (deps.esEjecutable) pa.esEjecutable = deps.esEjecutable;
@@ -451,12 +453,16 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
         return 0;
       }
       const sub = argv[1].toLowerCase();
+      if (sub === "ritmo") return cmdRitmo(pa, argv.slice(2), io);
       if (["ausente", "presente", "ahorrar", "ahorro", "gastar", "normal", "gastar-hoy", "ahorrar-hoy", "ver", "borrar"].includes(sub)) {
         if (!reparto.ejecutable()) {
           io.err(`pa: no encuentro ${reparto.ruta}.\n`);
           return 1;
         }
-        return reparto.plan(sub, argv.slice(2));
+        const rc = reparto.plan(sub, argv.slice(2));
+        const ritmo = sub === "ver" && argv.length === 2 ? textoRitmo(planDePa(pa)) : "";
+        if (ritmo) io.out(`${ritmo}\n`);
+        return rc;
       }
       if (sub === "pro" || sub === "max") {
         writeFileSync(path.join(pa.state, "plan"), `${sub}\n`);
@@ -560,7 +566,29 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
   // Un proyecto que no existe se dice antes que lo que falte en la llamada (p. ej. --tipo): si no, hacen falta dos intentos.
   if (l.lanza) rutaOSalir();
   const effortDado = l.esfuerzoPedido; // la política lo borra cuando el esfuerzo pasa al nombre del modelo
-  await aplicarPolitica(l, pa, depsPol);
+  l.pedido = { m: l.modelo, exacto: l.exacto, effort: effortDado, envEffort: env.PA_EFFORT ?? null };
+  // El hijo de --async que esperó por el ritmo de 5 h (ritmo.ts) elige como un lanzamiento nuevo: la política corre como en el padre.
+  const eligeDeNuevo = Boolean(env.PA_ASYNC && env.PA_RITMO_ESPERO);
+  if (eligeDeNuevo) delete env.PA_ASYNC;
+  try {
+    await aplicarPolitica(l, pa, depsPol);
+  } finally {
+    if (eligeDeNuevo) env.PA_ASYNC = "1";
+  }
+  if (eligeDeNuevo) {
+    // lo que el padre le pasaría al hijo por el entorno
+    l.async = false;
+    l.esperaHasta = env.PA_ESPERA_HASTA ?? "";
+    l.esperaMotivo = env.PA_ESPERA_MOTIVO ?? "";
+    l.esperaTipo = env.PA_ESPERA_TIPO ?? "";
+    l.repartoEsperar = Boolean(env.PA_REPARTO_ESPERAR);
+    for (const k of ["PA_ESPERA_HASTA", "PA_ESPERA_MOTIVO", "PA_ESPERA_TIPO", "PA_REPARTO_ESPERAR"]) delete env[k];
+  }
+  if (entradaHijo)
+    l.reelegir = (esperado) => {
+      const r = relanzamiento(argv, entradaHijo, esperado);
+      return correrPa(r.argv, r.env, io, deps);
+    };
   // Un líder de agy (Gemini) corta lo que sigue vivo al terminar la llamada de su herramienta de comandos o el turno: un worker en primer plano
   // moría con `error: interrupted` a los 3 min. Desde ahí todo worker sale `--async` (el aviso de Trama le dice al líder cuándo terminó).
   if (liderAgy(env) && l.lanza && !l.leer && !l.actualizar && !l.async && !env.PA_ASYNC) {

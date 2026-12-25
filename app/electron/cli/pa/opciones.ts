@@ -81,6 +81,8 @@ export interface Opciones {
   okDueno: boolean;
   /** --exacto: el -m claude-* corre tal cual, sin pasarlo a agy aunque haya más cupo. */
   exacto: boolean;
+  /** --sin-ritmo: este lanzamiento no espera por el ritmo del cupo de 5 h (ritmo.ts). */
+  sinRitmo: boolean;
   cuenta: string;
   briefArchivo: string;
   agentsMd: boolean;
@@ -180,6 +182,7 @@ export function opcionesIniciales(proyecto: string, env: Env, plan: "pro" | "max
     rubrica: "",
     okDueno: false,
     exacto: false,
+    sinRitmo: false,
     cuenta: "",
     briefArchivo: "",
     agentsMd: false,
@@ -479,6 +482,7 @@ export function parsearOpciones(args: string[], o: Opciones, ctx: CtxParseo): Op
       case "--rubrica": o.rubrica = valor; dos(); break;
       case "--ok-dueno": o.okDueno = true; i++; break;
       case "--exacto": o.exacto = true; i++; break;
+      case "--sin-ritmo": o.sinRitmo = true; i++; break;
       case "--cuenta": o.cuenta = valor; dos(); break;
       case "--":
         o.tarea = args.slice(i + 1).join(" ");

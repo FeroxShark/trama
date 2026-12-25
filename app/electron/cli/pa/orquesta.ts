@@ -57,6 +57,8 @@ import { cierreDeModelo, cierresVigentes, textoSinCupo } from "../cierre-cupo-le
 import { dshProveedor, esNvidia, esOpencode, horasEnfriar } from "./motores/modelos.ts";
 import { PAUSA_JUEGO_MS, type OpcionesJuego } from "./juego-worker.ts";
 import { conDevolucion } from "./devolver.ts";
+import { planDePa } from "./aviso-modo.ts";
+import { esperarRitmo, type Reloj } from "./ritmo.ts";
 import { cuentaEnvDe, ejecutarOtro, esMotorOtro, juegoEnCurso, localesDe } from "./otros-motores.ts";
 import { claseDeCorrida } from "./memoria.ts";
 
@@ -75,6 +77,8 @@ export interface OpcionesOrquesta extends OpcionesLanzar {
   comandoAsync?: string[];
   /** La política de juego de un encargo remoto (inyectable para pruebas). */
   juego?: OpcionesJuego;
+  /** El reloj de la espera por el ritmo de 5 h (inyectable para pruebas). */
+  relojRitmo?: Reloj;
 }
 
 const ahoraS = () => Math.floor(Date.now() / 1000);
@@ -386,6 +390,9 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
 
   // --- async: relanzarse desacoplado y volver
   if (l.async) {
+    // con el ritmo de 5 h prendido el hijo puede tener que volver a elegir: necesita lo pedido, no sólo lo elegido (ritmo.ts)
+    if (l.sinRitmo) env.PA_SIN_RITMO = "1";
+    else if (l.pedido && planDePa(pa).ritmo) env.PA_RITMO_PEDIDO = JSON.stringify(l.pedido);
     const x0: ProyectoWt = { pa, proyecto: l.proyecto, ruta, slug, dir, ts: "", motor };
     await lanzarAsync(pa, {
       proyecto: l.proyecto,
@@ -538,6 +545,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
   // mientras espera, una señal que la cierre deja escrito el motivo (muerte.ts); desde que toma puesto las señales son de lanzar.ts
   const dejarDeVigilar = env.PA_ASYNC ? vigilarCola(dir, ts) : () => {};
   let tengoLock = false;
+  let ritmo: Awaited<ReturnType<typeof esperarRitmo>> = null;
   try {
     // 5 h llena (o la semanal de un -m claude-*) que vuelve pronto (el hijo de --async): cola sin puesto hasta el reinicio, mismo modelo
     await esperarReinicio(pa, l, adm, dir, ts);
@@ -548,6 +556,13 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       if (env.PA_ASYNC)
         await escribirAtomico(path.join(dir, `${ts}.listo`), `salida=\nrc=${sinCupo}\nsid=${sid}\nmotivo=sin cupo: venció la espera de cupo (sin_cupo=esperar), no corrió nada\n`).catch(() => {});
       return sinCupo;
+    }
+    // ritmo del cupo de 5 h, con el modelo ya elegido y todavía sin puesto (ritmo.ts)
+    ritmo = await esperarRitmo(pa, l, adm, dir, ts, o.relojRitmo);
+    if (ritmo && "rc" in ritmo) return ritmo.rc;
+    if (ritmo) {
+      dejarDeVigilar();
+      return await l.reelegir!(ritmo.esperado);
     }
     // Qwen 4 con un juego abierto no toma puesto para después rechazarse: si lo eligió reparto va a Claude; si no, hace cola (o sale 75).
     let enCola = false;

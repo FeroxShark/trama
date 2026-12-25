@@ -9,7 +9,9 @@ export type ModoGasto = "ahorrar" | "normal" | "gastar";
 /** El reinicio que se espera: de qué suscripción, a qué hora volvía y cuánto llevaba usado al elegirlo (para notar uno adelantado). */
 export type ReinicioModo = { id: string; vuelve: string; usado: number | null };
 /** `hoy`: el modo vigente (null = normal). Sin `hasta` vale hasta la medianoche del día en que se eligió. */
-export type Plan = { ausente: string[]; hoy: string | null; actualizado: string | null; hasta?: string; reinicio?: ReinicioModo };
+export type Plan = { ausente: string[]; hoy: string | null; actualizado: string | null; hasta?: string; reinicio?: ReinicioModo; ritmo?: Ritmo5h };
+/** El ritmo de la ventana de 5 h de Claude (`pa --plan ritmo`, pa/ritmo.ts): la parte libre que guarda (0 a 1) y, si vence, hasta cuándo. */
+export type Ritmo5h = { libre: number; hasta?: string };
 
 /** El reinicio llegó antes de lo previsto si la ventana nueva vuelve al menos estas horas después, o si lo usado bajó al menos esta parte. */
 const REINICIO_CORRIDO_H = 12;
@@ -54,12 +56,18 @@ export function planLeer(now: Date, ruta: string): Plan {
       if (hasta && esObj(r) && typeof r.id === "string" && typeof r.vuelve === "string") out.reinicio = { id: r.id, vuelve: r.vuelve, usado: typeof r.usado === "number" ? r.usado : null };
     }
   }
+  const q = d.ritmo;
+  if (esObj(q) && typeof q.libre === "number" && q.libre > 0 && q.libre < 1) {
+    const fin = fechaIso(q.hasta);
+    if (q.hasta === undefined) out.ritmo = { libre: q.libre };
+    else if (fin && now < fin) out.ritmo = { libre: q.libre, hasta: isoPy(fin)! };
+  }
   out.actualizado = typeof d.actualizado === "string" ? d.actualizado : null;
   return out;
 }
 
 export function planGrabar(plan: Plan, now: Date, ruta: string): void {
-  if (!plan.ausente.length && !plan.hoy) {
+  if (!plan.ausente.length && !plan.hoy && !plan.ritmo) {
     try {
       unlinkSync(ruta);
     } catch (e) {
@@ -70,6 +78,7 @@ export function planGrabar(plan: Plan, now: Date, ruta: string): void {
   mkdirSync(path.dirname(ruta), { recursive: true });
   const d: Json = { version: 1, actualizado: isoPy(now), ausente: [...plan.ausente].sort() };
   if (plan.hoy) d.hoy = { fecha: fechaLocal(now), modo: plan.hoy, ...(plan.hasta ? { hasta: plan.hasta } : {}), ...(plan.hasta && plan.reinicio ? { reinicio: plan.reinicio } : {}) };
+  if (plan.ritmo) d.ritmo = plan.ritmo;
   const tmp = `${ruta}.${process.pid}`;
   writeFileSync(tmp, jsonPy(d, { ascii: false }));
   renameSync(tmp, ruta);

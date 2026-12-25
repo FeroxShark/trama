@@ -66,6 +66,8 @@ export function entornoWorker(env: Env, o: OpcionesEntornoWorker = {}): { env: E
   for (const [k, v] of Object.entries(env)) {
     if (v === undefined) continue;
     const n = k.toUpperCase();
+    // el ritmo de 5 h es de este lanzamiento: un `pa` que corra adentro decide por su cuenta
+    if (n === "PA_SIN_RITMO" || n === "PA_RITMO_PEDIDO" || n === "PA_RITMO_ESPERO") continue;
     const pasa =
       n === "ANTHROPIC_API_KEY"
         ? false

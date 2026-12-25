@@ -8,6 +8,7 @@
 - **Un trabajo que sacaste de la cola ya no aparece como una falla.** Deja la lista del chat y se encuentra buscando, como «frenado». El que se cae solo sigue en rojo.
 - **Si un proveedor te llena el cupo antes de tiempo, Uso lo muestra** como «Regalo de Google», con hasta cuándo dura. También cuántos reinicios guardados tenés en Antigravity. Trama nunca los canjea sola.
 - **Un chat que está compactando lo dice en la lista**, también en el celular y en los chats de Gemini y Codex.
+- **Los workers pueden dejarte libre parte del cupo de 5 horas de Claude.** Con `pa --plan ritmo` guardan el 38 % hasta la última hora, y ahí usan lo que quede. Viene apagado; se apaga con `pa --plan ritmo no`.
 
 ## 0.3.99
 
