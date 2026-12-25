@@ -56,6 +56,8 @@ Sin la clave (o sin un campo) vale eso de fábrica. `umbral`: entero de 2 a 20. 
 - **Hook `motor/hooks/cierre-cupo.mjs`** (PostToolUse y UserPromptSubmit del `claude` oficial: líderes de la app, de terminal y workers de `pa`). Si hay una entrada
   `claude` de la cuenta de la sesión (`CLAUDE_CONFIG_DIR` ↔ id de `cuentas.json`; sin él, `claude`), inyecta `additionalContext` UNA vez por sesión y ventana
   (marca `$PA_STATE/cierre-cupo/visto/<session_id>/<ventana>-<desde>`, creada con `wx`). Sin señal hace un `stat` y sale; nunca bloquea. No corre con `ANTHROPIC_BASE_URL`.
+  A un worker no se le avisa por la ventana `5h` si se renueva en menos de 15 minutos (al líder, sí).
+  Aparte del aviso, `pa` detiene al worker de Claude cuando el `uso.json` (visto hace 10 minutos o menos) marca 100 % y sigue como un corte por cupo.
   Worker = el entorno trae `PA_WORKER=1` (lo pone `pa`): texto con los pasos de `CIERRE_TAREA` (`CIERRE_PASOS`, `cli/pa/contrato.ts`). Líder: no arrancar nada,
   dejar commiteado, escribir el resumen para retomar en `<HILOS_STATE>/relevos/<session_id>.md` (el `archivoRelevo` de la app; un líder de terminal usa el mismo
   lugar; la app lo relee al relanzar al líder), mandar a cerrar a sus workers y una línea al dueño.

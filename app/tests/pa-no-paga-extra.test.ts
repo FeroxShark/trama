@@ -75,7 +75,7 @@ for (const [nombre, uso, modelo] of [
 ] as const) {
   test(`un worker de Claude en curso se detiene cuando ${nombre} llega al 100 %`, async () => {
     const t = await correr({ duraMs: 8000, modelo, alCorrer: (e) => usar(e, uso) });
-    assert.equal(t.senal(), "SIGTERM");
+    assert.equal(t.senal(), "SIGTERM", t.avisos);
     assert.equal(t.detenidaPorUso, true, "sigue por el camino del corte por cupo");
     assert.equal(t.rc, 76, t.avisos);
     assert.match(t.avisos, /100 %/);

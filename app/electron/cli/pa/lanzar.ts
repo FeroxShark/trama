@@ -1264,7 +1264,9 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       l.topeUso = tope;
       io.err(`pa: el uso de Claude llegó al 100 % (${fraseDeVentana(tope.ventana)}): detengo el worker de '${c.slug}' para que no gaste por fuera de la suscripción.\n`);
       try {
-        matarArbol(l.hijo, "SIGTERM", { plat: pa.plat });
+        // en Linux el claude no sale como líder de grupo: la señal va a su pid; en Windows se baja el árbol
+        if (pa.plat === "win32") matarArbol(l.hijo, "SIGTERM", { plat: pa.plat });
+        else process.kill(l.hijo, "SIGTERM");
       } catch {
         /* ya no estaba */
       }
