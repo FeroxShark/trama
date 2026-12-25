@@ -128,7 +128,7 @@ export function problemaModelos(c: Json, opts?: { env?: Env; home?: string; plat
       if (!esObjeto(v) || !modok(v.modelo)) {
         const m = campoOpcional(v, "modelo");
         if (m.hay)
-          return `workers.${k}: modelo desconocido ${tojson(m.v)} (claude-…, gemini-…, agy:… o codex:… de pa, dsh:<ollama|opencode|deepseek>/<modelo>, opencode:<proveedor>/<modelo> u ollama:… que esté en locales)`;
+          return `workers.${k}: modelo desconocido ${tojson(m.v)} (claude-…, gemini-…, agy:…, codex:… o grok:… de pa, dsh:<ollama|opencode|deepseek>/<modelo>, opencode:<proveedor>/<modelo> u ollama:… que esté en locales)`;
       }
       if (esObjeto(v) && !efok(v.effort)) return `workers.${k}: effort ${tojson(v.effort)} no existe`;
     }

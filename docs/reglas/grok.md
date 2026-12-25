@@ -23,23 +23,47 @@ Reglas del proveedor `grok` (la suscripción de X que incluye Grok y Cursor / Gr
 ## Privacidad y compatibilidad con Claude/Cursor
 
 - En toda llamada de `grok` se pasan `--no-auto-update`, `GROK_DISABLE_AUTOUPDATER=1`, `GROK_TELEMETRY_ENABLED=0`, `GROK_TELEMETRY_TRACE_UPLOAD=0`, `DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1`.
-- Para evitar instrucciones duplicadas y hooks disparados dos veces (`compat.claude.*` y `compat.cursor.*`), los workers corren con `GROK_CLAUDE_{AGENTS,RULES,HOOKS,MCPS,SKILLS}_ENABLED=false` y `GROK_CURSOR_{AGENTS,RULES,HOOKS,MCPS,SKILLS}_ENABLED=false`. Los hooks de Grok fallan abiertos: Trama no depende de ellos para seguridad.
+- **Lo de Claude y Cursor que Grok lee solo** va apagado por entorno (`SIN_COMPAT`: `GROK_{CLAUDE,CURSOR}_{AGENTS,RULES,HOOKS,MCPS,SKILLS}_ENABLED=false`): los hooks de Trama no corren dos veces y las reglas llegan una sola vez, en el pedido que arma `pa`. Excepción conocida: el `AGENTS.md` propio de Grok se lee sólo en una carpeta que la persona marcó de confianza; los worktrees no lo son, pero con `--aca` en una carpeta de confianza llega dos veces.
 - El candado de secretos (`motores/privacidad.ts`, destino `"xAI"`) y el encierro de credenciales (`encierro.ts`) valen igual que en los otros motores ajenos.
 
-## Modo escritura, `--leer`, salida e hilo
+## Qué encierra al worker
 
-- **Escritura:** `--always-approve --sandbox off`, prompt por stdin (`-p -`), `--cwd <rutaTrabajo>`, `--no-memory --no-plan --no-subagents --no-wait-for-background`, `--max-turns <N>`, `-r <id>` para `--seguir`, `--disable-web-search` si `web === false`, más `--deny` contra `sudo` y comandos destructivos de git, y los shims de git/cargo en `PATH` (`conShims`).
-- **Sólo lectura (`--leer`):** `--permission-mode dontAsk`, `--disallowed-tools write,search_replace,StrReplace,EditNotebook,Delete`, `--deny Edit --deny Write --deny "Bash(sudo *)" --deny "Bash(mkdir*)" --deny "Bash(touch*)"`, y en Linux/macOS además `--sandbox read-only` (aislamiento de escritura por kernel). En Windows, Grok no ofrece aislamiento de filesystem en su sandbox y cualquier perfil distinto de `off` desactiva `always-approve`, por eso `--leer` se apoya en `dontAsk` + herramientas/reglas denegadas.
-- **Salida e hilo:** `--output-format streaming-messages-json` coincide casi del todo con el `stream-json` de Claude (`system/init`, `assistant`, `user`, `result`); se reusan los lectores de Claude (`hilo-stream.ts`, `workers-formato.ts`), cubriendo campos ausentes (`result` vacío en `error_during_execution` donde el texto viene en `errors[]`, `total_cost_usd` siempre `0` por suscripción).
+Los hooks de Grok fallan abiertos, así que ninguna de estas garantías depende de uno. Todo sale de `armarGrok` y `prepararPerfil` (`motores/grok.ts`); si el encierro no se puede armar, la corrida no se lanza.
+
+**Linux: lo garantiza el kernel.** `pa` escribe un perfil propio en `$GROK_HOME/sandbox.toml` y lanza con `--sandbox <perfil>`. Grok aplica Landlock y bubblewrap a todo su proceso, o no arranca.
+
+- **Escribir** (`extends = "workspace"`): sólo el worktree, lo que git necesita de ese worktree, `~/.grok`, `/tmp` y los cachés de npm y cargo. El árbol principal queda de sólo lectura. bubblewrap prende `no_new_privs`: `sudo` no eleva.
+- **`--leer`** (`extends = "read-only"`, `workspace_write = false`): no escribe en el proyecto. Si la carpeta igual quedara escribible (un proyecto dentro de `/tmp`), Grok se niega a arrancar. Landlock no cubre permisos ni fechas de archivos, por eso además van `dontAsk`, las herramientas de escribir quitadas y `mkdir`, `touch` y los MCP negados.
+- **Secretos** (`deny`): los de `tapados` (encierro.ts) que existen al arrancar. Los comodines los resuelve `pa`: con uno sobre la carpeta personal Grok recorre todo y no arranca.
+- **Nombre del perfil:** `trama-{leer|escribir}-<hash de la carpeta>`. Grok lo guarda con la sesión y al retomarla exige el mismo, por eso es estable y `--seguir` no puede pasar de leer a escribir. Va entre marcas `# >>> trama` / `# <<< trama`; lo de la persona no se toca y los de carpetas que ya no están se sacan solos.
+- **Hace falta `bwrap`.** Sin él el chequeo dice que falta y no se lanza.
+
+**Windows: no hay aislamiento de disco**, sólo las reglas de Grok.
+
+- `--sandbox workspace --permission-mode dontAsk`, con un `--allow` por herramienta. `Edit` y `Write` quedan en las carpetas del perfil.
+- `--deny` contra elevar permisos, borrar carpetas, `git push`, `git stash` y leer los secretos (hasta 40, por el largo de la línea de comandos).
+- **La terminal no queda encerrada:** un comando que ninguna regla nombra puede escribir afuera del worktree.
+- Por eso **`--leer` no se ofrece con Grok en Windows**: `pa` sale 2 y `reparto` no lo elige para leer.
+
+**Límites conocidos, en las dos:** `auth.json` de Grok no se puede tapar en el perfil (el mismo proceso lo necesita), así que lo cubre la regla `--deny Read(<casa>/auth*)`, que frena la herramienta de leer y los comandos que Grok reconoce, no cualquier programa. Un secreto que aparece a mitad de la corrida no queda tapado.
+
+## Llamada, salida e hilo
+
+- Pedido por stdin (`-p -`), `--cwd <rutaTrabajo>`, `--no-memory --no-plan --no-subagents`, `--max-turns <N>`, `--disable-web-search` si `web === false`, y los shims de git y cargo en el `PATH`. En Linux, al escribir, `--always-approve`: el límite es el perfil.
+- **Sesión:** `-s <uuid>` nuevo por corrida (es el `.sid`) y `-r <uuid>` para `--seguir`. Grok no deja crear dos con el mismo id: una corrida relanzada estrena uno. Al pasar de Claude a Grok, o al revés, la conversación no se retoma: el otro no la tiene.
+- **Salida:** `--output-format streaming-messages-json` es casi el `stream-json` de Claude, y se lee con lo mismo (`hilo-stream.ts`, `workers-formato.ts`). `grokAJson` cubre lo distinto: en un error el texto viene en `errors[]`, `total_cost_usd` va en 0 y un proceso que muere antes no deja `result`.
 
 ## Cupo y `reparto`
 
-- **Sin lectura de cupo:** `grok usage` no muestra el uso del plan en modo CLI. Se marca «sin lectura» y se usa hasta que responda con error de límite (`cupo-grok.ts`), momento en el que queda agotado en `reparto` hasta la hora que indique (o 1 h por defecto) y el trabajo pasa al siguiente candidato.
-- **`reparto`:** sin sesión de Grok, no entra a `reparto` y no cambia nada de la selección existente. Con sesión, usa los datos de Artificial Analysis (`motor/datos/aa-foto.json`); si falta el modelo exacto (ej. `grok-4.6` cuando AA sólo tiene `grok-4.7`), estima hacia abajo desde el modelo Grok más cercano y lo dice en `motivo`. Regla de prudencia: sin historial propio (`medicion.tsv`: ≥ 5 corridas con ≥ 50 % ok en ese tipo), sólo entra en `lectura` y `mecanico`; con `-m` corre en cualquier tipo.
+- **Sin lectura de cupo:** `grok usage` dice el uso del plan, pero en modo comando a veces contesta que no puede, y su formato no está documentado. Hasta verlo con una sesión no se lee: sale «sin lectura» y se usa hasta que corte (`cupo-grok.ts`). Ahí `grok` queda agotado hasta la hora que diga (o 1 h) y el trabajo pasa al siguiente candidato.
+- **¿Hay sesión?** Sin `auth.json` no se lanza nada. Con él, `reparto` usa lo último que contestó `grok models` (`grok-sesion.json`, vale 10 minutos o hasta que `auth.json` cambie). Sólo la primera vez lo espera, hasta 4 s; después vuelve a preguntar mientras lee los otros cupos. `REPARTO_GROK=0` lo apaga.
+- **Sin sesión `reparto` no cambia en nada**: ni lo que elige ni lo que muestra.
+- **Calidad:** la de Artificial Analysis. Un modelo sin medir toma la del Grok anterior más cercano y lo dice en el motivo. Nunca la de uno más nuevo: si no hay anterior queda como estimada, que no se elige sola para código.
+- **Prudencia:** sin historial propio (5 corridas o más con 50 % ok en ese tipo) entra sólo en `lectura` y `mecanico`, en cualquier perfil. Vuelve si no queda nadie más. Con `-m` corre lo que sea.
 
 ## API que exporta la parte 1 para la parte 2
 
 - `hallarGrok()` (`app/electron/binario.ts`, re-exportada en `app/electron/grok.ts`)
 - `grokListo()` (`app/electron/cli/grok-modelos.ts`, re-exportada en `app/electron/grok.ts`)
 - `modelosGrok()` (`app/electron/cli/grok-modelos.ts`, re-exportada en `app/electron/grok.ts`)
-- `armarGrok(...)` (`app/electron/cli/pa/motores/llamada.ts`, re-exportada en `app/electron/grok.ts`)
+- `armarGrok(...)` y `prepararPerfil(...)`, que en Linux va antes y le da el `perfil` (`app/electron/cli/pa/motores/grok.ts`, re-exportada en `app/electron/grok.ts`)
