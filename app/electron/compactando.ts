@@ -8,7 +8,7 @@
 // Una marca que nadie sacó (al que compactaba lo mataron) vence sola: un único
 // timer, puesto para cuando le toca a la más vieja, y sólo mientras haya alguna.
 // Sin imports locales: lo prueba `tests/compactando.test.ts`.
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { mirarCarpeta, type Mirada } from "./mirar.ts";
 import { readdir, stat, unlink } from "node:fs/promises";
 import path from "node:path";
@@ -22,6 +22,21 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 
 /** id → epoch (s) de cuándo empezó a compactar. */
 export type Compactando = Record<string, number>;
+
+/**
+ * La marca, puesta o sacada por el main: un líder de la app que corre en un puente (Gemini, Codex) no tiene hooks, sólo dice por su
+ * stream que compacta, y la fila de la lista lee la marca. Sincrónica, para que no se crucen poner y sacar; nunca falla.
+ */
+export function marcarCompactando(dir: string, id: string, si: boolean): void {
+  if (!ID.test(id)) return;
+  try {
+    if (!si) return rmSync(path.join(dir, id), { force: true });
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, id), "");
+  } catch (err) {
+    silencio("compactando")(err);
+  }
+}
 
 export function crearCompactando(dir: string, alCambiar: (c: Compactando) => void, venceMs = VENCE_MS) {
   let w: Mirada | null = null;

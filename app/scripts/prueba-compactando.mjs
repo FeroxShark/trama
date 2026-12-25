@@ -5,8 +5,8 @@
 //  1. Compactar: corre `scripts/hook-compactando.sh` como lo corre Claude Code (PreCompact /
 //     PostCompact) para un worker y para el líder de terminal: las hojas tienen que aparecer
 //     en su chat; en la fila del worker, el anillo de "trabajando" deja su lugar al ícono y la
-//     palabra (y al terminar, al revés); la del líder sigue diciendo que corre (en la barra no
-//     tiene palabra propia para compactar). Un líder de la app lo dice por su stream ("compactá").
+//     palabra (y al terminar, al revés); la del líder cambia la corona por las hojas y dice
+//     "compacting". Un líder de la app lo dice por su stream ("compactá").
 //  2. El paso en curso: el líder de terminal trabaja (su transcript crece, un Bash cada 220 ms);
 //     con el trabajo cerrado, una sola línea que se reemplaza.
 //  3. Seguir el fondo: abierta, la lista sigue su último paso; si se sube se suelta, y al
@@ -179,11 +179,11 @@ const fila = (sel) => {
     onda: ve(".dw-ico .ui-girando"),
   };
 };
-/** La fila de un líder: si dice que corre (el anillo a la vista y la palabra para el lector de pantalla). */
+/** La fila de un líder: la palabra que se ve y si lleva las hojas de compactar. */
 const filaLider = (sel) => {
   const f = document.querySelector(sel);
   if (!f) return null;
-  return { corre: !!f.querySelector('[data-estado="corre"] .ui-girando')?.checkVisibility(), palabra: f.querySelector('.sr-only[data-estado="corre"]')?.textContent ?? null };
+  return { hojas: !!f.querySelector(".pt-hojas")?.checkVisibility(), palabra: [...f.querySelectorAll(".pal")].find((p) => p.checkVisibility())?.textContent ?? null };
 };
 /** La línea de compactar del chat abierto: su texto y si sus hojas se mueven (lecturas del transform, hasta 1 s). */
 const chat = async () => {
@@ -276,7 +276,7 @@ try {
   const c2 = await hasta(chat, 5);
   ok(c2?.hojas === 3 && c2.mueve && /Compacting conversation… \d+ s/.test(c2.texto), `PreCompact: el chat del líder lo dice, y hace cuánto: ${c2?.texto}`);
   const fl = await en(filaLider, FL);
-  ok(fl?.corre && fl.palabra === "Running", `y su fila sigue diciendo que corre: ${JSON.stringify(fl)}`);
+  ok(fl?.hojas && fl.palabra === "compacting", `y su fila lo dice, con su palabra: ${JSON.stringify(fl)}`);
   const r1 = await ritmoFluido(en(ritmo, 2000), 2000);
   ok(fluido(r1), `con las hojas moviéndose en el chat, el latido va a ${r1?.fps} pasos/s (hueco más largo: ${r1?.hueco} ms)`);
   hook("PostCompact", SID);

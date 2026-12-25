@@ -43,7 +43,13 @@ process.env.TRAMA_FALSO_MS_LENTO = "400";
 const lider = await import("../electron/lider.ts");
 type Ev = { sid: string; e: any };
 const eventos: Ev[] = [];
-lider.alEvento((sid, e) => eventos.push({ sid, e }));
+/** Los chats que, al decir "compactando", ya tenían la marca que lee la lista (compactando.ts). */
+const marcados = new Set<string>();
+const marca = (sid: string) => path.join(process.env.HILOS_STATE!, "compactando", sid);
+lider.alEvento((sid, e) => {
+  eventos.push({ sid, e });
+  if (e.tipo === "hace" && e.hace.que === "compactando" && existsSync(marca(sid))) marcados.add(sid);
+});
 after(async () => {
   await lider.cerrarTodos(true);
   rmSync(tmp, { recursive: true, force: true });
@@ -236,6 +242,9 @@ test("/compact en un líder de Gemini compacta de verdad la conversación de agy
   assert.equal(l.args[l.args.indexOf("--conversation") + 1], conversacion);
   // La vista: "compactando" y después el aviso de compactó, con lo que pesaba (el contexto del turno anterior).
   assert.ok(de(sid, "hace").some((h) => h.hace.que === "compactando"));
+  // Sin hooks, la marca de la lista la pone la app, y la saca al terminar.
+  assert.ok(marcados.has(sid), "mientras compacta, su fila lo puede decir");
+  assert.equal(existsSync(marca(sid)), false, "y al terminar no queda");
   const compacto = de(sid, "aviso").slice(avisos0).map((a) => a.aviso).find((a) => a.clase === "compacto");
   assert.deepEqual(compacto, { clase: "compacto", auto: false, antes: 5001 });
   // El transcript lo anota como el de Claude: lo lee la conversación al abrirla de nuevo.

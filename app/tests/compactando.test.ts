@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { crearCompactando, type Compactando } from "../electron/compactando.ts";
+import { crearCompactando, marcarCompactando, type Compactando } from "../electron/compactando.ts";
 
 const HOOK = path.join(import.meta.dirname, "..", "scripts", "hook-compactando.sh");
 
@@ -108,5 +108,20 @@ test("compactando: una marca que nadie sacó vence sola y avisa", async () => {
   assert.ok(await hasta(() => avisos.length === 2 && Object.keys(avisos[1]).length === 0), "venció sin que nadie la saque");
   assert.ok(await hasta(() => readdirSync(dir).length === 0), "y se borró");
   c.cerrar();
+  rmSync(estado, { recursive: true });
+});
+
+// La marca que pone el main para un chat de la app sin hooks (Gemini, Codex).
+test("compactando: la marca puesta por la app se lee como la del hook y se saca; un id que no es un nombre no escribe nada", async () => {
+  const estado = temporal();
+  const dir = path.join(estado, "compactando");
+  marcarCompactando(dir, "s-gemini", false);
+  assert.equal(existsSync(dir), false, "sacar lo que no está no crea nada");
+  marcarCompactando(dir, "s-gemini", true);
+  assert.deepEqual(Object.keys(await crearCompactando(dir, () => {}).leer()), ["s-gemini"]);
+  marcarCompactando(dir, "s-gemini", false);
+  marcarCompactando(dir, "../afuera", true);
+  assert.deepEqual(readdirSync(dir), []);
+  assert.equal(existsSync(path.join(estado, "afuera")), false);
   rmSync(estado, { recursive: true });
 });

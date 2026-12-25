@@ -10,6 +10,7 @@
 // se lo trae (`traer`): se cierra ese `claude`, por su pid exacto, y sigue acá.
 import { ausenciaSana, diasEnteros, type Ausencia } from "./ausencia.ts";
 import { quitarAusentes, sumarAusentes } from "./plan-dia.ts";
+import { marcarCompactando } from "./compactando.ts";
 import { lineaModoLider, olvidarModoLider } from "./modo-lider.ts";
 import { rutaPlan } from "./cli/reparto.ts";
 import { claudeActual } from "./claude-actual.ts";
@@ -134,6 +135,8 @@ import { guardadoSeguro, textoConReintento } from "./reintento.ts";
 
 const HOME = os.homedir();
 const ARCHIVO = path.join(ESTADO, "lideres.json");
+/** Donde mira compactando.ts (nucleo.ts). */
+const DIR_COMPACTANDO = path.join(ESTADO, "compactando");
 /** `claude` real, o el falso para las pruebas. */
 const CLAUDE = resolverClaude(process.env, HOME);
 /** El puente de un líder de Gemini (electron/agy-puente.ts): habla como `claude -p` y por dentro corre `agy`. Mismo tipo de archivo que éste (`.js` compilado, `.ts` en las pruebas). */
@@ -966,6 +969,11 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           // Los de Claude lo hacen con su hook (hook-compactando.mjs).
           if (clase !== "claude") void olvidarModoLider(g.sid, PA_STATE);
         }
+        // La marca de la lista (compactando.ts): en Claude la pone y la saca su hook. Se saca también al cerrar el turno, por si no llegó a compactar.
+        if (clase !== "claude") {
+          if (e.tipo === "hace" && e.hace.que === "compactando") marcarCompactando(DIR_COMPACTANDO, g.sid, true);
+          else if (e.tipo === "fin" || (e.tipo === "aviso" && e.aviso.clase === "compacto")) marcarCompactando(DIR_COMPACTANDO, g.sid, false);
+        }
         if (e.tipo === "mensaje" && e.texto && (clase === "claude" || clase === "gemini" || clase === "codex") && !local && !extra.ollama && notaCompactarGuardado()) {
           const nota = extraerNotaDeTexto(e.texto);
           if (nota) {
@@ -1087,6 +1095,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
     barrerEtiqueta(etiqueta);
     if (procs.get(g.sid) !== x) return;
     procs.delete(g.sid);
+    if (clase !== "claude") marcarCompactando(DIR_COMPACTANDO, g.sid, false);
     // Ya no tiene proceso: no es uno que trama se haya cortado con él vivo (`marcarCortados`).
     delete g.corriendo;
     const dijo = error === textoT("main.chatSinMemoria") ? "" : x.stderr.trim().split("\n").filter(Boolean).slice(-2).join(" · ");
