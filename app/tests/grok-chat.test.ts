@@ -2,7 +2,7 @@
 // stream, muestra las herramientas, pide permiso a la ventana y respeta el sí y el no, los cuatro modos, la guardia y el candado de secretos; se
 // para, se retoma tras cerrar Trama, y dice en palabras que falta la sesión o el cupo. Nunca el `grok` de verdad ni la carpeta de Grok de la persona.
 import { after, test as testComun } from "node:test";
-import { testPosix as test } from "./plataforma.ts";
+import { testPosix as test, testPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -301,8 +301,60 @@ testComun("los argumentos en Windows: rutas con barra normal en las reglas y nad
   const reglas = r.args.filter((_x, i) => r.args[i - 1] === "--deny");
   assert.ok(reglas.includes("Edit"));
   assert.ok(reglas.every((x) => !x.includes("\\")), reglas.find((x) => x.includes("\\")));
-  assert.ok(reglas.some((x) => /^Read\(C:\/Users\/ana\/\.ssh/.test(x)));
+  assert.ok(reglas.includes("Read(**/.ssh/**)"));
+  assert.ok(reglas.some((x) => /^Read\(C:\/Users\/ana\/AppData\/Local\/trama\/config\//.test(x)), "las claves de Trama, con su ruta entera");
+  assert.ok(r.args.join(" ").length < 20_000, "entra holgado en la línea de comandos de Windows");
   assert.equal(r.env.XAI_API_KEY, undefined);
   assert.equal(r.env.GROK_CONFIG, undefined);
   assert.equal(r.env.PA_JEFE_ID, "s");
+});
+
+// --- el candado de secretos: las reglas de Grok y `esSecreto` son la misma lista ----------------------------------
+
+const S = await import("../electron/archivos-secretos.ts");
+/** Un patrón de Grok como expresión: `**` cruza carpetas, `*` y `?` no. */
+const comoRe = (g: string) =>
+  new RegExp(`^${g.replace(/[.+^$|\\(){}[\]]/g, "\\$&").replace(/\*\*\/|\*\*|\*|\?/g, (m) => (m === "**/" ? "(?:.*/)?" : m === "**" ? ".*" : m === "*" ? "[^/]*" : "[^/]"))}$`);
+const ejemplo = (g: string) => g.replace(/\*\*\//g, "/otra/carpeta/").replace(/\*\*/g, "adentro").replace(/\*/g, "z").replace(/\?/g, "q");
+const casaL = "/home/ana";
+const envL = { TRAMA_CLAVES: "/mnt/x/mis-llaves", CODEX_HOME: "/mnt/x/codex", GROK_HOME: "/mnt/x/grok", XDG_DATA_HOME: "/mnt/x/datos", TRAMA_CUENTAS: path.join(tmp, "cuentas-candado.json") };
+writeFileSync(envL.TRAMA_CUENTAS, JSON.stringify({ cuentas: [{ id: "a", proveedor: "claude", dir: "/mnt/x/cuenta-a" }, { id: "b", proveedor: "google", dir: "/mnt/x/cuenta-b" }] }));
+const leidas = () => G.reglasSecretosGrok(envL, casaL, "linux").map((r) => /^Read\((.*)\)$/.exec(r)![1]!);
+const movidas = () => S.clavesMovidas({ env: envL, home: casaL, plat: "linux" });
+const negada = (ruta: string) => leidas().some((g) => comoRe(g).test(ruta));
+
+testPosix("candado: todo lo que Grok tiene prohibido leer es un secreto para Trama", () => {
+  // La única regla propia: lo que Grok deje al lado de su sesión.
+  const solas = new RegExp(`^${envL.GROK_HOME}/auth\\*$|trama/cuentas(/\\*\\*)?$`);
+  for (const g of leidas().filter((g) => !solas.test(g))) assert.ok(S.esSecreto(ejemplo(g), movidas()), `${g} está sólo en las reglas de Grok`);
+});
+
+testPosix("candado: todo lo que Trama considera secreto, Grok no lo puede leer", () => {
+  for (const r of S.REGLAS_DE_NOMBRE) {
+    assert.ok(r.globs.length, `${r.re} no tiene patrón para Grok`);
+    for (const g of r.globs) {
+      assert.match(ejemplo(g).split("/").pop()!, r.re, `${g} no es de ${r.re}`);
+      assert.ok(negada(`${casaL}/proyecto/${ejemplo(g)}`), g);
+    }
+  }
+  for (const l of [...S.CLAVES_DE_CASA, ...S.FORMATOS, ...S.LUGARES, ...S.CLAVES_DE_TRAMA.map((f) => `.config/trama/${f}`)]) {
+    const e = ejemplo(l);
+    assert.ok(negada(`${casaL}/${e}`) && negada(`${casaL}/${e}/adentro`), l);
+  }
+  for (const m of movidas()) assert.ok(negada(ejemplo(m)), m);
+});
+
+testPosix("candado: los archivos que encontró la revisión", () => {
+  const rutas = [
+    ".claude/.credentials.json", ".grok/mcp_credentials.json", ".config/gcloud/application_default_credentials.json", ".azure/msal_token_cache.json",
+    ".ssh/id_ecdsa", "llaves/id_ecdsa", "llaves/id_ecdsa_sk", "llaves/id_dsa", "c/firma.p12", "c/firma.pfx", "c/claves.kdbx", "c/sitio.ppk", "p/credentials", "p/credentials.yaml", "p/secrets.json", "p/secrets",
+    ".bash_history", ".zsh_history", ".python_history", ".zhistory", ".local/share/fish/fish_history", ".local/share/powershell/PSReadLine/ConsoleHost_history.txt",
+    "AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/ConsoleHost_history.txt",
+  ];
+  for (const r of rutas) {
+    assert.ok(S.esSecreto(`${casaL}/${r}`, movidas()), `${r} no es secreto para Trama`);
+    assert.ok(negada(`${casaL}/${r}`), `Grok puede leer ${r}`);
+  }
+  for (const m of [`${envL.CODEX_HOME}/auth.json`, envL.TRAMA_CLAVES, `${envL.GROK_HOME}/mcp_credentials.json`, "/mnt/x/cuenta-a/.credentials.json", "/mnt/x/cuenta-b/.gemini/oauth_creds.json"]) assert.ok(negada(m), m);
+  for (const libre of ["proyecto/src/app.ts", "proyecto/README.md", "proyecto/package.json"]) assert.ok(!negada(`${casaL}/${libre}`), libre);
 });

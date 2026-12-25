@@ -4,7 +4,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { open, readlink, realpath, type FileHandle } from "node:fs/promises";
 import path from "node:path";
-import { esArchivoSecreto, EXT_CODIGO } from "./cli/pa/motores/privacidad.ts";
+import { esArchivoSecreto, EXT_CODIGO, REGLAS_ESENCIALES, type ReglaDeNombre } from "./cli/pa/motores/privacidad.ts";
 import { configTrama, homeDe, plataformaActual, type Plataforma } from "./rutas.ts";
 
 type Env = Record<string, string | undefined>;
@@ -17,7 +17,7 @@ type Env = Record<string, string | undefined>;
 export const CLAVES_DE_CASA = `
   .ssh .aws .gnupg .secretos .netrc .git-credentials .config/git/credentials .npmrc .yarnrc.yml .pypirc .cargo/credentials .cargo/credentials.toml
   .config/gh/hosts.yml .docker/config.json .kube .pgpass .my.cnf .password-store .local/share/keyrings .claude.json .codex/auth.json
-  .gemini/oauth_creds.json .gemini/antigravity-cli/antigravity-oauth-token .local/share/opencode/auth.json .grok/auth.json`
+  .gemini/oauth_creds.json .gemini/antigravity-cli/antigravity-oauth-token .local/share/opencode/auth.json .grok/auth.json .grok/mcp_credentials.json`
   .trim()
   .split(/\s+/);
 
@@ -35,14 +35,21 @@ const PLANTILLA_ENV = /(^|[._-])(example|ejemplo|sample|template|plantilla)\.env
  * intérpretes (ahí quedan claves escritas a mano) y lo que guarda Firefox. Van acá y no en `esArchivoSecreto` porque aquélla decide además qué
  * repos no se mandan a otra empresa: sumarlos cambiaría a qué motor va un repo.
  */
-const NOMBRES = [
-  /\.env$/i,
-  /^\.envrc$/i,
-  /\.ppk$/i,
-  /^\.\w+[_-]history([.-].*)?$/i,
-  /^(\.[rz]history|\.histfile|fish_history|consolehost_history\.txt)$/i,
-  /^(logins(-backup)?\.json|key[34]\.db|cookies\.sqlite(-wal)?)$/i,
+const NOMBRES: ReglaDeNombre[] = [
+  { re: /\.env$/i, globs: ["**/*.env"] },
+  { re: /^\.envrc$/i, globs: ["**/.envrc"] },
+  { re: /\.ppk$/i, globs: ["**/*.ppk"] },
+  { re: /^\.\w+[_-]history([.-].*)?$/i, globs: ["_", "-"].flatMap((u) => ["", ".*", "-*"].map((cola) => `**/.*${u}history${cola}`)) },
+  // Con las mayúsculas con las que se escriben: en Linux el patrón las distingue.
+  { re: /^(\.[rz]history|\.histfile|fish_history|consolehost_history\.txt)$/i, globs: [".rhistory", ".Rhistory", ".zhistory", ".histfile", "fish_history", "ConsoleHost_history.txt"].map((n) => `**/${n}`) },
+  { re: /^(logins(-backup)?\.json|key[34]\.db|cookies\.sqlite(-wal)?)$/i, globs: ["logins.json", "logins-backup.json", "key3.db", "key4.db", "cookies.sqlite", "cookies.sqlite-wal"].map((n) => `**/${n}`) },
 ];
+
+/** `credentials` o `secret` a secas o con una extensión que no es de código. */
+const SUELTOS: ReglaDeNombre = { re: /^(credential|secret)(\.|$)/, globs: ["credential", "secret"].flatMap((n) => [`**/${n}`, `**/${n}.*`]) };
+
+/** Todas las reglas que tapan por el nombre, para quien no puede correr `esSecreto` (las reglas de Grok). */
+export const REGLAS_DE_NOMBRE: ReglaDeNombre[] = [...REGLAS_ESENCIALES, ...NOMBRES, SUELTOS];
 
 /**
  * ¿Se tapa por el nombre? La regla de `esArchivoSecreto` más `NOMBRES`, salvo las plantillas y el código que se llama así (`secrets.py`,
@@ -50,7 +57,7 @@ const NOMBRES = [
  * comando): `pa` busca los archivos al lanzar.
  */
 export const seTapa = (nombre: string): boolean =>
-  (esArchivoSecreto(nombre) && !(/^(secrets|credentials)/.test(nombre) && EXT_CODIGO.test(nombre))) || (NOMBRES.some((r) => r.test(nombre)) && !PLANTILLA_ENV.test(nombre));
+  (esArchivoSecreto(nombre) && !(/^(secrets|credentials)/.test(nombre) && EXT_CODIGO.test(nombre))) || (NOMBRES.some((r) => r.re.test(nombre)) && !PLANTILLA_ENV.test(nombre));
 
 /** Dónde guarda la sesión cada proveedor, adentro de la carpeta propia de una cuenta agregada (`entorno`, cli/cuentas.ts). */
 const CLAVES_DE_CUENTA: Record<string, string[]> = {
@@ -95,27 +102,38 @@ const partesDe = (ruta: string): string[] => ruta.toLowerCase().split(/[\\/]/).f
 const TRAMA_NO_SE_MUESTRA = [...CLAVES_DE_TRAMA.filter((f) => f !== "cuentas"), ...Object.values(CLAVES_DE_CUENTA).flatMap((l) => l.map((f) => `cuentas/*/${f}`))];
 
 /**
- * Se buscan en cualquier parte de la ruta y no sólo en la carpeta personal: así valen igual `C:\Users\ana`, `/mnt/c/Users/ana` y una copia de
- * respaldo. Además de lo compartido, lo que en el encierro tapa Claude Code por su cuenta y los lugares de Windows.
+ * Los lugares de claves. Se buscan en cualquier parte de la ruta y no sólo en la carpeta personal: así valen igual `C:\Users\ana`,
+ * `/mnt/c/Users/ana` y una copia de respaldo. Además de lo compartido, lo que en el encierro tapa Claude Code por su cuenta y los lugares de
+ * Windows.
  */
-const NO_SE_MUESTRAN: string[][] = [
-  ...CLAVES_DE_CASA,
-  ...FORMATOS,
-  ...[".config/trama", "appdata/local/trama/config"].flatMap((d) => TRAMA_NO_SE_MUESTRA.map((f) => `${d}/${f}`)),
+export const LUGARES: string[] = [
+  ...[".config/trama", "AppData/Local/trama/config"].flatMap((d) => TRAMA_NO_SE_MUESTRA.map((f) => `${d}/${f}`)),
   ".credentials.json",
   ".config/gcloud",
   ".azure",
-  "appdata/roaming/gcloud",
-  "appdata/roaming/github cli/hosts.yml",
+  "AppData/Roaming/gcloud",
+  "AppData/Roaming/GitHub CLI/hosts.yml",
   // El historial de PowerShell, en Windows y en Linux.
+  "PSReadLine",
   "psreadline",
-].map(partesDe);
+];
+const NO_SE_MUESTRAN: string[][] = [...CLAVES_DE_CASA, ...FORMATOS, ...LUGARES].map(partesDe);
 
 /** ¿`parte` cumple con `patron`, que puede llevar un `*` al principio o al final? */
 const cumple = (parte: string, patron: string): boolean =>
   patron.startsWith("*") ? parte.endsWith(patron.slice(1)) : patron.endsWith("*") ? parte.startsWith(patron.slice(0, -1)) : parte === patron;
 
 const contiene = (partes: string[], patron: string[]): boolean => partes.some((_, i) => i + patron.length <= partes.length && patron.every((p, k) => cumple(partes[i + k]!, p)));
+
+/**
+ * Todo lo anterior como patrones (`**`, `*`), relativos a cualquier carpeta: para Grok, que sólo entiende reglas (grok-lider.ts). Lo de agy va
+ * entero, con `brain/`: no se puede decir «menos ésa» y Grok no tiene qué leer ahí. Las claves que están movidas salen de `clavesMovidas`.
+ */
+export function globsSecretos(): string[] {
+  const lugares = [...CLAVES_DE_CASA, ...FORMATOS, ...LUGARES, ...CLAVES_DE_TRAMA.map((f) => `.config/trama/${f}`)];
+  const agy = ["**/.gemini/mcp_config.json", "**/.gemini/**/mcp_config.json", "**/.gemini/antigravity-cli/**"];
+  return [...new Set([...REGLAS_DE_NOMBRE.flatMap((r) => r.globs), ...lugares.flatMap((l) => [`**/${l}`, `**/${l}/**`]), ...agy])];
+}
 
 /** De la carpeta de agy sólo se muestra `brain/`, donde deja sus planes e imágenes. Su `mcp_config.json` (con claves de servidores) va en `.gemini`. */
 function esDeAgy(partes: string[]): boolean {
@@ -133,7 +151,8 @@ export function clavesMovidas(o: { env?: Env; home?: string; plat?: Plataforma }
   return [
     ...TRAMA_NO_SE_MUESTRA.map((f) => path.join(trama, f)),
     ...(env.TRAMA_CLAVES ? [path.resolve(env.TRAMA_CLAVES)] : []),
-    ...[env.CODEX_HOME, env.GROK_HOME].flatMap((d) => (d ? [path.resolve(d, "auth.json")] : [])),
+    ...(env.CODEX_HOME ? [path.resolve(env.CODEX_HOME, "auth.json")] : []),
+    ...(env.GROK_HOME ? ["auth.json", "mcp_credentials.json"].map((f) => path.resolve(env.GROK_HOME!, f)) : []),
     ...(env.XDG_DATA_HOME ? [path.resolve(env.XDG_DATA_HOME, "opencode", "auth.json")] : []),
     ...clavesDeCuentas({ env, home }),
   ];

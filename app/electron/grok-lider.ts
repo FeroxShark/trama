@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { PedidoPermiso } from "./acp.ts";
-import { CLAVES_DE_CASA, CLAVES_DE_TRAMA, esSecreto } from "./archivos-secretos.ts";
+import { CLAVES_DE_TRAMA, clavesMovidas, esSecreto, globsSecretos } from "./archivos-secretos.ts";
 import { entornoAgy } from "./binario.ts";
 import { grokSinCupo } from "./cli/pa/cupo-grok.ts";
 import { entornoConsultaGrok, esModeloGrokValido, grokHome, sinSesionGrok } from "./cli/grok-modelos.ts";
@@ -23,16 +23,17 @@ export function parsearGrok(modelo: string): string | null {
   return m && esModeloGrokValido(m[1]!) ? m[1]!.toLowerCase() : null;
 }
 
-/** Los nombres de archivos de claves, en cualquier carpeta. */
-const POR_NOMBRE = ["**/.env", "**/.env.*", "**/*.env", "**/.envrc", "**/.secretos/**", "**/*.secreto", "**/*.pem", "**/*.key", "**/id_rsa*", "**/id_ed25519*"];
-
-/** Los secretos como reglas de Grok: leer no pide permiso, así que ahí el candado son éstas. */
+/**
+ * Los secretos como reglas de Grok: leer no pide permiso, así que ahí el candado son éstas. Salen de la misma lista que `esSecreto` y
+ * `clavesMovidas` (archivos-secretos.ts): se agregan allá, no acá.
+ */
 export function reglasSecretosGrok(env: Env, home: string, plat: Plataforma = plataformaActual()): string[] {
   const limpia = (f: string) => f.replace(/\\/g, "/").replace(/[[\]{}()]/g, "?");
-  const casas = CLAVES_DE_CASA.filter((x) => x !== ".secretos" && x !== ".grok/auth.json").map((x) => `${limpia(home)}/${x}`);
-  const trama = CLAVES_DE_TRAMA.map((x) => `${limpia(configTrama(env, home, plat))}/${x}`);
-  const rutas = [...POR_NOMBRE, ...[...casas, ...trama].flatMap((x) => [x, `${x}/**`]), `${limpia(grokHome(env, home, plat))}/auth*`];
-  return rutas.map((x) => `Read(${x})`);
+  // Las movidas pueden ser un archivo o una carpeta. La carpeta de cuentas de Trama va entera, como en el encierro de los lectores.
+  const movidas = [...clavesMovidas({ env, home, plat }), ...CLAVES_DE_TRAMA.map((x) => path.join(configTrama(env, home, plat), x))].map(limpia);
+  // Y lo que Grok deje al lado de su sesión.
+  const rutas = [...globsSecretos(), ...movidas.flatMap((x) => [x, `${x}/**`]), `${limpia(grokHome(env, home, plat))}/auth*`];
+  return [...new Set(rutas)].map((x) => `Read(${x})`);
 }
 
 /** Argumentos y entorno del `grok` de un chat. `guardia`: la carpeta del plugin con el hook (`ponerPluginGuardia`). */

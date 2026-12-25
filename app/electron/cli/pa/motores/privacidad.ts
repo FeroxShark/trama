@@ -27,18 +27,32 @@ export function secretoEn(t: string): string {
   return "";
 }
 
+/** Una regla por el nombre y los patrones de Grok que la dicen (`electron/grok-lider.ts`): van juntos para que no se desparejen. */
+export type ReglaDeNombre = { re: RegExp; globs: string[] };
+
 /** El formato de secretos de la casa: la extensión `.secreto` o cualquier cosa dentro de una carpeta `.secretos/`. */
 const FORMATO_SECRETO = /(^|[\\/])\.secretos[\\/]|\.secreto$/i;
+
+const exacto = (s: string) => s.replace(/\./g, "\\.");
+const EXTENSIONES = ["pem", "key", "p12", "pfx", "kdbx", "keystore", "llave"];
+const PREFIJOS = ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials", "secrets"];
+
+/** Las de `esArchivoSecreto` que miran sólo el nombre. */
+export const REGLAS_ESENCIALES: ReglaDeNombre[] = [
+  ...[".env", ".netrc", "claves.env"].map((n) => ({ re: new RegExp(`^${exacto(n)}$`), globs: [`**/${n}`] })),
+  { re: /^\.env\./, globs: ["**/.env.*"] },
+  { re: new RegExp(`\\.(${EXTENSIONES.join("|")})$`), globs: EXTENSIONES.map((x) => `**/*.${x}`) },
+  { re: new RegExp(`^(${PREFIJOS.join("|")})`), globs: PREFIJOS.map((x) => `**/${x}*`) },
+  // Un `id_…` sin punto. El patrón no puede decir «sin punto» y tapa de más.
+  { re: /^id_[^.]*$/, globs: ["**/id_*"] },
+];
 
 /** ¿Es de secretos? Recibe un nombre o una ruta (el `case` del bash, en orden, más el formato `.secreto`/`.secretos/`). */
 export function esArchivoSecreto(ruta: string): boolean {
   if (FORMATO_SECRETO.test(ruta)) return true;
   const nombre = ruta.slice(Math.max(ruta.lastIndexOf("/"), ruta.lastIndexOf("\\")) + 1);
   if (/\.(example|sample|template|dist|pub)$/.test(nombre)) return false;
-  if (nombre === ".env" || nombre.startsWith(".env.") || nombre === ".netrc" || nombre === "claves.env") return true;
-  if (/\.(pem|key|p12|pfx|kdbx|keystore|llave)$/.test(nombre)) return true;
-  if (/^(id_rsa|id_dsa|id_ecdsa|id_ed25519|credentials|secrets)/.test(nombre)) return true;
-  return nombre.startsWith("id_") && !nombre.includes(".");
+  return REGLAS_ESENCIALES.some((r) => r.re.test(nombre));
 }
 
 // Nombre de secretos con extensión de código (`secrets.py`, `credentials.ts`): ahí el nombre no alcanza, mira el contenido.
