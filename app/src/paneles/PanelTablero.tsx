@@ -68,8 +68,16 @@ export function PanelTablero({ carpeta, slugs, datos, error, alCambiar }: Props)
   };
 
   const [ultima, setUltima] = useState<Contestada | null>(null);
-  // Lo contestado no se ofrece de nuevo hasta la próxima lectura del tablero (si no se pudo refrescar, seguía ahí con sus botones).
-  const [idas, setIdas] = useState<{ datos: Tablero | null; ids: ReadonlySet<ItemId> }>({ datos: null, ids: new Set() });
+  // Lo contestado no se ofrece de nuevo mientras el tablero todavía lo traiga sin respuesta (p. ej. si el refresco tarda o falla).
+  const [idas, setIdas] = useState<ReadonlySet<ItemId>>(() => new Set());
+  useEffect(() => {
+    setIdas((s) => {
+      if (!s.size) return s;
+      const vivas = new Set(g.preguntas.map((i) => i.id));
+      const quedan = [...s].filter((id) => vivas.has(id));
+      return quedan.length === s.size ? s : new Set(quedan);
+    });
+  }, [g.preguntas]);
   // Lo escrito y sin mandar en cada pregunta: vive acá para que esté otra vez al deshacer.
   const [escrito, setEscrito] = useState<Readonly<Record<string, string>>>({});
   const reloj = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -82,18 +90,22 @@ export function PanelTablero({ carpeta, slugs, datos, error, alCambiar }: Props)
   const contestar = async (i: Item, r: { opcion: string } | { texto: string }) => {
     if (!(await hacer(i.id, () => fuenteTablero.responder(i.id, { tipo: "pregunta", ...r })))) return;
     if (ultima && ultima.i.id !== i.id) escribir(ultima.i.id, "");
-    setIdas((x) => ({ datos, ids: new Set(x.datos === datos ? x.ids : []).add(i.id) }));
+    setIdas((s) => new Set(s).add(i.id));
     setUltima({ i, texto: "texto" in r ? r.texto : (i.opciones.find((o) => o.id === r.opcion)?.texto ?? r.opcion) });
     contarPlazo();
   };
   const deshacer = async ({ i }: Contestada) => {
     clearTimeout(reloj.current);
     if (!(await hacer(i.id, () => fuenteTablero.responder(i.id, null)))) return contarPlazo();
-    setIdas((x) => ({ ...x, ids: new Set([...x.ids].filter((id) => id !== i.id)) }));
+    setIdas((s) => {
+      const n = new Set(s);
+      n.delete(i.id);
+      return n;
+    });
     // Si mientras tanto se contestó otra, su «Deshacer» se queda.
     setUltima((u) => (u?.i.id === i.id ? null : u));
   };
-  const preguntas = idas.datos === datos ? g.preguntas.filter((i) => !idas.ids.has(i.id)) : g.preguntas;
+  const preguntas = idas.size ? g.preguntas.filter((i) => !idas.has(i.id)) : g.preguntas;
   const cerrar = (i: Item) => hacer(i.id, () => fuenteTablero.cerrar(i.id));
 
   return (
