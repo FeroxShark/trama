@@ -943,6 +943,6 @@ test("desde lejos los canales que leen archivos sólo abren lo permitido; la ven
   writeFileSync(path.join(casa, ".config", "proyectos", "registry.json"), JSON.stringify({ projects: [{ name: "oculto", path: repo }] }));
   const { registro } = await import("../electron/registro.ts");
   const slug = (await registro())[0]!.slug;
-  for (const c of ["orq:agentsLeer", "orq:mdPlan", "orq:mdEstado"]) await assert.rejects(async () => lejos(c, slug), /en la PC|on the computer/, c);
+  for (const c of ["orq:agentsLeer", "orq:mdPlan", "orq:mdEstado"]) await assert.rejects(async () => lejos(c, slug), /main\.enPc/, c);
   assert.equal(await fn("orq:agentsLeer")({}, slug), "DOS\n");
 });
