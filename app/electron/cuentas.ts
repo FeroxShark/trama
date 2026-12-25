@@ -100,8 +100,9 @@ export async function sondearGrok(d: Deps): Promise<Cuenta> {
   const bin = hallarGrok(d.env, d.home, d.esEjecutable, d.plat);
   if (!bin) return sin(false);
   const base = { env: d.env, home: d.home, plat: d.plat };
-  const hayArchivo = tieneArchivoSesionGrok(d.env, d.home, d.plat);
-  const sabido = hayArchivo ? veredictoGrok(base) : null;
+  // Sin archivo de sesión no hay nada que preguntar: no se lanza el programa.
+  if (!tieneArchivoSesionGrok(d.env, d.home, d.plat)) return sin(true);
+  const sabido = veredictoGrok(base);
   if (sabido?.vigente && sabido.claro && sabido.listo) return { instalado: true, logueado: true, cuenta: null, error: null };
   const r = await d.correr(bin, ["models", "--no-auto-update"], { ...entornoConsultaGrok(d.env), PATH: pathConLocal(d.env, d.home, d.plat) }, TOPE_GROK);
   if (r.noExiste) return sin(false);
@@ -110,12 +111,27 @@ export async function sondearGrok(d: Deps): Promise<Cuenta> {
   if (sinSesionGrok(dicho)) return sin(true);
   if (r.code !== 0 || !parsearModelosGrok(dicho).modelos.length) return sin(true, ultimaLinea(r.stderr) || ultimaLinea(r.stdout) || textoT("main.grokRoto"));
   // Queda anotado (la sesión y los modelos): `reparto` no lo vuelve a preguntar.
-  if (hayArchivo) await grokListo({ ...base, buscar: () => bin, forzar: true, correrModelos: async () => ({ codigo: 0, salida: dicho }) });
+  await grokListo({ ...base, buscar: () => bin, forzar: true, correrModelos: async () => ({ codigo: 0, salida: dicho }) });
   return { instalado: true, logueado: true, cuenta: null, error: null };
 }
 
-export async function estadoCuentas(d: Deps, leerAgy = () => sondearAgy(d)): Promise<EstadoCuentas> {
-  const [claude, agy, codex, grok] = await Promise.all([sondearClaude(d), leerAgy(), sondearCodex(d), sondearGrok(d)]);
+/** Cuánto se espera a Grok después de que contestaron los demás. */
+export const GRACIA_GROK_MS = 300;
+
+/** Un solo sondeo a la vez: si uno tarda, la consulta siguiente espera ése y no lanza otro programa. */
+export function deAUno<T>(f: () => Promise<T>): () => Promise<T> {
+  let enCurso: Promise<T> | null = null;
+  return () => (enCurso ??= f().finally(() => (enCurso = null)));
+}
+
+export async function estadoCuentas(d: Deps, leerAgy = () => sondearAgy(d), leerGrok = () => sondearGrok(d)): Promise<EstadoCuentas> {
+  const deGrok = leerGrok().catch(() => sin(true, textoT("main.grokRoto")));
+  const [claude, agy, codex] = await Promise.all([sondearClaude(d), leerAgy(), sondearCodex(d)]);
+  // Un `grok` lento o colgado no demora a los otros: sale lo último que se supo, o «no contestó», y la próxima consulta trae lo que haya dicho.
+  const mientras = () => (veredictoGrok({ env: d.env, home: d.home, plat: d.plat })?.listo ? { ...sin(true), logueado: true } : sin(true, textoT("main.grokTiempo")));
+  let reloj: NodeJS.Timeout | undefined;
+  const grok = await Promise.race([deGrok, new Promise<Cuenta>((ok) => (reloj = setTimeout(() => ok(mientras()), GRACIA_GROK_MS)))]);
+  clearTimeout(reloj);
   return { version: 1, claude, agy, codex, grok };
 }
 
@@ -171,7 +187,8 @@ export function crearSondeoAgy(sondear: () => Promise<Cuenta>, ahora: () => numb
 const depsReales = (): Deps => ({ env: process.env, home: os.homedir(), correr: correrReal });
 const sondeoAgy = crearSondeoAgy(() => sondearAgy(depsReales()));
 export const programarSondeoAgy = sondeoAgy.programar;
-export const cuentasDeEstaMaquina = () => estadoCuentas(depsReales(), sondeoAgy.leer);
+const sondeoGrok = deAUno(() => sondearGrok(depsReales()));
+export const cuentasDeEstaMaquina = () => estadoCuentas(depsReales(), sondeoAgy.leer, sondeoGrok);
 
 /** Lo que llega del main, validado en el renderer o en la carcasa: sólo estas formas. */
 export const cuentaValida = (x: unknown): Cuenta => {

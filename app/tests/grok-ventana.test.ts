@@ -9,7 +9,7 @@ import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { correrReal, sondearGrok, type Deps, type Salida } from "../electron/cuentas.ts";
+import { correrReal, deAUno, estadoCuentas, sondearGrok, type Deps, type Salida } from "../electron/cuentas.ts";
 import { grokListo, grokSinLanzar } from "../electron/grok.ts";
 import { enlaceOficialGrok } from "../electron/grok-enlace.ts";
 import { crearLoginGrok, leerLoginGrok, type DepsLoginGrok, type FaseGrok } from "../electron/grok-login.ts";
@@ -66,13 +66,50 @@ test("la fila de Grok: sin instalar, sin sesión, conectado, roto y sin contesta
   const falta = caso("bien");
   assert.deepEqual(await sondearGrok({ ...deps(falta), env: { ...falta.env, HILOS_GROK: undefined, PATH: "/nada" }, esEjecutable: () => false }), { instalado: false, logueado: false, cuenta: null, error: null });
   assert.deepEqual(await sondearGrok(deps(caso("sin-sesion"))), { instalado: true, logueado: false, cuenta: null, error: null });
-  const roto = await sondearGrok(deps(caso("roto")));
+  const conArchivo = (modo: string) => {
+    const c = caso(modo);
+    writeFileSync(c.auth, "falsa");
+    return c;
+  };
+  assert.deepEqual(await sondearGrok(deps(conArchivo("sin-sesion"))), { instalado: true, logueado: false, cuenta: null, error: null }, "hay archivo pero la sesión ya no vale");
+  const roto = await sondearGrok(deps(conArchivo("roto")));
   assert.equal(roto.instalado, true);
   assert.equal(roto.logueado, false);
   assert.match(roto.error ?? "", /symbol lookup/);
-  const colgado = caso("colgado");
+  const colgado = conArchivo("colgado");
   const tarde: Deps["correr"] = (b, a, e) => correrReal(b, a, e, 200) as Promise<Salida>;
   assert.equal((await sondearGrok(deps(colgado, tarde))).error, textoT("main.grokTiempo"));
+});
+
+test("sin archivo de sesión no se lanza `grok`, y uno colgado no demora a los otros", async () => {
+  const c = caso("colgado");
+  assert.deepEqual(await sondearGrok(deps(c)), { instalado: true, logueado: false, cuenta: null, error: null });
+  assert.equal(c.log().length, 0);
+  const otros: Deps["correr"] = async () => ({ code: 0, stdout: "", stderr: "", tiempo: false, noExiste: true });
+  const agy = async () => ({ instalado: false, logueado: false, cuenta: null, error: null });
+  let veces = 0;
+  let soltar = () => {};
+  const lento = deAUno(() => (veces++, new Promise<Awaited<ReturnType<typeof sondearGrok>>>((ok) => (soltar = () => ok({ instalado: true, logueado: true, cuenta: null, error: null })))));
+  // Ese sondeo no termina nunca: si se lo esperara, esto quedaría colgado.
+  assert.equal((await estadoCuentas(deps(c, otros), agy, lento)).grok?.error, textoT("main.grokTiempo"));
+  await estadoCuentas(deps(c, otros), agy, lento);
+  assert.equal(veces, 1, "la segunda consulta espera al mismo");
+  soltar();
+});
+
+test("lo que imprime el login: el enlace de dispositivo primero, y un código sin guion si el enlace lo trae", () => {
+  assert.deepEqual(leerLoginGrok("Help: https://docs.x.ai/build\nOpen https://accounts.x.ai/oauth2/device\nand enter code: ABCD-1234\n"), { url: "https://accounts.x.ai/oauth2/device", codigo: "ABCD-1234", venceMs: null });
+  const r = leerLoginGrok("Open https://accounts.x.ai/oauth2/device?user_code=WXYZ9876\nYour code WXYZ9876\n");
+  assert.deepEqual(r, { url: "https://accounts.x.ai/oauth2/device?user_code=WXYZ9876", codigo: "WXYZ9876", venceMs: null });
+});
+
+test("un enlace ajeno antes del oficial: no corta ni se muestra", async () => {
+  const { l } = login(caso("aviso-antes"));
+  l.conectar();
+  await esperarHasta(() => l.leer().fase !== "pidiendo");
+  assert.equal(l.leer().fase, "codigo");
+  assert.equal(l.leer().url, "https://accounts.x.ai/oauth2/device");
+  l.cancelar();
 });
 
 test("conectado: queda anotado para reparto y la segunda vez no se vuelve a correr", async () => {
@@ -136,7 +173,7 @@ test("login que falla: sale mal, no da el enlace, da uno ajeno, o termina sin se
   assert.equal(falla.l.leer().error, "network unreachable");
   for (const [modo, clave] of [["mudo", "main.grokSinEnlace"], ["ajeno", "main.grokEnlaceAjeno"]] as const) {
     const c = caso(modo);
-    const { l } = login(c, modo === "mudo" ? { topeEnlaceMs: 1500 } : {});
+    const { l } = login(c, { topeEnlaceMs: 1500 });
     l.conectar();
     await esperarHasta(() => l.leer().fase === "fallo");
     assert.deepEqual(l.leer(), { fase: "fallo", error: textoT(clave) });

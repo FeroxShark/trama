@@ -24,6 +24,10 @@ else if (orden === "login") {
     console.error("network unreachable");
     process.exit(1);
   } else {
+    if (modo === "aviso-antes") {
+      console.log("Star us: https://github.com/xai-org/grok");
+      await new Promise((ok) => setTimeout(ok, 500));
+    }
     process.stdout.write(`\x1b[1mTo sign in, open:\x1b[0m\n  ${url}\nand enter code: `);
     process.stdout.write("ABCD-1234\n");
     if (modo === "terco") process.on("SIGTERM", () => {});

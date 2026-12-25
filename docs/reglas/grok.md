@@ -88,8 +88,8 @@ Un hook de Grok se puede apagar desde el mismo Grok, así que ninguna de estas g
 
 ## La ventana: conectar y elegirlo para workers
 
-- **Estados** (`sondearGrok`, `electron/cuentas.ts`): sin instalar, sin sesión, conectado, y «no contesta» (el programa falla o se cuelga). Con sesión vale el veredicto de `grok-sesion.json`; si no, se corre `grok models`.
-- **Conectar** (`electron/grok-login.ts`, `src/paneles/ConectarGrok.tsx`): `grok login --device-code`, un solo login a la vez, 15 minutos si el programa no dice cuánto. El código vive en memoria: no se guarda ni se loguea, y el aviso `grok:cambio` lleva sólo la fase. El enlace sale sólo si es https de `x.ai` o `grok.com` (`grok-enlace.ts`, la misma regla en el main y en la ventana). Cancelar, vencer y salir de Trama matan el árbol del programa.
+- **Estados** (`sondearGrok`, `electron/cuentas.ts`): sin instalar, sin sesión, conectado, y «no contesta» (el programa falla o se cuelga). Sin `auth.json` no se lanza nada; con él vale el veredicto de `grok-sesion.json` y, si venció, se corre `grok models`, uno a la vez. Si tarda más que los otros proveedores, no los demora: sale lo último que se supo.
+- **Conectar** (`electron/grok-login.ts`, `src/paneles/ConectarGrok.tsx`): `grok login --device-code`, un solo login a la vez, 15 minutos si el programa no dice cuánto. El código vive en memoria: no se guarda ni se loguea, y el aviso `grok:cambio` lleva sólo la fase. El enlace sale sólo si es https de `x.ai` o `grok.com` (`grok-enlace.ts`, la misma regla en el main y en la ventana); uno ajeno no se muestra y se sigue esperando el oficial hasta el plazo. Cancelar, vencer y salir de Trama matan el árbol del programa.
 - **Quién puede:** los canales `grok:*` son `ventana-menos-local`: por la tailnet no existen, como `cuentas:login`; el navegador del modo local (la carcasa de Windows) sí. En el celular la fila dice que se hace desde la PC.
 - **Desconectar:** `grok logout`. **Instalar:** sólo el enlace oficial; Trama nunca corre el instalador.
 - **Datos para entrenar:** la pieza `DatosEntrenar` con lo de `src/datos/proveedores.ts`. Nunca se dice «comprobado».

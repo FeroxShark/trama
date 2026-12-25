@@ -2,7 +2,7 @@
 // ventana hasta que la persona termina, cancela o vence. Reglas (docs/reglas/grok.md):
 // - El código vive sólo en memoria: no se guarda, no se loguea y no viaja en el aviso `grok:cambio` (que llega a todos los clientes, también
 //   al celular): quien puede conectar lo pide aparte con `grok:estado`, que por la tailnet no existe.
-// - El enlace sale sólo si es https de un dominio oficial de xAI: con cualquier otro se corta el programa.
+// - El enlace sale sólo si es https de un dominio oficial de xAI: otro no se muestra nunca, y si al vencer el plazo no salió uno oficial se corta el programa.
 // - Sin clave de API (`entornoConsultaGrok`) y sin abrir el navegador de la PC (`envSinNavegador`): lo abre la persona, donde quiera.
 // - El programa va en su propio grupo y se mata el árbol entero al cancelar, al vencer y al salir de Trama: nunca queda suelto.
 import { execFile, spawn } from "node:child_process";
@@ -44,15 +44,17 @@ export function leerLoginGrok(salida: string): { url: string; codigo: string | n
   if (!enlaces.length) return null;
   const oficiales = enlaces.map(enlaceOficialGrok).filter((u) => u !== null);
   if (!oficiales.length) return "ajeno";
-  // Con el código adentro del enlace no hay que escribirlo: ése primero.
+  // Con el código adentro del enlace no hay que escribirlo: ése primero. Si no, el de dispositivo (`…/device`): otro oficial puede ser la ayuda.
   const deUrl = (u: string) => new URL(u).searchParams.get("user_code");
-  const url = oficiales.find(deUrl) ?? oficiales[0]!;
+  const url = oficiales.find(deUrl) ?? oficiales.find((u) => /\/device\/?$/.test(new URL(u).pathname)) ?? oficiales[0]!;
   const sinEnlaces = t.replace(/https?:\/\/\S+/gi, " ");
-  const dicho = new RegExp(`\\b(${FORMA_CODIGO})\\b`).exec(sinEnlaces)?.[1] ?? /\bcode\b[^\n:]*:\s*([A-Z0-9]{4,12})\b/i.exec(sinEnlaces)?.[1] ?? null;
   const enUrl = deUrl(url);
+  // El del enlace manda: es el mismo que dice aparte, y así se reconoce también uno sin guion.
+  const delEnlace = enUrl && /^[A-Z0-9-]{4,20}$/i.test(enUrl) ? enUrl : null;
+  const dicho = new RegExp(`\\b(${FORMA_CODIGO})\\b`).exec(sinEnlaces)?.[1] ?? /\bcode\b[^\n:]*:\s*([A-Z0-9]{4,12})\b/i.exec(sinEnlaces)?.[1] ?? null;
   const v = /\b(?:expires?|valid)\b[^\n]{0,30}?\b(\d{1,4})\s*(s|sec|seconds?|m|min|minutes?)\b/i.exec(sinEnlaces);
   const venceMs = v ? Number(v[1]) * (/^m/i.test(v[2]!) ? 60_000 : 1000) : null;
-  return { url, codigo: dicho ?? (enUrl && /^[A-Z0-9-]{4,20}$/i.test(enUrl) ? enUrl : null), venceMs: venceMs && venceMs > 0 ? Math.min(venceMs, 60 * 60_000) : null };
+  return { url, codigo: delEnlace ?? dicho, venceMs: venceMs && venceMs > 0 ? Math.min(venceMs, 60 * 60_000) : null };
 }
 
 export type DepsLoginGrok = {
@@ -106,6 +108,7 @@ export function crearLoginGrok(d: DepsLoginGrok): LoginGrok {
     let mio = true;
     let reloj: NodeJS.Timeout | undefined;
     let quieto: NodeJS.Timeout | undefined;
+    let ajeno = false;
     const soltar = () => {
       mio = false;
       clearTimeout(reloj);
@@ -132,7 +135,8 @@ export function crearLoginGrok(d: DepsLoginGrok): LoginGrok {
       if (!mio) return;
       const r = leerLoginGrok(texto);
       if (r === null) return;
-      if (r === "ajeno") return terminar({ fase: "fallo", error: textoT("main.grokEnlaceAjeno") });
+      // Puede ser un aviso que sale antes del enlace de verdad: se espera uno oficial hasta el plazo de siempre, sin mostrar el ajeno.
+      if (r === "ajeno") return void (ajeno = true);
       // El enlace puede llegar una línea antes que el código: se completa con lo que siga.
       if (estado.fase === "codigo" && (estado.codigo !== null || r.codigo === null)) return;
       const espera = r.venceMs ?? d.topeMs ?? TOPE_LOGIN_GROK_MS;
@@ -165,7 +169,7 @@ export function crearLoginGrok(d: DepsLoginGrok): LoginGrok {
       poner({ fase: "comprobando" });
       void d.verificar().catch(() => false).then((ok) => cortar === yo && terminar(ok ? { fase: "listo" } : { fase: "fallo", error: textoT("main.grokLoginSinSesion") }));
     });
-    reloj = setTimeout(() => terminar({ fase: "fallo", error: textoT("main.grokSinEnlace") }), d.topeEnlaceMs ?? TOPE_ENLACE_GROK_MS);
+    reloj = setTimeout(() => terminar({ fase: "fallo", error: textoT(ajeno ? "main.grokEnlaceAjeno" : "main.grokSinEnlace") }), d.topeEnlaceMs ?? TOPE_ENLACE_GROK_MS);
     poner({ fase: "pidiendo" });
     return estado;
   }
