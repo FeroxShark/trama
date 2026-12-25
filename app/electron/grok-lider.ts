@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import { mkdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { PedidoPermiso } from "./acp.ts";
-import { CLAVES_DE_TRAMA, clavesMovidas, esSecreto, globsSecretos } from "./archivos-secretos.ts";
+import { CLAVES_DE_TRAMA, clavesMovidas, esSecreto, globsSecretos, sinMayusculas } from "./archivos-secretos.ts";
 import { entornoAgy } from "./binario.ts";
 import { grokSinCupo } from "./cli/pa/cupo-grok.ts";
 import { entornoConsultaGrok, esModeloGrokValido, grokHome, sinSesionGrok } from "./cli/grok-modelos.ts";
@@ -34,7 +34,14 @@ export function reglasSecretosGrok(env: Env, home: string, plat: Plataforma = pl
   // Las movidas pueden ser un archivo o una carpeta. La carpeta de cuentas de Trama va entera, como en el encierro de los lectores.
   const movidas = [...clavesMovidas({ env, home, plat }), ...CLAVES_DE_TRAMA.map((x) => path.join(configTrama(env, home, plat), x))].map(limpia);
   // Y lo que Grok deje al lado de su sesión.
-  const rutas = [...globsSecretos(), ...movidas.flatMap((x) => [x, `${x}/**`]), `${limpia(grokHome(env, home, plat))}/auth*`];
+  const globs = globsSecretos();
+  // En Windows las variantes no entran holgadas en la línea de comandos.
+  const nombres = plat === "win32" ? globs : [...globs, ...globs.map(sinMayusculas)];
+  const propias = [...movidas.flatMap((x) => [x, `${x}/**`]), `${limpia(grokHome(env, home, plat))}/auth*`];
+  // Lo que cae en la casa va además con `~/`: Grok compara un pedido escrito así sin expandirlo (guía 22).
+  const casa = `${limpia(home).replace(/\/+$/, "")}/`;
+  const igual = (x: string) => (plat === "win32" ? x.toLowerCase() : x);
+  const rutas = [...nombres, ...propias.flatMap((x) => (igual(x).startsWith(igual(casa)) ? [x, `~/${x.slice(casa.length)}`] : [x]))];
   return [...new Set(rutas)].map((x) => `Read(${x})`);
 }
 

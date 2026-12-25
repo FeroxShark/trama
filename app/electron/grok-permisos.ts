@@ -19,57 +19,63 @@ const esObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 const SOLO_LEEN = new Set(["read", "grep", "glob", "ls", "websearch", "todowrite"]);
 
 /** ¿Esa regla `allow` le deja correr, editar o usar un conector sin preguntar? Un comando vale como prefijo, así que ninguno es chico. */
-function amplia(herramienta: string, patron: string): boolean {
+function amplia(herramienta: string, patron: string, delProyecto: boolean): boolean {
   const h = herramienta.toLowerCase();
   if (SOLO_LEEN.has(h)) return false;
-  return !(h === "webfetch" && /^domain:[^*?]+$/.test(patron));
+  // Un dominio lo puede permitir la persona; el repo no.
+  return !(!delProyecto && h === "webfetch" && /^domain:[^*?]+$/.test(patron));
 }
 
 /** Una lista `allow` en la forma `Herramienta(patrón)`. Lo que no es una lista cuenta como duda. */
-function listaAmplia(allow: unknown): boolean {
+function listaAmplia(allow: unknown, delProyecto: boolean): boolean {
   if (allow === undefined) return false;
   if (!Array.isArray(allow)) return true;
   return allow.some((r) => {
     if (typeof r !== "string") return false; // Grok la saltea
     const m = /^\s*([A-Za-z]+)\s*(?:\((.*)\))?\s*$/s.exec(r);
-    return !m || amplia(m[1]!, m[2] ?? "");
+    return !m || amplia(m[1]!, m[2] ?? "", delProyecto);
   });
 }
 
-/** `config.toml`, `managed_config.toml` o `requirements.toml`. */
-function grokAprueba(raiz: Obj): boolean {
-  const modos = (x: unknown): boolean => {
-    if (Array.isArray(x)) return x.some(modos);
-    if (!esObj(x)) return false;
-    return Object.entries(x).some(([k, v]) => {
-      if (k === "permission_mode" || k === "permissionMode") return v !== "ask" && v !== "default";
-      if (k === "yolo" || k === "auto_allow_bash") return v !== false;
-      if (k === "defaultMode" || k === "default_mode") return v === "bypassPermissions" || v === "always-approve";
-      return modos(v);
-    });
-  };
-  if (modos(raiz)) return true;
-  return [raiz.permission, raiz.permissions].some((p) => {
-    if (p === undefined) return false;
-    if (!esObj(p)) return true;
-    if (listaAmplia(p.allow)) return true;
-    if (p.rules === undefined) return false;
-    if (!Array.isArray(p.rules)) return true;
-    return p.rules.some((r) => {
-      if (!esObj(r)) return true;
-      if (r.action === "deny" || r.action === "ask") return false;
-      return r.action !== "allow" || amplia(String(r.tool ?? ""), String(r.pattern ?? ""));
-    });
+/** Lo que se sabe que puede traer un bloque de permisos. Otra cosa es una forma que no se conoce. */
+const DEL_BLOQUE = new Set(["allow", "ask", "deny", "rules", "defaultMode", "default_mode"]);
+/** Las claves que importan, para reconocerlas también escritas juntas (`"permission.allow"`). */
+const SENSIBLES = new Set(["permission", "permissions", "permission_mode", "approval_mode", "default_auto_mode", "yolo", "auto_allow_bash"]);
+
+/** Un bloque `permission` o `permissions` de Grok. */
+function bloqueAprueba(p: unknown, delProyecto: boolean): boolean {
+  if (!esObj(p) || Object.keys(p).some((k) => !DEL_BLOQUE.has(k))) return true;
+  if (listaAmplia(p.allow, delProyecto)) return true;
+  if (p.rules === undefined) return false;
+  if (!Array.isArray(p.rules)) return true;
+  return p.rules.some((r) => {
+    if (!esObj(r)) return true;
+    if (r.action === "deny" || r.action === "ask") return false;
+    return r.action !== "allow" || amplia(String(r.tool ?? ""), String(r.pattern ?? ""), delProyecto);
+  });
+}
+
+/** `config.toml`, `managed_config.toml` o `requirements.toml`. Se mira a cualquier profundidad: `version_overrides`, `experiments` y `campaigns` parchean el archivo. */
+function grokAprueba(x: unknown, delProyecto: boolean): boolean {
+  if (Array.isArray(x)) return x.some((v) => grokAprueba(v, delProyecto));
+  if (!esObj(x)) return false;
+  return Object.entries(x).some(([k, v]) => {
+    if (k.includes(".") && k.split(".").some((s) => SENSIBLES.has(s))) return true;
+    if (k === "permission_mode" || k === "permissionMode" || k === "approval_mode") return v !== "ask" && v !== "default";
+    if (k === "yolo" || k === "auto_allow_bash" || k === "default_auto_mode") return v !== false;
+    if (k === "defaultMode" || k === "default_mode") return v === "bypassPermissions" || v === "always-approve";
+    if ((k === "permission" || k === "permissions") && bloqueAprueba(v, delProyecto)) return true;
+    return grokAprueba(v, delProyecto);
   });
 }
 
 /** `settings.json` de Claude, que Grok también lee. */
-function claudeAprueba(j: unknown): boolean {
+function claudeAprueba(j: unknown, delProyecto: boolean): boolean {
   if (!esObj(j)) return true;
   const p = j.permissions;
   if (p !== undefined && !esObj(p)) return true;
   if ((p?.defaultMode ?? j.defaultMode) === "bypassPermissions") return true;
-  return listaAmplia(p?.allow);
+  return listaAmplia(p?.allow, delProyecto);
 }
 
 /** Los «siempre» que Grok guardó para un proyecto. El formato no está documentado: todo lo que no sea un «nunca» ni esté vacío cuenta. */
@@ -204,21 +210,34 @@ function proyecto(cwd: string): { carpetas: string[]; principal: string | null }
 }
 
 /** Los archivos de «siempre» de este proyecto: Grok los agrupa por carpeta, con la ruta codificada como nombre (o en `.cwd` si es muy larga). */
-function guardados(casaGrok: string, carpetas: string[]): string[] {
-  const nuestras = new Set(carpetas.flatMap((c) => [c, real(c)]));
+function guardados(casaGrok: string, carpetas: string[], plat: Plataforma): string[] {
+  // En Windows la misma carpeta se escribe de muchas formas.
+  const igual = (c: string) =>
+    plat !== "win32" ? c : c.replace(/\\/g, "/").replace(/^\/\/\?\/(UNC\/)?/i, (_, unc) => (unc ? "//" : "")).replace(/(?<=.)\/+$/, "").toLowerCase();
+  const nuestras = new Set(carpetas.flatMap((c) => [c, real(c)]).map(igual));
   const sesiones = path.join(casaGrok, "sessions");
-  const leer = <T>(f: () => T, si: T): T => {
+  /** Sólo «no está» cuenta como vacío: otro error lanza, con la ruta. */
+  const leer = <T>(ruta: string, f: (r: string) => T): T | null => {
     try {
-      return f();
-    } catch {
-      return si;
+      return f(ruta);
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") return null;
+      throw Object.assign(new Error("no se puede leer"), { ruta });
     }
   };
-  return leer(() => readdirSync(sesiones), []).flatMap((nombre) => {
+  const decodificado = (n: string) => {
+    try {
+      return decodeURIComponent(n);
+    } catch {
+      return n;
+    }
+  };
+  return (leer(sesiones, (r) => readdirSync(r)) ?? []).flatMap((nombre) => {
     const dir = path.join(sesiones, nombre);
-    const de = leer(() => readFileSync(path.join(dir, ".cwd"), "utf8").trim(), leer(() => decodeURIComponent(nombre), nombre));
-    if (!nuestras.has(de)) return [];
-    return leer(() => readdirSync(dir), [] as string[]).filter((f) => /^permission(_.*)?\.toml$/.test(f)).map((f) => path.join(dir, f));
+    const de = leer(path.join(dir, ".cwd"), (r) => readFileSync(r, "utf8").trim()) ?? decodificado(nombre);
+    if (!nuestras.has(igual(de))) return [];
+    return (leer(dir, (r) => readdirSync(r)) ?? []).filter((f) => /^permission(_.*)?\.toml$/.test(f)).map((f) => path.join(dir, f));
   });
 }
 
@@ -246,13 +265,19 @@ export function impedimentoGrok(o: { env: Record<string, string | undefined>; ho
     }
   };
 
+  // Lo del repo no es de la persona, salvo que el repo sea la casa.
+  const deLaPersona = new Set([path.join(casaGrok, "config.toml"), ...["settings.json", "settings.local.json"].map((f) => path.join(o.home, ".claude", f))]);
+  const delProyecto = new Set(
+    carpetas.flatMap((d) => [path.join(d, ".grok", "config.toml"), path.join(d, ".claude", "settings.json"), path.join(d, ".claude", "settings.local.json")]).filter((f) => !deLaPersona.has(f)),
+  );
+
   const nombres = ["config.toml", "managed_config.toml", "requirements.toml"];
   const tomls = [...nombres.map((f) => path.join(casaGrok, f)), ...nombres.map((f) => path.join(sistema, "etc", "grok", f)), ...carpetas.map((d) => path.join(d, ".grok", "config.toml"))];
   for (const f of tomls) {
     const r = mirar(f, leerToml, (x: Obj) => {
       // Importada la configuración de Claude, Grok deja de leer sus `allow` y su modo.
       if (f === path.join(casaGrok, "config.toml")) importado = esObj(x.claude_compat) && x.claude_compat.imported === true;
-      return grokAprueba(x);
+      return grokAprueba(x, delProyecto.has(f));
     });
     if (r) return r;
   }
@@ -263,11 +288,17 @@ export function impedimentoGrok(o: { env: Record<string, string | undefined>; ho
       ? [o.env.ProgramData, o.env.ProgramFiles].flatMap((d) => (d ? [path.join(d, "ClaudeCode", "managed-settings.json")] : []))
       : ["etc/claude-code", "Library/Application Support/ClaudeCode"].map((d) => path.join(sistema, d, "managed-settings.json"));
   for (const f of [...new Set([...propios, ...deLaMaquina])]) {
-    const r = mirar(f, JSON.parse, claudeAprueba);
+    const r = mirar(f, JSON.parse, (x) => claudeAprueba(x, delProyecto.has(f)));
     if (r) return r;
   }
 
-  for (const f of guardados(casaGrok, [...carpetas, ...(principal ? [principal] : [])])) {
+  let siempre: string[];
+  try {
+    siempre = guardados(casaGrok, [...carpetas, ...(principal ? [principal] : [])], plat);
+  } catch (e) {
+    return { clave: "main.grokPermisosIlegibles", archivo: corto((e as { ruta?: string }).ruta ?? casaGrok) };
+  }
+  for (const f of siempre) {
     const r = mirar(f, leerToml, guardadoAprueba);
     if (r) return r;
   }

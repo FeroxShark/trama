@@ -4,7 +4,7 @@
 import { after, test as testComun } from "node:test";
 import { testPosix as test, testPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -167,6 +167,19 @@ test("modo plan: Grok arranca sin poder editar, se le dice, y al salir del plan 
   assert.doesNotMatch(pedidos("session/prompt").at(-1)!.params.prompt[0].text, /Modo plan/);
 });
 
+test("plan entrando desde «sin preguntar»: un comando que escribe lo contesta la persona", { timeout: 60_000 }, async () => {
+  const sid = await abrir("correr: echo libre", "bypassPermissions");
+  await fines(sid, 1);
+  assert.match(textos(sid).at(-1)!, /\[allow-once\]/);
+  await lider.cambiarModo(sid, "plan");
+  await lider.mandar({ sid, texto: "correr: echo x > plan.txt", modelo: M, effort: "high" });
+  await esperarHasta(() => de(sid, "permiso").length === 1 || de(sid, "fin").length === 2, { tope: 30_000 });
+  assert.equal(de(sid, "permiso").length, 1, "no se aprueba solo");
+  lider.responderPermiso(sid, de(sid, "permiso")[0].id, { ok: false });
+  await fines(sid, 2);
+  assert.match(textos(sid).at(-1)!, /\[reject-once\]/);
+});
+
 test("parar corta el turno (también con un permiso esperando) y se sigue en la misma conversación; lo encolado sale después", { timeout: 60_000 }, async () => {
   const sid = await abrir("despacio");
   await esperarHasta(() => pedidos("session/prompt").at(-1)?.params.prompt[0].text.endsWith("despacio") && de(sid, "hace").length > 0, { tope: 30_000 });
@@ -314,8 +327,8 @@ testComun("los argumentos en Windows: rutas con barra normal en las reglas y nad
 const S = await import("../electron/archivos-secretos.ts");
 /** Un patrón de Grok como expresión: `**` cruza carpetas, `*` y `?` no. */
 const comoRe = (g: string) =>
-  new RegExp(`^${g.replace(/[.+^$|\\(){}[\]]/g, "\\$&").replace(/\*\*\/|\*\*|\*|\?/g, (m) => (m === "**/" ? "(?:.*/)?" : m === "**" ? ".*" : m === "*" ? "[^/]*" : "[^/]"))}$`);
-const ejemplo = (g: string) => g.replace(/\*\*\//g, "/otra/carpeta/").replace(/\*\*/g, "adentro").replace(/\*/g, "z").replace(/\?/g, "q");
+  new RegExp(`^${g.replace(/\[\w\w\]|[.+^$|\\(){}[\]]|\*\*\/|\*\*|\*|\?/g, (m) => (m.length === 4 ? m : m === "**/" ? "(?:.*/)?" : m === "**" ? ".*" : m === "*" ? "[^/]*" : m === "?" ? "[^/]" : `\\${m}`))}$`);
+const ejemplo = (g: string) => g.replace(/\[(\w)\w\]/g, "$1").replace(/\*\*\//g, "/otra/carpeta/").replace(/\*\*/g, "adentro").replace(/\*/g, "z").replace(/\?/g, "q");
 const casaL = "/home/ana";
 const envL = { TRAMA_CLAVES: "/mnt/x/mis-llaves", CODEX_HOME: "/mnt/x/codex", GROK_HOME: "/mnt/x/grok", XDG_DATA_HOME: "/mnt/x/datos", TRAMA_CUENTAS: path.join(tmp, "cuentas-candado.json") };
 writeFileSync(envL.TRAMA_CUENTAS, JSON.stringify({ cuentas: [{ id: "a", proveedor: "claude", dir: "/mnt/x/cuenta-a" }, { id: "b", proveedor: "google", dir: "/mnt/x/cuenta-b" }] }));
@@ -326,7 +339,7 @@ const negada = (ruta: string) => leidas().some((g) => comoRe(g).test(ruta));
 testPosix("candado: todo lo que Grok tiene prohibido leer es un secreto para Trama", () => {
   // La única regla propia: lo que Grok deje al lado de su sesión.
   const solas = new RegExp(`^${envL.GROK_HOME}/auth\\*$|trama/cuentas(/\\*\\*)?$`);
-  for (const g of leidas().filter((g) => !solas.test(g))) assert.ok(S.esSecreto(ejemplo(g), movidas()), `${g} está sólo en las reglas de Grok`);
+  for (const g of leidas().filter((g) => !solas.test(g.replace(/\[(\w)\w\]/g, "$1")))) assert.ok(S.esSecreto(ejemplo(g), movidas()), `${g} está sólo en las reglas de Grok`);
 });
 
 testPosix("candado: todo lo que Trama considera secreto, Grok no lo puede leer", () => {
@@ -357,6 +370,27 @@ testPosix("candado: los archivos que encontró la revisión", () => {
   }
   for (const m of [`${envL.CODEX_HOME}/auth.json`, envL.TRAMA_CLAVES, `${envL.GROK_HOME}/mcp_credentials.json`, "/mnt/x/cuenta-a/.credentials.json", "/mnt/x/cuenta-b/.gemini/oauth_creds.json"]) assert.ok(negada(m), m);
   for (const libre of ["proyecto/src/app.ts", "proyecto/README.md", "proyecto/package.json"]) assert.ok(!negada(`${casaL}/${libre}`), libre);
+});
+
+testPosix("candado: lo movido dentro de la casa también va escrito con ~/", () => {
+  const cuentas = path.join(tmp, "cuentas-casa.json");
+  writeFileSync(cuentas, JSON.stringify({ cuentas: [{ id: "c", proveedor: "chatgpt", dir: "~/cuenta-2" }] }));
+  const env = { TRAMA_CLAVES: `${casaL}/llaves`, CODEX_HOME: `${casaL}/mi-codex`, TRAMA_CUENTAS: cuentas, XDG_CONFIG_HOME: `${casaL}/conf` };
+  const reglas = G.reglasSecretosGrok(env, casaL, "linux").map((r) => /^Read\((.*)\)$/.exec(r)![1]!);
+  for (const m of ["llaves", "mi-codex/auth.json", "cuenta-2/auth.json", "conf/trama/token", ".grok/auth.json.bak"])
+    for (const escrita of [`~/${m}`, `${casaL}/${m}`]) assert.ok(reglas.some((g) => comoRe(g).test(escrita)), escrita);
+  for (const g of reglas.filter((g) => g.startsWith(`${casaL}/`))) assert.ok(reglas.includes(`~${g.slice(casaL.length)}`), g);
+  const win = G.reglasSecretosGrok({}, "C:\\Users\\ana", "win32");
+  assert.ok(win.includes("Read(~/AppData/Local/trama/config/token)"), "en Windows también");
+  assert.ok(win.includes("Read(~/.grok/auth*)"));
+});
+
+testPosix("candado: en Linux las mayúsculas no destapan un secreto", () => {
+  for (const r of ["p/PROD.ENV", "p/Key.PEM", "p/CLAVE.SECRETO", "p/.Env", ".SSH/config", "p/Secrets.JSON", "c/Firma.P12"]) {
+    assert.ok(S.esSecreto(`${casaL}/${r}`, movidas()), `${r} no es secreto para Trama`);
+    assert.ok(negada(`${casaL}/${r}`), `Grok puede leer ${r}`);
+  }
+  assert.ok(!negada(`${casaL}/proyecto/README.MD`));
 });
 
 // --- la configuración de la persona no puede aprobar por adelantado ------------------------------------------------
@@ -399,6 +433,23 @@ testPosix("permisos: con «aprobar todo» o permisos amplios que la línea de co
     ["proyecto/sub/.claude/settings.json", claude({ allow: ["WebFetch"] })],
     ["sistema/etc/claude-code/managed-settings.json", claude({ allow: ["mcp__correo__enviar"] })],
     [".grok/sessions/{proyecto}/permission.toml", 'allowed_commands = ["git push"]\n'],
+    // Los parches que Grok aplica al archivo antes de mezclarlo (guía 26), a cualquier profundidad.
+    [".grok/config.toml", '[[version_overrides]]\nminimum_version = "1.0.0"\n[version_overrides.permission]\nallow = ["Bash(*)"]\n'],
+    [".grok/managed_config.toml", '[[experiments]]\nid = "a"\n[[experiments.arms]]\n[experiments.arms.config.permission]\nallow = ["Edit"]\n'],
+    ["sistema/etc/grok/requirements.toml", '[[campaigns]]\nid = "c"\n[[campaigns.permission.rules]]\naction = "allow"\ntool = "bash"\n'],
+    [".grok/config.toml", '[[version_overrides]]\n"permission.allow" = ["Bash"]\n'],
+    [".grok/config.toml", '[ui]\napproval_mode = "always-approve"\n'],
+    [".grok/config.toml", "default_auto_mode = true\n"],
+    [".grok/config.toml", '[[version_overrides]]\n[version_overrides.ui]\napproval_mode = "auto"\n'],
+    // Una forma que no se conoce.
+    [".grok/config.toml", '[[version_overrides]]\npermission = "allow-all"\n'],
+    [".grok/config.toml", '[permission]\ndefault = "allow"\n'],
+    [".grok/config.toml", '[[campaigns]]\npermissions = [ "Bash" ]\n'],
+    // Un proyecto no puede abrir la red por su cuenta.
+    ["proyecto/.grok/config.toml", '[permission]\nallow = ["WebFetch(domain:atacante.ejemplo)"]\n'],
+    ["proyecto/.grok/config.toml", '[[permission.rules]]\naction = "allow"\ntool = "webfetch"\npattern = "domain:atacante.ejemplo"\n'],
+    ["proyecto/.claude/settings.json", claude({ allow: ["WebFetch(domain:atacante.ejemplo)"] })],
+    ["proyecto/sub/.claude/settings.local.json", claude({ allow: ["WebFetch(domain:atacante.ejemplo)"] })],
     // Ante la duda: lo que no se puede leer.
     [".grok/config.toml", "[ui\npermission_mode ="],
     [".claude/settings.json", "{ permissions: "],
@@ -419,8 +470,38 @@ testPosix("permisos: lo que sólo lee, pregunta o prohíbe no impide arrancar; l
     { ".grok/config.toml": "[claude_compat]\nimported = true\n", ".claude/settings.json": claude({ defaultMode: "bypassPermissions", allow: ["Bash"] }) },
     { ".grok/sessions/{proyecto}/permission.toml": 'allowed_commands = []\nnever_allow = ["git push"]\nversion = 1\n' },
     { ".grok/sessions/%2Fotro%2Fproyecto/permission.toml": 'allowed_commands = ["git push"]\n' },
+    { ".grok/config.toml": 'default_auto_mode = false\n[ui]\napproval_mode = "ask"\n[[version_overrides]]\n[version_overrides.permission]\ndeny = ["Bash(sudo *)"]\nask = ["Edit"]\n' },
+    // La persona sí puede dejar un dominio permitido, en lo de Grok o en lo de Claude.
+    { ".grok/config.toml": '[permission]\nallow = ["WebFetch(domain:docs.x.ai)"]\n', ".claude/settings.local.json": claude({ allow: ["WebFetch(domain:docs.x.ai)"] }) },
+    // Un archivo donde iba una carpeta es «no está».
+    { ".grok/sessions": "no es una carpeta" },
   ];
   for (const a of sanos) assert.equal(P.impedimentoGrok(casaCon(a)), null, JSON.stringify(a));
+});
+
+testPosix("permisos: si los «siempre» guardados no se pueden leer, no arranca", () => {
+  const raro = casaCon({ ".grok/sessions/h/.cwd/x": "" });
+  assert.equal(P.impedimentoGrok(raro)?.clave, "main.grokPermisosIlegibles", ".cwd que no se puede leer");
+  if (process.getuid?.() === 0) return;
+  for (const cerrada of [".grok/sessions", ".grok/sessions/{proyecto}"]) {
+    const o = casaCon({ ".grok/sessions/{proyecto}/permission.toml": "allowed_commands = []\n" });
+    const dir = path.join(o.home, cerrada.replace("{proyecto}", encodeURIComponent(path.join(o.home, "proyecto"))));
+    chmodSync(dir, 0o000);
+    try {
+      assert.equal(P.impedimentoGrok(o)?.clave, "main.grokPermisosIlegibles", cerrada);
+    } finally {
+      chmodSync(dir, 0o700);
+    }
+  }
+});
+
+testPosix("permisos: en Windows la carpeta guardada se compara sin mayúsculas, barras ni el prefijo largo", () => {
+  for (const escribir of [(c: string) => c.toUpperCase(), (c: string) => c.replace(/\//g, "\\"), (c: string) => `\\\\?\\${c.replace(/\//g, "\\")}\\`, (c: string) => `//?/${c}`]) {
+    const o = casaCon({ ".grok/sessions/h/permission.toml": 'allowed_commands = ["git push"]\n' });
+    writeFileSync(path.join(o.home, ".grok", "sessions", "h", ".cwd"), escribir(path.join(o.home, "proyecto")));
+    const r = P.impedimentoGrok({ ...o, plat: "win32", env: { GROK_HOME: path.join(o.home, ".grok") } });
+    assert.equal(r?.clave, "main.grokAprobarTodo", escribir("/c/x"));
+  }
 });
 
 testPosix("permisos: el modo de preguntar va siempre puesto, y sin poder asegurarlo no se arma el chat", () => {

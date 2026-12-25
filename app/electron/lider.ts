@@ -1032,7 +1032,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
         } else if (e.tipo === "permiso" && e.herramienta === CONTESTAR_PREGUNTA) {
           // Anotar lo que la persona acaba de escribir no necesita su permiso: la cita la valida `preguntas-chat.ts`.
           p.stdin!.write(lineaPermiso(e.id, { behavior: "allow", updatedInput: e.input }, e.tool_use_id));
-        } else if (e.tipo === "permiso" && autoaprueba(g.modo, e.herramienta, g.modoPrevio, e.motivo ?? e.razon)) {
+        } else if (e.tipo === "permiso" && autoaprueba(g.modo, e.herramienta, parsearGrok(g.modelo) ? null : g.modoPrevio, e.motivo ?? e.razon)) {
           console.warn(`trama: ${e.herramienta} autoaprobado en ${g.modo === "plan" ? "plan (venía de bypass)" : "bypass"} (decision_reason: ${e.razon ?? "-"}, blocked_path: ${e.ruta ?? "-"})`);
           p.stdin!.write(lineaPermiso(e.id, { behavior: "allow", updatedInput: e.input }, e.tool_use_id));
         } else if (e.tipo === "permiso") {

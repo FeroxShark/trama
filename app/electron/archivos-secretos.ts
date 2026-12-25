@@ -135,6 +135,9 @@ export function globsSecretos(): string[] {
   return [...new Set([...REGLAS_DE_NOMBRE.flatMap((r) => r.globs), ...lugares.flatMap((l) => [`**/${l}`, `**/${l}/**`]), ...agy])];
 }
 
+/** El mismo patrón sin distinguir mayúsculas, con una clase por letra: en Linux Grok las distingue y `esSecreto` no. */
+export const sinMayusculas = (glob: string): string => glob.replace(/[a-z]/gi, (l) => `[${l.toLowerCase()}${l.toUpperCase()}]`);
+
 /** De la carpeta de agy sólo se muestra `brain/`, donde deja sus planes e imágenes. Su `mcp_config.json` (con claves de servidores) va en `.gemini`. */
 function esDeAgy(partes: string[]): boolean {
   if (partes.includes(".gemini") && partes[partes.length - 1] === "mcp_config.json") return true;
