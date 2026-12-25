@@ -23,14 +23,6 @@
 .hilo .caja.pozo > * {
   flex-shrink: 0;
 }
-.hilo .caja.pozo > .band-marco {
-  min-block-size: 0;
-  flex-shrink: 1;
-  margin-bottom: var(--esp-2);
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  scrollbar-width: thin;
-}
 .hilo .caja.pozo > .adjuntos {
   flex-wrap: nowrap;
   padding: var(--esp-1-5) var(--esp-2);
@@ -632,12 +624,5 @@ body .menu.cm-lista {
   .cm-boton,
   .cm-bola {
     transition: none;
-  }
-}
-
-/* Con el dedo, la tira «Esperando N workers» mide como todo lo que se toca. */
-@media (pointer: coarse) {
-  .caja-zona button.ech-tira {
-    min-height: 2.75rem;
   }
 }

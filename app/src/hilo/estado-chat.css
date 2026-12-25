@@ -1,6 +1,5 @@
-/* «Cómo va» (EstadoChat.tsx): la tira de los workers que el líder espera y la tarjeta con Hecho, Corre ahora y Te toca a vos. Una sola
+/* «Cómo va» (EstadoChat.tsx): la tarjeta con Hecho, Corre ahora y Te toca a vos. Una sola
    superficie calma arriba de la caja; el color queda en el ícono y siempre acompaña a una palabra. */
-.ech-tira,
 .ech {
   width: 100%;
   min-width: 0;
@@ -15,46 +14,15 @@
   line-height: 1.4;
   text-align: left;
 }
-.ech-tira {
-  display: grid;
-  gap: var(--esp-0-5);
-  padding: var(--esp-2) var(--esp-3);
-  cursor: pointer;
-  transition: background-color var(--t-snappy);
-}
-.ech-tira-cab,
-.ech-mini {
-  display: flex;
-  min-width: 0;
-  min-height: 1.5rem;
-  align-items: center;
-  gap: var(--esp-2);
-}
-.ech-tira-cab b,
 .ech-cab b {
   flex: none;
   color: var(--texto-1);
   font-weight: 600;
 }
-.ech-cuenta {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ech-cuenta > [data-fallo] {
-  color: var(--fallo-texto);
-}
-.ech-abrir {
-  flex: none;
-  margin-left: auto;
-  color: var(--inactivo);
-}
 .ech-i {
   flex: none;
   color: var(--inactivo);
 }
-.ech-tira-cab > .ech-i,
 [data-s="corre"] > .ech-i {
   color: var(--acento);
 }
@@ -81,20 +49,6 @@
   font-size: var(--letra-3);
   font-variant-numeric: tabular-nums;
 }
-.ech-mini > :is(.ech-n, .ech-e) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ech-mini > .ech-e {
-  max-width: 55%;
-}
-/* Debajo del nombre, no del ícono. */
-.ech-resto {
-  padding-left: calc(0.875rem + var(--esp-2));
-  color: var(--texto-7);
-}
-
 /* --- La tarjeta --- */
 .ech {
   display: flex;
@@ -286,7 +240,7 @@ button.ech-f:disabled {
   font-variant-numeric: tabular-nums;
   cursor: copy;
 }
-:is(.ech-tira, .ech-x, .ech-lnk, .ech-num, button.ech-f):focus-visible {
+:is(.ech-x, .ech-lnk, .ech-num, button.ech-f):focus-visible {
   outline: 2px solid var(--acento);
   outline-offset: -2px;
 }
@@ -411,12 +365,10 @@ button.ech-f:disabled {
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .ech-tira:hover,
   :is(.ech-x, .ech-lnk, .ech-num, button.ech-f:not(:disabled)):hover {
     background: var(--control-relleno);
   }
 }
-.ech-tira:active,
 :is(.ech-x, .ech-lnk, .ech-num, button.ech-f:not(:disabled)):active {
   background: var(--control-realce);
 }
@@ -462,7 +414,6 @@ button.ech-f:disabled {
   }
 }
 @media (pointer: coarse) {
-  .ech-tira,
   .ech-noche .ech-f {
     min-height: 2.75rem;
   }
@@ -488,7 +439,6 @@ button.ech-f:disabled {
 }
 @media (prefers-reduced-motion: reduce) {
   .ech,
-  .ech-tira,
   button.ech-f {
     transition: none;
   }

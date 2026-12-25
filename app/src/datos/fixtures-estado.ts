@@ -42,6 +42,8 @@ const w = (n: number, titulo: string, p: Partial<Hilo>): Hilo => ({
 
 export function hilosEstado(v: string | null): Hilo[] {
   if (con(v, "vacio")) return [];
+  // Los dos del techo de la caja (`lider-techo`), el segundo en cola.
+  if (v === "techo") return [w(1, "Buscador de mapas", { inicio: AHORA - 12 * MIN }), w(2, "Textos en inglés", { inicio: AHORA - 4 * MIN, en_cola: true, cola_motivo: "tope global: 5 workers vivos" })];
   if (con(v, "uno")) return [w(1, "Buscador de mapas", { inicio: AHORA - 12 * MIN })];
   // Dos que cortó el límite de Claude y siguen solos cuando vuelve el cupo, al lado de uno que corre y uno que terminó.
   if (con(v, "cupo")) {

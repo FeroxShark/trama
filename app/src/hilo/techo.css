@@ -1,0 +1,387 @@
+/* El bloque de la caja de escribir (Techo.tsx): arriba lo que corre, en el medio el mensaje en espera (solapa-cola.css) y abajo la caja, con un solo
+   borde de afuera y radios concéntricos. El marco se dibuja por afuera de la caja (`--marco`): al aparecer crece para arriba y a los costados, y la
+   caja no se mueve ni cambia de tamaño. Sin techo ni cola no hay marco. */
+.compo {
+  --marco: var(--esp-1-5);
+  --senal: var(--acento);
+  position: relative;
+  min-width: 0;
+}
+.compo > :is(.techo, .band-marco, .caja) {
+  position: relative;
+}
+.compo:has(> .techo, > .band-marco)::before {
+  position: absolute;
+  inset: 0 calc(var(--marco) * -1) calc(var(--marco) * -1);
+  border: 1px solid var(--borde-3);
+  border-radius: calc(var(--r-xl) + var(--marco));
+  background: var(--sup-1);
+  content: "";
+}
+.compo:not(:has(> .caja))::before {
+  bottom: 0;
+}
+
+/* --- La línea --- */
+.techo {
+  min-width: 0;
+  color: var(--texto-4);
+  container: techo / inline-size;
+  font-size: var(--letra-5);
+}
+.techo-linea {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: 0 var(--esp-3);
+  border: 0;
+  border-radius: var(--r-xl) var(--r-xl) var(--r-sm) var(--r-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+button.techo-linea {
+  cursor: pointer;
+  transition: background-color var(--t-snappy);
+}
+.techo-anillo {
+  flex: none;
+  color: var(--senal);
+}
+.techo .tv-senal {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+.techo .tv-senal-svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+.techo:is([data-estado="quieto"], [data-t="permiso"]) {
+  --senal: var(--decision-texto);
+}
+/* El reloj va al final de la línea, siempre en el mismo lugar: el texto del medio cambia sin correrlo. */
+.techo-linea > .tv-encabezado {
+  display: contents;
+}
+.techo-linea .tv-accion {
+  max-width: none;
+  flex: 0 1 auto;
+  color: var(--texto-1);
+  font-size: inherit;
+}
+.techo-linea .tv-detalle {
+  display: block;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--texto-5);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.techo-mas {
+  display: inline-flex;
+  flex: none;
+  gap: var(--esp-3);
+  margin-left: var(--esp-1);
+  color: var(--texto-4);
+}
+.techo-mas:empty {
+  display: none;
+}
+.techo-mas > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-1);
+}
+.techo-mas > [data-fallo] {
+  color: var(--fallo-texto);
+}
+.techo-linea .tv-tiempo {
+  order: 1;
+  margin-left: auto;
+  padding: 0 0 0 var(--esp-2);
+  color: var(--texto-5);
+  font-weight: 400;
+}
+.techo-chev {
+  order: 2;
+  flex: none;
+  color: var(--texto-5);
+  transition: transform var(--t-snappy);
+}
+.techo-linea:not(:has(.tv-tiempo)) > .techo-chev {
+  margin-left: auto;
+}
+.techo-linea[aria-expanded="true"] > .techo-chev {
+  transform: rotate(180deg);
+}
+/* La figurita de compactar y la de pasar la posta traen su propia caja: acá son la línea. */
+.techo-linea > .hace {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+/* --- Abierto --- */
+.techo-cuerpo {
+  max-height: min(24rem, 42vh);
+  margin-bottom: var(--marco);
+  padding: 0 var(--esp-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.techo-parte {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 0 var(--esp-3);
+  padding: var(--esp-2) 0;
+  border-top: 1px solid var(--borde-2);
+}
+.techo-parte-t {
+  padding-top: var(--esp-1-5);
+}
+.techo-parte h3 {
+  margin: 0;
+  color: var(--texto-1);
+  font-size: var(--letra-5);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.techo-parte small {
+  display: block;
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+}
+.techo-parte > ul {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.techo-parte li {
+  min-width: 0;
+}
+.techo-f {
+  display: flex;
+  min-width: 0;
+  min-height: 2rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--esp-2);
+}
+.techo-f-b {
+  display: flex;
+  min-width: 0;
+  min-height: 2rem;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.techo-f-b {
+  cursor: pointer;
+}
+.techo-f-c {
+  flex: none;
+  color: var(--texto-5);
+  transition: transform var(--t-snappy);
+}
+[aria-expanded="true"] > .techo-f-c {
+  transform: rotate(90deg);
+}
+.techo-f-n {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--texto-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.techo-junta {
+  padding-left: calc(0.875rem + var(--esp-2));
+}
+.techo-junta > .techo-f-n {
+  flex: 1 1 0;
+}
+.techo-t,
+.techo .ech-e {
+  flex: none;
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+}
+.techo-parar,
+.techo-lnk {
+  display: inline-flex;
+  height: 1.75rem;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1);
+  padding: 0 var(--esp-2-5);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: none;
+  color: var(--texto-3);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--letra-4);
+  transition: background-color var(--t-snappy), color var(--t-snappy);
+}
+.techo-parar {
+  min-width: 4rem;
+  justify-content: center;
+  background: var(--control-relleno);
+}
+.techo-parar[data-fase="seguro"] {
+  background: var(--decision-fondo-fuerte);
+  color: var(--decision-texto);
+}
+.techo-parar:disabled {
+  cursor: default;
+}
+.techo-error {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--fallo-texto);
+  font-size: var(--letra-4);
+}
+/* Lo desplegado va debajo del nombre, no de la flecha. */
+.techo-det {
+  display: grid;
+  min-width: 0;
+  gap: var(--esp-1);
+  padding: 0 0 var(--esp-2) calc(0.875rem + var(--esp-2));
+}
+.techo-det > code {
+  overflow: hidden;
+  color: var(--texto-5);
+  font-family: var(--font-mono);
+  font-size: var(--letra-4);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Lo que escribe la tarea: las últimas líneas, con scroll propio que sigue el fondo (seguir.ts). */
+.techo-salida {
+  max-height: 9rem;
+  margin: 0;
+  padding: var(--esp-1-5) var(--esp-2);
+  overflow: auto;
+  border-radius: var(--r-sm);
+  background: var(--control-relleno);
+  color: var(--texto-2);
+  font-family: var(--font-mono);
+  font-size: var(--letra-4);
+  line-height: 1.45;
+  overscroll-behavior: contain;
+  white-space: pre;
+}
+.techo-vacia {
+  margin: 0;
+  color: var(--texto-5);
+}
+/* El detalle del paso (Actividad.tsx) es el de siempre, sin su tarjeta: el que se desplaza es el techo entero. */
+.techo .tv {
+  animation: none;
+}
+.techo .tv[data-abierto] .tv-cuerpo {
+  padding: 0;
+  overflow: visible;
+}
+.techo .tv-cuerpo :is(.tv-lt, .tv-pasos) {
+  max-height: none;
+  overflow: visible;
+}
+.techo-pie {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--esp-1) 0;
+  border-top: 1px solid var(--borde-2);
+}
+.techo-pie > .techo-lnk {
+  margin-right: calc(var(--esp-2-5) * -1);
+}
+.techo :is(.techo-linea, .techo-f-b, .techo-parar, .techo-lnk, .techo-salida):focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  button.techo-linea:hover {
+    background: var(--control-relleno);
+  }
+  .techo-parar:not(:disabled, [data-fase="seguro"]):hover,
+  .techo-lnk:hover {
+    background: var(--control-relleno);
+    color: var(--texto-1);
+  }
+  button.techo-f-b:hover .techo-f-n {
+    color: var(--texto-1);
+  }
+}
+
+/* --- El mensaje en espera, entre la línea y la caja: parte del bloque, sin isla propia --- */
+.compo > .band-marco {
+  max-block-size: 40cqb;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+}
+.compo > .band-marco .band {
+  padding: var(--esp-1) var(--esp-1) var(--esp-1-5) var(--esp-3);
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.compo > .techo + .band-marco .band {
+  border-top: 1px solid var(--borde-2);
+}
+
+/* --- Angosto: los títulos van arriba de sus filas --- */
+@container techo (max-width: 34rem) {
+  .techo-parte {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .techo-parte-t {
+    display: flex;
+    align-items: baseline;
+    gap: var(--esp-2);
+    padding-top: 0;
+  }
+}
+@media (max-width: 35rem) {
+  .compo:has(> .techo, > .band-marco)::before {
+    border-color: var(--pieza-filo, var(--borde-3));
+    border-radius: calc(var(--blanco-dedo, 2.75rem) / 2 + var(--esp-1) + 1px + var(--marco));
+    background: var(--pieza, var(--sup-1));
+  }
+  .techo-linea {
+    min-height: 2.75rem;
+  }
+  .techo-salida {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+}
+@media (pointer: coarse) {
+  :is(.techo-f, .techo-f-b, .techo-parar, .techo-lnk) {
+    min-height: 2.75rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .techo-chev,
+  .techo-f-c {
+    transition: none;
+  }
+}

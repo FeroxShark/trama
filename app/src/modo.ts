@@ -36,6 +36,8 @@ const CAPTURAS = [
   "local-ctx",
   // El indicador y los avisos del chat de un líder, y la confirmación de su Settle.
   "lider-trabajando",
+  // El techo de la caja (src/hilo/Techo.tsx): `HILOS_VARIANTE=nada|una|tres|tres-abierto|espera|fondo` (una sola cosa; el líder, dos workers y una tarea de fondo; lo mismo con un mensaje en espera).
+  "lider-techo",
   "lider-avisos",
   "lider-plan",
   "lider-permiso",

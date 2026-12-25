@@ -1,9 +1,8 @@
-// Cómo va un chat, de un vistazo y sin preguntarlo. Mientras el líder espera workers, una tira arriba de la caja: «Esperando 3 workers», con
-// el nombre corto y el estado de cada uno. Tocándola (o con «Cómo va» de la cabecera, o, en la computadora, al volver después de 30 minutos) se abre la tarjeta:
+// Cómo va un chat, de un vistazo y sin preguntarlo. Lo que corre ahora está en el techo de la caja (Techo.tsx); desde ahí, con «Cómo va» de la
+// cabecera o, en la computadora, al volver después de 30 minutos, se abre la tarjeta:
 // Hecho, Corre ahora y Te toca a vos. Los datos los arma estado-chat-logica.ts con lo que ya hay; ningún modelo escribe nada acá.
-// Lo único que se mueve es el anillo de la tira (latido.ts: se corta con «reducir movimiento» y baja sin foco); los «hace 12 m», el reloj compartido.
 import { memo, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { Check, ChevronDown, ChevronRight, CircleCheck, CircleHelp, CirclePause, CirclePlay, CircleX, Clock, Copy, Hand, ListChecks, ShieldQuestion, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, CircleCheck, CircleHelp, CirclePause, CirclePlay, CircleX, Clock, Copy, Hand, ListChecks, ShieldQuestion, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { esAngosto, useAngosto } from "../angosto";
 import { Reloj } from "../barra/piezas";
 import { copiarConAviso } from "../copiar";
@@ -15,19 +14,15 @@ import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { pedirItem } from "../paneles/tablero-abrir";
 import { pintorEsperaCupo, pintorHace } from "../tiempo";
-import { Girando } from "../ui/Girando";
 import { IcDecidir, IcProbar } from "../ui/iconos";
 import { FormDormir, TiraAusente } from "./Dormir";
 import { fuente } from "../datos/fuente";
 import { abrirDormir, abrirEstado, alternarEstado, cerrarEstado, useEstadoAbierto, useVuelta } from "./estado-chat-abierto";
-import { abreSolaAlVolver, armarEstado, AUSENCIA_MS, fallaronDesde, hayAlgo, resumirNoche, recortar, tandaDeWorkers, type EstadoFila, type FilaHecha, type FilaWorker, type LineaNoche, type Tuyo } from "./estado-chat-logica";
+import { abreSolaAlVolver, armarEstado, AUSENCIA_MS, fallaronDesde, hayAlgo, resumirNoche, recortar, type EstadoFila, type FilaHecha, type FilaWorker, type LineaNoche, type Tuyo } from "./estado-chat-logica";
 import type { RefDejado } from "./tablero-dejado.ts";
 import type { PedidoMin } from "../paneles/mision-logica";
 import { EstadoCelular } from "./EstadoCelular";
 import "./estado-chat.css";
-
-/** Cuántos workers entran en la tira; los demás se cuentan. */
-const EN_TIRA = 3;
 
 export const ICONO: Record<EstadoFila, LucideIcon> = { corre: CirclePlay, quieto: TriangleAlert, cola: Clock, falta: CircleHelp, fallo: CircleX, frenado: CirclePause, termino: CircleCheck };
 const ICONO_TUYO: Record<Tuyo["tipo"], LucideIcon> = { pregunta: IcDecidir, prueba: IcProbar, permiso: ShieldQuestion, plan: ListChecks, abierto: Hand };
@@ -42,7 +37,7 @@ export function EstadoTexto({ f }: { f: FilaWorker }) {
 }
 
 export const nombreDe = (f: FilaWorker) => f.nombre || t("estadoChat.sinNombre");
-const cuantos = (n: number) => t(n === 1 ? "estadoChat.espera1" : "estadoChat.esperaN", { n });
+export const cuantos = (n: number) => t(n === 1 ? "estadoChat.espera1" : "estadoChat.esperaN", { n });
 
 type Props = {
   l: Lider;
@@ -50,7 +45,6 @@ type Props = {
   /** Lo que el chat dejó en el tablero (tablero-dejado.ts). */
   refs: readonly RefDejado[];
   pide: readonly PedidoMin[];
-  ocupado: boolean;
   alAbrirHilo?: (id: string) => void;
   /** Le manda al líder el mensaje de «Me voy a dormir». */
   alAvisar?: (texto: string) => Promise<unknown>;
@@ -112,59 +106,14 @@ export const EstadoChat = memo(function EstadoChat(p: Props) {
       <>
         <TiraAusente l={l} />
         <EstadoCelular l={l} corridas={corridas} abierta={abierta} estado={estado} cargando={!leido} falla={falla} alAbrirHilo={p.alAbrirHilo} otra={otra} />
-        <Tira {...p} abierta={!!abierta} />
       </>
     );
   }
   if (abierta?.dormir) return <FormDormir l={l} alAvisar={p.alAvisar} />;
   if (abierta?.noche && estado && abierta.ausente !== null) return <Noche {...p} estado={estado} cargando={!leido} desde={abierta.ausente} />;
   if (abierta && estado) return <Tarjeta {...p} estado={estado} cargando={!leido} ausente={abierta.ausente} falla={falla} />;
-  return (
-    <>
-      <TiraAusente l={l} />
-      <Tira {...p} />
-    </>
-  );
+  return <TiraAusente l={l} />;
 });
-
-// --- La tira --------------------------------------------------------------------------------------------------------------------
-
-function Tira({ l, corridas, ocupado, abierta = false }: Props & { /** En el celular la tira sigue debajo de la hoja. */ abierta?: boolean }) {
-  const angosto = useAngosto();
-  const tanda = useMemo(() => tandaDeWorkers(corridas, Math.floor(Date.now() / 1000)), [corridas]);
-  if (!tanda.esperando) return null;
-  // Respondiendo, el chat ya muestra qué hace, y en el celular no sobra lugar: de los workers queda sólo el renglón de arriba.
-  const { visibles, resto } = ocupado || angosto ? { visibles: [], resto: 0 } : recortar(tanda.filas, EN_TIRA, false);
-  const fallaron = tanda.fallaron ? t(tanda.fallaron === 1 ? "estadoChat.fallo1" : "estadoChat.falloN", { n: tanda.fallaron }) : "";
-  const terminaron = tanda.terminaron ? t(tanda.terminaron === 1 ? "estadoChat.termino1" : "estadoChat.terminoN", { n: tanda.terminaron }) : "";
-  return (
-    <button type="button" className="ech-tira" data-guia="estado-chat" aria-expanded={abierta} aria-label={[cuantos(tanda.esperando), fallaron, terminaron, t("estadoChat.ver")].filter(Boolean).join(". ")} onClick={() => abrirEstado(l.id)}>
-      <span className="ech-tira-cab">
-        <Girando className="ech-i" size={14} strokeWidth={2.2} activo={tanda.filas.some((f) => f.estado === "corre")} />
-        <b>{cuantos(tanda.esperando)}</b>
-        {fallaron || terminaron ? (
-          <span className="ech-cuenta">
-            {fallaron ? <span data-fallo="">{fallaron}</span> : null}
-            {fallaron && terminaron ? ", " : null}
-            {terminaron}
-          </span>
-        ) : null}
-        <ChevronDown className="ech-abrir" size={14} strokeWidth={2} aria-hidden="true" />
-      </span>
-      {visibles.map((f) => {
-        const Icono = ICONO[f.estado];
-        return (
-          <span key={f.id} className="ech-mini" data-s={f.estado}>
-            <Icono className="ech-i" size={14} strokeWidth={2} aria-hidden="true" />
-            <span className="ech-n">{nombreDe(f)}</span>
-            <EstadoTexto f={f} />
-          </span>
-        );
-      })}
-      {resto ? <span className="ech-mini ech-resto">{t("estadoChat.masWorkers", { n: resto })}</span> : null}
-    </button>
-  );
-}
 
 // --- La tarjeta -----------------------------------------------------------------------------------------------------------------
 

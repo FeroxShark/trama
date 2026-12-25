@@ -36,7 +36,6 @@ import { Programar } from "./Programar";
 import { MODO } from "../modo";
 import { esTactil, useAngosto } from "../angosto";
 import { pintorCache } from "../tiempo";
-import { TrabajoSinDetalle } from "./Actividad";
 import { cacheAplica, cacheSinTtlDe } from "../../electron/cache";
 import { BORRADOR_LIDER, cursorDe, escucharBorrador, guardarCursor, leerBorrador, ponerBorrador } from "./borradores";
 import { effortPara } from "./elegir";
@@ -116,7 +115,7 @@ import { Marca } from "./Marca";
 import { Sistema, type IntegrarAviso } from "./Sistema";
 import { EVENTO_CAMBIAR_MODELO, proveedorLibre } from "./agotados";
 import { estadosCupoModelos, estadosCupoProveedores } from "./cupo-modelos.ts";
-import { Compactando, Pasando, relevoEn, Sigue } from "./Posta";
+import { relevoEn, Sigue } from "./Posta";
 import { conservar, juntar, turnos, type Item, type Punto } from "./turnos";
 import { RegistroRenglon, useRegistroChat } from "./RegistroRenglon";
 import { AL_PRINCIPIO, lugaresDe, ubicar } from "./registro-renglon-logica";
@@ -136,7 +135,7 @@ import { directo, ESTILOS_FABRICA, menuEn, moverSel, parsearComando, reemplazar,
 import { esVentana, main, mensaje } from "../puente";
 import { agregarAdjuntos, archivosDe, archivosDeDatos, type Adjunto, escucharAdjuntos, esArchivo, urlDe, imagenesDe, imagenesSinGuardar, leerAdjuntos, pegadoSinTexto, prepararAdjunto, quitarAdjunto, textoConArchivos, vaciarAdjuntos } from "./adjuntos";
 import { Bandeja } from "./Bandeja";
-import { Fondo } from "./Fondo";
+import { Techo } from "./Techo";
 import { EstadoChat } from "./EstadoChat";
 import { PedidosCelular, type PedidoHoja } from "./HojaCelular";
 import { enPlano, llamadaDe, permisoClaro } from "./hoja-celular-logica";
@@ -1832,9 +1831,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     [preguntaCache, l?.modelo, modelo, tablaModelos, configModelos, vivoCtx.ventanas],
   );
 
-  // El detalle del error queda en el historial. El estado vivo comparte el pie con la caja,
-  // así se ve aun leyendo mensajes anteriores o si hay tareas en segundo plano.
-  const actividad = pasando ? <Pasando /> : app && sid ? <HaceChat sid={sid} piensa={piensa} modelo={modeloDe(l?.modelo) ?? modelo} effort={effortsDe(l?.modelo ?? modelo).length ? (l?.effort ?? effort) : null} error={errorEnTarjeta ? <Avisos avisos={avisos.filter(cuentaFallo)} {...propsAvisos} /> : null} /> : compacta !== null ? <Compactando desde={compacta} /> : null;
+  // El turno que falló queda en la conversación, con su error; lo que hace ahora, en el techo de la caja (Techo.tsx).
+  const actividad = errorEnTarjeta ? <HaceChat sid={sid} piensa={piensa} modelo={modeloDe(l?.modelo) ?? modelo} effort={effortsDe(l?.modelo ?? modelo).length ? (l?.effort ?? effort) : null} error={<Avisos avisos={avisos.filter(cuentaFallo)} {...propsAvisos} />} /> : null;
   const sinDetalle = ocupado && !pasando && !errorEnTarjeta && !l?.caido && (app ? !vivo.ind.hace : compacta === null);
   const desdePedido = useMemo(() => sinDetalle ? items.findLast((x) => x.tipo === "yo")?.ts : null, [sinDetalle, items]);
 
@@ -2000,11 +1998,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             ) : null}
           </div>
         ) : null}
-        {/* Sin caja para escribir (un chat caído, abierto en otra parte) la cola queda suelta, en su propia isla. */}
-        {l && !puede && !remota ? <Bandeja key={l.id} sid={l.id} dentro={false} ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
-        {l && conCabecera ? <EstadoChat key={l.id} l={l} corridas={corridas} refs={refsChat} pide={vivo.pide} ocupado={ocupado} alAbrirHilo={alAbrirHilo} alAvisar={(x) => cola.encolar(l.id, { texto: x, modelo, effort })} /> : null}
-        {l && !l.caido ? <Fondo mensajes={mensajes} /> : null}
-        {errorEnTarjeta || (preguntaVisible && !pasando && vivo.ind.hace?.que !== "compactando") ? null : sinDetalle ? <TrabajoSinDetalle desde={vivo.desde ?? desdePedido ?? null} /> : actividad}
+        {l && conCabecera ? <EstadoChat key={l.id} l={l} corridas={corridas} refs={refsChat} pide={vivo.pide} alAbrirHilo={alAbrirHilo} alAvisar={(x) => cola.encolar(l.id, { texto: x, modelo, effort })} /> : null}
         {puede && !l ? (
           <div className="caja-carpeta" data-carpeta data-guia="carpeta-auto">
             <span>{tr("cm.empezarEn")}</span>
@@ -2099,11 +2093,26 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             return a.tipo === "texto" || (a.tipo === "modo" && !!a.resto);
           }}
         >
-        {(cuposCaja, frenarEnvio) => puede ? (
+        {(cuposCaja, frenarEnvio) => <div className="compo">
+        {/* Un solo bloque: lo que corre, lo que espera para salir y la caja. Sin nada de lo primero queda la caja sola. */}
+        <Techo
+          key={l?.id ?? "nuevo"}
+          sid={sid}
+          app={app}
+          l={l}
+          corridas={conCabecera ? corridas : SIN_CORRIDAS}
+          mensajes={mensajes}
+          paso={errorEnTarjeta || (preguntaVisible && !pasando && vivo.ind.hace?.que !== "compactando") ? null : pasando ? "pasando" : sinDetalle ? { desde: vivo.desde ?? desdePedido ?? null } : app && sid ? "vivo" : compacta !== null ? { compacta } : null}
+          modelo={modeloDe(l?.modelo) ?? modelo}
+          effort={effortsDe(l?.modelo ?? modelo).length ? (l?.effort ?? effort) : null}
+          piensa={piensa}
+          alParar={app && ocupado ? parar : null}
+          alAbrirHilo={alAbrirHilo}
+        />
+        {l && (puede || !remota) ? <Bandeja key={`cola-${l.id}`} sid={l.id} dentro ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
+        {puede ? (
           <div className="caja pozo" data-arrastra={arrastra ? "" : undefined}>
             {clip.menu}
-            {/* La cola va adentro del bloque del compositor, arriba del campo: una sola superficie. */}
-            {l ? <Bandeja key={l.id} sid={l.id} dentro ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
             {(modo !== MODO_DEFAULT && !modoFijo) || (l && ctx.pct >= 85) || otraCuenta ? (
               <div className="caja-avisos" role="group" aria-label={tr("cm.avisos")}>
                 {modo !== MODO_DEFAULT && !modoFijo ? (
@@ -2355,6 +2364,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             {enCabecera ? null : <Contexto sid={sid} modelo={l?.modelo ?? null} vence={l?.cache_vence ?? null} />}
           </div>
         )}
+        </div>}
         </CupoDelChat>
         {errorCaja ? <div className="caja-error" role="alert">{errorCaja}</div> : null}
         {ofertaCuenta ? <OfertaCuenta oferta={ofertaCuenta} alPasar={() => elegirCuenta(ofertaCuenta.otra.id)} deshabilitado={ocupado} /> : null}

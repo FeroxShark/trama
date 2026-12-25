@@ -56,7 +56,7 @@ type Props = {
 
 export function HojaCelular(p: Props) {
   useIdioma();
-  const { clave, conCaja = false, vuelveA = conCaja ? ".ech-tira" : ".hoja-pil", seSuelta = false, alCerrar, alAbrir } = p;
+  const { clave, conCaja = false, vuelveA = conCaja ? ".techo-linea" : ".hoja-pil", seSuelta = false, alCerrar, alAbrir } = p;
   const marca = useRef<HTMLSpanElement>(null);
   const raiz = useRef<HTMLDivElement>(null);
   const hoja = useRef<HTMLDivElement>(null);

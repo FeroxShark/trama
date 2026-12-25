@@ -46,7 +46,7 @@ export function LineaPasos({ children, abierto, alAbrir }: { children: ReactNode
  * La señal de vida de la línea de estado: pista circular completa y tenue con un arco que gira (`gira-arco` de `latido.ts`)
  * alrededor del ícono de la acción. En permiso, espera, quieto o movimiento reducido queda un anillo entero sin giro.
  */
-function Senal({ clave = "trabajo", clase = "neutro", gira = true }: { clave?: string; clase?: ClaseAccion; gira?: boolean }) {
+export function Senal({ clave = "trabajo", clase = "neutro", gira = true }: { clave?: string; clase?: ClaseAccion; gira?: boolean }) {
   useEffect(() => {
     if (gira) latir();
   }, [gira]);
@@ -278,6 +278,8 @@ type Props = {
   fallo?: { dura: number | null; error: ReactNode };
   /** Se está yendo: el turno terminó bien y la tarjeta se pliega. */
   saliendo?: boolean;
+  /** Sólo una parte, para el techo de la caja (Techo.tsx): `linea`, la señal con lo que hace; `cuerpo`, su detalle. Sin decirla, la tarjeta entera. */
+  parte?: "linea" | "cuerpo";
 };
 
 const estadoVisible = (quieto: boolean, fallo: boolean) => (fallo ? "fallo" : quieto ? "quieto" : "corre");
@@ -287,7 +289,7 @@ const ESTADO_PARALELA = { corriendo: "hz.c.e.corriendo", espera: "hz.c.e.espera"
 /** Cómo se llama una herramienta en su ficha: un subagente, por su nombre en palabras. */
 const nombreFicha = (x: Paralela) => (x.icono === "delegar" && (x.nombre === "Task" || x.nombre === "Agent") ? t("hz.c.subagente") : x.nombre);
 
-export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, razon, paralelas = [], modelo, effort, salida, crudo, quieto = null, callado = null, abierto, alAbrir, fallo, saliendo }: Props) {
+export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, razon, paralelas = [], modelo, effort, salida, crudo, quieto = null, callado = null, abierto, alAbrir, fallo, saliendo, parte }: Props) {
   const [todos, setTodos] = useState(false);
   const dura = useMemo(() => (desde !== null ? pintorDura(desde) : null), [desde]);
   const sinNovedad = useMemo(() => (quieto !== null ? pintorDura(quieto / 1000, () => `${t("hz.quieto")} `) : null), [quieto]);
@@ -327,6 +329,87 @@ export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, raz
     </span>
   ) : null;
   if (saliendo) return null;
+  const linea = (
+    <>
+      <Senal clave={claveSenal} clase={claseSenal} gira={giraSenal} />
+      <span className="tv-encabezado">
+        <span className="tv-accion" data-tip={accion}>{accion}</span>
+        {dura ? <Reloj pintor={dura} className="tv-tiempo" aria-live="off" /> : null}
+      </span>
+      {/* El reloj y las frases rotativas no se anuncian a cada cambio. */}
+      {sinNovedad ? (
+        <>
+          <span className="sr-only">{t("hz.sinNovedad")}</span>
+          <Reloj pintor={sinNovedad} className={`${claseTextoPasos} tv-detalle`} aria-hidden="true" />
+        </>
+      ) : tierno ? (
+        <span className={`${claseTextoPasos} tv-detalle`} aria-hidden="true"><Tierno semilla={tierno} limpia /></span>
+      ) : detalleBar.texto ? (
+        <span className={`${claseTextoPasos} tv-detalle`} data-tip={detalleBar.tip || undefined}>{detalleBar.texto}</span>
+      ) : null}
+    </>
+  );
+  // En el error el pliegue conserva su transición. En vivo los pasos se arman al abrir.
+  const cuerpo = (
+    <div className="tv-cuerpo" inert={!abierto}>
+      {fallo ? null : modeloDetalle}
+      {sinSalida ? <Reloj pintor={sinSalida} className="tv-cuenta" /> : null}
+      {descripcion ? (
+        <div className="tv-det" data-fija="">
+          <span className="tv-dt">{descripcion}</span>
+        </div>
+      ) : null}
+      {entero ? (
+        <div className="tv-det" data-fija={act.tipo === "permiso" ? "" : undefined}>
+          {act.tipo === "permiso" ? null : <IconoClave clave={claveSenal} propios={PROPIOS} className="tv-ic" size={13} />}
+          <span className="tv-dt">{entero}</span>
+        </div>
+      ) : null}
+      {devuelto ? (
+        <div className="tv-det">
+          <span className="tv-dt">{t("hz.c.salida", { d: devuelto })}</span>
+        </div>
+      ) : null}
+      {enParalelo && detalle.tipo === "chips" ? (
+        <ul className="tv-pasos">
+          {detalle.items.map((x, i) => (
+            <li key={i}>
+              <IconoClave clave={x.icono} propios={PROPIOS} className="tv-ic" />
+              <span className="tv-pt">{[`${nombreFicha(x)} · ${t(ESTADO_PARALELA[x.estado])}`, x.detalle].filter(Boolean).join(" — ")}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {vis.length ? (
+        <ul className="tv-pasos">
+          {vis.map((p, i) => {
+            return (
+              <li key={i}>
+                <IconoClave clave={p.i} propios={PROPIOS} className="tv-ic" />
+                <Entero texto={p.l} className="tv-pt" />
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {ocultos > 0 ? (
+        <button type="button" className="tv-mas" aria-expanded={todos} onClick={() => setTodos((x) => !x)}>
+          {todos ? t("hz.menos") : cuentaMas(ocultos)}
+          <ChevronDown className="tv-fl" size={12} strokeWidth={2} aria-hidden="true" />
+        </button>
+      ) : null}
+      {conRazon ? <Progreso lineas={razon.lineas} pensando={razon.pensando} /> : null}
+      {/* Lo mismo que el tooltip del modelo, para quien no tiene mouse (el celular). */}
+      {cuenta ? <span className="tv-cuenta">{cuenta}</span> : null}
+    </div>
+  );
+  if (parte === "linea") return linea;
+  if (parte === "cuerpo")
+    return hayDetalleVivo ? (
+      <div className="tv" data-t={act.tipo} data-abierto="">
+        {cuerpo}
+      </div>
+    ) : null;
   return (
     <div className="tv" data-t={act.tipo} data-e={estado} data-estado={estadoVisible(quieto !== null, !!fallo)} data-clase={claseSenal} data-abierto={abierto ? "" : undefined} data-error={fallo ? "" : undefined}>
       <div className={fallo ? "tv-raiz tv-tar" : "tv-raiz"}>
@@ -369,79 +452,13 @@ export function Actividad({ act, hace, pasos, pasosN, desde, tokens, tierno, raz
         ) : (
           <div className="tv-viva" role="status">
             <LineaPasos abierto={abierto} alAbrir={hayDetalleVivo ? alAbrir : undefined}>
-              <Senal clave={claveSenal} clase={claseSenal} gira={giraSenal} />
-              <span className="tv-encabezado">
-                <span className="tv-accion" data-tip={accion}>{accion}</span>
-                {dura ? <Reloj pintor={dura} className="tv-tiempo" aria-live="off" /> : null}
-              </span>
-              {/* El reloj y las frases rotativas no se anuncian a cada cambio. */}
-              {sinNovedad ? (
-                <>
-                  <span className="sr-only">{t("hz.sinNovedad")}</span>
-                  <Reloj pintor={sinNovedad} className={`${claseTextoPasos} tv-detalle`} aria-hidden="true" />
-                </>
-              ) : tierno ? (
-                <span className={`${claseTextoPasos} tv-detalle`} aria-hidden="true"><Tierno semilla={tierno} limpia /></span>
-              ) : detalleBar.texto ? (
-                <span className={`${claseTextoPasos} tv-detalle`} data-tip={detalleBar.tip || undefined}>{detalleBar.texto}</span>
-              ) : null}
+              {linea}
             </LineaPasos>
           </div>
         )}
         {(fallo ? hayCuerpo : abierto && hayDetalleVivo) ? (
-          // En el error el pliegue conserva su transición. En vivo los pasos se arman al abrir.
           <div className="tv-plieg">
-            <div className="tv-cuerpo" inert={!abierto}>
-              {fallo ? null : modeloDetalle}
-              {sinSalida ? <Reloj pintor={sinSalida} className="tv-cuenta" /> : null}
-              {descripcion ? (
-                <div className="tv-det" data-fija="">
-                  <span className="tv-dt">{descripcion}</span>
-                </div>
-              ) : null}
-              {entero ? (
-                <div className="tv-det" data-fija={act.tipo === "permiso" ? "" : undefined}>
-                  {act.tipo === "permiso" ? null : <IconoClave clave={claveSenal} propios={PROPIOS} className="tv-ic" size={13} />}
-                  <span className="tv-dt">{entero}</span>
-                </div>
-              ) : null}
-              {devuelto ? (
-                <div className="tv-det">
-                  <span className="tv-dt">{t("hz.c.salida", { d: devuelto })}</span>
-                </div>
-              ) : null}
-              {enParalelo && detalle.tipo === "chips" ? (
-                <ul className="tv-pasos">
-                  {detalle.items.map((x, i) => (
-                    <li key={i}>
-                      <IconoClave clave={x.icono} propios={PROPIOS} className="tv-ic" />
-                      <span className="tv-pt">{[`${nombreFicha(x)} · ${t(ESTADO_PARALELA[x.estado])}`, x.detalle].filter(Boolean).join(" — ")}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              {vis.length ? (
-                <ul className="tv-pasos">
-                  {vis.map((p, i) => {
-                    return (
-                      <li key={i}>
-                        <IconoClave clave={p.i} propios={PROPIOS} className="tv-ic" />
-                        <Entero texto={p.l} className="tv-pt" />
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : null}
-              {ocultos > 0 ? (
-                <button type="button" className="tv-mas" aria-expanded={todos} onClick={() => setTodos((x) => !x)}>
-                  {todos ? t("hz.menos") : cuentaMas(ocultos)}
-                  <ChevronDown className="tv-fl" size={12} strokeWidth={2} aria-hidden="true" />
-                </button>
-              ) : null}
-              {conRazon ? <Progreso lineas={razon.lineas} pensando={razon.pensando} /> : null}
-              {/* Lo mismo que el tooltip del modelo, para quien no tiene mouse (el celular). */}
-              {cuenta ? <span className="tv-cuenta">{cuenta}</span> : null}
-            </div>
+            {cuerpo}
           </div>
         ) : null}
       </div>

@@ -26,7 +26,7 @@ import { flushSync } from "react-dom";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, LoaderCircle, Moon, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, Bug, type LucideIcon, ListFilter, X } from "lucide-react";
 import { cerrable, cerrado, comoSettle, GENERAL, VERSION, type Caido, type ChatHistorial, type ConvClaudeCode, type Estado, type Hilo, type Leidos, type Lider, type Nombres, type Orden, type RespuestaLideres } from "../datos/contrato";
-import { compactarFijo, escenaFija, fuente, type Maquinas } from "../datos/fuente";
+import { compactarFijo, escenaFija, escenaTecho, fuente, type Maquinas } from "../datos/fuente";
 import { nombreMaquina, puedeMaquina, useMaquinas } from "../maquinas";
 import { datosWorker } from "./DetalleWorker";
 import { ARRANCANDO, CALIENTES_ABIERTO, CALIENTES_ABIERTO_ANTERIORES, EN_COLA, FRENADO, imagenFija } from "../datos/fixtures";
@@ -1844,7 +1844,7 @@ export function Barra() {
     const proyectos = grupos.map((g) => g.proyecto);
     // La caja (modelo, esfuerzo, aviso de cambiar de modelo), el indicador y los avisos: en el líder de la app.
     const app = lideres.find((l) => l.origen === "app" && l.vivo)?.id ?? lideres[0]?.id ?? "";
-    const enApp = ["lider", "lider-limpio", "modelo", "esfuerzo", "local-esfuerzo", "local-ctx", "aviso", "lider-aviso-cambio", "lider-trabajando", "lider-avisos", "lider-plan", "lider-revision", "lider-revision-vivo", "lider-revision-sin-sesion", "lider-revision-chat", "lider-debate", "lider-debate-acuerdo", "lider-cierre", "lider-permiso", "lider-sudo", "lider-preguntas", "lider-preguntas-dos", "lider-comandos", "lider-mcp", "lider-dictado", "programar", "lider-valores", "lider-sistema", "lider-tablero-dejado", "lider-estado", "lider-cambio-motor", "cuenta-lider", "lider-compactando", "lider-relevo", "lider-imagenes", "lider-cache", "lider-cache-compactar", "lider-nota-compactar", "lider-editar", "lider-puntos", "lider-tabla", "lider-formato", "lider-larga", "lider-listas", "lider-hover", "lider-pensando", "lider-intermedios", "lider-registro", "lider-cola", "lider-gemini", "te-espera", "tablero-nuevo-chat", "foco-caja", "acople-tablero", "acople-app-tira"].includes(c) || c === "mision" || c.startsWith("contexto") || c.startsWith("acople-angosto");
+    const enApp = ["lider", "lider-limpio", "modelo", "esfuerzo", "local-esfuerzo", "local-ctx", "aviso", "lider-aviso-cambio", "lider-trabajando", "lider-techo", "lider-avisos", "lider-plan", "lider-revision", "lider-revision-vivo", "lider-revision-sin-sesion", "lider-revision-chat", "lider-debate", "lider-debate-acuerdo", "lider-cierre", "lider-permiso", "lider-sudo", "lider-preguntas", "lider-preguntas-dos", "lider-comandos", "lider-mcp", "lider-dictado", "programar", "lider-valores", "lider-sistema", "lider-tablero-dejado", "lider-estado", "lider-cambio-motor", "cuenta-lider", "lider-compactando", "lider-relevo", "lider-imagenes", "lider-cache", "lider-cache-compactar", "lider-nota-compactar", "lider-editar", "lider-puntos", "lider-tabla", "lider-formato", "lider-larga", "lider-listas", "lider-hover", "lider-pensando", "lider-intermedios", "lider-registro", "lider-cola", "lider-gemini", "te-espera", "tablero-nuevo-chat", "foco-caja", "acople-tablero", "acople-app-tira"].includes(c) || c === "mision" || c.startsWith("contexto") || c.startsWith("acople-angosto");
     // Las guías del chat y de su caja piden el líder de la app abierto.
     const guiaLider = c === "guia-lider" || c === "guia-caja" || c === "guia-modelo";
     if (enApp || guiaLider) setActiva(LIDER + app);
@@ -1867,6 +1867,7 @@ export function Barra() {
         Date.now = real;
       }
     } else if (c === "lider-trabajando" || c === "lider-hover") escenaFija(app, "trabajando");
+    if (c === "lider-techo") escenaTecho(app);
     if (c === "lider-avisos") escenaFija(app, "avisos");
     // `celu`: el chat del Pixel: el líder trabajando, un mensaje en cola y las preguntas del tablero abiertas.
     if (c === "lider-tablero-dejado" && (MODO.variante === "celu" || MODO.variante === "celu-pregunta")) {

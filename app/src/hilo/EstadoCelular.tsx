@@ -1,6 +1,6 @@
 // «Cómo va» en el celular: la hoja con lo que te toca, lo que corre (con Parar) y lo hecho. Los datos son los
 // de siempre: los arma EstadoChat.tsx y acá sólo cambia el orden y la forma (HojaCelular.tsx).
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useRemoto } from "../barra/Fila";
 import { Reloj } from "../barra/piezas";
 import type { Hilo, Lider } from "../datos/contrato";
@@ -9,13 +9,13 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { estaEnMarcha } from "../paneles/mision-logica";
-import { mensaje } from "../puente";
 import { pintorHace } from "../tiempo";
 import { Girando } from "../ui/Girando";
 import { cerrarEstado, type Abierta } from "./estado-chat-abierto";
 import type { EstadoChat, FilaWorker } from "./estado-chat-logica";
 import { EstadoTexto, FilaHecho, FilaTuya, ICONO, nombreDe, Numero, Parte } from "./EstadoChat";
 import { HojaCelular } from "./HojaCelular";
+import { Parar } from "./Parar";
 
 type Props = {
   l: Lider;
@@ -70,7 +70,7 @@ function Cuerpo({ l, corridas, estado, cargando, falla, alAbrirHilo }: Props & {
         <Parte titulo={t("estadoChat.corre")} nota={null} vacio={t(l.ocupado ? "estadoChat.soloLider" : "estadoChat.sinCorrer")} lista={tanda.filas} tope={3}>
           {(f) => <FilaCorre key={f.id} f={f} h={porId.get(f.id) ?? null} numeros={numeros} alAbrir={alAbrirHilo} />}
         </Parte>
-        {marchan.length > 1 ? <Parar hilos={marchan} nombre={t("hoja.pararTodo")} texto={t("hoja.pararTodo")} suelto /> : null}
+        {marchan.length > 1 ? <Parar parar={() => pararTodos(marchan)} nombre={t("hoja.pararTodo")} texto={t("hoja.pararTodo")} clase="hoja-lnk hoja-parar" claseError="caja-error hoja-parar-error" /> : null}
       </div>
       <Parte
         titulo={t("estadoChat.hecho")}
@@ -106,44 +106,14 @@ function FilaCorre({ f, h, numeros, alAbrir }: { f: FilaWorker; h: Hilo | null; 
           <span className="ech-n">{nombreDe(f)}</span>
           <EstadoTexto f={f} />
         </button>
-        {h && estaEnMarcha(h) && (!remoto || remoto.manda) ? <Parar hilos={[h]} nombre={t("hoja.pararDe", { nombre: nombreDe(f) })} texto={t("accion.parar")} /> : null}
+        {h && estaEnMarcha(h) && (!remoto || remoto.manda) ? <Parar parar={() => fuente.parar(h)} nombre={t("hoja.pararDe", { nombre: nombreDe(f) })} texto={t("accion.parar")} clase="hoja-b hoja-parar" claseError="caja-error hoja-parar-error" /> : null}
       </div>
       {numeros ? <Numero n={f.numero} /> : null}
     </li>
   );
 }
 
-/** Parar pide un segundo toque en el mismo lugar: un toque de paso no corta el trabajo de nadie. */
-function Parar({ hilos, nombre, texto, suelto = false }: { hilos: readonly Hilo[]; nombre: string; texto: string; suelto?: boolean }) {
-  const [fase, setFase] = useState<"nada" | "seguro" | "parando">("nada");
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (fase !== "seguro") return;
-    const reloj = setTimeout(() => setFase("nada"), 4000);
-    return () => clearTimeout(reloj);
-  }, [fase]);
-  const tocar = () => {
-    if (fase === "nada") return setFase("seguro");
-    setFase("parando");
-    setError(null);
-    void Promise.allSettled(hilos.map((h) => fuente.parar(h))).then((rs) => {
-      const mal = rs.find((r) => r.status === "rejected");
-      if (!mal) return;
-      setFase("nada");
-      setError(mensaje(mal.reason));
-    });
-  };
-  const dice = fase === "seguro" ? t("hoja.pararSeguro") : fase === "parando" ? t("accion.parando") : texto;
-  return (
-    <>
-      <button type="button" className={suelto ? "hoja-lnk hoja-parar" : "hoja-b hoja-parar"} data-fase={fase} aria-label={fase === "nada" ? nombre : `${nombre}. ${dice}`} disabled={fase === "parando"} onClick={tocar}>
-        {dice}
-      </button>
-      {error ? (
-        <p className="caja-error hoja-parar-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-    </>
-  );
-}
+const pararTodos = (hilos: readonly Hilo[]) => Promise.allSettled(hilos.map((h) => fuente.parar(h))).then((rs) => {
+  const mal = rs.find((r) => r.status === "rejected");
+  if (mal) throw mal.reason;
+});

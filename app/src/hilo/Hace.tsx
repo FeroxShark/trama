@@ -2,7 +2,7 @@
 // del chat (src/hilo/Actividad.tsx) y el de su fila en la barra, y los avisos en línea del turno (reintentos, límite,
 // errores, compactar, el proceso que se muere). Cada pieza se suscribe sólo a
 // lo suyo de src/hilo/vivo.ts: el texto que llega no las repinta.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { ArrowRightLeft } from "lucide-react";
 import type { HaceLider } from "../datos/contrato";
 import { Reloj } from "../barra/piezas";
@@ -12,13 +12,11 @@ import { Boton } from "../ui/componentes";
 import { EVENTO_CAMBIAR_MODELO, esAvisoSinCupoOpencode } from "./agotados";
 import { coma, t, textoError } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { mostrarTip } from "../barra/tooltip";
 import type { AvisoVisto } from "./avisos";
 import { MODO } from "../modo";
 import { nombreModelo } from "./opciones";
 import { ofreceSeguir } from "./seguir-con";
 import { Tierno, useTiernos } from "./Tierno";
-import { Compactando } from "./Posta";
 import { Actividad } from "./Actividad";
 import { clasificar, clasificarPedido, cuentaTokens, SIN_NOVEDADES_MS } from "./actividad-logica";
 import { comandoCrudo, enCurso, indicador, lineasDelTurno, paralelasDelTurno, pensandoAhora, quietoDesde, razona, suscribir, type Indicador } from "./vivo";
@@ -220,12 +218,11 @@ export function useSilencio(sid: string): { quieto: number | null; callado: numb
 
 export const useQuietoDesde = (sid: string): number | null => useSilencio(sid).quieto;
 
-const MS_PLIEGUE = 200;
-const reducido = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+type OpcionesActividad = { modelo?: string | null; effort?: string | null; piensa?: boolean };
+type VistaActividad = ComponentProps<typeof Actividad>;
 
-/** Debajo de la conversación, mientras responde: la tarjeta viva (src/hilo/Actividad.tsx). Al terminar se pliega; si el turno falló, queda abierta con el error (`error`: los avisos que lo cuentan). */
-export function HaceChat({ sid, modelo, effort, piensa = false, error }: { sid: string; modelo?: string | null; effort?: string | null; piensa?: boolean; error?: ReactNode }) {
-  useIdioma();
+/** Todo lo que se sabe de lo que un líder de la app hace ahora: lo leen el techo de la caja (Techo.tsx) y, si el turno falló, `HaceChat`. */
+function useDatosActividad(sid: string, { modelo, effort, piensa = false }: OpcionesActividad) {
   const ind = useIndicador(sid);
   const pide = usePide(sid);
   const tierno = useTiernos();
@@ -235,7 +232,7 @@ export function HaceChat({ sid, modelo, effort, piensa = false, error }: { sid: 
   const fin = useSyncExternalStore(sub, () => enCurso(sid).fin);
   const { quieto, callado } = useSilencio(sid);
   // Un motor que deja ver su razonamiento (Gemini, o Claude con el suyo; se sabe por el modelo o porque ya llegó uno): el progreso
-  // del turno en "Ver todo" (pensamientos plegados y herramientas, en orden), en vez de la frase tierna. Los que no lo traen siguen como siempre.
+  // del turno en el detalle (pensamientos plegados y herramientas, en orden), en vez de la frase tierna. Los que no lo traen siguen como siempre.
   const razonaYa = useRazona(sid);
   const veRazon = piensa || razonaYa;
   const lineas = useLineas(sid);
@@ -243,77 +240,62 @@ export function HaceChat({ sid, modelo, effort, piensa = false, error }: { sid: 
   const paralelas = useParalelas(sid);
   // Vive acá, no en la tarjeta: quien lo abrió lo sigue viendo abierto en el próximo turno.
   const [abierto, setAbierto] = useState((MODO.captura === "lider-trabajando" && MODO.variante === "detalle") || (MODO.captura === "lider-gemini" && MODO.variante?.startsWith("abierta") === true));
-  // Lo último que se pintó, para que la tarjeta se pliegue al terminar el turno en vez de desaparecer de golpe.
-  const ultima = useRef<ComponentProps<typeof Actividad> | null>(null);
-  const [saliendo, setSaliendo] = useState(false);
-  const trabaja = !!ind.hace && ind.hace.que !== "compactando";
-  const falla = fin?.estado === "error";
-  // Captura `detalle`: abierta y con el tooltip del pie (en captura el mouse no cuenta y los tooltips no se arman).
-  useEffect(() => {
-    if (MODO.captura !== "lider-trabajando" || MODO.variante !== "detalle") return;
-    const id = setTimeout(() => {
-      const pie = document.querySelector(".tv-modelo");
-      if (pie) mostrarTip(pie);
-    }, 400);
-    return () => clearTimeout(id);
-  }, []);
-  useLayoutEffect(() => {
-    if (trabaja) return void setSaliendo(false);
-    if (!ultima.current || falla || reducido()) return void (ultima.current = null);
-    setSaliendo(true);
-    const id = setTimeout(() => {
-      ultima.current = null;
-      setSaliendo(false);
-    }, MS_PLIEGUE);
-    return () => clearTimeout(id);
-  }, [trabaja, falla]);
-  if (falla && !ind.hace) {
-    const hizo = fin.hace ?? { que: "pidiendo" as const, nombre: null, detalle: null };
-    return (
-      <Actividad
-        act={clasificar(hizo)}
-        hace={fin.hace}
-        pasos={fin.pasos}
-        pasosN={fin.pasosN}
-        desde={null}
-        tokens={fin.tokens > 0 ? cuentaTokens(fin.tokens, miles(fin.tokens)) : null}
-        modelo={modelo}
-        effort={effort}
-        salida={fin.salida}
-        crudo={crudo}
-        abierto={abierto}
-        alAbrir={setAbierto}
-        fallo={{ dura: fin.dura, error }}
-      />
-    );
+  let viva: VistaActividad | null = null;
+  if (ind.hace && ind.hace.que !== "compactando") {
+    // Un permiso sin contestar manda: el líder está parado esperando al usuario.
+    const generico = !pide.length && GENERICO.has(ind.hace.que);
+    viva = {
+      act: pide.length ? clasificarPedido(pide[0]) : clasificar(ind.hace),
+      hace: ind.hace,
+      pasos: ind.pasos,
+      pasosN: ind.pasosN,
+      desde: ind.desde,
+      tokens: ind.salida > 0 ? cuentaTokens(ind.salida, miles(ind.salida)) : null,
+      tierno: tierno && generico && !veRazon ? sid : undefined,
+      razon: veRazon ? { lineas, pensando } : undefined,
+      paralelas,
+      modelo,
+      effort,
+      salida,
+      crudo,
+      quieto: pide.length ? null : quieto,
+      callado: pide.length ? null : callado,
+      abierto,
+      alAbrir: setAbierto,
+    };
   }
-  if (!ind.hace) return saliendo && ultima.current ? <Actividad {...ultima.current} saliendo /> : null;
-  // Compactar (B19): su figurita, no la tarjeta.
-  if (ind.hace.que === "compactando") return <Compactando />;
-  // Un permiso sin contestar manda: el líder está parado esperando al usuario.
-  const act = pide.length ? clasificarPedido(pide[0]) : clasificar(ind.hace);
-  const generico = !pide.length && GENERICO.has(ind.hace.que);
-  const props = {
-    act,
-    hace: ind.hace,
-    pasos: ind.pasos,
-    pasosN: ind.pasosN,
-    desde: ind.desde,
-    tokens: ind.salida > 0 ? cuentaTokens(ind.salida, miles(ind.salida)) : null,
-    tierno: tierno && generico && !veRazon ? sid : undefined,
-    razon: veRazon ? { lineas, pensando } : undefined,
-    paralelas,
-    modelo,
-    effort,
-    salida,
-    crudo,
-    quieto: pide.length ? null : quieto,
-    callado: pide.length ? null : callado,
-    abierto,
-    alAbrir: setAbierto,
-  };
-  ultima.current = props;
-  return <Actividad {...props} />;
+  return { ind, fin, crudo, abierto, setAbierto, viva, compactando: ind.hace?.que === "compactando" };
+}
+
+/** Lo que hace ahora un líder de la app, para el techo de la caja: `null` si no responde. */
+export function useActividadViva(sid: string, o: OpcionesActividad): { viva: VistaActividad | null; crudo: string | null; compactando: boolean } {
+  const { viva, crudo, compactando } = useDatosActividad(sid, o);
+  return { viva, crudo, compactando };
+}
+
+/** El turno que terminó mal, en la conversación: la tarjeta (src/hilo/Actividad.tsx) con el error a la vista (`error`: los avisos que lo cuentan). */
+export function HaceChat({ sid, modelo, effort, piensa = false, error }: { sid: string; error?: ReactNode } & OpcionesActividad) {
+  useIdioma();
+  const { ind, fin, crudo, abierto, setAbierto } = useDatosActividad(sid, { modelo, effort, piensa });
+  if (fin?.estado !== "error" || ind.hace) return null;
+  const hizo = fin.hace ?? { que: "pidiendo" as const, nombre: null, detalle: null };
+  return (
+    <Actividad
+      act={clasificar(hizo)}
+      hace={fin.hace}
+      pasos={fin.pasos}
+      pasosN={fin.pasosN}
+      desde={null}
+      tokens={fin.tokens > 0 ? cuentaTokens(fin.tokens, miles(fin.tokens)) : null}
+      modelo={modelo}
+      effort={effort}
+      salida={fin.salida}
+      crudo={crudo}
+      abierto={abierto}
+      alAbrir={setAbierto}
+      fallo={{ dura: fin.dura, error }}
+    />
+  );
 }
 
 /** La frase tierna de un líder de la app en la barra, mientras responde y si no hay nada concreto que decir. Va con el nombre: cede antes que él. */
