@@ -57,8 +57,8 @@ export interface DatosLlamada {
   /** --actualizar (rebase). */
   actualizar?: boolean;
   maxTurns?: string;
-  /** grok: la sesión (`c.sid`), si se retoma, el perfil de su sandbox y los archivos de claves que no puede leer (motores/grok.ts). */
-  grok?: { sesion: string; resume?: boolean; perfil?: string; secretos: string[] };
+  /** grok: la sesión (`c.sid`), si se retoma, si es el cierre (va sólo el pedido corto: el contrato ya está en la conversación), el perfil de su sandbox y los archivos de claves que no puede leer (motores/grok.ts). */
+  grok?: { sesion: string; resume?: boolean; cierre?: boolean; perfil?: string; secretos: string[] };
   /** opencode: el effort pedido (su `--variant`). */
   ocEffort?: string;
   /** `locales` de modelos.json (dsh:ollama sale de ahí, o del Ollama de siempre). */
@@ -232,7 +232,7 @@ export function armarLlamada(d: DatosLlamada): Llamada {
     const { CARGO_TARGET_DIR: _, ...deGrok } = conCuenta(conShims({ ...base, ...baseDe(d.ts) }, plat), d.cuenta);
     const g = armarGrok({
       modelo: d.modelo,
-      prompt: promptCon(),
+      prompt: d.grok?.cierre ? d.prompt : promptCon(),
       rutaTrabajo: d.rutaTrabajo,
       sesion: d.grok?.sesion,
       resume: d.grok?.resume,

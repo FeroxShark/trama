@@ -10,6 +10,7 @@ import { enPath, esEjecutable } from "../../base/buscar.ts";
 import { entornoConsultaGrok, sinSesionGrok, tieneArchivoSesionGrok } from "../../grok-modelos.ts";
 import { instalarPluginAgy } from "../../plugin-agy.ts";
 import { rutaReal, resolverProyecto } from "../../proyecto-ruta.ts";
+import { faltaParaEncierro } from "../encierro.ts";
 import { piezaMotor, type Env, type OpcionesMotor } from "../entorno.ts";
 import { calza, dshGratis, dshModeloDe, dshProveedor, esNvidia, esOpencode, OC_MODELOS } from "./modelos.ts";
 import { privacidad } from "./privacidad.ts";
@@ -275,7 +276,9 @@ export function chequeoGrok(d: DatosChequeo): ResultadoChequeo {
   const bin = d.buscar ? d.buscar("grok") : hallarGrok(d.env, home, (f) => esEjecutable(f, plat), plat);
   if (!bin) return "grok no está instalado";
   if (!tieneArchivoSesionGrok(d.env, home, plat)) return MOTIVO_SIN_SESION_GROK;
-  if (plat !== "win32" && !(d.buscar ? d.buscar("bwrap") : enPath("bwrap", [], d.env, plat))) return "falta bubblewrap (el paquete `bubblewrap`): sin él Grok no puede encerrar al worker";
+  // Lo prueba de verdad: con un bwrap que está pero no anda, la corrida fallaría en vez de pasar a otro candidato.
+  const falta = plat === "win32" ? "" : faltaParaEncierro(d.env, true, d.spawn);
+  if (falta) return `${falta}: sin bubblewrap (el paquete \`bubblewrap\`) Grok no puede encerrar al worker`;
   const s = Number(d.env.PA_GROK_CHEQUEO_S) > 0 ? Number(d.env.PA_GROK_CHEQUEO_S) : 15;
   const r = correr(bin, ["models", "--no-auto-update"], { env: entornoConsultaGrok(d.envCuenta ?? d.env) as NodeJS.ProcessEnv, encoding: "utf8", timeout: s * 1000, stdio: ["ignore", "pipe", "pipe"] }, d, plat);
   // Sólo frena si dice que no hay sesión: una red lenta no es motivo para no intentar.

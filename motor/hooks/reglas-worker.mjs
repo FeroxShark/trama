@@ -15,6 +15,6 @@ export function coincide(motor, id, campo, texto) {
 
 export function mensaje(motor, id, variables = {}, campo) {
   const regla = porId.get(id);
-  const texto = regla[campo ?? (motor === "codex" && regla.mensajeCodex ? "mensajeCodex" : "mensaje")];
+  const texto = regla[campo ?? ((motor === "codex" || motor === "grok") && regla.mensajeCodex ? "mensajeCodex" : "mensaje")];
   return texto.replace(/\{(\w+)\}/g, (marca, clave) => variables[clave] ?? marca);
 }

@@ -9,11 +9,12 @@ import { pathToFileURL } from "node:url";
 import { guardiaCargo, guardiaGit } from "../../motor/codex/bin/guardias.mjs";
 // @ts-expect-error módulo .mjs del motor, sin tipos
 import plugin, { revisar } from "../../motor/opencode/guardia/index.mjs";
+import { revisar as revisarGrok } from "../../motor/hooks/grok-guard.mjs";
 // @ts-expect-error módulo .mjs del motor, sin tipos
 import { conGuardia } from "../../motor/opencode/config.mjs";
 
 const hooks = path.resolve(import.meta.dirname, "../../motor/hooks");
-type Motor = "claude" | "agy" | "codex" | "opencode";
+type Motor = "claude" | "agy" | "codex" | "grok" | "opencode";
 type Regla = { id: string; motores: Motor[]; mensaje?: string; mensajeCodex?: string };
 const reglas: Regla[] = JSON.parse(readFileSync(path.join(hooks, "reglas-worker.json"), "utf8"));
 const windows = process.platform === "win32";
@@ -63,7 +64,7 @@ function ejecutar(motor: Motor, formato: string, pedido: Pedido, cwd: string, en
       return (e as Error).message;
     }
   }
-  if (motor === "codex" && shim) {
+  if ((motor === "codex" || motor === "grok") && shim) {
     const motivo = (shim === "git" ? guardiaGit : guardiaCargo)(args);
     return motivo ?? "";
   }
@@ -75,6 +76,7 @@ function ejecutar(motor: Motor, formato: string, pedido: Pedido, cwd: string, en
   const entrada = motor === "agy" ? {
     toolCall: { name: agy || "run_command", args: { CommandLine: cmd, TargetFile: ruta, Cwd: pedido.cwd } },
   } : doc;
+  if (motor === "grok") return revisarGrok({ toolName: tool === "Read" ? "read_file" : "run_terminal_command", toolInput: { command: cmd, target_file: ruta }, cwd }, env) ?? "";
   const programa = formato === "sh" ? "bash" : process.execPath;
   const hb = path.join(cwd, "propio.heartbeat");
   const [nombre, ...params] = motor === "codex" ? ["guardias-worker", "codex"]
@@ -123,8 +125,8 @@ test("cada regla bloquea y deja pasar un caso en todos sus motores y formatos", 
       if (regla.mensaje === undefined) continue; // no frena: completa la llamada (`timeout`, en hooks-mjs.test.ts)
       const [bloquea, permite] = porId[regla.id];
       for (const motor of regla.motores) {
-        const formatosMotor = motor === "codex" || motor === "opencode" ? ["mjs"] : formatos;
-        const texto = motor === "codex" && regla.mensajeCodex ? regla.mensajeCodex : regla.mensaje;
+        const formatosMotor = motor === "codex" || motor === "grok" || motor === "opencode" ? ["mjs"] : formatos;
+        const texto = (motor === "codex" || motor === "grok") && regla.mensajeCodex ? regla.mensajeCodex : regla.mensaje;
         for (const formato of formatosMotor) {
           const etiqueta = `${regla.id} / ${motor} / ${formato}`;
           const partes = texto.split(/\{\w+\}/).filter(Boolean);

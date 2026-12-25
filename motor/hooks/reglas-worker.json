@@ -23,7 +23,8 @@
     "motores": [
       "claude",
       "agy",
-      "codex"
+      "codex",
+      "grok"
     ],
     "patron": {
       "comando": "(^|[;&|\\s])(tauri\\s+(--\\s+)?build|cargo\\s+([^;&|]*\\s)?(--release|-r|--profile[=\\s]+release))(\\s|$)",
@@ -38,7 +39,8 @@
     "motores": [
       "claude",
       "agy",
-      "codex"
+      "codex",
+      "grok"
     ],
     "patron": {
       "comando": "(^|[;&|\\s])cargo\\s+([^\\s;&|]+\\s+)*install(\\s|$)",
@@ -61,7 +63,8 @@
     "motores": [
       "claude",
       "agy",
-      "codex"
+      "codex",
+      "grok"
     ],
     "patron": {
       "comando": "(^|[;&|\\s])git\\s+(((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){0,10}stash(\\s|$)|((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){11})",
@@ -76,7 +79,8 @@
     "motores": [
       "claude",
       "agy",
-      "codex"
+      "codex",
+      "grok"
     ],
     "patron": {
       "comando": "(^|[;&|\\s])git\\s+(((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){0,10}add\\s+(-A|--all|-u|--update|\\.)(\\s|$)|((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){11})",
@@ -90,7 +94,8 @@
     "motores": [
       "claude",
       "agy",
-      "codex"
+      "codex",
+      "grok"
     ],
     "patron": {
       "comando": "(^|[;&|\\s])git\\s+(((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){0,10}commit\\s+(-[ABDEG-RT-Zbd-ln-sv-z]*a[A-Za-z]*|--all)(\\s|$)|((-C\\s+[^\\s]+|-C[^\\s]+|-[^C\\s][^\\s]*)\\s+){11})",
@@ -104,7 +109,8 @@
     "motores": [
       "claude",
       "agy",
-      "codex"
+      "codex",
+      "grok"
     ],
     "patron": {
       "comando": "(^|[;&|\\s])cargo\\s+([^\\s]+\\s+)*clean(\\s|$)",
@@ -211,7 +217,8 @@
     "motores": [
       "claude",
       "agy",
-      "codex"
+      "codex",
+      "grok"
     ],
     "patron": {
       "linea": "^\\s*(Co-Authored-By\\s*:|(🤖\\s*)?Generated with\\b)"
@@ -226,7 +233,8 @@
     "motores": [
       "claude",
       "agy",
-      "codex"
+      "codex",
+      "grok"
     ],
     "patron": {
       "comando": "^(pa|claude|codex|agy|opencode|dsh)(\\.(exe|cmd))?$",
@@ -239,7 +247,8 @@
     "motores": [
       "claude",
       "agy",
-      "codex"
+      "codex",
+      "grok"
     ],
     "patron": {},
     "mensaje": "{que} es parte de los ajustes que limitan a los agentes (settings, hooks, MCP o permisos) y un worker no los cambia. Lo hace la persona, desde Ajustes de Trama o con /config, /hooks, /permissions y /mcp en su sesión. Si hace falta, decilo en DECISION. En el repo y en un HOME de prueba sí podés trabajar.",
@@ -251,7 +260,8 @@
     "motores": [
       "claude",
       "agy",
-      "codex"
+      "codex",
+      "grok"
     ],
     "patron": {
       "herramienta": "^(Read|Grep|Glob|Bash|PowerShell)$",
@@ -266,6 +276,7 @@
       "claude",
       "agy",
       "codex",
+      "grok",
       "opencode"
     ],
     "patron": {

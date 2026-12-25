@@ -19,12 +19,13 @@ import { leerApagadosTrama } from "../../apagados.ts";
 import { apagadasPorPreset, type PresetSkills } from "../../presets-tipos.ts";
 import { configTrama, homeDe } from "../../rutas.ts";
 import { salir, type Env, type Pa } from "./entorno.ts";
+import { CIERRE_TAREA, CIERRE_TURNOS } from "./contrato.ts";
 import { configClaudeDe, entornoBase, mapaDe, presetDe, promptDe, usaSkills, usaSkillsPorTipo, type Corrida, type Lanzamiento, type OpcionesLanzar } from "./lanzar.ts";
 import { chequeoAgy, chequeoCodex, chequeoDsh, chequeoGrok, dshBin, dshCorrer, localEstado, type Local } from "./motores/chequeo.ts";
 import { armarLlamada, conCuenta, type EntornoCuenta, type Llamada } from "./motores/llamada.ts";
 import { esOpencode, Modelos } from "./modelos.ts";
 import { tapados } from "./encierro.ts";
-import { prepararPerfil } from "./motores/grok.ts";
+import { noEntraEnWindows, ponerGuardia, prepararPerfil } from "./motores/grok.ts";
 import { GROK_SIN_LEER_WIN, motorMemoria } from "./motores/modelos.ts";
 import type { Llamada as LlamadaPa, Motores } from "./politica.ts";
 import { bajarPrioridad, conBajaPrioridad } from "./prioridad.ts";
@@ -61,7 +62,8 @@ function cuentaDe(c: Corrida): EntornoCuenta | undefined {
 /** La llamada del motor para esta corrida (`armar_llamada`): programa, argv, entorno y rutas. `grok`: el perfil de su sandbox y lo que no puede leer. */
 export function llamadaDe(l: Lanzamiento, grok?: { perfil?: string; secretos: string[] }): Llamada {
   const { pa, c } = l;
-  const prompt = promptDe(pa, c);
+  const cierre = l.cierre;
+  const prompt = cierre ? CIERRE_TAREA : promptDe(pa, c);
   return armarLlamada({
     motor: c.motor as MotorOtro,
     modelo: c.modelo,
@@ -76,9 +78,9 @@ export function llamadaDe(l: Lanzamiento, grok?: { perfil?: string; secretos: st
     mapaProy: mapaDe(pa, c.slug),
     leer: c.leer,
     actualizar: Boolean(c.actualizar),
-    maxTurns: c.maxTurns,
+    maxTurns: cierre ? String(CIERRE_TURNOS) : c.maxTurns,
     ocEffort: c.ocEffort,
-    ...(c.motor === "grok" ? { grok: { sesion: c.sid, resume: c.resume, perfil: grok?.perfil, secretos: grok?.secretos ?? [] } } : {}),
+    ...(c.motor === "grok" ? { grok: { sesion: cierre?.sid ?? c.sid, resume: c.resume || Boolean(cierre), cierre: Boolean(cierre), perfil: grok?.perfil, secretos: grok?.secretos ?? [] } } : {}),
     locales: c.locales,
     cuenta: cuentaDe(c),
     compartir: new Modelos(pa.env, { out: () => {}, err: () => {} }, pa.home, pa.plat).memoriaCompartida(motorMemoria(c.motor ?? "", c.modelo)),
@@ -201,6 +203,7 @@ export function aislarSkills(motor: "codex" | "opencode", pa: Pa, env: Env, pres
 const sesionesGrok = new Set<string>();
 function sesionNuevaGrok(l: Lanzamiento): void {
   const { c } = l;
+  if (l.cierre) return;
   if (!c.resume && sesionesGrok.has(c.sid)) {
     c.sid = randomUUID();
     writeFileSync(path.join(l.dir, `${c.ts}.sid`), c.sid);
@@ -211,8 +214,12 @@ function sesionNuevaGrok(l: Lanzamiento): void {
 /** Lo que la corrida de Grok no puede leer y, en Linux, su perfil del sandbox ya escrito. Tira si no se pudo: sin encierro no se lanza. */
 async function encierroGrok(l: Lanzamiento): Promise<{ perfil?: string; secretos: string[] }> {
   const { pa, c } = l;
-  const secretos = tapados(pa, { cwd: c.rutaTrabajo, configClaude: configClaudeDe(pa, c) });
-  if (pa.plat === "win32") return { secretos };
+  const secretos = tapados(pa, { cwd: c.rutaTrabajo, configClaude: configClaudeDe(pa, c), todos: true });
+  if (pa.plat === "win32") {
+    pa.io.err("pa: en Windows Grok trabaja sin terminal: lee y edita archivos, pero no corre comandos ni pruebas (ahí nada garantiza qué tocaría un comando).\n");
+    return { secretos };
+  }
+  ponerGuardia({ env: pa.env, guardia: path.join(pa.hooks ?? path.resolve(pa.bin, "..", "hooks"), "grok-guard.mjs"), plat: pa.plat });
   return { secretos, perfil: await prepararPerfil({ rutaTrabajo: c.rutaTrabajo, leer: Boolean(c.leer), secretos, env: pa.env, plat: pa.plat }) };
 }
 
@@ -244,7 +251,8 @@ export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o
   for (const f of ll.borrarAntes) rmSync(f, { force: true });
   if (ll.tareaArchivo) writeFileSync(ll.tareaArchivo.ruta, ll.tareaArchivo.texto, { mode: 0o600 });
   // agy y codex: el stream crudo es el «transcript» de la corrida; dsh/opencode lo escribe su runner (stdout a la nada)
-  const fo = ll.stdout ? openSync(ll.stdout, "w") : null;
+  // el cierre de Grok es la misma conversación: su salida va atrás de la que ya está
+  const fo = ll.stdout ? openSync(ll.stdout, l.cierre ? "a" : "w") : null;
   const fe = openSync(ll.stderr, "w");
   // Las skills de Claude que el motor no carga solo: se enlazan (sin las apagadas en Trama) antes de lanzarlo. Si falla, no frena la corrida.
   const motor = motorSkillsDe(c.motor, c.modelo);
@@ -329,6 +337,11 @@ export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o
     };
     try {
       const prog = programaDe(ll, pa.plat);
+      const noEntra = c.motor === "grok" && pa.plat === "win32" ? noEntraEnWindows(prog.cmd, prog.args) : "";
+      if (noEntra) {
+        aErr(ll.stderr, `pa: no lanzo Grok: ${noEntra}.\n`);
+        return fin(1);
+      }
       const verbatim = prog.verbatim;
       // en Linux, dentro de trama-workers.slice con prioridad baja (prioridad.ts)
       const { cmd, args } = conBajaPrioridad(prog.cmd, prog.args, entorno, pa.plat);

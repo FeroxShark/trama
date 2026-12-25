@@ -97,8 +97,8 @@ function igualesQueEnGit(cwd: string, archivos: string[]): Set<string> {
   return new Set(enGit.filter((x, i) => x.sha === hay[i]).map((x) => x.ruta));
 }
 
-/** Lo que la terminal del lector no puede leer. `cwd`: donde corre. */
-export function tapados(pa: Pa, o: { cwd: string; configClaude: string }): string[] {
+/** Lo que la terminal del lector no puede leer. `cwd`: donde corre. `todos`: sin el tope de archivos (Grok: o se tapan todos o no se lanza). */
+export function tapados(pa: Pa, o: { cwd: string; configClaude: string; todos?: boolean }): string[] {
   const trama = configTrama(pa.env, pa.home, pa.plat);
   const r = new Set([
     ...CLAVES_DE_CASA.map((f) => path.join(pa.home, f)),
@@ -118,6 +118,7 @@ export function tapados(pa: Pa, o: { cwd: string; configClaude: string }): strin
   const archivos = [...new Set([...propios.filter((f) => !iguales.has(f)), ...cerca.filter((d) => d !== o.cwd).flatMap((d) => secretosPorNombre(d, 0)), ...configuracion])].filter((f) => !r.has(f));
   // Primero los `.env`: si no entran todos, son los que más importan.
   archivos.sort((a, b) => Number(ES_ENV.test(b)) - Number(ES_ENV.test(a)));
+  if (o.todos) return [...r, ...archivos];
   if (archivos.length > TOPE_ARCHIVOS) avisarUnaVez(pa, "encierro-tope", `pa: hay ${archivos.length} archivos con nombre de secreto y el encierro de este lector tapa ${TOPE_ARCHIVOS}: los otros se pueden leer desde la terminal.\n`);
   for (const f of archivos.slice(0, TOPE_ARCHIVOS)) r.add(f);
   return [...r];
@@ -143,10 +144,11 @@ export function noEscribibles(cwd: string, raiz = "/"): string[] {
 
 const PRUEBA = ["--unshare-user", "--unshare-pid", "--unshare-net", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--", "true"];
 
-/** Por qué no se puede armar en esta máquina, o "" si se puede. Lo prueba de verdad: tarda unos 5 ms. */
-export function faltaParaEncierro(env: Env): string {
-  for (const [programa, args] of [["bwrap", PRUEBA], ["socat", ["-V"]]] as const) {
-    const r = spawnSync(programa, args, { env: env as NodeJS.ProcessEnv, encoding: "utf8", timeout: 5000, windowsHide: true });
+/** Por qué no se puede armar en esta máquina, o "" si se puede. Lo prueba de verdad: tarda unos 5 ms. `soloBwrap`: el sandbox de Grok no usa socat. */
+export function faltaParaEncierro(env: Env, soloBwrap = false, correr: typeof spawnSync = spawnSync): string {
+  const pruebas: [string, string[]][] = [["bwrap", PRUEBA], ...(soloBwrap ? [] : [["socat", ["-V"]] as [string, string[]]])];
+  for (const [programa, args] of pruebas) {
+    const r = correr(programa, args, { env: env as NodeJS.ProcessEnv, encoding: "utf8", timeout: 5000, windowsHide: true });
     if ((r.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") return `falta ${programa}`;
     if (r.status !== 0) return `${programa} no anda en este sistema${r.stderr ? ` (${r.stderr.trim().split("\n")[0]!.slice(0, 160)})` : ""}`;
   }

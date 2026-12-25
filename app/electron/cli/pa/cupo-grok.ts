@@ -9,7 +9,21 @@ export const GROK_AGOTADO_H = 1;
 
 const ERROR_SESION_RE = /\bnot signed in\b|\byou are not authenticated\b|\bunauthorized\b|\bplease run [`'"]?grok login\b/i;
 const ERROR_CUPO_GROK_RE =
-  /usage limit|rate.?limit|quota(?:\s+is)?\s+(?:exceeded|reached|exhausted)|too many requests|hit your (?:usage |plan |rate )?limit|limit reached|allowance (?:exceeded|reached|exhausted)|credits? exhausted|(^|[^0-9])429([^0-9]|$)/i;
+  /usage limit|rate.?limit|quota(?:\s+is)?\s+(?:exceeded|reached|exhausted)|too many requests|hit your (?:usage |plan |rate )?limit|limit reached|allowance (?:exceeded|reached|exhausted)|credits? exhausted|\b(?:status|http|error|code)\b[^0-9\n]{0,12}429\b/i;
+
+/**
+ * Lo que dijo el programa al fallar: `errors` del resultado y, si no hay, su salida de error. Nunca el texto del worker: una tarea sobre límites de
+ * una API que falla por otra cosa no dejó a Grok sin cupo. Quedarse sin turnos tampoco es un límite de uso.
+ */
+export function errorDeGrok(salida: { subtype?: unknown; errors?: unknown } | null, err: string): string {
+  if (salida?.subtype === "error_max_turns") return "";
+  const errores = Array.isArray(salida?.errors) ? salida.errors.filter((x): x is string => typeof x === "string" && x !== "") : [];
+  return errores.length ? errores.join("\n") : err;
+}
+
+const SIN_SESION_GUARDADA_RE = /\bsession (?:does not exist|not found)\b|\bno session found\b/i;
+/** ¿Grok dice que la sesión que se quiso retomar no existe? (murió antes de crearla, o se borró) */
+export const grokSinConversacion = (error: string): boolean => SIN_SESION_GUARDADA_RE.test(error);
 
 /** ¿El texto de la corrida de Grok es un corte por límite de uso/tasa (y no un error de sesión)? */
 export function grokSinCupo(texto: string): boolean {

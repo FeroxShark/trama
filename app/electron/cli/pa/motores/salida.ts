@@ -184,6 +184,8 @@ export function grokAJson(stream: string, err: string, modelo: string, rc: numbe
   const errores = Array.isArray(r?.errors) ? r.errors.map((x) => (typeof x === "string" ? x : JSON.stringify(x))) : [];
   const final = [alt(r?.result, ""), ...errores].filter((x) => x !== "").join("\n");
   const falla = r === null || r.is_error === true || rc !== 0;
+  // Sin `errors[]`, un `result` de error que el worker no escribió lo dijo el programa («Not signed in»).
+  if (r?.is_error === true && !errores.length && typeof r.result === "string" && r.result && !textos.includes(r.result)) errores.push(r.result);
   const uso = Object.values(esObj(r?.modelUsage) ? r.modelUsage : {}).filter(esObj);
   const u = esObj(r?.usage) ? r.usage : {};
   const cuenta = (k: string, enUsage: string) => (uso.length ? suma(uso.map((x) => num(x[k]))) : num(u[enUsage]));
@@ -194,6 +196,8 @@ export function grokAJson(stream: string, err: string, modelo: string, rc: numbe
     subtype: r === null ? "error" : falla && alt(r.subtype, "success") === "success" ? "error" : alt(r.subtype, "success"),
     is_error: falla,
     result: final || (falla && err ? err : alt(textos.at(-1), "")),
+    // lo que dijo el programa, aparte de lo que escribió el worker (`errorDeGrok`, cupo-grok.ts)
+    ...(falla && errores.length ? { errors: errores } : {}),
     num_turns: num(r?.num_turns) || ev.filter((e) => e.type === "assistant").length,
     duration_ms: num(r?.duration_ms) || segundos * 1000,
     total_cost_usd: 0,

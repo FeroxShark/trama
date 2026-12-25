@@ -10,7 +10,7 @@ import { relanzarPorCupo } from "../electron/cli/pa/cupo.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { mensajesDeStream } from "../electron/cli/pa/hilo-stream.ts";
 import { armarLanzamiento, type Corrida } from "../electron/cli/pa/lanzar.ts";
-import { armarGrok, denyDe, perfilGrok, ponerPerfil, textoPerfil } from "../electron/cli/pa/motores/grok.ts";
+import { armarGrok, denyDe, noEntraEnWindows, perfilGrok, ponerPerfil, textoPerfil } from "../electron/cli/pa/motores/grok.ts";
 import { grokAJson } from "../electron/cli/pa/motores/salida.ts";
 import { llamadaDe, type Llamada, type Motores } from "../electron/cli/pa/politica.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
@@ -52,14 +52,36 @@ test("sin encierro no hay llamada: Linux sin perfil y Windows con --leer tiran",
   assert.throws(() => armarGrok({ ...base, plat: "win32", leer: true }), /--leer en Windows/);
 });
 
-test("en Windows va sin --always-approve, con los secretos como reglas", () => {
-  const l = armarGrok({ ...base, plat: "win32", env: { USERPROFILE: "C:\\Users\\ana" }, secretos: ["C:\\Users\\ana\\.ssh\\id_rsa"] });
+const enWin = (secretos: string[]) => armarGrok({ ...base, plat: "win32", env: { USERPROFILE: "C:\\Users\\ana" }, secretos });
+
+test("en Windows va sin --always-approve y sin terminal: ningún comando, ni por un MCP, y el pedido lo dice", () => {
+  const l = enWin([]);
   assert.ok(!l.args.includes("--always-approve"));
   assert.equal(val(l.args, "--permission-mode"), "dontAsk");
   assert.equal(val(l.args, "--sandbox"), "workspace");
   const no = reglas(l.args, "--deny");
-  assert.ok(no.includes("Read(C:/Users/ana/.ssh/id_rsa)"), no.join(" "));
-  assert.ok(no.includes("Bash(runas:*)"));
+  const si = reglas(l.args, "--allow");
+  assert.ok(no.includes("Bash") && no.includes("MCPTool"), no.join(" "));
+  assert.ok(!si.includes("Bash") && !si.includes("MCPTool") && si.includes("Edit"), si.join(" "));
+  assert.match(val(l.args, "--disallowed-tools")!, /run_terminal_cmd/);
+  assert.match(l.stdin, /no tenés terminal/);
+  assert.match(l.stdin, /hacé x/);
+});
+
+test("en Windows entran todos los secretos: los .env por patrón y primero, y los demás de a uno, sin tope de cantidad", () => {
+  const muchos = Array.from({ length: 120 }, (_, i) => `C:\\p${i}\\clave.pem`);
+  const no = reglas(enWin(["C:\\Users\\ana\\.ssh\\id_rsa", ...muchos, "C:\\w\\.env", "C:\\w\\**\\.secretos", "C:\\w\\app\\[id]\\(x)\\clave.pem"]).args, "--deny").filter((r) => r.startsWith("Read("));
+  assert.deepEqual(no.slice(0, 7), ["Read(**/.env)", "Read(**/.env.*)", "Read(**/*.env)", "Read(**/.envrc)", "Read(**/.secretos)", "Read(**/.secretos/**)", "Read(**/*.secreto)"]);
+  assert.ok(no.includes("Read(C:/Users/ana/.ssh/id_rsa)") && no.includes("Read(C:/p119/clave.pem)"), no.join(" "));
+  assert.ok(no.includes("Read(C:/w/app/?id?/?x?/clave.pem)"), "los corchetes y paréntesis de una carpeta no son un comodín");
+  assert.ok(!no.some((r) => r.includes("C:/w/.env")), "lo que ya tapa un patrón no se repite");
+});
+
+test("si las reglas no entran en la línea de comandos de Windows, se dice y no se lanza", () => {
+  const l = enWin(Array.from({ length: 900 }, (_, i) => `C:\\una\\carpeta\\bastante\\larga\\p${i}\\clave.pem`));
+  assert.match(noEntraEnWindows("C:\\grok.exe", l.args), /no entran/);
+  assert.equal(noEntraEnWindows("C:\\grok.exe", enWin([]).args), "");
+  assert.match(noEntraEnWindows("C:\\Windows\\System32\\cmd.exe", ["x".repeat(9000)]), /no entran/);
 });
 
 // ---------------------------------------------------------------- el perfil
@@ -87,6 +109,10 @@ testPosix("denyDe resuelve los comodines a lo que existe y deja afuera la casa d
   writeFileSync(path.join(d, ".grok", "auth.json"), "x");
   const r = denyDe([path.join(d, "*.pem"), path.join(d, "**", ".env"), path.join(d, "no-esta"), path.join(d, ".grok", "auth.json")], path.join(d, ".grok"));
   assert.deepEqual(r.sort(), [path.join(d, "a/b/.env"), path.join(d, "x.pem")].sort());
+  // `app/[id]/.env` es una carpeta y no un comodín: para el sandbox `[id]` sería «una letra, i o d» y el archivo quedaría sin tapar.
+  mkdirSync(path.join(d, "app", "[id]"), { recursive: true });
+  writeFileSync(path.join(d, "app", "[id]", ".env"), "x");
+  assert.deepEqual(denyDe([path.join(d, "app", "[id]", ".env")], path.join(d, ".grok")), [path.join(d, "app", "?id?", ".env")]);
 });
 
 // ---------------------------------------------------------------- salida y pasos
@@ -148,7 +174,16 @@ if (a[0] === "models") { console.log("Default model: grok-4.6\\nAvailable models
 const stdin = fs.readFileSync(0, "utf8");
 fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ a, stdin, cwd: process.cwd(), clave: process.env.XAI_API_KEY ?? null, hooks: process.env.GROK_CLAUDE_HOOKS_ENABLED }) + "\\n");
 const sid = a[a.indexOf(a.includes("-r") ? "-r" : "-s") + 1];
-const o = (x) => console.log(JSON.stringify({ session_id: sid, ...x }));
+const modo = process.env.FALSO_MODO ?? "";
+const o = (x) => console.log(JSON.stringify({ ...(modo === "turnos-sin-id" ? {} : { session_id: sid }), ...x }));
+if (modo === "sesion-perdida" && a.includes("-r")) { console.error("Error: Session does not exist: " + sid); process.exit(1); }
+if (modo.startsWith("turnos") && !stdin.startsWith("Te quedaste sin turnos")) { o({ type: "result", subtype: "error_max_turns", is_error: true, errors: ["Reached maximum number of turns (3)"] }); process.exit(1); }
+if (modo === "habla-de-limites") {
+  const t = "La API contesta 429 Too Many Requests: usage limit reached, rate limit exceeded.";
+  o({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: t }] } });
+  o({ type: "result", subtype: "error_during_execution", is_error: true, result: t, errors: ["tool crashed"] });
+  process.exit(1);
+}
 o({ type: "system", subtype: "init", model: "grok-4.6" });
 if (process.env.FALSO_MODO === "limite") { o({ type: "result", subtype: "error_during_execution", is_error: true, errors: ["Usage limit exceeded. Retry in 2 hours."] }); process.exit(1); }
 if (!a.includes("--permission-mode")) fs.writeFileSync("hecho.txt", "x");
@@ -226,6 +261,77 @@ testPosix("Grok sin cupo: sale distinto de 0, dice el límite y no lo toma por u
   assert.doesNotMatch(r.out, /RESULTADO: hice/);
 });
 
+const idDe = (m: ReturnType<typeof mundo>) => readdirSync(path.join(m.estado, "proy")).filter((f) => f.endsWith(".hilo")).sort().at(-1)!.slice(0, -5);
+const sidDe = (m: ReturnType<typeof mundo>, id: string) => readFileSync(path.join(m.estado, "proy", `${id}.sid`), "utf8").trim();
+
+testPosix("sin turnos: el cierre retoma la misma sesión con el pedido corto y el tope corto, y el .sid sigue en ella", () => {
+  const m = mundo();
+  const r = m.pa(["demo", "-m", "grok:grok-4.6-high", "--max-turns", "40", "hacé x"], { FALSO_MODO: "turnos" });
+  assert.equal(r.rc, 0, r.err + r.out);
+  const [uno, dos, ...mas] = m.veces();
+  assert.equal(mas.length, 0);
+  const sid = val(uno!.a, "-s")!;
+  assert.equal(val(dos!.a, "-r"), sid);
+  assert.ok(!dos!.a.includes("-s"));
+  assert.equal(val(dos!.a, "--max-turns"), "15");
+  assert.match(dos!.stdin, /^Te quedaste sin turnos/);
+  assert.doesNotMatch(dos!.stdin, /hacé x/);
+  const id = idDe(m);
+  assert.equal(sidDe(m, id), sid);
+  assert.match(readFileSync(path.join(m.estado, "proy", `${id}.stream.jsonl`), "utf8"), /error_max_turns[^]*RESULTADO: hice x/, "el hilo conserva lo de antes del cierre");
+
+  const s = m.pa(["demo", "--seguir", "--id", id, "-m", "grok:grok-4.6-high", "y ahora y"], { FALSO_MODO: "turnos" });
+  assert.equal(s.rc, 0, s.err + s.out);
+  const [, , tres, cuatro] = m.veces();
+  assert.deepEqual([val(tres!.a, "-r"), val(cuatro!.a, "-r"), val(cuatro!.a, "--max-turns")], [sid, sid, "15"]);
+  assert.match(cuatro!.stdin, /^Te quedaste sin turnos/);
+  assert.equal(sidDe(m, idDe(m)), sid);
+});
+
+testPosix("sin turnos y sin una sesión que retomar: no se relanza, y dice que faltó el RESULTADO", () => {
+  const m = mundo();
+  const r = m.pa(["demo", "-m", "grok:grok-4.6-high", "hacé x"], { FALSO_MODO: "turnos-sin-id" });
+  assert.equal(r.rc, 78, r.err + r.out);
+  assert.equal(m.veces().length, 1);
+  assert.match(r.err, /faltó el RESULTADO/);
+});
+
+testPosix("--seguir de una sesión que Grok no llegó a crear: arranca una nueva en la misma rama y lo avisa", () => {
+  const m = mundo();
+  assert.equal(m.pa(["demo", "-m", "grok:grok-4.6-high", "hacé x"]).rc, 0);
+  const [uno] = m.veces();
+  const s = m.pa(["demo", "--seguir", "--id", idDe(m), "-m", "grok:grok-4.6-high", "y ahora y"], { FALSO_MODO: "sesion-perdida" });
+  assert.equal(s.rc, 0, s.err + s.out);
+  const [, dos, tres] = m.veces();
+  assert.ok(dos!.a.includes("-r"));
+  assert.ok(!tres!.a.includes("-r"));
+  assert.notEqual(val(tres!.a, "-s"), val(uno!.a, "-s"));
+  assert.equal(tres!.cwd, uno!.cwd, "el mismo worktree, con su rama");
+  assert.match(s.err, /no existe.*sesión nueva en la misma rama/);
+  assert.equal(sidDe(m, idDe(m)), val(tres!.a, "-s"));
+});
+
+testPosix("un worker que habla de límites y falla por otra cosa no marca a Grok agotado", () => {
+  const m = mundo();
+  const r = m.pa(["demo", "-m", "grok:grok-4.6-high", "x"], { FALSO_MODO: "habla-de-limites" });
+  assert.notEqual(r.rc, 0);
+  assert.doesNotMatch(r.err, /cortó por el límite|dijo límite/);
+});
+
+testPosix("en Linux la guardia de comandos queda puesta para los workers y falla cerrada", () => {
+  const m = mundo();
+  assert.equal(m.pa(["demo", "-m", "grok:grok-4.6-high", "x"]).rc, 0);
+  const j = JSON.parse(readFileSync(path.join(m.home, ".grok", "hooks", "trama-guardia.json"), "utf8"));
+  const [grupo] = j.hooks.PreToolUse;
+  const [h] = grupo.hooks;
+  assert.match(grupo.matcher, /Bash/);
+  assert.equal(h.failClosed, true);
+  const correr = (comando: string, worker = "1") => spawnSync(h.command, h.args, { input: JSON.stringify({ hook_event_name: "PreToolUse", toolName: "run_terminal_command", toolInput: { command: comando }, cwd: m.proy }), encoding: "utf8", env: { ...entornoPa({ HOME: m.home }), PA_WORKER: worker } });
+  assert.equal(correr("rm -Rf ../otra").status, 2);
+  assert.equal(correr("ls -la").status, 0);
+  assert.equal(correr("rm -Rf ../otra", "").status, 0, "en el Grok de la persona no se mete");
+});
+
 // ---------------------------------------------------------------- límite: pasa al siguiente candidato
 
 function corte(oferta: string, c0: Partial<Corrida>, texto: string, chequeo: Partial<Motores>) {
@@ -250,7 +356,7 @@ function corte(oferta: string, c0: Partial<Corrida>, texto: string, chequeo: Par
     resume: false, conMcp: false, maxTurns: "100", maxBudget: "", autocompact: "", baseDelta: [], jefe: "", jefeId: "", async: false, motor: "claude", ...c0,
   };
   const lz = armarLanzamiento(pa, c);
-  writeFileSync(lz.out, JSON.stringify({ type: "result", is_error: true, result: texto }));
+  writeFileSync(lz.out, JSON.stringify({ type: "result", is_error: true, result: texto, ...(c0.motor === "grok" ? { errors: [texto] } : {}) }));
   const l = { ...llamadaDe({} as never), repartoTipoRelanzable: "codigo-acotado", modelo: c.modelo } as Llamada;
   return { c, lz, hook: relanzarPorCupo(pa, l, chequeo), avisos: () => avisos, pedidos: () => readFileSync(pedidos, "utf8") };
 }

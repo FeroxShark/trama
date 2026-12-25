@@ -63,7 +63,7 @@ import { VAR_CORRIDA, avisoBajados, avisoQuedaron, bajarDeCorrida, procesosDeCor
 import { deltaSucios, limpiarBuild } from "./sucios.ts";
 import { commitearCambiosDelWorker, podarRamaVaciaDeCorrida } from "./worktrees.ts";
 import { codexAgotadoHasta, codexResetDicho } from "./cupo-codex.ts";
-import { grokAgotadoHasta } from "./cupo-grok.ts";
+import { errorDeGrok, grokAgotadoHasta, grokSinConversacion } from "./cupo-grok.ts";
 import { contratoBase, entornoOllama, claveDeModelo } from "./motores/llamada.ts";
 import { arreglarJsonOllama } from "./motores/salida.ts";
 import { avisoSacadas, entornoDeCorrida } from "./entorno-worker.ts";
@@ -240,6 +240,8 @@ export interface Lanzamiento {
   finPorCupo?: boolean;
   /** Sale cortada pero sigue sola a su hora: queda su `<id>.cupo` (espera-cupo.ts). */
   esperaCupo?: boolean;
+  /** El auto-cierre de Grok: la sesión que se quedó sin turnos, que se retoma con el pedido corto (los otros motores no lo tienen). */
+  cierre?: { sid: string };
   /** Los modelos que se cortaron por cupo antes del último (la corrida siguió con otro, o con el mismo al volver). */
   cortes?: string[];
   /** Bajaron la corrida (TERM, --matar): la espera de cupo de `relanzarPorCupo` no sigue. */
@@ -1425,7 +1427,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       io.err(`pa: Codex cortó por cupo con ${c.modelo}: lo marco agotado en reparto ${hasta ? `hasta ${hasta}` : "hasta que vuelva la ventana llena"} o hasta que una lectura nueva diga que hay lugar.\n`);
     }
     // 00 bis. Grok no da una lectura de su cupo: el error de límite es lo único que se sabe. Queda agotado hasta la hora que diga, o un plazo corto.
-    const hastaGrok = c.motor === "grok" && !l.cupoCorte ? grokAgotadoHasta(`${leerErr()}\n${texto}`, pa.env, Math.floor(Date.now() / 1000)) : null;
+    const hastaGrok = c.motor === "grok" && !l.cupoCorte ? grokAgotadoHasta(errorDeGrok(leerSalida(l.out), colaDe(l.err)), pa.env, Math.floor(Date.now() / 1000)) : null;
     if (hastaGrok !== null) {
       l.cupoCorte = true;
       const hasta = new Date(hastaGrok * 1000).toISOString();
@@ -1476,8 +1478,12 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
   }
 
   // 3. la sesión guardada ya no existe: el ÚNICO caso donde relanzar limpio es correcto.
-  if (fallo(rc) && c.resume && leerErr().includes("No conversation found with session ID")) {
-    io.err(`pa: la sesión guardada de '${c.slug}' ya no existe; arranco una limpia.\n`);
+  const sinGrok = c.motor === "grok" && grokSinConversacion(errorDeGrok(leerSalida(l.out), leerErr()));
+  if (fallo(rc) && c.resume && (sinGrok || leerErr().includes("No conversation found with session ID"))) {
+    if (sinGrok) {
+      io.err(`pa: la sesión de Grok de '${c.slug}' no existe (se cortó antes de crearla o se borró); arranco una sesión nueva en la misma rama.\n`);
+      c.tarea += `\n\n---\nLa conversación anterior de esta tarea no se guardó. Seguís en la misma rama${c.rama ? ` (${c.rama})` : ""} y la misma carpeta: mirá lo que ya está hecho (git log ${c.base || "HEAD"}..HEAD, git status) antes de seguir.`;
+    } else io.err(`pa: la sesión guardada de '${c.slug}' ya no existe; arranco una limpia.\n`);
     if (!c.leer) rmSync(l.sfile, { force: true });
     c.resume = false;
     c.sid = randomUUID();
@@ -1509,6 +1515,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
         /* nada */
       }
       l.jsonPrevio = previo;
+      if (c.motor === "grok") l.cierre = { sid: nuevoSid };
       l.args = argsCierre(pa, c, { contrato: l.contrato, settings: l.settings, nombre: l.nombreWorker, sid: nuevoSid });
       l.envClaude = { ...l.envClaude, PA_MAX_TURNS: String(CIERRE_TURNOS), PA_CIERRE: "1" };
       rmSync(`${l.hb}.turnos`, { force: true });
@@ -1522,8 +1529,8 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
         io.err(conPa((await delta()).msg));
         return salir(0, mostrar);
       }
-      io.err("pa: el cierre automático tampoco terminó bien.\n");
-    }
+      io.err(`pa: el cierre automático tampoco terminó bien${c.motor === "grok" ? ": faltó el RESULTADO" : ""}.\n`);
+    } else if (c.motor === "grok" && !nuevoSid) io.err("pa: faltó el RESULTADO y Grok no dijo qué sesión retomar: no lo relanzo.\n");
     io.err(conPa((await delta()).msg));
     io.err(`pa: para cerrarlo a mano: pa '${c.proyecto}' --seguir${c.puesto === "aca" ? " --aca" : ""} --id ${c.ts} 'commiteá lo que hiciste y reportá'.\n`);
     return salir(78);

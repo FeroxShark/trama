@@ -17,7 +17,7 @@ import { esLimiteDeClaude, vuelveDeClaude } from "../../limite-claude.ts";
 import { leerEspera, MAX_RETOMAS, ponerEspera, retomaSolo } from "./espera-cupo.ts";
 import { archivoLimite, conLugar, leerUsoClaude, ventanaDeTexto, volvioAntes, type VentanaCorte } from "../../cupo-volvio.ts";
 import { codexResetDicho, codexSinCupo } from "./cupo-codex.ts";
-import { grokAgotadoHasta, grokSinCupo } from "./cupo-grok.ts";
+import { errorDeGrok, grokAgotadoHasta, grokSinCupo } from "./cupo-grok.ts";
 import { horaVuelve, textoLlena } from "../cupo-ventana.ts";
 import { esNvidia, esOpencode, horasEnfriar } from "./motores/modelos.ts";
 import { carpetaProyectos, colaDe, contratoClaude, dshSinCupo, escapar, escribirRunning, hiloPoner, limiteDe, type Corrida, type Ganchos, type Lanzamiento } from "./lanzar.ts";
@@ -508,7 +508,10 @@ function corteDeCupo(pa: Pa, lz: Lanzamiento, ahoraMs: number): Corte | null {
   const texto = `${colaDe(lz.err)}\n${res}`;
   const ahoraS = Math.floor(ahoraMs / 1000);
   if (c.motor === "codex") return codexSinCupo(texto) ? { quien: "Codex", hasta: codexResetDicho(texto, pa.env, ahoraS), texto } : null;
-  if (c.motor === "grok") return grokSinCupo(texto) ? { quien: "Grok", hasta: grokAgotadoHasta(texto, pa.env, ahoraS), texto } : null;
+  if (c.motor === "grok") {
+    const error = errorDeGrok(salida, colaDe(lz.err));
+    return grokSinCupo(error) ? { quien: "Grok", hasta: grokAgotadoHasta(error, pa.env, ahoraS), texto: error } : null;
+  }
   if (c.motor === "agy") return agySinCupo(texto) ? { quien: "agy", hasta: agyResetHasta(texto, ahoraS), texto } : null;
   if (c.motor === "dsh") return esOpencode(c.modelo) && dshSinCupo(lz.err, res) ? { quien: "OpenCode", hasta: null, texto } : null;
   if (c.motor === "ollama" || !claudeSinCupo(res, salida)) return null;
