@@ -2,6 +2,7 @@
 // con una caché chica. Lo usan el visor (Visor*.tsx) y las miniaturas (VerArchivo.tsx).
 import { useContext, useEffect, useState } from "react";
 import { tipoDeArchivo, type ArchivoVisto } from "../../electron/archivo-ruta";
+import { esEnPc } from "../../electron/imagenes";
 import { fuente } from "../datos/fuente";
 import { MaquinaDelChat } from "./maquina-chat";
 
@@ -11,7 +12,7 @@ export const PESO_CACHE = 3_000_000;
 const leidos = new Map<string, ArchivoVisto>();
 const claveVisto = (ruta: string, maquina: string | null) => (maquina ? `${maquina}\0${ruta}` : ruta);
 
-const peso = (v: ArchivoVisto) => ("datos" in v ? v.datos.length : v.texto.length);
+const peso = (v: ArchivoVisto) => (v.tipo === "enPc" ? 0 : "datos" in v ? v.datos.length : v.texto.length);
 
 export function pedirArchivoVisto(ruta: string, maquina: string | null = null): Promise<ArchivoVisto | null> {
   const clave = claveVisto(ruta, maquina);
@@ -23,13 +24,13 @@ export function pedirArchivoVisto(ruta: string, maquina: string | null = null): 
   const prom: Promise<ArchivoVisto | null> = maquina
     ? tipoDeArchivo(ruta).tipo === "imagen"
       ? fuente.imagenLocal(ruta, maquina).then(
-          (img) => (img ? { tipo: "imagen", mime: img.tipo, datos: img.datos } : null),
+          (img) => (!img ? null : esEnPc(img) ? { tipo: "enPc" } : { tipo: "imagen", mime: img.tipo, datos: img.datos }),
           () => null,
         )
       : Promise.resolve(null)
     : fuente.archivoVisto(ruta).catch(() => null);
   return prom.then((v) => {
-    if (v && peso(v) <= PESO_CACHE) {
+    if (v && v.tipo !== "enPc" && peso(v) <= PESO_CACHE) {
       if (leidos.size >= LEIDOS_MAX) leidos.delete(leidos.keys().next().value!);
       leidos.set(clave, v);
     } else if (!v && maquina) {

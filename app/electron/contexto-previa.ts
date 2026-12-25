@@ -47,6 +47,8 @@ export type VistaPrevia = {
 };
 
 export type DepsPrevia = DepsBase & {
+  /** Para quien pide desde lejos: qué `@archivo` de las instrucciones se puede leer (zona-remota.ts). */
+  puede?: (real: string) => boolean;
   rutas?: Rutas;
   apagados?: Apagados;
   /** Los servidores MCP propios de Trama (sus nombres); por defecto los del archivo real. */
@@ -144,7 +146,7 @@ export async function vistaPrevia(x: unknown, d: DepsPrevia = {}): Promise<Vista
   // Memoria: los CLAUDE.md de esa carpeta (a un worker `pa` le saca el del home) más la memoria automática.
   const leer = d.leer ?? ((r: string) => readFile(r, "utf8").catch(() => null));
   const excludes = [...(tipo === "worker" ? [path.join(home, "CLAUDE.md")] : []), ...apagados.memoria];
-  const memoria = await memoriaDeSesion({ cwd, claudeDir, excludes }, leer);
+  const memoria = await memoriaDeSesion({ cwd, claudeDir, excludes }, leer, d.puede);
   const auto = await memoriaAutomatica(claudeDir, cwd, leer);
   if (auto && !memoria.some((m) => m.ruta === auto.ruta) && !excludes.includes(auto.ruta)) memoria.push(auto);
 

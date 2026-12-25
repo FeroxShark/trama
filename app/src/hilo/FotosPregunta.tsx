@@ -3,9 +3,10 @@
 // El marco reserva su lugar con la medida que trae el item, así nada salta al llegar la imagen. Los bytes van por el canal de siempre
 // (`imagen:leer`, con la máquina del item), igual en la ventana y en el celular. Lo usan Preguntas.tsx y el panel Tablero (TableroNuevo.tsx).
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ImageOff, Maximize2 } from "lucide-react";
+import { ImageOff, Maximize2, Monitor } from "lucide-react";
 import { archivoDeRuta } from "../../electron/archivo-ruta";
-import type { Imagen } from "../../electron/imagenes";
+import { nombreDe } from "../../electron/imagen-ruta";
+import { esEnPc, type EnPc, type Imagen } from "../../electron/imagenes";
 import type { Foto } from "../datos/tablero";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -23,7 +24,7 @@ function Marco({ foto, nombre }: { foto: Foto; nombre: string }) {
   const caja = useRef<HTMLDivElement>(null);
   const visible = useVisible(caja);
   const maquina = foto.maquina ?? null;
-  const [img, setImg] = useState<Imagen | null | undefined>(undefined);
+  const [img, setImg] = useState<Imagen | EnPc | null | undefined>(undefined);
   const [abierta, setAbierta] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!visible) return;
@@ -36,8 +37,13 @@ function Marco({ foto, nombre }: { foto: Foto; nombre: string }) {
   }, [visible, foto.ruta, maquina]);
   const a = archivoDeRuta(foto.ruta, "leer");
   return (
-    <div className="fp-marco" ref={caja} data-estado={img === undefined ? "cargando" : img ? "lista" : "falta"} aria-busy={img === undefined || undefined}>
-      {img ? (
+    <div className="fp-marco" ref={caja} data-estado={img === undefined ? "cargando" : img && !esEnPc(img) ? "lista" : "falta"} aria-busy={img === undefined || undefined}>
+      {esEnPc(img) ? (
+        <span className="fp-falta">
+          <Monitor size={16} strokeWidth={2} aria-hidden="true" />
+          {t("archivo.enPc", { nombre: nombreDe(foto.ruta) })}
+        </span>
+      ) : img ? (
         <button type="button" className="fp-ver" data-imagen-ruta={foto.ruta} aria-label={nombre ? t("pregunta.foto.verDe", { opcion: nombre }) : t("pregunta.foto.ver")} onClick={(e) => setAbierta(e.currentTarget)}>
           <img src={urlDe(img)} alt="" decoding="async" onError={() => setImg(null)} />
           <span className="fp-lupa" aria-hidden="true">

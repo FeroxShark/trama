@@ -3,9 +3,9 @@
 // VerArchivo.tsx, con las otras del chat (las de la caja, sólo entre ellas). Un archivo que no es imagen es un chip con su
 // nombre (en la caja, con ×; en el globo, sacado de la línea con su ruta).
 import { memo, useContext, useEffect, useState } from "react";
-import { FileText, ImageIcon, ImageOff, X } from "lucide-react";
+import { FileText, ImageIcon, ImageOff, Monitor, X } from "lucide-react";
 import type { ArchivoAdjunto } from "../../electron/adjunto";
-import type { Imagen } from "../../electron/imagenes";
+import { esEnPc, type EnPc, type Imagen } from "../../electron/imagenes";
 import { nombreDe, rutaImagen } from "../../electron/imagen-ruta";
 import { archivoDeRuta } from "../../electron/archivo-ruta";
 import { fuente } from "../datos/fuente";
@@ -88,7 +88,7 @@ const LEIDAS_MAX = 12;
 const leidas = new Map<string, Imagen>();
 const claveImagen = (ruta: string, maquina: string | null) => (maquina ? `${maquina}\0${ruta}` : ruta);
 
-export function pedirImagen(ruta: string, maquina: string | null = null): Promise<Imagen | null> {
+export function pedirImagen(ruta: string, maquina: string | null = null): Promise<Imagen | EnPc | null> {
   const clave = claveImagen(ruta, maquina);
   if (!maquina) {
     const ya = leidas.get(clave);
@@ -96,7 +96,7 @@ export function pedirImagen(ruta: string, maquina: string | null = null): Promis
   }
   return fuente.imagenLocal(ruta, maquina ?? undefined).then(
     (img) => {
-      if (img) {
+      if (img && !esEnPc(img)) {
         if (leidas.size >= LEIDAS_MAX) leidas.delete(leidas.keys().next().value!);
         leidas.set(clave, img);
       } else if (maquina) {
@@ -109,9 +109,9 @@ export function pedirImagen(ruta: string, maquina: string | null = null): Promis
 }
 
 /** La imagen de `ruta`: `undefined` mientras se lee, `null` si no está (o la ruta no vale: una relativa no se puede ubicar). */
-function useImagenLocal(ruta: string, maquina: string | null): Imagen | null | undefined {
+function useImagenLocal(ruta: string, maquina: string | null): Imagen | EnPc | null | undefined {
   const clave = claveImagen(ruta, maquina);
-  const [img, setImg] = useState<Imagen | null | undefined>(() => (rutaImagen(ruta) ? leidas.get(clave) : null));
+  const [img, setImg] = useState<Imagen | EnPc | null | undefined>(() => (rutaImagen(ruta) ? leidas.get(clave) : null));
   useEffect(() => {
     if (!rutaImagen(ruta)) return void setImg(null);
     let vigente = true;
@@ -124,8 +124,8 @@ function useImagenLocal(ruta: string, maquina: string | null): Imagen | null | u
   return img;
 }
 
-/** Una imagen ya lista, como miniatura grande que abre el visor; `img` en `undefined` es "cargando", en `null`, "no disponible". */
-export function Figura({ img, nombre, ruta, alt }: { img: Imagen | null | undefined; nombre: string; ruta?: string; alt?: string }) {
+/** Una imagen ya lista, como miniatura grande que abre el visor; `img` en `undefined` es "cargando", en `null`, "no disponible", y `enPc`, "se abre en la PC". */
+export function Figura({ img, nombre, ruta, alt }: { img: Imagen | EnPc | null | undefined; nombre: string; ruta?: string; alt?: string }) {
   useIdioma();
   const [abierta, setAbierta] = useState<HTMLElement | null>(null);
   if (img === undefined)
@@ -139,6 +139,13 @@ export function Figura({ img, nombre, ruta, alt }: { img: Imagen | null | undefi
       <span className="img-local" data-estado="falta" data-tip={ruta}>
         <ImageOff size={14} strokeWidth={2} aria-hidden="true" />
         <span>{t("imagen.noDisponible", { nombre })}</span>
+      </span>
+    );
+  if (esEnPc(img))
+    return (
+      <span className="img-local" data-estado="falta" data-tip={ruta}>
+        <Monitor size={14} strokeWidth={2} aria-hidden="true" />
+        <span>{t("archivo.enPc", { nombre })}</span>
       </span>
     );
   // Las dos abren el mismo visor; una que llegó sólo con sus bytes (sin ruta) no ofrece carpeta ni copiar la ruta.

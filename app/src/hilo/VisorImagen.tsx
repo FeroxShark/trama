@@ -70,12 +70,13 @@ function fotosDe(desde: HTMLElement | null, inicial: FotoGaleria): Juntadas {
 export const VISOR_CARGANDO = MODO.captura === "lider-imagenes" && MODO.variante === "visor";
 
 /** Una foto ya pedida: `src` en `null` si no está (`rota` en falso) o si no se pudo abrir. */
-type Cargada = { src: string | null; rota: boolean; ancho: number; alto: number };
+type Cargada = { src: string | null; rota: boolean; ancho: number; alto: number; enPc?: boolean };
 
 async function cargar(f: FotoGaleria, maquina: string | null): Promise<Cargada> {
   let src = f.src ?? null;
   if (f.ruta) {
     const v = await pedirArchivoVisto(f.ruta, maquina);
+    if (v?.tipo === "enPc") return { src: null, rota: false, ancho: 0, alto: 0, enPc: true };
     src = v?.tipo === "imagen" ? `data:${v.mime};base64,${v.datos}` : null;
   }
   const sin = (rota: boolean): Cargada => ({ src: null, rota, ancho: 0, alto: 0 });
@@ -408,8 +409,8 @@ function VisorImagen({ fotos, i, paso, alCerrar, devolver }: { fotos: readonly F
                   return (
                     <div key={f.clave} className="visor-img-hoja" data-actual={lugar === 0 ? "" : undefined} aria-hidden={lugar === 0 ? undefined : true} style={{ transform: `translate3d(${lugar * separa}px, 0, 0)` }}>
                       {!c?.src ? (
-                        <div className="visor-estado" role="status" data-falla={falta ? "" : undefined}>
-                          {falta ? t(c.rota ? "adjunto.noAbre" : "archivo.noDisponible", { nombre: suNombre }) : t("adjunto.cargando")}
+                        <div className="visor-estado" role="status" data-falla={falta && !c.enPc ? "" : undefined}>
+                          {falta ? t(c.enPc ? "archivo.enPc" : c.rota ? "adjunto.noAbre" : "archivo.noDisponible", { nombre: suNombre }) : t("adjunto.cargando")}
                         </div>
                       ) : (
                         <img

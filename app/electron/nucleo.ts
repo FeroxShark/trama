@@ -180,6 +180,7 @@ import { clavePcReal, type ClavePc, type ResultadoClave } from "./clave-pc.ts";
 import { crearMaquinas, type Maquinas, type RespuestaBusqueda } from "./maquinas.ts";
 import { crearPc, type Pc } from "./pc-estado.ts";
 import { leer as leerEventosSalud } from "./salud-eventos.ts";
+import { zonaRemota } from "./zona-remota.js";
 import { textoConReintento } from "./reintento.ts";
 export { CANAL_WORKERS, compatible, EVENTOS, PROTOCOLO, RUTAS, type Ruta, type Saludo } from "./maquinas-contrato.ts";
 
@@ -206,6 +207,8 @@ const tailnet = (e: Origen) => {
 };
 /** ¿Es la PC la que pide (la ventana, o el navegador del modo local con su token)? Sólo así se lee y se guarda el acceso desde el celular. */
 const esPc = (e: Origen) => !("remoto" in e) || ("navegador" in e && modoLocal() && !tailnet(e));
+/** Qué archivos puede ver quien pide (zona-remota.ts): la PC, todo lo de siempre (`undefined`); desde lejos, sólo lo permitido. */
+const zonaDe = async (e: Origen) => (esPc(e) ? undefined : zonaRemota());
 
 /** Los manejadores, por canal: los mismos para la ventana y para quien entra por red. */
 const manejadores = new Map<string, Manejador>();
@@ -2586,9 +2589,9 @@ export function armarNucleo() {
   manejar("conectores:alternar", (_e, id: unknown, activo: unknown) => alternarConector(id, activo));
   // El panel de contexto (motor/docs/traspaso.md): en qué se va el contexto de un líder o un worker, el catálogo de skills y el apagado
   // global de Trama (skills, MCP, herramientas y memoria). Leer anda también por la red (el celular); apagar es sólo de la PC (SOLO_PC_TAILNET).
-  manejar("contexto:desglose", (_e, x: unknown) => desgloseContexto(x));
+  manejar("contexto:desglose", async (e, x: unknown) => desgloseContexto(x, await zonaDe(e)));
   // La vista previa (qué cargaría un líder o worker nuevo) se lee desde cualquier lado; capturar el prompt base corre `claude -p ok` una vez por versión: sólo la PC.
-  manejar("contexto:previa", (_e, x: unknown) => previaContexto(x));
+  manejar("contexto:previa", async (e, x: unknown) => previaContexto(x, await zonaDe(e)));
   manejar("contexto:capturarBase", (_e, x: unknown) => capturarBaseContexto(x));
   // «Revisar con IA» (auditoria-contexto.ts): un revisor por suscripción lee lo que se carga en cada mensaje y propone recortes exactos; aplicarlos
   // reescribe archivos de la persona (con respaldo) y auditar gasta cupo y manda texto a un servicio: los dos, sólo desde la PC. Leer la última auditoría no.
@@ -2922,25 +2925,25 @@ export function armarNucleo() {
   });
   // Puntos de control por turno (#1787): los de una conversación, el diff de uno y volver a antes de él (puntos.ts).
   manejar("lider:puntos", (_e, sid: string) => lider.puntosDe(String(sid)));
-  manejar("lider:puntoDif", (_e, x: { sid: string; id: string; ruta?: string }) => lider.puntoDif({ sid: String(x?.sid), id: String(x?.id), ruta: typeof x?.ruta === "string" ? x.ruta : undefined }));
+  manejar("lider:puntoDif", async (e, x: { sid: string; id: string; ruta?: string }) => lider.puntoDif({ sid: String(x?.sid), id: String(x?.id), ruta: typeof x?.ruta === "string" ? x.ruta : undefined }, await zonaDe(e)));
   manejar("lider:puntoVolver", (_e, x: { sid: string; id: string }) => lider.puntoVolver({ sid: String(x?.sid), id: String(x?.id) }));
   // El usuario abrió la conversación de un líder que lo esperaba (o la tiene a la vista y volvió a la ventana).
   manejar("lider:visto", (_e, sid: string) => verEspera(String(sid)));
   // Un archivo que no es imagen: a `adjuntos/` del estado propio; el mensaje lleva su ruta.
   // Una imagen que nombra un líder en su texto (imagen-local.ts): ruta absoluta de una imagen, sólo lectura; `null` si no está.
   // Si llega un id de máquina sin enrutar (sin maquinas.json), nunca se lee del disco de acá; si llega `{ siMtime }`, valida sin reenviar bytes.
-  manejar("imagen:leer", (_e, ruta: unknown, extra?: unknown) => {
+  manejar("imagen:leer", async (e, ruta: unknown, extra?: unknown) => {
     if (typeof extra === "string" && extra) return null;
     const siMtime =
       extra && typeof extra === "object" && typeof (extra as { siMtime?: unknown }).siMtime === "number"
         ? (extra as { siMtime: number }).siMtime
         : undefined;
-    return leerImagenConMtime(ruta, { siMtime });
+    return leerImagenConMtime(ruta, { siMtime, zona: await zonaDe(e) });
   });
   // Un archivo que leyó, escribió o editó un worker, un subagente o un líder, para el visor (archivo-ver.ts): ruta absoluta, sólo lectura; `null` si ya no está.
-  manejar("archivo:ver", (_e, ruta: unknown) => leerArchivoVisto(ruta));
+  manejar("archivo:ver", async (e, ruta: unknown) => leerArchivoVisto(ruta, undefined, undefined, await zonaDe(e)));
   // Cuáles de estas rutas existen y si son archivo o carpeta (archivo-existe.ts): para volver tocable un nombre suelto del chat.
-  manejar("archivo:existen", (_e, rutas: unknown) => tiposDeRutas(rutas));
+  manejar("archivo:existen", async (e, rutas: unknown) => tiposDeRutas(rutas, undefined, undefined, await zonaDe(e)));
   // El final de la salida de una tarea de fondo (tarea-salida.ts): sólo archivos `tasks/*.output` del harness, con tope de bytes; `null` si no hay.
   manejar("tarea:salida", (_e, ruta: unknown) => leerSalidaTarea(ruta));
   manejar("lider:archivo", (_e, x: unknown) => guardarArchivo(path.join(ESTADO, "adjuntos"), x));

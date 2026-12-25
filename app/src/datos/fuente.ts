@@ -8,7 +8,7 @@ import type { Subagente, Subagentes } from "../../electron/subagentes";
 import type { EncargoOrquestador } from "../../electron/orquestador-texto";
 import { archivoVistoDe, tipoDeArchivo, type ArchivoVisto } from "../../electron/archivo-ruta";
 import { salidaDe, type SalidaTarea } from "../hilo/fondo-logica";
-import { imagenDe, type Imagen } from "../../electron/imagenes";
+import { esEnPc, imagenDe, type EnPc, type Imagen } from "../../electron/imagenes";
 import { estimar, type Opciones } from "../../electron/locales-calc";
 import type { EstadoLocales, ResultadoProbar } from "../../electron/locales";
 import type { ModeloDetectado, ResultadoDeteccion, ServidorLocal } from "../../electron/locales-deteccion";
@@ -254,7 +254,7 @@ export interface Fuente {
   /** Borrar del todo un chat del historial: su transcript va a la papelera del sistema (sólo ése). Nunca rechaza: dice por qué no. */
   historialBorrar(sid: string): Promise<ResultadoBorrarChat>;
   /** Una imagen local que nombra un líder en su texto (ruta absoluta); `null` si no está o no es una imagen. */
-  imagenLocal(ruta: string, maquina?: string): Promise<Imagen | null>;
+  imagenLocal(ruta: string, maquina?: string): Promise<Imagen | EnPc | null>;
   /** Un archivo que leyó, escribió o editó un worker, un subagente o un líder (ruta absoluta), para el visor; `null` si ya no está o no se puede mostrar. */
   archivoVisto(ruta: string): Promise<ArchivoVisto | null>;
   /** De cada ruta absoluta, si existe en esta máquina y es archivo o carpeta (`null` si no está): confirma un nombre suelto del chat (`hilo/nombres-sueltos.ts`). */
@@ -325,7 +325,7 @@ export interface Fuente {
   /** Los puntos de control de la conversación (uno por turno: qué archivos tocó). Sin git en su carpeta, vacío. */
   liderPuntos(sid: string): Promise<PuntoControl[]>;
   /** El diff (unificado) de un turno, de uno de sus archivos o de todos. */
-  liderPuntoDif(sid: string, id: string, ruta?: string): Promise<{ texto: string; cortado: boolean }>;
+  liderPuntoDif(sid: string, id: string, ruta?: string): Promise<{ texto: string; cortado: boolean; enPc?: boolean }>;
   /** «Volver a antes de este turno»: deja los archivos como estaban. Falla si el líder está trabajando. */
   liderPuntoVolver(sid: string, id: string): Promise<{ restaurados: number; borrados: number }>;
   /** Su transcript, con la forma de `pa --hilo --json`. */
@@ -3789,8 +3789,8 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   async liderPuntoDif(sid, id, ruta) {
     const r = (await m.lider.puntoDif({ sid, id, ...(ruta ? { ruta } : {}) }).catch((e) => {
       throw new Error(mensaje(e));
-    })) as { texto?: unknown; cortado?: unknown } | null;
-    return { texto: typeof r?.texto === "string" ? r.texto : "", cortado: r?.cortado === true };
+    })) as { texto?: unknown; cortado?: unknown; enPc?: unknown } | null;
+    return { texto: typeof r?.texto === "string" ? r.texto : "", cortado: r?.cortado === true, ...(r?.enPc === true ? { enPc: true } : {}) };
   },
   async liderPuntoVolver(sid, id) {
     const r = (await m.lider.puntoVolver({ sid, id }).catch((e) => {
@@ -4014,7 +4014,8 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     return borradoChatDe(await m.historialChats.borrar(sid).catch(() => null));
   },
   async imagenLocal(ruta, maquina) {
-    return imagenDe(await m.imagen.leer(ruta, maquina).catch(() => null));
+    const r = await m.imagen.leer(ruta, maquina).catch(() => null);
+    return esEnPc(r) ? { enPc: true } : imagenDe(r);
   },
   async archivoVisto(ruta) {
     return archivoVistoDe(await m.archivoVer(ruta).catch(() => null));

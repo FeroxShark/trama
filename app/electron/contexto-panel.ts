@@ -13,6 +13,7 @@ import { conTope, desdeClaude, desdePrefacio, desdeTranscript, medirConRespaldo,
 import { partesDePrefacio, type Parte } from "./contexto-local.ts";
 import { destinoLocal } from "./locales.js";
 import { ventanaDeMotor } from "./ventana-motor.ts";
+import { enZona, type Zona } from "./zona-remota.ts";
 import { ventanaCodex } from "./cli/codex-modelos.ts";
 import { resolverPa } from "./binario.ts";
 import { leerResumen, type TranscriptResumido } from "./contexto-jsonl.ts";
@@ -126,23 +127,26 @@ async function conTopeDeWorker(d: Desglose, id: string): Promise<Desglose> {
  * El desglose de un líder (`{ lider: sid }`), un worker (`{ worker: id }`) o un subagente (`{ subagente: { lider: sid, id } }`).
  * Líder de Claude vivo: su `/context` (exacto). Si no: su transcript (estimado). `fresco` salta lo guardado.
  */
-export async function desgloseContexto(x: unknown): Promise<Desglose> {
+export async function desgloseContexto(x: unknown, zona?: Zona): Promise<Desglose> {
   const o = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
   const sub = o.subagente && typeof o.subagente === "object" ? (o.subagente as Record<string, unknown>) : null;
-  const clave = typeof o.lider === "string" ? `lider:${o.lider}`
+  let clave = typeof o.lider === "string" ? `lider:${o.lider}`
     : sub ? `subagente:${typeof sub.lider === "string" ? sub.lider : ""}:${typeof sub.id === "string" ? sub.id : ""}`
     : typeof o.worker === "string" ? `worker:${o.worker}` : null;
   if (!clave) throw errorT("main.apagadoRaro", { v: "?" });
+  // Lo medido para quien pide desde lejos se guarda aparte: sus `@archivo` pueden ser menos.
+  if (zona) clave += "\0lejos";
   const en = enVuelo.get(clave);
   if (en) return en;
-  const pedido = calcularDesglose(o, clave, o.fresco === true)
+  const pedido = calcularDesglose(o, clave, o.fresco === true, zona)
     .then((d) => (typeof o.lider === "string" ? conTopeDeLider(d, o.lider) : typeof o.worker === "string" ? conTopeDeWorker(d, o.worker) : d))
     .finally(() => enVuelo.delete(clave));
   enVuelo.set(clave, pedido);
   return pedido;
 }
 
-async function calcularDesglose(o: Record<string, unknown>, clave: string, fresco: boolean): Promise<Desglose> {
+async function calcularDesglose(o: Record<string, unknown>, clave: string, fresco: boolean, zona?: Zona): Promise<Desglose> {
+  const puede = zona && ((real: string) => enZona(real, zona));
   const apagados = leerApagadosTrama();
   const claudeDir = process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude");
   if (typeof o.lider === "string") {
@@ -164,7 +168,7 @@ async function calcularDesglose(o: Record<string, unknown>, clave: string, fresc
     if (vivo) return recordar(clave, vivo.viejo ? null : firma, desdeClaude(vivo.resp, { id: sid, usos: r.usos, info: r.info, medidoEn: vivo.en, desactualizado: vivo.viejo }));
     if (!r.lineas) return sinDesglose({ tipo: "lider", id: sid, motor, modelo: l?.modelo, motivo: "sin-transcript" });
     const cwd = r.cwd ?? l?.cwd ?? os.homedir();
-    const memoria = await memoriaDeSesion({ cwd, claudeDir, excludes: apagados.memoria });
+    const memoria = await memoriaDeSesion({ cwd, claudeDir, excludes: apagados.memoria }, undefined, puede);
     const skills = l?.local ? [] : await skillsDeSesion(cwd, apagados);
     return recordar(clave, firma, desdeTranscript(r, { tipo: "lider", id: sid, motor, memoria, skills, excludes: apagados.memoria }));
   }
@@ -198,7 +202,7 @@ async function calcularDesglose(o: Record<string, unknown>, clave: string, fresc
     if (!r?.lineas) return sinDesglose({ tipo: "worker", id, motor: sid ? "claude" : "otro", motivo: sid ? "sin-transcript" : "motor-sin-desglose" });
     const cwd = r.cwd ?? os.homedir();
     // `pa` le saca al worker el CLAUDE.md del home (`claudeMdExcludes` de su --settings), además de lo que apagó Trama.
-    const memoria = await memoriaDeSesion({ cwd, claudeDir, excludes: [path.join(os.homedir(), "CLAUDE.md"), ...apagados.memoria] });
+    const memoria = await memoriaDeSesion({ cwd, claudeDir, excludes: [path.join(os.homedir(), "CLAUDE.md"), ...apagados.memoria] }, undefined, puede);
     const skills = await skillsDeSesion(cwd, apagados);
     return recordar(clave, firma, desdeTranscript(r, { tipo: "worker", id, motor: "claude", memoria, skills, excludes: [path.join(os.homedir(), "CLAUDE.md"), ...apagados.memoria] }));
   }
@@ -206,7 +210,7 @@ async function calcularDesglose(o: Record<string, unknown>, clave: string, fresc
 }
 
 /** Qué cargaría un líder o worker nuevo (`{ tipo, proyecto?, modelo? }`), sin lanzar nada. */
-export const previaContexto = (x: unknown): Promise<VistaPrevia> => vistaPrevia(x);
+export const previaContexto = (x: unknown, zona?: Zona): Promise<VistaPrevia> => vistaPrevia(x, zona && { puede: (real) => enZona(real, zona) });
 
 /** Captura el prompt base de la versión instalada de `claude` (una vez por versión; ver contexto-base.ts) y devuelve sólo de cuál fue. */
 export async function capturarBaseContexto(x: unknown): Promise<{ version: string; capturadoEn: number }> {

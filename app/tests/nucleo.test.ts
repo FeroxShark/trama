@@ -898,3 +898,18 @@ test("workers entre máquinas: nodo ajeno, par incompatible y la ventana no entr
   assert.equal((await pedir(lanzar)).motivo, "revocado");
   assert.equal(d.lanzados.length, 0);
 });
+
+test("desde lejos los canales que leen archivos sólo abren lo permitido; la ventana, como siempre", async () => {
+  nucleo.armarNucleo();
+  const fn = (c: string) => new Map(nucleo.manejadoresAnotados()).get(c)!;
+  const oculto = path.join(casa, ".oculto-prueba.txt");
+  const imagenOculta = path.join(casa, ".oculto-prueba.png");
+  writeFileSync(oculto, "inventado\n");
+  writeFileSync(imagenOculta, Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"));
+  const celular = { remoto: "cel", ip: "100.64.0.9", tailnet: true };
+  assert.deepEqual(await fn("archivo:ver")(celular, oculto), { tipo: "enPc" });
+  assert.deepEqual(await fn("imagen:leer")(celular, imagenOculta), { enPc: true });
+  assert.deepEqual(await fn("archivo:existen")(celular, [oculto]), [null]);
+  assert.equal(((await fn("archivo:ver")({}, oculto)) as { tipo: string }).tipo, "texto");
+  assert.deepEqual(await fn("archivo:existen")({}, [oculto]), ["archivo"]);
+});

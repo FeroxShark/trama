@@ -2548,6 +2548,8 @@ export const en = {
   "archivo.abrirSistema": "Open {nombre} with the system app",
   "archivo.cargando": "Loading file…",
   "archivo.noDisponible": "File no longer available: {nombre}",
+  "archivo.enPc": "{nombre}: open this file on the computer",
+  "punto.enPc": "See the rest on the computer",
   "archivo.noAbrio": "Couldn't open it with the system app",
   "techo.region": "What is running",
   "techo.ahora": "Now",

@@ -73,6 +73,7 @@ import {
   type Modo,
   type Rama,
 } from "./lider-arma.js";
+import type { Zona } from "./zona-remota.ts";
 import * as puntos from "./puntos.ts";
 import { archivosDelPlan, codexListo, correrRevisor, effortApagado, revisoresPermitidos, type OpcionesCorrida, type RevisionEstado } from "./revision-plan.ts";
 import { cuposActuales } from "./cupos.js";
@@ -1906,8 +1907,8 @@ export async function puntosDe(sid: string): Promise<puntos.Punto[]> {
 }
 
 /** El diff de un turno (de un archivo, o de todos). */
-export async function puntoDif(x: { sid: string; id: string; ruta?: string }): Promise<{ texto: string; cortado: boolean }> {
-  const r = await puntos.dif(ESTADO, x.sid, x.id, x.ruta);
+export async function puntoDif(x: { sid: string; id: string; ruta?: string }, zona?: Zona): Promise<{ texto: string; cortado: boolean; enPc?: true }> {
+  const r = await puntos.dif(ESTADO, x.sid, x.id, x.ruta, zona);
   if (!r.ok && r.motivo === "secreto") throw errorT("main.puntoSecreto");
   if (!r.ok && r.motivo === "ajeno") throw errorT("main.puntoAjeno");
   if (!r.ok) throw errorT(r.motivo === "ocupado" ? "main.puntoOcupado" : r.motivo === "sinPunto" ? "main.puntoSinPunto" : "main.puntoFallo", { v: r.detalle ?? "" });

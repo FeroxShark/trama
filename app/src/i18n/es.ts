@@ -2536,6 +2536,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "archivo.abrirSistema": "Abrir {nombre} con la app del sistema",
   "archivo.cargando": "Cargando archivo…",
   "archivo.noDisponible": "Archivo ya no disponible: {nombre}",
+  "archivo.enPc": "{nombre}: este archivo se abre en la PC",
+  "punto.enPc": "Lo que falta se ve en la PC",
   "archivo.noAbrio": "No se pudo abrir con la app del sistema",
   "techo.region": "Lo que está corriendo",
   "techo.ahora": "Ahora",

@@ -734,6 +734,7 @@ export function excluida(ruta: string, excludes: string[], plat: string = proces
 export async function memoriaDeSesion(
   x: { cwd: string; claudeDir: string; excludes: string[] },
   leer: (ruta: string) => Promise<string | null> = (r) => readFile(r, "utf8").catch(() => null),
+  puede?: (real: string) => boolean,
 ): Promise<FilaMemoria[]> {
   const candidatos: { ruta: string; tipo: string }[] = [{ ruta: path.join(x.claudeDir, "CLAUDE.md"), tipo: "User" }];
   let d = path.resolve(x.cwd);
@@ -748,7 +749,7 @@ export async function memoriaDeSesion(
     if (excluida(c.ruta, x.excludes) || r.some((m) => m.ruta === c.ruta)) continue;
     const t = await leer(c.ruta);
     if (t === null) continue;
-    const resuelto = await resolverImports(t, path.dirname(c.ruta)).catch(() => t);
+    const resuelto = await resolverImports(t, path.dirname(c.ruta), puede).catch(() => t);
     // Los comentarios HTML no llegan al modelo.
     const limpio = resuelto.replace(/<!--[\s\S]*?-->/g, "").trim();
     if (limpio) r.push({ ruta: c.ruta, tipo: c.tipo, tokens: tokensAprox(limpio), estimado: true });

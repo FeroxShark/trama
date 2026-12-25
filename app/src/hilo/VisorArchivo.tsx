@@ -18,7 +18,7 @@ import { filasLeidas } from "./worker-datos";
 function useUrlDe(v: ArchivoVisto | null | undefined): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    if (!v) return void setUrl(null);
+    if (!v || v.tipo === "enPc") return void setUrl(null);
     let parte: BlobPart;
     if ("datos" in v) {
       const bin = atob(v.datos);
@@ -82,6 +82,12 @@ export function VisorArchivo({ a, v, linea, maquina, desde, alCerrar }: { a: Arc
     cuerpo = (
       <div className="visor-estado" role="status" data-falla={v === null ? "" : undefined}>
         {v === null ? t("archivo.noDisponible", { nombre }) : t("archivo.cargando")}
+      </div>
+    );
+  else if (v.tipo === "enPc")
+    cuerpo = (
+      <div className="visor-estado" role="status">
+        {t("archivo.enPc", { nombre })}
       </div>
     );
   else if (v.tipo === "pdf")

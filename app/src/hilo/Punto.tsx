@@ -31,7 +31,7 @@ function Cuentas({ mas, menos }: { mas: number; menos: number }) {
   );
 }
 
-type Vista = { cargando: true } | { error: string } | { filas: ReturnType<typeof parsearDif>; cortado: boolean };
+type Vista = { cargando: true } | { error: string } | { filas: ReturnType<typeof parsearDif>; cortado: boolean; enPc?: boolean };
 
 /** Un archivo de la lista: al abrirlo pide su diff (una vez). */
 function Archivo({ sid, punto, a, abrir }: { sid: string; punto: PuntoControl; a: ArchivoPunto; abrir: boolean }) {
@@ -45,7 +45,7 @@ function Archivo({ sid, punto, a, abrir }: { sid: string; punto: PuntoControl; a
     setVista({ cargando: true });
     fuente
       .liderPuntoDif(sid, punto.id, a.ruta)
-      .then((r) => vigente && setVista({ filas: parsearDif(r.texto), cortado: r.cortado }))
+      .then((r) => vigente && setVista({ filas: parsearDif(r.texto), cortado: r.cortado, enPc: r.enPc }))
       .catch((e) => vigente && setVista({ error: String((e as Error)?.message ?? e) }));
     return () => {
       vigente = false;
@@ -65,7 +65,8 @@ function Archivo({ sid, punto, a, abrir }: { sid: string; punto: PuntoControl; a
           {vista && "cargando" in vista ? <div className="cp-nota" role="status">{t("punto.leyendo")}</div> : null}
           {vista && "error" in vista ? <div className="cp-nota cp-error" role="alert">{vista.error}</div> : null}
           {filas && filas.filas.length ? <Filas filas={filas.filas} lang={extension(a.ruta)} /> : null}
-          {filas && !filas.filas.length ? <div className="cp-nota">{t("punto.sinVista")}</div> : null}
+          {filas && !filas.filas.length && !filas.enPc ? <div className="cp-nota">{t("punto.sinVista")}</div> : null}
+          {filas?.enPc ? <div className="cp-nota" role="status">{t("punto.enPc")}</div> : null}
           {filas?.cortado ? <div className="cp-nota">{t("punto.cortado")}</div> : null}
         </div>
       ) : null}
