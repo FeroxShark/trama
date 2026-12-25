@@ -4389,6 +4389,8 @@ export const en = {
   "main.rebobinarMotor": "Going back or editing keeps the same engine: to switch engines pick another model and write",
   "main.puntoOcupado": "The leader is working: wait for the turn to finish before going back",
   "main.puntoSinPunto": "That checkpoint no longer exists",
+  "main.puntoSecreto": "This file holds keys or passwords: its changes are not shown",
+  "main.puntoAjeno": "That file isn't one this turn changed",
   "main.puntoFallo": "Couldn't finish with git: {v}",
   "main.rebobinarSinTramo": "Can't go back to that point: Claude hadn't spoken yet in this conversation",
   "main.rebobinarSinSesion": "This conversation can't be rewound: its saved transcript or folder is missing",

@@ -95,6 +95,27 @@ test("dif: el diff del turno, de todos los archivos o de uno", async () => {
   }
 });
 
+test("dif: los archivos de claves no salen nunca, y sólo se acepta una ruta exacta del turno", async () => {
+  const { raiz, estado } = repo();
+  try {
+    writeFileSync(path.join(raiz, "conf"), "era un archivo\n");
+    const p = await antes(estado, "s1", raiz, 1);
+    rmSync(path.join(raiz, "conf"));
+    mkdirSync(path.join(raiz, "conf"));
+    writeFileSync(path.join(raiz, "a.txt"), "uno\nDOS\n");
+    for (const f of [".env", "conf/.env", "conf/[x] prod.env"]) writeFileSync(path.join(raiz, f), "CLAVE=inventada\n");
+    await despues(estado, "s1", 2);
+    const todo = await dif(estado, "s1", p!.id);
+    assert.ok(todo.ok && todo.valor.texto.includes("+DOS") && !todo.valor.texto.includes("inventada") && !todo.valor.texto.includes(".env"));
+    for (const r of [".env", "conf/.env", "conf/[x] prod.env"]) assert.deepEqual(await dif(estado, "s1", p!.id, r), { ok: false, motivo: "secreto" }, r);
+    for (const r of [".", "./.env", "conf/", "*", ":(top)", ":/", "no-esta.txt", "b.txt"]) assert.deepEqual(await dif(estado, "s1", p!.id, r), { ok: false, motivo: "ajeno" }, r);
+    const conf = await dif(estado, "s1", p!.id, "conf");
+    assert.ok(conf.ok && conf.valor.texto.includes("era un archivo") && !conf.valor.texto.includes("inventada"));
+  } finally {
+    limpiar(raiz, estado);
+  }
+});
+
 test("volver: restaura lo cambiado y lo borrado, borra lo nuevo (y sus carpetas) y deja una foto para deshacer", async () => {
   const { raiz, estado } = repo();
   try {

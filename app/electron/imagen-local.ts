@@ -2,8 +2,8 @@
 // Windows y en el celular por igual: va por un canal, no por `file://`, que la página no puede abrir).
 // Sólo lectura, sólo rutas absolutas de imágenes (imagen-ruta.ts), de a lo más IMAGEN_LOCAL_MAX bytes y que por
 // dentro sean de verdad una imagen. Nunca lanza: lo que no se puede leer es `null` ("Imagen no disponible").
-import { open, readFile, stat } from "node:fs/promises";
-import { rutaMostrable } from "./archivos-secretos.ts";
+import { stat } from "node:fs/promises";
+import { abrirReal, rutaMostrable } from "./archivos-secretos.ts";
 import { rutaImagen, rutaWsl, tipoPorBytes } from "./imagen-ruta.ts";
 import type { Imagen } from "./imagenes.ts";
 
@@ -18,7 +18,7 @@ export type ResultadoImagenLocal = ImagenConMtime | { sinCambio: true; mtime: nu
 
 /** Sólo los primeros 16 bytes del archivo, lo que alcanza para validar `tipoPorBytes` sin leer toda la imagen. */
 async function leerCabecera(ruta: string): Promise<Buffer | null> {
-  const f = await open(ruta, "r");
+  const f = await abrirReal(ruta);
   try {
     const b = Buffer.alloc(16);
     const { bytesRead } = await f.read(b, 0, b.length, 0);
@@ -58,7 +58,8 @@ export async function leerImagenConMtime(
         if (cab && tipoPorBytes(cab)) return { sinCambio: true, mtime };
         continue;
       }
-      const b = await readFile(ruta);
+      const f = await abrirReal(ruta);
+      const b = await f.readFile().finally(() => f.close());
       const tipo = tipoPorBytes(b);
       if (tipo) return { tipo, datos: b.toString("base64"), mtime };
     } catch {

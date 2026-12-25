@@ -98,6 +98,16 @@ test("tapa las claves de la casa, las de Trama, las del proyecto y las de los ot
   for (const f of ["/otra/claves.env", "/cuenta/.credentials.json"]) assert.ok(t.includes(f), f);
 });
 
+test("tapa la sesión de Grok, los .env de la configuración y los historiales, sin las plantillas", { skip: !POSIX && "sólo Linux" }, () => {
+  const c = casa();
+  const si = [".config/shark/telegram.env", ".config/trama/remote-control/x.env", ".bash_history", "proyecto/prod.env", "proyecto/sub/.envrc"];
+  const no = [".config/shark/ejemplo.env", "proyecto/web.example.env", "proyecto/use_history.ts"];
+  for (const f of [...si, ...no]) c.escribir(f, "x");
+  const t = tapados(paDe(c.home).pa, { cwd: c.proyecto, configClaude: "/cuenta" });
+  for (const f of [".grok/auth.json", ...si]) assert.ok(t.includes(path.join(c.home, f)), f);
+  for (const f of no) assert.ok(!t.includes(path.join(c.home, f)), f);
+});
+
 test("nombra las carpetas de SSH, AWS y GnuPG, sin depender del preset de Claude Code", { skip: !POSIX && "sólo Linux" }, () => {
   const c = casa();
   const t = tapados(paDe(c.home).pa, { cwd: c.proyecto, configClaude: "/cuenta" });

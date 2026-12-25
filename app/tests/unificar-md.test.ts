@@ -48,6 +48,7 @@ process.env.PROYECTOS_REGISTRY = reg;
 
 const um = await import("../electron/unificar-md.ts");
 const imp = await import("../electron/instrucciones-md.ts");
+const { mdResolver } = await import("../electron/cli/pa/motores/prompt.ts");
 const nucleo = await import("../electron/nucleo.ts");
 const ctx = await import("../electron/contexto-local.ts");
 const { lineasDeCambio } = await import("../src/paneles/unificar-vista.ts");
@@ -276,6 +277,18 @@ test("editar AGENTS.md: guarda con LF y un salto final, deja el backup de la ver
   await assert.rejects(um.guardarAgents(d, est, 5), /main\.mdTexto/);
   await assert.rejects(um.guardarAgents(d, est, "y".repeat(400_001)), /main\.mdTexto/);
   assert.equal(existsSync(path.join(d, ".AGENTS.md.trama-" + process.pid + ".tmp")), false);
+});
+
+// --- Un `@archivo` de claves no se expande: el resultado se le manda a otra empresa ---
+
+test("resolverImports y mdResolver: un archivo de claves, directo o por un enlace, queda como estaba", async () => {
+  const d = crear(path.join(tmp, "imports-claves"), "p", { "AGENTS.md": "# Reglas\n", ".env": "CLAVE=inventada\n", "web.env": "CLAVE=inventada\n", "ejemplo.env": "CLAVE=\n" });
+  symlinkSync(path.join(d, ".env"), path.join(d, "notas.md"));
+  const texto = "@.env\n@web.env\n@notas.md\n@ejemplo.env\n@AGENTS.md";
+  const espera = "@.env\n@web.env\n@notas.md\nCLAVE=\n# Reglas";
+  assert.equal(await imp.resolverImports(texto, d), espera);
+  writeFileSync(path.join(d, "CLAUDE.md"), `${texto}\n`);
+  assert.equal(mdResolver(path.join(d, "CLAUDE.md")), `${espera}\n`);
 });
 
 // --- Los imports ---------------------------------------------------------------------------------------------------------

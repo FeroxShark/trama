@@ -1,11 +1,11 @@
 // ¿Existen estas rutas, y son archivo o carpeta? (canal `archivo:existen`). Lo usa el chat para volver tocable un nombre suelto
 // (`a.wav`) que un mensaje deja bajo una carpeta: la ventana arma las rutas posibles y acá sólo se confirma cuáles están. No lee
 // contenido ni abre ni ejecuta nada: devuelve el tipo y nada más. Lo que llega por IPC no es de fiar: sólo rutas absolutas
-// (candidatasArchivo las limpia, sin `..`), y un secreto (`.env`, claves), o un enlace a uno, contesta que no está.
+// (candidatasArchivo las limpia, sin `..`), y un secreto (`.env`, claves, la carpeta `.ssh`), o un enlace a uno, contesta que no está.
 import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { candidatasArchivo } from "./archivo-candidatas.ts";
-import { clavesMovidas, rutaMostrable } from "./archivos-secretos.ts";
+import { clavesMovidas, enLugarSecreto, rutaMostrable } from "./archivos-secretos.ts";
 
 export type TipoExistente = "archivo" | "carpeta";
 
@@ -24,7 +24,7 @@ export async function tiposDeRutas(x: unknown, plataforma: NodeJS.Platform = pro
         try {
           const st = await stat(ruta);
           if (st.isFile()) return (await rutaMostrable(ruta, movidas)) ? "archivo" : null;
-          if (st.isDirectory()) return "carpeta";
+          if (st.isDirectory()) return (await rutaMostrable(ruta, movidas, enLugarSecreto)) ? "carpeta" : null;
         } catch {
           /* no está */
         }

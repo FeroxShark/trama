@@ -11,6 +11,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, unlink, rmdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { clavesMovidas, esSecreto } from "./archivos-secretos.ts";
 import { git, gitOk } from "./cli/base/git.ts";
 
 /** Un archivo que tocó el turno. `A` nuevo, `M` cambiado, `D` borrado. */
@@ -138,7 +139,7 @@ export async function cambios(raiz: string, a: string, b: string): Promise<Archi
   return out.sort((x, y) => x.ruta.localeCompare(y.ruta));
 }
 
-export type Resultado<T> = { ok: true; valor: T } | { ok: false; motivo: "sinGit" | "sinPunto" | "ocupado" | "fallo"; detalle?: string };
+export type Resultado<T> = { ok: true; valor: T } | { ok: false; motivo: "sinGit" | "sinPunto" | "ocupado" | "secreto" | "ajeno" | "fallo"; detalle?: string };
 
 /**
  * Antes de que salga el mensaje del usuario: fotografía la carpeta. Devuelve el punto, o `null` si la carpeta no es un repo (o
@@ -192,14 +193,24 @@ export function lista(estado: string, sid: string): Punto[] {
   return leer(estado, sid)?.puntos ?? [];
 }
 
-/** El diff (unificado) de un turno, de un archivo o de todos. Cortado a `MAX_DIF`. */
+/**
+ * El diff (unificado) de un turno, de un archivo o de todos. Cortado a `MAX_DIF`. Se pide también desde el celular: los archivos de claves
+ * nunca entran (`secreto` si se pide uno), y `ruta` tiene que ser, exacta, una de las que tocó el turno (`ajeno` si no).
+ */
 export function dif(estado: string, sid: string, id: string, ruta?: string): Promise<Resultado<{ texto: string; cortado: boolean }>> {
   return enCola(sid, async () => {
     const g = leer(estado, sid);
     const p = g?.puntos.find((x) => x.id === id);
     if (!g || !p) return { ok: false, motivo: "sinPunto" };
     if (p.despues === null) return { ok: false, motivo: "ocupado" };
-    const args = ["diff-tree", "-p", "-r", "--no-renames", "--no-color", "--no-ext-diff", p.antes, p.despues, ...(ruta ? ["--", ruta] : [])];
+    const rutas = (p.archivos ?? []).map((a) => a.ruta);
+    if (ruta && !rutas.includes(ruta)) return { ok: false, motivo: "ajeno" };
+    const movidas = clavesMovidas();
+    const secretos = rutas.filter((r) => esSecreto(path.join(g.raiz, r), movidas));
+    if (ruta && secretos.includes(ruta)) return { ok: false, motivo: "secreto" };
+    // Los secretos se excluyen también al pedir uno solo: si `conf` pasó de archivo a carpeta, para git `conf` incluye `conf/.env`.
+    const cuales = [ruta ? `:(top,literal)${ruta}` : ":(top)", ...secretos.map((r) => `:(top,exclude,literal)${r}`)];
+    const args = ["diff-tree", "-p", "-r", "--no-renames", "--no-color", "--no-ext-diff", p.antes, p.despues, "--", ...cuales];
     const r = await git(args, { cwd: g.raiz, timeoutMs: TOPE_GIT_MS });
     if (r.codigo !== 0) return { ok: false, motivo: "fallo", detalle: r.errores.trim().slice(-300) };
     // diff-tree con dos árboles imprime primero el id; el diff empieza en la primera línea `diff --git`.

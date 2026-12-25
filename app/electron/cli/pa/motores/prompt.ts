@@ -4,6 +4,7 @@
 // motor/bin/pa, con lo que hace el `$(...)` de bash (le saca los saltos de línea del final).
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
+import { esSecreto } from "../../../archivos-secretos.ts";
 import type { Env, Io } from "../entorno.ts";
 import { secretoEn } from "./privacidad.ts";
 
@@ -30,7 +31,7 @@ const real = (f: string): string | null => {
   }
 };
 
-/** El texto del archivo con sus `@ruta` (una sola, en su propia línea, fuera de bloques de código) reemplazados por el archivo, si queda dentro de su carpeta y pesa ≤ 1 MiB. */
+/** El texto del archivo con sus `@ruta` (una sola, en su propia línea, fuera de bloques de código) reemplazados por el archivo, si queda dentro de su carpeta, pesa ≤ 1 MiB y no es de claves. */
 export function mdResolver(f: string): string {
   const dir = path.dirname(f);
   const raiz = real(dir) ?? path.resolve(dir);
@@ -59,7 +60,8 @@ export function mdResolver(f: string): string {
         } catch {
           esArchivo = false;
         }
-        if (dest && esArchivo && dest.startsWith(raiz + path.sep) && (tamano(dest) ?? 9999999) <= 1048576) {
+        const secreto = esArchivo && (esSecreto(path.join(dir, rel)) || esSecreto(dest!));
+        if (dest && esArchivo && !secreto && dest.startsWith(raiz + path.sep) && (tamano(dest) ?? 9999999) <= 1048576) {
           let imp = "";
           try {
             imp = leer(dest);

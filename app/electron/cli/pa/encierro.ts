@@ -31,6 +31,9 @@ export interface Encierro {
   credentials: { preset: "standard" };
 }
 
+/** `.env`, `.env.local` o `telegram.env`. */
+const ES_ENV = /[\\/]\.env[^\\/]*$|\.env$/i;
+
 /** Más no entran en el argumento de `--settings` (128 KB en Linux). */
 const TOPE_ARCHIVOS = 300;
 
@@ -51,8 +54,8 @@ function alrededor(pa: Pa, cwd: string): string[] {
   return [...r];
 }
 
-/** Los archivos de `d` que se tapan por el nombre. `hondo`: también los de sus carpetas, menos los paquetes instalados y lo de git. Los de `FORMATOS` ya van. */
-function secretosPorNombre(d: string, hondo: boolean, r: string[] = []): string[] {
+/** Los archivos de `d` que se tapan por el nombre. `hondo`: también los de sus carpetas (hasta cuántas para adentro), menos los paquetes instalados y lo de git. Los de `FORMATOS` ya van. */
+function secretosPorNombre(d: string, hondo: number, r: string[] = []): string[] {
   let hay: Dirent[] = [];
   try {
     hay = readdirSync(d, { withFileTypes: true });
@@ -62,7 +65,7 @@ function secretosPorNombre(d: string, hondo: boolean, r: string[] = []): string[
   for (const e of hay) {
     const f = path.join(d, e.name);
     if (e.isDirectory()) {
-      if (hondo && !["node_modules", ".git", ".secretos"].includes(e.name)) secretosPorNombre(f, true, r);
+      if (hondo && !["node_modules", ".git", ".secretos"].includes(e.name)) secretosPorNombre(f, hondo - 1, r);
     } else if (seTapa(e.name) && !e.name.endsWith(".secreto")) r.push(f);
   }
   return r;
@@ -108,11 +111,13 @@ export function tapados(pa: Pa, o: { cwd: string; configClaude: string }): strin
   // Los del proyecto, en cualquier carpeta de adentro; y los de las carpetas de arriba y de los otros proyectos, sin recorrerlos.
   const cerca = alrededor(pa, o.cwd);
   for (const d of [path.join(o.cwd, "**"), ...cerca]) for (const f of FORMATOS) r.add(path.join(d, f));
-  const propios = secretosPorNombre(o.cwd, true);
+  // Y los de la configuración de los programas (`~/.config/<programa>/x.env`), sin ir más hondo: ahí hay perfiles enteros de navegador.
+  const configuracion = secretosPorNombre(path.dirname(trama), 2);
+  const propios = secretosPorNombre(o.cwd, Infinity);
   const iguales = igualesQueEnGit(o.cwd, propios);
-  const archivos = [...new Set([...propios.filter((f) => !iguales.has(f)), ...cerca.filter((d) => d !== o.cwd).flatMap((d) => secretosPorNombre(d, false))])].filter((f) => !r.has(f));
+  const archivos = [...new Set([...propios.filter((f) => !iguales.has(f)), ...cerca.filter((d) => d !== o.cwd).flatMap((d) => secretosPorNombre(d, 0)), ...configuracion])].filter((f) => !r.has(f));
   // Primero los `.env`: si no entran todos, son los que más importan.
-  archivos.sort((a, b) => Number(path.basename(b).startsWith(".env")) - Number(path.basename(a).startsWith(".env")));
+  archivos.sort((a, b) => Number(ES_ENV.test(b)) - Number(ES_ENV.test(a)));
   if (archivos.length > TOPE_ARCHIVOS) avisarUnaVez(pa, "encierro-tope", `pa: hay ${archivos.length} archivos con nombre de secreto y el encierro de este lector tapa ${TOPE_ARCHIVOS}: los otros se pueden leer desde la terminal.\n`);
   for (const f of archivos.slice(0, TOPE_ARCHIVOS)) r.add(f);
   return [...r];

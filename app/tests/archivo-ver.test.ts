@@ -2,14 +2,14 @@
 // (archivo-abrir.ts): imagen, PDF, texto, markdown, audio; lo que ya no está, lo que miente su extensión y los secretos son null.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { abrirArchivo, abrirCarpeta } from "../electron/archivo-abrir.ts";
 import { candidatasArchivo } from "../electron/archivo-candidatas.ts";
 import { archivoVistoDe, abribleConSistema } from "../electron/archivo-ruta.ts";
 import { tiposDeRutas } from "../electron/archivo-existe.ts";
-import { clavesMovidas, esSecreto } from "../electron/archivos-secretos.ts";
+import { abrirReal, clavesMovidas, esSecreto } from "../electron/archivos-secretos.ts";
 import { leerArchivoVisto, TOPES_ARCHIVO } from "../electron/archivo-ver.ts";
 import { leerImagenLocal } from "../electron/imagen-local.ts";
 import { POSIX } from "./plataforma.ts";
@@ -92,13 +92,21 @@ const CREDENCIALES = `
   .claude/.credentials.json .claude.json .codex/auth.json .gemini/oauth_creds.json .gemini/antigravity-cli/antigravity-oauth-token
   .gemini/antigravity-cli/settings.json .gemini/antigravity-cli/mcp/x.json .local/share/opencode/auth.json .grok/auth.json .config/gh/hosts.yml
   .docker/config.json .netrc .git-credentials .npmrc .pypirc .secretos/notas.md .password-store/banco.txt proy/nube.secreto proy/.secretos/a.json
-  .config/trama/token .config/trama/cuentas/x/datos.json .config/trama/claves.env .config/trama/maquinas-sudo.json .config/trama/maquinas-sudo.json.apagado`
+  .config/trama/token .config/trama/cuentas/x/auth.json .config/trama/cuentas/x/data/opencode/auth.json
+  .config/trama/cuentas/x/.credentials.json .config/trama/cuentas/x/.gemini/oauth_creds.json .config/trama/cuentas/x/.gemini/antigravity-cli/settings.json .config/trama/claves.env .config/trama/maquinas-sudo.json .config/trama/maquinas-sudo.json.apagado
+  .config/shark/telegram.env .config/trama/remote-control/estudio.env proy/PROD.env proy/.envrc proy/servidor.ppk
+  AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/ConsoleHost_history.txt AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/otro.txt
+  .local/share/powershell/PSReadLine/ConsoleHost_history.txt .bash_history .zsh_history .zsh_history.txt .python_history .node_repl_history
+  .psql_history .local/share/fish/fish_history .mozilla/firefox/x.default/logins.json .mozilla/firefox/x.default/key4.db
+  .mozilla/firefox/x.default/cookies.sqlite .gemini/config/mcp_config.json .gemini/antigravity/mcp_config.json`
   .trim()
   .split(/\s+/);
 /** Lo que se llama parecido y se tiene que seguir viendo. */
 const SE_VEN = `
   proy/secrets.py proy/credentials.ts proy/src/tokens.css proy/token.ts proy/cuentas/lista.json proy/cuentas/token.md proy/config.json proy/auth.json
-  proy/hosts.yml .claude/settings.json .codex/config.toml .config/trama/modelos.json .gemini/antigravity-cli/brain/1/plan.md`
+  proy/hosts.yml .claude/settings.json .codex/config.toml .config/trama/modelos.json .gemini/antigravity-cli/brain/1/plan.md
+  proy/ejemplo.env proy/web.example.env proy/sample.env proy/template.env proy/env.ts proy/src/history.ts proy/use_history.ts proy/mcp_config.json
+  .claude/plans/plan.md .config/trama/cuentas/x/plans/plan.md .config/trama/cuentas/g/.gemini/antigravity-cli/brain/1/plan.md`
   .trim()
   .split(/\s+/);
 
@@ -132,6 +140,45 @@ test("esSecreto: la carpeta de Trama en Windows y las claves que una variable o 
   const propias = POSIX ? ["xdg/trama/token"] : [];
   for (const f of ["otra/auth.json", "cx/auth.json", "mias.txt", ...propias]) assert.equal(esSecreto(path.join(casa, f), movidas), true, f);
   for (const f of ["otra/config.toml", "xdg/trama/modelos.json", "cx/config.toml"]) assert.equal(esSecreto(path.join(casa, f), movidas), false, f);
+});
+
+test("los planes y las imágenes de una cuenta agregada se ven; sus claves no, tampoco en una carpeta propia", async () => {
+  const casa = path.join(dir, "cuentas-dos");
+  en("cuentas-dos/.config/trama/cuentas.json", JSON.stringify({ cuentas: [{ id: "a", proveedor: "claude" }, { id: "b", proveedor: "google", dir: "~/otra" }] }));
+  const ver = (f: string, c: Buffer | string) => leerArchivoVisto(en(`cuentas-dos/${f}`, c), process.platform, casa);
+  assert.equal((await ver(".config/trama/cuentas/a/plans/p.md", "# plan"))?.tipo, "markdown");
+  assert.equal((await ver("otra/.gemini/antigravity-cli/brain/1/foto.png", PNG))?.tipo, "imagen");
+  for (const f of [".config/trama/cuentas/a/.credentials.json", "otra/.gemini/oauth_creds.json", "otra/.gemini/antigravity-cli/settings.json"]) assert.equal(await ver(f, "{}"), null, f);
+});
+
+test("archivo:existen: una carpeta de claves contesta que no está; una de código que se llama parecido, sí", async () => {
+  const casa = path.join(dir, "carpetas-claves");
+  const hacer = (f: string) => {
+    mkdirSync(path.join(casa, f), { recursive: true });
+    return path.join(casa, f);
+  };
+  for (const f of [".ssh", ".ssh/viejas", ".gnupg", ".aws", "proy/.secretos"]) assert.deepEqual(await tiposDeRutas([hacer(f)]), [null], f);
+  for (const f of ["proy/src/secrets", "proy/credentials", "proy/cuentas", ".gemini/antigravity-cli/brain", ".config/trama/cuentas/a/plans"]) assert.deepEqual(await tiposDeRutas([hacer(f)]), ["carpeta"], f);
+});
+
+test("el tipo sale del archivo real y no del nombre del enlace", { skip: !POSIX && "crear enlaces pide permisos en Windows" }, async () => {
+  const enlace = path.join(dir, "enlace-tipo.txt");
+  // Ni secreto ni mostrable: por su propio nombre no se vería.
+  symlinkSync(en("tipo/registro.raro", "algo"), enlace);
+  assert.equal(await leerArchivoVisto(enlace), null);
+  const historial = path.join(dir, "enlace-historial.txt");
+  symlinkSync(en("tipo/.bash_history", "algo"), historial);
+  assert.equal(await leerArchivoVisto(historial), null);
+});
+
+test("abrirReal: si donde estaba el archivo ahora hay un enlace, no se lee", { skip: process.platform !== "linux" && "sólo Linux tiene con qué comprobarlo" }, async () => {
+  const bueno = realpathSync(en("carrera/bueno.txt", "hola"));
+  const f = await abrirReal(bueno);
+  assert.equal(await f.readFile("utf8"), "hola");
+  await f.close();
+  const cambiado = path.join(path.dirname(bueno), "cambiado.txt");
+  symlinkSync(en("carrera/claves.env", "CLAVE=inventada"), cambiado);
+  await assert.rejects(abrirReal(cambiado));
 });
 
 test("un enlace a un secreto, o a una carpeta de secretos, no se muestra ni existe; uno a un archivo común, sí", { skip: !POSIX && "crear enlaces pide permisos en Windows" }, async () => {

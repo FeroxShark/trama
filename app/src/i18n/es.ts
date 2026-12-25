@@ -4375,6 +4375,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "main.rebobinarMotor": "Volver atrás o editar sigue con el mismo motor: para cambiar de motor elegí otro modelo y escribí",
   "main.puntoOcupado": "El líder está trabajando: esperá a que termine el turno para volver atrás",
   "main.puntoSinPunto": "Ese punto de control ya no existe",
+  "main.puntoSecreto": "Este archivo guarda claves: sus cambios no se muestran",
+  "main.puntoAjeno": "Ese archivo no es de los que cambió este turno",
   "main.puntoFallo": "No se pudo completar con git: {v}",
   "main.rebobinarSinTramo": "No se puede volver a ese punto: Claude todavía no había hablado en esta conversación",
   "main.rebobinarSinSesion": "No se puede volver en esta conversación: falta su transcript guardado o su carpeta",

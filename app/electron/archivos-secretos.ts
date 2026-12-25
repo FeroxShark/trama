@@ -2,7 +2,7 @@
 // terminal, y los canales que entregan un archivo por su ruta (archivo-ver.ts, archivo-existe.ts, imagen-local.ts), que no los muestran.
 // La regla por nombre es la de `esArchivoSecreto` (cli/pa/motores/privacidad.ts). Nada de acá lee el contenido de una credencial.
 import { readFileSync, realpathSync } from "node:fs";
-import { realpath } from "node:fs/promises";
+import { open, readlink, realpath, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { esArchivoSecreto, EXT_CODIGO } from "./cli/pa/motores/privacidad.ts";
 import { configTrama, homeDe, plataformaActual, type Plataforma } from "./rutas.ts";
@@ -27,11 +27,30 @@ export const CLAVES_DE_TRAMA = ["claves.env", "token", "cuentas", "maquinas-sudo
 /** El formato de secretos de la casa. Con comodín: así queda tapado también uno que aparezca a mitad de la corrida. */
 export const FORMATOS = [".secretos", "*.secreto"];
 
+/** Una plantilla de `.env`, sin valores de verdad: `ejemplo.env`, `web.example.env`. */
+const PLANTILLA_ENV = /(^|[._-])(example|ejemplo|sample|template|plantilla)\.env$/i;
+
 /**
- * ¿Se tapa por el nombre? La regla de `esArchivoSecreto`, salvo el código que se llama así (`secrets.py`, `credentials.ts`). Claude Code no la puede
- * decir en su configuración (sólo entiende `*` y `**`, y recorre el proyecto por cada `**` en cada comando): `pa` busca los archivos al lanzar.
+ * Los nombres que se tapan además de los de `esArchivoSecreto`: cualquier `*.env`, las claves de PuTTY, los historiales de las terminales y de los
+ * intérpretes (ahí quedan claves escritas a mano) y lo que guarda Firefox. Van acá y no en `esArchivoSecreto` porque aquélla decide además qué
+ * repos no se mandan a otra empresa: sumarlos cambiaría a qué motor va un repo.
  */
-export const seTapa = (nombre: string): boolean => esArchivoSecreto(nombre) && !(/^(secrets|credentials)/.test(nombre) && EXT_CODIGO.test(nombre));
+const NOMBRES = [
+  /\.env$/i,
+  /^\.envrc$/i,
+  /\.ppk$/i,
+  /^\.\w+[_-]history([.-].*)?$/i,
+  /^(\.[rz]history|\.histfile|fish_history|consolehost_history\.txt)$/i,
+  /^(logins(-backup)?\.json|key[34]\.db|cookies\.sqlite(-wal)?)$/i,
+];
+
+/**
+ * ¿Se tapa por el nombre? La regla de `esArchivoSecreto` más `NOMBRES`, salvo las plantillas y el código que se llama así (`secrets.py`,
+ * `credentials.ts`). Claude Code no la puede decir en su configuración (sólo entiende `*` y `**`, y recorre el proyecto por cada `**` en cada
+ * comando): `pa` busca los archivos al lanzar.
+ */
+export const seTapa = (nombre: string): boolean =>
+  (esArchivoSecreto(nombre) && !(/^(secrets|credentials)/.test(nombre) && EXT_CODIGO.test(nombre))) || (NOMBRES.some((r) => r.test(nombre)) && !PLANTILLA_ENV.test(nombre));
 
 /** Dónde guarda la sesión cada proveedor, adentro de la carpeta propia de una cuenta agregada (`entorno`, cli/cuentas.ts). */
 const CLAVES_DE_CUENTA: Record<string, string[]> = {
@@ -70,18 +89,26 @@ export function clavesDeCuentas(o: { env: Env; home: string }): string[] {
 const partesDe = (ruta: string): string[] => ruta.toLowerCase().split(/[\\/]/).filter(Boolean);
 
 /**
+ * Lo de Trama. De `cuentas` se tapan las claves y no la carpeta entera: ahí adentro cada cuenta agregada guarda también sus planes y sus
+ * imágenes, que se ven como los de la principal.
+ */
+const TRAMA_NO_SE_MUESTRA = [...CLAVES_DE_TRAMA.filter((f) => f !== "cuentas"), ...Object.values(CLAVES_DE_CUENTA).flatMap((l) => l.map((f) => `cuentas/*/${f}`))];
+
+/**
  * Se buscan en cualquier parte de la ruta y no sólo en la carpeta personal: así valen igual `C:\Users\ana`, `/mnt/c/Users/ana` y una copia de
  * respaldo. Además de lo compartido, lo que en el encierro tapa Claude Code por su cuenta y los lugares de Windows.
  */
 const NO_SE_MUESTRAN: string[][] = [
   ...CLAVES_DE_CASA,
   ...FORMATOS,
-  ...[".config/trama", "appdata/local/trama/config"].flatMap((d) => CLAVES_DE_TRAMA.map((f) => `${d}/${f}`)),
+  ...[".config/trama", "appdata/local/trama/config"].flatMap((d) => TRAMA_NO_SE_MUESTRA.map((f) => `${d}/${f}`)),
   ".credentials.json",
   ".config/gcloud",
   ".azure",
   "appdata/roaming/gcloud",
   "appdata/roaming/github cli/hosts.yml",
+  // El historial de PowerShell, en Windows y en Linux.
+  "psreadline",
 ].map(partesDe);
 
 /** ¿`parte` cumple con `patron`, que puede llevar un `*` al principio o al final? */
@@ -90,8 +117,9 @@ const cumple = (parte: string, patron: string): boolean =>
 
 const contiene = (partes: string[], patron: string[]): boolean => partes.some((_, i) => i + patron.length <= partes.length && patron.every((p, k) => cumple(partes[i + k]!, p)));
 
-/** De la carpeta de agy sólo se muestra `brain/`, donde deja sus planes e imágenes. */
+/** De la carpeta de agy sólo se muestra `brain/`, donde deja sus planes e imágenes. Su `mcp_config.json` (con claves de servidores) va en `.gemini`. */
 function esDeAgy(partes: string[]): boolean {
+  if (partes.includes(".gemini") && partes[partes.length - 1] === "mcp_config.json") return true;
   const i = partes.findIndex((p, k) => p === ".gemini" && partes[k + 1] === "antigravity-cli");
   return i >= 0 && partes.length > i + 2 && partes[i + 2] !== "brain";
 }
@@ -103,20 +131,18 @@ export function clavesMovidas(o: { env?: Env; home?: string; plat?: Plataforma }
   const home = o.home ?? homeDe(env, plat);
   const trama = configTrama(env, home, plat);
   return [
-    ...CLAVES_DE_TRAMA.map((f) => path.join(trama, f)),
+    ...TRAMA_NO_SE_MUESTRA.map((f) => path.join(trama, f)),
     ...(env.TRAMA_CLAVES ? [path.resolve(env.TRAMA_CLAVES)] : []),
     ...[env.CODEX_HOME, env.GROK_HOME].flatMap((d) => (d ? [path.resolve(d, "auth.json")] : [])),
+    ...(env.XDG_DATA_HOME ? [path.resolve(env.XDG_DATA_HOME, "opencode", "auth.json")] : []),
     ...clavesDeCuentas({ env, home }),
   ];
 }
 
-/** ¿Esa ruta es de claves o credenciales? Sólo mira el texto de la ruta: para un enlace está `rutaMostrable`. */
-export function esSecreto(ruta: string, movidas: readonly string[] = clavesMovidas()): boolean {
+/** ¿Esa ruta está en un lugar de claves? Vale para una carpeta (`~/.ssh`), que por el nombre solo no se tapa: `src/secrets/` es código. */
+export function enLugarSecreto(ruta: string, movidas: readonly string[] = clavesMovidas()): boolean {
   const partes = partesDe(ruta);
-  const nombre = partes[partes.length - 1] ?? "";
   return (
-    seTapa(nombre) ||
-    (/^(credential|secret)(\.|$)/.test(nombre) && !EXT_CODIGO.test(nombre)) ||
     esDeAgy(partes) ||
     NO_SE_MUESTRAN.some((p) => contiene(partes, p)) ||
     movidas.some((m) => {
@@ -126,12 +152,32 @@ export function esSecreto(ruta: string, movidas: readonly string[] = clavesMovid
   );
 }
 
+/** ¿Ese archivo es de claves o credenciales? Sólo mira el texto de la ruta: para un enlace está `rutaMostrable`. */
+export function esSecreto(ruta: string, movidas: readonly string[] = clavesMovidas()): boolean {
+  const nombre = partesDe(ruta).pop() ?? "";
+  return seTapa(nombre) || (/^(credential|secret)(\.|$)/.test(nombre) && !EXT_CODIGO.test(nombre)) || enLugarSecreto(ruta, movidas);
+}
+
 /**
- * La ruta real de `ruta`, sin enlaces, o `null` si la pedida o la real son un secreto. Quien la llama lee la que devuelve y no la pedida: si el
- * enlace cambia en el medio, no se lee otra cosa. Lanza si el archivo no está.
+ * La ruta real de `ruta`, sin enlaces, o `null` si la pedida o la real son un secreto (`es`: cómo se decide; para una carpeta, `enLugarSecreto`).
+ * Es una foto de ese momento: después alguien puede cambiar el archivo, o una carpeta del camino, por un enlace. Por eso se abre con `abrirReal`.
+ * Lanza si el archivo no está.
  */
-export async function rutaMostrable(ruta: string, movidas: readonly string[] = clavesMovidas()): Promise<string | null> {
-  if (esSecreto(ruta, movidas)) return null;
+export async function rutaMostrable(ruta: string, movidas: readonly string[] = clavesMovidas(), es: typeof esSecreto = esSecreto): Promise<string | null> {
+  if (es(ruta, movidas)) return null;
   const real = await realpath(ruta);
-  return esSecreto(real, movidas) ? null : real;
+  return es(real, movidas) ? null : real;
+}
+
+/**
+ * Abre para leer una ruta que dio `rutaMostrable`. En Linux comprueba, con el archivo ya abierto, que sea ése y no otro al que llevó un enlace
+ * puesto en el medio; si no, lanza. En Windows y macOS no hay con qué comprobarlo y esa carrera queda. Un enlace duro no se detecta en ninguno.
+ */
+export async function abrirReal(real: string): Promise<FileHandle> {
+  const f = await open(real, "r");
+  if (process.platform !== "linux") return f;
+  const abierto = await readlink(`/proc/self/fd/${f.fd}`).catch(() => null);
+  if (abierto === real) return f;
+  await f.close();
+  throw new Error("el archivo cambió mientras se abría");
 }

@@ -4,6 +4,7 @@
 // (motor/bin/pa: md_resolver, md_es_stub, md_limpio) hace igual en bash: tests/unificar-md.test.ts los cruza.
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import { clavesMovidas, esSecreto } from "./archivos-secretos.ts";
 
 /** Cuántos caracteres de AGENTS.md reciben los modelos que no son Claude (`PA_AGENTS_MAX` en `pa`). */
 export const AGENTS_MAX_DEFECTO = 20000;
@@ -77,7 +78,7 @@ export function sinImportAgents(texto: string): string {
 /**
  * El texto con cada línea que es un `@ruta` solo reemplazada por el contenido de ese archivo: un nivel (lo importado no se
  * resuelve de nuevo), ruta relativa a `dir` sin `..`, sin ser absoluta ni `~`, que termine DENTRO de `dir` aunque haya
- * symlinks de por medio, que sea un archivo de hasta 1 MB. Lo que no se puede resolver queda como estaba. Fuera de los
+ * symlinks de por medio, que sea un archivo de hasta 1 MB y que no sea de claves (esto se le manda al modelo). Lo que no se puede resolver queda como estaba. Fuera de los
  * bloques de código. Es lo que hace `md_resolver` en `pa`.
  */
 export async function resolverImports(texto: string, dir: string): Promise<string> {
@@ -87,6 +88,7 @@ export async function resolverImports(texto: string, dir: string): Promise<strin
   if (lineas.length && lineas[lineas.length - 1] === "") lineas.pop();
   const salida: string[] = [];
   let enCodigo = false;
+  let movidas: string[] | undefined;
   for (const l of lineas) {
     if (FENCE.test(l)) enCodigo = !enCodigo;
     const m = !enCodigo ? IMPORTA.exec(l) : null;
@@ -94,7 +96,9 @@ export async function resolverImports(texto: string, dir: string): Promise<strin
       const rel = m[1];
       if (!path.isAbsolute(rel) && !rel.startsWith("~") && !rel.split("/").includes("..")) {
         const dest = await realpath(path.resolve(dir, rel)).catch(() => null);
-        if (dest && dest.startsWith(raiz + path.sep)) {
+        movidas ??= clavesMovidas();
+        const secreto = esSecreto(path.resolve(dir, rel), movidas) || (dest !== null && esSecreto(dest, movidas));
+        if (dest && !secreto && dest.startsWith(raiz + path.sep)) {
           const st = await stat(dest).catch(() => null);
           if (st?.isFile() && st.size <= MD_MAX_BYTES) {
             const t = await readFile(dest, "utf8").catch(() => null);

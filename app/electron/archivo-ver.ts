@@ -4,11 +4,11 @@
 // (archivo-ruta.ts), con tope de tamaño por tipo y comprobando por dentro que el archivo sea de verdad lo que dice
 // su extensión. Nunca lanza: lo que no está (el worktree de un worker ya borrado), no se puede leer o es un secreto es `null`
 // ("archivo ya no disponible"). Un secreto (archivos-secretos.ts) se busca en la ruta pedida y en la real, y se lee la real. Lo que no se puede mostrar (un .zip, un .docx) no se lee: la interfaz lo abre con la app del sistema.
-import { open, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { candidatasArchivo } from "./archivo-candidatas.ts";
 import { tipoDeArchivo, type ArchivoVisto } from "./archivo-ruta.ts";
-import { clavesMovidas, rutaMostrable } from "./archivos-secretos.ts";
+import { abrirReal, clavesMovidas, rutaMostrable } from "./archivos-secretos.ts";
 import { tipoPorBytes } from "./imagen-ruta.ts";
 
 /** Los topes por archivo, en bytes (lo que cruza el IPC en base64 pesa un tercio más). */
@@ -28,7 +28,7 @@ function imagenPorDentro(b: Buffer, mimeExt: string): string | null {
 
 /** Los primeros `tope` bytes de un archivo (y cuántos pesa). */
 async function leerHasta(ruta: string, tope: number): Promise<{ b: Buffer; tam: number }> {
-  const f = await open(ruta, "r");
+  const f = await abrirReal(ruta);
   try {
     const tam = (await f.stat()).size;
     const b = Buffer.alloc(Math.min(tam, tope));
@@ -45,10 +45,11 @@ export async function leerArchivoVisto(x: unknown, plataforma: NodeJS.Platform =
   const movidas = clavesMovidas({ home });
   for (const pedida of candidatasArchivo(conHome, plataforma)) {
     try {
-      const { tipo, mime } = tipoDeArchivo(pedida);
-      if (tipo === "otro") continue;
       const ruta = await rutaMostrable(pedida, movidas);
       if (!ruta) return null;
+      // El tipo, por el nombre real: un enlace `notas.txt` no vuelve texto a un archivo que no se muestra.
+      const { tipo, mime } = tipoDeArchivo(ruta);
+      if (tipo === "otro") continue;
       const s = await stat(ruta);
       if (!s.isFile()) continue;
       if (tipo === "texto" || tipo === "markdown") {
