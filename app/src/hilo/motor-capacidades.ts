@@ -3,7 +3,7 @@
 // de esta máquina (agy, dsh, opencode, claude).
 import type { Empresa } from "./modelos.ts";
 
-export type Motor = "claude" | "agy" | "dsh" | "opencode" | "codex" | "local";
+export type Motor = "claude" | "agy" | "dsh" | "opencode" | "codex" | "grok" | "local";
 export type Capacidad = "skills" | "mcp" | "subagentes" | "imagenes";
 
 /** En el orden en que la línea las muestra. */
@@ -24,6 +24,9 @@ export const MOTORES: Readonly<Record<Motor, Readonly<Record<Capacidad, boolean>
   // codex (ChatGPT, electron/codex-puente.ts): el puente sólo confirma las imágenes (se guardan y van con `-i`); skills, MCP de Trama y
   // subagentes no los expone, así que no se prometen.
   codex: { skills: false, mcp: false, subagentes: false, imagenes: true },
+  // Grok (electron/grok-lider.ts, por el mismo puente ACP): los conectores van en `mcpServers`. Skills y subagentes van apagados: los corre
+  // por su cuenta, sin que Trama los vea. Las imágenes dependen de lo que diga el programa (`promptCapabilities.image`): si no, el puente lo avisa.
+  grok: { skills: false, mcp: true, subagentes: false, imagenes: true },
   // Lo local (llama-server y Ollama) corre con Claude Code contra otro destino: las mismas herramientas, pero la imagen depende de cada modelo.
   local: { skills: true, mcp: true, subagentes: true, imagenes: false },
 };
@@ -33,6 +36,7 @@ export const MOTOR_DE_EMPRESA: Readonly<Record<Empresa, Motor>> = {
   anthropic: "claude",
   google: "agy",
   openai: "codex",
+  grok: "grok",
   dsh: "dsh",
   opencode: "opencode",
   local: "local",

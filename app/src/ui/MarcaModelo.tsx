@@ -4,7 +4,7 @@ import { t } from "../i18n";
 import { marcaModelo, type Fabricante } from "./marca-modelo";
 import "./marca-modelo-estilos.css";
 
-const EMPRESA = { anthropic: "anthropic", openai: "openai", google: "google", agy: "agy", opencode: "opencode", generico: "local" } as const satisfies Record<Fabricante, string>;
+const EMPRESA = { anthropic: "anthropic", openai: "openai", google: "google", agy: "agy", opencode: "opencode", grok: "grok", generico: "local" } as const satisfies Record<Fabricante, string>;
 
 type Props = {
   /** El id del modelo (o su nombre): de ahí salen el fabricante y el nombre corto. */

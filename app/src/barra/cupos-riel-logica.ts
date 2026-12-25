@@ -435,7 +435,7 @@ export function proveedorDeModelo(modelo: string | null | undefined): ProveedorC
   if (!m) return null;
   if (m.startsWith("agy:") || m.includes("por google") || m.includes("by google") || m.startsWith("gemini-") || /\bgemini\b/.test(m)) return "google";
   if (m.startsWith("opencode:") || /\bopencode\b/.test(m)) return "opencode";
-  if (m.startsWith("dsh:") || m.startsWith("ollama:") || m.startsWith("local:") || m.startsWith("modelo-local-") || /\bollama\b/.test(m)) return null;
+  if (m.startsWith("dsh:") || m.startsWith("grok:") || m.startsWith("ollama:") || m.startsWith("local:") || m.startsWith("modelo-local-") || /\bollama\b/.test(m)) return null;
   if (m.startsWith("codex:") || /\b(?:codex|chatgpt|openai)\b/.test(m) || /(?:^|[^a-z])gpt(?:[^a-z]|$)/.test(m)) return "chatgpt";
   if (m.startsWith("claude-") || /(?:^|[^a-z])(?:claude|opus|sonnet|haiku|fable)(?:[^a-z]|$)/.test(m)) return "claude";
   return null;

@@ -49,7 +49,7 @@ import { esClaudeOficial, soportaFast } from "../../electron/esfuerzo-extras";
 import { esfuerzosDeRevisor, type PermitidosAjustes } from "./esfuerzo-revisor";
 import { effortsLeidos, leerEfforts, recordarEffort } from "./efforts";
 import { effortDe, effortsOpciones, INICIO_MODELO, MODELO_DEFAULT, MODELOS, modeloDe, modeloVigente, nombreModelo, useModelosVivos } from "./opciones";
-import { effortsDe, esAgy, esCodex, esDsh, esOpencode, esLocal, familiaDe, motorNombre, reajustarEffort, sinWorkers, TABLA } from "./modelos";
+import { effortsDe, esAgy, esCodex, esDsh, esGrok, esOpencode, esLocal, familiaDe, motorNombre, reajustarEffort, sinWorkers, TABLA } from "./modelos";
 import { ContextoLocal } from "./ContextoLocal";
 import { idioma, locale, t as tr, textoMain } from "../i18n";
 import { useCorrector } from "../paneles/ajustes-corrector";
@@ -619,7 +619,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const agy = esAgy(modelo);
   // El motor del líder deja ver su razonamiento y sus comandos (Gemini; o cualquiera que ya mandó razonamiento): la tarjeta y el turno
   // los muestran en vez de la frase tierna. Claude y los que no lo traen siguen como siempre.
-  const piensa = esAgy(modeloDe(l?.modelo) ?? modelo) || esDsh(modeloDe(l?.modelo) ?? modelo) || esOpencode(modeloDe(l?.modelo) ?? modelo) || esCodex(modeloDe(l?.modelo) ?? modelo) || vivo.razona;
+  const piensa = esAgy(modeloDe(l?.modelo) ?? modelo) || esDsh(modeloDe(l?.modelo) ?? modelo) || esOpencode(modeloDe(l?.modelo) ?? modelo) || esCodex(modeloDe(l?.modelo) ?? modelo) || esGrok(modeloDe(l?.modelo) ?? modelo) || vivo.razona;
   const comandos = useSyncExternalStore(suscribirComandos, agy ? comandosAgy : comandosClaude);
   // Los del otro proveedor: la búsqueda del menú también los muestra (marcados, sin poder usarse con este modelo).
   const deOtro = useSyncExternalStore(suscribirComandos, agy ? comandosClaude : comandosAgy);
@@ -637,7 +637,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         actual: modelos.find((m) => m.id === modelo)?.clave ?? null,
       },
       effort: { lista: effortsOpciones(modelo).map((e) => ({ valor: e.id, desc: e.desc })), actual: effort },
-      ...(agy || esDsh(modelo) || esOpencode(modelo) || esCodex(modelo) ? {} : { "output-style": { lista: listaEstilos.map((x) => ({ valor: x, desc: null })), actual: estilos.actual } }),
+      ...(agy || esDsh(modelo) || esOpencode(modelo) || esCodex(modelo) || esGrok(modelo) ? {} : { "output-style": { lista: listaEstilos.map((x) => ({ valor: x, desc: null })), actual: estilos.actual } }),
     }),
     [agy, modelo, effort, listaEstilos, estilos.actual, modelos],
   );

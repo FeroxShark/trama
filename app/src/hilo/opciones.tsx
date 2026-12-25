@@ -15,8 +15,8 @@ import { marcaConexion } from "./conectar";
 const desc = <T extends object>(o: T, clave: ClaveSola) =>
   Object.defineProperty(o, "desc", { get: () => t(clave), enumerable: true }) as T & { desc: string };
 
-/** El orden de las columnas del menú en columnas: Anthropic, Google, OpenAI, OpenCode, DeepSeek Harness y, al final, lo que corre en esta máquina. */
-const ORDEN_COL: Record<Empresa, number> = { anthropic: 0, google: 1, openai: 2, opencode: 3, dsh: 4, local: 5, ollama: 5 };
+/** El orden de las columnas del menú en columnas: Anthropic, Google, OpenAI, Grok, OpenCode, DeepSeek Harness y, al final, lo que corre en esta máquina. */
+const ORDEN_COL: Record<Empresa, number> = { anthropic: 0, google: 1, openai: 2, grok: 3, opencode: 4, dsh: 5, local: 6, ollama: 6 };
 
 /** La columna de un modelo en el menú en columnas: una por empresa, salvo los locales (llama-server y Ollama), que van juntos en "Local". */
 const columnaDe = (m: ModeloDef) => {
@@ -170,12 +170,12 @@ export let INICIO_MODELO: "listo" | "mirando" | "conectar" = "listo";
 export const modeloDe = (m: string | null | undefined) => {
   if (!m) return null;
   const base = partirGeminiId(m)[0];
-  const prefijo = /^(?:ollama|agy|dsh|codex):/.exec(m)?.[0];
+  const prefijo = /^(?:ollama|agy|dsh|codex|grok):/.exec(m)?.[0];
   return (
     (
       MODELOS.find((x) => x.id === m || x.id === base) ??
       porClave(
-        MODELOS.filter((x) => (prefijo ? x.id.startsWith(prefijo) : !/^(?:ollama|agy|dsh|codex):/.test(x.id))),
+        MODELOS.filter((x) => (prefijo ? x.id.startsWith(prefijo) : !/^(?:ollama|agy|dsh|codex|grok):/.test(x.id))),
         m,
       )
     )?.id ?? null

@@ -107,8 +107,8 @@ export const esSoloTerminal = (nombre: string): boolean => SOLO_TERMINAL.has(nom
 /** ¿El modelo corre por `agy` (`gemini-*` o `agy:*`)? Ollama (`ollama:*`) y los de Claude o GPU local corren por `claude`. */
 export const esModeloAgy = (modelo: string | null | undefined): boolean => /^(?:gemini-|agy:)/.test(modelo ?? "");
 
-/** El motor de un modelo: `dsh:*` corre por DeepSeek Harness, `opencode:*` por opencode, `gemini-*` y `agy:*` por agy. Del esfuerzo y los comandos propios de cada uno. */
-export const motorDe = (modelo: string | null | undefined): "claude" | "agy" | "dsh" | "opencode" => (/^opencode:/.test(modelo ?? "") ? "opencode" : /^dsh:/.test(modelo ?? "") ? "dsh" : esModeloAgy(modelo) ? "agy" : "claude");
+/** El motor de un modelo: `dsh:*` corre por DeepSeek Harness, `opencode:*` por opencode, `grok:*` por grok, `gemini-*` y `agy:*` por agy. Del esfuerzo y los comandos propios de cada uno. */
+export const motorDe = (modelo: string | null | undefined): "claude" | "agy" | "dsh" | "opencode" | "grok" => (/^grok:/.test(modelo ?? "") ? "grok" : /^opencode:/.test(modelo ?? "") ? "opencode" : /^dsh:/.test(modelo ?? "") ? "dsh" : esModeloAgy(modelo) ? "agy" : "claude");
 
 /** Si el CLI todavía no dijo cuáles hay (ningún líder arrancó nunca): los de fábrica. */
 export const ESTILOS_FABRICA = ["default", "Explanatory", "Learning"];
@@ -210,7 +210,7 @@ export function sugerencias(
   const base = agy ? PROPIOS_AGY : PROPIOS;
   // OpenCode y dsh no tienen los niveles de Claude: el /effort del menú sale con los del modelo puesto (`valores.effort`, que
   // arma Lider con la tabla) y, si no declara ninguno, no se ofrece.
-  const nivelesPropios = (motor === "opencode" || motor === "dsh") && valores.effort ? valores.effort.lista.map((x) => x.valor) : null;
+  const nivelesPropios = (motor === "opencode" || motor === "dsh" || motor === "grok") && valores.effort ? valores.effort.lista.map((x) => x.valor) : null;
   const propios = nivelesPropios
     ? base.flatMap((p) => (p.nombre !== "effort" ? [p] : nivelesPropios.length ? [{ ...p, args: `<${nivelesPropios.join("|")}>` }] : []))
     : base;

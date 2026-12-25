@@ -639,7 +639,7 @@ export const ESTADO_MCP_APAGADOS = (variante: string | null): string[] => (varia
 
 /** Lo que ve `/mcp` en las capturas: los conectores de claude.ai (uno con login pendiente, uno caído) y los de Trama. */
 export const ESTADO_MCP = (motor: string, local: boolean, propios: VistaServidorMcp[]): EstadoMcp => {
-  const m = motor === "agy" || motor === "dsh" || motor === "opencode" ? motor : "claude";
+  const m = motor === "agy" || motor === "dsh" || motor === "opencode" || motor === "grok" ? motor : "claude";
   const sinTrama = m === "claude" && local ? "local" : m === "agy" ? "agy" : null;
   return {
     version: 1,

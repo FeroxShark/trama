@@ -54,8 +54,8 @@ export function parsearMcpList(salida: string): ServidorVisto[] {
   return r;
 }
 
-export type Motor = "claude" | "agy" | "dsh" | "opencode";
-export const MOTORES: readonly Motor[] = ["claude", "agy", "dsh", "opencode"];
+export type Motor = "claude" | "agy" | "dsh" | "opencode" | "grok";
+export const MOTORES: readonly Motor[] = ["claude", "agy", "dsh", "opencode", "grok"];
 
 /** Un servidor de Trama como lo ve el panel: qué es y si le llega al líder de ese motor. Sin valores. */
 export type ServidorTrama = { nombre: string; tipo: ServidorMcp["tipo"]; destino: string; pasa: boolean };
@@ -164,7 +164,7 @@ export function servidorTramaApp(env: NodeJS.ProcessEnv = process.env): LanzarTr
   return node ? { comando: node, args: [script] } : { comando: process.execPath, args: [script], env: { ELECTRON_RUN_AS_NODE: "1" } };
 }
 
-/** El de ACP (líderes de dsh y opencode): sólo con un node de verdad (los valores del `env` de ACP se tratan como secretos y se tapan en los logs). */
+/** El de ACP (líderes de dsh, opencode y Grok): sólo con un node de verdad (los valores del `env` de ACP se tratan como secretos y se tapan en los logs). */
 export const tramaParaAcp = (s: LanzarTrama | null) => (s && !s.env ? [entradaAcp(s)] : []);
 
 /** agy (sus líderes y workers leen `~/.gemini/config/mcp_config.json`). */

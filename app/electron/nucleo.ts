@@ -2328,6 +2328,11 @@ export function armarNucleo() {
   // Los paneles del pie: Ajustes, Estadísticas y las acciones de Ramas.
   // Con agy, los modelos son los que ofrece SU cuenta (`reparto --agy-modelos`, con caché); se calienta al arrancar para que el primer pedido no espere.
   if (hayAgy()) void agyOfrecidos();
+  /** Los modelos de Grok si hay sesión, de lo que ya está en disco: no se lanza nada. */
+  const grokDeLaCuenta = () => {
+    const g = grokSinLanzar();
+    return g?.listo ? g.modelos.map(({ slug, nombre, efforts }) => ({ slug, nombre, efforts })) : [];
+  };
   manejar("modelos:config", async () => {
     const llama = vistaLocales();
     const cfg = modelosConfig();
@@ -2335,7 +2340,7 @@ export function armarNucleo() {
     // Qué proveedores están conectados (sesión de claude, agy y codex; programa de opencode, dsh, locales): el selector los muestra todos y marca «Sin conectar» a los que no.
     const conexion = conexionDe(await cuentasConCache(cuentasDeEstaMaquina), { agy: hayAgy(), dsh: hayDsh(), opencode: opencode.length > 0, local: llama.length > 0 || (cfg?.locales.length ?? 0) > 0 });
     const codexEfforts = Object.fromEntries(leerCodexModelos().filter((m) => m.efforts.length).map((m) => [m.slug, m.efforts]));
-    return vistaModelos(cfg, hayAgy(), llama, hayDsh(), opencode, effortsOpencode(), planOpencode(), hayAgy() ? ((await agyOfrecidos()) ?? []) : [], modelosClaudeCuenta(), conexion, codexEfforts);
+    return vistaModelos(cfg, hayAgy(), llama, hayDsh(), opencode, effortsOpencode(), planOpencode(), hayAgy() ? ((await agyOfrecidos()) ?? []) : [], modelosClaudeCuenta(), conexion, codexEfforts, grokDeLaCuenta());
   });
   manejar("dueno:nombre", () => nombreDueno());
   manejar("ajustes:leer", () => leerAjustes());
@@ -3129,6 +3134,7 @@ export function armarNucleo() {
       return [
         ...claude.map((id) => de(id, familiaClaude(id), "auto", "high")),
         ...leerCodexModelos().map((m) => de(`codex:${m.slug}`, "codex", "default")),
+        ...grokDeLaCuenta().map((m) => de(`grok:${m.slug}`, "grok", "default")),
         ...gemini.map((m) => de(m.id, /^gemini-[\d.]+-([a-z]+)/.exec(m.id)?.[1] ?? "")),
         ...modelosOpencode().map((m) => de(`opencode:${m}`, "opencode")),
         ...[...vistaLocales(), ...(cfg?.locales ?? [])].map((m) => de(m.id, "local", "default")),

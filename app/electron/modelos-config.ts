@@ -635,6 +635,7 @@ export function vistaModelos(
   claudeModelos: ModeloClaudeCuenta[] | null = null,
   conexion: Record<string, boolean> | null = null,
   codexEfforts: Record<string, string[]> | null = null,
+  grokModelos: { slug: string; nombre: string; efforts: string[] }[] = [],
 ) {
   // El plan de OpenCode Go sólo viaja si está prendido (go / go-plus): el selector rotula así sus modelos. Sin plan Go, nada cambia.
   // Los modelos que `agy models` ofrece en esta cuenta (ids de pa); sin la lista, el selector muestra los de siempre.
@@ -644,7 +645,7 @@ export function vistaModelos(
   // Los niveles completos de cada modelo de Codex (catálogo de `~/.codex/models_cache.json`), sin el recorte de `pa`.
   const cx = codexEfforts && Object.keys(codexEfforts).length ? { codexEfforts } : {};
   // Con `conexion` el selector muestra a todos los proveedores y marca «Sin conectar» a los que no están listos.
-  const ef = { ...ag, ...cl, ...cx, ...(conexion ? { conexion } : {}), ...(opencode.length && Object.keys(opencodeEfforts).length ? { opencodeEfforts } : {}), ...(opencode.length && (opencodePlan === "go" || opencodePlan === "go-plus") ? { opencodePlan } : {}) };
+  const ef = { ...ag, ...cl, ...cx, ...(grokModelos.length ? { grokModelos } : {}), ...(conexion ? { conexion } : {}), ...(opencode.length && Object.keys(opencodeEfforts).length ? { opencodeEfforts } : {}), ...(opencode.length && (opencodePlan === "go" || opencodePlan === "go-plus") ? { opencodePlan } : {}) };
   if (!cfg) return agy || llama.length || dsh || opencode.length || conexion ? { version: 1, gemini: agy, dsh, ...(opencode.length ? { opencode } : {}), ...ef, locales: [], llama, lider: null } : null;
   return {
     version: 1,

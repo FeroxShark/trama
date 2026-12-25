@@ -5,11 +5,12 @@ import { abrirAjustes, type CatId } from "../paneles/ajustes-nav.ts";
 
 export type Destino = { cat: CatId; opc: string };
 
-/** Anthropic, Google y OpenAI se conectan en Plan y cupos (cada suscripción con su «Conectar»); lo demás, en su categoría. */
+/** Anthropic, Google, OpenAI y Grok se conectan en Plan y cupos (cada suscripción con su «Conectar»); lo demás, en su categoría. */
 export const DESTINO_CONECTAR: Readonly<Record<Empresa, Destino>> = {
   anthropic: { cat: "cupos", opc: "cu.claude" },
   google: { cat: "cupos", opc: "cu.google" },
   openai: { cat: "cupos", opc: "cu.chatgpt" },
+  grok: { cat: "cupos", opc: "cu.grok" },
   opencode: { cat: "opencode", opc: "ajustes.ocPrograma" },
   dsh: { cat: "dsh", opc: "ajustes.dshPrograma" },
   local: { cat: "locales", opc: "ajustes.mdlLocales" },

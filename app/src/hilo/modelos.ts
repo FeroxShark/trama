@@ -15,14 +15,16 @@ export const EFFORTS_LOCAL = ["off", "low", "medium", "xhigh"] as const;
 export const EFFORTS_CLAUDE_46 = ["low", "medium", "high", "max"] as const;
 
 /** Quién hace el modelo: el menú los agrupa por empresa, con su nombre como divisor y su logo (`src/hilo/Logos.tsx`) junto a cada uno. */
-export type Empresa = "anthropic" | "google" | "openai" | "local" | "ollama" | "dsh" | "opencode";
+export type Empresa = "anthropic" | "google" | "openai" | "local" | "ollama" | "dsh" | "opencode" | "grok";
 /** El nombre de cada empresa, tal cual se escribe (un nombre propio: no se traduce). `local`: lo pone cada modelo (`empresaNombre`). */
-export const EMPRESAS: Record<Empresa, string> = { anthropic: "Anthropic", google: "Google", openai: "OpenAI", local: "Local", ollama: "Ollama", dsh: "DeepSeek Harness", opencode: "OpenCode" };
+export const EMPRESAS: Record<Empresa, string> = { anthropic: "Anthropic", google: "Google", openai: "OpenAI", local: "Local", ollama: "Ollama", dsh: "DeepSeek Harness", opencode: "OpenCode", grok: "Grok" };
 
 /** Los de Gemini (`agy`): tres niveles de razonamiento, el máximo por defecto. */
 export const EFFORTS_GEMINI = ["low", "medium", "high"] as const;
 /** Los de codex (ChatGPT): el nivel va en el nombre del modelo de `pa` (`codex:gpt-6.1-sol-high`). */
 export const EFFORTS_CODEX = ["low", "medium", "high"] as const;
+/** Los de Grok (`EFFORTS_GROK_PA` de electron/cli/grok-modelos.ts). */
+export const EFFORTS_GROK = ["low", "medium", "high", "xhigh"] as const;
 export const EFFORTS_HYDROGEN = ["low", "medium", "high", "xhigh"] as const;
 
 export type ModeloDef = {
@@ -180,6 +182,8 @@ const OPENAI: ModeloDef[] = [
   codex("gpt-6-luna", "GPT-6 Luna · OpenAI", "modelo.gpt6luna"),
   codex("gpt-6-astra", "GPT-6 Astra · OpenAI", "modelo.gpt6astra"),
 ];
+/** Grok (`grok`, por la suscripción): `grok:<modelo>`, con el esfuerzo aparte. Los que ofrece los dice el main (`grokModelos`); sin conectar se ve uno solo. */
+const grok = (slug: string, nombre: string, efforts: readonly string[] = EFFORTS_GROK): ModeloDef => ({ id: `grok:${slug}`, clave: `grok:${slug}`, empresa: "grok", nombre: `${nombre} · xAI`, desc: "modelo.grok", soloLider: true, efforts, effortDefecto: efforts.includes("high") ? "high" : (efforts.at(-1) ?? "high") });
 /**
  * DeepSeek Harness (`dsh`): el de la API de DeepSeek, siempre (los gratis de OpenCode ya no están: sólo andan por el programa `opencode`, abajo); los de Ollama salen de `locales`
  * (`dsh:ollama/<modelo>`, el mismo modelo que ya agregó el usuario). Un líder de dsh sí delega con `pa` (no hay `sinWorkers`); sin
@@ -236,6 +240,8 @@ export type ConfigModelos = {
   agyModelos?: { id: string; nombre: string }[];
   /** Los modelos de Claude que ofrece esta cuenta (catálogo del `claude`). Sin la lista, los de siempre menos los `soloCuenta`. */
   claudeModelos?: ModeloClaudeCuenta[];
+  /** Los modelos de Grok de esta cuenta (sólo con la sesión iniciada). */
+  grokModelos?: { slug: string; nombre: string; efforts: string[] }[];
   /** Los niveles de esfuerzo completos de cada modelo de Codex (catálogo de `~/.codex/models_cache.json`, sin el recorte de `pa`). */
   codexEfforts?: Record<string, string[]>;
   /** Los niveles de esfuerzo de esos modelos (`opencode/xxx` → `["low","medium","high"]`); el que no figura no razona. */
@@ -256,9 +262,9 @@ export type ConfigModelos = {
   conexion?: Partial<Record<Empresa, boolean>>;
 };
 
-/** `gemini-4-argon-high` → `["gemini-4-argon", "high"]`; cualquier otro, tal cual y sin nivel. */
+/** `gemini-4-argon-high` → `["gemini-4-argon", "high"]` (y lo mismo con `grok:…`); cualquier otro, tal cual y sin nivel. */
 export const partirGeminiId = (id: string): [string, string | null] => {
-  const m = /^((?:gemini-|agy:).+?)-(low|medium|high|xhigh)$/.exec(id);
+  const m = /^((?:gemini-|agy:|grok:).+?)-(low|medium|high|xhigh)$/.exec(id);
   return m ? [m[1]!, m[2]!] : [id, null];
 };
 
@@ -344,11 +350,13 @@ export function ponerConfig(c: ConfigModelos | null): { modelo: string; effort: 
         return { ...m, efforts: [...efs], effortDefecto };
       })
     : [];
+  // Grok sólo figura si el main dijo cómo está: conectado, con los modelos de la cuenta; si no, uno para poder conectarlo.
+  const grokFilas = con?.grok === undefined ? [] : con.grok && c?.grokModelos?.length ? c.grokModelos.map((m) => grok(m.slug, m.nombre, m.efforts)) : [grok("grok-4.6", "Grok 4.6")];
   const opencodeFilas = opencodeTodos.length || !con ? opencodeTodos : [opencode("opencode/big-pickle")];
   const dshFilas = dshTodos.length || !con ? dshTodos : DSH.map((m) => ({ ...m }));
   const localesFilas: ModeloDef[] = con && !llama.length && !ollama.length ? [{ id: "local:sin-modelos", clave: "local:sin-modelos", empresa: "local", nombre: "", relleno: "modelo.sinLocalesNombre", desc: "modelo.sinLocales", efforts: [], effortDefecto: "medium" }] : [];
   tabla.length = 0;
-  tabla.push(...base, ...llama, ...google, ...openai, ...ollama, ...localesFilas, ...dshFilas, ...opencodeFilas);
+  tabla.push(...base, ...llama, ...google, ...openai, ...grokFilas, ...ollama, ...localesFilas, ...dshFilas, ...opencodeFilas);
   if (con) for (const m of tabla) if (con[m.empresa === "ollama" ? "local" : m.empresa] === false) m.sinConectar = true;
   const lider = c?.lider ?? null;
   const [id, nivel] = partirGeminiId(lider?.modelo ?? "");
@@ -369,9 +377,9 @@ export function ponerConfig(c: ConfigModelos | null): { modelo: string; effort: 
   return { modelo: fila.id, effort };
 }
 
-/** El modelo recomendado del primer proveedor conectado, en el orden del menú (Claude, Google, OpenAI, OpenCode, DeepSeek Harness, locales). */
+/** El modelo recomendado del primer proveedor conectado, en el orden del menú (Claude, Google, OpenAI, Grok, OpenCode, DeepSeek Harness, locales). */
 function recomendadoConectado(): ModeloDef | undefined {
-  for (const e of ["anthropic", "google", "openai", "opencode", "dsh", "local", "ollama"] as const) {
+  for (const e of ["anthropic", "google", "openai", "grok", "opencode", "dsh", "local", "ollama"] as const) {
     const filas = tabla.filter((m) => m.empresa === e && !m.sinConectar && !m.relleno && !m.anterior);
     // agy lista los de Google en cualquier orden: manda el nuestro
     const f = e === "google" ? (GEMINI.map((g) => filas.find((m) => m.id === g.id)).find(Boolean) ?? filas[0]) : filas[0];
@@ -384,11 +392,11 @@ function recomendadoConectado(): ModeloDef | undefined {
 export const defDe = (modelo: string | null | undefined): ModeloDef | undefined => {
   if (!modelo) return undefined;
   const base = partirGeminiId(modelo)[0];
-  const prefijo = /^(?:ollama|agy|dsh|opencode|codex):/.exec(modelo)?.[0];
+  const prefijo = /^(?:ollama|agy|dsh|opencode|codex|grok):/.exec(modelo)?.[0];
   return (
     TABLA.find((m) => m.id === modelo || m.id === base) ??
     porClave(
-      TABLA.filter((m) => (prefijo ? m.id.startsWith(prefijo) : !/^(?:ollama|agy|dsh|opencode|codex):/.test(m.id))),
+      TABLA.filter((m) => (prefijo ? m.id.startsWith(prefijo) : !/^(?:ollama|agy|dsh|opencode|codex|grok):/.test(m.id))),
       modelo,
     )
   );
@@ -421,18 +429,21 @@ export const esOpencode = (modelo: string | null | undefined): boolean => /^open
 /** ¿Un líder con este modelo corre por `codex` (ChatGPT, `codex:<modelo>`)? */
 export const esCodex = (modelo: string | null | undefined): boolean => /^codex:/.test(modelo ?? "");
 
+/** ¿Un líder con este modelo corre por `grok` (`grok:<modelo>`)? */
+export const esGrok = (modelo: string | null | undefined): boolean => /^grok:/.test(modelo ?? "");
+
 /**
  * El motor de un líder: un líder no cambia de uno a otro en la misma sesión (otro proceso, otro transcript); dentro del mismo sí.
  * Claude y Ollama son el mismo `claude`.
  */
-export const familiaDe = (modelo: string | null | undefined): "claude" | "agy" | "dsh" | "opencode" | "codex" => (esCodex(modelo) ? "codex" : esOpencode(modelo) ? "opencode" : esDsh(modelo) ? "dsh" : esAgy(modelo) ? "agy" : "claude");
+export const familiaDe = (modelo: string | null | undefined): "claude" | "agy" | "dsh" | "opencode" | "codex" | "grok" => (esGrok(modelo) ? "grok" : esCodex(modelo) ? "codex" : esOpencode(modelo) ? "opencode" : esDsh(modelo) ? "dsh" : esAgy(modelo) ? "agy" : "claude");
 
 /**
  * El motor que corre un modelo, para decirlo en la caja ("arranca una sesión nueva de Gemini (agy)"). Nombres propios: no se traducen.
  * Un modelo de Ollama corre por su endpoint (el mismo `claude` contra otro destino), pero es lo que la persona reconoce.
  */
 export const motorNombre = (modelo: string | null | undefined): string =>
-  esCodex(modelo) ? "ChatGPT (codex)" : esOpencode(modelo) ? "OpenCode" : esDsh(modelo) ? "DeepSeek Harness" : esAgy(modelo) ? "Gemini (agy)" : /^ollama:/.test(modelo ?? "") ? "Ollama" : "Claude Code";
+  esGrok(modelo) ? "Grok" : esCodex(modelo) ? "ChatGPT (codex)" : esOpencode(modelo) ? "OpenCode" : esDsh(modelo) ? "DeepSeek Harness" : esAgy(modelo) ? "Gemini (agy)" : /^ollama:/.test(modelo ?? "") ? "Ollama" : "Claude Code";
 
 /** ¿Un líder con este modelo no puede delegar con `pa`? Los locales de GPU y Ollama. */
 export const sinWorkers = (modelo: string | null | undefined) => {
@@ -442,7 +453,7 @@ export const sinWorkers = (modelo: string | null | undefined) => {
 
 /** Los niveles de un modelo; uno que la tabla no conoce tiene los de Claude (salvo uno de OpenCode o dsh: no los inventa, no tiene). */
 export const effortsDe = (modelo: string | null | undefined): readonly string[] =>
-  defDe(modelo)?.efforts ?? (esOpencode(modelo) || esDsh(modelo) ? [] : esCodex(modelo) ? EFFORTS_CODEX : esAgy(modelo) ? EFFORTS_GEMINI : EFFORTS_CLAUDE);
+  defDe(modelo)?.efforts ?? (esOpencode(modelo) || esDsh(modelo) ? [] : esGrok(modelo) ? EFFORTS_GROK : esCodex(modelo) ? EFFORTS_CODEX : esAgy(modelo) ? EFFORTS_GEMINI : EFFORTS_CLAUDE);
 
 /** El esfuerzo de ese modelo si existe en su lista, si no `null`. */
 export const effortDeModelo = (modelo: string | null | undefined, e: string | null | undefined): string | null =>

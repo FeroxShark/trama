@@ -4,7 +4,7 @@ import { modeloCorto } from "../barra/ficha.ts";
 import { familiaDe, logoDeModelo } from "../barra/marca-familia.ts";
 
 /** Quién fabrica el modelo, para elegir su logo. `generico`: local, gratuito o desconocido (ícono genérico, nunca un hueco). */
-export type Fabricante = "anthropic" | "openai" | "google" | "agy" | "opencode" | "generico";
+export type Fabricante = "anthropic" | "openai" | "google" | "agy" | "opencode" | "grok" | "generico";
 
 /** Índice de cada nivel, de low (1) a max/ultra/persistent (5). */
 const LLENAS: Record<string, number> = { minimal: 1, low: 1, medium: 2, high: 3, xhigh: 4, max: 5, ultra: 5, persistent: 5 };

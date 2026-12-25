@@ -4,11 +4,11 @@
 import { main } from "../puente";
 import { MODO } from "../modo";
 import { LLAMA_FIJOS } from "./fixtures";
-import { EMPRESAS, type ConfigModelos, type Empresa, type ModeloClaudeCuenta } from "../hilo/modelos";
+import { EFFORTS_GROK, EMPRESAS, type ConfigModelos, type Empresa, type ModeloClaudeCuenta } from "../hilo/modelos";
 
 /** Lo que mandó el main, validado: lo que no se entiende no entra. */
 export function configValida(x: unknown): ConfigModelos | null {
-  const o = x as { version?: unknown; gemini?: unknown; dsh?: unknown; opencode?: unknown; opencodeEfforts?: unknown; opencodePlan?: unknown; agyModelos?: unknown; claudeModelos?: unknown; codexEfforts?: unknown; conexion?: unknown; locales?: unknown; llama?: unknown; lider?: unknown } | null;
+  const o = x as { version?: unknown; gemini?: unknown; dsh?: unknown; opencode?: unknown; opencodeEfforts?: unknown; opencodePlan?: unknown; agyModelos?: unknown; claudeModelos?: unknown; codexEfforts?: unknown; grokModelos?: unknown; conexion?: unknown; locales?: unknown; llama?: unknown; lider?: unknown } | null;
   if (!o || typeof o !== "object" || o.version !== 1) return null;
   const locales = (Array.isArray(o.locales) ? o.locales : [])
     .filter((l): l is { id: string; nombre: string; modelo?: unknown } => !!l && typeof l.id === "string" && l.id.startsWith("ollama:") && typeof l.nombre === "string")
@@ -41,6 +41,10 @@ export function configValida(x: unknown): ConfigModelos | null {
       const niveles = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && /^[a-z][\w-]{0,23}$/i.test(x)) : [];
       if (/^[a-z0-9][\w.-]{0,80}$/i.test(m) && niveles.length) codexEfforts[m] = niveles;
     }
+  // Los modelos de Grok de esta cuenta; los de otras compañías no son `grok-*` y no entran.
+  const grokModelos = (Array.isArray(o.grokModelos) ? o.grokModelos : [])
+    .filter((m): m is { slug: string; nombre: string; efforts: unknown[] } => !!m && typeof m.slug === "string" && /^grok-[a-z0-9][\w.-]{0,60}$/.test(m.slug) && typeof m.nombre === "string" && Array.isArray(m.efforts))
+    .map((m) => ({ slug: m.slug, nombre: m.nombre.slice(0, 60), efforts: EFFORTS_GROK.filter((e) => m.efforts.includes(e)) as string[] }));
   // Qué proveedores están conectados; sólo los booleanos de empresas que conocemos. Sin la clave, el selector es el de antes.
   const conexion: Partial<Record<Empresa, boolean>> = {};
   if (o.conexion && typeof o.conexion === "object" && !Array.isArray(o.conexion))
@@ -50,7 +54,7 @@ export function configValida(x: unknown): ConfigModelos | null {
     }
   const l = o.lider as { modelo?: unknown; effort?: unknown } | null;
   const lider = l && typeof l.modelo === "string" ? { modelo: l.modelo, effort: typeof l.effort === "string" ? l.effort : null } : null;
-  return { gemini: o.gemini === true, ...(Object.keys(conexion).length ? { conexion } : {}), ...(agyModelos.length ? { agyModelos } : {}), ...(claudeModelos.length ? { claudeModelos } : {}), ...(Object.keys(codexEfforts).length ? { codexEfforts } : {}), ...(o.dsh === true ? { dsh: true } : {}), ...(opencode.length ? { opencode } : {}), ...(Object.keys(opencodeEfforts).length ? { opencodeEfforts } : {}), ...(opencode.length && opencodePlan ? { opencodePlan } : {}), locales, llama, lider };
+  return { gemini: o.gemini === true, ...(Object.keys(conexion).length ? { conexion } : {}), ...(agyModelos.length ? { agyModelos } : {}), ...(claudeModelos.length ? { claudeModelos } : {}), ...(Object.keys(codexEfforts).length ? { codexEfforts } : {}), ...(grokModelos.length ? { grokModelos } : {}), ...(o.dsh === true ? { dsh: true } : {}), ...(opencode.length ? { opencode } : {}), ...(Object.keys(opencodeEfforts).length ? { opencodeEfforts } : {}), ...(opencode.length && opencodePlan ? { opencodePlan } : {}), locales, llama, lider };
 }
 
 /** Pide la configuración al main; si tarda más de `tope` ms (el motor reconectando) se sigue sin ella. */

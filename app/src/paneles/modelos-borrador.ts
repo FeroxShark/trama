@@ -300,7 +300,7 @@ export function nombreGrok(id: string): string {
   return m ? `Grok ${m[1]!.split("-").map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(" ")} · ${m[2]}` : id;
 }
 
-/** Los de Grok, uno por esfuerzo (va en el nombre, como en Gemini). Sólo para workers: el chat del líder con Grok no existe. */
+/** Los de Grok, uno por esfuerzo (va en el nombre, como en Gemini). Para los workers: el chat elige modelo y esfuerzo aparte. */
 export const modelosDeGrok = (g: EstadoModelos["grok"]): Modelo[] =>
   g?.listo ? g.modelos.flatMap((m) => m.efforts.map((e): Modelo => ({ id: `grok:${m.slug}-${e}`, nombre: nombreGrok(`grok:${m.slug}-${e}`), proveedor: "grok", desc: "grok" }))) : [];
 

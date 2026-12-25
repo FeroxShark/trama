@@ -1,6 +1,6 @@
-// Ajustes > Modelos > «Memoria compartida»: un interruptor por motor (Gemini, ChatGPT, DeepSeek, OpenCode, locales) que dice si su líder recibe la
+// Ajustes > Modelos > «Memoria compartida»: un interruptor por motor (Gemini, ChatGPT, Grok, DeepSeek, OpenCode, locales) que dice si su líder recibe la
 // memoria del dueño y la ficha del tablero (electron/contexto-local.ts). Trabaja sobre el borrador de Ajustes > Modelos: nada se escribe hasta Guardar.
-// Se muestran los cinco motores siempre (saber cuáles están conectados no es simple y un interruptor de más no estorba). Cada estado va con palabra, no sólo con el interruptor.
+// Se muestran los seis motores siempre (saber cuáles están conectados no es simple y un interruptor de más no estorba). Cada estado va con palabra, no sólo con el interruptor.
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { Interruptor } from "../ui/componentes";
@@ -10,6 +10,7 @@ import { MOTORES_MEMORIA, memoriaDe, ponerMemoria } from "./ajustes-memoria";
 const NOMBRE = {
   gemini: "ajustes.mdlMemoriaGemini",
   codex: "ajustes.mdlMemoriaCodex",
+  grok: "ajustes.mdlMemoriaGrok",
   dsh: "ajustes.mdlMemoriaDsh",
   opencode: "ajustes.mdlMemoriaOpencode",
   local: "ajustes.mdlMemoriaLocal",

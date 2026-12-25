@@ -457,7 +457,7 @@ export function leerConfig(j: Record<string, unknown>): ConfigModelos {
 function validarEleccion(x: unknown, donde: string, locales: Local[]): Eleccion {
   if (!esObj(x)) throw errorT("main.modelosForma");
   const m = x.modelo;
-  if (typeof m !== "string" || !FORMA_ID.test(m) || !(esClaude(m) || esGemini(m) || esAgy(m) || esOllama(m) || esDsh(m) || esOpencode(m) || esCodex(m) || (esGrok(m) && donde !== "lider" && donde !== "orquestacion"))) throw errorT("main.modelosModelo", { donde, v: String(m).slice(0, 60) });
+  if (typeof m !== "string" || !FORMA_ID.test(m) || !(esClaude(m) || esGemini(m) || esAgy(m) || esOllama(m) || esDsh(m) || esOpencode(m) || esCodex(m) || (esGrok(m) && donde !== "orquestacion"))) throw errorT("main.modelosModelo", { donde, v: String(m).slice(0, 60) });
   if (esOllama(m) && !locales.some((l) => l.id === m)) throw errorT("main.modelosLocalFalta", { donde, v: m.slice(0, 60) });
   const e: Eleccion = { modelo: m };
   if (x.effort !== undefined && x.effort !== null && x.effort !== "") {

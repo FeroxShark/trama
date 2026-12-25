@@ -137,6 +137,7 @@ export function proveedorDe(modelo: string | null | undefined): Proveedor {
   if (m.startsWith("gemini") || m.startsWith("agy:")) return { id: "google", nombre: "Google" };
   if (m.startsWith("codex:") || m.startsWith("gpt")) return { id: "chatgpt", nombre: "ChatGPT" };
   if (m.startsWith("opencode:") || m.startsWith("dsh:")) return { id: "opencode", nombre: "OpenCode" };
+  if (m.startsWith("grok:")) return { id: "otro", nombre: "Grok" };
   return { id: "otro", nombre: modelo?.trim() || "?" };
 }
 

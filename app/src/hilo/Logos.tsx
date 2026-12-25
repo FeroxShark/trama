@@ -97,6 +97,15 @@ const LOGOS: Record<Empresa | "agy", () => React.ReactElement> = {
       <path fill="currentColor" d={TRAZO_OPENAI} />
     </svg>
   ),
+  // Grok: la «G» en un círculo, la misma marca genérica que en Plan y cupos (src/ui/logos.tsx), no la de la empresa.
+  grok: () => (
+    <svg {...A}>
+      <circle {...TRAZO} cx="12" cy="12" r="9.5" />
+      <text x="12" y="16.2" textAnchor="middle" fontSize="12" fontWeight="600" fill="currentColor" fontFamily="inherit">
+        G
+      </text>
+    </svg>
+  ),
   // OpenCode: un cuadrado con un corchete de terminal (`>_` abierto), una marca genérica y no la de la empresa.
   opencode: () => (
     <svg {...A}>
