@@ -86,6 +86,17 @@ export interface OpcionesOrquesta extends OpcionesLanzar {
   topeArgs?: number;
 }
 
+/** Mide `bin args` como se lanzaría. Un `.cmd` de Windows que no es de npm no acepta los saltos de línea del encargo: acá se mide igual y, si no se puede lanzar, lo dice el lanzamiento. */
+function excesoAlLanzar(pa: Pa, bin: string, args: string[], tope?: number) {
+  let lanz = { file: bin, args, verbatim: false };
+  try {
+    lanz = /\.m?js$/i.test(bin) ? { file: process.execPath, args: [bin, ...args], verbatim: false } : paraLanzar(bin, args, pa.env, pa.plat);
+  } catch {
+    /* se mide la línea sin armar */
+  }
+  return excedeTopeArgumentos(lanz.file, lanz.args, pa.plat, tope, lanz.verbatim);
+}
+
 /** Comprueba que el argv de `claude` (prompt + contrato + flags) entre en el tope del sistema antes de lanzar. */
 function verificarArgsClaude(pa: Pa, c: Corrida, o: OpcionesOrquesta, conSettings: boolean) {
   const bin = o.claude ?? resolverClaude(pa.env, pa.home, pa.esEjecutable ?? ((f) => esEjecutable(f, pa.plat)), pa.plat);
@@ -108,13 +119,7 @@ function verificarArgsClaude(pa: Pa, c: Corrida, o: OpcionesOrquesta, conSetting
       })
     : "";
   const args = argsClaude(pa, c, { contrato, settings, nombre: nombreWorker(c) });
-  let lanz = { file: bin, args, verbatim: false };
-  try {
-    lanz = /\.m?js$/i.test(bin) ? { file: process.execPath, args: [bin, ...args], verbatim: false } : paraLanzar(bin, args, pa.env, pa.plat);
-  } catch {
-    // Windows: un `.cmd` que no es de npm no acepta los saltos de línea del encargo. Acá sólo se mide; si no se puede lanzar, lo dice el lanzamiento.
-  }
-  return excedeTopeArgumentos(lanz.file, lanz.args, pa.plat, o.topeArgs, lanz.verbatim);
+  return excesoAlLanzar(pa, bin, args, o.topeArgs);
 }
 
 const ahoraS = () => Math.floor(Date.now() / 1000);
@@ -981,8 +986,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       }
       if (!esMotorOtro(lz.c.motor)) {
         const bin = o.claude ?? resolverClaude(lz.pa.env, lz.pa.home, lz.pa.esEjecutable ?? ((f) => esEjecutable(f, lz.pa.plat)), lz.pa.plat);
-        const lanz = /\.m?js$/i.test(bin) ? { file: process.execPath, args: [bin, ...lz.args], verbatim: false } : paraLanzar(bin, lz.args, lz.pa.env, lz.pa.plat);
-        const exceso = excedeTopeArgumentos(lanz.file, lanz.args, lz.pa.plat, o.topeArgs, lanz.verbatim);
+        const exceso = excesoAlLanzar(lz.pa, bin, lz.args, o.topeArgs);
         if (exceso) {
           const msg = mensajeTopeArgumentos(exceso, lz.c.modelo);
           io.err(msg);
