@@ -1,0 +1,14 @@
+[Unit]
+Description=Trama: si una actualización quedó sin confirmar (se apagó la PC), la confirma o vuelve a la anterior
+# La instala instalar-producto.sh antes de cambiar de versión. Sin la marca no corre.
+After=trama-motor.service
+ConditionPathExists=%h/.local/share/trama/app/.sin-confirmar
+
+[Service]
+# Corre una vez por sesión y nada la espera.
+Type=exec
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/env bash %h/.local/share/trama/confirmar.sh --confirmar
+
+[Install]
+WantedBy=default.target

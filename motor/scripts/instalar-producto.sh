@@ -20,6 +20,8 @@
 #   --preparar DIR    sólo compila la versión de esta fuente en DIR (una carpeta de trabajo de Trama; con --tag y --commit, que anota) y sale:
 #                     0 si quedó lista, 1 si no, 75 si había otro instalador andando. No toca lo instalado ni reinicia nada. Lo corre la app, de fondo.
 #   --preparada DIR   instala lo que dejó --preparar, si es de estas mismas fuentes y está completo; si no, compila como siempre
+#   --confirmar       si la versión instalada quedó sin confirmar (un corte), la confirma o vuelve a la anterior. Sin la marca no hace nada.
+#                     Lo corre trama-confirmar.service al iniciar la sesión, desde la copia ~/.local/share/trama/confirmar.sh.
 # De a uno por vez: con otro instalador (o un --preparar) andando espera hasta 10 min (TRAMA_INSTALAR_ESPERA_S) y, si no termina, sale 75 sin tocar nada.
 # Actualizar es un solo comando: `cd ~/Proyectos/trama; git pull; bash motor/scripts/instalar-producto.sh`
 #
@@ -37,7 +39,7 @@
 # Entorno (pruebas): TRAMA_INSTALAR_CLI=0 no baja claude/agy/dsh · TRAMA_INSTALAR_DSH=0 no instala dsh · TRAMA_NODE_MAJOR (mínimo, default 22).
 set -uo pipefail
 
-FUENTE="" APP="" SOLO_APT=0 SOLO_TIMERS=0 USUARIO="" ESCRITORIO=auto PREPARAR="" PREPARADA="" TAG="" COMMIT="" CON_CANDADO=0
+FUENTE="" APP="" SOLO_APT=0 SOLO_TIMERS=0 USUARIO="" ESCRITORIO=auto PREPARAR="" PREPARADA="" TAG="" COMMIT="" CON_CANDADO=0 CONFIRMAR=0
 ARGUMENTOS=("$@")
 while (( $# )); do
   case "$1" in
@@ -46,6 +48,7 @@ while (( $# )); do
     --app)      APP="${2:-}"; shift 2 || { echo "uso: --app DIR" >&2; exit 2; } ;;
     --solo-apt) SOLO_APT=1; shift ;;
     --solo-timers) SOLO_TIMERS=1; shift ;;
+    --confirmar) CONFIRMAR=1; shift ;;
     --usuario)  USUARIO="${2:-}"; shift 2 || { echo "uso: --usuario U" >&2; exit 2; } ;;
     --escritorio)     ESCRITORIO=1; shift ;;
     --sin-escritorio) ESCRITORIO=0; shift ;;
@@ -53,7 +56,7 @@ while (( $# )); do
     --preparada) PREPARADA="${2:-}"; shift 2 || { echo "uso: --preparada DIR" >&2; exit 2; } ;;
     --tag)       TAG="${2:-}"; shift 2 || { echo "uso: --tag vX.Y.Z" >&2; exit 2; } ;;
     --commit)    COMMIT="${2:-}"; shift 2 || { echo "uso: --commit SHA" >&2; exit 2; } ;;
-    -h|--help)  sed -n '2,35p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)  sed -n '2,37p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "uso: instalar-producto.sh [--fuente DIR] [--app DIR] [--escritorio|--sin-escritorio] | --solo-apt [--usuario U]" >&2; exit 2 ;;
   esac
 done
@@ -61,6 +64,22 @@ done
 aviso() { echo "AVISO  $*" >&2; }
 ok()    { echo "ok     $*"; }
 hecho() { echo "hecho  $*"; }
+
+# Lo que arranca la PC (las units) nunca se escribe encima: va a un temporal al lado, se compara y recién ahí se cambia. Con el disco lleno
+# queda lo que había, entero.
+_poner_temporal() { sync "$1" 2>/dev/null; mv -fT -- "$1" "$2"; }
+# copiar_seguro <origen> <destino>
+copiar_seguro() {
+  local tmp="$2.tmp.$$"
+  cp -- "$1" "$tmp" && cmp -s -- "$1" "$tmp" && _poner_temporal "$tmp" "$2" && return 0
+  rm -f -- "$tmp"; return 1
+}
+# escribir_seguro <destino> <texto>
+escribir_seguro() {
+  local tmp="$1.tmp.$$"
+  cat >"$tmp" <<<"$2" && cmp -s - "$tmp" <<<"$2" && _poner_temporal "$tmp" "$1" && return 0
+  rm -f -- "$tmp"; return 1
+}
 
 # --- timers de usuario (trama-tope-juego, trama-motores-sesion) ------------------------------------------------
 # Copia las 4 units de <fuente>/app/systemd/ a ~/.config/systemd/user, daemon-reload y enable --now de los timers.
@@ -101,8 +120,9 @@ timers_usuario() {
 #               cambió de node_modules son los mismos archivos por enlace duro: no se baja ni ocupa de nuevo.
 #   poner_app   cambia esa carpeta por la instalada de una (`intercambiar`) y reinicia el motor. Hasta ese instante todo sigue siendo la
 #               versión de antes, package.json incluido; un corte antes no deja nada a medias y uno después deja la nueva entera.
-# La de antes queda en preparada/anterior hasta que el motor nuevo atienda (`confirmar_motor`); si no atiende, vuelve (`volver_atras`). Mientras
-# tanto la instalada lleva la marca `.sin-confirmar`, así una corrida que se corte en el medio la siguiente lo termina de mirar.
+# La de antes queda en preparada/anterior. Si el motor nuevo no atiende, vuelve (`volver_atras`); si atiende (`confirmar_motor`) la copia
+# igual se queda hasta la instalación siguiente: desde la PC no se ve todo (el celular entra por Tailscale). Mientras no se confirma, la
+# instalada lleva la marca `.sin-confirmar`: un corte lo termina de mirar trama-confirmar.service al iniciar la sesión, o la corrida siguiente.
 # Las carpetas de trabajo viven en ~/.local/share/trama/preparada/<nombre>, cada una con la marca `.trama-preparada`: sin ella no se borra nada.
 #   preparada/directa   la que arma una instalación común.
 #   preparada/vX.Y.Z    la que la app preparó antes, de fondo (electron/preparar-trama.ts), con `--preparar`. Se usa con `--preparada` y sólo
@@ -317,7 +337,11 @@ poner_app() {
   esta_entera "$nueva" "$2" || return 3
   : >"$nueva/.reinicio-pendiente" || return 1
   if [[ -e "$INSTALADA" ]]; then
-    : >"$nueva/.sin-confirmar" || return 1
+    local tailnet=""
+    if grep -qsx tailnet "$INSTALADA/.sin-confirmar" || motor_por_tailnet; then tailnet=tailnet; fi
+    confirmar_la_de_antes
+    printf '%s\n' "$tailnet" >"$nueva/.sin-confirmar" || return 1
+    red_de_arranque "$nueva"
     intercambiar "$nueva" "$INSTALADA" || return 1
     guardar_anterior "$1"
   else
@@ -333,6 +357,8 @@ ANTERIOR="$DATOS/preparada/anterior"
 guardar_anterior() {
   [[ "$1" != "$ANTERIOR" ]] || return 0
   if [[ -e "$1/app/.sin-confirmar" && -f "$ANTERIOR/app/dist-electron/motor.js" ]]; then borrar_preparada "$1" || true; return 0; fi
+  # Se cambian de una y la vieja se borra después: borrar tarda, y un corte en el medio no puede dejar sin ninguna copia.
+  if es_preparada "$ANTERIOR" && intercambiar "$1" "$ANTERIOR"; then borrar_preparada "$1" || true; return 0; fi
   borrar_preparada "$ANTERIOR" || true
   [[ -e "$ANTERIOR" ]] || mv -T -- "$1" "$ANTERIOR" || aviso "no pude guardar la versión de antes en $ANTERIOR"
 }
@@ -344,6 +370,127 @@ borrar_trabajo() {
   [[ ! -e "$INSTALADA/.reinicio-pendiente" ]] || return 0
   borrar_preparada "$DATOS/preparada/directa" || true
   [[ -z "$PREPARADA" ]] || borrar_preparada "$PREPARADA" || true
+}
+
+# --- ¿el motor atiende? -----------------------------------------------------------------------------------
+# Barato: un GET (o un connect) al motor, no el trama-estado entero (que además pregunta a claude, agy y ollama) 20 veces.
+# Primero el socket (`$XDG_RUNTIME_DIR/trama/motor.sock`, rutas.ts: carpetaMotor): el loopback sólo existe con TRAMA_LOCAL=1.
+# Cualquier respuesta HTTP, aun un 4xx, cuenta como vivo (igual que trama-estado). Deja en MOTOR_VIA por dónde contestó.
+MOTOR_VIA=""
+motor_arriba() {
+  local puerto="${TRAMA_PUERTO:-8791}" sock="${HILOS_LOCAL:-${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}/trama-$(id -u)}/trama}/motor.sock"
+  MOTOR_VIA=""
+  if [[ -S "$sock" ]]; then
+    if command -v curl >/dev/null 2>&1; then
+      [[ "$(curl -s -o /dev/null --max-time 2 --unix-socket "$sock" -w '%{http_code}' "http://localhost/" 2>/dev/null)" != 000 ]] && { MOTOR_VIA="socket"; return 0; }
+    elif command -v python3 >/dev/null 2>&1; then
+      python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect(sys.argv[1])' "$sock" 2>/dev/null && { MOTOR_VIA="socket"; return 0; }
+    fi
+  fi
+  if command -v curl >/dev/null 2>&1; then
+    [[ "$(curl -s -o /dev/null --max-time 2 -w '%{http_code}' "http://127.0.0.1:$puerto/" 2>/dev/null)" != 000 ]] || return 1
+  else
+    ( exec 3<>"/dev/tcp/127.0.0.1/$puerto" ) 2>/dev/null || return 1
+  fi
+  MOTOR_VIA="127.0.0.1:$puerto"
+}
+# ¿Atiende de verdad? Contesta, y un rato después sigue contestando el mismo proceso: uno que arranca y se cae (systemd lo vuelve a
+# levantar) no vale. motor_atiende <plazo en segundos>
+ESPERA_MOTOR="${TRAMA_MOTOR_ESPERA_S:-60}" ESTABLE_MOTOR="${TRAMA_MOTOR_ESTABLE_S:-5}"
+[[ "$ESPERA_MOTOR" =~ ^[0-9]+$ ]] || ESPERA_MOTOR=60
+[[ "$ESTABLE_MOTOR" =~ ^[0-9]+$ ]] || ESTABLE_MOTOR=5
+pid_motor() { systemctl --user show -p MainPID --value trama-motor.service 2>/dev/null || true; }
+motor_atiende() {
+  local hasta=$((SECONDS + $1)) pid
+  while :; do
+    if motor_arriba; then
+      pid="$(pid_motor)"
+      sleep "$ESTABLE_MOTOR"
+      motor_arriba && [[ "$(pid_motor)" == "$pid" ]] && return 0
+    fi
+    (( SECONDS < hasta )) || return 1
+    sleep 1
+  done
+}
+# Un motor lento en una PC cargada no es uno roto: pasado el plazo se le vuelve a preguntar otro tanto antes de darlo por caído.
+motor_nuevo_atiende() {
+  motor_atiende "$ESPERA_MOTOR" && return 0
+  ok "el motor nuevo todavía no contesta: espero un poco más antes de volver atrás"
+  motor_atiende "$ESPERA_MOTOR"
+}
+reiniciar_del_todo() {
+  if systemctl --user show-environment >/dev/null 2>&1; then
+    # Un motor que se cayó muchas veces queda «failed» y systemd no lo arranca sin esto.
+    systemctl --user reset-failed trama-motor.service >/dev/null 2>&1 || true
+    systemctl --user restart trama-motor.service >/dev/null 2>&1 || aviso "no arrancó trama-motor.service (journalctl --user -u trama-motor)"
+  else
+    trama-motor stop >/dev/null 2>&1 || true
+    trama-motor start >/dev/null 2>&1 || aviso "trama-motor start falló"
+  fi
+}
+# ¿Atiende también por la tailnet (el celular)? Sólo si Ajustes lo prendió (remoto.json), y por la IP de Tailscale de esta máquina.
+motor_por_tailnet() {
+  local conf="${HILOS_STATE:-$HOME/.local/state/hilos}/remoto.json" puerto ip
+  [[ -f "$conf" && -n "$NODE" ]] && command -v curl >/dev/null 2>&1 || return 1
+  puerto="$("$NODE" -p 'const j = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+    j.activo === false || !(j.dispositivos || []).length ? "" : j.puerto' "$conf" 2>/dev/null)"
+  [[ "$puerto" =~ ^[0-9]+$ ]] || return 1
+  ip="$(timeout 5 "${HILOS_TAILSCALE:-tailscale}" ip -4 2>/dev/null | head -n 1)"
+  [[ -n "$ip" && "$(curl -s -o /dev/null --noproxy '*' --max-time 5 -w '%{http_code}' "http://$ip:$puerto/" 2>/dev/null)" != 000 ]]
+}
+# La marca dice `tailnet` si antes del cambio se atendía por ahí. Si ahora no, se avisa y nada más: puede ser Tailscale caído.
+# No empieza con «AVISO  app», que la app toma como que la instalación falló.
+avisar_sin_tailnet() {
+  grep -qsx tailnet "$INSTALADA/.sin-confirmar" || return 0
+  local hasta=$((SECONDS + ESPERA_MOTOR))
+  until motor_por_tailnet; do
+    (( SECONDS < hasta )) || {
+      aviso "celular: antes Trama atendía por Tailscale y ahora no contesta por ahí. No volví atrás sola (puede ser Tailscale caído); la versión de antes quedó en $ANTERIOR/app"
+      return 0
+    }
+    sleep 1
+  done
+}
+# El motor nuevo no atiende: vuelve la carpeta de antes (con sus node_modules y su Electron) y la unit que había. Se hace una sola vez y sale
+# con error. No toca nada de la persona: sólo la carpeta de la app y la unit que genera este script.
+volver_atras() {
+  local unit="$UNITS/trama-motor.service" como="ya está andando"
+  intercambiar "$ANTERIOR/app" "$INSTALADA" || { aviso "app: el motor nuevo no contestó y no pude volver a la versión de antes (quedó en $ANTERIOR/app)"; exit 1; }
+  rm -f "$INSTALADA/.sin-confirmar" "$INSTALADA/.reinicio-pendiente"
+  if [[ -s "$ANTERIOR/unidad" ]] && ! cmp -s "$ANTERIOR/unidad" "$unit"; then
+    if copiar_seguro "$ANTERIOR/unidad" "$unit"; then systemctl --user daemon-reload >/dev/null 2>&1
+    else aviso "motor: no pude reponer la unit de antes (¿disco lleno?): queda la de la versión nueva"; fi
+  fi
+  reiniciar_del_todo
+  motor_atiende "$ESPERA_MOTOR" || como=""
+  # Al iniciar la sesión la ventana ya puede haber arrancado con la versión que se acaba de sacar.
+  (( ! CONFIRMAR )) || systemctl --user try-restart trama.service >/dev/null 2>&1 || true
+  borrar_preparada "$ANTERIOR" || true
+  if [[ -n "$como" ]]; then aviso "app: la versión nueva no arrancó, el motor no contestó: volví a la versión de antes, que ya está andando"
+  else aviso "app: la versión nueva no arrancó: volví a la versión de antes, pero el motor todavía no contesta. Reiniciá la PC"; fi
+  exit 1
+}
+# Con el motor nuevo atendiendo se saca la marca (la copia de antes queda); si no atiende, vuelve. Si el reinicio había fallado, lo que
+# contesta puede ser el motor viejo: la marca se deja y lo mira la próxima corrida.
+confirmar_motor() {
+  motor_nuevo_atiende || volver_atras
+  [[ -e "$INSTALADA/.reinicio-pendiente" ]] && return 0
+  avisar_sin_tailnet
+  rm -f "$INSTALADA/.sin-confirmar"
+}
+# Una marca de una instalación que se cortó: si ya se había reiniciado y su motor atiende, es buena, y es la que hay que guardar al cambiarla.
+confirmar_la_de_antes() {
+  [[ -e "$INSTALADA/.sin-confirmar" && ! -e "$INSTALADA/.reinicio-pendiente" ]] || return 0
+  ! motor_atiende 0 || rm -f "$INSTALADA/.sin-confirmar"
+}
+# Antes de cambiar de versión: deja puesto quien la mire si la PC se apaga antes de confirmarla (una copia de este script, que no
+# depende de la fuente, y su unit).
+red_de_arranque() {
+  local origen="$1/systemd/trama-confirmar.service"
+  [[ -f "$origen" ]] && command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1 || return 0
+  copiar_seguro "${BASH_SOURCE[0]}" "$DATOS/confirmar.sh" && copiar_seguro "$origen" "$UNITS/trama-confirmar.service" \
+    && systemctl --user daemon-reload >/dev/null 2>&1 && systemctl --user enable trama-confirmar.service >/dev/null 2>&1 \
+    || aviso "arranque: no pude dejar trama-confirmar.service: si la PC se apaga antes de confirmar la versión nueva, no se revisa sola"
 }
 
 # Sale 3 si la versión nueva no estaba entera al ir a ponerla: ahí la instalación termina con error.
@@ -443,14 +590,28 @@ de_a_uno() {
 cuidar_candado() {
   local quien
   { : >&9; } 2>/dev/null || return 0
-  if [[ -n "$PREPARAR" ]]; then quien="la preparación de ${TAG:-$PREPARAR}"; else quien="la instalación desde ${FUENTE:-${APP:-$(dirname "${BASH_SOURCE[0]}")}}"; fi
+  if (( CONFIRMAR )); then quien="la revisión de la versión nueva al iniciar la sesión"
+  elif [[ -n "$PREPARAR" ]]; then quien="la preparación de ${TAG:-$PREPARAR}"; else quien="la instalación desde ${FUENTE:-${APP:-$(dirname "${BASH_SOURCE[0]}")}}"; fi
   printf '%s (proceso %s, desde las %s)\n' "$quien" "$$" "$(date +%H:%M)" >"$DATOS/.instalar.lock"
   ( while kill -0 "$$" 2>/dev/null; do sleep 1 9>&-; done ) </dev/null >/dev/null 2>&1 &
   CUIDADOR=$!
   exec 9>&-
   trap 'kill -KILL "$CUIDADOR" 2>/dev/null; wait "$CUIDADOR" 2>/dev/null' EXIT
 }
+# Sin marca no hay nada que confirmar: ni se espera el candado.
+if (( CONFIRMAR )) && [[ ! -e "$INSTALADA/.sin-confirmar" ]]; then exit 0; fi
 if (( CON_CANDADO )); then cuidar_candado; elif (( ! SOLO_APT && ! SOLO_TIMERS )); then de_a_uno; fi
+
+# --- --confirmar: lo que quedó sin mirar por un corte ------------------------------------------------------
+if (( CONFIRMAR )); then
+  hay_anterior || exit 0
+  export PATH="$HOME/.local/bin:$PATH"
+  UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+  NODE="$(command -v node 2>/dev/null || true)"
+  [[ ! -e "$INSTALADA/.reinicio-pendiente" ]] || reiniciar_motor
+  confirmar_motor
+  exit 0
+fi
 
 # --- paso apt (root) -------------------------------------------------------------------------------------
 paquetes_apt() {
@@ -777,85 +938,6 @@ if [[ -n "$APP" && -f "$APP/package.json" ]]; then
 fi
 
 # --- el motor --------------------------------------------------------------------------------------------
-# Barato: un GET (o un connect) al motor, no el trama-estado entero (que además pregunta a claude, agy y ollama) 20 veces.
-# Primero el socket (`$XDG_RUNTIME_DIR/trama/motor.sock`, rutas.ts: carpetaMotor): el loopback sólo existe con TRAMA_LOCAL=1.
-# Cualquier respuesta HTTP, aun un 4xx, cuenta como vivo (igual que trama-estado). Deja en MOTOR_VIA por dónde contestó.
-MOTOR_VIA=""
-motor_arriba() {
-  local puerto="${TRAMA_PUERTO:-8791}" sock="${HILOS_LOCAL:-${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}/trama-$(id -u)}/trama}/motor.sock"
-  MOTOR_VIA=""
-  if [[ -S "$sock" ]]; then
-    if command -v curl >/dev/null 2>&1; then
-      [[ "$(curl -s -o /dev/null --max-time 2 --unix-socket "$sock" -w '%{http_code}' "http://localhost/" 2>/dev/null)" != 000 ]] && { MOTOR_VIA="socket"; return 0; }
-    elif command -v python3 >/dev/null 2>&1; then
-      python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.settimeout(2); s.connect(sys.argv[1])' "$sock" 2>/dev/null && { MOTOR_VIA="socket"; return 0; }
-    fi
-  fi
-  if command -v curl >/dev/null 2>&1; then
-    [[ "$(curl -s -o /dev/null --max-time 2 -w '%{http_code}' "http://127.0.0.1:$puerto/" 2>/dev/null)" != 000 ]] || return 1
-  else
-    ( exec 3<>"/dev/tcp/127.0.0.1/$puerto" ) 2>/dev/null || return 1
-  fi
-  MOTOR_VIA="127.0.0.1:$puerto"
-}
-# ¿Atiende de verdad? Contesta, y un rato después sigue contestando el mismo proceso: uno que arranca y se cae (systemd lo vuelve a
-# levantar) no vale. motor_atiende <plazo en segundos>
-ESPERA_MOTOR="${TRAMA_MOTOR_ESPERA_S:-60}" ESTABLE_MOTOR="${TRAMA_MOTOR_ESTABLE_S:-5}"
-[[ "$ESPERA_MOTOR" =~ ^[0-9]+$ ]] || ESPERA_MOTOR=60
-[[ "$ESTABLE_MOTOR" =~ ^[0-9]+$ ]] || ESTABLE_MOTOR=5
-pid_motor() { systemctl --user show -p MainPID --value trama-motor.service 2>/dev/null || true; }
-motor_atiende() {
-  local hasta=$((SECONDS + $1)) pid
-  while :; do
-    if motor_arriba; then
-      pid="$(pid_motor)"
-      sleep "$ESTABLE_MOTOR"
-      motor_arriba && [[ "$(pid_motor)" == "$pid" ]] && return 0
-    fi
-    (( SECONDS < hasta )) || return 1
-    sleep 1
-  done
-}
-# Un motor lento en una PC cargada no es uno roto: pasado el plazo se le vuelve a preguntar otro tanto antes de darlo por caído.
-motor_nuevo_atiende() {
-  motor_atiende "$ESPERA_MOTOR" && return 0
-  ok "el motor nuevo todavía no contesta: espero un poco más antes de volver atrás"
-  motor_atiende "$ESPERA_MOTOR"
-}
-reiniciar_del_todo() {
-  if systemctl --user show-environment >/dev/null 2>&1; then
-    # Un motor que se cayó muchas veces queda «failed» y systemd no lo arranca sin esto.
-    systemctl --user reset-failed trama-motor.service >/dev/null 2>&1 || true
-    systemctl --user restart trama-motor.service >/dev/null 2>&1 || aviso "no arrancó trama-motor.service (journalctl --user -u trama-motor)"
-  else
-    trama-motor stop >/dev/null 2>&1 || true
-    trama-motor start >/dev/null 2>&1 || aviso "trama-motor start falló"
-  fi
-}
-# El motor nuevo no atiende: vuelve la carpeta de antes (con sus node_modules y su Electron) y la unit que había. Se hace una sola vez y sale
-# con error. No toca nada de la persona: sólo la carpeta de la app y la unit que genera este script.
-volver_atras() {
-  local unit="$UNITS/trama-motor.service" como="ya está andando"
-  intercambiar "$ANTERIOR/app" "$INSTALADA" || { aviso "app: el motor nuevo no contestó y no pude volver a la versión de antes (quedó en $ANTERIOR/app)"; exit 1; }
-  rm -f "$INSTALADA/.sin-confirmar" "$INSTALADA/.reinicio-pendiente"
-  if [[ -f "$ANTERIOR/unidad" ]] && ! cmp -s "$ANTERIOR/unidad" "$unit"; then
-    cp -f "$ANTERIOR/unidad" "$unit" && systemctl --user daemon-reload >/dev/null 2>&1
-  fi
-  reiniciar_del_todo
-  motor_atiende "$ESPERA_MOTOR" || como=""
-  borrar_preparada "$ANTERIOR" || true
-  if [[ -n "$como" ]]; then aviso "app: la versión nueva no arrancó, el motor no contestó: volví a la versión de antes, que ya está andando"
-  else aviso "app: la versión nueva no arrancó: volví a la versión de antes, pero el motor todavía no contesta. Reiniciá la PC"; fi
-  exit 1
-}
-# Con el motor nuevo atendiendo se borra la versión de antes; si no atiende, vuelve. Si el reinicio había fallado, lo que contesta puede ser
-# el motor viejo: la copia se deja y lo mira la próxima corrida.
-confirmar_motor() {
-  motor_nuevo_atiende || volver_atras
-  [[ -e "$INSTALADA/.reinicio-pendiente" ]] && return 0
-  rm -f "$INSTALADA/.sin-confirmar"
-  borrar_preparada "$ANTERIOR" || true
-}
 paso_motor
 if [[ -z "$APP" || ! -f "$APP/dist-electron/motor.js" ]]; then
   aviso "no encontré la app (dist-electron/motor.js) en '${APP:-?}': pasala con --app DIR; sin ella no se instala la unit del motor"
@@ -868,7 +950,7 @@ else
     # abrir /?t=<token> (lo lee con `wsl cat ~/.config/trama/token`) y entonces se borra este TRAMA_TOKEN=0.
     SIN_TOKEN=""
     if grep -qi microsoft /proc/version 2>/dev/null; then SIN_TOKEN=$'# WSL: la carcasa de Windows aún no manda el token (ver instalar-producto.sh).\nEnvironment=TRAMA_TOKEN=0\n'; fi
-    cat >"$unit.tmp.$$" <<EOF
+    contenido="$(cat <<EOF
 [Unit]
 Description=Trama: el motor (líderes, workers y la interfaz en http://localhost:8791)
 # Generada por instalar-producto.sh; se pisa en cada corrida.
@@ -898,10 +980,14 @@ TimeoutStopSec=30
 [Install]
 WantedBy=default.target
 EOF
-    # La unit que había viaja con la versión de antes, por si hay que volver a ella.
-    if hay_anterior && [[ -f "$unit" && ! -e "$ANTERIOR/unidad" ]]; then cp "$unit" "$ANTERIOR/unidad"; fi
-    if cmp -s "$unit.tmp.$$" "$unit"; then rm -f "$unit.tmp.$$"; ok "$unit"; cambio=0
-    else mv -f "$unit.tmp.$$" "$unit"; hecho "unit $unit"; cambio=1; fi
+)"
+    cambio=0
+    # La unit que había viaja con la versión de antes, por si hay que volver a ella: sin esa copia no se pisa.
+    if hay_anterior && [[ -f "$unit" && ! -e "$ANTERIOR/unidad" ]] && ! copiar_seguro "$unit" "$ANTERIOR/unidad"; then
+      aviso "motor: no pude guardar la unit de antes (¿disco lleno?): dejo la que está"; mal=1
+    elif cmp -s - "$unit" <<<"$contenido"; then ok "$unit"
+    elif escribir_seguro "$unit" "$contenido"; then hecho "unit $unit"; cambio=1
+    else aviso "motor: no pude escribir $unit (¿disco lleno?): queda la que estaba"; mal=1; fi
     if systemctl --user show-environment >/dev/null 2>&1; then
       (( cambio )) && systemctl --user daemon-reload
       systemctl --user enable trama-motor.service >/dev/null 2>&1 || aviso "systemctl --user enable trama-motor falló"

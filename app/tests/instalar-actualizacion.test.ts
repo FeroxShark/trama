@@ -82,6 +82,7 @@ exec /bin/mv "$@"
 `;
 /** `sync` corre con la versión nueva ya compilada y antes del cambio: acá se frena hasta que exista el archivo, o rompe lo compilado. */
 const SYNC = `#!/bin/sh
+[ "$1" = -f ] || exit 0
 if [ -n "$PRUEBA_SYNC_ESPERA" ]; then : >"$PRUEBA_SYNC_ESPERA.llego"; while [ ! -e "$PRUEBA_SYNC_ESPERA" ]; do /bin/sleep 0.05; done; fi
 [ -z "$PRUEBA_ROMPE" ] || (cd "$2" && eval "$PRUEBA_ROMPE")
 exit 0
@@ -140,13 +141,18 @@ function casa(nombre: string) {
       writeFileSync(path.join(d, ".trama-preparada"), "");
       return { carpeta: d, ...(await this.instalar(extra, ["--preparar", d, "--tag", `v${v}`, "--commit", "c0"], sale)) };
     },
-    /** Lanza el instalador con la salida a ese archivo, sin esperarlo. */
-    lanzar(extra: Record<string, string>, mas: string[], salida: string) {
-      const env = {
+    /** El entorno de prueba: nada de la casa ni de los programas de verdad. */
+    entorno(extra: Record<string, string>, salida = registro) {
+      return {
         ...process.env, USER: "trama", HOME: home, XDG_DATA_HOME: path.join(home, ".local", "share"), XDG_CONFIG_HOME: path.join(home, ".config"), XDG_RUNTIME_DIR: dir,
+        HILOS_STATE: path.join(home, ".local", "state", "hilos"), HILOS_TAILSCALE: path.join(bin, "tailscale"),
         PATH: `${bin}:${process.env.PATH}`, TRAMA_INSTALAR_CLI: "0", TRAMA_PUERTO: String((srv.address() as { port: number }).port), TRAMA_SIN_REINICIO_VENTANA: "1",
         TRAMA_MOTOR_ESTABLE_S: "0", WAYLAND_DISPLAY: "", DISPLAY: "", PRUEBA_LOG: log, PRUEBA_REGISTRO: salida, PRUEBA_FRENADO: frenado, ...extra,
       };
+    },
+    /** Lanza el instalador con la salida a ese archivo, sin esperarlo. */
+    lanzar(extra: Record<string, string>, mas: string[], salida: string) {
+      const env = this.entorno(extra, salida);
       const fd = openSync(salida, "w");
       const hijo = spawn("bash", [instalador, "--app", fuente, ...mas], { env, detached: true, stdio: ["ignore", fd, fd] });
       closeSync(fd);
@@ -291,7 +297,7 @@ test("preparar deja la versión nueva lista sin tocar lo instalado ni reiniciar 
   assert.equal(r.hizo.filter((l) => l.startsWith("reinicia el motor: electron 45.0.0; pasos motor")).length, 1, r.hizo.join("\n"));
   assert.doesNotMatch(r.dicho, /^AVISO\s+app/m);
   assert.equal(c.puesta(), "0.1.1");
-  assert.deepEqual(readdirSync(c.preparada), [], "no queda nada preparado");
+  assert.deepEqual(readdirSync(c.preparada), ["anterior"], "de lo preparado sólo queda la copia de la de antes");
   assert.equal(existsSync(path.join(c.app, ".reinicio-pendiente")), false);
 });
 
@@ -314,7 +320,7 @@ test("lo preparado que no sirve (de otra versión, a medias, tocado) no se usa: 
     assert.ok(r.hizo.includes("npm run"), motivo);
     assert.doesNotMatch(r.dicho, /^AVISO\s+app/m, motivo);
     assert.equal(c.puesta(), i === 0 ? "0.1.9" : `0.2.${i}`);
-    assert.deepEqual(readdirSync(c.preparada), [], motivo);
+    assert.deepEqual(readdirSync(c.preparada), ["anterior"], motivo);
   }
 });
 
@@ -370,7 +376,7 @@ test("sin el cambio de una (mv viejo y sin python3) también queda entera, y un 
   ejecutable(path.join(c.bin, "python3"), "#!/bin/sh\nexit 1\n");
   const r = await c.instalar({ PRUEBA_SIN_CAMBIO: "1" });
   assert.equal(c.puesta(), "0.1.1", r.dicho);
-  assert.deepEqual(readdirSync(c.preparada), []);
+  assert.deepEqual(readdirSync(c.preparada), ["anterior"]);
   // El corte: la instalada ya se movió y la nueva no llegó.
   const d = path.join(c.preparada, "directa");
   mkdirSync(d);
@@ -426,7 +432,7 @@ test("dos instaladores a la vez: el segundo espera al primero y la instalada que
   assert.match(dicho, new RegExp(`^ok +espero a que termine la instalación desde .* \\(proceso \\d+, desde las \\d\\d:\\d\\d\\)`, "m"), "dice a quién espera");
   assert.doesNotMatch(dicho, /^AVISO\s+app/m);
   assert.equal(c.puesta(), "0.1.2", "y después la de B");
-  assert.deepEqual(readdirSync(c.preparada), []);
+  assert.deepEqual(readdirSync(c.preparada), ["anterior"]);
 });
 
 test("si el otro no termina, sale con error sin tocar nada; vale para instalar y para preparar", { skip: comoRoot }, async () => {
@@ -556,7 +562,7 @@ test("cortada entre el cambio y el reinicio, la corrida siguiente también borra
   assert.deepEqual(readdirSync(c.preparada), ["anterior"], "quedó la de antes");
   const r = await c.instalar();
   assert.equal(r.hizo.filter((l) => l.startsWith("reinicia el motor")).length, 1);
-  assert.deepEqual(readdirSync(c.preparada), []);
+  assert.deepEqual(readdirSync(c.preparada), ["anterior"]);
   assert.equal(c.puesta(), "0.1.1");
 
   c.version("0.1.2", { electron: "44.0.0" });
@@ -564,7 +570,7 @@ test("cortada entre el cambio y el reinicio, la corrida siguiente también borra
   c.version("0.1.3", { electron: "44.0.0" });
   const p = await c.preparar("0.1.3");
   await c.instalar({}, ["--escritorio", "--preparada", p.carpeta]);
-  assert.deepEqual(readdirSync(c.preparada), []);
+  assert.deepEqual(readdirSync(c.preparada), ["anterior"]);
   assert.equal(c.puesta(), "0.1.3");
 });
 });
@@ -578,6 +584,7 @@ arrancar() { setsid node "$HOME/.local/share/trama/app/dist-electron/motor.js" >
 case "$*" in
   *is-enabled*) exit 1 ;;
   *MainPID*) if vivo; then cat "$P"; else echo 0; fi ;;
+  *"enable trama-confirmar"*) echo "habilita confirmar" >>"$PRUEBA_LOG" ;;
   *"is-active --quiet trama-motor"*) vivo || exit 3 ;;
   *"try-restart trama-motor"*) if vivo; then echo reinicia >>"$PRUEBA_LOG"; matar; arrancar; fi ;;
   *"restart trama-motor"*) echo reinicia >>"$PRUEBA_LOG"; matar; arrancar ;;
@@ -592,6 +599,18 @@ const MOTORES = {
   "queda el proceso y no atiende": "setInterval(() => {}, 1000);",
   "atiende un instante y se cae": `${atiende("x")}\nsetTimeout(() => process.exit(1), 700);`,
 };
+
+/** Disco lleno: lo que se escriba en lo que diga el patrón queda cortado y con error, como con un ENOSPC. */
+const CAT_LLENO = `#!/bin/sh
+destino=$(readlink /proc/$$/fd/1)
+case "$destino" in $PRUEBA_LLENO_CAT) echo "cat: no queda espacio en el dispositivo" >&2; exit 1 ;; esac
+exec /bin/cat "$@"
+`;
+const CP_LLENO = `#!/bin/sh
+for destino; do :; done
+case "$destino" in $PRUEBA_LLENO_CP) : >"$destino"; echo "cp: no queda espacio en el dispositivo" >&2; exit 1 ;; esac
+exec /bin/cp "$@"
+`;
 
 /** Una casa con un motor de verdad. `poner(v, fuente)` instala la versión `v` con ese motor.js. */
 async function casaConMotor(nombre: string) {
@@ -625,6 +644,36 @@ async function casaConMotor(nombre: string) {
           r.on("end", () => res(t));
         }).on("error", () => res(null));
       }),
+    /** Lo que hace systemd al iniciar la sesión con la unidad que dejó el instalador (su condición incluida). */
+    async alIniciarSesion(extra: Record<string, string> = {}) {
+      const texto = readFileSync(path.join(path.dirname(unidad), "trama-confirmar.service"), "utf8").replaceAll("%h", c.home);
+      const dato = (k: string) => new RegExp(`^${k}=(.*)$`, "m").exec(texto)?.[1] ?? "";
+      assert.match(dato("WantedBy"), /default\.target/);
+      assert.ok(dato("After").includes("trama-motor.service"));
+      writeFileSync(path.join(c.dir, "log"), "");
+      const salida = path.join(c.dir, "dicho-sesion");
+      const fd = openSync(salida, "w");
+      const [cmd, ...args] = dato("ExecStart").split(" ");
+      const corre = existsSync(dato("ConditionPathExists")); // se mira antes, como systemd
+      const status = await new Promise<number | null>((res) => spawn(cmd, args, { env: c.entorno({ ...env, ...extra }), stdio: ["ignore", fd, fd] }).on("close", res));
+      closeSync(fd);
+      return { status, corre, dicho: readFileSync(salida, "utf8"), hizo: readFileSync(path.join(c.dir, "log"), "utf8").trim().split("\n") };
+    },
+    /** Instala `v` y corta todo (la luz) cuando el motor nuevo ya se reinició y todavía no está confirmada. */
+    async cortarAntesDeConfirmar(v: string, texto: string, atiende: boolean) {
+      const extra = { ...this.motor(v, texto), TRAMA_MOTOR_ESPERA_S: "60", TRAMA_MOTOR_ESTABLE_S: "60" };
+      writeFileSync(path.join(c.dir, "log"), "");
+      const a = c.lanzar(extra, ["--escritorio"], path.join(c.dir, `dicho-${v}`));
+      await esperarHasta(async () => (atiende ? (await this.contesta()) === v : readFileSync(path.join(c.dir, "log"), "utf8").includes("reinicia")), { tope: 30_000 });
+      return {
+        /** Mientras el instalador sigue vivo. */
+        cortar: async () => {
+          process.kill(-a.hijo.pid!, "SIGKILL");
+          await a.fin;
+          assert.ok(existsSync(path.join(c.app, ".sin-confirmar")), "quedó sin confirmar");
+        },
+      };
+    },
     bajar() {
       try {
         process.kill(Number(readFileSync(path.join(run, "motor.pid"), "utf8")), "SIGKILL");
@@ -651,7 +700,7 @@ for (const [i, [como, roto]] of Object.entries(MOTORES).entries()) {
       assert.equal(await c.contesta(), "0.1.0", "el motor de antes queda contestando");
       assert.match(primerAvisoApp(r.dicho), /no contestó: volví a la versión de antes, que ya está andando/, r.dicho);
       assert.equal(r.dicho.trim().split("\n").at(-1), primerAvisoApp(r.dicho), "es lo último que dice");
-      assert.equal(r.hizo.filter((l) => l === "reinicia").length, 2, "una vez la nueva y una la vieja: sin ciclo");
+      assert.equal(r.hizo.filter((l) => l === "reinicia").length, 3, "la nueva dos veces (la app y la unit, que cambió) y la vieja una: sin ciclo");
       assert.equal(readFileSync(c.unidad, "utf8"), unidad);
       assert.deepEqual(readdirSync(c.preparada), []);
     } finally {
@@ -668,7 +717,7 @@ test("un motor lento no es uno roto: se le vuelve a preguntar y queda la versió
     assert.equal(c.puesta(), "0.1.1", r.dicho);
     assert.equal(await c.contesta(), "0.1.1");
     assert.doesNotMatch(r.dicho, /^AVISO\s+app/m);
-    assert.deepEqual(readdirSync(c.preparada), [], "con el motor nuevo atendiendo, la copia se borra");
+    assert.deepEqual(readdirSync(c.preparada), ["anterior"], "la copia queda hasta la instalación siguiente");
     assert.equal(existsSync(path.join(c.app, ".sin-confirmar")), false);
   } finally {
     c.bajar();
@@ -690,6 +739,137 @@ test("cortado mientras esperaba al motor: la copia no se borra y la corrida sigu
     const r = await c.instalar(roto, ["--escritorio"], 1);
     assert.equal(c.puesta(), "0.1.0", r.dicho);
     assert.equal(await c.contesta(), "0.1.0");
+  } finally {
+    c.bajar();
+  }
+});
+
+test("corte antes de confirmar un motor roto: al iniciar la sesión vuelve la anterior", { skip: comoRoot }, async () => {
+  const c = await casaConMotor("sesion-rota");
+  try {
+    await c.instalar(c.motor("0.1.0", atiende("0.1.0")));
+    const corte = await c.cortarAntesDeConfirmar("0.1.1", MOTORES["queda el proceso y no atiende"], false);
+    // Con el instalador todavía andando comparten candado: no toca nada.
+    const junto = await c.alIniciarSesion({ TRAMA_INSTALAR_ESPERA_S: "1" });
+    assert.equal(junto.status, 75, junto.dicho);
+    assert.equal(c.puesta(), "0.1.1");
+    await corte.cortar();
+    const r = await c.alIniciarSesion();
+    assert.ok(r.corre, "la condición de la unidad se cumple");
+    assert.equal(r.status, 1, r.dicho);
+    assert.equal(c.puesta(), "0.1.0", r.dicho);
+    assert.equal(await c.contesta(), "0.1.0");
+    assert.match(primerAvisoApp(r.dicho), /volví a la versión de antes, que ya está andando/, r.dicho);
+  } finally {
+    c.bajar();
+  }
+});
+
+test("corte antes de confirmar un motor sano: al iniciar la sesión la confirma, y sin marca no hace nada", { skip: comoRoot }, async () => {
+  const c = await casaConMotor("sesion-sana");
+  try {
+    await c.instalar(c.motor("0.1.0", atiende("0.1.0")));
+    await (await c.cortarAntesDeConfirmar("0.1.1", atiende("0.1.1"), true)).cortar();
+    const r = await c.alIniciarSesion();
+    assert.equal(r.status, 0, r.dicho);
+    assert.equal(c.puesta(), "0.1.1");
+    assert.equal(existsSync(path.join(c.app, ".sin-confirmar")), false, r.dicho);
+    assert.equal(versionDe(path.join(c.preparada, "anterior", "app", "package.json")), "0.1.0", "la copia sigue ahí");
+
+    const antes = foto(c.home);
+    const s = await c.alIniciarSesion();
+    assert.equal(s.corre, false);
+    assert.equal(s.status, 0, s.dicho);
+    assert.equal(s.dicho, "");
+    assert.deepEqual(s.hizo, [""], "no reinicia nada");
+    assert.deepEqual(foto(c.home), antes);
+  } finally {
+    c.bajar();
+  }
+});
+
+test("la red del arranque queda habilitada antes de reiniciar el motor con la versión nueva", { skip: comoRoot }, async () => {
+  const c = await casaConMotor("red-antes");
+  try {
+    await c.instalar(c.motor("0.1.0", atiende("0.1.0")));
+    const r = await c.instalar(c.motor("0.1.1", atiende("0.1.1")));
+    const habilita = r.hizo.indexOf("habilita confirmar");
+    assert.ok(habilita >= 0 && habilita < r.hizo.indexOf("reinicia"), r.hizo.join(", "));
+  } finally {
+    c.bajar();
+  }
+});
+
+for (const [como, lleno, roto] of [
+  ["escribiendo la unidad nueva", { PRUEBA_LLENO_CAT: "*/trama-motor.service*" }, false],
+  ["guardando la unidad vieja", { PRUEBA_LLENO_CP: "*/unidad*" }, true],
+] as const) {
+  test(`disco lleno ${como}: la unidad del motor queda como estaba, byte por byte`, { skip: comoRoot }, async () => {
+    const c = await casaConMotor(`lleno-${roto}`);
+    try {
+      await c.instalar(c.motor("0.1.0", atiende("0.1.0")));
+      appendFileSync(c.unidad, "# la de antes\n"); // la versión nueva la escribiría distinta
+      const antes = readFileSync(c.unidad);
+      ejecutable(path.join(c.bin, "cat"), CAT_LLENO);
+      ejecutable(path.join(c.bin, "cp"), CP_LLENO);
+      const nuevo = c.motor("0.1.1", roto ? MOTORES["se cae al arrancar"] : atiende("0.1.1"));
+      const r = await c.instalar({ ...nuevo, ...lleno }, ["--escritorio"], roto ? 1 : 0);
+      assert.deepEqual(readFileSync(c.unidad), antes, r.dicho);
+      assert.equal(await c.contesta(), roto ? "0.1.0" : "0.1.1", r.dicho);
+    } finally {
+      c.bajar();
+    }
+  });
+}
+
+test("disco lleno volviendo atrás: la unidad del motor no queda vacía", { skip: comoRoot }, async () => {
+  const c = await casaConMotor("lleno-volviendo");
+  try {
+    await c.instalar(c.motor("0.1.0", atiende("0.1.0")));
+    const buena = readFileSync(c.unidad, "utf8");
+    appendFileSync(c.unidad, "# la de antes\n");
+    ejecutable(path.join(c.bin, "cp"), CP_LLENO);
+    const r = await c.instalar({ ...c.motor("0.1.1", MOTORES["se cae al arrancar"]), PRUEBA_LLENO_CP: "*/systemd/user/trama-motor.service*" }, ["--escritorio"], 1);
+    assert.equal(readFileSync(c.unidad, "utf8"), buena, `quedó la nueva, entera\n${r.dicho}`);
+    assert.equal(await c.contesta(), "0.1.0");
+  } finally {
+    c.bajar();
+  }
+});
+
+test("marca vieja con el motor sano: la confirma antes de cambiar, y la copia es la de la última versión buena", { skip: comoRoot }, async () => {
+  const c = await casaConMotor("marca-vieja");
+  try {
+    await c.instalar(c.motor("0.1.0", atiende("0.1.0")));
+    await (await c.cortarAntesDeConfirmar("0.1.1", atiende("0.1.1"), true)).cortar();
+    const r = await c.instalar(c.motor("0.1.2", MOTORES["se cae al arrancar"]), ["--escritorio"], 1);
+    assert.equal(c.puesta(), "0.1.1", r.dicho);
+    assert.equal(await c.contesta(), "0.1.1");
+    await c.instalar(c.motor("0.1.3", atiende("0.1.3")));
+    assert.equal(versionDe(path.join(c.preparada, "anterior", "app", "package.json")), "0.1.1");
+  } finally {
+    c.bajar();
+  }
+});
+
+test("atiende en la PC y perdió la tailnet: avisa, no vuelve sola y la copia sigue ahí", { skip: comoRoot }, async () => {
+  const c = await casaConMotor("tailnet");
+  try {
+    // La «tailnet» es otra IP de la propia máquina: el motor de antes atiende ahí además del socket; el nuevo, sólo en el socket.
+    ejecutable(path.join(c.bin, "tailscale"), "#!/bin/sh\necho 127.0.0.2\n");
+    const remoto = path.join(c.home, ".local", "state", "hilos", "remoto.json");
+    mkdirSync(path.dirname(remoto), { recursive: true });
+    writeFileSync(remoto, JSON.stringify({ version: 1, puerto: Number(c.env.TRAMA_PUERTO), dispositivos: ["celu"] }));
+    const conTailnet = (v: string) => `${atiende(v)}\nrequire("http").createServer((_, r) => r.writeHead(403).end()).listen(${c.env.TRAMA_PUERTO}, "127.0.0.2");`;
+    await c.instalar(c.motor("0.1.0", conTailnet("0.1.0")));
+    const sana = await c.instalar(c.motor("0.1.1", conTailnet("0.1.1")));
+    assert.doesNotMatch(sana.dicho, /^AVISO\s+celular/m, sana.dicho);
+    const r = await c.instalar(c.motor("0.1.2", atiende("0.1.2")));
+    assert.match(r.dicho, /^AVISO\s+celular: .*Tailscale/m, r.dicho);
+    assert.doesNotMatch(r.dicho, /^AVISO\s+app/m, "no es una falla de la instalación");
+    assert.equal(c.puesta(), "0.1.2");
+    assert.equal(await c.contesta(), "0.1.2");
+    assert.equal(versionDe(path.join(c.preparada, "anterior", "app", "package.json")), "0.1.1");
   } finally {
     c.bajar();
   }
