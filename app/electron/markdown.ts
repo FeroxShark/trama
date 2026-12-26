@@ -436,6 +436,3 @@ export const cifrasDe = (l: Lista): number => (l.tipo === "ol" ? String((l.desde
 
 /** Lo mismo para las listas sueltas de un mensaje: todas llevan el margen de la más larga, así el texto arranca en la misma columna. */
 export const cifrasDelMensaje = (bs: Bloque[]): number => Math.max(0, ...bs.map((b) => (b.tipo === "ol" || b.tipo === "ul" ? cifrasDe(b) : 0)));
-
-/** Lo que lleva el `<ol>`: nada mientras los números entren en el margen de siempre. */
-export const margenNumeros = (cifras: number): { "data-cifras"?: number; style?: object } => (cifras > 2 ? { "data-cifras": cifras, style: { "--cifras": cifras } } : {});
