@@ -2,7 +2,7 @@
 // otra corrida toma el puesto, y `--ramas` y `--descartar` no mienten. Repos inventados en una carpeta temporal.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -394,3 +394,31 @@ test("descartar una rama con un rebase a medias: git se niega, sale 1 y no borra
   assert.doesNotMatch(s.io(), /pa: descartada/);
   assert.equal(existsSync(path.join(s.pa.state, "integradas.tsv")), false);
 });
+
+// ---- retomar algo a medias con un modelo de afuera: no hereda los secretos que enlazó Claude
+
+for (const [motor, modelo, saca] of [["codex", "codex:gpt-6.2-sol-high", true], ["ollama", "ollama:gpt-oss:120b-cloud", true], ["claude", "claude-opus-5-5", false]] as const) {
+  test(`retomar un rebase a medias con ${modelo}: ${saca ? "saca .env, CLAUDE.local.md y settings.local.json que puso pa" : "deja los enlaces"}, sin tocar HEAD ni lo a medias`, async () => {
+    const s = armar();
+    writeFileSync(path.join(s.git("rev-parse", "--absolute-git-dir").sal, "info", "exclude"), ".env\nCLAUDE.local.md\n.claude/\nnotas.local.md\n");
+    pon(s.ruta, ".env", "CLAVE=1\n");
+    pon(s.ruta, "CLAUDE.local.md", "local\n");
+    mkdirSync(path.join(s.ruta, ".claude"));
+    pon(s.ruta, path.join(".claude", "settings.local.json"), "{}\n");
+    const { wt } = await corrida(s); // Claude: enlaza los tres
+    assert.equal(lstatSync(path.join(wt, ".env")).isSymbolicLink(), true);
+    chocar(s, wt, "rebase");
+    // uno propio del worker (no es enlace) no se toca
+    rmSync(path.join(wt, "CLAUDE.local.md"));
+    pon(wt, "CLAUDE.local.md", "del worker\n");
+    const antes = foto(s, wt);
+    const t = await prepararWorktree({ ...s.proy(DOS), motor, modelo }, UNO, "1");
+    assert.equal(t.codigo, 0, s.io());
+    assert.equal(t.aMedias, "rebase");
+    assert.deepEqual(foto(s, wt), antes, s.io());
+    assert.equal(existsSync(path.join(wt, ".env")), !saca);
+    assert.equal(existsSync(path.join(wt, ".claude", "settings.local.json")), !saca);
+    assert.equal(readFileSync(path.join(wt, "CLAUDE.local.md"), "utf8"), "del worker\n");
+    assert.equal(readFileSync(path.join(s.ruta, ".env"), "utf8"), "CLAVE=1\n");
+  });
+}

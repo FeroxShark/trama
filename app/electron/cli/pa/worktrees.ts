@@ -263,6 +263,14 @@ export async function suciosDe(x: Proyecto, ruta: string): Promise<string[]> {
 
 /** Los archivos y carpetas sueltos que se comparten con el tree principal (además de los node_modules). */
 const COMPARTIDOS_CLAUDE = [".venv", ".env", "CLAUDE.local.md", ".claude/settings.local.json"];
+/** Los compartidos que sólo lleva un worker que corre en la máquina con el binario `claude`: secretos e instrucciones locales. */
+const SECRETOS_CLAUDE = COMPARTIDOS_CLAUDE.filter((f) => f !== ".venv");
+
+/** ¿Ese motor y modelo llevan `.env` y las instrucciones locales? Sólo Claude y un Ollama que corre en la máquina (no los `…-cloud`). */
+export const llevaSecretos = (motor = "", modelo = ""): boolean => {
+  const m = motor || "claude";
+  return m === "claude" || (m === "ollama" && !esOllamaNube(modelo));
+};
 
 /** Los node_modules del tree principal hasta profundidad 3 (`find -maxdepth 3 -type d -name node_modules -prune`), relativos. */
 function nodeModules(raiz: string, tipo: "dir" | "link"): string[] {
@@ -381,8 +389,7 @@ export function enlazarCaches(x: Proyecto, ppal: string, wt: string, motor = x.m
       /* como el `ln -s` del bash: si no se puede, sigue */
     }
   }
-  const m = motor || "claude";
-  const lista = m === "claude" || (m === "ollama" && !esOllamaNube(modelo)) ? COMPARTIDOS_CLAUDE : [".venv"];
+  const lista = llevaSecretos(motor, modelo) ? COMPARTIDOS_CLAUDE : [".venv"];
   for (const f of lista) {
     const de = path.join(ppal, f);
     const a = path.join(wt, f);
@@ -413,17 +420,20 @@ function esCopiaDe(de: string, a: string): boolean {
 /**
  * `desenlazar_caches`: saca del worktree los enlaces que puso enlazarCaches, SIEMPRE antes de tocar HEAD (commit huérfano,
  * checkout). En Windows, los `.env` y compañía que quedaron como hardlink o copia también se sacan si son iguales a los del tree
- * principal y git no los trackea (`ppal` hace falta para eso).
+ * principal y git no los trackea (`ppal` hace falta para eso). Con `soloSecretos`, sólo `.env`, `CLAUDE.local.md` y
+ * `.claude/settings.local.json` (los node_modules y `.venv` quedan): para un modelo que corre afuera sin tocar HEAD. Nunca en el
+ * tree principal: ahí están los originales.
  */
-export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta): Promise<void> {
-  for (const rel of nodeModules(wt, "link")) {
+export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o: { soloSecretos?: boolean } = {}): Promise<void> {
+  if (path.resolve(wt) === path.resolve(ppal) || (real(wt) && real(wt) === real(ppal))) return;
+  for (const rel of o.soloSecretos ? [] : nodeModules(wt, "link")) {
     try {
       borrarSinSeguir(path.join(wt, rel));
     } catch {
       /* rm -f */
     }
   }
-  for (const f of COMPARTIDOS_CLAUDE) {
+  for (const f of o.soloSecretos ? SECRETOS_CLAUDE : COMPARTIDOS_CLAUDE) {
     const p = path.join(wt, f);
     if (esLink(p)) {
       try {
@@ -954,6 +964,8 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
       rama = suya.rama;
       base = leerCampo(path.join(x.dir, `${retomada}.corrida`), "base");
       x.pa.io.err(`pa: ${path.basename(wt)} quedó a medias (${suya.que}) en la rama ${rama}: entro sin tocar nada.\n`);
+      // commitearHuerfano (el que desenlaza) no corrió: un modelo de afuera no hereda el .env que enlazó Claude. No toca HEAD.
+      if (!llevaSecretos(x.motor, x.modelo)) await desenlazarCaches(x, wt, x.ruta, { soloSecretos: true });
     } else if (await ramaRetomable(x, retomada)) {
       const c = path.join(x.dir, `${retomada}.corrida`);
       rama = leerCampo(c, "rama");
