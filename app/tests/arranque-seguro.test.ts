@@ -166,6 +166,11 @@ test("instalando: en fase instalando, con el instalador vivo o el archivo recien
   assert.equal(instalandoAhora(archivo, Date.now()), false, "un nada viejo no es una instalación");
 });
 
+test("instalandoSegun: un archivo escrito en este mismo milisegundo cuenta como recién escrito", () => {
+  assert.equal(instalandoSegun({ fase: "instalando" }, 5_000.75, 5_000), true);
+  assert.equal(instalandoSegun({ fase: "instalando" }, 5_001, 5_000), false, "uno del futuro de verdad, no");
+});
+
 /**
  * Una instalación de mentira (carpeta) que andaba en 0.2.25 y acaba de pasar a 0.2.26. `arrancar` es un proceso nuevo de la 0.2.26:
  * atiende las señales (como main.ts, antes de alArrancar) sobre un `process` falso y devuelve si volvió a la anterior.

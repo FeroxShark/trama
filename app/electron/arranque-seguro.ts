@@ -129,7 +129,10 @@ export function instalandoSegun(j: unknown, mtimeMs: number | null, ahora: numbe
   const { fase, pid } = j as Record<string, unknown>;
   if (fase === "esperando") return false;
   if (fase === "instalando" && typeof pid === "number" && Number.isInteger(pid) && pid > 0 && vivo(pid)) return true;
-  return mtimeMs !== null && ahora - mtimeMs >= 0 && ahora - mtimeMs < ARRANQUE_MAX_MS;
+  if (mtimeMs === null) return false;
+  // La fecha del archivo trae fracciones de milisegundo y `Date.now()` no: recién escrito, sin redondear quedaría «en el futuro».
+  const hace = ahora - Math.floor(mtimeMs);
+  return hace >= 0 && hace < ARRANQUE_MAX_MS;
 }
 /** `instalandoSegun` con el archivo del disco (si no está o está roto: no se instala). */
 export function instalandoAhora(archivo: string, ahora: number): boolean {
