@@ -227,7 +227,7 @@ export interface OpcionesUso {
   graciaTermMs?: number;
   /** Plazo tras el segundo corte antes de terminar el árbol con SIGKILL (default: 5 s). */
   graciaKillMs?: number;
-  /** Mínimo (s) entre dos consultas de lectura fresca cuando falla o sigue incompleta (default: 120 s). */
+  /** Mínimo (s) entre dos consultas de lectura fresca cuando falla (default: 120 s; entre las que salen bien, 90 s). */
   reintentoUsoS?: number;
   /** Tope (ms) de la consulta `get_usage` (default: 20 s). */
   timeoutPedirMs?: number;
@@ -1251,10 +1251,16 @@ const USO_SALIR_MS = 2000;
 const USO_GRACIA_TERM_MS = 5000;
 const USO_GRACIA_KILL_MS = 5000;
 const USO_REINTENTO_S = 120;
+/** Desde este porcentaje, una lectura de más de `USO_CERCA_S` ya no alcanza: el 100 % (y el gasto extra) puede estar encima. */
+const USO_CERCA_PCT = 90;
+const USO_CERCA_S = 90;
+/** Una marca de «estoy pidiendo» más vieja que esto quedó de un proceso muerto. */
+const USO_MARCA_VIEJA_MS = 60_000;
 
 /**
  * ¿Falta una lectura fresca para decidir si ese modelo de Claude está al 100 %?
  * Sin lectura en disco, o con alguna ventana relevante de hace más de `frescaS` s: sí, hay que pedir una nueva antes de decidir.
+ * También si una ventana sin reiniciar está en 90 % o más y su lectura tiene más de 90 s.
  */
 export function usoNecesitaRefresco(l: Lectura | null, modelo: string, ahora: number, frescaS = USO_FRESCO_S): boolean {
   if (!l) return true;
@@ -1267,7 +1273,40 @@ export function usoNecesitaRefresco(l: Lectura | null, modelo: string, ahora: nu
     if (g && m.includes(g)) vistas.push(x);
   }
   if (!vistas.length) return true;
-  return vistas.some((x) => ahora - x.ts > frescaS);
+  return vistas.some((x) => ahora - x.ts > frescaS || (x.pct >= USO_CERCA_PCT && (x.resets_at === null || x.resets_at > ahora) && ahora - x.ts > USO_CERCA_S));
+}
+
+/**
+ * Marca por cuenta para que los workers no pidan el uso a la vez (creada con `wx` en el estado de `pa`).
+ * Devuelve cómo soltarla, o null si otro está pidiendo. Si no se puede escribir, se pide igual: es peor pagar extra.
+ */
+function marcarPedido(estado: string, cuenta: string): (() => void) | null {
+  const archivo = path.join(estado, `uso-pidiendo.${(cuenta || "claude").replace(/[^\w.-]/g, "_")}`);
+  for (let intento = 0; intento < 2; intento++) {
+    try {
+      mkdirSync(estado, { recursive: true });
+      closeSync(openSync(archivo, "wx"));
+      let suelta = false;
+      return () => {
+        if (suelta) return;
+        suelta = true;
+        try {
+          rmSync(archivo, { force: true });
+        } catch {
+          /* vence sola */
+        }
+      };
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") break;
+      try {
+        if (Date.now() - statSync(archivo).mtimeMs <= USO_MARCA_VIEJA_MS) return null;
+        rmSync(archivo, { force: true });
+      } catch {
+        return null; // la soltaron justo: a la próxima mirada está la lectura del otro
+      }
+    }
+  }
+  return () => {};
 }
 
 /** Guarda una lectura fresca de Claude en el `uso.json` de esa cuenta, mezclada con lo que había. Nunca tira. */
@@ -1487,6 +1526,8 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
     let activo = true;
     let pidiendo = false;
     let ultimoPedidoS = 0;
+    let pausaS = 0;
+    let soltarMarca: (() => void) | null = null;
     let tSegundo: NodeJS.Timeout | undefined;
     let tKill: NodeJS.Timeout | undefined;
     let abortarUso: AbortController | null = null;
@@ -1588,7 +1629,12 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
         return;
       }
       if (!pedirFn || pidiendo || !usoNecesitaRefresco(uso, c.modelo, ahora, USO_FRESCO_S)) return;
-      if (ultimoPedidoS > 0 && ahora - ultimoPedidoS < reintentoUsoS) return;
+      if (ultimoPedidoS > 0 && ahora - ultimoPedidoS < pausaS) return;
+      const soltar = marcarPedido(pa.state, c.cuenta);
+      if (!soltar) return;
+      // Otro worker pudo guardar su lectura entre la mirada de arriba y la marca.
+      if (!usoNecesitaRefresco(leerUsoClaude(pa.state, c.cuenta, pa.env, pa.home), c.modelo, ahora, USO_FRESCO_S)) return soltar();
+      soltarMarca = soltar;
       pidiendo = true;
       const ac = new AbortController();
       abortarUso = ac;
@@ -1597,8 +1643,11 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
           pidiendo = false;
           if (abortarUso === ac) abortarUso = null;
           ultimoPedidoS = relojAhoraS();
-          if (!activo || matado || !l.hijo || l.topeUso || !nueva) return;
+          pausaS = nueva ? USO_CERCA_S : reintentoUsoS;
+          if (!activo || matado || !l.hijo || l.topeUso || !nueva) return soltar();
+          // La marca se suelta recién con la lectura en disco, para que la use el otro.
           await guardarUsoFresco(pa, c.cuenta, nueva);
+          soltar();
           if (!activo || matado || !l.hijo || l.topeUso) return;
           const topeNuevo = usoAlTope(nueva, c.modelo, relojAhoraS(), USO_FRESCO_S);
           if (topeNuevo) detenerPorTope(topeNuevo);
@@ -1607,6 +1656,8 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
           pidiendo = false;
           if (abortarUso === ac) abortarUso = null;
           ultimoPedidoS = relojAhoraS();
+          pausaS = reintentoUsoS;
+          soltar();
         },
       );
     };
@@ -1620,6 +1671,7 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
       clearTimeout(tKill);
       abortarUso?.abort();
       abortarUso = null;
+      soltarMarca?.();
     };
   };
 

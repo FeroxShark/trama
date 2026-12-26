@@ -3,7 +3,7 @@
 // (Fable) frena sólo a esa familia. Claude y reparto son de mentira: no se llama a ningún modelo.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test as testTodos } from "node:test";
@@ -242,11 +242,13 @@ async function simularUso(o: {
   pid?: number;
   usoInicial?: { h5?: V; sem?: V; fable?: V };
   uso: OpcionesUso;
+  /** Estado de `pa` compartido entre dos workers (default: uno propio). */
+  estado?: string;
   pasos: (ctx: { estado: string; salir: (rc: number) => void }) => Promise<void> | void;
 }) {
   const base = path.join(raiz, `sim-${n++}`);
   const proy = path.join(base, "proy");
-  const estado = path.join(base, "estado");
+  const estado = o.estado ?? path.join(base, "estado");
   mkdirSync(proy, { recursive: true });
   mkdirSync(estado, { recursive: true });
   if (o.usoInicial) usar(estado, o.usoInicial);
@@ -482,6 +484,121 @@ test("en Linux sin starttime del proceso no manda SIGKILL a ciegas, y con lectur
     },
   });
   assert.equal(r2.rc, 0, r2.avisos);
+});
+
+/** Deja correr el disco hasta que se cumpla (con `mock.timers` no sirve esperar por reloj). */
+async function girar(cond: () => boolean) {
+  const tope = Date.now() + 10_000;
+  while (!cond() && Date.now() < tope) await new Promise((r) => setImmediate(r));
+  assert.ok(cond(), "no se cumplió");
+}
+
+const lectura = (pct: number, ts: number) => ({ five_hour: { pct, resets_at: ts + 3600, ts, oficial: true }, seven_day: null });
+const usoGuardado = (estado: string) => (JSON.parse(readFileSync(path.join(estado, "uso.json"), "utf8")) as { five_hour: { ts: number } }).five_hour.ts;
+const plat = process.platform === "win32" ? "win32" as const : "linux" as const;
+const deMentira = (pid: number) => ({ mirarMs: 1000, inicioDe: () => `t-${pid}`, vivo: () => true, senal: () => {}, matarArbol: () => {} });
+const marcaDe = (estado: string) => path.join(estado, "uso-pidiendo.claude");
+
+testTodos("usoNecesitaRefresco: desde el 90 % una lectura de más de 90 s ya no alcanza", () => {
+  const t = 1_700_000_000;
+  const v = (pct: number, hace: number, en = 3600) => ({ five_hour: { pct, resets_at: t + en, ts: t - hace }, seven_day: null });
+  assert.equal(usoNecesitaRefresco(v(98, 120), "claude-sonnet-5-5", t), true);
+  assert.equal(usoNecesitaRefresco(v(90, 91), "claude-sonnet-5-5", t), true);
+  assert.equal(usoNecesitaRefresco(v(98, 90), "claude-sonnet-5-5", t), false);
+  assert.equal(usoNecesitaRefresco(v(89, 120), "claude-sonnet-5-5", t), false);
+  assert.equal(usoNecesitaRefresco(v(98, 120, -5), "claude-sonnet-5-5", t), false, "esa ventana ya se reinició");
+  const conFable = { ...v(10, 5), por_modelo: [{ modelo: "Fable", pct: 98, resets_at: t + 3600, ts: t - 120 }] };
+  assert.equal(usoNecesitaRefresco(conFable, "claude-fable-5-2", t), true);
+  assert.equal(usoNecesitaRefresco(conFable, "claude-sonnet-5-5", t), false, "la ventana de otra familia no cuenta");
+});
+
+testTodos("un 98 % de hace 120 s se vuelve a pedir, con 90 s entre pedidos que salen bien; un 60 % no pide nada", async (tc) => {
+  tc.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  for (const [pct, esperados] of [[98, 1], [60, 0]] as const) {
+    let pedidos = 0;
+    let reloj = ahoraS();
+    await simularUso({
+      plat,
+      pid: 46000,
+      usoInicial: { h5: { pct, hace: 120 } },
+      uso: { ...deMentira(46000), reintentoUsoS: 120, ahoraS: () => reloj, pedir: async () => (pedidos++, lectura(98, reloj)) },
+      pasos: async ({ estado, salir }) => {
+        tc.mock.timers.tick(1000);
+        assert.equal(pedidos, esperados);
+        if (esperados) {
+          await girar(() => usoGuardado(estado) === reloj && !existsSync(marcaDe(estado)));
+          reloj += 89;
+          tc.mock.timers.tick(1000);
+          assert.equal(pedidos, 1);
+          reloj += 2;
+          tc.mock.timers.tick(1000);
+          assert.equal(pedidos, 2);
+          await girar(() => !existsSync(marcaDe(estado)));
+        }
+        salir(0);
+      },
+    });
+  }
+});
+
+testTodos("dos workers de la misma cuenta a la vez: un solo pedido, y el otro usa la lectura guardada", async (tc) => {
+  // sólo el reloj que mira el uso: al arrancar dos a la vez, uno espera al otro con `setTimeout`
+  tc.mock.timers.enable({ apis: ["setInterval"] });
+  const estado = path.join(raiz, `dos-${n++}`);
+  const reloj = ahoraS();
+  let pedidos = 0;
+  let contestar = () => {};
+  const salidas: ((rc: number) => void)[] = [];
+  const uno = (pid: number) => simularUso({
+    plat,
+    pid,
+    estado,
+    usoInicial: { h5: { pct: 98, hace: 120 } },
+    uso: {
+      ...deMentira(pid),
+      ahoraS: () => reloj,
+      pedir: () => (pedidos++, new Promise((r) => (contestar = () => r(lectura(98, reloj))))),
+    },
+    pasos: ({ salir }) => void salidas.push(salir),
+  });
+  const todos = [uno(47000), uno(47001)];
+  await girar(() => salidas.length === 2);
+  tc.mock.timers.tick(1000);
+  assert.equal(pedidos, 1);
+  tc.mock.timers.tick(1000);
+  assert.equal(pedidos, 1, "con el pedido en vuelo nadie pide otro");
+  contestar();
+  await girar(() => usoGuardado(estado) === reloj && !existsSync(marcaDe(estado)));
+  tc.mock.timers.tick(1000);
+  assert.equal(pedidos, 1);
+  salidas.forEach((s) => s(0));
+  await Promise.all(todos);
+});
+
+testTodos("la marca de pedido en curso: una fresca frena, una de más de 60 s no, y se borra al terminar el worker", async (tc) => {
+  tc.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  for (const [haceS, esperados] of [[0, 0], [61, 1]] as const) {
+    const estado = path.join(raiz, `marca-${n++}`);
+    mkdirSync(estado, { recursive: true });
+    writeFileSync(marcaDe(estado), "");
+    const cuando = new Date(Date.now() - haceS * 1000);
+    utimesSync(marcaDe(estado), cuando, cuando);
+    let pedidos = 0;
+    await simularUso({
+      plat,
+      pid: 48000,
+      estado,
+      usoInicial: { h5: { pct: 98, hace: 120 } },
+      // nunca contesta: el worker termina con el pedido en vuelo
+      uso: { ...deMentira(48000), pedir: () => (pedidos++, new Promise<null>(() => {})) },
+      pasos: ({ salir }) => {
+        tc.mock.timers.tick(1000);
+        assert.equal(pedidos, esperados);
+        salir(0);
+      },
+    });
+    assert.equal(existsSync(marcaDe(estado)), esperados === 0, "sólo queda la ajena");
+  }
 });
 
 // ------------------------------------------------------------------------------------------------ lanzar
