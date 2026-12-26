@@ -212,6 +212,8 @@ es_preparada() { [[ "$1" == "$DATOS/preparada/"?* && "${1#"$DATOS/preparada/"}" 
 # Borra una carpeta nuestra; la marca, al final (si se corta, lo que quede se sigue pudiendo borrar). Una que no tiene la marca no se toca.
 borrar_preparada() {
   es_preparada "$1" || return 1
+  # Primero: cortado a medio borrar, `recuperar_anterior` no tiene que tomar esto por la versión de antes.
+  rm -f -- "$1/.sale"
   find "$1" -mindepth 1 -maxdepth 1 ! -name "$MARCA" -exec rm -rf -- {} + 2>/dev/null
   rm -rf -- "$1"
 }
@@ -344,6 +346,7 @@ poner_app() {
     red_de_arranque "$nueva"
     # Por si la luz se corta entre el cambio y `guardar_anterior` (ver `recuperar_anterior`): en esta carpeta queda la de antes.
     : >"$1/.sale" && printf '%s\n' "${1##*/}" >"$nueva/.por-guardar" || return 1
+    timeout 60 sync -f "$nueva" 2>/dev/null || true
     intercambiar "$nueva" "$INSTALADA" || return 1
     guardar_anterior "$1"
     rm -f "$INSTALADA/.por-guardar" "$ANTERIOR/.sale"
@@ -371,6 +374,10 @@ recuperar_anterior() {
   local dir NODE="${NODE:-$(command -v node 2>/dev/null || true)}"
   [[ -f "$INSTALADA/.por-guardar" ]] || return 0
   dir="$DATOS/preparada/$(head -n 1 "$INSTALADA/.por-guardar")"
+  # Vacía (un corte sin llegar al disco): la carpeta se reconoce por su `.sale`.
+  if [[ "$dir" == "$DATOS/preparada/" ]]; then
+    for dir in "$DATOS"/preparada/*; do [[ "$dir" != "$ANTERIOR" && -e "$dir/.sale" ]] && break; done
+  fi
   if [[ -e "$dir/.sale" ]] && es_preparada "$dir"; then
     # Sin cambio de una son tres mudanzas: cortada antes de la última, la de antes se llama app.vieja.
     [[ -e "$dir/app" || ! -d "$dir/app.vieja" ]] || mv -T -- "$dir/app.vieja" "$dir/app"
@@ -480,10 +487,26 @@ sumar_al_registro() {
 }
 # El motor nuevo no atiende: vuelve la carpeta de antes (con sus node_modules y su Electron) y la unit que había. Se hace una sola vez y sale
 # con error. No toca nada de la persona: sólo la carpeta de la app y la unit que genera este script.
+# La que se acaba de sacar deja de ser «respaldo» y «anterior» en arranque.json: la 0.4.2 y la 0.4.3 la tomaban como a dónde volver.
+olvidar_en_arranque() {
+  local reg="${HILOS_STATE:-$HOME/.local/state/hilos}/arranque.json" NODE="${NODE:-$(command -v node 2>/dev/null || true)}"
+  [[ -f "$reg" && -n "$NODE" && -n "$1" ]] || return 0
+  "$NODE" -e '
+    const fs = require("fs");
+    const [reg, version] = process.argv.slice(1);
+    const e = JSON.parse(fs.readFileSync(reg, "utf8"));
+    for (const k of ["respaldo", "anterior"]) if (e[k]?.version === version) e[k] = null;
+    fs.writeFileSync(reg + ".tmp", JSON.stringify(e));
+    fs.renameSync(reg + ".tmp", reg);
+  ' "$reg" "$1" 2>/dev/null || aviso "app: no pude limpiar $reg"
+}
+
 volver_atras() {
-  local unit="$UNITS/trama-motor.service" como="ya está andando"
+  local unit="$UNITS/trama-motor.service" como="ya está andando" sacada
+  sacada="$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$INSTALADA/package.json" 2>/dev/null | head -n 1)"
   intercambiar "$ANTERIOR/app" "$INSTALADA" || { aviso "app: el motor nuevo no contestó y no pude volver a la versión de antes (quedó en $ANTERIOR/app)"; exit 1; }
   rm -f "$INSTALADA/.sin-confirmar" "$INSTALADA/.reinicio-pendiente"
+  olvidar_en_arranque "$sacada"
   # Antes de reiniciar: el motor de antes lo lee al arrancar.
   (( ! CONFIRMAR )) || sumar_al_registro "AVISO  app: la versión nueva no arrancó, el motor no contestó: volví a la versión de antes"
   if [[ -s "$ANTERIOR/unidad" ]] && ! cmp -s "$ANTERIOR/unidad" "$unit"; then

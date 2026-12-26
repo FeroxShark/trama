@@ -9,7 +9,7 @@
 // El AppImage no tiene instalador dentro de la app (lo reemplaza quien lo baja): se copia a sí mismo cuando llega a ventana lista
 // (la carpeta también, así una actualización a mano deja a dónde volver). Y la carpeta tiene Actualizar (actualizacion-trama.ts), que
 // copia antes de correr el instalador.
-import { copyFile, chmod, cp, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { copyFile, chmod, cp, mkdir, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { alArrancar, alSalirAProposito, alTiempoAgotado, alVentanaLista, alVolver, ARRANQUE_MAX_MS, conRespaldo, resumen, sinAviso, type Almacen, type Aviso, type Copia, type Estado, type Motivo } from "./arranque-seguro.ts";
@@ -225,8 +225,24 @@ export function crearVersionAnterior(d: Deps) {
   async function alVentanaListaProceso(): Promise<void> {
     if (!d.inst) return;
     reloj?.cancelar();
-    await d.almacen.cambiar(alVentanaLista);
+    const puesta = await esLaPuesta();
+    // Confirmada como buena: si estaba rechazada (la reinstalaron a mano y anda), deja de estarlo.
+    await d.almacen.cambiar((e) => {
+      const s = alVentanaLista(e);
+      return puesta && s.rechazada === d.version ? { ...s, rechazada: null } : s;
+    });
     await guardarAntes();
+  }
+
+  /** ¿Lo que está en el disco es lo que corre? Una ventana que quedó abierta después de una vuelta atrás, no. */
+  async function esLaPuesta(): Promise<boolean> {
+    if (!d.inst) return false;
+    try {
+      if (d.inst.tipo === "appimage") return (await stat(d.inst.ruta)).mtimeMs <= (d.inicio ?? Date.now() - process.uptime() * 1000) + 2000;
+      return JSON.parse(await readFile(path.join(d.inst.app, "package.json"), "utf8")).version === d.version;
+    } catch {
+      return false;
+    }
   }
 
   /** Guarda la versión que corre como respaldo, si todavía no está (antes de instalar la siguiente). Nunca rechaza. */
@@ -234,7 +250,7 @@ export function crearVersionAnterior(d: Deps) {
     if (!d.inst) return;
     try {
       const e = d.almacen.leer();
-      if (d.inst.tipo === "appimage" && (await stat(d.inst.ruta)).mtimeMs > (d.inicio ?? Date.now() - process.uptime() * 1000) + 2000) return;
+      if (d.inst.tipo === "appimage" && !(await esLaPuesta())) return;
       if (e.respaldo?.version === d.version && (await copiaExiste(e.respaldo))) return;
       const c = await guardarCopia(d.inst, d.version, d.base, ahora());
       const s = await d.almacen.cambiar((x) => conRespaldo(x, c));

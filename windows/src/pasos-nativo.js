@@ -11,6 +11,10 @@
 
 const { createHash, randomBytes } = require("node:crypto");
 const { ErrorPaso, parsearEstado, ultimasLineas, OLLAMA_URL } = require("./pasos-comun");
+const { BLOQUEOS } = require("./disco-instalacion");
+
+// Latidos de la copia, cada 20 s: 4 minutos, más que los topes de los dos programas que se esperan (2 + 1).
+const LATIDOS_MAX = 12;
 const { MOTOR_URL_NATIVO, comandoArranque } = require("./nativo");
 const { traductor } = require("./ui/textos");
 
@@ -114,7 +118,8 @@ function crearAsistenteNativo(deps) {
     },
     async copiar(emit) {
       if (!payload.version || !disco.existe(payload.dir)) throw new ErrorPaso("instalar", t("falla.sinArchivos"), t("falla.faltaRuta", { ruta: payload.dir }));
-      const noPude = (a, e) => new ErrorPaso("instalar", t("falla.copiar"), `${a}: ${e.message}`);
+      // Con el código del disco: con él, version-anterior.js sabe que no es la versión la que está rota.
+      const noPude = (a, e) => Object.assign(new ErrorPaso("instalar", t("falla.copiar"), `${a}: ${e.message}`), { code: e.code });
       // El total se sabe antes de empezar: el avance es de bytes copiados, entre las tres carpetas.
       const medidas = new Map();
       let total = 0;
@@ -165,15 +170,15 @@ function crearAsistenteNativo(deps) {
       if (sinReemplazar.length) {
         const nombres = sinReemplazar.slice(0, 3).map((x) => x.ruta.split(/[\\/]/).slice(-2).join("\\"));
         const archivos = sinReemplazar.length > 3 ? t("falla.yMas", { archivos: nombres.join(", "), n: sinReemplazar.length - 3 }) : nombres.join(", ");
-        throw new ErrorPaso(
-          "instalar",
-          t("falla.reemplazar", { archivos }),
-          sinReemplazar.map((x) => `${x.ruta}: ${x.motivo}`).join("\n"),
-        );
+        const error = new ErrorPaso("instalar", t("falla.reemplazar", { archivos }), sinReemplazar.map((x) => `${x.ruta}: ${x.motivo}`).join("\n"));
+        const enUso = sinReemplazar.find((x) => BLOQUEOS.has(x.motivo) || x.motivo === "ENOSPC");
+        throw Object.assign(error, { code: enUso?.motivo });
       }
       emit({ tipo: "linea", texto: t("linea.hooks") });
       // Con un latido: en una PC lenta estos dos callan más que el plazo para dar por rota la versión nueva (version-anterior.js).
-      const latido = setInterval(() => emit({ tipo: "latido" }), 20_000);
+      // Con tope: si un proceso nieto retiene la salida, el programa no «cierra» nunca, y el plazo tiene que poder vencer.
+      let latidos = 0;
+      const latido = setInterval(() => (++latidos > LATIDOS_MAX ? clearInterval(latido) : emit({ tipo: "latido" })), 20_000);
       try {
         const r = await correrCli("instalar-nativo", [], { timeoutMs: 120000 });
         for (const l of String(r.stdout).split(/\r?\n/).filter(Boolean)) emit({ tipo: "linea", texto: l });

@@ -446,7 +446,7 @@ test("el asistente falla copiando (un archivo en uso): no corre ningún plazo mi
 });
 
 test("también si lo que falla copiando no es un error del paso; un motor que no arranca sí deja el plazo corriendo", async () => {
-  const roto = banco({ supervisor: { parar: async () => { throw new Error("EPERM"); }, iniciar: async () => {}, esperarVivo: async () => false, estado: () => ({ fase: "parado", ultimo: null }) } });
+  const roto = banco({ supervisor: { parar: async () => { throw Object.assign(new Error("no pude parar el motor"), { code: "EPERM" }); }, iniciar: async () => {}, esperarVivo: async () => false, estado: () => ({ fase: "parado", ultimo: null }) } });
   const a = await conPlazoDeVerdad();
   await assert.rejects(a.v.conPlazo((f) => roto.asistente.avanzar(f), () => {}), (e) => e.paso === "instalar");
   assert.equal(a.plazos.length, 0);
@@ -483,4 +483,37 @@ test("copiando en una PC lenta: mientras corren el instalador y la importación 
   const alFinal = latidos();
   t.mock.timers.tick(600_000);
   assert.equal(latidos(), alFinal, "terminada la copia no late más");
+});
+
+test("sin lugar en el disco copiando: tampoco corre el plazo", async () => {
+  const b = banco();
+  b.resultadoCarpeta = () => { throw Object.assign(new Error("no queda espacio"), { code: "ENOSPC" }); };
+  const { v, plazos } = await conPlazoDeVerdad();
+  await assert.rejects(v.conPlazo((f) => b.asistente.avanzar(f), () => {}), (e) => e.paso === "instalar");
+  assert.equal(plazos.length, 0);
+});
+
+test("una versión rota (faltan archivos, node.exe no arranca, el instalador falla) sigue con el plazo: vuelve sola", async () => {
+  const falta = banco({ payload: { dir: "C:\\no-esta", version: "v2" } });
+  const sinNode = banco({ correrCli: async (nombre) => (nombre === "instalar-nativo" ? { code: -1, stdout: "", stderr: "spawn node.exe EACCES" } : { code: 0, stdout: "{}", stderr: "" }) });
+  const incompleta = banco();
+  incompleta.resultadoCarpeta = () => ({ copiados: 0, apartados: [], sinReemplazar: [{ ruta: "C:\\x\\app\\a.js", motivo: "ENOENT" }], quitados: 0 });
+  for (const [como, b] of Object.entries({ falta, sinNode, incompleta })) {
+    const { v, plazos } = await conPlazoDeVerdad();
+    await assert.rejects(v.conPlazo((f) => b.asistente.avanzar(f), () => {}), (e) => e.paso === "instalar", como);
+    assert.equal(plazos.length, 1, como);
+  }
+});
+
+test("una copia que no termina nunca (un nieto retiene la salida): el latido tiene tope", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let llego = false;
+  const b = banco({ correrCli: (nombre) => (nombre === "instalar-nativo" ? new Promise(() => (llego = true)) : Promise.resolve({ code: 0, stdout: "{}", stderr: "" })) });
+  const vistos = [];
+  void b.asistente.avanzar((e) => vistos.push(e.tipo));
+  for (let i = 0; i < 200 && !llego; i++) await new Promise(setImmediate);
+  assert.ok(llego);
+  for (let i = 0; i < 180; i++) t.mock.timers.tick(20_000);
+  const n = vistos.filter((x) => x === "latido").length;
+  assert.ok(n >= 9 && n <= 15, `latidos en una hora: ${n}; tiene que cubrir los 3 minutos de sus dos topes y parar`);
 });

@@ -202,4 +202,4 @@ async function limpiarViejos(a, propios, ops) {
   }
 }
 
-module.exports = { mismoArchivo, medir, instalarCarpeta, MANIFIESTO, SUFIJO_VIEJO };
+module.exports = { mismoArchivo, medir, instalarCarpeta, BLOQUEOS, MANIFIESTO, SUFIJO_VIEJO };

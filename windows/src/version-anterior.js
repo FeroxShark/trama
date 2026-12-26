@@ -14,6 +14,10 @@ const fsp = require("node:fs/promises");
 const { promisify } = require("node:util");
 const path = require("node:path");
 const { alArrancar, alSalirAProposito, alTiempoAgotado, alVentanaLista, alVolver, ARRANQUE_MAX_MS, conRespaldo, resumen, sinAviso } = require("./arranque-seguro");
+const { BLOQUEOS } = require("./disco-instalacion");
+
+// Archivo en uso o copia que no se pudo (disco lleno): la versión no está rota, no se vuelve sola.
+const DE_DISCO = new Set([...BLOQUEOS, "ENOSPC"]);
 
 /** La instalación de este proceso: la carpeta de Trama.exe. Sólo existe empaquetada (en desarrollo no hay qué guardar). */
 function instalacionDe({ empaquetada, execPath }) {
@@ -271,7 +275,7 @@ function crearVersionAnterior(d) {
           return r;
         },
         (e) => {
-          if (e?.paso && e.paso !== "motor") this.pausar();
+          if (e?.paso && e.paso !== "motor" && DE_DISCO.has(e.code)) this.pausar();
           throw e;
         },
       );

@@ -612,7 +612,7 @@ export function crearActualizacionTrama(deps: Deps = {}) {
       const pid = typeof j.pid === "number" ? j.pid : undefined;
       if (j.fase === "esperando" && v) act = { fase: "esperando", version: v };
       else if (j.fase === "instalando" && v) act = { fase: "instalando", version: v, ...(pid ? { pid } : {}), ...(vueltaValida(j.vuelta) ? { vuelta: vueltaValida(j.vuelta) } : {}), ...(pasoActValido(j.paso) ? { paso: j.paso } : {}), ...(typeof j.desde === "number" && Number.isFinite(j.desde) ? { desde: j.desde } : {}), ...(typeof j.ultima === "number" && Number.isFinite(j.ultima) ? { ultima: j.ultima } : {}), ...(typeof j.registro === "string" && j.registro ? { registro: j.registro } : {}), ...(j.tiempos ? { tiempos: tiemposValidos(j.tiempos) } : {}) };
-      else if (j.fase === "hecho" && v) act = { fase: "hecho", version: v };
+      else if (j.fase === "hecho" && v) act = { fase: "hecho", version: v, ...(vueltaValida(j.vuelta) ? { vuelta: vueltaValida(j.vuelta) } : {}) };
       else if (j.fase === "error" && typeof j.error === "string") act = { fase: "error", error: j.error, ...(typeof j.cortada === "string" && j.cortada ? { cortada: j.cortada } : {}), ...(vueltaValida(j.vuelta) ? { vuelta: vueltaValida(j.vuelta) } : {}) };
       else act = { fase: "nada" };
     } catch {
@@ -654,16 +654,18 @@ export function crearActualizacionTrama(deps: Deps = {}) {
         if (llego) await anotarTiempos(cerrarPaso(e.tiempos, e.paso, e.desde));
         // Cortada sin saber cómo terminó: se anota cuál era, por si la vuelta atrás se cuenta después.
         const cortada = !llego && !falla ? { cortada: e.version, ...(e.vuelta ? { vuelta: e.vuelta } : {}) } : {};
-        await poner(llego ? { fase: "hecho", version: e.version } : { fase: "error", error: falla ?? textoT("main.tramaInterrumpida"), ...cortada });
+        const hecho = { fase: "hecho" as const, version: e.version, ...(e.vuelta ? { vuelta: e.vuelta } : {}) };
+        await poner(llego ? hecho : { fase: "error", error: falla ?? textoT("main.tramaInterrumpida"), ...cortada });
         if (!llego) await volverCheckout(e.version, e.vuelta);
       }
-    } else if (e.fase === "error" && e.cortada) {
+    } else if ((e.fase === "error" && e.cortada) || (e.fase === "hecho" && comparar(e.version, normal(instaladaDe())) > 0)) {
       // trama-confirmar.service suma su aviso al registro cuando termina, que puede ser después de que un motor ya la cerró.
+      const version = e.fase === "hecho" ? e.version : e.cortada!;
       const salida = await readFile(registro, "utf8").catch(() => "");
       if (volvioAtras(salida)) {
-        await rechazar(e.cortada).catch(silencio("actualizacion-trama"));
-        await volverCheckout(e.cortada, e.vuelta);
-        await poner({ fase: "error", error: falloDelInstalador(salida) ?? e.error });
+        await rechazar(version).catch(silencio("actualizacion-trama"));
+        await volverCheckout(version, e.vuelta);
+        await poner({ fase: "error", error: falloDelInstalador(salida) ?? textoT("main.tramaInterrumpida") });
       }
     }
     return publico(act ?? e);

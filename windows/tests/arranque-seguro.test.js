@@ -381,3 +381,10 @@ test("una copia de respaldo cortada por la mitad no queda como respaldo; la pró
   assert.equal(fs.readFileSync(path.join(c.ruta, "Trama.exe"), "utf8"), "exe 0.2.30");
   assert.deepEqual(fs.readdirSync(base), ["Trama-0.2.30"]);
 });
+
+test("reglas: la rechazada que se reinstaló a mano y anda vuelve a servir de «anterior»", () => {
+  let e = { ...R.estadoVacio(), rechazada: "0.2.26" };
+  e = R.alVentanaLista(R.alArrancar(e, "0.2.26", 1).estado);
+  e = R.alArrancar(R.conRespaldo(e, copia("0.2.26")), "0.2.27", 2).estado;
+  assert.equal(e.anterior?.version, "0.2.26");
+});

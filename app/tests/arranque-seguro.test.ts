@@ -322,3 +322,29 @@ test("la versión que el instalador sacó no queda como «anterior», se rechace
   assert.equal(conRechazada(e, "0.2.25").anterior, null, "y si la rechazada ya era la «anterior», se borra");
   assert.equal(conRechazada(e, "0.2.99").anterior?.version, "0.2.25", "lo de otras versiones queda");
 });
+
+test("una versión rechazada que se reinstala a mano y anda deja de estarlo; la que sigue puede volver a ella", async () => {
+  const casa = mkdtempSync(path.join(os.tmpdir(), "trama-reinstala-"));
+  const app = path.join(casa, ".local", "share", "trama", "app");
+  for (const p of ["dist", "dist-electron"]) mkdirSync(path.join(app, p), { recursive: true });
+  const poner = (v: string) => writeFileSync(path.join(app, "package.json"), JSON.stringify({ version: v }));
+  const almacen = crearAlmacen(path.join(casa, "arranque.json"));
+  const armar = (version: string) => crearVersionAnterior({ almacen, version, inst: { tipo: "carpeta", app }, base: carpetaCopias(casa), reiniciar: () => {}, despues: () => ({ cancelar() {} }) });
+  await almacen.cambiar((e) => conRechazada(e, "0.2.26"));
+
+  // La ventana de la rechazada que quedó abierta dibuja cuando en el disco ya está la de antes: sigue rechazada.
+  poner("0.2.25");
+  const vieja = armar("0.2.26");
+  await vieja.alArrancar();
+  await vieja.alVentanaLista();
+  assert.equal(almacen.leer().rechazada, "0.2.26");
+
+  poner("0.2.26");
+  const otra = armar("0.2.26");
+  await otra.alArrancar();
+  await otra.alVentanaLista();
+  assert.equal(almacen.leer().rechazada, null, "instalada y dibujando: anda");
+  poner("0.2.27");
+  await armar("0.2.27").alArrancar();
+  assert.equal(almacen.leer().anterior?.version, "0.2.26");
+});

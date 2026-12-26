@@ -85,8 +85,16 @@ exec /bin/mv "$@"
 const SYNC = `#!/bin/sh
 [ "$1" = -f ] || exit 0
 if [ -n "$PRUEBA_SYNC_ESPERA" ]; then : >"$PRUEBA_SYNC_ESPERA.llego"; while [ ! -e "$PRUEBA_SYNC_ESPERA" ]; do /bin/sleep 0.05; done; fi
+[ ! -s "$2/.por-guardar" ] || echo "sync con la marca" >>"$PRUEBA_LOG"
 [ -z "$PRUEBA_ROMPE" ] || (cd "$2" && eval "$PRUEBA_ROMPE")
 exit 0
+`;
+/** `rm` de verdad, salvo para cortarse a medio borrar la carpeta de trabajo (ya sin la marca de sin confirmar). */
+const RM = `#!/bin/sh
+if [ "$PRUEBA_FRENA" = borrar ]; then
+  for a; do case "$a" in */preparada/directa/app) /bin/rm -f "$a/.sin-confirmar"; : >"$PRUEBA_FRENADO"; exec sleep 60 ;; esac; done
+fi
+exec /bin/rm "$@"
 `;
 /** Todo lo que hay en una carpeta, con su inodo y su fecha: si algo lo tocó, cambia. */
 function foto(dir: string): string[] {
@@ -108,6 +116,7 @@ function casa(nombre: string) {
   ejecutable(path.join(bin, "systemctl"), SYSTEMCTL);
   ejecutable(path.join(bin, "mv"), MV);
   ejecutable(path.join(bin, "sync"), SYNC);
+  ejecutable(path.join(bin, "rm"), RM);
   ejecutable(path.join(bin, "curl"), "#!/bin/sh\nprintf 200\n"); // nada sale a la red
   const frenado = path.join(dir, "frenado");
   for (const d of ["scripts/instalar.sh", "scripts/registrar-hook.mjs", "systemd", "public/favicon.svg", "public/icon.png"])
@@ -383,6 +392,31 @@ test("cortada entre el cambio y guardar la de antes: la corrida siguiente la gua
     await c.instalar(falla ? { PRUEBA_BUILD_FALLA: "1" } : {});
     assert.equal(versionDe(path.join(c.preparada, "anterior", "app", "package.json")), "0.1.0", siguiente);
   }
+});
+
+test("cortada borrando una versión sin confirmar: la copia buena no se cambia por la medio borrada", { skip: comoRoot }, async () => {
+  const c = casa("borrando");
+  const anterior = () => versionDe(path.join(c.preparada, "anterior", "app", "package.json"));
+  for (const [v, frena] of [["0.1.0", ""], ["0.1.1", ""], ["0.1.2", "reiniciar"], ["0.1.3", "borrar"]]) {
+    c.version(v, { electron: "44.0.0" });
+    await c.instalar(frena ? { PRUEBA_FRENA: frena } : {});
+  }
+  assert.equal(anterior(), "0.1.1");
+  c.version("0.1.4", { electron: "44.0.0" });
+  await c.instalar({ PRUEBA_BUILD_FALLA: "1" });
+  assert.equal(anterior(), "0.1.1");
+});
+
+test("la marca de lo que falta guardar va al disco antes del cambio, y si quedó vacía la copia no se pierde", { skip: comoRoot }, async () => {
+  const c = casa("marca-vacia");
+  c.version("0.1.0", { electron: "44.0.0" });
+  await c.instalar();
+  c.version("0.1.1", { electron: "44.0.0" });
+  const { hizo } = await c.instalar({ PRUEBA_FRENA: "guardar" });
+  assert.ok(hizo.includes("sync con la marca"), hizo.join(", "));
+  writeFileSync(path.join(c.app, ".por-guardar"), "");
+  await c.instalar();
+  assert.equal(versionDe(path.join(c.preparada, "anterior", "app", "package.json")), "0.1.0");
 });
 
 test("sin el cambio de una (mv viejo y sin python3) también queda entera, y un corte entre las dos mudanzas se repara", { skip: comoRoot }, async () => {
@@ -771,6 +805,10 @@ test("corte antes de confirmar un motor roto: al iniciar la sesión vuelve la an
     await c.instalar(c.motor("0.1.0", `${cuenta}\n${atiende("0.1.0")}`));
     mkdirSync(path.dirname(registroApp), { recursive: true });
     writeFileSync(registroApp, "ok  motor\n"); // lo que dejó la actualización que se cortó
+    // La 0.4.3 toma como «anterior» lo que haya de respaldo, aunque sea la que se saca.
+    const arranque = path.join(path.dirname(registroApp), "arranque.json");
+    const copiaDe = (version: string) => ({ version, tipo: "carpeta", ruta: `/copias/${version}`, cuando: 1 });
+    writeFileSync(arranque, JSON.stringify({ version: 1, actual: "0.1.1", buena: true, respaldo: copiaDe("0.1.1"), anterior: copiaDe("0.1.0") }));
     const corte = await c.cortarAntesDeConfirmar("0.1.1", MOTORES["queda el proceso y no atiende"], false);
     // Con el instalador todavía andando comparten candado: no toca nada.
     const junto = await c.alIniciarSesion({ TRAMA_INSTALAR_ESPERA_S: "1" });
@@ -784,6 +822,9 @@ test("corte antes de confirmar un motor roto: al iniciar la sesión vuelve la an
     assert.equal(await c.contesta(), "0.1.0");
     assert.match(primerAvisoApp(r.dicho), /volví a la versión de antes, que ya está andando/, r.dicho);
     assert.match(readFileSync(registroApp, "utf8"), /^ok  motor\nAVISO  app: la versión nueva no arrancó/, "sumado a lo que había");
+    const quedo = JSON.parse(readFileSync(arranque, "utf8"));
+    assert.equal(quedo.respaldo, null, "lo que apuntaba a la que se sacó");
+    assert.equal(quedo.anterior.version, "0.1.0");
     assert.equal(readFileSync(vio, "utf8").trim().split("\n").at(-1), "si", "ya estaba cuando arrancó el motor de antes");
   } finally {
     c.bajar();

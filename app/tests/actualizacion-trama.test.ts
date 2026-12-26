@@ -845,3 +845,13 @@ test("el tope del instalador corta todo el árbol y lo lanza sin consola en Wind
     syncBuiltinESMExports();
   }
 });
+
+test("cerrada como «hecho» y después trama-confirmar vuelve atrás: el aviso se relee y la versión queda rechazada", async () => {
+  const archivo = conArchivos({ fase: "instalando", version: "0.1.4", pid: 7 }, "ok  motor\nlisto.\n");
+  const nuevo = armar({ instalada: "0.1.4", archivo, vivo: () => false });
+  assert.equal((await nuevo.act.estadoActual()).fase, "hecho");
+  appendFileSync(path.join(path.dirname(archivo), "trama-actualizacion.log"), VUELTAS[0]);
+  const viejo = armar({ instalada: "0.1.0", archivo, vivo: () => false });
+  assert.match(JSON.stringify(await viejo.act.estadoActual()), /"fase":"error".*la versión nueva no arrancó/);
+  assert.deepEqual(viejo.rechazadas, ["0.1.4"]);
+});
