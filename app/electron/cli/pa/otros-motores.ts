@@ -600,7 +600,8 @@ export function motoresDe(pa: Pa): Partial<Motores> {
       const e = cuentaEnvDe(l.cuentaEnv);
       return chequeoAgy({ ...datos(l), envCuenta: conCuenta(pa.env, { sacar: e.quitar, poner: e.poner }) });
     },
-    chequearCodex: async (_m, l) => chequeoCodex(datos(l)),
+    // Con -m, como siempre; si lo eligió pa, reparto o el respaldo de un corte, sólo con la suscripción.
+    chequearCodex: async (m, l) => chequeoCodex({ ...datos(l), sinPedirlo: l.modeloPedido && !l.vinoDeReparto ? undefined : m }),
     chequearGrok: async (_m, l) => (l.leer && pa.plat === "win32" ? `no sirve para ${GROK_SIN_LEER_WIN}` : chequeoGrok(datos(l))),
     chequearDsh: async (m, l) => {
       const modelos = new Modelos(pa.env, mudo, pa.home, pa.plat);

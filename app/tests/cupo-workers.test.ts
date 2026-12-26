@@ -1,8 +1,7 @@
 // Con workers de Claude corriendo (lanzados por ssh, o por un chat de Gemini o ChatGPT) ningún chat de Claude habla, y el cupo quedaba
 // viejo: Trama pide el uso oficial cada 5 minutos mientras haya workers vivos o terminados hace menos de 10, con o sin ventanas.
 // Los relojes van de mentira; `pa` y `claude` son falsos.
-import { after, mock } from "node:test";
-import { testPosix as test } from "./plataforma.ts";
+import { after, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -24,14 +23,22 @@ registerHooks({
 const raiz = path.join(import.meta.dirname, "..");
 const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-cupo-workers-"));
 const real = os.homedir();
-process.env.PATH = (process.env.PATH ?? "").split(":").filter((d) => d && d !== real && !d.startsWith(`${real}/`)).join(":");
+process.env.PATH = (process.env.PATH ?? "").split(path.delimiter).filter((d) => d && d !== real && !d.startsWith(`${real}${path.sep}`)).join(path.delimiter);
 process.env.HOME = path.join(tmp, "casa");
 mkdirSync(process.env.HOME);
+process.env.USERPROFILE = process.env.APPDATA = process.env.LOCALAPPDATA = process.env.HOME;
 for (const k of ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "PA_WORKER", "PA_JEFE", "PA_JEFE_ID"]) delete process.env[k];
 const HILOS = path.join(tmp, "hilos.json");
 const LEIDOS = path.join(tmp, "leidos");
-const PA = path.join(tmp, "pa-falso.sh");
-writeFileSync(PA, `#!/bin/sh\n[ "$1" = "--hilos" ] && echo . >> "${LEIDOS}" && cat "${HILOS}"\n`, { mode: 0o755 });
+// Un `.mjs`: en Windows la app lo corre con node; en Linux, por su primera línea.
+const PA = path.join(tmp, "pa-falso.mjs");
+writeFileSync(PA, `#!${process.execPath}
+import { appendFileSync, readFileSync } from "node:fs";
+if (process.argv[2] === "--hilos") {
+  appendFileSync(${JSON.stringify(LEIDOS)}, ".\\n");
+  process.stdout.write(readFileSync(${JSON.stringify(HILOS)}, "utf8"));
+}
+`, { mode: 0o755 });
 const LOG = path.join(tmp, "claude.log");
 Object.assign(process.env, {
   HILOS_STATE: path.join(tmp, "estado"), HILOS_SESIONES: path.join(tmp, "sesiones"), CLAUDE_CONFIG_DIR: path.join(tmp, "claude"), PA_STATE: path.join(tmp, "pa"),

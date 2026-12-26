@@ -12,6 +12,8 @@ import { relanzarPorCupo } from "../electron/cli/pa/cupo.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { armarLanzamiento, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { llamadaDe, type Llamada, type Motores } from "../electron/cli/pa/politica.ts";
+import { motoresDe } from "../electron/cli/pa/otros-motores.ts";
+import { CHATGPT, CLAVE, codexFalso } from "./codex-falso-login.ts";
 
 const raiz = mkdtempSync(path.join(os.tmpdir(), "cupo-otro-motor-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
@@ -113,3 +115,20 @@ test("al pasar a otro motor se sueltan los enlaces de secretos del worktree", as
   assert.equal(await t.hook(t.lz, 1), true);
   assert.throws(() => lstatSync(path.join(t.c.rutaTrabajo, ".env")), /ENOENT/);
 });
+
+for (const [caso, login, motor] of [["la suscripción de ChatGPT", CHATGPT, "codex"], ["clave de API", CLAVE, "claude"]] as const) {
+  test(`corte de cupo en reparto fijo y reparto ofrece codex, con ${caso}: ${motor === "codex" ? "pasa a codex" : "no pasa"}`, async () => {
+    const nombre = `fijo-${motor}`;
+    const { pa, c, lz, l, avisos } = armar(nombre, oferta("codex:gpt-6.2-sol-high"), {});
+    const dir = path.join(raiz, nombre);
+    const codexHome = path.join(dir, "codex");
+    mkdirSync(codexHome, { recursive: true });
+    writeFileSync(path.join(codexHome, "auth.json"), "{}");
+    Object.assign(pa.env, { HILOS_CODEX: codexFalso(dir, login).bin, CODEX_HOME: codexHome, PA_STATE: pa.state, HOME: pa.home });
+    writeFileSync(path.join(dir, "fijo.json"), JSON.stringify({ version: 1, reparto: "fijo" }));
+    pa.env.TRAMA_MODELOS = path.join(dir, "fijo.json");
+    await relanzarPorCupo(pa, l, motoresDe(pa))(lz, 1);
+    assert.equal(c.motor, motor, avisos());
+    if (motor === "claude") assert.match(avisos(), /clave de API/);
+  });
+}

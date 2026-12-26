@@ -7,6 +7,7 @@ import path from "node:path";
 import { carpetasNpm as carpetasNpmApp, envSinNavegador, hallarAgy, hallarCodex, hallarGrok, paraLanzar } from "../../../binario.ts";
 import { caminoDe, carpetaApp, configTrama, homeDe, plataformaActual, type Plataforma } from "../../../rutas.ts";
 import { enPath, esEjecutable } from "../../base/buscar.ts";
+import { motivoCodex, sesionCodex } from "../../codex-sesion.ts";
 import { entornoConsultaGrok, sinSesionGrok, tieneArchivoSesionGrok } from "../../grok-modelos.ts";
 import { instalarPluginAgy } from "../../plugin-agy.ts";
 import { rutaReal, resolverProyecto } from "../../proyecto-ruta.ts";
@@ -181,6 +182,8 @@ export interface DatosChequeo {
   /** El entorno del proceso del worker con la cuenta aplicada (default: `env`). */
   envCuenta?: Env;
   plat?: Plataforma;
+  /** El modelo de codex que `pa` va a usar sin que se lo pidieran con -m: sólo vale la suscripción de ChatGPT. */
+  sinPedirlo?: string;
   /** `spawnSync` y `enPath` (los tests los reemplazan). */
   spawn?: typeof spawnSync;
   buscar?: (nombre: string) => string | null;
@@ -259,6 +262,12 @@ export function chequeoCodex(d: DatosChequeo): ResultadoChequeo {
   if (m) return m;
   const bin = d.buscar ? d.buscar("codex") : hallarCodex(d.env, homeDe(d.env, plat), (f) => esEjecutable(f, plat), plat);
   if (!bin) return "codex no está en el PATH (npm install -g @openai/codex)";
+  // Sin -m, sólo la suscripción: una clave de API se cobra por uso.
+  if (d.sinPedirlo) {
+    const env = d.envCuenta ?? d.env;
+    const motivo = motivoCodex(sesionCodex(bin, { env, home: homeDe(env, plat), plat, spawn: d.spawn }));
+    return motivo && `${motivo}: no lo uso solo (para elegirlo a mano: -m ${d.sinPedirlo})`;
+  }
   const s = Number(d.env.PA_CODEX_CHEQUEO_S) > 0 ? Number(d.env.PA_CODEX_CHEQUEO_S) : 20;
   const r = correr(bin, ["login", "status"], { env: d.envCuenta ?? d.env, timeout: s * 1000, stdio: "ignore" }, d, plat);
   if (r.status !== 0) return "codex no tiene sesión iniciada (codex login)";

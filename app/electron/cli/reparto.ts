@@ -22,7 +22,7 @@ import { tomar } from "./base/lock.ts";
 import { familiaDeLimite } from "../cierre-cupo.ts";
 import { cierreDe, cierresVigentes, suscripcionDeProveedor, textoSinCupo } from "./cierre-cupo-lectura.ts";
 import { esPrincipal } from "./base/principal.ts";
-import { sesionCodex } from "./codex-sesion.ts";
+import { motivoCodex, preguntarCodex, sesionCodex } from "./codex-sesion.ts";
 import { archivoCupoCodex, cupoCodexFresco, leerCupoCodexGuardado, refrescarCupoCodex, type LecturaCodex } from "./cupo-codex.ts";
 import { borrar, causaDe, firmeHasta, marcaNueva, seConserva, vencidaPorLectura, type Marca } from "./cupo-marca.ts";
 import { duracion, estimar, reservado, sinAnotadas, sumarLecturas, type Viva, type CorridaCupo, type Estimado, type MuestraCupo } from "./gasto-cupo.ts";
@@ -1883,8 +1883,22 @@ function agyDisponible(): boolean {
 }
 
 let codexAvisado = false;
+/** Mientras `leerEnParalelo` pregunta con qué entra codex, nadie lo vuelve a preguntar frenando a las demás lecturas. */
+let codexPreguntando = false;
+async function prepararSesionCodex(): Promise<void> {
+  if (E.REPARTO_CODEX === "0" || !esArchivo(path.join(codexHome(), "auth.json"))) return;
+  const bin = hallarCodex(E, home());
+  if (!bin) return;
+  codexPreguntando = true;
+  try {
+    await preguntarCodex(bin, { env: E, home: home() });
+  } finally {
+    codexPreguntando = false;
+  }
+}
+
 function codexConSesion(): string | null {
-  if (E.REPARTO_CODEX === "0" || !esArchivo(path.join(codexHome(), "auth.json"))) return null;
+  if (codexPreguntando || E.REPARTO_CODEX === "0" || !esArchivo(path.join(codexHome(), "auth.json"))) return null;
   // Como Cuentas: también el `codex.cmd` del prefijo de npm en Windows, que `enPath` no ve.
   const bin = hallarCodex(E, home());
   if (!bin) return null;
@@ -1893,7 +1907,7 @@ function codexConSesion(): string | null {
   if (v === "chatgpt") return bin;
   if (v !== "sin-sesion" && !codexAvisado) {
     codexAvisado = true;
-    err(v === "clave" ? "codex está conectado con clave de API (se cobra por uso): no lo elijo solo" : "no pude saber si codex entra con la suscripción de ChatGPT (`codex login status`): no lo elijo solo");
+    err(`${motivoCodex(v)}: no lo elijo solo`);
   }
   return null;
 }
@@ -2869,7 +2883,7 @@ async function leerEnParalelo(now: Date, elegir = false): Promise<LecturaCodex |
   if (elegir) topeElegir = pyFloat(E.REPARTO_ELEGIR_S ?? 5);
   if (E.REPARTO_CUPOS_FIJOS) return null;
   const state = stateDir();
-  const codex = prepararCupoCodex();
+  const codex = prepararSesionCodex().then(prepararCupoCodex);
   const tareas: Promise<unknown>[] = grokPendiente ? [grokPendiente] : [];
   const pedir = (cmd: string, args: string[], o: { timeoutS: number; cwd?: string; env?: NodeJS.ProcessEnv }) => {
     const k = claveSalida(cmd, args, o.env);
@@ -4302,8 +4316,10 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
     // la persona apagó ese modelo en Ajustes (`excluir`): la asignación fija no lo salva, se elige entre los que quedan
     const apagado = excluidoPor(get(w, "modelo", sonnet), cfg.excluir);
     const entrena = filtrado(pyStr(get(w, "modelo", "")), cfg.sin_entrenar);
+    // Codex sólo por la suscripción: la asignación fija tampoco lo salva (`codexConSesion` dice por qué).
+    const porUso = pyStr(get(w, "modelo", "")).toLowerCase().startsWith("codex:") && !codexDisponible();
     if (entrena) avisos.push(`el modelo fijo de ${tipo} (${get(w, "modelo", sonnet)}) usa tus datos para entrenar (${MOTIVO_ENTRENA}): elijo otro`);
-    if (!apagado && !entrena) {
+    if (!apagado && !entrena && !porUso) {
       return {
         version: VERSION, modelo: get(w, "modelo", sonnet), effort: ef, cuenta: null,
         motivo: `El reparto está en "fijo" en modelos.json: uso el modelo que ese archivo asigna al tipo ${tipo}.`,
@@ -4312,6 +4328,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
       };
     }
     if (apagado) avisos.push(`el modelo fijo de ${tipo} (${get(w, "modelo", sonnet)}) está excluido en modelos.json (excluir: ${apagado}): elijo otro`);
+    if (porUso) avisos.push(`el modelo fijo de ${tipo} (${get(w, "modelo", sonnet)}) es de codex y no entra con la suscripción de ChatGPT: elijo otro`);
   }
   let [cands, minimo, minimoFam] = armarCandidatos(tipo, cfg, cupos, now);
   // Cierre por cupo (Ajustes > cierre, `$PA_STATE/cierre-cupo.json`): una suscripción bajo el umbral no se elige; si no queda ninguna con cupo

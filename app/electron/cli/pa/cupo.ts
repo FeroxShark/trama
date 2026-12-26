@@ -87,7 +87,7 @@ async function aplicarCandidato(pa: Pa, l: Llamada, c: Candidato, motores: Parti
   if (!cuenta) return `no hay una cuenta de ${pRep} para correrlo`;
   if (otroMotor) {
     const chequeo = esCodex(mRep) ? motores.chequearCodex : esGrok(mRep) ? motores.chequearGrok : esDsh(mRep) ? motores.chequearDsh : motores.chequearGemini;
-    const motivo = textoDe((await chequeo?.(mRep, { ...l, cuentaEnv: cuentaEnvArgs(cuenta.env) })) ?? "");
+    const motivo = textoDe((await chequeo?.(mRep, { ...l, modeloPedido: "", cuentaEnv: cuentaEnvArgs(cuenta.env) })) ?? "");
     if (motivo) return motivo;
   }
   l.modelo = esGemini(mRep) ? mRep.toLowerCase() : mRep;
@@ -567,7 +567,7 @@ async function candidatoTrasCorte(pa: Pa, l: Llamada, c: Corrida, tipo: string, 
   if (otroMotor) {
     // el candidato pasa por los mismos candados que el primero (privacidad, el programa en el PATH, la sesión, la key)
     const chequeo = esCodex(mRep) ? motores.chequearCodex : esGrok(mRep) ? motores.chequearGrok : esDsh(mRep) ? motores.chequearDsh : motores.chequearGemini;
-    const motivo = textoDe((await chequeo?.(mRep, { ...l, cuentaEnv: cuentaEnvArgs(cuenta.env) })) ?? "");
+    const motivo = textoDe((await chequeo?.(mRep, { ...l, modeloPedido: "", cuentaEnv: cuentaEnvArgs(cuenta.env) })) ?? "");
     if (motivo) return no(`reparto ofrece ${mRep} pero no puede correr (${motivo})`);
   }
   return { cand, cuenta, otroMotor };

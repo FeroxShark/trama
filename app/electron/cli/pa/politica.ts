@@ -15,6 +15,9 @@ import {
   DSH_MODELOS, GEMINI_MODELOS, OC_MODELOS, TIPOS_VALIDOS, calza, esCodex, esDsh, esGemini, esGrok, esLocal, esOpencode,
   type Modelos, type Politica,
 } from "./modelos.ts";
+import { motivoCodex, sesionCodex } from "../codex-sesion.ts";
+import { hallarCodex } from "../../binario.ts";
+import { esEjecutable } from "../base/buscar.ts";
 import { familiaCodexDeId, resolverCodexPedido, resumenCodexAceptados } from "../codex-modelos.ts";
 import { resolverGrokPedido } from "../grok-modelos.ts";
 import { topeDeTurnos, type Opciones } from "./opciones.ts";
@@ -293,6 +296,17 @@ async function cuentaElegir(prov: string, _l: Llamada, pa: Pa, _deps: DepsPoliti
   return c || prov;
 }
 
+/**
+ * Por qué `pa` no puede usar codex sin -m por la cuenta: con clave de API (se cobra por uso) o sin saber con qué entra. "" con la
+ * suscripción, y también sin el programa o sin sesión: de eso avisa el chequeo del motor, como siempre.
+ */
+function codexPorUso(pa: Pa): string {
+  const bin = hallarCodex(pa.env, pa.home, (f) => esEjecutable(f, pa.plat), pa.plat);
+  if (!bin) return "";
+  const v = sesionCodex(bin, { env: pa.env, home: pa.home, plat: pa.plat });
+  return v === "clave" || v === "desconocido" ? motivoCodex(v) : "";
+}
+
 /** `cuenta_resolver`: la cuenta del proveedor del modelo. Una --cuenta que no va sale 2. */
 export async function cuentaResolver(prov: string, l: Llamada, pa: Pa, deps: DepsPolitica): Promise<void> {
   if (!prov) {
@@ -557,7 +571,12 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   // modelos.json: con reparto=fijo o si reparto falló, el tipo (o `default`) elige modelo y effort.
   if (!l.modelo && l.lanza && modelos.cargar()) {
     const w = modelos.worker(l.tipo);
-    if (w?.modelo && modelos.entrena(w.modelo)) {
+    const porUso = w?.modelo && esCodex(w.modelo) ? codexPorUso(pa) : "";
+    if (porUso) {
+      // Lo mismo que abajo con uno que entrena: el que elija reparto, o el default de siempre.
+      io.err(`pa: modelos.json pide '${w!.modelo}', pero ${porUso}: uso otro (para elegirlo a mano: -m ${w!.modelo}).\n`);
+      if (!l.repartoFallo && env.PA_REPARTO !== "0" && !l.seguir && !l.aca && !l.conMcp && !l.maxBudget) await elegirConReparto(l.tipo || (l.leer ? "lectura" : "codigo-acotado"), []);
+    } else if (w?.modelo && modelos.entrena(w.modelo)) {
       // Regla fija con un modelo filtrado: el siguiente que no entrene. Sin reparto (o si pide Claude), queda el default de siempre.
       io.err(`pa: modelos.json pide '${w.modelo}', que usa tus datos para entrenar y «No usar modelos que entrenan» está prendido: uso otro.\n`);
       if (!l.seguir && !l.aca && !l.conMcp && !l.maxBudget) await elegirConReparto(l.tipo || (l.leer ? "lectura" : "codigo-acotado"), []);
