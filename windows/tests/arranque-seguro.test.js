@@ -346,9 +346,8 @@ test("main.js: la versión es buena por el aviso «pagina:dibujada» de la pági
   assert.match(main, /once\("did-finish-load", \(\) => versionAnterior\.alVentanaCargada\(\)\)/);
   assert.doesNotMatch(main, /did-finish-load[^\n]*alVentanaLista/);
   assert.match(main, /ipcMain\.on\("pagina:dibujada"[\s\S]{0,250}versionAnterior\.alVentanaLista\(\)/);
-  assert.match(main, /\.avanzar\(\(e\) => \{\s*versionAnterior\.darTiempo\(\);/);
+  assert.match(main, /\.conPlazo\(\(emit\) => asistente\.avanzar\(emit\)/);
   assert.match(main, /function cargarMotor\(url\) \{\s*enMotor = true;\s*versionAnterior\.darTiempo\(\);/);
-  assert.match(main, /versionAnterior\.pausar\(\);/);
   assert.match(leer("preload.js"), /paginaDibujada: \(\) => ipcRenderer\.send\("pagina:dibujada"\)/);
 });
 

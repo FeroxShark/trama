@@ -68,7 +68,7 @@ function estadoDesde(o) {
 function alArrancar(e, version, ahora, o = {}) {
   let s;
   if (e.actual !== version) {
-    const anterior = e.respaldo && e.respaldo.version !== version && e.respaldo.version === e.actual ? e.respaldo : null;
+    const anterior = e.respaldo && e.respaldo.version !== version && e.respaldo.version === e.actual && e.respaldo.version !== e.rechazada ? e.respaldo : null;
     s = { ...e, actual: version, arrancando: ahora, inicio: ahora, fallas: 0, buena: false, anterior, respaldo: null };
   } else {
     s = { ...e, fallas: e.arrancando !== null && !o.instalando ? e.fallas + 1 : e.fallas, arrancando: ahora, inicio: ahora };

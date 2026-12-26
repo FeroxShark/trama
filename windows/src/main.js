@@ -216,18 +216,14 @@ function traerAlFrente() {
 // Un pedido a la vez: si la ventana pide dos veces, la segunda espera la misma respuesta.
 function correrAsistente() {
   if (!ocupado) {
-    ocupado = asistente
-      .avanzar((e) => {
-        versionAnterior.darTiempo();
-        enviar("asistente:evento", e);
-      })
+    ocupado = versionAnterior
+      .conPlazo((emit) => asistente.avanzar(emit), (e) => enviar("asistente:evento", e))
       .then(
         (r) => {
           if (r.listo) {
             cargarMotor(r.url);
             return { listo: true };
           }
-          versionAnterior.pausar();
           // Al llegar a algo que espera a la persona (o cambiar lo que se ve), el asistente pasa al frente;
           // el sondeo que repite lo mismo cada pocos segundos no vuelve a robar el foco.
           const marca = `${r.espera}:${r.info?.detectado ?? ""}`;

@@ -2,6 +2,10 @@
 // El asistente del Trama nativo (src/pasos-nativo.js) con todo lo de afuera falso: el disco es un Map, el PATH y la clave Run
 // viven en memoria, `correrCli` contesta como trama-estado e instalar-nativo y el supervisor es de mentira.
 const test = require("node:test");
+const fs = require("node:fs");
+const os = require("node:os");
+const V = require("../src/version-anterior");
+const R = require("../src/arranque-seguro");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { crearAsistenteNativo, PASOS_NATIVO, A_MEDIAS } = require("../src/pasos-nativo");
@@ -411,4 +415,72 @@ test("en inglés, las líneas y los errores de los pasos salen en inglés", asyn
   await assert.rejects(b.asistente.continuarLogin(), /at least one account/);
   b.estadoTrama = "nada";
   await assert.rejects(b.asistente.avanzar(), /didn't return anything readable/);
+});
+
+/** El servicio de la vuelta atrás de verdad, con el reloj de mentira: `plazos` son los que están corriendo. */
+async function conPlazoDeVerdad() {
+  const casa = fs.mkdtempSync(path.join(os.tmpdir(), "trama-wplazo-"));
+  const plazos = [];
+  const v = V.crearVersionAnterior({
+    almacen: R.crearAlmacen(path.join(casa, "arranque.json")),
+    version: "0.2.26",
+    inst: { tipo: "carpeta", dir: casa, exe: "Trama.exe" },
+    base: casa,
+    restaurar: () => {},
+    salir: () => {},
+    despues: (f) => (plazos.push(f), { cancelar: () => void plazos.splice(plazos.indexOf(f), 1) }),
+  });
+  await v.alArrancar();
+  v.alVentanaCargada();
+  return { v, plazos };
+}
+
+test("el asistente falla copiando (un archivo en uso): no corre ningún plazo mientras está el «Reintentar»", async () => {
+  const b = banco();
+  b.resultadoCarpeta = () => ({ copiados: 0, apartados: [], sinReemplazar: [{ ruta: "C:\\x\\node\\node.exe", motivo: "EBUSY" }], quitados: 0 });
+  const { v, plazos } = await conPlazoDeVerdad();
+  const vistos = [];
+  await assert.rejects(v.conPlazo((f) => b.asistente.avanzar(f), (e) => vistos.push(e.tipo)), (e) => e.paso === "instalar");
+  assert.ok(vistos.includes("inicia"), "la pantalla recibe los avisos igual");
+  assert.equal(plazos.length, 0);
+});
+
+test("también si lo que falla copiando no es un error del paso; un motor que no arranca sí deja el plazo corriendo", async () => {
+  const roto = banco({ supervisor: { parar: async () => { throw new Error("EPERM"); }, iniciar: async () => {}, esperarVivo: async () => false, estado: () => ({ fase: "parado", ultimo: null }) } });
+  const a = await conPlazoDeVerdad();
+  await assert.rejects(a.v.conPlazo((f) => roto.asistente.avanzar(f), () => {}), (e) => e.paso === "instalar");
+  assert.equal(a.plazos.length, 0);
+  const m = await conPlazoDeVerdad();
+  const sinMotor = async (f) => {
+    f({ tipo: "inicia", paso: "motor" });
+    throw Object.assign(new Error("el motor no arrancó"), { paso: "motor" });
+  };
+  await assert.rejects(m.v.conPlazo(sinMotor, () => {}));
+  assert.equal(m.plazos.length, 1);
+});
+
+test("copiando en una PC lenta: mientras corren el instalador y la importación de cuentas hay un latido", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const pendientes = {};
+  const b = banco({
+    correrCli: (nombre, args) =>
+      nombre === "instalar-nativo" || (nombre === "cuentas" && args[0] === "importar-perfiles")
+        ? new Promise((ok) => (pendientes[nombre] = () => ok({ code: 0, stdout: '{"importadas": 0, "omitidas": 0, "cuentas": []}\n', stderr: "" })))
+        : Promise.resolve({ code: 0, stdout: "{}", stderr: "" }),
+  });
+  const vistos = [];
+  const fin = b.asistente.avanzar((e) => vistos.push(e)).catch(() => {});
+  const latidos = () => vistos.filter((e) => e.tipo === "latido" && e.paso === "instalar").length;
+  for (const nombre of ["instalar-nativo", "cuentas"]) {
+    for (let i = 0; i < 200 && !pendientes[nombre]; i++) await new Promise(setImmediate);
+    assert.ok(pendientes[nombre], `llegó a ${nombre}`);
+    const antes = latidos();
+    t.mock.timers.tick(60_000);
+    assert.ok(latidos() > antes, `latido durante ${nombre}`);
+    pendientes[nombre]();
+  }
+  await fin;
+  const alFinal = latidos();
+  t.mock.timers.tick(600_000);
+  assert.equal(latidos(), alFinal, "terminada la copia no late más");
 });

@@ -6,7 +6,7 @@ import childProcess from "node:child_process";
 import { EventEmitter } from "node:events";
 import { syncBuiltinESMExports } from "node:module";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -713,6 +713,19 @@ test("el instalador volvió atrás: la versión que falló queda rechazada y no 
   await y.act.leerAviso();
   await y.act.pedir("ya");
   await hasta(async () => (await y.act.estadoActual()).fase === "error");
+  assert.deepEqual(y.rechazadas, ["0.1.4"]);
+});
+
+test("la vuelta llega al registro con la instalación ya cerrada como cortada: igual queda rechazada", async () => {
+  const archivo = conArchivos({ fase: "instalando", version: "0.1.4", pid: 7 }, "ok  motor\n");
+  const x = armar({ instalada: "0.1.0", tag: "v0.1.4", archivo, vivo: () => false });
+  assert.equal((await x.act.estadoActual()).fase, "error");
+  assert.deepEqual(x.rechazadas, []);
+  // trama-confirmar.service termina después y suma su aviso; puede leerlo este motor u otro que arranque.
+  appendFileSync(path.join(path.dirname(archivo), "trama-actualizacion.log"), VUELTAS[0]);
+  const y = armar({ instalada: "0.1.0", tag: "v0.1.4", archivo, vivo: () => false });
+  const e = await y.act.estadoActual();
+  assert.deepEqual(Object.keys(e).sort(), ["error", "fase"], "a la ventana no le llega nada de más");
   assert.deepEqual(y.rechazadas, ["0.1.4"]);
 });
 

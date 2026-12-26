@@ -24,6 +24,7 @@ import {
   resumen,
   sinAviso,
   type Copia,
+  conRechazada,
 } from "../electron/arranque-seguro.ts";
 
 const copia = (version: string): Copia => ({ version, tipo: "carpeta", ruta: path.join(os.tmpdir(), `trama-copia-${version}`), cuando: 1 });
@@ -299,4 +300,20 @@ test("el candado: dos cambios a la vez no se pisan", async () => {
   await a.cambiar(() => recienActualizada());
   await Promise.all([a.cambiar((e) => ({ ...e, fallas: e.fallas + 1 })), b.cambiar((e) => ({ ...e, fallas: e.fallas + 1 })), a.cambiar((e) => ({ ...e, fallas: e.fallas + 1 }))]);
   assert.equal(a.leer().fallas, 3);
+});
+
+test("la versión que el instalador sacó no queda como «anterior», se rechace antes o después de que ella se guarde", () => {
+  const copia = (version: string) => ({ version, tipo: "carpeta" as const, ruta: `/copias/${version}`, cuando: 1 });
+  // Andaba la 0.2.25; la 0.2.26 arrancó un instante, dibujó y se guardó como respaldo antes (o después) de la vuelta atrás.
+  let e = alVentanaLista(alArrancar(estadoVacio(), "0.2.25", 1).estado);
+  e = alVentanaLista(alArrancar(conRespaldo(e, copia("0.2.25")), "0.2.26", 2).estado);
+  const respaldoYDespuesRechazo = conRechazada(conRespaldo(e, copia("0.2.26")), "0.2.26");
+  const rechazoYDespuesRespaldo = conRespaldo(conRechazada(e, "0.2.26"), copia("0.2.26"));
+  for (const [orden, x] of Object.entries({ respaldoYDespuesRechazo, rechazoYDespuesRespaldo })) {
+    const vuelta = alArrancar(x, "0.2.25", 3).estado;
+    assert.equal(vuelta.anterior, null, orden);
+    assert.equal(alTiempoAgotado(vuelta).accion, "seguir", `${orden}: si tarda en dibujar no vuelve a la rota`);
+  }
+  assert.equal(conRechazada(e, "0.2.25").anterior, null, "y si la rechazada ya era la «anterior», se borra");
+  assert.equal(conRechazada(e, "0.2.99").anterior?.version, "0.2.25", "lo de otras versiones queda");
 });

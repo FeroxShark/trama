@@ -342,8 +342,11 @@ poner_app() {
     confirmar_la_de_antes
     printf '%s\n' "$tailnet" >"$nueva/.sin-confirmar" || return 1
     red_de_arranque "$nueva"
+    # Por si la luz se corta entre el cambio y `guardar_anterior` (ver `recuperar_anterior`): en esta carpeta queda la de antes.
+    : >"$1/.sale" && printf '%s\n' "${1##*/}" >"$nueva/.por-guardar" || return 1
     intercambiar "$nueva" "$INSTALADA" || return 1
     guardar_anterior "$1"
+    rm -f "$INSTALADA/.por-guardar" "$ANTERIOR/.sale"
   else
     mv -T -- "$nueva" "$INSTALADA" || return 1
     borrar_preparada "$ANTERIOR" || true
@@ -361,6 +364,22 @@ guardar_anterior() {
   if es_preparada "$ANTERIOR" && intercambiar "$1" "$ANTERIOR"; then borrar_preparada "$1" || true; return 0; fi
   borrar_preparada "$ANTERIOR" || true
   [[ -e "$ANTERIOR" ]] || mv -T -- "$1" "$ANTERIOR" || aviso "no pude guardar la versión de antes en $ANTERIOR"
+}
+# Un cambio cortado antes de guardar la de antes la deja en la carpeta de trabajo (marcada `.sale`), que la corrida siguiente borraría:
+# se guarda primero.
+recuperar_anterior() {
+  local dir NODE="${NODE:-$(command -v node 2>/dev/null || true)}"
+  [[ -f "$INSTALADA/.por-guardar" ]] || return 0
+  dir="$DATOS/preparada/$(head -n 1 "$INSTALADA/.por-guardar")"
+  if [[ -e "$dir/.sale" ]] && es_preparada "$dir"; then
+    # Sin cambio de una son tres mudanzas: cortada antes de la última, la de antes se llama app.vieja.
+    [[ -e "$dir/app" || ! -d "$dir/app.vieja" ]] || mv -T -- "$dir/app.vieja" "$dir/app"
+    if [[ -f "$dir/app/dist-electron/motor.js" ]]; then
+      guardar_anterior "$dir"
+      ok "app: guardé la versión de antes (un cambio había quedado cortado)"
+    fi
+  fi
+  rm -f "$INSTALADA/.por-guardar" "$ANTERIOR/.sale"
 }
 hay_anterior() { [[ -e "$INSTALADA/.sin-confirmar" && -f "$ANTERIOR/app/dist-electron/motor.js" ]] && es_preparada "$ANTERIOR"; }
 
@@ -451,12 +470,22 @@ avisar_sin_tailnet() {
     sleep 1
   done
 }
+# Con --confirmar lo que se dice va al journal. La app se entera por el registro de la actualización (actualizacion-trama.ts), si la
+# hubo desde ahí: así la versión que se sacó queda rechazada y no se vuelve a ofrecer.
+sumar_al_registro() {
+  local reg="${HILOS_STATE:-$HOME/.local/state/hilos}/trama-actualizacion.log"
+  [[ -f "$reg" ]] || return 0
+  [[ -z "$(tail -c 1 "$reg")" ]] || echo >>"$reg"
+  printf '%s\n' "$1" >>"$reg" || aviso "no pude anotarlo en $reg"
+}
 # El motor nuevo no atiende: vuelve la carpeta de antes (con sus node_modules y su Electron) y la unit que había. Se hace una sola vez y sale
 # con error. No toca nada de la persona: sólo la carpeta de la app y la unit que genera este script.
 volver_atras() {
   local unit="$UNITS/trama-motor.service" como="ya está andando"
   intercambiar "$ANTERIOR/app" "$INSTALADA" || { aviso "app: el motor nuevo no contestó y no pude volver a la versión de antes (quedó en $ANTERIOR/app)"; exit 1; }
   rm -f "$INSTALADA/.sin-confirmar" "$INSTALADA/.reinicio-pendiente"
+  # Antes de reiniciar: el motor de antes lo lee al arrancar.
+  (( ! CONFIRMAR )) || sumar_al_registro "AVISO  app: la versión nueva no arrancó, el motor no contestó: volví a la versión de antes"
   if [[ -s "$ANTERIOR/unidad" ]] && ! cmp -s "$ANTERIOR/unidad" "$unit"; then
     if copiar_seguro "$ANTERIOR/unidad" "$unit"; then systemctl --user daemon-reload >/dev/null 2>&1
     else aviso "motor: no pude reponer la unit de antes (¿disco lleno?): queda la de la versión nueva"; fi
@@ -601,6 +630,8 @@ cuidar_candado() {
 # Sin marca no hay nada que confirmar: ni se espera el candado.
 if (( CONFIRMAR )) && [[ ! -e "$INSTALADA/.sin-confirmar" ]]; then exit 0; fi
 if (( CON_CANDADO )); then cuidar_candado; elif (( ! SOLO_APT && ! SOLO_TIMERS )); then de_a_uno; fi
+
+(( SOLO_APT || SOLO_TIMERS )) || recuperar_anterior
 
 # --- --confirmar: lo que quedó sin mirar por un corte ------------------------------------------------------
 if (( CONFIRMAR )); then

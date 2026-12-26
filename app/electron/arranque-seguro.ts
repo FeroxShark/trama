@@ -87,7 +87,8 @@ export function estadoDesde(j: unknown): Estado {
 export function alArrancar(e: Estado, version: string, ahora: number, o: { instalando?: boolean } = {}): { estado: Estado; decision: Decision } {
   let s: Estado;
   if (e.actual !== version) {
-    const anterior = e.respaldo && e.respaldo.version !== version && e.respaldo.version === e.actual ? e.respaldo : null;
+    // La rechazada puede haberse guardado después de rechazarla (su ventana seguía abierta): tampoco vale.
+    const anterior = e.respaldo && e.respaldo.version !== version && e.respaldo.version === e.actual && e.respaldo.version !== e.rechazada ? e.respaldo : null;
     s = { ...e, actual: version, arrancando: ahora, inicio: ahora, fallas: 0, buena: false, anterior, respaldo: null };
   } else {
     s = { ...e, fallas: e.arrancando !== null && !o.instalando ? e.fallas + 1 : e.fallas, arrancando: ahora, inicio: ahora };
@@ -161,7 +162,13 @@ export function alVolver(e: Estado, a: Copia, motivo: Motivo): Estado {
 export const conRespaldo = (e: Estado, r: Copia): Estado => ({ ...e, respaldo: r });
 
 /** El instalador sacó `version` porque no arrancó: no se vuelve a ofrecer (como la que se desecha al volver). */
-export const conRechazada = (e: Estado, version: string): Estado => ({ ...e, rechazada: version });
+export const conRechazada = (e: Estado, version: string): Estado => ({
+  ...e,
+  rechazada: version,
+  // La que llegó a dibujar antes de caerse ya pudo quedar guardada: no es a dónde volver.
+  respaldo: e.respaldo?.version === version ? null : e.respaldo,
+  anterior: e.anterior?.version === version ? null : e.anterior,
+});
 
 export const sinAviso = (e: Estado): Estado => (e.aviso ? { ...e, aviso: null } : e);
 

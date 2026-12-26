@@ -172,12 +172,18 @@ function crearAsistenteNativo(deps) {
         );
       }
       emit({ tipo: "linea", texto: t("linea.hooks") });
-      const r = await correrCli("instalar-nativo", [], { timeoutMs: 120000 });
-      for (const l of String(r.stdout).split(/\r?\n/).filter(Boolean)) emit({ tipo: "linea", texto: l });
-      if (r.code === -1) throw new ErrorPaso("instalar", t("falla.instalador"), ultimasLineas(r.stderr));
-      // Con avisos (un settings.json que no se pudo tocar) se sigue: el motor anda igual; quedan en el registro.
-      if (r.code !== 0) log(`instalar-nativo terminó con ${r.code}:\n${ultimasLineas(r.stdout + r.stderr)}`);
-      await importarCuentasViejas(emit);
+      // Con un latido: en una PC lenta estos dos callan más que el plazo para dar por rota la versión nueva (version-anterior.js).
+      const latido = setInterval(() => emit({ tipo: "latido" }), 20_000);
+      try {
+        const r = await correrCli("instalar-nativo", [], { timeoutMs: 120000 });
+        for (const l of String(r.stdout).split(/\r?\n/).filter(Boolean)) emit({ tipo: "linea", texto: l });
+        if (r.code === -1) throw new ErrorPaso("instalar", t("falla.instalador"), ultimasLineas(r.stderr));
+        // Con avisos (un settings.json que no se pudo tocar) se sigue: el motor anda igual; quedan en el registro.
+        if (r.code !== 0) log(`instalar-nativo terminó con ${r.code}:\n${ultimasLineas(r.stdout + r.stderr)}`);
+        await importarCuentasViejas(emit);
+      } finally {
+        clearInterval(latido);
+      }
       disco.escribir(rutas.marca, payload.version);
       guardar({ instalado: { version, payload: payload.version, fecha: new Date().toISOString(), modo: "nativo" } });
       return {};
@@ -308,7 +314,10 @@ function crearAsistenteNativo(deps) {
       }
       if (!p.hacer) return { espera: id, paso: id, info: c };
       emit({ tipo: "inicia", paso: id, actualizacion: !!c.actualizacion });
-      await p.hacer((e) => emit({ ...e, paso: id }));
+      // Con el paso puesto aunque el error no sea suyo: de eso depende el plazo de la vuelta atrás (version-anterior.js).
+      await p.hacer((e) => emit({ ...e, paso: id })).catch((e) => {
+        throw Object.assign(e, { paso: e.paso || id });
+      });
       c = await p.comprobar();
       if (!c.ok) throw new ErrorPaso(id, t("falla.sigueSinEstar"));
       emit({ tipo: "ok", paso: id });

@@ -76,6 +76,7 @@ exit 0
 const MV = `#!/bin/sh
 case "$1" in --exchange)
   if [ "$PRUEBA_FRENA" = cambiar ]; then : >"$PRUEBA_FRENADO"; exec sleep 60; fi
+  if [ "$PRUEBA_FRENA" = guardar ]; then /bin/mv "$@" || exit 1; : >"$PRUEBA_FRENADO"; exec sleep 60; fi
   [ -z "$PRUEBA_SIN_CAMBIO" ] || exit 1 ;;
 esac
 exec /bin/mv "$@"
@@ -366,6 +367,22 @@ test("un corte en cualquier punto deja una versión entera, y la próxima corrid
   assert.equal(existsSync(path.join(c.app, ".reinicio-pendiente")), false);
   const s = await c.instalar({}, ["--escritorio"]);
   assert.equal(s.hizo.some((l) => l.startsWith("reinicia el motor")), false, "y no reinicia de más");
+});
+
+test("cortada entre el cambio y guardar la de antes: la corrida siguiente la guarda, no la borra", { skip: comoRoot }, async () => {
+  for (const [i, siguiente] of ["0.1.1", "0.1.2"].entries()) {
+    const c = casa(`sin-guardar-${i}`);
+    c.version("0.1.0", { electron: "44.0.0" });
+    await c.instalar();
+    c.version("0.1.1", { electron: "44.0.0" });
+    await c.instalar({ PRUEBA_FRENA: "guardar" });
+    assert.equal(c.puesta(), "0.1.1");
+    c.version(siguiente, { electron: "44.0.0" });
+    // La próxima falla al compilar: con otra versión por delante, lo de antes tiene que estar a salvo igual.
+    const falla = siguiente !== "0.1.1";
+    await c.instalar(falla ? { PRUEBA_BUILD_FALLA: "1" } : {});
+    assert.equal(versionDe(path.join(c.preparada, "anterior", "app", "package.json")), "0.1.0", siguiente);
+  }
 });
 
 test("sin el cambio de una (mv viejo y sin python3) también queda entera, y un corte entre las dos mudanzas se repara", { skip: comoRoot }, async () => {
@@ -747,7 +764,13 @@ test("cortado mientras esperaba al motor: la copia no se borra y la corrida sigu
 test("corte antes de confirmar un motor roto: al iniciar la sesión vuelve la anterior", { skip: comoRoot }, async () => {
   const c = await casaConMotor("sesion-rota");
   try {
-    await c.instalar(c.motor("0.1.0", atiende("0.1.0")));
+    // El motor de antes anota, al arrancar, si el registro de la actualización ya contaba la vuelta.
+    const registroApp = path.join(c.home, ".local", "state", "hilos", "trama-actualizacion.log");
+    const vio = path.join(c.dir, "vio");
+    const cuenta = `const f = require("fs"), r = ${JSON.stringify(registroApp)}; f.appendFileSync(${JSON.stringify(vio)}, (f.existsSync(r) && /^AVISO\\s+app: la versión nueva no arrancó/m.test(f.readFileSync(r, "utf8")) ? "si" : "no") + "\\n");`;
+    await c.instalar(c.motor("0.1.0", `${cuenta}\n${atiende("0.1.0")}`));
+    mkdirSync(path.dirname(registroApp), { recursive: true });
+    writeFileSync(registroApp, "ok  motor\n"); // lo que dejó la actualización que se cortó
     const corte = await c.cortarAntesDeConfirmar("0.1.1", MOTORES["queda el proceso y no atiende"], false);
     // Con el instalador todavía andando comparten candado: no toca nada.
     const junto = await c.alIniciarSesion({ TRAMA_INSTALAR_ESPERA_S: "1" });
@@ -760,6 +783,8 @@ test("corte antes de confirmar un motor roto: al iniciar la sesión vuelve la an
     assert.equal(c.puesta(), "0.1.0", r.dicho);
     assert.equal(await c.contesta(), "0.1.0");
     assert.match(primerAvisoApp(r.dicho), /volví a la versión de antes, que ya está andando/, r.dicho);
+    assert.match(readFileSync(registroApp, "utf8"), /^ok  motor\nAVISO  app: la versión nueva no arrancó/, "sumado a lo que había");
+    assert.equal(readFileSync(vio, "utf8").trim().split("\n").at(-1), "si", "ya estaba cuando arrancó el motor de antes");
   } finally {
     c.bajar();
   }

@@ -274,7 +274,7 @@ export type EstadoAct =
   | { fase: "error"; error: string };
 /** Lo que se guarda además: el pid del instalador y a dónde vuelve el checkout si no llega a cambiar la app. */
 /** `tiempos`: lo que tardó cada paso ya terminado de esta instalación. */
-type Interno = EstadoAct & { pid?: number; vuelta?: string; tiempos?: Tiempos };
+type Interno = EstadoAct & { pid?: number; vuelta?: string; tiempos?: Tiempos; /** La versión de una instalación que quedó cortada. */ cortada?: string };
 export type Modo = "ya" | "esperar";
 export const modoValido = (x: unknown): x is Modo => x === "ya" || x === "esperar";
 
@@ -585,7 +585,7 @@ export function crearActualizacionTrama(deps: Deps = {}) {
   }
 
   const publico = (e: Interno): EstadoAct => {
-    const { pid: _pid, vuelta: _vuelta, tiempos: _tiempos, ...resto } = e;
+    const { pid: _pid, vuelta: _vuelta, tiempos: _tiempos, cortada: _cortada, ...resto } = e;
     const p = prep?.estado() ?? null;
     if (resto.fase === "nada") return p && comparar(p.version, normal(instaladaDe())) > 0 ? { fase: "nada", preparacion: p.fase, version: p.version } : { fase: "nada" };
     if (resto.fase === "esperando") return { ...resto, ...(p?.version === resto.version ? { preparacion: p.fase } : {}), ...(esperaA.length ? { espera: esperaA } : {}) };
@@ -613,7 +613,7 @@ export function crearActualizacionTrama(deps: Deps = {}) {
       if (j.fase === "esperando" && v) act = { fase: "esperando", version: v };
       else if (j.fase === "instalando" && v) act = { fase: "instalando", version: v, ...(pid ? { pid } : {}), ...(vueltaValida(j.vuelta) ? { vuelta: vueltaValida(j.vuelta) } : {}), ...(pasoActValido(j.paso) ? { paso: j.paso } : {}), ...(typeof j.desde === "number" && Number.isFinite(j.desde) ? { desde: j.desde } : {}), ...(typeof j.ultima === "number" && Number.isFinite(j.ultima) ? { ultima: j.ultima } : {}), ...(typeof j.registro === "string" && j.registro ? { registro: j.registro } : {}), ...(j.tiempos ? { tiempos: tiemposValidos(j.tiempos) } : {}) };
       else if (j.fase === "hecho" && v) act = { fase: "hecho", version: v };
-      else if (j.fase === "error" && typeof j.error === "string") act = { fase: "error", error: j.error };
+      else if (j.fase === "error" && typeof j.error === "string") act = { fase: "error", error: j.error, ...(typeof j.cortada === "string" && j.cortada ? { cortada: j.cortada } : {}), ...(vueltaValida(j.vuelta) ? { vuelta: vueltaValida(j.vuelta) } : {}) };
       else act = { fase: "nada" };
     } catch {
       act = { fase: "nada" };
@@ -652,8 +652,18 @@ export function crearActualizacionTrama(deps: Deps = {}) {
         if (volvioAtras(salida)) await rechazar(e.version).catch(silencio("actualizacion-trama"));
         const llego = !falla && !!e.pid && (e.version === instalada || /^listo\./m.test(salida));
         if (llego) await anotarTiempos(cerrarPaso(e.tiempos, e.paso, e.desde));
-        await poner(llego ? { fase: "hecho", version: e.version } : { fase: "error", error: falla ?? textoT("main.tramaInterrumpida") });
+        // Cortada sin saber cómo terminó: se anota cuál era, por si la vuelta atrás se cuenta después.
+        const cortada = !llego && !falla ? { cortada: e.version, ...(e.vuelta ? { vuelta: e.vuelta } : {}) } : {};
+        await poner(llego ? { fase: "hecho", version: e.version } : { fase: "error", error: falla ?? textoT("main.tramaInterrumpida"), ...cortada });
         if (!llego) await volverCheckout(e.version, e.vuelta);
+      }
+    } else if (e.fase === "error" && e.cortada) {
+      // trama-confirmar.service suma su aviso al registro cuando termina, que puede ser después de que un motor ya la cerró.
+      const salida = await readFile(registro, "utf8").catch(() => "");
+      if (volvioAtras(salida)) {
+        await rechazar(e.cortada).catch(silencio("actualizacion-trama"));
+        await volverCheckout(e.cortada, e.vuelta);
+        await poner({ fase: "error", error: falloDelInstalador(salida) ?? e.error });
       }
     }
     return publico(act ?? e);

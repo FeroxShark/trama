@@ -256,6 +256,26 @@ function crearVersionAnterior(d) {
       reloj?.cancelar();
       esperarDibujo();
     },
+    /**
+     * Corre el asistente (`avanzar(emit)`) con el plazo para dibujar al día: vuelve a empezar con cada aviso suyo y no corre mientras
+     * espera a la persona, también en la pantalla de error con su «Reintentar» (un archivo en uso no es una versión rota). Un motor que
+     * no arranca sí lo es: en ese paso, o sin saber en cuál falló, sigue corriendo.
+     */
+    conPlazo(avanzar, alAvanzar) {
+      return avanzar((e) => {
+        this.darTiempo();
+        alAvanzar(e);
+      }).then(
+        (r) => {
+          if (!r.listo) this.pausar();
+          return r;
+        },
+        (e) => {
+          if (e?.paso && e.paso !== "motor") this.pausar();
+          throw e;
+        },
+      );
+    },
     /** El asistente espera a la persona (iniciar sesión, instalar algo): no corre ningún plazo. */
     pausar() {
       reloj?.cancelar();
