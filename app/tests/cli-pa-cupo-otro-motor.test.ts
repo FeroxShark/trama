@@ -3,7 +3,7 @@
 // no se lanza ningún motor de verdad (el `ejecutar` de orquesta.ts decide por c.motor).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after } from "node:test";
@@ -26,16 +26,19 @@ function repartoFalso(nombre: string, oferta: object): string {
   return f;
 }
 
-function armar(nombre: string, oferta: object, chequeo: Partial<Motores>, usaWorktree = false) {
+function armar(nombre: string, oferta: object, chequeo: Partial<Motores>, usaWorktree = false, plat: "linux" | "win32" = "linux") {
   const dir = path.join(raiz, nombre);
   const proy = path.join(dir, "proy");
   mkdirSync(proy, { recursive: true });
   for (const a of [["init", "-q", "-b", "main"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x"]]) spawnSync("git", ["-C", proy, ...a]);
+  // con worktree, uno de verdad aparte del tree principal (ahí están los originales)
+  const wt = path.join(dir, "wt");
+  if (usaWorktree) spawnSync("git", ["-C", proy, "worktree", "add", "-q", "--detach", wt]);
   let avisos = "";
   const pa: Pa = {
     env: { PATH: process.env.PATH, PA_REPARTO: repartoFalso(nombre, oferta), TRAMA_MODELOS: path.join(dir, "no-hay.json") },
     io: { out: () => {}, err: (t: string) => void (avisos += t) },
-    plat: "linux",
+    plat,
     home: path.join(dir, "home"),
     state: path.join(dir, "estado"),
     lockdir: path.join(dir, "estado", "lock"),
@@ -50,7 +53,7 @@ function armar(nombre: string, oferta: object, chequeo: Partial<Motores>, usaWor
   };
   mkdirSync(path.join(pa.state, "demo"), { recursive: true });
   const c: Corrida = {
-    proyecto: "demo", slug: "demo", ts: "20261110-000000-1", ruta: proy, rutaTrabajo: proy, rama: "", base: "HEAD", origen: "", puesto: "aca", leer: false,
+    proyecto: "demo", slug: "demo", ts: "20261110-000000-1", ruta: proy, rutaTrabajo: usaWorktree ? wt : proy, rama: "", base: "HEAD", origen: "", puesto: usaWorktree ? "1" : "aca", leer: false,
     usaWorktree, tengoLock: true, modelo: "claude-opus-5-5", esfuerzo: "high", cuenta: "claude", tarea: "x", tareaJefe: "x", lanzo: "jefe",
     sid: "00000000-0000-4000-8000-000000000001", resume: false, conMcp: false, maxTurns: "100", maxBudget: "", autocompact: "", baseDelta: [], jefe: "",
     jefeId: "", async: false, motor: "claude",
@@ -111,9 +114,22 @@ test("al pasar a otro motor se sueltan los enlaces de secretos del worktree", as
   writeFileSync(destino, "K=v");
   symlinkSync(destino, path.join(t.c.rutaTrabajo, ".env"));
   // el enlace se ignora en el repo, como en un worktree de verdad
-  writeFileSync(path.join(t.c.rutaTrabajo, ".git", "info", "exclude"), ".env\n");
+  writeFileSync(path.join(t.c.ruta, ".git", "info", "exclude"), ".env\n");
   assert.equal(await t.hook(t.lz, 1), true);
   assert.throws(() => lstatSync(path.join(t.c.rutaTrabajo, ".env")), /ENOENT/);
+});
+
+test("en Windows (simulado) el .env que quedó como hardlink o copia también se suelta; el original y uno propio del worker quedan", async () => {
+  const t = armar("enlaces-win", oferta("gemini-3.8-flash-high"), { chequearGemini: async () => "" }, true, "win32");
+  writeFileSync(path.join(t.c.ruta, ".git", "info", "exclude"), ".env\nCLAUDE.local.md\n");
+  writeFileSync(path.join(t.c.ruta, ".env"), "K=v\n");
+  writeFileSync(path.join(t.c.ruta, "CLAUDE.local.md"), "local\n");
+  linkSync(path.join(t.c.ruta, ".env"), path.join(t.c.rutaTrabajo, ".env")); // lo que hace enlazarArchivo en Windows
+  writeFileSync(path.join(t.c.rutaTrabajo, "CLAUDE.local.md"), "del worker\n");
+  assert.equal(await t.hook(t.lz, 1), true, t.avisos());
+  assert.throws(() => lstatSync(path.join(t.c.rutaTrabajo, ".env")), /ENOENT/);
+  assert.equal(readFileSync(path.join(t.c.ruta, ".env"), "utf8"), "K=v\n");
+  assert.equal(readFileSync(path.join(t.c.rutaTrabajo, "CLAUDE.local.md"), "utf8"), "del worker\n");
 });
 
 for (const [caso, login, motor] of [["la suscripción de ChatGPT", CHATGPT, "codex"], ["clave de API", CLAVE, "claude"]] as const) {

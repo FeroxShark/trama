@@ -4,7 +4,7 @@
 // Si el candidato es de agy, codex o dsh, la corrida cambia de motor (`pasarAOtroMotor`, el `cambiar_de_modelo` del bash) y el
 // `ejecutar` de orquesta.ts la lanza con ése; antes pasa por el mismo chequeo del motor que el primer candidato.
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { claudeActual } from "../../claude-actual.ts";
 import { correr } from "../base/proc.ts";
@@ -27,6 +27,7 @@ import { cuentaProveedor, frenoDeModelo, modeloFlojo, proveedorDe, sinCupoHasta,
 import type { Admision } from "./puestos.ts";
 import { cuentasProceso, prefijoDe, repartoProceso, topeReparto, type Reparto } from "./programas.ts";
 import { localesDe, motoresDe } from "./otros-motores.ts";
+import { desenlazarCaches } from "./worktrees.ts";
 import { leerSalida, epochReset, textoResultado } from "./resultado-lanzar.ts";
 import { cierreDeModelo, cierresVigentes, textoSinCupo } from "../cierre-cupo-lectura.ts";
 
@@ -398,15 +399,9 @@ async function pasarAOtroMotor(pa: Pa, lz: Lanzamiento, mRep: string, cuenta: { 
   c.cuentaEnv = cuenta?.env;
   const modelos = new Modelos(pa.env, pa.io, pa.home, pa.plat);
   if (c.motor === "dsh") c.locales = localesDe(modelos);
+  // desenlazarCaches reconoce también el hardlink o la copia que deja Windows; nunca toca el tree principal ni uno propio del worker
   if (c.usaWorktree)
-    for (const f of [".env", "CLAUDE.local.md", path.join(".claude", "settings.local.json")]) {
-      const ruta = path.join(c.rutaTrabajo, f);
-      try {
-        if (lstatSync(ruta).isSymbolicLink()) rmSync(ruta, { force: true });
-      } catch {
-        /* no estaba */
-      }
-    }
+    await desenlazarCaches({ pa, proyecto: c.proyecto, ruta: c.ruta, slug: c.slug, dir: lz.dir, ts: c.ts }, c.rutaTrabajo, c.ruta, { soloSecretos: true });
   if (!c.leer) c.modeloFlojo = (await modeloFlojo(pa, { reparto: repartoProceso(pa) } as DepsPolitica, mRep)) !== null;
   lz.contrato = contratoClaude(pa, c);
   if (existsSync(path.join(lz.dir, `${c.ts}.hilo`))) {
