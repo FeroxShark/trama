@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+- **A chat you move to another project moves on your phone too**, without reopening Trama. The same goes for renaming it.
+- **A chat opened in a project stays in that project.** Before, writing “give me ideas” could make it show up in a project called Ideas.
+- **The phone recovers by itself if the connection fails while opening a screen.** It retries and, if needed, reloads once. What you were writing in the chat isn't lost.
+- **After an update, the window comes back into view** if you had it open, and tells you Trama was updated.
+
 ## 0.4.2
 
 - **Images a leader puts in the chat show up on your phone**, wherever they are on the computer: on another drive, in a hidden folder or in the chat's folder. On Windows, the ones Claude writes as `/c/…` show up too.

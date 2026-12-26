@@ -1,5 +1,12 @@
 # Cambios
 
+## Sin publicar
+
+- **Un chat que movés de proyecto se mueve también en el celular**, sin volver a abrir Trama. Lo mismo si le cambiás el nombre.
+- **Un chat abierto en un proyecto se queda en ese proyecto.** Antes, si escribías «dame ideas», podía aparecer en un proyecto llamado Ideas.
+- **El celular se recupera solo si falla la conexión al abrir una pantalla.** Reintenta y, si hace falta, recarga una vez. Lo que estabas escribiendo en el chat no se pierde.
+- **Después de actualizarse, la ventana vuelve a la vista** si la tenías abierta, y te avisa que Trama se actualizó.
+
 ## 0.4.2
 
 - **Las imágenes que un líder pone en el chat se ven desde el celular**, estén donde estén en la PC: en otro disco, en una carpeta oculta o en la carpeta del chat. En Windows también se ven las que Claude nombra como `/c/…`.
