@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.4
 
 - **Un corte de conexión ya no manda las cosas dos veces.** Si volvés a tocar, no se duplican los mensajes programados ni los chats nuevos.
 - **Las fotos y los archivos ya no se pierden en el celular** si la página se recarga o se cierra. Lo que quedó a medio subir aparece con «Reintentar».

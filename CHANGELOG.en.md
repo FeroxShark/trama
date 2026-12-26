@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.4
 
 - **A dropped connection no longer sends things twice.** If you tap again, scheduled messages and new chats aren't duplicated.
 - **Photos and files are no longer lost on the phone** if the page reloads or closes. Whatever was half uploaded shows up with “Retry”.
