@@ -16,6 +16,7 @@ import {
   type Modelos, type Politica,
 } from "./modelos.ts";
 import { motivoCodex, sesionCodex } from "../codex-sesion.ts";
+import { conCuenta, cuentaEnvDe } from "./motores/llamada.ts";
 import { hallarCodex } from "../../binario.ts";
 import { esEjecutable } from "../base/buscar.ts";
 import { familiaCodexDeId, resolverCodexPedido, resumenCodexAceptados } from "../codex-modelos.ts";
@@ -300,10 +301,12 @@ async function cuentaElegir(prov: string, _l: Llamada, pa: Pa, _deps: DepsPoliti
  * Por qué `pa` no puede usar codex sin -m por la cuenta: con clave de API (se cobra por uso) o sin saber con qué entra. "" con la
  * suscripción, y también sin el programa o sin sesión: de eso avisa el chequeo del motor, como siempre.
  */
-function codexPorUso(pa: Pa): string {
-  const bin = hallarCodex(pa.env, pa.home, (f) => esEjecutable(f, pa.plat), pa.plat);
+function codexPorUso(pa: Pa, cuentaEnv: string[]): string {
+  const e = cuentaEnvDe(cuentaEnv);
+  const env = conCuenta(pa.env, { sacar: e.quitar, poner: e.poner });
+  const bin = hallarCodex(env, pa.home, (f) => esEjecutable(f, pa.plat), pa.plat);
   if (!bin) return "";
-  const v = sesionCodex(bin, { env: pa.env, home: pa.home, plat: pa.plat });
+  const v = sesionCodex(bin, { env, home: pa.home, plat: pa.plat });
   return v === "clave" || v === "desconocido" ? motivoCodex(v) : "";
 }
 
@@ -323,6 +326,16 @@ export async function cuentaResolver(prov: string, l: Llamada, pa: Pa, deps: Dep
   if (l.cuentaSeguir && cuentaProveedor(l.cuentaSeguir, pa) === prov && (await cuentaPreparar(l.cuentaSeguir, prov, l, pa, deps, true))) return;
   const c = await cuentaElegir(prov, l, pa, deps);
   if (!(await cuentaPreparar(c, prov, l, pa, deps))) await cuentaPreparar(prov, prov, l, pa, deps);
+}
+
+/**
+ * El entorno de la cuenta de ChatGPT con la que correría `modelo` (--cuenta si es de ChatGPT, la de --seguir o la preferida), para
+ * controlar con qué entra ésa y no la de siempre. No toca `l`: si el modelo termina en Claude, la cuenta usada es la de Claude.
+ */
+async function cuentaDeCodex(modelo: string, l: Llamada, pa: Pa, deps: DepsPolitica): Promise<string[]> {
+  const copia = { ...l, modelo, cuenta: l.cuenta && cuentaProveedor(l.cuenta, pa) === "chatgpt" ? l.cuenta : "" };
+  await cuentaResolver("chatgpt", copia, pa, deps);
+  return copia.cuentaEnv;
 }
 
 /** El id de la corrida que retoma un --seguir (el --id, o el último del puesto si no es --leer), con su slug. */
@@ -571,10 +584,12 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   // modelos.json: con reparto=fijo o si reparto falló, el tipo (o `default`) elige modelo y effort.
   if (!l.modelo && l.lanza && modelos.cargar()) {
     const w = modelos.worker(l.tipo);
-    const porUso = w?.modelo && esCodex(w.modelo) ? codexPorUso(pa) : "";
+    const porUso = w?.modelo && esCodex(w.modelo) ? codexPorUso(pa, await cuentaDeCodex(w.modelo, l, pa, deps)) : "";
     if (porUso) {
       // Lo mismo que abajo con uno que entrena: el que elija reparto, o el default de siempre.
       io.err(`pa: modelos.json pide '${w!.modelo}', pero ${porUso}: uso otro (para elegirlo a mano: -m ${w!.modelo}).\n`);
+      // Una --cuenta de ChatGPT no le sirve al que venga.
+      if (l.cuenta && cuentaProveedor(l.cuenta, pa) === "chatgpt") l.cuenta = "";
       if (!l.repartoFallo && env.PA_REPARTO !== "0" && !l.seguir && !l.aca && !l.conMcp && !l.maxBudget) await elegirConReparto(l.tipo || (l.leer ? "lectura" : "codigo-acotado"), []);
     } else if (w?.modelo && modelos.entrena(w.modelo)) {
       // Regla fija con un modelo filtrado: el siguiente que no entrene. Sin reparto (o si pide Claude), queda el default de siempre.
@@ -670,7 +685,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
         motivo = textoDe(await deps.motores.chequearGemini(m, l));
         patrones = ["agy:*", "gemini-*"];
       } else if (esCodex(m)) {
-        motivo = textoDe(await deps.motores.chequearCodex(m, l));
+        motivo = textoDe(await deps.motores.chequearCodex(m, { ...l, cuentaEnv: await cuentaDeCodex(l.modelo, l, pa, deps) }));
         patrones = ["codex:*"];
       } else if (esGrok(m)) {
         motivo = textoDe(await deps.motores.chequearGrok(m, l));
@@ -783,7 +798,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
     if (l.maxBudget) corta(pa, 2, `pa: --max-budget-usd no va con '${l.modelo}' (codex se paga con la suscripción de ChatGPT, no en US$).`);
     politica();
     if (!env.PA_ASYNC) {
-      const res = l.chequeado === l.modelo ? "" : await deps.motores.chequearCodex(l.modelo, l);
+      const res = l.chequeado === l.modelo ? "" : await deps.motores.chequearCodex(l.modelo, { ...l, cuentaEnv: await cuentaDeCodex(l.modelo, l, pa, deps) });
       const motivo = textoDe(res);
       if (esCandado(res)) caeAClaudePorCandado(l.modelo, motivo);
       if (!motivo) l.motor = "codex";
@@ -884,7 +899,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   // La cuenta de Claude (o ninguna, para un local). Si agy cayó al equivalente Claude, la --cuenta pedida era de Google.
   if (l.lanza && l.motor !== "agy") {
     if (l.geminiPedido && l.cuenta) {
-      io.err(`pa: la cuenta ${l.cuenta} es de agy y caí a ${l.modelo}: uso una cuenta de Claude.\n`);
+      io.err(`pa: la cuenta ${l.cuenta} es de ${cuentaProveedor(l.cuenta, pa) === "chatgpt" ? "ChatGPT" : "agy"} y caí a ${l.modelo}: uso una cuenta de Claude.\n`);
       l.cuenta = "";
     }
     await cuentaResolver(proveedorDe(l.modelo, true), l, pa, deps);

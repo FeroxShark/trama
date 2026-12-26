@@ -48,15 +48,26 @@ function mundo(login: string, modelos: object = { version: 1 }) {
     env.PA_REPARTO = f;
   };
   reparto(null);
+  let cuentas: Deps["cuentas"];
   const pa = async (...args: string[]) => {
     let err = "";
     let l: Llamada | null = null;
-    const deps: Deps = { motores: motoresDe, proyecto: { lanzar: (x) => ((l = x), 0) } };
+    const deps: Deps = { motores: motoresDe, proyecto: { lanzar: (x) => ((l = x), 0) }, ...(cuentas ? { cuentas } : {}) };
     const rc = await main(["demo", ...args, "x"], env, { out: () => {}, err: (t) => void (err += t) }, deps);
     const fin = l as Llamada | null;
-    return { rc, err, modelo: fin?.modelo ?? "", motor: fin?.motor ?? "" };
+    return { rc, err, modelo: fin?.modelo ?? "", motor: fin?.motor ?? "", cuenta: fin?.cuentaUsada ?? "", cuentaEnv: (fin?.cuentaEnv ?? []).join(" ") };
   };
-  return { env, consultas, reparto, pa };
+  /** Una segunda cuenta de ChatGPT («otra»), con su propia carpeta de codex; `preferida`: la que eligió la persona. */
+  const otraCuenta = (preferida: boolean) => {
+    const dir = path.join(raiz, "codex-otra");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "auth.json"), "{}");
+    const f = path.join(raiz, "cuentas.json");
+    writeFileSync(f, JSON.stringify({ version: 1, cuentas: [{ id: "otra", proveedor: "chatgpt", nombre: "Otra", dir }], ...(preferida ? { preferidas: { chatgpt: "otra" } } : {}) }));
+    env.TRAMA_CUENTAS = f;
+    cuentas = () => ({ env: async (id) => (id === "otra" ? { rc: 0, salida: JSON.stringify({ proveedor: "chatgpt", sacar: ["OPENAI_API_KEY"], poner: { CODEX_HOME: dir } }) } : { rc: 1, salida: "no existe" }) });
+  };
+  return { env, consultas, reparto, pa, otraCuenta };
 }
 
 const lineas = (err: string) => err.split("\n").filter((l) => /clave de API/.test(l));
@@ -116,4 +127,48 @@ test("el chequeo automático de codex rechaza lo que no sea la suscripción; el 
   assert.match(ver(`process.stderr.write("Not logged in\\n"); process.exit(1);`, true), /no tiene sesión/);
   assert.equal(ver(CHATGPT, true), "");
   assert.equal(ver(CLAVE, false), "");
+});
+
+// Con dos cuentas de ChatGPT vale la de la cuenta con la que va a correr, no la de siempre.
+/** Un codex que entra distinto según la carpeta: `otra` es la de la segunda cuenta. */
+const segunCuenta = (siempre: string, otra: string) => `if (process.env.CODEX_HOME.endsWith("codex-otra")) { ${otra} } else { ${siempre} }`;
+
+for (const [caso, modelos, ofrece] of [["reparto fijo", FIJO, null], ["reparto que lo ofrece", { version: 1 }, ID]] as const) {
+  const armar = (siempre: string, otra: string, preferida = true) => {
+    const m = mundo(segunCuenta(siempre, otra), modelos);
+    if (ofrece) m.reparto(ofrece);
+    m.otraCuenta(preferida);
+    return m;
+  };
+
+  test(`${caso}: la de siempre con suscripción y la preferida con clave: no sale por codex, y la cuenta es la de Claude`, async () => {
+    const r = await armar(CHATGPT, CLAVE).pa();
+    assert.equal(r.rc, 0, r.err);
+    assert.match(r.modelo, /^claude-/, r.err);
+    assert.deepEqual([r.motor, r.cuenta, r.cuentaEnv], ["claude", "claude", ""], r.err);
+    assert.ok(lineas(r.err).length >= 1, r.err);
+  });
+
+  test(`${caso}: la de siempre con clave y la preferida con suscripción: sale por codex con la preferida`, async () => {
+    const r = await armar(CLAVE, CHATGPT).pa();
+    assert.equal(r.rc, 0, r.err);
+    assert.deepEqual([r.modelo, r.motor, r.cuenta], [ID, "codex", "otra"], r.err);
+    assert.match(r.cuentaEnv, /CODEX_HOME=.*codex-otra/);
+    assert.equal(lineas(r.err).length, 0, r.err);
+  });
+
+  test(`${caso}: --cuenta con clave y sin -m cae a Claude con su cuenta`, async () => {
+    const r = await armar(CHATGPT, CLAVE, false).pa("--cuenta", "otra");
+    assert.equal(r.rc, 0, r.err);
+    assert.match(r.modelo, /^claude-/, r.err);
+    assert.deepEqual([r.motor, r.cuenta, r.cuentaEnv], ["claude", "claude", ""], r.err);
+  });
+}
+
+test("con -m, la preferida con clave sigue andando", async () => {
+  const m = mundo(segunCuenta(CHATGPT, CLAVE));
+  m.otraCuenta(true);
+  const r = await m.pa("-m", ID);
+  assert.equal(r.rc, 0, r.err);
+  assert.deepEqual([r.modelo, r.motor, r.cuenta], [ID, "codex", "otra"], r.err);
 });

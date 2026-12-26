@@ -22,7 +22,8 @@ import { salir, type Env, type Pa } from "./entorno.ts";
 import { CIERRE_TAREA, CIERRE_TURNOS } from "./contrato.ts";
 import { configClaudeDe, entornoBase, mapaDe, presetDe, promptDe, usaSkills, usaSkillsPorTipo, type Corrida, type Lanzamiento, type OpcionesLanzar } from "./lanzar.ts";
 import { chequeoAgy, chequeoCodex, chequeoDsh, chequeoGrok, dshBin, dshCorrer, localEstado, type Local } from "./motores/chequeo.ts";
-import { armarLlamada, conCuenta, type EntornoCuenta, type Llamada } from "./motores/llamada.ts";
+import { armarLlamada, conCuenta, cuentaEnvDe, type EntornoCuenta, type Llamada } from "./motores/llamada.ts";
+export { cuentaEnvDe };
 import { esOpencode, Modelos } from "./modelos.ts";
 import { tapados } from "./encierro.ts";
 import { noEntraEnWindows, ponerGuardia, prepararPerfil, sinHooksDeProyecto } from "./motores/grok.ts";
@@ -37,20 +38,6 @@ import { registrarParaMotor, scriptMcpTrama } from "../../mcp-trama-registro.ts"
 /** Los motores que corren por acá (ollama es el claude de siempre contra el servidor local; ver lanzar.ts). */
 export type MotorOtro = "agy" | "codex" | "grok" | "dsh";
 export const esMotorOtro = (m: string | undefined): m is MotorOtro => m === "agy" || m === "codex" || m === "grok" || m === "dsh";
-
-/** `cuenta_env` (`env -u A -u B K=V …`) como lo entienden `entornoClaude` y `armarLlamada`. */
-export function cuentaEnvDe(a: string[]): { poner: Record<string, string>; quitar: string[] } {
-  const poner: Record<string, string> = {};
-  const quitar: string[] = [];
-  for (let i = a[0] === "env" ? 1 : 0; i < a.length; i++) {
-    if (a[i] === "-u" && a[i + 1] !== undefined) quitar.push(a[++i]!);
-    else {
-      const j = a[i]!.indexOf("=");
-      if (j > 0) poner[a[i]!.slice(0, j)] = a[i]!.slice(j + 1);
-    }
-  }
-  return { poner, quitar };
-}
 
 /** El `env -u A K=V …` de la cuenta, como lo entiende `armarLlamada`. */
 function cuentaDe(c: Corrida): EntornoCuenta | undefined {
@@ -600,8 +587,11 @@ export function motoresDe(pa: Pa): Partial<Motores> {
       const e = cuentaEnvDe(l.cuentaEnv);
       return chequeoAgy({ ...datos(l), envCuenta: conCuenta(pa.env, { sacar: e.quitar, poner: e.poner }) });
     },
-    // Con -m, como siempre; si lo eligió pa, reparto o el respaldo de un corte, sólo con la suscripción.
-    chequearCodex: async (m, l) => chequeoCodex({ ...datos(l), sinPedirlo: l.modeloPedido && !l.vinoDeReparto ? undefined : m }),
+    // Con -m, como siempre; si lo eligió pa, reparto o el respaldo de un corte, sólo con la suscripción. Siempre la de la cuenta que va a correr.
+    chequearCodex: async (m, l) => {
+      const e = cuentaEnvDe(l.cuentaEnv);
+      return chequeoCodex({ ...datos(l), envCuenta: conCuenta(pa.env, { sacar: e.quitar, poner: e.poner }), sinPedirlo: l.modeloPedido && !l.vinoDeReparto ? undefined : m });
+    },
     chequearGrok: async (_m, l) => (l.leer && pa.plat === "win32" ? `no sirve para ${GROK_SIN_LEER_WIN}` : chequeoGrok(datos(l))),
     chequearDsh: async (m, l) => {
       const modelos = new Modelos(pa.env, mudo, pa.home, pa.plat);

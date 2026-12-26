@@ -36,6 +36,20 @@ export function conCuenta(env: Env, c?: EntornoCuenta): Env {
   return { ...r, ...(c.poner ?? {}) };
 }
 
+/** `cuenta_env` (`env -u A -u B K=V …`) como lo entienden `entornoClaude` y `armarLlamada`. */
+export function cuentaEnvDe(a: string[]): { poner: Record<string, string>; quitar: string[] } {
+  const poner: Record<string, string> = {};
+  const quitar: string[] = [];
+  for (let i = a[0] === "env" ? 1 : 0; i < a.length; i++) {
+    if (a[i] === "-u" && a[i + 1] !== undefined) quitar.push(a[++i]!);
+    else {
+      const j = a[i]!.indexOf("=");
+      if (j > 0) poner[a[i]!.slice(0, j)] = a[i]!.slice(j + 1);
+    }
+  }
+  return { poner, quitar };
+}
+
 export interface DatosLlamada {
   motor: Exclude<Motor, "claude" | "ollama">;
   modelo: string;
