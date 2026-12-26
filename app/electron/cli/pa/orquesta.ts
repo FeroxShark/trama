@@ -958,7 +958,8 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     }
     // Propaga el encargo original aparte (0600) a la corrida del traspaso para que un segundo traspaso no arrastre el primero.
     if (!l.actualizar) {
-      const orig = originalTraspaso || (tsRetomada && tsRetomada !== "-" ? leerOriginal(dir, tsRetomada) : "");
+      // En una corrida nueva el original es lo que escribió el jefe, con sus renglones: la `.hilo` lo aplana a uno solo.
+      const orig = originalTraspaso || (!tsRetomada ? tareaJefe : tsRetomada !== "-" ? leerOriginal(dir, tsRetomada) : "");
       if (orig) guardarOriginal(dir, ts, orig);
     }
     // Todos los pedidos hasta ésta, para el traspaso siguiente. `--seguir-con` ya trae la lista armada (su tarea es el traspaso).

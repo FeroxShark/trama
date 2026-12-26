@@ -875,6 +875,17 @@ testPosix("dos --seguir en caché frío: la tercera corrida recibe entero el ped
   for (const p of [m1, x, y]) assert.equal(veces(t, p), 1, p.slice(0, 8));
 });
 
+testPosix("sin transcript el encargo de varios renglones vuelve con sus renglones y pa reconoce «Cómo verificar»", async () => {
+  const c = cadena();
+  const a = await c.correr("-m", "claude-sonnet-5-5", ENCARGO);
+  const f = path.join(c.dir, `${a.id}.original`);
+  assert.equal(readFileSync(f, "utf8"), ENCARGO, "lo que escribió el jefe, sin ficha ni bloque");
+  assert.equal(statSync(f).mode & 0o077, 0);
+  const t = (await c.correr("--seguir-con", "claude-haiku-5-5", "--id", a.id)).prompt;
+  assert.ok(t.includes(ENCARGO));
+  assert.equal(comandoDelBrief(t), "npm test");
+});
+
 test("el hijo de --async recibe la lista de pedidos por archivo y lo borra al leerlo", async () => {
   const s = sandbox();
   const dir = corridaVieja(s);

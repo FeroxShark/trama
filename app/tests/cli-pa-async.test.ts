@@ -357,3 +357,12 @@ test("lanzarAsync: la lista de pedidos va al hijo por `<id>.pedidos-async` (0600
   assert.deepEqual(JSON.parse(r.texto), ["uno", "dos\ntres"]);
   if (process.platform !== "win32") assert.equal(r.mode & 0o077, 0);
 });
+
+test("lanzarAsync: si el hijo muere antes de tomar puesto, tampoco quedan `.original` ni `.pedidos`", async () => {
+  const { pa } = armar();
+  const dir = path.join(pa.state, "demo");
+  mkdirSync(dir, { recursive: true });
+  const cuerpo = `const fs=require("fs"),p=require("path");for(const e of ["original","pedidos"])fs.writeFileSync(p.join(${JSON.stringify(dir)},process.env.PA_TS+"."+e),"x");process.exit(3)`;
+  await assert.rejects(lanzarAsync(pa, { proyecto: "demo", slug: "demo", dir, leer: false, hijoArgs: [], tarea: "una\ndos", pedidos: [], comando: hijoFalso(cuerpo) }), (e: unknown) => e instanceof Salida && e.codigo === 1);
+  assert.deepEqual(readdirSync(dir), []);
+});

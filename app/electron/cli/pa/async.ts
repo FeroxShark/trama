@@ -1085,7 +1085,7 @@ export async function lanzarAsync(pa: Pa, p: PedidoAsync): Promise<string> {
         return "";
       }
     })();
-    for (const e of ["log", "jefe", "pid", "leer", "muerte", "err", "tarea", "pedidos-async", "pedidos"]) rmSync(x(e), { force: true });
+    for (const e of ["log", "jefe", "pid", "leer", "muerte", "err", "tarea", "pedidos-async", "original", "pedidos"]) rmSync(x(e), { force: true });
     const que = p.leer ? "murió antes de arrancar" : "murió antes de tomar el lock de un puesto";
     const detalle = dijo || errorSpawn;
     io.err(`pa: '${p.slug}' (id: ${ts}) ${que}.${detalle ? `\n${detalle}` : ""}\n`);
