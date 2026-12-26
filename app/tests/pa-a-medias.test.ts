@@ -11,7 +11,7 @@ import { Admision } from "../electron/cli/pa/puestos.ts";
 import { commitearHuerfano as huerfanoIntegrar, fijarProyecto, PUESTO_INTEGRAR, wtDePuesto } from "../electron/cli/pa/ramas-base.ts";
 import { cmdDescartar, cmdIntegrar, cmdRamas } from "../electron/cli/pa/ramas.ts";
 import { ramasSinIntegrar as ramasDelResultado } from "../electron/cli/pa/resultado.ts";
-import { commitearCambiosDelWorker, commitearHuerfano as huerfanoLanzar, prepararWorktree, type Proyecto } from "../electron/cli/pa/worktrees.ts";
+import { commitearCambiosDelWorker, commitearHuerfano as huerfanoLanzar, prepararWorktree, puestoParaRetomar, type Proyecto } from "../electron/cli/pa/worktrees.ts";
 
 const raices: string[] = [];
 after(() => raices.forEach((r) => rmSync(r, { recursive: true, force: true })));
@@ -138,6 +138,152 @@ test("seguir una corrida cuyo puesto quedó a medias por otra: va a otro puesto"
   await a.tomarPuesto();
   assert.equal(a.puesto, "2", s.io());
   await a.soltarTodo();
+});
+
+test("seguir por el id original cuando otra corrida dejó a medias su puesto y la rama pasó a otro: encuentra el puesto con wtDeRama y no pierde cambios", async () => {
+  const s = armar({ PA_PUESTOS: "3" });
+  const { wt: wt1, rama } = await corrida(s);
+  // DOS deja el puesto 1 a medias
+  assert.equal((await prepararWorktree(s.proy(DOS), "", "1")).codigo, 0, s.io());
+  commit(s, { "a.txt": "de la segunda\n" }, "segunda", wt1);
+  chocar(s, wt1, "rebase");
+  const foto1 = foto(s, wt1);
+
+  // La rama de UNO pasa al puesto 3 (el puesto 2 queda libre), con un cambio sin commitear adentro
+  const t3 = await prepararWorktree(s.proy("20261110-120000-3"), UNO, "3");
+  assert.equal(t3.codigo, 0, s.io());
+  assert.equal(t3.rama, rama);
+  pon(t3.rutaTrabajo, "pendiente.txt", "trabajo sin commitear\n");
+
+  // Un nuevo --seguir por el id ORIGINAL (UNO, cuya .corrida sigue diciendo puesto=1) debe ir al puesto 3, no al 2 (que fallaría con 87)
+  const p4 = s.proy("20261110-130000-4");
+  assert.equal(await puestoParaRetomar(p4, UNO), "3");
+  const a = new Admision(p4, { tsRetomada: UNO });
+  await a.tomarPuesto();
+  try {
+    assert.equal(a.puesto, "3", s.io());
+    const t4 = await prepararWorktree(p4, UNO, a.puesto);
+    assert.equal(t4.codigo, 0, s.io());
+    assert.equal(t4.rama, rama);
+    assert.equal(t4.rutaTrabajo, t3.rutaTrabajo);
+  } finally {
+    await a.soltarTodo();
+  }
+  // El puesto 1 a medias (y su rama DOS) sigue intacto, y el cambio sin commitear del puesto 3 quedó guardado en la rama de UNO
+  assert.deepEqual(foto(s, wt1).slice(0, 5), foto1.slice(0, 5));
+  assert.equal(s.git("rev-parse", `pa/demo/${DOS}`).sal, foto1[5]!.split("\n").find((l) => l.startsWith(`refs/heads/pa/demo/${DOS} `))!.split(" ")[1]);
+  assert.equal(s.git("show", `${rama}:pendiente.txt`).sal, "trabajo sin commitear");
+});
+
+test("seguir por el id original cuando la rama está en otro puesto y el puesto original quedó libre: va donde está la rama y no falla con 87", async () => {
+  const s = armar({ PA_PUESTOS: "2" });
+  const { rama } = await corrida(s);
+  // El puesto 1 pasa a otra rama (queda libre y limpio), y la rama de UNO vive en el puesto 2
+  assert.equal((await prepararWorktree(s.proy(DOS), "", "1")).codigo, 0, s.io());
+  const t2 = await prepararWorktree(s.proy("20261110-120000-3"), UNO, "2");
+  assert.equal(t2.codigo, 0, s.io());
+
+  const p4 = s.proy("20261110-130000-4");
+  assert.equal(await puestoParaRetomar(p4, UNO), "2");
+  const a = new Admision(p4, { tsRetomada: UNO });
+  await a.tomarPuesto();
+  try {
+    assert.equal(a.puesto, "2", s.io());
+    const t4 = await prepararWorktree(p4, UNO, a.puesto);
+    assert.equal(t4.codigo, 0, s.io());
+    assert.equal(t4.rama, rama);
+  } finally {
+    await a.soltarTodo();
+  }
+});
+
+test("seguir por el id original cuando la rama está abierta en otro puesto con un worker vivo: no la mueve ni la pisa y avisa claro (75)", async () => {
+  const s = armar({ PA_PUESTOS: "3" });
+  const { wt: wt1, rama } = await corrida(s);
+  // DOS deja el puesto 1 a medias
+  assert.equal((await prepararWorktree(s.proy(DOS), "", "1")).codigo, 0, s.io());
+  commit(s, { "a.txt": "de la segunda\n" }, "segunda", wt1);
+  chocar(s, wt1, "rebase");
+  const foto1 = foto(s, wt1);
+
+  // Un worker vivo (TRES) tiene el puesto 2 tomado con la rama de UNO y trabajo sin commitear
+  const TRES = "20261110-120000-3";
+  const viva = new Admision(s.proy(TRES), { tsRetomada: UNO });
+  await viva.tomarPuesto();
+  assert.equal(viva.puesto, "2", s.io());
+  const t2 = await prepararWorktree(s.proy(TRES), UNO, viva.puesto);
+  assert.equal(t2.codigo, 0, s.io());
+  pon(t2.rutaTrabajo, "en-curso.txt", "editando\n");
+  writeFileSync(viva.run, `pid=${process.pid}\npa_pid=${process.pid}\nid=${TRES}\npuesto=2\njefe=lider\ntarea=siguiendo la rama\n`);
+
+  // CUATRO intenta --seguir --id UNO (el puesto 3 está libre): NO debe tomar el puesto 3 ni tocar el puesto 2; sale 75 avisando
+  try {
+    const p4 = s.proy("20261110-130000-4");
+    const a = new Admision(p4, { tsRetomada: UNO });
+    await assert.rejects(a.tomarPuesto(), (e: unknown) => e instanceof Salida && e.codigo === 75);
+    assert.equal(a.puesto, "");
+    assert.match(s.io(), new RegExp(`ya hay un worker corriendo en el puesto 2 de 'demo', que es donde vive la rama de la corrida ${UNO}`));
+    assert.match(s.io(), new RegExp(`id ${TRES}`));
+    // La rama sigue intacta en el puesto 2 con su archivo sin commitear, y el puesto 1 sigue intacto
+    assert.equal(s.en(t2.rutaTrabajo, "rev-parse", "--abbrev-ref", "HEAD").sal, rama);
+    assert.equal(readFileSync(path.join(t2.rutaTrabajo, "en-curso.txt"), "utf8"), "editando\n");
+    assert.deepEqual(foto(s, wt1), foto1);
+  } finally {
+    await viva.soltarTodo();
+  }
+});
+
+test("seguir por el id original cuando la rama quedó en un rebase a medias (HEAD suelto) en otro puesto: vuelve a ese puesto sin tocar el rebase", async () => {
+  const s = armar({ PA_PUESTOS: "3" });
+  const { wt: wt1, rama } = await corrida(s);
+  // DOS deja el puesto 1 a medias
+  assert.equal((await prepararWorktree(s.proy(DOS), "", "1")).codigo, 0, s.io());
+  commit(s, { "a.txt": "de la segunda\n" }, "segunda", wt1);
+  chocar(s, wt1, "rebase");
+  const foto1 = foto(s, wt1);
+
+  // TRES retoma UNO en el puesto 3 y deja un rebase a medias de UNO (HEAD detached en el puesto 3; main ya avanzó con otro a.txt)
+  const t3 = await prepararWorktree(s.proy("20261110-120000-3"), UNO, "3");
+  assert.equal(t3.codigo, 0, s.io());
+  assert.notEqual(s.en(t3.rutaTrabajo, "rebase", "main").rc, 0, "tenía que chocar");
+  pon(t3.rutaTrabajo, "a.txt", "<<<<<<< a medio resolver\nrebase\n");
+  const foto3 = foto(s, t3.rutaTrabajo);
+
+  // CUATRO retoma UNO por su id original (con el puesto 2 libre): debe ir al puesto 3 y entrar sin tocar el rebase
+  const p4 = s.proy("20261110-130000-4");
+  assert.equal(await puestoParaRetomar(p4, UNO), "3");
+  const a = new Admision(p4, { tsRetomada: UNO });
+  await a.tomarPuesto();
+  try {
+    assert.equal(a.puesto, "3", s.io());
+    const t4 = await prepararWorktree(p4, UNO, a.puesto);
+    assert.equal(t4.codigo, 0, s.io());
+    assert.equal(t4.rama, rama);
+    assert.equal(t4.aMedias, "rebase");
+  } finally {
+    await a.soltarTodo();
+  }
+  assert.deepEqual(foto(s, wt1), foto1);
+  assert.deepEqual(foto(s, t3.rutaTrabajo), foto3);
+});
+
+test("puestoParaRetomar nunca devuelve 'aca' ni 'integrar' si la rama está checkouteada afuera de los puestos de worker", async () => {
+  const s = armar({ PA_PUESTOS: "2" });
+  const { wt, rama } = await corrida(s);
+  s.en(wt, "checkout", "-q", "--detach", "main");
+  // Rama checkouteada en un worktree ajeno (fuera de worktrees/demo@k)
+  const ajeno = path.join(s.raiz, "wt-ajeno");
+  assert.equal(s.git("worktree", "add", "-q", ajeno, rama).rc, 0);
+  const p = await puestoParaRetomar(s.proy("20261110-130000-4"), UNO);
+  assert.notEqual(p, "aca");
+  assert.notEqual(p, "integrar");
+  assert.equal(s.git("worktree", "remove", "--force", ajeno).rc, 0);
+  // Rama checkouteada en el puesto de integrar
+  const pi = wtDePuesto(s.x, PUESTO_INTEGRAR);
+  assert.equal(s.git("worktree", "add", "-q", pi, rama).rc, 0);
+  const p2 = await puestoParaRetomar(s.proy("20261110-130000-5"), UNO);
+  assert.notEqual(p2, "aca");
+  assert.notEqual(p2, "integrar");
 });
 
 test("si todos los puestos tienen algo a medias de otra corrida: 87 explicando, sin quedarse en cola", async () => {

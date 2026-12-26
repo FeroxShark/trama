@@ -103,8 +103,20 @@ export function puestoDeRuta(x: Proyecto, r: string, real: (ruta: string) => str
     return "aca";
   }
   const base = wtDePuesto(x, "1");
-  if (r === base) return "1";
-  if (r.startsWith(`${base}@`)) return r.slice(r.lastIndexOf("@") + 1);
+  const realSeguro = (p: string) => {
+    try {
+      return real(p);
+    } catch {
+      return "";
+    }
+  };
+  const dirReal = realSeguro(path.posix.dirname(base));
+  const bReal = dirReal ? path.posix.join(dirReal, path.posix.basename(base)) : base;
+  const rReal = realSeguro(r) || r;
+  for (const [cand, ref] of [[r, base], [rReal, bReal]] as const) {
+    if (cand === ref) return "1";
+    if (cand.startsWith(`${ref}@`)) return cand.slice(ref.length + 1);
+  }
   return "aca";
 }
 
@@ -1000,13 +1012,43 @@ async function ramaRetomable(x: Proyecto, retomada: string): Promise<boolean> {
   return Boolean(r) && (leerCampo(c, "rama_vacia") === "1" || (await verifica(x, x.ruta, `refs/heads/${r}`)));
 }
 
+const esPuestoNumerado = (p: string) => /^[0-9]+$/.test(p);
+
+/** Un worktree de pa en HEAD suelto que tiene un rebase a medias de `rama`, o "". */
+async function wtDeRebaseDeRama(x: Proyecto, rama: string): Promise<string> {
+  const r = await g(x, x.ruta, ["worktree", "list", "--porcelain"]);
+  if (r.codigo !== 0) return "";
+  for (const w of parsearWorktrees(r.salida, x.pa.plat)) {
+    if (!w.detached) continue;
+    if (!esPuestoNumerado(puestoDeRuta(x, w.ruta))) continue;
+    if ((await aMediasEnPuesto(x, w.ruta))?.rama === rama) return w.ruta;
+  }
+  return "";
+}
+
+/** El puesto numerado donde está abierta ahora la rama de `retomada` (`wtDeRama`, o en un rebase a medias), o "". */
+export async function puestoActualDeRama(x: Proyecto, retomada: string): Promise<string> {
+  if (!retomada || retomada === "-") return "";
+  const rama = leerCampo(path.join(x.dir, `${retomada}.corrida`), "rama");
+  if (!rama) return "";
+  const wt = (await wtDeRama(x, rama)) || (await wtDeRebaseDeRama(x, rama));
+  const p = wt ? puestoDeRuta(x, wt) : "";
+  return esPuestoNumerado(p) ? p : "";
+}
+
 /**
- * `puesto_para_retomar`: el puesto que le toca a un --seguir (el de la corrida que retoma: su transcript vive bajo ese cwd). Sin
- * rama a la que volver (integrada, descartada o corrió en el tree principal), "": cualquier puesto libre, con rama nueva. Al tree
- * principal sólo se va con --aca.
+ * `puesto_para_retomar`: el puesto que le toca a un --seguir. Busca primero dónde está abierta la rama (`wtDeRama`, o en un
+ * rebase a medias): si otra corrida dejó a medias el puesto original y la rama pasó a otro, vuelve a ese otro puesto (y si allí
+ * hay un worker vivo, la admisión lo frena sin mover ni pisar la rama). Si no está abierta en ningún puesto de worker, cae al de
+ * la `.corrida` (su transcript vive bajo ese cwd). Sin rama a la que volver (integrada, descartada o corrió en el tree principal),
+ * "": cualquier puesto libre, con rama nueva. Al tree principal sólo se va con --aca.
  */
 export async function puestoParaRetomar(x: Proyecto, retomada: string): Promise<string> {
-  return (await ramaRetomable(x, retomada)) ? puestoDeCorrida(x, path.join(x.dir, `${retomada}.corrida`)) : "";
+  if (!(await ramaRetomable(x, retomada))) return "";
+  const actual = await puestoActualDeRama(x, retomada);
+  if (actual) return actual;
+  const p = puestoDeCorrida(x, path.join(x.dir, `${retomada}.corrida`));
+  return esPuestoNumerado(p) ? p : "";
 }
 
 // ---------------------------------------------------------------- ramas vacías

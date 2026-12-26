@@ -23,7 +23,7 @@ import { lectorRevocados, REVOCADOS_ARCHIVO } from "../../remoto.ts";
 import { estadoHilos } from "../../rutas.ts";
 import type { ModoGasto } from "../modo-gasto.ts";
 import { topeDeGrupo, topeGlobalConModo, topesConModo, type TopeVivos } from "./modelos.ts";
-import { leerCampo, puestoParaRetomar, sufPuesto, tieneHead, tocar, trabaDePuesto, type Proyecto } from "./worktrees.ts";
+import { leerCampo, puestoActualDeRama, puestoParaRetomar, sufPuesto, tieneHead, tocar, trabaDePuesto, type Proyecto } from "./worktrees.ts";
 
 const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** `sleep 0.$(( 5 + RANDOM % 5 ))`: entre 0,5 y 0,9 s. */
@@ -684,12 +684,8 @@ export class Admision {
    */
   async tomarPuesto(): Promise<void> {
     const x = this.x;
-    let pedido = "";
-    if (!(await tieneHead(x))) pedido = "1";
-    else if (this.o.aca) pedido = "aca";
-    else if (this.o.tsRetomada) pedido = await puestoParaRetomar(x, this.o.tsRetomada);
+    const conHead = await tieneHead(x);
     const todos = Array.from({ length: x.pa.puestos }, (_, i) => String(i + 1));
-    const cands = pedido ? [pedido] : [...todos];
     const avisados = new Set<string>();
     for (;;) {
       let motivo: string;
@@ -699,9 +695,17 @@ export class Admision {
         await this.esperarJuego(previa);
         continue;
       }
+      let pedido = "";
+      if (!conHead) pedido = "1";
+      else if (this.o.aca) pedido = "aca";
+      else if (this.o.tsRetomada) pedido = await puestoParaRetomar(x, this.o.tsRetomada);
+      const cands = pedido ? [pedido] : [...todos];
       const trabados = new Set<string>();
+      const intentados = new Set<string>();
       if (await this.tomarLugar()) {
-        for (const k of cands) {
+        for (let i = 0; i < cands.length; i++) {
+          const k = cands[i]!;
+          intentados.add(k);
           tocar(lockDePuesto(x, k));
           const l = await tomar(lockDePuesto(x, k), { ...this.lockOpc(), alMensaje: this.o.alMensaje });
           if (!l) continue;
@@ -721,6 +725,19 @@ export class Admision {
             // el de la corrida que se retoma no sirve: cualquier otro (el `for` recorre también lo que se agrega acá)
             if (k === pedido) cands.push(...todos.filter((j) => !cands.includes(j)));
             continue;
+          }
+          // Si entramos a otro puesto al retomar, confirmar que otro worker no abrió la rama en otro puesto justo antes.
+          if (conHead && !this.o.aca && this.o.tsRetomada && k !== pedido) {
+            const donde = await puestoActualDeRama(x, this.o.tsRetomada);
+            if (donde && donde !== k) {
+              await l.liberar();
+              pedido = donde;
+              trabados.clear();
+              cands.splice(0, cands.length, donde);
+              if (intentados.has(donde)) break;
+              i = -1;
+              continue;
+            }
           }
           this.puestoLock = l;
           this.puesto = k;
