@@ -36,6 +36,8 @@ const PAUSA_TURNO_S = 20;
 export const TURNO_OCUPADO = "el turno de pruebas estaba ocupado";
 const CABECERA_BRIEF = /^[ \t*#>_-]*(objetivo|archivos|pasos|listo cuando|c[oó]mo verificar|no tocar)[*_]*:[*_]*[ \t]*(.*)$/i;
 const COMANDO_COMUN = /^(?:bun|cargo|cd|cmake|ctest|dir|dotnet|echo|false|git|go|gradlew?|ls|make|mvnw?|node|npm|npx|pnpm|powershell|printf|pwsh|pytest|python[23]?|test|true|uv|yarn)$/i;
+const COMANDO_EXTRA = /^(?:bash|sh|zsh|cmd|env|xargs|find|rm|rmdir|unlink|remove-item|sudo|sudoedit|doas|pkexec|run0|su|ssh|scp|sftp|runas|gsudo|timeout|eval|if|for|while|until)$/i;
+const COMANDO_WIN_BORRA = /^(?:del|erase|rd)$/i;
 
 /** Cómo salió la verificación repetida. `noRepetible`: por qué pa no la pudo correr (ahí el código no dice nada del trabajo). */
 export interface Verificado {
@@ -120,16 +122,20 @@ export function comandoDelBrief(brief: string, existe = (_: string) => false, pl
     if (!motivo.startsWith("no puedo asegurar") || seParsea(cmd, plat)) frenado ??= cmd;
     return false;
   };
-  const pareceComando = (linea: string) => {
-    const m = /^(?:[\w]+=(?:"[^"]*"|'[^']*'|[^\s]+)\s+)*(?:"([^"]+)"|'([^']+)'|([^\s;&|<>]+))(?=\s|[;&|<>]|$)/.exec(linea);
+  const pareceComando = (linea: string, citado = false) => {
+    const m = /^(?:[({!]\s*)*(?:[\w]+=(?:"[^"]*"|'[^']*'|[^\s]+)\s+)*(?:"([^"]+)"|'([^']+)'|([^\s;&|<>]+))(?=\s|[;&|<>]|$)/.exec(linea);
     const nombre = m?.[1] ?? m?.[2] ?? m?.[3];
-    return !!nombre && (COMANDO_COMUN.test(nombre) || /^(?:\.{1,2}[/\\]|[/\\]|[a-z]:[/\\])/i.test(nombre) || existe(nombre));
+    if (!nombre) return false;
+    const limpio = nombre.replace(/^@+/, "").replace(/\/.*$/, "").replace(/['\\]/g, "");
+    if (COMANDO_COMUN.test(nombre) || COMANDO_EXTRA.test(limpio) || /^(?:\.{1,2}[/\\]|[/\\]|[a-z]:[/\\])/i.test(nombre) || existe(nombre)) return true;
+    if (COMANDO_WIN_BORRA.test(limpio)) return citado || (plat === "win32" && !esProsa(linea));
+    return false;
   };
   for (const linea of seccionVerificar(brief)) {
     const cuerpo = linea.trim().replace(/^(?:[-*]|\d+[.)]|\$)\s+/, "");
     const citados = [...cuerpo.matchAll(/(?<!`)`([^`]+)`(?!`)/g)]
       .map((m) => m[1]!.trim())
-      .filter((c) => (/\s/.test(c) || CHEQUEO_SOLO.test(c)) && pareceComando(c));
+      .filter((c) => (/\s/.test(c) || CHEQUEO_SOLO.test(c)) && pareceComando(c, true));
     // con un comando citado adentro, la línea es una frase («test manual: corré `npm test`»): vale el citado
     if (!citados.length && pareceComando(cuerpo)) {
       const cmd = sinCarpetaEnProsa(cuerpo).replace(/[,:]$/, "");
@@ -137,6 +143,11 @@ export function comandoDelBrief(brief: string, existe = (_: string) => false, pl
     }
     const citado = citados.find(sirve);
     if (citado) return citado;
+    // Un comando entre comillas invertidas que quedó cortado antes de cerrar (`corré \`npm test…`)
+    if (!/```/.test(cuerpo) && (cuerpo.match(/`/g)?.length ?? 0) % 2 === 1) {
+      const abierto = cuerpo.slice(cuerpo.lastIndexOf("`") + 1).trim();
+      if (abierto && pareceComando(abierto, true)) frenado ??= `\`${abierto}`;
+    }
   }
   return frenado;
 }

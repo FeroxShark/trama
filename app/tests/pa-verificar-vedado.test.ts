@@ -7,7 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
-import { comandoDelBrief, correrVerificador, repetirVerificacion } from "../electron/cli/pa/verificar.ts";
+import { motivoVedado } from "../electron/cli/pa/comando-vedado.ts";
+import { avisoVerificacion, comandoDelBrief, correrVerificador, repetirVerificacion } from "../electron/cli/pa/verificar.ts";
 
 const VEDADOS = ["sudo", "sudoedit", "su", "doas", "pkexec", "run0", "runuser", "ssh", "scp", "sftp", "passwd", "runas", "gsudo"];
 const posix = process.platform === "win32" ? test.skip : test;
@@ -167,4 +168,141 @@ test("los comandos de todos los días salen igual", () => {
   const loLee = process.platform === "win32" || spawnSync("/bin/sh", ["-n", "-c", conSustitucion]).status === 0;
   assert.equal(comandoDelBrief(`Cómo verificar: \`${conSustitucion}\``, hay, "linux"), loLee ? conSustitucion : null);
   assert.equal(comandoDelBrief('Cómo verificar: "C:\\Mi carpeta\\prueba.cmd" /q', () => false, "win32"), '"C:\\Mi carpeta\\prueba.cmd" /q');
+  assert.equal(comandoDelBrief("Cómo verificar: `git diff main...HEAD`", hay, "linux"), "git diff main...HEAD");
+  assert.equal(comandoDelBrief("Cómo verificar: del archivo de prueba confirmar que anda", () => false, "linux"), null);
+});
+
+test("comandos con «…» o cortados: no se repiten y avisan «no lo repetí: …»", async (t) => {
+  const s = sandbox(t);
+  const linuxCortados = [
+    "npm test…",
+    "npm test && echo …",
+    "npm test &&",
+    "npm test ||",
+    "npm test |",
+    "npm test &",
+    "npm test >",
+    "npm test \\",
+    "(cd app && npm test",
+    "{ cd app && npm test;",
+    'npm test "sin cerrar',
+    "npm test 'sin cerrar",
+    "npm test $(echo a",
+    "if true; then npm test",
+    "for a in 1; do npm test",
+    'bash -c "npm test &&"',
+  ];
+  for (const cmd of linuxCortados) {
+    const m = motivoVedado(cmd, "linux");
+    assert.match(m, /^no lo repetí:/, `tendría que frenar (linux): ${cmd}`);
+    const v = await repetirVerificacion(s.pa, `Cómo verificar: \`${cmd}\``, s.wt, "", "");
+    assert.ok(v?.noRepetible, `repetirVerificacion tendría que frenar: ${cmd}`);
+    assert.match(avisoVerificacion(v, ""), /no lo repetí:/, cmd);
+  }
+  // Comilla invertida sin cerrar porque el brief se recortó a mitad del comando
+  const cortadoEnBacktick = await repetirVerificacion(s.pa, "Cómo verificar: corré `npm test && echo…", s.wt, "", "");
+  assert.match(cortadoEnBacktick?.noRepetible ?? "", /^no lo repetí:/);
+
+  for (const cmd of ["npm test…", "npm test &&", "npm test |", "npm test ^", 'npm test "sin cerrar', "(npm test"]) {
+    assert.match(motivoVedado(cmd, "win32"), /^no lo repetí:/, `tendría que frenar (win32): ${cmd}`);
+  }
+});
+
+posix("comandos que borran o descartan archivos: nunca se ejecutan (solo, encadenado, en bash -c o tras sudo/env/xargs) y avisan «no lo repetí: …»", async (t) => {
+  const s = sandbox(t);
+  const carpeta = path.join(s.wt, "carpeta");
+  const archivo = path.join(carpeta, "a.txt");
+  mkdirSync(carpeta, { recursive: true });
+  writeFileSync(archivo, "versionado\n");
+
+  const destructivos = [
+    "rm -r carpeta",
+    "rm -rf carpeta",
+    "/bin/rm -r carpeta",
+    "r'm' -r carpeta",
+    "\\rm -r carpeta",
+    "rmdir carpeta",
+    "unlink carpeta/a.txt",
+    "find . -delete",
+    "find . -name '*.txt' -delete",
+    "find . -exec rm -r {} +",
+    "git clean -fd",
+    "git -C . clean -fx",
+    "git checkout -- carpeta/a.txt",
+    "git checkout .",
+    "git restore carpeta/a.txt",
+    "git reset --hard",
+    "git reset HEAD -- carpeta/a.txt",
+    "git rm carpeta/a.txt",
+    "cd . && rm -r carpeta",
+    "echo ok; rm -r carpeta",
+    "false || unlink carpeta/a.txt",
+    'bash -c "rm -r carpeta"',
+    "sh -c 'cd . && rmdir carpeta'",
+    'bash -lc "git clean -fd"',
+    "sudo rm -r carpeta",
+    "env rm -r carpeta",
+    "env -i FOO=1 rm -r carpeta",
+    'env -S "rm -r carpeta"',
+    "echo carpeta | xargs rm -r",
+    "echo carpeta | xargs -I {} rm -rf {}",
+    "echo carpeta | xargs --replace X rm -r X",
+    "echo carpeta | xargs -I {} bash -c 'rm -r {}'",
+    "echo $(rm -r carpeta)",
+    'eval "rm -r carpeta"',
+    "timeout 5 rm -r carpeta",
+    'python3 "$PA_GUARDIA" -- rm -r carpeta',
+  ];
+
+  for (const cmd of destructivos) {
+    const v = await correrVerificador(s.pa, cmd, s.wt, 10_000);
+    assert.match(v.noRepetible ?? "", /^no lo repetí:/, `correrVerificador tendría que frenar: ${cmd}`);
+    const r = await repetirVerificacion(s.pa, `Cómo verificar: \`${cmd}\``, s.wt, "", "");
+    assert.match(r?.noRepetible ?? "", /^no lo repetí:/, `repetirVerificacion tendría que frenar: ${cmd}`);
+    assert.match(avisoVerificacion(r, ""), /no lo repetí:/, cmd);
+    assert.equal(existsSync(archivo), true, `se borró el archivo con: ${cmd}`);
+    assert.equal(existsSync(s.marca), false, `corrió un vedado con: ${cmd}`);
+  }
+
+  // Un comando de pruebas normal se repite como siempre
+  const ok = await repetirVerificacion(s.pa, "Cómo verificar: `echo todo-verde`", s.wt, "VERIFICACION: echo todo-verde\ntodo-verde\n", "");
+  assert.equal(ok?.rc, 0);
+  assert.equal(ok?.noRepetible, undefined);
+  assert.equal(avisoVerificacion(ok, "VERIFICACION: echo todo-verde\ntodo-verde\n"), "verificado por pa: ok (rc 0) · coincide con VERIFICACION");
+});
+
+test("Windows y PowerShell: Remove-Item, del, rd, git clean/restore/reset/checkout y sus envoltorios se frenan con «no lo repetí: …»", () => {
+  const winCasos = [
+    "Remove-Item -Recurse carpeta",
+    'powershell -c "Remove-Item -Recurse carpeta"',
+    'pwsh -NoProfile -Command "cd app; Remove-Item dist -Force"',
+    'pwsh -c "ri -Recurse carpeta"',
+    'pwsh -c "Get-ChildItem | Remove-Item"',
+    'pwsh -c "gci | ForEach-Object { Remove-Item $_ }"',
+    'pwsh -c "Rem`ove-Item carpeta"',
+    'pwsh -c "git clean -fd"',
+    'pwsh -c "git restore carpeta/a.txt"',
+    "del carpeta\\a.txt",
+    "del /f /q carpeta\\a.txt",
+    "del/q carpeta\\a.txt",
+    "erase carpeta\\a.txt",
+    "rd /s /q carpeta",
+    "rd/s/q carpeta",
+    "rmdir /s /q carpeta",
+    'cmd /c "del carpeta\\a.txt"',
+    'cmd /d /s /c "cd app && rd /s /q dist"',
+    "cd app && del a.txt",
+    "git clean -fd",
+    "git checkout -- a.txt",
+    "git restore a.txt",
+    "git reset --hard",
+  ];
+  for (const cmd of winCasos) {
+    assert.match(motivoVedado(cmd, "win32"), /^no lo repetí:/, `win32 tendría que frenar: ${cmd}`);
+    const brief = cmd.includes("`") ? `Cómo verificar: ${cmd}` : `Cómo verificar: \`${cmd}\``;
+    assert.equal(comandoDelBrief(brief, () => false, "win32"), cmd, `comandoDelBrief tiene que retenerlo para avisar: ${cmd}`);
+  }
+  assert.equal(motivoVedado('pwsh -NoProfile -Command "npm test"', "win32"), "");
+  assert.equal(motivoVedado('pwsh -Command "Write-Host \'fin del test\'"', "win32"), "");
+  assert.equal(motivoVedado('cmd /c "npm test"', "win32"), "");
 });
