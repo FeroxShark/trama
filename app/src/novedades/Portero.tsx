@@ -5,7 +5,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { estadoQueCambio, sacarAviso, salirQueCambio, suscribirQueCambio } from "./control";
-import "./portero.css";
+import "./aviso-despues.css";
 
 const AVISO_MS = 5000;
 /** Más largo: al volver, «Actualizando Trama…» puede taparlo un momento. */
