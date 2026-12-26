@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.5
 
 - **Un trabajo que pasa a otro modelo recibe el pedido entero.** Antes, si era largo, le llegaba cortado, y si el trabajo cambiaba de modelo dos veces se perdía lo que habías pedido en el medio.
 - **La comprobación del final ya no repite órdenes que borran archivos.** Y si una comprobación cambia un archivo del proyecto, te dice cuál.

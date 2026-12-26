@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.5
 
 - **A job handed to another model gets the whole request.** Before, a long one arrived cut off, and if the job changed models twice, whatever you had asked for in between was lost.
 - **The final check no longer repeats commands that delete files.** And if a check changes a file in the project, it tells you which one.
