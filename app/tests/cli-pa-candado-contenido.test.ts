@@ -5,13 +5,13 @@
 // sustitución) sí cae, pero sólo con Claude instalado y con sesión. Un motivo que no es el candado se queda como siempre.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
 import type { Env, Io } from "../electron/cli/pa/entorno.ts";
 import { chequeoAgy, chequeoCodex, chequeoDsh, esCandado, textoDe, type ResultadoChequeo } from "../electron/cli/pa/motores/chequeo.ts";
-import { llevaFicha } from "../electron/cli/pa/orquesta.ts";
+import { lanzarProyecto, llevaFicha } from "../electron/cli/pa/orquesta.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
@@ -281,4 +281,81 @@ test("la ficha del proyecto (los pendientes del dueño) va a Claude y a lo que c
     assert.equal(llevaFicha("dsh", `dsh:ollama/${m}`), false, m);
   }
   for (const [motor, modelo] of [["agy", "gemini-4-argon-high"], ["codex", "codex:gpt-5"], ["dsh", "dsh:deepseek/deepseek-chat"], ["dsh", "opencode:opencode/gratis"], ["grok", "grok:grok-4"]] as const) assert.equal(llevaFicha(motor, modelo), false, modelo);
+});
+
+test("ollama de nube no enlaza .env ni instrucciones locales al worktree (un ollama local sí)", async () => {
+  const correrCon = async (modelo: string, modelosJson?: Record<string, unknown>) => {
+    const env = sandbox({ PA_REPARTO: "0" });
+    const raiz = path.dirname(env.HOME!);
+    const repo = path.join(raiz, "demo");
+    const claude = path.join(raiz, process.platform === "win32" ? "claude.cmd" : "claude");
+    writeFileSync(claude, process.platform === "win32" ? "@echo 9.9.9\r\n" : "#!/bin/sh\necho 9.9.9\n");
+    if (process.platform !== "win32") chmodSync(claude, 0o755);
+    writeFileSync(path.join(repo, ".gitignore"), ".env\nCLAUDE.local.md\n.claude/settings.local.json\n.venv/\n");
+    for (const a of [["add", ".gitignore"], ["-c", "user.name=a", "-c", "user.email=a@b.co", "commit", "-qm", "init"]]) spawnSync("git", ["-C", repo, ...a]);
+    writeFileSync(path.join(repo, ".env"), "SECRETO=1\n");
+    writeFileSync(path.join(repo, "CLAUDE.local.md"), "privado\n");
+    mkdirSync(path.join(repo, ".claude"), { recursive: true });
+    writeFileSync(path.join(repo, ".claude", "settings.local.json"), "{}\n");
+    mkdirSync(path.join(repo, ".venv"), { recursive: true });
+    if (modelosJson) {
+      const f = path.join(env.HOME!, "modelos.json");
+      writeFileSync(f, JSON.stringify(modelosJson));
+      env.TRAMA_MODELOS = f;
+    }
+    let e = "";
+    let wt = "";
+    let habia: Record<string, boolean> = {};
+    const rc = await main(["demo", "-m", modelo, "arreglá el README"], env, { out: () => {}, err: (s) => void (e += s) }, {
+      motores: { estadoLocal: async () => "ok" },
+      reparto: () => repartoDe(modelo),
+      esEjecutable: (f) => /claude/i.test(f),
+      claudeConSesion: () => true,
+      proyecto: {
+        lanzar: lanzarProyecto({
+          claude,
+          senalesProceso: false,
+          ejecutar: async (lz) => {
+            wt = lz.c.rutaTrabajo;
+            habia = {
+              env: existsSync(path.join(wt, ".env")),
+              claudeLocal: existsSync(path.join(wt, "CLAUDE.local.md")),
+              settingsLocal: existsSync(path.join(wt, ".claude", "settings.local.json")),
+              venv: existsSync(path.join(wt, ".venv")),
+            };
+            writeFileSync(lz.out, JSON.stringify({ is_error: false, result: "RESULTADO: listo" }));
+            return 0;
+          },
+        }),
+      },
+    });
+    return { rc, e, wt, habia };
+  };
+
+  for (const m of NUBE) {
+    const r = await correrCon(`ollama:${m}`);
+    assert.equal(r.rc, 0, r.e);
+    assert.notEqual(r.wt, "");
+    assert.equal(r.habia.env, false, `${m} no debe ver .env`);
+    assert.equal(r.habia.claudeLocal, false, `${m} no debe ver CLAUDE.local.md`);
+    assert.equal(r.habia.settingsLocal, false, `${m} no debe ver .claude/settings.local.json`);
+    assert.equal(r.habia.venv, true, `${m} sí comparte .venv`);
+  }
+
+  // Un alias en modelos.json que apunta a un modelo :cloud tampoco es local
+  const alias = await correrCon("ollama:mi-nube", {
+    version: 1,
+    locales: [{ id: "ollama:mi-nube", url: "http://127.0.0.1:11434", modelo: "kimi-k2.5:cloud" }],
+  });
+  assert.equal(alias.rc, 0, alias.e);
+  assert.equal(alias.habia.env, false, "alias a :cloud no debe ver .env");
+  assert.equal(alias.habia.venv, true);
+
+  // Un ollama local sigue compartiendo los de siempre
+  const local = await correrCon("ollama:qwen3-coder:30b");
+  assert.equal(local.rc, 0, local.e);
+  assert.equal(local.habia.env, true);
+  assert.equal(local.habia.claudeLocal, true);
+  assert.equal(local.habia.settingsLocal, true);
+  assert.equal(local.habia.venv, true);
 });

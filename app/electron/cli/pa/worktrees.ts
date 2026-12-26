@@ -23,6 +23,7 @@ import { pidDeCorrida, pidDeRunning } from "../base/proc.ts";
 import type { Pa } from "./entorno.ts";
 import { aExcluir, NOMBRES_A_MIRAR, NOMBRES_BUILD, repartir, soloDeFuera, SOLO_HERRAMIENTA, sinContar } from "./dirs-build.ts";
 import { apartarGrandes, apartadasDeRama, avisoClaves, clavesNuevas, devolverApartadas, rescatarSiAjeno, soloClaves, type Apartada } from "./rescate.ts";
+import { esOllamaNube } from "./motores/privacidad.ts";
 import { slugDeNombre } from "../../slug.ts";
 
 /** Lo que `pa <proyecto>` deja armado antes de tocar puestos y worktrees. */
@@ -40,6 +41,8 @@ export interface Proyecto {
   ts: string;
   /** El motor del worker (claude, ollama, agy, codex, dsh). Vacío = claude (--integrar y compañía). */
   motor?: string;
+  /** El modelo elegido (para distinguir `ollama:…-cloud`, que corre afuera y no lleva `.env`). */
+  modelo?: string;
 }
 
 const camino = (pa: Pick<Pa, "plat">) => (pa.plat === "win32" ? path.win32 : path.posix);
@@ -349,11 +352,11 @@ function nodeModulesViejo(wt: string, rel: string): void {
 }
 
 /**
- * `enlazar_caches`: los node_modules (hasta profundidad 3), `.venv` y, sólo para workers que corren el binario `claude` (claude u
- * ollama), `.env` y las instrucciones locales. Crea sólo lo que falta. Devuelve el `CARGO_TARGET_DIR` a exportar si es un
- * proyecto de cargo (el target se comparte por env, no por enlace).
+ * `enlazar_caches`: los node_modules (hasta profundidad 3), `.venv` y, sólo para workers de Claude o de un Ollama que corre en
+ * la máquina (no los `…-cloud`, que salen a ollama.com), `.env` y las instrucciones locales. Crea sólo lo que falta. Devuelve el
+ * `CARGO_TARGET_DIR` a exportar si es un proyecto de cargo (el target se comparte por env, no por enlace).
  */
-export function enlazarCaches(x: Proyecto, ppal: string, wt: string, motor = x.motor): { cargoTargetDir?: string } {
+export function enlazarCaches(x: Proyecto, ppal: string, wt: string, motor = x.motor, modelo = x.modelo ?? ""): { cargoTargetDir?: string } {
   const o = { plat: x.pa.plat };
   for (const rel of nodeModules(ppal, "dir")) {
     const dest = path.join(wt, rel);
@@ -367,7 +370,7 @@ export function enlazarCaches(x: Proyecto, ppal: string, wt: string, motor = x.m
     }
   }
   const m = motor || "claude";
-  const lista = m === "claude" || m === "ollama" ? COMPARTIDOS_CLAUDE : [".venv"];
+  const lista = m === "claude" || (m === "ollama" && !esOllamaNube(modelo)) ? COMPARTIDOS_CLAUDE : [".venv"];
   for (const f of lista) {
     const de = path.join(ppal, f);
     const a = path.join(wt, f);

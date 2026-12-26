@@ -55,7 +55,7 @@ function armar(extra: Env = {}) {
   };
   const pa = prologo([], env, { out: () => {}, err: (s) => (err += s) });
   mkdirSync(path.join(state, "demo"), { recursive: true });
-  const proy = (ts: string, motor?: string): Proyecto => ({ pa, proyecto: "demo", ruta, slug: "demo", dir: path.join(state, "demo"), ts, motor });
+  const proy = (ts: string, motor?: string, modelo?: string): Proyecto => ({ pa, proyecto: "demo", ruta, slug: "demo", dir: path.join(state, "demo"), ts, motor, modelo });
   return { raiz, state, ruta, pa, proy, err: () => err, git };
 }
 
@@ -143,6 +143,41 @@ testPosix("preparar: un worker de otro proveedor no ve el .env ni las instruccio
   assert.equal(existsSync(path.join(t.rutaTrabajo, ".env")), false);
   assert.equal(existsSync(path.join(t.rutaTrabajo, "CLAUDE.local.md")), false);
   assert.equal(lstatSync(path.join(t.rutaTrabajo, ".venv")).isSymbolicLink(), true);
+});
+
+testPosix("preparar: ollama de nube (-cloud / :cloud) no enlaza .env ni instrucciones locales; ollama local sí", async () => {
+  const s = armar();
+  writeFileSync(path.join(s.ruta, ".env"), "CLAVE=1\n");
+  writeFileSync(path.join(s.ruta, "CLAUDE.local.md"), "local\n");
+  mkdirSync(path.join(s.ruta, ".claude"), { recursive: true });
+  writeFileSync(path.join(s.ruta, ".claude", "settings.local.json"), "{}\n");
+  mkdirSync(path.join(s.ruta, ".venv"));
+
+  // Primero corre Claude (deja el .env enlazado en el puesto); el cloud siguiente no puede heredarlo
+  const t0 = await prepararWorktree(s.proy("t0", "claude", "claude-sonnet-5-6"), "", "1");
+  assert.equal(existsSync(path.join(t0.rutaTrabajo, ".env")), true);
+
+  for (const [id, modelo] of [["t1", "ollama:gpt-oss:120b-cloud"], ["t2", "ollama:kimi-k2.5:cloud"]] as const) {
+    const t = await prepararWorktree(s.proy(id, "ollama", modelo), "", "1");
+    assert.equal(existsSync(path.join(t.rutaTrabajo, ".env")), false, `${modelo} no debe enlazar .env`);
+    assert.equal(existsSync(path.join(t.rutaTrabajo, "CLAUDE.local.md")), false);
+    assert.equal(existsSync(path.join(t.rutaTrabajo, ".claude", "settings.local.json")), false);
+    assert.equal(lstatSync(path.join(t.rutaTrabajo, ".venv")).isSymbolicLink(), true);
+  }
+
+  // En Windows (simulado) tampoco hace hardlink ni copia de .env para un cloud
+  const pw = { ...s.pa, plat: "win32" } as Pa;
+  const xw = { ...s.proy("t3", "ollama", "ollama:gpt-oss:120b-cloud"), pa: pw };
+  await desenlazarCaches(xw, t0.rutaTrabajo);
+  enlazarCaches(xw, s.ruta, t0.rutaTrabajo);
+  assert.equal(existsSync(path.join(t0.rutaTrabajo, ".env")), false);
+
+  // Un ollama que corre en la máquina sigue compartiendo todo
+  const tl = await prepararWorktree(s.proy("t4", "ollama", "ollama:qwen3-coder:30b"), "", "1");
+  assert.equal(lstatSync(path.join(tl.rutaTrabajo, ".env")).isSymbolicLink(), true);
+  assert.equal(lstatSync(path.join(tl.rutaTrabajo, "CLAUDE.local.md")).isSymbolicLink(), true);
+  assert.equal(lstatSync(path.join(tl.rutaTrabajo, ".claude", "settings.local.json")).isSymbolicLink(), true);
+  assert.equal(lstatSync(path.join(tl.rutaTrabajo, ".venv")).isSymbolicLink(), true);
 });
 
 testPosix("preparar: dos repos con la misma carpeta final no comparten worktree: el segundo sale 87 y no toca el primero (B079)", async () => {

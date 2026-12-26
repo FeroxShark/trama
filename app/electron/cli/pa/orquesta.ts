@@ -575,7 +575,8 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
   }
   const tareaJefe = l.tarea;
   const lanzo = /^[a-z0-9_-]+$/.test(env.PA_ORIGEN || "jefe") ? env.PA_ORIGEN || "jefe" : "jefe";
-  const xw: ProyectoWt = { pa, proyecto: l.proyecto, ruta, slug, dir, ts, motor };
+  const modeloWt = () => (l.motor === "ollama" && l.localModelo ? l.localModelo : l.modelo);
+  const xw: ProyectoWt = { pa, proyecto: l.proyecto, ruta, slug, dir, ts, motor, modelo: modeloWt() };
   // La que Trama relanza por cupo sigue donde estaba: si esa corrida fue con --aca, ésta también.
   if (env.PA_SIGUE_ESPERA && leerCampo(path.join(dir, `${tsRetomada}.corrida`), "puesto") === "aca") l.aca = true;
   const parar = new AbortController();
@@ -696,6 +697,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     motor = l.motor;
     conClaude = motor === "claude" || motor === "ollama";
     xw.motor = motor;
+    xw.modelo = modeloWt();
     if (leer) {
       await adm.esperarLugar();
       mkdirSync(dir, { recursive: true });
