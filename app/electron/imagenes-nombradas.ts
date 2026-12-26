@@ -48,9 +48,53 @@ export function imagenesDe(texto: string): string[] {
   return out;
 }
 
-/** ¿Algún mensaje del líder muestra la imagen `ruta` (la misma, sin comillas ni `file://`)? */
+/** Las rutas (sin comillas ni `file://`) de todas las imágenes que los mensajes del líder muestran. */
+export function rutasDelLider(mensajes: readonly MensajeDeChat[]): Set<string> {
+  const out = new Set<string>();
+  for (const m of mensajes) {
+    if (!delLider(m) || !m.texto.includes("![")) continue;
+    for (const u of imagenesDe(m.texto)) {
+      const r = rutaImagen(u)?.ruta;
+      if (r) out.add(r);
+    }
+  }
+  return out;
+}
+
+/** ¿Algún mensaje del líder muestra la imagen `ruta`? */
 export function laPusoElLider(mensajes: readonly MensajeDeChat[], ruta: unknown): boolean {
   const pedida = rutaImagen(ruta)?.ruta;
-  if (!pedida) return false;
-  return mensajes.some((m) => delLider(m) && m.texto.includes("![") && imagenesDe(m.texto).some((u) => rutaImagen(u)?.ruta === pedida));
+  return !!pedida && rutasDelLider(mensajes).has(pedida);
+}
+
+/** Cuántos chats y cuántas rutas por chat se recuerdan. */
+const TOPES = { chats: 32, rutas: 500 };
+
+/**
+ * `laPusoElLider` por chat, recordando lo ya hallado (sólo rutas, con tope: nada de transcripts) para no recorrer la conversación por
+ * cada imagen. `vale` dice si ese `sid` es de un líder: se pregunta antes de leer. Lo que no está se vuelve a buscar (el chat crece).
+ */
+export function crearImagenesPuestas(leer: (sid: string) => Promise<readonly MensajeDeChat[]>, topes = TOPES) {
+  const porChat = new Map<string, Set<string>>();
+  return async (sid: string, ruta: unknown, vale: () => Promise<boolean>): Promise<boolean> => {
+    const pedida = rutaImagen(ruta)?.ruta;
+    if (!pedida) return false;
+    const guardar = (rutas: Set<string>) => {
+      porChat.delete(sid);
+      porChat.set(sid, rutas);
+      if (porChat.size > topes.chats) porChat.delete(porChat.keys().next().value!);
+    };
+    const ya = porChat.get(sid);
+    if (ya?.has(pedida)) {
+      guardar(ya);
+      return true;
+    }
+    if (!(await vale())) return false;
+    const todas = rutasDelLider(await leer(sid));
+    const esta = todas.has(pedida);
+    const quedan = [...todas].slice(-topes.rutas);
+    if (esta && !quedan.includes(pedida)) quedan[0] = pedida;
+    guardar(new Set(quedan));
+    return esta;
+  };
 }

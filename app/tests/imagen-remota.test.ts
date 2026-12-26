@@ -222,6 +222,12 @@ test("host remoto simulado: pide la imagen por el canal remoto, cachea por ruta+
   assert.equal(pedidosImg().length, 1);
   assert.ok((pedidosImg()[0].respuesta as { datos?: string })?.datos === PNG_1);
 
+  // El `sid` del chat va con el id de allá, sin el prefijo de la máquina (también al revalidar).
+  await maquinas.enrutar("imagen:leer", [img, "pc", "pc:chat-1"], "vista");
+  assert.deepEqual(pedidosImg().at(-1)!.args.slice(2), ["chat-1"]);
+  assert.equal(typeof (pedidosImg().at(-1)!.args[1] as { siMtime?: unknown }).siMtime, "number");
+  host.registro.splice(host.registro.indexOf(pedidosImg().at(-1)!), 1);
+
   // 2. Pedir la misma imagen de nuevo manda siMtime y el host contesta sinCambio (no reenvía bytes).
   const segunda = await maquinas.enrutar("imagen:leer", [img, "pc"], "vista");
   assert.deepEqual(segunda, { tipo: "image/png", datos: PNG_1 });

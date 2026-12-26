@@ -119,7 +119,7 @@ import { asegurarCuenta } from "./cli/cuentas.ts";
 import { argvFast, esClaudeOficial, fastDesfasado } from "./esfuerzo-extras.ts";
 import { archivoUsoCuenta, cuentaConConversacion, cuentasClaude, entornoCuenta, preferidaClaude, usoParaReparto } from "./uso-cuentas.ts";
 import { esElProceso, sesionesVivas, type Sesion } from "./sesiones.js";
-import { laPusoElLider } from "./imagenes-nombradas.ts";
+import { crearImagenesPuestas } from "./imagenes-nombradas.ts";
 import { log, silencio } from "./log.js";
 import { comprimidoDe, restaurarPorSid, restaurarTranscript } from "./transcript-zst.js";
 import { anotar as anotarSalud } from "./salud-eventos.js";
@@ -3291,16 +3291,28 @@ export async function conversacionLider(x: { sid: string; n?: number; antes?: nu
   return { ...pag, mensajes };
 }
 
-/** ¿Puso el líder de `sid` la imagen `ruta` en alguno de sus mensajes? (zona remota: imagen-local.ts). */
-export async function imagenDelLider(sid: string, ruta: unknown): Promise<boolean> {
-  const { conv } = await convLider(sid);
-  return laPusoElLider(visibles(conv.todos), ruta);
+const imagenesPuestas = crearImagenesPuestas(async (sid) => visibles((await convLider(sid)).conv.todos));
+
+/**
+ * ¿Puso el líder de `sid` la imagen `ruta` en alguno de sus mensajes? (zona remota: imagen-local.ts). El `sid` tiene que ser de un líder:
+ * uno de la app, una terminal viva o un chat del historial (`delHistorial`). Un worker de `pa` no lo es, aunque su transcript esté acá.
+ */
+export async function imagenDelLider(sid: string, ruta: unknown, delHistorial: (sid: string) => Promise<boolean>): Promise<boolean> {
+  const esDeLider = async () =>
+    (await lideresApp()).some((g) => g.sid === sid) || (await sesionesVivas()).some((s) => s.id === sid && s.entrypoint === "cli") || (await delHistorial(sid));
+  return imagenesPuestas(sid, ruta, esDeLider);
 }
 
-/** Las carpetas de trabajo de los chats abiertos (los de la app y las terminales): cuentan como proyecto para la zona remota. */
+/** Sin proceso y quieto más que esto, la barra lo pliega en «Dormidos» (`MUERTO_S` de barra/arbol.ts): ya no cuenta como abierto. */
+const DORMIDO_S = 7 * 24 * 3600;
+
+/** Las carpetas de trabajo de los chats abiertos (los de la app que no duermen y las terminales vivas), para la zona remota. */
 export async function carpetasDeChats(): Promise<string[]> {
   const [app, vivas] = await Promise.all([lideresApp(), sesionesVivas()]);
-  return [...app.map((g) => g.cwd), ...vivas.filter((s) => s.entrypoint === "cli").map((s) => s.cwd)].filter((c): c is string => !!c);
+  const desde = Date.now() / 1000 - DORMIDO_S;
+  const abiertos = app.filter((g) => g.rol !== "analista" && (procDe(g.sid) || Math.max(g.ultimo, g.creado, g.retomado ?? 0) >= desde));
+  const cwds = [...abiertos.map((g) => g.cwd), ...vivas.filter((s) => s.entrypoint === "cli").map((s) => s.cwd)];
+  return [...new Set(cwds.filter((c): c is string => !!c))];
 }
 
 /** Dónde está cada mensaje de la persona en todo el chat, también en lo que la vista no cargó (`lider:marcas`, marcas-chat.ts). */

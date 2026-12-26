@@ -8,9 +8,10 @@ import path from "node:path";
 import { esSecreto } from "../electron/archivos-secretos.ts";
 import { crearCacheImagenesRemotas } from "../electron/imagen-remota.ts";
 import { candidatas, leerImagenConMtime, type Disco } from "../electron/imagen-local.ts";
-import { imagenesDe, laPusoElLider, type MensajeDeChat } from "../electron/imagenes-nombradas.ts";
+import { crearImagenesPuestas, imagenesDe, laPusoElLider, type MensajeDeChat } from "../electron/imagenes-nombradas.ts";
 import { conversacionDe } from "../electron/lider-arma.ts";
 import { zonaRemota } from "../electron/zona-remota.ts";
+import { pedirConReintentos, PRIMERA_ESPERA_MS, REINTENTO_VIVO_MS, REINTENTOS } from "../src/hilo/reintento-imagen.ts";
 import { testPosix } from "./plataforma.ts";
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
@@ -157,6 +158,85 @@ test("caché remota: dos chats a la vez no comparten la respuesta del host", asy
   ]);
   assert.ok(a && "datos" in a);
   assert.deepEqual(b, { enPc: true });
+});
+
+// Lo que una carpeta de chat no abre, y lo que sí.
+const CARPETAS = {
+  linux: {
+    cerradas: ["/run/media/x/disco", "/run/media/x/disco/proyecto", "/var/www", "/mnt", "/mnt/c", "/media", "/media/x", "/media/x/disco", "/mnt/datos/.oculto", "/home/otro", "/home/otro/proyecto", "/opt/.x/y"],
+    abiertas: ["/mnt/datos/proyecto", "/media/x/disco/proyecto", "/opt/juego"],
+  },
+  win32: {
+    cerradas: ["D:\\", "D:\\.x", "D:\\Proyectos\\.oculto", "C:\\Users\\otro", "C:\\Users\\otro\\proyecto", "c:\\users\\Public", "C:\\ProgramData\\x", "D:\\$Recycle.Bin\\x"],
+    abiertas: ["D:\\Proyectos\\juego", "C:\\Proyectos", "C:\\Users\\ana\\juego"],
+  },
+} as const;
+
+for (const plat of ["linux", "win32"] as const) {
+  const home = CASOS[plat].home;
+  const zona = (o: { chats?: string[]; registry?: string }) => zonaRemota({ env: {}, home, plat, registry: "/no/hay.json", tmps: [], real: async (r) => r, ...o });
+
+  test(`${plat}: la carpeta de un chat no abre montajes, carpetas del sistema, ocultas ni perfiles ajenos`, async () => {
+    const base = (await zona({})).libres;
+    for (const chat of CARPETAS[plat].cerradas) assert.deepEqual((await zona({ chats: [chat] })).libres, base, chat);
+    for (const chat of CARPETAS[plat].abiertas) assert.ok((await zona({ chats: [chat] })).libres.includes(chat), chat);
+  });
+}
+
+test("lo del registry no cambia: un proyecto en una raíz de montaje sigue valiendo", { skip: process.platform === "win32" }, async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-registry-"));
+  try {
+    const registry = path.join(dir, "registry.json");
+    writeFileSync(registry, JSON.stringify({ projects: [{ name: "d", path: "/mnt/disco-que-no-esta" }] }));
+    const z = await zonaRemota({ env: {}, home: "/home/ana", plat: "linux", registry, tmps: [] });
+    assert.ok(z.libres.includes("/mnt/disco-que-no-esta"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("imágenes halladas: se recuerdan por chat, con tope, y un sid que no es de líder ni se lee", async () => {
+  let lecturas = 0;
+  const hay: Record<string, string> = { a: "![x](/a.png) ![y](/b.png)", b: "![z](/c.png)" };
+  const puesta = crearImagenesPuestas(async (s) => (lecturas++, [lider(hay[s] ?? "")]), { chats: 1, rutas: 10 });
+  const si = async () => true;
+  assert.equal(await puesta("a", "/a.png", si), true);
+  assert.equal(await puesta("a", "/b.png", si), true);
+  assert.equal(await puesta("a", "/a.png", si), true);
+  assert.equal(lecturas, 1);
+  assert.equal(await puesta("w", "/a.png", async () => false), false);
+  assert.equal(lecturas, 1);
+  // Lo que todavía no estaba se vuelve a buscar.
+  assert.equal(await puesta("a", "/d.png", si), false);
+  hay.a += " ![d](/d.png)";
+  assert.equal(await puesta("a", "/d.png", si), true);
+  assert.equal(await puesta("b", "/a.png", si), false);
+  // Tope de un chat: `b` echó a `a`.
+  const antes = lecturas;
+  assert.equal(await puesta("a", "/a.png", si), true);
+  assert.equal(lecturas, antes + 1);
+});
+
+test("reintento: terminado el mensaje se insiste con tope; mientras llega, hasta que aparece", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const vaciar = () => new Promise((r) => setImmediate(r));
+  const correr = async (vivo: boolean, apareceEn: number, pasos: number, paso: number) => {
+    let n = 0;
+    const vistos: unknown[] = [];
+    const soltar = pedirConReintentos(async () => (++n >= apareceEn ? "imagen" : { enPc: true }), vivo, (x) => vistos.push(x));
+    for (let i = 0; i < pasos; i++) {
+      await vaciar();
+      t.mock.timers.tick(paso);
+    }
+    await vaciar();
+    soltar();
+    return { n, ultimo: vistos.at(-1) };
+  };
+  // Recién terminado: llega al disco un rato después.
+  assert.deepEqual(await correr(false, 3, 6, PRIMERA_ESPERA_MS * 8), { n: 3, ultimo: "imagen" });
+  // Nunca: se corta.
+  assert.deepEqual(await correr(false, 99, 12, PRIMERA_ESPERA_MS * 16), { n: 1 + REINTENTOS, ultimo: { enPc: true } });
+  assert.deepEqual(await correr(true, 9, 12, REINTENTO_VIVO_MS), { n: 9, ultimo: "imagen" });
 });
 
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-imagen-lider-")));

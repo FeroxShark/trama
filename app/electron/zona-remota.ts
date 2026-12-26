@@ -5,6 +5,7 @@ import { access, readdir, realpath } from "node:fs/promises";
 import os from "node:os";
 import { carpetasDeCuentas, esSecreto } from "./archivos-secretos.ts";
 import { carpetaSkillsDe } from "./cli/pa/skills-motores.ts";
+import { esCarpetaDeSistema } from "./proyectos-auto.ts";
 import { raizWorktrees } from "./cli/pa/worktrees.ts";
 import { registro } from "./registro.ts";
 import { caminoDe, estadoHilos, estadoPa, homeDe, plataformaActual, registroProyectos, type Plataforma } from "./rutas.ts";
@@ -25,7 +26,7 @@ export type Zona = {
   real: (ruta: string) => Promise<string>;
 };
 
-/** `chats`: las carpetas de trabajo de los chats abiertos, que cuentan como un proyecto más (con los mismos frenos). */
+/** `chats`: las carpetas de trabajo de los chats abiertos, que cuentan como un proyecto más (con más frenos: `chatCerrado`). */
 export type OpcionesZona = { env?: Env; home?: string; plat?: Plataforma; registry?: string; tmps?: string[]; chats?: string[]; real?: (ruta: string) => Promise<string> };
 
 /** Las carpetas de Claude: la principal, la de `CLAUDE_CONFIG_DIR` y las de las cuentas agregadas. */
@@ -137,6 +138,28 @@ export function proyectoCerrado(ruta: string, casa: string, plat: Plataforma): b
   return DEL_SISTEMA.map((s) => comparable(s, plat)).some((s) => dentro(r, s, sep) !== null || dentro(s, r, sep) !== null);
 }
 
+/**
+ * ¿Una carpeta de trabajo de un chat que no abre su árbol? Más estricto que un proyecto del registry, porque nadie la eligió como
+ * proyecto: además, lo que el alta automática no anota, las raíces de montaje, lo oculto y los perfiles de otra persona.
+ */
+export function chatCerrado(ruta: string, casa: string, plat: Plataforma): boolean {
+  if (proyectoCerrado(ruta, casa, plat)) return true;
+  const sep = caminoDe(plat).sep;
+  const r = comparable(ruta, plat);
+  // Adentro de la carpeta personal ya decidió `proyectoCerrado` (la personal puede vivir bajo `/var`, como en Fedora Atomic).
+  if (dentro(r, comparable(casa, plat), sep)) return false;
+  if (esCarpetaDeSistema(ruta, casa, plat)) return true;
+  const [primera, ...resto] = r.split(sep).slice(1).filter(Boolean);
+  if ([primera, ...resto].some((x) => x?.startsWith("."))) return true;
+  if (plat === "win32") return primera === "users";
+  // El perfil de otra persona.
+  if (primera === (plat === "darwin" ? "users" : "home")) return true;
+  // La raíz de un disco montado (`/mnt/x`, `/media/x`, `/media/usuario/x`, `/Volumes/x`) y las carpetas que las juntan.
+  if (primera === "mnt") return resto.length <= 1;
+  if (primera === "media") return resto.length <= 2;
+  return primera === "volumes" && resto.length <= 1;
+}
+
 /** La ruta real; si no está, la de lo que sí está con el resto pegado. */
 async function realDe(ruta: string, z: Pick<Zona, "plat" | "real">): Promise<string> {
   const p = caminoDe(z.plat);
@@ -180,7 +203,10 @@ export async function zonaRemota(o: OpcionesZona = {}): Promise<Zona> {
   const registrados = (await registro(o.registry ?? registroProyectos(env, home, plat))).map((x) => x.ruta);
   // La carpeta de un chat: absoluta y de esta máquina (una de red ni se resuelve).
   const chats = (o.chats ?? []).filter((c) => caminoDe(plat).isAbsolute(c) && !/^[\\/]{2}/.test(c));
-  const proyectos = (await raices([...registrados, ...chats])).filter((r) => !proyectoCerrado(r, casa, plat));
+  const proyectos = [
+    ...(await raices(registrados)).filter((r) => !proyectoCerrado(r, casa, plat)),
+    ...(await raices(chats)).filter((r) => !chatCerrado(r, casa, plat)),
+  ];
   const claudes = await Promise.all(carpetasClaude(env, home, plat).map(resolver));
   const p = caminoDe(plat);
   const skills = await skillsEnlazadas([...claudes.map((d) => p.join(d, "skills")), ...proyectos.map((d) => p.join(d, ".claude", "skills"))], plat, real);

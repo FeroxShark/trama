@@ -13,6 +13,7 @@ import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { esArchivo, urlDe, type Adjunto } from "./adjuntos";
 import { MaquinaDelChat, SidDelChat, TextoVivo } from "./maquina-chat";
+import { pedirConReintentos } from "./reintento-imagen";
 import { VerArchivo, VerFotos, VISOR_CARGANDO } from "./VerArchivo";
 
 /** Un archivo adjunto: su nombre (la ruta, en el tooltip). */
@@ -108,9 +109,6 @@ export function pedirImagen(ruta: string, maquina: string | null = null, sid: st
   );
 }
 
-/** Cada cuánto se vuelve a pedir una imagen de un mensaje que todavía está llegando. */
-const REINTENTO_MS = 3000;
-
 /** La imagen de `ruta`: `undefined` mientras se lee, `null` si no está (o la ruta no vale: una relativa no se puede ubicar). */
 function useImagenLocal(ruta: string, maquina: string | null): Imagen | EnPc | null | undefined {
   const sid = useContext(SidDelChat);
@@ -119,21 +117,8 @@ function useImagenLocal(ruta: string, maquina: string | null): Imagen | EnPc | n
   const [img, setImg] = useState<Imagen | EnPc | null | undefined>(() => (rutaImagen(ruta) ? leidas.get(clave) : null));
   useEffect(() => {
     if (!rutaImagen(ruta)) return void setImg(null);
-    let vigente = true;
-    let otra: ReturnType<typeof setTimeout> | undefined;
     setImg((antes) => leidas.get(clave) ?? (antes && esEnPc(antes) ? antes : undefined));
-    // Mientras el mensaje llega, todavía no está en la conversación y el main puede negarla: se insiste, y al terminar se pide de nuevo.
-    const pedir = () =>
-      void pedirImagen(ruta, maquina, sid).then((i) => {
-        if (!vigente) return;
-        setImg(i);
-        if (vivo && i && esEnPc(i)) otra = setTimeout(pedir, REINTENTO_MS);
-      });
-    pedir();
-    return () => {
-      vigente = false;
-      clearTimeout(otra);
-    };
+    return pedirConReintentos(() => pedirImagen(ruta, maquina, sid), vivo, setImg);
   }, [ruta, maquina, clave, sid, vivo]);
   return img;
 }

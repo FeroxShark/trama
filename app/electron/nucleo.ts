@@ -2965,7 +2965,8 @@ export function armarNucleo() {
       extra && typeof extra === "object" && typeof (extra as { siMtime?: unknown }).siMtime === "number"
         ? (extra as { siMtime: number }).siMtime
         : undefined;
-    const puesta = typeof sid === "string" && sid ? () => lider.imagenDelLider(sid, ruta).catch(() => false) : undefined;
+    const delHistorial = async (s: string) => (await vistasHistorial()).vistas.some((v) => v.sid === s);
+    const puesta = typeof sid === "string" && sid ? () => lider.imagenDelLider(sid, ruta, delHistorial).catch(() => false) : undefined;
     return leerImagenConMtime(ruta, { siMtime, zona: await zonaDe(e), puesta });
   });
   // Un archivo que leyó, escribió o editó un worker, un subagente o un líder, para el visor (archivo-ver.ts): ruta absoluta, sólo lectura; `null` si ya no está.
