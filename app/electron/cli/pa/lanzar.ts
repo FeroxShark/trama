@@ -8,18 +8,23 @@
 // todavía no está portado (medicion.tsv, tablero, estado de la tarea madre, relanzar por cupo con reparto, ramas que se solapan)
 // entra por `Ganchos`, y sin gancho no se hace. En Windows no hay SIGTERM: el cierre ordenado entra por `senal` (un AbortSignal
 // que el canal de control del lock dispara en `--parar`/`--matar`), y hace lo mismo que el trap TERM/INT del bash.
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { familiaDeLimite } from "../../cierre-cupo.ts";
 import { archivoLimite, archivoLimiteFamilia, familiaCortada, fraseDeVentana, leerUsoClaude, usoAlTope, USO_FRESCO_S, type AlTope } from "../../cupo-volvio.ts";
 import { esLimiteDeClaude, vuelveDeClaude } from "../../limite-claude.ts";
+import { argvUso, cortar, lineaInicio, lineaUso, parsearLinea } from "../../lider-arma.ts";
+import { hijoEnGrupo } from "../../procesos.ts";
+import { guardada, juntar, oficialDe, type Lectura, type Vista } from "../../uso.ts";
+import { archivoUsoCuenta } from "../../uso-cuentas.ts";
 import { leerEspera, MAX_RETOMAS, quitarEspera } from "./espera-cupo.ts";
 import { agregarLinea, escribirAtomico, escribirAtomicoSync } from "../base/archivo.ts";
 import { esEjecutable } from "../base/buscar.ts";
 import { paraLanzar, resolverClaude } from "../../binario.ts";
 import { tomar } from "../base/lock.ts";
-import { matarArbol } from "../base/proc.ts";
+import { arbol, inicioDe, matarArbol, vivo } from "../base/proc.ts";
 import { comandoCierreCupo, comandoHook, comandoNotaCompactar, comillasShell, EVENTOS_NOTA_COMPACTAR, hookSalidaLarga, matcherShell, SALIDA_DE_ERROR_MAX, type VarianteHook } from "../hooks.ts";
 import { CIERRE_TAREA, CIERRE_TURNOS, SIN_JEFE, conJefe } from "./contrato.ts";
 import { refrescarDeCorrida } from "./sesion.ts";
@@ -208,8 +213,34 @@ export interface OpcionesLanzar {
   graciaProcesosMs?: number;
   /** El ejecutable de claude (default: `claude` del PATH de `pa.env`). */
   claude?: string;
+  /** Vigilancia de uso al 100 % (plazos, lectura fresca y primitivas de proceso, inyectables en pruebas). */
+  uso?: OpcionesUso;
   /** Cómo se corre al worker (default `correrClaude`): agy, codex y dsh/opencode lo reemplazan (otros-motores.ts). Devuelve el código. */
   ejecutar?: (l: Lanzamiento, o: { alArrancar: (pid: number) => void }) => Promise<number>;
+}
+
+/** Opciones de la vigilancia del 100 % de uso de Claude (defaults pensados para producción; las pruebas inyectan tiempos y primitivas). */
+export interface OpcionesUso {
+  /** Cada cuántos ms se revisa el uso (default: `PA_USO_MIRAR_S * 1000` o 30 s). */
+  mirarMs?: number;
+  /** Plazo tras el primer SIGTERM antes de repetir el corte al árbol (default: 5 s). */
+  graciaTermMs?: number;
+  /** Plazo tras el segundo corte antes de terminar el árbol con SIGKILL (default: 5 s). */
+  graciaKillMs?: number;
+  /** Mínimo (s) entre dos consultas de lectura fresca cuando falla o sigue incompleta (default: 120 s). */
+  reintentoUsoS?: number;
+  /** Tope (ms) de la consulta `get_usage` (default: 20 s). */
+  timeoutPedirMs?: number;
+  /** Cómo pedir una lectura fresca del uso (default: `pedirUsoClaude`). `null` si no se pudo leer. */
+  pedir?: (senal: AbortSignal) => Promise<Lectura | null>;
+  /** Primitivas de proceso (inyectables para pruebas de Windows y de PIDs reciclados). */
+  inicioDe?: (pid: number) => string | undefined;
+  vivo?: (pid: number, inicio?: string) => boolean;
+  arbol?: (pid: number) => number[];
+  senal?: (pid: number, s: NodeJS.Signals) => void;
+  matarArbol?: (pid: number, s: NodeJS.Signals) => void;
+  /** Hora actual en epoch s (inyectable). */
+  ahoraS?: () => number;
 }
 
 /** El estado vivo de una corrida mientras se lanza: lo que en el bash son variables globales. */
@@ -1215,6 +1246,170 @@ export async function alSalir(l: Lanzamiento, rc: number, g: Ganchos = {}, entre
 // ---------------------------------------------------------------- lanzar
 
 const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+const USO_PEDIR_MS = 20_000;
+const USO_SALIR_MS = 2000;
+const USO_GRACIA_TERM_MS = 5000;
+const USO_GRACIA_KILL_MS = 5000;
+const USO_REINTENTO_S = 120;
+
+/**
+ * ¿Falta una lectura fresca para decidir si ese modelo de Claude está al 100 %?
+ * Sin lectura en disco, o con alguna ventana relevante de hace más de `frescaS` s: sí, hay que pedir una nueva antes de decidir.
+ */
+export function usoNecesitaRefresco(l: Lectura | null, modelo: string, ahora: number, frescaS = USO_FRESCO_S): boolean {
+  if (!l) return true;
+  const m = modelo.toLowerCase();
+  const vistas: Vista[] = [];
+  if (l.five_hour) vistas.push(l.five_hour);
+  if (l.seven_day) vistas.push(l.seven_day);
+  for (const x of l.por_modelo ?? []) {
+    const g = familiaDeLimite(x.modelo);
+    if (g && m.includes(g)) vistas.push(x);
+  }
+  if (!vistas.length) return true;
+  return vistas.some((x) => ahora - x.ts > frescaS);
+}
+
+/** Guarda una lectura fresca de Claude en el `uso.json` de esa cuenta, mezclada con lo que había. Nunca tira. */
+async function guardarUsoFresco(pa: Pa, cuenta: string, nueva: Lectura): Promise<void> {
+  try {
+    const archivo = !cuenta || cuenta === "claude" ? path.join(pa.state, "uso.json") : archivoUsoCuenta(pa.state, cuenta, pa.plat);
+    let antes: Lectura | null = null;
+    try {
+      antes = guardada(JSON.parse(readFileSync(archivo, "utf8")));
+    } catch {
+      /* archivo ausente o viejo */
+    }
+    const fusionada = juntar(antes, nueva);
+    mkdirSync(path.dirname(archivo), { recursive: true });
+    await escribirAtomico(archivo, JSON.stringify({ version: 1, ...fusionada }));
+  } catch {
+    /* mejor esfuerzo: la lectura fresca igual ya está en memoria */
+  }
+}
+
+/**
+ * Pide a `claude` el uso oficial (`get_usage`, sin turno ni consumo del plan) cuando la lectura en disco quedó vieja.
+ * Si falla, vence el tope o se aborta, devuelve null y no deja ningún proceso vivo.
+ */
+export function pedirUsoClaude(
+  pa: Pa,
+  c: Pick<Corrida, "cuenta" | "cuentaEnv" | "rutaTrabajo">,
+  o: { claude?: string; timeoutMs?: number; senal?: AbortSignal } = {},
+): Promise<Lectura | null> {
+  if (o.senal?.aborted) return Promise.resolve(null);
+  const env: Env = { ...pa.env };
+  for (const k of ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", ...(c.cuentaEnv?.quitar ?? [])]) delete env[k];
+  Object.assign(env, c.cuentaEnv?.poner ?? {});
+  for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
+  const bin = o.claude ?? resolverClaude(env, pa.home, pa.esEjecutable ?? ((f) => esEjecutable(f, pa.plat)), pa.plat);
+  const argv = argvUso();
+  const guion = /\.m?js$/i.test(bin);
+  const lanz = guion ? { file: process.execPath, args: [bin, ...argv], verbatim: false } : paraLanzar(bin, argv, env, pa.plat);
+  const cwd = existsSync(pa.home) ? pa.home : c.rutaTrabajo;
+  const ID = "pa-uso";
+  return new Promise((resolve) => {
+    let p: ReturnType<typeof spawn>;
+    try {
+      p = spawn(lanz.file, lanz.args, {
+        cwd,
+        env: env as NodeJS.ProcessEnv,
+        stdio: ["pipe", "pipe", "ignore"],
+        windowsHide: true,
+        detached: hijoEnGrupo(pa.plat),
+        ...(lanz.verbatim ? { windowsVerbatimArguments: true } : {}),
+      });
+    } catch {
+      return resolve(null);
+    }
+    let resto = "";
+    let lectura: Lectura | null = null;
+    let hecho = false;
+    let tSalir: NodeJS.Timeout | undefined;
+    let tKillUso: NodeJS.Timeout | undefined;
+    const bajarHijo = (fuerte: boolean) => {
+      if (p.exitCode !== null || p.signalCode !== null || !p.pid) return;
+      matarArbol(p.pid, fuerte ? "SIGKILL" : "SIGTERM", { plat: pa.plat });
+    };
+    const fin = (forzar = false) => {
+      if (hecho) return;
+      hecho = true;
+      clearTimeout(t);
+      o.senal?.removeEventListener("abort", alAbortar);
+      try {
+        p.stdin?.end();
+      } catch {
+        /* ya cerrado */
+      }
+      if (forzar) bajarHijo(true);
+      else if (p.exitCode === null && p.signalCode === null) {
+        tSalir = setTimeout(() => {
+          bajarHijo(false);
+          tKillUso = setTimeout(() => bajarHijo(true), 1000);
+          tKillUso.unref();
+        }, USO_SALIR_MS);
+        tSalir.unref();
+      }
+      resolve(lectura);
+    };
+    const alAbortar = () => fin(true);
+    o.senal?.addEventListener("abort", alAbortar, { once: true });
+    const t = setTimeout(() => fin(true), o.timeoutMs ?? USO_PEDIR_MS);
+    t.unref();
+    const procesarLinea = (linea: string): boolean => {
+      const lu = oficialDe(linea, ahoraS());
+      if (lu) lectura = lectura ? juntar(lectura, lu) : lu;
+      for (const e of parsearLinea(linea)) {
+        if (e.tipo === "control" && e.id === ID) {
+          fin(false);
+          return true;
+        }
+      }
+      return false;
+    };
+    p.stdout?.setEncoding("utf8");
+    p.stdout?.on("data", (trozo: string) => {
+      const cortado = cortar(resto, trozo);
+      resto = cortado.resto;
+      for (const linea of cortado.lineas) if (procesarLinea(linea)) return;
+    });
+    p.stdout?.on("end", () => {
+      if (resto) procesarLinea(resto);
+      resto = "";
+    });
+    p.stdin?.on("error", () => {});
+    p.on("error", () => fin(true));
+    p.on("close", () => {
+      clearTimeout(tSalir);
+      clearTimeout(tKillUso);
+      fin(false);
+    });
+    try {
+      p.stdin?.write(lineaInicio(`${ID}-inicio`));
+      p.stdin?.write(lineaUso(ID));
+    } catch {
+      fin(true);
+    }
+  });
+}
+
+/** El propio `pa` y sus padres (Linux: /proc): nunca se les manda una señal al bajar un worker. */
+function ancestrosPropios(plat: Plataforma, propio = process.pid): Set<number> {
+  const no = new Set<number>([propio]);
+  if (plat !== "linux") return no;
+  for (let p = propio; p > 1; ) {
+    try {
+      const stat = readFileSync(`/proc/${p}/stat`, "utf8");
+      const i = stat.lastIndexOf(")");
+      p = i >= 0 ? Number(stat.slice(i + 1).trim().split(/\s+/)[1]) || 0 : 0;
+    } catch {
+      break;
+    }
+    if (p <= 1 || no.has(p)) break;
+    no.add(p);
+  }
+  return no;
+}
 
 /**
  * Lanza el worker y lo lleva hasta el final: escribe el rastro, corre al claude, clasifica cómo terminó, muestra el resultado y
@@ -1257,35 +1452,211 @@ export async function lanzarClaude(pa: Pa, c: Corrida, o: OpcionesLanzar = {}): 
   if (o.senal?.aborted) matar();
 
   // Al 100 %, `claude -p` no se corta si la cuenta tiene uso extra: sigue y se cobra aparte sin avisar (con `--output-format json` no llega el
-  // `rate_limit_event`). Se mira lo que Trama ya guarda y se detiene; una lectura vieja no detiene nada.
-  const vigilarUso = (): (() => void) => {
+  // `rate_limit_event`). Se mira lo que Trama ya guarda; con lectura vieja se pide una nueva por `get_usage` (sin cortar a ciegas si falla).
+  // Al detener, si no baja tras el primer SIGTERM, repite el corte y termina con SIGKILL al árbol verificado de este proceso (en Windows,
+  // `taskkill /T /F` vía `matarArbol`), comprobando que cada PID sigue siendo el mismo proceso y sin tocar a nadie más.
+  const vigilarUso = (inicioDelHijo: () => string | undefined): (() => void) => {
     if ((c.motor ?? "claude") !== "claude" || c.local) return () => {};
-    const reloj = setInterval(() => {
-      if (matado || !l.hijo || l.topeUso) return;
-      const tope = usoAlTope(leerUsoClaude(pa.state, c.cuenta, pa.env, pa.home), c.modelo, ahoraS(), USO_FRESCO_S);
-      if (!tope) return;
+    const ou = o.uso ?? {};
+    const relojAhoraS = ou.ahoraS ?? ahoraS;
+    const mirarMs = ou.mirarMs ?? (Number(pa.env.PA_USO_MIRAR_S) || 30) * 1000;
+    const graciaTermMs = ou.graciaTermMs ?? USO_GRACIA_TERM_MS;
+    const graciaKillMs = ou.graciaKillMs ?? USO_GRACIA_KILL_MS;
+    const reintentoUsoS = ou.reintentoUsoS ?? USO_REINTENTO_S;
+    const noTocar = ancestrosPropios(pa.plat);
+    const usoVivo = pa.env.PA_USO_VIVO !== "0" && (pa.env.PA_USO_VIVO === "1" || Boolean(o.claude) || process.env.TRAMA_AISLAR !== "1");
+    const pedirFn = ou.pedir ?? (usoVivo ? (senal: AbortSignal) => pedirUsoClaude(pa, c, { claude: o.claude, timeoutMs: ou.timeoutPedirMs, senal }) : null);
+    const leerInicio = ou.inicioDe ?? ((pid: number) => (pa.plat === "linux" ? inicioDe(pid, { plat: "linux" }) : undefined));
+    const listarArbol = ou.arbol ?? ((pid: number) => {
+      try {
+        return arbol(pid, { plat: pa.plat });
+      } catch {
+        return [pid];
+      }
+    });
+    const senalFn = ou.senal ?? ((pid: number, s: NodeJS.Signals) => process.kill(pid, s));
+    const matarArbolFn = ou.matarArbol ?? ((pid: number, s: NodeJS.Signals) => matarArbol(pid, s, { plat: pa.plat }));
+    const esElMismo = (pid: number, ini: string | undefined): boolean => {
+      if (!Number.isInteger(pid) || pid <= 1 || noTocar.has(pid)) return false;
+      if (ou.vivo) return ou.vivo(pid, ini);
+      // En Linux sin `starttime` no se puede probar que el PID no se recicló: no se señala.
+      if (pa.plat === "linux" && ini === undefined) return false;
+      return vivo(pid, ini, { plat: pa.plat });
+    };
+
+    let activo = true;
+    let pidiendo = false;
+    let ultimoPedidoS = 0;
+    let tSegundo: NodeJS.Timeout | undefined;
+    let tKill: NodeJS.Timeout | undefined;
+    let abortarUso: AbortController | null = null;
+
+    const detenerPorTope = (tope: AlTope) => {
+      if (!activo || matado || !l.hijo || l.topeUso) return;
+      const pid = l.hijo;
+      const ini = inicioDelHijo();
+      if (!esElMismo(pid, ini)) return;
+      abortarUso?.abort();
+      abortarUso = null;
       l.topeUso = tope;
       io.err(`pa: el uso de Claude llegó al 100 % (${fraseDeVentana(tope.ventana)}): detengo el worker de '${c.slug}' para que no gaste por fuera de la suscripción.\n`);
+
+      if (pa.plat === "win32") {
+        const cortarWin = (s: NodeJS.Signals): boolean => {
+          if (!activo || matado || l.hijo !== pid || !esElMismo(pid, inicioDelHijo())) return false;
+          try {
+            matarArbolFn(pid, s);
+          } catch {
+            /* ya no estaba */
+          }
+          return true;
+        };
+        if (!cortarWin("SIGTERM")) return;
+        tSegundo = setTimeout(() => {
+          if (!cortarWin("SIGKILL")) return;
+          tKill = setTimeout(() => {
+            if (!cortarWin("SIGKILL")) return;
+            io.err(`pa: el worker de '${c.slug}' no bajó tras el aviso por cupo: vuelvo a cortar su árbol.\n`);
+          }, graciaKillMs);
+          tKill.unref();
+        }, graciaTermMs);
+        tSegundo.unref();
+        return;
+      }
+
+      // Linux / POSIX: anotar el árbol y sus `starttime` para no tocar procesos ajenos ni PIDs reciclados.
+      const rastreados = new Map<number, string | undefined>([[pid, ini]]);
+      const recolectar = () => {
+        for (const p of listarArbol(pid)) {
+          if (!Number.isInteger(p) || p <= 1 || noTocar.has(p) || rastreados.has(p)) continue;
+          rastreados.set(p, leerInicio(p));
+        }
+      };
+      const senalarArbol = (senales: NodeJS.Signals[]): number => {
+        const raizViva = l.hijo === pid && esElMismo(pid, inicioDelHijo());
+        if (raizViva) recolectar();
+        // Hijos/nietos primero (en orden inverso al BFS), la raíz al final sólo si sigue siendo el mismo proceso.
+        const orden = [...rastreados.keys()].filter((p) => p !== pid).reverse();
+        if (raizViva) orden.push(pid);
+        let enviadas = 0;
+        for (const p of orden) {
+          const pIni = p === pid ? inicioDelHijo() : rastreados.get(p);
+          if (!esElMismo(p, pIni)) continue;
+          let paso = false;
+          for (const s of senales) {
+            try {
+              senalFn(p, s);
+              paso = true;
+            } catch {
+              /* ya no estaba */
+            }
+          }
+          if (paso) enviadas++;
+        }
+        return enviadas;
+      };
+
+      // Primer corte: SIGTERM al proceso raíz (si responde bien, cierra ordenado con sus hijos).
+      recolectar();
       try {
-        // en Linux el claude no sale como líder de grupo: la señal va a su pid; en Windows se baja el árbol
-        if (pa.plat === "win32") matarArbol(l.hijo, "SIGTERM", { plat: pa.plat });
-        else process.kill(l.hijo, "SIGTERM");
+        senalFn(pid, "SIGTERM");
       } catch {
         /* ya no estaba */
       }
-    }, (Number(pa.env.PA_USO_MIRAR_S) || 30) * 1000);
-    return () => clearInterval(reloj);
+
+      tSegundo = setTimeout(() => {
+        if (!activo || matado || l.hijo !== pid) return;
+        if (!senalarArbol(["SIGTERM", "SIGCONT"])) return;
+        tKill = setTimeout(() => {
+          if (!activo || matado || l.hijo !== pid) return;
+          if (senalarArbol(["SIGKILL"]) > 0) {
+            io.err(`pa: el worker de '${c.slug}' no bajó tras el aviso por cupo: corto su árbol con SIGKILL.\n`);
+          }
+        }, graciaKillMs);
+        tKill.unref();
+      }, graciaTermMs);
+      tSegundo.unref();
+    };
+
+    const revisar = () => {
+      if (!activo || matado || !l.hijo || l.topeUso) return;
+      const ahora = relojAhoraS();
+      const uso = leerUsoClaude(pa.state, c.cuenta, pa.env, pa.home);
+      const tope = usoAlTope(uso, c.modelo, ahora, USO_FRESCO_S);
+      if (tope) {
+        detenerPorTope(tope);
+        return;
+      }
+      if (!pedirFn || pidiendo || !usoNecesitaRefresco(uso, c.modelo, ahora, USO_FRESCO_S)) return;
+      if (ultimoPedidoS > 0 && ahora - ultimoPedidoS < reintentoUsoS) return;
+      pidiendo = true;
+      const ac = new AbortController();
+      abortarUso = ac;
+      void pedirFn(ac.signal).then(
+        async (nueva) => {
+          pidiendo = false;
+          if (abortarUso === ac) abortarUso = null;
+          ultimoPedidoS = relojAhoraS();
+          if (!activo || matado || !l.hijo || l.topeUso || !nueva) return;
+          await guardarUsoFresco(pa, c.cuenta, nueva);
+          if (!activo || matado || !l.hijo || l.topeUso) return;
+          const topeNuevo = usoAlTope(nueva, c.modelo, relojAhoraS(), USO_FRESCO_S);
+          if (topeNuevo) detenerPorTope(topeNuevo);
+        },
+        () => {
+          pidiendo = false;
+          if (abortarUso === ac) abortarUso = null;
+          ultimoPedidoS = relojAhoraS();
+        },
+      );
+    };
+
+    const reloj = setInterval(revisar, mirarMs);
+    reloj.unref();
+    return () => {
+      activo = false;
+      clearInterval(reloj);
+      clearTimeout(tSegundo);
+      clearTimeout(tKill);
+      abortarUso?.abort();
+      abortarUso = null;
+    };
   };
 
   const correr = async (): Promise<number> => {
     if (matado) return 130;
+    let hijoInicio: string | undefined;
+    const capturarInicio = (pid: number) => {
+      if (o.uso?.inicioDe) {
+        hijoInicio = o.uso.inicioDe(pid);
+        return;
+      }
+      if (pa.plat === "linux") {
+        hijoInicio = inicioDe(pid, { plat: "linux" });
+        return;
+      }
+      if (pa.plat === "win32") {
+        // Sin bloquear el arranque: captura `StartTime` en segundo plano para comprobar identidad antes de `taskkill`.
+        execFile(
+          "powershell",
+          ["-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference='SilentlyContinue'; $p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($p) { try { $p.StartTime.ToFileTimeUtc() } catch {} }`],
+          { encoding: "utf8", windowsHide: true, timeout: 10_000 },
+          (_e, out) => {
+            const t = String(out ?? "").trim();
+            if (l.hijo === pid && /^\d+$/.test(t)) hijoInicio = t;
+          },
+        );
+      }
+    };
     const alArrancar = (pid: number) => {
       l.hijo = pid;
+      hijoInicio = undefined;
+      capturarInicio(pid);
       escribirRunning(l);
       if (matado) matar();
     };
     l.topeUso = undefined;
-    const dejarDeMirar = vigilarUso();
+    const dejarDeMirar = vigilarUso(() => hijoInicio);
     const rc = await (o.ejecutar ? o.ejecutar(l, { alArrancar }) : correrClaude(l, { claude: o.claude, alArrancar })).finally(dejarDeMirar);
     l.hijo = null;
     // Terminó bien justo cuando se lo iba a detener: no hay corte.
