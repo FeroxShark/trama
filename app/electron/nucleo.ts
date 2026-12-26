@@ -1347,6 +1347,31 @@ function mirarSl() {
   }, 60_000).unref();
 }
 
+// Con workers de Claude y ningún chat de Claude hablando (lanzados por ssh, o por un chat de otro motor), nadie traía el cupo y `reparto`
+// seguía viendo el de antes. No depende de las vistas.
+// Unos segundos más de los 5 minutos: `pedirUsoCuentas` no repite antes de eso y la lectura de `pa` no tarda siempre lo mismo.
+const USO_WORKERS_MS = 5 * 60_000 + 10_000;
+const USO_RECIENTE_S = 10 * 60;
+
+/** ¿Hay un worker de Claude corriendo, o que terminó hace menos de 10 minutos? El que espera en cola no gasta. */
+function gastanClaude(hilos: readonly { modelo?: unknown; estado?: unknown; en_cola?: unknown; fin?: unknown; murio_en?: unknown }[], ahora: number): boolean {
+  return hilos.some((h) => {
+    if (typeof h.modelo === "string" && claseDeModelo(h.modelo) !== "claude") return false;
+    if (h.en_cola === true) return false;
+    if (h.estado === "trabajando" || h.estado === "colgado") return true;
+    const fin = typeof h.fin === "number" ? h.fin : h.murio_en;
+    return typeof fin === "number" && ahora - fin < USO_RECIENTE_S;
+  });
+}
+
+async function usoPorWorkers(): Promise<void> {
+  const l = await leerHilos();
+  const hilos = "datos" in l ? (l.datos as { hilos?: unknown } | null)?.hilos : null;
+  if (!Array.isArray(hilos) || !gastanClaude(hilos, Math.floor(Date.now() / 1000))) return;
+  const [oficial, agregadas] = await Promise.all([lider.pedirUsoOficial(), lider.pedirUsoCuentas()]);
+  if (oficial || agregadas) await refrescarCupos(true, true);
+}
+
 // --- Líderes -------------------------------------------------------------------
 
 /**
@@ -2186,6 +2211,9 @@ export function armarNucleo() {
     limpiarTomas(TOMAS_CIERRE, 30 * 86_400_000);
     if (!saliendo) cierreChats.arrancar((sid) => identidadParaCierre(sid, guardados));
   }).catch(silencio("cierre-chats"));
+  const relojUsoWorkers = setInterval(() => void usoPorWorkers().catch(silencio("uso-workers")), USO_WORKERS_MS);
+  relojUsoWorkers.unref();
+  alSalir(() => clearInterval(relojUsoWorkers));
   // Lo programado que venció con trama cerrada sale ya; lo que falta se vuelve a programar.
   alSalir(() => programados.parar());
   void programados.arrancar().catch(silencio("programados"));
