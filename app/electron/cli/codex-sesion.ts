@@ -83,7 +83,7 @@ export function preguntarCodex(bin: string, d: Donde): Promise<void> {
   if (leerVeredicto(d)) return Promise.resolve();
   const { l, opciones } = preguntaLogin(bin, d);
   return new Promise((listo) => {
-    const hijo = execFile(l.file, l.args, opciones, (e, stdout, stderr) => {
+    const hijo = execFile(l.file, l.args, { ...opciones, windowsHide: true }, (e, stdout, stderr) => {
       const codigo = e ? (typeof e.code === "number" ? e.code : null) : 0;
       anotarVeredicto(d, e?.killed ? "desconocido" : veredictoDeLogin(codigo, `${stdout}\n${stderr}`));
       listo();
