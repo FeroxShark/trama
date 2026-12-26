@@ -406,7 +406,8 @@ for (const [motor, modelo, saca] of [["codex", "codex:gpt-6.2-sol-high", true], 
     mkdirSync(path.join(s.ruta, ".claude"));
     pon(s.ruta, path.join(".claude", "settings.local.json"), "{}\n");
     const { wt } = await corrida(s); // Claude: enlaza los tres
-    assert.equal(lstatSync(path.join(wt, ".env")).isSymbolicLink(), true);
+    // En Windows el enlace a un archivo es un hardlink o una copia (base/enlaces.ts), no un symlink.
+    assert.equal(process.platform === "win32" ? existsSync(path.join(wt, ".env")) : lstatSync(path.join(wt, ".env")).isSymbolicLink(), true);
     chocar(s, wt, "rebase");
     // uno propio del worker (no es enlace) no se toca
     rmSync(path.join(wt, "CLAUDE.local.md"));

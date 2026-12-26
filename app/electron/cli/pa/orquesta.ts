@@ -108,7 +108,12 @@ function verificarArgsClaude(pa: Pa, c: Corrida, o: OpcionesOrquesta, conSetting
       })
     : "";
   const args = argsClaude(pa, c, { contrato, settings, nombre: nombreWorker(c) });
-  const lanz = /\.m?js$/i.test(bin) ? { file: process.execPath, args: [bin, ...args], verbatim: false } : paraLanzar(bin, args, pa.env, pa.plat);
+  let lanz = { file: bin, args, verbatim: false };
+  try {
+    lanz = /\.m?js$/i.test(bin) ? { file: process.execPath, args: [bin, ...args], verbatim: false } : paraLanzar(bin, args, pa.env, pa.plat);
+  } catch {
+    // Windows: un `.cmd` que no es de npm no acepta los saltos de línea del encargo. Acá sólo se mide; si no se puede lanzar, lo dice el lanzamiento.
+  }
   return excedeTopeArgumentos(lanz.file, lanz.args, pa.plat, o.topeArgs, lanz.verbatim);
 }
 
