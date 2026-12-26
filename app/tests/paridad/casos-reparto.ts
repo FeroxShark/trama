@@ -626,6 +626,9 @@ const conCupoWorkers = (c: Caso): Caso => {
   };
 };
 
+const DIVERGE_CUPO_MEJOR = "el cupo de Claude vale por la regla de la barra, no por la lectura más nueva: una terminal quieta no pisa el dato (sólo en el TS; reparto de python congelado)";
+const DIVERGEN_2026_12_26 = new Set<string>(["--cupos del statusline y uso.json", "--cupos con agy (quota)"]);
+
 /** Sólo en el TS (2026-11-11): `--tabla` suma a Fable 5.2 (`FAMILIAS`; no se elige solo, pero Ajustes lo muestra). El python congelado no lo conoce: los casos con `--tabla` no comparan stdout. */
 const DIVERGE_FABLE = "--tabla suma claude-fable-5-2 (sólo en el TS; reparto de python congelado)";
 const conTabla = (c: Caso): boolean => [c.args ?? [], ...(c.pasos ?? []).map((p) => p.args)].some((a) => a.includes("--tabla"));
@@ -633,6 +636,6 @@ export const casosReparto: Caso[] = casosReparto0.map(conCupoWorkers).map((c) =>
   if (c.divergenciaSalida) return c;
   if (conTabla(c)) return { ...c, divergenciaSalida: DIVERGE_FABLE };
   const nombre = c.nombre.replace(/^reparto: /, "");
-  const d = DIVERGEN_2026_11_19.get(nombre) ?? (DIVERGEN_2026_12_03.has(nombre) ? DIVERGE_CUOTA_PRIORIDAD : DIVERGEN_2026_12_13.has(nombre) ? DIVERGE_5H_SEMANAL : undefined);
+  const d = DIVERGEN_2026_11_19.get(nombre) ?? (DIVERGEN_2026_12_03.has(nombre) ? DIVERGE_CUOTA_PRIORIDAD : DIVERGEN_2026_12_13.has(nombre) ? DIVERGE_5H_SEMANAL : DIVERGEN_2026_12_26.has(nombre) ? DIVERGE_CUPO_MEJOR : undefined);
   return d ? { ...c, divergenciaSalida: d } : c;
 });
