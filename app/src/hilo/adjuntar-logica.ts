@@ -118,6 +118,8 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
   type Item = Subida & { archivo: File; copia?: Promise<string | null> };
   /** Quién espera que cada uno quede a salvo (`alAsegurar`). */
   const asegurados = new Map<number, () => void>();
+  /** Lo que se está preparando: sacarlo lo da por terminado, aunque no conteste nunca. */
+  const cortes = new Map<number, () => void>();
   const cajas = new Map<string, readonly Item[]>();
   const tareas = new Map<number, Tarea<unknown>>();
   const oyentes = new Set<() => void>();
@@ -140,6 +142,7 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
       if (ids.includes(x.id)) {
         if (x.vista) vistas.soltar(x.vista);
         tareas.delete(x.id);
+        cortes.get(x.id)?.();
         soltarCopia(x);
       }
     poner(clave, l.filter((x) => !ids.includes(x.id)));
@@ -163,15 +166,18 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
   async function correr<T>(clave: string, items: readonly Item[], tarea: Tarea<T>) {
     const salidas = await Promise.all(
       items.map(async (x) => {
+        const sacada = new Promise<null>((ok) => cortes.set(x.id, () => ok(null)));
         try {
-          const ok = await tarea.preparar(x.archivo);
-          cambiar(clave, x.id, { estado: "listo" });
-          return { id: x.id, ok };
+          const salio = await Promise.race([tarea.preparar(x.archivo).then((ok) => ({ id: x.id, ok })), sacada]);
+          if (salio) cambiar(clave, x.id, { estado: "listo" });
+          return salio;
         } catch (e) {
           const fallo = tarea.explicar(e);
           cambiar(clave, x.id, { estado: "falla", ...fallo });
           if (!fallo.reintentable) soltarCopia(x);
           return null;
+        } finally {
+          cortes.delete(x.id);
         }
       }),
     );

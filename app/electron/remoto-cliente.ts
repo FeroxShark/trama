@@ -146,6 +146,44 @@ export function cliente(cfg: ConfigCliente, preload: (require: (m: string) => un
 
   // Lo que avisa la carcasa de Windows (espera:abrir) no viene del SSE: se suscribe a su preload, y el off lo suelta.
   const porCarcasa = new Map<Oyente, () => void>();
+  // Subir un archivo va con `XMLHttpRequest`, que dice cuánto va (`fetch` no): se corta por quedarse quieto, nunca por tardar.
+  const SIN_AVANCE_MS = 60_000;
+  /** Ya subido entero, la PC lo guarda (o lo pasa a otra máquina) sin decir nada: se la espera más. */
+  const RESPUESTA_MS = 180_000;
+  const subir = (body: string) =>
+    new Promise<{ r: { status: number }; j: any }>((ok, mal) => {
+      const x = new g.XMLHttpRequest();
+      let reloj = 0;
+      let quieto = false;
+      const esperar = (ms: number) => {
+        g.clearTimeout(reloj);
+        reloj = g.setTimeout(() => {
+          quieto = true;
+          x.abort();
+        }, ms);
+      };
+      const fin = (f: () => void) => () => {
+        g.clearTimeout(reloj);
+        f();
+      };
+      x.open("POST", "rpc");
+      x.setRequestHeader("content-type", "application/json");
+      x.setRequestHeader("x-trama-cliente", id);
+      x.upload.onprogress = x.onprogress = () => esperar(SIN_AVANCE_MS);
+      x.upload.onload = () => esperar(RESPUESTA_MS);
+      x.onload = fin(() => {
+        let j: unknown = null;
+        try {
+          j = JSON.parse(x.responseText);
+        } catch {}
+        ok({ r: { status: x.status }, j });
+      });
+      x.onerror = fin(() => mal(new TypeError("Failed to fetch")));
+      x.onabort = fin(() => mal(new Error(quieto ? "subida-sin-avance" : "Failed to fetch")));
+      esperar(SIN_AVANCE_MS);
+      x.send(body);
+    });
+
   const ipcRenderer = {
     async invoke(canal: string, ...args: unknown[]): Promise<unknown> {
       // La carcasa de Windows (windows/src/preload.js) atiende lo de la pantalla de la PC: el motor lo rechaza por red.
@@ -160,6 +198,7 @@ export function cliente(cfg: ConfigCliente, preload: (require: (m: string) => un
       // No se espera a estar oyendo: lo que cambie desde el primer pedido lo trae el flujo al conectarse (remoto.ts, `desde`).
       const body = JSON.stringify({ canal, args }, binarios);
       const pedir = async () => {
+        if (canal === "lider:archivo" && g.XMLHttpRequest) return subir(body);
         const r = await g.fetch("rpc", { method: "POST", headers: { "content-type": "application/json", "x-trama-cliente": id }, body });
         return { r, j: await r.json().catch(() => null) };
       };

@@ -77,6 +77,7 @@ export function sumarAdjuntos(antes: readonly Adjunto[], nuevos: readonly (Image
 
 /** Fotos que vuelven de lo guardado: entran todas (si sobran, el main lo dice al mandar; acá no se descarta nada callado). */
 export function restaurarImagenes(clave: string, imagenes: readonly Imagen[]) {
+  if (!imagenes.length) return;
   poner(clave, [...leerAdjuntos(clave), ...imagenes.map(({ tipo, datos }) => ({ tipo, datos, id: ++n }))]);
 }
 

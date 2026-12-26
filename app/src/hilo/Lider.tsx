@@ -19,6 +19,8 @@
 // clip; miniaturas con × en la caja (src/hilo/adjuntos.ts) y en el globo.
 import { olvidarEnvios } from "../datos/envio-unico";
 import { fotosSinGuardar } from "../datos/sin-mandar";
+import { editarPedido } from "./edicion";
+import { useEsperaAdjunto } from "./espera-adjunto";
 import { es } from "../atajos";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { RefreshCw, ArrowUp, Check, CircleUserRound, Clock, Cpu, LoaderCircle, Minimize2, ScanSearch, Square, TriangleAlert, Undo2 } from "lucide-react";
@@ -1188,7 +1190,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
    * así que este queda como estaba y se abre el nuevo.
    */
   const rebobinarA = (uuid: string, n: number, t: string, imagenes: Imagen[] | undefined, alFallar?: (msg: string) => void, previa = false, alLlegar?: () => void) => {
-    if (!l || enviando) return;
+    if (!l) return;
+    if (enviando) return void alFallar?.(tr("acciones.ocupado"));
     // Volver/Editar no cambia de motor: con otro motor elegido en la caja sigue con el modelo del líder.
     const mismoMotor = !l || familiaDe(modelo) === familiaDe(l.modelo);
     const mod = mismoMotor ? modelo : (modeloDe(l.modelo) ?? modelo);
@@ -1266,11 +1269,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const rebobinarUlt = useRef(rebobinarA);
   rebobinarUlt.current = rebobinarA;
   const editar = useCallback((x: Extract<Item, { tipo: "yo" }>, nuevo: string, adjuntos: readonly Adjunto[]) => {
-    if (!x.punto?.previo) return;
-    const imgs = imagenesDe(adjuntos);
-    const t = textoConArchivos(nuevo.trim(), archivosDe(adjuntos), (ruta) => tr("adjunto.linea", { ruta }));
-    rebobinarUlt.current(x.punto.previo, x.punto.antes, t, imgs.length ? imgs : undefined, undefined, x.punto.previa);
-  }, []);
+    editarPedido(x, nuevo, adjuntos, { clave, linea: (ruta) => tr("adjunto.linea", { ruta }), rebobinar: (...a) => rebobinarUlt.current(...a) });
+  }, [clave]);
   // Un archivo nuevo de un mensaje que se edita sale por la misma máquina que el líder (como los de la caja).
   const guardarArchivo = useCallback((nombre: string, datos: Uint8Array) => fuente.liderArchivo(nombre, datos, maquinaDe), [maquinaDe]);
 
@@ -1540,18 +1540,13 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   };
 
   // Enter con un adjunto a medio preparar: cuando termina sale todo junto; si falla, se dice y no sale. Si se sigue escribiendo, ese Enter no vale más.
-  const [esperaAdjunto, setEsperaAdjunto] = useState<{ crudo: string; modoNuevoYa?: Modo; eleccion?: EleccionCache; caja: string; fallas: number } | null>(null);
-  useEffect(() => {
-    const q = esperaAdjunto;
-    if (!q) return;
-    if (leerBorrador(clave).texto !== q.caja) return setEsperaAdjunto(null);
-    if (preparandoAqui) return;
-    setEsperaAdjunto(null);
-    const f = preparaciones.fallas(clave);
-    if (f.n !== q.fallas) return setErrorCaja(tr("adjunto.noSalio", { motivo: f.motivo }));
-    enviar(q.crudo, q.modoNuevoYa, q.eleccion);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [esperaAdjunto, preparandoAqui, texto]);
+  // La espera es de esta vista: si se cambia de chat antes, el mensaje queda en la caja del suyo, con aviso (espera-adjunto.ts).
+  const [esperaAdjunto, setEsperaAdjunto] = useEsperaAdjunto<{ crudo: string; modoNuevoYa?: Modo; eleccion?: EleccionCache; caja: string; fallas: number }>(clave, texto, preparandoAqui, {
+    fallas: () => preparaciones.fallas(clave),
+    fallo: (motivo) => setErrorCaja(tr("adjunto.noSalio", { motivo })),
+    salir: (q) => enviar(q.crudo, q.modoNuevoYa, q.eleccion),
+    aviso: () => tr("adjunto.noSalioCambio"),
+  });
 
   /** Archivos pegados, soltados o elegidos: las imágenes se achican si hace falta; el resto lo guarda el main. Quedan en la caja. */
   const adjuntar = (fs: readonly File[]) => {

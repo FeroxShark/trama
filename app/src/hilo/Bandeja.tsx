@@ -170,7 +170,8 @@ function Contenido({ sid, dentro, ajeno, directo, ocupado, ind, parando, alParar
   const quitar = (x: Encolado) => {
     if (abierta?.tipo === "editar" && abierta.id === x.id) setAbierta(null);
     olvidarEdicion(sid, x.id);
-    callado(cola.quitar(sid, x.id));
+    // Sin red el mensaje sigue en la cola y va a salir: se dice.
+    void cola.quitar(sid, x.id).catch((e) => alError(t("cola.noBorrado", { motivo: String((e as Error)?.message ?? e) })));
   };
   const enviarYa = () => {
     // Sin nada que cortar no hay nada que preguntar: sale ya.

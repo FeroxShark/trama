@@ -363,7 +363,8 @@ export interface Fuente {
   liderEncolar(sid: string, x: Omit<Encolado, "id">): Promise<void>;
   /** Lo elegido en la caja (modelo y esfuerzo) con cola: lo que lleva el mensaje cuando sale de la cola. */
   liderColaSeleccion(sid: string, modelo: string, effort: string): void;
-  liderColaQuitar(sid: string, id: number): void;
+  /** Rechaza si no se pudo (la red cortada): el mensaje sigue en la cola. */
+  liderColaQuitar(sid: string, id: number): Promise<void>;
   /** Cambia un mensaje que todavía espera; rechaza si ya salió. */
   liderColaEditar(sid: string, id: number, texto: string, sinImagenes?: number[]): Promise<void>;
   liderColaOrden(sid: string, ids: number[]): void;
@@ -3111,7 +3112,7 @@ const fija: Fuente = {
   liderColaSeleccion(sid, modelo, effort) {
     colaFija().elegir(sid, { modelo, effort });
   },
-  liderColaQuitar(sid, id) {
+  async liderColaQuitar(sid, id) {
     colaFija().quitar(sid, id);
   },
   async liderColaEditar(sid, id, texto, sinImagenes) {
@@ -3887,7 +3888,8 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   },
   liderArchivo(nombre, datos, maquina) {
     return m.lider.archivo({ nombre, datos, ...(maquina ? { maquina } : {}) }).catch((e) => {
-      throw new Error(mensaje(e));
+      const motivo = mensaje(e);
+      throw new Error(motivo === "subida-sin-avance" ? t("adjunto.sinAvance") : motivo);
     });
   },
   async liderFrenarTarea(sid, tarea) {
@@ -4124,8 +4126,10 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   liderColaSeleccion(sid, modelo, effort) {
     void m.lider.colaSeleccion({ sid, modelo, effort }).catch(() => {});
   },
-  liderColaQuitar(sid, id) {
-    void m.lider.colaQuitar({ sid, id }).catch(() => {});
+  async liderColaQuitar(sid, id) {
+    await m.lider.colaQuitar({ sid, id }).catch((e) => {
+      throw new Error(mensaje(e));
+    });
   },
   async liderColaEditar(sid, id, texto, sinImagenes) {
     await m.lider.colaEditar({ sid, id, texto, ...(sinImagenes?.length ? { sinImagenes } : {}) }).catch((e) => {
