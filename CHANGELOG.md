@@ -5,8 +5,11 @@
 - **Un corte de conexión ya no manda las cosas dos veces.** Si volvés a tocar, no se duplican los mensajes programados ni los chats nuevos.
 - **Las fotos y los archivos ya no se pierden en el celular** si la página se recarga o se cierra. Lo que quedó a medio subir aparece con «Reintentar».
 - **Podés contestar el Tablero desde el celular y desde la computadora a la vez.** Las respuestas ya no se borran entre sí, y cada pantalla muestra lo de la otra sin recargar.
-- **Trama no gasta plata por su cuenta.** Los modelos que se cobran por uso, como DeepSeek, sólo se usan si los elegís vos.
+- **Trama no gasta plata por su cuenta.** Los modelos que se cobran por uso, como DeepSeek o ChatGPT con clave propia, sólo se usan si los elegís vos.
 - **El cupo de Claude ya no se confunde por una terminal abandonada.** Antes podía mostrar más o menos cupo del que quedaba.
+- **Si un mensaje no sale, te enterás y no se pierde.** Un mensaje editado vuelve a la caja de escribir, y borrar uno en espera sin conexión te avisa. Una subida trabada ya no bloquea Enviar.
+- **Si una actualización sale mal, Trama vuelve sola a la versión anterior** y no te ofrece de nuevo la que falló. En Linux también aguanta un corte de luz a mitad de camino.
+- **El cupo de Claude se mantiene al día mientras hay trabajos corriendo**, aunque no uses ningún chat.
 
 ## 0.4.3
 

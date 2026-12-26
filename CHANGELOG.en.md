@@ -5,8 +5,11 @@
 - **A dropped connection no longer sends things twice.** If you tap again, scheduled messages and new chats aren't duplicated.
 - **Photos and files are no longer lost on the phone** if the page reloads or closes. Whatever was half uploaded shows up with “Retry”.
 - **You can answer the Board from your phone and your computer at the same time.** Answers no longer erase each other, and each screen shows the other's without reloading.
-- **Trama doesn't spend money on its own.** Models billed by use, like DeepSeek, are only used if you choose them.
+- **Trama doesn't spend money on its own.** Models billed by use, like DeepSeek or ChatGPT with your own key, are only used if you choose them.
 - **An abandoned terminal no longer throws off your Claude limit.** Before, it could show more or less than what was left.
+- **If a message doesn't go out, you find out and it isn't lost.** An edited message goes back to the message box, and deleting a waiting one while offline tells you. A stuck upload no longer blocks Send.
+- **If an update goes wrong, Trama goes back to the previous version by itself** and doesn't offer you the failed one again. On Linux it also survives a power cut halfway through.
+- **Your Claude limit stays current while jobs are running**, even if you aren't using any chat.
 
 ## 0.4.3
 
