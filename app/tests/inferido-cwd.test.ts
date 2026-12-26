@@ -42,18 +42,18 @@ function sesion(sid: string, cwd: string, mensaje: string) {
   writeFileSync(path.join(dir, `${sid}.jsonl`), JSON.stringify({ type: "user", cwd, sessionId: sid, timestamp: new Date().toISOString(), message: { role: "user", content: mensaje } }) + "\n");
 }
 
-sesion("en-proyecto", carpetas.venta, "quiero ver el proyecto ideas y compararlo");
-sesion("en-subcarpeta", path.join(carpetas.venta, "sub"), "hola");
-sesion("en-casa", home, "abrí el proyecto ideas");
-sesion("en-retirado", carpetas.vieja, "abrí el proyecto ideas");
+sesion("00000000-0000-4000-8000-000000000001", carpetas.venta, "quiero ver el proyecto ideas y compararlo");
+sesion("00000000-0000-4000-8000-000000000002", path.join(carpetas.venta, "sub"), "hola");
+sesion("00000000-0000-4000-8000-000000000003", home, "abrí el proyecto ideas");
+sesion("00000000-0000-4000-8000-000000000004", carpetas.vieja, "abrí el proyecto ideas");
 
 const { leerStatusline } = await import("../electron/statusline.ts");
 
 test("el cwd de un proyecto registrado y vivo gana sobre lo que nombra el texto; en el home manda el texto", async () => {
   const lideres = (await leerStatusline()).lideres.lideres;
   const de = (sid: string) => lideres.find((l) => l.id === sid)?.inferido;
-  assert.equal(de("en-proyecto"), "venta");
-  assert.equal(de("en-subcarpeta"), "venta");
-  assert.equal(de("en-casa"), "ideas");
-  assert.equal(de("en-retirado"), "ideas", "un proyecto retirado no retiene al chat");
+  assert.equal(de("00000000-0000-4000-8000-000000000001"), "venta");
+  assert.equal(de("00000000-0000-4000-8000-000000000002"), "venta");
+  assert.equal(de("00000000-0000-4000-8000-000000000003"), "ideas");
+  assert.equal(de("00000000-0000-4000-8000-000000000004"), "ideas", "un proyecto retirado no retiene al chat");
 });

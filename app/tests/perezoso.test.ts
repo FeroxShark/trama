@@ -1,6 +1,8 @@
 // Las partes de la interfaz que se bajan al abrirse (src/perezoso.ts): reintento, una sola recarga y el cartel.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { SinConexion, traer, type Entorno } from "../src/perezoso.ts";
 
 const corte = () => new TypeError("Failed to fetch dynamically imported module: https://pc/assets/Vista-x.js");
@@ -84,4 +86,12 @@ test("un error del código de la parte sale tal cual, y en la ventana de escrito
   await assert.rejects(traer("Vista", q.cargar, v.e), TypeError);
   assert.equal(q.pedidos, 1);
   assert.equal(n.recargas + v.n.recargas, 0);
+});
+
+test("todo `lazy` de la interfaz pasa por `traer`", () => {
+  const src = path.join(import.meta.dirname, "..", "src");
+  const sueltos = readdirSync(src, { recursive: true, encoding: "utf8" })
+    .filter((f) => /\.tsx?$/.test(f))
+    .flatMap((f) => readFileSync(path.join(src, f), "utf8").split("\n").filter((l) => /\blazy\(/.test(l) && !/\blazy\(\(\) => traer\(/.test(l)).map((l) => `${f}: ${l.trim()}`));
+  assert.deepEqual(sueltos, []);
 });
