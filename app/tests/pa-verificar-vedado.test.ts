@@ -1,14 +1,15 @@
 // Lo que pa no corre nunca al repetir una verificación (tableros 3220 y 3213). Los vedados son programas falsos en un PATH temporal que dejan una
 // marca: el sudo de la máquina no se toca, y las rutas como /usr/bin/… sólo se miran con `comandoDelBrief`, que no corre nada.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { motivoVedado } from "../electron/cli/pa/comando-vedado.ts";
 import { avisoVerificacion, comandoDelBrief, correrVerificador, repetirVerificacion } from "../electron/cli/pa/verificar.ts";
+import { plataformaActual } from "../electron/rutas.ts";
 
 const VEDADOS = ["sudo", "sudoedit", "su", "doas", "pkexec", "run0", "runuser", "ssh", "scp", "sftp", "passwd", "runas", "gsudo"];
 const posix = process.platform === "win32" ? test.skip : test;
@@ -162,12 +163,18 @@ test("los comandos de todos los días salen igual", () => {
     "command -v sudo",
     "find . -name '*.ts' | xargs -I {} grep -l x {}",
     "n=$(ls | wc -l); test $n -gt 0 # sin sudo",
-  ]) assert.equal(comandoDelBrief(`Cómo verificar: \`${cmd}\``, hay, "linux"), cmd);
+  ]) {
+    assert.equal(motivoVedado(cmd, "linux"), "", `motivoVedado tendría que dejar pasar: ${cmd}`);
+    assert.equal(comandoDelBrief(`Cómo verificar: \`${cmd}\``, hay, "linux"), cmd);
+  }
   // `<(…)` es de bash: con un sh que no lo entiende (dash, el de Ubuntu) ese comando no se puede correr y no cuenta
   const conSustitucion = "diff <(sort a) <(sort b)";
+  assert.equal(motivoVedado(conSustitucion, "linux"), "", `motivoVedado tendría que dejar pasar: ${conSustitucion}`);
   const loLee = process.platform === "win32" || spawnSync("/bin/sh", ["-n", "-c", conSustitucion]).status === 0;
   assert.equal(comandoDelBrief(`Cómo verificar: \`${conSustitucion}\``, hay, "linux"), loLee ? conSustitucion : null);
+  assert.equal(motivoVedado('"C:\\Mi carpeta\\prueba.cmd" /q', "win32"), "");
   assert.equal(comandoDelBrief('Cómo verificar: "C:\\Mi carpeta\\prueba.cmd" /q', () => false, "win32"), '"C:\\Mi carpeta\\prueba.cmd" /q');
+  assert.equal(motivoVedado("git diff main...HEAD", "linux"), "");
   assert.equal(comandoDelBrief("Cómo verificar: `git diff main...HEAD`", hay, "linux"), "git diff main...HEAD");
   assert.equal(comandoDelBrief("Cómo verificar: del archivo de prueba confirmar que anda", () => false, "linux"), null);
 });
@@ -305,4 +312,301 @@ test("Windows y PowerShell: Remove-Item, del, rd, git clean/restore/reset/checko
   assert.equal(motivoVedado('pwsh -NoProfile -Command "npm test"', "win32"), "");
   assert.equal(motivoVedado('pwsh -Command "Write-Host \'fin del test\'"', "win32"), "");
   assert.equal(motivoVedado('cmd /c "npm test"', "win32"), "");
+});
+
+test("motivoVedado directo: casos de revisión 1-10 y 14 (destructivos frenados y normales libres)", () => {
+  const frenadosLinux = [
+    // 1: sustitución de proceso con comando destructivo o sin cerrar
+    "diff <(rm a) <(sort b)",
+    "tee >(rm a)",
+    "diff <(sudo true) <(sort b)",
+    "diff <(sort a",
+    // 2: paquetes y envoltorios JS/borradores
+    "npx rimraf dist",
+    "npx rimraf@5 dist",
+    "rimraf dist",
+    "bunx rimraf dist",
+    "npx shx rm -r x",
+    "npx del-cli x",
+    'npx -c "rm x"',
+    'npm exec -c "rm x"',
+    'npm exec --call="rm x"',
+    "npm exec -- rimraf dist",
+    "npx -w app rimraf dist",
+    "cross-env NODE_ENV=test rm -r dist",
+    "shx rm -r x",
+    "shred a.txt",
+    "trash a.txt",
+    // 4: pisar/mover/truncar archivos
+    "truncate -s 0 a",
+    "shred -u a",
+    "dd if=/dev/zero of=a bs=1 count=1",
+    "dd of=a",
+    "mv a b",
+    "sed -i 's/a/b/' a",
+    "sed -i.bak 's/a/b/' a",
+    "sed -ni 's/a/b/' a",
+    "sed --in-place 's/a/b/' a",
+    "sed -e 's/a/b/' -i a",
+    "rsync --delete src/ dst/",
+    "rsync -av --delete-after src/ dst/",
+    "rsync -av --del src/ dst/",
+    // 5: subcomandos destructivos de git
+    "git stash",
+    "git stash drop",
+    "git stash clear",
+    "git stash push -m wip",
+    "git switch -f main",
+    "git switch --discard-changes main",
+    "git switch --force main",
+    "git worktree remove --force wt",
+    "git branch -D vieja",
+    "git checkout-index -fa",
+    "git read-tree --reset -u HEAD",
+    "git submodule foreach 'git clean -fd'",
+    "git submodule foreach --recursive 'rm -r dist'",
+    "git restore --staged --worktree a.txt",
+    "git restore -SW a.txt",
+    "git clean -fd -e n",
+    // 6: taskset y timeout con --
+    "taskset -c 0 rm x",
+    "taskset 1 rm x",
+    "taskset -- 1 rm x",
+    "timeout -- 5 rm x",
+    "timeout -k 1 -- 5 rm x",
+    // 7: trap, función, xvfb-run y fd -x/-X
+    "trap 'rm x' EXIT",
+    "trap -- 'rm x' INT TERM",
+    "function f { rm x; }; f",
+    "f() { rm x; }; f",
+    "xvfb-run rm x",
+    'xvfb-run -a -s "-screen 0 1920x1080x24" rm x',
+    "fd x -X rm",
+    "fd -e txt -x rm {}",
+    "fd --exec-batch rm -r",
+    "fd -Hx rm",
+    "fdfind x -X rm",
+    // 8: «…» fuera de comillas o al final
+    "npm test…",
+    "npm test && echo …",
+    "npm test … && echo ok",
+    'grep -c "Cargando…" …',
+    'bash -c "npm test…"',
+    'echo "sin cerrar…',
+    // 10: env -S / --split-string
+    'env -S "rm -r carpeta"',
+    'env --split-string="rm -r carpeta"',
+    'env --split-string "rm -r carpeta"',
+    'env -iS "rm -r carpeta"',
+    'env -S "-i FOO=1 rm -r carpeta"',
+    'env -S "FOO=1" rm -r carpeta',
+    // 14: ./rm queda frenado
+    "./rm a",
+  ];
+  for (const cmd of frenadosLinux) {
+    assert.match(motivoVedado(cmd, "linux"), /^no lo repetí:/, `linux tendría que frenar: ${cmd}`);
+  }
+
+  const normalesLinux = [
+    // 1: sustitución de proceso normal
+    "diff <(sort a) <(sort b)",
+    "cat < <(echo hola)",
+    "echo ok | tee >(grep ok) > /dev/null",
+    // 2: envoltorios JS normales
+    "npx tsc -p tsconfig.electron.json --noEmit",
+    'npx -c "echo ok"',
+    'npx jest -c "rm or del"',
+    "bunx tsc --noEmit",
+    "cross-env CI=1 npm test",
+    "shx echo ok",
+    // 4: >, tee, cp, sed sin -i, rsync sin --delete
+    "echo x > salida.txt",
+    ": > a.ts",
+    "npm test | tee salida.log",
+    "cp a.ts b.ts",
+    "sed 's/a/b/' a.ts",
+    "sed -n '1,10p' a.ts",
+    "sed -e 's/-i/x/' a.ts",
+    "sed -- 's/a/b/' -i",
+    "rsync -av src/ dst/",
+    // 5 y 14: variantes seguras de git
+    "git clean -n",
+    "git clean -nd",
+    "git clean -fd --dry-run",
+    "git restore --staged a.txt",
+    "git restore -S a.txt",
+    "git reset --soft",
+    "git reset --soft HEAD~1",
+    "git rm --cached a.txt",
+    "git rm --cached -r carpeta",
+    "git stash list",
+    "git stash show",
+    "git switch main",
+    "git switch -c nueva",
+    "git worktree list",
+    "git branch --show-current",
+    "git submodule foreach 'git status'",
+    "git submodule status",
+    // 6: taskset y timeout normales
+    "taskset -c 0 npm test",
+    "taskset 1 npm test",
+    "timeout -- 5 npm test",
+    // 7: trap, función, xvfb-run, fd normales; python -c / node -e quedan para la red
+    "trap 'echo fin' EXIT",
+    "trap - EXIT",
+    "trap -l",
+    "function f { echo ok; }; f",
+    'xvfb-run -a -s "-screen 0 1920x1080x24" npm test',
+    "fd -e ts -X wc -l",
+    "fd -e ts",
+    'python3 -c "import os; os.remove(\'x\')"',
+    "node -e \"require('node:fs').rmSync('x')\"",
+    // 8: «…» dentro de comillas cerradas
+    'grep -c "Cargando…" src/i18n/es.ts',
+    "grep -c 'Cargando…' src/i18n/es.ts",
+    'echo "Cargando…"',
+    'git log --grep="Cargando…" --oneline',
+    `bash -c 'grep -c "Cargando…" src/i18n/es.ts'`,
+    // 9: PowerShell normal también desde Linux
+    'pwsh -c "[xml](Get-Content a.xml)"',
+    'pwsh -c "gci | ? { $_.Length -gt 0 }"',
+    // 10: env con argumentos con espacios que no son -S
+    'env CI=1 pytest -k "rm or del"',
+    'env LC_ALL=C grep -rn "rm -r" src',
+    'env CI=1 grep -rn "sudo" src',
+    'env -S "CI=1 pytest -k \'rm or del\'"',
+  ];
+  for (const cmd of normalesLinux) {
+    assert.equal(motivoVedado(cmd, "linux"), "", `linux tendría que dejar pasar: ${cmd}`);
+  }
+
+  const frenadosWin = [
+    // 3: if de cmd.exe sin paréntesis
+    "if exist dist rd /s /q dist",
+    "IF EXIST dist RD /S /Q dist",
+    "if not exist dist del a.txt",
+    "if /i not a==b del a.txt",
+    'if /i "%CI%" == "1" rd /s /q dist',
+    "if errorlevel 1 del a.txt",
+    "if defined CI rd /s /q dist",
+    "if exist dist (echo ok) else rd /s /q dist",
+    // 4 y 9: mover/borrar en Windows y PowerShell
+    "move a b",
+    "move/y a b",
+    'pwsh -c "Move-Item a b"',
+    'pwsh -c "gci | ? { Remove-Item $_ }"',
+    'pwsh -c "gci | % { ri $_ }"',
+    // 8: cortado en Windows
+    'cmd /c "npm test…"',
+    // 14: del.cmd queda frenado
+    "del.cmd a",
+  ];
+  for (const cmd of frenadosWin) {
+    assert.match(motivoVedado(cmd, "win32"), /^no lo repetí:/, `win32 tendría que frenar: ${cmd}`);
+  }
+
+  const normalesWin = [
+    // 3: if de cmd.exe normal
+    "if exist dist echo ok",
+    "if not exist dist (echo falta)",
+    "if errorlevel 1 echo fallo",
+    "if defined CI npm test",
+    'if /i "%CI%"=="1" npm test',
+    // 8: «…» entre comillas en Windows y PowerShell
+    'findstr "Cargando…" src\\i18n\\es.ts',
+    'pwsh -c "Write-Host \'Cargando…\'"',
+    // 9: PowerShell normal con [tipo] y ? { … }
+    'pwsh -c "[xml](Get-Content a.xml)"',
+    'pwsh -c "gci | ? { $_.Length -gt 0 }"',
+    'pwsh -c "gci | % { $_.Name }"',
+    // 14: git seguro en Windows
+    "git clean -n",
+    "git restore --staged a.txt",
+    "git reset --soft",
+    "git rm --cached a.txt",
+  ];
+  for (const cmd of normalesWin) {
+    assert.equal(motivoVedado(cmd, "win32"), "", `win32 tendría que dejar pasar: ${cmd}`);
+  }
+});
+
+test("prosa con «…» en «Cómo verificar» no se toma como comando cortado (punto 15)", async (t) => {
+  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-prosa-")));
+  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  const pa = { env: { PATH: process.env.PATH }, io: { out: () => {}, err: () => {} }, plat: plataformaActual() } as unknown as Pa;
+  const frase = "Cómo verificar: Test manual: abrir la app y mirar…";
+  assert.equal(comandoDelBrief(frase, () => false, "linux"), null);
+  assert.equal(comandoDelBrief(frase, () => false, "win32"), null);
+  assert.equal(await repetirVerificacion(pa, frase, raiz, "", ""), null);
+  assert.equal(comandoDelBrief(`${frase}\n- \`npm test\``, hay, "linux"), "npm test");
+});
+
+test("red de seguridad en git: avisa qué archivos seguidos cambió o borró la comprobación sin tocarlos (y calla sin git)", async (t) => {
+  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-red-git-")));
+  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  const pa = {
+    env: { PATH: process.env.PATH, ComSpec: process.env.ComSpec, SystemRoot: process.env.SystemRoot, PATHEXT: process.env.PATHEXT },
+    io: { out: () => {}, err: () => {} },
+    plat: plataformaActual(),
+  } as unknown as Pa;
+  const node = `"${process.execPath}"`;
+
+  // Sin git: no avisa aunque el comando cambie un archivo
+  const sinGit = path.join(raiz, "sin-git");
+  mkdirSync(sinGit);
+  writeFileSync(path.join(sinGit, "libre.txt"), "antes\n");
+  const vSinGit = await repetirVerificacion(pa, `Cómo verificar: ${node} -e "require('node:fs').writeFileSync('libre.txt', 'despues')"`, sinGit, "", "");
+  assert.equal(vSinGit?.rc, 0);
+  assert.equal(vSinGit?.cambiados, undefined);
+  assert.doesNotMatch(avisoVerificacion(vSinGit, ""), /la comprobación cambió/);
+
+  // Con git: repo temporal con archivos seguidos
+  const repo = path.join(raiz, "repo");
+  mkdirSync(repo);
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", repo, "-c", "user.name=x", "-c", "user.email=x@x", "-c", "commit.gpgsign=false", ...args], { stdio: "pipe" });
+  git("init", "-q", "-b", "main");
+  for (const f of ["a.txt", "b.txt", "sucio.txt", "f1.txt", "f2.txt", "f3.txt", "f4.txt", "f5.txt", "f6.txt", "f7.txt"]) {
+    writeFileSync(path.join(repo, f), `original-${f}\n`);
+  }
+  git("add", ".");
+  git("commit", "-q", "-m", "base");
+  // Dejar uno ya modificado antes de verificar
+  writeFileSync(path.join(repo, "sucio.txt"), "ya-editado\n");
+
+  // Un comando que sólo crea un archivo sin seguir y no toca sucio.txt no avisa
+  const vLimpio = await repetirVerificacion(pa, `Cómo verificar: ${node} -e "require('node:fs').writeFileSync('temporal.log', 'ok')"`, repo, "", "");
+  assert.equal(vLimpio?.rc, 0);
+  assert.equal(vLimpio?.cambiados, undefined);
+  assert.doesNotMatch(avisoVerificacion(vLimpio, ""), /la comprobación cambió/);
+
+  // Un node -e que modifica a.txt: avisa con su nombre y no restaura
+  const vMod = await repetirVerificacion(pa, `Cómo verificar: ${node} -e "require('node:fs').writeFileSync('a.txt', 'pisado')"`, repo, "", "");
+  assert.deepEqual(vMod?.cambiados, ["a.txt"]);
+  assert.match(avisoVerificacion(vMod, ""), /la comprobación cambió 1 archivo: a\.txt/);
+  assert.equal(readFileSync(path.join(repo, "a.txt"), "utf8"), "pisado");
+
+  // Un node -e que borra b.txt: avisa con su nombre y no restaura
+  const vBorra = await repetirVerificacion(pa, `Cómo verificar: ${node} -e "require('node:fs').rmSync('b.txt')"`, repo, "", "");
+  assert.deepEqual(vBorra?.cambiados, ["b.txt"]);
+  assert.match(avisoVerificacion(vBorra, ""), /la comprobación cambió 1 archivo: b\.txt/);
+  assert.equal(existsSync(path.join(repo, "b.txt")), false);
+
+  // Volver a modificar uno que ya estaba sucio antes también se detecta
+  const vSucio = await repetirVerificacion(pa, `Cómo verificar: ${node} -e "require('node:fs').writeFileSync('sucio.txt', 'cambiado-otra-vez')"`, repo, "", "");
+  assert.deepEqual(vSucio?.cambiados, ["sucio.txt"]);
+  assert.match(avisoVerificacion(vSucio, ""), /la comprobación cambió 1 archivo: sucio\.txt/);
+
+  // Más de 5 archivos cambiados: avisa el total y como mucho 5 nombres
+  const vMuchos = await repetirVerificacion(
+    pa,
+    `Cómo verificar: ${node} -e "for (const i of [1,2,3,4,5,6,7]) require('node:fs').writeFileSync('f'+i+'.txt', 'x')"`,
+    repo,
+    "",
+    "",
+  );
+  assert.equal(vMuchos?.cambiados?.length, 7);
+  const avisoMuchos = avisoVerificacion(vMuchos, "");
+  assert.match(avisoMuchos, /la comprobación cambió 7 archivos: f1\.txt, f2\.txt, f3\.txt, f4\.txt, f5\.txt y 2 más/);
+  assert.doesNotMatch(avisoMuchos, /f6\.txt/);
 });

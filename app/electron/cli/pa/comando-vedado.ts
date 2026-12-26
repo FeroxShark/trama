@@ -5,10 +5,18 @@
 import type { Plataforma } from "../../rutas.ts";
 
 const VEDADOS = new Set(["sudo", "sudoedit", "su", "doas", "pkexec", "run0", "runuser", "ssh", "sshpass", "autossh", "scp", "sftp", "passwd", "runas", "gsudo"]);
-const BORRAN = new Set(["rm", "rmdir", "unlink", "del", "erase", "rd", "remove-item"]);
-const BORRAN_PWSH = new Set([...BORRAN, "ri"]);
+const BORRAN = new Set([
+  "rm", "rmdir", "unlink", "del", "erase", "rd", "remove-item",
+  "rimraf", "del-cli", "shred", "trash", "trash-put", "truncate", "dd", "mv", "move", "move-item",
+]);
+const BORRAN_PWSH = new Set([...BORRAN, "ri", "mi"]);
 const GIT_OPT_CON_VALOR = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--attr-source"]);
-const GIT_DESTRUCTIVOS = new Set(["clean", "rm", "checkout", "restore", "reset"]);
+const ENV_OPT_CON_VALOR = new Set(["-u", "--unset", "-C", "--chdir", "-a", "--argv0", "--block-signal", "--default-signal", "--ignore-signal"]);
+const FD_OPT_CON_VALOR = new Set([
+  "-d", "--max-depth", "--min-depth", "--exact-depth", "-E", "--exclude", "-t", "--type", "-e", "--extension",
+  "-S", "--size", "--changed-within", "--changed-before", "--max-results", "--base-directory",
+  "--path-separator", "--search-path", "-c", "--color", "-j", "--threads", "--owner", "--format",
+]);
 const FIND_OPT_CON_VALOR = new Set([
   "-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex", "-lname", "-ilname",
   "-printf", "-fprintf", "-fprint", "-fprint0", "-fls", "-user", "-group", "-type", "-perm", "-size",
@@ -19,20 +27,21 @@ const FIND_OPT_CON_VALOR = new Set([
 const EN_CODIGO = /(?<![\w-])(?:sudo|sudoedit|doas|pkexec|run0|gsudo|runas)(?![\w-])/i;
 /** Programas que corren otro que les llega como argumento, con sus opciones que se llevan la palabra siguiente. */
 const ENVOLTORIOS: Record<string, string[]> = {
-  env: ["-u", "--unset", "-C", "--chdir", "-a", "--argv0"],
   command: [], exec: ["-a"], builtin: [], nohup: [], setsid: [], chronic: [], unbuffer: [], busybox: [], call: [], start: [],
+  shx: [], "cross-env": [],
   timeout: ["-k", "--kill-after", "-s", "--signal"],
   xargs: ["-I", "-n", "-P", "-L", "-d", "-E", "-s", "-a", "--replace", "--max-args", "--max-procs", "--max-lines", "--delimiter", "--eof", "--max-chars", "--arg-file"],
   nice: ["-n"], ionice: ["-c", "-n", "-p"], stdbuf: ["-i", "-o", "-e"], time: ["-o", "-f"], taskset: [], chroot: [],
   flock: ["-w", "--timeout", "-E"],
   watch: ["-n", "--interval"],
   strace: ["-o", "-e", "-p", "-s"], ltrace: ["-o", "-e", "-p", "-s"],
-  setpriv: [], unshare: [], nsenter: [], "systemd-run": [], script: [], parallel: ["-j"], sg: [], rsync: [], npx: ["-p", "--package"],
+  "xvfb-run": ["-e", "--error-file", "-f", "--auth-file", "-n", "--server-num", "-p", "--xauth-protocol", "-s", "--server-args", "-w", "--wait"],
+  setpriv: [], unshare: [], nsenter: [], "systemd-run": ["-p", "--property", "--unit", "--slice", "-u"], script: [], parallel: ["-j"], sg: [],
 };
-/** Los envoltorios que además reciben el comando entero como un solo argumento (`env -S "…"`, `watch "…"`, `flock x -c "…"`). */
-const CON_TEXTO = new Set(["env", "watch", "flock", "script", "parallel", "sg", "rsync", "start"]);
-/** Su primer argumento suelto no es el programa (el archivo del candado, la carpeta, el grupo, la máscara). */
-const SALTA_UNO = new Set(["flock", "chroot", "sg", "taskset"]);
+/** Los envoltorios que además reciben el comando entero como un solo argumento (`watch "…"`, `flock x -c "…"`). */
+const CON_TEXTO = new Set(["watch", "flock", "script", "parallel", "sg", "start"]);
+/** Su primer argumento suelto no es el programa (el archivo del candado, la carpeta, el grupo, la máscara o la duración). */
+const SALTA_UNO = new Set(["flock", "chroot", "sg", "taskset", "timeout"]);
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ash", "ksh", "mksh", "fish", "csh", "tcsh"]);
 const RESERVADAS = new Set(["!", "{", "}", "if", "then", "elif", "else", "fi", "while", "until", "do", "done", "esac", "coproc"]);
 /** Donde estaba una variable o un `$(…)`: el shell pone ahí algo que acá no se sabe. */
@@ -71,6 +80,10 @@ function cierre(s: string, desde: number, win: boolean): number {
 /** El comando partido en comandos simples y palabras ya sin comillas; las redirecciones no quedan. */
 function leer(s: string, win: boolean): Lectura {
   const r: Lectura = { comandos: [], anidados: [], motivo: "" };
+  if (s.trimEnd().endsWith("…")) {
+    r.motivo = cortado("trae «…»");
+    return r;
+  }
   let palabras: string[] = [];
   let palabra: string | null = null;
   let destino = false; // la palabra que viene es adónde redirige
@@ -124,7 +137,10 @@ function leer(s: string, win: boolean): Lectura {
     const c = s[i]!;
     if (c === "'" && !win) {
       const j = s.indexOf("'", i + 1);
-      if (j < 0) r.motivo = cortado("comillas sin cerrar");
+      if (j < 0) {
+        r.motivo = cortado("comillas sin cerrar");
+        break;
+      }
       sumar(s.slice(i + 1, j));
       i = j + 1;
     } else if (c === '"') {
@@ -144,7 +160,13 @@ function leer(s: string, win: boolean): Lectura {
       i += 2;
     } else if (!win && (c === "$" || c === "`")) i = expansion(i);
     else if (c === "#" && !win && palabra === null) while (i < s.length && s[i] !== "\n") i++;
-    else if (c === "<" || c === ">" || (c === "&" && s[i + 1] === ">")) {
+    else if (!win && (c === "<" || c === ">") && s[i + 1] === "(") {
+      const j = cierre(s, i + 2, win);
+      if (j < 0) r.motivo ||= cortado(`«${c}(» sin cerrar`);
+      r.anidados.push(s.slice(i + 2, j < 0 ? s.length : j));
+      sumar(EXPANSION);
+      i = j < 0 ? s.length : j + 1;
+    } else if (c === "<" || c === ">" || (c === "&" && s[i + 1] === ">")) {
       const hueco = c === "<" && s[i - 1] !== "<" ? HUECO.exec(s.slice(i)) : null;
       if (hueco) r.motivo = `tiene un hueco sin completar («${hueco[0]}»)`;
       if (palabra !== null && /^\d+$/.test(palabra)) palabra = null; // el número de `2>&1`
@@ -175,6 +197,8 @@ function leer(s: string, win: boolean): Lectura {
     } else if (/\s/.test(c)) {
       fin();
       i++;
+    } else if (c === "…") {
+      r.motivo = cortado("trae «…»");
     } else {
       sumar(c);
       i++;
@@ -192,7 +216,7 @@ function leer(s: string, win: boolean): Lectura {
       for (const cmd of r.comandos) {
         for (let idx = 0; idx < cmd.length; idx++) {
           const w = cmd[idx]!;
-          if (idx === 0 || RESERVADAS.has(cmd[idx - 1]!)) {
+          if (idx === 0 || RESERVADAS.has(cmd[idx - 1]!) || (idx === 2 && cmd[0] === "function")) {
             if (w === "{") llaves++;
             else if (w === "}" && llaves > 0) llaves--;
             else if (w === "if") ifs++;
@@ -270,37 +294,212 @@ function revisarPowerShell(args: string[], hondo: number): string {
 
 const elevacion = (texto: string) => (/(?<![\w])-v(?:e(?:rb?)?)?[\s:'"]+runas/i.test(texto) ? noRepeti("no corro «-Verb RunAs»: pide permisos de administrador") : "");
 
+/** Subcomandos y opciones de `git` que borran o descartan archivos; las variantes que sólo miran o tocan el índice pasan. */
+function revisarGit(args: string[], texto: (t: string) => string): string {
+  let k = 0;
+  while (k < args.length) {
+    const a = args[k]!;
+    if (GIT_OPT_CON_VALOR.has(a)) k += 2;
+    else if (a.startsWith("-")) k++;
+    else break;
+  }
+  const sub = (args[k] ?? "").toLowerCase();
+  const subArgs = args.slice(k + 1);
+  if (!sub) return "";
+  const sep = subArgs.indexOf("--");
+  const opts = sep < 0 ? subArgs : subArgs.slice(0, sep);
+  if (opts.some((a) => a === "--help" || a === "-h")) return "";
+  if (sub === "checkout") return borra("git checkout");
+  if (sub === "clean") {
+    for (let j = 0; j < opts.length; j++) {
+      const a = opts[j]!;
+      if (a === "-e" || a === "--exclude") { j++; continue; }
+      if (a === "--dry-run" || /^-[^e-]*n/.test(a)) return "";
+    }
+    return borra("git clean");
+  }
+  if (sub === "restore") {
+    let staged = false;
+    let worktree = false;
+    for (let j = 0; j < opts.length; j++) {
+      const a = opts[j]!;
+      if (a === "-s" || a === "--source" || a === "--conflict") { j++; continue; }
+      if (a === "--staged") staged = true;
+      else if (a === "--worktree") worktree = true;
+      else if (/^-[^-]/.test(a) && !a.startsWith("-s")) {
+        if (a.includes("S")) staged = true;
+        if (a.includes("W")) worktree = true;
+      }
+    }
+    return staged && !worktree ? "" : borra("git restore");
+  }
+  if (sub === "reset") {
+    return opts.includes("--soft") && !opts.some((a) => a === "--hard" || a === "--merge" || a === "--keep") ? "" : borra("git reset");
+  }
+  if (sub === "rm") return opts.includes("--cached") ? "" : borra("git rm");
+  if (sub === "stash") {
+    const sSub = opts.find((a) => !a.startsWith("-"))?.toLowerCase() ?? "";
+    if (sSub === "list" || sSub === "show") return "";
+    return borra(sSub ? `git stash ${sSub}` : "git stash");
+  }
+  if (sub === "switch") {
+    for (let j = 0; j < opts.length; j++) {
+      const a = opts[j]!;
+      if (a === "-c" || a === "-C" || a === "--create" || a === "--force-create" || a === "--orphan" || a === "--conflict") { j++; continue; }
+      if (a === "--force" || a === "--discard-changes" || /^-[^cC-]*f/.test(a)) return borra("git switch");
+    }
+    return "";
+  }
+  if (sub === "worktree") {
+    const wSub = subArgs.find((a) => !a.startsWith("-"))?.toLowerCase() ?? "";
+    return wSub === "remove" ? borra("git worktree remove") : "";
+  }
+  if (sub === "branch") {
+    for (let j = 0; j < opts.length; j++) {
+      const a = opts[j]!;
+      if (a === "-u" || a === "--set-upstream-to" || a === "--format" || a === "--sort" || a === "--points-at" || a === "--contains" || a === "--no-contains" || a === "--merged" || a === "--no-merged") { j++; continue; }
+      if (a === "--delete" || /^-[^u-]*[dD]/.test(a)) return borra("git branch");
+    }
+    return "";
+  }
+  if (sub === "checkout-index") {
+    return opts.some((a) => a === "--force" || /^-[^-]*f/.test(a)) ? borra("git checkout-index") : "";
+  }
+  if (sub === "read-tree") {
+    return opts.some((a) => a === "--reset" || /^-[^-]*u/.test(a)) ? borra("git read-tree") : "";
+  }
+  if (sub === "submodule") {
+    let j = 0;
+    while (j < subArgs.length && subArgs[j]!.startsWith("-")) j++;
+    const smSub = (subArgs[j] ?? "").toLowerCase();
+    if (smSub === "deinit") return borra("git submodule deinit");
+    if (smSub !== "foreach") return "";
+    j++;
+    while (j < subArgs.length && subArgs[j]!.startsWith("-")) {
+      const a = subArgs[j++]!;
+      if (a === "--") break;
+    }
+    const cmd = subArgs.slice(j).join(" ").trim();
+    return cmd ? texto(cmd) : "";
+  }
+  return "";
+}
+
 /** Un comando simple: quién es el programa y, si corre otro, ese otro. */
 function revisar(palabras: string[], win: boolean, hondo: number, pwsh = false): string {
   if (hondo > HONDO) return noSe("demasiados comandos uno dentro de otro");
   let i = 0;
-  while (i < palabras.length && (/^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/.test(palabras[i]!) || RESERVADAS.has(palabras[i]!))) i++;
+  while (
+    i < palabras.length &&
+    (win ? !pwsh && /^else$/i.test(palabras[i]!) : /^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/.test(palabras[i]!) || RESERVADAS.has(palabras[i]!))
+  ) i++;
   let prog = palabras[i];
-  if (prog === undefined || /^(?:for|case|select)$/.test(prog)) return "";
-  if (win) prog = prog.replace(/^@+/, "").split(/[,=]/)[0]!.replace(/^(sudo|runas|gsudo|del|erase|rd|rmdir)\/.*$/i, "$1");
+  if (prog === undefined || (!win && /^(?:for|case|select)$/.test(prog))) return "";
+  if (win) prog = prog.replace(/^@+/, "").split(/[,=]/)[0]!.replace(/^(sudo|runas|gsudo|del|erase|rd|rmdir|move)\/.*$/i, "$1");
   const args = palabras.slice(i + 1);
   const nombre = nombreDe(prog);
-  if (VEDADOS.has(nombre)) return vedado(nombre);
-  if (BORRAN.has(nombre) || (pwsh && BORRAN_PWSH.has(nombre))) {
-    return borra(nombre === "remove-item" || nombre === "ri" ? "Remove-Item" : nombre);
-  }
-  if (nombre.includes(EXPANSION) || (nombre !== "[" && nombre !== "[[" && /[*?[{]|%[^%]*%|![^!]+!/.test(nombre))) {
-    return noSe(`el programa sale de una variable o un comodín («${prog.replaceAll(EXPANSION, "$…")}»)`);
-  }
   const seguir = (desde: number) => revisar(args.slice(desde), win, hondo + 1, pwsh);
   const texto = (t: string) => analizar(t, win, hondo + 1, pwsh);
-
-  if (nombre === "git") {
+  if (win && !pwsh && nombre === "if") {
     let k = 0;
-    while (k < args.length) {
+    while (k < args.length && /^(?:\/i|not)$/i.test(args[k]!)) k++;
+    const cond = args[k] ?? "";
+    if (/^(?:exist|errorlevel|defined|cmdextversion)$/i.test(cond)) k += 2;
+    else if (cond.includes("==")) k += cond.endsWith("==") ? 2 : 1;
+    else if (args[k + 1] === "==" || /^(?:equ|neq|lss|leq|gtr|geq)$/i.test(args[k + 1] ?? "")) k += 3;
+    else if (args[k + 1]?.startsWith("==")) k += 2;
+    else return "";
+    return seguir(k);
+  }
+  if (VEDADOS.has(nombre)) return vedado(nombre);
+  if (BORRAN.has(nombre) || (pwsh && BORRAN_PWSH.has(nombre))) {
+    const etiq = nombre === "remove-item" || nombre === "ri" ? "Remove-Item" : nombre === "move-item" || nombre === "mi" ? "Move-Item" : nombre;
+    return borra(etiq);
+  }
+  if (!pwsh && (nombre.includes(EXPANSION) || (nombre !== "[" && nombre !== "[[" && /[*?[{]|%[^%]*%|![^!]+!/.test(nombre)))) {
+    return noSe(`el programa sale de una variable o un comodín («${prog.replaceAll(EXPANSION, "$…")}»)`);
+  }
+
+  if (nombre === "git") return revisarGit(args, texto);
+  if (nombre === "sed") {
+    for (let k = 0; k < args.length; k++) {
       const a = args[k]!;
-      if (GIT_OPT_CON_VALOR.has(a)) k += 2;
-      else if (a.startsWith("-")) k++;
-      else break;
+      if (a === "--") break;
+      if (a === "-e" || a === "--expression" || a === "-f" || a === "--file" || a === "-l" || a === "--line-length") { k++; continue; }
+      if (a === "--in-place" || a.startsWith("--in-place=") || /^-[a-dg-zA-Z]*i/.test(a)) return borra("sed -i");
+      if (/^-[a-zA-Z]*[ef]$/.test(a)) k++;
     }
-    const sub = (args[k] ?? "").toLowerCase();
-    const subArgs = args.slice(k + 1);
-    if (GIT_DESTRUCTIVOS.has(sub) && !subArgs.some((a) => a === "--help" || a === "-h")) return borra(`git ${sub}`);
+    return "";
+  }
+  if (nombre === "rsync") {
+    for (let k = 0; k < args.length; k++) {
+      const a = args[k]!;
+      if (a === "--") break;
+      if (a === "--del" || a === "--delete" || a.startsWith("--delete-") || a === "--remove-source-files") return borra("rsync --delete");
+      if (a === "-e" || a === "--rsh" || a === "--rsync-path") {
+        const m = args[k + 1] ? texto(args[k + 1]!) : "";
+        if (m) return m;
+        k++;
+      } else if (a.startsWith("--rsh=") || a.startsWith("--rsync-path=")) {
+        const m = texto(a.slice(a.indexOf("=") + 1));
+        if (m) return m;
+      } else if (/^-e.+/.test(a)) {
+        const m = texto(a.slice(2));
+        if (m) return m;
+      }
+    }
+    return "";
+  }
+  if (!win && nombre === "function") return seguir(1);
+  if (nombre === "trap") {
+    if (args.some((a) => /^-[lp]+$/.test(a))) return "";
+    let k = 0;
+    while (k < args.length && args[k]!.startsWith("-") && args[k] !== "-") {
+      const a = args[k++]!;
+      if (a === "--") break;
+    }
+    const accion = args[k];
+    return !accion || accion === "-" ? "" : texto(accion);
+  }
+  if (nombre === "fd" || nombre === "fdfind") {
+    for (let k = 0; k < args.length; k++) {
+      const a = args[k]!;
+      if (a === "--") break;
+      if (a === "--exec" || a === "--exec-batch" || /^-[HIusigFalLp01q]*[xX]$/.test(a)) {
+        return args[k + 1] && !/^\{[/.]*\}$/.test(args[k + 1]!) ? seguir(k + 1) : "";
+      }
+      if (FD_OPT_CON_VALOR.has(a)) k++;
+    }
+    return "";
+  }
+  if (nombre === "env") {
+    const revisarS = (v: string) => texto(/^\s*-/.test(v) ? `env ${v}` : v);
+    let finOpts = false;
+    for (let k = 0; k < args.length; k++) {
+      const a = args[k]!;
+      if (!finOpts && a === "--") { finOpts = true; continue; }
+      if (!finOpts && ENV_OPT_CON_VALOR.has(a)) { k++; continue; }
+      if (!finOpts && (a === "-S" || a === "--split-string")) {
+        const m = args[k + 1] ? revisarS(args[k + 1]!) : "";
+        if (m) return m;
+        k++;
+        continue;
+      }
+      if (!finOpts && a.startsWith("--split-string=")) {
+        const m = revisarS(a.slice("--split-string=".length));
+        if (m) return m;
+        continue;
+      }
+      if (!finOpts && /^-[iv0]*S/.test(a)) {
+        const resto = a.slice(a.indexOf("S") + 1);
+        const m = resto ? revisarS(resto) : args[k + 1] ? revisarS(args[++k]!) : "";
+        if (m) return m;
+        continue;
+      }
+      if (!finOpts && a.startsWith("-")) continue;
+      if (/^\w+=/.test(a)) continue;
+      return seguir(k);
+    }
     return "";
   }
   if (SHELLS.has(nombre)) {
@@ -354,6 +553,34 @@ function revisar(palabras: string[], win: boolean, hondo: number, pwsh = false):
     const resto = args.slice(otro + 1);
     return revisar(["npx", ...resto], win, hondo + 1, pwsh);
   }
+  if (nombre === "npx" || nombre === "bunx" || nombre === "pnpx") {
+    let finOpts = false;
+    for (let k = 0; k < args.length; k++) {
+      const a = args[k]!;
+      if (!finOpts && a === "--") { finOpts = true; continue; }
+      if (!finOpts && (a === "-p" || a === "--package" || a === "-w" || a === "--workspace")) { k++; continue; }
+      if (!finOpts && (a === "-c" || a === "--call" || /^-[a-z]*c$/i.test(a))) {
+        const m = args[k + 1] ? texto(args[k + 1]!) : "";
+        if (m) return m;
+        k++;
+        continue;
+      }
+      if (!finOpts && a.startsWith("--call=")) {
+        const m = texto(a.slice("--call=".length));
+        if (m) return m;
+        continue;
+      }
+      if (!finOpts && /^-c.+/.test(a)) {
+        const m = texto(a.slice(2));
+        if (m) return m;
+        continue;
+      }
+      if (!finOpts && a.startsWith("-")) continue;
+      const bin = a.replace(/(?<=.)@[^/\\]+$/, "");
+      return revisar([bin, ...args.slice(k + 1)], win, hondo + 1, pwsh);
+    }
+    return "";
+  }
   if (!Object.hasOwn(ENVOLTORIOS, nombre)) return "";
   if (nombre === "command" && args.some((a) => /^-[vV]$/.test(a))) return ""; // sólo pregunta dónde está
   // Ante la duda de qué opción se lleva qué, cualquier argumento vedado alcanza.
@@ -364,16 +591,21 @@ function revisar(palabras: string[], win: boolean, hondo: number, pwsh = false):
     const n = nombreDe(a);
     let m = "";
     if (SHELLS.has(n) || n === "eval" || n === "cmd" || n === "pwsh" || n === "powershell") m = seguir(k);
-    else if (CON_TEXTO.has(nombre) && /\s/.test(a) && !/^\w+=/.test(a)) m = texto(a.replace(/^(?:-S|--split-string=)/, ""));
+    else if (CON_TEXTO.has(nombre) && /\s/.test(a) && !/^\w+=/.test(a)) m = texto(a);
     if (m) return m;
   }
   let salta = SALTA_UNO.has(nombre) ? 1 : 0;
+  let finOpts = false;
   for (let k = 0; k < args.length; k++) {
     const a = args[k]!;
-    if (a === "--") return seguir(k + 1);
-    if (ENVOLTORIOS[nombre]!.includes(a)) k++;
-    else if (a.startsWith("-") || (win && /^\/\w/.test(a) && nombre === "start") || /^\w+=/.test(a) || /^\d+(?:\.\d+)?[smhd]?$/.test(a)) continue;
+    if (!finOpts && a === "--") {
+      finOpts = true;
+      continue;
+    }
+    if (!finOpts && ENVOLTORIOS[nombre]!.includes(a)) k++;
+    else if (!finOpts && (a.startsWith("-") || (win && /^\/\w/.test(a) && nombre === "start"))) continue;
     else if (salta) salta--;
+    else if (/^\w+=/.test(a)) continue;
     else return seguir(k);
   }
   return "";
@@ -381,7 +613,6 @@ function revisar(palabras: string[], win: boolean, hondo: number, pwsh = false):
 
 function analizar(cmd: string, win: boolean, hondo: number, pwsh = false): string {
   if (hondo > HONDO) return noSe("demasiados comandos uno dentro de otro");
-  if (cmd.includes("…")) return cortado("trae «…»");
   const l = leer(cmd, win);
   if (l.motivo) return l.motivo;
   for (const c of l.comandos) {
@@ -397,7 +628,6 @@ function analizar(cmd: string, win: boolean, hondo: number, pwsh = false): strin
 
 /** Por qué pa no puede correr este comando, o "" si puede. */
 export function motivoVedado(cmd: string, plat: Plataforma): string {
-  if (cmd.includes("…")) return cortado("trae «…»");
   if (/(?<![\w-])(?:start-process|saps)(?![\w-])/i.test(cmd)) {
     const m = elevacion(cmd);
     if (m) return m;

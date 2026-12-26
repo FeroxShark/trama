@@ -3,10 +3,12 @@
 // «no se pudo comprobar» (no existe el script, falta un programa, se venció el tiempo, el turno de pruebas estaba ocupado): eso no es una
 // falla del worker.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { enPath } from "../base/buscar.ts";
+import { git } from "../base/git.ts";
 import { correr } from "../base/proc.ts";
 import { shellDe } from "../../procesos.ts";
 import { caminoDe, plataformaActual, type Plataforma } from "../../rutas.ts";
@@ -36,8 +38,10 @@ const PAUSA_TURNO_S = 20;
 export const TURNO_OCUPADO = "el turno de pruebas estaba ocupado";
 const CABECERA_BRIEF = /^[ \t*#>_-]*(objetivo|archivos|pasos|listo cuando|c[oó]mo verificar|no tocar)[*_]*:[*_]*[ \t]*(.*)$/i;
 const COMANDO_COMUN = /^(?:bun|cargo|cd|cmake|ctest|dir|dotnet|echo|false|git|go|gradlew?|ls|make|mvnw?|node|npm|npx|pnpm|powershell|printf|pwsh|pytest|python[23]?|test|true|uv|yarn)$/i;
-const COMANDO_EXTRA = /^(?:bash|sh|zsh|cmd|env|xargs|find|rm|rmdir|unlink|remove-item|sudo|sudoedit|doas|pkexec|run0|su|ssh|scp|sftp|runas|gsudo|timeout|eval|if|for|while|until)$/i;
-const COMANDO_WIN_BORRA = /^(?:del|erase|rd)$/i;
+const COMANDO_EXTRA = /^(?:bash|sh|zsh|cmd|env|xargs|find|rm|rmdir|unlink|remove-item|rimraf|del-cli|shred|trash|trash-put|truncate|dd|mv|move-item|sed|rsync|bunx|pnpx|shx|cross-env|taskset|xvfb-run|fd|fdfind|trap|function|sudo|sudoedit|doas|pkexec|run0|su|ssh|scp|sftp|runas|gsudo|timeout|eval|if|for|while|until)$/i;
+const COMANDO_WIN_BORRA = /^(?:del|erase|rd|move)$/i;
+const MAX_HASH_BYTES = 50 * 1024 * 1024;
+const MAX_CAMBIADOS_AVISO = 5;
 
 /** Cómo salió la verificación repetida. `noRepetible`: por qué pa no la pudo correr (ahí el código no dice nada del trabajo). */
 export interface Verificado {
@@ -48,6 +52,8 @@ export interface Verificado {
   ocupado?: boolean;
   /** Lo que se cuenta de la devolución al worker (devolver.ts). */
   nota?: string;
+  /** Archivos seguidos por git que desaparecieron o cambiaron al repetir la comprobación. */
+  cambiados?: string[];
   cmd?: string;
   cwd?: string;
 }
@@ -115,9 +121,11 @@ function seParsea(cmd: string, plat: Plataforma): boolean {
  */
 export function comandoDelBrief(brief: string, existe = (_: string) => false, plat: Plataforma = plataformaActual()): string | null {
   let frenado: string | null = null;
-  const sirve = (cmd: string) => {
+  const sirve = (cmd: string, citado = false) => {
     const motivo = motivoVedado(cmd, plat);
     if (!motivo) return !esProsa(cmd) && seParsea(cmd, plat);
+    // Una frase en prosa («Test manual: abrir la app y mirar…») no es un comando cortado.
+    if (!citado && motivo.includes("el comando quedó cortado") && esProsa(cmd)) return false;
     // lo vedado y el hueco (`<los tuyos>`) se cuentan con su motivo; una frase que ni se parsea no cuenta como comando
     if (!motivo.startsWith("no puedo asegurar") || seParsea(cmd, plat)) frenado ??= cmd;
     return false;
@@ -139,9 +147,9 @@ export function comandoDelBrief(brief: string, existe = (_: string) => false, pl
     // con un comando citado adentro, la línea es una frase («test manual: corré `npm test`»): vale el citado
     if (!citados.length && pareceComando(cuerpo)) {
       const cmd = sinCarpetaEnProsa(cuerpo).replace(/[,:]$/, "");
-      if (sirve(cmd)) return cmd;
+      if (sirve(cmd, false)) return cmd;
     }
-    const citado = citados.find(sirve);
+    const citado = citados.find((c) => sirve(c, true));
     if (citado) return citado;
     // Un comando entre comillas invertidas que quedó cortado antes de cerrar (`corré \`npm test…`)
     if (!/```/.test(cuerpo) && (cuerpo.match(/`/g)?.length ?? 0) % 2 === 1) {
@@ -269,12 +277,76 @@ export function carpetaDelComando(cmd: string, raiz: string, textos: string[]): 
   return { motivo: `no encontré ${req.dice}` };
 }
 
+// ---------------------------------------------------------------- red de seguridad en git
+
+function huellaEnDisco(ruta: string): string {
+  try {
+    const st = lstatSync(ruta);
+    if (st.isSymbolicLink()) return `lnk:${createHash("sha256").update(readlinkSync(ruta)).digest("hex")}`;
+    if (st.isDirectory()) return "dir";
+    if (st.size > MAX_HASH_BYTES) return `grande:${st.size}:${st.mtimeMs}`;
+    return `sha:${createHash("sha256").update(readFileSync(ruta)).digest("hex")}`;
+  } catch {
+    return "falta";
+  }
+}
+
+/** Foto de los archivos que git sigue (índice + huella real de lo modificado en el árbol). null si no hay git. */
+async function fotoGit(cwd: string, env: Record<string, string | undefined>): Promise<{ top: string; archivos: Map<string, string> } | null> {
+  try {
+    const raiz = await git(["--no-optional-locks", "rev-parse", "--show-toplevel"], { cwd, env, timeoutMs: 5000 });
+    if (raiz.codigo !== 0) return null;
+    const top = raiz.salida.trim();
+    if (!top) return null;
+    const [lista, sucios] = await Promise.all([
+      git(["--no-optional-locks", "ls-files", "-z", "--stage"], { cwd: top, env, timeoutMs: 10_000 }),
+      git(["--no-optional-locks", "diff-files", "-z", "--name-only"], { cwd: top, env, timeoutMs: 10_000 }),
+    ]);
+    if (lista.codigo !== 0 || sucios.codigo !== 0) return null;
+    const archivos = new Map<string, string>();
+    for (const entrada of lista.salida.split("\0")) {
+      if (!entrada) continue;
+      const tab = entrada.indexOf("\t");
+      if (tab < 0) continue;
+      const rel = entrada.slice(tab + 1);
+      const meta = entrada.slice(0, tab);
+      const prev = archivos.get(rel);
+      archivos.set(rel, prev ? `${prev}|${meta}` : `idx:${meta}`);
+    }
+    for (const rel of sucios.salida.split("\0")) {
+      if (!rel) continue;
+      archivos.set(rel, huellaEnDisco(path.resolve(top, rel)));
+    }
+    return { top, archivos };
+  } catch {
+    return null;
+  }
+}
+
+function cambiadosEntre(antes: Map<string, string>, despues: Map<string, string>): string[] {
+  const r: string[] = [];
+  for (const [f, h] of antes) {
+    if (despues.get(f) !== h) r.push(f);
+  }
+  for (const f of despues.keys()) {
+    if (!antes.has(f)) r.push(f);
+  }
+  return r.sort();
+}
+
+function avisoCambiados(archivos: string[]): string {
+  const lista = archivos.slice(0, MAX_CAMBIADOS_AVISO).join(", ");
+  const resto = archivos.length > MAX_CAMBIADOS_AVISO ? ` y ${archivos.length - MAX_CAMBIADOS_AVISO} más` : "";
+  return `la comprobación cambió ${archivos.length} ${archivos.length === 1 ? "archivo" : "archivos"}: ${lista}${resto}`;
+}
+
 // ---------------------------------------------------------------- correrlo
 
 /** Corre el comando verificador en `cwd` por el intérprete de la plataforma (sh en Linux; cmd.exe en Windows: nada de bash). */
 export async function correrVerificador(pa: Pa, cmd: string, cwd: string, tope = Number(pa.env.PA_OBJETIVO_TOPE_S || "1800") * 1000): Promise<Verificado> {
   const veto = motivoVedado(cmd, pa.plat);
   if (veto) return { rc: 1, salida: "", noRepetible: veto };
+  const antes = await fotoGit(cwd, pa.env);
   const fin = Date.now() + tope;
   const pausa = (Number(pa.env.PA_VERIFICAR_PAUSA_S) > 0 ? Number(pa.env.PA_VERIFICAR_PAUSA_S) : PAUSA_TURNO_S) * 1000;
   const turnoOcupado = (v: Verificado) => v.rc === 75 && CARTEL_TURNO.test(ultimasLineas(v.salida));
@@ -287,8 +359,10 @@ export async function correrVerificador(pa: Pa, cmd: string, cwd: string, tope =
     // un reintento que se queda sin el tope que sobraba tampoco comprobó nada
     if (v.agotado) return ocupado;
   }
+  const despues = antes ? await fotoGit(antes.top, pa.env) : null;
+  const cambiados = antes && despues ? cambiadosEntre(antes.archivos, despues.archivos) : [];
   const { agotado: _, ...r } = v;
-  return r;
+  return cambiados.length ? { ...r, cambiados } : r;
 }
 
 async function correrUnaVez(pa: Pa, cmd: string, cwd: string, tope: number): Promise<Verificado & { agotado?: boolean }> {
@@ -369,10 +443,11 @@ const comparable = (l: string) => l.replace(/\x1b\[[0-9;]*m/g, "").replace(/\d+(
 /** El worker pega un recorte. Compara sus líneas en orden y tolera la sangría, el color, CRLF y las duraciones. */
 export function avisoVerificacion(verificado: Verificado | null, resultado: string): string {
   if (!verificado) return "sin comando verificable";
-  const { rc, salida, noRepetible, nota } = verificado;
+  const { rc, salida, noRepetible, nota, cambiados } = verificado;
   const dicho = nota ? ` · ${nota}` : "";
+  const cambio = cambiados?.length ? ` · ${avisoCambiados(cambiados)}` : "";
   if (noRepetible && esHueco(noRepetible)) return `sin comando verificable (${noRepetible})${dicho}`;
-  if (noRepetible) return `verificado por pa: no se pudo comprobar (${noRepetible.replace(/\s+/g, " ")})${dicho}`;
+  if (noRepetible) return `verificado por pa: no se pudo comprobar (${noRepetible.replace(/\s+/g, " ")})${dicho}${cambio}`;
   const lineas = (s: string) => s.split(/\r?\n/).map(comparable).filter(Boolean);
   const reales = lineas(salida);
   const evidencia = verificadoDe(resultado) ? lineas(verificacionDe(resultado)).filter((l) => !l.startsWith("```")).slice(1) : [];
@@ -385,7 +460,7 @@ export function avisoVerificacion(verificado: Verificado | null, resultado: stri
   const cotejo = evidencia.length === 0 ? "sin salida reportada para comparar" : coincide ? "coincide con VERIFICACION" : "no coincide con VERIFICACION";
   const estado = rc === 0 ? "ok (rc 0)" : `FALLA rc ${rc}`;
   const ultimas = rc === 0 ? "" : (ultimasLineas(salida, 3) || "(sin salida)").split("\n").map((l) => `\n    │ ${l}`).join("");
-  return `verificado por pa: ${estado}${dicho} · ${cotejo}${ultimas}`;
+  return `verificado por pa: ${estado}${dicho} · ${cotejo}${cambio}${ultimas}`;
 }
 
 /** Lo que ya se repitió antes de cerrar (devolver.ts), por corrida: el cierre lo cuenta sin correrlo de nuevo. */
