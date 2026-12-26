@@ -12,7 +12,7 @@ import { esArchivo, pidCorridaVivo, leerCampo, leerTexto, listar } from "./corri
 import type { Pa } from "./entorno.ts";
 import { carpetaProyectos, escapar } from "./lanzar.ts";
 import { dshProveedor, esOpencode } from "./motores/modelos.ts";
-import { secretoEn } from "./motores/privacidad.ts";
+import { esOllamaNube, secretoEn } from "./motores/privacidad.ts";
 import { leerSalidaOPrimera } from "./resultado-lanzar.ts";
 
 export type ResultadoSeguirCon = { ok: true; tarea: string; original: string; aviso?: string } | { ok: false; mensaje: string; codigo: number };
@@ -66,9 +66,12 @@ const neutralizarVerificar = (texto: string): string =>
  * El resumen de traspaso se arma DESPUÉS de elegir el motor (la política sólo vio el pedido corto): si el motor manda el texto a otra
  * empresa y el resumen trae un secreto, el motivo de por qué no va ("" = puede ir). Claude y los locales no mandan nada afuera.
  */
-export function secretoDelResumen(motor: string, modelo: string, tarea: string): string {
-  if (motor === "claude" || motor === "ollama") return "";
-  if (motor === "dsh" && !esOpencode(modelo) && dshProveedor(modelo) === "ollama") return "";
+export function secretoDelResumen(motor: string, modelo: string, tarea: string, real = ""): string {
+  if (motor === "claude") return "";
+  // Los `…-cloud` de Ollama corren en ollama.com: también si el modelo llegó por un alias (`real` es el ya resuelto).
+  const nube = esOllamaNube(modelo) || (real !== "" && esOllamaNube(real));
+  if (!nube && motor === "ollama") return "";
+  if (!nube && motor === "dsh" && !esOpencode(modelo) && dshProveedor(modelo) === "ollama") return "";
   const m = secretoEn(tarea);
   return m ? `el resumen de la conversación anterior parece traer ${m}` : "";
 }
@@ -194,7 +197,9 @@ function formatearTraspasoEntero(
 
   // El título «## Pasos: …» cierra cualquier sección «Cómo verificar:» del objetivo original en verificar.ts,
   // para que nunca siga leyendo comandos de «Verificaciones que corrió» ni de lo que escribió el worker.
-  const partes = [cabeza, `## Objetivo\n${objetivo}`, `## Pasos: resumen de lo hecho\n\n${neutralizarVerificar(hecho)}`];
+  // Si el pedido extra trae su propio «Cómo verificar:», gana ése: el del original se neutraliza.
+  const pedidoVerifica = pedido.split(/\r?\n/).some((l) => CABECERA_VERIFICAR.test(l));
+  const partes = [cabeza, `## Objetivo\n${pedidoVerifica ? neutralizarVerificar(objetivo) : objetivo}`, `## Pasos: resumen de lo hecho\n\n${neutralizarVerificar(hecho)}`];
   if (pedido) partes.push(`## Pedido para vos\n${pedido}`);
   return { tarea: partes.join("\n\n"), recortado };
 }

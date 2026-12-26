@@ -13,6 +13,8 @@ import type { Env, Io } from "../electron/cli/pa/entorno.ts";
 import { escapar } from "../electron/cli/pa/lanzar.ts";
 import { lanzarProyecto } from "../electron/cli/pa/orquesta.ts";
 import { comandoDelBrief } from "../electron/cli/pa/verificar.ts";
+import { secretoDelResumen } from "../electron/cli/pa/seguir-con.ts";
+import { secretoEn } from "../electron/cli/pa/motores/privacidad.ts";
 import { deps as depsReales } from "../electron/cli/pa.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
@@ -740,4 +742,30 @@ test("tope de argumentos inyectado: corta antes de lanzar claude incluso si el e
   assert.equal(ejecuto, 0, "no lanza ningún modelo");
   assert.match(io.e, /supera el tope/, io.e);
   assert.match(io.e, /500/, io.e);
+});
+
+test("secretoDelResumen: un ollama `…-cloud` (también por alias) no recibe un resumen con secreto; los locales sí", () => {
+  const conSecreto = `Seguí con esto: token abc123${"x".repeat(40)}`;
+  assert.notEqual(secretoEn(conSecreto), "", "el texto de prueba tiene que traer un secreto");
+  assert.equal(secretoDelResumen("ollama", "ollama:qwen3", conSecreto), "", "un ollama local corre en la máquina");
+  assert.equal(secretoDelResumen("dsh", "dsh:ollama/qwen3", conSecreto), "", "un dsh:ollama local corre en la máquina");
+  assert.notEqual(secretoDelResumen("ollama", "ollama:gpt-oss:120b-cloud", conSecreto), "", "un ollama …-cloud corre afuera");
+  assert.notEqual(secretoDelResumen("dsh", "dsh:ollama/gpt-oss:120b-cloud", conSecreto), "", "un dsh:ollama …-cloud corre afuera");
+  assert.notEqual(secretoDelResumen("ollama", "ollama:rapido", conSecreto, "gpt-oss:120b-cloud"), "", "un alias que resuelve a …-cloud corre afuera");
+  assert.equal(secretoDelResumen("ollama", "ollama:gpt-oss:120b-cloud", "sin nada privado"), "");
+  assert.equal(secretoDelResumen("claude", "claude-opus-5-5", conSecreto), "");
+});
+
+test("--seguir-con: si el pedido extra trae su propio «Cómo verificar:», gana ése y no el del original", async () => {
+  const s = sandbox();
+  const dir = corridaVieja(s);
+  writeFileSync(path.join(dir, `${ID}.original`), "Objetivo: arreglar a.ts.\nCómo verificar: `npm test`", { mode: 0o600 });
+  const r = await pa(["demo", "--sin-jefe", "--seguir-con", "claude-haiku-5-5", "--id", ID, "Sumá el caso vacío.\nCómo verificar: `npx tsc --noEmit`"], s.env);
+  assert.equal(r.rc, 0, r.e);
+  const t = r.l?.tarea ?? "";
+  assert.ok(t.includes("arreglar a.ts"), "el original sigue entero");
+  assert.equal(comandoDelBrief(t), "npx tsc --noEmit");
+  // Sin «Cómo verificar» en el pedido extra, sigue mandando el del original.
+  const r2 = await pa(["demo", "--sin-jefe", "--seguir-con", "claude-haiku-5-5", "--id", ID, "Sumá el caso vacío."], s.env);
+  assert.equal(comandoDelBrief(r2.l?.tarea ?? ""), "npm test");
 });

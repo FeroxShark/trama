@@ -803,7 +803,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     let originalTraspaso = "";
     if (frio && frioId && !l.actualizar && !l.retomaDe) {
       const r = await armarSeguirCon(pa, { slug, dir }, frioId, "", tarea, "caché frío: sesión nueva");
-      const secreto = r.ok ? secretoDelResumen(motor, l.modelo, r.tarea) : "";
+      const secreto = r.ok ? secretoDelResumen(motor, l.modelo, r.tarea, l.localModelo ?? "") : "";
       if (secreto) io.err(`pa: (no mando el resumen de la sesión fría a '${l.modelo}': ${secreto}. Va sólo el pedido.)\n`);
       else if (r.ok) {
         if (r.aviso) io.err(r.aviso);
