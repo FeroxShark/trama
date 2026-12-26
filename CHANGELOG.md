@@ -1,5 +1,14 @@
 # Cambios
 
+## Sin publicar
+
+- **Un trabajo que pasa a otro modelo recibe el pedido entero.** Antes, si era largo, le llegaba cortado.
+- **La comprobación del final ya no repite órdenes que borran archivos.** Y si una comprobación cambia un archivo del proyecto, te dice cuál.
+- **Si un pedido es demasiado largo para arrancar, Trama te avisa en el momento** y te dice cómo achicarlo.
+- **Los trabajos se detienen de verdad cuando Claude llega al 100 %.** Trama mira el cupo de nuevo antes de decidir y, si un trabajo no se detiene, insiste hasta cerrarlo.
+- **Podés retomar un trabajo aunque otro haya usado su carpeta después.**
+- **Los modelos de Ollama en la nube ya no reciben el archivo de claves del proyecto.**
+
 ## 0.4.4
 
 - **Un corte de conexión ya no manda las cosas dos veces.** Si volvés a tocar, no se duplican los mensajes programados ni los chats nuevos.

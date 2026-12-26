@@ -1,5 +1,14 @@
 # Changes
 
+## Unreleased
+
+- **A job handed to another model gets the whole request.** Before, a long one arrived cut off.
+- **The final check no longer repeats commands that delete files.** And if a check changes a file in the project, it tells you which one.
+- **If a request is too long to start, Trama tells you right away** and explains how to shorten it.
+- **Jobs really stop when Claude reaches 100%.** Trama checks the limit again before deciding and, if a job doesn't stop, keeps at it until it closes.
+- **You can resume a job even if another one used its folder afterwards.**
+- **Ollama cloud models no longer receive the project's keys file.**
+
 ## 0.4.4
 
 - **A dropped connection no longer sends things twice.** If you tap again, scheduled messages and new chats aren't duplicated.
