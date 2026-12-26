@@ -693,7 +693,8 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
       io.err(r.mensaje);
       return r.codigo;
     }
-    const secreto = secretoDelResumen(l.motor, l.modelo, r.tarea);
+    // La política ya resolvió el alias de modelos.json en `localModelo`: puede llevar a un `…-cloud`.
+    const secreto = secretoDelResumen(l.motor, l.modelo, r.tarea, l.localModelo ?? "");
     if (secreto) {
       io.err(`pa: no lanzo '${l.modelo}': ${secreto} (no se manda a otra empresa). Seguí con un modelo de Claude o un local.\n`);
       return 96;

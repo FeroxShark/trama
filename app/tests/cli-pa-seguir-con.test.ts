@@ -897,3 +897,15 @@ test("el hijo de --async recibe la lista de pedidos por archivo y lo borra al le
   assert.deepEqual(r.l?.pedidos, ["uno", "dos\ntres"]);
   assert.ok(!existsSync(f));
 });
+
+test("--seguir-con: un alias local que lleva a un ollama …-cloud no recibe secretos", async () => {
+  const s = sandbox();
+  const dir = corridaVieja(s, { conTranscript: false });
+  writeFileSync(path.join(dir, `${ID}.json`), JSON.stringify({ result: "La clave es sk-FICTICIA1234567890 y falta el test." }));
+  const modelos = path.join(s.raiz, "modelos.json");
+  writeFileSync(modelos, JSON.stringify({ version: 1, locales: [{ id: "ollama:mio", url: "http://127.0.0.1:11434", modelo: "qwen3-coder:480b-cloud" }] }));
+  const motores = { chequearGemini: async () => "", chequearCodex: async () => "", chequearDsh: async () => "", estadoLocal: async () => "ok" };
+  const r = await pa(["demo", "--sin-jefe", "--seguir-con", "ollama:mio", "--id", ID], { ...s.env, TRAMA_MODELOS: modelos }, { motores });
+  assert.equal(r.rc, 96, r.e);
+  assert.equal(r.l, null, "no lanza");
+});
