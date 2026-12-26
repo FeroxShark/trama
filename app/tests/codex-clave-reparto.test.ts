@@ -56,6 +56,7 @@ test("con clave de API, reparto no lo elige solo; pedido a mano se sigue resolvi
   assert.equal((JSON.parse(a.stdout) as { motor: string }).motor, "codex");
 });
 
+// espera-justificada: es el codex de mentira que no contesta; la prueba espera el tope de reparto, no un reloj propio
 for (const [caso, cuerpo] of [["falla", "process.exit(3);"], ["no contesta", "setTimeout(() => {}, 30_000);"]]) {
   test(`si «codex login status» ${caso}, no lo elige solo y lo dice en una línea`, { timeout: 60_000 }, () => {
     const m = mundo(cuerpo);
@@ -94,6 +95,7 @@ for (const [caso, login, sirve] of [["la suscripción de ChatGPT", CHATGPT, true
 }
 
 test("una suscripción que tarda en contestar no queda afuera", { timeout: 60_000 }, () => {
+  // espera-justificada: el codex de mentira tarda más que el tope viejo de 4 s
   const m = mundo(`setTimeout(() => process.stderr.write("Logged in using ChatGPT\\n"), 5500);`);
   assert.match(m.elegir().modelo, /^codex:/);
 });
