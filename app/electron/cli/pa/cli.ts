@@ -650,6 +650,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
       io.err(`pa: no lanzo '${l.modelo}': ${secreto} (no se manda a otra empresa). Seguí con un modelo de Claude o un local.\n`);
       return 96;
     }
+    if (r.aviso) io.err(r.aviso);
     l.tarea = r.tarea;
     l.retomaDe = l.runId;
   } else if (l.auditar) {

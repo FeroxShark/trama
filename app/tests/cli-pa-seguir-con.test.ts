@@ -112,6 +112,45 @@ test("--seguir-con: sin transcript arma el resumen con el pedido de la .hilo y e
   assert.match(r.l?.tarea ?? "", /avancé a medias/);
 });
 
+test("--seguir-con: no recorta el encargo original ni el pedido extra largos; recorta el resumen de lo hecho y lo avisa", async () => {
+  const s = sandbox();
+  corridaVieja(s);
+  const original = `Objetivo: corregir el módulo.\n${"detalle-original ".repeat(180)}\nCómo verificar: npm test\nFIN-ENCARGO-ORIGINAL`;
+  const extra = `Seguí desde acá con estos pasos:\n${"detalle-extra ".repeat(180)}\nFIN-PEDIDO-EXTRA`;
+  const muchos = [
+    linea("user", original),
+    ...Array.from({ length: 120 }, (_, i) => linea("assistant", [{ type: "tool_use", id: `e${i}`, name: "Edit", input: { file_path: `/repo/src/${"carpeta-muy-larga/".repeat(8)}archivo-${i}.ts` } }])),
+    ...Array.from({ length: 10 }, (_, i) => linea("assistant", [{ type: "text", text: `Decisión: caso-${i} ${"d".repeat(250)}` }])),
+    ...Array.from({ length: 5 }, (_, i) => linea("assistant", [{ type: "tool_use", id: `b${i}`, name: "Bash", input: { command: `npm run test-${i} -- ${"arg ".repeat(40)}` } }])),
+    linea("assistant", [{ type: "text", text: `${"estado-largo ".repeat(700)}\nFalta: cerrar el último paso.` }]),
+  ].join("\n");
+  writeFileSync(path.join(s.proj, escapar(s.proyecto), `${SID}.jsonl`), `${muchos}\n`);
+
+  const r = await pa(["demo", "--sin-jefe", "--seguir-con", "claude-haiku-5-5", "--id", ID, extra], s.env);
+  assert.equal(r.rc, 0, r.e);
+  const t = r.l?.tarea ?? "";
+  assert.ok(t.includes(original), "el encargo original tiene que llegar entero");
+  assert.ok(t.includes(extra), "el pedido extra tiene que llegar entero");
+  assert.ok(!t.includes("archivo-60.ts"), "el resumen de lo hecho sí se recorta por tamaño");
+  // El resumen de lo hecho queda acotado, sin contar el encargo original ni el pedido extra.
+  const sinEncargos = t.replace(original, "").replace(extra, "");
+  assert.ok([...sinEncargos].length <= 7000, `el resumen de lo hecho creció de más: ${[...sinEncargos].length}`);
+  assert.match(t, /recort/i, "el traspaso avisa que se recortó el resumen");
+  assert.match(r.e, /recort/i, "stderr avisa que se recortó el resumen");
+
+  // Sin transcript (respaldo desde .hilo y .json): tampoco recorta el encargo original ni el pedido extra
+  const s2 = sandbox();
+  const dir2 = corridaVieja(s2, { conTranscript: false });
+  const originalLinea = original.replace(/\n/g, " ");
+  writeFileSync(path.join(dir2, `${ID}.hilo`), `tarea=${originalLinea}\nmodelo=claude-opus-5-5\neffort=high\nproyecto=demo\nrama=pa/demo/${ID}\n`);
+  writeFileSync(path.join(dir2, `${ID}.json`), JSON.stringify({ result: "RESULTADO: avancé la mitad.\nSIGUE: falta el cierre." }));
+  const r2 = await pa(["demo", "--sin-jefe", "--seguir-con", "claude-haiku-5-5", "--id", ID, extra], s2.env);
+  assert.equal(r2.rc, 0, r2.e);
+  assert.ok((r2.l?.tarea ?? "").includes(originalLinea), "sin transcript el encargo original también llega entero");
+  assert.ok((r2.l?.tarea ?? "").includes(extra), "sin transcript el pedido extra también llega entero");
+  assert.doesNotMatch(r2.e, /recort/i, "si el resumen entra en el tope no avisa recorte");
+});
+
 test("--seguir-con: lo que no va sale con 2 (o 1) y sin lanzar", async () => {
   const s = sandbox();
   const dir = corridaVieja(s, { conTranscript: false });
