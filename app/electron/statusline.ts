@@ -22,6 +22,7 @@ import { sesiones, type Sesion } from "./sesiones.js";
 import { nombreDePedidos } from "./nombre-corto.js";
 import { generadorDeNombres } from "./nombre-modelo.ts";
 import { nombresChats, titulosFijos } from "./titulo-fijo.js";
+import { claveRuta } from "./proyectos-auto.js";
 import { creadoEn, nombresDe, proyectoEnTexto, proyectoPorUso, temaDe, tituloDeRama } from "./tema.js";
 import { hayClaves, leerClavesSync } from "./claves.ts";
 import { cuposActuales, cuposLeyendo, lecturaClaudeDeCupos, type Reinicios, type SuscripcionCupo } from "./cupos.js";
@@ -131,6 +132,12 @@ function proyectoDe(cwd: string, rutas: [string, string][]): string {
   return GENERAL;
 }
 
+/** El slug del proyecto vivo donde corre (él o una subcarpeta); `regs` viene con la ruta más larga primero. */
+function proyectoVivoDe(cwd: string, regs: Proyecto[]): string | null {
+  const c = claveRuta(cwd);
+  return regs.find((p) => c === claveRuta(p.ruta) || c.startsWith(claveRuta(p.ruta) + path.sep))?.slug ?? null;
+}
+
 /**
  * Las sesiones que son líderes: las interactivas de una terminal y las de
  * la app (también `-p`, como los workers de `pa`, que entran por el SDK:
@@ -199,7 +206,9 @@ async function deQueTrata(sid: string, cwd: string | null, sesion: string, regs:
   const titulo = aMano || (await titulosFijos.titulo(sid, t, sesion, corto));
   // El nombre lo escribe un modelo barato, una vez y sin esperarlo (nombre-modelo.ts). Lo de un líder local no sale de la máquina.
   if (!aMano && clase !== "ollama" && !(modelo && localDe(modelo))) void nombrar(sid, t.pedidos ?? [], t.respuesta, proyectos);
-  return { nombre: aMano || tituloDeRama(titulo, origen?.limpio ? undefined : origen), inferido: (t.primero ? proyectoEnTexto(t.primero, regs, home) : null) ?? (cwd === null || cwd === home ? proyectoPorUso(t.usos, regs, home) : null), creado: t.creado };
+  // Correr en la carpeta de un proyecto vale más que lo que nombre el texto; lo movido a mano lo pisa después (`armarArbol`).
+  const deCwd = cwd ? proyectoVivoDe(await real(cwd), regs) : null;
+  return { nombre: aMano || tituloDeRama(titulo, origen?.limpio ? undefined : origen), inferido: deCwd ?? (t.primero ? proyectoEnTexto(t.primero, regs, home) : null) ?? (cwd === null || cwd === home ? proyectoPorUso(t.usos, regs, home) : null), creado: t.creado };
 }
 
 

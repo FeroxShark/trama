@@ -51,6 +51,7 @@ const puente = {
     oculto: (slug: string, si: boolean): Promise<void> => invocar("nombres:oculto", slug, si),
     orden: (orden: unknown): Promise<void> => invocar("nombres:orden", orden),
     alOrden: oir("nombres:orden"),
+    alCambiar: oir("nombres:cambio"),
   },
   /** Los slugs del registry (Mover a proyecto…). */
   carpetas: (maquina?: string): Promise<unknown> => invocar("proyectos:carpetas", ...(maquina ? [{ maquina }] : [])),

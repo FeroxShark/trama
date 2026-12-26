@@ -256,6 +256,10 @@ const conTilde = (ruta: string, home: string, plat: Plataforma): string | null =
  */
 const DETERMINANTE_PREVIO = new RegExp("(?:^|\\s)(?:el|la|los|las|un|una|unos|unas|al|del|su|sus|mi|mis|tu|tus|nuestr[oa]s?|vuestr[oa]s?|este|esta|est[oe]s|esas?|aquell[oa]s?|the|a|an|my|your|his|her|its|our|their|this|that|these|those)\\s+$", "i");
 const PREFIJO_EXPLICITO = new RegExp("(?:^|\\s)(?:proyecto|repo|carpeta|project|repository)\\s+(?:de\\s+)?$", "i");
+// Un proyecto que se llama como una palabra de todos los días («que me des ideas») sólo se nombra si se dice que es un
+// proyecto, o con «en»; su ruta vale siempre.
+const NOMBRES_COMUNES = new Set(["idea", "ideas"]);
+const PREFIJO_LUGAR = new RegExp("(?:^|\\s)(?:en|in)\\s+$", "i");
 
 type Coincidencia = {
   slug: string;
@@ -298,6 +302,7 @@ export function proyectoEnTexto(texto: string, proyectos: ProyectoTexto[], home:
         const largo = m[0].length;
         const antes = textoLimpio.slice(0, m.index);
         const original = textoLimpio.slice(m.index, m.index + largo);
+        if (NOMBRES_COMUNES.has(n.toLowerCase()) && !PREFIJO_EXPLICITO.test(antes) && !PREFIJO_LUGAR.test(antes)) continue;
         const esPalabraComun = original === original.toLowerCase() && DETERMINANTE_PREVIO.test(antes) && !PREFIJO_EXPLICITO.test(antes);
         const peso = esPalabraComun ? 1 : 2;
         const c: Coincidencia = { slug: p.slug, i: m.index, largo, peso };

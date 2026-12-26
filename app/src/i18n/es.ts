@@ -2488,6 +2488,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "hist.vecesN": "{n} veces",
   "pregunta.tanda": "{n} de {total}",
   "error.cartelTitulo": "Algo salió mal",
+  "error.sinPc": "No se pudo conectar con la PC. Revisá la conexión y tocá Recargar.",
   "error.cartelMuertes": "La ventana se cayó varias veces seguidas y dejó de recargarse sola.",
   "error.cartelRecargar": "Recargar",
   "error.cartelCopiar": "Copiar detalle",

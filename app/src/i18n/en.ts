@@ -2500,6 +2500,7 @@ export const en = {
   "hist.vecesN": "{n} times",
   "pregunta.tanda": "{n} of {total}",
   "error.cartelTitulo": "Something went wrong",
+  "error.sinPc": "Could not connect to your computer. Check the connection and tap Reload.",
   "error.cartelMuertes": "The window crashed several times in a row, so it stopped reloading on its own.",
   "error.cartelRecargar": "Reload",
   "error.cartelCopiar": "Copy details",

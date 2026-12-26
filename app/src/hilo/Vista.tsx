@@ -61,8 +61,9 @@ import { activo as subActivo } from "../barra/subagentes-logica";
 import type { GrafoFlujo } from "./flujo/flujo-logica";
 import type { AccionesCajon } from "./flujo/InspectorNodo";
 import { ResumenLiderCab } from "./flujo/ResumenLiderCab";
+import { traer } from "../perezoso";
 
-const FlujoCanvas = lazy(() => import("./flujo/FlujoCanvas").then((m) => ({ default: m.FlujoCanvas })));
+const FlujoCanvas = lazy(() => traer("FlujoCanvas", () => import("./flujo/FlujoCanvas")).then((m) => ({ default: m.FlujoCanvas })));
 
 const CLAVE_ANCHO_CHAT_B3 = "hilos:flujo:anchoChat";
 const ANCHO_CHAT_DEF = 370;

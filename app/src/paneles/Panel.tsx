@@ -12,23 +12,24 @@ import { useIdioma } from "../i18n/react";
 import { Fijo } from "../i18n/Fijo";
 import { Lado } from "../hilo/Lado";
 import type { PuentePrivado } from "../privado/tipos";
+import { traer } from "../perezoso";
 import "./paneles.css";
 import "./lavado.css";
 import "./ajustes-vidrio.css";
 import "./paneles-vidrio.css";
 
 // Ajustes, Ramas, Estadísticas, el Tablero y Privado se cargan al abrirse (chunk aparte): no pesan en el arranque.
-const Ramas = lazy(() => import("./Ramas").then((m) => ({ default: m.Ramas })));
-const Tablero = lazy(() => import("./Tablero").then((m) => ({ default: m.Tablero })));
-const TableroNuevo = lazy(() => import("./TableroNuevo").then((m) => ({ default: m.TableroNuevo })));
-const Estadisticas = lazy(() => import("./Estadisticas").then((m) => ({ default: m.Estadisticas })));
-const Registro = lazy(() => import("./Registro").then((m) => ({ default: m.Registro })));
-const Privado = lazy(() => import("../privado/Privado").then((m) => ({ default: m.Privado })));
+const Ramas = lazy(() => traer("Ramas", () => import("./Ramas")).then((m) => ({ default: m.Ramas })));
+const Tablero = lazy(() => traer("Tablero", () => import("./Tablero")).then((m) => ({ default: m.Tablero })));
+const TableroNuevo = lazy(() => traer("TableroNuevo", () => import("./TableroNuevo")).then((m) => ({ default: m.TableroNuevo })));
+const Estadisticas = lazy(() => traer("Estadisticas", () => import("./Estadisticas")).then((m) => ({ default: m.Estadisticas })));
+const Registro = lazy(() => traer("Registro", () => import("./Registro")).then((m) => ({ default: m.Registro })));
+const Privado = lazy(() => traer("Privado", () => import("../privado/Privado")).then((m) => ({ default: m.Privado })));
 
 /** El módulo de Ajustes ya bajado: se dibuja en el mismo cuadro que el panel. Por `lazy` React muestra antes el hueco y lo deja 300 ms. */
 let ajustesListo: ComponentType | null = null;
 const traerAjustes = () => import("./Ajustes").then((m) => ({ default: (ajustesListo = m.Ajustes) }));
-const AjustesPerezoso = lazy(traerAjustes);
+const AjustesPerezoso = lazy(() => traer("Ajustes", traerAjustes));
 /** Baja Ajustes sin mostrarlo (en un rato libre, o al ir hacia su botón). */
 export const precargarAjustes = () => void traerAjustes().catch(() => undefined);
 

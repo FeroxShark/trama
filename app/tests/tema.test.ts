@@ -35,6 +35,13 @@ test("proyectoEnTexto: palabra entera o nada", () => {
   assert.equal(proyectoEnTexto("", REG, HOME), null);
 });
 
+test("proyectoEnTexto: «ideas» como palabra suelta no nombra al proyecto ideas", () => {
+  const regs = [...REG, { nombre: "ideas", slug: "ideas", ruta: "/home/ana/Proyectos/ideas" }];
+  for (const t of ["quería que me des ideas para la tienda", "dame ideas", "tirame alguna idea", "Ideas para mejorar el login", "necesito más ideas"]) assert.equal(proyectoEnTexto(t, regs, HOME), null, t);
+  assert.equal(proyectoEnTexto("dame ideas para omc", regs, HOME), "omc");
+  for (const t of ["abrí el proyecto ideas", "anotalo en ideas", "mirá ~/Proyectos/ideas", "repo ideas"]) assert.equal(proyectoEnTexto(t, regs, HOME), "ideas", t);
+});
+
 test("proyectoEnTexto: alias de proyecto y palabras comunes en minúscula pesan menos", () => {
   const reg = [
     ...REG,

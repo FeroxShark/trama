@@ -18,6 +18,8 @@ export const TITULO_MAX = 200;
 /** Lo que el usuario reordenó arrastrando: lo listado va primero y en ese orden (`src/barra/orden.ts`). */
 export type Orden = { carpetas: string[]; lideres: Record<string, string[]> };
 export type Nombres = { titulos: Record<string, string>; proyectos: Record<string, string>; fijadas: Record<string, string>; ocultos: string[]; orden: Orden };
+/** Lo que se les avisa a las otras ventanas cuando cambia (el orden va aparte, en `nombres:orden`). */
+export type CambioNombres = Omit<Nombres, "orden">;
 /** Tope de una lista del orden: lo que mande de más un cliente roto no llena el archivo. */
 export const ORDEN_MAX = 2000;
 
@@ -69,6 +71,8 @@ function deTexto(crudo: string): Nombres | null {
 
 export function almacenNombres(archivo: string, escribir: (archivo: string, texto: string) => Promise<void>, reintento?: number) {
   let nombres: Nombres | null = null;
+  let avisar: ((c: CambioNombres) => void) | null = null;
+  const cambio = ({ titulos, proyectos, fijadas, ocultos }: Nombres) => avisar?.({ titulos, proyectos, fijadas, ocultos });
 
   /**
    * Lo guardado. Un archivo que falta es "todavía nada" (se recuerda); uno que no se pudo leer (bloqueado un instante, roto a
@@ -133,13 +137,19 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
 
   return {
     leer,
+    /** Quién reparte lo que cambió (nucleo.ts): sale de acá, así vale para todo el que escriba. Con el cambio ya en memoria, antes del disco. */
+    alCambiar(fn: (c: CambioNombres) => void) {
+      avisar = fn;
+    },
     /** El título de un run o un líder; vacío lo borra (vuelve la tarea o el nombre de siempre). */
     async titulo(id: unknown, titulo: unknown) {
       if (!texto(id) || typeof titulo !== "string") return;
       const n = await paraEscribir();
       const t = limpiarTitulo(titulo);
+      const antes = n.titulos[id];
       if (t) n.titulos[id] = t;
       else delete n.titulos[id];
+      if (n.titulos[id] !== antes) cambio(n);
       await guardar();
     },
     /**
@@ -150,6 +160,7 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
     async proyecto(sid: unknown, slug: unknown, fijada?: unknown) {
       if (!texto(sid) || (slug !== null && !texto(slug))) return;
       const n = await paraEscribir();
+      const antes = JSON.stringify([n.proyectos[sid], n.fijadas[sid]]);
       if (fijada === true) {
         if (!slug || n.proyectos[sid] || n.fijadas[sid] === slug) return;
         n.fijadas[sid] = slug;
@@ -158,14 +169,17 @@ export function almacenNombres(archivo: string, escribir: (archivo: string, text
         if (slug) n.proyectos[sid] = slug;
         else delete n.proyectos[sid];
       }
+      if (JSON.stringify([n.proyectos[sid], n.fijadas[sid]]) !== antes) cambio(n);
       await guardar();
     },
     /** Esconder (o volver a mostrar) los workers terminados de una carpeta. */
     async oculto(slug: unknown, si: unknown) {
       if (!texto(slug) || typeof si !== "boolean") return;
       const n = await paraEscribir();
+      const estaba = n.ocultos.includes(slug);
       n.ocultos = n.ocultos.filter((x) => x !== slug);
       if (si) n.ocultos.push(slug);
+      if (estaba !== si) cambio(n);
       await guardar();
     },
     /** El orden entero que quedó tras arrastrar (ya sin lo que no existe); devuelve lo guardado. */

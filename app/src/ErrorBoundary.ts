@@ -5,6 +5,7 @@ import { Component, createElement as h, useState, type ReactNode } from "react";
 import { copiar } from "./copiar";
 import { detalleDe, lineaDe, reportar } from "./errores";
 import { t } from "./i18n";
+import { SinConexion } from "./perezoso";
 import { main } from "./puente";
 
 /** Vuelve a cargar la ventana por el main (que además suelta el tope de recargas); en el navegador del celular, la página. */
@@ -47,19 +48,22 @@ export function Cartel({ linea, detalle }: { linea: string; detalle: string }) {
   );
 }
 
+/** Una parte que no bajó (perezoso.ts) se dice en palabras simples; lo técnico queda en Copiar detalle. */
+const enPalabras = (e: unknown) => (e instanceof SinConexion ? t("error.sinPc") : lineaDe(e));
+
 type Estado = { error: { linea: string; detalle: string } | null };
 
 export class ErrorBoundary extends Component<{ children?: ReactNode }, Estado> {
   state: Estado = { error: null };
 
   static getDerivedStateFromError(e: unknown): Estado {
-    return { error: { linea: lineaDe(e), detalle: detalleDe(e) } };
+    return { error: { linea: enPalabras(e), detalle: detalleDe(e) } };
   }
 
   componentDidCatch(e: unknown, info: { componentStack?: string | null }) {
     const detalle = `${detalleDe(e)}\nen:${info.componentStack ?? ""}`;
     reportar("ErrorBoundary", detalle);
-    this.setState({ error: { linea: lineaDe(e), detalle } });
+    this.setState({ error: { linea: enPalabras(e), detalle } });
   }
 
   render() {

@@ -14,9 +14,10 @@ import { nombreMaquina, useMaquinas } from "../maquinas";
 import { pedirItem } from "../paneles/tablero-abrir";
 import { archivoDeRuta, type ArchivoDeHerramienta } from "../../electron/archivo-ruta";
 import { BuscarMemoria, rutaCorta } from "./BuscarMemoria";
+import { traer } from "../perezoso";
 
 // El visor sólo hace falta cuando no hay otra forma de abrir lo elegido.
-const VerArchivo = lazy(() => import("../hilo/VerArchivo").then((m) => ({ default: m.VerArchivo })));
+const VerArchivo = lazy(() => traer("VerArchivo", () => import("../hilo/VerArchivo")).then((m) => ({ default: m.VerArchivo })));
 
 type Tecla = Parameters<typeof es>[1] & { defaultPrevented: boolean; isComposing?: boolean };
 

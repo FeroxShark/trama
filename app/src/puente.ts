@@ -60,6 +60,8 @@ export type Main = {
     orden(orden: unknown): Promise<void>;
     /** El orden que se guardó (acá o desde el otro lado: la ventana o el celular), sin validar. */
     alOrden(fn: (orden: unknown) => void): Soltar;
+    /** Otra ventana (o el main) movió, renombró u ocultó algo: `nombres.json` sin el orden, sin validar. */
+    alCambiar(fn: (cambio: unknown) => void): Soltar;
   };
   /** Los slugs del registry, sin validar. */
   carpetas(maquina?: string): Promise<unknown>;

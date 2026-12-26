@@ -109,6 +109,8 @@ export interface Fuente {
   guardarOrden(orden: Orden): void;
   /** El orden que se guardó desde el otro lado (la ventana o el celular). */
   alCambiarOrden(fn: (orden: Orden) => void): () => void;
+  /** Títulos, carpetas u ocultos que cambió otra ventana (o el main): sin el orden. */
+  alCambiarNombres(fn: (n: Omit<Nombres, "orden">) => void): () => void;
   /** Las carpetas a las que se puede mover un líder (los slugs del registry). */
   carpetas(): Promise<string[]>;
   /** Con qué nombre anota el tablero cada carpeta: nombre del registry (alias incluidos) → slug. */
@@ -2366,6 +2368,20 @@ const COMANDOS_FIJOS: ComandoClaude[] = [
   { nombre: "brainstorm", descripcion: "Explore options with Gemini before deciding", args: null, agy: true },
 ];
 
+/** `nombres.json` como llega del main, sin validar. */
+function nombresDe(x: unknown): Nombres {
+  const j = x as Partial<Nombres> | null;
+  const mapa = (x: unknown) =>
+    x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter((e): e is [string, string] => typeof e[1] === "string")) : {};
+  return {
+    titulos: mapa(j?.titulos),
+    proyectos: mapa(j?.proyectos),
+    fijadas: mapa(j?.fijadas),
+    ocultos: Array.isArray(j?.ocultos) ? j.ocultos.filter((x): x is string => typeof x === "string") : [],
+    orden: ordenDe(j?.orden),
+  };
+}
+
 const fija: Fuente = {
   async subagentes() {
     return subagentesFijos();
@@ -2658,6 +2674,9 @@ const fija: Fuente = {
   },
   guardarOrden(orden) {
     nombresFijos.orden = orden;
+  },
+  alCambiarNombres() {
+    return () => {};
   },
   alCambiarOrden() {
     return () => {};
@@ -3595,16 +3614,14 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     void m.leidos.marcar(id, ts).catch(() => {});
   },
   async nombres() {
-    const j = (await m.nombres.leer().catch(() => null)) as Partial<Nombres> | null;
-    const mapa = (x: unknown) =>
-      x && typeof x === "object" ? Object.fromEntries(Object.entries(x).filter((e): e is [string, string] => typeof e[1] === "string")) : {};
-    return {
-      titulos: mapa(j?.titulos),
-      proyectos: mapa(j?.proyectos),
-      fijadas: mapa(j?.fijadas),
-      ocultos: Array.isArray(j?.ocultos) ? j.ocultos.filter((x): x is string => typeof x === "string") : [],
-      orden: ordenDe(j?.orden),
-    };
+    return nombresDe(await m.nombres.leer().catch(() => null));
+  },
+  alCambiarNombres(fn) {
+    return m.nombres.alCambiar((c) => {
+      // El orden va por su canal (`alCambiarOrden`): acá no se toca.
+      const { orden: _, ...resto } = nombresDe(c);
+      fn(resto);
+    });
   },
   guardarTitulo(id, titulo) {
     void m.nombres.titulo(id, titulo).catch(() => {});

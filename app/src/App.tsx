@@ -13,11 +13,12 @@ import { ApoyoDemo } from "./ui/ApoyoDemo";
 import { BarraCupoDemo } from "./ui/BarraCupoDemo";
 import { MODO } from "./modo";
 import { PorteroQueCambio } from "./novedades/Portero";
+import { traer } from "./perezoso";
 
 // La pantalla de B0 queda detrás de `HILOS_GUION=b0` para volver a medir el motor pelado.
 // Va en un chunk aparte: el import() sólo corre cuando se renderiza (sólo con MODO.guion === "b0").
-const Bench = lazy(() => import("./Bench").then((m) => ({ default: m.Bench })));
-const AcopleDemo = lazy(() => import("./barra/AcopleDemo").then((m) => ({ default: m.AcopleDemo })));
+const Bench = lazy(() => traer("Bench", () => import("./Bench")).then((m) => ({ default: m.Bench })));
+const AcopleDemo = lazy(() => traer("AcopleDemo", () => import("./barra/AcopleDemo")).then((m) => ({ default: m.AcopleDemo })));
 
 export function App() {
   useEffect(() => {

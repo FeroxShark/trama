@@ -197,16 +197,17 @@ import { crearBuscador, ESPERA_TANDA_MS, repartirTope, TANDA, type Buscador } fr
 import { ubicarAbierto } from "./ver-abierto";
 import { useGrafoLider } from "../hilo/flujo/useGrafoLider";
 import { workersDelFlujo } from "../hilo/flujo/flujo-logica";
+import { traer } from "../perezoso";
 import "../hilo/flujo/flujo.css";
 
 // El panel de contexto va en un chunk aparte: se carga al abrirlo.
 // La vista del hilo (chat del líder, worker, subagente) va en un chunk aparte.
-const Vista = lazy(() => import("../hilo/Vista").then((m) => ({ default: m.Vista })));
-const CompartirHoja = lazy(() => import("../compartir/CompartirHoja"));
-const PanelContexto = lazy(() => import("../paneles/PanelContexto").then((m) => ({ default: m.PanelContexto })));
-const PanelMision = lazy(() => import("../paneles/PanelMision").then((m) => ({ default: m.PanelMision })));
-const IndicadorMision = lazy(() => import("../paneles/PanelMision").then((m) => ({ default: m.IndicadorMision })));
-const ContextoPrivado = lazy(() => import("../paneles/ContextoPrivado").then((m) => ({ default: m.ContextoPrivado })));
+const Vista = lazy(() => traer("Vista", () => import("../hilo/Vista")).then((m) => ({ default: m.Vista })));
+const CompartirHoja = lazy(() => traer("CompartirHoja", () => import("../compartir/CompartirHoja")));
+const PanelContexto = lazy(() => traer("PanelContexto", () => import("../paneles/PanelContexto")).then((m) => ({ default: m.PanelContexto })));
+const PanelMision = lazy(() => traer("PanelMision", () => import("../paneles/PanelMision")).then((m) => ({ default: m.PanelMision })));
+const IndicadorMision = lazy(() => traer("IndicadorMision", () => import("../paneles/PanelMision")).then((m) => ({ default: m.IndicadorMision })));
+const ContextoPrivado = lazy(() => traer("ContextoPrivado", () => import("../paneles/ContextoPrivado")).then((m) => ({ default: m.ContextoPrivado })));
 
 const CLAVE_COLAPSADOS = "hilos:barra:colapsados";
 const CLAVE_ANCHO = "hilos:barra:ancho";
@@ -644,6 +645,8 @@ export function Barra() {
     });
     // El orden que se cambió arrastrando desde el otro lado (la ventana o el celular).
     const soltarOrden = fuente.alCambiarOrden((orden) => setNombres((n) => ({ ...n, orden })));
+    // Lo que se movió, renombró u ocultó desde el otro lado.
+    const soltarNombres = fuente.alCambiarNombres((c) => setNombres((n) => ({ ...n, ...c })));
     void fuente.carpetas().then((c) => vivo && setCarpetasReg(c));
     const leer = () => {
       void fuente.hilos().then(
@@ -704,6 +707,7 @@ export function Barra() {
       soltarEventos();
       soltarLideres();
       soltarOrden();
+      soltarNombres();
     };
   }, []);
 
