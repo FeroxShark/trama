@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.2
 
 - **Las imágenes que un líder pone en el chat se ven desde el celular**, estén donde estén en la PC: en otro disco, en una carpeta oculta o en la carpeta del chat. En Windows también se ven las que Claude nombra como `/c/…`.
 

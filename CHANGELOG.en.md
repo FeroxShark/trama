@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.2
 
 - **Images a leader puts in the chat show up on your phone**, wherever they are on the computer: on another drive, in a hidden folder or in the chat's folder. On Windows, the ones Claude writes as `/c/…` show up too.
 
