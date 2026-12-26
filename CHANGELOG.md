@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.3
 
 - **Un chat que movés de proyecto se mueve también en el celular**, sin volver a abrir Trama. Lo mismo si le cambiás el nombre.
 - **Un chat abierto en un proyecto se queda en ese proyecto.** Antes, si escribías «dame ideas», podía aparecer en un proyecto llamado Ideas.

@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.3
 
 - **A chat you move to another project moves on your phone too**, without reopening Trama. The same goes for renaming it.
 - **A chat opened in a project stays in that project.** Before, writing “give me ideas” could make it show up in a project called Ideas.
