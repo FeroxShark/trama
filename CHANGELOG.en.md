@@ -2,10 +2,10 @@
 
 ## Unreleased
 
-- **A job handed to another model gets the whole request.** Before, a long one arrived cut off.
+- **A job handed to another model gets the whole request.** Before, a long one arrived cut off, and if the job changed models twice, whatever you had asked for in between was lost.
 - **The final check no longer repeats commands that delete files.** And if a check changes a file in the project, it tells you which one.
 - **If a request is too long to start, Trama tells you right away** and explains how to shorten it.
-- **Jobs really stop when Claude reaches 100%.** Trama checks the limit again before deciding and, if a job doesn't stop, keeps at it until it closes.
+- **Jobs really stop when Claude reaches 100%.** Trama checks the limit more often when little is left and, if a job doesn't stop, keeps at it until it closes.
 - **You can resume a job even if another one used its folder afterwards.**
 - **Ollama cloud models no longer receive the project's keys file.**
 

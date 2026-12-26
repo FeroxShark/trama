@@ -13,7 +13,7 @@ import type { Env, Io } from "../electron/cli/pa/entorno.ts";
 import { escapar } from "../electron/cli/pa/lanzar.ts";
 import { lanzarProyecto } from "../electron/cli/pa/orquesta.ts";
 import { comandoDelBrief } from "../electron/cli/pa/verificar.ts";
-import { secretoDelResumen } from "../electron/cli/pa/seguir-con.ts";
+import { juntarPedidos, secretoDelResumen } from "../electron/cli/pa/seguir-con.ts";
 import { secretoEn } from "../electron/cli/pa/motores/privacidad.ts";
 import { deps as depsReales } from "../electron/cli/pa.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
@@ -908,4 +908,9 @@ test("--seguir-con: un alias local que lleva a un ollama …-cloud no recibe sec
   const r = await pa(["demo", "--sin-jefe", "--seguir-con", "ollama:mio", "--id", ID], { ...s.env, TRAMA_MODELOS: modelos }, { motores });
   assert.equal(r.rc, 96, r.e);
   assert.equal(r.l, null, "no lanza");
+});
+
+test("juntarPedidos: un pedido que volvió con la nota de tarea empezada no se repite", () => {
+  const empezada = "Sumá el test.\n\n---\nESTA TAREA YA ESTÁ EMPEZADA. La hacía claude-opus-5-6, que se cortó por cupo.\n\nCommits hechos:\nabc1234 viejo";
+  assert.deepEqual(juntarPedidos(["Sumá el test."], ["Sumá el test.", empezada, "Otra cosa"]), ["Sumá el test.", "Otra cosa"]);
 });

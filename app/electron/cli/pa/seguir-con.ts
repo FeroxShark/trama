@@ -82,6 +82,9 @@ const clavePedido = (s: string) => s.replace(/\r\n/g, "\n").trim();
 /** Lo que `pa` manda solo por la misma sesión: no lo pidió nadie. */
 const MENSAJES_DE_PA = [CIERRE_TAREA, "Terminaste, pero pa repitió tu verificación", "# Traspaso: seguís una conversación"];
 
+/** Lo que `pa` pega atrás de un pedido al mandarlo: los avisos del orquestador y la nota de continuar.ts o devolver.ts. */
+const AGREGADOS_DE_PA = ["\n\nAVISO DEL ORQUESTADOR", "\n\nOJO: ", "\n\n---\nESTA TAREA YA "];
+
 /**
  * Junta pedidos en orden y sin repetir. De los del transcript (`mandados`) saca los avisos de `pa` y el prompt de un pedido ya
  * anotado (un `--seguir` en la misma sesión lo vuelve a escribir, a veces con los avisos del orquestador pegados atrás).
@@ -98,7 +101,7 @@ export function juntarPedidos(previos: readonly string[], mandados: readonly str
   previos.forEach(sumar);
   for (const m of mandados) {
     const k = clavePedido(m);
-    if (![...vistos].some((v) => k.startsWith(`${v}\n\nAVISO DEL ORQUESTADOR`) || k.startsWith(`${v}\n\nOJO: `))) sumar(k);
+    if (![...vistos].some((v) => AGREGADOS_DE_PA.some((a) => k.startsWith(v + a)))) sumar(k);
   }
   sumar(nuevo);
   return out;

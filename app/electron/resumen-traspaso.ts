@@ -58,6 +58,7 @@ type Reg = {
   parentUuid?: string | null;
   isSidechain?: boolean;
   isMeta?: boolean;
+  isCompactSummary?: boolean;
   isApiErrorMessage?: boolean;
   attachment?: { type?: unknown; commandMode?: unknown; prompt?: unknown };
   message?: { model?: unknown; content?: unknown };
@@ -248,6 +249,8 @@ export function extraerDatos(lineas: string[]): Datos {
         }
       }
       if (r.isMeta) continue;
+      // El resumen de compactar no lo pidió nadie. Si lo primero que hay es él (no quedó el encargo), hace de objetivo, como siempre.
+      if (r.isCompactSummary && acc.pedidos.length) continue;
       // un mensaje que sólo trae tool_result no es un pedido
       const t = limpiarPedido(textoDe(c));
       if (t) acc.pedidos.push(t);

@@ -111,6 +111,18 @@ test("PUENTES-14: una rama descartada al rebobinar y el error sintético de la A
   assert.deepEqual(extraerDatos(lineal).archivos, ["x.ts"]);
 });
 
+test("extraerDatos: el resumen de compactar no cuenta como pedido, salvo que sea lo primero que quedó", () => {
+  const usuario = (content: string, extra: object = {}) => JSON.stringify({ type: "user", message: { role: "user", content }, ...extra });
+  const resumen = usuario("Esta sesión sigue de otra.\nCómo verificar: npm run otro", { isCompactSummary: true });
+  const entero = extraerDatos([usuario("Hacé X"), usuario("Y ahora Y"), resumen, usuario("Y ahora Z")]);
+  assert.equal(entero.objetivo, "Hacé X");
+  assert.deepEqual(entero.pedidos, ["Y ahora Y", "Y ahora Z"]);
+  // Sin el encargo, el resumen ocupa su lugar: si se salteara, «Y ahora Z» pasaría a ser el objetivo y se perdería como pedido.
+  const cortado = extraerDatos([resumen, usuario("Y ahora Z")]);
+  assert.match(cortado.objetivo, /^Esta sesión sigue de otra/);
+  assert.deepEqual(cortado.pedidos, ["Y ahora Z"]);
+});
+
 test("extraerDatos y resumenTraspaso: soporta queued_command, limpia [trama]/ruido de puentes e incluye ExitPlanMode y AskUserQuestion", () => {
   const r = (o: object) => JSON.stringify(o);
   const lineas = [
