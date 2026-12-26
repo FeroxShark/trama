@@ -205,6 +205,7 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 
 ## Lo escrito no se pierde (2026-12-25)
 
-- **Celular (`src/hilo/cajas-locales.ts`):** cada caja va a `localStorage` con cada cambio (texto, `extra` y rutas; las imágenes, sólo a `sessionStorage`). Cada caja es un papel aparte y cada pestaña recuerda qué decía el suyo: si otra lo cambió o lo mandó y acá no se escribió, la sigue; si se escribió en las dos, quedan los dos. Vence a los 30 días.
+- **Celular (`src/hilo/cajas-locales.ts`):** cada caja va a `localStorage` con cada cambio (texto, `extra` y rutas; las imágenes, a IndexedDB). Cada caja es un papel aparte y cada pestaña recuerda qué decía el suyo: si otra lo cambió o lo mandó y acá no se escribió, la sigue; si se escribió en las dos, quedan los dos. Vence a los 30 días.
+- **Adjuntos sin mandar (`src/datos/sin-mandar.ts`):** las fotos de cada caja, también las que viajan, y la copia de lo que se sube van a IndexedDB (7 días, 100 MB). Lo que no entra o sin IndexedDB se dice en la caja; la copia compartida se borra recién cuando hay otra o terminó de subir. Las pruebas recargan de verdad con `tests/navegador-recargable.ts`.
 - **Lo que viaja (`src/hilo/envios-borrador.ts`):** al mandar, el texto sale de la caja con `partio` y termina en `llego` o `volvio` (que lo une a lo escrito después). Nada de `setTexto(crudo)` en un `catch`. Uno que falló y se ve en el chat o en la cola sale solo de la caja (`conciliar`).
 - **Aparte del texto, en `Borrador.extra`:** la respuesta a medio escribir de cada pregunta (`pregunta-borrador.ts`) y lo editado de un mensaje en cola (`cola-edicion.ts`, que pasa a la caja si el mensaje ya salió).

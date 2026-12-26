@@ -87,6 +87,18 @@ export type Subida = {
   motivo: string;
   /** Si tiene sentido volver a probar (un archivo demasiado grande, no). */
   reintentable: boolean;
+  /** No se pudo guardar la copia: si la página se va ahora, se pierde. */
+  sinCopia?: boolean;
+};
+
+/** Dónde queda la copia de lo que se sube, para que una recarga no lo pierda (datos/sin-mandar.ts). `null`: no se pudo. */
+export type Copias = { poner: (clave: string, f: File, maquina?: string) => Promise<string | null>; soltar: (id: string) => void };
+
+export type AlSubir = {
+  /** Guardar copia: sólo las cajas de un chat (el editor de un mensaje no vuelve tras recargar). */
+  copia?: { maquina?: string };
+  /** Cada archivo ya tiene su copia, o ya salió de la cola: el original se puede soltar. */
+  alAsegurar?: () => void;
 };
 
 export type Fallo = { motivo: string; reintentable: boolean };
@@ -102,8 +114,10 @@ export type Vistas = { crear: (f: File) => string; soltar: (url: string) => void
 
 const VISTAS: Vistas = { crear: (f) => URL.createObjectURL(f), soltar: (u) => URL.revokeObjectURL(u) };
 
-export function colaDeSubidas(vistas: Vistas = VISTAS) {
-  type Item = Subida & { archivo: File };
+export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
+  type Item = Subida & { archivo: File; copia?: Promise<string | null> };
+  /** Quién espera que cada uno quede a salvo (`alAsegurar`). */
+  const asegurados = new Map<number, () => void>();
   const cajas = new Map<string, readonly Item[]>();
   const tareas = new Map<number, Tarea<unknown>>();
   const oyentes = new Set<() => void>();
@@ -126,8 +140,23 @@ export function colaDeSubidas(vistas: Vistas = VISTAS) {
       if (ids.includes(x.id)) {
         if (x.vista) vistas.soltar(x.vista);
         tareas.delete(x.id);
+        soltarCopia(x);
       }
     poner(clave, l.filter((x) => !ids.includes(x.id)));
+  };
+
+  const asegurar = (id: number) => {
+    asegurados.get(id)?.();
+    asegurados.delete(id);
+  };
+  /** Ya no hace falta la copia: subió, se sacó o no tiene arreglo. */
+  function soltarCopia(x: Item) {
+    asegurar(x.id);
+    void x.copia?.then((id) => id && copias?.soltar(id));
+  }
+  const item = (archivo: File, extra: Partial<Item> = {}): Item => {
+    const esImagen = archivo.type.startsWith("image/") || esHeic(archivo);
+    return { id: ++n, archivo, nombre: archivo.name || "archivo", esImagen, vista: esImagen && !esHeic(archivo) ? vistas.crear(archivo) : null, estado: "preparando", motivo: "", reintentable: false, ...extra };
   };
 
   /** Prepara una tanda; cuando terminaron todas, entrega las que salieron (sin las que se sacaron en el camino). */
@@ -139,7 +168,9 @@ export function colaDeSubidas(vistas: Vistas = VISTAS) {
           cambiar(clave, x.id, { estado: "listo" });
           return { id: x.id, ok };
         } catch (e) {
-          cambiar(clave, x.id, { estado: "falla", ...tarea.explicar(e) });
+          const fallo = tarea.explicar(e);
+          cambiar(clave, x.id, { estado: "falla", ...fallo });
+          if (!fallo.reintentable) soltarCopia(x);
           return null;
         }
       }),
@@ -157,16 +188,33 @@ export function colaDeSubidas(vistas: Vistas = VISTAS) {
       oyentes.add(fn);
       return () => void oyentes.delete(fn);
     },
-    subir<T>(clave: string, archivos: readonly File[], tarea: Tarea<T>): Promise<void> {
+    subir<T>(clave: string, archivos: readonly File[], tarea: Tarea<T>, { copia, alAsegurar }: AlSubir = {}): Promise<void> {
       if (!archivos.length) return Promise.resolve();
-      const items = archivos.map((archivo): Item => {
-        const esImagen = archivo.type.startsWith("image/") || esHeic(archivo);
-        const id = ++n;
-        tareas.set(id, tarea as Tarea<unknown>);
-        return { id, archivo, nombre: archivo.name || "archivo", esImagen, vista: esImagen && !esHeic(archivo) ? vistas.crear(archivo) : null, estado: "preparando", motivo: "", reintentable: false };
+      const items = archivos.map((archivo) => {
+        const x = item(archivo);
+        tareas.set(x.id, tarea as Tarea<unknown>);
+        if (copia) x.copia = copias?.poner(clave, archivo, copia.maquina);
+        return x;
       });
+      if (alAsegurar)
+        void Promise.all(
+          items.map(
+            (x) =>
+              new Promise<void>((ok) => {
+                asegurados.set(x.id, ok);
+                void x.copia?.then((id) => id && asegurar(x.id));
+              }),
+          ),
+        ).then(alAsegurar);
       poner(clave, [...(cajas.get(clave) ?? VACIO), ...items]);
+      for (const x of items) void x.copia?.then((id) => id === null && cambiar(clave, x.id, { sinCopia: true }));
       return correr(clave, items, tarea);
+    },
+    /** Lo que una recarga dejó a medio subir: aparece fallado, con su «Reintentar». `copia`: el id de la suya. */
+    restaurar<T>(clave: string, archivo: File, copia: string, motivo: string, tarea: Tarea<T>) {
+      const x = item(archivo, { estado: "falla", motivo, reintentable: true, copia: Promise.resolve(copia) });
+      tareas.set(x.id, tarea as Tarea<unknown>);
+      poner(clave, [...(cajas.get(clave) ?? VACIO), x]);
     },
     reintentar(clave: string, id: number): Promise<void> {
       const x = (cajas.get(clave) ?? VACIO).find((y) => y.id === id);

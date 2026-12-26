@@ -2,13 +2,16 @@
 // ahí); si falla vuelve, unido a lo que se haya escrito después. Uno que falló pudo haber llegado igual (se cortó la red antes de la
 // respuesta): mandarlo tal cual usa la misma clave (datos/envio-unico.ts), y si se lo ve en el chat o en la cola, sale solo de la caja (`conciliar`).
 // Lo prueba tests/envio-que-falla.test.ts.
-import { type Archivo, fotoArchivos } from "./adjuntos";
+import type { Imagen } from "../../electron/imagenes";
+import { huella } from "../datos/envio-unico";
+import { type Archivo, esArchivo, fotoAdjuntos, fotoArchivos, imagenesDe, leerAdjuntos, quitarAdjunto } from "./adjuntos";
 import { alSoltarBorrador, fotoBorradores, leerBorrador, llenarBorrador, ponerBorrador, restaurarBorrador } from "./borradores";
 import type { CajaGuardada } from "./cajas-locales";
 import { huboCambio } from "./cambios";
 
-/** `crudo`: lo que decía la caja. `t`: lo que salió (con las rutas). `desde` (ms): lo último dicho en el chat al mandarlo; `null`: no se puede comparar. */
-export type Envio = { id: number; crudo: string; t: string; desde: number | null; archivos: Archivo[] };
+/** `crudo`: lo que decía la caja. `t`: lo que salió (con las rutas). `desde` (ms): lo último dicho en el chat al mandarlo; `null`: no se puede comparar.
+ *  `imagenes`: las fotos que van viajando (sólo en memoria; se guardan en IndexedDB). `fotos`: sus huellas, que sí se guardan con el texto. */
+export type Envio = { id: number; crudo: string; t: string; desde: number | null; archivos: Archivo[]; imagenes?: Imagen[]; fotos?: string[] };
 export type Dicho = { texto: string; ts: number };
 
 /** Dónde se guardan entre lo que va aparte del texto (`Borrador.extra`), sólo al guardar. */
@@ -42,7 +45,7 @@ function quitar(texto: string, parte: string): string {
 
 /** Sale de la caja (queda vacía) y viaja. */
 export function partio(clave: string, x: Omit<Envio, "id">): Envio {
-  const e = { ...x, id: ++n };
+  const e: Envio = { ...x, id: ++n, ...(x.imagenes?.length ? { fotos: x.imagenes.map((i) => huella(i.datos)) } : {}) };
   sumar(viajando, clave, e);
   // Lo que había fallado y va adentro de éste ya no se busca aparte.
   for (const f of fallados.get(clave) ?? []) if (tiene(x.crudo, f.crudo, SEP)) sacar(fallados, clave, f);
@@ -79,7 +82,23 @@ export const hayFallados = (clave: string) => fallados.has(clave);
 /** ¿Desde cuándo mirar para saber si `t` llegó? Si ya se dijo lo mismo, no se puede distinguir (`null`). */
 export const desdeCuando = (t: string, dichos: readonly Dicho[]): number | null => (!t || dichos.some((d) => tiene(d.texto, t, "\n")) ? null : dichos.reduce((m, d) => Math.max(m, d.ts), 0));
 
-/** Lo que había fallado y sin embargo está en el chat o en la cola sale de la caja. Devuelve lo que había llegado (para soltar sus archivos). */
+/** Los archivos y las fotos de algo que llegó salen de la caja. */
+function soltarAdjuntos(clave: string, e: Envio) {
+  const rutas = new Set(e.archivos.map((a) => a.ruta));
+  const fotos = [...(e.fotos ?? [])];
+  for (const a of leerAdjuntos(clave)) {
+    if (esArchivo(a)) {
+      if (rutas.has(a.ruta)) quitarAdjunto(clave, a.id);
+      continue;
+    }
+    const i = fotos.indexOf(huella(a.datos));
+    if (i < 0) continue;
+    fotos.splice(i, 1);
+    quitarAdjunto(clave, a.id);
+  }
+}
+
+/** Lo que había fallado y sin embargo está en el chat o en la cola sale de la caja, con sus adjuntos. Devuelve lo que había llegado. */
 export function conciliar(clave: string, dichos: readonly Dicho[]): Envio[] {
   const llegaron: Envio[] = [];
   for (const f of fallados.get(clave) ?? []) {
@@ -90,9 +109,19 @@ export function conciliar(clave: string, dichos: readonly Dicho[]): Envio[] {
     sacar(fallados, clave, f);
     if (!sigue) continue; // lo cambió o lo borró: ya es otro texto
     llegaron.push(f);
+    soltarAdjuntos(clave, f);
     llenarBorrador(clave, quitar(texto, f.crudo));
   }
   return llegaron;
+}
+
+/** Las fotos de cada caja: las que están viajando y las que están adentro. */
+export function fotoImagenesSinMandar(): Record<string, Imagen[]> {
+  const r: Record<string, Imagen[]> = {};
+  for (const [clave, van] of viajando) r[clave] = van.flatMap((e) => e.imagenes ?? []);
+  for (const [clave] of fotoAdjuntos()) (r[clave] ??= []).push(...imagenesDe(leerAdjuntos(clave)));
+  for (const [clave, l] of Object.entries(r)) if (!l.length) delete r[clave];
+  return r;
 }
 
 /** Lo de cada caja para guardar (sin imágenes): lo escrito, con lo que está viajando arriba. */
@@ -110,7 +139,7 @@ export function fotoGuardable(): Record<string, CajaGuardada> {
     if (!texto && !archivos.length && !c.extra) continue;
     r[clave] = {
       texto,
-      ...(c.extra || envios.length ? { extra: { ...c.extra, ...(envios.length ? { [EXTRA]: JSON.stringify(envios.map(({ id: _, ...e }) => e)) } : {}) } } : {}),
+      ...(c.extra || envios.length ? { extra: { ...c.extra, ...(envios.length ? { [EXTRA]: JSON.stringify(envios.map(({ id: _, imagenes: __, ...e }) => e)) } : {}) } } : {}),
       ...(archivos.length ? { archivos } : {}),
     };
   }
@@ -124,7 +153,7 @@ export function restaurarCaja(clave: string, texto: string, extra?: Record<strin
     fallados.delete(clave);
     try {
       for (const x of JSON.parse(envios ?? "[]") as Partial<Envio>[])
-        if (typeof x?.crudo === "string" && typeof x.t === "string") sumar(fallados, clave, { id: ++n, crudo: x.crudo, t: x.t, desde: typeof x.desde === "number" ? x.desde : null, archivos: Array.isArray(x.archivos) ? x.archivos : [] });
+        if (typeof x?.crudo === "string" && typeof x.t === "string") sumar(fallados, clave, { id: ++n, crudo: x.crudo, t: x.t, desde: typeof x.desde === "number" ? x.desde : null, archivos: Array.isArray(x.archivos) ? x.archivos : [], ...(Array.isArray(x.fotos) ? { fotos: x.fotos } : {}) });
     } catch {
       // Roto: el texto vuelve igual.
     }

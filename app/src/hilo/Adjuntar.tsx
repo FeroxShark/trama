@@ -8,34 +8,25 @@ import { esTactil, useAngosto } from "../angosto";
 import { latir } from "../barra/latido";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { colaDePreparaciones, colaDeSubidas, conHoja, elegirConSistema, imagenesDelPortapapeles, SELECTORES, type Fallo, type Selector, type Subida } from "./adjuntar-logica";
-import { ErrorAdjunto } from "./adjuntos";
+import { colaDePreparaciones, conHoja, elegirConSistema, imagenesDelPortapapeles, SELECTORES, type Selector, type Subida } from "./adjuntar-logica";
+import { explicarAdjunto, restaurarSubidas, subidas } from "./subidas";
 import { marcarAdjuntando } from "./hoja-celular-logica";
 import { MODO } from "../modo";
 import { MenuClip, SALIDA_MS, type OpcionClip } from "./MenuClip";
-import { ARCHIVO_MAX } from "../../electron/imagenes";
-import { mensaje } from "../puente";
+import { esVentana } from "../puente";
 import { VerFotos } from "./VerArchivo";
 import "./adjuntar-celular.css";
 
 /** Lo que se prepara o falló, por caja: vive fuera de la vista, como los adjuntos (cambiar de chat no lo pierde). */
-export const subidas = colaDeSubidas();
+export { explicarAdjunto, subidas };
+// En el celular, lo que una recarga dejó a medio subir vuelve con su «Reintentar».
+if (!esVentana() && !MODO.datosFijos) void restaurarSubidas();
 export const preparaciones = colaDePreparaciones();
 export const usePreparando = (clave: string): boolean => useSyncExternalStore(preparaciones.escuchar, () => preparaciones.preparando(clave));
 
 export const useSubidas = (clave: string): readonly Subida[] => useSyncExternalStore(subidas.escuchar, () => subidas.leer(clave));
 
 export const useCelular = (): boolean => conHoja(useAngosto(), esTactil());
-
-/** Por qué no se pudo adjuntar, para la caja y el editor. */
-export const explicarAdjunto = (e: unknown): Fallo =>
-  !(e instanceof ErrorAdjunto)
-    ? { motivo: mensaje(e), reintentable: true }
-    : e.heic
-      ? { motivo: t("adjunto.heic"), reintentable: false }
-      : e.grande
-        ? { motivo: t("adjunto.grande", { v: e.grande, n: ARCHIVO_MAX / 1024 / 1024 }), reintentable: false }
-        : { motivo: t("adjunto.leer"), reintentable: true };
 
 /**
  * El clip: `boton` lo dibuja, `menu` va adentro de la caja (el menú del celular) y `piezas` (los `<input>`) en cualquier lado de ella. El

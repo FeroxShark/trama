@@ -18,6 +18,7 @@
 // B26: imágenes como en Claude Code: pegadas, soltadas sobre el chat o con el
 // clip; miniaturas con × en la caja (src/hilo/adjuntos.ts) y en el globo.
 import { olvidarEnvios } from "../datos/envio-unico";
+import { fotosSinGuardar } from "../datos/sin-mandar";
 import { es } from "../atajos";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { RefreshCw, ArrowUp, Check, CircleUserRound, Clock, Cpu, LoaderCircle, Minimize2, ScanSearch, Square, TriangleAlert, Undo2 } from "lucide-react";
@@ -454,7 +455,11 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     useCallback((fn: () => void) => escucharAdjuntos(clave, fn), [clave]),
     () => leerAdjuntos(clave),
   );
-  const subiendo = preparando(useSubidas(clave));
+  const pendientes = useSubidas(clave);
+  const subiendo = preparando(pendientes);
+  // Lo adjunto que no se pudo guardar en el navegador (no entra, o no hay IndexedDB): se dice.
+  const fotosSueltas = useSyncExternalStore(fotosSinGuardar.escuchar, () => fotosSinGuardar.cuantas(clave));
+  const sinCopia = fotosSueltas > 0 || pendientes.some((x) => x.sinCopia);
   const preparandoAqui = usePreparando(clave);
   useEffect(() => {
     if (!borradorLargo || leerAdjuntos(clave).length) return;
@@ -1361,10 +1366,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const dichos = (): Dicho[] => [...items.flatMap((x) => (x.tipo === "yo" ? [{ texto: x.texto, ts: (x.ts ?? 0) * 1000 }] : [])), ...[...encolados, ...camino].map((x) => ({ texto: x.texto, ts: x.persona ?? 0 }))];
   useEffect(() => {
     if (!hayFallados(clave)) return;
-    for (const e of conciliar(clave, dichos())) {
-      const rutas = new Set(e.archivos.map((a) => a.ruta));
-      for (const a of leerAdjuntos(clave)) if (esArchivo(a) && rutas.has(a.ruta)) quitarAdjunto(clave, a.id);
-    }
+    conciliar(clave, dichos());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clave, items, encolados, camino, texto]);
 
@@ -1387,7 +1389,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
      */
     const soltarCaja = (tarde = false) => {
       const ahora = leerBorrador(clave).texto;
-      const e = sacarDeLaCaja(clave, { crudo, t, desde: pag ? desdeCuando(t, dichos()) : null, archivos });
+      const e = sacarDeLaCaja(clave, { crudo, t, desde: pag ? desdeCuando(t, dichos()) : null, archivos, imagenes: imgs });
       const antes = adjuntos;
       for (const a of antes) quitarAdjunto(clave, a.id);
       if (tarde && ahora !== crudo) escribir(ahora);
@@ -1561,7 +1563,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       if (sobran) setErrorCaja(tr("adjunto.muchas", { n: IMAGENES_MAX }));
     };
     // En el celular cada uno se ve al instante y el que falla queda con su Reintentar; no se enfoca la caja: abriría el teclado.
-    if (clip.celular) return void subidas.subir(clave, fs, { preparar, entregar: sumar, explicar });
+    if (clip.celular) return void subidas.subir(clave, fs, { preparar, entregar: sumar, explicar }, esVentana() ? {} : { copia: { maquina: maquinaDe } });
     void preparaciones.correr(clave, fs, { preparar, entregar: sumar, explicar: (e) => {
       const f = explicar(e);
       setErrorCaja(f.motivo);
@@ -2467,6 +2469,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         ) : null}
         {mcpAbierto ? <PanelMcp modelo={modelo} alCerrar={() => setMcpAbierto(false)} /> : null}
         {(nota || esperaAdjunto) && !errorCaja ? <div className="caja-nota" role="status">{esperaAdjunto ? tr("adjunto.esperando") : nota}</div> : null}
+        {sinCopia ? <div className="caja-nota" role="status">{tr("adjunto.sinCopia")}</div> : null}
         {/* Las imágenes pegadas vuelven tras un reinicio sólo hasta el tope del guardado: se avisa de las que no. */}
         {esVentana() && imagenesSinGuardar(adjuntos) > 0 && !errorCaja ? (
           <div className="caja-nota" role="status">

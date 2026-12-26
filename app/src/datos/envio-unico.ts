@@ -33,8 +33,9 @@ function guardar(lista: Pendiente[]) {
 }
 
 /** Huella corta del mensaje: en el almacenamiento no queda lo escrito. */
-function firmar(x: { texto: string; imagenes?: readonly { datos: string }[] }): string {
-  const s = JSON.stringify([x.texto, (x.imagenes ?? []).map((i) => i.datos)]);
+const firmar = (x: { texto: string; imagenes?: readonly { datos: string }[] }): string => huella(JSON.stringify([x.texto, (x.imagenes ?? []).map((i) => i.datos)]));
+
+export function huella(s: string): string {
   let a = 0x811c9dc5;
   let b = 5381;
   for (let i = 0; i < s.length; i++) {

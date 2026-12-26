@@ -75,6 +75,11 @@ export function sumarAdjuntos(antes: readonly Adjunto[], nuevos: readonly (Image
   return { lista, sobran: nuevos.length - entran.length };
 }
 
+/** Fotos que vuelven de lo guardado: entran todas (si sobran, el main lo dice al mandar; acá no se descarta nada callado). */
+export function restaurarImagenes(clave: string, imagenes: readonly Imagen[]) {
+  poner(clave, [...leerAdjuntos(clave), ...imagenes.map(({ tipo, datos }) => ({ tipo, datos, id: ++n }))]);
+}
+
 /** Agrega a la caja (ver `sumarAdjuntos`). Devuelve cuántas no entraron. */
 export function agregarAdjuntos(clave: string, nuevos: readonly (Imagen | Archivo)[]): number {
   const antes = leerAdjuntos(clave);

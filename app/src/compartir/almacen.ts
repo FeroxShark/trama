@@ -33,11 +33,14 @@ async function con<T>(modo: IDBTransactionMode, hacer: (s: IDBObjectStore) => ID
 /** Saca uno de los guardados. */
 export const soltar = (c: Compartido): Promise<unknown> => con("readwrite", (s) => s.delete(c.id) as IDBRequest<unknown>);
 
+/** Los que ya tienen chat elegido y esperan quedar a salvo: la hoja no los vuelve a ofrecer. */
+export const enEntrega = new Set<string>();
+
 /** El último compartido sin vencer y cuántos hay de antes. Borra los vencidos. */
 async function leer(): Promise<Pendiente | null> {
   const todos = (await con("readonly", (s) => s.getAll())) as Compartido[];
   for (const c of todos) if (!vigente(c)) await soltar(c);
-  const vivos = todos.filter((c) => vigente(c)).sort((a, b) => b.cuando - a.cuando);
+  const vivos = todos.filter((c) => vigente(c) && !enEntrega.has(c.id)).sort((a, b) => b.cuando - a.cuando);
   return vivos[0] ? { c: vivos[0], antes: vivos.length - 1 } : null;
 }
 

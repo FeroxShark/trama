@@ -5,13 +5,16 @@
 //   electron/borradores.ts); la trama nueva lo trae antes del primer render. Nada se guarda hasta haber traído lo
 //   de la vez anterior: la foto vacía lo pisaría.
 // - El navegador (el celular): lo escrito y la ruta de los archivos van a `localStorage` con cada cambio (hilo/cajas-locales.ts):
-//   el teléfono cierra la app sin avisar. Lo abierto, el scroll y las imágenes pegadas (pesan) van a `sessionStorage` al irse o
-//   esconderse: alcanza para una recarga, sola o a mano. Lo que no entró en `localStorage` también va ahí.
-import { agregarAdjuntos, esArchivo, esImagen, fotoAdjuntos, fotoArchivos, fotoImagenes, leerAdjuntos, reemplazarArchivos, type Archivo } from "./hilo/adjuntos";
+//   el teléfono cierra la app sin avisar. Las fotos, también las que están viajando, van a IndexedDB (datos/sin-mandar.ts). Lo abierto
+//   y el scroll van a `sessionStorage` al irse o esconderse: alcanza para una recarga, sola o a mano. Lo que no entró en `localStorage`
+//   o en IndexedDB también va ahí.
+import { agregarAdjuntos, esArchivo, esImagen, fotoAdjuntos, fotoArchivos, fotoImagenes, leerAdjuntos, reemplazarArchivos, restaurarImagenes, type Archivo } from "./hilo/adjuntos";
+import { acotarImagenes, type Imagen } from "../electron/imagenes";
+import { crearFotosGuardadas } from "./datos/sin-mandar";
 import { fotoBorradores, reemplazarBorrador } from "./hilo/borradores";
 import { almacenLocal, crearCajasLocales } from "./hilo/cajas-locales";
 import { alHaberCambios, huboCambio } from "./hilo/cambios";
-import { fotoGuardable, hayEnViaje, restaurarCaja } from "./hilo/envios-borrador";
+import { fotoGuardable, fotoImagenesSinMandar, hayEnViaje, restaurarCaja } from "./hilo/envios-borrador";
 import { crearEscribiendo } from "./hilo/escribiendo";
 import { crearImagenesGuardadas, type ImagenRef } from "./hilo/imagenes-guardadas";
 import { fotoScrolls, ponerScrolls } from "./hilo/scrollGuardado";
@@ -79,10 +82,12 @@ function aplicar(x: unknown) {
  * De a uno, y cada vez se escribe lo que ya entró: el que no quepa en el cupo del navegador queda afuera. Primero los archivos, que son
  * sólo una ruta (y sólo los de las cajas que no entraron en `localStorage`, `sueltas`).
  */
-function guardarAdjuntos(sueltas: (clave: string) => boolean) {
+function guardarAdjuntos(sueltas: (clave: string) => boolean, sinFotos: (clave: string) => boolean) {
   sessionStorage.removeItem(CLAVE_ADJUNTOS);
   const r: Record<string, unknown[]> = {};
-  const todos = fotoAdjuntos().flatMap(([clave, l]) => l.filter((a) => !esArchivo(a) || sueltas(clave)).map((a) => [clave, a] as const));
+  const archivos = fotoAdjuntos().flatMap(([clave, l]) => (sueltas(clave) ? l.filter(esArchivo).map((a) => [clave, a] as const) : []));
+  const fotos = Object.entries(fotoImagenesSinMandar()).flatMap(([clave, l]) => (sinFotos(clave) ? l.map((a) => [clave, a] as const) : []));
+  const todos: (readonly [string, Archivo | Imagen])[] = [...archivos, ...fotos];
   for (const [clave, a] of todos.sort((x, y) => Number(esArchivo(y[1])) - Number(esArchivo(x[1])))) {
     (r[clave] ??= []).push(a);
     try {
@@ -107,7 +112,9 @@ type Leida = { tipo: string; hash: string; datos: string };
 /** Lo escrito sin mandar en todas las cajas, y los archivos adjuntos (por ruta) de cada una. */
 function fotoDisco(imagenes: ReturnType<typeof crearImagenesGuardadas>): Record<string, Guardado> {
   const r: Record<string, Guardado> = fotoGuardable();
-  for (const [clave, refs] of Object.entries(imagenes.refs(fotoImagenes()))) r[clave] = { ...(r[clave] ?? { texto: "" }), imagenes: refs };
+  // Las que están viajando también: si Trama se cierra antes de la respuesta, vuelven con su texto.
+  const fotos = Object.fromEntries(Object.entries(fotoImagenesSinMandar()).map(([clave, l]) => [clave, acotarImagenes(l).entran]));
+  for (const [clave, refs] of Object.entries(imagenes.refs(fotos))) r[clave] = { ...(r[clave] ?? { texto: "" }), imagenes: refs };
   return r;
 }
 
@@ -172,6 +179,14 @@ export function traerVuelta(): Promise<void> | null {
       if (crudo) aplicar(JSON.parse(crudo));
       aplicarAdjuntos();
     } catch {}
+    const fotos = crearFotosGuardadas({ leer: fotoImagenesSinMandar, poner: restaurarImagenes });
+    // Los cambios de un mismo golpe (salir de la caja y empezar a viajar) se miran juntos, ya terminados.
+    let porMirar = false;
+    alHaberCambios(() => {
+      if (porMirar) return;
+      porMirar = true;
+      queueMicrotask(() => ((porMirar = false), fotos.guardar()));
+    });
     let reloj: ReturnType<typeof setTimeout> | null = null;
     const guardarCajas = () => {
       if (reloj) clearTimeout(reloj);
@@ -188,12 +203,13 @@ export function traerVuelta(): Promise<void> | null {
     const suelta = (clave: string) => !sueltas || sueltas.has(clave);
     const guardar = () => {
       guardarCajas();
+      fotos.guardar(); // lo que todavía no se miró queda como no guardado, y va también a `sessionStorage`
       try {
         const f = foto();
         if (f) sessionStorage.setItem(CLAVE, JSON.stringify({ ...f, borradores: f.borradores.filter(([clave]) => suelta(clave)) }));
       } catch {}
       try {
-        guardarAdjuntos(suelta);
+        guardarAdjuntos(suelta, (clave) => !fotos.guardada(clave));
       } catch {}
     };
     // `pagehide`: la recarga. Escondida: el teléfono puede descartar la pestaña sin avisar más.
@@ -206,7 +222,9 @@ export function traerVuelta(): Promise<void> | null {
     };
     addEventListener("storage", (e) => alDia(e.key));
     document.addEventListener("visibilitychange", () => (document.visibilityState === "hidden" ? guardar() : alDia(null)));
-    return null;
+    const traidas = fotos.abrir();
+    if (typeof indexedDB === "undefined") return null;
+    return Promise.race([traidas, new Promise<void>((r) => setTimeout(r, ESPERA_MS))]);
   }
   m.volver.alPedir(() => void m.volver.guardar(foto()).catch(() => {}));
 
