@@ -49,9 +49,37 @@ test("el almacén guarda en su archivo y otro arranque lo lee igual", async () =
   assert.equal("basura" in JSON.parse(readFileSync(archivo, "utf8")), false);
   const otro = almacenPendientes(archivo, escribir);
   assert.deepEqual(await otro.leer(), { q: { "9002": { op: "c", otra: "" } }, p: { "9011": { res: "anda", nota: "ok" } } });
-  // Mandar vacía lo mandado: el último que escribe gana.
-  await otro.guardar({ q: {}, p: {} });
+  // Una foto vacía (una pantalla de antes) no borra nada; mandar vacía lo mandado, de a uno.
+  assert.equal(await otro.guardar({ q: {}, p: {} }), false);
+  assert.equal(await otro.guardar({ cambios: true, q: { "9002": { op: null, hace: 0 } }, p: { "9011": { res: null, hace: 0 } } }), true);
   assert.deepEqual(await almacenPendientes(archivo, escribir).leer(), { q: {}, p: {} });
+});
+
+test("guardar junta por pregunta: gana lo tocado más tarde y lo borrado no revive, ni tras reiniciar", async () => {
+  const archivo = path.join(dir, "juntar.json");
+  let reloj = 1_000_000;
+  const uno = almacenPendientes(archivo, escribir, () => reloj);
+  // Dos pantallas a la vez, recién arrancado (antes de leer el archivo).
+  await Promise.all([uno.guardar({ cambios: true, q: { "1": { op: "a", hace: 0 } }, p: {} }), uno.guardar({ cambios: true, q: { "2": { op: "b", hace: 0 } }, p: {} })]);
+  assert.deepEqual(Object.keys((await uno.leer()).q), ["1", "2"]);
+  reloj += 10_000;
+  assert.equal(await uno.guardar({ cambios: true, q: { "1": { op: "c", hace: 20_000 } }, p: {} }), false, "más viejo que lo guardado");
+  await uno.guardar({ cambios: true, q: { "2": { op: null, hace: 0 } }, p: {} });
+  const otro = almacenPendientes(archivo, escribir, () => reloj);
+  assert.equal(await otro.guardar({ cambios: true, q: { "2": { op: "b", hace: 5_000 } }, p: {} }), false, "anterior al borrado");
+  assert.equal(await otro.guardar({ q: { "2": { op: "b", otra: "" } }, p: {} }), false, "la foto de una pantalla de antes");
+  // Lo mal formado no borra ni entra.
+  assert.equal(await otro.guardar({ cambios: true, q: { "1": {}, "x": { op: "a", hace: 0 } }, p: { "3": { res: "tal vez" } } }), false);
+  assert.deepEqual(await otro.leer(), { q: { "1": { op: "a", otra: "", hace: 10_000 } }, p: {} });
+});
+
+test("guardar por cambios no pasa de ITEMS_MAX: se va lo más viejo", async () => {
+  const a = almacenPendientes(path.join(dir, "tope.json"), escribir);
+  await a.guardar({ cambios: true, q: { "9999": { op: "a", hace: 60_000 } }, p: {} });
+  await a.guardar({ cambios: true, q: Object.fromEntries(Array.from({ length: ITEMS_MAX }, (_, i) => [String(i + 1), { op: "a", hace: 0 }])), p: {} });
+  const q = (await a.leer()).q;
+  assert.equal(Object.keys(q).length, ITEMS_MAX);
+  assert.equal("9999" in q, false);
 });
 
 test("un archivo roto, vacío o de otra versión se lee como vacío", async () => {

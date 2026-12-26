@@ -551,6 +551,17 @@ test("rutas: la tabla cubre todos los canales (núcleo, ventana, preload) y nada
   for (const c of nucleo.SOLO_VENTANA) assert.ok(c.startsWith("consumo:") || c.startsWith("borradores:") || nucleo.RUTAS[c] === "local", c);
 });
 
+test("pendientes: lo que guarda una pantalla se avisa a todas", async () => {
+  const vistos: string[] = [];
+  const soltar = nucleo.escuchar((canal) => void (canal === "pendientes:cambio" && vistos.push(canal)));
+  const guardar = (x: unknown) => nucleo.llamarRemoto("pendientes:guardar", [x], "celu");
+  await guardar({ cambios: true, q: { "1": { op: "a", hace: 0 } }, p: {} });
+  // Lo que no cambia nada no hace releer a nadie.
+  await guardar({ cambios: true, q: { "1": { op: "a", hace: 0 } }, p: {} });
+  soltar();
+  assert.equal(vistos.length, 1);
+});
+
 test("eventos: la tabla cubre todo lo que se difunde", () => {
   const raiz = path.join(import.meta.dirname, "..", "electron");
   const nombres = new Set<string>();

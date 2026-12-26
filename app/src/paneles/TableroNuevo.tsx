@@ -64,6 +64,8 @@ const nombreDe = (nombre: string) => nombre || t("pd.sinProyecto");
 
 /** Las capturas del kanban de siempre (`tablero`, `tablero-detalle`, …) abren la pestaña "Todo". */
 type Pestana = "esperan" | "repasar" | "todo";
+/** Lo que puede tener de viejo una lectura del tablero (el main la recuerda unos segundos). */
+const MARGEN_LECTURA_MS = 10_000;
 const TAB = { esperan: "pd.tabEsperan", repasar: "rp.tab", todo: "pd.tabTodo" } as const;
 const PESTANA0: Pestana = MODO.captura === "tablero-nuevo-repasar" ? "repasar" : MODO.variante === "todo" || (!!MODO.captura?.startsWith("tablero") && !MODO.captura.startsWith("tablero-nuevo")) ? "todo" : "esperan";
 
@@ -82,6 +84,8 @@ export function TableroNuevo({ todo, carpetas, lideres, alRedactar, avisar }: Pr
   const [limpiando, setLimpiando] = useState(MODO.captura === "tablero-nuevo-limpiar");
   const [limpieza, setLimpieza] = useState<Resultado | null>(null);
   const tocado = useTocado();
+  /** De cuándo es el tablero que se ve: podar con uno guardado o viejo no suelta lo que otra pantalla contestó después. */
+  const [leidoEn, setLeidoEn] = useState(0);
   // Celular: «Limpiar» y las opciones del kanban se juntan en un «⋯» (ver `tablero-mas.ts`).
   const angosto = useAngosto();
   const [masAbierto, setMasAbierto] = useState(MODO.captura === "tablero" && MODO.variante === "mas");
@@ -111,10 +115,12 @@ export function TableroNuevo({ todo, carpetas, lideres, alRedactar, avisar }: Pr
 
   const leer = () => {
     const n = ++pedidas.current;
+    const desde = Date.now() - MARGEN_LECTURA_MS;
     return fuenteTablero.leer().then(
       (nuevo) => {
         if (n !== pedidas.current) return;
         setDatos(nuevo);
+        setLeidoEn(desde);
         setErrorLeer(null);
         abrirPedido(nuevo);
       },
@@ -138,8 +144,8 @@ export function TableroNuevo({ todo, carpetas, lideres, alRedactar, avisar }: Pr
   const proyectos = useMemo(() => (datos ? armarProyectos(datos, Date.now()) : []), [datos]);
   // Lo que ya no espera (se cerró, se movió, ya se mandó) deja de figurar entre lo tocado.
   useEffect(() => {
-    if (datos) podarTocado(proyectos);
-  }, [datos, proyectos, tocado]);
+    if (datos) podarTocado(proyectos, leidoEn);
+  }, [datos, leidoEn, proyectos, tocado]);
 
   // Las ideas viejas de la pestaña «Repasar»: acá, porque su número se ve en la pestaña.
   const ideas = useQuedan(datos);

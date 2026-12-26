@@ -614,7 +614,7 @@ export type Main = {
     alCambiar(fn: () => void): Soltar;
   };
   /** Lo que el usuario tocó en el tablero nuevo y todavía no mandó (electron/pendientes.ts), sin validar. */
-  pendientes: { leer(): Promise<unknown>; guardar(x: unknown): Promise<void> };
+  pendientes: { leer(): Promise<unknown>; guardar(x: unknown): Promise<void>; alCambiar(fn: () => void): Soltar };
   /** Quién está compactando su contexto (electron/compactando.ts): id → epoch (s) desde cuándo, sin validar. */
   compactando: { leer(): Promise<unknown>; alCambiar(fn: (c: unknown) => void): Soltar };
   /** Los subagentes de cada sesión con proceso (electron/subagentes.ts): sesión → lista, sin validar; y el informe entero de uno. */

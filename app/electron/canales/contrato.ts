@@ -336,6 +336,7 @@ export const CANALES = [
   ["tablero:cambio", "on"],
   ["pendientes:leer", "invoke"],
   ["pendientes:guardar", "invoke"],
+  ["pendientes:cambio", "on"],
   ["compactando:leer", "invoke"],
   ["compactando:cambio", "on"],
   ["subagentes:leer", "invoke"],

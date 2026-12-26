@@ -1,7 +1,8 @@
 // Lo que el usuario tocó en el tablero nuevo y todavía no mandó (src/datos/pendientes.ts, `Respuestas`). Vive
 // afuera del componente porque el panel se vuelve a montar cada vez que se abre, y en el main
-// (`$HILOS_STATE/pendientes.json`, electron/pendientes.ts) para sobrevivir a un reinicio. Se carga una vez;
-// cada cambio se guarda con un respiro (no por tecla) y al cerrar la ventana. En capturas y bench es sólo memoria.
+// (`$HILOS_STATE/pendientes.json`, electron/pendientes.ts) para sobrevivir a un reinicio. Puede haber otra pantalla
+// a la vez (el celular): se manda sólo lo que cambió, con su antigüedad, y se vuelve a leer cuando el main avisa.
+// Cada cambio se guarda con un respiro (no por tecla) y al cerrar la ventana. En capturas y bench es sólo memoria.
 import { useSyncExternalStore } from "react";
 import { MODO } from "../modo";
 import { main } from "../puente";
@@ -11,45 +12,129 @@ import { OTRA, desdeDisco, podar, preguntaContestada, pruebaContestada, vacias, 
 export { desdeDisco };
 
 const GUARDAR_MS = 300;
+const LADOS = ["q", "p"] as const;
+type Lado = (typeof LADOS)[number];
+/** Una respuesta que cambió acá (`valor: null`, se borró) y cuándo. */
+type Cambio = { lado: Lado; id: string; valor: RespPregunta | RespPrueba | null; en: number };
+type Mapa = Record<string, RespPregunta | RespPrueba>;
 
 let estado: Respuestas = vacias();
 let pedido = false;
-let sucio = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** Lo que falta mandar y lo que está viajando, por `q:<id>` / `p:<id>`: manda sobre lo que se lea mientras tanto. */
+let porMandar = new Map<string, Cambio>();
+let viajando: Map<string, Cambio> | null = null;
+/** Cuándo se tocó cada respuesta (reloj de esta pantalla); sin dato, es de antes de que se anotara. */
+const horas = new Map<string, number>();
+let lecturas = 0;
 const oyentes = new Set<() => void>();
 const enDisco = !MODO.fixtures && !!main;
 
 const avisar = () => oyentes.forEach((f) => f());
-const poner = (r: Respuestas) => {
-  estado = r;
-  avisar();
-  if (enDisco) {
-    sucio = true;
-    clearTimeout(timer);
-    timer = setTimeout(guardar, GUARDAR_MS);
-  }
-};
 
-/** Sólo lo contestado: una pregunta sin opción o una "otra" vacía no se guarda. */
-function paraGuardar(r: Respuestas) {
-  const q: Record<string, RespPregunta> = {};
-  const p: Record<string, RespPrueba> = {};
-  for (const [id, x] of Object.entries(r.q)) if (preguntaContestada(x)) q[id] = x;
-  for (const [id, x] of Object.entries(r.p)) if (pruebaContestada(x)) p[id] = x;
-  return { q, p };
+/** Sólo lo contestado se guarda: una pregunta sin opción o una "otra" vacía no. */
+const contestada = (lado: Lado, x: RespPregunta | RespPrueba | undefined) =>
+  x && (lado === "q" ? preguntaContestada(x as RespPregunta) : pruebaContestada(x as RespPrueba)) ? x : null;
+
+/** Pone lo nuevo y anota qué cambió, con la hora `en`. */
+function poner(r: Respuestas, en = Date.now()) {
+  const antes = estado;
+  estado = r;
+  for (const lado of LADOS) {
+    const a = antes[lado] as Mapa;
+    const b = r[lado] as Mapa;
+    for (const id of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if (a[id] === b[id]) continue;
+      const valor = contestada(lado, b[id]);
+      // Un borrador sin contestar (ni ahora ni antes) no sale de esta pantalla.
+      if (!valor && !contestada(lado, a[id])) continue;
+      porMandar.set(`${lado}:${id}`, { lado, id, valor, en });
+      horas.set(`${lado}:${id}`, en);
+    }
+  }
+  avisar();
+  if (enDisco && porMandar.size) programar();
 }
 
-function guardar() {
+function programar() {
   clearTimeout(timer);
-  if (!sucio || !main) return;
-  sucio = false;
-  void main.pendientes.guardar(paraGuardar(estado)).catch(() => {
-    sucio = true;
-  });
+  timer = setTimeout(() => guardar(), GUARDAR_MS);
+}
+
+/** Lo que viaja: cada cambio con su antigüedad (`hace`), que no depende de que los relojes coincidan. */
+function mensaje(lote: Map<string, Cambio>) {
+  const q: Record<string, object> = {};
+  const p: Record<string, object> = {};
+  const ahora = Date.now();
+  for (const c of lote.values()) (c.lado === "q" ? q : p)[c.id] = { ...(c.valor ?? (c.lado === "q" ? { op: null } : { res: null })), hace: Math.max(0, ahora - c.en) };
+  return { cambios: true, q, p };
+}
+
+/** De a un envío por vez, para que lleguen en orden; `yaMismo` (al cerrar) no espera al anterior. */
+function guardar(yaMismo = false) {
+  clearTimeout(timer);
+  if (!porMandar.size || !main || (viajando && !yaMismo)) return;
+  const lote = porMandar;
+  porMandar = new Map();
+  viajando = new Map([...(viajando ?? []), ...lote]);
+  void main.pendientes.guardar(mensaje(lote)).then(
+    () => {
+      viajando = null;
+      if (porMandar.size) programar();
+      // Lo que se mandó pudo perder contra algo más nuevo de otra pantalla: se mira cómo quedó.
+      if ([...lote.values()].some((c) => c.valor)) releer();
+    },
+    () => {
+      viajando = null;
+      // Vuelve a la fila (sin pisar lo que se tocó después); se reintenta con el próximo cambio o lectura.
+      porMandar = new Map([...lote, ...porMandar]);
+    },
+  );
+}
+
+/** Lo leído del main, con lo que todavía no llegó allá encima y los borradores de esta pantalla. */
+function aplicar(x: unknown) {
+  const nuevo = desdeDisco(x);
+  const crudo = (x ?? {}) as Partial<Record<Lado, Record<string, { hace?: unknown }>>>;
+  const ahora = Date.now();
+  horas.clear();
+  for (const lado of LADOS)
+    for (const id of Object.keys(nuevo[lado])) {
+      const hace = crudo[lado]?.[id]?.hace;
+      if (typeof hace === "number") horas.set(`${lado}:${id}`, ahora - hace);
+    }
+  for (const c of [...(viajando?.values() ?? []), ...porMandar.values()]) {
+    const m = nuevo[c.lado] as Mapa;
+    if (c.valor) m[c.id] = c.valor;
+    else delete m[c.id];
+    horas.set(`${c.lado}:${c.id}`, c.en);
+  }
+  let cambio = false;
+  for (const lado of LADOS) {
+    const a = estado[lado] as Mapa;
+    const b = nuevo[lado] as Mapa;
+    for (const [id, v] of Object.entries(a)) if (!(id in b) && !contestada(lado, v)) b[id] = v;
+    const ids = Object.keys(b);
+    cambio ||= ids.length !== Object.keys(a).length || ids.some((id) => JSON.stringify(a[id]) !== JSON.stringify(b[id]));
+  }
+  if (!cambio) return;
+  estado = nuevo;
+  avisar();
+}
+
+/** Vuelve a leer lo guardado; de dos lecturas en viaje sólo vale la última. */
+function releer() {
+  const n = ++lecturas;
+  void main!.pendientes
+    .leer()
+    .then((x) => {
+      if (n === lecturas) aplicar(x);
+    })
+    .catch(() => {});
 }
 
 // Lo mismo que hace `volver.ts` con lo suyo: al recargar o cerrar, lo que esté esperando el respiro se va ya.
-if (typeof addEventListener === "function") addEventListener("pagehide", guardar);
+if (typeof addEventListener === "function") addEventListener("pagehide", () => guardar(true));
 
 /** Para las capturas del proyecto abierto y del chat: un poco de todo contestado (items de `pendientesFijos`). */
 export function muestraTocada(): Respuestas {
@@ -66,23 +151,20 @@ export function muestraTocada(): Respuestas {
 }
 const deMuestra = () => (MODO.captura === "tablero-nuevo-proyecto" || MODO.captura === "tablero-nuevo-chat" || MODO.captura === "tablero-nuevo-avisar" ? muestraTocada() : vacias());
 
-/** Trae lo guardado, una sola vez; lo que se tocó mientras tanto manda sobre lo viejo. */
+/** Trae lo guardado (cada vez que se abre el tablero) y, desde la primera, lo que cambie en otra pantalla. */
 export function cargarTocado(): void {
-  if (pedido) return;
+  const primera = !pedido;
   pedido = true;
   if (!enDisco) {
+    if (!primera) return;
     estado = deMuestra();
     avisar();
     return;
   }
-  void main!.pendientes
-    .leer()
-    .then((x) => {
-      const viejo = desdeDisco(x);
-      estado = { q: { ...viejo.q, ...estado.q }, p: { ...viejo.p, ...estado.p } };
-      avisar();
-    })
-    .catch(() => {});
+  if (primera) main!.pendientes.alCambiar(releer);
+  // Lo que no se pudo mandar (sin red) se reintenta.
+  guardar();
+  releer();
 }
 
 export const tocadoAhora = () => estado;
@@ -107,8 +189,23 @@ export function soltarTocado(ids: ReadonlySet<ItemId>): void {
   poner({ q: sin(estado.q), p: sin(estado.p) });
 }
 
-/** Con el tablero recién leído: lo que ya no espera (se cerró, se movió, ya se mandó) deja de figurar. */
-export function podarTocado(ps: readonly ProyectoPend[]): void {
+/**
+ * Con el tablero leído en `leidoEn`: lo que ya no espera (se cerró, se movió, ya se mandó) deja de figurar. Lo tocado
+ * después de esa lectura se queda: otra pantalla pudo contestar un item que este tablero todavía no tenía.
+ */
+export function podarTocado(ps: readonly ProyectoPend[], leidoEn: number): void {
   const n = podar(estado, ps);
-  if (n !== estado) poner(n);
+  if (n === estado) return;
+  const queda: Respuestas = { q: { ...n.q }, p: { ...n.p } };
+  let sacadas = 0;
+  for (const lado of LADOS) {
+    const m = queda[lado] as Mapa;
+    for (const [id, v] of Object.entries(estado[lado] as Mapa)) {
+      if (id in m) continue;
+      if (contestada(lado, v) && (horas.get(`${lado}:${id}`) ?? 0) >= leidoEn) m[id] = v;
+      else sacadas++;
+    }
+  }
+  // El borrado lleva la hora del tablero: si el main tiene algo más nuevo, no lo pierde.
+  if (sacadas) poner(queda, leidoEn);
 }

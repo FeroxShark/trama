@@ -3375,7 +3375,10 @@ export function armarNucleo() {
   const escribirPendientes = textoConReintento((json) => escribirAtomico(path.join(ESTADO, "pendientes.json"), json), { fallo: silencio("pendientes") });
   const pendientes = almacenPendientes(path.join(ESTADO, "pendientes.json"), (_a, json) => escribirPendientes(json));
   manejar("pendientes:leer", () => pendientes.leer());
-  manejar("pendientes:guardar", (_e, x: unknown) => pendientes.guardar(x));
+  manejar("pendientes:guardar", async (_e, x: unknown) => {
+    // Las otras pantallas (la PC, el celular) lo ven sin recargar.
+    if (await pendientes.guardar(x)) enviar("pendientes:cambio", null);
+  });
   manejar("tablero:mover", (_e, id: unknown, columna: unknown) => escribe(tablero.mover(id, columna)));
   manejar("tablero:cerrar", (_e, id: unknown) => escribe(tablero.cerrar(id)));
   manejar("tablero:tirar", (_e, id: unknown) => escribe(tablero.tirar(id)));

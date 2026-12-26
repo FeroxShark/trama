@@ -458,6 +458,8 @@ const puente = {
   pendientes: {
     leer: (): Promise<unknown> => invocar("pendientes:leer"),
     guardar: (x: unknown): Promise<void> => invocar("pendientes:guardar", x),
+    /** Otra pantalla (o ésta) cambió lo guardado. */
+    alCambiar: oir("pendientes:cambio"),
   },
   /** Quién está compactando su contexto (electron/compactando.ts): id → desde cuándo. */
   compactando: {
