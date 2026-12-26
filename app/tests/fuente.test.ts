@@ -43,7 +43,7 @@ const guardado = new Map<string, string>();
 Object.assign(globalThis, {
   location: { search: "?fixtures=0" },
   localStorage: { getItem: (k: string) => guardado.get(k) ?? null, setItem: (k: string, v: string) => void guardado.set(k, v) },
-  window: { hilos: { hilos: { leer, guardados: async () => null, alCambiar: sinSoltar, alEvento: sinSoltar }, trama, lider: { mandar: enviar, mandarYa: enviar, encolar: enviar } } },
+  window: { hilos: { hilos: { leer, guardados: async () => null, alCambiar: sinSoltar, alEvento: sinSoltar }, trama, lider: { mandar: enviar, mandarYa: enviar, encolar: enviar, rebobinar: enviar }, programados: { programar: enviar } } },
 });
 
 const { fuente, planDiaValido, reporteValido } = await import("../src/datos/fuente.ts");
@@ -201,4 +201,31 @@ test("envío único: dos «dale» a la vez llevan claves distintas; tras recarga
   for (const mal of red.colgados.splice(0)) mal(new Error("Failed to fetch"));
   await assert.rejects(p);
   await assert.rejects(q);
+});
+
+test("envío único: programar y «Volver acá» reintentados tras un corte llevan la clave del primero", async () => {
+  const base = { sid: "s5", texto: "después", modelo: "m", effort: "high" };
+  const programar = async (cuando: number, escrito: string, falla: boolean) => {
+    red.cortada = falla;
+    await fuente.programar({ ...base, cuando, escrito }).catch(() => {});
+    red.cortada = false;
+    return envios.at(-1)!;
+  };
+  const a = await programar(1_000_000, "en 1 h", true);
+  const b = await programar(1_005_000, "en 1 h", true);
+  assert.ok(a.clave);
+  assert.equal(b.clave, a.clave, "«en 1 h» cae un poco después, y es el mismo pedido");
+  assert.equal("escrito" in b, false, "lo escrito no viaja");
+  assert.notEqual((await programar(2_000_000, "en 3 h", false)).clave, a.clave, "otra hora es otro mensaje");
+
+  const volver = async (uuid: string, falla: boolean) => {
+    red.cortada = falla;
+    await fuente.liderRebobinar("s5", uuid, { texto: "desde acá", modelo: "m", effort: "high" }, true).catch(() => {});
+    red.cortada = false;
+    return envios.at(-1)!.clave;
+  };
+  const v = await volver("u1", true);
+  assert.ok(v);
+  assert.equal(await volver("u1", true), v);
+  assert.notEqual(await volver("u2", false), v, "otro punto es otro pedido");
 });

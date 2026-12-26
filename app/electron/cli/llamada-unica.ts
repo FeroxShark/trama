@@ -3,7 +3,7 @@
 //    tiempo, la cancelaron, se cerró el chat) se guarda, y la misma llamada otra vez la vuelve a usar. Con respuesta se olvida: pedir
 //    lo mismo de nuevo ya es a propósito;
 //  - `porClaveUnica`, del lado del motor (nucleo.ts): una clave repetida devuelve lo que creó la primera, esté lista o en curso.
-// Lo prueba tests/mcp-trama.test.ts.
+// Lo prueba tests/mcp-trama.test.ts. Lo que además sobrevive a un reinicio (`clavesEnDisco`): tests/envio-corte.test.ts.
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -113,5 +113,50 @@ export function porClaveDeLider(ahora: () => number = Date.now) {
     if (vistas.size > TOPE_ENVIOS) vistas.delete(vistas.keys().next().value!);
     p.catch(() => vistas.get(clave) === esta && vistas.delete(clave));
     return { p, repetida: false };
+  };
+}
+
+export type ClavesEnDisco = {
+  /** Lo que creó el envío con esa clave, si todavía se recuerda. */
+  buscar(clave: unknown): Promise<string | undefined>;
+  anotar(clave: unknown, creado: string): Promise<void>;
+};
+
+/**
+ * Las claves de los envíos que crearon algo (un chat nuevo), con lo que crearon: en disco, porque la aplicación de la PC se puede
+ * reiniciar antes de contestar. Con el mismo tope y vencimiento que en memoria. Es sólo una defensa contra el duplicado: un archivo
+ * roto, vacío o que no se puede leer o escribir no impide mandar. `escribir` tiene que ser atómico.
+ */
+export function clavesEnDisco(deps: { leer: () => Promise<string | null>; escribir: (json: string) => Promise<void>; fallo?: (e: unknown) => void; ahora?: () => number }): ClavesEnDisco {
+  const ahora = deps.ahora ?? Date.now;
+  type Anotada = { clave: string; creado: string; ts: number };
+  const sirve = (x: unknown): x is Anotada => {
+    const a = x as Partial<Anotada> | null;
+    return typeof a?.clave === "string" && typeof a.creado === "string" && !!a.creado && typeof a.ts === "number";
+  };
+  const valida = (clave: unknown): clave is string => typeof clave === "string" && !!clave && clave.length <= 100;
+  let cargadas: Promise<Anotada[]> | null = null;
+  const cargar = () =>
+    (cargadas ??= deps.leer().then((json) => {
+      const j = JSON.parse(json || "{}") as { envios?: unknown } | null;
+      return Array.isArray(j?.envios) ? j.envios.filter(sirve) : [];
+    }).catch((e) => {
+      deps.fallo?.(e);
+      return [];
+    }));
+  const vigentes = (l: Anotada[]) => l.filter((a) => ahora() - a.ts <= VIGENCIA_LLAMADA_MS);
+  return {
+    async buscar(clave) {
+      if (!valida(clave)) return undefined;
+      return vigentes(await cargar()).find((a) => a.clave === clave)?.creado;
+    },
+    async anotar(clave, creado) {
+      if (!valida(clave)) return;
+      const lista = await cargar();
+      // En el mismo arreglo, sin esperar en el medio: dos anotaciones a la vez no se pisan.
+      lista.splice(0, lista.length, ...vigentes(lista).filter((a) => a.clave !== clave), { clave, creado, ts: ahora() });
+      lista.splice(0, lista.length - TOPE_ENVIOS);
+      await deps.escribir(JSON.stringify({ version: 1, envios: lista })).catch((e) => deps.fallo?.(e));
+    },
   };
 }

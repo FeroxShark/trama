@@ -379,7 +379,7 @@ export interface Fuente {
    * que se va de la barra hasta una hora. Viven en el main (guardados: un reinicio no los pierde). Rechazan si el pedido no sirve.
    */
   programados(): Promise<EstadoProgramados>;
-  programar(x: { sid: string; texto: string; cuando: number; modelo: string; effort: string; modo?: string; nombre?: string }): Promise<void>;
+  programar(x: { sid: string; texto: string; cuando: number; modelo: string; effort: string; modo?: string; nombre?: string; escrito?: string }): Promise<void>;
   programadoQuitar(id: number): Promise<void>;
   programadoReprogramar(id: number, cuando: number): Promise<void>;
   posponerLider(sid: string, hasta: number, nombre?: string): Promise<void>;
@@ -3790,7 +3790,8 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     });
   },
   async liderRebobinar(sid, uuid, x, previa) {
-    return m.lider.rebobinar({ sid, uuid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, ...(previa ? { previa } : {}) }).catch((e) => {
+    const destino = JSON.stringify(["volver", sid, uuid, x.modelo, x.effort]);
+    return envioUnico(destino, x, (clave) => m.lider.rebobinar({ sid, uuid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, ...(previa ? { previa } : {}), clave })).catch((e) => {
       throw new Error(mensaje(e));
     });
   },
@@ -4149,8 +4150,10 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     const a = avisoProgramados(await m.programados.leer().catch(() => null));
     return a ? { mensajes: a.mensajes, pospuestos: a.pospuestos, ...(a.roto === true ? { roto: true } : {}) } : { mensajes: [], pospuestos: [] };
   },
-  async programar(x) {
-    await m.programados.programar(x).catch((e) => {
+  async programar({ escrito, ...x }) {
+    // La hora va como se escribió: «en 1 h», otra vez, cae unos segundos después y sigue siendo el mismo pedido.
+    const destino = JSON.stringify(["programar", x.sid, escrito ?? x.cuando, x.modelo, x.effort, x.modo]);
+    await envioUnico(destino, x, (clave) => m.programados.programar({ ...x, clave })).catch((e) => {
       throw new Error(mensaje(e));
     });
   },

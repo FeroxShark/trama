@@ -213,7 +213,7 @@ export type Main = {
      * Editar / Volver acá: sigue desde el mensaje `uuid` con `texto` (electron/lider.ts, `rebobinar`). Devuelve `null`, o el sid
      * del líder nuevo si el punto era anterior a una compactación (`previa`): ahí se sigue en una copia, no en el mismo líder.
      */
-    rebobinar(x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; previa?: boolean }): Promise<string | null>;
+    rebobinar(x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; previa?: boolean; clave?: string }): Promise<string | null>;
     /** Ramificar: un líder nuevo con la conversación hasta el mensaje `uuid`; devuelve su sid. */
     ramificar(x: { sid: string; uuid: string; modelo: string; effort: string }): Promise<string>;
     /** «Seguir con otro modelo»: un líder nuevo con el resumen de traspaso de éste como primer mensaje; devuelve su sid. */
@@ -275,7 +275,7 @@ export type Main = {
   /** Mensajes programados y conversaciones pospuestas (electron/programados.ts); lo que llega va sin validar. */
   programados: {
     leer(): Promise<unknown>;
-    programar(x: { sid: string; texto: string; cuando: number; modelo: string; effort: string; modo?: string; nombre?: string }): Promise<void>;
+    programar(x: { sid: string; texto: string; cuando: number; modelo: string; effort: string; modo?: string; nombre?: string; clave?: string }): Promise<void>;
     quitar(id: number): Promise<void>;
     reprogramar(x: { id: number; cuando: number }): Promise<void>;
     posponer(x: { sid: string; hasta: number; nombre?: string }): Promise<void>;

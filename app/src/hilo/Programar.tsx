@@ -152,7 +152,7 @@ export function Programar({ sid, nombre, texto, conAdjuntos, modelo, effort, mod
     setHaciendo(true);
     setError(null);
     try {
-      await fuente.programar({ sid, texto: texto1, cuando: mensajeHora.cuando, modelo, effort, nombre, ...(modo ? { modo } : {}) });
+      await fuente.programar({ sid, texto: texto1, cuando: mensajeHora.cuando, escrito: horaMsg.trim(), modelo, effort, nombre, ...(modo ? { modo } : {}) });
       setNota(tr("progr.programado", { cuando: cuandoTxt(mensajeHora.cuando) }));
       setHoraMsg("");
       alProgramado();

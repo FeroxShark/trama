@@ -166,7 +166,7 @@ import { identidadDe } from "./identidad.ts";
 import { leerMaquinas, SOLA, type Maquina } from "./maquinas-config.ts";
 import { escribirMaquinas, vistaMaquinas } from "./maquinas-escribir.ts";
 import { listarEquipos } from "./maquinas-equipos.ts";
-import { porClaveDeLider, porClaveUnica } from "./cli/llamada-unica.ts";
+import { clavesEnDisco, porClaveDeLider, porClaveUnica } from "./cli/llamada-unica.ts";
 import { CANAL_WORKERS, compatible, HUELLA, PROTOCOLO, RUTAS, type Encargo, type MotivoWorkers, type Saludo } from "./maquinas-contrato.ts";
 import { armarClienteMaquina, type ClienteMaquina, type EstadoMaquina, type OpcionesMaquina } from "./maquina-cliente.ts";
 import { pedidosRemotos, type AvisoRemoto, type OpcionesPedidos, type PedidoRemoto, type Recibo, type Respuesta } from "./workers-remotos.ts";
@@ -2855,26 +2855,41 @@ export function armarNucleo() {
   // Lo que manda la persona lleva una `clave` por mensaje (src/datos/envio-unico.ts): si la red se cortó y lo reintenta, por cualquiera de
   // los tres canales, no entra dos veces; con `lider:nuevo` no abre dos chats. Sin clave (una ventana vieja) todo sigue como antes.
   const envios = porClaveDeLider();
+  // La ventana ya dibujó el reintento como un turno nuevo: si no hay ninguno corriendo se lo cierra, y relee la conversación.
+  const cerrarRepetido = (de: string) => {
+    const proc = lider.procDe(de);
+    if (proc?.ocupado) return;
+    enviar("lider:evento", { sid: de, e: { tipo: "estado", ocupado: false, vivo: !!proc } });
+    enviar("lider:evento", { sid: de, e: { tipo: "fin" } });
+  };
   const unaVez = <T>(x: { sid?: unknown; clave?: unknown }, hacer: () => Promise<T>): Promise<T> => {
     const sid = String(x?.sid);
     const { p, repetida } = envios(sid, x?.clave, hacer);
     if (!repetida) return p;
     return p.then((r) => {
-      // La ventana ya dibujó el reintento como un turno nuevo: si no hay ninguno corriendo se lo cierra, y relee la conversación.
-      const de = typeof r === "string" && r ? r : sid;
-      const proc = lider.procDe(de);
-      if (!proc?.ocupado) {
-        enviar("lider:evento", { sid: de, e: { tipo: "estado", ocupado: false, vivo: !!proc } });
-        enviar("lider:evento", { sid: de, e: { tipo: "fin" } });
-      }
+      cerrarRepetido(typeof r === "string" && r ? r : sid);
       return r;
     });
   };
+  // Las claves que abrieron un chat quedan además en disco: la aplicación se puede reiniciar antes de contestar.
+  const archivoNuevos = path.join(ESTADO, "envios-nuevos.json");
+  const chatsNuevos = clavesEnDisco({
+    leer: () => leerSiEsta(archivoNuevos),
+    escribir: (json) => escribirAtomico(archivoNuevos, json, { firme: true }),
+    fallo: silencio("envios-nuevos"),
+  });
   // Todavía no hay líder: la clave de un chat nuevo vale en un casillero propio.
   manejar("lider:nuevo", (_e, x: { modelo: string; effort: string; texto: string; imagenes?: unknown; modo?: string; rol?: string; carpeta?: unknown; auto?: unknown; cuenta?: unknown; ultracode?: unknown; fast?: unknown; clave?: unknown }) =>
-    unaVez({ sid: "nuevo", clave: x?.clave }, () =>
-      lider.nuevo({ modelo: x?.modelo, effort: x?.effort, texto: x?.texto, imagenes: x?.imagenes, modo: x?.modo, rol: x?.rol, carpeta: x?.carpeta, auto: x?.auto, cuenta: x?.cuenta, ultracode: x?.ultracode, fast: x?.fast }),
-    ),
+    unaVez({ sid: "nuevo", clave: x?.clave }, async () => {
+      const antes = await chatsNuevos.buscar(x?.clave);
+      if (antes) {
+        cerrarRepetido(antes);
+        return antes;
+      }
+      const sid = await lider.nuevo({ modelo: x?.modelo, effort: x?.effort, texto: x?.texto, imagenes: x?.imagenes, modo: x?.modo, rol: x?.rol, carpeta: x?.carpeta, auto: x?.auto, cuenta: x?.cuenta, ultracode: x?.ultracode, fast: x?.fast });
+      await chatsNuevos.anotar(x?.clave, sid);
+      return sid;
+    }),
   );
   manejar("lider:mandar", (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; empezar?: unknown; preguntas?: unknown; clave?: unknown }) => unaVez(x, async () => {
     sinContestar.cancelar(String(x?.sid));
@@ -2891,7 +2906,7 @@ export function armarNucleo() {
     return lider.mandarDirecto({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, ...nota });
   }));
   // Editar y Volver acá: seguir desde un mensaje anterior de la conversación (`lider.rebobinar`); Ramificar: un líder nuevo hasta ese mensaje.
-  manejar("lider:rebobinar", async (_e, x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; previa?: boolean }) => {
+  manejar("lider:rebobinar", (_e, x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; previa?: boolean; clave?: unknown }) => unaVez(x, async () => {
     sinContestar.cancelar(String(x?.sid));
     escribioPersona(String(x?.sid));
     verEspera(String(x?.sid));
@@ -2902,7 +2917,7 @@ export function armarNucleo() {
       if (k >= 0) lider.preguntasChat.quitar(String(x?.sid), new Set(ms.slice(k + 1).flatMap((m) => (m.det ?? []).flatMap((q) => q.id ?? []))));
     }
     return lider.rebobinar({ sid: x?.sid, uuid: x?.uuid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, previa: x?.previa });
-  });
+  }));
   manejar("lider:ramificar", (_e, x: { sid: string; uuid: string; modelo: string; effort: string }) =>
     lider.ramificar({ sid: x?.sid, uuid: x?.uuid, modelo: x?.modelo, effort: x?.effort }),
   );
@@ -3253,7 +3268,10 @@ export function armarNucleo() {
   manejar("lider:colaYa", (_e, x: { sid: string; cortar?: boolean }) => void cola.ya(String(x?.sid), x?.cortar === true));
   // Mensajes programados y conversaciones pospuestas (programados.ts).
   manejar("programados:leer", () => programados.estado());
-  manejar("programados:programar", (_e, x: Parameters<typeof programados.programar>[0]) => programados.programar(x ?? ({} as never)).then(() => undefined));
+  // Sin `unaVez`: programar no dibuja ningún turno que haya que cerrar en el reintento.
+  manejar("programados:programar", (_e, x: Parameters<typeof programados.programar>[0] & { clave?: unknown }) =>
+    envios(`programar:${String(x?.sid)}`, x?.clave, () => programados.programar(x ?? ({} as never)).then(() => undefined)).p,
+  );
   manejar("programados:quitar", (_e, id: unknown) => programados.quitar(id));
   manejar("programados:reprogramar", (_e, x: { id: unknown; cuando: unknown }) => programados.reprogramar(x?.id, x?.cuando));
   manejar("programados:posponer", (_e, x: { sid: unknown; hasta: unknown; nombre?: unknown }) => programados.posponer(x?.sid, x?.hasta, x?.nombre));
