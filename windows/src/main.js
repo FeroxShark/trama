@@ -189,6 +189,7 @@ function mostrarAsistente() {
 let limpiezaProgramada = false;
 function cargarMotor(url) {
   enMotor = true;
+  versionAnterior.darTiempo();
   // Una vez por arranque, con la ventana ya andando: lo que esta versión dejó de usar y es seguro de quitar solo.
   if (!limpiezaProgramada) {
     limpiezaProgramada = true;
@@ -217,6 +218,7 @@ function correrAsistente() {
   if (!ocupado) {
     ocupado = asistente
       .avanzar((e) => {
+        versionAnterior.darTiempo();
         enviar("asistente:evento", e);
       })
       .then(
@@ -225,6 +227,7 @@ function correrAsistente() {
             cargarMotor(r.url);
             return { listo: true };
           }
+          versionAnterior.pausar();
           // Al llegar a algo que espera a la persona (o cambiar lo que se ve), el asistente pasa al frente;
           // el sondeo que repite lo mismo cada pocos segundos no vuelve a robar el foco.
           const marca = `${r.espera}:${r.info?.detectado ?? ""}`;
@@ -294,6 +297,14 @@ const versionAnterior = crearVersionAnterior({
   log,
   // La vuelta a una versión anterior queda en el archivo de salud que lee el canal `salud:eventos` del motor.
   anotarSalud: (e) => salud.anotar(salud.archivoSalud(rutasNativas), e),
+});
+
+// La página de Trama avisa que dibujó (app/src/avisar-dibujada.ts, por preload.js): recién ahí la versión es buena. Una sola vez.
+let paginaDibujada = false;
+ipcMain.on("pagina:dibujada", (e) => {
+  if (paginaDibujada || !ventana || ventana.isDestroyed() || e.sender !== ventana.webContents) return;
+  paginaDibujada = true;
+  void versionAnterior.alVentanaLista();
 });
 
 // Lo de la pantalla de la PC (ventana.js): la página lo pide por window.carcasa.ventana (preload.js), no al motor, que lo rechaza por red.
@@ -442,8 +453,8 @@ function arrancar() {
       mostrarAsistente();
     }
   });
-  // La primera página cargada (el asistente o Trama) es «ventana lista» para Actualizar seguro.
-  ventana.webContents.once("did-finish-load", () => void versionAnterior.alVentanaLista());
+  // Actualizar seguro: cargar destraba la copia del payload; la versión es buena recién con el aviso «pagina:dibujada».
+  ventana.webContents.once("did-finish-load", () => versionAnterior.alVentanaCargada());
   ventana.webContents.on("did-finish-load", () => {
     if (enMotor && avisarActualizada) {
       avisarActualizada = false;

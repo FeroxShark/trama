@@ -558,7 +558,7 @@ async function arrancar() {
     const { armarCliente } = await import("./ventana-cliente.js");
     const { selloDe, huellaProceso, tomarBuild } = await import("./relanzar.js");
     const raizBuild = process.env.HILOS_BUILD || path.join(aqui, "..");
-    // Lo que cargó este proceso (main y preload): con un build nuevo que no los toca alcanza con recargar la página.
+    // Lo que cargó este proceso (versión, main y preload): con un build nuevo que no los toca alcanza con recargar la página.
     const huellaInicial = huellaProceso(raizBuild);
     cliente = await armarCliente({
       sock,
@@ -575,7 +575,7 @@ async function arrancar() {
         marcar("ventana", "ventana-aviso");
         if (residente) guardando = anotarVolver().then(() => void marcar("ventana", "ventana-guardo"));
       },
-      // Si el build nuevo no tocó main ni preload (`tomarBuild`), no hace falta otro proceso: se recarga la página con el
+      // Si el build nuevo es de la misma versión y no tocó main ni preload (`tomarBuild`), no hace falta otro proceso: se recarga la página con el
       // cartel de "Actualizando Trama…". Ante la duda (una huella ilegible), se relanza como siempre.
       motorNuevo: () => {
         if (!residente) {
@@ -583,7 +583,7 @@ async function arrancar() {
           return "recargar";
         }
         const como = tomarBuild(huellaInicial, huellaProceso(raizBuild));
-        log.escribir("info", "main", como === "recargar" ? "build nuevo sin cambios en main ni preload: se recarga la página" : "build nuevo con otro main o preload: se relanza la ventana");
+        log.escribir("info", "main", como === "recargar" ? "build nuevo sin cambios en main ni preload: se recarga la página" : "build nuevo con otra versión, main o preload: se relanza la ventana");
         if (como === "relanzar") void guardando.then(relanzarProceso);
         else void guardando.then(recargarPorBuild);
         return como;

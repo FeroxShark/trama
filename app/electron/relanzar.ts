@@ -270,7 +270,7 @@ export function crearRelanzador(x: {
  * de una o con `import()`, siguiendo los `./x.js` relativos) y `preload` (`preload.cjs`). La página (`dist/`) no entra:
  * ésa se toma con recargar. `null` en la que no se pudo leer (falta un archivo, build a medias).
  */
-export type HuellaProceso = { main: string | null; preload: string | null };
+export type HuellaProceso = { main: string | null; preload: string | null; version: string | null };
 
 const IMPORTA = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)["'](\.\.?\/[^"']+)["']/g;
 
@@ -294,18 +294,30 @@ export function huellaDeModulo(archivo: string): string | null {
   }
 }
 
+/** La versión del `package.json` de `raiz`, o null si no se puede leer. */
+function versionDe(raiz: string): string | null {
+  try {
+    const { version } = JSON.parse(readFileSync(path.join(raiz, "package.json"), "utf8")) as { version?: unknown };
+    return typeof version === "string" && version ? version : null;
+  } catch {
+    return null;
+  }
+}
+
 export function huellaProceso(raiz: string): HuellaProceso {
   const dir = path.join(raiz, "dist-electron");
-  return { main: huellaDeModulo(path.join(dir, "main.js")), preload: huellaDeModulo(path.join(dir, "preload.cjs")) };
+  return { main: huellaDeModulo(path.join(dir, "main.js")), preload: huellaDeModulo(path.join(dir, "preload.cjs")), version: versionDe(raiz) };
 }
 
 /**
  * Un build nuevo: si el proceso de la ventana (main y preload, `huellaProceso`) es el mismo que cargó al arrancar, alcanza
  * con recargar la página (cambió sólo la interfaz); si cambió, o alguna huella no se pudo leer, se relanza el proceso.
- * Ante la duda, siempre relanzar.
+ * Otra versión siempre relanza, aunque sólo traiga interfaz: la prueba de que arranca bien (version-anterior.ts) es de cada
+ * proceso, y en una página recargada no corre. Ante la duda, siempre relanzar.
  */
 export function tomarBuild(antes: HuellaProceso | null, ahora: HuellaProceso | null): "recargar" | "relanzar" {
   if (!antes || !ahora) return "relanzar";
   if (antes.main === null || antes.preload === null || ahora.main === null || ahora.preload === null) return "relanzar";
+  if (antes.version === null || antes.version !== ahora.version) return "relanzar";
   return antes.main === ahora.main && antes.preload === ahora.preload ? "recargar" : "relanzar";
 }

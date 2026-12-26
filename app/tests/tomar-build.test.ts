@@ -10,7 +10,7 @@ import { huellaDeModulo, huellaProceso, tomarBuild } from "../electron/relanzar.
 const tmp = mkdtempSync(path.join(tmpdir(), "trama-tomar-build-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
-const h = (main: string | null, preload: string | null) => ({ main, preload });
+const h = (main: string | null, preload: string | null, version: string | null = "1.0.0") => ({ main, preload, version });
 
 test("tomarBuild: mismos main y preload recarga; cualquiera distinto o ilegible relanza", () => {
   assert.equal(tomarBuild(h("a", "p"), h("a", "p")), "recargar");
@@ -39,7 +39,18 @@ const base = {
   "dist-electron/preload.cjs": 'require("./canales.cjs");\n',
   "dist-electron/canales.cjs": "module.exports = 1;\n",
   "dist/index.html": "<script src=assets/x-1.js></script>",
+  "package.json": '{ "version": "0.2.25" }',
 };
+
+test("huellaProceso: otra versión en disco relanza aunque sólo haya cambiado la página (la prueba de arranque es del proceso)", () => {
+  const raiz = build("version", base);
+  const h0 = huellaProceso(raiz);
+  writeFileSync(path.join(raiz, "dist/index.html"), "<script src=assets/x-2.js></script>");
+  writeFileSync(path.join(raiz, "package.json"), '{ "version": "0.2.26" }');
+  assert.equal(tomarBuild(h0, huellaProceso(raiz)), "relanzar");
+  writeFileSync(path.join(raiz, "package.json"), "{ a medias");
+  assert.equal(tomarBuild(h0, huellaProceso(raiz)), "relanzar", "sin poder leer la versión, ante la duda");
+});
 
 test("huellaProceso: un build que sólo cambia la página da recargar", () => {
   const raiz = build("pagina", base);

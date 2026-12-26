@@ -106,7 +106,7 @@ for (const [sistema, borrarlos, titulo] of [["es-AR", "Borrarlos", "Quitar Trama
   const main = require.resolve("../src/main.js");
   const cargar = createRequire(main);
   const falsos = {
-    electron: { app, dialog, ipcMain: { handle() {} } },
+    electron: { app, dialog, ipcMain: { on() {}, handle() {} } },
     "node:fs": disco,
     "node:path": win32,
     "./entorno-windows": { entornoWindows: () => w.win },

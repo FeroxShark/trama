@@ -160,6 +160,9 @@ export function alVolver(e: Estado, a: Copia, motivo: Motivo): Estado {
 /** Se guardó una copia de la versión que corre (antes de instalar la siguiente, o ya andando): queda de respaldo. */
 export const conRespaldo = (e: Estado, r: Copia): Estado => ({ ...e, respaldo: r });
 
+/** El instalador sacó `version` porque no arrancó: no se vuelve a ofrecer (como la que se desecha al volver). */
+export const conRechazada = (e: Estado, version: string): Estado => ({ ...e, rechazada: version });
+
 export const sinAviso = (e: Estado): Estado => (e.aviso ? { ...e, aviso: null } : e);
 
 /**

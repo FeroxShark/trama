@@ -203,12 +203,22 @@ export function crearVersionAnterior(d: Deps) {
     const { antes, r } = hecho as Required<typeof hecho>;
     log(`arranco la ${d.version} (pid ${process.pid}); antes: ${resumen(antes, t)}; ahora: fallas ${r.estado.fallas}, buena ${r.estado.buena ? "sí" : "no"}${instalando ? "; se está instalando: un arranque sin terminar no cuenta" : ""}`);
     if (r.decision.accion === "volver") return (await volver(r.decision.a, r.decision.motivo)).ok;
-    // Sin ventana lista a tiempo, vuelve (si hay a dónde).
+    esperarDibujo();
+    return false;
+  }
+
+  /**
+   * Sin ventana lista a tiempo, vuelve (si hay a dónde). Una PC muy cargada no es una versión rota: pasado el plazo se espera otro
+   * tanto antes de volver (como la segunda espera al motor del instalador).
+   */
+  function esperarDibujo(segunda = false): void {
     reloj = despues(() => {
       const t = alTiempoAgotado(d.almacen.leer());
-      if (t.accion === "volver") void volver(t.a, t.motivo);
+      if (t.accion !== "volver") return;
+      if (segunda) return void volver(t.a, t.motivo);
+      log(`la ${d.version} todavía no dibujó: espero otro tanto antes de volver a la ${t.a.version}`);
+      esperarDibujo(true);
     }, d.topeMs ?? ARRANQUE_MAX_MS);
-    return false;
   }
 
   /** La página dibujó: la versión anda, y se guarda como respaldo de la próxima (así una actualización a mano también deja a dónde volver). */

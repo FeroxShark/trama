@@ -169,6 +169,7 @@ function crearVersionAnterior(d) {
   // El arranque de este proceso (ms), si anotó uno: una salida a propósito sólo limpia el suyo.
   let miArranque = null;
   let salio = false;
+  let dibujo = false;
   let avisarLista;
   const lista = new Promise((r) => (avisarLista = r));
 
@@ -192,6 +193,20 @@ function crearVersionAnterior(d) {
       }
     })().finally(() => (volviendo = null));
     return volviendo;
+  }
+
+  /**
+   * Sin «página dibujada» a tiempo, vuelve (si hay a dónde). Una PC muy cargada no es una versión rota: pasado el plazo se espera
+   * otro tanto antes de volver. No depende del arranque pendiente: la página cargada ya lo cerró (ver `alVentanaCargada`).
+   */
+  function esperarDibujo(segunda = false) {
+    reloj = despues(() => {
+      const t = alTiempoAgotado({ ...d.almacen.leer(), arrancando: miArranque });
+      if (t.accion !== "volver") return;
+      if (segunda) return void volver(t.a, t.motivo);
+      log(`la ${d.version} todavía no dibujó: espero otro tanto antes de volver a la ${t.a.version}`);
+      esperarDibujo(true);
+    }, d.topeMs ?? ARRANQUE_MAX_MS);
   }
 
   /** Guarda la versión que corre como respaldo, si todavía no está (antes de instalar la siguiente). Una copia a la vez. Nunca rechaza. */
@@ -224,23 +239,39 @@ function crearVersionAnterior(d) {
       miArranque = t;
       log(`arranco la ${d.version} (pid ${process.pid}); antes: ${resumen(antes, t)}; ahora: fallas ${r.estado.fallas}, buena ${r.estado.buena ? "sí" : "no"}${instalando ? "; se está instalando: un arranque sin terminar no cuenta" : ""}`);
       if (r.decision.accion === "volver") return (await volver(r.decision.a, r.decision.motivo)).ok;
-      reloj = despues(() => {
-        const t = alTiempoAgotado(d.almacen.leer());
-        if (t.accion === "volver") void volver(t.a, t.motivo);
-      }, d.topeMs ?? ARRANQUE_MAX_MS);
+      esperarDibujo();
       return false;
     },
-    /** La ventana cargó: la versión anda. */
+    /**
+     * Cargó la primera página (el asistente o Trama): el arranque ya no está pendiente y la copia del payload puede empezar. No
+     * alcanza para dar la versión por buena: una interfaz rota también carga.
+     */
+    alVentanaCargada() {
+      if (d.inst && !salio) d.almacen.cambiar((e) => alSalirAProposito(e, miArranque));
+      avisarLista();
+    },
+    /** El asistente está avanzando (o entra Trama): el plazo para dibujar vuelve a empezar. */
+    darTiempo() {
+      if (!d.inst || dibujo || salio || miArranque === null) return;
+      reloj?.cancelar();
+      esperarDibujo();
+    },
+    /** El asistente espera a la persona (iniciar sesión, instalar algo): no corre ningún plazo. */
+    pausar() {
+      reloj?.cancelar();
+    },
+    /** La página de Trama dibujó (o no hay ventana que dibujar): la versión anda. */
     async alVentanaLista() {
       if (!d.inst) return avisarLista();
+      dibujo = true;
       reloj?.cancelar();
       d.almacen.cambiar(alVentanaLista);
       avisarLista();
       if (d.copiarAlEstarLista) await guardarAntes();
     },
     /**
-     * Se cumple cuando «ventana lista» ya quedó anotada. La copia del payload espera esto: la página del asistente la pide mientras carga,
-     * a veces antes de `did-finish-load`, y una copia cortada ahí contaba como un arranque que falló (dos, y se volvía a la versión
+     * Se cumple cuando la primera página cargó y el arranque ya no está pendiente. La copia del payload espera esto: la página del
+     * asistente la pide mientras carga, a veces antes de `did-finish-load`, y una copia cortada ahí contaba como un arranque que falló (dos, y se volvía a la versión
      * anterior sin que la nueva tuviera nada malo). Por eso `instalando` no hace falta en Windows: copiando no hay arranque pendiente.
      */
     esperarLista: () => lista,

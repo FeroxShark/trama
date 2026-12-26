@@ -48,7 +48,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ESTADO, escribirAtomico } from "./pa.js";
-import { crearAlmacen } from "./arranque-seguro.js";
+import { crearAlmacen, conRechazada } from "./arranque-seguro.js";
 import { carpetaCopias, crearVersionAnterior, instalacionDe } from "./version-anterior.js";
 import { textoT } from "./errores.js";
 import { configTrama } from "./rutas.js";
@@ -210,6 +210,9 @@ export const falloDelInstalador = (salida: string): string | null => {
   return l ? l.replace(/^AVISO\s+/, "").trim().slice(0, 200) : null;
 };
 
+/** ¿El instalador volvió a la versión de antes porque la nueva no arrancó? (`volver_atras` de instalar-producto.sh). */
+export const volvioAtras = (salida: string): boolean => /^AVISO\s+app: la versión nueva no arrancó/m.test(salida);
+
 /** `cambios`: las primeras viñetas de las notas; `tardaMs`: lo que tardó en las últimas veces (sin medidas, no está). */
 export type Aviso = { instalada: string; ultima: string; sucio: boolean; notas: string | null; cambios?: string[]; tardaMs?: number };
 /** Ajustes > "Check for updates": lo último que dijo GitHub (null si no se pudo saber) y si es más nueva que la instalada. */
@@ -305,6 +308,8 @@ export type Deps = {
   antes?: () => Promise<void>;
   /** La versión que arranque-seguro desechó: no se ofrece otra vez (default: la del archivo de arranque). */
   rechazada?: () => string | null;
+  /** Anota como desechada la versión que el instalador sacó (default: en el archivo de arranque). */
+  rechazar?: (version: string) => Promise<unknown>;
   /** Quien compila de fondo la versión nueva (preparar-trama.ts). Sin él, Actualizar baja y compila después de tocar, como siempre. */
   preparador?: Preparador;
   /** La versión del disco (default: la de app/package.json, leída ahora). */
@@ -324,6 +329,7 @@ const antesReal = async () => {
   }).guardarAntes();
 };
 const rechazadaReal = () => crearAlmacen(path.join(ESTADO, "arranque.json")).leer().rechazada;
+const rechazarReal = (version: string) => crearAlmacen(path.join(ESTADO, "arranque.json")).cambiar((e) => conRechazada(e, version));
 
 const SIN_OCUPAR: Ocupacion = { lideres: 0, workers: 0, otras: 0, leyendo: false };
 const vivoReal = (pid: number) => {
@@ -409,6 +415,7 @@ export function crearActualizacionTrama(deps: Deps = {}) {
   const vivo = deps.vivo ?? vivoReal;
   const antes = deps.antes ?? antesReal;
   const rechazadaDe = deps.rechazada ?? rechazadaReal;
+  const rechazar = deps.rechazar ?? rechazarReal;
   const esperaMs = deps.esperaMs ?? 5000;
   const quietas = deps.quietas ?? 2;
   const prep = deps.preparador;
@@ -641,6 +648,8 @@ export function crearActualizacionTrama(deps: Deps = {}) {
           salida = await readFile(registro, "utf8");
         } catch {}
         const falla = falloDelInstalador(salida);
+        // Antes de cerrar con el error: así el aviso que sigue ya no la ofrece.
+        if (volvioAtras(salida)) await rechazar(e.version).catch(silencio("actualizacion-trama"));
         const llego = !falla && !!e.pid && (e.version === instalada || /^listo\./m.test(salida));
         if (llego) await anotarTiempos(cerrarPaso(e.tiempos, e.paso, e.desde));
         await poner(llego ? { fase: "hecho", version: e.version } : { fase: "error", error: falla ?? textoT("main.tramaInterrumpida") });
@@ -836,6 +845,8 @@ export function crearActualizacionTrama(deps: Deps = {}) {
         }, deps.pasoMs ?? 2000) : null;
         mirar?.unref();
         const r = await correr({ ...paso, alPid: (pid) => { pidAct = pid; void instalando(); } }).finally(() => { if (mirar) clearInterval(mirar); });
+        // Si este proceso sobrevivió a la vuelta atrás del instalador, lo anota él.
+        if (paso.cmd === "bash" && volvioAtras(r.salida)) await rechazar(version).catch(silencio("actualizacion-trama"));
         if (r.code !== 0) return fallo(ultimaLinea(r.salida) ?? `${paso.cmd} ${paso.args[0]}`, paso.cmd === "bash" && r.code === SALIDA_OCUPADO);
         const falla = paso.cmd === "bash" ? falloDelInstalador(r.salida) : null;
         if (falla) return fallo(falla);

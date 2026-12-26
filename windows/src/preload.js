@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld("carcasa", {
   saltarOllama: () => invocar("asistente:saltarOllama"),
   abrir: (url) => invocar("app:abrir", url),
   version: () => invocar("app:version"),
+  // Actualizar seguro: la página de Trama dibujó (el puente web descarta los `send`, así que va por acá).
+  paginaDibujada: () => ipcRenderer.send("pagina:dibujada"),
   actualizacion: () => invocar("actualizar:estado"),
   reiniciarParaActualizar: () => invocar("actualizar:instalar"),
   buscarActualizacion: () => invocar("actualizar:buscar"),

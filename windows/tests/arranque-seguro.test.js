@@ -204,6 +204,9 @@ test("servicio: la nueva no llega a ventana lista a tiempo, restaura, sale y dej
   assert.equal(await v2.disponible(), "0.2.25");
   assert.equal(pendientes.length, 1);
   pendientes[0]();
+  assert.deepEqual(restauradas, [], "una PC muy cargada: pasado el primer plazo no vuelve");
+  assert.equal(pendientes.length, 2, "espera otro tanto");
+  pendientes[1]();
   await esperarHasta(() => restauradas.length > 0);
   assert.deepEqual(restauradas, ["0.2.25"]);
   assert.deepEqual(salidas, ["0.2.26"]);
@@ -300,6 +303,53 @@ test("cortar la copia del payload no cuenta como un arranque que falló: la copi
   const nada = V.crearVersionAnterior({ almacen: a.almacen, version: "0.2.26", inst: null, base: a.casa, restaurar: () => {}, salir: () => {} });
   void nada.alVentanaLista();
   await nada.esperarLista();
+});
+
+test("servicio: cargar la página no da la versión por buena; si nunca dibuja, vuelve", async () => {
+  const { almacen, restauradas, pendientes, armar } = await escenario();
+  const v2 = armar("0.2.26");
+  await v2.alArrancar();
+  v2.alVentanaCargada();
+  await v2.esperarLista();
+  assert.equal(almacen.leer().buena, false);
+  assert.equal(almacen.leer().arrancando, null, "cargada, un cierre ya no cuenta como arranque fallado");
+  pendientes[0]();
+  pendientes[1]();
+  await esperarHasta(() => restauradas.length > 0);
+  assert.deepEqual(restauradas, ["0.2.25"]);
+});
+
+test("servicio: el plazo vuelve a empezar mientras el asistente avanza y no corre mientras espera a la persona", async () => {
+  const { almacen, restauradas, pendientes, armar } = await escenario();
+  const v2 = armar("0.2.26");
+  await v2.alArrancar();
+  v2.alVentanaCargada();
+  pendientes[0](); // ya en la segunda espera
+  v2.darTiempo();
+  assert.equal(pendientes.length, 2, "se cambió el reloj de la segunda espera por uno nuevo");
+  pendientes.at(-1)();
+  assert.deepEqual(restauradas, [], "el avance devolvió las dos esperas");
+  v2.pausar();
+  assert.equal(pendientes.length, 2, "esperando a la persona no hay plazo en marcha (quedan sólo los ya vencidos)");
+  v2.darTiempo();
+  await v2.alVentanaLista();
+  assert.equal(almacen.leer().buena, true);
+  const quedan = pendientes.length;
+  v2.darTiempo();
+  assert.equal(pendientes.length, quedan, "después de dibujar no se arma otro");
+  assert.deepEqual(restauradas, []);
+});
+
+test("main.js: la versión es buena por el aviso «pagina:dibujada» de la página, no porque cargó", () => {
+  const leer = (f) => fs.readFileSync(path.join(__dirname, "..", "src", f), "utf8");
+  const main = leer("main.js");
+  assert.match(main, /once\("did-finish-load", \(\) => versionAnterior\.alVentanaCargada\(\)\)/);
+  assert.doesNotMatch(main, /did-finish-load[^\n]*alVentanaLista/);
+  assert.match(main, /ipcMain\.on\("pagina:dibujada"[\s\S]{0,250}versionAnterior\.alVentanaLista\(\)/);
+  assert.match(main, /\.avanzar\(\(e\) => \{\s*versionAnterior\.darTiempo\(\);/);
+  assert.match(main, /function cargarMotor\(url\) \{\s*enMotor = true;\s*versionAnterior\.darTiempo\(\);/);
+  assert.match(main, /versionAnterior\.pausar\(\);/);
+  assert.match(leer("preload.js"), /paginaDibujada: \(\) => ipcRenderer\.send\("pagina:dibujada"\)/);
 });
 
 test("main.js: copiar el payload espera a «ventana lista», también en segundo plano, y salir con una versión bajada espera la copia", () => {

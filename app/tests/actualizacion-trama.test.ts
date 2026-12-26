@@ -6,7 +6,7 @@ import childProcess from "node:child_process";
 import { EventEmitter } from "node:events";
 import { syncBuiltinESMExports } from "node:module";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -159,6 +159,7 @@ function armar(o: Opciones) {
   let reloj = 1_000_000;
   const co = o.checkout === undefined ? checkoutFalso() : o.checkout;
   const archivo = o.archivo ?? path.join(mkdtempSync(path.join(tmp, "st-")), "trama-version.json");
+  const rechazadas: string[] = [];
   const act = m.crearActualizacionTrama({
     archivo,
     archivoAct: o.archivoAct ?? path.join(path.dirname(archivo), "trama-actualizacion.json"),
@@ -166,7 +167,8 @@ function armar(o: Opciones) {
     ...(o.ocupacion ? { ocupacion: o.ocupacion } : {}),
     ...(o.vivo ? { vivo: o.vivo } : {}),
     antes: o.antes ?? (async () => {}),
-    rechazada: () => o.rechazada ?? null,
+    rechazada: () => rechazadas.at(-1) ?? o.rechazada ?? null,
+    rechazar: async (v) => void rechazadas.push(v),
     esperaMs: o.esperaMs ?? 5,
     quietas: o.quietas ?? 2,
     checkout: () => co,
@@ -189,7 +191,7 @@ function armar(o: Opciones) {
       return { code: 0, salida: "" };
     },
   });
-  return { act, llamadas, pedidos: () => pedidos, avanzar: (ms: number) => (reloj += ms), co, archivo };
+  return { act, llamadas, rechazadas, pedidos: () => pedidos, avanzar: (ms: number) => (reloj += ms), co, archivo };
 }
 
 test("instalada 0.2.0 y último release v0.1.4: no avisa", async () => {
@@ -693,6 +695,32 @@ test("motor nuevo: un 'instalando' cuyo instalador sigue vivo se queda instaland
   assert.deepEqual(await vivo.act.estadoActual(), { fase: "instalando", version: "0.1.4" });
   const roto = armar({ instalada: "0.1.0", archivo: conArchivos({ fase: "instalando", version: "0.1.4", pid: 7 }, "AVISO  app: la compilación falló\n"), vivo: () => false });
   assert.deepEqual(await roto.act.estadoActual(), { fase: "error", error: "app: la compilación falló" });
+});
+
+// Lo que escribe `volver_atras` (instalar-producto.sh), tal cual está en el script.
+const VUELTAS = [...readFileSync(path.join(import.meta.dirname, "..", "..", "motor", "scripts", "instalar-producto.sh"), "utf8").matchAll(/aviso "(app: la versión nueva no arrancó[^"]*)"/g)].map((v) => `ok  motor\nAVISO  ${v[1]}\n`);
+
+test("el instalador volvió atrás: la versión que falló queda rechazada y no se ofrece de nuevo", async () => {
+  assert.equal(VUELTAS.length, 2, "con el motor de antes andando o sin contestar todavía");
+  for (const salida of VUELTAS) {
+    const x = armar({ instalada: "0.1.0", tag: "v0.1.4", archivo: conArchivos({ fase: "instalando", version: "0.1.4", pid: 7 }, salida), vivo: () => false });
+    assert.equal((await x.act.estadoActual()).fase, "error");
+    assert.deepEqual(x.rechazadas, ["0.1.4"]);
+    assert.equal(await x.act.leerAviso(), null, "no se vuelve a ofrecer");
+  }
+  // Con este proceso todavía vivo cuando el instalador sale, lo anota él.
+  const y = armar({ instalada: "0.1.0", tag: "v0.1.4", avisoInstalador: VUELTAS[0] });
+  await y.act.leerAviso();
+  await y.act.pedir("ya");
+  await hasta(async () => (await y.act.estadoActual()).fase === "error");
+  assert.deepEqual(y.rechazadas, ["0.1.4"]);
+});
+
+test("otra falla del instalador no rechaza la versión: se puede volver a intentar", async () => {
+  const x = armar({ instalada: "0.1.0", tag: "v0.1.4", archivo: conArchivos({ fase: "instalando", version: "0.1.4", pid: 7 }, "AVISO  app: la compilación falló\n"), vivo: () => false });
+  assert.equal((await x.act.estadoActual()).fase, "error");
+  assert.deepEqual(x.rechazadas, []);
+  assert.equal((await x.act.leerAviso())?.ultima, "0.1.4");
 });
 
 test("motor nuevo: el instalador seguía vivo al arrancar y murió después; Actualizar no queda trabado en 'ya en curso'", async () => {

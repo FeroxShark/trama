@@ -1,6 +1,7 @@
 // Actualizar seguro, las reglas (electron/arranque-seguro.ts): una versión nueva a prueba vuelve a la anterior si se cierra sola
 // dos veces seguidas o no llega a ventana lista a tiempo; una buena no se deshace; sin copia de la anterior no hay a dónde volver.
 // Y el cableado (electron/version-anterior.ts): una señal o una instalación en curso no cuentan como «se cerró sola».
+import { esperarHasta } from "./esperar.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
@@ -184,6 +185,7 @@ async function instalacionNueva() {
   const actualizacion = path.join(estado, "trama-actualizacion.json");
   const reinicios: string[] = [];
   const registro: string[] = [];
+  const relojes: (() => void)[] = [];
   let reloj = 1_000_000;
   const armar = (version: string) =>
     crearVersionAnterior({
@@ -192,7 +194,7 @@ async function instalacionNueva() {
       inst,
       base: carpetaCopias(casa),
       reiniciar: () => void reinicios.push(version),
-      despues: () => ({ cancelar() {} }),
+      despues: (f) => (relojes.push(f), { cancelar() {} }),
       ahora: () => (reloj += 1000),
       instalando: () => instalandoAhora(actualizacion, Date.now()),
       log: (m) => void registro.push(m),
@@ -210,8 +212,23 @@ async function instalacionNueva() {
     const volvio = await va.alArrancar();
     return { volvio, proc, idas };
   }
-  return { almacen, actualizacion, reinicios, registro, arrancar, app };
+  return { almacen, actualizacion, reinicios, registro, relojes, arrancar, app };
 }
+
+test("cableado: una PC muy cargada tiene una segunda espera antes de volver por lento", async () => {
+  const c = await instalacionNueva();
+  c.relojes.length = 0;
+  await c.arrancar();
+  assert.equal(c.relojes.length, 1);
+  c.relojes[0]();
+  assert.equal(c.almacen.leer().actual, "0.2.26", "pasado el primer plazo no vuelve");
+  assert.equal(c.relojes.length, 2, "espera otro tanto");
+  assert.deepEqual(c.reinicios, []);
+  c.relojes[1]();
+  await esperarHasta(() => c.reinicios.length > 0);
+  assert.equal(c.almacen.leer().actual, "0.2.25");
+  assert.equal(c.almacen.leer().rechazada, "0.2.26");
+});
 
 test("cableado: un «instalando» viejo, de un instalador que ya no está, no tapa los cierres solos", async () => {
   const c = await instalacionNueva();

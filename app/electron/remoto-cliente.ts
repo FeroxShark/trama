@@ -229,7 +229,10 @@ export function cliente(cfg: ConfigCliente, preload: (require: (m: string) => un
       if (quitar) return void (quitar(), porCarcasa.delete(f));
       oyentes.get(canal)?.delete(f);
     },
-    send() {},
+    // De los avisos de la ventana sólo importa «la página dibujó», y sólo dentro de la carcasa de Windows (Actualizar seguro).
+    send(canal: string) {
+      if (canal === "pagina:dibujada") g.carcasa?.paginaDibujada?.();
+    },
   };
   const contextBridge = { exposeInMainWorld: (clave: string, api: unknown) => void (g[clave] = api) };
   preload(() => ({ contextBridge, ipcRenderer }), {});
