@@ -344,3 +344,16 @@ test("lanzarAsync: rechaza argumentos que superan el tope antes de crear archivo
   assert.equal(r.len, grande.length);
   if (process.platform !== "win32") assert.equal(statSync(r.f).mode & 0o077, 0, "permisos 0600 en .tarea");
 });
+
+test("lanzarAsync: la lista de pedidos va al hijo por `<id>.pedidos-async` (0600), no por argumento", async () => {
+  const { pa } = armar();
+  const dir = path.join(pa.state, "demo");
+  mkdirSync(dir, { recursive: true });
+  const sal = path.join(pa.state, "hijo.json");
+  const cuerpo = `const fs=require("fs"),p=require("path");const f=process.env.PA_PEDIDOS_ARCHIVO;fs.writeFileSync(${JSON.stringify(sal)},JSON.stringify({f,texto:fs.readFileSync(f,"utf8"),mode:fs.statSync(f).mode&0o777}));fs.writeFileSync(p.join(${JSON.stringify(dir)},process.env.PA_TS+".listo"),"rc=0\\n");`;
+  const ts = await lanzarAsync(pa, { proyecto: "demo", slug: "demo", dir, leer: false, hijoArgs: argsHijo({ proyecto: "demo", modelo: "m" }), tarea: "t", pedidos: ["uno", "dos\ntres"], comando: hijoFalso(cuerpo) });
+  const r = JSON.parse(readFileSync(sal, "utf8")) as { f: string; texto: string; mode: number };
+  assert.equal(r.f, path.join(dir, `${ts}.pedidos-async`));
+  assert.deepEqual(JSON.parse(r.texto), ["uno", "dos\ntres"]);
+  if (process.platform !== "win32") assert.equal(r.mode & 0o077, 0);
+});

@@ -68,6 +68,8 @@ export interface Llamada extends Opciones {
   ocEffort: string;
   localUrl: string;
   localModelo: string;
+  /** Los pedidos posteriores al encargo que ya traía esta conversación (seguir-con.ts): quedan en `<id>.pedidos`. */
+  pedidos?: string[];
   /** "-" para medicion.tsv y el .hilo cuando el motor no tiene effort aparte. */
   efVacio: string;
   politica: Politica;

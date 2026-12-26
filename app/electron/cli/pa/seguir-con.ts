@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { leerTranscript } from "../../contexto-jsonl.ts";
 import { extraerDatos, TOPE_RESUMEN, type Datos } from "../../resumen-traspaso.ts";
+import { CIERRE_TAREA } from "./contrato.ts";
 import { hayTranscriptSync } from "../../transcript-zst.ts";
 import { esArchivo, pidCorridaVivo, leerCampo, leerTexto, listar } from "./corridas.ts";
 import type { Pa } from "./entorno.ts";
@@ -15,7 +16,7 @@ import { dshProveedor, esOpencode } from "./motores/modelos.ts";
 import { esOllamaNube, secretoEn } from "./motores/privacidad.ts";
 import { leerSalidaOPrimera } from "./resultado-lanzar.ts";
 
-export type ResultadoSeguirCon = { ok: true; tarea: string; original: string; aviso?: string } | { ok: false; mensaje: string; codigo: number };
+export type ResultadoSeguirCon = { ok: true; tarea: string; original: string; pedidos: string[]; aviso?: string } | { ok: false; mensaje: string; codigo: number };
 
 const TOPE_MIN = 800;
 const ID_VALIDO = /^[A-Za-z0-9._-]+$/;
@@ -53,6 +54,69 @@ export function guardarOriginal(dir: string, id: string, texto: string): void {
   } catch {
     /* no frena el traspaso si el disco no dejó escribir */
   }
+}
+
+/** La lista de pedidos posteriores al encargo que tenía esta corrida; null si no la guardó (corrida vieja). */
+export function leerPedidos(dir: string, id: string): string[] | null {
+  if (!ID_VALIDO.test(id)) return null;
+  try {
+    const v: unknown = JSON.parse(readFileSync(path.join(dir, `${id}.pedidos`), "utf8"));
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : null;
+  } catch {
+    return null;
+  }
+}
+
+export function guardarPedidos(dir: string, id: string, pedidos: readonly string[]): void {
+  if (!ID_VALIDO.test(id)) return;
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(path.join(dir, `${id}.pedidos`), JSON.stringify(pedidos), { mode: 0o600 });
+  } catch {
+    /* no frena el lanzamiento si el disco no dejó escribir */
+  }
+}
+
+const clavePedido = (s: string) => s.replace(/\r\n/g, "\n").trim();
+
+/** Lo que `pa` manda solo por la misma sesión: no lo pidió nadie. */
+const MENSAJES_DE_PA = [CIERRE_TAREA, "Terminaste, pero pa repitió tu verificación", "# Traspaso: seguís una conversación"];
+
+/**
+ * Junta pedidos en orden y sin repetir. De los del transcript (`mandados`) saca los avisos de `pa` y el prompt de un pedido ya
+ * anotado (un `--seguir` en la misma sesión lo vuelve a escribir, a veces con los avisos del orquestador pegados atrás).
+ */
+export function juntarPedidos(previos: readonly string[], mandados: readonly string[], nuevo = ""): string[] {
+  const out: string[] = [];
+  const vistos = new Set<string>();
+  const sumar = (p: string) => {
+    const k = clavePedido(p);
+    if (!k || vistos.has(k) || MENSAJES_DE_PA.some((m) => k.startsWith(m.trim()))) return;
+    vistos.add(k);
+    out.push(k);
+  };
+  previos.forEach(sumar);
+  for (const m of mandados) {
+    const k = clavePedido(m);
+    if (![...vistos].some((v) => k.startsWith(`${v}\n\nAVISO DEL ORQUESTADOR`) || k.startsWith(`${v}\n\nOJO: `))) sumar(k);
+  }
+  sumar(nuevo);
+  return out;
+}
+
+/** El transcript de la corrida `id` ya leído, o null. */
+async function transcriptLeido(pa: Pa, dir: string, id: string): Promise<string[] | null> {
+  const sidF = path.join(dir, `${id}.sid`);
+  const sid = esArchivo(sidF) ? leerTexto(sidF) : "";
+  const transcript = sid ? transcriptDe(pa, sid, leerCampo(path.join(dir, `${id}.corrida`), "ruta_trabajo")) : null;
+  const leido = transcript ? await leerTranscript(transcript) : null;
+  return leido && leido.lineas.length > 0 ? leido.lineas : null;
+}
+
+/** Todos los pedidos hasta ahora en la corrida `id` (los que traía y los que le mandaron mientras corría) más `nuevo`. */
+export async function pedidosHasta(pa: Pa, dir: string, id: string, nuevo: string): Promise<string[]> {
+  const lineas = await transcriptLeido(pa, dir, id);
+  return juntarPedidos(leerPedidos(dir, id) ?? [], lineas ? extraerDatos(lineas).pedidos : [], nuevo);
 }
 
 /** Evita que una línea del resumen de lo hecho (texto del worker) abra una sección «Cómo verificar» en verificar.ts. */
@@ -167,7 +231,7 @@ const renderSecciones = (ss: Seccion[]) => ss.map((s) => `## ${s.titulo}\n${s.cu
  */
 function formatearTraspasoEntero(
   d: Datos,
-  o: { modeloAnterior?: string; motivo?: string; pedido: string; objetivoOriginal: string; topeResumen?: number },
+  o: { modeloAnterior?: string; motivo?: string; pedido: string; objetivoOriginal: string; topeResumen?: number; posteriores?: string[] },
 ): { tarea: string; recortado: boolean } {
   const tope = Math.max(TOPE_MIN, Math.floor(o.topeResumen ?? TOPE_RESUMEN));
   const de = o.modeloAnterior ? ` (${lineaDe(o.modeloAnterior, 60).texto})` : "";
@@ -195,12 +259,18 @@ function formatearTraspasoEntero(
     hecho = `${hecho}\n\n${notaRecorte}`;
   }
 
-  // El título «## Pasos: …» cierra cualquier sección «Cómo verificar:» del objetivo original en verificar.ts,
+  // El título «## Pasos: …» cierra cualquier sección «Cómo verificar:» de un encargo o de un pedido,
   // para que nunca siga leyendo comandos de «Verificaciones que corrió» ni de lo que escribió el worker.
-  // Si el pedido extra trae su propio «Cómo verificar:», gana ése: el del original se neutraliza.
-  const pedidoVerifica = pedido.split(/\r?\n/).some((l) => CABECERA_VERIFICAR.test(l));
-  const partes = [cabeza, `## Objetivo\n${pedidoVerifica ? neutralizarVerificar(objetivo) : objetivo}`, `## Pasos: resumen de lo hecho\n\n${neutralizarVerificar(hecho)}`];
-  if (pedido) partes.push(`## Pedido para vos\n${pedido}`);
+  // Si varios traen su propio «Cómo verificar:», gana el último: los anteriores se neutralizan.
+  const posteriores = (o.posteriores ?? []).filter((p) => p !== clavePedido(pedido) && p !== clavePedido(objetivo));
+  const textos = [objetivo, ...posteriores, pedido];
+  const gana = textos.findLastIndex((t) => t.split(/\r?\n/).some((l) => CABECERA_VERIFICAR.test(l)));
+  const [obj, ...resto] = textos.map((t, i) => (i < gana ? neutralizarVerificar(t) : t));
+  const extra = resto.pop()!;
+  const partes = [cabeza, `## Objetivo\n${obj}`];
+  if (resto.length) partes.push(["## Pasos: pedidos posteriores, en orden (todos siguen valiendo)", ...resto.map((p, i) => `### Pasos: pedido ${i + 1}\n${p}`)].join("\n\n"));
+  partes.push(`## Pasos: resumen de lo hecho\n\n${neutralizarVerificar(hecho)}`);
+  if (extra) partes.push(`## Pedido para vos\n${extra}`);
   return { tarea: partes.join("\n\n"), recortado };
 }
 
@@ -212,17 +282,19 @@ export async function armarSeguirCon(pa: Pa, x: { slug: string; dir: string }, i
   const pid = path.join(x.dir, `${id}.pid`);
   if (esArchivo(pid) && pidCorridaVivo(pid) !== null) return error(`pa: la corrida '${id}' sigue viva: esperala (pa --esperar) o bajala (pa '${x.slug}' --matar --id ${id}) antes de seguir con otro modelo.\n`, 75);
   const hilo = path.join(x.dir, `${id}.hilo`);
-  const sidF = path.join(x.dir, `${id}.sid`);
-  const sid = esArchivo(sidF) ? leerTexto(sidF) : "";
-  const transcript = sid ? transcriptDe(pa, sid, leerCampo(corrida, "ruta_trabajo")) : null;
-  const leido = transcript ? await leerTranscript(transcript) : null;
-  const lineas = leido && leido.lineas.length > 0 ? leido.lineas : lineasDeRespaldo(x.dir, id);
+  const delTranscript = await transcriptLeido(pa, x.dir, id);
+  const lineas = delTranscript ?? lineasDeRespaldo(x.dir, id);
   if (!lineas.length) return error(`pa: no tengo de dónde armar el resumen de la corrida '${id}' de '${x.slug}' (sin transcript, sin pedido ni resultado guardados).\n`, 1);
   const datos = extraerDatos(lineas);
   const guardado = leerOriginal(x.dir, id);
   const original = guardado || datos.objetivo || leerCampo(hilo, "tarea");
   if (!guardado && original) guardarOriginal(x.dir, id, original);
-  const { tarea, recortado } = formatearTraspasoEntero(datos, {
+  const guardados = leerPedidos(x.dir, id);
+  const mandados = delTranscript ? datos.pedidos : [];
+  const posteriores = guardados ? juntarPedidos(guardados, mandados) : undefined;
+  // Con la lista entera, el resumen ya no trae la sección recortada de «Pedidos posteriores».
+  const { tarea, recortado } = formatearTraspasoEntero(posteriores ? { ...datos, pedidos: [] } : datos, {
+    posteriores,
     modeloAnterior: leerCampo(hilo, "modelo") || undefined,
     motivo,
     pedido: extra,
@@ -232,6 +304,7 @@ export async function armarSeguirCon(pa: Pa, x: { slug: string; dir: string }, i
     ok: true,
     tarea,
     original,
+    pedidos: juntarPedidos(guardados ?? [], mandados, extra),
     ...(recortado ? { aviso: `pa: aviso: se recortó el resumen de lo hecho de '${id}' por tamaño; el encargo original y el pedido extra van enteros.\n` } : {}),
   };
 }

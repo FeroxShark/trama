@@ -71,6 +71,8 @@ export const ID_RECLAMADO = 89;
 
 /** Variable interna: ruta del archivo temporal con la tarea para el hijo de `--async` (0600, se borra al leerla). */
 export const ENV_TAREA_ASYNC = "PA_TAREA_ARCHIVO";
+/** Lo mismo para la lista de pedidos de un `--seguir-con --async` (`<id>.pedidos-async`, JSON). */
+export const ENV_PEDIDOS_ASYNC = "PA_PEDIDOS_ARCHIVO";
 /** Tope de un argumento en Linux (`MAX_ARG_STRLEN` = 128 KB, incluido el byte NUL final). */
 export const TOPE_ARG_LINUX = 128 * 1024 - 1;
 /** Tope de la línea de comandos entera en Windows (`CreateProcessW`: 32.767 caracteres, incluido el NUL final). */
@@ -950,6 +952,8 @@ export interface PedidoAsync {
   hijoArgs: string[];
   /** Si viene, la tarea va al hijo por `<id>.tarea` (0600, se borra al leerla) en vez de por argumento. */
   tarea?: string;
+  /** La lista de pedidos posteriores al encargo: va al hijo por `<id>.pedidos-async`, igual que la tarea. */
+  pedidos?: string[];
   /** Tope de argumentos inyectable (para pruebas). */
   topeArgs?: number;
   /** PA_REPARTO_TIPO / PA_FALLBACK_RESTO para el hijo (lo que eligió el padre). */
@@ -1002,6 +1006,7 @@ export async function lanzarAsync(pa: Pa, p: PedidoAsync): Promise<string> {
   if (jefeMaquinaV) envBase[ENV_JEFE_MAQUINA] = jefeMaquinaV;
   delete envBase[ENV_ID_RESERVADO];
   delete envBase[ENV_TAREA_ASYNC];
+  delete envBase[ENV_PEDIDOS_ASYNC];
   // Medimos antes de crear archivos ni forkar: así un argumento que supera el tope nunca cae en «murió antes de tomar el lock».
   const pre = enScope(cmd[0]!, [...cmd.slice(1), ...p.hijoArgs], { unidad: unidadNueva("pa", ctx.idReservado || "00000000-000000-0"), slice: SLICE_PA, env: envBase, plat: pa.plat });
   const exceso = excedeTopeArgumentos(pre.cmd, pre.args, pa.plat, p.topeArgs);
@@ -1035,6 +1040,11 @@ export async function lanzarAsync(pa: Pa, p: PedidoAsync): Promise<string> {
     const rutaTarea = x("tarea");
     writeFileSync(rutaTarea, p.tarea, { mode: 0o600 });
     env[ENV_TAREA_ASYNC] = rutaTarea;
+  }
+  if (p.pedidos !== undefined) {
+    const rutaPedidos = x("pedidos-async");
+    writeFileSync(rutaPedidos, JSON.stringify(p.pedidos), { mode: 0o600 });
+    env[ENV_PEDIDOS_ASYNC] = rutaPedidos;
   }
   let lanzado: number | undefined;
   let errorSpawn = "";
@@ -1075,7 +1085,7 @@ export async function lanzarAsync(pa: Pa, p: PedidoAsync): Promise<string> {
         return "";
       }
     })();
-    for (const e of ["log", "jefe", "pid", "leer", "muerte", "err", "tarea"]) rmSync(x(e), { force: true });
+    for (const e of ["log", "jefe", "pid", "leer", "muerte", "err", "tarea", "pedidos-async", "pedidos"]) rmSync(x(e), { force: true });
     const que = p.leer ? "murió antes de arrancar" : "murió antes de tomar el lock de un puesto";
     const detalle = dijo || errorSpawn;
     io.err(`pa: '${p.slug}' (id: ${ts}) ${que}.${detalle ? `\n${detalle}` : ""}\n`);

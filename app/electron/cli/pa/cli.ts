@@ -18,7 +18,7 @@ import { git } from "../base/git.ts";
 import { cmdRitmo, relanzamiento, textoRitmo } from "./ritmo.ts";
 import { main as proyectoRutaMain, resolverProyecto } from "../proyecto-ruta.ts";
 import { AYUDA } from "./ayuda.ts";
-import { avisoMuertasEnCola, ENV_TAREA_ASYNC } from "./async.ts";
+import { avisoMuertasEnCola, ENV_PEDIDOS_ASYNC, ENV_TAREA_ASYNC } from "./async.ts";
 import { avisoModo, modoDePa, planDePa } from "./aviso-modo.ts";
 import { anotarMuerte, tieneCierre } from "./muerte.ts";
 import { cmdSesion } from "./sesion.ts";
@@ -422,17 +422,17 @@ export function cerrarRastroRechazado(proyecto: string, id: string, env: Env, pl
     if (!dir) return;
     const x = (e: string) => path.join(dir, `${id}.${e}`);
     if (["puesto", "corrida", "listo", "entregado", "hilo"].some((e) => existsSync(x(e)))) return;
-    for (const e of ["pid", "jefe", "leer", "cola", "tarea"]) rmSync(x(e), { force: true });
+    for (const e of ["pid", "jefe", "leer", "cola", "tarea", "pedidos-async", "original", "pedidos"]) rmSync(x(e), { force: true });
   } catch {
     /* sin rastro que cerrar */
   }
 }
 
-/** Comprueba que la ruta de `PA_TAREA_ARCHIVO` sea el `<id>.tarea` de esta corrida dentro del estado de `pa`. */
-function esArchivoTareaAsync(ruta: string, env: Env, plat: Plataforma): boolean {
+/** Comprueba que la ruta de `PA_TAREA_ARCHIVO` (o `PA_PEDIDOS_ARCHIVO`) sea el `<id>.<ext>` de esta corrida dentro del estado de `pa`. */
+function esArchivoDeCorrida(ruta: string, ext: string, env: Env, plat: Plataforma): boolean {
   if (!ruta || !env.PA_TS || !/^[A-Za-z0-9._-]+$/.test(env.PA_TS)) return false;
   const cam = caminoDe(plat);
-  if (cam.basename(ruta) !== `${env.PA_TS}.tarea`) return false;
+  if (cam.basename(ruta) !== `${env.PA_TS}.${ext}`) return false;
   const base = cam.resolve(estadoPa(env, homeDe(env, plat), plat));
   const real = cam.resolve(ruta);
   const prefijo = base.endsWith(cam.sep) ? base : base + cam.sep;
@@ -445,7 +445,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
   if (env.PA_ASYNC && env[ENV_TAREA_ASYNC]) {
     const archivo = env[ENV_TAREA_ASYNC];
     delete env[ENV_TAREA_ASYNC];
-    if (!esArchivoTareaAsync(archivo, env, plat)) {
+    if (!esArchivoDeCorrida(archivo, "tarea", env, plat)) {
       io.err(`pa: ruta inválida para la tarea de la corrida (${archivo}).\n`);
       return 2;
     }
@@ -459,6 +459,23 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
       rmSync(archivo, { force: true });
     }
     if (!argv.includes("--")) argv = [...argv, "--", tareaArchivo];
+  }
+  let pedidosHeredados: string[] | undefined;
+  if (env.PA_ASYNC && env[ENV_PEDIDOS_ASYNC]) {
+    const archivo = env[ENV_PEDIDOS_ASYNC];
+    delete env[ENV_PEDIDOS_ASYNC];
+    if (!esArchivoDeCorrida(archivo, "pedidos-async", env, plat)) {
+      io.err(`pa: ruta inválida para los pedidos de la corrida (${archivo}).\n`);
+      return 2;
+    }
+    try {
+      pedidosHeredados = JSON.parse(readFileSync(archivo, "utf8")) as string[];
+    } catch (e) {
+      io.err(`pa: no pude leer los pedidos de la corrida (${archivo}): ${(e as Error).message}\n`);
+      return 1;
+    } finally {
+      rmSync(archivo, { force: true });
+    }
   }
   const entradaHijo = env.PA_ASYNC ? { ...env } : null; // antes de que la política lo toque
   const pa = prologo(argv, env, io, plat);
@@ -561,6 +578,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
 
   const o = parsearOpciones(args, opcionesIniciales(proyecto, env, pa.plan), { env, io, dueno, anotar: (t) => anotar(pa, t) });
   const l = llamadaDe(o);
+  if (pedidosHeredados) l.pedidos = pedidosHeredados;
   l.fbResto = fbResto;
   // Modo Objetivo: un bucle de intentos (cada uno es un `pa` entero) con su verificador; no pasa por la política de este proceso.
   // Con --rubrica el tipo lo pone cada intento, que es quien resuelve la fila.
@@ -682,6 +700,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
     }
     if (r.aviso) io.err(r.aviso);
     l.tarea = r.tarea;
+    l.pedidos = r.pedidos;
     l.retomaDe = l.runId;
   } else if (l.auditar) {
     if (!deps.auditar) return noPortado(pa, "pa <proyecto> --auditar");

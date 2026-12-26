@@ -769,3 +769,120 @@ test("--seguir-con: si el pedido extra trae su propio «Cómo verificar:», gana
   const r2 = await pa(["demo", "--sin-jefe", "--seguir-con", "claude-haiku-5-5", "--id", ID, "Sumá el caso vacío."], s.env);
   assert.equal(comandoDelBrief(r2.l?.tarea ?? ""), "npm test");
 });
+
+/** Un `claude` con guion que siempre contesta lo mismo, para encadenar corridas de verdad. */
+function cadena() {
+  const s = sandbox();
+  const aux = path.join(s.raiz, "aux");
+  mkdirSync(aux, { recursive: true });
+  mkdirSync(path.join(s.raiz, "shim"), { recursive: true });
+  const log = path.join(s.raiz, "claude-argv.jsonl");
+  writeFileSync(path.join(aux, "guion.json"), JSON.stringify([{ json: { type: "result", subtype: "success", is_error: false, result: "RESULTADO: parte.\nVERIFICACION: ninguna\nDECISION: nada\nSIGUE: sigue", session_id: "@SID@", num_turns: 3, duration_ms: 1000, total_cost_usd: 0.1 } }]));
+  const shim = path.join(s.raiz, "shim", "claude");
+  writeFileSync(shim, `#!/bin/sh\nGUION_DIR='${aux}' GUION_PROY='${s.proyecto}' exec "${process.execPath}" "${GUION}" "$@"\n`);
+  chmodSync(shim, 0o755);
+  const env: Env = { ...s.env, PATH: `${path.join(s.raiz, "shim")}${path.delimiter}${s.env.PATH ?? ""}`, TRAMA_FALSO_LOG: log, PA_RAM_MIN_MB: "0" };
+  const dir = path.join(s.estado, "demo");
+  const ids = () => (existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith(".corrida")).map((f) => f.replace(/\.corrida$/, "")) : []);
+  let n = 0;
+  const correr = async (...a: string[]) => {
+    n++;
+    const antes = ids();
+    const io = captura();
+    assert.equal(await main(["demo", "--sin-jefe", ...a], { ...env, PA_TS: `20261101-14000${n}-${n}` }, io, { ...depsReales, reparto: () => repartoFalso() }), 0, io.e);
+    const id = ids().find((i) => !antes.includes(i))!;
+    const { args } = JSON.parse(readFileSync(log, "utf8").trim().split("\n").at(-1)!) as { args: string[] };
+    return { id, prompt: args[args.indexOf("-p") + 1]! };
+  };
+  /** El transcript que el claude falso no escribe: el prompt con que arrancó y lo que le mandaron mientras corría. */
+  const transcript = (c: { id: string; prompt: string }, ...mandados: string[]) => {
+    const sid = readFileSync(path.join(dir, `${c.id}.sid`), "utf8").trim();
+    const rt = /^ruta_trabajo=(.*)$/m.exec(readFileSync(path.join(dir, `${c.id}.corrida`), "utf8"))![1]!;
+    mkdirSync(path.join(s.proj, escapar(rt)), { recursive: true });
+    const ls = [linea("user", c.prompt), linea("assistant", [{ type: "text", text: "Falta: seguir." }]), ...mandados.map((m) => linea("user", m))];
+    writeFileSync(path.join(s.proj, escapar(rt), `${sid}.jsonl`), `${ls.join("\n")}\n`);
+  };
+  return { s, dir, correr, transcript };
+}
+
+const veces = (texto: string, parte: string) => texto.split(parte).length - 1;
+const largo = (marca: string) => `${marca}: ${"palabra ".repeat(60)}FIN-${marca}`;
+const ENCARGO = "Objetivo: arreglar a.ts\nArchivos: a.ts\nListo cuando: pasa el test\nCómo verificar: npm test\nNo tocar: b.ts";
+
+testPosix("cadena de tres corridas con transcript: cada pedido llega entero y una sola vez a la tercera", async () => {
+  const c = cadena();
+  const [m1, m2, m3, m4, x] = ["M1", "M2", "M3", "M4", "EXTRA"].map(largo) as [string, string, string, string, string];
+  const a = await c.correr("-m", "claude-sonnet-5-5", ENCARGO);
+  c.transcript(a, m1, m2);
+  const b = await c.correr("--seguir-con", "claude-haiku-5-5", "--id", a.id, x);
+  c.transcript(b, m3, m4);
+  const t = (await c.correr("--seguir-con", "claude-sonnet-5-5", "--id", b.id)).prompt;
+  assert.ok(t.includes(ENCARGO), "el encargo original, entero");
+  for (const p of [m1, m2, x, m3, m4]) assert.equal(veces(t, p), 1, `${p.slice(0, 6)}: entero y una vez`);
+  const orden = [m1, m2, x, m3, m4].map((p) => t.indexOf(p));
+  assert.deepEqual(orden, [...orden].sort((p, q) => p - q), "en orden");
+  assert.equal(statSync(path.join(c.dir, `${b.id}.pedidos`)).mode & 0o077, 0);
+  assert.equal(comandoDelBrief(t), "npm test");
+});
+
+testPosix("cadena de tres corridas sin transcript: el pedido extra de la segunda llega a la tercera", async () => {
+  const c = cadena();
+  const [x, y] = ["EXTRA-B", "EXTRA-C"].map(largo) as [string, string];
+  const a = await c.correr("-m", "claude-sonnet-5-5", ENCARGO);
+  const b = await c.correr("--seguir-con", "claude-haiku-5-5", "--id", a.id, x);
+  const t = (await c.correr("--seguir-con", "claude-sonnet-5-5", "--id", b.id, y)).prompt;
+  assert.equal(veces(t, x), 1);
+  assert.equal(veces(t, y), 1);
+});
+
+testPosix("un --seguir en la misma sesión no duplica su pedido en el traspaso siguiente", async () => {
+  const c = cadena();
+  const [m1, x] = ["M1", "SEGUIR"].map(largo) as [string, string];
+  const a = await c.correr("-m", "claude-sonnet-5-5", ENCARGO);
+  c.transcript(a, m1);
+  const b = await c.correr("--seguir", "-m", "claude-sonnet-5-5", x);
+  const sidA = readFileSync(path.join(c.dir, `${a.id}.sid`), "utf8").trim();
+  assert.equal(readFileSync(path.join(c.dir, `${b.id}.sid`), "utf8").trim(), sidA, "caché caliente: misma sesión");
+  c.transcript({ id: b.id, prompt: a.prompt }, m1, b.prompt);
+  const t = (await c.correr("--seguir-con", "claude-haiku-5-5", "--id", b.id)).prompt;
+  assert.equal(veces(t, m1), 1);
+  assert.equal(veces(t, x), 1);
+});
+
+testPosix("dos --seguir en caché frío: la tercera corrida recibe entero el pedido de la segunda y el suyo", async () => {
+  const c = cadena();
+  const [m1, x, y] = ["M1", "FRIO-B", "FRIO-C"].map(largo) as [string, string, string];
+  const a = await c.correr("-m", "claude-sonnet-5-5", ENCARGO);
+  c.transcript(a, m1);
+  /** La sesión de esa corrida queda de hace una hora. */
+  const enfriar = (id: string) => {
+    const viejo = new Date(Date.now() - 3_600_000);
+    const sidF = path.join(c.dir, `${id}.sid`);
+    const sid = readFileSync(sidF, "utf8").trim();
+    utimesSync(sidF, viejo, viejo);
+    for (const d of readdirSync(c.s.proj)) {
+      const t = path.join(c.s.proj, d, `${sid}.jsonl`);
+      if (existsSync(t)) utimesSync(t, viejo, viejo);
+    }
+  };
+  enfriar(a.id);
+  const b = await c.correr("--seguir", "--id", a.id, "-m", "claude-sonnet-5-5", x);
+  assert.match(b.prompt, /^# Traspaso/, "caché frío: va el traspaso");
+  c.transcript(b);
+  enfriar(b.id);
+  const t = (await c.correr("--seguir", "--id", b.id, "-m", "claude-sonnet-5-5", y)).prompt;
+  assert.match(t, /^# Traspaso/);
+  for (const p of [m1, x, y]) assert.equal(veces(t, p), 1, p.slice(0, 8));
+});
+
+test("el hijo de --async recibe la lista de pedidos por archivo y lo borra al leerlo", async () => {
+  const s = sandbox();
+  const dir = corridaVieja(s);
+  const ts = "20261101-150000-1";
+  const f = path.join(dir, `${ts}.pedidos-async`);
+  writeFileSync(f, JSON.stringify(["uno", "dos\ntres"]));
+  const r = await pa(["demo", "--sin-jefe", "-m", "claude-haiku-5-5", "--", "tarea"], { ...s.env, PA_ASYNC: "1", PA_TS: ts, PA_PEDIDOS_ARCHIVO: f });
+  assert.equal(r.rc, 0, r.e);
+  assert.deepEqual(r.l?.pedidos, ["uno", "dos\ntres"]);
+  assert.ok(!existsSync(f));
+});

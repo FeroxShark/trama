@@ -30,7 +30,7 @@ import {
   resolverContextoRemoto,
 } from "./async.ts";
 import { armarActualizar } from "./auditar.ts";
-import { armarSeguirCon, guardarOriginal, leerOriginal, secretoDelResumen } from "./seguir-con.ts";
+import { armarSeguirCon, guardarOriginal, guardarPedidos, leerOriginal, pedidosHasta, secretoDelResumen } from "./seguir-con.ts";
 import { leerEspera, ponerEspera, quitarEspera } from "./espera-cupo.ts";
 import { isoSegundos } from "./ramas.ts";
 import { hiloPoner, esArchivo, idCorrida, leerCampo, leerTexto, listar, pidCorridaVivo } from "./corridas.ts";
@@ -519,6 +519,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
         autocompactPedido: l.autocompactPedido,
       }),
       tarea: l.tarea,
+      pedidos: l.pedidos,
       topeArgs: o.topeArgs,
       pedido: { tarea: l.tarea, modelo: l.modelo, effort: l.esfuerzo, cuenta: l.cuenta, titulo: l.titulo },
       repartoTipo: l.repartoTipoRelanzable,
@@ -960,6 +961,9 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       const orig = originalTraspaso || (tsRetomada && tsRetomada !== "-" ? leerOriginal(dir, tsRetomada) : "");
       if (orig) guardarOriginal(dir, ts, orig);
     }
+    // Todos los pedidos hasta ésta, para el traspaso siguiente. `--seguir-con` ya trae la lista armada (su tarea es el traspaso).
+    const anterior = tsRetomada && tsRetomada !== "-" ? tsRetomada : "";
+    guardarPedidos(dir, ts, l.pedidos ?? (anterior ? await pedidosHasta(pa, dir, anterior, tareaJefe) : []));
     // Reintentos, sesión nueva y cambios de modelo pasan todos por `ejecutar`: del segundo en adelante, otra vez por la compuerta.
     const ejecutar = o.ejecutar ?? ejecutarOtraVez(o.claude);
     let lanzamientos = 0;
