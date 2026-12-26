@@ -5,7 +5,7 @@
 import { codigoSalida } from "./aislar.js"; // primero: en una corrida de prueba, ningún módulo toca los datos del usuario sin que quede anotado
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, session, shell, Tray } from "electron";
 import { execFile } from "node:child_process";
-import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -29,7 +29,8 @@ import { pedirSalida, pedirVista, ponerAnotadorDeVista, ponerEstadoEspera, poner
 import { crearAlmacen, instalandoAhora } from "./arranque-seguro.js";
 import { atenderSenales, carpetaCopias, crearVersionAnterior, instalacionDe, type VersionAnterior } from "./version-anterior.js";
 import type { Cliente } from "./ventana-cliente.js";
-import { acomodar, crearGuardadoVolver, guardarVolver, leerVolver, lugarDeVentana, type Ventana, type Volver } from "./volver.js";
+import { acomodar, crearGuardadoVolver, guardarVolver, leerVolver, lugarDeVentana, type Ventana, type Volver, lugarDeVentanaYa } from "./volver.js";
+import { anotarMostrar, cambioDeVersion, gastarMostrar, MOSTRAR_VALE_MS } from "./mostrar.js";
 import { silencio } from "./log.js";
 import { empezar, enMarcha, marcar, type Corrida } from "./reinicio-marcas.js";
 import { aplicarWayland } from "./wayland.js";
@@ -140,23 +141,21 @@ else app.setPath("userData", path.join(app.getPath("appData"), "hilos"));
 const unidad = process.env.TRAMA_UNIDAD === "1";
 delete process.env.TRAMA_UNIDAD;
 const escondida = process.argv.includes("--escondida");
-/**
- * La ventana pedida a la vista aunque se arranque escondida: lo deja el lanzador cuando arranca la
- * unidad ("foco") y el reinicio que la tenía abierta ("foco" si lo tenía, si no "sin-foco"). Se gasta al leerlo, y uno viejo
- * (nadie lo gastó: p. ej. la unidad no llegó a arrancar) no vale: no abre la ventana al otro día.
- */
+/** La ventana pedida a la vista aunque se arranque escondida (electron/mostrar.ts). */
 const MOSTRAR = path.join(ESTADO, "mostrar");
-const MOSTRAR_VALE_MS = 2 * 60_000;
-function pedida(): "foco" | "sin-foco" | null {
-  try {
-    const fresco = Date.now() - statSync(MOSTRAR).mtimeMs < MOSTRAR_VALE_MS;
-    const dice = readFileSync(MOSTRAR, "utf8").trim();
-    rmSync(MOSTRAR, { force: true });
-    if (!fresco) return null;
-    return dice === "sin-foco" ? "sin-foco" : "foco";
-  } catch {
-    return null;
-  }
+const pedida = () => gastarMostrar(MOSTRAR);
+/** «Salir» (Cerrar del todo) no deja marca: sólo se vuelve a la vista de una actualización o un reinicio. */
+let cerradoDelTodo = false;
+/**
+ * Al salir a propósito con la ventana a la vista: la marca para el que viene y, en Hyprland, el escritorio y el lugar. La primera vez
+ * que se llama es la que vale (después la ventana puede estar ya escondida, esperando a los líderes).
+ */
+function anotarReaparicion() {
+  const v = BrowserWindow.getAllWindows()[0];
+  if (cerradoDelTodo || !residente || !v || v.isDestroyed() || !v.isVisible()) return;
+  anotarMostrar(MOSTRAR, { visible: true, foco: v.isFocused(), version: app.getVersion() });
+  guardadoVolver?.ahora(lugarDeVentanaYa(process.pid));
+  guardadoVolver?.congelar();
 }
 /**
  * Actualizar seguro (electron/arranque-seguro.ts, version-anterior.ts): cuenta si esta versión llega a "ventana lista" y, si una
@@ -175,6 +174,7 @@ const armarVersionAnterior = () => crearVersionAnterior({
     if (inst.tipo === "carpeta") await new Promise<void>((listo) => execFile("systemctl", ["--user", "restart", "trama-motor.service"], { timeout: 30_000, windowsHide: true }, () => listo()));
     if (inst.tipo === "appimage") app.relaunch({ execPath: inst.ruta, args: [] });
     else if (!unidad) app.relaunch({ args: process.argv.slice(1).filter((a) => a !== "--escondida").concat("--escondida") });
+    anotarReaparicion();
     // Se sale ya, sin dejar nada a medias: bajo la unidad, Restart=always la levanta con lo que quedó.
     app.exit(0);
   },
@@ -184,7 +184,6 @@ const armarVersionAnterior = () => crearVersionAnterior({
 /** Cómo estaba la trama que se fue, sea cual sea la forma (electron/volver.ts): la ventana, y lo que cada vista tenía abierto. No se gasta al leerlo. */
 const VOLVER = path.join(ESTADO, "volver.json");
 let vuelta: Volver | null = null;
-const LUGAR_VALE_MS = 2 * 60_000;
 /** Lo mantiene al día mientras corre (sólo la residente: una captura o una prueba no dejan rastro). */
 let guardadoVolver: ReturnType<typeof crearGuardadoVolver> | null = null;
 const query: Record<string, string> = {};
@@ -261,7 +260,7 @@ function crearVentana() {
     minWidth: 360,
     minHeight: 420,
     frame: false,
-    show: visible && mostrar !== "sin-foco",
+    show: visible && mostrar?.foco !== false,
     ...opcionesVidrio(vidrioReal, "#0a0a0a"),
     webPreferences: {
       preload: path.join(aqui, "preload.cjs"),
@@ -282,10 +281,10 @@ function crearVentana() {
   });
 
   // Volvía de un reinicio con la ventana abierta pero sin el foco: vuelve a la vista sin pedirlo.
-  if (visible && mostrar === "sin-foco") ventana.once("ready-to-show", () => ventana.showInactive());
+  if (visible && mostrar?.foco === false) ventana.once("ready-to-show", () => ventana.showInactive());
   // Y al escritorio (y al lugar, si flotaba) donde estaba: Hyprland la abre en el activo.
   // (El lugar sólo lo anota el reinicio del usuario: uno de hace rato ya no es de ese reinicio.)
-  const lugar = visible && vuelta && Date.now() - vuelta.cuando < LUGAR_VALE_MS ? vuelta.ventana?.lugar : null;
+  const lugar = visible && vuelta && Date.now() - vuelta.cuando < MOSTRAR_VALE_MS ? vuelta.ventana?.lugar : null;
   if (lugar) ventana.once("ready-to-show", () => void acomodar(process.pid, lugar));
 
   if (guardadoVolver) ventana.on("resize", guardadoVolver.tocar);
@@ -304,7 +303,10 @@ function crearVentana() {
     void marcar("ventana", "pagina-cargada");
     void versionAnterior.alVentanaLista();
   });
-  cargar(ventana, llegaDeReinicio ? { actualizando: "1" } : {});
+  // Volvió a la vista con otra versión: la página lo dice (src/novedades/Portero.tsx).
+  const extra: Record<string, string> = llegaDeReinicio ? { actualizando: "1" } : {};
+  if (cambioDeVersion(mostrar, app.getVersion())) extra.actualizada = "1";
+  cargar(ventana, extra);
   llegaDeReinicio = false;
 
   // La red de contención (electron/contencion.ts): si el renderer muere se recarga solo; si muere 3 veces en
@@ -381,7 +383,7 @@ async function anotarVolver() {
     guardarVolver(VOLVER, { ventana: v ? { ancho, alto, visible, foco, lugar } : null, vistas: vista === null ? {} : { ventana: vista } });
     // Lo que sigue (salir) no le pisa el archivo: ése lleva el escritorio y el lugar.
     guardadoVolver?.congelar();
-    if (visible) writeFileSync(MOSTRAR, foco ? "foco\n" : "sin-foco\n");
+    anotarMostrar(MOSTRAR, { visible, foco, version: app.getVersion() });
   } catch (e) {
     console.error("[relanzar] no se pudo anotar cómo estaba:", e);
   }
@@ -392,6 +394,7 @@ async function anotarVolver() {
  * Cerrar del todo no la levanta de nuevo a los 0,5 s; vuelve con `trama` (el lanzador la arranca) o con la próxima sesión.
  */
 function irseDelTodo() {
+  cerradoDelTodo = true;
   // `process.exitCode` no llega: Electron sale con 0 al terminar `app.quit()`; el código se pone cuando ya terminó de cerrar.
   if (unidad) app.once("quit", () => process.exit(CODIGO_CERRADO));
   app.quit();
@@ -515,6 +518,7 @@ async function arrancar() {
   app.on("before-quit", () => {
     saliendo = true;
     versionAnterior.alSalir("before-quit");
+    anotarReaparicion();
     guardadoVolver?.ahora();
   });
   app.on("window-all-closed", () => app.quit());

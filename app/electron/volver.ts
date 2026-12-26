@@ -4,7 +4,7 @@
 // scroll). Se reescribe con cada cambio (demorado, `crearGuardadoVolver`) y no se gasta al leerlo: la trama
 // que arranca lo lee y lo deja. Lo escrito sin mandar no va acá: `electron/borradores.ts`.
 // Sin `electron` ni imports locales salvo capacidades.ts: lo prueba tests/volver.test.ts. Lo arman main.ts e ipc.ts (la ventana).
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { capacidades } from "./capacidades.ts";
@@ -70,19 +70,20 @@ export function crearGuardadoVolver(o: { archivo: string; ventana: () => Ventana
   let vista: unknown = o.vistaInicial ?? null;
   let t: NodeJS.Timeout | null = null;
   let quieto = false;
-  const escribir = () => {
+  const escribir = (lugar: Lugar | null = null) => {
     if (t) clearTimeout(t);
     t = null;
     if (quieto) return;
     try {
-      guardarVolver(o.archivo, { ventana: o.ventana(), vistas: vista === null ? {} : { ventana: vista } });
+      const v = o.ventana();
+      guardarVolver(o.archivo, { ventana: v && lugar ? { ...v, lugar } : v, vistas: vista === null ? {} : { ventana: vista } });
     } catch {
       // Sin disco no hay con qué volver; la app sigue.
     }
   };
   const programar = () => {
     if (quieto || t) return;
-    t = setTimeout(escribir, o.demoraMs ?? DEMORA_MS);
+    t = setTimeout(() => escribir(), o.demoraMs ?? DEMORA_MS);
     t.unref();
   };
   return {
@@ -118,12 +119,26 @@ const correr = (args: string[]) =>
     ? Promise.resolve(null)
     : new Promise<string | null>((ok) => execFile(hyprctl(), args, { timeout: TOPE_MS }, (e, salida) => ok(e ? null : salida)));
 
-/** Dónde está la ventana de ese proceso (el main de trama es el pid de su ventana), o `null`. */
-export async function lugarDeVentana(pid: number): Promise<Lugar | null> {
+function lugarEn(salida: string, pid: number): Lugar | null {
   try {
-    const j = JSON.parse((await correr(["clients", "-j"])) ?? "") as unknown;
+    const j = JSON.parse(salida) as unknown;
     const c = (Array.isArray(j) ? j : []).find((c) => c?.pid === pid && c.mapped !== false);
     return c ? lugarDe({ direccion: c.address, escritorio: c.workspace?.id, flota: c.floating, en: c.at, mide: c.size }) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Dónde está la ventana de ese proceso (el main de trama es el pid de su ventana), o `null`. */
+export async function lugarDeVentana(pid: number): Promise<Lugar | null> {
+  return lugarEn((await correr(["clients", "-j"])) ?? "", pid);
+}
+
+/** Lo mismo sin esperar: en `before-quit` no hay después. Tope corto, que no frene la salida. */
+export function lugarDeVentanaYa(pid: number): Lugar | null {
+  if (!capacidades().hyprctl) return null;
+  try {
+    return lugarEn(execFileSync(hyprctl(), ["clients", "-j"], { timeout: 500, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true }), pid);
   } catch {
     return null;
   }

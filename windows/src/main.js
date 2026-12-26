@@ -20,6 +20,7 @@ const vidrio = require("./vidrio");
 const { crearAsistenteNativo } = require("./pasos-nativo");
 const { crearLimpiezaNativa } = require("./manifiesto-nativo");
 const { crearCanalesVentana } = require("./ventana");
+const reaparecer = require("./reaparecer");
 const { crearAlmacen } = require("./arranque-seguro");
 const discoInstalacion = require("./disco-instalacion");
 const salud = require("./salud-eventos");
@@ -61,6 +62,19 @@ else {
 }
 
 const SEGUNDO_PLANO = process.argv.includes(nativo.SEGUNDO_PLANO);
+
+// Volver como estaba tras un reinicio pedido (reaparecer.js).
+const REAPARECER = path.join(USERDATA, "reaparecer.json");
+// «Reiniciar la ventana» (ventana.js): el `before-quit` que sigue anota.
+let porReiniciar = false;
+// La ventana que vuelve no tenía el foco; y si volvió con otra versión, lo dice una vez.
+let sinFoco = false;
+let avisarActualizada = false;
+function anotarReaparicion() {
+  if (DESINSTALAR || CAPTURA || !esLaPrimera) return;
+  const hay = !!ventana && !ventana.isDestroyed();
+  reaparecer.anotar(REAPARECER, { visible: hay && ventana.isVisible(), foco: hay && ventana.isFocused(), version: app.getVersion() });
+}
 
 let ventana = null;
 // La ventana actual se creó con el material acrílico (vidrio.js).
@@ -244,6 +258,15 @@ const AVISO_JS = (version) => `(() => {
   d.append(s, b); document.body.append(d);
 })()`;
 
+// El aviso corto de «Trama se actualizó», al volver a la vista; se va solo.
+const VOLVIO_JS = () => `(() => {
+  const d = document.createElement("div");
+  d.setAttribute("role", "status");
+  d.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:2147483647;padding:8px 14px;background:#171717;color:#e5e5e5;border:1px solid #333;border-radius:10px;font:13px system-ui,sans-serif;pointer-events:none";
+  d.textContent = ${JSON.stringify(t("actualizacion.volvio"))};
+  document.body.append(d); setTimeout(() => d.remove(), 8000);
+})()`;
+
 const actualizador = { instalar() {}, buscar: async () => {}, refrescar: async () => {}, bajada: () => false };
 
 // Los pedidos de la página (Ajustes) sólo valen si vienen del asistente o de la Trama de localhost.
@@ -264,6 +287,7 @@ const versionAnterior = crearVersionAnterior({
   restaurar: (inst, c) => lanzarRestauracion({ origen: c.ruta, destino: inst.dir, exe: inst.exe, pid: process.pid, args: process.argv.slice(1) }),
   // Se baja el motor y se sale sin esperar a nadie (before-quit pediría confirmaciones y no es un cierre del usuario).
   salir: () => {
+    anotarReaparicion();
     saliendo = true;
     return supervisor.parar().finally(() => app.exit(0));
   },
@@ -297,6 +321,7 @@ const canalesVentana = crearCanalesVentana({
     return nativo.abrirConsolaNativa(rutasNativas)("claude /limit-reset").then(() => ({ ok: true }));
   },
   versionAnterior,
+  antesDeReiniciar: () => (porReiniciar = true),
   // Tocó la notificación de un líder: la ventana se trae y la página abre esa conversación.
   abrirAviso(sid) {
     mostrarVentana();
@@ -396,7 +421,11 @@ function arrancar() {
   });
   // La página del motor trae su propio <title> (app/index.html): la ventana se llama Trama aunque la página diga otra cosa.
   ventana.webContents.on("page-title-updated", (e) => e.preventDefault());
-  ventana.once("ready-to-show", () => ventana.show());
+  ventana.once("ready-to-show", () => {
+    if (sinFoco) ventana.showInactive();
+    else ventana.show();
+    sinFoco = false;
+  });
   ventana.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) shell.openExternal(url);
     return { action: "deny" };
@@ -416,6 +445,10 @@ function arrancar() {
   // La primera página cargada (el asistente o Trama) es «ventana lista» para Actualizar seguro.
   ventana.webContents.once("did-finish-load", () => void versionAnterior.alVentanaLista());
   ventana.webContents.on("did-finish-load", () => {
+    if (enMotor && avisarActualizada) {
+      avisarActualizada = false;
+      ventana.webContents.executeJavaScript(VOLVIO_JS()).catch(() => {});
+    }
     if (enMotor && ultimaActualizacion?.fase === "lista") ventana.webContents.executeJavaScript(AVISO_JS(ultimaActualizacion.version)).catch(() => {});
   });
   // Al enfocar la ventana se pregunta a GitHub de nuevo (con un mínimo entre preguntas: ver actualizar.js).
@@ -494,6 +527,8 @@ app.on("second-instance", () => (arranqueListo ? mostrarVentana() : (ventanaPedi
 app.on("before-quit", (e) => {
   if (saliendo) return;
   versionAnterior.alSalir("before-quit");
+  // Sólo de una actualización o un reinicio: «Salir» de la bandeja no anota nada.
+  if (porReiniciar || ultimaActualizacion?.fase === "instalando") anotarReaparicion();
   // Se baja el motor antes de salir (sin systemd, nadie más lo haría): una sola vez, y después se sale de verdad.
   saliendo = true;
   e.preventDefault();
@@ -521,7 +556,13 @@ app.whenReady().then(async () => {
   if (await versionAnterior.alArrancar()) return;
   crearBandeja();
   // Con la sesión (clave Run): sin ventana, sólo el motor, y sólo si ya quedó instalado (si no, espera a que abran Trama).
-  if (SEGUNDO_PLANO) {
+  const vuelta = esLaPrimera && !CAPTURA ? reaparecer.gastar(REAPARECER) : null;
+  if (vuelta?.visible) {
+    sinFoco = !vuelta.foco;
+    avisarActualizada = !!vuelta.version && vuelta.version !== app.getVersion();
+  }
+  // Lo anotado al irse manda sobre cómo se arrancó (el instalador relanza sin `--segundo-plano`).
+  if (vuelta ? !vuelta.visible : SEGUNDO_PLANO) {
     // Sin ventana que esperar: la carcasa en la bandeja es lo que hay. Se anota antes de copiar nada (ver esperarLista).
     void versionAnterior.alVentanaLista();
     void asistente.arrancarSoloMotor().catch((e) => log(`segundo plano: ${e.message}`));

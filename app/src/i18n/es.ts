@@ -5506,6 +5506,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "qc.mas1": "y 1 arreglo más",
   "qc.paso": "{i} de {n}",
   "qc.aviso": "Podés verlo de nuevo en Ajustes, Actualizaciones.",
+  "qc.actualizada": "Trama se actualizó.",
   "qc.ver": "Ver qué cambió",
   "qc.verQue": "Las novedades de a una, con su animación.",
   "nov.disponible": "Novedades de la v{v}",

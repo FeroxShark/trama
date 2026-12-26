@@ -102,6 +102,7 @@ function rutaImagen(x) {
  *  - abrirAviso(sid): el usuario tocó la notificación de un líder: la ventana se trae y la página abre ese líder.
  *  - versionAnterior: el servicio de Actualizar seguro (version-anterior.js): qué versión anterior hay, volver a ella, el aviso de que se volvió.
  *  - ocupados(): cuántos líderes están respondiendo (se lo pregunta al motor); `null` si no contesta (entonces no se frena la salida).
+ *  - antesDeReiniciar(): «reiniciar la ventana» va a salir para volver (main.js anota cómo estaba).
  *  - log(texto): lo que no se puede mostrar al usuario.
  */
 function crearCanalesVentana(o) {
@@ -295,6 +296,7 @@ function crearCanalesVentana(o) {
       ventanaDe(e)?.webContents.reload();
     },
     "trama:reiniciarVentana": () => {
+      o.antesDeReiniciar?.();
       app.relaunch();
       app.quit();
     },

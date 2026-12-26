@@ -1,0 +1,26 @@
+/* El aviso de después (Portero.tsx). */
+.qc-aviso {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+  z-index: 650;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  margin: 0;
+  padding: 0.625rem 1rem;
+  transform: translateX(-50%);
+  border: 1px solid var(--borde-4);
+  border-radius: var(--r-lg);
+  background: var(--sup-3);
+  color: var(--texto-1);
+  font-size: var(--letra-3);
+  text-align: center;
+  pointer-events: none;
+  animation: qc-aviso-entra var(--t-smooth) ease-out;
+}
+
+@keyframes qc-aviso-entra {
+  from {
+    opacity: 0;
+  }
+}

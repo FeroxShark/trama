@@ -5520,6 +5520,7 @@ export const en = {
   "qc.mas1": "and 1 more fix",
   "qc.paso": "{i} of {n}",
   "qc.aviso": "You can watch it again in Settings, Updates.",
+  "qc.actualizada": "Trama was updated.",
   "qc.ver": "See what changed",
   "qc.verQue": "What’s new, one at a time, with its animation.",
   "nov.disponible": "What's new in v{v}",

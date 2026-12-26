@@ -450,6 +450,8 @@ export const MODO = {
   cliente: q.get("cliente") === "1",
   /** Esta ventana nace de un reinicio por un build nuevo: el cartel "Actualizando Trama…" desde el primer cuadro (src/actualizando.ts). */
   actualizando: q.get("actualizando") === "1",
+  /** Volvió a la vista después de cambiar de versión (electron/mostrar.ts): el aviso corto de Portero. */
+  actualizada: q.get("actualizada") === "1",
   /** El usuario del sistema (lo pasa el main con datos reales): el nombre de la carpeta del home. */
   usuario: q.get("usuario"),
 };

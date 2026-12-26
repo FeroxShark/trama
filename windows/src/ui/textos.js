@@ -74,6 +74,7 @@ const TEXTOS = {
     "actualizacion.bajando": "Descargando la versión {version}…",
     "actualizacion.lista": "Trama {version} está lista",
     "actualizacion.reiniciar": "Reiniciar",
+    "actualizacion.volvio": "Trama se actualizó.",
 
     "linea.copiando": "Copiando {carpeta}…",
     "linea.enUso": "Había programas usando {n} archivo(s) de {carpeta}\\: los dejé a un lado y puse los nuevos.",
@@ -203,6 +204,7 @@ const TEXTOS = {
     "actualizacion.bajando": "Downloading version {version}…",
     "actualizacion.lista": "Trama {version} is ready",
     "actualizacion.reiniciar": "Restart",
+    "actualizacion.volvio": "Trama was updated.",
 
     "linea.copiando": "Copying {carpeta}…",
     "linea.enUso": "Some programs were using {n} file(s) in {carpeta}\\: I set those aside and put the new ones in place.",
