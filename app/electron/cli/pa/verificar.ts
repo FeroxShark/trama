@@ -8,8 +8,7 @@ import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, readlink
 import os from "node:os";
 import path from "node:path";
 import { enPath } from "../base/buscar.ts";
-import { git } from "../base/git.ts";
-import { correr } from "../base/proc.ts";
+import { correr, ejecutar } from "../base/proc.ts";
 import { shellDe } from "../../procesos.ts";
 import { caminoDe, plataformaActual, type Plataforma } from "../../rutas.ts";
 import { motivoVedado } from "./comando-vedado.ts";
@@ -42,6 +41,7 @@ const COMANDO_EXTRA = /^(?:bash|sh|zsh|cmd|env|xargs|find|rm|rmdir|unlink|remove
 const COMANDO_WIN_BORRA = /^(?:del|erase|rd|move)$/i;
 const MAX_HASH_BYTES = 50 * 1024 * 1024;
 const MAX_CAMBIADOS_AVISO = 5;
+const LOTE_HASH = 2000;
 
 /** Cómo salió la verificación repetida. `noRepetible`: por qué pa no la pudo correr (ahí el código no dice nada del trabajo). */
 export interface Verificado {
@@ -135,6 +135,7 @@ export function comandoDelBrief(brief: string, existe = (_: string) => false, pl
     const nombre = m?.[1] ?? m?.[2] ?? m?.[3];
     if (!nombre) return false;
     const limpio = nombre.replace(/^@+/, "").replace(/\/.*$/, "").replace(/['\\]/g, "");
+    if (!citado && /^su$/i.test(limpio) && (esProsa(linea) || nombre === "Su")) return false;
     if (COMANDO_COMUN.test(nombre) || COMANDO_EXTRA.test(limpio) || /^(?:\.{1,2}[/\\]|[/\\]|[a-z]:[/\\])/i.test(nombre) || existe(nombre)) return true;
     if (COMANDO_WIN_BORRA.test(limpio)) return citado || (plat === "win32" && !esProsa(linea));
     return false;
@@ -291,16 +292,37 @@ function huellaEnDisco(ruta: string): string {
   }
 }
 
-/** Foto de los archivos que git sigue (índice + huella real de lo modificado en el árbol). null si no hay git. */
+/** Cita una ruta en formato C si trae caracteres especiales para `git hash-object --stdin-paths`. */
+function citarRutaGit(rel: string): string {
+  if (!/["\\\n\r\t]/.test(rel)) return rel;
+  return `"${rel.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n").replace(/\r/g, "\\r").replace(/\t/g, "\\t")}"`;
+}
+
+/** Hash de objeto git de un enlace simbólico (`120000`), o null si no se puede leer. */
+function oidEnlace(ruta: string, largoOid: number): string | null {
+  try {
+    const destino = readlinkSync(ruta, "buffer");
+    const algo = largoOid === 64 ? "sha256" : "sha1";
+    return createHash(algo).update(`blob ${destino.length}\0`).update(destino).digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+/** Corre git de sólo lectura respetando los filtros del repo (no pisa `core.autocrlf`). */
+const gitLectura = (args: string[], o: { cwd: string; env: Record<string, string | undefined>; input?: string; timeoutMs?: number }) =>
+  ejecutar("git", ["-c", "core.longpaths=true", "--no-optional-locks", ...args], o);
+
+/** Foto de los archivos que git sigue (índice + huella real de lo modificado de verdad en el árbol). null si no hay git. */
 async function fotoGit(cwd: string, env: Record<string, string | undefined>): Promise<{ top: string; archivos: Map<string, string> } | null> {
   try {
-    const raiz = await git(["--no-optional-locks", "rev-parse", "--show-toplevel"], { cwd, env, timeoutMs: 5000 });
+    const raiz = await gitLectura(["rev-parse", "--show-toplevel"], { cwd, env, timeoutMs: 5000 });
     if (raiz.codigo !== 0) return null;
     const top = raiz.salida.trim();
     if (!top) return null;
     const [lista, sucios] = await Promise.all([
-      git(["--no-optional-locks", "ls-files", "-z", "--stage"], { cwd: top, env, timeoutMs: 10_000 }),
-      git(["--no-optional-locks", "diff-files", "-z", "--name-only"], { cwd: top, env, timeoutMs: 10_000 }),
+      gitLectura(["ls-files", "-z", "--stage"], { cwd: top, env, timeoutMs: 10_000 }),
+      gitLectura(["diff-files", "-z", "--raw", "--no-renames"], { cwd: top, env, timeoutMs: 10_000 }),
     ]);
     if (lista.codigo !== 0 || sucios.codigo !== 0) return null;
     const archivos = new Map<string, string>();
@@ -313,9 +335,39 @@ async function fotoGit(cwd: string, env: Record<string, string | undefined>): Pr
       const prev = archivos.get(rel);
       archivos.set(rel, prev ? `${prev}|${meta}` : `idx:${meta}`);
     }
-    for (const rel of sucios.salida.split("\0")) {
-      if (!rel) continue;
-      archivos.set(rel, huellaEnDisco(path.resolve(top, rel)));
+    const partes = sucios.salida.split("\0");
+    const candidatos: { rel: string; modo: string; oid: string }[] = [];
+    for (let i = 0; i + 1 < partes.length; i += 2) {
+      const cab = partes[i]!;
+      const rel = partes[i + 1]!;
+      if (!cab || !rel) continue;
+      const m = /^:(\d{6}) (\d{6}) ([0-9a-f]+) ([0-9a-f]+) ([A-Z])\d*$/.exec(cab);
+      if (!m) {
+        archivos.set(rel, huellaEnDisco(path.resolve(top, rel)));
+        continue;
+      }
+      const [, modoViejo, modoNuevo, oidViejo, , estado] = m;
+      const mismoIndice = estado === "M" && modoViejo === modoNuevo && archivos.get(rel) === `idx:${modoViejo} ${oidViejo} 0`;
+      if (mismoIndice && (modoNuevo === "100644" || modoNuevo === "100755")) {
+        candidatos.push({ rel, modo: modoNuevo, oid: oidViejo! });
+        continue;
+      }
+      if (mismoIndice && modoNuevo === "120000") {
+        if (oidEnlace(path.resolve(top, rel), oidViejo!.length) === oidViejo) continue;
+      }
+      archivos.set(rel, `${modoNuevo}:${huellaEnDisco(path.resolve(top, rel))}`);
+    }
+    for (let i = 0; i < candidatos.length; i += LOTE_HASH) {
+      const lote = candidatos.slice(i, i + LOTE_HASH);
+      const input = `${lote.map((c) => citarRutaGit(c.rel)).join("\n")}\n`;
+      const res = await gitLectura(["hash-object", "--stdin-paths"], { cwd: top, env, input, timeoutMs: 10_000 });
+      const hashes = res.codigo === 0 ? res.salida.trimEnd().split(/\r?\n/) : [];
+      const valido = hashes.length === lote.length && hashes.every((h) => /^[0-9a-f]{40,64}$/.test(h));
+      for (let k = 0; k < lote.length; k++) {
+        const c = lote[k]!;
+        if (valido && hashes[k] === c.oid) continue;
+        archivos.set(c.rel, valido ? `${c.modo}:oid:${hashes[k]}` : `${c.modo}:${huellaEnDisco(path.resolve(top, c.rel))}`);
+      }
     }
     return { top, archivos };
   } catch {

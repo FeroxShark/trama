@@ -2,7 +2,7 @@
 // marca: el sudo de la máquina no se toca, y las rutas como /usr/bin/… sólo se miran con `comandoDelBrief`, que no corre nada.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -609,4 +609,155 @@ test("red de seguridad en git: avisa qué archivos seguidos cambió o borró la 
   const avisoMuchos = avisoVerificacion(vMuchos, "");
   assert.match(avisoMuchos, /la comprobación cambió 7 archivos: f1\.txt, f2\.txt, f3\.txt, f4\.txt, f5\.txt y 2 más/);
   assert.doesNotMatch(avisoMuchos, /f6\.txt/);
+});
+
+test("revisión de 6320a6e6: for…do e if con vacío en Windows, argumentos con vedados, case *) y prosa con Su", () => {
+  const frenadosWin = [
+    // 1: for ... do (y @do / @else / @comando)
+    "for /d %d in (dist) do rd /s /q %d",
+    "for %f in (a.log b.log) do del %f",
+    "for /d %d in (dist) do @rd /s /q %d",
+    "for %f in (a.log b.log) @do del %f",
+    "if exist dist (echo ok) @else rd /s /q dist",
+    // 2: if con cadena vacía entre comillas
+    'if not "%CI%"=="" rd /s /q dist',
+    'if ""=="%A%" del x',
+    'if ""=="" del x',
+    'if "%A%" =="" del x',
+    'if "%A%"== "" rd /s /q dist',
+    'if "%A%"=="==" del x',
+    'if "a==b" == "a==b" del x',
+    'cmd /c if not "%CI%"=="" rd /s /q dist',
+    // 4: start con título entre comillas antes del programa
+    'start "Mi titulo" /wait gsudo x',
+    'start "" del x',
+  ];
+  for (const cmd of frenadosWin) {
+    assert.match(motivoVedado(cmd, "win32"), /^no lo repetí:/, `win32 tendría que frenar: ${cmd}`);
+  }
+
+  const normalesWin = [
+    "for /d %d in (dist) do echo %d",
+    "for %f in (a.log b.log) do echo %f",
+    'if "%A%"=="" npm test',
+    'if "%A%" == "" npm test',
+    'if not "%A%"=="" npm test',
+    'start "Mi titulo" npm test',
+  ];
+  for (const cmd of normalesWin) {
+    assert.equal(motivoVedado(cmd, "win32"), "", `win32 tendría que dejar pasar: ${cmd}`);
+  }
+
+  const normalesLinux = [
+    // 4: argumento con nombre de vedado o shell después del programa real
+    "timeout 120 cargo test ssh",
+    "timeout 60 pytest -k ssh",
+    "timeout 30 cargo test bash",
+    "xvfb-run pytest -k ssh",
+    "nice -n 5 cargo test su",
+    // 5: patrones de case (comodines y nombres vedados en el patrón)
+    'case "$x" in a) npm test;; *) exit 1;; esac',
+    'case "$x" in *.ts|*.js) npm test;; (sudo) echo ok;; esac',
+    'if true; then case "$x" in *) echo ok;; esac; fi',
+    '(case "$x" in *) echo ok;; esac)',
+  ];
+  for (const cmd of normalesLinux) {
+    assert.equal(motivoVedado(cmd, "linux"), "", `linux tendría que dejar pasar: ${cmd}`);
+  }
+
+  const frenadosLinux = [
+    // 4: envoltorios con comandos destructivos o vedados en posición de programa
+    'watch -n 1 "rm -r dist"',
+    'watch -n 1 "sudo true"',
+    'flock /tmp/lock -c "rm x"',
+    'script -c "rm x" /dev/null',
+    "nsenter -t 1 -m sudo true",
+    // 5: cuerpo destructivo, sustitución en patrón o case sin cerrar
+    'case "$x" in a) npm test;; *) rm -r dist;; esac',
+    '(case "$x" in *) rm -r dist;; esac)',
+    'case "$x" in $(rm x)) echo ok;; esac',
+    'case "$x" in *) echo ok',
+  ];
+  for (const cmd of frenadosLinux) {
+    assert.match(motivoVedado(cmd, "linux"), /^no lo repetí:/, `linux tendría que frenar: ${cmd}`);
+  }
+
+  // 6: prosa en español que empieza con «Su» no es `su`
+  assert.equal(comandoDelBrief("Cómo verificar: Su salida tiene que decir ok", () => false, "linux"), null);
+  assert.equal(comandoDelBrief("Cómo verificar: Su salida tiene que decir ok", (n) => n === "su", "linux"), null);
+  assert.equal(comandoDelBrief("Cómo verificar: su salida tiene que decir ok", (n) => n === "su", "linux"), null);
+  assert.equal(comandoDelBrief("Cómo verificar: Su salida tiene que decir ok\n- `npm test`", hay, "linux"), "npm test");
+  assert.equal(comandoDelBrief("Cómo verificar: su - root", (n) => n === "su", "linux"), "su - root");
+});
+
+test("red de seguridad en git: ignora cambios sólo de fecha (utimes y git status) y avisa si cambia contenido o modo", async (t) => {
+  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-red-utimes-")));
+  t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  const pa = {
+    env: { PATH: process.env.PATH, ComSpec: process.env.ComSpec, SystemRoot: process.env.SystemRoot, PATHEXT: process.env.PATHEXT },
+    io: { out: () => {}, err: () => {} },
+    plat: plataformaActual(),
+  } as unknown as Pa;
+  const node = `"${process.execPath}"`;
+  const repo = path.join(raiz, "repo");
+  mkdirSync(repo);
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-C", repo, "-c", "user.name=x", "-c", "user.email=x@x", "-c", "commit.gpgsign=false", ...args], { stdio: "pipe" });
+  git("init", "-q", "-b", "main");
+  git("config", "core.autocrlf", "true");
+  writeFileSync(path.join(repo, ".gitattributes"), "filtro.txt text eol=lf\n");
+  writeFileSync(path.join(repo, "caso-a.txt"), "mismo\n");
+  writeFileSync(path.join(repo, "caso-b.txt"), "mismo-b\n");
+  writeFileSync(path.join(repo, "cambia.txt"), "antes\n");
+  writeFileSync(path.join(repo, "filtro.txt"), "uno\ndos\n");
+  writeFileSync(path.join(repo, "crlf.txt"), "uno\r\ndos\r\n");
+  writeFileSync(path.join(repo, "modo.sh"), "#!/bin/sh\necho ok\n");
+  if (process.platform !== "win32") chmodSync(path.join(repo, "modo.sh"), 0o644);
+  git("add", ".");
+  git("commit", "-q", "-m", "base");
+
+  // Caso A: la comprobación cambia la fecha (utimes) y reescribe el mismo contenido -> no avisa
+  const vA = await repetirVerificacion(
+    pa,
+    `Cómo verificar: ${node} -e "const fs=require('node:fs'); fs.writeFileSync('caso-a.txt', 'mismo\\n'); const t=new Date(Date.now()+60000); fs.utimesSync('caso-a.txt', t, t); fs.utimesSync('filtro.txt', t, t); fs.utimesSync('crlf.txt', t, t)"`,
+    repo,
+    "",
+    "",
+  );
+  assert.equal(vA?.rc, 0);
+  assert.equal(vA?.cambiados, undefined);
+  assert.doesNotMatch(avisoVerificacion(vA, ""), /la comprobación cambió/);
+
+  // Caso B: el archivo ya tenía otra fecha antes y la comprobación corre `git status` (actualiza el índice) -> no avisa
+  const futuro = new Date(Date.now() + 120_000);
+  utimesSync(path.join(repo, "caso-b.txt"), futuro, futuro);
+  utimesSync(path.join(repo, "crlf.txt"), futuro, futuro);
+  const vB = await repetirVerificacion(pa, "Cómo verificar: git status", repo, "", "");
+  assert.equal(vB?.rc, 0);
+  assert.equal(vB?.cambiados, undefined);
+  assert.doesNotMatch(avisoVerificacion(vB, ""), /la comprobación cambió/);
+
+  // Si el contenido cambia de verdad, sí avisa
+  const vContenido = await repetirVerificacion(
+    pa,
+    `Cómo verificar: ${node} -e "require('node:fs').writeFileSync('cambia.txt', 'despues\\n')"`,
+    repo,
+    "",
+    "",
+  );
+  assert.deepEqual(vContenido?.cambiados, ["cambia.txt"]);
+  assert.match(avisoVerificacion(vContenido, ""), /la comprobación cambió 1 archivo: cambia\.txt/);
+
+  // En POSIX, si cambia sólo el modo (permiso de ejecución) con el mismo contenido, sí avisa
+  if (process.platform !== "win32") {
+    const vModo = await repetirVerificacion(
+      pa,
+      `Cómo verificar: ${node} -e "require('node:fs').chmodSync('modo.sh', 0o755)"`,
+      repo,
+      "",
+      "",
+    );
+    assert.deepEqual(vModo?.cambiados, ["modo.sh"]);
+    assert.match(avisoVerificacion(vModo, ""), /la comprobación cambió 1 archivo: modo\.sh/);
+  }
 });

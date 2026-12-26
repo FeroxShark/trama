@@ -31,12 +31,18 @@ const ENVOLTORIOS: Record<string, string[]> = {
   shx: [], "cross-env": [],
   timeout: ["-k", "--kill-after", "-s", "--signal"],
   xargs: ["-I", "-n", "-P", "-L", "-d", "-E", "-s", "-a", "--replace", "--max-args", "--max-procs", "--max-lines", "--delimiter", "--eof", "--max-chars", "--arg-file"],
-  nice: ["-n"], ionice: ["-c", "-n", "-p"], stdbuf: ["-i", "-o", "-e"], time: ["-o", "-f"], taskset: [], chroot: [],
-  flock: ["-w", "--timeout", "-E"],
+  nice: ["-n", "--adjustment"], ionice: ["-c", "--class", "-n", "--classdata", "-p", "-P", "-u"],
+  stdbuf: ["-i", "--input", "-o", "--output", "-e", "--error"], time: ["-o", "--output", "-f", "--format"], taskset: [], chroot: [],
+  flock: ["-w", "--timeout", "--wait", "-E", "--conflict-exit-code"],
   watch: ["-n", "--interval"],
-  strace: ["-o", "-e", "-p", "-s"], ltrace: ["-o", "-e", "-p", "-s"],
+  strace: ["-o", "-e", "-p", "-s", "-u", "-P", "-E", "-S", "-I", "-b"],
+  ltrace: ["-o", "-e", "-p", "-s", "-u", "-l", "-x", "-n", "-F"],
   "xvfb-run": ["-e", "--error-file", "-f", "--auth-file", "-n", "--server-num", "-p", "--xauth-protocol", "-s", "--server-args", "-w", "--wait"],
-  setpriv: [], unshare: [], nsenter: [], "systemd-run": ["-p", "--property", "--unit", "--slice", "-u"], script: [], parallel: ["-j"], sg: [],
+  setpriv: ["--reuid", "--regid", "--groups", "--inh-caps", "--ambient-caps", "--bounding-set", "--securebits", "--pdeathsig", "--selinux-label", "--apparmor-profile"],
+  unshare: ["-S", "--setuid", "-G", "--setgid", "-R", "--root", "-w", "--wd", "--propagation", "--setgroups"],
+  nsenter: ["-t", "--target", "-S", "--setuid", "-G", "--setgid", "-r", "--root", "-w", "--wd"],
+  "systemd-run": ["-p", "--property", "--unit", "--slice", "-u", "--uid", "--gid", "-E", "--setenv", "--working-directory", "-d", "--description", "-M", "--machine", "-H", "--host"],
+  script: [], parallel: ["-j", "--jobs", "--max-procs", "-S", "--sshlogin", "--sshloginfile"], sg: [],
 };
 /** Los envoltorios que además reciben el comando entero como un solo argumento (`watch "…"`, `flock x -c "…"`). */
 const CON_TEXTO = new Set(["watch", "flock", "script", "parallel", "sg", "start"]);
@@ -51,6 +57,8 @@ const HONDO = 6;
 
 interface Lectura {
   comandos: string[][];
+  /** Cada palabra tal como venía en la entrada (con comillas y escapes), alineada con `comandos`. */
+  crudas: string[][];
   /** Lo que va adentro de `$(…)` y de las comillas invertidas. */
   anidados: string[];
   motivo: string;
@@ -77,34 +85,73 @@ function cierre(s: string, desde: number, win: boolean): number {
   return -1;
 }
 
-/** El comando partido en comandos simples y palabras ya sin comillas; las redirecciones no quedan. */
+/** El comando partido en comandos simples y palabras ya sin comillas; las redirecciones y los patrones de `case` no quedan. */
 function leer(s: string, win: boolean): Lectura {
-  const r: Lectura = { comandos: [], anidados: [], motivo: "" };
+  const r: Lectura = { comandos: [], crudas: [], anidados: [], motivo: "" };
   if (s.trimEnd().endsWith("…")) {
     r.motivo = cortado("trae «…»");
     return r;
   }
   let palabras: string[] = [];
+  let crudas: string[] = [];
   let palabra: string | null = null;
+  let cruda = "";
   let destino = false; // la palabra que viene es adónde redirige
   let operadorPendiente = "";
   let paren = 0;
-  const sumar = (t: string) => {
+  const casePila: { estado: "palabra" | "in" | "patron" | "cuerpo"; parenBase: number }[] = [];
+  const sumar = (t: string, raw = t) => {
     operadorPendiente = "";
     palabra = (palabra ?? "") + t;
+    cruda += raw;
   };
   const fin = () => {
     if (palabra === null) return;
-    if (!destino) palabras.push(palabra);
-    destino = false;
+    const p = palabra;
+    const cr = cruda;
     palabra = null;
+    cruda = "";
+    if (destino) {
+      destino = false;
+      return;
+    }
+    const top = !win ? casePila[casePila.length - 1] : undefined;
+    if (top?.estado === "patron") {
+      if (palabras.length === 0 && cr === "esac" && paren === top.parenBase) {
+        casePila.pop();
+        palabras.push(p);
+        crudas.push(cr);
+      }
+      return;
+    }
+    const alInicio = !win && (palabras.length === 0 || RESERVADAS.has(palabras[palabras.length - 1]!));
+    palabras.push(p);
+    crudas.push(cr);
+    if (!win) {
+      if (top?.estado === "palabra") top.estado = "in";
+      else if (top?.estado === "in" && cr === "in") {
+        top.estado = "patron";
+        r.comandos.push(palabras);
+        r.crudas.push(crudas);
+        palabras = [];
+        crudas = [];
+      } else if (alInicio && cr === "case") {
+        casePila.push({ estado: "palabra", parenBase: paren });
+      } else if (alInicio && cr === "esac" && top && paren === top.parenBase) {
+        casePila.pop();
+      }
+    }
   };
   const finComando = () => {
     fin();
     if (destino) r.motivo ||= cortado("redirección sin destino");
     destino = false;
-    if (palabras.length) r.comandos.push(palabras);
+    if (palabras.length) {
+      r.comandos.push(palabras);
+      r.crudas.push(crudas);
+    }
     palabras = [];
+    crudas = [];
   };
   /** `$…` o una comilla invertida en `i`: devuelve dónde sigue. */
   const expansion = (i: number): number => {
@@ -141,22 +188,23 @@ function leer(s: string, win: boolean): Lectura {
         r.motivo = cortado("comillas sin cerrar");
         break;
       }
-      sumar(s.slice(i + 1, j));
+      sumar(s.slice(i + 1, j), s.slice(i, j + 1));
       i = j + 1;
     } else if (c === '"') {
-      sumar("");
+      sumar("", '"');
       for (i++; i < s.length && s[i] !== '"'; ) {
         if (!win && s[i] === "\\" && /["\\$`\n]/.test(s[i + 1] ?? "")) {
-          sumar(s[i + 1] === "\n" ? "" : s[i + 1]!);
+          sumar(s[i + 1] === "\n" ? "" : s[i + 1]!, s.slice(i, i + 2));
           i += 2;
         } else if (!win && (s[i] === "$" || s[i] === "`")) i = expansion(i);
         else sumar(s[i++]!);
       }
       if (i >= s.length) r.motivo ||= cortado("comillas sin cerrar");
+      else cruda += '"';
       i++;
     } else if (c === (win ? "^" : "\\")) {
       if (i + 1 >= s.length) r.motivo = cortado(`termina en «${c}»`);
-      else if (s[i + 1] !== "\n") sumar(s[i + 1]!);
+      else if (s[i + 1] !== "\n") sumar(s[i + 1]!, s.slice(i, i + 2));
       i += 2;
     } else if (!win && (c === "$" || c === "`")) i = expansion(i);
     else if (c === "#" && !win && palabra === null) while (i < s.length && s[i] !== "\n") i++;
@@ -169,7 +217,10 @@ function leer(s: string, win: boolean): Lectura {
     } else if (c === "<" || c === ">" || (c === "&" && s[i + 1] === ">")) {
       const hueco = c === "<" && s[i - 1] !== "<" ? HUECO.exec(s.slice(i)) : null;
       if (hueco) r.motivo = `tiene un hueco sin completar («${hueco[0]}»)`;
-      if (palabra !== null && /^\d+$/.test(palabra)) palabra = null; // el número de `2>&1`
+      if (palabra !== null && /^\d+$/.test(palabra)) {
+        palabra = null; // el número de `2>&1`
+        cruda = "";
+      }
       fin();
       operadorPendiente = "";
       i += /^(?:<<<|<<-|<<|<&|<>|<|&>>|&>|>>|>&|>\||>)/.exec(s.slice(i))![0].length;
@@ -181,7 +232,13 @@ function leer(s: string, win: boolean): Lectura {
       i++;
     } else if (c === ")") {
       finComando();
-      if (paren > 0) paren--;
+      const top = !win ? casePila[casePila.length - 1] : undefined;
+      if (top?.estado === "patron") {
+        if (paren > top.parenBase) paren--;
+        if (paren === top.parenBase) top.estado = "cuerpo";
+      } else if (paren > 0) {
+        paren--;
+      }
       i++;
     } else if ((c === "&" && s[i + 1] === "&") || (c === "|" && s[i + 1] === "|")) {
       finComando();
@@ -193,7 +250,13 @@ function leer(s: string, win: boolean): Lectura {
       i++;
     } else if (c === "\n" || c === ";") {
       finComando();
-      i++;
+      const top = !win ? casePila[casePila.length - 1] : undefined;
+      if (c === ";" && top?.estado === "cuerpo" && paren === top.parenBase && (s[i + 1] === ";" || s[i + 1] === "&")) {
+        top.estado = "patron";
+        i += s[i + 1] === ";" && s[i + 2] === "&" ? 3 : 2;
+      } else {
+        i++;
+      }
     } else if (/\s/.test(c)) {
       fin();
       i++;
@@ -385,29 +448,44 @@ function revisarGit(args: string[], texto: (t: string) => string): string {
   return "";
 }
 
+/** Posición del primer `==` fuera de comillas dobles en un token de cmd.exe, o -1. */
+function indiceIgualWin(raw: string): number {
+  let enComilla = false;
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i]!;
+    if (c === '"') enComilla = !enComilla;
+    else if (!enComilla && c === "^") i++;
+    else if (!enComilla && c === "=" && raw[i + 1] === "=") return i;
+  }
+  return -1;
+}
+
 /** Un comando simple: quién es el programa y, si corre otro, ese otro. */
-function revisar(palabras: string[], win: boolean, hondo: number, pwsh = false): string {
+function revisar(palabras: string[], win: boolean, hondo: number, pwsh = false, crudas?: string[]): string {
   if (hondo > HONDO) return noSe("demasiados comandos uno dentro de otro");
   let i = 0;
   while (
     i < palabras.length &&
-    (win ? !pwsh && /^else$/i.test(palabras[i]!) : /^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/.test(palabras[i]!) || RESERVADAS.has(palabras[i]!))
+    (win ? !pwsh && /^@*(?:do|else)$/i.test(palabras[i]!) : /^[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=/.test(palabras[i]!) || RESERVADAS.has(palabras[i]!))
   ) i++;
   let prog = palabras[i];
   if (prog === undefined || (!win && /^(?:for|case|select)$/.test(prog))) return "";
   if (win) prog = prog.replace(/^@+/, "").split(/[,=]/)[0]!.replace(/^(sudo|runas|gsudo|del|erase|rd|rmdir|move)\/.*$/i, "$1");
   const args = palabras.slice(i + 1);
+  const crudasArgs = crudas?.slice(i + 1);
   const nombre = nombreDe(prog);
-  const seguir = (desde: number) => revisar(args.slice(desde), win, hondo + 1, pwsh);
+  const seguir = (desde: number) => revisar(args.slice(desde), win, hondo + 1, pwsh, crudasArgs?.slice(desde));
   const texto = (t: string) => analizar(t, win, hondo + 1, pwsh);
   if (win && !pwsh && nombre === "if") {
     let k = 0;
-    while (k < args.length && /^(?:\/i|not)$/i.test(args[k]!)) k++;
-    const cond = args[k] ?? "";
-    if (/^(?:exist|errorlevel|defined|cmdextversion)$/i.test(cond)) k += 2;
-    else if (cond.includes("==")) k += cond.endsWith("==") ? 2 : 1;
-    else if (args[k + 1] === "==" || /^(?:equ|neq|lss|leq|gtr|geq)$/i.test(args[k + 1] ?? "")) k += 3;
-    else if (args[k + 1]?.startsWith("==")) k += 2;
+    while (k < args.length && /^(?:\/i|not)$/i.test(crudasArgs?.[k] ?? args[k]!)) k++;
+    const rawCond = crudasArgs?.[k] ?? args[k] ?? "";
+    const rawSig = crudasArgs?.[k + 1] ?? args[k + 1] ?? "";
+    const eq = indiceIgualWin(rawCond);
+    if (/^(?:exist|errorlevel|defined|cmdextversion)$/i.test(rawCond)) k += 2;
+    else if (eq > 0) k += eq + 2 < rawCond.length ? 1 : 2;
+    else if (rawSig === "==" || /^(?:equ|neq|lss|leq|gtr|geq)$/i.test(rawSig)) k += 3;
+    else if (indiceIgualWin(rawSig) === 0) k += 2;
     else return "";
     return seguir(k);
   }
@@ -514,7 +592,10 @@ function revisar(palabras: string[], win: boolean, hondo: number, pwsh = false):
   if (nombre === "eval") return texto(args.join(" "));
   if (nombre === "cmd") {
     const c = args.findIndex((a) => /^\/[ck]/i.test(a));
-    return c < 0 ? "" : analizar([args[c]!.slice(2), ...args.slice(c + 1)].join(" ").trim(), true, hondo + 1);
+    if (c < 0) return "";
+    const pegado = args[c]!.slice(2);
+    const resto = !pegado && args.length - (c + 1) === 1 ? [args[c + 1]!] : (crudasArgs ?? args).slice(c + 1);
+    return analizar([pegado, ...resto].join(" ").trim(), true, hondo + 1);
   }
   if (nombre === "powershell" || nombre === "pwsh") return revisarPowerShell(args, hondo);
   if (nombre === "find") {
@@ -583,40 +664,50 @@ function revisar(palabras: string[], win: boolean, hondo: number, pwsh = false):
   }
   if (!Object.hasOwn(ENVOLTORIOS, nombre)) return "";
   if (nombre === "command" && args.some((a) => /^-[vV]$/.test(a))) return ""; // sólo pregunta dónde está
-  // Ante la duda de qué opción se lleva qué, cualquier argumento vedado alcanza.
-  const nombrado = args.map(nombreDe).find((n) => VEDADOS.has(n));
-  if (nombrado) return vedado(nombrado);
-  for (let k = 0; k < args.length; k++) {
-    const a = args[k]!;
-    const n = nombreDe(a);
-    let m = "";
-    if (SHELLS.has(n) || n === "eval" || n === "cmd" || n === "pwsh" || n === "powershell") m = seguir(k);
-    else if (CON_TEXTO.has(nombre) && /\s/.test(a) && !/^\w+=/.test(a)) m = texto(a);
-    if (m) return m;
+  if (nombre === "script") {
+    for (let k = 0; k < args.length; k++) {
+      const a = args[k]!;
+      if (a === "--") break;
+      if (a === "-c" || a === "--command" || /^-[a-z]*c$/i.test(a)) return args[k + 1] ? texto(args[k + 1]!) : "";
+      if (a.startsWith("--command=")) return texto(a.slice("--command=".length));
+    }
+    return "";
   }
   let salta = SALTA_UNO.has(nombre) ? 1 : 0;
   let finOpts = false;
+  let saltoTitulo = false;
+  let inicio = args.length;
   for (let k = 0; k < args.length; k++) {
     const a = args[k]!;
     if (!finOpts && a === "--") {
       finOpts = true;
       continue;
     }
-    if (!finOpts && ENVOLTORIOS[nombre]!.includes(a)) k++;
+    if (!finOpts && (ENVOLTORIOS[nombre]!.includes(a) || (win && nombre === "start" && /^\/d$/i.test(a)))) k++;
     else if (!finOpts && (a.startsWith("-") || (win && /^\/\w/.test(a) && nombre === "start"))) continue;
-    else if (salta) salta--;
+    else if (win && nombre === "start" && !finOpts && !saltoTitulo && crudasArgs?.[k]?.startsWith('"') && k + 1 < args.length) {
+      saltoTitulo = true;
+      continue;
+    } else if (salta) salta--;
     else if (/^\w+=/.test(a)) continue;
-    else return seguir(k);
+    else {
+      inicio = k;
+      break;
+    }
   }
-  return "";
+  if (inicio >= args.length) return "";
+  if (CON_TEXTO.has(nombre) && /\s/.test(args[inicio]!) && !/^\w+=/.test(args[inicio]!)) {
+    return texto(args[inicio]!);
+  }
+  return seguir(inicio);
 }
 
 function analizar(cmd: string, win: boolean, hondo: number, pwsh = false): string {
   if (hondo > HONDO) return noSe("demasiados comandos uno dentro de otro");
   const l = leer(cmd, win);
   if (l.motivo) return l.motivo;
-  for (const c of l.comandos) {
-    const m = revisar(c, win, hondo, pwsh);
+  for (let idx = 0; idx < l.comandos.length; idx++) {
+    const m = revisar(l.comandos[idx]!, win, hondo, pwsh, l.crudas[idx]);
     if (m) return m;
   }
   for (const a of l.anidados) {
