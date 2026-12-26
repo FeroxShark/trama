@@ -40,6 +40,7 @@ import {
   type Fila,
 } from "./reparto-costo.ts";
 import { fuentesUso, leerUsoClaude, volvioAntes } from "../cupo-volvio.ts";
+import { mejor, type Vista } from "../uso.ts";
 import { guardadosDe, regaloDe } from "../reinicios-cupo.ts";
 import { configTrama, estadoHilos, estadoPa, plataformaActual, type Plataforma } from "../rutas.ts";
 import { lanzarSuelto, pidDeCorrida, pidDeRunning } from "./base/proc.ts";
@@ -1368,20 +1369,20 @@ export function limiteDeModelo(modelos: unknown, mid: string, now: Date): [strin
 
 function cuposClaude(estado: string | undefined, now: Date, cuenta: Obj | null = null): Obj {
   const paState = estado || estadoPaPlat();
-  const mejor: Record<string, [number, number, number | null] | null> = { "5h": null, "7d": null };
+  const lecturas: Record<string, Vista[]> = { "5h": [], "7d": [] };
   const claves: Record<string, string> = { "5h": "five_hour", "7d": "seven_day" };
   const tsNow = now.getTime() / 1000;
   const DURA: Record<string, number> = { "5h": 5 * 3600, "7d": 7 * 86_400 };
-  const ofrecer = (wid: string, ts: any, pctv: unknown, reset: unknown, sinHora = false) => {
+  // De todas las lecturas se elige al final con la regla de la barra (`mejor`): la más nueva sola no vale, una terminal quieta reescribe lo viejo con la hora de ahora.
+  const ofrecer = (wid: string, ts: any, pctv: unknown, reset: unknown, sinHora = false, oficial = false) => {
     if (!esNumPy(pctv)) return;
     // Recién reseteada, claude.ai no da la hora hasta que se use: si no contara, seguiría valiendo la lectura llena de antes del reset.
     if (sinHora && (reset === null || reset === undefined) && tsNow - Number(ts) < DURA[wid]!) {
-      if (mejor[wid] === null || ts > mejor[wid]![0]) mejor[wid] = [ts, Number(pctv) / 100.0, null];
+      lecturas[wid]!.push({ ts: Number(ts), pct: Number(pctv), resets_at: null, ...(oficial ? { oficial: true as const } : {}) });
       return;
     }
     if (!esNumPy(reset) || Number(reset) <= tsNow) return;
-    const m = mejor[wid];
-    if (m === null || ts > m[0]) mejor[wid] = [ts, Number(pctv) / 100.0, Number(reset)];
+    lecturas[wid]!.push({ ts: Number(ts), pct: Number(pctv), resets_at: Number(reset), ...(oficial ? { oficial: true as const } : {}) });
   };
   // Los límites semanales propios de un modelo (`por_modelo` de uso.json): la lectura más nueva de cada uno que siga vigente.
   const porModelo = new Map<string, [number, number, number | null]>();
@@ -1449,7 +1450,7 @@ function cuposClaude(estado: string | undefined, now: Date, cuenta: Obj | null =
         let ts: any = get(w, "ts");
         if (!verdad(ts)) ts = get(d, "ts");
         if (!verdad(ts)) ts = mtime(f);
-        ofrecer(wid, ts, get(w, "pct"), get(w, "resets_at"), true);
+        ofrecer(wid, ts, get(w, "pct"), get(w, "resets_at"), true, get(w, "oficial") === true);
       }
     }
     // Un uso.json viejo no trae `por_modelo`; uno con una forma rara no tapa las ventanas de arriba.
@@ -1465,16 +1466,18 @@ function cuposClaude(estado: string | undefined, now: Date, cuenta: Obj | null =
     }
   }
   const vent: Obj[] = [];
+  const vistas: number[] = []; // cuándo se vio cada lectura elegida (ms)
   for (const wid of ["5h", "7d"]) {
-    const m = mejor[wid];
-    const v = m ? ventana(wid, m[1], m[2] !== null ? iso(new Date(m[2] * 1000)) : null) : ventana(wid, null, null);
+    const m = mejor(lecturas[wid]!);
+    const v = m ? ventana(wid, m.pct / 100.0, m.resets_at !== null ? iso(new Date(m.resets_at * 1000)) : null) : ventana(wid, null, null);
     vent.push(v);
     // Con la hora en que se vio esa ventana (no la de ahora): la misma lectura no se anota dos veces.
-    if (m) anotarLectura(Number(m[0]), [{ clave: CLAUDE_OFICIAL + suf(get(cuenta, "id")), ventanas: [v] }]);
+    if (!m) continue;
+    vistas.push(m.ts * 1000);
+    anotarLectura(m.ts, [{ clave: CLAUDE_OFICIAL + suf(get(cuenta, "id")), ventanas: [v] }]);
   }
   // Sin ningún límite por modelo el objeto queda como siempre (el JSON de `--cupos` no gana nada).
-  const horas = Object.values(mejor).flatMap((m) => (m ? [Number(m[0]) * 1000] : []));
-  const conSuHora = (o: Obj): Obj => (oculto(o, "_hora", horas.length ? Math.min(...horas) : null), o);
+  const conSuHora = (o: Obj): Obj => (oculto(o, "_hora", vistas.length ? Math.min(...vistas) : null), o);
   const modelos = [...porModelo.entries()].map(([nombre, m]) => ({ id: familiaDeLimite(nombre) || nombre.toLowerCase(), nombre, ventanas: [ventana("7d", m[1], m[2] !== null ? iso(new Date(m[2] * 1000)) : null)] }));
   const extra = modelos.length ? { modelos } : {};
   const base: Obj = !cuenta
@@ -4158,6 +4161,15 @@ function armarCandidatos(tipo: string, cfg: Obj, cupos: Obj, now: Date, effort: 
       cand.vuelve = agot[gid];
       cand.agotado_grupo = true;
     }
+    // Se paga por uso, fuera de una suscripción: sólo con -m. `duro` sin `duro_calidad` ni `duro_historial`: nada lo hace volver.
+    if (!gratis && !esGo) {
+      if (!cand.descartado_por) {
+        cand.descartado_por = "se paga aparte con tu key de DeepSeek: sólo con -m";
+        oculto(cand, "_solo_m", true);
+      }
+      cand.duro = true;
+      delete cand.duro_calidad;
+    }
     const util = utilDe(Number(calidad), minimo);
     cand.carga = get(carga, gid, 0);
     aplicarCostoCandidato(cand, costoDeCandidato(ctxCosto, tipo, cand, cfg));
@@ -4445,8 +4457,10 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
   }
   avisos.push(...avisosDeUso(cupos, now));
   const extra: Obj = { todo_lleno: todoLleno, sin_cupo: cfg.sin_cupo, vuelve_antes: null };
+  // Si no quedó nada con cupo y había uno de pago que habría servido, se dice por qué no salió.
+  const soloConM = (todoLleno || !pool.length) && cands.some((c) => c._solo_m) ? " DeepSeek se paga aparte, así que no lo uso solo: si querés pagarlo, pedilo con -m." : "";
   if (!pool.length) {
-    return { version: VERSION, modelo: null, effort: null, motivo: `Ningún modelo sirve para el tipo ${tipo} con la configuración actual.`, candidatos: cands.map(limpio), avisos, tipo, ...extra };
+    return { version: VERSION, modelo: null, effort: null, motivo: `Ningún modelo sirve para el tipo ${tipo} con la configuración actual.${soloConM}`, candidatos: cands.map(limpio), avisos, tipo, ...extra };
   }
   let gana: Obj;
   if (todoLleno) {
@@ -4491,6 +4505,7 @@ function elegir(tipo0: string, cfg: Obj, cupos: Obj, now: Date, mismoProveedor: 
     gana = maxPor(pool.filter((c) => c.modelo === g0.modelo), (c) => [c.cupo_libre !== null ? c.cupo_libre : -1.0, !suf(get(c, "cuenta")), c.puntaje]);
   }
   let motivo = motivoDe(gana, pool, tipo, minimo, minimoFam, todoLleno, now, cands);
+  motivo += soloConM;
   if (gana._effort_modo) motivo += cfg._modo === "ahorrar" ? ` Modo ahorro: con effort ${gana._effort_modo} ya alcanza para ${tipo}.` : ` Modo gastar: effort ${gana._effort_modo}, el que mejor mide.`;
   if (gana.nota_effort) motivo += ` Effort ${gana.effort || gana.modelo.split("-").pop()}: ${gana.nota_effort} (calidad ${fn(gana.calidad)}).`;
   if (relajado && gana.relajado && gana.duro_historial) motivo += ` No queda ningún otro modelo que sirva: entra ${gana.nombre} aunque ${gana._mal_historial ? "tiene mal" : "no tiene"} historial en ${tipo} (perfil ${cfg.perfil}).`;

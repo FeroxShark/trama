@@ -188,7 +188,7 @@ export function guardada(x: any): Lectura | null {
  * menos (el uso no baja: menos es un dato viejo con la hora de ahora). La de una ventana anterior
  * no cuenta. Sin hora de reinicio no se sabe de qué ventana es: pisa la más nueva, como antes.
  */
-function mejor(vs: Vista[]): Vista | null {
+export function mejor(vs: Vista[]): Vista | null {
   let m: Vista | null = null;
   for (const v of [...vs].sort((a, b) => a.ts - b.ts)) {
     // Sin hora de reinicio no se sabe si es la misma ventana: vale la más nueva, como antes.

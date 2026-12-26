@@ -175,3 +175,8 @@ Pasaba: `frontend` y `codigo-multi` daban Fable (59, x2,5) habiendo Opus (62, x1
 - **La vista:** `modelos:leer` dice `soloPc` a quien entra por la tailnet; lo cerrado va en un `fieldset disabled` (`Dato cerrado`, `Cerrado`) con «Sólo desde la PC». Capturas: `ajustes` con `HILOS_VARIANTE=mdl-cel|mdl-compactar-cel`. Lo cubre `tests/modelos-celular.test.ts`.
 
 - **Modelos que entrenan (OpenCode):** la lista vive sólo en `app/electron/opencode-entrenan.ts` (con fuente y fecha); la clave es `evitar_modelos_que_entrenan` de modelos.json y filtra sólo en `true` explícito (así la paridad sin la clave no cambia). La miran reparto, `pa` (con `reparto: "fijo"` pide el siguiente; con `-m` sale 98; lee la clave aunque otro campo del archivo no valga), los selectores y los chats (`exigirSinEntrenar`, `app/electron/lider.ts`: chat nuevo, mensaje de uno abierto y a mitad de un turno). Un chat que ya usaba uno lo muestra como no disponible: nunca pasa solo a otro. Lo cubren `tests/opencode-entrenan.test.ts`, `tests/lider-entrena.test.ts` y `tests/pa-opencode.test.ts`.
+
+## Lo que se paga aparte y el cupo de Claude que se lee (2026-12-26)
+
+- **Pago por uso sólo con `-m`:** un modelo que se cobra fuera de una suscripción (hoy DeepSeek con su key; lo gratis y el plan Go no) queda con `duro`, sin `duro_calidad` ni `duro_historial`: nada lo hace volver. Si por eso no queda nada con cupo, `reparto` da la suscripción que se espera y el motivo lo dice. Lo cubre `app/tests/reparto-pago-aparte.test.ts`.
+- **Cupo de Claude:** `cuposClaude` elige cada ventana con la misma regla que la barra (`mejor`, `app/electron/uso.ts`), no la lectura más nueva: una terminal quieta reescribe lo viejo con la hora de ahora. Lo cubre `app/tests/reparto-cupo-terminal-quieta.test.ts`.
