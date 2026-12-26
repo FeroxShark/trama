@@ -148,7 +148,7 @@ for (const d of [homeAislado, paStateAislado, repStateAislado, sinBinariosDir, c
 const fakeRepartoSh = path.join(tmp, "reparto-ts.sh");
 writeFileSync(fakeRepartoSh, `#!/bin/sh\nexec "${process.execPath}" "${REPARTO_TS}" "$@"\n`, "utf8");
 chmodSync(fakeRepartoSh, 0o755);
-writeFileSync(path.join(conCodexDir, "codex"), "#!/bin/sh\necho codex 1.0\n", "utf8");
+writeFileSync(path.join(conCodexDir, "codex"), '#!/bin/sh\n[ "$1 $2" = "login status" ] && { echo "Logged in using ChatGPT" >&2; exit 0; }\necho codex 1.0\n', "utf8");
 chmodSync(path.join(conCodexDir, "codex"), 0o755);
 writeFileSync(path.join(codexConCache, "auth.json"), '{"tokens":{}}', "utf8");
 writeFileSync(path.join(codexSinCache, "auth.json"), '{"tokens":{}}', "utf8");

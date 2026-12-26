@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { agyParsearModelos } from "./agy-modelos.ts";
 import { envSinNavegador, hallarGrok, paraLanzar, pathConLocal, resolverAgy, resolverCodex } from "./binario.ts";
+import { anotarVeredicto, veredictoDeLogin, type VeredictoCodex } from "./cli/codex-sesion.ts";
 import { entornoConsultaGrok, grokListo, parsearModelosGrok, sinSesionGrok, tieneArchivoSesionGrok, veredictoGrok } from "./cli/grok-modelos.ts";
 import { textoT } from "./errores.ts";
 import { resolverClaude } from "./plugins-claude.ts";
@@ -36,6 +37,8 @@ export type Deps = {
   esEjecutable?: (f: string) => boolean;
   /** La plataforma (para probar Windows desde Linux); por defecto la real. */
   plat?: Plataforma;
+  /** Deja anotado para `reparto` con qué entra codex (cli/codex-sesion.ts). */
+  anotarCodex?: (v: VeredictoCodex) => void;
   correr: (bin: string, args: string[], env: NodeJS.ProcessEnv, timeoutMs: number, cwd?: string) => Promise<Salida>;
 };
 
@@ -79,7 +82,8 @@ export async function sondearClaude(d: Deps): Promise<Cuenta> {
 
 /**
  * Codex (ChatGPT): `codex login status` dice «Logged in using ChatGPT» (o «…an API key») y sale con 0; sin sesión sale con 1 y dice
- * «Not logged in». Puede no estar instalado (`noExiste`): es lo normal en una máquina que no lo usa, no un error.
+ * «Not logged in». Puede no estar instalado (`noExiste`): es lo normal en una máquina que no lo usa, no un error. Sólo cuenta como
+ * conectado con la suscripción: con clave de API (se cobra por uso) lo dice como error. Lo que dio queda anotado para `reparto`.
  */
 export async function sondearCodex(d: Deps): Promise<Cuenta> {
   const bin = resolverCodex(d.env, d.home, d.esEjecutable, d.plat);
@@ -87,8 +91,11 @@ export async function sondearCodex(d: Deps): Promise<Cuenta> {
   if (r.noExiste) return sin(false);
   if (r.tiempo) return sin(true, textoT("main.codexTiempo"));
   const dicho = `${r.stdout}\n${r.stderr}`;
-  if (/not logged in/i.test(dicho)) return sin(true);
-  if (r.code === 0 && /logged in/i.test(dicho)) return { instalado: true, logueado: true, cuenta: null, error: null };
+  const v = veredictoDeLogin(r.code, dicho);
+  if (v !== "desconocido") d.anotarCodex?.(v);
+  if (v === "chatgpt") return { instalado: true, logueado: true, cuenta: null, error: null };
+  if (v === "clave") return sin(true, textoT("main.codexClaveApi"));
+  if (v === "sin-sesion") return sin(true);
   return sin(true, ultimaLinea(r.stderr) || ultimaLinea(r.stdout) || textoT("main.codexSinDato"));
 }
 
@@ -184,7 +191,11 @@ export function crearSondeoAgy(sondear: () => Promise<Cuenta>, ahora: () => numb
   };
 }
 
-const depsReales = (): Deps => ({ env: process.env, home: os.homedir(), correr: correrReal });
+const depsReales = (): Deps => {
+  const env = process.env;
+  const home = os.homedir();
+  return { env, home, correr: correrReal, anotarCodex: (v) => anotarVeredicto({ env, home }, v) };
+};
 const sondeoAgy = crearSondeoAgy(() => sondearAgy(depsReales()));
 export const programarSondeoAgy = sondeoAgy.programar;
 const sondeoGrok = deAUno(() => sondearGrok(depsReales()));

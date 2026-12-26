@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { entornoAgy, paraLanzar, resolverAgy, resolverClaude, resolverCodex } from "./binario.ts";
 import { argsCodex, partirCodex } from "./codex-stream.ts";
+import { anotarVeredicto } from "./cli/codex-sesion.ts";
 import { correrReal, sondearCodex } from "./cuentas.ts";
 import { llamadaAgy } from "./agy-llamada.ts";
 import { errorT } from "./errores.ts";
@@ -44,9 +45,9 @@ export function revisoresPermitidos(ids: readonly string[], excluir: readonly st
   });
 }
 
-/** ¿Está codex instalado y con la sesión de ChatGPT iniciada? (`codex login status`; nunca falla: ante la duda, no.) */
+/** ¿Está codex instalado y con la sesión de ChatGPT iniciada (no una clave de API)? (`codex login status`; nunca falla: ante la duda, no.) */
 export async function codexListo(env: NodeJS.ProcessEnv = process.env, home = os.homedir()): Promise<boolean> {
-  const c = await sondearCodex({ env, home, correr: correrReal }).catch(() => null);
+  const c = await sondearCodex({ env, home, correr: correrReal, anotarCodex: (v) => anotarVeredicto({ env, home }, v) }).catch(() => null);
   return c?.instalado === true && c.logueado === true;
 }
 

@@ -22,6 +22,7 @@ import { tomar } from "./base/lock.ts";
 import { familiaDeLimite } from "../cierre-cupo.ts";
 import { cierreDe, cierresVigentes, suscripcionDeProveedor, textoSinCupo } from "./cierre-cupo-lectura.ts";
 import { esPrincipal } from "./base/principal.ts";
+import { sesionCodex } from "./codex-sesion.ts";
 import { archivoCupoCodex, cupoCodexFresco, leerCupoCodexGuardado, refrescarCupoCodex, type LecturaCodex } from "./cupo-codex.ts";
 import { borrar, causaDe, firmeHasta, marcaNueva, seConserva, vencidaPorLectura, type Marca } from "./cupo-marca.ts";
 import { duracion, estimar, reservado, sinAnotadas, sumarLecturas, type Viva, type CorridaCupo, type Estimado, type MuestraCupo } from "./gasto-cupo.ts";
@@ -1881,10 +1882,20 @@ function agyDisponible(): boolean {
   return hallarAgy(E, home()) !== null;
 }
 
+let codexAvisado = false;
 function codexConSesion(): string | null {
   if (E.REPARTO_CODEX === "0" || !esArchivo(path.join(codexHome(), "auth.json"))) return null;
   // Como Cuentas: también el `codex.cmd` del prefijo de npm en Windows, que `enPath` no ve.
-  return hallarCodex(E, home());
+  const bin = hallarCodex(E, home());
+  if (!bin) return null;
+  // Sólo con la suscripción de ChatGPT: una clave de API se cobra por uso. Sin saberlo, tampoco se elige solo.
+  const v = sesionCodex(bin, { env: E, home: home() });
+  if (v === "chatgpt") return bin;
+  if (v !== "sin-sesion" && !codexAvisado) {
+    codexAvisado = true;
+    err(v === "clave" ? "codex está conectado con clave de API (se cobra por uso): no lo elijo solo" : "no pude saber si codex entra con la suscripción de ChatGPT (`codex login status`): no lo elijo solo");
+  }
+  return null;
 }
 
 const codexDisponible = () => codexConSesion() !== null;

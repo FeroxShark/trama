@@ -4443,6 +4443,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "main.grokChatSinSesion": "Grok no tiene la sesión iniciada. Conectalo en Ajustes, Plan y cupos, y mandá el mensaje de nuevo.",
   "main.grokChatSinCupo": "Se acabó el cupo de Grok por ahora. Esperá a que vuelva o seguí este chat con otro modelo.",
   "main.codexSinDato": "codex no dijo si hay sesión",
+  "main.codexClaveApi": "Está conectado con una clave de API, que se cobra por uso: no se usa solo. Para usar tu suscripción, entrá con tu cuenta de ChatGPT.",
   "main.chatSinPrograma": "{programa} no está instalado en esta computadora. Se conecta en Ajustes > Plan y cupos.",
   "main.chatSinProgramaSuelto": "{programa} no está instalado en esta computadora.",
   "main.chatSinCarpeta": "La carpeta de este chat ya no existe: {carpeta}",

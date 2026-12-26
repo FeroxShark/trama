@@ -198,3 +198,16 @@ test("codex (ChatGPT): conectado, sin sesión, no instalado (lo normal, no un er
   assert.deepEqual(await sondearCodex(codexDice({ noExiste: true })), { instalado: false, logueado: false, cuenta: null, error: null });
   assert.equal((await sondearCodex(codexDice({ tiempo: true }))).error, textoT("main.codexTiempo"));
 });
+
+test("codex con clave de API no cuenta como conectado y lo dice; lo que se anota para reparto es el veredicto", async () => {
+  const anotados: string[] = [];
+  const con = (x: { code?: number; stderr: string }) => ({ ...codexDice(x), anotarCodex: (v: string) => void anotados.push(v) });
+  const clave = await sondearCodex(con({ stderr: "Logged in using an API key - sk-inventada\n" }));
+  assert.equal(clave.logueado, false);
+  assert.match(clave.error ?? "", /codexClaveApi/);
+  assert.doesNotMatch(JSON.stringify(clave), /sk-inventada/);
+  assert.equal((await sondearCodex(con({ stderr: "Logged in using ChatGPT\n" }))).logueado, true);
+  assert.equal((await sondearCodex(con({ code: 1, stderr: "Not logged in\n" }))).logueado, false);
+  assert.equal((await sondearCodex(con({ code: 3, stderr: "boom\n" }))).logueado, false);
+  assert.deepEqual(anotados, ["clave", "chatgpt", "sin-sesion"], "una duda no pisa lo que se sabía");
+});

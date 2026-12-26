@@ -26,7 +26,7 @@ function mundo() {
   const bin = path.join(raiz, "codex-bin");
   for (const d of [home, estado]) mkdirSync(d, { recursive: true });
   writeFileSync(path.join(home, "auth.json"), "{}");
-  writeFileSync(bin, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  writeFileSync(bin, '#!/bin/sh\n[ "$1 $2" = "login status" ] && { echo "Logged in using ChatGPT" >&2; exit 0; }\nexit 1\n', { mode: 0o755 });
   writeFileSync(path.join(raiz, "modelos.json"), '{"version":1}');
   const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(PA_|REPARTO_|TRAMA_|CODEX_)/.test(k) && k !== "STATE"));
   const env = {

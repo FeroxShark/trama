@@ -4457,6 +4457,7 @@ export const en = {
   "main.grokChatSinSesion": "Grok is not signed in. Connect it in Settings, Plan and limits, and send the message again.",
   "main.grokChatSinCupo": "Grok is out of quota for now. Wait for it to come back or continue this chat with another model.",
   "main.codexSinDato": "codex didn't say whether you're signed in",
+  "main.codexClaveApi": "Connected with an API key, which is billed per use: it isn't used on its own. To use your subscription, sign in with your ChatGPT account.",
   "main.chatSinPrograma": "{programa} isn't installed on this computer. Connect it in Settings > Plan and quotas.",
   "main.chatSinProgramaSuelto": "{programa} isn't installed on this computer.",
   "main.chatSinCarpeta": "This chat's folder no longer exists: {carpeta}",

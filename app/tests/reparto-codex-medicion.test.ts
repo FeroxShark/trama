@@ -21,6 +21,10 @@ const FALSO = String.raw`
 import assert from "node:assert/strict";
 import { createInterface } from "node:readline";
 import { appendFileSync, readFileSync } from "node:fs";
+if (process.argv[2] === "login") {
+  process.stderr.write("Logged in using ChatGPT\\n");
+  process.exit(0);
+}
 assert.deepEqual(process.argv.slice(2), ["app-server"]);
 assert.equal(process.env.OPENAI_API_KEY, undefined);
 assert.equal(process.env.CODEX_API_KEY, undefined);
