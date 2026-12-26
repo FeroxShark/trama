@@ -4,13 +4,26 @@
 // cruza con otra espera.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { tomar } from "../electron/cli/base/lock.ts";
 import { opcionesIniciales, parsearOpciones, topeDeTurnos } from "../electron/cli/pa/opciones.ts";
-import { argsHijo, cmdEsperar, cmdEsperarTodos, ENV_ID_RESERVADO, ID_RECLAMADO, lanzarAsync, OTRA_ESPERA } from "../electron/cli/pa/async.ts";
+import {
+  argsHijo,
+  cmdEsperar,
+  cmdEsperarTodos,
+  ENV_ID_RESERVADO,
+  ENV_TAREA_ASYNC,
+  excedeTopeArgumentos,
+  ID_RECLAMADO,
+  lanzarAsync,
+  mensajeTopeArgumentos,
+  OTRA_ESPERA,
+  TOPE_ARG_LINUX,
+  TOPE_LINEA_WINDOWS,
+} from "../electron/cli/pa/async.ts";
 import { comparadorGlob, idCorrida } from "../electron/cli/pa/corridas.ts";
 import { prologo, Salida, type Pa } from "../electron/cli/pa/entorno.ts";
 import { matarArbolPa, ORDEN_PARAR, pidsDelSid } from "../electron/cli/pa/matar.ts";
@@ -273,4 +286,61 @@ test("lanzarAsync: un id reservado con jefe local anda sin TRAMA_WORKERS_REMOTOS
   assert.equal(readFileSync(path.join(dir, `${id}.jefe`), "utf8"), "jefe=jefe-1\njefe_id=id-1\n", "sigue siendo una corrida local");
   await assert.rejects(lanzarAsync(pa, pedido), (e: unknown) => e instanceof Salida && e.codigo === ID_RECLAMADO);
   assert.equal(readFileSync(cuenta, "utf8"), "-\n", "un solo hijo, y no hereda el id reservado");
+});
+
+test("excedeTopeArgumentos: mide bytes por argumento en Linux y toda la línea (contrato incluido) en Windows", () => {
+  // Linux: 131.071 bytes entra; 131.072 (o 70.000 «á» = 140.000 bytes UTF-8) se pasa.
+  assert.equal(excedeTopeArgumentos("/usr/bin/claude", ["-p", "a".repeat(TOPE_ARG_LINUX)], "linux"), null);
+  const linAscii = excedeTopeArgumentos("/usr/bin/claude", ["-p", "a".repeat(TOPE_ARG_LINUX + 1)], "linux");
+  assert.ok(linAscii);
+  assert.equal(linAscii.medida, TOPE_ARG_LINUX + 1);
+  assert.equal(linAscii.tope, TOPE_ARG_LINUX);
+  const msgLin = mensajeTopeArgumentos(linAscii, "claude-sonnet-5-5");
+  assert.match(msgLin, /131072 bytes/);
+  assert.match(msgLin, /131071 bytes/);
+  assert.match(msgLin, /archivo|acort/i);
+
+  const linUtf8 = excedeTopeArgumentos("/usr/bin/claude", ["-p", "á".repeat(70_000)], "linux");
+  assert.ok(linUtf8, "mide en bytes UTF-8, no en .length");
+  assert.equal(linUtf8.medida, 140_000);
+
+  // Windows: prompt solo entra (< 32.767), pero sumado al contrato en la misma línea supera 32.767 caracteres.
+  const prompt29k = "a".repeat(29_000);
+  const contrato4k = "c".repeat(4_000);
+  assert.equal(excedeTopeArgumentos("C:\\bin\\claude.exe", ["-p", prompt29k], "win32"), null);
+  const winLinea = excedeTopeArgumentos("C:\\bin\\claude.exe", ["-p", prompt29k, "--append-system-prompt", contrato4k], "win32");
+  assert.ok(winLinea);
+  assert.ok(winLinea.medida >= TOPE_LINEA_WINDOWS);
+  assert.equal(winLinea.tope, TOPE_LINEA_WINDOWS);
+  const msgWin = mensajeTopeArgumentos(winLinea, "claude-sonnet-5-5");
+  assert.match(msgWin, /32767 caracteres/);
+  assert.match(msgWin, /contrato incluido/);
+  assert.match(msgWin, /archivo|acort/i);
+
+  // Tope inyectado (sin necesitar cadenas enormes)
+  assert.ok(excedeTopeArgumentos("claude", ["-p", "12345678901"], "linux", 10));
+  assert.equal(excedeTopeArgumentos("claude", ["-p", "1234567890"], "linux", 10), null);
+});
+
+test("lanzarAsync: rechaza argumentos que superan el tope antes de crear archivos ni forkar, y pasa `tarea` por archivo 0600", async () => {
+  const { pa, err } = armar();
+  const dir = path.join(pa.state, "demo");
+  mkdirSync(dir, { recursive: true });
+  const grande = "x".repeat(140_000);
+  await assert.rejects(
+    lanzarAsync(pa, { proyecto: "demo", slug: "demo", dir, leer: false, hijoArgs: ["demo", "--", grande], comando: hijoFalso("process.exit(0)") }),
+    (e: unknown) => e instanceof Salida && e.codigo === 2,
+  );
+  assert.match(err(), /supera el tope/);
+  assert.doesNotMatch(err(), /murió antes de tomar el lock/);
+  assert.deepEqual(readdirSync(dir), [], "no deja archivos si supera el tope");
+
+  // Con `tarea` aparte, `lanzarAsync` escribe `<id>.tarea` (0600) y el hijo recibe `PA_TAREA_ARCHIVO` sin romper argv
+  const sal = path.join(pa.state, "hijo.json");
+  const cuerpo = `const fs=require("fs"),p=require("path");const f=process.env.${ENV_TAREA_ASYNC}||"";fs.writeFileSync(${JSON.stringify(sal)},JSON.stringify({f,len:f?fs.readFileSync(f,"utf8").length:0,mode:f?fs.statSync(f).mode&0o777:-1}));fs.writeFileSync(p.join(${JSON.stringify(dir)},process.env.PA_TS+".listo"),"rc=0\\n");`;
+  const ts = await lanzarAsync(pa, { proyecto: "demo", slug: "demo", dir, leer: false, hijoArgs: argsHijo({ proyecto: "demo", modelo: "m" }), tarea: grande, comando: hijoFalso(cuerpo) });
+  const r = JSON.parse(readFileSync(sal, "utf8")) as { f: string; len: number; mode: number };
+  assert.equal(r.f, path.join(dir, `${ts}.tarea`));
+  assert.equal(r.len, grande.length);
+  if (process.platform !== "win32") assert.equal(statSync(r.f).mode & 0o077, 0, "permisos 0600 en .tarea");
 });

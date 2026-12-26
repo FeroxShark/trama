@@ -3,7 +3,7 @@
 // (electron/resumen-traspaso.ts) y lo lanza como tarea de una corrida limpia en el mismo puesto y la misma rama (lo hace `retomaDe` en
 // orquesta.ts, igual que --actualizar). El encargo original y el pedido extra van siempre enteros; si hay que recortar por tamaño, se
 // recorta sólo el resumen de lo hecho y se avisa. Acá está sólo el armado de la tarea y sus validaciones (los `exit 2`); el resto es lanzar.
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { leerTranscript } from "../../contexto-jsonl.ts";
 import { extraerDatos, TOPE_RESUMEN, type Datos } from "../../resumen-traspaso.ts";
@@ -15,9 +15,52 @@ import { dshProveedor, esOpencode } from "./motores/modelos.ts";
 import { secretoEn } from "./motores/privacidad.ts";
 import { leerSalidaOPrimera } from "./resultado-lanzar.ts";
 
-export type ResultadoSeguirCon = { ok: true; tarea: string; aviso?: string } | { ok: false; mensaje: string; codigo: number };
+export type ResultadoSeguirCon = { ok: true; tarea: string; original: string; aviso?: string } | { ok: false; mensaje: string; codigo: number };
 
 const TOPE_MIN = 800;
+const ID_VALIDO = /^[A-Za-z0-9._-]+$/;
+/** Línea que `verificar.ts` tomaría como inicio de «Cómo verificar»: en el texto del worker se neutraliza. */
+const CABECERA_VERIFICAR = /^[ \t*#>_-]*c[oó]mo verificar[*_]*:/i;
+
+/** Lee el encargo original guardado aparte para esta corrida o cualquiera de sus antecesoras (`origen=`). */
+export function leerOriginal(dir: string, id: string): string {
+  const vistos = new Set<string>();
+  let actual = id;
+  while (actual && ID_VALIDO.test(actual) && !vistos.has(actual)) {
+    vistos.add(actual);
+    const f = path.join(dir, `${actual}.original`);
+    if (esArchivo(f)) {
+      try {
+        const t = readFileSync(f, "utf8");
+        if (t) return t;
+      } catch {
+        /* sigue buscando */
+      }
+    }
+    actual = leerCampo(path.join(dir, `${actual}.hilo`), "origen") || leerCampo(path.join(dir, `${actual}.corrida`), "origen");
+  }
+  return "";
+}
+
+/** Guarda el encargo original aparte con permisos cerrados (0600, nunca más abiertos que los de la corrida). */
+export function guardarOriginal(dir: string, id: string, texto: string): void {
+  if (!texto || !ID_VALIDO.test(id)) return;
+  const f = path.join(dir, `${id}.original`);
+  if (existsSync(f)) return;
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(f, texto, { mode: 0o600 });
+  } catch {
+    /* no frena el traspaso si el disco no dejó escribir */
+  }
+}
+
+/** Evita que una línea del resumen de lo hecho (texto del worker) abra una sección «Cómo verificar» en verificar.ts. */
+const neutralizarVerificar = (texto: string): string =>
+  texto
+    .split(/\r?\n/)
+    .map((l) => (CABECERA_VERIFICAR.test(l) ? `│ ${l.trimStart()}` : l))
+    .join("\n");
 
 /**
  * El resumen de traspaso se arma DESPUÉS de elegir el motor (la política sólo vio el pedido corto): si el motor manda el texto a otra
@@ -121,7 +164,7 @@ const renderSecciones = (ss: Seccion[]) => ss.map((s) => `## ${s.titulo}\n${s.cu
  */
 function formatearTraspasoEntero(
   d: Datos,
-  o: { modeloAnterior?: string; motivo?: string; pedido: string; objetivoRespaldo: string; topeResumen?: number },
+  o: { modeloAnterior?: string; motivo?: string; pedido: string; objetivoOriginal: string; topeResumen?: number },
 ): { tarea: string; recortado: boolean } {
   const tope = Math.max(TOPE_MIN, Math.floor(o.topeResumen ?? TOPE_RESUMEN));
   const de = o.modeloAnterior ? ` (${lineaDe(o.modeloAnterior, 60).texto})` : "";
@@ -129,7 +172,7 @@ function formatearTraspasoEntero(
   const bajada =
     "Este es el resumen de lo que hizo hasta acá; el repositorio y la rama están como los dejó. Antes de tocar nada mirá `git status` y `git log` para confirmar el estado real, no rehagas lo que ya está hecho y seguí desde «Qué sigue».";
   const cabeza = `# Traspaso: seguís una conversación que cortó el modelo anterior${de}${porque}\n${bajada}`;
-  const objetivo = d.objetivo || o.objetivoRespaldo || "(el transcript no trae el pedido original)";
+  const objetivo = o.objetivoOriginal || "(el transcript no trae el pedido original)";
   const pedido = o.pedido.trim();
 
   let k = 1;
@@ -149,14 +192,16 @@ function formatearTraspasoEntero(
     hecho = `${hecho}\n\n${notaRecorte}`;
   }
 
-  const partes = [cabeza, `## Objetivo\n${objetivo}`, hecho];
+  // El título «## Pasos: …» cierra cualquier sección «Cómo verificar:» del objetivo original en verificar.ts,
+  // para que nunca siga leyendo comandos de «Verificaciones que corrió» ni de lo que escribió el worker.
+  const partes = [cabeza, `## Objetivo\n${objetivo}`, `## Pasos: resumen de lo hecho\n\n${neutralizarVerificar(hecho)}`];
   if (pedido) partes.push(`## Pedido para vos\n${pedido}`);
   return { tarea: partes.join("\n\n"), recortado };
 }
 
 export async function armarSeguirCon(pa: Pa, x: { slug: string; dir: string }, id: string, modelo: string, extra: string, motivo = `seguís con ${modelo}`): Promise<ResultadoSeguirCon> {
   const error = (mensaje: string, codigo = 2): ResultadoSeguirCon => ({ ok: false, mensaje, codigo });
-  if (!/^[A-Za-z0-9._-]+$/.test(id)) return error(`pa: el id '${id}' no es un id de corrida.\n`);
+  if (!ID_VALIDO.test(id)) return error(`pa: el id '${id}' no es un id de corrida.\n`);
   const corrida = path.join(x.dir, `${id}.corrida`);
   if (!existsSync(corrida)) return error(`pa: no hay una corrida '${id}' de '${x.slug}' (falta ${corrida}). El id lo imprime pa --async; ver también: pa --estado.\n`);
   const pid = path.join(x.dir, `${id}.pid`);
@@ -168,15 +213,20 @@ export async function armarSeguirCon(pa: Pa, x: { slug: string; dir: string }, i
   const leido = transcript ? await leerTranscript(transcript) : null;
   const lineas = leido && leido.lineas.length > 0 ? leido.lineas : lineasDeRespaldo(x.dir, id);
   if (!lineas.length) return error(`pa: no tengo de dónde armar el resumen de la corrida '${id}' de '${x.slug}' (sin transcript, sin pedido ni resultado guardados).\n`, 1);
-  const { tarea, recortado } = formatearTraspasoEntero(extraerDatos(lineas), {
+  const datos = extraerDatos(lineas);
+  const guardado = leerOriginal(x.dir, id);
+  const original = guardado || datos.objetivo || leerCampo(hilo, "tarea");
+  if (!guardado && original) guardarOriginal(x.dir, id, original);
+  const { tarea, recortado } = formatearTraspasoEntero(datos, {
     modeloAnterior: leerCampo(hilo, "modelo") || undefined,
     motivo,
     pedido: extra,
-    objetivoRespaldo: leerCampo(hilo, "tarea"),
+    objetivoOriginal: original,
   });
   return {
     ok: true,
     tarea,
+    original,
     ...(recortado ? { aviso: `pa: aviso: se recortó el resumen de lo hecho de '${id}' por tamaño; el encargo original y el pedido extra van enteros.\n` } : {}),
   };
 }

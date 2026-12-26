@@ -11,7 +11,7 @@
 // `<proyecto> --matar [--leer] [--id ID]`) hasta que el despachador de `pa` en TS llame a estas funciones.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { caminoDe, configTrama, homeDe, plataformaActual } from "../../rutas.ts";
+import { caminoDe, configTrama, homeDe, plataformaActual, type Plataforma } from "../../rutas.ts";
 import { enScope, SLICE_PA, unidadNueva } from "../../scope.ts";
 import { probar } from "../base/lock.ts";
 import { lanzarSuelto } from "../base/proc.ts";
@@ -69,10 +69,72 @@ export const ENV_ID_RESERVADO = "PA_ID_RESERVADO";
 /** Código de salida cuando un id de corrida reservado ya fue reclamado antes: no se lanza un segundo hijo. */
 export const ID_RECLAMADO = 89;
 
+/** Variable interna: ruta del archivo temporal con la tarea para el hijo de `--async` (0600, se borra al leerla). */
+export const ENV_TAREA_ASYNC = "PA_TAREA_ARCHIVO";
+/** Tope de un argumento en Linux (`MAX_ARG_STRLEN` = 128 KB, incluido el byte NUL final). */
+export const TOPE_ARG_LINUX = 128 * 1024 - 1;
+/** Tope de la línea de comandos entera en Windows (`CreateProcessW`: 32.767 caracteres, incluido el NUL final). */
+export const TOPE_LINEA_WINDOWS = 32_767;
+
+export interface ExcesoArgumentos {
+  plat: Plataforma;
+  /** Bytes UTF-8 del argumento más largo en Linux, o caracteres de la línea entera en Windows. */
+  medida: number;
+  /** Bytes UTF-8 del argumento (Linux) o de la línea entera (Windows). */
+  bytes: number;
+  /** El tope aplicado (bytes en Linux, caracteres en Windows). */
+  tope: number;
+}
+
+/** Cómo cita libuv un argumento al armar la línea de `CreateProcessW` en Windows. */
+function citarWin(a: string): string {
+  if (!a) return '""';
+  if (!/[\s"]/.test(a)) return a;
+  return `"${a.replace(/(\\+)(?="|$)/g, "$1$1").replace(/"/g, '\\"')}"`;
+}
+
+/**
+ * Mide si `[cmd, ...args]` supera el tope de argumentos del sistema:
+ * - Linux/POSIX: cada argumento en bytes UTF-8 contra `tope` (default 131.071 bytes = 128 KB menos el NUL).
+ * - Windows: toda la línea de comandos (`cmd` + todos los argumentos citados, contrato incluido) en caracteres contra `tope` (default 32.767, que incluye el NUL).
+ */
+export function excedeTopeArgumentos(
+  cmd: string,
+  args: readonly string[],
+  plat: Plataforma = plataformaActual(),
+  tope?: number,
+  verbatim = false,
+): ExcesoArgumentos | null {
+  if (plat === "win32") {
+    const limite = tope ?? TOPE_LINEA_WINDOWS;
+    const linea = verbatim ? [citarWin(cmd), ...args].join(" ") : [cmd, ...args].map(citarWin).join(" ");
+    if (linea.length >= limite) return { plat, medida: linea.length, bytes: Buffer.byteLength(linea, "utf8"), tope: limite };
+    return null;
+  }
+  const limite = tope ?? TOPE_ARG_LINUX;
+  let max = 0;
+  for (const a of [cmd, ...args]) {
+    const b = Buffer.byteLength(a, "utf8");
+    if (b > max) max = b;
+  }
+  return max > limite ? { plat, medida: max, bytes: max, tope: limite } : null;
+}
+
+/** Mensaje claro cuando los argumentos superan el tope del sistema: cuánto miden, cuál es el tope y qué hacer. */
+export function mensajeTopeArgumentos(e: ExcesoArgumentos, quien = ""): string {
+  const a = quien ? ` '${quien}'` : "";
+  if (e.plat === "win32") {
+    return `pa: no lanzo${a}: la línea de comandos (contrato incluido) mide ${e.medida} caracteres (${e.bytes} bytes) y supera el tope de Windows (${e.tope} caracteres). Pasá el encargo largo por archivo (indicando la ruta para leerlo) o acortalo.\n`;
+  }
+  const kb = Math.ceil(e.medida / 1024);
+  const topeKb = Math.round((e.tope + 1) / 1024);
+  return `pa: no lanzo${a}: un argumento (contrato incluido) mide ${e.medida} bytes (~${kb} KB) y supera el tope del sistema (${e.tope} bytes, ~${topeKb} KB por argumento). Pasá el encargo largo por archivo (indicando la ruta para leerlo) o acortalo.\n`;
+}
+
 const MAQUINA_ID_RE = /^[a-z][a-z0-9-]{0,15}$/;
 const ID_RESERVADO_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 const JEFE_ID_REMOTO_RE = /^[A-Za-z0-9._-]{1,128}$/;
-const RASTROS_CORRIDA = ["reclamo", "pid", "log", "jefe", "leer", "cola", "puesto", "corrida", "hilo", "listo", "entregado", "sid", "json"] as const;
+const RASTROS_CORRIDA = ["reclamo", "pid", "log", "jefe", "leer", "cola", "puesto", "corrida", "hilo", "listo", "entregado", "sid", "json", "tarea"] as const;
 
 const planoLinea = (t: string, max = 2000) => t.replace(/[\r\n]+/g, " ").slice(0, max);
 
@@ -807,7 +869,8 @@ export async function cmdEsperarTodos(pa: Pa, args: string[], oe: OpcionesEspera
 export interface OpcionesHijo {
   proyecto: string;
   modelo: string;
-  tarea: string;
+  /** Si se omite, la tarea viaja aparte (por archivo de la corrida en `lanzarAsync`). */
+  tarea?: string;
   leer?: boolean;
   seguir?: boolean;
   mcp?: boolean;
@@ -872,7 +935,7 @@ export function argsHijo(o: OpcionesHijo): string[] {
   if (o.preset) a.push("--preset", o.preset);
   if (o.advisor) a.push("--advisor", o.advisor);
   if (o.autocompactPedido) a.push("--autocompact", o.autocompactPedido);
-  a.push("--", o.tarea);
+  if (o.tarea !== undefined) a.push("--", o.tarea);
   return a;
 }
 
@@ -885,6 +948,10 @@ export interface PedidoAsync {
   leer: boolean;
   /** De `argsHijo`. */
   hijoArgs: string[];
+  /** Si viene, la tarea va al hijo por `<id>.tarea` (0600, se borra al leerla) en vez de por argumento. */
+  tarea?: string;
+  /** Tope de argumentos inyectable (para pruebas). */
+  topeArgs?: number;
   /** PA_REPARTO_TIPO / PA_FALLBACK_RESTO para el hijo (lo que eligió el padre). */
   repartoTipo?: string;
   /** El pedido, para mostrar la corrida mientras espera cupo o puesto (todavía no tiene `.hilo`): va en el `.jefe`, antes del fork. */
@@ -921,6 +988,27 @@ export async function lanzarAsync(pa: Pa, p: PedidoAsync): Promise<string> {
   const jefe = ctx.jefe;
   const jefeIdV = ctx.jefeId;
   const jefeMaquinaV = ctx.jefeMaquina;
+  const cmd = p.comando ?? [process.execPath, process.argv[1]!];
+  const envBase: Env = {
+    ...pa.env,
+    TRAMA_LIDER_ETIQUETA: "",
+    PA_JEFE: jefe,
+    PA_JEFE_ID: jefeIdV,
+    PA_ASYNC: "1",
+    PA_REPARTO_TIPO: p.repartoTipo ?? "",
+    PA_REPARTO_FALLO: p.repartoFallo ?? "",
+    PA_FALLBACK_RESTO: p.fallbackResto ?? "",
+  };
+  if (jefeMaquinaV) envBase[ENV_JEFE_MAQUINA] = jefeMaquinaV;
+  delete envBase[ENV_ID_RESERVADO];
+  delete envBase[ENV_TAREA_ASYNC];
+  // Medimos antes de crear archivos ni forkar: así un argumento que supera el tope nunca cae en «murió antes de tomar el lock».
+  const pre = enScope(cmd[0]!, [...cmd.slice(1), ...p.hijoArgs], { unidad: unidadNueva("pa", ctx.idReservado || "00000000-000000-0"), slice: SLICE_PA, env: envBase, plat: pa.plat });
+  const exceso = excedeTopeArgumentos(pre.cmd, pre.args, pa.plat, p.topeArgs);
+  if (exceso) {
+    io.err(mensajeTopeArgumentos(exceso, p.slug));
+    salir(2);
+  }
   // Si viene id reservado, se reclama atómicamente ANTES de tocar archivos o forkar; si no, el pid va en el id.
   let ts: string;
   if (ctx.idReservado) {
@@ -942,27 +1030,21 @@ export async function lanzarAsync(pa: Pa, p: PedidoAsync): Promise<string> {
   // de quién es la corrida, ANTES del fork: mientras espera en cola no tiene `.corrida`. También en `--leer`: sin esto Trama la
   // dibujaba suelta, fuera del chat que la lanzó, hasta que tomaba puesto.
   escribirArchivoJefe(x("jefe"), { jefe, jefeId: jefeIdV, jefeMaquina: jefeMaquinaV, pedido: p.pedido });
-  const cmd = p.comando ?? [process.execPath, process.argv[1]!];
-  const env: Env = {
-    ...pa.env,
-    TRAMA_LIDER_ETIQUETA: "",
-    PA_TS: ts,
-    PA_JEFE: jefe,
-    PA_JEFE_ID: jefeIdV,
-    PA_ASYNC: "1",
-    PA_REPARTO_TIPO: p.repartoTipo ?? "",
-    PA_REPARTO_FALLO: p.repartoFallo ?? "",
-    PA_FALLBACK_RESTO: p.fallbackResto ?? "",
-  };
-  if (jefeMaquinaV) env[ENV_JEFE_MAQUINA] = jefeMaquinaV;
-  delete env[ENV_ID_RESERVADO];
+  const env: Env = { ...envBase, PA_TS: ts };
+  if (p.tarea !== undefined) {
+    const rutaTarea = x("tarea");
+    writeFileSync(rutaTarea, p.tarea, { mode: 0o600 });
+    env[ENV_TAREA_ASYNC] = rutaTarea;
+  }
   let lanzado: number | undefined;
+  let errorSpawn = "";
   try {
     // En su propio scope (Linux): si al chat que lo lanzó lo matan por memoria, esta corrida sigue. El pid es el mismo.
     const e = enScope(cmd[0]!, [...cmd.slice(1), ...p.hijoArgs], { unidad: unidadNueva("pa", ts), slice: SLICE_PA, env, plat: pa.plat });
     lanzado = lanzarSuelto(e.cmd, e.args, { env, log, plat: pa.plat });
-  } catch {
+  } catch (err) {
     lanzado = undefined;
+    errorSpawn = err instanceof Error ? err.message : String(err);
   }
   // el pid del hijo, ya: mientras espera en cola es la ÚNICA señal de que sigue vivo
   writeFileSync(x("pid"), lanzado ? String(lanzado) : "");
@@ -993,9 +1075,10 @@ export async function lanzarAsync(pa: Pa, p: PedidoAsync): Promise<string> {
         return "";
       }
     })();
-    for (const e of ["log", "jefe", "pid", "leer", "muerte", "err"]) rmSync(x(e), { force: true });
+    for (const e of ["log", "jefe", "pid", "leer", "muerte", "err", "tarea"]) rmSync(x(e), { force: true });
     const que = p.leer ? "murió antes de arrancar" : "murió antes de tomar el lock de un puesto";
-    io.err(`pa: '${p.slug}' (id: ${ts}) ${que}.${dijo ? `\n${dijo}` : ""}\n`);
+    const detalle = dijo || errorSpawn;
+    io.err(`pa: '${p.slug}' (id: ${ts}) ${que}.${detalle ? `\n${detalle}` : ""}\n`);
     salir(1);
   }
   const enCola = () => `pa: '${p.slug}' lanzado en background, EN COLA: ${leerTexto(x("cola"))} (id: ${ts}, log: ${log}). Arranca solo cuando se libere.\n`;

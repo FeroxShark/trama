@@ -10,7 +10,7 @@ import { huecoDelBrief, verificarSinComando } from "./verificar.ts";
 import { sinVentanasAbiertas } from "./ventana.ts";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { estadoPa, homeDe, plataformaActual, type Plataforma } from "../../rutas.ts";
+import { caminoDe, estadoPa, homeDe, plataformaActual, type Plataforma } from "../../rutas.ts";
 import { enPath, esEjecutable } from "../base/buscar.ts";
 import { resolverClaude } from "../../binario.ts";
 import { haySesionClaude } from "../../credenciales-claude.ts";
@@ -18,7 +18,7 @@ import { git } from "../base/git.ts";
 import { cmdRitmo, relanzamiento, textoRitmo } from "./ritmo.ts";
 import { main as proyectoRutaMain, resolverProyecto } from "../proyecto-ruta.ts";
 import { AYUDA } from "./ayuda.ts";
-import { avisoMuertasEnCola } from "./async.ts";
+import { avisoMuertasEnCola, ENV_TAREA_ASYNC } from "./async.ts";
 import { avisoModo, modoDePa, planDePa } from "./aviso-modo.ts";
 import { anotarMuerte, tieneCierre } from "./muerte.ts";
 import { cmdSesion } from "./sesion.ts";
@@ -422,15 +422,45 @@ export function cerrarRastroRechazado(proyecto: string, id: string, env: Env, pl
     if (!dir) return;
     const x = (e: string) => path.join(dir, `${id}.${e}`);
     if (["puesto", "corrida", "listo", "entregado", "hilo"].some((e) => existsSync(x(e)))) return;
-    for (const e of ["pid", "jefe", "leer", "cola"]) rmSync(x(e), { force: true });
+    for (const e of ["pid", "jefe", "leer", "cola", "tarea"]) rmSync(x(e), { force: true });
   } catch {
     /* sin rastro que cerrar */
   }
 }
 
+/** Comprueba que la ruta de `PA_TAREA_ARCHIVO` sea el `<id>.tarea` de esta corrida dentro del estado de `pa`. */
+function esArchivoTareaAsync(ruta: string, env: Env, plat: Plataforma): boolean {
+  if (!ruta || !env.PA_TS || !/^[A-Za-z0-9._-]+$/.test(env.PA_TS)) return false;
+  const cam = caminoDe(plat);
+  if (cam.basename(ruta) !== `${env.PA_TS}.tarea`) return false;
+  const base = cam.resolve(estadoPa(env, homeDe(env, plat), plat));
+  const real = cam.resolve(ruta);
+  const prefijo = base.endsWith(cam.sep) ? base : base + cam.sep;
+  return plat === "win32" ? real.toLowerCase().startsWith(prefijo.toLowerCase()) : real.startsWith(prefijo);
+}
+
 async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<number> {
-  const entradaHijo = env.PA_ASYNC ? { ...env } : null; // antes de que la política lo toque
   const plat = deps.plat ?? plataformaActual();
+  // El padre de `--async` pasa la tarea por un archivo 0600 de la corrida en vez de por argumento: se lee y se borra al instante.
+  if (env.PA_ASYNC && env[ENV_TAREA_ASYNC]) {
+    const archivo = env[ENV_TAREA_ASYNC];
+    delete env[ENV_TAREA_ASYNC];
+    if (!esArchivoTareaAsync(archivo, env, plat)) {
+      io.err(`pa: ruta inválida para la tarea de la corrida (${archivo}).\n`);
+      return 2;
+    }
+    let tareaArchivo = "";
+    try {
+      tareaArchivo = readFileSync(archivo, "utf8");
+    } catch (e) {
+      io.err(`pa: no pude leer la tarea de la corrida (${archivo}): ${(e as Error).message}\n`);
+      return 1;
+    } finally {
+      rmSync(archivo, { force: true });
+    }
+    if (!argv.includes("--")) argv = [...argv, "--", tareaArchivo];
+  }
+  const entradaHijo = env.PA_ASYNC ? { ...env } : null; // antes de que la política lo toque
   const pa = prologo(argv, env, io, plat);
   if (deps.esEjecutable) pa.esEjecutable = deps.esEjecutable;
   const modelos = new Modelos(env, io, pa.home, plat);

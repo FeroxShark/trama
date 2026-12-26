@@ -22,19 +22,21 @@ import {
   ENV_JEFE_MAQUINA,
   escribirArchivoJefe,
   estaReclamado,
+  excedeTopeArgumentos,
   ID_RECLAMADO,
   lanzarAsync,
+  mensajeTopeArgumentos,
   reclamarIdReservado,
   resolverContextoRemoto,
 } from "./async.ts";
 import { armarActualizar } from "./auditar.ts";
-import { armarSeguirCon, secretoDelResumen } from "./seguir-con.ts";
+import { armarSeguirCon, guardarOriginal, leerOriginal, secretoDelResumen } from "./seguir-con.ts";
 import { leerEspera, ponerEspera, quitarEspera } from "./espera-cupo.ts";
 import { isoSegundos } from "./ramas.ts";
 import { hiloPoner, esArchivo, idCorrida, leerCampo, leerTexto, listar, pidCorridaVivo } from "./corridas.ts";
 import { Salida, avisarFalta, type Env, type Pa } from "./entorno.ts";
 import { comprimidoDe, estadoTranscriptSync, hayTranscriptSync, restaurarTranscript } from "../../transcript-zst.ts";
-import { advisorDe, presetDe, carpetaProyectos, claudeFalla, claudeRc, correrClaude, escapar, limiteDe, lanzarClaude, llevaWeb, type Corrida, type Ganchos, type OpcionesLanzar } from "./lanzar.ts";
+import { advisorDe, argsClaude, contratoClaude, presetDe, carpetaProyectos, claudeFalla, claudeRc, correrClaude, escapar, limiteDe, lanzarClaude, llevaWeb, nombreWorker, settingsWorker, type Corrida, type Ganchos, type OpcionesLanzar } from "./lanzar.ts";
 import { TIPOS_VALIDOS } from "./modelos.ts";
 import { topeDeTurnos } from "./opciones.ts";
 import { grupoDeModelo, QWEN4_DSH } from "../reparto.ts";
@@ -80,6 +82,34 @@ export interface OpcionesOrquesta extends OpcionesLanzar {
   juego?: OpcionesJuego;
   /** El reloj de la espera por el ritmo de 5 h (inyectable para pruebas). */
   relojRitmo?: Reloj;
+  /** Tope de argumentos del sistema, inyectable para pruebas. */
+  topeArgs?: number;
+}
+
+/** Comprueba que el argv de `claude` (prompt + contrato + flags) entre en el tope del sistema antes de lanzar. */
+function verificarArgsClaude(pa: Pa, c: Corrida, o: OpcionesOrquesta, conSettings: boolean) {
+  const bin = o.claude ?? resolverClaude(pa.env, pa.home, pa.esEjecutable ?? ((f) => esEjecutable(f, pa.plat)), pa.plat);
+  const contrato = contratoClaude(pa, c);
+  const paMudo: Pa = { ...pa, io: { out: () => {}, err: () => {} } };
+  // En Windows la línea entera incluye `--settings` (sin encierro de Linux, así que es rápido); en Linux cada arg se mide por separado.
+  const settings = conSettings || pa.plat === "win32"
+    ? settingsWorker(paMudo, {
+        hb: path.join(pa.state, `${c.slug}.heartbeat`),
+        leer: c.leer,
+        espejo: c.espejo,
+        variante: o.hooks?.variante,
+        node: o.hooks?.node,
+        modelo: c.modelo,
+        autocompact: c.autocompact,
+        local: Boolean(c.local) || c.motor === "ollama",
+        preset: c.preset,
+        tipo: c.tipo,
+        cwd: conSettings && pa.plat !== "win32" ? c.rutaTrabajo : undefined,
+      })
+    : "";
+  const args = argsClaude(pa, c, { contrato, settings, nombre: nombreWorker(c) });
+  const lanz = /\.m?js$/i.test(bin) ? { file: process.execPath, args: [bin, ...args], verbatim: false } : paraLanzar(bin, args, pa.env, pa.plat);
+  return excedeTopeArgumentos(lanz.file, lanz.args, pa.plat, o.topeArgs, lanz.verbatim);
 }
 
 const ahoraS = () => Math.floor(Date.now() / 1000);
@@ -389,6 +419,53 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
   if (l.actualizar) tsRetomada = l.actualizar;
   if (l.retomaDe) tsRetomada = l.retomaDe; // --seguir-con: el puesto y la rama de esa corrida, con sesión limpia
 
+  // --- comprobar tope de argumentos de Claude antes de `claude --version` y antes de forkar `--async`
+  if (conClaude) {
+    const previa: Corrida = {
+      proyecto: l.proyecto,
+      slug,
+      ts: "",
+      ruta,
+      rutaTrabajo: ruta,
+      rama: "",
+      base: "",
+      origen: "",
+      puesto: "",
+      leer,
+      usaWorktree: !leer && !l.aca,
+      tengoLock: false,
+      modelo: l.modelo,
+      esfuerzo: l.esfuerzo,
+      cuenta: l.cuentaUsada,
+      tarea: l.tarea,
+      tareaJefe: l.tarea,
+      lanzo: "jefe",
+      tipo: l.tipo,
+      preset: l.preset || undefined,
+      advisor: l.advisor || undefined,
+      sid,
+      resume,
+      conMcp: l.conMcp,
+      web: llevaWeb({ web: l.web, leer, tipo: l.tipo, tarea: l.tarea }),
+      maxTurns: l.maxTurns,
+      maxBudget: l.maxBudget,
+      espejo: l.espejo || undefined,
+      autocompact: l.autocompactPedido ? (l.autocompactPedido === "nativo" ? "" : l.autocompactPedido) : modelos.autocompactDe(l.modelo, pa.autocompact),
+      modeloFlojo: !leer && Boolean(l.flojo),
+      baseDelta: [],
+      jefe: remoto.jefe,
+      jefeId: remoto.jefeId,
+      async: Boolean(l.async || env.PA_ASYNC),
+      motor,
+      local: motor === "ollama" ? { url: l.localUrl, modelo: l.localModelo } : undefined,
+    };
+    const exceso = verificarArgsClaude(pa, previa, o, false);
+    if (exceso) {
+      io.err(mensajeTopeArgumentos(exceso, l.modelo));
+      return 2;
+    }
+  }
+
   // --- claude instalado y sano (el hijo de --async no lo repite)
   if (!env.PA_ASYNC && conClaude) {
     const s = await claudeSano(pa, o.claude);
@@ -413,7 +490,6 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
       hijoArgs: argsHijo({
         proyecto: l.proyecto,
         modelo: l.modelo,
-        tarea: l.tarea,
         leer,
         seguir: l.seguir,
         mcp: l.conMcp,
@@ -442,6 +518,8 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
         advisor: l.advisor,
         autocompactPedido: l.autocompactPedido,
       }),
+      tarea: l.tarea,
+      topeArgs: o.topeArgs,
       pedido: { tarea: l.tarea, modelo: l.modelo, effort: l.esfuerzo, cuenta: l.cuenta, titulo: l.titulo },
       repartoTipo: l.repartoTipoRelanzable,
       repartoFallo: l.repartoFallo,
@@ -640,8 +718,8 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
   rmSync(`${hb}.turnos`, { force: true });
 
   // Todo camino de salida de acá para abajo deja el .ultimo (y el .listo de --async): es el trap de EXIT del bash.
-  const salidaTemprana = async (rc: number): Promise<number> => {
-    const linea = `salida=\nrc=${rc}\nsid=${sid}\n`;
+  const salidaTemprana = async (rc: number, motivo = ""): Promise<number> => {
+    const linea = `salida=\nrc=${rc}\nsid=${sid}\n${motivo ? `motivo=${motivo.replace(/\s+/g, " ").trim()}\n` : ""}`;
     if (tengoLock) {
       await escribirAtomico(p.ult, linea).catch(() => {});
       if (env.PA_ASYNC) await escribirAtomico(path.join(dir, `${ts}.listo`), linea).catch(() => {});
@@ -720,12 +798,16 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     }
 
     // --- --seguir en caché frío: la sesión es nueva, así que lleva el mismo resumen de traspaso que --seguir-con (sin él sólo vería el texto corto)
+    let originalTraspaso = "";
     if (frio && frioId && !l.actualizar && !l.retomaDe) {
       const r = await armarSeguirCon(pa, { slug, dir }, frioId, "", tarea, "caché frío: sesión nueva");
       const secreto = r.ok ? secretoDelResumen(motor, l.modelo, r.tarea) : "";
       if (secreto) io.err(`pa: (no mando el resumen de la sesión fría a '${l.modelo}': ${secreto}. Va sólo el pedido.)\n`);
-      else if (r.ok) tarea = r.tarea;
-      else io.err(`pa: (no pude armar el resumen de la sesión fría: ${r.mensaje.replace(/^pa: /, "").trim()} Va sólo el pedido.)\n`);
+      else if (r.ok) {
+        if (r.aviso) io.err(r.aviso);
+        tarea = r.tarea;
+        originalTraspaso = r.original;
+      } else io.err(`pa: (no pude armar el resumen de la sesión fría: ${r.mensaje.replace(/^pa: /, "").trim()} Va sólo el pedido.)\n`);
     }
 
     // --- lo que hereda un --seguir (o --actualizar) de la corrida que retoma
@@ -862,14 +944,45 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
         await o.ganchos?.soltar?.();
       },
     });
+    // Con el prompt final armado (ficha, traspaso en frío, avisos de sucios, contrato y settings): volver a medir antes de lanzar Claude.
+    if (conClaude) {
+      const excesoFinal = verificarArgsClaude(paRun, c, o, true);
+      if (excesoFinal) {
+        const msg = mensajeTopeArgumentos(excesoFinal, c.modelo);
+        io.err(msg);
+        return await salidaTemprana(2, msg.replace(/^pa: /, ""));
+      }
+    }
+    // Propaga el encargo original aparte (0600) a la corrida del traspaso para que un segundo traspaso no arrastre el primero.
+    if (!l.actualizar) {
+      const orig = originalTraspaso || (tsRetomada && tsRetomada !== "-" ? leerOriginal(dir, tsRetomada) : "");
+      if (orig) guardarOriginal(dir, ts, orig);
+    }
     // Reintentos, sesión nueva y cambios de modelo pasan todos por `ejecutar`: del segundo en adelante, otra vez por la compuerta.
     const ejecutar = o.ejecutar ?? ejecutarOtraVez(o.claude);
     let lanzamientos = 0;
     const conCompuerta: NonNullable<OpcionesLanzar["ejecutar"]> = (lz, op) => {
       const negativa = lanzamientos++ ? adm.negativaRelanzo(lz.c.modelo) : "";
-      if (!negativa) return ejecutar(lz, op);
-      io.err(`pa: ${negativa}. No relanzo el worker.\n`);
-      return Promise.resolve(75);
+      if (negativa) {
+        io.err(`pa: ${negativa}. No relanzo el worker.\n`);
+        return Promise.resolve(75);
+      }
+      if (!esMotorOtro(lz.c.motor)) {
+        const bin = o.claude ?? resolverClaude(lz.pa.env, lz.pa.home, lz.pa.esEjecutable ?? ((f) => esEjecutable(f, lz.pa.plat)), lz.pa.plat);
+        const lanz = /\.m?js$/i.test(bin) ? { file: process.execPath, args: [bin, ...lz.args], verbatim: false } : paraLanzar(bin, lz.args, lz.pa.env, lz.pa.plat);
+        const exceso = excedeTopeArgumentos(lanz.file, lanz.args, lz.pa.plat, o.topeArgs, lanz.verbatim);
+        if (exceso) {
+          const msg = mensajeTopeArgumentos(exceso, lz.c.modelo);
+          io.err(msg);
+          try {
+            writeFileSync(lz.err, msg, { flag: "a" });
+          } catch {
+            /* sin .err */
+          }
+          return Promise.resolve(2);
+        }
+      }
+      return ejecutar(lz, op);
     };
     // pa --parar / --matar: en Windows por el canal de control del lock; en Linux, SIGTERM
     const rc = await lanzarClaude(paRun, c, { ...o, ganchos: g, senal: o.senal ?? parar.signal, ejecutar: conDevolucion(conCompuerta) });

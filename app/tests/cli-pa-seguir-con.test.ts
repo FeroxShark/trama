@@ -4,13 +4,15 @@
 // el mismo puesto y la misma rama, con sesión limpia, el modelo elegido y el resumen de la anterior como tarea.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { testPosix } from "./plataforma.ts";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
 import type { Env, Io } from "../electron/cli/pa/entorno.ts";
 import { escapar } from "../electron/cli/pa/lanzar.ts";
+import { lanzarProyecto } from "../electron/cli/pa/orquesta.ts";
+import { comandoDelBrief } from "../electron/cli/pa/verificar.ts";
 import { deps as depsReales } from "../electron/cli/pa.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
@@ -410,4 +412,332 @@ testPosix("--web y la skill nombrada: quedan en el .hilo y un --seguir que no la
   assert.match(dos.hilo, /^web=1$/m);
   assert.ok(!dos.args.includes("--disable-slash-commands"), "hereda la skill");
   assert.match(dos.hilo, /^skills=facturas$/m);
+});
+
+test("--seguir-con: corta «Cómo verificar» antes del resumen de lo hecho y nunca toma comandos del texto del worker", async () => {
+  // Caso 1: «Cómo verificar» del original es prosa sin comando y el transcript corrió verificaciones (## Verificaciones que corrió).
+  const s = sandbox();
+  corridaVieja(s);
+  const originalProsa = "Objetivo: pulir el panel.\nCómo verificar: abrir la app y confirmar a ojo que no se corte el título.";
+  const tr = [
+    linea("user", originalProsa),
+    linea("assistant", [{ type: "tool_use", id: "b1", name: "Bash", input: { command: "npm run test-del-worker -- --solo" } }]),
+    linea("assistant", [{ type: "text", text: "Falta: ajustar el margen." }]),
+  ].join("\n");
+  writeFileSync(path.join(s.proj, escapar(s.proyecto), `${SID}.jsonl`), `${tr}\n`);
+
+  const r1 = await pa(["demo", "--sin-jefe", "--seguir-con", "claude-haiku-5-5", "--id", ID, "Terminá el margen."], s.env);
+  assert.equal(r1.rc, 0, r1.e);
+  const t1 = r1.l?.tarea ?? "";
+  assert.ok(t1.includes(originalProsa), "conserva el original entero");
+  assert.equal(comandoDelBrief(t1), null, `no debe tomar el comando de «Verificaciones que corrió»: ${comandoDelBrief(t1)}`);
+
+  // Caso 2: el original no trae «Cómo verificar», pero el texto del worker en ## Estado sí incluye una línea «Cómo verificar: …».
+  const s2 = sandbox();
+  corridaVieja(s2);
+  const tr2 = [
+    linea("user", "Objetivo: corregir a.ts sin sección de verificación."),
+    linea("assistant", [{ type: "text", text: "Avancé con el cambio.\nCómo verificar: echo inventado-por-el-worker\nFalta: cerrar." }]),
+  ].join("\n");
+  writeFileSync(path.join(s2.proj, escapar(s2.proyecto), `${SID}.jsonl`), `${tr2}\n`);
+  const r2 = await pa(["demo", "--sin-jefe", "--seguir-con", "claude-haiku-5-5", "--id", ID], s2.env);
+  assert.equal(r2.rc, 0, r2.e);
+  assert.equal(comandoDelBrief(r2.l?.tarea ?? ""), null, "no debe tomar «Cómo verificar» escrito por el worker");
+
+  // Caso 3: si el original sí trae un comando verificable, se sigue tomando ése y no el del transcript.
+  const s3 = sandbox();
+  corridaVieja(s3);
+  const tr3 = [
+    linea("user", "Objetivo: corregir a.ts.\nCómo verificar: npm test"),
+    linea("assistant", [{ type: "tool_use", id: "b2", name: "Bash", input: { command: "npm run otra-verificacion" } }]),
+    linea("assistant", [{ type: "text", text: "Falta: cerrar." }]),
+  ].join("\n");
+  writeFileSync(path.join(s3.proj, escapar(s3.proyecto), `${SID}.jsonl`), `${tr3}\n`);
+  const r3 = await pa(["demo", "--sin-jefe", "--seguir-con", "claude-haiku-5-5", "--id", ID], s3.env);
+  assert.equal(r3.rc, 0, r3.e);
+  assert.equal(comandoDelBrief(r3.l?.tarea ?? ""), "npm test");
+});
+
+testPosix("--seguir-con en cadena (segundo traspaso): guarda el encargo original aparte (0600) y no arrastra el traspaso anterior en Objetivo", async () => {
+  const s = sandbox();
+  const aux = path.join(s.raiz, "aux");
+  mkdirSync(aux, { recursive: true });
+  mkdirSync(path.join(s.raiz, "shim"), { recursive: true });
+  const log = path.join(s.raiz, "claude-argv.jsonl");
+  const respuesta = (result: string) => ({ json: { type: "result", subtype: "success", is_error: false, result, session_id: "@SID@", num_turns: 3, duration_ms: 1000, total_cost_usd: 0.1 } });
+  writeFileSync(
+    path.join(aux, "guion.json"),
+    JSON.stringify([
+      respuesta("RESULTADO: primera parte.\nVERIFICACION: ninguna\nDECISION: nada\nSIGUE: falta el paso 2"),
+      respuesta("RESULTADO: segunda parte.\nVERIFICACION: ninguna\nDECISION: nada\nSIGUE: falta el paso 3"),
+      respuesta("RESULTADO: tercera parte.\nVERIFICACION: ninguna\nDECISION: nada\nSIGUE: nada"),
+    ]),
+  );
+  const shim = path.join(s.raiz, "shim", "claude");
+  writeFileSync(shim, `#!/bin/sh\nGUION_DIR='${aux}' GUION_PROY='${s.proyecto}' exec "${process.execPath}" "${GUION}" "$@"\n`);
+  chmodSync(shim, 0o755);
+  const env: Env = { ...s.env, PATH: `${path.join(s.raiz, "shim")}${path.delimiter}${s.env.PATH ?? ""}`, TRAMA_FALSO_LOG: log, PA_RAM_MIN_MB: "0" };
+  const ORIGINAL = "Objetivo: arreglar a.ts en tres pasos.\nArchivos: a.ts\nListo cuando: pasa el test\nCómo verificar: npm test\nNo tocar: b.ts";
+  const dir = path.join(s.estado, "demo");
+  const promptDeLlamada = (i: number) => {
+    const { args } = JSON.parse(readFileSync(log, "utf8").trim().split("\n")[i]!) as { args: string[] };
+    return args[args.indexOf("-p") + 1] ?? "";
+  };
+
+  // Corrida 1: encargo original
+  const io1 = captura();
+  assert.equal(await main(["demo", "--sin-jefe", "-m", "claude-sonnet-5-5", ORIGINAL], { ...env, PA_TS: "20261101-150000-1" }, io1, { ...depsReales, reparto: () => repartoFalso() }), 0, io1.e);
+  const id1 = "20261101-150000-1";
+  const rt1 = readFileSync(path.join(dir, `${id1}.corrida`), "utf8").split("\n").find((l) => l.startsWith("ruta_trabajo="))!.slice("ruta_trabajo=".length);
+  const sid1 = readFileSync(path.join(dir, `${id1}.sid`), "utf8").trim();
+  mkdirSync(path.join(s.proj, escapar(rt1)), { recursive: true });
+  writeFileSync(
+    path.join(s.proj, escapar(rt1), `${sid1}.jsonl`),
+    [
+      linea("user", ORIGINAL),
+      linea("assistant", [{ type: "tool_use", id: "t1", name: "Edit", input: { file_path: "/x/a.ts" } }]),
+      linea("assistant", [{ type: "text", text: "Falta: el paso 2 de la corrida uno." }]),
+    ].join("\n") + "\n",
+  );
+
+  // Corrida 2: primer traspaso
+  const io2 = captura();
+  assert.equal(
+    await main(["demo", "--sin-jefe", "--seguir-con", "claude-haiku-5-5", "--id", id1, "Hacé el paso 2."], { ...env, PA_TS: "20261101-150000-2" }, io2, { ...depsReales, reparto: () => repartoFalso() }),
+    0,
+    io2.e,
+  );
+  const id2 = "20261101-150000-2";
+  const orig1 = path.join(dir, `${id1}.original`);
+  const orig2 = path.join(dir, `${id2}.original`);
+  assert.ok(existsSync(orig1), "guarda el encargo original aparte en la primera corrida");
+  assert.ok(existsSync(orig2), "propaga el encargo original a la corrida del traspaso");
+  assert.equal(readFileSync(orig1, "utf8"), ORIGINAL);
+  assert.equal(statSync(orig1).mode & 0o077, 0, "permisos cerrados (0600) en .original");
+  assert.equal(statSync(orig2).mode & 0o077, 0, "permisos cerrados (0600) en .original de la corrida seguida");
+
+  // El transcript de la corrida 2 arranca con el traspaso entero de la corrida 1
+  const sid2 = readFileSync(path.join(dir, `${id2}.sid`), "utf8").trim();
+  const tarea2 = promptDeLlamada(1);
+  writeFileSync(
+    path.join(s.proj, escapar(rt1), `${sid2}.jsonl`),
+    [
+      linea("user", tarea2),
+      linea("assistant", [{ type: "tool_use", id: "t2", name: "Edit", input: { file_path: "/x/c.ts" } }]),
+      linea("assistant", [{ type: "text", text: "Falta: el paso 3 final." }]),
+    ].join("\n") + "\n",
+  );
+
+  // Corrida 3: segundo traspaso
+  const io3 = captura();
+  assert.equal(
+    await main(["demo", "--sin-jefe", "--seguir-con", "claude-sonnet-5-5", "--id", id2, "Cerrá con el paso 3."], { ...env, PA_TS: "20261101-150000-3" }, io3, { ...depsReales, reparto: () => repartoFalso() }),
+    0,
+    io3.e,
+  );
+  const tarea3 = promptDeLlamada(2);
+  assert.ok(tarea3.includes(ORIGINAL), "el segundo traspaso conserva el encargo original entero");
+  assert.equal((tarea3.match(/^# Traspaso:/gm) ?? []).length, 1, "no anida el traspaso anterior dentro de Objetivo");
+  assert.ok(!tarea3.includes("el paso 2 de la corrida uno"), "no arrastra el «Qué sigue» viejo del traspaso anterior");
+  assert.ok(tarea3.includes("/x/c.ts"), "incluye lo que tocó la corrida 2");
+  assert.ok(tarea3.includes("Falta: el paso 3 final."), "incluye el nuevo «Qué sigue» de la corrida 2");
+  assert.ok(tarea3.includes("Cerrá con el paso 3."), "incluye el pedido nuevo");
+});
+
+testPosix("--seguir en caché frío: avisa por stderr cuando el resumen de lo hecho se recorta", async () => {
+  const s = sandbox();
+  const aux = path.join(s.raiz, "aux");
+  mkdirSync(aux, { recursive: true });
+  mkdirSync(path.join(s.raiz, "shim"), { recursive: true });
+  const log = path.join(s.raiz, "claude-argv.jsonl");
+  const respuesta = (result: string) => ({ json: { type: "result", subtype: "success", is_error: false, result, session_id: "@SID@", num_turns: 3, duration_ms: 1000, total_cost_usd: 0.1 } });
+  writeFileSync(path.join(aux, "guion.json"), JSON.stringify([respuesta("RESULTADO: uno.\nSIGUE: seguir"), respuesta("RESULTADO: dos.\nSIGUE: nada")]));
+  const shim = path.join(s.raiz, "shim", "claude");
+  writeFileSync(shim, `#!/bin/sh\nGUION_DIR='${aux}' GUION_PROY='${s.proyecto}' exec "${process.execPath}" "${GUION}" "$@"\n`);
+  chmodSync(shim, 0o755);
+  const env: Env = { ...s.env, PATH: `${path.join(s.raiz, "shim")}${path.delimiter}${s.env.PATH ?? ""}`, TRAMA_FALSO_LOG: log, PA_RAM_MIN_MB: "0" };
+  const dir = path.join(s.estado, "demo");
+
+  const io1 = captura();
+  assert.equal(await main(["demo", "--sin-jefe", "-m", "claude-sonnet-5-5", "Objetivo: arreglar a.ts\nCómo verificar: npm test"], { ...env, PA_TS: "20261101-160000-1" }, io1, { ...depsReales, reparto: () => repartoFalso() }), 0, io1.e);
+  const id1 = "20261101-160000-1";
+  const rt1 = readFileSync(path.join(dir, `${id1}.corrida`), "utf8").split("\n").find((l) => l.startsWith("ruta_trabajo="))!.slice("ruta_trabajo=".length);
+  const sid1 = readFileSync(path.join(dir, `${id1}.sid`), "utf8").trim();
+  const transcript = path.join(s.proj, escapar(rt1), `${sid1}.jsonl`);
+  mkdirSync(path.dirname(transcript), { recursive: true });
+  const muchos = [
+    linea("user", "Objetivo: arreglar a.ts\nCómo verificar: npm test"),
+    ...Array.from({ length: 120 }, (_, i) => linea("assistant", [{ type: "tool_use", id: `e${i}`, name: "Edit", input: { file_path: `/repo/src/${"carpeta-muy-larga/".repeat(8)}archivo-${i}.ts` } }])),
+    linea("assistant", [{ type: "text", text: `${"estado-largo ".repeat(700)}\nFalta: cerrar.` }]),
+  ].join("\n");
+  writeFileSync(transcript, `${muchos}\n`);
+  const vieja = new Date(Date.now() - 3 * 3600 * 1000);
+  utimesSync(transcript, vieja, vieja);
+
+  const io2 = captura();
+  assert.equal(await main(["demo", "--sin-jefe", "--seguir", "--id", id1, "Terminá el cierre."], { ...env, PA_TS: "20261101-160000-2" }, io2, { ...depsReales, reparto: () => repartoFalso() }), 0, io2.e);
+  assert.match(io2.e, /caché frío/);
+  assert.match(io2.e, /se recortó el resumen de lo hecho/, "stderr tiene que avisar el recorte también en caché frío");
+});
+
+test("encargo que supera el tope de argumentos del sistema: no lanza claude ni cae en «murió antes de tomar el lock», y dice medida, tope y qué hacer", async () => {
+  const s = sandbox();
+  const claudeOk = path.join(s.raiz, process.platform === "win32" ? "claude.cmd" : "claude");
+  writeFileSync(claudeOk, process.platform === "win32" ? "@echo 9.9.9\r\n" : "#!/bin/sh\necho 9.9.9\n", { mode: 0o755 });
+  let ejecuto = 0;
+  const marcaFork = path.join(s.raiz, "fork.txt");
+  const depsSpy: Deps = {
+    reparto: () => repartoFalso(),
+    claudeConSesion: () => true,
+    esEjecutable: () => true,
+    proyecto: {
+      lanzar: lanzarProyecto({
+        claude: claudeOk,
+        ejecutar: async () => {
+          ejecuto++;
+          return 0;
+        },
+        comandoAsync: [process.execPath, "-e", `require("fs").writeFileSync(${JSON.stringify(marcaFork)},"1")`],
+      }),
+    },
+  };
+  // Más de 128 KB (supera tanto el tope por argumento de Linux como el de línea de Windows)
+  const enorme = `Objetivo: revisar todo.\n${"detalle largo de prueba ".repeat(6_000)}`;
+
+  // Primer plano con Claude: corta con 2 antes de lanzar el modelo
+  const ioFg = captura();
+  const rcFg = await main(["demo", "--sin-jefe", "--tipo", "codigo-acotado", "-m", "claude-sonnet-5-5", enorme], { ...s.env, PA_RAM_MIN_MB: "0" }, ioFg, depsSpy);
+  assert.equal(rcFg, 2, ioFg.e);
+  assert.equal(ejecuto, 0, "no debe lanzar el modelo");
+  assert.match(ioFg.e, /supera el tope/, ioFg.e);
+  assert.match(ioFg.e, /archivo|acort/i, ioFg.e);
+
+  // --async con Claude: corta con 2 en el padre antes de forkar (nunca «murió antes de tomar el lock»)
+  const ioAsync = captura();
+  const rcAsync = await main(["demo", "--sin-jefe", "--tipo", "codigo-acotado", "--async", "-m", "claude-sonnet-5-5", enorme], { ...s.env, PA_RAM_MIN_MB: "0" }, ioAsync, depsSpy);
+  assert.equal(rcAsync, 2, ioAsync.e);
+  assert.equal(ejecuto, 0, "no debe lanzar el modelo");
+  assert.equal(existsSync(marcaFork), false, "no debe forkar el hijo --async");
+  assert.doesNotMatch(ioAsync.e, /murió antes de tomar el lock/, ioAsync.e);
+  assert.match(ioAsync.e, /supera el tope/, ioAsync.e);
+  assert.match(ioAsync.e, /archivo|acort/i, ioAsync.e);
+});
+
+testPosix("--async con encargo largo para motor sin límite de argv (agy): pasa la tarea por archivo cerrado (0600) y el hijo la borra al leerla", async () => {
+  const s = sandbox();
+  const grande = `Objetivo: encargo grande para agy.\n${"detalle largo de prueba ".repeat(6_500)}\nFIN-GRANDE`;
+  assert.ok(Buffer.byteLength(grande, "utf8") > 128 * 1024, "supera los 128 KB de Linux");
+  const dir = path.join(s.estado, "demo");
+  const visto = path.join(s.raiz, "visto-hijo.json");
+  // El hijo falso inspecciona sus args, el archivo de tarea y sus permisos, y marca .listo
+  const cuerpoHijo = `
+    const fs = require("fs"), path = require("path");
+    const f = process.env.PA_TAREA_ARCHIVO || "";
+    const st = f && fs.existsSync(f) ? fs.statSync(f).mode & 0o777 : -1;
+    const texto = f && fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
+    fs.writeFileSync(${JSON.stringify(visto)}, JSON.stringify({ argv: process.argv.slice(1), archivo: f, modo: st, largo: texto.length, fin: texto.endsWith("FIN-GRANDE") }));
+    fs.writeFileSync(path.join(${JSON.stringify(dir)}, process.env.PA_TS + ".listo"), "salida=\\nrc=0\\nsid=\\n");
+  `;
+  const io = captura();
+  const rc = await main(
+    ["demo", "--sin-jefe", "--tipo", "codigo-acotado", "--async", "-m", "gemini-4-neon-high", grande],
+    { ...s.env, PA_RAM_MIN_MB: "0" },
+    io,
+    {
+      reparto: () => repartoFalso(),
+      motores: { chequearGemini: async () => "", chequearCodex: async () => "", chequearGrok: async () => "", chequearDsh: async () => "", estadoLocal: async () => "" },
+      proyecto: { lanzar: lanzarProyecto({ comandoAsync: [process.execPath, "-e", cuerpoHijo] }) },
+    },
+  );
+  assert.equal(rc, 0, io.e);
+  const info = JSON.parse(readFileSync(visto, "utf8")) as { argv: string[]; archivo: string; modo: number; largo: number; fin: boolean };
+  assert.ok(info.archivo.endsWith(".tarea"), `tiene que pasar la tarea por archivo .tarea, recibió: ${info.archivo}`);
+  assert.equal(info.modo & 0o077, 0, `permisos cerrados (0600), dio ${info.modo.toString(8)}`);
+  assert.equal(info.largo, grande.length);
+  assert.equal(info.fin, true);
+  assert.ok(info.argv.every((a) => Buffer.byteLength(a, "utf8") < 4096), "ningún argumento del hijo lleva la tarea larga");
+
+  // Ahora corremos `main` como el hijo real con PA_ASYNC=1 y PA_TAREA_ARCHIVO: lee la tarea entera y borra el archivo
+  const ts = path.basename(info.archivo, ".tarea");
+  assert.equal(existsSync(info.archivo), true, "el archivo todavía existe antes de que lo lea el hijo real");
+  let tareaRecibida = "";
+  const ioHijo = captura();
+  const rcHijo = await main(
+    info.argv,
+    { ...s.env, PA_ASYNC: "1", PA_TS: ts, PA_TAREA_ARCHIVO: info.archivo },
+    ioHijo,
+    {
+      reparto: () => repartoFalso(),
+      motores: { chequearGemini: async () => "", chequearCodex: async () => "", chequearGrok: async () => "", chequearDsh: async () => "", estadoLocal: async () => "" },
+      proyecto: {
+        lanzar: (l) => {
+          tareaRecibida = l.tarea;
+          return 0;
+        },
+      },
+    },
+  );
+  assert.equal(rcHijo, 0, ioHijo.e);
+  assert.equal(tareaRecibida, grande, "el hijo recibe la tarea entera");
+  assert.equal(existsSync(info.archivo), false, "el archivo de tarea se borra al leerlo");
+});
+
+test("--seguir-con en cadena sin transcript (motores sin sesión de claude) y corrida vieja sin .original", async () => {
+  const s = sandbox();
+  const dir = corridaVieja(s, { conTranscript: false });
+  const orig = "Objetivo: corregir módulo sin transcript. Cómo verificar: npm test";
+  writeFileSync(path.join(dir, `${ID}.hilo`), `tarea=${orig}\nmodelo=codex:gpt-6.1-terra-medium\neffort=-\nproyecto=demo\nrama=pa/demo/${ID}\n`);
+  writeFileSync(path.join(dir, `${ID}.json`), JSON.stringify({ result: "RESULTADO: parte 1.\nSIGUE: falta parte 2." }));
+
+  // Primer traspaso sobre corrida vieja (sin .original previo): funciona igual y guarda .original
+  const r1 = await pa(["demo", "--sin-jefe", "--seguir-con", "claude-haiku-5-5", "--id", ID, "Hacé parte 2."], s.env);
+  assert.equal(r1.rc, 0, r1.e);
+  assert.ok((r1.l?.tarea ?? "").includes(orig));
+  assert.ok(existsSync(path.join(dir, `${ID}.original`)));
+
+  // Segundo traspaso desde una corrida sin transcript cuya .hilo tiene el traspaso 1 en `tarea=` y `origen=ID`
+  const ID2 = "20261101-120500-4243";
+  writeFileSync(path.join(dir, `${ID2}.corrida`), `ruta_trabajo=${s.proyecto}\nrama=pa/demo/${ID}\nbase=abc\nproyecto=demo\norigen=${ID}\nleer=0\npuesto=1\n`);
+  writeFileSync(path.join(dir, `${ID2}.hilo`), `tarea=${(r1.l?.tarea ?? "").replace(/\n/g, " ")}\nmodelo=claude-haiku-5-5\neffort=high\nproyecto=demo\nrama=pa/demo/${ID}\norigen=${ID}\n`);
+  writeFileSync(path.join(dir, `${ID2}.json`), JSON.stringify({ result: "RESULTADO: parte 2.\nSIGUE: falta cierre." }));
+
+  const r2 = await pa(["demo", "--sin-jefe", "--seguir-con", "claude-sonnet-5-5", "--id", ID2, "Cerrá."], s.env);
+  assert.equal(r2.rc, 0, r2.e);
+  const t2 = r2.l?.tarea ?? "";
+  assert.ok(t2.includes(orig), "reutiliza el encargo original guardado en el origen");
+  assert.equal((t2.match(/^# Traspaso:/gm) ?? []).length, 1, "no anida el traspaso anterior");
+  assert.ok(!t2.includes("falta parte 2."), "no arrastra el «Qué sigue» viejo");
+  assert.ok(t2.includes("falta cierre."), "toma el nuevo «Qué sigue» de la corrida 2");
+});
+
+test("tope de argumentos inyectado: corta antes de lanzar claude incluso si el encargo solo crecía tras el traspaso", async () => {
+  const s = sandbox();
+  const claudeOk = path.join(s.raiz, process.platform === "win32" ? "claude.cmd" : "claude");
+  writeFileSync(claudeOk, process.platform === "win32" ? "@echo 9.9.9\r\n" : "#!/bin/sh\necho 9.9.9\n", { mode: 0o755 });
+  let ejecuto = 0;
+  const io = captura();
+  const rc = await main(
+    ["demo", "--sin-jefe", "--tipo", "codigo-acotado", "-m", "claude-sonnet-5-5", "Objetivo: probar tope inyectado.\nCómo verificar: npm test"],
+    { ...s.env, PA_RAM_MIN_MB: "0" },
+    io,
+    {
+      reparto: () => repartoFalso(),
+      claudeConSesion: () => true,
+      esEjecutable: () => true,
+      proyecto: {
+        lanzar: lanzarProyecto({
+          claude: claudeOk,
+          topeArgs: 500,
+          ejecutar: async () => {
+            ejecuto++;
+            return 0;
+          },
+        }),
+      },
+    },
+  );
+  assert.equal(rc, 2, io.e);
+  assert.equal(ejecuto, 0, "no lanza ningún modelo");
+  assert.match(io.e, /supera el tope/, io.e);
+  assert.match(io.e, /500/, io.e);
 });
