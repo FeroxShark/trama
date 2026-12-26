@@ -1,7 +1,9 @@
 // Con workers de Claude corriendo (lanzados por ssh, o por un chat de Gemini o ChatGPT) ningún chat de Claude habla, y el cupo quedaba
 // viejo: Trama pide el uso oficial cada 5 minutos mientras haya workers vivos o terminados hace menos de 10, con o sin ventanas.
 // Los relojes van de mentira; `pa` y `claude` son falsos.
-import { after, mock, test } from "node:test";
+import { after, mock } from "node:test";
+// `claude-falso.mjs` se abre por su primera línea, y Windows no abre un `.mjs` así (spawn EFTYPE).
+import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
