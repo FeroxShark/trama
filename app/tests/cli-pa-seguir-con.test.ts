@@ -317,7 +317,7 @@ testPosix("--seguir en caché frío: la sesión nueva recibe el resumen de trasp
   const texto = frio.join("\n");
   assert.match(texto, /# Traspaso/);
   assert.match(texto, /caché frío: sesión nueva/);
-  assert.match(texto, /Arreglá a\.ts del proyecto demo/, "lleva el pedido original de la sesión fría");
+  assert.ok(texto.includes(BRIEF), "lleva el encargo original de la sesión fría, con sus renglones");
   assert.match(texto, /- Falta: el test de a\.ts\./);
   assert.ok(texto.indexOf("# Traspaso") < texto.indexOf("Cerrá el test de a.ts."), "el resumen va antes del pedido");
 });
