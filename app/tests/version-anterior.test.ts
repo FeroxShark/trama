@@ -138,6 +138,7 @@ test("la nueva no llega a ventana lista a tiempo: vuelve sola, reinicia y deja e
   assert.equal(await v2.disponible(), "0.2.25");
   assert.equal(pendientes.length, 1, "arma el tope de arranque");
   pendientes[0]();
+  pendientes.at(-1)!(); // la segunda espera: recién ahí vuelve
   await esperarHasta(() => reinicios.length > 0, { tope: 2000, cada: 10 });
   assert.deepEqual(reinicios, ["0.2.26"]);
   assert.equal(leer(app, "dist-electron", "motor.js"), "main 0.2.25");
