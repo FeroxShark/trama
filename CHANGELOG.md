@@ -1,5 +1,13 @@
 # Cambios
 
+## Sin publicar
+
+- **Un corte de conexión ya no manda las cosas dos veces.** Si volvés a tocar, no se duplican los mensajes programados ni los chats nuevos.
+- **Las fotos y los archivos ya no se pierden en el celular** si la página se recarga o se cierra. Lo que quedó a medio subir aparece con «Reintentar».
+- **Podés contestar el Tablero desde el celular y desde la computadora a la vez.** Las respuestas ya no se borran entre sí, y cada pantalla muestra lo de la otra sin recargar.
+- **Trama no gasta plata por su cuenta.** Los modelos que se cobran por uso, como DeepSeek, sólo se usan si los elegís vos.
+- **El cupo de Claude ya no se confunde por una terminal abandonada.** Antes podía mostrar más o menos cupo del que quedaba.
+
 ## 0.4.3
 
 - **Un chat que movés de proyecto se mueve también en el celular**, sin volver a abrir Trama. Lo mismo si le cambiás el nombre.

@@ -1,5 +1,13 @@
 # Changes
 
+## Unreleased
+
+- **A dropped connection no longer sends things twice.** If you tap again, scheduled messages and new chats aren't duplicated.
+- **Photos and files are no longer lost on the phone** if the page reloads or closes. Whatever was half uploaded shows up with “Retry”.
+- **You can answer the Board from your phone and your computer at the same time.** Answers no longer erase each other, and each screen shows the other's without reloading.
+- **Trama doesn't spend money on its own.** Models billed by use, like DeepSeek, are only used if you choose them.
+- **An abandoned terminal no longer throws off your Claude limit.** Before, it could show more or less than what was left.
+
 ## 0.4.3
 
 - **A chat you move to another project moves on your phone too**, without reopening Trama. The same goes for renaming it.
