@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **Images a leader puts in the chat show up on your phone**, wherever they are on the computer: on another drive, in a hidden folder or in the chat's folder. On Windows, the ones Claude writes as `/c/…` show up too.
+
 ## 0.4.1
 
 - **You can avoid models that train on what you write.** Settings > OpenCode has a switch, “Don't use models that train on your data”. The model list marks which ones do and which ones are unknown.

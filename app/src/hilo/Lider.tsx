@@ -108,7 +108,7 @@ import { leerMensajeDebate } from "../../electron/debate-texto";
 import { CarpetaDelChat, Texto } from "./Texto";
 import { olvidarLlegada } from "./respuesta-larga";
 import { SostenerLectura, type Sostener } from "./VerTodo";
-import { MaquinaDelChat } from "./maquina-chat";
+import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 import { Hora, pintorAviso, trabajoEntreSkills, Turno } from "./Turno";
 import { sinNotaCompactar } from "./nota-compactar";
 import { PuntoTurno } from "./Punto";
@@ -1975,6 +1975,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             <SostenerLectura.Provider value={sostener}>
             <MaquinaDelChat.Provider value={l?.maquina ?? (sid && sid.includes(":") ? sid.slice(0, sid.indexOf(":")) : null)}>
               <CarpetaDelChat.Provider value={l?.cwd ?? null}>
+              <SidDelChat.Provider value={sid ?? null}>
                 <Mensajes
                   items={items}
                   registro={registro}
@@ -1999,6 +2000,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                   puntos={puntos}
                   alVolverPunto={alVolverPunto}
                 />
+              </SidDelChat.Provider>
               </CarpetaDelChat.Provider>
             </MaquinaDelChat.Provider>
             </SostenerLectura.Provider>

@@ -14,7 +14,7 @@ import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { esVentana } from "../puente";
 import { pedirArchivoVisto } from "./archivo-visto";
-import { MaquinaDelChat } from "./maquina-chat";
+import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 import { MarcoVisor, type Accion } from "./Visor";
 import { SEPARACION, useMovimiento } from "./visor-gestos";
 import { PASO_BOTON, PASO_TECLA_PAN, sumarAnteriores, vecino, type FotoGaleria, type Tamano } from "./visor-zoom";
@@ -72,10 +72,10 @@ export const VISOR_CARGANDO = MODO.captura === "lider-imagenes" && MODO.variante
 /** Una foto ya pedida: `src` en `null` si no está (`rota` en falso) o si no se pudo abrir. */
 type Cargada = { src: string | null; rota: boolean; ancho: number; alto: number; enPc?: boolean };
 
-async function cargar(f: FotoGaleria, maquina: string | null): Promise<Cargada> {
+async function cargar(f: FotoGaleria, maquina: string | null, sid: string | null): Promise<Cargada> {
   let src = f.src ?? null;
   if (f.ruta) {
-    const v = await pedirArchivoVisto(f.ruta, maquina);
+    const v = await pedirArchivoVisto(f.ruta, maquina, sid);
     if (v?.tipo === "enPc") return { src: null, rota: false, ancho: 0, alto: 0, enPc: true };
     src = v?.tipo === "imagen" ? `data:${v.mime};base64,${v.datos}` : null;
   }
@@ -94,7 +94,7 @@ async function cargar(f: FotoGaleria, maquina: string | null): Promise<Cargada> 
 }
 
 /** Las fotos alrededor de `i`: se piden la que se mira y sus vecinas (nunca todas: en un chat largo serían muchos megas). */
-function useFotos(fotos: readonly FotoGaleria[], i: number, maquina: string | null): (clave: string) => Cargada | undefined {
+function useFotos(fotos: readonly FotoGaleria[], i: number, maquina: string | null, sid: string | null): (clave: string) => Cargada | undefined {
   const guardadas = useRef(new Map<string, Cargada | "pidiendo">());
   const [, repintar] = useState(0);
   const cerca = [fotos[i], fotos[i + 1], fotos[i - 1]].filter((f): f is FotoGaleria => !!f);
@@ -108,13 +108,13 @@ function useFotos(fotos: readonly FotoGaleria[], i: number, maquina: string | nu
     for (const f of cerca) {
       if (m.has(f.clave)) continue;
       m.set(f.clave, "pidiendo");
-      void cargar(f, maquina).then((c) => {
+      void cargar(f, maquina, sid).then((c) => {
         if (m.get(f.clave) !== "pidiendo") return;
         m.set(f.clave, c);
         repintar((n) => n + 1);
       });
     }
-  }, [cuales, maquina]);
+  }, [cuales, maquina, sid]);
   return (clave) => {
     const c = guardadas.current.get(clave);
     return c === "pidiendo" ? undefined : c;
@@ -209,7 +209,8 @@ function VisorImagen({ fotos, i, paso, alCerrar, devolver }: { fotos: readonly F
   const nombre = ruta ? nombreDe(ruta) : t("adjunto.imagen");
   const puedeVentana = !!ruta && (esVentana() || MODO.fixtures) && !maquina;
   const sistema = puedeVentana && abribleConSistema(ruta!);
-  const de = useFotos(fotos, i, maquina);
+  const sid = useContext(SidDelChat);
+  const de = useFotos(fotos, i, maquina, sid);
   const cargada = de(clave);
   const src = cargada?.src ?? null;
   const usable = !!src;

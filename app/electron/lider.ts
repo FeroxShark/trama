@@ -119,6 +119,7 @@ import { asegurarCuenta } from "./cli/cuentas.ts";
 import { argvFast, esClaudeOficial, fastDesfasado } from "./esfuerzo-extras.ts";
 import { archivoUsoCuenta, cuentaConConversacion, cuentasClaude, entornoCuenta, preferidaClaude, usoParaReparto } from "./uso-cuentas.ts";
 import { esElProceso, sesionesVivas, type Sesion } from "./sesiones.js";
+import { laPusoElLider } from "./imagenes-nombradas.ts";
 import { log, silencio } from "./log.js";
 import { comprimidoDe, restaurarPorSid, restaurarTranscript } from "./transcript-zst.js";
 import { anotar as anotarSalud } from "./salud-eventos.js";
@@ -3288,6 +3289,18 @@ export async function conversacionLider(x: { sid: string; n?: number; antes?: nu
     return { ...m, det };
   });
   return { ...pag, mensajes };
+}
+
+/** ¿Puso el líder de `sid` la imagen `ruta` en alguno de sus mensajes? (zona remota: imagen-local.ts). */
+export async function imagenDelLider(sid: string, ruta: unknown): Promise<boolean> {
+  const { conv } = await convLider(sid);
+  return laPusoElLider(visibles(conv.todos), ruta);
+}
+
+/** Las carpetas de trabajo de los chats abiertos (los de la app y las terminales): cuentan como proyecto para la zona remota. */
+export async function carpetasDeChats(): Promise<string[]> {
+  const [app, vivas] = await Promise.all([lideresApp(), sesionesVivas()]);
+  return [...app.map((g) => g.cwd), ...vivas.filter((s) => s.entrypoint === "cli").map((s) => s.cwd)].filter((c): c is string => !!c);
 }
 
 /** Dónde está cada mensaje de la persona en todo el chat, también en lo que la vista no cargó (`lider:marcas`, marcas-chat.ts). */

@@ -28,7 +28,7 @@ import { esVentana } from "../puente";
 import type { Plataforma } from "../../electron/rutas";
 import { esComodin, rutaImagen } from "../../electron/imagen-ruta";
 import { ImagenInsertada, ImagenLocal, VerImagenLocal } from "./Imagenes";
-import { CarpetaDelChat, MaquinaDelChat } from "./maquina-chat";
+import { CarpetaDelChat, MaquinaDelChat, TextoVivo } from "./maquina-chat";
 import {
   ArchivoEnLinea,
   TarjetasRuta,
@@ -493,9 +493,11 @@ export const Texto = memo(function Texto({
   const partes = corte ? partir(bs, corte) : null;
   return (
     <NombresResueltos.Provider value={nombres}>
+    <TextoVivo.Provider value={vivo}>
       {pintar(partes ? partes.visibles : bs)}
       {partes ? <VerTodo clave={huella(texto)}>{pintar(partes.resto)}</VerTodo> : null}
       {!propio && !vivo ? <TarjetasRuta texto={texto} /> : null}
+    </TextoVivo.Provider>
     </NombresResueltos.Provider>
   );
 });

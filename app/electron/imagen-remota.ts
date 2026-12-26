@@ -72,9 +72,11 @@ export function crearCacheImagenesRemotas(opciones: OpcionesCacheImagenes = {}) 
     bytes += img.datos.length;
   }
 
-  function obtener(maquina: string, ruta: string, pedir: (siMtime?: number) => Promise<unknown>): Promise<Imagen | EnPc | null> {
+  /** `chat`: quién la pide; el host contesta según el chat, así que dos a la vez no comparten la respuesta. */
+  function obtener(maquina: string, ruta: string, pedir: (siMtime?: number) => Promise<unknown>, chat = ""): Promise<Imagen | EnPc | null> {
     const id = idRuta(maquina, ruta);
-    const pendiente = enVuelo.get(id);
+    const vuelo = `${id}\0${chat}`;
+    const pendiente = enVuelo.get(vuelo);
     if (pendiente) return pendiente;
 
     const mPrev = ultimoMtime.get(id);
@@ -111,10 +113,10 @@ export function crearCacheImagenesRemotas(opciones: OpcionesCacheImagenes = {}) 
       }
       return img;
     })().finally(() => {
-      if (enVuelo.get(id) === tarea) enVuelo.delete(id);
+      if (enVuelo.get(vuelo) === tarea) enVuelo.delete(vuelo);
     });
 
-    enVuelo.set(id, tarea);
+    enVuelo.set(vuelo, tarea);
     return tarea;
   }
 

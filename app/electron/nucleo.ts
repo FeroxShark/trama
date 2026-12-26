@@ -209,7 +209,7 @@ const tailnet = (e: Origen) => {
 /** ¿Es la PC la que pide (la ventana, o el navegador del modo local con su token)? Sólo así se lee y se guarda el acceso desde el celular. */
 const esPc = (e: Origen) => !("remoto" in e) || ("navegador" in e && modoLocal() && !tailnet(e));
 /** Qué archivos puede ver quien pide (zona-remota.ts): la PC, todo lo de siempre (`undefined`); desde lejos, sólo lo permitido. */
-const zonaDe = async (e: Origen) => (esPc(e) ? undefined : zonaRemota());
+const zonaDe = async (e: Origen) => (esPc(e) ? undefined : zonaRemota({ chats: await lider.carpetasDeChats().catch(() => []) }));
 
 /** Con qué se achican los logos: lo pone quien tiene Electron (ipc.ts). Nunca se pisa el manejador, que es el que mira la zona. */
 let achicador: Parameters<typeof iconosDe>[1] = null;
@@ -2958,13 +2958,15 @@ export function armarNucleo() {
   // Un archivo que no es imagen: a `adjuntos/` del estado propio; el mensaje lleva su ruta.
   // Una imagen que nombra un líder en su texto (imagen-local.ts): ruta absoluta de una imagen, sólo lectura; `null` si no está.
   // Si llega un id de máquina sin enrutar (sin maquinas.json), nunca se lee del disco de acá; si llega `{ siMtime }`, valida sin reenviar bytes.
-  manejar("imagen:leer", async (e, ruta: unknown, extra?: unknown) => {
+  // `sid`: el chat que la muestra. Desde lejos, lo de fuera de la zona se ve sólo si su líder puso esa imagen (lo dice la conversación).
+  manejar("imagen:leer", async (e, ruta: unknown, extra?: unknown, sid?: unknown) => {
     if (typeof extra === "string" && extra) return null;
     const siMtime =
       extra && typeof extra === "object" && typeof (extra as { siMtime?: unknown }).siMtime === "number"
         ? (extra as { siMtime: number }).siMtime
         : undefined;
-    return leerImagenConMtime(ruta, { siMtime, zona: await zonaDe(e) });
+    const puesta = typeof sid === "string" && sid ? () => lider.imagenDelLider(sid, ruta).catch(() => false) : undefined;
+    return leerImagenConMtime(ruta, { siMtime, zona: await zonaDe(e), puesta });
   });
   // Un archivo que leyó, escribió o editó un worker, un subagente o un líder, para el visor (archivo-ver.ts): ruta absoluta, sólo lectura; `null` si ya no está.
   manejar("archivo:ver", async (e, ruta: unknown) => leerArchivoVisto(ruta, undefined, undefined, await zonaDe(e)));

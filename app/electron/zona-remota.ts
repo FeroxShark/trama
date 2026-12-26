@@ -25,7 +25,8 @@ export type Zona = {
   real: (ruta: string) => Promise<string>;
 };
 
-export type OpcionesZona = { env?: Env; home?: string; plat?: Plataforma; registry?: string; tmps?: string[]; real?: (ruta: string) => Promise<string> };
+/** `chats`: las carpetas de trabajo de los chats abiertos, que cuentan como un proyecto más (con los mismos frenos). */
+export type OpcionesZona = { env?: Env; home?: string; plat?: Plataforma; registry?: string; tmps?: string[]; chats?: string[]; real?: (ruta: string) => Promise<string> };
 
 /** Las carpetas de Claude: la principal, la de `CLAUDE_CONFIG_DIR` y las de las cuentas agregadas. */
 function carpetasClaude(env: Env, home: string, plat: Plataforma): string[] {
@@ -177,7 +178,9 @@ export async function zonaRemota(o: OpcionesZona = {}): Promise<Zona> {
   const abarca = (r: string) => dentro(comparable(casa, plat), comparable(r, plat), sep) !== null;
   const raices = async (l: string[]) => (await Promise.all(l.map(resolver))).filter((r) => !abarca(r));
   const registrados = (await registro(o.registry ?? registroProyectos(env, home, plat))).map((x) => x.ruta);
-  const proyectos = (await raices(registrados)).filter((r) => !proyectoCerrado(r, casa, plat));
+  // La carpeta de un chat: absoluta y de esta máquina (una de red ni se resuelve).
+  const chats = (o.chats ?? []).filter((c) => caminoDe(plat).isAbsolute(c) && !/^[\\/]{2}/.test(c));
+  const proyectos = (await raices([...registrados, ...chats])).filter((r) => !proyectoCerrado(r, casa, plat));
   const claudes = await Promise.all(carpetasClaude(env, home, plat).map(resolver));
   const p = caminoDe(plat);
   const skills = await skillsEnlazadas([...claudes.map((d) => p.join(d, "skills")), ...proyectos.map((d) => p.join(d, ".claude", "skills"))], plat, real);

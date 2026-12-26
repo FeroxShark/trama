@@ -626,8 +626,16 @@ export function crearMaquinas(o: OpcionesMaquinas) {
         const x = otras.get(maquina);
         if (!x || !visible(x)) return Promise.resolve(null);
         const ruta = args[0];
-        return cacheImagenes.obtener(x.m.id, ruta, (siMtime) =>
-          pasar(x, "imagen:leer", siMtime !== undefined ? [ruta, { siMtime }] : [ruta]),
+        // El chat que la muestra va con su id de allá: el host decide con su conversación.
+        const sid = typeof args[2] === "string" ? sinPre(x.m.id, args[2]) : "";
+        return cacheImagenes.obtener(
+          x.m.id,
+          ruta,
+          (siMtime) => {
+            const revalida = siMtime !== undefined ? { siMtime } : undefined;
+            return pasar(x, "imagen:leer", sid ? [ruta, revalida ?? "", sid] : revalida ? [ruta, revalida] : [ruta]);
+          },
+          sid,
         );
       }
       if (canal === "lider:mirar") {

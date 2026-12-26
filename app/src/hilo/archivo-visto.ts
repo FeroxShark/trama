@@ -4,7 +4,7 @@ import { useContext, useEffect, useState } from "react";
 import { tipoDeArchivo, type ArchivoVisto } from "../../electron/archivo-ruta";
 import { esEnPc } from "../../electron/imagenes";
 import { fuente } from "../datos/fuente";
-import { MaquinaDelChat } from "./maquina-chat";
+import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 
 /* Los ya leídos, para que volver a abrir (o repintar la línea) no los pida otra vez: pocos y chicos, un PDF pesa megas. */
 const LEIDOS_MAX = 10;
@@ -14,21 +14,28 @@ const claveVisto = (ruta: string, maquina: string | null) => (maquina ? `${maqui
 
 const peso = (v: ArchivoVisto) => (v.tipo === "enPc" ? 0 : "datos" in v ? v.datos.length : v.texto.length);
 
-export function pedirArchivoVisto(ruta: string, maquina: string | null = null): Promise<ArchivoVisto | null> {
+export function pedirArchivoVisto(ruta: string, maquina: string | null = null, sid: string | null = null): Promise<ArchivoVisto | null> {
   const clave = claveVisto(ruta, maquina);
   if (!maquina) {
     const ya = leidos.get(clave);
     if (ya) return Promise.resolve(ya);
   }
   // En un chat remoto sólo se piden imágenes al host (`imagen:leer`, validado allá); nunca otros archivos ni el disco de acá.
+  const porImagen = (): Promise<ArchivoVisto | null> =>
+    fuente.imagenLocal(ruta, maquina ?? undefined, sid ?? undefined).then(
+      (img) => (!img ? null : esEnPc(img) ? { tipo: "enPc" } : { tipo: "imagen", mime: img.tipo, datos: img.datos }),
+      () => null,
+    );
+  const imagen = tipoDeArchivo(ruta).tipo === "imagen";
   const prom: Promise<ArchivoVisto | null> = maquina
-    ? tipoDeArchivo(ruta).tipo === "imagen"
-      ? fuente.imagenLocal(ruta, maquina).then(
-          (img) => (!img ? null : esEnPc(img) ? { tipo: "enPc" } : { tipo: "imagen", mime: img.tipo, datos: img.datos }),
-          () => null,
-        )
+    ? imagen
+      ? porImagen()
       : Promise.resolve(null)
-    : fuente.archivoVisto(ruta).catch(() => null);
+    : fuente
+        .archivoVisto(ruta)
+        .catch(() => null)
+        // Una imagen que `archivo:ver` no da: `imagen:leer` sabe si el líder la puso en el chat (y entiende `/c/…` en Windows).
+        .then(async (v) => (imagen && (!v || v.tipo === "enPc") ? ((await porImagen()) ?? v) : v));
   return prom.then((v) => {
     if (v && v.tipo !== "enPc" && peso(v) <= PESO_CACHE) {
       if (leidos.size >= LEIDOS_MAX) leidos.delete(leidos.keys().next().value!);
@@ -43,6 +50,7 @@ export function pedirArchivoVisto(ruta: string, maquina: string | null = null): 
 /* El archivo de `ruta` (`undefined` mientras se lee; `null` si ya no está), sólo cuando `activo`. */
 export function useArchivoVisto(ruta: string, activo: boolean): ArchivoVisto | null | undefined {
   const maquina = useContext(MaquinaDelChat);
+  const sid = useContext(SidDelChat);
   const clave = claveVisto(ruta, maquina);
   const bloqueadoRemoto = !!maquina && tipoDeArchivo(ruta).tipo !== "imagen";
   // Guarda de qué ruta y máquina es lo leído: al pasar a otra imagen no se ve, ni un cuadro, la anterior.
@@ -55,11 +63,11 @@ export function useArchivoVisto(ruta: string, activo: boolean): ArchivoVisto | n
     if (bloqueadoRemoto) return void setS({ clave, v: null });
     let vigente = true;
     setS({ clave, v: leidos.get(clave) });
-    void pedirArchivoVisto(ruta, maquina).then((x) => vigente && setS({ clave, v: x }));
+    void pedirArchivoVisto(ruta, maquina, sid).then((x) => vigente && setS({ clave, v: x }));
     return () => {
       vigente = false;
     };
-  }, [ruta, maquina, clave, activo, bloqueadoRemoto]);
+  }, [ruta, maquina, sid, clave, activo, bloqueadoRemoto]);
   if (bloqueadoRemoto) return activo ? null : undefined;
   return s.clave === clave ? s.v : activo ? leidos.get(clave) : undefined;
 }

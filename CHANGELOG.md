@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Las imágenes que un líder pone en el chat se ven desde el celular**, estén donde estén en la PC: en otro disco, en una carpeta oculta o en la carpeta del chat. En Windows también se ven las que Claude nombra como `/c/…`.
+
 ## 0.4.1
 
 - **Podés evitar los modelos que entrenan con lo que escribís.** En Ajustes > OpenCode hay un interruptor, «No usar modelos que entrenan con tus datos». La lista de modelos marca cuáles lo hacen y de cuáles no se sabe.

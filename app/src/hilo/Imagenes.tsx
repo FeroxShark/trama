@@ -12,7 +12,7 @@ import { fuente } from "../datos/fuente";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { esArchivo, urlDe, type Adjunto } from "./adjuntos";
-import { MaquinaDelChat } from "./maquina-chat";
+import { MaquinaDelChat, SidDelChat, TextoVivo } from "./maquina-chat";
 import { VerArchivo, VerFotos, VISOR_CARGANDO } from "./VerArchivo";
 
 /** Un archivo adjunto: su nombre (la ruta, en el tooltip). */
@@ -88,13 +88,13 @@ const LEIDAS_MAX = 12;
 const leidas = new Map<string, Imagen>();
 const claveImagen = (ruta: string, maquina: string | null) => (maquina ? `${maquina}\0${ruta}` : ruta);
 
-export function pedirImagen(ruta: string, maquina: string | null = null): Promise<Imagen | EnPc | null> {
+export function pedirImagen(ruta: string, maquina: string | null = null, sid: string | null = null): Promise<Imagen | EnPc | null> {
   const clave = claveImagen(ruta, maquina);
   if (!maquina) {
     const ya = leidas.get(clave);
     if (ya) return Promise.resolve(ya);
   }
-  return fuente.imagenLocal(ruta, maquina ?? undefined).then(
+  return fuente.imagenLocal(ruta, maquina ?? undefined, sid ?? undefined).then(
     (img) => {
       if (img && !esEnPc(img)) {
         if (leidas.size >= LEIDAS_MAX) leidas.delete(leidas.keys().next().value!);
@@ -108,19 +108,33 @@ export function pedirImagen(ruta: string, maquina: string | null = null): Promis
   );
 }
 
+/** Cada cuánto se vuelve a pedir una imagen de un mensaje que todavía está llegando. */
+const REINTENTO_MS = 3000;
+
 /** La imagen de `ruta`: `undefined` mientras se lee, `null` si no está (o la ruta no vale: una relativa no se puede ubicar). */
 function useImagenLocal(ruta: string, maquina: string | null): Imagen | EnPc | null | undefined {
+  const sid = useContext(SidDelChat);
+  const vivo = useContext(TextoVivo);
   const clave = claveImagen(ruta, maquina);
   const [img, setImg] = useState<Imagen | EnPc | null | undefined>(() => (rutaImagen(ruta) ? leidas.get(clave) : null));
   useEffect(() => {
     if (!rutaImagen(ruta)) return void setImg(null);
     let vigente = true;
-    setImg(leidas.get(clave));
-    void pedirImagen(ruta, maquina).then((i) => vigente && setImg(i));
+    let otra: ReturnType<typeof setTimeout> | undefined;
+    setImg((antes) => leidas.get(clave) ?? (antes && esEnPc(antes) ? antes : undefined));
+    // Mientras el mensaje llega, todavía no está en la conversación y el main puede negarla: se insiste, y al terminar se pide de nuevo.
+    const pedir = () =>
+      void pedirImagen(ruta, maquina, sid).then((i) => {
+        if (!vigente) return;
+        setImg(i);
+        if (vivo && i && esEnPc(i)) otra = setTimeout(pedir, REINTENTO_MS);
+      });
+    pedir();
     return () => {
       vigente = false;
+      clearTimeout(otra);
     };
-  }, [ruta, maquina, clave]);
+  }, [ruta, maquina, clave, sid, vivo]);
   return img;
 }
 
