@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- **Long chats open right away**, also from another computer or your phone: the latest messages show up first and the photos follow. When you go back to a chat you instantly see what you last saw, with a small note while it catches up.
+- **Trama no longer starts reviews that aren't needed.** It runs them one at a time, waits on its own if one can't start, and doesn't fill your list with errors.
+- **Keys that an earlier job left in subfolders aren't visible to another model either.** This also covers `.env.local` and `.env.production`. Trama sets them aside without deleting them, and leaves alone the ones that are part of the project.
+
 ## 0.4.7
 
 - **The wheel moves the chat instantly, even while it's working.** Before, a long chat that was replying responded with a delay.

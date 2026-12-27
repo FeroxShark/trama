@@ -1,5 +1,11 @@
 # Cambios
 
+## Sin publicar
+
+- **Los chats largos abren enseguida**, también desde otra computadora o el celular: primero aparecen los últimos mensajes y después las fotos. Al volver a un chat ves al instante lo último que habías visto, con un aviso chico mientras se pone al día.
+- **Trama ya no lanza sola revisiones que no hacen falta.** Las hace de a una, espera sola si no puede arrancar y no te llena la lista de errores.
+- **Las claves que un trabajo anterior dejó en subcarpetas tampoco quedan a la vista de otro modelo.** Vale también para `.env.local` y `.env.production`. Trama las aparta sin borrarlas, y respeta las que son parte del proyecto.
+
 ## 0.4.7
 
 - **La rueda mueve el chat al instante, aunque esté trabajando.** Antes, en un chat largo que estaba contestando, respondía con demora.
