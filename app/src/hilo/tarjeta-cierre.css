@@ -14,6 +14,24 @@
   gap: var(--esp-2);
 }
 
+.cq-cerrar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--alto-chip);
+  height: var(--alto-chip);
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-cap);
+  background: transparent;
+  color: inherit;
+}
+
+.cq-cerrar:hover {
+  background: var(--control-realce);
+}
+
 .cq-ico {
   display: grid;
   flex: none;
@@ -89,11 +107,6 @@
   background: color-mix(in srgb, var(--probar) 82%, var(--blanco));
 }
 
-.cq-seguir .cq-directo {
-  padding-inline: var(--esp-2);
-  color: var(--texto);
-}
-
 .cq-seguir svg {
   flex: none;
 }
@@ -127,6 +140,11 @@
 }
 
 @media (pointer: coarse) {
+  .cq-cerrar {
+    width: var(--alto-boton);
+    height: var(--alto-boton);
+  }
+
   .cq :is(.capsula, .cq-enlace, .cq-retomar) {
     min-height: var(--alto-boton);
   }

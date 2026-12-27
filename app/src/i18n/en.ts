@@ -1013,7 +1013,7 @@ export const en = {
   "cierre.sub.volvioPendiente": "The quota of {s} is back. Write to this chat to carry on with what went unanswered.",
   "cierre.sub.retomadoPendiente": "I carried on with what had gone unanswered.",
   "cierre.sub.agotado": "I resumed 3 times and the quota ran out again, so I stopped trying. Write to this chat when you want to continue.",
-  "cierre.seguirCon": "Continue with {modelo}",
+  "cierre.cerrarAviso": "Dismiss",
   "cierre.resumen": "Open the summary",
   "cierre.retomar": "Resume when it’s back",
   "cierre.retomarHora": "Resume on my own when the quota is back ({h})",

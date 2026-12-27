@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { transformSync } from "esbuild";
 import type { CierreVisto } from "../electron/cierre-chats.ts";
-import type { Lider, Uso } from "../src/datos/contrato.ts";
+import type { Lider } from "../src/datos/contrato.ts";
 
 // El mismo JSX de la ventana, renderizado a texto sin abrir la aplicación.
 registerHooks({
@@ -49,10 +49,9 @@ const { createElement: h } = await import("react");
 const { LIDERES, LIDER_CELULAR } = await import("../src/datos/fixtures.ts");
 const { ChatLider } = await import("../src/hilo/Lider.tsx");
 const { Vista } = await import("../src/hilo/Vista.tsx");
-const { cierreRigeAlLider, CupoDelChat, sugerenciaConCupo, TarjetaCierre } = await import("../src/hilo/TarjetaCierre.tsx");
+const { cierreRigeAlLider, CupoDelChat, claveAviso, TarjetaCierre } = await import("../src/hilo/TarjetaCierre.tsx");
 const { cierreDeCaptura } = await import("../src/hilo/cierre-vivo.ts");
 const { Selector } = await import("../src/hilo/Selector.tsx");
-const { estadoCupoModelo } = await import("../src/hilo/cupo-modelos.ts");
 
 const lider = { ...LIDERES.lideres.find((l) => l.origen === "app")!, modelo: "claude-opus-5-5", cuenta: undefined, ocupado: false };
 const cierre = cierreDeCaptura(lider.id, "cerrada", 1_800_000_000);
@@ -103,25 +102,17 @@ test("el uso actual avisa y marca el selector aunque ese chat no haya cerrado", 
   assert.doesNotMatch(html, /Abrir el resumen/);
 });
 
-test("el acceso directo sigue el orden del selector y exige cupo conocido y sesión conectada", () => {
-  const opciones = ["actual", "agotado", "desconectado", "sin-lectura", "disponible"].map((id) => ({ id, nombre: id, desc: "", sinConectar: id === "desconectado" }));
-  const libre = { sin: false, vuelve: null, poco: false, libre: 40 };
-  const cupos = new Map([["actual", libre], ["agotado", { ...libre, sin: true, libre: 0 }], ["desconectado", libre], ["disponible", libre]]);
-  assert.equal(sugerenciaConCupo(opciones, cupos, "actual")?.id, "disponible");
-  cupos.delete("disponible");
-  assert.equal(sugerenciaConCupo(opciones, cupos, "actual"), undefined);
-});
-
-test("con la semana de Claude casi agotada no se ofrece otro modelo de Claude, aunque el suyo propio esté libre", () => {
-  const vuelve = Date.now() / 1000 + 3600;
-  const uso = { version: 1, ts: vuelve - 3600, five_hour: { pct: 3, resets_at: vuelve }, seven_day: { pct: 95, resets_at: vuelve }, por_modelo: [{ modelo: "Fable", pct: 7, resets_at: vuelve }],
-    suscripciones: [{ id: "chatgpt", nombre: "ChatGPT", ts: vuelve - 3600, ventanas: [{ id: "7d", pct: 0, vuelve }] }] } as unknown as Uso;
-  const ids = ["claude-fable-5-2", "claude-opus-5-6", "codex:gpt-6.3-astra"];
-  const cupos = new Map(ids.flatMap((id) => { const c = estadoCupoModelo(id, uso); return c ? [[id, c] as const] : []; }));
-  assert.equal(cupos.get("claude-fable-5-2")?.libre, 5);
-  const opciones = ids.map((id) => ({ id, nombre: id, desc: "" }));
-  assert.equal(sugerenciaConCupo(opciones, cupos, "claude-opus-5-6")?.id, "codex:gpt-6.3-astra");
-  assert.equal(sugerenciaConCupo(opciones.slice(0, 2), cupos, "claude-opus-5-6"), undefined);
+test("el cartel no recomienda un modelo y se puede cerrar; sin cupo del todo es otro aviso", () => {
+  const poco = { sin: false, vuelve: 7200, poco: true, libre: 3 };
+  const html = renderToStaticMarkup(h(TarjetaCierre, { lectura: poco, proveedor: "claude", alSeguir: () => {}, alCerrar: () => {} }));
+  assert.match(html, /aria-label="Cerrar aviso"/);
+  assert.match(html, /Seguir con otro modelo/);
+  assert.doesNotMatch(html, /Fable|cq-directo/);
+  assert.doesNotMatch(renderToStaticMarkup(h(TarjetaCierre, { lectura: poco, proveedor: "claude" })), /Cerrar aviso/);
+  // Cerrado con 3 % sigue cerrado con 2 %; al quedar en cero o con la ventana siguiente vuelve a avisar.
+  assert.equal(claveAviso("claude", poco), claveAviso("claude", { ...poco, libre: 2, vuelve: 7260 }));
+  assert.notEqual(claveAviso("claude", poco), claveAviso("claude", { ...poco, sin: true }));
+  assert.notEqual(claveAviso("claude", poco), claveAviso("claude", { ...poco, vuelve: 7200 + 5 * 3600 }));
 });
 
 test("los cierres de Google y ChatGPT rigen a sus propios modelos", () => {

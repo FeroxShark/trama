@@ -1,6 +1,6 @@
 // El aviso y las acciones de cupo viven junto a la caja en la que se sigue el chat.
 import { memo, useRef, useState, type ReactNode } from "react";
-import { ArrowRight, ArrowRightLeft, Ban, FileText, LoaderCircle, RotateCcw, TriangleAlert } from "lucide-react";
+import { ArrowRightLeft, Ban, FileText, RotateCcw, TriangleAlert, X } from "lucide-react";
 import { entradaRigeAModelo, suscripcionDeModelo } from "../../electron/cierre-cupo";
 import type { CierreVisto } from "../../electron/cierre-chats";
 import { Interruptor } from "../ui/componentes";
@@ -8,14 +8,12 @@ import type { Lider, Uso } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { mensaje } from "../puente";
 import { hora } from "./Hace";
 import { aLaHora } from "../tiempo";
 import { SeguirCon } from "./SeguirCon";
 import { ponerRetomar, useCierre } from "./cierre-vivo";
 import { estadoCupoModelo, ubicacionDe, type EstadoCupo } from "./cupo-modelos";
 import type { Opcion } from "./Selector";
-import { filasSeguir, listaSeguir, resaltadaInicial } from "./seguir-con";
 import "./tarjeta-cierre.css";
 
 const SUSCRIPCION: Record<string, string> = { google: "Google", chatgpt: "ChatGPT", claude: "Claude", opencode: "OpenCode" };
@@ -41,12 +39,11 @@ type PropsTarjeta = {
   nuevo?: boolean;
   borrador?: boolean;
   alSeguir?: () => void;
-  sugerido?: { nombre: string; alSeguir: () => void };
+  alCerrar?: () => void;
   abriendo?: boolean;
-  error?: string | null;
 };
 
-export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor, nuevo, borrador, alSeguir, sugerido, abriendo, error }: PropsTarjeta) {
+export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor, nuevo, borrador, alSeguir, alCerrar, abriendo }: PropsTarjeta) {
   const [noAbrio, setNoAbrio] = useState(false);
   const idioma = useIdioma();
   // Un turno rechazado es un hecho: aunque la última lectura del uso sea vieja y diga que hay lugar, el cupo no volvió hasta su hora.
@@ -81,6 +78,11 @@ export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor
           <h4 className="cq-t">{titulo}</h4>
           <p className="cq-s">{sub}</p>
         </div>
+        {alCerrar ? (
+          <button type="button" className="cq-cerrar" onClick={alCerrar} aria-label={t("cierre.cerrarAviso")} data-tip={t("cierre.cerrarAviso")}>
+            <X size={16} strokeWidth={2} aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
       <div className="cq-acciones">
         {cupo && c?.fase !== "cerrando" && alSeguir ? (
@@ -89,12 +91,6 @@ export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor
               <ArrowRightLeft size={14} strokeWidth={2} aria-hidden="true" />
               {t("aviso.seguir")}
             </button>
-            {sugerido ? (
-              <button type="button" className="capsula cq-directo" onClick={sugerido.alSeguir} disabled={abriendo} aria-busy={abriendo || undefined} aria-label={t("cierre.seguirCon", { modelo: sugerido.nombre })}>
-                {abriendo ? <LoaderCircle size={14} className="gira" aria-hidden="true" /> : <ArrowRight size={14} aria-hidden="true" />}
-                {sugerido.nombre}
-              </button>
-            ) : null}
           </div>
         ) : null}
         {c ? (
@@ -114,21 +110,23 @@ export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor
           </div>
         ) : null}
       </div>
-      {error || noAbrio ? <p className="cq-s" role="alert">{error ?? t("archivo.noAbrio")}</p> : null}
+      {noAbrio ? <p className="cq-s" role="alert">{t("archivo.noAbrio")}</p> : null}
     </section>
   );
 });
 
-export function sugerenciaConCupo(opciones: readonly Opcion[], cupos: ReadonlyMap<string, EstadoCupo>, actual: string) {
-  // El mismo orden inicial de SeguirCon, sólo entre modelos conectados con cupo medido y de sobra: otro de la misma
-  // suscripción que se está acabando (Fable con la semana de Claude en 5 %) gasta de ese mismo resto y no sirve.
-  const disponibles = opciones.filter((o) => {
-    const c = cupos.get(o.id);
-    return !o.sinConectar && c && !c.sin && !c.poco && (c.libre ?? 0) > 0;
-  });
-  const filas = filasSeguir(listaSeguir(disponibles, cupos, actual, ""));
-  return filas[resaltadaInicial(filas)]?.opcion;
+/** Los avisos de cupo que la persona cerró. La clave cambia con la suscripción, la hora en que vuelve y si pasó de poco a nada: ahí sí vuelve a salir. */
+const CLAVE_CERRADOS = "trama.cupo-cerrado";
+const CERRADOS_MAX = 20;
+function leerCerrados(): string[] {
+  try {
+    const x: unknown = JSON.parse(localStorage.getItem(CLAVE_CERRADOS) ?? "[]");
+    return Array.isArray(x) ? x.filter((v): v is string => typeof v === "string") : [];
+  } catch {
+    return [];
+  }
 }
+export const claveAviso = (suscripcion: string, cupo: EstadoCupo): string => `${suscripcion}|${cupo.sin ? "sin" : "poco"}|${cupo.vuelve === null ? "" : Math.round(cupo.vuelve / 3600)}`;
 
 export function CupoDelChat({ lider, modelo, uso, cupos, opciones, ocupado, hayBorrador, seguirAbierto, abrirSeguir, cerrarSeguir, alSeguir, alElegirModelo, esEnvio, children }: {
   lider: Lider | null;
@@ -158,23 +156,27 @@ export function CupoDelChat({ lider, modelo, uso, cupos, opciones, ocupado, hayB
   const borrador = agotado && hayBorrador && frenado === modelo;
   const enVuelo = useRef(false);
   const [abriendo, setAbriendo] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const cuposCaja = new Map(cupos);
   if (cupo ?? lectura) cuposCaja.set(modelo, (cupo ?? lectura)!);
   else cuposCaja.delete(modelo);
-  const sugerido = lider && cupo && !ocupado
-    ? sugerenciaConCupo(opciones, lider.cuenta && suscripcionDeModelo(lider.modelo) === "claude"
-        ? new Map(opciones.flatMap((o) => {
-            const disponible = estadoCupoModelo(o.id, uso, ahora, lider.cuenta);
-            return disponible ? [[o.id, disponible] as const] : [];
-          }))
-        : cupos, modelo)
-    : undefined;
+  const claveCartel = cupo ? claveAviso(`${ubicacionDe(modelo)?.suscripcion ?? ""}:${lider?.cuenta ?? ""}`, cupo) : null;
+  const [cerrados, setCerrados] = useState(leerCerrados);
+  const cerrarAviso = () => {
+    if (!claveCartel) return;
+    const nuevos = [...leerCerrados().filter((k) => k !== claveCartel), claveCartel].slice(-CERRADOS_MAX);
+    setCerrados(nuevos);
+    try {
+      localStorage.setItem(CLAVE_CERRADOS, JSON.stringify(nuevos));
+    } catch {
+      // Sin lugar para guardarlo, queda cerrado mientras viva la ventana.
+    }
+  };
+  // Un envío frenado o una respuesta pendiente se muestran igual: ahí el cartel explica por qué no salió el mensaje.
+  const oculto = !!claveCartel && cerrados.includes(claveCartel) && !borrador && !c?.sinContestar;
   const continuar = async (elegido: string) => {
     if (enVuelo.current) return;
     enVuelo.current = true;
     setAbriendo(true);
-    setError(null);
     try {
       await alSeguir(elegido, borrador);
     } finally {
@@ -184,7 +186,7 @@ export function CupoDelChat({ lider, modelo, uso, cupos, opciones, ocupado, hayB
   };
   return (
     <>
-      {c || cupo ? (
+      {(c || cupo) && !oculto ? (
         <TarjetaCierre
           c={c}
           lectura={cupo}
@@ -192,12 +194,8 @@ export function CupoDelChat({ lider, modelo, uso, cupos, opciones, ocupado, hayB
           nuevo={!lider}
           borrador={borrador}
           alSeguir={ocupado ? undefined : lider ? abrirSeguir : alElegirModelo}
-          sugerido={sugerido ? {
-            nombre: sugerido.nombre.split(" · ")[0],
-            alSeguir: () => void continuar(sugerido.id).catch((e) => setError(mensaje(e))),
-          } : undefined}
+          alCerrar={claveCartel && !borrador && !c?.sinContestar ? cerrarAviso : undefined}
           abriendo={abriendo}
-          error={error}
         />
       ) : null}
       {children(cuposCaja, (texto) => {
@@ -205,7 +203,7 @@ export function CupoDelChat({ lider, modelo, uso, cupos, opciones, ocupado, hayB
         setFrenado(modelo);
         return true;
       })}
-      {seguirAbierto && lider ? <SeguirCon de="lider" opciones={opciones} actual={modelo} preferido={sugerido?.id} alElegir={continuar} alCerrar={cerrarSeguir} /> : null}
+      {seguirAbierto && lider ? <SeguirCon de="lider" opciones={opciones} actual={modelo} alElegir={continuar} alCerrar={cerrarSeguir} /> : null}
     </>
   );
 }

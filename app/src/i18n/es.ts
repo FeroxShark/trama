@@ -1002,7 +1002,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "cierre.sub.volvioPendiente": "Volvió el cupo de {s}. Escribile a este chat para seguir con lo que quedó sin contestar.",
   "cierre.sub.retomadoPendiente": "Seguí con lo que había quedado sin contestar.",
   "cierre.sub.agotado": "Seguí solo 3 veces y el cupo se volvió a cortar, así que ya no insisto. Escribile a este chat cuando quieras seguir.",
-  "cierre.seguirCon": "Seguir con {modelo}",
+  "cierre.cerrarAviso": "Cerrar aviso",
   "cierre.resumen": "Abrir el resumen",
   "cierre.retomar": "Seguir solo cuando vuelva",
   "cierre.retomarHora": "Seguir solo cuando vuelva el cupo ({h})",
