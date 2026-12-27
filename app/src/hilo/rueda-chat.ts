@@ -2,11 +2,10 @@
 // los márgenes de la caja) mueve la conversación, y la barra del chat (barra-chat.css) se puede arrastrar y tocar en la pista.
 // Mientras se la tiene agarrada (`seg.agarrado`) no se sigue el fondo ni se carga lo anterior.
 // Lo que decide está en rueda-logica.ts; el resto lo prueba scripts/prueba-rueda-chat.mjs.
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { soltarScroll } from "./scrollGuardado";
 import { ANCHO_BARRA, CERCA, leToca, saltoEnPista, type Capa } from "./rueda-logica";
 import { anotar, type Seguidor } from "./seguir";
-import { useNodo } from "./useSeguir";
 
 /** Los avisos y menús que tapan el chat se quedan con su rueda. */
 const APARTE = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"]';
@@ -15,7 +14,10 @@ const APARTE = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="lis
 export function useChatEscritorio(zona: RefObject<HTMLElement | null>, seg: Seguidor, clave: string) {
   const deQuien = useRef(clave);
   deQuien.current = clave;
-  const z = useNodo(zona);
+  // El chat se vuelve a crear entero sin que su dueño se monte de nuevo (uno de terminal que pasa a ser de la app, `Lider.tsx`):
+  // los oyentes dependen del elemento, no de la referencia, o quedan en el que ya no está.
+  const [z, setZ] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => setZ(zona.current));
   useEffect(() => {
     const panel = z?.parentElement;
     if (!z || !panel) return;
