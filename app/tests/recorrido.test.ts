@@ -161,8 +161,8 @@ test("el módulo es puro: sin React, sin Node, sin imports de valor", () => {
 // --- Destino de un pedido nuevo -----------------------------------------------------------------------------------------------
 
 const PROYECTOS: ProyectoDestino[] = [
-  { slug: "trama", ruta: "/home/ferox/Proyectos/trama", nombre: "trama" },
-  { slug: "panel-casa", ruta: "/home/ferox/Proyectos/panel-casa", nombre: "panel-casa", titulo: "Panel de casa", alias: ["casa"] },
+  { slug: "trama", ruta: "/proyectos/trama", nombre: "trama" },
+  { slug: "panel-casa", ruta: "/proyectos/panel-casa", nombre: "panel-casa", titulo: "Panel de casa", alias: ["casa"] },
 ];
 const CHATS = [
   lider({ id: "sid-caja", nombre: "Caja nueva de la lista", proyecto: "trama", origen: "app" }),
@@ -177,8 +177,8 @@ test("destino: nombra un chat abierto (por su nombre entero o una palabra de su 
 });
 
 test("destino: nombra un proyecto y no un chat, va a un chat nuevo en ese proyecto", () => {
-  assert.deepEqual(dest("revisá el registro de trama"), { tipo: "nuevo", proyecto: "/home/ferox/Proyectos/trama" });
-  assert.deepEqual(dest("mirá el panel de casa"), { tipo: "nuevo", proyecto: "/home/ferox/Proyectos/panel-casa" });
+  assert.deepEqual(dest("revisá el registro de trama"), { tipo: "nuevo", proyecto: "/proyectos/trama" });
+  assert.deepEqual(dest("mirá el panel de casa"), { tipo: "nuevo", proyecto: "/proyectos/panel-casa" });
 });
 
 test("destino: ambiguo entre dos chats no va a ninguno: chat nuevo", () => {
