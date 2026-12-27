@@ -23,7 +23,7 @@ import { tomar, type Lock } from "../base/lock.ts";
 import { pidDeCorrida, pidDeRunning } from "../base/proc.ts";
 import type { Pa } from "./entorno.ts";
 import { aExcluir, NOMBRES_A_MIRAR, NOMBRES_BUILD, repartir, soloDeFuera, SOLO_HERRAMIENTA, sinContar } from "./dirs-build.ts";
-import { apartarGrandes, apartadasDeRama, avisoClaves, clavesNuevas, devolverApartadas, rescatarSiAjeno, soloClaves, type Apartada } from "./rescate.ts";
+import { apartarGrandes, apartadasDeRama, avisoClaves, clavesNuevas, devolverApartadas, inicioDe, rescatarSiAjeno, soloClaves, type Apartada } from "./rescate.ts";
 import { esOllamaNube } from "./motores/privacidad.ts";
 import { slugDeNombre } from "../../slug.ts";
 
@@ -1089,7 +1089,7 @@ export interface Trabajo {
   aMedias?: string;
   /** Al retomar: las carpetas enormes que esa rama dejó sin commitear y ya no están en el puesto (rescate.ts). */
   apartadas?: Apartada[];
-  /** Al retomar: los archivos de claves de esa rama que `pa` apartó del puesto. Sólo los nombres. */
+  /** Al retomar: los archivos de claves que `pa` apartó de la carpeta de trabajo. Sólo los nombres. */
   clavesApartadas?: string[];
 }
 
@@ -1132,9 +1132,9 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
     // Lo que la corrida que se retoma dejó a medias es suyo: entra como está, sin commitear ni cambiar de rama.
     const medias = await aMediasEnPuesto(x, wt);
     const suya = medias && esDeLaRetomada(x, medias, retomada) ? medias : null;
-    // Lo que quedó suelto es de la rama que trabajó último en el puesto: sólo si es la que se retoma, lo que se aparte es del worker.
+    // Lo que quedó suelto suele ser de la rama que trabajó último en el puesto: sólo si es la que se retoma se le cuenta al worker lo apartado.
     const ramaRetomada = retomada ? leerCampo(path.join(x.dir, `${retomada}.corrida`), "rama") : "";
-    const sonSuyas = Boolean(suya) || (ramaRetomada !== "" && ultimaRamaDelPuesto(x, wt) === ramaRetomada);
+    const avisarle = Boolean(suya) || (ramaRetomada !== "" && ultimaRamaDelPuesto(x, wt) === ramaRetomada);
     const apartados: string[] = [];
     if (!suya && !(await commitearHuerfano(x, wt, apartados))) return await fallo("pa: NO corro en el tree principal ni sobre ese trabajo sin guardar.\n");
     // Al retomar no se sabe si son de esa misma corrida. Los que comparte `pa` con el tree principal no se nombran.
@@ -1192,20 +1192,20 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
     compartirMemoria(x, x.ruta, wt);
     const deRama = retomada ? leerCampo(path.join(x.dir, `${retomada}.corrida`), "rama") : "";
     const apartadas = deRama ? apartadasDeRama(x.dir, deRama) : [];
-    return { codigo: 0, rutaTrabajo: wt, rama, base, usaWorktree: true, cargoTargetDir, clavesAjenas: clavesAjenas.filter((c) => hayAlgo(path.join(wt, c))), ...(suya ? { aMedias: suya.que } : null), ...(apartadas.length ? { apartadas } : null), ...(sonSuyas && apartados.length ? { clavesApartadas: apartados } : null) };
+    return { codigo: 0, rutaTrabajo: wt, rama, base, usaWorktree: true, cargoTargetDir, clavesAjenas: clavesAjenas.filter((c) => hayAlgo(path.join(wt, c))), ...(suya ? { aMedias: suya.que } : null), ...(apartadas.length ? { apartadas } : null), ...(avisarle && apartados.length ? { clavesApartadas: apartados } : null) };
   } finally {
     await candado.liberar();
   }
 }
 
-/** La rama de la última corrida que trabajó en ese puesto, sin contar la de `x`. */
+/** La rama de la última corrida que arrancó en ese puesto, sin contar la de `x`. */
 function ultimaRamaDelPuesto(x: Proyecto, wt: string): string {
   let ultima = { inicio: 0, rama: "" };
   for (const n of readdirSync(x.dir).sort()) {
     if (!n.endsWith(".corrida") || n === `${x.ts}.corrida`) continue;
     const c = path.join(x.dir, n);
     if (!mismaRuta(x.pa, leerCampo(c, "ruta_trabajo"), wt)) continue;
-    const inicio = Number(leerCampo(c, "inicio")) || 0;
+    const inicio = inicioDe(x.dir, n.slice(0, -".corrida".length)); // el `.corrida` no lo anota: sale del `.hilo`
     if (inicio >= ultima.inicio) ultima = { inicio, rama: leerCampo(c, "rama") };
   }
   return ultima.rama;

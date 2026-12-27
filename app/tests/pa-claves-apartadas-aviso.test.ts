@@ -1,4 +1,4 @@
-// El mensaje al worker que retoma: si `pa` le apartó archivos de claves suyos, los nombra (nunca el contenido). El recorrido es el de
+// El mensaje al worker que retoma: si `pa` apartó archivos de claves de su carpeta de trabajo, los nombra (nunca el contenido). El recorrido es el de
 // verdad (`main` y `lanzarProyecto`) con un motor de mentira que sólo anota la tarea que recibe. Los valores son inventados.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -66,7 +66,7 @@ function sandbox() {
   return { pedidas, tareas, correr };
 }
 
-testPosix("al retomar, el mensaje al worker nombra lo suyo que se apartó; si no se apartó nada, queda igual byte por byte", async () => {
+testPosix("al retomar, el mensaje al worker nombra lo que se apartó de su carpeta; si no se apartó nada, queda igual byte por byte", async () => {
   const s = sandbox();
   const primera = "20261101-130000-1";
   await s.correr(primera, ["Probá a.ts"], (wt) => {
@@ -83,9 +83,10 @@ testPosix("al retomar, el mensaje al worker nombra lo suyo que se apartó; si no
   const [, pedida2, pedida3] = s.pedidas as [string, string, string];
   const [, conAviso, sinAviso] = s.tareas as [string, string, string];
   assert.equal(sinAviso, pedida3);
-  assert.ok(conAviso.startsWith(`${pedida2}\n\nAVISO DEL ORQUESTADOR: `), conAviso);
-  const aviso = conAviso.slice(pedida2.length);
-  assert.match(aviso, /`\.env\.test`/);
-  assert.match(aviso, /No es un error tuyo/);
-  assert.doesNotMatch(aviso, /inventada|claves-apartadas/);
+  assert.ok(conAviso.startsWith(pedida2), conAviso);
+  // no afirma de qué corrida son: en esa carpeta pudo trabajar otra
+  assert.equal(
+    conAviso.slice(pedida2.length),
+    "\n\nAVISO DEL ORQUESTADOR: antes de arrancarte, pa apartó estos archivos de claves que estaban en tu carpeta de trabajo: `.env.test`. No es un error tuyo: a tu modelo no se le dejan a la vista. Quedaron guardados, no los busques; si sin ellos no podés seguir, decilo en DECISION.",
+  );
 });

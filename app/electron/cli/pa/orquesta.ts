@@ -769,7 +769,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
     if (t.clavesAjenas?.length) tarea = `${tarea}\n\n${avisoClavesAjenas(t.clavesAjenas)}`;
     if (t.aMedias) tarea = `${tarea}\n\nAVISO DEL ORQUESTADOR: el worktree quedó a medias (${t.aMedias}) por la corrida que retomás. Miralo con git status antes de tocar nada, terminalo sin descartar lo resuelto y no commitees marcas de choque.`;
     if (t.apartadas?.length) tarea = `${tarea}\n\n${avisoApartadas(t.apartadas)}`;
-    if (t.clavesApartadas?.length) tarea = `${tarea}\n\nAVISO DEL ORQUESTADOR: antes de arrancarte, pa apartó de tu carpeta estos archivos de claves de la corrida que retomás: ${t.clavesApartadas.map((f) => `\`${f}\``).join(", ")}. No es un error tuyo: a tu modelo no se le dejan a la vista. Quedaron guardados, no los busques; si sin ellos no podés seguir, decilo en DECISION.`;
+    if (t.clavesApartadas?.length) tarea = `${tarea}\n\nAVISO DEL ORQUESTADOR: antes de arrancarte, pa apartó estos archivos de claves que estaban en tu carpeta de trabajo: ${t.clavesApartadas.map((f) => `\`${f}\``).join(", ")}. No es un error tuyo: a tu modelo no se le dejan a la vista. Quedaron guardados, no los busques; si sin ellos no podés seguir, decilo en DECISION.`;
 
     // --- el transcript de una sesión retomada tiene que verse desde el cwd de la corrida
     const transcript = path.join(carpetaProyectos(pa), escapar(t.rutaTrabajo), `${sid}.jsonl`);

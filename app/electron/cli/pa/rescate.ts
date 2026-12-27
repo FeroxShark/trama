@@ -32,7 +32,7 @@ const marca = (d = new Date()) => {
 type Anotada = { id: string; rama: string; ruta: string; inicio: number };
 
 /** El inicio de una corrida: el del `.hilo` o, sin él, la hora local que lleva en el id. */
-function inicioDe(dir: string, id: string): number {
+export function inicioDe(dir: string, id: string): number {
   const n = Number(leerCampo(path.join(dir, `${id}.hilo`), "inicio"));
   if (n > 0) return n;
   const m = /^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/.exec(id);

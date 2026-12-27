@@ -32,6 +32,7 @@ import {
   wtDeRama,
   type Proyecto,
 } from "../electron/cli/pa/worktrees.ts";
+import { armarLanzamiento, escribirCorrida, escribirHilo, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { desenlazarCaches as desenlazarAlIntegrar } from "../electron/cli/pa/ramas-base.ts";
 import { esArchivoSecreto } from "../electron/cli/pa/motores/privacidad.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
@@ -1150,11 +1151,21 @@ testPosix("con el estado detrás de un enlace, un enlace interno sin commitear e
   assert.equal(s.git(wt, "show", `${rama}:interno`).stdout, ".gitignore");
 });
 
-testPosix("claves: al retomar se sabe qué archivos suyos se apartaron", async () => {
+/** El `.corrida` y el `.hilo` de una corrida de `rama` en `wt`, escritos como los escribe `pa`. `inicio`: cuándo arrancó de verdad. */
+function anotarComoPa(s: ReturnType<typeof armar>, id: string, rama: string, wt: string, inicio: number) {
+  const c = {
+    proyecto: "demo", slug: "demo", ts: id, ruta: s.ruta, rutaTrabajo: wt, rama, base: "HEAD", origen: "", puesto: "1", leer: false, usaWorktree: true,
+    modelo: "codex:inventado", esfuerzo: "", cuenta: "chatgpt", tarea: "x", tareaJefe: "x", lanzo: "jefe", sid: "00000000-0000-4000-8000-000000000001",
+    resume: false, maxTurns: "100", maxBudget: "", autocompact: "", baseDelta: [], jefe: "", jefeId: "", async: false, motor: "codex",
+  } as unknown as Corrida;
+  const lz = { ...armarLanzamiento(s.pa, c), inicio };
+  escribirCorrida(lz);
+  escribirHilo(lz);
+}
+
+testPosix("claves: al retomar se sabe qué archivos se apartaron de su carpeta", async () => {
   const s = await conPuesto();
-  const base = s.git(s.wt, "rev-parse", "HEAD").stdout.trim();
-  const corrida = (id: string, rama: string, inicio: number) =>
-    writeFileSync(path.join(s.state, "demo", `${id}.corrida`), `ruta_trabajo=${s.wt}\nrama=${rama}\nbase=${base}\npuesto=1\ninicio=${inicio}\n`);
+  const corrida = (id: string, rama: string, inicio: number) => anotarComoPa(s, id, rama, s.wt, inicio);
   s.versionar("trabajo.txt", "hecho\n");
   corrida("t1", "pa/demo/t1", 1);
   s.poner(".env.test");
@@ -1177,4 +1188,24 @@ testPosix("claves: al retomar se sabe qué archivos suyos se apartaron", async (
   // una corrida nueva no retoma nada
   s.poner(".env.test");
   assert.equal((await prepararWorktree(s.proy("t5", "codex", "codex:inventado"), "", "1")).clavesApartadas, undefined);
+});
+
+testPosix("claves: la última en el puesto es la que arrancó después, no la que se lanzó después", async () => {
+  const s = await conPuesto();
+  s.versionar("trabajo.txt", "hecho\n");
+  s.git(s.wt, "branch", "pa/demo/otra");
+  // la primera se lanzó antes (su id) pero esperó lugar y corrió después que la segunda
+  anotarComoPa(s, "20261101-100000-1", "pa/demo/t1", s.wt, 2_000_000_000);
+  anotarComoPa(s, "20261101-110000-2", "pa/demo/otra", s.wt, 1_900_000_000);
+
+  s.poner(".env.test");
+  const primera = await prepararWorktree(s.afuera(), "20261101-100000-1", "1");
+  assert.equal(primera.codigo, 0, s.err());
+  assert.deepEqual(primera.clavesApartadas, [".env.test"]);
+
+  s.git(s.wt, "checkout", "-q", "pa/demo/t1");
+  s.poner(".env.test");
+  const segunda = await prepararWorktree(s.proy("t3", "codex", "codex:inventado"), "20261101-110000-2", "1");
+  assert.equal(segunda.codigo, 0, s.err());
+  assert.equal(segunda.clavesApartadas, undefined);
 });
