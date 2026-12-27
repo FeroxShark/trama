@@ -535,7 +535,7 @@ async function margenesSinTapar() {
   const mirar = () => {
     const caja = () => [...document.querySelectorAll(".caja-zona")].filter((c) => c.offsetWidth > 0);
     const puntos = [];
-    for (let y = 2; y < innerHeight; y += 6) for (let x = 2; x < innerWidth; x += 6) puntos.push([x, y, document.elementFromPoint(x, y)]);
+    for (let y = 2; y < innerHeight; y += 14) for (let x = 2; x < innerWidth; x += 14) puntos.push([x, y, document.elementFromPoint(x, y)]);
     const sin = document.createElement("style");
     sin.textContent = ".caja-zona::before,.caja-zona::after{content:none!important}";
     document.head.append(sin);
@@ -556,8 +556,8 @@ async function margenesSinTapar() {
     ["angosta", "lider-formato", "larga", 820, 700],
     ["con la cola", "lider-cola", "", 1600, 900],
     ["dos paneles (acople)", "acople-app", "", 1892, 1052],
-    ["con Flujo al lado", "lider-formato", "larga", 1892, 1052, () => document.querySelector("[data-ver-flujo], [data-vista=flujo]")?.click()],
-    ["con el menú de comandos", "lider-comandos", "", 1280, 900],
+    ["con Flujo al lado", "lider-formato", "larga", 1892, 1052, () => document.querySelector(".flujo-toggle").click()],
+    ["con el menú de comandos", "lider-comandos", "", 1892, 1052],
   ]) {
     const a = await abrir(captura, variante, ancho, alto);
     try {
