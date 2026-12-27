@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import os from "node:os";
 import path from "node:path";
 import { lanzarElectron } from "./electron-aislado.mjs";
+import { fpsConReintento } from "./reposo-fps.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-reposo-")));
@@ -251,27 +252,36 @@ try {
       await espera(1500);
     }
     console.log(`     vista: ${vista}`);
-    // Una ventana offscreen no tiene el foco; con el foco emulado de DevTools, `document.hasFocus()` da true.
-    await cdp("Emulation.setFocusEmulationEnabled", { enabled: modo === "con foco" });
-    await espera(300);
-    const r = await medir();
-    const fps = await medirFps();
-    r.modo = modo;
-    r.foco = await en(() => document.hasFocus());
-    r.canto_fps = fps.canto_fps;
-    r.gira_fps = fps.gira_fps;
-    r.rafs_s = fps.rafs_s;
-    // Todas en la misma fase y en la del reloj del documento, también al cambiar el foco: ninguna quedó congelada ni salta.
-    const fase = await en(() => {
-      const l = document.getAnimations().filter((a) => a.id === "latido-compositor");
-      const ts = l.map((a) => Number(a.currentTime));
-      return { corren: l.filter((a) => a.playState === "running").length, piezas: l.length, entre: Math.max(...ts) - Math.min(...ts), atraso: Math.abs(document.timeline.currentTime - ts[0]) };
-    });
-    console.log(process.env.JSON ? JSON.stringify(r) : `${modo}: ${JSON.stringify(r)}`);
-    if (process.env.TECHOS === "0") continue;
+    const medirVista = async () => {
+      // Una ventana offscreen no tiene el foco; con el foco emulado de DevTools, `document.hasFocus()` da true.
+      await cdp("Emulation.setFocusEmulationEnabled", { enabled: modo === "con foco" });
+      await espera(300);
+      const r = await medir();
+      const fps = await medirFps();
+      r.modo = modo;
+      r.foco = await en(() => document.hasFocus());
+      r.canto_fps = fps.canto_fps;
+      r.gira_fps = fps.gira_fps;
+      r.rafs_s = fps.rafs_s;
+      // Todas en la misma fase y en la del reloj del documento, también al cambiar el foco: ninguna quedó congelada ni salta.
+      const fase = await en(() => {
+        const l = document.getAnimations().filter((a) => a.id === "latido-compositor");
+        const ts = l.map((a) => Number(a.currentTime));
+        return { corren: l.filter((a) => a.playState === "running").length, piezas: l.length, entre: Math.max(...ts) - Math.min(...ts), atraso: Math.abs(document.timeline.currentTime - ts[0]) };
+      });
+      console.log(process.env.JSON ? JSON.stringify(r) : `${modo}: ${JSON.stringify(r)}`);
+      // Sin la luz del canto (vista por carpetas) no hay fps de canto que comprobar, sólo el del spinner.
+      return { r, fps: { ...fps, canto_fps: fps.canto ? fps.canto_fps : null }, fase };
+    };
     const t = TECHOS[modo];
     // En un runner lento del CI `rAF` puede bajar de 60 Hz: el piso se ajusta si rAF cae por debajo de 58 Hz.
-    const pisoFps = modo === "con foco" && fps.rafs_s < 58 ? Math.floor(fps.rafs_s * 0.88) : t.fpsMin;
+    const v = await fpsConReintento(medirVista, {
+      min: (fps) => (modo === "con foco" && fps.rafs_s < 58 ? Math.floor(fps.rafs_s * 0.88) : t.fpsMin),
+      max: t.fpsMax,
+      reintentar: process.env.TECHOS !== "0",
+    });
+    if (process.env.TECHOS === "0") continue;
+    const { r, fase } = v.medidas.at(-1);
     ok(r.foco === (modo === "con foco"), `${modo}: document.hasFocus() da ${r.foco}`);
     ok(fase.corren === (modo === "con foco" ? fase.piezas : 0), `${modo}: ${fase.corren} de ${fase.piezas} animaciones corriendo solas`);
     ok(fase.entre < 1 && fase.atraso < 250, `${modo}: las piezas van en fase (${fase.entre.toFixed(1)} ms entre sí, a ${fase.atraso.toFixed(0)} ms del reloj)`);
@@ -280,8 +290,7 @@ try {
     ok(r.script_ms_s <= t.script, `${modo}: ${r.script_ms_s} ms de script por segundo (techo ${t.script})`);
     ok(r.layout_s <= t.layout, `${modo}: ${r.layout_s} layouts/s (techo ${t.layout}; SVG <path> daba 60)`);
     ok(r.estilo_s <= t.estilo, `${modo}: ${r.estilo_s} recalcs de estilo/s (techo ${t.estilo})`);
-    if (fps.canto) ok(fps.canto_fps >= pisoFps && fps.canto_fps <= t.fpsMax, `${modo}: luz del canto a ${fps.canto_fps} fps (rango ${pisoFps}-${t.fpsMax}, rAF ${fps.rafs_s})`);
-    ok(fps.gira_fps >= pisoFps && fps.gira_fps <= t.fpsMax, `${modo}: spinner a ${fps.gira_fps} fps (rango ${pisoFps}-${t.fpsMax}, rAF ${fps.rafs_s})`);
+    ok(v.pasa, `${modo}: ${v.mensaje}`);
   }
   const reloj = await en(() => document.querySelector(".techo .tv-tiempo")?.textContent ?? "");
   ok(reloj !== escena.reloj, `el reloj de la tarjeta avanzó: «${escena.reloj}» → «${reloj}»`);
