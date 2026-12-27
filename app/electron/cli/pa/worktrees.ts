@@ -268,7 +268,11 @@ const COMPARTIDOS_CLAUDE = [".venv", ".env", "CLAUDE.local.md", ".claude/setting
 const SECRETOS_CLAUDE = COMPARTIDOS_CLAUDE.filter((f) => f !== ".venv");
 /** Los que pueden traer claves: una versión que no se reconoce no se le deja a un modelo de afuera. `CLAUDE.local.md` son instrucciones. */
 const CON_CLAVES = [".env", ".claude/settings.local.json"];
+/** Lo que trae la otra punta de un merge, cherry-pick o rebase a medias. */
+const OTRAS_PUNTAS = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REBASE_HEAD"];
 const SIN_AJUSTES = new Set([".git", "node_modules", "target", ".venv"]);
+/** `.env`, `.env.local`, `.env.production`…: traen claves. Los de ejemplo, no. */
+const esEnv = (nombre: string) => /^\.env(\..*)?$/.test(nombre) && !/\.(example|sample|template|dist)$/.test(nombre);
 
 /** ¿Ese motor y modelo llevan `.env` y las instrucciones locales? Sólo Claude y un Ollama que corre en la máquina (no los `…-cloud`). */
 export const llevaSecretos = (motor = "", modelo = ""): boolean => {
@@ -436,12 +440,12 @@ async function esDelRepo(x: Proyecto, wt: string, f: string): Promise<"head" | "
   };
   const enHead = await enArbol("HEAD");
   if (enHead !== false) return enHead && "head";
-  const indice = await g(x, wt, ["ls-files", "--cached", "--", f]);
+  const indice = await g(x, wt, ["--literal-pathspecs", "ls-files", "--cached", "--", f]);
   if (indice.codigo !== 0) return null;
   if (!indice.salida.trim()) return false;
   // REBASE_HEAD puede quedar de un rebase ya terminado: sólo vale mientras dura
   const rebase = (await aMediasEnPuesto(x, wt))?.que === "rebase";
-  for (const ref of ["MERGE_HEAD", "CHERRY_PICK_HEAD", ...(rebase ? ["REBASE_HEAD"] : [])]) {
+  for (const ref of OTRAS_PUNTAS.filter((r) => rebase || r !== "REBASE_HEAD")) {
     if ((await g(x, wt, ["rev-parse", "-q", "--verify", ref])).codigo !== 0) continue;
     const esta = await enArbol(ref);
     if (esta !== false) return esta && "otra";
@@ -449,14 +453,36 @@ async function esDelRepo(x: Proyecto, wt: string, f: string): Promise<"head" | "
   return false;
 }
 
+/** ¿Lo que está sumado al índice es, tal cual, lo que trae commiteado la otra punta? */
+async function comoEnLaOtraPunta(x: Proyecto, wt: string, f: string): Promise<boolean> {
+  const blob = async (ref: string) => {
+    const r = await g(x, wt, ["rev-parse", "-q", "--verify", `${ref}:${f}`]);
+    return r.codigo === 0 ? r.salida.trim() : "";
+  };
+  const sumado = await blob(":0");
+  for (const ref of sumado ? OTRAS_PUNTAS : []) if ((await blob(ref)) === sumado) return true;
+  return false;
+}
+
+/** `f` con los enlaces internos de sus carpetas resueltos, que es como lo conoce git. Si su carpeta sale del puesto o no resuelve, `f`. */
+function sinEnlaces(wt: string, f: string): string {
+  try {
+    const r = path.relative(realpathSync(wt), path.join(realpathSync(path.dirname(path.join(wt, f))), path.basename(f)));
+    return r.startsWith("..") || path.isAbsolute(r) ? f : r.replaceAll("\\", "/");
+  } catch {
+    return f;
+  }
+}
+
 /**
- * Los `.claude/settings.local.json` de las subcarpetas, en disco o en el índice. `pa` sólo comparte el de la raíz; éstos los deja en
- * el puesto la corrida que los creó. No entra en enlaces, en dirs de herramienta ni en otros repos (un submódulo tiene los suyos).
+ * Los archivos de claves que no están en la lista de compartidos, en disco o en el índice: los `.env` y `.env.*` (menos los de
+ * ejemplo) de la raíz y de las subcarpetas, y los `.claude/settings.local.json` de las subcarpetas. Los deja en el puesto la corrida
+ * que los creó. No entra en enlaces, en dirs de herramienta ni en otros repos (un submódulo tiene los suyos).
  */
-async function ajustesDeSubcarpetas(x: Proyecto, wt: string): Promise<string[]> {
-  const nombre = ".claude/settings.local.json";
-  const i = await g(x, wt, ["ls-files", "-z", "--cached", "--", `:(glob)*/**/${nombre}`]);
-  const out = new Set(i.codigo === 0 ? i.salida.split("\0").filter(Boolean) : []);
+async function clavesSueltas(x: Proyecto, wt: string): Promise<string[]> {
+  const ajustes = ".claude/settings.local.json";
+  const i = await g(x, wt, ["ls-files", "-z", "--cached", "--", ":(glob)**/.env", ":(glob)**/.env.*", `:(glob)*/**/${ajustes}`]);
+  const out = new Set(i.codigo === 0 ? i.salida.split("\0").filter((f) => f && (f.endsWith(ajustes) || esEnv(path.posix.basename(f)))) : []);
   const caminar = (rel: string) => {
     let ents;
     try {
@@ -466,12 +492,17 @@ async function ajustesDeSubcarpetas(x: Proyecto, wt: string): Promise<string[]> 
     }
     if (rel) {
       if (ents.some((e) => e.name === ".git")) return;
-      if (hayAlgo(path.join(wt, rel, nombre))) out.add(`${rel}/${nombre}`);
+      if (hayAlgo(path.join(wt, rel, ajustes))) out.add(`${rel}/${ajustes}`);
     }
-    for (const e of ents) if (e.isDirectory() && !SIN_AJUSTES.has(e.name)) caminar(rel ? `${rel}/${e.name}` : e.name);
+    for (const e of ents) {
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (!e.isDirectory()) {
+        if (esEnv(e.name)) out.add(r);
+      } else if (!SIN_AJUSTES.has(e.name)) caminar(r);
+    }
   };
   caminar("");
-  return [...out];
+  return [...out].filter((f) => !COMPARTIDOS_CLAUDE.includes(f));
 }
 
 /**
@@ -479,7 +510,7 @@ async function ajustesDeSubcarpetas(x: Proyecto, wt: string): Promise<string[]> 
  * checkout). Los `.env` y compañía que quedaron como archivo común (en Windows, hardlink o copia) también se sacan si git no los
  * trackea y son iguales a los del tree principal (`ppal` hace falta para eso) o a lo que se enlazó (la marca). Un `.env` o
  * `settings.local.json` que no coincide con ninguno, si el modelo de `x` corre afuera, se aparta a la carpeta de estado (también los
- * `settings.local.json` de las subcarpetas). Con `soloSecretos`, sólo `.env`, `CLAUDE.local.md` y
+ * de `clavesSueltas`: `.env.*` y los de las subcarpetas). Con `soloSecretos`, sólo `.env`, `CLAUDE.local.md` y
  * `.claude/settings.local.json` (los node_modules y `.venv` quedan): para un modelo que corre afuera sin tocar HEAD. Nunca en el
  * tree principal: ahí están los originales.
  *
@@ -497,12 +528,14 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
   const afuera = !llevaSecretos(x.motor, x.modelo);
   const quien = x.modelo || x.motor;
   let pasa = true;
-  const deSubcarpetas = afuera ? await ajustesDeSubcarpetas(x, wt) : [];
-  for (const f of [...(o.soloSecretos ? SECRETOS_CLAUDE : COMPARTIDOS_CLAUDE), ...deSubcarpetas]) {
-    const p = path.join(wt, f);
-    const deSub = deSubcarpetas.includes(f);
-    const secreto = deSub || SECRETOS_CLAUDE.includes(f);
-    const conClaves = deSub || CON_CLAVES.includes(f);
+  const sueltas = afuera ? await clavesSueltas(x, wt) : [];
+  for (const f of [...(o.soloSecretos ? SECRETOS_CLAUDE : COMPARTIDOS_CLAUDE), ...sueltas]) {
+    // a un versionado se puede llegar por un enlace interno (`app/.claude -> ../.claude`): a git se le pregunta por su ruta real
+    const rel = sinEnlaces(wt, f);
+    const p = path.join(wt, rel);
+    const suelta = sueltas.includes(f);
+    const secreto = suelta || SECRETOS_CLAUDE.includes(f);
+    const conClaves = suelta || CON_CLAVES.includes(f);
     const noSale = (porque: string, salida = "") => {
       if (!afuera || !conClaves) return;
       pasa = false;
@@ -510,15 +543,15 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
     };
     const porQue = (e: unknown) => (e as NodeJS.ErrnoException).code ?? "falló";
     const fueraDelIndice = async () => {
-      if ((await g(x, wt, ["reset", "-q", "--", f])).codigo !== 0) noSale("quedó sumado al índice de git");
+      if ((await g(x, wt, ["--literal-pathspecs", "reset", "-q", "--", rel])).codigo !== 0) noSale("quedó sumado al índice de git");
     };
     // sin archivo (o con un enlace) en disco, el índice puede seguir guardando lo que se sumó sin commitear
     const limpiarIndice = async () => {
       if (!afuera || !conClaves) return;
-      const i = await g(x, wt, ["ls-files", "--cached", "--", f]);
+      const i = await g(x, wt, ["--literal-pathspecs", "ls-files", "--cached", "--", rel]);
       if (i.codigo !== 0) return noSale("git no dice si está sumado al índice");
       if (!i.salida.trim()) return;
-      const repo = await esDelRepo(x, wt, f);
+      const repo = await esDelRepo(x, wt, rel);
       if (repo === null) noSale("git no dice si es del repo");
       else if (!repo) await fueraDelIndice();
     };
@@ -531,7 +564,7 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
       continue;
     }
     // una carpeta de arriba que es un enlace hacia afuera (`.claude` al del tree principal): no se sigue, ni para un enlace
-    if (!carpetaAdentro(wt, f)) {
+    if (!carpetaAdentro(wt, rel)) {
       noSale(
         "su carpeta es un enlace hacia afuera del puesto",
         ` Para seguir, lanzalo con un modelo de Claude, o sacá del proyecto el enlace \`${path.posix.dirname(f)}\` o el \`${path.posix.basename(f)}\` de la carpeta a la que apunta.`,
@@ -539,6 +572,8 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
       continue;
     }
     if (st.isSymbolicLink()) {
+      const destino = suelta ? real(p) : "";
+      if (destino && adentro(x.pa, destino, wt) && (await esDelRepo(x, wt, rel))) continue;
       try {
         borrarSinSeguir(p);
         await limpiarIndice();
@@ -548,14 +583,19 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
       continue;
     }
     if (!st.isFile() || (!secreto && x.pa.plat !== "win32")) continue;
-    const repo = await esDelRepo(x, wt, f);
+    const repo = await esDelRepo(x, wt, rel);
     if (repo === null) noSale("git no dice si es del repo");
     const esCopia = () => esCopiaDe(path.join(ppal, f), p) || (secreto && coincideMarca(x.dir, wt, f));
     // lo trae la otra punta, pero encima está la copia del original: se saca y git vuelve a poner la suya (sin tocar el índice)
     if (repo === "otra" && afuera && conClaves && esCopia()) {
       try {
         unlinkSync(p);
-        await g(x, wt, ["checkout-index", "-f", "--", f]); // con un choque sin resolver no pone nada: queda sacado
+        await g(x, wt, ["checkout-index", "-f", "--", rel]); // con un choque sin resolver no pone nada: queda sacado
+        // lo sumado al índice también era la copia (un `git add -A`): no es la versión de la otra punta, sale de los dos lados
+        if (hayAlgo(p) && esCopia() && !(await comoEnLaOtraPunta(x, wt, rel))) {
+          unlinkSync(p);
+          await fueraDelIndice();
+        }
       } catch (e) {
         noSale(porQue(e));
       }
@@ -564,7 +604,7 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
     try {
       if (esCopia()) unlinkSync(p);
       else if (afuera && conClaves) {
-        const donde = apartarArchivo(x.dir, wt, f);
+        const donde = apartarArchivo(x.dir, wt, rel);
         x.pa.io.err(`pa: ${f} de ${path.basename(wt)} no es igual al del proyecto: lo aparté a ${donde} para que ${quien} no lo lea.\n`);
       } else continue;
       // si estaba sumado al índice, también sale de ahí

@@ -909,3 +909,120 @@ testPosix("claves: el `settings.local.json` de una subcarpeta tampoco queda a la
   assert.equal(existsSync(path.join(wt, rel)), false);
   assert.equal(s.git(wt, "ls-files", rel).stdout, "");
 });
+
+/** Un puesto ya armado, con un archivo (inventado) escrito en `rel`. */
+async function conPuesto() {
+  const s = armar();
+  const t = await prepararWorktree(s.proy("t1"), "", "1");
+  const wt = t.rutaTrabajo;
+  const poner = (rel: string, texto = "CLAVE=inventada\n") => {
+    mkdirSync(path.dirname(path.join(wt, rel)), { recursive: true });
+    writeFileSync(path.join(wt, rel), texto);
+  };
+  const versionar = (rel: string, texto = "CLAVE=de-muestra\n") => {
+    poner(rel, texto);
+    s.git(wt, "add", "-f", rel);
+    s.git(wt, "commit", "-q", "-m", rel);
+  };
+  const afuera = () => s.proy("t2", "codex", "codex:inventado");
+  const apartadas = () => (existsSync(path.join(s.state, "demo", "claves-apartadas")) ? readdirSync(path.join(s.state, "demo", "claves-apartadas")) : []);
+  const bajas = () => s.git(wt, "status", "--porcelain").stdout.split("\n").filter((l) => /^.?D/.test(l));
+  return { ...s, wt, poner, versionar, afuera, apartadas, bajas };
+}
+
+testPosix("claves: un archivo versionado al que se llega por un enlace interno no se toca", async () => {
+  // `app/.claude -> ../.claude` (y el de la raíz, versionado)
+  const s = await conPuesto();
+  s.poner(".claude/settings.local.json", "{}\n");
+  mkdirSync(path.join(s.wt, "app"));
+  symlinkSync("../.claude", path.join(s.wt, "app", ".claude"));
+  s.git(s.wt, "add", "-f", ".claude/settings.local.json", "app/.claude");
+  s.git(s.wt, "commit", "-q", "-m", "enlace");
+  assert.equal(await desenlazarCaches(s.afuera(), s.wt), true, s.err());
+  assert.deepEqual(s.bajas(), []);
+  assert.deepEqual(s.apartadas(), []);
+  // el de la raíz es el enlace, a una carpeta con otro nombre
+  const r = await conPuesto();
+  r.versionar("conf/claude/settings.local.json", "{}\n");
+  symlinkSync("conf/claude", path.join(r.wt, ".claude"));
+  assert.equal(await desenlazarCaches(r.afuera(), r.wt), true, r.err());
+  assert.deepEqual(r.bajas(), []);
+  assert.deepEqual(r.apartadas(), []);
+  // sin versionar, detrás del enlace, se aparta y sale del índice
+  const q = await conPuesto();
+  q.poner("conf/claude/settings.local.json", "{}\n");
+  q.git(q.wt, "add", "-f", "conf/claude/settings.local.json");
+  mkdirSync(path.join(q.wt, "app"));
+  symlinkSync("../conf/claude", path.join(q.wt, "app", ".claude"));
+  assert.equal(await desenlazarCaches(q.afuera(), q.wt), true, q.err());
+  assert.equal(existsSync(path.join(q.wt, "conf", "claude", "settings.local.json")), false);
+  assert.equal(q.git(q.wt, "ls-files", "conf/claude").stdout, "");
+  assert.equal(q.apartadas().length, 1);
+});
+
+testPosix("claves: con un merge a medias, si git vuelve a poner la clave del índice, sale del disco y del índice", async () => {
+  for (const rel of [".env", "conf/.env"]) {
+    const s = await conPuesto();
+    writeFileSync(path.join(s.wt, ".gitignore"), "node_modules/\n");
+    s.git(s.wt, "commit", "-qam", "sin ignorar");
+    mkdirSync(path.join(s.ruta, "conf"), { recursive: true });
+    writeFileSync(path.join(s.ruta, rel), "CLAVE=inventada\n");
+    s.git(s.wt, "checkout", "-q", "-b", "otra");
+    s.versionar(rel);
+    s.poner("a.txt", "de la otra\n");
+    s.git(s.wt, "add", "a.txt");
+    s.git(s.wt, "commit", "-q", "-m", "a");
+    s.git(s.wt, "checkout", "-q", "pa/demo/t1");
+    s.poner("a.txt", "de la corrida\n");
+    s.git(s.wt, "add", "a.txt");
+    s.git(s.wt, "commit", "-q", "-m", "a");
+    s.git(s.wt, "merge", "-q", "otra"); // choca en a.txt
+    s.poner(rel); // la copia del original, sumada con `git add -A`
+    s.git(s.wt, "add", "-A");
+    assert.equal(await desenlazarCaches(s.afuera(), s.wt), true, s.err());
+    assert.equal(existsSync(path.join(s.wt, rel)), false, rel);
+    assert.equal(s.git(s.wt, "ls-files", rel).stdout, "", rel);
+    assert.equal(readFileSync(path.join(s.ruta, rel), "utf8"), "CLAVE=inventada\n");
+  }
+});
+
+testPosix("claves: con un merge a medias, el `.env` que trae la otra punta queda aunque sea igual al del proyecto", async () => {
+  const s = await conPuesto();
+  writeFileSync(path.join(s.ruta, ".env"), "CLAVE=de-muestra\n");
+  s.git(s.wt, "checkout", "-q", "-b", "otra");
+  s.versionar(".env");
+  s.git(s.wt, "checkout", "-q", "pa/demo/t1");
+  s.git(s.wt, "merge", "-q", "--no-commit", "--no-ff", "otra");
+  assert.equal(await desenlazarCaches(s.afuera(), s.wt), true, s.err());
+  assert.equal(readFileSync(path.join(s.wt, ".env"), "utf8"), "CLAVE=de-muestra\n");
+  assert.equal(s.git(s.wt, "ls-files", ".env").stdout, ".env\n");
+});
+
+testPosix("claves: un `.env` o `.env.*` suelto no queda a la vista de un modelo de afuera", async () => {
+  const s = await conPuesto();
+  const sueltos = ["conf/.env", "conf/[id]/.env", ".env.local", ".env.production", "app/web/.env.local"];
+  const quedan = [".env.example", "conf/.env.sample", "conf/.env.template", "conf/.env.local.dist", "node_modules/x/.env", "anidado/.env", "venv/.env/pyvenv.cfg"];
+  for (const f of [...sueltos, ...quedan]) s.poner(f);
+  s.git(path.join(s.wt, "anidado"), "init", "-q");
+  writeFileSync(path.join(s.ruta, ".git", "info", "exclude"), ".env.production\n"); // ignorado o no, da igual
+  s.git(s.wt, "add", "-f", "app/web/.env.local"); // sumado sin commitear
+  assert.equal(await desenlazarCaches(s.proy("claude"), s.wt), true);
+  for (const f of sueltos) assert.equal(existsSync(path.join(s.wt, f)), true, "a un Claude se le deja " + f);
+  assert.equal(await desenlazarCaches(s.afuera(), s.wt), true, s.err());
+  for (const f of sueltos) assert.equal(existsSync(path.join(s.wt, f)), false, f);
+  for (const f of quedan) assert.equal(existsSync(path.join(s.wt, f)), true, f);
+  assert.equal(s.apartadas().length, sueltos.length);
+  assert.equal(s.git(s.wt, "ls-files", "app").stdout, "");
+  assert.doesNotMatch(s.err(), /inventada/);
+});
+
+testPosix("claves: un `.env` versionado se respeta, también en subcarpetas y como enlace", async () => {
+  const s = await conPuesto();
+  for (const f of ["conf/.env", ".env.production", "conf/.env.test"]) s.versionar(f);
+  symlinkSync(".env", path.join(s.wt, "conf", ".env.ci"));
+  s.git(s.wt, "add", "-f", "conf/.env.ci");
+  s.git(s.wt, "commit", "-q", "-m", "enlace");
+  assert.equal(await desenlazarCaches(s.afuera(), s.wt), true, s.err());
+  for (const f of ["conf/.env", ".env.production", "conf/.env.test", "conf/.env.ci"]) assert.equal(existsSync(path.join(s.wt, f)), true, f);
+  assert.equal(s.git(s.wt, "status", "--porcelain").stdout, "");
+});
