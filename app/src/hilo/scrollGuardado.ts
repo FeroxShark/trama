@@ -188,20 +188,6 @@ function afirmarFondo(z: HTMLElement, s: Seguidor, clave: string) {
   requestAnimationFrame(paso);
 }
 
-/**
- * Se antepuso una página: lo que creció arriba no mueve lo que se ve. El navegador ya suele sostenerlo solo (anclaje del scroll)
- * y ahí no se escribe nada: asignar `scrollTop` corta el desplazamiento que la persona trae en curso (la rueda suave, el envión
- * del dedo). Sólo si el mensaje `a` se corrió (pasa arriba del todo, donde no hay anclaje) se compensa esa diferencia, una vez.
- * `alFondo`: la distancia al final de antes, por si el mensaje del ancla ya no está.
- */
-export function compensarArriba(z: HTMLElement, s: Seguidor, a: Ancla | null, alFondo: number) {
-  const e = a && z.clientHeight ? ubicar(z, a) : null;
-  const dy = a && e ? e.getBoundingClientRect().top - z.getBoundingClientRect().top - a.y : z.scrollHeight - alFondo - z.scrollTop;
-  // `a.y` viene redondeado: menos de un píxel no es haberse corrido.
-  if (Math.abs(dy) > 1) z.scrollTop += dy;
-  anotar(z, s);
-}
-
 /** A cuánto del borde de arriba queda el mensaje al que se salta (px). */
 export const AIRE_SALTO = 28;
 

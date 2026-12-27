@@ -6,7 +6,6 @@
 // Un líder (sesión jefe) abre su chat (src/hilo/Lider.tsx); uno de sus subagentes, sus pasos (src/hilo/Subagente.tsx).
 import { ChipEspera } from "../barra/Espera";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { flushSync } from "react-dom";
 import { Archive, Cpu, MessageSquare, Square, Timer, X } from "lucide-react";
 import { comoSettle, sinMaquina, VERSION, type Estado, type Hilo, type Lider, type Mensaje, type Tokens } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
@@ -44,8 +43,8 @@ import { Hora, Turno } from "./Turno";
 import { Sistema, type IntegrarAviso } from "./Sistema";
 import { juntar, partirDecision, turnos, type Item } from "./turnos";
 import { pasarConRespuesta, TarjetaDecision } from "./Preguntas";
-import { aLaVista, bajar, noLlena, seguir } from "./seguir";
-import { anclaDe, anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, soltarScroll, compensarArriba, type Ancla } from "./scrollGuardado";
+import { aLaVista, anotar, bajar, noLlena, seguir } from "./seguir";
+import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, soltarScroll } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { Compactando } from "./Posta";
 import { useSeguir } from "./useSeguir";
@@ -511,7 +510,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
   const zona = useRef<HTMLDivElement>(null);
   // Qué hacer con el scroll después de pintar: al fondo, mantener lo que se ve
   // al anteponer una página (distancia al fondo), o nada.
-  const scroll = useRef<{ tipo: "fondo" } | { tipo: "mantener"; alFondo: number; ancla: Ancla | null } | null>({ tipo: "fondo" });
+  const scroll = useRef<{ tipo: "fondo" } | { tipo: "mantener"; alFondo: number } | null>({ tipo: "fondo" });
   const pidiendo = useRef(false);
   /** Pide la página anterior si lo cargado no llena la zona (lo rearma cada página). */
   const rellenar = useRef<() => void>(() => {});
@@ -584,9 +583,8 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
       (r) => {
         pidiendo.current = false;
         const z = zona.current;
-        scroll.current = z ? { tipo: "mantener", alFondo: z.scrollHeight - z.scrollTop, ancla: anclaDe(z) } : null;
-        // Se pinta ya: entre medir el ancla y compensar no puede pasar un cuadro (la rueda suave seguiría y se la devolvería atrás).
-        flushSync(() => setPag((p) => p && { ...p, mensajes: juntar(r.mensajes, p.mensajes), desde: Math.min(p.desde, r.desde) }));
+        scroll.current = z ? { tipo: "mantener", alFondo: z.scrollHeight - z.scrollTop } : null;
+        setPag((p) => p && { ...p, mensajes: juntar(r.mensajes, p.mensajes), desde: Math.min(p.desde, r.desde) });
       },
       (e) => {
         pidiendo.current = false;
@@ -605,7 +603,8 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
       // ya está
     } else if (s?.tipo === "fondo") bajar(z, seg);
     else if (s?.tipo === "mantener") {
-      compensarArriba(z, seg, s.ancla, s.alFondo);
+      z.scrollTop = z.scrollHeight - s.alFondo;
+      anotar(z, seg);
     } else seguir(z, seg);
     if (!seg.pegado) anotarScroll(h.id, z);
     // Si la página no llena la pantalla no hay scroll que la pida: se pide sola.

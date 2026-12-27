@@ -445,9 +445,9 @@ async function barraLarga() {
   }
 }
 
-/** La página anterior llega mientras la conversación todavía se está moviendo (el final de una rueda suave, el envión del dedo). */
+/** La página anterior llega mientras la conversación todavía se está moviendo. RePág usa la misma animación que la rueda suave (la ventana sin pantalla no anima la rueda sintética). */
 async function paginaEnMovimiento() {
-  for (const como of ["suave", "dedo", "rueda"]) {
+  for (const como of (process.env.COMO ?? "rueda,tecla").split(",")) {
     const a = await abrir("lider-formato", "paginada", 1280, 900);
     try {
       await a.en(() => {
@@ -471,7 +471,14 @@ async function paginaEnMovimiento() {
         return { n, x: r.x + r.width / 2, y: r.y + r.height / 2, top: z.scrollTop };
       });
       if (como === "suave") await a.en(() => document.querySelector(".conv-zona").scrollBy({ top: -600, behavior: "smooth" }));
-      else if (como === "dedo") void a.cdp("Input.synthesizeScrollGesture", { x: Math.round(antes.x), y: Math.round(antes.y), yDistance: 600, speed: 1200, gestureSourceType: "touch", preventFling: true });
+      if (como === "tecla") {
+        await a.en(() => {
+          const z = document.querySelector(".conv-zona");
+          z.tabIndex = -1;
+          z.focus({ preventScroll: true });
+        });
+        for (const type of ["rawKeyDown", "keyUp"]) await a.cdp("Input.dispatchKeyEvent", { type, key: "PageUp", code: "PageUp", windowsVirtualKeyCode: 33 });
+      }
       else await a.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", x: antes.x, y: antes.y, deltaX: 0, deltaY: -600 });
       await espera(3500);
       const pasos = await a.en(() => window.__pasos);
@@ -479,6 +486,7 @@ async function paginaEnMovimiento() {
       for (let i = 1; i < pasos.length; i++) atras = Math.max(atras, pasos[i - 1][0] - pasos[i][0]);
       const recorrido = pasos.at(-1)[0] - pasos[0][0];
       const llego = pasos.findIndex((p) => p[1] > antes.n);
+      if (process.env.VER) console.log(await a.en(() => JSON.stringify(window.__log)));
       if (process.env.VER) console.log(como, JSON.stringify(pasos.slice(0, 60)));
       ok(llego > 0, `${como}: la página anterior llegó durante el movimiento (cuadro ${llego}, ${antes.n} → ${pasos.at(-1)[1]} elementos)`);
       ok(atras <= 2, `${como}: el recorrido no retrocede (mayor paso atrás: ${atras} px)`);

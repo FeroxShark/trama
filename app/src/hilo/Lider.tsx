@@ -131,7 +131,7 @@ import { cartas, dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import { aLaVista, anclarFondo, anotar, bajar, noLlena, seguir } from "./seguir";
 import { empalma, memoriaDeChats, recortar } from "./chat-recordado";
-import { anclaDe, anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll, compensarArriba, type Ancla } from "./scrollGuardado";
+import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { useSeguir } from "./useSeguir";
 import { useChatEscritorio } from "./rueda-chat";
@@ -782,7 +782,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     return () => guardarCursor(clave, c.selectionEnd);
   }, [clave, puede]);
   const zona = useRef<HTMLDivElement>(null);
-  const scroll = useRef<{ tipo: "fondo" } | { tipo: "mantener"; alFondo: number; ancla: Ancla | null } | { tipo: "ir"; k: string } | null>({ tipo: "fondo" });
+  const scroll = useRef<{ tipo: "fondo" } | { tipo: "mantener"; alFondo: number } | { tipo: "ir"; k: string } | null>({ tipo: "fondo" });
   const pidiendo = useRef(false);
   /** Pide la página anterior si lo cargado no llena la zona (lo rearma cada página). */
   const rellenar = useRef<() => void>(() => {});
@@ -892,9 +892,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       (r) => {
         pidiendo.current = false;
         const z = zona.current;
-        scroll.current = z ? { tipo: "mantener", alFondo: z.scrollHeight - z.scrollTop, ancla: anclaDe(z) } : null;
-        // Se pinta ya: entre medir el ancla y compensar no puede pasar un cuadro (la rueda suave seguiría y se la devolvería atrás).
-        flushSync(() => setPag((p) => p && { ...p, mensajes: juntar(r.mensajes, p.mensajes), desde: Math.min(p.desde, r.desde) }));
+        scroll.current = z ? { tipo: "mantener", alFondo: z.scrollHeight - z.scrollTop } : null;
+        setPag((p) => p && { ...p, mensajes: juntar(r.mensajes, p.mensajes), desde: Math.min(p.desde, r.desde) });
         return true;
       },
       (e) => {
@@ -1078,7 +1077,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     } else if (s?.tipo === "ir") {
       saltarA(z, seg, clave, s.k);
     } else if (s?.tipo === "mantener") {
-      compensarArriba(z, seg, s.ancla, s.alFondo);
+      z.scrollTop = z.scrollHeight - s.alFondo;
+      anotar(z, seg);
     } else if (s?.tipo === "fondo") bajar(z, seg);
     else seguir(z, seg);
     // Si el usuario había subido y lo de abajo creció, la distancia al final cambió sin que él scrollee.
