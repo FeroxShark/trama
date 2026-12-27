@@ -43,7 +43,7 @@ import { Hora, Turno } from "./Turno";
 import { Sistema, type IntegrarAviso } from "./Sistema";
 import { juntar, partirDecision, turnos, type Item } from "./turnos";
 import { pasarConRespuesta, TarjetaDecision } from "./Preguntas";
-import { anotar, bajar, seguir } from "./seguir";
+import { aLaVista, anotar, bajar, noLlena, seguir } from "./seguir";
 import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, soltarScroll } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { Compactando } from "./Posta";
@@ -512,6 +512,8 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
   // al anteponer una página (distancia al fondo), o nada.
   const scroll = useRef<{ tipo: "fondo" } | { tipo: "mantener"; alFondo: number } | null>({ tipo: "fondo" });
   const pidiendo = useRef(false);
+  /** Pide la página anterior si lo cargado no llena la zona (lo rearma cada página). */
+  const rellenar = useRef<() => void>(() => {});
   // Pegado al fondo mientras llega contenido; si el usuario sube, se suelta (src/hilo/seguir.ts).
   const seg = useSeguir(zona);
   useChatEscritorio(zona, seg, h.id);
@@ -606,8 +608,23 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
     } else seguir(z, seg);
     if (!seg.pegado) anotarScroll(h.id, z);
     // Si la página no llena la pantalla no hay scroll que la pida: se pide sola.
-    if (pag.desde > 0 && (z.scrollHeight <= z.clientHeight + MARGEN_PAGINA || faltaLlegar(h.id))) anterior();
+    rellenar.current = () => {
+      if (pag.desde > 0 && (noLlena(z, MARGEN_PAGINA) || (aLaVista(z) && faltaLlegar(h.id)))) anterior();
+    };
+    rellenar.current();
   }, [pag, anterior, seg]);
+  // Cargada con un panel encima no se pidió nada: se pide al volver a la vista.
+  useEffect(() => {
+    const z = zona.current;
+    if (!z || typeof ResizeObserver === "undefined") return;
+    let alto = z.clientHeight;
+    const ro = new ResizeObserver(() => {
+      if (!alto && z.clientHeight) rellenar.current();
+      alto = z.clientHeight;
+    });
+    ro.observe(z);
+    return () => ro.disconnect();
+  }, []);
 
   // Volver a un hilo que ya estuvo abierto en esta sesión: donde el usuario lo dejó (abajo del todo, si estaba abajo).
   useLayoutEffect(() => {

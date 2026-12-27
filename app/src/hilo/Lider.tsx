@@ -129,7 +129,7 @@ import { AccionesMensaje, cerrarSobreFuera, EditorMensaje, sobreMensaje, tocarMe
 import { DejadoTablero } from "./DejadoTablero";
 import { cartas, dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero-dejado.ts";
 import { useTableroDejado } from "./tablero-dejado-fuente";
-import { anclarFondo, anotar, bajar, seguir } from "./seguir";
+import { aLaVista, anclarFondo, anotar, bajar, noLlena, seguir } from "./seguir";
 import { empalma, memoriaDeChats, recortar } from "./chat-recordado";
 import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
@@ -784,6 +784,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const zona = useRef<HTMLDivElement>(null);
   const scroll = useRef<{ tipo: "fondo" } | { tipo: "mantener"; alFondo: number } | { tipo: "ir"; k: string } | null>({ tipo: "fondo" });
   const pidiendo = useRef(false);
+  /** Pide la página anterior si lo cargado no llena la zona (lo rearma cada página). */
+  const rellenar = useRef<() => void>(() => {});
   // Pegado al fondo mientras llega contenido; si el usuario sube, se suelta (src/hilo/seguir.ts).
   const seg = useSeguir(zona);
   useChatEscritorio(zona, seg, clave);
@@ -1081,7 +1083,10 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     else seguir(z, seg);
     // Si el usuario había subido y lo de abajo creció, la distancia al final cambió sin que él scrollee.
     if (pag && sid && !seg.pegado) anotarScroll(clave, z);
-    if (pag && pag.desde > 0 && (z.scrollHeight <= z.clientHeight + MARGEN_PAGINA || faltaLlegar(clave))) anterior();
+    rellenar.current = () => {
+      if (pag && pag.desde > 0 && (noLlena(z, MARGEN_PAGINA) || (aLaVista(z) && faltaLlegar(clave)))) anterior();
+    };
+    rellenar.current();
   }, [pag, mensajes.length, vivo.parcial, vivo.pensando, anterior, seg]);
 
   // Una pregunta nueva reduce el alto del historial: deja lo último justo arriba de la tarjeta.
@@ -1107,6 +1112,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       const antes = alto;
       alto = z.clientHeight;
       anclarFondo(z, seg, antes);
+      // Volvió a la vista: lo que no se pidió tapado se pide ahora.
+      if (!antes && alto) rellenar.current();
     });
     ro.observe(z);
     return () => ro.disconnect();

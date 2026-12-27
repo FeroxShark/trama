@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { alScroll, anclarFondo, anotar, bajar, seguidor, seguir, type Zona } from "../src/hilo/seguir.ts";
+import { aLaVista, noLlena, alScroll, anclarFondo, anotar, bajar, seguidor, seguir, type Zona } from "../src/hilo/seguir.ts";
 import { pasoActual, turnos } from "../src/hilo/turnos.ts";
 import type { Mensaje } from "../src/datos/contrato.ts";
 
@@ -228,4 +228,12 @@ test("anclarFondo: la zona se achica (se despliega la tarjeta); pegado sigue peg
   l.clientHeight = 150;
   anclarFondo(l, sl, 400);
   assert.equal(l.scrollTop, 100);
+});
+
+test("un chat tapado por un panel no pide páginas solo: mide 0 × 0 y parecería que no llena la pantalla", () => {
+  const tapado = { scrollTop: 0, scrollHeight: 0, clientHeight: 0 };
+  assert.equal(noLlena(tapado, 400), false);
+  assert.equal(aLaVista(tapado), false);
+  assert.equal(noLlena({ scrollTop: 0, scrollHeight: 700, clientHeight: 600 }, 400), true);
+  assert.equal(noLlena({ scrollTop: 0, scrollHeight: 5000, clientHeight: 600 }, 400), false);
 });

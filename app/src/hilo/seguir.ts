@@ -25,6 +25,15 @@ export const lejos = (z: Zona) => z.scrollHeight - z.scrollTop - z.clientHeight;
 /** Escondida (un panel encima, `display: none`) no mide nada: de ahí no se saca si el usuario subió o volvió. */
 const escondida = (z: Zona) => !z.clientHeight;
 
+/**
+ * ¿Lo cargado no llena la zona? Ahí no hay scroll que pida la página anterior: se pide sola. Escondida (un panel encima) mide
+ * 0 × 0 y no dice nada: pidiendo igual, el chat tapado se cargaba entero, una página atrás de otra, con cada mensaje que entraba.
+ */
+export const noLlena = (z: Zona, margen: number) => !escondida(z) && z.scrollHeight <= z.clientHeight + margen;
+
+/** Lo mismo para lo guardado: falta llegar a donde se había dejado, y la zona está a la vista para ponerlo ahí. */
+export const aLaVista = (z: Zona) => !escondida(z);
+
 /** Al fondo sí o sí (mandó un mensaje, abrió la vista) y, desde ahí, siguiendo. */
 export function bajar(z: Zona, s: Seguidor) {
   z.scrollTop = z.scrollHeight;
