@@ -447,6 +447,9 @@
   scrollbar-gutter: stable;
   scrollbar-width: auto;
   scrollbar-color: auto;
+  /* Capa propia de desplazamiento: sin esto, con sus tarjetas compuestas (`.cal-isla`) y la barra custom, cada paso de
+     rueda repintaba la capa raíz entera de la ventana (sin GPU bajaba a ~52 fps). */
+  will-change: scroll-position;
 }
 .barra-col .lista::-webkit-scrollbar {
   width: var(--esp-1-5);

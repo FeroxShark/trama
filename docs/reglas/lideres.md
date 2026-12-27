@@ -187,7 +187,7 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 
 ## La rueda y la barra del chat (computadora)
 
-- **Rueda (`src/hilo/rueda-chat.ts`, lo puro en `rueda-logica.ts`):** sobre lo que flota bajo el chat (`.caja-zona` y sus márgenes) mueve la conversación, salvo que algo bajo el cursor todavía pueda desplazarse para ese lado. Ctrl+rueda y lo que ya la usó (`preventDefault`, el esfuerzo) no se tocan; los diálogos y menús tampoco.
+- **Rueda (`src/hilo/rueda-chat.ts`, lo puro en `rueda-logica.ts`):** el oyente no pasivo vive **sólo en `.caja-zona`** (sus `::before`/`::after` en `barra-chat.css` cubren los márgenes a los costados), nunca en `.hilo`: así girar la rueda sobre `.conv-zona` va por el compositor sin esperar al hilo principal cuando el chat trabaja. Sobre lo que flota bajo el chat (`.caja-zona` y sus márgenes) mueve la conversación, salvo que algo bajo el cursor todavía pueda desplazarse para ese lado. Ctrl+rueda y lo que ya la usó (`preventDefault`, el esfuerzo) no se tocan; los diálogos y menús tampoco.
 - **Barra (`barra-chat.css`):** la nativa, 16 px fijos con lugar reservado de los dos lados; no va con `pointer: coarse`. El clic en la pista salta ahí.
 - **Agarrada (`seg.agarrado`):** no se sigue el fondo y **no se pide lo anterior**: el navegador devuelve el agarre bajo el mouse tras cada página y el lugar saltaría. Se pide al soltarla.
 - Lo cubren `tests/rueda-chat.test.ts` y, en la app, `scripts/prueba-rueda-chat.mjs` (requiere build).

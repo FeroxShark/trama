@@ -10,7 +10,7 @@ import { anotar, type Seguidor } from "./seguir";
 /** Los avisos y menús que tapan el chat se quedan con su rueda. */
 const APARTE = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"]';
 
-/** `zona` es el `.conv-zona`; su padre es el panel, donde caen la caja (`.caja-zona`) y sus márgenes. */
+/** `zona` es el `.conv-zona`; su hermana `.caja-zona` (con sus márgenes en barra-chat.css) lleva el oyente de rueda. */
 export function useChatEscritorio(zona: RefObject<HTMLElement | null>, seg: Seguidor, clave: string) {
   const deQuien = useRef(clave);
   deQuien.current = clave;
@@ -18,10 +18,13 @@ export function useChatEscritorio(zona: RefObject<HTMLElement | null>, seg: Segu
     const z = zona.current;
     const panel = z?.parentElement;
     if (!z || !panel) return;
+    // El oyente no pasivo vive sólo en `.caja-zona` (nunca en `panel`): puesto en el padre obligaba a Chromium a esperar
+    // al hilo principal en cada giro sobre `.conv-zona`, trabando el scroll mientras el chat trabaja.
+    const caja = panel.querySelector<HTMLElement>(":scope > .caja-zona");
 
     const rueda = (e: WheelEvent) => {
       const t = e.target;
-      if (!(t instanceof Element) || z.contains(t) || (t !== panel && !t.closest(".caja-zona")) || t.closest(APARTE)) return;
+      if (!(t instanceof Element) || t.closest(APARTE)) return;
       const capas: Capa[] = [];
       for (let x: Element | null = t; x && x !== panel; x = x.parentElement) {
         if (x.scrollHeight - x.clientHeight <= 1) continue;
@@ -36,10 +39,10 @@ export function useChatEscritorio(zona: RefObject<HTMLElement | null>, seg: Segu
       z.scrollBy({ top: e.deltaY * paso, behavior: "instant" });
     };
     // Un oyente nativo: los de React son pasivos y no dejan frenar el desplazamiento de otro.
-    panel.addEventListener("wheel", rueda, { passive: false });
+    caja?.addEventListener("wheel", rueda, { passive: false });
 
     // Con el dedo no hay barra.
-    if (window.matchMedia("(pointer: coarse)").matches) return () => panel.removeEventListener("wheel", rueda);
+    if (window.matchMedia("(pointer: coarse)").matches) return () => caja?.removeEventListener("wheel", rueda);
 
     const sobreBarra = (e: PointerEvent | MouseEvent) => e.target === z && e.clientX >= z.getBoundingClientRect().right - ANCHO_BARRA;
     const cerca = (si: boolean) => z.toggleAttribute("data-cerca", si);
@@ -79,7 +82,7 @@ export function useChatEscritorio(zona: RefObject<HTMLElement | null>, seg: Segu
     window.addEventListener("pointercancel", soltar);
     window.addEventListener("blur", soltar);
     return () => {
-      panel.removeEventListener("wheel", rueda);
+      caja?.removeEventListener("wheel", rueda);
       z.removeEventListener("pointerdown", tomar);
       z.removeEventListener("mousedown", saltar);
       z.removeEventListener("pointermove", mover);

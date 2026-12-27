@@ -273,18 +273,26 @@ for (let i = 0; !existsSync(sock) || !existsSync(path.join(estado, "dueno")); i+
   await dormir(50);
 }
 
-/** Una conexión de DevTools (la página, o el motor con --perfil). */
+/** Una conexión de DevTools (la página, el proceso principal de la ventana, o el motor con --perfil). */
 async function devtools(url) {
   const ws = new WebSocket(url);
   await new Promise((ok, mal) => (ws.addEventListener("open", ok, { once: true }), ws.addEventListener("error", mal, { once: true })));
   let n = 0;
   const pend = new Map();
+  const oyentes = new Map();
   ws.addEventListener("message", (e) => {
     const m = JSON.parse(e.data);
     if (m.id && pend.has(m.id)) (pend.get(m.id)(m), pend.delete(m.id));
+    else if (m.method && oyentes.has(m.method)) for (const fn of oyentes.get(m.method)) fn(m.params);
   });
   const cdp = (method, params = {}) => new Promise((r) => (pend.set(++n, r), ws.send(JSON.stringify({ id: n, method, params }))));
-  return { cdp, cerrar: () => ws.close() };
+  const oir = (method, fn) => {
+    let s = oyentes.get(method);
+    if (!s) oyentes.set(method, (s = new Set()));
+    s.add(fn);
+    return () => s.delete(fn);
+  };
+  return { cdp, oir, cerrar: () => ws.close() };
 }
 
 /** Lo que vive en la página: la hora del último gesto y «avisame cuando esto se ve». */
@@ -331,6 +339,7 @@ const EN_PAGINA = `(() => {
 
 let ventana = null;
 let pagina = null;
+let ventanaMain = null;
 async function en(fn, ...args) {
   const r = await pagina.cdp("Runtime.evaluate", { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true });
   if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? "error en la página");
@@ -341,8 +350,9 @@ const CAJA_LISTA = `() => { const t = window.__visible("textarea"); return !!t &
 /** Abre la ventana y dice cuánto tardó, desde que se lanza el proceso, en verse la lista y en poder escribir. */
 async function abrirVentana() {
   const puerto = 9300 + Math.floor(Math.random() * 500);
+  const puertoMain = 10100 + Math.floor(Math.random() * 500);
   const t0 = Date.now();
-  ventana = lanzarElectron([APP, `--remote-debugging-port=${puerto}`], { env: { ...env, HILOS_PRUEBA: "1200", HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil"), HILOS_TAM: "1600 1000" }, stdio: "ignore" });
+  ventana = lanzarElectron([`--inspect=127.0.0.1:${puertoMain}`, APP, `--remote-debugging-port=${puerto}`], { env: { ...env, HILOS_PRUEBA: "1200", HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil"), HILOS_TAM: "1600 1000" }, stdio: "ignore" });
   bajar.push(ventana);
   let url = null;
   for (let i = 0; i < 1500 && !url; i++) {
@@ -354,6 +364,30 @@ async function abrirVentana() {
   if (!url) throw new Error("la ventana no abrió el puerto de DevTools");
   pagina = await devtools(url);
   pagina.puerto = puerto;
+  let urlMain = null;
+  for (let i = 0; i < 200 && !urlMain; i++) {
+    try {
+      urlMain = (await (await fetch(`http://127.0.0.1:${puertoMain}/json/list`)).json())[0]?.webSocketDebuggerUrl ?? null;
+    } catch {}
+    if (!urlMain) await dormir(10);
+  }
+  if (!urlMain) throw new Error("la ventana no abrió el inspector del proceso principal");
+  ventanaMain = await devtools(urlMain);
+  // La rueda real entra por `webContents.sendInputEvent` (mismo camino que el mouse del sistema): `Input.dispatchMouseEvent`
+  // de CDP frena siempre en el hilo principal aunque no haya oyentes no pasivos, y tapa la diferencia entre pasivo y no pasivo.
+  const hook = await ventanaMain.cdp("Runtime.evaluate", {
+    expression: `(async () => {
+      const { BrowserWindow } = process.mainModule ? process.mainModule.require("electron") : await import("electron");
+      const w = BrowserWindow.getAllWindows()[0];
+      if (!w) throw new Error("sin ventana en el proceso principal");
+      globalThis.__rueda = (x, y, dy) => w.webContents.sendInputEvent({ type: "mouseWheel", x: Math.round(x), y: Math.round(y), deltaX: 0, deltaY: dy, wheelTicksX: 0, wheelTicksY: dy / 120, canScroll: true });
+      globalThis.__mover = (x, y) => w.webContents.sendInputEvent({ type: "mouseMove", x: Math.round(x), y: Math.round(y) });
+      return true;
+    })()`,
+    awaitPromise: true,
+    returnByValue: true,
+  });
+  if (hook.result?.exceptionDetails) throw new Error(hook.result.exceptionDetails.exception?.description ?? "no se pudo enganchar sendInputEvent");
   await pagina.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
   await en(`() => { if (!window.__hasta) ${EN_PAGINA}; }`);
   // El reloj de la página, en la hora del sistema.
@@ -370,6 +404,8 @@ async function abrirVentana() {
   return { proceso: origen - t0, lista: lista - t0, caja: caja - t0 };
 }
 async function cerrarVentana() {
+  ventanaMain?.cerrar();
+  ventanaMain = null;
   pagina?.cerrar();
   const p = ventana;
   await new Promise((r) => (p.exitCode !== null || p.signalCode ? r() : (p.once("exit", r), p.kill("SIGTERM"), setTimeout(() => p.kill("SIGKILL"), 3000).unref())));
@@ -681,51 +717,99 @@ await parte("cpu", async () => {
   await cpu("CPU con un chat activo");
 });
 
-/** Ruedita como la de un mouse (una muesca cada 33 ms, sin esperar a que la página conteste) sobre `sel`: cuánto espera cada muesca
- * hasta el cuadro que la muestra, cuántos cuadros salen y cuánto se traba la página. */
-async function ruedita(accion, sel) {
+/** Demoras reales de scroll (en ms) desde la generación del evento de rueda hasta el cuadro presentado, sacadas de `EventLatency` del trazado de Chromium. */
+function latenciasScroll(trozos) {
+  const pilas = new Map();
+  const arboles = [];
+  for (const ev of trozos) {
+    if (ev.ph !== "b" && ev.ph !== "e") continue;
+    const clave = `${ev.pid}:${ev.id ?? ev.id2?.local ?? ev.id2?.global}`;
+    let pila = pilas.get(clave);
+    if (!pila) pilas.set(clave, (pila = []));
+    if (ev.ph === "b") pila.push({ name: ev.name, ts: ev.ts, args: ev.args, hijos: [] });
+    else if (ev.ph === "e" && pila.length) {
+      const tope = pila.pop();
+      const nodo = { name: tope.name, ms: (ev.ts - tope.ts) / 1000, args: tope.args, hijos: tope.hijos };
+      if (pila.length) pila[pila.length - 1].hijos.push(nodo);
+      else arboles.push(nodo);
+    }
+  }
+  const presentados = [];
+  const todos = [];
+  const recorrer = (n) => {
+    if (n.name === "EventLatency") {
+      const tipo = n.args?.event_latency?.event_type;
+      if (tipo === "FIRST_GESTURE_SCROLL_UPDATE" || tipo === "GESTURE_SCROLL_UPDATE") {
+        todos.push(n.ms);
+        if (n.hijos.some((h) => h.name === "SubmitCompositorFrameToPresentationCompositorFrame")) presentados.push(n.ms);
+      }
+    }
+    for (const h of n.hijos) recorrer(h);
+  };
+  for (const a of arboles) recorrer(a);
+  return presentados.length ? presentados : todos;
+}
+
+/** Ruedita como la de un mouse (una muesca cada 33 ms por `webContents.sendInputEvent`, sin pasar por el bloqueo de CDP) sobre `sel`:
+ * mide con `EventLatency` cuánto espera cada muesca hasta el cuadro presentado en pantalla, los cuadros (rAF y compositor) y las trabas. */
+async function ruedita(accion, sel, { bloqueos = null } = {}) {
   const p = await en((s) => {
     const z = [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return e.offsetWidth > 0 && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).sort((a, b) => b.scrollHeight - b.clientHeight - (a.scrollHeight - a.clientHeight))[0];
     if (!z) return null;
     window.__z = z;
     const r = z.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2, sobra: z.scrollHeight - z.clientHeight };
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, sobra: z.scrollHeight - z.clientHeight, top: z.scrollTop };
   }, sel);
   if (!p) throw new Error(`no está ${sel}`);
+  await ventanaMain.cdp("Runtime.evaluate", { expression: `globalThis.__mover(${p.x}, ${p.y})` });
   await mover(p.x, p.y);
   await dormir(300);
   await conPerfil(accion, async () => {
-    await en(() => {
+    const trozos = [];
+    const sacarDatos = pagina.oir("Tracing.dataCollected", (d) => trozos.push(...(d.value ?? [])));
+    await pagina.cdp("Tracing.start", { categories: "benchmark,latencyInfo,input,cc", transferMode: "ReportEvents" });
+    await en((blqs) => {
       window.__c = [];
-      window.__l = [];
       window.__largas = 0;
       window.__movido = 0;
       window.__mide = true;
       window.__obs = new PerformanceObserver((l) => l.getEntries().forEach((e) => (window.__largas += e.duration)));
       window.__obs.observe({ type: "longtask" });
-      window.__oir = (e) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => window.__l.push(performance.now() - e.timeStamp); c.port2.postMessage(0); });
-      window.addEventListener("wheel", window.__oir, { capture: true, passive: true });
       let ant = performance.now();
       let y = window.__z.scrollTop;
       window.__t0 = ant;
       requestAnimationFrame(function paso() { const t = performance.now(); window.__c.push(t - ant); ant = t; window.__movido += Math.abs(window.__z.scrollTop - y); y = window.__z.scrollTop; if (window.__mide) requestAnimationFrame(paso); });
-    });
-    const envios = [];
+      window.__bloqueo = 0;
+      if (blqs?.length) {
+        let i = 0;
+        window.__bloqueo = setInterval(() => {
+          const fin = performance.now() + blqs[i++ % blqs.length];
+          while (performance.now() < fin) {}
+        }, 145);
+      }
+    }, bloqueos);
     const { x, y } = p;
+    // En `webContents.sendInputEvent` positivo sube y negativo baja (al revés que CDP): se empieza hacia donde hay lugar.
+    const pasos = p.top < p.sobra / 2 ? [-120, 120] : [120, -120];
     const [cpu0, desde] = [cpuDe(ventana.pid), performance.now()];
-    for (const dy of [-120, 120]) for (let k = 0; k < 45; k++) (envios.push(pagina.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: dy })), await dormir(33));
-    await Promise.all(envios);
+    for (const dy of pasos) for (let k = 0; k < 45; k++) (await ventanaMain.cdp("Runtime.evaluate", { expression: `globalThis.__rueda(${x}, ${y}, ${dy})` }), await dormir(33));
     await dormir(300);
-    anotar(`${accion} · procesador de la ventana (% de un núcleo)`, (cpuDe(ventana.pid) - cpu0) / ((performance.now() - desde) / 100));
+    const msTotales = performance.now() - desde;
+    anotar(`${accion} · procesador de la ventana (% de un núcleo)`, (cpuDe(ventana.pid) - cpu0) / (msTotales / 100));
     const r = await en(() => {
+      clearInterval(window.__bloqueo);
       window.__mide = false;
       window.__obs.disconnect();
-      window.removeEventListener("wheel", window.__oir, true);
-      return { c: window.__c.slice(1), l: window.__l, largas: window.__largas, s: performance.now() - window.__t0, movido: window.__movido };
+      return { c: window.__c.slice(1), largas: window.__largas, s: performance.now() - window.__t0, movido: window.__movido };
     });
+    const finTrazo = new Promise((ok) => { const off = pagina.oir("Tracing.tracingComplete", () => (off(), ok())); });
+    await pagina.cdp("Tracing.end");
+    await finTrazo;
+    sacarDatos();
+    const l = latenciasScroll(trozos);
     const q = (xs, f) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * f))] ?? 0;
-    anotar(`${accion} · espera p50 (ms)`, q(r.l, 0.5));
-    anotar(`${accion} · espera p95 (ms)`, q(r.l, 0.95));
+    anotar(`${accion} · espera p50 (ms)`, q(l, 0.5));
+    anotar(`${accion} · espera p95 (ms)`, q(l, 0.95));
     anotar(`${accion} · cuadros por segundo`, (r.c.length * 1000) / r.s);
     anotar(`${accion} · peor cuadro (ms)`, Math.max(...r.c));
     anotar(`${accion} · trabada (ms por segundo)`, (r.largas * 1000) / r.s);
@@ -762,6 +846,10 @@ await parte("scroll", async () => {
       await ruedita(`${nombre}, entrando`, CHARLA);
       await callar();
     }
+    await chat(largos[0]);
+    await entrando();
+    await ruedita("chat largo, ocupado", CHARLA, { bloqueos: [60, 80, 95] });
+    await callar();
     await chat(largos[0]);
     await entrando();
     await ruedita("barra, entrando", ".lista");

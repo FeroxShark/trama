@@ -141,16 +141,48 @@ async function sobre(a, sel, que) {
   ok(sube < antes - 100 && baja > sube + 100, `${que}: la rueda mueve el chat (${antes} → ${sube} → ${baja})`);
 }
 
-/** Un punto del margen, al costado de la caja. */
-const margen = () => {
+/** Un punto del margen, al costado izquierdo o derecho de la caja. */
+const margen = (lado = "izq") => {
   const c = document.querySelector(".caja-zona").getBoundingClientRect();
   const h = document.querySelector(".conv-zona").parentElement.getBoundingClientRect();
-  return { x: Math.round((h.left + c.left) / 2), y: Math.round(c.top + c.height / 2), hay: c.left - h.left };
+  const x = lado === "der" ? Math.round((c.right + h.right) / 2) : Math.round((h.left + c.left) / 2);
+  const hay = lado === "der" ? h.right - c.right : c.left - h.left;
+  return { x, y: Math.round(c.top + c.height / 2), hay };
 };
+
+/** Oyentes `wheel` o `touchmove` no pasivos sobre `sel` o cualquiera de sus ancestros (incluidos `document` y `window`). */
+async function noPasivos(a, sel) {
+  const r = await a.cdp("Runtime.evaluate", {
+    expression: `(() => {
+      const el = document.querySelector(${JSON.stringify(sel)});
+      if (!el) return [];
+      const cadena = [];
+      for (let x = el; x; x = x.parentElement) cadena.push(x);
+      cadena.push(document, window);
+      return cadena;
+    })()`,
+    returnByValue: false,
+  });
+  const props = await a.cdp("Runtime.getProperties", { objectId: r.result.result.objectId, ownProperties: true });
+  const hallados = [];
+  for (const p of props.result.result) {
+    if (!/^\d+$/.test(p.name) || !p.value?.objectId) continue;
+    const ls = await a.cdp("DOMDebugger.getEventListeners", { objectId: p.value.objectId });
+    for (const l of ls.result?.listeners ?? []) {
+      if ((l.type === "wheel" || l.type === "touchmove") && !l.passive) hallados.push({ nodo: p.value.description, tipo: l.type });
+    }
+  }
+  return hallados;
+}
 
 async function piezas() {
   let a = await abrir("lider-trabajando", "fondo", 1400, 800);
   try {
+    const bloquean = await noPasivos(a, ".conv-zona");
+    ok(bloquean.length === 0, `sin oyentes wheel/touchmove no pasivos sobre los mensajes (${JSON.stringify(bloquean)})`);
+    const bloqueanLista = await noPasivos(a, ".lista");
+    ok(bloqueanLista.length === 0, `sin oyentes wheel/touchmove no pasivos sobre la barra lateral (${JSON.stringify(bloqueanLista)})`);
+
     await sobre(a, ".conv-zona ~ .caja-zona .techo-linea", "línea de lo que corre");
     await sobre(a, ".caja-zona .caja", "la caja de un renglón");
 
@@ -159,16 +191,53 @@ async function piezas() {
     await ventana(1800);
     await espera(400);
     await a.en(alMedio);
-    const m = await a.en(margen);
+    const m = await a.en(margen, "izq");
     const antes = await a.en(arriba);
     await a.rueda(m, -200);
-    ok(m.hay > 40 && (await a.en(arriba)) < antes - 100, "margen al costado de la caja: la rueda mueve el chat");
+    ok(m.hay > 40 && (await a.en(arriba)) < antes - 100, "margen izquierdo de la caja: la rueda mueve el chat");
+    await a.en(alMedio);
+    const mDer = await a.en(margen, "der");
+    const antesDer = await a.en(arriba);
+    await a.rueda(mDer, -200);
+    ok(mDer.hay > 40 && (await a.en(arriba)) < antesDer - 100, "margen derecho de la caja: la rueda mueve el chat");
     await ventana(1400);
     await espera(400);
 
     const antesCtrl = await a.en(arriba);
     await a.rueda(await a.en(centro, ".caja-zona .techo-linea"), -200, { modifiers: 2 });
     ok((await a.en(arriba)) === antesCtrl, "Ctrl+rueda no mueve el chat");
+
+    // Menú de comandos (`role="listbox"`) sobre la caja: la rueda no se la roba el chat.
+    await a.en(() => document.querySelector(".caja textarea").focus());
+    await a.cdp("Input.insertText", { text: "/" });
+    await espera(300);
+    const menuPt = await a.en(centro, '.caja-zona [role="listbox"]');
+    if (menuPt?.es) {
+      await a.en(alMedio);
+      const chatMenu0 = await a.en(arriba);
+      await a.rueda(menuPt, -200);
+      ok((await a.en(arriba)) === chatMenu0, "menú sobre la caja: la rueda no mueve el chat");
+    } else ok(false, `no abrió el menú de comandos (${JSON.stringify(menuPt)})`);
+    await a.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", windowsVirtualKeyCode: 27 });
+    await a.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", windowsVirtualKeyCode: 27 });
+    await a.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", windowsVirtualKeyCode: 8 });
+    await a.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", windowsVirtualKeyCode: 8 });
+    await espera(200);
+
+    // Un diálogo (`role="dialog"`) dentro de la zona de la caja tampoco pasa su rueda al chat.
+    await a.en(() => {
+      const d = document.createElement("div");
+      d.id = "prueba-dialogo-rueda";
+      d.setAttribute("role", "dialog");
+      d.style.cssText = "position:absolute;inset:0;z-index:30";
+      document.querySelector(".caja-zona").append(d);
+    });
+    await a.en(alMedio);
+    const dlgPt = await a.en(centro, "#prueba-dialogo-rueda");
+    const chatDlg0 = await a.en(arriba);
+    await a.rueda(dlgPt, -200);
+    ok(dlgPt?.es && (await a.en(arriba)) === chatDlg0, "diálogo sobre la caja: la rueda no mueve el chat");
+    await a.en(() => document.querySelector("#prueba-dialogo-rueda")?.remove());
 
     // La caja con muchas líneas se desplaza sola; en su tope, sigue el chat.
     await a.en(() => document.querySelector(".caja textarea").focus());

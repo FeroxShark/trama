@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { leToca, saltoEnPista, type Capa, type Rueda } from "../src/hilo/rueda-logica.ts";
 import { seguidor, seguir } from "../src/hilo/seguir.ts";
 
@@ -38,4 +40,14 @@ test("con la barra agarrada, lo que llega no mueve el chat", () => {
   const s = { ...seguidor(), pegado: false, top: 900, alto: 1000, agarrado: true };
   seguir(z, s);
   assert.equal(z.scrollTop, 900);
+});
+
+test("el oyente no pasivo de la rueda vive sólo en .caja-zona, nunca en el panel del chat", () => {
+  const ruedaTs = readFileSync(path.resolve(import.meta.dirname, "../src/hilo/rueda-chat.ts"), "utf8");
+  assert.doesNotMatch(ruedaTs, /\bpanel\.addEventListener\(\s*["']wheel["']/, "panel no debe llevar oyente wheel");
+  assert.doesNotMatch(ruedaTs, /\bz\.addEventListener\(\s*["']wheel["']/, ".conv-zona no debe llevar oyente wheel no pasivo");
+  assert.match(ruedaTs, /caja\?\.addEventListener\(\s*["']wheel["']\s*,\s*rueda\s*,\s*\{\s*passive:\s*false\s*\}/);
+  const barraCss = readFileSync(path.resolve(import.meta.dirname, "../src/hilo/barra-chat.css"), "utf8");
+  assert.match(barraCss, /\.caja-zona::before/);
+  assert.match(barraCss, /\.caja-zona::after/);
 });
