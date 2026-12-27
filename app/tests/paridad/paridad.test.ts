@@ -8,24 +8,24 @@ import { testPosix as test } from "../plataforma.ts";
 import { casos } from "./casos.ts";
 import { casosDeLaParte } from "./parte.ts";
 import type { Herramienta } from "./arnes.ts";
-import { comandoB, comandoOriginal, correr, diferencias, tsDe } from "./arnes.ts";
+import { comandoB, comandoOriginal, correrAsync, diferencias, tsDe } from "./arnes.ts";
 
 const filtro = process.env.TRAMA_PARIDAD_SOLO;
 const herramientas = process.env.TRAMA_PARIDAD_HERRAMIENTA?.split(",").map((h) => h.trim()).filter(Boolean);
 
 const pedidos = casos.filter((c) => (!filtro || c.nombre.includes(filtro)) && (!herramientas || herramientas.includes(c.herramienta!)));
 for (const caso of casosDeLaParte(pedidos, process.env.TRAMA_PARIDAD_PARTE)) {
-  test(`paridad: ${caso.nombre}`, { timeout: 300_000 }, () => {
+  test(`paridad: ${caso.nombre}`, { timeout: 300_000 }, async () => {
     const h = caso.herramienta;
     assert.ok(h && h !== "pa", "un caso de paridad lleva `herramienta`: el `pa` entero no tiene segunda implementación acá");
     const [comandoA, comandoBDe] = [comandoOriginal(h), comandoB(process.env, h) ?? tsDe(h)];
     assert.notDeepEqual(comandoBDe, comandoA, "se estaría comparando el original contra sí mismo");
-    const a = correr(caso, comandoA);
+    // A y B corren en sandboxes separados: lanzarlos a la vez corta a la mitad las esperas de cada caso (p. ej. 30 s + 30 s).
+    const [a, b] = await Promise.all([correrAsync(caso, comandoA), correrAsync(caso, comandoBDe)]);
     const esperado = caso.pasos ? caso.pasos.map((p) => p.rc) : [caso.rc];
     esperado.forEach((rc, i) => {
       if (rc !== undefined) assert.equal(a.pasos[i]?.rc, rc, `el original dio otro código en el paso ${i + 1}: ${a.pasos[i]?.stderr}`);
     });
-    const b = correr(caso, comandoBDe);
     // el caso puede divergir a propósito del original (el bash está congelado): entonces no se compara el argv de claude.
     const dif = diferencias(a, b, { herramienta: h, json: !!caso.salidaJson, ignorar: [...(caso.divergencia ? ["argv" as const] : []), ...(caso.divergenciaSalida ? ["salida" as const] : []), ...(caso.divergenciaEstado ? ["estado" as const] : []), ...(caso.divergenciaPasos ? ["pasos" as const] : [])] });
     assert.equal(dif, "", `A (original) y B difieren:\n${dif}`);

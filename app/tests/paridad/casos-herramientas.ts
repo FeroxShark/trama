@@ -241,7 +241,22 @@ const transcriptDemo = (c: Contexto, sid: string, texto: string, mtime: number) 
   return f;
 };
 
+// Los casos con espera real (`ver: el transcript no aparece`, 30 s, y los `verCon`, 2 s) van primero: al repartir `paridad.test.ts`
+// en partes por módulo (`k % n === i`), el más lento arranca siempre en la parte 0 y los de 2 s se reparten entre las demás.
 const casosWorkers: Caso[] = [
+  { ...wk("ver: el transcript no aparece", ["ver"], 1, (c) => running(c, { slug: "demo", transcript: path.join(c.aux, "no-aparece.jsonl") })), env: {} },
+  verCon("claude (--todo)", "claude-prueba", jsonl(CLAUDE_JSONL)),
+  verCon("claude desde el inicio de la corrida", "claude-prueba", jsonl(CLAUDE_JSONL), []),
+  verCon("claude con una línea rota (jq corta ahí)", "claude-prueba", jsonl(CLAUDE_JSONL.slice(0, 2)) + "{roto\n" + jsonl(CLAUDE_JSONL.slice(2))),
+  verCon("claude con un tipo inesperado (jq corta ahí)", "claude-prueba", jsonl(CLAUDE_JSONL.slice(0, 2)) + jsonl([{ type: "assistant", message: { content: [{ type: "text", text: 5 }] } }]) + jsonl(CLAUDE_JSONL.slice(2))),
+  verCon("agy", "agy:prueba", jsonl(AGY) + "no es json\n"),
+  verCon("codex", "codex:prueba", jsonl(CODEX)),
+  verCon("dsh", "dsh:prueba", jsonl(DSH)),
+  verCon("opencode", "opencode:prueba", jsonl(OPENCODE)),
+  verCon("formato por la primera línea (codex sin modelo conocido)", "otro", jsonl(CODEX)),
+  verCon("formato por la primera línea (agy)", "otro", jsonl(AGY)),
+  verCon("formato por la primera línea (dsh)", "otro", jsonl(DSH)),
+  verCon("formato por la primera línea (opencode)", "otro", jsonl(OPENCODE)),
   wk("--help", ["--help"], 0),
   wk("-h", ["-h"], 0),
   wk("ayuda", ["ayuda"], 0),
@@ -274,19 +289,6 @@ const casosWorkers: Caso[] = [
   wk("ver: varios workers sin decir cuál", ["ver"], 1, variosWorkers),
   wk("ver: dos writers en el mismo proyecto", ["ver", "demo"], 1, (c) => { running(c, { slug: "demo", id: "a1", puesto: "1" }); running(c, { slug: "demo", archivo: "demo.2.running", id: "a2", puesto: "2" }); }),
   wk("ver: .running sin transcript", ["ver"], 1, (c) => running(c, { slug: "demo" })),
-  { ...wk("ver: el transcript no aparece", ["ver"], 1, (c) => running(c, { slug: "demo", transcript: path.join(c.aux, "no-aparece.jsonl") })), env: {} },
-  verCon("claude (--todo)", "claude-prueba", jsonl(CLAUDE_JSONL)),
-  verCon("claude desde el inicio de la corrida", "claude-prueba", jsonl(CLAUDE_JSONL), []),
-  verCon("claude con una línea rota (jq corta ahí)", "claude-prueba", jsonl(CLAUDE_JSONL.slice(0, 2)) + "{roto\n" + jsonl(CLAUDE_JSONL.slice(2))),
-  verCon("claude con un tipo inesperado (jq corta ahí)", "claude-prueba", jsonl(CLAUDE_JSONL.slice(0, 2)) + jsonl([{ type: "assistant", message: { content: [{ type: "text", text: 5 }] } }]) + jsonl(CLAUDE_JSONL.slice(2))),
-  verCon("agy", "agy:prueba", jsonl(AGY) + "no es json\n"),
-  verCon("codex", "codex:prueba", jsonl(CODEX)),
-  verCon("dsh", "dsh:prueba", jsonl(DSH)),
-  verCon("opencode", "opencode:prueba", jsonl(OPENCODE)),
-  verCon("formato por la primera línea (codex sin modelo conocido)", "otro", jsonl(CODEX)),
-  verCon("formato por la primera línea (agy)", "otro", jsonl(AGY)),
-  verCon("formato por la primera línea (dsh)", "otro", jsonl(DSH)),
-  verCon("formato por la primera línea (opencode)", "otro", jsonl(OPENCODE)),
   wk("ultimo: sin proyecto", ["ultimo"], 2),
   wk("ultimo: proyecto que no existe", ["ultimo", "fantasma"], 1),
   wk("ultimo: sin transcripts", ["ultimo", "demo"], 1),
@@ -343,4 +345,4 @@ const casosCarcasaNativa: Caso[] = [
   })),
 ];
 
-export const casosHerramientas: Caso[] = [...casosRuta, ...casosEstado, ...casosWorkers, ...casosCarcasaNativa];
+export const casosHerramientas: Caso[] = [...casosWorkers, ...casosRuta, ...casosEstado, ...casosCarcasaNativa];

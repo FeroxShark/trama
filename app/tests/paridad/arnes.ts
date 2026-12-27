@@ -1,7 +1,7 @@
 // Arnés de paridad: corre un caso con el `pa` bash (motor/bin/pa) y con otro `pa` (TRAMA_PA_B), cada uno en su propio
 // sandbox (HOME, estado, registry y proyecto git en un tmp) con el claude falso headless (app/scripts/claude-falso.mjs),
 // y junta lo observable: stdout, stderr, código de salida, argv que recibió claude y archivos de estado escritos.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -111,7 +111,8 @@ export interface Resultado {
   estado: Record<string, string>;
 }
 
-const PREFIJOS_LIMPIOS = ["PA_", "TRAMA_", "HILOS_", "REPARTO_", "PROYECTOS_", "FALSO_", "CLAUDE"];
+// ANTIGRAVITY_: un worker de agy hereda ANTIGRAVITY_CSRF_TOKEN; el TS la filtra avisando por stderr y el bash congelado no.
+const PREFIJOS_LIMPIOS = ["PA_", "TRAMA_", "HILOS_", "REPARTO_", "PROYECTOS_", "FALSO_", "CLAUDE", "ANTIGRAVITY_"];
 
 /** Comando de la segunda implementación (TRAMA_PA_B para `pa`, TRAMA_PROYECTO_RUTA_B…): lista JSON o palabras separadas por espacios. null si no está. */
 export function comandoB(env = process.env, h: Herramienta = "pa"): string[] | null {
@@ -317,6 +318,29 @@ export function correr(caso: Caso, pa: string[], sandbox?: Contexto): Resultado 
   }
 }
 
+/** Igual que `correr`, pero sin bloquear el hilo: permite correr A (original) y B (TS) a la vez en sandboxes propios. */
+export async function correrAsync(caso: Caso, pa: string[], sandbox?: Contexto): Promise<Resultado> {
+  if (sandbox) return ejecutarAsync(caso, pa, sandbox);
+  const c = crearSandbox();
+  try {
+    return await ejecutarAsync(caso, pa, c);
+  } finally {
+    borrarSandbox(c);
+  }
+}
+
+function terminarResultado(caso: Caso, c: Contexto, r: Raices, res: Resultado): Resultado {
+  const log = path.join(c.raiz, "claude-argv.jsonl");
+  if (existsSync(log)) {
+    for (const l of readFileSync(log, "utf8").split("\n").filter(Boolean)) {
+      const j = JSON.parse(l) as { args: string[]; cwd?: string };
+      res.argvClaude.push(normalizarArgv(j.args, r));
+    }
+  }
+  res.estado = recolectarEstado(c.estado, [...IGNORAR_ESTADO, ...(caso.estadoIgnorar ?? [])], r);
+  return res;
+}
+
 function ejecutar(caso: Caso, pa: string[], c: Contexto): Resultado {
   const r: Raices = { tmp: [c.raiz] };
   caso.preparar?.(c);
@@ -329,15 +353,49 @@ function ejecutar(caso: Caso, pa: string[], c: Contexto): Resultado {
     res.pasos.push({ rc: s.status, stdout: normalizar(s.stdout ?? "", r), stderr: normalizar(s.stderr ?? "", r) });
     if (p.pausaMs) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, p.pausaMs);
   }
-  const log = path.join(c.raiz, "claude-argv.jsonl");
-  if (existsSync(log)) {
-    for (const l of readFileSync(log, "utf8").split("\n").filter(Boolean)) {
-      const j = JSON.parse(l) as { args: string[]; cwd?: string };
-      res.argvClaude.push(normalizarArgv(j.args, r));
-    }
+  return terminarResultado(caso, c, r, res);
+}
+
+function correrPasoAsync(cmd: string, args: string[], input: string, env: NodeJS.ProcessEnv): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    const hijo = spawn(cmd, args, { env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    let cerrado = false;
+    const fin = (status: number | null) => {
+      if (cerrado) return;
+      cerrado = true;
+      clearTimeout(reloj);
+      resolve({ status, stdout: Buffer.concat(out).toString("utf8"), stderr: Buffer.concat(err).toString("utf8") });
+    };
+    const reloj = setTimeout(() => { // espera-justificada: mismo tope de 120 s por paso que spawnSync
+      try {
+        hijo.kill("SIGTERM");
+      } catch {}
+    }, 120_000);
+    hijo.stdout.on("data", (d: Buffer) => out.push(d));
+    hijo.stderr.on("data", (d: Buffer) => err.push(d));
+    hijo.stdin.on("error", () => {});
+    hijo.stdin.end(input);
+    hijo.on("error", () => fin(null));
+    hijo.on("close", (status) => fin(status));
+  });
+}
+
+async function ejecutarAsync(caso: Caso, pa: string[], c: Contexto): Promise<Resultado> {
+  const r: Raices = { tmp: [c.raiz] };
+  caso.preparar?.(c);
+  const pasos = caso.pasos ?? [{ args: caso.args ?? [], env: caso.env, stdin: caso.stdin, rc: caso.rc }];
+  const res: Resultado = { pasos: [], argvClaude: [], estado: {} };
+  for (const p of pasos) {
+    const args = typeof p.args === "function" ? p.args(c) : p.args;
+    const dinamico = (e: Paso["env"]) => (typeof e === "function" ? e(c) : e);
+    const input = (typeof p.stdin === "function" ? p.stdin(c) : p.stdin) ?? "";
+    const s = await correrPasoAsync(pa[0]!, [...pa.slice(1), ...args], input, entorno(c, { ...dinamico(caso.env), ...dinamico(p.env) }));
+    res.pasos.push({ rc: s.status, stdout: normalizar(s.stdout, r), stderr: normalizar(s.stderr, r) });
+    if (p.pausaMs) await new Promise<void>((ok) => setTimeout(ok, p.pausaMs)); // espera-justificada: pausaMs declarada en el caso de paridad
   }
-  res.estado = recolectarEstado(c.estado, [...IGNORAR_ESTADO, ...(caso.estadoIgnorar ?? [])], r);
-  return res;
+  return terminarResultado(caso, c, r, res);
 }
 
 /** `autocompact` de un hilo (`pa --hilos --json`, última clave) sólo lo trae el TS (el bash está congelado; CTX-43): no se compara. */

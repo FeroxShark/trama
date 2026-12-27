@@ -91,7 +91,8 @@ const env = { ...process.env };
 for (const k of Object.keys(env)) {
   // NODE_TEST_CONTEXT: lo pone `node --test` en sus hijos; con él el `node --test` de cada archivo no corre nada.
   // TRAMA_LIDER_AGY: lo pone agy-puente.ts en líderes Gemini y fuerza `--async` en `pa`; si se filtra, rompe los tests de `pa`.
-  if (k.startsWith("PA_") || k === "TRAMA_LOCAL" || k === "TRAMA_LIDER_AGY" || k === "TRAMA_WORKERS_REMOTOS" || k === MARCA || k === "NODE_TEST_CONTEXT") delete env[k];
+  // ANTIGRAVITY_: un worker de agy hereda ANTIGRAVITY_CSRF_TOKEN; `entornoWorker` la filtraría avisando por stderr.
+  if (k.startsWith("PA_") || k.startsWith("ANTIGRAVITY_") || k === "TRAMA_LOCAL" || k === "TRAMA_LIDER_AGY" || k === "TRAMA_WORKERS_REMOTOS" || k === MARCA || k === "NODE_TEST_CONTEXT") delete env[k];
 }
 if (!PESADA) env.TRAMA_TURNO ||= "suelta";
 env.TRAMA_TEST_CEDER = paridad ? "1" : "0"; // los casos sincrónicos de la paridad informan a medida que terminan (aislar-pruebas.mjs)
@@ -180,10 +181,13 @@ const TECHO_MS = Math.max(TOPE_MS, Number(env.TRAMA_TEST_TECHO_S) * 1000 || TOPE
 /** Una línea de `node --test` que dice que un caso terminó: spec («✔ nombre (3ms)», «✖», «﹣») o TAP («ok 3 - nombre»). */
 const CASO = /^\s*(?:[✔✖﹣]|(?:not )?ok \d+ -) ?(.+)$/u;
 // Por hilos, por la memoria disponible y con techo: pasado ese número la suite casi no termina antes y cada archivo más suma
-// otros ~150 MB al pico.
-const MB_POR_ARCHIVO = 400;
-const MAX_PARALELO = 8;
+// otros ~150 MB al pico. En paridad cada parte corre A y B a la vez: 4 partes son hasta 8 procesos hijos, igual que `npm test`.
+const MB_POR_ARCHIVO = paridad ? 600 : 400;
+const MAX_PARALELO = paridad ? 4 : 8;
 const PARALELO = Math.max(1, Number(env.TRAMA_TEST_PARALELO) || paraleloPorMemoria(Math.max(1, Math.min(MAX_PARALELO, (os.availableParallelism?.() ?? os.cpus().length) - 1)), MB_POR_ARCHIVO));
+// `paridad.test.ts` concentra >1200 casos en un solo archivo: repartirlo en 16 partes (con la 0 primero, que trae el caso de 30 s)
+// evita que quede un único proceso corriendo minutos solo, y deja que los 4 obreros terminen parejos sin sobrecargar la máquina.
+const PARTES_PARIDAD = 16;
 const extra = process.argv.slice(2).filter((a) => a !== "--paridad" && !esRutaDeTest(a));
 
 /** Linux: los pids cuyo entorno cumple `coincide` (los hijos heredan la marca; un zombie no tiene entorno). */
@@ -326,13 +330,14 @@ process.on("exit", () => {
 });
 
 let seq = 0;
-/** Corre un archivo; devuelve { archivo, codigo, colgado, sobraron, salida }; `colgado`: por qué se cortó, o "". `sobraron`: procesos suyos que seguían vivos al salir (se mataron). */
-function correr(archivo) {
+/** Corre un archivo (o una parte de paridad.test.ts); devuelve { etiqueta, codigo, colgado, sobraron, salida }; `colgado`: por qué se cortó, o "". `sobraron`: procesos suyos que seguían vivos al salir (se mataron). */
+function correr({ archivo, parte, etiqueta }) {
   return new Promise((resolve) => {
     const clave = `${process.pid}:${++seq}`;
     // Sin --test-timeout: el corte es sólo el de abajo (`sinCasos` y `techo`), con el archivo vivo y el árbol entero. En Node 22 esa opción
     // cuenta para el archivo completo aunque avance, y lo que corta node sale 1 en vez de 124 y deja huérfanos a sus nietos.
     const envArchivo = { ...env, TABLERO_PANEL: "0", TABLERO_PANEL_URL: "http://127.0.0.1:9", [MARCA]: clave }; // los tests nunca hablan con el panel real del Dell (sólo el de tablero-decisiones, con su servidor falso)
+    if (parte) envArchivo.TRAMA_PARIDAD_PARTE = parte;
     if (rutaClaude && PRUEBAS_CLAUDE_REAL.has(path.basename(archivo))) {
       envArchivo.HILOS_CLAUDE = rutaClaude;
       envArchivo.HILOS_AISLAR_PERMITE = [envArchivo.HILOS_AISLAR_PERMITE, ...permisosClaude].filter(Boolean).join(path.delimiter);
@@ -380,11 +385,11 @@ function correr(archivo) {
       // En Windows sólo se avisa: un hijo que todavía la tiene abierta no deja borrarla.
       const quedo = colgado ? [] : sobrasEn(temporal);
       if (quedo.length) {
-        trozos.push(Buffer.from(`\n##[${POSIX ? "error" : "warning"}]${archivo}: dejó sin borrar ${quedo.length} carpeta(s) temporal(es): ${quedo.slice(0, 5).join(", ")} (scripts/temporales.mjs)\n`));
+        trozos.push(Buffer.from(`\n##[${POSIX ? "error" : "warning"}]${etiqueta}: dejó sin borrar ${quedo.length} carpeta(s) temporal(es): ${quedo.slice(0, 5).join(", ")} (scripts/temporales.mjs)\n`));
         if (POSIX) codigo ||= 1;
       }
       borrar(temporal);
-      resolve({ archivo, codigo, colgado, sobraron, salida: Buffer.concat(trozos).toString("utf8") });
+      resolve({ etiqueta, codigo, colgado, sobraron, salida: Buffer.concat(trozos).toString("utf8") });
     };
     const cortar = (motivo) => {
       if (listo) return;
@@ -418,12 +423,18 @@ function correr(archivo) {
 }
 
 // Los de más de ~40 s, de mayor a menor. Es sólo el orden: uno que falte o ya no exista no cambia qué corre.
-const LARGOS = ["destructive-guard", "pa-fases", "pa-orquestacion", "reglas-worker", "encierro-lector", "reparto-agresivo", "hooks-mjs", "lectura-permitida", "reparto-aa", "grok-motor", "cli-pa-punta", "hooks-frenan", "pa-autocompact", "reparto-entra"];
+const LARGOS = ["paridad", "destructive-guard", "pa-fases", "pa-orquestacion", "reglas-worker", "encierro-lector", "reparto-agresivo", "hooks-mjs", "lectura-permitida", "reparto-aa", "grok-motor", "cli-pa-punta", "hooks-frenan", "pa-autocompact", "reparto-entra"];
 const puesto = (f) => {
   const i = LARGOS.indexOf(path.basename(f, ".test.ts"));
   return i < 0 ? LARGOS.length : i;
 };
-const cola = archivos.toSorted((a, b) => puesto(a) - puesto(b));
+const repartirParidad = paridad && !process.env.TRAMA_TEST_DIR && !env.TRAMA_PARIDAD_PARTE && !env.TRAMA_PARIDAD_SOLO && !env.TRAMA_PARIDAD_HERRAMIENTA && PARALELO > 1;
+const trabajos = archivos.toSorted((a, b) => puesto(a) - puesto(b)).flatMap((archivo) =>
+  repartirParidad && path.basename(archivo) === "paridad.test.ts"
+    ? Array.from({ length: PARTES_PARIDAD }, (_, i) => ({ archivo, parte: `${i}/${PARTES_PARIDAD}`, etiqueta: `${archivo} (${i + 1}/${PARTES_PARIDAD})` }))
+    : [{ archivo, parte: undefined, etiqueta: archivo }],
+);
+const cola = [...trabajos];
 const fallas = [];
 const totales = { tests: 0, pass: 0, fail: 0, cancelled: 0, skipped: 0 };
 /** Suma los «# pass 3» (TAP) o «ℹ pass 3» (spec) que imprime cada node --test, para dar un total como antes. */
@@ -441,17 +452,17 @@ async function obrero() {
     sumar(r.salida);
     const mal = r.colgado || r.codigo !== 0;
     process.stdout.write(r.salida);
-    if (r.colgado) process.stdout.write(`\n##[error]${r.archivo}: ${r.colgado}\n`);
+    if (r.colgado) process.stdout.write(`\n##[error]${r.etiqueta}: ${r.colgado}\n`);
     // Lo que quedó vivo al salir el archivo ya se mató: se avisa, no falla (algunos tests dejan un hijo sin esperarlo).
-    if (r.sobraron) process.stdout.write(`\n##[warning]${r.archivo}: dejó ${r.sobraron} proceso(s) vivo(s); se mataron\n`);
-    if (mal) fallas.push(r.colgado ? `${r.archivo} (colgado)` : r.archivo);
-    process.stdout.write(`${mal ? "✖" : "✔"} [${hechos}/${archivos.length}] ${r.archivo}\n`);
+    if (r.sobraron) process.stdout.write(`\n##[warning]${r.etiqueta}: dejó ${r.sobraron} proceso(s) vivo(s); se mataron\n`);
+    if (mal) fallas.push(r.colgado ? `${r.etiqueta} (colgado)` : r.etiqueta);
+    process.stdout.write(`${mal ? "✖" : "✔"} [${hechos}/${trabajos.length}] ${r.etiqueta}\n`);
   }
 }
-await Promise.all(Array.from({ length: Math.min(PARALELO, archivos.length) }, obrero));
+await Promise.all(Array.from({ length: Math.min(PARALELO, trabajos.length) }, obrero));
 
 console.log(`\n${PARALELO} archivos a la vez`);
-console.log(`${archivos.length - fallas.length}/${archivos.length} archivos sin fallas`);
+console.log(`${trabajos.length - fallas.length}/${trabajos.length} archivos sin fallas`);
 console.log(Object.entries(totales).map(([k, v]) => `# ${k} ${v}`).join("\n"));
 if (fallas.length) {
   console.log(`Con fallas:\n  ${fallas.join("\n  ")}`);

@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import type { Contexto } from "./paridad/arnes.ts";
+import { casos } from "./paridad/casos.ts";
 import { casosMedicion } from "./paridad/casos-medicion.ts";
 import { casosDeLaParte } from "./paridad/parte.ts";
 
@@ -17,6 +18,18 @@ test("las partes cubren todos los casos una sola vez; una que no existe, mal esc
   for (const mal of ["3", "a/8", "1/0", "-1/8"]) assert.throws(() => casosDeLaParte(casos, mal), /no se entiende/, mal);
   assert.throws(() => casosDeLaParte([1, 2], "5/8"), /no tiene casos/);
   assert.throws(() => casosDeLaParte([], undefined), /ningún caso coincide/);
+});
+
+test("repartir `casos` en 16 partes corre todos los casos una sola vez y deja el más lento en la parte 0", () => {
+  const repartidos = Array.from({ length: 16 }, (_, i) => casosDeLaParte(casos, `${i}/16`));
+  assert.equal(repartidos.flat().length, casos.length);
+  assert.equal(new Set(repartidos.flat()).size, casos.length);
+  assert.equal(repartidos[0]?.[0]?.nombre, "workers: ver: el transcript no aparece");
+  assert.equal(
+    repartidos[0]!.filter((c) => c.nombre.startsWith("workers: ver ")).length,
+    0,
+    "la parte 0 ya tiene la espera de 30 s: no suma las de 2 s de workers: ver",
+  );
 });
 
 test("los datos de bien-auto no dependen del segundo en que se arman", (t) => {
