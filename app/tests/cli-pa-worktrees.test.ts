@@ -14,6 +14,8 @@ import {
   adoptarHuerfanas,
   archivosAjenos,
   desenlazarCaches,
+  borrarRamaVacia,
+  suciosDe as suciosDeWorktrees,
   dirsDeBuild,
   enlazarCaches,
   escapar,
@@ -1088,4 +1090,91 @@ testPosix("claves: la clave sumada con otros fines de línea también sale del d
   assert.equal(readFileSync(path.join(s.state, "demo", "claves-apartadas", s.apartadas()[0]), "utf8"), "CLAVE=inventada\n");
   assert.equal(readFileSync(path.join(s.ruta, ".env"), "utf8"), "CLAVE=inventada\r\n");
   assert.doesNotMatch(s.err(), /inventada/);
+});
+
+testPosix("claves: un enlace `.env` versionado en la rama vieja del puesto no frena una corrida cuya rama no lo tiene", async () => {
+  for (const rel of ["conf/.env", ".env"]) {
+    const s = await conPuesto();
+    const deAfuera = path.join(s.raiz, "claves-de-afuera");
+    writeFileSync(deAfuera, "CLAVE=inventada\n");
+    const base = s.git(s.wt, "rev-parse", "HEAD").stdout.trim();
+    mkdirSync(path.dirname(path.join(s.wt, rel)), { recursive: true });
+    symlinkSync(deAfuera, path.join(s.wt, rel));
+    s.git(s.wt, "add", "-f", rel);
+    s.git(s.wt, "commit", "-q", "-m", "enlace");
+    s.poner("trabajo.txt", "sin commitear\n");
+    writeFileSync(path.join(s.state, "demo", "t1.corrida"), `ruta_trabajo=${s.wt}\nrama=pa/demo/t1\nbase=${base}\npuesto=1\n`);
+
+    const nueva = await prepararWorktree(s.afuera(), "", "1");
+    assert.equal(nueva.codigo, 0, s.err());
+    assert.equal(hay(path.join(s.wt, rel)), false);
+    assert.equal(s.git(s.wt, "show", "pa/demo/t1:trabajo.txt").stdout, "sin commitear\n");
+    assert.equal(s.git(s.wt, "show", `pa/demo/t1:${rel}`).stdout, deAfuera);
+
+    // la que arranca sobre esa rama sí lo tiene: la última mirada la frena
+    const retoma = await prepararWorktree(s.proy("t3", "codex", "codex:inventado"), "t1", "1");
+    assert.equal(retoma.codigo, 87, rel);
+    assert.equal(readlinkSync(path.join(s.wt, rel)), deAfuera);
+    assert.match(s.err(), /no arranco codex:inventado/);
+    assert.doesNotMatch(s.err(), /inventada/);
+  }
+});
+
+/** `armar` con la carpeta de estado detrás de un enlace, como `/home` en Fedora Atomic. */
+function armarConEstadoEnlazado() {
+  const s = armar();
+  renameSync(s.state, `${s.state}-real`);
+  symlinkSync(`${s.state}-real`, s.state);
+  return s;
+}
+
+testPosix("claves: con el estado detrás de un enlace, un `.env` versionado que apunta adentro no se toma por externo", async () => {
+  const s = armarConEstadoEnlazado();
+  const { rutaTrabajo: wt } = await prepararWorktree(s.proy("t1"), "", "1");
+  for (const d of ["conf", "apps"]) mkdirSync(path.join(wt, d));
+  writeFileSync(path.join(wt, "conf", ".env"), "CLAVE=de-muestra\n");
+  symlinkSync("../conf/.env", path.join(wt, "apps", ".env"));
+  s.git(wt, "add", "-f", "conf/.env", "apps/.env");
+  s.git(wt, "commit", "-q", "-m", "enlace");
+  assert.equal(await desenlazarCaches(s.proy("t2", "codex", "codex:inventado"), wt), true, s.err());
+  assert.equal(readlinkSync(path.join(wt, "apps", ".env")), "../conf/.env");
+});
+
+testPosix("con el estado detrás de un enlace, un enlace interno sin commitear es trabajo: se cuenta, no se poda y entra en el huérfano", async () => {
+  const s = armarConEstadoEnlazado();
+  const { rutaTrabajo: wt, rama } = await prepararWorktree(s.proy("t1"), "", "1");
+  symlinkSync(".gitignore", path.join(wt, "interno"));
+  assert.deepEqual(await suciosDeWorktrees(s.proy("t1"), wt), ["?? interno"]);
+  assert.equal(await borrarRamaVacia(s.proy("t1"), rama), false);
+  assert.equal((await prepararWorktree(s.proy("t2"), "", "1")).codigo, 0, s.err());
+  assert.equal(s.git(wt, "show", `${rama}:interno`).stdout, ".gitignore");
+});
+
+testPosix("claves: al retomar se sabe qué archivos suyos se apartaron", async () => {
+  const s = await conPuesto();
+  const base = s.git(s.wt, "rev-parse", "HEAD").stdout.trim();
+  const corrida = (id: string, rama: string, inicio: number) =>
+    writeFileSync(path.join(s.state, "demo", `${id}.corrida`), `ruta_trabajo=${s.wt}\nrama=${rama}\nbase=${base}\npuesto=1\ninicio=${inicio}\n`);
+  s.versionar("trabajo.txt", "hecho\n");
+  corrida("t1", "pa/demo/t1", 1);
+  s.poner(".env.test");
+  s.poner("conf/.env.local");
+  const t = await prepararWorktree(s.afuera(), "t1", "1");
+  assert.equal(t.codigo, 0, s.err());
+  assert.deepEqual([...(t.clavesApartadas ?? [])].sort(), [".env.test", "conf/.env.local"]);
+
+  // sin nada que apartar, el dato no va
+  corrida("t2", "pa/demo/t1", 2);
+  assert.equal((await prepararWorktree(s.proy("t3", "codex", "codex:inventado"), "t2", "1")).clavesApartadas, undefined);
+
+  // en el puesto trabajó después otra rama: lo que haya no es suyo
+  corrida("otro", "pa/demo/otro", 3);
+  s.poner(".env.test");
+  const ajeno = await prepararWorktree(s.proy("t4", "codex", "codex:inventado"), "t2", "1");
+  assert.equal(ajeno.codigo, 0, s.err());
+  assert.equal(ajeno.clavesApartadas, undefined);
+
+  // una corrida nueva no retoma nada
+  s.poner(".env.test");
+  assert.equal((await prepararWorktree(s.proy("t5", "codex", "codex:inventado"), "", "1")).clavesApartadas, undefined);
 });

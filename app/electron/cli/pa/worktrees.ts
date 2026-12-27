@@ -239,6 +239,9 @@ const adentro = (pa: Pa, p: string, dir: string) => {
   return pa.plat === "win32" ? p.toLowerCase().startsWith((dir + sep).toLowerCase()) : p.startsWith(dir + sep);
 };
 
+/** `adentro` para una ruta ya resuelta: el puesto también se resuelve, porque a la carpeta de estado se puede llegar por un enlace. */
+const enPuesto = (pa: Pa, resuelta: string, wt: string) => adentro(pa, resuelta, real(wt) || wt);
+
 /**
  * `sucios_de`: las líneas de `git status --porcelain` que son trabajo, sin los symlinks sueltos que apuntan fuera del repo (cachés
  * enlazados) ni, en un worktree de pa, los dirs de build sueltos.
@@ -253,7 +256,7 @@ export async function suciosDe(x: Proyecto, ruta: string): Promise<string[]> {
     if (build.size && (await soloDeFuera((a) => g(x, ruta, a), l, p, build))) continue;
     if (l.startsWith("??") && esLink(path.join(ruta, p.replace(/\/$/, "")))) {
       const resuelto = real(path.join(ruta, p.replace(/\/$/, "")));
-      if (resuelto && !adentro(x.pa, resuelto, ruta)) continue;
+      if (resuelto && !enPuesto(x.pa, resuelto, ruta)) continue;
     }
     out.push(l);
   }
@@ -512,11 +515,12 @@ async function clavesSueltas(x: Proyecto, wt: string): Promise<string[]> {
  * `settings.local.json` que no coincide con ninguno, si el modelo de `x` corre afuera, se aparta a la carpeta de estado (también los
  * de `clavesSueltas`: `.env.*` y los de las subcarpetas). Con `soloSecretos`, sólo `.env`, `CLAUDE.local.md` y
  * `.claude/settings.local.json` (los node_modules y `.venv` quedan): para un modelo que corre afuera sin tocar HEAD. Nunca en el
- * tree principal: ahí están los originales.
+ * tree principal: ahí están los originales. Con `antesDeCambiar` (el puesto todavía está en la rama vieja) un enlace versionado que
+ * apunta afuera no frena: la rama nueva puede no tenerlo, y la última mirada lo ve si lo tiene. En `apartados` anota lo que apartó.
  *
  * false = a ese modelo le quedaría a la vista un archivo de claves que no se pudo sacar: no hay que arrancarlo.
  */
-export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o: { soloSecretos?: boolean } = {}): Promise<boolean> {
+export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o: { soloSecretos?: boolean; antesDeCambiar?: boolean; apartados?: string[] } = {}): Promise<boolean> {
   if (path.resolve(wt) === path.resolve(ppal) || (real(wt) && real(wt) === real(ppal))) return true;
   for (const rel of o.soloSecretos ? [] : nodeModules(wt, "link")) {
     try {
@@ -576,7 +580,7 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
         // uno versionado no se borra (quedaría la baja en git). El que puso `pa`, al original, sale siempre
         if (conClaves && readlinkSync(p) !== path.join(ppal, f) && (await esDelRepo(x, wt, rel))) {
           const destino = real(p); // "" si no llega a nada: no muestra nada
-          if (destino && !adentro(x.pa, destino, wt))
+          if (destino && !o.antesDeCambiar && !enPuesto(x.pa, destino, wt))
             noSale("es un enlace versionado que apunta afuera del puesto", ` Para seguir, lanzalo con un modelo de Claude, o sacá del proyecto el enlace \`${f}\`.`);
           continue;
         }
@@ -600,6 +604,7 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
         // del índice. No se compara con el original, que git pudo guardar con otros fines de línea
         if (hayAlgo(p) && !(await comoEnLaOtraPunta(x, wt, rel))) {
           const donde = apartarArchivo(x.dir, wt, rel);
+          o.apartados?.push(f);
           x.pa.io.err(`pa: ${f} de ${path.basename(wt)} tenía sumado al índice algo que no trae la otra rama: lo aparté a ${donde} para que ${quien} no lo lea.\n`);
           await fueraDelIndice();
         }
@@ -612,6 +617,7 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
       if (esCopia()) unlinkSync(p);
       else if (afuera && conClaves) {
         const donde = apartarArchivo(x.dir, wt, rel);
+        o.apartados?.push(f);
         x.pa.io.err(`pa: ${f} de ${path.basename(wt)} no es igual al del proyecto: lo aparté a ${donde} para que ${quien} no lo lea.\n`);
       } else continue;
       // si estaba sumado al índice, también sale de ahí
@@ -630,7 +636,7 @@ export async function excluirSymlinksExternos(x: Proyecto, wt: string): Promise<
     const modo = (await g(x, wt, ["ls-files", "-s", "--", p])).salida.split(" ")[0];
     if (modo !== "120000") continue;
     const resuelto = real(path.join(wt, p));
-    if (!resuelto || !adentro(x.pa, resuelto, wt)) {
+    if (!resuelto || !enPuesto(x.pa, resuelto, wt)) {
       await g(x, wt, ["reset", "-q", "--", p]);
       x.pa.io.err(`pa: OJO: '${p}' es un symlink que apunta fuera del worktree (${resuelto}); no lo commiteo.\n`);
     }
@@ -904,14 +910,14 @@ export async function guardarPuntaSuelta(x: Pick<Proyecto, "pa" | "proyecto" | "
  * estaba (o en `pa/<slug>/huerfano-<ts>` si estaba en HEAD suelto), sin dirs de build ni symlinks externos. Requiere el candado
  * de git.
  */
-export async function commitearHuerfano(x: Proyecto, wt: string): Promise<boolean> {
+export async function commitearHuerfano(x: Proyecto, wt: string, apartados?: string[]): Promise<boolean> {
   const medias = await aMediasEnPuesto(x, wt);
   if (medias) {
     x.pa.io.err(`pa: el worktree ${path.basename(wt)} ${porqueAMedias(x, wt, medias)}\n`);
     return false;
   }
   if (!(await guardarPuntaSuelta(x, wt, x.ts || `${fechaId()}-${process.pid}`))) return false;
-  if (!(await desenlazarCaches(x, wt))) return false;
+  if (!(await desenlazarCaches(x, wt, x.ruta, { antesDeCambiar: true, apartados }))) return false;
   const git = async (a: string[], extra?: Record<string, string>) => {
     const r = await g(x, wt, a, extra);
     return { codigo: r.codigo, salida: r.salida };
@@ -1083,6 +1089,8 @@ export interface Trabajo {
   aMedias?: string;
   /** Al retomar: las carpetas enormes que esa rama dejó sin commitear y ya no están en el puesto (rescate.ts). */
   apartadas?: Apartada[];
+  /** Al retomar: los archivos de claves de esa rama que `pa` apartó del puesto. Sólo los nombres. */
+  clavesApartadas?: string[];
 }
 
 /** El renglón con el porqué de git (un archivo suelto del puesto que la rama principal ya trae, por ejemplo). */
@@ -1124,7 +1132,11 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
     // Lo que la corrida que se retoma dejó a medias es suyo: entra como está, sin commitear ni cambiar de rama.
     const medias = await aMediasEnPuesto(x, wt);
     const suya = medias && esDeLaRetomada(x, medias, retomada) ? medias : null;
-    if (!suya && !(await commitearHuerfano(x, wt))) return await fallo("pa: NO corro en el tree principal ni sobre ese trabajo sin guardar.\n");
+    // Lo que quedó suelto es de la rama que trabajó último en el puesto: sólo si es la que se retoma, lo que se aparte es del worker.
+    const ramaRetomada = retomada ? leerCampo(path.join(x.dir, `${retomada}.corrida`), "rama") : "";
+    const sonSuyas = Boolean(suya) || (ramaRetomada !== "" && ultimaRamaDelPuesto(x, wt) === ramaRetomada);
+    const apartados: string[] = [];
+    if (!suya && !(await commitearHuerfano(x, wt, apartados))) return await fallo("pa: NO corro en el tree principal ni sobre ese trabajo sin guardar.\n");
     // Al retomar no se sabe si son de esa misma corrida. Los que comparte `pa` con el tree principal no se nombran.
     const clavesAjenas = retomada ? [] : ((await clavesNuevas((a) => g(x, wt, a), wt)) ?? []).filter((c) => !esLink(path.join(wt, c)) && !esCopiaDe(path.join(x.ruta, c), path.join(wt, c)));
     let rama: string;
@@ -1174,16 +1186,29 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
     await podarRamasVaciasDeProyecto(x, { tieneGitLock: true, excluirRama: rama, puestoTomado: puesto }).catch(() => {});
     // Última mirada antes de dar el puesto por listo: a medias no corrió commitearHuerfano, y el checkout puede traer lo que no estaba
     // (un `.claude` versionado como enlace hacia afuera). No toca HEAD.
-    if (!llevaSecretos(x.motor, x.modelo) && !(await desenlazarCaches(x, wt, x.ruta, { soloSecretos: true }))) return await fallo("pa: NO corro en el tree principal.\n");
+    if (!llevaSecretos(x.motor, x.modelo) && !(await desenlazarCaches(x, wt, x.ruta, { soloSecretos: true, apartados }))) return await fallo("pa: NO corro en el tree principal.\n");
     await candado.liberar();
     const { cargoTargetDir } = enlazarCaches(x, x.ruta, wt);
     compartirMemoria(x, x.ruta, wt);
     const deRama = retomada ? leerCampo(path.join(x.dir, `${retomada}.corrida`), "rama") : "";
     const apartadas = deRama ? apartadasDeRama(x.dir, deRama) : [];
-    return { codigo: 0, rutaTrabajo: wt, rama, base, usaWorktree: true, cargoTargetDir, clavesAjenas: clavesAjenas.filter((c) => hayAlgo(path.join(wt, c))), ...(suya ? { aMedias: suya.que } : null), ...(apartadas.length ? { apartadas } : null) };
+    return { codigo: 0, rutaTrabajo: wt, rama, base, usaWorktree: true, cargoTargetDir, clavesAjenas: clavesAjenas.filter((c) => hayAlgo(path.join(wt, c))), ...(suya ? { aMedias: suya.que } : null), ...(apartadas.length ? { apartadas } : null), ...(sonSuyas && apartados.length ? { clavesApartadas: apartados } : null) };
   } finally {
     await candado.liberar();
   }
+}
+
+/** La rama de la última corrida que trabajó en ese puesto, sin contar la de `x`. */
+function ultimaRamaDelPuesto(x: Proyecto, wt: string): string {
+  let ultima = { inicio: 0, rama: "" };
+  for (const n of readdirSync(x.dir).sort()) {
+    if (!n.endsWith(".corrida") || n === `${x.ts}.corrida`) continue;
+    const c = path.join(x.dir, n);
+    if (!mismaRuta(x.pa, leerCampo(c, "ruta_trabajo"), wt)) continue;
+    const inicio = Number(leerCampo(c, "inicio")) || 0;
+    if (inicio >= ultima.inicio) ultima = { inicio, rama: leerCampo(c, "rama") };
+  }
+  return ultima.rama;
 }
 
 /** ¿La corrida que se retoma todavía tiene rama a la que volver? (Existe, o es una vacía que `pa` borró y se recrea.) */
@@ -1297,7 +1322,7 @@ async function worktreeLimpio(x: Proyecto, wt: string): Promise<boolean> {
     if (build.size && (await soloDeFuera((a) => g(x, wt, a), l, rutaPorcelain(l), build))) continue;
     if (l.startsWith("??") && esLink(path.join(wt, p))) {
       const resuelto = real(path.join(wt, p));
-      if (resuelto && !adentro(x.pa, resuelto, wt)) continue;
+      if (resuelto && !enPuesto(x.pa, resuelto, wt)) continue;
     }
     return false;
   }
