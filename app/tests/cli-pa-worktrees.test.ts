@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { testPosix } from "./plataforma.ts";
@@ -564,4 +564,108 @@ testPosix("desenlazar: saca los enlaces y, en Windows, el .env que quedó como h
   await desenlazarCaches(xw, t.rutaTrabajo);
   assert.equal(existsSync(path.join(t.rutaTrabajo, ".env")), false);
   assert.equal(existsSync(path.join(t.rutaTrabajo, "CLAUDE.local.md")), true);
+});
+
+// Archivos de claves que quedaron como archivo común en el worktree (Windows: hardlink o copia). Los valores son inventados.
+async function conCopiaDeClaves() {
+  const s = armar();
+  writeFileSync(path.join(s.ruta, ".env"), "CLAVE=inventada-1\n");
+  const t = await prepararWorktree(s.proy("t1"), "", "1");
+  const pw = { ...s.pa, plat: "win32" } as Pa;
+  const claude: Proyecto = { ...s.proy("t2"), pa: pw };
+  const afuera: Proyecto = { ...claude, motor: "codex", modelo: "codex:inventado" };
+  const copia = path.join(t.rutaTrabajo, ".env");
+  rmSync(copia, { force: true });
+  enlazarCaches(claude, s.ruta, t.rutaTrabajo);
+  const marcas = path.join(s.state, "demo", "marcas");
+  const apartadas = path.join(s.state, "demo", "claves-apartadas");
+  const listar = (d: string) => (existsSync(d) ? readdirSync(d).map((n) => path.join(d, n)) : []);
+  /** Como un editor: escribe otro archivo y lo renombra encima, así la copia del puesto queda vieja. */
+  const cambiarOriginal = (texto: string) => {
+    writeFileSync(path.join(s.ruta, ".env.nuevo"), texto);
+    renameSync(path.join(s.ruta, ".env.nuevo"), path.join(s.ruta, ".env"));
+  };
+  const original = () => readFileSync(path.join(s.ruta, ".env"), "utf8");
+  return { ...s, wt: t.rutaTrabajo, claude, afuera, copia, marcas: () => listar(marcas), apartadas: () => listar(apartadas), dirApartadas: apartadas, cambiarOriginal, original };
+}
+
+testPosix("claves: la marca queda fuera del worktree, 0600 y sin el contenido", async () => {
+  const s = await conCopiaDeClaves();
+  const [marca] = s.marcas();
+  assert.equal(s.marcas().length, 1);
+  assert.equal(statSync(marca).mode & 0o777, 0o600);
+  assert.doesNotMatch(readFileSync(marca, "utf8"), /inventada/);
+});
+
+testPosix("claves: la copia igual al original se saca y el original queda intacto", async () => {
+  const s = await conCopiaDeClaves();
+  rmSync(s.marcas()[0]);
+  assert.equal(await desenlazarCaches(s.afuera, s.wt), true);
+  assert.equal(existsSync(s.copia), false);
+  assert.deepEqual(s.apartadas(), []);
+  assert.equal(s.original(), "CLAVE=inventada-1\n");
+});
+
+testPosix("claves: la copia vieja, igual a la marca, se saca aunque el original haya cambiado", async () => {
+  const s = await conCopiaDeClaves();
+  s.cambiarOriginal("CLAVE=inventada-2\n");
+  assert.equal(await desenlazarCaches(s.afuera, s.wt), true);
+  assert.equal(existsSync(s.copia), false);
+  assert.deepEqual(s.apartadas(), []);
+  assert.equal(s.original(), "CLAVE=inventada-2\n");
+});
+
+testPosix("claves: distinta de los dos, a un modelo de afuera se le aparta (0600, sin mostrarla); con Claude queda", async () => {
+  const s = await conCopiaDeClaves();
+  s.cambiarOriginal("CLAVE=inventada-2\n");
+  rmSync(s.copia);
+  writeFileSync(s.copia, "CLAVE=del-worker\n");
+  assert.equal(await desenlazarCaches(s.claude, s.wt), true);
+  assert.equal(existsSync(s.copia), true);
+  assert.equal(await desenlazarCaches(s.afuera, s.wt), true);
+  assert.equal(existsSync(s.copia), false);
+  const [apartada] = s.apartadas();
+  assert.equal(readFileSync(apartada, "utf8"), "CLAVE=del-worker\n");
+  assert.equal(statSync(apartada).mode & 0o777, 0o600);
+  assert.match(s.err(), /lo aparté a .*codex:inventado/);
+  assert.doesNotMatch(s.err(), /del-worker|inventada-/);
+  assert.equal(s.original(), "CLAVE=inventada-2\n");
+});
+
+testPosix("claves: con la marca ausente o rota, la copia vieja se aparta", async () => {
+  for (const romper of [(m: string) => rmSync(m), (m: string) => writeFileSync(m, "{roto")]) {
+    const s = await conCopiaDeClaves();
+    romper(s.marcas()[0]);
+    s.cambiarOriginal("CLAVE=inventada-2\n");
+    assert.equal(await desenlazarCaches(s.afuera, s.wt), true);
+    assert.equal(existsSync(s.copia), false);
+    assert.equal(readFileSync(s.apartadas()[0], "utf8"), "CLAVE=inventada-1\n");
+    assert.equal(s.original(), "CLAVE=inventada-2\n");
+  }
+});
+
+testPosix("claves: si no se puede apartar, el modelo de afuera no arranca y el archivo queda", async () => {
+  const s = await conCopiaDeClaves();
+  rmSync(s.marcas()[0]);
+  s.cambiarOriginal("CLAVE=inventada-2\n");
+  writeFileSync(s.dirApartadas, "estorbo");
+  assert.equal(await desenlazarCaches(s.afuera, s.wt), false);
+  // con la plataforma real: un prepararWorktree "win32" en Linux deja el candado de git suelto en el directorio actual
+  const t = await prepararWorktree({ ...s.afuera, pa: s.pa, ts: "t3" }, "", "1");
+  assert.equal(t.codigo, 87);
+  assert.equal(readFileSync(s.copia, "utf8"), "CLAVE=inventada-1\n");
+  assert.match(s.err(), /no pude apartar \.env .*no arranco codex:inventado/);
+});
+
+testPosix("claves: una carpeta que enlaza al tree principal no se sigue", async () => {
+  const s = await conCopiaDeClaves();
+  mkdirSync(path.join(s.ruta, ".claude"));
+  const original = path.join(s.ruta, ".claude", "settings.local.json");
+  writeFileSync(original, "{}\n");
+  rmSync(path.join(s.wt, ".claude"), { recursive: true, force: true });
+  symlinkSync(path.join(s.ruta, ".claude"), path.join(s.wt, ".claude"));
+  assert.equal(await desenlazarCaches(s.claude, s.wt), true);
+  assert.equal(await desenlazarCaches(s.afuera, s.wt), false);
+  assert.equal(readFileSync(original, "utf8"), "{}\n");
+  assert.deepEqual(s.apartadas(), []);
 });

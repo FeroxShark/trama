@@ -8,7 +8,8 @@
 // Diferencias con el bash, por Windows:
 // - los enlaces de carpeta son junctions y los de archivo hardlink o copia (base/enlaces.ts). Un hardlink o una copia de `.env`
 //   no es un symlink, así que `desenlazarCaches` los reconoce comparándolos con el del tree principal (mismo inodo o mismo
-//   contenido) y sólo si git no los trackea.
+//   contenido) y sólo si git no los trackea. Los de claves, además, contra la marca que se anotó al enlazar (la copia puede haber
+//   quedado vieja); a un modelo de afuera nunca se le deja uno que no coincide: se aparta a la carpeta de estado.
 // - los worktrees van en `%LOCALAPPDATA%\trama\wt\<slug>\<k>` (rutas cortas, MAX_PATH) salvo que PA_STATE mande; en Linux siguen
 //   en `$STATE/worktrees/<slug>[@k]`.
 // - el candado de git es un lock por socket (base/lock.ts) con la ruta de siempre como clave; no se ve con el `flock` del bash.
@@ -16,7 +17,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { raizWindows } from "../../rutas.ts";
-import { enlazarArchivo, enlazarDir, borrarSinSeguir, esLink } from "../base/enlaces.ts";
+import { anotarMarca, apartarArchivo, coincideMarca, enlazarArchivo, enlazarDir, borrarSinSeguir, esLink } from "../base/enlaces.ts";
 import { git, gitOk, operacionAMedias, parsearWorktrees } from "../base/git.ts";
 import { tomar, type Lock } from "../base/lock.ts";
 import { pidDeCorrida, pidDeRunning } from "../base/proc.ts";
@@ -265,6 +266,8 @@ export async function suciosDe(x: Proyecto, ruta: string): Promise<string[]> {
 const COMPARTIDOS_CLAUDE = [".venv", ".env", "CLAUDE.local.md", ".claude/settings.local.json"];
 /** Los compartidos que sólo lleva un worker que corre en la máquina con el binario `claude`: secretos e instrucciones locales. */
 const SECRETOS_CLAUDE = COMPARTIDOS_CLAUDE.filter((f) => f !== ".venv");
+/** Los que pueden traer claves: una versión que no se reconoce no se le deja a un modelo de afuera. `CLAUDE.local.md` son instrucciones. */
+const CON_CLAVES = [".env", ".claude/settings.local.json"];
 
 /** ¿Ese motor y modelo llevan `.env` y las instrucciones locales? Sólo Claude y un Ollama que corre en la máquina (no los `…-cloud`). */
 export const llevaSecretos = (motor = "", modelo = ""): boolean => {
@@ -396,7 +399,10 @@ export function enlazarCaches(x: Proyecto, ppal: string, wt: string, motor = x.m
     if (!existsSync(de) || hayAlgo(a)) continue;
     try {
       if (statSync(de).isDirectory()) enlazarDir(de, a, o);
-      else enlazarArchivo(de, a, o);
+      else {
+        enlazarArchivo(de, a, o);
+        if (SECRETOS_CLAUDE.includes(f)) anotarMarca(x.dir, wt, f);
+      }
     } catch {
       /* idem */
     }
@@ -419,13 +425,16 @@ function esCopiaDe(de: string, a: string): boolean {
 
 /**
  * `desenlazar_caches`: saca del worktree los enlaces que puso enlazarCaches, SIEMPRE antes de tocar HEAD (commit huérfano,
- * checkout). En Windows, los `.env` y compañía que quedaron como hardlink o copia también se sacan si son iguales a los del tree
- * principal y git no los trackea (`ppal` hace falta para eso). Con `soloSecretos`, sólo `.env`, `CLAUDE.local.md` y
+ * checkout). Los `.env` y compañía que quedaron como archivo común (en Windows, hardlink o copia) también se sacan si git no los
+ * trackea y son iguales a los del tree principal (`ppal` hace falta para eso) o a lo que se enlazó (la marca). Un `.env` o
+ * `settings.local.json` que no coincide con ninguno, si el modelo de `x` corre afuera, se aparta a la carpeta de estado. Con `soloSecretos`, sólo `.env`, `CLAUDE.local.md` y
  * `.claude/settings.local.json` (los node_modules y `.venv` quedan): para un modelo que corre afuera sin tocar HEAD. Nunca en el
  * tree principal: ahí están los originales.
+ *
+ * false = a ese modelo le quedaría a la vista un archivo de claves que no se pudo sacar: no hay que arrancarlo.
  */
-export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o: { soloSecretos?: boolean } = {}): Promise<void> {
-  if (path.resolve(wt) === path.resolve(ppal) || (real(wt) && real(wt) === real(ppal))) return;
+export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o: { soloSecretos?: boolean } = {}): Promise<boolean> {
+  if (path.resolve(wt) === path.resolve(ppal) || (real(wt) && real(wt) === real(ppal))) return true;
   for (const rel of o.soloSecretos ? [] : nodeModules(wt, "link")) {
     try {
       borrarSinSeguir(path.join(wt, rel));
@@ -433,25 +442,58 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
       /* rm -f */
     }
   }
+  const afuera = !llevaSecretos(x.motor, x.modelo);
+  const quien = x.modelo || x.motor;
+  let pasa = true;
   for (const f of o.soloSecretos ? SECRETOS_CLAUDE : COMPARTIDOS_CLAUDE) {
     const p = path.join(wt, f);
-    if (esLink(p)) {
+    const secreto = SECRETOS_CLAUDE.includes(f);
+    const conClaves = CON_CLAVES.includes(f);
+    const noSale = (porque: string) => {
+      if (!afuera || !conClaves) return;
+      pasa = false;
+      x.pa.io.err(`pa: no pude apartar ${f} de ${wt} (${porque}): no arranco ${quien}.\n`);
+    };
+    const porQue = (e: unknown) => (e as NodeJS.ErrnoException).code ?? "falló";
+    let st;
+    try {
+      st = lstatSync(p);
+    } catch (e) {
+      if (porQue(e) !== "ENOENT" && porQue(e) !== "ENOTDIR") noSale(porQue(e));
+      continue;
+    }
+    if (st.isSymbolicLink()) {
       try {
         borrarSinSeguir(p);
-      } catch {
-        /* rm -f */
+      } catch (e) {
+        noSale(porQue(e));
       }
-    } else if (x.pa.plat === "win32" && esCopiaDe(path.join(ppal, f), p)) {
-      const t = await g(x, wt, ["ls-files", "--", f]);
-      if (t.codigo === 0 && !t.salida.trim()) {
-        try {
-          unlinkSync(p);
-        } catch {
-          /* rm -f */
-        }
+      continue;
+    }
+    if (!st.isFile() || (!secreto && x.pa.plat !== "win32")) continue;
+    // una carpeta de arriba que es un enlace hacia afuera (`.claude` al del tree principal): no se sigue, ahí está el original
+    const padre = real(path.dirname(p));
+    if (!padre || (padre !== real(wt) && !adentro(x.pa, padre, wt))) {
+      noSale("su carpeta es un enlace hacia afuera del puesto");
+      continue;
+    }
+    const t = await g(x, wt, ["ls-files", "--", f]);
+    if (t.codigo !== 0) {
+      noSale("git no dice si es del repo");
+      continue;
+    }
+    if (t.salida.trim()) continue;
+    try {
+      if (esCopiaDe(path.join(ppal, f), p) || (secreto && coincideMarca(x.dir, wt, f))) unlinkSync(p);
+      else if (afuera && conClaves) {
+        const donde = apartarArchivo(x.dir, wt, f);
+        x.pa.io.err(`pa: ${f} de ${path.basename(wt)} no es igual al del proyecto: lo aparté a ${donde} para que ${quien} no lo lea.\n`);
       }
+    } catch (e) {
+      noSale(porQue(e));
     }
   }
+  return pasa;
 }
 
 /** `excluir_symlinks_externos`: saca del staging todo symlink que resuelva FUERA del worktree, venga de donde venga. */
@@ -742,7 +784,7 @@ export async function commitearHuerfano(x: Proyecto, wt: string): Promise<boolea
     return false;
   }
   if (!(await guardarPuntaSuelta(x, wt, x.ts || `${fechaId()}-${process.pid}`))) return false;
-  await desenlazarCaches(x, wt);
+  if (!(await desenlazarCaches(x, wt))) return false;
   const git = async (a: string[], extra?: Record<string, string>) => {
     const r = await g(x, wt, a, extra);
     return { codigo: r.codigo, salida: r.salida };
@@ -965,7 +1007,7 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
       base = leerCampo(path.join(x.dir, `${retomada}.corrida`), "base");
       x.pa.io.err(`pa: ${path.basename(wt)} quedó a medias (${suya.que}) en la rama ${rama}: entro sin tocar nada.\n`);
       // commitearHuerfano (el que desenlaza) no corrió: un modelo de afuera no hereda el .env que enlazó Claude. No toca HEAD.
-      if (!llevaSecretos(x.motor, x.modelo)) await desenlazarCaches(x, wt, x.ruta, { soloSecretos: true });
+      if (!llevaSecretos(x.motor, x.modelo) && !(await desenlazarCaches(x, wt, x.ruta, { soloSecretos: true }))) return await fallo("pa: NO corro en el tree principal.\n");
     } else if (await ramaRetomable(x, retomada)) {
       const c = path.join(x.dir, `${retomada}.corrida`);
       rama = leerCampo(c, "rama");
@@ -1115,7 +1157,8 @@ function desmarcarRamaVaciaEnCorridas(dir: string, rama: string, ids: string[] =
  * `.env` nuevo: podar no toca los archivos. Una carpeta enorme sí, puede ser el trabajo de esa rama. Falla cerrado.
  */
 async function worktreeLimpio(x: Proyecto, wt: string): Promise<boolean> {
-  await desenlazarCaches(x, wt);
+  // es el puesto de otra corrida: ahí no entra el modelo de ésta, así que no se aparta nada
+  await desenlazarCaches({ ...x, motor: "", modelo: "" }, wt);
   const st = await g(x, wt, ["status", "--porcelain"]);
   if (st.codigo !== 0) return false;
   const build = sinContar(await repartirDirs(x, wt));

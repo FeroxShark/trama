@@ -383,9 +383,13 @@ async function pasarAClaude(pa: Pa, lz: Lanzamiento, mRep: string, effort: strin
  * enlaces de secretos del worktree (.env, CLAUDE.local.md, .claude/settings.local.json) eran del intento anterior y a este motor no le sirven.
  * El lanzamiento lo hace el `ejecutar` de orquesta.ts, que decide por el motor de ahora.
  */
-async function pasarAOtroMotor(pa: Pa, lz: Lanzamiento, mRep: string, cuenta: { cuenta: string; env: NonNullable<Corrida["cuentaEnv"]> } | null): Promise<void> {
+async function pasarAOtroMotor(pa: Pa, lz: Lanzamiento, mRep: string, cuenta: { cuenta: string; env: NonNullable<Corrida["cuentaEnv"]> } | null): Promise<boolean> {
   const c = lz.c;
-  c.motor = esDsh(mRep) ? "dsh" : esCodex(mRep) ? "codex" : esGrok(mRep) ? "grok" : "agy";
+  const motor = esDsh(mRep) ? "dsh" : esCodex(mRep) ? "codex" : esGrok(mRep) ? "grok" : "agy";
+  // antes de cambiar nada: los secretos que enlazó el intento anterior salen del worktree o el otro modelo no arranca.
+  // desenlazarCaches reconoce también el hardlink o la copia que deja Windows; nunca toca el tree principal
+  if (c.usaWorktree && !(await desenlazarCaches({ pa, proyecto: c.proyecto, ruta: c.ruta, slug: c.slug, dir: lz.dir, ts: c.ts, motor, modelo: mRep }, c.rutaTrabajo, c.ruta, { soloSecretos: true }))) return false;
+  c.motor = motor;
   if (c.motor === "grok") {
     // sesión propia: la que traía (de Claude) Grok no la tiene
     c.resume = false;
@@ -399,9 +403,6 @@ async function pasarAOtroMotor(pa: Pa, lz: Lanzamiento, mRep: string, cuenta: { 
   c.cuentaEnv = cuenta?.env;
   const modelos = new Modelos(pa.env, pa.io, pa.home, pa.plat);
   if (c.motor === "dsh") c.locales = localesDe(modelos);
-  // desenlazarCaches reconoce también el hardlink o la copia que deja Windows; nunca toca el tree principal ni uno propio del worker
-  if (c.usaWorktree)
-    await desenlazarCaches({ pa, proyecto: c.proyecto, ruta: c.ruta, slug: c.slug, dir: lz.dir, ts: c.ts }, c.rutaTrabajo, c.ruta, { soloSecretos: true });
   if (!c.leer) c.modeloFlojo = (await modeloFlojo(pa, { reparto: repartoProceso(pa) } as DepsPolitica, mRep)) !== null;
   lz.contrato = contratoClaude(pa, c);
   if (existsSync(path.join(lz.dir, `${c.ts}.hilo`))) {
@@ -409,6 +410,7 @@ async function pasarAOtroMotor(pa: Pa, lz: Lanzamiento, mRep: string, cuenta: { 
     await hiloPoner(lz.dir, c.ts, "effort", "-");
     await hiloPoner(lz.dir, c.ts, "cuenta", c.cuenta);
   }
+  return true;
 }
 
 /** El `env -u A K=V …` de la cuenta, como lo lee `Llamada.cuentaEnv` (lo que mira el chequeo del motor). */
@@ -687,8 +689,9 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
         const { cand, cuenta, otroMotor } = x;
         const cTxt = cuenta.cuenta !== c.cuenta && !["", "claude", "google", "chatgpt", "grok"].includes(cuenta.cuenta) ? ` (cuenta ${cuenta.cuenta})` : "";
         io.err(`pa: ${quien}: lo marco agotado hasta que vuelva y relanzo con ${cand.modelo}${cand.effort ? ` effort ${cand.effort}` : ""}${cTxt}${hecho === "rama" ? `, en la misma rama (${c.rama}) con lo ya hecho` : ""}: ${cand.motivo}\n`);
-        if (otroMotor) await pasarAOtroMotor(pa, lz, cand.modelo, cuenta.cuenta ? cuenta : null);
-        else await pasarAClaude(pa, lz, cand.modelo, cand.effort, cuenta);
+        if (otroMotor) {
+          if (!(await pasarAOtroMotor(pa, lz, cand.modelo, cuenta.cuenta ? cuenta : null))) return false;
+        } else await pasarAClaude(pa, lz, cand.modelo, cand.effort, cuenta);
         nota?.aplicar();
         lz.cupoCorte = false;
         anotarCorte(lz, mAnt);

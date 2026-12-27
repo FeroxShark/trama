@@ -4,7 +4,7 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { git, operacionAMedias, parsearWorktrees, type ResultadoGit } from "../base/git.ts";
-import { borrarSinSeguir, enlazarArchivo, enlazarDir, esLink } from "../base/enlaces.ts";
+import { anotarMarca, borrarSinSeguir, enlazarArchivo, enlazarDir, esLink } from "../base/enlaces.ts";
 import { tomar, type Lock } from "../base/lock.ts";
 import { rutaReal } from "../proyecto-ruta.ts";
 import type { Pa } from "./entorno.ts";
@@ -453,7 +453,10 @@ export function enlazarCaches(x: Proy, ppal: string, wt: string, motor = "claude
       const a = path.join(wt, f);
       if (!existsSync(de) || existsSync(a) || esLink(a)) continue;
       if (esDir(de)) enlazarDir(de, a, { plat: x.pa.plat });
-      else enlazarArchivo(de, a, { plat: x.pa.plat });
+      else {
+        enlazarArchivo(de, a, { plat: x.pa.plat });
+        if (f !== ".venv") anotarMarca(x.dir, wt, f);
+      }
     }
   } catch {
     /* enlazar nunca rompe a pa */

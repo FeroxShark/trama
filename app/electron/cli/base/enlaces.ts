@@ -5,10 +5,11 @@
 // los `.env` y similares (se leen, no se reescriben) alcanza. Lo nuestro (`escribirAtomico*` de base/archivo.ts) ya escribe en el lugar
 // cuando el archivo tiene otros nombres (enlace duro), así que `settings.json` y `CLAUDE.md` siguen juntos; una copia sí se desacopla
 // hasta que `asegurarCuenta` la rehace. Ojo también con `realpath` sobre un junction: devuelve el destino.
-import { copyFileSync, linkSync, lstatSync, readdirSync, rmdirSync, symlinkSync, unlinkSync, chmodSync, mkdirSync } from "node:fs";
+import { createHash, randomBytes } from "node:crypto";
+import { copyFileSync, linkSync, lstatSync, readdirSync, readFileSync, realpathSync, rmdirSync, statSync, symlinkSync, unlinkSync, chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { plataformaActual, type Plataforma } from "../../rutas.ts";
-import { conReintentoSync } from "./archivo.ts";
+import { conReintentoSync, escribirAtomicoSync } from "./archivo.ts";
 
 export type TipoEnlace = "symlink" | "junction" | "hardlink" | "copia";
 
@@ -50,6 +51,61 @@ export function enlazarArchivo(destino: string, enlace: string, o: OpcionesEnlac
     (o.copiar ?? ((d, l) => copyFileSync(d, l)))(destino, enlace); // EXDEV (otro volumen), EPERM (FAT/red)…
     return "copia";
   }
+}
+
+// Marcas de los archivos de claves enlazados: en la carpeta de estado del proyecto (nunca en el worktree) queda el inodo y el hash de lo
+// que se enlazó o copió, jamás el contenido. Con eso se reconoce una copia vieja aunque el original haya cambiado después.
+
+const sha256 = (x: string | Uint8Array) => createHash("sha256").update(x).digest("hex");
+
+function rutaMarca(estado: string, wt: string, rel: string): string {
+  let raiz = path.resolve(wt);
+  try {
+    raiz = realpathSync(raiz);
+  } catch {
+    /* no existe: vale la ruta como vino */
+  }
+  return path.join(estado, "marcas", `${sha256(`${raiz}\0${rel}`).slice(0, 32)}.json`);
+}
+
+/** Anota la marca de `wt/rel`, recién enlazado. Nunca tira: sin marca, sólo se lo reconoce comparándolo con el original. */
+export function anotarMarca(estado: string, wt: string, rel: string): void {
+  try {
+    const p = path.join(wt, rel);
+    const { ino } = statSync(p);
+    escribirAtomicoSync(rutaMarca(estado, wt, rel), `${JSON.stringify({ ino, hash: sha256(readFileSync(p)) })}\n`, { modo: 0o600 });
+  } catch {
+    /* sin marca */
+  }
+}
+
+/**
+ * ¿`wt/rel` sigue teniendo lo que se enlazó? Decide el hash: un inodo igual con otro contenido es un cambio hecho en el worktree (o un
+ * inodo reusado) y no se puede borrar. Una marca que falta o está rota da false.
+ */
+export function coincideMarca(estado: string, wt: string, rel: string): boolean {
+  try {
+    const m = JSON.parse(readFileSync(rutaMarca(estado, wt, rel), "utf8")) as { hash?: unknown };
+    return m.hash === sha256(readFileSync(path.join(wt, rel)));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Saca `wt/rel` (un archivo común, no un enlace) a la carpeta de estado, 0600, y devuelve dónde quedó. Copia y recién después quita el
+ * del worktree: el estado puede estar en otro disco, donde `rename` no anda. Si no puede, tira y el del worktree queda como estaba.
+ */
+export function apartarArchivo(estado: string, wt: string, rel: string): string {
+  const de = path.join(wt, rel);
+  const carpeta = path.join(estado, "claves-apartadas");
+  mkdirSync(carpeta, { recursive: true, mode: 0o700 });
+  const a = path.join(carpeta, `${Date.now()}-${randomBytes(3).toString("hex")}-${path.basename(wt)}-${rel.replace(/[\\/]/g, "_")}`);
+  const contenido = readFileSync(de);
+  writeFileSync(a, contenido, { mode: 0o600, flag: "wx" });
+  if (!readFileSync(a).equals(contenido)) throw new Error("la copia apartada quedó distinta");
+  unlinkSync(de);
+  return a;
 }
 
 const esLink = (p: string) => {
