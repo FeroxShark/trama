@@ -252,7 +252,7 @@ export const TiraAdjuntos = memo(function TiraAdjuntos({ clave, fichas, alQuitar
           </div>
         ))}
         {pendientes.map((a) => (
-          <div key={"s" + a.id} role="listitem" className="adj-ficha" data-estado={a.estado}>
+          <div key={"s" + a.id} role="listitem" className="adj-ficha" data-estado={a.estado} data-avance={a.estado === "preparando" && a.hecho !== undefined ? "" : undefined}>
             {a.vista ? imagen(a.vista) : documento(a.nombre)}
             {a.estado === "preparando" ? (
               <span className="adj-espera" role="status">

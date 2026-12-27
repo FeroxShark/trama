@@ -573,8 +573,10 @@ try {
   await tecla("0", CTRL);
   const l0 = await en(letraDe);
   ok(l0.letra === "13" && l0.rem === 16, `Ctrl+0 vuelve al default: ${JSON.stringify(l0)}`);
-  await tecla("-", CTRL);
-  ok((await en(letraDe)).letra === "13", "Ctrl+- no baja de 13");
+  for (let i = 0; i < 4; i++) await tecla("-", CTRL);
+  ok((await en(letraDe)).letra === "11", "Ctrl+- achica la letra y no baja de 11");
+  await tecla("0", CTRL);
+  ok((await en(letraDe)).letra === "13", "Ctrl+0 vuelve al default desde la más chica");
   const familias = () => ({
     sans: getComputedStyle(document.querySelector(".app")).fontFamily,
     mono: getComputedStyle(document.documentElement).getPropertyValue("--font-mono"),
