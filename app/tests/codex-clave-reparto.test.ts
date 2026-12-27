@@ -2,14 +2,14 @@
 // puede saber tampoco lo elige. Con un codex de mentira que anota cada `login status`.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { CHATGPT, CLAVE, codexFalso } from "./codex-falso-login.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const REPARTO = path.resolve(import.meta.dirname, "..", "electron", "cli", "reparto.ts");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-codex-clave-"));
+const tmp = carpetaTemporal("trama-codex-clave-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 

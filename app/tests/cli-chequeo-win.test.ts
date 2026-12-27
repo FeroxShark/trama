@@ -1,17 +1,17 @@
 // chequearAgy / chequearCodex con la plataforma win32 simulada: nada de `shell: true` (DEP0190), el `.cmd` de npm va por
 // `cmd.exe /d /s /c` con comillas, el plugin pa-worker se intenta reparar y el aviso nunca manda a un .sh.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import type { spawnSync } from "node:child_process";
 import { MOTIVO_SIN_SESION_AGY, chequearAgy, chequearCodex } from "../electron/cli/pa/motores/chequeo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 type Llamada = { file: string; args: string[]; opciones: Record<string, unknown> };
 
 function mundo() {
-  const r = realpathSync(mkdtempSync(path.join(os.tmpdir(), "chequeo-win-")));
+  const r = realpathSync(carpetaTemporal("chequeo-win-"));
   const proy = path.join(r, "proy");
   mkdirSync(proy);
   const reg = path.join(r, "registry.json");

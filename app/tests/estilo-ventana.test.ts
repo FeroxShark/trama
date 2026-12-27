@@ -3,12 +3,12 @@
 // El aspecto de cada estilo es de src/estilos-ventana.css; acá sólo se mira la elección.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { queda } from "./disco-falla.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const raiz = path.join(import.meta.dirname, "..");
 
@@ -140,7 +140,7 @@ test("index.html: el primer pintado pone data-estilo con la misma regla (query, 
 
 // ---- preferencias.json (electron/preferencias.ts): lo que se lee y lo que se guarda ----
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-estilo-"));
+const tmp = carpetaTemporal("trama-estilo-");
 const estado = path.join(tmp, "estado");
 mkdirSync(estado, { recursive: true });
 process.env.HILOS_STATE = estado;

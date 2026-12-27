@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { crearBloqueo } from "../electron/privado/bloqueo.ts";
 import { abrir, cambiarFrase, crear, disponible, ErrorBoveda, existe, type Sesion, type Sitio } from "../electron/privado/boveda.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 function reloj(t: TestContext) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -113,7 +113,7 @@ test("la bóveda real se crea, se abre aislada, permite cambiar la frase y se li
   const prueba = disponible();
   if (!prueba.ok) return t.skip(prueba.falta.join(", "));
 
-  const temporal = mkdtempSync(join(tmpdir(), "trama-bov-"));
+  const temporal = carpetaTemporal("trama-bov-");
   const servidor = createServer((_, res) => res.end("respuesta de prueba"));
   let sesion: Sesion | undefined;
 

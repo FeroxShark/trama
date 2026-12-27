@@ -2,13 +2,13 @@
 // mentira en una carpeta temporal, mirado con inotify de verdad. Lo que importa: nunca se reinicia sola,
 // y pedido el reinicio nunca corta un turno ni la espera de un líder.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { COLGADO_MS, LISTO, crearRelanzador, esperandoWorkers, lideresConWorkers, mirarBuild, selloDe, sinEventos, workersEsperados } from "../electron/relanzar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(tmpdir(), "trama-relanzar-"));
+const tmp = carpetaTemporal("trama-relanzar-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const dormir = (ms: number) => new Promise((r) => setTimeout(r, ms));

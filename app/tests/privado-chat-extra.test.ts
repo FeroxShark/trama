@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import { rmSync } from "node:fs";
 import { test } from "node:test";
 import * as registro from "../electron/privado/registro.ts";
 import {
@@ -31,6 +29,7 @@ import {
   ultimaLineaPensada,
 } from "../src/privado/herramientas.ts";
 import { aplicar, NOTA_COMPACTADO, vaciar } from "../src/privado/hilo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // --- Cola en memoria ---------------------------------------------------------
 
@@ -235,7 +234,7 @@ test("hilo: acumula razonamiento en vivo, guarda entrada de herramientas, activi
 // --- Renombrar chat en registro.json -----------------------------------------
 
 test("registro: renombrarChat guarda el título limpio sin cambiar tocado y rechaza inválidos", (tTest) => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "trama-privado-renombrar-"));
+  const raiz = carpetaTemporal("trama-privado-renombrar-");
   tTest.after(() => rmSync(raiz, { recursive: true, force: true }));
 
   const { id } = registro.nuevoChat(raiz, "general", "claude");

@@ -2,13 +2,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { prologo, type Env } from "../electron/cli/pa/entorno.ts";
 import { gestion } from "../electron/cli/pa/gestion.ts";
 import { fijarProyecto, lockDePuesto, PUESTO_INTEGRAR, wtDePuesto } from "../electron/cli/pa/ramas-base.ts";
 import { probar, tomar } from "../electron/cli/base/lock.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const ID = "20261222-010000-1";
 const ID2 = "20261222-020000-2";
@@ -16,7 +16,7 @@ const RAMA = `pa/demo/${ID}`;
 
 /** Un repo con una rama de un worker; `enPuesto`: checkouteada en su worktree, como queda la de uno que terminó. */
 function armar(o: { enPuesto?: boolean; tests?: string } = {}) {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "pa-no-integrar-"));
+  const raiz = carpetaTemporal("pa-no-integrar-");
   const ruta = path.join(raiz, "demo");
   mkdirSync(ruta);
   const git = (cwd: string, ...a: string[]) => spawnSync("git", ["-C", cwd, "-c", "user.email=a@b", "-c", "user.name=x", ...a], { encoding: "utf8" }).stdout.trim();

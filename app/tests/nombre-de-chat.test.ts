@@ -1,17 +1,17 @@
 // El nombre de un chat: lo puesto a mano no se pisa, y el nombre de código que Claude Code le inventa a la sesión no cuenta.
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { nombrePuesto } from "../electron/tema.ts";
 import { almacenTitulos, tituloDeHistorial } from "../electron/titulo-estable.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const escribir = (a: string, t: string) => writeFile(a, t);
 const PRIMERO = "Arreglá el micrófono cuando entro por Moonlight";
 
 async function carpeta<T>(f: (ruta: string) => Promise<T>) {
-  const d = await mkdtemp(path.join(os.tmpdir(), "nombre-chat-"));
+  const d = carpetaTemporal("nombre-chat-");
   try {
     return await f(path.join(d, "titulos-fijos.json"));
   } finally {

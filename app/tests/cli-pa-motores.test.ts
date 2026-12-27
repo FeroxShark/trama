@@ -2,9 +2,8 @@
 // flags (contra el `pa` bash de verdad), los chequeos (programa, plugin, key, servidor de Ollama), el entorno de cada llamada
 // (cuenta, shims, keys, HILOS_*, las ANTHROPIC_* de un local) y la escritura del .json al terminar.
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { chequearAgy, chequearCodex, chequearDsh, chequearOpencode, dshBin, localEstado, opencodeBin, pluginCargado } from "../electron/cli/pa/motores/chequeo.ts";
@@ -14,8 +13,9 @@ import { arreglarJsonOllama, codexAJson, escribirAgyJson, escribirCodexJson, esc
 import { CONTRATO, CONTRATO_AGY, CONTRATO_CODEX, FRASE_DATO, SIN_JEFE } from "../electron/cli/pa/contrato.ts";
 import { comandoOriginal, correr } from "./paridad/arnes.ts";
 import { testPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = () => realpathSync(mkdtempSync(path.join(os.tmpdir(), "motores-")));
+const tmp = () => realpathSync(carpetaTemporal("motores-"));
 const escribir = (f: string, t: string, modo?: number) => {
   mkdirSync(path.dirname(f), { recursive: true });
   writeFileSync(f, t);

@@ -4,13 +4,14 @@
 // 3) Ambos nuevos: primera pantalla por la cola con gzip + imágenes diferidas sin leer el archivo entero.
 import { after, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -22,7 +23,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-mezcladas-"));
+const tmp = carpetaTemporal("trama-mezcladas-");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 process.env.HILOS_SESIONES = path.join(tmp, "sesiones");
 process.env.CLAUDE_CONFIG_DIR = path.join(tmp, "claude");

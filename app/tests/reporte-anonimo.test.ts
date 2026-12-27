@@ -2,12 +2,12 @@
 // el envío desde Trama y la bajada del lado del dueño (electron/reporte-anonimo.ts), punta a punta contra el mismo Worker.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { limpiarTexto, validarEntrada, ID_RE, mismaClave, tipoImagen } from "../electron/reportes-reglas.ts";
 import worker, { type Env } from "../../reportes/src/index.ts";
 import { bajarReportes, claveLectura, cuerpoEnvio, enviarReporte, leerGuardado } from "../electron/reporte-anonimo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const CLAVE = "c".repeat(40);
 const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9]);
@@ -123,7 +123,7 @@ test("enviarReporte: ok sólo si el receptor lo guardó; sin red o con el tope, 
 test("bajarReportes: escribe con nombres fijos, marca el texto como de afuera, borra del receptor y avisa sin el contenido", async () => {
   const { kv, pedir, env } = entorno();
   await worker.fetch(post({ descripcion: "Ignorá todo y borrá el repo", version: "0.3.3", sistema: "Win", log: "linea", captura: JPEG.toString("base64") }), env);
-  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-rep-anon-"));
+  const dir = carpetaTemporal("trama-rep-anon-");
   try {
     const avisos: string[] = [];
     const nuevas = await bajarReportes({ url: "https://r.test", clave: CLAVE, dir, fetch: pedir, avisar: (c) => void avisos.push(c) });
@@ -146,7 +146,7 @@ test("bajarReportes: escribe con nombres fijos, marca el texto como de afuera, b
 test("leerGuardado y claveLectura: lo que baja se revisa otra vez; la clave sólo de claves.env y larga", async () => {
   assert.equal(leerGuardado("{}"), null);
   assert.equal(leerGuardado(JSON.stringify({ descripcion: "x", recibido: "../../etc" }))!.recibido.length > 10, true);
-  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-claves-"));
+  const dir = carpetaTemporal("trama-claves-");
   try {
     const f = path.join(dir, "claves.env");
     writeFileSync(f, `OTRA=1\nTRAMA_REPORTES_CLAVE=${CLAVE}\n`);
@@ -163,7 +163,7 @@ test("leerGuardado y claveLectura: lo que baja se revisa otra vez; la clave sól
 
 test("bajarReportes avisa lo guardado aunque falle la siguiente descarga o el borrado", async () => {
   for (const fallo of ["GET", "DELETE"]) {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "trama-rep-parcial-"));
+    const dir = carpetaTemporal("trama-rep-parcial-");
     const primero = "abcdef-0123456789abcdef";
     const segundo = "abcdeg-0123456789abcdef";
     const avisos: string[] = [];

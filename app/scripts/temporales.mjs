@@ -5,7 +5,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-/** Los prefijos que se crean con `carpetaTemporal`: ninguno puede quedar después de un archivo de pruebas. */
+/** Ninguna carpeta con estos prefijos puede quedar después de un archivo de pruebas, la cree la prueba o el código que prueba. */
 export const PREFIJOS = ["cli-pa-", "trama-memoria-", "trama-medir-cel-", "pa-puestos-", "pa-meminfo-", "pa-tope-", "pa-juego-", "pa-grok-"];
 
 const creadas = [];
@@ -13,26 +13,41 @@ function borrarCreadas() {
   for (const d of creadas.splice(0)) {
     try {
       rmSync(d, { recursive: true, force: true, maxRetries: 3 });
-    } catch {
-      /* si queda, la ve `sobrasEn` */
+    } catch (e) {
+      // Que no quede callado, tampoco con un prefijo que `sobrasEn` no mira: el archivo falla. En Windows sólo avisa: ahí un archivo
+      // que otro programa todavía tiene abierto (un hijo que termina, el antivirus) no se puede borrar, y daría rojos al azar.
+      process.stderr.write(`carpetaTemporal: no se pudo borrar ${d}: ${e.message}\n`);
+      if (process.platform !== "win32") process.exitCode = 1;
     }
   }
 }
 
-/** `mkdtemp` en el temporal del sistema, con uno de PREFIJOS; se borra al salir (también por SIGTERM o Ctrl-C). */
-export function carpetaTemporal(prefijo) {
-  if (!PREFIJOS.some((p) => prefijo.startsWith(p))) throw new Error(`carpetaTemporal: sumá «${prefijo}» a PREFIJOS (scripts/temporales.mjs)`);
-  if (!process.listeners("exit").includes(borrarCreadas)) {
-    process.on("exit", borrarCreadas);
-    for (const señal of ["SIGINT", "SIGTERM"]) {
-      process.once(señal, () => {
-        borrarCreadas();
-        process.kill(process.pid, señal); // ya sin este oyente: termina como sin él
-      });
-    }
+const SEÑALES = ["SIGINT", "SIGTERM"];
+let armado = false;
+function armar() {
+  armado = true;
+  process.on("exit", borrarCreadas);
+  for (const señal of SEÑALES) {
+    const alCortar = () => {
+      // Con otro oyente decide él (una prueba puede emitir la señal a mano): si el proceso sale, borra «exit».
+      if (process.listenerCount(señal) > 1) return;
+      process.removeListener(señal, alCortar);
+      borrarCreadas();
+      process.kill(process.pid, señal); // ya sin este oyente: termina como sin él
+    };
+    process.on(señal, alCortar);
   }
-  const d = mkdtempSync(path.join(os.tmpdir(), prefijo));
-  creadas.push(d);
+}
+
+/**
+ * `mkdtemp` para las pruebas: la carpeta se borra al salir el proceso (también por SIGTERM o Ctrl-C).
+ * `base`: dónde crearla, si no es el temporal del sistema. Ninguna prueba usa `mkdtemp` directo (tests/temporales.test.ts).
+ */
+export function carpetaTemporal(prefijo, base = os.tmpdir()) {
+  if (!armado) armar();
+  const d = mkdtempSync(path.join(base, prefijo));
+  // Absoluta: una prueba puede cambiar de carpeta antes de salir.
+  creadas.push(path.resolve(d));
   return d;
 }
 

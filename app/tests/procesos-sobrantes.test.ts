@@ -2,15 +2,15 @@
 // (procesos-corrida.ts, `cerrarSobrantes`). Los procesos son `sleep`/`node` propios de cada test; nunca se toca un pid ajeno.
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { VAR_CORRIDA, cerrarSobrantes, procesosDeCorrida } from "../electron/cli/pa/procesos-corrida.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const linux = process.platform === "linux";
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-sobrantes-")));
+const raiz = realpathSync(carpetaTemporal("pa-sobrantes-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 
 const hijos: ChildProcess[] = [];

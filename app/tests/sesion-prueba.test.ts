@@ -2,12 +2,12 @@
 // scripts/electron-aislado.mjs, y un bus de D-Bus propio de una prueba no abre el portal del escritorio.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { aislarEnv } from "../electron/cli/pa/ramas.ts";
 import { argsSinPantalla, esRunReal, PORTALES_TAPADOS, sinSesionReal, taparPortales } from "../electron/sesion-prueba.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const GUARDIA = path.join(raiz, "..", "motor", "scripts", "guardia_pruebas.py");
@@ -94,7 +94,7 @@ const tapados = (base: string) => readdirSync(path.join(base, "dbus-1", "service
 const ESPERADOS = PORTALES_TAPADOS.map((n) => `${n}.service`).sort();
 
 test("la guardia de Python y aislarEnv tapan los mismos portales", linux, () => {
-  const e = aislarEnv({ HOME: "/home/x", PATH: "/bin" }, mkdtempSync(path.join(os.tmpdir(), "portales-")));
+  const e = aislarEnv({ HOME: "/home/x", PATH: "/bin" }, carpetaTemporal("portales-"));
   for (const b of [e.XDG_RUNTIME_DIR!, e.XDG_DATA_HOME!]) assert.deepEqual(tapados(b), ESPERADOS);
   const r = spawnSync("python3", [GUARDIA, "--", "sh", "-c", 'ls "$XDG_RUNTIME_DIR/dbus-1/services"; echo --; ls "$XDG_DATA_HOME/dbus-1/services"'], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
@@ -103,7 +103,7 @@ test("la guardia de Python y aislarEnv tapan los mismos portales", linux, () => 
 
 const sinHerramientas = process.platform !== "linux" || ["/usr/bin/dbus-run-session", "/usr/bin/dbus-send"].some((b) => !existsSync(b));
 test("un dbus-daemon propio de la prueba no abre el portal: su servicio es el tapado", { skip: sinHerramientas }, () => {
-  const base = mkdtempSync(path.join(os.tmpdir(), "bus-"));
+  const base = carpetaTemporal("bus-");
   const [run, datos] = [path.join(base, "run"), path.join(base, "datos")];
   mkdirSync(run, { mode: 0o700 });
   const pedir = () =>

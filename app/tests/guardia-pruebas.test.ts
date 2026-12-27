@@ -2,7 +2,7 @@
 // una corrida deja vivo. Todo contra rutas y un /proc de mentira, salvo la limpieza real de un hijo propio (Linux).
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +10,7 @@ import { test } from "node:test";
 import { bajables, bajarDeCorrida, procesosDeCorrida, VAR_CORRIDA } from "../electron/cli/pa/procesos-corrida.ts";
 import { aislarEnv } from "../electron/cli/pa/ramas.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const GUARDIA = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "motor", "scripts", "guardia_pruebas.py");
 const linux = { skip: process.platform !== "linux" };
@@ -18,7 +19,7 @@ const real = `/run/user/${uid}`;
 
 test("la guardia: corta con 97 con cada cosa real y deja correr con el entorno aislado", linux, () => {
   const casa = os.userInfo().homedir;
-  const falsa = mkdtempSync(path.join(os.tmpdir(), "guardia-"));
+  const falsa = carpetaTemporal("guardia-");
   const limpio = { PATH: process.env.PATH, HOME: falsa, XDG_RUNTIME_DIR: falsa };
   const correr = (extra: Record<string, string>, args: string[] = []) => spawnSync("python3", [GUARDIA, ...args], { env: { ...limpio, ...extra }, encoding: "utf8" });
   assert.equal(correr({}).status, 0, correr({}).stderr);
@@ -154,7 +155,7 @@ test("la guardia muerta con SIGKILL: la próxima baja al nieto y recién ahí bo
 });
 
 test("la guardia: una señal en plena limpieza no la corta", linux, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "guardia-limpieza-"));
+  const dir = carpetaTemporal("guardia-limpieza-");
   const aviso = path.join(dir, "term");
   // El suelto ignora el SIGTERM y avisa que le llegó: en ese momento la guardia está limpiando.
   const suelto = `trap 'touch ${aviso}' TERM; echo listo > ${dir}/listo; while :; do sleep 0.05; done`;
@@ -212,7 +213,7 @@ except g.Cortada:
 });
 
 test("la guardia: una marca que no es UTF-8 no la rompe", linux, () => {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "guardia-marca-"));
+  const tmp = carpetaTemporal("guardia-marca-");
   mkdirSync(path.join(tmp, "pa-rara"));
   writeFileSync(path.join(tmp, "pa-rara", ".guardia"), Buffer.from([0xff, 0xfe]));
   const r = conGuardia("g.barrer(sys.argv[1])", tmp);
@@ -222,7 +223,7 @@ test("la guardia: una marca que no es UTF-8 no la rompe", linux, () => {
 });
 
 test("la guardia: borrar un enlace saca el enlace y no toca lo de atrás", linux, () => {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "guardia-enlace-"));
+  const tmp = carpetaTemporal("guardia-enlace-");
   const ajena = path.join(tmp, "ajena");
   mkdirSync(path.join(ajena, "adentro"), { recursive: true });
   chmodSync(path.join(ajena, "adentro"), 0o750);
@@ -271,7 +272,7 @@ echo "pid=$(systemctl --user show -P MainPID queda)"
 });
 
 test("--systemd-propio: el entorno de la prueba no aparece en la descripción del scope ni en ninguna línea de comandos", { skip: sinSystemd && "no hay systemd de usuario o dbus-daemon" }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "guardia-entorno-"));
+  const dir = carpetaTemporal("guardia-entorno-");
   const valor = `inventado-${process.pid}-${Date.now()}`;
   // Un systemd-run de por medio anota con qué argumentos lo llamaron (antes de cualquier exec) y los permisos del archivo del entorno.
   const systemdRun = spawnSync("sh", ["-c", "command -v systemd-run"], { encoding: "utf8" }).stdout.trim();
@@ -321,7 +322,7 @@ test("sin --systemd-propio, la prueba no llega al systemd del usuario; si no se 
 });
 
 test("--integrar --tests: el entorno de los tests no tiene camino a la sesión real", () => {
-  const base = mkdtempSync(path.join(os.tmpdir(), "aislar-env-"));
+  const base = carpetaTemporal("aislar-env-");
   const e = aislarEnv({ HOME: "/home/x", XDG_RUNTIME_DIR: real, HYPRLAND_INSTANCE_SIGNATURE: "x", WAYLAND_DISPLAY: "wayland-1", PIPEWIRE_REMOTE: "p", PATH: "/bin" }, base);
   assert.equal(e.HOME, path.join(base, "home"));
   assert.equal(e.XDG_RUNTIME_DIR, path.join(base, "run"));
@@ -331,7 +332,7 @@ test("--integrar --tests: el entorno de los tests no tiene camino a la sesión r
 });
 
 test("bajables: sólo la etiqueta de la corrida, en el cgroup de pa, sin pa ni sus padres", () => {
-  const procDir = mkdtempSync(path.join(os.tmpdir(), "proc-"));
+  const procDir = carpetaTemporal("proc-");
   const poner = (pid: string, cgroup: string, vars = "", ppid = 1) => {
     mkdirSync(path.join(procDir, pid));
     writeFileSync(path.join(procDir, pid, "cgroup"), cgroup);

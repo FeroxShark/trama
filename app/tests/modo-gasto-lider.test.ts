@@ -4,13 +4,13 @@
 import { after, test as testComun } from "node:test";
 import { testPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
 import { planGrabar, ponerModo, type ModoGasto } from "../electron/cli/modo-gasto.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -22,7 +22,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "modo-lider-"));
+const tmp = carpetaTemporal("modo-lider-");
 const home = path.join(tmp, "home");
 mkdirSync(home, { recursive: true });
 Object.assign(process.env, {

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
 import type { Env, Io } from "../electron/cli/pa/entorno.ts";
 import { entornoPrivado, esRutaPrivada } from "../electron/cli/pa/privado.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 test("sólo TRAMA_PRIVADO=1 marca el entorno privado", () => {
   assert.equal(entornoPrivado({ TRAMA_PRIVADO: "1" }), true);
@@ -65,7 +65,7 @@ test("pa rechaza el entorno privado antes de preparar el reparto o lanzar un pro
 });
 
 test("pa frena un proyecto registrado en la bóveda antes de elegir el modelo o relanzar", async (t) => {
-  const home = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-privado-")));
+  const home = realpathSync(carpetaTemporal("pa-privado-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const boveda = path.join(home, "datos", "trama", "boveda", "notas");
   const registry = path.join(home, "registry.json");

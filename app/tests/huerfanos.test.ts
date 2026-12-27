@@ -3,10 +3,10 @@
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { barrerDeMotoresMuertos, barrerEtiqueta, conEtiqueta, nuevaEtiqueta, VARIABLE } from "../electron/huerfanos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 /** Un proceso hijo con la etiqueta en el entorno y en su propia sesión (setsid, como el Bash tool de un líder). */
 function hijoEtiquetado(etiqueta: string): ChildProcess {
@@ -73,7 +73,7 @@ test("barrerDeMotoresMuertos no toca a los hijos de un motor vivo", async () => 
 });
 
 test("barrerDeMotoresMuertos no toca a los líderes de otra Trama que corre en un contenedor (otro espacio de pids)", () => {
-  const proc = mkdtempSync(path.join(tmpdir(), "huerfanos-"));
+  const proc = carpetaTemporal("huerfanos-");
   try {
     const poner = (pid: string, espacio: string, etiqueta: string) => {
       mkdirSync(path.join(proc, pid, "ns"), { recursive: true });

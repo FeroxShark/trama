@@ -5,8 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { prologo, type Env, type Pa } from "../electron/cli/pa/entorno.ts";
 import { cmdDescartar, cmdIntegrar, cmdNoIntegrar, cmdRamas, cmdRamasPodar, correrTests, empujarMain, planDeTests, rutaEmpujar } from "../electron/cli/pa/ramas.ts";
@@ -14,11 +13,12 @@ import { fijarProyecto, lockDePuesto, PUESTO_INTEGRAR, wtDePuesto, type Proy } f
 import { puestoDeRuta, type Proyecto } from "../electron/cli/pa/worktrees.ts";
 import { probar, tomar, type Lock } from "../electron/cli/base/lock.ts";
 import { testPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const ID = "20261110-100000-1";
 
 function armar(extra: Env = {}) {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "pa-integrar-"));
+  const raiz = carpetaTemporal("pa-integrar-");
   const state = path.join(raiz, "estado");
   const ruta = path.join(raiz, "demo");
   mkdirSync(ruta, { recursive: true });
@@ -368,7 +368,7 @@ testPosix("empujar: con la herramienta en el PATH, main se empuja y no avisa que
 });
 
 testPosix("correrTests: un test que ignora TERM se corta con KILL tras PA_TESTS_KILL_S y sale 124 acotado, no cuelga la integración (B091)", async () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "pa-tests-kill-"));
+  const raiz = carpetaTemporal("pa-tests-kill-");
   const log = path.join(raiz, "tests.log");
   const env: Env = { PATH: process.env.PATH ?? "", PA_TESTS_KILL_S: "0.2" };
   const t0 = Date.now();

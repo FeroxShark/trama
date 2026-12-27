@@ -6,13 +6,14 @@ import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { createRequire, registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -24,7 +25,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-nucleo-"));
+const tmp = carpetaTemporal("hilos-nucleo-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 // Lo de la máquina no entra (como en CI): la casa es una vacía de la prueba, y el PATH pierde lo que cae bajo la casa
 // real (~/.local/bin trae el dsh y el agy de la persona, que la prueba ejecutaría). Lo que la app lee de `~` (~/CLAUDE.md
@@ -73,7 +74,7 @@ for (const informe of [undefined, false] as const) {
       else process.env.HILOS_CODEX = codex;
     });
     const lider = await import("../electron/lider.ts");
-    const carpeta = mkdtempSync(path.join(tmp, "proyecto-debate-"));
+    const carpeta = carpetaTemporal("proyecto-debate-", tmp);
     const sid = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "Guardá una copia", modo: "plan", carpeta });
     const llamados: { modelo: string; effort: string; prompt: string; cwd?: string; lectura: boolean }[] = [];
     const debates = lider.debatesDe(async (modelo, effort, prompt, cwd, { señal }) => {
@@ -115,7 +116,7 @@ test("MCP de Trama: listar, leer y mandar por nombre sobre líderes de verdad; u
   mkdirSync(boveda, { recursive: true });
   // El `claude` falso escribe su transcript, como el real: de ahí se lee lo que llegó.
   process.env.TRAMA_FALSO_TRANSCRIPT = "1";
-  const sid = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "hola", carpeta: mkdtempSync(path.join(tmp, "p-")) });
+  const sid = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "hola", carpeta: carpetaTemporal("p-", tmp) });
   const privado = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "secreto", carpeta: boveda });
   try {
     const nombres = new Map(nucleo.manejadoresAnotados()).get("nombres:titulo")!;
@@ -132,7 +133,7 @@ test("MCP de Trama: listar, leer y mandar por nombre sobre líderes de verdad; u
 
     // Lo que manda otro líder llega al modelo en su sobre y vuelve del transcript como dato, con el nombre que muestra la barra;
     // un MCP viejo (sin `de`) tampoco pasa por la persona.
-    const otro = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "soy otro", carpeta: mkdtempSync(path.join(tmp, "o-")) });
+    const otro = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "soy otro", carpeta: carpetaTemporal("o-", tmp) });
     try {
       await nombres({}, otro, "Panel del vivero");
       const de = { sid: otro, nombre: "como se llame por dentro" };
@@ -159,7 +160,7 @@ test("MCP de Trama: abrir un líder lo deja en auto (nunca bypass), en la carpet
   const pedir = (c: string, x: unknown) => nucleo.llamarRemoto(c, [x], "mcp", "127.0.0.1", { local: true }) as Promise<any>;
   const registry = registroProyectos();
   const antes = existsSync(registry) ? readFileSync(registry, "utf8") : null;
-  const ruta = mkdtempSync(path.join(tmp, "abrir-"));
+  const ruta = carpetaTemporal("abrir-", tmp);
   mkdirSync(path.dirname(registry), { recursive: true });
   writeFileSync(registry, JSON.stringify({ projects: [{ name: "abrible", path: ruta }] }));
   try {
@@ -687,7 +688,7 @@ async function dosMotores(t: TestContext) {
   const { armarClienteMaquina } = await import("../electron/maquina-cliente.ts");
   const { ENV_ID_RESERVADO, reclamarIdReservado } = await import("../electron/cli/pa/async.ts");
 
-  const base = realpathSync(mkdtempSync(path.join(tmp, "motores-")));
+  const base = realpathSync(carpetaTemporal("motores-", tmp));
   const proy = path.join(base, "demo");
   const [pcH, pcPa, lapH] = ["pc-hilos", "pc-pa", "laptop-hilos"].map((d) => path.join(base, d)) as [string, string, string];
   const dirPa = path.join(pcPa, "demo");

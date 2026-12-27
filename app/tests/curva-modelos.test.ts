@@ -2,8 +2,7 @@
 // `preliminary`, una empresa nueva y «Mis modelos». Puro: sin React ni puente. La geometría de los rótulos, en curva-repintado.test.ts.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { ModeloAA } from "../electron/artificial-analysis.ts";
 import type { DatosPriors, RatioPlan } from "../electron/costo-planes-texto.ts";
@@ -11,8 +10,9 @@ import { DATOS_VIEJOS_MS, estadoDatos, fronteraDe, partirNombre, puntosDe, soloP
 import { validarPriors } from "../electron/costo-planes-texto.ts";
 import { datosPlanes } from "../electron/costo-planes.ts";
 import { MODELOS_AA_CURVA, PLANES_CURVA } from "../src/datos/fixtures-curva.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "curva-"));
+const tmp = carpetaTemporal("curva-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const PLANES = { claude: "Claude Max 5x", google: "Google AI Pro", openai: "ChatGPT Plus" };

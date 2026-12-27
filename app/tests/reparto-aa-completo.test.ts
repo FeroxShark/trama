@@ -2,17 +2,17 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { partirGemini } from "../electron/modelos-config.ts";
 import { ubicacionDe } from "../src/hilo/cupo-modelos.ts";
 import { es } from "../src/i18n/es.ts";
 import { en } from "../src/i18n/en.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const RAIZ = path.join(import.meta.dirname, "..", "..");
 const REPARTO_TS = path.join(RAIZ, "app", "electron", "cli", "reparto.ts");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-aa-comp-"));
+const tmp = carpetaTemporal("reparto-aa-comp-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const arch = (j: object) => {

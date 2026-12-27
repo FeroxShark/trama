@@ -2,9 +2,8 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { leerArchivoVisto } from "../electron/archivo-ver.ts";
 import { tiposDeRutas } from "../electron/archivo-existe.ts";
@@ -14,13 +13,14 @@ import { resolverImports } from "../electron/instrucciones-md.ts";
 import { antes, despues, dif, lista } from "../electron/puntos.ts";
 import { enZona, proyectoCerrado, seVeDeLejos, zonaRemota } from "../electron/zona-remota.ts";
 import { soloPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // En Windows el HOME de la prueba está en AppData y el estado de Trama no vive en `.local/state`: ahí van las pruebas «Windows: …» de abajo.
 const POSIX = { skip: soloPosix("arma las carpetas como en Linux") };
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
-const tmp = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), "trama-zona-")));
+const tmp = realpathSync.native(carpetaTemporal("trama-zona-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const home = path.join(tmp, "casa");
 const afuera = path.join(tmp, "afuera");

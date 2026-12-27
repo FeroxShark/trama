@@ -4,12 +4,12 @@
 import { after, test as testComun } from "node:test";
 import { testPosix as test, testPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -21,7 +21,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-grok-"));
+const tmp = carpetaTemporal("hilos-grok-");
 const home = path.join(tmp, "home");
 const raiz = path.join(import.meta.dirname, "..");
 mkdirSync(home, { recursive: true });

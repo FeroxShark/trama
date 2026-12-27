@@ -3,11 +3,11 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -19,7 +19,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-avisos-"));
+const tmp = carpetaTemporal("hilos-avisos-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 process.env.PA_STATE = path.join(tmp, "pa");
 process.env.HILOS_STATE = path.join(tmp, "estado");

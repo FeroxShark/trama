@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { mapaMonogramas, monograma, monogramaDe, monogramas, PALETA, tono } from "../src/barra/logo-logica.ts";
 import { candidatos, iconoDe, iconosDe, LUGARES } from "../electron/iconos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 test("monograma: dos letras de una palabra, iniciales de dos", () => {
   assert.equal(monograma("atlas"), "At");
@@ -75,7 +76,7 @@ test("candidatos: primero el del registry, después los lugares fijos en el orde
 });
 
 test("iconoDe: lee el primero que exista y lo devuelve como data URL", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "hilos-iconos-"));
+  const dir = carpetaTemporal("hilos-iconos-");
   const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
   assert.equal(await iconoDe({ ruta: dir, icono: null }), null);
 

@@ -2,7 +2,7 @@
 // (`llevaWeb`), los mensajes sólo a su líder (cli/mcp-trama.ts) y la prioridad baja donde no hay slice de systemd (prioridad.ts).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -12,8 +12,9 @@ import { avisoSacadas, entornoDeCorrida, entornoWorker, pareceClave, proyectoUsa
 import { argsClaude, armarLanzamiento, avisoTope, correrClaude, entornoBase, llevaWeb, promptDe, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { armarLlamada, claveDeModelo, sinWebOpencode, type DatosLlamada } from "../electron/cli/pa/motores/llamada.ts";
 import { bajarPrioridad } from "../electron/cli/pa/prioridad.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-entorno-")));
+const raiz = realpathSync(carpetaTemporal("pa-entorno-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 const FALSA = "clave-de-mentira";
 

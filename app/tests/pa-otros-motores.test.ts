@@ -1,7 +1,6 @@
 // Lo de otros-motores.ts que la paridad no ve: el entorno de un local, el `cuenta_env` y los shims .cmd de npm (Windows).
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { cuentaEnvDe, ejecutarOtro, guionDeShim, levantarQwen4Estado, programaDe, UNIT_QWEN4_SC } from "../electron/cli/pa/otros-motores.ts";
@@ -10,6 +9,7 @@ import { prologo } from "../electron/cli/pa/entorno.ts";
 import type { Llamada } from "../electron/cli/pa/motores/llamada.ts";
 import { archivoMcpAgy } from "../electron/mcp-trama-registro.ts";
 import { carpetaSkillsDe } from "../electron/cli/pa/skills-motores.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 test("cuentaEnvDe: env -u A K=V", () => {
   assert.deepEqual(cuentaEnvDe(["env", "-u", "ANTHROPIC_API_KEY", "-u", "X", "CLAUDE_CONFIG_DIR=/c"]), { poner: { CLAUDE_CONFIG_DIR: "/c" }, quitar: ["ANTHROPIC_API_KEY", "X"] });
@@ -30,7 +30,7 @@ test("un local: las ANTHROPIC_* van sólo en el proceso del claude y los modelos
 });
 
 test("guionDeShim: el .cmd de npm apunta al guion de node y conserva las comillas del flag", (t) => {
-  const d = mkdtempSync(path.join(os.tmpdir(), "shim-"));
+  const d = carpetaTemporal("shim-");
   t.after(() => rmSync(d, { recursive: true, force: true }));
   mkdirSync(path.join(d, "node_modules", "@openai", "codex", "bin"), { recursive: true });
   const js = path.join(d, "node_modules", "@openai", "codex", "bin", "codex.js");
@@ -57,7 +57,7 @@ test("programaDe: agy.cmd se resuelve con el entorno de la cuenta y va por cmd.e
 });
 
 test("ejecutarOtro entrega la tarea por stdin y sólo sincroniza MCP y skills cuando corresponden", async (t) => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "otros-motores-"));
+  const raiz = carpetaTemporal("otros-motores-");
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const fake = path.join(raiz, "agy.mjs");
   writeFileSync(fake, `import { readFileSync } from "node:fs";
@@ -103,7 +103,7 @@ process.stdout.write(JSON.stringify({ event: "result", result: { status: "SUCCES
 });
 
 test("codex: el tope de --max-turns corta al worker que pasa de esos pasos; sin tope (0) lo deja correr (B088)", { skip: process.platform === "win32" }, async (t) => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "otros-motores-"));
+  const raiz = carpetaTemporal("otros-motores-");
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const bin = path.join(raiz, "bin");
   mkdirSync(bin, { recursive: true });
@@ -140,7 +140,7 @@ setTimeout(() => process.exit(0), 15000); // espera-justificada: red del codex f
 });
 
 test("codex: un worker que escribe no arranca si su guardia no se pudo poner", { skip: process.platform === "win32" }, async (t) => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "otros-motores-guardia-"));
+  const raiz = carpetaTemporal("otros-motores-guardia-");
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const bin = path.join(raiz, "bin");
   mkdirSync(bin, { recursive: true });
@@ -190,7 +190,7 @@ process.stdout.write(JSON.stringify({ type: "item.completed", item: { type: "age
 
 test("levantarQwen4Estado reconoce el modelo por aliases y arranca opciones.unit", { skip: process.platform !== "linux" }, async (t) => {
   assert.equal(UNIT_QWEN4_SC, "qwen-llama-server-qwen4-sincensura.service");
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "otros-motores-qwen4-"));
+  const raiz = carpetaTemporal("otros-motores-qwen4-");
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const url = "http://127.0.0.1:9090";
   const marca = path.join(raiz, "arrancado");

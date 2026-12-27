@@ -3,16 +3,16 @@
 // texto que lee la guardia: ninguno se ejecuta. `TRAMA_TABLA_HOOKS=1` imprime la tabla con lo que dio cada corrida.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test, { after } from "node:test";
 import { conReintentoSync } from "../electron/cli/base/archivo.ts";
 import { settingsWorker } from "../electron/cli/pa/lanzar.ts";
 import { POSIX } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOOKS = path.join(import.meta.dirname, "..", "..", "motor", "hooks");
-const casa = mkdtempSync(path.join(tmpdir(), "trama-frenan-"));
+const casa = carpetaTemporal("trama-frenan-");
 // En Windows la carpeta queda tomada (EBUSY) mientras duerme la guardia de `colgada`, que corre parada ahí: el corte mata al cmd.exe y no a su node.
 // El `maxRetries` de rmSync no alcanza: en Node 22 no reintenta si lo tomado es la carpeta misma.
 after(() => conReintentoSync(() => rmSync(casa, { recursive: true, force: true }), 15_000));

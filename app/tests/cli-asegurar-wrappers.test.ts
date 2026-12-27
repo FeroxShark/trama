@@ -3,14 +3,14 @@
 // dicen "<herramienta>-v2" y un dist-electron viejo que dice "-v1") y corre el envoltorio de verdad.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { copyFileSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const REPO = path.resolve(import.meta.dirname, "../..");
-const raiz = mkdtempSync(path.join(os.tmpdir(), "envoltorios-asegurar-"));
+const raiz = carpetaTemporal("envoltorios-asegurar-");
 after(() => rmSync(raiz, { recursive: true, force: true }));
 const HERRAMIENTAS = ["pa", "reparto", "tablero", "cuentas"] as const;
 const VIEJO = new Date("2001-01-01T00:00:00Z");
@@ -37,7 +37,7 @@ function armar(nombre: string, { fuentesRotas = false } = {}) {
 
 // El entorno de un usuario pelado: PATH para node y bash, y una casa temporal (nada de las variables PA_ o TRAMA_ del que corre la prueba).
 const correr = (cmd: string, args: string[], casa: string) => spawnSync(cmd, args, { encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: casa, PA_STATE: path.join(casa, "st") } });
-const casa = mkdtempSync(path.join(os.tmpdir(), "envoltorios-casa-"));
+const casa = carpetaTemporal("envoltorios-casa-");
 after(() => rmSync(casa, { recursive: true, force: true }));
 
 test("pa (bash): un .ts más nuevo que el .js recompila antes de correr, en silencio", () => {
@@ -77,7 +77,7 @@ test("el árbol exportado (sin app al lado del motor) encuentra el .js por ~/.co
     copyFileSync(path.join(REPO, "motor", "bin", h), path.join(fuente, "motor", "bin", h));
     writeFileSync(path.join(instalada, "dist-electron", "cli", `${h}.js`), `process.stdout.write("${h}-instalada\\n");\n`);
   }
-  const casa2 = mkdtempSync(path.join(os.tmpdir(), "envoltorios-casa-conf-"));
+  const casa2 = carpetaTemporal("envoltorios-casa-conf-");
   after(() => rmSync(casa2, { recursive: true, force: true }));
   mkdirSync(path.join(casa2, ".config", "trama"), { recursive: true });
   writeFileSync(path.join(casa2, ".config", "trama", "app"), `${instalada}\n`);

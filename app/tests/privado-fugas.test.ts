@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const GUION = fileURLToPath(new URL("../scripts/privado-fugas.mjs", import.meta.url));
 const CANARIO = "canario-de-prueba-ñ-4837";
@@ -13,7 +13,7 @@ const NUEVO = new Date("2026-01-02T00:00:00Z");
 const SOLO_LINUX = { skip: process.platform !== "linux" };
 
 function entorno(t: TestContext) {
-  const casa = mkdtempSync(path.join(os.tmpdir(), "trama-privado-fugas-"));
+  const casa = carpetaTemporal("trama-privado-fugas-");
   t.after(() => rmSync(casa, { recursive: true, force: true }));
   const raiz = path.join(casa, "raiz");
   const bin = path.join(casa, "bin");

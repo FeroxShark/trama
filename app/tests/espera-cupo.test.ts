@@ -1,14 +1,14 @@
 // Lo puro de la espera de cupo: reconocer el corte de Claude y su hora (electron/limite-claude.ts), y el `<id>.cupo` (cli/pa/espera-cupo.ts).
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { leerEspera, MAX_RETOMAS, ponerEspera, posponerEspera, quitarEspera, retomaSolo, tomarEspera } from "../electron/cli/pa/espera-cupo.ts";
 import { epochReset } from "../electron/cli/pa/resultado-lanzar.ts";
 import { esLimiteDeClaude, REINTENTO_S, vuelveDeClaude } from "../electron/limite-claude.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const dir = mkdtempSync(path.join(os.tmpdir(), "espera-cupo-"));
+const dir = carpetaTemporal("espera-cupo-");
 after(() => rmSync(dir, { recursive: true, force: true }));
 const s = (iso: string) => Date.parse(iso) / 1000;
 const vuelve = (texto: string, ahora: string) => vuelveDeClaude(texto, epochReset(texto, { TZ: "UTC" }, Date.parse(ahora)), Date.parse(ahora), "UTC");

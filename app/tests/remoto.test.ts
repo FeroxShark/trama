@@ -3,15 +3,15 @@
 // la IP del cliente viene en X-Forwarded-For, como cuando delante está `tailscale serve`.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import { conPuente, crearRemoto, leerConfig } from "../electron/remoto.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-remoto-"));
+const tmp = carpetaTemporal("hilos-remoto-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const dist = path.join(tmp, "dist");
 mkdirSync(path.join(dist, "assets"), { recursive: true });

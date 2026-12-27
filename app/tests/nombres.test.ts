@@ -2,13 +2,13 @@
 // nombres.json y vuelven igual en el próximo arranque.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { almacenNombres, TITULO_MAX } from "../electron/nombres.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = () => path.join(mkdtempSync(path.join(os.tmpdir(), "hilos-nombres-")), "nombres.json");
+const tmp = () => path.join(carpetaTemporal("hilos-nombres-"), "nombres.json");
 
 test("nombres: renombrar persiste y sobrevive a un arranque nuevo", async () => {
   const f = tmp();

@@ -2,15 +2,15 @@
 // y se gasta al arrancar, y los `dispatch` de Hyprland que devuelven la ventana a su escritorio, con un
 // `hyprctl` de mentira (nunca el de verdad: movería ventanas de Ana).
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import { esperarHasta } from "./esperar.ts";
 import { acomodar, crearGuardadoVolver, guardarVolver, leerVolver, lugarDeVentana, pasos, type Lugar } from "../electron/volver.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(tmpdir(), "trama-volver-"));
+const tmp = carpetaTemporal("trama-volver-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const lugar = (x: Partial<Lugar> = {}): Lugar => ({ direccion: "0xabc", escritorio: 3, flota: false, en: [10, 20], mide: [900, 640], ...x });
@@ -104,7 +104,7 @@ test("pasos: al escritorio de antes sin llevarse el foco, siempre nombrando la v
 });
 
 test("acomodar: busca la ventana por pid y prueba la sintaxis de Lua y después la vieja", async () => {
-  const dir = mkdtempSync(path.join(tmp, "hypr-"));
+  const dir = carpetaTemporal("hypr-", tmp);
   const log = path.join(dir, "log");
   const falso = path.join(dir, "hyprctl");
   const clientes = [

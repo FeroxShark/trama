@@ -2,8 +2,7 @@
 // rojo de verdad, se lo devuelve una sola vez, con cualquier motor. Todo en carpetas temporales y con un worker de mentira.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -15,11 +14,12 @@ import { lanzarClaude, type Corrida, type Lanzamiento, type OpcionesLanzar } fro
 import { cotejarArchivos, partesQueFaltan, sinSalidaPegada } from "../electron/cli/pa/revisar-resultado.ts";
 import { avisoVerificacion, carpetaDelComando, comandoDelBrief, motivoPropio, repetirVerificacion, verificarBrief } from "../electron/cli/pa/verificar.ts";
 import { plataformaActual } from "../electron/rutas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const NODE = `"${process.execPath}"`;
 
 function sandbox(t: TestContext) {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-verif-")));
+  const raiz = realpathSync(carpetaTemporal("pa-verif-"));
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const wt = path.join(raiz, "wt");
   mkdirSync(wt);

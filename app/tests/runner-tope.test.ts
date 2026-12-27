@@ -2,12 +2,12 @@
 // vivos ni carpetas temporales. Corre el runner sobre las carpetas de scripts/fixtures (TRAMA_TEST_DIR) y mira cada proceso por su pid.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { esperarHasta } from "./esperar.ts";
 import { vivo } from "../electron/cli/base/proc.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 
@@ -30,7 +30,7 @@ async function esperar(cond: () => boolean, ms = 10_000): Promise<boolean> {
   return true;
 }
 
-const pidsEn = () => path.join(mkdtempSync(path.join(os.tmpdir(), "trama-tope-")), "pids.json");
+const pidsEn = () => path.join(carpetaTemporal("trama-tope-"), "pids.json");
 const leerPids = (archivo: string) => JSON.parse(readFileSync(archivo, "utf8")) as number[];
 
 test("un archivo que se cuelga se corta a su tope y no deja vivo ni uno de sus procesos", { timeout: 60_000 }, async () => {
@@ -84,8 +84,8 @@ test("si el runner muere sin avisar (SIGKILL), el vigía mata lo que dejó", { s
 
 /** Un temporal vacío para el runner de adentro, una carpeta de afuera que no se puede tocar y donde los fixtures anotan el suyo. */
 function campo() {
-  const base = mkdtempSync(path.join(os.tmpdir(), "tp-"));
-  const afuera = mkdtempSync(path.join(os.tmpdir(), "af-"));
+  const base = carpetaTemporal("tp-");
+  const afuera = carpetaTemporal("af-");
   writeFileSync(path.join(afuera, "intacto"), "x");
   const anota = path.join(afuera, "anotado.txt");
   const env = { TMPDIR: base, TEMP: base, TMP: base, TRAMA_TEST_AFUERA: afuera, TRAMA_TEST_ANOTA: anota };

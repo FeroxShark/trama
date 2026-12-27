@@ -2,8 +2,7 @@
 // conservan el jefe remoto (`jefe_maquina`) en `.running`, `.corrida`, `.hilo` y en `pa --hilos --json`; las locales no cambian.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { ENV_JEFE_MAQUINA, ENV_WORKERS_REMOTOS } from "../electron/cli/pa/async.ts";
@@ -13,8 +12,9 @@ import { prologo, type Env } from "../electron/cli/pa/entorno.ts";
 import { cmdHilos } from "../electron/cli/pa/hilos.ts";
 import { lanzarProyecto } from "../electron/cli/pa/orquesta.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-hilos-jefe-remoto-")));
+const raiz = realpathSync(carpetaTemporal("pa-hilos-jefe-remoto-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 
 let seq = 0;

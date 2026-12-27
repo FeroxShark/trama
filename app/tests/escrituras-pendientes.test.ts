@@ -3,11 +3,11 @@
 // recién creado (ENOTEMPTY, visto en el CI de Linux). Acá: muchas escrituras a la vez, se espera, y se borra sin reintentos.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -23,7 +23,7 @@ const { escribirAtomico, esperarEscrituras } = await import("../electron/pa.ts")
 const { guardadoSeguro } = await import("../electron/reintento.ts");
 
 test("esperarEscrituras: las escrituras disparadas sin await terminan; después la carpeta se borra sin reintentos", async () => {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "escrituras-"));
+  const tmp = carpetaTemporal("escrituras-");
   const dir = path.join(tmp, "estado");
   const archivos = ["lideres.json", "uso.json", "titulos-fijos.json"].map((n) => path.join(dir, n));
   try {
@@ -41,7 +41,7 @@ test("esperarEscrituras: las escrituras disparadas sin await terminan; después 
 });
 
 test("esperarEscrituras: también espera al guardado que está en fila detrás de otro (guardadoSeguro)", async () => {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "escrituras-"));
+  const tmp = carpetaTemporal("escrituras-");
   const archivo = path.join(tmp, "estado", "lideres.json");
   let valor = 0;
   const guardar = guardadoSeguro(() => escribirAtomico(archivo, String(valor)));

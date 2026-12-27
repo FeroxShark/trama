@@ -4,12 +4,13 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -22,7 +23,7 @@ registerHooks({
 });
 
 const raiz = path.join(import.meta.dirname, "..");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-corte-"));
+const tmp = carpetaTemporal("trama-corte-");
 const real = os.homedir();
 process.env.PATH = (process.env.PATH ?? "").split(":").filter((d) => d && d !== real && !d.startsWith(`${real}/`)).join(":");
 process.env.HOME = path.join(tmp, "casa");
@@ -44,7 +45,7 @@ const pedir = (c: string, ...x: unknown[]) => nucleo.llamarRemoto(c, x, "prueba"
 const MODELO = { modelo: "claude-opus-5-5", effort: "high" };
 const tope = { tope: 15_000 };
 const libre = (sid: string) => esperarHasta(() => lider.procDe(sid)?.ocupado === false, tope);
-const carpeta = () => mkdtempSync(path.join(tmp, "p-"));
+const carpeta = () => carpetaTemporal("p-", tmp);
 const nuevo = async (texto = "hola") => {
   const sid = await lider.nuevo({ ...MODELO, texto, carpeta: carpeta() });
   await libre(sid);
@@ -109,7 +110,7 @@ test("chat nuevo: si la aplicación se reinicia antes de contestar, la misma cla
 
 for (const [caso, contenido] of [["roto", "{roto"], ["vacío", ""], ["de otra forma", '{"version":1,"envios":"no"}']]) {
   test(`chat nuevo: con el archivo de claves ${caso} se manda igual, y queda sano`, { timeout: 120_000 }, async () => {
-    const estado = mkdtempSync(path.join(tmp, "estado-"));
+    const estado = carpetaTemporal("estado-", tmp);
     writeFileSync(path.join(estado, "envios-nuevos.json"), contenido);
     const x = { ...MODELO, texto: `con el archivo ${caso}`, carpeta: carpeta(), clave: "k-roto" };
     const a = await enOtroProceso(x, estado);

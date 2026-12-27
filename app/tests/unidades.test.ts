@@ -4,9 +4,9 @@
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const repo = path.join(import.meta.dirname, "..");
 const UNIDADES = ["trama.service", "trama-motor.service"];
@@ -59,7 +59,7 @@ for (const nombre of UNIDADES) {
 
 test("las dos unidades pasan systemd-analyze --user verify", { skip: (process.getuid?.() === 0 && "corre como root") || (spawnSync("systemd-analyze", ["--version"]).status !== 0 && "sin systemd-analyze") }, () => {
   // El verify mira que los ejecutables existan: un HOME de mentira con cada uno en su lugar (nada de la máquina real).
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-unidades-"));
+  const tmp = carpetaTemporal("hilos-unidades-");
   try {
     const h = path.join(tmp, "home");
     const checkout = path.join(h, "checkout", "trama");

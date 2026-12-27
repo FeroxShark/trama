@@ -4,13 +4,13 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "puentes-requesting-"));
+const tmp = carpetaTemporal("puentes-requesting-");
 const trabajo = path.join(tmp, "trabajo");
 mkdirSync(trabajo, { recursive: true });
 mkdirSync(path.join(tmp, "home"), { recursive: true });

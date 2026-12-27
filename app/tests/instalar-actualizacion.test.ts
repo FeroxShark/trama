@@ -6,14 +6,14 @@ import { esperarHasta } from "./esperar.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { appendFileSync, chmodSync, closeSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, closeSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const repo = path.join(import.meta.dirname, "..");
 const instalador = path.join(repo, "..", "motor", "scripts", "instalar-producto.sh");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-actualizar-"));
+const tmp = carpetaTemporal("trama-actualizar-");
 const srv = http.createServer((_, res) => res.end("ok"));
 // Algo que conteste en el puerto del motor, para no esperar los 20 s de motor_arriba.
 await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));

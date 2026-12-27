@@ -1,6 +1,6 @@
 // El tope por carga de `pa` (`cli/pa/carga.ts`): con la PC ahogada el worker hace cola, con histéresis, y sin ninguno corriendo entra siempre.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -9,13 +9,14 @@ import { cargaAlcanza, medirCarga } from "../electron/cli/pa/carga.ts";
 import { prologo, Salida, type Env } from "../electron/cli/pa/entorno.ts";
 import { Admision } from "../electron/cli/pa/puestos.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const raices: string[] = [];
 after(() => raices.forEach((r) => rmSync(r, { recursive: true, force: true })));
 const NUCLEOS = os.availableParallelism();
 
 function armar(extra: Env = {}) {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-carga-")));
+  const raiz = realpathSync(carpetaTemporal("pa-carga-"));
   raices.push(raiz);
   const proc = path.join(raiz, "proc");
   mkdirSync(path.join(proc, "pressure"), { recursive: true });

@@ -3,9 +3,8 @@
 // prueba directo. El recorrido entero contra el bash está en tests/paridad/lanzar.test.ts.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import fs, { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { testPosix } from "./plataforma.ts";
@@ -15,6 +14,7 @@ import { plataformaActual } from "../electron/rutas.ts";
 import { anotarTablero, faltaParaLider, medir } from "../electron/cli/pa/ganchos.ts";
 import { campoDe, decisionEsNada, epochReset, verificadoDe } from "../electron/cli/pa/resultado-lanzar.ts";
 import { avisoVerificacion, comandoDelBrief } from "../electron/cli/pa/objetivo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const PA = path.join(import.meta.dirname, "..", "..", "motor", "bin", "pa");
 
@@ -43,7 +43,7 @@ const TEXTOS = [
 ];
 
 testPosix("campo_de, decision_es_nada y verificado_de dan lo mismo que el bash", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "lanzar-campos-"));
+  const dir = carpetaTemporal("lanzar-campos-");
   const guion = [funcionBash("campo_de"), funcionBash("decision_es_nada"), funcionBash("verificacion_de"), funcionBash("verificado_de"), 'res="$(cat "$1")"',
     `printf '%s\\x1f' "$(campo_de 'DECISI(O|Ó)N' <<<"$res")" "$(campo_de 'DECISI(O|Ó)N' todo <<<"$res")" "$(campo_de SIGUE <<<"$res")"`,
     `decision_es_nada "$(campo_de 'DECISI(O|Ó)N' <<<"$res")" && printf '1\\x1f' || printf '0\\x1f'`,
@@ -116,7 +116,7 @@ const corrida = (raiz: string, o: Partial<Corrida> = {}): Corrida => ({
 });
 
 test("el aviso de la verificación del worktree queda en la salida y en el resultado entregable", async (t) => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-verificar-"));
+  const raiz = carpetaTemporal("lanzar-verificar-");
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const trabajo = path.join(raiz, "otro puesto");
   mkdirSync(trabajo);
@@ -152,7 +152,7 @@ test("el aviso de la verificación del worktree queda en la salida y en el resul
 });
 
 test("skills de diseño: frontend y diseño cargan las instaladas (en ~/.claude/skills o en un plugin habilitado); otro tipo, --leer u otro motor no", () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-skills-"));
+  const raiz = carpetaTemporal("lanzar-skills-");
   try {
     const pa = paFalso(raiz);
     const claude = path.join(pa.home, ".claude");
@@ -211,7 +211,7 @@ test("settings en Windows: hooks .mjs con node y el deny del espejo", () => {
 });
 
 test("al_salir: .ultimo con el lock, .listo sólo en async, y el rastro vivo se borra", async () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-salir-"));
+  const raiz = carpetaTemporal("lanzar-salir-");
   for (const [o, ultimo, listo] of [
     [{ async: false }, true, false],
     [{ async: true }, true, true],
@@ -234,7 +234,7 @@ test("al_salir: .ultimo con el lock, .listo sólo en async, y el rastro vivo se 
 });
 
 test("sesión que ya no existe: la corrida deja en <id>.sid la nueva sesión, así --seguir --id la retoma (B086)", async () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-sid-"));
+  const raiz = carpetaTemporal("lanzar-sid-");
   const pa = paFalso(raiz);
   const c = corrida(raiz, { resume: true, sid: "11111111-1111-4111-8111-111111111111" });
   mkdirSync(c.ruta, { recursive: true });
@@ -259,7 +259,7 @@ test("sesión que ya no existe: la corrida deja en <id>.sid la nueva sesión, as
 });
 
 test("guardarSesion: un --seguir que lee a mitad del guardado nunca ve la sesión sin su corrida (#3369)", () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-casillero-"));
+  const raiz = carpetaTemporal("lanzar-casillero-");
   const pa = paFalso(raiz);
   mkdirSync(pa.state, { recursive: true });
   const l = armarLanzamiento(pa, corrida(raiz));
@@ -298,7 +298,7 @@ test("guardarSesion: un --seguir que lee a mitad del guardado nunca ve la sesió
 });
 
 test("medicion.tsv: --indivisible deja el motivo en la última columna (sólo TS); sin él la columna queda vacía", async () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-indivisible-"));
+  const raiz = carpetaTemporal("lanzar-indivisible-");
   // Plataforma real: el lock de medir() es un socket abstracto en Linux y una pipe en Windows.
   const pa = paFalso(raiz, plataformaActual());
   for (const indivisible of ["un solo cambio de esquema\ty más", undefined]) {
@@ -316,7 +316,7 @@ test("medicion.tsv: --indivisible deja el motivo en la última columna (sólo TS
 });
 
 test("MCP: el worker va sin MCP por defecto (escritores y --leer); --mcp se los devuelve", () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-mcp-"));
+  const raiz = carpetaTemporal("lanzar-mcp-");
   const pa = paFalso(raiz);
   const estricto = (a: string[]) => a.includes("--strict-mcp-config") && a.includes("--mcp-config");
   for (const [o, sin] of [
@@ -332,7 +332,7 @@ test("MCP: el worker va sin MCP por defecto (escritores y --leer); --mcp se los 
 });
 
 test("argv: sin subagentes, sin comandos de slash (salvo diseño), y las secciones de la máquina fuera del system prompt", () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-argv-"));
+  const raiz = carpetaTemporal("lanzar-argv-");
   const pa = paFalso(raiz);
   const o = { contrato: "k", settings: "{}", nombre: "n" };
   const escritor = argsClaude(pa, corrida(raiz), o);
@@ -366,7 +366,7 @@ test("argv: sin subagentes, sin comandos de slash (salvo diseño), y las seccion
 });
 
 test("el system prompt es idéntico entre corridas y lo que cambia va al final del prompt", () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-contrato-"));
+  const raiz = carpetaTemporal("lanzar-contrato-");
   const pa = paFalso(raiz);
   const c1 = corrida(raiz, { rama: "pa/demo/1", rutaTrabajo: path.join(raiz, "wt1"), usaWorktree: true, paralelos: "- 20260101-000000-2 (puesto 2): otra cosa" });
   const c2 = corrida(raiz, { rama: "pa/demo/2", rutaTrabajo: path.join(raiz, "wt2"), usaWorktree: true, jefe: "otro-jefe" });
@@ -387,7 +387,7 @@ test("el system prompt es idéntico entre corridas y lo que cambia va al final d
 });
 
 test("PA_RECORTE: 150 en plan pro y 300 en max", () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-recorte-"));
+  const raiz = carpetaTemporal("lanzar-recorte-");
   const pa = paFalso(raiz);
   assert.equal(envDeLaLlamada(pa, corrida(raiz)).PA_RECORTE, "150");
   assert.equal(envDeLaLlamada({ ...pa, plan: "max" }, corrida(raiz)).PA_RECORTE, "300");
@@ -401,7 +401,7 @@ test("CTX-48: en Windows la guardia cubre Bash y PowerShell y un --leer lleva Po
   const sw = JSON.parse(settingsWorker(win, { hb: "C:\\estado\\demo.heartbeat", leer: false, node: "C:\\trama\\node\\node.exe" }));
   assert.equal(sw.hooks.PreToolUse[0].matcher, "Bash|PowerShell");
   assert.match(sw.hooks.PreToolUse[0].hooks[0].command, /destructive-guard\.mjs/);
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-ps-"));
+  const raiz = carpetaTemporal("lanzar-ps-");
   const lin = paFalso(raiz);
   const sl = JSON.parse(settingsWorker(lin, { hb: "/e/hb", leer: false }));
   assert.equal(sl.hooks.PreToolUse[0].matcher, "Bash");
@@ -416,7 +416,7 @@ test("CTX-48: en Windows la guardia cubre Bash y PowerShell y un --leer lleva Po
 });
 
 test("la guardia: si el settings del usuario ya la tiene, la nuestra no se registra (corre una vez por Bash)", () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-guard-"));
+  const raiz = carpetaTemporal("lanzar-guard-");
   const pa = paFalso(raiz);
   const conGuard = (c: Corrida) => JSON.parse(settingsWorker(pa, { hb: "/e/hb", leer: false, configClaude: configClaudeDe(pa, c) })).hooks.PreToolUse as { matcher?: string; hooks: { command: string }[] }[];
   const sinGuard = conGuard(corrida(raiz));
@@ -431,7 +431,7 @@ test("la guardia: si el settings del usuario ya la tiene, la nuestra no se regis
 });
 
 test("MCP: la búsqueda diferida de herramientas queda activa en el worker, salvo que el usuario fije la suya", () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-tool-search-"));
+  const raiz = carpetaTemporal("lanzar-tool-search-");
   const pa = paFalso(raiz);
   assert.equal(envDeLaLlamada(pa, corrida(raiz)).ENABLE_TOOL_SEARCH, "true");
   assert.equal(envDeLaLlamada({ ...pa, env: { ...pa.env, ENABLE_TOOL_SEARCH: "false" } }, corrida(raiz)).ENABLE_TOOL_SEARCH, undefined);
@@ -446,7 +446,7 @@ test("agyResetHasta: «Resets in 149h» / «6d 5h 3m» y lo mismo que el agy_res
 });
 
 test("herramientas: un --leer puede buscar en internet (WebSearch/WebFetch) sin poder escribir; un escritor no restringe herramientas", () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "lanzar-web-"));
+  const raiz = carpetaTemporal("lanzar-web-");
   const pa = paFalso(raiz);
   const o = { contrato: "k", settings: "{}", nombre: "n" };
   const tools = (a: string[]) => a[a.indexOf("--tools") + 1]?.split(",");
@@ -479,7 +479,7 @@ test("faltaParaLider: FALTA de verdad y una sesión que lo lanzó; sin sesión, 
 
 testPosix("anotarTablero: con FALTA y líder no anota nada para el dueño; sin líder, la DECISION entra como siempre", async () => {
   for (const [jefeId, espera] of [[LIDER, false], ["", true]] as const) {
-    const raiz = mkdtempSync(path.join(os.tmpdir(), "anotar-falta-"));
+    const raiz = carpetaTemporal("anotar-falta-");
     const log = path.join(raiz, "tablero.log");
     const tb = path.join(raiz, "tablero");
     writeFileSync(tb, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\n`, { mode: 0o755 });

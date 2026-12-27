@@ -2,7 +2,7 @@
 // qué copió y qué reiniciar (reinicia sólo lo declarado seguro); sin declaración avisa de las copias distintas del repo.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { prologo, type Env } from "../electron/cli/pa/entorno.ts";
@@ -11,11 +11,12 @@ import { cmdIntegrar } from "../electron/cli/pa/ramas.ts";
 import { fijarProyecto } from "../electron/cli/pa/ramas-base.ts";
 import { test } from "node:test";
 import { testPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const ID = "20261209-100000-1";
 
 function armar() {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "pa-instalar-"));
+  const raiz = carpetaTemporal("pa-instalar-");
   const home = path.join(raiz, "home");
   const ruta = path.join(raiz, "demo");
   const bin = path.join(home, ".local", "bin");

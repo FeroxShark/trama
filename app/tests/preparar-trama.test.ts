@@ -3,13 +3,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
 import { etapaTrama } from "../src/barra/version-pagina.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -20,7 +20,7 @@ registerHooks({
     return next(spec, ctx);
   },
 });
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-prep-"));
+const tmp = carpetaTemporal("trama-prep-");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 const m = await import("../electron/actualizacion-trama.ts");
 const { crearPreparador, INTENTOS, MARCA, pasosPreparar } = await import("../electron/preparar-trama.ts");
@@ -31,7 +31,7 @@ type Corrida = { code: number | null; salida: string; stdout?: string };
 
 /** Una PC de mentira: el checkout, GitHub con `tag`, y un compilado que termina cuando la prueba lo dice (`compilar`). */
 function pc(o: { dir?: string; tag?: string; instalada?: string } = {}) {
-  const dir = o.dir ?? mkdtempSync(path.join(tmp, "pc-"));
+  const dir = o.dir ?? carpetaTemporal("pc-", tmp);
   const checkout = path.join(dir, "checkout");
   const datos = path.join(dir, "datos");
   mkdirSync(path.join(checkout, ".git"), { recursive: true });
@@ -170,7 +170,7 @@ test("la etiqueta se vuelve a mirar antes de aplicar: si la movieron a otro comm
 });
 
 test("traer la etiqueta, con git de verdad y por los tres caminos: trae la etiqueta movida, que `git fetch --tags` rechaza, y no toca las demás", async () => {
-  const dir = mkdtempSync(path.join(tmp, "git-"));
+  const dir = carpetaTemporal("git-", tmp);
   const [origen, copia] = [path.join(dir, "origen"), path.join(dir, "copia")];
   const git = (cwd: string, ...a: string[]) =>
     execFileSync("git", ["-c", "user.name=p", "-c", "user.email=p@p", "-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", ...a], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true }).trim();

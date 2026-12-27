@@ -1,12 +1,12 @@
 // Codex, npm y el registro son falsos. El prefijo lleva espacios y el de npm por defecto apunta a otro lado.
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { testPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -19,7 +19,7 @@ registerHooks({
 });
 
 const win = process.platform === "win32";
-const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-codex-")));
+const tmp = realpathSync(carpetaTemporal("trama-codex-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const prefijo = path.join(tmp, "prefijo real");
 const bin = win ? prefijo : path.join(tmp, "enlaces");

@@ -3,15 +3,15 @@ import { esperarHasta } from "./esperar.ts";
 // (electron/dictado.ts) con un `handy` falso (`ejecutar`): nunca el de verdad.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { agregarDictado, codificarWav, convieneCortar, CORTE_FUERZA_S, partirWav, reloj, sinSolape, soporte, TOPE_S } from "../src/hilo/dictado.ts";
 import { DICTADO_MAX_S, WAV_MAX, entornoGrafico, modelosDictado, motorHandy, textoDe, transcribir, wavDe, type Ejecutar } from "../electron/dictado.ts";
 import { MODELO_LARGE_V3, MODELO_TURBO, esModeloDictado, modelosDeHandy, opcionesDictado } from "../electron/dictado-modelos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-dictado-"));
+const tmp = carpetaTemporal("hilos-dictado-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const dir = path.join(tmp, "trama");
 const wav = (n = 1600) => codificarWav(new Float32Array(n).fill(0.25));

@@ -3,8 +3,7 @@
 // Lo puro va contra un /proc de mentira; lo real (sólo Linux) lanza un node que duerme y lo baja por su pid exacto.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { cmdEstado } from "../electron/cli/pa/async.ts";
@@ -12,8 +11,9 @@ import { prologo } from "../electron/cli/pa/entorno.ts";
 import { entornoClaude, type Lanzamiento } from "../electron/cli/pa/lanzar.ts";
 import { VAR_CORRIDA, avisoQuedaron, procesosDeCorrida, procesosPorCorrida, quedaronAlTerminar } from "../electron/cli/pa/procesos-corrida.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-procesos-corrida-")));
+const raiz = realpathSync(carpetaTemporal("pa-procesos-corrida-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 
 /** Un /proc de mentira: `{ pid: [entorno, argv] }`. */

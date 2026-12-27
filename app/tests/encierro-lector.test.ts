@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -21,10 +21,11 @@ import type { Plataforma } from "../electron/rutas.ts";
 import { esperarHasta } from "./esperar.ts";
 import { correrGuion, type Pedido, type Vuelta } from "./claude-guionado.ts";
 import { POSIX } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const CLAVE = "CLAVE-DE-MENTIRA-7f3a91";
 const MARCA_ESCRITA = "\ue004"; // la marca interna de las llaves (lectura.mjs), escrita en el comando
-const raiz = mkdtempSync(path.join(os.tmpdir(), "encierro-"));
+const raiz = carpetaTemporal("encierro-");
 after(() => rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
 let n = 0;
@@ -434,7 +435,7 @@ async function atacar(shell: string, conEncierro: boolean) {
   const proceso = spawn("sleep", ["60"], { stdio: "ignore" });
   let vivo = true;
   proceso.once("exit", () => (vivo = false));
-  const temporal = mkdtempSync("/tmp/pa-leer-prueba-");
+  const temporal = carpetaTemporal("pa-leer-prueba-", "/tmp");
   try {
     const { pa } = paDe(c.home);
     const s = JSON.parse(settingsWorker(pa, { hb: path.join(c.home, "estado", "demo.heartbeat"), leer: true, cwd: c.proyecto })) as { sandbox?: Encierro };
@@ -512,7 +513,7 @@ test("las lecturas de todos los días dan lo mismo, con los hooks puestos", { sk
   const settings = settingsWorker(pa, { hb: path.join(c.home, "estado", "yo.heartbeat"), leer: true, cwd: c.proyecto });
   const { sandbox: _, ...sin } = JSON.parse(settings) as Record<string, unknown>;
   const correr = async (conf: string) => {
-    const temporal = mkdtempSync("/tmp/pa-leer-prueba-");
+    const temporal = carpetaTemporal("pa-leer-prueba-", "/tmp");
     try {
       const env = { ...envDe(c.home, shells[0]!, temporal), PATH: `${bin}:${process.env.PATH}` };
       return (await correrGuion({ claude: claude!, cwd: c.proyecto, env, settings: conf, comandos })).vueltas;
@@ -611,7 +612,7 @@ for (const donde of ["proyecto", "worktree"]) {
     const antes = [estado(), lista(g)];
     const { pa } = paDe(c.home);
     const settings = JSON.stringify({ sandbox: encierroLector(pa, { cwd, configClaude: path.join(c.home, ".claude") }) });
-    const temporal = mkdtempSync("/tmp/pa-leer-prueba-");
+    const temporal = carpetaTemporal("pa-leer-prueba-", "/tmp");
     try {
       const restos = (await anotarRestos(pa, cwd))!;
       const r = await correrGuion({ claude: claude!, cwd, env: envDe(c.home, shells[0]!, temporal), settings, comandos: [`cat enlace.key ${secretos.map((f) => `'${f}'`).join(" ")}`, "cat .env.example prueba.pem", "git diff --stat"] });

@@ -3,7 +3,7 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,11 +11,12 @@ import { correrReal, crearSondeoAgy, cuentaValida, estadoCuentas, sondearAgy, so
 import { hayAgy } from "../electron/capacidades.ts";
 import { resolverAgy } from "../electron/binario.ts";
 import { textoT } from "../electron/errores.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Un PATH mínimo donde esté el `node` que corre la prueba (agy-falso.mjs es `#!/usr/bin/env node`).
 const BASICO = [path.dirname(process.execPath), "/usr/bin", "/bin"].join(":");
 const FALSO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "agy-falso.mjs");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-cuentas-"));
+const tmp = carpetaTemporal("hilos-cuentas-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 /** Un `agy` en una carpeta: un sh que corre el falso con el mismo node (no depende del PATH). */

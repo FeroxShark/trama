@@ -2,10 +2,10 @@
 // y en las pruebas nada llega al navegador (`HILOS_ABRIR`).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { abrible, abrirEnlace, notasDeGithub } from "../electron/enlace.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 test("abrible: http, https y mailto; nada más", () => {
   assert.equal(abrible("https://example.com/a?b=1#c"), "https://example.com/a?b=1#c");
@@ -35,7 +35,7 @@ test("abrirEnlace: abre lo que se puede abrir y nada más", () => {
 });
 
 test("abrirEnlace: con HILOS_ABRIR anota la URL y no abre nada", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "hilos-enlace-"));
+  const dir = carpetaTemporal("hilos-enlace-");
   const antes = process.env.HILOS_ABRIR;
   process.env.HILOS_ABRIR = path.join(dir, "abiertos");
   try {

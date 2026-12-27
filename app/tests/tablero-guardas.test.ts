@@ -5,14 +5,14 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { POSIX } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const TMP = mkdtempSync(path.join(os.tmpdir(), "hilos-guardas-"));
+const TMP = carpetaTemporal("hilos-guardas-");
 const CLI = fileURLToPath(new URL("../../motor/bin/tablero", import.meta.url));
 const hayCli = POSIX && existsSync(CLI);
 const CLI_TS = fileURLToPath(new URL("../dist-electron/cli/tablero.js", import.meta.url));

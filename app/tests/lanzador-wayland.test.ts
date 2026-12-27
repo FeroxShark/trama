@@ -3,10 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
-import os from "node:os";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const SALTAR = process.platform === "win32";
 const trozo = (() => {
@@ -22,7 +22,7 @@ const correr = (wayland: string | undefined, dir: string) =>
   execFileSync("sh", ["-c", `${trozo}\nprintf %s "$WAYLAND_DISPLAY"`], { env: { PATH: process.env.PATH ?? "", XDG_RUNTIME_DIR: dir, ...(wayland === undefined ? {} : { WAYLAND_DISPLAY: wayland }) }, encoding: "utf8" });
 
 const conSocket = async (nombre: string, f: (dir: string) => void) => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "tw-"));
+  const dir = carpetaTemporal("tw-");
   const srv = createServer();
   await new Promise<void>((ok) => srv.listen(path.join(dir, nombre), ok));
   try {
@@ -49,7 +49,7 @@ test("WAYLAND_DISPLAY ausente (entorno sin sesión): usa el socket que hay", { s
 });
 
 test("WAYLAND_DISPLAY ausente y sin socket: queda vacío", { skip: SALTAR }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "tw-"));
+  const dir = carpetaTemporal("tw-");
   try {
     assert.equal(correr(undefined, dir), "");
   } finally {
@@ -58,7 +58,7 @@ test("WAYLAND_DISPLAY ausente y sin socket: queda vacío", { skip: SALTAR }, () 
 });
 
 test("sin ningún socket: queda como estaba", { skip: SALTAR }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "tw-"));
+  const dir = carpetaTemporal("tw-");
   try {
     assert.equal(correr("wayland-2", dir), "wayland-2");
   } finally {

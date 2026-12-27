@@ -2,10 +2,10 @@
 // la URL del issue lleva título, cuerpo y etiqueta; la carpeta va a Descargas y guarda sólo una captura que sea PNG.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { armarReporte, carpetaDescargas, limpiarLog, tituloDe, urlIssue } from "../electron/reporte.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 test("limpiarLog: saca claves, tokens, correos y la carpeta personal", () => {
   const home = "/home/ana";
@@ -62,7 +62,7 @@ test("carpetaDescargas: XDG, después Downloads/Descargas, si no la carpeta pers
 });
 
 test("armarReporte: escribe la captura sólo si es PNG y devuelve la URL de GitHub", () => {
-  const home = mkdtempSync(path.join(os.tmpdir(), "trama-rep-"));
+  const home = carpetaTemporal("trama-rep-");
   try {
     mkdirSync(path.join(home, "Downloads"));
     const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]).toString("base64");

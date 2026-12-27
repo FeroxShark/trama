@@ -1,12 +1,12 @@
 // La marca para volver a la vista tras salir a propósito (electron/mostrar.ts).
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { anotarMostrar, cambioDeVersion, gastarMostrar, MOSTRAR_VALE_MS } from "../electron/mostrar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(tmpdir(), "trama-mostrar-"));
+const tmp = carpetaTemporal("trama-mostrar-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const marca = (n: string) => path.join(tmp, n, "mostrar");
 

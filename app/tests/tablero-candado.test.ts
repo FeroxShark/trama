@@ -4,15 +4,15 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tomar } from "../electron/cli/base/lock.ts";
 import { esperarHasta } from "./esperar.ts";
 import { POSIX } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const TMP = mkdtempSync(path.join(os.tmpdir(), "hilos-candado-"));
+const TMP = carpetaTemporal("hilos-candado-");
 after(() => rmSync(TMP, { recursive: true, force: true }));
 const PY = fileURLToPath(new URL("../../motor/bin/tablero", import.meta.url));
 const TS = fileURLToPath(new URL("../dist-electron/cli/tablero.js", import.meta.url));

@@ -2,8 +2,7 @@
 // (más los resultados de las herramientas), leyendo sólo lo que creció. Todo en un tmp, con corridas inventadas.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { appendFileSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { zstdCompressSync } from "node:zlib";
 import { cmdHilo } from "../electron/cli/pa/hilo.ts";
@@ -13,8 +12,9 @@ import { conResultados } from "../electron/hilo-resultados.ts";
 import { avanzarConv, convNueva } from "../electron/lider-arma.ts";
 import { plataformaActual } from "../electron/rutas.ts";
 import { AGY, CODEX, OPENCODE, hiloDe } from "./streams-hilo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-hilo-motor-"));
+const tmp = carpetaTemporal("hilos-hilo-motor-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const state = path.join(tmp, "pa");
 const proyectos = path.join(tmp, "claude", "projects");

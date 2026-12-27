@@ -2,13 +2,13 @@
 // carpetas del sistema y sin repetidos (en Windows sin distinguir mayúsculas). Rutas de las dos plataformas, con `plat` inyectado.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { claveRuta, esCarpetaDeSistema, nombreParaAlta, normalizar, registrarCarpetas } from "../electron/proyectos-auto.ts";
 import { POSIX } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-auto-"));
+const tmp = carpetaTemporal("trama-auto-");
 let n = 0;
 const nuevoRegistro = (projects?: object[]) => {
   const f = path.join(tmp, `r${n++}`, "registry.json");

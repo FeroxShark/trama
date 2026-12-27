@@ -1,14 +1,14 @@
 // Lo que una corrida deja vivo en su scope de systemd se baja al terminar (electron/cli/pa/limpiar-scope.ts). Todo va con
 // dependencias inyectadas: un /proc de mentira y un `systemctl` falso. No se lanza ningún worker ni se toca systemd real.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { avisoLimpiados, dejarVivos, limpiarScope, unidadDeCorrida, type ResultadoSistema } from "../electron/cli/pa/limpiar-scope.ts";
 import { conBajaPrioridad, prefijoBajaPrioridad } from "../electron/cli/pa/prioridad.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-limpiar-scope-")));
+const raiz = realpathSync(carpetaTemporal("pa-limpiar-scope-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 
 const ID = "20261211-101010-4242";

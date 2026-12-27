@@ -3,8 +3,7 @@
 // temporal: nunca el ~/.claude/settings.json real.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Tokens } from "../src/datos/contrato.ts";
 import { leerUmbral, umbralDeSettings } from "../electron/contexto.ts";
@@ -12,6 +11,7 @@ import { pedidosDe } from "../electron/contexto-desglose.ts";
 import { conversacionDe, parsearLinea } from "../electron/lider-arma.ts";
 import { Lector } from "../electron/transcripts.ts";
 import { cuenta, lectura, nivel, tokensParaAviso, umbralDe, usados, ventanaDe, ventanaDicha } from "../src/hilo/contexto-logica.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 test("cuenta: usage → tokens usados, % y lo que falta", () => {
   const u = { input_tokens: 3, cache_creation_input_tokens: 1240, cache_read_input_tokens: 61872, output_tokens: 410 };
@@ -57,7 +57,7 @@ test("umbral: autoCompactWindow de un settings.json de ejemplo", async () => {
   assert.equal(umbralDeSettings('{"autoCompactWindow": "200000"}'), null);
   assert.equal(umbralDeSettings('{"autoCompactWindow": -1}'), null);
   assert.equal(umbralDeSettings("{"), null);
-  const dir = mkdtempSync(path.join(os.tmpdir(), "contexto-"));
+  const dir = carpetaTemporal("contexto-");
   const ruta = path.join(dir, "settings.json");
   writeFileSync(ruta, JSON.stringify({ autoCompactWindow: 180_000 }));
   assert.equal(await leerUmbral(ruta), 180_000);
@@ -65,7 +65,7 @@ test("umbral: autoCompactWindow de un settings.json de ejemplo", async () => {
 });
 
 test("sin relevo: el anillo de un líder cuenta contra autoCompactWindow, o la ventana del modelo, igual que el de un worker", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "umbrales-"));
+  const dir = carpetaTemporal("umbrales-");
   const ruta = path.join(dir, "settings.json");
   writeFileSync(ruta, JSON.stringify({ autoCompactWindow: 150_000 }));
   assert.equal(await leerUmbral(ruta), 150_000);
@@ -167,7 +167,7 @@ test("#2597: el usage que llega a la ventana conserva `iterations`, del stream y
 });
 
 test("#2597: el panel de consumo: la fila pesa la última llamada y el gasto sigue siendo la suma", async () => {
-  const ruta = path.join(mkdtempSync(path.join(os.tmpdir(), "asesor-")), "s.jsonl");
+  const ruta = path.join(carpetaTemporal("asesor-"), "s.jsonl");
   writeFileSync(ruta, JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-opus-5-5", usage: CON_ASESOR, content: [] } }) + "\n");
   const l = new Lector(ruta, 0);
   await l.leer();

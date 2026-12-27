@@ -2,8 +2,7 @@
 // commits), que hay quien la tiene así a propósito, corre como siempre pero lo dice al lanzar y en el RESULTADO. Repos inventados en un tmp.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
@@ -11,8 +10,9 @@ import { prologo } from "../electron/cli/pa/entorno.ts";
 import { lanzarProyecto } from "../electron/cli/pa/orquesta.ts";
 import { estadoGit, type Proyecto } from "../electron/cli/pa/worktrees.ts";
 import { testPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-sin-git-")));
+const raiz = realpathSync(carpetaTemporal("pa-sin-git-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 let seq = 0;
 const git = (cwd: string, ...a: string[]) => spawnSync("git", ["-C", cwd, "-c", "user.email=a@b", "-c", "user.name=x", ...a], { encoding: "utf8", windowsHide: true });

@@ -5,12 +5,13 @@ import { after, mock } from "node:test";
 // `claude-falso.mjs` se abre por su primera línea, y Windows no abre un `.mjs` así (spawn EFTYPE).
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -23,7 +24,7 @@ registerHooks({
 });
 
 const raiz = path.join(import.meta.dirname, "..");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-cupo-workers-"));
+const tmp = carpetaTemporal("trama-cupo-workers-");
 const real = os.homedir();
 process.env.PATH = (process.env.PATH ?? "").split(path.delimiter).filter((d) => d && d !== real && !d.startsWith(`${real}${path.sep}`)).join(path.delimiter);
 process.env.HOME = path.join(tmp, "casa");

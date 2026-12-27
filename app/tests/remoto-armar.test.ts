@@ -5,13 +5,13 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import { esperarHasta } from "./esperar.ts";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import http from "node:http";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -23,7 +23,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-rearme-"));
+const tmp = carpetaTemporal("hilos-rearme-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const libre = await new Promise<number>((ok) => {
   const s = net.createServer().listen(0, "127.0.0.1", () => {

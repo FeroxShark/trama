@@ -2,15 +2,15 @@
 // entero, con el registry y el HOME en un tmp.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { PROMPT_GEMINI } from "../electron/contexto-local.ts";
 import { AYUDA } from "../electron/cli/pa/ayuda.ts";
 import { entornoPa } from "./entorno-pa.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-alta-")));
+const raiz = realpathSync(carpetaTemporal("pa-alta-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 const home = path.join(raiz, "home");
 const registry = path.join(raiz, "config", "registry.json");

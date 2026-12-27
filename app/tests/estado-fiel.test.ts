@@ -3,12 +3,12 @@
 // electron/archivo-fiel.ts; los borradores van en borradores.test.ts y lo programado en programados.test.ts.
 import { after, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { queda } from "./disco-falla.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -20,7 +20,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-fiel-"));
+const tmp = carpetaTemporal("trama-fiel-");
 const estado = path.join(tmp, "estado");
 process.env.HILOS_STATE = estado;
 process.env.PA_STATE = path.join(tmp, "pa");

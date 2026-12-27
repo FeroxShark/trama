@@ -3,12 +3,13 @@
 // Lo que corre un `agy` falso (un sh) es POSIX (testPosix): en Windows se saltea.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { testPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -20,7 +21,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-agy-win-"));
+const tmp = carpetaTemporal("trama-agy-win-");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 mkdirSync(process.env.HILOS_STATE, { recursive: true });
 // Sin pacman (Windows no lo tiene) y el actualizador de Google como única fuente: las URLs son un servidor que no existe.

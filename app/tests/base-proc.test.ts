@@ -3,18 +3,18 @@ import { EventEmitter } from "node:events";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess, type SpawnOptions } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { LANZADOR_JS, arbol, armarFueraDelJob, campos, correr, inicioDe, lanzarSuelto, matarArbol, parsearPares, terminar, vivo } from "../electron/cli/base/proc.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const posix = process.platform !== "win32";
 const node = process.execPath;
 const esperar = (cond: () => boolean | Promise<boolean>, ms = 5000) => esperarHasta(cond, { tope: ms });
 const creadas: string[] = [];
 const tempDe = (prefijo: string) => {
-  const d = mkdtempSync(path.join(os.tmpdir(), prefijo));
+  const d = carpetaTemporal(prefijo);
   creadas.push(d);
   return d;
 };

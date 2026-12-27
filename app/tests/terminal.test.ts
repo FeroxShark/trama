@@ -6,11 +6,11 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-terminal-"));
+const tmp = carpetaTemporal("hilos-terminal-");
 const KITTY = process.ppid;
 const falso = (nombre: string, cuerpo: string) => {
   const f = path.join(tmp, nombre);

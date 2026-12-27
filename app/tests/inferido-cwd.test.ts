@@ -2,11 +2,11 @@
 // registrado y vivo, es ése, diga lo que diga su primer mensaje; en la carpeta personal se deduce del texto.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -18,7 +18,7 @@ registerHooks({
   },
 });
 
-const tmp = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), "hilos-cwd-")));
+const tmp = realpathSync.native(carpetaTemporal("hilos-cwd-"));
 const home = path.join(tmp, "home");
 const carpetas = Object.fromEntries(["venta", "ideas", "vieja"].map((n) => [n, path.join(home, "Proyectos", n)]));
 for (const c of Object.values(carpetas)) mkdirSync(path.join(c, "sub"), { recursive: true });

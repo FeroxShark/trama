@@ -1,12 +1,12 @@
 /* En Windows nativo, pa, orquesta y lanzar encuentran claude aunque esté fuera del PATH (%USERPROFILE%\.local\bin\claude.exe o %APPDATA%\npm\claude.cmd), y lanzan los .cmd con paraLanzar. */
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { claudeRc, correrClaude, type Lanzamiento } from "../electron/cli/pa/lanzar.ts";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOME = "C:\\Users\\ana";
 const LOCAL = "C:\\Users\\ana\\AppData\\Local";
@@ -66,7 +66,7 @@ test("Windows: claudeRc da 84 cuando claude sólo existe en CLAUDE_CONOCIDO ajen
 });
 
 test("Windows: correrClaude resuelve claude.exe en %USERPROFILE%\.local\bin y no intenta claude pelado", async () => {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "pa-win-claude-"));
+  const tmp = carpetaTemporal("pa-win-claude-");
   try {
     const exe = `${HOME}\\.local\\bin\\claude.exe`;
     const pa = armarPa({ esEjecutable: disco(exe) });
@@ -91,7 +91,7 @@ test("Windows: correrClaude resuelve claude.exe en %USERPROFILE%\.local\bin y no
 });
 
 test("Windows: correrClaude con npm claude.cmd usa paraLanzar y no intenta claude pelado", async () => {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "pa-win-npm-"));
+  const tmp = carpetaTemporal("pa-win-npm-");
   try {
     const cmd = `${APPDATA}\\npm\\claude.cmd`;
     const pa = armarPa({ esEjecutable: disco(cmd) });
@@ -127,7 +127,7 @@ test("Windows: pa CLI detecta claude.exe fuera del PATH para el fallback de dsh 
   let outSalida = "";
   const io = { out: (s: string) => { outSalida += s; }, err: (s: string) => { errSalida += s; } };
 
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "pa-win-cli-"));
+  const tmp = carpetaTemporal("pa-win-cli-");
   try {
     const registry = path.join(tmp, "registry.json");
     const proyDir = path.join(tmp, "demo");

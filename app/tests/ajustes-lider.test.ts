@@ -4,12 +4,13 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -22,7 +23,7 @@ registerHooks({
 });
 
 const raiz = path.join(import.meta.dirname, "..");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-ajustes-lider-"));
+const tmp = carpetaTemporal("trama-ajustes-lider-");
 const real = os.homedir();
 process.env.PATH = (process.env.PATH ?? "").split(":").filter((d) => d && d !== real && !d.startsWith(`${real}/`)).join(":");
 process.env.HOME = path.join(tmp, "casa");
@@ -51,7 +52,7 @@ type Pendiente = { id: string; herramienta: string; motivo?: string };
 const pedir = (c: string, ...x: unknown[]) => nucleo.llamarRemoto(c, x, "prueba", "127.0.0.1", { local: true }) as Promise<Pendiente[]>;
 
 test("en bypass, el pedido de la guardia de ajustes espera a la persona, con su motivo; el sí y el no son de ella", async () => {
-  const sid = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "usá la herramienta", carpeta: mkdtempSync(path.join(tmp, "p-")) });
+  const sid = await lider.nuevo({ modelo: "claude-opus-5-5", effort: "high", texto: "usá la herramienta", carpeta: carpetaTemporal("p-", tmp) });
   await esperarHasta(() => lider.pendientes(sid).length > 0 || lider.procDe(sid)?.ocupado === false, { tope: 15_000 });
   const [p] = await pedir("lider:pendientes", sid);
   assert.ok(p, "Trama lo contestó sola");

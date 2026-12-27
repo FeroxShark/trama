@@ -1,16 +1,16 @@
 // enPath en Windows: npm deja en su prefijo `opencode` (script para bash, sin extensión) al lado de `opencode.cmd`. Windows no puede
 // ejecutar el primero; tiene que ganar el `.cmd`. Con archivos de verdad, así que corre sólo en Windows (el CI de Windows).
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { enPath } from "../electron/cli/base/buscar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const win = process.platform === "win32";
 
 test("Windows: un nombre suelto nunca resuelve al archivo sin extensión; gana el de PATHEXT", { skip: win ? false : "sólo Windows (archivos de verdad)" }, () => {
-  const d = mkdtempSync(path.join(os.tmpdir(), "buscar-win-"));
+  const d = carpetaTemporal("buscar-win-");
   mkdirSync(d, { recursive: true });
   writeFileSync(path.join(d, "opencode"), "#!/bin/sh\n");
   writeFileSync(path.join(d, "opencode.cmd"), "@echo off\r\n");

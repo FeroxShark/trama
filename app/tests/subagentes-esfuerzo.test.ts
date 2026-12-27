@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { conHerencia, cwdDe, definicionDe, frontmatterDe, leerCarpeta, leerSubagente, liderEn } from "../electron/subagentes.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Esfuerzo y modelo de un subagente: de dónde sale (la llamada Agent, su transcript, su definición, el líder).
-const temporal = () => mkdtempSync(path.join(tmpdir(), "trama-subagentes-esf-"));
+const temporal = () => carpetaTemporal("trama-subagentes-esf-");
 const USO = { input_tokens: 2, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000, output_tokens: 10 };
 const linea = (o: object) => JSON.stringify(o) + "\n";
 const T0 = "2026-10-24T10:00:00.000Z";

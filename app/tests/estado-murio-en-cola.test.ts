@@ -1,14 +1,14 @@
 // `pa --estado` (B155): las corridas muertas en cola hace más de 7 días no tapan lo que corre ahora; salen contadas en una línea.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { testPosix } from "./plataforma.ts";
 import { cmdEstado } from "../electron/cli/pa/async.ts";
 import { prologo } from "../electron/cli/pa/entorno.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-estado-cola-")));
+const raiz = realpathSync(carpetaTemporal("pa-estado-cola-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 
 test("estado: una corrida muerta en cola de hace semanas se cuenta en una línea y la reciente se lista", async () => {

@@ -8,13 +8,13 @@ import { esperarHasta } from "./esperar.ts";
 import { CABECERA_LLAVE, leerLlave } from "../electron/llave.ts";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const raiz = path.join(import.meta.dirname, "..");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-motor-"));
+const tmp = carpetaTemporal("hilos-motor-");
 const estado = path.join(tmp, "estado");
 const run = path.join(tmp, "run");
 const sock = path.join(run, "trama", "motor.sock");

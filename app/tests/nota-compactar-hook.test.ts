@@ -3,9 +3,8 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { soloPosix } from "./plataforma.ts";
@@ -22,6 +21,7 @@ import { Modelos, problemaModelos } from "../electron/cli/pa/modelos.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { guardarModelos, leerModelos, notaCompactarGuardado, notaCompactarPctGuardado, notaCompactarTareaPctGuardado } from "../electron/modelos-config.ts";
 import { baseNota, leerConfig, umbralesNota, unir, validarConfig } from "../electron/modelos-tipos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -78,7 +78,7 @@ const { textoDevolucionNota, textoDevolucionSesion, textoInstruccionesResumen, T
   textoDevolucionSesion: (o: { idioma?: string; sesion: string; minutos?: number | null; archivo?: string; tope?: number }) => string;
 };
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-nota-compactar-"));
+const tmp = carpetaTemporal("trama-nota-compactar-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let seq = 0;
 const nuevoDir = () => {

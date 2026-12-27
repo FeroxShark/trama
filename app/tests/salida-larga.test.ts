@@ -1,8 +1,7 @@
 // motor/hooks/salida-larga.mjs: una salida larga de la terminal entra al chat con sus dos puntas y la ruta de la entera, en workers y líderes.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test, { after } from "node:test";
 import { settingsCierreCupo } from "../electron/cierre-cupo-texto.ts";
@@ -11,9 +10,10 @@ import { envDeLaLlamada, settingsWorker } from "../electron/cli/pa/lanzar.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { entornoClaude } from "../electron/lider-arma.ts";
 import { POSIX } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOOKS = path.join(import.meta.dirname, "..", "..", "motor", "hooks");
-const casa = mkdtempSync(path.join(tmpdir(), "trama-salida-"));
+const casa = carpetaTemporal("trama-salida-");
 after(() => rmSync(casa, { recursive: true, force: true }));
 
 const larga = (n: number) => {

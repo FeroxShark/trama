@@ -2,15 +2,15 @@
 // mira la lista antes de borrar. La manual queda como estaba. Repos y worktrees de juguete en un tmp; las edades se fijan con utimes.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { copyFileSync, existsSync, mkdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { entornoGit } from "../electron/cli/base/git.ts";
 import { prologo } from "../electron/cli/pa/entorno.ts";
 import { cmdLimpiar } from "../electron/cli/pa/limpiar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-limpiar-ajenos-")));
+const raiz = realpathSync(carpetaTemporal("pa-limpiar-ajenos-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 // El git de la persona convierte los finales de línea (lo que trae puesto Git para Windows). `pa` lo apaga en todos los suyos, y con esos arma los
 // puestos: la prueba los arma igual (`entornoGit`). Con el git de la persona quedarían en CRLF, y para `pa` serían archivos modificados.

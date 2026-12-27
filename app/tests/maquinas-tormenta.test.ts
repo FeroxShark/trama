@@ -9,13 +9,13 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type AddressInfo } from "node:net";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -28,7 +28,7 @@ registerHooks({
 });
 
 const raiz = path.join(import.meta.dirname, "..");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-tormenta-"));
+const tmp = carpetaTemporal("hilos-tormenta-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 // El `tablero` falso: anota sus argumentos en `$TB_LOG` y contesta una lista vacía.
 const falso = path.join(tmp, "tablero-falso.sh");

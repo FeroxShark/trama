@@ -2,12 +2,12 @@
 // adjuntos cuyo archivo ya no está. Con el disco de mentira (una variable) y nunca el estado de Ana.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { almacenBorradores, armar, BORRADOR_MAX, BORRADORES_MAX, discoImagenesFs, GRACIA_IMAGEN_MS, type ImagenRef, leerFoto, recortar } from "../electron/borradores.ts";
 import { discoFiel } from "../electron/archivo-fiel.ts";
 import { acotarImagenes, BASE64_MAX, BORRADOR_IMAGENES_BASE64, BORRADOR_IMAGENES_MAX } from "../electron/imagenes.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 /** Un disco de mentira y una forma de "abrir la app de nuevo" sobre él. */
 function disco(existe: (ruta: string) => boolean = () => true) {
@@ -115,10 +115,9 @@ test("un archivo roto, de otra versión o ausente da una foto vacía, sin error"
 });
 
 test("el adjunto de verdad: existe, o no, en el disco", async () => {
-  const { mkdtempSync, writeFileSync, rmSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
+  const { writeFileSync, rmSync } = await import("node:fs");
   const path = await import("node:path");
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-borr-"));
+  const dir = carpetaTemporal("trama-borr-");
   try {
     const ruta = path.join(dir, "uno.txt");
     writeFileSync(ruta, "hola");
@@ -298,7 +297,7 @@ test("guardarImagen rechaza lo que no es una imagen en base64", async () => {
 });
 
 test("la carpeta de verdad: escribe, lista, lee y borra sólo sus archivos", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "borr-img-"));
+  const dir = carpetaTemporal("borr-img-");
   try {
     const a = almacenBorradores({ leer: async () => null, escribir: async () => {} }, { imagenes: discoImagenesFs(path.join(dir, "borradores-img")) });
     const r = await subir(a, "image/png", datosDe(5));
@@ -324,7 +323,7 @@ test("una foto sin imágenes guardada por una versión anterior se lee igual", (
 
 /** Una carpeta de verdad con un borrador y su imagen ya guardados; `abrir` es abrir Trama de nuevo. */
 async function carpetaConBorrador(t: { after(f: () => unknown): void }) {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "trama-borradores-fiel-"));
+  const dir = carpetaTemporal("trama-borradores-fiel-");
   t.after(() => rm(dir, { recursive: true, force: true }));
   const f = path.join(dir, "borradores.json");
   const img = path.join(dir, "img");

@@ -1,13 +1,13 @@
 // El resumen incremental del panel de contexto: las cifras son las de antes de resumir (fixtures/contexto-cifras.json, calculado leyendo
 // el transcript entero) aunque el archivo llegue de a pedazos, y un renglón nuevo no hace releer lo ya leído.
 import assert from "node:assert/strict";
-import { appendFileSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, writeSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { DEL_DISCO, RESPUESTA_CONTEXT, transcriptInventado } from "./transcript-inventado.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // El main se importa con los .js de sus imports (como en dist-electron): se mapean a los .ts del checkout.
 registerHooks({
@@ -20,7 +20,7 @@ registerHooks({
   },
 });
 
-const casa = mkdtempSync(path.join(os.tmpdir(), "trama-resumen-"));
+const casa = carpetaTemporal("trama-resumen-");
 process.env.HOME = casa;
 process.env.XDG_CONFIG_HOME = path.join(casa, "config");
 process.env.CLAUDE_CONFIG_DIR = path.join(casa, "claude");

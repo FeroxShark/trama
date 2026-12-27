@@ -1,13 +1,13 @@
 // El contexto de codex sale del rollout (último `token_count`), no del acumulado de `turn.completed` (CTX-38).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after } from "node:test";
 import { carpetaCodex, contextoDeThread, hallarRollout, leerRollout, ultimoTokenCount, type DiscoRollout } from "../electron/codex-rollout.ts";
 import { mensajesDeStream } from "../electron/cli/pa/hilo-stream.ts";
 import { Traductor } from "../electron/codex-stream.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const TH = "01a2020a-bc07-7523-8a09-70f63a322020";
 
@@ -127,7 +127,7 @@ test("leerRollout lee sólo la cola: un archivo enorme con el token_count al fin
 });
 
 // --- con el disco de verdad (Linux): el archivo que va creciendo ---------------------------------------------------------
-const tmp = mkdtempSync(path.join(os.tmpdir(), "codex-rollout-"));
+const tmp = carpetaTemporal("codex-rollout-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 test("disco real: CODEX_HOME, sessions/AAAA/MM/DD y la cola de un archivo que crece", () => {

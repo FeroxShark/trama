@@ -2,14 +2,14 @@
 // Repos inventados en una carpeta temporal, con HOME y PA_STATE temporales: nunca el estado real.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { prologo, type Env } from "../electron/cli/pa/entorno.ts";
 import { fijarProyecto, PUESTO_INTEGRAR, sinGuardarQueChoca, wtDePuesto } from "../electron/cli/pa/ramas-base.ts";
 import { cmdIntegrar } from "../electron/cli/pa/ramas.ts";
 import { cmdRevertir } from "../electron/cli/pa/revertir.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const raices: string[] = [];
 after(() => raices.forEach((r) => rmSync(r, { recursive: true, force: true })));
@@ -18,7 +18,7 @@ const ID = "20261110-100000-1";
 const ID2 = "20261110-110000-2";
 
 function armar(extra: Env = {}) {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-sin-perder-")));
+  const raiz = realpathSync(carpetaTemporal("pa-sin-perder-"));
   raices.push(raiz);
   const ruta = path.join(raiz, "demo");
   mkdirSync(ruta);

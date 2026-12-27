@@ -3,12 +3,13 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -21,7 +22,7 @@ registerHooks({
 });
 
 const raiz = path.join(import.meta.dirname, "..");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-cola-disco-"));
+const tmp = carpetaTemporal("trama-cola-disco-");
 const real = os.homedir();
 process.env.PATH = (process.env.PATH ?? "").split(":").filter((d) => d && d !== real && !d.startsWith(`${real}/`)).join(":");
 process.env.HOME = path.join(tmp, "casa");
@@ -47,7 +48,7 @@ const leer = (f: string) => (existsSync(path.join(estado, f)) ? readFileSync(pat
 const imagenes = () => (existsSync(path.join(estado, "cola-imagenes")) ? readdirSync(path.join(estado, "cola-imagenes")) : []);
 
 test("cola.json no se puede escribir: la imagen queda, se anota y el reintento guarda", { timeout: 60_000, skip: process.getuid?.() === 0 }, async () => {
-  const sid = await lider.nuevo({ ...MODELO, texto: "hola", carpeta: mkdtempSync(path.join(tmp, "p-")) });
+  const sid = await lider.nuevo({ ...MODELO, texto: "hola", carpeta: carpetaTemporal("p-", tmp) });
   await esperarHasta(() => lider.procDe(sid)?.ocupado === false, tope);
   await pedir("lider:colaRetener", { sid, si: true });
   await pedir("lider:encolar", { sid, texto: "con foto", imagenes: [{ tipo: "image/png", datos: "iVBORw0KGgo=" }], ...MODELO });

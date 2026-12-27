@@ -5,17 +5,17 @@
 import { test, after } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { DEFAULTS_CLAUDE, DEFAULTS_GEMINI, GEMINI, TIPOS, defaultsDe, efectivoDe, leerConfig, unir, urlOllama, validarConfig, HOY, type ConfigModelos } from "../electron/modelos-tipos.ts";
 import { guardarModelos, leerModelos, sondearOllama, type CorrerPa } from "../electron/modelos-config.ts";
 import { parsearRouting } from "../electron/routing.ts";
 import { cambiarIdioma, textoMain } from "../src/i18n/index.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-modelos-"));
+const tmp = carpetaTemporal("hilos-modelos-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const nuevaRuta = () => path.join(tmp, `c${++n}`, "trama", "modelos.json");

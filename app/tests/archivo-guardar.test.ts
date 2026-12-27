@@ -2,12 +2,12 @@
 // imagen de esta máquina, un cierre del diálogo y un error de copia no copian nada ni lanzan.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { guardarComo } from "../electron/archivo-guardar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const dir = mkdtempSync(path.join(os.tmpdir(), "trama-guardar-"));
+const dir = carpetaTemporal("trama-guardar-");
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 const en = (n: string, c: string) => {
   const r = path.join(dir, n);

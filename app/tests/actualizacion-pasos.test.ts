@@ -2,12 +2,12 @@
 // Log de ejemplo inline, como lo escribe motor/scripts/instalar-producto.sh; nunca corre el instalador real.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -19,7 +19,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-pasos-"));
+const tmp = carpetaTemporal("trama-pasos-");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 const m = await import("../electron/actualizacion-trama.ts");
 
@@ -54,7 +54,7 @@ test("pasoActValido: sólo los cuatro pasos", () => {
 });
 
 test("actualizar: trama-actualizacion.json lleva `paso` y `desde` y avanza con el log; un JSON viejo sin ellos se lee igual", async () => {
-  const dir = mkdtempSync(path.join(tmp, "e2e-"));
+  const dir = carpetaTemporal("e2e-", tmp);
   const archivoAct = path.join(dir, "trama-actualizacion.json");
   const registro = path.join(dir, "trama-actualizacion.log");
   const co = path.join(dir, "co");
@@ -111,7 +111,7 @@ test("actualizar: trama-actualizacion.json lleva `paso` y `desde` y avanza con e
 });
 
 test("motor nuevo a mitad de la instalación: sigue los pasos del log y la cierra solo cuando el instalador termina, sin que nadie pregunte", async () => {
-  const dir = mkdtempSync(path.join(tmp, "sigue-"));
+  const dir = carpetaTemporal("sigue-", tmp);
   const archivoAct = path.join(dir, "trama-actualizacion.json");
   const registro = path.join(dir, "trama-actualizacion.log");
   writeFileSync(registro, LOG.bajando + "paso   compilando\n");

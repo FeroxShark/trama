@@ -3,10 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { qr, qrCamino } from "../src/qr.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const hayZbar = spawnSync("zbarimg", ["--version"]).status === 0;
 
@@ -52,7 +52,7 @@ test("qr: lo que no entra da null y el camino SVG cubre sólo lo oscuro", () => 
 });
 
 test("qr: un lector de verdad lo decodifica", { skip: !hayZbar && "sin zbarimg" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "hilos-qr-"));
+  const dir = carpetaTemporal("hilos-qr-");
   try {
     const casos = [
       "http://pc.ts.net:8791/",

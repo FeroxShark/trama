@@ -4,13 +4,13 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import os from "node:os";
+import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { POSIX } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const TMP = mkdtempSync(path.join(os.tmpdir(), "hilos-agregar-"));
+const TMP = carpetaTemporal("hilos-agregar-");
 after(() => rmSync(TMP, { recursive: true, force: true }));
 Object.assign(process.env, { TABLERO_DIR: path.join(TMP, "tablero"), PA_STATE: path.join(TMP, "pa"), PROYECTOS_REGISTRY: path.join(TMP, "registry.json") });
 delete process.env.TABLERO_VISTA;

@@ -2,19 +2,19 @@
 // OpenCode enganchando ese mismo filtro, y todo el que no es Claude con un párrafo fijo en el pedido (agy no tiene otra forma).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { claveEstadoHookCodex, registrarGuardiaCodex } from "../electron/cli/hooks.ts";
 import { FRASE_DATO } from "../electron/cli/pa/contrato.ts";
 import { armarLlamada, contratoBase, type DatosLlamada } from "../electron/cli/pa/motores/llamada.ts";
 import guardia from "../../motor/opencode/guardia/index.mjs";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOOKS = path.resolve(import.meta.dirname, "../../motor/hooks");
 const veces = (texto: string) => texto.split(FRASE_DATO).length - 1;
 const temporal = (t: { after(fn: () => void): void }) => {
-  const d = mkdtempSync(path.join(tmpdir(), "dato-de-afuera-"));
+  const d = carpetaTemporal("dato-de-afuera-");
   t.after(() => rmSync(d, { recursive: true, force: true }));
   return d;
 };

@@ -1,13 +1,13 @@
 // El lector incremental de transcripts (electron/contexto-jsonl.ts): un jsonl que crece se lee sólo desde donde iba, una línea a medias
 // no se duplica cuando termina, un archivo reescrito más chico empieza de cero y los pedidos en paralelo no repiten líneas.
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { leerTranscript } from "../electron/contexto-jsonl.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // El main se importa con los .js de sus imports (como en dist-electron): se mapean a los .ts del checkout.
 registerHooks({
@@ -20,7 +20,7 @@ registerHooks({
   },
 });
 
-const tmp = () => mkdtempSync(path.join(os.tmpdir(), "trama-jsonl-"));
+const tmp = () => carpetaTemporal("trama-jsonl-");
 
 test("un jsonl que crece: cada pedido trae lo nuevo y el tamaño cambia", async () => {
   const f = path.join(tmp(), "s.jsonl");

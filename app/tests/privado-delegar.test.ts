@@ -3,10 +3,10 @@
 import assert from "node:assert/strict";
 import { spawn, type SpawnOptions } from "node:child_process";
 import { EventEmitter, once } from "node:events";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer as servidorHttp } from "node:http";
 import { connect, type AddressInfo } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test, type TestContext } from "node:test";
@@ -24,6 +24,7 @@ import { reconstruir, sumarConsulta } from "../src/privado/hilo.ts";
 import { lineaUsuario } from "../electron/lider-arma.ts";
 import { arrancarFalso, DSH, entornoTmp, SIN_DSH } from "./dsh-ayuda.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const linux = { skip: process.platform !== "linux" };
 const sistema: RutaSistema[] = [
@@ -32,7 +33,7 @@ const sistema: RutaSistema[] = [
 ];
 
 function carpeta(t: TestContext): string {
-  const raiz = mkdtempSync(join(tmpdir(), "trama-consulta-"));
+  const raiz = carpetaTemporal("trama-consulta-");
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   return raiz;
 }

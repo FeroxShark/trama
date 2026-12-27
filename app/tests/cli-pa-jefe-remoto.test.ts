@@ -6,8 +6,7 @@
 // - Filtro de esperas locales (`--esperar`, `--esperar-todos`) y `--seguir`: distinguen al jefe remoto de un SID local igual
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import {
@@ -27,8 +26,9 @@ import { lanzarProyecto } from "../electron/cli/pa/orquesta.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
 import { esperarHasta } from "./esperar.ts";
 import { soloPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-jefe-remoto-")));
+const raiz = realpathSync(carpetaTemporal("pa-jefe-remoto-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 
 let seq = 0;

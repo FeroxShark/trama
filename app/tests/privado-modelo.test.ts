@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { UNIT_QWEN4, UNIT_QWEN4_SC } from "../electron/cli/pa/otros-motores.ts";
 import { puedePrecargar, unitsDeLista, anotaPrompts, CTX_QWEN4_DEFECTO, ctxDeEntornoUnit, depsModeloDeVerdad, ErrorModelo, infoModeloPrivado, limiteVolcado, lineaDeUnit, modeloPrivado, opcionesModeloPrivado, pararModeloPrivado, pidsQueEscuchan, puertoLoopback, QWEN4_SC, qwen4Disponible, type DepsModelo } from "../electron/privado-modelo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const qwen4 = { url: "http://127.0.0.1:9090", modelo: "qwen4" };
 const qwen4Sc = { url: "http://127.0.0.1:9090", modelo: QWEN4_SC };
@@ -147,7 +147,7 @@ test("la sonda de contexto de Qwen 4 sólo toma default_generation_settings.n_ct
 });
 
 test("una declaración válida de Qwen 4 tiene prioridad sobre la detección de la unit", (t) => {
-  const home = mkdtempSync(join(tmpdir(), "trama-privado-modelo-"));
+  const home = carpetaTemporal("trama-privado-modelo-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const ruta = join(home, "modelos.json");
   const d = depsModeloDeVerdad({ TRAMA_MODELOS: ruta }, home);
@@ -177,7 +177,7 @@ test("sólo Linux detecta Qwen 4 por la unit y usa una URL de loopback", () => {
 });
 
 test("Privado ofrece y usa Qwen 4 con la unit instalada y modelos.json sin locales", { skip: process.platform !== "linux" }, async (t) => {
-  const home = mkdtempSync(join(tmpdir(), "trama-privado-unit-"));
+  const home = carpetaTemporal("trama-privado-unit-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const ruta = join(home, "modelos.json");
   writeFileSync(ruta, JSON.stringify({ version: 1, locales: [] }));
@@ -307,7 +307,7 @@ test("modeloPrivado conserva los códigos de ErrorModelo al levantar Qwen 4", as
 test("Privado arranca Qwen 4 con Moonlight conectado si no hay un juego en curso", { skip: process.platform !== "linux" }, async (t) => {
   for (const caso of ["casa", "viaje"] as const) {
     await t.test(caso, async (sub) => {
-      const home = mkdtempSync(join(tmpdir(), `trama-privado-moonlight-${caso}-`));
+      const home = carpetaTemporal(`trama-privado-moonlight-${caso}-`);
       sub.after(() => rmSync(home, { recursive: true, force: true }));
       const ruta = join(home, "modelos.json");
       writeFileSync(ruta, JSON.stringify({ version: 1, locales: [{ id: "ollama:qwen4", ...qwen4 }] }));
@@ -344,7 +344,7 @@ test("Privado arranca Qwen 4 con Moonlight conectado si no hay un juego en curso
 
 test("Privado informa gpu-ocupada con juego, arranque si falla la unit y espera si no queda lista", { skip: process.platform !== "linux" }, async (t) => {
   await t.test("juego en curso -> gpu-ocupada", async (sub) => {
-    const home = mkdtempSync(join(tmpdir(), "trama-privado-juego-"));
+    const home = carpetaTemporal("trama-privado-juego-");
     sub.after(() => rmSync(home, { recursive: true, force: true }));
     const ruta = join(home, "modelos.json");
     writeFileSync(ruta, JSON.stringify({ version: 1, locales: [{ id: "ollama:qwen4", ...qwen4 }] }));
@@ -359,7 +359,7 @@ test("Privado informa gpu-ocupada con juego, arranque si falla la unit y espera 
   });
 
   await t.test("falla systemctl start -> arranque", async (sub) => {
-    const home = mkdtempSync(join(tmpdir(), "trama-privado-arranque-"));
+    const home = carpetaTemporal("trama-privado-arranque-");
     sub.after(() => rmSync(home, { recursive: true, force: true }));
     const ruta = join(home, "modelos.json");
     writeFileSync(ruta, JSON.stringify({ version: 1, locales: [{ id: "ollama:qwen4", ...qwen4 }] }));
@@ -372,7 +372,7 @@ test("Privado informa gpu-ocupada con juego, arranque si falla la unit y espera 
 
   await t.test("tiempo agotado esperando a llama-server -> espera", async (sub) => {
     sub.mock.timers.enable({ apis: ["Date", "setTimeout"] });
-    const home = mkdtempSync(join(tmpdir(), "trama-privado-espera-"));
+    const home = carpetaTemporal("trama-privado-espera-");
     sub.after(() => rmSync(home, { recursive: true, force: true }));
     const ruta = join(home, "modelos.json");
     writeFileSync(ruta, JSON.stringify({ version: 1, locales: [{ id: "ollama:qwen4", ...qwen4 }] }));
@@ -437,7 +437,7 @@ test("Qwen 4 sin censura va primero en las opciones y gana sin elección frente 
 });
 
 test("Privado detecta la unit de Qwen 4 sin censura y la arranca por defecto", { skip: process.platform !== "linux" }, async (t) => {
-  const home = mkdtempSync(join(tmpdir(), "trama-privado-unit-sc-"));
+  const home = carpetaTemporal("trama-privado-unit-sc-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const ruta = join(home, "modelos.json");
   writeFileSync(ruta, JSON.stringify({ version: 1, locales: [{ id: "ollama:qwen4", ...qwen4 }] }));
@@ -618,7 +618,7 @@ test("infoModeloPrivado mientras carga Qwen 4 muestra el contexto de la unit o 1
 });
 
 test("depsModeloDeVerdad lee LLAMA_CTX de la unit una sola vez y cae a 131072 si falla", { skip: process.platform !== "linux" }, async (t) => {
-  const home = mkdtempSync(join(tmpdir(), "trama-privado-ctx-unit-"));
+  const home = carpetaTemporal("trama-privado-ctx-unit-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const llamadas = join(home, "llamadas");
   writeFileSync(
@@ -713,7 +713,7 @@ test("modeloPrivado avisa alArrancar en locales declarados sólo si su unit esta
 });
 
 test("con systemctl falso: avisa si la arrancó Privado y la para al salir; si ya estaba activa o falla stop no rompe", { skip: process.platform !== "linux" }, async (t) => {
-  const home = mkdtempSync(join(tmpdir(), "trama-privado-parar-"));
+  const home = carpetaTemporal("trama-privado-parar-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const ruta = join(home, "modelos.json");
   writeFileSync(ruta, JSON.stringify({ version: 1, locales: [] }));

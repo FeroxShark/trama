@@ -6,8 +6,7 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { en } from "../src/i18n/en.ts";
 import { es } from "../src/i18n/es.ts";
@@ -15,9 +14,10 @@ import { NOMBRE_MAX, mapaNombres, nombreVisible, validarNombre, type NombreUsado
 import { listarProyectos, renombrarProyecto } from "../electron/proyectos-alias.ts";
 import { textoT } from "../electron/errores.ts";
 import { entornoPa } from "./entorno-pa.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "alias-"));
+const tmp = carpetaTemporal("alias-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const home = path.join(tmp, "home");
 const estado = path.join(tmp, "estado");

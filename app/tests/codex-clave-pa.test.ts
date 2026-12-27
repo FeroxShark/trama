@@ -2,8 +2,7 @@
 // modelos.json, ni si reparto falla, ni porque reparto lo ofrezca. Con `-m` sigue andando, y con la suscripción no cambia nada.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after } from "node:test";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
@@ -12,8 +11,9 @@ import type { Llamada } from "../electron/cli/pa/politica.ts";
 import { chequeoCodex, textoDe } from "../electron/cli/pa/motores/chequeo.ts";
 import { CHATGPT, CLAVE, codexFalso } from "./codex-falso-login.ts";
 import { testPosix as test } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "codex-clave-pa-")));
+const tmp = realpathSync(carpetaTemporal("codex-clave-pa-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const ID = "codex:gpt-6.2-sol-high";

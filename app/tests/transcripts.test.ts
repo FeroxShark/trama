@@ -2,12 +2,12 @@
 import { test } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { appendFileSync, mkdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Lector, Sesion, medianoche, pasoDe, totalDe, transcriptsDesde } from "../electron/transcripts.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-transcripts-"));
+const tmp = carpetaTemporal("hilos-transcripts-");
 const HOY = Date.parse("2026-03-10T12:00:00Z");
 const AYER = HOY - 86_400_000;
 const hora = (ms: number) => new Date(ms).toISOString();

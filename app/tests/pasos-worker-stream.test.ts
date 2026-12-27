@@ -3,14 +3,14 @@
 // Con un stream inventado en un tmp. Lo que la vista relee es `mensajesDeStream` (lo mismo que `pa --hilo`).
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { crearPasos } from "../electron/pasos-worker.ts";
 import { mensajesDeStream } from "../electron/cli/pa/hilo-stream.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-pasos-stream-"));
+const tmp = carpetaTemporal("hilos-pasos-stream-");
 const paState = path.join(tmp, "pa");
 const proyectos = path.join(tmp, "claude", "projects");
 const ID = "20261102-100000-111";

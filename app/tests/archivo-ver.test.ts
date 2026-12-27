@@ -2,8 +2,7 @@
 // (archivo-abrir.ts): imagen, PDF, texto, markdown, audio; lo que ya no está, lo que miente su extensión y los secretos son null.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { abrirArchivo, abrirCarpeta } from "../electron/archivo-abrir.ts";
 import { candidatasArchivo } from "../electron/archivo-candidatas.ts";
@@ -13,11 +12,12 @@ import { abrirReal, clavesMovidas, esSecreto } from "../electron/archivos-secret
 import { leerArchivoVisto, TOPES_ARCHIVO } from "../electron/archivo-ver.ts";
 import { leerImagenLocal } from "../electron/imagen-local.ts";
 import { POSIX } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Un PNG de 1×1 (inventado, público).
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
-const dir = mkdtempSync(path.join(os.tmpdir(), "trama-archivo-"));
+const dir = carpetaTemporal("trama-archivo-");
 process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
 const en = (n: string, contenido: Buffer | string) => {
   const r = path.join(dir, n);

@@ -2,8 +2,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { appendFileSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { anotar } from "../electron/registro-anotado.ts";
 import { crearRegistro, type OpcionesRegistro } from "../electron/registro-cambios.ts";
@@ -16,8 +15,9 @@ import { cmdIntegrar } from "../electron/cli/pa/ramas.ts";
 import { fijarProyecto } from "../electron/cli/pa/ramas-base.ts";
 import { main as tablero } from "../electron/cli/tablero.ts";
 import { testPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const TMP = realpathSync(mkdtempSync(path.join(os.tmpdir(), "registro-")));
+const TMP = realpathSync(carpetaTemporal("registro-"));
 after(() => rmSync(TMP, { recursive: true, force: true }));
 
 const AHORA = Date.parse("2026-12-23T12:00:00Z");

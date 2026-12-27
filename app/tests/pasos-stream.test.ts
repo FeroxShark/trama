@@ -3,15 +3,15 @@
 // el bloqueo de un hook como ERROR, el texto en deltas). Lo mismo que muestra la vista de un worker de Claude.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { appendFileSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ArmadorStream, categoriaDe, salidaDeComando } from "../electron/pasos-stream.ts";
 import { crearPasos } from "../electron/pasos-worker.ts";
 import type { CambioPasos } from "../electron/pasos.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-pasos-stream-"));
+const tmp = carpetaTemporal("trama-pasos-stream-");
 const CONV = "267e6656-58ce-4960-ab4c-c78419096b83";
 const INICIO = Date.parse("2026-11-21T03:34:03Z");
 const jl = (...ls: unknown[]) => ls.map((x) => JSON.stringify(x)).join("\n") + "\n";

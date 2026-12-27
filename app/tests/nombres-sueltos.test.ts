@@ -1,12 +1,12 @@
 // Un archivo nombrado sólo por su nombre se vuelve tocable si está en una carpeta que el mismo mensaje nombra (issue #7).
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { tiposDeRutas } from "../electron/archivo-existe.ts";
 import { bloques } from "../src/hilo/markdown.ts";
 import { carpetasDeBusqueda, esNombreSuelto, nombresSueltosDe, partirNombres, planDeNombres, resolverNombres, rutaDeNombre, ultimaCarpeta } from "../src/hilo/nombres-sueltos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 /** Lo que contestaría el main: sólo existen las rutas de `existen` (como archivo). */
 const existen = (...rutas: string[]) => Object.fromEntries(rutas.map((r) => [r, "archivo" as const]));
@@ -78,7 +78,7 @@ test("Windows: una carpeta de Linux del mensaje no sirve, y una de Windows no si
 });
 
 test("tiposDeRutas (el main): archivo, carpeta, lo que falta, un secreto y lo no absoluto", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "trama-existen-"));
+  const dir = carpetaTemporal("trama-existen-");
   try {
     await mkdir(path.join(dir, "voz"));
     await writeFile(path.join(dir, "voz", "a.wav"), "x");

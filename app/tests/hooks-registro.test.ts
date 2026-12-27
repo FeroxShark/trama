@@ -3,8 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   apoyoDeHooks,
@@ -22,9 +21,10 @@ import {
   type OpcionesRegistro,
 } from "../electron/cli/hooks.ts";
 import { soloPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
-const temporal = () => mkdtempSync(path.join(tmpdir(), "trama-hooks-registro-"));
+const temporal = () => carpetaTemporal("trama-hooks-registro-");
 const conTemporal = (f: (dir: string) => void) => {
   const dir = temporal();
   try {

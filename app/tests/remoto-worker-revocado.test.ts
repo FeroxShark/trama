@@ -3,15 +3,15 @@
 // `tailscale` falso: cada equipo es la IP que dice X-Forwarded-For (como detrás de `tailscale serve`).
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import http from "node:http";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { testPosix } from "./plataforma.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -23,7 +23,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-revocado-"));
+const tmp = carpetaTemporal("trama-revocado-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 // El entorno va antes de importar nada del motor: tailnet.ts resuelve el binario de `tailscale` al cargarse.

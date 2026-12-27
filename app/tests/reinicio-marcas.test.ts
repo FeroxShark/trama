@@ -2,12 +2,12 @@
 // cada etapa medida desde el inicio de SU corrida, y se guardan las últimas CORRIDAS. Todo en una carpeta temporal;
 // el estado va antes del import.
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { registerHooks } from "node:module";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -19,7 +19,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(tmpdir(), "trama-marcas-"));
+const tmp = carpetaTemporal("trama-marcas-");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const { CORRIDAS, analizar, empezar, enMarcha, marcar, resumen } = await import("../electron/reinicio-marcas.ts");

@@ -1,18 +1,18 @@
 // cli/trama-estado.ts: el contrato JSON (separadores de Python), la regla de «sesión» de cada programa y el chequeo de Ollama y del
 // motor contra servidores HTTP locales. Los programas falsos son scripts de shell: esos casos sólo corren en POSIX.
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import net, { type AddressInfo } from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { socketMotor } from "../electron/rutas.ts";
 import { MODELO_AGY, claveDsh, enPalabras, estado, jsonPy, main, pedir } from "../electron/cli/trama-estado.ts";
 import { soloPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 function sandbox() {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "te-")));
+  const raiz = realpathSync(carpetaTemporal("te-"));
   const home = path.join(raiz, "home");
   mkdirSync(home);
   const env: Record<string, string> = {

@@ -5,9 +5,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 const HOOK = path.join(import.meta.dirname, "..", "..", "motor", "hooks", "agy-pa.mjs");
 const CASA = "C:\\Users\\trama-falso";
 const RAIZ = `${CASA}\\proyecto`;
@@ -17,7 +17,7 @@ function conWorkerWin(
   f: (pre: (nombre: string, args: Record<string, unknown>, extra?: Record<string, string>) => { decision?: string; reason?: string } | null) => void,
   raiz = RAIZ,
 ) {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-agy-win-"));
+  const dir = carpetaTemporal("trama-agy-win-");
   try {
     const base: NodeJS.ProcessEnv = {};
     for (const [k, v] of Object.entries(process.env)) if (!/^(PA_|TRAMA_|CLAUDE|LOCALAPPDATA|APPDATA|TMPDIR)/.test(k)) base[k] = v;

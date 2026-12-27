@@ -1,8 +1,7 @@
 // «Borrar proyecto…» (electron/proyectos-borrar.ts): quitar de Trama, deshacer, negarse con trabajo vivo y cada guarda de la ruta antes de la papelera.
 // Registry y HOME temporales, `trash` falso inyectado: no se manda nada real a ninguna papelera, ni se toca el `pa` ni los líderes de verdad.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync as realpathJs, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, realpathSync as realpathJs, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { armarArbol } from "../src/barra/arbol.ts";
@@ -13,10 +12,11 @@ import { listarProyectos } from "../electron/proyectos-alias.ts";
 import { COMANDO_PAPELERA_WIN, contarVivos, motivoPapelera, papeleraProyecto, quitarProyecto, reactivarProyecto, vistaBorrar, type Deps, type ResultadoPapelera } from "../electron/proyectos-borrar.ts";
 import { mapaQuitados, mapaReemplazos } from "../electron/reemplazos.ts";
 import { textoT } from "../electron/errores.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // El nativo, como el de `real`: en Windows expande el nombre corto de la carpeta temporal (RUNNER~1).
 const realpathSync = realpathJs.native;
-const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "borrar-")));
+const tmp = realpathSync(carpetaTemporal("borrar-"));
 test.after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const casa = path.join(tmp, "casa");

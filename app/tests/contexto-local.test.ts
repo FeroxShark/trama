@@ -3,13 +3,13 @@
 import { test } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { argvLider } from "../electron/lider-arma.ts";
 import { armarContexto, carpetasDe, hooksDeArranque, memoriaDe, prefacioDsh, prefacioGemini, PROMPT_DSH, PROMPT_GEMINI, recortar, sinSecciones, skillOrquestar, textoDeHook, tokensDe, topeParaCtx } from "../electron/contexto-local.ts";
 import { LINEA_AVANCES, LINEA_ORQUESTADOR, LINEA_POWERSHELL, lineaCache, lineaChat } from "../electron/terminal-agentes.ts";
 import { tokensAprox } from "../electron/contexto-sesion.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 process.env.TRAMA_DUENO = "Ana"; // los títulos del contexto nombran al dueño: aquí es siempre el mismo
 
 const MD = `# Asistente
@@ -87,7 +87,7 @@ test("hooksDeArranque y textoDeHook: sólo SessionStart, con su matcher; JSON o 
 });
 
 async function casa() {
-  const home = await mkdtemp(path.join(os.tmpdir(), "ctx-local-"));
+  const home = carpetaTemporal("ctx-local-");
   await mkdir(path.join(home, ".claude", "projects", "-"), { recursive: true });
   await writeFile(path.join(home, ".claude", "CLAUDE.md"), "# Globales\n- usar la skill X\n");
   await writeFile(path.join(home, "CLAUDE.md"), MD);
@@ -421,7 +421,7 @@ test("proyecto fuera de home (Linux y otro disco D:\\app en Windows) conserva CL
 });
 
 test("leeAgentsNativo (Gemini y Codex): omite stub @AGENTS.md y conserva reglas propias sin repetir AGENTS.md", async () => {
-  const home = await mkdtemp(path.join(os.tmpdir(), "ctx-nativo-"));
+  const home = carpetaTemporal("ctx-nativo-");
   try {
     const proyStub = path.join(home, "stub");
     const proyMixto = path.join(home, "mixto");
@@ -453,7 +453,7 @@ test("leeAgentsNativo (Gemini y Codex): omite stub @AGENTS.md y conserva reglas 
 });
 
 test("sin leeAgentsNativo: un AGENTS.md con @sub.md no se inyecta dos veces", async () => {
-  const home = await mkdtemp(path.join(os.tmpdir(), "ctx-sub-"));
+  const home = carpetaTemporal("ctx-sub-");
   try {
     const proy = path.join(home, "proy");
     await mkdir(proy, { recursive: true });

@@ -2,19 +2,20 @@
 // de la persona. Sin modelos: ejecutor inyectado, o un `claude` falso (HILOS_CLAUDE) con un HOME «de la persona» de mentira.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { CASOS } from "../electron/cli/obediencia-casos.ts";
 import { leerObediencia, vacioObediencia } from "../electron/cli/obediencia-estado.ts";
 import { main } from "../electron/cli/reparto.ts";
 import { correrExamen, crearEjecutorClaude, type Ejecutor, type PedidoCaso } from "../electron/cli/obediencia-correr.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const SIN_AJUSTES = { excluidoPor: () => null, effortsPermitidosDe: () => null };
 const dentroDe = (hijo: string, padre: string) => !path.relative(padre, hijo).startsWith("..");
 
 function temporal(t: { after: (f: () => void) => void }): string {
-  const d = mkdtempSync(path.join(os.tmpdir(), "trama-ob-test-"));
+  const d = carpetaTemporal("trama-ob-test-");
   t.after(() => rmSync(d, { recursive: true, force: true }));
   return d;
 }

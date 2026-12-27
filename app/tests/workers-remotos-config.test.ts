@@ -2,14 +2,14 @@
 // `workers-remotos.json` (`{"activada": true}`) en la carpeta de config de Trama. Todo en un temporal o en disco simulado.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs, { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { workersRemotosActivos } from "../electron/cli/pa/async.ts";
 import { caminoDe, configTrama, plataformaActual, type Plataforma } from "../electron/rutas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const hacerHome = () => mkdtempSync(path.join(tmpdir(), "trama-wr-"));
+const hacerHome = () => carpetaTemporal("trama-wr-");
 
 function rutaConfig(env: { HOME: string; LOCALAPPDATA?: string }, plat: Plataforma = plataformaActual()) {
   return caminoDe(plat).join(configTrama(env, undefined, plat), "workers-remotos.json");

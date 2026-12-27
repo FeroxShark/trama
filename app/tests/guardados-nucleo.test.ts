@@ -1,13 +1,14 @@
 // El disco falla una vez en cada guardado que arman nucleo.ts y lider.ts, por los canales de verdad: el dato queda igual.
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
 import { fallaUnaVez, queda } from "./disco-falla.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -20,7 +21,7 @@ registerHooks({
 });
 
 const raiz = path.join(import.meta.dirname, "..");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-guardados-nucleo-"));
+const tmp = carpetaTemporal("trama-guardados-nucleo-");
 const real = os.homedir();
 process.env.PATH = (process.env.PATH ?? "").split(":").filter((d) => d && d !== real && !d.startsWith(`${real}/`)).join(":");
 process.env.HOME = path.join(tmp, "casa");
@@ -62,7 +63,7 @@ test("avisos de workers: el que se soltó queda anotado", tope, async () => {
 });
 
 test("la lista de líderes: lo elegido en un chat queda", tope, async () => {
-  const sid = await lider.nuevo({ ...MODELO, texto: "hola", carpeta: mkdtempSync(path.join(tmp, "p-")) });
+  const sid = await lider.nuevo({ ...MODELO, texto: "hola", carpeta: carpetaTemporal("p-", tmp) });
   await esperarHasta(() => lider.procDe(sid)?.ocupado === false, { tope: 15_000 });
   await queda(en("lideres.json"), (j) => JSON.stringify(j).includes(sid));
   // Con el chat quieto, sólo el reintento puede volver a escribir la lista.

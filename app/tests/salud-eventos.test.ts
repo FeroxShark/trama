@@ -1,12 +1,12 @@
 // tests/salud-eventos.test.ts: el archivo de salud (electron/salud-eventos.ts): recorte, filtro por días y archivo roto.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { anotar, leer, MAX_EVENTOS } from "../electron/salud-eventos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const carpeta = () => mkdtempSync(path.join(os.tmpdir(), "trama-salud-"));
+const carpeta = () => carpetaTemporal("trama-salud-");
 const DIA = 86_400_000;
 
 test("anotar: deja los últimos MAX_EVENTOS", () => {

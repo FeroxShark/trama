@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { avisosDe, cortesDe, crearSubagentes, informeDe, leerCarpeta, leerSubagente, modeloCorto, resumir, type Subagentes } from "../electron/subagentes.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const temporal = () => mkdtempSync(path.join(tmpdir(), "trama-subagentes-"));
+const temporal = () => carpetaTemporal("trama-subagentes-");
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function hasta(cond: () => boolean, ms = 4000) {
   const fin = Date.now() + ms;

@@ -3,15 +3,15 @@
 import { test, after } from "node:test";
 import { POSIX } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { guardarClave, leerClaves, leerClavesMcp } from "../electron/claves.ts";
 import { archivoMcpClaudeSync, estadoMcp, olvidarCache, parsearMcpList } from "../electron/mcp.ts";
 import { claveDe, guardarServidor, jsonClaude, leerMcp, paraAcp, paraOpencode, quitarServidor, resueltos, vistaMcp, type EntradaMcp } from "../electron/mcp-config.ts";
 import { argvLider } from "../electron/lider-arma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-mcp-"));
+const tmp = carpetaTemporal("trama-mcp-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const rutas = () => {

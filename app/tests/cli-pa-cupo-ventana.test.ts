@@ -3,8 +3,7 @@
 // `esperarReinicio`) y en primer plano no se lanza (75). Con -m, la 5 h llena que vuelve pronto espera con cualquier modelo; la semanal,
 // sólo con un claude-* pedido a mano. Los mensajes dicen qué ventana frenó y cuándo vuelve. Reparto es de mentira: no se lanza nada.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after } from "node:test";
 import { spawnSync } from "node:child_process";
@@ -14,8 +13,9 @@ import { esperarReinicio } from "../electron/cli/pa/cupo.ts";
 import type { Env, Pa } from "../electron/cli/pa/entorno.ts";
 import { frenoDeModelo, llamadaDe, type Llamada } from "../electron/cli/pa/politica.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "cupo-ventana-")));
+const raiz = realpathSync(carpetaTemporal("cupo-ventana-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 let n = 0;
 

@@ -3,13 +3,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { testPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 testPosix("reparto --tipo con agy colgado termina en pocos segundos y deja la pausa", () => {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "elegir-agy-"));
+  const tmp = carpetaTemporal("elegir-agy-");
   try {
     const bin = path.join(tmp, "bin");
     mkdirSync(bin);

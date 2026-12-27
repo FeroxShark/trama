@@ -2,11 +2,11 @@
 // después de la última tienen que ser los de todo el archivo, sin leerlo entero para la primera página.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -18,7 +18,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-conteo-"));
+const tmp = carpetaTemporal("hilos-conteo-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 Object.assign(process.env, { HILOS_STATE: path.join(tmp, "estado"), HILOS_SESIONES: path.join(tmp, "sesiones"), CLAUDE_CONFIG_DIR: path.join(tmp, "claude"), PA_STATE: path.join(tmp, "pa") });
 const SID = "5ec0d311-0000-4000-8000-0000000000c0";

@@ -2,13 +2,13 @@
 // en Sonnet). Nada de datos reales: ids, rutas y tareas son de ejemplo.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Acumulado, juntar, sinLado, ventanaSub } from "../electron/subagentes-gasto.ts";
 import { carpetaDeSubagentes, crearGastos } from "../electron/subagentes-gasto-disco.ts";
 import { desdeTranscript } from "../electron/contexto-desglose.ts";
 import { leerCarpeta } from "../electron/subagentes.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const SID = "11111111-2222-3333-4444-555555555555";
 const linea = (o: object) => JSON.stringify(o) + "\n";
@@ -25,7 +25,7 @@ const vuelta = (ts: string) => linea({ ...lado, type: "user", timestamp: ts, mes
 
 /** Una sesión con 2 subagentes: `a111` (Haiku, terminó) y `b222` (Sonnet, sigue corriendo). */
 function sesion() {
-  const raiz = mkdtempSync(path.join(tmpdir(), "trama-sub-gasto-"));
+  const raiz = carpetaTemporal("trama-sub-gasto-");
   const transcript = path.join(raiz, `${SID}.jsonl`);
   const dir = carpetaDeSubagentes(transcript);
   mkdirSync(dir, { recursive: true });
@@ -112,7 +112,7 @@ test("al crecer un transcript sólo se lee lo agregado, y una línea a medio esc
 });
 
 test("una carpeta sin subagentes da una lista vacía, y el id de la llamada viaja en el subagente", async () => {
-  const raiz = mkdtempSync(path.join(tmpdir(), "trama-sub-gasto-"));
+  const raiz = carpetaTemporal("trama-sub-gasto-");
   try {
     const g = await crearGastos().listar(path.join(raiz, "no-hay"), SID);
     assert.deepEqual(g, juntar(SID, []));

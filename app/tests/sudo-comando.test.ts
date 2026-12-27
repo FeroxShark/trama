@@ -3,16 +3,17 @@
 // guion que además va primero en el PATH, por si algo lo llama por su nombre.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { testPosix } from "./plataforma.ts";
 import { correSolo, escaparDireccion, escaparInvisibles, partesDeComando, porQueNoCorre, sinSudo, tieneFinales, tieneInvisibles, tieneParecidas } from "../electron/sudo-comando.ts";
 import { correrSudo, crearSudoPedidos, type Registro } from "../electron/sudo-pedidos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Fuera de `/tmp`: de ahí no se corre nada.
 const raiz = path.join(import.meta.dirname, "..", "bench-resultados");
 mkdirSync(raiz, { recursive: true });
-const tmp = realpathSync(mkdtempSync(path.join(raiz, "prueba-sudo-")));
+const tmp = realpathSync(carpetaTemporal("prueba-sudo-", raiz));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const casa = path.join(tmp, "casa");
 const bin = path.join(tmp, "bin");

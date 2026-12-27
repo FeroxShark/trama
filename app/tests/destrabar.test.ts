@@ -1,11 +1,11 @@
 // El detector de «Destrabar solo cuando se repite» (electron/destrabar.ts) y su cuenta (destrabar-registro.ts): sin Electron ni agy.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import os from "node:os";
+import { rmSync } from "node:fs";
 import path from "node:path";
 import { aplanar, avisoDestrabo, claveDestrabo, destrabarActivo, destrabarPorDefecto, queLlamada, Vigilante, type Bucle } from "../electron/destrabar.ts";
 import { cerrarDestrabo, leerDestrabos, registrarDestrabo } from "../electron/destrabar-registro.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 let n = 0;
 /** Una llamada y lo que devolvió, de a una señal. */
@@ -103,7 +103,7 @@ test("el aviso nombra qué repetía, y el segundo del turno es más firme", () =
 });
 
 test("el registro cuenta cuántas veces y cómo terminaron; sin archivo, ceros", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "hilos-destrabos-"));
+  const dir = carpetaTemporal("hilos-destrabos-");
   try {
     const ruta = path.join(dir, "destrabos.jsonl");
     assert.deepEqual(leerDestrabos(ruta), { veces: 0, bien: 0, mal: 0, cortado: 0, pendiente: 0 });

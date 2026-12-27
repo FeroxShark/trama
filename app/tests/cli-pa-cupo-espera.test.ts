@@ -2,16 +2,16 @@
 // con su motor, su cuenta y su effort (en los dos sentidos entre Claude y otro motor); un candidato que no se puede usar no corta la espera.
 // Reparto es un script de mentira y el chequeo del motor se inyecta: no se lanza nada.
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import { esperarCupo } from "../electron/cli/pa/cupo.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { llamadaDe, type Llamada, type Motores } from "../electron/cli/pa/politica.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = mkdtempSync(path.join(os.tmpdir(), "cupo-espera-"));
+const raiz = carpetaTemporal("cupo-espera-");
 after(() => rmSync(raiz, { recursive: true, force: true }));
 
 function armar(nombre: string, oferta: object, inicial: { modelo: string; motor: Llamada["motor"]; cuentaUsada: string }, env: Record<string, string> = {}) {

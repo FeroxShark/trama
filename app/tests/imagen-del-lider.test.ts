@@ -2,8 +2,7 @@
 // demás sigue negado. El disco es de mentira: los casos de Windows y de Linux corren en cualquier sistema.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { esSecreto } from "../electron/archivos-secretos.ts";
 import { crearCacheImagenesRemotas } from "../electron/imagen-remota.ts";
@@ -13,6 +12,7 @@ import { conversacionDe } from "../electron/lider-arma.ts";
 import { zonaRemota } from "../electron/zona-remota.ts";
 import { pedirConReintentos, PRIMERA_ESPERA_MS, REINTENTO_VIVO_MS, REINTENTOS } from "../src/hilo/reintento-imagen.ts";
 import { testPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 
@@ -184,7 +184,7 @@ for (const plat of ["linux", "win32"] as const) {
 }
 
 test("lo del registry no cambia: un proyecto en una raíz de montaje sigue valiendo", { skip: process.platform === "win32" }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-registry-"));
+  const dir = carpetaTemporal("trama-registry-");
   try {
     const registry = path.join(dir, "registry.json");
     writeFileSync(registry, JSON.stringify({ projects: [{ name: "d", path: "/mnt/disco-que-no-esta" }] }));
@@ -239,7 +239,7 @@ test("reintento: terminado el mensaje se insiste con tope; mientras llega, hasta
   assert.deepEqual(await correr(true, 9, 12, REINTENTO_VIVO_MS), { n: 9, ultimo: "imagen" });
 });
 
-const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-imagen-lider-")));
+const tmp = realpathSync(carpetaTemporal("trama-imagen-lider-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 testPosix("con el disco de verdad: la de una carpeta oculta se ve; un .env renombrado y un enlace a una clave, no", async () => {

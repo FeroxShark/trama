@@ -6,12 +6,13 @@ import { testPosix as test } from "./plataforma.ts";
 import { esperarHasta } from "./esperar.ts";
 import { CABECERA_LLAVE, leerLlave } from "../electron/llave.ts";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -23,7 +24,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-local-"));
+const tmp = carpetaTemporal("hilos-local-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 process.env.HILOS_STATE = path.join(tmp, "estado");
 
@@ -205,7 +206,7 @@ test("prepararCarpeta: el /tmp/trama-<uid> intermedio tiene que ser una carpeta 
   const { symlinkSync } = await import("node:fs");
   const uid = 900000000 + (process.pid % 90000);
   const padre = path.join(os.tmpdir(), `trama-${uid}`);
-  const otro = mkdtempSync(path.join(os.tmpdir(), "otro-"));
+  const otro = carpetaTemporal("otro-");
   try {
     symlinkSync(otro, padre);
     assert.throws(() => prepararCarpeta(path.join(padre, "trama")), /i18n:main\.localNoCarpeta/);

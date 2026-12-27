@@ -4,11 +4,11 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -21,7 +21,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-orq-"));
+const tmp = carpetaTemporal("hilos-orq-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const LOG = path.join(tmp, "pa.log");
 process.env.PA_FALSO_LOG = LOG;
@@ -89,7 +89,7 @@ test("auditar: `--auditar <id> -m <modelo> --async`, con Claude, Gemini o ChatGP
 });
 
 test("revisión sugerida: se mide la rama contra la base; chica no, grande o con rutas sensibles sí", async () => {
-  const repo = mkdtempSync(path.join(tmp, "repo-"));
+  const repo = carpetaTemporal("repo-", tmp);
   const git = (...a: string[]) => execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], { stdio: "pipe" });
   const rama = (nombre: string, archivo: string, lineas: number) => {
     git("checkout", "-q", "-b", nombre, "main");

@@ -4,9 +4,8 @@
 // - En el renderer (Markdown `![](ruta)` y tarjetas de archivo de imagen), una sesión remota pide al host por `imagen:leer`
 //   y si el host no responde o la imagen no existe muestra «Image not available» / «Imagen no disponible».
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -17,6 +16,7 @@ import { crearCacheImagenesRemotas } from "../electron/imagen-remota.ts";
 import { CANAL_SALUDO, HUELLA, PROTOCOLO, RUTAS } from "../electron/maquinas-contrato.ts";
 import { crearMaquinas } from "../electron/maquinas.ts";
 import { crearRemoto } from "../electron/remoto.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -39,7 +39,7 @@ registerHooks({
 const PNG_1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const PNG_2 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-img-remota-"));
+const tmp = carpetaTemporal("trama-img-remota-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 test("contrato: imagen:leer se enruta por máquina y archivo:ver queda local", () => {
@@ -146,7 +146,7 @@ test("crearCacheImagenesRemotas: cachea por ruta+mtime, deduplica en vuelo, actu
 
 /** Levanta un host remoto de verdad (HTTP `/rpc` + SSE `/eventos` de `remoto.ts`) en `127.0.0.1`. */
 async function levantarHost(opciones: { protocolo?: number } = {}) {
-  const dirHost = mkdtempSync(path.join(tmp, "remoto-host-"));
+  const dirHost = carpetaTemporal("remoto-host-", tmp);
   const preload = path.join(dirHost, "preload.cjs");
   writeFileSync(preload, "");
   const registro: Array<{ canal: string; args: unknown[]; respuesta: unknown }> = [];
@@ -266,7 +266,7 @@ test("host remoto simulado: pide la imagen por el canal remoto, cachea por ruta+
 test("host que también tiene maquinas.json atiende local [ruta, { siMtime }] en vez de devolver null", async (t) => {
   // En producción, nucleo.ts pasa todo canal de máquina por `enrutar` también en el host.
   // Cuando el cliente revalida una imagen cacheada llega `[ruta, { siMtime }]`: ese objeto no es una máquina.
-  const dirHost = mkdtempSync(path.join(tmp, "host-con-maquinas-"));
+  const dirHost = carpetaTemporal("host-con-maquinas-", tmp);
   const img = path.join(dirHost, "01.png");
   writeFileSync(img, Buffer.from(PNG_1, "base64"));
 

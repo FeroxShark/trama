@@ -1,12 +1,12 @@
 // pantalla (#1869): el control de pantalla de la ventana propia de un worker. La ventana de Electron se reemplaza por un
 // `Contenido` de mentira que anota lo que le piden; el servidor HTTP y la CLI son los de verdad (127.0.0.1, token).
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { crearPantalla, leerTecla, servirPantalla, type Contenido } from "../electron/pantalla.ts";
 import { buscarApp, entornoAislado, main, nombreSesion, parsear, type Deps } from "../electron/cli/pantalla.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 type Llamada = { metodo: string; params: Record<string, unknown> };
 
@@ -165,7 +165,7 @@ test("entornoAislado: HOME vacío propio, estado y perfil temporales, PATH sin e
 });
 
 test("buscarApp: sólo vale una carpeta con el build hecho", () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "pantalla-app-"));
+  const raiz = carpetaTemporal("pantalla-app-");
   const app = path.join(raiz, "app");
   const env = { XDG_CONFIG_HOME: path.join(raiz, "nada"), HOME: raiz, USERPROFILE: raiz, LOCALAPPDATA: path.join(raiz, "local") };
   assert.equal(buscarApp({ env, aqui: path.join(app, "dist-electron", "cli") }), null);
@@ -179,7 +179,7 @@ test("buscarApp: sólo vale una carpeta con el build hecho", () => {
 });
 
 test("CLI + servidor de punta a punta: abrir, clic por selector, escribir, tecla, leer, captura y cerrar", async () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "pantalla-cli-"));
+  const raiz = carpetaTemporal("pantalla-cli-");
   const app = path.join(raiz, "app");
   mkdirSync(path.join(app, "dist"), { recursive: true });
   mkdirSync(path.join(app, "dist-electron", "cli"), { recursive: true });
@@ -264,7 +264,7 @@ test("CLI + servidor de punta a punta: abrir, clic por selector, escribir, tecla
 });
 
 test("servirPantalla: sin el token correcto no contesta nada", async () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "pantalla-tok-"));
+  const raiz = carpetaTemporal("pantalla-tok-");
   const { c } = falsa();
   const s = await servirPantalla(c, raiz, { ociosoMs: 60_000, salir: ni });
   const http = await import("node:http");

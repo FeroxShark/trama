@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { testPosix } from "./plataforma.ts";
@@ -32,9 +32,10 @@ import {
 } from "../electron/cli/pa/worktrees.ts";
 import { desenlazarCaches as desenlazarAlIntegrar } from "../electron/cli/pa/ramas-base.ts";
 import { esArchivoSecreto } from "../electron/cli/pa/motores/privacidad.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 function armar(extra: Env = {}) {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-wt-")));
+  const raiz = realpathSync(carpetaTemporal("pa-wt-"));
   const state = path.join(raiz, "estado");
   const ruta = path.join(raiz, "demo");
   mkdirSync(ruta, { recursive: true });
@@ -490,7 +491,7 @@ testPosix("build: `src/target` y `dist` sin ignorar son trabajo: se ven sucios, 
 
 /** Un repo con package.json + package-lock.json commiteados, el node_modules del tree principal y un `npm` falso (PA_NPM). */
 function conLockfile(npmFalla = false) {
-  const aux = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-npm-")));
+  const aux = realpathSync(carpetaTemporal("pa-npm-"));
   const log = path.join(aux, "npm.log");
   const npm = path.join(aux, "npm-falso.sh");
   writeFileSync(npm, `#!/bin/sh\necho "$PWD $*" >> "${log}"\n${npmFalla ? "exit 1" : "mkdir -p node_modules/pkg"}\n`, { mode: 0o755 });

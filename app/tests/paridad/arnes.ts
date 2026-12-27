@@ -2,10 +2,10 @@
 // sandbox (HOME, estado, registry y proyecto git en un tmp) con el claude falso headless (app/scripts/claude-falso.mjs),
 // y junta lo observable: stdout, stderr, código de salida, argv que recibió claude y archivos de estado escritos.
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { normalizar, normalizarArgv, type Raices } from "./normalizar.ts";
+import { carpetaTemporal } from "../../scripts/temporales.mjs";
 
 const APP = path.join(import.meta.dirname, "..", "..");
 export const MOTOR = path.join(APP, "..", "motor");
@@ -151,7 +151,7 @@ export function cupoFalso(c: Contexto): Record<string, string> {
 
 /** Un sandbox nuevo en /tmp (`paridad-*`). Si falla a medio armar, borra lo que alcanzó a crear. */
 export function crearSandbox(): Contexto {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "paridad-")));
+  const raiz = realpathSync(carpetaTemporal("paridad-"));
   try {
     const c: Contexto = {
       raiz,

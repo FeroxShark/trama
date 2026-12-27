@@ -3,15 +3,15 @@
 // alguien escribe el margen a mano, esta prueba lo ve.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { transformSync } from "esbuild";
 import { archivoCompacta, medirCompacta, pedidosCompacta, type Compacta, type DepsCompacta, type PedidoCompacta } from "../electron/compacta-real.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = mkdtempSync(path.join(os.tmpdir(), "trama-compacta-"));
+const raiz = carpetaTemporal("trama-compacta-");
 after(() => rmSync(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
 
 const MARGEN = 41_000;

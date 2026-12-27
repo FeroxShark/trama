@@ -2,9 +2,8 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { realpath } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { armarContexto } from "../electron/contexto-local.ts";
 import { iconosDe } from "../electron/iconos.ts";
@@ -14,8 +13,9 @@ import { seVeDeLejos, zonaRemota } from "../electron/zona-remota.ts";
 import { avisoEnPc } from "../src/hilo/punto-logica.ts";
 import { es } from "../src/i18n/es.ts";
 import { en } from "../src/i18n/en.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-zona-canales-")));
+const tmp = realpathSync(carpetaTemporal("trama-zona-canales-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const poner = (rel: string, contenido = "hola\n") => {
   const r = path.join(tmp, rel);

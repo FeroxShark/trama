@@ -2,8 +2,7 @@
 // con el puesto tomado la reemplaza. Pasa por `pa` entero (como el hijo de --async), con el motor de mentira.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after } from "node:test";
 import { tomar } from "../electron/cli/base/lock.ts";
@@ -12,8 +11,9 @@ import { leerEspera, ponerEspera, quitarEspera } from "../electron/cli/pa/espera
 import { lanzarProyecto } from "../electron/cli/pa/orquesta.ts";
 import { esperarHasta } from "./esperar.ts";
 import { testPosix as test } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "relevo-cola-")));
+const raiz = realpathSync(carpetaTemporal("relevo-cola-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 let seq = 0;
 

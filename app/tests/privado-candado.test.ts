@@ -4,13 +4,13 @@
 import test, { after, describe } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { soloPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOOKS = path.join(import.meta.dirname, "..", "..", "motor", "hooks");
-const casa = mkdtempSync(path.join(tmpdir(), "trama-privado-candado-"));
+const casa = carpetaTemporal("trama-privado-candado-");
 after(() => rmSync(casa, { recursive: true, force: true }));
 const sinBandera = path.join(casa, "run-cerrado");
 const conBandera = path.join(casa, "run-abierto");

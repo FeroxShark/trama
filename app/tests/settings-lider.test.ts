@@ -1,19 +1,19 @@
 // Un líder de Claude lleva UN solo `--settings` (hooks + apagado global): Claude Code usa sólo el último (electron/apagados.ts, settingsLider).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { guardarApagados, settingsLider } from "../electron/apagados.ts";
 import { argvLider } from "../electron/lider-arma.ts";
 import { cierreCupoRegistrado } from "../electron/cli/hooks.ts";
 import { cierreRegistradoEn } from "../electron/cierre-cupo-texto.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOOKS = JSON.stringify({ hooks: { UserPromptSubmit: [{ hooks: [{ type: "command", command: "node cierre.mjs", timeout: 10 }] }] } });
 const SID = "11111111-2222-3333-4444-555555555555";
 
 const conDir = (fn: (dir: string) => void) => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "settings-lider-"));
+  const dir = carpetaTemporal("settings-lider-");
   try {
     fn(dir);
   } finally {

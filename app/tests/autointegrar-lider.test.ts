@@ -6,14 +6,14 @@ import { registerHooks, syncBuiltinESMExports } from "node:module";
 import { beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import fs, { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { esperarHasta } from "./esperar.ts";
 import { testPosix as test } from "./plataforma.ts";
 import { conCommit } from "../electron/cli/pa/auditoria.ts";
 import { ponerEspera } from "../electron/cli/pa/espera-cupo.ts";
 import type { HiloSeguro } from "../electron/seguro.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Los módulos del main se importan entre sí con «.js» (lo que deja tsc): acá se corre el .ts.
 registerHooks({
@@ -27,7 +27,7 @@ registerHooks({
   },
 });
 
-const raiz = mkdtempSync(path.join(os.tmpdir(), "autointegrar-"));
+const raiz = carpetaTemporal("autointegrar-");
 const hilosDir = path.join(raiz, "hilos");
 const paDir = path.join(raiz, "pa");
 const sesiones = path.join(raiz, "claude", "sessions");

@@ -3,14 +3,14 @@
 // del commit: ese hash, y ningún otro, tiene que pasar; y el permiso tiene que llegar al hijo.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after } from "node:test";
 import { entornoPa } from "./entorno-pa.ts";
 import { testPosix as test } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-auditar-hijo-")));
+const raiz = realpathSync(carpetaTemporal("pa-auditar-hijo-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 const PA = path.join(import.meta.dirname, "..", "electron", "cli", "pa.ts");
 const OTRO = path.join(import.meta.dirname, "paridad", "otro-falso.mjs");

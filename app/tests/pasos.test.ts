@@ -2,12 +2,12 @@
 // encabezado, lo incremental (un transcript que crece) y los topes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { appendFileSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ArmadorPasos, ColaDeLineas, TOPES, contarDiff, cortar, type Detalle, type Paso } from "../electron/pasos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-pasos-"));
+const tmp = carpetaTemporal("hilos-pasos-");
 const T0 = Date.parse("2026-03-10T12:00:00Z");
 const hora = (s: number) => new Date(T0 + s * 1000).toISOString();
 let k = 0;

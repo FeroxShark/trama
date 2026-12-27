@@ -2,12 +2,12 @@
 // (el mismo agotado.json que lee motor/bin/reparto). El cupo de cada modelo sale de src/hilo/cupo-modelos.ts (lo prueba cupo-modelos.test.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { esAvisoSinCupoOpencode, esGratisOpencode, goAgotadosHasta, proveedorLibre } from "../src/hilo/agotados.ts";
 import { estadosCupoModelos } from "../src/hilo/cupo-modelos.ts";
 import { dirEstadoReparto, esLimiteGratisOpencode, marcarOpencodeAgotado, opencodeAgotadoHasta, VENCE_SIN_HORA_MS } from "../electron/opencode-agotado.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const ops = [
   { id: "claude-opus-5-5", nombre: "Opus", desc: "", grupo: "Anthropic", col: "anthropic" },
@@ -50,7 +50,7 @@ test("detección del límite gratis (el error crudo del ACP) y marca en agotado.
   assert.ok(esLimiteGratisOpencode('session/prompt: Internal error: Free usage limit reached. Connect a provider — {"service":"session","errorName":"provider.free-limit"}'));
   assert.ok(esLimiteGratisOpencode("429 FreeUsageLimitError"));
   assert.ok(!esLimiteGratisOpencode("rate limited"));
-  const dir = mkdtempSync(path.join(os.tmpdir(), "agotado-"));
+  const dir = carpetaTemporal("agotado-");
   try {
     const env = { REPARTO_STATE: dir } as NodeJS.ProcessEnv;
     assert.equal(dirEstadoReparto(env), dir);

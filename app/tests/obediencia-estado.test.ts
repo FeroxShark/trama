@@ -3,8 +3,7 @@
 // Sin ejecutores de modelos: sólo datos y disco temporal propio.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   claveObediencia,
@@ -16,8 +15,9 @@ import {
   rutaObediencia,
   vacioObediencia,
 } from "../electron/cli/obediencia-estado.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "obediencia-estado-"));
+const tmp = carpetaTemporal("obediencia-estado-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const carpeta = () => {

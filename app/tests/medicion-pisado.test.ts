@@ -3,14 +3,14 @@
 // reescribió las líneas) contra el pisado de otra que ya corría en paralelo (la columna nueva `pisado`).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { main } from "../electron/cli/pa/cli.ts";
 import { deps as depsReales } from "../electron/cli/pa.ts";
 import type { Env, Io } from "../electron/cli/pa/entorno.ts";
 import { MEDICION_HEADER } from "../electron/cli/pa/ganchos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const ID_A = "20260101-100000-111";
 const ID_B = "20260101-100000-222";
@@ -47,7 +47,7 @@ interface Sandbox {
 
 /** Un estado con dos corridas integradas (A y B) y un repo git donde B pisa las líneas de A. */
 function armar(a: Armado): Sandbox {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "medicion-pisado-")));
+  const raiz = realpathSync(carpetaTemporal("medicion-pisado-"));
   const home = path.join(raiz, "home");
   const proyecto = path.join(raiz, "demo");
   const estado = path.join(raiz, "estado");

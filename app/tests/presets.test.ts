@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import {
   apagadasPorPreset,
@@ -18,8 +16,9 @@ import {
   resolverPreset,
   skillPresetValida,
 } from "../electron/presets.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const carpeta = () => mkdtempSync(path.join(os.tmpdir(), "presets-"));
+const carpeta = () => carpetaTemporal("presets-");
 
 const instaladas = [
   { clave: "ui-ux-pro-max", nombre: "ui-ux-pro-max" },

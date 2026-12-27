@@ -3,13 +3,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { buscarReparto } from "../../motor/hooks/resumen-modelos.mjs";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOOKS = path.join(import.meta.dirname, "..", "..", "motor", "hooks");
-const temporal = () => mkdtempSync(path.join(tmpdir(), "trama-compactacion-"));
+const temporal = () => carpetaTemporal("trama-compactacion-");
 const conTemporal = (f: (dir: string) => void) => {
   const dir = temporal();
   try {

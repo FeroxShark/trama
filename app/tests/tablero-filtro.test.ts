@@ -2,8 +2,7 @@
 // ya no existe), campo MOTIVO en PREGUNTA, deduplicación de `tablero agregar`, `tablero vencer [--seco]`,
 // programador diario del motor e instrucciones cortas en contrato / lider-arma / ayuda.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { testPosix } from "./plataforma.ts";
@@ -20,12 +19,13 @@ import { programarVencerDiario, vencerSiToca } from "../electron/tablero.ts";
 import { esperarHasta } from "./esperar.ts";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const LIDER = "f234d27f-b1b4-4e5e-9431-ac0382576761";
 const CLI_PY = fileURLToPath(new URL("../../motor/bin/tablero", import.meta.url));
 
 function conTmp<T>(prefijo: string, fn: (dir: string) => T | Promise<T>): Promise<T> {
-  const dir = mkdtempSync(path.join(os.tmpdir(), prefijo));
+  const dir = carpetaTemporal(prefijo);
   return Promise.resolve()
     .then(() => fn(dir))
     .finally(() => rmSync(dir, { recursive: true, force: true }));

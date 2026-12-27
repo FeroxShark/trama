@@ -2,19 +2,27 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { once } from "node:events";
 import {
-  accessSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync,
+  accessSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { tmpdir } from "node:os";
 import { basename, delimiter, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { relevoAdentro, relevoAfuera } from "../electron/privado/relevo.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 test("el relevo devuelve la respuesta HTTP y rechaza destinos fuera de loopback", async (t) => {
-  const carpeta = mkdtempSync(join(tmpdir(), "trama-rel-"));
+  const carpeta = carpetaTemporal("trama-rel-");
   const win = process.platform === "win32";
   const sock = win ? `\\\\.\\pipe\\${basename(carpeta)}` : join(carpeta, "relevo.sock");
   t.after(() => rmSync(carpeta, { recursive: true, force: true }));
@@ -78,7 +86,7 @@ test("el guardián real monta la bóveda aislada, la cierra por stdin y rechaza 
   const prueba = spawnSync("unshare", ["-Ur", "true"], { stdio: "ignore", windowsHide: true, timeout: 5000 });
   if (prueba.status !== 0) return t.skip("unshare -Ur true no está permitido");
 
-  const carpeta = mkdtempSync(join(tmpdir(), "trama-priv-"));
+  const carpeta = carpetaTemporal("trama-priv-");
   t.after(() => rmSync(carpeta, { recursive: true, force: true }));
   const cifrado = join(carpeta, "cifrado");
   const montaje = join(carpeta, "bóveda de prueba");

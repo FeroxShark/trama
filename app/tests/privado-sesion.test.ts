@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, type SpawnOptions } from "node:child_process";
 import { EventEmitter, once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { test, type TestContext } from "node:test";
@@ -18,9 +18,10 @@ import * as registro from "../electron/privado/registro.ts";
 import { CADA_SALUD_MS, crearPrivado, destinoResolv, validarMcpJson, type Deps, type EventoPrivado } from "../electron/privado/sesion.ts";
 import { arrancarFalso, DSH, ESPIA_RED, SIN_DSH } from "./dsh-ayuda.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 function carpeta(t: TestContext): string {
-  const raiz = mkdtempSync(join(tmpdir(), "trama-privado-sesion-"));
+  const raiz = carpetaTemporal("trama-privado-sesion-");
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   return raiz;
 }
@@ -965,7 +966,7 @@ for (const internet of [true, false]) test(`cadena real de dsh${internet ? "" : 
   if (!prueba.ok) return t.skip(prueba.falta.join(", "));
   const app = fileURLToPath(new URL("..", import.meta.url));
   // La `dist-electron` de la prueba va en la app (el encierro no acepta nada de /tmp).
-  const compilado = mkdtempSync(join(app, ".prueba-dsh-"));
+  const compilado = carpetaTemporal(".prueba-dsh-", app);
   t.after(() => rmSync(compilado, { recursive: true, force: true }));
   const carpetas = { paquete: dirname(dirname(realpathSync(DSH!))), dist: join(compilado, "dist-electron") };
   writeFileSync(join(compilado, "package.json"), '{ "type": "module" }\n');

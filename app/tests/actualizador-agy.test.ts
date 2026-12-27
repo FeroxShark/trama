@@ -5,11 +5,11 @@
 // anota sus argumentos y, con FALSA_MODO=instala, deja la versión nueva (lo que haría paru con la contraseña).
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -21,7 +21,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-agy-"));
+const tmp = carpetaTemporal("hilos-agy-");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 
 // El agy del módulo: `--version` lee su archivo y `update` no debe correrse nunca (deja una marca si pasa).

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { DICTADO_TIMEOUT_MS, motorHandy } from "../electron/dictado.ts";
@@ -9,6 +8,7 @@ import { crearBloqueo } from "../electron/privado/bloqueo.ts";
 import { prepararBoveda } from "../electron/privado/boveda.ts";
 import { alPedirBloqueo } from "../electron/privado/estado.ts";
 import { crearManejadores, type Deps } from "../electron/privado/manejadores.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 /** Un WAV válido de 16 kHz mono, 16 bits: lo que manda la página. */
 function wav(muestras = 1600, hz = 16000): Uint8Array {
@@ -31,7 +31,7 @@ function wav(muestras = 1600, hz = 16000): Uint8Array {
 }
 
 function preparar(t: TestContext) {
-  const runtime = mkdtempSync(path.join(os.tmpdir(), "privado-dictado-"));
+  const runtime = carpetaTemporal("privado-dictado-");
   t.after(() => rmSync(runtime, { recursive: true, force: true }));
   const trama = path.join(runtime, "trama");
   const trabajos = () => (existsSync(trama) ? readdirSync(trama) : []);
@@ -211,8 +211,8 @@ function foto(carpeta: string): string[] {
 test("con enlaces plantados donde estaba la carpeta del dictado no se toca nada fuera", { skip: process.platform !== "linux" }, async (t) => {
   for (const plantado of ["estado", "estado/dictado"]) {
     const { runtime, handy, llamadas } = preparar(t);
-    const raiz = mkdtempSync(path.join(os.tmpdir(), "privado-dictado-boveda-"));
-    const afuera = mkdtempSync(path.join(os.tmpdir(), "privado-dictado-afuera-"));
+    const raiz = carpetaTemporal("privado-dictado-boveda-");
+    const afuera = carpetaTemporal("privado-dictado-afuera-");
     t.after(() => {
       rmSync(raiz, { recursive: true, force: true });
       rmSync(afuera, { recursive: true, force: true });

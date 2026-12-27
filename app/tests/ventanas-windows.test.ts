@@ -7,12 +7,12 @@
 // El script corre con cualquier plataforma: los chequeos estáticos leen el código; el de PowerShell falso sólo en Linux/macOS.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { inicioDe } from "../electron/cli/base/proc.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const RAIZ = fileURLToPath(new URL("../../", import.meta.url)); // la raíz del repo (app/tests -> ../..)
 
@@ -151,7 +151,7 @@ test("latido: la consulta de StartTime de Windows no escribe en stderr y no fall
 });
 
 test("Windows: la hora de arranque de un pid no escribe en stderr y, sin dato, es undefined (PowerShell falso)", { skip: process.platform === "win32" && "el PowerShell falso es un script de sh" }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-ps-"));
+  const dir = carpetaTemporal("trama-ps-");
   const previo = process.env.PATH;
   try {
     const ps = path.join(dir, "powershell");

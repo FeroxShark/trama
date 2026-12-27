@@ -2,15 +2,15 @@
 // defecto y el recolector incremental. Temporales reales en os.tmpdir(); la ruta de Windows sólo se mira como texto (plat win32).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { leerConfigMemoria } from "../electron/memoria-config.ts";
 import { aPrevio, recolectar, type Plan, type Previo } from "../electron/memoria-fuentes.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const reales: string[] = [];
 function temp(): string {
-  const d = mkdtempSync(path.join(os.tmpdir(), "memfuentes-"));
+  const d = carpetaTemporal("memfuentes-");
   reales.push(d);
   return d;
 }

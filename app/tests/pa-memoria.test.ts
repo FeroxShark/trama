@@ -1,8 +1,7 @@
 // Admisión por tipo de trabajo, medida del scope y «qué ocupa» (electron/cli/pa/memoria.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { cmdEstado } from "../electron/cli/pa/async.ts";
 import { prologo } from "../electron/cli/pa/entorno.ts";
@@ -10,8 +9,9 @@ import { anotarMemoria, claseDeCorrida, costoEstimadoMb, medirScope, parsearTask
 import { Admision, ramAlcanza, ramReservadaMb, ramReservar, ramSoltar } from "../electron/cli/pa/puestos.ts";
 import type { Proyecto } from "../electron/cli/pa/worktrees.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const carpeta = () => mkdtempSync(path.join(os.tmpdir(), "pa-mem-"));
+const carpeta = () => carpetaTemporal("pa-mem-");
 
 test("sin datos vale el costo de siempre; con 5 corridas del tipo, lo habitual más el margen", () => {
   const d = carpeta();

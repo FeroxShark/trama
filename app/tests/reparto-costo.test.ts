@@ -6,13 +6,13 @@ import { test } from "node:test";
 import { testPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { costoMedio, DIAS_COSTO, leerMedicion, MIN_N_COSTO, MIN_N_EXITO, muestra, muestraModelo, PESOS, pesoDe, tasaOk, usdPorExito } from "../electron/cli/reparto-costo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const BIN = path.join(import.meta.dirname, "..", "..", "motor", "bin");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-costo-"));
+const tmp = carpetaTemporal("reparto-costo-");
 process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
 
 const AHORA = "2026-10-26T12:00:00Z";

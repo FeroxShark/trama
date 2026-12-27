@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { enlazarDir } from "../electron/cli/base/enlaces.ts";
@@ -10,9 +9,10 @@ import { contratoClaude, lanzarClaude, type Corrida } from "../electron/cli/pa/l
 import { armarLlamada, contratoBase, type DatosLlamada, type Llamada } from "../electron/cli/pa/motores/llamada.ts";
 import { compactarResultado } from "../electron/avisos-worker.ts";
 import { rutasParaCommit } from "../electron/cli/pa/worktrees.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 function carpeta(t: TestContext): string {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-codex-")));
+  const raiz = realpathSync(carpetaTemporal("pa-codex-"));
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   return raiz;
 }

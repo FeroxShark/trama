@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { aclarar, direcciones, mostrar, ocultar, oscurecer, ponerBandera, sacarBandera, type Deps } from "../electron/privado/pantalla.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const pid = 12345;
 const dosVentanas = [{ pid, address: "0x1A" }, { pid, address: "0x2b" }];
@@ -11,7 +11,7 @@ const dosVentanas = [{ pid, address: "0x1A" }, { pid, address: "0x2b" }];
 async function entorno(t: TestContext, ejecutar: Deps["ejecutar"] = async () => {
   assert.fail("no se esperaba ejecutar comandos");
 }) {
-  const runtime = await mkdtemp(join(tmpdir(), "trama-pantalla-"));
+  const runtime = carpetaTemporal("trama-pantalla-");
   t.after(() => rm(runtime, { recursive: true, force: true }));
   const d: Deps = { runtime, pid, hyprland: true, ejecutar };
   return { d, bandera: join(runtime, "trama", "privado-visible") };

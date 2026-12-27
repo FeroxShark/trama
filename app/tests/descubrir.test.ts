@@ -3,15 +3,15 @@
 // una skill que ya existe y las respuestas enormes, malformadas o que no llegan.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 import { catalogo, encabezadoSkill, instalar, itemsMcpDe, nombreConector, previa, rutaSegura, skillsDeArbol, tramoSeguro, urlHttps, type DepsDescubrir } from "../electron/descubrir.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raizTmp = mkdtempSync(path.join(os.tmpdir(), "descubrir-"));
+const raizTmp = carpetaTemporal("descubrir-");
 after(() => rmSync(raizTmp, { recursive: true, force: true }));
 
 const sha = (b: Buffer) => createHash("sha1").update(`blob ${b.length}\0`).update(b).digest("hex");
@@ -104,7 +104,7 @@ async function armar(esc: Partial<Escenario> = {}) {
   });
   await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
-  const dir = mkdtempSync(path.join(raizTmp, "t-"));
+  const dir = carpetaTemporal("t-", raizTmp);
   const home = path.join(dir, "casa");
   mkdirSync(home);
   const deps: DepsDescubrir = {
@@ -399,7 +399,7 @@ test("un servidor que no contesta o cae corta por tiempo, y un archivo de la cac
 
 test("una fuente fallida se reintenta al volver a abrir aunque la otra haya actualizado", async () => {
   for (const fuente of ["skills", "mcp"] as const) {
-    const dir = mkdtempSync(path.join(raizTmp, "reintento-"));
+    const dir = carpetaTemporal("reintento-", raizTmp);
     let falla = true;
     let pedidos = 0;
     const d: DepsDescubrir = {

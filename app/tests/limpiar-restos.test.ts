@@ -2,15 +2,15 @@
 // arrancar, de más de 1 día. Sin --si sólo muestra; con --si los cierra (como `pa --parar` y `pa --archivar`) y deja los `.log`.
 // Estado temporal (PA_STATE); las edades se fijan con utimes, nada espera por reloj.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { cmdEstado } from "../electron/cli/pa/async.ts";
 import { prologo } from "../electron/cli/pa/entorno.ts";
 import { cmdLimpiar } from "../electron/cli/pa/limpiar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-limpiar-restos-")));
+const raiz = realpathSync(carpetaTemporal("pa-limpiar-restos-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 
 let n = 0;

@@ -4,13 +4,13 @@
 // pasada no relea nada, que lo que crece se lea una vez, y que nada de texto ni de rutas quede guardado.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { crearHistorial, desempacar, type Consulta, type PiezaConsulta } from "../electron/historial.ts";
 import { calibrar, nombreArchivo, nombreHook, nombreProyecto, linea, PARSER, sesionNueva, type Sesion } from "../electron/historial-parser.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-historial-"));
+const tmp = carpetaTemporal("hilos-historial-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const casa = path.join(tmp, "casa");
 const claude = path.join(tmp, "claude");

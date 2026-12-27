@@ -2,11 +2,11 @@
 // proyecto que nombra su primer mensaje (electron/tema.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { appendFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { avanzarTema, creadoEn, nombreInterno, proyectoEnTexto, TEMA0, temaDe, tituloDeTexto, tituloLider } from "../electron/tema.ts";
 import { PREFIJOS_ADJUNTO } from "../electron/adjunto.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOME = "/home/ana";
 const REG = [
@@ -127,7 +127,7 @@ test("tituloLider: nunca el nombre interno; /rename > sesión > ai-title > prime
 });
 
 test("temaDe: lee el transcript y después sólo lo que creció", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "hilos-tema-"));
+  const dir = carpetaTemporal("hilos-tema-");
   const f = path.join(dir, "s.jsonl");
   writeFileSync(f, usuario("primer mensaje sobre brote") + "\n");
   const a = await temaDe("s-tema", f);

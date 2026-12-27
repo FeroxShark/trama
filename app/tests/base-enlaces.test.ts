@@ -1,15 +1,15 @@
 // cli/base/enlaces.ts: symlink real en Linux; junction / hardlink / copia por plataforma inyectada; borrar sin atravesar enlaces.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { borrarSinSeguir, enlazarArchivo, enlazarDir } from "../electron/cli/base/enlaces.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const posix = process.platform !== "win32";
 const creadas: string[] = [];
 const dir = () => {
-  const d = mkdtempSync(path.join(os.tmpdir(), "base-enlaces-"));
+  const d = carpetaTemporal("base-enlaces-");
   creadas.push(d);
   return d;
 };

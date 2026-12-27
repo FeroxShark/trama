@@ -4,15 +4,15 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { familiaDeLimite } from "../electron/cierre-cupo.ts";
 import { limiteDeModelo } from "../electron/cli/reparto.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 process.env.REPARTO_AA_SUPLEMENTO = "0";
 const REPARTO_TS = path.join(import.meta.dirname, "..", "electron", "cli", "reparto.ts");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-limite-modelo-"));
+const tmp = carpetaTemporal("reparto-limite-modelo-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const AHORA = "2026-11-22T12:00:00Z";
 const T = (iso: string) => Math.round(Date.parse(iso) / 1000);

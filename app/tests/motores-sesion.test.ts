@@ -3,13 +3,13 @@
 import { after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { testPosix as test } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const BIN = path.join(import.meta.dirname, "..", "..", "motor", "bin", "motores-sesion");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "motores-sesion-"));
+const tmp = carpetaTemporal("motores-sesion-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 let n = 0;

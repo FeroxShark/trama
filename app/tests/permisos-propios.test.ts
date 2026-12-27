@@ -1,16 +1,16 @@
 // `~/.config/trama` y las sesiones guardadas, sólo legibles por su dueño (electron/cli/base/permisos.ts). Todo en una casa de prueba.
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { agregarLinea, escribirAtomico, escribirAtomicoSync } from "../electron/cli/base/archivo.ts";
 import { carpetasPropias, cerrarPermisos, cerrarRaices, esPropia, modosPara } from "../electron/cli/base/permisos.ts";
 import { soloPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const modo = (f: string) => (statSync(f).mode & 0o777).toString(8);
 function casaDePrueba(t: { after: (f: () => void) => void }) {
-  const casa = mkdtempSync(path.join(tmpdir(), "trama-permisos-"));
+  const casa = carpetaTemporal("trama-permisos-");
   t.after(() => rmSync(casa, { recursive: true, force: true }));
   const d = { casa, config: path.join(casa, ".config", "trama"), hilos: path.join(casa, ".local", "state", "hilos"), pa: path.join(casa, ".local", "state", "pa") };
   const poner = (f: string, m: number) => {

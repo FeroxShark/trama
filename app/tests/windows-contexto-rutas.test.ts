@@ -2,8 +2,7 @@
 import { test } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { nombreDueno, type Pa } from "../electron/cli/pa/entorno.ts";
 import { carpetaProyectos, denyEspejo, mapaDe } from "../electron/cli/pa/lanzar.ts";
@@ -16,8 +15,9 @@ import { promptOtroMotor } from "../electron/cli/pa/motores/prompt.ts";
 import { leccionesBloque } from "../electron/cli/pa/lecciones.ts";
 import { testsRegistry } from "../electron/cli/pa/ramas.ts";
 import { Tablero } from "../electron/cli/tablero.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = () => mkdtempSync(path.join(os.tmpdir(), "win-ctx-"));
+const tmp = () => carpetaTemporal("win-ctx-");
 const HOME_W = "C:\\Users\\Ana";
 const ENV_W = { USERPROFILE: HOME_W, LOCALAPPDATA: "C:\\Users\\Ana\\AppData\\Local" };
 const CONFIG_W = "C:\\Users\\Ana\\AppData\\Local\\trama\\config";

@@ -2,17 +2,17 @@
 // de transcript. Sin bash ni jq: corre también en Windows (el pid que se anota es el del propio test, que está vivo).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, realpathSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { AYUDA, contextoDe, elegirRunning, estadoLatido, leerCampos, listar, listarJson, main, terminalPara, transcurrido, ultimo, ultimoPaso, ver, type Io } from "../electron/cli/workers.ts";
 import { CON_COLOR, SIN_COLOR, crearFormateador, formatoDe, type Formato } from "../electron/cli/workers-formato.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const AHORA = 1_900_000_000;
 
 function sandbox() {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "wk-")));
+  const raiz = realpathSync(carpetaTemporal("wk-"));
   const home = path.join(raiz, "home");
   const estado = path.join(raiz, "estado");
   mkdirSync(home);

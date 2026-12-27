@@ -3,16 +3,16 @@
 // node_modules del repo enlazado) para no tocar el dist-electron de verdad.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import { recompilarDistElectron } from "../electron/cli/pa/ramas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HELPER = path.resolve(import.meta.dirname, "../scripts/asegurar-cli.mjs");
 const NODE_MODULES = path.resolve(import.meta.dirname, "../node_modules");
-const raiz = mkdtempSync(path.join(os.tmpdir(), "asegurar-cli-"));
+const raiz = carpetaTemporal("asegurar-cli-");
 after(() => rmSync(raiz, { recursive: true, force: true }));
 
 const VIEJO = new Date("2001-01-01T00:00:00Z");

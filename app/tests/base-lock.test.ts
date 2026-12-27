@@ -3,15 +3,15 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import os from "node:os";
+import { rmSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { claveDe, consultar, nombreLock, probar, tomar } from "../electron/cli/base/lock.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const creadas: string[] = [];
 const unica = () => {
-  const d = mkdtempSync(path.join(os.tmpdir(), "base-lock-"));
+  const d = carpetaTemporal("base-lock-");
   creadas.push(d);
   return path.join(d, "lock", "puesto@2");
 };

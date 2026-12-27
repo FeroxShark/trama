@@ -1,13 +1,13 @@
 // El log propio (electron/bitacora.ts): la rotación por tamaño (1 MB, 3 archivos) y el tope de recargas
 // del renderer. Todo en una carpeta temporal.
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { ARCHIVOS, crearBitacora, crearTope, describir, MAX_BYTES } from "../electron/bitacora.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(tmpdir(), "trama-bitacora-"));
+const tmp = carpetaTemporal("trama-bitacora-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 test("una entrada: fecha, nivel, dónde y el error con su stack, sangrado", () => {

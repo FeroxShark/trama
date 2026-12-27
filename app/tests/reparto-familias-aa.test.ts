@@ -4,19 +4,19 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { familiasSinFilaAA } from "../electron/cli/reparto.ts";
 import { calidadDeAA } from "../electron/reparto-claude.ts";
 import { modelosClaudeCuenta } from "../electron/claude-catalogo.ts";
 import { leerConfig, validarConfig } from "../electron/modelos-tipos.ts";
 import { validarOtroMotor } from "../electron/cli/pa/motores/modelos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const RAIZ = path.join(import.meta.dirname, "..", "..");
 const DATOS = path.join(RAIZ, "motor", "datos");
 const FIX = path.join(import.meta.dirname, "fixtures");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-fam-aa-"));
+const tmp = carpetaTemporal("reparto-fam-aa-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 /** Corre `f` con esas variables de entorno puestas (y las restaura). */
@@ -44,7 +44,7 @@ test("el control falla con una familia sin fila: la caché vieja (14 modelos) y 
 });
 
 test("cada modelo principal del catálogo de la cuenta tiene fila de AA (foto + suplemento)", () => {
-  const home = mkdtempSync(path.join(tmp, "home-"));
+  const home = carpetaTemporal("home-", tmp);
   const dir = path.join(home, ".claude", "cache", "model-catalog");
   rmSync(dir, { recursive: true, force: true });
   const lista = JSON.parse(readFileSync(path.join(FIX, "claude-catalogo-cuenta.json"), "utf8"));

@@ -1,11 +1,11 @@
 // electron/celular-accesos.ts: quién entró hace poco por la tailnet. Un reloj y una carpeta de mentira; nada de Tailscale.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -17,7 +17,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-accesos-"));
+const tmp = carpetaTemporal("hilos-accesos-");
 process.env.HILOS_STATE = tmp;
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const { crearAccesos, ESCRIBE_CADA_MS, RECUERDA_MS } = await import("../electron/celular-accesos.ts");

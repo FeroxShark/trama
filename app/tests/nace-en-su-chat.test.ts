@@ -5,8 +5,7 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { appendFileSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { lanzarAsync } from "../electron/cli/pa/async.ts";
 import { cmdHilos } from "../electron/cli/pa/hilos.ts";
@@ -19,8 +18,9 @@ import { llegadoDeEvento, unirHilos } from "../src/barra/llegados-logica.ts";
 import { armarArbol, arrancando } from "../src/barra/arbol.ts";
 import { calientesDe, sueltosCalientes } from "../src/barra/calientes-logica.ts";
 import type { EventoPa, Hilo, Lider } from "../src/datos/contrato.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "nace-en-su-chat-")));
+const raiz = realpathSync(carpetaTemporal("nace-en-su-chat-"));
 const pids: number[] = [];
 after(() => {
   for (const p of pids)

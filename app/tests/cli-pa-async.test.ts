@@ -4,7 +4,7 @@
 // cruza con otra espera.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -29,9 +29,10 @@ import { prologo, Salida, type Pa } from "../electron/cli/pa/entorno.ts";
 import { matarArbolPa, ORDEN_PARAR, pidsDelSid } from "../electron/cli/pa/matar.ts";
 import { lineaRama, verificacionDe, verificadoDe } from "../electron/cli/pa/resultado.ts";
 import { soloPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 function armar(extra: Record<string, string> = {}): { pa: Pa; raiz: string; out: () => string; err: () => string } {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-async-")));
+  const raiz = realpathSync(carpetaTemporal("pa-async-"));
   let o = "";
   let e = "";
   const env = { HOME: raiz, USERPROFILE: raiz, PA_STATE: path.join(raiz, "estado"), PA_JEFE: "", PA_JEFE_ID: "", PATH: process.env.PATH, ...extra };

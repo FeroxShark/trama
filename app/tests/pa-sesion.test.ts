@@ -1,17 +1,17 @@
 // `pa --sesion`: la bitácora de la sesión del líder (electron/cli/pa/sesion.ts).
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { main } from "../electron/cli/pa/cli.ts";
 import { prologo, type Env, type Io } from "../electron/cli/pa/entorno.ts";
 import { anotarEn, armarAuto, cerrarEn, leerManual, parsearAnotar, recortar, refrescarDeCorrida, rutaSesion, sinTablero, TOPES } from "../electron/cli/pa/sesion.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const JEFE = "11111111-2222-3333-4444-555555555555";
 
 function entorno(t: TestContext, extra: Env = {}) {
-  const home = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-sesion-")));
+  const home = realpathSync(carpetaTemporal("pa-sesion-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const env: Env = { HOME: home, USERPROFILE: home, PA_STATE: path.join(home, "pa"), HILOS_STATE: path.join(home, "hilos"), PA_JEFE_ID: JEFE, PA_JEFE: "lider-x", TRAMA_DUENO: "Ana", ...extra };
   return { home, env };

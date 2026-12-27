@@ -5,14 +5,14 @@ import { after, beforeEach } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { ritmoSemanal, reservaDePerfil } from "../src/paneles/cupos-ritmo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const BIN = path.join(import.meta.dirname, "..", "..", "motor", "bin");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-ritmo-"));
+const tmp = carpetaTemporal("reparto-ritmo-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const AHORA = "2026-10-26T12:00:00Z"; // lunes

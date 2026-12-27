@@ -3,8 +3,7 @@
 // los 535 s con media tarea hecha y dejó servicios arrancados. Reparto es un script de mentira, el reloj también: no se lanza ningún motor.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
@@ -14,9 +13,10 @@ import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { armarLanzamiento, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { llamadaDe, type Llamada } from "../electron/cli/pa/politica.ts";
 import { avisoServicios, serviciosDeCorrida } from "../electron/cli/pa/procesos-corrida.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 process.env.TZ = "UTC"; // las horas de los avisos son locales
-const raiz = mkdtempSync(path.join(os.tmpdir(), "cupo-corte-"));
+const raiz = carpetaTemporal("cupo-corte-");
 after(() => rmSync(raiz, { recursive: true, force: true }));
 let n = 0;
 const RAMA = "pa/demo/1";

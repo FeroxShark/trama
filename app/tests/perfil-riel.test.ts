@@ -3,8 +3,7 @@
 // el motivo llega; el indicador está en el riel con su `data-guia`; los textos están en los dos idiomas.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
@@ -13,6 +12,7 @@ import { guardarModelos, leerModelos, type CorrerPa } from "../electron/modelos-
 import type { FuenteModelos, Perfil } from "../src/datos/perfil-reparto.ts";
 import { es } from "../src/i18n/es.ts";
 import { en } from "../src/i18n/en.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // En src/ los imports no llevan extensión (los resuelve Vite): acá se los lleva al .ts.
 registerHooks({
@@ -26,7 +26,7 @@ registerHooks({
 });
 const { EVENTO_PERFIL, guardarPerfil, leerPerfil, perfilDe, PERFILES } = await import("../src/datos/perfil-reparto.ts");
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-perfil-riel-"));
+const tmp = carpetaTemporal("hilos-perfil-riel-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 

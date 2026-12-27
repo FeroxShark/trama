@@ -2,14 +2,14 @@
 // al final, lo que se fue no deja basura y lo guardado en nombres.json vuelve igual.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { armarArbol, compararCarpetas, lideresEnOrden, visiblesDe, type Arbol } from "../src/barra/arbol.ts";
 import { hayOrdenManual, moverJunto, ORDEN0, ordenDe, podar, porManual, prioridadPrendida, reordenar, reordenarPaso } from "../src/barra/orden.ts";
 import { almacenNombres } from "../electron/nombres.ts";
 import type { Lider, Orden } from "../src/datos/contrato.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const AHORA = 2_000_000_000;
 const MIN = 60;
@@ -158,7 +158,7 @@ test("orden: moverJunto y porManual", () => {
 });
 
 test("orden: el orden persistido se relee igual en un arranque nuevo, y la barra sale con él", async () => {
-  const f = path.join(mkdtempSync(path.join(os.tmpdir(), "hilos-orden-")), "nombres.json");
+  const f = path.join(carpetaTemporal("hilos-orden-"), "nombres.json");
   const a = almacenNombres(f, writeFile);
   assert.deepEqual((await a.leer()).orden, { carpetas: [], lideres: {} });
   const orden: Orden = { carpetas: ["zeta", "atlas", "brote"], lideres: { atlas: ["a3", "a1", "a2"] } };
@@ -178,7 +178,7 @@ test("orden: el orden persistido se relee igual en un arranque nuevo, y la barra
 });
 
 test("orden: lo raro no se guarda; un nombres.json de antes (sin orden) se lee vacío", async () => {
-  const f = path.join(mkdtempSync(path.join(os.tmpdir(), "hilos-orden-")), "nombres.json");
+  const f = path.join(carpetaTemporal("hilos-orden-"), "nombres.json");
   writeFileSync(f, JSON.stringify({ version: 1, titulos: { x: "y" }, proyectos: {}, ocultos: [] }));
   const a = almacenNombres(f, writeFile);
   assert.deepEqual(await a.leer(), { titulos: { x: "y" }, proyectos: {}, fijadas: {}, ocultos: [], orden: { carpetas: [], lideres: {} } });

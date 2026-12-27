@@ -3,8 +3,7 @@
 // pierda nada. Conversaciones inventadas, en un tmp; las fechas se corren con el reloj inyectado (`ahora`), nada espera.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, chmodSync, closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
-import os from "node:os";
+import { appendFileSync, chmodSync, closeSync, existsSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -25,8 +24,9 @@ import { convDe, olvidarConv } from "../electron/conv-cache.ts";
 import { crearHistorial } from "../electron/historial.ts";
 import { crearPasos } from "../electron/pasos-worker.ts";
 import { abrirTranscript, apartadoDe, comprimidoDe, comprimirTranscript, estadoTranscript, hayTranscript, juntar, leerTranscriptSync, nombresTranscript, restaurarPorSid, restaurarTranscript, tamanoOriginal, type Paso } from "../electron/transcript-zst.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-zst-")));
+const raiz = realpathSync(carpetaTemporal("trama-zst-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 const DIA = 86_400_000;
 /** Las corridas de prueba son de ahora; la pasada corre «dentro de un mes». */
@@ -130,7 +130,7 @@ async function foto(x: Escenario, w: { id: string; f: string }) {
   const p = await pasos.mirar("v", w.id);
   pasos.mirar("v", null);
   olvidarConv();
-  const historial = crearHistorial({ proyectos: x.proyectos, paState, carpeta: mkdtempSync(path.join(x.base, "historial-")), claude: x.env.CLAUDE_CONFIG_DIR, casa: x.base });
+  const historial = crearHistorial({ proyectos: x.proyectos, paState, carpeta: carpetaTemporal("historial-", x.base), claude: x.env.CLAUDE_CONFIG_DIR, casa: x.base });
   const hoy = new Date();
   const dia = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(hoy.getDate()).padStart(2, "0")}`;
   writeFileSync(path.join(paState, "jardin.session"), sid);

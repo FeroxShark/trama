@@ -1,13 +1,13 @@
 // Un build nuevo con el motor aparte (electron/relanzar.ts `tomarBuild`, lo usa main.ts en `motorNuevo`): si main y
 // preload son los que cargó el proceso de la ventana, alcanza con recargar la página; si no, o ante la duda, relanzar.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { huellaDeModulo, huellaProceso, tomarBuild } from "../electron/relanzar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(tmpdir(), "trama-tomar-build-"));
+const tmp = carpetaTemporal("trama-tomar-build-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const h = (main: string | null, preload: string | null, version: string | null = "1.0.0") => ({ main, preload, version });

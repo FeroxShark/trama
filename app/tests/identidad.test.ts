@@ -2,16 +2,16 @@
 // El servidor de verdad en 127.0.0.1 (como tests/remoto.test.ts), una vez por máquina.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { inflateSync } from "node:zlib";
 import { identidadDe, icono, iconoPng, manifest, type Identidad } from "../electron/identidad.ts";
 import { parsearMaquinas, SOLA } from "../electron/maquinas-config.ts";
 import { conPuente, crearRemoto } from "../electron/remoto.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-identidad-"));
+const tmp = carpetaTemporal("hilos-identidad-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const dist = path.join(tmp, "dist");
 mkdirSync(dist);

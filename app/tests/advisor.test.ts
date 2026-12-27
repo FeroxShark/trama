@@ -1,13 +1,13 @@
 // Advisor de Claude Code: pares válidos, esquema en modelos.json, `--advisor` en el argv del líder y lo que lo apaga.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { asesorDe, asesoresPara, envDeSettings, familiaAdvisor, motivoAdvisor } from "../electron/advisor.ts";
 import { leerConfig, unir, validarConfig } from "../electron/modelos-tipos.ts";
 import { advisorOrquestadorGuardado, asesorDeLider, asesorDeOrquestador } from "../electron/modelos-config.ts";
 import { argvLider } from "../electron/lider-arma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const SID = "11111111-1111-4111-8111-111111111111";
 
@@ -42,7 +42,7 @@ test("lo que apaga el advisor", () => {
   assert.deepEqual(envDeSettings('{"env":{"A":"1","B":2}}'), { A: "1", B: "2" });
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-advisor-orq-"));
+const tmp = carpetaTemporal("trama-advisor-orq-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 test("advisor_orquestador: esquema en modelos.json y lectura independiente de advisor", () => {

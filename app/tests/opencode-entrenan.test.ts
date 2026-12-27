@@ -1,8 +1,7 @@
 // «No usar modelos que entrenan con tus datos»: la lista, el arranque del ajuste, el selector y reparto (prendido, apagado, sin clave, regla y desconocido).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { registerHooks } from "node:module";
@@ -12,6 +11,7 @@ import { transformSync } from "esbuild";
 import { asegurarEvitarEntrenan } from "../electron/modelos-config.ts";
 import { entrenaDe, filtrado, usadosEnReglas } from "../electron/opencode-entrenan.ts";
 import { sinEntrenar } from "../electron/opencode-ajustes.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -53,7 +53,7 @@ test("sólo filtra prendido de forma explícita", () => {
 });
 
 test("arranca prendido; apagado si una regla ya usa uno; excluir no cuenta; no pisa lo elegido", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "entrenan-"));
+  const dir = carpetaTemporal("entrenan-");
   const ver = async (json: object | null, hay = true) => {
     const ruta = path.join(dir, `${Math.random()}.json`);
     if (json) writeFileSync(ruta, JSON.stringify(json));
@@ -73,7 +73,7 @@ test("arranca prendido; apagado si una regla ya usa uno; excluir no cuenta; no p
 });
 
 test("reparto: la regla con un modelo filtrado cae al siguiente y lo dice; apagado y sin clave la respetan", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "entrenan-rep-"));
+  const dir = carpetaTemporal("entrenan-rep-");
   const correr = (clave: boolean | undefined) => {
     const ruta = path.join(dir, "modelos.json");
     writeFileSync(path.join(dir, "cupos.json"), "{}");

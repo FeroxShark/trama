@@ -2,8 +2,7 @@
 // día mueren más de 5, sale un solo aviso. Todo en un estado temporal, con procesos propios.
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -14,6 +13,7 @@ import { prologo, Salida, type Env } from "../electron/cli/pa/entorno.ts";
 import { cmdMatar } from "../electron/cli/pa/matar.ts";
 import { leerMuerte, muerteDe } from "../electron/cli/pa/muerte.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const raices: string[] = [];
 const hijos: ChildProcess[] = [];
@@ -24,7 +24,7 @@ after(() => {
 
 const MUERTO = "999999999";
 function armar(extra: Env = {}) {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-muerte-")));
+  const raiz = realpathSync(carpetaTemporal("pa-muerte-"));
   raices.push(raiz);
   const s = { out: "", err: "" };
   const env: Env = { HOME: raiz, USERPROFILE: raiz, PA_STATE: path.join(raiz, "estado"), PA_JEFE: "el líder", PA_JEFE_ID: "", PA_MEMINFO: path.join(raiz, "meminfo"), PATH: process.env.PATH, ...extra };

@@ -2,14 +2,14 @@
 // nada y respetando «Memoria compartida») y aplicar con huella, respaldo, CRLF y superposiciones. El revisor es siempre un `correr` simulado.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { aplicarHallazgos, auditar, huellaDe, juntarArchivos, nombreRespaldo, reemplazar, sinDatosPrivados, TOPE_CARACTERES, type CorrerRevisor, type DepsAuditoria } from "../electron/auditoria-contexto.ts";
 import { parsearHallazgos, promptAuditor, textoLF } from "../electron/auditoria-contexto-texto.ts";
 import { soloPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "auditoria-"));
+const tmp = carpetaTemporal("auditoria-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 

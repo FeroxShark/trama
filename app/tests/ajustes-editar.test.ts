@@ -4,11 +4,11 @@
 import { test, after } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -20,7 +20,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-ajustes-editar-"));
+const tmp = carpetaTemporal("hilos-ajustes-editar-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 process.env.HILOS_STATE = tmp;
 process.env.HILOS_CLAUDE_SETTINGS = path.join(tmp, "settings-que-no-se-toca.json");

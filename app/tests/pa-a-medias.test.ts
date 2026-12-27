@@ -2,8 +2,7 @@
 // otra corrida toma el puesto, y `--ramas` y `--descartar` no mienten. Repos inventados en una carpeta temporal.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { prologo, Salida, type Env } from "../electron/cli/pa/entorno.ts";
@@ -12,6 +11,7 @@ import { commitearHuerfano as huerfanoIntegrar, fijarProyecto, PUESTO_INTEGRAR, 
 import { cmdDescartar, cmdIntegrar, cmdRamas } from "../electron/cli/pa/ramas.ts";
 import { ramasSinIntegrar as ramasDelResultado } from "../electron/cli/pa/resultado.ts";
 import { commitearCambiosDelWorker, commitearHuerfano as huerfanoLanzar, prepararWorktree, puestoParaRetomar, type Proyecto } from "../electron/cli/pa/worktrees.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const raices: string[] = [];
 after(() => raices.forEach((r) => rmSync(r, { recursive: true, force: true })));
@@ -20,7 +20,7 @@ const UNO = "20261110-100000-1";
 const DOS = "20261110-110000-2";
 
 function armar(extra: Env = {}) {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-a-medias-")));
+  const raiz = realpathSync(carpetaTemporal("pa-a-medias-"));
   raices.push(raiz);
   const ruta = path.join(raiz, "demo");
   mkdirSync(ruta);

@@ -3,8 +3,7 @@
 // `opencode-free`), el modelo chico gratis cuando no hay Go (el 402 de GPT-6 Luna) y el rótulo «Plan Go» del selector. Sin opencode ni red.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { cargarTablaGo, guardarPlanOpencode, normalizarSlug, ofertasGo, parsearTablaGo, planOpencode, vistaPlanGo } from "../electron/opencode-go.ts";
 import { conModeloChico, esModeloGo, MODELO_CHICO_GRATIS } from "../electron/opencode.ts";
@@ -18,8 +17,9 @@ import { esAvisoSinCupoOpencode, goAgotadosHasta } from "../src/hilo/agotados.ts
 import { estadosCupoModelos } from "../src/hilo/cupo-modelos.ts";
 import { esGoOpencode, ponerConfig, TABLA } from "../src/hilo/modelos.ts";
 import { vistaModelos } from "../electron/modelos-config.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "oc-go-"));
+const tmp = carpetaTemporal("oc-go-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const carpeta = () => {

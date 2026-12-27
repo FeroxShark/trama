@@ -6,12 +6,12 @@
 //   con vencidos descartados y formas desconocidas que no rompen nada.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import { guardadosDe, regaloDe } from "../electron/reinicios-cupo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const seg = (iso: string) => Date.parse(iso) / 1000;
 const AHORA = new Date("2026-12-24T20:30:00Z");
@@ -240,7 +240,7 @@ test("la misma entrada repetida en data y en el grupo cuenta una vez", () => {
 
 // --- en el reparto: `--cupos` con datos falsos (agy de mentira, caché fresca: nunca se llama a nada real) ---
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reinicios-reparto-"));
+const tmp = carpetaTemporal("reinicios-reparto-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 function cuposDelReparto(nombre: string, historial: object[], guardados: unknown, ...formato: string[]): string {

@@ -3,16 +3,16 @@
 import { test, after } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { rmSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { comandoInstalarDsh, SCRIPTS_DSH, estadoDsh, instalarDsh, probarProveedor } from "../electron/dsh-ajustes.ts";
 import { hayDsh } from "../electron/capacidades.ts";
 import { guardarClave } from "../electron/claves.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-dsh-ajustes-"));
+const tmp = carpetaTemporal("trama-dsh-ajustes-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const deps = (hay: string[], corre: (bin: string, args: string[]) => Promise<string> = async () => "0.2.1-rc.2\n") => ({

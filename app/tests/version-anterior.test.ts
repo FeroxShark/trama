@@ -4,13 +4,13 @@ import test from "node:test";
 import { esperarHasta } from "./esperar.ts";
 import { POSIX } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { crearAlmacen } from "../electron/arranque-seguro.ts";
 import { carpetaCopias, copiaExiste, crearVersionAnterior, guardarCopia, instalacionDe, podar, restaurar, type Instalacion } from "../electron/version-anterior.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const nuevaCasa = () => mkdtempSync(path.join(os.tmpdir(), "trama-va-"));
+const nuevaCasa = () => carpetaTemporal("trama-va-");
 /** Una app instalada en `<casa>/.local/share/trama/app` con la versión `v` escrita en cada parte. */
 function appEn(casa: string, v: string) {
   const app = path.join(casa, ".local", "share", "trama", "app");

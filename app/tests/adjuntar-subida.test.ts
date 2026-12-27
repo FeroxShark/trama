@@ -3,9 +3,8 @@
 // (crearRemoto) y `guardarArchivo`, con un cable en el medio que deja pasar de a poco lo que se sube.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { crearRemoto } from "../electron/remoto.ts";
 import { armarClienteMaquina } from "../electron/maquina-cliente.ts";
@@ -15,9 +14,10 @@ import { PARTE_MIN, subirPorPartes } from "../src/datos/subir-por-partes.ts";
 import { colaDeSubidas, falta, medida, preparando, type Tarea } from "../src/hilo/adjuntar-logica.ts";
 import { origenesDe, sumarAdjuntos, type Adjunto, type Archivo } from "../src/hilo/adjuntos.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const IP = "127.0.0.2";
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-subida-"));
+const tmp = carpetaTemporal("trama-subida-");
 const preload = path.join(tmp, "preload.cjs");
 writeFileSync(preload, "");
 const cerrar: (() => unknown)[] = [];

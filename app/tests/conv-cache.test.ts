@@ -2,16 +2,16 @@
 // y de cero si el archivo se achicó, cambió de inodo o se reescribió.
 import { test, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import fsPromises from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { COLA_UMBRAL, convCola, convDe, lecturas, olvidarConv } from "../electron/conv-cache.ts";
 import type { RespuestaHilo } from "../src/datos/contrato.ts";
 import { combinarPagina } from "../src/hilo/paginas-lider.ts";
 import { conversacionDe, imagenesDePagina, paginaDe } from "../electron/lider-arma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const dir = mkdtempSync(path.join(os.tmpdir(), "hilos-conv-"));
+const dir = carpetaTemporal("hilos-conv-");
 const SID = "00000000-0000-4000-8000-000000000001";
 let archivo = "";
 let k = 0;

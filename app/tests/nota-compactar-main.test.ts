@@ -1,15 +1,15 @@
 // Lógica de «nota-compactar» del lado del main (electron/nota-compactar-main.ts), líderes (Claude y Gemini) y UI (ajustes-nota-compactar.ts).
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
 import { soloPosix } from "./plataforma.ts";
 import { debeAutoCompactar, extraerNotaDeTexto, guardarNotaSiCambia, consumirNotaParaDevolver, tokensDeUso, usoDeLineaStream } from "../electron/nota-compactar-main.ts";
 import type { EstadoModelos } from "../electron/modelos-config.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -28,7 +28,7 @@ registerHooks({
 const { pctNotaDe, ponerNotaCompactar, ponerNotaCompactarPct, ponerNotaCompactarTarea, ponerNotaCompactarTareaPct } = await import("../src/paneles/ajustes-nota-compactar.ts");
 const { borradorDe, configDe, sucio } = await import("../src/paneles/modelos-borrador.ts");
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-nota-main-"));
+const tmp = carpetaTemporal("trama-nota-main-");
 const estadoLider = path.join(tmp, "estado-lider");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let seq = 0;

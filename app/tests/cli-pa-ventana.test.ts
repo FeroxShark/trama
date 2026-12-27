@@ -1,16 +1,16 @@
 // `pa --rinde` y reparto no cuentan las corridas cuya ventana de retrabajo no venció, ni a favor ni en contra (ventana.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { prologo } from "../electron/cli/pa/entorno.ts";
 import { cmdRinde } from "../electron/cli/pa/rinde.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const hace = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
 
 test("rinde: con la ventana abierta no cuenta ni el retrabajo ni la revertida ni el --seguir de esa corrida", () => {
-  const state = mkdtempSync(path.join(os.tmpdir(), "pa-ventana-"));
+  const state = carpetaTemporal("pa-ventana-");
   const cab = "fecha\tid\tproyecto\tmodelo\teffort\tleer\tseguir\tis_error\ttipo\tintegrada\tretrabajo";
   const fila = (id: string, retrabajo: string, seguir = "0") => `${hace(1)}\t${id}\tdemo\tnuevo\thigh\t0\t${seguir}\tfalse\tfrontend\t1\t${retrabajo}`;
   const medicion = [cab, fila("abierta", "1"), fila("revertida", "1"), fila("seguida", "1", "1"), fila("vieja-mal", "1"), fila("vieja-bien", "0"), ""].join("\n");

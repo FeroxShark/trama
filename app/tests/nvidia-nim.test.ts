@@ -1,13 +1,13 @@
 // NVIDIA NIM en la app: la lista de modelos (modelos.json), el estado sin la clave y la prueba mínima. Sin red: `fetch` falso.
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { MODELO_NIM_BASE, estadoNim, guardarModelosNim, modelosNim, probarNim } from "../electron/nvidia-nim.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 async function casa() {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "nim-"));
+  const dir = carpetaTemporal("nim-");
   const ruta = path.join(dir, "modelos.json");
   return { dir, ruta, env: { TRAMA_MODELOS: ruta } as Record<string, string> };
 }
@@ -104,7 +104,7 @@ test("la barra: el modelo más cargado del último minuto contra el tope, sin ma
 
 test("anotar: los pedidos de NIM cuentan (como nvidia/<modelo>) y los de pago por uso no", async () => {
   const { anotarPedidos, cuentaPedidos, leerPedidos } = await import("../electron/opencode-pedidos.ts");
-  const dir = await mkdtemp(path.join(os.tmpdir(), "nim-ped-"));
+  const dir = carpetaTemporal("nim-ped-");
   const env = { REPARTO_STATE: dir } as NodeJS.ProcessEnv;
   assert.equal(cuentaPedidos("opencode:nvidia/deepseek-ai/deepseek-v4.1-flash"), true);
   assert.equal(cuentaPedidos("opencode:anthropic/claude-x"), false);

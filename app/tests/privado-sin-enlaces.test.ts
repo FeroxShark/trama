@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import fs, { closeSync, constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import fs, { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { anotar, ErrorRegistro, historial, listar, NOTA_HISTORIAL_APARTADO, nuevoChat, TOPE_HISTORIAL } from "../electron/privado/registro.ts";
 import { ARCHIVOS_INICIALES, CARPETAS_BOVEDA, prepararBoveda } from "../electron/privado/boveda.ts";
 import { validarMcpJson } from "../electron/privado/sesion.ts";
 import { abrirArchivoSinEnlaces, borrarArbolSinEnlaces, enCarpetaSinEnlaces, leerArchivoSinEnlaces, leerColaSinEnlaces, TOPE_ARCHIVO } from "../electron/privado/sin-enlaces.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const opciones = { skip: process.platform !== "linux" };
 
 function carpeta(t: TestContext): string {
-  const ruta = mkdtempSync(join(tmpdir(), "privado-sin-enlaces-"));
+  const ruta = carpetaTemporal("privado-sin-enlaces-");
   t.after(() => rmSync(ruta, { recursive: true, force: true }));
   return ruta;
 }

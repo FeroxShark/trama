@@ -2,15 +2,15 @@
 // Corre en los dos sistemas (las carpetas se inyectan; `plataforma` sólo cambia cómo se escriben los comandos de los hooks).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { instalar, main, MARCA_SKILL, type OpcionesInstalar } from "../electron/cli/instalar-nativo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
 
 function conSandbox(f: (o: OpcionesInstalar, dir: string) => void) {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-instalar-nativo-"));
+  const dir = carpetaTemporal("trama-instalar-nativo-");
   try {
     const app = path.join(dir, "trama", "app");
     mkdirSync(path.join(app, "hooks"), { recursive: true });

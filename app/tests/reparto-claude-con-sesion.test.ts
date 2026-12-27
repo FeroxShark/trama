@@ -2,13 +2,13 @@
 // Foundry) o por un `apiKeyHelper`/`env` del `settings.json` de Claude Code; antes reparto la sacaba sin avisar. Con CLAUDE_CONFIG_DIR de prueba.
 import { after, afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { claudeConSesion } from "../electron/cli/reparto.ts";
 import { hayEntradaAlternativaClaude } from "../electron/credenciales-claude.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "claude-sesion-"));
+const tmp = carpetaTemporal("claude-sesion-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 /** Una carpeta de configuración de prueba con los archivos pedidos (objeto = JSON). */

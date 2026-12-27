@@ -10,8 +10,7 @@ import { after, describe, it } from "node:test";
 import { testPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { listaValida } from "../src/datos/cuentas.ts";
 import { OPENCODE, SIN_OPENCODE } from "./opencode-ayuda.ts";
@@ -20,10 +19,11 @@ import { anotarPedidos, leerPedidos, marcasDeCuenta, suscripcionOpencode } from 
 import { marcarModeloGoAgotado, marcarOpencodeAgotado, marcasOpencode, modelosGoAgotados, opencodeAgotadoHasta } from "../electron/opencode-agotado.ts";
 import { conModeloChico } from "../electron/opencode.ts";
 import { entornoPa } from "./entorno-pa.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
 const CUENTAS = path.join(MOTOR, "bin", "cuentas");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "cuentas-oc-"));
+const tmp = carpetaTemporal("cuentas-oc-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 // El «dueño»: un home con su estado y sus datos de opencode, que ninguna operación sobre una cuenta agregada puede tocar.

@@ -1,16 +1,16 @@
 // plugin-agy: el plugin pa-worker de agy para el Trama nativo de Windows (copias, sin symlinks ni bash).
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { carpetaPluginAgy, instalarPluginAgy, MARCA_PLUGIN } from "../electron/cli/plugin-agy.ts";
 import { instalar } from "../electron/cli/instalar-nativo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
 
 function conSandbox(f: (hooks: string, home: string, dir: string) => void) {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-plugin-agy-"));
+  const dir = carpetaTemporal("trama-plugin-agy-");
   try {
     const hooks = path.join(dir, "app", "hooks");
     mkdirSync(hooks, { recursive: true });

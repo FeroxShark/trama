@@ -1,15 +1,15 @@
 // La caché de `pa --hilos` (cli/pa/hilos-cache.ts): con 1200 corridas terminadas la segunda lista no relee transcripts, un archivo que
 // cambia rehace sólo su corrida, una caché rota no cambia la salida y lo vivo no sale nunca de la caché. Mide aperturas y bytes, no segundos.
 import assert from "node:assert/strict";
-import fs, { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { after, mock, test } from "node:test";
 import { prologo, type Env } from "../electron/cli/pa/entorno.ts";
 import { cmdHilos } from "../electron/cli/pa/hilos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-hilos-cache-")));
+const raiz = realpathSync(carpetaTemporal("pa-hilos-cache-"));
 const state = path.join(raiz, "estado");
 const proyectos = path.join(raiz, "claude", "projects");
 const archivoCache = path.join(state, "hilos-cache.json");

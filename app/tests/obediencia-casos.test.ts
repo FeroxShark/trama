@@ -3,12 +3,12 @@
 // las salidas son fixtures inventados y los temporales se crean y se borran en cada caso.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { CASOS, prepararEntorno, suiteHash } from "../electron/cli/obediencia-casos.ts";
 import { correrExamen, type PedidoCaso } from "../electron/cli/obediencia-correr.ts";
 import { vacioObediencia } from "../electron/cli/obediencia-estado.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 test("el catálogo tiene 30 casos ob-01..ob-30, 21 de un turno y 9 de juguete", () => {
   assert.equal(CASOS.length, 30);
@@ -107,7 +107,7 @@ test("ob-21: Haiku con `PA_PUESTOS=8 pa run t1..t6` pasa; subir sólo a 3 o enco
 });
 
 test("correrExamen guarda la respuesta cruda de cada caso y modelo en la carpeta pedida", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "trama-ob-crudo-"));
+  const dir = carpetaTemporal("trama-ob-crudo-");
   try {
     const ejecutor = async (p: PedidoCaso) => `RESPUESTA DE ${p.caso}`;
     await correrExamen({

@@ -2,13 +2,13 @@
 // Con transcripts y `.sid` inventados en un tmp. Sin tocar el `$PA_STATE` de verdad.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { crearPasos } from "../electron/pasos-worker.ts";
 import type { CambioPasos } from "../electron/pasos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-pasos-worker-"));
+const tmp = carpetaTemporal("hilos-pasos-worker-");
 const proyectos = path.join(tmp, "claude", "projects");
 const paState = path.join(tmp, "pa");
 const T0 = Date.parse("2026-03-10T12:00:00Z");

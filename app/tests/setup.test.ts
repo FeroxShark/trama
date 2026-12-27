@@ -1,12 +1,12 @@
 // "Falta configurar" (electron/setup.ts): qué falta según las sondas, qué se descarta y qué no se acusa sin saber.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
 import type { Sondas } from "../electron/setup.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // setup.ts importa a sus vecinos con `.js` (lo compila tsc): el hook los lleva al `.ts`; el estado, en un tmp.
 registerHooks({
@@ -18,7 +18,7 @@ registerHooks({
     return next(spec, ctx);
   },
 });
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-setup-"));
+const tmp = carpetaTemporal("hilos-setup-");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 const { descartarSetup, estadoSetup, leerDescartados, loginDe, URLS } = await import("../electron/setup.ts");
 after(() => rmSync(tmp, { recursive: true, force: true }));

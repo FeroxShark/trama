@@ -4,14 +4,14 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const RAIZ = path.join(import.meta.dirname, "..", "..");
 const REPARTO = path.join(RAIZ, "motor", "bin", "reparto");
 const FOTO = path.join(RAIZ, "motor", "datos", "aa-foto.json");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-aa-foto-"));
+const tmp = carpetaTemporal("reparto-aa-foto-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const arch = (j: object) => {

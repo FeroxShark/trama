@@ -3,11 +3,11 @@
 // Los tiempos se miden y se imprimen sólo acá (en los tests); en producción no hay logs de tiempo.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { crearLectorTabla, type TablaReparto } from "../electron/reparto-tabla.ts";
 import { efectivoDePa, leerModelos, type CorrerPa } from "../electron/modelos-config.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const TABLA: TablaReparto = { version: 1, leido: 0, modelos: [] };
 const dormir = (ms: number) => new Promise<void>((ok) => setTimeout(ok, ms));
@@ -60,7 +60,7 @@ test("tabla: un solo refresco a la vez; vigente o con fallo no avisa ni rompe", 
 });
 
 test("modelos: leerModelos sin `pa` no espera a la tabla efectiva; efectivoDePa va aparte", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "carga-"));
+  const dir = carpetaTemporal("carga-");
   try {
     const ruta = path.join(dir, "modelos.json");
     writeFileSync(ruta, JSON.stringify({ version: 1, excluir: ["fable"] }));

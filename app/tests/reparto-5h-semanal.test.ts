@@ -7,14 +7,14 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { gastoLiderDe } from "../electron/cli/reparto.ts";
 import { esperaVentana, frenoDeVentanas, horaVuelve, textoLlena } from "../electron/cli/cupo-ventana.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const REPARTO = path.join(import.meta.dirname, "..", "..", "motor", "bin", "reparto");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-5h-sem-"));
+const tmp = carpetaTemporal("reparto-5h-sem-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 // lunes 2026-10-26 11:23 UTC (los tests corren con TZ=UTC)

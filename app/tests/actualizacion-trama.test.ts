@@ -6,12 +6,12 @@ import childProcess from "node:child_process";
 import { EventEmitter } from "node:events";
 import { syncBuiltinESMExports } from "node:module";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { configTrama } from "../electron/rutas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -23,7 +23,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-act-"));
+const tmp = carpetaTemporal("trama-act-");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 const m = await import("../electron/actualizacion-trama.ts");
 
@@ -122,7 +122,7 @@ test("falloDelInstalador: las líneas AVISO app… del instalador (que sale 0) s
 // --- el checkout que anota el instalador ---
 
 function checkoutFalso(ok = true) {
-  const dir = mkdtempSync(path.join(tmp, "co-"));
+  const dir = carpetaTemporal("co-", tmp);
   if (ok) {
     mkdirSync(path.join(dir, ".git"));
     mkdirSync(path.join(dir, "motor", "scripts"), { recursive: true });
@@ -131,7 +131,7 @@ function checkoutFalso(ok = true) {
   return dir;
 }
 function configCon(linea: string | null) {
-  const cfg = mkdtempSync(path.join(tmp, "cfg-"));
+  const cfg = carpetaTemporal("cfg-", tmp);
   const env = { XDG_CONFIG_HOME: cfg, HOME: cfg, USERPROFILE: cfg, LOCALAPPDATA: cfg } as NodeJS.ProcessEnv;
   const dir = configTrama(env);
   mkdirSync(dir, { recursive: true });
@@ -158,7 +158,7 @@ function armar(o: Opciones) {
   let pedidos = 0;
   let reloj = 1_000_000;
   const co = o.checkout === undefined ? checkoutFalso() : o.checkout;
-  const archivo = o.archivo ?? path.join(mkdtempSync(path.join(tmp, "st-")), "trama-version.json");
+  const archivo = o.archivo ?? path.join(carpetaTemporal("st-", tmp), "trama-version.json");
   const rechazadas: string[] = [];
   const act = m.crearActualizacionTrama({
     archivo,
@@ -292,7 +292,7 @@ function armarGitHub(o: { instalada: string; responder: (n: number) => Resp }) {
   let reloj = 1_000_000;
   let ciclo: () => void = () => {};
   let reintento: () => void = () => {};
-  const archivo = path.join(mkdtempSync(path.join(tmp, "gh-")), "trama-version.json");
+  const archivo = path.join(carpetaTemporal("gh-", tmp), "trama-version.json");
   const act = m.crearActualizacionTrama({
     archivo,
     archivoAct: path.join(path.dirname(archivo), "trama-actualizacion.json"),
@@ -674,7 +674,7 @@ test("limpiar no pisa una espera en curso", async () => {
 // --- el estado sobrevive al reinicio del motor ---
 
 function conArchivos(estado: object, registro?: string) {
-  const dir = mkdtempSync(path.join(tmp, "re-"));
+  const dir = carpetaTemporal("re-", tmp);
   const archivo = path.join(dir, "trama-version.json");
   writeFileSync(path.join(dir, "trama-actualizacion.json"), JSON.stringify({ version: 1, ...estado }));
   if (registro !== undefined) writeFileSync(path.join(dir, "trama-actualizacion.log"), registro);
@@ -791,7 +791,7 @@ test("un 'hecho' que quedó de una versión anterior a la instalada se descarta:
 
 test("un archivo de estado roto o raro vale como 'nada'", async () => {
   for (const crudo of ["no es json", JSON.stringify({ fase: "instalando" }), JSON.stringify({ fase: "volando", version: "1.0.0" })]) {
-    const dir = mkdtempSync(path.join(tmp, "raro-"));
+    const dir = carpetaTemporal("raro-", tmp);
     writeFileSync(path.join(dir, "trama-actualizacion.json"), crudo);
     const x = armar({ instalada: "0.1.0", archivo: path.join(dir, "trama-version.json") });
     assert.deepEqual(await x.act.estadoActual(), { fase: "nada" }, crudo);

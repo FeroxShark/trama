@@ -5,12 +5,12 @@ import { test, after } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync, existsSync } from "node:fs";
 import path from "node:path";
 import { MAX_PAGINAS_AA, RUTA_AA, VERSION_CACHE_AA, VIGENCIA_AA_MS, bajarLista, estadoAA, leerCacheAA, modeloDe, parsearLista, refrescarAA, reintentarEn, rutaCacheAA, type EsperaAA, type FetchAA } from "../electron/artificial-analysis.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "aa-"));
+const tmp = carpetaTemporal("aa-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const ruta = () => path.join(tmp, `c${n++}`, "aa-modelos.json");

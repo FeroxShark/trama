@@ -4,9 +4,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOOKS = path.join(import.meta.dirname, "..", "..", "motor", "hooks");
 // Las dos variantes: la .sh es la que corre hoy en Linux (plugin de agy enlazado por instalar-producto.sh), la .mjs la de Windows.
@@ -20,7 +20,7 @@ const RAIZ = "/work/wt";
 const saltear = (v: string): string | false => (v !== "sh" ? false : process.platform === "win32" ? "la .sh no corre en Windows" : !tieneJq ? "sin jq" : false);
 
 function conWorker(variante: [string, string, string[]], f: (pre: (nombre: string, args: Record<string, unknown>, extra?: Record<string, string>) => { reason?: string } | null) => void) {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-agy-nombres-"));
+  const dir = carpetaTemporal("trama-agy-nombres-");
   try {
     const base: NodeJS.ProcessEnv = {};
     for (const [k, v] of Object.entries(process.env)) if (!/^(PA_|TRAMA_|CLAUDE)/.test(k)) base[k] = v;

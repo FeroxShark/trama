@@ -5,11 +5,11 @@
 // núcleo, con la guardia de verdad; nunca se aprueba, así que no se lanza ningún sudo.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -21,7 +21,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-sudo-extremo-"));
+const tmp = carpetaTemporal("trama-sudo-extremo-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const casa = path.join(tmp, "casa");
 mkdirSync(casa, { recursive: true });

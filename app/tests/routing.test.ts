@@ -4,11 +4,11 @@
 import { test } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { escribirRouting, guardarRouting, leerRouting, parsearRouting, type Cambio } from "../electron/routing.ts";
 import { cambiarIdioma, textoMain } from "../src/i18n/index.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 /** Los errores del main vienen como clave: se leen como los vería Ana en español. */
 const enEs = (s: string) => {
@@ -129,7 +129,7 @@ test("valida lo que llega para escribir", () => {
 });
 
 test("guardarRouting escribe atómico y sigue el symlink; con error no toca el archivo", { skip: soloPosix("symlinks") }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "routing-"));
+  const dir = carpetaTemporal("routing-");
   const real = path.join(dir, "real.md");
   const link = path.join(dir, "CLAUDE.md");
   writeFileSync(real, EJEMPLO);
@@ -150,7 +150,7 @@ test("guardarRouting escribe atómico y sigue el symlink; con error no toca el a
 });
 
 test("guardarRouting: sin CLAUDE.md lo crea con el bloque; y reemplazar conserva el modo del original", { skip: soloPosix("modo de archivo") }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "routing-"));
+  const dir = carpetaTemporal("routing-");
   const nuevo = path.join(dir, "CLAUDE.md");
   const r = await guardarRouting([{ rol: "codigo", modelo: "claude-opus-5-5", effort: "high" }], nuevo);
   assert.equal(ok(r)[0].effort, "high");

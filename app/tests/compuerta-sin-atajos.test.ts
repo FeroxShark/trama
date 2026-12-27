@@ -4,8 +4,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { esperarHasta } from "./esperar.ts";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
@@ -15,8 +14,9 @@ import type { Reparto } from "../electron/cli/pa/programas.ts";
 import { Admision, puestoLibre, type OpcionesPuesto } from "../electron/cli/pa/puestos.ts";
 import type { Proyecto } from "../electron/cli/pa/worktrees.ts";
 import type { CorrerComando } from "../electron/cli/pa/prioridad.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-compuerta-")));
+const raiz = realpathSync(carpetaTemporal("pa-compuerta-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 
 const NUBE = "claude-sonnet-5-5";

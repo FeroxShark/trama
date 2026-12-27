@@ -3,13 +3,14 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
 import { sobre } from "../electron/mensaje-lider.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -22,7 +23,7 @@ registerHooks({
 });
 
 const raiz = path.join(import.meta.dirname, "..");
-const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-cierre-nucleo-")));
+const tmp = realpathSync(carpetaTemporal("trama-cierre-nucleo-"));
 const real = os.homedir();
 process.env.PATH = (process.env.PATH ?? "").split(":").filter((d) => d && d !== real && !d.startsWith(`${real}/`)).join(":");
 process.env.HOME = path.join(tmp, "casa");
@@ -68,7 +69,7 @@ nucleo.escuchar((canal, dato) => {
 });
 /** Un chat a mitad de un turno largo, que cierra por cupo. */
 async function cerrando(vuelve?: number) {
-  const sid = await lider.nuevo({ ...MODELO, texto: "muchos pasos", carpeta: mkdtempSync(path.join(tmp, "p-")) });
+  const sid = await lider.nuevo({ ...MODELO, texto: "muchos pasos", carpeta: carpetaTemporal("p-", tmp) });
   await esperarHasta(() => corriendo.has(sid), tope);
   assert.ok(cerrar(vuelve).includes(sid));
   assert.equal(cierreChats.de(sid)?.retomar, true, "de fábrica sigue solo");
@@ -130,7 +131,7 @@ test("editar un mensaje anterior cuenta como que la persona escribió", { timeou
 });
 
 test("con crédito extra el aviso de tope llega al chat y el turno no queda como cortado", { timeout: 60_000 }, async () => {
-  const sid = await lider.nuevo({ ...MODELO, texto: "crédito extra", carpeta: mkdtempSync(path.join(tmp, "p-")) });
+  const sid = await lider.nuevo({ ...MODELO, texto: "crédito extra", carpeta: carpetaTemporal("p-", tmp) });
   await libre(sid);
   assert.deepEqual(avisos.filter((a) => a.sid === sid).map((a) => [a.aviso.clase, a.aviso.extra]), [["limite", true]]);
   assert.equal(cierreChats.de(sid), null);
@@ -145,7 +146,7 @@ test("guardar Ajustes con «Retomar solo» apagado frena al chat que ya esperaba
 
 // Va al final: deja «Retomar solo» como lo encuentre.
 test("un turno de otro líder rechazado por el límite se reenvía diciendo que no era de la persona", { timeout: 60_000 }, async () => {
-  const sid = await lider.nuevo({ ...MODELO, texto: "hola", carpeta: mkdtempSync(path.join(tmp, "p-")) });
+  const sid = await lider.nuevo({ ...MODELO, texto: "hola", carpeta: carpetaTemporal("p-", tmp) });
   await libre(sid);
   await lider.mandar({ sid, texto: "dame el límite", ...MODELO, remitente: { nombre: "canto estudio" } });
   const registro = () => (existsSync(path.join(estado, "cierre-chats.json")) ? JSON.parse(readFileSync(path.join(estado, "cierre-chats.json"), "utf8")).chats.find((c: { sid: string }) => c.sid === sid) : undefined);
@@ -172,7 +173,7 @@ test("un turno de otro líder rechazado por el límite se reenvía diciendo que 
 
 test("lo que la persona pega al escribir un chat nuevo no cambia de autor", { timeout: 60_000 }, async () => {
   const pegado = sobre({ nombre: "canto estudio" }, "hola", "0123456789abcdef");
-  const sid = await lider.nuevo({ ...MODELO, texto: pegado, carpeta: mkdtempSync(path.join(tmp, "p-")) });
+  const sid = await lider.nuevo({ ...MODELO, texto: pegado, carpeta: carpetaTemporal("p-", tmp) });
   await libre(sid);
   let suyos: { texto: string; remitente?: unknown }[] = [];
   await esperarHasta(async () => (suyos = (await lider.conversacionLider({ sid, n: 5 })).mensajes.filter((m) => m.rol === "user")).length > 0, tope);

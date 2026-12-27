@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { aDueno, deDueno, dueno, nombreDueno } from "../electron/dueno.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const GUARDAR = ["TRAMA_DUENO", "TRAMA_PERFIL", "USER"] as const;
 
@@ -23,7 +24,7 @@ function con<T>(env: Partial<Record<(typeof GUARDAR)[number], string>>, f: () =>
 }
 
 function perfil(texto: string): string {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), "dueno-"));
+  const d = carpetaTemporal("dueno-");
   const p = path.join(d, "perfil.json");
   fs.writeFileSync(p, texto);
   return p;

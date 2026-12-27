@@ -4,13 +4,13 @@ import { after, mock } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import { esperarHasta } from "./esperar.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import http from "node:http";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CABECERA_LLAVE, VENTANA_VIEJA } from "../electron/llave.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const enviados: unknown[][] = [];
 const g = globalThis as unknown as { tramaVentanas: unknown[] };
@@ -31,7 +31,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-rechazada-"));
+const tmp = carpetaTemporal("trama-rechazada-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 process.env.HILOS_STATE = path.join(tmp, "estado");
 

@@ -3,16 +3,16 @@
 // esto cubre al hijo que se entera tarde (después de que el padre volvió).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { cmdEstado } from "../electron/cli/pa/async.ts";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
 import { prologo, type Env } from "../electron/cli/pa/entorno.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-async-rechazo-")));
+const raiz = realpathSync(carpetaTemporal("pa-async-rechazo-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 
 const home = path.join(raiz, "home");

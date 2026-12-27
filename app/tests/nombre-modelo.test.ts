@@ -1,12 +1,12 @@
 // El nombre que escribe un modelo (electron/nombre-modelo.ts): una vez por chat, con la heurística de respaldo si falla o no hay cupo.
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -28,7 +28,7 @@ const escribir = (a: string, t: string) => writeFile(a, t);
 const conCupo = { sinCupo: () => false, apagado: () => false };
 
 async function carpeta<T>(f: (ruta: string) => Promise<T>) {
-  const d = await mkdtemp(path.join(os.tmpdir(), "nombre-modelo-"));
+  const d = carpetaTemporal("nombre-modelo-");
   try {
     return await f(path.join(d, "titulos-fijos.json"));
   } finally {

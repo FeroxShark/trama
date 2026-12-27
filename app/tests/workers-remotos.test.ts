@@ -3,8 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { ENV_ID_RESERVADO, ENV_JEFE_MAQUINA, ENV_WORKERS_REMOTOS, estaReclamado, reclamarIdReservado } from "../electron/cli/pa/async.ts";
@@ -14,8 +13,9 @@ import { llamadaDe } from "../electron/cli/pa/politica.ts";
 import type { ParAutorizado } from "../electron/tailnet.ts";
 import { tipoAlSalir } from "./tipo-al-salir.ts";
 import { pedidosRemotos, type PedidoRemoto, type Respuesta } from "../electron/workers-remotos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "workers-remotos-")));
+const raiz = realpathSync(carpetaTemporal("workers-remotos-"));
 const hijos: ChildProcess[] = [];
 after(() => {
   for (const h of hijos) h.kill("SIGKILL");

@@ -4,8 +4,7 @@ import { after, test as testPuro } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { entornoPa } from "./entorno-pa.ts";
 import { modoDePlan, planGrabar, planLeer, ponerModo, proximoReinicio, reinicioAdelantado, textoModo, topeConModo, venceModo, type Plan } from "../electron/cli/modo-gasto.ts";
@@ -14,9 +13,10 @@ import { Admision, grupoDeTope } from "../electron/cli/pa/puestos.ts";
 import { avisoModo, modoDePa } from "../electron/cli/pa/aviso-modo.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import type { Proyecto } from "../electron/cli/pa/worktrees.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const BIN = path.join(import.meta.dirname, "..", "..", "motor", "bin");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "modo-gasto-"));
+const tmp = carpetaTemporal("modo-gasto-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const AHORA = "2026-10-26T12:00:00Z"; // lunes
@@ -184,7 +184,7 @@ testPuro("el reinicio que manda es el de Claude; sin Claude, el primero que vuel
 // ------------------------------------------------------------------------------------------- cuántos entran
 
 function maquina(env: Record<string, string> = {}, meminfoMb = 64_000) {
-  const raiz = mkdtempSync(path.join(tmp, "maq-"));
+  const raiz = carpetaTemporal("maq-", tmp);
   const state = path.join(raiz, "estado");
   const lockdir = path.join(state, "lock");
   mkdirSync(path.join(state, "demo"), { recursive: true });
@@ -270,7 +270,7 @@ testPuro("pa: una línea con el modo; con -m o --effort avisa que se sale, sin c
 
 testPuro("el líder lo ve una vez al arrancar, otra tras compactar y cuando cambia; en normal, nada", () => {
   const HOOKS = path.join(import.meta.dirname, "..", "..", "motor", "hooks");
-  const state = mkdtempSync(path.join(tmp, "hook-"));
+  const state = carpetaTemporal("hook-", tmp);
   const ruta = path.join(state, "reparto", "plan.json");
   const correr = (hook: string, evento: string, extra: Record<string, string> = {}) => {
     const r = spawnSync(process.execPath, [path.join(HOOKS, hook)], {

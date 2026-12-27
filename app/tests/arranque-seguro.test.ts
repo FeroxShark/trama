@@ -5,7 +5,7 @@ import { esperarHasta } from "./esperar.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { atenderSenales, carpetaCopias, crearVersionAnterior, type Instalacion } from "../electron/version-anterior.ts";
@@ -26,6 +26,7 @@ import {
   type Copia,
   conRechazada,
 } from "../electron/arranque-seguro.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const copia = (version: string): Copia => ({ version, tipo: "carpeta", ruta: path.join(os.tmpdir(), `trama-copia-${version}`), cuando: 1 });
 /** Una instalación que andaba bien en 0.2.25, con su respaldo, y arranca por primera vez la 0.2.26. */
@@ -122,7 +123,7 @@ test("volver deja la anterior como la que corre, desecha la mala y deja el aviso
 });
 
 test("el archivo de estado: va y vuelve, y uno roto o con basura es el estado vacío", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-arr-"));
+  const dir = carpetaTemporal("trama-arr-");
   const archivo = path.join(dir, "sub", "arranque.json");
   const a = crearAlmacen(archivo);
   assert.deepEqual(a.leer(), estadoVacio());
@@ -158,7 +159,7 @@ test("instalando: en fase instalando, con el instalador vivo o el archivo recien
   assert.equal(instalandoSegun({ fase: "hecho", version: "0.2.26" }, 1000, 1000 + 61_000), false);
   assert.equal(instalandoSegun({ fase: "esperando", version: "0.2.26" }, 1000, 1001), false);
   assert.equal(instalandoSegun(null, 1000, 1001), false);
-  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-inst-"));
+  const dir = carpetaTemporal("trama-inst-");
   const archivo = path.join(dir, "trama-actualizacion.json");
   assert.equal(instalandoAhora(archivo, Date.now()), false, "sin archivo no se instala");
   writeFileSync(archivo, JSON.stringify({ version: 1, fase: "nada" }));
@@ -176,7 +177,7 @@ test("instalandoSegun: un archivo escrito en este mismo milisegundo cuenta como 
  * atiende las señales (como main.ts, antes de alArrancar) sobre un `process` falso y devuelve si volvió a la anterior.
  */
 async function instalacionNueva() {
-  const casa = mkdtempSync(path.join(os.tmpdir(), "trama-cable-"));
+  const casa = carpetaTemporal("trama-cable-");
   const app = path.join(casa, ".local", "share", "trama", "app");
   for (const p of ["dist", "dist-electron"]) mkdirSync(path.join(app, p), { recursive: true });
   const poner = (v: string) => {
@@ -299,7 +300,7 @@ test("cableado: tres cierres solos de verdad (sin señal ni instalación) sí vu
 });
 
 test("el candado: dos cambios a la vez no se pisan", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-cand-"));
+  const dir = carpetaTemporal("trama-cand-");
   const a = crearAlmacen(path.join(dir, "arranque.json"));
   const b = crearAlmacen(path.join(dir, "arranque.json"));
   await a.cambiar(() => recienActualizada());
@@ -324,7 +325,7 @@ test("la versión que el instalador sacó no queda como «anterior», se rechace
 });
 
 test("una versión rechazada que se reinstala a mano y anda deja de estarlo; la que sigue puede volver a ella", async () => {
-  const casa = mkdtempSync(path.join(os.tmpdir(), "trama-reinstala-"));
+  const casa = carpetaTemporal("trama-reinstala-");
   const app = path.join(casa, ".local", "share", "trama", "app");
   for (const p of ["dist", "dist-electron"]) mkdirSync(path.join(app, p), { recursive: true });
   const poner = (v: string) => writeFileSync(path.join(app, "package.json"), JSON.stringify({ version: v }));

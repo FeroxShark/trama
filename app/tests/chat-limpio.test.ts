@@ -1,14 +1,12 @@
 // «Seguir en un chat limpio»: que no se pierda ningún worker ni pendiente (electron/chat-limpio.ts, jefe-vigente.ts, avisos-pendientes.ts, cola.ts).
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import test from "node:test";
 import { crearAvisosPendientes, type FilaHilo } from "../electron/avisos-pendientes.ts";
 import type { AvisoWorker } from "../electron/avisos-worker.ts";
 import { leerLimpio, nombresLimpio, ofrecerLimpio, textoLimpio } from "../electron/chat-limpio.ts";
 import { crearCola } from "../electron/cola.ts";
 import { anotarSigue, jefeVigente, leerSigue, quitarSigue, tsDeCorrida } from "../electron/jefe-vigente.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const VIEJO = "11111111-1111-4111-8111-111111111111";
 const NUEVO = "22222222-2222-4222-8222-222222222222";
@@ -43,7 +41,7 @@ test("el mensaje lleva todos los workers, pendientes y preguntas aunque lo demá
 });
 
 test("lo lanzado antes pasa al nuevo, también en cadena; lo que el viejo lance después es suyo", () => {
-  const estado = mkdtempSync(path.join(os.tmpdir(), "limpio-"));
+  const estado = carpetaTemporal("limpio-");
   assert.equal(jefeVigente(leerSigue(estado), VIEJO, ANTES), VIEJO);
   anotarSigue(estado, { de: VIEJO, a: NUEVO, ts: CORTE });
   assert.equal(jefeVigente(leerSigue(estado), VIEJO, ANTES), NUEVO);

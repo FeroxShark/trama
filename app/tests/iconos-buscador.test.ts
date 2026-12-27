@@ -3,12 +3,12 @@
 // logo elegido a mano. Todo en un tmp.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { iconoDe, iconosDe, limpiarSvg, LADO_MAX, logoDeBytes, medidaPng, pngDeIco, validarLogo } from "../electron/iconos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "iconos-"));
+const tmp = carpetaTemporal("iconos-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 /** Una carpeta de proyecto nueva con estos archivos (ruta relativa → contenido). */

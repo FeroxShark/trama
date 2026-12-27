@@ -2,12 +2,12 @@
 // mensaje de un error del main sin su prefijo técnico («TypeError: …»).
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { transformSync } from "esbuild";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -30,7 +30,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-topes-"));
+const tmp = carpetaTemporal("hilos-topes-");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 Object.assign(globalThis, { location: { search: "?fixtures=0" }, window: {} });

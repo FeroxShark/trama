@@ -4,13 +4,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { admitir, esBinario, leerPermitido, redactar } from "../electron/memoria-filtro.ts";
 import { trocearLineas, trocearMarkdown } from "../electron/memoria-troceo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 function montar(t: { after: (f: () => void) => void }) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "memfiltro-")));
+  const base = fs.realpathSync(carpetaTemporal("memfiltro-"));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const home = path.join(base, "home");
   const raiz = path.join(home, "Proyectos");

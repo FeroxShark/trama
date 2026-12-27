@@ -3,11 +3,11 @@
 // El sudo real se reemplaza por uno falso (un script en un tmpdir); el reloj del vencimiento es mock.timers, nunca un sleep.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { binariosPorDefecto, citado, correrSudo, crearSudoPedidos, guardiaDestructiva, MAX_PENDIENTES, rutaGuardia, type Registro } from "../electron/sudo-pedidos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const CLAVE = "clave-prueba-XYZ";
 const MAQUINAS = { local: {}, laptop: { host: "100.64.0.5" } };
@@ -15,7 +15,7 @@ const VENCE = 10 * 60_000;
 /** El sudo falso es un script de sh: en Windows no se puede lanzar (y ahí `correrSudo` tampoco corre el local). */
 const CON_SH = { skip: process.platform === "win32" ? "el sudo falso es un script de sh" : false };
 
-const casa = mkdtempSync(path.join(tmpdir(), "trama-sudo-"));
+const casa = carpetaTemporal("trama-sudo-");
 after(() => rmSync(casa, { recursive: true, force: true }));
 
 /** Un sudo falso: guarda argv y env, cuenta intentos, lee la clave por stdin y sólo ejecuta si es la de prueba. */

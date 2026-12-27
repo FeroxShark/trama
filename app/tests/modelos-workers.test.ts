@@ -3,12 +3,12 @@
 // por modelos.json sin perder lo que el panel no conoce. Puro: sin React ni puente.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { FilaTabla } from "../electron/reparto-tabla.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -30,7 +30,7 @@ const { guardarModelos, leerModelos } = await import("../electron/modelos-config
 const { validarConfig, leerConfig } = await import("../electron/modelos-tipos.ts");
 const { MAQUINAS_CONTRATO } = await import("../electron/maquinas-contrato.ts").catch(() => ({ MAQUINAS_CONTRATO: null as unknown as Record<string, string> }));
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "mdl-workers-"));
+const tmp = carpetaTemporal("mdl-workers-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const SALIDA = JSON.stringify({

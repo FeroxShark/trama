@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import * as registro from "../electron/privado/registro.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 function carpeta(t: TestContext): string {
-  const raiz = mkdtempSync(join(tmpdir(), "privado-borrar-"));
+  const raiz = carpetaTemporal("privado-borrar-");
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   return raiz;
 }

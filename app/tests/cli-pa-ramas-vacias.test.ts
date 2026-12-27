@@ -3,8 +3,7 @@
 // y arranque (prepararWorktree), y sin cambios para --leer, --aca ni proyectos sin git.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { tomar } from "../electron/cli/base/lock.ts";
@@ -28,8 +27,9 @@ import {
   wtDePuesto,
   type Proyecto,
 } from "../electron/cli/pa/worktrees.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raizGlobal = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-ramas-vacias-")));
+const raizGlobal = realpathSync(carpetaTemporal("pa-ramas-vacias-"));
 after(() => rmSync(raizGlobal, { recursive: true, force: true }));
 
 let seq = 0;

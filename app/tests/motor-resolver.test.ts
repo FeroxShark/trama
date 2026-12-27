@@ -2,15 +2,15 @@
 // `<app>/../motor`, que sólo existe en un checkout; en la instalación de escritorio (`~/.local/share/trama/{app,fuente/motor}`)
 // `reparto` "no existía", todo caía a Sonnet, el tablero y los hooks (latido) quedaban mudos.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { avisarFalta, PIEZAS_MOTOR, piezaMotor, resolverMotor, type OpcionesMotor, type Pa } from "../electron/cli/pa/entorno.ts";
 import { settingsWorker } from "../electron/cli/pa/lanzar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = () => mkdtempSync(path.join(os.tmpdir(), "motor-resolver-"));
+const tmp = () => carpetaTemporal("motor-resolver-");
 
 // Las formas de instalar de Linux se prueban con rutas POSIX y un disco falso, no con el temporal: con `plat: "linux"` y una ruta real de
 // Windows (`C:\…`), `path.posix` no entiende la carpeta y la prueba miente en esa máquina. La plataforma es lo que se inyecta; la real va abajo.

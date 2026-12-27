@@ -1,17 +1,17 @@
 // El chat de Trama ofrece TODOS los esfuerzos que el catálogo de Codex declara para cada modelo (sin el recorte de `pa`)
 // y `partirCodex` valida contra esos mismos niveles, cayendo a "medium" sólo si el nivel no existe para ese modelo.
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { partirCodex } from "../electron/codex-stream.ts";
 import { vistaModelos } from "../electron/modelos-config.ts";
 import { leerCodexModelos } from "../electron/cli/codex-modelos.ts";
 import { effortsDe, ponerConfig, type ConfigModelos } from "../src/hilo/modelos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const TODOS_ASTRA = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
-const dir = mkdtempSync(path.join(os.tmpdir(), "trama-codex-efforts-chat-"));
+const dir = carpetaTemporal("trama-codex-efforts-chat-");
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 writeFileSync(

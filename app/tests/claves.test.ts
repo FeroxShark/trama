@@ -3,13 +3,13 @@
 import { test, after } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { analizarClaves, conClaves, guardarClave, guardarClavesMcp, hayClaves, leerClaves, rutaClaves } from "../electron/claves.ts";
 import { cambiarIdioma, textoMain } from "../src/i18n/index.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-claves-"));
+const tmp = carpetaTemporal("trama-claves-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const nueva = () => path.join(tmp, `c${++n}`, "trama", "claves.env");

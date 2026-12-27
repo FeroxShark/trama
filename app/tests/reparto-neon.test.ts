@@ -4,14 +4,14 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { partirGemini } from "../electron/modelos-config.ts";
 import { ubicacionDe } from "../src/hilo/cupo-modelos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const BIN = path.join(import.meta.dirname, "..", "..", "motor", "bin");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-neon-"));
+const tmp = carpetaTemporal("reparto-neon-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const AHORA = "2026-10-26T12:00:00Z";

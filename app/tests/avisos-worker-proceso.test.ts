@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { crearAvisosWorker, textoParaLider, type AvisoWorker, type FilaWorker } from "../electron/avisos-worker.ts";
 import { procesoVivoDe, rastroDeWorker } from "../electron/avisos-worker-disco.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Ids y proyecto inventados. El estado de disco es falso: un PA_STATE de mentira con los archivos de una corrida.
 const ID = "20261028-013200-1000007";
@@ -17,7 +17,7 @@ const PID_MUERTO = 2147483640;
 const fila = (estado: string, extra: Partial<FilaWorker> = {}): FilaWorker => ({ id: ID, proyecto: PROY, estado, tarea: "Objetivo: tarea falsa", modelo: "claude-a", jefe_id: "jefe-1", jefe: "ana", ...extra });
 
 function estadoFalso() {
-  const raiz = mkdtempSync(path.join(tmpdir(), "avisos-proceso-"));
+  const raiz = carpetaTemporal("avisos-proceso-");
   const base = path.join(raiz, PROY, ID);
   mkdirSync(path.join(raiz, PROY));
   for (const k of ["corrida", "hilo", "puesto", "sid"]) writeFileSync(`${base}.${k}`, `${k}=falso\n`);

@@ -1,12 +1,11 @@
 // Preguntar qué hacer con el primer mensaje cuando la caché venció (electron/cache-pregunta.ts) y recordar la elección (preferencias.ts). Puro.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import { rmSync } from "node:fs";
 import { decidirCacheConTranscript } from "../src/hilo/contexto-logica.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-cache-pref-"));
+const tmp = carpetaTemporal("trama-cache-pref-");
 process.env.HILOS_STATE = tmp;
 const { decidirCache, cacheVencida, abreOtra, UMBRAL_TOKENS, TOKENS_RESUMEN, TTL_DEFECTO_S } = await import("../electron/cache-pregunta.ts");
 const { guardarCacheVencida, leerPreferencias } = await import("../electron/preferencias.ts");

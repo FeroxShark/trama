@@ -1,14 +1,14 @@
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { crearCompactando, marcarCompactando, type Compactando } from "../electron/compactando.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOOK = path.join(import.meta.dirname, "..", "scripts", "hook-compactando.sh");
 
-const temporal = () => mkdtempSync(path.join(tmpdir(), "trama-compactando-"));
+const temporal = () => carpetaTemporal("trama-compactando-");
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** El hook como lo corre Claude Code: el evento por stdin, y un entorno limpio de worker. */

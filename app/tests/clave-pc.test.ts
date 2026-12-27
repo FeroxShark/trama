@@ -3,15 +3,15 @@
 import { after, mock } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { registerHooks } from "node:module";
 import type { AddressInfo } from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
 import { crearClavePc, programasDeClave, relojReal, VENTANA_MS, type Instante } from "../electron/clave-pc.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -23,7 +23,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-clave-"));
+const tmp = carpetaTemporal("trama-clave-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const casa = path.join(tmp, "casa");
 mkdirSync(casa, { recursive: true });

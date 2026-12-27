@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { archivoCuentas, archivoUsoCuenta, cuentasClaude, entornoCuenta, preferidaClaude, usoParaReparto } from "../electron/uso-cuentas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOME = "C:\\Users\\Ana";
 const json = (o: unknown) => () => JSON.stringify(o);
@@ -59,11 +60,11 @@ test("el claude de una cuenta lleva su CLAUDE_CONFIG_DIR y no la clave de API", 
 });
 
 test("cuentaConConversacion: encuentra la cuenta que tiene el transcript, sin contar la actual", async () => {
-  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+  const { mkdirSync, writeFileSync, rmSync } = await import("node:fs");
   const os = await import("node:os");
   const path = await import("node:path");
   const { cuentaConConversacion } = await import("../electron/uso-cuentas.ts");
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "trama-conv-"));
+  const raiz = carpetaTemporal("trama-conv-");
   try {
     const sid = "11111111-2222-3333-4444-555555555555";
     const agregada = path.join(raiz, "cuentas", "b");

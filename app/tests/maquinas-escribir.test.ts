@@ -2,13 +2,13 @@
 // vuelta igual con el parser (maquinas-config.ts), lo que no valida no toca el archivo, y un archivo roto se guarda como copia.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { leerMaquinas } from "../electron/maquinas-config.ts";
 import { escribirMaquinas, validarMaquinas, vistaMaquinas } from "../electron/maquinas-escribir.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-maquinas-escribir-"));
+const tmp = carpetaTemporal("hilos-maquinas-escribir-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const dirDe = (nombre: string) => path.join(tmp, nombre);

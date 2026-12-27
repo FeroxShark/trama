@@ -3,12 +3,13 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -21,7 +22,7 @@ registerHooks({
 });
 
 const raiz = path.join(import.meta.dirname, "..");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-limpio-"));
+const tmp = carpetaTemporal("trama-limpio-");
 const real = os.homedir();
 process.env.PATH = (process.env.PATH ?? "").split(":").filter((d) => d && d !== real && !d.startsWith(`${real}/`)).join(":");
 process.env.HOME = path.join(tmp, "casa");
@@ -65,7 +66,7 @@ const LISTO = "20261003-100200-33333";
 
 /** Un chat que ya compactó nueve veces. */
 async function chatLargo(): Promise<string> {
-  const sid = await lider.nuevo({ ...MODELO, texto: "armá el catálogo de la tienda", carpeta: mkdtempSync(path.join(tmp, "p-")) });
+  const sid = await lider.nuevo({ ...MODELO, texto: "armá el catálogo de la tienda", carpeta: carpetaTemporal("p-", tmp) });
   await libre(sid);
   for (let i = 0; i < 9; i++) {
     assert.equal(await oferta(sid), false, `con ${i} todavía no`);

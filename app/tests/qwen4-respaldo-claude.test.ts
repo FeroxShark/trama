@@ -3,8 +3,7 @@
 // `modo`/`systemctl` falsos que sólo anotan. Nunca se lanza un modelo real ni se toca la GPU.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
@@ -13,9 +12,10 @@ import { lanzarProyecto } from "../electron/cli/pa/orquesta.ts";
 import { ejecutarOtro, esMotorOtro, motoresDe } from "../electron/cli/pa/otros-motores.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
 import { QWEN4_DSH } from "../electron/cli/reparto.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const SKIP = process.platform === "win32" ? "solo Linux (systemd de usuario)" : false;
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "qwen4-respaldo-")));
+const raiz = realpathSync(carpetaTemporal("qwen4-respaldo-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 const HAIKU = "claude-haiku-5-5";
 

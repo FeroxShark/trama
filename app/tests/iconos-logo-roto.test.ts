@@ -2,12 +2,12 @@
 // que el buscador encuentra en la carpeta del proyecto: cae a ese ícono, y el logo bueno sigue ganando. Todo en un tmp.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { iconoDe, iconosDe } from "../electron/iconos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "iconos-roto-"));
+const tmp = carpetaTemporal("iconos-roto-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 function proyecto(archivos: Record<string, string>): string {

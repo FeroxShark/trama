@@ -3,16 +3,16 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { claudeActual } from "../electron/claude-actual.ts";
 import { anterioresClaude, nombreClaudeDeId } from "../electron/claude-familias.ts";
 import { canonico } from "../electron/cli/pa/modelo-canonico.ts";
 import { asesorDe, familiaAdvisor } from "../electron/advisor.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const RAIZ = path.join(import.meta.dirname, "..", "..");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "claude-actual-"));
+const tmp = carpetaTemporal("claude-actual-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 /** Una carpeta de configuración de Claude con un catálogo de esos ids en `main`. */

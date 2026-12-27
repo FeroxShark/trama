@@ -10,12 +10,12 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { entornoPa } from "./entorno-pa.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -28,7 +28,7 @@ registerHooks({
 });
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "unificar-"));
+const tmp = carpetaTemporal("unificar-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const home = path.join(tmp, "home");
 const estado = path.join(tmp, "pa");

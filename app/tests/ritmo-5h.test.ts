@@ -2,9 +2,8 @@
 // Claude espera, y al soltarlo se vuelve a elegir desde cero. Reloj y motor de mentira: no se lanza ningún modelo.
 import assert from "node:assert/strict";
 import cp, { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { after, mock } from "node:test";
 import { completarCola } from "../electron/cola-pa.ts";
@@ -20,9 +19,10 @@ import type { Reparto } from "../electron/cli/pa/programas.ts";
 import { esperarRitmo, frenoRitmo, relanzamiento, type Reloj } from "../electron/cli/pa/ritmo.ts";
 import { esperarHasta } from "./esperar.ts";
 import { testPosix as test } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const PA = path.join(import.meta.dirname, "..", "electron", "cli", "pa.ts");
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "ritmo-5h-")));
+const raiz = realpathSync(carpetaTemporal("ritmo-5h-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 let seq = 0;
 

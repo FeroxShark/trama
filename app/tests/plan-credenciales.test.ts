@@ -1,13 +1,13 @@
 // CTX-11: `pa` lee el tipo de suscripción de las credenciales de Claude Code (sólo el plan, nunca los tokens) cuando no hay un plan elegido.
 import { after, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { planDe, planDeCuentaEnUso } from "../electron/cli/pa/entorno.ts";
 import { haySesionClaude, planDeCredenciales, planPaDeClaude } from "../electron/credenciales-claude.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "plan-cred-"));
+const tmp = carpetaTemporal("plan-cred-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const io = { out: () => undefined, err: () => undefined } as unknown as Parameters<typeof planDe>[2];

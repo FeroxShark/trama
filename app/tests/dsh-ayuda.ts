@@ -1,11 +1,11 @@
 // Lo que comparten las pruebas de dsh (acp, puente, runner): encontrar un `dsh` de verdad, un servidor OpenAI falso
 // (scripts/openai-falso.mjs) y un HOME/DSH_HOME de mentira. Nunca toca el `~` ni el `~/.dsh` reales. No es una prueba.
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import zlib from "node:zlib";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 /** El `dsh` para las pruebas: `TRAMA_DSH_BIN`, el de `app/node_modules`, o el del PATH. `null`: se saltean. */
 export function buscarDsh(): string | null {
@@ -70,7 +70,7 @@ export async function arrancarFalso(dir: string, extra: Record<string, string> =
 
 /** Un HOME y un DSH_HOME de mentira, y una carpeta de trabajo (el cwd del agente). */
 export function entornoTmp(prefijo: string) {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), `${prefijo}-`));
+  const tmp = carpetaTemporal(`${prefijo}-`);
   const home = path.join(tmp, "home");
   const trabajo = path.join(tmp, "trabajo");
   mkdirSync(trabajo, { recursive: true });

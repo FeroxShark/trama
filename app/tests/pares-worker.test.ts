@@ -2,8 +2,7 @@
 // autorización en maquinas.json (electron/tailnet.ts + electron/maquinas-config.ts).
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   esNodoEstable,
@@ -16,8 +15,9 @@ import {
   type ConfigMaquinas,
 } from "../electron/maquinas-config.ts";
 import { autorizarPar, clavePar, esParAutorizado, nodoDe, permitido, yoDe } from "../electron/tailnet.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-pares-worker-"));
+const tmp = carpetaTemporal("trama-pares-worker-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const NODO_PC = "nPc111111111CNTRL";

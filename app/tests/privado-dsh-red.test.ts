@@ -5,16 +5,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { argvDshPrivado, entornoDshPrivado } from "../electron/privado/lanzador.ts";
 import { arrancarFalso, DSH, ESPIA_RED, hasta, SIN_DSH } from "./dsh-ayuda.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 test("dsh en Privado sólo se conecta al relevo; a internet sale sólo lo que el agente pide con web_fetch", { skip: SIN_DSH || (process.platform !== "linux" && "Privado es sólo Linux"), timeout: 120_000 }, async (t) => {
-  const boveda = mkdtempSync(path.join(os.tmpdir(), "trama-privado-dsh-"));
+  const boveda = carpetaTemporal("trama-privado-dsh-");
   const cwd = path.join(boveda, "proyectos", "demo");
   mkdirSync(cwd, { recursive: true });
   const falso = await arrancarFalso(boveda);
@@ -92,7 +93,7 @@ test("dsh en Privado sólo se conecta al relevo; a internet sale sólo lo que el
 });
 
 test("dsh en Privado sin internet: no ofrece web_fetch ni intenta salir afuera aunque cordis.patch.yml lo pida", { skip: SIN_DSH || (process.platform !== "linux" && "Privado es sólo Linux"), timeout: 120_000 }, async (t) => {
-  const boveda = mkdtempSync(path.join(os.tmpdir(), "trama-privado-dsh-sinred-"));
+  const boveda = carpetaTemporal("trama-privado-dsh-sinred-");
   const cwd = path.join(boveda, "proyectos", "demo");
   mkdirSync(cwd, { recursive: true });
   const falso = await arrancarFalso(boveda);

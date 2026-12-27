@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { POSIX } from "./plataforma.ts";
 import { configActiva, fijarApagado, leerApagados, nombreConectorValido } from "../electron/mcp-apagados.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 /** Un `.claude.json` inventado (con una credencial falsa, que nunca tiene que salir) para un home inventado. */
 function armar(extra: Record<string, unknown> = {}) {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "mcp-apagados-"));
+  const raiz = carpetaTemporal("mcp-apagados-");
   const home = path.join(raiz, "ana");
   mkdirSync(home, { recursive: true });
   const archivo = path.join(home, ".claude.json");
@@ -131,7 +131,7 @@ test("con varias cuentas: la preferida usa su carpeta y su .claude.json, no el d
 });
 
 test("Windows: la carpeta se reconoce con barras y mayúsculas distintas", async () => {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "mcp-apagados-w-"));
+  const raiz = carpetaTemporal("mcp-apagados-w-");
   const archivo = path.join(raiz, ".claude.json");
   writeFileSync(archivo, JSON.stringify({ projects: { "C:/Users/Ana": { disabledMcpServers: ["claude.ai Notion"] } } }));
   const cfg = { cuenta: null, dir: raiz, archivo, proyecto: "c:\\users\\ana" };

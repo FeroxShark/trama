@@ -3,13 +3,13 @@
 import { after, test } from "node:test";
 import { esperarHasta } from "./esperar.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import http from "node:http";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CABECERA_LLAVE, CANALES_PA, crearLlaves, leerLlave, rutaLlave, SIN_LLAVE, VENTANA_VIEJA } from "../electron/llave.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -21,7 +21,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-llave-"));
+const tmp = carpetaTemporal("trama-llave-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const casa = path.join(tmp, "casa");
 mkdirSync(casa, { recursive: true });

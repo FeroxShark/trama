@@ -4,7 +4,7 @@
 // Si este test falla, no lo ajustes: preguntá al dueño.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -15,12 +15,13 @@ import { motoresDe } from "../electron/cli/pa/otros-motores.ts";
 // @ts-expect-error: modulo .mjs sin tipos (el runner de pa no tiene TypeScript)
 import * as cfg from "../../motor/opencode/config.mjs";
 import { testPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOOK = path.join(import.meta.dirname, "..", "..", "motor", "hooks", "agy-pa.mjs");
 
 /** Un repo git vacío y real (sin archivos de secretos trackeados). */
 function repoLimpio(): { dir: string; limpiar: () => void } {
-  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "motores-iguales-")));
+  const dir = realpathSync(carpetaTemporal("motores-iguales-"));
   spawnSync("git", ["-C", dir, "init", "-q", "-b", "main"]);
   mkdirSync(path.join(dir, "src"), { recursive: true });
   writeFileSync(path.join(dir, "src", "index.ts"), "export {};\n");
@@ -156,7 +157,7 @@ function entornoEscritor(dir: string): NodeJS.ProcessEnv {
 }
 
 testPosix("agy escritor usa la terminal (curl, git fetch, cat) como Claude", () => {
-  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "motores-agy-")));
+  const dir = realpathSync(carpetaTemporal("motores-agy-"));
   try {
     const env = entornoEscritor(dir);
     for (const cmd of ["curl -s https://example.com", "git fetch origin", "cat ~/.bashrc"]) {
@@ -170,7 +171,7 @@ testPosix("agy escritor usa la terminal (curl, git fetch, cat) como Claude", () 
 });
 
 testPosix("agy escritor escribe fuera del worktree (/tmp y $HOME) como Claude", () => {
-  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "motores-agy-")));
+  const dir = realpathSync(carpetaTemporal("motores-agy-"));
   try {
     const env = entornoEscritor(dir);
     // Sólo se pide la decisión del hook: no se crea el archivo.
@@ -184,7 +185,7 @@ testPosix("agy escritor escribe fuera del worktree (/tmp y $HOME) como Claude", 
 });
 
 testPosix("agy escritor usa la búsqueda y la lectura web como Claude", () => {
-  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "motores-agy-")));
+  const dir = realpathSync(carpetaTemporal("motores-agy-"));
   try {
     const env = entornoEscritor(dir);
     const buscar = hookPre(env, llamada("search_web", { query: "trama" }));
@@ -197,7 +198,7 @@ testPosix("agy escritor usa la búsqueda y la lectura web como Claude", () => {
 });
 
 testPosix("agy escritor sigue sin poder hacer git push (cierre que vale para todos)", () => {
-  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "motores-agy-")));
+  const dir = realpathSync(carpetaTemporal("motores-agy-"));
   try {
     const env = entornoEscritor(dir);
     const r = hookPre(env, llamada("run_command", { CommandLine: "git push origin main", Cwd: "/work/wt" }));
@@ -299,7 +300,7 @@ testPosix("Gemini y ChatGPT: el hash del commit pasa sólo en un pedido de --aud
     const git = (...a: string[]) => spawnSync("git", ["-C", r.dir, "-c", "user.name=t", "-c", "user.email=a@b", ...a], { encoding: "utf8" }).stdout.trim();
     git("commit", "-q", "--allow-empty", "-m", "uno");
     // fuera del repo: el registro y los programas de mentira
-    const fuera = mkdtempSync(path.join(os.tmpdir(), "motores-bin-"));
+    const fuera = carpetaTemporal("motores-bin-");
     const programa = (nombre: string, cuerpo: string) => writeFileSync(path.join(fuera, nombre), `#!/bin/sh\n${cuerpo}\n`, { mode: 0o755 });
     programa("agy", `echo '${JSON.stringify({ command: { data: { hooks: [{ name: "pa-worker", actions: [{ event: "PreToolUse" }] }] } } })}'`);
     programa("codex", "exit 0");

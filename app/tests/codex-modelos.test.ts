@@ -3,8 +3,7 @@ import { after, test } from "node:test";
 import { testPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   CODEX_RESPALDO,
@@ -22,12 +21,13 @@ import {
 import { validarOtroMotor } from "../electron/cli/pa/motores/modelos.ts";
 import { Traductor, partirCodex } from "../electron/codex-stream.ts";
 import { resolver } from "../electron/cli/reparto.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const APP = path.join(import.meta.dirname, "..");
 const REPARTO_TS = path.join(APP, "electron", "cli", "reparto.ts");
 const PA_TS = path.join(APP, "electron", "cli", "pa.ts");
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-codex-modelos-"));
+const tmp = carpetaTemporal("trama-codex-modelos-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const CACHE_FAKE = {

@@ -2,7 +2,7 @@
 // --settings de un worker (el port de pa) y al argv de un líder, el desglose desde un `/context` y desde un transcript
 // (contexto-desglose.ts), y el catálogo de skills (skills-catalogo.ts). Todo con fixtures inventados en carpetas temporales.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -29,8 +29,9 @@ import { categorias, itemsDe } from "../src/paneles/contexto-vista.ts";
 import { argvLider, lineaContexto, parsearLinea } from "../electron/lider-arma.ts";
 import { buscarSkills, catalogoSkills } from "../electron/skills-catalogo.ts";
 import type { Inventario } from "../electron/conectores-claude.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = () => mkdtempSync(path.join(os.tmpdir(), "trama-ctx-"));
+const tmp = () => carpetaTemporal("trama-ctx-");
 
 test("apagados: sin registro está todo prendido y no hay pedazo de settings", () => {
   const d = tmp();

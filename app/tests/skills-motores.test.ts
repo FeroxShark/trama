@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fijarApagadoTrama } from "../electron/apagados.ts";
 import { carpetaSkillsDe, sincronizarSkillsParaMotor, skillsClaude, type MotorSkills } from "../electron/cli/pa/skills-motores.ts";
 import { configTrama } from "../electron/rutas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const MOTORES: MotorSkills[] = ["agy", "codex", "opencode"];
 
@@ -17,7 +17,7 @@ function escribirSkill(dir: string, nombre: string, cuerpo = `# ${nombre}`) {
 
 /** Una casa inventada: `~/.claude/skills` con `alfa` y `beta`, y un plugin habilitado (`ejemplo@mercado`) con la skill `pulido`. */
 function casa() {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "skills-motores-"));
+  const raiz = carpetaTemporal("skills-motores-");
   const home = path.join(raiz, "ana");
   const claude = path.join(home, ".claude");
   const env = { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config") };

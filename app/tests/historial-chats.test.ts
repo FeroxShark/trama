@@ -2,8 +2,7 @@
 // papelera SÓLO el transcript de esa sesión, nunca uno en curso ni una ruta de afuera de la carpeta de transcripts. La papelera es falsa e
 // inyectada: no se manda nada real a ningún lado. Las carpetas son temporales.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync as realpathJs, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, realpathSync as realpathJs, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import type { ConvListada } from "../electron/claude-code.ts";
@@ -20,9 +19,10 @@ import {
 } from "../electron/historial-chats.ts";
 import { comprimidoDe, comprimirTranscript } from "../electron/transcript-zst.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // El nativo: en Windows expande el nombre corto de la carpeta temporal (RUNNER~1).
-const tmp = realpathJs.native(mkdtempSync(path.join(os.tmpdir(), "hist-chats-")));
+const tmp = realpathJs.native(carpetaTemporal("hist-chats-"));
 test.after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const SID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;

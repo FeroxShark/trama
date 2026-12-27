@@ -5,12 +5,12 @@ import { test } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { fueSola, salud, type EstadoSalud } from "../src/datos/salud.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -22,7 +22,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-salud-"));
+const tmp = carpetaTemporal("hilos-salud-");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 process.env.PA_STATE = path.join(tmp, "pa");
 process.env.PROYECTOS_REGISTRY = path.join(tmp, "registry.json");

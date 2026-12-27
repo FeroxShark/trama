@@ -2,11 +2,11 @@
 // `claude update` que sale 0 sin subir la versión, y el aviso sólo mostraba «Current version: 2.1.348», sin decir por qué.
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -18,7 +18,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-claude-act-"));
+const tmp = carpetaTemporal("trama-claude-act-");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 const { crearActualizador } = await import("../electron/actualizador.ts");
 

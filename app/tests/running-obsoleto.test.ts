@@ -3,8 +3,7 @@
 // `murio` (no `trabajando` para siempre), `pa --parar` cierra el rastro y NUNCA se señala a un proceso que no es de la corrida.
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { esperarHasta } from "./esperar.ts";
@@ -14,6 +13,7 @@ import { main } from "../electron/cli/pa/cli.ts";
 import { runningVivo } from "../electron/cli/pa/corridas.ts";
 import type { Env, Io } from "../electron/cli/pa/entorno.ts";
 import { deps as depsReales } from "../electron/cli/pa.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const hijos: ChildProcess[] = [];
 test.after(() => {
@@ -68,7 +68,7 @@ function escribirRunning(f: string, campos: Record<string, string | number>, hac
 const VIEJO = MARGEN_PID_MS + 600_000; // el `.running` es de hace diez minutos largos
 
 function sandbox() {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "running-obsoleto-")));
+  const raiz = realpathSync(carpetaTemporal("running-obsoleto-"));
   const home = path.join(raiz, "home");
   const proyecto = path.join(raiz, "demo");
   const estado = path.join(raiz, "estado");
@@ -97,7 +97,7 @@ const estadoDe = async (env: Env) => {
 
 testPosix("pidDeRunning: un worker genuino (el .running se escribe DESPUÉS de lanzar) es de la corrida; sin pid vale el de pa", async () => {
   const h = await conArranque();
-  const f = path.join(mkdtempSync(path.join(os.tmpdir(), "run-")), "demo.running");
+  const f = path.join(carpetaTemporal("run-"), "demo.running");
   escribirRunning(f, { pid: h.pid!, pa_pid: 1, id: ID });
   assert.equal(pidDeRunning(f), h.pid);
   escribirRunning(f, { pid: "", pa_pid: h.pid!, id: ID }); // antes del fork
@@ -107,7 +107,7 @@ testPosix("pidDeRunning: un worker genuino (el .running se escribe DESPUÉS de l
 });
 
 testPosix("pidDeRunning: pid muerto, pid reciclado e hilo ajeno NO son de la corrida", async () => {
-  const f = path.join(mkdtempSync(path.join(os.tmpdir(), "run-")), "demo.running");
+  const f = path.join(carpetaTemporal("run-"), "demo.running");
   // muerto
   escribirRunning(f, { pid: await muerto(), pa_pid: await muerto(), id: ID });
   assert.equal(pidDeRunning(f), null);

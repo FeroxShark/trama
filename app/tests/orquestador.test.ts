@@ -3,8 +3,7 @@
 // flujo directo, manejo de errores, persistencia atómica y armado de argumentos para `pa --async`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import {
   CACHE_ORQ_MS,
@@ -23,9 +22,10 @@ import {
   type PedidoModeloOrq,
   type PedidoWorkerOrq,
 } from "../electron/orquestador.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 function conDirTemp(fn: (dir: string) => Promise<void> | void): Promise<void> {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-orq-test-"));
+  const dir = carpetaTemporal("trama-orq-test-");
   return Promise.resolve()
     .then(() => fn(dir))
     .finally(() => rmSync(dir, { recursive: true, force: true }));

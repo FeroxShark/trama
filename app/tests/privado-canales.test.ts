@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { DepsModelo } from "../electron/privado-modelo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Electron no existe fuera de la app: `electron` se reemplaza por un módulo que anota los canales y lista las ventanas
 // que el test diga. Así privado-canales.ts se carga de verdad sin abrir nada.
@@ -59,7 +60,7 @@ function dshFalso(raiz: string) {
 
 /** Fuera de /tmp: lo que está ahí no entra al encierro. */
 function carpetaEnLaApp(t: TestContext): string {
-  const raiz = mkdtempSync(join(fileURLToPath(new URL("..", import.meta.url)), ".prueba-dsh-"));
+  const raiz = carpetaTemporal(".prueba-dsh-", fileURLToPath(new URL("..", import.meta.url)));
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   return raiz;
 }

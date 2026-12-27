@@ -4,12 +4,13 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -22,7 +23,7 @@ registerHooks({
 });
 
 const raiz = path.join(import.meta.dirname, "..");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-preguntas-"));
+const tmp = carpetaTemporal("trama-preguntas-");
 const real = os.homedir();
 process.env.PATH = (process.env.PATH ?? "").split(":").filter((d) => d && d !== real && !d.startsWith(`${real}/`)).join(":");
 process.env.HOME = path.join(tmp, "casa");
@@ -49,7 +50,7 @@ const tope = { tope: 15_000 };
 const dichos = (sid: string) => readFileSync(process.env.TRAMA_FALSO_DICHO!, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((x) => x.sid === sid).map((x) => x.texto as string);
 const contestar = (sid: string, respuestas: object[], env = {}) => llamarHerramienta("contestar_pregunta", { respuestas }, { pa: async () => ({ rc: 1, out: "", err: "" }), motor: (c, a) => pedir(c, ...a) }, { PA_JEFE_ID: sid, ...env });
 const pregunta = async (texto: string) => {
-  const sid = await lider.nuevo({ ...MODELO, texto, carpeta: mkdtempSync(path.join(tmp, "p-")) });
+  const sid = await lider.nuevo({ ...MODELO, texto, carpeta: carpetaTemporal("p-", tmp) });
   await esperarHasta(() => lider.pendientes(sid).length === 1, tope);
   return { sid, id: lider.pendientes(sid)[0]!.id };
 };
@@ -101,7 +102,7 @@ test("tablero: el líder guarda la respuesta en el item con el texto literal, si
   const agregar = (t: string) => Number(cli("agregar", "--columna", "espera-dueno", "--tipo", "pregunta", "--opcion", "El de correo", "--opcion", "El de chat", "--defecto", "a", t).trim());
   const [a, b, ajena] = [agregar("¿Qué canal se apaga?"), agregar("¿Y cuál queda?"), agregar("¿De otro chat?")];
   const ver = (n: number) => JSON.parse(cli("listar", "--columna", "espera-dueno", "--json")).find((i: { id: number }) => i.id === n);
-  const sid = await lider.nuevo({ ...MODELO, texto: "hola", carpeta: mkdtempSync(path.join(tmp, "p-")) });
+  const sid = await lider.nuevo({ ...MODELO, texto: "hola", carpeta: carpetaTemporal("p-", tmp) });
   await libre(sid);
   // Con los relojes del CLI en segundos, el mensaje es posterior.
   await pedir("lider:mandar", { sid, texto: "apagá el de correo, después vemos el resto", preguntas: [a, b], ...MODELO });

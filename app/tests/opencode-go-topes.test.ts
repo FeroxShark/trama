@@ -5,13 +5,13 @@ import { test, after } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { armarTabla, idsDeLaLista, parsearPagina, refrescar, slugDe, vigente } from "../../motor/opencode/go-topes.mjs";
 import { cargarTablaGo, rutaCacheGo, vistaPlanGo } from "../electron/opencode-go.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "oc-go-topes-"));
+const tmp = carpetaTemporal("oc-go-topes-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const carpeta = () => {

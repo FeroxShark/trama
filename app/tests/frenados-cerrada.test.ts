@@ -2,11 +2,11 @@
 // eso el worker frenado a propósito parecía muerto y se avisaba como falla (electron/pa.ts, con un `pa` falso).
 import { registerHooks } from "node:module";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -19,7 +19,7 @@ registerHooks({
   },
 });
 
-const raiz = mkdtempSync(path.join(os.tmpdir(), "frenados-"));
+const raiz = carpetaTemporal("frenados-");
 after(() => rmSync(raiz, { recursive: true, force: true }));
 const paDir = path.join(raiz, "pa");
 mkdirSync(paDir);

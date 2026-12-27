@@ -1,13 +1,13 @@
 // «Repasar» del Tablero (src/datos/tablero-repaso.ts): qué ideas entran, cuáles se juntan, y contestar y deshacer contra el CLI de este
 // árbol y un tablero TEMPORAL: nada se borra y ninguna idea se pierde.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { main } from "../electron/cli/tablero.ts";
 import { validar, type Item, type ItemId } from "../src/datos/tablero.ts";
 import { agruparIdeas, antiguedad, ayudaDe, crearRepaso, ideasTiradas, leerVueltas, paraRepasar, tocaAvisar, type Escribir } from "../src/datos/tablero-repaso.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const DIA = 86_400_000;
 const AHORA = Date.parse("2026-12-22T12:00:00-03:00");
@@ -121,7 +121,7 @@ test("lo que el CLI no pudo escribir vuelve a la lista con el motivo, y no queda
 type Fila = Record<string, unknown> & { id: number; columna: string; titulo: string; tocado: string; creado: string; hasta: string | null };
 
 test("contra el CLI: se repasan 20 seguidas, se deshace la última, se recupera una tirada y no se pierde ninguna", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-repaso-"));
+  const dir = carpetaTemporal("trama-repaso-");
   const env = { ...process.env, HOME: dir, USERPROFILE: dir, TABLERO_DIR: path.join(dir, "tablero"), TABLERO_VISTA: path.join(dir, "vista.json"), PA_STATE: path.join(dir, "pa"), PROYECTOS_REGISTRY: path.join(dir, "registry.json"), TABLERO_PANEL: "0" };
   const archivo = path.join(dir, "tablero", "items.jsonl");
   const enDisco = () => readFileSync(archivo, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Fila);

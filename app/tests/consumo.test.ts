@@ -2,13 +2,13 @@
 // transcripts y `.sid` inventados en un tmp. También que se entere solo cuando un transcript crece.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { crearConsumo, pedidoDe, type Consumo } from "../electron/consumo.ts";
 import { totalDe } from "../electron/transcripts.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-consumo-"));
+const tmp = carpetaTemporal("hilos-consumo-");
 const proyectos = path.join(tmp, "claude", "projects");
 const paState = path.join(tmp, "pa");
 const AHORA = Date.now();

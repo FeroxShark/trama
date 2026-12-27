@@ -2,10 +2,10 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { readFileSync, rmSync, statSync } from "node:fs";
 import { createServer, request, type Server } from "node:http";
 import { BlockList, type AddressInfo } from "node:net";
-import { networkInterfaces, tmpdir } from "node:os";
+import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,7 @@ import { argvEncierro, type RutaSistema } from "../electron/privado/lanzador.ts"
 import { destinoResolv } from "../electron/privado/sesion.ts";
 import { pideAfuera, relevoSinRedAfuera } from "../electron/privado/relevo.ts";
 import { argvPasta, comandosRedAdentro, RED, REDES_CORTADAS, RESOLV_ENCIERRO } from "../electron/privado/red.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 function cortadas(): BlockList {
   const lista = new BlockList();
@@ -76,7 +77,7 @@ test("sin internet el relevo reconoce lo que haría salir al servidor del modelo
 });
 
 test("el relevo sin internet sólo pasa lo que el chat necesita, y manda lo que revisó", { skip: process.platform === "win32" }, async (t) => {
-  const carpeta = mkdtempSync(join(tmpdir(), "trama-sinred-"));
+  const carpeta = carpetaTemporal("trama-sinred-");
   const vistos: { url: string; cuerpo: string }[] = [];
   const modelo = createServer(async (req, res) => {
     let cuerpo = "";
@@ -150,7 +151,7 @@ test("dentro del encierro: resuelve y sale a internet, sin LAN ni loopback del h
   if (!prueba.ok) return t.skip(prueba.falta.join(", "));
   if (!(await hayInternet())) return t.skip("sin red");
 
-  const temporal = mkdtempSync(join(tmpdir(), "trama-privado-red-"));
+  const temporal = carpetaTemporal("trama-privado-red-");
   const responder = () => createServer((_, res) => res.end("ok"));
   let pedidosAlModelo = 0;
   const modelo = createServer((_, res) => { pedidosAlModelo++; res.end("ok"); });

@@ -1,19 +1,19 @@
 // `tablero agregar` no junta repetidas: lo igual suma el detalle al que ya está, lo parecido entra y se avisa, y lo que corre solo no
 // anota ideas. Contra un tablero TEMPORAL, llamando al CLI de este árbol por adentro.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { main } from "../electron/cli/tablero.ts";
 import { leerAlta } from "../electron/tablero.ts";
 import { yaEstaba } from "../src/datos/tablero.ts";
 import { palabras, sonParecidas, titulosIguales } from "../electron/tablero-parecido.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 type Fila = { id: number; columna: string; titulo: string; detalle: string; cerrado: string | null };
 
 async function conTablero(fn: (t: { correr: (...a: string[]) => Promise<{ rc: number; out: string; err: string }>; items: () => Fila[]; poner: (f: (x: Fila) => void) => void }) => Promise<void>) {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-repetidas-"));
+  const dir = carpetaTemporal("trama-repetidas-");
   const env = { ...process.env, HOME: dir, USERPROFILE: dir, TABLERO_DIR: path.join(dir, "tablero"), TABLERO_VISTA: path.join(dir, "vista.json"), PA_STATE: path.join(dir, "pa"), PROYECTOS_REGISTRY: path.join(dir, "registry.json"), TABLERO_PANEL: "0" };
   const archivo = path.join(dir, "tablero", "items.jsonl");
   const items = () => readFileSync(archivo, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Fila);

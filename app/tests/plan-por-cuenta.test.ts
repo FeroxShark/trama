@@ -3,8 +3,7 @@
 import { after, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { main } from "../electron/cli/cuentas.ts";
 import { planDe } from "../electron/cli/pa/entorno.ts";
@@ -12,8 +11,9 @@ import { listaValida } from "../src/datos/cuentas.ts";
 import { parsearCuentas } from "../electron/cuentas-varias.ts";
 import { planDeCuenta } from "../src/paneles/plan-claude.ts";
 import { soloPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "plan-cuenta-"));
+const tmp = carpetaTemporal("plan-cuenta-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const CUENTAS_PY = path.join(import.meta.dirname, "..", "..", "motor", "bin", "cuentas");
 let n = 0;

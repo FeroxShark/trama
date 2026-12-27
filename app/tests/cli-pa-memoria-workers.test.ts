@@ -1,8 +1,7 @@
 // La memoria y el CLAUDE.md del dueño en los workers que no son Claude: el interruptor por motor (`memoria_compartida` de
 // modelos.json), el bloque de memoria (200 líneas, CRLF, líneas con pinta de secreto) y qué recibe cada motor.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { memoriaDe } from "../electron/contexto-local.ts";
@@ -10,11 +9,12 @@ import { Modelos } from "../electron/cli/pa/modelos.ts";
 import { armarLlamada, type DatosLlamada, type Llamada } from "../electron/cli/pa/motores/llamada.ts";
 import { motorMemoria } from "../electron/cli/pa/motores/modelos.ts";
 import { bloqueMemoria, memoriaDueno, MEMORIA_MAX_LINEAS } from "../electron/cli/pa/motores/prompt.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const io = { out: () => {}, err: () => {} };
 
 function carpeta(t: TestContext): string {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-memoria-")));
+  const raiz = realpathSync(carpetaTemporal("pa-memoria-"));
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   return raiz;
 }

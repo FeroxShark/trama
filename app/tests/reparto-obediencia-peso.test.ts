@@ -3,11 +3,11 @@
 // Función pura y `main` con cupos, modelos y estado fijos en un temporal: no lee nada real.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PESO_MEDIDO, PESO_OBEDIENCIA, PESO_URGENCIA, main, pesarObediencia } from "../electron/cli/reparto.ts";
 import { type Obediencia } from "../electron/cli/obediencia-estado.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 type Obj = Record<string, unknown>;
 
@@ -70,7 +70,7 @@ test("el aporte va como `obediencia` (nota y pts) en el candidato", () => {
 });
 
 test("peso_obediencia en modelos.json: 0 apaga el aporte en `--tipo --json`", async () => {
-  const d = mkdtempSync(path.join(os.tmpdir(), "reparto-ob-peso-"));
+  const d = carpetaTemporal("reparto-ob-peso-");
   const arch = (n: string, j: object) => {
     writeFileSync(path.join(d, n), JSON.stringify(j));
     return path.join(d, n);

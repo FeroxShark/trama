@@ -3,13 +3,13 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { main } from "../electron/cli/cuentas.ts";
 import { testPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-importar-"));
+const tmp = carpetaTemporal("trama-importar-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const TOKENS = ["sk-ant-INVENTADO-ana", "sk-ant-INVENTADO-bruno", "sk-ant-INVENTADO-huerfana", "sk-ant-r-INVENTADO-ana"];
@@ -21,7 +21,7 @@ function escribir(f: string, t: string) {
 
 /** Un home con una Trama vieja: ana y bruno en perfiles.json, una carpeta huérfana y una sin credenciales. */
 function banco() {
-  const raiz = mkdtempSync(path.join(tmp, "b-"));
+  const raiz = carpetaTemporal("b-", tmp);
   const home = path.join(raiz, "home");
   const viejo = path.join(home, ".local", "state", "hilos", "perfiles_claude");
   const perfil = (id: string, email: string, token: string | null) => {

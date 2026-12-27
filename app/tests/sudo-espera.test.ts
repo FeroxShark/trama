@@ -4,9 +4,8 @@
 import { after, test } from "node:test";
 import { testPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { comandosDePrueba, crearSudoEspera, deSsh, esperaDelTablero, type EsperaTablero, type ListaEspera } from "../electron/sudo-espera.ts";
@@ -14,6 +13,7 @@ import { crearClavePc } from "../electron/clave-pc.ts";
 import type { PedidoSudoVista } from "../electron/sudo-pedidos.ts";
 import { crearTanda, OLVIDO_MS, type PasoTanda } from "../src/hilo/sudo-tanda.ts";
 import { enPausa, errorDeRespuestaSudo, llaveLeido, nombreMaquina, normalizarEspera, PAUSA_MS, pausaDe, textoDeErrorSudo, trasDestrabar } from "../src/hilo/sudo-logica.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -25,7 +25,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-sudo-espera-"));
+const tmp = carpetaTemporal("trama-sudo-espera-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const casa = path.join(tmp, "casa");
 mkdirSync(casa, { recursive: true });

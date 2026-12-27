@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -29,7 +29,7 @@ const proxy = (p: number, d = destino) => ({
 const ok = (salida = "") => ({ ok: true, salida, error: "" });
 
 function temporal(t: TestContext) {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-https-"));
+  const dir = carpetaTemporal("trama-https-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   return path.join(dir, "serve.json");
 }

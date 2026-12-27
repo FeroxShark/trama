@@ -3,12 +3,12 @@
 import { test } from "node:test";
 import { esperarHasta } from "./esperar.ts";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
-import os from "node:os";
+import { readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Los imports `.js` de electron/ se llevan al `.ts`.
 registerHooks({
@@ -88,7 +88,7 @@ type Opciones = {
 };
 
 async function entorno(opts: Opciones = {}) {
-  const home = await mkdtemp(path.join(os.tmpdir(), "locales-"));
+  const home = carpetaTemporal("locales-");
   const dsh = path.join(home, "settings.yaml");
   const carpeta = path.join(home, "locales");
   await writeFile(dsh, YAML);

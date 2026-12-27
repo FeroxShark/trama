@@ -2,10 +2,10 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { argvWorktreeAdd, entornoGit, git, gitOk, parsearWorktrees, worktreeAdd, worktreeList, worktreeRemove } from "../electron/cli/base/git.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 test("entornoGit: agrega core.longpaths y core.autocrlf por GIT_CONFIG_COUNT, y respeta lo que ya hubiera", () => {
   const e = entornoGit({ PATH: "/bin" });
@@ -47,7 +47,7 @@ after(() => {
 });
 
 test("repo real: worktreeAdd / list / remove, y la config fija llega a git", async () => {
-  const base = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), "base-git-")));
+  const base = realpathSync.native(carpetaTemporal("base-git-"));
   creadas.push(base);
   const repo = path.join(base, "repo");
   execFileSync("git", ["init", "-q", "-b", "main", repo]);

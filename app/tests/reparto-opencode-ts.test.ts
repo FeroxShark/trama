@@ -4,13 +4,13 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { soloPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const REPARTO = path.join(import.meta.dirname, "..", "electron", "cli", "reparto.ts");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-oc-ts-"));
+const tmp = carpetaTemporal("reparto-oc-ts-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const AHORA = "2026-10-26T12:00:00Z";
 const rep = path.join(tmp, "rep");

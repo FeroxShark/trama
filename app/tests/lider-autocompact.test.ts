@@ -2,8 +2,7 @@
 // el `--autocompact` del argv del líder y el límite del panel de contexto.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   esPresetContextoOrq,
@@ -22,6 +21,7 @@ import {
   topeDeOrquestador,
 } from "../electron/modelos-config.ts";
 import { umbralDeLider } from "../src/hilo/contexto-logica.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const conf = { defecto: null, por_modelo: { opus: 300000, sonnet: null, "claude-haiku-5-5": 150000 } };
 
@@ -166,7 +166,7 @@ test("modelos.json: leerConfig, validarConfig y unir de autocompact_orquestador,
   assert.equal("orquestacion" in unir(oActiva, validarConfig({})), false);
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-orq-tope-"));
+const tmp = carpetaTemporal("trama-orq-tope-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 test("modelos-config: getters de orquestador, avances_vivo y topeDeOrquestador", () => {

@@ -2,11 +2,11 @@
 // FALSOS: nunca se lanza llama-server, ollama ni `vram`/`trama-tope-juego` de verdad, y nada espera por reloj.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import os from "node:os";
 import path from "node:path";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Los imports `.js` de electron/ se llevan al `.ts`.
 registerHooks({
@@ -29,7 +29,7 @@ const TOPE = (estado: string) => JSON.stringify({ estado, motivo: "", slice: "tr
 const COMANDOS = { tope: "trama-tope-juego", vram: "vram" };
 
 test("Linux: el detector de juego se encuentra en el motor aunque no esté en el PATH", { skip: process.platform !== "linux" }, (t) => {
-  const home = mkdtempSync(path.join(os.tmpdir(), "memoria-tope-"));
+  const home = carpetaTemporal("memoria-tope-");
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const motor = path.join(home, "fuente", "motor");
   const bin = path.join(motor, "bin");

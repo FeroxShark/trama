@@ -1,7 +1,6 @@
 // El aviso de quién puede entrenar con los chats (src/barra/datos-entrenar.ts), lo que se sabe de cada proveedor y lo que se guarda.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import test, { after } from "node:test";
 import { avisoDatos, filasDatos } from "../src/barra/datos-entrenar.ts";
@@ -9,9 +8,10 @@ import { PROVEEDORES_USO } from "../src/datos/proveedores.ts";
 import { es } from "../src/i18n/es.ts";
 import { en } from "../src/i18n/en.ts";
 import { t } from "../src/i18n/index.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Las preferencias se guardan en una carpeta de prueba: se fija antes de cargar el módulo.
-const estado = mkdtempSync(path.join(os.tmpdir(), "trama-datos-"));
+const estado = carpetaTemporal("trama-datos-");
 process.env.HILOS_STATE = estado;
 after(() => rmSync(estado, { recursive: true, force: true }));
 const { datosApagadoValido, guardarDatosApagado } = await import("../electron/preferencias.ts");

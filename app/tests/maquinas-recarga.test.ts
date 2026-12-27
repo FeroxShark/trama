@@ -2,11 +2,11 @@
 // `recargarMaquinas()` cierra lo armado y lo arma de nuevo; `estadoMaquinas()` muestra las otras máquinas tal como quedaron.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -18,7 +18,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-maquinas-recarga-"));
+const tmp = carpetaTemporal("hilos-maquinas-recarga-");
 const casa = path.join(tmp, "casa");
 mkdirSync(casa);
 process.env.HOME = casa;

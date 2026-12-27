@@ -3,17 +3,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { AlmacenMemoria, crearIndices } from "../electron/memoria-almacen.ts";
 import { BARRIDA_MD_MS, crearServicioMemoria, type DepsServicio } from "../electron/memoria-servicio.ts";
 import type { ConfigMemoria } from "../electron/memoria-config.ts";
 import { indiceMemoria } from "../electron/rutas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const reales: string[] = [];
 function temp(): string {
-  const d = mkdtempSync(path.join(os.tmpdir(), "memservicio-"));
+  const d = carpetaTemporal("memservicio-");
   reales.push(d);
   return d;
 }

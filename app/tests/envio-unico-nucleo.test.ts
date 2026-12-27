@@ -3,12 +3,13 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -21,7 +22,7 @@ registerHooks({
 });
 
 const raiz = path.join(import.meta.dirname, "..");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-envio-"));
+const tmp = carpetaTemporal("trama-envio-");
 const real = os.homedir();
 process.env.PATH = (process.env.PATH ?? "").split(":").filter((d) => d && d !== real && !d.startsWith(`${real}/`)).join(":");
 process.env.HOME = path.join(tmp, "casa");
@@ -53,7 +54,7 @@ const dichos = (sid: string) => readFileSync(process.env.TRAMA_FALSO_DICHO!, "ut
 const veces = (sid: string, texto: string) => dichos(sid).join("\n").split(texto).length - 1;
 const libre = (sid: string) => esperarHasta(() => lider.procDe(sid)?.ocupado === false, tope);
 const nuevo = async () => {
-  const sid = await lider.nuevo({ ...MODELO, texto: "hola", carpeta: mkdtempSync(path.join(tmp, "p-")) });
+  const sid = await lider.nuevo({ ...MODELO, texto: "hola", carpeta: carpetaTemporal("p-", tmp) });
   await libre(sid);
   return sid;
 };
@@ -128,7 +129,7 @@ test("repetido con el líder quieto: avisa que no hay turno, así la ventana no 
 });
 
 test("lider:nuevo: el reintento con la misma clave no abre otro chat; sin clave o con otra, sí", { timeout: 60_000 }, async () => {
-  const x = { ...MODELO, texto: "abrime uno", carpeta: mkdtempSync(path.join(tmp, "p-")), clave: "k-nuevo" };
+  const x = { ...MODELO, texto: "abrime uno", carpeta: carpetaTemporal("p-", tmp), clave: "k-nuevo" };
   const [a, b] = await Promise.all([pedir("lider:nuevo", x), pedir("lider:nuevo", x)]);
   assert.equal(b, a, "con el primero en curso");
   await libre(a);

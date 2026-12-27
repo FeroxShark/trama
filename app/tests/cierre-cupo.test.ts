@@ -1,13 +1,13 @@
 // Cierre ordenado por cupo: el vigilante (electron/cierre-cupo.ts), la señal en disco (cierre-cupo-disco.ts) y `cierre` en modelos.json.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ajustesCierreDe, CIERRE_DEFECTO, CONFIRMAR_VOLVIO_S, crearVigilante, entradaRigeAModelo, familiaDeLimite, grupoGoogleDeModelo, lecturasDeUso, leerSenal, suscripcionDeModelo, type AjustesCierre, type LecturaCupo } from "../electron/cierre-cupo.ts";
 import { crearCierreCupo } from "../electron/cierre-cupo-disco.ts";
 import { validarCierre } from "../electron/valida-ajustes.ts";
 import { leerConfig, unir, validarConfig } from "../electron/modelos-tipos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const AHORA = 1_800_000_000;
 const R5 = AHORA + 3600;
@@ -139,7 +139,7 @@ test("pasar la hora de reinicio también cuenta como cupo vuelto", () => {
 });
 
 test("en disco: alVolverCupo avisa el reinicio y borra la señal", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "cierre-"));
+  const dir = carpetaTemporal("cierre-");
   const c = crearCierreCupo(dir, () => ON);
   const oidos: { ventana: string; siguen: number }[] = [];
   c.alVolverCupo((e, vigentes) => oidos.push({ ventana: e.ventana, siguen: vigentes.length }));
@@ -152,7 +152,7 @@ test("en disco: alVolverCupo avisa el reinicio y borra la señal", () => {
 });
 
 test("en disco: escribe atómico, avisa una vez, borra al reinicio y no repite al reabrir", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "cierre-"));
+  const dir = carpetaTemporal("cierre-");
   let ajustes: AjustesCierre = { ...ON, retomar_solo: true };
   const c = crearCierreCupo(dir, () => ajustes);
   const oidos: string[] = [];
@@ -183,7 +183,7 @@ test("en disco: escribe atómico, avisa una vez, borra al reinicio y no repite a
 });
 
 test("en disco: si falla escribir la señal, el cierre queda pendiente y se avisa una vez al recuperarse el disco", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "cierre-"));
+  const dir = carpetaTemporal("cierre-");
   const c = crearCierreCupo(dir, () => ON);
   const oidos: string[] = [];
   c.alCierreCupo((e) => oidos.push(e.ventana));
@@ -201,7 +201,7 @@ test("en disco: si falla escribir la señal, el cierre queda pendiente y se avis
 });
 
 test("en disco: si falla borrar la señal, el aviso de cupo vuelto queda pendiente y se entrega una vez", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "cierre-"));
+  const dir = carpetaTemporal("cierre-");
   const c = crearCierreCupo(dir, () => ON);
   const volvio: number[] = [];
   c.alVolverCupo((_e, vigentes) => volvio.push(vigentes.length));
@@ -221,7 +221,7 @@ test("una señal rota se ignora", () => {
   assert.deepEqual(leerSenal("{roto"), []);
   assert.deepEqual(leerSenal(JSON.stringify({ version: 2, entradas: [] })), []);
   assert.deepEqual(leerSenal(JSON.stringify({ version: 1, entradas: [{ proveedor: "opencode", cuenta: "x", ventana: "5h", restante: 1, umbral: 5, vuelve: 1, desde: 1 }] })), []);
-  const dir = mkdtempSync(path.join(os.tmpdir(), "cierre-"));
+  const dir = carpetaTemporal("cierre-");
   writeFileSync(path.join(dir, "cierre-cupo.json"), "{roto");
   assert.doesNotThrow(() => crearCierreCupo(dir, () => ON).revisar(null, AHORA));
 });

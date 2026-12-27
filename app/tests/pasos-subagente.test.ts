@@ -3,14 +3,14 @@
 // Con un transcript inventado en un tmp (nada de datos reales).
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { crearPasos } from "../electron/pasos-worker.ts";
 import type { CambioPasos } from "../electron/pasos.ts";
 import { claveSub, deClaveSub } from "../src/barra/subagente-clave.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-pasos-subagente-"));
+const tmp = carpetaTemporal("hilos-pasos-subagente-");
 const proyectos = path.join(tmp, "claude", "projects");
 const T0 = Date.parse("2026-03-10T12:00:00Z");
 const hora = (s: number) => new Date(T0 + s * 1000).toISOString();

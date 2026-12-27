@@ -2,7 +2,7 @@
 // comandos de este archivo son texto para la guardia: ninguno se ejecuta, salvo los de git del último test, en un repo temporal.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -13,6 +13,7 @@ import { LARGO_MAXIMO, partir, revisarLectura } from "../../motor/hooks/lectura.
 import { guardiaLectura, guardiasWorker } from "../../motor/hooks/guardias-worker.mjs";
 // @ts-expect-error módulo .mjs del motor, sin tipos
 import { coincide } from "../../motor/hooks/reglas-worker.mjs";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 type Opciones = { powershell?: boolean; estricto?: boolean; largo?: number };
 const motivo = (cmd: string, o?: Opciones) => revisarLectura(cmd, o) as string | null;
@@ -386,7 +387,7 @@ test("agy en Windows: comillas simples, comillas escapadas y opciones con barra 
 });
 
 test("un secreto no se lee aunque el nombre venga con barras, comodines o llaves", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-lectura-"));
+  const dir = carpetaTemporal("trama-lectura-");
   const lector = (command: string) => {
     const doc = { tool_name: "Bash", tool_input: { command }, cwd: dir };
     return (guardiaLectura("claude", doc, { HOME: dir }) ?? guardiasWorker("claude", doc, { HOME: dir })) as string | null;
@@ -437,7 +438,7 @@ test("un secreto no se lee aunque el nombre venga con barras, comodines o llaves
 });
 
 test("con git de verdad: lo que la guardia deja pasar no cambia el repo", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-lectura-"));
+  const dir = carpetaTemporal("trama-lectura-");
   try {
     const git = (...a: string[]) => spawnSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.invalid", ...a], { cwd: dir, encoding: "utf8", windowsHide: true });
     git("init", "-q", "-b", "main");
@@ -659,7 +660,7 @@ test("los peores casos terminan en menos de un segundo, y los de la revisión fr
   const doble = `{${",".repeat(199)}}`;
   const secreto = `echo ${doble}${doble}${"/.*x".repeat(3000)}; cat ~/.secretos/x`;
   // Un comodín enorme contra una carpeta con muchos archivos: tiene tope.
-  const llena = mkdtempSync(path.join(tmpdir(), "trama-llena-"));
+  const llena = carpetaTemporal("trama-llena-");
   t.after(() => rmSync(llena, { recursive: true, force: true }));
   for (let i = 0; i < 3000; i++) writeFileSync(path.join(llena, `${"a".repeat(60)}${i}`), "");
   for (const [que, revisar, frena = true] of [
@@ -678,7 +679,7 @@ test("los peores casos terminan en menos de un segundo, y los de la revisión fr
 });
 
 test("los secretos: el trozo entero, la carpeta de -C, --files0-from y el comodín amplio", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-secretos-"));
+  const dir = carpetaTemporal("trama-secretos-");
   const casa = path.join(dir, "casa");
   const correr = (command: string) => guardiasWorker("claude", { tool_name: "Bash", tool_input: { command }, cwd: dir }, { HOME: casa }) as string | null;
   const frena = (c: string) => assert.match(correr(c) ?? "", /archivo de secretos/, `tendría que frenar: ${c}`);
@@ -835,7 +836,7 @@ test("el bloque de la cuarta revisión", () => {
 });
 
 test("una marca escrita en el comando frena también al que escribe, en todos los motores", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-marcas-"));
+  const dir = carpetaTemporal("trama-marcas-");
   try {
     for (const motor of ["claude", "agy", "codex", "opencode"]) {
       const da = (command: string) => guardiasWorker(motor, { tool_name: "Bash", tool_input: { command }, cwd: dir }, { HOME: dir }) as string | null;
@@ -944,7 +945,7 @@ function alAzar(pedazos: string[], cuantos: number): string[] {
 }
 
 test("con bash y zsh de verdad, sin XDG_* ni TMPDIR: la guardia ve las mismas palabras que la terminal", { skip: !POSIX && "sólo Linux" }, () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama palabras -x "));
+  const dir = carpetaTemporal("trama palabras -x ");
   try {
     const casa = path.join(dir, "casa con espacio");
     mkdirSync(casa);

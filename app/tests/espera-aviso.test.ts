@@ -2,11 +2,11 @@
 // el punto del ícono de la bandeja, el tooltip y la notificación (de mentira en las pruebas).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { anunciar, avisoValido, conPunto, estadoValido } from "../electron/espera-aviso.ts";
 import { armarBandeja } from "../electron/bandeja.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 test("estado de la bandeja: un entero 0–999 y su texto; lo raro se descarta", () => {
   assert.deepEqual(estadoValido({ n: 2, texto: "2 líderes te esperan" }), { n: 2, texto: "2 líderes te esperan" });
@@ -74,7 +74,7 @@ test("la bandeja: el mismo estado o los mismos textos no vuelven a tocar el íco
 });
 
 test("la notificación: HILOS_NOTIFICAR la anota en el archivo y no muestra nada; en pruebas sin archivo, tampoco", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "espera-"));
+  const dir = carpetaTemporal("espera-");
   try {
     const a = { sid: "s1", titulo: "t", cuerpo: "c" };
     const mostradas: unknown[] = [];

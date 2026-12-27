@@ -2,21 +2,21 @@
 // marca: el sudo de la máquina no se toca, y las rutas como /usr/bin/… sólo se miran con `comandoDelBrief`, que no corre nada.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { motivoVedado } from "../electron/cli/pa/comando-vedado.ts";
 import { avisoVerificacion, comandoDelBrief, correrVerificador, repetirVerificacion } from "../electron/cli/pa/verificar.ts";
 import { plataformaActual } from "../electron/rutas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const VEDADOS = ["sudo", "sudoedit", "su", "doas", "pkexec", "run0", "runuser", "ssh", "scp", "sftp", "passwd", "runas", "gsudo"];
 const posix = process.platform === "win32" ? test.skip : test;
 
 /** Los vedados falsos van primero en el PATH. */
 function sandbox(t: TestContext) {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-vedado-")));
+  const raiz = realpathSync(carpetaTemporal("pa-vedado-"));
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const wt = path.join(raiz, "wt");
   const falsos = path.join(raiz, "falsos");
@@ -531,7 +531,7 @@ test("motivoVedado directo: casos de revisión 1-10 y 14 (destructivos frenados 
 });
 
 test("prosa con «…» en «Cómo verificar» no se toma como comando cortado (punto 15)", async (t) => {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-prosa-")));
+  const raiz = realpathSync(carpetaTemporal("pa-prosa-"));
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const pa = { env: { PATH: process.env.PATH }, io: { out: () => {}, err: () => {} }, plat: plataformaActual() } as unknown as Pa;
   const frase = "Cómo verificar: Test manual: abrir la app y mirar…";
@@ -542,7 +542,7 @@ test("prosa con «…» en «Cómo verificar» no se toma como comando cortado (
 });
 
 test("red de seguridad en git: avisa qué archivos seguidos cambió o borró la comprobación sin tocarlos (y calla sin git)", async (t) => {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-red-git-")));
+  const raiz = realpathSync(carpetaTemporal("pa-red-git-"));
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const pa = {
     env: { PATH: process.env.PATH, ComSpec: process.env.ComSpec, SystemRoot: process.env.SystemRoot, PATHEXT: process.env.PATHEXT },
@@ -691,7 +691,7 @@ test("revisión de 6320a6e6: for…do e if con vacío en Windows, argumentos con
 });
 
 test("red de seguridad en git: ignora cambios sólo de fecha (utimes y git status) y avisa si cambia contenido o modo", async (t) => {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-red-utimes-")));
+  const raiz = realpathSync(carpetaTemporal("pa-red-utimes-"));
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const pa = {
     env: { PATH: process.env.PATH, ComSpec: process.env.ComSpec, SystemRoot: process.env.SystemRoot, PATHEXT: process.env.PATHEXT },

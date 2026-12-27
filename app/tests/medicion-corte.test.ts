@@ -1,8 +1,7 @@
 // La columna `corte` de medicion.tsv (2026-12-17): una corrida que terminó por un límite de uso no es dato del modelo (ni en `pa --rinde` ni en
 // reparto) y se cuenta aparte; si la retomó otro, el corte es del que se cortó y el dato del que terminó. Sin la columna, todo sigue igual.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { datoDeFila, leerCorte, textoCorte } from "../electron/cli/pa/dato-medicion.ts";
@@ -11,8 +10,9 @@ import { MEDICION_HEADER, medir } from "../electron/cli/pa/ganchos.ts";
 import type { Lanzamiento } from "../electron/cli/pa/lanzar.ts";
 import { celdasPor, cmdRinde, cortesPor } from "../electron/cli/pa/rinde.ts";
 import { leerMedicion, muestra } from "../electron/cli/reparto-costo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = mkdtempSync(path.join(os.tmpdir(), "medicion-corte-"));
+const raiz = carpetaTemporal("medicion-corte-");
 after(() => rmSync(raiz, { recursive: true, force: true }));
 const HOY = new Date().toISOString();
 const fila = (o: Record<string, string>, header = MEDICION_HEADER) => header.split("\t").map((k) => ({ fecha: HOY, proyecto: "demo", effort: "high", leer: "0", tipo: "debug", ...o })[k] ?? "").join("\t");

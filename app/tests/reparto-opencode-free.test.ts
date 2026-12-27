@@ -4,12 +4,12 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const REPARTO = path.join(import.meta.dirname, "..", "..", "motor", "bin", "reparto");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-oc-free-"));
+const tmp = carpetaTemporal("reparto-oc-free-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const home = path.join(tmp, "home");
 const rep = path.join(tmp, "rep");

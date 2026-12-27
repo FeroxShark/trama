@@ -1,8 +1,7 @@
 // `pa --preset`, `--advisor` y `--autocompact` (sólo TS): parseo, el viaje al hijo de --async, el settings de Claude, el aislamiento
 // de skills de codex y opencode, el aviso de agy y las familias de `autocompact_de`.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { argsHijo } from "../electron/cli/pa/async.ts";
@@ -13,12 +12,13 @@ import { opcionesIniciales, parsearOpciones } from "../electron/cli/pa/opciones.
 import { aislarSkills, ejecutarOtro } from "../electron/cli/pa/otros-motores.ts";
 import { presetsFabrica } from "../electron/presets-tipos.ts";
 import { configTrama } from "../electron/rutas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const mudo = { out: () => {}, err: () => {} };
 const SKILLS = ["taste-skill", "trama-orquestar", "otra"];
 
 function armar(t: TestContext, extra: Record<string, string> = {}) {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "presets-"));
+  const raiz = carpetaTemporal("presets-");
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const env: Record<string, string> = { HOME: raiz, USERPROFILE: raiz, LOCALAPPDATA: path.join(raiz, "local"), PA_STATE: path.join(raiz, "estado"), CLAUDE_CONFIG_DIR: path.join(raiz, "claude"), ...extra };
   for (const s of SKILLS) {

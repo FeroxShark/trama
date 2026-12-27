@@ -5,14 +5,14 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { codexAgotadoHasta, codexSinCupo } from "../electron/cli/pa/cupo-codex.ts";
 import { datoDeFila } from "../electron/cli/pa/dato-medicion.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const BIN = path.join(import.meta.dirname, "..", "electron", "cli", "reparto.ts");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "cupo-codex-"));
+const tmp = carpetaTemporal("cupo-codex-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const AHORA = "2026-11-29T12:00:00Z";

@@ -2,9 +2,8 @@
 // (HILOS_PA) y un motor de mentira en el socket local (HILOS_LOCAL); y su registro en la config de cada motor (electron/mcp-trama-registro.ts).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { PassThrough } from "node:stream";
@@ -18,8 +17,9 @@ import { crearOrquestador } from "../electron/orquestador.ts";
 import { bloqueCodex, registrarEnAgy, registrarEnClaude, registrarEnCodex, registrarEnOpencode, scriptMcpTrama } from "../electron/mcp-trama-registro.ts";
 import { socketMotor } from "../electron/rutas.ts";
 import { archivoMaquinasSudo } from "../electron/sudo-habilitado.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = mkdtempSync(path.join(os.tmpdir(), "mcp-trama-"));
+const raiz = carpetaTemporal("mcp-trama-");
 after(() => rmSync(raiz, { recursive: true, force: true }));
 const SERVIDOR = path.join(import.meta.dirname, "..", "electron", "cli", "mcp-trama.ts");
 const SID = "0b5e8a3c-1d2f-4a6b-9c7d-112233445566";

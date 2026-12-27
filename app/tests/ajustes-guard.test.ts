@@ -2,7 +2,7 @@
 // y todo lo demás (leerlos, respaldarlos, trabajar en un repo que los tiene o en otra casa) pasa. Los comandos son texto: ninguno corre.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import fs, { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { copyFileSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -15,6 +15,7 @@ import { soloPosix } from "./plataforma.ts";
 import { guardiasWorker, separar } from "../../motor/hooks/guardias-worker.mjs";
 // @ts-expect-error módulo .mjs del motor, sin tipos
 import { ajusteQueCambia } from "../../motor/hooks/ajustes-guard.mjs";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
 const win = process.platform === "win32";
@@ -191,7 +192,7 @@ test("en PowerShell, los mismos ajustes", () => {
 });
 
 test("un settings enlazado a un repo de dotfiles está en uso; los hooks enlazados al repo de Trama se editan", { skip: soloPosix("enlaces") }, () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-ajustes-"));
+  const dir = carpetaTemporal("trama-ajustes-");
   try {
     for (const d of [".claude/hooks", "dotfiles", "trama"]) mkdirSync(path.join(dir, d), { recursive: true });
     for (const f of ["dotfiles/settings.json", "trama/latido.sh"]) writeFileSync(path.join(dir, f), "{}");
@@ -226,7 +227,7 @@ test("a un líder se le pide el sí de la persona; un worker que carga el mismo 
 
 test("Trama nunca contesta sola lo que pregunta esta guardia, ni en bypass ni en plan; lo demás sigue igual", () => {
   // El hook sin sus reglas al lado: el otro motivo con el que pregunta.
-  const solo = mkdtempSync(path.join(tmpdir(), "trama-ajustes-solo-"));
+  const solo = carpetaTemporal("trama-ajustes-solo-");
   try {
     copyFileSync(path.join(MOTOR, "hooks", "ajustes-guard.mjs"), path.join(solo, "ajustes-guard.mjs"));
     const bash = { tool_name: "Bash", tool_input: { command: "claude mcp add x -- y" }, cwd: repo };
@@ -267,7 +268,7 @@ test("en bypass, lo que Claude Code no le preguntaría a la persona se frena; el
 });
 
 test("sin sus reglas al lado: en bypass frena lo que Claude Code no preguntaría, y lo demás lo pregunta", () => {
-  const solo = mkdtempSync(path.join(tmpdir(), "trama-ajustes-solo-"));
+  const solo = carpetaTemporal("trama-ajustes-solo-");
   try {
     const hook = path.join(solo, "ajustes-guard.mjs");
     copyFileSync(path.join(MOTOR, "hooks", "ajustes-guard.mjs"), hook);
@@ -300,7 +301,7 @@ test("en bypass, una cuenta agregada y un usuario que se llama trama se frenan i
 });
 
 test("un settings enlazado a los dotfiles se frena en bypass aunque la carpeta se llame trama", { skip: soloPosix("enlaces") }, () => {
-  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "trama-ajustes-")));
+  const dir = realpathSync(carpetaTemporal("trama-ajustes-"));
   try {
     for (const d of [".claude", "trama"]) mkdirSync(path.join(dir, d));
     writeFileSync(path.join(dir, "trama", "settings.json"), "{}");
@@ -312,7 +313,7 @@ test("un settings enlazado a los dotfiles se frena en bypass aunque la carpeta s
 });
 
 test("lo de todos los días pasa sin preguntar nada, en cualquier modo", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-ajustes-diario-"));
+  const dir = carpetaTemporal("trama-ajustes-diario-");
   try {
     mkdirSync(path.join(dir, ".claude"));
     for (const permission_mode of ["bypassPermissions", "auto", "default"]) {
@@ -330,7 +331,7 @@ test("lo de todos los días pasa sin preguntar nada, en cualquier modo", () => {
 });
 
 test("un líder no suma un proceso por herramienta: lo de la terminal y las lecturas lo mira destructive-guard, que ya corría", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-ajustes-lider-"));
+  const dir = carpetaTemporal("trama-ajustes-lider-");
   try {
     const suyo = { HOME: dir, USERPROFILE: dir, LOCALAPPDATA: path.join(dir, "local") };
     const senuelo = path.join(dir, "s.env");

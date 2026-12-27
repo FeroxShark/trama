@@ -1,14 +1,14 @@
 // cli/proyecto-ruta.ts: nombre → carpeta real (exacto, sin mayúsculas, titulo/alias, substring, ambigüedad, ~, archivos suelto). Corre también en Windows.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { main, resolverProyecto } from "../electron/cli/proyecto-ruta.ts";
 import { soloPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 function entorno() {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pr-")));
+  const raiz = realpathSync(carpetaTemporal("pr-"));
   const home = path.join(raiz, "home");
   mkdirSync(home);
   const registry = path.join(raiz, "registry.json");

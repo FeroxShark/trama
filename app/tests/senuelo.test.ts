@@ -2,8 +2,7 @@
 // lo toca queda frenado y anotado, y ni una búsqueda ni un respaldo lo hacen sonar. Todo en una casa de prueba; los comandos son texto.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { leer } from "../electron/salud-eventos.ts";
@@ -12,11 +11,12 @@ import { configTrama, estadoHilos } from "../electron/rutas.ts";
 import { crearAvisoSenuelo } from "../src/aviso-senuelo.ts";
 // @ts-expect-error módulo .mjs del motor, sin tipos
 import { guardiasWorker } from "../../motor/hooks/guardias-worker.mjs";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOOK = path.join(import.meta.dirname, "..", "..", "motor", "hooks", "ajustes-guard.mjs");
 
 function preparar(t: TestContext) {
-  const casa = mkdtempSync(path.join(tmpdir(), "trama-senuelo-"));
+  const casa = carpetaTemporal("trama-senuelo-");
   t.after(() => rmSync(casa, { recursive: true, force: true }));
   const env: Record<string, string> = { HOME: casa, USERPROFILE: casa, LOCALAPPDATA: path.join(casa, "local") };
   assert.equal(crearSenuelo(env), true);
@@ -87,7 +87,7 @@ test("un líder que lo lee también queda frenado y anotado", (t) => {
 });
 
 test("sin señuelo no pasa nada: ni archivo de eventos ni frenos", (t) => {
-  const casa = mkdtempSync(path.join(tmpdir(), "trama-senuelo-"));
+  const casa = carpetaTemporal("trama-senuelo-");
   t.after(() => rmSync(casa, { recursive: true, force: true }));
   const env = { HOME: casa, LOCALAPPDATA: path.join(casa, "local") };
   assert.equal(guardiasWorker("claude", { tool_name: "Bash", tool_input: { command: "cat a.env" }, cwd: casa }, env), null);

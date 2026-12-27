@@ -3,15 +3,15 @@
 // su nombre, y lo que se quita editando `remoto.json` a mano se corta enseguida (un archivo a medio escribir no corta a nadie).
 import { after, test as suelto } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import http from "node:http";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { testPosix as test } from "./plataforma.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -23,7 +23,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-identidad-"));
+const tmp = carpetaTemporal("trama-identidad-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 // El servidor mantiene vivo el proceso: si una prueba falla antes de apagarlo, igual termina (con el código que corresponda).
 // espera-justificada: da tiempo al runner antes de forzar la salida del proceso

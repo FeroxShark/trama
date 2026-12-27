@@ -5,11 +5,12 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -21,7 +22,7 @@ registerHooks({
   },
 });
 
-const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "hilos-reinicio-")));
+const tmp = realpathSync(carpetaTemporal("hilos-reinicio-"));
 const arranques = path.join(tmp, "arranques.jsonl");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 process.env.HILOS_SESIONES = path.join(tmp, "sesiones");

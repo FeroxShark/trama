@@ -2,8 +2,7 @@
 // quién es: el segundo proyecto sale 87 (también con --leer y --aca, que no pasan por el worktree) sin tocar el estado del primero.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { testPosix } from "./plataforma.ts";
@@ -13,8 +12,9 @@ import { cmdHilos } from "../electron/cli/pa/hilos.ts";
 import { lanzarProyecto } from "../electron/cli/pa/orquesta.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
 import { guardarDuenoDelEstado, type Proyecto } from "../electron/cli/pa/worktrees.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-dueno-")));
+const raiz = realpathSync(carpetaTemporal("pa-dueno-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 
 const captura = (): Io & { o: string; e: string } => {

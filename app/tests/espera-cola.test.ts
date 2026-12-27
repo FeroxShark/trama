@@ -3,11 +3,11 @@
 // tests/paridad (lanzar y puestos, contra el bash). Los imports de electron/ van con `.js`: un hook los lleva al `.ts`.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -19,7 +19,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "espera-cola-"));
+const tmp = carpetaTemporal("espera-cola-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 process.env.PA_STATE = path.join(tmp, "pa");
 process.env.HILOS_STATE = path.join(tmp, "estado");

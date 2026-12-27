@@ -5,9 +5,8 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { open } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import {
@@ -20,6 +19,7 @@ import {
   verificarPoliticaJuegoLinux,
 } from "../electron/cli/pa/prioridad.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const raizRepo = path.resolve(import.meta.dirname, "..", "..");
 const TOPE = path.join(raizRepo, "motor", "bin", "trama-tope-juego");
@@ -184,7 +184,7 @@ interface EntornoFalso {
 
 /** PATH aislado (sin `modo` ni `sunshine` reales del host) con `systemctl`, `nproc`, `pgrep` y `ss` falsos. */
 function systemdFalso(t: TestContext, opts: { procReal?: boolean } = {}): EntornoFalso {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "tope-juego-"));
+  const dir = carpetaTemporal("tope-juego-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const bin = path.join(dir, "bin");
   const procDir = path.join(dir, "proc");

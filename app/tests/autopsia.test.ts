@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { cmdEsperar } from "../electron/cli/pa/async.ts";
@@ -8,9 +7,10 @@ import { autopsia } from "../electron/cli/pa/autopsia.ts";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { lanzarClaude, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { plataformaActual } from "../electron/rutas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 function preparar(t: TestContext) {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "pa-autopsia-"));
+  const raiz = carpetaTemporal("pa-autopsia-");
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const ruta = path.join(raiz, "demo");
   mkdirSync(ruta);

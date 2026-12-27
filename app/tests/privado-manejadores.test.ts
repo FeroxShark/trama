@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { crearBloqueo } from "../electron/privado/bloqueo.ts";
@@ -12,6 +11,7 @@ import type { Deps as DepsSesion } from "../electron/privado/sesion.ts";
 import { UNIT_QWEN4_SC } from "../electron/cli/pa/otros-motores.ts";
 import { depsModeloDeVerdad, modeloPrivado, pararModeloPrivado, QWEN4_SC } from "../electron/privado-modelo.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const frase = "frase de ejemplo";
 const id = "01234567-89ab-4def-8123-456789abcdef";
@@ -21,7 +21,7 @@ const cerrada = { ok: false, error: "cerrada" };
 const porDefecto = { bloqueoMin: 15, pantallaNegra: true, local: null };
 
 function preparar(t: TestContext, personalizar?: (deps: Deps & { partes: NonNullable<Deps["partes"]> }) => void) {
-  const raiz = mkdtempSync(join(tmpdir(), "privado-manejadores-"));
+  const raiz = carpetaTemporal("privado-manejadores-");
   const adjuntos = join(raiz, "estado", "adjuntos");
   mkdirSync(adjuntos, { recursive: true });
   const llamadas: unknown[] = [];
@@ -757,7 +757,7 @@ test("ciclo completo con systemctl falso: arrancada por Privado -> stop al bloqu
   const qwenUrl = "http://127.0.0.1:1234";
   for (const yaActiva of [false, true]) {
     await t.test(yaActiva ? "ya activa" : "arrancada por Privado", async (sub) => {
-      const home = mkdtempSync(join(tmpdir(), `privado-ciclo-unit-${yaActiva ? "activa" : "inactiva"}-`));
+      const home = carpetaTemporal(`privado-ciclo-unit-${yaActiva ? "activa" : "inactiva"}-`);
       sub.after(() => rmSync(home, { recursive: true, force: true }));
       const ruta = join(home, "modelos.json");
       writeFileSync(ruta, JSON.stringify({ version: 1, locales: [] }));

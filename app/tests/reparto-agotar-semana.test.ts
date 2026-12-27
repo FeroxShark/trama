@@ -4,13 +4,13 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 process.env.REPARTO_AA_SUPLEMENTO = "0";
 const REPARTO_TS = path.join(import.meta.dirname, "..", "electron", "cli", "reparto.ts");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-agotar-semana-"));
+const tmp = carpetaTemporal("reparto-agotar-semana-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const AHORA = "2026-11-22T12:00:00Z";
 const H5 = "2026-11-22T15:00:00Z";
@@ -36,22 +36,22 @@ function correr(args: string[], cupos: object, estado: string) {
 const hastaDe = (r: { stdout: string; stderr: string }) => /agotado hasta (\S+)/.exec(r.stdout)?.[1] ?? r.stderr;
 
 test("semana llena y 5 h libre: la marca dura hasta el reinicio semanal", () => {
-  const e = mkdtempSync(path.join(tmp, "e-"));
+  const e = carpetaTemporal("e-", tmp);
   assert.equal(hastaDe(correr(["--agotar", "gemini-4-neon"], google(0.1, 1), e)), H7);
 });
 
 test("semana llena y 5 h llena: dura hasta la más tardía", () => {
-  const e = mkdtempSync(path.join(tmp, "e-"));
+  const e = carpetaTemporal("e-", tmp);
   assert.equal(hastaDe(correr(["--agotar", "gemini-4-neon"], google(1, 1), e)), H7);
 });
 
 test("sólo la de 5 h llena: dura hasta ese reinicio", () => {
-  const e = mkdtempSync(path.join(tmp, "e-"));
+  const e = carpetaTemporal("e-", tmp);
   assert.equal(hastaDe(correr(["--agotar", "gemini-4-neon"], google(1, 0.2), e)), H5);
 });
 
 test("con la marca vigente, --cupos da llena sólo la ventana que causó el corte y conserva lo medido de la semanal", () => {
-  const e = mkdtempSync(path.join(tmp, "e-"));
+  const e = carpetaTemporal("e-", tmp);
   const cupos = google(0.1, 0.5);
   assert.equal(correr(["--agotar", "gemini-4-neon", "--hasta", "2026-11-22T14:00:00Z"], cupos, e).status, 0);
   const j = JSON.parse(correr(["--cupos", "--json"], cupos, e).stdout);

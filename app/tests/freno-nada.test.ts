@@ -1,11 +1,11 @@
 // `frenoEsNada` (decision-nada.ts): un FRENÓ «nada. <explicación>» no dispara autopsia ni aviso de frenado.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { frenoEsNada } from "../electron/cli/pa/decision-nada.ts";
 import { guardarAutopsia } from "../electron/cli/pa/resultado-lanzar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 test("frenoEsNada: «nada» + puntuación + explicación sin pendientes es nada", () => {
   for (const s of [
@@ -36,7 +36,7 @@ test("frenoEsNada: lo que deja algo pendiente o no empieza con «nada» sigue si
 });
 
 test("guardarAutopsia: «FRENÓ: nada. …» con rc=0 no escribe autopsia; «FRENÓ: me falta la contraseña» sí", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "freno-nada-"));
+  const dir = carpetaTemporal("freno-nada-");
   const probar = async (freno: string, id: string) => {
     const out = path.join(dir, `${id}.json`);
     const result = `RESULTADO: hecho.\nARCHIVOS: ninguno\nDECISION: nada\nSIGUE: nada\nFRENÓ: ${freno}`;

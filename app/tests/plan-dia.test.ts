@@ -3,11 +3,12 @@
 // en los dos lados (núcleo, preload, contrato y windows/src/canales.json).
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -19,7 +20,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-plan-dia-"));
+const tmp = carpetaTemporal("hilos-plan-dia-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const casaReal = os.homedir();

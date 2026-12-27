@@ -2,11 +2,11 @@
 // preferencias.json (que una corrida de prueba nunca la abra sola) y que `excluir` / `permitir_max` viajen por modelos.json sin pisar nada.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -23,7 +23,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-bienvenida-"));
+const tmp = carpetaTemporal("hilos-bienvenida-");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 for (const k of ["HILOS_BENCH", "HILOS_CAPTURA", "HILOS_CAPTURA_PNG", "HILOS_PRUEBA", "HILOS_GUION", "HILOS_FIXTURES"]) delete process.env[k];
 after(() => rmSync(tmp, { recursive: true, force: true }));

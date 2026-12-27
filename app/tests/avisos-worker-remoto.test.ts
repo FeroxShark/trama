@@ -9,9 +9,9 @@ import type { AvisoRemoto } from "../electron/workers-remotos.ts";
 import { crearCola } from "../electron/cola.ts";
 import { guardarResultadoRemoto } from "../electron/avisos-worker-disco.ts";
 import { recortarResultado } from "../electron/workers-remotos.ts";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const JEFE = "5a1f0c1d-0000-4000-8000-00000000c01a";
 const CORRIDA = "20261211-101500-123456789";
@@ -225,7 +225,7 @@ test("en la máquina que ejecuta, un worker con jefe remoto no le avisa a un lí
 });
 
 test("un resultado largo de otra máquina llega con RESULTADO y la ruta donde quedó entero; uno corto no deja archivo", async () => {
-  const carpeta = mkdtempSync(path.join(os.tmpdir(), "resultados-remotos-"));
+  const carpeta = carpetaTemporal("resultados-remotos-");
   try {
     const t = arrancar({ cola: null, avisos: null }, { proc: true }, PRENDIDO, path.join(carpeta, "r"));
     const largo = `RESULTADO: ${"palabra ".repeat(3000)}\nVERIFICACION: npm test\nDECISION: nada`;

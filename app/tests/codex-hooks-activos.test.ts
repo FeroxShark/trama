@@ -2,8 +2,7 @@
 // y preservación + remapeo de esa confianza dentro del CODEX_HOME temporal de un preset.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -23,6 +22,7 @@ import { prologo } from "../electron/cli/pa/entorno.ts";
 import { armarLanzamiento, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { aislarSkills, ejecutarOtro } from "../electron/cli/pa/otros-motores.ts";
 import { presetsFabrica } from "../electron/presets-tipos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const mudo = { out: () => {}, err: () => {} };
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -30,7 +30,7 @@ const GUARDIA_REAL = path.join(REPO, "motor", "hooks", "guardias-worker.mjs");
 const REGISTRAR_REAL = path.join(REPO, "motor", "hooks", "registrar-guardia-codex.mjs");
 
 function crearCasa(t: TestContext) {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "codex-hooks-"));
+  const raiz = carpetaTemporal("codex-hooks-");
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const claude = path.join(raiz, "claude");
   for (const s of ["taste-skill", "otra"]) {

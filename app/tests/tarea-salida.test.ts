@@ -2,13 +2,13 @@
 // salida de tareas del harness (`<tmp>/claude-<uid>/<cwd>/<sid>/tasks/<id>.output`), con los enlaces resueltos antes de validar.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync, symlinkSync, truncateSync, writeFileSync, writeSync } from "node:fs";
-import os from "node:os";
+import { closeSync, mkdirSync, openSync, rmSync, symlinkSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { colaDeBytes, esSalidaDeTarea, LINEAS_SALIDA, leerSalidaTarea, limpiarSalida, TOPE_SALIDA } from "../electron/tarea-salida.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Un temporal propio hace de `os.tmpdir()`: el harness escribiría en <tmp>/claude-1000/….
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-salida-"));
+const tmp = carpetaTemporal("trama-salida-");
 process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
 const tareas = path.join(tmp, "claude-1000", "-home-ana-proyecto", "sid-1", "tasks");
 mkdirSync(tareas, { recursive: true });
@@ -68,7 +68,7 @@ test("limpia las secuencias ANSI y las barras de progreso con \\r", () => {
 });
 
 test("rutas rechazadas: ../, fuera del temporal, sin tasks/, otra extensión, relativas y no-cadenas", async () => {
-  const afuera = path.join(mkdtempSync(path.join(os.tmpdir(), "trama-salida-fuera-")), "secreto.txt");
+  const afuera = path.join(carpetaTemporal("trama-salida-fuera-"), "secreto.txt");
   writeFileSync(afuera, "contraseña");
   process.on("exit", () => rmSync(path.dirname(afuera), { recursive: true, force: true }));
   const buena = salida("buena", "hola\n");
@@ -96,7 +96,7 @@ test("rutas rechazadas: ../, fuera del temporal, sin tasks/, otra extensión, re
 });
 
 test("un enlace simbólico se resuelve antes de validar: no sirve para leer otro archivo", async () => {
-  const dirFuera = mkdtempSync(path.join(os.tmpdir(), "trama-salida-ln-"));
+  const dirFuera = carpetaTemporal("trama-salida-ln-");
   process.on("exit", () => rmSync(dirFuera, { recursive: true, force: true }));
   writeFileSync(path.join(dirFuera, "secreto.txt"), "contraseña");
   writeFileSync(path.join(dirFuera, "otro.output"), "contraseña");

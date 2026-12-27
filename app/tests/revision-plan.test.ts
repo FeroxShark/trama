@@ -2,7 +2,7 @@
 // revisores permitidos y la orquestación de punta a punta con un revisor simulado (sin gastar cupo).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, existsSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, existsSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { crearCola, type Encolado } from "../electron/cola.ts";
@@ -13,6 +13,7 @@ import { esperarHasta } from "./esperar.ts";
 import { matarArbol } from "../electron/procesos.ts";
 import { esfuerzosDeRevisor } from "../src/hilo/esfuerzo-revisor.ts";
 import { effortApagado, effortsPermitidosDe, esfuerzosRevisor, ADJUNTO_BYTES, ADJUNTOS_MAX, ADJUNTOS_TOTAL, archivosDelPlan, rutasDelPlan, leerMensajeRevision, mensajeParaLider, parsearRevision, promptRevisor, revisarPlan, revisoresPermitidos, respuestaDeAgy, type DepsRevision } from "../electron/revision-plan.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const RESPUESTA = "## Qué está bien\n- El orden\n\n## Riesgos y huecos\n- Falta un test\n\n## Mejoras concretas\n- Agregar el test\n\n## Plan mejorado\n1. Test\n2. Código\n";
 
@@ -130,7 +131,7 @@ test("archivosDelPlan: sólo lo que está dentro del proyecto, con topes y sin s
 });
 
 test("archivosDelPlan: un enlace simbólico hacia afuera no se lee, y credenciales, llaves y secretos tampoco (B027)", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-adj-"));
+  const dir = carpetaTemporal("trama-adj-");
   try {
     const afuera = path.join(dir, "afuera");
     const proyecto = path.join(dir, "proyecto");
@@ -367,7 +368,7 @@ test("el lector del stream de codex: comandos y búsquedas son pasos, el mensaje
 });
 
 test("correrRevisor con ChatGPT: codex exec en sólo lectura, sin claves de OpenAI en el entorno del hijo, y la revisión llega al líder con su marca", noWin, async () => {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "revisor-codex-"));
+  const tmp = carpetaTemporal("revisor-codex-");
   const log = path.join(tmp, "codex.log");
   const antes = { ...process.env };
   Object.assign(process.env, { HILOS_CODEX: FALSO_CODEX, HILOS_STATE: tmp, TRAMA_FALSO_LOG: log, TRAMA_FALSO_MS: "5", OPENAI_API_KEY: "sk-no", CODEX_API_KEY: "sk-no" });
@@ -398,13 +399,17 @@ test("correrRevisor con ChatGPT: codex exec en sólo lectura, sin claves de Open
 
 test("correrRevisor con ChatGPT: si codex sale con error sin respuesta, el fallo se dice en palabras simples", noWin, async () => {
   const antes = process.env.HILOS_CODEX;
+  const estadoAntes = process.env.HILOS_STATE;
   process.env.HILOS_CODEX = FALSO_CODEX;
+  process.env.HILOS_STATE = carpetaTemporal("revisor-codex-estado-"); // ahí guarda sus conversaciones el falso
   try {
     // «morite» en el pedido hace que el codex falso escriba en stderr y salga con 1 sin responder.
     await assert.rejects(correrRevisor("codex:gpt-6.1-sol", "low", "morite", os.tmpdir()), /i18n:main\.revisorFalloDetalle.*ChatGPT/s);
   } finally {
     if (antes === undefined) delete process.env.HILOS_CODEX;
     else process.env.HILOS_CODEX = antes;
+    if (estadoAntes === undefined) delete process.env.HILOS_STATE;
+    else process.env.HILOS_STATE = estadoAntes;
   }
 });
 
@@ -481,7 +486,7 @@ test("cancelar al revisor: sale en su propio grupo y, si ignora el TERM, recibe 
 });
 
 test("Claude llega al tope de turnos: con las secciones escritas se aprovecha; sin ellas el error es un texto traducible (B030)", noWin, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-maxturns-"));
+  const dir = carpetaTemporal("trama-maxturns-");
   const antes = process.env.HILOS_CLAUDE;
   try {
     const falso = (nombre: string, texto: string) => {

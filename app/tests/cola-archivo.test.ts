@@ -3,14 +3,14 @@
 // la cola vacía (la cola nunca se pierde), y si la carga falla, la promesa no queda rechazada para siempre.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { crearCola, type Encolado } from "../electron/cola.ts";
 import { crearLecturaCola } from "../electron/cola-lectura.ts";
 import { nombreDeRespaldo, respaldarCola, selloDeRespaldo } from "../electron/cola-respaldo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const nuevaCasa = () => mkdtempSync(path.join(os.tmpdir(), "trama-cola-archivo-"));
+const nuevaCasa = () => carpetaTemporal("trama-cola-archivo-");
 
 test("el respaldo de la cola: se copia a `cola.json.bak-<fecha>` y el original queda", async () => {
   const casa = nuevaCasa();

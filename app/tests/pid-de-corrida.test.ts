@@ -2,8 +2,7 @@
 // `pa --parar` no puede señalar a esos dos (regresión del port: `kill -0` y /proc/<n>/stat dan "vivo" con un TID).
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { esperarHasta } from "./esperar.ts";
@@ -13,6 +12,7 @@ import { main } from "../electron/cli/pa/cli.ts";
 import { corridaEnCola } from "../electron/cli/pa/corridas.ts";
 import type { Env, Io } from "../electron/cli/pa/entorno.ts";
 import { deps as depsReales } from "../electron/cli/pa.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const node = process.execPath;
 const hijos: ChildProcess[] = [];
@@ -49,7 +49,7 @@ async function conHilo(): Promise<{ h: ChildProcess; tid: number }> {
 }
 
 function carpeta() {
-  const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pid-de-corrida-")));
+  const dir = realpathSync(carpetaTemporal("pid-de-corrida-"));
   return { dir, pid: (id: string) => path.join(dir, `${id}.pid`) };
 }
 const escribirPid = (f: string, pid: number, haceMs = 0) => {
@@ -132,7 +132,7 @@ testPosix("corridaEnCola: .listo o .entregado la dan por terminada aunque el nú
 // ---------------------------------------------------------------- pa --parar
 
 function sandbox() {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pid-parar-")));
+  const raiz = realpathSync(carpetaTemporal("pid-parar-"));
   const home = path.join(raiz, "home");
   const proyecto = path.join(raiz, "demo");
   const estado = path.join(raiz, "estado");

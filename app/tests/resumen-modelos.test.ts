@@ -5,18 +5,18 @@
 import { test, after } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import os from "node:os";
 import path from "node:path";
 import { esperarHasta } from "./esperar.ts";
 import { destinoShimTrama, programaRefresco } from "../../motor/hooks/resumen-modelos.mjs";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const RAIZ = path.resolve(import.meta.dirname, "..", "..");
 const HOOK = path.join(RAIZ, "motor", "hooks", "resumen-modelos.mjs");
 const REPARTO = path.join(RAIZ, "motor", "bin", "reparto");
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "resumen-modelos-"));
+const tmp = carpetaTemporal("resumen-modelos-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const home = path.join(tmp, "home");

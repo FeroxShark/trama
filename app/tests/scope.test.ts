@@ -5,13 +5,13 @@ import { testPosix as test } from "./plataforma.ts";
 import { after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { enScope, hayMuertePorMemoria, murioPorMemoria, SLICE_CHATS, SLICE_PA, unidadNueva, unidadPropia } from "../electron/scope.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const ENV = { PATH: process.env.PATH };
 const base = { unidad: "trama-chat-x.scope", slice: SLICE_CHATS, env: ENV, propio: {} };
@@ -36,7 +36,7 @@ test("fuera de Linux, con PA_SIN_SLICE=1 o si el programa no existe se lanza com
 });
 
 test("sin systemd de usuario el programa corre igual: mismo pid, stdin, argumentos y código de salida", async () => {
-  const bin = mkdtempSync(path.join(os.tmpdir(), "scope-bin-"));
+  const bin = carpetaTemporal("scope-bin-");
   for (const [nombre, cuerpo] of [["falla", "exit 1"]] as const) {
     mkdirSync(path.join(bin, nombre));
     writeFileSync(path.join(bin, nombre, "busctl"), `#!/bin/sh\necho ruido; echo ruido >&2\n${cuerpo}\n`);
@@ -135,7 +135,7 @@ test("real: muere sólo el scope del que come memoria, el hermano sigue, y se sa
 });
 
 test("real: el pa --async que lanza un chat sigue vivo cuando matan el scope de ese chat", REAL, async () => {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-scope-pa-")));
+  const raiz = realpathSync(carpetaTemporal("trama-scope-pa-"));
   const dir = path.join(raiz, "estado", "demo");
   mkdirSync(dir, { recursive: true });
   const el = (f: string) => JSON.stringify(new URL(`../electron/cli/pa/${f}`, import.meta.url).href);
@@ -185,7 +185,7 @@ test("real: un chat nace en su scope con lo que lanza; si el sistema lo mata por
       return next(spec, ctx);
     },
   });
-  const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-scope-")));
+  const tmp = realpathSync(carpetaTemporal("trama-scope-"));
   Object.assign(process.env, {
     HILOS_STATE: path.join(tmp, "estado"), HILOS_SESIONES: path.join(tmp, "sesiones"), CLAUDE_CONFIG_DIR: path.join(tmp, "claude"),
     PA_STATE: path.join(tmp, "pa"), PROYECTOS_REGISTRY: path.join(tmp, "registry.json"), TRAMA_FALSO_MS: "20",

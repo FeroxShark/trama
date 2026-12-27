@@ -1,13 +1,13 @@
 // El resumen de "seguir con otro modelo" (electron/resumen-traspaso.ts): sale del transcript con objetivo, archivos, decisiones, estado y
 // qué sigue; ignora subagentes y ruido del sistema; respeta el tope y se puede leer de un archivo.
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { extraerDatos, extraerDatosDeMensajes, resumenDeMensajes, resumenDeTranscript, resumenTraspaso, TOPE_RESUMEN } from "../electron/resumen-traspaso.ts";
 import { aplicarCortes, unirConvs } from "../electron/relevo-motor.ts";
 import { convNueva } from "../electron/lider-arma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const usuario = (content: unknown, extra: object = {}) => JSON.stringify({ type: "user", message: { role: "user", content }, ...extra });
 const asistente = (content: unknown[], extra: object = {}) => JSON.stringify({ type: "assistant", message: { role: "assistant", content }, ...extra });
@@ -79,7 +79,7 @@ test("resumenTraspaso: respeta el tope aunque haya cientos de archivos y mensaje
 });
 
 test("resumenDeTranscript: lee el archivo con el lector incremental; sin archivo o vacío da null", async () => {
-  const d = mkdtempSync(path.join(os.tmpdir(), "trama-traspaso-"));
+  const d = carpetaTemporal("trama-traspaso-");
   const f = path.join(d, "s.jsonl");
   writeFileSync(f, `${TRANSCRIPT.join("\n")}\n`);
   const t = await resumenDeTranscript(f, { tope: 3000 });

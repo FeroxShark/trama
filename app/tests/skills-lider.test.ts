@@ -1,12 +1,12 @@
 // Las skills que un líder casi no usa van en «sólo nombre» (electron/skills-lider.ts): la elección sale del uso real, la persona manda y
 // cada chat lleva siempre la misma lista.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { guardarApagados, settingsLider } from "../electron/apagados.ts";
 import { archivoConfigSkills, ajustesDeClaude, archivoUsoSkills, pocoUsadas, refrescarUsoSkills, skillsDeLider, usoDeConsulta } from "../electron/skills-lider.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const pieza = (nombre: string, sesiones: number, usos: number, clase = "skill") => ({ clase, nombre, sesiones, usos });
 const CONSULTA = {
@@ -20,7 +20,7 @@ const CONSULTA = {
 };
 
 function armar(t: TestContext) {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "skills-lider-"));
+  const raiz = carpetaTemporal("skills-lider-");
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const [estado, dir, claude] = ["estado", "config", "claude"].map((n) => path.join(raiz, n)) as [string, string, string];
   for (const d of [estado, dir, claude]) mkdirSync(d);

@@ -5,12 +5,12 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { main } from "../electron/cli/tablero.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const TMP = mkdtempSync(path.join(os.tmpdir(), "tablero-probar-"));
+const TMP = carpetaTemporal("tablero-probar-");
 after(() => rmSync(TMP, { recursive: true, force: true }));
 const REPO = path.join(TMP, "demo");
 mkdirSync(REPO);

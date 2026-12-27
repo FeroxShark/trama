@@ -5,12 +5,12 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const REPARTO = path.join(import.meta.dirname, "..", "..", "motor", "bin", "reparto");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-paralelo-"));
+const tmp = carpetaTemporal("reparto-paralelo-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const QUOTA = JSON.stringify({ command: { data: { groups: [{ name: "Gemini 4 Argon", buckets: [{ window: "weekly", remaining_fraction: 0.37, reset_time: "2099-01-01T00:00:00Z" }] }] } } });

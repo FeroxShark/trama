@@ -3,7 +3,7 @@
 // las marcas de los 429 y cómo lo dicen la barra y Plan y cupos (siempre con texto, no sólo color). Sin opencode ni red.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { anotarPedidos, archivoPedidos, cuentaPedidos, leerPedidos, suscripcionOpencode, ventanaActual, VENTANA_OC_S } from "../electron/opencode-pedidos.ts";
@@ -18,8 +18,9 @@ import { nombreGrupoCorto } from "../src/barra/cuposNombres.ts";
 import { filasDeCupos } from "../src/datos/cuentas.ts";
 import { cambiarIdioma } from "../src/i18n/index.ts";
 import type { Uso } from "../src/datos/contrato.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "oc-ped-"));
+const tmp = carpetaTemporal("oc-ped-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const carpeta = () => {

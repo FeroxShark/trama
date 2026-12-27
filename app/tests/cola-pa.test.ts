@@ -1,16 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { completarCola, conLider, jefeDeCorrida, tareaDeArgv } from "../electron/cola-pa.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const ID = "20261014-213605-613661";
 const MUERTO = "20261014-213511-587917";
 
 /** Un `$PA_STATE` y un `/proc` de mentira: lo que `pa` deja de un worker en cola. */
 function armar() {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "cola-pa-"));
+  const raiz = carpetaTemporal("cola-pa-");
   const proc = path.join(raiz, "proc");
   mkdirSync(path.join(raiz, "atlas"), { recursive: true });
   mkdirSync(path.join(proc, "4242"), { recursive: true });

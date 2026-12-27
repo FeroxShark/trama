@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { inventario, type Rutas } from "../electron/conectores-claude.ts";
 import { CATALOGOS_CONOCIDOS, agregarCatalogo, estadoCatalogos, instalarPlugin, normalizarRepo, quitarPlugin, resolverClaude, type DepsPlugins, type Salida } from "../electron/plugins-claude.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const escribir = (ruta: string, x: unknown) => {
   mkdirSync(path.dirname(ruta), { recursive: true });
@@ -13,7 +13,7 @@ const escribir = (ruta: string, x: unknown) => {
 
 /** Un home inventado con un catálogo agregado (`anthropic-agent-skills`) y una cuenta de claude.ai sincronizada. */
 function armar() {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "plugins-"));
+  const raiz = carpetaTemporal("plugins-");
   const home = path.join(raiz, "ana");
   const rutas: Rutas = { home, claude: path.join(home, ".claude"), claudeJson: path.join(home, ".claude.json"), registro: path.join(raiz, "registry.json") };
   const mercado = path.join(rutas.claude, "plugins", "marketplaces", "anthropic-agent-skills");

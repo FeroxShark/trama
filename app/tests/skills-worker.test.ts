@@ -2,8 +2,7 @@
 // `--settings` y el argv que salen para cada uno.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { prologo } from "../electron/cli/pa/entorno.ts";
@@ -14,6 +13,7 @@ import type { Reparto } from "../electron/cli/pa/programas.ts";
 import { descripcionDe, INCLUIDAS_DISENO, INCLUIDAS_SIN_USO, instaladasNombradas, inventarioSkills, nombreDe, skillsNombradas } from "../electron/cli/pa/skills-worker.ts";
 import { presetsFabrica } from "../electron/presets-tipos.ts";
 import { configTrama } from "../electron/rutas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const escribir = (f: string, t: string) => {
   mkdirSync(path.dirname(f), { recursive: true });
@@ -23,7 +23,7 @@ const skill = (dir: string, d: string, nombre = path.basename(dir)) => escribir(
 
 /** Una máquina de mentira: skills propias, un comando, sincronizadas de claude.ai, cuatro plugins y un repo con la suya. */
 function armar(t: TestContext) {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "skills-worker-"));
+  const raiz = carpetaTemporal("skills-worker-");
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const claude = path.join(raiz, "claude");
   const repo = path.join(raiz, "repo");

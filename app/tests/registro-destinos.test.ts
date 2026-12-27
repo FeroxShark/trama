@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // El registry de mentira, antes de importar (registro.ts lee la ruta al cargar).
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-destinos-"));
+const tmp = carpetaTemporal("hilos-destinos-");
 for (const d of ["zeta", "Alfa", "viejo", "uno", "dos"]) mkdirSync(path.join(tmp, d));
 mkdirSync(path.join(tmp, "x", "pa", "worktrees", "ramita"), { recursive: true });
 writeFileSync(path.join(tmp, "uno", "shell.qml"), "");

@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { almacenTitulos, decidirTitulo } from "../electron/titulo-estable.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const PRIMERO = "Abrir Blender y revisar el modelo del barco que quedó a medias";
 const escribir = (a: string, t: string) => writeFile(a, t);
 const sinTema = { custom: null, primero: null };
 
 async function carpeta<T>(f: (ruta: string) => Promise<T>) {
-  const d = await mkdtemp(path.join(os.tmpdir(), "titulos-"));
+  const d = carpetaTemporal("titulos-");
   try {
     return await f(path.join(d, "titulos-fijos.json"));
   } finally {

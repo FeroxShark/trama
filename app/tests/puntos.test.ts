@@ -2,14 +2,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { antes, cambios, despues, dif, lista, raizDe, volver } from "../electron/puntos.ts";
 import { zonaRemota } from "../electron/zona-remota.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // `.native`: en Windows da el nombre largo (git lo devuelve así), no el corto 8.3 del tmp del runner.
-const tmp = () => realpathSync.native(mkdtempSync(path.join(os.tmpdir(), "trama-test-puntos-")));
+const tmp = () => realpathSync.native(carpetaTemporal("trama-test-puntos-"));
 const g = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, encoding: "utf8" });
 
 function repo() {

@@ -3,11 +3,11 @@
 import { test } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -19,7 +19,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-arranque-"));
+const tmp = carpetaTemporal("hilos-arranque-");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 const FALSO = path.join(import.meta.dirname, "..", "scripts", "claude-falso.mjs");
 const { crearArranque, usoDe, partesDe } = await import("../electron/arranque.ts");

@@ -5,15 +5,15 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import type { FilaTabla } from "../electron/reparto-tabla.ts";
 import { datosPlanes, planClaudeDetectado, refrescarPlanes, rutaCachePlanes, rutaCredencialesClaude, vistaPlanes, VIGENCIA_PLANES_MS, type FetchPlanes } from "../electron/costo-planes.ts";
 import { contextoPlanes, conPunto, idBase, idPriors, planCorto, planDeClaude, planEfectivo, planesDe, ratioDeFila, validarPriors, type DatosPriors } from "../electron/costo-planes-texto.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Lo de src/ se importa sin extensión (como en Vite).
 registerHooks({
@@ -28,7 +28,7 @@ registerHooks({
 const { paresDe, dominados, costoDe } = await import("../src/paneles/efforts-dominados.ts");
 const { borradorDe } = await import("../src/paneles/modelos-borrador.ts");
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "planes-"));
+const tmp = carpetaTemporal("planes-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const ruta = () => path.join(tmp, `c${n++}`, "costo-planes.json");

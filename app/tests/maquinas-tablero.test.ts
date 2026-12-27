@@ -7,11 +7,11 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -27,7 +27,7 @@ const raiz = path.join(import.meta.dirname, "..");
 // El `tablero` del repo (motor/bin/tablero), nunca el instalado en la máquina: scripts/test.mjs pone HILOS_TABLERO con el
 // del PATH, así que no se lee. `TRAMA_TABLERO_MOTOR` lo puede cambiar.
 const bin = process.env.TRAMA_TABLERO_MOTOR || path.join(raiz, "..", "motor", "bin", "tablero");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-maq-tablero-"));
+const tmp = carpetaTemporal("hilos-maq-tablero-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const entorno = (quien: string) => ({
   HILOS_STATE: path.join(tmp, quien, "estado"),

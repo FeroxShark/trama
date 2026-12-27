@@ -2,7 +2,7 @@
 // git.mjs) tienen que bloquear y dejar pasar lo mismo; y `conShims` arma el PATH de cada plataforma.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -11,6 +11,7 @@ import { codexShims, dshCorrer, opencodeCorrer } from "../electron/cli/pa/motore
 import { conShims } from "../electron/cli/pa/motores/llamada.ts";
 // @ts-expect-error módulo .mjs del motor, sin tipos
 import { buscarReal, guardiaCargo, guardiaGit, subcomandoGit } from "../../motor/codex/bin/guardias.mjs";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const BIN = fileURLToPath(new URL("../../motor/codex/bin/", import.meta.url));
 const enWindows = process.platform === "win32";
@@ -75,7 +76,7 @@ test("subcomandoGit salta las opciones globales con valor", () => {
 
 /** Una carpeta con un git y un cargo falsos que imprimen sus argumentos y salen con 7. */
 function conFalsos(f: (d: string) => void) {
-  const d = mkdtempSync(path.join(os.tmpdir(), "guardias-"));
+  const d = carpetaTemporal("guardias-");
   try {
     for (const n of ["git", "cargo"]) {
       if (enWindows) writeFileSync(path.join(d, `${n}.cmd`), `@echo off\r\necho FALSO-${n} %*\r\nexit /b 7\r\n`);
@@ -122,7 +123,7 @@ test("cargo.mjs: lo bloqueado sale con 2; lo permitido llega al cargo de verdad 
 
 test("sin el binario de verdad en el PATH sale con 127 y lo dice", () =>
   conFalsos((d) => {
-    const vacio = mkdtempSync(path.join(os.tmpdir(), "guardias-vacio-"));
+    const vacio = carpetaTemporal("guardias-vacio-");
     try {
       const r = spawnSync(process.execPath, [path.join(BIN, "git.mjs"), "status"], { encoding: "utf8", env: { ...process.env, PATH: `${BIN}${path.delimiter}${vacio}` }, windowsHide: true });
       assert.equal(r.status, 127);

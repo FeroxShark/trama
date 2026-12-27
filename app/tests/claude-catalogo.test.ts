@@ -1,14 +1,15 @@
 // El catálogo de modelos de la cuenta de Claude (electron/claude-catalogo.ts): se lee del caché del `claude`, nunca se escribe.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { modelosClaudeCuenta } from "../electron/claude-catalogo.ts";
 import { defDe, ponerConfig, TABLA } from "../src/hilo/modelos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const caso = (f: (home: string, dir: string) => void) => {
-  const home = mkdtempSync(path.join(os.tmpdir(), "trama-cat-"));
+  const home = carpetaTemporal("trama-cat-");
   try {
     const dir = path.join(home, ".claude", "cache", "model-catalog");
     mkdirSync(dir, { recursive: true });

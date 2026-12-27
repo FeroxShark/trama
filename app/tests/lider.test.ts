@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -38,6 +38,7 @@ import {
   type Evento,
   type Guardado,
 } from "../electron/lider-arma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const SID = "36ac312b-6241-4230-b3b3-c3decacc39c0";
 const HOME = "/home/ana";
@@ -341,7 +342,7 @@ test("transcript: como pa --hilo (texto de usuario, mismo mensaje junto, sin sub
 });
 
 test("claude falso: un turno por stdin sale como deltas, mensaje y fin; el interrupt corta", { skip: soloPosix("rutas y PATH de Linux; claude falso por shebang") }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "lider-"));
+  const dir = carpetaTemporal("lider-");
   const log = path.join(dir, "log");
   const argv = argvLider({ modelo: "claude-sonnet-5-5", effort: "high", sid: SID, nombre: "trama-0a1b", resume: false });
   const p = spawn(process.execPath, [FALSO, ...argv], {
@@ -517,7 +518,7 @@ test("modoPrevio: se anota al entrar en plan, se borra al salir y sobrevive a re
 });
 
 test("claude falso (B13): set_permission_mode a plan, ExitPlanMode → negar sigue en plan, aprobar vuelve a bypass", async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "lider-"));
+  const dir = carpetaTemporal("lider-");
   const argv = argvLider({ modelo: "claude-sonnet-5-5", effort: "medium", sid: SID, nombre: "trama-0a1b", resume: false, modo: "bypassPermissions" });
   const p = spawn(process.execPath, [FALSO, ...argv], { cwd: dir, env: entornoLider({ ...process.env, TRAMA_FALSO_MS: "5" }, os.homedir()) as NodeJS.ProcessEnv });
   const eventos: Evento[] = [];

@@ -2,15 +2,15 @@
 // principal, nunca al tree principal (salvo con --aca). Pasa por `pa` entero, con el motor de mentira.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after } from "node:test";
 import { main, type Deps } from "../electron/cli/pa/cli.ts";
 import { lanzarProyecto } from "../electron/cli/pa/orquesta.ts";
 import { testPosix as test } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "seguir-integrada-")));
+const raiz = realpathSync(carpetaTemporal("seguir-integrada-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 let seq = 0;
 

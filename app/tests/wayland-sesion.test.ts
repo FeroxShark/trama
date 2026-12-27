@@ -1,13 +1,13 @@
 // Trama elige Wayland nativo aunque el proceso que la lanza no traiga WAYLAND_DISPLAY (electron/wayland.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { rmSync, writeFileSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { aplicarWayland, resolverWayland } from "../electron/wayland.ts";
 import { soloPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Sockets falsos: un «socket» es lo que dice esSocket; el listado es lo que hay en el directorio.
 const sesion = (sockets: string[], extra: NodeJS.ProcessEnv = {}) => {
@@ -56,7 +56,7 @@ test("sin XDG_RUNTIME_DIR: cae en /run/user/<uid>", () => {
 });
 
 test("aplicarWayland exporta WAYLAND_DISPLAY sobre un socket real", { skip: soloPosix("el socket de Wayland es un socket Unix en un archivo; en Windows no existe") }, async () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "tw-"));
+  const dir = carpetaTemporal("tw-");
   const srv = createServer();
   await new Promise<void>((ok) => srv.listen(path.join(dir, "wayland-7"), ok));
   try {
@@ -70,7 +70,7 @@ test("aplicarWayland exporta WAYLAND_DISPLAY sobre un socket real", { skip: solo
 });
 
 test("aplicarWayland sin socket real: no exporta y no fuerza", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "tw-"));
+  const dir = carpetaTemporal("tw-");
   try {
     writeFileSync(path.join(dir, "wayland-3"), "no es un socket");
     const env: NodeJS.ProcessEnv = { XDG_RUNTIME_DIR: dir, DISPLAY: ":99" };
@@ -88,7 +88,7 @@ test("WAYLAND_DISPLAY absoluto tiene prioridad sobre otro socket de la sesión",
 });
 
 test("lanzador y app descartan una pantalla absoluta vieja y respetan la existente", { skip: soloPosix("el lanzador de Linux usa sh") }, () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "tw-absoluto-"));
+  const dir = carpetaTemporal("tw-absoluto-");
   const socket = path.join(dir, "wayland-0");
   // El predicado de socket se inyecta tanto en TS como en sh: no hace falta un compositor.
   writeFileSync(socket, "socket falso");

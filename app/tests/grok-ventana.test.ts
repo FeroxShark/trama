@@ -4,9 +4,8 @@ import { after } from "node:test";
 import nodeTest from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { correrReal, deAUno, estadoCuentas, sondearGrok, type Deps, type Salida } from "../electron/cuentas.ts";
@@ -18,6 +17,7 @@ import { SOLO_VENTANA, SOLO_VENTANA_LOCAL } from "../electron/canales/contrato.t
 import { esGrok, validarConfig, leerConfig } from "../electron/modelos-tipos.ts";
 import { loginGrokValido } from "../src/datos/grok.ts";
 import { esperarHasta as esperar } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // En src/ los imports no llevan extensión (los resuelve Vite): acá se los lleva al .ts.
 registerHooks({
@@ -35,7 +35,7 @@ const { grupoDe, reglaQueExcluye } = await import("../src/paneles/modelos-worker
 const esperarHasta = (f: () => boolean) => esperar(f, { tope: 20_000 });
 
 const FALSO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "grok-falso.mjs");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-grok-"));
+const tmp = carpetaTemporal("hilos-grok-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 let n = 0;

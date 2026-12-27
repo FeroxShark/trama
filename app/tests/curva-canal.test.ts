@@ -2,12 +2,12 @@
 // las rutas de la foto en Linux y en el paquete de Windows, y que el canal esté registrado en las dos carcasas.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { rutasFotoAA, vistaCurva } from "../electron/curva-datos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "curva-canal-"));
+const tmp = carpetaTemporal("curva-canal-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const planes = async () => ({ datos: null, claude: null, agy: false });
 const modelo = { slug: "a", name: "A", creator: "X", intelligence: 1, cost: 1 };

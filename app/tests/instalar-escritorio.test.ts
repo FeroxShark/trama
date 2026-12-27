@@ -5,14 +5,14 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const repo = path.join(import.meta.dirname, "..");
 const motor = path.join(repo, "..", "motor");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-escritorio-"));
+const tmp = carpetaTemporal("trama-escritorio-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 function ejecutable(ruta: string, texto: string) {

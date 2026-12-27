@@ -3,14 +3,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { conCommit, estadoAuditoria, veredictoDe } from "../electron/cli/pa/auditoria.ts";
 import { prologo, type Env } from "../electron/cli/pa/entorno.ts";
 import { fijarProyecto } from "../electron/cli/pa/ramas-base.ts";
 import { cmdIntegrar } from "../electron/cli/pa/ramas.ts";
 import { archivosDeDiff, motivosSensibles } from "../electron/cli/pa/sensible.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const temas = (ruta: string, ...agregadas: string[]) => motivosSensibles([{ ruta, agregadas }]).map((m) => m.tema);
 
@@ -85,7 +85,7 @@ const RAMA = "pa/demo/1";
 const tarea = (sha = SHA, rama = RAMA) => conCommit(`AUDITORÍA de la rama ${rama} (sólo lectura: no modificás nada).\nQué hacer:`, sha).replaceAll("\n", " ");
 
 test("estadoAuditoria: en cola, la más nueva con veredicto, y la que siguió a una cortada", () => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "auditoria-"));
+  const dir = carpetaTemporal("auditoria-");
   const poner = (id: string, archivos: Record<string, string>) => Object.entries(archivos).forEach(([e, t]) => writeFileSync(path.join(dir, `${id}.${e}`), t));
   const ver = (sha = SHA, rama = RAMA) => estadoAuditoria(dir, rama, sha).estado;
   assert.equal(ver(), "falta");
@@ -104,7 +104,7 @@ test("estadoAuditoria: en cola, la más nueva con veredicto, y la que siguió a 
 
 /** Un repo con una rama lista para integrar que agrega `ruta`. */
 function armar(ruta: string, texto: string) {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "pa-sensible-"));
+  const raiz = carpetaTemporal("pa-sensible-");
   const repo = path.join(raiz, "demo");
   mkdirSync(repo);
   const git = (...a: string[]) => spawnSync("git", ["-C", repo, "-c", "user.email=a@b", "-c", "user.name=x", ...a], { encoding: "utf8" }).stdout.trim();

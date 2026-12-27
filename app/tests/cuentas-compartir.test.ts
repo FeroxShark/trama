@@ -2,13 +2,13 @@
 // tenía propio. Windows se simula (platform win32 + junction y hardlink inyectados): en Linux se materializan como symlink/hardlink.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { main } from "../electron/cli/cuentas.ts";
 import { soloPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = mkdtempSync(path.join(os.tmpdir(), "trama-compartir-"));
+const raiz = carpetaTemporal("trama-compartir-");
 after(() => rmSync(raiz, { recursive: true, force: true }));
 let n = 0;
 

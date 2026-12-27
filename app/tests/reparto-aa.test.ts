@@ -7,13 +7,13 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 process.env.REPARTO_AA_SUPLEMENTO = "0";
 const REPARTO = path.join(import.meta.dirname, "..", "..", "motor", "bin", "reparto");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-aa-"));
+const tmp = carpetaTemporal("reparto-aa-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 let n = 0;
 const arch = (j: object | string) => {

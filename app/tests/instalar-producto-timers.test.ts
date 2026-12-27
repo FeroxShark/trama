@@ -3,10 +3,10 @@
 // falso en el PATH: nunca toca el systemd de la sesión, y HOME/XDG_CONFIG_HOME van a una carpeta temporal.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const raizRepo = path.resolve(import.meta.dirname, "..", "..");
 const INSTALADOR = path.join(raizRepo, "motor", "scripts", "instalar-producto.sh");
@@ -15,7 +15,7 @@ const linux = { skip: process.platform !== "linux" ? "solo Linux (usa bash y sys
 
 /** Un checkout falso (motor/bin/pa + app/systemd con las units reales), un HOME temporal y un PATH con systemctl falso. */
 function entorno(t: TestContext, opciones: { sinSystemd?: boolean; uname?: string } = {}) {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "instalar-timers-"));
+  const dir = carpetaTemporal("instalar-timers-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const fuente = path.join(dir, "fuente");
   mkdirSync(path.join(fuente, "motor", "bin"), { recursive: true });

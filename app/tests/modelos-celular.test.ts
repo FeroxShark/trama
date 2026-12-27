@@ -3,12 +3,12 @@
 // `modelos.json` de prueba.
 import { after, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -20,11 +20,11 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "modelos-celular-"));
-const dir = mkdtempSync(path.join(tmp, "config-"));
+const tmp = carpetaTemporal("modelos-celular-");
+const dir = carpetaTemporal("config-", tmp);
 const ruta = path.join(dir, "modelos.json");
 process.env.HOME = path.join(tmp, "home");
-process.env.HILOS_STATE = mkdtempSync(path.join(tmp, "estado-"));
+process.env.HILOS_STATE = carpetaTemporal("estado-", tmp);
 process.env.HILOS_SESIONES = path.join(tmp, "sesiones");
 process.env.CLAUDE_CONFIG_DIR = path.join(tmp, "claude");
 process.env.PA_STATE = path.join(tmp, "pa");

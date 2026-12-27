@@ -3,13 +3,13 @@
 // El caché escrito está en los dos, pero en ninguna de las cuentas. Los imports de src/ van sin extensión: un hook se las busca.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { crearConsumo } from "../electron/consumo.ts";
 import { crearHistorial } from "../electron/historial.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -26,7 +26,7 @@ const { resumen } = await import("../src/datos/consumo.ts");
 const { total } = await import("../src/datos/tokens.ts");
 const { porFamilia } = await import("../src/paneles/historial-logica.ts");
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-hoy-"));
+const tmp = carpetaTemporal("hilos-hoy-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const casa = path.join(tmp, "casa");
 const proyectos = path.join(tmp, "claude", "projects");

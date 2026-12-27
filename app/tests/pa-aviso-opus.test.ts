@@ -2,14 +2,14 @@
 // `reparto` ya descarta a Opus en esos tipos (TIPOS_SIN_OPUS), pero con `-m` entra igual (13 corridas desde el 11/11).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { avisoCaroAMano, avisoOpusAMano, main, type Deps } from "../electron/cli/pa/cli.ts";
 import type { Env } from "../electron/cli/pa/entorno.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 test("avisoOpusAMano: Opus a mano en frontend o codigo-multi, en una línea con los números y la salida", () => {
   for (const m of ["claude-opus-5-5", "agy:claude-opus-5-5-high", "opus"]) {
@@ -35,7 +35,7 @@ test("avisoOpusAMano: nada con otro modelo, otro tipo, sin tipo o retomando una 
   assert.equal(avisoOpusAMano("claude-opus-5-5", "frontend", { actualizar: "20261125-100000-1" }), "");
 });
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-aviso-opus-")));
+const raiz = realpathSync(carpetaTemporal("pa-aviso-opus-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 const home = path.join(raiz, "home");
 const proyecto = path.join(raiz, "demo");

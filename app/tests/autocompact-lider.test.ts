@@ -2,14 +2,14 @@
 // los workers; `pa` (workers) sigue leyendo sólo `autocompact`. Más el borrador de Ajustes > Modelos.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Modelos } from "../electron/cli/pa/modelos.ts";
 import { topeDeLider, type EstadoModelos } from "../electron/modelos-config.ts";
 import { leerConfig, unir, validarConfig } from "../electron/modelos-tipos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -28,7 +28,7 @@ const estado = (j: Record<string, unknown> = {}): EstadoModelos => ({ version: 1
 const silencio = { err: () => {}, out: () => {} } as never;
 
 function archivo(j: Record<string, unknown>): string {
-  const f = path.join(mkdtempSync(path.join(os.tmpdir(), "acl-")), "modelos.json");
+  const f = path.join(carpetaTemporal("acl-"), "modelos.json");
   writeFileSync(f, JSON.stringify({ version: 1, ...j }));
   return f;
 }

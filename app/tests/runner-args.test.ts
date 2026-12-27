@@ -2,10 +2,10 @@
 // y nunca corre todo. Corre el runner sobre scripts/fixtures/dos (TRAMA_TEST_DIR), con dos archivos.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const raiz = path.resolve(import.meta.dirname, "..");
 const carpeta = path.join(raiz, "scripts", "fixtures", "dos");
@@ -56,13 +56,13 @@ test("un archivo de otra carpeta no se toma por homónimo", () => {
 });
 
 test("un archivo cortado por su tope hace salir al runner con 124", () => {
-  const r = runner([], { TRAMA_TEST_DIR: path.join(raiz, "scripts", "fixtures", "cuelga"), TRAMA_TEST_ARCHIVO_S: "2", TRAMA_TEST_PIDS: path.join(mkdtempSync(path.join(os.tmpdir(), "trama-args-")), "pids.json") });
+  const r = runner([], { TRAMA_TEST_DIR: path.join(raiz, "scripts", "fixtures", "cuelga"), TRAMA_TEST_ARCHIVO_S: "2", TRAMA_TEST_PIDS: path.join(carpetaTemporal("trama-args-"), "pids.json") });
   assert.equal(r.codigo, 124);
   assert.match(r.salida, /cuelga\.test\.ts: sin terminar un caso en 2 s/);
 });
 
 test("limpia TRAMA_WORKERS_REMOTOS, ANTIGRAVITY_*, HILOS_CLAUDE y HILOS_AISLAR_PERMITE, y sólo pasa HILOS_CLAUDE a las pruebas de cadena real de Privado", (t) => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-env-claude-"));
+  const dir = carpetaTemporal("trama-env-claude-");
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const claudeFalso = path.join(dir, "claude-falso");
   const ajena = path.join(dir, "permiso-ajeno");

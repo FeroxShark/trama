@@ -1,9 +1,9 @@
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, lstatSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const REGISTRAR = path.join(import.meta.dirname, "..", "scripts", "registrar-hook.mjs");
 const HOOK_JS = path.join(import.meta.dirname, "..", "..", "motor", "hooks", "hook-compactando.mjs");
@@ -11,7 +11,7 @@ const RESUMEN_JS = path.join(import.meta.dirname, "..", "..", "motor", "hooks", 
 /** El comando que se registra: `<node> <hook.mjs>` (sin comillas si las rutas no tienen nada raro). */
 const HOOK = `${process.execPath} ${HOOK_JS}`;
 
-const temporal = () => mkdtempSync(path.join(tmpdir(), "trama-registrar-hook-"));
+const temporal = () => carpetaTemporal("trama-registrar-hook-");
 const registrar = (ruta: string, env: Record<string, string> = {}) =>
   execFileSync(process.execPath, [REGISTRAR, ruta], { encoding: "utf8", env: { ...process.env, ...env } });
 const leer = (ruta: string) => JSON.parse(readFileSync(ruta, "utf8"));

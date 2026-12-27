@@ -4,8 +4,7 @@
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { es } from "../src/i18n/es.ts";
 import { en } from "../src/i18n/en.ts";
@@ -13,8 +12,9 @@ import { iconosDe } from "../electron/iconos.ts";
 import { listarProyectos, logoProyecto } from "../electron/proyectos-alias.ts";
 import { registro } from "../electron/registro.ts";
 import { textoT } from "../electron/errores.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "logo-"));
+const tmp = carpetaTemporal("logo-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const reg = path.join(tmp, "registry.json");
 const hilos = path.join(tmp, "hilos");

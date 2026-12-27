@@ -3,14 +3,14 @@
 // mensaje) se fija con el líder (`nombres.fijadas`) y ya no se recalcula. Docs: docs/estado/carpeta-estable.md.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { armarArbol, lideresSinProceso } from "../src/barra/arbol.ts";
 import { almacenNombres } from "../electron/nombres.ts";
 import { registro } from "../electron/registro.ts";
 import type { Hilo, Lider } from "../src/datos/contrato.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const AHORA = 2_000_000_000;
 const MIN = 60;
@@ -141,7 +141,7 @@ test("sin workers ni mensaje que nombre un proyecto no se decide nada: sigue en 
 
 // --- nombres.json -----------------------------------------------------------------------------------------------
 
-const tmp = () => mkdtempSync(path.join(os.tmpdir(), "trama-carpeta-"));
+const tmp = () => carpetaTemporal("trama-carpeta-");
 
 test("nombres: dos cambios a la vez, recién arrancado, se guardan los dos", async () => {
   const f = path.join(tmp(), "nombres.json");

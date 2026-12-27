@@ -2,8 +2,7 @@
 // arranque del servidor (systemctl start) lo hace ejecutarOtro, ya admitido. Dobles: un systemctl falso que sólo anota su llamada,
 // un node falso en el PATH y modelos.json en un HOME temporal. Nunca se lanza un modelo real.
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { motoresDe, ejecutarOtro } from "../electron/cli/pa/otros-motores.ts";
@@ -11,11 +10,12 @@ import { armarLanzamiento, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { prologo } from "../electron/cli/pa/entorno.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
 import { QWEN4_DSH } from "../electron/cli/reparto.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const SKIP = process.platform === "win32" ? "solo Linux (systemd de usuario)" : false;
 
 function armar(t: { after: (f: () => void) => void }, conQwen: boolean) {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "qwen4-admision-"));
+  const raiz = carpetaTemporal("qwen4-admision-");
   t.after(() => rmSync(raiz, { recursive: true, force: true }));
   const bin = path.join(raiz, "bin");
   mkdirSync(bin);

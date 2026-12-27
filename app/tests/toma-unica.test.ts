@@ -1,12 +1,12 @@
 // Una marca por corte: de dos Trama con la misma carpeta de estado, una sola manda el «Volvió el cupo» (electron/toma-unica.ts, cierre-chats.ts).
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { confirmarToma, estadoToma, limpiarTomas, PLAZO_TOMA_MS, tomarConPlazo, tomarUnaVez } from "../electron/toma-unica.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const dir = mkdtempSync(path.join(os.tmpdir(), "toma-unica-"));
+const dir = carpetaTemporal("toma-unica-");
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 test("cada clave se toma una vez; un disco que no deja escribir no pierde el mensaje; las viejas se van", () => {

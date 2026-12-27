@@ -2,12 +2,12 @@
 // vuelve igual tras un reinicio; lo raro del archivo (o de un cliente roto) no entra.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ITEMS_MAX, TEXTO_MAX, almacenPendientes, limpiarTocado } from "../electron/pendientes.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const dir = mkdtempSync(path.join(os.tmpdir(), "hilos-pendientes-"));
+const dir = carpetaTemporal("hilos-pendientes-");
 const escribir = async (archivo: string, texto: string) => writeFileSync(archivo, texto);
 
 test("limpiarTocado: sólo entra lo contestado y bien formado", () => {

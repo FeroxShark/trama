@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, renameSync, symlinkSync, lstatSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync, renameSync, symlinkSync, lstatSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { alternar, enmascarar, enmascararArgs, frontmatter, inventario, rutasClaude, type Rutas } from "../electron/conectores-claude.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const escribir = (ruta: string, x: unknown) => {
   mkdirSync(path.dirname(ruta), { recursive: true });
@@ -12,7 +12,7 @@ const escribir = (ruta: string, x: unknown) => {
 
 /** Un home inventado con un poco de todo; todo en una carpeta temporal. */
 function armar() {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "conectores-"));
+  const raiz = carpetaTemporal("conectores-");
   const home = path.join(raiz, "ana");
   const proy = path.join(home, "tienda");
   const plug = path.join(home, ".claude", "plugins", "cache", "mercado", "estilo", "1.0.0");

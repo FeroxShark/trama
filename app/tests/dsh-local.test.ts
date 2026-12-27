@@ -3,13 +3,13 @@
 // propósito: las dos copias tienen que decir lo mismo. El chequeo con `dsh --dump-config` de verdad se saltea si no hay dsh.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { DSH, SIN_DSH } from "./dsh-ayuda.ts";
 import * as ts from "../electron/dsh.ts";
 import * as mjs from "../../motor/dsh/config.mjs";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const tmps: string[] = [];
 after(() => {
@@ -18,7 +18,7 @@ after(() => {
 
 /** Un `locales.json` y su carpeta de env files de mentira. `env` apunta las dos rutas (HILOS_LOCALES_JSON / HILOS_LOCALES_DIR). */
 function locales(json: unknown, envs: Record<string, string> = {}) {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-dsh-local-"));
+  const tmp = carpetaTemporal("trama-dsh-local-");
   tmps.push(tmp);
   const carpeta = path.join(tmp, "locales");
   mkdirSync(carpeta);
@@ -108,7 +108,7 @@ test("un modelo con etiqueta después de los dos puntos conserva su ventana en e
 });
 
 test("dsh --profile headless (y acp) con el parche local muestra el autocompact y el tope por modelo", { skip: SIN_DSH }, () => {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-dsh-dump-"));
+  const tmp = carpetaTemporal("trama-dsh-dump-");
   tmps.push(tmp);
   const parche = path.join(tmp, "cordis.patch.yml");
   writeFileSync(parche, ts.escribirParche({ proveedor: "ollama", modelo: "qwen38-uncensored", contexto: 32768 }));

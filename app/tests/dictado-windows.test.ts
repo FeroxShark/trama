@@ -3,14 +3,14 @@
 import { test, after } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import os from "node:os";
+import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import { argsSpeech, esWsl, handyExeEnMnt, handyExePorWhere, hayHandy, motoresDictado, GUION_SPEECH } from "../electron/dictado-windows.ts";
 import { transcribir, type Ejecutar } from "../electron/dictado.ts";
 import { codificarWav } from "../src/hilo/dictado.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-dictwin-"));
+const tmp = carpetaTemporal("hilos-dictwin-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 /** Un /mnt/c inventado: carpeta → lo que tiene adentro. */

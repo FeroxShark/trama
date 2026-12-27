@@ -3,14 +3,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, existsSync } from "node:fs";
-import os from "node:os";
+import { writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { CIERRE_PASOS } from "../electron/cli/pa/contrato.ts";
 import { cierreDe, cierreDeModelo, cierresVigentes, grupoDeModelo, suscripcionDeProveedor, textoSinCupo } from "../electron/cli/cierre-cupo-lectura.ts";
 import { avisarLideres, lideresParaAvisar, settingsCierreCupo, type LiderVivo } from "../electron/cierre-cupo-texto.ts";
 import type { EntradaCierre } from "../electron/cierre-cupo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOOKS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "motor", "hooks");
 const HOOK = path.join(HOOKS, "cierre-cupo.mjs");
@@ -18,7 +18,7 @@ const AHORA = Math.floor(Date.now() / 1000);
 const ent = (o: Partial<EntradaCierre> = {}): EntradaCierre => ({ proveedor: "claude", cuenta: "claude", ventana: "5h", restante: 4, umbral: 5, vuelve: AHORA + 3600, desde: AHORA - 60, ...o });
 
 function estado(entradas: EntradaCierre[] | null) {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "cierre-hook-"));
+  const dir = carpetaTemporal("cierre-hook-");
   if (entradas) writeFileSync(path.join(dir, "cierre-cupo.json"), JSON.stringify({ version: 1, ts: AHORA, retomar_solo: false, entradas }));
   return dir;
 }
@@ -165,7 +165,7 @@ test("cuentaDeSesion en Windows: USERPROFILE manda y las rutas no distinguen may
   // la de siempre: la carpeta llega con otra capitalización de la unidad y barras mezcladas
   assert.equal(cuentaDeSesion({ ...base, CLAUDE_CONFIG_DIR: "c:/users/ana/.claude" }, "win32"), "claude");
   // una agregada sin `dir`: su carpeta cuelga de la de cuentas.json
-  const dir = mkdtempSync(path.join(os.tmpdir(), "cuentas-win-"));
+  const dir = carpetaTemporal("cuentas-win-");
   const json = path.join(dir, "cuentas.json");
   writeFileSync(json, JSON.stringify({ cuentas: [{ id: "c2", proveedor: "claude" }, { id: "c3", proveedor: "claude", dir: "~\\cuentas-x" }] }));
   assert.equal(cuentaDeSesion({ ...base, TRAMA_CUENTAS: json, CLAUDE_CONFIG_DIR: "C:\\Users\\ANA\\cuentas-x" }, "win32"), "c3");

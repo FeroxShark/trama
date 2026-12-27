@@ -5,13 +5,13 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
 const CLASIFICAR = path.join(MOTOR, "bin", "clasificar");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "clasificar-"));
+const tmp = carpetaTemporal("clasificar-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 const PROY = "proyecto-demo";

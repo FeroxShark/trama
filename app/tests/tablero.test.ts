@@ -9,11 +9,11 @@ import { esperarHasta } from "./esperar.ts";
 import { POSIX } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -26,7 +26,7 @@ registerHooks({
   },
 });
 
-const TMP = mkdtempSync(path.join(os.tmpdir(), "hilos-tablero-"));
+const TMP = carpetaTemporal("hilos-tablero-");
 after(() => rmSync(TMP, { recursive: true, force: true }));
 Object.assign(process.env, { TABLERO_DIR: path.join(TMP, "tablero"), PA_STATE: path.join(TMP, "pa"), PROYECTOS_REGISTRY: path.join(TMP, "registry.json") });
 delete process.env.TABLERO_VISTA;

@@ -3,15 +3,16 @@
 // ssh son de mentira.
 import { after } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { testPosix } from "./plataforma.ts";
 import { correrSudo, crearSudoPedidos, type Registro } from "../electron/sudo-pedidos.ts";
 import { errorDeRespuestaSudo, hayQueReleer, textoDeErrorSudo } from "../src/hilo/sudo-logica.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const raiz = path.join(import.meta.dirname, "..", "bench-resultados");
 mkdirSync(raiz, { recursive: true });
-const tmp = realpathSync(mkdtempSync(path.join(raiz, "prueba-sudo-")));
+const tmp = realpathSync(carpetaTemporal("prueba-sudo-", raiz));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const CLAVE = "clave-prueba-XYZ";
 const guion = (nombre: string, cuerpo: string) => {

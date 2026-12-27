@@ -1,14 +1,14 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { prologo } from "../electron/cli/pa/entorno.ts";
 import { levantarQwen4, motoresDe } from "../electron/cli/pa/otros-motores.ts";
 import type { Llamada } from "../electron/cli/pa/politica.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-qwen4-"));
+const tmp = carpetaTemporal("reparto-qwen4-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const cli = path.join(import.meta.dirname, "../electron/cli/reparto.ts");
 const ahora = "2026-12-11T12:00:00Z";
@@ -125,7 +125,7 @@ for (const [demora, motivoEsperado, sondasEsperadas] of [
 ] as const) {
   test(`arranque de Qwen 4 tras ${demora / 1000} s de espera simulada`, { skip: process.platform !== "linux" }, async (t) => {
     t.mock.timers.enable({ apis: ["Date", "setTimeout"] });
-    const carpeta = mkdtempSync(path.join(tmp, "arranque-"));
+    const carpeta = carpetaTemporal("arranque-", tmp);
     writeFileSync(path.join(carpeta, "systemctl"), "#!/bin/sh\n[ \"$2\" = is-active ] || exit 1\nprintf 'activating\\n'\n", { mode: 0o700 });
     const env = { HOME: carpeta, PATH: carpeta };
     let sondas = 0;
@@ -149,7 +149,7 @@ test("ignorarMoonlight arranca con Moonlight (Viaje o Casa) pero sigue frenando 
   ] as const;
   for (const caso of casos) {
     await t.test(caso.nombre, async (sub) => {
-      const carpeta = mkdtempSync(path.join(tmp, "ignorar-moonlight-"));
+      const carpeta = carpetaTemporal("ignorar-moonlight-", tmp);
       const dirModo = path.join(carpeta, "modos");
       mkdirSync(dirModo);
       const marca = path.join(carpeta, "arrancado");

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
@@ -12,6 +11,7 @@ import plugin, { revisar } from "../../motor/opencode/guardia/index.mjs";
 import { revisar as revisarGrok } from "../../motor/hooks/grok-guard.mjs";
 // @ts-expect-error módulo .mjs del motor, sin tipos
 import { conGuardia } from "../../motor/opencode/config.mjs";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const hooks = path.resolve(import.meta.dirname, "../../motor/hooks");
 type Motor = "claude" | "agy" | "codex" | "grok" | "opencode";
@@ -99,7 +99,7 @@ function ejecutar(motor: Motor, formato: string, pedido: Pedido, cwd: string, en
 }
 
 test("cada regla bloquea y deja pasar un caso en todos sus motores y formatos", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-reglas-"));
+  const dir = carpetaTemporal("trama-reglas-");
   try {
     const config = windows ? path.join(dir, "trama", "config") : path.join(dir, ".config", "trama");
     const cwd = path.join(dir, "worker");
@@ -203,7 +203,7 @@ const PERMITE = [
 const MENSAJE = "Es un archivo de secretos (formato .secretos/ o .secreto). No lo leas: si hace falta un dato, pedíselo al líder o usá el script que lo consume";
 
 test("secretos: ningún motor lee .secreto ni .secretos/, y nombrarlos sigue permitido", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-secretos-"));
+  const dir = carpetaTemporal("trama-secretos-");
   const antes = { ...process.env };
   try {
     const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: dir, USERPROFILE: dir, LOCALAPPDATA: dir, PA_WORKER: "1", PA_NODE: process.execPath, PA_AGY_RAIZ: dir };
@@ -256,7 +256,7 @@ test("secretos: el plugin de OpenCode se anota en la clave de cada versión sin 
 });
 
 test("el registro de Codex agrega un hook de worker y conserva los que ya existen", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-registro-codex-"));
+  const dir = carpetaTemporal("trama-registro-codex-");
   try {
     const archivo = path.join(dir, "hooks.json");
     const ajeno = { matcher: "Bash", hooks: [{ type: "command", command: "echo anterior" }] };

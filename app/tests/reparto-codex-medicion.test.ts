@@ -2,10 +2,10 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { archivoCupoCodex, leerCupoCodexVivo, refrescarCupoCodex } from "../electron/cli/cupo-codex.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const REPARTO_TS = path.join(import.meta.dirname, "..", "electron", "cli", "reparto.ts");
 const AHORA = "2026-12-16T12:00:00Z";
@@ -61,7 +61,7 @@ for await (const linea of createInterface({ input: process.stdin })) {
 `;
 
 function entorno(t: TestContext, tieneAuth = true) {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "reparto-codex-"));
+  const tmp = carpetaTemporal("reparto-codex-");
   t.after(() => rmSync(tmp, { recursive: true, force: true }));
   const home = path.join(tmp, "perfil");
   const bin = path.join(tmp, "bin");

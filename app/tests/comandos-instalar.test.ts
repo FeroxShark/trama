@@ -2,14 +2,14 @@
 // unos recursos de mentira en tmp.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { faltaEnPath, instalarComandos, leerAvisoPath, prepararComandos, recursosDe } from "../electron/comandos-instalar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const soloLinux = { skip: process.platform === "win32" };
-const raiz = () => mkdtempSync(path.join(os.tmpdir(), "trama-comandos-"));
+const raiz = () => carpetaTemporal("trama-comandos-");
 
 /** Unos `resources/comandos` de juguete; el «node» es un sh que imprime qué le pidieron. */
 function recursos(dir: string, version: string) {

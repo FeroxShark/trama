@@ -1,16 +1,16 @@
 // La vista previa del panel de contexto (electron/contexto-previa.ts) y la captura del prompt base por versión (electron/contexto-base.ts).
 // Todo con fixtures inventados en carpetas temporales y un `claude` falso: nada corre de verdad, ni se toca el ~/.claude de nadie.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { vacios } from "../electron/apagados.ts";
 import type { Inventario } from "../electron/conectores-claude.ts";
 import { archivoBase, baseDeTranscript, capturarBase, guardarBase, leerBases, type BaseClaude, type Salida } from "../electron/contexto-base.ts";
 import { elegirBase, vistaPrevia, ventanaDe } from "../electron/contexto-previa.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = () => mkdtempSync(path.join(os.tmpdir(), "trama-previa-"));
+const tmp = () => carpetaTemporal("trama-previa-");
 const L = (o: unknown) => JSON.stringify(o);
 
 const PARTES = ["Prefijo inventado.", "Sos un asistente de prueba.\n\n# Harness\n - una regla inventada", "# Environment\n - datos inventados"];

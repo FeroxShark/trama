@@ -2,12 +2,12 @@
 // no se olvida a la medianoche; recién a los 7 días sale.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { planLeer } from "../electron/cli/reparto.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const dir = mkdtempSync(path.join(os.tmpdir(), "reparto-plan-"));
+const dir = carpetaTemporal("reparto-plan-");
 const ruta = path.join(dir, "plan.json");
 writeFileSync(ruta, JSON.stringify({ version: 1, actualizado: "2026-11-20T12:00:00Z", ausente: ["2026-11-14", "2026-11-21", "2026-11-23"] }));
 // Mediodía local: no depende de la zona horaria de la máquina.

@@ -2,16 +2,16 @@
 // Sin TRAMA_PA (el caso de hoy) no toca nada: sigue siendo el bash de siempre.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { testPosix as test } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const BIN = path.resolve(import.meta.dirname, "../../motor/bin/pa");
 const JS = path.resolve(import.meta.dirname, "../dist-electron/cli/pa.js");
 
 function correr(env: Record<string, string>, ...args: string[]) {
-  const home = mkdtempSync(path.join(os.tmpdir(), "pa-wrapper-"));
+  const home = carpetaTemporal("pa-wrapper-");
   const limpio = { ...process.env };
   for (const k of ["PA_WORKER", "PA_ASYNC", "PA_JEFE", "PA_JEFE_ID", "TRAMA_PA", "TRAMA_PA_JS"]) delete limpio[k];
   const r = spawnSync("bash", [BIN, ...args], { encoding: "utf8", env: { ...limpio, HOME: home, PA_STATE: path.join(home, "st"), ...env } });
@@ -41,7 +41,7 @@ test("TRAMA_PA=ts corre el pa de TypeScript", { skip: existsSync(JS) ? false : "
 
 test("TRAMA_PA=ts: un modo no portado (rc 70) cae al bash con aviso", () => {
   // Hoy el pa de TS porta todos los modos, así que el 70 se prueba con un pa.js falso que sale 70 (TRAMA_PA_JS).
-  const falso = mkdtempSync(path.join(os.tmpdir(), "pa-js-falso-"));
+  const falso = carpetaTemporal("pa-js-falso-");
   const js = path.join(falso, "pa.js");
   writeFileSync(js, 'process.stderr.write("pa-js-falso\\n");\nprocess.exit(70);\n');
   const r = correr({ TRAMA_PA: "ts", TRAMA_PA_JS: js }, "--version");

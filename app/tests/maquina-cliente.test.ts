@@ -3,16 +3,16 @@
 // La identidad de mentira: entra cualquiera que venga de 127.x (en la tailnet la dice `tailscale whois`).
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { crearRemoto } from "../electron/remoto.ts";
 import { armarClienteMaquina, CANAL_SALUDO, type EstadoMaquina } from "../electron/maquina-cliente.ts";
 import { HUELLA, PROTOCOLO } from "../electron/maquinas-contrato.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const IP = "127.0.0.2";
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-maquina-"));
+const tmp = carpetaTemporal("hilos-maquina-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const preload = path.join(tmp, "preload.cjs");
 writeFileSync(preload, "");

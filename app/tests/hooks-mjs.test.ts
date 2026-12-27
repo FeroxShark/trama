@@ -3,19 +3,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { soloPosix } from "./plataforma.ts";
 // @ts-expect-error módulo .mjs del motor, sin tipos
 import { guardiasWorker } from "../../motor/hooks/guardias-worker.mjs";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOOKS = path.join(import.meta.dirname, "..", "..", "motor", "hooks");
 const hook = (nombre: string) => path.join(HOOKS, `${nombre}.mjs`);
 
 type Salida = { rc: number | null; stdout: string; stderr: string };
-const temporal = () => mkdtempSync(path.join(tmpdir(), "trama-hooks-"));
+const temporal = () => carpetaTemporal("trama-hooks-");
 /** Entorno limpio de lo de Trama, con la casa y el estado en `dir`. */
 function entorno(dir: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const base: NodeJS.ProcessEnv = {};

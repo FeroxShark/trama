@@ -7,13 +7,13 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const MOTOR = path.join(import.meta.dirname, "..", "..", "motor");
 const GATE = path.join(MOTOR, "bin", "gate");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "gate-"));
+const tmp = carpetaTemporal("gate-");
 // gate deja sus worktrees (base de rojos y desechables) en GATE_TMP: que sea este tmp, así no ensucia /tmp ni choca con otras corridas
 process.env.GATE_TMP = tmp;
 after(() => {

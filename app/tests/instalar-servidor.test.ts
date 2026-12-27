@@ -9,12 +9,12 @@ import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, copyFileSync, renameSync, symlinkSync, existsSync, mkdirSync, mkdtempSync, readFileSync, lstatSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, copyFileSync, renameSync, symlinkSync, existsSync, mkdirSync, readFileSync, lstatSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const repo = path.join(import.meta.dirname, "..");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-servidor-"));
+const tmp = carpetaTemporal("hilos-servidor-");
 const vivos = new Set<ChildProcess>();
 after(() => {
   for (const p of vivos) p.kill("SIGKILL");

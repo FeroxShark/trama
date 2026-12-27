@@ -3,9 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { archivoDe, guardarArchivo, nombreSeguro } from "../electron/archivos.ts";
@@ -13,6 +12,7 @@ import { ARCHIVO_MAX } from "../electron/imagenes.ts";
 import { PREFIJOS_ADJUNTO, separarAdjuntos } from "../electron/adjunto.ts";
 import { en } from "../src/i18n/en.ts";
 import { es } from "../src/i18n/es.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -54,7 +54,7 @@ test("archivoDe: bytes y tope de tamaño", () => {
 });
 
 test("guardarArchivo: lo deja con su nombre en una carpeta propia y devuelve la ruta absoluta", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "hilos-adjuntos-"));
+  const dir = carpetaTemporal("hilos-adjuntos-");
   const datos = new TextEncoder().encode("# hola\n");
   const a = await guardarArchivo(dir, { nombre: "notas.md", datos });
   const b = await guardarArchivo(dir, { nombre: "notas.md", datos });
@@ -115,11 +115,10 @@ test("separarAdjuntos: el globo muestra el texto sin las rutas, y los archivos a
 });
 
 test("limpiarAdjuntos: borra las carpetas viejas y deja las nuevas", async () => {
-  const { mkdtempSync, mkdirSync, existsSync, utimesSync } = await import("node:fs");
-  const { tmpdir } = await import("node:os");
+  const { mkdirSync, existsSync, utimesSync } = await import("node:fs");
   const pathM = await import("node:path");
   const { limpiarAdjuntos } = await import("../electron/archivos.ts");
-  const dir = mkdtempSync(pathM.join(tmpdir(), "adjuntos-"));
+  const dir = carpetaTemporal("adjuntos-");
   mkdirSync(pathM.join(dir, "viejo"));
   mkdirSync(pathM.join(dir, "nuevo"));
   const hace10d = new Date(Date.now() - 10 * 24 * 3600_000);

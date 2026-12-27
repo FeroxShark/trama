@@ -2,8 +2,7 @@
 // `--parar` y `--matar` borran `<id>.cupo`. Todo en un estado temporal, sin lanzar ningún motor.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { idCorrida } from "../electron/cli/pa/corridas.ts";
@@ -14,6 +13,7 @@ import { lanzarClaude, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { cmdMatar, cmdParar, matarRun } from "../electron/cli/pa/matar.ts";
 
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const raices: string[] = [];
 after(() => raices.forEach((r) => rmSync(r, { recursive: true, force: true })));
@@ -22,7 +22,7 @@ const MUERTO = "999999999";
 const NADIE = { vive: () => false, arbolDe: () => [], delSid: () => [], escala: 0 };
 
 function armar() {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "parar-espera-")));
+  const raiz = realpathSync(carpetaTemporal("parar-espera-"));
   raices.push(raiz);
   const s = { out: "", err: "" };
   const env = { HOME: raiz, USERPROFILE: raiz, PA_STATE: path.join(raiz, "estado"), PA_JEFE: "el líder", PA_JEFE_ID: "", PATH: process.env.PATH, PROYECTOS_REGISTRY: path.join(raiz, "registry.json") };

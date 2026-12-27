@@ -3,8 +3,7 @@
 // no se lanza ningún motor de verdad (el `ejecutar` de orquesta.ts decide por c.motor).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, linkSync, lstatSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
@@ -14,8 +13,9 @@ import { armarLanzamiento, type Corrida } from "../electron/cli/pa/lanzar.ts";
 import { llamadaDe, type Llamada, type Motores } from "../electron/cli/pa/politica.ts";
 import { motoresDe } from "../electron/cli/pa/otros-motores.ts";
 import { CHATGPT, CLAVE, codexFalso } from "./codex-falso-login.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = mkdtempSync(path.join(os.tmpdir(), "cupo-otro-motor-"));
+const raiz = carpetaTemporal("cupo-otro-motor-");
 after(() => rmSync(raiz, { recursive: true, force: true }));
 
 /** Un reparto de mentira: `--tipo` contesta `oferta`; lo demás (`--agotar`, `--tabla`) no dice nada. */

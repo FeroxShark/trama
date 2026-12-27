@@ -3,14 +3,14 @@
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { closeSync, copyFileSync, mkdirSync, openSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { soloPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOOKS = path.join(import.meta.dirname, "..", "..", "motor", "hooks");
-const casa = mkdtempSync(path.join(tmpdir(), "trama-guard-"));
+const casa = carpetaTemporal("trama-guard-");
 after(() => rmSync(casa, { recursive: true, force: true }));
 const entornoBase: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: casa, XDG_CONFIG_HOME: path.join(casa, "config") };
 
@@ -258,7 +258,7 @@ test("comandos normales siguen pasando: vacío, UTF-8, comillas, heredoc y más 
 });
 
 test("rm en temporales con disco real: un enlace hacia afuera bloquea; lo temporal de verdad pasa", { skip: soloPosix("usa /tmp y enlaces") }, () => {
-  const d = mkdtempSync("/tmp/trama-guard-enlaces-");
+  const d = carpetaTemporal("trama-guard-enlaces-", "/tmp");
   try {
     // «Afuera» es una carpeta que existe y no es temporal. Ningún rm se ejecuta: la guardia sólo mira el texto y el disco.
     symlinkSync(import.meta.dirname, path.join(d, "afuera"));

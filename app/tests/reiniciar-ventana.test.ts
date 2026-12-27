@@ -1,12 +1,12 @@
 // "Reiniciar la ventana" (electron/reiniciar-ventana.ts): va por el camino del build nuevo, así que abre la corrida de
 // reinicio y la ventana que vuelve carga con `?actualizando=1` (la tarjeta «Actualizando Trama…»), no a secas.
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { registerHooks } from "node:module";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Los .js de electron/ se resuelven a su .ts (como en reinicio-marcas.test.ts).
 registerHooks({
@@ -19,7 +19,7 @@ registerHooks({
   },
 });
 
-const tmp = mkdtempSync(path.join(tmpdir(), "trama-reiniciar-ventana-"));
+const tmp = carpetaTemporal("trama-reiniciar-ventana-");
 process.env.HILOS_STATE = path.join(tmp, "estado");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const { reiniciarVentana } = await import("../electron/reiniciar-ventana.ts");

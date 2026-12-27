@@ -2,14 +2,14 @@
 // frenar esa cuenta (la marca de agotado y el límite anotado).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { archivoLimite, leerUsoClaude, soltarLimite, ventanaDeTexto, volvioAntes } from "../electron/cupo-volvio.ts";
 import type { Lectura } from "../electron/uso.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "cupo-volvio-"));
+const tmp = carpetaTemporal("cupo-volvio-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const T = Date.parse("2026-12-22T12:00:00Z") / 1000;
 const v = (pct: number, ts = T + 600, resets_at: number | null = null) => ({ pct, ts, resets_at, oficial: true as const });

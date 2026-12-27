@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import type { Pa } from "../electron/cli/pa/entorno.ts";
 import { settingsWorker } from "../electron/cli/pa/lanzar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const HOOKS = path.resolve(import.meta.dirname, "../../motor/hooks");
 const HOOK = path.join(HOOKS, "filtro-inyecciones.mjs");
@@ -89,7 +89,7 @@ test("lo de afuera entra marcado aunque no traiga nada sospechoso, con una marca
 });
 
 test("Read: un repo ajeno, un paquete y un adjunto (también del celular) van marcados; lo propio no", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-filtro-"));
+  const dir = carpetaTemporal("trama-filtro-");
   try {
     const repo = (nombre: string, url: string) => {
       mkdirSync(path.join(dir, nombre, ".git"), { recursive: true });
@@ -125,7 +125,7 @@ test("Read: un repo ajeno, un paquete y un adjunto (también del celular) van ma
 });
 
 test("Read: un repo propio clonado con un alias de SSH no es ajeno", () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "trama-filtro-ssh-"));
+  const dir = carpetaTemporal("trama-filtro-ssh-");
   try {
     mkdirSync(path.join(dir, ".ssh"));
     writeFileSync(path.join(dir, ".ssh", "config"), "# mis cuentas\nHost github.com-personal gh-*\n  User git\n  HostName github.com\n\nHost trabajo.git\n\tHostname=gitlab.com\n");

@@ -3,11 +3,11 @@
 // siempre. Sin motores de verdad: un cliente falso que deja cortar y reconectar a mano.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { crearMaquinas } from "../electron/maquinas.ts";
 import type { ClienteMaquina, EstadoMaquina, OpcionesMaquina } from "../electron/maquina-cliente.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const SANO: EstadoMaquina = { fase: "conectada", saludo: null, acceso: "si" };
 const CAIDA: EstadoMaquina = { fase: "caida", saludo: null, acceso: "no" };
@@ -57,7 +57,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 /** La unión de `laptop` con `pc`, con `encargos` en un estado de prueba; restaura el entorno y borra lo creado. */
 async function caso(flag: string | undefined, encargos: unknown[], filas: Fila[], f: (x: { leer(): Fila[]; guardados(): Fila[]; pc: ReturnType<typeof motor> }) => Promise<void>) {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "trama-caidos-"));
+  const dir = carpetaTemporal("trama-caidos-");
   writeFileSync(path.join(dir, "workers-encargos.json"), JSON.stringify({ version: 1, encargos }));
   const antes = { flag: process.env.TRAMA_WORKERS_REMOTOS, estado: process.env.HILOS_STATE };
   const poner = (k: string, v: string | undefined) => (v === undefined ? delete process.env[k] : (process.env[k] = v));

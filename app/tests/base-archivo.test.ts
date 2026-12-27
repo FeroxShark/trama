@@ -1,15 +1,15 @@
 // cli/base/archivo.ts: escritura atómica con reintento (EPERM simulado), append bajo lock, JSON tolerante, siempre "\n".
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { linkSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { linkSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { rename } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import { agregarLinea, conLF, escribirAtomico, escribirAtomicoSync, escribirJson, leerJson, leerJsonSync } from "../electron/cli/base/archivo.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const creadas: string[] = [];
 const dir = () => {
-  const d = mkdtempSync(path.join(os.tmpdir(), "base-archivo-"));
+  const d = carpetaTemporal("base-archivo-");
   creadas.push(d);
   return d;
 };

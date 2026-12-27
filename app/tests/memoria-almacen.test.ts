@@ -2,18 +2,18 @@
 // Todo corre en una carpeta temporal: sin servidor de embeddings, sin red y sin tocar el estado real del usuario.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import os from "node:os";
+import { rmSync } from "node:fs";
 import path from "node:path";
 import { AlmacenMemoria, codificarVector, decodificarVector } from "../electron/memoria-almacen.ts";
 import { buscarHibrido, fusionarRRF, recortar } from "../electron/memoria-hibrida.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const MODELO = "embeddinggemma-300m-q8_0";
 const DIMS = 8;
 let carpeta = "";
 
 before(() => {
-  carpeta = mkdtempSync(path.join(os.tmpdir(), "memoria-almacen-"));
+  carpeta = carpetaTemporal("memoria-almacen-");
 });
 after(() => {
   rmSync(carpeta, { recursive: true, force: true });

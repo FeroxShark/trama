@@ -3,8 +3,7 @@
 // (Fable) frena sólo a esa familia. Claude y reparto son de mentira: no se llama a ningún modelo.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test as testTodos } from "node:test";
 import { testPosix as test } from "./plataforma.ts";
@@ -14,8 +13,9 @@ import { lanzarClaude, usoNecesitaRefresco, type Corrida, type Lanzamiento, type
 import type { Llamada } from "../electron/cli/pa/politica.ts";
 import type { Reparto } from "../electron/cli/pa/programas.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "no-paga-extra-")));
+const raiz = realpathSync(carpetaTemporal("no-paga-extra-"));
 after(() => rmSync(raiz, { recursive: true, force: true }));
 let n = 0;
 const ahoraS = () => Math.floor(Date.now() / 1000);

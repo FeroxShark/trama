@@ -1,13 +1,13 @@
 // La tienda de plugins: lo que se lee de la caché del catálogo de Claude Code (instalaciones y última actualización) y cómo se filtra y ordena.
 // Catálogo falso en una carpeta temporal: sólo se LEE; ningún test instala ni quita un plugin (nunca se llama a `claude`).
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import type { Rutas } from "../electron/conectores-claude.ts";
 import { estadoCatalogos, type DepsPlugins, type PluginCatalogo } from "../electron/plugins-claude.ts";
 import { CAT_NINGUNA, CAT_TODAS, categoriasDe, filtrarCategoria, ordenarPlugins } from "../src/paneles/conectores-vista.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const escribir = (ruta: string, x: unknown) => {
   mkdirSync(path.dirname(ruta), { recursive: true });
@@ -16,7 +16,7 @@ const escribir = (ruta: string, x: unknown) => {
 
 /** Un home inventado con un catálogo de cuatro plugins; `cache` es el contenido de plugin-catalog-cache.json (sin él, el archivo no existe). */
 function armar(cache?: unknown) {
-  const raiz = mkdtempSync(path.join(os.tmpdir(), "tienda-"));
+  const raiz = carpetaTemporal("tienda-");
   const home = path.join(raiz, "ana");
   const rutas: Rutas = { home, claude: path.join(home, ".claude"), claudeJson: path.join(home, ".claude.json"), registro: path.join(raiz, "registry.json") };
   const mercado = path.join(rutas.claude, "plugins", "marketplaces", "oficial");

@@ -3,13 +3,13 @@
 // arregla con el transcript. Y `decisionEsNada` (decision-nada.ts): «nada» seguido sólo de negaciones es nada.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { corregirDespertar, esDespertar, resumenTranscript } from "../electron/cli/pa/despertar.ts";
 import { decisionEsNada } from "../electron/cli/pa/decision-nada.ts";
 import { decisionEsNada as deHilos } from "../electron/cli/pa/hilos.ts";
 import { decisionDe, decisionEsNada as deLanzar, verificadoDe } from "../electron/cli/pa/resultado-lanzar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const l = (o: unknown) => JSON.stringify(o) + "\n";
 const asistente = (ts: string, id: string, texto: string) => l({ type: "assistant", timestamp: ts, message: { id, content: [{ type: "text", text: texto }] } });
@@ -27,7 +27,7 @@ const TRANSCRIPT =
 const JSON_DESPERTO = { type: "result", is_error: false, num_turns: 1, duration_ms: 2433, total_cost_usd: 1.65, result: DESPERTO, result_index: 1, origin: { kind: "task-notification" }, session_id: "s" };
 
 function conCarpeta(f: (dir: string) => void): void {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "despertar-"));
+  const dir = carpetaTemporal("despertar-");
   try {
     f(dir);
   } finally {

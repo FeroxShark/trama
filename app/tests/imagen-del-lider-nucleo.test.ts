@@ -2,12 +2,13 @@
 // carpetas de los chats abiertos (`carpetasDeChats`). Con el núcleo de verdad, sobre una casa y unos chats inventados.
 import { after } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { testPosix as test } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // El núcleo importa a sus vecinos con `.js` (lo compila tsc): acá van al `.ts`, como en nucleo.test.ts.
 registerHooks({
@@ -20,7 +21,7 @@ registerHooks({
   },
 });
 
-const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "trama-imagen-nucleo-")));
+const tmp = realpathSync(carpetaTemporal("trama-imagen-nucleo-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 // La casa queda adentro de lo temporal: así lo temporal no cuenta como zona y lo de afuera de la casa está negado.
 const casaReal = os.homedir();

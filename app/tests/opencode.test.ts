@@ -3,10 +3,10 @@
 import { test } from "node:test";
 import { soloPosix } from "./plataforma.ts";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { contarCredenciales, esErrorCuota, esGratis, esModeloOpencode, estadoOpencode, formatearModelo, hayOpencode, effortDefectoOpencode, effortParaAcp, listarModelos, listarModelosConEfforts, mensajeCuotaOpencode, parsearModelosVerbose, parsearModelo, parsearModelos, politicaOpencode, proveedoresConLogin, resolverOpencode } from "../electron/opencode.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 test("parsearModelo: opencode:<proveedor>/<modelo>", () => {
   assert.deepEqual(parsearModelo("opencode:opencode/deepseek-v4.1-flash-free"), { proveedor: "opencode", modelo: "deepseek-v4.1-flash-free", valor: "opencode/deepseek-v4.1-flash-free" });
@@ -38,7 +38,7 @@ test("resolverOpencode / hayOpencode: HILOS_OPENCODE, PATH, ~/.opencode/bin", { 
 });
 
 test("login: auth.json (sólo los ids) o `providers list`", async () => {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "oc-auth-"));
+  const tmp = carpetaTemporal("oc-auth-");
   try {
     assert.deepEqual(proveedoresConLogin({ XDG_DATA_HOME: tmp }, tmp), []);
     mkdirSync(path.join(tmp, "opencode"), { recursive: true });
@@ -136,7 +136,7 @@ test("effortParaAcp: sólo si la sesión ofrece `effort` y el valor es uno de lo
 });
 
 test("login 2.x: `auth list` con «OpenCode Console … stored» y sin auth.json", async () => {
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "oc-auth2-"));
+  const tmp = carpetaTemporal("oc-auth2-");
   try {
     const visto: string[] = [];
     const e = await estadoOpencode({

@@ -3,18 +3,19 @@
 // ssh son de mentira.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { testPosix } from "./plataforma.ts";
 import { archivosQueCorre } from "../electron/sudo-corre.ts";
 import { porQueNoCorre } from "../electron/sudo-comando.ts";
 import { crearMirador, LIMITE_TEXTO } from "../electron/sudo-archivos.ts";
 import { correrSudo, crearSudoPedidos, type Registro } from "../electron/sudo-pedidos.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Fuera de `/tmp`: de ahí no se corre nada.
 const raiz = path.join(import.meta.dirname, "..", "bench-resultados");
 mkdirSync(raiz, { recursive: true });
-const tmp = realpathSync(mkdtempSync(path.join(raiz, "prueba-sudo-")));
+const tmp = realpathSync(carpetaTemporal("prueba-sudo-", raiz));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const CLAVE = "clave-prueba-XYZ";
 const guion = (nombre: string, cuerpo: string) => {
@@ -125,7 +126,7 @@ testPosix("un guion que se puede escribir se muestra con su huella; uno del sist
   const afuera = guion("obra/x", "true");
   assert.deepEqual(await mirar("local", `cat ${afuera}`), { archivos: [] }, "leerlo no es correrlo");
   // Un guion de una carpeta temporal, llegando por un enlace.
-  const enTmp = mkdtempSync("/tmp/trama-sudo-enlace-");
+  const enTmp = carpetaTemporal("trama-sudo-enlace-", "/tmp");
   after(() => rmSync(enTmp, { recursive: true, force: true }));
   writeFileSync(path.join(enTmp, "x.sh"), "true");
   assert.deepEqual(await mirar("local", `bash ${tmp}/obra/afuera/${path.basename(enTmp)}/x.sh`), { error: "temporal" });

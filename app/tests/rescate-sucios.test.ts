@@ -2,8 +2,7 @@
 // nada. Archivos de claves y carpetas enormes nunca entran solos en un commit, y el freno de `--integrar` no desaparece callado.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { leerCampo } from "../electron/cli/pa/corridas.ts";
@@ -17,6 +16,7 @@ import { motivosSensibles } from "../electron/cli/pa/sensible.ts";
 import { esPuestoDePa, suciosDe as suciosLanzar } from "../electron/cli/pa/sucios.ts";
 import { borrarRamaVacia, commitearCambiosDelWorker, commitearHuerfano as huerfanoLanzar, prepararWorktree, type Proyecto } from "../electron/cli/pa/worktrees.ts";
 import { testPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const raices: string[] = [];
 after(() => raices.forEach((r) => rmSync(r, { recursive: true, force: true })));
@@ -27,7 +27,7 @@ const S0 = Math.floor(Date.now() / 1000);
 
 /** Un repo con su estado de pa. `sub`: el proyecto es esa carpeta del repo. */
 function armar(sub = "") {
-  const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-rescate-t-")));
+  const raiz = realpathSync(carpetaTemporal("pa-rescate-t-"));
   raices.push(raiz);
   const repo = path.join(raiz, "demo");
   const ruta = path.join(repo, sub);

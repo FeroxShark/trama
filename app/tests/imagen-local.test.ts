@@ -2,8 +2,7 @@
 // qué rutas valen (Windows y Linux), la lectura segura del archivo, el markdown y el bloque base64 del transcript.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { nombreDe, rutaImagen, rutaWsl, tipoPorBytes } from "../electron/imagen-ruta.ts";
 import { candidatas, IMAGEN_LOCAL_MAX, leerImagenLocal } from "../electron/imagen-local.ts";
@@ -13,6 +12,7 @@ import { trozos } from "../src/hilo/markdown.ts";
 import { turnos } from "../src/hilo/turnos.ts";
 import { POSIX } from "./plataforma.ts";
 import type { Mensaje } from "../src/datos/contrato.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // Un PNG de 1×1 (inventado, público).
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
@@ -91,7 +91,7 @@ test("candidatas: una ruta de Windows sólo se lee en Windows (o por /mnt en WSL
 test("leerImagenLocal: una imagen de verdad se lee; lo demás es null y nunca lanza", async () => {
   // La plataforma de verdad: en Windows las rutas del tmp son de Windows y se leen como tales (con "linux" irían por /mnt/c).
   const AQUI = process.platform;
-  const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-imagen-local-"));
+  const tmp = carpetaTemporal("trama-imagen-local-");
   try {
     const ok = path.join(tmp, "captura 1.png");
     writeFileSync(ok, Buffer.from(PNG, "base64"));

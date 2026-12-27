@@ -3,8 +3,7 @@
 // Las de bash son POSIX; las puras corren en todos lados.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { testPosix } from "./plataforma.ts";
@@ -15,6 +14,7 @@ import { prologo } from "../electron/cli/pa/entorno.ts";
 import { leccionAgregar, leccionesBloque } from "../electron/cli/pa/lecciones.ts";
 import { comoQ, fijarProyecto, leerCampo, realpathM, rutaPorcelain, slugDe } from "../electron/cli/pa/ramas-base.ts";
 import { decisionEsNada, isoSegundos } from "../electron/cli/pa/ramas.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const M = "claude-sonnet-5-5";
 const ID = "20261028-101010-4242";
@@ -69,7 +69,7 @@ test("validarCombinaciones: lo que el bash rechaza al parsear", () => {
 });
 
 testPosix("realpathM: resuelve lo que existe y deja lo que falta", () => {
-  const d = realpathSync(mkdtempSync(path.join(os.tmpdir(), "rpm-")));
+  const d = realpathSync(carpetaTemporal("rpm-"));
   mkdirSync(path.join(d, "real"));
   symlinkSync(path.join(d, "real"), path.join(d, "enlace"));
   assert.equal(realpathM(path.join(d, "enlace", "no", "hay")), path.join(d, "real", "no", "hay"));
@@ -77,7 +77,7 @@ testPosix("realpathM: resuelve lo que existe y deja lo que falta", () => {
 });
 
 test("lecciones: no repite, corta en 45 y el bloque son las últimas 12", async () => {
-  const d = mkdtempSync(path.join(os.tmpdir(), "lec-"));
+  const d = carpetaTemporal("lec-");
   for (let i = 1; i <= 50; i++) assert.ok(await leccionAgregar(d, `lección ${i}`));
   assert.ok(await leccionAgregar(d, "lección 50"));
   const ls = readFileSync(path.join(d, "lecciones.md"), "utf8").trimEnd().split("\n");

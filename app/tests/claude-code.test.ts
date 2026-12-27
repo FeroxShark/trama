@@ -2,12 +2,12 @@
 // Título (/rename > generado > resumen > primer mensaje), modelo, carpeta, índice cacheado por mtime, y que nunca se escriba un .jsonl.
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { crearIndiceClaudeCode, leerConv, sidsDePa, vistaConvs, type ConvListada } from "../electron/claude-code.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-claude-code-"));
+const tmp = carpetaTemporal("hilos-claude-code-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const proyectos = path.join(tmp, "claude", "projects");
 const cwd = path.join(tmp, "casa", "atlas");

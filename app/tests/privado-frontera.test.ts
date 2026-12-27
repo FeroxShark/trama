@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import ts from "typescript";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 const app = path.join(import.meta.dirname, "..");
 const electron = path.join(app, "electron");
@@ -94,7 +94,7 @@ test("la vista de Privado queda aislada del hilo común y del almacenamiento web
 });
 
 test("el recorrido detecta un import prohibido a través de un archivo intermedio", (t) => {
-  const carpeta = mkdtempSync(path.join(os.tmpdir(), "trama-privado-frontera-"));
+  const carpeta = carpetaTemporal("trama-privado-frontera-");
   t.after(() => rmSync(carpeta, { recursive: true, force: true }));
   const entrada = path.join(carpeta, "entrada.ts");
   const intermedio = path.join(carpeta, "intermedio.tsx");

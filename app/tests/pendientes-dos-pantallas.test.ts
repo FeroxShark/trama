@@ -3,12 +3,12 @@
 // no pisa lo de la otra, y lo que se borra en una no revive.
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { almacenPendientes } from "../electron/pendientes.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 registerHooks({
   resolve(spec, ctx, next) {
@@ -30,7 +30,7 @@ registerHooks({
 
 type Tocado = typeof import("../src/datos/tocado.ts");
 
-const dir = mkdtempSync(path.join(os.tmpdir(), "hilos-dos-pantallas-"));
+const dir = carpetaTemporal("hilos-dos-pantallas-");
 test.after(() => rmSync(dir, { recursive: true, force: true }));
 
 let serie = 0;

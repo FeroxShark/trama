@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 // El registry de mentira, antes de importar (registro.ts lee la ruta al cargar).
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-registro-"));
+const tmp = carpetaTemporal("hilos-registro-");
 for (const d of ["atlas", "brote", "cauce"]) mkdirSync(path.join(tmp, d));
 writeFileSync(
   path.join(tmp, "registry.json"),
@@ -51,7 +51,7 @@ test("registro: alias de la misma carpeta se conservan", async () => {
 });
 
 test("registro: campo `alias` opcional en registry.json y alias por defecto de Trama", async () => {
-  const tmp2 = mkdtempSync(path.join(os.tmpdir(), "hilos-reg2-"));
+  const tmp2 = carpetaTemporal("hilos-reg2-");
   for (const d of ["asistente-voz", "fotos"]) mkdirSync(path.join(tmp2, d));
   writeFileSync(
     path.join(tmp2, "registry.json"),
@@ -75,7 +75,7 @@ test("registro: campo `alias` opcional en registry.json y alias por defecto de T
 });
 
 test("registro: `estado` y `reemplazado_por` (por nombre, slug o alias) resuelto al slug; destinos y rutasDeBarra dejan de lado al retirado", async () => {
-  const tmp3 = mkdtempSync(path.join(os.tmpdir(), "hilos-reg3-"));
+  const tmp3 = carpetaTemporal("hilos-reg3-");
   for (const d of ["hilos", "trama", "suelto"]) mkdirSync(path.join(tmp3, d));
   writeFileSync(
     path.join(tmp3, "registry.json"),

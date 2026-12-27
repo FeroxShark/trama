@@ -4,17 +4,17 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http, { type IncomingHttpHeaders, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { codificacionDe, comprimir, COMPRIMIR_A_LA_VEZ, type Compresor } from "../electron/comprimir.ts";
 import { crearCanal, crearRemoto } from "../electron/remoto.ts";
 import { esperarHasta } from "./esperar.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "hilos-comprimir-"));
+const tmp = carpetaTemporal("hilos-comprimir-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const dist = path.join(tmp, "dist");
 mkdirSync(path.join(dist, "assets"), { recursive: true });

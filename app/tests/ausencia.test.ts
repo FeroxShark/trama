@@ -1,8 +1,7 @@
 // «Me voy a dormir» de un líder: la hora de vuelta, los días que van al plan de `pa`, lo que se guarda y el mensaje que sale
 // (electron/ausencia.ts, electron/plan-dia.ts y src/hilo/estado-chat-logica.ts).
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import os from "node:os";
+import { rmSync } from "node:fs";
 import path from "node:path";
 import { after, test } from "node:test";
 import { AUSENCIA_MAX_S, ausenciaSana, diasEnteros, PERMISOS_DE_SIEMPRE, proximaHora, vueltaPropuesta } from "../electron/ausencia.ts";
@@ -10,9 +9,10 @@ import { leerGuardados } from "../electron/lider-arma.ts";
 import { leerPlanDia, quitarAusentes, sumarAusentes } from "../electron/plan-dia.ts";
 import { cuandoVuelve, mensajeDormir } from "../src/hilo/estado-chat-logica.ts";
 import { cambiarIdioma } from "../src/i18n/index.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
 cambiarIdioma("es");
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-ausencia-"));
+const tmp = carpetaTemporal("trama-ausencia-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 const s = (...a: [number, number, number, number, number?]) => Math.floor(new Date(...a).getTime() / 1000);
 const NOCHE = s(2026, 11, 22, 23, 30);

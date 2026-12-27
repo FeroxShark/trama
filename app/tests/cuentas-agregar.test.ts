@@ -2,13 +2,13 @@
 // toma cualquier línea de stderr como un error aunque el código de salida sea 0: ahí va por stdout, antes del id.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
-import os from "node:os";
+import { rmSync } from "node:fs";
 import path from "node:path";
 import { main } from "../electron/cli/cuentas.ts";
 import { soloPosix } from "./plataforma.ts";
+import { carpetaTemporal } from "../scripts/temporales.mjs";
 
-const tmp = mkdtempSync(path.join(os.tmpdir(), "trama-agregar-"));
+const tmp = carpetaTemporal("trama-agregar-");
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
 async function agregar(plataforma: NodeJS.Platform, nombre: string) {
