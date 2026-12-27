@@ -49,6 +49,21 @@ export type EstadoAuditoria = {
   sinResultado?: true;
 };
 
+/** `id` y las corridas que la continuaron (`origen=`), de la más vieja a la más nueva. */
+export function conContinuaciones(dir: string, id: string): string[] {
+  let ns: string[];
+  try {
+    ns = readdirSync(dir);
+  } catch {
+    return [id];
+  }
+  const hay = new Set(ns);
+  const mias = new Set([id]);
+  for (const n of [...new Set(ns.filter((x) => /\.(hilo|jefe)$/.test(x)).map((x) => x.replace(/\.(hilo|jefe)$/, "")))].sort())
+    if (mias.has(leerCampo(path.join(dir, `${n}.${hay.has(`${n}.hilo`) ? "hilo" : "jefe"}`), "origen"))) mias.add(n);
+  return [...mias];
+}
+
 /**
  * Cómo está la auditoría de `rama` en el commit `sha` (`dir`: la carpeta del proyecto en el estado de `pa`). Manda la más nueva que dio un
  * veredicto; si hay una corriendo o esperando cupo, se la espera. Una que siguió a otra cortada (`origen=`) vale por el mismo commit.

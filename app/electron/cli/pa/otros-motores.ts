@@ -581,7 +581,7 @@ export async function levantarQwen4(
 /** Los chequeos de agy, codex, dsh/opencode y del servidor local: privacidad, el programa, la sesión, la key (motores/chequeo.ts). */
 export function motoresDe(pa: Pa): Partial<Motores> {
   const mudo = { out: () => {}, err: () => {} };
-  const datos = (l: LlamadaPa) => ({ proyecto: l.proyecto, tarea: l.tarea, env: pa.env, plat: pa.plat });
+  const datos = (l: LlamadaPa) => ({ proyecto: l.proyecto, tarea: l.tarea, auditar: l.auditar, env: pa.env, plat: pa.plat });
   return {
     chequearGemini: async (_m, l) => {
       const e = cuentaEnvDe(l.cuentaEnv);

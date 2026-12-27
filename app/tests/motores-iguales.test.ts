@@ -10,6 +10,8 @@ import path from "node:path";
 import { test } from "node:test";
 import { esArchivoSecreto, privacidad } from "../electron/cli/pa/motores/privacidad.ts";
 import { armarLlamada, type DatosLlamada } from "../electron/cli/pa/motores/llamada.ts";
+import { textoDe } from "../electron/cli/pa/motores/chequeo.ts";
+import { motoresDe } from "../electron/cli/pa/otros-motores.ts";
 // @ts-expect-error: modulo .mjs sin tipos (el runner de pa no tiene TypeScript)
 import * as cfg from "../../motor/opencode/config.mjs";
 import { testPosix } from "./plataforma.ts";
@@ -284,6 +286,34 @@ test("privacidad: en un pedido de --auditar el hash de un commit del repo no es 
     assert.match(privacidad(r.dir, `${pedido} La clave es ${noEsCommit}.`, "Google", true), /un token largo/);
     assert.match(privacidad(r.dir, `${pedido} KEY=${sha}`, "Google", true), /un token largo/, "pegado a otra cosa no es un hash suelto");
     assert.match(privacidad(r.dir, `Hash ${sha.toUpperCase()}`, "Google", true), /un token largo/);
+  } finally {
+    r.limpiar();
+  }
+});
+
+testPosix("Gemini y ChatGPT: el hash del commit pasa sólo en un pedido de --auditar", async () => {
+  const r = repoLimpio();
+  try {
+    const git = (...a: string[]) => spawnSync("git", ["-C", r.dir, "-c", "user.name=t", "-c", "user.email=a@b", ...a], { encoding: "utf8" }).stdout.trim();
+    git("commit", "-q", "--allow-empty", "-m", "uno");
+    // fuera del repo: el registro y los programas de mentira
+    const fuera = mkdtempSync(path.join(os.tmpdir(), "motores-bin-"));
+    const programa = (nombre: string, cuerpo: string) => writeFileSync(path.join(fuera, nombre), `#!/bin/sh\n${cuerpo}\n`, { mode: 0o755 });
+    programa("agy", `echo '${JSON.stringify({ command: { data: { hooks: [{ name: "pa-worker", actions: [{ event: "PreToolUse" }] }] } } })}'`);
+    programa("codex", "exit 0");
+    const registro = path.join(fuera, "registry.json");
+    writeFileSync(registro, JSON.stringify({ projects: [{ name: "demo", path: r.dir }] }));
+    const env = { HOME: fuera, PATH: `${fuera}:${process.env.PATH}`, PROYECTOS_REGISTRY: registro, HILOS_CODEX: path.join(fuera, "codex") };
+    const motores = motoresDe({ env, plat: "linux", home: fuera } as never);
+    const llamada = { proyecto: "demo", tarea: `Commit que se audita: ${git("rev-parse", "HEAD")}. Mirá ese commit.`, modeloPedido: true, cuentaEnv: [] };
+    try {
+      for (const chequear of [motores.chequearGemini!, motores.chequearCodex!]) {
+        assert.equal(textoDe(await chequear("m", { ...llamada, auditar: "20261222-010000-1" } as never)), "");
+        assert.match(textoDe(await chequear("m", llamada as never)), /un token largo/);
+      }
+    } finally {
+      rmSync(fuera, { recursive: true, force: true });
+    }
   } finally {
     r.limpiar();
   }

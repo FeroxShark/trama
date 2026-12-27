@@ -516,3 +516,71 @@ test("una auditoría que no salió se archiva sola, queda como falla y no se vue
   assert.equal(auditadas().length, 1);
   assert.match((await auto.estadoAuto()).fallas.find((f) => f.rama === r.rama)?.error ?? "", /no salió/);
 });
+
+const fallaDe = async (rama: string) => (await auto.estadoAuto()).fallas.find((f) => f.rama === rama);
+const archivadas = () => llamadas().filter((l) => l.startsWith("--archivar"));
+
+test("la auditoría que no salió de una rama ya resuelta o que cambió se archiva sin anotar falla", async () => {
+  for (const caso of ["resuelta", "cambió"] as const) {
+    rmSync(LLAMADAS, { force: true });
+    const { r, sha } = ramaSensible();
+    const aud = proximoAuditor();
+    await barrer(r);
+    auditoria(aud, r.rama!, sha, "");
+    if (caso === "cambió") commitear(r.rama!, "nota.md", "otra\n");
+    // la rama cambiada pide otra auditoría: que no salga todavía
+    writeFileSync(path.join(RCS, "reparto"), '{"modelo":"claude-sonnet-5-5","todo_lleno":true}\n');
+    await barrer(caso === "resuelta" ? { ...r, estado: "integrado" } : r);
+    assert.deepEqual(archivadas(), [`--archivar ${aud}`], caso);
+    assert.equal(await fallaDe(r.rama!), undefined, caso);
+    rmSync(path.join(RCS, "reparto"));
+    rmSync(path.join(paDir, "demo", `${aud}.leer`));
+  }
+});
+
+test("la auditoría que no salió no pisa la falla de integración ya anotada", async () => {
+  const { r, sha } = ramaSensible();
+  const aud = proximoAuditor();
+  await barrer(r);
+  auditoria(aud, r.rama!, sha, "VEREDICTO: sin problemas");
+  writeFileSync(path.join(RCS, r.id), "1\n");
+  await barrer(r);
+  await esperarHasta(async () => (await fallaDe(r.rama!))?.rc === 1);
+  auditoria(aud, r.rama!, sha, "");
+  await barrer(r);
+  assert.deepEqual(archivadas(), [`--archivar ${aud}`]);
+  assert.equal((await fallaDe(r.rama!))?.rc, 1);
+});
+
+test("archiva la auditoría que lanzó Trama o su continuación, nunca una lanzada a mano", async () => {
+  for (const sigue of [false, true]) {
+    rmSync(LLAMADAS, { force: true });
+    const { r, sha } = ramaSensible();
+    const aud = proximoAuditor();
+    await barrer(r);
+    auditoria(aud, r.rama!, sha, "");
+    const cont = `20261222-030000-${sigue ? "97" : "96"}`;
+    if (sigue) {
+      writeFileSync(path.join(paDir, "demo", `${cont}.leer`), "");
+      writeFileSync(path.join(paDir, "demo", `${cont}.hilo`), `tarea=sigue\nleer=1\norigen=${aud}\n`);
+    }
+    auditoria("20261222-030000-98", r.rama!, sha, ""); // la del líder, más nueva
+    await barrer(r);
+    assert.deepEqual(archivadas(), [`--archivar ${sigue ? cont : aud}`]);
+    for (const n of readdirSync(path.join(paDir, "demo"))) if (n.startsWith("20261222-030000-")) rmSync(path.join(paDir, "demo", n));
+  }
+});
+
+test("la falla por «mismo título» se borra cuando los cambios entran a main", async () => {
+  const { r, sha, archivo } = ramaSensible();
+  writeFileSync(path.join(repo, archivo), "otra cosa\n");
+  git("add", archivo);
+  git("commit", "-q", "-m", `toca ${archivo}`);
+  await barrer(r);
+  assert.match((await fallaDe(r.rama!))?.error ?? "", /mismo título/);
+  git("revert", "--no-edit", "HEAD");
+  git("cherry-pick", sha);
+  await barrer(r);
+  assert.equal(await fallaDe(r.rama!), undefined);
+  assert.match(auto.integracionDe(r.id), /ya están en main/);
+});
