@@ -122,6 +122,7 @@ export function cliente(cfg: ConfigCliente, preload: (require: (m: string) => un
     "contexto:desglose",
     "contexto:subagentes",
     "hilos:leer",
+    "imagen:leer",
     "leidos:leer",
     "lider:colas",
     "lider:conversacion",

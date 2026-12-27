@@ -76,6 +76,8 @@ const TOPES = { chats: 32, rutas: 500 };
  */
 export function crearImagenesPuestas(leer: (sid: string) => Promise<readonly MensajeDeChat[]>, topes = TOPES) {
   const porChat = new Map<string, Set<string>>();
+  // Deduplica lecturas simultáneas del mismo chat (p. ej. 3 imágenes en paralelo) para no recorrer el transcript 3 veces.
+  const enVuelo = new Map<string, Promise<Set<string> | null>>();
   return async (sid: string, ruta: unknown, vale: () => Promise<boolean>): Promise<boolean> => {
     const pedida = rutaImagen(ruta)?.ruta;
     if (!pedida) return false;
@@ -89,8 +91,20 @@ export function crearImagenesPuestas(leer: (sid: string) => Promise<readonly Men
       guardar(ya);
       return true;
     }
-    if (!(await vale())) return false;
-    const todas = rutasDelLider(await leer(sid));
+    let cargando = enVuelo.get(sid);
+    if (!cargando) {
+      const tarea = (async (): Promise<Set<string> | null> => {
+        if (!(await vale())) return null;
+        return rutasDelLider(await leer(sid));
+      })();
+      enVuelo.set(sid, tarea);
+      void tarea.finally(() => {
+        if (enVuelo.get(sid) === tarea) enVuelo.delete(sid);
+      });
+      cargando = tarea;
+    }
+    const todas = await cargando;
+    if (!todas) return false;
     const esta = todas.has(pedida);
     const quedan = [...todas].slice(-topes.rutas);
     if (esta && !quedan.includes(pedida)) quedan[0] = pedida;

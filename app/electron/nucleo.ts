@@ -182,7 +182,7 @@ import { clavePcReal, type ClavePc, type ResultadoClave } from "./clave-pc.ts";
 import { crearMaquinas, type Maquinas, type RespuestaBusqueda } from "./maquinas.ts";
 import { crearPc, type Pc } from "./pc-estado.ts";
 import { leer as leerEventosSalud } from "./salud-eventos.ts";
-import { enZona, seLeeDeLejos, seVeDeLejos, zonaRemota } from "./zona-remota.js";
+import { crearCacheZona, enZona, seLeeDeLejos, seVeDeLejos } from "./zona-remota.js";
 import { textoConReintento } from "./reintento.ts";
 export { CANAL_WORKERS, compatible, EVENTOS, PROTOCOLO, RUTAS, type Ruta, type Saludo } from "./maquinas-contrato.ts";
 
@@ -209,8 +209,12 @@ const tailnet = (e: Origen) => {
 };
 /** ¿Es la PC la que pide (la ventana, o el navegador del modo local con su token)? Sólo así se lee y se guarda el acceso desde el celular. */
 const esPc = (e: Origen) => !("remoto" in e) || ("navegador" in e && modoLocal() && !tailnet(e));
-/** Qué archivos puede ver quien pide (zona-remota.ts): la PC, todo lo de siempre (`undefined`); desde lejos, sólo lo permitido. */
-const zonaDe = async (e: Origen) => (esPc(e) ? undefined : zonaRemota({ chats: await lider.carpetasDeChats().catch(() => []) }));
+/** Qué archivos puede ver quien pide (zona-remota.ts): la PC, todo lo de siempre (`undefined`); desde lejos, sólo lo permitido (con caché por firma de archivos). */
+const cacheZona = crearCacheZona({
+  chats: () => lider.carpetasDeChats().catch(() => []),
+  vigilar: () => [path.join(ESTADO, "lideres.json"), SESIONES],
+});
+const zonaDe = async (e: Origen) => (esPc(e) ? undefined : cacheZona.obtener());
 
 /** Con qué se achican los logos: lo pone quien tiene Electron (ipc.ts). Nunca se pisa el manejador, que es el que mira la zona. */
 let achicador: Parameters<typeof iconosDe>[1] = null;
@@ -3013,15 +3017,16 @@ export function armarNucleo() {
   // Una imagen que nombra un líder en su texto (imagen-local.ts): ruta absoluta de una imagen, sólo lectura; `null` si no está.
   // Si llega un id de máquina sin enrutar (sin maquinas.json), nunca se lee del disco de acá; si llega `{ siMtime }`, valida sin reenviar bytes.
   // `sid`: el chat que la muestra. Desde lejos, lo de fuera de la zona se ve sólo si su líder puso esa imagen (lo dice la conversación).
-  manejar("imagen:leer", async (e, ruta: unknown, extra?: unknown, sid?: unknown) => {
+  manejar("imagen:leer", async (e, ruta: unknown, extra?: unknown, sid?: unknown, opts?: unknown) => {
     if (typeof extra === "string" && extra) return null;
-    const siMtime =
-      extra && typeof extra === "object" && typeof (extra as { siMtime?: unknown }).siMtime === "number"
-        ? (extra as { siMtime: number }).siMtime
-        : undefined;
+    const objExtra = extra && typeof extra === "object" ? (extra as { siMtime?: unknown; ancho?: unknown; conMeta?: unknown }) : null;
+    const objOpts = opts && typeof opts === "object" ? (opts as { siMtime?: unknown; ancho?: unknown; conMeta?: unknown }) : null;
+    const siMtime = typeof objExtra?.siMtime === "number" ? objExtra.siMtime : typeof objOpts?.siMtime === "number" ? objOpts.siMtime : undefined;
+    const ancho = typeof objExtra?.ancho === "number" ? objExtra.ancho : typeof objOpts?.ancho === "number" ? objOpts.ancho : undefined;
+    const conMeta = objExtra?.conMeta === true || objOpts?.conMeta === true;
     const delHistorial = async (s: string) => (await vistasHistorial()).vistas.some((v) => v.sid === s);
     const puesta = typeof sid === "string" && sid ? () => lider.imagenDelLider(sid, ruta, delHistorial).catch(() => false) : undefined;
-    return leerImagenConMtime(ruta, { siMtime, zona: await zonaDe(e), puesta });
+    return leerImagenConMtime(ruta, { siMtime, ancho, conMeta, zona: await zonaDe(e), puesta });
   });
   // Un archivo que leyó, escribió o editó un worker, un subagente o un líder, para el visor (archivo-ver.ts): ruta absoluta, sólo lectura; `null` si ya no está.
   manejar("archivo:ver", async (e, ruta: unknown) => leerArchivoVisto(ruta, undefined, undefined, await zonaDe(e)));
@@ -3119,7 +3124,7 @@ export function armarNucleo() {
   });
   manejar("lider:retomar", (_e, x: { sid: string; modelo: string; effort: string; nombre?: string }) => lider.retomar(x));
   // `n`: saltar a un mensaje lejano trae lo que falta de una (paginaDe lo acota a 500); sin él, la página de siempre.
-  manejar("lider:conversacion", (_e, x: { sid: string; antes?: number | null; n?: number; sinImagenes?: unknown; soloImagenes?: unknown; soloConteo?: unknown; parcial?: unknown; antesUuid?: unknown; antesOffset?: unknown; parcialTotal?: unknown }) => {
+  manejar("lider:conversacion", async (e, x: { sid: string; antes?: number | null; n?: number; sinImagenes?: unknown; soloImagenes?: unknown; soloConteo?: unknown; parcial?: unknown; antesUuid?: unknown; antesOffset?: unknown; parcialTotal?: unknown }) => {
     if (x?.soloConteo === true) return lider.conteoLider(String(x.sid));
     const p = {
       sid: x?.sid,
@@ -3131,7 +3136,9 @@ export function armarNucleo() {
       ...(typeof x?.antesOffset === "number" ? { antesOffset: x.antesOffset } : {}),
       ...(typeof x?.parcialTotal === "number" ? { parcialTotal: x.parcialTotal } : {}),
     };
-    return x?.soloImagenes === true ? lider.imagenesLider(p) : lider.conversacionLider(p);
+    if (x?.soloImagenes === true) return lider.imagenesLider(p);
+    const delHistorial = async (s: string) => (await vistasHistorial()).vistas.some((v) => v.sid === s);
+    return lider.conversacionLider(p, { zona: await zonaDe(e), delHistorial });
   });
   manejar("lider:marcas", (_e, x: { sid: string; antes?: number | null }) => lider.marcasLider({ sid: x?.sid, antes: x?.antes ?? null }));
   manejar("lider:mirar", (e, sid: string | null) => mirarTranscript(quien(e), sid ? String(sid) : null));

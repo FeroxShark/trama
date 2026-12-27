@@ -121,7 +121,9 @@ import { asegurarCuenta } from "./cli/cuentas.ts";
 import { argvFast, esClaudeOficial, fastDesfasado } from "./esfuerzo-extras.ts";
 import { archivoUsoCuenta, cuentaConConversacion, cuentasClaude, entornoCuenta, preferidaClaude, usoParaReparto } from "./uso-cuentas.ts";
 import { esElProceso, sesionesVivas, type Sesion } from "./sesiones.js";
-import { crearImagenesPuestas } from "./imagenes-nombradas.ts";
+import { leerMedidaImagen } from "./imagen-local.ts";
+import { rutaImagen } from "./imagen-ruta.ts";
+import { crearImagenesPuestas, imagenesDe as imagenesEnTexto } from "./imagenes-nombradas.ts";
 import { log, silencio } from "./log.js";
 import { comprimidoDe, restaurarPorSid, restaurarTranscript } from "./transcript-zst.js";
 import { anotar as anotarSalud } from "./salud-eventos.js";
@@ -3291,8 +3293,19 @@ export type PedidoConversacion = {
   parcialTotal?: number | null;
 };
 
+const MAX_MEDIDAS_PAGINA = 24;
+
+function esChatDeLider(sid: string, delHistorial?: (sid: string) => Promise<boolean>): () => Promise<boolean> {
+  let memo: Promise<boolean> | null = null;
+  return () =>
+    (memo ??= (async () =>
+      (await lideresApp()).some((g) => g.sid === sid) ||
+      (await sesionesVivas()).some((s) => s.id === sid && s.entrypoint === "cli") ||
+      (delHistorial ? await delHistorial(sid) : false))());
+}
+
 /** Una página de la conversación de un líder, con la forma de `pa --hilo --json`. Las preguntas que pasaron por el chat, como están de verdad. */
-export async function conversacionLider(x: PedidoConversacion) {
+export async function conversacionLider(x: PedidoConversacion, extra?: { zona?: Zona; delHistorial?: (sid: string) => Promise<boolean> }) {
   const pag = await paginaLider(x);
   const mensajes = pag.mensajes.map((crudo) => {
     const m = conRemitente(crudo, remitentes.de, remitentes.desde());
@@ -3303,7 +3316,30 @@ export async function conversacionLider(x: PedidoConversacion) {
     });
     return { ...m, det };
   });
-  return { ...pag, mensajes };
+  // Medidas `[ancho, alto]` de las imágenes locales nombradas por el líder en esta página (sólo lectura del encabezado),
+  // para reservar el hueco con su proporción exacta antes de bajar los bytes.
+  const rutas = new Set<string>();
+  for (const m of mensajes) {
+    if (m.rol !== "assistant" || !m.texto?.includes("![")) continue;
+    if (m.modelo === "<synthetic>" || m.error !== undefined || m.meta || m.resumen || m.compacto || m.destrabo || m.cambio) continue;
+    for (const u of imagenesEnTexto(m.texto)) {
+      const r = rutaImagen(u)?.ruta;
+      if (r) rutas.add(r);
+      if (rutas.size >= MAX_MEDIDAS_PAGINA) break;
+    }
+    if (rutas.size >= MAX_MEDIDAS_PAGINA) break;
+  }
+  if (!rutas.size) return { ...pag, mensajes };
+  const puesta = extra?.zona ? esChatDeLider(x.sid, extra.delHistorial) : undefined;
+  const pares = await Promise.all([...rutas].map(async (r) => [r, await leerMedidaImagen(r, { zona: extra?.zona, puesta })] as const));
+  const medidas: Record<string, [number, number]> = {};
+  let hay = false;
+  for (const [r, med] of pares) {
+    if (!med) continue;
+    medidas[r] = med;
+    hay = true;
+  }
+  return hay ? { ...pag, mensajes, medidas } : { ...pag, mensajes };
 }
 
 /** Sólo las imágenes en base64 de una página del líder, para entregarlas después de pintar el texto. */
@@ -3326,8 +3362,7 @@ const imagenesPuestas = crearImagenesPuestas(async (sid) => visibles((await conv
  * uno de la app, una terminal viva o un chat del historial (`delHistorial`). Un worker de `pa` no lo es, aunque su transcript esté acá.
  */
 export async function imagenDelLider(sid: string, ruta: unknown, delHistorial: (sid: string) => Promise<boolean>): Promise<boolean> {
-  const esDeLider = async () =>
-    (await lideresApp()).some((g) => g.sid === sid) || (await sesionesVivas()).some((s) => s.id === sid && s.entrypoint === "cli") || (await delHistorial(sid));
+  const esDeLider = esChatDeLider(sid, delHistorial);
   if (await imagenesPuestasCola(sid, ruta, esDeLider)) return true;
   if (!(await convLiderCola(sid, 54)).parcial) return false;
   return imagenesPuestas(sid, ruta, esDeLider);

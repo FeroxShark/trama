@@ -61,9 +61,13 @@ export type ClienteMaquina = {
 
 /** Reintentos: uno enseguida y callado; después más espaciado, hasta 30 s (una máquina apagada no se golpea cada segundo). */
 const PAUSAS_MS = [300, 1000, 2000, 5000, 10_000, 30_000];
+/** Un socket libre se cierra acá antes del `QUIETA_MS` del servidor (120 s), así casi nunca se pisa un cierre del otro lado. */
+const QUIETA_CLIENTE_MS = 45_000;
 
 /** Errores de conexión que garantizan que el pedido no llegó: se puede reintentar sin hacerlo dos veces. */
 const noLlego = (e: unknown) => ["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ENOTFOUND", "EAI_AGAIN"].includes((e as NodeJS.ErrnoException)?.code ?? "");
+/** Errores de un socket keep-alive que el otro lado ya había cerrado antes de leer el pedido nuevo. */
+const socketViejo = (e: unknown) => ["ECONNRESET", "EPIPE", "ERR_SOCKET_CLOSED", "ECONNABORTED"].includes((e as NodeJS.ErrnoException)?.code ?? "");
 
 /** Los bytes de un adjunto no entran en JSON: van en base64 y el motor los vuelve a armar (remoto.ts, `$bin`). */
 function binarios(this: Record<string, unknown>, k: string, v: unknown) {
@@ -80,8 +84,14 @@ export function armarClienteMaquina(o: OpcionesMaquina): ClienteMaquina {
   const intentoMs = o.intentoMs ?? 8000;
   const pausas = o.pausasMs?.length ? o.pausasMs : PAUSAS_MS;
   const nombre = `${o.host ?? o.ip}:${o.puerto}`;
-  // Sin keep-alive: un socket viejo que la otra máquina ya cerró no puede hacer fallar un pedido que sí hubiera llegado.
-  const agente = new http.Agent({ keepAlive: false });
+  // Keep-alive para `/rpc`: reutiliza la conexión TCP (evita abrir un socket + slow-start por cada imagen o lectura).
+  // `/eventos` (SSE) va aparte (`agent: false`). Si un socket reusado estaba cerrado por el otro lado, se reintenta una vez en uno nuevo.
+  const agenteRpc = new http.Agent({ keepAlive: true, keepAliveMsecs: 15_000, maxSockets: 8, maxFreeSockets: 4 });
+  const vigilados = new WeakSet<object>();
+  const reposos = new WeakMap<object, NodeJS.Timeout>();
+  const vaciarLibres = () => {
+    for (const lista of Object.values(agenteRpc.freeSockets)) for (const s of lista ?? []) s.destroy();
+  };
 
   let fase: Fase = "conectando";
   let saludo: Saludo | null = null;
@@ -108,7 +118,7 @@ export function armarClienteMaquina(o: OpcionesMaquina): ClienteMaquina {
     ...extra,
   });
 
-  function pedirUna(canal: string, args: unknown[]): Promise<unknown> {
+  function pedirUna(canal: string, args: unknown[], reintento = false): Promise<unknown> {
     return new Promise((ok, mal) => {
       let cuerpo: string;
       try {
@@ -116,16 +126,18 @@ export function armarClienteMaquina(o: OpcionesMaquina): ClienteMaquina {
       } catch (e) {
         return mal(e);
       }
+      let empezo = false;
       const req = http.request(
         {
           host: o.ip,
           port: o.puerto,
           path: "/rpc",
           method: "POST",
-          agent: agente,
+          agent: agenteRpc,
           headers: cabeceras({ "content-type": "application/json", "accept-encoding": "gzip", "content-length": Buffer.byteLength(cuerpo) }),
         },
         (res) => {
+          empezo = true;
           const partes: Buffer[] = [];
           res.on("data", (b: Buffer) => partes.push(b));
           res.on("error", mal);
@@ -143,9 +155,39 @@ export function armarClienteMaquina(o: OpcionesMaquina): ClienteMaquina {
           });
         },
       );
+      req.on("socket", (s) => {
+        const previo = reposos.get(s);
+        if (previo) {
+          clearTimeout(previo);
+          reposos.delete(s);
+        }
+        if (!vigilados.has(s)) {
+          vigilados.add(s);
+          s.on("free", () => {
+            const viejo = reposos.get(s);
+            if (viejo) clearTimeout(viejo);
+            const t = setTimeout(() => {
+              reposos.delete(s);
+              s.destroy();
+            }, QUIETA_CLIENTE_MS);
+            t.unref?.();
+            reposos.set(s, t);
+          });
+          s.once("close", () => {
+            const viejo = reposos.get(s);
+            if (viejo) {
+              clearTimeout(viejo);
+              reposos.delete(s);
+            }
+          });
+        }
+      });
       enVuelo.add(req);
       req.on("error", (e) => {
         enVuelo.delete(req);
+        if (!reintento && !empezo && req.reusedSocket && !cerrado && socketViejo(e)) {
+          return void pedirUna(canal, args, true).then(ok, mal);
+        }
         mal(e);
       });
       req.end(cuerpo);
@@ -194,6 +236,7 @@ export function armarClienteMaquina(o: OpcionesMaquina): ClienteMaquina {
     const f = flujo;
     flujo = null;
     f.destroy();
+    vaciarLibres();
     fallos++;
     if (silencioso || fallos > 1) {
       cambiar("caida", null);
@@ -257,7 +300,7 @@ export function armarClienteMaquina(o: OpcionesMaquina): ClienteMaquina {
   function conectar() {
     if (cerrado) return;
     const req = http.get(
-      { host: o.ip, port: o.puerto, path: `/eventos?c=${id}&par=1${ultimo ? `&desde=${encodeURIComponent(ultimo)}` : ""}`, agent: agente, headers: cabeceras() },
+      { host: o.ip, port: o.puerto, path: `/eventos?c=${id}&par=1${ultimo ? `&desde=${encodeURIComponent(ultimo)}` : ""}`, agent: false, headers: cabeceras() },
       (res) => {
         if (res.statusCode !== 200) {
           res.resume();
@@ -299,7 +342,7 @@ export function armarClienteMaquina(o: OpcionesMaquina): ClienteMaquina {
       flujo = null;
       for (const r of [...enVuelo]) r.destroy(new Error("cerrado"));
       for (const f of esperan.splice(0)) f();
-      agente.destroy();
+      agenteRpc.destroy();
     },
   };
 }

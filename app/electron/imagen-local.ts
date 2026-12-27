@@ -4,6 +4,7 @@
 // dentro sean de verdad una imagen. Nunca lanza: lo que no se puede leer es `null` ("Imagen no disponible").
 import { stat } from "node:fs/promises";
 import { abrirReal, esSecreto, rutaMostrable } from "./archivos-secretos.ts";
+import { BYTES_MEDIDA, medidaDeImagen, miniaturaDeImagen } from "./imagen-miniatura.ts";
 import { rutaImagen, rutaWsl, tipoPorBytes } from "./imagen-ruta.ts";
 import type { EnPc, Imagen } from "./imagenes.ts";
 import { enZona, seVeDeLejos, type Zona } from "./zona-remota.ts";
@@ -12,7 +13,16 @@ import { enZona, seVeDeLejos, type Zona } from "./zona-remota.ts";
 export const IMAGEN_LOCAL_MAX = 10 * 1024 * 1024;
 
 /** Una imagen leída del disco junto con su `mtime` (ms truncados), para cachear por ruta+mtime. */
-export type ImagenConMtime = Imagen & { mtime: number };
+export type ImagenConMtime = Imagen & {
+  mtime: number;
+  /** Medidas originales del archivo (para reservar el hueco con su proporción exacta sin saltos). */
+  ancho?: number;
+  alto?: number;
+  /** Verdadero si se devolvió una miniatura achicada; al abrir el visor se pide sin `ancho` para traer el original. */
+  miniatura?: true;
+  /** Verdadero si el archivo estaba fuera de la zona remota y se autorizó sólo porque este líder lo puso en su chat. */
+  soloChat?: true;
+};
 
 /** Lo que devuelve `leerImagenConMtime`: la imagen con su `mtime`, aviso de que no cambió, o `null` si no vale o no está. */
 export type ResultadoImagenLocal = ImagenConMtime | { sinCambio: true; mtime: number } | EnPc | null;
@@ -23,8 +33,8 @@ export type Disco = {
   mostrable: (ruta: string) => Promise<string | null>;
   datos: (ruta: string) => Promise<{ archivo: boolean; tamano: number; mtimeMs: number }>;
   leer: (ruta: string) => Promise<Buffer>;
-  /** Sólo los primeros 16 bytes, lo que alcanza para `tipoPorBytes` sin leer toda la imagen. */
-  cabecera: (ruta: string) => Promise<Buffer>;
+  /** Sólo los primeros `n` bytes (16 por defecto: alcanza para `tipoPorBytes`; más para leer medidas del encabezado). */
+  cabecera: (ruta: string, n?: number) => Promise<Buffer>;
 };
 
 export const DISCO: Disco = {
@@ -37,10 +47,10 @@ export const DISCO: Disco = {
     const f = await abrirReal(ruta);
     return f.readFile().finally(() => f.close());
   },
-  cabecera: async (ruta) => {
+  cabecera: async (ruta, n = 16) => {
     const f = await abrirReal(ruta);
     try {
-      const b = Buffer.alloc(16);
+      const b = Buffer.alloc(n);
       const { bytesRead } = await f.read(b, 0, b.length, 0);
       return b.subarray(0, bytesRead);
     } finally {
@@ -69,17 +79,32 @@ export function candidatas(x: unknown, plataforma: NodeJS.Platform = process.pla
 
 /**
  * La imagen de `x` con su `mtime`; si `siMtime` coincide con el `mtime` actual (y la cabecera sigue siendo de imagen),
- * devuelve `{ sinCambio: true, mtime }` sin leer ni mandar los bytes. Con `zona` (quien pide desde lejos), lo de afuera es `enPc`,
- * salvo que `puesta` diga que el líder puso esa imagen en su chat (imagenes-nombradas.ts): ahí se ve igual, si es una imagen de acá
- * por su nombre real, no es de claves y lo es por dentro. Nunca lanza.
+ * devuelve `{ sinCambio: true, mtime }` sin leer ni mandar los bytes. Con `ancho` > 0 (miniatura para el hilo), achica PNGs
+ * grandes a ese lado máximo manteniendo la proporción y nunca toca GIFs; sin `ancho` (el visor), devuelve el original entero.
+ * Con `zona` (quien pide desde lejos), lo de afuera es `enPc`, salvo que `puesta` diga que el líder puso esa imagen en su
+ * chat (imagenes-nombradas.ts): ahí se ve igual, si es una imagen de acá por su nombre real, no es de claves y lo es por dentro.
+ * Nunca lanza.
  */
 export async function leerImagenConMtime(
   x: unknown,
-  opciones: { plataforma?: NodeJS.Platform; siMtime?: number; zona?: Zona; puesta?: () => Promise<boolean>; disco?: Disco } = {},
+  opciones: {
+    plataforma?: NodeJS.Platform;
+    siMtime?: number;
+    ancho?: number;
+    conMeta?: boolean;
+    zona?: Zona;
+    puesta?: () => Promise<boolean>;
+    disco?: Disco;
+  } = {},
 ): Promise<ResultadoImagenLocal> {
   const plataforma = opciones.plataforma ?? process.platform;
   const disco = opciones.disco ?? DISCO;
   const siMtime = typeof opciones.siMtime === "number" && Number.isFinite(opciones.siMtime) ? opciones.siMtime : undefined;
+  const anchoPedido =
+    typeof opciones.ancho === "number" && Number.isFinite(opciones.ancho) && opciones.ancho >= 64
+      ? Math.min(2048, Math.round(opciones.ancho))
+      : undefined;
+  const conMeta = opciones.conMeta === true || anchoPedido !== undefined;
   for (const pedida of candidatas(x, plataforma)) {
     try {
       const { zona, puesta } = opciones;
@@ -98,14 +123,65 @@ export async function leerImagenConMtime(
       if (!s.archivo || s.tamano > IMAGEN_LOCAL_MAX) continue;
       const mtime = Math.trunc(s.mtimeMs);
       if (siMtime !== undefined && mtime === siMtime) {
-        if (tipoPorBytes(await disco.cabecera(ruta))) return { sinCambio: true, mtime };
+        if (tipoPorBytes(await disco.cabecera(ruta, 16))) return { sinCambio: true, mtime };
         continue;
       }
       const b = await disco.leer(ruta);
       const tipo = tipoPorBytes(b);
-      if (tipo) return { tipo, datos: b.toString("base64"), mtime };
+      if (!tipo) continue;
+      const medida = conMeta ? medidaDeImagen(b, tipo) : null;
+      const mini = anchoPedido ? await miniaturaDeImagen(b, tipo, anchoPedido, `${ruta}\0${mtime}\0${anchoPedido}`) : null;
+      const sale = mini ?? { tipo, datos: b };
+      return {
+        tipo: sale.tipo,
+        datos: sale.datos.toString("base64"),
+        mtime,
+        ...(medida ? { ancho: medida[0], alto: medida[1] } : {}),
+        ...(mini ? { miniatura: true as const } : {}),
+        ...(fuera ? { soloChat: true as const } : {}),
+      };
     } catch {
       /* no está, no se puede leer: la siguiente candidata */
+    }
+  }
+  return null;
+}
+
+/**
+ * Sólo las medidas `[ancho, alto]` de `x` leyendo el encabezado del archivo (sin decodificar ni mandar los bytes),
+ * aplicando las mismas reglas de zona y secretos que `leerImagenConMtime`. Nunca lanza.
+ */
+export async function leerMedidaImagen(
+  x: unknown,
+  opciones: { plataforma?: NodeJS.Platform; zona?: Zona; puesta?: () => Promise<boolean>; disco?: Disco } = {},
+): Promise<[number, number] | null> {
+  const plataforma = opciones.plataforma ?? process.platform;
+  const disco = opciones.disco ?? DISCO;
+  for (const pedida of candidatas(x, plataforma)) {
+    try {
+      const { zona, puesta } = opciones;
+      let fuera = !!zona && !(await seVeDeLejos(pedida, zona));
+      if (fuera && !(imagenDeAca(pedida, plataforma) && (await puesta?.()))) return null;
+      const ruta = await disco.mostrable(pedida);
+      if (!ruta) return null;
+      if (zona && !fuera && !enZona(ruta, zona)) {
+        if (!(await puesta?.())) return null;
+        fuera = true;
+      }
+      if (fuera && (!imagenDeAca(ruta, plataforma) || esSecreto(ruta))) return null;
+      const s = await disco.datos(ruta);
+      if (!s.archivo || s.tamano > IMAGEN_LOCAL_MAX) continue;
+      // Para PNG/GIF/WebP/BMP alcanzan 64 bytes; para JPEG puede hacer falta avanzar hasta el marcador SOF.
+      const cab = await disco.cabecera(ruta, 64);
+      const tipo = tipoPorBytes(cab);
+      if (!tipo) continue;
+      let m = medidaDeImagen(cab, tipo);
+      if (!m && tipo === "image/jpeg" && s.tamano > 64) {
+        m = medidaDeImagen(await disco.cabecera(ruta, Math.min(s.tamano, BYTES_MEDIDA)), tipo);
+      }
+      if (m) return m;
+    } catch {
+      /* no está o no se puede leer: la siguiente candidata */
     }
   }
   return null;

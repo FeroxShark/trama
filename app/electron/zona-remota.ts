@@ -1,7 +1,7 @@
 // Qué archivos ve quien pide desde lejos (el celular, otra máquina): el ÚNICO lugar donde se decide. La ventana de la PC no pasa por acá.
 // Se niega por defecto. Se ve: lo que no está oculto en la carpeta personal, los proyectos del registry, lo temporal, la lista corta
 // de `permitidas` y lo que de Claude y de Trama se muestra en el chat (`deClaude`, `imagenDeGemini`). Todo se decide con la ruta real (enlaces resueltos), y la lista de secretos (archivos-secretos.ts) vale encima.
-import { access, readdir, realpath } from "node:fs/promises";
+import { access, readdir, realpath, stat } from "node:fs/promises";
 import os from "node:os";
 import { carpetasDeCuentas, esSecreto } from "./archivos-secretos.ts";
 import { carpetaSkillsDe } from "./cli/pa/skills-motores.ts";
@@ -218,5 +218,87 @@ export async function zonaRemota(o: OpcionesZona = {}): Promise<Zona> {
     claudes,
     hilos: await resolver(estadoHilos(env, home, plat)),
     real,
+  };
+}
+
+/** Firma barata de un archivo o carpeta para detectar cambios sin releer todo (`stat` único). */
+async function firmaArchivo(ruta: string): Promise<string> {
+  try {
+    const s = await stat(ruta, { bigint: true });
+    return `${s.ino}:${s.mtimeNs}:${s.size}`;
+  } catch {
+    return "-";
+  }
+}
+
+export type OpcionesCacheZona = {
+  /** Carpetas de chats abiertos (como `lider.carpetasDeChats`). */
+  chats: () => Promise<string[]>;
+  /** Cuánto dura como máximo la zona en memoria sin rearmarla si nada cambió (por si cambió un enlace dentro de una carpeta). */
+  ttlMs?: number;
+  /** Rutas extra cuya fecha/tamaño invalida al instante (p. ej. `lideres.json` y la carpeta de sesiones). */
+  vigilar?: () => string[];
+  env?: () => Env;
+  ahora?: () => number;
+  /** Para probar: reemplaza `zonaRemota`. */
+  construir?: (o: OpcionesZona) => Promise<Zona>;
+};
+
+/**
+ * Caché de `zonaRemota` con deduplicación en vuelo e invalidación por fecha/tamaño de los archivos fuente.
+ * Evita recalcular cientos de `realpath`/`readdir` (15–60 ms) en cada pedido paralelo de imagen o archivo remoto,
+ * manteniendo fresca la zona apenas cambia el registry, las cuentas, las skills o los chats abiertos.
+ */
+export function crearCacheZona(o: OpcionesCacheZona) {
+  const ttlMs = o.ttlMs ?? 10_000;
+  const ahora = o.ahora ?? Date.now;
+  const construir = o.construir ?? zonaRemota;
+  let guardada: { firma: string; hasta: number; zona: Zona } | null = null;
+  let chatsCache: { firma: string; hasta: number; lista: string[] } | null = null;
+  let enVuelo: Promise<Zona> | null = null;
+
+  async function obtener(): Promise<Zona> {
+    if (enVuelo) return enVuelo;
+    const tarea = (async (): Promise<Zona> => {
+      const env = o.env ? o.env() : process.env;
+      const plat = plataformaActual();
+      const home = homeDe(env, plat);
+      const p = caminoDe(plat);
+      const reg = registroProyectos(env, home, plat);
+      const cuentas = env.TRAMA_CUENTAS || p.join(env.TRAMA_CUENTAS_HOME || home, ".config", "trama", "cuentas.json");
+      const skills = p.join(env.CLAUDE_CONFIG_DIR || p.join(home, ".claude"), "skills");
+      const extra = o.vigilar?.() ?? [];
+      const t = ahora();
+      const firmas = await Promise.all([reg, cuentas, skills, ...extra].map(firmaArchivo));
+      const firmaBase = `${plat}\0${home}\0${firmas.join("|")}`;
+
+      // Si las fuentes vigiladas de chats (`lideres.json`, carpeta de sesiones) no cambiaron en los últimos 2 s, se reusa la lista.
+      let chats: string[];
+      if (chatsCache && chatsCache.firma === firmaBase && t < chatsCache.hasta) {
+        chats = chatsCache.lista;
+      } else {
+        chats = await o.chats().catch(() => []);
+        chatsCache = { firma: firmaBase, hasta: t + Math.min(ttlMs, 2000), lista: chats };
+      }
+      const firma = `${firmaBase}\0${[...chats].sort().join("\n")}`;
+      if (guardada && guardada.firma === firma && t < guardada.hasta) return guardada.zona;
+      const zona = await construir({ env, home, plat, chats });
+      guardada = { firma, hasta: ahora() + ttlMs, zona };
+      return zona;
+    })();
+    enVuelo = tarea;
+    try {
+      return await tarea;
+    } finally {
+      if (enVuelo === tarea) enVuelo = null;
+    }
+  }
+
+  return {
+    obtener,
+    limpiar: () => {
+      guardada = null;
+      chatsCache = null;
+    },
   };
 }
