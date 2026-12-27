@@ -143,6 +143,16 @@ test("si las claves del puesto no se pueden apartar, no relanza ni dice que rela
   assert.doesNotMatch(t.avisos(), /relanzo con/);
 });
 
+test("al pasar a otro motor, un `.env` que quedó sólo en el índice también sale de ahí", async () => {
+  const t = armar("solo-indice", oferta("gemini-3.8-flash-high"), { chequearGemini: async () => "" }, true);
+  const env = path.join(t.c.rutaTrabajo, ".env");
+  writeFileSync(env, "CLAVE=inventada\n");
+  spawnSync("git", ["-C", t.c.rutaTrabajo, "add", "-f", ".env"]);
+  rmSync(env);
+  assert.equal(await t.hook(t.lz, 1), true, t.avisos());
+  assert.equal(spawnSync("git", ["-C", t.c.rutaTrabajo, "ls-files", ".env"], { encoding: "utf8" }).stdout, "");
+});
+
 for (const [caso, login, motor] of [["la suscripción de ChatGPT", CHATGPT, "codex"], ["clave de API", CLAVE, "claude"]] as const) {
   test(`corte de cupo en reparto fijo y reparto ofrece codex, con ${caso}: ${motor === "codex" ? "pasa a codex" : "no pasa"}`, async () => {
     const nombre = `fijo-${motor}`;

@@ -345,6 +345,22 @@ testPosix("el commit de un worker que no puede escribir en git tampoco se lleva 
   assert.match(s.io(), /\.env parece de claves/);
 });
 
+testPosix("el `.claude/settings.local.json` nuevo no entra en el commit que hace `pa`; el que ya es del repo, sí", async () => {
+  const s = armar();
+  const { wt, rama } = await puesto(s);
+  const rel = ".claude/settings.local.json";
+  pon(wt, "hecho.txt");
+  pon(wt, rel, "{}\n");
+  await commitearCambiosDelWorker(s.proy(UNO), wt, rama);
+  assert.deepEqual(enRama(s, rama), [".gitignore", "a.txt", "hecho.txt"]);
+  assert.match(s.io(), /settings\.local\.json parece de claves/);
+  s.git(wt, "add", rel);
+  s.git(wt, "commit", "-qm", "versionado");
+  pon(wt, rel, '{"a":1}\n');
+  await commitearCambiosDelWorker(s.proy(UNO), wt, rama);
+  assert.equal(s.git(wt, "status", "--porcelain").stdout, "");
+});
+
 testPosix("el aviso de archivos sueltos no pide commitear lo de las herramientas ni las claves", async () => {
   const s = armar();
   const { wt } = await puesto(s);

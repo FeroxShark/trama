@@ -424,6 +424,28 @@ function esCopiaDe(de: string, a: string): boolean {
 }
 
 /**
+ * ¿`f` es un archivo del repo en ese puesto? Lo que está en HEAD (no en el índice: un `.env` sumado sin commitear no lo es) y, con un
+ * merge, cherry-pick o rebase a medias, lo que trae la otra punta: sacarlo dejaría su borrado en el commit que cierre la operación.
+ * null si git no contesta.
+ */
+async function esDelRepo(x: Proyecto, wt: string, f: string): Promise<boolean | null> {
+  const enArbol = async (ref: string) => {
+    const t = await g(x, wt, ["ls-tree", "--name-only", ref, "--", f]);
+    return t.codigo === 0 ? Boolean(t.salida.trim()) : null;
+  };
+  const enHead = await enArbol("HEAD");
+  if (enHead !== false) return enHead;
+  // REBASE_HEAD puede quedar de un rebase ya terminado: sólo vale mientras dura
+  const rebase = (await aMediasEnPuesto(x, wt))?.que === "rebase";
+  for (const ref of ["MERGE_HEAD", "CHERRY_PICK_HEAD", ...(rebase ? ["REBASE_HEAD"] : [])]) {
+    if ((await g(x, wt, ["rev-parse", "-q", "--verify", ref])).codigo !== 0) continue;
+    const esta = await enArbol(ref);
+    if (esta !== false) return esta;
+  }
+  return false;
+}
+
+/**
  * `desenlazar_caches`: saca del worktree los enlaces que puso enlazarCaches, SIEMPRE antes de tocar HEAD (commit huérfano,
  * checkout). Los `.env` y compañía que quedaron como archivo común (en Windows, hardlink o copia) también se sacan si git no los
  * trackea y son iguales a los del tree principal (`ppal` hace falta para eso) o a lo que se enlazó (la marca). Un `.env` o
@@ -449,40 +471,54 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
     const p = path.join(wt, f);
     const secreto = SECRETOS_CLAUDE.includes(f);
     const conClaves = CON_CLAVES.includes(f);
-    const noSale = (porque: string) => {
+    const noSale = (porque: string, salida = "") => {
       if (!afuera || !conClaves) return;
       pasa = false;
-      x.pa.io.err(`pa: no pude apartar ${f} de ${wt} (${porque}): no arranco ${quien}.\n`);
+      x.pa.io.err(`pa: no pude apartar ${f} de ${wt} (${porque}): no arranco ${quien}.${salida}\n`);
     };
     const porQue = (e: unknown) => (e as NodeJS.ErrnoException).code ?? "falló";
+    const fueraDelIndice = async () => {
+      if ((await g(x, wt, ["reset", "-q", "--", f])).codigo !== 0) noSale("quedó sumado al índice de git");
+    };
+    // sin archivo (o con un enlace) en disco, el índice puede seguir guardando lo que se sumó sin commitear
+    const limpiarIndice = async () => {
+      if (!afuera || !conClaves) return;
+      const i = await g(x, wt, ["ls-files", "--cached", "--", f]);
+      if (i.codigo !== 0) return noSale("git no dice si está sumado al índice");
+      if (!i.salida.trim()) return;
+      const repo = await esDelRepo(x, wt, f);
+      if (repo === null) noSale("git no dice si es del repo");
+      else if (!repo) await fueraDelIndice();
+    };
     let st;
     try {
       st = lstatSync(p);
     } catch (e) {
       if (porQue(e) !== "ENOENT" && porQue(e) !== "ENOTDIR") noSale(porQue(e));
+      else await limpiarIndice();
       continue;
     }
     // una carpeta de arriba que es un enlace hacia afuera (`.claude` al del tree principal): no se sigue, ni para un enlace
     if (!carpetaAdentro(wt, f)) {
-      noSale("su carpeta es un enlace hacia afuera del puesto");
+      noSale(
+        "su carpeta es un enlace hacia afuera del puesto",
+        ` Para seguir, lanzalo con un modelo de Claude, o sacá del proyecto el enlace \`${path.posix.dirname(f)}\` o el \`${path.posix.basename(f)}\` de la carpeta a la que apunta.`,
+      );
       continue;
     }
     if (st.isSymbolicLink()) {
       try {
         borrarSinSeguir(p);
+        await limpiarIndice();
       } catch (e) {
         noSale(porQue(e));
       }
       continue;
     }
     if (!st.isFile() || (!secreto && x.pa.plat !== "win32")) continue;
-    // HEAD y no el índice: un `.env` sumado sin commitear no es del repo
-    const t = await g(x, wt, ["ls-tree", "--name-only", "HEAD", "--", f]);
-    if (t.codigo !== 0) {
-      noSale("git no dice si es del repo");
-      continue;
-    }
-    if (t.salida.trim()) continue;
+    const repo = await esDelRepo(x, wt, f);
+    if (repo === null) noSale("git no dice si es del repo");
+    if (repo !== false) continue;
     try {
       if (esCopiaDe(path.join(ppal, f), p) || (secreto && coincideMarca(x.dir, wt, f))) unlinkSync(p);
       else if (afuera && conClaves) {
@@ -490,7 +526,7 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
         x.pa.io.err(`pa: ${f} de ${path.basename(wt)} no es igual al del proyecto: lo aparté a ${donde} para que ${quien} no lo lea.\n`);
       } else continue;
       // si estaba sumado al índice, también sale de ahí
-      if ((await g(x, wt, ["reset", "-q", "--", f])).codigo !== 0) noSale("quedó sumado al índice de git");
+      await fueraDelIndice();
     } catch (e) {
       noSale(porQue(e));
     }

@@ -515,6 +515,8 @@ export async function apartarGrandes(o: {
 
 /** ¿Es un archivo de claves? Uno de código con ese nombre (`secrets.ts`) lo es sólo si adentro hay algo con pinta de clave. */
 function esDeClaves(wt: string, rel: string): boolean {
+  // el de Claude Code: su `env` suele llevar claves. No va en `esArchivoSecreto`: uno versionado no vuelve privado al proyecto
+  if (/(^|\/)\.claude\/settings\.local\.json$/.test(rel)) return true;
   if (!esArchivoSecreto(rel)) return false;
   if (!EXT_CODIGO.test(rel) || !/^(secrets|credentials)/.test(path.posix.basename(rel))) return true;
   try {

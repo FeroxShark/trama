@@ -704,6 +704,7 @@ testPosix("claves: al retomar un puesto a medias tampoco queda el `.env` sumado 
   assert.ok(t.aMedias, s.err());
   assert.equal(existsSync(s.copia), false);
   assert.equal(s.git(s.wt, "ls-files", ".env").stdout, "");
+  assert.equal(s.original(), "CLAVE=inventada-1\n");
 });
 
 /** El proyecto versiona `.claude` como enlace a una carpeta de configuración de afuera (acá, también de mentira). */
@@ -724,6 +725,7 @@ testPosix("claves: lo que trae el checkout también se mira antes de dar el pues
   const { original } = claudeEnlazado(s);
   const t = await prepararWorktree(s.proy("t2", "codex", "codex:inventado"), "", "1");
   assert.equal(t.codigo, 87, s.err());
+  assert.match(s.err(), /no arranco codex:inventado\. Para seguir, lanzalo con un modelo de Claude, o sacá del proyecto el enlace `\.claude` o el `settings\.local\.json` de la carpeta a la que apunta\.\n/);
   assert.equal(readFileSync(original, "utf8"), "{}\n");
 });
 
@@ -766,4 +768,65 @@ testPosix("claves: lo apartado se sigue reconociendo como secreto", async () => 
   writeFileSync(s.copia, "CLAVE=del-worker\n");
   assert.equal(await desenlazarCaches(s.afuera, s.wt), true);
   assert.equal(esArchivoSecreto(s.apartadas()[0]), true);
+});
+
+for (const [que, args] of [["merge", ["merge", "otra"]], ["cherry-pick", ["cherry-pick", "otra"]], ["rebase", ["rebase", "otra"]]] as const) {
+  testPosix(`claves: con un ${que} a medias, lo que viene de la otra rama es del repo y no se toca`, async () => {
+    const s = await conCopiaDeClaves();
+    const rel = ".claude/settings.local.json";
+    const escribir = (texto: string, conClaude: boolean) => {
+      writeFileSync(path.join(s.wt, "a.txt"), texto);
+      if (conClaude) {
+        mkdirSync(path.join(s.wt, ".claude"), { recursive: true });
+        writeFileSync(path.join(s.wt, rel), "{}\n");
+      }
+      s.git(s.wt, "add", "a.txt", ...(conClaude ? [rel] : []));
+      s.git(s.wt, "commit", "-q", "-m", texto);
+    };
+    // en el rebase el archivo lo trae el commit que se está aplicando (el propio); en los otros, la rama de al lado
+    s.git(s.wt, "checkout", "-q", "-b", "otra");
+    escribir("de la otra\n", que !== "rebase");
+    s.git(s.wt, "checkout", "-q", "pa/demo/t1");
+    escribir("de la corrida\n", que === "rebase");
+    s.git(s.wt, ...args);
+    writeFileSync(path.join(s.state, "demo", "t1.corrida"), `rama=pa/demo/t1\nbase=${s.git(s.ruta, "rev-parse", "HEAD").stdout.trim()}\n`);
+    mkdirSync(path.join(s.ruta, ".claude"), { recursive: true });
+    writeFileSync(path.join(s.ruta, rel), "{}\n");
+    const t = await prepararWorktree({ ...s.afuera, pa: s.pa, ts: "t3" }, "t1", "1");
+    assert.equal(t.codigo, 0, s.err());
+    assert.ok(t.aMedias, s.err());
+    assert.equal(readFileSync(path.join(s.wt, rel), "utf8"), "{}\n");
+    assert.notEqual(s.git(s.wt, "ls-files", rel).stdout, "");
+    assert.equal(readFileSync(path.join(s.ruta, rel), "utf8"), "{}\n");
+  });
+}
+
+testPosix("claves: lo que quedó sólo en el índice también sale de ahí", async () => {
+  const s = await conCopiaDeClaves();
+  rmSync(s.copia); // es un hardlink: escribirle encima cambiaría el original
+  for (const rel of [".env", ".claude/settings.local.json"]) {
+    mkdirSync(path.dirname(path.join(s.wt, rel)), { recursive: true });
+    writeFileSync(path.join(s.wt, rel), "CLAVE=del-worker\n");
+    s.git(s.wt, "add", "-f", rel);
+    rmSync(path.join(s.wt, rel));
+  }
+  assert.equal(await desenlazarCaches(s.claude, s.wt), true);
+  assert.notEqual(s.git(s.wt, "ls-files", ".env").stdout, "");
+  assert.equal(await desenlazarCaches(s.afuera, s.wt, s.ruta, { soloSecretos: true }), true, s.err());
+  assert.equal(s.git(s.wt, "ls-files", ".env", ".claude/settings.local.json").stdout, "");
+  assert.equal(s.original(), "CLAVE=inventada-1\n");
+});
+
+testPosix("claves: si el `reset` falla, el segundo intento tampoco arranca con la clave en el índice", async () => {
+  const s = await conCopiaDeClaves();
+  s.git(s.wt, "add", "-f", ".env");
+  const candado = path.join(s.git(s.wt, "rev-parse", "--absolute-git-dir").stdout.trim(), "index.lock");
+  writeFileSync(candado, "");
+  assert.equal(await desenlazarCaches(s.afuera, s.wt), false);
+  assert.equal(existsSync(s.copia), false);
+  assert.equal(await desenlazarCaches(s.afuera, s.wt), false, "el archivo ya no está en disco, pero sí en el índice");
+  rmSync(candado);
+  assert.equal(await desenlazarCaches(s.afuera, s.wt), true);
+  assert.equal(s.git(s.wt, "ls-files", ".env").stdout, "");
+  assert.equal(s.original(), "CLAVE=inventada-1\n");
 });
