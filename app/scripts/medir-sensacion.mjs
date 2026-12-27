@@ -823,7 +823,9 @@ const tableroTodo = () => en(`async () => { await window.__hasta(() => !!window.
 await parte("scroll", async () => {
   const chat = async (c) => {
     await clic(`[data-lider="${c.sid}"]`);
-    await en((f) => window.__hasta(() => window.__chat(f), 15000), c.fin);
+    await en((f) => window.__hasta(() => { const z = [...document.querySelectorAll(".conv-zona")].find((x) => x.offsetWidth > 0); return !!z && z.textContent.includes(f); }, 15000), c.fin);
+    // La vuelta anterior puede dejar la conversación un poco más arriba del fondo (y Trama recuerda ese lugar): se vuelve al fondo para empezar igual.
+    await en(() => { const z = [...document.querySelectorAll(".conv-zona")].find((x) => x.offsetWidth > 0); if (z) z.scrollTop = z.scrollHeight; });
     await dormir(1200);
   };
   const entrando = async () => (await mandar("novela"), await tecla("Enter", { text: "\r" }), await dormir(700));
