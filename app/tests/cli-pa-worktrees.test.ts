@@ -910,6 +910,16 @@ testPosix("claves: el `settings.local.json` de una subcarpeta tampoco queda a la
   assert.equal(s.git(wt, "ls-files", rel).stdout, "");
 });
 
+/** ¿Hay algo en esa ruta? Un enlace roto cuenta (`existsSync` lo da por ausente). */
+const hay = (p: string) => {
+  try {
+    lstatSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /** Un puesto ya armado, con un archivo (inventado) escrito en `rel`. */
 async function conPuesto() {
   const s = armar();
@@ -1025,4 +1035,56 @@ testPosix("claves: un `.env` versionado se respeta, también en subcarpetas y co
   assert.equal(await desenlazarCaches(s.afuera(), s.wt), true, s.err());
   for (const f of ["conf/.env", ".env.production", "conf/.env.test", "conf/.env.ci"]) assert.equal(existsSync(path.join(s.wt, f)), true, f);
   assert.equal(s.git(s.wt, "status", "--porcelain").stdout, "");
+});
+
+testPosix("claves: un enlace `.env` versionado que no muestra nada se deja", async () => {
+  const s = await conPuesto();
+  writeFileSync(path.join(s.ruta, ".env"), "CLAVE=inventada\n");
+  enlazarCaches(s.proy("t1"), s.ruta, s.wt);
+  mkdirSync(path.join(s.wt, "apps"));
+  symlinkSync("../.env", path.join(s.wt, "apps", ".env"));
+  s.git(s.wt, "add", "-f", "apps/.env");
+  s.git(s.wt, "commit", "-q", "-m", "enlace");
+  // el de la raíz es el enlace de `pa`: sale, y el de la subcarpeta queda colgando
+  assert.equal(await desenlazarCaches(s.afuera(), s.wt), true, s.err());
+  assert.equal(hay(path.join(s.wt, ".env")), false);
+  assert.equal(readlinkSync(path.join(s.wt, "apps", ".env")), "../.env");
+  assert.deepEqual(s.bajas(), []);
+});
+
+testPosix("claves: con un enlace `.env` versionado a un archivo de afuera no se arranca, y no se borra", async () => {
+  for (const rel of ["conf/.env", ".env"]) {
+    const s = await conPuesto();
+    const deAfuera = path.join(s.raiz, "claves-de-afuera");
+    writeFileSync(deAfuera, "CLAVE=inventada\n");
+    mkdirSync(path.dirname(path.join(s.wt, rel)), { recursive: true });
+    symlinkSync(deAfuera, path.join(s.wt, rel));
+    s.git(s.wt, "add", "-f", rel);
+    s.git(s.wt, "commit", "-q", "-m", "enlace");
+    assert.equal(await desenlazarCaches(s.proy("claude"), s.wt), true, s.err());
+    assert.equal(await desenlazarCaches(s.afuera(), s.wt), false, rel);
+    assert.equal(readlinkSync(path.join(s.wt, rel)), deAfuera);
+    assert.deepEqual(s.bajas(), []);
+    assert.match(s.err(), /no arranco codex:inventado/);
+    assert.doesNotMatch(s.err(), /inventada/);
+  }
+});
+
+testPosix("claves: la clave sumada con otros fines de línea también sale del disco y del índice, y se aparta", async () => {
+  const s = await conPuesto();
+  writeFileSync(path.join(s.ruta, ".env"), "CLAVE=inventada\r\n");
+  s.git(s.wt, "checkout", "-q", "-b", "otra");
+  s.versionar(".env");
+  s.git(s.wt, "checkout", "-q", "pa/demo/t1");
+  s.git(s.wt, "merge", "-q", "--no-commit", "--no-ff", "otra");
+  s.poner(".env", "CLAVE=inventada\n"); // lo que guardó el `git add -A` del worker
+  s.git(s.wt, "add", "-f", ".env");
+  s.poner(".env", "CLAVE=inventada\r\n"); // la copia del original
+  assert.equal(await desenlazarCaches(s.afuera(), s.wt), true, s.err());
+  assert.equal(existsSync(path.join(s.wt, ".env")), false);
+  assert.equal(s.git(s.wt, "ls-files", ".env").stdout, "");
+  assert.equal(s.apartadas().length, 1);
+  assert.equal(readFileSync(path.join(s.state, "demo", "claves-apartadas", s.apartadas()[0]), "utf8"), "CLAVE=inventada\n");
+  assert.equal(readFileSync(path.join(s.ruta, ".env"), "utf8"), "CLAVE=inventada\r\n");
+  assert.doesNotMatch(s.err(), /inventada/);
 });

@@ -14,7 +14,7 @@
 //   en `$STATE/worktrees/<slug>[@k]`.
 // - el candado de git es un lock por socket (base/lock.ts) con la ruta de siempre como clave; no se ve con el `flock` del bash.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { raizWindows } from "../../rutas.ts";
 import { anotarMarca, apartarArchivo, carpetaAdentro, coincideMarca, enlazarArchivo, enlazarDir, borrarSinSeguir, esLink } from "../base/enlaces.ts";
@@ -572,9 +572,14 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
       continue;
     }
     if (st.isSymbolicLink()) {
-      const destino = suelta ? real(p) : "";
-      if (destino && adentro(x.pa, destino, wt) && (await esDelRepo(x, wt, rel))) continue;
       try {
+        // uno versionado no se borra (quedaría la baja en git). El que puso `pa`, al original, sale siempre
+        if (conClaves && readlinkSync(p) !== path.join(ppal, f) && (await esDelRepo(x, wt, rel))) {
+          const destino = real(p); // "" si no llega a nada: no muestra nada
+          if (destino && !adentro(x.pa, destino, wt))
+            noSale("es un enlace versionado que apunta afuera del puesto", ` Para seguir, lanzalo con un modelo de Claude, o sacá del proyecto el enlace \`${f}\`.`);
+          continue;
+        }
         borrarSinSeguir(p);
         await limpiarIndice();
       } catch (e) {
@@ -591,9 +596,11 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
       try {
         unlinkSync(p);
         await g(x, wt, ["checkout-index", "-f", "--", rel]); // con un choque sin resolver no pone nada: queda sacado
-        // lo sumado al índice también era la copia (un `git add -A`): no es la versión de la otra punta, sale de los dos lados
-        if (hayAlgo(p) && esCopia() && !(await comoEnLaOtraPunta(x, wt, rel))) {
-          unlinkSync(p);
+        // si lo que puso no es la versión de la otra punta, es lo que sumó el worker (un `git add -A` sobre la copia): sale del disco y
+        // del índice. No se compara con el original, que git pudo guardar con otros fines de línea
+        if (hayAlgo(p) && !(await comoEnLaOtraPunta(x, wt, rel))) {
+          const donde = apartarArchivo(x.dir, wt, rel);
+          x.pa.io.err(`pa: ${f} de ${path.basename(wt)} tenía sumado al índice algo que no trae la otra rama: lo aparté a ${donde} para que ${quien} no lo lea.\n`);
           await fueraDelIndice();
         }
       } catch (e) {
