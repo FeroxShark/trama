@@ -120,10 +120,11 @@ export const TarjetaCierre = memo(function TarjetaCierre({ c, lectura, proveedor
 });
 
 export function sugerenciaConCupo(opciones: readonly Opcion[], cupos: ReadonlyMap<string, EstadoCupo>, actual: string) {
-  // El mismo orden inicial de SeguirCon, sólo entre modelos conectados con cupo medido.
+  // El mismo orden inicial de SeguirCon, sólo entre modelos conectados con cupo medido y de sobra: otro de la misma
+  // suscripción que se está acabando (Fable con la semana de Claude en 5 %) gasta de ese mismo resto y no sirve.
   const disponibles = opciones.filter((o) => {
     const c = cupos.get(o.id);
-    return !o.sinConectar && c && !c.sin && (c.libre ?? 0) > 0;
+    return !o.sinConectar && c && !c.sin && !c.poco && (c.libre ?? 0) > 0;
   });
   const filas = filasSeguir(listaSeguir(disponibles, cupos, actual, ""));
   return filas[resaltadaInicial(filas)]?.opcion;

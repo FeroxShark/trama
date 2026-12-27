@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { transformSync } from "esbuild";
 import type { CierreVisto } from "../electron/cierre-chats.ts";
-import type { Lider } from "../src/datos/contrato.ts";
+import type { Lider, Uso } from "../src/datos/contrato.ts";
 
 // El mismo JSX de la ventana, renderizado a texto sin abrir la aplicación.
 registerHooks({
@@ -52,6 +52,7 @@ const { Vista } = await import("../src/hilo/Vista.tsx");
 const { cierreRigeAlLider, CupoDelChat, sugerenciaConCupo, TarjetaCierre } = await import("../src/hilo/TarjetaCierre.tsx");
 const { cierreDeCaptura } = await import("../src/hilo/cierre-vivo.ts");
 const { Selector } = await import("../src/hilo/Selector.tsx");
+const { estadoCupoModelo } = await import("../src/hilo/cupo-modelos.ts");
 
 const lider = { ...LIDERES.lideres.find((l) => l.origen === "app")!, modelo: "claude-opus-5-5", cuenta: undefined, ocupado: false };
 const cierre = cierreDeCaptura(lider.id, "cerrada", 1_800_000_000);
@@ -109,6 +110,18 @@ test("el acceso directo sigue el orden del selector y exige cupo conocido y sesi
   assert.equal(sugerenciaConCupo(opciones, cupos, "actual")?.id, "disponible");
   cupos.delete("disponible");
   assert.equal(sugerenciaConCupo(opciones, cupos, "actual"), undefined);
+});
+
+test("con la semana de Claude casi agotada no se ofrece otro modelo de Claude, aunque el suyo propio esté libre", () => {
+  const vuelve = Date.now() / 1000 + 3600;
+  const uso = { version: 1, ts: vuelve - 3600, five_hour: { pct: 3, resets_at: vuelve }, seven_day: { pct: 95, resets_at: vuelve }, por_modelo: [{ modelo: "Fable", pct: 7, resets_at: vuelve }],
+    suscripciones: [{ id: "chatgpt", nombre: "ChatGPT", ts: vuelve - 3600, ventanas: [{ id: "7d", pct: 0, vuelve }] }] } as unknown as Uso;
+  const ids = ["claude-fable-5-2", "claude-opus-5-6", "codex:gpt-6.3-astra"];
+  const cupos = new Map(ids.flatMap((id) => { const c = estadoCupoModelo(id, uso); return c ? [[id, c] as const] : []; }));
+  assert.equal(cupos.get("claude-fable-5-2")?.libre, 5);
+  const opciones = ids.map((id) => ({ id, nombre: id, desc: "" }));
+  assert.equal(sugerenciaConCupo(opciones, cupos, "claude-opus-5-6")?.id, "codex:gpt-6.3-astra");
+  assert.equal(sugerenciaConCupo(opciones.slice(0, 2), cupos, "claude-opus-5-6"), undefined);
 });
 
 test("los cierres de Google y ChatGPT rigen a sus propios modelos", () => {
