@@ -7,6 +7,8 @@ import fsPromises from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { COLA_UMBRAL, convCola, convDe, lecturas, olvidarConv } from "../electron/conv-cache.ts";
+import type { RespuestaHilo } from "../src/datos/contrato.ts";
+import { combinarPagina } from "../src/hilo/paginas-lider.ts";
 import { conversacionDe, imagenesDePagina, paginaDe } from "../electron/lider-arma.ts";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "hilos-conv-"));
@@ -284,4 +286,19 @@ test("paginaDe sinImagenes difiere fotos de usuario y de herramientas; imagenesD
   assert.equal(imgs.imagenes.length, 2);
   assert.deepEqual(imgs.imagenes[0]!.imagenes, [{ tipo: "image/png", datos: b64u }]);
   assert.deepEqual(imgs.imagenes[1]!.det?.tu1, [{ tipo: "image/jpeg", datos: b64t }]);
+});
+
+test("conv-cache: soltado el archivo entero, la cola que sigue empalma con lo que ya se había subido a leer", async () => {
+  const una = (i: number) => l({ type: "user", uuid: `u-${i}`, message: { content: `p ${i} ${"x".repeat(8_000)}` } }) + l({ type: "assistant", uuid: `a-${i}`, message: { id: `m-${i}`, model: "claude-opus-5-5", content: [{ type: "text", text: `r ${i}` }] } });
+  writeFileSync(archivo, Array.from({ length: 300 }, (_, i) => una(i)).join(""));
+  const como = (p: ReturnType<typeof paginaDe>) => p as unknown as RespuestaHilo;
+  const vista = combinarPagina(null, como(await pagina(400))).pagina;
+  olvidarConv();
+  appendFileSync(archivo, una(300));
+  const c = await convCola(SID, archivo, 54);
+  assert.equal(c.parcial, true);
+  const { pagina: p } = combinarPagina(vista, como(paginaDe(c.est, SID, archivo, { n: 50, parcial: true, colaInicio: c.inicio })));
+  const real = await pagina(402);
+  assert.deepEqual([p.desde, p.total, p.parcial], [200, 602, undefined]);
+  assert.deepEqual(p.mensajes.map((m) => [m.i, m.uuid]), real.mensajes.map((m) => [m.i, m.uuid]));
 });
