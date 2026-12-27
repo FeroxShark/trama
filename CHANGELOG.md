@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.7
 
 - **La rueda mueve el chat al instante, aunque esté trabajando.** Antes, en un chat largo que estaba contestando, respondía con demora.
 - **Si un trabajo pasa a otro modelo, las copias viejas de tus claves se sacan antes de que arranque.** En Windows podía quedar a la vista una copia del `.env` o de los ajustes locales de Claude. Si no se puede sacar, el trabajo no arranca y te avisa.
