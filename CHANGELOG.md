@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.8
 
 - **Los chats largos abren enseguida**, también desde otra computadora o el celular: primero aparecen los últimos mensajes y después las fotos. Al volver a un chat ves al instante lo último que habías visto, con un aviso chico mientras se pone al día.
 - **Trama ya no lanza sola revisiones que no hacen falta.** Las hace de a una, espera sola si no puede arrancar y no te llena la lista de errores.

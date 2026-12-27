@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.8
 
 - **Long chats open right away**, also from another computer or your phone: the latest messages show up first and the photos follow. When you go back to a chat you instantly see what you last saw, with a small note while it catches up.
 - **Trama no longer starts reviews that aren't needed.** It runs them one at a time, waits on its own if one can't start, and doesn't fill your list with errors.
