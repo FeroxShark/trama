@@ -10,7 +10,7 @@ import { Worker } from "./Calientes";
 import { Glifo, glifoDe } from "./Glifo";
 import { textoEstado, tipoDe } from "./piezas";
 import { juntar, SIN_APARTAR } from "./sin-terminar";
-import "./sin-terminar.css";
+import "./plegados.css";
 
 export type Pliegues = {
   porProyecto: ReadonlyMap<string, Item[]>;
