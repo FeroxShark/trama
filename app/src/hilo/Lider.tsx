@@ -130,6 +130,7 @@ import { DejadoTablero } from "./DejadoTablero";
 import { cartas, dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero-dejado.ts";
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import { anclarFondo, anotar, bajar, seguir } from "./seguir";
+import { empalma, memoriaDeChats, recortar } from "./chat-recordado";
 import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { useSeguir } from "./useSeguir";
@@ -174,6 +175,8 @@ escuchar();
 
 type Pagina = { mensajes: Mensaje[]; desde: number; total: number; usage: Tokens | null; transcript: string | null; compactada?: boolean; cacheDe?: CacheDe; dejo?: number };
 
+/** Los chats vistos hace poco: volver a montar uno (Flujo, plegar, cambiar de chat) no lo deja en blanco. */
+const chats = memoriaDeChats<Pagina>();
 
 const SIN_CORRIDAS: readonly Hilo[] = [];
 
@@ -325,7 +328,11 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   // El de la terminal con algo en la cola: sale cuando termine su turno.
   const enEspera = ajeno && encolados.length > 0 && !errorCola;
 
-  const [pag, setPag] = useState<Pagina | null>(null);
+  // Lo último que se vio de este chat sale en el primer cuadro; la lectura de abajo lo pone al día.
+  const [pag, setPag] = useState<Pagina | null>(() => (sid ? (chats.ver(sid) ?? null) : null));
+  useEffect(() => {
+    if (sid && pag) chats.poner(sid, recortar(pag));
+  }, [sid, pag]);
   const vivoCtx = useSyncExternalStore(
     useCallback((fn: () => void) => suscribirContexto(sid, fn), [sid]),
     () => contextoDe(sid),
@@ -814,10 +821,10 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           setError(null);
           scroll.current = seg.pegado ? { tipo: "fondo" } : null;
           setPag((p) => {
-            const empalma = p && r.desde <= p.total;
+            const sigue = p && empalma(p, r);
             return {
-              mensajes: empalma ? juntar(p.mensajes, r.mensajes) : r.mensajes,
-              desde: empalma ? Math.min(p.desde, r.desde) : r.desde,
+              mensajes: sigue ? juntar(p.mensajes, r.mensajes) : r.mensajes,
+              desde: sigue ? Math.min(p.desde, r.desde) : r.desde,
               total: r.total,
               usage: r.usage,
               transcript: r.transcript,
