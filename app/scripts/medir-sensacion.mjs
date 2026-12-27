@@ -7,7 +7,7 @@
 //   npm run build && node scripts/medir-sensacion.mjs [--salida <tabla.json>] [--perfil <carpeta>] [--solo a,b] [--dejar]
 //   --perfil   además deja un .cpuprofile de la página y otro del motor por acción (con eso los tiempos salen inflados: no comparar con una corrida normal)
 //   --chats    cuántos chats hay en la lista (91)
-//   --solo     sólo esas partes: lista (abrir y cerrar una carpeta), workers (abrir el chat de un worker), chats, teclas, mandar, rueda, paneles, buscar, contexto, cpu (abrir va siempre: es quien levanta la ventana)
+//   --solo     sólo esas partes: scroll, lista (abrir y cerrar una carpeta), workers (abrir el chat de un worker), chats, teclas, mandar, rueda, paneles, buscar, contexto, cpu (abrir va siempre: es quien levanta la ventana)
 //   --encima   ms con el puntero sobre la fila del worker antes del clic (60: casi un toque)
 //   --captura  png de la ventana con un worker grande abierto
 //   --carga    n procesos que giran en vacío mientras se mide (la PC cargada)
@@ -19,6 +19,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirS
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import { ELECTRON, lanzarElectron } from "./electron-aislado.mjs";
 
 const APP = path.resolve(import.meta.dirname, "..");
@@ -28,8 +29,11 @@ const PERFIL = arg("--perfil", "");
 const DEJAR = process.argv.includes("--dejar");
 const SOLO = arg("--solo", "").split(",").filter(Boolean);
 const va = (parte) => !SOLO.length || SOLO.includes(parte);
+// `--solo scroll`: la rueda en el chat corto, el largo (con imágenes, tablas y código), la barra y el Tablero, quietos y con mensajes entrando.
 const REP = 5;
+const REP_SCROLL = Number(arg("--rep", "3")) || 3;
 const CARGA = Number(arg("--carga", "0")) || 0;
+const CARGA_ANTES = os.loadavg()[0];
 const ENCIMA = Number(arg("--encima", "60"));
 const CAPTURA = arg("--captura", "");
 // Sólo los workers: una sola ventana, para que la corrida dure alrededor de un minuto.
@@ -76,7 +80,27 @@ writeFileSync(path.join(tmp, "registry.json"), JSON.stringify({ projects: PROYS 
 
 const carpetaDe = (cwd) => path.join(claude, "projects", cwd.replace(/[^A-Za-z0-9]/g, "-"));
 /** Un transcript como los de Claude Code: por vuelta un pedido, `herr` herramientas con su resultado y una respuesta. Lo último es `fin`. */
-function transcript(sid, cwd, { vueltas, herr, bytesHerr, fin }) {
+/** Un PNG de verdad (ruido por bandas, para que decodificarlo cueste) para los mensajes con imagen. */
+function png(ancho, alto) {
+  const crudo = Buffer.alloc((ancho * 3 + 1) * alto);
+  for (let y = 0; y < alto; y++) for (let x = 0; x < ancho; x++) crudo.set([(x ^ y) & 255, (x * 3) & 255, (y * 5) & 255], y * (ancho * 3 + 1) + 1 + x * 3);
+  const trozo = (tipo, datos) => {
+    const cuerpo = Buffer.concat([Buffer.from(tipo), datos]);
+    const b = Buffer.alloc(cuerpo.length + 8);
+    b.writeUInt32BE(datos.length, 0);
+    cuerpo.copy(b, 4);
+    b.writeUInt32BE(crc32(cuerpo), cuerpo.length + 4);
+    return b;
+  };
+  const cab = Buffer.alloc(13);
+  cab.writeUInt32BE(ancho, 0);
+  cab.writeUInt32BE(alto, 4);
+  cab.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), trozo("IHDR", cab), trozo("IDAT", deflateSync(crudo)), trozo("IEND", Buffer.alloc(0))]).toString("base64");
+}
+const IMAGEN = png(1200, 800);
+const TABLA = "| archivo | antes | después |\n|---|---|---|\n" + Array.from({ length: 12 }, (_, i) => `| src/archivo-${i}.ts | ${i * 17} ms | ${i * 3} ms |`).join("\n");
+function transcript(sid, cwd, { vueltas, herr, bytesHerr, fin, pesado }) {
   mkdirSync(carpetaDe(cwd), { recursive: true });
   const f = path.join(carpetaDe(cwd), `${sid}.jsonl`);
   const base = { sessionId: sid, cwd, version: "2.0.0", isSidechain: false, userType: "external" };
@@ -92,7 +116,8 @@ function transcript(sid, cwd, { vueltas, herr, bytesHerr, fin }) {
   const usage = { input_tokens: 4, cache_creation_input_tokens: 900, cache_read_input_tokens: 80_000, output_tokens: 700, cache_creation: { ephemeral_1h_input_tokens: 900 } };
   const asistente = (content) => linea({ type: "assistant", message: { id: `msg_${randomUUID()}`, model: "claude-opus-5-6", role: "assistant", content: [content], usage } });
   for (let v = 0; v < vueltas; v++) {
-    linea({ type: "user", message: { role: "user", content: `pedido ${v + 1}: ${texto(220)}` } });
+    const pedido = `pedido ${v + 1}: ${texto(220)}`;
+    linea({ type: "user", message: { role: "user", content: pesado && v % 5 === 4 ? [{ type: "image", source: { type: "base64", media_type: "image/png", data: IMAGEN } }, { type: "text", text: pedido }] : pedido } });
     for (let h = 0; h < herr; h++) {
       const id = `toolu_${randomUUID().replaceAll("-", "")}`;
       const cual = h % 3;
@@ -101,6 +126,7 @@ function transcript(sid, cwd, { vueltas, herr, bytesHerr, fin }) {
       linea({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: salida }] }, toolUseResult: { stdout: salida } });
       if (h % 4 === 3) asistente({ type: "text", text: texto(180) });
     }
+    if (pesado && v < vueltas - 1 && v % 3 === 2) asistente({ type: "text", text: `${TABLA}\n\n\`\`\`ts\n${Array.from({ length: 25 }, (_, i) => `export const n${i} = (x: number): string => \`\${x + ${i}}\`; // ${texto(30).replaceAll("\n", " ")}`).join("\n")}\n\`\`\`` });
     asistente({ type: "text", text: v === vueltas - 1 ? `${texto(300)}\n\n${fin}` : `## Parte ${v + 1}\n\n${texto(500)}\n\n- **uno**: ${texto(60)}\n- dos: \`src/archivo.ts\`\n\n\`\`\`ts\nexport const parte${v} = (x: number) => x + ${v};\n\`\`\`\n\n${texto(300)}` });
   }
   appendFileSync(f, trozo);
@@ -111,7 +137,7 @@ const chats = Array.from({ length: N_CHATS }, (_, i) => {
   const sid = randomUUID();
   return { sid, tipo, i, fin: `FIN-${tipo}-${i}`, cwd: PROYS[i % PROYS.length].path };
 });
-for (const c of chats) transcript(c.sid, c.cwd, { fin: c.fin, ...{ corto: { vueltas: 8, herr: 3, bytesHerr: 3000 }, largo: { vueltas: 150, herr: 12, bytesHerr: 9000 }, bulto: { vueltas: 10 + azar(20), herr: 4, bytesHerr: 6000 } }[c.tipo] });
+for (const c of chats) transcript(c.sid, c.cwd, { fin: c.fin, ...{ corto: { vueltas: 8, herr: 3, bytesHerr: 3000 }, largo: { vueltas: 150, herr: 12, bytesHerr: 9000, pesado: true }, bulto: { vueltas: 10 + azar(20), herr: 4, bytesHerr: 6000 } }[c.tipo] });
 writeFileSync(
   path.join(estado, "lideres.json"),
   JSON.stringify({ version: 1, lideres: chats.map((c) => ({ sid: c.sid, nombre: `chat-${c.tipo}-${c.i}`, modelo: "claude-opus-5-6", effort: "high", creado: ahora - 86400 * 2, ultimo: ahora - 60 - c.i * 60, cache_ttl_s: 3600, modo: "bypassPermissions", cwd: c.cwd })) }),
@@ -210,6 +236,8 @@ writeFileSync(path.join(home, ".local", "bin", "pa"), readFileSync(paCmd), { mod
 // Primero en el PATH: quien mide puede traer otro `pa` en el suyo.
 env.PATH = `${path.join(home, ".local", "bin")}:${env.PATH}`;
 spawnSync(tableroCmd, ["archivar"], { env, windowsHide: true });
+// El tablero escribe `vista.json` recién al cambiar algo: sin esto la ventana dice que no hay tablero.
+{ const r = spawnSync(tableroCmd, ["agregar", "--columna", "ideas", "--proyecto", "proy1", "Revisar la vista del tablero de prueba"], { env, windowsHide: true, encoding: "utf8" }); if (r.status || !existsSync(env.TABLERO_VISTA)) console.error("tablero:", r.status, r.stderr, r.stdout); }
 
 // ------------------------------------------------------------------------------------------------ procesos
 const bajar = [];
@@ -265,6 +293,7 @@ const EN_PAGINA = `(() => {
   for (const t of ["pointerdown", "keydown"]) window.addEventListener(t, (e) => (window.__gesto = e.timeStamp), true);
   const pintado = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(performance.now()); c.port2.postMessage(0); });
   setInterval(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Desactivar guías")?.click(), 200);
+  setInterval(() => document.querySelector(".qc-probar")?.parentElement && [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Salir")?.click(), 200);
   window.__visible = (s) => [...document.querySelectorAll(s)].find((x) => x.offsetWidth > 0 && x.offsetHeight > 0 && x.checkVisibility({ visibilityProperty: true })) ?? null;
   window.__hasta = (cond, tope = 15000) => new Promise((ok, mal) => {
     const desde = performance.now();
@@ -336,7 +365,7 @@ async function abrirVentana() {
   if (!directo) {
     const antes = Date.now();
     await clic(`[data-lider="${chats[REP * 2].sid}"]`);
-    caja = lista + (await en(`async () => performance.timeOrigin + (await window.__hasta(${CAJA_LISTA}, 12000))`)) - antes;
+    caja = lista + (await en(`async () => performance.timeOrigin + (await window.__hasta(${CAJA_LISTA}, 12000))`).catch(async (e) => { writeFileSync("/tmp/sens-falla.png", Buffer.from((await pagina.cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64")); throw e; })) - antes;
   }
   return { proceso: origen - t0, lista: lista - t0, caja: caja - t0 };
 }
@@ -651,10 +680,103 @@ await parte("cpu", async () => {
   await cpu("CPU con un chat activo");
 });
 
+/** Ruedita como la de un mouse (una muesca cada 33 ms, sin esperar a que la página conteste) sobre `sel`: cuánto espera cada muesca
+ * hasta el cuadro que la muestra, cuántos cuadros salen y cuánto se traba la página. */
+async function ruedita(accion, sel) {
+  const p = await en((s) => {
+    const z = [...document.querySelectorAll(s)].filter((e) => { const r = e.getBoundingClientRect(); return e.offsetWidth > 0 && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }).sort((a, b) => b.scrollHeight - b.clientHeight - (a.scrollHeight - a.clientHeight))[0];
+    if (!z) return null;
+    window.__z = z;
+    const r = z.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, sobra: z.scrollHeight - z.clientHeight };
+  }, sel);
+  if (!p) throw new Error(`no está ${sel}`);
+  await mover(p.x, p.y);
+  await dormir(300);
+  await conPerfil(accion, async () => {
+    await en(() => {
+      window.__c = [];
+      window.__l = [];
+      window.__largas = 0;
+      window.__movido = 0;
+      window.__mide = true;
+      window.__obs = new PerformanceObserver((l) => l.getEntries().forEach((e) => (window.__largas += e.duration)));
+      window.__obs.observe({ type: "longtask" });
+      window.__oir = (e) => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => window.__l.push(performance.now() - e.timeStamp); c.port2.postMessage(0); });
+      window.addEventListener("wheel", window.__oir, { capture: true, passive: true });
+      let ant = performance.now();
+      let y = window.__z.scrollTop;
+      window.__t0 = ant;
+      requestAnimationFrame(function paso() { const t = performance.now(); window.__c.push(t - ant); ant = t; window.__movido += Math.abs(window.__z.scrollTop - y); y = window.__z.scrollTop; if (window.__mide) requestAnimationFrame(paso); });
+    });
+    const envios = [];
+    const { x, y } = p;
+    const [cpu0, desde] = [cpuDe(ventana.pid), performance.now()];
+    for (const dy of [-120, 120]) for (let k = 0; k < 45; k++) (envios.push(pagina.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: 0, deltaY: dy })), await dormir(33));
+    await Promise.all(envios);
+    await dormir(300);
+    anotar(`${accion} · procesador de la ventana (% de un núcleo)`, (cpuDe(ventana.pid) - cpu0) / ((performance.now() - desde) / 100));
+    const r = await en(() => {
+      window.__mide = false;
+      window.__obs.disconnect();
+      window.removeEventListener("wheel", window.__oir, true);
+      return { c: window.__c.slice(1), l: window.__l, largas: window.__largas, s: performance.now() - window.__t0, movido: window.__movido };
+    });
+    const q = (xs, f) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * f))] ?? 0;
+    anotar(`${accion} · espera p50 (ms)`, q(r.l, 0.5));
+    anotar(`${accion} · espera p95 (ms)`, q(r.l, 0.95));
+    anotar(`${accion} · cuadros por segundo`, (r.c.length * 1000) / r.s);
+    anotar(`${accion} · peor cuadro (ms)`, Math.max(...r.c));
+    anotar(`${accion} · trabada (ms por segundo)`, (r.largas * 1000) / r.s);
+    anotar(`${accion} · se movió (px)`, r.movido);
+  });
+}
+const CHARLA = ".conv-zona";
+const tableroTodo = () => en(`async () => { await window.__hasta(() => !!window.__visible(".pn-tablero button"), 15000); [...document.querySelectorAll(".pn-tablero button")].find((b) => b.textContent.trim() === "Todo")?.click(); await window.__hasta(() => !!window.__visible(".pn-tablero .tb-lista"), 15000); }`);
+await parte("scroll", async () => {
+  const chat = async (c) => {
+    await clic(`[data-lider="${c.sid}"]`);
+    await en((f) => window.__hasta(() => window.__chat(f), 15000), c.fin);
+    await dormir(1200);
+  };
+  const entrando = async () => (await mandar("novela"), await tecla("Enter", { text: "\r" }), await dormir(700));
+  const callar = () => dormir(8000);
+  for (let k = 0; k < REP_SCROLL; k++) {
+    await chat(cortos[0]);
+    await ruedita("chat corto, quieto", CHARLA);
+    await chat(largos[0]);
+    await ruedita("chat largo, quieto", CHARLA);
+    await ruedita("barra, quieta", ".lista");
+    await clic(`button[data-panel="tablero"]`);
+    await tableroTodo();
+    await dormir(1000);
+    await ruedita("tablero, quieto", ".pn-tablero .tb-lista");
+    await tecla("Escape");
+    await dormir(500);
+    for (const [nombre, c] of [["chat corto", cortos[1]], ["chat largo", largos[0]]]) {
+      await chat(c);
+      await entrando();
+      await ruedita(`${nombre}, entrando`, CHARLA);
+      await callar();
+    }
+    await chat(largos[0]);
+    await entrando();
+    await ruedita("barra, entrando", ".lista");
+    await callar();
+    await entrando();
+    await clic(`button[data-panel="tablero"]`);
+    await tableroTodo();
+    await dormir(800);
+    await ruedita("tablero, entrando", ".pn-tablero .tb-lista");
+    await tecla("Escape");
+    await callar();
+  }
+});
+
 const orden = (xs) => [...xs].sort((a, b) => a - b);
 const red = (x) => Math.round(x * 10) / 10;
 const tabla = Object.fromEntries(Object.entries(muestras).map(([k, xs]) => [k, { mediana: red(orden(xs)[Math.floor(xs.length / 2)]), peor: red(Math.max(...xs)), n: xs.length }]));
-const json = JSON.stringify({ fecha: new Date().toISOString(), carga: CARGA, ...(workers.length ? { workers_mb: { chico: red(workers[0].bytes / 1e6), grande: red(workers[1].bytes / 1e6) } } : {}), segundos: Math.round(performance.now() / 1000), acciones: tabla, fallas }, null, 1).replace(/\{\s+"mediana": ([\d.]+),\s+"peor": ([\d.]+),\s+"n": (\d+)\s+\}/g, '{ "mediana": $1, "peor": $2, "n": $3 }');
+const json = JSON.stringify({ fecha: new Date().toISOString(), carga: CARGA, carga_maquina: { antes: CARGA_ANTES, despues: os.loadavg()[0] }, ...(workers.length ? { workers_mb: { chico: red(workers[0].bytes / 1e6), grande: red(workers[1].bytes / 1e6) } } : {}), segundos: Math.round(performance.now() / 1000), acciones: tabla, fallas }, null, 1).replace(/\{\s+"mediana": ([\d.]+),\s+"peor": ([\d.]+),\s+"n": (\d+)\s+\}/g, '{ "mediana": $1, "peor": $2, "n": $3 }');
 if (SALIDA) writeFileSync(SALIDA, json + "\n");
 console.log(json);
 process.exit(fallas.length ? 1 : 0);
