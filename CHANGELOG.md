@@ -1,5 +1,15 @@
 # Cambios
 
+## Sin publicar
+
+- **Adjuntar un archivo desde otra computadora muestra cuánto falta** desde que lo soltás, y podés cancelarlo. El mismo archivo ya no llega repetido. Hay que actualizar las dos computadoras.
+- **«Seguir con otro modelo» es más simple.** Cada modelo es una caja con su nombre y su empresa, y podés ver sólo los disponibles o todos.
+- **Lo que falló ya no llena la lista de chats.** Queda junto en un renglón, como «3 no terminaron», que podés abrir o quitar entero, con Deshacer.
+- **Abrir o cerrar Flujo ya no vuelve a leer el chat.** Tampoco plegarlo ni volver a uno que ya habías visto: aparece al instante y se pone al día.
+- **Scrollear ya no se pone pesado con el Tablero abierto mientras un chat contesta.** Antes, el chat de atrás se cargaba entero sin que lo vieras.
+- **El cartel de poco cupo se puede cerrar** y ya no te recomienda un modelo.
+- **Entra más texto en las ventanas angostas**, y podés achicar más la letra del chat.
+
 ## 0.4.5
 
 - **Un trabajo que pasa a otro modelo recibe el pedido entero.** Antes, si era largo, le llegaba cortado, y si el trabajo cambiaba de modelo dos veces se perdía lo que habías pedido en el medio.

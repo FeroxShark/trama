@@ -1,5 +1,15 @@
 # Changes
 
+## Unreleased
+
+- **Attaching a file from another computer shows its progress** from the moment you drop it, and you can cancel it. The same file no longer arrives twice. Both computers need the update.
+- **“Continue with another model” is simpler.** Each model is a box with its name and company, and you can see only the available ones or all of them.
+- **Failed jobs no longer fill the chat list.** They're gathered in one line, like “3 didn't finish”, which you can open or clear all at once, with Undo.
+- **Opening or closing Flow no longer reads the chat again.** Neither does folding it or going back to one you had already seen: it appears instantly and catches up.
+- **Scrolling no longer gets heavy with the Board open while a chat is replying.** Before, the chat behind it loaded in full without you seeing it.
+- **The low limit notice can be closed** and no longer recommends a model.
+- **More text fits in narrow windows**, and you can make the chat text smaller.
+
 ## 0.4.5
 
 - **A job handed to another model gets the whole request.** Before, a long one arrived cut off, and if the job changed models twice, whatever you had asked for in between was lost.
