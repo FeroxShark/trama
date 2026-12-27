@@ -501,6 +501,7 @@ type PropsCuerpo = Pick<Props, "settle" | "alCerrar" | "alRetomar" | "alPasar" |
 
 function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, integrar }: PropsCuerpo) {
   const [pag, setPag] = useState<Pagina | null>(() => paginas.ver(h.id) ?? null);
+  const [actualizando, setActualizando] = useState<boolean>(() => Boolean(paginas.ver(h.id)));
   const idioma = useIdioma();
   const [error, setError] = useState<string | null>(null);
   // El error de Parar o de Pasárselo, abajo.
@@ -546,6 +547,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
     leer(null).then(
       (r) => {
         setError(null);
+        setActualizando(false);
         setPag((p) => {
           // Si lo nuevo no empalma con lo que había (llegaron más de una página), se tira lo viejo.
           const empalma = p && r.desde <= p.hasta;
@@ -562,7 +564,10 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
           };
         });
       },
-      (e) => setError(mensaje(e)),
+      (e) => {
+        setActualizando(false);
+        setError(mensaje(e));
+      },
     );
   }, [leer, seg]);
 
@@ -726,6 +731,11 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
             <div className="pregunta">
               <div className="q">{tr("estado.decision")}</div>
               <Texto texto={pregunta} />
+            </div>
+          ) : null}
+          {actualizando && pag ? (
+            <div className="conv-actualizando" role="status">
+              {tr("vista.actualizando")}
             </div>
           ) : null}
           {error ? (

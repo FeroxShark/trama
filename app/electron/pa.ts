@@ -364,14 +364,15 @@ const hilos = crearHilos(() => ({ state: PA_STATE, env: ENV as Record<string, st
  * Una página de la conversación de un worker (sólo lectura): lo de `pa --hilo --json --tope 0` (la ventana pagina y no tiene que perder
  * mensajes por el tope de la terminal), leído acá sin lanzar un proceso (hilo-motor.ts). Con `HILOS_PA` se puso otro `pa`: se le pregunta a él.
  */
-export async function conversacion(x: { id: string; n?: number; antes?: number | null }): Promise<unknown> {
+export async function conversacion(x: { id: string; n?: number; antes?: number | null; sinImagenes?: boolean; soloImagenes?: boolean }): Promise<unknown> {
   const corrida = id(x.id);
   const n = Math.max(1, Math.min(500, Math.floor(Number(x.n) || 50)));
   const antes = x.antes == null ? null : Math.max(0, Math.floor(Number(x.antes) || 0));
-  if (!process.env.HILOS_PA) return hilos.leer(corrida, n, antes);
+  const opts = { ...(x.sinImagenes === true ? { sinImagenes: true } : {}), ...(x.soloImagenes === true ? { soloImagenes: true } : {}) };
+  if (!process.env.HILOS_PA) return hilos.leer(corrida, n, antes, opts);
   const args = ["--hilo", corrida, "--json", "--tope", "0", "-n", String(n)];
   if (antes !== null) args.push("--antes", String(antes));
-  return conLosResultados(corrida, JSON.parse(await correr(args)));
+  return conLosResultados(corrida, JSON.parse(await correr(args)), opts);
 }
 
 /** `pa --parar <id>`. */

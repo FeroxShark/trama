@@ -583,6 +583,14 @@ function sigueEn(ms: readonly Mensaje[], base: number, tanda: readonly Mensaje[]
   return m ? m.i + 1 : null;
 }
 
+/** Al pasar de una página parcial a índices reales (subir en un chat grande), corre `base` en la misma medida. */
+export function correrBase(sid: string, delta: number) {
+  if (!delta) return;
+  const e = estados.get(sid);
+  if (!e || !e.baseSabida) return;
+  cambiar(sid, (x) => ({ ...x, base: Math.max(0, x.base + delta) }));
+}
+
 /**
  * El transcript ya tiene `total` mensajes (`ms`, los que se leyeron): si cubre toda la tanda (o `forzar`)
  * y no está respondiendo, se suelta. Respondiendo, se suelta lo de los turnos

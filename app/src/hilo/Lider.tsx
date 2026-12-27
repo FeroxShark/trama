@@ -26,7 +26,7 @@ import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo
 import { RefreshCw, ArrowUp, Check, CircleUserRound, Clock, Cpu, LoaderCircle, Minimize2, ScanSearch, Square, TriangleAlert, Undo2 } from "lucide-react";
 import { flushSync } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
-import { VERSION, type Hilo, type Lider, type Mensaje, type MotivoRetomar, type MotivoTraer, type PuntoControl, type Tokens, type Uso } from "../datos/contrato";
+import { VERSION, type Hilo, type Lider, type Mensaje, type MotivoRetomar, type MotivoTraer, type PuntoControl, type Uso } from "../datos/contrato";
 import { fuente, type EnvioLider, type ResultadoExtras } from "../datos/fuente";
 import { fuentePaneles } from "../datos/paneles";
 import { ChipSubagentes } from "../barra/Fila";
@@ -130,12 +130,11 @@ import { DejadoTablero } from "./DejadoTablero";
 import { cartas, dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero-dejado.ts";
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import { aLaVista, anclarFondo, anotar, bajar, noLlena, seguir } from "./seguir";
-import { empalma, memoriaDeChats, recortar } from "./chat-recordado";
 import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll, medirArriba, anclaDe, type Ancla } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { useSeguir } from "./useSeguir";
 import { useChatEscritorio } from "./rueda-chat";
-import { cola, comandosAgy, comandosClaude, confirmar, contestado, enCurso, enviado, escuchar, estilosClaude, fallo, mensajesVistos, parando, ponerEstilos, ponerPedidosAlDia, ponerModo, suscribir, suscribirComandos, suscribirEstilos, type FinTurno, type Pedido } from "./vivo";
+import { cola, comandosAgy, comandosClaude, confirmar, contestado, correrBase, enCurso, enviado, escuchar, estilosClaude, fallo, mensajesVistos, parando, ponerEstilos, ponerPedidosAlDia, ponerModo, suscribir, suscribirComandos, suscribirEstilos, type FinTurno, type Pedido } from "./vivo";
 import { ASPECTO, esModo, MODO_DEFAULT, siguienteModo, type Modo } from "./modos";
 import { directo, ESTILOS_FABRICA, menuEn, moverSel, parsearComando, reemplazar, type Sugerencia, type Valores } from "./comandos";
 import { esVentana, main, mensaje } from "../puente";
@@ -147,7 +146,8 @@ import { PedidosCelular, type PedidoHoja } from "./HojaCelular";
 import { enPlano, llamadaDe, permisoClaro } from "./hoja-celular-logica";
 import { cerrarEstado } from "./estado-chat-abierto";
 import { imagenFija } from "../datos/fixtures";
-import { Adjuntos, Miniaturas } from "./Imagenes";
+import { Adjuntos, Miniaturas, type ImagenMostrable } from "./Imagenes";
+import { anclaAnterior, anteponerPagina, aplicarImagenes, combinarPagina, paginasLider, type PaginaLider } from "./paginas-lider";
 import { FichasSubida, subidas, TiraAdjuntos, useAdjuntar, useCelular, useSubidas } from "./Adjuntar";
 import { tareaDeCaja } from "./subidas";
 import { falta, medida, preparando } from "./adjuntar-logica";
@@ -174,10 +174,8 @@ const MARGEN_PAGINA = 400;
 // Los eventos de un líder nuevo llegan antes que su sid: se escucha desde el arranque.
 escuchar();
 
-type Pagina = { mensajes: Mensaje[]; desde: number; total: number; usage: Tokens | null; transcript: string | null; compactada?: boolean; cacheDe?: CacheDe; dejo?: number };
+type Pagina = PaginaLider;
 
-/** Los chats vistos hace poco: volver a montar uno (Flujo, plegar, cambiar de chat) no lo deja en blanco. */
-const chats = memoriaDeChats<Pagina>();
 
 const SIN_CORRIDAS: readonly Hilo[] = [];
 
@@ -330,10 +328,9 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const enEspera = ajeno && encolados.length > 0 && !errorCola;
 
   // Lo último que se vio de este chat sale en el primer cuadro; la lectura de abajo lo pone al día.
-  const [pag, setPag] = useState<Pagina | null>(() => (sid ? (chats.ver(sid) ?? null) : null));
-  useEffect(() => {
-    if (sid && pag) chats.poner(sid, recortar(pag));
-  }, [sid, pag]);
+  const conDisco = !MODO.captura && !MODO.fixtures;
+  const [pag, setPag] = useState<Pagina | null>(() => (sid ? (paginasLider.ver(sid, conDisco) ?? null) : null));
+  const [actualizando, setActualizando] = useState<boolean>(() => Boolean(sid && paginasLider.ver(sid, conDisco)));
   const vivoCtx = useSyncExternalStore(
     useCallback((fn: () => void) => suscribirContexto(sid, fn), [sid]),
     () => contextoDe(sid),
@@ -810,7 +807,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const lectura = useRef(0);
   const lecturaActual = useRef<{ sid: string; promesa: ReturnType<typeof fuente.liderConversacion> } | null>(null);
   const leerTranscript = useCallback(async () => {
-    const r = await fuente.liderConversacion(sid, null);
+    const r = await fuente.liderConversacion(sid, null, { sinImagenes: true });
     if (r.version !== VERSION) throw new Error(tr("error.version", { que: "transcript", v: r.version, conozco: VERSION }));
     return r;
   }, [sid]);
@@ -824,32 +821,41 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         (r) => {
           if (mia !== lectura.current) return;
           setError(null);
+          setActualizando(false);
           scroll.current = seg.pegado ? { tipo: "fondo" } : null;
-          setPag((p) => {
-            const sigue = p && empalma(p, r);
-            return {
-              mensajes: sigue ? juntar(p.mensajes, r.mensajes) : r.mensajes,
-              desde: sigue ? Math.min(p.desde, r.desde) : r.desde,
-              total: r.total,
-              usage: r.usage,
-              transcript: r.transcript,
-              compactada: r.compactada,
-              dejo: r.dejo,
-              cacheDe: r.cacheDe,
-            };
-          });
+          const { faltanImagenes } = combinarPagina(pagVista.current, r);
+          setPag((p) => combinarPagina(p, r).pagina);
           confirmar(sid, r.total, forzar, r.mensajes);
           transcriptLeido(sid, r);
+          if (faltanImagenes) {
+            void fuente.liderImagenes(sid, null, { n: 50 }).then(
+              (imgs) => {
+                if (mia !== lectura.current || !imgs?.imagenes?.length) return;
+                setPag((p) => (p ? { ...p, mensajes: aplicarImagenes(p.mensajes, imgs.imagenes) } : p));
+              },
+              () => {},
+            );
+          }
         },
         (e) => {
           if (mia !== lectura.current) return;
           lecturaActual.current = null;
+          setActualizando(false);
           setError(mensaje(e));
         },
       );
     },
     [sid, seg, leerTranscript],
   );
+
+  // Guarda lo último visto (en memoria y, fuera de capturas/fixtures, liviano en disco) para pintar al instante al volver.
+  useEffect(() => {
+    if (!sid || !pag || actualizando) return;
+    paginasLider.poner(sid, pag, conDisco);
+  }, [sid, pag, actualizando, conDisco]);
+
+  // Marca antes de los `useEffect` (p. ej. PanelMision) que este chat está abierto y carga su conversación.
+  useLayoutEffect(() => (sid ? paginasLider.abrir(sid) : undefined), [sid]);
 
   useEffect(() => {
     if (!sid) return;
@@ -888,12 +894,24 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     const z = zona.current;
     if (!pag || pag.desde <= 0 || pidiendo.current || !z || seg.agarrado) return;
     pidiendo.current = true;
-    return fuente.liderConversacion(sid, pag.desde).then(
+    const opts = { sinImagenes: true, ...(pag.parcial ? anclaAnterior(pag) : {}) };
+    return fuente.liderConversacion(sid, pag.desde, opts).then(
       (r) => {
         pidiendo.current = false;
         const z = zona.current;
         scroll.current = z ? { tipo: "mantener", alFondo: z.scrollHeight - z.scrollTop, ancla: anclaDe(z) } : null;
-        setPag((p) => p && { ...p, mensajes: juntar(r.mensajes, p.mensajes), desde: Math.min(p.desde, r.desde) });
+        const { desplazamiento, faltanImagenes } = anteponerPagina(pag, r);
+        setPag((p) => (p ? anteponerPagina(p, r).pagina : p));
+        if (desplazamiento !== 0) correrBase(sid, desplazamiento);
+        if (faltanImagenes) {
+          void fuente.liderImagenes(sid, r.hasta, { n: Math.max(1, r.mensajes.length) }).then(
+            (imgs) => {
+              if (sidActual.current !== sid || !imgs?.imagenes?.length) return;
+              setPag((p) => (p ? { ...p, mensajes: aplicarImagenes(p.mensajes, imgs.imagenes) } : p));
+            },
+            () => {},
+          );
+        }
         return true;
       },
       (e) => {
@@ -1550,7 +1568,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       setTraido(true);
       ponerModo(l.id, modoAl);
       // Lo que alcanzó a escribir la terminal antes de cerrarse ya está en el transcript.
-      return fuente.liderConversacion(l.id, null).then(
+      return fuente.liderConversacion(l.id, null, { sinImagenes: true }).then(
         (c) => salir(c.total),
         () => salir(pag?.total ?? 0),
       );
@@ -2033,6 +2051,11 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           <PreguntasEnLugar lugar="final" />
           <Avisos avisos={errorEnTarjeta ? avisos.filter((a) => !cuentaFallo(a)) : avisos} {...propsAvisos} />
           {errorEnTarjeta ? actividad : null}
+          {actualizando && pag ? (
+            <div className="conv-actualizando" role="status">
+              {tr("vista.actualizando")}
+            </div>
+          ) : null}
           {error ? (
             <div className="lista-aviso" data-error="" role="alert">
               {error}
@@ -2041,7 +2064,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         </div>
       </div>
 
-      {conCabecera && sid ? <Rayitas key={sid} sid={sid} clave={clave} zona={zona} datos={datosRayitas} desde={pag ? pag.desde : null} alIr={irAMensaje} /> : null}
+      {conCabecera && sid ? <Rayitas key={sid} sid={sid} clave={clave} zona={zona} datos={datosRayitas} desde={pag ? pag.desde : null} parcial={pag?.parcial} alIr={irAMensaje} /> : null}
       <motion.div
         className="caja-zona"
         data-preguntas={preguntas.length > 0 || undefined}
@@ -2738,7 +2761,7 @@ const YoEditable = memo(function YoEditable({ x, acciones, editar, guardar, alAb
         {editando ? (
           <EditorMensaje
             inicial={sinArchivos}
-            previos={[...(x.imagenes ?? []), ...archivos]}
+            previos={[...(x.imagenes ?? []).filter((im) => !im.pendiente && !!im.datos), ...archivos]}
             guardar={guardar}
             alCancelar={() => setEditando(false)}
             alEnviar={(v, adjuntos) => {
@@ -2764,7 +2787,7 @@ const YoEditable = memo(function YoEditable({ x, acciones, editar, guardar, alAb
   );
 });
 
-const Yo = memo(function Yo({ texto, imagenes }: { texto: string; imagenes?: readonly Imagen[] }) {
+const Yo = memo(function Yo({ texto, imagenes }: { texto: string; imagenes?: readonly ImagenMostrable[] }) {
   const { texto: t, archivos } = separarAdjuntos(texto);
   return (
     <>

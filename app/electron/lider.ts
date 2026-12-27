@@ -3286,6 +3286,7 @@ export type PedidoConversacion = {
   completa?: boolean;
   parcial?: boolean;
   antesUuid?: string | null;
+  antesOffset?: number;
   parcialTotal?: number | null;
 };
 
@@ -3310,7 +3311,7 @@ export async function imagenesLider(x: PedidoConversacion) {
   return imagenesDePagina(pag);
 }
 
-const imagenesPuestasCola = crearImagenesPuestas(async (sid) => visibles((await convLiderCola(sid, 62)).conv.todos));
+const imagenesPuestasCola = crearImagenesPuestas(async (sid) => visibles((await convLiderCola(sid, 54)).conv.todos));
 const imagenesPuestas = crearImagenesPuestas(async (sid) => visibles((await convLider(sid)).conv.todos));
 
 /**
@@ -3321,7 +3322,7 @@ export async function imagenDelLider(sid: string, ruta: unknown, delHistorial: (
   const esDeLider = async () =>
     (await lideresApp()).some((g) => g.sid === sid) || (await sesionesVivas()).some((s) => s.id === sid && s.entrypoint === "cli") || (await delHistorial(sid));
   if (await imagenesPuestasCola(sid, ruta, esDeLider)) return true;
-  if (!(await convLiderCola(sid, 62)).parcial) return false;
+  if (!(await convLiderCola(sid, 54)).parcial) return false;
   return imagenesPuestas(sid, ruta, esDeLider);
 }
 
@@ -3351,13 +3352,14 @@ async function paginaLider(x: PedidoConversacion) {
   const n = Number(x.n) > 0 ? Number(x.n) : 50;
   const sinImagenes = x.sinImagenes === true;
   if (x.antes == null && !x.completa) {
-    const { conv, transcript, parcial } = await convLiderCola(x.sid, n + 12);
-    return paginaDe(conv, x.sid, transcript, { n, antes: null, parcial, sinImagenes });
+    const { conv, transcript, parcial, inicio } = await convLiderCola(x.sid, n + 4);
+    return paginaDe(conv, x.sid, transcript, { n, antes: null, parcial, colaInicio: inicio, sinImagenes });
   }
   const { conv, transcript } = await convLider(x.sid);
   if (x.antes != null && x.parcial) {
     const lista = visibles(conv.todos);
     let corte = x.antesUuid ? lista.findLastIndex((m) => m.uuid === x.antesUuid) : -1;
+    if (corte >= 0 && typeof x.antesOffset === "number" && x.antesOffset > 0) corte = Math.max(0, corte - Math.floor(x.antesOffset));
     if (corte < 0) corte = typeof x.parcialTotal === "number" ? Math.max(0, lista.length - (x.parcialTotal - x.antes)) : x.antes;
     const desplazamiento = corte - x.antes;
     return { ...paginaDe(conv, x.sid, transcript, { n, antes: corte, sinImagenes }), ...(desplazamiento !== 0 ? { desplazamiento } : {}) };
@@ -3366,15 +3368,15 @@ async function paginaLider(x: PedidoConversacion) {
 }
 
 /** Sólo la cola del transcript de un líder (primera pantalla sin leer un archivo enorme entero). */
-async function convLiderCola(sid: string, minMensajes: number): Promise<{ conv: EstadoConv; transcript: string | null; parcial: boolean }> {
+async function convLiderCola(sid: string, minMensajes: number): Promise<{ conv: EstadoConv; transcript: string | null; parcial: boolean; inicio: number }> {
   const g = (await lideresApp()).find((l) => l.sid === sid);
   const cwd = g?.cwd ?? ((await sesionesVivas()).find((s) => s.id === sid)?.cwd || undefined);
   const t = await transcriptDe(String(sid), cwd);
-  if (g && conVista(g)) return { conv: await convUnida(g), transcript: t, parcial: false };
+  if (g && conVista(g)) return { conv: await convUnida(g), transcript: t, parcial: false, inicio: 0 };
   const rama = t ? undefined : (await lideresApp()).find((l) => l.sid === sid)?.rama;
-  if (rama) return { conv: hastaUuid(await convDe(rama.de, await transcriptDe(rama.de)), rama.hasta), transcript: null, parcial: false };
-  const { est, parcial } = await convCola(sid, t, minMensajes);
-  return { conv: est, transcript: t, parcial };
+  if (rama) return { conv: hastaUuid(await convDe(rama.de, await transcriptDe(rama.de)), rama.hasta), transcript: null, parcial: false, inicio: 0 };
+  const { est, parcial, inicio } = await convCola(sid, t, minMensajes);
+  return { conv: est, transcript: t, parcial, inicio };
 }
 
 /** La conversación entera de un líder, armada (conv-cache.ts la recuerda), y su transcript. */

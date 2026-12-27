@@ -1288,7 +1288,7 @@ function marcasDe(o: any): Marcas {
 
 const sintetico = (m: Crudo) => m.modelo === "<synthetic>" || m.marcas.error != null;
 
-export type Pagina = { n?: number; antes?: number | null; parcial?: boolean; sinImagenes?: boolean };
+export type Pagina = { n?: number; antes?: number | null; parcial?: boolean; colaInicio?: number; sinImagenes?: boolean };
 
 /** El directorio de `~/.claude/projects` de una sesión abierta en `cwd` ("/Users/ana" → "-Users-ana"). */
 export const dirProyecto = (cwd: string) => cwd.replace(/[^A-Za-z0-9]/g, "-");
@@ -1524,7 +1524,7 @@ export type ImagenesDeMensaje = {
 const diferirImagen = (i: Imagen): ImagenDiferida => ({ tipo: i.tipo, datos: "", pendiente: true });
 
 /** Una página de la conversación, con la forma de `pa --hilo --json`. */
-export function paginaDe(est: EstadoConv, id: string, transcript: string | null, { n = 50, antes = null, parcial = false, sinImagenes = false }: Pagina = {}) {
+export function paginaDe(est: EstadoConv, id: string, transcript: string | null, { n = 50, antes = null, parcial = false, colaInicio = 0, sinImagenes = false }: Pagina = {}) {
   const { todos, compactaciones, compactada } = est;
   const lista = visibles(todos);
   const base = parcial ? 1 : 0;
@@ -1549,7 +1549,7 @@ export function paginaDe(est: EstadoConv, id: string, transcript: string | null,
     total,
     desde,
     hasta,
-    ...(parcial ? { parcial: true as const } : {}),
+    ...(parcial ? { parcial: true as const, ...(colaInicio > 0 ? { colaInicio } : {}) } : {}),
     mensajes: lista.slice(desdeLocal, hastaLocal).map((m, j) => {
       const idx = desdeLocal + j;
       let det: Det[] | undefined = m.det.length ? m.det : undefined;

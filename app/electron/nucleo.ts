@@ -2816,8 +2816,14 @@ export function armarNucleo() {
   manejar("pa:cerrar", (_e, h: Cerrable) =>
     mientrasIntegra(String(h?.proyecto), () => cerrar({ id: h?.id, proyecto: h?.proyecto, rama: h?.rama ?? null, origen: h?.origen ?? null })),
   );
-  manejar("pa:hilo", (_e, x: { id: string; n?: number; antes?: number | null }) =>
-    conversacion({ id: x?.id, n: x?.n, antes: x?.antes ?? null }),
+  manejar("pa:hilo", (_e, x: { id: string; n?: number; antes?: number | null; sinImagenes?: unknown; soloImagenes?: unknown }) =>
+    conversacion({
+      id: x?.id,
+      n: x?.n,
+      antes: x?.antes ?? null,
+      ...(x?.sinImagenes === true ? { sinImagenes: true } : {}),
+      ...(x?.soloImagenes === true ? { soloImagenes: true } : {}),
+    }),
   );
   manejar("pa:parar", (_e, id: string) => parar({ id }));
   // Los logos de las carpetas: sin Electron no se achican (van enteros los chicos); la app todo en uno pone su achicador (`ponerAchicador`).
@@ -3110,7 +3116,7 @@ export function armarNucleo() {
   });
   manejar("lider:retomar", (_e, x: { sid: string; modelo: string; effort: string; nombre?: string }) => lider.retomar(x));
   // `n`: saltar a un mensaje lejano trae lo que falta de una (paginaDe lo acota a 500); sin él, la página de siempre.
-  manejar("lider:conversacion", (_e, x: { sid: string; antes?: number | null; n?: number; sinImagenes?: unknown; soloImagenes?: unknown; parcial?: unknown; antesUuid?: unknown; parcialTotal?: unknown }) => {
+  manejar("lider:conversacion", (_e, x: { sid: string; antes?: number | null; n?: number; sinImagenes?: unknown; soloImagenes?: unknown; parcial?: unknown; antesUuid?: unknown; antesOffset?: unknown; parcialTotal?: unknown }) => {
     const p = {
       sid: x?.sid,
       n: Number(x?.n) > 0 ? Number(x.n) : 50,
@@ -3118,6 +3124,7 @@ export function armarNucleo() {
       ...(x?.sinImagenes === true ? { sinImagenes: true } : {}),
       ...(x?.parcial === true ? { parcial: true } : {}),
       ...(typeof x?.antesUuid === "string" ? { antesUuid: x.antesUuid } : {}),
+      ...(typeof x?.antesOffset === "number" ? { antesOffset: x.antesOffset } : {}),
       ...(typeof x?.parcialTotal === "number" ? { parcialTotal: x.parcialTotal } : {}),
     };
     return x?.soloImagenes === true ? lider.imagenesLider(p) : lider.conversacionLider(p);

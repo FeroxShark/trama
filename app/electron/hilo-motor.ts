@@ -4,7 +4,7 @@
 import { readFile } from "node:fs/promises";
 import { errorDeLectura, fuenteDelHilo, mensajesDelStream, salidaDelHilo, sumarAlHilo, visibles, type FuenteHilo, type Msg } from "./cli/pa/hilo.ts";
 import type { Pa } from "./cli/pa/entorno.ts";
-import { conResultados } from "./hilo-resultados.ts";
+import { conResultados, imagenesDeHilo } from "./hilo-resultados.ts";
 import { convNueva, sumarAConv, type EstadoConv } from "./lider-arma.ts";
 import { ColaDeLineas } from "./pasos.ts";
 import { tibios } from "./tibios.ts";
@@ -70,22 +70,27 @@ export function crearHilos(pa: () => PaLectura) {
     return msgs;
   }
 
-  async function leer(id: string, n: number, antes: number | null): Promise<unknown> {
+  async function leer(id: string, n: number, antes: number | null, opts?: { sinImagenes?: boolean; soloImagenes?: boolean }): Promise<unknown> {
     const p = pa();
     const f = fuenteDelHilo(p, id);
     if (!f) throw new Error(`pa: no encuentro la corrida '${id}' en ${p.state}.`);
-    if (!f.t) return salidaDelHilo(id, f, f.stream ? await deStream(id, f) : [], n, antes).salida;
+    if (!f.t) {
+      if (opts?.soloImagenes) return { version: 1, id, imagenes: [] };
+      return salidaDelHilo(id, f, f.stream ? await deStream(id, f) : [], n, antes).salida;
+    }
     const { todos, conv } = await deTranscript(id, f);
-    return conResultados(salidaDelHilo(id, f, todos, n, antes).salida, conv);
+    const base = salidaDelHilo(id, f, todos, n, antes).salida;
+    if (opts?.soloImagenes) return imagenesDeHilo(conResultados(base, conv));
+    return conResultados(base, conv, { sinImagenes: opts?.sinImagenes === true });
   }
 
   return {
     lecturas,
     retenidos: leidos.retenidos,
     /** La página de `n` mensajes que termina antes de `antes` (`null`: la última). */
-    leer(id: string, n: number, antes: number | null): Promise<unknown> {
+    leer(id: string, n: number, antes: number | null, opts?: { sinImagenes?: boolean; soloImagenes?: boolean }): Promise<unknown> {
       const previo = turnos.get(id) ?? Promise.resolve();
-      const esta = previo.catch(() => {}).then(() => leer(id, n, antes));
+      const esta = previo.catch(() => {}).then(() => leer(id, n, antes, opts));
       turnos.set(id, esta);
       void esta
         .finally(() => {

@@ -15,7 +15,7 @@ export type Paso = { texto: string; usos: Uso[] };
 
 export type Item =
   /** `ts`: epoch (s) de cuando lo mandó el usuario (`null` si no se sabe). */
-  | { tipo: "yo"; key: string; texto: string; ts: number | null; imagenes?: { tipo: string; datos: string }[]; punto?: Punto; enCola?: boolean }
+  | { tipo: "yo"; key: string; texto: string; ts: number | null; imagenes?: { tipo: string; datos: string; pendiente?: true }[]; punto?: Punto; enCola?: boolean }
   /** Una línea o una tarjeta de sistema (B18). */
   | { tipo: "sistema"; key: string; s: Sistema }
   | {

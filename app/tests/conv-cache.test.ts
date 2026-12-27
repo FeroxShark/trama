@@ -1,12 +1,13 @@
 // La conversación de un líder leída de a poco (electron/conv-cache.ts): sólo la cola que creció,
 // y de cero si el archivo se achicó, cambió de inodo o se reescribió.
-import { test, beforeEach } from "node:test";
+import { test, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import fsPromises from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { convDe, lecturas, olvidarConv } from "../electron/conv-cache.ts";
-import { conversacionDe, paginaDe } from "../electron/lider-arma.ts";
+import { COLA_UMBRAL, convCola, convDe, lecturas, olvidarConv } from "../electron/conv-cache.ts";
+import { conversacionDe, imagenesDePagina, paginaDe } from "../electron/lider-arma.ts";
 
 const dir = mkdtempSync(path.join(os.tmpdir(), "hilos-conv-"));
 const SID = "00000000-0000-4000-8000-000000000001";
@@ -15,7 +16,7 @@ let k = 0;
 
 beforeEach(() => {
   olvidarConv();
-  lecturas.completas = lecturas.incrementales = 0;
+  lecturas.completas = lecturas.incrementales = lecturas.colas = 0;
   archivo = path.join(dir, `t${++k}.jsonl`);
 });
 
@@ -172,4 +173,115 @@ test("conv-cache: dos sesiones no se mezclan", async () => {
   assert.equal(paginaDe(await convDe(SID, archivo), SID, archivo).total, 2);
   assert.equal(paginaDe(await convDe(SID2, otra), SID2, otra).total, 3);
   assert.equal(lecturas.completas, 2);
+});
+
+test("conv-cache: la primera página de un transcript grande lee sólo la cola, nunca el archivo entero", async () => {
+  // Un transcript de ~6 MB con bloques grandes al principio y mensajes normales al final.
+  const relleno = "A".repeat(400_000);
+  const lineas: string[] = [];
+  for (let i = 0; i < 14; i++) {
+    lineas.push(
+      l({
+        type: "user",
+        uuid: `u-img-${i}`,
+        message: { content: [{ type: "text", text: `foto ${i}` }, { type: "image", source: { type: "base64", media_type: "image/png", data: relleno } }] },
+      }),
+    );
+    lineas.push(l({ type: "assistant", uuid: `a-img-${i}`, message: { id: `mi-${i}`, model: "claude-opus-5-5", content: [{ type: "text", text: `visto ${i}` }], usage: { input_tokens: 10 } } }));
+  }
+  for (let i = 0; i < 80; i++) {
+    lineas.push(l({ type: "progress", data: { step: i } }));
+    lineas.push(l({ type: "user", uuid: `u-${i}`, message: { content: `pregunta ${i} con ñandú` } }));
+    lineas.push(l({ type: "assistant", uuid: `a-${i}`, message: { id: `m-${i}`, model: "claude-opus-5-5", content: [{ type: "text", text: `respuesta ${i} áéíóú` }], usage: { input_tokens: 5 } } }));
+  }
+  const texto = lineas.join("");
+  writeFileSync(archivo, texto);
+  const tam = statSync(archivo).size;
+  assert.ok(tam > COLA_UMBRAL * 8, `tamaño ${tam}`);
+
+  // Espía los bytes leídos del archivo real: si se vuelve a leer entero, este test falla.
+  let bytesLeidos = 0;
+  const abrirReal = fsPromises.open.bind(fsPromises);
+  const espia = mock.method(fsPromises, "open", async (...args: Parameters<typeof fsPromises.open>) => {
+    const h = await abrirReal(...args);
+    const leerReal = h.read.bind(h);
+    (h as { read: typeof h.read }).read = (async (...rargs: Parameters<typeof h.read>) => {
+      const r = await (leerReal as (...x: unknown[]) => Promise<{ bytesRead: number }>)(...rargs);
+      bytesLeidos += r.bytesRead;
+      return r;
+    }) as typeof h.read;
+    return h;
+  });
+
+  let resCola: Awaited<ReturnType<typeof convCola>>;
+  try {
+    resCola = await convCola(SID, archivo, 54);
+  } finally {
+    espia.mock.restore();
+  }
+
+  assert.equal(resCola.parcial, true);
+  assert.ok(resCola.inicio > 0);
+  assert.deepEqual([lecturas.completas, lecturas.colas], [0, 1], "no debe leer el archivo entero para la primera página");
+  assert.ok(bytesLeidos < tam / 2, `leyó ${bytesLeidos} de ${tam} bytes: volvió a leer el archivo entero`);
+
+  const pagCola = paginaDe(resCola.est, SID, archivo, { n: 50, parcial: resCola.parcial, colaInicio: resCola.inicio });
+  const pagEntera = entera(texto, 50);
+  assert.equal(pagCola.parcial, true);
+  assert.equal(pagCola.colaInicio, resCola.inicio);
+  assert.ok(pagCola.desde > 0);
+  assert.deepEqual(
+    pagCola.mensajes.map(({ rol, uuid, texto: t }) => ({ rol, uuid, texto: t })),
+    pagEntera.mensajes.map(({ rol, uuid, texto: t }) => ({ rol, uuid, texto: t })),
+  );
+
+  // Al crecer el transcript, la segunda lectura es incremental y mantiene el mismo `inicio`.
+  appendFileSync(archivo, l({ type: "user", uuid: "u-nuevo", message: { content: "recién llegado" } }));
+  const res2 = await convCola(SID, archivo, 54);
+  assert.equal(res2.parcial, true);
+  assert.equal(res2.inicio, resCola.inicio);
+  assert.deepEqual([lecturas.completas, lecturas.colas, lecturas.incrementales], [0, 1, 1]);
+  assert.equal(paginaDe(res2.est, SID, archivo, { n: 50, parcial: res2.parcial, colaInicio: res2.inicio }).mensajes.at(-1)?.texto, "recién llegado");
+});
+
+test("conv-cache: una línea gigante (>1 MB) con UTF-8 partida entre ventanas en la cola da el mismo resultado que leer entero", async () => {
+  const prefijo = Array.from({ length: 12 }, (_, i) => l({ type: "user", uuid: `old-${i}`, message: { content: "x".repeat(200_000) } })).join("");
+  const enorme = "ñ€😀 ".repeat(300_000); // ~2,4 MB en una sola línea en la cola
+  const cola =
+    l({ type: "user", uuid: "u-g", message: { content: enorme } }) +
+    Array.from({ length: 5 }, (_, i) => l({ type: "assistant", uuid: `a-${i}`, message: { id: `mg-${i}`, model: "claude-opus-5-5", content: [{ type: "text", text: `r${i}` }], usage: { input_tokens: 1 } } })).join("");
+  const todo = prefijo + cola;
+  writeFileSync(archivo, todo);
+
+  const r = await convCola(SID, archivo, 6);
+  assert.equal(r.parcial, true);
+  assert.equal(lecturas.completas, 0);
+  const pCola = paginaDe(r.est, SID, archivo, { n: 6, parcial: r.parcial, colaInicio: r.inicio });
+  const pEntera = entera(todo, 6);
+  assert.deepEqual(
+    pCola.mensajes.map(({ rol, uuid, texto: t }) => ({ rol, uuid, texto: t })),
+    pEntera.mensajes.map(({ rol, uuid, texto: t }) => ({ rol, uuid, texto: t })),
+  );
+});
+
+test("paginaDe sinImagenes difiere fotos de usuario y de herramientas; imagenesDePagina las devuelve enteras", async () => {
+  const b64u = "U".repeat(50_000);
+  const b64t = "T".repeat(60_000);
+  const texto =
+    l({ type: "user", uuid: "u1", message: { content: [{ type: "text", text: "mirá" }, { type: "image", source: { type: "base64", media_type: "image/png", data: b64u } }] } }) +
+    l({ type: "assistant", uuid: "a1", message: { id: "m1", model: "claude-opus-5-5", content: [{ type: "tool_use", id: "tu1", name: "Read", input: { file_path: "/a.png" } }], usage: { input_tokens: 1 } } }) +
+    l({ type: "user", uuid: "u2", message: { content: [{ type: "tool_result", tool_use_id: "tu1", content: [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64t } }] }] } });
+  writeFileSync(archivo, texto);
+  const est = await convDe(SID, archivo);
+  const liviana = paginaDe(est, SID, archivo, { n: 50, sinImagenes: true });
+  assert.equal(liviana.imagenesPendientes, true);
+  assert.deepEqual(liviana.mensajes[0]!.imagenes, [{ tipo: "image/png", datos: "", pendiente: true }]);
+  assert.deepEqual(liviana.mensajes[1]!.det?.[0]!.resultado?.imagenes, [{ tipo: "image/jpeg", datos: "", pendiente: true }]);
+  assert.ok(JSON.stringify(liviana).length < 2000, "la primera pantalla viaja sin base64");
+
+  const completa = paginaDe(est, SID, archivo, { n: 50, sinImagenes: false });
+  const imgs = imagenesDePagina(completa);
+  assert.equal(imgs.imagenes.length, 2);
+  assert.deepEqual(imgs.imagenes[0]!.imagenes, [{ tipo: "image/png", datos: b64u }]);
+  assert.deepEqual(imgs.imagenes[1]!.det?.tu1, [{ tipo: "image/jpeg", datos: b64t }]);
 });

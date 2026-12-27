@@ -46,6 +46,7 @@ async function motor(puerto = 0, saludo: unknown = SALUDO, sinSaludo = false): P
       }
       if (canal === "cosa:falla") throw new Error("no anduvo");
       if (canal === "cosa:lenta") return new Promise(() => {});
+      if (canal === "cosa:grande") return { texto: "hola mundo ".repeat(1000) };
       return { canal, args };
     },
     consulta: () => ({}),
@@ -226,4 +227,13 @@ test("el servidor sigue exigiendo Origin: sin él, 403 (el cliente lo manda él 
     req.end(JSON.stringify({ canal: "cosa:leer", args: [] }));
   });
   assert.equal(codigo, 403);
+});
+
+test("respuestas grandes de /rpc llegan comprimidas en gzip y el cliente las lee igual", async () => {
+  const m = await motor();
+  after(() => m.apagar());
+  const { c } = clienteDe(m);
+  await hasta(() => c.estado().acceso === "si");
+  const r = (await c.pedir("cosa:grande")) as { texto: string };
+  assert.equal(r.texto, "hola mundo ".repeat(1000));
 });

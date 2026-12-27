@@ -127,7 +127,7 @@ export type Main = {
     /** Settle: integra o archiva según `origen` y `rama` (electron/settle.ts). */
     cerrar(h: { id: string; proyecto: string; rama: string | null; origen: string }): Promise<void>;
     /** `pa --hilo <id> --json -n <n> [--antes <antes>]`, sin validar (ver fuente.ts). */
-    hilo(x: { id: string; n?: number; antes?: number | null }): Promise<unknown>;
+    hilo(x: { id: string; n?: number; antes?: number | null; sinImagenes?: boolean; soloImagenes?: boolean }): Promise<unknown>;
     parar(id: string): Promise<void>;
   };
   /** slug → `titulo` del registry, sin validar. */
@@ -242,7 +242,7 @@ export type Main = {
     /** «Volver a antes de este turno»: `{ restaurados, borrados }`, sin validar. Falla si el líder está trabajando. */
     puntoVolver(x: { sid: string; id: string }): Promise<unknown>;
     /** Su transcript con la forma de `pa --hilo --json`, sin validar. */
-    conversacion(x: { sid: string; antes?: number | null; n?: number }): Promise<unknown>;
+    conversacion(x: { sid: string; antes?: number | null; n?: number; sinImagenes?: boolean; soloImagenes?: boolean; parcial?: boolean; antesUuid?: string | null; antesOffset?: number; parcialTotal?: number | null }): Promise<unknown>;
     /** Los mensajes de la persona anteriores a `antes`, recortados y sin imágenes (electron/marcas-chat.ts), sin validar. */
     marcas(x: { sid: string; antes?: number | null }): Promise<unknown>;
     /** Mirar el transcript de uno (el abierto) o de ninguno. */

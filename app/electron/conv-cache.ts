@@ -4,7 +4,7 @@
 // rotación, reescritura), se relee entero una vez.
 // Para la primera pantalla (`convCola`), si el archivo es grande y todavía no está entero en memoria, se lee
 // sólo el final en ventanas que crecen hacia atrás hasta reunir los últimos mensajes: nunca el archivo entero.
-import { avanzarConv, convNueva, visibles, type EstadoConv } from "./lider-arma.ts";
+import { avanzarConv, convNueva, sumarAConv, visibles, type EstadoConv } from "./lider-arma.ts";
 import { abrirTranscript, type Abierto as Archivo } from "./transcript-zst.ts";
 
 /** Más de esto por lectura: un transcript enorme se lee de a pedazos, sin cargarlo entero. */
@@ -54,10 +54,10 @@ export function convDe(sid: string, archivo: string | null): Promise<EstadoConv>
 
 /**
  * Los últimos `minMensajes` mensajes visibles de `sid` sin leer el archivo entero si es grande.
- * Si la sesión ya estaba entera en memoria (o el archivo es chico, o alcanzó el principio), `parcial` es `false`.
+ * Si la sesión ya estaba entera en memoria (o el archivo es chico, o alcanzó el principio), `parcial` es `false` e `inicio` es 0.
  */
-export function convCola(sid: string, archivo: string | null, minMensajes = 60): Promise<{ est: EstadoConv; parcial: boolean }> {
-  if (!archivo) return Promise.resolve({ est: convNueva(), parcial: false });
+export function convCola(sid: string, archivo: string | null, minMensajes = 60): Promise<{ est: EstadoConv; parcial: boolean; inicio: number }> {
+  if (!archivo) return Promise.resolve({ est: convNueva(), parcial: false, inicio: 0 });
   return enTurno(sid, () => avanzarCola(sid, archivo, Math.max(1, minMensajes)));
 }
 
@@ -156,31 +156,40 @@ async function avanzarConArchivo(sid: string, archivo: string, f: Archivo): Prom
   return e.est;
 }
 
-/** Cuenta los saltos de línea en un buffer sin decodificar UTF-8. */
-function contarSaltos(buf: Buffer): number {
-  let n = 0;
-  for (let i = buf.indexOf(10); i >= 0; i = buf.indexOf(10, i + 1)) n++;
-  return n;
+/** Filtro barato antes de `JSON.parse`: las líneas sin ninguno de estos tipos las descarta `sumarAConv`. */
+const interesaLinea = (l: string): boolean =>
+  l.includes('"user"') || l.includes('"assistant"') || l.includes('"compact_boundary"') || l.includes('"trama_destrabo"') || l.includes('"queued_command"');
+
+/** Parsea una sola vez las líneas útiles de un tramo completo (terminado en salto de línea). */
+function parsearTramo(texto: string): unknown[] {
+  const objs: unknown[] = [];
+  for (const l of texto.split("\n")) {
+    if (!l || !interesaLinea(l)) continue;
+    try {
+      objs.push(JSON.parse(l));
+    } catch {}
+  }
+  return objs;
 }
 
-async function avanzarCola(sid: string, archivo: string, minMensajes: number): Promise<{ est: EstadoConv; parcial: boolean }> {
+async function avanzarCola(sid: string, archivo: string, minMensajes: number): Promise<{ est: EstadoConv; parcial: boolean; inicio: number }> {
   let f: Archivo;
   try {
     f = await abrirTranscript(archivo);
   } catch {
     soltar(sid);
     soltarCola(sid);
-    return { est: convNueva(), parcial: false };
+    return { est: convNueva(), parcial: false, inicio: 0 };
   }
   try {
     const { size, ino } = await f.stat();
     // Si ya tenemos el archivo entero en memoria (o es chico), seguimos por el camino entero.
     const entera = entradas.get(sid);
     if (entera && entera.archivo === archivo && entera.ino === ino && size >= entera.bytes && (await igualHuella(f, entera))) {
-      return { est: await avanzarConArchivo(sid, archivo, f), parcial: false };
+      return { est: await avanzarConArchivo(sid, archivo, f), parcial: false, inicio: 0 };
     }
     if (size <= COLA_UMBRAL) {
-      return { est: await avanzarConArchivo(sid, archivo, f), parcial: false };
+      return { est: await avanzarConArchivo(sid, archivo, f), parcial: false, inicio: 0 };
     }
     // Si ya tenemos una cola válida con suficientes mensajes, sólo avanzamos lo que creció al final.
     const c = colas.get(sid);
@@ -196,16 +205,19 @@ async function avanzarCola(sid: string, archivo: string, minMensajes: number): P
         }
       }
       guardarCola(sid, c);
-      return { est: c.est, parcial: c.inicio > 0 };
+      return { est: c.est, parcial: c.inicio > 0, inicio: c.inicio };
     }
     soltarCola(sid);
-    // Leemos sólo desde el final en ventanas crecientes sin releer bytes ya leídos.
+    // Leemos sólo desde el final en ventanas crecientes sin releer ni reparsear ningún byte ya leído.
     let ventana = COLA_INICIAL;
     let inicio = size;
-    let saltos = 0;
-    const trozos: Buffer[] = [];
+    let sobraInicio: Buffer = Buffer.alloc(0);
+    let asentado = false;
+    let ultObj: unknown = undefined;
+    let bytesLeidos = 0;
+    const bloques: unknown[][] = [];
+    let candidatos = 0;
     let est = convNueva();
-    let bytesLeidos = size;
     while (inicio > 0) {
       const nuevo = Math.max(0, size - ventana);
       const largo = inicio - nuevo;
@@ -217,45 +229,81 @@ async function avanzarCola(sid: string, archivo: string, minMensajes: number): P
         pos += bytesRead;
       }
       const trozo = pos === largo ? b : b.subarray(0, pos);
-      trozos.unshift(trozo);
-      saltos += contarSaltos(trozo);
+      const buf = sobraInicio.length ? Buffer.concat([trozo, sobraInicio]) : trozo;
       inicio = nuevo;
-      // Si todavía no hay ni tantas líneas como mensajes pedidos (p. ej. bloques enormes de base64), ampliamos antes de parsear.
-      if (inicio > 0 && saltos < minMensajes) {
+
+      let limite = buf.length;
+      if (!asentado) {
+        const fin = buf.lastIndexOf(10);
+        if (fin < 0) {
+          if (inicio === 0) {
+            if (buf.length) {
+              const txt = buf.toString("utf8");
+              try {
+                const parsed = JSON.parse(txt);
+                if (parsed !== undefined) {
+                  ultObj = parsed;
+                  bytesLeidos = size;
+                }
+              } catch {}
+            }
+            sobraInicio = Buffer.alloc(0);
+            asentado = true;
+            limite = 0;
+          } else {
+            sobraInicio = buf;
+            ventana *= 2;
+            continue;
+          }
+        } else {
+          asentado = true;
+          bytesLeidos = inicio + fin + 1;
+          const resto = buf.subarray(fin + 1);
+          if (resto.length) {
+            const txt = resto.toString("utf8");
+            try {
+              const parsed = JSON.parse(txt);
+              if (parsed !== undefined) {
+                ultObj = parsed;
+                bytesLeidos = size;
+              }
+            } catch {}
+          }
+          limite = fin + 1;
+        }
+      }
+
+      if (limite > 0) {
+        const cuerpo = limite === buf.length ? buf : buf.subarray(0, limite);
+        let corte = 0;
+        if (inicio > 0) {
+          const primero = cuerpo.indexOf(10);
+          if (primero < 0) {
+            sobraInicio = cuerpo;
+            corte = cuerpo.length;
+          } else {
+            sobraInicio = cuerpo.subarray(0, primero + 1);
+            corte = primero + 1;
+          }
+        } else {
+          sobraInicio = Buffer.alloc(0);
+        }
+        if (corte < cuerpo.length) {
+          const objs = parsearTramo(cuerpo.toString("utf8", corte, cuerpo.length));
+          if (objs.length) {
+            bloques.unshift(objs);
+            candidatos += objs.length;
+          }
+        }
+      }
+
+      if (inicio > 0 && candidatos + (ultObj !== undefined ? 1 : 0) < minMensajes) {
         ventana *= 2;
         continue;
       }
-      const todo = trozos.length === 1 ? trozos[0]! : Buffer.concat(trozos);
-      const desde = inicio > 0 ? todo.indexOf(10) : -1;
-      const corte = inicio > 0 && desde >= 0 ? desde + 1 : 0;
-      const fin = todo.lastIndexOf(10);
       est = convNueva();
-      if (fin >= corte) {
-        avanzarConv(est, todo.toString("utf8", corte, fin + 1));
-        bytesLeidos = inicio + fin + 1;
-        const resto = todo.subarray(fin + 1);
-        if (resto.length) {
-          const txt = resto.toString("utf8");
-          let enteraUlt = false;
-          try {
-            enteraUlt = JSON.parse(txt) !== undefined;
-          } catch {}
-          if (enteraUlt) {
-            avanzarConv(est, txt);
-            bytesLeidos = size;
-          }
-        }
-      } else if (inicio === 0 && todo.length) {
-        const txt = todo.toString("utf8");
-        let enteraUlt = false;
-        try {
-          enteraUlt = JSON.parse(txt) !== undefined;
-        } catch {}
-        if (enteraUlt) {
-          avanzarConv(est, txt);
-          bytesLeidos = size;
-        } else bytesLeidos = 0;
-      }
+      for (const blk of bloques) for (const o of blk) sumarAConv(est, o);
+      if (ultObj !== undefined) sumarAConv(est, ultObj);
       if (inicio === 0 || visibles(est.todos).length >= minMensajes) break;
       ventana *= 2;
     }
@@ -265,13 +313,14 @@ async function avanzarCola(sid: string, archivo: string, minMensajes: number): P
     if (inicio === 0) {
       lecturas.completas++;
       guardar(sid, { archivo, ino, bytes: bytesLeidos, huella: h, est });
-      return { est, parcial: false };
+      return { est, parcial: false, inicio: 0 };
     }
+    const inicioLinea = inicio + sobraInicio.length;
     lecturas.colas++;
-    guardarCola(sid, { archivo, ino, inicio, bytes: bytesLeidos, peso: Math.max(0, bytesLeidos - inicio), huella: h, est });
-    return { est, parcial: true };
+    guardarCola(sid, { archivo, ino, inicio: inicioLinea, bytes: bytesLeidos, peso: Math.max(0, bytesLeidos - inicioLinea), huella: h, est });
+    return { est, parcial: true, inicio: inicioLinea };
   } catch {
-    return { est: convNueva(), parcial: false };
+    return { est: convNueva(), parcial: false, inicio: 0 };
   } finally {
     await f.close().catch(() => {});
   }

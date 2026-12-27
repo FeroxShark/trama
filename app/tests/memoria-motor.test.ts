@@ -74,6 +74,21 @@ test("conversaciones: tope por peso, el chat cerrado se suelta y la quieta tambi
     assert.equal(conv.retenidas().sesiones, 1);
     mock.timers.tick(conv.QUIETA_MS);
     assert.equal(conv.retenidas().sesiones, 0);
+
+    // Las colas parciales (`convCola`) también tienen tope por peso y cantidad y se sueltan al quedar quietas.
+    conv.olvidarConv();
+    const colaGrande = (nombre: string) => {
+      const f = path.join(tmp, `${nombre}.jsonl`);
+      const pad = JSON.stringify({ type: "user", message: { role: "user", content: "x".repeat(512 * 1024) } }) + "\n";
+      const fin = Array.from({ length: 12 }, (_, k) => JSON.stringify({ type: "user", message: { role: "user", content: `fin ${k}` } }) + "\n").join("");
+      writeFileSync(f, pad.repeat(6) + fin);
+      return f;
+    };
+    for (let i = 0; i < conv.MAX_COLAS + 4; i++) await usar(colaGrande(`cola${i}`), (f) => conv.convCola(`q${i}`, f, 10));
+    assert.ok(conv.retenidas().sesiones <= conv.MAX_COLAS, `retiene ${conv.retenidas().sesiones} colas`);
+    assert.ok(conv.retenidas().bytes <= conv.MAX_BYTES_COLA, `retiene ${conv.retenidas().bytes} bytes de cola`);
+    mock.timers.tick(conv.QUIETA_MS);
+    assert.equal(conv.retenidas().sesiones, 0);
   } finally {
     mock.timers.reset();
   }

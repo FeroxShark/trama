@@ -25,6 +25,7 @@ import { t, textoMain } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { armarMision, contarEspera, estaEnMarcha, estadoCache, estadoMision, filaImagenes, imagenesDelChat, inicioMision, lineaCupo, mismasImagenes, miniaturasDe, pendientesDelChat, preguntasDeMision, renglonesDeTurno, resumenWorkers, tareaEnCurso, toqueDeshacer, totalEspera, TOPE_HECHO, TOPE_PUNTOS, type Espera, type EstadoCache, type EstadoMision, type ImagenChat, type Marcha, type Mision, type RenglonTurno, type Tarea, type Tareas, type Tramo } from "./mision-logica";
 import { suscribir } from "../hilo/vivo";
+import { paginasLider } from "../hilo/paginas-lider";
 import { vivoDeMision } from "./mision-vivo";
 import { fuente } from "../datos/fuente";
 import { VerFotos } from "../hilo/VerArchivo";
@@ -321,22 +322,46 @@ function irAlChat(): void {
 /** Siempre la misma: una lista nueva en cada render volvería a armar las miniaturas. */
 const SIN_IMAGENES: ImagenChat[] = [];
 
-/** Cuántas imágenes lleva el chat; se relee cuando el líder hizo algo nuevo. */
+/** Cuántas imágenes lleva el chat; se relee cuando el líder hizo algo nuevo (y si el chat está abierto, las toma de él sin pedirlas dos veces). */
 function useImagenes(sid: string | null, actividad: number, fines: number): ImagenChat[] {
-  const [leidas, setLeidas] = useState<{ sid: string; lista: ImagenChat[] } | null>(null);
+  const [leidas, setLeidas] = useState<{ sid: string; lista: ImagenChat[] } | null>(() => {
+    const p = sid ? paginasLider.ver(sid, false) : undefined;
+    return sid && p ? { sid, lista: imagenesDelChat(p.mensajes) } : null;
+  });
   useEffect(() => {
     if (!sid) return;
     let vivo = true;
-    fuente.liderConversacion(sid, null).then(
-      (r) => {
-        if (!vivo) return;
-        const lista = imagenesDelChat(r.mensajes);
-        setLeidas((v) => (v && v.sid === sid && mismasImagenes(v.lista, lista) ? v : { sid, lista }));
-      },
-      () => {}, // Sin transcript legible, sin miniaturas: el resto del panel sigue igual.
-    );
+    const poner = (lista: ImagenChat[]) => {
+      if (!vivo) return;
+      setLeidas((v) => (v && v.sid === sid && mismasImagenes(v.lista, lista) ? v : { sid, lista }));
+    };
+    const deCache = () => {
+      const p = paginasLider.ver(sid, false);
+      if (p) poner(imagenesDelChat(p.mensajes));
+    };
+    deCache();
+    const soltar = paginasLider.suscribir(sid, deCache);
+    // Si `ChatLider` está montado para este `sid`, él ya trae el texto y luego las imágenes: no repetimos el pedido pesado.
+    if (!paginasLider.estaAbierto(sid)) {
+      if (MODO.fixtures) {
+        fuente.liderConversacion(sid, null).then((r) => poner(imagenesDelChat(r.mensajes)), () => {});
+      } else {
+        fuente.liderImagenes(sid, null).then(
+          (r) => {
+            if (Array.isArray(r?.imagenes)) {
+              const imgs = r.imagenes.flatMap((x) => [...(x.imagenes ?? []), ...Object.values(x.det ?? {}).flat()]);
+              poner(imagenesDelChat([{ imagenes: imgs }]));
+            } else if (Array.isArray((r as { mensajes?: unknown } | null)?.mensajes)) {
+              poner(imagenesDelChat((r as unknown as { mensajes: Parameters<typeof imagenesDelChat>[0] }).mensajes));
+            }
+          },
+          () => {},
+        );
+      }
+    }
     return () => {
       vivo = false;
+      soltar();
     };
   }, [sid, actividad, fines]);
   return leidas && (!sid || leidas.sid === sid) ? leidas.lista : SIN_IMAGENES;

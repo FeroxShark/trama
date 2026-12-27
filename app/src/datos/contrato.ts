@@ -648,6 +648,8 @@ export type RespuestaHilo = {
   cacheDe?: { modelo: string; effort: string | null };
   /** Se leyó sólo la cola de un transcript grande: hay mensajes anteriores sin contar todavía. */
   parcial?: boolean;
+  /** Byte desde donde empezó la lectura parcial (para saber si dos lecturas parciales comparten los mismos índices `i`). */
+  colaInicio?: number;
   /** Faltan llegar las imágenes en base64 de esta página (`soloImagenes`). */
   imagenesPendientes?: boolean;
   /** Al pasar de una página parcial a índices reales (scroll hacia arriba): cuánto se corren los índices `i` ya cargados. */

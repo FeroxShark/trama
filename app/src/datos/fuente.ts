@@ -34,7 +34,7 @@ import type { EstadoServicio } from "../../electron/memoria-servicio";
 import { aplicarDif, esDif } from "./hilos-dif";
 import { MODO } from "../modo";
 import { idioma, t, textoMain } from "../i18n";
-import { borradoChatDe, chatsHistorialDe, comoSettle, convsClaudeCodeDe, GENERAL, type AvisoWorker, type ChatHistorial, type ConvClaudeCode, type ResultadoBorrarChat, type ComandoClaude, type Estilos, type EventoLider, type EventoPa, type Hilo, type Leidos, type Mensaje, type Nombres, type Orden, type PuntoControl, type Pregunta, puntosValidos, type RespuestaHilo, type RespuestaHilos, type RespuestaLideres, type Retomado, retomadoDe, type Statusline, type Traido, traidoDe, type Tokens, type Uso } from "./contrato";
+import { borradoChatDe, chatsHistorialDe, comoSettle, convsClaudeCodeDe, GENERAL, type AvisoWorker, type ChatHistorial, type ConvClaudeCode, type ResultadoBorrarChat, type ComandoClaude, type Estilos, type EventoLider, type EventoPa, type Hilo, type Leidos, type Mensaje, type Nombres, type Orden, type PuntoControl, type Pregunta, puntosValidos, type RespuestaHilo, type RespuestaHilos, type RespuestaImagenes, type RespuestaLideres, type Retomado, retomadoDe, type Statusline, type Traido, traidoDe, type Tokens, type Uso } from "./contrato";
 import { hiloDePa } from "./paHilo";
 import { listaValida, resultadoValido, type ListaCuentas, type PerfilCuenta, type PlanCuentaClaude, type PlanCuentaOc, type ProveedorCuenta, type ResultadoCuenta } from "./cuentas";
 import { ordenDe } from "../barra/orden";
@@ -332,7 +332,13 @@ export interface Fuente {
   /** «Volver a antes de este turno»: deja los archivos como estaban. Falla si el líder está trabajando. */
   liderPuntoVolver(sid: string, id: string): Promise<{ restaurados: number; borrados: number }>;
   /** Su transcript, con la forma de `pa --hilo --json`. */
-  liderConversacion(sid: string, antes: number | null): Promise<RespuestaHilo>;
+  liderConversacion(
+    sid: string,
+    antes: number | null,
+    opts?: { n?: number; sinImagenes?: boolean; parcial?: boolean; antesUuid?: string | null; antesOffset?: number; parcialTotal?: number | null },
+  ): Promise<RespuestaHilo>;
+  /** Sólo las imágenes en base64 de una página del líder, pedidas después de pintar el texto. */
+  liderImagenes(sid: string, antes: number | null, opts?: { n?: number }): Promise<RespuestaImagenes>;
   /** Mirar el transcript del líder abierto (`null`: ninguno). */
   liderMirar(sid: string | null): void;
   /** Lo que integraron los workers del chat `sid` (`registro:chat`), sin validar. */
@@ -3080,6 +3086,9 @@ const fija: Fuente = {
       compactaciones: MODO.captura === "contexto-abierto" ? 2 : MODO.captura === "lider-limpio" && MODO.variante !== "nuevo" ? 9 : 0,
     };
   },
+  async liderImagenes(sid) {
+    return { version: 1, id: sid, imagenes: [] };
+  },
   liderMirar() {},
   async registroDelChat() {
     return MODO.captura === "lider-registro" ? renglonesDeCaptura() : [];
@@ -3561,8 +3570,9 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
   },
   async conversacion(h, antes) {
     // `pa` nombra distinto los campos del transcript: a la forma de `Mensaje` (src/datos/paHilo.ts).
+    // `sinImagenes`: la vista del worker no pinta base64 de resultados, así ahorra megas por la red.
     return hiloDePa(
-      await m.pa.hilo({ id: h.id, n: 50, antes }).catch((e) => {
+      await m.pa.hilo({ id: h.id, n: 50, antes, sinImagenes: true }).catch((e) => {
         throw new Error(mensaje(e));
       }),
     );
@@ -4083,10 +4093,15 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
       }),
     );
   },
-  async liderConversacion(sid, antes) {
-    return (await m.lider.conversacion({ sid, antes }).catch((e) => {
+  async liderConversacion(sid, antes, opts) {
+    return (await m.lider.conversacion({ sid, antes, ...opts }).catch((e) => {
       throw new Error(mensaje(e));
     })) as RespuestaHilo;
+  },
+  async liderImagenes(sid, antes, opts) {
+    return (await m.lider.conversacion({ sid, antes, ...(opts?.n ? { n: opts.n } : {}), soloImagenes: true }).catch((e) => {
+      throw new Error(mensaje(e));
+    })) as RespuestaImagenes;
   },
   registroDelChat(sid) {
     return m.registro.delChat(sid);
