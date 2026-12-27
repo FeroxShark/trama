@@ -84,3 +84,17 @@
   padding: 0 var(--esp-1);
   text-align: center;
 }
+/* Subiendo, el nombre va arriba (a la izquierda de la cruz no entra: debajo de ella) y el avance abajo, sin el arco. */
+.adj-ficha:has(.adj-avance) .adj-doc {
+  justify-content: flex-start;
+  padding-top: 34px;
+}
+.adj-ficha:has(.adj-avance) .adj-doc > svg {
+  display: none;
+}
+.adj-ficha:has(.adj-avance) .adj-doc > span {
+  -webkit-line-clamp: 1;
+}
+.adj-ficha .adj-espera:has(.adj-avance) > i {
+  display: none;
+}
