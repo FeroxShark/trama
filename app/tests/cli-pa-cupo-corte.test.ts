@@ -393,3 +393,10 @@ test("después de unos reintentos cortos se usa la hora que dijo el proveedor: n
   assert.equal(t.llamadas().split("\n").filter((l) => l.startsWith("--tipo")).length, 5, "al cortarse, al volver y tres reintentos");
   assert.ok(t.ahora() < Date.parse(VUELVE) + 25 * 60_000, "después de eso no queda dando vueltas");
 });
+
+test("una hora nueva de reparto reinicia los reintentos cortos: tras varias esperas no abandona", async () => {
+  const con = (hora: string) => ({ ...SIN_GEMINI, vuelve_antes: hora });
+  const t = armar({ ...CORTE_SEMANAL, ofertas: [con(VUELVE), SIN_GEMINI, SIN_GEMINI, con("2026-12-12T18:00:00Z"), SIN_GEMINI, NEON] });
+  assert.equal(await t.hook(), true);
+  assert.equal(t.c.modelo, NEON.modelo);
+});

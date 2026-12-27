@@ -687,6 +687,7 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
   // La hora de vuelta que dio el proveedor. `reparto` mira a todos y puede fallar una vez o venir atrasado al despertar: antes de
   // esperar hasta esa hora se pregunta unas pocas veces seguidas.
   let cortos = 0;
+  let horaRep: number | null = null;
   const dicho = corte.hasta !== null ? corte.hasta * 1000 : null;
   let porque = l.repartoTipoRelanzable ? "" : "se pidió ese modelo con -m y no lo cambio";
   for (let vuelta = 0; ; vuelta++) {
@@ -707,6 +708,8 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
         return true;
       }
       porque = x.no;
+      // una hora nueva de reparto: los reintentos cortos se cuentan otra vez desde cero
+      if (x.antes !== null && x.antes > reloj.ahora() && x.antes !== horaRep) [horaRep, cortos] = [x.antes, 0];
       if (x.antes !== null && x.antes > reloj.ahora()) vuelve = vuelve === null || vuelve <= reloj.ahora() ? x.antes : Math.min(vuelve, x.antes);
     } else if (vuelta > 0) {
       // -m (o el límite de Claude): el mismo modelo, cuando volvió. Si otra ventana de esa cuenta sigue cerrada, se espera a ésa.

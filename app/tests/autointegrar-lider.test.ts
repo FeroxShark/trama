@@ -2,11 +2,11 @@
 // seguro» no toca la rama de un líder reciente (tampoco recién arrancado Trama, con las sesiones sin retomar) ni una frenada a mano,
 // ni una con la prueba del encargo en rojo.
 // 22/12/2026: la PC se reinició, ningún líder estaba vivo todavía y se integró una rama que su líder estaba por integrar.
-import { registerHooks } from "node:module";
+import { registerHooks, syncBuiltinESMExports } from "node:module";
 import { beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { esperarHasta } from "./esperar.ts";
@@ -34,6 +34,8 @@ const sesiones = path.join(raiz, "claude", "sessions");
 const repo = path.join(raiz, "demo");
 const LLAMADAS = path.join(raiz, "llamadas");
 const RCS = path.join(raiz, "rcs");
+/** Cada orden de git que corre, para contar las que repite Trama. */
+const TRAZA = path.join(raiz, "git-trace");
 for (const d of [hilosDir, path.join(paDir, "demo"), path.join(paDir, "statusline"), sesiones, repo, RCS]) mkdirSync(d, { recursive: true });
 
 const S = Math.floor(Date.now() / 1000);
@@ -79,6 +81,7 @@ writeFileSync(reparto, `#!/bin/sh\necho x >> '${RCS}/reparto-llamadas'\ncat '${R
 chmodSync(reparto, 0o755);
 Object.assign(process.env, {
   HOME: raiz,
+  GIT_TRACE: TRAZA,
   HILOS_PA: pa,
   HILOS_REPARTO: reparto,
   HILOS_STATE: hilosDir,
@@ -201,6 +204,46 @@ test("esperando cupo consulta a reparto una vez por barrida y vuelve a mirar sol
     assert.equal(auditadas().length, 1);
     // que termine lo que quedó de la barrida del repaso antes de la prueba siguiente
     for (const fin = Date.now() + 300; Date.now() < fin; ) await new Promise((ok) => setImmediate(ok));
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+const llamadasReparto = () => (existsSync(path.join(RCS, "reparto-llamadas")) ? readFileSync(path.join(RCS, "reparto-llamadas"), "utf8").trim().split("\n").length : 0);
+/** Deja correr lo que quedó andando (git, reparto): con el reloj de mentira no sirve `esperarHasta`. */
+const asentar = async (listo: () => boolean) => {
+  // al menos medio segundo (para ver que NO pasó nada de más) y, si falta lo esperado, hasta 10 s
+  for (const t = performance.now(); performance.now() < t + 500 || (!listo() && performance.now() < t + 10_000); ) await new Promise((ok) => setImmediate(ok));
+};
+
+test("sin cupo el repaso se espacia: cada vez más, y con la hora de reparto hasta ella (a lo sumo una hora)", async () => {
+  const { r } = ramaSensible();
+  const lleno = (vuelve?: number) => writeFileSync(path.join(RCS, "reparto"), JSON.stringify({ modelo: "claude-sonnet-5-5", todo_lleno: true, vuelve_antes: vuelve ? new Date(vuelve).toISOString() : null }));
+  lleno();
+  rmSync(path.join(RCS, "reparto-llamadas"), { force: true });
+  mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const MIN = 60_000;
+  /** Pasan `min` minutos: cuántas veces se le preguntó a reparto en total. */
+  const pasan = async (min: number, esperadas: number) => {
+    mock.timers.tick(min * MIN);
+    await asentar(() => llamadasReparto() >= esperadas);
+    assert.equal(llamadasReparto(), esperadas, `a los ${min} min`);
+  };
+  try {
+    await auto.barrer([r]);
+    await asentar(() => llamadasReparto() >= 1);
+    await pasan(1, 2);
+    await pasan(1, 2);
+    await pasan(1, 3);
+    lleno(Date.now() + 5 * 24 * 60 * MIN);
+    await pasan(4, 4);
+    await pasan(59, 4);
+    await pasan(1, 5);
+    rmSync(path.join(RCS, "reparto"));
+    proximoAuditor();
+    await pasan(60, 6);
+    await asentar(() => auditadas().length === 1);
+    assert.equal(auditadas().length, 1);
   } finally {
     mock.timers.reset();
   }
@@ -568,10 +611,13 @@ test("la auditoría que no salió no pisa la falla de integración ya anotada", 
   const { r, sha } = ramaSensible();
   const aud = proximoAuditor();
   await barrer(r);
-  auditoria(aud, r.rama!, sha, "VEREDICTO: sin problemas");
+  auditoria(aud, r.rama!, sha, null);
+  // entra por una auditoría que lanzó el líder, con la de Trama todavía corriendo
+  auditoria("20261222-030000-99", r.rama!, sha, "VEREDICTO: sin problemas");
   writeFileSync(path.join(RCS, r.id), "1\n");
   await barrer(r);
   await esperarHasta(async () => (await fallaDe(r.rama!))?.rc === 1);
+  for (const e of ["leer", "hilo", "json"]) rmSync(path.join(paDir, "demo", `20261222-030000-99.${e}`));
   auditoria(aud, r.rama!, sha, "");
   await barrer(r);
   assert.deepEqual(archivadas(), [`--archivar ${aud}`]);
@@ -669,4 +715,95 @@ test("si `pa --archivar` falla siempre, se intenta unas veces y queda anotada la
   }
   assert.equal(archivadas().length, 3);
   assert.match((await fallaDe(r.rama!))?.error ?? "", /no salió/);
+});
+
+/** Las veces que se le preguntó a git qué le falta a main de ese commit. */
+const cherries = (sha: string) => readFileSync(TRAZA, "utf8").split("\n").filter((l) => l.includes("git cherry -v") && l.includes(sha)).length;
+
+test("sin turno no le pregunta a git qué falta, y ya preguntado no repite hasta que cambie main o la rama", async () => {
+  const a = ramaSensible();
+  const b = ramaSensible();
+  const aud = proximoAuditor();
+  await barrer(a.r);
+  auditoria(aud, a.r.rama!, a.sha, null);
+  await barrer(a.r, b.r);
+  await barrer(a.r, b.r);
+  assert.equal(cherries(b.sha), 0, "esperando turno");
+  auditoria(aud, a.r.rama!, a.sha, "VEREDICTO: sin problemas");
+  writeFileSync(path.join(RCS, "reparto"), '{"modelo":"claude-sonnet-5-5","todo_lleno":true}\n');
+  await barrer(b.r);
+  await barrer(b.r);
+  assert.equal(cherries(b.sha), 1);
+  git("commit", "-q", "--allow-empty", "-m", "main avanza");
+  await barrer(b.r);
+  assert.equal(cherries(b.sha), 2);
+});
+
+/** Cuántas veces se lee cada archivo de la carpeta de `pa` del proyecto mientras corre `fn`. */
+async function lecturas(fn: () => Promise<unknown>) {
+  const leer = mock.method(fs, "readFileSync");
+  syncBuiltinESMExports();
+  try {
+    await fn();
+    const leidos = leer.mock.calls.map((c) => String(c.arguments[0]));
+    return (archivo: string) => leidos.filter((f) => f === path.join(paDir, "demo", archivo)).length;
+  } finally {
+    mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+}
+
+test("una barrida lee la carpeta de pa una sola vez, con las ramas que sean", async () => {
+  const a = ramaSensible();
+  const esperan = [ramaSensible(), ramaSensible(), ramaSensible()];
+  const aud = proximoAuditor();
+  await barrer(a.r);
+  auditoria(aud, a.r.rama!, a.sha, null);
+  const rs = [a.r, ...esperan.map((x) => x.r)];
+  const l = await lecturas(() => auto.barrer(rs));
+  assert.match(auto.integracionDe(esperan[2]!.r.id), /espera turno/);
+  // una mirada: la tarea y el `origen=`
+  assert.equal(l(`${aud}.hilo`), 2);
+});
+
+test("una auditoría de Trama con veredicto queda cerrada y no se vuelve a leer", async () => {
+  const { r, sha } = ramaSensible();
+  const aud = proximoAuditor();
+  await barrer(r);
+  auditoria(aud, r.rama!, sha, "VEREDICTO: sin problemas");
+  await barrer(r);
+  const l = await lecturas(async () => {
+    await auto.barrer([]);
+    await auto.barrer([]);
+  });
+  // el veredicto está en el `.json`
+  assert.equal(l(`${aud}.json`), 0);
+});
+
+test("el veredicto de una lanzada a mano no cierra la de Trama: si la suya no sale, se archiva igual", async () => {
+  const { r, sha } = ramaSensible();
+  const aud = proximoAuditor();
+  await barrer(r);
+  auditoria(aud, r.rama!, sha, null);
+  auditoria("20261222-030000-99", r.rama!, sha, "VEREDICTO: sin problemas");
+  await barrer(r);
+  for (const e of ["leer", "hilo", "json"]) rmSync(path.join(paDir, "demo", `20261222-030000-99.${e}`));
+  auditoria(aud, r.rama!, sha, "");
+  rmSync(LLAMADAS, { force: true });
+  await barrer(r);
+  assert.deepEqual(archivadas(), [`--archivar ${aud}`]);
+});
+
+test("la falla de una auditoría mala, dudosa o cortada se borra si los cambios entran a main por otro camino", async () => {
+  for (const dijo of ["VEREDICTO: no integrar", "Se puede integrar, creo.", ""]) {
+    const { r, sha } = ramaSensible();
+    const aud = proximoAuditor();
+    await barrer(r);
+    auditoria(aud, r.rama!, sha, dijo);
+    await barrer(r);
+    assert.ok(await fallaDe(r.rama!), dijo);
+    git("cherry-pick", sha);
+    await barrer(r);
+    assert.equal(await fallaDe(r.rama!), undefined, dijo);
+  }
 });

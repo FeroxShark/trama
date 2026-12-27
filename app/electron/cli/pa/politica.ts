@@ -47,9 +47,9 @@ export interface Llamada extends Opciones {
   repartoTipoRelanzable: string;
   /** El padre de --async marcó sin_cupo=esperar: el hijo hace cola. */
   repartoEsperar: boolean;
-  /** El padre de --async dejó la corrida en cola hasta que vuelva una ventana (5 h llena, o la semanal de un -m claude-*): ISO y el texto. */
   /** El commit que audita una corrida de `--auditar` (lo pone quien arma la tarea; el hijo de `--async` lo hereda). "": no es una auditoría. */
   auditarSha: string;
+  /** El padre de --async dejó la corrida en cola hasta que vuelva una ventana (5 h llena, o la semanal de un -m claude-*): ISO y el texto. */
   esperaHasta: string;
   esperaMotivo: string;
   /** El tipo de tarea si espera porque no entra en lo que queda (`reparto --entra`): la cola lo vuelve a preguntar en cada vuelta. "" = espera la hora. */

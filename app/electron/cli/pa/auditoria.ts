@@ -64,26 +64,44 @@ export function conContinuaciones(dir: string, id: string): string[] {
   return [...mias];
 }
 
+/** Qué miró cada corrida de sólo lectura de la carpeta, de la más vieja a la más nueva (`marca`: null si no es una auditoría). */
+function corridasLeidas(dir: string): { id: string; marca: RegExpExecArray | null; origen: string }[] {
+  let ns: string[];
+  try {
+    ns = readdirSync(dir);
+  } catch {
+    return [];
+  }
+  const hay = new Set(ns);
+  // las de sólo lectura (`.leer`) y las que todavía no arrancaron (sólo `.jefe`)
+  const ids = ns.filter((n) => n.endsWith(".leer") || (n.endsWith(".jefe") && !hay.has(n.replace(/\.jefe$/, ".hilo")))).map((n) => n.replace(/\.(leer|jefe)$/, ""));
+  return [...new Set(ids)].sort().map((id) => {
+    const f = path.join(dir, `${id}.${hay.has(`${id}.hilo`) ? "hilo" : "jefe"}`);
+    return { id, marca: MARCA.exec(leerCampo(f, "tarea")), origen: leerCampo(f, "origen") };
+  });
+}
+
+/**
+ * Lee la carpeta una sola vez (en la primera pregunta) y contesta por cualquier rama y commit: para preguntar por varios seguidos sin
+ * recorrerla cada vez, que en un proyecto con miles de archivos es caro. Vale mientras no se lance otra corrida.
+ */
+export function lectorAuditorias(dir: string, plat?: Plataforma): (rama: string, sha: string) => EstadoAuditoria {
+  let leidas: ReturnType<typeof corridasLeidas> | null = null;
+  return (rama, sha) => estadoDe(dir, (leidas ??= corridasLeidas(dir)), rama, sha, plat);
+}
+
 /**
  * Cómo está la auditoría de `rama` en el commit `sha` (`dir`: la carpeta del proyecto en el estado de `pa`). Manda la más nueva que dio un
  * veredicto; si hay una corriendo o esperando cupo, se la espera. Una que siguió a otra cortada (`origen=`) vale por el mismo commit.
  */
 export function estadoAuditoria(dir: string, rama: string, sha: string, plat?: Plataforma): EstadoAuditoria {
-  let ns: string[];
-  try {
-    ns = readdirSync(dir);
-  } catch {
-    return { estado: "falta", id: null };
-  }
-  const hay = new Set(ns);
-  // las de sólo lectura (`.leer`) y las que todavía no arrancaron (sólo `.jefe`)
-  const ids = ns.filter((n) => n.endsWith(".leer") || (n.endsWith(".jefe") && !hay.has(n.replace(/\.jefe$/, ".hilo")))).map((n) => n.replace(/\.(leer|jefe)$/, ""));
+  return lectorAuditorias(dir, plat)(rama, sha);
+}
+
+function estadoDe(dir: string, leidas: ReturnType<typeof corridasLeidas>, rama: string, sha: string, plat?: Plataforma): EstadoAuditoria {
   const mias = new Set<string>();
-  for (const id of [...new Set(ids)].sort()) {
-    const f = path.join(dir, `${id}.${hay.has(`${id}.hilo`) ? "hilo" : "jefe"}`);
-    const m = MARCA.exec(leerCampo(f, "tarea"));
-    if (m ? m[1] === rama && m[2] === sha : mias.has(leerCampo(f, "origen"))) mias.add(id);
-  }
+  for (const { id, marca, origen } of leidas)
+    if (marca ? marca[1] === rama && marca[2] === sha : mias.has(origen)) mias.add(id);
   const lista = [...mias].reverse();
   let dudosa: string | null = null;
   for (const id of lista) {
