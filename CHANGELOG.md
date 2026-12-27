@@ -1,5 +1,11 @@
 # Cambios
 
+## Sin publicar
+
+- **La rueda mueve el chat al instante, aunque esté trabajando.** Antes, en un chat largo que estaba contestando, respondía con demora.
+- **Si un trabajo pasa a otro modelo, las copias viejas de tus claves se sacan antes de que arranque.** En Windows podía quedar a la vista una copia del `.env` o de los ajustes locales de Claude. Si no se puede sacar, el trabajo no arranca y te avisa.
+- **Sumar un trabajo terminado al proyecto ya no puede borrar tu `.env` ni tus ajustes locales originales.**
+
 ## 0.4.6
 
 - **Adjuntar un archivo desde otra computadora muestra cuánto falta** desde que lo soltás, y podés cancelarlo. El mismo archivo ya no llega repetido. Hay que actualizar las dos computadoras.

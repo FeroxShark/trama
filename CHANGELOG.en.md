@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- **The wheel moves the chat instantly, even while it's working.** Before, a long chat that was replying responded with a delay.
+- **If a job moves to another model, old copies of your keys are removed before it starts.** On Windows, a copy of `.env` or of Claude's local settings could stay visible. If it can't be removed, the job doesn't start and you're told.
+- **Adding a finished job to the project can no longer delete your original `.env` or local settings.**
+
 ## 0.4.6
 
 - **Attaching a file from another computer shows its progress** from the moment you drop it, and you can cancel it. The same file no longer arrives twice. Both computers need the update.
