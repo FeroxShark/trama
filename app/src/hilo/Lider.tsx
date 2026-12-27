@@ -131,7 +131,7 @@ import { cartas, dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import { aLaVista, anclarFondo, anotar, bajar, noLlena, seguir } from "./seguir";
 import { empalma, memoriaDeChats, recortar } from "./chat-recordado";
-import { anclaDe, anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll, sostenerAncla, type Ancla } from "./scrollGuardado";
+import { anclaDe, anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll, compensarArriba, type Ancla } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { useSeguir } from "./useSeguir";
 import { useChatEscritorio } from "./rueda-chat";
@@ -893,7 +893,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         pidiendo.current = false;
         const z = zona.current;
         scroll.current = z ? { tipo: "mantener", alFondo: z.scrollHeight - z.scrollTop, ancla: anclaDe(z) } : null;
-        setPag((p) => p && { ...p, mensajes: juntar(r.mensajes, p.mensajes), desde: Math.min(p.desde, r.desde) });
+        // Se pinta ya: entre medir el ancla y compensar no puede pasar un cuadro (la rueda suave seguiría y se la devolvería atrás).
+        flushSync(() => setPag((p) => p && { ...p, mensajes: juntar(r.mensajes, p.mensajes), desde: Math.min(p.desde, r.desde) }));
         return true;
       },
       (e) => {
@@ -1077,9 +1078,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     } else if (s?.tipo === "ir") {
       saltarA(z, seg, clave, s.k);
     } else if (s?.tipo === "mantener") {
-      z.scrollTop = z.scrollHeight - s.alFondo;
-      anotar(z, seg);
-      if (s.ancla) sostenerAncla(z, seg, clave, s.ancla);
+      compensarArriba(z, seg, s.ancla, s.alFondo);
     } else if (s?.tipo === "fondo") bajar(z, seg);
     else seguir(z, seg);
     // Si el usuario había subido y lo de abajo creció, la distancia al final cambió sin que él scrollee.

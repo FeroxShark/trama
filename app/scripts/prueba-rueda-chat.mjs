@@ -445,6 +445,50 @@ async function barraLarga() {
   }
 }
 
+/** La página anterior llega mientras la conversación todavía se está moviendo (el final de una rueda suave, el envión del dedo). */
+async function paginaEnMovimiento() {
+  for (const como of ["suave", "dedo", "rueda"]) {
+    const a = await abrir("lider-formato", "paginada", 1280, 900);
+    try {
+      await a.en(() => {
+        const z = document.querySelector(".conv-zona");
+        z.scrollTop = 700;
+      });
+      await espera(1000);
+      const antes = await a.en(() => {
+        const z = document.querySelector(".conv-zona");
+        const r = z.getBoundingClientRect();
+        // Un mensaje que ya se ve: su lugar en pantalla es el recorrido que ve la persona.
+        const m = [...z.querySelector(".conv").children].find((x) => x.getBoundingClientRect().top > r.top + 40);
+        const pasos = (window.__pasos = []);
+        const n = z.querySelector(".conv").children.length;
+        let k = 0;
+        const paso = () => {
+          pasos.push([Math.round(m.getBoundingClientRect().top), z.querySelector(".conv").children.length, Math.round(z.scrollTop)]);
+          if (++k < 150) requestAnimationFrame(paso);
+        };
+        paso();
+        return { n, x: r.x + r.width / 2, y: r.y + r.height / 2, top: z.scrollTop };
+      });
+      if (como === "suave") await a.en(() => document.querySelector(".conv-zona").scrollBy({ top: -600, behavior: "smooth" }));
+      else if (como === "dedo") void a.cdp("Input.synthesizeScrollGesture", { x: Math.round(antes.x), y: Math.round(antes.y), yDistance: 600, speed: 1200, gestureSourceType: "touch", preventFling: true });
+      else await a.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", x: antes.x, y: antes.y, deltaX: 0, deltaY: -600 });
+      await espera(3500);
+      const pasos = await a.en(() => window.__pasos);
+      let atras = 0;
+      for (let i = 1; i < pasos.length; i++) atras = Math.max(atras, pasos[i - 1][0] - pasos[i][0]);
+      const recorrido = pasos.at(-1)[0] - pasos[0][0];
+      const llego = pasos.findIndex((p) => p[1] > antes.n);
+      if (process.env.VER) console.log(como, JSON.stringify(pasos.slice(0, 60)));
+      ok(llego > 0, `${como}: la página anterior llegó durante el movimiento (cuadro ${llego}, ${antes.n} → ${pasos.at(-1)[1]} elementos)`);
+      ok(atras <= 2, `${como}: el recorrido no retrocede (mayor paso atrás: ${atras} px)`);
+      ok(Math.abs(recorrido - 600) <= 30, `${como}: el recorrido no se corta (se movió ${recorrido} de 600 px)`);
+    } finally {
+      a.cerrar();
+    }
+  }
+}
+
 /** Las capturas que se miran: escritorio, claro y oscuro, en reposo y con el mouse encima. */
 async function retratos() {
   for (const tema of ["oscuro", "claro"]) {
@@ -469,6 +513,7 @@ async function retratos() {
 const solo = process.env.SOLO;
 if (!solo || solo === "piezas") await piezas();
 if (!solo || solo === "barra") await barraLarga();
+if (!solo || solo === "pagina") await paginaEnMovimiento();
 if (fotos) await retratos();
 console.log(fallas ? `${fallas} fallas` : "todo bien");
 process.exit(fallas ? 1 : 0);

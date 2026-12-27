@@ -188,15 +188,18 @@ function afirmarFondo(z: HTMLElement, s: Seguidor, clave: string) {
   requestAnimationFrame(paso);
 }
 
-/** Mantiene un mensaje quieto en su `y` al anteponer una página anterior mientras `content-visibility` termina de medir. */
-export function sostenerAncla(z: HTMLElement, s: Seguidor, clave: string, a: Ancla) {
-  const e = z.clientHeight ? ubicar(z, a) : null;
-  if (e) {
-    const dy = e.getBoundingClientRect().top - z.getBoundingClientRect().top - a.y;
-    if (Math.abs(dy) > 0.5) z.scrollTop += dy;
-    anotar(z, s);
-  }
-  afirmar(z, s, clave, a);
+/**
+ * Se antepuso una página: lo que creció arriba no mueve lo que se ve. El navegador ya suele sostenerlo solo (anclaje del scroll)
+ * y ahí no se escribe nada: asignar `scrollTop` corta el desplazamiento que la persona trae en curso (la rueda suave, el envión
+ * del dedo). Sólo si el mensaje `a` se corrió (pasa arriba del todo, donde no hay anclaje) se compensa esa diferencia, una vez.
+ * `alFondo`: la distancia al final de antes, por si el mensaje del ancla ya no está.
+ */
+export function compensarArriba(z: HTMLElement, s: Seguidor, a: Ancla | null, alFondo: number) {
+  const e = a && z.clientHeight ? ubicar(z, a) : null;
+  const dy = a && e ? e.getBoundingClientRect().top - z.getBoundingClientRect().top - a.y : z.scrollHeight - alFondo - z.scrollTop;
+  // `a.y` viene redondeado: menos de un píxel no es haberse corrido.
+  if (Math.abs(dy) > 1) z.scrollTop += dy;
+  anotar(z, s);
 }
 
 /** A cuánto del borde de arriba queda el mensaje al que se salta (px). */
