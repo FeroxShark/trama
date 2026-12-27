@@ -72,6 +72,21 @@
   padding: 0;
   list-style: none;
 }
+/* Adentro de un renglón, cada corrida es una fila sin caja propia. */
+.lista .st .cal-w,
+.lista .st .cal-w > .cal-wbtn:not([data-activa], [data-cursor], :hover),
+.riel[data-celular] .lista .st .cal-w,
+.riel[data-celular] .lista .st .cal-w > .cal-wbtn:not([data-activa]) {
+  background: none;
+  box-shadow: none;
+}
+.st .cal-w {
+  border: 0;
+}
+.st-lista .cal-w > .cal-wbtn {
+  min-width: 0;
+  flex: 1;
+}
 .st-iguales {
   min-width: 0;
   list-style: none;
@@ -105,8 +120,9 @@
   color: var(--fallo-texto);
   font-size: var(--letra-4);
 }
+/* A la altura de los chats de arriba, que en la barra van de orilla a orilla. */
 .gl .st-proyecto {
-  padding: 0 0 var(--esp-1) calc(1.75rem + var(--esp-2));
+  padding-bottom: var(--esp-1);
 }
 
 @media (pointer: coarse), (max-width: 35rem) {
@@ -131,5 +147,8 @@
     padding-inline: var(--esp-4);
     border-radius: 0;
     font-size: var(--letra-5);
+  }
+  .riel[data-celular] .st-quitados {
+    padding-left: var(--esp-4);
   }
 }
