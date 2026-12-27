@@ -633,7 +633,10 @@ export async function rescatarSiAjeno(o: {
     rmSync(tmp, { recursive: true, force: true });
   }
   // El primer reset: lo excluido que estaba en el índice (`git add .env`) deja de estarlo, que el --hard lo borraría. Si uno falla no se sigue.
-  for (const args of [["reset", "-q"], ["reset", "-q", "--hard", "HEAD"], ["clean", "-fdq", "--", ".", ...fuera]]) {
+  // Con un `:(exclude)`, `clean -d` se lleva entera una carpeta toda nueva, con el `.env` excluido adentro. Con `-e` (y sin rutas) lo
+  // excluido cuenta como ignorado: git entra a la carpeta y borra de a uno lo demás.
+  const conservar = o.excluidos.flatMap((r) => ["-e", `/${r.replace(/[\\*?[\] ]/g, "\\$&")}`]);
+  for (const args of [["reset", "-q"], ["reset", "-q", "--hard", "HEAD"], ["clean", "-fdq", ...conservar]]) {
     if ((await o.git(args)).codigo === 0) continue;
     o.err(
       `pa: guardé en ${destino} lo que ${path.basename(o.wt)} tenía sin commitear en '${o.rama}', pero no pude dejar limpio el puesto (falló git ${args.slice(0, 3).filter((a) => a !== "-q").join(" ")}: ¿un archivo abierto o sin permiso?). No arranco encima de esos restos.\n`,

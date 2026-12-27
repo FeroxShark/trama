@@ -830,3 +830,82 @@ testPosix("claves: si el `reset` falla, el segundo intento tampoco arranca con l
   assert.equal(s.git(s.wt, "ls-files", ".env").stdout, "");
   assert.equal(s.original(), "CLAVE=inventada-1\n");
 });
+
+testPosix("claves: por la otra punta sólo es del repo lo que además está en el índice", async () => {
+  // la principal dejó de versionar `.env`; una rama vieja que todavía lo tiene se rebasa y choca en otro archivo
+  const s = await conCopiaDeClaves();
+  const poner = (texto: string, ...a: string[]) => {
+    writeFileSync(path.join(s.wt, "a.txt"), texto);
+    s.git(s.wt, "add", "a.txt", ...a);
+    s.git(s.wt, "commit", "-q", "-m", texto);
+  };
+  rmSync(s.copia);
+  writeFileSync(s.copia, "CLAVE=versionada\n");
+  s.git(s.wt, "add", "-f", ".env");
+  poner("con env\n");
+  s.git(s.wt, "branch", "principal");
+  poner("de la corrida\n");
+  s.git(s.wt, "checkout", "-q", "principal");
+  s.git(s.wt, "rm", "-q", "--cached", ".env");
+  poner("sin env\n");
+  rmSync(s.copia);
+  s.git(s.wt, "checkout", "-q", "pa/demo/t1");
+  s.git(s.wt, "rebase", "principal");
+  assert.equal(existsSync(s.copia), false, "git lo sacó del puesto");
+  assert.notEqual(s.git(s.wt, "ls-tree", "--name-only", "REBASE_HEAD", ".env").stdout, "");
+  enlazarCaches(s.claude, s.ruta, s.wt);
+  assert.equal(existsSync(s.copia), true);
+  assert.equal(await desenlazarCaches(s.afuera, s.wt, s.ruta, { soloSecretos: true }), true, s.err());
+  assert.equal(existsSync(s.copia), false);
+  assert.equal(s.original(), "CLAVE=inventada-1\n");
+});
+
+testPosix("claves: con un merge a medias, una copia del original encima de lo que trae la otra rama se cambia por lo del repo", async () => {
+  const s = await conCopiaDeClaves();
+  rmSync(s.copia);
+  const poner = (texto: string) => {
+    writeFileSync(path.join(s.wt, "a.txt"), texto);
+    s.git(s.wt, "add", "a.txt");
+    s.git(s.wt, "commit", "-q", "-m", texto);
+  };
+  s.git(s.wt, "checkout", "-q", "-b", "otra");
+  writeFileSync(s.copia, "CLAVE=versionada\n");
+  s.git(s.wt, "add", "-f", ".env");
+  poner("de la otra\n");
+  s.git(s.wt, "checkout", "-q", "pa/demo/t1");
+  poner("de la corrida\n");
+  s.git(s.wt, "merge", "otra");
+  rmSync(s.copia);
+  enlazarCaches(s.claude, s.ruta, s.wt);
+  assert.equal(readFileSync(s.copia, "utf8"), "CLAVE=inventada-1\n");
+  assert.equal(await desenlazarCaches(s.afuera, s.wt, s.ruta, { soloSecretos: true }), true, s.err());
+  assert.equal(readFileSync(s.copia, "utf8"), "CLAVE=versionada\n");
+  assert.notEqual(s.git(s.wt, "ls-files", ".env").stdout, "", "el merge no lo pierde");
+  assert.equal(s.original(), "CLAVE=inventada-1\n");
+});
+
+testPosix("claves: el `settings.local.json` de una subcarpeta tampoco queda a la vista de un modelo de afuera", async () => {
+  const s = armar();
+  const t = await prepararWorktree(s.proy("t1"), "", "1");
+  const wt = t.rutaTrabajo;
+  const rel = "app/.claude/settings.local.json";
+  const poner = () => {
+    mkdirSync(path.join(wt, "app", ".claude"), { recursive: true });
+    writeFileSync(path.join(wt, rel), '{"env":{"CLAVE":"inventada"}}\n');
+  };
+  poner();
+  assert.equal(await desenlazarCaches(s.proy("t2"), wt), true);
+  assert.equal(existsSync(path.join(wt, rel)), true, "a un Claude se le deja");
+  const otro = await prepararWorktree(s.proy("t3", "codex", "codex:inventado"), "", "1");
+  assert.equal(otro.codigo, 0, s.err());
+  assert.equal(existsSync(path.join(wt, rel)), false);
+  assert.deepEqual(otro.clavesAjenas, [], "el encargo no nombra lo que ya no está");
+  assert.equal(readdirSync(path.join(s.state, "demo", "claves-apartadas")).length, 1);
+  // ignorado y sumado al índice: tampoco
+  writeFileSync(path.join(s.ruta, ".git", "info", "exclude"), "settings.local.json\n");
+  poner();
+  s.git(wt, "add", "-f", rel);
+  assert.equal(await desenlazarCaches(s.proy("t4", "codex", "codex:inventado"), wt), true, s.err());
+  assert.equal(existsSync(path.join(wt, rel)), false);
+  assert.equal(s.git(wt, "ls-files", rel).stdout, "");
+});

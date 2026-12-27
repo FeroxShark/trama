@@ -268,6 +268,7 @@ const COMPARTIDOS_CLAUDE = [".venv", ".env", "CLAUDE.local.md", ".claude/setting
 const SECRETOS_CLAUDE = COMPARTIDOS_CLAUDE.filter((f) => f !== ".venv");
 /** Los que pueden traer claves: una versión que no se reconoce no se le deja a un modelo de afuera. `CLAUDE.local.md` son instrucciones. */
 const CON_CLAVES = [".env", ".claude/settings.local.json"];
+const SIN_AJUSTES = new Set([".git", "node_modules", "target", ".venv"]);
 
 /** ¿Ese motor y modelo llevan `.env` y las instrucciones locales? Sólo Claude y un Ollama que corre en la máquina (no los `…-cloud`). */
 export const llevaSecretos = (motor = "", modelo = ""): boolean => {
@@ -424,32 +425,61 @@ function esCopiaDe(de: string, a: string): boolean {
 }
 
 /**
- * ¿`f` es un archivo del repo en ese puesto? Lo que está en HEAD (no en el índice: un `.env` sumado sin commitear no lo es) y, con un
- * merge, cherry-pick o rebase a medias, lo que trae la otra punta: sacarlo dejaría su borrado en el commit que cierre la operación.
- * null si git no contesta.
+ * ¿`f` es un archivo del repo en ese puesto? "head": está en HEAD (no alcanza con el índice: un `.env` sumado sin commitear no lo es).
+ * "otra": con un merge, cherry-pick o rebase a medias, lo trae la otra punta y además está en el índice: sacarlo dejaría su borrado en
+ * el commit que cierre la operación. Si sólo está en el árbol de la otra punta, git no lo trajo. null si git no contesta.
  */
-async function esDelRepo(x: Proyecto, wt: string, f: string): Promise<boolean | null> {
+async function esDelRepo(x: Proyecto, wt: string, f: string): Promise<"head" | "otra" | false | null> {
   const enArbol = async (ref: string) => {
     const t = await g(x, wt, ["ls-tree", "--name-only", ref, "--", f]);
     return t.codigo === 0 ? Boolean(t.salida.trim()) : null;
   };
   const enHead = await enArbol("HEAD");
-  if (enHead !== false) return enHead;
+  if (enHead !== false) return enHead && "head";
+  const indice = await g(x, wt, ["ls-files", "--cached", "--", f]);
+  if (indice.codigo !== 0) return null;
+  if (!indice.salida.trim()) return false;
   // REBASE_HEAD puede quedar de un rebase ya terminado: sólo vale mientras dura
   const rebase = (await aMediasEnPuesto(x, wt))?.que === "rebase";
   for (const ref of ["MERGE_HEAD", "CHERRY_PICK_HEAD", ...(rebase ? ["REBASE_HEAD"] : [])]) {
     if ((await g(x, wt, ["rev-parse", "-q", "--verify", ref])).codigo !== 0) continue;
     const esta = await enArbol(ref);
-    if (esta !== false) return esta;
+    if (esta !== false) return esta && "otra";
   }
   return false;
+}
+
+/**
+ * Los `.claude/settings.local.json` de las subcarpetas, en disco o en el índice. `pa` sólo comparte el de la raíz; éstos los deja en
+ * el puesto la corrida que los creó. No entra en enlaces, en dirs de herramienta ni en otros repos (un submódulo tiene los suyos).
+ */
+async function ajustesDeSubcarpetas(x: Proyecto, wt: string): Promise<string[]> {
+  const nombre = ".claude/settings.local.json";
+  const i = await g(x, wt, ["ls-files", "-z", "--cached", "--", `:(glob)*/**/${nombre}`]);
+  const out = new Set(i.codigo === 0 ? i.salida.split("\0").filter(Boolean) : []);
+  const caminar = (rel: string) => {
+    let ents;
+    try {
+      ents = readdirSync(path.join(wt, rel), { withFileTypes: true });
+    } catch {
+      return;
+    }
+    if (rel) {
+      if (ents.some((e) => e.name === ".git")) return;
+      if (hayAlgo(path.join(wt, rel, nombre))) out.add(`${rel}/${nombre}`);
+    }
+    for (const e of ents) if (e.isDirectory() && !SIN_AJUSTES.has(e.name)) caminar(rel ? `${rel}/${e.name}` : e.name);
+  };
+  caminar("");
+  return [...out];
 }
 
 /**
  * `desenlazar_caches`: saca del worktree los enlaces que puso enlazarCaches, SIEMPRE antes de tocar HEAD (commit huérfano,
  * checkout). Los `.env` y compañía que quedaron como archivo común (en Windows, hardlink o copia) también se sacan si git no los
  * trackea y son iguales a los del tree principal (`ppal` hace falta para eso) o a lo que se enlazó (la marca). Un `.env` o
- * `settings.local.json` que no coincide con ninguno, si el modelo de `x` corre afuera, se aparta a la carpeta de estado. Con `soloSecretos`, sólo `.env`, `CLAUDE.local.md` y
+ * `settings.local.json` que no coincide con ninguno, si el modelo de `x` corre afuera, se aparta a la carpeta de estado (también los
+ * `settings.local.json` de las subcarpetas). Con `soloSecretos`, sólo `.env`, `CLAUDE.local.md` y
  * `.claude/settings.local.json` (los node_modules y `.venv` quedan): para un modelo que corre afuera sin tocar HEAD. Nunca en el
  * tree principal: ahí están los originales.
  *
@@ -467,10 +497,12 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
   const afuera = !llevaSecretos(x.motor, x.modelo);
   const quien = x.modelo || x.motor;
   let pasa = true;
-  for (const f of o.soloSecretos ? SECRETOS_CLAUDE : COMPARTIDOS_CLAUDE) {
+  const deSubcarpetas = afuera ? await ajustesDeSubcarpetas(x, wt) : [];
+  for (const f of [...(o.soloSecretos ? SECRETOS_CLAUDE : COMPARTIDOS_CLAUDE), ...deSubcarpetas]) {
     const p = path.join(wt, f);
-    const secreto = SECRETOS_CLAUDE.includes(f);
-    const conClaves = CON_CLAVES.includes(f);
+    const deSub = deSubcarpetas.includes(f);
+    const secreto = deSub || SECRETOS_CLAUDE.includes(f);
+    const conClaves = deSub || CON_CLAVES.includes(f);
     const noSale = (porque: string, salida = "") => {
       if (!afuera || !conClaves) return;
       pasa = false;
@@ -518,9 +550,19 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
     if (!st.isFile() || (!secreto && x.pa.plat !== "win32")) continue;
     const repo = await esDelRepo(x, wt, f);
     if (repo === null) noSale("git no dice si es del repo");
+    const esCopia = () => esCopiaDe(path.join(ppal, f), p) || (secreto && coincideMarca(x.dir, wt, f));
+    // lo trae la otra punta, pero encima está la copia del original: se saca y git vuelve a poner la suya (sin tocar el índice)
+    if (repo === "otra" && afuera && conClaves && esCopia()) {
+      try {
+        unlinkSync(p);
+        await g(x, wt, ["checkout-index", "-f", "--", f]); // con un choque sin resolver no pone nada: queda sacado
+      } catch (e) {
+        noSale(porQue(e));
+      }
+    }
     if (repo !== false) continue;
     try {
-      if (esCopiaDe(path.join(ppal, f), p) || (secreto && coincideMarca(x.dir, wt, f))) unlinkSync(p);
+      if (esCopia()) unlinkSync(p);
       else if (afuera && conClaves) {
         const donde = apartarArchivo(x.dir, wt, f);
         x.pa.io.err(`pa: ${f} de ${path.basename(wt)} no es igual al del proyecto: lo aparté a ${donde} para que ${quien} no lo lea.\n`);
@@ -1091,7 +1133,7 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
     compartirMemoria(x, x.ruta, wt);
     const deRama = retomada ? leerCampo(path.join(x.dir, `${retomada}.corrida`), "rama") : "";
     const apartadas = deRama ? apartadasDeRama(x.dir, deRama) : [];
-    return { codigo: 0, rutaTrabajo: wt, rama, base, usaWorktree: true, cargoTargetDir, clavesAjenas, ...(suya ? { aMedias: suya.que } : null), ...(apartadas.length ? { apartadas } : null) };
+    return { codigo: 0, rutaTrabajo: wt, rama, base, usaWorktree: true, cargoTargetDir, clavesAjenas: clavesAjenas.filter((c) => hayAlgo(path.join(wt, c))), ...(suya ? { aMedias: suya.que } : null), ...(apartadas.length ? { apartadas } : null) };
   } finally {
     await candado.liberar();
   }

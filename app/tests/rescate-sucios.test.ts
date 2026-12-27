@@ -675,3 +675,23 @@ for (const [quien, barrer] of Object.entries(barridas)) {
     assert.deepEqual(enRama(s, rama), [".gitignore", "a.txt"]);
   });
 }
+
+for (const [quien, barrer] of Object.entries(barridas)) {
+  testPosix(`${quien}: la limpieza tras el parche no borra las claves de una carpeta sin nada versionado`, async () => {
+    const s = armar();
+    const { wt } = await superada(s, (w) => {
+      ponViejo(w, ".claude/settings.local.json", "{}\n");
+      ponViejo(w, "conf/.env", "CLAVE=1\n");
+      ponViejo(w, "con [1]*/.env", "CLAVE=2\n");
+      ponViejo(w, "conf/hecho/viejo.txt", "medio hecho\n");
+      ponViejo(w, ".claude/notas.txt", "medio hecho\n");
+    });
+    assert.equal(await barrer(s, wt), true, s.io());
+    assert.equal(rescate(s).length, 1);
+    assert.equal(readFileSync(path.join(wt, ".claude/settings.local.json"), "utf8"), "{}\n");
+    assert.equal(readFileSync(path.join(wt, "conf/.env"), "utf8"), "CLAVE=1\n");
+    assert.equal(readFileSync(path.join(wt, "con [1]*/.env"), "utf8"), "CLAVE=2\n");
+    assert.equal(existsSync(path.join(wt, "conf/hecho")), false, "lo demás sí se limpia");
+    assert.equal(existsSync(path.join(wt, ".claude/notas.txt")), false);
+  });
+}
