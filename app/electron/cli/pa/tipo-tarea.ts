@@ -31,8 +31,12 @@ function secciones(tarea: string): { nombre: string; texto: string }[] {
   return r.filter((s) => s.texto.trim());
 }
 
+/** Sin cortar, una palabra de cientos de KB hace que la búsqueda de archivos recorra el final en cada posición (O(n²)). */
+const PALABRA_LARGA = /\S{201,}/gu;
+const ARCHIVO = /[\w@.~-]+(?:\/[\w@.~-]+)*\.[A-Za-z][A-Za-z0-9]{0,4}\b/gu;
+
 /** Las rutas y archivos distintos que nombra un texto. */
-export const archivosDe = (texto: string): string[] => [...new Set(texto.match(/[\w@.~-]+(?:\/[\w@.~-]+)*\.[A-Za-z][A-Za-z0-9]{0,4}\b/gu) ?? [])];
+export const archivosDe = (texto: string): string[] => [...new Set(texto.replace(PALABRA_LARGA, (p) => p.slice(0, 200)).match(ARCHIVO) ?? [])];
 
 /** Desde cuántos archivos, y de cuántas carpetas, un pedido ya no es una sola cosa. Medido con 1300 tareas reales: con menos, avisaba en 4 de cada 5. */
 const MUCHOS_ARCHIVOS = 8;

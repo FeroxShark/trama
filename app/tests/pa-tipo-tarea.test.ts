@@ -6,7 +6,7 @@ import { Salida, type Env, type Pa } from "../electron/cli/pa/entorno.ts";
 import { TIPOS_VALIDOS } from "../electron/cli/pa/modelos.ts";
 import { opcionesIniciales } from "../electron/cli/pa/opciones.ts";
 import { exigirTipo, llamadaDe, type Llamada } from "../electron/cli/pa/politica.ts";
-import { deducirTipo, TIPOS_EXPLICADOS, variasPartes } from "../electron/cli/pa/tipo-tarea.ts";
+import { archivosDe, deducirTipo, TIPOS_EXPLICADOS, variasPartes } from "../electron/cli/pa/tipo-tarea.ts";
 
 function pedir(tarea: string, o: Partial<Llamada> = {}, env: Env = {}) {
   let err = "";
@@ -75,4 +75,21 @@ test("varias partes: avisa con los pedazos aunque el tipo sea otro, y se calla c
   assert.equal(avisa("Objetivo: sumar el filtro.\nArchivos: a.ts b.ts", "codigo-acotado"), "");
   assert.equal(variasPartes("Objetivo: uno\nObjetivo: dos")?.pedazos.length, 2);
   assert.equal(variasPartes(LISTA.replace("ordenar el arranque.", "ordenar el arranque.\nPasos:")), null, "los pasos de una misma cosa no son partes");
+});
+
+test("archivosDe: termina con un texto larguísimo sin puntos ni espacios (140 KB)", () => {
+  assert.deepEqual(archivosDe("a".repeat(140_000)), []);
+  assert.deepEqual(archivosDe("a/".repeat(70_000)), []);
+});
+
+test("archivosDe: en un encargo normal encuentra los mismos archivos de siempre", () => {
+  const encargo = `Objetivo: arreglar la prueba de reposo.\nArchivos: app/scripts/prueba-reposo.mjs, app/electron/cli/pa/tipo-tarea.ts y app/tests/pa-tipo-tarea.test.ts.\nNo tocar: CHANGELOG.md, .github/workflows/ci.yml, scripts/version.sh. Repetir app/scripts/prueba-reposo.mjs.`;
+  assert.deepEqual(archivosDe(encargo), [
+    "app/scripts/prueba-reposo.mjs",
+    "app/electron/cli/pa/tipo-tarea.ts",
+    "app/tests/pa-tipo-tarea.test.ts",
+    "CHANGELOG.md",
+    ".github/workflows/ci.yml",
+    "scripts/version.sh",
+  ]);
 });
