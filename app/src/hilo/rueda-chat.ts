@@ -6,6 +6,7 @@ import { useEffect, useRef, type RefObject } from "react";
 import { soltarScroll } from "./scrollGuardado";
 import { ANCHO_BARRA, CERCA, leToca, saltoEnPista, type Capa } from "./rueda-logica";
 import { anotar, type Seguidor } from "./seguir";
+import { useNodo } from "./useSeguir";
 
 /** Los avisos y menús que tapan el chat se quedan con su rueda. */
 const APARTE = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [aria-modal="true"]';
@@ -14,8 +15,8 @@ const APARTE = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="lis
 export function useChatEscritorio(zona: RefObject<HTMLElement | null>, seg: Seguidor, clave: string) {
   const deQuien = useRef(clave);
   deQuien.current = clave;
+  const z = useNodo(zona);
   useEffect(() => {
-    const z = zona.current;
     const panel = z?.parentElement;
     if (!z || !panel) return;
     // El oyente no pasivo vive sólo en `.caja-zona` (nunca en `panel`): puesto en el padre obligaba a Chromium a esperar
@@ -92,5 +93,5 @@ export function useChatEscritorio(zona: RefObject<HTMLElement | null>, seg: Segu
       window.removeEventListener("blur", soltar);
       seg.agarrado = false;
     };
-  }, [zona, seg]);
+  }, [z, seg]);
 }

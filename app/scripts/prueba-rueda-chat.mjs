@@ -489,6 +489,80 @@ async function paginaEnMovimiento() {
   }
 }
 
+/** Un chat de terminal que pasa a la app vuelve a crear la conversación y la caja: los oyentes tienen que ir con ellas. */
+async function chatTraido() {
+  const a = await abrir("lider-terminal", "", 1280, 900);
+  try {
+    await a.en(() => {
+      window.__antes = document.querySelector(".caja-zona");
+      const t = window.__antes.querySelector("textarea");
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set.call(t, "hola");
+      t.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await espera(300);
+    await a.en(() => document.querySelector(".caja-zona textarea").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    await espera(2000);
+    const p = await a.en(() => {
+      const caja = document.querySelector(".caja-zona");
+      const alto = document.createElement("div");
+      alto.style.cssText = "height:3000px;flex:none";
+      const z = document.querySelector(".conv-zona");
+      z.querySelector(".conv").prepend(alto);
+      z.scrollTop = z.scrollHeight;
+      const r = caja.getBoundingClientRect();
+      return { nueva: caja !== window.__antes, x: r.x + 8, y: r.bottom - 8, top: z.scrollTop };
+    });
+    ok(p.nueva, "traído de la terminal: la caja es otro elemento");
+    await a.cdp("Input.dispatchMouseEvent", { type: "mouseWheel", x: p.x, y: p.y, deltaX: 0, deltaY: -200 });
+    await espera(600);
+    const top = await a.en(() => document.querySelector(".conv-zona").scrollTop);
+    ok(p.top - top > 100, `traído de la terminal: la rueda sobre la caja nueva mueve la conversación (${p.top} → ${top})`);
+  } finally {
+    a.cerrar();
+  }
+}
+
+/** Los márgenes de la caja (barra-chat.css) no tapan nada: donde el puntero cae en la caja gracias a ellos, sin ellos caería en el panel. */
+async function margenesSinTapar() {
+  const mirar = () => {
+    const caja = () => [...document.querySelectorAll(".caja-zona")].filter((c) => c.offsetWidth > 0);
+    const puntos = [];
+    for (let y = 2; y < innerHeight; y += 6) for (let x = 2; x < innerWidth; x += 6) puntos.push([x, y, document.elementFromPoint(x, y)]);
+    const sin = document.createElement("style");
+    sin.textContent = ".caja-zona::before,.caja-zona::after{content:none!important}";
+    document.head.append(sin);
+    let margen = 0;
+    const tapados = new Set();
+    for (const [x, y, con] of puntos) {
+      const b = document.elementFromPoint(x, y);
+      if (b === con) continue;
+      // Lo que queda debajo de un margen sólo puede ser un antepasado de la caja: el fondo del panel.
+      if (caja().includes(con) && b?.contains(con)) margen++;
+      else tapados.add(`${b?.tagName}.${b?.className} (${x},${y})`);
+    }
+    sin.remove();
+    return { margen, tapados: [...tapados].slice(0, 5), cajas: caja().length };
+  };
+  for (const [que, captura, variante, ancho, alto, antes] of [
+    ["ancha", "lider-formato", "larga", 1892, 1052],
+    ["angosta", "lider-formato", "larga", 820, 700],
+    ["con la cola", "lider-cola", "", 1600, 900],
+    ["dos paneles (acople)", "acople-app", "", 1892, 1052],
+    ["con Flujo al lado", "lider-formato", "larga", 1892, 1052, () => document.querySelector("[data-ver-flujo], [data-vista=flujo]")?.click()],
+    ["con el menú de comandos", "lider-comandos", "", 1280, 900],
+  ]) {
+    const a = await abrir(captura, variante, ancho, alto);
+    try {
+      if (antes) (await a.en(antes), await espera(2000));
+      const r = await a.en(mirar);
+      ok(r.cajas > 0 && !r.tapados.length, `márgenes, ${que}: no tapan nada (${r.margen} puntos de margen${r.tapados.length ? `; tapan ${r.tapados.join(" | ")}` : ""})`);
+      if (fotos) await a.foto(`margenes-${que.replace(/\W+/g, "-")}`);
+    } finally {
+      a.cerrar();
+    }
+  }
+}
+
 /** Las capturas que se miran: escritorio, claro y oscuro, en reposo y con el mouse encima. */
 async function retratos() {
   for (const tema of ["oscuro", "claro"]) {
@@ -514,6 +588,8 @@ const solo = process.env.SOLO;
 if (!solo || solo === "piezas") await piezas();
 if (!solo || solo === "barra") await barraLarga();
 if (!solo || solo === "pagina") await paginaEnMovimiento();
+if (!solo || solo === "traido") await chatTraido();
+if (!solo || solo === "margenes") await margenesSinTapar();
 if (fotos) await retratos();
 console.log(fallas ? `${fallas} fallas` : "todo bien");
 process.exit(fallas ? 1 : 0);
