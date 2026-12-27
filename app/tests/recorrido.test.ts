@@ -7,6 +7,7 @@ import type { Lider } from "../src/datos/contrato.ts";
 import type { Foto } from "../src/datos/tablero.ts";
 import type { Tarjeta } from "../src/hilo/preguntas-logica.ts";
 import { armarPasos, respuestaPropia, rotulosDe, type EntradaPasos } from "../src/recorrido/pasos.ts";
+import { elegirDestino, type Destino, type ProyectoDestino } from "../src/recorrido/destino.ts";
 
 const lider = (o: Partial<Lider> & { id: string }): Lider =>
   ({
@@ -155,4 +156,49 @@ test("el módulo es puro: sin React, sin Node, sin imports de valor", () => {
   const src = readFileSync(new URL("../src/recorrido/pasos.ts", import.meta.url), "utf8");
   assert.doesNotMatch(src, /^import (?!type )/m);
   assert.doesNotMatch(src, /from "(react|node:[^"]+)"/);
+});
+
+// --- Destino de un pedido nuevo -----------------------------------------------------------------------------------------------
+
+const PROYECTOS: ProyectoDestino[] = [
+  { slug: "trama", ruta: "/home/ferox/Proyectos/trama", nombre: "trama" },
+  { slug: "panel-casa", ruta: "/home/ferox/Proyectos/panel-casa", nombre: "panel-casa", titulo: "Panel de casa", alias: ["casa"] },
+];
+const CHATS = [
+  lider({ id: "sid-caja", nombre: "Caja nueva de la lista", proyecto: "trama", origen: "app" }),
+  lider({ id: "sid-luces", nombre: "Luces del living", proyecto: "panel-casa", origen: "app" }),
+];
+const dest = (texto: string, o: { lideres?: Lider[]; elegidoAMano?: Destino | null } = {}) =>
+  elegirDestino({ texto, lideres: o.lideres ?? CHATS, proyectos: PROYECTOS, elegidoAMano: o.elegidoAMano ?? null });
+
+test("destino: nombra un chat abierto (por su nombre entero o una palabra de su título)", () => {
+  assert.deepEqual(dest("seguí con las luces del living, que pruebe otra vez"), { tipo: "chat", sid: "sid-luces" });
+  assert.deepEqual(dest("Caja nueva de la lista: sumale el total"), { tipo: "chat", sid: "sid-caja" });
+});
+
+test("destino: nombra un proyecto y no un chat, va a un chat nuevo en ese proyecto", () => {
+  assert.deepEqual(dest("revisá el registro de trama"), { tipo: "nuevo", proyecto: "/home/ferox/Proyectos/trama" });
+  assert.deepEqual(dest("mirá el panel de casa"), { tipo: "nuevo", proyecto: "/home/ferox/Proyectos/panel-casa" });
+});
+
+test("destino: ambiguo entre dos chats no va a ninguno: chat nuevo", () => {
+  const dos = [lider({ id: "a", nombre: "Barra de chat izquierda", origen: "app" }), lider({ id: "b", nombre: "Barra de chat derecha", origen: "app" })];
+  assert.deepEqual(dest("ajustá la barra", { lideres: dos }), { tipo: "nuevo", proyecto: null });
+});
+
+test("destino: nada que nombre -> chat nuevo, sin proyecto (carpeta personal)", () => {
+  assert.deepEqual(dest("hacé algo nuevo, que quede lindo"), { tipo: "nuevo", proyecto: null });
+  assert.deepEqual(dest(""), { tipo: "nuevo", proyecto: null });
+});
+
+test("destino: un chat que se cayó o que se lee nomás en una terminal no es destino", () => {
+  const cayo = [lider({ id: "c", nombre: "Luces del living", caido: "cerro", origen: "app" }), lider({ id: "t", nombre: "Shark terminal", origen: "terminal" })];
+  assert.deepEqual(dest("luces del living", { lideres: cayo }), { tipo: "nuevo", proyecto: null });
+  assert.deepEqual(dest("shark terminal", { lideres: cayo }), { tipo: "nuevo", proyecto: null });
+});
+
+test("destino: lo elegido a mano gana siempre, aunque el texto nombre otro", () => {
+  const elegido: Destino = { tipo: "nuevo", proyecto: "/x/otro" };
+  assert.deepEqual(dest("luces del living", { elegidoAMano: elegido }), elegido);
+  assert.deepEqual(dest("", { elegidoAMano: { tipo: "chat", sid: "sid-caja" } }), { tipo: "chat", sid: "sid-caja" });
 });
