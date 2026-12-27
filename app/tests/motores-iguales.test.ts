@@ -270,3 +270,21 @@ test("privacidad: un repo que trackea algo en .secretos/ sale con candado", () =
     r.limpiar();
   }
 });
+
+test("privacidad: en un pedido de --auditar el hash de un commit del repo no es un token; lo demás sigue frenando", () => {
+  const r = repoLimpio();
+  try {
+    const git = (...a: string[]) => spawnSync("git", ["-C", r.dir, "-c", "user.name=t", "-c", "user.email=a@b", ...a], { encoding: "utf8", windowsHide: true }).stdout.trim();
+    git("commit", "-q", "--allow-empty", "-m", "uno");
+    const sha = git("rev-parse", "HEAD");
+    const pedido = `Commit que se audita: ${sha}. Mirá ese commit.`;
+    assert.equal(privacidad(r.dir, pedido, "Google", true), "");
+    assert.match(privacidad(r.dir, pedido), /un token largo/, "fuera de --auditar el filtro es el de siempre");
+    const noEsCommit = "0123456789abcdef0123456789abcdef01234567";
+    assert.match(privacidad(r.dir, `${pedido} La clave es ${noEsCommit}.`, "Google", true), /un token largo/);
+    assert.match(privacidad(r.dir, `${pedido} KEY=${sha}`, "Google", true), /un token largo/, "pegado a otra cosa no es un hash suelto");
+    assert.match(privacidad(r.dir, `Hash ${sha.toUpperCase()}`, "Google", true), /un token largo/);
+  } finally {
+    r.limpiar();
+  }
+});

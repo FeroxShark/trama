@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
+import { testPosix } from "./plataforma.ts";
 import { cmdEstado } from "../electron/cli/pa/async.ts";
 import { prologo } from "../electron/cli/pa/entorno.ts";
 
@@ -31,4 +32,18 @@ test("estado: una corrida muerta en cola de hace semanas se cuenta en una línea
   assert.match(o, /MURIÓ EN COLA demo\s+\(id: 20261122-100000-3,/);
   assert.doesNotMatch(o, /20261001-100000-1/);
   assert.doesNotMatch(o, /20261001-100001-2/);
+});
+
+testPosix("estado: un latido sin hora no es actividad (nada de «hace 499548h»)", async () => {
+  let o = "";
+  const home = path.join(raiz, "latido");
+  const env = { HOME: home, USERPROFILE: home, PA_STATE: path.join(home, "estado"), PA_JEFE: "", PA_JEFE_ID: "", PATH: process.env.PATH };
+  const pa = prologo([], env, { out: (s) => (o += s), err: () => {} });
+  mkdirSync(path.join(home, "estado"), { recursive: true });
+  const f = path.join(home, "estado", "demo.running");
+  writeFileSync(f, `proyecto=demo\nid=20261122-100000-4\ninicio=${Math.floor(Date.now() / 1000)}\npid=${process.pid}\n`);
+  writeFileSync(f.replace(/running$/, "heartbeat"), "");
+  await cmdEstado(pa);
+  assert.match(o, /CORRIENDO  demo/);
+  assert.doesNotMatch(o, /último|\d{4,}h/);
 });

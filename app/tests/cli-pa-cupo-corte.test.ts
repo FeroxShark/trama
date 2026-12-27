@@ -376,3 +376,11 @@ test("el límite propio de Fable no anota el de la cuenta ni marca todo Claude: 
   assert.equal(existsSync(path.join(t.estado, "limite.hasta")), false);
   assert.match(t.noDisponible(), /claude-fable/, "y a reparto no le vale Fable en este relanzamiento");
 });
+
+test("si el proveedor dice cuándo vuelve, no se vuelve a preguntar cada 6 minutos: se espera a lo que dijo (y si es en días, no se insiste)", async () => {
+  const sin = { modelo: "gemini-4-neon-high", todo_lleno: true };
+  const t = armar({ motor: "agy", modelo: "agy:claude-opus-5-5-high", corte: "RESOURCE_EXHAUSTED (code 429): Third-party quota reached. Resets in 151h18m30s.", async: true, agotarMudo: true, ofertas: [{ ...sin, vuelve_antes: VUELVE }, sin] });
+  assert.equal(await t.hook(), false);
+  assert.equal(t.llamadas().split("\n").filter((l) => l.startsWith("--tipo")).length, 2, "una al cortarse y otra cuando reparto dijo que volvía algo");
+  assert.ok(t.ahora() < Date.parse(VUELVE) + 5 * 60_000, "después de eso no queda dando vueltas");
+});

@@ -6,7 +6,7 @@ import { registerHooks } from "node:module";
 import { beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { esperarHasta } from "./esperar.ts";
@@ -71,9 +71,14 @@ exit 0
 `,
 );
 chmodSync(pa, 0o755);
+// `reparto` de mentira: contesta lo que diga `rcs/reparto` (sin ese archivo, un modelo con cupo).
+const reparto = path.join(raiz, "reparto-falso.sh");
+writeFileSync(reparto, `#!/bin/sh\ncat '${RCS}/reparto' 2>/dev/null || echo '{"modelo":"claude-sonnet-5-5","todo_lleno":false}'\n`);
+chmodSync(reparto, 0o755);
 Object.assign(process.env, {
   HOME: raiz,
   HILOS_PA: pa,
+  HILOS_REPARTO: reparto,
   HILOS_STATE: hilosDir,
   PA_STATE: paDir,
   HILOS_SESIONES: sesiones,
@@ -120,7 +125,12 @@ async function barrer(...hilos: HiloSeguro[]): Promise<string[]> {
   await esperarHasta(() => integradas().includes(testigo.id));
   return integradas().filter((id) => !testigos.has(id!)) as string[];
 }
-beforeEach(() => rmSync(LLAMADAS, { force: true }));
+beforeEach(() => {
+  rmSync(LLAMADAS, { force: true });
+  rmSync(path.join(RCS, "reparto"), { force: true });
+  // las auditorías de la prueba anterior: con una corriendo no se lanza otra
+  for (const n of readdirSync(path.join(paDir, "demo"))) if (n.startsWith("20261222-030000-")) rmSync(path.join(paDir, "demo", n));
+});
 
 test("(a) la rama de un líder que no está vivo pero tuvo actividad hace poco no se integra sola", async () => {
   const r = h({ jefe_id: RECIENTE });
@@ -270,7 +280,7 @@ test("sensible y auditada mal, dudosa o cortada: queda para el líder y no se pi
   for (const [dijo, motivo] of [
     ["VEREDICTO: hay que arreglar\n1. ALTO a.ts:1", /pide cambios/],
     ["Se puede integrar, creo.", /no dio un veredicto claro/],
-    ["", /no dio un veredicto claro/],
+    ["", /no salió/],
   ] as const) {
     rmSync(LLAMADAS, { force: true });
     const { r, sha, aud } = await sensible();
@@ -427,4 +437,82 @@ test("si la carpeta de un proyecto desaparece, su aviso se va y los demás se si
     git("checkout", "-q", "main");
     writeFileSync(registry, deAntes);
   }
+});
+
+// --- que no lance revisiones inútiles ------------------------------------------------------------
+
+/** Una rama sensible con su archivo propio (lo de una prueba no tiene que coincidir con lo que otra dejó en main). */
+let nSens = 0;
+const ramaSensible = (x: Partial<HiloSeguro> & { tarea?: string } = {}) => {
+  const archivo = `instalar${++nSens}.ts`;
+  const r = h({ ...x, rama: `pa/demo/sensible-${nSens}` });
+  const sha = commitear(r.rama!, archivo, `spawn("sudo", ["-n", "${nSens}"]);\n`);
+  return { r, sha, archivo };
+};
+
+test("una rama cuyos commits ya están en main por contenido no se audita (ni queda como falla)", async () => {
+  const { r, sha } = ramaSensible();
+  git("commit", "-q", "--allow-empty", "-m", "otro trabajo");
+  git("cherry-pick", sha);
+  assert.deepEqual(await barrer(r), []);
+  assert.deepEqual(auditadas(), []);
+  assert.match(auto.integracionDe(r.id), /ya están en main/);
+  assert.equal((await auto.estadoAuto()).fallas.some((f) => f.rama === r.rama), false);
+});
+
+test("si sólo coincide el título no la da por integrada ni la audita: queda para quien la lanzó", async () => {
+  const { r, archivo } = ramaSensible();
+  writeFileSync(path.join(repo, archivo), "otra cosa\n");
+  git("add", archivo);
+  git("commit", "-q", "-m", `toca ${archivo}`);
+  assert.deepEqual(await barrer(r), []);
+  assert.deepEqual(await barrer(r), []);
+  assert.deepEqual(auditadas(), []);
+  assert.match((await auto.estadoAuto()).fallas.find((f) => f.rama === r.rama)?.error ?? "", /mismo título/);
+});
+
+test("de a una en total: la segunda espera a que termine la primera", async () => {
+  const a = ramaSensible();
+  const b = ramaSensible();
+  const aud = proximoAuditor();
+  await barrer(a.r);
+  auditoria(aud, a.r.rama!, a.sha, null);
+  await barrer(a.r, b.r);
+  assert.equal(auditadas().length, 1);
+  assert.match(auto.integracionDe(b.r.id), /espera turno/);
+  auditoria(aud, a.r.rama!, a.sha, "VEREDICTO: sin problemas");
+  proximoAuditor();
+  await barrer(a.r, b.r);
+  assert.equal(auditadas().length, 2);
+});
+
+test("sin un modelo con cupo no lanza nada; con la lista siguiente, si ya hay, sí", async () => {
+  const { r } = ramaSensible();
+  writeFileSync(path.join(RCS, "reparto"), '{"modelo":"claude-sonnet-5-5","todo_lleno":true}\n');
+  await barrer(r);
+  assert.deepEqual(auditadas(), []);
+  assert.match(auto.integracionDe(r.id), /haya cupo/);
+  rmSync(path.join(RCS, "reparto"));
+  proximoAuditor();
+  await barrer(r);
+  assert.equal(auditadas().length, 1);
+});
+
+test("el título de la auditoría dice qué revisa", async () => {
+  const { r } = ramaSensible({ tarea: "# Objetivo: que el instalador no pida clave\n\nMás detalle" } as never);
+  proximoAuditor();
+  await barrer(r);
+  assert.match(auditadas()[0]!, /--titulo Revisar antes de integrar: que el instalador no pida clave -- /);
+});
+
+test("una auditoría que no salió se archiva sola, queda como falla y no se vuelve a pedir", async () => {
+  const { r, sha } = ramaSensible();
+  const aud = proximoAuditor();
+  await barrer(r);
+  auditoria(aud, r.rama!, sha, "");
+  await barrer(r);
+  await barrer(r);
+  assert.deepEqual(llamadas().filter((l) => l.startsWith("--archivar")), [`--archivar ${aud}`]);
+  assert.equal(auditadas().length, 1);
+  assert.match((await auto.estadoAuto()).fallas.find((f) => f.rama === r.rama)?.error ?? "", /no salió/);
 });
