@@ -730,6 +730,8 @@ async function ruedita(accion, sel) {
     anotar(`${accion} · peor cuadro (ms)`, Math.max(...r.c));
     anotar(`${accion} · trabada (ms por segundo)`, (r.largas * 1000) / r.s);
     anotar(`${accion} · se movió (px)`, r.movido);
+    // También el tapado por un panel: lo cargado de más pesa al volver y en cada mensaje que entra.
+    anotar(`${accion} · elementos de chat cargados`, await en(`() => [...document.querySelectorAll(".conv")].reduce((n, x) => n + x.children.length, 0)`));
   });
 }
 const CHARLA = ".conv-zona";
