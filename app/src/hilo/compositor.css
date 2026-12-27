@@ -2,18 +2,6 @@
    y el menú del modelo (MenuModelo.tsx). Lo que no es habitual (permisos, contexto casi lleno, otra cuenta) se lee escrito arriba.
    Lider.tsx (`ajustarBarra`) pone `data-alta` cuando el texto no entra en el renglón y `data-nivel` si falta ancho: 1 sin el esfuerzo, 2 sin el nombre. */
 /* `--tira`: lo que ocupan las fotos adjuntas. El texto cede ese lugar, así los botones quedan siempre adentro de la caja. */
-/* Palabra chica cuando se muestra la conversación guardada mientras llega lo nuevo. */
-.conv-actualizando {
-  padding: var(--esp-1) 0;
-  color: var(--txt-3);
-  font-size: var(--letra-4);
-  text-align: center;
-}
-/* Lugar reservado mientras llegan las imágenes pesadas tras pintar el texto (conserva el tamaño de `.miniatura`). */
-.miniatura.miniatura-cargando {
-  background: var(--sup-3);
-  cursor: default;
-}
 .hilo .caja.pozo {
   --tira: 0px;
   max-block-size: max(40cqb, var(--tira) + 9rem);
@@ -659,4 +647,16 @@ body .menu.cm-lista {
     width: 44px;
     height: 44px;
   }
+}
+/* Palabra chica cuando se muestra la conversación guardada mientras llega lo nuevo. */
+.conv-actualizando {
+  padding: var(--esp-1) 0;
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+  text-align: center;
+}
+/* Lugar reservado mientras llegan las imágenes pesadas tras pintar el texto (conserva el tamaño de `.miniatura`). */
+.miniatura.miniatura-cargando {
+  background: var(--sup-3);
+  cursor: default;
 }

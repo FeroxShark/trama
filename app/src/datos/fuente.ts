@@ -9,6 +9,7 @@ import type { Subagente, Subagentes } from "../../electron/subagentes";
 import type { EncargoOrquestador } from "../../electron/orquestador-texto";
 import { archivoVistoDe, tipoDeArchivo, type ArchivoVisto } from "../../electron/archivo-ruta";
 import { salidaDe, type SalidaTarea } from "../hilo/fondo-logica";
+import { imagenesDeRespuesta, paginasLider } from "../hilo/paginas-lider";
 import { esEnPc, imagenDe, type EnPc, type Imagen } from "../../electron/imagenes";
 import { estimar, type Opciones } from "../../electron/locales-calc";
 import type { EstadoLocales, ResultadoProbar } from "../../electron/locales";
@@ -2993,7 +2994,9 @@ const fija: Fuente = {
   async umbralContexto() {
     return { autoCompact: 200_000, limpio: MODO.captura === "lider-limpio" };
   },
-  async liderCerrar() {},
+  async liderCerrar(sid) {
+    paginasLider.olvidar(sid);
+  },
   async claudeCodeListar() {
     return MODO.real ? [] : claudeCodeFijas();
   },
@@ -3003,6 +3006,7 @@ const fija: Fuente = {
   async historialBorrar(sid) {
     if (/en-curso/.test(sid)) return { ok: false, motivo: "enCurso" };
     borradosFijos.add(sid);
+    paginasLider.olvidar(sid);
     return { ok: true };
   },
   // Muestras: toda ruta existe menos las que dicen "falta" (para ver el "Imagen no disponible").
@@ -4034,6 +4038,7 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     return { autoCompact: n(u?.autoCompact), tope: topeSano(u?.tope), limpio: u?.limpio === true };
   },
   async liderCerrar(sid, motivo) {
+    paginasLider.olvidar(sid);
     await m.lider.cerrar(sid, motivo).catch((e) => {
       throw new Error(mensaje(e));
     });
@@ -4045,7 +4050,9 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     return chatsHistorialDe(await m.historialChats.listar().catch(() => []));
   },
   async historialBorrar(sid) {
-    return borradoChatDe(await m.historialChats.borrar(sid).catch(() => null));
+    const r = borradoChatDe(await m.historialChats.borrar(sid).catch(() => null));
+    if (r.ok) paginasLider.olvidar(sid);
+    return r;
   },
   async imagenLocal(ruta, maquina, sid) {
     const r = await m.imagen.leer(ruta, maquina, sid).catch(() => null);
@@ -4099,9 +4106,10 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     })) as RespuestaHilo;
   },
   async liderImagenes(sid, antes, opts) {
-    return (await m.lider.conversacion({ sid, antes, ...(opts?.n ? { n: opts.n } : {}), soloImagenes: true }).catch((e) => {
+    const r = await m.lider.conversacion({ sid, antes, ...(opts?.n ? { n: opts.n } : {}), soloImagenes: true }).catch((e) => {
       throw new Error(mensaje(e));
-    })) as RespuestaImagenes;
+    });
+    return imagenesDeRespuesta(r, sid);
   },
   registroDelChat(sid) {
     return m.registro.delChat(sid);

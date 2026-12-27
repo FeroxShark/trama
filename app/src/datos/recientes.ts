@@ -6,6 +6,8 @@ export function recientes<V>(maximo: number, pesoMaximo: number, peso: (v: V) =>
   const m = new Map<string, V>();
   return {
     ver: (k: string): V | undefined => m.get(k),
+    borrar: (k: string): boolean => m.delete(k),
+    claves: (): string[] => [...m.keys()],
     poner(k: string, v: V): void {
       m.delete(k);
       m.set(k, v);

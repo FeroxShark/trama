@@ -3307,7 +3307,7 @@ export async function conversacionLider(x: PedidoConversacion) {
 
 /** Sólo las imágenes en base64 de una página del líder, para entregarlas después de pintar el texto. */
 export async function imagenesLider(x: PedidoConversacion) {
-  const pag = await paginaLider({ ...x, sinImagenes: false });
+  const pag = await paginaLider({ ...x, sinImagenes: false, soloImagenes: true });
   return imagenesDePagina(pag);
 }
 
@@ -3351,7 +3351,10 @@ export async function marcasLider(x: { sid: string; antes?: number | null }): Pr
 async function paginaLider(x: PedidoConversacion) {
   const n = Number(x.n) > 0 ? Number(x.n) : 50;
   const sinImagenes = x.sinImagenes === true;
-  if (x.antes == null && !x.completa) {
+  // Un cliente viejo no manda `parcial`, `sinImagenes` ni `soloImagenes` ni sabe traducir `desplazamiento` al subir:
+  // para él se devuelven índices reales y fotos completas, así puede recorrer todo el chat sin saltear nada.
+  const admiteParcial = x.parcial === true || sinImagenes || x.soloImagenes === true;
+  if (x.antes == null && !x.completa && admiteParcial) {
     const { conv, transcript, parcial, inicio } = await convLiderCola(x.sid, n + 4);
     return paginaDe(conv, x.sid, transcript, { n, antes: null, parcial, colaInicio: inicio, sinImagenes });
   }

@@ -807,7 +807,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const lectura = useRef(0);
   const lecturaActual = useRef<{ sid: string; promesa: ReturnType<typeof fuente.liderConversacion> } | null>(null);
   const leerTranscript = useCallback(async () => {
-    const r = await fuente.liderConversacion(sid, null, { sinImagenes: true });
+    const r = await fuente.liderConversacion(sid, null, { sinImagenes: true, parcial: true });
     if (r.version !== VERSION) throw new Error(tr("error.version", { que: "transcript", v: r.version, conozco: VERSION }));
     return r;
   }, [sid]);
@@ -1568,7 +1568,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       setTraido(true);
       ponerModo(l.id, modoAl);
       // Lo que alcanzó a escribir la terminal antes de cerrarse ya está en el transcript.
-      return fuente.liderConversacion(l.id, null, { sinImagenes: true }).then(
+      return fuente.liderConversacion(l.id, null, { sinImagenes: true, parcial: true }).then(
         (c) => salir(c.total),
         () => salir(pag?.total ?? 0),
       );

@@ -42,6 +42,7 @@ import { actualizarCodex, alCambiarAvisoCodex, descartarCodex, leerAvisoCodex } 
 import { alCambiarActualizacionTrama, alCambiarAvisoTrama, armarActualizacionTrama, detalleDe, buscarTrama, cancelarEsperaTrama, descartarTrama, estadoActualizacionTrama, leerAvisoTrama, limpiarTrama, ocupacionTrama, pedirTrama, retomarTrama, type Ocupacion } from "./actualizacion-trama.js";
 import { equipoDeAqui } from "./equipo.ts";
 import { crearCompactando } from "./compactando.js";
+import { olvidarConv } from "./conv-cache.ts";
 import { crearCompactaQuieto, crearEscribiendo } from "./compacta-quieto.ts";
 import { anotarSigue, jefeVigente, leerSigue, quitarSigue } from "./jefe-vigente.ts";
 import { textoLimpio, type WorkerLimpio } from "./chat-limpio.ts";
@@ -2453,8 +2454,8 @@ export function armarNucleo() {
     await titulosFijos.cargar();
     return armarHistorial(vistas.map((v) => ({ ...v, titulo: tituloDeHistorial(v, titulosFijos.visto) })), hechos);
   });
-  manejar("historialChats:borrar", (_e, sid: unknown) =>
-    borrarDelHistorial(sid, {
+  manejar("historialChats:borrar", async (_e, sid: unknown) => {
+    const r = await borrarDelHistorial(sid, {
       rutaDe: async (s) => {
         const { convs, vistas } = await vistasHistorial();
         return rutaDeHistorial(s, vistas, convs);
@@ -2463,8 +2464,10 @@ export function armarNucleo() {
       estado: async (s) => (lider.respondiendoSids().includes(s) ? "enCurso" : (await lider.lideresApp()).some((g) => g.sid === s) ? "abierto" : "libre"),
       papelera: papeleraArchivoReal,
       quitar: (s) => cierres.quitar(s),
-    }),
-  );
+    });
+    if (r.ok && typeof sid === "string") olvidarConv(sid);
+    return r;
+  });
   manejar("registro:leer", () => registroCambios.leer());
   manejar("registro:cambios", (_e, proyecto: unknown, cuantos: unknown) => (typeof proyecto === "string" ? registroCambios.cambios(proyecto, Number(cuantos) || undefined) : null));
   manejar("registro:chat", (_e, sid: unknown) => (typeof sid === "string" ? registroCambios.delChat(sid) : []));

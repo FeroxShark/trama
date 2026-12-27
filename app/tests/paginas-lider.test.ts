@@ -1,5 +1,8 @@
-// Caché de páginas del líder, fusión de páginas parciales y pegado de imágenes diferidas (src/hilo/paginas-lider.ts).
+// Memoria única de páginas del líder (RAM + disco), fusión de páginas parciales,
+// compatibilidad entre versiones y garantías del guardado en disco (src/hilo/paginas-lider.ts).
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import type { Mensaje, RespuestaHilo } from "../src/datos/contrato";
 import {
@@ -10,8 +13,15 @@ import {
   combinarPagina,
   conservarImagenes,
   crearAlmacenPaginas,
+  empalma,
+  esRutaPrivada,
+  imagenesDeRespuesta,
+  MAX_DISCO_BYTES,
   MAX_DISCO_CHATS,
   MAX_DISCO_MENSAJES,
+  pesoDe,
+  RECORDADOS,
+  recortar,
   type PaginaLider,
 } from "../src/hilo/paginas-lider.ts";
 
@@ -38,6 +48,81 @@ const resp = (mensajes: Mensaje[], extra: Partial<RespuestaHilo> = {}): Respuest
   usage: null,
   modelo: null,
   ...extra,
+});
+
+const pagina = (n: number, fotos = 0): PaginaLider => ({
+  mensajes: Array.from({ length: n }, (_, i) =>
+    msg(i, fotos ? { imagenes: [{ tipo: "image/png", datos: "a".repeat(fotos) }] } : {}),
+  ),
+  desde: 0,
+  total: n,
+  usage: null,
+  transcript: "/t.jsonl",
+});
+
+function discoFalso() {
+  const mapa = new Map<string, string>();
+  let borrados = 0;
+  const storage = {
+    getItem: (k: string) => mapa.get(k) ?? null,
+    setItem: (k: string, v: string) => void mapa.set(k, v),
+    removeItem: (k: string) => {
+      borrados++;
+      mapa.delete(k);
+    },
+  };
+  return { mapa, storage, borrados: () => borrados };
+}
+
+test("un chat largo se recuerda por el final, y lo de arriba se vuelve a pedir", () => {
+  const p = recortar(pagina(RECORDADOS + 50));
+  assert.equal(p.mensajes.length, RECORDADOS);
+  assert.equal(p.desde, 50);
+  assert.equal(p.mensajes[0]!.i, 50);
+  const corto = pagina(3);
+  assert.equal(recortar(corto), corto);
+});
+
+test("las fotos pesan en RAM: varios chats con fotos no llenan la memoria, y el último visto queda", () => {
+  assert.equal(pesoDe(pagina(2)), 2);
+  assert.ok(pesoDe(pagina(1, 1_000_000)) > 20);
+  // También cuentan las fotos dentro de resultados de herramientas.
+  const conToolFoto: PaginaLider = {
+    ...pagina(1),
+    mensajes: [msg(0, { det: [{ nombre: "Read", entrada: {}, id: "t1", resultado: { texto: "", error: false, imagenes: [{ tipo: "image/png", datos: "b".repeat(1_000_000) }] } }] })],
+  };
+  assert.ok(pesoDe(conToolFoto) > 20);
+
+  const a = crearAlmacenPaginas(null);
+  const pesado = pagina(1, 50_000_000);
+  a.poner("a", pesado, false);
+  a.poner("b", pesado, false);
+  assert.equal(a.ver("a", false), undefined);
+  assert.equal(a.ver("b", false), pesado);
+});
+
+test("empalma: sólo suma a lo recordado si no hay hueco, sigue el mismo espacio y el chat no se acortó", () => {
+  assert.equal(empalma({ total: 10 }, { desde: 5, total: 12 }), true);
+  assert.equal(empalma({ total: 10 }, { desde: 11, total: 40 }), false);
+  assert.equal(empalma({ total: 10 }, { desde: 0, total: 6 }), false);
+  assert.equal(empalma(null, { desde: 0, total: 6 }), false);
+  assert.equal(empalma({ total: 10, parcial: true, colaInicio: 4096 }, { desde: 8, total: 12, parcial: true, colaInicio: 4096 }), true);
+  assert.equal(empalma({ total: 10, parcial: true, colaInicio: 4096 }, { desde: 8, total: 12, parcial: true, colaInicio: 8192 }), false);
+  assert.equal(empalma({ total: 10, parcial: true, colaInicio: 4096 }, { desde: 8, total: 12 }), false);
+});
+
+test("combinarPagina descarta mensajes viejos cuando el chat quedó más corto (vuelto atrás desde otro lado)", () => {
+  const previa: PaginaLider = {
+    mensajes: [msg(0), msg(1), msg(2), msg(3), msg(4)],
+    desde: 0,
+    total: 5,
+    usage: null,
+    transcript: "/t.jsonl",
+  };
+  const acortada = resp([msg(0), msg(1), msg(2)], { desde: 0, hasta: 3, total: 3 });
+  const { pagina: nueva } = combinarPagina(previa, acortada);
+  assert.equal(nueva.total, 3);
+  assert.deepEqual(nueva.mensajes.map((m) => m.i), [0, 1, 2]);
 });
 
 test("aplicarImagenes pega fotos de usuario y de resultados por uuid o por índice", () => {
@@ -68,11 +153,11 @@ test("combinarPagina conserva fotos ya cargadas al refrescar y evita bajarlas de
     [msg(10, { imagenes: [{ tipo: "image/png", datos: "", pendiente: true }] }), msg(11), msg(12)],
     { desde: 10, hasta: 13, total: 13, parcial: true, colaInicio: 4096, imagenesPendientes: true },
   );
-  const { pagina, faltanImagenes } = combinarPagina(previa, fresca);
+  const { pagina: comb, faltanImagenes } = combinarPagina(previa, fresca);
   assert.equal(faltanImagenes, false, "la única foto ya estaba en memoria");
-  assert.deepEqual(pagina.mensajes[0]!.imagenes, [{ tipo: "image/png", datos: "REAL" }]);
-  assert.equal(pagina.mensajes.length, 3);
-  assert.equal(pagina.total, 13);
+  assert.deepEqual(comb.mensajes[0]!.imagenes, [{ tipo: "image/png", datos: "REAL" }]);
+  assert.equal(comb.mensajes.length, 3);
+  assert.equal(comb.total, 13);
 });
 
 test("combinarPagina no mezcla índices cuando cambia el origen parcial o pasa a lectura completa", () => {
@@ -86,10 +171,10 @@ test("combinarPagina no mezcla índices cuando cambia el origen parcial o pasa a
     colaInicio: 4096,
   };
   const completa = resp([msg(100, { uuid: "real-100" }), msg(101, { uuid: "real-101" })], { desde: 100, hasta: 102, total: 102 });
-  const { pagina } = combinarPagina(previa, completa);
-  assert.deepEqual(pagina.mensajes.map((m) => m.i), [100, 101]);
-  assert.equal(pagina.desde, 100);
-  assert.equal(pagina.parcial, undefined);
+  const { pagina: p1 } = combinarPagina(previa, completa);
+  assert.deepEqual(p1.mensajes.map((m) => m.i), [100, 101]);
+  assert.equal(p1.desde, 100);
+  assert.equal(p1.parcial, undefined);
 
   // También si otra lectura parcial empezó desde otro byte del archivo.
   const otraCola = resp([msg(5, { uuid: "otra-5" }), msg(6, { uuid: "otra-6" })], { desde: 5, hasta: 7, total: 7, parcial: true, colaInicio: 8192 });
@@ -111,25 +196,52 @@ test("anteponerPagina aplica desplazamiento y anclaAnterior ubica el primer mens
   assert.deepEqual(anclaAnterior(previa), { parcial: true, antesUuid: "ancla", antesOffset: 1, parcialTotal: 19 });
 
   const anterior = resp([msg(114, { uuid: "u-114" }), msg(115, { uuid: "u-115" })], { desde: 114, hasta: 116, total: 119, desplazamiento: 100 });
-  const { pagina, desplazamiento } = anteponerPagina(previa, anterior);
+  const { pagina: p1, desplazamiento } = anteponerPagina(previa, anterior);
   assert.equal(desplazamiento, 100);
-  assert.equal(pagina.parcial, undefined);
-  assert.equal(pagina.desde, 114);
-  assert.equal(pagina.total, 119);
-  assert.deepEqual(pagina.mensajes.map((m) => m.i), [114, 115, 116, 117, 118]);
+  assert.equal(p1.parcial, undefined);
+  assert.equal(p1.desde, 114);
+  assert.equal(p1.total, 119);
+  assert.deepEqual(p1.mensajes.map((m) => m.i), [114, 115, 116, 117, 118]);
 });
 
-test("conservarImagenes no cruza fotos por índice cuando cambió el espacio de índices", () => {
+test("conservarImagenes no cruza fotos cuando cambió el espacio de índices ni entre distintos uuid", () => {
   const prev = [msg(0, { uuid: "a", imagenes: [{ tipo: "image/png", datos: "FOTO-A" }] })];
   const nuevo = [msg(0, { uuid: "b", imagenes: [{ tipo: "image/png", datos: "", pendiente: true }] })];
-  const res = conservarImagenes(nuevo, prev, false);
-  assert.equal(res.faltan, true);
-  assert.equal(res.mensajes[0]!.imagenes?.[0]!.datos, "");
+  assert.equal(conservarImagenes(nuevo, prev, false).faltan, true);
+  assert.equal(conservarImagenes(nuevo, prev, true).faltan, true);
+  assert.equal(conservarImagenes(nuevo, prev, true).mensajes[0]!.imagenes?.[0]!.datos, "");
+});
+
+test("PC vieja que ignora sinImagenes/soloImagenes: combinarPagina e imagenesDeRespuesta conservan todas las fotos", () => {
+  const fotoU = { tipo: "image/png", datos: "FOTO_USUARIO" };
+  const fotoT = { tipo: "image/jpeg", datos: "FOTO_HERRAMIENTA" };
+  // Instantánea vieja de disco con marcadores pendientes:
+  const deDisco: PaginaLider = {
+    mensajes: [msg(10, { imagenes: [{ tipo: "image/png", datos: "", pendiente: true }] })],
+    desde: 10,
+    total: 11,
+    usage: null,
+    transcript: "/t.jsonl",
+  };
+  // La PC vieja ignora `sinImagenes` y devuelve el chat entero con sus fotos reales (sin `imagenesPendientes` ni `parcial`).
+  const dePcVieja = resp([
+    msg(10, { imagenes: [fotoU] }),
+    msg(11, { det: [{ nombre: "Read", entrada: {}, id: "tu1", resultado: { texto: "", error: false, imagenes: [fotoT] } }] }),
+  ]);
+  const { pagina: p, faltanImagenes } = combinarPagina(deDisco, dePcVieja);
+  assert.equal(faltanImagenes, false, "con fotos ya presentes no vuelve a pedir soloImagenes");
+  assert.deepEqual(p.mensajes[0]!.imagenes, [fotoU]);
+  assert.deepEqual(p.mensajes[1]!.det?.[0]!.resultado?.imagenes, [fotoT]);
+
+  // Si igual se llamó `soloImagenes` contra una PC vieja (p. ej. Misión), devuelve `mensajes` y `imagenesDeRespuesta` saca las fotos.
+  const normalizada = imagenesDeRespuesta(dePcVieja, "s1");
+  assert.equal(normalizada.imagenes.length, 2);
+  assert.deepEqual(normalizada.imagenes[0]!.imagenes, [fotoU]);
+  assert.deepEqual(normalizada.imagenes[1]!.det?.tu1, [fotoT]);
 });
 
 test("almacén de páginas: instantánea en disco sin base64, tope de chats/mensajes, suscripción y estado abierto", () => {
-  const disco = new Map<string, string>();
-  const storage = { getItem: (k: string) => disco.get(k) ?? null, setItem: (k: string, v: string) => void disco.set(k, v) };
+  const { mapa, storage } = discoFalso();
   const a1 = crearAlmacenPaginas(storage);
   let avisos = 0;
   const soltarSub = a1.suscribir("s0", () => avisos++);
@@ -148,7 +260,7 @@ test("almacén de páginas: instantánea en disco sin base64, tope de chats/mens
   assert.equal(a1.estaAbierto("s0"), false);
 
   // En disco no queda base64 y se respetan ambos topes (chats y mensajes).
-  const crudo = disco.get(CLAVE_DISCO)!;
+  const crudo = mapa.get(CLAVE_DISCO)!;
   assert.ok(!crudo.includes("BASE64_ENORME"), "el base64 no va a localStorage");
   const guardado = JSON.parse(crudo) as Record<string, PaginaLider>;
   assert.equal(Object.keys(guardado).length, MAX_DISCO_CHATS);
@@ -160,4 +272,87 @@ test("almacén de páginas: instantánea en disco sin base64, tope de chats/mens
   assert.equal(ult.mensajes.length, MAX_DISCO_MENSAJES);
   assert.deepEqual(ult.mensajes.at(-1)!.imagenes, [{ tipo: "image/png", datos: "", pendiente: true }]);
   assert.equal(a2.ver("s0"), undefined, "el chat más viejo salió por el tope");
+});
+
+test("lo guardado en disco tiene tope duro de tamaño aunque los mensajes y herramientas sean enormes", () => {
+  const { mapa, storage } = discoFalso();
+  const a = crearAlmacenPaginas(storage);
+  const detEnorme = Array.from({ length: 60 }, (_, k) => ({
+    nombre: "Write",
+    id: `tu-${k}`,
+    entrada: { file_path: `/ruta/${k}.ts`, content: "Z".repeat(50_000), extra: { grande: "Y".repeat(20_000) } },
+    resultado: { texto: "R".repeat(20_000), error: false, imagenes: [{ tipo: "image/png", datos: "B".repeat(40_000) }] },
+  }));
+  for (let c = 0; c < MAX_DISCO_CHATS; c++) {
+    const ms = Array.from({ length: MAX_DISCO_MENSAJES }, (_, k) =>
+      msg(k, { texto: "ñ".repeat(20_000), pensado: "p".repeat(20_000), det: detEnorme }),
+    );
+    a.poner(`enorme-${c}`, { mensajes: ms, desde: 0, total: ms.length, usage: null, transcript: "/t.jsonl" });
+    const bytes = new TextEncoder().encode(mapa.get(CLAVE_DISCO) ?? "").length;
+    assert.ok(bytes <= MAX_DISCO_BYTES, `pasó el tope en chat ${c}: ${bytes} > ${MAX_DISCO_BYTES}`);
+  }
+  // También con un tope chico sobre un único chat gigante.
+  const chico = discoFalso();
+  const aChico = crearAlmacenPaginas(chico.storage, 8 * 1024);
+  const ms = Array.from({ length: 20 }, (_, k) => msg(k, { texto: "x".repeat(4_000), det: detEnorme }));
+  aChico.poner("solo", { mensajes: ms, desde: 0, total: ms.length, usage: null, transcript: "/t.jsonl" });
+  const bytesChico = new TextEncoder().encode(chico.mapa.get(CLAVE_DISCO) ?? "").length;
+  assert.ok(bytesChico > 0 && bytesChico <= 8 * 1024, `tope chico: ${bytesChico} bytes`);
+});
+
+test("un chat borrado no deja copia ni en RAM ni en disco", () => {
+  const { mapa, storage, borrados } = discoFalso();
+  const a = crearAlmacenPaginas(storage);
+  a.poner("s1", pagina(3));
+  a.poner("pc:s2", pagina(3));
+  assert.ok(mapa.get(CLAVE_DISCO)?.includes("s1"));
+  assert.ok(mapa.get(CLAVE_DISCO)?.includes("pc:s2"));
+
+  a.olvidar("s1");
+  assert.equal(a.ver("s1"), undefined);
+  assert.ok(!mapa.get(CLAVE_DISCO)?.includes("s1"));
+
+  // Borrar por sid pelado limpia también su copia con prefijo de máquina.
+  a.olvidar("s2");
+  assert.equal(a.ver("pc:s2"), undefined);
+  assert.equal(mapa.has(CLAVE_DISCO), false, "al quedar vacío saca la clave de localStorage");
+  assert.equal(borrados(), 1);
+
+  // `fuente.ts` olvida al cerrar o borrar del historial.
+  const fuenteSrc = readFileSync(new URL("../src/datos/fuente.ts", import.meta.url), "utf8");
+  assert.match(fuenteSrc, /async liderCerrar\(sid, motivo\)[\s\S]*?paginasLider\.olvidar\(sid\)/);
+  assert.match(fuenteSrc, /async historialBorrar\(sid\)[\s\S]*?if \(r\.ok\) paginasLider\.olvidar\(sid\)/);
+});
+
+test("un chat de Privado nunca deja copia en disco y la vista de Privado no toca este almacén", () => {
+  assert.equal(esRutaPrivada("/boveda/estado/claude/projects/x/s.jsonl"), true);
+  assert.equal(esRutaPrivada("/home/ana/.local/share/trama/boveda/estado/s.jsonl"), true);
+  assert.equal(esRutaPrivada("C:\\Users\\ana\\AppData\\Local\\trama\\boveda\\s.jsonl"), true);
+  assert.equal(esRutaPrivada("/home/ana/.claude/projects/-home-ana/s.jsonl"), false);
+
+  const { mapa, storage } = discoFalso();
+  const a = crearAlmacenPaginas(storage);
+  a.poner("normal", pagina(2));
+  a.poner("priv-1", { ...pagina(2), transcript: "/home/ana/.local/share/trama/boveda/estado/priv-1.jsonl" });
+  a.poner("priv-2", { ...pagina(2), transcript: "/boveda/estado/priv-2.jsonl" });
+  assert.equal(a.ver("priv-1"), undefined);
+  assert.equal(a.ver("priv-2"), undefined);
+  const crudo = mapa.get(CLAVE_DISCO) ?? "";
+  assert.ok(crudo.includes("normal"));
+  assert.ok(!crudo.includes("priv-1"));
+  assert.ok(!crudo.includes("priv-2"));
+
+  // Ningún archivo de `src/privado/` importa `paginas-lider` ni nombra su clave en localStorage.
+  const dirPrivado = path.join(import.meta.dirname, "..", "src", "privado");
+  for (const ent of readdirSync(dirPrivado, { recursive: true, withFileTypes: true })) {
+    if (!ent.isFile()) continue;
+    const txt = readFileSync(path.join(ent.parentPath, ent.name), "utf8");
+    assert.ok(!txt.includes("paginas-lider") && !txt.includes(CLAVE_DISCO), `${ent.name} no puede usar paginas-lider`);
+  }
+});
+
+test("el chat arranca con lo recordado y lo guarda al cambiar", () => {
+  const lider = readFileSync(new URL("../src/hilo/Lider.tsx", import.meta.url), "utf8");
+  assert.match(lider, /useState<Pagina \| null>\(\(\) => \(sid \? \(paginasLider\.ver\(sid, conDisco\) \?\? null\) : null\)\)/);
+  assert.match(lider, /paginasLider\.poner\(sid, pag, conDisco\)/);
 });

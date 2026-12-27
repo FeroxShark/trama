@@ -1,7 +1,8 @@
-// Caché en memoria y instantánea liviana en disco de las últimas páginas vistas de cada líder,
+// Memoria única (RAM + instantánea liviana en disco) de las últimas páginas vistas de cada líder,
 // más las funciones puras para combinar páginas parciales y pegar las imágenes que llegan después.
-// Así volver a un chat (o abrirlo tras recargar) pinta al instante lo último visto mientras se actualiza.
-import type { Herramienta, ImagenesDeMensaje, Mensaje, RespuestaHilo, Tokens } from "../datos/contrato";
+// Así volver a un chat, abrir/cerrar Flujo, plegar un panel o recargar la app pinta al instante
+// lo último visto mientras se pone al día. Puro: lo prueba `tests/paginas-lider.test.ts`.
+import type { Herramienta, ImagenesDeMensaje, Mensaje, RespuestaHilo, RespuestaImagenes, Tokens } from "../datos/contrato";
 import { recientes } from "../datos/recientes.ts";
 import type { CacheDe } from "./aviso-cambio.ts";
 import { juntar } from "./turnos.ts";
@@ -19,21 +20,57 @@ export type PaginaLider = {
   colaInicio?: number;
 };
 
-/** Máximo de mensajes recordados en memoria por chat (lo más viejo se vuelve a pedir al subir). */
-export const RECORDADOS_MEM = 200;
+/** Máximo de mensajes recordados en memoria por chat (lo anterior se vuelve a pedir al subir). */
+export const RECORDADOS = 200;
+export const RECORDADOS_MEM = RECORDADOS;
+/** Cuántas letras de una foto (base64) pesan como un mensaje en el tope de RAM. */
+const FOTO_POR_MENSAJE = 50_000;
 /** Máximo de chats y mensajes que se guardan livianos en localStorage (sólo texto, sin base64). */
 export const MAX_DISCO_CHATS = 8;
 export const MAX_DISCO_MENSAJES = 30;
-/** Tope de texto por campo en la instantánea de disco para no inflar localStorage. */
+/** Tope duro en bytes UTF-8 de todo lo guardado en localStorage bajo `CLAVE_DISCO`. */
+export const MAX_DISCO_BYTES = 512 * 1024;
+/** Topes por campo en la instantánea de disco para no inflar localStorage. */
 const MAX_TEXTO_DISCO = 8_000;
 const MAX_RESULTADO_DISCO = 2_000;
+const MAX_ENTRADA_DISCO = 500;
+const MAX_DET_DISCO = 40;
+const MAX_HERRAMIENTA_DISCO = 200;
 export const CLAVE_DISCO = "trama:conv-ultimas:v1";
 
 type Img = { tipo: string; datos: string; pendiente?: true };
+type ConMensajes = { mensajes: Mensaje[]; desde: number };
+type Almacenamiento = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "removeItem">>;
 
 const esReal = (im: Img) => !im.pendiente && !!im.datos;
 const hayPendiente = (imgs?: readonly Img[]) => !!imgs?.some((im) => !esReal(im));
 const diferir = (im: Img): Img => ({ tipo: im.tipo, datos: "", pendiente: true });
+const deFotos = (fotos: readonly { datos: string }[] | undefined): number => (fotos ?? []).reduce((n, f) => n + (f.datos?.length ?? 0), 0);
+const encoder = new TextEncoder();
+const bytesUtf8 = (s: string): number => encoder.encode(s).length;
+
+/** Peso en RAM de una página: cada mensaje cuenta 1 y cada ~50 KB de foto en base64 suma 1. */
+export function pesoDe(p: Pick<ConMensajes, "mensajes">): number {
+  let letras = 0;
+  for (const m of p.mensajes) {
+    letras += deFotos(m.imagenes);
+    for (const d of m.det ?? []) letras += deFotos(d.resultado?.imagenes);
+  }
+  return p.mensajes.length + Math.ceil(letras / FOTO_POR_MENSAJE);
+}
+
+/** Los últimos `RECORDADOS`, con `desde` corrido para que lo de arriba se vuelva a pedir. */
+export function recortar<P extends ConMensajes>(p: P): P {
+  const fuera = p.mensajes.length - RECORDADOS;
+  return fuera > 0 ? { ...p, mensajes: p.mensajes.slice(fuera), desde: p.mensajes[fuera]!.i } : p;
+}
+
+/** ¿La ruta pertenece a la bóveda de Privado (Linux o Windows)? Nunca deja copia en disco fuera de la bóveda. */
+export function esRutaPrivada(ruta: string | null | undefined): boolean {
+  if (!ruta) return false;
+  const norm = ruta.replace(/\\/g, "/");
+  return /^\/boveda(?:\/|$)/i.test(norm) || /(?:^|\/)trama\/boveda(?:\/|$)/i.test(norm);
+}
 
 /** ¿Algún mensaje de la lista todavía tiene imágenes en espera? */
 export function tieneImagenesPendientes(mensajes: readonly Mensaje[]): boolean {
@@ -81,6 +118,44 @@ export function aplicarImagenes(mensajes: Mensaje[], lista: readonly ImagenesDeM
 }
 
 /**
+ * Normaliza la respuesta de `lider:conversacion` con `soloImagenes: true`.
+ * Si la otra máquina corre una versión vieja e ignora `soloImagenes`, devuelve la página entera con `mensajes`:
+ * acá sacamos sus fotos reales igual para que ambos lados se entiendan sin perder ninguna foto.
+ */
+export function imagenesDeRespuesta(r: unknown, id = ""): RespuestaImagenes {
+  const o = r as { version?: unknown; id?: unknown; imagenes?: unknown; mensajes?: unknown } | null;
+  const rid = typeof o?.id === "string" ? o.id : id;
+  const version = typeof o?.version === "number" ? o.version : 1;
+  if (Array.isArray(o?.imagenes)) {
+    return { version, id: rid, imagenes: o.imagenes as ImagenesDeMensaje[] };
+  }
+  const imagenes: ImagenesDeMensaje[] = [];
+  if (Array.isArray(o?.mensajes)) {
+    for (const m of o.mensajes as Mensaje[]) {
+      const u = m?.imagenes?.filter((im) => esReal(im)).map(({ tipo, datos }) => ({ tipo, datos }));
+      const det: Record<string, { tipo: string; datos: string }[]> = {};
+      let hayDet = false;
+      for (const [k, d] of (m?.det ?? []).entries()) {
+        const imgs = d?.resultado?.imagenes?.filter((im) => esReal(im)).map(({ tipo, datos }) => ({ tipo, datos }));
+        if (imgs?.length) {
+          det[d.id ?? `#${k}`] = imgs;
+          hayDet = true;
+        }
+      }
+      if (u?.length || hayDet) {
+        imagenes.push({
+          i: Number(m.i),
+          ...(m.uuid ? { uuid: m.uuid } : {}),
+          ...(u?.length ? { imagenes: u } : {}),
+          ...(hayDet ? { det } : {}),
+        });
+      }
+    }
+  }
+  return { version, id: rid, imagenes };
+}
+
+/**
  * Al refrescar una página con `sinImagenes: true`, conserva las imágenes reales ya cargadas en memoria para los mismos mensajes:
  * evita que las miniaturas parpadeen a marcador y ahorra volver a bajar las mismas fotos si nada cambió.
  */
@@ -94,7 +169,10 @@ export function conservarImagenes(nuevos: Mensaje[], previos: readonly Mensaje[]
   }
   let cambio = false;
   const out = nuevos.map((m) => {
-    const prev = (m.uuid ? porUuid.get(m.uuid) : undefined) ?? (porIndice ? porI.get(m.i) : undefined);
+    const porId = m.uuid ? porUuid.get(m.uuid) : undefined;
+    const candidatoI = porIndice ? porI.get(m.i) : undefined;
+    // Dos mensajes con distinto `uuid` nunca se cruzan por índice (p. ej. si el chat se volvió atrás).
+    const prev = porId ?? (candidatoI && (!m.uuid || !candidatoI.uuid || m.uuid === candidatoI.uuid) ? candidatoI : undefined);
     if (!prev) return m;
     let imagenes = m.imagenes;
     let det = m.det;
@@ -132,21 +210,36 @@ export function conservarImagenes(nuevos: Mensaje[], previos: readonly Mensaje[]
 }
 
 /** ¿Las dos páginas comparten el mismo origen de índices `i`? */
-export function mismoEspacio(a: Pick<PaginaLider, "parcial" | "colaInicio">, b: Pick<RespuestaHilo, "parcial" | "colaInicio">): boolean {
+export function mismoEspacio(
+  a: Pick<PaginaLider, "parcial" | "colaInicio">,
+  b: Pick<RespuestaHilo, "parcial" | "colaInicio">,
+): boolean {
   if (!a.parcial && !b.parcial) return true;
   if (a.parcial && b.parcial) return a.colaInicio !== undefined && a.colaInicio === b.colaInicio;
   return false;
 }
 
-/** Combina una página fresca (últimos mensajes) con lo que ya se veía, sin mezclar índices parciales con reales. */
+/**
+ * ¿Lo leído sigue a lo que se veía?
+ * No, si cambió el espacio de índices (parcial ↔ completo u otra cola), si hay un hueco en el medio
+ * o si el chat quedó más corto (lo volvieron atrás desde otro lado).
+ */
+export function empalma(
+  p: { total: number; parcial?: boolean; colaInicio?: number } | null,
+  r: { desde: number; total: number; parcial?: boolean; colaInicio?: number },
+): boolean {
+  return !!p && mismoEspacio(p, r) && r.desde <= p.total && r.total >= p.total;
+}
+
+/** Combina una página fresca (últimos mensajes) con lo que ya se veía, sin mezclar índices parciales ni conservar mensajes borrados. */
 export function combinarPagina(previa: PaginaLider | null, nueva: RespuestaHilo): { pagina: PaginaLider; faltanImagenes: boolean } {
   const mismo = !!previa && mismoEspacio(previa, nueva);
   const { mensajes: conImgs, faltan } = previa
     ? conservarImagenes(nueva.mensajes, previa.mensajes, mismo)
     : { mensajes: nueva.mensajes, faltan: Boolean(nueva.imagenesPendientes) || tieneImagenesPendientes(nueva.mensajes) };
-  const empalma = mismo && nueva.desde <= previa!.total;
-  const mensajes = empalma ? juntar(previa!.mensajes, conImgs) : conImgs;
-  const desde = empalma ? Math.min(previa!.desde, nueva.desde) : nueva.desde;
+  const sigue = empalma(previa, nueva);
+  const mensajes = sigue ? juntar(previa!.mensajes, conImgs) : conImgs;
+  const desde = sigue ? Math.min(previa!.desde, nueva.desde) : nueva.desde;
   const pagina: PaginaLider = {
     mensajes,
     desde,
@@ -188,27 +281,49 @@ export function anteponerPagina(previa: PaginaLider, anterior: RespuestaHilo): {
   return { pagina, desplazamiento: d, faltanImagenes: Boolean(anterior.imagenesPendientes) && tieneImagenesPendientes(anterior.mensajes) };
 }
 
-/** Recorta una página para guardarla en disco (localStorage): últimos mensajes, sin base64 y textos acotados. */
+/** Recorta los argumentos de una llamada para la instantánea en disco (evita guardar archivos enteros de `Write`/`Edit`). */
+function adelgazarEntrada(entrada: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  let n = 0;
+  for (const [k, v] of Object.entries(entrada)) {
+    if (n++ >= 12) break;
+    if (typeof v === "string") {
+      out[k] = v.length > MAX_ENTRADA_DISCO ? v.slice(0, MAX_ENTRADA_DISCO) : v;
+    } else if (typeof v === "number" || typeof v === "boolean" || v === null) {
+      out[k] = v;
+    } else if (v !== undefined) {
+      try {
+        const s = JSON.stringify(v);
+        if (s.length <= MAX_ENTRADA_DISCO) out[k] = v;
+      } catch {}
+    }
+  }
+  return out;
+}
+
+/** Recorta una página para guardarla en disco (localStorage): últimos mensajes, sin base64 y textos/entradas acotados. */
 function adelgazarParaDisco(pag: PaginaLider): PaginaLider {
   const cola = pag.mensajes.slice(-MAX_DISCO_MENSAJES).map((m): Mensaje => ({
     ...m,
     texto: m.texto.length > MAX_TEXTO_DISCO ? m.texto.slice(0, MAX_TEXTO_DISCO) : m.texto,
+    herramientas: (m.herramientas ?? []).slice(-MAX_DET_DISCO).map((h) => (h.length > MAX_HERRAMIENTA_DISCO ? h.slice(0, MAX_HERRAMIENTA_DISCO) : h)),
     ...(m.pensado ? { pensado: m.pensado.length > MAX_TEXTO_DISCO ? m.pensado.slice(0, MAX_TEXTO_DISCO) : m.pensado } : {}),
     ...(m.imagenes?.length ? { imagenes: m.imagenes.map(diferir) } : {}),
     ...(m.det?.length
       ? {
-          det: m.det.map((d) =>
-            d.resultado
+          det: m.det.slice(-MAX_DET_DISCO).map((d) => ({
+            ...d,
+            entrada: adelgazarEntrada(d.entrada ?? {}),
+            ...(d.resultado
               ? {
-                  ...d,
                   resultado: {
                     ...d.resultado,
                     texto: d.resultado.texto.length > MAX_RESULTADO_DISCO ? d.resultado.texto.slice(0, MAX_RESULTADO_DISCO) : d.resultado.texto,
                     ...(d.resultado.imagenes?.length ? { imagenes: d.resultado.imagenes.map(diferir) } : {}),
                   },
                 }
-              : d,
-          ),
+              : {}),
+          })),
         }
       : {}),
   }));
@@ -219,17 +334,11 @@ function adelgazarParaDisco(pag: PaginaLider): PaginaLider {
   };
 }
 
-function recortarMemoria(pag: PaginaLider): PaginaLider {
-  const sobra = Math.max(0, pag.mensajes.length - RECORDADOS_MEM);
-  if (!sobra) return pag;
-  const mensajes = pag.mensajes.slice(sobra);
-  return { ...pag, mensajes, desde: mensajes[0]!.i };
-}
-
 type Disco = Record<string, PaginaLider>;
 
-export function crearAlmacenPaginas(storage: Pick<Storage, "getItem" | "setItem"> | null = null) {
-  const mem = recientes<PaginaLider>(8, 800, (p) => p.mensajes.length);
+/** Hasta 8 chats y unas 60 MB de fotos en RAM (el último visto queda siempre), más copia liviana y acotada en localStorage. */
+export function crearAlmacenPaginas(storage: Almacenamiento | null = null, maxBytesDisco = MAX_DISCO_BYTES) {
+  const mem = recientes<PaginaLider>(8, 1200, pesoDe);
   const oyentes = new Map<string, Set<() => void>>();
   const abiertos = new Map<string, number>();
 
@@ -245,10 +354,48 @@ export function crearAlmacenPaginas(storage: Pick<Storage, "getItem" | "setItem"
     }
   };
 
-  const guardarDisco = (sid: string, pag: PaginaLider) => {
+  const escribirDisco = (mapa: Disco) => {
     if (!storage) return;
     try {
+      const claves = Object.keys(mapa);
+      if (!claves.length) {
+        if (storage.removeItem) storage.removeItem(CLAVE_DISCO);
+        else storage.setItem(CLAVE_DISCO, "{}");
+        return;
+      }
+      storage.setItem(CLAVE_DISCO, JSON.stringify(mapa));
+    } catch {
+      // Cuota llena o modo privado: la caché en memoria alcanza igual.
+    }
+  };
+
+  const coincideSid = (clave: string, sid: string): boolean => clave === sid || (!sid.includes(":") && clave.endsWith(`:${sid}`));
+
+  const borrarDeDisco = (sid: string) => {
+    if (!storage) return;
+    const mapa = leerDisco();
+    let toco = false;
+    for (const k of Object.keys(mapa)) {
+      if (coincideSid(k, sid)) {
+        delete mapa[k];
+        toco = true;
+      }
+    }
+    if (toco) escribirDisco(mapa);
+  };
+
+  const guardarDisco = (sid: string, pag: PaginaLider) => {
+    if (!storage) return;
+    if (esRutaPrivada(pag.transcript) || (pag.mensajes.length === 0 && pag.total === 0)) {
+      borrarDeDisco(sid);
+      return;
+    }
+    try {
       const mapa = leerDisco();
+      // Depura cualquier entrada privada que pudiera haber quedado antes.
+      for (const [k, v] of Object.entries(mapa)) {
+        if (esRutaPrivada(v?.transcript)) delete mapa[k];
+      }
       delete mapa[sid];
       mapa[sid] = adelgazarParaDisco(pag);
       const claves = Object.keys(mapa);
@@ -256,7 +403,34 @@ export function crearAlmacenPaginas(storage: Pick<Storage, "getItem" | "setItem"
         const vieja = claves.shift()!;
         delete mapa[vieja];
       }
-      storage.setItem(CLAVE_DISCO, JSON.stringify(mapa));
+      let json = JSON.stringify(mapa);
+      while (bytesUtf8(json) > maxBytesDisco && claves.length > 1) {
+        const vieja = claves.shift()!;
+        delete mapa[vieja];
+        json = JSON.stringify(mapa);
+      }
+      // Si un solo chat todavía supera el tope, achicamos desde los mensajes más viejos (o sin `det`) hasta entrar.
+      while (bytesUtf8(json) > maxBytesDisco && mapa[sid] && mapa[sid]!.mensajes.length > 1) {
+        const ms = mapa[sid]!.mensajes;
+        const mitad = Math.max(1, Math.floor(ms.length / 2));
+        const rec = ms.slice(mitad);
+        mapa[sid] = { ...mapa[sid]!, mensajes: rec, desde: rec[0]!.i };
+        json = JSON.stringify(mapa);
+      }
+      if (bytesUtf8(json) > maxBytesDisco && mapa[sid]) {
+        const ultimo = mapa[sid]!.mensajes.at(-1);
+        if (ultimo) {
+          const sinDet: Mensaje = { ...ultimo, det: undefined, texto: ultimo.texto.slice(0, 1_000), ...(ultimo.pensado ? { pensado: undefined } : {}) };
+          mapa[sid] = { ...mapa[sid]!, mensajes: [sinDet], desde: sinDet.i };
+          json = JSON.stringify(mapa);
+        }
+        if (bytesUtf8(json) > maxBytesDisco) {
+          delete mapa[sid];
+          escribirDisco(mapa);
+          return;
+        }
+      }
+      storage.setItem(CLAVE_DISCO, json);
     } catch {
       // Cuota llena o modo privado: la caché en memoria alcanza igual.
     }
@@ -272,13 +446,30 @@ export function crearAlmacenPaginas(storage: Pick<Storage, "getItem" | "setItem"
       if (m) return m;
       if (!conDisco) return undefined;
       const d = leerDisco()[sid];
-      return d && Array.isArray(d.mensajes) ? d : undefined;
+      if (!d || !Array.isArray(d.mensajes) || esRutaPrivada(d.transcript)) return undefined;
+      return d;
     },
     poner(sid: string, pag: PaginaLider, conDisco = true): void {
-      const limpia = recortarMemoria(pag);
+      const limpia = recortar(pag);
+      if (esRutaPrivada(limpia.transcript)) {
+        borrarDeDisco(sid);
+        return;
+      }
       mem.poner(sid, limpia);
       if (conDisco) guardarDisco(sid, limpia);
       avisar(sid);
+    },
+    /** Saca un chat de la RAM y del disco (al cerrarlo o borrarlo no deja copia en localStorage). */
+    olvidar(sid: string): void {
+      const avisados = new Set<string>([sid]);
+      for (const k of mem.claves()) {
+        if (coincideSid(k, sid)) {
+          mem.borrar(k);
+          avisados.add(k);
+        }
+      }
+      borrarDeDisco(sid);
+      for (const k of avisados) avisar(k);
     },
     suscribir(sid: string, fn: () => void): () => void {
       let s = oyentes.get(sid);
@@ -304,7 +495,7 @@ export function crearAlmacenPaginas(storage: Pick<Storage, "getItem" | "setItem"
   };
 }
 
-const storageGlobal = (): Pick<Storage, "getItem" | "setItem"> | null => {
+const storageGlobal = (): Almacenamiento | null => {
   try {
     return typeof window !== "undefined" && typeof window.localStorage !== "undefined" ? window.localStorage : null;
   } catch {

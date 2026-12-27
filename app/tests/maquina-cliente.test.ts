@@ -237,3 +237,64 @@ test("respuestas grandes de /rpc llegan comprimidas en gzip y el cliente las lee
   const r = (await c.pedir("cosa:grande")) as { texto: string };
   assert.equal(r.texto, "hola mundo ".repeat(1000));
 });
+
+test("versiones mezcladas en /rpc: cliente viejo sin gzip y servidor viejo sin gzip se entienden", async () => {
+  // 1) Cliente viejo (no manda `accept-encoding: gzip`) contra servidor nuevo: recibe JSON plano sin comprimir.
+  const m = await motor();
+  after(() => m.apagar());
+  const sinGzip = await new Promise<{ codigo: number; enc: string | undefined; cuerpo: string }>((ok, mal) => {
+    const cuerpo = JSON.stringify({ canal: "cosa:grande", args: [] });
+    const req = http.request(
+      {
+        host: IP,
+        port: m.puerto,
+        path: "/rpc",
+        method: "POST",
+        headers: {
+          host: `dell.test:${m.puerto}`,
+          origin: `http://dell.test:${m.puerto}`,
+          "x-trama-cliente": "abcdef0123456789",
+          "content-type": "application/json",
+          "content-length": Buffer.byteLength(cuerpo),
+        },
+      },
+      (res) => {
+        const partes: Buffer[] = [];
+        res.on("data", (b: Buffer) => partes.push(b));
+        res.on("end", () => ok({ codigo: res.statusCode ?? 0, enc: res.headers["content-encoding"], cuerpo: Buffer.concat(partes).toString("utf8") }));
+      },
+    );
+    req.on("error", mal);
+    req.end(cuerpo);
+  });
+  assert.equal(sinGzip.codigo, 200);
+  assert.equal(sinGzip.enc, undefined, "sin accept-encoding el servidor nuevo no comprime");
+  assert.equal((JSON.parse(sinGzip.cuerpo) as { ok: boolean; valor: { texto: string } }).valor.texto, "hola mundo ".repeat(1000));
+
+  // 2) Cliente nuevo (manda `accept-encoding: gzip`) contra servidor viejo que responde JSON plano sin `content-encoding`.
+  let vioAccept = "";
+  const srv = http.createServer((req, res) => {
+    if (req.url?.startsWith("/eventos")) {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write("event: hola\ndata: {}\n\n");
+      return;
+    }
+    vioAccept = String(req.headers["accept-encoding"] ?? "");
+    const partes: Buffer[] = [];
+    req.on("data", (b: Buffer) => partes.push(b));
+    req.on("end", () => {
+      const { canal } = JSON.parse(Buffer.concat(partes).toString("utf8")) as { canal: string };
+      const valor = canal === CANAL_SALUDO ? SALUDO : { texto: "hola mundo ".repeat(1000) };
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ ok: true, valor }));
+    });
+  });
+  await new Promise<void>((ok) => srv.listen(0, IP, ok));
+  after(() => new Promise<void>((ok) => (srv.close(() => ok()), srv.closeAllConnections())));
+  const puerto = (srv.address() as { port: number }).port;
+  const { c } = clienteDe({ puerto });
+  await hasta(() => c.estado().acceso === "si");
+  const r = (await c.pedir("cosa:grande")) as { texto: string };
+  assert.ok(vioAccept.includes("gzip"));
+  assert.equal(r.texto, "hola mundo ".repeat(1000));
+});
