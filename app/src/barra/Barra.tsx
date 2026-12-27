@@ -170,6 +170,7 @@ import { abrirAtajos } from "../paneles/Atajos";
 import { listaLista } from "../actualizando";
 import { useReinicio } from "../reinicio";
 import { huboCambio } from "../hilo/cambios";
+import { paginasLider } from "../hilo/paginas-lider";
 import { alLeerVista, vueltaInicial } from "../volver";
 import { copiarConAviso } from "../copiar";
 import { CuposRiel } from "./CuposRiel";
@@ -699,6 +700,7 @@ export function Barra() {
       if (!vivo) return;
       setListosLideres(true);
       setLideres(r.version === VERSION ? r.lideres : []);
+      if (r.version === VERSION) paginasLider.depurar([...r.lideres, ...(r.caidos ?? [])].map((l) => l.id));
       const cs = r.version === VERSION ? (r.caidos ?? []) : [];
       // Casi siempre los mismos (o ninguno): el arreglo de antes, para no rearmar el árbol.
       setCaidos((antes) => (JSON.stringify(antes) === JSON.stringify(cs) ? antes : cs));

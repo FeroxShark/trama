@@ -583,11 +583,12 @@ function sigueEn(ms: readonly Mensaje[], base: number, tanda: readonly Mensaje[]
   return m ? m.i + 1 : null;
 }
 
-/** Al pasar de una página parcial a índices reales (subir en un chat grande), corre `base` en la misma medida. */
-export function correrBase(sid: string, delta: number) {
+/** Al pasar de una página parcial a índices reales (subir en un chat grande), corre `base` en la misma medida. Si ya es más
+ * grande que `total` (lo que había en la página parcial) viene de la cola del main, que cuenta el archivo entero: no se toca. */
+export function correrBase(sid: string, delta: number, total: number) {
   if (!delta) return;
   const e = estados.get(sid);
-  if (!e || !e.baseSabida) return;
+  if (!e || !e.baseSabida || e.base > total) return;
   cambiar(sid, (x) => ({ ...x, base: Math.max(0, x.base + delta) }));
 }
 

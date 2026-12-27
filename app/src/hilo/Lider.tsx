@@ -130,7 +130,7 @@ import { DejadoTablero } from "./DejadoTablero";
 import { cartas, dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero-dejado.ts";
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import { aLaVista, anclarFondo, anotar, bajar, noLlena, seguir } from "./seguir";
-import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll, medirArriba, anclaDe, type Ancla } from "./scrollGuardado";
+import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll, medirArriba, anclaCorrida, anclaDe, type Ancla } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { useSeguir } from "./useSeguir";
 import { useChatEscritorio } from "./rueda-chat";
@@ -147,7 +147,7 @@ import { enPlano, llamadaDe, permisoClaro } from "./hoja-celular-logica";
 import { cerrarEstado } from "./estado-chat-abierto";
 import { imagenFija } from "../datos/fixtures";
 import { Adjuntos, Miniaturas, type ImagenMostrable } from "./Imagenes";
-import { anclaAnterior, anteponerPagina, aplicarImagenes, combinarPagina, paginasLider, type PaginaLider } from "./paginas-lider";
+import { anclaAnterior, anteponerPagina, aplicarImagenes, combinarPagina, paginasLider, sigueSirviendo, type PaginaLider } from "./paginas-lider";
 import { FichasSubida, subidas, TiraAdjuntos, useAdjuntar, useCelular, useSubidas } from "./Adjuntar";
 import { tareaDeCaja } from "./subidas";
 import { falta, medida, preparando } from "./adjuntar-logica";
@@ -823,9 +823,16 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           setError(null);
           setActualizando(false);
           scroll.current = seg.pegado ? { tipo: "fondo" } : null;
-          const { faltanImagenes } = combinarPagina(pagVista.current, r);
+          const antes = pagVista.current;
+          const { pagina, faltanImagenes, desplazamiento } = combinarPagina(antes, r);
+          if (antes && desplazamiento !== 0) {
+            // Los mensajes cambiaron de número (y de `key`): el que se está leyendo queda donde estaba.
+            const z = zona.current;
+            if (z && !seg.pegado) scroll.current = { tipo: "mantener", alFondo: z.scrollHeight - z.scrollTop, ancla: anclaCorrida(anclaDe(z), desplazamiento) };
+            correrBase(sid, desplazamiento, antes.total);
+          }
           setPag((p) => combinarPagina(p, r).pagina);
-          confirmar(sid, r.total, forzar, r.mensajes);
+          confirmar(sid, pagina.total, forzar, pagina.mensajes);
           transcriptLeido(sid, r);
           if (faltanImagenes) {
             void fuente.liderImagenes(sid, null, { n: 50 }).then(
@@ -898,11 +905,12 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     return fuente.liderConversacion(sid, pag.desde, opts).then(
       (r) => {
         pidiendo.current = false;
+        if (!sigueSirviendo(pag, pagVista.current)) return false;
         const z = zona.current;
-        scroll.current = z ? { tipo: "mantener", alFondo: z.scrollHeight - z.scrollTop, ancla: anclaDe(z) } : null;
         const { desplazamiento, faltanImagenes } = anteponerPagina(pag, r);
-        setPag((p) => (p ? anteponerPagina(p, r).pagina : p));
-        if (desplazamiento !== 0) correrBase(sid, desplazamiento);
+        scroll.current = z ? { tipo: "mantener", alFondo: z.scrollHeight - z.scrollTop, ancla: anclaCorrida(anclaDe(z), desplazamiento) } : null;
+        setPag((p) => (p && sigueSirviendo(pag, p) ? anteponerPagina(p, r).pagina : p));
+        if (desplazamiento !== 0) correrBase(sid, desplazamiento, pag.total);
         if (faltanImagenes) {
           void fuente.liderImagenes(sid, r.hasta, { n: Math.max(1, r.mensajes.length) }).then(
             (imgs) => {

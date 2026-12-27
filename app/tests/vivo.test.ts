@@ -54,7 +54,7 @@ Object.assign(globalThis, {
   },
 });
 
-const { comandoCrudo, confirmar, contestado, contestarPregunta, enCurso, enviado, enviadoDirecto, falloDirecto, lineasDelTurno, mensajesVistos, parando, pensandoAhora, quietoDesde, suscribir } = await import("../src/hilo/vivo.ts");
+const { comandoCrudo, confirmar, contestado, contestarPregunta, correrBase, enCurso, enviado, enviadoDirecto, falloDirecto, lineasDelTurno, mensajesVistos, parando, pensandoAhora, quietoDesde, suscribir } = await import("../src/hilo/vivo.ts");
 const { turnos } = await import("../src/hilo/turnos.ts");
 const { vivoDeMision } = await import("../src/paneles/mision-vivo.ts");
 const { tandasPendientes } = await import("../src/hilo/preguntas-logica.ts");
@@ -619,4 +619,14 @@ test("Misión no se entera del texto que llega: la misma foto con 100 pedazos, u
   soltar();
   // El panel no vuelve a suscribirse al estado entero.
   assert.doesNotMatch(readFileSync(path.join(import.meta.dirname, "../src/paneles/PanelMision.tsx"), "utf8"), /\benCurso\(/);
+});
+
+test("al pasar de la cola del transcript a los índices reales, la base del turno se corre; la que ya era real, no", () => {
+  enviado("base-cola", "hola", 60);
+  correrBase("base-cola", 940, 60);
+  assert.equal(enCurso("base-cola").base, 1000);
+  // La que mandó la cola del main ya cuenta el archivo entero.
+  enviado("base-real", "hola", 1000);
+  correrBase("base-real", 940, 60);
+  assert.equal(enCurso("base-real").base, 1000);
 });

@@ -87,6 +87,10 @@ export function anclaDe(z: HTMLElement): Ancla | null {
   return null;
 }
 
+/** La misma ancla cuando los mensajes se corrieron `d` lugares (la marca es `m` y el número del mensaje). */
+export const anclaCorrida = (a: Ancla | null, d: number): Ancla | null =>
+  a && d !== 0 && /^m\d+$/.test(a.k) ? { ...a, k: `m${Number(a.k.slice(1)) + d}` } : a;
+
 /** El elemento de esa ancla, si la conversación lo tiene armado. */
 function ubicar(z: HTMLElement, a: Ancla): Element | null {
   const m = z.querySelector(`.conv > i.k[data-k="${a.k}"]`);

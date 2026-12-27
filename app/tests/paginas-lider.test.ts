@@ -22,6 +22,7 @@ import {
   pesoDe,
   RECORDADOS,
   recortar,
+  sigueSirviendo,
   type PaginaLider,
 } from "../src/hilo/paginas-lider.ts";
 
@@ -355,4 +356,62 @@ test("el chat arranca con lo recordado y lo guarda al cambiar", () => {
   const lider = readFileSync(new URL("../src/hilo/Lider.tsx", import.meta.url), "utf8");
   assert.match(lider, /useState<Pagina \| null>\(\(\) => \(sid \? \(paginasLider\.ver\(sid, conDisco\) \?\? null\) : null\)\)/);
   assert.match(lider, /paginasLider\.poner\(sid, pag, conDisco\)/);
+});
+
+/** Los mensajes `a..b` del chat, contados con `d` de menos (como los cuenta la cola de un archivo grande). */
+const tramo = (a: number, b: number, d = 0) => Array.from({ length: b - a }, (_, k) => msg(a + k - d, { uuid: `u-${a + k}` }));
+const vistaDe = (r: RespuestaHilo) => combinarPagina(null, r).pagina;
+
+test("el motor soltó el archivo entero y contesta con la cola: lo que la persona subió a leer no se pierde", () => {
+  const vista = vistaDe(resp(tramo(800, 1000)));
+  const cola = resp(tramo(951, 1002, 940), { parcial: true, colaInicio: 4096 });
+  const { pagina: p, desplazamiento } = combinarPagina(vista, cola);
+  assert.equal(desplazamiento, 0);
+  assert.deepEqual([p.desde, p.total, p.mensajes.length, p.parcial], [800, 1002, 202, undefined]);
+  assert.ok(p.mensajes.every((m) => m.uuid === `u-${m.i}`));
+});
+
+test("de la cola a los índices reales: lo ya visto se corre y no se repite ni se pierde nada", () => {
+  const vista = vistaDe(resp(tramo(950, 1000, 940), { parcial: true, colaInicio: 4096 }));
+  const { pagina: p, desplazamiento: d } = combinarPagina(vista, resp(tramo(952, 1002)));
+  assert.equal(d, 940);
+  assert.deepEqual([p.desde, p.total, p.mensajes.length, p.parcial], [950, 1002, 52, undefined]);
+  assert.ok(p.mensajes.every((m) => m.uuid === `u-${m.i}`));
+});
+
+test("dos colas que empiezan en otro byte se suman por el mensaje que comparten; si el chat se acortó, no", () => {
+  const vista = vistaDe(resp(tramo(100, 150, 90), { parcial: true, colaInicio: 4096 }));
+  const p = combinarPagina(vista, resp(tramo(98, 152, 60), { parcial: true, colaInicio: 2048 })).pagina;
+  assert.deepEqual([p.desde, p.total, p.colaInicio], [10, 62, 4096]);
+  assert.ok(p.mensajes.every((m) => m.uuid === `u-${m.i + 90}`));
+  const corto = combinarPagina(vista, resp(tramo(90, 120, 60), { parcial: true, colaInicio: 2048 }));
+  assert.deepEqual([corto.pagina.mensajes.at(-1)!.uuid, corto.pagina.mensajes.length, corto.desplazamiento], ["u-119", 30, 0]);
+});
+
+test("una página anterior que llega cuando lo pintado ya se cuenta desde otro lado se descarta", () => {
+  const pedida = vistaDe(resp(tramo(950, 1000, 940), { parcial: true, colaInicio: 4096 }));
+  assert.equal(sigueSirviendo(pedida, combinarPagina(pedida, resp(tramo(951, 1001, 940), { parcial: true, colaInicio: 4096 })).pagina), true);
+  assert.equal(sigueSirviendo(pedida, combinarPagina(pedida, resp(tramo(952, 1002))).pagina), false);
+  assert.equal(sigueSirviendo(pedida, null), false);
+});
+
+test("las fotos que llegan contadas desde otro lado no van a parar a otro mensaje", () => {
+  const foto = [{ tipo: "image/png", datos: "AAA" }];
+  const ms = tramo(950, 960, 940);
+  const r = aplicarImagenes(ms, [{ i: 12, uuid: "u-955", imagenes: foto }]);
+  assert.deepEqual(r.filter((m) => m.imagenes).map((m) => m.uuid), ["u-955"]);
+  assert.equal(aplicarImagenes(ms, [{ i: 12, uuid: "u-12", imagenes: foto }]), ms);
+});
+
+test("un chat cerrado o borrado desde otro dispositivo sale del disco; con su máquina apagada, queda", () => {
+  const { mapa, storage } = discoFalso();
+  const a = crearAlmacenPaginas(storage);
+  for (const s of ["aca-1", "pc:queda", "pc:borrado", "otra:apagada"]) a.poner(s, pagina(2));
+  const quedan = () => Object.keys(JSON.parse(mapa.get(CLAVE_DISCO)!)).sort();
+  a.depurar([]);
+  assert.equal(quedan().length, 4);
+  a.depurar(["aca-1", "pc:queda"]);
+  assert.deepEqual(quedan(), ["aca-1", "otra:apagada", "pc:queda"]);
+  const barra = readFileSync(new URL("../src/barra/Barra.tsx", import.meta.url), "utf8");
+  assert.match(barra, /paginasLider\.depurar\(\[\.\.\.r\.lideres/);
 });

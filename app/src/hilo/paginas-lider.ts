@@ -88,7 +88,9 @@ export function aplicarImagenes(mensajes: Mensaje[], lista: readonly ImagenesDeM
   }
   let cambio = false;
   const out = mensajes.map((m) => {
-    const e = (m.uuid ? porUuid.get(m.uuid) : undefined) ?? porI.get(m.i);
+    // Por índice sólo si alguno no tiene `uuid`: las fotos pueden venir contadas desde otro lado que lo pintado.
+    const deI = porI.get(m.i);
+    const e = (m.uuid ? porUuid.get(m.uuid) : undefined) ?? (deI && (!deI.uuid || !m.uuid) ? deI : undefined);
     if (!e) return m;
     let imagenes = m.imagenes;
     let det = m.det;
@@ -231,8 +233,47 @@ export function empalma(
   return !!p && mismoEspacio(p, r) && r.desde <= p.total && r.total >= p.total;
 }
 
-/** Combina una página fresca (últimos mensajes) con lo que ya se veía, sin mezclar índices parciales ni conservar mensajes borrados. */
-export function combinarPagina(previa: PaginaLider | null, nueva: RespuestaHilo): { pagina: PaginaLider; faltanImagenes: boolean } {
+const correr = (ms: Mensaje[], d: number): Mensaje[] => (d === 0 ? ms : ms.map((m) => ({ ...m, i: m.i + d })));
+
+/**
+ * Lleva dos páginas contadas desde lugares distintos (la cola y el archivo entero, o dos colas) a los mismos índices, por un mensaje que
+ * esté en las dos. Pasa con el chat abierto: el motor suelta el archivo entero a los 10 minutos y vuelve a contestar con la cola; sin
+ * esto se perdía todo lo que la persona había subido a leer. Manda lo que ya se veía, salvo que lo nuevo traiga los índices reales: ahí
+ * lo de antes se corre en `desplazamiento`. `null`: no comparten ningún mensaje.
+ */
+function alinear(previa: PaginaLider, nueva: RespuestaHilo): { previa: PaginaLider; nueva: RespuestaHilo; desplazamiento: number } | null {
+  if (mismoEspacio(previa, nueva)) return { previa, nueva, desplazamiento: 0 };
+  const lugar = new Map(previa.mensajes.flatMap((m) => (m.uuid ? [[m.uuid, m.i] as const] : [])));
+  const comun = nueva.mensajes.findLast((m) => !!m.uuid && lugar.has(m.uuid));
+  if (!comun) return null;
+  const d = comun.i - lugar.get(comun.uuid!)!;
+  if (!nueva.parcial) {
+    if (previa.desde + d < 0) return null;
+    return {
+      previa: { ...previa, mensajes: correr(previa.mensajes, d), desde: previa.desde + d, total: previa.total + d, parcial: undefined, colaInicio: undefined },
+      nueva,
+      desplazamiento: d,
+    };
+  }
+  // Lo anterior a lo que ya se veía se descarta: se pide al subir, como siempre.
+  const mensajes = correr(nueva.mensajes, -d).filter((m) => m.i >= previa.desde);
+  return {
+    previa,
+    nueva: { ...nueva, mensajes, desde: Math.max(previa.desde, nueva.desde - d), hasta: nueva.hasta - d, total: nueva.total - d, parcial: previa.parcial, colaInicio: previa.colaInicio },
+    desplazamiento: 0,
+  };
+}
+
+/**
+ * Combina una página fresca (últimos mensajes) con lo que ya se veía, sin mezclar índices parciales ni conservar mensajes borrados.
+ * `desplazamiento`: cuánto se corrieron los índices de lo que ya se veía (0 casi siempre).
+ */
+export function combinarPagina(vista: PaginaLider | null, fresca: RespuestaHilo): { pagina: PaginaLider; faltanImagenes: boolean; desplazamiento: number } {
+  const a = vista ? alinear(vista, fresca) : null;
+  // Si no empalman (hueco, o el chat quedó más corto) lo nuevo va como vino.
+  const par = a && empalma(a.previa, a.nueva) ? a : null;
+  const previa = par?.previa ?? vista;
+  const nueva = par?.nueva ?? fresca;
   const mismo = !!previa && mismoEspacio(previa, nueva);
   const { mensajes: conImgs, faltan } = previa
     ? conservarImagenes(nueva.mensajes, previa.mensajes, mismo)
@@ -251,7 +292,7 @@ export function combinarPagina(previa: PaginaLider | null, nueva: RespuestaHilo)
     cacheDe: nueva.cacheDe,
     ...(nueva.parcial ? { parcial: true, ...(nueva.colaInicio !== undefined ? { colaInicio: nueva.colaInicio } : {}) } : {}),
   };
-  return { pagina, faltanImagenes: Boolean(nueva.imagenesPendientes) && faltan };
+  return { pagina, faltanImagenes: Boolean(nueva.imagenesPendientes) && faltan, desplazamiento: par?.desplazamiento ?? 0 };
 }
 
 /** Ancla del primer mensaje con `uuid` para pasar de índices parciales a reales al subir (`anterior`). */
@@ -263,6 +304,10 @@ export function anclaAnterior(pag: PaginaLider): { parcial: true; antesUuid?: st
     parcialTotal: pag.total,
   };
 }
+
+/** ¿La página anterior pedida cuando se veía `pedida` todavía va delante de `actual`? Mientras viajaba pudo cambiar desde dónde se cuenta. */
+export const sigueSirviendo = (pedida: PaginaLider, actual: PaginaLider | null): boolean =>
+  !!actual && mismoEspacio(pedida, actual) && actual.desde === pedida.desde;
 
 /** Antepone una página anterior (`anterior()`), aplicando `desplazamiento` si se pasó de lectura parcial a completa. */
 export function anteponerPagina(previa: PaginaLider, anterior: RespuestaHilo): { pagina: PaginaLider; desplazamiento: number; faltanImagenes: boolean } {
@@ -341,6 +386,8 @@ export function crearAlmacenPaginas(storage: Almacenamiento | null = null, maxBy
   const mem = recientes<PaginaLider>(8, 1200, pesoDe);
   const oyentes = new Map<string, Set<() => void>>();
   const abiertos = new Map<string, number>();
+  let ultimaLista: string | null = null;
+  const maquinaDe = (sid: string) => sid.slice(0, Math.max(0, sid.indexOf(":")));
 
   const leerDisco = (): Disco => {
     if (!storage) return {};
@@ -458,6 +505,24 @@ export function crearAlmacenPaginas(storage: Almacenamiento | null = null, maxBy
       mem.poner(sid, limpia);
       if (conDisco) guardarDisco(sid, limpia);
       avisar(sid);
+    },
+    /**
+     * Saca del disco los chats que ya no están abiertos: los que se cerraron o borraron desde otro dispositivo. De una máquina de la que
+     * no llegó ninguno (apagada, o la lista todavía a medias) no se toca nada.
+     */
+    depurar(abiertosAhora: readonly string[]): void {
+      const lista = [...new Set(abiertosAhora)].sort();
+      const firma = lista.join("\n");
+      // La lista de chats avisa seguido y casi siempre son los mismos: sólo entonces se lee el disco.
+      if (firma === ultimaLista) return;
+      ultimaLista = firma;
+      const vivos = new Set(lista);
+      const maquinas = new Set(lista.map(maquinaDe));
+      const mapa = leerDisco();
+      const sobran = Object.keys(mapa).filter((k) => !vivos.has(k) && maquinas.has(maquinaDe(k)));
+      if (!sobran.length) return;
+      for (const k of sobran) delete mapa[k];
+      escribirDisco(mapa);
     },
     /** Saca un chat de la RAM y del disco (al cerrarlo o borrarlo no deja copia en localStorage). */
     olvidar(sid: string): void {

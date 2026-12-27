@@ -19,7 +19,7 @@ registerHooks({
   },
 });
 
-const { anotarScroll, faltaLlegar, fotoScrolls, guardarAncla, ponerScrolls, restaurarScroll, retomarScroll, soltarScroll } = await import("../src/hilo/scrollGuardado.ts");
+const { anclaCorrida, anotarScroll, faltaLlegar, fotoScrolls, guardarAncla, ponerScrolls, restaurarScroll, retomarScroll, soltarScroll } = await import("../src/hilo/scrollGuardado.ts");
 const { alHaberCambios } = await import("../src/hilo/cambios.ts");
 const { seguidor } = await import("../src/hilo/seguir.ts");
 type Zona = import("../src/hilo/seguir.ts").Zona;
@@ -127,4 +127,11 @@ test("al irse pegado al fondo (aunque algo creciendo abajo lo deje a un renglón
   assert.equal(fotoScrolls().w, undefined, "no queda un punto a un renglón del final");
   retomarScroll("w");
   assert.equal(fotoScrolls().w, undefined, "y al volver no hay nada que aplicar: va al fondo");
+});
+
+test("si los mensajes cambian de número, el ancla sigue apuntando al que se estaba leyendo", () => {
+  assert.deepEqual(anclaCorrida({ k: "m20", n: 1, y: -4 }, 940), { k: "m960", n: 1, y: -4 });
+  const otra = { k: "final", n: 0, y: 0 };
+  assert.equal(anclaCorrida(otra, 940), otra);
+  assert.equal(anclaCorrida(null, 940), null);
 });
