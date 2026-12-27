@@ -188,6 +188,25 @@ function afirmarFondo(z: HTMLElement, s: Seguidor, clave: string) {
   requestAnimationFrame(paso);
 }
 
+/**
+ * Recién antepuesta una página, antes de compensar: los mensajes nuevos que quedan cerca se miden ya, y no al dibujarse. Con
+ * `content-visibility` cuentan un alto estimado y al corregirlo corren lo que se está leyendo (el anclaje del navegador no
+ * siempre alcanza cuando el chat se desplaza fuera del hilo principal). Así el scroll se acomoda una sola vez, sin volver a
+ * tocarlo después: corregirlo en cuadros siguientes tiraba hacia atrás de quien seguía desplazándose.
+ */
+export function medirArriba(z: HTMLElement, a: Ancla | null) {
+  const desde = a && z.clientHeight ? ubicar(z, a) : null;
+  const medidos: HTMLElement[] = [];
+  for (let x = desde?.previousElementSibling, alto = 0; x && alto < 2 * z.clientHeight; x = x.previousElementSibling) {
+    const m = x as HTMLElement;
+    m.style.contentVisibility = "visible";
+    alto += m.offsetHeight;
+    medidos.push(m);
+  }
+  // Dos cuadros: el navegador ya se guardó cuánto mide cada uno (`contain-intrinsic-size: auto`).
+  if (medidos.length) requestAnimationFrame(() => requestAnimationFrame(() => medidos.forEach((m) => (m.style.contentVisibility = ""))));
+}
+
 /** A cuánto del borde de arriba queda el mensaje al que se salta (px). */
 export const AIRE_SALTO = 28;
 
