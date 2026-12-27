@@ -585,7 +585,8 @@ if (DEJAR) {
 }
 const [corto, largo] = [cortos[REP - 1], largos[REP - 1]];
 // Primero los workers: con la ventana recién abierta y antes de que los demás gestos cambien qué se ve en la lista.
-if (CARGA) for (let i = 0; i < CARGA; i++) bajar.push(spawn(process.execPath, ["-e", "for(;;);"], { stdio: "ignore", windowsHide: true, env: { PATH: env.PATH, HOME: home } }));
+// Con `nice`, para no dejar sin máquina a lo demás que corre.
+if (CARGA) for (let i = 0; i < CARGA; i++) { const g = spawn(process.execPath, ["-e", "for(;;);"], { stdio: "ignore", windowsHide: true, env: { PATH: env.PATH, HOME: home } }); os.setPriority(g.pid, 5); bajar.push(g); }
 const abrirWorker = (accion, w) =>
   medir(accion, `() => { const z = window.__visible(".wk, .conv-zona"); return !!z && z.textContent.includes(${JSON.stringify(w.marca)}); }`, () => clic(`[data-fila="${w.id}"] .wbtn`, ENCIMA));
 await parte("workers", async () => {
