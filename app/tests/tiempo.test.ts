@@ -103,13 +103,13 @@ test("lo que espera cupo: a qué hora sigue, con el día si es el semanal; pasad
   const a = new Date(2026, 11, 22, 6, 0).getTime() / 1000;
   const hoy = pintorEsperaCupo(new Date(2026, 11, 22, 8, 0).getTime() / 1000);
   const viernes = pintorEsperaCupo(new Date(2026, 11, 25, 8, 0).getTime() / 1000);
-  assert.equal(viernes(a).texto, "Waiting for quota, resumes on Fri 25 at 08:00 AM");
+  assert.equal(viernes(a).texto, "Queued, back on Fri 25 at 08:00 AM");
   cambiarIdioma("es");
   try {
-    assert.equal(hoy(a).texto, "Espera cupo, sigue a las 08:00");
+    assert.equal(hoy(a).texto, "En cola, vuelve a las 08:00");
     assert.equal(hoy(a).en, 2 * HORA, "se repinta a la hora");
     assert.equal(hoy(a + 2 * HORA).texto, "Volvió el cupo, sigue cuando haya lugar");
-    assert.equal(viernes(a).texto, "Espera cupo, sigue el vie 25 a las 08:00");
+    assert.equal(viernes(a).texto, "En cola, vuelve el vie 25 a las 08:00");
   } finally {
     cambiarIdioma("en");
   }

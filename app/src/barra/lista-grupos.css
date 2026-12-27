@@ -166,6 +166,9 @@
 .gl .lp-fila .lp-abrir {
   display: flex;
   min-height: 2rem;
+  /* El de un chat sin líder es también `.wbtn` (columna y centrado con el dedo): acá va en renglón, como los demás. */
+  flex-direction: row;
+  justify-content: flex-start;
   align-items: center;
   gap: var(--esp-2);
   padding: var(--esp-1) var(--esp-2);

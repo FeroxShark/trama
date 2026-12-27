@@ -46,6 +46,8 @@ export type Rama = {
    */
   muertos?: string[];
   idos?: string[];
+  /** Los suyos que fallaron, apartados en su línea «N fallaron» (`sin-terminar.ts`). */
+  fallidos?: Item[];
 };
 
 /**

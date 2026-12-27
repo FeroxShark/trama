@@ -84,7 +84,7 @@ export const Fila = memo(function Fila({ ref, h, estado, apagada, cursor, activa
   // En la computadora, un worker adentro de su chat es el renglón de «Calientes»: estado, nombre, ícono del modelo y tiempo.
   const renglon = !useAngosto() && !!h.jefe_id;
   const marcaM = renglon ? marcaModelo(h.modelo, h.effort) : null;
-  const corre = estado === "trabajando" && !h.en_cola;
+  const corre = estado === "trabajando" && !h.en_cola && typeof h.espera_cupo !== "number";
   // Sin noticias de su máquina se muestra lo guardado, sin animarlo como si corriera.
   const enVivo = corre && (remoto?.abre ?? true);
   // Compactando su contexto (la marca del hook): las hojas en vez del glifo, y desde cuándo.

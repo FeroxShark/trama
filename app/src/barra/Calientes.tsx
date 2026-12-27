@@ -15,6 +15,8 @@ import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import type { Pintor } from "../reloj";
 import { Girando } from "../ui/Girando";
+import { Fallidos, Iguales } from "./SinTerminar";
+import { juntar } from "./sin-terminar";
 import { IcCelular } from "../ui/iconos";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { proximoVencimiento } from "./activas";
@@ -182,9 +184,12 @@ export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, lider
         <div className="cal-sueltos">
           <h4 className="cal-cab">{tr("calientes.sinLider")}</h4>
           <ul className="cal-wlista">
-            {sueltos.map(({ item, proyecto }) => (
-              <Worker key={item.h.id} it={item} proyecto={nombreDe(proyecto)} abierto={workerAbierto === item.h.id} cursor={cursor === item.h.id} alAbrir={alAbrirWorker} acciones={accionesSuelta} />
-            ))}
+            {juntar(sueltos, (x) => x.item).map((j) => {
+              const filas = j.de.map(({ item, proyecto }) => (
+                <Worker key={item.h.id} it={item} proyecto={nombreDe(proyecto)} abierto={workerAbierto === item.h.id} cursor={cursor === item.h.id} alAbrir={alAbrirWorker} acciones={accionesSuelta} />
+              ));
+              return j.de.length === 1 ? filas : <Iguales key={j.clave} titulo={j.titulo} items={j.de.map((x) => x.item)}>{filas}</Iguales>;
+            })}
           </ul>
         </div>
       ) : null}
@@ -279,6 +284,7 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
         </span>
       </button>
       <Workers titulo={titulo} workers={c.workers} plegada={plegada} alPlegar={() => alPlegar(l.id)} workerAbierto={workerAbierto} cursor={cursor} alAbrirWorker={alAbrirWorker} />
+      <Fallidos sid={l.id} />
     </li>
   );
 });

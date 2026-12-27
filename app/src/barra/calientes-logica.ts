@@ -58,7 +58,7 @@ export function calientesDe(carpetas: readonly Carpeta[], ahora: number): Calien
       const l = r.lider;
       if (!l || visto.has(l.id)) continue;
       visto.add(l.id);
-      const vivos = r.vivas.filter((it) => workerVivo({ estado: it.estado, en_cola: it.h.en_cola })).length;
+      const vivos = r.vivas.filter((it) => workerVivo({ estado: it.estado, en_cola: it.h.en_cola, espera_cupo: it.h.espera_cupo })).length;
       const calor = calorChat(l, vivos, ahora);
       if (calor) out.push({ lider: l, proyecto: c.proyecto, ...calor, workers: r.vivas });
     }

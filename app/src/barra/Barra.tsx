@@ -10,6 +10,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useContext,
   useMemo,
   useRef,
   useState,
@@ -53,7 +54,7 @@ import { enviado } from "../hilo/vivo";
 import type { LiderAviso } from "../datos/avisar";
 import { modeloDeInicio, type LiderDe } from "../datos/iniciar";
 import { armarMensaje, armarProyectos, sumarAlBorrador, tocadas } from "../datos/pendientes";
-import { ELEGIDO_FRIO, FRIA, PROYECTO_FRIO } from "../datos/fixtures-celular";
+import { ELEGIDO_FRIO, FRIA, MUERTOS, PROYECTO_FRIO, PROYECTO_MUERTOS } from "../datos/fixtures-celular";
 import { tableroFijo } from "../datos/fixtures-tablero";
 import { validar } from "../datos/tablero";
 import { muestraTocada } from "../datos/tocado";
@@ -152,6 +153,8 @@ import { calientesDe, entradasCalientes, sinCalientes, sinSueltos, sueltosCalien
 import { DeslizarChats } from "./deslizar-chats";
 import { contextoDeslizar, entradasFirma, firmaTexto } from "./deslizar-chats-logica";
 import { ResumenWorkers } from "./ResumenWorkers";
+import { apartar, SIN_APARTAR } from "./sin-terminar";
+import { Fallidos, SinTerminar, SinTerminarCtx, type Pliegues } from "./SinTerminar";
 import { armarArchivados, buscarArchivados, claveWorkers, fallosVencidos, idsALaVista, resumenWorkers, retener, sePliegan, type Archivado } from "./lista-logica";
 import { proximoVencimientoFallo } from "./fallos-vista";
 import { registrarFoco, useFocoVentana } from "./ventana-foco";
@@ -331,10 +334,13 @@ function ramaDe(a: DatosArbol, sid: string): Rama | null {
   return null;
 }
 
+/** Cuánto se puede deshacer un «Quitar todos». */
+const PLAZO_DESHACER_MS = 8000;
+
 /** El Settle de un líder a la vista: `null` si no puede (responde o tiene workers vivos), si no las ramas sin integrar. */
 function settleDe(r: Rama | null): number | null {
   if (!r?.lider) return null;
-  const s = settleLider(r.lider, [...r.vivas, ...r.viejas]);
+  const s = settleLider(r.lider, [...r.vivas, ...r.viejas, ...(r.fallidos ?? [])]);
   return s.puede ? s.ramas : null;
 }
 
@@ -773,7 +779,7 @@ export function Barra() {
   const porPrioridad = prioridadPrendida(nombres.orden);
   // Los workers que siguen en marcha: un líder con alguno es de "Activas", y su proyecto flota aunque no tenga líder caliente.
   const trabajadores = useMemo<Trabajador[]>(
-    () => todos.map((h) => ({ jefe_id: h.jefe_id ?? null, proyecto: dondeSeVe(h.proyecto, reemplazos), vivo: workerVivo({ estado: estadoVisto(h, optimista.get(h.id)), en_cola: h.en_cola }) })).filter((w) => w.vivo),
+    () => todos.map((h) => ({ jefe_id: h.jefe_id ?? null, proyecto: dondeSeVe(h.proyecto, reemplazos), vivo: workerVivo({ estado: estadoVisto(h, optimista.get(h.id)), en_cola: h.en_cola, espera_cupo: h.espera_cupo }) })).filter((w) => w.vivo),
     [todos, optimista, reemplazos],
   );
   // Cuántas veces se movió un chat desde la última calma: mientras no es 0, la lista no se congela (`diferir`).
@@ -842,14 +848,21 @@ export function Barra() {
   const ordenVisto = useRef(nombres.orden);
   /** La carpeta de la barra de un líder (la elegida a mano o la que le tocó), `undefined` si está en la general. Para liderCreado. */
   const carpetaDeLider = useRef<(sid: string) => string | undefined>(() => undefined);
-  const arbol = useMemo(() => {
-    const a = aRiel(plegarTerminados(arbolBruto), resueltosParaFilas);
+  // Lo que no terminó y no pide nada sale de la vista (`sin-terminar.ts`). Buscando no se aparta: los resultados van enteros.
+  const fallosDeLider = useMemo(() => {
+    if (pendienteAbierto === null || !resueltos.has(pendienteAbierto)) return resueltos;
+    return new Set([...resueltos].filter((id) => id !== pendienteAbierto));
+  }, [resueltos, pendienteAbierto]);
+  const [arbol, apartados] = useMemo(() => {
+    const entero = aRiel(plegarTerminados(arbolBruto), resueltosParaFilas);
+    const aparte = buscando ? null : apartar(entero, fallosDeLider);
+    const a = aparte?.arbol ?? entero;
     const ordenAnterior = ordenVisto.current;
     ordenVisto.current = nombres.orden;
-    if (!porPrioridad || buscando) return a;
+    if (!porPrioridad || buscando) return [a, aparte ?? SIN_APARTAR] as const;
     ordenProyectos.current = actualizarOrdenProyectos(ordenProyectos.current, a.carpetas, congelada, ordenAnterior, nombres.orden, resueltosLista);
-    return { ...a, carpetas: segunLista(a.carpetas, ordenProyectos.current) };
-  }, [arbolBruto, resueltosLista, resueltosParaFilas, porPrioridad, buscando, congelada, nombres.orden]);
+    return [{ ...a, carpetas: segunLista(a.carpetas, ordenProyectos.current) }, aparte ?? SIN_APARTAR] as const;
+  }, [arbolBruto, resueltosLista, resueltosParaFilas, fallosDeLider, porPrioridad, buscando, congelada, nombres.orden]);
   carpetaDeLider.current = (sid) => {
     const p = nombres.proyectos[sid] ?? arbol.lideres.get(sid)?.proyecto;
     return p && p !== GENERAL ? p : undefined;
@@ -988,8 +1001,9 @@ export function Barra() {
     return armarGrupos({
       calientes, sueltos, frias: entradasPlana, proyectos, manual: nombres.orden.carpetas, lideres: nombres.orden.lideres,
       otros: verVigente ? undefined : (p) => (porCarpetaCC.get(p)?.length ?? 0) + (archivados.get(p)?.length ?? 0),
+      noTerminados: verVigente ? undefined : (p) => apartados.porProyecto.get(p)?.length ?? 0,
     });
-  }, [plano, bandeja, porNombre, nombreDeTira, calientes, sueltos, entradasPlana, nombres.orden, verVigente, porCarpetaCC, archivados]);
+  }, [plano, bandeja, porNombre, nombreDeTira, calientes, sueltos, entradasPlana, nombres.orden, verVigente, porCarpetaCC, archivados, apartados]);
   const grupoAbierto = (p: string) => !!verVigente || aperturas.get(claveGrupo(p)) === true;
   const ordenDibujado = [...vivos, ...demas].map((g) => g.proyecto);
   const manual = hayOrdenManual(nombres.orden);
@@ -1344,7 +1358,7 @@ export function Barra() {
       const { hilos, arbol, maquinas } = ultimo.current;
       const r = ramaDe(arbol, sid);
       if (!r?.lider) return;
-      const s = settleLider(r.lider, [...r.vivas, ...r.viejas]);
+      const s = settleLider(r.lider, [...r.vivas, ...r.viejas, ...(r.fallidos ?? [])]);
       if (!s.puede) return;
       // Lo que está en una máquina a la que no se le puede pedir nada queda como está.
       const archivar = s.archivar.filter((id) => !hilos?.some((h) => h.id === id && sinMando(h, maquinas)));
@@ -1924,6 +1938,12 @@ export function Barra() {
       setAperturas(new Map([[claveGrupo(PROYECTO_FRIO), true]]));
       setPliegues(new Set([claveWorkers(ELEGIDO_FRIO)]));
       setActiva(LIDER + ELEGIDO_FRIO);
+    } else if (celu && MUERTOS) {
+      setAperturas(new Map([[claveGrupo(PROYECTO_MUERTOS), true]]));
+      // `abierto` despliega los renglones; `quitados` además toca «Quitar todos».
+      const tocar = (css: string) => lista.current?.querySelectorAll<HTMLElement>(css).forEach((el) => el.click());
+      if (/abierto|quitados/.test(MODO.variante ?? "")) setTimeout(() => tocar(".st-tog"), 700);
+      if (MODO.variante?.includes("quitados")) setTimeout(() => tocar(".st-quitar"), 1100);
     } else if (celu && !MODO.variante?.includes("sin-abrir")) setActiva(`${LIDER}s-act-${celu === "pregunta" ? "c1" : "c2"}`);
     if (celu === "mision") setConsumo(true);
     if (c === "arrancando") setActiva(ARRANCANDO.id);
@@ -2474,6 +2494,31 @@ export function Barra() {
 
   const copiar = (id: string) => void copiarConAviso(id);
 
+  // «Quitar todos»: salen de la vista ya y se archivan al vencer el plazo de «Deshacer» (`pa` no tiene cómo desarchivar).
+  const [porQuitar, setPorQuitar] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
+  const plazos = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const archivarQuitados = useRef((_ids: readonly string[]) => {});
+  archivarQuitados.current = (ids) => {
+    for (const id of ids) {
+      const h = ultimo.current.hilos?.find((x) => x.id === id);
+      if (h) borrarWorker(h);
+    }
+  };
+  const soltarPlazo = (proyecto: string) => {
+    clearTimeout(plazos.current.get(proyecto));
+    plazos.current.delete(proyecto);
+    setPorQuitar((m) => new Map([...m].filter(([p]) => p !== proyecto)));
+  };
+  const quitarTodos = (proyecto: string, items: readonly Item[]) => {
+    const ids = [...(porQuitar.get(proyecto) ?? []), ...items.filter((it) => !sinMando(it.h, ultimo.current.maquinas)).map((it) => it.h.id)];
+    soltarPlazo(proyecto);
+    setPorQuitar((m) => new Map(m).set(proyecto, ids));
+    plazos.current.set(proyecto, setTimeout(() => {
+      archivarQuitados.current(ids);
+      soltarPlazo(proyecto);
+    }, PLAZO_DESHACER_MS));
+  };
+
   const hacer = (m: MenuAbierto, o: Opcion) => {
     const { hilos, optimista, arbol } = ultimo.current;
     const listo = () => {
@@ -2730,6 +2775,19 @@ export function Barra() {
         <CerrarLider l={l} alCerrar={cerrarLider} className="mini" />
       </Acciones>
     ) : null;
+  };
+
+  const plegados: Pliegues = {
+    porProyecto: verVigente ? SIN_APARTAR.porProyecto : apartados.porProyecto,
+    porLider: verVigente ? SIN_APARTAR.porLider : apartados.porLider,
+    porQuitar: new Set([...porQuitar.values()].flat()),
+    errores,
+    abierto: activa,
+    cursor,
+    alAbrir: abrir,
+    acciones: botonesWorker,
+    alQuitar: quitarTodos,
+    alDeshacer: soltarPlazo,
   };
 
   const controlAcople = useMemo<UseAcople>(
@@ -3271,6 +3329,7 @@ export function Barra() {
 
   return (
     <SubAbierto value={subAbierto}>
+    <SinTerminarCtx value={plegados}>
     <MotionConfig reducedMotion="user">
       <div
         ref={raiz}
@@ -3456,6 +3515,7 @@ export function Barra() {
         </Suspense>
       ) : null}
     </MotionConfig>
+    </SinTerminarCtx>
     </SubAbierto>
   );
 }
@@ -3556,7 +3616,8 @@ export function Carpeta({
   const hayMas = g.espera.length + g.dormidos.length > QUIETOS_VISTA;
   const { estado, corriendo, detalle, desde } = ficha;
   const tiempo = useMemo(() => desde > 0 && estado !== "pide" ? (estado === "corre" ? pintorDura(desde) : pintorEdad(desde)) : null, [desde, estado]);
-  const hilos = hilosCarpeta(g) + claude.length + archivados.length;
+  const noTerminados = useContext(SinTerminarCtx).porProyecto.get(g.proyecto)?.length ?? 0;
+  const hilos = hilosCarpeta(g) + claude.length + archivados.length + noTerminados;
   // Si no hay nada que dibujar, el historial y el orden no se pierden con la carpeta.
   if (!hilos && !ficha.apagado) return controles ? <div className="resumen">{controles}</div> : null;
   const cuenta = ficha.apagado ? tr("barra.sinResultados") : tr(hilos === 1 ? "barra.nHilos1" : "barra.nHilosN", { n: cuentaCorta(hilos) });
@@ -3645,7 +3706,7 @@ export function Carpeta({
             transition={{ duration: 0.12 }}
           >
             <AnimatePresence mode="popLayout" initial={false}>
-              {!visibles.length && !claude.length && !archivados.length ? (
+              {!visibles.length && !claude.length && !archivados.length && !noTerminados ? (
                 <div key="vacio" className="lista-aviso">{tr("barra.nadaActivo")}</div>
               ) : null}
               {(visibles.length > tope ? visibles.slice(0, tope) : visibles).map(({ r, tipo }) => (
@@ -3666,6 +3727,7 @@ export function Carpeta({
                   resueltos={resueltos}
                 />
               ))}
+              {noTerminados && !filtrando ? <SinTerminar key="sin-terminar" proyecto={g.proyecto} /> : null}
               {claude.length ? (
                 <ClaudeCode
                   key="claude-code"
@@ -3763,7 +3825,7 @@ function Arbol({ ref, r, grupo, activo, alAbrirLider, alCerrarLider, alSettleLid
   // Carpeta sólo trae la rama «sin jefe» cuando tiene filas a la vista. Los huérfanos cuelgan sin cabecera.
   const viejas = terminadosVisibles(r, conTerminados);
   const n = viejas.length;
-  const vivos = useMemo(() => r.vivas.filter((it) => workerVivo({ estado: it.estado, en_cola: it.h.en_cola })).length, [r.vivas]);
+  const vivos = useMemo(() => r.vivas.filter((it) => workerVivo({ estado: it.estado, en_cola: it.h.en_cola, espera_cupo: it.h.espera_cupo })).length, [r.vivas]);
   const pliegue = n > 0;
   const lider = r.tipo === "lider";
   return (
@@ -3793,6 +3855,7 @@ function Arbol({ ref, r, grupo, activo, alAbrirLider, alCerrarLider, alSettleLid
         />
       ) : null}
       {proyecto}
+      {r.lider ? <Fallidos sid={r.lider.id} /> : null}
       {r.lider ? <Subagentes sid={r.lider.id} conTerminados={conTerminados} /> : null}
       {r.tipo === "sinjefe" ? <p className="sin-lider">{tr("barra.sinJefe")}</p> : null}
       <ul className="ramas">

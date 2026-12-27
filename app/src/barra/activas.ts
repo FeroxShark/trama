@@ -45,7 +45,9 @@ export function vigenciaEnReposo(l: EnReposo, ahora: number) {
 }
 
 /** Un worker que sigue en marcha: trabaja, está trabado o espera en la cola. */
-export const workerVivo = (h: { estado: string; en_cola?: boolean }): boolean => h.estado === "trabajando" || h.estado === "colgado" || !!h.en_cola;
+export const workerVivo = (h: { estado: string; en_cola?: boolean; espera_cupo?: number | null }): boolean =>
+  // Lo que espera cupo no trabaja: su líder no gira por él.
+  typeof h.espera_cupo !== "number" && (h.estado === "trabajando" || h.estado === "colgado" || !!h.en_cola);
 
 /** El calor de un líder, o `null` si está frío. `trabajan`: cuántos workers suyos están vivos. */
 export function calorLider(l: EnReposo & Pick<DeLider, "espera" | "pide" | "ocupado" | "subagentes">, trabajan: number, ahora: number): Calor | null {

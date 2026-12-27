@@ -17,6 +17,7 @@ export type Grupo = {
   frias: EntradaPlana[];
   /** Sus conversaciones de Claude Code y archivados: van al final, con el grupo abierto. */
   otros: number;
+  noTerminados?: number;
 };
 
 type Entrada = {
@@ -29,12 +30,14 @@ type Entrada = {
   manual?: readonly string[];
   lideres?: Readonly<Record<string, readonly string[]>>;
   otros?: (proyecto: string) => number;
+  /** Cuántos no terminaron (`sin-terminar.ts`): un proyecto con sólo eso también se ve. */
+  noTerminados?: (proyecto: string) => number;
 };
 
 /** Los proyectos con algo caliente (por urgencia de su primer chat) y los demás. Lo puesto a mano manda en las dos partes; el home, primero. */
-export function armarGrupos({ calientes, sueltos, frias, proyectos, manual = [], lideres = {}, otros = () => 0 }: Entrada): { vivos: Grupo[]; demas: Grupo[] } {
+export function armarGrupos({ calientes, sueltos, frias, proyectos, manual = [], lideres = {}, otros = () => 0, noTerminados = () => 0 }: Entrada): { vivos: Grupo[]; demas: Grupo[] } {
   const grupos = new Map<string, Grupo>();
-  const de = (p: string) => grupos.get(p) ?? grupos.set(p, { proyecto: p, calientes: [], sueltos: [], frias: [], otros: otros(p) }).get(p)!;
+  const de = (p: string) => grupos.get(p) ?? grupos.set(p, { proyecto: p, calientes: [], sueltos: [], frias: [], otros: otros(p), ...(noTerminados(p) ? { noTerminados: noTerminados(p) } : null) }).get(p)!;
   for (const c of calientes) de(c.proyecto).calientes.push(c);
   for (const s of sueltos) de(s.proyecto).sueltos.push(s);
   const vivos = [...grupos.values()];
@@ -42,7 +45,7 @@ export function armarGrupos({ calientes, sueltos, frias, proyectos, manual = [],
   for (const p of proyectos) de(p);
   const lugar = new Map(proyectos.map((p, i) => [p, i]));
   const conVida = new Set(vivos);
-  const demas = [...grupos.values()].filter((g) => !conVida.has(g) && (g.frias.length > 0 || g.otros > 0));
+  const demas = [...grupos.values()].filter((g) => !conVida.has(g) && (g.frias.length > 0 || g.otros > 0 || !!g.noTerminados));
   const defecto = new Map([...vivos, ...demas.sort((a, b) => (lugar.get(a.proyecto) ?? Infinity) - (lugar.get(b.proyecto) ?? Infinity))].map((g, i) => [g, i]));
   const comparar = porManual(manual, (g: Grupo) => g.proyecto, (a, b) => defecto.get(a)! - defecto.get(b)!);
   const conCasa = (a: Grupo, b: Grupo) => (manual.length ? Number(b.proyecto === GENERAL) - Number(a.proyecto === GENERAL) : 0) || comparar(a, b);

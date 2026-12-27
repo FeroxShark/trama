@@ -22,6 +22,8 @@ import { OTRAS } from "./claude-code";
 import { cuentaCorta } from "./cuenta";
 import { esLaAbierta, friasVisibles, ocultoDe, type Grupo } from "./grupos-logica";
 import { RenglonLider, RenglonSuelto } from "./ListaPlana";
+import { Fallidos, Iguales, SinTerminar } from "./SinTerminar";
+import { juntar } from "./sin-terminar";
 import type { EntradaPlana } from "./lista-plana-logica";
 import { nombreMaquina, useMaquinas } from "../maquinas";
 import { latir } from "./latido";
@@ -130,7 +132,7 @@ function GrupoProyecto({ g, vivo, p }: { g: Grupo; vivo: boolean; p: Props }) {
   const abierto = p.abierto(g.proyecto);
   const frias = friasVisibles(g, abierto, p.activa);
   const resto = g.frias.length - frias.length;
-  const pliega = !p.fijo && (g.frias.length > 0 || g.otros > 0);
+  const pliega = !p.fijo && (g.frias.length > 0 || g.otros > 0 || !!g.noTerminados);
   const o = ocultoDe(abierto ? [] : g.frias.filter((e) => !frias.includes(e)), p);
   // Lo más urgente con su palabra; lo demás, con ícono y número. El lector de pantalla oye todo.
   const senales = [
@@ -187,7 +189,7 @@ function GrupoProyecto({ g, vivo, p }: { g: Grupo; vivo: boolean; p: Props }) {
           {vivo ? <span className="gl-mas">{mas}</span> : (
             <>
               {!senales.length && cuando ? <Reloj className="gl-mas" pintor={cuando} /> : null}
-              <span className="gl-n">{cuentaCorta(cuenta)}</span>
+              {cuenta ? <span className="gl-n">{cuentaCorta(cuenta)}</span> : null}
             </>
           )}
           {pliega ? <ChevronRight className="gl-flecha" size={15} strokeWidth={2} aria-hidden="true" /> : null}
@@ -202,12 +204,16 @@ function GrupoProyecto({ g, vivo, p }: { g: Grupo; vivo: boolean; p: Props }) {
       ) : null}
       {g.sueltos.length ? (
         <ul className="cal-wlista gl-sueltos" aria-label={tr("calientes.sinLider")}>
-          {g.sueltos.map(({ item }) => (
-            <Worker key={item.h.id} it={item} proyecto={nombre} unRenglon={!angosto && p.activa !== item.h.id} abierto={p.activa === item.h.id} cursor={p.cursor === item.h.id} alAbrir={p.alAbrirWorker} acciones={p.accionesSuelta} />
-          ))}
+          {juntar(g.sueltos, (s) => s.item).map((j) => {
+            const filas = j.de.map(({ item }) => (
+              <Worker key={item.h.id} it={item} proyecto={nombre} unRenglon={!angosto && p.activa !== item.h.id} abierto={p.activa === item.h.id} cursor={p.cursor === item.h.id} alAbrir={p.alAbrirWorker} acciones={p.accionesSuelta} />
+            ));
+            return j.de.length === 1 ? filas : <Iguales key={j.clave} titulo={j.titulo} items={j.de.map((s) => s.item)}>{filas}</Iguales>;
+          })}
         </ul>
       ) : null}
-      {frias.length ? <ul className="lp-lista">{frias.map((e) => <Frio key={e.clave} e={e} nombre={nombre} p={p} />)}</ul> : null}
+      {frias.length ? <ul className="lp-lista">{frios(frias, nombre, p)}</ul> : null}
+      {abierto ? <SinTerminar proyecto={g.proyecto} /> : null}
       {abierto && g.otros > 0 && !p.fijo ? <div className="gl-otros">{p.otros(g.proyecto)}</div> : null}
       {conMenu && menu ? (
         <MenuProyecto
@@ -260,6 +266,7 @@ const Vivo = memo(function Vivo({ c, elegida, plegada, mueve, workerAbierto, cur
         <Renglon c={c} titulo={titulo} elegida={elegida} pintor={pintor} celu={celu} alAbrir={alAbrirLider} />
       )}
       <Workers titulo={titulo} workers={c.workers} plegada={plegada} alPlegar={() => alPlegar(l.id)} workerAbierto={workerAbierto} cursor={cursor} alAbrirWorker={alAbrirWorker} />
+      <Fallidos sid={l.id} />
     </li>
   );
 });
@@ -330,6 +337,17 @@ function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; t
   );
 }
 
+/** Los chats fríos; los sueltos con el mismo título van juntos en una fila. */
+function frios(frias: readonly EntradaPlana[], nombre: string, p: Props) {
+  const una = (e: EntradaPlana) => <Frio key={e.clave} e={e} nombre={nombre} p={p} />;
+  const sueltos = juntar(frias.filter((e) => !e.rama.lider && e.rama.vivas[0]), (e) => e.rama.vivas[0]!).filter((j) => j.de.length > 1);
+  return frias.map((e) => {
+    const j = sueltos.find((x) => x.de.includes(e));
+    if (!j) return una(e);
+    return j.de[0] === e ? <Iguales key={j.clave} titulo={j.titulo} items={j.de.map((x) => x.rama.vivas[0]!)}>{j.de.map(una)}</Iguales> : null;
+  });
+}
+
 function Frio({ e, nombre, p }: { e: EntradaPlana; nombre: string; p: Props }) {
   const { rama: r } = e;
   const l = r.lider;
@@ -347,6 +365,7 @@ function Frio({ e, nombre, p }: { e: EntradaPlana; nombre: string; p: Props }) {
   return (
     <li className="lp-fila" data-proyecto={e.proyecto} data-mueve={p.arrastra ? l.id : undefined} data-grupo={p.arrastra ? `lider:${e.proyecto}` : undefined}>
       <RenglonLider l={l} nombre={nombre} integrar={integra} elegido={p.activa === r.clave} alAbrir={p.alAbrirLider} acciones={p.acciones(e, null)} />
+      <Fallidos sid={l.id} />
       <Workers titulo={l.nombre || tr("lider.sesionJefe")} workers={r.vivas} plegada={p.plegados(r)} alPlegar={() => p.alPlegar(r)} workerAbierto={p.activa} cursor={p.cursor} alAbrirWorker={p.alAbrirWorker} acciones={(it) => p.acciones(e, it)} />
     </li>
   );

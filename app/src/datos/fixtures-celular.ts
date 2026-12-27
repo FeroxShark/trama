@@ -24,6 +24,9 @@ const tibio = (min: number): Partial<Lider> => ({ effort: "high", cache_vence: A
 /** `fria`: el proyecto que queda abierto y el chat elegido. */
 export const FRIA = con("fria");
 export const PROYECTO_FRIO = "taller";
+/** `muertos`: corridas sin líder que no terminaron, una en espera de cupo, una decisión y dos fallos bajo un líder vivo (`sin-terminar.ts`). */
+export const MUERTOS = con("muertos");
+export const PROYECTO_MUERTOS = "trama";
 export const ELEGIDO_FRIO = "s-act-f1";
 /** Los plegados: nombre, hace cuánto se movió el último chat y cuántos tiene. «turnos» guarda uno para integrar. */
 const PLEGADOS: readonly [string, number, number][] = [
@@ -43,9 +46,35 @@ const frios = (): Lider[] => [
   ...PLEGADOS.flatMap(([proyecto, hace, n], p) => Array.from({ length: n }, (_, i) => deActivas(`p${p}-${i}`, `${TITULOS[(p + i) % TITULOS.length]}${i ? ` ${i + 1}` : ""}`, proyecto, { actividad: AHORA - hace - i * DIA }))),
 ];
 
+const lideresMuertos = (): Lider[] => [
+  deActivas("m1", "Lista del celular prolija", PROYECTO_MUERTOS, { origen: "app", actividad: AHORA - 4 * MIN, ocupado: true, ...tibio(48) }),
+  deActivas("m2", "Portada del repositorio", PROYECTO_MUERTOS, { actividad: AHORA - 5 * HORA }),
+];
+const hilosMuertos = (): Hilo[] => {
+  let i = 0;
+  const corrida = (min: number, titulo: string, p: Partial<Hilo> & Pick<Hilo, "estado">): Hilo => {
+    i++;
+    return hilo({ id: `20261227-0917${String(i).padStart(2, "0")}-950${i}`, jefe: null, jefe_id: null, proyecto: PROYECTO_MUERTOS, tarea: titulo, titulo, modelo: "claude-opus-5-5", effort: "high", inicio: AHORA - min * MIN, duracion_s: 90, ...p });
+  };
+  const revision = (min: number, p: Partial<Hilo> & Pick<Hilo, "estado">) => corrida(min, "Revisión de una rama sensible", { leer: true, ...p });
+  const delChat = { jefe: "Lista del celular prolija", jefe_id: "s-act-m1" };
+  return [
+    ...[1, 2, 3, 4, 5].map((n) => revision(30 + n, { estado: "entregado", fallo: true })),
+    revision(50, { estado: "murio", murio_en: AHORA - 49 * MIN }),
+    revision(55, { estado: "murio", murio_en: AHORA - 54 * MIN, frenado_en: AHORA - 54 * MIN }),
+    corrida(70, "Ordenar las capturas viejas", { estado: "murio", murio_en: AHORA - 60 * MIN }),
+    corrida(82, "Pasar los bocetos a la galería", { estado: "trabajando", en_cola: true, espera_cupo: new Date().setHours(new Date().getHours() + 2, 46, 0, 0) / 1000, duracion_s: 82 * MIN }),
+    corrida(15, "Elegir cómo se archivan los chats", { estado: "decision", origen: "app", decision: "Archivar solos a la semana, o nunca.", decision_nada: false }),
+    corrida(6, "Probar la lista con muchos chats", { ...delChat, estado: "trabajando" }),
+    corrida(20, "Medir cuánto tarda en abrir", { ...delChat, estado: "murio", murio_en: AHORA - 2 * MIN }),
+    corrida(25, "Revisar los textos en inglés", { ...delChat, estado: "entregado", fallo: true }),
+  ];
+};
+
 const base = (): Lider[] => {
   if (con("vacia")) return [];
   if (FRIA) return frios();
+  if (MUERTOS) return lideresMuertos();
   const nada = con("nada");
   const tres = con("tres");
   const largos = con("largos");
@@ -101,6 +130,8 @@ export const HILOS_CELULAR: RespuestaHilos = {
     ? []
     : FRIA
     ? hilosFrios()
+    : MUERTOS
+    ? hilosMuertos()
     : [
         de("c1", 6, "Ver quién no confirma"),
         de("c1", 2, "Página para pedir turno", enCola(6055)),

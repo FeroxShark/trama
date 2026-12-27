@@ -1,0 +1,135 @@
+/* Los renglones plegados (`SinTerminar.tsx`): tenues, porque no piden nada. Ícono y palabra; el color no dice nada solo. */
+.st {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.st-tog,
+.st-quitar,
+.st-quitados button {
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.st-tog {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--esp-2);
+  padding: var(--esp-1) var(--esp-2);
+  color: var(--texto-2);
+  font-size: var(--letra-4);
+  text-align: left;
+}
+.st-ico,
+.st-flecha,
+.st-n {
+  flex: none;
+}
+.st-ico {
+  display: inline-flex;
+  width: 1rem;
+  justify-content: center;
+}
+.st-tx {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-n {
+  margin-left: calc(-1 * var(--esp-1));
+  font-variant-numeric: tabular-nums;
+}
+.st-flecha {
+  margin-left: auto;
+}
+.st-tog[aria-expanded="false"] .st-flecha {
+  rotate: -90deg;
+}
+.st-tog:hover,
+.st-quitar:hover,
+.st-quitados button:hover {
+  background: var(--capa-hover);
+}
+.st-tog:focus-visible,
+.st-quitar:focus-visible,
+.st-quitados button:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.st-lista,
+.st-dentro {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.st-iguales {
+  min-width: 0;
+  list-style: none;
+}
+.st-dentro {
+  padding-left: var(--esp-4);
+}
+.st-quitar,
+.st-quitados button {
+  min-height: 2rem;
+  padding: var(--esp-1) var(--esp-3);
+  color: var(--texto);
+  font-size: var(--letra-4);
+  font-weight: 650;
+}
+.st-quitar {
+  align-self: flex-end;
+}
+.st-quitados {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2);
+  padding-left: var(--esp-2);
+  color: var(--texto-2);
+  font-size: var(--letra-4);
+}
+.st-error {
+  margin: 0;
+  padding: 0 var(--esp-2);
+  color: var(--fallo-texto);
+  font-size: var(--letra-4);
+}
+.gl .st-proyecto {
+  padding: 0 0 var(--esp-1) calc(1.75rem + var(--esp-2));
+}
+
+@media (pointer: coarse), (max-width: 35rem) {
+  .st-tog,
+  .st-quitar,
+  .st-quitados button {
+    min-height: var(--blanco-dedo);
+  }
+}
+/* Celular: cada renglón plegado del proyecto es una pieza, como los chats; el de un líder va adentro de la suya. */
+@media (max-width: 35rem) {
+  .riel[data-celular] .gl .st-proyecto,
+  .riel[data-celular] .proy .st-proyecto {
+    margin-bottom: var(--esp-2);
+    padding: 0;
+    overflow: clip;
+    border: 1px solid var(--pieza-filo);
+    border-radius: var(--pieza-radio);
+    background: var(--pieza);
+  }
+  .riel[data-celular] .st-tog {
+    padding-inline: var(--esp-4);
+    border-radius: 0;
+    font-size: var(--letra-5);
+  }
+}
