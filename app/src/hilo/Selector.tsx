@@ -32,6 +32,10 @@ export type Opcion = {
   deshabilitada?: boolean;
   /** El rótulo de un grupo (la empresa de un modelo): se pinta antes de la primera opción de ese grupo, si la lista tiene más de uno. */
   grupo?: string;
+  /** Quién hace el modelo (la grilla de «Seguir con otro modelo» lo dice abajo del nombre). */
+  empresa?: string;
+  /** No es un modelo: la fila que rellena una columna vacía. */
+  relleno?: boolean;
   /** Gratis: la lista compacta lo marca con "Gratis" a la derecha (no sólo con el color). */
   gratis?: boolean;
   /** De OpenCode Go (plan pago de OpenCode): la lista compacta lo marca con el texto «Plan Go» a la derecha. */

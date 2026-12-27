@@ -87,13 +87,6 @@
   font-size: var(--letra-4);
   line-height: 1.45;
 }
-.seg-e[data-e="marcado"] {
-  background: var(--acento-tinte);
-  color: var(--acento);
-}
-.seg-op[data-marcado] {
-  background: var(--acento-tinte);
-}
 
 /* ── La tarjeta en vivo ── */
 .dbt {

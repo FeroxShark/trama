@@ -1,6 +1,6 @@
-/* «Seguir con otro modelo» (SeguirCon.tsx; rediseño 0.4: vidrio quieto, cápsulas, borde de luz). Un diálogo con el selector de modelo
-   por proveedor. Lo sin cupo lleva el tinte de cupo agotado, su ícono y su palabra; lo que queda poco, el ámbar con reloj y palabra; el
-   modelo actual, un tilde y «el actual»: ningún estado se dice sólo con el color. Sólo tokens de tokens.css. */
+/* «Seguir con otro modelo» (SeguirCon.tsx) y la base de los diálogos que se apoyan en éste (Historial, Reporte, Limpiar, la revisión en vivo…):
+   `.seg` es el panel, su cabecera, el buscador y el pie. `.sgm` es la ventana de elegir modelo: sin panel, una grilla de cajas iguales sobre
+   el fondo. Ningún estado se dice sólo con el color: cada uno lleva su ícono y su palabra. Sólo tokens de tokens.css. */
 .seg-fondo {
   position: fixed;
   inset: 0;
@@ -95,172 +95,12 @@
   color: var(--inactivo);
 }
 
-/* La lista: un proveedor tras otro, un renglón por modelo. */
-.seg-lista {
-  display: flex;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--esp-0-5);
-  overflow: hidden auto;
-  scrollbar-width: thin;
-}
-.seg-grupo {
-  padding: var(--esp-3) var(--esp-2-5) var(--esp-1);
-  color: var(--apagado);
-  font-size: var(--letra-4);
-  font-weight: 600;
-}
-.seg-grupo:first-child {
-  padding-top: var(--esp-1);
-}
-/* Subgrupo plegable de generaciones anteriores (espeja .mc-sub* de popovers-vidrio.css). */
-.seg-sub {
-  padding: var(--esp-2) var(--esp-2-5) var(--esp-1);
-  color: var(--inactivo);
-  font-size: var(--letra-4);
-  font-weight: 500;
-}
-.seg-sub-btn {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: var(--esp-1-5);
-  border: 0;
-  border-radius: var(--r-sm);
-  margin-top: var(--esp-1);
-  padding: var(--esp-1-5) var(--esp-2-5);
-  background: transparent;
-  color: var(--inactivo);
-  font: inherit;
-  font-size: var(--letra-4);
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background-color var(--t-snappy),
-    color var(--t-snappy);
-}
-.seg-sub-btn:is(:hover, :focus-visible):not(:disabled) {
-  background: var(--popover-fila);
-  color: var(--texto);
-  outline: none;
-}
-.seg-sub-btn:focus-visible {
-  box-shadow: inset 0 0 0 1.5px var(--acento);
-}
-.seg-sub-btn:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-.seg-sub-chev {
-  flex: 0 0 auto;
-  transition: transform var(--t-snappy);
-}
-.seg-sub-btn[aria-expanded="true"] .seg-sub-chev {
-  transform: rotate(90deg);
-}
-.seg-sub-t {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.seg-sub-n {
-  flex: 0 0 auto;
-  color: var(--inactivo);
-  font-size: var(--letra-2);
-  font-variant-numeric: tabular-nums;
-}
-.seg-sub-btn:is(:hover, :focus-visible):not(:disabled) .seg-sub-n {
-  color: var(--apagado);
-}
 .seg-vacio {
   margin: 0;
   padding: var(--esp-4) var(--esp-2-5);
   color: var(--apagado);
   font-size: var(--letra-5);
 }
-.seg-op {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0 var(--esp-3);
-  padding: var(--esp-2) var(--esp-2-5);
-  border-radius: var(--r-sm);
-  cursor: pointer;
-}
-.seg-op[aria-selected="true"] {
-  background: var(--acento-tinte);
-  box-shadow: inset 0 0 0 1.5px var(--ajustes-acento-borde);
-}
-.seg-op[data-actual],
-.seg-op[data-enviando] {
-  cursor: default;
-}
-.seg-op[data-actual] {
-  opacity: 0.7;
-}
-.seg-n {
-  display: flex;
-  min-width: 0;
-  grid-column: 1;
-  align-items: center;
-  gap: var(--esp-2);
-  overflow: hidden;
-  color: var(--texto);
-  font-size: var(--letra-5);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: normal;
-}
-.seg-m {
-  grid-column: 1;
-  overflow: hidden;
-  color: var(--apagado);
-  font-size: var(--letra-4);
-  text-overflow: ellipsis;
-  white-space: normal;
-}
-.seg-op[data-cupo="sin"] .seg-n,
-.seg-op[data-cupo="sin"] .seg-m {
-  opacity: 0.72;
-}
-
-/* Lo que dice el cupo (o el estado) de cada modelo, a la derecha: cápsula con ícono y palabra. */
-.seg-e {
-  display: inline-flex;
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  align-items: center;
-  gap: var(--esp-1);
-  height: var(--alto-chip);
-  padding: 0 var(--esp-2-5);
-  border-radius: var(--r-cap);
-  font-size: var(--letra-4);
-  font-weight: 600;
-  white-space: nowrap;
-}
-.seg-e[data-e="sin"] {
-  background: var(--cupo-agotado-fondo);
-  box-shadow: inset 0 0 0 1px var(--cupo-agotado-borde);
-  color: var(--cupo-agotado-texto);
-}
-.seg-e[data-e="poco"] {
-  background: var(--decision-fondo);
-  color: var(--cupo-poco-texto);
-}
-.seg-e[data-e="actual"],
-.seg-e[data-e="envio"] {
-  background: var(--capa-tile);
-  color: var(--apagado);
-}
-.seg-e[data-e="envio"] {
-  background: var(--acento-tinte);
-  color: var(--acento);
-}
-
 .seg-pie {
   display: flex;
   flex: none;
@@ -309,6 +149,375 @@
   flex: none;
 }
 
+/* ── La ventana de elegir modelo: las cajas flotan sobre el fondo de la app, sin un panel atrás. ── */
+.sgm-fondo {
+  background: color-mix(in srgb, var(--fondo) 88%, transparent);
+  backdrop-filter: var(--popover-desenfoque);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .sgm-fondo {
+    background: var(--fondo);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .sgm-fondo {
+    background: var(--fondo);
+    backdrop-filter: none;
+  }
+}
+.seg.sgm {
+  position: relative;
+  width: min(56rem, 100%);
+  max-height: min(50rem, 100%);
+  gap: var(--esp-5);
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.sgm-cab {
+  flex: none;
+  padding-right: calc(var(--alto-nav) + var(--esp-4));
+}
+.sgm-t {
+  margin: 0;
+  color: var(--texto);
+  font-size: calc(var(--letra-8) * 1.4);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.sgm-d {
+  max-width: 44rem;
+  margin: var(--esp-1-5) 0 0;
+  color: var(--apagado);
+  font-size: var(--letra-6);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.sgm-cerrar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  width: var(--alto-nav);
+  height: var(--alto-nav);
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-cap);
+  background: var(--capa-tile);
+  color: var(--apagado);
+  cursor: pointer;
+}
+.sgm-cerrar:hover:not(:disabled) {
+  color: var(--texto);
+}
+
+/* El buscador y el filtro, en un renglón. */
+.sgm-mandos {
+  display: flex;
+  flex: none;
+  gap: var(--esp-3);
+}
+.sgm-buscar {
+  flex: 1;
+  min-width: 0;
+  height: var(--alto-nav);
+  padding: 0 var(--esp-3-5);
+}
+.sgm-buscar input {
+  font-size: var(--letra-6);
+}
+.sgm-filtro {
+  display: flex;
+  flex: none;
+  height: var(--alto-nav);
+  padding: var(--esp-0-5);
+  border-radius: var(--r-cap);
+  background: var(--capa-input);
+}
+.sgm-filtro button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  padding: 0 var(--esp-3-5);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: none;
+  color: var(--apagado);
+  font: inherit;
+  font-size: var(--letra-6);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sgm-filtro button[aria-checked="true"] {
+  background: var(--texto);
+  color: var(--fondo);
+  font-weight: 600;
+}
+.sgm-n {
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+}
+
+/* La grilla: todas las cajas miden lo mismo; el nombre tiene lugar para dos renglones. El margen deja ver el aro del foco. */
+.sgm-lista {
+  display: flex;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: var(--esp-3);
+  margin: calc(-1 * var(--esp-1));
+  padding: var(--esp-1);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.sgm-grilla {
+  display: grid;
+  grid-auto-rows: 1fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--esp-3);
+}
+.sgm-grilla:empty {
+  display: none;
+}
+.sgm-caja {
+  display: grid;
+  min-height: 7.5rem;
+  grid-template:
+    "logo estado" auto
+    "nombre nombre" 1fr
+    "empresa empresa" auto / auto 1fr;
+  gap: var(--esp-0-5) var(--esp-2);
+  padding: var(--esp-3-5) var(--esp-4);
+  border-radius: var(--r-lg);
+  background: var(--capa-card);
+  box-shadow: var(--vidrio-borde);
+  color: var(--texto);
+  cursor: pointer;
+  transition: background-color var(--t-snappy);
+}
+@media (hover: hover) and (pointer: fine) {
+  .sgm-caja:hover {
+    background: var(--capa-tile);
+  }
+}
+.sgm-caja:active {
+  background: var(--capa-tile);
+}
+.sgm-caja[data-elegida] {
+  background: color-mix(in srgb, var(--acento) 16%, var(--capa-card));
+}
+.sgm-caja[data-foco],
+.sgm-caja[data-elegida] {
+  box-shadow: inset 0 0 0 2px var(--acento);
+}
+.sgm-logo {
+  grid-area: logo;
+}
+.sgm-caja .sgm-logo svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+.sgm-nombre {
+  align-self: end;
+  padding-top: var(--esp-2);
+  font-size: var(--letra-8);
+  font-weight: 600;
+  grid-area: nombre;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.sgm-nombre[data-largo] {
+  font-size: var(--letra-6);
+}
+.sgm-empresa {
+  color: var(--inactivo);
+  font-size: var(--letra-6);
+  grid-area: empresa;
+}
+.sgm-estado {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  justify-self: end;
+  gap: var(--esp-1);
+  color: var(--apagado);
+  font-size: var(--letra-4);
+  font-weight: 600;
+  grid-area: estado;
+  white-space: nowrap;
+}
+.sgm-caja[data-elegida] .sgm-estado {
+  color: var(--acento);
+}
+.sgm-caja[data-motivo="sinCupo"]:not([data-elegida]) .sgm-estado {
+  color: var(--cupo-agotado-texto);
+}
+.sgm-caja[data-motivo="pocoCupo"]:not([data-elegida]) .sgm-estado {
+  color: var(--cupo-poco-texto);
+}
+/* Apagada: no se puede usar ya. El texto sigue legible: baja el fondo, el logo y el peso del nombre. */
+.sgm-caja[data-motivo]:not([data-elegida]) {
+  background: color-mix(in srgb, var(--capa-card) 45%, transparent);
+}
+.sgm-caja[data-motivo]:not([data-elegida]) .sgm-nombre {
+  color: var(--inactivo);
+  font-weight: 500;
+}
+.sgm-caja[data-motivo]:not([data-elegida]) .sgm-logo {
+  opacity: 0.5;
+}
+.sgm-lista:has([aria-busy="true"]) .sgm-caja {
+  cursor: default;
+}
+
+/* Las generaciones anteriores, plegadas. */
+.sgm-plegar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--esp-2);
+  height: var(--alto-boton);
+  padding: 0 var(--esp-3) 0 var(--esp-2);
+  border: 0;
+  border-radius: var(--r-cap);
+  background: none;
+  color: var(--apagado);
+  font: inherit;
+  font-size: var(--letra-6);
+  cursor: pointer;
+}
+.sgm-plegar:hover:not(:disabled) {
+  background: var(--capa-card);
+  color: var(--texto);
+}
+.sgm-plegar svg {
+  transition: transform var(--t-snappy);
+}
+.sgm-plegar[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.sgm :is(.sgm-cerrar, .sgm-plegar, .sgm-filtro button):focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+
+.sgm-vacio {
+  display: grid;
+  justify-items: start;
+  gap: var(--esp-4);
+  padding: var(--esp-5);
+  border-radius: var(--r-lg);
+  background: var(--capa-card);
+  box-shadow: var(--vidrio-borde);
+}
+.sgm-vacio p,
+.sgm-porque p {
+  margin: 0;
+  color: var(--apagado);
+  font-size: var(--letra-6);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* El pie: por qué no se puede usar la caja tocada, el esfuerzo, el debate y el botón de confirmar. */
+.sgm-pie {
+  display: flex;
+  max-height: 60%;
+  flex: none;
+  flex-direction: column;
+  gap: var(--esp-3);
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+.sgm-pie > * {
+  flex: none;
+}
+.sgm-porque {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-2) var(--esp-4);
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--r-lg);
+  background: var(--capa-tile);
+}
+.sgm-porque p {
+  color: var(--texto);
+}
+.sgm-porque button {
+  flex: none;
+}
+@media (max-width: 52rem) {
+  .sgm-grilla {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Celular: la ventana ocupa toda la pantalla y la grilla va de a dos. */
+@media (max-width: 35rem) {
+  .sgm-fondo {
+    align-items: stretch;
+    padding: max(var(--esp-4), env(safe-area-inset-top)) var(--esp-3) max(var(--esp-3), env(safe-area-inset-bottom));
+    background: var(--fondo);
+  }
+  .seg.sgm {
+    max-height: none;
+    gap: var(--esp-3-5);
+  }
+  .sgm-t {
+    font-size: calc(var(--letra-8) * 1.2);
+  }
+  .sgm-mandos {
+    flex-direction: column;
+    gap: var(--esp-2-5);
+  }
+  .sgm-buscar {
+    flex: none;
+  }
+  .sgm-filtro button {
+    flex: 1;
+  }
+  .sgm-lista {
+    flex: 1 1 0;
+  }
+  .sgm-grilla {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--esp-2-5);
+  }
+  .sgm-caja {
+    padding: var(--esp-3) var(--esp-3-5);
+  }
+  .sgm-nombre {
+    font-size: var(--letra-7);
+  }
+}
+@media (pointer: coarse) {
+  .sgm-buscar,
+  .sgm-filtro {
+    height: 2.75rem;
+  }
+  .sgm-cerrar {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .sgm-plegar,
+  .sgm-porque button {
+    min-height: 2.75rem;
+  }
+  /* Con menos de 16 px el teléfono agranda la página al escribir. */
+  .sgm-buscar input {
+    font-size: var(--letra-7);
+  }
+}
+
 /* Los botones «Seguir con otro modelo» de los avisos: el mismo gesto en la línea de límite, en el globo de workers y en la tarjeta del worker. */
 .aviso-seguir,
 .avs-seguir,
@@ -326,21 +535,8 @@
   .seg {
     animation: none;
   }
-  .seg-sub-btn,
-  .seg-sub-chev {
+  .sgm-caja,
+  .sgm-plegar svg {
     transition: none;
   }
-}
-
-/* Un modelo cuya suscripción no tiene sesión: atenuado, con su motivo y sin poder elegirse (revisión de plan). */
-.seg-op[data-sinsesion] {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-.seg-op[data-sinsesion] .seg-m {
-  white-space: normal;
-}
-.seg-e[data-e="sinsesion"] {
-  background: var(--capa-tile);
-  color: var(--apagado);
 }

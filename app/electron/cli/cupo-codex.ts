@@ -13,7 +13,8 @@ const VIGENCIA_MS = 60_000;
 const VENTANAS = ["primary", "secondary"] as const;
 type Ventana = { usedPercent: number; windowDurationMins: number | null; resetsAt: number | null };
 type Limites = Partial<Record<(typeof VENTANAS)[number], Ventana>>;
-export type LecturaCodex = { hora: number; limites: Limites };
+/** `plan`: el de la cuenta tal como lo dice Codex («free», «plus»…); falta si no lo dijo. */
+export type LecturaCodex = { hora: number; limites: Limites; plan?: string };
 type Cache = { intento: number; lectura: LecturaCodex | null };
 type Hijo = ChildProcessByStdio<Writable, Readable, null>;
 type Lanzador = (bin: string, args: string[], opciones: SpawnOptionsWithStdioTuple<"pipe", "pipe", "ignore">) => Hijo;
@@ -36,6 +37,9 @@ function limitesDe(v: unknown): Limites | null {
   return Object.keys(limites).length ? limites : null;
 }
 
+/** El plan de la cuenta (`planType`), sólo si es una palabra; «unknown» es no saberlo. */
+const planDe = (v: unknown): { plan?: string } => typeof v === "string" && /^[a-z0-9_]{1,40}$/.test(v) && v !== "unknown" ? { plan: v } : {};
+
 /** Sólo el intercambio de inicialización y la lectura. La salida de diagnóstico se descarta. */
 export function leerCupoCodexVivo(bin: string, { env, lanzar = spawn, reloj = Date.now }: Opciones): Promise<LecturaCodex | null> {
   return new Promise((resolver) => {
@@ -57,11 +61,11 @@ export function leerCupoCodexVivo(bin: string, { env, lanzar = spawn, reloj = Da
     let lectura: LecturaCodex | null = null;
     let inicializado = false;
     let buffer = "";
-    const terminar = (limites: Limites | null) => {
+    const terminar = (limites: Limites | null, plan?: unknown) => {
       if (terminando) return;
       terminando = true;
       clearTimeout(tope);
-      if (limites) lectura = { hora: reloj(), limites };
+      if (limites) lectura = { hora: reloj(), limites, ...planDe(plan) };
       // El cierre de stdin también le da EOF al servidor si el binario es un lanzador de npm.
       hijo.stdin.destroy();
       hijo.stdout.destroy();
@@ -96,7 +100,8 @@ export function leerCupoCodexVivo(bin: string, { env, lanzar = spawn, reloj = Da
           enviar({ method: "initialized" });
           enviar({ id: 2, method: "account/rateLimits/read" });
         } else if (m.id === 2 && inicializado) {
-          terminar(m.error ? null : limitesDe(objeto(m.result).rateLimits));
+          const { rateLimits } = objeto(m.result);
+          terminar(m.error ? null : limitesDe(rateLimits), objeto(rateLimits).planType);
         }
       }
       if (buffer.length > 1024 * 1024) fallo();
@@ -118,9 +123,9 @@ export function archivoCupoCodex(estado: string, codexHome: string): string {
 function leerCache(archivo: string): Cache | null {
   try {
     const { intento, lectura } = objeto(JSON.parse(readFileSync(archivo, "utf8")));
-    const { hora, limites } = objeto(lectura);
+    const { hora, limites, plan } = objeto(lectura);
     const ventanas = limitesDe(limites);
-    return numero(intento) ? { intento, lectura: numero(hora) && ventanas ? { hora, limites: ventanas } : null } : null;
+    return numero(intento) ? { intento, lectura: numero(hora) && ventanas ? { hora, limites: ventanas, ...planDe(plan) } : null } : null;
   } catch {
     return null;
   }

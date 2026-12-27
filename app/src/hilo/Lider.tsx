@@ -106,7 +106,7 @@ import { TarjetasSudo } from "./TarjetaSudo";
 import { debateVivo, resumenDebate } from "./debate-logica";
 import { QueSeAcordo } from "./QueSeAcordo";
 import { limpiarDebate, ponerDebate, useDebate } from "./debate-vivo";
-import { leerMensajeRevision, REVISOR_DEFECTO } from "../../electron/revision-plan-texto";
+import { leerMensajeRevision } from "../../electron/revision-plan-texto";
 import { leerMensajeDebate } from "../../electron/debate-texto";
 import { CarpetaDelChat, Texto } from "./Texto";
 import { olvidarLlegada } from "./respuesta-larga";
@@ -511,7 +511,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const cuposColumnas = useMemo(() => estadosCupoProveedores(uso, Date.now() / 1000), [uso]);
   const [senalModelo, setSenalModelo] = useState(0);
   // «Seguir con otro modelo» (#1791): el selector que abren los avisos y la tarjeta de cierre. Captura `lider-avisos` con `HILOS_VARIANTE=seguir-con`: ya abierto.
-  const [seguirCon, setSeguirCon] = useState(MODO.captura === "lider-avisos" && MODO.variante === "seguir-con");
+  const [seguirCon, setSeguirCon] = useState(MODO.captura === "lider-avisos" && !!MODO.variante?.startsWith("seguir-con"));
   const abrirSeguir = useCallback(() => setSeguirCon(true), []);
   useEffect(() => {
     const abrir = () => setSenalModelo((n) => n + 1);
@@ -2922,7 +2922,6 @@ export function PedidoPermiso({ sid, p, revisado = false, llamada }: { sid: stri
           de="revisar"
           opciones={opciones}
           actual={null}
-          preferido={REVISOR_DEFECTO}
           busquedaInicial={MODO.captura === "lider-revision-sin-sesion" ? "ge" : undefined}
           esfuerzos={esfuerzos}
           alElegir={async (elegido, effort) => {

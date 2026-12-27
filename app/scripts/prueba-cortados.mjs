@@ -78,7 +78,7 @@ const VARIANTES = {
   ],
   estadisticas: ["error"],
   "lider-trabajando": ["pendiente", "pendiente-modelo", "fondo"],
-  "lider-avisos": ["seguir-con"],
+  "lider-avisos": ["seguir-con", "seguir-con-todos", "seguir-con-nadie"],
   "lider-plan": ["revisar"],
   "lider-preguntas": ["contestada", "terminada"],
   "lider-cola": ["uno", "largo", "fallo", "camino", "aviso", "muchos"],

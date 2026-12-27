@@ -513,7 +513,7 @@ export function Barra() {
   }, []);
   const [renombrando, setRenombrando] = useState<Renombrando | null>(null);
   // «Seguir con otro modelo» (#1791), desde el menú de un hilo: de quién y con qué modelo venía; el selector se abre sobre la ventana.
-  const [seguirDe, setSeguirDe] = useState<{ de: "worker"; id: string; modelo: string } | { de: "lider"; sid: string; modelo: string; proyecto: string } | null>(null);
+  const [seguirDe, setSeguirDe] = useState<{ de: "worker"; id: string; modelo: string } | { de: "lider"; sid: string; modelo: string; proyecto: string; cuenta?: string } | null>(null);
   // "Nueva tarea aquí": la carpeta del líder que está por nacer.
   const nuevaEn = useRef<string | null>(null);
   // Las capturas `HILOS_VARIANTE=<x>-angosta` abren la barra en su ancho mínimo y `<x>-300`, a 300 px.
@@ -2516,7 +2516,7 @@ export function Barra() {
       else if (o.a === "parar") void fuente.liderParar(sid).catch(() => {});
       else if (o.a === "seguir") {
         const l = arbol.lideres.get(sid);
-        setSeguirDe({ de: "lider", sid, modelo: l?.modelo ?? "", proyecto: nombres.proyectos[sid] ?? l?.proyecto ?? GENERAL });
+        setSeguirDe({ de: "lider", sid, modelo: l?.modelo ?? "", cuenta: l?.cuenta, proyecto: nombres.proyectos[sid] ?? l?.proyecto ?? GENERAL });
       } else if (o.a === "copiar") copiar(sid);
       else if (o.a === "borrar") cerrarLider(sid, "borrar");
       return;
@@ -3317,6 +3317,7 @@ export function Barra() {
             de={seguirDe.de}
             opciones={seguirDe.de === "worker" ? MODELOS_WORKER : MODELOS}
             actual={modeloDe(seguirDe.modelo)}
+            cuenta={seguirDe.de === "lider" ? seguirDe.cuenta : undefined}
             alElegir={seguirElegido}
             alCerrar={() => setSeguirDe(null)}
           />

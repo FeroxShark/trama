@@ -63,7 +63,9 @@ export async function pedirModelos(tope = 1500): Promise<ConfigModelos | null> {
   // Con fixtures (capturas, bench, navegador sin main) los locales son los de muestra: el archivo del usuario no entra.
   if (MODO.fixtures) {
     // `modelo` con `sin-cupo`: las cinco columnas a la vista (Google con modelos agotados, OpenCode gratis agotado) para ver el cupo de cada uno.
-    const todas = MODO.captura === "modelo" && MODO.variante === "sin-cupo";
+    // `lider-avisos` con `seguir-con*`: también Grok conectado y ChatGPT con sesión (y sin plan), como los ve «Seguir con otro modelo».
+    const seguir = MODO.captura === "lider-avisos" && !!MODO.variante?.startsWith("seguir-con");
+    const todas = seguir || (MODO.captura === "modelo" && MODO.variante === "sin-cupo");
     return {
       gemini: (MODO.captura === "lider-comandos" && MODO.variante === "agy") || MODO.captura === "lider-cambio-motor" || MODO.captura === "lider-revision-sin-sesion" || (MODO.captura === "lider-cierre" && !!MODO.variante?.startsWith("google-")) || todas,
       // `lider-cambio-motor`: todos los motores a la vista (el selector de una conversación que ya empezó muestra todas las columnas).
@@ -78,7 +80,8 @@ export async function pedirModelos(tope = 1500): Promise<ConfigModelos | null> {
         ? { llama: [], conexion: { anthropic: false, google: false, openai: MODO.variante === "solo-chatgpt", opencode: false, dsh: false, local: false } }
         : {}),
       // `HILOS_VARIANTE=grok`: Grok conectado, con sus modelos; sin ella, en `modelo`, está sin conectar.
-      ...(MODO.variante === "grok" ? { grokModelos: ["4.6", "4.5"].map((v) => ({ slug: `grok-${v}`, nombre: `Grok ${v}`, efforts: [...EFFORTS_GROK] })), conexion: { grok: true } } : {}),
+      ...(MODO.variante === "grok" || seguir ? { grokModelos: ["4.6", "4.5"].map((v) => ({ slug: `grok-${v}`, nombre: `Grok ${v}`, efforts: [...EFFORTS_GROK] })), conexion: { grok: true } } : {}),
+      ...(seguir ? { conexion: { anthropic: true, google: true, openai: true, grok: true, opencode: true, dsh: false, local: true } } : {}),
       ...(MODO.captura === "modelo" ? { conexion: { anthropic: true, google: true, openai: false, grok: MODO.variante === "grok", opencode: true, dsh: true, local: true } } : {}),
     };
   }

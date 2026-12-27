@@ -180,6 +180,8 @@ export type SuscripcionCupo = Reinicios & {
   /** De qué proveedor es (`claude`, `google`, `chatgpt`) y cuál es su cuenta (id); la de siempre tiene el id del proveedor. Falta en un `reparto` viejo. */
   proveedor?: string;
   cuenta?: string;
+  /** El plan de la cuenta, si el proveedor lo dice (ChatGPT: «free», «plus»…). */
+  plan?: string;
   ts: number;
   ventanas?: VentanaCupo[];
   grupos?: GrupoCupo[];

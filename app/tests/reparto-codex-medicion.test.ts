@@ -103,7 +103,7 @@ function entorno(t: TestContext, tieneAuth = true) {
   const responder = (o: object) => writeFileSync(env.CODEX_RESPUESTA, JSON.stringify(o));
   const intentos = () => existsSync(env.CODEX_INTENTOS) ? readFileSync(env.CODEX_INTENTOS, "utf8").trimEnd().split("\n").length : 0;
 
-  async function leer(ahora = AHORA, vivo = "1") {
+  async function chatgpt(ahora: string, vivo = "1") {
     const stdout = await new Promise<string>((resolver, rechazar) => {
       execFile(process.execPath, [REPARTO_TS, "--cupos", "--json"], {
         env: { ...env, REPARTO_AHORA: ahora, REPARTO_CODEX_VIVO: vivo }, windowsHide: true, timeout: 15_000,
@@ -112,13 +112,18 @@ function entorno(t: TestContext, tieneAuth = true) {
         else resolver(salida);
       });
     });
-    const s = JSON.parse(stdout).suscripciones.find((s: { id: string }) => s.id === "openai");
+    return JSON.parse(stdout).suscripciones.find((s: { id: string }) => s.id === "openai");
+  }
+  async function leer(ahora = AHORA, vivo = "1") {
+    const s = await chatgpt(ahora, vivo);
     if (!s) return null;
     const w = (id: string) => s.grupos[0].ventanas.find((v: { id: string }) => v.id === id).usado;
     return { h5: w("5h"), d7: w("7d") };
   }
 
-  return { home, env, archivo, codex, responder, intentos, leer };
+  const plan = async (ahora: string): Promise<string | undefined> => (await chatgpt(ahora)).plan;
+
+  return { home, env, archivo, codex, responder, intentos, leer, plan };
 }
 
 function medicion(ts: string, p5: number, p7?: number) {
@@ -236,4 +241,19 @@ test("a los 5 s cierra el PID del servidor que no contesta", async (t) => {
   assert.equal(await lectura, null);
   assert.equal(hijo.killed, true);
   assert.deepEqual(await cerrado.promise, [null, "SIGKILL"]);
+});
+
+test("el plan de la cuenta sale de la lectura en vivo, se guarda y llega a los cupos; «unknown» es no saberlo", async (t) => {
+  const x = entorno(t);
+  const lecturaDe = () => JSON.parse(readFileSync(x.archivo, "utf8")).lectura as { plan?: string };
+  x.responder({ primary: semanal(0), planType: "free" });
+  await x.leer();
+  assert.equal(lecturaDe().plan, "free");
+  assert.equal(await x.plan("2026-12-16T12:00:30Z"), "free");
+  x.responder({ error: true });
+  assert.equal(await x.plan("2026-12-16T12:01:01Z"), "free", "si falla el vivo queda el último que se supo");
+  x.responder({ primary: semanal(0), planType: "plus" });
+  assert.equal(await x.plan("2026-12-16T12:03:00Z"), "plus");
+  x.responder({ primary: semanal(0), planType: "unknown" });
+  assert.equal(await x.plan("2026-12-16T12:05:00Z"), undefined);
 });

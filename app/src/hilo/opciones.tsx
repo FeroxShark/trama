@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
 import { t, type ClaveSola } from "../i18n";
 import type { Opcion } from "./Selector";
 import { GENERAL, type Lider } from "../datos/contrato";
-import { defDe, effortDeModelo, effortsDe, EMPRESAS, filaNoDisponible, noDisponible, type Empresa, partirGeminiId, ponerConfig, porClave, TABLA, type ConfigModelos, type ModeloDef } from "./modelos";
+import { COMPANIA, defDe, effortDeModelo, effortsDe, EMPRESAS, filaNoDisponible, noDisponible, type Empresa, partirGeminiId, ponerConfig, porClave, TABLA, type ConfigModelos, type ModeloDef } from "./modelos";
 import { Logo } from "./Logos";
 import { marcaConexion } from "./conectar";
 
@@ -33,6 +33,8 @@ const opcionDe = (m: ModeloDef) =>
       clave: m.clave,
       nombre: m.nombre,
       grupo: m.empresaNombre ?? EMPRESAS[m.empresa],
+      empresa: m.empresaNombre ?? COMPANIA[m.empresa] ?? EMPRESAS[m.empresa],
+      ...(m.relleno ? { relleno: true } : {}),
       marca: <Logo empresa={m.empresa} modelo={m.id} />,
       ...columnaDe(m),
       ...(m.rec ? { rec: true } : {}),

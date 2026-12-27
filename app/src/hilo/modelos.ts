@@ -19,6 +19,8 @@ export const EFFORTS_CLAUDE_46 = ["low", "medium", "high", "max"] as const;
 export type Empresa = "anthropic" | "google" | "openai" | "local" | "ollama" | "dsh" | "opencode" | "grok";
 /** El nombre de cada empresa, tal cual se escribe (un nombre propio: no se traduce). `local`: lo pone cada modelo (`empresaNombre`). */
 export const EMPRESAS: Record<Empresa, string> = { anthropic: "Anthropic", google: "Google", openai: "OpenAI", local: "Local", ollama: "Ollama", dsh: "DeepSeek Harness", opencode: "OpenCode", grok: "Grok" };
+/** La compañía que hace los modelos, donde no es el nombre con el que se la muestra en el menú. */
+export const COMPANIA: Partial<Record<Empresa, string>> = { grok: "xAI" };
 
 /** Los de Gemini (`agy`): tres niveles de razonamiento, el máximo por defecto. */
 export const EFFORTS_GEMINI = ["low", "medium", "high"] as const;

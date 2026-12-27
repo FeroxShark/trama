@@ -5,9 +5,6 @@
 /** Lo más largo que se acepta de plan: más que esto no es un plan, es otra cosa. */
 export const PLAN_MAX = 60_000;
 
-/** El revisor por defecto (cupo de Google: no gasta el de Claude, que es el del líder). */
-export const REVISOR_DEFECTO = "gemini-4-neon";
-
 /** Los niveles de esfuerzo que conoce Ajustes > Modelos, de menor a mayor (los de `efforts_permitidos`). */
 const NIVELES = ["low", "medium", "high", "xhigh", "max"] as const;
 const FAMILIAS_EFFORT = ["fable", "opus", "sonnet", "haiku", "neon", "helium", "argon", "hydrogen", "gpt-oss", "astra", "sol", "luna", "terra"];

@@ -2278,6 +2278,9 @@ export function claudeConSesion(): boolean {
   return hayEntradaAlternativaClaude(E, dir) || haySesionClaude(dir);
 }
 
+/** La última lectura en vivo de Codex: la recién hecha o la guardada. */
+const guardadaCodex = (lectura?: LecturaCodex | null) => (E.REPARTO_CODEX_VIVO === "0" ? null : lectura ?? leerCupoCodexGuardado(archivoDeCupoCodex()));
+
 function rateLimitsCodex(now: Date, lectura?: LecturaCodex | null): Obj {
   const mejor: Record<string, { t: number; w: Obj }> = {};
   // la hora de la lectura es la de su ventana más vieja (cupo-marca.ts: una marca posterior a cualquiera de ellas no se borra)
@@ -2287,7 +2290,7 @@ function rateLimitsCodex(now: Date, lectura?: LecturaCodex | null): Obj {
     if (horas.length) oculto(vs, "_hora", Math.min(...horas));
     return vs;
   };
-  const guardada = E.REPARTO_CODEX_VIVO === "0" ? null : lectura ?? leerCupoCodexGuardado(archivoDeCupoCodex());
+  const guardada = guardadaCodex(lectura);
   if (guardada) {
     for (const [k, w] of Object.entries(guardada.limites)) {
       const vuelve = w.resetsAt === null ? null : new Date(w.resetsAt * 1000);
@@ -2379,7 +2382,8 @@ function cuposOpenai(cfg: Obj, now: Date, lectura?: LecturaCodex | null): Obj {
     if (regalo) g.regalo = regalo; // sólo si existe: sin regalo el JSON queda byte a byte como siempre
     grupos.push(g);
   }
-  return { id: "openai", nombre: "ChatGPT", grupos };
+  const plan = guardadaCodex(lectura)?.plan; // sólo el que dijo Codex en vivo: el de un rollout puede ser de un plan viejo
+  return { id: "openai", nombre: "ChatGPT", ...(plan ? { plan } : {}), grupos };
 }
 
 /** Grok no da una lectura del uso que se pueda leer (docs/reglas/grok.md): va sin dato, y sólo se sabe que se acabó cuando corta (`--agotar`). */

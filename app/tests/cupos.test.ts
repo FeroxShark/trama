@@ -301,3 +301,9 @@ it("regalo y guardados del reparto llegan a la suscripción, al grupo y a Claude
   assert.deepEqual([gemini!.regalo, gemini!.guardados], [{ ventana: "7d", vence }, { quedan: 2, canjeables: 0, motivo: "poco-uso" }]);
   assert.deepEqual([otro!.regalo, otro!.guardados], [undefined, undefined]);
 });
+
+it("el plan de una suscripción pasa si el reparto lo dice; sin él no se inventa", () => {
+  const leer = (extra: object) => parsearCuposReparto(JSON.stringify({ version: 1, suscripciones: [{ id: "openai", nombre: "ChatGPT", ...extra, grupos: [{ id: "codex", nombre: "Codex", ventanas: [{ id: "7d", usado: 0, vuelve: null }] }] }] }))?.suscripciones[0];
+  assert.equal(leer({ plan: "free" })?.plan, "free");
+  assert.equal("plan" in leer({})!, false);
+});

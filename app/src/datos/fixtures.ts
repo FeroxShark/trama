@@ -1620,6 +1620,29 @@ export const USO_LISTA: Uso = {
     { id: "grok", nombre: "Grok", proveedor: "grok", ts: AHORA - 60, ventanas: [{ id: "7d", pct: null, vuelve: null }] },
   ],
 };
+/** La captura `lider-avisos` con `seguir-con`: Claude en 3 % (con Fable casi sin usar), Gemini libre, «Claude y GPT» sin cupo y ChatGPT gratis, con las ventanas en su grupo como las manda `reparto`. `seguir-con-nadie`: Gemini también sin cupo. */
+export const usoSeguir = (nadie: boolean): Uso => ({
+  version: 1,
+  ts: AHORA - 60,
+  five_hour: { pct: 24, resets_at: AHORA + 3 * HORA },
+  seven_day: { pct: 97, resets_at: AHORA + 2 * DIA + 5 * HORA },
+  por_modelo: [{ modelo: "Fable", pct: 7, resets_at: AHORA + 2 * DIA + 5 * HORA }],
+  suscripciones: [
+    {
+      id: "google",
+      nombre: "Google AI Pro",
+      proveedor: "google",
+      ts: AHORA - 60,
+      grupos: [
+        { id: "gemini", nombre: "Gemini", ventanas: [{ id: "5h", pct: nadie ? 100 : 12, vuelve: AHORA + 2 * HORA }, { id: "7d", pct: 26, vuelve: AHORA + 5 * DIA }] },
+        { id: "claude-gpt", nombre: "Claude y GPT", ventanas: [{ id: "7d", pct: 100, vuelve: AHORA + 3 * DIA + 10 * HORA }] },
+        { id: "gemini-4-argon", nombre: "Gemini 4 Argon", ventanas: [{ id: "7d", pct: nadie ? 100 : 26, vuelve: AHORA + 5 * DIA }] },
+      ],
+    },
+    { id: "openai", nombre: "ChatGPT", plan: "free", ts: AHORA - 60, grupos: [{ id: "codex", nombre: "Codex (ChatGPT)", ventanas: [{ id: "5h", pct: null, vuelve: null }, { id: "7d", pct: 0, vuelve: AHORA + 30 * DIA }] }] },
+    { id: "grok", nombre: "Grok", ts: AHORA - 60, grupos: [{ id: "grok", nombre: "Grok", ventanas: [{ id: "5h", pct: null, vuelve: null }] }] },
+  ],
+});
 export const USO_LISTA_JUSTA: Uso = {
   ...USO_LISTA,
   five_hour: { pct: 100, resets_at: AHORA + 4 * HORA + 20 * MIN },

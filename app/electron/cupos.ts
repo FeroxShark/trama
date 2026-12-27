@@ -55,6 +55,8 @@ export interface SuscripcionCupo extends Reinicios {
   /** El proveedor (`claude`, `google`, `chatgpt`) y la cuenta (su id) cuando `reparto` los dice; la cuenta de siempre tiene el id del proveedor. */
   proveedor?: string;
   cuenta?: string;
+  /** El plan de la cuenta, si el proveedor lo dice (ChatGPT: «free», «plus»…). */
+  plan?: string;
   ts: number;
   ventanas?: VentanaCupo[];
   grupos?: GrupoCupo[];
@@ -220,12 +222,14 @@ export function parsearCuposReparto(salida: string, ahoraMs = Date.now()): Cupos
     if (ventanas.length === 0 && grupos.length === 0 && porModelo.length === 0) continue;
     const proveedor = texto(o.proveedor);
     const cuenta = texto(o.cuenta);
+    const plan = texto(o.plan);
     const agotado = agotadoDe(o.agotado, ahoraMs);
     suscripciones.push({
       id,
       nombre: texto(o.nombre) || id,
       ...(proveedor ? { proveedor } : {}),
       ...(cuenta ? { cuenta } : {}),
+      ...(plan ? { plan } : {}),
       ts: tsS,
       ...(ventanas.length ? { ventanas } : {}),
       ...(grupos.length ? { grupos } : {}),

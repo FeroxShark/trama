@@ -1,7 +1,7 @@
 // Qué cupo tiene cada modelo y cada proveedor del selector de modelo, sin React. Sale del mismo `Uso` que la tarjeta de cupos de la
 // barra y usa sus mismas funciones (src/barra/cuposVista.ts): un modelo se mira en la ventana o el grupo que le cobra (`ubicacionDe`),
 // y un proveedor en su suscripción. Lo prueba tests/cupo-modelos.test.ts.
-import type { Uso, VentanaCupo } from "../datos/contrato.ts";
+import type { SuscripcionCupo, Uso, VentanaCupo } from "../datos/contrato.ts";
 import { entradaRigeAModelo, familiaDeLimite, grupoGoogleDeModelo, suscripcionDeModelo } from "../../electron/cierre-cupo.ts";
 import { resumenGrupo, resumenSusc, resumenVentanas, type ResumenCupo } from "../barra/cuposVista.ts";
 
@@ -38,24 +38,35 @@ function ventanasClaude(uso: Uso, modelo?: string): VentanaCupo[] | null {
   return [...de("5h", uso.five_hour), ...de("7d", uso.seven_day), ...propias.flatMap((v) => de("7d", v))];
 }
 
-/** El resumen de lo que cobra un lugar, con las mismas funciones que la tarjeta; `null`: el `Uso` no trae ese lugar. */
-function resumenDe(uso: Uso | null | undefined, lugar: Ubicacion, ahoraS: number, modelo?: string, cuenta = "claude"): ResumenCupo | null {
-  if (!uso) return null;
-  const vigentes = (vs: readonly VentanaCupo[]) => vs.filter((v) => v.vuelve === null || v.vuelve > ahoraS);
-  if (lugar.suscripcion === "claude" && cuenta === "claude") {
-    const ventanas = ventanasClaude(uso, modelo);
-    return ventanas ? resumenVentanas(vigentes(ventanas), undefined, ahoraS) : null;
-  }
+/** La fila del `Uso` de una suscripción que no es la Claude de siempre. */
+function suscripcionDe(uso: Uso, lugar: Ubicacion, cuenta: string): SuscripcionCupo | undefined {
   const suscripciones = "suscripciones" in uso ? uso.suscripciones : undefined;
-  const susc = suscripciones?.find((s) => {
+  return suscripciones?.find((s) => {
     if (lugar.suscripcion === "claude") return (s.proveedor === "claude" || s.id === cuenta) && (s.cuenta ?? s.id) === cuenta;
     if (lugar.suscripcion === "chatgpt") return s.proveedor === "chatgpt" || s.id === "openai" || s.id === "chatgpt";
     return s.id === lugar.suscripcion;
   });
+}
+
+/** Las ventanas que rigen de lo que cobra un lugar (las que ya se reiniciaron no cuentan) y su marca de agotado; `null`: el `Uso` no trae ese lugar. */
+function medidasDe(uso: Uso | null | undefined, lugar: Ubicacion, ahoraS: number, modelo?: string, cuenta = "claude"): { ventanas: VentanaCupo[]; agotado?: number } | null {
+  if (!uso) return null;
+  const vigentes = (vs: readonly VentanaCupo[]) => vs.filter((v) => v.vuelve === null || v.vuelve > ahoraS);
+  if (lugar.suscripcion === "claude" && cuenta === "claude") {
+    const ventanas = ventanasClaude(uso, modelo);
+    return ventanas ? { ventanas: vigentes(ventanas) } : null;
+  }
+  const susc = suscripcionDe(uso, lugar, cuenta);
   if (!susc) return null;
-  if (!lugar.grupo) return resumenVentanas(vigentes(susc.ventanas ?? []), susc.agotado, ahoraS);
-  const grupo = susc.grupos?.find((g) => g.id === lugar.grupo);
-  return grupo ? resumenVentanas(vigentes(grupo.ventanas), grupo.agotado, ahoraS) : null;
+  // `reparto` manda las ventanas de ChatGPT adentro de su único grupo (`codex`), no en la suscripción.
+  const de = lugar.grupo ? susc.grupos?.find((g) => g.id === lugar.grupo) : susc.ventanas?.length ? susc : (susc.grupos?.[0] ?? susc);
+  return de ? { ventanas: vigentes(de.ventanas ?? []), agotado: de.agotado } : null;
+}
+
+/** El resumen de lo que cobra un lugar, con las mismas funciones que la tarjeta; `null`: el `Uso` no trae ese lugar. */
+function resumenDe(uso: Uso | null | undefined, lugar: Ubicacion, ahoraS: number, modelo?: string, cuenta?: string): ResumenCupo | null {
+  const m = medidasDe(uso, lugar, ahoraS, modelo, cuenta);
+  return m ? resumenVentanas(m.ventanas, m.agotado, ahoraS) : null;
 }
 
 /** Lo que el selector muestra de un resumen. `null` si no hay dato que mostrar (sin ventanas medidas, o sólo pedidos contados). */
@@ -73,11 +84,25 @@ export function estadoCupoModelo(modelo: string, uso: Uso | null | undefined, ah
   return r ? estadoDe(r) : null;
 }
 
-/** El cupo de cada modelo de `ids` que el dato dice algo de ellos (los que no están en el mapa no tienen nada que marcar). */
-export function estadosCupoModelos(ids: readonly string[], uso: Uso | null | undefined, ahoraS = Date.now() / 1000): Map<string, EstadoCupo> {
+/** Cuándo deja de tener poco cupo un modelo (epoch s): cuando se renueva la última de sus ventanas con menos de `POCO_LIBRE` % libre. `null`: no se sabe. */
+export function renuevaModelo(modelo: string, uso: Uso | null | undefined, ahoraS = Date.now() / 1000, cuenta?: string): number | null {
+  const lugar = ubicacionDe(modelo);
+  const m = lugar ? medidasDe(uso, lugar, ahoraS, modelo, cuenta) : null;
+  const justas = (m?.ventanas ?? []).filter((v) => !v.deshabilitada && v.pct !== null && 100 - v.pct < POCO_LIBRE).map((v) => v.vuelve);
+  return justas.length && !justas.includes(null) ? Math.max(...(justas as number[])) : null;
+}
+
+/** ¿La cuenta que paga este modelo es gratis? Hoy sólo ChatGPT dice su plan (`planType` de Codex, electron/cli/cupo-codex.ts); sin el dato, no se sabe y es `false`. */
+export function sinPlanModelo(modelo: string, uso: Uso | null | undefined): boolean {
+  const lugar = ubicacionDe(modelo);
+  return !!uso && lugar?.suscripcion === "chatgpt" && suscripcionDe(uso, lugar, "chatgpt")?.plan === "free";
+}
+
+/** El cupo de cada modelo de `ids` que el dato dice algo de ellos (los que no están en el mapa no tienen nada que marcar). `cuenta`: la de Claude que paga. */
+export function estadosCupoModelos(ids: readonly string[], uso: Uso | null | undefined, ahoraS = Date.now() / 1000, cuenta?: string): Map<string, EstadoCupo> {
   const out = new Map<string, EstadoCupo>();
   for (const id of ids) {
-    const e = estadoCupoModelo(id, uso, ahoraS);
+    const e = estadoCupoModelo(id, uso, ahoraS, cuenta);
     if (e) out.set(id, e);
   }
   return out;
