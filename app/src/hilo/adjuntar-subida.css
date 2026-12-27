@@ -18,7 +18,7 @@
   width: 2rem;
   height: 2rem;
   object-fit: cover;
-  border-radius: var(--r-s);
+  border-radius: var(--r-xs);
 }
 .adj-subidas .chip-archivo[data-estado="falla"] {
   border-style: dashed;
@@ -69,7 +69,7 @@
   height: 0.25rem;
   appearance: none;
   border: 0;
-  border-radius: var(--r-s);
+  border-radius: var(--r-cap);
   overflow: hidden;
   background: var(--borde-4);
 }
