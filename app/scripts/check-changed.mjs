@@ -368,7 +368,8 @@ async function main() {
     // La paridad va en PARTES procesos a la vez (cada uno con su casa): serie son ~5 min para pa-async y pa-cli.
     const todas = paridad === "todas";
     const tope = String(TOPE_PARIDAD_S);
-    const partes = Math.max(1, Math.min(PARTES, nCasos));
+    // Toda entera va de una: test.mjs ya reparte `paridad.test.ts`, y con partes de acá quedaban sin correr los otros archivos de tests/paridad.
+    const partes = todas ? 1 : Math.max(1, Math.min(PARTES, nCasos));
     const base = todas ? {} : { TRAMA_TEST_SOLO: "paridad.test.ts", TRAMA_PARIDAD_HERRAMIENTA: paridad.join(",") };
     const nombre = todas ? "paridad (toda)" : `paridad (${paridad.join(", ")})`;
     if (partes === 1) {
@@ -378,7 +379,7 @@ async function main() {
       const rs = await Promise.all(
         Array.from({ length: partes }, (_, i) =>
           correr(`parte ${i + 1}/${partes}`, process.execPath, [testMjs, "--paridad"], {
-            env: { TRAMA_TEST_SOLO: "paridad.test.ts", ...base, TRAMA_PARIDAD_PARTE: `${i}/${partes}`, TRAMA_TEST_ARCHIVO_S: tope },
+            env: { ...base, TRAMA_PARIDAD_PARTE: `${i}/${partes}`, TRAMA_TEST_ARCHIVO_S: tope },
             junto: true,
           }),
         ),
