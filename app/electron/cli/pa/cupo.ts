@@ -688,10 +688,12 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
       if ("cand" in x) {
         const { cand, cuenta, otroMotor } = x;
         const cTxt = cuenta.cuenta !== c.cuenta && !["", "claude", "google", "chatgpt", "grok"].includes(cuenta.cuenta) ? ` (cuenta ${cuenta.cuenta})` : "";
-        io.err(`pa: ${quien}: lo marco agotado hasta que vuelva y relanzo con ${cand.modelo}${cand.effort ? ` effort ${cand.effort}` : ""}${cTxt}${hecho === "rama" ? `, en la misma rama (${c.rama}) con lo ya hecho` : ""}: ${cand.motivo}\n`);
+        const aviso = `pa: ${quien}: lo marco agotado hasta que vuelva y relanzo con ${cand.modelo}${cand.effort ? ` effort ${cand.effort}` : ""}${cTxt}${hecho === "rama" ? `, en la misma rama (${c.rama}) con lo ya hecho` : ""}: ${cand.motivo}\n`;
+        // el aviso va después: pasar a otro motor puede negarse (no pudo sacar las claves del puesto) y ahí no se relanza
         if (otroMotor) {
           if (!(await pasarAOtroMotor(pa, lz, cand.modelo, cuenta.cuenta ? cuenta : null))) return false;
         } else await pasarAClaude(pa, lz, cand.modelo, cand.effort, cuenta);
+        io.err(aviso);
         nota?.aplicar();
         lz.cupoCorte = false;
         anotarCorte(lz, mAnt);

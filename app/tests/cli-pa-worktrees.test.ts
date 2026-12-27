@@ -30,6 +30,8 @@ import {
   wtDeRama,
   type Proyecto,
 } from "../electron/cli/pa/worktrees.ts";
+import { desenlazarCaches as desenlazarAlIntegrar } from "../electron/cli/pa/ramas-base.ts";
+import { esArchivoSecreto } from "../electron/cli/pa/motores/privacidad.ts";
 
 function armar(extra: Env = {}) {
   const raiz = realpathSync(mkdtempSync(path.join(os.tmpdir(), "pa-wt-")));
@@ -668,4 +670,100 @@ testPosix("claves: una carpeta que enlaza al tree principal no se sigue", async 
   assert.equal(await desenlazarCaches(s.afuera, s.wt), false);
   assert.equal(readFileSync(original, "utf8"), "{}\n");
   assert.deepEqual(s.apartadas(), []);
+});
+
+testPosix("claves: un `.env` sumado al índice sin commitear no queda a la vista ni en el índice", async () => {
+  const s = await conCopiaDeClaves();
+  rmSync(s.copia);
+  writeFileSync(s.copia, "CLAVE=del-worker\n");
+  s.git(s.wt, "add", "-f", ".env");
+  const t = await prepararWorktree({ ...s.afuera, pa: s.pa, ts: "t3" }, "", "1");
+  assert.equal(t.codigo, 0, s.err());
+  assert.equal(existsSync(s.copia), false);
+  assert.equal(s.git(s.wt, "ls-files", ".env").stdout, "");
+  assert.equal(readFileSync(s.apartadas()[0], "utf8"), "CLAVE=del-worker\n");
+  assert.equal(s.original(), "CLAVE=inventada-1\n");
+});
+
+testPosix("claves: al retomar un puesto a medias tampoco queda el `.env` sumado al índice", async () => {
+  const s = await conCopiaDeClaves();
+  const escribir = (texto: string) => {
+    writeFileSync(path.join(s.wt, "a.txt"), texto);
+    s.git(s.wt, "add", "a.txt");
+    s.git(s.wt, "commit", "-q", "-m", texto);
+  };
+  s.git(s.wt, "checkout", "-q", "-b", "otra");
+  escribir("de la otra\n");
+  s.git(s.wt, "checkout", "-q", "pa/demo/t1");
+  escribir("de la corrida\n");
+  s.git(s.wt, "merge", "-q", "otra");
+  writeFileSync(path.join(s.state, "demo", "t1.corrida"), `rama=pa/demo/t1\nbase=${s.git(s.ruta, "rev-parse", "HEAD").stdout.trim()}\n`);
+  s.git(s.wt, "add", "-f", ".env");
+  const t = await prepararWorktree({ ...s.afuera, pa: s.pa, ts: "t3" }, "t1", "1");
+  assert.equal(t.codigo, 0, s.err());
+  assert.ok(t.aMedias, s.err());
+  assert.equal(existsSync(s.copia), false);
+  assert.equal(s.git(s.wt, "ls-files", ".env").stdout, "");
+});
+
+/** El proyecto versiona `.claude` como enlace a una carpeta de configuración de afuera (acá, también de mentira). */
+function claudeEnlazado(s: ReturnType<typeof armar>) {
+  const config = path.join(s.raiz, "config");
+  mkdirSync(config);
+  const original = path.join(config, "settings.local.json");
+  writeFileSync(original, "{}\n");
+  symlinkSync(config, path.join(s.ruta, ".claude"));
+  s.git(s.ruta, "add", ".claude");
+  s.git(s.ruta, "commit", "-q", "-m", "claude");
+  return { config, original };
+}
+
+testPosix("claves: lo que trae el checkout también se mira antes de dar el puesto por listo", async () => {
+  const s = armar();
+  await prepararWorktree(s.proy("t1"), "", "1");
+  const { original } = claudeEnlazado(s);
+  const t = await prepararWorktree(s.proy("t2", "codex", "codex:inventado"), "", "1");
+  assert.equal(t.codigo, 87, s.err());
+  assert.equal(readFileSync(original, "utf8"), "{}\n");
+});
+
+testPosix("claves: al integrar, un `.claude` enlazado hacia afuera no hace borrar el original", async () => {
+  const s = armar();
+  const { original } = claudeEnlazado(s);
+  const t = await prepararWorktree(s.proy("t1"), "", "1");
+  desenlazarAlIntegrar(t.rutaTrabajo, s.ruta);
+  assert.equal(readFileSync(original, "utf8"), "{}\n");
+});
+
+testPosix("claves: un enlace que está detrás de una carpeta enlazada hacia afuera no se toca", async () => {
+  const s = armar();
+  const { original } = claudeEnlazado(s);
+  const destino = path.join(s.raiz, "de-verdad.json");
+  renameSync(original, destino);
+  symlinkSync(destino, original);
+  const t = await prepararWorktree(s.proy("t1"), "", "1");
+  assert.equal(await desenlazarCaches(s.proy("t2"), t.rutaTrabajo), true);
+  desenlazarAlIntegrar(t.rutaTrabajo, s.ruta);
+  assert.equal(lstatSync(original).isSymbolicLink(), true);
+});
+
+testPosix("claves: un puesto al que se llega por un enlace no da un bloqueo falso", async () => {
+  const s = await conCopiaDeClaves();
+  for (const raiz of [s.ruta, s.wt]) {
+    mkdirSync(path.join(raiz, ".claude"), { recursive: true });
+    writeFileSync(path.join(raiz, ".claude", "settings.local.json"), "{}\n");
+  }
+  const atajo = path.join(s.raiz, "atajo");
+  symlinkSync(s.wt, atajo);
+  assert.equal(await desenlazarCaches(s.afuera, atajo), true, s.err());
+  assert.equal(existsSync(path.join(s.wt, ".claude", "settings.local.json")), false);
+  assert.equal(readFileSync(path.join(s.ruta, ".claude", "settings.local.json"), "utf8"), "{}\n");
+});
+
+testPosix("claves: lo apartado se sigue reconociendo como secreto", async () => {
+  const s = await conCopiaDeClaves();
+  rmSync(s.copia);
+  writeFileSync(s.copia, "CLAVE=del-worker\n");
+  assert.equal(await desenlazarCaches(s.afuera, s.wt), true);
+  assert.equal(esArchivoSecreto(s.apartadas()[0]), true);
 });

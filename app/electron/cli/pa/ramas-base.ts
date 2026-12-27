@@ -4,7 +4,7 @@
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { git, operacionAMedias, parsearWorktrees, type ResultadoGit } from "../base/git.ts";
-import { anotarMarca, borrarSinSeguir, enlazarArchivo, enlazarDir, esLink } from "../base/enlaces.ts";
+import { anotarMarca, borrarSinSeguir, carpetaAdentro, enlazarArchivo, enlazarDir, esLink } from "../base/enlaces.ts";
 import { tomar, type Lock } from "../base/lock.ts";
 import { rutaReal } from "../proyecto-ruta.ts";
 import type { Pa } from "./entorno.ts";
@@ -480,6 +480,8 @@ export function desenlazarCaches(wt: string, ppal?: string): void {
     for (const f of nodeModules(wt, true)) borrarSinSeguir(f);
     for (const f of CACHES_CLAUDE) {
       const a = path.join(wt, f);
+      // con `.claude` enlazado hacia afuera, ahí está el original
+      if (!carpetaAdentro(wt, f)) continue;
       if (esLink(a) || (ppal && mismoArchivo(a, path.join(ppal, f)))) borrarSinSeguir(a);
     }
   } catch {

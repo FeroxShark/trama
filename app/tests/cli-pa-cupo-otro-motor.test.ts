@@ -132,6 +132,17 @@ test("en Windows (simulado) el .env que quedó como hardlink o copia también se
   assert.equal(readFileSync(path.join(t.c.rutaTrabajo, "CLAUDE.local.md"), "utf8"), "del worker\n");
 });
 
+test("si las claves del puesto no se pueden apartar, no relanza ni dice que relanza", async () => {
+  const t = armar("sin-apartar", oferta("gemini-3.8-flash-high"), { chequearGemini: async () => "" }, true);
+  writeFileSync(path.join(t.c.ruta, ".git", "info", "exclude"), ".env\n");
+  writeFileSync(path.join(t.c.rutaTrabajo, ".env"), "CLAVE=inventada\n");
+  writeFileSync(path.join(t.pa.state, "demo", "claves-apartadas"), "estorbo");
+  assert.equal(await t.hook(t.lz, 1), false);
+  assert.equal(t.c.motor, "claude");
+  assert.match(t.avisos(), /no arranco gemini-3\.8-flash-high/);
+  assert.doesNotMatch(t.avisos(), /relanzo con/);
+});
+
 for (const [caso, login, motor] of [["la suscripción de ChatGPT", CHATGPT, "codex"], ["clave de API", CLAVE, "claude"]] as const) {
   test(`corte de cupo en reparto fijo y reparto ofrece codex, con ${caso}: ${motor === "codex" ? "pasa a codex" : "no pasa"}`, async () => {
     const nombre = `fijo-${motor}`;

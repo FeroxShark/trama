@@ -53,6 +53,22 @@ export function enlazarArchivo(destino: string, enlace: string, o: OpcionesEnlac
   }
 }
 
+/**
+ * ¿La carpeta real de `raiz/rel` está dentro de `raiz`? Con un enlace hacia afuera en el medio (`.claude` al del tree principal), lo que
+ * se borre o se aparte ahí es el original. Compara las dos rutas ya resueltas (a `raiz` se puede llegar por un enlace); si no resuelven,
+ * false.
+ */
+export function carpetaAdentro(raiz: string, rel: string): boolean {
+  try {
+    const norma = (p: string) => (plataformaActual() === "win32" ? p.toLowerCase() : p);
+    const base = norma(realpathSync(raiz));
+    const padre = norma(realpathSync(path.dirname(path.join(raiz, rel))));
+    return padre === base || padre.startsWith(base + path.sep);
+  } catch {
+    return false;
+  }
+}
+
 // Marcas de los archivos de claves enlazados: en la carpeta de estado del proyecto (nunca en el worktree) queda el inodo y el hash de lo
 // que se enlazó o copió, jamás el contenido. Con eso se reconoce una copia vieja aunque el original haya cambiado después.
 
@@ -100,7 +116,7 @@ export function apartarArchivo(estado: string, wt: string, rel: string): string 
   const de = path.join(wt, rel);
   const carpeta = path.join(estado, "claves-apartadas");
   mkdirSync(carpeta, { recursive: true, mode: 0o700 });
-  const a = path.join(carpeta, `${Date.now()}-${randomBytes(3).toString("hex")}-${path.basename(wt)}-${rel.replace(/[\\/]/g, "_")}`);
+  const a = path.join(carpeta, `${Date.now()}-${randomBytes(3).toString("hex")}-${path.basename(wt)}-${rel.replace(/[\\/]/g, "_")}.secreto`); // `.secreto`: el candado de secretos lo sigue tapando
   const contenido = readFileSync(de);
   writeFileSync(a, contenido, { mode: 0o600, flag: "wx" });
   if (!readFileSync(a).equals(contenido)) throw new Error("la copia apartada quedó distinta");

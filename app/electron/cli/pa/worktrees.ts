@@ -17,7 +17,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { raizWindows } from "../../rutas.ts";
-import { anotarMarca, apartarArchivo, coincideMarca, enlazarArchivo, enlazarDir, borrarSinSeguir, esLink } from "../base/enlaces.ts";
+import { anotarMarca, apartarArchivo, carpetaAdentro, coincideMarca, enlazarArchivo, enlazarDir, borrarSinSeguir, esLink } from "../base/enlaces.ts";
 import { git, gitOk, operacionAMedias, parsearWorktrees } from "../base/git.ts";
 import { tomar, type Lock } from "../base/lock.ts";
 import { pidDeCorrida, pidDeRunning } from "../base/proc.ts";
@@ -462,6 +462,11 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
       if (porQue(e) !== "ENOENT" && porQue(e) !== "ENOTDIR") noSale(porQue(e));
       continue;
     }
+    // una carpeta de arriba que es un enlace hacia afuera (`.claude` al del tree principal): no se sigue, ni para un enlace
+    if (!carpetaAdentro(wt, f)) {
+      noSale("su carpeta es un enlace hacia afuera del puesto");
+      continue;
+    }
     if (st.isSymbolicLink()) {
       try {
         borrarSinSeguir(p);
@@ -471,13 +476,8 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
       continue;
     }
     if (!st.isFile() || (!secreto && x.pa.plat !== "win32")) continue;
-    // una carpeta de arriba que es un enlace hacia afuera (`.claude` al del tree principal): no se sigue, ahí está el original
-    const padre = real(path.dirname(p));
-    if (!padre || (padre !== real(wt) && !adentro(x.pa, padre, wt))) {
-      noSale("su carpeta es un enlace hacia afuera del puesto");
-      continue;
-    }
-    const t = await g(x, wt, ["ls-files", "--", f]);
+    // HEAD y no el índice: un `.env` sumado sin commitear no es del repo
+    const t = await g(x, wt, ["ls-tree", "--name-only", "HEAD", "--", f]);
     if (t.codigo !== 0) {
       noSale("git no dice si es del repo");
       continue;
@@ -488,7 +488,9 @@ export async function desenlazarCaches(x: Proyecto, wt: string, ppal = x.ruta, o
       else if (afuera && conClaves) {
         const donde = apartarArchivo(x.dir, wt, f);
         x.pa.io.err(`pa: ${f} de ${path.basename(wt)} no es igual al del proyecto: lo aparté a ${donde} para que ${quien} no lo lea.\n`);
-      }
+      } else continue;
+      // si estaba sumado al índice, también sale de ahí
+      if ((await g(x, wt, ["reset", "-q", "--", f])).codigo !== 0) noSale("quedó sumado al índice de git");
     } catch (e) {
       noSale(porQue(e));
     }
@@ -1006,8 +1008,6 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
       rama = suya.rama;
       base = leerCampo(path.join(x.dir, `${retomada}.corrida`), "base");
       x.pa.io.err(`pa: ${path.basename(wt)} quedó a medias (${suya.que}) en la rama ${rama}: entro sin tocar nada.\n`);
-      // commitearHuerfano (el que desenlaza) no corrió: un modelo de afuera no hereda el .env que enlazó Claude. No toca HEAD.
-      if (!llevaSecretos(x.motor, x.modelo) && !(await desenlazarCaches(x, wt, x.ruta, { soloSecretos: true }))) return await fallo("pa: NO corro en el tree principal.\n");
     } else if (await ramaRetomable(x, retomada)) {
       const c = path.join(x.dir, `${retomada}.corrida`);
       rama = leerCampo(c, "rama");
@@ -1047,6 +1047,9 @@ export async function prepararWorktree(x: Proyecto, retomada: string, puesto: st
     }
     // Red de seguridad: poda ramas vacías de corridas muertas de este proyecto (después de rescatar huérfanos y mover este worktree).
     await podarRamasVaciasDeProyecto(x, { tieneGitLock: true, excluirRama: rama, puestoTomado: puesto }).catch(() => {});
+    // Última mirada antes de dar el puesto por listo: a medias no corrió commitearHuerfano, y el checkout puede traer lo que no estaba
+    // (un `.claude` versionado como enlace hacia afuera). No toca HEAD.
+    if (!llevaSecretos(x.motor, x.modelo) && !(await desenlazarCaches(x, wt, x.ruta, { soloSecretos: true }))) return await fallo("pa: NO corro en el tree principal.\n");
     await candado.liberar();
     const { cargoTargetDir } = enlazarCaches(x, x.ruta, wt);
     compartirMemoria(x, x.ruta, wt);
