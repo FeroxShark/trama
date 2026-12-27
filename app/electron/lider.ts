@@ -29,6 +29,7 @@ import path from "node:path";
 import {
   argvLider,
   argvUso,
+  conteoDe,
   imagenesDePagina,
   paginaDe,
   visibles,
@@ -110,7 +111,7 @@ import { leerUmbralYa } from "./contexto.ts";
 import { parsearModelo } from "./dsh.ts";
 import { parsearModelo as parsearOpencode } from "./opencode.ts";
 import { pedidoDe } from "./cache.ts";
-import { convCola, convDe, olvidarConv } from "./conv-cache.ts";
+import { conteoListo, convCola, convConteo, convDe, olvidarConv, type Conteo } from "./conv-cache.ts";
 import { guardada, igual, juntar, lecturaDe, oficialDe, type Lectura } from "./uso.ts";
 import { errorT, textoT } from "./errores.ts";
 import { textoSinArranque } from "./falta-programa.ts";
@@ -3311,6 +3312,12 @@ export async function imagenesLider(x: PedidoConversacion) {
   return imagenesDePagina(pag);
 }
 
+/** Cuántas veces compactó el chat entero y lo que quedó después de la última, para completar una página con `conteoPendiente`. */
+export async function conteoLider(sid: string): Promise<{ version: 1; id: string } & Partial<Conteo>> {
+  const { conv, transcript, parcial } = await convLiderCola(sid, 54);
+  return { version: 1, id: sid, ...(parcial && transcript ? await convConteo(sid, transcript) : conteoDe(conv)) };
+}
+
 const imagenesPuestasCola = crearImagenesPuestas(async (sid) => visibles((await convLiderCola(sid, 54)).conv.todos));
 const imagenesPuestas = crearImagenesPuestas(async (sid) => visibles((await convLider(sid)).conv.todos));
 
@@ -3356,7 +3363,11 @@ async function paginaLider(x: PedidoConversacion) {
   const admiteParcial = x.parcial === true || sinImagenes || x.soloImagenes === true;
   if (x.antes == null && !x.completa && admiteParcial) {
     const { conv, transcript, parcial, inicio } = await convLiderCola(x.sid, n + 4);
-    return paginaDe(conv, x.sid, transcript, { n, antes: null, parcial, colaInicio: inicio, sinImagenes });
+    const pag = paginaDe(conv, x.sid, transcript, { n, antes: null, parcial, colaInicio: inicio, sinImagenes });
+    if (!parcial || !transcript) return pag;
+    // En la cola se ven sólo las últimas compactaciones: la cuenta entera va si ya se hizo; si no, se pide aparte (`conteoLider`).
+    const conteo = await conteoListo(x.sid, transcript);
+    return conteo ? { ...pag, ...conteo } : { ...pag, conteoPendiente: true as const };
   }
   const { conv, transcript } = await convLider(x.sid);
   if (x.antes != null && x.parcial) {

@@ -118,6 +118,11 @@ export function transcriptLeido(sid: string, r: Pick<RespuestaHilo, "usage" | "c
   });
 }
 
+/** Llegó la cuenta de compactaciones del chat entero (la página se había armado con la cola de un archivo grande). Nunca baja. */
+export function conteoLeido(sid: string, compactaciones: number) {
+  if (sid) cambiar(sid, (e) => (compactaciones <= e.compactaciones ? e : { ...e, compactaciones }));
+}
+
 // --- El umbral de autocompact ---------------------
 
 const SIN_UMBRALES: Umbrales = { autoCompact: null };

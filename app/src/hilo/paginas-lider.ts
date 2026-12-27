@@ -18,6 +18,8 @@ export type PaginaLider = {
   dejo?: number;
   parcial?: boolean;
   colaInicio?: number;
+  /** Salió de la copia recortada del disco (textos cortados, sin fotos): lo nuevo la reemplaza, nunca se le suma. */
+  deDisco?: true;
 };
 
 /** Máximo de mensajes recordados en memoria por chat (lo anterior se vuelve a pedir al subir). */
@@ -88,9 +90,9 @@ export function aplicarImagenes(mensajes: Mensaje[], lista: readonly ImagenesDeM
   }
   let cambio = false;
   const out = mensajes.map((m) => {
-    // Por índice sólo si alguno no tiene `uuid`: las fotos pueden venir contadas desde otro lado que lo pintado.
+    // Por índice sólo si no tienen `uuid`: las fotos pueden venir contadas desde otro lado que lo pintado.
     const deI = porI.get(m.i);
-    const e = (m.uuid ? porUuid.get(m.uuid) : undefined) ?? (deI && (!deI.uuid || !m.uuid) ? deI : undefined);
+    const e = (m.uuid ? porUuid.get(m.uuid) : undefined) ?? (deI && !deI.uuid && !m.uuid ? deI : undefined);
     if (!e) return m;
     let imagenes = m.imagenes;
     let det = m.det;
@@ -265,10 +267,78 @@ function alinear(previa: PaginaLider, nueva: RespuestaHilo): { previa: PaginaLid
 }
 
 /**
+ * La página que reemplaza a la copia del disco, contada como la copia siempre que se pueda: los mensajes que ya se veían conservan su
+ * número (y su `key`), así la pantalla no los vuelve a armar. Si trae los índices reales van esos, y `desplazamiento` dice cuánto se corrieron.
+ */
+function renumerar(copia: PaginaLider, nueva: RespuestaHilo): { nueva: RespuestaHilo; desplazamiento: number } {
+  if (mismoEspacio(copia, nueva)) return { nueva, desplazamiento: 0 };
+  const lugar = new Map(copia.mensajes.flatMap((m) => (m.uuid ? [[m.uuid, m.i] as const] : [])));
+  const comun = nueva.mensajes.findLast((m) => !!m.uuid && lugar.has(m.uuid));
+  if (!comun) return { nueva, desplazamiento: 0 };
+  const d = comun.i - lugar.get(comun.uuid!)!;
+  // Contada como la copia, `desde` tiene que seguir diciendo que hay más arriba.
+  if (!nueva.parcial || nueva.desde - d < 1) return { nueva, desplazamiento: d };
+  return {
+    nueva: { ...nueva, mensajes: correr(nueva.mensajes, -d), desde: nueva.desde - d, hasta: nueva.hasta - d, total: nueva.total - d, parcial: copia.parcial, colaInicio: copia.colaInicio },
+    desplazamiento: 0,
+  };
+}
+
+/** ¿La página nueva deja afuera el comienzo de la copia del disco? Quien estaba leyendo ahí perdería su lugar. */
+export const quedaCorta = (copia: PaginaLider, nueva: Pick<RespuestaHilo, "mensajes" | "desde">): boolean => {
+  const primero = copia.mensajes.find((m) => !!m.uuid)?.uuid;
+  return !!primero && nueva.desde > 0 && !nueva.mensajes.some((m) => m.uuid === primero);
+};
+
+/** `nueva` con las páginas de más arriba que hagan falta para cubrir la copia del disco (unas pocas: si no aparece, ese mensaje ya no está). */
+export async function cubrirCopia(copia: PaginaLider, nueva: RespuestaHilo, pedir: (antes: number, ancla: Partial<ReturnType<typeof anclaAnterior>>) => Promise<RespuestaHilo>): Promise<RespuestaHilo> {
+  let r = nueva;
+  for (let k = 0; k < 4 && quedaCorta(copia, r); k++) {
+    const pag = combinarPagina(null, r).pagina;
+    const mas = await pedir(pag.desde, pag.parcial ? anclaAnterior(pag) : {});
+    if (!mas.mensajes.length) break;
+    const { pagina } = anteponerPagina(pag, mas);
+    r = { ...r, ...pagina, hasta: pagina.total, parcial: pagina.parcial, colaInicio: pagina.colaInicio, imagenesPendientes: r.imagenesPendientes || mas.imagenesPendientes };
+  }
+  return r;
+}
+
+/**
+ * Las fotos de lo pintado, un pedido a la vez. Si mientras viajan entra otra recarga del mismo chat, lo que llega sirve igual (se pega
+ * por `uuid`) y se vuelve a pedir sólo si al terminar falta alguna.
+ */
+export function pedidorDeFotos(d: { pedir: (n: number) => Promise<RespuestaImagenes>; sirve: () => boolean; llegaron: (lista: readonly ImagenesDeMensaje[]) => boolean }) {
+  let viajando = false;
+  let otra = 0;
+  const pedir = async (n: number): Promise<void> => {
+    if (viajando) return void (otra = Math.max(otra, n));
+    viajando = true;
+    let faltan = true;
+    try {
+      const r = await d.pedir(n);
+      if (!d.sirve()) return;
+      faltan = d.llegaron(r?.imagenes ?? []);
+    } catch {
+      // Sin fotos por ahora: la próxima recarga las pide de nuevo.
+    } finally {
+      viajando = false;
+    }
+    const m = otra;
+    otra = 0;
+    if (m && faltan && d.sirve()) return pedir(m);
+  };
+  return pedir;
+}
+
+/**
  * Combina una página fresca (últimos mensajes) con lo que ya se veía, sin mezclar índices parciales ni conservar mensajes borrados.
  * `desplazamiento`: cuánto se corrieron los índices de lo que ya se veía (0 casi siempre).
  */
 export function combinarPagina(vista: PaginaLider | null, fresca: RespuestaHilo): { pagina: PaginaLider; faltanImagenes: boolean; desplazamiento: number } {
+  if (vista?.deDisco) {
+    const { nueva, desplazamiento } = renumerar(vista, fresca);
+    return { ...combinarPagina(null, nueva), desplazamiento };
+  }
   const a = vista ? alinear(vista, fresca) : null;
   // Si no empalman (hueco, o el chat quedó más corto) lo nuevo va como vino.
   const par = a && empalma(a.previa, a.nueva) ? a : null;
@@ -288,7 +358,8 @@ export function combinarPagina(vista: PaginaLider | null, fresca: RespuestaHilo)
     usage: nueva.usage,
     transcript: nueva.transcript,
     compactada: nueva.compactada,
-    dejo: nueva.dejo,
+    // Si lo leído fue sólo la cola, lo que ya se sabía vale hasta que llegue la cuenta entera.
+    dejo: nueva.dejo ?? (nueva.conteoPendiente ? previa?.dejo : undefined),
     cacheDe: nueva.cacheDe,
     ...(nueva.parcial ? { parcial: true, ...(nueva.colaInicio !== undefined ? { colaInicio: nueva.colaInicio } : {}) } : {}),
   };
@@ -494,7 +565,7 @@ export function crearAlmacenPaginas(storage: Almacenamiento | null = null, maxBy
       if (!conDisco) return undefined;
       const d = leerDisco()[sid];
       if (!d || !Array.isArray(d.mensajes) || esRutaPrivada(d.transcript)) return undefined;
-      return d;
+      return { ...d, deDisco: true };
     },
     poner(sid: string, pag: PaginaLider, conDisco = true): void {
       const limpia = recortar(pag);
@@ -507,17 +578,17 @@ export function crearAlmacenPaginas(storage: Almacenamiento | null = null, maxBy
       avisar(sid);
     },
     /**
-     * Saca del disco los chats que ya no están abiertos: los que se cerraron o borraron desde otro dispositivo. De una máquina de la que
-     * no llegó ninguno (apagada, o la lista todavía a medias) no se toca nada.
+     * Saca del disco los chats que ya no están abiertos: los que se cerraron o borraron desde otro dispositivo. `contestaron`: las
+     * máquinas que dieron su lista, aunque esté vacía (`""`, ésta). De una apagada no se toca nada.
      */
-    depurar(abiertosAhora: readonly string[]): void {
+    depurar(abiertosAhora: readonly string[], contestaron: readonly string[] = []): void {
       const lista = [...new Set(abiertosAhora)].sort();
-      const firma = lista.join("\n");
+      const maquinas = new Set([...lista.map(maquinaDe), ...contestaron]);
+      const firma = [...lista, "", ...[...maquinas].sort()].join("\n");
       // La lista de chats avisa seguido y casi siempre son los mismos: sólo entonces se lee el disco.
       if (firma === ultimaLista) return;
       ultimaLista = firma;
       const vivos = new Set(lista);
-      const maquinas = new Set(lista.map(maquinaDe));
       const mapa = leerDisco();
       const sobran = Object.keys(mapa).filter((k) => !vivos.has(k) && maquinas.has(maquinaDe(k)));
       if (!sobran.length) return;

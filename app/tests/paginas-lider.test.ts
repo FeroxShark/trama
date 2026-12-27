@@ -13,12 +13,14 @@ import {
   combinarPagina,
   conservarImagenes,
   crearAlmacenPaginas,
+  cubrirCopia,
   empalma,
   esRutaPrivada,
   imagenesDeRespuesta,
   MAX_DISCO_BYTES,
   MAX_DISCO_CHATS,
   MAX_DISCO_MENSAJES,
+  pedidorDeFotos,
   pesoDe,
   RECORDADOS,
   recortar,
@@ -414,4 +416,106 @@ test("un chat cerrado o borrado desde otro dispositivo sale del disco; con su m�
   assert.deepEqual(quedan(), ["aca-1", "otra:apagada", "pc:queda"]);
   const barra = readFileSync(new URL("../src/barra/Barra.tsx", import.meta.url), "utf8");
   assert.match(barra, /paginasLider\.depurar\(\[\.\.\.r\.lideres/);
+});
+
+test("la copia recortada del disco se reemplaza por la página nueva: nada queda cortado ni con fotos esperando", () => {
+  const { storage } = discoFalso();
+  const largo = "z".repeat(20_000);
+  const real = (a: number, b: number, d = 0) => tramo(a, b, d).map((m) => ({ ...m, texto: largo, imagenes: [{ tipo: "image/png", datos: "", pendiente: true as const }] }));
+  crearAlmacenPaginas(storage).poner("s", vistaDe(resp(real(940, 1000, 900), { parcial: true, colaInicio: 4096 })));
+  const vista = crearAlmacenPaginas(storage).ver("s")!;
+  assert.ok(vista.mensajes.some((m) => m.texto.length < largo.length), "la copia está recortada");
+  // 25 mensajes nuevos: la página trae los últimos 50 y no llega al comienzo de la copia.
+  const { pagina: p, faltanImagenes } = combinarPagina(vista, resp(real(975, 1025, 800), { parcial: true, colaInicio: 9000, imagenesPendientes: true }));
+  assert.ok(p.mensajes.every((m) => m.texto.length === largo.length), "ningún mensaje recortado");
+  assert.deepEqual([p.mensajes[0]!.uuid, p.mensajes.length, faltanImagenes], ["u-975", 50, true]);
+  assert.ok(p.desde > 0, "lo anterior se pide al subir");
+  // Los que ya se veían conservan su número (y su `key`): no se vuelven a dibujar.
+  const antes = new Map(vista.mensajes.map((m) => [m.uuid, m.i]));
+  assert.ok(p.mensajes.filter((m) => antes.has(m.uuid)).every((m) => antes.get(m.uuid) === m.i));
+  assert.equal(p.deDisco, undefined);
+});
+
+test("al traer un chat de la terminal, la base sale de lo pintado y no del total de la cola", () => {
+  const vista = vistaDe(resp(tramo(900, 1000)));
+  const p = combinarPagina(vista, resp(tramo(952, 1002, 940), { parcial: true, colaInicio: 4096 })).pagina;
+  assert.equal(p.total, 1002);
+  const lider = readFileSync(new URL("../src/hilo/Lider.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(lider, /salir\(c\.total\)/);
+  assert.match(lider, /salir\(pagina\.total\)/);
+});
+
+test("un chat borrado que era el último de su máquina sale del disco si la máquina contestó", () => {
+  const { mapa, storage } = discoFalso();
+  const a = crearAlmacenPaginas(storage);
+  for (const s of ["pc:ultimo", "otra:apagada"]) a.poner(s, pagina(2));
+  a.depurar([], [""]);
+  assert.equal(Object.keys(JSON.parse(mapa.get(CLAVE_DISCO)!)).length, 2);
+  a.depurar([], ["", "pc"]);
+  assert.deepEqual(Object.keys(JSON.parse(mapa.get(CLAVE_DISCO)!)), ["otra:apagada"]);
+  a.poner("propio", pagina(2));
+  a.depurar([], [""]);
+  assert.deepEqual(Object.keys(JSON.parse(mapa.get(CLAVE_DISCO)!)), ["otra:apagada"]);
+});
+
+test("quien estaba leyendo arriba en la copia del disco no pierde su lugar: se traen las páginas que falten antes de reemplazarla", async () => {
+  const { storage } = discoFalso();
+  crearAlmacenPaginas(storage).poner("s", vistaDe(resp(tramo(940, 1000, 900), { parcial: true, colaInicio: 4096 })));
+  const vista = crearAlmacenPaginas(storage).ver("s")!;
+  const fresca = resp(tramo(990, 1040, 960), { parcial: true, colaInicio: 9000 });
+  const pedidos: unknown[] = [];
+  const r = await cubrirCopia(vista, fresca, async (antes, ancla) => {
+    pedidos.push([antes, ancla.antesUuid]);
+    return resp(tramo(940, 990), { total: 1040, desplazamiento: 960 });
+  });
+  assert.deepEqual(pedidos, [[30, "u-990"]]);
+  const { pagina: p, desplazamiento } = combinarPagina(vista, r);
+  assert.deepEqual([p.desde, p.total, p.mensajes.length, p.parcial, desplazamiento], [940, 1040, 100, undefined, 900]);
+  assert.ok(p.mensajes.every((m) => m.uuid === `u-${m.i}`));
+  // Si ya la cubre, no se pide nada.
+  const cubre = resp(tramo(960, 1010, 900), { parcial: true, colaInicio: 4096 });
+  assert.equal(await cubrirCopia(vista, cubre, () => assert.fail("no hacía falta")), cubre);
+});
+
+test("las fotos que ya estaban viajando sirven aunque entre otra recarga, y no se piden dos veces", async () => {
+  const foto = (u: string) => ({ i: 0, uuid: u, imagenes: [{ tipo: "image/png", datos: "AAA" }] });
+  const sueltan: ((x: { version: number; id: string; imagenes: ReturnType<typeof foto>[] }) => void)[] = [];
+  const llegadas: string[] = [];
+  let faltan = false;
+  let mismoChat = true;
+  const pedir = pedidorDeFotos({
+    pedir: () => new Promise((ok) => sueltan.push(ok)),
+    sirve: () => mismoChat,
+    llegaron: (l) => (llegadas.push(...l.map((x) => x.uuid!)), faltan),
+  });
+  const a = pedir(50);
+  void pedir(50); // otra recarga del mismo chat, con las fotos en camino
+  assert.equal(sueltan.length, 1);
+  sueltan[0]!({ version: 1, id: "s", imagenes: [foto("u-1")] });
+  await a;
+  assert.deepEqual([llegadas, sueltan.length], [["u-1"], 1]);
+
+  // Si la otra recarga trajo una foto más, se pide al terminar.
+  faltan = true;
+  const b = pedir(50);
+  void pedir(50);
+  sueltan[1]!({ version: 1, id: "s", imagenes: [] });
+  await new Promise((ok) => setImmediate(ok));
+  assert.equal(sueltan.length, 3);
+  // Y si ya se mira otro chat, no se pega nada.
+  mismoChat = false;
+  sueltan[2]!({ version: 1, id: "s", imagenes: [foto("u-2")] });
+  await b;
+  assert.deepEqual(llegadas, ["u-1"]);
+
+  const lider = readFileSync(new URL("../src/hilo/Lider.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(lider, /mia !== lectura\.current \|\| !imgs/);
+  assert.match(lider, /sirve: \(\) => sidActual\.current === sid/);
+});
+
+test("lo que quedó tras la última compactación no se borra mientras se cuenta el chat entero", () => {
+  const vista = { ...vistaDe(resp(tramo(950, 1000, 940), { parcial: true, colaInicio: 4096 })), dejo: 61_000 };
+  const cola = (x: Partial<RespuestaHilo>) => resp(tramo(951, 1001, 940), { parcial: true, colaInicio: 4096, ...x });
+  assert.equal(combinarPagina(vista, cola({ conteoPendiente: true })).pagina.dejo, 61_000);
+  assert.equal(combinarPagina(vista, cola({})).pagina.dejo, undefined);
 });

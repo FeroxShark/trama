@@ -3119,7 +3119,8 @@ export function armarNucleo() {
   });
   manejar("lider:retomar", (_e, x: { sid: string; modelo: string; effort: string; nombre?: string }) => lider.retomar(x));
   // `n`: saltar a un mensaje lejano trae lo que falta de una (paginaDe lo acota a 500); sin él, la página de siempre.
-  manejar("lider:conversacion", (_e, x: { sid: string; antes?: number | null; n?: number; sinImagenes?: unknown; soloImagenes?: unknown; parcial?: unknown; antesUuid?: unknown; antesOffset?: unknown; parcialTotal?: unknown }) => {
+  manejar("lider:conversacion", (_e, x: { sid: string; antes?: number | null; n?: number; sinImagenes?: unknown; soloImagenes?: unknown; soloConteo?: unknown; parcial?: unknown; antesUuid?: unknown; antesOffset?: unknown; parcialTotal?: unknown }) => {
+    if (x?.soloConteo === true) return lider.conteoLider(String(x.sid));
     const p = {
       sid: x?.sid,
       n: Number(x?.n) > 0 ? Number(x.n) : 50,

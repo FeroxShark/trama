@@ -340,6 +340,8 @@ export interface Fuente {
   ): Promise<RespuestaHilo>;
   /** Sólo las imágenes en base64 de una página del líder, pedidas después de pintar el texto. */
   liderImagenes(sid: string, antes: number | null, opts?: { n?: number }): Promise<RespuestaImagenes>;
+  /** Las compactaciones del chat entero, si la página las trajo sólo de la cola (`conteoPendiente`). `null`: no se supo. */
+  liderConteo(sid: string): Promise<{ compactaciones: number; dejo?: number } | null>;
   /** Mirar el transcript del líder abierto (`null`: ninguno). */
   liderMirar(sid: string | null): void;
   /** Lo que integraron los workers del chat `sid` (`registro:chat`), sin validar. */
@@ -3093,6 +3095,9 @@ const fija: Fuente = {
   async liderImagenes(sid) {
     return { version: 1, id: sid, imagenes: [] };
   },
+  async liderConteo() {
+    return null;
+  },
   liderMirar() {},
   async registroDelChat() {
     return MODO.captura === "lider-registro" ? renglonesDeCaptura() : [];
@@ -4110,6 +4115,11 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
       throw new Error(mensaje(e));
     });
     return imagenesDeRespuesta(r, sid);
+  },
+  async liderConteo(sid) {
+    const r = (await m.lider.conversacion({ sid, soloConteo: true }).catch(() => null)) as { compactaciones?: unknown; dejo?: unknown } | null;
+    if (typeof r?.compactaciones !== "number") return null;
+    return { compactaciones: r.compactaciones, ...(typeof r.dejo === "number" ? { dejo: r.dejo } : {}) };
   },
   registroDelChat(sid) {
     return m.registro.delChat(sid);

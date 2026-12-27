@@ -1622,6 +1622,22 @@ export function imagenesDePagina(pag: { id: string; mensajes: readonly { i: numb
   return { version: 1, id: pag.id, imagenes };
 }
 
+/** Cuántas veces compactó la conversación y lo que quedó después de la última. */
+export const conteoDe = (est: EstadoConv): { compactaciones: number; dejo?: number } => ({ compactaciones: est.compactaciones, ...dejoDe(est.todos) });
+
+/** Deja de cada mensaje sólo lo que hace falta para seguir contando (y para seguir una vuelta atrás): sin textos, llamadas ni fotos. */
+export function adelgazarConv(est: EstadoConv): void {
+  for (const m of est.todos) {
+    m.texto = "";
+    if (m.det.length) m.det = [];
+    if (m.herramientas.length) m.herramientas = [];
+    delete m.imagenes;
+    delete m.pensado;
+    delete m.cierres;
+  }
+  est.porId.clear();
+}
+
 /** `{ dejo }` si compactó y ya contestó algo después; si no, nada. */
 function dejoDe(todos: readonly Crudo[]): { dejo?: number } {
   const k = todos.findLastIndex((m) => m.marcas.compacto);

@@ -202,3 +202,19 @@ test("con `TRAMA_WORKERS_REMOTOS` sin 1: sin proyección del jefe ni canales nue
     });
   }
 });
+
+test("una máquina que contesta sin ningún chat se distingue de una apagada", async () => {
+  const pc = motor([]);
+  const pedir = pc.cliente.pedir;
+  pc.cliente.pedir = (async (canal: string, ...r: never[]) => (canal === "statusline:leer" ? { uso: null, lideres: { version: 1, lideres: [] } } : (pedir as (c: string, ...x: never[]) => Promise<unknown>)(canal, ...r))) as typeof pedir;
+  const { junta } = unir("laptop", "pc", pc);
+  const deAca = { uso: null, lideres: { version: 1, lideres: [] } };
+  const contestaron = () => (junta.statusline(deAca) as { lideres: { maquinas?: string[] } }).lideres.maquinas;
+  assert.equal(contestaron(), undefined);
+  pc.ponerEstado(SANO);
+  await tick();
+  assert.deepEqual(contestaron(), ["pc"]);
+  pc.ponerEstado(CAIDA);
+  assert.equal(contestaron(), undefined);
+  junta.cerrar();
+});

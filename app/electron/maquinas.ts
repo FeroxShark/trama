@@ -530,14 +530,17 @@ export function crearMaquinas(o: OpcionesMaquinas) {
       local.sl = s;
       let lideres = s.lideres.lideres;
       let caidos = s.lideres.caidos;
+      /** Las que contestaron con su lista, aunque esté vacía: de ésas se sabe qué chats ya no están. */
+      const contestaron: string[] = [];
       for (const x of visibles()) {
         if (!x.sl) continue;
+        if (x.e.fase === "conectada" && x.sl.lideres.version === 1) contestaron.push(x.m.id);
         // Su pid es de allá: acá no sirve para nada (ni Ir a la ventana).
         lideres = [...lideres, ...propias<Fila>(x.sl.lideres.lideres).map((l) => ({ ...fila(x.m.id, l), ...enlace(x.m.id, l), pid: null }))];
         const cs = propias<Fila>(x.sl.lideres.caidos);
         if (cs.length) caidos = [...(caidos ?? []), ...cs.map((c) => fila(x.m.id, c))];
       }
-      return { ...s, lideres: { ...s.lideres, lideres, ...(caidos ? { caidos } : {}) } };
+      return { ...s, lideres: { ...s.lideres, lideres, ...(caidos ? { caidos } : {}), ...(contestaron.length ? { maquinas: contestaron } : {}) } };
     },
     /** Lo de acá que está compactando con lo de allá (ids con prefijo). */
     compactando(c: unknown): unknown {

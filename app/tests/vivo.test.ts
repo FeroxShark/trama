@@ -630,3 +630,18 @@ test("al pasar de la cola del transcript a los índices reales, la base del turn
   correrBase("base-real", 940, 60);
   assert.equal(enCurso("base-real").base, 1000);
 });
+
+test("traído de la terminal con el chat subido a leer, el turno no esconde la conversación", async () => {
+  const { combinarPagina } = await import("../src/hilo/paginas-lider.ts");
+  const tramo = (a: number, b: number, d = 0) => Array.from({ length: b - a }, (_, k) => ({ i: a + k - d, rol: "user" as const, texto: `m${a + k}`, herramientas: [], ts: null, modelo: null, uuid: `u-${a + k}` }));
+  const base = { version: 1, id: "t", proyecto: "", transcript: "/t.jsonl", usage: null, modelo: null };
+  const vista = combinarPagina(null, { ...base, total: 1000, desde: 900, hasta: 1000, mensajes: tramo(900, 1000) }).pagina;
+  const cola = { ...base, total: 61, desde: 11, hasta: 61, mensajes: tramo(951, 1001, 940), parcial: true, colaInicio: 4096 };
+  const { pagina } = combinarPagina(vista, cola);
+  enviado("traido", "hola", pagina.total);
+  const vistos = mensajesVistos(pagina, enCurso("traido"));
+  assert.equal(vistos.length, 102);
+  assert.equal(vistos.at(-1)!.texto, "hola");
+  // Con el total de la cola, como antes, no quedaba nada de lo leído.
+  assert.equal(mensajesVistos(vista, { ...enCurso("traido"), base: cola.total }).length, 1);
+});

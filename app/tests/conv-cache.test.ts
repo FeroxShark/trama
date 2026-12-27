@@ -302,3 +302,41 @@ test("conv-cache: soltado el archivo entero, la cola que sigue empalma con lo qu
   assert.deepEqual([p.desde, p.total, p.parcial], [200, 602, undefined]);
   assert.deepEqual(p.mensajes.map((m) => [m.i, m.uuid]), real.mensajes.map((m) => [m.i, m.uuid]));
 });
+
+/** Un transcript encadenado como el de Claude Code (cada línea cuelga de la anterior), de más de 3 MB. */
+const cadena = (n: number, desde = 0, padre: string | null = null) =>
+  Array.from({ length: n }, (_, k) => {
+    const i = desde + k;
+    const p = k === 0 ? padre : `a-${i - 1}`;
+    return (
+      l({ type: "user", uuid: `u-${i}`, parentUuid: p, message: { content: `p ${i} ${"x".repeat(8_000)}` } }) +
+      l({ type: "assistant", uuid: `a-${i}`, parentUuid: `u-${i}`, message: { id: `m-${i}`, model: "claude-opus-5-5", content: [{ type: "text", text: `r ${i}` }], usage: { input_tokens: 100 + i } } })
+    );
+  }).join("");
+const ultimos = (est: Awaited<ReturnType<typeof convDe>>) => paginaDe(est, SID, archivo, { n: 50 }).mensajes.map((m) => m.uuid);
+
+test("conv-cache: volver atrás a un mensaje anterior a la ventana leída no muestra lo descartado", async () => {
+  writeFileSync(archivo, cadena(400) + cadena(3, 1000, "a-40"));
+  const c = await convCola(SID, archivo, 54);
+  olvidarConv();
+  const real = ultimos(await convDe(SID, archivo));
+  assert.deepEqual(real.slice(-7), ["a-40", "u-1000", "a-1000", "u-1001", "a-1001", "u-1002", "a-1002"]);
+  assert.deepEqual(ultimos(c.est), real);
+});
+
+test("conv-cache: también si se vuelve atrás con la cola ya leída", async () => {
+  writeFileSync(archivo, cadena(400));
+  assert.equal((await convCola(SID, archivo, 54)).parcial, true);
+  appendFileSync(archivo, cadena(2, 1000, "a-40"));
+  const c = await convCola(SID, archivo, 54);
+  olvidarConv();
+  assert.deepEqual(ultimos(c.est), ultimos(await convDe(SID, archivo)));
+});
+
+test("conv-cache: una línea que cuelga de algo que no está en el archivo no obliga a leerlo entero", async () => {
+  writeFileSync(archivo, cadena(400) + cadena(3, 1000, "no-existe"));
+  const c = await convCola(SID, archivo, 54);
+  assert.equal(c.parcial, true);
+  assert.equal(lecturas.completas, 0);
+  assert.equal(ultimos(c.est).at(-1), "a-1002");
+});

@@ -211,6 +211,15 @@ export function medirArriba(z: HTMLElement, a: Ancla | null) {
   if (medidos.length) requestAnimationFrame(() => requestAnimationFrame(() => medidos.forEach((m) => (m.style.contentVisibility = ""))));
 }
 
+/** Cambió lo que hay arriba y abajo de lo que se lee: el mensaje del ancla vuelve a su altura, una sola vez y antes de que se dibuje. */
+export function volverAlAncla(z: HTMLElement, s: Seguidor, a: Ancla) {
+  medirArriba(z, a);
+  const e = z.clientHeight ? ubicar(z, a) : null;
+  if (!e) return;
+  z.scrollTop += e.getBoundingClientRect().top - z.getBoundingClientRect().top - a.y;
+  anotar(z, s);
+}
+
 /** A cuánto del borde de arriba queda el mensaje al que se salta (px). */
 export const AIRE_SALTO = 28;
 

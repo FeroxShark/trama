@@ -505,7 +505,7 @@ export function puntosValidos(x: unknown): PuntoControl[] {
 /** Un líder de terminal que murió sin cerrar: su sesión quedó en `~/.claude/sessions` sin proceso (electron/vigia.ts). */
 export type Caido = { id: string; nombre: string; ts: number; cwd?: string; actividad?: number };
 
-export type RespuestaLideres = { version: number; lideres: Lider[]; analista?: Lider | null; caidos?: Caido[] };
+export type RespuestaLideres = { version: number; lideres: Lider[]; analista?: Lider | null; caidos?: Caido[]; /** Las otras máquinas que contestaron con su lista, aunque esté vacía (una apagada no está). */ maquinas?: string[] };
 
 /** La carpeta de los líderes sin workers. Va primera. */
 export const GENERAL = "general";
@@ -650,6 +650,8 @@ export type RespuestaHilo = {
   parcial?: boolean;
   /** Byte desde donde empezó la lectura parcial (para saber si dos lecturas parciales comparten los mismos índices `i`). */
   colaInicio?: number;
+  /** `compactaciones` y `dejo` son sólo los de la cola leída: los del chat entero se piden aparte (`liderConteo`). */
+  conteoPendiente?: boolean;
   /** Faltan llegar las imágenes en base64 de esta página (`soloImagenes`). */
   imagenesPendientes?: boolean;
   /** Al pasar de una página parcial a índices reales (scroll hacia arriba): cuánto se corren los índices `i` ya cargados. */
