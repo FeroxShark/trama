@@ -15,14 +15,21 @@ const CLAVE_API = /(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{4,}|gh[pousr]_[A-Za-z0-9]{6,
 const MAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/;
 const TELEFONO = /(^|[^0-9])(\+[0-9]{1,3}[ -]?[0-9]{2,4}[ -]?[0-9]{3,4}[ -]?[0-9]{3,4}|\(?0?[0-9]{2,4}\)?[ -][0-9]{3,4}[ -][0-9]{4})([^0-9]|$)/;
 
+const HASH_GIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const esCommitDe = (repo: string) => (sha: string) => spawnSync("git", ["-C", repo, "cat-file", "-e", `${sha}^{commit}`], { windowsHide: true }).status === 0;
+
 /** Qué encontró el pedido con pinta de secreto («una clave de API», «un mail»…), o "" si nada. */
-export function secretoEn(t: string): string {
+export function secretoEn(t: string, esCommit?: (sha: string) => boolean): string {
   if (enAlgunaLinea(CLAVE_API, t)) return "una clave de API";
   if (t.includes("-----BEGIN")) return "una clave privada (-----BEGIN)";
   if (enAlgunaLinea(MAIL, t)) return "un mail";
   if (enAlgunaLinea(TELEFONO, t)) return "un teléfono";
   for (const l of t.split("\n")) {
-    for (const tok of l.match(/[A-Za-z0-9_+=]{32,}/g) ?? []) if (/[0-9]/.test(tok) && /[A-Za-z]/.test(tok)) return "un token largo";
+    for (const tok of l.match(/[A-Za-z0-9_+=]{32,}/g) ?? []) {
+      // `esCommit` sólo llega en los pedidos de `--auditar`: un hash suelto que es un commit del repo no es un secreto
+      if (esCommit && HASH_GIT.test(tok) && esCommit(tok)) continue;
+      if (/[0-9]/.test(tok) && /[A-Za-z]/.test(tok)) return "un token largo";
+    }
   }
   return "";
 }
@@ -93,8 +100,8 @@ export type Destino = "Google" | "OpenAI" | "OpenCode" | string;
 export const esOllamaNube = (modelo: string): boolean => /[:-]cloud$/i.test(modelo);
 
 /** Los dos candados juntos → el motivo de la caída a Claude ("" = puede ir). `ruta` es la carpeta real del proyecto. */
-export function privacidad(ruta: string, tarea: string, destino: Destino = "Google"): string {
-  const m = secretoEn(tarea);
+export function privacidad(ruta: string, tarea: string, destino: Destino = "Google", auditoria = false): string {
+  const m = secretoEn(tarea, auditoria ? esCommitDe(ruta) : undefined);
   if (m) return `el pedido parece traer ${m} (no se manda a ${destino})`;
   const f = secretoTrackeado(ruta);
   if (f) return `el repo trackea un archivo de secretos (${f})`;

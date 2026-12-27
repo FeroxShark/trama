@@ -42,7 +42,12 @@ function resultadoDe(archivo: string): string {
 }
 
 /** `buena`: puede entrar; `mala`: pide cambios; `dudosa`: terminó sin un veredicto claro; `en-curso`; `falta`: nadie miró ese commit. */
-export type EstadoAuditoria = { estado: "buena" | "mala" | "dudosa" | "en-curso" | "falta"; id: string | null };
+export type EstadoAuditoria = {
+  estado: "buena" | "mala" | "dudosa" | "en-curso" | "falta";
+  id: string | null;
+  /** Dudosa porque ninguna corrida dejó un RESULTADO: la auditoría no salió. */
+  sinResultado?: true;
+};
 
 /**
  * Cómo está la auditoría de `rama` en el commit `sha` (`dir`: la carpeta del proyecto en el estado de `pa`). Manda la más nueva que dio un
@@ -74,5 +79,7 @@ export function estadoAuditoria(dir: string, rama: string, sha: string, plat?: P
     if (v === "dudoso") return { estado: "dudosa", id };
     dudosa ??= id;
   }
-  return dudosa ? { estado: "dudosa", id: dudosa } : { estado: "falta", id: null };
+  if (!dudosa) return { estado: "falta", id: null };
+  const salio = lista.some((id) => resultadoDe(path.join(dir, `${id}.json`)));
+  return { estado: "dudosa", id: dudosa, ...(salio ? {} : { sinResultado: true }) };
 }

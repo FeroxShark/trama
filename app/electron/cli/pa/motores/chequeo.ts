@@ -155,9 +155,9 @@ function rutaProyecto(proyecto: string, env: Env): string {
     return "";
   }
 }
-const privacidadDe = (proyecto: string, tarea: string, destino: string, env: Env): Motivo | "" => {
-  const r = rutaProyecto(proyecto, env);
-  const t = r ? privacidad(r, tarea, destino) : "";
+const privacidadDe = (d: Pick<DatosChequeo, "proyecto" | "tarea" | "env" | "auditar">, destino: string): Motivo | "" => {
+  const r = rutaProyecto(d.proyecto, d.env);
+  const t = r ? privacidad(r, d.tarea, destino, !!d.auditar) : "";
   return t ? { texto: t, candado: true } : "";
 };
 
@@ -178,6 +178,8 @@ export function pluginCargado(json: string): boolean {
 export interface DatosChequeo {
   proyecto: string;
   tarea: string;
+  /** La corrida es de `--auditar`: un hash de commit del repo en el pedido no cuenta como token largo. */
+  auditar?: string;
   env: Env;
   /** El entorno del proceso del worker con la cuenta aplicada (default: `env`). */
   envCuenta?: Env;
@@ -225,7 +227,7 @@ export function chequearAgy(d: DatosChequeo): string {
 /** Lo mismo que `chequearAgy`, pero con la clase del motivo (candado de contenido u otro). */
 export function chequeoAgy(d: DatosChequeo): ResultadoChequeo {
   const plat = d.plat ?? plataformaActual();
-  const m = privacidadDe(d.proyecto, d.tarea, "Google", d.env);
+  const m = privacidadDe(d, "Google");
   if (m) return m;
   // El mismo resolvedor que la app (npm, %LOCALAPPDATA%, /usr/local/bin): si no está, null.
   const bin = d.buscar ? d.buscar("agy") : hallarAgy(d.env, homeDe(d.env, plat), (f) => esEjecutable(f, plat), plat);
@@ -258,7 +260,7 @@ export function chequearCodex(d: DatosChequeo): string {
 /** Lo mismo que `chequearCodex`, pero con la clase del motivo. */
 export function chequeoCodex(d: DatosChequeo): ResultadoChequeo {
   const plat = d.plat ?? plataformaActual();
-  const m = privacidadDe(d.proyecto, d.tarea, "OpenAI", d.env);
+  const m = privacidadDe(d, "OpenAI");
   if (m) return m;
   const bin = d.buscar ? d.buscar("codex") : hallarCodex(d.env, homeDe(d.env, plat), (f) => esEjecutable(f, plat), plat);
   if (!bin) return "codex no está en el PATH (npm install -g @openai/codex)";
@@ -280,7 +282,7 @@ export const MOTIVO_SIN_SESION_GROK = "Grok no tiene sesión iniciada (grok logi
 export function chequeoGrok(d: DatosChequeo): ResultadoChequeo {
   const plat = d.plat ?? plataformaActual();
   const home = homeDe(d.env, plat);
-  const m = privacidadDe(d.proyecto, d.tarea, "xAI", d.env);
+  const m = privacidadDe(d, "xAI");
   if (m) return m;
   const bin = d.buscar ? d.buscar("grok") : hallarGrok(d.env, home, (f) => esEjecutable(f, plat), plat);
   if (!bin) return "grok no está instalado";
@@ -308,7 +310,7 @@ export function chequearOpencode(modelo: string, d: DatosChequeo): string {
 export function chequeoOpencode(modelo: string, d: DatosChequeo): ResultadoChequeo {
   const plat = d.plat ?? plataformaActual();
   if (!calza(OC_MODELOS, modelo)) return `'${modelo}' no es un modelo de opencode (opencode:<proveedor>/<modelo>)`;
-  const m = privacidadDe(d.proyecto, d.tarea, "OpenCode", d.env);
+  const m = privacidadDe(d, "OpenCode");
   if (m) return m;
   if (!nodeDisponible(d.env, plat)) return "node no está en el PATH (opencode lo necesita)";
   if (esNvidia(modelo) && !dshClave("NVIDIA_API_KEY", d.env, plat))
@@ -320,7 +322,7 @@ export function chequeoOpencode(modelo: string, d: DatosChequeo): ResultadoChequ
 
 /** Los candados de un `…-cloud` de Ollama ("" = puede ir, o el modelo corre en la máquina). */
 export function chequeoOllamaNube(modelo: string, d: DatosChequeo): ResultadoChequeo {
-  return esOllamaNube(modelo) ? privacidadDe(d.proyecto, d.tarea, "Ollama Cloud", d.env) : "";
+  return esOllamaNube(modelo) ? privacidadDe(d, "Ollama Cloud") : "";
 }
 
 /** dsh: privacidad (salvo un ollama que corra en la máquina), node, el runner, dsh, la key y (ollama) el servidor con el modelo. */
@@ -333,7 +335,7 @@ export async function chequeoDsh(modelo: string, d: DatosChequeo & { locales?: L
   const plat = d.plat ?? plataformaActual();
   const prov = dshProveedor(modelo);
   const mod = dshModeloDe(modelo);
-  const m = prov === "ollama" ? chequeoOllamaNube(mod, d) : privacidadDe(d.proyecto, d.tarea, prov, d.env);
+  const m = prov === "ollama" ? chequeoOllamaNube(mod, d) : privacidadDe(d, prov);
   if (m) return m;
   if (!nodeDisponible(d.env, plat)) return "node no está en el PATH (dsh lo necesita)";
   if (!existsSync(dshCorrer(d.env))) return `falta ${dshCorrer(d.env)}`;

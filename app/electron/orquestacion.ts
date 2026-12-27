@@ -112,11 +112,17 @@ export function argvAuditar(x: PedidoAuditar, nombre: string): string[] {
   return [nombre, "--auditar", x.id, "-m", x.modelo, "--async"];
 }
 
+/** El tema de la rama en una línea corta: la primera con texto, sin las marcas de un brief («# », «Objetivo:»). */
+const temaDe = (t: string) => {
+  const l = t.split("\n").map((x) => x.replace(/^[\s#>*-]+/, "").replace(/^(objetivo|t[ií]tulo)\s*:\s*/i, "").trim()).find((x) => x && !/^objetivo$/i.test(x)) ?? "";
+  return l.length > 80 ? `${l.slice(0, 79).trimEnd()}…` : l;
+};
+
 /** La que pide sola «Integrar solo lo seguro» para una rama sensible: sin `-m` (lo elige `reparto`), con un tipo que pide un modelo fuerte. */
-export function argvAuditarSensible(id: string, nombre: string, motivos: string): string[] {
+export function argvAuditarSensible(id: string, nombre: string, motivos: string, tema = ""): string[] {
   if (!ID.test(id)) throw errorT("main.idRaro", { v: id });
   nombreOk(nombre);
-  return [nombre, "--auditar", id, "--async", "--tipo", "debug", "--titulo", "Revisión de una rama sensible", "--", `Se pide porque toca algo sensible: ${motivos}. Empezá por eso.`];
+  return [nombre, "--auditar", id, "--async", "--tipo", "debug", "--titulo", `Revisar antes de integrar: ${temaDe(tema) || id}`, "--", `Se pide porque toca algo sensible: ${motivos}. Empezá por eso.`];
 }
 
 /** Cuánto cambia `rama` desde que salió de `base`: líneas (agregadas + borradas; un binario cuenta 0) y rutas tocadas. Sin shell. */

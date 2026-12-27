@@ -681,6 +681,8 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
     return como !== "";
   };
   const limite = reloj.ahora() + num(pa.env.PA_GEMINI_ESPERA_MAX_MIN, 720) * 60_000;
+  // La hora de vuelta que dio el proveedor: hasta entonces no se vuelve a preguntar cada pocos minutos.
+  const dicho = corte.hasta !== null ? corte.hasta * 1000 : null;
   let porque = l.repartoTipoRelanzable ? "" : "se pidió ese modelo con -m y no lo cambio";
   for (let vuelta = 0; ; vuelta++) {
     if (tipo && (l.politica.sinCupo === "otro" || vuelta > 0) && !(retoma && vuelta > 0)) {
@@ -736,8 +738,8 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
       if (retoma) anotarEspera(true, vuelve!);
       if (!(await esperar(hasta))) return false;
       vuelve = null;
-      // si al volver reparto todavía no ofrece nada ni dice cuándo, se vuelve a preguntar cada PA_GEMINI_ESPERA_S
-      if (tipo) vuelve = reloj.ahora() + num(pa.env.PA_GEMINI_ESPERA_S, 300) * 1000;
+      // si al volver reparto todavía no ofrece nada ni dice cuándo: lo que dijo el proveedor y, si no dijo, cada PA_GEMINI_ESPERA_S
+      if (tipo) vuelve = dicho !== null && dicho > reloj.ahora() ? dicho : reloj.ahora() + num(pa.env.PA_GEMINI_ESPERA_S, 300) * 1000;
       continue;
     }
     // No entra en lo que `pa` espera adentro (un semanal que tarda días): el puesto se suelta y la relanza Trama a su hora.

@@ -12,9 +12,12 @@
 // --no-integrar` no entra nunca, ni lo que quedó con la prueba del encargo en
 // rojo hasta que otra corrida de la rama la deje en verde (`ramasEnRojo`).
 // Una rama sensible (cli/pa/sensible.ts) entra sola sólo con una auditoría buena de ese mismo commit (cli/pa/auditoria.ts): si nadie lo
-// miró se lanza una, una sola vez por commit, y se espera; con un veredicto malo o dudoso queda para el líder.
+// miró se lanza una, una sola vez por commit, y se espera; con un veredicto malo o dudoso queda para el líder. No se audita lo que ya
+// está en main (`git cherry`) ni lo que sólo coincide en título; va de a una en total y sólo con cupo ahora, y la que no sale se archiva.
 import { readFile, stat } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
+import { comandoPropio, lanzarCmd } from "./binario.js";
 import { git, gitOk, operacionAMedias } from "./cli/base/git.ts";
 import { estadoAuditoria } from "./cli/pa/auditoria.ts";
 import { frenoDe, RC_FRENADA } from "./cli/pa/freno.ts";
@@ -39,12 +42,12 @@ const ARCHIVO = path.join(ESTADO, "auto.json");
 /** Cuántas integradas solas se recuerdan. */
 const TOPE = 50;
 
-type HiloAuto = HiloSeguro & { tarea?: string };
+type HiloAuto = HiloSeguro & { tarea?: string; titulo?: string | null };
 
 export type Integrada = { id: string; proyecto: string; tarea: string; ts: number };
 export type Falla = { id: string; rama: string; proyecto: string; error: string; rc: number; ts: number; /** El commit cuya auditoría no salió bien: si la rama cambia, o se la audita de nuevo, se vuelve a mirar. */ sha?: string; /** Frenó por trabajo sin commitear (86): cómo estaba eso. Cuando cambia, se vuelve a probar. */ huella?: string };
 /** Una auditoría que lanzó Trama; `reintento`: la rama ya gastó su `--actualizar`, otro conflicto es una falla. */
-type Pedida = { rama: string; proyecto: string; sha: string; id: string | null; ts: number; reintento?: boolean };
+type Pedida = { rama: string; proyecto: string; sha: string; id: string | null; ts: number; reintento?: boolean; /** No salió y ya se archivó. */ retirada?: boolean };
 export type EnCurso = { id: string; rama: string; fase: "integrando" | "actualizando" };
 
 /** Un proyecto donde no entra nada desde hace más de `TRABA_MS`. `que`: lo de git que quedó a medias, o "" si no está en ninguna rama. */
@@ -240,6 +243,57 @@ export function mirarTrabas(): Promise<void> {
   })().finally(() => (mirandoTrabas = null)));
 }
 
+/**
+ * Qué le falta a main de lo que trae `sha`: "nada" (todo está por contenido), "titulo" (lo que falta tiene el mismo título que commits de
+ * main: no se sabe) o "algo". Un merge propio puede traer cambios que `git cherry` no mira: cuenta como algo.
+ */
+async function aporte(repo: string, sha: string): Promise<"nada" | "titulo" | "algo"> {
+  const opts = { cwd: repo, env: ENV };
+  if (await gitOk(["rev-list", "--merges", `HEAD..${sha}`], opts)) return "algo";
+  const faltan = (await gitOk(["cherry", "-v", "HEAD", sha], opts)).split("\n").filter((l) => l.startsWith("+ "));
+  if (!faltan.length) return "nada";
+  const enMain = new Set((await gitOk(["log", "--format=%s", `${sha}..HEAD`], opts)).split("\n"));
+  return faltan.every((l) => enMain.has(l.replace(/^\+ \S+ /, ""))) ? "titulo" : "algo";
+}
+
+const auditoriaDe = (a: { proyecto: string; rama: string; sha: string }) => estadoAuditoria(path.join(PA_STATE, a.proyecto), a.rama, a.sha);
+const noSalio = (id: string) => `toca algo sensible y la auditoría ${id} no salió (terminó sin resultado): la integra quien la lanzó`;
+
+/** ¿Hay algún modelo con cupo ahora para auditar? Si `reparto` no contesta, se espera: no se lanza a ciegas. */
+async function hayCupo(): Promise<boolean> {
+  const env = { ...ENV, REPARTO_SIN_DSH: "1" };
+  const salida = await new Promise<string>((ok) => {
+    lanzarCmd(comandoPropio("reparto", process.env, os.homedir()), ["--tipo", "debug", "--json"], { env, timeout: 20_000, maxBuffer: 1 << 20 }, (e, o) => ok(e ? "" : String(o)));
+  });
+  try {
+    const j = JSON.parse(salida);
+    return !!j?.modelo && j.todo_lleno !== true && !j.espera?.vuelve;
+  } catch {
+    return false;
+  }
+}
+
+/** Hay una auditoría pedida por Trama corriendo o en cola (de cualquier proyecto). */
+const hayOtra = (g: Guardado) => g.auditorias.slice(0, 10).some((a) => a.id && !a.retirada && (auditoriaDe(a).estado === "en-curso" || !!ultimaLista?.some((h) => h.id === a.id && vivo(h))));
+/** Entre mirar si hay otra y anotar la nueva pasan `await`: sin esto, dos proyectos a la vez lanzarían dos. */
+let pidiendo = false;
+
+/** La auditoría que no salió se saca de la vista (`pa --archivar`) y queda como falla de su rama. */
+async function retirarFallidas(hilos: HiloAuto[]) {
+  const g = await leer();
+  for (const a of g.auditorias.slice(0, 10)) {
+    if (!a.id || a.retirada) continue;
+    const e = auditoriaDe(a);
+    if (!e.sinResultado || !e.id || hilos.some((h) => h.id === e.id && vivo(h))) continue;
+    if ((await ejecutar(["--archivar", e.id], { ...ENV, PA_AUTO: "1" })).rc !== 0) continue;
+    a.retirada = true;
+    const h = ultimasPorRama(hilos).get(a.rama);
+    if (h) g.fallas = [...g.fallas.filter((f) => f.rama !== a.rama), { id: h.id, rama: a.rama, proyecto: a.proyecto, error: noSalio(e.id), rc: -1, ts: ahora(), sha: a.sha }];
+    await guardar();
+    emitir();
+  }
+}
+
 /** Las ramas que otra barrida está mirando ahora: así nadie lanza dos auditorías del mismo commit. */
 const mirando = new Set<string>();
 
@@ -275,7 +329,7 @@ async function puedeEntrar(h: HiloAuto, reintento = false): Promise<boolean> {
     esperas.delete(rama);
     return true;
   }
-  const e = estadoAuditoria(path.join(PA_STATE, h.proyecto), rama, sha);
+  const e = auditoriaDe({ proyecto: h.proyecto, rama, sha });
   const pedida = g.auditorias.find((a) => a.rama === rama && a.proyecto === h.proyecto && a.sha === sha);
   if (e.estado === "buena") {
     esperas.delete(rama);
@@ -290,24 +344,37 @@ async function puedeEntrar(h: HiloAuto, reintento = false): Promise<boolean> {
     return false;
   };
   if (e.estado === "mala") return paraElLider(`toca algo sensible y la auditoría ${e.id} pide cambios`);
+  if (e.sinResultado) return paraElLider(noSalio(e.id!));
   if (e.estado === "dudosa") return paraElLider(`toca algo sensible y la auditoría ${e.id} no dio un veredicto claro`);
-  // Lo que se dijo de un commit anterior ya no vale.
-  if (g.fallas.some((f) => f.rama === rama && f.sha)) {
-    g.fallas = g.fallas.filter((f) => f.rama !== rama || !f.sha);
+  // Lo que se dijo de un commit anterior (o antes de auditarlo de nuevo) ya no vale.
+  const vieja = (f: Falla) => f.rama === rama && !!f.sha && (f.sha !== sha || e.estado === "en-curso");
+  if (g.fallas.some(vieja)) {
+    g.fallas = g.fallas.filter((f) => !vieja(f));
     await guardar();
     emitir();
   }
   if (e.estado === "en-curso") return esperar(`toca algo sensible y la está revisando otro worker (${e.id})`);
   if (pedida) return paraElLider(`toca algo sensible y la auditoría ${pedida.id ?? "que pidió Trama"} no llegó a correr`);
-  const nueva: Pedida = { rama, proyecto: h.proyecto, sha, id: null, ts: ahora(), ...(reintento || g.auditorias.some((a) => a.rama === rama && a.reintento) ? { reintento: true } : {}) };
-  // Se anota antes de lanzarla: si Trama se cierra en el medio, no se pide dos veces.
-  g.auditorias = [nueva, ...g.auditorias].slice(0, TOPE);
-  await guardar();
-  const r = await ejecutar(argvAuditarSensible(h.id, await nombrePa(h.proyecto), decirMotivos(motivos)), { ...ENV, PA_AUTO: "1" });
-  if (r.rc !== 0) return paraElLider(`toca algo sensible y no se pudo lanzar su auditoría: ${r.dijo || `rc ${r.rc}`}`);
-  nueva.id = idLanzado(r.out);
-  await guardar();
-  return esperar(`toca algo sensible y la está revisando otro worker${nueva.id ? ` (${nueva.id})` : ""}`);
+  const trae = await aporte((await repoDe(h.proyecto))!, sha).catch(() => null);
+  if (!trae) return esperar("no se pudo mirar qué le falta a main de la rama");
+  if (trae === "nada") return esperar("toca algo sensible, pero sus cambios ya están en main: no hay nada que revisar");
+  if (trae === "titulo") return paraElLider("toca algo sensible y main ya tiene commits con el mismo título: no la audito sola, la mira quien la lanzó");
+  if (pidiendo || hayOtra(g)) return esperar("toca algo sensible y espera turno: hay otra revisión en curso");
+  pidiendo = true;
+  try {
+    if (!(await hayCupo())) return esperar("toca algo sensible y espera que haya cupo para revisarla");
+    const nueva: Pedida = { rama, proyecto: h.proyecto, sha, id: null, ts: ahora(), ...(reintento || g.auditorias.some((a) => a.rama === rama && a.reintento) ? { reintento: true } : {}) };
+    // Se anota antes de lanzarla: si Trama se cierra en el medio, no se pide dos veces.
+    g.auditorias = [nueva, ...g.auditorias].slice(0, TOPE);
+    await guardar();
+    const r = await ejecutar(argvAuditarSensible(h.id, await nombrePa(h.proyecto), decirMotivos(motivos), h.titulo || h.tarea || ""), { ...ENV, PA_AUTO: "1" });
+    if (r.rc !== 0) return paraElLider(`toca algo sensible y no se pudo lanzar su auditoría: ${r.dijo || `rc ${r.rc}`}`);
+    nueva.id = idLanzado(r.out);
+    await guardar();
+    return esperar(`toca algo sensible y la está revisando otro worker${nueva.id ? ` (${nueva.id})` : ""}`);
+  } finally {
+    pidiendo = false;
+  }
 }
 
 const REPASO_MS = 60_000;
@@ -418,6 +485,7 @@ export async function barrer(hilos: HiloAuto[]) {
   const conTests = new Set(reg.filter((p) => p.tests).flatMap((p) => [p.slug, p.nombre]));
   const ctx: Contexto = { tests: (p) => conTests.has(p), lider: (sid) => estados.get(sid) ?? "desconocido", freno: frenoDeHilo };
   ultimoContexto = ctx;
+  await retirarFallidas(hilos);
   // Lo que frenó por trabajo sin commitear se vuelve a probar cuando eso cambió: entró en la rama, o alguien dijo que no hacía falta.
   for (const f of g.fallas.filter((x) => x.rc === RC_SIN_COMMITEAR && !enCurso.has(x.rama))) {
     const hoy = await huellaDe(f);

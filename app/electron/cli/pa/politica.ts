@@ -888,7 +888,7 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   }
   // Un `ollama:…-cloud` no es local. Va antes de elegir la cuenta: si el candado lo manda a Claude, la cuenta es de Claude.
   if (l.lanza && esLocal(l.modelo) && !env.PA_ASYNC) {
-    const res = chequeoOllamaNube(localDe(l.modelo, pa, modelos).modelo, { proyecto: l.proyecto, tarea: l.tarea, env });
+    const res = chequeoOllamaNube(localDe(l.modelo, pa, modelos).modelo, { proyecto: l.proyecto, tarea: l.tarea, env, auditar: l.auditar });
     if (textoDe(res)) {
       caeAClaudePorCandado(l.modelo, textoDe(res));
       const sonnet = claudeActual("sonnet", pa.env, pa.home);

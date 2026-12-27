@@ -398,7 +398,9 @@ export async function cmdEstado(pa: Pa): Promise<void> {
         const p = leerCampo(f, "puesto");
         l += `  · ${p === "aca" ? "tree principal" : `puesto ${p || "1"}`} (id: ${leerCampo(f, "id")})`;
       }
-      if (existsSync(hb)) l += `  · ${leerCampo(hb, "envuelo") === "1" ? "en" : "último"} ${leerCampo(hb, "tool")} hace ${transcurrido(leerCampo(hb, "epoch"))}`;
+      // un latido sin hora (la corrida todavía no usó ninguna herramienta) no es actividad: daba «hace 499548h»
+      const epoch = existsSync(hb) ? leerCampo(hb, "epoch") : "";
+      if (Number(epoch) > 0) l += `  · ${leerCampo(hb, "envuelo") === "1" ? "en" : "último"} ${leerCampo(hb, "tool")} hace ${transcurrido(epoch)}`;
       io.out(l + "\n");
     } else {
       io.out(`HUÉRFANO   ${pad(slug, 20)} (el claude murió; se limpia solo en el próximo pa${leer ? " --leer" : ""}, o: rm ${f})\n`);
