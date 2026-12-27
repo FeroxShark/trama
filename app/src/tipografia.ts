@@ -29,7 +29,7 @@ import { sincronizarTitulo } from "./titulo.ts";
 
 /** Px del texto base: 13 es la maqueta. */
 export const LETRA_DEF = 13;
-export const LETRA_MIN = 13;
+export const LETRA_MIN = 11;
 export const LETRA_MAX = 18;
 
 export type Fuente = {

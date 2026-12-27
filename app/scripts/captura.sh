@@ -23,7 +23,7 @@
 #                    con una "/" es la ruta entera (DIR=/tmp/capturas)
 #   TAM="1920 1200"  tamaño del PNG en px
 #   ESCALA=1.5       zoom: 1920×1200 a 1.5× son 1280×800 de CSS
-#   HILOS_LETRA=16   tamaño de letra (13 a 18); HILOS_FUENTE=inter y HILOS_MONO=fira,
+#   HILOS_LETRA=16   tamaño de letra (11 a 18); HILOS_FUENTE=inter y HILOS_MONO=fira,
 #                    las fuentes (ids en src/tipografia.ts); HILOS_ESTILO=ventana|islas|vidrio
 #                    el estilo de la ventana (sin él, vidrio: las capturas no leen preferencias.json);
 #                    con `ajustes`, HILOS_VARIANTE=fuente|mono deja abierto ese selector

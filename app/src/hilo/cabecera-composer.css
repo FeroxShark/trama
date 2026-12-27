@@ -47,6 +47,12 @@
     font-size: 0.9375rem;
   }
 }
+/* Ventana angosta de computadora (un laptop con la pantalla al 125 %): letra más chica, para que entre más texto. */
+@media (min-width: 35.01rem) and (max-width: 100rem) {
+  .hilo:has(> .migas-chat) {
+    --letra-chat: 0.875rem;
+  }
+}
 .hilo:has(> .migas-chat) .conv {
   padding-inline: var(--margen-columna-chat);
 }

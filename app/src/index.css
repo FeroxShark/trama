@@ -87,7 +87,7 @@
 }
 
 /* El tamaño de letra (Ajustes, Ctrl+= / Ctrl+- / Ctrl+0): `--letra` son los px
-   del texto base, 13 a 18 (src/tipografia.ts la pone en <html>). Todas las
+   del texto base, 11 a 18 (src/tipografia.ts la pone en <html>). Todas las
    medidas van en rem y 1rem = 16px × letra/13: con 13 queda todo como en la
    maqueta y con más crece todo junto. En px sólo las líneas de 1px; el ancho
    de la barra (`--ancho-barra`, lo arrastra el usuario) son px de la letra 13 y se
