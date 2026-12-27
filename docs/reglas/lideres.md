@@ -181,6 +181,10 @@ Un título nuevo del líder pasa por `titulosFijos.titulo`, no por `tituloLider`
 - **Atrás:** hoja, Misión, chat, lista. Toda capa nueva usa `useAtrasHoja(abierta, cerrar, capa)` de `src/angosto.ts`, que no deja pasos de más.
 - Lo cubren `tests/deslizar.test.ts`, `tests/filos.test.ts` y, con el dedo simulado, `scripts/prueba-filos.mjs` (requiere build; con `FOTOS=<carpeta>` deja las fotos).
 
+## Páginas anteriores
+
+- **Un chat tapado no pide páginas solo (`noLlena` y `aLaVista`, `seguir.ts`):** con un panel encima la zona mide 0 × 0 y parecería que lo cargado no llena la pantalla; pidiendo igual, con cada mensaje que entraba se cargaba otra página hasta traer el chat entero. Lo que quedó sin pedir se pide al volver a la vista. Lo cubre `tests/seguir.test.ts`; se mide con `scripts/medir-sensacion.mjs --solo scroll` («elementos de chat cargados»).
+
 ## La rueda y la barra del chat (computadora)
 
 - **Rueda (`src/hilo/rueda-chat.ts`, lo puro en `rueda-logica.ts`):** sobre lo que flota bajo el chat (`.caja-zona` y sus márgenes) mueve la conversación, salvo que algo bajo el cursor todavía pueda desplazarse para ese lado. Ctrl+rueda y lo que ya la usó (`preventDefault`, el esfuerzo) no se tocan; los diálogos y menús tampoco.
