@@ -529,6 +529,7 @@ async function orquestar(l: Llamada, pa: Pa, p: ProyectoCli, o: OpcionesOrquesta
         autocompactPedido: l.autocompactPedido,
       }),
       tarea: l.tarea,
+      auditarSha: l.auditarSha,
       pedidos: l.pedidos,
       topeArgs: o.topeArgs,
       pedido: { tarea: l.tarea, modelo: l.modelo, effort: l.esfuerzo, cuenta: l.cuenta, titulo: l.titulo },

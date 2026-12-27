@@ -18,7 +18,7 @@ import { git } from "../base/git.ts";
 import { cmdRitmo, relanzamiento, textoRitmo } from "./ritmo.ts";
 import { main as proyectoRutaMain, resolverProyecto } from "../proyecto-ruta.ts";
 import { AYUDA } from "./ayuda.ts";
-import { avisoMuertasEnCola, ENV_PEDIDOS_ASYNC, ENV_TAREA_ASYNC } from "./async.ts";
+import { avisoMuertasEnCola, ENV_AUDITAR_SHA, ENV_PEDIDOS_ASYNC, ENV_TAREA_ASYNC } from "./async.ts";
 import { avisoModo, modoDePa, planDePa } from "./aviso-modo.ts";
 import { anotarMuerte, tieneCierre } from "./muerte.ts";
 import { cmdSesion } from "./sesion.ts";
@@ -478,6 +478,9 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
     }
   }
   const entradaHijo = env.PA_ASYNC ? { ...env } : null; // antes de que la política lo toque
+  // Queda en `entradaHijo` (para volver a elegir) pero no en el entorno: los workers no lo heredan.
+  const auditadoPorElPadre = env.PA_ASYNC ? (env[ENV_AUDITAR_SHA] ?? "") : "";
+  delete env[ENV_AUDITAR_SHA];
   const pa = prologo(argv, env, io, plat);
   if (deps.esEjecutable) pa.esEjecutable = deps.esEjecutable;
   const modelos = new Modelos(env, io, pa.home, plat);
@@ -614,6 +617,7 @@ async function correrPa(argv: string[], env: Env, io: Io, deps: Deps): Promise<n
   // Un proyecto que no existe se dice antes que lo que falte en la llamada (p. ej. --tipo): si no, hacen falta dos intentos.
   if (l.lanza) rutaOSalir();
   const effortDado = l.esfuerzoPedido; // la política lo borra cuando el esfuerzo pasa al nombre del modelo
+  l.auditarSha = auditadoPorElPadre;
   l.pedido = { m: l.modelo, exacto: l.exacto, effort: effortDado, envEffort: env.PA_EFFORT ?? null };
   // El hijo de --async que esperó por el ritmo de 5 h (ritmo.ts) elige como un lanzamiento nuevo: la política corre como en el padre.
   const eligeDeNuevo = Boolean(env.PA_ASYNC && env.PA_RITMO_ESPERO);

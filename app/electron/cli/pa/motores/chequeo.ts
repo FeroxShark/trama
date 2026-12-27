@@ -155,9 +155,9 @@ function rutaProyecto(proyecto: string, env: Env): string {
     return "";
   }
 }
-const privacidadDe = (d: Pick<DatosChequeo, "proyecto" | "tarea" | "env" | "auditar">, destino: string): Motivo | "" => {
+const privacidadDe = (d: Pick<DatosChequeo, "proyecto" | "tarea" | "env" | "auditarSha">, destino: string): Motivo | "" => {
   const r = rutaProyecto(d.proyecto, d.env);
-  const t = r ? privacidad(r, d.tarea, destino, !!d.auditar) : "";
+  const t = r ? privacidad(r, d.tarea, destino, d.auditarSha) : "";
   return t ? { texto: t, candado: true } : "";
 };
 
@@ -178,8 +178,8 @@ export function pluginCargado(json: string): boolean {
 export interface DatosChequeo {
   proyecto: string;
   tarea: string;
-  /** La corrida es de `--auditar`: un hash de commit del repo en el pedido no cuenta como token largo. */
-  auditar?: string;
+  /** La corrida es de `--auditar`: el commit que audita. Ese hash, y ningún otro, no cuenta como token largo. */
+  auditarSha?: string;
   env: Env;
   /** El entorno del proceso del worker con la cuenta aplicada (default: `env`). */
   envCuenta?: Env;

@@ -280,12 +280,14 @@ test("privacidad: en un pedido de --auditar el hash de un commit del repo no es 
     git("commit", "-q", "--allow-empty", "-m", "uno");
     const sha = git("rev-parse", "HEAD");
     const pedido = `Commit que se audita: ${sha}. Mirá ese commit.`;
-    assert.equal(privacidad(r.dir, pedido, "Google", true), "");
+    assert.equal(privacidad(r.dir, pedido, "Google", sha), "");
     assert.match(privacidad(r.dir, pedido), /un token largo/, "fuera de --auditar el filtro es el de siempre");
+    git("commit", "-q", "--allow-empty", "-m", "dos");
+    assert.match(privacidad(r.dir, `${pedido} Antes: ${git("rev-parse", "HEAD")}.`, "Google", sha), /un token largo/, "sólo el commit auditado, no cualquiera del repo");
     const noEsCommit = "0123456789abcdef0123456789abcdef01234567";
-    assert.match(privacidad(r.dir, `${pedido} La clave es ${noEsCommit}.`, "Google", true), /un token largo/);
-    assert.match(privacidad(r.dir, `${pedido} KEY=${sha}`, "Google", true), /un token largo/, "pegado a otra cosa no es un hash suelto");
-    assert.match(privacidad(r.dir, `Hash ${sha.toUpperCase()}`, "Google", true), /un token largo/);
+    assert.match(privacidad(r.dir, `${pedido} La clave es ${noEsCommit}.`, "Google", sha), /un token largo/);
+    assert.match(privacidad(r.dir, `${pedido} KEY=${sha}`, "Google", sha), /un token largo/, "pegado a otra cosa no es un hash suelto");
+    assert.match(privacidad(r.dir, `Hash ${sha.toUpperCase()}`, "Google", sha), /un token largo/);
   } finally {
     r.limpiar();
   }
@@ -308,7 +310,7 @@ testPosix("Gemini y ChatGPT: el hash del commit pasa sólo en un pedido de --aud
     const llamada = { proyecto: "demo", tarea: `Commit que se audita: ${git("rev-parse", "HEAD")}. Mirá ese commit.`, modeloPedido: true, cuentaEnv: [] };
     try {
       for (const chequear of [motores.chequearGemini!, motores.chequearCodex!]) {
-        assert.equal(textoDe(await chequear("m", { ...llamada, auditar: "20261222-010000-1" } as never)), "");
+        assert.equal(textoDe(await chequear("m", { ...llamada, auditarSha: git("rev-parse", "HEAD") } as never)), "");
         assert.match(textoDe(await chequear("m", llamada as never)), /un token largo/);
       }
     } finally {

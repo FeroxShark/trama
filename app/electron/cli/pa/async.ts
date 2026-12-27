@@ -71,6 +71,8 @@ export const ID_RECLAMADO = 89;
 
 /** Variable interna: ruta del archivo temporal con la tarea para el hijo de `--async` (0600, se borra al leerla). */
 export const ENV_TAREA_ASYNC = "PA_TAREA_ARCHIVO";
+/** El commit que audita el hijo de un `--auditar --async`: no puede ir como `--auditar`, que armaría la tarea de nuevo. */
+export const ENV_AUDITAR_SHA = "PA_AUDITAR_SHA";
 /** Lo mismo para la lista de pedidos de un `--seguir-con --async` (`<id>.pedidos-async`, JSON). */
 export const ENV_PEDIDOS_ASYNC = "PA_PEDIDOS_ARCHIVO";
 /** Tope de un argumento en Linux (`MAX_ARG_STRLEN` = 128 KB, incluido el byte NUL final). */
@@ -960,6 +962,8 @@ export interface PedidoAsync {
   topeArgs?: number;
   /** PA_REPARTO_TIPO / PA_FALLBACK_RESTO para el hijo (lo que eligió el padre). */
   repartoTipo?: string;
+  /** De `--auditar`: el commit auditado, para el hijo. */
+  auditarSha?: string;
   /** El pedido, para mostrar la corrida mientras espera cupo o puesto (todavía no tiene `.hilo`): va en el `.jefe`, antes del fork. */
   pedido?: { tarea: string; modelo: string; effort?: string; cuenta?: string; titulo?: string };
   /** Por qué reparto no eligió (si falló): el hijo lo deja en `<id>.reparto-fallo` para que lo muestre el resultado. */
@@ -1009,6 +1013,8 @@ export async function lanzarAsync(pa: Pa, p: PedidoAsync): Promise<string> {
   delete envBase[ENV_ID_RESERVADO];
   delete envBase[ENV_TAREA_ASYNC];
   delete envBase[ENV_PEDIDOS_ASYNC];
+  delete envBase[ENV_AUDITAR_SHA];
+  if (p.auditarSha) envBase[ENV_AUDITAR_SHA] = p.auditarSha;
   // Medimos antes de crear archivos ni forkar: así un argumento que supera el tope nunca cae en «murió antes de tomar el lock».
   const pre = enScope(cmd[0]!, [...cmd.slice(1), ...p.hijoArgs], { unidad: unidadNueva("pa", ctx.idReservado || "00000000-000000-0"), slice: SLICE_PA, env: envBase, plat: pa.plat });
   const exceso = excedeTopeArgumentos(pre.cmd, pre.args, pa.plat, p.topeArgs);

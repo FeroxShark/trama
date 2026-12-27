@@ -12,6 +12,7 @@ import path from "node:path";
 import { esperarHasta } from "./esperar.ts";
 import { testPosix as test } from "./plataforma.ts";
 import { conCommit } from "../electron/cli/pa/auditoria.ts";
+import { ponerEspera } from "../electron/cli/pa/espera-cupo.ts";
 import type { HiloSeguro } from "../electron/seguro.ts";
 
 // Los módulos del main se importan entre sí con «.js» (lo que deja tsc): acá se corre el .ts.
@@ -63,6 +64,7 @@ writeFileSync(
   pa,
   `#!/bin/sh
 echo "$*" >> '${LLAMADAS}'
+[ "$1" = --archivar ] && [ -f '${RCS}/archivar-falla' ] && exit 1
 [ "$2" = --auditar ] && { echo "pa: 'demo' lanzado en background (id: $(cat '${RCS}/auditor'), log: /tmp/x)."; exit 0; }
 [ "$2" = --actualizar ] && { echo "pa: 'demo' lanzado en background (id: 20261222-020000-9, log: /tmp/x)."; exit 0; }
 f='${RCS}'/"$3"
@@ -73,7 +75,7 @@ exit 0
 chmodSync(pa, 0o755);
 // `reparto` de mentira: contesta lo que diga `rcs/reparto` (sin ese archivo, un modelo con cupo).
 const reparto = path.join(raiz, "reparto-falso.sh");
-writeFileSync(reparto, `#!/bin/sh\ncat '${RCS}/reparto' 2>/dev/null || echo '{"modelo":"claude-sonnet-5-5","todo_lleno":false}'\n`);
+writeFileSync(reparto, `#!/bin/sh\necho x >> '${RCS}/reparto-llamadas'\ncat '${RCS}/reparto' 2>/dev/null || echo '{"modelo":"claude-sonnet-5-5","todo_lleno":false}'\n`);
 chmodSync(reparto, 0o755);
 Object.assign(process.env, {
   HOME: raiz,
@@ -178,6 +180,30 @@ test("(c) si la frenan mientras corre el --actualizar automático, el reintento 
 test("(d) sin líder, de un líder sin actividad desde hace más de 48 h, o archivado: se integra sola, como hoy", async () => {
   const rs = [h(), h({ jefe_id: VIEJO }), h({ jefe_id: ARCHIVADO })];
   assert.deepEqual(await barrer(...rs), rs.map((r) => r.id));
+});
+
+// Va antes de la prueba del 75: el repaso es uno solo y, con uno de verdad ya pendiente, el reloj de mentira no lo ve.
+test("esperando cupo consulta a reparto una vez por barrida y vuelve a mirar solo, sin otra lista", async () => {
+  const a = ramaSensible();
+  const b = ramaSensible();
+  writeFileSync(path.join(RCS, "reparto"), '{"modelo":"claude-sonnet-5-5","todo_lleno":true}\n');
+  rmSync(path.join(RCS, "reparto-llamadas"), { force: true });
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    await auto.barrer([a.r, b.r]);
+    assert.equal(readFileSync(path.join(RCS, "reparto-llamadas"), "utf8"), "x\n");
+    assert.deepEqual(auditadas(), []);
+    rmSync(path.join(RCS, "reparto"));
+    proximoAuditor();
+    mock.timers.tick(60_000);
+    // con el reloj de mentira no se puede usar `esperarHasta`
+    for (const fin = Date.now() + 5000; !auditadas().length && Date.now() < fin; ) await new Promise((ok) => setImmediate(ok));
+    assert.equal(auditadas().length, 1);
+    // que termine lo que quedó de la barrida del repaso antes de la prueba siguiente
+    for (const fin = Date.now() + 300; Date.now() < fin; ) await new Promise((ok) => setImmediate(ok));
+  } finally {
+    mock.timers.reset();
+  }
 });
 
 test("con otra integración corriendo (75) no queda como falla: se intenta de nuevo con la lista siguiente", async () => {
@@ -583,4 +609,64 @@ test("la falla por «mismo título» se borra cuando los cambios entran a main",
   await barrer(r);
   assert.equal(await fallaDe(r.rama!), undefined);
   assert.match(auto.integracionDe(r.id), /ya están en main/);
+});
+
+test("la marca del reintento no se pierde si al volver del --actualizar tiene que esperar turno: un segundo 80 es una falla", async () => {
+  const r = h();
+  await actualizando(r);
+  // la rama rebasada toca algo sensible, y hay otra revisión corriendo
+  const sha = commitear(r.rama!, "instalar-reintento.ts", 'spawn("sudo", ["-n", "reintento"]);\n');
+  const otra = ramaSensible();
+  const audOtra = proximoAuditor();
+  await barrer(otra.r);
+  auditoria(audOtra, otra.r.rama!, otra.sha, null);
+  const nueva = actualizada(r);
+  await barrer(r, nueva);
+  await esperarHasta(async () => !(await auto.estadoAuto()).enCurso.some((e) => e.rama === r.rama));
+  auditoria(audOtra, otra.r.rama!, otra.sha, "VEREDICTO: sin problemas");
+  const aud = proximoAuditor();
+  await barrer(r, nueva);
+  auditoria(aud, r.rama!, sha, "VEREDICTO: sin problemas");
+  rmSync(LLAMADAS, { force: true });
+  writeFileSync(path.join(RCS, nueva.id), "80\n");
+  await barrer(r, nueva);
+  await esperarHasta(async () => (await fallaDe(r.rama!))?.rc === 80 || llamadas().some((l) => l.includes("--actualizar")));
+  assert.equal(llamadas().some((l) => l.includes("--actualizar")), false);
+  assert.equal((await fallaDe(r.rama!))?.rc, 80);
+});
+
+test("una auditoría que sólo espera cupo no frena las de otras ramas", async () => {
+  for (const como of ["espera", "cola"] as const) {
+    rmSync(LLAMADAS, { force: true });
+    const a = ramaSensible();
+    const b = ramaSensible();
+    const aud = proximoAuditor();
+    await barrer(a.r);
+    auditoria(aud, a.r.rama!, a.sha, null);
+    const dir = path.join(paDir, "demo");
+    if (como === "cola") writeFileSync(path.join(dir, `${aud}.cola`), "sin cupo: claude-sonnet-5-5 vuelve mañana; sigue sola\n");
+    else {
+      rmSync(path.join(dir, `${aud}.pid`));
+      ponerEspera(dir, aud, { esperando: true, vuelve: S + 3 * 86400, retomas: 1, modelo: "claude-sonnet-5-5", effort: "high" });
+    }
+    proximoAuditor();
+    await barrer(a.r, b.r);
+    assert.equal(auditadas().length, 2, como);
+    for (const x of readdirSync(dir)) if (x.startsWith("20261222-030000-")) rmSync(path.join(dir, x));
+  }
+});
+
+test("si `pa --archivar` falla siempre, se intenta unas veces y queda anotada la falla", async () => {
+  const { r, sha } = ramaSensible();
+  const aud = proximoAuditor();
+  await barrer(r);
+  auditoria(aud, r.rama!, sha, "");
+  writeFileSync(path.join(RCS, "archivar-falla"), "");
+  try {
+    for (let i = 0; i < 5; i++) await barrer(r);
+  } finally {
+    rmSync(path.join(RCS, "archivar-falla"));
+  }
+  assert.equal(archivadas().length, 3);
+  assert.match((await fallaDe(r.rama!))?.error ?? "", /no salió/);
 });

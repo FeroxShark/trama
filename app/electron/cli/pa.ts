@@ -96,7 +96,8 @@ export const deps: Deps = {
       return salir(r.codigo);
     }
     // la auditoría vale para el commit que mira: queda dicho en la tarea (auditoria.ts)
-    return conCommit(r.tarea, await gs(x, x.ruta, ["rev-parse", `refs/heads/${r.rama}`]));
+    l.auditarSha = await gs(x, x.ruta, ["rev-parse", `refs/heads/${r.rama}`]);
+    return conCommit(r.tarea, l.auditarSha);
   },
   motores: motoresDe,
   // agents-md, unificar-md, hilos y el resto: siguen en el bash (70).

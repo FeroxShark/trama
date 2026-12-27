@@ -626,6 +626,9 @@ async function esperarVuelta(pa: Pa, lz: Lanzamiento, hasta: number, reloj: Relo
   return lz.matado ? "" : antes ? "antes" : "hora";
 }
 
+/** Cuántas veces se vuelve a preguntar a `reparto` cada pocos minutos antes de esperar a la hora que dio el proveedor. */
+const REINTENTOS_CORTOS = 3;
+
 /**
  * Un corte por cupo, al arrancar o a la mitad: marca lo agotado, guarda lo hecho en la rama y cambia la corrida al candidato que reparto
  * ofrece ahora (el mismo id, el mismo puesto y la misma rama). Sin candidato, o con un modelo pedido con -m (no se cambia a escondidas),
@@ -681,7 +684,9 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
     return como !== "";
   };
   const limite = reloj.ahora() + num(pa.env.PA_GEMINI_ESPERA_MAX_MIN, 720) * 60_000;
-  // La hora de vuelta que dio el proveedor: hasta entonces no se vuelve a preguntar cada pocos minutos.
+  // La hora de vuelta que dio el proveedor. `reparto` mira a todos y puede fallar una vez o venir atrasado al despertar: antes de
+  // esperar hasta esa hora se pregunta unas pocas veces seguidas.
+  let cortos = 0;
   const dicho = corte.hasta !== null ? corte.hasta * 1000 : null;
   let porque = l.repartoTipoRelanzable ? "" : "se pidió ese modelo con -m y no lo cambio";
   for (let vuelta = 0; ; vuelta++) {
@@ -738,8 +743,8 @@ async function seguirTrasCorte(pa: Pa, l: Llamada, lz: Lanzamiento, corte: Corte
       if (retoma) anotarEspera(true, vuelve!);
       if (!(await esperar(hasta))) return false;
       vuelve = null;
-      // si al volver reparto todavía no ofrece nada ni dice cuándo: lo que dijo el proveedor y, si no dijo, cada PA_GEMINI_ESPERA_S
-      if (tipo) vuelve = dicho !== null && dicho > reloj.ahora() ? dicho : reloj.ahora() + num(pa.env.PA_GEMINI_ESPERA_S, 300) * 1000;
+      // si al volver reparto todavía no ofrece nada ni dice cuándo: cada PA_GEMINI_ESPERA_S, y después de unas veces lo que dijo el proveedor
+      if (tipo) vuelve = cortos++ >= REINTENTOS_CORTOS && dicho !== null && dicho > reloj.ahora() ? dicho : reloj.ahora() + num(pa.env.PA_GEMINI_ESPERA_S, 300) * 1000;
       continue;
     }
     // No entra en lo que `pa` espera adentro (un semanal que tarda días): el puesto se suelta y la relanza Trama a su hora.
