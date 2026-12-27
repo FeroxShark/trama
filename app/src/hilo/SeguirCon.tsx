@@ -15,7 +15,7 @@ import { t, type ClaveSola } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MODO } from "../modo";
 import { mensaje } from "../puente";
-import { cuandoFuturo } from "../tiempo";
+import { aLaHora, cuandoFuturo } from "../tiempo";
 import { Boton, Interruptor } from "../ui/componentes";
 import { conectarEmpresa } from "./conectar";
 import { estadosCupoModelos, renuevaModelo, sinPlanModelo } from "./cupo-modelos.ts";
@@ -65,6 +65,8 @@ const FILTROS: readonly { id: FiltroSeguir; palabra: ClaveSola }[] = [
   { id: "disponibles", palabra: "seguir.disponibles" },
   { id: "todos", palabra: "seguir.todos" },
 ];
+/** Cuándo vuelve un cupo, adentro de una frase: «hoy 17:40», «mañana 09:00» o «el mar 29 a las 15:15». */
+const cuandoVuelve = (epoch: number) => (epoch - Date.now() / 1000 > 86_400 ? aLaHora(epoch) : cuandoFuturo(epoch));
 /** Desde cuántas letras un nombre va más chico, para que entre en dos renglones también en el celular. */
 const NOMBRE_LARGO = 24;
 
@@ -251,7 +253,7 @@ export function SeguirCon({ de, opciones, actual, cuenta, alElegir, alDebatir, a
     if (buscando) return { texto: t("seguir.soloEnTodos"), ver: "seguir.verEnTodos" };
     const ahora = Date.now() / 1000;
     const p = primeroQueVuelve(enteras.todos, new Map(opciones.flatMap((o) => { const h = renuevaModelo(o.id, uso, ahora, cuenta); return h === null ? [] : [[o.id, h] as const]; })));
-    return { texto: p ? t("seguir.nadie", { modelo: nombreDe(p.opcion.id), cuando: cuandoFuturo(p.cuando) }) : t("seguir.nadieNoSe"), ver: "seguir.verTodos" };
+    return { texto: p ? t("seguir.nadie", { modelo: nombreDe(p.opcion.id), cuando: cuandoVuelve(p.cuando) }) : t("seguir.nadieNoSe"), ver: "seguir.verTodos" };
   };
   /** Por qué no se puede usar ya, y cuándo vuelve. */
   const porQue = ({ opcion: o, motivo, cupo }: FilaSeguir): string => {
@@ -260,11 +262,11 @@ export function SeguirCon({ de, opciones, actual, cuenta, alElegir, alDebatir, a
     if (motivo === "aca") return t("seguir.pqAca", { modelo });
     if (motivo === "sinSesion") return t("seguir.pqSinSesion", { empresa, modelo });
     if (motivo === "sinPlan") return t("seguir.pqSinPlan");
-    if (motivo === "sinCupo") return cupo?.vuelve != null ? t("seguir.pqSinCupo", { modelo, cuando: cuandoFuturo(cupo.vuelve) }) : t("seguir.pqSinCupoNoSe", { modelo });
+    if (motivo === "sinCupo") return cupo?.vuelve != null ? t("seguir.pqSinCupo", { modelo, cuando: cuandoVuelve(cupo.vuelve) }) : t("seguir.pqSinCupoNoSe", { modelo });
     if (motivo === "pocoCupo") {
       const n = Math.round(cupo?.libre ?? 0);
       const cuando = renuevaModelo(o.id, uso, Date.now() / 1000, cuenta);
-      return cuando !== null ? t("seguir.pqPocoCupo", { modelo, n, cuando: cuandoFuturo(cuando) }) : t("seguir.pqPocoCupoNoSe", { modelo, n });
+      return cuando !== null ? t("seguir.pqPocoCupo", { modelo, n, cuando: cuandoVuelve(cuando) }) : t("seguir.pqPocoCupoNoSe", { modelo, n });
     }
     const base = o.col === "local" ? t("seguir.pqLocal", { modelo }) : t("seguir.pqSinDato", { modelo });
     return o.datos ? `${base} ${t(o.datos === "entrena" ? "seguir.pqEntrena" : "seguir.pqEntrenaNoSe")}` : base;
