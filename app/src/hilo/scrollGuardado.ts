@@ -188,6 +188,17 @@ function afirmarFondo(z: HTMLElement, s: Seguidor, clave: string) {
   requestAnimationFrame(paso);
 }
 
+/** Mantiene un mensaje quieto en su `y` al anteponer una página anterior mientras `content-visibility` termina de medir. */
+export function sostenerAncla(z: HTMLElement, s: Seguidor, clave: string, a: Ancla) {
+  const e = z.clientHeight ? ubicar(z, a) : null;
+  if (e) {
+    const dy = e.getBoundingClientRect().top - z.getBoundingClientRect().top - a.y;
+    if (Math.abs(dy) > 0.5) z.scrollTop += dy;
+    anotar(z, s);
+  }
+  afirmar(z, s, clave, a);
+}
+
 /** A cuánto del borde de arriba queda el mensaje al que se salta (px). */
 export const AIRE_SALTO = 28;
 

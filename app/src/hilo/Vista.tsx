@@ -44,7 +44,7 @@ import { Sistema, type IntegrarAviso } from "./Sistema";
 import { juntar, partirDecision, turnos, type Item } from "./turnos";
 import { pasarConRespuesta, TarjetaDecision } from "./Preguntas";
 import { aLaVista, anotar, bajar, noLlena, seguir } from "./seguir";
-import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, soltarScroll } from "./scrollGuardado";
+import { anclaDe, anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, soltarScroll, sostenerAncla, type Ancla } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { Compactando } from "./Posta";
 import { useSeguir } from "./useSeguir";
@@ -510,7 +510,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
   const zona = useRef<HTMLDivElement>(null);
   // Qué hacer con el scroll después de pintar: al fondo, mantener lo que se ve
   // al anteponer una página (distancia al fondo), o nada.
-  const scroll = useRef<{ tipo: "fondo" } | { tipo: "mantener"; alFondo: number } | null>({ tipo: "fondo" });
+  const scroll = useRef<{ tipo: "fondo" } | { tipo: "mantener"; alFondo: number; ancla: Ancla | null } | null>({ tipo: "fondo" });
   const pidiendo = useRef(false);
   /** Pide la página anterior si lo cargado no llena la zona (lo rearma cada página). */
   const rellenar = useRef<() => void>(() => {});
@@ -583,7 +583,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
       (r) => {
         pidiendo.current = false;
         const z = zona.current;
-        scroll.current = z ? { tipo: "mantener", alFondo: z.scrollHeight - z.scrollTop } : null;
+        scroll.current = z ? { tipo: "mantener", alFondo: z.scrollHeight - z.scrollTop, ancla: anclaDe(z) } : null;
         setPag((p) => p && { ...p, mensajes: juntar(r.mensajes, p.mensajes), desde: Math.min(p.desde, r.desde) });
       },
       (e) => {
@@ -605,6 +605,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
     else if (s?.tipo === "mantener") {
       z.scrollTop = z.scrollHeight - s.alFondo;
       anotar(z, seg);
+      if (s.ancla) sostenerAncla(z, seg, h.id, s.ancla);
     } else seguir(z, seg);
     if (!seg.pegado) anotarScroll(h.id, z);
     // Si la página no llena la pantalla no hay scroll que la pida: se pide sola.

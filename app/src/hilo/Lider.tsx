@@ -131,7 +131,7 @@ import { cartas, dejadosDeAviso, preguntasDelChat, refsDelChat } from "./tablero
 import { useTableroDejado } from "./tablero-dejado-fuente";
 import { aLaVista, anclarFondo, anotar, bajar, noLlena, seguir } from "./seguir";
 import { empalma, memoriaDeChats, recortar } from "./chat-recordado";
-import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll } from "./scrollGuardado";
+import { anclaDe, anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll, saltarA, soltarScroll, sostenerAncla, type Ancla } from "./scrollGuardado";
 import { useCompactando } from "./compactando";
 import { useSeguir } from "./useSeguir";
 import { useChatEscritorio } from "./rueda-chat";
@@ -782,7 +782,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     return () => guardarCursor(clave, c.selectionEnd);
   }, [clave, puede]);
   const zona = useRef<HTMLDivElement>(null);
-  const scroll = useRef<{ tipo: "fondo" } | { tipo: "mantener"; alFondo: number } | { tipo: "ir"; k: string } | null>({ tipo: "fondo" });
+  const scroll = useRef<{ tipo: "fondo" } | { tipo: "mantener"; alFondo: number; ancla: Ancla | null } | { tipo: "ir"; k: string } | null>({ tipo: "fondo" });
   const pidiendo = useRef(false);
   /** Pide la página anterior si lo cargado no llena la zona (lo rearma cada página). */
   const rellenar = useRef<() => void>(() => {});
@@ -892,7 +892,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       (r) => {
         pidiendo.current = false;
         const z = zona.current;
-        scroll.current = z ? { tipo: "mantener", alFondo: z.scrollHeight - z.scrollTop } : null;
+        scroll.current = z ? { tipo: "mantener", alFondo: z.scrollHeight - z.scrollTop, ancla: anclaDe(z) } : null;
         setPag((p) => p && { ...p, mensajes: juntar(r.mensajes, p.mensajes), desde: Math.min(p.desde, r.desde) });
         return true;
       },
@@ -1079,6 +1079,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     } else if (s?.tipo === "mantener") {
       z.scrollTop = z.scrollHeight - s.alFondo;
       anotar(z, seg);
+      if (s.ancla) sostenerAncla(z, seg, clave, s.ancla);
     } else if (s?.tipo === "fondo") bajar(z, seg);
     else seguir(z, seg);
     // Si el usuario había subido y lo de abajo creció, la distancia al final cambió sin que él scrollee.

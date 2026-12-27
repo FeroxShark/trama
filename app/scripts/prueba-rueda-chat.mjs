@@ -406,7 +406,7 @@ async function barraLarga() {
     ok(s.top > 300 && s.lejos > 200, `lo anterior queda arriba y sigue suelto del fondo aunque llegue texto (top ${s.top}, faltan ${s.lejos} px)`);
     await espera(1000);
     const s2 = await a.en(estado);
-    ok(s2.ancla?.texto === s.ancla?.texto && Math.abs(s2.ancla.y - s.ancla.y) <= 24, "después de cargar, el lugar no se corre");
+    ok(s2.ancla?.texto === s.ancla?.texto && Math.abs(s2.ancla.y - s.ancla.y) <= 24, `después de cargar, el lugar no se corre (${JSON.stringify(s.ancla)} → ${JSON.stringify(s2.ancla)})`);
     // Y se vuelve a agarrar y arrastrar.
     b = await a.en(barra);
     await a.raton("mousePressed", b.x, b.y, { button: "left", buttons: 1, clickCount: 1 });
