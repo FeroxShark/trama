@@ -12,7 +12,8 @@ import { acotarImagenes, ARCHIVO_MAX, BASE64_MAX, escala, IMAGENES_MAX, LADO_MAX
 
 /** Un archivo ya guardado por el main: Claude lo lee de `ruta`. */
 export type Archivo = { nombre: string; ruta: string };
-export type Adjunto = (Imagen | Archivo) & { id: number };
+/** `origen`: el archivo elegido, para no sumarlo dos veces a la misma caja (no se guarda ni se manda). */
+export type Adjunto = (Imagen | Archivo) & { id: number; origen?: File };
 
 export const esArchivo = (a: Imagen | Archivo): a is Archivo => "ruta" in a;
 
@@ -68,10 +69,10 @@ export function escucharAdjuntos(clave: string, fn: () => void) {
 }
 
 /** Suma al final de una lista (las imágenes que pasen del tope por mensaje, no). Devuelve la lista nueva y cuántas no entraron. */
-export function sumarAdjuntos(antes: readonly Adjunto[], nuevos: readonly (Imagen | Archivo)[]): { lista: readonly Adjunto[]; sobran: number } {
+export function sumarAdjuntos(antes: readonly Adjunto[], nuevos: readonly ((Imagen | Archivo) & { origen?: File })[]): { lista: readonly Adjunto[]; sobran: number } {
   let lugar = IMAGENES_MAX - antes.filter((a) => !esArchivo(a)).length;
   const entran = nuevos.filter((a) => esArchivo(a) || lugar-- > 0);
-  const lista = entran.length ? [...antes, ...entran.map((a) => (esArchivo(a) ? { nombre: a.nombre, ruta: a.ruta, id: ++n } : { tipo: a.tipo, datos: a.datos, id: ++n }))] : antes;
+  const lista = entran.length ? [...antes, ...entran.map((a) => ({ ...(esArchivo(a) ? { nombre: a.nombre, ruta: a.ruta } : { tipo: a.tipo, datos: a.datos }), ...(a.origen ? { origen: a.origen } : {}), id: ++n }))] : antes;
   return { lista, sobran: nuevos.length - entran.length };
 }
 
@@ -82,7 +83,7 @@ export function restaurarImagenes(clave: string, imagenes: readonly Imagen[]) {
 }
 
 /** Agrega a la caja (ver `sumarAdjuntos`). Devuelve cuántas no entraron. */
-export function agregarAdjuntos(clave: string, nuevos: readonly (Imagen | Archivo)[]): number {
+export function agregarAdjuntos(clave: string, nuevos: readonly ((Imagen | Archivo) & { origen?: File })[]): number {
   const antes = leerAdjuntos(clave);
   const { lista, sobran } = sumarAdjuntos(antes, nuevos);
   if (lista !== antes) poner(clave, lista);
@@ -97,6 +98,9 @@ export function reemplazarArchivos(clave: string, archivos: readonly Archivo[]) 
   poner(clave, sumarAdjuntos(antes.filter((a) => !esArchivo(a)), archivos).lista);
 }
 export const vaciarAdjuntos = (clave: string) => poner(clave, VACIO);
+
+/** Los archivos de los que salió lo que está en la caja. */
+export const origenesDe = (l: readonly Adjunto[]): File[] => l.flatMap((a) => (a.origen ? [a.origen] : []));
 
 /** Para el IPC: sólo las imágenes, sin el id. */
 export const imagenesDe = (l: readonly Adjunto[]): Imagen[] => l.flatMap((a) => (esArchivo(a) ? [] : [{ tipo: a.tipo, datos: a.datos }]));

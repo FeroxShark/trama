@@ -3,7 +3,7 @@
 // los bytes al adjuntar, se guardan en `adjuntos/` del estado propio y el
 // mensaje lleva la ruta absoluta para que Claude los lea con Read.
 // Puro salvo `guardarArchivo`: lo prueba tests/archivos.test.ts.
-import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { errorT } from "./errores.ts";
@@ -25,8 +25,58 @@ export function archivoDe(x: unknown): { nombre: string; datos: Uint8Array } {
   return { nombre: nombreSeguro(String(o?.nombre ?? "")), datos };
 }
 
+// Por partes (src/datos/subir-por-partes.ts): desde lejos un archivo grande viaja en pedazos, así quien sube ve cuánto va y
+// puede cortarlo. Cada parte que no es la última contesta `parte:<id>`; la última, la ruta, igual que entero. El id lo elige
+// este lado (nunca llega una ruta de afuera), cada parte va donde terminó la anterior y el total tiene el tope de siempre.
+type Abierta = { carpeta: string; nombre: string; total: number; escrito: number };
+const abiertas = new Map<string, Abierta>();
+/** Más subidas a medias que esto: la más vieja se descarta. */
+const ABIERTAS_MAX = 32;
+
+async function descartar(id: string) {
+  const a = abiertas.get(id);
+  if (!a) return;
+  abiertas.delete(id);
+  await rm(a.carpeta, { recursive: true, force: true }).catch(() => {});
+}
+
+async function guardarParte(dir: string, x: unknown): Promise<string> {
+  const { nombre, datos } = archivoDe(x);
+  const p = (x as { parte?: { id?: unknown; desde?: unknown; total?: unknown; cortar?: unknown } | null }).parte;
+  let id = typeof p?.id === "string" ? p.id : "";
+  if (p?.cortar === true) return (await descartar(id), "");
+  const { desde, total } = p ?? {};
+  if (!Number.isSafeInteger(desde) || !Number.isSafeInteger(total) || !datos.byteLength) throw errorT("main.archivoRaro");
+  if ((total as number) > ARCHIVO_MAX) throw errorT("main.archivoGrande", { n: ARCHIVO_MAX / 1024 / 1024 });
+  if ((desde as number) + datos.byteLength > (total as number)) throw errorT("main.archivoRaro");
+  if (!id) {
+    if (desde !== 0) throw errorT("main.archivoRaro");
+    id = randomUUID();
+    const carpeta = path.join(dir, id);
+    await mkdir(carpeta, { recursive: true });
+    abiertas.set(id, { carpeta, nombre, total: total as number, escrito: 0 });
+    if (abiertas.size > ABIERTAS_MAX) await descartar(abiertas.keys().next().value!);
+  }
+  const a = abiertas.get(id);
+  if (!a || path.dirname(a.carpeta) !== path.normalize(dir) || a.total !== total || a.escrito !== desde) throw errorT("main.archivoRaro");
+  // Se anota antes de escribir: la misma parte repetida no entra dos veces.
+  a.escrito += datos.byteLength;
+  // `.parte` hasta que esté entero: nadie lee un archivo cortado con su nombre. El nombre ya viene recortado a 200.
+  const aMedias = path.join(a.carpeta, ".parte");
+  await appendFile(aMedias, datos).catch(async (e) => {
+    await descartar(id);
+    throw e;
+  });
+  if (a.escrito < a.total) return `parte:${id}`;
+  abiertas.delete(id);
+  const ruta = path.join(a.carpeta, a.nombre);
+  await rename(aMedias, ruta);
+  return ruta;
+}
+
 /** Lo guarda en `<dir>/<uuid>/<nombre>` (el nombre original, para que Claude lo vea) y devuelve la ruta absoluta. */
 export async function guardarArchivo(dir: string, x: unknown): Promise<string> {
+  if ((x as { parte?: unknown } | null)?.parte !== undefined) return guardarParte(dir, x);
   const { nombre, datos } = archivoDe(x);
   const carpeta = path.join(dir, randomUUID());
   await mkdir(carpeta, { recursive: true });

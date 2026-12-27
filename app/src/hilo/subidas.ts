@@ -6,7 +6,7 @@ import { copiasDeSubidas } from "../datos/sin-mandar";
 import { t } from "../i18n";
 import { mensaje } from "../puente";
 import { colaDeSubidas, type Fallo, type Tarea } from "./adjuntar-logica";
-import { agregarAdjuntos, ErrorAdjunto, prepararAdjunto, type Archivo } from "./adjuntos";
+import { agregarAdjuntos, ErrorAdjunto, leerAdjuntos, origenesDe, prepararAdjunto, type Archivo } from "./adjuntos";
 import { leerBorrador, llenarBorrador } from "./borradores";
 
 export const subidas = colaDeSubidas(undefined, copiasDeSubidas);
@@ -23,7 +23,8 @@ export const explicarAdjunto = (e: unknown): Fallo =>
 
 /** Subir a la caja de un chat (`clave`), en su máquina. */
 export const tareaDeCaja = (clave: string, maquina?: string): Tarea<Imagen | Archivo> => ({
-  preparar: (f) => prepararAdjunto(f, (n, d) => fuente.liderArchivo(n, d, maquina)),
+  preparar: (f, control) => prepararAdjunto(f, (n, d) => fuente.liderArchivo(n, d, maquina, control)).then((a) => ({ ...a, origen: f })),
+  adjuntas: () => origenesDe(leerAdjuntos(clave)),
   entregar: (listos) => {
     if (agregarAdjuntos(clave, listos)) llenarBorrador(clave, leerBorrador(clave).texto, t("adjunto.muchas", { n: IMAGENES_MAX }));
   },

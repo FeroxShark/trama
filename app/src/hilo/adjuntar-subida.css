@@ -1,0 +1,86 @@
+/* La ficha de algo que se está subiendo o falló (FichasSubida y la tira del celular, Adjuntar.tsx). Sólo tokens de src/tokens.css. */
+.adjuntos.adj-subidas .chip-archivo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  max-width: 22rem;
+  height: auto;
+  min-height: 2.75rem;
+  padding: var(--esp-1) var(--esp-3) var(--esp-1) var(--esp-2);
+  color: var(--texto-3);
+  font-size: var(--letra-3);
+}
+.adj-subidas .chip-archivo > svg,
+.adj-subidas .chip-archivo > img {
+  flex: none;
+}
+.adj-subidas .chip-archivo > img {
+  width: 2rem;
+  height: 2rem;
+  object-fit: cover;
+  border-radius: var(--r-s);
+}
+.adj-subidas .chip-archivo[data-estado="falla"] {
+  border-style: dashed;
+}
+.adj-datos {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+.adj-subidas .adj-datos {
+  width: 11rem;
+}
+.adj-nombre {
+  overflow: hidden;
+  color: var(--texto-1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.adj-mal {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1);
+}
+.adj-mal > svg {
+  flex: none;
+}
+.adj-mal > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.adj-reintentar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1);
+}
+.adj-avance {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--esp-1);
+  font-variant-numeric: tabular-nums;
+}
+.adj-avance progress {
+  width: 100%;
+  height: 0.25rem;
+  appearance: none;
+  border: 0;
+  border-radius: var(--r-s);
+  overflow: hidden;
+  background: var(--borde-4);
+}
+.adj-avance progress::-webkit-progress-bar {
+  background: var(--borde-4);
+}
+.adj-avance progress::-webkit-progress-value {
+  background: var(--acento);
+}
+/* En la tira del celular la ficha es chica: el texto va centrado sobre el velo. */
+.adj-espera .adj-avance {
+  padding: 0 var(--esp-1);
+  text-align: center;
+}

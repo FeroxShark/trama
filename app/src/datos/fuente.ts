@@ -1,5 +1,6 @@
 // De dónde saca los datos la app: de `pa` por el main (`window.hilos`) o, en
 // bench y capturas (o con HILOS_FIXTURES=1), de los fixtures. La UI no se entera.
+import { subirPorPartes, type Control } from "./subir-por-partes";
 import { conEstado } from "./fixtures-estado";
 import type { CierreVisto } from "../../electron/cierre-chats";
 import { CONFIG_SIN_CONTESTAR, configSinContestar, type ConfigSinContestar } from "../../electron/sin-contestar";
@@ -25,7 +26,7 @@ import { versionNormal } from "../../electron/novedades-cambios";
 import { topeSano, type TopeConf, type TopeEntorno } from "../../electron/autocompact-tope.ts";
 import type { HistorialSudo } from "../../electron/sudo-historial";
 import { historialSudoDeMuestra } from "../hilo/sudo-logica";
-import { main, mensaje, type Lectura } from "../puente";
+import { main, mensaje, type Lectura, esVentana } from "../puente";
 import type { AciertoMemoria, RespuestaBusqueda, ConfigVistaMemoria, ConsultaMemoria, EstadoMemoria, Main } from "../puente";
 import type { FuenteMemoria } from "../../electron/memoria-almacen";
 import type { ModeloMemoria } from "../../electron/memoria-config";
@@ -195,7 +196,7 @@ export interface Fuente {
   liderMandarYa(sid: string, x: EnvioLider): Promise<void>;
   /** Guarda un archivo adjunto que no es imagen; devuelve la ruta absoluta que va en el mensaje. */
   /** `maquina`: la del líder al que va (o la elegida para uno nuevo): la ruta que vuelve es de esa máquina. */
-  liderArchivo(nombre: string, datos: Uint8Array, maquina?: string): Promise<string>;
+  liderArchivo(nombre: string, datos: Uint8Array, maquina?: string, control?: Control): Promise<string>;
   liderParar(sid: string): Promise<void>;
   /** Frena una tarea de fondo de ese líder; falla con el motivo si no se pudo. */
   liderFrenarTarea(sid: string, tarea: string): Promise<void>;
@@ -3886,8 +3887,10 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
       throw new Error(mensaje(e));
     });
   },
-  liderArchivo(nombre, datos, maquina) {
-    return m.lider.archivo({ nombre, datos, ...(maquina ? { maquina } : {}) }).catch((e) => {
+  liderArchivo(nombre, datos, maquina, control) {
+    const x = { nombre, datos, ...(maquina ? { maquina } : {}) };
+    // En la misma máquina es instantáneo: va entero. A otra (o desde el celular), en partes y con su avance.
+    return (maquina || !esVentana() ? subirPorPartes((p) => m.lider.archivo(p), x, control) : m.lider.archivo(x)).catch((e) => {
       const motivo = mensaje(e);
       throw new Error(motivo === "subida-sin-avance" ? t("adjunto.sinAvance") : motivo);
     });

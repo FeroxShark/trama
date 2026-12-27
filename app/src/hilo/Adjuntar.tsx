@@ -6,9 +6,9 @@ import { createPortal } from "react-dom";
 import { FileText, Paperclip, RotateCw, TriangleAlert, X } from "lucide-react";
 import { esTactil, useAngosto } from "../angosto";
 import { latir } from "../barra/latido";
-import { t } from "../i18n";
+import { idioma, t } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { colaDePreparaciones, conHoja, elegirConSistema, imagenesDelPortapapeles, SELECTORES, type Selector, type Subida } from "./adjuntar-logica";
+import { colaDePreparaciones, conHoja, elegirConSistema, imagenesDelPortapapeles, medida, SELECTORES, type Selector, type Subida } from "./adjuntar-logica";
 import { explicarAdjunto, restaurarSubidas, subidas } from "./subidas";
 import { marcarAdjuntando } from "./hoja-celular-logica";
 import { MODO } from "../modo";
@@ -16,6 +16,7 @@ import { MenuClip, SALIDA_MS, type OpcionClip } from "./MenuClip";
 import { esVentana } from "../puente";
 import { VerFotos } from "./VerArchivo";
 import "./adjuntar-celular.css";
+import "./adjuntar-subida.css";
 
 /** Lo que se prepara o falló, por caja: vive fuera de la vista, como los adjuntos (cambiar de chat no lo pierde). */
 export { explicarAdjunto, subidas };
@@ -157,6 +158,58 @@ function useEntrada(tira: React.RefObject<HTMLDivElement | null>, hay: boolean) 
   }, [hay, tira]);
 }
 
+/** «4 de 12 MB» con su barra. */
+function Avance({ a }: { a: Subida }) {
+  const m = medida(a.hecho ?? 0, a.total, idioma());
+  const texto = t("adjuntar.avance", m);
+  return (
+    <span className="adj-avance">
+      <span>{texto}</span>
+      <progress max={a.total || 1} value={a.hecho ?? 0} aria-label={a.nombre} aria-valuetext={texto} />
+    </span>
+  );
+}
+
+/** La computadora: una ficha por cada cosa que todavía no está en la caja, con las mismas clases de las que ya están. */
+export const FichasSubida = memo(function FichasSubida({ clave }: { clave: string }) {
+  useIdioma();
+  const pendientes = useSubidas(clave);
+  if (!pendientes.length) return null;
+  return (
+    <div className="minis adjuntos adj-subidas">
+      {pendientes.map((a) => (
+        <div key={a.id} className="miniatura chip-archivo" data-estado={a.estado} data-tip={a.estado === "falla" ? a.motivo : undefined}>
+          {a.vista ? <img src={a.vista} alt="" /> : <FileText size={18} strokeWidth={1.75} aria-hidden="true" />}
+          <span className="adj-datos">
+            <span className="adj-nombre">{a.nombre}</span>
+            {a.estado === "falla" ? (
+              <span className="adj-mal" role="alert">
+                <TriangleAlert size={12} strokeWidth={2.2} aria-hidden="true" />
+                <span>
+                  {t("adjuntar.fallo")}: {a.motivo}
+                </span>
+              </span>
+            ) : a.hecho !== undefined ? (
+              <Avance a={a} />
+            ) : (
+              <span role="status">{t(a.estado === "listo" ? "adjuntar.listo" : "adjuntar.preparando")}</span>
+            )}
+          </span>
+          {a.estado === "falla" && a.reintentable ? (
+            <button type="button" className="adj-reintentar" onMouseDown={(e) => e.preventDefault()} onClick={() => void subidas.reintentar(clave, a.id)}>
+              <RotateCw size={12} strokeWidth={2.4} aria-hidden="true" />
+              {t("adjuntar.reintentar")}
+            </button>
+          ) : null}
+          <button type="button" className="mini-x" aria-label={t("adjuntar.quitar", { nombre: a.nombre })} data-tip={t("adjunto.quitar")} onMouseDown={(e) => e.preventDefault()} onClick={() => subidas.quitar(clave, a.id)}>
+            <X size={10} strokeWidth={2.6} aria-hidden="true" />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+});
+
 /** La tira del celular: lo que está en la caja, lo que se prepara y lo que falló. Se desliza de costado: la caja no crece a lo ancho. */
 export const TiraAdjuntos = memo(function TiraAdjuntos({ clave, fichas, alQuitar }: { clave: string; fichas: readonly Ficha[]; alQuitar: (id: number) => void }) {
   useIdioma();
@@ -205,7 +258,7 @@ export const TiraAdjuntos = memo(function TiraAdjuntos({ clave, fichas, alQuitar
               <span className="adj-espera" role="status">
                 {/* Gira con latido.ts, en escalones: una animación CSS sin fin compone la ventana en cada cuadro. */}
                 <i className="gira-arco" aria-hidden="true" />
-                {t(a.esImagen ? "adjuntar.preparando" : "adjuntar.subiendo")}
+                {a.hecho === undefined ? t(a.esImagen ? "adjuntar.preparando" : "adjuntar.subiendo") : <Avance a={a} />}
               </span>
             ) : null}
             {a.estado === "falla" ? (

@@ -139,7 +139,7 @@ import { cola, comandosAgy, comandosClaude, confirmar, contestado, enCurso, envi
 import { ASPECTO, esModo, MODO_DEFAULT, siguienteModo, type Modo } from "./modos";
 import { directo, ESTILOS_FABRICA, menuEn, moverSel, parsearComando, reemplazar, type Sugerencia, type Valores } from "./comandos";
 import { esVentana, main, mensaje } from "../puente";
-import { agregarAdjuntos, archivosDe, archivosDeDatos, type Adjunto, escucharAdjuntos, esArchivo, urlDe, imagenesDe, imagenesSinGuardar, leerAdjuntos, pegadoSinTexto, prepararAdjunto, quitarAdjunto, textoConArchivos, vaciarAdjuntos } from "./adjuntos";
+import { agregarAdjuntos, archivosDe, archivosDeDatos, type Adjunto, escucharAdjuntos, esArchivo, urlDe, imagenesDe, imagenesSinGuardar, leerAdjuntos, pegadoSinTexto, quitarAdjunto, textoConArchivos, vaciarAdjuntos } from "./adjuntos";
 import { Bandeja } from "./Bandeja";
 import { Techo } from "./Techo";
 import { EstadoChat } from "./EstadoChat";
@@ -148,8 +148,9 @@ import { enPlano, llamadaDe, permisoClaro } from "./hoja-celular-logica";
 import { cerrarEstado } from "./estado-chat-abierto";
 import { imagenFija } from "../datos/fixtures";
 import { Adjuntos, Miniaturas } from "./Imagenes";
-import { explicarAdjunto as explicar, preparaciones, subidas, TiraAdjuntos, useAdjuntar, usePreparando, useSubidas } from "./Adjuntar";
-import { preparando } from "./adjuntar-logica";
+import { FichasSubida, subidas, TiraAdjuntos, useAdjuntar, useCelular, useSubidas } from "./Adjuntar";
+import { tareaDeCaja } from "./subidas";
+import { falta, medida, preparando } from "./adjuntar-logica";
 import { Dictar } from "./Dictar";
 import { Logo } from "./Logos";
 import { PreguntasDelChat, PreguntasEnLugar } from "./Preguntas";
@@ -465,11 +466,13 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     () => leerAdjuntos(clave),
   );
   const pendientes = useSubidas(clave);
-  const subiendo = preparando(pendientes);
+  // En el celular, con algo en camino no se manda. En la computadora Enter sí vale: el mensaje espera y sale solo.
+  const celular = useCelular();
+  const subiendo = celular && preparando(pendientes);
   // Lo adjunto que no se pudo guardar en el navegador (no entra, o no hay IndexedDB): se dice.
   const fotosSueltas = useSyncExternalStore(fotosSinGuardar.escuchar, () => fotosSinGuardar.cuantas(clave));
   const sinCopia = fotosSueltas > 0 || pendientes.some((x) => x.sinCopia);
-  const preparandoAqui = usePreparando(clave);
+  const preparandoAqui = !celular && preparando(pendientes);
   useEffect(() => {
     if (!borradorLargo || leerAdjuntos(clave).length) return;
     agregarAdjuntos(clave, [265, 193, 331, 45, 140].map((tono) => imagenFija(320, 200, tono)));
@@ -1385,9 +1388,9 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     const imagenes = imgs.length ? imgs : undefined;
     if (enviando || !puede || subiendo) return;
     // Algo se está preparando todavía: este envío espera, y sale con eso adentro (el efecto de más abajo).
-    if (preparaciones.preparando(clave)) {
+    if (preparando(subidas.leer(clave))) {
       setErrorCaja(null);
-      return setEsperaAdjunto({ crudo, modoNuevoYa, eleccion, caja: leerBorrador(clave).texto, fallas: preparaciones.fallas(clave).n });
+      return setEsperaAdjunto({ crudo, modoNuevoYa, eleccion, caja: leerBorrador(clave).texto, fallas: subidas.fallas(clave).n });
     }
     if (!t && !imagenes) return;
     /**
@@ -1549,7 +1552,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   // Enter con un adjunto a medio preparar: cuando termina sale todo junto; si falla, se dice y no sale. Si se sigue escribiendo, ese Enter no vale más.
   // La espera es de esta vista: si se cambia de chat antes, el mensaje queda en la caja del suyo, con aviso (espera-adjunto.ts).
   const [esperaAdjunto, setEsperaAdjunto] = useEsperaAdjunto<{ crudo: string; modoNuevoYa?: Modo; eleccion?: EleccionCache; caja: string; fallas: number }>(clave, texto, preparandoAqui, {
-    fallas: () => preparaciones.fallas(clave),
+    fallas: () => subidas.fallas(clave),
     fallo: (motivo) => setErrorCaja(tr("adjunto.noSalio", { motivo })),
     salir: (q) => enviar(q.crudo, q.modoNuevoYa, q.eleccion),
     aviso: () => tr("adjunto.noSalioCambio"),
@@ -1559,19 +1562,15 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const adjuntar = (fs: readonly File[]) => {
     if (!puede || !fs.length) return;
     setErrorCaja(null);
-    const preparar = (f: File) => prepararAdjunto(f, (n, d) => fuente.liderArchivo(n, d, maquinaDe));
     const sumar = (ok: Parameters<typeof agregarAdjuntos>[1]) => {
       const sobran = agregarAdjuntos(clave, ok);
       if (sobran) setErrorCaja(tr("adjunto.muchas", { n: IMAGENES_MAX }));
     };
-    // En el celular cada uno se ve al instante y el que falla queda con su Reintentar; no se enfoca la caja: abriría el teclado.
-    if (clip.celular) return void subidas.subir(clave, fs, { preparar, entregar: sumar, explicar }, esVentana() ? {} : { copia: { maquina: maquinaDe } });
-    void preparaciones.correr(clave, fs, { preparar, entregar: sumar, explicar: (e) => {
-      const f = explicar(e);
-      setErrorCaja(f.motivo);
-      return f;
-    } });
-    caja.current?.focus();
+    // Cada uno se ve al instante, con su avance; el que falla queda con su Reintentar.
+    const tarea = { ...tareaDeCaja(clave, maquinaDe), entregar: sumar, repetido: (nombre: string) => setNota(tr("adjunto.repetido", { nombre })) };
+    void subidas.subir(clave, fs, tarea, esVentana() ? {} : { copia: { maquina: maquinaDe } });
+    // En el celular no se enfoca la caja: abriría el teclado.
+    if (!clip.celular) caja.current?.focus();
   };
   const clip = useAdjuntar({ alElegir: adjuntar, alAbrir: () => l && cerrarEstado(l.id) });
   // El texto pegado sigue su camino; los archivos del portapapeles, a la caja.
@@ -2263,9 +2262,12 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                 fichas={adjuntos.map((a) => (esArchivo(a) ? { id: a.id, nombre: a.nombre, vista: null } : { id: a.id, nombre: tr("adjunto.imagen"), vista: urlDe(a) }))}
                 alQuitar={(k) => quitarAdjunto(clave, k)}
               />
-            ) : adjuntos.length ? (
-              <Adjuntos lista={adjuntos} alQuitar={(k) => quitarAdjunto(clave, k)} />
-            ) : null}
+            ) : (
+              <>
+                {adjuntos.length ? <Adjuntos lista={adjuntos} alQuitar={(k) => quitarAdjunto(clave, k)} /> : null}
+                <FichasSubida clave={clave} />
+              </>
+            )}
             <label className="oculto" htmlFor={id}>
               {tr("lider.label")}
             </label>
@@ -2470,7 +2472,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           />
         ) : null}
         {mcpAbierto ? <PanelMcp modelo={modelo} alCerrar={() => setMcpAbierto(false)} /> : null}
-        {(nota || esperaAdjunto) && !errorCaja ? <div className="caja-nota" role="status">{esperaAdjunto ? tr("adjunto.esperando") : nota}</div> : null}
+        {(nota || esperaAdjunto) && !errorCaja ? <div className="caja-nota" role="status">{esperaAdjunto ? textoEspera(falta(pendientes)) : nota}</div> : null}
         {sinCopia ? <div className="caja-nota" role="status">{tr("adjunto.sinCopia")}</div> : null}
         {/* Las imágenes pegadas vuelven tras un reinicio sólo hasta el tope del guardado: se avisa de las que no. */}
         {esVentana() && imagenesSinGuardar(adjuntos) > 0 && !errorCaja ? (
@@ -2942,4 +2944,11 @@ export function PedidoPermiso({ sid, p, revisado = false, llamada }: { sid: stri
       ) : null}
     </div>
   );
+}
+
+/** Lo que dice la caja con un mensaje esperando a sus adjuntos: cuánto falta subir, si se sabe. */
+function textoEspera(bytes: number): string {
+  if (!bytes) return tr("adjunto.esperando");
+  const m = medida(bytes, bytes, idioma());
+  return tr("adjunto.faltan", { n: m.total, unidad: m.unidad });
 }

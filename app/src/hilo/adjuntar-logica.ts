@@ -1,5 +1,6 @@
-// Lo que decide adjuntar desde el celular (Adjuntar.tsx): qué selector abre cada opción, la imagen del portapapeles y la cola de lo que
+// Lo que decide adjuntar (Adjuntar.tsx): qué selector abre cada opción, la imagen del portapapeles y la cola de lo que
 // se está preparando o falló. Puro (sin React ni DOM): lo prueba `tests/adjuntar.test.ts`.
+import type { Control } from "../datos/subir-por-partes.ts";
 
 /**
  * Los atributos de cada `<input type="file">`. Chrome en Android abre el selector de fotos del sistema (la galería, sin cámara ni archivos) sólo
@@ -89,6 +90,9 @@ export type Subida = {
   reintentable: boolean;
   /** No se pudo guardar la copia: si la página se va ahora, se pierde. */
   sinCopia?: boolean;
+  /** Lo que ya llegó al otro lado, en bytes. Sólo lo que se sube como archivo. */
+  hecho?: number;
+  total: number;
 };
 
 /** Dónde queda la copia de lo que se sube, para que una recarga no lo pierda (datos/sin-mandar.ts). `null`: no se pudo. */
@@ -104,7 +108,11 @@ export type AlSubir = {
 export type Fallo = { motivo: string; reintentable: boolean };
 
 export type Tarea<T> = {
-  preparar: (f: File) => Promise<T>;
+  preparar: (f: File, control: Control) => Promise<T>;
+  /** Lo que ya está en la caja: el mismo archivo no entra dos veces. */
+  adjuntas?: () => readonly File[];
+  /** Se soltó algo que ya estaba. */
+  repetido?: (nombre: string) => void;
   /** Lo que salió bien de una tanda, en el orden elegido. */
   entregar: (listos: T[]) => void;
   explicar: (e: unknown) => Fallo;
@@ -113,6 +121,28 @@ export type Tarea<T> = {
 export type Vistas = { crear: (f: File) => string; soltar: (url: string) => void };
 
 const VISTAS: Vistas = { crear: (f) => URL.createObjectURL(f), soltar: (u) => URL.revokeObjectURL(u) };
+
+/** El mismo archivo: nombre, tamaño y contenido. */
+async function mismo(a: File, b: File): Promise<boolean> {
+  if (a === b) return true;
+  if (a.name !== b.name || a.size !== b.size) return false;
+  try {
+    const [x, y] = await Promise.all([a.arrayBuffer(), b.arrayBuffer()]).then((l) => l.map((d) => new Uint8Array(d)));
+    return x.every((v, i) => v === y[i]);
+  } catch {
+    return false;
+  }
+}
+
+/** Lo que falta subir, en bytes, de todo lo que sigue en camino. */
+export const falta = (l: readonly Subida[]): number => l.reduce((n, x) => n + (x.estado === "preparando" && x.hecho !== undefined ? x.total - x.hecho : 0), 0);
+
+/** «4» de «12» MB, o en KB si es chico. `idioma`: para la coma o el punto. */
+export function medida(hecho: number, total: number, idioma: string): { hecho: string; total: string; unidad: string } {
+  const [en, unidad] = total < 1024 * 1024 ? [1024, "KB"] : [1024 * 1024, "MB"];
+  const n = (v: number) => (v / en).toLocaleString(idioma, { maximumFractionDigits: total < 10 * en ? 1 : 0 });
+  return { hecho: n(hecho), total: n(total), unidad };
+}
 
 export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
   type Item = Subida & { archivo: File; copia?: Promise<string | null> };
@@ -132,6 +162,8 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
     else cajas.delete(clave);
     oyentes.forEach((f) => f());
   };
+  const fallas = new Map<string, { n: number; motivo: string }>();
+  const SIN_FALLAS = { n: 0, motivo: "" };
   const esta = (clave: string, id: number) => (cajas.get(clave) ?? VACIO).some((x) => x.id === id);
   const cambiar = (clave: string, id: number, cambio: Partial<Item>) => {
     if (esta(clave, id)) poner(clave, (cajas.get(clave) ?? VACIO).map((x) => (x.id === id ? { ...x, ...cambio } : x)));
@@ -159,21 +191,38 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
   }
   const item = (archivo: File, extra: Partial<Item> = {}): Item => {
     const esImagen = archivo.type.startsWith("image/") || esHeic(archivo);
-    return { id: ++n, archivo, nombre: archivo.name || "archivo", esImagen, vista: esImagen && !esHeic(archivo) ? vistas.crear(archivo) : null, estado: "preparando", motivo: "", reintentable: false, ...extra };
+    return { id: ++n, archivo, total: archivo.size, nombre: archivo.name || "archivo", esImagen, vista: esImagen && !esHeic(archivo) ? vistas.crear(archivo) : null, estado: "preparando", motivo: "", reintentable: false, ...extra };
   };
 
   /** Prepara una tanda; cuando terminaron todas, entrega las que salieron (sin las que se sacaron en el camino). */
-  async function correr<T>(clave: string, items: readonly Item[], tarea: Tarea<T>) {
+  async function correr<T>(clave: string, items: readonly Item[], tarea: Tarea<T>, nuevos = false) {
+    // Contra qué se compara cada uno, visto antes de esperar nada: lo de la caja, lo que viene en camino y los de su tanda.
+    const enCaja = nuevos ? (tarea.adjuntas?.() ?? []) : [];
+    const antes = nuevos ? (cajas.get(clave) ?? VACIO) : [];
     const salidas = await Promise.all(
       items.map(async (x) => {
         const sacada = new Promise<null>((ok) => cortes.set(x.id, () => ok(null)));
         try {
-          const salio = await Promise.race([tarea.preparar(x.archivo).then((ok) => ({ id: x.id, ok })), sacada]);
+          const previos = antes.filter((y) => y.id < x.id);
+          const gemelos = [...enCaja, ...previos.filter((y) => y.estado !== "falla").map((y) => y.archivo)];
+          if ((await Promise.all(gemelos.map((g) => mismo(g, x.archivo)))).includes(true)) {
+            tarea.repetido?.(x.nombre);
+            sacar(clave, [x.id]);
+            return null;
+          }
+          // Uno igual que había fallado: lo reemplaza éste.
+          for (const y of previos) if (y.estado === "falla" && (await mismo(y.archivo, x.archivo))) sacar(clave, [y.id]);
+          if (!esta(clave, x.id)) return null;
+          const control: Control = { avance: (hecho, total) => cambiar(clave, x.id, { hecho, total }), cortado: () => !esta(clave, x.id) };
+          const salio = await Promise.race([tarea.preparar(x.archivo, control).then((ok) => ({ id: x.id, ok })), sacada]);
           if (salio) cambiar(clave, x.id, { estado: "listo" });
           return salio;
         } catch (e) {
+          // Sacado mientras subía: no es una falla.
+          if (!esta(clave, x.id)) return null;
           const fallo = tarea.explicar(e);
-          cambiar(clave, x.id, { estado: "falla", ...fallo });
+          fallas.set(clave, { n: (fallas.get(clave)?.n ?? 0) + 1, motivo: fallo.motivo });
+          cambiar(clave, x.id, { estado: "falla", hecho: undefined, ...fallo });
           if (!fallo.reintentable) soltarCopia(x);
           return null;
         } finally {
@@ -190,6 +239,7 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
 
   return {
     leer,
+    fallas: (clave: string) => fallas.get(clave) ?? SIN_FALLAS,
     escuchar(fn: () => void) {
       oyentes.add(fn);
       return () => void oyentes.delete(fn);
@@ -214,7 +264,7 @@ export function colaDeSubidas(vistas: Vistas = VISTAS, copias?: Copias) {
         ).then(alAsegurar);
       poner(clave, [...(cajas.get(clave) ?? VACIO), ...items]);
       for (const x of items) void x.copia?.then((id) => id === null && cambiar(clave, x.id, { sinCopia: true }));
-      return correr(clave, items, tarea);
+      return correr(clave, items, tarea, true);
     },
     /** Lo que una recarga dejó a medio subir: aparece fallado, con su «Reintentar». `copia`: el id de la suya. */
     restaurar<T>(clave: string, archivo: File, copia: string, motivo: string, tarea: Tarea<T>) {
@@ -261,7 +311,7 @@ export function colaDePreparaciones() {
     async correr<T>(clave: string, archivos: readonly File[], tarea: Tarea<T>): Promise<void> {
       contar(clave, 1);
       try {
-        const rs = await Promise.allSettled(archivos.map(tarea.preparar));
+        const rs = await Promise.allSettled(archivos.map((f) => tarea.preparar(f, {})));
         tarea.entregar(rs.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
         const mal = rs.find((r): r is PromiseRejectedResult => r.status === "rejected");
         if (mal) fallas.set(clave, { n: deClave(clave).n + 1, motivo: tarea.explicar(mal.reason).motivo });
