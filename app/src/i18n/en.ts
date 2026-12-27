@@ -77,6 +77,7 @@ export const en = {
   "barra.buscarAria": "Search threads",
   "barra.leyendo": "Reading threads…",
   "vista.leyendo": "Reading the conversation…",
+  "vista.actualizando": "Updating…",
   "barra.soloCerrados": "Only closed results",
   "barra.sinResultados": "No results",
   "barra.nadaActivo": "No active threads",

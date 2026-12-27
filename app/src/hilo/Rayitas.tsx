@@ -46,6 +46,8 @@ type Props = {
   datos: DatosRayitas;
   /** Desde qué mensaje está cargado (`null`: todavía no se leyó). */
   desde: number | null;
+  /** La conversación cargada es sólo la cola de un archivo grande: todavía no se piden las marcas de todo el historial. */
+  parcial?: boolean;
   /** Lleva el chat a ese mensaje, trayéndolo si hace falta. `false`: no se pudo o ya se pidió otro. */
   alIr: (r: Rayita) => Promise<boolean>;
 };
@@ -70,7 +72,7 @@ export const Rayitas = memo(function Rayitas(p: Props) {
   return pintado ? <Tira {...p} /> : null;
 });
 
-function Tira({ sid, clave, zona, datos, desde, alIr }: Props) {
+function Tira({ sid, clave, zona, datos, desde, parcial = false, alIr }: Props) {
   useIdioma();
   const rayitas = useRayitas(datos);
   const angosto = useAngosto();
@@ -83,7 +85,7 @@ function Tira({ sid, clave, zona, datos, desde, alIr }: Props) {
   const globo = useRef<HTMLDivElement>(null);
 
   // Lo que falta cargar se pregunta una vez. Hasta saberlo no se dibuja ninguna: aparecen todas juntas, ya en su lugar.
-  const falta = desde !== null && desde > 0;
+  const falta = !parcial && desde !== null && desde > 0;
   useEffect(() => {
     if (!falta || desde === null) return;
     let sigue = true;

@@ -671,7 +671,7 @@ const cola = crearCola({
   disponible: async (sid) => (saliendo ? "ocupado" : lider.disponible(sid)),
   traer: (sid, x, cortar) => lider.traer({ sid, modelo: x.modelo, effort: x.effort, nombre: x.nombre, modo: x.modo, cortar }),
   mandar: async (sid, x) => void (await lider.mandar({ sid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, remitente: x.remitente, ...(await notaDeChat(sid, x.texto, dichosDe(x))) })),
-  total: async (sid) => (await lider.conversacionLider({ sid, n: 1 })).total,
+  total: async (sid) => (await lider.conversacionLider({ sid, n: 1, completa: true })).total,
   // A mitad de un turno todo lo encolado entra junto en el próximo límite de herramienta (sin interrumpir); sin canal, al terminar el turno.
   puedeEnTurno: (sid) => !saliendo && lider.puedeEnTurno(sid),
   enTurno: async (sid, x) => lider.mandarDirecto({ sid, texto: x.texto, imagenes: x.imagenes, modelo: x.modelo, effort: x.effort, remitente: x.remitente, ...(await notaDeChat(sid, x.texto, dichosDe(x))) }),
@@ -696,7 +696,7 @@ const cola = crearCola({
     listar: async () => (await readdir(DIR_COLA_IMAGENES).catch(() => [] as string[])).filter((a) => ARCHIVO_COLA_IMAGEN.test(a)),
   },
   // ¿Entró lo que el motor tomó? Lo dice el transcript (cola.ts: nunca se pierde ni se manda dos veces).
-  verificar: (sid, texto, desde) => entroDesde((antes) => lider.conversacionLider({ sid, n: 500, antes }), texto, desde),
+  verificar: (sid, texto, desde) => entroDesde((antes) => lider.conversacionLider({ sid, n: 500, antes, completa: true }), texto, desde),
   // «Cortar y enviar ahora» con un líder de la app: se para el turno; al terminar (el evento `estado`) la cola sigue sola.
   cortar: (sid) => lider.parar(sid),
   avisar: (a) => {
@@ -3110,9 +3110,18 @@ export function armarNucleo() {
   });
   manejar("lider:retomar", (_e, x: { sid: string; modelo: string; effort: string; nombre?: string }) => lider.retomar(x));
   // `n`: saltar a un mensaje lejano trae lo que falta de una (paginaDe lo acota a 500); sin él, la página de siempre.
-  manejar("lider:conversacion", (_e, x: { sid: string; antes?: number | null; n?: number }) =>
-    lider.conversacionLider({ sid: x?.sid, n: Number(x?.n) > 0 ? Number(x.n) : 50, antes: x?.antes ?? null }),
-  );
+  manejar("lider:conversacion", (_e, x: { sid: string; antes?: number | null; n?: number; sinImagenes?: unknown; soloImagenes?: unknown; parcial?: unknown; antesUuid?: unknown; parcialTotal?: unknown }) => {
+    const p = {
+      sid: x?.sid,
+      n: Number(x?.n) > 0 ? Number(x.n) : 50,
+      antes: x?.antes ?? null,
+      ...(x?.sinImagenes === true ? { sinImagenes: true } : {}),
+      ...(x?.parcial === true ? { parcial: true } : {}),
+      ...(typeof x?.antesUuid === "string" ? { antesUuid: x.antesUuid } : {}),
+      ...(typeof x?.parcialTotal === "number" ? { parcialTotal: x.parcialTotal } : {}),
+    };
+    return x?.soloImagenes === true ? lider.imagenesLider(p) : lider.conversacionLider(p);
+  });
   manejar("lider:marcas", (_e, x: { sid: string; antes?: number | null }) => lider.marcasLider({ sid: x?.sid, antes: x?.antes ?? null }));
   manejar("lider:mirar", (e, sid: string | null) => mirarTranscript(quien(e), sid ? String(sid) : null));
   manejar("lider:traer", (_e, x: { sid: string; modelo: string; effort: string; nombre?: string; modo?: string; cortar?: boolean }) => {

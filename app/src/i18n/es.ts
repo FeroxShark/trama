@@ -74,6 +74,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "barra.buscarAria": "Buscar hilos",
   "barra.leyendo": "Leyendo hilos…",
   "vista.leyendo": "Leyendo la conversación…",
+  "vista.actualizando": "Actualizando…",
   "barra.soloCerrados": "Sólo hay resultados cerrados",
   "barra.sinResultados": "Sin resultados",
   "barra.nadaActivo": "No hay hilos activos",

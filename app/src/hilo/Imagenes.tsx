@@ -26,23 +26,30 @@ const Chip = ({ nombre }: { nombre: string }) => (
 
 const SIN_ARCHIVOS: readonly ArchivoAdjunto[] = [];
 
+/** Una imagen del globo o de un resultado: puede venir diferida (`pendiente`) mientras se pinta primero el texto. */
+export type ImagenMostrable = Imagen & { pendiente?: true };
+
 /** Las miniaturas de un mensaje mandado (un clic, grande) y sus archivos. */
-export const Miniaturas = memo(function Miniaturas({ imagenes, archivos = SIN_ARCHIVOS }: { imagenes: readonly Imagen[]; archivos?: readonly ArchivoAdjunto[] }) {
+export const Miniaturas = memo(function Miniaturas({ imagenes, archivos = SIN_ARCHIVOS }: { imagenes: readonly ImagenMostrable[]; archivos?: readonly ArchivoAdjunto[] }) {
   useIdioma();
   const [abierta, setAbierta] = useState<{ k: number; desde: HTMLElement | null } | null>(VISOR_CARGANDO ? { k: 0, desde: null } : null);
   return (
     <div className="minis">
-      {imagenes.map((img, k) => (
-        <button key={k} type="button" className="miniatura" data-foto="" aria-label={t("adjunto.ver")} data-tip={t("adjunto.ver")} onClick={(e) => setAbierta({ k, desde: e.currentTarget })}>
-          <img src={urlDe(img)} alt="" loading="lazy" decoding="async" />
-        </button>
-      ))}
+      {imagenes.map((img, k) =>
+        img.pendiente || !img.datos ? (
+          <span key={k} className="miniatura miniatura-cargando" role="status" aria-label={t("adjunto.cargando")} />
+        ) : (
+          <button key={k} type="button" className="miniatura" data-foto="" aria-label={t("adjunto.ver")} data-tip={t("adjunto.ver")} onClick={(e) => setAbierta({ k, desde: e.currentTarget })}>
+            <img src={urlDe(img)} alt="" loading="lazy" decoding="async" />
+          </button>
+        ),
+      )}
       {archivos.map((a, k) => (
         <div key={"a" + k} className="miniatura chip-archivo" data-tip={a.ruta}>
           <Chip nombre={a.nombre} />
         </div>
       ))}
-      {abierta && imagenes[abierta.k] ? <VerFotos src={urlDe(imagenes[abierta.k])} desde={abierta.desde} alCerrar={() => setAbierta(null)} /> : null}
+      {abierta && imagenes[abierta.k]?.datos ? <VerFotos src={urlDe(imagenes[abierta.k])} desde={abierta.desde} alCerrar={() => setAbierta(null)} /> : null}
     </div>
   );
 });

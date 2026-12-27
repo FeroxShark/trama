@@ -10,7 +10,11 @@
 // Sin `electron`: lo prueba tests/maquina-cliente.test.ts contra un motor en 127.0.0.x.
 import { randomBytes } from "node:crypto";
 import http from "node:http";
+import { gunzip } from "node:zlib";
+import { promisify } from "node:util";
 import { CANAL_SALUDO, compatible, type Acceso, type Saludo } from "./maquinas-contrato.ts";
+
+const descomprimirGzip = promisify(gunzip);
 
 export { CANAL_SALUDO };
 
@@ -113,16 +117,25 @@ export function armarClienteMaquina(o: OpcionesMaquina): ClienteMaquina {
         return mal(e);
       }
       const req = http.request(
-        { host: o.ip, port: o.puerto, path: "/rpc", method: "POST", agent: agente, headers: cabeceras({ "content-type": "application/json", "content-length": Buffer.byteLength(cuerpo) }) },
+        {
+          host: o.ip,
+          port: o.puerto,
+          path: "/rpc",
+          method: "POST",
+          agent: agente,
+          headers: cabeceras({ "content-type": "application/json", "accept-encoding": "gzip", "content-length": Buffer.byteLength(cuerpo) }),
+        },
         (res) => {
           const partes: Buffer[] = [];
           res.on("data", (b: Buffer) => partes.push(b));
           res.on("error", mal);
-          res.on("end", () => {
+          res.on("end", async () => {
             enVuelo.delete(req);
             let j: { ok?: boolean; valor?: unknown; error?: string } | null = null;
             try {
-              j = JSON.parse(Buffer.concat(partes).toString("utf8"));
+              const raw = Buffer.concat(partes);
+              const plano = res.headers["content-encoding"] === "gzip" ? await descomprimirGzip(raw) : raw;
+              j = JSON.parse(plano.toString("utf8"));
             } catch {}
             if (!j) return mal(new Error(`HTTP ${res.statusCode}`));
             if (!j.ok) return mal(new Error(String(j.error)));

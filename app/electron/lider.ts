@@ -29,6 +29,7 @@ import path from "node:path";
 import {
   argvLider,
   argvUso,
+  imagenesDePagina,
   paginaDe,
   visibles,
   cortar,
@@ -109,7 +110,7 @@ import { leerUmbralYa } from "./contexto.ts";
 import { parsearModelo } from "./dsh.ts";
 import { parsearModelo as parsearOpencode } from "./opencode.ts";
 import { pedidoDe } from "./cache.ts";
-import { convDe, olvidarConv } from "./conv-cache.ts";
+import { convCola, convDe, olvidarConv } from "./conv-cache.ts";
 import { guardada, igual, juntar, lecturaDe, oficialDe, type Lectura } from "./uso.ts";
 import { errorT, textoT } from "./errores.ts";
 import { textoSinArranque } from "./falta-programa.ts";
@@ -3276,8 +3277,20 @@ export const transcriptCodex = (sid: string) => path.join(ESTADO, "codex", `${si
 /** Dónde va a estar el transcript de un líder de la app (antes de su primer turno no existe). */
 export const transcriptPorDefecto = (sid: string) => path.join(PROYECTOS, dirProyecto(HOME), `${sid}.jsonl`);
 
+export type PedidoConversacion = {
+  sid: string;
+  n?: number;
+  antes?: number | null;
+  sinImagenes?: boolean;
+  soloImagenes?: boolean;
+  completa?: boolean;
+  parcial?: boolean;
+  antesUuid?: string | null;
+  parcialTotal?: number | null;
+};
+
 /** Una página de la conversación de un líder, con la forma de `pa --hilo --json`. Las preguntas que pasaron por el chat, como están de verdad. */
-export async function conversacionLider(x: { sid: string; n?: number; antes?: number | null }) {
+export async function conversacionLider(x: PedidoConversacion) {
   const pag = await paginaLider(x);
   const mensajes = pag.mensajes.map((crudo) => {
     const m = conRemitente(crudo, remitentes.de, remitentes.desde());
@@ -3291,6 +3304,13 @@ export async function conversacionLider(x: { sid: string; n?: number; antes?: nu
   return { ...pag, mensajes };
 }
 
+/** Sólo las imágenes en base64 de una página del líder, para entregarlas después de pintar el texto. */
+export async function imagenesLider(x: PedidoConversacion) {
+  const pag = await paginaLider({ ...x, sinImagenes: false });
+  return imagenesDePagina(pag);
+}
+
+const imagenesPuestasCola = crearImagenesPuestas(async (sid) => visibles((await convLiderCola(sid, 62)).conv.todos));
 const imagenesPuestas = crearImagenesPuestas(async (sid) => visibles((await convLider(sid)).conv.todos));
 
 /**
@@ -3300,6 +3320,8 @@ const imagenesPuestas = crearImagenesPuestas(async (sid) => visibles((await conv
 export async function imagenDelLider(sid: string, ruta: unknown, delHistorial: (sid: string) => Promise<boolean>): Promise<boolean> {
   const esDeLider = async () =>
     (await lideresApp()).some((g) => g.sid === sid) || (await sesionesVivas()).some((s) => s.id === sid && s.entrypoint === "cli") || (await delHistorial(sid));
+  if (await imagenesPuestasCola(sid, ruta, esDeLider)) return true;
+  if (!(await convLiderCola(sid, 62)).parcial) return false;
   return imagenesPuestas(sid, ruta, esDeLider);
 }
 
@@ -3325,9 +3347,34 @@ export async function marcasLider(x: { sid: string; antes?: number | null }): Pr
   });
 }
 
-async function paginaLider(x: { sid: string; n?: number; antes?: number | null }) {
+async function paginaLider(x: PedidoConversacion) {
+  const n = Number(x.n) > 0 ? Number(x.n) : 50;
+  const sinImagenes = x.sinImagenes === true;
+  if (x.antes == null && !x.completa) {
+    const { conv, transcript, parcial } = await convLiderCola(x.sid, n + 12);
+    return paginaDe(conv, x.sid, transcript, { n, antes: null, parcial, sinImagenes });
+  }
   const { conv, transcript } = await convLider(x.sid);
-  return paginaDe(conv, x.sid, transcript, { n: Number(x.n) || 50, antes: x.antes ?? null });
+  if (x.antes != null && x.parcial) {
+    const lista = visibles(conv.todos);
+    let corte = x.antesUuid ? lista.findLastIndex((m) => m.uuid === x.antesUuid) : -1;
+    if (corte < 0) corte = typeof x.parcialTotal === "number" ? Math.max(0, lista.length - (x.parcialTotal - x.antes)) : x.antes;
+    const desplazamiento = corte - x.antes;
+    return { ...paginaDe(conv, x.sid, transcript, { n, antes: corte, sinImagenes }), ...(desplazamiento !== 0 ? { desplazamiento } : {}) };
+  }
+  return paginaDe(conv, x.sid, transcript, { n, antes: x.antes ?? null, sinImagenes });
+}
+
+/** Sólo la cola del transcript de un líder (primera pantalla sin leer un archivo enorme entero). */
+async function convLiderCola(sid: string, minMensajes: number): Promise<{ conv: EstadoConv; transcript: string | null; parcial: boolean }> {
+  const g = (await lideresApp()).find((l) => l.sid === sid);
+  const cwd = g?.cwd ?? ((await sesionesVivas()).find((s) => s.id === sid)?.cwd || undefined);
+  const t = await transcriptDe(String(sid), cwd);
+  if (g && conVista(g)) return { conv: await convUnida(g), transcript: t, parcial: false };
+  const rama = t ? undefined : (await lideresApp()).find((l) => l.sid === sid)?.rama;
+  if (rama) return { conv: hastaUuid(await convDe(rama.de, await transcriptDe(rama.de)), rama.hasta), transcript: null, parcial: false };
+  const { est, parcial } = await convCola(sid, t, minMensajes);
+  return { conv: est, transcript: t, parcial };
 }
 
 /** La conversación entera de un líder, armada (conv-cache.ts la recuerda), y su transcript. */

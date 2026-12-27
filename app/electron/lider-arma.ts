@@ -1288,7 +1288,7 @@ function marcasDe(o: any): Marcas {
 
 const sintetico = (m: Crudo) => m.modelo === "<synthetic>" || m.marcas.error != null;
 
-export type Pagina = { n?: number; antes?: number | null };
+export type Pagina = { n?: number; antes?: number | null; parcial?: boolean; sinImagenes?: boolean };
 
 /** El directorio de `~/.claude/projects` de una sesión abierta en `cwd` ("/Users/ana" → "-Users-ana"). */
 export const dirProyecto = (cwd: string) => cwd.replace(/[^A-Za-z0-9]/g, "-");
@@ -1510,20 +1510,37 @@ function previoDe(lista: Crudo[], i: number): string | undefined {
 export const visibles = (todos: readonly Crudo[]): Crudo[] =>
   todos.filter((m) => !m.marcas.oculto && (m.texto !== "" || m.herramientas.length > 0 || m.pensado || m.marcas.compacto || m.marcas.destrabo || m.marcas.cambio || m.imagenes));
 
+/** Las imágenes de un mensaje reemplazadas por marcadores livianos (`pendiente: true`) para que la primera pantalla viaje sin megas de base64. */
+export type ImagenDiferida = Imagen & { pendiente?: true };
+
+/** Las imágenes reales de un mensaje de una página, para entregarlas enseguida después del texto (`soloImagenes`). */
+export type ImagenesDeMensaje = {
+  i: number;
+  uuid?: string;
+  imagenes?: Imagen[];
+  det?: Record<string, Imagen[]>;
+};
+
+const diferirImagen = (i: Imagen): ImagenDiferida => ({ tipo: i.tipo, datos: "", pendiente: true });
+
 /** Una página de la conversación, con la forma de `pa --hilo --json`. */
-export function paginaDe(est: EstadoConv, id: string, transcript: string | null, { n = 50, antes = null }: Pagina = {}) {
+export function paginaDe(est: EstadoConv, id: string, transcript: string | null, { n = 50, antes = null, parcial = false, sinImagenes = false }: Pagina = {}) {
   const { todos, compactaciones, compactada } = est;
   const lista = visibles(todos);
-  const total = lista.length;
+  const base = parcial ? 1 : 0;
+  const total = lista.length + base;
   const k = Math.max(1, Math.min(500, Math.floor(n) || 50));
-  const hasta = antes == null ? total : Math.min(total, Math.max(0, Math.floor(antes)));
-  const desde = Math.max(0, hasta - k);
+  const hastaLocal = antes == null ? lista.length : Math.min(lista.length, Math.max(0, Math.floor(antes) - base));
+  const desdeLocal = Math.max(0, hastaLocal - k);
+  const desde = desdeLocal + base;
+  const hasta = hastaLocal + base;
   // El último que contestó el modelo: el sintético y la marca de compactar no traen `usage`.
   // Tras un cambio de motor, lo que pesaba la conversación del otro motor no es de este: hasta que conteste el nuevo, nada.
   const corte = lista.findLastIndex((m) => m.marcas.cambio);
   const k0 = lista.findLastIndex((m) => m.rol === "assistant" && !sintetico(m) && !m.marcas.compacto && !m.marcas.destrabo && !m.marcas.cambio);
   const ult = k0 > corte ? lista[k0] : undefined;
   const { perdidas, ultimo } = perdidasDe(lista);
+  let imagenesPendientes = false;
   return {
     version: 1,
     id,
@@ -1532,24 +1549,41 @@ export function paginaDe(est: EstadoConv, id: string, transcript: string | null,
     total,
     desde,
     hasta,
-    mensajes: lista.slice(desde, hasta).map((m, j) => ({
-      i: desde + j,
-      rol: m.rol,
-      // Para volver atrás, editar y ramificar (`--resume-session-at`): hasta este mensaje, y hasta el que le precede.
-      ...(m.uuid ? { uuid: m.uuid } : {}),
-      ...(m.uuid && m.previa ? { previa: true } : {}),
-      ...(m.uuid && previoDe(lista, desde + j) ? { previo: previoDe(lista, desde + j) } : {}),
-      texto: m.texto,
-      herramientas: m.herramientas,
-      ...(m.det.length ? { det: m.det } : {}),
-      ...(m.imagenes ? { imagenes: m.imagenes } : {}),
-      ...(m.pensado ? { pensado: m.pensado } : {}),
-      ...(m.cierres ? { cierres: m.cierres } : {}),
-      ts: m.ts,
-      modelo: m.modelo,
-      ...(perdidas.has(desde + j) ? { cachePerdida: perdidas.get(desde + j)! } : {}),
-      ...m.marcas,
-    })),
+    ...(parcial ? { parcial: true as const } : {}),
+    mensajes: lista.slice(desdeLocal, hastaLocal).map((m, j) => {
+      const idx = desdeLocal + j;
+      let det: Det[] | undefined = m.det.length ? m.det : undefined;
+      if (sinImagenes && det?.some((d) => d.resultado?.imagenes?.length)) {
+        imagenesPendientes = true;
+        det = det.map((d) =>
+          d.resultado?.imagenes?.length ? { ...d, resultado: { ...d.resultado, imagenes: d.resultado.imagenes.map(diferirImagen) } } : d,
+        );
+      }
+      let imagenes: ImagenDiferida[] | undefined = m.imagenes;
+      if (sinImagenes && imagenes?.length) {
+        imagenesPendientes = true;
+        imagenes = imagenes.map(diferirImagen);
+      }
+      return {
+        i: desde + j,
+        rol: m.rol,
+        // Para volver atrás, editar y ramificar (`--resume-session-at`): hasta este mensaje, y hasta el que le precede.
+        ...(m.uuid ? { uuid: m.uuid } : {}),
+        ...(m.uuid && m.previa ? { previa: true } : {}),
+        ...(m.uuid && previoDe(lista, idx) ? { previo: previoDe(lista, idx) } : {}),
+        texto: m.texto,
+        herramientas: m.herramientas,
+        ...(det ? { det } : {}),
+        ...(imagenes ? { imagenes } : {}),
+        ...(m.pensado ? { pensado: m.pensado } : {}),
+        ...(m.cierres ? { cierres: m.cierres } : {}),
+        ts: m.ts,
+        modelo: m.modelo,
+        ...(perdidas.has(idx) ? { cachePerdida: perdidas.get(idx)! } : {}),
+        ...m.marcas,
+      };
+    }),
+    ...(imagenesPendientes ? { imagenesPendientes: true as const } : {}),
     /** Con qué modelo y esfuerzo quedó escrita la caché del chat (el último pedido contestado). */
     ...(ultimo ? { cacheDe: { modelo: ultimo.modelo, effort: ultimo.effort } } : {}),
     usage: ult?.usage ?? null,
@@ -1560,6 +1594,32 @@ export function paginaDe(est: EstadoConv, id: string, transcript: string | null,
     /** Lo que pesó el primer pedido después de la última compactación, en tokens. */
     ...dejoDe(todos),
   };
+}
+
+/** Extrae sólo las imágenes pesadas de una página ya armada, para mandarlas en un segundo viaje tras pintar el texto. */
+export function imagenesDePagina(pag: { id: string; mensajes: readonly { i: number; uuid?: string; imagenes?: readonly Imagen[]; det?: readonly Det[] }[] }) {
+  const imagenes: ImagenesDeMensaje[] = [];
+  for (const m of pag.mensajes) {
+    const u = m.imagenes?.filter((x) => !!x.datos);
+    const det: Record<string, Imagen[]> = {};
+    let hayDet = false;
+    for (const [k, d] of (m.det ?? []).entries()) {
+      const imgs = d.resultado?.imagenes?.filter((x) => !!x.datos);
+      if (imgs?.length) {
+        det[d.id ?? `#${k}`] = imgs;
+        hayDet = true;
+      }
+    }
+    if (u?.length || hayDet) {
+      imagenes.push({
+        i: m.i,
+        ...(m.uuid ? { uuid: m.uuid } : {}),
+        ...(u?.length ? { imagenes: u } : {}),
+        ...(hayDet ? { det } : {}),
+      });
+    }
+  }
+  return { version: 1, id: pag.id, imagenes };
 }
 
 /** `{ dejo }` si compactó y ya contestó algo después; si no, nada. */

@@ -582,8 +582,8 @@ export type Mensaje = {
   cambio?: { modelo: string };
   /** Cada herramienta con su entrada (B19, src/hilo/herramientas.ts), en el orden de `herramientas`. */
   det?: Herramienta[];
-  /** Las imágenes que mandó el usuario a un líder (B26), en base64. */
-  imagenes?: { tipo: string; datos: string }[];
+  /** Las imágenes que mandó el usuario a un líder (B26), en base64 (`pendiente`: todavía viajando tras la primera pantalla). */
+  imagenes?: { tipo: string; datos: string; pendiente?: true }[];
   /** El razonamiento del modelo en ese mensaje (sólo un líder, si su transcript lo trae). */
   pensado?: string;
   /** Sólo un líder: ids de procesos de fondo que cerraron justo después de este mensaje (un aviso `task-notification` que no es un mensaje). */
@@ -610,7 +610,7 @@ export type Herramienta = {
   cortado?: boolean;
   /** El `tool_use_id`, para pegarle el resultado cuando llega. */
   id?: string | null;
-  resultado?: { texto: string; error: boolean; imagenes?: { tipo: string; datos: string }[]; ts?: string | null; chat?: EstadoPregunta } | null;
+  resultado?: { texto: string; error: boolean; imagenes?: { tipo: string; datos: string; pendiente?: true }[]; ts?: string | null; chat?: EstadoPregunta } | null;
 };
 
 /** Los tokens del último turno: lo que pesa la conversación si se relee entera. */
@@ -646,6 +646,26 @@ export type RespuestaHilo = {
   compactada?: boolean;
   /** Con qué modelo y esfuerzo quedó escrita la caché del chat (sólo un líder de Claude): contra esto se avisa un cambio. */
   cacheDe?: { modelo: string; effort: string | null };
+  /** Se leyó sólo la cola de un transcript grande: hay mensajes anteriores sin contar todavía. */
+  parcial?: boolean;
+  /** Faltan llegar las imágenes en base64 de esta página (`soloImagenes`). */
+  imagenesPendientes?: boolean;
+  /** Al pasar de una página parcial a índices reales (scroll hacia arriba): cuánto se corren los índices `i` ya cargados. */
+  desplazamiento?: number;
+};
+
+/** Las imágenes reales de un mensaje, llegadas después de pintar el texto. */
+export type ImagenesDeMensaje = {
+  i: number;
+  uuid?: string;
+  imagenes?: { tipo: string; datos: string }[];
+  det?: Record<string, { tipo: string; datos: string }[]>;
+};
+
+export type RespuestaImagenes = {
+  version: number;
+  id: string;
+  imagenes: ImagenesDeMensaje[];
 };
 
 const CERRADOS: ReadonlySet<Estado> = new Set(["archivado", "integrado", "descartado", "revertido"]);
