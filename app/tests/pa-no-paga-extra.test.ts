@@ -513,7 +513,8 @@ testTodos("usoNecesitaRefresco: desde el 90 % una lectura de más de 90 s ya no 
 });
 
 testTodos("un 98 % de hace 120 s se vuelve a pedir, con 90 s entre pedidos que salen bien; un 60 % no pide nada", async (tc) => {
-  tc.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  // sólo el reloj que mira el uso: si Windows tiene tomado `uso.json`, guardarlo reintenta con un `setTimeout` que tiene que correr
+  tc.mock.timers.enable({ apis: ["setInterval"] });
   for (const [pct, esperados] of [[98, 1], [60, 0]] as const) {
     let pedidos = 0;
     let reloj = ahoraS();
