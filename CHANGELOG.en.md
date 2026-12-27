@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.6
 
 - **Attaching a file from another computer shows its progress** from the moment you drop it, and you can cancel it. The same file no longer arrives twice. Both computers need the update.
 - **“Continue with another model” is simpler.** Each model is a box with its name and company, and you can see only the available ones or all of them.

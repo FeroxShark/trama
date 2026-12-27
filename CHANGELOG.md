@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.6
 
 - **Adjuntar un archivo desde otra computadora muestra cuánto falta** desde que lo soltás, y podés cancelarlo. El mismo archivo ya no llega repetido. Hay que actualizar las dos computadoras.
 - **«Seguir con otro modelo» es más simple.** Cada modelo es una caja con su nombre y su empresa, y podés ver sólo los disponibles o todos.
