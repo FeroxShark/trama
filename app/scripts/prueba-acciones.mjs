@@ -264,7 +264,16 @@ const desplegar = () => desplegarCarpetas(en);
 try {
   ok(await hasta(() => !!document.querySelector('.gl-cab[aria-expanded="false"]'), "carpetas"), "llegan los proyectos, con lo frío plegado");
   await desplegar();
-  ok(await hasta(() => document.querySelectorAll("[data-fila]").length >= 4, "filas"), "llegan las filas de pa-falso --hilos");
+  // Sueltos quedan el que trabaja y el que espera una respuesta.
+  const SUELTOS = ["20261003-100300-44444", "20261003-100400-55555"];
+  const llegaron = await hasta((ids) => ids.every((id) => !!document.querySelector(`[data-fila="${id}"]`)), "filas", SUELTOS);
+  if (!llegaron) console.log("      a la vista:", await en(() => [...document.querySelectorAll("[data-fila]")].map((f) => f.dataset.fila)));
+  ok(llegaron, "llegan las filas de pa-falso --hilos");
+  // Los dos muertos de «cauce» no van sueltos: se juntan en el renglón plegado de su proyecto (`src/barra/sin-terminar.ts`).
+  const MUERTOS = ["20261003-100600-88888", "20261003-100700-99999"];
+  const plegado = () => [...document.querySelectorAll('.st-tog[aria-expanded="false"]')].some((b) => /\b2\b/.test(b.textContent ?? ""));
+  ok(await hasta(plegado, "renglón de lo que no terminó"), "los dos que murieron van juntos en un renglón plegado");
+  ok(await en((ids) => ids.every((id) => !document.querySelector(`[data-fila="${id}"]`)), MUERTOS), "y no ocupan una fila cada uno");
 
   // En una ventana angosta de escritorio Chats se desmonta al pasar a tira.
   const enfocaFiltro = async (zona) => {
