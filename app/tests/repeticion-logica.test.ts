@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Herramienta } from "../src/datos/contrato.ts";
-import { antesYAhora, cuentasDePruebas, hayRepeticion, MAX_MOMENTOS, momentosDe, msPorMomento, primeraOracion, TOTAL_MS, type Actividad, type Cierre } from "../src/hilo/repeticion-logica.ts";
+import { antesYAhora, cuentasDePruebas, hayRepeticion, MAX_MOMENTOS, momentosDe, duraciones, primeraOracion, TOTAL_MS, type Actividad, type Cierre } from "../src/hilo/repeticion-logica.ts";
 
 let id = 0;
 const paso = (nombre: string, entrada: Record<string, unknown>, texto = "ok", error = false, imagenes?: { tipo: string; datos: string }[]): Herramienta => ({
@@ -103,7 +103,11 @@ test("a lo sumo ocho momentos, y todo junto dura menos de 12 segundos", () => {
   // Lo que no entra se cuenta como «pasos más», no se pierde.
   assert.deepEqual(m.map((x) => x.tipo), ["leyo", "cambio", "corrio", "delego", "probo", "otro", "comparo", "quedo"]);
   assert.equal((m.find((x) => x.tipo === "otro") as Actividad).n, 40 * 3 + 40 + 2);
-  for (let total = 2; total <= MAX_MOMENTOS; total++) assert.ok((total - 1) * msPorMomento(total) <= TOTAL_MS);
+  const ms = duraciones(m);
+  assert.ok(ms.reduce((s, x) => s + x, 0) <= TOTAL_MS);
+  assert.equal(ms.at(-1), 0);
+  // El antes y ahora dura el doble: la cortina termina y queda tiempo de mirar.
+  assert.ok(ms.at(-2)! >= 2400 && ms.at(-2) === 2 * ms[0]!, `${ms}`);
   assert.ok(TOTAL_MS < 12_000);
 });
 

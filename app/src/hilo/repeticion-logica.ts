@@ -265,5 +265,12 @@ export function momentosDe(pasos: readonly Herramienta[], { respuesta = "", para
   return [...actos, ...(par ? [par] : []), cierre];
 }
 
-/** Cuánto se queda cada momento antes de pasar solo; el último (cómo quedó) no pasa. */
-export const msPorMomento = (total: number): number => Math.min(MOMENTO_MAX_MS, Math.floor(TOTAL_MS / Math.max(1, total - 1)));
+/**
+ * Cuánto se queda cada momento antes de pasar solo (ms); el último (cómo quedó) no pasa: va 0. El antes y ahora vale por dos: la
+ * cortina tarda 1,2 s y después hay que llegar a mirar.
+ */
+export function duraciones(momentos: readonly Momento[]): number[] {
+  const peso = momentos.map((m, i) => (i === momentos.length - 1 ? 0 : m.tipo === "comparo" ? 2 : 1));
+  const uno = Math.min(MOMENTO_MAX_MS, Math.floor(TOTAL_MS / Math.max(1, peso.reduce((s: number, p) => s + p, 0))));
+  return peso.map((p) => p * uno);
+}

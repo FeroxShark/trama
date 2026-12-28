@@ -136,8 +136,9 @@ const igual = ({ t: a, vivo: va, enCurso: ca, razon: ra, fin: fa, trabajoPrevio:
 /** Los pensamientos del turno, uno por mensaje (un turno armado a mano trae sólo el texto junto). */
 const pensamientosDe = (x: PropsTurno["t"]) => x.pensamientos ?? (x.pensado ? [x.pensado] : []);
 
-/** Cuántas llamadas ya tienen resultado (llegan después que la llamada). */
-const resultados = (x: PropsTurno["t"]) => x.pasos.reduce((n, p) => n + p.usos.filter((u) => u.det?.resultado).length, 0);
+/** Cuántas llamadas ya tienen resultado (llegan después que la llamada), más sus imágenes ya cargadas (llegan después que el texto). */
+const resultados = (x: PropsTurno["t"]) =>
+  x.pasos.reduce((n, p) => n + p.usos.reduce((m, u) => m + (u.det?.resultado ? 1 + (u.det.resultado.imagenes?.filter((i) => !i.pendiente).length ?? 0) : 0), 0), 0);
 
 /** Firma de las AskUserQuestion del turno: detecta cuando pasa de abierta a contestada o llega el eco real del CLI. */
 function firmaPreguntas(x: PropsTurno["t"]): string {

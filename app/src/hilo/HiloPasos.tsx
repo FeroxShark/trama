@@ -436,7 +436,7 @@ function FilaConTexto({ texto, children }: { texto: string; children: ReactNode 
 
 /** El chat se repinta con cada pedazo que llega: el hilo sólo si cambió algo suyo. */
 function firma(pasos: Paso[]): string {
-  return pasos.map((p) => `${p.texto.length}:${p.usos.map((u) => `${u.det?.id ?? u.resumen}${u.det?.resultado ? (u.det.resultado.error ? "!" : "+") : ""}`).join(",")}`).join("|");
+  return pasos.map((p) => `${p.texto.length}:${p.usos.map((u) => `${u.det?.id ?? u.resumen}${u.det?.resultado ? (u.det.resultado.error ? "!" : "+") : ""}${u.det?.resultado?.imagenes?.filter((i) => !i.pendiente).length || ""}`).join(",")}`).join("|");
 }
 
 function igual(a: PropsHilo, b: PropsHilo): boolean {

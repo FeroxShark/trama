@@ -11,7 +11,7 @@ import { t, type Clave } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { decir } from "./actividad-logica";
 import { urlDe } from "./adjuntos";
-import { hayRepeticion, MAX_COSAS, momentosDe, msPorMomento, type Actividad, type Cierre, type Clase, type Comparacion, type Momento } from "./repeticion-logica";
+import { hayRepeticion, MAX_COSAS, momentosDe, duraciones, type Actividad, type Cierre, type Clase, type Comparacion, type Momento } from "./repeticion-logica";
 import "./repeticion.css";
 
 const ICONOS: Record<Clase, LucideIcon> = { leyo: Eye, miro: Image, busco: Search, web: Globe, cambio: Pencil, probo: FlaskConical, corrio: Terminal, delego: Users, otro: Wrench };
@@ -54,14 +54,14 @@ const Cifra = ({ n, de }: { n: number; de: string }) => (
 
 function Cosas({ m }: { m: Actividad }) {
   const archivos = m.tipo === "leyo" || m.tipo === "cambio" || m.tipo === "miro";
-  const van = m.cosas.slice(-MAX_COSAS);
+  const van = m.cosas.slice(0, MAX_COSAS);
   const mas = m.cosas.length - van.length;
   if (!van.length) return null;
   return (
     <ul className="rep-cosas" data-forma={archivos ? "fichas" : "renglones"}>
       {van.map((c, i) => (
         <li key={i} style={{ animationDelay: `${i * 80}ms` }}>
-          {mayuscula(decir(c, "v"))}
+          {archivos ? decir(c, "v") : mayuscula(decir(c, "v"))}
         </li>
       ))}
       {mas > 0 ? <li className="rep-mas" style={{ animationDelay: `${van.length * 80}ms` }}>{t("rep.mas", { n: mas })}</li> : null}
@@ -202,6 +202,7 @@ function Capa({ datos, alCerrar }: { datos: Datos; alCerrar: () => void }) {
   const quieta = !!useReducedMotion();
   // Una foto al abrir: si el chat sigue, lo que se está mirando no cambia debajo.
   const [momentos] = useState(() => momentosDe(datos.pasos, datos));
+  const [ms] = useState(() => duraciones(momentos));
   const [k, setK] = useState(0);
   const [pausa, setPausa] = useState(false);
   const caja = useRef<HTMLDivElement>(null);
@@ -217,7 +218,7 @@ function Capa({ datos, alCerrar }: { datos: Datos; alCerrar: () => void }) {
   useEffect(() => {
     const b = barra.current;
     if (quieta || fin || !b || typeof b.animate !== "function") return;
-    const a = b.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: msPorMomento(momentos.length), easing: "linear", fill: "both" });
+    const a = b.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: ms[k]!, easing: "linear", fill: "both" });
     a.onfinish = () => setK((x) => x + 1);
     reloj.current = a;
     return () => {
@@ -225,7 +226,7 @@ function Capa({ datos, alCerrar }: { datos: Datos; alCerrar: () => void }) {
       a.cancel();
       reloj.current = null;
     };
-  }, [k, quieta, fin, momentos.length]);
+  }, [k, quieta, fin, ms]);
   useEffect(() => {
     if (pausa) reloj.current?.pause();
     else reloj.current?.play();

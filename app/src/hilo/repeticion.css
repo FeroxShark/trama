@@ -222,10 +222,10 @@
   inset: 0;
   border-left: 2px solid var(--acento);
   background: var(--vidrio-opaco);
-  animation: rep-corre 0.8s cubic-bezier(0.6, 0, 0.2, 1) 0.6s backwards;
+  animation: rep-corre 0.8s cubic-bezier(0.6, 0, 0.2, 1) 0.45s backwards;
 }
 .rep-corte img {
-  animation: rep-contra 0.8s cubic-bezier(0.6, 0, 0.2, 1) 0.6s backwards;
+  animation: rep-contra 0.8s cubic-bezier(0.6, 0, 0.2, 1) 0.45s backwards;
 }
 .rep-cual {
   display: grid;
@@ -239,10 +239,10 @@
 }
 .rep-cual [data-cual="antes"] {
   opacity: 0;
-  animation: rep-hasta 0.2s linear 1s backwards;
+  animation: rep-hasta 0.2s linear 0.85s backwards;
 }
 .rep-cual [data-cual="ahora"] {
-  animation: rep-aparece 0.2s linear 1s backwards;
+  animation: rep-aparece 0.2s linear 0.85s backwards;
 }
 .rep-lado {
   display: flex;
