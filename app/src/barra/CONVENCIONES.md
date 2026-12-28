@@ -209,3 +209,7 @@ Un modelo se ve igual en toda la app (`src/ui/MarcaModelo.tsx`, lógica pura en 
   ícono de estado. En un chat quieto y en táctil está siempre. Plegada, es un renglón con texto.
 - Con la lista a 17rem o menos se ocultan a la vista el dibujo del modelo y la palabra del estado del worker (queda el ícono; la palabra
   sigue para el lector de pantalla y el modelo en el globo). Las señales del proyecto quedan en ícono y número, y con señales no va «N más».
+
+## El logo de cada chat (2026-12-28)
+
+Cada chat de «Calientes» lleva a la izquierda el logo de su modelo (`LogoChat.tsx`). Mientras trabaja hace el gesto de lo que hace (pensar, leer, escribir, correr, buscar, repartir), con un dibujito en la esquina y la frase en palabras; «Corriendo» queda para el lector. Sólo datos reales: sin saber qué hace, quieto y «Corriendo». En la computadora el ícono de estado pasó a la esquina del logo y la fila es siempre de dos renglones, así no cambia de alto. En el celular, tocar la fila lleva el logo hasta el de adentro y volver hace el camino inverso (`vuelo-logo.ts`).
