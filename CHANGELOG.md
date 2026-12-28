@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.9
 
 - **Mientras el modelo trabaja, su logo sale de la caja de escribir y muestra qué está haciendo:** pensar, leer, escribir código, correr comandos o repartir tareas. Las claves que aparezcan ahí van tapadas.
 - **Cuando terminó todo, se nota.** El logo vuelve a la caja, se convierte en un tilde y queda «Listo, ya está todo» con lo que se hizo. Si todavía hay trabajos en marcha, dice cuántos quedan y que sigue solo.

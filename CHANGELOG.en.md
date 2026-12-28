@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.9
 
 - **While the model works, its logo steps out of the text box and shows what it's doing:** thinking, reading, writing code, running commands or handing out tasks. Any keys that show up there are covered.
 - **You can tell when everything is done.** The logo goes back to the box, turns into a check mark and leaves “All done” with what was done. If some jobs are still running, it says how many are left and that it will continue on its own.
