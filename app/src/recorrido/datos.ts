@@ -20,8 +20,9 @@ import { preguntasDelChat, refsDelChat } from "../hilo/tablero-dejado";
 import { turnos } from "../hilo/turnos";
 import { contestarPregunta } from "../hilo/vivo";
 import { t } from "../i18n";
+import { estadoRecorrido } from "./control";
 import { textoDe } from "./frase";
-import { armarPasos, type Paso, type Recorrido, type Ultimo } from "./pasos";
+import { armarPasos, esNuevo, type Paso, type Recorrido, type Ultimo } from "./pasos";
 
 /** Cuántos mensajes se piden de cada chat: el último que dijo y lo justo para ver lo que dejó en el tablero. */
 const MENSAJES = 8;
@@ -92,7 +93,7 @@ export async function detalleDe(l: Lider): Promise<Detalle> {
 }
 
 /** ¿Es nuevo para este dispositivo? Lo que pasó después de lo último que se vio de ese chat. */
-export function pasosDe(lideres: readonly Lider[], detalles: ReadonlyMap<string, Detalle>, vistos: Readonly<Record<string, number>>, enSesion: ReadonlySet<string>, ahora: number): Recorrido {
+export function pasosDe(lideres: readonly Lider[], detalles: ReadonlyMap<string, Detalle>, vistos: Readonly<Record<string, number>>, enSesion: ReadonlySet<string>, ahora: number, desde = estadoRecorrido().desde): Recorrido {
   const preguntas: Record<string, readonly Tarjeta[]> = {};
   const ultimos: Record<string, Ultimo> = {};
   for (const [id, d] of detalles) {
@@ -100,7 +101,7 @@ export function pasosDe(lideres: readonly Lider[], detalles: ReadonlyMap<string,
     ultimos[id] = d.ultimo;
   }
   const r = armarPasos({ lideres, preguntas, ultimos, vistoHasta: 0, ahora });
-  return { pasos: r.pasos.filter((p) => enSesion.has(p.id) || p.ts > (vistos[p.id] ?? 0)), siguen: r.siguen };
+  return { pasos: r.pasos.filter((p) => enSesion.has(p.id) || esNuevo(p, vistos, desde)), siguen: r.siguen };
 }
 
 const eleccion = (l: Lider) => {

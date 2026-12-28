@@ -91,6 +91,14 @@ export function rotulosDe(frase: string, fotos: readonly Foto[]): ImagenPaso[] {
 }
 
 /**
+ * ¿Entra como nuevo en este dispositivo? Sólo lo que pasó después de lo último que se vio de ese chat y después de `desde` (la marca
+ * de la primera vez: sin ella, estrenar el Recorrido trae todos los chats quietos de semanas). Lo que espera una respuesta entra aunque
+ * sea anterior a la marca.
+ */
+export const esNuevo = (p: Pick<Paso, "id" | "tipo" | "ts">, vistos: Readonly<Record<string, number>>, desde: number): boolean =>
+  p.ts > (Object.hasOwn(vistos, p.id) ? vistos[p.id] : 0) && (p.tipo === "pregunta" || p.ts > desde);
+
+/**
  * El Recorrido: lo que terminó, preguntó o falló después de `vistoHasta` (los primeros los que esperan una respuesta, después los fallos,
  * después los que terminaron; dentro de cada grupo, lo más nuevo primero) y los que todavía trabajan. Los chats de Privado no entran.
  */

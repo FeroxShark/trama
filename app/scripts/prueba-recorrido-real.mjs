@@ -26,7 +26,7 @@ if (!binario) {
 
 const tmp = carpetaTemporal("trama-recorrido-real-");
 for (const d of ["proy/atlas", "pa", "hilos", "sesiones", "tablero", "perfil-chrome", "fotos"]) mkdirSync(path.join(tmp, d), { recursive: true });
-const capturas = process.env.CAPTURAS || path.join(os.homedir(), ".local/state/trama/capturas-recorrido");
+const capturas = process.env.CAPTURAS || path.join(os.userInfo().homedir, ".local/state/trama/capturas-recorrido");
 mkdirSync(capturas, { recursive: true });
 // Dos pantallas dibujadas: la de antes y la de ahora.
 const antes = path.join(tmp, "fotos/antes.png");
@@ -157,6 +157,7 @@ try {
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1360, height: 860, deviceScaleFactor: 1, mobile: false });
   ok(await cargar(), "la app carga");
   ok(!(await en(() => !!document.querySelector(".rc"))), "sin nada nuevo no se abre");
+  ok(await en(() => Number(localStorage.getItem("trama.recorrido.desde")) > 0), "la primera carga guarda desde cuándo cuenta: lo que se crea después entra");
 
   await nuevoChat(`despacio terminó el carrito: antes pedía un formulario; ahora se ve el total. ![antes](${antes}) ![ahora](${ahora})`);
   await clic(".nueva");
@@ -199,14 +200,26 @@ try {
   ok(await hasta(() => !!document.querySelector(".rc-tarjeta"), 10), "está la tarjeta arriba de la lista");
   await espera(2000);
   ok(!(await en(() => !!document.querySelector(".rc"))), "en el celular no se abre solo");
-  // Arranca donde quedó (un chat): la tarjeta está en la lista.
-  await en(() => history.back());
-  await hasta(() => document.querySelector(".rc-tarjeta").getBoundingClientRect().x >= 0, 5);
-  await foto("real-celu.png");
-  const dedo = await centro("[data-ac=verLoQuePaso]");
+  const tocar = async (p) => {
+    await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [p] });
+    await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
   await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-  await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [dedo] });
-  await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  // Arranca donde quedó (un chat): a la lista se va como la persona, con la flecha de la cabecera.
+  const tapada = () => {
+    const c = document.querySelector(".rc-tarjeta");
+    if (!c) return false;
+    const r = c.getBoundingClientRect();
+    return !c.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  };
+  if (await en(tapada)) await tocar(await centro("button.lado"));
+  ok(await hasta(() => {
+    const c = document.querySelector(".rc-tarjeta");
+    const r = c?.getBoundingClientRect();
+    return !!r && c.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  }, 5), "la lista está a la vista, con la tarjeta arriba de todo");
+  await foto("real-celu.png");
+  await tocar(await centro("[data-ac=verLoQuePaso]"));
   ok(await hasta(() => !!document.querySelector(".rc-hoja-celular .rc .rc-parada"), 10), "«Ver» lo abre");
   await foto("real-celu-abierto.png");
 } finally {

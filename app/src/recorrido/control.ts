@@ -7,6 +7,7 @@ import type { Detalle } from "./datos";
 
 const CLAVE_VISTOS = "trama.recorrido.vistos";
 const CLAVE_SOLA = "trama.recorrido.sola";
+const CLAVE_DESDE = "trama.recorrido.desde";
 const RECORDADOS = 300;
 
 export type EstadoRecorrido = {
@@ -15,6 +16,8 @@ export type EstadoRecorrido = {
   recorrido: boolean;
   /** session_id → hasta cuándo se vio (epoch ms). */
   vistos: Readonly<Record<string, number>>;
+  /** Desde cuándo se cuenta en este dispositivo (epoch ms): lo anterior no es nuevo, salvo lo que espera respuesta. */
+  desde: number;
   /** Los chats de este recorrido: siguen en él aunque ya estén vistos. */
   enSesion: ReadonlySet<string>;
   detalles: ReadonlyMap<string, Detalle>;
@@ -49,7 +52,16 @@ function vistosGuardados(): Record<string, number> {
   }
 }
 
-let actual: EstadoRecorrido = { abierto: false, recorrido: false, vistos: vistosGuardados(), enSesion: new Set(), detalles: new Map(), dichos: {}, fallo: null, sola: leer(CLAVE_SOLA) !== "0" };
+/** La marca de la primera vez: se pone al estrenar el Recorrido en este dispositivo (sin almacenamiento, vale hasta cerrar). */
+function desdeGuardado(): number {
+  const n = Number(leer(CLAVE_DESDE));
+  if (n > 0) return n;
+  const ahora = Date.now();
+  guardar(CLAVE_DESDE, String(ahora));
+  return ahora;
+}
+
+let actual: EstadoRecorrido = { abierto: false, recorrido: false, vistos: vistosGuardados(), desde: desdeGuardado(), enSesion: new Set(), detalles: new Map(), dichos: {}, fallo: null, sola: leer(CLAVE_SOLA) !== "0" };
 const oyentes = new Set<() => void>();
 function poner(p: Partial<EstadoRecorrido>) {
   actual = { ...actual, ...p };
@@ -72,10 +84,13 @@ export function cerrarRecorrido() {
 
 export function marcarVisto(id: string, ts: number) {
   if (ts <= (actual.vistos[id] ?? 0)) return;
-  // Lo más viejo se olvida: la lista no crece sin fin.
-  const vistos = Object.fromEntries(Object.entries({ ...actual.vistos, [id]: ts }).sort((a, b) => b[1] - a[1]).slice(0, RECORDADOS));
+  // Lo más viejo se olvida: la lista no crece sin fin. La marca sube hasta lo olvidado, así eso no vuelve como nuevo.
+  const orden = Object.entries({ ...actual.vistos, [id]: ts }).sort((a, b) => b[1] - a[1]);
+  const vistos = Object.fromEntries(orden.slice(0, RECORDADOS));
+  const desde = Math.max(actual.desde, orden[RECORDADOS]?.[1] ?? 0);
   guardar(CLAVE_VISTOS, JSON.stringify(vistos));
-  poner({ vistos });
+  if (desde !== actual.desde) guardar(CLAVE_DESDE, String(desde));
+  poner({ vistos, desde });
 }
 /** No salió: vuelve a contar como sin ver. */
 export function desmarcarVisto(id: string) {

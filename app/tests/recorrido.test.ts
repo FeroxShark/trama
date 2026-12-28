@@ -7,6 +7,8 @@ import type { Lider } from "../src/datos/contrato.ts";
 import type { Foto } from "../src/datos/tablero.ts";
 import type { Tarjeta } from "../src/hilo/preguntas-logica.ts";
 import { armarPasos, respuestaPropia, rotulosDe, type EntradaPasos } from "../src/recorrido/pasos.ts";
+import { estadoRecorrido, marcarVisto } from "../src/recorrido/control.ts";
+import { pasosNuevos } from "../src/recorrido/nuevos.ts";
 import { elegirDestino, type Destino, type ProyectoDestino } from "../src/recorrido/destino.ts";
 
 const lider = (o: Partial<Lider> & { id: string }): Lider =>
@@ -213,4 +215,21 @@ test("pasos: un chat que pide algo con botones entra aunque su turno siga abiert
   const r = armarPasos({ lideres: [lider({ id: "p", ocupado: true, pide: true, espera: { motivo: "pide", desde: 1000 } })], preguntas: {}, vistoHasta: 0, ahora: 2000 });
   assert.deepEqual(r.pasos.map((x) => [x.id, x.tipo]), [["p", "pregunta"]]);
   assert.deepEqual(r.siguen, []);
+});
+
+test("nuevos: la primera vez no inunda; entra lo que espera respuesta y lo que pasa después", () => {
+  const viejos = Array.from({ length: 30 }, (_, i) => lider({ id: `v${i}`, espera: { motivo: "listo", desde: 1000 + i } }));
+  assert.deepEqual(pasosNuevos(viejos, {}).nuevos, []);
+  const pregunta = lider({ id: "q", espera: { motivo: "pregunta", desde: 500 } });
+  const despues = lider({ id: "d", espera: { motivo: "listo", desde: Date.now() + 60_000 } });
+  assert.deepEqual(pasosNuevos([...viejos, pregunta, despues], {}).nuevos.map((p) => p.id), ["q", "d"]);
+  assert.deepEqual(pasosNuevos([pregunta, despues], { q: 500, d: despues.espera!.desde }).nuevos, []);
+});
+
+test("nuevos: lo que el tope de vistos olvida no vuelve", () => {
+  const base = estadoRecorrido().desde;
+  for (let i = 1; i <= 301; i++) marcarVisto(`t${i}`, base + i);
+  assert.equal(Object.keys(estadoRecorrido().vistos).length, 300);
+  const olvidado = lider({ id: "t1", espera: { motivo: "listo", desde: base + 1 } });
+  assert.deepEqual(pasosNuevos([olvidado], estadoRecorrido().vistos).nuevos, []);
 });
