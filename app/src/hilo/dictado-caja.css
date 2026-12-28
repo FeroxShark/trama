@@ -26,6 +26,13 @@
   opacity: 1;
 }
 
+/* En angosto, mientras se dicta, Programar le deja su lugar al logo y a lo que se dice (no se programa lo que todavía no está). */
+@media (max-width: 35rem) {
+  .hilo .caja .barra-c:has(.dic:is([data-fase="grabando"], [data-fase="transcribiendo"])) .pr-boton {
+    display: none;
+  }
+}
+
 /* Mientras dicta o transcribe, se apaga el texto de ejemplo para que no choque con el logo ni los trazos. */
 .hilo .caja.pozo .barra-c[data-dic] > textarea::placeholder {
   opacity: 0;
@@ -73,19 +80,14 @@
   position: absolute;
   top: 0;
   left: 0;
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   gap: var(--esp-1-5);
+  pointer-events: none;
   max-width: 100%;
   white-space: nowrap;
 }
-.dic-slot[data-encima] {
-  padding: 0 var(--esp-1-5);
-  border-radius: var(--r-sm);
-  background: var(--sup-1);
-  box-shadow: inset 0 0 0 1px var(--borde-2);
-}
-
 /* Caja del logo adentro del renglón (18 px a letra base). */
 .dic-logo-caja {
   position: relative;
@@ -301,6 +303,8 @@
 @media (prefers-reduced-motion: reduce) {
   .dic-capa,
   .dic-capa *,
+  .dic-slot,
+  .dic-slot *,
   .dic-viaja,
   .dic-viaja * {
     animation: none !important;

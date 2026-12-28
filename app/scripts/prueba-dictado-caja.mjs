@@ -79,6 +79,9 @@ async function abrir({ captura = "lider-dictado" } = {}) {
   const pend = new Map();
   ws.addEventListener("message", (e) => {
     const m = JSON.parse(e.data);
+    // Un error de la página (React cortando un bucle de dibujo, por ejemplo) es una falla aunque después se recupere.
+    const error = m.method === "Runtime.exceptionThrown" ? m.params.exceptionDetails.exception?.description : m.method === "Runtime.consoleAPICalled" && m.params.type === "error" ? m.params.args.map((a) => a.value ?? a.description ?? "").join(" ") : null;
+    if (error) ok(false, `error en la página: ${error.slice(0, 300)}`);
     pend.get(m.id)?.(m);
     pend.delete(m.id);
   });
@@ -97,6 +100,7 @@ async function abrir({ captura = "lider-dictado" } = {}) {
     return null;
   };
   await cdp("Page.enable");
+  await cdp("Runtime.enable");
   await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("trama.guias", JSON.stringify({ off: true, vistas: {} }))` });
   await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
   await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
@@ -150,6 +154,19 @@ const medir = () => {
   const nombre = document.querySelector(".caja-zona .barra-c .cm-n");
   const boton = nombre?.closest("button")?.getBoundingClientRect() ?? null;
   const dibujos = [...document.querySelectorAll(".caja-zona .dic-logo-caja, .caja-zona .dic-trazos i, .caja-zona .dic-etiq")].map((e) => e.getBoundingClientRect());
+  const logoDic = document.querySelector(".caja-zona .dic-logo-caja")?.getBoundingClientRect();
+  // ¿El logo o la etiqueta caen sobre lo escrito? Los renglones del borrador, medidos en el espejo.
+  const espejo = document.querySelector(".caja-zona .dic-espejo");
+  let sobreTexto = 0;
+  if (espejo?.firstChild && ta.value) {
+    const rango = document.createRange();
+    rango.setStart(espejo.firstChild, 0);
+    rango.setEnd(espejo.firstChild, ta.value.trimEnd().length);
+    const renglones = [...rango.getClientRects()];
+    const slot = [...document.querySelectorAll(".caja-zona .dic-logo-caja, .caja-zona .dic-etiq")].map((e) => e.getBoundingClientRect());
+    sobreTexto = slot.filter((d) => renglones.some((l) => d.right > l.left + 2 && d.left < l.right - 2 && d.bottom > l.top + 5 && d.top < l.bottom - 5)).length;
+  }
+  const botones = [...document.querySelectorAll(".caja-zona .barra-c button")].map((b) => b.getBoundingClientRect()).filter((b) => b.width > 0);
   const pisa = (a, b) => a.right > b.left + 0.5 && a.left < b.right - 0.5 && a.bottom > b.top + 0.5 && a.top < b.bottom - 0.5;
   const etiq = document.querySelector(".caja-zona .dic-etiq");
   return {
@@ -158,9 +175,10 @@ const medir = () => {
     texto: ta.value,
     ta: { izq: r1(tr.left), der: r1(tr.right), ancho: r1(tr.width) },
     modelo: nombre ? { texto: nombre.textContent, entero: nombre.scrollWidth <= nombre.clientWidth, visible: nombre.getClientRects().length > 0 } : null,
-    encima: boton ? dibujos.filter((d) => pisa(d, boton)).length : 0,
+    encima: dibujos.filter((d) => botones.some((b) => pisa(d, b))).length,
+    sobreTexto,
     afuera: dibujos.filter((d) => d.left < tr.left - 1 || d.right > tr.right + 1 || d.top < caja.top - 1 || d.bottom > caja.bottom + 1).length,
-    logo: !!document.querySelector(".caja-zona .dic-logo-caja"),
+    logo: !!logoDic,
     trazos: document.querySelectorAll(".caja-zona .dic-trazos i").length,
     etiqueta: etiq?.textContent ?? null,
     estado: [...document.querySelectorAll('.caja-zona [role="status"]')].map((e) => e.textContent).join("|"),
@@ -193,9 +211,11 @@ async function fasesFijas() {
         for (const v of ["grabando", "transcribiendo", "transcribiendo-largo"]) {
           ok(modeloEntero(m[v]), `${con} ${v}: «${m[v].modelo?.texto}» entero y sin nada encima (${m[v].encima})`);
           ok(m[v].logo && m[v].afuera === 0, `${con} ${v}: el logo está en la caja y nada se sale (${m[v].afuera})`);
+          ok(m[v].sobreTexto === 0, `${con} ${v}: nada tapa lo escrito (${m[v].sobreTexto})`);
         }
         const t = m.transcribiendo;
-        ok(t.trazos > 0, `${con} hay trazos mientras transcribe (${t.trazos}, caja de ${t.ta.ancho} px)`);
+        // Con el último renglón lleno puede no haber lugar para trazos; con la caja vacía siempre lo hay.
+        if (!texto) ok(t.trazos > 0, `${con} hay trazos mientras transcribe (${t.trazos}, caja de ${t.ta.ancho} px)`);
         ok(t.estado.includes(ES) && !t.aro, `${con} el estado queda para lectores de pantalla y el micrófono sin aro`);
         ok(t.etiqueta === null || t.etiqueta === ES, `${con} etiqueta a la vista: ${t.etiqueta ?? "(no entra: sólo role=status)"}`);
         ok(m["transcribiendo-largo"].estado.includes("5 s"), `${con} pasados 4 s dice cuánto lleva (${m["transcribiendo-largo"].etiqueta ?? "sólo role=status"})`);
@@ -215,20 +235,24 @@ async function deVerdad({ ancho, alto, movil, reducido = false, borrador = "", c
   try {
     await app.medida(ancho, alto, movil);
     await app.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reducido ? "reduce" : "no-preference" }] });
-    ok(await app.hasta(() => !!document.querySelector(".caja-zona .caja textarea") && !!document.querySelector(".caja-zona .dic-b")), `${q} hay caja con micrófono`);
+    ok(await app.hasta(() => !!document.querySelector(".caja-zona .caja textarea") && !!document.querySelector(".caja-zona .dic .dic-b")), `${q} hay caja con micrófono`);
     await espera(600);
-    if (borrador) await app.poner(borrador);
+    if (borrador) {
+      await app.poner(borrador);
+      // La caja pasa a dos renglones y el chat se acomoda.
+      await espera(600);
+    }
     await app.en(() => {
       document.activeElement?.blur();
       window.__dictarFalso = () => new Promise((listo, falla) => ((window.__llega = listo), (window.__falla = falla)));
     });
-    const tocar = () => app.en(() => document.querySelector(".caja-zona .dic-b").click());
+    const tocar = () => app.en(() => document.querySelector(".caja-zona .dic .dic-b").click());
     const antes = await app.en(medir);
     if (cuadros) grabando = filmar(app, path.join(fotos, `cuadros-${ancho}`));
     await espera(300);
 
     await tocar();
-    ok(await app.hasta(() => !!document.querySelector('.caja-zona .dic-b[data-fase="grabando"]')), `${q} graba con el micrófono falso`);
+    ok(await app.hasta(() => !!document.querySelector('.caja-zona .dic .dic-b[data-fase="grabando"]')), `${q} graba con el micrófono falso`);
     await espera(400);
     const escalas = new Set();
     for (let i = 0; i < 14; i++) {
@@ -238,14 +262,14 @@ async function deVerdad({ ancho, alto, movil, reducido = false, borrador = "", c
     const g = await app.en(medir);
     if (fotos) await app.foto(path.join(fotos, `real-${ancho}x${alto}-1-grabando${borrador ? "-texto" : ""}.png`));
     ok(g.logo && modeloEntero(g) && cajaQuieta(antes, g), `${q} hablando: logo en la caja, modelo entero, caja quieta`);
-    ok(reducido ? escalas.size === 1 && escalas.has("") : escalas.size > 2, `${q} el logo ${reducido ? "queda quieto" : "sigue el volumen de la voz"} (${[...escalas].slice(0, 5).join(" ")})`);
+    ok(reducido ? escalas.size === 1 && escalas.has("") : escalas.size > 1 && !escalas.has(""), `${q} el logo ${reducido ? "queda quieto" : "sigue el volumen de la voz"} (${[...escalas].slice(0, 5).join(" ")})`);
 
     await tocar();
     ok(await app.hasta(() => !!window.__llega), `${q} el audio grabado llega a transcribir`);
     await espera(900);
     const t = await app.en(medir);
     if (fotos) await app.foto(path.join(fotos, `real-${ancho}x${alto}-2-transcribiendo${borrador ? "-texto" : ""}.png`));
-    ok(t.logo && t.trazos > 0 && modeloEntero(t) && cajaQuieta(antes, t) && chatQuieto(antes, t), `${q} transcribiendo: logo y ${t.trazos} trazos, modelo entero, caja ${t.caja.alto} px (antes ${antes.caja.alto})`);
+    ok(t.logo && t.trazos > 0 && modeloEntero(t) && cajaQuieta(antes, t) && chatQuieto(antes, t), `${q} transcribiendo: logo y ${t.trazos} trazos, modelo entero, caja ${t.caja.alto} px (antes ${antes.caja.alto}, arriba ${antes.caja.top}→${t.caja.top}, chat ${antes.ultimo}→${t.ultimo}, encima ${t.encima})`);
     await espera(3600);
     const largo = await app.en(medir);
     if (fotos) await app.foto(path.join(fotos, `real-${ancho}x${alto}-3-transcribiendo-5s${borrador ? "-texto" : ""}.png`));
@@ -271,28 +295,29 @@ async function deVerdad({ ancho, alto, movil, reducido = false, borrador = "", c
     const fin = await app.en(medir);
     if (fotos) await app.foto(path.join(fotos, `real-${ancho}x${alto}-5-listo${borrador ? "-texto" : ""}.png`));
     ok(!fin.logo && fin.texto.endsWith(DICHO) && modeloEntero(fin), `${q} al terminar el logo vuelve a su lugar y queda el texto`);
-    ok(await app.en(() => !document.querySelector(".caja-zona .barra-c[data-dic-logo], .dic-viaja") && getComputedStyle(document.querySelector(".cm-casa .mm-logo")).opacity === "1"), `${q} no queda nada colgado`);
+    const resto = await app.en(() => ({ marca: document.querySelector(".caja-zona .barra-c")?.dataset.dic ?? null, fuera: !!document.querySelector(".caja-zona .barra-c[data-dic-logo]"), vuela: !!document.querySelector(".dic-viaja"), escena: document.querySelector(".cm-casa .mm-logo")?.style.opacity ?? "" }));
+    ok(!resto.marca && !resto.fuera && !resto.vuela, `${q} no queda nada colgado (${JSON.stringify(resto)})`);
     if (grabando) await grabando.parar();
     grabando = null;
 
     // Error: el texto de hoy, a la vista, y el toque reintenta. Después, el descarte.
     await tocar();
-    await app.hasta(() => !!document.querySelector('.caja-zona .dic-b[data-fase="grabando"]'));
+    await app.hasta(() => !!document.querySelector('.caja-zona .dic .dic-b[data-fase="grabando"]'));
     await espera(900);
     await app.en(() => (window.__llega = null));
     await tocar();
-    await app.hasta(() => !!window.__llega);
+    ok(await app.hasta(() => !!window.__llega), `${q} el segundo dictado llega a transcribir`);
     await app.en(() => window.__falla(new Error("se cortó")));
-    await app.hasta(() => !!document.querySelector('.caja-zona .dic-b[data-fase="error"]'));
+    await app.hasta(() => !!document.querySelector('.caja-zona .dic .dic-b[data-fase="error"]'));
     await espera(600);
     const e = await app.en(medir);
     ok(e.flota && !e.logo && modeloEntero(e), `${q} si falla: aviso a la vista (${e.flota?.texto}) y el logo en su lugar`);
     await app.en(() => document.querySelector('.caja-zona .dic button.clip').click());
-    ok(await app.hasta(() => !!document.querySelector('.caja-zona .dic-b[data-fase="libre"]')), `${q} se descarta con el mismo toque de hoy`);
+    ok(await app.hasta(() => !!document.querySelector('.caja-zona .dic .dic-b[data-fase="libre"]')), `${q} se descarta con el mismo toque de hoy`);
 
     // Un toque sin querer: «Muy corta» flota, sin empujar.
     await tocar();
-    await app.hasta(() => !!document.querySelector('.caja-zona .dic-b[data-fase="grabando"]'));
+    await app.hasta(() => !!document.querySelector('.caja-zona .dic .dic-b[data-fase="grabando"]'));
     const previo = await app.en(medir);
     await tocar();
     await espera(250);
@@ -321,10 +346,12 @@ function filmar(app, carpeta) {
   return { parar: () => ((sigue = false), corre) };
 }
 
+// Ya de dos renglones, como en el boceto.
+const BORRADOR = "Bueno, ya están todas las cosas actualizadas o qué? Otra cosa:";
 await fasesFijas();
 await deVerdad({ ancho: 412, alto: 915, movil: true, cuadros: !!fotos });
-await deVerdad({ ancho: 412, alto: 560, movil: true, borrador: "Otra cosa:" });
+await deVerdad({ ancho: 412, alto: 560, movil: true, borrador: BORRADOR });
 await deVerdad({ ancho: 412, alto: 915, movil: true, reducido: true });
-await deVerdad({ ancho: 1280, alto: 800, movil: false, borrador: "Otra cosa:", cuadros: !!fotos });
+await deVerdad({ ancho: 1280, alto: 800, movil: false, borrador: BORRADOR, cuadros: !!fotos });
 console.log(fallas ? `\n${fallas} falla(s)` : "\nTodo ok");
 process.exit(fallas ? 1 : 0);

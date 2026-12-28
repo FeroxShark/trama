@@ -41,7 +41,6 @@ type Props = {
   modelo: string;
   texto: string;
   cajaRef: RefObject<HTMLTextAreaElement | null>;
-  barraRef: RefObject<HTMLDivElement | null>;
   casaLogo: RefObject<HTMLElement | null>;
 };
 
@@ -177,7 +176,21 @@ function ViajeroDictado({ vuelo, modelo, alLlegar }: { vuelo: Vuelo; modelo: str
 
 const alAnimar = (e: { target: EventTarget }) => enFase((e.target as Element).getAnimations?.() ?? []);
 
-export function DictadoEnCaja({ clave, modelo, texto, cajaRef, barraRef, casaLogo }: Props) {
+/** El hueco de la fila de botones, en coordenadas del texto del `<textarea>`; `null` si la caja es de un solo piso. */
+function huecoDeFila(ta: HTMLTextAreaElement, lh: number): { x: number; y: number; ancho: number } | null {
+  const barra = ta.parentElement;
+  const mic = barra?.querySelector(".dic .dic-b")?.getBoundingClientRect();
+  const clip = barra?.querySelector(":scope > .clip")?.getBoundingClientRect();
+  const der = barra?.querySelector(":scope > .barra-der");
+  const r = ta.getBoundingClientRect();
+  if (!mic || !clip || !der || mic.top < r.bottom - 4) return null;
+  const izquierdas = [...der.children].map((c) => c.getBoundingClientRect()).filter((c) => c.width > 0).map((c) => c.left);
+  const desde = clip.right + 6;
+  const ancho = Math.min(...izquierdas) - 6 - desde;
+  return ancho > 0 ? { x: desde - r.left, y: mic.top + mic.height / 2 - r.top - lh / 2, ancho } : null;
+}
+
+export function DictadoEnCaja({ clave, modelo, texto, cajaRef, casaLogo }: Props) {
   const forzada = MODO.captura === "lider-dictado" ? (MODO.variante ?? "libre") : null;
   const faseReal = useSyncExternalStore(escucharFases, () => faseDe(clave));
   const fase: Fase =
@@ -196,6 +209,7 @@ export function DictadoEnCaja({ clave, modelo, texto, cajaRef, barraRef, casaLog
   const [segEspera, setSegEspera] = useState(() => (forzada === "transcribiendo-largo" ? 5 : 0));
   const [medida, setMedida] = useState<{ geo: CajaGeo; ubic: UbicacionCaja } | null>(null);
 
+  const srRef = useRef<HTMLSpanElement>(null);
   const capaRef = useRef<HTMLDivElement>(null);
   const espejoRef = useRef<HTMLDivElement>(null);
   const finRef = useRef<HTMLSpanElement>(null);
@@ -276,7 +290,8 @@ export function DictadoEnCaja({ clave, modelo, texto, cajaRef, barraRef, casaLog
   // Atributos en `.barra-c` para ocultar el placeholder, el logo en casa (sin pisar `LogoTrabaja`) y el texto durante `llegando`.
   const logoFuera = activo || vuelo !== null;
   useLayoutEffect(() => {
-    const b = barraRef.current;
+    // Desde el elemento propio: al montar, la ref del padre todavía no está puesta.
+    const b = srRef.current?.closest<HTMLElement>(".barra-c");
     if (!b) return;
     if (llegando) b.dataset.dic = "llegando";
     else if (fase === "grabando" || fase === "transcribiendo") b.dataset.dic = fase;
@@ -286,7 +301,7 @@ export function DictadoEnCaja({ clave, modelo, texto, cajaRef, barraRef, casaLog
       delete b.dataset.dic;
       b.removeAttribute("data-dic-logo");
     };
-  }, [barraRef, fase, llegando, logoFuera]);
+  }, [fase, llegando, logoFuera]);
 
   // Observa tamaño y scroll del `<textarea>` sólo mientras el dictado está activo en la caja.
   useEffect(() => {
@@ -298,6 +313,8 @@ export function DictadoEnCaja({ clave, modelo, texto, cajaRef, barraRef, casaLog
     if (typeof ResizeObserver !== "undefined") {
       ro = new ResizeObserver(pedir);
       ro.observe(ta);
+      const der = ta.parentElement?.querySelector(":scope > .barra-der");
+      if (der) ro.observe(der);
     }
     return () => {
       ta.removeEventListener("scroll", pedir);
@@ -306,7 +323,8 @@ export function DictadoEnCaja({ clave, modelo, texto, cajaRef, barraRef, casaLog
   }, [activo, cajaRef]);
 
   // Mide la posición exacta del final del borrador y calcula si entran los trazos y la etiqueta.
-  const segundos = forzada === "transcribiendo" ? 3.5 : forzada === "transcribiendo-largo" ? 5 : segundosDe(clave);
+  // Grabando, `segundosDe` cambia en cada lectura: como dependencia haría medir y dibujar sin fin (React lo corta con el #185).
+  const segundos = fase !== "transcribiendo" ? 0 : forzada === "transcribiendo" ? 3.5 : forzada === "transcribiendo-largo" ? 5 : segundosDe(clave);
   useLayoutEffect(() => {
     const ta = cajaRef.current;
     if (!activo || !ta) return void setMedida(null);
@@ -325,6 +343,7 @@ export function DictadoEnCaja({ clave, modelo, texto, cajaRef, barraRef, casaLog
       }
     }
     const anchoEtiqueta = fase === "transcribiendo" ? medirEtiquetaPx(etiquetaTexto, remPx()) : 0;
+    const anchoCorta = fase === "transcribiendo" && segEspera >= UMBRAL_RELOJ_S ? medirEtiquetaPx(tr("dictado.caja.segundos", { s: segEspera }), remPx()) : 0;
     const ubic = ubicacionEnCaja({
       x,
       y,
@@ -336,11 +355,14 @@ export function DictadoEnCaja({ clave, modelo, texto, cajaRef, barraRef, casaLog
       padAbajo: geo.padBottom,
       logoPx: geo.logoPx,
       anchoEtiqueta,
-      segundos: fase === "transcribiendo" ? segundos : 0,
+      anchoCorta,
+      fila: huecoDeFila(ta, geo.lh),
+      segundos,
       escalaRem: geo.escalaRem,
     });
-    setMedida({ geo, ubic });
-  }, [activo, cajaRef, texto, fase, etiquetaTexto, segundos, tickGeo]);
+    // Lo mismo que ya estaba no vuelve a dibujar.
+    setMedida((m) => (m && JSON.stringify(m) === JSON.stringify({ geo, ubic }) ? m : { geo, ubic }));
+  }, [activo, cajaRef, texto, fase, etiquetaTexto, segEspera, segundos, tickGeo]);
 
   // Anota la última posición en pantalla del logo en la caja para poder volar de vuelta si se cancela o falla.
   useLayoutEffect(() => {
@@ -511,7 +533,7 @@ export function DictadoEnCaja({ clave, modelo, texto, cajaRef, barraRef, casaLog
 
   return (
     <>
-      <span className="oculto" role="status" aria-live="polite">
+      <span ref={srRef} className="oculto" role="status" aria-live="polite">
         {textoEstadoSr}
       </span>
       {activo ? (
@@ -562,14 +584,18 @@ export function DictadoEnCaja({ clave, modelo, texto, cajaRef, barraRef, casaLog
                 <LogoVivo modelo={modelo} mov="escribe" />
               </div>
             </>
-          ) : ubic && geo ? (
+          ) : null}
+        </div>
+      ) : null}
+      {activo && ubic && geo && !(llegando && llegada && texto === llegando.nuevo) ? (
             <span
               className="dic-slot"
               data-fase={fase}
-              data-encima={ubic.modo === "borde" ? "" : undefined}
+              data-modo={ubic.modo}
+              aria-hidden="true"
               style={{
                 height: `${geo.lh}px`,
-                transform: `translate(${ubic.x}px, ${ubic.y}px)`,
+                transform: `translate(${geo.left + ubic.x}px, ${geo.top + ubic.y}px)`,
               }}
             >
               <span ref={logoCajaRef} className="dic-logo-caja" data-oculto={vuelo?.tipo === "ida" ? "" : undefined}>
@@ -584,12 +610,10 @@ export function DictadoEnCaja({ clave, modelo, texto, cajaRef, barraRef, casaLog
                   ))}
                 </span>
               ) : null}
-              {fase === "transcribiendo" && ubic.mostrarEtiqueta && etiquetaTexto ? (
-                <span className="dic-etiq">{etiquetaTexto}</span>
+              {fase === "transcribiendo" && ubic.etiqueta ? (
+                <span className="dic-etiq">{ubic.etiqueta === "entera" ? etiquetaTexto : tr("dictado.caja.segundos", { s: segEspera })}</span>
               ) : null}
             </span>
-          ) : null}
-        </div>
       ) : null}
       {vuelo ? <ViajeroDictado vuelo={vuelo} modelo={modelo} alLlegar={alLlegarVuelo} /> : null}
     </>

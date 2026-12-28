@@ -288,6 +288,8 @@ function estadoInicialCambio(): EstadoCambioCompactado {
 
 /** Lo mínimo que se le deja al texto en el renglón (px) antes de que ceda el botón del modelo. */
 const RENGLON_MIN = 104;
+/** Dictando, en el renglón sólo va el logo del modelo: el nombre no cede por tan poco. */
+const RENGLON_DICTANDO = 32;
 /** El texto de ejemplo de la caja y el corto, para cuando el entero no entra (el celular, la letra grande). */
 const GUIA_CORTA = {
   "lider.ph": "lider.phCorto",
@@ -746,13 +748,15 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       }
       b.dataset.nivel = "2";
     };
-    ceder(RENGLON_MIN);
+    const dictando = !!der.querySelector('[data-fase="grabando"]');
+    ceder(dictando && c.value === "" ? RENGLON_DICTANDO : RENGLON_MIN);
     const v = c.value;
     const { entera, corta } = guias.current;
     const entra = (t: string, ancho: number) => anchoTexto(t, fuenteDe(c)) <= ancho - 10;
     const sinLugar = v === "" && !entra(entera, libre()) && !entra(corta, libre());
-    const dictando = !!der.querySelector('[data-fase="grabando"]');
-    const alta = v.includes("\n") || v.length > 400 || (v !== "" && !entra(v, libre())) || (sinLugar && !dictando);
+    // Dictando (Programar se va en angosto) la caja no vuelve a un renglón: no cambia de alto a mitad del dictado.
+    const siguePorDictado = b.hasAttribute("data-alta") && !!der.querySelector('.dic:is([data-fase="grabando"], [data-fase="transcribiendo"])');
+    const alta = siguePorDictado || v.includes("\n") || v.length > 400 || (v !== "" && !entra(v, libre())) || (sinLugar && !dictando);
     if (v === "") setGuia(sinLugar && dictando ? "nada" : entra(entera, alta ? b.clientWidth : libre()) ? "entera" : "corta");
     b.toggleAttribute("data-alta", alta);
     if (alta) ceder(0);
@@ -2661,7 +2665,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                   </button>
                 )}
               </div>
-              <DictadoEnCaja clave={clave} modelo={modelo} texto={texto} cajaRef={caja} barraRef={barra} casaLogo={casaLogo} />
+              <DictadoEnCaja clave={clave} modelo={modelo} texto={texto} cajaRef={caja} casaLogo={casaLogo} />
             </div>
           </div>
         ) : l?.caido ? (

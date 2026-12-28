@@ -3170,6 +3170,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "dictado.caja.escuchando": "Escuchando",
   "dictado.caja.transcribiendo": "Transcribiendo",
   "dictado.caja.transcribiendoSeg": "Transcribiendo · {s} s",
+  "dictado.caja.segundos": "{s} s",
   "main.dictadoRaro": "Audio mal formado",
   "main.dictadoLargo": "Grabación demasiado larga (máx. {n} min)",
   "main.dictadoFalta": "Dictar necesita Handy y no está instalado (o no está en el PATH). Bajalo de https://handy.computer",

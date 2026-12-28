@@ -63,43 +63,31 @@ test("fases de cada trazo: cuatro valores estáticos sin animation-delay distint
   }
 });
 
-test("ubicación adentro de la caja: sigue en línea, baja si entra sin crecer y nunca desborda", () => {
+test("ubicación adentro de la caja: sigue en línea, baja o va a la fila de botones, sin pisar lo escrito", () => {
+  const base = { lh: 24, taAncho: 360, padIzq: 8, padDer: 8, padAbajo: 8, logoPx: 18, anchoEtiqueta: 92, anchoCorta: 0, segundos: 3.5, escalaRem: 1, fila: null };
   // Con lugar de sobra después del borrador: logo + trazos + etiqueta en el mismo renglón.
-  const enLinea = ubicacionEnCaja({
-    x: 60, y: 48, lh: 24, taAncho: 360, taAlto: 84, padIzq: 8, padDer: 8, padAbajo: 8,
-    logoPx: 18, anchoEtiqueta: 92, segundos: 3.5, escalaRem: 1,
-  });
+  const enLinea = ubicacionEnCaja({ ...base, x: 60, y: 48, taAlto: 84 });
   assert.equal(enLinea.modo, "linea");
   assert.equal(enLinea.x, 60);
-  assert.equal(enLinea.mostrarEtiqueta, true);
+  assert.equal(enLinea.etiqueta, "entera");
   assert.ok(enLinea.trazos.length >= 2);
 
   // Renglón casi lleno pero hay lugar abajo dentro de la misma altura: baja al siguiente.
-  const baja = ubicacionEnCaja({
-    x: 320, y: 8, lh: 24, taAncho: 360, taAlto: 80, padIzq: 8, padDer: 8, padAbajo: 8,
-    logoPx: 18, anchoEtiqueta: 92, segundos: 3.5, escalaRem: 1,
-  });
-  assert.equal(baja.modo, "siguiente");
-  assert.equal(baja.x, 8);
-  assert.equal(baja.y, 32);
-  assert.equal(baja.mostrarEtiqueta, true);
+  const baja = ubicacionEnCaja({ ...base, x: 320, y: 8, taAlto: 80 });
+  assert.deepEqual([baja.modo, baja.x, baja.y, baja.etiqueta], ["siguiente", 8, 32, "entera"]);
 
-  // Último renglón lleno y sin renglón extra abajo: se apoya al borde derecho del renglón sin crecer ni cortar la etiqueta.
-  const borde = ubicacionEnCaja({
-    x: 330, y: 32, lh: 24, taAncho: 360, taAlto: 64, padIzq: 8, padDer: 8, padAbajo: 8,
-    logoPx: 18, anchoEtiqueta: 92, segundos: 3.5, escalaRem: 1,
-  });
-  assert.equal(borde.modo, "borde");
-  assert.equal(borde.mostrarEtiqueta, true);
-  assert.ok(borde.x >= 8 && borde.x + 18 + 6 + 92 <= 360 - 8);
+  // Último renglón lleno: la etiqueta entera va al hueco de los botones, no encima de lo escrito.
+  const fila = ubicacionEnCaja({ ...base, x: 330, y: 32, taAlto: 64, fila: { x: 50, y: 76, ancho: 200 } });
+  assert.deepEqual([fila.modo, fila.x, fila.y, fila.etiqueta], ["fila", 50, 76, "entera"]);
 
-  // Caja vacía muy angosta donde la palabra sola no entra: deja el logo y los trazos sin cortar texto fijo.
-  const angosta = ubicacionEnCaja({
-    x: 4, y: 4, lh: 24, taAncho: 90, taAlto: 44, padIzq: 4, padDer: 4, padAbajo: 4,
-    logoPx: 18, anchoEtiqueta: 95, segundos: 3, escalaRem: 1,
-  });
-  assert.equal(angosta.mostrarEtiqueta, false);
-  assert.ok(angosta.trazos.length >= 1);
+  // Sin hueco para la entera: antes de los 4 s sólo el logo al final; después, los segundos cortos.
+  const solo = ubicacionEnCaja({ ...base, x: 320, y: 32, taAlto: 64, fila: { x: 50, y: 76, ancho: 60 } });
+  assert.deepEqual([solo.modo, solo.etiqueta], ["linea", null]);
+  const corta = ubicacionEnCaja({ ...base, x: 320, y: 32, taAlto: 64, anchoEtiqueta: 115, anchoCorta: 22, fila: { x: 50, y: 76, ancho: 60 } });
+  assert.deepEqual([corta.modo, corta.etiqueta], ["fila", "corta"]);
+
+  // Un final de borrador corrido fuera de la vista se trae adentro de la caja.
+  assert.equal(ubicacionEnCaja({ ...base, x: 60, y: 400, taAlto: 84 }).y, 60);
 });
 
 test("reloj de espera: muestra los segundos recién pasados 4 s", () => {

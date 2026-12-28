@@ -95,49 +95,56 @@ export type EntradaUbicacion = {
   padDer: number;
   padAbajo: number;
   logoPx: number;
+  /** Ancho de «Transcribiendo» (o «Transcribiendo · 5 s»); 0 si no hay nada que decir. */
   anchoEtiqueta: number;
+  /** Ancho de la forma corta («5 s»); 0 antes de los 4 s. */
+  anchoCorta: number;
   segundos: number;
   escalaRem: number;
+  /** El hueco libre de la fila de botones (con la caja de dos pisos), en las mismas coordenadas que `x`/`y`. */
+  fila: { x: number; y: number; ancho: number } | null;
 };
 
 export type UbicacionCaja = {
-  /** `linea`: sigue en el mismo renglón · `siguiente`: baja al renglón de abajo sin crecer la caja · `borde`: apoyado al final del renglón. */
-  modo: "linea" | "siguiente" | "borde";
+  /** `linea`: sigue en el mismo renglón · `siguiente`: baja al renglón de abajo sin crecer la caja · `fila`: al hueco de los botones. */
+  modo: "linea" | "siguiente" | "fila";
   x: number;
   y: number;
   trazos: number[];
-  /** Si la palabra «Transcribiendo» (o «Transcribiendo · 5 s») entra entera sin cortarse. */
-  mostrarEtiqueta: boolean;
+  /** Qué forma de la etiqueta entra sin cortarse; `null`: ninguna (queda el `role="status"`). */
+  etiqueta: "entera" | "corta" | null;
 };
 
-/** Calcula dónde van el logo, los trazos y la etiqueta adentro del `<textarea>` sin desbordar ni cambiar el alto. */
+/**
+ * Dónde van el logo, los trazos y la etiqueta: nunca encima de lo escrito ni de un botón, y sin cambiar el alto de la caja.
+ * Primero se busca dónde entre la etiqueta entera, después la corta y después sólo el logo.
+ */
 export function ubicacionEnCaja(e: EntradaUbicacion): UbicacionCaja {
   const gap = Math.max(4, Math.round(6 * e.escalaRem));
-  const interior = Math.max(0, e.taAncho - e.padIzq - e.padDer);
-  const libreLinea = Math.max(0, e.taAncho - e.padDer - e.x);
-  const minConEtiq = e.logoPx + (e.anchoEtiqueta > 0 ? gap + e.anchoEtiqueta : 0);
+  // Un renglón que quedó fuera de la vista (borrador largo corrido) se trae al borde de la caja.
+  const y = Math.min(Math.max(0, e.y), Math.max(0, e.taAlto - e.lh));
 
-  const armar = (modo: UbicacionCaja["modo"], x: number, y: number, libre: number): UbicacionCaja => {
-    const mostrarEtiqueta = e.anchoEtiqueta > 0 && libre >= minConEtiq;
-    const reservaEtiq = mostrarEtiqueta ? gap + e.anchoEtiqueta : 0;
-    const presupuestoTrazos = Math.max(0, libre - e.logoPx - gap - reservaEtiq);
-    const trazos = planearTrazos(e.segundos, presupuestoTrazos, e.escalaRem);
-    return { modo, x, y, trazos, mostrarEtiqueta };
-  };
+  const lugares: { modo: UbicacionCaja["modo"]; x: number; y: number; libre: number }[] = [
+    { modo: "linea", x: e.x, y, libre: e.taAncho - e.padDer - e.x },
+  ];
+  if (y + e.lh * 2 <= e.taAlto - e.padAbajo + 2) {
+    lugares.push({ modo: "siguiente", x: e.padIzq, y: y + e.lh, libre: e.taAncho - e.padIzq - e.padDer });
+  }
+  if (e.fila) lugares.push({ modo: "fila", x: e.fila.x, y: e.fila.y, libre: e.fila.ancho });
 
-  if (libreLinea >= minConEtiq) return armar("linea", e.x, e.y, libreLinea);
-  // Si hay lugar en el renglón siguiente sin cambiar el alto de la caja, baja limpio ahí.
-  if (e.y + e.lh * 2 <= e.taAlto - e.padAbajo + 2 && interior >= minConEtiq) {
-    return armar("siguiente", e.padIzq, e.y + e.lh, interior);
+  const formas = [
+    { etiqueta: "entera" as const, ancho: e.anchoEtiqueta },
+    { etiqueta: "corta" as const, ancho: e.anchoCorta },
+    { etiqueta: null, ancho: 0 },
+  ];
+  for (const forma of formas) {
+    if (forma.etiqueta && forma.ancho <= 0) continue;
+    const reserva = forma.etiqueta ? gap + forma.ancho : 0;
+    const l = lugares.find((c) => c.libre >= e.logoPx + reserva);
+    if (l) return { modo: l.modo, x: l.x, y: l.y, etiqueta: forma.etiqueta, trazos: planearTrazos(e.segundos, l.libre - e.logoPx - gap - reserva, e.escalaRem) };
   }
-  // Renglón lleno o caja muy angosta: se acomoda adentro del renglón sin salirse ni pisar los botones.
-  if (interior >= minConEtiq && e.x > e.padIzq) {
-    const xBorde = Math.max(e.padIzq, e.taAncho - e.padDer - minConEtiq);
-    return armar("borde", xBorde, e.y, e.taAncho - e.padDer - xBorde);
-  }
-  // Caja vacía muy angosta: muestra el logo y los trazos que entren; el texto queda en `role="status"`.
-  const xClamped = Math.min(e.x, Math.max(e.padIzq, e.taAncho - e.padDer - e.logoPx));
-  return armar("linea", xClamped, e.y, Math.max(0, e.taAncho - e.padDer - xClamped));
+  // Sin lugar ni para el logo (no pasa con los anchos reales): adentro de la caja, al borde del renglón.
+  return { modo: "linea", x: Math.max(e.padIzq, e.taAncho - e.padDer - e.logoPx), y, etiqueta: null, trazos: [] };
 }
 
 /** Qué texto va en la etiqueta según cuántos segundos lleva transcribiendo. */

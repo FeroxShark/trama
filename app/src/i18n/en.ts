@@ -3183,6 +3183,7 @@ export const en = {
   "dictado.caja.escuchando": "Listening",
   "dictado.caja.transcribiendo": "Transcribing",
   "dictado.caja.transcribiendoSeg": "Transcribing · {s} s",
+  "dictado.caja.segundos": "{s} s",
   "main.dictadoRaro": "Malformed audio",
   "main.dictadoLargo": "Recording too long (max {n} min)",
   "main.dictadoFalta": "Dictation needs Handy and it isn't installed (or isn't in the PATH). Download it from https://handy.computer",
