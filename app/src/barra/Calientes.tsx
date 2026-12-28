@@ -319,7 +319,8 @@ export const Worker = memo(function Worker({ it, proyecto, abierto, cursor, alAb
   useIdioma();
   const h = it.h;
   const tipo = tipoDe(h, it.estado);
-  const renglon = !arbol && !useAngosto() && (proyecto == null || unRenglon);
+  const angosto = useAngosto();
+  const renglon = !arbol && !angosto && (proyecto == null || unRenglon);
   return (
     <li data-fila={h.id} data-arbol={arbol ? "" : undefined} className={proyecto != null ? "cal-w cal-suelta" : "cal-w"}>
       <button

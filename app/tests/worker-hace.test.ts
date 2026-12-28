@@ -69,7 +69,7 @@ test("corriendo: usa sólo la actividad ya cargada en memoria, sin comandos ni r
   const pasoDesc = vistaCon({ n: 1, v: 1, id: "p1", t: null, dur: null, tipo: "correr", estado: "corriendo", error: null, titulo: "Une los que se repiten", detalle: { clase: "correr", comando: { t: "node scripts/merge.mjs", total: 22, recortado: false }, descripcion: "Une los que se repiten", salida: null, codigo: null, interrumpido: false, fondo: false } });
   assert.deepEqual(fraseWorkerHace(hilo(), "trabajando", pasoDesc), { texto: "Une los que se repiten", fijo: false });
 
-  const pasoLeer = vistaCon({ n: 2, v: 1, id: "p2", t: null, dur: null, tipo: "leer", estado: "corriendo", error: null, titulo: "Read", detalle: { clase: "leer", ruta: "/home/ferox/Proyectos/trama/app/src/barra/ListaGrupos.tsx", desde: null, hasta: null, salida: null } });
+  const pasoLeer = vistaCon({ n: 2, v: 1, id: "p2", t: null, dur: null, tipo: "leer", estado: "corriendo", error: null, titulo: "Read", detalle: { clase: "leer", ruta: "/tmp/demo/app/src/barra/ListaGrupos.tsx", desde: null, hasta: null, salida: null } });
   const r = fraseWorkerHace(hilo(), "trabajando", pasoLeer);
   assert.ok(r && !r.texto.includes("ListaGrupos.tsx") && !r.texto.includes("/home/"), r?.texto);
 });
