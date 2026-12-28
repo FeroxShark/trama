@@ -684,17 +684,68 @@ const VERBO = {
   termino: "trabaja.listoTodo",
 } as const;
 
+/** Id de la luz de la palabra (las pruebas la distinguen de una animación colada). */
+const ID_LUZ = "lt-luz";
+const LUZ_MS = 2100;
+const LUZ_DEMORA_MS = 70;
+const LUZ: Keyframe[] = [
+  { opacity: 0, offset: 0, easing: "steps(12)" },
+  { opacity: 1, offset: 0.2 },
+  { opacity: 1, offset: 0.3, easing: "steps(12)" },
+  { opacity: 0, offset: 0.52 },
+  { opacity: 0, offset: 1 },
+];
+
+/**
+ * Una luz recorre la palabra: letras claras (`::after`) encima de letras apagadas, sólo con opacidad. Va como animación web y no
+ * como CSS infinita: React escucha `animationiteration` en la raíz y cada vuelta de cada letra recalculaba estilo (medido: de 7 a
+ * 22 por segundo). Sin foco o con «reducir movimiento» no hay animación.
+ */
+function useLuz(activa: boolean, palabra: string) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const letras = activa ? [...(ref.current?.querySelectorAll("i") ?? [])] : [];
+    if (!letras[0]?.animate) return;
+    let luces: Animation[] = [];
+    const apagar = () => {
+      for (const a of luces) a.cancel();
+      luces = [];
+    };
+    const prender = () => {
+      apagar();
+      if (!document.hasFocus() || quieto()) return;
+      // Todas con el reloj del documento: el título que entra sigue la luz donde iba.
+      luces = letras.map((l, i) =>
+        Object.assign(l.animate(LUZ, { duration: LUZ_MS, delay: i * LUZ_DEMORA_MS - LUZ_MS, iterations: Infinity, pseudoElement: "::after", id: ID_LUZ }), { startTime: 0 }),
+      );
+    };
+    prender();
+    const movimiento = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+    window.addEventListener("focus", prender);
+    window.addEventListener("blur", apagar);
+    movimiento?.addEventListener("change", prender);
+    return () => {
+      apagar();
+      window.removeEventListener("focus", prender);
+      window.removeEventListener("blur", apagar);
+      movimiento?.removeEventListener("change", prender);
+    };
+  }, [activa, palabra]);
+  return ref;
+}
+
 /** Plegado lleva ícono y, si hay lugar, lo que hace o el avance de la lista de tareas (si el modelo llevó una). */
 function Titulo({ d, plegado }: { d: Trabajando; plegado: boolean }) {
   const verbo = d.estado === "sigue" ? tituloSigueDe(d) : t(VERBO[d.estado]);
   const brilla = esTrabajando(d.estado);
+  const luz = useLuz(brilla, verbo);
   const I = ICONO_ESTADO[d.estado];
   const cuentaTareas = d.tareas && d.tareas.total > 0 ? t("trabaja.tareas", { hechas: d.tareas.hechas, total: d.tareas.total }) : null;
   const baseQue = d.estado === "termino" ? hechosDe(d, 1)[0] ?? null : d.estado === "esperando" ? (juntar(d.renglones) || d.que) : d.que;
   return (
     <div className="lt-t" data-estado={d.estado}>
       {plegado ? d.estado === "sigue" ? <IconoSigue className="lt-ic" size={16} /> : <I className="lt-ic" strokeWidth={2} aria-hidden="true" /> : null}
-      <b>
+      <b ref={luz}>
         {brilla
           ? [...verbo].map((l, i) => (
               <i key={i} style={conVar({ "--i": i })} data-l={l}>

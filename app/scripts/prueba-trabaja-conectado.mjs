@@ -355,6 +355,13 @@ async function correrVista({ idioma, celu, grabarGif = false }) {
         ok(!volo, `${tag}: entrar a un chat que ya trabaja muestra la escena de una, sin volar desde la caja`);
       }
 
+      // Con foco la luz recorre la palabra (animación web, id `lt-luz`); más abajo, sin foco, no queda ninguna.
+      const luces = await a.en(() => {
+        window.dispatchEvent(new Event("focus"));
+        return document.querySelector(".lt-panel")?.getAnimations({ subtree: true }).filter((x) => x.id === "lt-luz" && x.playState === "running").length ?? 0;
+      });
+      ok(luces > 3, `${tag}: con foco la luz recorre la palabra (${luces} letras)`);
+
       // Sin foco: ninguna animación infinita corriendo.
       await a.cdp("Emulation.setFocusEmulationEnabled", { enabled: false });
       // Sin ventana a la vista, apagar el foco emulado no dispara `blur`: se manda el que mandaría el sistema.

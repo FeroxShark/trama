@@ -129,18 +129,8 @@
   left: 0;
   color: var(--texto);
   content: attr(data-l);
-  animation: lt-brillo 2.1s calc(var(--i) * 0.07s) steps(12) infinite both;
-}
-@keyframes lt-brillo {
-  0%,
-  52%,
-  100% {
-    opacity: 0;
-  }
-  20%,
-  30% {
-    opacity: 1;
-  }
+  /* La prende `useLuz` (LogoTrabaja.tsx) con una animación web: sólo con foco y sin «reducir movimiento». */
+  opacity: 0;
 }
 .lt-cab > .lt-mas {
   height: 1.5rem;
@@ -1304,10 +1294,6 @@ div.lt-pieza > .lt-como > span {
 /* La luz de la palabra se apaga entera: frenada a mitad dejaría letras oscuras. */
 [data-sin-foco] .lt-t b i {
   color: var(--texto);
-}
-[data-sin-foco] .lt-t b i::after {
-  animation: none;
-  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
