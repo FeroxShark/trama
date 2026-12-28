@@ -6704,7 +6704,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "pasos.corto.mas": "{p} y más",
   // El logo de cada chat en la lista (barra/LogoChat.tsx).
   "lch.pensando": "Pensando",
-  "lch.respondiendo": "Escribiendo la respuesta",
-  "lch.ayudante1": "Repartió a 1 ayudante",
-  "lch.ayudantesN": "Repartió a {n} ayudantes",
+  "lch.respondiendo": "Respondiendo",
+  "lch.ayudante1": "Con 1 ayudante",
+  "lch.ayudantesN": "Con {n} ayudantes",
 };

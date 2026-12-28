@@ -32,6 +32,31 @@ const DEDO = 43;
 const HOJA_MODELO = ".hoja-cel[data-abierta]:has(.cm-hoja) .hoja-c";
 const MENU_MODELO = `${HOJA_MODELO} .menu[data-columnas]`;
 
+/** En la página, con el teclado abierto y un chat que trabaja: el logo de la cabecera, qué pisa y si estira algún renglón. */
+function logoDeCabecera() {
+  const logo = document.querySelector(".hilo > .migas .lch-cabecera");
+  if (!logo) return null;
+  const cab = logo.closest(".migas");
+  const r = logo.getBoundingClientRect();
+  const h = cab.getBoundingClientRect();
+  const cruza = (t) => Math.min(t.right, r.right) - Math.max(t.left, r.left) > 1 && Math.min(t.bottom, r.bottom) - Math.max(t.top, r.top) > 1;
+  const pisa = [];
+  const rango = document.createRange();
+  const textos = document.createTreeWalker(cab, NodeFilter.SHOW_TEXT);
+  for (let n = textos.nextNode(); n; n = textos.nextNode()) {
+    const de = n.parentElement;
+    if (!n.textContent.trim() || logo.contains(n) || de.getBoundingClientRect().width <= 2 || !de.checkVisibility({ checkVisibilityCSS: true })) continue;
+    rango.selectNodeContents(n);
+    if ([...rango.getClientRects()].some(cruza)) pisa.push(n.textContent.trim());
+  }
+  for (const b of cab.querySelectorAll("button")) if (!logo.contains(b) && b.getClientRects().length && cruza(b.getBoundingClientRect())) pisa.push(`botón ${b.getAttribute("aria-label") ?? b.className}`);
+  // Los renglones de la cabecera quedan como sin el logo: el de abajo del título no se estira ni se parte.
+  const sub = cab.querySelector(".ruta-sub");
+  const partes = sub ? [...sub.children].filter((e) => e.getBoundingClientRect().width > 2).map((e) => e.getBoundingClientRect()) : [];
+  const renglon = !partes.length || Math.max(...partes.map((t) => t.top)) < Math.min(...partes.map((t) => t.bottom));
+  return { pisa, renglon, adentro: r.top >= h.top - 1 && r.bottom <= h.bottom + 1 && r.left >= h.left - 1 && r.right <= h.right + 1 };
+}
+
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 let fallas = 0;
 const ok = (cond, que) => {
@@ -1183,6 +1208,8 @@ try {
         return b ? Math.round(Math.min(b.getBoundingClientRect().height, b.getBoundingClientRect().width)) : 0;
       }, "Parar");
       ok(parar >= DEDO, `mientras responde hay un Parar para el dedo (${parar} px)`);
+      const logo = await a.hasta(logoDeCabecera, "el logo en la cabecera");
+      ok(!!logo && logo.adentro && logo.renglon && logo.pisa.length === 0, `con el teclado abierto el logo que trabaja tiene su lugar en la cabecera y no pisa nada (${JSON.stringify(logo)})`);
       let f = await a.en(filaCaja);
       ok(f.ok, `400: respondiendo (con Parar), la fila sigue siendo una sola y el enviar a la derecha (${f.que})`);
       // Lo que se manda mientras responde queda en cola, a la vista, y se lo puede sacar con el dedo.

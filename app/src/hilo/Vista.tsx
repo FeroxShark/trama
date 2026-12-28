@@ -252,7 +252,6 @@ export function Vista({
     <>
       {lider.espera && !lider.ocupado && !lider.caido ? <ChipEspera espera={lider.espera} /> : null}
       <PildoraTrabajando l={lider} />
-      <LogoCabecera l={lider} />
     </>
   ) : null;
 
@@ -324,6 +323,8 @@ export function Vista({
           </>
         ) : lider || liderNuevo ? (
           <>
+            {/* En el celular el logo que trabaja tiene su lugar antes del título: en el renglón de abajo no entra. */}
+            {lider && angosto ? <LogoCabecera l={lider} /> : null}
             <div className="ruta" data-desliza>
               <b className="ruta-tit" title={lider?.nombre || undefined}>{lider ? lider.nombre || tr("lider.sesionJefe") : tr("lider.nuevo")}</b>
               {lider ? (
@@ -339,6 +340,7 @@ export function Vista({
             </div>
             {lider ? <ResumenLiderCab lider={lider} soloAnillo={angosto} /> : null}
             {angosto ? null : estadoLider}
+            {lider && !angosto ? <LogoCabecera l={lider} /> : null}
             {lider && !angosto ? <BotonEstado sid={lider.id} /> : null}
             {lider?.origen === "app" && !angosto && !lider.caido ? <BotonDormir sid={lider.id} /> : null}
             {flujo?.disponible && !(angosto && lider) ? (

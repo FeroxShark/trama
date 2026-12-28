@@ -6718,7 +6718,7 @@ export const en = {
   "pasos.corto.mas": "{p} and more",
   // El logo de cada chat en la lista (barra/LogoChat.tsx).
   "lch.pensando": "Thinking",
-  "lch.respondiendo": "Writing the reply",
-  "lch.ayudante1": "Handed work to 1 helper",
-  "lch.ayudantesN": "Handed work to {n} helpers",
+  "lch.respondiendo": "Replying",
+  "lch.ayudante1": "With 1 helper",
+  "lch.ayudantesN": "With {n} helpers",
 } as const;

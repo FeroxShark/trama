@@ -82,9 +82,11 @@ export function LogoChat({ sid, modelo, estado, gesto, marca }: { sid: string; m
 /** La frase de lo que hace, en un renglón. */
 export function FraseChat({ frase }: { frase: Frase }) {
   const texto = textoFrase(frase);
+  // Una frase fija entra siempre entera (cede lo de su derecha); con lo que trae el chat (el archivo, lo que busca) va con «…».
+  const fija = "clave" in frase || ("c" in frase && !frase.v);
   const nuevo = useCambio(texto);
   return (
-    <span key={texto} className="lch-frase" data-nuevo={nuevo ? "" : undefined}>
+    <span key={texto} className="lch-frase" data-fija={fija ? "" : undefined} data-nuevo={nuevo ? "" : undefined}>
       {texto}
     </span>
   );

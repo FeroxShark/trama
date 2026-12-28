@@ -41,6 +41,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.lch-frase[data-fija] {
+  flex: 1 0 auto;
+}
+/* Al lado de una frase, lo de la derecha es lo que cede. */
+.lch-frase ~ .marca-modelo {
+  min-width: 0;
+  overflow: hidden;
+}
 .lch-marca[data-nuevo] {
   animation: lch-brota 0.32s ease-out both;
 }
