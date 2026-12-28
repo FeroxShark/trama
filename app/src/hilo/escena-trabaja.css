@@ -292,24 +292,26 @@
   display: block;
 }
 /* Cada acción tiene su gesto. `.lt-giro` mueve el logo entero (sirve para el de cualquier empresa); los rayos, sólo el de Claude;
-   `.lt-entero`, sólo los que van de una pieza. Todo en escalones, sólo transform y opacity, y quieto sin foco. */
+   `.lt-entero`, sólo los que van de una pieza. Todo en escalones, sólo transform y opacity, y quieto sin foco.
+   Todos los escalones duran 0,08 s y los retrasos son múltiplos: el logo y sus rayos cambian juntos, 12 veces por segundo. Con tiempos
+   que no coinciden, cada rayo pide su propio cuadro y la ventana repinta sin parar (60 por segundo; lo mide prueba-reposo). */
 .lt-logo[data-mov="piensa"] .lt-giro {
-  animation: lt-vuelta 6s steps(96) infinite;
+  animation: lt-vuelta 5.76s steps(72) infinite;
 }
 .lt-logo[data-mov="lee"] .lt-giro {
-  animation: lt-barre 0.8s steps(16) infinite alternate;
+  animation: lt-barre 0.8s steps(10) infinite alternate;
 }
 .lt-logo[data-mov="corre"] .lt-giro {
-  animation: lt-vuelta 1.6s steps(24) infinite;
+  animation: lt-vuelta 1.6s steps(20) infinite;
 }
 .lt-logo[data-mov="busca"] .lt-giro {
-  animation: lt-ronda 1.6s steps(8) infinite;
+  animation: lt-ronda 1.6s steps(5) infinite;
 }
 .lt-logo[data-mov="escribe"] .lt-giro {
-  animation: lt-teclea 0.5s steps(8) infinite alternate;
+  animation: lt-teclea 0.48s steps(6) infinite alternate;
 }
 .lt-logo[data-mov="delega"] .lt-giro {
-  animation: lt-reparte 1.2s steps(12) infinite;
+  animation: lt-reparte 0.96s steps(6) infinite;
 }
 @keyframes lt-vuelta {
   to {
@@ -352,21 +354,23 @@
   100% {
     transform: scale(0.7);
   }
-  40% {
+  50% {
     transform: scale(1.18) rotate(30deg);
   }
 }
 /* Los rayos se abren y cierran en onda, uno atrás del otro. */
 .lt-logo:is([data-mov="piensa"], [data-mov="escribe"], [data-mov="corre"], [data-mov="delega"]) .lt-rayo {
-  animation: lt-rayo 1.2s calc(var(--i) * -0.1s) steps(8) infinite;
+  animation: lt-rayo 0.96s calc(var(--i) * -0.08s) steps(6) infinite;
 }
 .lt-logo[data-mov="escribe"] .lt-rayo {
-  animation-duration: 0.6s;
-  animation-delay: calc(var(--i) * -0.15s);
+  animation-duration: 0.64s;
+  animation-delay: calc(var(--i) * -0.16s);
+  animation-timing-function: steps(4);
 }
 .lt-logo[data-mov="corre"] .lt-rayo {
   animation-duration: 0.8s;
-  animation-delay: calc(var(--i) * -0.066s);
+  animation-delay: calc(var(--i) * -0.08s);
+  animation-timing-function: steps(5);
 }
 @keyframes lt-rayo {
   0%,
@@ -380,7 +384,7 @@
   }
 }
 .lt-logo:is([data-mov="piensa"], [data-mov="delega"]) .lt-entero {
-  animation: lt-late 0.9s steps(18) infinite alternate;
+  animation: lt-late 0.96s steps(12) infinite alternate;
 }
 @keyframes lt-late {
   from {
