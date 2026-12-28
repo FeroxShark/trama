@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Cuánto tarda abrir un chat desde la lista del celular: del toque al segundo cuadro. Compara con el viaje del logo y sin él
-// («reducir movimiento» lo apaga). Sin ventanas ni datos de la persona. `npm run build && node scripts/medir-abrir-chat.mjs`
+// Cuánto tarda abrir un chat desde la lista del celular: del toque al segundo cuadro. Intercala toques con el viaje del logo y sin él
+// (a la fila se le saca la marca `lch` sólo mientras dura el toque: `prepararViaje` no encuentra el logo y todo lo demás queda igual).
+// En una compilación sin viaje las dos tandas miden lo mismo: es el margen de ruido. Sin ventanas ni datos de la persona. `npm run build && node scripts/medir-abrir-chat.mjs`
 // Para comparar: `RAIZ=<otra carpeta app ya compilada>` mide esa; `VARIANTE` cambia los datos (por defecto, chats con gestos) y `TOQUES` cuántos.
 import { mkdtempSync, mkdirSync, realpathSync } from "node:fs";
 import os from "node:os";
@@ -15,7 +16,7 @@ mkdirSync(casa);
 const puerto = 9300 + Math.floor(Math.random() * 600);
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
-  env: { ...process.env, HOME: casa, XDG_CONFIG_HOME: path.join(casa, "c"), XDG_DATA_HOME: path.join(casa, "d"), XDG_STATE_HOME: path.join(casa, "s"), HILOS_STATE: path.join(tmp, "estado"), HILOS_PERFIL: path.join(tmp, "perfil"), HILOS_AISLAR_PERMITE: path.resolve(raiz, "..", "motor"), HILOS_CAPTURA: "lista-celular", HILOS_VARIANTE: process.env.VARIANTE ?? "estados-gestos-sin-abrir", HILOS_PANTALLA: path.join(tmp, "p"), HILOS_PANTALLA_MS: "90000", HILOS_TAM: "412 915", HILOS_ESCALA: "1", HILOS_TACTIL: "1", HILOS_IDIOMA: "es" },
+  env: { ...process.env, HOME: casa, XDG_CONFIG_HOME: path.join(casa, "c"), XDG_DATA_HOME: path.join(casa, "d"), XDG_STATE_HOME: path.join(casa, "s"), HILOS_STATE: path.join(tmp, "estado"), HILOS_PERFIL: path.join(tmp, "perfil"), HILOS_AISLAR_PERMITE: path.resolve(raiz, "..", "motor"), HILOS_CAPTURA: "lista-celular", HILOS_VARIANTE: process.env.VARIANTE ?? "estados-gestos-sin-abrir", HILOS_PANTALLA: path.join(tmp, "p"), HILOS_PANTALLA_MS: "600000", HILOS_TAM: "412 915", HILOS_ESCALA: "1", HILOS_TACTIL: "1", HILOS_IDIOMA: "es" },
   stdio: "ignore",
 });
 process.on("exit", () => app.kill("SIGKILL"));
@@ -33,29 +34,34 @@ const cdp = (method, params = {}) => new Promise((r) => { pend.set(++n, r); ws.s
 const en = async (js) => (await cdp("Runtime.evaluate", { expression: js, awaitPromise: true, returnByValue: true })).result?.result?.value;
 await espera(3000);
 await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
-const una = () => en(`new Promise((res) => {
+const una = (conViaje) => en(`new Promise((res) => {
   const fila = document.querySelector('.lista [data-lider="s-act-e4"]');
+  const hueco = ${conViaje} ? null : fila.querySelector(".lch");
   const t0 = performance.now();
+  hueco?.classList.remove("lch");
   fila.click();
+  hueco?.classList.add("lch");
   requestAnimationFrame(() => requestAnimationFrame(() => res({ ms: performance.now() - t0, viaja: !!document.querySelector(".lch-vuela") })));
 })`);
-for (const [nombre, valor] of [["sin viaje", "reduce"], ["con viaje", ""], ["sin viaje", "reduce"], ["con viaje", ""]]) {
-  await cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: valor }] });
-  const ms = [];
-  let viajo = 0;
-  // Los dos primeros toques de cada tanda no cuentan: pagan lo que todavía está frío.
-  for (let i = -2; i < TOQUES; i++) {
-    const r = await una();
+const tandas = { "sin viaje": { con: false, ms: [], viajo: 0 }, "con viaje": { con: true, ms: [], viajo: 0 } };
+// Los primeros toques no cuentan: pagan lo que todavía está frío. El orden se invierte en cada vuelta, para que ninguna quede siempre primera.
+for (let i = -2; i < TOQUES; i++) {
+  const orden = Object.values(tandas);
+  if (i % 2) orden.reverse();
+  for (const t of orden) {
+    const r = await una(t.con);
     if (i >= 0) {
-      ms.push(r.ms);
-      viajo += r.viaja;
+      t.ms.push(r.ms);
+      t.viajo += r.viaja;
     }
     await espera(600);
     await en("history.back()");
     await espera(700);
   }
-  ms.sort((a, b) => a - b);
+}
+for (const [nombre, t] of Object.entries(tandas)) {
+  const ms = t.ms.sort((a, b) => a - b);
   const mediana = (ms[(TOQUES - 1) >> 1] + ms[TOQUES >> 1]) / 2;
-  console.log(`${nombre}: mediana ${mediana.toFixed(1)} ms, de ${ms[0].toFixed(1)} a ${ms.at(-1).toFixed(1)} (${TOQUES} toques, viajó ${viajo})`);
+  console.log(`${nombre}: mediana ${mediana.toFixed(1)} ms, de ${ms[0].toFixed(1)} a ${ms.at(-1).toFixed(1)} (${TOQUES} toques, viajó ${t.viajo})`);
 }
 process.exit(0);
