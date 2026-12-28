@@ -18,6 +18,26 @@ function cajaDe(n: Element | null | undefined, lado?: number): Caja | null {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2, lado: lado ?? r.width };
 }
 
+/** Cuánto le falta correrse todavía a lo que envuelve a `n` (el chat entra deslizándose): se le resta para llegar a su lugar final. */
+function corrido(n: Element | null) {
+  let x = 0;
+  let y = 0;
+  for (let p = n as HTMLElement | null; p; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if (s.transform !== "none") {
+      const m = new DOMMatrixReadOnly(s.transform);
+      x += m.m41;
+      y += m.m42;
+    }
+    if (s.translate !== "none") {
+      const [tx = "0", ty = "0"] = s.translate.split(" ");
+      x += tx.endsWith("%") ? (parseFloat(tx) / 100) * p.offsetWidth : parseFloat(tx);
+      y += ty.endsWith("%") ? (parseFloat(ty) / 100) * p.offsetHeight : parseFloat(ty);
+    }
+  }
+  return { x, y };
+}
+
 function volar(dibujo: Node, de: Caja, a: Caja, tapar: (HTMLElement | null)[]) {
   const n = document.createElement("span");
   n.className = "lch-vuela";
@@ -53,8 +73,11 @@ export function prepararViaje(fila: HTMLElement) {
   requestAnimationFrame(() =>
     setTimeout(() => {
       const dentro = document.querySelector<HTMLElement>(DENTRO);
-      const a = cajaDe(dentro);
-      if (a) volar(copia, de, a, [dentro, hueco]);
+      const falta = corrido(dentro?.closest(".lt")?.parentElement ?? null);
+      // A la vista se juzga con el lugar final: mientras entra puede estar todavía fuera de la pantalla.
+      const r = dentro?.getBoundingClientRect();
+      const a = r && r.width > 0 ? { x: r.left + r.width / 2 - falta.x, y: r.top + r.height / 2 - falta.y, lado: r.width } : null;
+      if (a && a.y > 0 && a.y < innerHeight && a.x > 0 && a.x < innerWidth) volar(copia, de, a, [dentro, hueco]);
       delete raiz.dataset.lchViaja;
     }, 0),
   );
