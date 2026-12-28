@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+- **When you open a chat that's already working, you see what it's doing:** the code it's writing, the file it's reading or the image it's looking at. Before, on your phone, it could say it needed your reply while it was still working.
+- **What it's doing is told in words,** not as a command. The command stays below, in small print.
+- **The logo moves differently for each thing it does:** thinking, reading, writing, running, searching or handing out work.
+- **On your phone, “Transcribing…” now sits inside the box** and no longer pushes the chat up.
+
 ## 0.4.10
 
 - **When you come back, Trama tells you what happened while you were away.** It shows, one by one, the chats that finished, stopped or are asking you something, with their images, and you reply right there. On a computer it opens by itself, and you can turn that off in Settings. On your phone it's a card at the top of the list.

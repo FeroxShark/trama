@@ -1,5 +1,12 @@
 # Cambios
 
+## Sin publicar
+
+- **Al entrar a un chat que ya está trabajando, ves lo que hace:** el código que escribe, el archivo que lee o la imagen que mira. Antes, en el celular, podía decir que esperaba tu respuesta cuando seguía trabajando.
+- **Lo que está haciendo se dice en palabras,** no con un comando. El comando queda abajo, en chico.
+- **El logo se mueve distinto según lo que hace:** pensar, leer, escribir, correr, buscar o repartir.
+- **En el celular, «Transcribiendo…» va adentro de la caja** y ya no levanta el chat.
+
 ## 0.4.10
 
 - **Al entrar, Trama te cuenta qué pasó mientras no estabas.** Muestra de a uno los chats que terminaron, se cortaron o te preguntan, con sus imágenes, y les contestás ahí mismo. En la computadora se abre sola, y podés apagarlo en Ajustes. En el celular es una tarjeta arriba de la lista.
