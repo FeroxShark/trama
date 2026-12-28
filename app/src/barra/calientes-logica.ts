@@ -2,11 +2,14 @@
 // `tests/calientes.test.ts`. Un chat caliente sale de su proyecto en la lista y vive sólo en el bloque (una sola vez en toda la columna),
 // con sus workers adentro de su isla.
 import type { Lider } from "../datos/contrato.ts";
-import { atencionItem, liderEspera, type Arbol, type Carpeta, type Item } from "./arbol.ts";
+import { atencionItem, estadoLider, type Arbol, type Carpeta, type EstadoLider, type Item } from "./arbol.ts";
 import { vigenciaEnReposo, workerVivo } from "./activas.ts";
 
-/** Por qué un chat es caliente: te espera, corre (él, sus subagentes o sus workers) o sigue tibio o reciente. En ese orden de prioridad. */
-export type EstadoCaliente = "espera" | "corre" | "tibia" | "reciente";
+/**
+ * Por qué un chat es caliente, en orden de prioridad: necesita tu respuesta (`espera`), se cortó, terminó y no lo viste (`listo`), corre (él,
+ * sus subagentes o sus workers), sigue solo más tarde o quedó tibio o reciente.
+ */
+export type EstadoCaliente = EstadoLider | "tibia" | "reciente";
 
 export type Caliente = {
   lider: Lider;
@@ -19,13 +22,18 @@ export type Caliente = {
   workers: readonly Item[];
 };
 
-const RANGO: Record<EstadoCaliente, number> = { espera: 0, corre: 1, tibia: 2, reciente: 2 };
+const RANGO: Record<EstadoCaliente, number> = { espera: 0, corto: 1, listo: 2, corre: 3, sigue: 4, tibia: 5, reciente: 5 };
+
+/** Los que no avanzan sin la persona: suben su proyecto arriba de todos y son los únicos que cuenta «Te necesita». */
+export const necesitaAlgo = (e: EstadoCaliente): boolean => RANGO[e] <= RANGO.corto;
 
 function calorChat(l: Lider, vivos: number, ahora: number): Pick<Caliente, "estado" | "vence"> | null {
   if (l.caido) return null;
-  if (liderEspera(l)) return { estado: "espera", vence: null };
-  if (l.ocupado || (l.subagentes ?? 0) > 0 || vivos > 0) return { estado: "corre", vence: null };
-  return vigenciaEnReposo(l, ahora);
+  const estado = estadoLider(l, vivos);
+  const reposo = vigenciaEnReposo(l, ahora);
+  // Una pregunta que ya se vio y sigue sin contestar no tiene al chat arriba para siempre: frío, vuelve a su proyecto y lo avisa el encabezado.
+  if (estado === "espera" && !l.espera && !reposo && !vivos) return null;
+  return estado ? { estado, vence: null } : reposo;
 }
 
 export function estadoCaliente(l: Lider, vivos: number, ahora: number): EstadoCaliente | null {
@@ -34,15 +42,26 @@ export function estadoCaliente(l: Lider, vivos: number, ahora: number): EstadoCa
 
 const porId = (a: Caliente, b: Caliente) => (a.lider.id < b.lider.id ? -1 : a.lider.id > b.lider.id ? 1 : 0);
 
-/** Primero los que esperan (el que espera hace más, primero), después los que corren (lo último movido, primero), después los tibios y recientes (el que se enfría antes, primero). */
+/** Desde cuándo está quieto (epoch ms). Una pregunta ya vista no trae la hora: cuenta la última actividad. */
+const desdeDe = (l: Lider) => l.espera?.desde ?? l.actividad * 1000;
+
+/**
+ * Por estado y, adentro de cada uno: los que necesitan algo, los cortados y los que terminaron, el que está así hace más, primero; los que
+ * corren, lo último movido, primero; los que siguen solos, el que retoma antes, primero (sin hora, al final); los tibios y recientes, el que
+ * se enfría antes, primero.
+ */
 function comparar(a: Caliente, b: Caliente): number {
   if (RANGO[a.estado] !== RANGO[b.estado]) return RANGO[a.estado] - RANGO[b.estado];
+  const movido = b.lider.actividad - a.lider.actividad;
+  const cuando = (c: Caliente) => c.lider.sigueSolo?.cuando ?? Number.MAX_SAFE_INTEGER;
   const d =
-    a.estado === "espera"
-      ? (a.lider.espera?.desde ?? 0) - (b.lider.espera?.desde ?? 0)
+    RANGO[a.estado] <= RANGO.listo
+      ? desdeDe(a.lider) - desdeDe(b.lider)
       : a.estado === "corre"
-        ? b.lider.actividad - a.lider.actividad
-        : (a.vence ?? 0) - (b.vence ?? 0);
+        ? movido
+        : a.estado === "sigue"
+          ? cuando(a) - cuando(b) || movido
+          : (a.vence ?? 0) - (b.vence ?? 0);
   return d || porId(a, b);
 }
 

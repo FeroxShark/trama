@@ -1,12 +1,12 @@
-// El bloque «Calientes», arriba de la lista de chats (debajo de la bandeja de proyectos): una isla por chat que espera tu respuesta, corre o
-// sigue tibio o reciente, con sus workers adentro. Cada chat aparece sólo acá (la lista de abajo no lo repite). Qué entra y en qué orden:
+// El bloque «Calientes», arriba de la lista de chats (debajo de la bandeja de proyectos): una isla por chat que necesita tu respuesta, se cortó,
+// terminó, corre, sigue solo o quedó tibio o reciente, con sus workers adentro. Cada chat aparece sólo acá (la lista de abajo no lo repite). Qué entra y en qué orden:
 // `calientes-logica.ts`. Las islas se comportan como las filas de la lista: `data-lider` y `data-fila` son los de siempre, así el clic, el
 // menú contextual y las flechas (el cursor de `Barra`) funcionan sin código aparte. Los workers sin líder cierran el bloque en una lista propia.
 // Qué dice cada señal: CONVENCIONES.md.
 import { useCompactando } from "../hilo/compactando";
 import { Hojas } from "../hilo/Posta";
 import { memo, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, Clock, Flame, Hand, Zap } from "lucide-react";
+import { ChevronDown, Zap } from "lucide-react";
 import type { Lider } from "../datos/contrato";
 import { cacheAplica } from "../../electron/cache";
 import { useAngosto } from "../angosto";
@@ -22,6 +22,7 @@ import { MarcaModelo } from "../ui/MarcaModelo";
 import { proximoVencimiento } from "./activas";
 import type { Item } from "./arbol";
 import { quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calientes-logica";
+import { ICONO_ESTADO, PALABRA_ESTADO, pintorSigue } from "./Espera";
 import { EtiquetaMaquina } from "./Maquina";
 import { MarcaProyecto } from "./MarcaProyecto";
 import { resumenWorkers } from "./lista-logica";
@@ -114,6 +115,13 @@ export const pintorReciente =
     return { texto: tr("calientes.reciente", { m: m || "<1" }), en: 60 - (segundos % 60) };
   };
 
+/** El texto que cambia con el reloj en el estado de un chat: hace cuánto (reciente) o a qué hora sigue solo. Los demás tienen palabra fija. */
+export const pintorEstado = (estado: EstadoCaliente, actividad: number, cuando: number | undefined): Pintor | null =>
+  estado === "reciente" ? pintorReciente(actividad) : estado === "sigue" ? pintorSigue(cuando) : null;
+
+/** Lo que manda sobre «Compactando»: el turno ya terminó y hay algo que decir. */
+export const callaCompactando = (estado: EstadoCaliente): boolean => estado === "espera" || estado === "corto" || estado === "listo";
+
 /** Lo que queda de caché sobre lo que dura (de 0 a 1), escrito por el reloj compartido en `--calor` del nodo: no re-dibuja nada. Sube su pulso al de los minutos. */
 const pintorCalor =
   (vence: number, ttl: number): Pintor =>
@@ -199,38 +207,20 @@ export function Calientes({ items, sueltos = [], accionesSuelta, nombreDe, lider
 
 /** El estado de una tarjeta, a la derecha del título: ícono y palabra; nunca sólo el color. */
 export function Estado({ sid, estado, pintor }: { sid: string; estado: EstadoCaliente; pintor?: Pintor | null }) {
-  // Compactando (la marca de compactando.ts): lo dice en vez de «Corriendo», como la fila. Si te espera, manda eso.
+  // Compactando (la marca de compactando.ts): lo dice en vez de «Corriendo», como la fila. Si necesita algo, se cortó o terminó, manda eso.
   const compacta = useCompactando(sid);
-  if (compacta !== null && estado !== "espera")
+  if (compacta !== null && !callaCompactando(estado))
     return (
       <span className="cal-est" data-estado="corre" data-compactando>
         <Hojas chica />
         {tr("hace.compactando")}
       </span>
     );
+  const Icono = ICONO_ESTADO[estado];
   return (
     <span className="cal-est" data-estado={estado}>
-      {estado === "espera" ? (
-        <>
-          <Hand size={14} strokeWidth={2} aria-hidden="true" />
-          <span className="cal-est-t">{tr("hoja.teEspera")}</span>
-        </>
-      ) : estado === "corre" ? (
-        <>
-          <Girando size={14} strokeWidth={2} />
-          <span className="cal-est-t">{tr("calientes.corriendo")}</span>
-        </>
-      ) : estado === "tibia" ? (
-        <>
-          <Flame size={14} aria-hidden="true" />
-          <span className="cal-est-t">{tr("calientes.tibio")}</span>
-        </>
-      ) : (
-        <>
-          <Clock size={14} aria-hidden="true" />
-          {pintor ? <Reloj pintor={pintor} /> : null}
-        </>
-      )}
+      {estado === "corre" ? <Girando size={14} strokeWidth={2} /> : <Icono size={14} strokeWidth={2} aria-hidden="true" />}
+      {pintor ? <Reloj pintor={pintor} /> : estado === "reciente" ? null : <span className="cal-est-t">{tr(PALABRA_ESTADO[estado])}</span>}
     </span>
   );
 }
@@ -251,7 +241,7 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
   useIdioma();
   const l = c.lider;
   const titulo = l.nombre || tr("lider.sesionJefe");
-  const pintor = useMemo(() => c.estado === "reciente" ? pintorReciente(l.actividad) : null, [c.estado, l.actividad]);
+  const pintor = useMemo(() => pintorEstado(c.estado, l.actividad, l.sigueSolo?.cuando), [c.estado, l.actividad, l.sigueSolo?.cuando]);
   const enMarcha = c.estado === "corre";
   useEffect(() => {
     if (enMarcha) latir();

@@ -13,14 +13,14 @@
 }
 /* Sobre ese fondo, el ámbar y el coral de las letras no se leen: lo que pide atención va en una pastilla llena con su tinta. */
 .lista [aria-current="true"] :is(.cal-est[data-estado="espera"], .dw:is([data-tipo="nec"], [data-tipo="falta"], [data-tipo="cola"], [data-tipo="trabado"]) .dw-estado, .lp-est:is([data-tipo="decision"], [data-tipo="nec"], [data-tipo="falta"])),
-.lista [aria-current="true"] :is(.dw[data-tipo="fallo"] .dw-estado, .lp-est[data-tipo="fallo"]) {
+.lista [aria-current="true"] :is(.cal-est[data-estado="corto"], .dw[data-tipo="fallo"] .dw-estado, .lp-est[data-tipo="fallo"]) {
   justify-self: start;
   padding: 0 var(--esp-1-5);
   border-radius: var(--r-cap);
   background: var(--decision-relleno);
   color: var(--decision-sobre);
 }
-.lista [aria-current="true"] :is(.dw[data-tipo="fallo"] .dw-estado, .lp-est[data-tipo="fallo"]) {
+.lista [aria-current="true"] :is(.cal-est[data-estado="corto"], .dw[data-tipo="fallo"] .dw-estado, .lp-est[data-tipo="fallo"]) {
   background: var(--fallo-relleno);
   color: var(--fallo-sobre);
 }
@@ -807,6 +807,13 @@
   font-size: 0.71875rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* «Terminó» y «Sigue 23:52»: con su ícono, tranquilos. */
+.lista .fila .pal[data-estado] {
+  display: inline-flex;
+  max-width: none;
+  align-items: center;
+  gap: var(--esp-1);
 }
 .lista .fila .pal.error,
 .lista .fila .pal[data-caido="murio"] {

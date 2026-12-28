@@ -1,8 +1,8 @@
-// La lista de chats en carpetas por proyecto. Arriba, «Calientes»: los proyectos con algo que te espera, corre o sigue tibio, con esos chats
-// siempre a la vista; abajo, «Demás proyectos». Plegar esconde sólo lo frío, y el encabezado dice si ahí adentro algo murió, te espera o está
+// La lista de chats en carpetas por proyecto. Arriba, «Calientes»: los proyectos con algo que te necesita, terminó, corre o sigue tibio, con esos
+// chats siempre a la vista; abajo, «Demás proyectos». Plegar esconde sólo lo frío, y el encabezado dice si ahí adentro algo murió, te necesita o está
 // para integrar. La lógica: `grupos-logica.ts`. Arrastrar (el encabezado ordena, un chat sobre otro proyecto se mueve): `arrastre.ts`.
 import { memo, useEffect, useId, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, CircleX, Clock, Flame, Folder, GitMerge, Hand, Zap } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleX, Folder, GitMerge, Hand, Zap } from "lucide-react";
 import { GENERAL } from "../datos/contrato";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -16,10 +16,11 @@ import { cacheAplica } from "../../electron/cache";
 import { pintorEdad } from "../tiempo";
 import type { Item, Rama } from "./arbol";
 import { CARPETAS } from "./arrastre";
-import { Estado, pintorReciente, Queda, textoQueda, Worker, Workers } from "./Calientes";
-import type { Caliente, EstadoCaliente } from "./calientes-logica";
+import { callaCompactando, Estado, pintorEstado, Queda, textoQueda, Worker, Workers } from "./Calientes";
+import type { Caliente } from "./calientes-logica";
 import { OTRAS } from "./claude-code";
 import { cuentaCorta } from "./cuenta";
+import { ICONO_ESTADO, PALABRA_ESTADO } from "./Espera";
 import { esLaAbierta, friasVisibles, ocultoDe, type Grupo } from "./grupos-logica";
 import { RenglonLider, RenglonSuelto } from "./ListaPlana";
 import { Fallidos, Iguales, SinTerminar } from "./SinTerminar";
@@ -239,7 +240,7 @@ const Vivo = memo(function Vivo({ c, elegida, plegada, mueve, workerAbierto, cur
   const angosto = useAngosto();
   const l = c.lider;
   const titulo = l.nombre || tr("lider.sesionJefe");
-  const pintor = useMemo(() => (c.estado === "reciente" ? pintorReciente(l.actividad) : null), [c.estado, l.actividad]);
+  const pintor = useMemo(() => pintorEstado(c.estado, l.actividad, l.sigueSolo?.cuando), [c.estado, l.actividad, l.sigueSolo?.cuando]);
   const celu = l.remota ? (
     <span className="celular" role="img" aria-label={tr("lider.celular")} data-tip={tr("lider.celular")}>
       <IcCelular size={14} strokeWidth={1.8} aria-hidden />
@@ -271,13 +272,11 @@ const Vivo = memo(function Vivo({ c, elegida, plegada, mueve, workerAbierto, cur
   );
 });
 
-const PALABRA: Record<EstadoCaliente, "hoja.teEspera" | "calientes.corriendo" | "calientes.tibio" | null> = { espera: "hoja.teEspera", corre: "calientes.corriendo", tibia: "calientes.tibio", reciente: null };
-
 /**
  * El chat en la computadora (boceto A): un renglón con estado, título y lo que le queda de caché. Con qué modelo y esfuerzo habla va en el
  * segundo renglón sólo del abierto; en los demás, en el globo (mouse y teclado) y para el lector de pantalla.
  */
-function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; titulo: string; elegida: boolean; pintor: ReturnType<typeof pintorReciente> | null; celu: ReactNode; alAbrir: (id: string) => void }) {
+function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; titulo: string; elegida: boolean; pintor: ReturnType<typeof pintorEstado>; celu: ReactNode; alAbrir: (id: string) => void }) {
   const l = c.lider;
   const maquinas = useMaquinas();
   const corre = c.estado === "corre";
@@ -286,15 +285,15 @@ function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; t
   }, [corre]);
   const marca = marcaModelo(l.modelo, l.effort);
   const modelo = marca ? [marca.nombre, marca.esfuerzo].filter(Boolean).join(" · ") : null;
-  const palabra = PALABRA[c.estado];
-  // Compactando: las hojas en el lugar del anillo y la palabra a la vista, como la tarjeta. Si te espera, manda eso.
-  const compacta = useCompactando(l.id) !== null && c.estado !== "espera";
+  const palabra = c.estado === "reciente" ? null : PALABRA_ESTADO[c.estado];
+  // Compactando: las hojas en el lugar del anillo y la palabra a la vista, como la tarjeta. Si necesita algo, se cortó o terminó, manda eso.
+  const compacta = useCompactando(l.id) !== null && !callaCompactando(c.estado);
   // El globo se arma al entrar, así el tiempo que dice es el de ahora.
   const ayuda = () => {
     const queda = l.cache_vence != null && cacheAplica(l.modelo) ? l.cache_vence - Math.floor(Date.now() / 1000) : 0;
     return [
       titulo,
-      compacta ? tr("hace.compactando") : palabra ? tr(palabra) : null,
+      compacta ? tr("hace.compactando") : c.estado === "sigue" ? pintor!(Date.now() / 1000).texto : palabra ? tr(palabra) : null,
       modelo,
       l.maquina ? tr("maquina.de", { maquina: nombreMaquina(maquinas, l.maquina) }) : null,
       queda > 0 ? `${tr("calientes.cache")}: ${textoQueda(queda)}` : null,
@@ -303,7 +302,7 @@ function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; t
   const alEntrar = ({ currentTarget }: { currentTarget: HTMLElement }) => {
     currentTarget.dataset.tip = ayuda();
   };
-  const Icono = c.estado === "espera" ? Hand : c.estado === "tibia" ? Flame : Clock;
+  const Icono = ICONO_ESTADO[c.estado];
   return (
     <button type="button" className="cal-abrir" data-renglon="" data-lider={l.id} aria-current={elegida ? "true" : undefined} data-tip={ayuda()} onPointerEnter={alEntrar} onFocus={alEntrar} onClick={() => alAbrir(l.id)}>
       <span className="cal-cuerpo">
@@ -315,8 +314,8 @@ function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; t
           {/* Lo que corre lo dice el anillo que gira; la palabra queda para el lector de pantalla. */}
           {compacta ? (
             <span className="cal-est" data-estado="corre" data-compactando>{tr("hace.compactando")}</span>
-          ) : c.estado === "reciente" ? (
-            <span className="cal-est" data-estado="reciente">{pintor ? <Reloj pintor={pintor} /> : null}</span>
+          ) : pintor ? (
+            <span className="cal-est" data-estado={c.estado}><Reloj pintor={pintor} /></span>
           ) : palabra ? (
             <span className={corre ? "sr-only" : "cal-est"} data-estado={c.estado}>{tr(palabra)}</span>
           ) : null}

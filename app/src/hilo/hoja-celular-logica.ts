@@ -69,10 +69,10 @@ export const toqueVale = (apoyo: number, aparecio: number): boolean => apoyo - a
 /** El que se estaba mirando sigue mientras exista, aunque lleguen otros: nada cambia bajo el dedo. Si se fue, el primero. */
 export const pedidoVigente = (claves: readonly string[], actual: string | null): string | null => (actual !== null && claves.includes(actual) ? actual : (claves[0] ?? null));
 
-/** Cuántos chats, sin contar el que se mira, tienen una pregunta o un permiso sin contestar. */
+/** Cuántos chats, sin contar el que se mira, no avanzan sin la persona: una pregunta o un permiso sin contestar, o se cortaron. */
 export function otrosEsperan(lideres: Iterable<Pick<Lider, "id" | "pide" | "espera" | "caido">>, id: string | null): number {
   let n = 0;
-  for (const l of lideres) if (l.id !== id && !l.caido && (l.pide || l.espera?.motivo === "pide")) n++;
+  for (const l of lideres) if (l.id !== id && !l.caido && (l.pide || (l.espera && l.espera.motivo !== "listo"))) n++;
   return n;
 }
 

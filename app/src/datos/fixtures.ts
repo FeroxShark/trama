@@ -7,7 +7,7 @@ import { BYTES_Q8_0, estimar, kvBytesPorToken, OPCIONES_DEFECTO, type Opciones }
 import type { EstadoLocales, LocalInfo } from "../../electron/locales";
 import type { EstadoVram, ResultadoLiberar } from "../../electron/vram";
 import { MODO } from "../modo";
-import type { Herramienta, Hilo, Lider, Mensaje, RespuestaHilo, RespuestaHilos, RespuestaLideres, Uso } from "./contrato";
+import type { EsperaLider, Herramienta, Hilo, Lider, Mensaje, RespuestaHilo, RespuestaHilos, RespuestaLideres, Uso } from "./contrato";
 
 const AHORA = Math.floor(Date.now() / 1000);
 const MIN = 60;
@@ -560,7 +560,9 @@ export const HILOS_ATENCION: RespuestaHilos = {
  * las dos letras en el círculo.
  */
 const deB = (id: string) => ({ jefe: `nombre-${id}`, jefe_id: `s-act-${id}` });
-export const CALIENTES_ABIERTO = "s-act-q4";
+/** `HILOS_VARIANTE=estados`: los datos de `LIDERES_ESTADOS`. */
+export const ESTADOS = MODO.variante?.includes("estados") === true;
+export const CALIENTES_ABIERTO = ESTADOS ? "s-act-e10" : "s-act-q4";
 export const CALIENTES_ABIERTO_ANTERIORES = "s-act-f2";
 export const LIDERES_CALIENTES: Lider[] = [
   deActivas("q1", "revisar-cobros", "atlas", { actividad: AHORA - 9 * MIN, cache_vence: AHORA + 47 * MIN + COLCHON, pide: true, espera: { motivo: "pide", desde: (AHORA - 14 * MIN) * 1000 }, effort: "high" }),
@@ -586,6 +588,38 @@ export const HILOS_CALIENTES: RespuestaHilos = {
     // Sin líder y de un motor sin dato de caché: corre, y no lleva calor.
     hilo({ id: "20261219-100404-92004", origen: "app", proyecto: "brote", tarea: "Medir el brillo con udevadm en el panel", estado: "trabajando", modelo: "gemini-4-hydrogen-high", effort: "medium", inicio: AHORA - 40, puesto: "4" }),
   ],
+};
+
+/**
+ * `calientes` y `lista-celular` con `HILOS_VARIANTE=estados`: los seis estados de un chat a la vista, con títulos del largo de los de verdad.
+ * En orden: uno que pide permiso y otro que preguntó en su mensaje, uno cortado, dos que terminaron, dos que corren (uno por su worker, con el
+ * turno terminado), uno que sigue solo a una hora y otro por una tarea de fondo, un tibio y un reciente. En «Demás proyectos», una pregunta ya
+ * vista y sin contestar, plegada. Todo inventado.
+ */
+const quieto = (motivo: EsperaLider["motivo"], min: number, p: Partial<Lider> = {}): Partial<Lider> => ({ origen: "app", effort: "high", actividad: AHORA - min * MIN, cache_vence: AHORA + (60 - min) * MIN + COLCHON, espera: { motivo, desde: (AHORA - min * MIN) * 1000 }, ...p });
+/** La próxima vez que sean las `h:m`. */
+const alas = (h: number, m: number) => {
+  const hoy = new Date().setHours(h, m, 0, 0);
+  return hoy > Date.now() ? hoy : hoy + 24 * HORA * 1000;
+};
+export const LIDERES_ESTADOS: Lider[] = [
+  deActivas("e1", "Fotos nuevas para la carta de otoño", "vivero", quieto("pide", 6, { pide: true })),
+  deActivas("e2", "Elegir el nombre de la feria de plantas", "vivero", quieto("pregunta", 21, { modelo: "claude-sonnet-5-5" })),
+  deActivas("e3", "Pasar los turnos viejos a la planilla", "turnos", quieto("corto", 14)),
+  deActivas("e4", "Recordatorio dos días antes del turno", "turnos", quieto("listo", 33)),
+  deActivas("e5", "Lista de compras por temporada", "recetas", quieto("listo", 9, { modelo: "claude-fable-5-2" })),
+  deActivas("e6", "Buscador por ingrediente", "recetas", { origen: "app", effort: "high", actividad: AHORA - 40, cache_vence: AHORA + 58 * MIN + COLCHON, ocupado: true }),
+  deActivas("e7", "Mapa de las paradas del colectivo", "taller", quieto("listo", 4)),
+  deActivas("e8", "Revisar los precios cada noche", "taller", { origen: "app", effort: "high", actividad: AHORA - 25 * MIN, cache_vence: AHORA + 34 * MIN + COLCHON, sigueSolo: { que: "hora", cuando: alas(23, 52) } }),
+  deActivas("e9", "Copiar las fotos de 2025", "taller", { origen: "app", effort: "high", actividad: AHORA - 12 * MIN, cache_vence: AHORA + 47 * MIN + COLCHON, sigueSolo: { que: "fondo" } }),
+  deActivas("e10", "Presupuesto de la mudanza", "casa", { origen: "app", effort: "high", actividad: AHORA - 18 * MIN, cache_vence: AHORA + 41 * MIN + COLCHON }),
+  deActivas("e11", "Clases de guitarra", "casa", { modelo: "codex:gpt-6.2-sol", actividad: AHORA - 7 * MIN, cache_vence: null }),
+  deActivas("e12", "Ordenar los libros por autor", "libros", { origen: "app", actividad: AHORA - 5 * HORA, pide: true }),
+  deActivas("e13", "Carteles de la feria", "apuntes", { origen: "app", actividad: AHORA - 9 * HORA }),
+];
+export const HILOS_ESTADOS: RespuestaHilos = {
+  version: 1,
+  hilos: [hilo({ id: "20261227-100101-96001", jefe: "Mapa de las paradas del colectivo", jefe_id: "s-act-e7", proyecto: "taller", tarea: "Bajar los recorridos", titulo: "Bajar los recorridos", estado: "trabajando", effort: "high", inicio: AHORA - 3 * MIN, puesto: "1" })],
 };
 
 /**

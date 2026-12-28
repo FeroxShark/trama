@@ -262,7 +262,7 @@ export function MenuProyecto({ id, ancla, nombre, cuenta, chats, estilo, alCerra
   );
 }
 
-const SENAL = { fallo: "estado.fallo", espera: "hoja.teEspera", integrar: "riel.res.integrar" } as const;
+const SENAL = { fallo: "estado.fallo", espera: "estado.decision", integrar: "riel.res.integrar" } as const;
 
 function Chat({ c, alAbrir }: { c: ChatMenu; alAbrir: (c: ChatMenu) => void }) {
   const marca = marcaModelo(c.modelo, c.effort);

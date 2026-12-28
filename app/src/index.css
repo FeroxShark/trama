@@ -678,8 +678,8 @@ img.logo-carpeta {
 .lider[data-caido="murio"] .s {
   color: var(--rojo);
 }
-/* Te espera (electron/espera.ts): terminó su turno o pide un permiso y el usuario es quien sigue. Ámbar, el acento de "Te necesita",
-   sin animación: es un estado, no algo que corre. La corona se pinta igual para que se vea con la barra angosta. */
+/* Qué le pasa a un chat que dejó de responder (`ChipEspera`): necesita una respuesta (ámbar, el acento de "Te necesita"), se cortó (coral) o
+   terminó (gris). Sin animación: es un estado, no algo que corre. La corona se pinta igual para que se vea con la barra angosta. */
 .te-espera {
   display: inline-flex;
   flex: none;
@@ -708,6 +708,15 @@ img.logo-carpeta {
 }
 .corona[data-espera] {
   color: var(--ambar);
+}
+.te-espera[data-espera="corto"] {
+  color: var(--fallo-texto);
+}
+.te-espera[data-espera="listo"] {
+  color: var(--texto-2);
+}
+.te-espera:is([data-espera="corto"], [data-espera="listo"]) i {
+  background: currentColor;
 }
 .migas .te-espera {
   font-size: var(--letra-4);

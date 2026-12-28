@@ -1,7 +1,7 @@
 // La lógica de la lista con riel, sin React: qué marca lleva cada proyecto en la lista, qué queda a la vista con
 // los filtros, cómo se resalta lo buscado y cómo se cuenta. Pura: lo prueba `tests/riel.test.ts`.
 import { dondeSeVe } from "../../electron/reemplazos.ts";
-import { atencionItem, compararLideres, liderEspera, normal, type Arbol, type Atencion, type Carpeta, type Item, type Rama } from "./arbol.ts";
+import { atencionItem, compararLideres, liderNecesita, normal, type Arbol, type Atencion, type Carpeta, type Item, type Rama } from "./arbol.ts";
 import { modoOrden, ORDEN0, prioridadPrendida } from "./orden.ts";
 import type { Orden } from "../datos/contrato.ts";
 import type { Recientes } from "./recientes.ts";
@@ -30,7 +30,7 @@ export function aRiel(a: Arbol, resueltos?: ReadonlySet<string>): Arbol {
 export function atencionCarpeta(c: Carpeta, resueltos?: ReadonlySet<string>): Atencion | null {
   let pide = false;
   for (const r of ramasDe(c)) {
-    if (r.lider && liderEspera(r.lider)) pide = true;
+    if (r.lider && liderNecesita(r.lider)) pide = true;
     for (const it of [...r.vivas, ...r.viejas]) {
       const at = atencionItem(it, resueltos);
       if (at === "fallo") return "fallo";

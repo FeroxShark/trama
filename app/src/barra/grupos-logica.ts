@@ -2,8 +2,8 @@
 // vista y el resto detrás de «N más». Qué grupos hay, en qué orden, qué queda escondido al plegar y qué recorre el teclado.
 // Pura: la prueba `tests/grupos-logica.test.ts`.
 import { GENERAL } from "../datos/contrato.ts";
-import { atencionItem, liderEspera, type Item, type Rama } from "./arbol.ts";
-import { workersRecorribles, type Caliente, type Suelto } from "./calientes-logica.ts";
+import { atencionItem, liderNecesita, type Item, type Rama } from "./arbol.ts";
+import { necesitaAlgo, workersRecorribles, type Caliente, type Suelto } from "./calientes-logica.ts";
 import type { EntradaFirma } from "./deslizar-chats-logica.ts";
 import type { EntradaPlana } from "./lista-plana-logica.ts";
 import { porManual } from "./orden.ts";
@@ -32,10 +32,15 @@ type Entrada = {
   otros?: (proyecto: string) => number;
   /** Cuántos no terminaron (`sin-terminar.ts`): un proyecto con sólo eso también se ve. */
   noTerminados?: (proyecto: string) => number;
+  /** Lo que ya se contestó o se vio y no cuenta como pendiente (`atencion-vigente.ts`). */
+  resueltos?: ReadonlySet<string>;
 };
 
-/** Los proyectos con algo caliente (por urgencia de su primer chat) y los demás. Lo puesto a mano manda en las dos partes; el home, primero. */
-export function armarGrupos({ calientes, sueltos, frias, proyectos, manual = [], lideres = {}, otros = () => 0, noTerminados = () => 0 }: Entrada): { vivos: Grupo[]; demas: Grupo[] } {
+/**
+ * Los proyectos con algo caliente (por urgencia de su primer chat) y los demás. En cada parte van arriba de todos los que tienen un chat que no
+ * avanza sin la persona, aunque haya un orden puesto a mano; entre ellos, y en el resto, manda lo puesto a mano, con el home primero.
+ */
+export function armarGrupos({ calientes, sueltos, frias, proyectos, manual = [], lideres = {}, otros = () => 0, noTerminados = () => 0, resueltos }: Entrada): { vivos: Grupo[]; demas: Grupo[] } {
   const grupos = new Map<string, Grupo>();
   const de = (p: string) => grupos.get(p) ?? grupos.set(p, { proyecto: p, calientes: [], sueltos: [], frias: [], otros: otros(p), ...(noTerminados(p) ? { noTerminados: noTerminados(p) } : null) }).get(p)!;
   for (const c of calientes) de(c.proyecto).calientes.push(c);
@@ -49,11 +54,13 @@ export function armarGrupos({ calientes, sueltos, frias, proyectos, manual = [],
   const defecto = new Map([...vivos, ...demas.sort((a, b) => (lugar.get(a.proyecto) ?? Infinity) - (lugar.get(b.proyecto) ?? Infinity))].map((g, i) => [g, i]));
   const comparar = porManual(manual, (g: Grupo) => g.proyecto, (a, b) => defecto.get(a)! - defecto.get(b)!);
   const conCasa = (a: Grupo, b: Grupo) => (manual.length ? Number(b.proyecto === GENERAL) - Number(a.proyecto === GENERAL) : 0) || comparar(a, b);
+  const urgen = new Set([...grupos.values()].filter((g) => urge(g, resueltos)));
+  const porUrgencia = (a: Grupo, b: Grupo) => Number(urgen.has(b)) - Number(urgen.has(a)) || conCasa(a, b);
   for (const g of grupos.values()) {
     const antes = new Map(g.frias.map((e, i) => [e, i]));
     g.frias.sort(porManual(lideres[g.proyecto], (e: EntradaPlana) => e.rama.lider?.id ?? e.clave, (a, b) => antes.get(a)! - antes.get(b)!));
   }
-  return { vivos: vivos.sort(conCasa), demas: demas.sort(conCasa) };
+  return { vivos: vivos.sort(porUrgencia), demas: demas.sort(porUrgencia) };
 }
 
 /** ¿Está abierto a la derecha este chat o uno de sus workers? `activa`: el id de un worker o `lider:<sid>`. */
@@ -69,8 +76,7 @@ export function ocultoDe(frias: readonly EntradaPlana[], { resueltos, integrar }
   const out: Oculto = { murieron: 0, fallaron: 0, esperan: 0, integrar: 0 };
   for (const { rama: r } of frias) {
     if (r.lider?.caido === "murio") out.murieron++;
-    // `pide` sigue prendido aunque la pregunta ya se haya visto: plegada, la carpeta no puede callar que falta contestarla.
-    if (r.lider && (liderEspera(r.lider) || (r.lider.pide && !r.lider.ocupado && !r.lider.caido))) out.esperan++;
+    if (r.lider && liderNecesita(r.lider)) out.esperan++;
     for (const it of [...r.vivas, ...r.viejas]) {
       const at = atencionItem(it, resueltos);
       if (at === "fallo") it.estado === "murio" ? out.murieron++ : out.fallaron++;
@@ -80,6 +86,11 @@ export function ocultoDe(frias: readonly EntradaPlana[], { resueltos, integrar }
   }
   return out;
 }
+
+const NADA: ReadonlySet<string> = new Set();
+/** ¿Tiene algo que no avanza sin la persona? Un chat que pregunta o se cortó, o un worker que pide decidir; también si quedó plegado. */
+const urge = (g: Grupo, resueltos?: ReadonlySet<string>): boolean =>
+  g.calientes.some((c) => necesitaAlgo(c.estado)) || g.sueltos.some((s) => s.estado === "espera") || ocultoDe(g.frias, { resueltos, integrar: NADA }).esperan > 0;
 
 /** Los workers que recorre el teclado, en el orden en que se dibujan. */
 export function filasDeGrupos(

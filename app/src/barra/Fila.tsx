@@ -8,7 +8,8 @@ import { comoSettle, type Estado, type Hilo, type Lider } from "../datos/contrat
 import { MODO } from "../modo";
 import { cuando as cuandoEpoch, pintorCache, pintorDura, pintorEdad } from "../tiempo";
 import { cacheAplica, cacheSinTtlDe } from "../../electron/cache";
-import { atencionItem, errorCorto, fin, liderEspera, type Atencion, type Como, type Salida } from "./arbol";
+import { atencionItem, errorCorto, estadoLider, fin, type Atencion, type Como, type Salida } from "./arbol";
+import { AYUDA_ESPERA, ICONO_ESTADO, PALABRA_ESTADO, pintorSigue } from "./Espera";
 import { ficha } from "./ficha";
 import { Glifo, glifoDe } from "./Glifo";
 import { latir } from "./latido";
@@ -524,7 +525,11 @@ export const FilaLider = memo(function FilaLider({
   const duraCompacta = useMemo(() => (compacta !== null ? pintorDura(compacta) : null), [compacta]);
   const corre = !l.caido && (l.ocupado || vivos > 0 || (l.subagentes ?? 0) > 0);
   const estado = l.caido === "murio" ? "murio" : l.caido ? "cerrado" : l.ocupado || (l.subagentes ?? 0) > 0 ? "responde" : vivos > 0 ? "dirige" : "quieto";
-  const espera = liderEspera(l) ? l.espera : null;
+  // Lo que hay que decir de él: necesita una respuesta, se cortó, terminó o sigue solo. Lo que corre lo dice la corona.
+  const dice = estadoLider(l, vivos);
+  const espera = dice === "corre" ? null : dice;
+  const Icono = espera ? ICONO_ESTADO[espera] : null;
+  const pintor = useMemo(() => (espera === "sigue" ? pintorSigue(l.sigueSolo?.cuando) : null), [espera, l.sigueSolo?.cuando]);
 
   return (
     <div className="lw">
@@ -537,7 +542,7 @@ export const FilaLider = memo(function FilaLider({
         data-lider={l.id}
         data-caido={l.caido}
         data-calmo={!corre && !atencion ? "" : undefined}
-        data-espera-tu={espera ? "" : undefined}
+        data-espera-tu={espera === "espera" ? "" : undefined}
         data-atencion={atencion ?? undefined}
         onClick={() => alAbrir(l.id)}
       >
@@ -563,9 +568,10 @@ export const FilaLider = memo(function FilaLider({
           <CacheSinTtl modelo={l.modelo} />
         ) : null}
         {l.subagentes ? <ChipSubagentes n={l.subagentes} clave={l.id} corto /> : null}
-        {espera ? (
-          <span className="chip-at" data-at="decision" data-tip={tr(espera.motivo === "pide" ? "espera.pide" : "espera.listo")}>
-            {tr("barra.chipEspera")}
+        {Icono && (espera === "espera" || espera === "corto") ? (
+          <span className="chip-at" data-at={espera === "espera" ? "decision" : "fallo"} data-tip={tr(AYUDA_ESPERA[espera === "corto" ? "corto" : (l.espera?.motivo ?? "pide")])}>
+            <Icono size={12} strokeWidth={2.4} aria-hidden="true" />
+            {tr(PALABRA_ESTADO[espera])}
           </span>
         ) : atencion === "fallo" ? (
           <span className="chip-at" data-at="fallo">
@@ -577,12 +583,17 @@ export const FilaLider = memo(function FilaLider({
           </span>
         ) : compacta !== null ? (
           <span className="pal">{tr("barra.compactando")}</span>
+        ) : Icono && espera ? (
+          <span className="pal" data-estado={espera} data-tip={tr(espera === "sigue" ? "calientes.sigueTip" : "espera.listo")}>
+            <Icono size={12} strokeWidth={2} aria-hidden="true" />
+            {pintor ? <Reloj pintor={pintor} /> : tr("calientes.listo")}
+          </span>
         ) : marca ? (
           <span className="pal" data-caido={l.caido}>
             {marca}
           </span>
         ) : null}
-        {/* El modelo, en el tooltip del tiempo: ya no hay segunda línea. Si te espera, mandan la palabra y el rayito: el tiempo no entra al lado. */}
+        {/* El modelo, en el tooltip del tiempo: ya no hay segunda línea. Con una palabra de estado, mandan ella y el rayito: el tiempo no entra al lado. */}
         {espera ? null : duraCompacta ? <Reloj pintor={duraCompacta} className="cuando" /> : <TiempoFila sid={l.id} quieto={<Reloj pintor={cuando} className="cuando" data-tip={l.titulo || undefined} />} />}
       </button>
       {/* Quieto, Settle (a uno de la app también lo cierra); respondiendo, Cerrar líder (sólo los de la app). */}

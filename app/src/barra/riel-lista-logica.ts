@@ -1,7 +1,7 @@
 // La lista del riel (tablero #2964, variante «filas y columnas»), sin React: el estado en palabras de cada proyecto, el resumen de arriba
 // (Te necesita, Corriendo, Para integrar) con su cuenta y su filtro, el modo ancho o angosto que se recuerda, y las columnas de uso de
 // cada motor. Pura: lo prueba `tests/riel-lista.test.ts`.
-import { activo, atencionItem, claveDormidos, claveEspera, dejoRama, fin, liderEspera, terminadosVisibles, type Arbol, type Atencion, type Carpeta, type Item, type Rama } from "./arbol.ts";
+import { activo, atencionItem, claveDormidos, claveEspera, dejoRama, fin, liderNecesita, terminadosVisibles, type Arbol, type Atencion, type Carpeta, type Item, type Rama } from "./arbol.ts";
 import { cerrado } from "../datos/contrato.ts";
 import { vigenciaEnReposo } from "./activas.ts";
 import { enMarcha } from "./riel-logica.ts";
@@ -74,7 +74,8 @@ export const RESUMENES: readonly Resumen[] = ["necesita", "corriendo", "integrar
 export type Contexto = { resueltos?: ReadonlySet<string>; integrar: ReadonlySet<string> };
 
 /**
- * Cuántos hay de cada cosa, contando hilos (líderes y workers): «Te necesita» es lo que falló más lo que espera una respuesta,
+ * Cuántos hay de cada cosa, contando hilos (líderes y workers): «Te necesita» es lo que falló, lo que se cortó y lo que espera una respuesta
+ * (un chat que terminó no suma),
  * «Corriendo» lo que trabaja ahora y «Para integrar» las ramas que quedaron.
  */
 export function contarResumen(carpetas: readonly Carpeta[], { resueltos, integrar }: Contexto): Record<Resumen, number> {
@@ -83,7 +84,7 @@ export function contarResumen(carpetas: readonly Carpeta[], { resueltos, integra
   for (const c of carpetas) {
     corriendo += enMarcha(c);
     for (const r of ramasDe(c)) {
-      if (r.lider && liderEspera(r.lider)) necesita++;
+      if (r.lider && liderNecesita(r.lider)) necesita++;
       necesita += itemsDe(r).filter((it) => atencionItem(it, resueltos)).length;
     }
   }
@@ -119,7 +120,7 @@ export function filtrarResumen(a: Arbol, ver: Resumen | null, { resueltos, integ
   if (!ver) return a;
   const cumple = (it: Item) =>
     ver === "necesita" ? !!atencionItem(it, resueltos) : ver === "corriendo" ? it.estado === "trabajando" && !it.h.en_cola : integrar.has(it.h.id);
-  const lider = (r: Rama) => (ver === "necesita" ? !!r.lider && liderEspera(r.lider) : ver === "corriendo" ? liderCorre(r) : false);
+  const lider = (r: Rama) => (ver === "necesita" ? !!r.lider && liderNecesita(r.lider) : ver === "corriendo" ? liderCorre(r) : false);
   const lista = (rs: Rama[]) =>
     rs.flatMap((r) => {
       const vivas = itemsDe(r).filter(cumple);
@@ -173,7 +174,7 @@ export function fichasRiel(
     const de = (t: Atencion) => items.filter((it) => atencionItem(it, ctx.resueltos) === t).sort((a, b) => fin(b.h) - fin(a.h));
     const fallos = de("fallo");
     const deciden = de("decision");
-    const esperan = ramas.filter((r) => r.lider && liderEspera(r.lider));
+    const esperan = ramas.filter((r) => r.lider && liderNecesita(r.lider));
     const corriendo = enMarcha(c);
     const corren = items.filter((it) => it.estado === "trabajando" && !it.h.en_cola);
     const lideres = ramas.filter(liderCorre);

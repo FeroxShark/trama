@@ -1,14 +1,14 @@
 // El renglón de un chat frío en la lista por proyecto (`ListaGrupos.tsx`): el de un líder y el de un chat sin líder. Los botones conservan las
 // señales de teclado, menú y edición de siempre (`data-lider`, `wbtn`, `data-titulo`).
 import { memo, useMemo, type ReactNode } from "react";
-import { CircleQuestionMark, CircleX, GitMerge } from "lucide-react";
+import { CircleQuestionMark, CircleX, GitMerge, Hand } from "lucide-react";
 import { useAngosto } from "../angosto";
 import type { Lider } from "../datos/contrato";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { pintorEdad } from "../tiempo";
-import { atencionItem, fin, type Item } from "./arbol";
+import { atencionItem, estadoLider, fin, type Item } from "./arbol";
 import { IcCelular } from "../ui/iconos";
 import { esfuerzoDe } from "./esfuerzo";
 import { globoWorker } from "./DetalleWorker";
@@ -32,7 +32,7 @@ function Renglon({ titulo, nuevo, estado, marca, cuando, maquina }: { titulo: st
 
 const paraIntegrar = () => <span className="lp-est" data-tipo="integrar"><GitMerge size={14} strokeWidth={2} aria-hidden="true" />{tr("riel.res.integrar")}</span>;
 
-/** El de un líder. Sin proceso (`caido`), la palabra de por qué; quieto, nada. */
+/** El de un líder. Sin proceso (`caido`), la palabra de por qué; con una pregunta ya vista y sin contestar, lo dice; quieto, nada. */
 export const RenglonLider = memo(function RenglonLider({ l, integrar, nombre, elegido, alAbrir, acciones }: { l: Lider; integrar: boolean; nombre: string; elegido: boolean; alAbrir: (id: string) => void; acciones: ReactNode }) {
   useIdioma();
   const cuando = useMemo(() => pintorEdad(l.actividad), [l.actividad]);
@@ -46,7 +46,7 @@ export const RenglonLider = memo(function RenglonLider({ l, integrar, nombre, el
   return (
     <div className={elegido ? "lp-chat isla-elegida" : "lp-chat"}>
       <button type="button" className="lp-abrir" data-lider={l.id} data-caido={l.caido} data-tip={tip} aria-current={elegido ? "true" : undefined} onClick={() => alAbrir(l.id)}>
-        <Renglon titulo={titulo} maquina={l.maquina} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{l.caido === "murio" ? <CircleX size={14} strokeWidth={2} aria-hidden="true" /> : null}{palabra}</span> : compacta ? <span className="lp-est" data-compactando=""><Hojas chica />{tr("hace.compactando")}</span> : integrar ? paraIntegrar() : null} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} cuando={cuando} />
+        <Renglon titulo={titulo} maquina={l.maquina} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{l.caido === "murio" ? <CircleX size={14} strokeWidth={2} aria-hidden="true" /> : null}{palabra}</span> : estadoLider(l) === "espera" ? <span className="lp-est" data-tipo="decision"><Hand size={14} strokeWidth={2} aria-hidden="true" />{tr("calientes.pide")}</span> : compacta ? <span className="lp-est" data-compactando=""><Hojas chica />{tr("hace.compactando")}</span> : integrar ? paraIntegrar() : null} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} cuando={cuando} />
         {detalle ? <span className="lp-r2"><MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" tip={false} /></span> : null}
       </button>
       {acciones}

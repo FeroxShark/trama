@@ -109,13 +109,15 @@ import {
   settleadosDe,
   settleLider,
   settleWorker,
-  liderEspera,
+  estadoLider,
   visiblesDe,
   ACTIVAS,
   type Arbol as DatosArbol,
+  type Atencion,
   type Carpeta as DatosCarpeta,
   type Como,
   type Destino,
+  type EstadoLider,
   type Item,
   type Lugar,
   type Rama,
@@ -1004,8 +1006,9 @@ export function Barra() {
       calientes, sueltos, frias: entradasPlana, proyectos, manual: nombres.orden.carpetas, lideres: nombres.orden.lideres,
       otros: verVigente ? undefined : (p) => (porCarpetaCC.get(p)?.length ?? 0) + (archivados.get(p)?.length ?? 0),
       noTerminados: verVigente ? undefined : (p) => apartados.porProyecto.get(p)?.length ?? 0,
+      resueltos: resueltosParaFilas,
     });
-  }, [plano, bandeja, porNombre, nombreDeTira, calientes, sueltos, entradasPlana, nombres.orden, verVigente, porCarpetaCC, archivados, apartados]);
+  }, [plano, bandeja, porNombre, nombreDeTira, calientes, sueltos, entradasPlana, nombres.orden, verVigente, porCarpetaCC, archivados, apartados, resueltosParaFilas]);
   const grupoAbierto = (p: string) => !!verVigente || aperturas.get(claveGrupo(p)) === true;
   const ordenDibujado = [...vivos, ...demas].map((g) => g.proyecto);
   const manual = hayOrdenManual(nombres.orden);
@@ -2845,7 +2848,7 @@ export function Barra() {
   useEffect(() => alPedirChat(() => volverAlChat.current()), []);
   // «Qué cambió» se abre sola al entrar, con todo cargado, salvo que algo esté esperando a la persona.
   const hayPedido = useRef(false);
-  hayPedido.current = lideres.some((l) => !l.caido && (l.pide || l.espera?.motivo === "pide"));
+  hayPedido.current = lideres.some((l) => !l.caido && (l.pide || l.espera?.motivo === "pide" || l.espera?.motivo === "pregunta"));
   const cargado = listosLideres && hilos !== null;
   useEffect(() => {
     if (cargado) void entrarQueCambio(() => hayPedido.current);
@@ -3759,6 +3762,9 @@ export function Carpeta({
   );
 }
 
+/** El color de la fila de un chat según su estado: amarillo si necesita una respuesta, coral si se cortó. */
+const ATENCION_LIDER: Partial<Record<EstadoLider, Atencion>> = { espera: "decision", corto: "fallo" };
+
 /** Cuántos trabajan en el proyecto: el ícono de «Corriendo» y el número, en su color. La frase entera, al pasar y para el lector. */
 function EnMarcha({ n }: { n: number }) {
   const frase = tr("barra.enMarcha", { n });
@@ -3848,8 +3854,8 @@ function Arbol({ ref, r, grupo, activo, alAbrirLider, alCerrarLider, alSettleLid
           l={r.lider}
           activa={activo}
           settle={settleDe(r)}
-          // Sus workers a la vista dicen lo suyo: el líder sólo resalta si te espera él.
-          atencion={liderEspera(r.lider) ? "decision" : null}
+          // Sus workers a la vista dicen lo suyo: el líder sólo resalta si te necesita él.
+          atencion={ATENCION_LIDER[estadoLider(r.lider) ?? "corre"] ?? null}
           vivos={vivos}
           alAbrir={alAbrirLider}
           alCerrar={alCerrarLider}

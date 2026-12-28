@@ -180,7 +180,7 @@
 .cal-est svg {
   flex: none;
 }
-/* Lo que te espera: la mano, la palabra y una pastilla ámbar. */
+/* Lo que necesita una respuesta: la mano, la palabra y una pastilla ámbar. Es lo único en amarillo. */
 .cal-est[data-estado="espera"] {
   padding: var(--esp-0-5) var(--esp-1-5);
   border-radius: var(--r-cap);
@@ -189,11 +189,16 @@
   font-size: var(--letra-4);
   font-weight: 650;
 }
-.cal-est[data-estado="corre"] {
+/* Lo que se cortó: coral, sin pastilla. Lo que terminó o corre queda tranquilo. */
+.cal-est[data-estado="corto"] {
+  color: var(--fallo-texto);
+  font-weight: 600;
+}
+.cal-est:is([data-estado="corre"], [data-estado="listo"]) {
   color: var(--texto-2);
 }
 
-/* En una columna muy angosta, el anillo sigue indicando que corre. La mano siempre conserva «Te necesita». */
+/* En una columna muy angosta, el anillo sigue indicando que corre. La mano siempre conserva su palabra. */
 @container cal-cuerpo (max-width: 10rem) {
   .cal-est[data-estado="corre"] .cal-est-t {
     position: absolute;
@@ -493,7 +498,7 @@
   content: "";
   pointer-events: none;
 }
-/* Lo que te espera: el canto ámbar de 4 px, además de la mano y la palabra. Es el único canto de color de la lista. */
+/* Lo que necesita una respuesta: el canto ámbar de 4 px, además de la mano y la palabra. Es el único canto de color de la lista. */
 .cal-isla[data-estado="espera"] {
   border-inline-start: 0.25rem solid var(--aviso);
 }

@@ -67,9 +67,9 @@ const cuandoDe = (l: Lider): number => (l.espera ? l.espera.desde : l.actividad 
 
 /** Qué paso es el líder, o `null` si no entra: sigue trabajando, se cerró sin fallar o no espera ni falló. */
 export function tipoDe(l: Lider, preguntas: readonly Tarjeta[]): TipoPaso | null {
-  if (l.caido === "murio") return "fallo";
+  if (l.caido === "murio" || (!l.caido && !l.ocupado && l.espera?.motivo === "corto")) return "fallo";
   if (l.caido || l.ocupado) return null;
-  if (preguntas.length || l.espera?.motivo === "pide") return "pregunta";
+  if (preguntas.length || l.espera?.motivo === "pide" || l.espera?.motivo === "pregunta") return "pregunta";
   if (l.espera?.motivo === "listo") return "termino";
   return null;
 }

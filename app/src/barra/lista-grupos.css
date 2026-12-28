@@ -370,8 +370,11 @@
     place-items: center;
     color: var(--texto-3);
   }
-  .gl-glifo[data-estado="corre"] {
+  .gl-glifo:is([data-estado="corre"], [data-estado="listo"]) {
     color: var(--texto-2);
+  }
+  .gl-glifo[data-estado="corto"] {
+    color: var(--fallo-texto);
   }
   .gl-glifo[data-estado="espera"] {
     color: var(--decision-texto);

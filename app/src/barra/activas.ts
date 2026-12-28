@@ -2,9 +2,9 @@
 // que ir a buscarlo entre las carpetas. Puro: lo prueba `tests/barra-orden.test.ts`.
 //
 // Un líder está caliente (en este orden de prioridad, `Calor`) si:
-//   0  te necesita: pide un permiso o una pregunta, o terminó su turno y no lo viste (`Lider.pide` / `espera`);
+//   0  te necesita, se cortó, o terminó su turno y no lo viste (`Lider.pide` / `espera`);
 //   1  corre un turno ahora (`ocupado`);
-//   2  tiene workers vivos (trabajando, trabados o en cola) o subagentes corriendo;
+//   2  tiene workers vivos (trabajando, trabados o en cola) o subagentes corriendo, o retoma solo más tarde (`sigueSolo`);
 //   3  tiene el caché caliente o, si el motor no informa vencimiento, tuvo actividad en la última hora.
 // Uno sin proceso (`caido`) nunca lo está. Mientras está caliente vive sólo en "Activas" (no se repite en su
 // proyecto); al enfriarse vuelve a su lugar de siempre, el que le dio el usuario arrastrando (`orden.ts`).
@@ -29,7 +29,7 @@ export const FOTO0: Foto = { lideres: new Map(), carpetas: new Set() };
 /** Lo que hace falta saber de un worker para decidir si su proyecto flota. */
 export type Trabajador = { jefe_id: string | null; proyecto: string; vivo: boolean };
 
-type DeLider = Pick<Lider, "id" | "espera" | "pide" | "ocupado" | "cache_vence" | "caido" | "actividad" | "subagentes"> & { modelo?: string | null };
+type DeLider = Pick<Lider, "id" | "espera" | "pide" | "ocupado" | "cache_vence" | "caido" | "actividad" | "subagentes" | "sigueSolo"> & { modelo?: string | null };
 
 type EnReposo = Pick<DeLider, "cache_vence" | "caido" | "modelo"> & { actividad?: number };
 
@@ -50,11 +50,11 @@ export const workerVivo = (h: { estado: string; en_cola?: boolean; espera_cupo?:
   typeof h.espera_cupo !== "number" && (h.estado === "trabajando" || h.estado === "colgado" || !!h.en_cola);
 
 /** El calor de un líder, o `null` si está frío. `trabajan`: cuántos workers suyos están vivos. */
-export function calorLider(l: EnReposo & Pick<DeLider, "espera" | "pide" | "ocupado" | "subagentes">, trabajan: number, ahora: number): Calor | null {
+export function calorLider(l: EnReposo & Pick<DeLider, "espera" | "pide" | "ocupado" | "subagentes" | "sigueSolo">, trabajan: number, ahora: number): Calor | null {
   if (l.caido) return null;
   if (l.espera || l.pide) return 0;
   if (l.ocupado) return 1;
-  if (trabajan > 0 || (l.subagentes ?? 0) > 0) return 2;
+  if (trabajan > 0 || (l.subagentes ?? 0) > 0 || l.sigueSolo) return 2;
   return vigenciaEnReposo(l, ahora) ? 3 : null;
 }
 

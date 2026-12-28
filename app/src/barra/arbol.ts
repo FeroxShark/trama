@@ -171,8 +171,7 @@ export const aLaVista = (it: Item, conLider: boolean): boolean => activo(it) || 
 
 /**
  * Lo que pide atención en la lista (rediseño 0.4): un worker que falló (no lo frenó a propósito `pa --parar`) o que pide una
- * decisión, y un líder que terminó su turno o pide un permiso y espera la respuesta (`Lider.espera`). El resto (corriendo, terminó)
- * queda calmo.
+ * decisión, y un líder que pide o pregunta algo o que se cortó (`liderNecesita`). El resto (corriendo, terminó) queda calmo.
  */
 export type Atencion = "fallo" | "decision";
 
@@ -190,8 +189,35 @@ export const esFallo = (it: Item, ahora: number = Math.floor(Date.now() / 1000))
 export const atencionItem = (it: Item, resueltos?: ReadonlySet<string>, ahora?: number): Atencion | null =>
   resueltos?.has(it.h.id) ? null : esFallo(it, ahora) ? "fallo" : it.estado === "decision" ? "decision" : null;
 
-/** El líder espera tu respuesta: terminó su turno o pide algo (no cuenta si responde ni si no tiene proceso). */
-export const liderEspera = (l: Lider) => !!l.espera && !l.ocupado && !l.caido;
+/**
+ * Qué le pasa a un chat, de lo más urgente a lo menos: `espera` (necesita una respuesta), `corto` (se cortó y no sigue solo), `corre`, `listo`
+ * (terminó y no necesita nada) y `sigue` (retoma solo). `null`: quieto, sin nada que decir, o sin proceso.
+ */
+export type EstadoLider = "espera" | "corto" | "listo" | "corre" | "sigue";
+
+type ParaEstado = Pick<Lider, "ocupado" | "caido" | "espera" | "pide" | "sigueSolo" | "subagentes">;
+
+/** `vivos`: cuántos workers suyos siguen en marcha. Con alguno, un turno terminado no es «Terminó»: el chat retoma cuando le contesten. */
+export function estadoLider(l: ParaEstado, vivos = 0): EstadoLider | null {
+  if (l.caido) return null;
+  const motivo = l.espera?.motivo;
+  // Un permiso frena el turno por la mitad: hace falta la persona aunque el chat figure respondiendo. Lo demás se apaga al volver a responder.
+  if (motivo === "pide") return "espera";
+  if (!l.ocupado) {
+    // `pide` sigue prendido aunque la pregunta ya se haya visto: falta contestarla.
+    if (motivo === "pregunta" || l.pide) return "espera";
+    if (motivo === "corto") return "corto";
+  }
+  if (l.ocupado || (l.subagentes ?? 0) > 0 || vivos > 0) return "corre";
+  if (l.sigueSolo) return "sigue";
+  return motivo === "listo" ? "listo" : null;
+}
+
+/** El chat no avanza sin la persona: pide o pregunta algo, o se cortó. Es lo único que cuentan «Te necesita» y sus números. */
+export const liderNecesita = (l: ParaEstado): boolean => {
+  const e = estadoLider(l);
+  return e === "espera" || e === "corto";
+};
 
 /** Adónde lleva tocar un chip de resumen: el líder o worker, y qué hay que abrir para verlo (carpetas y pliegues). */
 export type Destino = {
@@ -212,7 +238,7 @@ export function pendientes(a: Arbol, resueltos?: ReadonlySet<string>): Pendiente
   const vistos = new Set<string>();
   const ver = (r: Rama, abrir: string[]) => {
     const conLider = r.tipo === "lider" && r.lider;
-    if (conLider && liderEspera(r.lider!) && !vistos.has(r.lider!.id)) {
+    if (conLider && liderNecesita(r.lider!) && !vistos.has(r.lider!.id)) {
       vistos.add(r.lider!.id);
       out.esperan.push({ id: r.lider!.id, lider: true, rama: r.clave, viva: true, abrir });
     }
