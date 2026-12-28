@@ -4,6 +4,7 @@ import { test, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import fsPromises from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { COLA_UMBRAL, convCola, convDe, lecturas, olvidarConv } from "../electron/conv-cache.ts";
 import type { RespuestaHilo } from "../src/datos/contrato.ts";
@@ -220,6 +221,7 @@ test("conv-cache: la primera página de un transcript grande lee sólo la cola, 
     resCola = await convCola(SID, archivo, 54);
   } finally {
     espia.mock.restore();
+    syncBuiltinESMExports();
   }
 
   assert.equal(resCola.parcial, true);
@@ -364,17 +366,19 @@ test("conv-cache: volver muy atrás salta directo a la posición encontrada sin 
     }) as typeof h.read;
     return h;
   });
+  syncBuiltinESMExports(); // sin esto el `import { open }` del código no ve el espía
 
   let c: Awaited<ReturnType<typeof convCola>>;
   try {
     c = await convCola(SID, archivo, 54);
   } finally {
     espia.mock.restore();
+    syncBuiltinESMExports();
   }
 
   assert.equal(c.parcial, true, "al saltar directo a a-500 no necesita leer el principio del archivo");
   assert.equal(c.inicio, posLinea, "debe aterrizar exactamente al inicio de la línea de a-500");
-  assert.ok(minOffset > 1_000_000, `leyó desde ${minOffset}: no debió llegar al principio del archivo`);
+  assert.ok(minOffset > 1_000_000 && bytesLeidos > 0, `leyó desde ${minOffset}: no debió llegar al principio del archivo`);
   assert.equal(lecturas.completas, 0);
   // 1 MB de cola + 1 pasada de estanAntes (~8 MB en pedazos de 4 MB) + 1 lectura del salto (~5,5 MB): mucho menos que duplicar en vueltas.
   assert.ok(bytesLeidos < tam * 1.6, `leyó ${bytesLeidos} de ${tam} bytes: buscó o duplicó varias veces`);
@@ -406,17 +410,19 @@ test("conv-cache: volver muy atrás con la cola ya cargada salta directo sin bus
     }) as typeof h.read;
     return h;
   });
+  syncBuiltinESMExports(); // sin esto el `import { open }` del código no ve el espía
 
   let c: Awaited<ReturnType<typeof convCola>>;
   try {
     c = await convCola(SID, archivo, 54);
   } finally {
     espia.mock.restore();
+    syncBuiltinESMExports();
   }
 
   assert.equal(c.parcial, true);
   assert.equal(c.inicio, posLinea, "debe aterrizar exactamente al inicio de la línea de a-500");
-  assert.ok(minOffset > 1_000_000);
+  assert.ok(minOffset > 1_000_000 && bytesLeidos > 0);
   assert.ok(bytesLeidos < tam * 1.6, `leyó ${bytesLeidos} de ${tam} bytes`);
   olvidarConv();
   assert.deepEqual(ultimos(c.est), ultimos(await convDe(SID, archivo)));

@@ -240,3 +240,52 @@ test("conteo: coincide con la lectura entera en vueltas atrás, bloques del mism
   appendFileSync(f, "\n");
   assert.deepEqual(await comprobar("salto-despues"), { compactaciones: 1, dejo: 33_000 });
 });
+
+test("conteo: renglones cortados entre dos pedazos, con acentos, dan lo mismo que la lectura entera; un caché roto se ignora", async () => {
+  const { convConteo, convDe, olvidarConv, rutaCacheConteo } = await import("../electron/conv-cache.ts");
+  const { conteoDe } = await import("../electron/lider-arma.ts");
+  const sid = "5ec0d311-0000-4000-8000-0000000000c4";
+  const f = path.join(carpeta, `${sid}.jsonl`);
+  // Bastante más que un pedazo de lectura, con renglones de tamaños distintos (y uno más largo que un pedazo): las `ñ` caen en los cortes.
+  const largo = l({ type: "user", uuid: "u-largo", message: { content: "ñandú ".repeat(250_000) } });
+  writeFileSync(f, Array.from({ length: 400 }, (_, i) => l({ type: "user", uuid: `u-${i}`, message: { content: "á".repeat(3_000 + i * 7) } }) + (i % 90 === 0 ? compacta(i) : "") + (i === 200 ? largo : "")).join("") + vuelta(900, 52_000));
+  writeFileSync(rutaCacheConteo(), '{"version":1,"entradas":{"cortado');
+  olvidarConv();
+  const contado = await convConteo(sid, f);
+  assert.deepEqual(contado, { compactaciones: 5, dejo: 52_000 });
+  assert.deepEqual(contado, conteoDe(await convDe(sid, f)));
+  assert.equal(JSON.parse(readFileSync(rutaCacheConteo(), "utf8")).version, 1, "el caché roto se escribe de nuevo");
+
+  // Una entrada con basura en los números tampoco se usa.
+  writeFileSync(rutaCacheConteo(), JSON.stringify({ version: 1, entradas: { [path.resolve(f)]: { bytes: "x", compactaciones: 99 } } }));
+  assert.deepEqual(await convConteo(sid, f), contado);
+});
+
+test("conteo: seguir desde disco tras una vuelta atrás, un aviso en el medio o un bloque sin `usage` coincide con la lectura entera", async () => {
+  const { convConteo, convDe, olvidarConv } = await import("../electron/conv-cache.ts");
+  const { conteoDe } = await import("../electron/lider-arma.ts");
+  const f = path.join(carpeta, "5ec0d311-0000-4000-8000-0000000000c5.jsonl");
+  const linea = (type: string, uuid: string, parentUuid: string | null, message?: unknown, subtype?: string) => l({ type, subtype, uuid, parentUuid, message });
+  const dice = (uuid: string, padre: string, mid: string, peso?: number) => linea("assistant", uuid, padre, { id: mid, model: "m", content: [{ type: "text", text: "t" }], ...(peso ? { usage: { input_tokens: peso } } : {}) });
+  const pide = (uuid: string, padre: string | null) => linea("user", uuid, padre, { content: "hola" });
+  const resultado = (uuid: string, padre: string) => linea("user", uuid, padre, { content: [{ type: "tool_result", tool_use_id: "x", content: "r" }] });
+  const marca = (uuid: string, padre: string) => linea("system", uuid, padre, undefined, "compact_boundary");
+  const destrabo = (uuid: string, padre: string) => linea("system", uuid, padre, undefined, "trama_destrabo");
+  // Cada caso, en las tandas en que va creciendo el archivo.
+  const casos: Record<string, string[]> = {
+    "vuelta atrás que descarta la compactación, ya guardada": [dice("a1", "", "m0") + marca("c", "a1") + pide("u", "a1"), dice("a2", "u", "m1", 500)],
+    "vuelta atrás a un resultado con un aviso en el medio": [dice("a1", "", "m0") + resultado("r", "a1") + destrabo("d", "r"), marca("c", "d") + dice("a2", "c", "m1", 400), dice("a3", "r", "m2", 900)],
+    "el mensaje que dejó sigue creciendo y su último bloque guardado no trae `usage`": [marca("c", "") + dice("a1", "c", "m0", 700) + dice("a2", "a1", "m0"), dice("a3", "a2", "m0", 300)],
+    "volver atrás a un resultado sin mensaje que sumar": [marca("c", "") + dice("a1", "c", "m0", 800) + pide("u", "a1") + resultado("r", "a1"), pide("u2", "r")],
+    "vuelta atrás desde antes de un aviso y el mismo mensaje sigue": [marca("c", "") + dice("a1", "c", "m0", 600) + destrabo("d", "a1"), pide("u", "a1") + dice("a2", "u", "m1", 100), dice("a3", "a1", "m0", 200)],
+  };
+  for (const [nombre, tandas] of Object.entries(casos)) {
+    writeFileSync(f, "");
+    for (const tanda of tandas) {
+      appendFileSync(f, tanda);
+      olvidarConv();
+      assert.deepEqual(await convConteo(nombre, f), conteoDe(await convDe(nombre, f)), nombre);
+    }
+    rmSync(f);
+  }
+});

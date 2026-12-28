@@ -12,8 +12,7 @@ import { abrirTranscript, estadoTranscript, type Abierto as Archivo } from "./tr
 
 export type Conteo = { compactaciones: number; dejo?: number };
 
-const PEDAZO_CONTEO = 1 << 20;
-const PEDAZO_BUSQUEDA = 1 << 22;
+const TROZO = 1 << 20;
 const TURNO_MS = 6;
 /** Más que esto sin contar no frena la primera página: se pide aparte. */
 const SEGUIR_MAX = 1 << 22;
@@ -74,9 +73,10 @@ async function inicioDeRenglon(f: Archivo, pos: number): Promise<number> {
 export async function estanAntes(f: Archivo, buscadas: ReadonlySet<string>, hasta: number): Promise<number | null> {
   const agujas = [...buscadas].map((u) => Buffer.from(`"${u}"`));
   const margen = Math.max(...agujas.map((a) => a.length)) + 16;
-  const b = Buffer.allocUnsafe(PEDAZO_BUSQUEDA + margen);
-  for (let fin = hasta; fin > 0; ) {
-    const ini = Math.max(0, fin - PEDAZO_BUSQUEDA);
+  const b = Buffer.allocUnsafe(TROZO + margen);
+  // Lo que se busca suele estar cerca del final: el primer pedazo es chico y crece.
+  for (let fin = hasta, paso = 1 << 16; fin > 0; paso = Math.min(TROZO, paso * 2)) {
+    const ini = Math.max(0, fin - paso);
     // Un poco más allá de `fin`: la que quedó partida entre dos pedazos.
     const largo = Math.min(hasta, fin + margen) - ini;
     const { bytesRead } = await f.read(b, 0, largo, ini);
@@ -116,7 +116,7 @@ async function renglonEn(f: Archivo, pos: number, hasta: number): Promise<any> {
 
 /** Llama a `fn` con cada renglón terminado de `[desde, hasta)` y el byte donde empieza. Devuelve lo que quedó sin salto de línea. */
 async function porRenglon(f: Archivo, desde: number, hasta: number, fn: (linea: Buffer, pos: number) => void): Promise<{ fin: number; resto: Buffer }> {
-  const b = Buffer.allocUnsafe(Math.min(PEDAZO_CONTEO, hasta - desde));
+  const b = Buffer.allocUnsafe(Math.min(TROZO, hasta - desde));
   let partes: Buffer[] = [];
   let fin = desde;
   let turno = performance.now();
@@ -148,16 +148,19 @@ async function porRenglon(f: Archivo, desde: number, hasta: number, fn: (linea: 
 /** Cuenta `[0, size)`, o sigue desde `base`. `null`: con `base` no alcanza (se volvió atrás a antes de lo ya contado). */
 async function recorrer(f: Archivo, size: number, base: Guardado | null): Promise<Omit<Guardado, "tam" | "fecha" | "ino" | "huella"> | null> {
   const est = convNueva();
-  let ultimo = -1;
+  /** En qué renglón quedó cada mensaje: al volver atrás, el último vuelve a ser uno de antes. */
+  const renglonDe = new WeakMap<object, number>();
   let cola = -1;
   const sumar = (o: any, pos: number) => {
     const antes = est.todos.length;
     const colaAntes = est.cola;
     sumarAConv(est, o);
-    if (est.todos.length > antes || (o?.type === "assistant" && o.isSidechain !== true)) ultimo = pos;
+    const ult = est.todos.at(-1);
+    // Uno nuevo, o uno que sumó un bloque. Volver atrás a uno que ya estaba no cambia su renglón.
+    if (ult && (!renglonDe.has(ult) || (o?.type === "assistant" && o.isSidechain !== true))) renglonDe.set(ult, pos);
     if (est.cola !== colaAntes) cola = pos;
     // Sólo lo recién sumado: repasar todo en cada renglón sería cuadrático.
-    adelgazarConv({ ...est, todos: est.todos.slice(Math.max(0, antes - 1)) });
+    adelgazarConv({ ...est, todos: est.todos.slice(Math.max(0, Math.min(antes, est.todos.length) - 1)) });
   };
   /** Siguiendo: los `uuid` de lo que se lee ahora, y los padres que no están ahí (pueden ser de antes). */
   const vistos = new Set<string>();
@@ -168,14 +171,22 @@ async function recorrer(f: Archivo, size: number, base: Guardado | null): Promis
       const o = await renglonEn(f, pos, base.bytes);
       if (!o) return null;
       semillas.push({ o, pos });
-      if (typeof o.uuid === "string") vistos.add(o.uuid);
     }
+    // El que movió la cadena, si es anterior al del último mensaje (hubo un aviso en el medio), no es ese mensaje: sólo presta su
+    // `uuid`. Volver a él queda sin resolver y se cuenta de nuevo.
+    const suelta = base.cola >= 0 && base.cola < base.ultimo ? semillas.shift()!.o.uuid : undefined;
     // El estado de antes, armado con renglones: tantas compactaciones como había y un mensaje que dejó lo que se había visto.
     const propias = semillas.filter((s) => s.o.subtype === "compact_boundary").length;
     for (let i = propias; i < base.compactaciones; i++) sumarAConv(est, { type: "system", subtype: "compact_boundary" });
-    const repite = base.abierto && semillas.some((s) => s.pos === base.ultimo && s.o.message?.usage);
-    if (base.dejo && !repite) sumarAConv(est, { type: "assistant", message: { usage: { input_tokens: base.dejo } } });
+    // Si ese mensaje es el último puede sumar bloques: el `usage` va en él (su último bloque puede venir sin), no en uno aparte.
+    const abierta = base.abierto ? semillas.find((s) => s.pos === base.ultimo)?.o.message : undefined;
+    if (abierta) abierta.usage ??= { input_tokens: base.dejo };
+    else if (base.dejo) sumarAConv(est, { type: "assistant", message: { usage: { input_tokens: base.dejo } } });
     for (const s of semillas) sumar(s.o, s.pos);
+    if (suelta) {
+      est.cola = suelta;
+      cola = base.cola;
+    }
   }
   const renglon = (linea: Buffer, pos: number) => {
     if (!puedeContar(linea)) {
@@ -212,8 +223,9 @@ async function recorrer(f: Archivo, size: number, base: Guardado | null): Promis
     const pos = await estanAntes(f, new Set([padre]), base!.bytes);
     if (pos === null) continue;
     const o = await renglonEn(f, pos, base!.bytes);
-    if (!o || o.type === "user" || o.type === "assistant" || o.type === "attachment") return null;
+    if (!o || o.type === "user" || o.type === "assistant" || (o.type === "attachment" && o.attachment?.type === "queued_command" && o.attachment.commandMode === "prompt")) return null;
   }
+  const ultimo = renglonDe.get(est.todos.at(-1) ?? est) ?? -1;
   const { compactaciones, dejo } = conteoDe(est);
   const abierto = dejo !== undefined && conteoDe({ ...est, todos: est.todos.slice(0, -1) }).dejo === undefined;
   return { bytes, compactaciones, dejo: dejo ?? 0, abierto: Number(abierto), ultimo, cola };
