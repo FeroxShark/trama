@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- **Steps stay in the chat while the model works.** Each one comes out of the logo and joins a thread, with its own icon and in words: “Read”, “Changed”, “Searched”. Before, it only said how many commands it had run.
+- **When it finishes, the steps fold into one short line,** with how many there were, how long it took and how many failed. Tap it to see them all.
+- **If you're reading further up when the reply arrives, the chat doesn't move.**
+
 ## 0.4.11
 
 - **When you open a chat that's already working, you see what it's doing:** the code it's writing, the file it's reading or the image it's looking at. Before, on your phone, it could say it needed your reply while it was still working.

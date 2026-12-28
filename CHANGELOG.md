@@ -1,5 +1,11 @@
 # Cambios
 
+## Sin publicar
+
+- **Los pasos se van quedando en el chat mientras el modelo trabaja.** Cada uno sale del logo y se suma a un hilo, con su dibujo y en palabras: «Leyó», «Cambió», «Buscó». Antes sólo decía cuántos comandos había corrido.
+- **Al terminar, los pasos se juntan en un renglón corto,** con cuántos fueron, cuánto tardó y cuántos fallaron. Lo tocás y ves todos.
+- **Si estás leyendo más arriba cuando llega la respuesta, el chat no se corre.**
+
 ## 0.4.11
 
 - **Al entrar a un chat que ya está trabajando, ves lo que hace:** el código que escribe, el archivo que lee o la imagen que mira. Antes, en el celular, podía decir que esperaba tu respuesta cuando seguía trabajando.
