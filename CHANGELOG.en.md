@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+- **The logo reacts to what happens while it works.** It tells you when something fails and when it then works out, when it's going fast and when there has been nothing new for a while.
+- **The logo also pays attention to you.** If you type, it looks at you. If you talk, it beats with your voice. What you send goes in after the step it's on.
+- **In the list, each chat's logo shows what it's doing,** with a short phrase: “Writing”, “Reading”, “With 2 helpers”.
+- **On your phone, when you open a chat the logo travels from the list to its place,** and goes back when you leave. Opening it takes no longer.
+
 ## 0.4.12
 
 - **Steps stay in the chat while the model works.** Each one comes out of the logo and joins a thread, with its own icon and in words: “Read”, “Changed”, “Searched”. Before, it only said how many commands it had run.

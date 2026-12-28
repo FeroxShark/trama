@@ -1,5 +1,12 @@
 # Cambios
 
+## Sin publicar
+
+- **El logo reacciona a lo que pasa mientras trabaja.** Avisa cuando algo falla y cuando después sale bien, cuando va rápido y cuando hace rato que no hay nada nuevo.
+- **El logo también te presta atención.** Si escribís, te mira. Si le hablás, late con tu voz. Lo que mandes entra después del paso que está haciendo.
+- **En la lista, el logo de cada chat muestra lo que está haciendo,** con una frase corta: «Escribiendo», «Leyendo», «Con 2 ayudantes».
+- **En el celular, al abrir un chat el logo viaja desde la lista hasta su lugar,** y vuelve cuando salís. Abrirlo no tarda más.
+
 ## 0.4.12
 
 - **Los pasos se van quedando en el chat mientras el modelo trabaja.** Cada uno sale del logo y se suma a un hilo, con su dibujo y en palabras: «Leyó», «Cambió», «Buscó». Antes sólo decía cuántos comandos había corrido.
