@@ -5407,6 +5407,29 @@ summary.sis-div-t:hover,
   max-height: 18rem;
   object-fit: contain;
 }
+/* Con las medidas del archivo, el hueco que espera y la imagen miden lo mismo: el texto de abajo no salta. */
+.img-local[data-medida] {
+  width: min(calc(var(--img-w) * 1px + 2px), calc(18rem * var(--img-w) / var(--img-h) + 2px));
+  max-width: min(100%, 28rem);
+}
+.img-local[data-medida] > :is(img, .img-hueco) {
+  width: 100%;
+  height: auto;
+  max-height: none;
+  aspect-ratio: var(--img-w) / var(--img-h);
+}
+.img-local[data-estado="hueco"] {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--borde-3);
+  border-radius: var(--radio-3);
+  background: var(--sup-2);
+  color: var(--texto-3);
+}
+.img-hueco {
+  display: grid;
+  place-items: center;
+}
 .img-local:is([data-estado="cargando"], [data-estado="falta"]) {
   padding: var(--esp-1) var(--esp-2-5);
   border: 1px dashed var(--borde-3);

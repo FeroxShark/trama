@@ -2,13 +2,15 @@
 // (y en la caja, con × para sacarlas); un clic abre la imagen en el visor de
 // VerArchivo.tsx, con las otras del chat (las de la caja, sólo entre ellas). Un archivo que no es imagen es un chip con su
 // nombre (en la caja, con ×; en el globo, sacado de la línea con su ruta).
-import { memo, useContext, useEffect, useState } from "react";
+import { memo, useContext, useEffect, useState, type CSSProperties } from "react";
 import { FileText, ImageIcon, ImageOff, Monitor, X } from "lucide-react";
 import type { ArchivoAdjunto } from "../../electron/adjunto";
 import { esEnPc, type EnPc, type Imagen } from "../../electron/imagenes";
 import { nombreDe, rutaImagen } from "../../electron/imagen-ruta";
 import { archivoDeRuta } from "../../electron/archivo-ruta";
 import { fuente } from "../datos/fuente";
+import { useMedida, type Medida } from "../datos/medidas-imagen";
+import { esVentana } from "../puente";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { esArchivo, urlDe, type Adjunto } from "./adjuntos";
@@ -96,13 +98,18 @@ const LEIDAS_MAX = 12;
 const leidas = new Map<string, Imagen>();
 const claveImagen = (ruta: string, maquina: string | null) => (maquina ? `${maquina}\0${ruta}` : ruta);
 
+/** El lado más largo de la miniatura del hilo: el doble del ancho de la figura. */
+export const ANCHO_CHAT = 768;
+/** Con red de por medio (un chat de otra máquina, o el navegador) el hilo pide la miniatura; la original, el visor. */
+const anchoDelHilo = (maquina: string | null) => (maquina || !esVentana() ? ANCHO_CHAT : undefined);
+
 export function pedirImagen(ruta: string, maquina: string | null = null, sid: string | null = null): Promise<Imagen | EnPc | null> {
   const clave = claveImagen(ruta, maquina);
   if (!maquina) {
     const ya = leidas.get(clave);
     if (ya) return Promise.resolve(ya);
   }
-  return fuente.imagenLocal(ruta, maquina ?? undefined, sid ?? undefined).then(
+  return fuente.imagenLocal(ruta, maquina ?? undefined, sid ?? undefined, anchoDelHilo(maquina)).then(
     (img) => {
       if (img && !esEnPc(img)) {
         if (leidas.size >= LEIDAS_MAX) leidas.delete(leidas.keys().next().value!);
@@ -130,10 +137,22 @@ function useImagenLocal(ruta: string, maquina: string | null): Imagen | EnPc | n
   return img;
 }
 
-/** Una imagen ya lista, como miniatura grande que abre el visor; `img` en `undefined` es "cargando", en `null`, "no disponible", y `enPc`, "se abre en la PC". */
-export function Figura({ img, nombre, ruta, alt }: { img: Imagen | EnPc | null | undefined; nombre: string; ruta?: string; alt?: string }) {
+/**
+ * Una imagen ya lista, como miniatura grande que abre el visor; `img` en `undefined` es "cargando", en `null`, "no disponible", y `enPc`, "se abre en la PC".
+ * Con `medida` (ancho y alto del archivo), cargando es el hueco con la forma de la imagen y lista mide lo mismo.
+ */
+export function Figura({ img, nombre, ruta, alt, medida }: { img: Imagen | EnPc | null | undefined; nombre: string; ruta?: string; alt?: string; medida?: Medida }) {
   useIdioma();
   const [abierta, setAbierta] = useState<HTMLElement | null>(null);
+  const forma = medida ? ({ "--img-w": medida[0], "--img-h": medida[1] } as CSSProperties) : undefined;
+  if (img === undefined && medida)
+    return (
+      <span className="img-local" data-estado="hueco" data-medida="" style={forma} role="status" aria-label={t("adjunto.cargando")}>
+        <span className="img-hueco">
+          <ImageIcon size={20} strokeWidth={2} aria-hidden="true" />
+        </span>
+      </span>
+    );
   if (img === undefined)
     return (
       <span className="img-local" data-estado="cargando" role="status">
@@ -163,6 +182,8 @@ export function Figura({ img, nombre, ruta, alt }: { img: Imagen | EnPc | null |
         type="button"
         className="img-local"
         data-estado="lista"
+        data-medida={forma ? "" : undefined}
+        style={forma}
         data-imagen-ruta={conRuta ? conRuta.ruta : undefined}
         data-foto={conRuta ? undefined : ""}
         aria-label={t("adjunto.ver")}
@@ -180,7 +201,8 @@ export function Figura({ img, nombre, ruta, alt }: { img: Imagen | EnPc | null |
 export const ImagenLocal = memo(function ImagenLocal({ ruta, alt }: { ruta: string; alt?: string }) {
   const maquina = useContext(MaquinaDelChat);
   const img = useImagenLocal(ruta, maquina);
-  return <Figura img={img} nombre={nombreDe(ruta)} ruta={ruta} alt={alt} />;
+  const medida = useMedida(useContext(SidDelChat), rutaImagen(ruta)?.ruta ?? ruta);
+  return <Figura img={img} nombre={nombreDe(ruta)} ruta={ruta} alt={alt} medida={medida} />;
 });
 
 /** El `![alt](data:image/…;base64,…)` de un mensaje: ya trae los bytes. */

@@ -1,7 +1,9 @@
-// Caché en memoria de imágenes remotas del cliente, indexada por máquina + ruta + mtime.
+// Caché de imágenes remotas del cliente (en memoria y, con `disco`, también en disco), indexada por máquina + ruta + mtime.
 // Evita transferir los mismos bytes por la red dos veces cuando la imagen no cambió en el host:
 // manda `siMtime` y, si el host contesta `{ sinCambio: true, mtime }`, devuelve lo cacheado; si
 // cambió el `mtime`, pisa la entrada vieja; si el archivo se borró o el host no responde, devuelve `null`.
+// La miniatura del hilo (`ancho`) y la original del visor son dos entradas distintas.
+import type { DiscoImagenes } from "./imagen-disco.ts";
 import { esEnPc, imagenDe, type EnPc, type Imagen } from "./imagenes.ts";
 
 /** Cuántas imágenes remotas como máximo se guardan en memoria. */
@@ -31,7 +33,21 @@ function mtimeDe(x: unknown): number | null {
 export type OpcionesCacheImagenes = {
   maxEntradas?: number;
   maxBytes?: number;
+  disco?: DiscoImagenes;
 };
+
+/** Una ruta de Privado (la bóveda, o como se ve desde adentro de su encierro). */
+const DE_PRIVADO = /^\/boveda(\/|$)|[\\/]trama[\\/]boveda([\\/]|$)/i;
+
+/**
+ * ¿Puede quedar en el disco de acá? Sólo lo que el host dice que es de su zona: nada de Privado, nada de lo que dejó ver
+ * sólo porque el chat lo puso (`soloChat`), y nada de un motor que no dice las medidas (0.4.8 o anterior: no avisa qué es
+ * de cada cosa).
+ */
+function sePuedeGuardar(ruta: string, res: unknown): boolean {
+  const o = res as { ancho?: unknown; soloChat?: unknown };
+  return typeof o.ancho === "number" && o.soloChat !== true && !DE_PRIVADO.test(ruta);
+}
 
 export function crearCacheImagenesRemotas(opciones: OpcionesCacheImagenes = {}) {
   const maxEntradas = Math.max(1, opciones.maxEntradas ?? CACHE_REMOTA_MAX_ENTRADAS);
@@ -72,45 +88,71 @@ export function crearCacheImagenesRemotas(opciones: OpcionesCacheImagenes = {}) 
     bytes += img.datos.length;
   }
 
-  /** `chat`: quién la pide; el host contesta según el chat, así que dos a la vez no comparten la respuesta. */
-  function obtener(maquina: string, ruta: string, pedir: (siMtime?: number) => Promise<unknown>, chat = ""): Promise<Imagen | EnPc | null> {
-    const id = idRuta(maquina, ruta);
-    const vuelo = `${id}\0${chat}`;
+  /** Lo que ya hay de `id`: en memoria o, si no, en disco (que sube a memoria). */
+  async function previa(maquina: string, variante: string): Promise<Entrada | undefined> {
+    const m = ultimoMtime.get(idRuta(maquina, variante));
+    const enMemoria = m !== undefined ? porClave.get(claveDe(maquina, variante, m)) : undefined;
+    if (enMemoria || !opciones.disco) return enMemoria;
+    const d = await opciones.disco.leer(idRuta(maquina, variante));
+    const img = d && imagenDe(d);
+    if (!d || !img) return undefined;
+    guardar(maquina, variante, d.mtime, img);
+    return { maquina, ruta: variante, mtime: d.mtime, img };
+  }
+
+  function olvidar(maquina: string, variante: string) {
+    const m = ultimoMtime.get(idRuta(maquina, variante));
+    if (m !== undefined) borrarClave(claveDe(maquina, variante, m));
+    void opciones.disco?.borrar(idRuta(maquina, variante));
+  }
+
+  /**
+   * `chat`: quién la pide; el host contesta según el chat, así que dos a la vez no comparten la respuesta.
+   * `ancho`: la miniatura del hilo; sin él, la original. Si el host no achicó (GIF, una chica, un motor viejo), lo que
+   * mandó es la original y sirve para las dos.
+   */
+  function obtener(maquina: string, ruta: string, pedir: (siMtime?: number) => Promise<unknown>, chat = "", ancho = 0): Promise<Imagen | EnPc | null> {
+    const chica = ancho ? `${ruta}\0${ancho}` : null;
+    const vuelo = `${idRuta(maquina, chica ?? ruta)}\0${chat}`;
     const pendiente = enVuelo.get(vuelo);
     if (pendiente) return pendiente;
 
-    const mPrev = ultimoMtime.get(id);
-    const clavePrev = mPrev !== undefined ? claveDe(maquina, ruta, mPrev) : null;
-    const prev = clavePrev ? porClave.get(clavePrev) : undefined;
-
     const tarea = (async (): Promise<Imagen | EnPc | null> => {
+      let variante = chica ?? ruta;
+      let prev = chica ? await previa(maquina, chica) : undefined;
+      if (!prev) {
+        prev = await previa(maquina, ruta);
+        if (prev) variante = ruta;
+      }
       let res: unknown;
       try {
         res = await pedir(prev?.mtime);
       } catch {
         return null;
       }
-      if (esSinCambio(res) && prev && res.mtime === prev.mtime && clavePrev) {
+      if (esSinCambio(res) && prev && res.mtime === prev.mtime) {
         // Mueve la entrada al final (LRU) sin tocar los bytes.
-        porClave.delete(clavePrev);
-        porClave.set(clavePrev, prev);
+        const clave = claveDe(maquina, variante, prev.mtime);
+        if (porClave.delete(clave)) porClave.set(clave, prev);
         return prev.img;
       }
-      if (esEnPc(res)) {
-        if (clavePrev) borrarClave(clavePrev);
-        return { enPc: true };
-      }
-      const img = imagenDe(res);
+      const img = esEnPc(res) ? null : imagenDe(res);
       if (!img) {
-        if (clavePrev) borrarClave(clavePrev);
-        return null;
+        // Ya no se ve (se borró, o quedó fuera de la zona): no queda copia de ninguna de las dos.
+        olvidar(maquina, ruta);
+        if (chica) olvidar(maquina, chica);
+        return esEnPc(res) ? { enPc: true } : null;
       }
+      const destino = (res as { miniatura?: unknown }).miniatura === true && chica ? chica : ruta;
       const mtime = mtimeDe(res);
-      if (mtime !== null) {
-        guardar(maquina, ruta, mtime, img);
-      } else if (clavePrev) {
-        borrarClave(clavePrev);
+      if (mtime === null) {
+        olvidar(maquina, variante);
+        return img;
       }
+      if (variante !== destino) olvidar(maquina, variante);
+      guardar(maquina, destino, mtime, img);
+      if (sePuedeGuardar(ruta, res)) void opciones.disco?.guardar(idRuta(maquina, destino), { mtime, tipo: img.tipo, datos: img.datos });
+      else void opciones.disco?.borrar(idRuta(maquina, destino));
       return img;
     })().finally(() => {
       if (enVuelo.get(vuelo) === tarea) enVuelo.delete(vuelo);

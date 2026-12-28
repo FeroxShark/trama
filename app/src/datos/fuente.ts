@@ -51,6 +51,7 @@ import { DOS_MAQUINAS, hilosEnDos, lideresEnDos, maquinasDos } from "./fixtures-
 import { loginGrokValido, type LoginGrok } from "./grok";
 import { charlaDeLaLista, FRIA, HILOS_CELULAR, historialFrio, LIDERES_CELULAR, pendientesCelular } from "./fixtures-celular";
 import { ARRANCANDO, EN_COLA, HILOS_DELL, LIDER_CELULAR, LIDER_DELL, PENSANDO_FIJO, charlaCelular, charlaFormato, charlaLarga, charlaRespuestaLarga, RESPUESTA_LARGA, charlaLimite, charlaCambio, charlaListas, charlaIntermedios, charlaRegistro, renglonesDeCaptura, charlaLider, charlaNotaCompactar, charlaPensando, charlaDejado, charlaSistema, charlaTabla, conversacion, conversacionSistema, HILOS, HILOS_ACTIVAS, LIDERES_CALIENTES, HILOS_CALIENTES, LIDERES_RENGLONES, HILOS_RENGLONES, HILOS_ATENCION, HILOS_ATENCION_RESUELTO, HILOS_EN_COLA, HILOS_RIEL, HILOS_TERMINADOS, ICONOS, LIDERES, LIDERES_ACTIVAS, LIDERES_ATENCION, LIDERES_ATENCION_RESUELTO, LIDERES_RIEL, LIDER_MUERTO, LIDER_TERMINADOS, FRENADO, TITULOS, USO, USO_CUENTAS, USO_TRES, USO_NIM, USO_FABLE, USO_TODO, USO_TODO_DOS, USO_GOOGLE, USO_REGALO, USO_LISTA, USO_LISTA_JUSTA, usoSeguir, USO_GOOGLE_MARCADO, USO_SIN_CUPO, USO_SIN_HORA, fotoFija, imagenFija, paisajeFijo, localesFalsos, vramFalsa, vramLiberarFalso } from "./fixtures";
+import { anotarMedidas } from "./medidas-imagen";
 
 /** Lo que vuelve de «Reportar un bug»: la carpeta escrita y la URL del issue, o el error. */
 export type ReporteArmado = { ok: true; carpeta: string; url: string } | { ok: false; error: string };
@@ -258,7 +259,8 @@ export interface Fuente {
   /** Borrar del todo un chat del historial: su transcript va a la papelera del sistema (sólo ése). Nunca rechaza: dice por qué no. */
   historialBorrar(sid: string): Promise<ResultadoBorrarChat>;
   /** Una imagen local que nombra un líder en su texto (ruta absoluta); `null` si no está o no es una imagen. */
-  imagenLocal(ruta: string, maquina?: string, sid?: string): Promise<Imagen | EnPc | null>;
+  /** `ancho`: la miniatura para el hilo (la achica el motor); sin él, la original. */
+  imagenLocal(ruta: string, maquina?: string, sid?: string, ancho?: number): Promise<Imagen | EnPc | null>;
   /** Un archivo que leyó, escribió o editó un worker, un subagente o un líder (ruta absoluta), para el visor; `null` si ya no está o no se puede mostrar. */
   archivoVisto(ruta: string): Promise<ArchivoVisto | null>;
   /** De cada ruta absoluta, si existe en esta máquina y es archivo o carpeta (`null` si no está): confirma un nombre suelto del chat (`hilo/nombres-sueltos.ts`). */
@@ -4059,8 +4061,8 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     if (r.ok) paginasLider.olvidar(sid);
     return r;
   },
-  async imagenLocal(ruta, maquina, sid) {
-    const r = await m.imagen.leer(ruta, maquina, sid).catch(() => null);
+  async imagenLocal(ruta, maquina, sid, ancho) {
+    const r = await m.imagen.leer(ruta, maquina, sid, ancho ? { ancho } : undefined).catch(() => null);
     return esEnPc(r) ? { enPc: true } : imagenDe(r);
   },
   async archivoVisto(ruta) {
@@ -4106,9 +4108,11 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     );
   },
   async liderConversacion(sid, antes, opts) {
-    return (await m.lider.conversacion({ sid, antes, ...opts }).catch((e) => {
+    const r = (await m.lider.conversacion({ sid, antes, ...opts }).catch((e) => {
       throw new Error(mensaje(e));
     })) as RespuestaHilo;
+    anotarMedidas(sid, r?.medidas);
+    return r;
   },
   async liderImagenes(sid, antes, opts) {
     const r = await m.lider.conversacion({ sid, antes, ...(opts?.n ? { n: opts.n } : {}), soloImagenes: true }).catch((e) => {

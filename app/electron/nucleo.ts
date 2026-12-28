@@ -1881,6 +1881,8 @@ function armarMaquinas() {
   if (prendible) pc = crearPc({ maquina: prendible, alCambio: (e) => enviar("pc:cambio", e) });
   maquinas = crearMaquinas({
     config: { ...cfg, maquinas: cfg.maquinas.filter((m) => !m.prender) },
+    // En el estado de Trama, que no está en la zona que ve otra máquina (`~/.cache` sí).
+    dirImagenes: path.join(estadoHilos(), "imagenes-remotas"),
     // Todo lo que nace de allá sale `junto`: a otro motor no vuelve (si no, ida y vuelta sin fin entre las dos).
     alEvento: enviarJunto,
     alEstado: avisarMaquinas,

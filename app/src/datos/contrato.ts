@@ -652,6 +652,8 @@ export type RespuestaHilo = {
   colaInicio?: number;
   /** `compactaciones` y `dejo` son sólo los de la cola leída: los del chat entero se piden aparte (`liderConteo`). */
   conteoPendiente?: boolean;
+  /** `[ancho, alto]` de las imágenes que el líder nombra en esta página, por ruta (sólo un líder; un motor viejo no las manda). */
+  medidas?: Record<string, [number, number]>;
   /** Faltan llegar las imágenes en base64 de esta página (`soloImagenes`). */
   imagenesPendientes?: boolean;
   /** Al pasar de una página parcial a índices reales (scroll hacia arriba): cuánto se corren los índices `i` ya cargados. */

@@ -515,8 +515,12 @@
   }
 
   /* ---- Las imágenes del chat, a todo el ancho ---- */
-  .img-local[data-estado="lista"] {
+  .img-local[data-estado="lista"],
+  .img-local[data-medida] {
     max-width: 100%;
+  }
+  .img-local[data-medida] {
+    width: calc(var(--img-w) * 1px + 2px);
   }
   .img-local[data-estado="lista"] img {
     height: auto;

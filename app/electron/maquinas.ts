@@ -16,6 +16,7 @@ import path from "node:path";
 import { armarClienteMaquina, type ClienteMaquina, type EstadoMaquina, type OpcionesMaquina } from "./maquina-cliente.ts";
 import type { ConfigMaquinas, Maquina } from "./maquinas-config.ts";
 import { EVENTOS, type Encargo } from "./maquinas-contrato.ts";
+import { crearDiscoImagenes } from "./imagen-disco.ts";
 import { crearCacheImagenesRemotas } from "./imagen-remota.ts";
 import type { PedidoRemoto } from "./workers-remotos.ts";
 import { aplicarDif, type Dif, type Hilo } from "./hilos-dif.ts";
@@ -51,6 +52,8 @@ export type Cambio = "hilos" | "statusline" | "compactando" | "colas" | "tablero
 const TODOS: readonly Cambio[] = ["hilos", "statusline", "compactando", "colas", "tablero"];
 
 export type OpcionesMaquinas = {
+  /** Dónde guardar las imágenes ya vistas de otras máquinas; sin esto, sólo en memoria. */
+  dirImagenes?: string;
   config: ConfigMaquinas;
   /** Un evento de allá, ya con los ids con prefijo, que no se junta con nada de acá (sale tal cual). */
   alEvento(canal: string, dato: unknown): void;
@@ -97,7 +100,7 @@ export function crearMaquinas(o: OpcionesMaquinas) {
   if (!o.config.maquinas.length) return null;
   const armar = o.cliente ?? armarClienteMaquina;
   const otras = new Map<string, Otra>();
-  const cacheImagenes = crearCacheImagenesRemotas();
+  const cacheImagenes = crearCacheImagenesRemotas({ disco: o.dirImagenes ? crearDiscoImagenes(o.dirImagenes) : undefined });
   const pre = (m: string, id: unknown) => (typeof id === "string" && id ? `${m}:${id}` : id);
   const sinPre = (m: string, id: string) => (id.startsWith(`${m}:`) ? id.slice(m.length + 1) : id);
   // Workers en otra máquina (`TRAMA_WORKERS_REMOTOS=1` o `workers-remotos.json`): sólo con la capacidad encendida se proyecta el jefe remoto.
@@ -630,15 +633,18 @@ export function crearMaquinas(o: OpcionesMaquinas) {
         if (!x || !visible(x)) return Promise.resolve(null);
         const ruta = args[0];
         // El chat que la muestra va con su id de allá: el host decide con su conversación.
-        const sid = typeof args[2] === "string" ? sinPre(x.m.id, args[2]) : "";
+        const sid = typeof args[2] === "string" && args[2] ? sinPre(x.m.id, args[2]) : "";
+        // `{ ancho }`: la miniatura del hilo. Un motor viejo no lo mira y manda la original.
+        const pedido = esObjeto(args[3]) && typeof args[3].ancho === "number" && args[3].ancho > 0 ? args[3].ancho : 0;
         return cacheImagenes.obtener(
           x.m.id,
           ruta,
           (siMtime) => {
-            const revalida = siMtime !== undefined ? { siMtime } : undefined;
-            return pasar(x, "imagen:leer", sid ? [ruta, revalida ?? "", sid] : revalida ? [ruta, revalida] : [ruta]);
+            const extra = { conMeta: true, ...(siMtime !== undefined ? { siMtime } : {}), ...(pedido ? { ancho: pedido } : {}) };
+            return pasar(x, "imagen:leer", sid ? [ruta, extra, sid] : [ruta, extra]);
           },
           sid,
+          pedido,
         );
       }
       if (canal === "lider:mirar") {
