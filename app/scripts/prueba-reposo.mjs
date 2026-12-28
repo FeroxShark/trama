@@ -351,6 +351,19 @@ try {
   const necesita = await medir();
   ok(necesita.estilo_s <= TECHOS["con foco"].estilo, `te necesita esperando: ${necesita.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
   ok(necesita.layout_s <= TECHOS["con foco"].layout, `te necesita esperando: ${necesita.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
+  // La repetición de un turno en marcha: la barra del momento avanza sola y las entradas son de una vez.
+  url.searchParams.set("captura", "lider-pasos");
+  url.searchParams.set("variante", "terminado");
+  await en(() => (window.__vieja = true));
+  await cdp("Page.navigate", { url: url.href });
+  if (!(await hasta(() => !window.__vieja && !!document.querySelector(".conv .hp .rep-boton"), 20))) throw new Error("no apareció el botón de la repetición");
+  await en(() => document.querySelector(".conv .hp .rep-boton").click());
+  if (!(await hasta(() => !!document.querySelector(".rep"), 5))) throw new Error("no apareció: repetición");
+  // espera-justificada: se mide el régimen, no la entrada de la tarjeta.
+  await espera(600);
+  const repe = await medir();
+  ok(repe.estilo_s <= TECHOS["con foco"].estilo, `repetición andando: ${repe.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
+  ok(repe.layout_s <= TECHOS["con foco"].layout, `repetición andando: ${repe.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
 } catch (e) {
   console.error(`FALLA: ${e.message}`);
   codigo = 1;
