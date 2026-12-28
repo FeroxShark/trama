@@ -678,6 +678,8 @@ export function LogoTrabaja({ datos, modelo, casa }: { datos: Trabajando; modelo
     sigue.current = alFondo(raiz.current);
     setCola(f);
   };
+  // El mínimo en pantalla se cuenta desde que la escena se dibujó, no desde que se pidió.
+  useLayoutEffect(() => void (cola.entro = performance.now()), [clave]);
   useEffect(() => cambiarCola((c) => recibir(c, datos, performance.now())), [datos]);
   useEffect(() => {
     const ms = falta(cola, performance.now());
