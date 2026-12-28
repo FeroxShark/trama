@@ -1,0 +1,898 @@
+/* «El logo sale a trabajar» (src/hilo/LogoTrabaja.tsx). Todo lo que se mueve es transform u opacity. Lo que ya está puesto es el
+   estado final: las animaciones sólo dicen de dónde vienen, así con «reducir movimiento» queda completo y quieto. */
+
+.lt {
+  --lt-viaje: 560ms;
+  --lt-lh: 1.75rem;
+  --lt-tam: 3.125rem;
+  --lt-mas: color-mix(in srgb, var(--ok) 13%, transparent);
+  position: relative;
+  flex: none;
+  min-width: 0;
+  color: var(--texto);
+}
+.lt p {
+  margin: 0;
+}
+.lt-oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- la cabecera: verbo, «Ver más» y el tiempo ---------- */
+.lt-cab {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 2.25rem;
+}
+.lt-tit {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+}
+.lt-tit > .lt-sw {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.lt-tit p {
+  overflow: hidden;
+  font-size: 1.5625rem;
+  line-height: 2.125rem;
+  letter-spacing: -0.012em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lt-tit b {
+  font-weight: 600;
+}
+.lt-tit p > span {
+  color: var(--inactivo);
+}
+.lt-listo {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-right: 0.5rem;
+  color: var(--ok);
+  vertical-align: -0.1em;
+}
+/* Una luz recorre la palabra: letras claras encima de letras apagadas, sólo con opacidad. */
+.lt-tit b i {
+  position: relative;
+  display: inline-block;
+  color: var(--inactivo);
+  font-style: normal;
+  white-space: pre;
+}
+.lt-tit b i::after {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--texto);
+  content: attr(data-l);
+  animation: lt-brillo 2.1s calc(var(--i) * 0.07s) infinite both;
+}
+@keyframes lt-brillo {
+  0%,
+  52%,
+  100% {
+    opacity: 0;
+  }
+  20%,
+  30% {
+    opacity: 1;
+  }
+}
+.lt .lt-mas {
+  display: inline-flex;
+  height: 1.75rem;
+  flex: none;
+  align-items: center;
+  gap: 0.3125rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--inactivo);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.84375rem;
+}
+.lt .lt-mas:hover {
+  background: var(--control-realce);
+  color: var(--texto);
+}
+.lt .lt-mas:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.lt-mas svg {
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.lt-mas[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.lt-reloj {
+  flex: none;
+  color: var(--inactivo);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- el cuerpo y el paso de una cosa a otra ---------- */
+.lt-cuerpo {
+  position: relative;
+  margin-top: 0.625rem;
+}
+.lt-cuerpo > .lt-sw {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100%;
+}
+.lt-cuerpo > .lt-sw[data-estado="termino"] {
+  position: relative;
+  height: auto;
+}
+.lt-sw {
+  animation: lt-entra 0.26s 0.05s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.lt-sw[data-sale] {
+  pointer-events: none;
+  animation: lt-sale 0.18s ease-in both;
+}
+.lt-cuerpo > .lt-sw[data-sale] {
+  position: absolute;
+  height: 100%;
+}
+@keyframes lt-entra {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+}
+@keyframes lt-sale {
+  to {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}
+.lt-pal {
+  display: inline-block;
+  white-space: pre-wrap;
+  animation: lt-pal 0.3s calc(var(--i) * 90ms) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes lt-pal {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+/* ---------- el logo ---------- */
+.lt-actor {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  pointer-events: none;
+}
+.lt-ax,
+.lt-ay,
+.lt-as {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+/* A lo ancho y a lo alto con distinto ritmo, así va en arco. */
+.lt[data-listo] .lt-ax {
+  transition: transform var(--lt-viaje) cubic-bezier(0.35, 0, 0.1, 1);
+}
+.lt[data-listo] .lt-ay {
+  transition: transform var(--lt-viaje) cubic-bezier(0.55, 0, 0.25, 1);
+}
+.lt[data-listo] .lt-as {
+  transition: transform var(--lt-viaje) cubic-bezier(0.3, 1.2, 0.4, 1);
+}
+.lt-as-caja {
+  position: absolute;
+  top: calc(var(--lt-tam) / -2);
+  left: calc(var(--lt-tam) / -2);
+  display: block;
+  width: var(--lt-tam);
+  height: var(--lt-tam);
+}
+/* En la caja, o volando: el de la escena no se ve. */
+.lt:not([data-fase="fuera"], [data-fase="despide"]) .lt-actor {
+  opacity: 0;
+}
+.lt-viaja {
+  --lt-tam: 3.125rem;
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.lt-logo {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.lt-logo > span {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.lt-logo svg {
+  display: block;
+  overflow: visible;
+  width: 100%;
+  height: 100%;
+}
+.lt-centro {
+  clip-path: circle(14.2% at 50% 50%);
+}
+/* Escribe: los rayos se estiran uno atrás del otro. Piensa: una vuelta lenta. Sin rayos, se mueve entero. */
+.lt-logo[data-mov="escribe"] .lt-rayo {
+  animation: lt-rayo 0.82s calc(var(--i) * -0.205s) cubic-bezier(0.4, 0, 0.3, 1) infinite alternate;
+}
+@keyframes lt-rayo {
+  from {
+    transform: scale(0.52);
+  }
+  to {
+    transform: scale(1.14);
+  }
+}
+.lt-logo[data-mov="piensa"] .lt-rayo {
+  animation: lt-vuelta 1.8s calc(var(--i) * 0.15s - 1.8s) linear infinite;
+}
+@keyframes lt-vuelta {
+  0%,
+  100% {
+    opacity: 0.62;
+    transform: scale(0.72);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  60% {
+    opacity: 0.62;
+    transform: scale(0.72);
+  }
+}
+.lt-logo[data-mov="escribe"] .lt-entero {
+  animation: lt-estrella 0.9s cubic-bezier(0.5, 0, 0.2, 1) infinite;
+}
+@keyframes lt-estrella {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: rotate(45deg) scale(0.58);
+  }
+  100% {
+    transform: rotate(90deg) scale(1);
+  }
+}
+.lt-logo[data-mov="piensa"] .lt-entero {
+  animation: lt-late 1.8s ease-in-out infinite alternate;
+}
+@keyframes lt-late {
+  from {
+    opacity: 0.7;
+    transform: scale(0.72);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
+
+/* La cara: el centro del logo se abre y muestra qué está haciendo; los rayos quedan de pestañas. */
+.lt-cara {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.lt-cara::before {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--fondo);
+  content: "";
+  inset: 19%;
+  transform: scale(0);
+  transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.lt-cara[data-hay]::before {
+  transform: none;
+}
+.lt-cara > span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  animation: lt-brota 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes lt-brota {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+.lt-cara svg {
+  width: calc(var(--lt-tam) * 0.36);
+  height: calc(var(--lt-tam) * 0.36);
+}
+.lt-cara .lt-ojo {
+  overflow: visible;
+  width: calc(var(--lt-tam) * 0.5);
+  height: calc(var(--lt-tam) * 0.5);
+}
+.lt-ojo-p,
+.lt-ojo-n {
+  transform-origin: 12px 12px;
+}
+.lt-ojo-p {
+  animation: lt-parpadeo 2.6s 0.9s infinite;
+}
+@keyframes lt-parpadeo {
+  0%,
+  91%,
+  100% {
+    transform: none;
+  }
+  95% {
+    transform: scaleY(0.12);
+  }
+}
+.lt-ojo-n {
+  animation: lt-recorre 0.5s ease-in-out infinite alternate;
+}
+@keyframes lt-recorre {
+  from {
+    transform: translateX(-3.6px);
+  }
+  to {
+    transform: translateX(3.6px);
+  }
+}
+
+/* ---------- renglones de código ---------- */
+.lt-rg {
+  overflow: hidden;
+  height: 100%;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+}
+.lt-lista {
+  transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.lt-fila {
+  position: relative;
+  display: flex;
+  height: var(--lt-lh);
+  align-items: center;
+  line-height: var(--lt-lh);
+  white-space: pre;
+  animation: lt-renglon 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes lt-renglon {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.lt-num {
+  flex: none;
+  color: var(--inactivo);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.lt-fila .lt-txt {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+/* Leer: el renglón que mira se agranda y se prende. */
+.lt-lee {
+  margin-left: 3.625rem;
+}
+.lt-lee .lt-lista {
+  transition: none;
+}
+.lt-lee .lt-fila {
+  width: 86%;
+  transform-origin: 0 50%;
+  animation: lt-mirado 0.9s var(--t) ease-in-out both;
+}
+.lt-lee .lt-fila[data-ultima] {
+  transform: scale(1.16);
+  animation-name: lt-mirado-queda;
+}
+@keyframes lt-mirado {
+  28%,
+  40% {
+    transform: scale(1.16);
+  }
+}
+@keyframes lt-mirado-queda {
+  from {
+    transform: none;
+  }
+  28%,
+  100% {
+    transform: scale(1.16);
+  }
+}
+.lt-lee .lt-num {
+  width: 1.25rem;
+  margin-right: 0.875rem;
+}
+.lt-lee .lt-txt {
+  color: var(--inactivo);
+}
+.lt-cerca {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--texto);
+  opacity: 0;
+  animation: lt-cerca 0.9s var(--t) ease-in-out both;
+}
+.lt-fila[data-ultima] .lt-cerca {
+  opacity: 1;
+  animation-name: lt-cerca-queda;
+}
+@keyframes lt-cerca {
+  28%,
+  40% {
+    opacity: 1;
+  }
+}
+@keyframes lt-cerca-queda {
+  from {
+    opacity: 0;
+  }
+  28%,
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Escribir: se tacha lo viejo y lo nuevo entra de a una palabra. */
+.lt-pluma {
+  margin: 0 -0.5rem;
+  font-size: 0.9375rem;
+}
+.lt-pluma .lt-lista {
+  position: relative;
+}
+.lt-pluma .lt-fila {
+  z-index: 0;
+  padding: 0 0.5rem;
+}
+.lt-pluma .lt-fila[data-k="mas"]::before {
+  position: absolute;
+  z-index: -1;
+  border-radius: 0.5rem;
+  background: var(--lt-mas);
+  content: "";
+  inset: 1px 0;
+}
+.lt-pluma .lt-num {
+  width: 0.875rem;
+  margin-right: 0.625rem;
+  font-weight: 600;
+  text-align: center;
+}
+.lt-pluma [data-k="mas"] .lt-num {
+  color: var(--ok);
+}
+.lt-pluma [data-k="menos"] .lt-num,
+.lt-pluma [data-k="menos"] .lt-txt {
+  color: var(--critico);
+}
+.lt-pluma [data-k="igual"] .lt-txt {
+  color: var(--apagado);
+}
+.lt-tp {
+  display: inline-block;
+  white-space: pre;
+  animation: lt-tp 0.15s calc(0.2s + var(--i) * 90ms) both;
+}
+@keyframes lt-tp {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+.lt-fin {
+  display: inline-block;
+  width: 0;
+}
+.lt-tacha {
+  position: relative;
+}
+.lt-tacha i {
+  position: absolute;
+  top: 50%;
+  right: -2px;
+  left: -2px;
+  height: 1.5px;
+  background: var(--critico);
+  transform-origin: 0 50%;
+  animation: lt-tacha 0.32s 0.3s both;
+}
+@keyframes lt-tacha {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* ---------- la salida de un comando ---------- */
+.lt-sube {
+  position: relative;
+  overflow: hidden;
+  height: 100%;
+  margin-left: 3.625rem;
+}
+.lt-su {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* El último va agrandado 1,2: con este ancho sus puntos suspensivos quedan adentro. */
+  width: 83%;
+  height: var(--lt-lh);
+  color: var(--apagado);
+  font-size: 0.9375rem;
+  transform-origin: 0 50%;
+  transition:
+    transform 0.23s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.23s;
+}
+.lt-su-in {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: 0.5625rem;
+  white-space: nowrap;
+  animation: lt-llega 0.23s calc(var(--i) * 140ms) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes lt-llega {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+.lt-su svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  flex: none;
+  color: var(--ok);
+}
+.lt-su[data-k="mal"] svg {
+  color: var(--critico);
+}
+.lt-su[data-k="salida"] {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+}
+.lt-su[data-nuevo] {
+  color: var(--texto);
+}
+.lt-su .lt-txt {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+/* ---------- hilos: búsqueda y workers ---------- */
+.lt-red {
+  position: relative;
+}
+.lt-hilos {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+}
+.lt-hilos path {
+  animation: lt-aparece 0.4s 0.1s both;
+  fill: none;
+  stroke: color-mix(in srgb, var(--texto) 30%, transparent);
+  stroke-width: 1.5;
+}
+@keyframes lt-aparece {
+  from {
+    opacity: 0;
+  }
+}
+.lt-pag,
+.lt-w {
+  position: absolute;
+  right: 0;
+  min-width: 0;
+  animation: lt-entra 0.3s var(--t) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.lt-pag b,
+.lt-pag span,
+.lt-w b,
+.lt-w-paso > span {
+  display: block;
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lt-pag b {
+  font-size: 1.03125rem;
+  font-weight: 500;
+  line-height: 1.5625rem;
+}
+.lt-pag span {
+  color: var(--inactivo);
+  font-size: 0.84375rem;
+  line-height: 1.1875rem;
+}
+.lt-punto {
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--texto);
+  opacity: 0;
+}
+.lt-punto-fijo {
+  opacity: 0.62;
+  animation: lt-aparece 0.2s var(--t) both;
+}
+.lt-w b {
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.625rem;
+}
+.lt-w-paso {
+  display: flex;
+  min-height: 1.25rem;
+  align-items: center;
+  gap: 0.3125rem;
+  color: var(--inactivo);
+  font-size: 0.90625rem;
+  line-height: 1.25rem;
+}
+.lt-w[data-volvio] .lt-w-paso {
+  color: var(--apagado);
+}
+.lt-w-paso > span {
+  animation: lt-entra 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.lt-w-paso svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  color: var(--ok);
+}
+.lt-w-paso svg[data-fallo] {
+  color: var(--critico);
+}
+.lt-hijo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+.lt-hijo > span {
+  position: absolute;
+  top: -1rem;
+  left: -1rem;
+  width: 2rem;
+  height: 2rem;
+}
+.lt-otros {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  color: var(--inactivo);
+  font-size: 0.875rem;
+}
+
+/* ---------- pensar, mirar, preguntar, terminar ---------- */
+/* Lo último pensado queda abajo; lo de antes se va por arriba. */
+.lt-idea {
+  display: flex;
+  overflow: hidden;
+  max-width: 37.5rem;
+  max-height: 100%;
+  flex-direction: column;
+  justify-content: flex-end;
+  margin-left: 4.25rem;
+  padding-top: 0.25rem;
+  font-size: 1.1875rem;
+  line-height: 1.875rem;
+  text-wrap: pretty;
+}
+.lt-mira {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: 3rem;
+}
+.lt-foto {
+  width: 18.25rem;
+  height: 10.5rem;
+  flex: none;
+  margin: 0;
+  animation: lt-abre 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes lt-abre {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+.lt-foto .img-local,
+.lt-foto .img-local[data-estado="lista"] {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  border-radius: 1rem;
+}
+.lt-foto .img-local[data-estado="lista"] img {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+  object-position: 50% 0;
+}
+.lt-mira > p {
+  overflow: hidden;
+  max-width: 20rem;
+  max-height: 100%;
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  text-wrap: pretty;
+}
+.lt-mira > p[data-sola] {
+  margin-left: 4.25rem;
+}
+.lt-preg {
+  overflow: hidden;
+  max-height: 100%;
+  margin-left: 4.25rem !important;
+  padding-top: 0.25rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.875rem;
+  text-wrap: pretty;
+}
+.lt-pie {
+  color: var(--inactivo);
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+
+/* Con un fondo elegido (src/fondo.ts) la escena va sobre su propia superficie, sólida. */
+:root[data-fondo] .lt {
+  padding: 0.875rem 1rem;
+  border-radius: var(--r-lg);
+  background: var(--sup-1);
+}
+
+/* ---------- celular: en tarjeta sólida, todo un poco más chico ---------- */
+@media (max-width: 35rem) {
+  .lt,
+  .lt-viaja {
+    --lt-tam: 2.625rem;
+  }
+  .lt,
+  :root[data-fondo] .lt {
+    padding: 0.875rem 1rem;
+    border-radius: 1.625rem;
+    background: var(--cel-tarjeta);
+  }
+  .lt-tit p {
+    font-size: 1.3125rem;
+  }
+  .lt-cuerpo {
+    margin-top: 0.5rem;
+  }
+  .lt .lt-mas {
+    height: 2.75rem;
+    margin: -0.5rem 0;
+  }
+  .lt-idea {
+    margin-left: 3.5rem;
+    font-size: 1.03125rem;
+    line-height: 1.625rem;
+  }
+  .lt-lee {
+    margin-left: 3rem;
+    font-size: 0.78125rem;
+  }
+  .lt-lee .lt-num {
+    width: 1rem;
+    margin-right: 0.5rem;
+  }
+  .lt-pluma {
+    font-size: 0.8125rem;
+  }
+  .lt-pluma .lt-num {
+    width: 0.625rem;
+    margin-right: 0.375rem;
+  }
+  .lt-sube {
+    margin-left: 3.125rem;
+  }
+  .lt-su {
+    font-size: 0.875rem;
+  }
+  .lt-pag b,
+  .lt-w b {
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+  }
+  .lt-mira {
+    gap: 1.875rem;
+  }
+  .lt-foto {
+    width: 13.25rem;
+    height: 7.625rem;
+  }
+  .lt-mira > p {
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+  }
+  .lt-mira > p[data-sola],
+  .lt-preg {
+    margin-left: 3.375rem !important;
+  }
+  .lt-preg {
+    font-size: 1.09375rem;
+    line-height: 1.5625rem;
+  }
+}
+
+/* Sin foco de la ventana, quieto (src/barra/latido.ts marca `data-sin-foco`): una animación que no termina compone en cada vblank. */
+[data-sin-foco] :is(.lt-rayo, .lt-entero, .lt-ojo-p, .lt-ojo-n) {
+  animation-play-state: paused !important;
+}
+/* La luz de la palabra se apaga entera: frenada a mitad dejaría letras oscuras. */
+[data-sin-foco] .lt-tit b i {
+  color: var(--texto);
+}
+[data-sin-foco] .lt-tit b i::after {
+  animation: none;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lt,
+  .lt *,
+  .lt *::before,
+  .lt *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .lt-tit b i {
+    color: var(--texto);
+  }
+  .lt-tit b i::after {
+    opacity: 0;
+  }
+  .lt-sw[data-sale] {
+    display: none;
+  }
+}

@@ -38,6 +38,10 @@ const CAPTURAS = [
   "lider-trabajando",
   // El techo de la caja (src/hilo/Techo.tsx): `HILOS_VARIANTE=nada|una|tres|tres-abierto|espera|fondo` (una sola cosa; el líder, dos workers y una tarea de fondo; lo mismo con un mensaje en espera).
   "lider-techo",
+  // El chat mientras el modelo trabaja (src/hilo/LogoTrabaja.tsx), con datos inventados (hilo/logo-trabaja-muestra.tsx):
+  // `HILOS_VARIANTE=pensando|leyendo|escribiendo|corriendo|buscando|mirando|delegando|esperando|termino`, a la que se le suman con guiones
+  // `vacio` (sin datos), `abierto` («Ver más»), `gemini` o `gpt` (otro logo), `vuelve` (venía escribiendo) y `rafaga` (diez estados en 2 s).
+  "lider-trabaja",
   "lider-avisos",
   "lider-plan",
   // `HILOS_VARIANTE=grok`: el mismo pedido en un chat de Grok (con `modelo`, el selector con Grok conectado; `grok-sin`, sin conectar).

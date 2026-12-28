@@ -37,6 +37,7 @@ import { Leyendo } from "./Leyendo";
 import { PanelMcp } from "./PanelMcp";
 import { Programar } from "./Programar";
 import { MODO } from "../modo";
+import { TrabajaMuestra } from "./logo-trabaja-muestra";
 import { esTactil, useAngosto } from "../angosto";
 import { pintorCache } from "../tiempo";
 import { cacheAplica, cacheSinTtlDe } from "../../electron/cache";
@@ -2098,6 +2099,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           <PreguntasEnLugar lugar="final" />
           <Avisos avisos={errorEnTarjeta ? avisos.filter((a) => !cuentaFallo(a)) : avisos} {...propsAvisos} />
           {errorEnTarjeta ? actividad : null}
+          {MODO.captura === "lider-trabaja" ? <TrabajaMuestra /> : null}
           {actualizando && pag ? (
             <div className="conv-actualizando" role="status">
               {tr("vista.actualizando")}

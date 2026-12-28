@@ -1,0 +1,858 @@
+// El chat mientras el modelo trabaja («el logo sale a trabajar»): el logo deja la caja de escribir, hace lo suyo en cada estado
+// al lado de lo que está pasando y vuelve al terminar. Se alimenta sólo de `Trabajando` (./trabajando-tipos.ts).
+// Lo que se mueve es `transform` y `opacity`, con transiciones y animaciones que hace el navegador (nada por cuadro); sin foco
+// se frenan las que no terminan (escena-trabaja.css, con `data-sin-foco` de src/barra/latido.ts) y con «reducir movimiento»
+// cada estado aparece terminado y quieto. La lógica sin DOM está en ./logo-trabaja-logica.ts.
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { Check, ChevronDown, Hand, Pencil, Play, Search, X } from "lucide-react";
+import { useAngosto } from "../angosto";
+import { idioma, t } from "../i18n";
+import { useIdioma } from "../i18n/react";
+import { fabricanteDe } from "../ui/marca-modelo";
+import { Logo } from "./Logos";
+import { ImagenLocal } from "./Imagenes";
+import {
+  alCambiar,
+  alLlegar,
+  alturas,
+  avanzar,
+  claveEscena,
+  colaInicial,
+  corridaAlLeer,
+  cuentas,
+  curva,
+  DESPEDIDA,
+  enPalabras,
+  falta,
+  FILAS_ABIERTO,
+  FILAS_CERRADO,
+  hayMas,
+  mmss,
+  olvidarAnterior,
+  primerRenglon,
+  puntaDe,
+  puntosDeCurva,
+  RAYOS,
+  recibir,
+  SALIDA_MS,
+  separarNumero,
+  VUELO_IDA_MS,
+  VUELO_VUELTA_MS,
+  type Cuenta,
+  type Fase,
+  type Punto,
+} from "./logo-trabaja-logica";
+import type { EstadoTrabajo, RenglonTrabajo, Trabajando, WorkerTrabajo } from "./trabajando-tipos";
+import "./escena-trabaja.css";
+
+const EMPRESA = { anthropic: "anthropic", openai: "openai", google: "google", agy: "agy", opencode: "opencode", grok: "grok", generico: "local" } as const;
+
+const quieto = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Los px de 1rem (la letra elegida cambia el tamaño de todo). */
+const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+const ALTO_RENGLON = 1.75; // rem
+const conVar = (v: Record<string, string | number>) => v as CSSProperties;
+
+type Medidas = { angosto: boolean; lh: number; tam: number; filas: number };
+
+// ---------- el logo ----------
+
+type Mov = "quieto" | "piensa" | "escribe";
+const movDe = (e: EstadoTrabajo): Mov => (e === "pensando" || e === "delegando" ? "piensa" : e === "escribiendo" ? "escribe" : "quieto");
+
+/** El logo de la empresa del modelo (el de `Logo`, sin redibujarlo). El de Claude va partido en rayos, con una copia recortada por
+ *  rayo y otra para el centro; los demás se mueven enteros. */
+function LogoVivo({ modelo, mov }: { modelo: string | null; mov: Mov }) {
+  const fab = fabricanteDe(modelo);
+  const logo = <Logo empresa={EMPRESA[fab]} />;
+  return (
+    <span className="lt-logo" data-mov={mov} data-rayos={fab === "anthropic" ? "" : undefined} aria-hidden="true">
+      {fab === "anthropic" ? (
+        <>
+          {RAYOS.map((recorte, i) => (
+            <span key={i} className="lt-rayo" style={{ ...conVar({ "--i": i }), clipPath: recorte }}>
+              {logo}
+            </span>
+          ))}
+          <span className="lt-centro">{logo}</span>
+        </>
+      ) : (
+        <span className="lt-entero">{logo}</span>
+      )}
+    </span>
+  );
+}
+
+type Cara = "ojo" | "correr" | "lupa" | "mano" | "lapiz" | "check" | null;
+
+function caraDe(d: Trabajando): Cara {
+  switch (d.estado) {
+    case "leyendo":
+    case "mirando":
+      return "ojo";
+    case "corriendo":
+      return "correr";
+    case "buscando":
+      return "lupa";
+    case "esperando":
+      return "mano";
+    // Sin renglones no hay dónde ser la punta del lápiz: se dice con el ícono.
+    case "escribiendo":
+      return d.renglones.length ? null : "lapiz";
+    default:
+      return null;
+  }
+}
+
+const Ojo = () => (
+  <svg className="lt-ojo" viewBox="0 0 24 24" aria-hidden="true">
+    <g className="lt-ojo-p">
+      <path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+      <circle className="lt-ojo-n" cx="12" cy="12" r="3.2" fill="currentColor" />
+    </g>
+  </svg>
+);
+
+const ICONO = { correr: Play, lupa: Search, mano: Hand, lapiz: Pencil, check: Check } as const;
+
+/** El centro del logo se abre y muestra qué está haciendo. */
+function CaraDelLogo({ cara }: { cara: Cara }) {
+  const I = cara && cara !== "ojo" ? ICONO[cara] : null;
+  return (
+    <span className="lt-cara" data-hay={cara ? "" : undefined} data-cara={cara ?? undefined}>
+      {cara ? <span key={cara}>{I ? <I strokeWidth={2.4} aria-hidden="true" /> : <Ojo />}</span> : null}
+    </span>
+  );
+}
+
+// ---------- el vuelo entre la caja y la escena ----------
+
+/** Un punto de la ventana (el centro del logo) y su lado en px. */
+type Lugar = { x: number; y: number; lado: number };
+type Vuelo = { de: Lugar; a: Lugar; ms: number };
+
+/** El logo en viaje: fijo sobre la ventana, para que el scroll del chat no lo recorte. A lo ancho y a lo alto con distinto ritmo: va en arco. */
+function Viajero({ vuelo, modelo, tam, alLlegar: llego }: { vuelo: Vuelo; modelo: string; tam: number; alLlegar: () => void }) {
+  const x = useRef<HTMLSpanElement>(null);
+  const y = useRef<HTMLSpanElement>(null);
+  const s = useRef<HTMLSpanElement>(null);
+  const avisar = useRef(llego);
+  avisar.current = llego;
+  useLayoutEffect(() => {
+    const { de, a, ms } = vuelo;
+    const o = { duration: ms, fill: "both" as const };
+    const anims = [
+      x.current!.animate([{ transform: `translateX(${de.x}px)` }, { transform: `translateX(${a.x}px)` }], { ...o, easing: "cubic-bezier(.35,0,.1,1)" }),
+      y.current!.animate([{ transform: `translateY(${de.y}px)` }, { transform: `translateY(${a.y}px)` }], { ...o, easing: "cubic-bezier(.55,0,.25,1)" }),
+      s.current!.animate([{ transform: `scale(${de.lado / tam})` }, { transform: `scale(${a.lado / tam})` }], { ...o, easing: "cubic-bezier(.3,1.2,.4,1)" }),
+    ];
+    // El reloj, por si la animación no avisa (ventana oculta): el logo nunca se queda en el aire.
+    const red = window.setTimeout(() => avisar.current(), ms + 40);
+    return () => {
+      window.clearTimeout(red);
+      anims.forEach((an) => an.cancel());
+    };
+  }, [vuelo, tam]);
+  return createPortal(
+    <div className="lt-viaja" aria-hidden="true">
+      <span ref={x} className="lt-ax">
+        <span ref={y} className="lt-ay">
+          <span ref={s} className="lt-as">
+            <span className="lt-as-caja">
+              <LogoVivo modelo={modelo} mov="quieto" />
+            </span>
+          </span>
+        </span>
+      </span>
+    </div>,
+    document.body,
+  );
+}
+
+/** El antepasado que scrollea (la zona del chat). */
+function zonaDe(n: HTMLElement): HTMLElement | null {
+  for (let p = n.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight) return p;
+  return null;
+}
+
+/** El lector está abajo de todo (el chat lo sigue). */
+function alFondo(n: HTMLElement | null) {
+  const z = n && zonaDe(n);
+  return !z || z.scrollHeight - z.scrollTop - z.clientHeight < 8;
+}
+
+function lugarDeCasa(casa: HTMLElement | null): Lugar | null {
+  const r = casa?.getBoundingClientRect();
+  return r && r.width > 0 ? { x: r.left + r.width / 2, y: r.top + r.height / 2, lado: r.width } : null;
+}
+
+// ---------- dónde se para el logo en cada estado ----------
+
+type Parada = { x: number; y: number; s: number };
+type Recorrido = { t: number; dur: number; x: number; y: number }[];
+type Plan = { fin: Parada; recorrido?: Recorrido; viaje: number };
+
+/** Dónde está `n` adentro de `raiz`, sin contar transformaciones. */
+function dentro(n: HTMLElement, raiz: HTMLElement): Punto {
+  let x = 0;
+  let y = 0;
+  for (let e: HTMLElement | null = n; e && e !== raiz; e = e.offsetParent as HTMLElement | null) {
+    x += e.offsetLeft;
+    y += e.offsetTop;
+  }
+  return { x, y };
+}
+
+const CADA_LECTURA = 250;
+
+/** El plan del logo para la escena `d`, en px desde la esquina de `raiz`. */
+function planear(raiz: HTMLElement, escena: HTMLElement, cuerpo: HTMLElement, d: Trabajando, m: Medidas): Plan {
+  const o = dentro(cuerpo, raiz);
+  const r = m.tam / 2;
+  const en = (x: number, y: number, s = 1): Parada => ({ x: o.x + x, y: o.y + y, s });
+  const n = d.renglones.length;
+  const quietoArriba: Plan = { fin: en(r, r + 8), viaje: 560 };
+  if (d.estado === "leyendo" && n) {
+    const paradas = d.renglones.map((_, i) => ({ t: i * CADA_LECTURA + (i ? 300 : 0), dur: i ? 200 : 300, ...en(r - 4, (i - corridaAlLeer(i, n, m.filas)) * m.lh + m.lh / 2) }));
+    const ult = paradas[paradas.length - 1]!;
+    return { fin: { x: ult.x, y: ult.y, s: 1 }, recorrido: paradas, viaje: 400 };
+  }
+  if (d.estado === "escribiendo" && n) {
+    const punta = puntaDe(d.renglones, d.punta);
+    const i = punta ?? n - 1;
+    const fila = escena.querySelector<HTMLElement>(`[data-fila="${i}"] .lt-fin`);
+    const x = fila ? dentro(fila, raiz).x - o.x + 15 : r;
+    const y = (i - primerRenglon(n, m.filas, punta)) * m.lh + m.lh / 2;
+    return { fin: en(Math.min(x, cuerpo.clientWidth - 10), y, 0.5), viaje: 420 };
+  }
+  if (d.estado === "corriendo" && n) return { fin: en(r - 4, (m.filas - 1) * m.lh + m.lh / 2), viaje: 460 };
+  if (d.estado === "buscando" && d.paginas.length) return { fin: en(r, 82), viaje: 560 };
+  if (d.estado === "delegando" && d.workers.length) return { fin: en(r, 81), viaje: 460 };
+  if (d.estado === "mirando") {
+    const foto = escena.querySelector<HTMLElement>(".lt-foto");
+    if (!foto) return quietoArriba;
+    const w = foto.offsetWidth;
+    const h = foto.offsetHeight;
+    const paradas = [
+      { t: 0, dur: 520, ...en(w, h - 30) },
+      { t: 1300, dur: 420, ...en(w, m.angosto ? 32 : 62) },
+      { t: 2300, dur: 420, ...en(w, h - 60) },
+    ];
+    return { fin: en(w, h - 60), recorrido: paradas, viaje: 520 };
+  }
+  return quietoArriba;
+}
+
+// ---------- piezas de las escenas ----------
+
+/** Palabras que entran de a una; las que ya estaban no vuelven a entrar. */
+function Palabras({ texto, desde = 0 }: { texto: string; desde?: number }) {
+  const previas = useRef(0);
+  const ws = texto.match(/\S+\s*/g) ?? [];
+  const ya = previas.current;
+  useEffect(() => void (previas.current = ws.length));
+  return (
+    <>
+      {ws.map((w, i) => (
+        <span key={i} className="lt-pal" style={conVar({ "--i": Math.max(0, i - ya) + desde })}>
+          {w}
+        </span>
+      ))}
+    </>
+  );
+}
+
+const SIGNO = { menos: "−", mas: "+" } as const;
+
+function Leyendo({ d, m }: { d: Trabajando; m: Medidas }) {
+  const n = d.renglones.length;
+  const lista = useRef<HTMLDivElement>(null);
+  const desde = corridaAlLeer(Math.max(0, n - 1), n, m.filas);
+  const vacio = !n;
+  const nacio = useRef<number | null>(null);
+  // La ventana sigue al ojo: una sola animación con todas las paradas, sin timer.
+  useLayoutEffect(() => {
+    if (!lista.current || vacio || quieto()) return;
+    nacio.current ??= performance.now();
+    const paradas = Array.from({ length: n }, (_, i) => corridaAlLeer(i, n, m.filas));
+    const total = n * CADA_LECTURA + 500;
+    const cuadros: Keyframe[] = [{ offset: 0, transform: "translateY(0px)" }];
+    let antes = 0;
+    paradas.forEach((c, i) => {
+      if (c === antes) return;
+      const t0 = i * CADA_LECTURA + 300;
+      cuadros.push({ offset: t0 / total, transform: `translateY(${-antes * m.lh}px)` }, { offset: (t0 + 200) / total, transform: `translateY(${-c * m.lh}px)` });
+      antes = c;
+    });
+    cuadros.push({ offset: 1, transform: `translateY(${-antes * m.lh}px)` });
+    const an = lista.current.animate(cuadros, { duration: total });
+    an.currentTime = performance.now() - nacio.current;
+    return () => an.cancel();
+  }, [vacio, n, m.filas, m.lh]);
+  return (
+    <div className="lt-rg lt-lee">
+      <div className="lt-lista" ref={lista} style={{ transform: `translateY(${-desde * m.lh}px)` }}>
+        {d.renglones.map((r, i) => {
+          const { n: num, texto } = separarNumero(r.texto);
+          return (
+            <div key={i} className="lt-fila" data-ultima={i === n - 1 ? "" : undefined} style={conVar({ "--t": `${300 + i * CADA_LECTURA - 140}ms` })}>
+              <span className="lt-num">{num ?? ""}</span>
+              <span className="lt-txt">
+                {texto || " "}
+                <span className="lt-cerca" aria-hidden="true">
+                  {texto}
+                </span>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** El texto del renglón donde escribe: palabra por palabra, con una marca de dónde termina (ahí va el logo). */
+function Escrito({ texto }: { texto: string }) {
+  const { sangria, palabras } = enPalabras(texto);
+  const previas = useRef(0);
+  const ya = previas.current;
+  useEffect(() => void (previas.current = palabras.length));
+  return (
+    <>
+      {sangria}
+      {palabras.map((p, i) => (
+        <span key={i} className="lt-tp" style={conVar({ "--i": Math.max(0, i - ya) })}>
+          {p}
+        </span>
+      ))}
+      <span className="lt-fin" />
+    </>
+  );
+}
+
+function Escribiendo({ d, m }: { d: Trabajando; m: Medidas }) {
+  const punta = puntaDe(d.renglones, d.punta);
+  const desde = primerRenglon(d.renglones.length, m.filas, punta);
+  const actual = punta ?? d.renglones.length - 1;
+  return (
+    <div className="lt-rg lt-pluma">
+      <div className="lt-lista" style={{ transform: `translateY(${-desde * m.lh}px)` }}>
+        {d.renglones.map((r, i) => {
+          const sangria = /^\s*/.exec(r.texto)![0];
+          return (
+            <div key={i} className="lt-fila" data-fila={i} data-k={r.k} data-punta={i === punta ? "" : undefined}>
+              <span className="lt-num" aria-hidden="true">
+                {r.k === "menos" || r.k === "mas" ? SIGNO[r.k] : ""}
+              </span>
+              {r.k === "menos" || r.k === "mas" ? <span className="lt-oculto">{t(r.k === "menos" ? "trabaja.quitado" : "trabaja.agregado")}: </span> : null}
+              <span className="lt-txt">
+                {r.k === "menos" ? (
+                  <>
+                    {sangria}
+                    <span className="lt-tacha">
+                      {r.texto.slice(sangria.length)}
+                      <i />
+                    </span>
+                    <span className="lt-fin" />
+                  </>
+                ) : i === actual ? (
+                  <Escrito texto={r.texto} />
+                ) : (
+                  <>
+                    {r.texto || " "}
+                    <span className="lt-fin" />
+                  </>
+                )}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Cada resultado nuevo entra grande abajo, al lado del logo; los de antes suben y se achican. */
+function Corriendo({ d, m }: { d: Trabajando; m: Medidas }) {
+  const n = d.renglones.length;
+  const primero = Math.max(0, n - m.filas - 1);
+  return (
+    <div className="lt-sube">
+      {d.renglones.slice(primero).map((r: RenglonTrabajo, j) => {
+        const i = primero + j;
+        const p = n - 1 - i;
+        const escala = [1.2, 1][p] ?? 0.92;
+        return (
+          <div
+            key={i}
+            className="lt-su"
+            data-k={r.k}
+            data-nuevo={p === 0 ? "" : undefined}
+            style={{ ...conVar({ "--i": Math.max(0, j - 1) }), transform: `translateY(${(m.filas - 1 - p) * m.lh}px) scale(${escala})`, opacity: p >= m.filas ? 0 : 1 }}
+          >
+            <span className="lt-su-in">
+              {r.k === "bien" ? <Check strokeWidth={2} aria-hidden="true" /> : r.k === "mal" ? <X strokeWidth={2.4} aria-hidden="true" /> : null}
+              {r.k === "bien" || r.k === "mal" ? <span className="lt-oculto">{t(r.k === "bien" ? "trabaja.bien" : "trabaja.mal")}: </span> : null}
+              <span className="lt-txt">{r.texto}</span>
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Algo que viaja por un hilo, de `a` a `b` (o al revés): cuadros sacados de la curva. */
+function viajar(n: HTMLElement, a: Punto, b: Punto, o: { espera: number; vuelta?: boolean; queda?: boolean }) {
+  const ps = puntosDeCurva(a, b);
+  if (o.vuelta) ps.reverse();
+  const cuadros = ps.map((p, k) => ({ transform: `translate(${p.x}px,${p.y}px)`, opacity: k === 0 ? 0 : k === ps.length - 1 && !o.queda ? 0 : 1 }));
+  return n.animate(cuadros, { duration: 620, delay: o.espera, fill: "both" });
+}
+
+const Hilos = ({ ancho, alto, ds }: { ancho: number; alto: number; ds: string[] }) => (
+  <svg className="lt-hilos" width={ancho} height={alto} viewBox={`0 0 ${ancho} ${alto}`} aria-hidden="true">
+    {ds.map((d, i) => (
+      <path key={i} d={d} />
+    ))}
+  </svg>
+);
+
+function Buscando({ d, m }: { d: Trabajando; m: Medidas }) {
+  const ps = d.paginas.slice(0, m.filas > FILAS_CERRADO ? 6 : 3);
+  const ys = alturas(ps.length, 60, 22);
+  const x0 = m.tam + 6;
+  const x1 = m.angosto ? 104 : 200;
+  const ym = 82;
+  const alto = Math.max(168, ps.length * 60);
+  const puntos = useRef<(HTMLElement | null)[]>([]);
+  useLayoutEffect(() => {
+    if (quieto()) return;
+    // Van a buscar y vuelven con lo que encontraron: una vez, sin bucle.
+    const anims = ps.flatMap((_, k) => {
+      const n = puntos.current[k];
+      if (!n) return [];
+      const a = { x: x0, y: ym };
+      const b = { x: x1, y: ys[k]! };
+      const ida = viajar(n, a, b, { espera: 480 + k * 300 });
+      let vuelta: Animation | null = null;
+      ida.finished.then(
+        () => (vuelta = viajar(n, a, b, { espera: 300 + k * 100, vuelta: true })),
+        () => {},
+      );
+      return [{ cancel: () => (ida.cancel(), vuelta?.cancel()) }];
+    });
+    return () => anims.forEach((a) => a.cancel());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ps.length, x1]);
+  if (!ps.length) return null;
+  return (
+    <div className="lt-red" style={{ height: alto }}>
+      <Hilos ancho={x1} alto={alto} ds={ys.map((y) => curva({ x: x0, y: ym }, { x: x1, y }))} />
+      {ps.map((p, k) => (
+        <p key={k} className="lt-pag" style={{ ...conVar({ "--t": `${1080 + k * 300}ms` }), top: ys[k]! - 23, left: x1 + 14 }}>
+          <b>{p.titulo}</b>
+          <span>{p.sitio}</span>
+        </p>
+      ))}
+      {ps.map((_, k) => (
+        <i key={`v${k}`} className="lt-punto" ref={(n) => void (puntos.current[k] = n)} />
+      ))}
+      {ps.map((_, k) => (
+        <i key={`f${k}`} className="lt-punto lt-punto-fijo" style={{ ...conVar({ "--t": `${1060 + k * 300}ms` }), transform: `translate(${x1}px,${ys[k]}px)` }} />
+      ))}
+    </div>
+  );
+}
+
+/** El logo chico de un worker: sale del grande por su hilo, trabaja en la punta y vuelve con lo que encontró. */
+function Hijo({ w, k, de, a }: { w: WorkerTrabajo; k: number; de: Punto; a: Punto }) {
+  const n = useRef<HTMLSpanElement>(null);
+  const volvio = w.volvio || w.fallo;
+  // Si ya había vuelto al aparecer, no viaja.
+  const llego = useRef(volvio);
+  useLayoutEffect(() => {
+    if (!n.current || quieto() || llego.current) return;
+    const an = viajar(n.current, de, a, { espera: 460 + k * 200, queda: true });
+    return () => an.cancel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [de.x, a.x, a.y]);
+  useLayoutEffect(() => {
+    if (!volvio || llego.current || !n.current || quieto()) return void (llego.current = volvio);
+    llego.current = true;
+    const an = viajar(n.current, de, a, { espera: 0, vuelta: true });
+    return () => an.cancel();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [volvio]);
+  return (
+    <span ref={n} className="lt-hijo" aria-hidden="true" style={{ transform: `translate(${a.x}px,${a.y}px)`, opacity: volvio ? 0 : 1 }}>
+      <span>
+        <LogoVivo modelo={w.modelo} mov={volvio ? "quieto" : "piensa"} />
+      </span>
+    </span>
+  );
+}
+
+function Delegando({ d, m }: { d: Trabajando; m: Medidas }) {
+  const ws = d.workers.slice(0, m.filas > FILAS_CERRADO ? 6 : 3);
+  const n = ws.length;
+  if (!n) return null;
+  const ys = n === 1 ? [81] : n === 2 ? [36, 126] : alturas(n, 56, 25);
+  const de = { x: m.tam / 2 + 4, y: 81 };
+  const x1 = m.angosto ? 104 : 200;
+  const alto = Math.max(168, n * 56);
+  return (
+    <div className="lt-red" style={{ height: alto }}>
+      <Hilos ancho={x1} alto={alto} ds={ys.map((y) => curva(de, { x: x1, y }))} />
+      {ws.map((w, k) => (
+        <div key={w.id} className="lt-w" data-volvio={w.volvio || w.fallo ? "" : undefined} style={{ ...conVar({ "--t": `${900 + k * 200}ms` }), top: ys[k]! - 25, left: x1 + 26 }}>
+          <b>{w.nombre}</b>
+          <span className="lt-w-paso">
+            {w.fallo ? (
+              <>
+                <X data-fallo="" strokeWidth={2.4} aria-hidden="true" />
+                <span>{w.paso ? `${t("trabaja.fallo")}: ${w.paso}` : t("trabaja.fallo")}</span>
+              </>
+            ) : w.volvio ? (
+              <>
+                <Check strokeWidth={2} aria-hidden="true" />
+                <span>{w.paso ?? t("trabaja.volvio")}</span>
+              </>
+            ) : (
+              <span key={w.paso ?? ""}>{w.paso ?? " "}</span>
+            )}
+          </span>
+        </div>
+      ))}
+      {ws.map((w, k) => (
+        <Hijo key={w.id} w={w} k={k} de={de} a={{ x: x1, y: ys[k]! }} />
+      ))}
+      {d.workers.length > n ? <p className="lt-otros">{t("trabaja.otros", { n: d.workers.length - n })}</p> : null}
+    </div>
+  );
+}
+
+function textoCuenta(c: Cuenta): string {
+  const uno = c.n === 1;
+  if (c.que === "lineas") {
+    const base = uno ? t("trabaja.cambioLinea") : t("trabaja.cambioLineas", { n: c.n });
+    return c.en ? `${base} ${t("trabaja.enArchivos", { n: c.en })}` : base;
+  }
+  if (c.que === "archivos") return uno ? t("trabaja.cambioArchivo") : t("trabaja.cambioArchivos", { n: c.n });
+  if (c.que === "comandos") return uno ? t("trabaja.comando") : t("trabaja.comandos", { n: c.n });
+  return uno ? t("trabaja.volvioWorker") : t("trabaja.volvieronWorkers", { n: c.n });
+}
+
+function resumenDe(d: Trabajando): string {
+  const partes = cuentas(d.resumen).map(textoCuenta);
+  if (!partes.length) return "";
+  const s = new Intl.ListFormat(idioma(), { type: "conjunction" }).format(partes);
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+const juntar = (rs: readonly RenglonTrabajo[]) => rs.map((r) => r.texto).join(" ").trim();
+
+/** Lo que va debajo del título en cada estado. Sin datos, nada: el logo y el título solos. */
+function Escena({ d, m }: { d: Trabajando; m: Medidas }) {
+  switch (d.estado) {
+    case "pensando": {
+      const texto = juntar(d.renglones);
+      return texto ? (
+        <div className="lt-idea">
+          <p>
+            <Palabras texto={texto} desde={4} />
+          </p>
+        </div>
+      ) : null;
+    }
+    case "leyendo":
+      return d.renglones.length ? <Leyendo d={d} m={m} /> : null;
+    case "escribiendo":
+      return d.renglones.length ? <Escribiendo d={d} m={m} /> : null;
+    case "corriendo":
+      return d.renglones.length ? <Corriendo d={d} m={m} /> : null;
+    case "buscando":
+      return <Buscando d={d} m={m} />;
+    case "mirando": {
+      const texto = juntar(d.renglones);
+      return (
+        <div className="lt-mira">
+          {d.imagen ? (
+            <figure className="lt-foto">
+              <ImagenLocal ruta={d.imagen} />
+            </figure>
+          ) : null}
+          {texto ? (
+            <p data-sola={d.imagen ? undefined : ""}>
+              <Palabras texto={texto} desde={6} />
+            </p>
+          ) : null}
+        </div>
+      );
+    }
+    case "delegando":
+      return <Delegando d={d} m={m} />;
+    case "esperando": {
+      const texto = juntar(d.renglones);
+      return texto ? <p className="lt-preg">{texto}</p> : null;
+    }
+    case "termino": {
+      const s = resumenDe(d);
+      return s ? <p className="lt-pie">{s}</p> : null;
+    }
+  }
+}
+
+const VERBO = {
+  pensando: "trabaja.pensando",
+  leyendo: "trabaja.leyendo",
+  escribiendo: "trabaja.escribiendo",
+  corriendo: "trabaja.corriendo",
+  buscando: "trabaja.buscando",
+  mirando: "trabaja.mirando",
+  delegando: "trabaja.delegando",
+  esperando: "trabaja.esperando",
+  termino: "trabaja.termino",
+} as const;
+
+function Titulo({ d }: { d: Trabajando }) {
+  const verbo = t(VERBO[d.estado]);
+  const brilla = d.estado !== "esperando" && d.estado !== "termino";
+  return (
+    <p>
+      {d.estado === "termino" ? <Check className="lt-listo" strokeWidth={2.4} aria-hidden="true" /> : null}
+      <b>
+        {brilla
+          ? [...verbo].map((l, i) => (
+              <i key={i} style={conVar({ "--i": i })} data-l={l}>
+                {l}
+              </i>
+            ))
+          : verbo}
+      </b>
+      {d.que ? <span> {d.que}</span> : null}
+    </p>
+  );
+}
+
+/** El tiempo de esta escena; sólo actualiza su texto, una vez por segundo. */
+function Reloj({ desde }: { desde: number }) {
+  const [ahora, setAhora] = useState(() => Date.now());
+  useEffect(() => {
+    setAhora(Date.now());
+    const i = window.setInterval(() => setAhora(Date.now()), 1000);
+    return () => window.clearInterval(i);
+  }, [desde]);
+  return <time className="lt-reloj">{mmss(ahora - desde)}</time>;
+}
+
+// ---------- el componente ----------
+
+export function LogoTrabaja({ datos, modelo, casa }: { datos: Trabajando; modelo: string; casa: RefObject<HTMLElement | null> }) {
+  useIdioma();
+  const angosto = useAngosto();
+  const raiz = useRef<HTMLDivElement>(null);
+  const cuerpo = useRef<HTMLDivElement>(null);
+  const ax = useRef<HTMLSpanElement>(null);
+  const ay = useRef<HTMLSpanElement>(null);
+  const as = useRef<HTMLSpanElement>(null);
+  const parada = useRef<Parada>({ x: 0, y: 0, s: 1 });
+  const paseo = useRef<{ clave: string; desde: number } | null>(null);
+  const [abierto, setAbierto] = useState(false);
+  const [cola, setCola] = useState(() => colaInicial(datos, performance.now()));
+  const [fase, setFase] = useState<Fase>("casa");
+  const [vuelo, setVuelo] = useState<Vuelo | null>(null);
+  const [caraFin, setCaraFin] = useState(false);
+  /** Al terminar, el alto se sostiene si el lector subió: achicarlo le movería lo que está leyendo. */
+  const sigue = useRef(true);
+
+  const d = cola.visible;
+  const clave = claveEscena(d);
+  const termino = d.estado === "termino";
+  const filas = abierto && hayMas(d) ? FILAS_ABIERTO : FILAS_CERRADO;
+  const px = rem();
+  const m: Medidas = { angosto, lh: ALTO_RENGLON * px, tam: (angosto ? 2.625 : 3.125) * px, filas };
+
+  const cambiarCola = (f: (c: typeof cola) => typeof cola) => {
+    sigue.current = alFondo(raiz.current);
+    setCola(f);
+  };
+  useEffect(() => cambiarCola((c) => recibir(c, datos, performance.now())), [datos]);
+  useEffect(() => {
+    const ms = falta(cola, performance.now());
+    if (ms === null) return;
+    const id = window.setTimeout(() => cambiarCola((c) => avanzar(c, performance.now())), ms);
+    return () => window.clearTimeout(id);
+  }, [cola]);
+  useEffect(() => {
+    if (!cola.anterior) return;
+    const id = window.setTimeout(() => setCola(olvidarAnterior), quieto() ? 0 : SALIDA_MS);
+    return () => window.clearTimeout(id);
+  }, [cola.anterior]);
+
+  // Dónde va el logo: se calcula con lo que ya se dibujó. El viaje entre paradas lo hacen las transiciones del CSS.
+  const medidas = `${m.lh}:${m.tam}:${filas}:${angosto}`;
+  useLayoutEffect(() => {
+    const r = raiz.current;
+    const c = cuerpo.current;
+    const escena = c?.querySelector<HTMLElement>(":scope > .lt-sw:not([data-sale])");
+    if (!r || !c || !escena) return;
+    const plan = planear(r, escena, c, d, m);
+    parada.current = plan.fin;
+    r.style.setProperty("--lt-viaje", `${plan.viaje}ms`);
+    ax.current!.style.transform = `translateX(${plan.fin.x}px)`;
+    ay.current!.style.transform = `translateY(${plan.fin.y}px)`;
+    as.current!.style.transform = `scale(${plan.fin.s})`;
+    if (!plan.recorrido || quieto()) return;
+    const k = `${clave}:${d.renglones.length > 0}`;
+    if (paseo.current?.clave !== k) paseo.current = { clave: k, desde: performance.now() };
+    const ps = plan.recorrido;
+    const ult = ps[ps.length - 1]!;
+    const total = ult.t + ult.dur;
+    const pasar = (n: HTMLElement, eje: "x" | "y", css: (v: number) => string) => {
+      let antes = ps[0]![eje];
+      const cuadros: Keyframe[] = [{ offset: 0, transform: css(antes) }];
+      ps.forEach((p, i) => {
+        if (!i) return;
+        cuadros.push({ offset: p.t / total, transform: css(antes), easing: "cubic-bezier(.35,0,.1,1)" });
+        antes = p[eje];
+        cuadros.push({ offset: Math.min(p.t + p.dur, ps[i + 1]?.t ?? total) / total, transform: css(antes) });
+      });
+      cuadros.push({ offset: 1, transform: css(antes) });
+      const an = n.animate(cuadros, { duration: total });
+      an.currentTime = performance.now() - paseo.current!.desde;
+      return an;
+    };
+    const anims = [pasar(ax.current!, "x", (v) => `translateX(${v}px)`), pasar(ay.current!, "y", (v) => `translateY(${v}px)`)];
+    return () => anims.forEach((a) => a.cancel());
+  }, [d, medidas]);
+
+  // La primera parada se pone sin transición: el logo no cruza la escena desde la esquina.
+  useEffect(() => {
+    const id = window.setTimeout(() => raiz.current?.setAttribute("data-listo", ""), 30);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  useEffect(() => setFase((f) => alCambiar(f, termino)), [termino]);
+
+  // Cada tramo del viaje. Depende sólo de la fase, así volver a correrlo no lo deja a mitad de camino.
+  useEffect(() => {
+    setVuelo(null);
+    setCaraFin(false);
+    if (fase === "casa" || fase === "fuera") return;
+    const seguir = () => setFase(alLlegar);
+    const lugarDeEscena = (): Lugar | null => {
+      const r = raiz.current?.getBoundingClientRect();
+      if (!r) return null;
+      const p = parada.current;
+      const lugar = { x: r.left + p.x, y: r.top + p.y, lado: m.tam * p.s };
+      const z = zonaDe(raiz.current!)?.getBoundingClientRect();
+      // Con la escena fuera de la vista no se vuela: cruzaría la pantalla hacia ningún lado.
+      return !z || (lugar.y > z.top && lugar.y < z.bottom) ? lugar : null;
+    };
+    if (quieto()) {
+      setFase(fase === "sale" ? "fuera" : "casa");
+      return;
+    }
+    const ids: number[] = [];
+    const luego = (ms: number, f: () => void) => ids.push(window.setTimeout(f, ms));
+    if (fase === "sale") {
+      // Un respiro: el chat baja hasta la escena recién puesta antes de medir a dónde volar.
+      luego(60, () => {
+        const de = lugarDeCasa(casa.current);
+        const a = lugarDeEscena();
+        if (de && a) setVuelo({ de, a, ms: VUELO_IDA_MS });
+        else setFase("fuera");
+      });
+    } else if (fase === "despide") {
+      luego(DESPEDIDA.check, () => setCaraFin(true));
+      luego(DESPEDIDA.salto, () => {
+        const s = parada.current.s;
+        as.current?.animate([{ transform: `scale(${s})` }, { transform: `scale(${s * 1.16})`, offset: 0.35 }, { transform: `scale(${s})` }], { duration: 380 });
+      });
+      luego(DESPEDIDA.sinCheck, () => setCaraFin(false));
+      luego(DESPEDIDA.sale, seguir);
+    } else {
+      const de = lugarDeEscena();
+      const a = lugarDeCasa(casa.current);
+      if (de && a) setVuelo({ de, a, ms: VUELO_VUELTA_MS });
+      else setFase("casa");
+    }
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [fase]);
+
+  // El logo de la caja se apaga mientras anda afuera (sólo opacidad: la caja no se mueve). Sin dependencias: si la caja lo redibujó, se vuelve a apagar.
+  const apagada = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const n = casa.current;
+    if (apagada.current && apagada.current !== n) apagada.current.style.opacity = "";
+    apagada.current = n;
+    if (n) n.style.opacity = fase === "casa" ? "" : "0";
+  });
+  useLayoutEffect(
+    () => () => {
+      if (apagada.current) apagada.current.style.opacity = "";
+    },
+    [],
+  );
+
+  // Un worker que vuelve: el logo grande lo recibe con un golpecito.
+  const vueltos = d.workers.filter((w) => w.volvio || w.fallo).length;
+  const antes = useRef(vueltos);
+  useEffect(() => {
+    if (vueltos > antes.current && !quieto()) {
+      const s = parada.current.s;
+      as.current?.animate([{ transform: `scale(${s})` }, { transform: `scale(${s * 1.22})`, offset: 0.3 }, { transform: `scale(${s})` }], { duration: 350, delay: 560 });
+    }
+    antes.current = vueltos;
+  }, [vueltos]);
+
+  const escenas = cola.anterior && claveEscena(cola.anterior) !== clave ? [cola.anterior, d] : [d];
+  const alto = filas * m.lh;
+  const hayReloj = d.estado !== "esperando" && !termino;
+  const cara: Cara = termino ? (caraFin ? "check" : null) : caraDe(d);
+  return (
+    <div className="lt" ref={raiz} data-estado={d.estado} data-fase={fase} data-abierto={filas > FILAS_CERRADO ? "" : undefined}>
+      <span className="lt-oculto" role="status">
+        {t(VERBO[d.estado])} {d.que}
+      </span>
+      <div className="lt-cab">
+        <div className="lt-tit" aria-hidden="true">
+          {escenas.map((e) => (
+            <div key={claveEscena(e)} className="lt-sw" data-sale={e !== d ? "" : undefined}>
+              <Titulo d={e} />
+            </div>
+          ))}
+        </div>
+        {hayMas(d) ? (
+          <button type="button" className="lt-mas" data-lt-mas="" aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>
+            {t(abierto ? "trabaja.verMenos" : "trabaja.verMas")}
+            <ChevronDown size={15} aria-hidden="true" />
+          </button>
+        ) : null}
+        {hayReloj ? <Reloj desde={d.desde} /> : null}
+      </div>
+      <div className="lt-cuerpo" ref={cuerpo} style={termino ? (sigue.current ? undefined : { minHeight: alto }) : { height: alto }}>
+        {escenas.map((e) => (
+          <div key={claveEscena(e)} className="lt-sw" data-estado={e.estado} data-sale={e !== d ? "" : undefined} inert={e !== d}>
+            <Escena d={e} m={e === d ? m : { ...m, filas: FILAS_CERRADO }} />
+          </div>
+        ))}
+      </div>
+      <span className="lt-actor" aria-hidden="true">
+        <span ref={ax} className="lt-ax">
+          <span ref={ay} className="lt-ay">
+            <span ref={as} className="lt-as">
+              <span className="lt-as-caja">
+                <LogoVivo modelo={modelo} mov={movDe(d.estado)} />
+                <CaraDelLogo cara={cara} />
+              </span>
+            </span>
+          </span>
+        </span>
+      </span>
+      {vuelo ? <Viajero vuelo={vuelo} modelo={modelo} tam={m.tam} alLlegar={() => setFase(alLlegar)} /> : null}
+    </div>
+  );
+}
