@@ -34,7 +34,7 @@ import { AjustesConectores } from "./AjustesConectores";
 import { AjustesPrecios } from "./AjustesPrecios";
 import { ModelosParaWorkers } from "./AjustesWorkers";
 import { CurvaModelos } from "./CurvaModelos";
-import { canalOrquestacion, orqVista, ponerModoOrq, type EstadoOrquestacion, type ReglaLider } from "./orq/contrato";
+import { canalOrquestacion, orqVista, ponerEstiloOrq, ponerModoOrq, type EstadoOrquestacion, type ReglaLider } from "./orq/contrato";
 import { cambioDeReglas, REGLA_AVANCES } from "./orq/equipo-logica";
 import { EquipoDibujo } from "./orq/EquipoDibujo";
 import { Plegable } from "./orq/Plegable";
@@ -96,6 +96,9 @@ const COLUMNA: Record<Proveedor, { /** `null`: sin logo propio, va sólo el nomb
   ollama: { empresa: "ollama", col: "local", colNombre: EMPRESAS.local, colOrden: 3 },
   otro: null,
 };
+
+/** El borrador con que nace el panel; `mdl-auto-solo` se captura con «Hacelo vos» ya elegido. */
+const borradorCapturado = (e: EstadoModelos): Borrador => (VARIANTE === "mdl-auto-solo" ? ponerEstiloOrq(borradorDe(e), "solo") : borradorDe(e));
 
 const sinMarca = (o: Opcion): Opcion => ({ ...o, rec: false });
 
@@ -194,7 +197,7 @@ export function EleccionSel({
 export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: string | null }) {
   const [e, setE] = useSabido<EstadoModelos | null>("modelos", null);
   const [falla, setFalla] = useState<string | null>(null);
-  const [b, setB] = useState<Borrador | null>(() => (e ? borradorDe(e) : null));
+  const [b, setB] = useState<Borrador | null>(() => (e ? borradorCapturado(e) : null));
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
@@ -262,7 +265,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
         const igual = deEntrada !== undefined && anotarSabido("modelos", r) === deEntrada;
         if (!igual) {
           setE(r);
-          setB(borradorDe(r));
+          setB(borradorCapturado(r));
         }
         pedirEfectivo(igual && sabido("modelos-efectivo") !== undefined);
         if (VARIANTE === "mdl-agregar") void detectar(URL_OLLAMA);

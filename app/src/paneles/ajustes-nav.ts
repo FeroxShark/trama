@@ -34,6 +34,7 @@ export const ITEMS: readonly Item[] = [
   { cat: "cuentas", nombre: "ajustes.ctaClaude", que: "ajustes.ctaClaudeQue", sin: "anthropic login iniciar sesion cuenta conectar account sign in" },
   { cat: "cuentas", nombre: "ajustes.ctaGemini", que: "ajustes.ctaGeminiQue", sin: "google agy antigravity login iniciar sesion cuenta conectar account sign in" },
 
+  { cat: "modelos", nombre: "orq.estilo", que: "orq.tareas", sin: "forma de trabajo hacelo vos equilibrado equipo completo repartir ayudantes workers cuando cuantos balanced full team helpers split" },
   { cat: "modelos", nombre: "ajustes.mdlLider", que: "ajustes.mdlLiderQue", sin: "lider leader jefe orquestador opus sonnet haiku fable esfuerzo effort" },
   { cat: "modelos", nombre: "ajustes.mdlTodo", que: "ajustes.mdlTodoQue", sin: "uno solo single un modelo todo one model suscripcion" },
   ...TIPOS.map(tipoDe),

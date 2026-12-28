@@ -107,9 +107,9 @@ export const GUIAS: readonly Guia[] = [
     paso("ajustes-general", "bienvenida", op("general", "ajustes.bienvenida"), { lado: "abajo" }),
   ]),
   guia("ajustes-modelos", 1, [
-    paso("ajustes-modelos", "lider", op("modelos", "ajustes.mdlLider"), { lado: "abajo" }),
-    paso("ajustes-modelos", "auto", op("modelos", "ajustes.mdlAutomatico"), { lado: "abajo" }),
-    paso("ajustes-modelos", "workers", op("modelos", "ajustes.mdlWk"), { lado: "abajo" }),
+    paso("ajustes-modelos", "lider", `[data-cat="modelos"] .orq-chat`, { lado: "abajo" }),
+    paso("ajustes-modelos", "auto", `[data-cat="modelos"] .orq-estilos`, { lado: "abajo" }),
+    paso("ajustes-modelos", "workers", `[data-cat="modelos"] .orq-plegables`, { lado: "abajo" }),
     paso("ajustes-modelos", "dictado", op("modelos", "ajustes.dictado"), { lado: "abajo" }),
   ]),
   guia("ajustes-cupos", 1, [
