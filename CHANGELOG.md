@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.13
 
 - **El logo reacciona a lo que pasa mientras trabaja.** Avisa cuando algo falla y cuando después sale bien, cuando va rápido y cuando hace rato que no hay nada nuevo.
 - **El logo también te presta atención.** Si escribís, te mira. Si le hablás, late con tu voz. Lo que mandes entra después del paso que está haciendo.

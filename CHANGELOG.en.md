@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.13
 
 - **The logo reacts to what happens while it works.** It tells you when something fails and when it then works out, when it's going fast and when there has been nothing new for a while.
 - **The logo also pays attention to you.** If you type, it looks at you. If you talk, it beats with your voice. What you send goes in after the step it's on.
