@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.11
 
 - **Al entrar a un chat que ya está trabajando, ves lo que hace:** el código que escribe, el archivo que lee o la imagen que mira. Antes, en el celular, podía decir que esperaba tu respuesta cuando seguía trabajando.
 - **Lo que está haciendo se dice en palabras,** no con un comando. El comando queda abajo, en chico.

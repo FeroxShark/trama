@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.11
 
 - **When you open a chat that's already working, you see what it's doing:** the code it's writing, the file it's reading or the image it's looking at. Before, on your phone, it could say it needed your reply while it was still working.
 - **What it's doing is told in words,** not as a command. The command stays below, in small print.
