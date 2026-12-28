@@ -61,7 +61,8 @@ import "./escena-trabaja.css";
 
 const EMPRESA = { anthropic: "anthropic", openai: "openai", google: "google", agy: "agy", opencode: "opencode", grok: "grok", generico: "local" } as const;
 
-const quieto = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** Sin recorridos: con «reducir movimiento» o con la ventana sin foco cada estado aparece terminado. */
+const quieto = () => !document.hasFocus() || (typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
 /** Los px de 1rem (la letra elegida cambia el tamaño de todo). */
 const rem = () => (typeof getComputedStyle === "function" && parseFloat(getComputedStyle(document.documentElement).fontSize)) || 16;
 const conVar = (v: Record<string, string | number>) => v as CSSProperties;
@@ -713,7 +714,7 @@ function useLuz(activa: boolean, palabra: string) {
     };
     const prender = () => {
       apagar();
-      if (!document.hasFocus() || quieto()) return;
+      if (quieto()) return;
       // Todas con el reloj del documento: el título que entra sigue la luz donde iba.
       luces = letras.map((l, i) =>
         Object.assign(l.animate(LUZ, { duration: LUZ_MS, delay: i * LUZ_DEMORA_MS - LUZ_MS, iterations: Infinity, pseudoElement: "::after", id: ID_LUZ }), { startTime: 0 }),

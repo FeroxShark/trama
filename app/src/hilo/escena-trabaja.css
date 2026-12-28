@@ -1291,6 +1291,16 @@ div.lt-pieza > .lt-como > span {
 [data-sin-foco] :is(.lt-rayo, .lt-entero, .lt-ojo-p, .lt-ojo-n) {
   animation-play-state: paused !important;
 }
+/* Las que terminan (entradas, renglones que se escriben) saltan al final. Acortarlas no las vuelve a correr al recuperar el foco. */
+[data-sin-foco] .lt,
+[data-sin-foco] .lt :not(.lt-rayo, .lt-entero, .lt-ojo-p, .lt-ojo-n),
+[data-sin-foco] .lt *::before,
+[data-sin-foco] .lt *::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0s !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+}
 /* La luz de la palabra se apaga entera: frenada a mitad dejaría letras oscuras. */
 [data-sin-foco] .lt-t b i {
   color: var(--texto);
