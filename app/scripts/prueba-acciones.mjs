@@ -840,6 +840,7 @@ try {
   }, "pasos del líder"), "se despliega el trabajo del líder");
   ok(
     await hasta(() => {
+      document.querySelector(".conv .trabajo .hp-b[aria-expanded=false]")?.click();
       const l = document.querySelector(".conv .trabajo .ll");
       return l?.querySelector(".ll-n")?.textContent === "Bash" && l.querySelector(".ll-r")?.textContent === "ls -la ~";
     }, "Bash"),

@@ -188,7 +188,7 @@ try {
   ok((await vista()).entero === null, "otro clic lo pliega");
 
   // Terminó: la tarjeta se va y queda la línea plegada del trabajo; adentro, los pensamientos y los comandos con sus estados.
-  const abrirTrabajo = () => { const b = document.querySelector(".conv-zona .trabajo [data-linea-pasos][aria-expanded=false]"); b?.click(); return !!b; };
+  const abrirTrabajo = () => { const b = document.querySelector(".conv-zona .trabajo [data-linea-pasos][aria-expanded=false]"); b?.click(); document.querySelectorAll(".conv-zona .hp-b[aria-expanded=false]").forEach((x) => x.click()); return !!b || !!document.querySelector(".conv-zona .ll"); };
   ok(!!(await esperar((v) => !v.hay, 40)), "al terminar la tarjeta se va");
   await espera(500);
   ok((await en(() => document.querySelectorAll(".conv-zona .el").length)) === 1, "la respuesta aparece una sola vez");

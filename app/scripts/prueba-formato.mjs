@@ -289,7 +289,9 @@ async function correr(variante) {
         await espera(300);
       }
       // Los pasos del turno, abiertos: ahí también hay un comando sin espacios.
-      await a.en(() => document.querySelectorAll(".conv details.trabajo").forEach((d) => (d.open = true)));
+      await a.en(() => document.querySelectorAll(".conv .hp-fin[aria-expanded=false]").forEach((b) => b.click()));
+      await espera(100);
+      await a.en(() => document.querySelectorAll(".conv .hp-b[aria-expanded=false]").forEach((b) => b.click()));
       await espera(200);
       const mal = await a.en(desbordes);
       ok(mal.length === 0, `${en}: nada se sale de su mensaje ni de la columna${mal.length ? `: ${mal.join("; ")}` : ""}`);

@@ -209,7 +209,7 @@ try {
   await tocarRenglon();
   ok(await libre(), "terminó el turno y la tarjeta se fue");
   const chip = await en(() => [...document.querySelectorAll(".conv-zona .trabajo")].at(-1)?.textContent ?? "");
-  ok(/^Corrió 4 comandos· \d/.test(chip), `se pliega a una línea: «${chip}»`);
+  ok(/^4 pasos en \d.*Corrió 4 comandos$/.test(chip), `se pliega a una línea: «${chip}»`);
   // Sin tarjeta no queda ninguna señal (el latido deja de girarla).
   ok(await en(() => document.querySelectorAll(".tv-senal, .tv-aro").length === 0), "sin tarjeta no queda ninguna señal en pantalla");
 

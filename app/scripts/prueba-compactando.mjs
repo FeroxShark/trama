@@ -290,18 +290,15 @@ try {
   const reloj = setInterval(() => {
     if (hechos < PASOS) paso(++hechos);
   }, 220);
-  // La línea del trabajo que corre (`LineaPasos`, src/hilo/Actividad.tsx): el paso en curso va en su texto, detrás del reloj.
-  const pasoDice = () => {
-    const ps = [...document.querySelectorAll(".conv .trabajo [data-linea-pasos] [title]")].map((e) => e.innerText.replace(/\s+/g, " ").trim()).filter((x) => /Paso \d+ de/.test(x));
-    return ps.length === 1 ? ps[0] : ps.length ? `(${ps.length} líneas)` : null;
-  };
-  const RE = new RegExp(`^· Bash · Paso \\d+ de ${PASOS}$`);
+  // El hilo del trabajo que corre (src/hilo/HiloPasos.tsx): cada paso que termina queda con su frase.
+  const pasoDice = () => [...document.querySelectorAll(".conv .trabajo[data-corre] .hp-frase")].at(-1)?.textContent.trim() ?? null;
+  const RE = new RegExp(`^Paso \\d+ de ${PASOS}$`);
   // El latido de un worker que trabaja, mientras al chat le llegan pasos: si algo tartamudea, se ve acá.
   const latido = en(ritmo, 6000);
   const p1 = await hasta(pasoDice, 8);
-  ok(RE.test(p1 ?? ""), `cerrado, dice el paso en curso en una línea: ${p1}`);
+  ok(RE.test(p1 ?? ""), `cerrado, dice el último paso en el hilo: ${p1}`);
   const p2 = await hasta((a) => {
-    const p = [...document.querySelectorAll(".conv .trabajo [data-linea-pasos] [title]")].at(-1)?.innerText.replace(/\s+/g, " ").trim();
+    const p = [...document.querySelectorAll(".conv .trabajo[data-corre] .hp-frase")].at(-1)?.textContent.trim();
     return p && p !== a ? p : null;
   }, 5, p1);
   ok(RE.test(p2 ?? "") && p2 !== p1, `y se reemplaza al cambiar el paso: ${p2}`);
@@ -311,9 +308,9 @@ try {
   await en(() => [...document.querySelectorAll('.conv .trabajo [data-linea-pasos][aria-expanded="false"]')].at(-1)?.click());
   const medida = () => {
     const u = [...document.querySelectorAll(".conv .trabajo ul")].at(-1);
-    return u ? { n: u.querySelectorAll(".ll").length, top: Math.round(u.scrollTop), falta: Math.round(u.scrollHeight - u.clientHeight - u.scrollTop) } : null;
+    return u ? { n: u.querySelectorAll(".hp-paso").length, top: Math.round(u.scrollTop), falta: Math.round(u.scrollHeight - u.clientHeight - u.scrollTop) } : null;
   };
-  ok(await hasta(() => !!document.querySelector('.conv .trabajo:has([data-linea-pasos][aria-expanded="true"]) ul .ll'), 5), "abierto: aparece la lista de pasos");
+  ok(await hasta(() => !!document.querySelector('.conv .trabajo:has([data-linea-pasos][aria-expanded="true"]) ul .hp-paso'), 5), "abierto: aparece la lista de pasos");
   const m1 = await hasta(() => {
     const u = [...document.querySelectorAll(".conv .trabajo ul")].at(-1);
     return u && u.scrollHeight > u.clientHeight + 40 ? true : null;
