@@ -577,6 +577,7 @@
   background: var(--capa-card);
   color: var(--texto);
   overflow: hidden;
+  margin: auto;
   animation: orq-sube 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .orq-hoja[open] {
