@@ -12,10 +12,15 @@ rutas libres. La salida de un Agent es un enlace al transcript (fuera del tempor
 
 ## El techo de la caja: lo que está corriendo en un chat
 
-- **Una sola pieza (`app/src/hilo/Techo.tsx`, `techo-caja.css`):** `.compo` envuelve, de arriba abajo, el techo (lo que corre), la cola (`Bandeja.tsx`) y la caja. El marco se dibuja por
+- **Una sola pieza (`app/src/hilo/Techo.tsx`, `techo-caja.css`):** `.compo` envuelve, de arriba abajo, la escena del logo (lo que hace el líder), el techo (lo que corre), la cola (`Bandeja.tsx`) y la caja. El marco se dibuja por
 fuera (`.compo::before`, `--marco`), así que la caja no se mueve ni un píxel cuando algo aparece: todo crece para arriba. Nada de lo que corre va en otra tarjeta suelta.
 - **Cada cosa se cuenta una vez (`techo-logica.ts`, `armarTecho`):** una tarea de fondo o un paso que sólo espera a un worker (`pa --esperar … --id X`, `--esperar-todos`) ES ese worker.
 La línea cerrada dice lo más importante (el paso, si no los workers, si no lo de fondo) y «+N»; sin nada corriendo no hay línea. Lo cubre `tests/techo-logica.test.ts`.
 - **Parar una tarea de fondo sola (`lider:frenarTarea`):** manda `control_request` `stop_task` al `claude` del líder; la fila se va sola cuando llega su `<task-notification>`. Sólo líderes de
 Claude de la app con el proceso vivo.
 - **Capturas:** `HILOS_VARIANTE=nada|una|tres|tres-abierto|espera|fondo scripts/captura.sh lider-techo`.
+- **La escena del logo que trabaja (`LogoTrabaja.tsx`, `logo-trabaja-logica.ts`, `escena-trabaja.css`):** va arriba del techo, nunca en la conversación. Mide lo mismo en todos los
+estados (`TALLE`: 147 px en la PC y 96 en el celular con la letra de fábrica; topes, 170 y 112), así el chat no sube y baja con cada paso; el alto cambia sólo al empezar, al terminar,
+al plegarla tocando el título (se recuerda por dispositivo, `trama.escena-plegada`) y con «Ver más» (14 renglones, 8 en el celular, hasta «Ver menos»). Con el teclado del celular abierto
+es un renglón. Al terminar se pliega sola en «Terminó» y qué hizo; ese renglón se va cuando `datos` es null. Con la escena, `Techo` recibe `escena` y su línea no repite el paso propio
+(abierto, la parte «Ahora» sigue). Capturas: `lider-trabaja` (variantes en `src/modo.ts`; con `junto`, workers, fondo y cola). La prueba: `scripts/prueba-escena-trabaja.mjs`.

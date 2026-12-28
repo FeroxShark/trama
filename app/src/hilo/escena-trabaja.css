@@ -869,6 +869,7 @@ div.lt-pieza > .lt-como > span {
     line-clamp: 2;
     font-size: var(--letra-5);
     line-height: 1.2;
+    text-wrap: balance;
     white-space: normal;
   }
   .lt-foto {
