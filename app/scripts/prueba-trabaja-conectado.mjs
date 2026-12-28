@@ -18,17 +18,31 @@ const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : path.join(os
 mkdirSync(fotos, { recursive: true });
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** El chat queda dentro de un proyecto plegado de la barra: se despliega hasta poder tocarlo. */
+const abrirDeLaBarra = (a, titulo) =>
+  a.hasta(
+    `«${titulo}» en la barra`,
+    (t) => {
+      const elegir = [...document.querySelectorAll("button, [role='menuitem'], [role='button']")].find((x) => x.textContent?.toLowerCase().includes(t));
+      if (elegir) return elegir.click(), true;
+      [...document.querySelectorAll("button")].find((x) => /^fe\s*(ferox|demo-tienda)/i.test(x.textContent ?? ""))?.click();
+      return false;
+    },
+    titulo,
+  );
+
 let fallas = 0;
 const ok = (cond, que) => {
   console.log(`${cond ? "ok   " : "FALLA"} ${que}`);
   if (!cond) fallas++;
 };
 
-async function abrirApp({ idioma = "es", tam = "1514 842", escala = "1.25", escenaMs = 900, lentoMs = 12000 } = {}) {
-  const tmp = realpathSync(carpetaTemporal("trama-conectado-"));
+async function abrirApp({ idioma = "es", tam = "1514 842", escala = "1.25", escenaMs = 900, lentoMs = 12000, carpeta = null } = {}) {
+  // Con `carpeta`, es la misma Trama abierta otra vez: mismo HOME, estado y perfil.
+  const tmp = carpeta ?? realpathSync(carpetaTemporal("trama-conectado-"));
   const casa = path.join(tmp, "casa");
-  mkdirSync(casa);
-  mkdirSync(path.join(tmp, "pa"));
+  mkdirSync(casa, { recursive: true });
+  mkdirSync(path.join(tmp, "pa"), { recursive: true });
   mkdirSync(path.join(tmp, "proy", "demo-tienda"), { recursive: true });
   const registry = path.join(tmp, "registry.json");
   writeFileSync(registry, JSON.stringify({ projects: [{ name: "demo-tienda", path: path.join(tmp, "proy", "demo-tienda"), desc: "Tienda demo" }] }));
@@ -179,7 +193,7 @@ async function abrirApp({ idioma = "es", tam = "1514 842", escala = "1.25", esce
 
 async function correrVista({ idioma, celu, grabarGif = false }) {
   const tag = `${celu ? "celu" : "pc"}-${idioma}`;
-  const a = await abrirApp({ idioma, tam: celu ? "412 915" : "1514 842", escala: celu ? "2" : "1.25", escenaMs: grabarGif ? 1100 : 850 });
+  let a = await abrirApp({ idioma, tam: celu ? "412 915" : "1514 842", escala: celu ? "2" : "1.25", escenaMs: grabarGif ? 1100 : 850 });
   const framesDir = grabarGif ? path.join(a.tmp, "gif-frames") : null;
   if (framesDir) mkdirSync(framesDir, { recursive: true });
   let frameN = 0;
@@ -273,17 +287,26 @@ async function correrVista({ idioma, celu, grabarGif = false }) {
       await a.cdp("Page.reload");
       await espera(800);
       // El chat queda dentro de un proyecto plegado de la barra: se despliegan hasta encontrarlo.
-      await a.hasta("chat en el menú del proyecto", () => {
-        const elegir = [...document.querySelectorAll("button, [role='menuitem'], [role='button']")].find((x) => /^\s*escena completa/i.test(x.textContent ?? ""));
-        if (elegir) return elegir.click(), true;
-        [...document.querySelectorAll("button")].find((x) => /^fe\s*(ferox|demo-tienda)/i.test(x.textContent ?? ""))?.click();
-        return false;
-      });
+      await abrirDeLaBarra(a, "escena completa");
       await a.hasta("listo tras recargar", () => document.querySelector('.lt[data-estado="termino"] .lt-medallon'));
       await espera(300);
       const tras = await a.medir();
       const sinMorph = await a.en(() => !document.querySelector(".lt-emb[data-morph]"));
       ok(tras.estado === "termino" && tras.hechos.length === (celu ? 2 : 3) && sinMorph, `${tag}: al reabrir queda fijo «Listo, ya está todo» sin repetir morph`);
+    }
+
+    // Y cerrando Trama entera: se vuelve a abrir con el mismo estado, sin proceso del líder vivo.
+    if (idioma === "es") {
+      const carpeta = a.tmp;
+      await a.cerrar();
+      a = await abrirApp({ idioma, tam: celu ? "412 915" : "1514 842", escala: celu ? "2" : "1.25", escenaMs: 850, carpeta });
+      await a.medida(celu ? [412, 915] : [1514, 842], celu ? 2 : 1.25, celu);
+      await abrirDeLaBarra(a, "escena completa");
+      await a.hasta("listo tras reiniciar Trama", () => document.querySelector('.lt[data-estado="termino"] .lt-medallon'));
+      await espera(300);
+      const tras = await a.medir();
+      ok(tras.titulo === esperadoListo && tras.hechos.length === (celu ? 2 : 3), `${tag}: al cerrar y reabrir Trama sigue «${tras.titulo}» con ${tras.hechos.length} hechos`);
+      await a.foto(`${tag}-listo-reabierto`);
     }
 
     // 4. Momento 2: Contestó pero sigue solo (tarea de fondo).
