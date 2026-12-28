@@ -2,6 +2,9 @@
 // Mide por tramos cuánto tarda cargar imágenes de un chat de otra máquina (motor PC + proxy TCP de 20 ms RTT
 // + motor laptop + ventana Electron cliente, todo aislado con datos propios). Sirve para comparar antes y después.
 //   cd app && npm run build && node scripts/medir-imagenes-remotas.mjs [--rtt 20] [--json <ruta>]
+// `--subida <Mbit/s>`: tope a lo que manda el host (la subida de la PC; sin él, libre). `--host-app <carpeta app>`: el
+// motor del host sale de otro build (p. ej. uno viejo). `--capturas <carpeta>`: foto del primer chat cargando y cargado
+// (la foto perturba los tiempos de ese caso).
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -17,6 +20,9 @@ const APP = path.resolve(import.meta.dirname, "..");
 const arg = (n, d) => (process.argv.includes(n) ? process.argv[process.argv.indexOf(n) + 1] : d);
 const RTT_MS = Number(arg("--rtt", "20"));
 const JSON_OUT = arg("--json", "");
+const SUBIDA_MBIT = Number(arg("--subida", "0"));
+const HOST_APP = path.resolve(arg("--host-app", APP));
+const CAPTURAS = arg("--capturas", "");
 const VERBOSO = process.argv.includes("--verboso");
 
 if (!existsSync(path.join(APP, "dist", "index.html")) || !existsSync(path.join(APP, "dist-electron", "motor.js"))) {
@@ -64,18 +70,22 @@ function pngDeTamano(ancho, alto, semillaInicial, objetivoBytes) {
 }
 
 /** Proxy TCP en 127.0.0.1 que agrega `idaMs` en cada dirección (2 * idaMs = RTT), preservando orden y demorando el handshake. */
-function iniciarProxy(destinoPuerto, rttMs) {
+function iniciarProxy(destinoPuerto, rttMs, subidaMbit = 0) {
   const idaMs = Math.max(0, rttMs / 2);
   let bytesIda = 0;
   let bytesVuelta = 0;
   let conexiones = 0;
   const sockets = new Set();
 
-  const encauzar = (origen, destino, contar) => {
+  // La subida es un solo caño para todas las conexiones: cada tramo sale cuando terminó de salir el anterior.
+  let libreEn = 0;
+  const salida = (bytes) => (libreEn = Math.max(Date.now(), libreEn) + (bytes * 8) / (subidaMbit * 1000));
+
+  const encauzar = (origen, destino, contar, conTope = false) => {
     let cola = Promise.resolve();
     origen.on("data", (chunk) => {
       contar(chunk.length);
-      const listo = Date.now() + idaMs;
+      const listo = (conTope && subidaMbit > 0 ? salida(chunk.length) : Date.now()) + idaMs;
       cola = cola.then(async () => {
         const falta = listo - Date.now();
         if (falta > 0) await dormir(falta);
@@ -107,7 +117,7 @@ function iniciarProxy(destinoPuerto, rttMs) {
           setTimeout(() => {
             if (cli.destroyed || srv.destroyed) return;
             encauzar(cli, srv, (n) => (bytesIda += n));
-            encauzar(srv, cli, (n) => (bytesVuelta += n));
+            encauzar(srv, cli, (n) => (bytesVuelta += n), true);
             cli.resume();
           }, idaMs);
         });
@@ -299,11 +309,11 @@ writeFileSync(
 import { performance } from "node:perf_hooks";
 import http from "node:http";
 import path from "node:path";
-import * as nucleo from ${JSON.stringify(path.join(APP, "dist-electron", "nucleo.js"))};
-import { crearRemoto } from ${JSON.stringify(path.join(APP, "dist-electron", "remoto.js"))};
-import { zonaRemota } from ${JSON.stringify(path.join(APP, "dist-electron", "zona-remota.js"))};
-import * as lider from ${JSON.stringify(path.join(APP, "dist-electron", "lider.js"))};
-import { leerImagenConMtime } from ${JSON.stringify(path.join(APP, "dist-electron", "imagen-local.js"))};
+import * as nucleo from ${JSON.stringify(path.join(HOST_APP, "dist-electron", "nucleo.js"))};
+import { crearRemoto } from ${JSON.stringify(path.join(HOST_APP, "dist-electron", "remoto.js"))};
+import { zonaRemota } from ${JSON.stringify(path.join(HOST_APP, "dist-electron", "zona-remota.js"))};
+import * as lider from ${JSON.stringify(path.join(HOST_APP, "dist-electron", "lider.js"))};
+import { leerImagenConMtime } from ${JSON.stringify(path.join(HOST_APP, "dist-electron", "imagen-local.js"))};
 
 nucleo.armarNucleo();
 const traza = [];
@@ -425,7 +435,7 @@ const hostInfo = await new Promise((ok, mal) => {
   hostProc.once("exit", (c) => mal(new Error(`host salió ${c}: ${errHost}`)));
 });
 
-const proxy = await iniciarProxy(hostInfo.puerto, RTT_MS);
+const proxy = await iniciarProxy(hostInfo.puerto, RTT_MS, SUBIDA_MBIT);
 cerradores.push(proxy.cerrar);
 
 // --- Entorno Laptop (cliente: motor real + ventana Electron real) ---
@@ -584,8 +594,12 @@ async function medirChat(w, chat, esperadoImgs = 3) {
       const posPie = () => {
         const z = [...document.querySelectorAll(".conv-zona")].find((x) => x.offsetWidth > 0);
         if (!z) return null;
-        const p = [...z.querySelectorAll("p")].find((x) => x.textContent?.includes(`PIE-${marca}`));
-        return p ? p.getBoundingClientRect().top + z.scrollTop : null;
+        // La distancia entre el renglón de arriba de las imágenes y el de abajo: lo que se mueve el texto por ellas, sin
+        // contar lo que el chat agregue más arriba ni su propio desplazamiento.
+        const ps = [...z.querySelectorAll("p")];
+        const p = ps.find((x) => x.textContent?.includes(`PIE-${marca}`));
+        const cabeza = ps.find((x) => x.textContent?.includes(`(${marca})`) && x !== p);
+        return p && cabeza ? p.getBoundingClientRect().top - cabeza.getBoundingClientRect().top : null;
       };
 
       const obs = new MutationObserver(() => {
@@ -596,14 +610,14 @@ async function medirChat(w, chat, esperadoImgs = 3) {
             tTexto = ahora;
             pieAntes = posPie();
             estadoInicial = [...z.querySelectorAll(".img-local")].map((x) => x.getAttribute("data-estado"));
-            if (estadoInicial.includes("cargando")) tCargando = ahora;
+            if (estadoInicial.includes("cargando") || estadoInicial.includes("hueco")) tCargando = ahora;
             if (esperadas > 0 && [...z.querySelectorAll('.img-local[data-estado="lista"] img')].length >= esperadas) tLista = ahora;
           }
         }
         if (tTexto && esperadas > 0) {
           const z = [...document.querySelectorAll(".conv-zona")].find((x) => x.offsetWidth > 0);
           if (z) {
-            if (!tCargando && z.querySelector('.img-local[data-estado="cargando"]')) tCargando = ahora;
+            if (!tCargando && z.querySelector('.img-local:is([data-estado="cargando"], [data-estado="hueco"])')) tCargando = ahora;
             if (!tLista && z.querySelectorAll('.img-local[data-estado="lista"] img').length >= esperadas) tLista = ahora;
           }
         }
@@ -628,7 +642,8 @@ async function medirChat(w, chat, esperadoImgs = 3) {
               const imgs = z ? [...z.querySelectorAll('.img-local[data-estado="lista"] img')] : [];
               if (imgs.length >= esperadas) {
                 if (!tLista) tLista = performance.now();
-                if (imgs.every((im) => im.complete && im.naturalWidth > 0)) return ok();
+                // Con el hueco reservado, las que quedan muy arriba de la vista no se decodifican hasta acercarse (`loading="lazy"`).
+                if (imgs.every((im) => im.getBoundingClientRect().bottom < -1000 || (im.complete && im.naturalWidth > 0))) return ok();
               }
             }
             if (performance.now() - tClick > 20_000) {
@@ -679,7 +694,29 @@ await medirChat(win, CHATS.otro, 0);
 
 const resultados = {};
 // 1. 3×300KB en zona — 1ra vez
-resultados["3x300KB_zona_1ra"] = await medirChat(win, CHATS.zona300, 3);
+async function conFotos(tarea) {
+  if (!CAPTURAS) return tarea();
+  mkdirSync(CAPTURAS, { recursive: true });
+  const foto = async (nombre) => {
+    const r = await win.cdp("Page.captureScreenshot", { format: "png" });
+    writeFileSync(path.join(CAPTURAS, `${nombre}.png`), Buffer.from(r.result.data, "base64"));
+  };
+  let termino = false;
+  const p = tarea().finally(() => (termino = true));
+  while (!termino) {
+    const esperando = await win.en(() => [...document.querySelectorAll('.img-local:is([data-estado="cargando"], [data-estado="hueco"])')].some((x) => x.offsetWidth > 0));
+    if (esperando) {
+      await foto("cargando");
+      break;
+    }
+    await dormir(10);
+  }
+  const r = await p;
+  await dormir(300);
+  await foto("cargado");
+  return r;
+}
+resultados["3x300KB_zona_1ra"] = await conFotos(() => medirChat(win, CHATS.zona300, 3));
 // Volver enseguida
 await medirChat(win, CHATS.otro, 0);
 resultados["3x300KB_zona_volver"] = await medirChat(win, CHATS.zona300, 3);
@@ -717,7 +754,7 @@ resultados["3x300KB_zona_reinicio"] = await medirChat(win, CHATS.zona300, 3);
 console.log(`\n=== Tramos puros en el host (RTT proxy = ${RTT_MS} ms) ===`);
 console.table(tramosHost);
 
-console.log(`\n=== Medición de punta a punta en ventana remota (RTT = ${RTT_MS} ms) ===`);
+console.log(`\n=== Medición de punta a punta en ventana remota (RTT = ${RTT_MS} ms, subida ${SUBIDA_MBIT ? `${SUBIDA_MBIT} Mbit/s` : "libre"}) ===`);
 const tabla = Object.entries(resultados).map(([caso, r]) => ({
   caso,
   "texto→imgs (ms)": r.textoAImgsMs,

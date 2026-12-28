@@ -10,6 +10,7 @@ import { nombreDe, rutaImagen } from "../../electron/imagen-ruta";
 import { archivoDeRuta } from "../../electron/archivo-ruta";
 import { fuente } from "../datos/fuente";
 import { useMedida, type Medida } from "../datos/medidas-imagen";
+import { esAngosto } from "../angosto";
 import { esVentana } from "../puente";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -98,10 +99,17 @@ const LEIDAS_MAX = 12;
 const leidas = new Map<string, Imagen>();
 const claveImagen = (ruta: string, maquina: string | null) => (maquina ? `${maquina}\0${ruta}` : ruta);
 
-/** El lado más largo de la miniatura del hilo: el doble del ancho de la figura. */
-export const ANCHO_CHAT = 768;
+/**
+ * El lado más largo de la miniatura que pide el hilo: lo que la figura mide en píxeles de esta pantalla (28rem, o el ancho
+ * entero en el celular), de a 64 para que la caché sirva. Más grande sería traer píxeles que no se van a ver.
+ */
+export function anchoMiniatura(): number {
+  const rem = (typeof getComputedStyle === "function" && parseFloat(getComputedStyle(document.documentElement).fontSize)) || 16;
+  const css = esAngosto() ? window.innerWidth : 28 * rem;
+  return Math.min(1024, Math.max(384, Math.ceil((css * (globalThis.devicePixelRatio || 1)) / 64) * 64));
+}
 /** Con red de por medio (un chat de otra máquina, o el navegador) el hilo pide la miniatura; la original, el visor. */
-const anchoDelHilo = (maquina: string | null) => (maquina || !esVentana() ? ANCHO_CHAT : undefined);
+const anchoDelHilo = (maquina: string | null) => (maquina || !esVentana() ? anchoMiniatura() : undefined);
 
 export function pedirImagen(ruta: string, maquina: string | null = null, sid: string | null = null): Promise<Imagen | EnPc | null> {
   const clave = claveImagen(ruta, maquina);
