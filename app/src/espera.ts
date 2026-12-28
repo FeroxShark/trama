@@ -23,16 +23,19 @@ export function alCambiarAvisarEspera(f: () => void): () => void {
   };
 }
 
+/** Hasta que la vista nombre los motivos nuevos, el texto de la notificación sigue con los dos de siempre. */
+export type LiderAvisable = Lider & { espera: { motivo: "pide" | "listo"; desde: number } };
+
 /** Los que esperan al usuario, en el orden de la lista. */
-export const esperan = (ls: readonly Lider[]): Lider[] => ls.filter((l) => l.espera && l.vivo && !l.caido);
+export const esperan = (ls: readonly Lider[]): LiderAvisable[] => ls.filter((l) => l.espera && l.vivo && !l.caido) as LiderAvisable[];
 
 /**
  * A cuáles avisar con una notificación ahora: una por líder y por turno (`ya` guarda el `desde` del último aviso de cada
  * uno), sólo con el ajuste prendido y la ventana sin el foco. Lo que ya esperaba al abrir trama (`primera`) y lo que
  * apareció con la ventana a la vista no avisa: El usuario lo vio. `ya` se pone al día siempre, y olvida a los que dejaron de esperar.
  */
-export function porAvisar(ls: readonly Lider[], ya: Map<string, number>, o: { avisar: boolean; enfocada: boolean; primera: boolean }): Lider[] {
-  const salen: Lider[] = [];
+export function porAvisar(ls: readonly Lider[], ya: Map<string, number>, o: { avisar: boolean; enfocada: boolean; primera: boolean }): LiderAvisable[] {
+  const salen: LiderAvisable[] = [];
   const siguen = new Set<string>();
   for (const l of esperan(ls)) {
     siguen.add(l.id);

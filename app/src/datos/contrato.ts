@@ -270,11 +270,15 @@ export type Lider = {
   pide?: boolean;
   /**
    * Lo pone el main (electron/espera.ts): el líder espera al usuario. `pide`: tiene un permiso o una pregunta
-   * pendiente; `listo`: terminó su turno y quedó ocioso esperando respuesta. `desde` en ms: identifica el turno
-   * (una notificación por líder y por turno). Se apaga cuando el usuario abre esa conversación o le escribe
-   * (`fuente.liderVisto`). Sin venir, no espera.
+   * con botones sin contestar; `pregunta`: su último mensaje le pide algo; `corto`: el turno cortó por error o
+   * límite y no siguió solo; `listo`: terminó y no necesita nada, queda en pausa hasta que el dueño pida algo más.
+   * `desde` en ms: identifica el turno (una notificación por líder y por turno). Abrir la conversación apaga
+   * `listo`; `pide`, `pregunta` y `corto` siguen hasta que el dueño conteste, escriba o el chat vuelva a trabajar.
+   * Sin venir, no espera.
    */
   espera?: EsperaLider;
+  /** El turno terminó pero el chat retoma sin el dueño: tarea de fondo abierta o tarea programada. */
+  sigueSolo?: SigueSolo;
   /** El id ("claude-opus-5-5") y el esfuerzo, si se saben. */
   modelo: string | null;
   effort: string | null;
@@ -316,8 +320,29 @@ export type Lider = {
   maquina?: string;
 };
 
-/** Por qué un líder espera al usuario y desde cuándo (epoch ms). */
-export type EsperaLider = { motivo: "pide" | "listo"; desde: number };
+/** Por qué un líder espera al usuario y desde cuándo (epoch ms). `pide`, `pregunta` y `corto` necesitan al dueño; `listo`, no. */
+export type MotivoEspera = "pide" | "pregunta" | "corto" | "listo";
+export type EsperaLider = { motivo: MotivoEspera; desde: number };
+/** El turno terminó pero el chat retoma sin el dueño: `fondo` (tarea abierta) o `hora` (tarea programada, `cuando` en epoch ms). */
+export type SigueSolo = { que: "fondo" | "hora"; cuando?: number };
+
+const MOTIVOS_ESPERA: readonly MotivoEspera[] = ["pide", "pregunta", "corto", "listo"];
+
+/** Lo que llegó del main como espera, validado; lo que no tiene forma se descarta. */
+export function esperaDe(x: unknown): EsperaLider | undefined {
+  const o = x as { motivo?: unknown; desde?: unknown } | null;
+  if (typeof o?.motivo !== "string" || !MOTIVOS_ESPERA.includes(o.motivo as MotivoEspera)) return undefined;
+  if (typeof o.desde !== "number" || !Number.isFinite(o.desde)) return undefined;
+  return { motivo: o.motivo as MotivoEspera, desde: o.desde };
+}
+
+/** Lo que llegó del main como retoma-solo, validado; sin `cuando` si no se sabe con certeza. */
+export function sigueSoloDe(x: unknown): SigueSolo | undefined {
+  const o = x as { que?: unknown; cuando?: unknown } | null;
+  if (o?.que !== "fondo" && o?.que !== "hora") return undefined;
+  const cuando = o.que === "hora" && typeof o.cuando === "number" && Number.isFinite(o.cuando) ? o.cuando : undefined;
+  return o.que === "hora" && cuando === undefined ? undefined : { que: o.que, ...(cuando !== undefined ? { cuando } : {}) };
+}
 
 /**
  * Una conversación de Claude Code que no es de Trama (electron/claude-code.ts, `VistaConv`). `proyecto`: el slug de su carpeta, `GENERAL`
