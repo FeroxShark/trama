@@ -450,15 +450,14 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
   else if (d.hace?.que === "pensando" && d.pensando?.trim()) {
     x = escena("pensando", null, { renglones: [{ k: "salida", texto: ocultarSecretos(d.pensando.trim()).slice(-TOPE_LARGO) }], id: "piensa" });
   } else {
-    // Recién leyó una imagen: la está mirando mientras piensa, no desaparece con el resultado del Read.
     const ultima = d.pasos.at(-1);
-    const ruta = ultima?.nombre === "Read" && !ultima.resultado?.error ? texto(ultima.entrada.file_path) : "";
-    if (ES_IMAGEN.test(ruta)) {
-      const f = corto(nombreArchivo(ruta));
-      const { id, ...mira } = escena("mirando", f, { imagen: ruta, dicho: { c: "mirar", v: { f } } });
-      return { ...mira, clave: `${mira.estado}:${id}`, desde: d.desde!, workers, resumen: null, ...(tareasResumen ? { tareas: tareasResumen } : {}) };
-    }
-    x = escena("pensando", null, { recien: loUltimo(d.pasos), id: "" });
+    // Un Read dura un instante: el archivo o la imagen recién leídos siguen a la vista mientras el modelo los piensa.
+    const ruta = ultima?.nombre === "Read" && ultima.resultado && !ultima.resultado.error ? texto(ultima.entrada.file_path) : "";
+    const f = ruta ? corto(nombreArchivo(ruta)) : "";
+    const leidos = ruta && !ES_IMAGEN.test(ruta) ? renglonesLeidos(ultima) : [];
+    if (ES_IMAGEN.test(ruta)) x = escena("mirando", f, { imagen: ruta, dicho: { c: "mirar", v: { f } } });
+    else if (leidos.length) x = escena("leyendo", f, { renglones: leidos, dicho: dichoDe("Read", ultima!.entrada) });
+    else x = escena("pensando", null, { recien: loUltimo(d.pasos), id: "" });
   }
   const { id, ...resto } = x;
   return { ...resto, clave: `${x.estado}:${id}`, desde: d.desde!, workers, resumen: null, ...(tareasResumen ? { tareas: tareasResumen } : {}) };

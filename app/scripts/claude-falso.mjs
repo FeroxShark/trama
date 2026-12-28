@@ -54,7 +54,7 @@
 //                              de una versión que no lo conoce.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 
@@ -397,6 +397,45 @@ async function turno(crudo) {
     out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}tp`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: `tp_${n}`, name: "TodoWrite", input: todo3 }] } });
     out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: `tp_${n}`, content: "ok" }] } });
     return contestar(mid, "Quedaron las tres cosas hechas. Antes de subirlo, ¿publico los cambios del carrito ahora o preferís esperar?");
+  }
+  // Cada etapa queda quieta hasta que la prueba crea `TRAMA_FALSO_ETAPAS/<n>`: así se puede entrar a mitad y mirar sin carreras.
+  if (/turno por etapas/.test(texto)) {
+    const etapa = async (k) => {
+      while (!cortado && !existsSync(path.join(process.env.TRAMA_FALSO_ETAPAS, String(k)))) await espera(100);
+    };
+    const usa = (k, name, input) => out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}p${k}`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: `pe${k}_${n}`, name, input }] } });
+    const volvio = (k, content) => out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: `pe${k}_${n}`, content }] } });
+    const ev = (event) => out({ type: "stream_event", parent_tool_use_id: null, event });
+    // 1. Leyó un archivo y lo piensa.
+    usa(1, "Read", { file_path: "/srv/demo-tienda/src/carrito.ts" });
+    await espera(150);
+    volvio(1, "1\texport function abrirCarrito() {\n2\t  const carrito = []\n3\t  dibujar(carrito)\n4\t}");
+    await etapa(1);
+    // 2. Escribiendo un archivo, a medio llegar.
+    const editar = { file_path: "/srv/demo-tienda/src/pagar.ts", old_string: "const total = 0", new_string: "const total = sumar(carrito)\nconst envio = calcularEnvio(total)\npagar(total + envio)" };
+    const json = JSON.stringify(editar);
+    const corte = json.indexOf("pagar(total") + 5;
+    ev({ type: "message_start", message: { id: `${mid}p2`, usage: { input_tokens: 3, output_tokens: 1 } } });
+    ev({ type: "content_block_start", index: 0, content_block: { type: "tool_use", id: `pe2_${n}`, name: "Edit", input: {} } });
+    for (let i = 0; i < corte; i += 40) {
+      await espera(150);
+      ev({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: json.slice(i, Math.min(i + 40, corte)) } });
+    }
+    await etapa(2);
+    ev({ type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: json.slice(corte) } });
+    ev({ type: "content_block_stop", index: 0 });
+    usa(2, "Edit", editar);
+    volvio(2, "ok");
+    // 3. Un comando que espera al reloj.
+    usa(3, "Bash", { command: "sleep 30; ping -c 3 pc", description: "Medir de nuevo" });
+    await etapa(3);
+    volvio(3, "3 packets transmitted, 3 received");
+    // 4. Mirando una imagen.
+    usa(4, "Read", { file_path: process.env.TRAMA_FALSO_IMAGEN });
+    await espera(150);
+    volvio(4, [{ type: "image", source: { type: "base64", media_type: "image/png", data: readFileSync(process.env.TRAMA_FALSO_IMAGEN).toString("base64") } }]);
+    await etapa(4);
+    return contestar(mid, "Listo, medí de nuevo y quedó bien.");
   }
   if (/turno lento/.test(texto)) {
     const durMs = Number(process.env.TRAMA_FALSO_LENTO_MS ?? 8000);

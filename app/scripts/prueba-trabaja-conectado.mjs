@@ -7,8 +7,8 @@
 //   npm run build && python3 ../motor/scripts/guardia_pruebas.py -- node scripts/prueba-trabaja-conectado.mjs
 //   FOTOS=<carpeta>: dónde dejar las capturas y el GIF (default ~/.local/state/trama/capturas-trabaja/conectado del HOME, que la
 //   guardia cambia por uno de prueba: para quedárselas, pasar la carpeta).
-import { execFileSync } from "node:child_process";
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { cerrarElectron, lanzarElectron } from "./electron-aislado.mjs";
@@ -38,7 +38,7 @@ const ok = (cond, que) => {
   if (!cond) fallas++;
 };
 
-async function abrirApp({ idioma = "es", tam = "1514 842", escala = "1.25", escenaMs = 900, lentoMs = 12000, carpeta = null } = {}) {
+async function abrirApp({ idioma = "es", tam = "1514 842", escala = "1.25", escenaMs = 900, lentoMs = 12000, carpeta = null, env = {} } = {}) {
   // Con `carpeta`, es la misma Trama abierta otra vez: mismo HOME, estado y perfil.
   const tmp = carpeta ?? realpathSync(carpetaTemporal("trama-conectado-"));
   const casa = path.join(tmp, "casa");
@@ -79,6 +79,7 @@ async function abrirApp({ idioma = "es", tam = "1514 842", escala = "1.25", esce
       TRAMA_FALSO_TRANSCRIPT: "1",
       TRAMA_FALSO_ESCENA_MS: String(escenaMs),
       TRAMA_FALSO_LENTO_MS: String(lentoMs),
+      ...env,
     },
     stdio: process.env.VERBOSO ? "inherit" : "ignore",
   });
@@ -417,9 +418,183 @@ async function correrVista({ idioma, celu, grabarGif = false }) {
   }
 }
 
-await correrVista({ idioma: "es", celu: false, grabarGif: true });
-await correrVista({ idioma: "es", celu: true });
-await correrVista({ idioma: "en", celu: false });
-await correrVista({ idioma: "en", celu: true });
+// ---------- el celular de verdad ----------
+// La página que abre el celular (remoto.ts en modo local, con su puente y sus avisos por red) en un Chrome a 412 px táctil, mientras
+// el pedido se manda desde el celular o desde la PC. Cada etapa del turno queda quieta hasta que se la suelta (claude-falso).
+
+/** Un Chrome sin ventana con la página del celular. */
+async function abrirCelular(url, tmp, fotos) {
+  const chrome = ["/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find(existsSync);
+  if (!chrome) return null;
+  const puerto = 10_000 + Math.floor(Math.random() * 600);
+  const nav = spawn(chrome, ["--headless=new", `--remote-debugging-port=${puerto}`, `--user-data-dir=${path.join(tmp, "chrome")}`, "--no-first-run", "--disable-gpu", "about:blank"], { stdio: "ignore", windowsHide: true });
+  let wsUrl = null;
+  for (let i = 0; i < 150 && !wsUrl; i++) {
+    try {
+      wsUrl = (await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json()).find((t) => t.type === "page")?.webSocketDebuggerUrl ?? null;
+    } catch {}
+    if (!wsUrl) await espera(100);
+  }
+  const ws = new WebSocket(wsUrl);
+  await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+  let n = 0;
+  const pend = new Map();
+  ws.addEventListener("message", (e) => {
+    const m = JSON.parse(e.data);
+    pend.get(m.id)?.(m);
+    pend.delete(m.id);
+  });
+  const cdp = (method, params = {}) => new Promise((r) => (pend.set(++n, r), ws.send(JSON.stringify({ id: n, method, params }))));
+  const en = async (fn, ...args) => {
+    const r = await cdp("Runtime.evaluate", { expression: `Promise.resolve((${fn})(...${JSON.stringify(args)}))`, awaitPromise: true, returnByValue: true });
+    return r.result?.result?.value;
+  };
+  /** `true` si se cumple antes de ~8 s. */
+  const llega = async (fn, ...args) => {
+    for (let i = 0; i < 160; i++) {
+      if (await en(fn, ...args).catch(() => false)) return true;
+      await espera(50);
+    }
+    return false;
+  };
+  await cdp("Page.enable");
+  await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("trama.guias", JSON.stringify({ off: true, vistas: {} }))` });
+  await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 412, height: 915, deviceScaleFactor: 2, mobile: true });
+  await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+  const foto = async (nombre) => writeFileSync(path.join(fotos, `${nombre}.png`), Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+  const escena = () =>
+    en(() => {
+      const lt = document.querySelector(".compo .lt");
+      const img = lt?.querySelector(".lt-sw:not([data-sale]) .lt-foto img");
+      return {
+        estado: lt?.dataset.estado ?? null,
+        que: lt?.querySelector(".lt-que")?.textContent ?? "",
+        cuerpo: lt?.querySelector(".lt-sw:not([data-sale])")?.textContent ?? "",
+        imagen: !!img && img.complete && img.naturalWidth > 0,
+      };
+    });
+  /** Espera la escena que cumpla `vale` y devuelve la última vista. */
+  const ver = async (vale) => {
+    let x = null;
+    for (let i = 0; i < 160; i++) {
+      x = await escena().catch(() => null);
+      if (x && vale(x)) return { ...x, ok: true };
+      await espera(50);
+    }
+    return { ...x, ok: false };
+  };
+  return { cdp, en, llega, foto, ver, escena, ir: () => cdp("Page.navigate", { url }), cerrar: () => (ws.close(), nav.kill()) };
+}
+
+async function correrCelularDeVerdad() {
+  const tag = "celular por red";
+  const tmp = realpathSync(carpetaTemporal("trama-celu-"));
+  const etapas = path.join(tmp, "etapas");
+  const imagen = path.join(tmp, "proy", "demo-tienda", "captura.png");
+  mkdirSync(etapas, { recursive: true });
+  mkdirSync(path.dirname(imagen), { recursive: true });
+  writeFileSync(imagen, readFileSync(path.join(raiz, "build/icon.png")));
+  const puerto = 21_000 + Math.floor(Math.random() * 600);
+  const soltar = (k) => writeFileSync(path.join(etapas, String(k)), "");
+  const fotos2 = path.resolve(process.env.FOTOS_ENTRAR ?? path.join(fotos, "../entrar"));
+  mkdirSync(fotos2, { recursive: true });
+
+  const pc = await abrirApp({ carpeta: tmp, env: { TRAMA_LOCAL: "1", TRAMA_PUERTO: String(puerto), TRAMA_TOKEN: "0", TRAMA_FALSO_ETAPAS: etapas, TRAMA_FALSO_IMAGEN: imagen } });
+  let celu = null;
+  try {
+    celu = await abrirCelular(`http://127.0.0.1:${puerto}/`, tmp, fotos2);
+    if (!celu) return console.log("      (sin Chrome: el celular por red no se prueba)");
+    const quieta = (x) => ["esperando", "termino", "sigue", null].includes(x.estado);
+
+    await pc.nuevoChat();
+    await pc.mandar("medí la conexión y preguntá al final");
+    await pc.hasta("la pregunta en la PC", () => document.querySelector(".compo .lt")?.dataset.estado === "esperando");
+    const sid = await pc.en(() => document.querySelector("[data-lider]")?.dataset.lider ?? null);
+
+    await celu.ir();
+    const abrir = () =>
+      celu.llega((sid) => {
+        if (document.querySelector(".compo .lt")) return true;
+        document.querySelector(`[data-lider="${sid}"]`)?.click();
+        if (!document.querySelector(`[data-lider="${sid}"]`)) document.querySelectorAll(".gl-cab[aria-expanded='false']").forEach((b) => b.click());
+        return false;
+      }, sid);
+    ok(await abrir(), `${tag}: se abre el chat de la PC`);
+    ok((await celu.ver((x) => x.estado === "esperando")).ok, `${tag}: el turno que terminó preguntando dice «Necesita tu respuesta»`);
+
+    // (a) Otro pedido, desde la PC, con el celular mirando la pregunta.
+    await pc.mandar("ahora un turno por etapas");
+    let x = await celu.ver((x) => x.estado === "leyendo" && x.cuerpo.includes("abrirCarrito"));
+    ok(x.ok, `${tag}: después de una pregunta, el pedido nuevo muestra lo que lee (${x.estado} · ${x.que})`);
+    await celu.foto("celu-leyendo");
+
+    // (c) Entrar a mitad: la página se recarga mientras escribe un archivo.
+    soltar(1);
+    await celu.ver((x) => x.estado === "escribiendo" && x.cuerpo.includes("pagar("));
+    await celu.ir();
+    ok(await abrir(), `${tag}: recargada a mitad del turno, vuelve al chat`);
+    x = await celu.ver((x) => x.estado === "escribiendo" && x.cuerpo.includes("calcularEnvio"));
+    ok(x.ok, `${tag}: al entrar a mitad se ve el código que está escribiendo (${x.estado} · ${x.que})`);
+    await celu.foto("celu-escribiendo");
+
+    // Pasar por otro chat (uno nuevo) y volver.
+    await celu.cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "n", modifiers: 2 });
+    await celu.cdp("Input.dispatchKeyEvent", { type: "keyUp", key: "n", modifiers: 2 });
+    await celu.llega(() => !document.querySelector(".compo .lt"));
+    await celu.llega((sid) => {
+      if (document.querySelector(".compo .lt")) return true;
+      const fila = document.querySelector(`[data-lider="${sid}"]`);
+      if (fila) fila.click();
+      else document.querySelector(".volver, [data-volver]")?.click();
+      return false;
+    }, sid);
+    x = await celu.ver((x) => x.estado === "escribiendo" && x.cuerpo.includes("calcularEnvio"));
+    ok(x.ok, `${tag}: después de pasar por otro chat sigue la escena del que trabaja (${x.estado} · ${x.que})`);
+
+    // (e) Segundo plano: la pestaña se congela, el turno avanza y vuelve.
+    await celu.cdp("Page.setWebLifecycleState", { state: "frozen" });
+    soltar(2);
+    await espera(1500);
+    await celu.cdp("Page.setWebLifecycleState", { state: "active" });
+    x = await celu.ver((x) => x.estado === "corriendo" && x.que.includes("sleep 30"));
+    ok(x.ok, `${tag}: al volver de segundo plano se pone al día, y un «sleep» es correr, no pedir respuesta (${x.estado} · ${x.que})`);
+
+    // Entrar de cero mientras sólo espera al reloj.
+    await celu.ir();
+    await abrir();
+    x = await celu.ver((x) => x.estado === "corriendo" && x.que.includes("sleep 30"));
+    ok(x.ok && !quieta(x), `${tag}: al entrar mientras espera, se ve el comando en curso (${x.estado} · ${x.que})`);
+    await celu.foto("celu-corriendo");
+
+    // La imagen que mira, en vivo y al entrar.
+    soltar(3);
+    x = await celu.ver((x) => x.estado === "mirando" && x.imagen);
+    ok(x.ok, `${tag}: la imagen que mira se ve en el celular (${x.estado} · ${x.que})`);
+    await celu.ir();
+    await abrir();
+    x = await celu.ver((x) => x.estado === "mirando" && x.imagen);
+    ok(x.ok, `${tag}: al entrar mientras la mira, también se ve (${x.estado} · ${x.que})`);
+    await celu.foto("celu-imagen");
+
+    // Termina con el celular congelado: al volver no queda «trabajando».
+    await celu.cdp("Page.setWebLifecycleState", { state: "frozen" });
+    soltar(4);
+    await espera(2500);
+    await celu.cdp("Page.setWebLifecycleState", { state: "active" });
+    ok(await celu.llega(() => !document.querySelector(".caja .stop, .caja [aria-label='Parar']") && !["leyendo", "mirando", "pensando", "escribiendo", "corriendo"].includes(document.querySelector(".compo .lt")?.dataset.estado)), `${tag}: el turno que terminó congelado no queda trabajando`);
+  } finally {
+    celu?.cerrar();
+    await pc.cerrar();
+  }
+}
+
+await correrCelularDeVerdad();
+if (!process.env.SOLO_CELULAR) {
+  await correrVista({ idioma: "es", celu: false, grabarGif: true });
+  await correrVista({ idioma: "es", celu: true });
+  await correrVista({ idioma: "en", celu: false });
+  await correrVista({ idioma: "en", celu: true });
+}
 console.log(fallas ? `${fallas} falla(s)` : "todo ok");
 process.exit(fallas ? 1 : 0);
