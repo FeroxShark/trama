@@ -114,7 +114,8 @@ test(${JSON.stringify(n)}, () => { console.log("CORRIO:" + ${JSON.stringify(n)})
   for (let i = 1; i <= 3; i++) {
     const r = runner([`--parte=${i}/3`], { TRAMA_TEST_DIR: dir });
     assert.equal(r.codigo, 0, r.salida);
-    const propios = [...r.salida.matchAll(/^CORRIO:(.+)$/gm)].map((m) => m[1]);
+    // Según la versión de Node, la salida sale cruda o como comentario TAP («# CORRIO:…»).
+    const propios = [...r.salida.matchAll(/^(?:# )?CORRIO:(.+)$/gm)].map((m) => m[1]);
     porParte.push(propios);
     vistos.push(...propios);
   }
