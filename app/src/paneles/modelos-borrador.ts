@@ -50,6 +50,7 @@ import {
   type AutocompactConfig,
   type ConfigModelos,
   type Eleccion,
+  type EleccionTarea,
   type Local,
   type ModoReparto,
   type Perfil,
@@ -73,7 +74,7 @@ export type { CuandoOrq, Eleccion, EstiloOrq, Local, ModoOrq, Perfil, SinCupo, T
 export type Borrador = {
   lider?: Eleccion;
   reparto?: ModoReparto;
-  workers: Partial<Record<Tipo, Eleccion>>;
+  workers: Partial<Record<Tipo, EleccionTarea>>;
   locales: Local[];
   /** Lo que `reparto` nunca elige (familias, ids o prefijos con `*`). */
   excluir: string[];
@@ -458,7 +459,19 @@ export function elegirWorker(b: Borrador, tipo: Tipo, id: string): Borrador {
 
 export function elegirEffortWorker(b: Borrador, tipo: Tipo, effort: string): Borrador {
   const e = b.workers[tipo];
-  return e && esClaude(e.modelo) ? { ...b, workers: { ...b.workers, [tipo]: { modelo: e.modelo, effort } } } : b;
+  return e && esClaude(e.modelo) ? { ...b, workers: { ...b.workers, [tipo]: { ...e, effort } } } : b;
+}
+
+/** La elección hecha para un tipo en la pantalla: con la marca gana aun con Automático prendido (no lo apaga). */
+export function fijarModeloTarea(b: Borrador, tipo: Tipo, eleccion: Eleccion): Borrador {
+  const { modelo, effort } = eleccion;
+  return { ...b, workers: { ...b.workers, [tipo]: { modelo, ...(effort && esClaude(modelo) ? { effort } : {}), fijo: true } } };
+}
+
+/** «Que elija Trama»: saca la entrada del tipo. */
+export function soltarModeloTarea(b: Borrador, tipo: Tipo): Borrador {
+  const { [tipo]: _, ...workers } = b.workers;
+  return { ...b, workers };
 }
 
 /** "Un solo modelo para todo": el líder y cada tipo de worker (con `default`) con ese modelo, en un toque. */

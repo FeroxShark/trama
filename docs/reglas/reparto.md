@@ -180,3 +180,9 @@ Pasaba: `frontend` y `codigo-multi` daban Fable (59, x2,5) habiendo Opus (62, x1
 
 - **Pago por uso sólo con `-m`:** un modelo que se cobra fuera de una suscripción (hoy DeepSeek con su key; lo gratis y el plan Go no) queda con `duro`, sin `duro_calidad` ni `duro_historial`: nada lo hace volver. Si por eso no queda nada con cupo, `reparto` da la suscripción que se espera y el motivo lo dice. Lo cubre `app/tests/reparto-pago-aparte.test.ts`.
 - **Cupo de Claude:** `cuposClaude` elige cada ventana con la misma regla que la barra (`mejor`, `app/electron/uso.ts`), no la lectura más nueva: una terminal quieta reescribe lo viejo con la hora de ahora. Lo cubre `app/tests/reparto-cupo-terminal-quieta.test.ts`.
+
+## Modelo elegido por tarea (2026-12-28, sólo en el TS)
+
+- `workers.<tipo> = { modelo, effort?, fijo: true }` de `modelos.json` (lo pone la pantalla «Modelos») gana también con `reparto: "auto"`, sin apagarlo. Sin `fijo`
+  la entrada sigue dormida en automático. `-m` gana siempre. Si está excluido, entrena, Codex va por uso o no tiene cupo con `sin_cupo: "otro"`, elige `reparto` y
+  `pa` avisa; `fallar` no lanza (96) y `esperar` hace la cola de siempre. Lo cubre `tests/modelo-fijado.test.ts`.

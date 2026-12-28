@@ -160,6 +160,8 @@ export type AutocompactConfig = { defecto: TopeCompactar; por_modelo: Record<str
 
 /** Un modelo y, si es de Claude, su esfuerzo. */
 export type Eleccion = { modelo: string; effort?: string };
+/** La de un tipo de worker. `fijo`: elegida en la pantalla, gana también con el reparto automático (sin la marca, ahí queda dormida). */
+export type EleccionTarea = Eleccion & { fijo?: true };
 /** Modo líder conversacional + orquestador potente con revisión previa (`orquestacion` de modelos.json). */
 export type ConfigOrquestacion = { activo: boolean; modelo?: Eleccion; revision_previa?: boolean; preset_contexto?: PresetContextoOrq } & OrquestacionEstilo;
 
@@ -234,7 +236,7 @@ export type ConfigModelos = {
   evitar_modelos_que_entrenan?: boolean;
   lider?: Eleccion;
   reparto?: ModoReparto;
-  workers: Partial<Record<Tipo, Eleccion>>;
+  workers: Partial<Record<Tipo, EleccionTarea>>;
   locales: Local[];
   /** Modelos (familias, ids o prefijos con `*`) que `reparto` nunca elige y que un `-m` no puede usar sin permiso del dueño. */
   excluir: string[];
@@ -434,7 +436,7 @@ export function leerConfig(j: Record<string, unknown>): ConfigModelos {
   c.lider = eleccionDe(j.lider);
   if (!c.lider) delete c.lider;
   if (j.reparto === "auto" || j.reparto === "fijo") c.reparto = j.reparto;
-  if (esObj(j.workers)) for (const t of TIPOS) { const e = eleccionDe(j.workers[t]); if (e?.modelo === "auto") c.reparto = "auto"; else if (e) c.workers[t] = e; }
+  if (esObj(j.workers)) for (const t of TIPOS) { const e = eleccionDe(j.workers[t]); if (e?.modelo === "auto") c.reparto = "auto"; else if (e) c.workers[t] = (j.workers[t] as Record<string, unknown>).fijo === true ? { ...e, fijo: true } : e; }
   if (Array.isArray(j.locales)) for (const l of j.locales) { const x = localDe(l); if (x) c.locales.push(x); }
   if (Array.isArray(j.excluir)) for (const x of j.excluir) if (typeof x === "string" && FORMA_EXCLUIR.test(x.trim()) && !c.excluir.includes(x.trim()) && c.excluir.length < EXCLUIR_MAX) c.excluir.push(x.trim());
   if (esObj(j.calidad)) for (const [k, v] of Object.entries(j.calidad)) if (FORMA_CALIDAD.test(k) && calidadValida(v) && Object.keys(c.calidad).length < CALIDAD_MAX) c.calidad[k] = migrarValor(v, j);
@@ -712,7 +714,9 @@ export function validarConfig(x: unknown): ConfigModelos {
         c.reparto = "auto";
         continue;
       }
-      c.workers[tipo as Tipo] = validarEleccion(e, tipo, c.locales);
+      const fijo = (e as Record<string, unknown>).fijo;
+      if (fijo !== undefined && fijo !== null && typeof fijo !== "boolean") throw errorT("main.modelosForma");
+      c.workers[tipo as Tipo] = { ...validarEleccion(e, tipo, c.locales), ...(fijo === true ? { fijo: true } : {}) };
     }
   }
   if (x.gemini !== undefined) {
@@ -805,7 +809,7 @@ export function unir(antes: Record<string, unknown> | null, c: ConfigModelos): R
   const w: Record<string, unknown> = esObj(base.workers) ? { ...base.workers } : {};
   for (const t of TIPOS) {
     const e = c.workers[t];
-    if (e) w[t] = sobre(w[t], { ...e }, ["effort"]);
+    if (e) w[t] = sobre(w[t], { ...e }, ["effort", "fijo"]);
     else delete w[t];
   }
   if (Object.keys(w).length) base.workers = w;

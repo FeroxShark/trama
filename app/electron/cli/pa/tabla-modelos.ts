@@ -202,7 +202,9 @@ export async function cmdModelos(pa: Pa, args: string[]): Promise<number> {
     let repM = "";
     let repE = "";
     let repMot = "";
-    if (auto) {
+    const fijado = auto ? modelos.fijado(t === "default" ? "" : t) : null;
+    if (fijado) [repM, repE, repMot] = [fijado.modelo, fijado.effort, "lo elegiste en Trama"];
+    else if (auto) {
       const x = await reparto.elegir(t === "default" ? "codigo-acotado" : t);
       if (x.salida) {
         const l = lecturaReparto(x.salida);

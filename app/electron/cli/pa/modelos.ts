@@ -268,6 +268,14 @@ export class Modelos {
     return ayudantesValidos(n) ? n : null;
   }
 
+  /** La elección de ese tipo (o la de `default`) si tiene `fijo: true`: gana también con el reparto automático. */
+  fijado(t: string): { modelo: string; effort: string; clave: string } | null {
+    const w = this.worker(t);
+    const todos = this.conf()?.workers;
+    const x = w && esObjeto(todos) ? todos[w.clave] : null;
+    return w?.modelo && esObjeto(x) && x.fijo === true ? w : null;
+  }
+
   /** `orquestacion.modo` de modelos.json, sin validar. */
   modoOrq(): unknown {
     const o = this.conf()?.orquestacion;

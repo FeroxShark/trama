@@ -550,6 +550,46 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
     else l.repartoFallo = `rc ${r.rc}${r.salida ? `: ${r.salida.split("\n")[0]!.slice(0, 160)}` : ""}`;
     return Boolean(mRep);
   };
+  // Con reparto automático, el modelo que la persona eligió para este tipo en Trama (`fijo`) gana. Los controles son los de siempre: si hoy
+  // no se puede usar, elige reparto y se avisa; sin cupo manda sin_cupo.
+  let fijoDescartado = false;
+  let delFijo = false;
+  const fj = !l.modelo && l.lanza && !l.seguir && modelos.reparto() === "auto" ? modelos.fijado(l.tipo || (l.leer ? "lectura" : "")) : null;
+  if (fj) {
+    const m = fj.modelo;
+    const tipoF = l.tipo || (l.leer ? "lectura" : "codigo-acotado");
+    const claude = m.toLowerCase().startsWith("claude-");
+    let no = (esCodex(m) ? codexPorUso(pa, await cuentaDeCodex(m, l, pa, deps)) : "") ||
+      (modelos.entrena(m) ? "usa tus datos para entrenar" : "") ||
+      (modelos.excluidoPor(m) !== null ? "está excluido en modelos.json" : "") ||
+      (claude && modelos.effortsPermitidosDe(m)?.length === 0 ? "tiene todos los esfuerzos apagados" : "") ||
+      (!claude && !esLocal(m) && (l.aca || l.conMcp || l.maxBudget) ? "no sirve con --aca, --mcp ni --max-budget-usd" : "");
+    let sinCupo: { vuelve: string } | null = null;
+    if (!no && !esLocal(m)) {
+      const enTabla = reparto.ejecutable() ? sinCupoHasta(await tablaReparto(deps), m) : null;
+      const tope = claude ? claudeSinLugar(pa.state, l.cuenta, m, env, pa.home, ahoraS()) : null;
+      if (enTabla !== null) sinCupo = { vuelve: enTabla };
+      else if (tope) sinCupo = { vuelve: new Date(tope.hasta * 1000).toISOString() };
+    }
+    if (sinCupo) {
+      politica();
+      if (l.politica.sinCupo === "fallar") corta(pa, 96, `pa: ${m} (elegido en Trama para ${tipoF}) no tiene cupo y modelos.json dice sin_cupo=fallar (${l.politica.sinCupoDe}): no lanzo.`);
+      if (l.politica.sinCupo === "otro") no = "no tiene cupo ahora";
+    }
+    if (no) {
+      fijoDescartado = true;
+      // Una --cuenta del proveedor del descartado no le sirve al que venga.
+      if (l.cuenta && esCodex(m) && cuentaProveedor(l.cuenta, pa) === "chatgpt") l.cuenta = "";
+      io.err(`pa: elegiste '${m}' para ${tipoF}, pero ${no}: elige reparto.\n`);
+    } else {
+      delFijo = true;
+      l.modelo = m;
+      if (fj.effort && !l.esfuerzo && !modelos.effortApagado(m, fj.effort)) ponerEffort(fj.effort);
+      io.err(`pa: ${tipoF} → ${m}${conEffort()}: lo elegiste en Trama.\n`);
+      // sin_cupo=esperar: la cola de siempre; si no se sabe cuándo vuelve, sigue y lo resuelve el corte por cupo.
+      if (sinCupo?.vuelve) dejarEnCola(`${m} no tiene cupo`, sinCupo.vuelve);
+    }
+  }
   if (!l.modelo && l.lanza && modelos.reparto() === "auto") {
     if (l.seguir) {
       const s = l.runId || !l.tipo ? corridaSeguida(l, pa, deps) : null;
@@ -588,7 +628,8 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
   }
   // modelos.json: con reparto=fijo o si reparto falló, el tipo (o `default`) elige modelo y effort.
   if (!l.modelo && l.lanza && modelos.cargar()) {
-    const w = modelos.worker(l.tipo);
+    // Uno fijado que se descartó arriba no vuelve por acá.
+    const w = fijoDescartado ? null : modelos.worker(l.tipo);
     const porUso = w?.modelo && esCodex(w.modelo) ? codexPorUso(pa, await cuentaDeCodex(w.modelo, l, pa, deps)) : "";
     if (porUso) {
       // Lo mismo que abajo con uno que entrena: el que elija reparto, o el default de siempre.
@@ -632,7 +673,9 @@ export async function aplicarPolitica(l: Llamada, pa: Pa, deps: DepsPolitica): P
 
   // Sin -m, pa sigue con lo que sugiere la tabla, pero lo avisa. Con -m (sin sustituir), reparto sólo interviene si ese modelo no tiene cupo.
   if (l.lanza && !l.seguir && !env.PA_ASYNC) {
-    if (!l.modeloPedido) {
+    if (delFijo) {
+      // Ya se dijo de dónde salió.
+    } else if (!l.modeloPedido) {
       io.err(
         `pa: aviso: sin -m. Sigo con ${l.modelo}${conEffort()} (lo sugirió la tabla). 'reparto --resumen' lista las opciones con inteligencia, costo y cupo.\n`,
       );
