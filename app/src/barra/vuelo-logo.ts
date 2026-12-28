@@ -46,14 +46,18 @@ export function prepararViaje(fila: HTMLElement) {
   const de = svg && cajaDe(hueco, logo!.offsetWidth);
   if (!de) return;
   const copia = svg.cloneNode(true);
-  requestAnimationFrame(() => {
-    const dentro = document.querySelector<HTMLElement>(DENTRO);
-    const a = cajaDe(dentro);
-    if (!a) return;
-    // En este cuadro sólo se mide y se tapa el destino; la copia se arma después de que el chat se pintó, para no atrasarlo.
-    dentro!.style.opacity = "0";
-    setTimeout(() => volar(copia, de, a, [dentro, hueco]), 0);
-  });
+  // Antes del primer cuadro sólo se marca la raíz, que tapa el logo de adentro (logo-chat.css): medirlo ahí obligaría a acomodar todo el chat
+  // antes de pintarlo. Se mide y se arma la copia recién con el chat ya pintado.
+  const raiz = document.documentElement;
+  raiz.dataset.lchViaja = "";
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      const dentro = document.querySelector<HTMLElement>(DENTRO);
+      const a = cajaDe(dentro);
+      if (a) volar(copia, de, a, [dentro, hueco]);
+      delete raiz.dataset.lchViaja;
+    }, 0),
+  );
 }
 
 /** Al volver a la lista: del logo de la escena a la fila de ese chat. */

@@ -91,6 +91,11 @@
   height: 100%;
 }
 
+/* Del toque a que la copia sale, el logo de adentro espera tapado (vuelo-logo.ts). */
+:root[data-lch-viaja] .lt-actor .lt-as-caja {
+  opacity: 0;
+}
+
 /* Con el teclado del celular abierto, el logo que trabaja sube a la cabecera (LogoCabecera.tsx). */
 .lch-cabecera {
   display: grid;
