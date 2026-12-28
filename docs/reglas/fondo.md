@@ -30,3 +30,5 @@ es un renglón. Con la escena, `Techo` recibe `escena` y su línea no repite el 
   «Falta N, sigo solo»; si preguntó en texto, «Necesita tu respuesta», con botones sólo si la pregunta trae opciones reales. Con la
   tarjeta de pregunta o de permiso a la vista, no sale. Los chats de Remote Control (sólo lectura) y el chat privado no tienen escena.
   De punta a punta: `scripts/prueba-trabaja-conectado.mjs` (con `FOTOS=<carpeta>`: la guardia cambia el HOME).
+- **La escena dice en palabras qué hace** (`Dicho`, `dichoDe` en `src/hilo/actividad-logica.ts`): nunca un comando crudo como título; el comando va abajo, en chico. «Pensando» cuenta lo último que hizo, no repite su salida.
+- **Gestos del logo (`escena-trabaja.css`):** uno por acción, en escalones de 0,08 s. Los rayos arrancan juntos y la onda va en los valores (`ondaDeRayo`), nunca en un `animation-delay` por rayo: así eran 57 recálculos de estilo por segundo, y ahora entre 10 y 17 (techo 20, `scripts/prueba-reposo.mjs`).

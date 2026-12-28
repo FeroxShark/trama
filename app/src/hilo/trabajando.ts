@@ -453,7 +453,7 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
     const ultima = d.pasos.at(-1);
     // Un Read dura un instante: el archivo o la imagen recién leídos siguen a la vista mientras el modelo los piensa.
     const ruta = ultima?.nombre === "Read" && ultima.resultado && !ultima.resultado.error ? texto(ultima.entrada.file_path) : "";
-    const f = ruta ? corto(nombreArchivo(ruta)) : "";
+    const f = (ruta && corto(nombreArchivo(ruta))) || "";
     const leidos = ruta && !ES_IMAGEN.test(ruta) ? renglonesLeidos(ultima) : [];
     if (ES_IMAGEN.test(ruta)) x = escena("mirando", f, { imagen: ruta, dicho: { c: "mirar", v: { f } } });
     else if (leidos.length) x = escena("leyendo", f, { renglones: leidos, dicho: dichoDe("Read", ultima!.entrada) });

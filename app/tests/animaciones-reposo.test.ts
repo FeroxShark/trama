@@ -80,6 +80,13 @@ test("el logo que sale a trabajar: sus animaciones infinitas van en escalones (h
   }
 });
 
+test("los rayos del logo arrancan juntos: la onda va en los valores, no en un retraso por rayo (57 recálculos por segundo en vez de 15)", () => {
+  const css = readFileSync(path.join(src, "hilo/escena-trabaja.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const reglas = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, sel]) => /\.lt-(rayo|giro|entero)\b/.test(sel!));
+  assert.ok(reglas.length > 5);
+  for (const [, sel, cuerpo] of reglas) assert.doesNotMatch(cuerpo!, /animation-delay|--i\b/, sel!.trim());
+});
+
 test("el techo de la caja gira con latido.ts, no con CSS", () => {
   assert.match(readFileSync(path.join(src, "hilo/Techo.tsx"), "utf8"), /<Girando className="techo-anillo"/);
   assert.match(readFileSync(path.join(src, "hilo/Actividad.tsx"), "utf8"), /tv-aro gira-arco/);

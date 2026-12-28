@@ -361,10 +361,6 @@
 .lt-logo:is([data-mov="piensa"], [data-mov="escribe"], [data-mov="corre"], [data-mov="delega"]) .lt-rayo {
   animation: lt-rayo 0.96s steps(3) infinite;
 }
-.lt-logo:is([data-mov="escribe"], [data-mov="corre"]) .lt-rayo {
-  animation-duration: 0.64s;
-  animation-timing-function: steps(2);
-}
 @keyframes lt-rayo {
   0%,
   100% {
