@@ -1061,10 +1061,24 @@ div.lt-pieza > .lt-como > span {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
-  column-gap: var(--esp-1);
   color: var(--texto-3);
   font-size: var(--letra-5);
   line-height: 1.35;
+  overflow-x: clip;
+}
+/* El punto que separa cuelga a la izquierda del trabajo: si el nombre baja a otro renglón, queda fuera del párrafo y no se ve. */
+.lt-post-sub > span:not(:last-child) {
+  padding-inline-end: 1.5ch;
+}
+.lt-post-sub > .lt-post-que {
+  position: relative;
+  margin-inline-start: -1.5ch;
+  padding-inline-start: 1.5ch;
+}
+.lt-post-sub > .lt-post-que::before {
+  position: absolute;
+  inset-inline-start: 0.5ch;
+  content: "·";
 }
 .lt-post-sub > span {
   min-width: 0;

@@ -632,7 +632,7 @@ function SubSigue({ d, alTocar }: { d: Trabajando; alTocar: () => void }) {
   if (d.sigueCuando || !d.que) return <p className="lt-post-sub">{subSigueDe(d)}</p>;
   return (
     <p className="lt-post-sub">
-      <span>{t("trabaja.noEsperes")} ·</span>
+      <span>{t("trabaja.noEsperes")}</span>
       {/* Recibe el mouse para mostrar su globo: tocarlo pliega, como el resto del panel. */}
       <span className="lt-post-que" title={d.que} onClick={alTocar}>
         {d.que}
