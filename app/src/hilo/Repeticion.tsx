@@ -59,9 +59,6 @@ const Aviso = ({ children }: { children: string }) => (
   </p>
 );
 
-/** Los escalones de 80 ms con que salen y se prenden las cosas. */
-const escalon = (i: number) => ({ animationDelay: `${Math.min(i, 8) * 80}ms` });
-
 /** La imagen de verdad; si no abre, su nombre. */
 function Vista({ imagen, nombre, alt }: { imagen: Imagen; nombre: string; alt?: string }) {
   const [rota, setRota] = useState(false);
@@ -140,7 +137,7 @@ function Pruebas({ m }: { m: Actividad }) {
           {Array.from({ length: total }, (_, i) => (
             <span key={i} className="rep-papel" data-mal={i >= c.pasaron ? "" : undefined}>
               {/* Se prende el envoltorio y no el `svg`, que el compositor no mueve. */}
-              <i style={escalon(Math.floor(i / columnas))}>{i < c.pasaron ? <Check size={24} strokeWidth={3} /> : <X size={24} strokeWidth={3} />}</i>
+              <i data-fila={Math.floor(i / columnas)}>{i < c.pasaron ? <Check size={24} strokeWidth={3} /> : <X size={24} strokeWidth={3} />}</i>
             </span>
           ))}
         </span>
@@ -256,44 +253,105 @@ function Quedo({ m }: { m: Cierre }) {
 // ---------- los papeles salen del logo y vuelven a él ----------
 
 const centro = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-/**
- * De `de` a `a` (desplazamientos desde su lugar) en arco, achicándose del lado del logo. Forma y opacidad van en la misma
- * animación: cada una que arranca le cuesta un recálculo al hilo principal.
- */
-const enArco = (de: { x: number; y: number }, a: { x: number; y: number }, escala: (u: number) => number, opacidad: (u: number) => number) =>
-  arco(de, a).map(({ x, y, u }) => ({ transform: `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${escala(u).toFixed(3)})`, opacity: +opacidad(u).toFixed(2) }));
 
-/** El cuadro de un momento. Al entrar, sus papeles salen del logo uno por uno; al irse, el cuadro vuelve entero a él. */
-function Escena({ quieta, primera, tipo, alTocar, children }: { quieta: boolean; primera: boolean; tipo: Momento["tipo"]; alTocar: () => void; children: ReactNode }) {
+type Curva = readonly [number, number, number, number];
+/** La de los vuelos que salen del logo y la del cuadro que vuelve. */
+const SALE: Curva = [0.3, 0.7, 0.3, 1];
+const VUELVE: Curva = [0.5, 0, 0.8, 0.6];
+/** Puntos de una curva (p = tiempo, v = avance), para escribirla adentro de los keyframes. */
+function puntos([x1, y1, x2, y2]: Curva, n = 16): { p: number; v: number }[] {
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const s = i / n;
+    const b = (uno: number, dos: number) => 3 * (1 - s) ** 2 * s * uno + 3 * (1 - s) * s ** 2 * dos + s ** 3;
+    return { p: b(x1, x2), v: b(y1, y2) };
+  });
+}
+
+/** Un movimiento de la tanda: empieza a los `desde` ms y dura `dura`; `p` va de 0 a 1 dentro de ese rato. */
+type Paso = { nodo: Element; desde: number; dura: number; cuadros: (Keyframe & { p: number })[]; queda?: boolean; alFinal?: () => void };
+/**
+ * Todo lo corto de un cuadro arranca y termina junto: la espera y el final quieto de cada cosa van adentro de sus keyframes. Cada
+ * animación que empieza o termina en un cuadro propio le cuesta al hilo principal un recálculo de estilo (con `delay` suelto y
+ * un número que se redibujaba, la repetición pasaba los 20 por segundo).
+ */
+function correr(pasos: Paso[]) {
+  const total = Math.max(...pasos.map((x) => x.desde + x.dura));
+  for (const { nodo, desde, dura, cuadros, queda, alFinal } of pasos) {
+    const suyos: Keyframe[] = cuadros.map(({ p, ...c }) => ({ ...c, offset: Math.min(1, (desde + p * dura) / total) }));
+    const a = nodo.animate([{ ...suyos[0], offset: 0 }, ...suyos, { ...suyos[suyos.length - 1], offset: 1 }], { duration: total, fill: queda ? "forwards" : "none" });
+    if (alFinal) a.onfinish = alFinal;
+  }
+}
+
+/** De `de` a `a` (desplazamientos desde su lugar) en arco, achicándose del lado del logo. */
+function enArco(de: { x: number; y: number }, a: { x: number; y: number }, escala: (u: number) => number, opacidad: (u: number) => number, curva: Curva): Paso["cuadros"] {
+  const xs = arco(de, a).map(({ x, y, u }) => [x, y, escala(u), opacidad(u)] as const);
+  return puntos(curva).map(({ p, v }) => {
+    const i = Math.min(xs.length - 2, Math.floor(v * (xs.length - 1)));
+    const f = v * (xs.length - 1) - i;
+    const [x, y, e, o] = [0, 1, 2, 3].map((k) => xs[i]![k]! + (xs[i + 1]![k]! - xs[i]![k]!) * f) as [number, number, number, number];
+    return { p, transform: `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${e.toFixed(3)})`, opacity: +o.toFixed(2) };
+  });
+}
+
+/** Una entrada de dos puntas, con la curva que tendría en CSS. */
+const entra = (nodo: Element, desde: number, dura: number, de: Keyframe, easing = "ease"): Paso => ({ nodo, desde, dura, cuadros: [{ p: 0, ...de, easing }, { p: 1, opacity: 1, transform: "none" }] });
+
+/**
+ * El cuadro de un momento. Al entrar, sus papeles salen del logo uno por uno; al irse, el cuadro vuelve entero a él. `salida`
+ * guarda la copia del que se va hasta que el que llega la pone a volar: así se mide una sola vez por cambio.
+ */
+function Escena({ quieta, primera, tipo, salida, alTocar, children }: { quieta: boolean; primera: boolean; tipo: Momento["tipo"]; salida: { current: HTMLElement | null }; alTocar: () => void; children: ReactNode }) {
   const caja = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const escena = caja.current;
     const tarjeta = escena?.closest<HTMLElement>(".rep");
     const logo = tarjeta?.querySelector(".rep-logo");
+    const copia = salida.current;
+    salida.current = null;
     if (quieta || !escena || !tarjeta || !logo || typeof escena.animate !== "function") return;
+    // El gesto del logo arranca en este mismo cuadro, y antes de medir: que los dos compartan el recálculo.
+    latir();
     // Primero se mide todo y después se escribe: intercalados, cada papel costaba un recálculo de estilo.
-    const desde = centro(logo.getBoundingClientRect());
-    const entran = [...escena.querySelectorAll<HTMLElement>("[data-vuela]")].map((n) => ({ n, c: centro(n.getBoundingClientRect()) }));
-    entran.forEach(({ n, c }, i) => {
-      const vuelo = enArco({ x: desde.x - c.x, y: desde.y - c.y }, { x: 0, y: 0 }, (u) => 0.15 + 0.85 * u, (u) => Math.min(1, u * 2.5));
-      n.animate(vuelo, { duration: 380, delay: (primera ? 0 : 160) + Math.min(i, 8) * 80, fill: "backwards", easing: "cubic-bezier(.3,.7,.3,1)" });
-    });
-    return () => {
-      // Todavía está en la página: una copia del cuadro, donde está, vuela entera de vuelta. Una sola animación: con una por
-      // papel, cada cambio de momento le costaba al hilo principal una docena de recálculos.
-      if (!escena.querySelector(".rep-papel")) return;
-      const base = tarjeta.getBoundingClientRect();
-      const borde = { x: tarjeta.clientLeft, y: tarjeta.clientTop };
-      const r = escena.getBoundingClientRect();
-      const hasta = centro(logo.getBoundingClientRect());
-      const copia = escena.cloneNode(true) as HTMLElement;
+    const delLogo = centro(logo.getBoundingClientRect());
+    const entran = [...escena.querySelectorAll("[data-vuela]")].map((n) => ({ n, c: centro(n.getBoundingClientRect()) }));
+    const base = tarjeta.getBoundingClientRect();
+    const borde = { x: tarjeta.clientLeft, y: tarjeta.clientTop };
+    const r = escena.getBoundingClientRect();
+    const tanda: Paso[] = entran.map(({ n, c }, i) => ({
+      nodo: n,
+      desde: (primera ? 0 : 160) + Math.min(i, 8) * 80,
+      dura: 380,
+      cuadros: enArco({ x: delLogo.x - c.x, y: delLogo.y - c.y }, { x: 0, y: 0 }, (u) => 0.15 + 0.85 * u, (u) => Math.min(1, u * 2.5), SALE),
+    }));
+    // Las tildes se prenden por filas.
+    for (const n of escena.querySelectorAll<HTMLElement>("[data-fila]")) tanda.push(entra(n, Math.min(Number(n.dataset.fila), 8) * 80, 240, { opacity: 0, transform: "scale(0.4)" }));
+    // La cara nueva del logo brota con los demás (su animación de la escena está apagada acá).
+    const cara = tarjeta.querySelector<HTMLElement>(".rep-logo .lt-cara > span:not([data-brotada])");
+    if (cara) {
+      cara.dataset.brotada = "";
+      tanda.push(entra(cara, 0, 260, { opacity: 0, transform: "scale(0.5)" }, "cubic-bezier(0.2, 0.8, 0.2, 1)"));
+    }
+    const cifra = tarjeta.querySelector(".rep-cifra");
+    if (cifra) tanda.push(entra(cifra, 0, 240, { opacity: 0, transform: "translateY(0.5rem)" }));
+    // El número sube de a un renglón de su tira.
+    const tira = cifra?.querySelector("b > i");
+    const van = tira?.children.length ?? 0;
+    if (tira && van > 1) tanda.push({ nodo: tira, desde: 0, dura: (van - 1) * 120, cuadros: Array.from({ length: van }, (_, j) => ({ p: j / (van - 1), transform: `translateY(${-j * RENGLON}em)`, easing: "step-end" })) });
+    // La copia del cuadro anterior, donde estaba, vuela entera de vuelta: una sola animación, no una por papel.
+    if (copia) {
       copia.classList.add("rep-vuela");
       copia.setAttribute("aria-hidden", "true");
       Object.assign(copia.style, { left: `${r.left - base.left - borde.x}px`, top: `${r.top - base.top - borde.y}px`, width: `${r.width}px`, height: `${r.height}px` });
       tarjeta.append(copia);
       const c = centro(r);
-      const vuelta = enArco({ x: 0, y: 0 }, { x: hasta.x - c.x, y: hasta.y - c.y }, (u) => 1 - 0.95 * u, (u) => Math.min(1, (1 - u) * 1.6));
-      copia.animate(vuelta, { duration: 280, fill: "forwards", easing: "cubic-bezier(.5,0,.8,.6)" }).onfinish = () => copia.remove();
+      const vuelta = enArco({ x: 0, y: 0 }, { x: delLogo.x - c.x, y: delLogo.y - c.y }, (u) => 1 - 0.95 * u, (u) => Math.min(1, (1 - u) * 1.6), VUELVE);
+      tanda.push({ nodo: copia, desde: 0, dura: 280, cuadros: vuelta, queda: true, alFinal: () => copia.remove() });
+    }
+    if (tanda.length) correr(tanda);
+    return () => {
+      // Todavía está en la página: se copia antes de que React lo saque.
+      if (escena.querySelector(".rep-papel")) salida.current = escena.cloneNode(true) as HTMLElement;
     };
   }, []);
   return (
@@ -318,21 +376,26 @@ const GESTO: Partial<Record<Momento["tipo"], [Mov, Cara]>> = {
   otro: ["piensa", null],
 };
 
-/** El número sube mientras salen las cosas. */
+/** El alto de un renglón del número, en `em` (el `line-height` de `.rep-cifra`). */
+const RENGLON = 1.3;
+
+/**
+ * El número sube mientras salen las cosas: una tira con los valores, uno debajo del otro, que corre la tanda del cuadro (con un
+ * reloj que redibujaba, cada valor era un recálculo más). Los valores van por `::before`, para que el texto no los junte.
+ */
 function Sube({ n, quieta }: { n: number; quieta: boolean }) {
-  const [v, setV] = useState(quieta ? n : Math.min(1, n));
-  useEffect(() => {
-    if (quieta || n <= 1) return setV(n);
-    const salto = Math.ceil(n / 3);
-    let i = 1;
-    const reloj = window.setInterval(() => {
-      i = Math.min(n, i + salto);
-      setV(i);
-      if (i >= n) window.clearInterval(reloj);
-    }, 120);
-    return () => window.clearInterval(reloj);
-  }, [n, quieta]);
-  return <b aria-hidden="true">{v}</b>;
+  const van = [quieta ? n : Math.min(1, n)];
+  const salto = Math.ceil(n / 3);
+  while (van[van.length - 1]! < n) van.push(Math.min(n, van[van.length - 1]! + salto));
+  return (
+    <b aria-hidden="true">
+      <i data-n={n} style={{ transform: `translateY(${-(van.length - 1) * RENGLON}em)` }}>
+        {van.map((v, j) => (
+          <span key={j} data-v={v} style={{ top: `${j * RENGLON}em` }} />
+        ))}
+      </i>
+    </b>
+  );
 }
 
 /** El logo del modelo que hizo el turno, con el gesto del momento (al final, la tilde), y al lado la cuenta. */
@@ -421,7 +484,8 @@ function Capa({ datos, alCerrar }: { datos: Datos; alCerrar: () => void }) {
 
   useFoco(caja, { alCerrar, enfocar: false });
   useEffect(() => principal.current?.focus({ preventScroll: true }), []);
-  useEffect(() => {
+  const salida = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
     const b = barra.current;
     if (quieta || fin || !b || typeof b.animate !== "function") return;
     const a = b.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: ms[k]!, easing: "linear", fill: "both" });
@@ -500,7 +564,7 @@ function Capa({ datos, alCerrar }: { datos: Datos; alCerrar: () => void }) {
           <Control nombre={t("rep.cerrar")} icono={X} onClick={alCerrar} />
         </div>
         {/* Un toque en el cuadro adelanta; con el teclado están los botones y las flechas. */}
-        <Escena key={k} quieta={quieta} primera={!movido.current} tipo={m.tipo} alTocar={() => ir(k + 1)}>
+        <Escena key={k} quieta={quieta} primera={!movido.current} tipo={m.tipo} salida={salida} alTocar={() => ir(k + 1)}>
           {m.tipo === "comparo" ? <Comparar m={m} quieta={quieta} /> : m.tipo === "quedo" ? <Quedo m={m} /> : <Activo m={m} />}
         </Escena>
         <span className="rep-oculto" role="status">
