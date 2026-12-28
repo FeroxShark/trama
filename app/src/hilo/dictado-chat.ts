@@ -13,7 +13,7 @@ import { borrar, dejadas, guardar } from "./dictado-almacen";
 export type Fase = "libre" | "pidiendo" | "grabando" | "transcribiendo" | "error";
 
 /** El botón montado: a quién se le avisa. */
-export type Oyente = { pintar(): void; error(m: string | null): void; nota(m: string | null): void; listo(): void };
+export type Oyente = { pintar(): void; error(m: string | null): void; nota(m: string | null): void; aviso(m: string | null): void; listo(): void };
 
 type Parte = {
   id: string;
@@ -179,15 +179,15 @@ export async function parar(clave: string): Promise<void> {
   d.reloj = null;
   const ultimaParte = ahora() - d.parteDesde;
   fase(d, "transcribiendo");
-  // Angosto: el botón sólo tiene el aro, el texto va debajo de la caja.
-  if (esAngosto()) a(clave, (o) => o.nota(tr("dictado.transcribiendo")));
+  // Angosto: el botón sólo tiene el aro, el aviso va adentro de la caja (Lider.tsx), sin empujar nada.
+  if (esAngosto()) a(clave, (o) => o.aviso(tr("dictado.transcribiendo")));
   const blob = await g.parar();
   await d.cortando;
   if (!vigente(d)) return;
   const p = d.partes[d.partes.length - 1];
   if (ultimaParte / 1000 < MINIMO_S && d.partes.length === 1) {
     quitar(d);
-    return a(clave, (o) => o.nota(tr("dictado.corto")));
+    return a(clave, (o) => o.aviso(tr("dictado.corto")));
   }
   cerrarParte(d, p, blob);
   // Lo que falló mientras se grababa (un corte de red) tiene otra oportunidad.
@@ -201,7 +201,7 @@ export async function reintentar(clave: string): Promise<void> {
   d.partes.forEach((p) => (p.fallo = null));
   a(clave, (o) => o.error(null));
   fase(d, "transcribiendo");
-  if (esAngosto()) a(clave, (o) => o.nota(tr("dictado.transcribiendo")));
+  if (esAngosto()) a(clave, (o) => o.aviso(tr("dictado.transcribiendo")));
   await transcribir(d);
 }
 
@@ -215,6 +215,7 @@ export function descartar(clave: string) {
   entregar(d);
   quitar(d);
   a(clave, (o) => o.error(null));
+  a(clave, (o) => o.aviso(null));
 }
 
 async function textoDe(d: Dictado, p: Parte): Promise<string> {
@@ -261,6 +262,7 @@ async function transcribir(d: Dictado): Promise<void> {
   if (d.partes.some((p) => p.viva)) return;
   const { clave, ido } = d;
   a(clave, (o) => o.nota(null));
+  a(clave, (o) => o.aviso(null));
   if (d.entregadas < d.partes.length) {
     fase(d, "error");
     a(clave, (o) => o.error(falloDe(d)));

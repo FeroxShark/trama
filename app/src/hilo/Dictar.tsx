@@ -19,18 +19,20 @@ type Props = {
   alError: (m: string | null) => void;
   /** Un aviso que no es un error. */
   alNota: (m: string | null) => void;
+  /** «Transcribiendo…» y «muy corto»: van adentro de la caja, sin renglón propio (Lider.tsx). Sin él, van como nota. */
+  alAviso?: (m: string | null) => void;
   /** Ya está el texto en la caja de `clave`. */
   alListo: (clave: string) => void;
 };
 
-export function Dictar({ clave, alError, alNota, alListo }: Props) {
+export function Dictar({ clave, alError, alNota, alAviso = alNota, alListo }: Props) {
   // Las capturas (`lider-dictado`) fuerzan un estado: no hay micrófono ni Handy en una ventana de prueba.
   const forzada = MODO.captura === "lider-dictado" ? (MODO.variante ?? "libre") : null;
   const sop = forzada ? (forzada === "inseguro" ? "inseguro" : "si") : soporte();
   const [fase, setFase] = useState<Fase>(forzada === "grabando" || forzada === "transcribiendo" || forzada === "error" ? forzada : faseDe(clave));
   const [seg, setSeg] = useState(forzada === "grabando" ? 47 : 0);
-  const avisos = useRef({ alError, alNota, alListo });
-  avisos.current = { alError, alNota, alListo };
+  const avisos = useRef({ alError, alNota, alAviso, alListo });
+  avisos.current = { alError, alNota, alAviso, alListo };
 
   useEffect(() => {
     if (forzada) return;
@@ -41,9 +43,15 @@ export function Dictar({ clave, alError, alNota, alListo }: Props) {
       },
       error: (m) => avisos.current.alError(m),
       nota: (m) => avisos.current.alNota(m),
+      aviso: (m) => avisos.current.alAviso(m),
       listo: () => avisos.current.alListo(clave),
     });
   }, [clave]);
+
+  // Las capturas de «transcribiendo» muestran el aviso como si lo hubiera puesto la transcripción.
+  useEffect(() => {
+    if (forzada === "transcribiendo") alAviso(tr("dictado.transcribiendo"));
+  }, []);
 
   useEffect(() => {
     if (forzada !== "error") return;
@@ -72,6 +80,7 @@ export function Dictar({ clave, alError, alNota, alListo }: Props) {
     if (fase === "libre") {
       alError(null);
       alNota(null);
+      alAviso(null);
       void grabar(clave);
     } else if (fase === "grabando") void parar(clave);
     else if (fase === "error") void reintentar(clave);

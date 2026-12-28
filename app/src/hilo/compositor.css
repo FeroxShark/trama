@@ -660,3 +660,57 @@ body .menu.cm-lista {
   background: var(--sup-3);
   cursor: default;
 }
+
+/* El dictado en el celular: «Transcribiendo…» va adentro de la caja, sobre la fila de botones, sin ocupar lugar
+   (absoluto): la caja no cambia de alto ni empuja el chat. Con la caja vacía lo lleva el texto de ejemplo (placeholder)
+   y este mismo elemento queda sólo para los lectores de pantalla (`data-vacia`). */
+.hilo .caja.pozo {
+  position: relative;
+}
+.hilo .caja .barra-c {
+  position: relative;
+}
+.hilo .caja .barra-c > .dic-aviso {
+  position: absolute;
+  inset-inline-start: var(--toque);
+  inset-block: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  max-inline-size: calc(100% - var(--toque) * 2);
+  padding: 0 var(--esp-1);
+  overflow: hidden;
+  background: var(--sup-1);
+  color: var(--texto-3);
+  font-size: var(--letra-4);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.hilo .caja .barra-c[data-alta] > .dic-aviso {
+  inset-block: auto 0;
+  block-size: var(--toque);
+}
+.hilo .caja .barra-c > .dic-aviso[data-vacia] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* El error del dictado flota sobre el chat, pegado al borde de arriba de la caja: no empuja nada. */
+.hilo .caja.pozo > .dic-flota {
+  position: absolute;
+  inset-inline: var(--esp-2);
+  bottom: calc(100% + var(--esp-1));
+  z-index: 5;
+  padding: var(--esp-1-5) var(--esp-2);
+  border: 1px solid var(--rojo-borde);
+  border-radius: var(--radio-2);
+  background: var(--sup-2);
+  color: var(--rojo);
+  font-size: var(--letra-4);
+  line-height: 1.5;
+}

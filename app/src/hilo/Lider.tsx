@@ -359,6 +359,9 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   // Dónde está el cursor en la caja: el menú de "/" mira el token que tiene al lado.
   const [caret, setCaret] = useState(() => texto.length);
   const [errorCaja, setErrorCaja] = useState<string | null>(borrador.error);
+  // El dictado: el error flota sobre el chat y el aviso va adentro de la caja (Dictar.tsx), así no empujan nada.
+  const [errorDictado, setErrorDictado] = useState<string | null>(null);
+  const [avisoDictado, setAvisoDictado] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   // Su ventana: el botón de ir sólo si se la pudo ubicar.
   const [ventana, setVentana] = useState(false);
@@ -2467,8 +2470,10 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               {tr("lider.label")}
             </label>
             {clip.piezas}
+            {errorDictado ? <div className="dic-flota" role="alert">{errorDictado}</div> : null}
             <div ref={barra} className="barra-c">
               {clip.boton(18, 1.75)}
+              {avisoDictado ? <span className="dic-aviso" data-vacia={texto ? undefined : ""} role="status">{avisoDictado}</span> : null}
             <textarea
               id={id}
               ref={caja}
@@ -2479,7 +2484,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               // Con el dedo, enfocar abre el teclado y tapa lo que se vino a leer: se toca la caja.
               autoFocus={!MODO.captura && !esTactil()}
               // Que esté dormido se dice acá, donde se le escribe: un cartel arriba de la conversación tapaba los mensajes.
-              placeholder={guia === "nada" ? "" : guias.current[guia]}
+              placeholder={avisoDictado && !texto ? avisoDictado : guia === "nada" ? "" : guias.current[guia]}
               onChange={(e) => escribir(e.target.value, e.target.selectionStart)}
               // El cursor se mueve con las flechas o el mouse, sin tecla que cambie el texto: el menú sigue al token.
               onSelect={(e) => {
@@ -2574,7 +2579,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
                     abierto={MODO.captura === "programar"}
                   />
                 ) : null}
-                <Dictar clave={clave} alError={setErrorCaja} alNota={setNota} alListo={(c) => c === clave && !esTactil() && caja.current?.focus()} />
+                <Dictar clave={clave} alError={setErrorDictado} alNota={setNota} alAviso={setAvisoDictado} alListo={(c) => c === clave && !esTactil() && caja.current?.focus()} />
                 {/* Respondiendo y sin nada escrito, Parar ocupa el lugar de Enviar; con texto queda al lado. */}
                 {app && ocupado ? (
                   <button
