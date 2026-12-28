@@ -143,6 +143,7 @@ function ordenesDe(cmd: string): Orden[] {
   let palabra: string | null = null;
   let redir: "salida" | "entrada" | "descartar" | null = null;
   let inicioOrden = 0;
+  let subshells = 0;
   const pendientes: HeredocPendiente[] = [];
 
   const cerrarPalabra = () => {
@@ -369,13 +370,12 @@ function ordenesDe(cmd: string): Orden[] {
       continue;
     }
 
-    if ((c === "(" || c === ")") && palabra === null) {
-      if (orden.args.length) {
-        cerrarOrden(i, false);
-        inicioOrden = i + 1;
-      } else {
-        inicioOrden = i + 1;
-      }
+    // `(` al empezar una palabra abre un subshell; su `)` cierra la orden aunque venga pegado al último argumento.
+    if ((c === "(" && palabra === null) || (c === ")" && (palabra === null || subshells > 0))) {
+      if (c === "(") subshells++;
+      else if (subshells > 0) subshells--;
+      cerrarOrden(i, false);
+      inicioOrden = i + 1;
       continue;
     }
 
