@@ -6,14 +6,17 @@ import { useAngosto } from "../angosto";
 import type { Estado, Hilo } from "../datos/contrato";
 import { useCompactando } from "../hilo/compactando";
 import { t } from "../i18n";
-import { duracionFina, pintorDura } from "../tiempo";
+import { duracionFina, pintorDura, pintorHace } from "../tiempo";
 import { Girando } from "../ui/Girando";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { marcaModelo } from "../ui/marca-modelo";
+import { vistas } from "../hilo/adelanto";
+import { fin } from "./arbol";
 import { EtiquetaMaquina } from "./Maquina";
 import { colaCorta, colaDetalle } from "./cola-motivo";
 import { Glifo, glifoDe } from "./Glifo";
 import { cierre, Punto, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
+import { fraseWorkerHace } from "./worker-hace";
 import "./detalle-worker.css";
 
 const linea = (texto: string) => texto.replace(/\s+/g, " ").trim();
@@ -65,10 +68,11 @@ export function datosWorker(h: Hilo, estado: Estado, maquina?: string | null) {
 }
 
 /**
- * `renglon`: en la computadora, adentro de un chat, un worker es un solo renglón (estado, nombre, modelo y tiempo); la palabra sale sólo si
- * no corre ni terminó bien. Sin eso (celular, Misión), dos líneas. En Calientes, un worker sin líder usa la segunda para proyecto, modelo y caché.
+ * `arbol`: dentro de la tarjeta de su chat (dirección A, PC y celular): dos renglones colgados de la línea de árbol. Arriba, nombre, estado con
+ * ícono y palabra más el tiempo; abajo, «en qué anda» (si la ventana ya tiene el dato) más modelo (logo y nombre) y esfuerzo.
+ * `renglon`: un solo renglón (trabajos sueltos en la computadora). Sin ninguno (Misión), las dos líneas con ícono a la izquierda.
  */
-export function DetalleWorker({ h, estado, datosSuelto, renglon, cache }: { h: Hilo; estado: Estado; datosSuelto?: ReactNode; renglon?: boolean; cache?: ReactNode }) {
+export function DetalleWorker({ h, estado, datosSuelto, renglon, arbol, cache }: { h: Hilo; estado: Estado; datosSuelto?: ReactNode; renglon?: boolean; arbol?: boolean; cache?: ReactNode }) {
   const angosto = useAngosto();
   const marca = tipoDe(h, estado);
   const tipo = marca?.tipo;
@@ -76,7 +80,13 @@ export function DetalleWorker({ h, estado, datosSuelto, renglon, cache }: { h: H
   const corre = tipo === "trab" || tipo === "trabado";
   const compacta = useCompactando(corre ? h.id : null);
   const inicio = compacta ?? h.inicio;
-  const reloj = useMemo(() => corre && inicio > 0 ? pintorDura(inicio) : null, [corre, inicio]);
+  const reloj = useMemo(() => (corre && inicio > 0 ? pintorDura(inicio) : null), [corre, inicio]);
+  const haceTiempo = useMemo(() => {
+    if (!arbol || corre || tipo === "nec") return null;
+    if (cola) return typeof h.espera_cupo !== "number" && h.inicio > 0 ? pintorHace(h.inicio) : null;
+    const f = fin(h);
+    return f > 0 ? pintorHace(f) : null;
+  }, [arbol, corre, tipo, cola, h]);
   const nombre = <span className="dw-nombre" data-titulo="">{tituloDe(h)}</span>;
   const callado = (tipo === "trab" && compacta === null) || (renglon && tipo === "term");
   const aviso = (
@@ -84,13 +94,54 @@ export function DetalleWorker({ h, estado, datosSuelto, renglon, cache }: { h: H
       {compacta !== null && tipo === "trab" ? t("hace.compactando") : marca?.texto ?? cierre(estado)}
     </span>
   );
+  const tamIco = arbol ? 14 : 16;
   const icono = (
     <span className="dw-ico" aria-hidden="true">
       {tipo === "trabado" ? <Punto tipo={tipo} clave={h.id} /> : tipo !== "trab" ? <Glifo g={glifoDe(tipo)} /> :
-        compacta !== null ? <Layers size={16} /> : <Girando size={16} strokeWidth={2.25} />}
+        compacta !== null ? <Layers size={tamIco} /> : <Girando size={tamIco} strokeWidth={2.25} />}
     </span>
   );
   const tiempo = reloj ? <Reloj className="dw-tiempo" pintor={reloj} /> : !cola && h.duracion_s != null ? <span className="dw-tiempo">{duracionFina(h.duracion_s)}</span> : null;
+  if (arbol) {
+    const m = marcaModelo(h.modelo, h.effort);
+    const remoto = !!(h.maquina && h.jefe_maquina);
+    const hace = fraseWorkerHace(h, estado, vistas.ver(h.id));
+    const palabraArbol = tipo === "trab" ? (compacta !== null ? t("hace.compactando") : t("calientes.corriendo")) : marca?.texto ?? cierre(estado);
+    const tiempoArbol = reloj ? (
+      <Reloj className="dw-tiempo" pintor={reloj} />
+    ) : haceTiempo ? (
+      <Reloj className="dw-tiempo" pintor={haceTiempo} />
+    ) : !cola && tipo !== "nec" && h.duracion_s != null ? (
+      <span className="dw-tiempo">{duracionFina(h.duracion_s)}</span>
+    ) : null;
+    return (
+      <span className="dw dw-a" data-tipo={tipo}>
+        <span className="dw-r1">
+          {nombre}
+          <span className="dw-est-g">
+            {palabraArbol ? (
+              <span className="dw-estado" data-tipo={tipo}>
+                {icono}
+                <span>{palabraArbol}</span>
+              </span>
+            ) : null}
+            {tiempoArbol}
+          </span>
+        </span>
+        {hace || m || remoto ? (
+          <span className="dw-r2">
+            {hace ? <span className="dw-hace" data-fijo={hace.fijo ? "" : undefined}>{hace.texto}</span> : null}
+            {m || remoto ? (
+              <span className="dw-meta">
+                {remoto ? <EtiquetaMaquina maquina={h.maquina} size={12} /> : null}
+                {m ? <MarcaModelo modelo={h.modelo} effort={h.effort} tam="compacto" tip={false} /> : null}
+              </span>
+            ) : null}
+          </span>
+        ) : null}
+      </span>
+    );
+  }
   if (renglon) {
     const m = marcaModelo(h.modelo, h.effort);
     return (

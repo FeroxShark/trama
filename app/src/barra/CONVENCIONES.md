@@ -12,29 +12,19 @@ Tres principios mandan sobre todos los demás:
 
 En escritorio, con Chats solo y desplegado a la izquierda, el riel lo enmarca en una columna de **416 px de fábrica**. La cabecera y el resumen van arriba, los proyectos en la lista de Chats y, al pie, Uso y los accesos a paneles.
 
-## Un renglón por worker
+## Lo vivo, lo viejo y los workers (dirección A, 2026-12-28)
 
-En la computadora, adentro de su chat (Calientes, Anteriores y un proyecto elegido), un worker es un renglón: estado, nombre, ícono del modelo y tiempo (boceto A, elegido por el dueño). Misión y el celular no cambian.
+En celular y computadora, sólo lo vivo (pide, pregunta, se cortó, corre, sigue solo, terminó hace poco, tibio) lleva tarjeta.
 
-- La palabra va en el mismo renglón sólo si no corre ni terminó bien (`en cola`, `Murió`, `No terminó`, `Le falta info`, `Te necesita`, `Trabado`…). El que falló o necesita algo lleva además su fondo de color.
-- El nombre del modelo, el esfuerzo, el motivo de la cola y el nombre entero no se escriben: están en el globo (mouse y foco de teclado), arriba del menú del clic derecho y para el lector de pantalla.
-- Alto fijo (24 px como mínimo): cambiar de estado no mueve nada. Sin tiempo queda su lugar, así el ícono no se corre.
-- En angosto se cortan con «…» primero el nombre y después la palabra. De una máquina remota queda el ícono (sin conexión, también la palabra).
-- La línea de plegado dice cuántos son, cuántos corren y cuántos esperan en cola.
+- **Workers en árbol adentro de la tarjeta:** encabezado plegable siempre a la vista («3 workers · 1 corriendo»). Cada worker cuelga de una línea de árbol en dos renglones: arriba, nombre, estado con ícono y palabra más el tiempo; abajo, «en qué anda» (sale de lo que la ventana ya tiene: `cola-motivo.ts`, actividad cargada en memoria o resultado; sin dato no hay renglón ni hueco) más modelo (logo y nombre) y esfuerzo. «En cola» va en gris: el ámbar queda sólo para lo que necesita al dueño.
+- **Chat «Terminó»:** tilde, palabra y tono verde calmo (`--ok` mezclado con `--texto`), distinto de los otros estados y nunca color solo.
+- **Chats viejos («Anteriores N»):** debajo de lo vivo (y al abrir un proyecto sin nada vivo), con una línea fina. Renglón sin caja, título en peso normal, fecha relativa a la derecha («ayer», «hace 3 días», «hace 2 semanas») y abajo máquina (sin color) y «Para integrar» si corresponde. «N no terminaron» y «Archivados (N)» comparten un renglón sin caja al final.
+- **En la computadora:** en el chat abierto se muestra también «Corriendo» a la vista, y modelo, esfuerzo, máquina y caché en su segundo renglón; en los demás vivos, un renglón (salvo `Necesita tu respuesta`, que baja para no cortar el título). Un suelto sigue en un renglón sin pieza.
+- **Fondo de imagen y tema claro en el celular:** lo viejo sin caja hereda el tono alto de contraste sobre el fondo (`fondo-celular.css`, ≥ 4,5:1).
 
-Lo controla `scripts/prueba-renglones.mjs`.
+## Un renglón por worker (vista de proyecto solo y sueltos)
 
-## La computadora: un renglón por chat (boceto A con la separación del C)
-
-- Cada chat de líder es su propia pieza con fondo; la carpeta del proyecto ya no lleva superficie en lo caliente. Sus workers van debajo, afuera de la pieza, corridos y más livianos.
-- En Calientes el chat es un renglón: estado (mano, alerta, tilde, anillo, reloj o llama), título, palabra si la hay (`Se cortó`, `Terminó`, `Sigue 23:52`, `Tibio`, `hace 4 min`) y el rayito. Corriendo lo dice el anillo (la palabra, al lector de pantalla). `Necesita tu respuesta` va en un segundo renglón, para no cortar el título.
-- El modelo y el esfuerzo van en el segundo renglón sólo del chat abierto; en los demás, en el globo (mouse y teclado) y para el lector de pantalla.
-- La máquina se escribe sólo si es otra que la de esta trama; la local queda en el globo.
-- Con la lista de workers abierta, «N workers» no ocupa renglón: es una flecha al costado (al pasar el mouse, con foco o con puntero sin mouse). Plegada, la línea dice cuántos son.
-- Un chat sin líder, en un renglón sin pieza ni sangría, con su caché.
-- «Demás proyectos» muestra 5 y «N proyectos más»; nunca esconde uno abierto, el del chat que se mira ni uno con algo que decir.
-- El buscador, el orden y la memoria son una sola cápsula; `Ctrl F` se ve al pasar o con foco. Sin lugar, «Para integrar» dice «Integrar».
-- El celular no cambia.
+En la vista de un proyecto elegido (`Carpeta`) y en los workers sueltos en la computadora, un worker sigue en un renglón: estado, nombre, ícono del modelo y tiempo. Misión sigue con sus dos líneas.
 
 ## El líder
 
@@ -49,7 +39,7 @@ Lo controla `scripts/prueba-renglones.mjs`.
 | Corona apagada + `Cerrado` | Sin proceso, cerrado bien. | Sigue a la vista con sus workers. | igual |
 | Corona en círculo ámbar, halo + mano y `Necesita tu respuesta` | Pide un permiso o preguntó algo, y no avanza sin vos. | Lo que espera es lo único que llama desde lejos. | cambió (2026-12-27, pedido del dueño): antes `te espera` salía también en lo que había terminado. El motivo, en el tooltip. |
 | Alerta y `Se cortó`, en coral | Se cortó por un error o un límite y no sigue solo. | Hay que retomarlo a mano. | nueva |
-| Tilde y `Terminó`, sin color | Terminó el turno y queda en pausa. Al abrirlo se va. Con workers en marcha no sale: todavía corre. | Saber que no te pide nada. | nueva |
+| Tilde y `Terminó`, en verde calmo (`--ok`) | Terminó el turno y queda en pausa. Al abrirlo se va. Con workers en marcha no sale: todavía corre. | Distinguirlo de un vistazo de los demás estados sin depender sólo del color. | cambió (2026-12-28) |
 | Reloj y `Sigue 23:52` o `Sigue solo`, sin color | Retoma solo: tiene algo de fondo o una tarea programada. | No hay que hacer nada. | nueva |
 | Rojo en el líder por un worker suyo | (Ya no.) Antes el `✕` reemplazaba la corona. | | cambió en `a48526d`: el worker que falló está a la vista justo debajo y resalta él; el líder no lo repite. |
 | **✓ en un líder, sólo al lado de `Terminó`** | Terminó su turno. | Nunca reemplaza la corona ni va suelto: el glifo ✓ solo es de un worker. | cambió (2026-12-27): antes, nunca. |

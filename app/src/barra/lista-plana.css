@@ -121,15 +121,16 @@
 }
 /* El botón del renglón comparte clase con el de un worker (`wbtn`: el cursor del teclado lo busca ahí); acá se le sacan sus medidas. */
 .lp-fila .lp-abrir {
-  display: grid;
-  grid-template-columns: 1.125rem minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--esp-1) var(--esp-1-5);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.125rem;
   width: 100%;
   min-width: 0;
-  min-height: 1.875rem;
+  min-height: 2.5rem;
   margin: 0;
-  padding: var(--esp-1-5) var(--esp-1);
+  padding: var(--esp-1-5) var(--esp-2);
   border: 0;
   border-radius: inherit;
   background: none;
@@ -140,13 +141,38 @@
   user-select: auto;
   transition: background-color var(--t-snappy);
 }
-.lp-abrir.wbtn .marca-modelo,
+.lp-r1 {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-2);
+  white-space: nowrap;
+}
+.lp-r2 {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.125rem var(--esp-2);
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+}
 .lp-abrir .lp-est {
-  grid-column: 2 / -1;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1);
+  margin-left: auto;
   color: var(--texto-3);
-  font-size: var(--letra-3);
-  white-space: normal;
-  overflow-wrap: anywhere;
+  font-size: var(--letra-4);
+  white-space: nowrap;
+}
+.lp-r2 .maq-e {
+  color: inherit;
+  font-size: inherit;
+}
+.lp-r2 .maq-i {
+  color: inherit;
 }
 .lp-fila .lp-abrir:hover,
 .lp-fila .lp-abrir[data-cursor] {

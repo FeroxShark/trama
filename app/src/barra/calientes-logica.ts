@@ -2,7 +2,7 @@
 // `tests/calientes.test.ts`. Un chat caliente sale de su proyecto en la lista y vive sólo en el bloque (una sola vez en toda la columna),
 // con sus workers adentro de su isla.
 import type { Lider } from "../datos/contrato.ts";
-import { atencionItem, estadoLider, type Arbol, type Carpeta, type EstadoLider, type Item } from "./arbol.ts";
+import { atencionItem, estadoLider, fin, type Arbol, type Carpeta, type EstadoLider, type Item } from "./arbol.ts";
 import { vigenciaEnReposo, workerVivo } from "./activas.ts";
 
 /**
@@ -65,6 +65,16 @@ function comparar(a: Caliente, b: Caliente): number {
   return d || porId(a, b);
 }
 
+/** Los workers de la tanda en curso: los vivos más los que terminaron bien desde que arrancó el más viejo de los que siguen en marcha. */
+function workersDeIsla(vivas: readonly Item[], viejas: readonly Item[], ahora: number): readonly Item[] {
+  const marcha = vivas.filter((it) => (it.estado === "trabajando" || it.estado === "colgado" || it.h.en_cola) && typeof it.h.espera_cupo !== "number");
+  if (!marcha.length || !viejas.length) return vivas;
+  const desde = Math.min(...marcha.map((it) => it.h.inicio || ahora));
+  const retomados = new Set([...vivas, ...viejas].flatMap((it) => (it.h.sigue_de ? [it.h.sigue_de] : [])));
+  const hechos = viejas.filter((it) => (it.estado === "listo" || it.estado === "entregado") && !it.h.fallo && !retomados.has(it.h.id) && fin(it.h) >= desde);
+  return hechos.length ? [...vivas, ...hechos] : vivas;
+}
+
 /**
  * Los chats calientes del árbol que se ve (ya filtrado por proyecto y por estado: lo que el filtro saca, acá tampoco está). Cada chat
  * una sola vez, aunque aparezca en dos pliegues de su carpeta.
@@ -79,7 +89,7 @@ export function calientesDe(carpetas: readonly Carpeta[], ahora: number): Calien
       visto.add(l.id);
       const vivos = r.vivas.filter((it) => workerVivo({ estado: it.estado, en_cola: it.h.en_cola, espera_cupo: it.h.espera_cupo })).length;
       const calor = calorChat(l, vivos, ahora);
-      if (calor) out.push({ lider: l, proyecto: c.proyecto, ...calor, workers: r.vivas });
+      if (calor) out.push({ lider: l, proyecto: c.proyecto, ...calor, workers: workersDeIsla(r.vivas, r.viejas, ahora) });
     }
   }
   return out.sort(comparar);

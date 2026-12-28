@@ -54,7 +54,8 @@ import { enviado } from "../hilo/vivo";
 import type { LiderAviso } from "../datos/avisar";
 import { modeloDeInicio, type LiderDe } from "../datos/iniciar";
 import { armarMensaje, armarProyectos, sumarAlBorrador, tocadas } from "../datos/pendientes";
-import { ELEGIDO_FRIO, FRIA, MUERTOS, PROYECTO_FRIO, PROYECTO_MUERTOS } from "../datos/fixtures-celular";
+import { ELEGIDO_FRIO, ELEGIDO_LISTA_A, FRIA, LISTA_A, MUERTOS, PROYECTO_FRIO, PROYECTO_LISTA_A, PROYECTO_MUERTOS, WORKER_CORRE_LISTA_A } from "../datos/fixtures-celular";
+import { vistas as vistasPasos } from "../hilo/adelanto";
 import { tableroFijo } from "../datos/fixtures-tablero";
 import { validar } from "../datos/tablero";
 import { muestraTocada } from "../datos/tocado";
@@ -1935,11 +1936,26 @@ export function Barra() {
     if (c === "maquinas-lider") setActiva(LIDER + (lideres.find((l) => l.maquina)?.id ?? ""));
     // «Calientes»: el chat abierto (un tibio; con `abierto-anteriores`, uno frío de «Anteriores»), para ver cómo se marca.
     if (MODO.boceto) setActiva(LIDER + (lideres[0]?.id ?? ""));
+    else if (LISTA_A && (c === "calientes" || c === "lista-celular")) {
+      vistasPasos.poner(WORKER_CORRE_LISTA_A, {
+        id: WORKER_CORRE_LISTA_A,
+        hay: true,
+        gen: 1,
+        v: 1,
+        omitidos: 0,
+        encabezado: { tarea: null, cwd: null, modelo: null, effort: null, turnos: 1, tokens: { entrada: 0, cacheCreado: 0, cacheLeido: 0, salida: 0 }, total: 0, cache: null, inicio: null, fin: null, dur: null, compactaciones: 0, pasos: 1, archivos: [], mas: 0, menos: 0 },
+        pasos: [{ n: 1, v: 1, id: "p1", t: null, dur: null, tipo: "correr", estado: "corriendo", error: null, titulo: "Une los que se repiten", detalle: { clase: "correr", comando: { t: "node merge.mjs", total: 14, recortado: false }, descripcion: "Une los que se repiten", salida: null, codigo: null, interrumpido: false, fondo: false } }],
+      });
+      setAperturas(new Map([[claveGrupo(PROYECTO_LISTA_A), true]]));
+      setActiva(LIDER + ELEGIDO_LISTA_A);
+    }
     else if (c === "calientes" && !MODO.real) setActiva(LIDER + (MODO.variante === "abierto-anteriores" ? CALIENTES_ABIERTO_ANTERIORES : CALIENTES_ABIERTO));
     // La lista del celular: un chat abierto detrás; `chat`, `mision` y `pregunta` muestran esa pantalla en vez de la lista.
     const celu = c === "lista-celular" ? (/chat|mision|pregunta/.exec(MODO.variante ?? "")?.[0] ?? "lista") : null;
     // `fria`: todo quieto, con un proyecto abierto y su primer chat elegido.
-    if (celu && FRIA) {
+    if (celu && LISTA_A) {
+      // Ya quedó abierto y elegido arriba.
+    } else if (celu && FRIA) {
       setAperturas(new Map([[claveGrupo(PROYECTO_FRIO), true]]));
       setPliegues(new Set([claveWorkers(ELEGIDO_FRIO)]));
       setActiva(LIDER + ELEGIDO_FRIO);

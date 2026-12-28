@@ -44,6 +44,21 @@ export const pintorEdad =
     return { texto: p + diaCorto(desde, a), en: Infinity };
   };
 
+/** La fecha de un chat viejo en «Anteriores»: «hace 5 h», «ayer», «hace 3 días», «hace 2 semanas» y, pasado el mes, «27 oct». */
+export const pintorViejos =
+  (desde: number): Pintor =>
+  (a) => {
+    const d = Math.max(0, a - desde);
+    if (d < MIN) return { texto: t("tiempo.haceMenos"), en: MIN - d };
+    if (d < HORA) return { texto: t("tiempo.haceM", { n: Math.floor(d / MIN) }), en: MIN - (d % MIN) };
+    if (d < DIA) return { texto: t("tiempo.haceH", { n: Math.floor(d / HORA) }), en: HORA - (d % HORA) };
+    if (d < 2 * DIA) return { texto: t("tiempo.ayer"), en: 2 * DIA - d };
+    if (d < SEMANA) return { texto: t("menuProy.haceDias", { n: Math.floor(d / DIA) }), en: DIA - (d % DIA) };
+    if (d < 2 * SEMANA) return { texto: t("tiempo.haceSemana"), en: 2 * SEMANA - d };
+    if (d < 30 * DIA) return { texto: t("tiempo.haceSemanas", { n: Math.floor(d / SEMANA) }), en: SEMANA - (d % SEMANA) };
+    return { texto: diaCorto(desde, a), en: Infinity };
+  };
+
 /** "38 s", "4 m", "1 h 05 m": cuánto lleva trabajando. Segundos sólo el primer minuto. */
 export const pintorDura =
   (desde: number, prefijo: Prefijo = ""): Pintor =>

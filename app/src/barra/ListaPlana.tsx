@@ -7,25 +7,38 @@ import type { Lider } from "../datos/contrato";
 import { MarcaModelo } from "../ui/MarcaModelo";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
-import { pintorEdad } from "../tiempo";
+import { pintorViejos } from "../tiempo";
 import { atencionItem, estadoLider, fin, type Item } from "./arbol";
 import { IcCelular } from "../ui/iconos";
 import { esfuerzoDe } from "./esfuerzo";
 import { globoWorker } from "./DetalleWorker";
-import { EtiquetaMaquina } from "./Maquina";
+import { EtiquetaMaquina, useVariasMaquinas } from "./Maquina";
 import { cierre as cierreDe, Reloj, tareaDe, textoEstado, tipoDe } from "./piezas";
 import "./lista-plana.css";
 import { adelanto } from "../hilo/adelanto";
 import { useCompactando } from "../hilo/compactando";
 import { Hojas } from "../hilo/Posta";
 
-/** El título y, a la derecha, el estado con ícono y palabra o, quieto, hace cuánto. El proyecto lo dice el encabezado de su grupo. */
-function Renglon({ titulo, nuevo, estado, marca, cuando, maquina }: { titulo: string; nuevo?: boolean; estado: ReactNode; maquina: string | undefined; /** Un ícono al lado del nombre (se maneja desde el celular). */ marca?: ReactNode; cuando: ReturnType<typeof pintorEdad> }) {
+/**
+ * El renglón de un chat viejo (dirección A, sin caja): arriba el título en peso normal y la fecha a la derecha («ayer», «hace 3 días»);
+ * abajo, sólo si corresponde, máquina, modelo del abierto y «Para integrar» o el estado.
+ */
+function Renglon({ titulo, nuevo, estado, marca, cuando, maquina, detalle }: { titulo: string; nuevo?: boolean; estado: ReactNode; maquina: string | undefined; /** Un ícono al lado del nombre (se maneja desde el celular). */ marca?: ReactNode; cuando: ReturnType<typeof pintorViejos>; detalle?: ReactNode }) {
+  const varias = useVariasMaquinas();
+  const hayPie = varias || !!estado || !!detalle;
   return (
     <>
-      <span className="lp-nom" data-titulo="" data-nuevo={nuevo ? "" : undefined}>{titulo}{marca ? <> {marca}</> : null}</span>
-      <EtiquetaMaquina maquina={maquina} />
-      {estado ?? <Reloj pintor={cuando} className="lp-cuando" />}
+      <span className="lp-r1">
+        <span className="lp-nom" data-titulo="" data-nuevo={nuevo ? "" : undefined}>{titulo}{marca ? <> {marca}</> : null}</span>
+        <Reloj pintor={cuando} className="lp-cuando" />
+      </span>
+      {hayPie ? (
+        <span className="lp-r2">
+          <EtiquetaMaquina maquina={maquina} size={13} />
+          {detalle}
+          {estado}
+        </span>
+      ) : null}
     </>
   );
 }
@@ -35,10 +48,10 @@ const paraIntegrar = () => <span className="lp-est" data-tipo="integrar"><GitMer
 /** El de un líder. Sin proceso (`caido`), la palabra de por qué; con una pregunta ya vista y sin contestar, lo dice; quieto, nada. */
 export const RenglonLider = memo(function RenglonLider({ l, integrar, nombre, elegido, alAbrir, acciones }: { l: Lider; integrar: boolean; nombre: string; elegido: boolean; alAbrir: (id: string) => void; acciones: ReactNode }) {
   useIdioma();
-  const cuando = useMemo(() => pintorEdad(l.actividad), [l.actividad]);
+  const cuando = useMemo(() => pintorViejos(l.actividad), [l.actividad]);
   const titulo = l.nombre || tr("lider.sesionJefe");
-  // En la computadora el chat abierto dice en un segundo renglón con qué modelo y esfuerzo habla; los demás, en el globo.
-  const detalle = !useAngosto() && elegido && !!l.modelo?.trim();
+  // En la computadora el chat abierto dice en su segundo renglón con qué modelo y esfuerzo habla; los demás, en el globo.
+  const detalle = !useAngosto() && elegido && !!l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" tip={false} /> : null;
   const compacta = useCompactando(l.caido ? null : l.id) !== null;
   const palabra = l.caido ? tr(l.caido === "murio" ? "estado.fallo" : "lider.cerrado") : null;
   const esf = esfuerzoDe(l.modelo, l.effort);
@@ -46,8 +59,7 @@ export const RenglonLider = memo(function RenglonLider({ l, integrar, nombre, el
   return (
     <div className={elegido ? "lp-chat isla-elegida" : "lp-chat"}>
       <button type="button" className="lp-abrir" data-lider={l.id} data-caido={l.caido} data-tip={tip} aria-current={elegido ? "true" : undefined} onClick={() => alAbrir(l.id)}>
-        <Renglon titulo={titulo} maquina={l.maquina} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{l.caido === "murio" ? <CircleX size={14} strokeWidth={2} aria-hidden="true" /> : null}{palabra}</span> : estadoLider(l) === "espera" ? <span className="lp-est" data-tipo="decision"><Hand size={14} strokeWidth={2} aria-hidden="true" />{tr("calientes.pide")}</span> : compacta ? <span className="lp-est" data-compactando=""><Hojas chica />{tr("hace.compactando")}</span> : integrar ? paraIntegrar() : null} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} cuando={cuando} />
-        {detalle ? <span className="lp-r2"><MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" tip={false} /></span> : null}
+        <Renglon titulo={titulo} maquina={l.maquina} detalle={detalle} estado={palabra ? <span className="lp-est" data-tipo={l.caido === "murio" ? "fallo" : undefined}>{l.caido === "murio" ? <CircleX size={14} strokeWidth={2} aria-hidden="true" /> : null}{palabra}</span> : estadoLider(l) === "espera" ? <span className="lp-est" data-tipo="decision"><Hand size={14} strokeWidth={2} aria-hidden="true" />{tr("calientes.pide")}</span> : compacta ? <span className="lp-est" data-compactando=""><Hojas chica />{tr("hace.compactando")}</span> : integrar ? paraIntegrar() : null} marca={l.remota ? <span className="celular" role="img" aria-label={tr("lider.celular")}><IcCelular size={14} strokeWidth={1.8} aria-hidden /></span> : null} cuando={cuando} />
       </button>
       {acciones}
     </div>
@@ -58,7 +70,7 @@ export const RenglonLider = memo(function RenglonLider({ l, integrar, nombre, el
 export const RenglonSuelto = memo(function RenglonSuelto({ it, nombre, elegido, cursor, nuevo, resueltos, alAbrir, acciones }: { it: Item; nombre: string; elegido: boolean; cursor: boolean; nuevo: boolean; resueltos: ReadonlySet<string>; alAbrir: (id: string) => void; acciones: ReactNode }) {
   useIdioma();
   const h = it.h;
-  const cuando = useMemo(() => pintorEdad(fin(h)), [h]);
+  const cuando = useMemo(() => pintorViejos(fin(h)), [h]);
   const t = tipoDe(h, it.estado);
   const at = atencionItem(it, resueltos);
   const palabra = at === "fallo" ? tr("fila.chipFallo") : at === "decision" ? tr("barra.chipDecidir") : t ? (t.tipo === "term" ? (h.commits > 0 ? tr("riel.res.integrar") : null) : t.tipo === "trab" ? null : textoEstado(h, it.estado)) : (cierreDe(it.estado) ?? null);

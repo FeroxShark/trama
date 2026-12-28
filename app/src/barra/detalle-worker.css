@@ -59,7 +59,8 @@
 .dw[data-tipo="trab"] .dw-ico {
   color: var(--tinta-acento);
 }
-.dw:is([data-tipo="nec"], [data-tipo="falta"], [data-tipo="cola"], [data-tipo="trabado"]) :is(.dw-ico, .dw-estado) {
+/* «En cola» va en gris: el ámbar es sólo para lo que necesita al dueño. */
+.dw:is([data-tipo="nec"], [data-tipo="falta"], [data-tipo="trabado"]) :is(.dw-ico, .dw-estado) {
   color: var(--aviso);
 }
 .dw[data-tipo="fallo"] :is(.dw-ico, .dw-estado) {
@@ -118,8 +119,135 @@
   min-width: 5ch;
   text-align: right;
 }
-.dw-r:is([data-tipo="nec"], [data-tipo="falta"], [data-tipo="cola"], [data-tipo="trabado"]) .dw-estado {
+.dw-r:is([data-tipo="nec"], [data-tipo="falta"], [data-tipo="trabado"]) .dw-estado {
   color: var(--decision-texto);
+}
+
+/* Un worker en árbol adentro de la tarjeta de su chat (`arbol`, dirección A): arriba nombre, estado con ícono y palabra más el tiempo;
+   abajo en qué anda más modelo (logo y nombre) y esfuerzo. */
+.dw.dw-a {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.1875rem;
+  color: var(--texto-3);
+  font-size: var(--letra-3);
+  line-height: 1.25;
+}
+.dw-a .dw-r1,
+.dw-a .dw-r2 {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-1-5);
+}
+.dw-a .dw-r1 {
+  white-space: nowrap;
+}
+.dw-a .dw-r2 {
+  flex-wrap: wrap;
+  row-gap: 0.125rem;
+  column-gap: var(--esp-2);
+}
+.dw-a .dw-nombre {
+  flex: 1 1 0;
+  min-width: 3em;
+  color: var(--texto);
+  font-size: var(--letra-4);
+  font-weight: 550;
+}
+.dw-a .dw-est-g {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1);
+  white-space: nowrap;
+}
+.dw-a .dw-estado {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.3125rem;
+  color: var(--texto-3);
+  font-size: var(--letra-3);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dw-a .dw-ico {
+  grid-row: auto;
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+}
+.dw-a .dw-ico .g {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: inherit;
+}
+.dw-a .dw-ico .g:is([data-g="falla"], [data-g="pide"]) {
+  background: none;
+  color: inherit;
+}
+.dw-a .dw-ico .g svg {
+  width: 100%;
+  height: 100%;
+}
+.dw-a .dw-estado[data-tipo="trab"] {
+  color: var(--tinta-acento);
+}
+.dw-a .dw-estado[data-tipo="cola"],
+.dw-a .dw-estado[data-tipo="frenado"],
+.dw-a .dw-estado[data-tipo="term"] {
+  color: var(--texto-3);
+}
+.dw-a .dw-estado:is([data-tipo="nec"], [data-tipo="falta"], [data-tipo="trabado"]) {
+  color: var(--decision-texto);
+}
+.dw-a .dw-estado[data-tipo="fallo"] {
+  color: var(--fallo-texto);
+}
+.dw-a .dw-tiempo {
+  grid-column: auto;
+  grid-row: auto;
+  color: var(--texto-5);
+  font-size: var(--letra-3);
+  white-space: nowrap;
+}
+.dw-a .dw-hace {
+  flex: 1 1 5rem;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--texto-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Una frase fija corta (motivo de la cola) nunca se corta con «…»: si no entra al lado del modelo, el modelo baja de renglón. */
+.dw-a .dw-hace[data-fijo] {
+  flex: 1 0 auto;
+  max-width: 100%;
+}
+.dw-a .dw-meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-1-5);
+  color: var(--texto-5);
+  white-space: nowrap;
+}
+.dw-a .dw-hace + .dw-meta {
+  margin-left: auto;
+}
+.dw-a .dw-meta .marca-modelo {
+  gap: var(--esp-1);
+}
+.dw-a .dw-meta .maq-e {
+  font-size: inherit;
+}
+.dw-a .dw-meta .maq-e .maq-n {
+  display: none;
+}
+[data-activa] .dw-a :is(.dw-tiempo, .dw-meta, .dw-hace, .dw-estado[data-tipo="cola"], .dw-estado[data-tipo="frenado"], .dw-estado[data-tipo="term"]) {
+  color: var(--texto-2);
 }
 
 /* Los datos que el renglón no escribe, arriba del menú del clic derecho. */

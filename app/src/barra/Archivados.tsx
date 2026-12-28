@@ -37,7 +37,7 @@ export function Archivados({ ref, chats, abierta, alPlegar, alDesarchivar, busca
       .finally(() => setAbriendo(null));
   };
   return (
-    <motion.div ref={ref} layout="position" transition={RESORTE} className="espera cc arch" data-archivados="">
+    <motion.div ref={ref} layout="position" transition={RESORTE} className="espera cc arch" data-archivados="" data-abierto={abierta ? "" : undefined}>
       <button type="button" className="mini-pliegue" aria-expanded={abierta} data-tip={tr("barra.archivadosTip")} onClick={alPlegar}>
         {tr("barra.archivados", { n: cuentaCorta(chats.length) })}
         <ChevronDown className="chevron" size={11} strokeWidth={2} />

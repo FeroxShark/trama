@@ -132,9 +132,8 @@
     min-height: var(--blanco-dedo);
   }
 }
-/* Celular: cada renglón plegado del proyecto es una pieza, como los chats; el de un líder va adentro de la suya. */
+/* Celular: en la vista de un proyecto solo sigue siendo una pieza; en la lista de grupos comparte el renglón final sin caja (celular-lista.css). */
 @media (max-width: 35rem) {
-  .riel[data-celular] .gl .st-proyecto,
   .riel[data-celular] .proy .st-proyecto {
     margin-bottom: var(--esp-2);
     padding: 0;
@@ -143,7 +142,7 @@
     border-radius: var(--pieza-radio);
     background: var(--pieza);
   }
-  .riel[data-celular] .st-tog {
+  .riel[data-celular] .proy .st-tog {
     padding-inline: var(--esp-4);
     border-radius: 0;
     font-size: var(--letra-5);

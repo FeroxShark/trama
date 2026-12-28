@@ -47,7 +47,7 @@ export function ClaudeCode({ ref, convs, abierta, alPlegar, alAbrir, conCarpeta,
       .finally(() => setAbriendo(null));
   };
   return (
-    <motion.div ref={ref} layout="position" transition={RESORTE} className="espera cc" data-claude-code="">
+    <motion.div ref={ref} layout="position" transition={RESORTE} className="espera cc" data-claude-code="" data-abierto={abierta ? "" : undefined}>
       <button type="button" className="mini-pliegue" aria-expanded={abierta} data-tip={tr("barra.claudeCodeTip")} onClick={alPlegar}>
         {tr("barra.claudeCode", { n: cuentaCorta(n) })}
         <ChevronDown className="chevron" size={11} strokeWidth={2} />

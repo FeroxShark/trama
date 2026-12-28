@@ -25,7 +25,7 @@ test("el fondo del abierto es el mismo en las tres listas", () => {
   pinta("barra/riel-estilos.css", ".lista .fila:is(.lider, .wbtn)[data-activa],");
 });
 
-test("en el celular el abierto es una pieza como las demás, con el borde y el contorno del acento", () => {
+test("en el celular sólo lo vivo lleva tarjeta, y el chat abierto (vivo o viejo) lleva el borde del acento", () => {
   const css = leer("barra/celular-lista.css").replace(/\/\*[\s\S]*?\*\//g, "");
   const regla = (sel: string) => {
     const i = css.indexOf(sel);
@@ -34,16 +34,20 @@ test("en el celular el abierto es una pieza como las demás, con el borde y el c
     const props = new Map(cuerpo.split(";").filter((d) => d.includes(":")).map((d) => [d.slice(0, d.indexOf(":")).trim(), d.slice(d.indexOf(":") + 1).trim()]));
     return { i, props };
   };
-  const todas = regla(".riel[data-celular] .gl :is(.cal-isla, .lp-fila),");
-  // Una sola regla para los calientes y los quietos (la fila entera o el chat de adentro).
-  const abierto = regla('.riel[data-celular] .gl :is(.cal-isla:has(> .cal-abrir[aria-current="true"]), .lp-fila:has(> .isla-elegida), .lp-fila.isla-elegida) {');
-  assert.equal(abierto.props.get("background"), "var(--pieza)");
-  assert.equal(abierto.props.get("border-color"), "var(--acento)");
-  assert.equal(abierto.props.get("box-shadow"), "inset 0 0 0 1px var(--acento)");
-  // Se distingue de los demás: ellos no llevan el acento, y su regla va antes.
-  assert.equal(todas.props.get("border"), "1px solid var(--pieza-filo)");
-  assert.equal(todas.props.get("box-shadow"), "none");
-  assert.ok(todas.i < abierto.i, "la regla del abierto va después de la de todas las piezas");
+  const vivas = regla(".riel[data-celular] .gl .cal-isla,");
+  const vivoAbierto = regla('.riel[data-celular] .gl .cal-isla:has(> .cal-abrir[aria-current="true"]) {');
+  const viejas = regla(".riel[data-celular] .gl .lp-fila {");
+  const viejoAbierto = regla(".riel[data-celular] .gl :is(.lp-fila:has(> .isla-elegida), .lp-fila.isla-elegida) {");
+  assert.equal(vivas.props.get("border"), "1px solid var(--pieza-filo)");
+  assert.equal(vivas.props.get("box-shadow"), "none");
+  assert.equal(vivoAbierto.props.get("background"), "var(--pieza)");
+  assert.equal(vivoAbierto.props.get("border-color"), "var(--acento)");
+  assert.equal(vivoAbierto.props.get("box-shadow"), "inset 0 0 0 1px var(--acento)");
+  assert.ok(vivas.i < vivoAbierto.i, "la regla del abierto va después de la de las tarjetas vivas");
+  assert.equal(viejas.props.get("border"), "0");
+  assert.equal(viejas.props.get("background"), "none");
+  assert.equal(viejoAbierto.props.get("background"), "var(--pieza)");
+  assert.equal(viejoAbierto.props.get("box-shadow"), "inset 0 0 0 1px var(--acento)");
 });
 
 test("«te necesita» y «falló» no le tapan el fondo al abierto", () => {

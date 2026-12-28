@@ -107,7 +107,7 @@ function SinTerminarDe({ proyecto, items }: { proyecto: string; items: readonly 
   const n = quedan.length;
   const fallo = quedan.some((it) => errores.has(it.h.id));
   return (
-    <div className="st st-proyecto">
+    <div className="st st-proyecto" data-abierto={abierto || quitados ? "" : undefined}>
       {n ? <Renglon abierto={abierto} alTocar={alternar} icono={<CircleSlash size={14} strokeWidth={2} />} texto={tr(n === 1 ? "plegado.no1" : "plegado.noN", { n })} /> : null}
       {n && abierto ? (
         <>

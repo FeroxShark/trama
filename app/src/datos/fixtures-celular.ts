@@ -27,6 +27,11 @@ export const PROYECTO_FRIO = "taller";
 /** `muertos`: corridas sin líder que no terminaron, una en espera de cupo, una decisión y dos fallos bajo un líder vivo (`sin-terminar.ts`). */
 export const MUERTOS = con("muertos");
 export const PROYECTO_MUERTOS = "trama";
+/** `lista-a`: la dirección A completa — proyecto abierto con vivos (corre, tibio, terminó), 3 workers (corre, en cola, terminó), 4 viejos, 4 no terminaron y 24 archivados. */
+export const LISTA_A = con("lista-a");
+export const PROYECTO_LISTA_A = "recetas";
+export const ELEGIDO_LISTA_A = "s-act-a1";
+export const WORKER_CORRE_LISTA_A = "20261228-100101-96001";
 export const ELEGIDO_FRIO = "s-act-f1";
 /** Los plegados: nombre, hace cuánto se movió el último chat y cuántos tiene. «turnos» guarda uno para integrar. */
 const PLEGADOS: readonly [string, number, number][] = [
@@ -71,8 +76,36 @@ const hilosMuertos = (): Hilo[] => {
   ];
 };
 
+const lideresListaA = (): Lider[] => [
+  deActivas("a1", "Buscador por ingrediente", PROYECTO_LISTA_A, { origen: "app", actividad: AHORA - 2 * MIN, ocupado: true, modelo: "claude-opus-5-5", effort: "high", ...tibio(58) }),
+  deActivas("a3", "Lista del súper", PROYECTO_LISTA_A, { ...listo(8 * MIN), modelo: "claude-sonnet-5-5", effort: "medium", ...tibio(34) }),
+  deActivas("av2", "Letra del título", PROYECTO_LISTA_A, { actividad: AHORA - 32 * HORA }),
+  deActivas("av1", "Recetas de la abuela", PROYECTO_LISTA_A, { actividad: AHORA - 28 * HORA }),
+  deActivas("av4", "Boceto de la portada", PROYECTO_LISTA_A, { actividad: AHORA - 15 * DIA }),
+  deActivas("av3", "Compras para imprimir", PROYECTO_LISTA_A, { actividad: AHORA - 3 * DIA }),
+  deActivas("v1", "Menú de la semana", "vivero", { actividad: AHORA - 18 * MIN, modelo: "claude-sonnet-5-5", effort: "high", ...tibio(41) }),
+  deActivas("q1", "Notas de clase", "apuntes", { actividad: AHORA - 5 * HORA }),
+  deActivas("q2", "Lista de lecturas", "apuntes", { actividad: AHORA - 4 * DIA }),
+];
+const hilosListaA = (): Hilo[] => [
+  hilo({ id: WORKER_CORRE_LISTA_A, jefe: "Buscador por ingrediente", jefe_id: ELEGIDO_LISTA_A, proyecto: PROYECTO_LISTA_A, tarea: "Ordenar ingredientes", titulo: "Ordenar ingredientes", estado: "trabajando", modelo: "gemini-4-neon-xhigh", effort: "xhigh", inicio: AHORA - 30 * MIN }),
+  hilo({ id: "20261228-100102-96002", jefe: "Buscador por ingrediente", jefe_id: ELEGIDO_LISTA_A, proyecto: PROYECTO_LISTA_A, tarea: "Fotos de cada receta", titulo: "Fotos de cada receta", estado: "trabajando", en_cola: true, cola_motivo: "tope global: 5 de 5", modelo: "codex:gpt-6.2-sol", effort: "high", inicio: AHORA - 4 * MIN }),
+  hilo({ id: "20261228-100103-96003", jefe: "Buscador por ingrediente", jefe_id: ELEGIDO_LISTA_A, proyecto: PROYECTO_LISTA_A, tarea: "Probar en el celular", titulo: "Probar en el celular", estado: "listo", modelo: "claude-sonnet-5-5", effort: "high", inicio: AHORA - 22 * MIN, duracion_s: 10 * MIN, resultado: "Pasó las 12 pruebas." }),
+  hilo({ id: "20261228-100104-96004", jefe: "Recetas de la abuela", jefe_id: "s-act-av1", proyecto: PROYECTO_LISTA_A, tarea: "Recetas heredadas", titulo: "Recetas heredadas", estado: "listo", inicio: AHORA - 29 * HORA, duracion_s: 12 * MIN, rama: "pa/recetas/abuela", commits: 2 }),
+  hilo({ id: "20261228-100105-96005", jefe: "Compras para imprimir", jefe_id: "s-act-av3", proyecto: PROYECTO_LISTA_A, tarea: "Hoja de compras", titulo: "Hoja de compras", estado: "listo", inicio: AHORA - 3 * DIA, duracion_s: 8 * MIN, rama: "pa/recetas/compras", commits: 1 }),
+  ...[1, 2, 3, 4].map((k) =>
+    hilo({ id: `20261228-10011${k}-9601${k}`, jefe: null, jefe_id: null, proyecto: PROYECTO_LISTA_A, tarea: `Borrador viejo ${k}`, titulo: `Borrador viejo ${k}`, estado: "murio", inicio: AHORA - (40 + k * 5) * MIN, duracion_s: 60, murio_en: AHORA - (39 + k * 5) * MIN }),
+  ),
+];
+export const historialListaA = (): ChatHistorial[] =>
+  Array.from({ length: 24 }, (_, i) => {
+    const cuando = (AHORA - (i + 1) * DIA) * 1000;
+    return { sid: `00000000-0000-4000-8000-${`a${i}`.padStart(12, "0")}`, titulo: `${TITULOS[i % TITULOS.length]} ${i + 1}`, ms: cuando, cuando, modelo: "claude-opus-5-5", cwd: `/home/ana/${PROYECTO_LISTA_A}`, proyecto: PROYECTO_LISTA_A, existe: true, ajena: false, como: "archivado" };
+  });
+
 const base = (): Lider[] => {
   if (con("vacia")) return [];
+  if (LISTA_A) return lideresListaA();
   if (FRIA) return frios();
   if (MUERTOS) return lideresMuertos();
   const nada = con("nada");
@@ -128,6 +161,8 @@ export const HILOS_CELULAR: RespuestaHilos = {
   version: 1,
   hilos: con("vacia")
     ? []
+    : LISTA_A
+    ? hilosListaA()
     : FRIA
     ? hilosFrios()
     : MUERTOS

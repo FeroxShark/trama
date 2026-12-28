@@ -213,9 +213,25 @@ function GrupoProyecto({ g, vivo, p }: { g: Grupo; vivo: boolean; p: Props }) {
           })}
         </ul>
       ) : null}
-      {frias.length ? <ul className="lp-lista">{frios(frias, nombre, p)}</ul> : null}
-      {abierto ? <SinTerminar proyecto={g.proyecto} /> : null}
-      {abierto && g.otros > 0 && !p.fijo ? <div className="gl-otros">{p.otros(g.proyecto)}</div> : null}
+      {frias.length || (abierto && (!!g.noTerminados || (g.otros > 0 && !p.fijo))) ? (
+        <div className="gl-anteriores">
+          {frias.length ? (
+            <>
+              <h5 className="gl-corte">
+                <span>{tr("grupo.anteriores")}</span>
+                {abierto ? <span className="gl-corte-n">{frias.length}</span> : null}
+              </h5>
+              <ul className="lp-lista">{frios(frias, nombre, p)}</ul>
+            </>
+          ) : null}
+          {abierto && (!!g.noTerminados || (g.otros > 0 && !p.fijo)) ? (
+            <div className="gl-resto">
+              <SinTerminar proyecto={g.proyecto} />
+              {g.otros > 0 && !p.fijo ? <div className="gl-otros">{p.otros(g.proyecto)}</div> : null}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {conMenu && menu ? (
         <MenuProyecto
           id={idMenu}
@@ -314,22 +330,23 @@ function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; t
             {compacta ? <Hojas chica /> : corre ? <Girando size={14} strokeWidth={2} /> : <Icono size={14} strokeWidth={2} />}
           </span>
           <span className="cal-tit-chat" data-titulo="">{titulo}</span>
-          {/* Lo que corre lo dice el anillo que gira; la palabra queda para el lector de pantalla. */}
+          {/* En el chat abierto se dice también «Corriendo» a la vista; en los demás lo dice el anillo (y la palabra queda para el lector). */}
           {compacta ? (
             <span className="cal-est" data-estado="corre" data-compactando>{tr("hace.compactando")}</span>
           ) : pintor ? (
             <span className="cal-est" data-estado={c.estado}><Reloj pintor={pintor} /></span>
           ) : palabra && !abajo ? (
-            <span className={corre ? "sr-only" : "cal-est"} data-estado={c.estado}>{tr(palabra)}</span>
+            <span className={corre && !elegida ? "sr-only" : "cal-est"} data-estado={c.estado}>{tr(palabra)}</span>
           ) : null}
           {celu}
-          <EtiquetaMaquina maquina={l.maquina} size={14} soloOtra />
+          {elegida ? null : <EtiquetaMaquina maquina={l.maquina} size={14} soloOtra />}
           {elegida && !abajo ? null : <Queda modelo={l.modelo} vence={l.cache_vence} />}
         </span>
         {elegida || abajo ? (
           <span className="cal-r2">
             {abajo ? <span className="cal-est" data-estado="espera">{tr(PALABRA_ESTADO.espera)}</span> : null}
             {marca && elegida ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" tip={false} /> : null}
+            {elegida ? <EtiquetaMaquina maquina={l.maquina} size={13} /> : null}
             {abajo ? null : <Queda modelo={l.modelo} vence={l.cache_vence} />}
           </span>
         ) : null}
