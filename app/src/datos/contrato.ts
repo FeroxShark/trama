@@ -460,6 +460,8 @@ export type Pregunta = { question: string; header: string; options: { label: str
 
 /** Lo que llega del stream de un líder de la app (electron/lider.ts). */
 export type EventoLider =
+  /** Lo que el modelo escribe y la salida de sus comandos, mientras trabaja (electron/trabajo-stream.ts). */
+  | import("../hilo/trabajando-tipos.ts").EventoTrabajo
   | { tipo: "parcial"; texto: string }
   /** El razonamiento que va llegando; el mensaje entero trae el suyo en `pensado`. */
   | { tipo: "pensamiento"; texto: string }

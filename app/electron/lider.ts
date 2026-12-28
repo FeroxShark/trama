@@ -90,6 +90,8 @@ import { aplicarCortes, armarRelevo, hastaMensaje, MODELO_DE_FAMILIA, msDe, resu
 import { asegurarLocal, destinoLocal, localDe } from "./locales.js";
 import { barrerEtiqueta, nuevaEtiqueta, VARIABLE } from "./huerfanos.js";
 import { arranqueDe } from "./local.js";
+import { Trabajo } from "./trabajo-stream.js";
+import type { EventoTrabajo } from "./trabajo-tipos.js";
 import { armarContexto, prefacioDsh, prefacioGemini } from "./contexto-local.ts";
 import { settingsLider } from "./apagados.ts";
 import { ajustesDeClaude, skillsDeLider } from "./skills-lider.ts";
@@ -221,6 +223,8 @@ type EventoPedido = Omit<Extract<Evento, { tipo: "permiso" }>, "input"> & Pick<P
 export type EventoLider =
   | Exclude<Evento, { tipo: "permiso" }>
   | EventoPedido
+  /** Lo que el modelo escribe y la salida de sus comandos, para la escena de trabajo (electron/trabajo-stream.ts). */
+  | EventoTrabajo
   | { tipo: "estado"; ocupado: boolean; vivo: boolean }
   /** El `claude` entregó al modelo un mensaje de "Mandar ya" (el eco de `--replay-user-messages` que coincide con uno mandado a mitad de turno). */
   | { tipo: "entregado"; texto: string }
@@ -268,6 +272,8 @@ type Proc = {
   avisado: number;
   resto: string;
   stderr: string;
+  /** Lee del stream lo que el modelo escribe, para la escena de trabajo (no se guarda). */
+  trabajo: Trabajo;
   /** Lo cerró la app (Cerrar, Settle, salir): que termine no es un error. */
   adrede: boolean;
   /** Se está reemplazando un proceso ocioso por otro (cambio de modelo o motor): no emite un `salio` que limpie la tarjeta del turno nuevo. */
@@ -948,7 +954,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           { ...opciones, env: { ...base.env, ...cortesPuente, ELECTRON_RUN_AS_NODE: "1", TRAMA_AGY_PREFACIO: undefined, TRAMA_AGY_PREFACIO_ARCHIVO: prefacioArchivo, TRAMA_AGY_RELEVO: relevo } },
         )
       : spawnClaude(argvLider({ modelo: g.modelo, effort: g.effort, sid: g.sid, nombre: g.nombre, resume, modo: g.modo, local, ollama: extra.ollama, desde: extra.desde, rama: g.rama, relevo, mcpConfig: mcpClaude, cierreCupo, autocompact: tope, advisor: asesor, fast: g.fast, permisoAuto: g.permisoAuto, lineaSistema }), { ...opciones, env: { ...opciones.env, ...envTerminalAgentes(plat, terminal) } }, nacer);
-  const x: Proc = { p, etiqueta, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && oficial ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], turno: [], pedido: 0, avisado: 0, resto: "", stderr: "", adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
+  const x: Proc = { p, etiqueta, modelo: g.modelo, effort: g.effort, clase, local, tope, topeNota, asesor, ...(cuenta ? { cuenta: cuenta.id } : {}), ...(g.ultracode && oficial ? { ultracode: true } : {}), ...(g.fast && oficial ? { fast: true } : {}), ...(clase === "claude" && !local && !extra.ollama && argvFast(g.modelo, g.fast).length ? { fastArgv: true } : {}), ocupado: false, directos: [], turno: [], pedido: 0, avisado: 0, resto: "", stderr: "", trabajo: new Trabajo(), adrede: false, libre: [], pedidos: new Map(), controles: new Map(), estilo: null, usoContexto: null, compactadoMs: 0, autoCompactEncolado: false, geminiNotaPedidaCiclo: false };
   procs.set(g.sid, x);
   // Ultracode va tras el arranque, por el mismo canal que el cambio en vivo (el argv no lo lleva): si Claude Code no lo acepta, queda apagado.
   if (x.ultracode)
@@ -988,6 +994,8 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
       // (el de una cuenta agregada no es el de la de siempre: de ésas lo pide `pedirUsoCuentas`.)
       const lu = lecturaDe(l, Math.floor(Date.now() / 1000)) ?? oficialDe(l, Math.floor(Date.now() / 1000));
       if (lu && !x.cuenta) anotarUso(lu);
+      // Lo que sale de esta línea para la escena de trabajo va después de sus eventos: el mensaje llega antes que su archivo entero.
+      const escena = x.trabajo.linea(l);
       for (const e of parsearLinea(l)) {
         if (e.tipo === "aviso" && e.aviso.clase === "compacto") {
           x.compactadoMs = Date.now();
@@ -1104,6 +1112,7 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
           alEv(g.sid, e);
         }
       }
+      for (const e of escena) alEv(g.sid, e);
     }
   });
   p.stderr!.setEncoding("utf8");
