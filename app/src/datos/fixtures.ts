@@ -3,6 +3,7 @@
 // Los tiempos son relativos al momento de carga para que la barra siempre se
 // vea "viva" (un caché a 47 min, otro por vencer, uno trabajando hace 38 s).
 import type { RenglonChat } from "../../electron/registro-contrato.ts";
+import { GIF_MUESTRA_B64 } from "./gif-muestra";
 import { BYTES_Q8_0, estimar, kvBytesPorToken, OPCIONES_DEFECTO, type Opciones } from "../../electron/locales-calc";
 import type { EstadoLocales, LocalInfo } from "../../electron/locales";
 import type { EstadoVram, ResultadoLiberar } from "../../electron/vram";
@@ -1912,6 +1913,8 @@ export const USO_SIN_CUPO: Uso = {
  */
 /** La imagen inventada de una pregunta con fotos: su medida y su tono van en el nombre (`/muestra/fotos/960x600-210.png`). */
 export function fotoFija(ruta: string): { tipo: string; datos: string } | null {
+  // Un GIF animado de muestra (dos cuadros): las rutas `.gif` lo dan tal cual, como el original en disco.
+  if (/\.gif$/i.test(ruta)) return { tipo: "image/gif", datos: GIF_MUESTRA_B64 };
   const m = /\/fotos\/(\d+)x(\d+)-(\d+)\.png$/.exec(ruta);
   return m ? imagenFija(Number(m[1]), Number(m[2]), Number(m[3])) : null;
 }
