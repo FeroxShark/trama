@@ -472,3 +472,17 @@ test("escena retenida: tres comandos seguidos pasan al último; te necesita, ter
     assert.equal(recibirGesto(retencionInicial(g, 0), q, 50).visible.gesto, "quieto", estado);
   }
 });
+
+test("mientras el modelo escribe el comando siguiente, la lectura o escritura recién hecha sigue a la vista", () => {
+  cambiarIdioma("es");
+  const h = hace("Bash", null);
+  const leido = det("s1", "Bash", { command: "sed -n '1,5p' a.ts" });
+  const corrido = det("s2", "Bash", { command: "npm test" });
+  assert.equal(armarTrabajando({ ...base, hace: h, pasos: [leido] })!.estado, "leyendo");
+  // Sin una lectura o escritura recién hecha, queda como antes.
+  assert.equal(armarTrabajando({ ...base, hace: h, pasos: [corrido] })!.estado, "corriendo");
+  const de = (x: HaceLider) => gestoDe({ estado: "corre", hace: x, compactando: false, ayudantes: 0 });
+  const r = retencionInicial(de(hace("Bash", "sed -n '1,5p' a.ts")), 0);
+  assert.equal(recibirGesto(r, de(h), MINIMO_MS * 2).visible.gesto, "lee");
+  assert.equal(recibirGesto(retencionInicial(de(hace("Bash", "npm test")), 0), de(h), MINIMO_MS * 2).visible.gesto, "corre");
+});

@@ -345,6 +345,15 @@ function escenaDeComando(cmd: string, esta: Herramienta | undefined, d: DatosTra
   }
 }
 
+/** El modelo todavía escribe el comando (sólo llegó el nombre) y lo último fue leer, buscar o escribir: eso sigue a la vista. */
+const sigueLoUltimo = (hace: Extract<HaceLider, { que: "herramienta" }>, pasos: readonly Herramienta[]): boolean => {
+  const p = pasos.at(-1);
+  if (!COMANDOS.has(hace.nombre) || hace.detalle || !p?.resultado || p.resultado.error) return false;
+  if (p.nombre === "Read") return true;
+  const cmd = COMANDOS.has(p.nombre) ? texto(p.entrada.command) : "";
+  return !!cmd && !esEspera(p.nombre, cmd) && ["lee", "busca", "escribe"].includes(queHaceComando(cmd).que);
+};
+
 function deLaHerramienta(hace: Extract<HaceLider, { que: "herramienta" }>, d: DatosTrabajando): Escena {
   const ultima = d.pasos.at(-1);
   const esta = esLaDeAhora(ultima, hace) ? ultima : undefined;
@@ -533,7 +542,7 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
       ...(preg ? { renglones: [{ k: "salida", texto: preg }] } : {}),
       ...(opciones ? { opciones } : {}),
     });
-  } else if (d.hace?.que === "herramienta") x = deLaHerramienta(d.hace, d);
+  } else if (d.hace?.que === "herramienta" && !sigueLoUltimo(d.hace, d.pasos)) x = deLaHerramienta(d.hace, d);
   else if (d.hace?.que === "escribiendo") x = escena("escribiendo");
   else if (d.hace?.que === "pensando" && d.pensando?.trim()) {
     x = escena("pensando", null, { renglones: [{ k: "salida", texto: ocultarSecretos(d.pensando.trim()).slice(-TOPE_LARGO) }], id: "piensa" });

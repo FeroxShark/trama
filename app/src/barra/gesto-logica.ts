@@ -12,7 +12,7 @@ import type { EstadoCaliente } from "./calientes-logica.ts";
 export type Gesto = "quieto" | "piensa" | "lee" | "escribe" | "corre" | "busca" | "reparte";
 /** Lo que se lee al lado: un dicho (el mismo de la escena) o una frase propia de la lista. */
 export type Frase = Dicho | { clave: "lch.pensando" | "lch.respondiendo" | "lch.ayudante1" | "lch.ayudantesN" | "hace.compactando"; n?: number };
-export type GestoChat = { gesto: Gesto; frase: Frase | null };
+export type GestoChat = { gesto: Gesto; frase: Frase | null; porSaber?: true };
 
 const QUIETO: GestoChat = { gesto: "quieto", frase: null };
 const IMAGEN = /\.(?:png|jpe?g|gif|webp|bmp|avif|heic)$/i;
@@ -40,7 +40,8 @@ export function gestoDe(x: { estado: EstadoCaliente; hace: HaceLider | null; com
     if (r.que === "escribe") return { gesto: "escribe", frase: f };
     if (r.que === "lee") return { gesto: "lee", frase: f };
     if (r.que === "busca") return { gesto: "busca", frase: f };
-    return { gesto: "corre", frase: f };
+    // Mientras el modelo escribe el comando sólo llega el nombre: la retención no le cambia una lectura o escritura por esto.
+    return { gesto: "corre", frase: f, ...(h.detalle ? {} : { porSaber: true as const }) };
   }
   switch (icono) {
     case "editar":
@@ -71,6 +72,7 @@ export type RetencionGesto = { visible: GestoChat; entro: number; pendiente: Ges
 export const retencionInicial = (g: GestoChat, ahora: number): RetencionGesto => ({ visible: g, entro: ahora, pendiente: null });
 
 export function recibirGesto(r: RetencionGesto, g: GestoChat, ahora: number, sinRetener = false): RetencionGesto {
+  if (g.porSaber && (r.visible.gesto === "lee" || r.visible.gesto === "busca" || r.visible.gesto === "escribe")) return r;
   if (g.gesto === r.visible.gesto) return g === r.visible && !r.pendiente ? r : { ...r, visible: g, pendiente: null };
   // Dejar de correr (`quieto`), arrancar desde quieto o con movimiento reducido: entra al instante.
   if (sinRetener || g.gesto === "quieto" || r.visible.gesto === "quieto" || ahora - r.entro >= MINIMO_MS) return { visible: g, entro: ahora, pendiente: null };
