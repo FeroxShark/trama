@@ -1,0 +1,808 @@
+/* El dibujo del equipo (Ajustes > Modelos). Sólo tokens y colores lisos. Las medidas del dibujo (tarjetas, hilos) van en rem para
+   seguir el tamaño de letra; lo angosto se mide contra la columna (`@container`), no contra la ventana. */
+.orq {
+  container: orq / inline-size;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--esp-6);
+}
+.orq button {
+  font: inherit;
+  cursor: pointer;
+}
+.orq button:disabled {
+  cursor: default;
+}
+.orq :focus-visible,
+.orq-hoja :focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
+.orq-equipo {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-4);
+}
+.orq-solo-pc {
+  margin: 0;
+}
+
+/* --- Los tres estilos --- */
+.orq-estilos {
+  display: grid;
+  width: min(100%, 32.5rem);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--esp-1);
+  padding: var(--esp-1);
+  border-radius: var(--r-md);
+  background: var(--capa-card);
+}
+.orq-estilo {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  padding: var(--esp-1) var(--esp-2);
+  border: 2px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--apagado);
+  font-size: var(--letra-6);
+  line-height: 1.2;
+  text-align: center;
+  transition: background-color var(--t-snappy) ease;
+}
+.orq-estilo[aria-pressed="true"] {
+  border-color: var(--acento);
+  background: var(--acento-tinte);
+  color: var(--texto);
+  font-weight: 600;
+}
+.orq-estilo:not(:disabled):hover {
+  color: var(--texto);
+}
+.orq-estilo svg {
+  flex: none;
+  color: var(--tinta-acento);
+}
+
+/* --- La orquestación propia --- */
+.orq-aviso {
+  display: flex;
+  width: min(100%, 32.5rem);
+  box-sizing: border-box;
+  flex-direction: column;
+  gap: var(--esp-2-5);
+  padding: var(--esp-3) var(--esp-4);
+  border-radius: var(--r-md);
+  background: var(--capa-card);
+  box-shadow: var(--vidrio-borde);
+}
+.orq-aviso p {
+  margin: 0;
+  font-size: var(--letra-6);
+}
+.orq-aviso div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-2);
+}
+
+/* --- La escena: tu chat, la frase y las tareas --- */
+.orq-escena {
+  display: flex;
+  width: 100%;
+  min-height: 27rem;
+  flex-direction: column;
+  align-items: center;
+}
+.orq-escena[data-solo] {
+  justify-content: center;
+}
+.orq-chat-caja {
+  display: flex;
+  max-width: 100%;
+  justify-content: center;
+}
+.orq-logo {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  place-items: center;
+  border-radius: var(--r-sm);
+  background: var(--capa-tile);
+}
+.orq-logo svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.orq-chat {
+  display: flex;
+  min-width: 16.5rem;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--esp-3-5);
+  padding: var(--esp-3) var(--esp-4) var(--esp-3) var(--esp-3);
+  border: 1px solid color-mix(in srgb, var(--acento) 55%, transparent);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--acento) 10%, var(--capa-card));
+  color: var(--texto);
+  text-align: left;
+}
+.orq-chat:not(:disabled):hover {
+  border-color: var(--acento);
+}
+.orq-chat .orq-logo {
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: var(--r-md);
+}
+.orq-chat .orq-logo svg {
+  width: 2rem;
+  height: 2rem;
+}
+.orq-chat[data-grande] {
+  padding: var(--esp-6) var(--esp-6) var(--esp-6) var(--esp-5);
+}
+.orq-chat[data-grande] .orq-logo {
+  width: 4.5rem;
+  height: 4.5rem;
+}
+.orq-chat-txt {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.orq-chat-rot {
+  color: var(--inactivo);
+  font-size: var(--letra-5);
+}
+.orq-chat-nom {
+  font-size: var(--ajustes-titulo);
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.orq-chat > svg {
+  flex: none;
+  color: var(--apagado);
+}
+.orq-origen {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  color: var(--inactivo);
+  font-size: var(--letra-4);
+  line-height: 1.4;
+}
+.orq-origen svg {
+  flex: none;
+}
+.orq-origen[data-origen="vos"] {
+  color: var(--tinta-acento);
+  font-weight: 600;
+}
+
+.orq-ramas {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: top center;
+}
+.orq-tallo {
+  width: 2px;
+  height: 1.25rem;
+  background: var(--borde-6);
+}
+.orq-frase {
+  display: flex;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-1);
+  margin: var(--esp-2) 0;
+  font-size: var(--letra-8);
+  line-height: 1.6;
+  text-align: center;
+}
+.orq-frase-solo {
+  margin-top: var(--esp-8);
+}
+.orq-link {
+  min-height: 2.25rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tinta-acento);
+  font-weight: 600 !important;
+  text-decoration: underline 2px var(--acento);
+  text-underline-offset: 6px;
+}
+.orq-link:not(:disabled):hover {
+  color: var(--texto);
+}
+.orq-regla-propia {
+  max-width: 32rem;
+  margin: 0;
+  color: var(--apagado);
+  font-size: var(--letra-5);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.orq-tocado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1) var(--esp-4);
+  margin: 0;
+  font-size: var(--letra-4);
+}
+.orq-tocado span {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  color: var(--tinta-acento);
+  font-weight: 600;
+}
+.orq-texto-b {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  padding: var(--esp-1) var(--esp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--texto);
+  font-size: var(--letra-5);
+  font-weight: 600 !important;
+}
+.orq-texto-b:hover {
+  background: var(--capa-tile);
+}
+
+/* --- Los hilos y las tarjetas --- */
+.orq-hilos {
+  max-width: 100%;
+  flex: none;
+  fill: none;
+  stroke: var(--borde-6);
+  stroke-width: 2;
+}
+.orq-hilos path {
+  animation: orq-entra 0.24s ease-out;
+}
+@keyframes orq-entra {
+  from {
+    opacity: 0;
+  }
+}
+.orq-tareas {
+  --hueco-x: var(--esp-3);
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--esp-3) var(--hueco-x);
+  margin: 0;
+  padding: var(--esp-5) 0 0;
+  list-style: none;
+}
+.orq-tareas li {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+/* La rama de cada tarjeta de la primera fila: de su centro al centro del renglón (`--d`: a cuántas columnas queda). */
+.orq-tareas li[data-ramal]::before {
+  position: absolute;
+  top: calc(-1 * var(--esp-5));
+  height: var(--esp-5);
+  border-top: 2px solid var(--borde-6);
+  content: "";
+}
+.orq-tareas li[data-ramal]:nth-child(-n + 2)::before {
+  left: calc(50% - 1px);
+  width: calc(var(--d) * -1 * (100% + var(--hueco-x)) + 1px);
+  border-left: 2px solid var(--borde-6);
+  border-top-left-radius: var(--r-sm);
+}
+.orq-tareas li[data-ramal]:nth-child(n + 3)::before {
+  right: calc(50% - 1px);
+  width: calc(var(--d) * (100% + var(--hueco-x)) + 1px);
+  border-right: 2px solid var(--borde-6);
+  border-top-right-radius: var(--r-sm);
+}
+.orq-tarea {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 6.5rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-1);
+  padding: var(--esp-3);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--capa-card);
+  color: var(--texto);
+  text-align: left;
+  transition: border-color var(--t-snappy) ease, transform var(--t-snappy) ease;
+}
+.orq-tarea:not(:disabled):hover {
+  border-color: var(--borde-6);
+}
+.orq-tarea:not(:disabled):active,
+.orq-chat:not(:disabled):active {
+  transform: scale(0.98);
+}
+.orq-tarea-cab {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-2);
+  margin-bottom: var(--esp-1);
+}
+.orq-tarea-tipo {
+  color: var(--apagado);
+  font-size: var(--letra-5);
+  line-height: 1.25;
+}
+.orq-tarea-nom {
+  font-size: var(--letra-7);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.orq-tarea .orq-origen {
+  margin-top: auto;
+}
+.orq-tarea .pn-cargando-barra {
+  width: 70%;
+}
+.orq-agregar {
+  margin-top: var(--esp-2-5);
+}
+
+/* --- Plegables --- */
+.orq-plegables {
+  border-radius: var(--r-lg);
+  background: var(--capa-card);
+}
+.orq-plegable + .orq-plegable {
+  border-top: 1px solid var(--capa-div);
+}
+.orq-plegable h2 {
+  margin: 0;
+  font-size: var(--letra-6);
+}
+.orq-plegable h2 button {
+  display: flex;
+  width: 100%;
+  min-height: 3.25rem;
+  align-items: center;
+  gap: var(--esp-3);
+  padding: var(--esp-2) var(--esp-4);
+  border: 0;
+  border-radius: var(--r-lg);
+  background: transparent;
+  color: var(--texto);
+  text-align: left;
+}
+.orq-plegable-t {
+  min-width: 0;
+  flex: 1;
+  font-weight: 600;
+}
+.orq-plegable-r {
+  color: var(--inactivo);
+  font-size: var(--letra-5);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.orq-plegable h2 svg {
+  flex: none;
+  color: var(--apagado);
+  transition: transform var(--t-smooth) ease;
+}
+.orq-plegable h2 button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.orq-plegable-c[hidden] {
+  display: none;
+}
+.orq-plegable-c > :is(.orq-reglas, .orq-probar) {
+  padding: 0 var(--esp-4) var(--esp-4);
+}
+/* Lo de «Avanzado» ya está adentro de una tarjeta: sin tarjeta propia. */
+.aj-raiz .aj-cat .orq-plegable-c > .pn-sec {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* --- Reglas y «Probar sin gastar» --- */
+.orq-reglas {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+}
+.orq-reglas ul,
+.orq-probar ul,
+.orq-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.orq-reglas li + li,
+.orq-probar li + li {
+  border-top: 1px solid var(--capa-div);
+}
+.orq-regla-fila {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: var(--esp-3);
+}
+.orq-regla-nom {
+  display: flex;
+  min-width: 0;
+  min-height: 2.75rem;
+  flex: 1;
+  align-items: center;
+  gap: var(--esp-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--texto);
+  font-size: var(--letra-5);
+  text-align: left;
+}
+.orq-regla-nom svg {
+  flex: none;
+  color: var(--apagado);
+  transform: rotate(-90deg);
+  transition: transform var(--t-snappy) ease;
+}
+.orq-regla-nom[aria-expanded="true"] svg {
+  transform: none;
+}
+.orq-regla-estado {
+  color: var(--inactivo);
+  font-size: var(--letra-4);
+}
+.orq-regla-cuerpo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--esp-2);
+  padding: 0 0 var(--esp-3) var(--esp-6);
+}
+.orq textarea.pn-campo,
+.orq-hoja textarea.pn-campo,
+.orq input.pn-campo {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+}
+.orq textarea.pn-campo,
+.orq-hoja textarea.pn-campo {
+  height: auto;
+  padding-block: var(--esp-2);
+  line-height: 1.5;
+}
+.orq-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--esp-1-5);
+  margin-top: var(--esp-3);
+  font-size: var(--letra-5);
+}
+.orq-form .btn2 {
+  align-self: flex-start;
+}
+.orq-form-fila {
+  display: flex;
+  gap: var(--esp-2);
+}
+.orq-probar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-3);
+  font-size: var(--letra-5);
+}
+.orq-probar p {
+  margin: 0;
+}
+.orq-pedidos {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-1-5);
+}
+.orq-pedido {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-3);
+  padding: var(--esp-2) var(--esp-3);
+  border: 1px solid var(--borde-4);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--texto);
+  text-align: left;
+}
+.orq-pedido[aria-pressed="true"] {
+  border-color: var(--acento);
+  background: var(--acento-tinte);
+}
+.orq-probar li {
+  display: flex;
+  min-height: 2.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--esp-1) var(--esp-3);
+}
+.orq-probar-modelo {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  font-weight: 600;
+}
+.orq-nota {
+  margin: 0;
+  color: var(--inactivo);
+  font-size: var(--letra-4);
+}
+
+/* --- La hoja (elegidor, cuándo, cuántos, agregar) --- */
+.orq-hoja {
+  width: min(26rem, calc(100vw - 2rem));
+  max-height: min(44rem, calc(100dvh - 2rem));
+  padding: 0;
+  border: 1px solid var(--borde-4);
+  border-radius: var(--r-lg);
+  background: var(--capa-card);
+  color: var(--texto);
+  overflow: hidden;
+  animation: orq-sube 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.orq-hoja[open] {
+  display: flex;
+}
+.orq-hoja::backdrop {
+  background: var(--sombra);
+}
+@keyframes orq-sube {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+.orq-hoja button {
+  font: inherit;
+  cursor: pointer;
+}
+.orq-hoja-caja {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.orq-hoja-cab {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--esp-3);
+  padding: var(--esp-4) var(--esp-4) var(--esp-2);
+}
+.orq-hoja-cab h2 {
+  margin: 0;
+  font-size: var(--letra-7);
+}
+.orq-hoja .orq-texto-b {
+  font-size: var(--letra-5);
+}
+.orq-hoja-cuerpo {
+  min-height: 0;
+  flex: 1;
+  padding: var(--esp-1) var(--esp-3) var(--esp-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.orq-hoja-pie {
+  padding: var(--esp-3) var(--esp-4) calc(var(--esp-3) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--capa-div);
+}
+.orq-filtro,
+.orq-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--esp-1-5);
+}
+.orq-filtro {
+  padding: 0 var(--esp-1) var(--esp-2);
+}
+.orq-chip {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: var(--esp-1);
+  padding: var(--esp-1) var(--esp-3);
+  border: 1px solid var(--borde-4);
+  border-radius: var(--r-cap);
+  background: transparent;
+  color: var(--apagado);
+  font-size: var(--letra-5) !important;
+}
+.orq-chip[aria-pressed="true"] {
+  border-color: var(--acento);
+  background: var(--acento-tinte);
+  color: var(--texto);
+  font-weight: 600 !important;
+}
+.orq-esfuerzo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--esp-2);
+  font-size: var(--letra-5);
+}
+.orq-fila {
+  display: flex;
+  width: 100%;
+  min-height: 3.25rem;
+  align-items: center;
+  gap: var(--esp-3);
+  padding: var(--esp-1-5) var(--esp-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--texto);
+  text-align: left;
+}
+.orq-fila:hover {
+  background: var(--capa-tile);
+}
+.orq-fila[aria-pressed="true"] {
+  border-color: var(--acento);
+  background: var(--acento-tinte);
+}
+.orq-fila[data-sin-conectar] .orq-logo {
+  opacity: 0.5;
+}
+.orq-logo-trama {
+  color: var(--tinta-acento);
+}
+.orq-fila-txt {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.orq-fila-nom {
+  font-size: var(--letra-6);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.orq-fila-que {
+  color: var(--inactivo);
+  font-size: var(--letra-4);
+}
+.orq-tilde {
+  flex: none;
+  color: var(--tinta-acento);
+}
+.orq-numeros {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--esp-2);
+}
+.orq-numero {
+  display: flex;
+  min-height: 3.25rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--borde-4);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--texto);
+  font-size: var(--letra-7) !important;
+  font-variant-numeric: tabular-nums;
+}
+.orq-numero[aria-pressed="true"] {
+  border-color: var(--acento);
+  background: var(--acento-tinte);
+  font-weight: 600 !important;
+}
+.orq-hoja .orq-form {
+  padding: 0 var(--esp-2);
+}
+
+/* --- Columna angosta: dos tarjetas por fila y el tronco al medio --- */
+@container orq (max-width: 36rem) {
+  .orq-tareas {
+    --hueco-x: 3rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .orq-tareas li::before,
+  .orq-tareas li[data-ramal]:nth-child(n)::before {
+    position: absolute;
+    top: calc(-50% - var(--esp-3));
+    right: auto;
+    left: auto;
+    width: calc(var(--hueco-x) / 2 + 1px);
+    height: calc(100% + var(--esp-3));
+    border: 0;
+    border-bottom: 2px solid var(--borde-6);
+    border-radius: 0;
+    content: "";
+  }
+  .orq-tareas li:nth-child(-n + 2)::before,
+  .orq-tareas li[data-ramal]:nth-child(-n + 2)::before {
+    top: calc(-1 * var(--esp-5));
+    height: calc(50% + var(--esp-5));
+  }
+  .orq-tareas li:nth-child(odd)::before,
+  .orq-tareas li[data-ramal]:nth-child(odd)::before {
+    left: 100%;
+    border-right: 2px solid var(--borde-6);
+    border-bottom-right-radius: var(--r-md);
+  }
+  .orq-tareas li:nth-child(even)::before,
+  .orq-tareas li[data-ramal]:nth-child(even)::before {
+    right: 100%;
+    border-left: 2px solid var(--borde-6);
+    border-bottom-left-radius: var(--r-md);
+  }
+  .orq-estilo {
+    flex-wrap: wrap;
+    font-size: var(--letra-5);
+  }
+}
+
+@media (pointer: coarse) {
+  .orq-estilo,
+  .orq-link,
+  .orq-texto-b,
+  .orq-chip,
+  .orq-pedido,
+  .orq-regla-nom,
+  .orq-regla-fila,
+  .orq-hoja .orq-texto-b {
+    min-height: 44px;
+  }
+}
+@media (max-width: 35rem) {
+  .orq-hoja {
+    width: 100%;
+    max-width: 100%;
+    max-height: 88dvh;
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: var(--r-lg) var(--r-lg) 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orq *,
+  .orq-hoja,
+  .orq-hoja * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.orq-hoja[data-quieto] {
+  animation: none;
+}

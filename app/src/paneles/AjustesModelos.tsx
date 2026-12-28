@@ -4,10 +4,9 @@
 // crea nada hasta que se guarda un cambio. Los modelos locales se detectan preguntándole a Ollama (`/api/tags`); acá no se
 // carga ninguno. Desde el celular (`soloPc`) se cambian sólo el consejero y el
 // contexto (`cambiarModelos`, electron/modelos-celular.ts); lo demás se ve apagado, porque el main lo rechaza.
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { FileClock, Plus, X } from "lucide-react";
 import { Interruptor } from "../ui/componentes";
-import { MarcaModelo } from "../ui/MarcaModelo";
 import { VERSION, type Uso } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
 import { refrescarModelos } from "../datos/modelos-vivos";
@@ -18,7 +17,7 @@ import { defDe, EMPRESAS, type Empresa } from "../hilo/modelos";
 import { Logo } from "../hilo/Logos";
 import { effortsDeMenu } from "../hilo/opciones";
 import { Selector, type Opcion } from "../hilo/Selector";
-import { t, textoMain, type ClaveSola } from "../i18n";
+import { t, textoMain } from "../i18n";
 import { enOtros, Fijo } from "../i18n/Fijo";
 import { MODO } from "../modo";
 import { mensaje } from "../puente";
@@ -35,6 +34,13 @@ import { AjustesConectores } from "./AjustesConectores";
 import { AjustesPrecios } from "./AjustesPrecios";
 import { ModelosParaWorkers } from "./AjustesWorkers";
 import { CurvaModelos } from "./CurvaModelos";
+import { canalOrquestacion, orqVista, ponerModoOrq, type EstadoOrquestacion, type ReglaLider } from "./orq/contrato";
+import { cambioDeReglas, REGLA_AVANCES } from "./orq/equipo-logica";
+import { EquipoDibujo } from "./orq/EquipoDibujo";
+import { Plegable } from "./orq/Plegable";
+import { ProbarReparto } from "./orq/ProbarReparto";
+import { ReglasLider } from "./orq/ReglasLider";
+import "./orq/equipo.css";
 import { PlanesSuscripcion } from "./AjustesPlanes";
 import type { VistaPlanes } from "../../electron/costo-planes-texto";
 import { AutocompactFilas } from "./AjustesAutocompact";
@@ -51,14 +57,8 @@ import {
   agregarLocal,
   borradorDe,
   configDe,
-  efectivoBorrador,
-  elegirEffortLider,
-  elegirEffortWorker,
   ponerAvancesVivo,
-  elegirLider,
-  elegirWorker,
   esAutomatico,
-  liderEfectivo,
   modelosPara,
   nombreModeloValido,
   destrabarOn,
@@ -68,10 +68,8 @@ import {
   ponerDestrabar,
   ponerPermitirMax,
   porcentaje,
-  nombreDe,
   quitarLocal,
   sucio,
-  textoEleccion,
   TIPOS,
   todoEn,
   URL_OLLAMA,
@@ -79,7 +77,6 @@ import {
   type Eleccion,
   type Modelo,
   type Proveedor,
-  type Tipo,
 } from "./modelos-borrador";
 import { esClaude, esGrok, urlOllama } from "../../electron/modelos-tipos";
 import { cambiosCelular } from "../../electron/modelos-celular";
@@ -136,17 +133,6 @@ function opcionesDe(modelos: Modelo[], comoHoy: boolean): Opcion[] {
   const cab: Opcion[] = [];
   if (comoHoy) cab.push({ id: "", nombre: t("ajustes.mdlComoHoy"), desc: t("ajustes.mdlComoHoyQue") });
   return [...cab, ...ops];
-}
-
-/** Lo que hoy tocaría en una tarjeta de «Hoy elegiría»: la marca del modelo (logo, nombre, rayitas y esfuerzo). */
-function HoyElige({ id, effort, locales }: { id: string; effort: string | null | undefined; locales: Parameters<typeof nombreDe>[1] }) {
-  // Los de Gemini traen el esfuerzo pegado al nombre («Gemini 4 Argon · high»): se separa para que vaya con las rayitas.
-  const [modelo, pegado] = nombreDe(id, locales).split(" · ");
-  return (
-    <span className="mdl-hoy-modelo">
-      <MarcaModelo modelo={id} effort={effort ?? pegado} nombre={modelo} />
-    </span>
-  );
 }
 
 const gb = (n: number | null) => (n === null ? "" : `${(n / 1e9).toFixed(1)} GB`);
@@ -230,7 +216,18 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
   const vivo = useRef(true);
   const pedidoEfectivo = useRef(0);
   const sondeados = useRef(new Set<string>());
-  const sec = useRef<HTMLElement>(null);
+  const sec = useRef<HTMLDivElement>(null);
+  // Las reglas del líder y si la persona ya tiene su orquestación: van por su canal y no frenan el panel.
+  const [orq, setOrq] = useSabido<EstadoOrquestacion | null>("orquestacion", null);
+  const [reglas, setReglas] = useState<ReglaLider[] | null>(null);
+  const [reglasEstado, setReglasEstado] = useState<{ guardando: boolean; ok: boolean; error: string | null }>({ guardando: false, ok: false, error: null });
+  useEffect(() => {
+    void canalOrquestacion()?.estado().then(
+      (x) => vivo.current && setOrq(x),
+      (x) => vivo.current && setReglasEstado((r) => ({ ...r, error: mensaje(x) })),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     vivo.current = true;
     return () => void (vivo.current = false);
@@ -353,7 +350,9 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
     // Captura: `mdl-agregar` deja a la vista los locales y su panel; el resto, la cabecera de la sección.
     const mira = sec.current?.querySelector(VARIANTE === "mdl-agregar" ? ".mdl-panel" : VARIANTE === "mdl-bajando" || VARIANTE === "mdl-sinollama" || VARIANTE === "mdl-apagado" ? ".mdl-ollama" : VARIANTE.startsWith("mdl-wk") ? ".mdl-wk" : VARIANTE.startsWith("mdl-curva") ? ".curva" : VARIANTE === "mdl-sugeridos" ? ".ol-sug" : VARIANTE === "mdl-servidores" || VARIANTE === "mdl-prender" || VARIANTE === "mdl-win" || VARIANTE === "mdl-guias" ? ".lc" : VARIANTE === "mdl-tope" ? ".mdl-cruce" : VARIANTE.startsWith("mdl-compactar") ? ".mdl-compactar" : "x:not(x)");
     if (mira) mira.scrollIntoView({ block: VARIANTE.startsWith("mdl-curva") ? "start" : "center" });
-    else sec.current?.scrollIntoView({ block: "start" });
+    // Las del dibujo se miran desde arriba, con el título de la categoría a la vista.
+    else if (VARIANTE === "mdl-auto-reglas") sec.current?.querySelector(".orq-plegables")?.scrollIntoView({ block: "start" });
+    else if (!VARIANTE.startsWith("mdl-auto")) sec.current?.scrollIntoView({ block: "start" });
     // La tabla de workers carga después y empuja lo de abajo: «Contexto antes de compactar» se vuelve a centrar cuando ya está.
     if (!VARIANTE.startsWith("mdl-compactar")) return;
     const ids = [900, 1500, 2200].map((ms) => window.setTimeout(() => (VARIANTE === "mdl-compactar-limpio" ? sec.current?.querySelector(".mdl-compactar > :last-child") : (sec.current?.querySelector(".cmp-avisos") ?? sec.current?.querySelector(".mdl-compactar")))?.scrollIntoView({ block: "center" }), ms));
@@ -445,9 +444,28 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
 
   // Con lo guardado a la vista, `pa` dice con qué corre cada cosa; si no, se calcula del borrador.
   const ef = efectivo === "pendiente" ? null : efectivo;
-  const deLider = (): Eleccion => (!hayCambio && ef?.lider) || liderEfectivo(b);
   const soloGemini = e.solo_gemini === true;
-  const deTipo = (tipo: Tipo): Eleccion => (!hayCambio && ef?.workers[tipo]) || efectivoBorrador(b, tipo, soloGemini);
+  const hoy = { ef, soloGemini, sinCambios: !hayCambio };
+
+  // Las reglas, con la de los avances siempre presente aunque el canal no conteste.
+  const guardadas = orq?.reglas ?? [];
+  const reglasVista = reglas ?? (guardadas.some((r) => r.id === REGLA_AVANCES) ? guardadas : [...guardadas, { id: REGLA_AVANCES, texto: "", activa: b.avancesVivo, mia: false }]);
+  const cambioReglas = reglas ? cambioDeReglas(guardadas, reglas) : null;
+  const prendidas = reglasVista.filter((r) => (r.id === REGLA_AVANCES ? b.avancesVivo : r.activa)).length;
+  const guardarReglas = async () => {
+    const canal = canalOrquestacion();
+    if (!canal || !cambioReglas) return;
+    setReglasEstado({ guardando: true, ok: false, error: null });
+    try {
+      const nuevo = await canal.guardarReglas(cambioReglas);
+      if (!vivo.current) return;
+      setOrq(nuevo);
+      setReglas(null);
+      setReglasEstado({ guardando: false, ok: true, error: null });
+    } catch (x) {
+      if (vivo.current) setReglasEstado({ guardando: false, ok: false, error: mensaje(x) });
+    }
+  };
 
   const abrirAgregar = () => {
     if (ag) return setAg(null);
@@ -489,7 +507,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
   if (e.error)
     return (
       <Cat id="modelos">
-        <section className="pn-sec" ref={sec} data-modelos>
+        <section className="pn-sec" data-modelos>
           <div className="pn-error" role="alert">
             {textoMain(e.error)}
           </div>
@@ -498,175 +516,131 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
     );
 
   return (
-    <div className="aj-sin-caja" ref={sec as RefObject<HTMLDivElement>} data-modelos>
+    <div className="aj-sin-caja" ref={sec} data-modelos>
       <Cat id="modelos">
-        <section className="pn-sec pn-edita">
-          <div className="mdl-cab">
-            <span className="mdl-cab-t">{t("ajustes.mdlComo")}</span>
-            <Info lado="abajo">{t("ajustes.mdlIntro")}</Info>
-            {!e.existe ? (
-              <Tooltip lado="abajo" texto={t("ajustes.mdlSinArchivo")}>
-                <Pastilla icono={FileClock} className="mdl-cab-p" tabIndex={0}>
-                  {t("ajustes.mdlSinArchivoCorto")}
-                </Pastilla>
-              </Tooltip>
+        <div className="orq">
+          {avisoChoque}
+          <EquipoDibujo
+            b={b}
+            cambiar={cambiar}
+            ef={ef}
+            esperando={efectivo === "pendiente"}
+            sinCambios={!hayCambio}
+            soloGemini={soloGemini}
+            soloPc={soloPc}
+            modelos={modelos}
+            modelosWorker={modelosWorker}
+            agy={e.agy ?? true}
+            grok={e.grok?.listo === true}
+            detectada={orq?.detectada ?? null}
+            abrirInicial={VARIANTE === "mdl-lider" ? "chat" : VARIANTE === "mdl-auto-elegir" ? { tipo: "diseno" } : null}
+          />
+
+          <div className="orq-plegables">
+            <Plegable titulo={t("orq.reglas")} resumen={t("orq.prendidas", { n: prendidas })} abiertoInicial={VARIANTE === "mdl-auto-reglas"}>
+              <ReglasLider reglas={reglasVista} cambiar={(r) => { setReglas(r); setReglasEstado({ guardando: false, ok: false, error: null }); }} avances={b.avancesVivo} alAvances={(v) => cambiar(ponerAvancesVivo(b, v))} soloPc={soloPc || orq?.soloPc === true} />
+              {reglasEstado.error && !orq ? <p className="pn-error" role="alert">{textoMain(reglasEstado.error)}</p> : null}
+            </Plegable>
+
+            <Plegable titulo={t("orq.probar")}>
+              <ProbarReparto b={b} hoy={hoy} />
+            </Plegable>
+
+            <Plegable titulo={t("orq.avanzado")} abiertoInicial={/^mdl-(wk|curva|compactar|grok|efectivo)/.test(VARIANTE)}>
+              <section className="pn-sec pn-edita">
+                <div className="mdl-cab">
+                  <span className="mdl-cab-t">{t("ajustes.mdlComo")}</span>
+                  <Info lado="abajo">{t("ajustes.mdlIntro")}</Info>
+                  {!e.existe ? (
+                    <Tooltip lado="abajo" texto={t("ajustes.mdlSinArchivo")}>
+                      <Pastilla icono={FileClock} className="mdl-cab-p" tabIndex={0}>
+                        {t("ajustes.mdlSinArchivoCorto")}
+                      </Pastilla>
+                    </Tooltip>
+                  ) : null}
+                </div>
+
+                <Dato cerrado={soloPc} nombre="ajustes.mdlAutomatico" que="ajustes.mdlAutomaticoQue">
+                  <Interruptor activo={auto} alCambiar={(v) => cambiar(ponerAutomatico(b, v))} aria-label={t("ajustes.mdlAutomatico")} />
+                </Dato>
+                {auto && hayCambio ? <Fijo k="ajustes.mdlHoyAlGuardar" bloque className="pn-nota" /> : null}
+
+                <Dato cerrado={soloPc} nombre="ajustes.mdlTodo" que="ajustes.mdlTodoQue">
+                  <div className="pn-sel">
+                    <Selector
+                      etiqueta={t("ajustes.mdlSelTodo")}
+                      opciones={[{ id: "", nombre: t("ajustes.mdlTodoElegir"), desc: "" }, ...opcionesDe(modelos, false)]}
+                      valor=""
+                      alElegir={(id) => cambiar(todoEn(b, id))}
+                      reserva={enOtros("ajustes.mdlTodoElegir")}
+                      columnas
+                    />
+                  </div>
+                </Dato>
+
+                {orq?.detectada.hay && (b.orquestacion as { modo?: string }).modo !== undefined ? (
+                  <Dato cerrado={soloPc} nombre="orq.miForma" que="orq.miFormaQue">
+                    <Interruptor activo={orqVista(b).modo === "propia"} alCambiar={(v) => cambiar(ponerModoOrq(b, v ? "propia" : "trama"))} aria-label={t("orq.miForma")} />
+                  </Dato>
+                ) : null}
+
+            {e.grok && !e.grok.listo ? (
+              <p className="pn-nota" data-grok-sin-sesion>
+                {t("ajustes.mdlGrokSinSesion")}{" "}
+                <button type="button" className="btn2" onClick={() => irA("cupos", "cu.grok")}>
+                  {t("ajustes.mdlGrokConectar")}
+                </button>
+              </p>
             ) : null}
-          </div>
+            <CurvaModelos b={b} />
+            <Cerrado si={soloPc}>
+              <ModelosParaWorkers b={b} cambiar={cambiar} planes={planes} />
+            </Cerrado>
 
-          <Dato cerrado={soloPc} nombre="ajustes.mdlLider" que="ajustes.mdlLiderQue">
-            <EleccionSel
-              etiqueta={t("ajustes.mdlLider")}
-              modelos={modelos}
-              valor={b.lider}
-              comoHoy
-              alModelo={(id) => cambiar(elegirLider(b, id))}
-              alEffort={(x) => cambiar(elegirEffortLider(b, x))}
-              abierto={VARIANTE === "mdl-lider"}
-            />
-            {!b.lider ? (
-              <div className="pn-alt">
-                <span>{t("ajustes.mdlEfectivo", { modelo: textoEleccion(deLider(), locales) })}</span>
-              </div>
-            ) : null}
-          </Dato>
+            <Dato cerrado={soloPc} nombre="ajustes.mdlOrquestador" que="ajustes.mdlOrquestadorQue">
+              <AjustesOrquestador b={b} cambiar={cambiar} modelos={modelos} />
+            </Dato>
 
-          <Dato cerrado={soloPc} nombre="ajustes.mdlAutomatico" que="ajustes.mdlAutomaticoQue">
-            <Interruptor activo={auto} alCambiar={(v) => cambiar(ponerAutomatico(b, v))} aria-label={t("ajustes.mdlAutomatico")} />
-          </Dato>
+            <Dato cerrado={soloPc} nombre="ajustes.mdlPresets" que="ajustes.mdlPresetsQue">
+              <AjustesPresets />
+            </Dato>
 
-          {auto ? (
-            <>
-              <h3 className="pn-sub-h">{t("ajustes.mdlHoyElegiria")}</h3>
-              <div className="mdl-hoy-caja">
-                <ul className="mdl-hoy" aria-label={t("ajustes.mdlHoyElegiria")}>
-                  {TIPOS.map((tipo) => {
-                    const h = ef?.reparto?.[tipo];
-                    const esperando = efectivo === "pendiente";
-                    // El motivo sale en un tooltip al pasar el mouse y al enfocar la tarjeta con Tab (`tooltip.ts`); el lector lo oye por `aria-describedby`.
-                    const motivo = h ? textoMain(h.motivo) : "";
+            <Dato nombre="ajustes.mdlCompactar" que="ajustes.mdlCompactarQue">
+              <AutocompactFilas b={b} cambiar={cambiar} soloPc={soloPc} />
+            </Dato>
+
+            <Dato nombre="ajustes.mdlAdvisor" que="ajustes.mdlAdvisorQue">
+              <AdvisorFilas b={b} cambiar={cambiar} motivo={e?.advisor?.motivo} />
+            </Dato>
+
+            <Dato cerrado={soloPc} nombre="ajustes.mdlMemoria" que="ajustes.mdlMemoriaQue">
+              <AjustesMemoria b={b} cambiar={cambiar} />
+            </Dato>
+
+            <Dato cerrado={soloPc} nombre="ajustes.mdlPermitirMax" que="ajustes.mdlPermitirMaxQue">
+              <Interruptor activo={b.permitir_max} alCambiar={(v) => cambiar(ponerPermitirMax(b, v))} aria-label={t("ajustes.mdlPermitirMax")} />
+            </Dato>
+
+            {e.agy ?? true ? (
+              <Dato cerrado={soloPc} nombre="ajustes.mdlDestrabar" que="ajustes.mdlDestrabarQue">
+                <ul className="pn-disp mdl-destrabar" aria-label={t("ajustes.mdlDestrabar")}>
+                  {DESTRABAR_MODELOS.map((m) => {
+                    const nombre = nombreGemini(`${m}-low`).replace(/ · low$/, "");
                     return (
-                      <li key={tipo} data-tipo={tipo} tabIndex={motivo ? 0 : undefined} data-tip={motivo || undefined} aria-describedby={motivo ? `mdl-hoy-motivo-${tipo}` : undefined} aria-busy={esperando || undefined}>
-                        <span className="mdl-hoy-tipo" data-tip={t(`mdl.t.${tipo}Que` as ClaveSola)}>{t(`mdl.t.${tipo}` as ClaveSola)}</span>
-                        {esperando ? (
-                          <span className="pn-cargando-barra" aria-hidden />
-                        ) : h ? (
-                          <HoyElige id={h.modelo} effort={h.effort} locales={locales} />
-                        ) : (
-                          <span className="mdl-hoy-vacio">{t("ajustes.mdlHoySin")}</span>
-                        )}
+                      <li key={m}>
+                        <span className="mdl-destrabar-nom">{nombre}</span>
+                        <Interruptor activo={destrabarOn(b, m)} alCambiar={(v) => cambiar(ponerDestrabar(b, m, v))} aria-label={t("ajustes.mdlDestrabarDe", { modelo: nombre })} />
                       </li>
                     );
                   })}
                 </ul>
-              </div>
-              {TIPOS.map((tipo) => {
-                const motivo = ef?.reparto?.[tipo]?.motivo;
-                return motivo ? (
-                  <span key={tipo} id={`mdl-hoy-motivo-${tipo}`} className="oculto">{textoMain(motivo)}</span>
-                ) : null;
-              })}
-              {hayCambio ? <Fijo k="ajustes.mdlHoyAlGuardar" bloque className="pn-nota" /> : null}
-            </>
-          ) : (
-            <>
-              <Dato cerrado={soloPc} nombre="ajustes.mdlTodo" que="ajustes.mdlTodoQue">
-                <div className="pn-sel">
-                  <Selector
-                    etiqueta={t("ajustes.mdlSelTodo")}
-                    opciones={[{ id: "", nombre: t("ajustes.mdlTodoElegir"), desc: "" }, ...opcionesDe(modelos, false)]}
-                    valor=""
-                    alElegir={(id) => cambiar(todoEn(b, id))}
-                    reserva={enOtros("ajustes.mdlTodoElegir")}
-                    columnas
-                  />
-                </div>
+                <div className="pn-nota">{t("ajustes.mdlDestrabarCuenta", { veces: e.destrabo?.veces ?? 0, bien: e.destrabo?.bien ?? 0 })}</div>
               </Dato>
-
-              <h3 className="pn-sub-h">{t("ajustes.mdlWorkers")}</h3>
-              {TIPOS.map((tipo) => {
-                const nombre = `mdl.t.${tipo}` as ClaveSola;
-                const eleccion = b.workers[tipo];
-                return (
-                  <Dato cerrado={soloPc} key={tipo} nombre={nombre} que={`mdl.t.${tipo}Que` as ClaveSola}>
-                    <EleccionSel
-                      etiqueta={t(nombre)}
-                      modelos={modelosWorker}
-                      valor={eleccion}
-                      comoHoy
-                      alModelo={(id) => cambiar(elegirWorker(b, tipo, id))}
-                      alEffort={(x) => cambiar(elegirEffortWorker(b, tipo, x))}
-                    />
-                    {!eleccion ? (
-                      <div className="pn-alt">
-                        <span>{t("ajustes.mdlEfectivo", { modelo: textoEleccion(deTipo(tipo), locales) })}</span>
-                      </div>
-                    ) : null}
-                  </Dato>
-                );
-              })}
-            </>
-          )}
-
-          {e.grok && !e.grok.listo ? (
-            <p className="pn-nota" data-grok-sin-sesion>
-              {t("ajustes.mdlGrokSinSesion")}{" "}
-              <button type="button" className="btn2" onClick={() => irA("cupos", "cu.grok")}>
-                {t("ajustes.mdlGrokConectar")}
-              </button>
-            </p>
-          ) : null}
-          <CurvaModelos b={b} />
-          <Cerrado si={soloPc}>
-            <ModelosParaWorkers b={b} cambiar={cambiar} planes={planes} />
-          </Cerrado>
-
-          <Dato cerrado={soloPc} nombre="ajustes.mdlOrquestador" que="ajustes.mdlOrquestadorQue">
-            <AjustesOrquestador b={b} cambiar={cambiar} modelos={modelos} />
-          </Dato>
-
-          <Dato cerrado={soloPc} nombre="ajustes.mdlPresets" que="ajustes.mdlPresetsQue">
-            <AjustesPresets />
-          </Dato>
-
-          <Dato cerrado={soloPc} nombre="ajustes.mdlAvances" que="ajustes.mdlAvancesQue">
-            <Interruptor activo={b.avancesVivo} alCambiar={(v) => cambiar(ponerAvancesVivo(b, v))} aria-label={t("ajustes.mdlAvances")} />
-          </Dato>
-
-          {avisoChoque}
-          <Dato nombre="ajustes.mdlCompactar" que="ajustes.mdlCompactarQue">
-            <AutocompactFilas b={b} cambiar={cambiar} soloPc={soloPc} />
-          </Dato>
-
-          <Dato nombre="ajustes.mdlAdvisor" que="ajustes.mdlAdvisorQue">
-            <AdvisorFilas b={b} cambiar={cambiar} motivo={e?.advisor?.motivo} />
-          </Dato>
-
-          <Dato cerrado={soloPc} nombre="ajustes.mdlMemoria" que="ajustes.mdlMemoriaQue">
-            <AjustesMemoria b={b} cambiar={cambiar} />
-          </Dato>
-
-          <Dato cerrado={soloPc} nombre="ajustes.mdlPermitirMax" que="ajustes.mdlPermitirMaxQue">
-            <Interruptor activo={b.permitir_max} alCambiar={(v) => cambiar(ponerPermitirMax(b, v))} aria-label={t("ajustes.mdlPermitirMax")} />
-          </Dato>
-
-          {e.agy ?? true ? (
-            <Dato cerrado={soloPc} nombre="ajustes.mdlDestrabar" que="ajustes.mdlDestrabarQue">
-              <ul className="pn-disp mdl-destrabar" aria-label={t("ajustes.mdlDestrabar")}>
-                {DESTRABAR_MODELOS.map((m) => {
-                  const nombre = nombreGemini(`${m}-low`).replace(/ · low$/, "");
-                  return (
-                    <li key={m}>
-                      <span className="mdl-destrabar-nom">{nombre}</span>
-                      <Interruptor activo={destrabarOn(b, m)} alCambiar={(v) => cambiar(ponerDestrabar(b, m, v))} aria-label={t("ajustes.mdlDestrabarDe", { modelo: nombre })} />
-                    </li>
-                  );
-                })}
-              </ul>
-              <div className="pn-nota">{t("ajustes.mdlDestrabarCuenta", { veces: e.destrabo?.veces ?? 0, bien: e.destrabo?.bien ?? 0 })}</div>
-            </Dato>
-          ) : null}
-
-        </section>
+            ) : null}
+              </section>
+            </Plegable>
+          </div>
+        </div>
       </Cat>
 
       <Cat id="locales">
@@ -862,6 +836,7 @@ export function AjustesModelos({ Dato, plan = null }: { Dato: FilaDato; plan?: s
         </Cerrado>
       </Cat>
 
+      <Acciones id="modelos-reglas" sucio={cambioReglas !== null} valido guardando={reglasEstado.guardando} ok={reglasEstado.ok} error={reglasEstado.error} alGuardar={guardarReglas} alCancelar={() => setReglas(null)} />
       <Acciones id="modelos" sucio={hayCambio} valido={valido} guardando={guardando} ok={ok} error={error} alGuardar={guardar} alCancelar={() => cambiar(borradorDe(e))} />
     </div>
   );
