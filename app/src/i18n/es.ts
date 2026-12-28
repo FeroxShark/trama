@@ -6465,6 +6465,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "trabaja.e.volvio": "Volvió",
   "trabaja.e.fallo": "Falló",
   "trabaja.e.otros": "y {n} más",
+  "trabaja.m.imagen": "Imagen",
   "trabaja.e.falta": "Le falta un dato",
   "trabaja.region": "Lo que hace ahora",
   "trabaja.abrirWorker": "Abrir el chat de {nombre}",

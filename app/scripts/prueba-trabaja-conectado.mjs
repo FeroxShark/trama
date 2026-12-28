@@ -634,8 +634,90 @@ async function correrReacciones() {
   }
 }
 
-await correrCelularDeVerdad();
+// De mano en mano (manos.ts) con un envío y un turno de verdad: el mensaje sale de la caja y entra al logo, y lo escrito va al
+// hilo de pasos. Cada copia se va sola antes del segundo, y ni la conversación ni la caja esperan por ella.
+async function correrManos(celu) {
+  const tag = `manos, ${celu ? "celu" : "pc"}`;
+  const escala = process.env.FOTOS ? 1 : celu ? 2 : 1.25;
+  const a = await abrirApp({ escenaMs: 1800, tam: celu ? "412 915" : "1514 842", escala: String(escala) });
+  try {
+    await a.medida(celu ? [412, 915] : [1514, 842], escala, celu);
+    await a.nuevoChat();
+    await a.mandar("hola");
+    await a.hasta("chat creado", () => document.body.innerText.includes("eco: hola"));
+    await espera(600);
+    await a.en(() => {
+      window.__papeles = [];
+      new MutationObserver((ms) => {
+        for (const m of ms) {
+          for (const n of m.addedNodes) if (n.classList?.contains("lt-papel")) window.__papeles.push({ n, clase: n.classList[1], texto: n.textContent, entro: performance.now(), mensaje: !![...document.querySelectorAll(".conv .yo")].pop()?.textContent.includes(n.textContent) });
+          for (const n of m.removedNodes) for (const p of window.__papeles) if (p.n === n) p.salio = performance.now();
+        }
+      }).observe(document.body, { childList: true });
+    });
+    const caja = (await a.medir()).caja;
+    // Con FOTOS, el celular se filma entero mientras dura el turno.
+    const filmar = celu && process.env.FOTOS;
+    const cuadros = filmar ? path.join(a.tmp, "manos") : null;
+    if (cuadros) mkdirSync(cuadros, { recursive: true });
+    let filmando = !!cuadros;
+    let n = 0;
+    const desde = Date.now();
+    const filme = (async () => {
+      while (filmando) {
+        const data = (await a.cdp("Page.captureScreenshot", { format: "png" })).result.data;
+        writeFileSync(path.join(cuadros, `${String(++n).padStart(4, "0")}.png`), Buffer.from(data, "base64"));
+        await espera(25);
+      }
+    })();
+    await a.mandar("escena completa");
+    const papeles = () => a.en(() => window.__papeles.map((p) => ({ clase: p.clase, texto: p.texto, ms: p.salio ? Math.round(p.salio - p.entro) : null, mensaje: p.mensaje })));
+    await a.hasta("el mensaje viajó", () => window.__papeles.some((p) => p.clase === "lt-papel-mensaje" && p.salio));
+    await a.foto(`manos-${celu ? "celu" : "pc"}-mensaje`);
+    await a.hasta("terminó", () => document.querySelector('.lt[data-estado="termino"]'));
+    await espera(700);
+    if (filmar) {
+      filmando = false;
+      await filme;
+      execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(n / ((Date.now() - desde) / 1000)), "-i", path.join(cuadros, "%04d.png"), "-vf", "fps=14,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse", path.join(fotos, "celu-manos.gif")]);
+    }
+    const todos = await papeles();
+    const mensajes = todos.filter((p) => p.clase === "lt-papel-mensaje");
+    ok(mensajes.length === 1 && mensajes[0].texto === "escena completa" && mensajes[0].mensaje, `${tag}: una sola copia del mensaje, con el mensaje ya en la conversación (${JSON.stringify(mensajes)})`);
+    const pasos = todos.filter((p) => p.clase === "lt-papel-paso");
+    ok(pasos.length >= 1, `${tag}: lo escrito va al hilo de pasos (${pasos.map((p) => p.texto).join(", ")})`);
+    ok(todos.every((p) => p.ms !== null && p.ms <= 1100), `${tag}: ninguna copia dura más de un segundo ni se queda (${todos.map((p) => p.ms).join(", ")} ms)`);
+    ok((await a.medir()).caja === caja, `${tag}: la caja no se movió`);
+    if (!celu) return;
+    // Con el teclado abierto: la copia entra al logo de arriba y todo el viaje queda dentro de lo que se ve.
+    await a.medida([412, 560], escala, true);
+    await espera(600);
+    await a.en(() => {
+      window.__viaje = null;
+      new MutationObserver((ms) => {
+        for (const n of ms.flatMap((m) => [...m.addedNodes])) {
+          if (!n.classList?.contains("lt-papel-mensaje")) continue;
+          const cuadros = n.getAnimations()[0].effect.getKeyframes().map((k) => k.transform.match(/-?[\d.]+/g).map(Number));
+          const dentro = cuadros.every(([x, y, s]) => x + (n.offsetWidth * (1 - s)) / 2 >= 0 && x + (n.offsetWidth * (1 + s)) / 2 <= innerWidth && y + (n.offsetHeight * (1 - s)) / 2 >= 0 && y + (n.offsetHeight * (1 + s)) / 2 <= innerHeight);
+          const [x, y] = cuadros.at(-1);
+          const r = document.querySelector(".lch-cabecera")?.getBoundingClientRect();
+          window.__viaje = { dentro, alLogoDeArriba: !!r && Math.hypot(x + n.offsetWidth / 2 - r.x - r.width / 2, y + n.offsetHeight / 2 - r.y - r.height / 2) < 3, fin: [Math.round(x + n.offsetWidth / 2), Math.round(y + n.offsetHeight / 2)], cab: r ? [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)] : null, plegada: !!document.querySelector(".lt[data-plegada]"), ventana: innerHeight };
+        }
+      }).observe(document.body, { childList: true });
+    });
+    await a.mandar("turno lento");
+    const viaje = await a.hasta("viajó con el teclado", () => window.__viaje);
+    ok(viaje.dentro && viaje.alLogoDeArriba, `${tag}, con el teclado abierto: entra al logo de arriba y el viaje se ve entero (${JSON.stringify(viaje)})`);
+  } finally {
+    await a.cerrar();
+  }
+}
+
+if (!process.env.SOLO_MANOS) await correrCelularDeVerdad();
 if (!process.env.SOLO_CELULAR) {
+  await correrManos(false);
+  await correrManos(true);
+  if (process.env.SOLO_MANOS) process.exit(fallas ? 1 : 0);
   await correrReacciones();
   await correrVista({ idioma: "es", celu: false, grabarGif: true });
   await correrVista({ idioma: "es", celu: true });

@@ -38,6 +38,7 @@ import { PanelMcp } from "./PanelMcp";
 import { Programar } from "./Programar";
 import { MODO } from "../modo";
 import { LogoTrabaja } from "./LogoTrabaja";
+import { anunciarEnvio } from "./manos";
 import { escucharFases, faseDe, nivelVoz } from "./dictado-chat";
 import { canalDe } from "./bandeja-logica";
 import type { Senales } from "./reacciones-logica";
@@ -1520,6 +1521,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     // Volver acá: lo que se escribe sigue desde ese mensaje.
     if (l && volver) {
       const viaje = soltarCaja();
+      anunciarEnvio(l.id, t, caja.current);
       return rebobinarA(volver.uuid, volver.n, t, imagenes, viaje.volvio, volver.previa, viaje.llego);
     }
     // Los pedidos del tablero que siguen abiertos en este chat: el líder recibe cuáles son y decide si el mensaje contesta alguno.
@@ -1588,6 +1590,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
       viaje = soltarCaja(true);
       const enOtra = empezar === "resumen" && familiaDe(l.modelo) === "claude";
       if (!enOtra) {
+        anunciarEnvio(l.id, t, caja.current);
         enviado(l.id, t, total, imagenes);
         scroll.current = { tipo: "fondo" };
       }

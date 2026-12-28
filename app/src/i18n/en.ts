@@ -6479,6 +6479,7 @@ export const en = {
   "trabaja.e.volvio": "Back",
   "trabaja.e.fallo": "Failed",
   "trabaja.e.otros": "and {n} more",
+  "trabaja.m.imagen": "Image",
   "trabaja.e.falta": "Needs an answer",
   "trabaja.region": "What it's doing now",
   "trabaja.abrirWorker": "Open {nombre}'s chat",

@@ -1653,3 +1653,53 @@ div.lt-ayudante[data-recien] > .lt-como > * {
     display: none;
   }
 }
+
+/* ---------- de mano en mano (manos.ts): las copias que viajan por encima de la ventana ---------- */
+.lt-papel {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.lt-papel-mensaje,
+.lt-papel-paso {
+  display: flex;
+  max-width: min(16rem, 70vw);
+  align-items: center;
+  gap: var(--esp-1);
+  border-radius: var(--r-lg) var(--r-lg) var(--r-xs) var(--r-lg);
+  box-shadow: inset 0 0 0 1px var(--contorno-isla);
+  color: var(--texto);
+  font-size: var(--letra-5);
+  white-space: nowrap;
+}
+.lt-papel-mensaje {
+  padding: var(--esp-2) var(--esp-3);
+  background: var(--mensaje-propio);
+}
+.lt-papel-paso {
+  padding: var(--esp-1) var(--esp-2);
+  border-radius: var(--r-sm);
+  background: var(--sup-2);
+}
+.lt-papel > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lt-papel > svg {
+  width: 0.8125rem;
+  height: 0.8125rem;
+  flex: none;
+  fill: none;
+  stroke: var(--ok);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.6;
+}
+.lt-papel-foto {
+  border-radius: var(--r-sm);
+  object-fit: cover;
+  object-position: 50% 0;
+  transform-origin: 0 0;
+}

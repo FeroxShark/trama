@@ -906,10 +906,73 @@ async function probarVida(vista, idioma) {
   }
 }
 
+// --- De mano en mano (manos.ts): la imagen que mira llega a su marco, desde la mano del logo o desde su miniatura ---
+async function probarManos(vista, idioma) {
+  const v = VISTAS[vista];
+  const q = `${vista}, manos, ${idioma}:`;
+  const a = await abrir(idioma);
+  const { en } = a;
+  try {
+    await a.medida(v.tam, process.env.ESCALA ? Number(process.env.ESCALA) : v.escala, vista === "celu");
+    await a.cargar("pensando");
+    await a.hasta("la escena", () => document.querySelector('.lt[data-fase="fuera"]'));
+    await a.asentado();
+    const caja = (await en(() => window.__medir())).caja;
+    /** Cómo arranca el viaje del marco (su primer cuadro), o null si está puesto. */
+    const viaje = () => en(() => document.querySelector(".lt-sw:not([data-sale]) .lt-foto")?.getAnimations().map((x) => x.effect.getKeyframes()[0].transform).find((x) => x?.startsWith("translate(")) ?? null);
+    const conImagen = () => a.hasta("la imagen", () => document.querySelector(".lt-sw:not([data-sale]) .lt-foto img")?.complete);
+    await a.poner("mirando", { clave: "m1" });
+    await conImagen();
+    const mano = await viaje();
+    ok(!!mano && /scale\(0?\.18\)/.test(mano), `${q} sin miniatura a la vista, sale de la mano del logo (${mano})`);
+    await espera(120);
+    if (fotos) await a.foto(`${vista}-${idioma}-imagen-viaja`);
+    await espera(600);
+    if (fotos) await a.foto(`${vista}-${idioma}-imagen`);
+    await a.poner("pensando", { clave: "m2" });
+    await espera(900);
+    await a.poner("mirando", { clave: "m3" });
+    await conImagen();
+    ok((await viaje()) === null, `${q} la misma imagen otra vez ya está puesta`);
+    // Con su miniatura a la vista en la conversación, sale de ahí.
+    await a.poner("pensando", { clave: "m4" });
+    await espera(900);
+    await en(() => {
+      const src = document.querySelector(".lt-foto img")?.src ?? "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=";
+      const b = document.createElement("button");
+      b.dataset.imagenRuta = "/srv/demo-tienda/capturas/pago.png";
+      b.style.cssText = "align-self:flex-start;width:5rem;height:3rem;padding:0;border:0;flex:none";
+      const i = document.createElement("img");
+      i.src = src;
+      i.style.cssText = "width:100%;height:100%";
+      b.append(i);
+      document.querySelector(".conv").append(b);
+      document.querySelector(".conv-zona").scrollTop = 1e6;
+      window.__copias = 0;
+      new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => n.classList?.contains("lt-papel-foto") && window.__copias++))).observe(document.body, { childList: true });
+    });
+    await a.poner("mirando", { clave: "m5", con: { imagen: "/srv/demo-tienda/capturas/pago.png" } });
+    await a.hasta("la copia sale de la miniatura", () => window.__copias === 1);
+    ok(true, `${q} con la miniatura a la vista, sale de ahí`);
+    await a.hasta("la copia llega y se va", () => !document.querySelector(".lt-papel"));
+    ok((await en(() => window.__medir())).caja === caja, `${q} la caja no se movió`);
+    // Con «reducir movimiento», puesta de una.
+    await a.quieto(true);
+    await a.poner("pensando", { clave: "m6" });
+    await a.poner("mirando", { clave: "m7", con: { imagen: "/srv/demo-tienda/capturas/otra.png" } });
+    await conImagen();
+    ok((await viaje()) === null && (await en(() => !document.querySelector(".lt-papel"))), `${q} con «reducir movimiento» no viaja`);
+    await a.quieto(false);
+  } finally {
+    await a.cerrar();
+  }
+}
+
 const vistas = process.env.VISTA ? [process.env.VISTA] : Object.keys(VISTAS);
 for (const vista of vistas)
-  for (const combo of process.env.COMBO ? [process.env.COMBO] : ["solo", "junto", "vivo", "equipo", "vida"]) {
+  for (const combo of process.env.COMBO ? [process.env.COMBO] : ["solo", "junto", "vivo", "equipo", "vida", "manos"]) {
     if (combo === "equipo") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarEquipo(vista, idioma);
+    else if (combo === "manos") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarManos(vista, idioma);
     else if (combo === "vida") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarVida(vista, idioma);
     else if (combo !== "vivo") await probar(vista, combo);
     else for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarVivo(vista, idioma);

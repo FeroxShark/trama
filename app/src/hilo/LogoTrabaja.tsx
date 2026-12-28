@@ -64,6 +64,8 @@ import {
   type Punto,
 } from "./logo-trabaja-logica";
 import { decir, SIN_NOVEDADES_MS } from "./actividad-logica";
+import { centro, envioPendiente, envioTomado, lugarDelPaso, miniaturaALaVista, traerImagen, volarPapel } from "./manos";
+import { destinoDelMensaje, duracion, seGuardo } from "./manos-logica";
 import { escalaVoz, ESPERA_MS, reaccion, SIN_REACCION, type Reaccion, type Senales } from "./reacciones-logica";
 import type { EstadoTrabajo, RenglonTrabajo, Trabajando, WorkerTrabajo } from "./trabajando-tipos";
 import "./escena-trabaja.css";
@@ -1254,6 +1256,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   const as = useRef<HTMLSpanElement>(null);
   const parada = useRef<Parada>({ x: 0, y: 0, s: 1 });
   const paseo = useRef<{ clave: string; desde: number } | null>(null);
+  const sidDelChat = useContext(SidDelChat);
   const [elegida, setElegida] = useState(leerPlegada);
   const [plegadoPost, setPlegadoPost] = useState(false);
   const [abierto, setAbierto] = useState(false);
@@ -1327,6 +1330,29 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
     if (post) setAbierto(false);
   }, [post]);
 
+  // La imagen que mira llega a su marco: desde su miniatura, si se ve, o desde la mano del logo. Una vez por imagen, y la que ya
+  // estaba al abrir el chat está puesta.
+  const yaPuesta = useRef(deEntrada && d.estado === "mirando" ? d.imagen : null);
+  useLayoutEffect(() => {
+    const ruta = d.estado === "mirando" ? d.imagen : null;
+    const marco = cuerpo.current?.querySelector<HTMLElement>(":scope > .lt-sw:not([data-sale]) .lt-foto");
+    const vista = ruta ? `imagen:${sidDelChat}:${ruta}` : null;
+    if (!ruta || !vista || !marco || yaVisto.has(vista) || ruta === yaPuesta.current || quieto()) return;
+    // La mano se anota ahora: el logo todavía no salió para este lugar.
+    const mano = centro(as.current?.querySelector(".lt-as-caja"));
+    const traer = () => {
+      const panel = seccion.current;
+      if (!panel || yaVisto.has(vista)) return;
+      yaVisto.add(vista);
+      traerImagen(marco, miniaturaALaVista(ruta, panel), mano);
+    };
+    const img = marco.querySelector("img");
+    if (img?.complete) return traer();
+    // Todavía se está leyendo: viaja cuando hay algo que mostrar.
+    marco.addEventListener("load", traer, { capture: true, once: true });
+    return () => marco.removeEventListener("load", traer, { capture: true });
+  }, [clave, plegada]);
+
   // Dónde va el logo: se calcula con lo que ya se dibujó. El viaje entre paradas lo hacen las transiciones del CSS.
   const medidas = `${m.lh}:${m.tam}:${filas}:${angosto}:${plegada}:${post}:${mira}`;
   useLayoutEffect(() => {
@@ -1376,18 +1402,19 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   // Con la escena de otro el logo no vuela desde la caja (no es el de este chat): aparece en su lugar.
   useEffect(() => setFase((f) => (enVivo ? (sinEscena ? "casa" : "fuera") : alCambiar(f, post, sinEscena))), [post, sinEscena, enVivo]);
 
+  /** Dónde para el logo con el panel ya desplegado: mientras crece o se pliega, lo que no se mueve es el borde de abajo. */
+  const lugarDeEscena = (): Lugar | null => {
+    const r = raiz.current?.parentElement?.getBoundingClientRect();
+    if (!r) return null;
+    const p = parada.current;
+    return { x: r.left + p.x, y: r.bottom - ((talle.cab + talle.pie) * m.px + todas * m.lh) + p.y, lado: m.tam * p.s };
+  };
+
   // Cada tramo del viaje. Depende sólo de la fase, así volver a correrlo no lo deja a mitad de camino.
   useEffect(() => {
     setVuelo(null);
     if (fase === "casa" || fase === "fuera") return;
     const seguir = () => setFase(alLlegar);
-    /** Dónde para el logo con el panel ya desplegado: mientras crece o se pliega, lo que no se mueve es el borde de abajo. */
-    const lugarDeEscena = (): Lugar | null => {
-      const r = raiz.current?.parentElement?.getBoundingClientRect();
-      if (!r) return null;
-      const p = parada.current;
-      return { x: r.left + p.x, y: r.bottom - ((talle.cab + talle.pie) * m.px + todas * m.lh) + p.y, lado: m.tam * p.s };
-    };
     if (quieto()) {
       setFase(fase === "sale" ? "fuera" : "casa");
       return;
@@ -1451,6 +1478,58 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
       n.style.transform = "";
     };
   }, [late, nivel, quieta, plegada]);
+
+  // De mano en mano (manos.ts). Lo mandado entra al logo, donde esté; si recién sale de la caja, donde va a aterrizar.
+  useEffect(() => {
+    if (!sidDelChat || !envioPendiente(sidDelChat)) return;
+    // Un cuadro después: con el teclado abierto, el logo de la cabecera se dibuja recién con el turno ya empezado (se lo espera
+    // unos cuadros; si no llega, entra al renglón de la escena).
+    let cuadro = 0;
+    let esperas = 8;
+    const salir = () => {
+      const e = envioPendiente(sidDelChat);
+      if (!e) return;
+      if (quieto()) return envioTomado(sidDelChat);
+      const cabecera = conTeclado ? document.querySelector(".lch-cabecera") : null;
+      if (conTeclado && !cabecera && esperas-- > 0) return void (cuadro = requestAnimationFrame(salir));
+      const destino = destinoDelMensaje({ teclado: conTeclado, hayCabecera: !!cabecera, plegada: plegada || (post && plegadoPost), post, fase, deOtro: enVivo });
+      if (!destino) return;
+      const panel = raiz.current ?? seccion.current;
+      const a = destino === "cabecera" ? centro(cabecera) : destino === "escena" ? lugarDeEscena() : (centro(panel?.querySelector(".lt-cab .lt-ic, .lt-post .lt-ic")) ?? centro(casa.current));
+      if (!a) return;
+      envioTomado(sidDelChat);
+      volarPapel({
+        texto: e.texto ?? t("trabaja.m.imagen"),
+        clase: "lt-papel-mensaje",
+        de: e.de,
+        apoyado: true,
+        a,
+        ms: duracion(destino, VUELO_IDA_MS),
+        // El logo lo acusa al recibirlo.
+        alLlegar: () => void (destino === "cabecera" ? cabecera : (voz.current ?? casa.current))?.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.28)", offset: 0.45 }, { transform: "scale(1)" }], { duration: 240, composite: "add" }),
+      });
+    };
+    cuadro = requestAnimationFrame(salir);
+    return () => cancelAnimationFrame(cuadro);
+  }, [sidDelChat, fase, clave, plegada, post]);
+
+  // Lo que terminó de escribir se va, con su nombre, al renglón del hilo de pasos.
+  const antesEscena = useRef(d);
+  useLayoutEffect(() => {
+    const antes = antesEscena.current;
+    antesEscena.current = d;
+    const g = seGuardo(antes, d);
+    const panel = seccion.current;
+    if (!g || plegada || !panel || quieto()) return;
+    const renglon = raiz.current?.querySelector(".lt-pluma .lt-fila[data-k='mas'] .lt-txt") ?? raiz.current?.querySelector(".lt-cab");
+    const r = renglon?.getBoundingClientRect();
+    if (!r) return;
+    // En el cuadro siguiente: el paso ya terminado tiene que estar dibujado en la conversación.
+    requestAnimationFrame(() => {
+      const a = lugarDelPaso(g.id, panel);
+      if (a) volarPapel({ texto: g.archivo, hecho: true, clase: "lt-papel-paso", de: { x: r.left, y: r.top }, a, ms: 560 });
+    });
+  }, [d]);
 
   // Un worker que vuelve: el logo grande lo recibe con un golpecito.
   const vueltos = d.workers.filter((w) => w.volvio || w.fallo).length;
