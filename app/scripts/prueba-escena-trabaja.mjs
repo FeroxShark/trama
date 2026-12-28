@@ -630,7 +630,9 @@ async function probarEquipo(vista, idioma) {
     await en(() => (document.querySelector(".compo").style.display = "none"));
     ok((await pedidas()).length === 0, `${q} con el chat fuera de la vista no se llama a worker:vivo`);
     await en(() => (document.querySelector(".compo").style.display = ""));
+    await a.asentado();
     await a.tocar('[data-lt-plegar][aria-expanded="true"]');
+    await a.hasta("plegada", () => document.querySelector('[data-lt-plegar][aria-expanded="false"]'));
     await a.asentado();
     ok((await pedidas()).length === 0, `${q} plegada no se llama a worker:vivo`);
     await a.tocar('[data-lt-plegar][aria-expanded="false"]');

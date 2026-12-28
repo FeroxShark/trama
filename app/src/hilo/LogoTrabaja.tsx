@@ -683,7 +683,7 @@ function Ayudante({ w, hace, estilo, vuela }: { w: WorkerTrabajo; hace: string |
   const trajo = w.trajo ?? w.paso;
   const texto = w.fallo ? (trajo ? `${t("trabaja.e.fallo")}: ${trajo}` : t("trabaja.e.fallo")) : w.volvio ? (trajo ?? t("trabaja.e.volvio")) : (hace ?? modeloCorto(w.modelo));
   return (
-    <div className="lt-pieza lt-ayudante" data-ayudante={w.id} data-volvio={termino ? "" : undefined} data-puesto={vuela ? undefined : ""} data-recien={termino && !alAparecer ? "" : undefined} style={estilo}>
+    <div className="lt-pieza lt-ayudante" data-ayudante={w.id} data-volvio={termino ? "" : undefined} data-puesto={vuela ? undefined : ""} data-recien={w.volvio && !w.fallo && !alAparecer ? "" : undefined} style={estilo}>
       <b title={w.nombre}>{w.nombre}</b>
       {texto ? (
         <span className="lt-como">

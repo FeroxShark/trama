@@ -327,6 +327,22 @@ try {
     ok(r.estilo_s <= TECHOS["con foco"].estilo, `reacción ${caso}: ${r.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
     ok(r.layout_s <= TECHOS["con foco"].layout, `reacción ${caso}: ${r.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
   }
+  // El equipo en marcha: tres ayudantes con su logo haciendo lo suyo (cada uno con su gesto) y el grande repartiendo.
+  await en(() => {
+    const pasos = [["Bash", { command: "npm test", description: "Correr las pruebas" }], ["Read", { file_path: "/srv/a.ts" }], ["Grep", { pattern: "cola" }]];
+    window.__workerVivo = (id) => {
+      const [nombre, entrada] = pasos[Number(id.slice(-1))];
+      return { id, sello: "1", t: 1, paso: { id: `p${id}`, nombre, detalle: Object.values(entrada)[0], entrada, resultado: null, evento: null } };
+    };
+    const workers = ["claude-opus-5-6", "gemini-4-argon", "codex:gpt-6.3-astra"].map((modelo, i) => ({ id: `20261228-100000-${i}`, nombre: `Ayudante ${i + 1}`, modelo, paso: null, volvio: false, fallo: false, desde: Math.floor(Date.now() / 1000) }));
+    window.__trabaja("delegando", { con: { workers } });
+  });
+  if (!(await hasta(() => document.querySelector("[data-equipo]")?.textContent.includes("Correr las pruebas"), 8))) throw new Error("no apareció: equipo");
+  // espera-justificada: se mide el régimen, no la entrada ni los vuelos.
+  await espera(2000);
+  const equipo = await medir();
+  ok(equipo.estilo_s <= TECHOS["con foco"].estilo, `equipo trabajando: ${equipo.estilo_s} recalcs de estilo/s (techo ${TECHOS["con foco"].estilo})`);
+  ok(equipo.layout_s <= TECHOS["con foco"].layout, `equipo trabajando: ${equipo.layout_s} layouts/s (techo ${TECHOS["con foco"].layout})`);
 } catch (e) {
   console.error(`FALLA: ${e.message}`);
   codigo = 1;
