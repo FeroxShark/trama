@@ -340,3 +340,84 @@ test("conv-cache: una línea que cuelga de algo que no está en el archivo no ob
   assert.equal(lecturas.completas, 0);
   assert.equal(ultimos(c.est).at(-1), "a-1002");
 });
+
+test("conv-cache: volver muy atrás salta directo a la posición encontrada sin duplicar la ventana ni leer el principio", async () => {
+  // ~10 MB: a-500 queda a ~4,1 MB del inicio (~6 MB desde el final), con 70 mensajes después para no necesitar leer antes de a-500.
+  const contenido = cadena(1200) + cadena(35, 1000, "a-500");
+  writeFileSync(archivo, contenido);
+  const tam = statSync(archivo).size;
+  const posUuid = Buffer.from(contenido).indexOf('"uuid":"a-500"');
+  const posLinea = Buffer.from(contenido).lastIndexOf(10, posUuid) + 1;
+
+  let bytesLeidos = 0;
+  let minOffset = Infinity;
+  const abrirReal = fsPromises.open.bind(fsPromises);
+  const espia = mock.method(fsPromises, "open", async (...args: Parameters<typeof fsPromises.open>) => {
+    const h = await abrirReal(...args);
+    const leerReal = h.read.bind(h);
+    (h as { read: typeof h.read }).read = (async (...rargs: Parameters<typeof h.read>) => {
+      const pos = rargs[3];
+      if (typeof pos === "number" && pos < minOffset) minOffset = pos;
+      const r = await (leerReal as (...x: unknown[]) => Promise<{ bytesRead: number }>)(...rargs);
+      bytesLeidos += r.bytesRead;
+      return r;
+    }) as typeof h.read;
+    return h;
+  });
+
+  let c: Awaited<ReturnType<typeof convCola>>;
+  try {
+    c = await convCola(SID, archivo, 54);
+  } finally {
+    espia.mock.restore();
+  }
+
+  assert.equal(c.parcial, true, "al saltar directo a a-500 no necesita leer el principio del archivo");
+  assert.equal(c.inicio, posLinea, "debe aterrizar exactamente al inicio de la línea de a-500");
+  assert.ok(minOffset > 1_000_000, `leyó desde ${minOffset}: no debió llegar al principio del archivo`);
+  assert.equal(lecturas.completas, 0);
+  // 1 MB de cola + 1 pasada de estanAntes (~8 MB en pedazos de 4 MB) + 1 lectura del salto (~5,5 MB): mucho menos que duplicar en vueltas.
+  assert.ok(bytesLeidos < tam * 1.6, `leyó ${bytesLeidos} de ${tam} bytes: buscó o duplicó varias veces`);
+  olvidarConv();
+  assert.deepEqual(ultimos(c.est), ultimos(await convDe(SID, archivo)));
+});
+
+test("conv-cache: volver muy atrás con la cola ya cargada salta directo sin buscar dos veces", async () => {
+  const base = cadena(1200);
+  writeFileSync(archivo, base);
+  assert.equal((await convCola(SID, archivo, 54)).parcial, true);
+  appendFileSync(archivo, cadena(35, 1000, "a-500"));
+  const tam = statSync(archivo).size;
+  const posUuid = Buffer.from(base).indexOf('"uuid":"a-500"');
+  const posLinea = Buffer.from(base).lastIndexOf(10, posUuid) + 1;
+
+  let bytesLeidos = 0;
+  let minOffset = Infinity;
+  const abrirReal = fsPromises.open.bind(fsPromises);
+  const espia = mock.method(fsPromises, "open", async (...args: Parameters<typeof fsPromises.open>) => {
+    const h = await abrirReal(...args);
+    const leerReal = h.read.bind(h);
+    (h as { read: typeof h.read }).read = (async (...rargs: Parameters<typeof h.read>) => {
+      const pos = rargs[3];
+      if (typeof pos === "number" && pos < minOffset) minOffset = pos;
+      const r = await (leerReal as (...x: unknown[]) => Promise<{ bytesRead: number }>)(...rargs);
+      bytesLeidos += r.bytesRead;
+      return r;
+    }) as typeof h.read;
+    return h;
+  });
+
+  let c: Awaited<ReturnType<typeof convCola>>;
+  try {
+    c = await convCola(SID, archivo, 54);
+  } finally {
+    espia.mock.restore();
+  }
+
+  assert.equal(c.parcial, true);
+  assert.equal(c.inicio, posLinea, "debe aterrizar exactamente al inicio de la línea de a-500");
+  assert.ok(minOffset > 1_000_000);
+  assert.ok(bytesLeidos < tam * 1.6, `leyó ${bytesLeidos} de ${tam} bytes`);
+  olvidarConv();
+  assert.deepEqual(ultimos(c.est), ultimos(await convDe(SID, archivo)));
+});

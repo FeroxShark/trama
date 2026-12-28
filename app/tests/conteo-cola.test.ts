@@ -2,8 +2,9 @@
 // después de la última tienen que ser los de todo el archivo, sin leerlo entero para la primera página.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { registerHooks } from "node:module";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import fsPromises from "node:fs/promises";
+import { registerHooks, syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
@@ -53,4 +54,189 @@ test("abierto por la cola, lo que compactó antes se cuenta aparte y llega compl
   assert.deepEqual([q.parcial, q.conteoPendiente, q.compactaciones, q.dejo], [true, undefined, 10, 47_000]);
   const entera = await lider.conversacionLider({ sid: SID, completa: true });
   assert.deepEqual([entera.compactaciones, entera.dejo], [10, 47_000]);
+});
+
+async function midiendoBytes<T>(fn: () => Promise<T>): Promise<{ res: T; bytes: number }> {
+  let bytes = 0;
+  const abrirReal = fsPromises.open.bind(fsPromises);
+  const original = fsPromises.open;
+  (fsPromises as { open: typeof fsPromises.open }).open = (async (...args: Parameters<typeof fsPromises.open>) => {
+    const h = await abrirReal(...args);
+    const leerReal = h.read.bind(h);
+    (h as { read: typeof h.read }).read = (async (...rargs: Parameters<typeof h.read>) => {
+      const r = await (leerReal as (...x: unknown[]) => Promise<{ bytesRead: number }>)(...rargs);
+      bytes += r.bytesRead;
+      return r;
+    }) as typeof h.read;
+    return h;
+  }) as typeof fsPromises.open;
+  syncBuiltinESMExports(); // sin esto el `import { open }` del código no ve el espía y siempre se medirían 0 bytes
+  try {
+    return { res: await fn(), bytes };
+  } finally {
+    (fsPromises as { open: typeof fsPromises.open }).open = original;
+    syncBuiltinESMExports();
+  }
+}
+
+test("conteo: reabrir tras soltar memoria usa el caché en disco sin releer lo ya contado y sólo guarda números", async () => {
+  const { conteoListo, convConteo, convDe, olvidarConv, rutaCacheConteo } = await import("../electron/conv-cache.ts");
+  const { conteoDe } = await import("../electron/lider-arma.ts");
+  const sid = "5ec0d311-0000-4000-8000-0000000000c1";
+  const f = path.join(carpeta, `${sid}.jsonl`);
+  const ruido = l({ type: "progress", uuid: "p-ruido", data: { detalle: "secreto-no-guardar ".repeat(200) } }) + l({ type: "file-history-snapshot", snapshot: { a: "z".repeat(4_000) } });
+  const base =
+    Array.from({ length: 6 }, (_, i) => ruido + vuelta(i) + compacta(i)).join("") +
+    vuelta(50, 61_000) +
+    Array.from({ length: 200 }, (_, i) => (i % 5 === 0 ? ruido : "") + vuelta(100 + i)).join("");
+  writeFileSync(f, base);
+
+  olvidarConv();
+  const primero = await convConteo(sid, f);
+  assert.deepEqual(primero, { compactaciones: 6, dejo: 61_000 });
+  const entero = conteoDe(await convDe(sid, f));
+  assert.deepEqual(primero, entero);
+
+  // El caché en disco guarda sólo números por ruta, nunca textos ni uuids del transcript.
+  const crudo = readFileSync(rutaCacheConteo(), "utf8");
+  const json = JSON.parse(crudo) as { version: number; entradas: Record<string, Record<string, unknown>> };
+  assert.equal(json.version, 1);
+  const entrada = json.entradas[path.resolve(f)];
+  assert.ok(entrada, "debe quedar guardado en disco por ruta");
+  for (const [k, v] of Object.entries(entrada)) assert.equal(typeof v, "number", `el campo ${k} debe ser número`);
+  for (const prohibido of ["secreto-no-guardar", "p-ruido", "u-100", "c-0"]) {
+    assert.ok(!crudo.includes(prohibido), `el caché no debe guardar "${prohibido}"`);
+  }
+
+  // Soltar memoria (simula >10 min quieto o reinicio): reabrir no lee bytes del transcript.
+  olvidarConv();
+  const listo = await midiendoBytes(() => conteoListo(sid, f));
+  assert.deepEqual(listo.res, { compactaciones: 6, dejo: 61_000 });
+  assert.equal(listo.bytes, 0, "sin cambios no debe leer el archivo");
+
+  olvidarConv();
+  const reabierto = await midiendoBytes(() => convConteo(sid, f));
+  assert.deepEqual(reabierto.res, { compactaciones: 6, dejo: 61_000 });
+  assert.equal(reabierto.bytes, 0, "convConteo sin cambios no debe releer el archivo");
+
+  // Si sólo creció al final, continúa desde donde quedó sin releer el prefijo de varios MB.
+  appendFileSync(f, compacta(6) + vuelta(900, 47_000));
+  olvidarConv();
+  const crecio = await midiendoBytes(() => convConteo(sid, f));
+  assert.deepEqual(crecio.res, { compactaciones: 7, dejo: 47_000 });
+  assert.ok(crecio.bytes < 20_000, `leyó ${crecio.bytes} bytes al crecer un turno: releyó el archivo`);
+});
+
+test("conteo: si el archivo se achica, cambia de inodo o se reescribe, se cuenta de nuevo", async () => {
+  const { convConteo, convDe, olvidarConv } = await import("../electron/conv-cache.ts");
+  const { conteoDe } = await import("../electron/lider-arma.ts");
+  const sid = "5ec0d311-0000-4000-8000-0000000000c2";
+  const f = path.join(carpeta, `${sid}.jsonl`);
+
+  writeFileSync(f, vuelta(1) + compacta(1) + vuelta(2, 30_000) + compacta(2) + vuelta(3, 40_000) + compacta(3) + vuelta(4, 50_000));
+  assert.deepEqual(await convConteo(sid, f), { compactaciones: 3, dejo: 50_000 });
+
+  // Sólo cambia la fecha (touch): conserva la cuenta sin releer todo.
+  const st = statSync(f);
+  utimesSync(f, st.atimeMs / 1000, st.mtimeMs / 1000 + 5);
+  olvidarConv();
+  const tocado = await midiendoBytes(() => convConteo(sid, f));
+  assert.deepEqual(tocado.res, { compactaciones: 3, dejo: 50_000 });
+  assert.ok(tocado.bytes <= 512, `sólo debió comprobar la huella (${tocado.bytes} bytes)`);
+
+  // Se achica (mismo inodo): cuenta de nuevo.
+  writeFileSync(f, vuelta(1) + compacta(1) + vuelta(2, 21_000));
+  olvidarConv();
+  assert.deepEqual(await convConteo(sid, f), conteoDe(await convDe(sid, f)));
+  assert.deepEqual(await convConteo(sid, f), { compactaciones: 1, dejo: 21_000 });
+
+  // Se reescribe en el lugar y queda más grande (mismo inodo, otro contenido): detecta la huella y cuenta de nuevo.
+  writeFileSync(f, Array.from({ length: 10 }, (_, i) => vuelta(20 + i)).join(""));
+  olvidarConv();
+  assert.deepEqual(await convConteo(sid, f), { compactaciones: 0 });
+
+  // Cambia de inodo (reemplazo atómico): cuenta de nuevo aunque crezca.
+  const tmpNuevo = `${f}.nuevo`;
+  writeFileSync(tmpNuevo, Array.from({ length: 12 }, (_, i) => vuelta(40 + i)).join("") + compacta(9) + vuelta(99, 55_000));
+  renameSync(tmpNuevo, f);
+  olvidarConv();
+  assert.deepEqual(await convConteo(sid, f), { compactaciones: 1, dejo: 55_000 });
+});
+
+test("conteo: coincide con la lectura entera en vueltas atrás, bloques del mismo mensaje, sintéticos, sidechain y líneas cortadas", async () => {
+  const { convConteo, convDe, olvidarConv } = await import("../electron/conv-cache.ts");
+  const { conteoDe } = await import("../electron/lider-arma.ts");
+  const sid = "5ec0d311-0000-4000-8000-0000000000c3";
+  const f = path.join(carpeta, `${sid}.jsonl`);
+
+  const comprobar = async (etiqueta: string) => {
+    olvidarConv();
+    const got = await convConteo(sid, f);
+    olvidarConv();
+    const exp = conteoDe(await convDe(sid, f));
+    assert.deepEqual(got, exp, etiqueta);
+    return got;
+  };
+
+  // Orden de claves real (parentUuid/isSidechain/type al principio, uuid al final), ruta con barras invertidas,
+  // compact_boundary en sidechain (ignorado), error sintético tras compactar (ignorado para dejo) y mensaje en 2 partes.
+  writeFileSync(
+    f,
+    [
+      l({ parentUuid: null, isSidechain: false, cwd: "C:\\Proyectos\\demo", type: "user", message: { content: "hola" }, uuid: "u-1" }),
+      l({ parentUuid: "u-1", isSidechain: false, type: "assistant", message: { id: "m-1", model: "m", content: [{ type: "text", text: "ok" }], usage: { input_tokens: 100 } }, uuid: "a-1" }),
+      l({ parentUuid: null, isSidechain: true, type: "system", subtype: "compact_boundary", uuid: "c-side" }),
+      l({ parentUuid: null, isSidechain: false, type: "system", subtype: "compact_boundary", uuid: "c-1" }),
+      l({ parentUuid: "c-1", isSidechain: false, isApiErrorMessage: true, type: "assistant", message: { id: "m-err", model: "<synthetic>", content: [{ type: "text", text: "err" }], usage: { input_tokens: 999 } }, uuid: "a-err" }),
+      l({ parentUuid: "a-err", isSidechain: false, type: "assistant", message: { id: "m-2", model: "m", content: [{ type: "thinking", thinking: "p" }] }, uuid: "a-2a" }),
+      l({ parentUuid: "a-2a", isSidechain: false, type: "assistant", message: { id: "m-2", model: "m", content: [{ type: "text", text: "r" }], usage: { input_tokens: 1_000, cache_read_input_tokens: 40_000 } }, uuid: "a-2b" }),
+    ].join(""),
+  );
+  assert.deepEqual(await comprobar("inicial"), { compactaciones: 1, dejo: 41_000 });
+
+  // Tercer bloque del mismo `mid` (m-2) tras retomar desde disco actualiza `dejo` (con iterations de advisor).
+  appendFileSync(
+    f,
+    l({
+      parentUuid: "a-2b",
+      isSidechain: false,
+      type: "assistant",
+      message: {
+        id: "m-2",
+        model: "m",
+        content: [{ type: "tool_use", id: "t1", name: "Bash", input: {} }],
+        usage: {
+          input_tokens: 90_000,
+          iterations: [
+            { type: "message", input_tokens: 40_000 },
+            { type: "advisor", input_tokens: 20_000 },
+            { type: "message", input_tokens: 30_000, cache_read_input_tokens: 15_000 },
+          ],
+        },
+      },
+      uuid: "a-2c",
+    }),
+  );
+  assert.deepEqual(await comprobar("fusion-mid-advisor"), { compactaciones: 1, dejo: 45_000 });
+
+  // Un `progress` en el medio entre a-2c y u-2 NO cuenta como vuelta atrás.
+  appendFileSync(
+    f,
+    l({ parentUuid: "a-2c", isSidechain: false, type: "progress", data: { paso: 1 }, uuid: "p-1" }) +
+      l({ parentUuid: "p-1", isSidechain: false, type: "user", message: { content: "sigue" }, uuid: "u-2" }) +
+      l({ parentUuid: "u-2", isSidechain: false, type: "assistant", message: { id: "m-3", model: "m", content: [{ type: "text", text: "ya" }], usage: { input_tokens: 88_000 } }, uuid: "a-3" }),
+  );
+  assert.deepEqual(await comprobar("progress-en-medio"), { compactaciones: 1, dejo: 45_000 });
+
+  // Vuelta atrás cruzando lo ya guardado en disco: cuelga de a-1 (antes de c-1) y descarta la compactación.
+  appendFileSync(f, l({ parentUuid: "a-1", isSidechain: false, type: "user", message: { content: "atras" }, uuid: "u-back" }));
+  assert.deepEqual(await comprobar("vuelta-atras-disco"), { compactaciones: 0 });
+
+  // Línea cortada al final + JSON entero sin `\n` + salto que llega después.
+  appendFileSync(f, l({ type: "system", subtype: "compact_boundary", uuid: "c-2" }) + '{"type":"assistant","uuid":"a-sin","message":{"id":"m-sin","content":[{"type":"text","text":"ho');
+  assert.deepEqual(await comprobar("linea-cortada"), { compactaciones: 1 });
+  appendFileSync(f, 'la"}],"usage":{"input_tokens":33000}}}');
+  assert.deepEqual(await comprobar("entera-sin-salto"), { compactaciones: 1, dejo: 33_000 });
+  appendFileSync(f, "\n");
+  assert.deepEqual(await comprobar("salto-despues"), { compactaciones: 1, dejo: 33_000 });
 });

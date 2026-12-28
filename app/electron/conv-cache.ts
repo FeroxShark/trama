@@ -4,7 +4,8 @@
 // rotación, reescritura), se relee entero una vez.
 // Para la primera pantalla (`convCola`), si el archivo es grande y todavía no está entero en memoria, se lee
 // sólo el final en ventanas que crecen hacia atrás hasta reunir los últimos mensajes: nunca el archivo entero.
-import { adelgazarConv, avanzarConv, conteoDe, convNueva, sumarAConv, visibles, type EstadoConv } from "./lider-arma.ts";
+import { contar, estanAntes, puedeContar, type Conteo } from "./conteo-compactaciones.ts";
+import { avanzarConv, convNueva, sumarAConv, visibles, type EstadoConv } from "./lider-arma.ts";
 import { abrirTranscript, type Abierto as Archivo } from "./transcript-zst.ts";
 
 /** Más de esto por lectura: un transcript enorme se lee de a pedazos, sin cargarlo entero. */
@@ -31,9 +32,6 @@ type Cola = Entrada & { inicio: number; peso: number; uuids: Set<string> };
 
 const entradas = new Map<string, Entrada>();
 const colas = new Map<string, Cola>();
-/** De los chats abiertos por la cola, la cuenta de todo el archivo (`convConteo`): sin textos ni fotos, unos cientos de bytes por mensaje. */
-const conteos = new Map<string, Entrada>();
-export const MAX_CONTEOS = 8;
 /** Una lectura por sesión a la vez: dos juntas avanzarían el mismo estado dos veces. */
 const turnos = new Map<string, Promise<unknown>>();
 
@@ -65,54 +63,22 @@ export function convCola(sid: string, archivo: string | null, minMensajes = 60):
   return enTurno(sid, () => avanzarCola(sid, archivo, Math.max(1, minMensajes)));
 }
 
-export type Conteo = { compactaciones: number; dejo?: number };
+export { rutaCacheConteo } from "./conteo-compactaciones.ts";
+export type { Conteo };
 
 /**
- * Cuántas veces compactó `sid` y lo que quedó después de la última, contando el archivo entero (con sus vueltas atrás). Lo recorre de a
- * pedazos sin retener la conversación y en su propio turno: la página que se pide mientras tanto no lo espera. `null`: no se pudo leer.
+ * Cuántas veces compactó `sid` y lo que quedó después de la última, contando el archivo entero (con sus vueltas atrás), en su propio
+ * turno: la página que se pide mientras tanto no lo espera. `null`: no se pudo leer.
  */
-export function convConteo(sid: string, archivo: string): Promise<Conteo | null> {
-  return enTurno(`conteo:${sid}`, async () => {
-    let f: Archivo;
-    try {
-      f = await abrirTranscript(archivo);
-    } catch {
-      soltarConteo(sid);
-      return null;
-    }
-    try {
-      const { size, ino } = await f.stat();
-      let e = conteos.get(sid);
-      if (e && (e.archivo !== archivo || e.ino !== ino || size < e.bytes || !(await igualHuella(f, e)))) e = undefined;
-      e ??= { archivo, ino, bytes: 0, huella: Buffer.alloc(0), est: convNueva() };
-      const est = e.est;
-      if (size > e.bytes) await leerCola(f, e, size, () => adelgazarConv(est));
-      soltarConteo(sid);
-      e.reloj = setTimeout(() => conteos.delete(sid), QUIETA_MS);
-      e.reloj.unref();
-      conteos.set(sid, e);
-      for (const k of conteos.keys()) {
-        if (conteos.size <= MAX_CONTEOS) break;
-        soltarConteo(k);
-      }
-      return conteoDe(est);
-    } catch {
-      soltarConteo(sid);
-      return null;
-    } finally {
-      await f.close().catch(() => {});
-    }
-  });
-}
+export const convConteo = (sid: string, archivo: string): Promise<Conteo | null> => enTurno(`conteo:${sid}`, () => contar(archivo));
 
-/** La cuenta al día si ya se había hecho (sólo lee lo que creció); `null` si todavía no: hay que pedirla con `convConteo`. */
-export const conteoListo = (sid: string, archivo: string): Promise<Conteo | null> => (conteos.has(sid) ? convConteo(sid, archivo) : Promise.resolve(null));
+/** La cuenta al día si ya se había hecho (sólo lee lo que creció); `null` si no: hay que pedirla con `convConteo`. */
+export const conteoListo = (sid: string, archivo: string): Promise<Conteo | null> => enTurno(`conteo:${sid}`, () => contar(archivo, true));
 
 /** Suelta lo recordado: de una sesión (con lo de cada motor, `sid#familia`) o de todas. */
 export function olvidarConv(sid?: string) {
   for (const k of [...entradas.keys()]) if (sid === undefined || k === sid || k.startsWith(`${sid}#`)) soltar(k);
   for (const k of [...colas.keys()]) if (sid === undefined || k === sid || k.startsWith(`${sid}#`)) soltarCola(k);
-  for (const k of [...conteos.keys()]) if (sid === undefined || k === sid || k.startsWith(`${sid}#`)) soltarConteo(k);
 }
 
 /** Cuánto hay retenido: sesiones y bytes de transcript (para los tests). */
@@ -131,12 +97,6 @@ function soltarCola(sid: string) {
   const c = colas.get(sid);
   if (c?.reloj) clearTimeout(c.reloj);
   colas.delete(sid);
-}
-
-function soltarConteo(sid: string) {
-  const c = conteos.get(sid);
-  if (c?.reloj) clearTimeout(c.reloj);
-  conteos.delete(sid);
 }
 
 /** La deja como la más usada, rearma su reloj y suelta las que sobran (por cantidad o por peso). */
@@ -210,16 +170,12 @@ async function avanzarConArchivo(sid: string, archivo: string, f: Archivo): Prom
   return e.est;
 }
 
-/** Filtro barato antes de `JSON.parse`: las líneas sin ninguno de estos tipos las descarta `sumarAConv`. */
-const interesaLinea = (l: string): boolean =>
-  l.includes('"user"') || l.includes('"assistant"') || l.includes('"compact_boundary"') || l.includes('"trama_destrabo"') || l.includes('"queued_command"');
-
 /** Parsea una sola vez las líneas útiles de un tramo completo (terminado en salto de línea). En `uuids` anota las de todas, también las que se saltean. */
 function parsearTramo(texto: string, uuids: Set<string>): any[] {
   const objs: any[] = [];
   for (const l of texto.split("\n")) {
     if (!l) continue;
-    if (!interesaLinea(l)) {
+    if (!puedeContar(l)) {
       const u = /"uuid"\s*:\s*"([^"]+)"/.exec(l)?.[1];
       if (u) uuids.add(u);
       continue;
@@ -246,26 +202,6 @@ function cuelganDeAntes(objs: readonly any[], uuids: ReadonlySet<string>): Set<s
   return r;
 }
 
-/** ¿Alguna de esas líneas está antes del byte `hasta`? Busca los bytes de su `uuid`, sin parsear nada. */
-async function estanAntes(f: Archivo, buscadas: ReadonlySet<string>, hasta: number): Promise<boolean> {
-  const agujas = [...buscadas].map((u) => Buffer.from(`"${u}"`));
-  const margen = Math.max(...agujas.map((a) => a.length)) + 16;
-  const b = Buffer.allocUnsafe(PEDAZO + margen);
-  for (let fin = hasta; fin > 0; ) {
-    const ini = Math.max(0, fin - PEDAZO);
-    // Un poco más allá de `fin`: la que quedó partida entre dos pedazos.
-    const largo = Math.min(hasta, fin + margen) - ini;
-    const { bytesRead } = await f.read(b, 0, largo, ini);
-    const trozo = b.subarray(0, bytesRead);
-    for (const a of agujas) {
-      // Como `uuid` de una línea, no como `parentUuid` de otra.
-      for (let k = trozo.indexOf(a); k >= 0; k = trozo.indexOf(a, k + 1)) if (/"uuid"\s*:\s*$/.test(trozo.toString("latin1", Math.max(0, k - 16), k))) return true;
-    }
-    fin = ini;
-  }
-  return false;
-}
-
 async function avanzarCola(sid: string, archivo: string, minMensajes: number): Promise<{ est: EstadoConv; parcial: boolean; inicio: number }> {
   let f: Archivo;
   try {
@@ -285,6 +221,8 @@ async function avanzarCola(sid: string, archivo: string, minMensajes: number): P
     if (size <= COLA_UMBRAL) {
       return { est: await avanzarConArchivo(sid, archivo, f), parcial: false, inicio: 0 };
     }
+    /** Dónde está lo más viejo de lo que hace falta, si ya se buscó: la ventana salta ahí. */
+    let desde: number | null = null;
     // Si ya tenemos una cola válida con suficientes mensajes, sólo avanzamos lo que creció al final.
     const c = colas.get(sid);
     if (c && c.archivo === archivo && c.ino === ino && size >= c.bytes && (await igualHuella(f, c)) && visibles(c.est.todos).length >= minMensajes) {
@@ -294,7 +232,8 @@ async function avanzarCola(sid: string, archivo: string, minMensajes: number): P
           const nuevos: any[] = [];
           await leerCola(f, c, size, (texto) => void nuevos.push(...parsearTramo(texto, c.uuids)));
           const fuera = cuelganDeAntes(nuevos, c.uuids);
-          sirve = !fuera.size || !(await estanAntes(f, fuera, c.inicio));
+          desde = fuera.size ? await estanAntes(f, fuera, c.inicio) : null;
+          sirve = desde === null;
           c.peso = Math.max(0, c.bytes - c.inicio);
         } catch (err) {
           soltarCola(sid);
@@ -310,7 +249,8 @@ async function avanzarCola(sid: string, archivo: string, minMensajes: number): P
     }
     soltarCola(sid);
     // Leemos sólo desde el final en ventanas crecientes sin releer ni reparsear ningún byte ya leído.
-    let ventana = COLA_INICIAL;
+    // Desde el salto de línea de antes: el primer renglón de una ventana se toma por cortado.
+    let ventana = desde === null ? COLA_INICIAL : size - Math.max(0, desde - 1);
     let inicio = size;
     let sobraInicio: Buffer = Buffer.alloc(0);
     let asentado = false;
@@ -413,8 +353,9 @@ async function avanzarCola(sid: string, archivo: string, minMensajes: number): P
         const fuera = cuelganDeAntes(objs.slice(primera + 1), uuids);
         for (const u of perdidas) fuera.delete(u);
         if (fuera.size) {
-          if (await estanAntes(f, fuera, inicio + sobraInicio.length)) {
-            ventana *= 2;
+          const pos = await estanAntes(f, fuera, inicio + sobraInicio.length);
+          if (pos !== null) {
+            ventana = size - Math.max(0, pos - 1);
             continue;
           }
           for (const u of fuera) perdidas.add(u);
