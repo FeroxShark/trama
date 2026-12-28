@@ -152,17 +152,34 @@ try {
     ok(await app.hasta("el comando", () => document.querySelector(".hp .ll-cmd")?.textContent.includes("npm run cosa")), `${vista}: al tocar el paso se ve el comando`);
     ok(!(await app.cortados()).length, `${vista}: ningún texto cortado corriendo`);
 
-    // Terminar leyendo arriba: espera a que vuelva; abajo queda un renglón.
-    await app.en(() => (document.querySelector(".conv-zona").scrollTop -= 700));
-    await espera(200);
-    await app.en(() => window.__turno({ tipo: "estado", ocupado: false, vivo: true }));
-    await espera(400);
-    e = await app.estado();
-    ok(!e.fin && e.pildora === "Terminó", `${vista}: termina mientras se lee y el hilo no se junta todavía («${e.pildora}»)`);
-    await app.en(() => document.querySelector(".hp-nuevos").click());
-    await espera(600);
-    e = await app.estado();
-    ok(e.fin > 0 && e.fin <= (vista === "pc" ? 56 : 130) && !e.filas && !e.pildora && !e.anims, `${vista}: terminado queda un renglón de ${e.fin} px`);
+    // Terminar leyendo arriba, a cualquier distancia: lo que se mira no se mueve, sale «Terminó» y el hilo se junta al volver.
+    for (const lejos of [100, 200, 400, 700]) {
+      await app.cargar("5");
+      await app.en(() => {
+        document.querySelector(".conv").style.paddingTop = "1500px";
+        const z = document.querySelector(".conv-zona");
+        z.scrollTop = z.scrollHeight;
+      });
+      await espera(150);
+      await app.en((lejos) => (document.querySelector(".conv-zona").scrollTop -= lejos), lejos);
+      await espera(200);
+      await app.paso();
+      await espera(500);
+      // Se marca lo que está a la vista arriba de todo y lo primero del hilo: ninguno de los dos se puede correr.
+      // El scroll y dónde cae en pantalla el pedido (está arriba del hilo: si se corre, se corrió todo).
+      const mirado = () => app.en(() => `${Math.round(document.querySelector(".conv > .yo").getBoundingClientRect().top)} @${Math.round(document.querySelector(".conv-zona").scrollTop)}`);
+      const antes = await mirado();
+      // Como en la app: termina el turno y la escena del logo se va, así que la zona crece; además se relee la conversación.
+      await app.en(() => (window.__turno({ tipo: "estado", ocupado: false, vivo: true }), window.__trabaja?.(null)));
+      await espera(900);
+      e = await app.estado();
+      const despues = await mirado();
+      ok(despues === antes && !e.fin && e.pildora === "Terminó", `${vista}: termina leyendo ${lejos} px arriba, nada se mueve (${antes} → ${despues}), «${e.pildora}», falta ${e.falta}`);
+      await app.en(() => document.querySelector(".hp-nuevos")?.click());
+      await espera(600);
+      e = await app.estado();
+      ok(e.fin > 0 && e.fin <= (vista === "pc" ? 56 : 130) && !e.filas && !e.pildora && !e.anims && e.falta < 8, `${vista}: de ${lejos} px, al volver queda un renglón de ${e.fin} px, abajo (falta ${e.falta}${e.fin ? "" : ` ${JSON.stringify(e)}`})`);
+    }
 
     await app.cargar("60-terminado");
     e = await app.estado();
@@ -172,7 +189,7 @@ try {
     await espera(200);
     e = await app.estado();
     const alto = await app.en(() => Math.round(document.querySelector(".hp-todo").getBoundingClientRect().height));
-    ok(e.filas >= 40 && alto <= 420 && !e.nuevas && !e.infinitas, `${vista}: abierto muestra la lista entera (${e.filas} nudos) con scroll propio (${alto} px)`);
+    ok(e.filas >= 40 && alto <= 420 && !e.nuevas && !e.infinitas, `${vista}: abierto muestra la lista entera (${e.filas} nudos) con scroll propio (${alto} px) ${JSON.stringify(e)}`);
     ok(!(await app.cortados()).length, `${vista}: ningún texto cortado en la lista`);
   }
 

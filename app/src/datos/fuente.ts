@@ -1934,7 +1934,14 @@ function escenaCola(sid: string, ev: (e: EventoLider) => void) {
 
 /** Captura `lider-pasos` corriendo: el líder está trabajando (lo que ya terminó está en la charla). */
 export function escenaPasos(sid: string) {
-  const ev = (e: EventoLider) => (escenaEmitida.push([sid, e]), emitir(sid, e));
+  // Lo que llega queda además en la charla, como en el transcript de verdad: al terminar el turno se relee y los pasos siguen ahí.
+  const ev = (e: EventoLider) => {
+    const c = charla(sid);
+    if (e.tipo === "mensaje") c.push({ i: c.length, rol: "assistant", texto: e.texto, herramientas: e.herramientas, det: e.det, ts: new Date().toISOString(), modelo: e.modelo });
+    if (e.tipo === "resultado") for (const m of c) for (const d of m.det ?? []) if (d.id === e.id) d.resultado = { texto: e.texto, error: e.error };
+    escenaEmitida.push([sid, e]);
+    emitir(sid, e);
+  };
   ev({ tipo: "estado", ocupado: true, vivo: true });
   // scripts/prueba-pasos.mjs hace llegar pasos por los mismos oyentes que el stream de verdad.
   (globalThis as { __turno?: (e: EventoLider) => void }).__turno = ev;

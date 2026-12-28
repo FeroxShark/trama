@@ -40,6 +40,11 @@ test("leyendo más arriba no se junta nada: lo nuevo se suma abajo y se cuenta",
   assert.equal(nuevosDesde(nudos, null), 0);
 });
 
+test("releída más corta que el corte de cuando subió, igual se ven los últimos", () => {
+  const nudos = nudosDe(turno(...Array.from({ length: 5 }, (_, i) => uso(i))), { clave: "k" });
+  assert.equal(vista(nudos, 7).visibles.length, A_LA_VISTA);
+});
+
 test("se anima sólo lo que termina mientras se lo mira, una vez", () => {
   const vistos = new Set(["visto"]);
   assert.equal(seAnima("a", { montado: true, mirando: true, vistos }), true);

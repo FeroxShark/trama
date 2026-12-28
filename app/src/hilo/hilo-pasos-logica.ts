@@ -52,7 +52,8 @@ export const fallados = (nudos: Nudo[]) => nudos.reduce((s, x) => s + x.g.todos.
  * empezaba la vista cuando subió) no se junta nada: lo nuevo se agrega abajo y nada de lo que está mirando cambia de lugar.
  */
 export function vista(nudos: Nudo[], desde: number | null): { antes: Nudo[]; visibles: Nudo[] } {
-  const corte = Math.min(desde ?? corteDe(nudos.length), nudos.length);
+  // Si la conversación se releyó y quedó más corta que ese corte, se ven los últimos: nunca un hilo vacío.
+  const corte = desde === null || desde >= nudos.length ? corteDe(nudos.length) : desde;
   return { antes: nudos.slice(0, corte), visibles: nudos.slice(corte) };
 }
 

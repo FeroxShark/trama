@@ -14,6 +14,9 @@ export function useSeguir(zona: RefObject<HTMLElement | null>): Seguidor {
     const z = zona.current;
     const adentro = z?.firstElementChild;
     if (!z || !adentro) return;
+    // El chat puede sostener el lugar de quien lee (src/hilo/seguir.ts); en las listas de adentro no hace falta.
+    if (adentro instanceof HTMLElement && adentro.classList.contains("conv"))
+      seg.piso = { poner: (px) => void (adentro.style.minHeight = `${adentro.offsetHeight + px}px`), sacar: () => void (adentro.style.minHeight = "") };
     const mover = () => alScroll(z, seg);
     z.addEventListener("scroll", mover, { passive: true });
     const ro = new ResizeObserver(() => seguir(z, seg));

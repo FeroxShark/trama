@@ -75,14 +75,17 @@ function useLeyendo(ref: RefObject<HTMLElement | null>, activo: boolean): boolea
     const z = activo ? ref.current?.closest<HTMLElement>(".conv-zona") : null;
     if (!z) return;
     const s = seguidor();
+    // Sólo mira: con este piso de mentira, que el navegador lo suba solo no cuenta como haber vuelto abajo (el lugar lo sostiene el chat).
+    s.piso = { poner: () => {}, sacar: () => {} };
     anotar(z, s);
     setLeyendo(!s.pegado);
     const mover = () => {
       alScroll(z, s);
       setLeyendo(!s.pegado);
     };
-    z.addEventListener("scroll", mover, { passive: true });
-    return () => z.removeEventListener("scroll", mover);
+    // En captura: ve el lugar antes de que el chat saque su piso y lo corra.
+    z.addEventListener("scroll", mover, { passive: true, capture: true });
+    return () => z.removeEventListener("scroll", mover, { capture: true });
   }, [ref, activo]);
   return activo && leyendo;
 }
@@ -91,7 +94,6 @@ function useLeyendo(ref: RefObject<HTMLElement | null>, activo: boolean): boolea
 function Fila({ nudo, montado, mirando, estado, abierta: deEntrada }: { nudo: Nudo; montado: boolean; mirando: boolean; estado?: "vivo" | "fin"; abierta: boolean }) {
   const [nuevo, setNuevo] = useState(() => seAnima(nudo.id, { montado, mirando, vistos }) && !sinMovimiento());
   const [abierta, setAbierta] = useState(deEntrada);
-  useEffect(() => void vistos.add(nudo.id), [nudo.id]);
   const { uso, todos } = nudo.g;
   const frase = mayuscula(decir(dichoDeUso(uso), "v"));
   const imagenes = todos.flatMap((u) => u.det?.resultado?.imagenes ?? []);
@@ -174,6 +176,10 @@ export const HiloPasos = memo(function HiloPasos({ pasos, pens = [], corre, vivo
 
   const montado = useRef(false);
   useEffect(() => void (montado.current = true), []);
+  // Todo lo que el hilo ya tiene queda visto, esté dibujado o no: abrir la lista no anima los pasos que estaban juntados.
+  useEffect(() => {
+    for (const n of nudos) vistos.add(n.id);
+  });
   const mirando = !leyendo && (typeof document === "undefined" || document.visibilityState !== "hidden");
 
   useEffect(() => {

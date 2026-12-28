@@ -237,3 +237,124 @@ test("un chat tapado por un panel no pide páginas solo: mide 0 × 0 y parecerí
   assert.equal(noLlena({ scrollTop: 0, scrollHeight: 700, clientHeight: 600 }, 400), true);
   assert.equal(noLlena({ scrollTop: 0, scrollHeight: 5000, clientHeight: 600 }, 400), false);
 });
+
+/** El chat con piso: `alto` es el contenido; el navegador no deja pasar del final. */
+function chat(alto: number, vista = 400) {
+  let top = 0;
+  let base = alto;
+  let piso = 0;
+  const z = {
+    clientHeight: vista,
+    get scrollHeight() {
+      return Math.max(base, piso);
+    },
+    set scrollHeight(n: number) {
+      base = n;
+    },
+    get scrollTop() {
+      return Math.min(top, Math.max(0, this.scrollHeight - this.clientHeight));
+    },
+    set scrollTop(n: number) {
+      top = Math.max(0, Math.min(n, this.scrollHeight - this.clientHeight));
+    },
+  };
+  const s = seguidor();
+  s.piso = { poner: (px) => (piso = z.scrollHeight + px), sacar: () => (piso = 0) };
+  /** Lo que hace el navegador al achicarse lo de abajo o crecer la zona: corre el scroll y se queda así. */
+  const recortar = () => (top = z.scrollTop);
+  const leer = (px: number) => {
+    bajar(z, s);
+    z.scrollTop -= px;
+    alScroll(z, s);
+    assert.equal(s.pegado, false);
+    return z.scrollTop;
+  };
+  return { z, s, recortar, leer };
+}
+
+test("leyendo arriba, que lo de abajo se achique no corre lo que se mira ni lo da por vuelto al final", () => {
+  for (const [lejos, menos] of [[100, 250], [200, 250], [400, 500]] as const) {
+    const { z, s, recortar, leer } = chat(2000);
+    const lugar = leer(lejos);
+    z.scrollHeight = 2000 - menos;
+    recortar();
+    alScroll(z, s); // el `scroll` del navegador llega antes que el observador
+    seguir(z, s);
+    assert.equal(z.scrollTop, lugar, `a ${lejos} px`);
+    assert.equal(s.pegado, false);
+  }
+});
+
+test("leyendo arriba, que la zona crezca (se va la escena) tampoco corre nada", () => {
+  const { z, s, recortar, leer } = chat(2000);
+  const lugar = leer(100);
+  z.clientHeight = 600;
+  recortar();
+  seguir(z, s);
+  anclarFondo(z, s, 400);
+  alScroll(z, s);
+  assert.equal(z.scrollTop, lugar);
+  assert.equal(s.pegado, false);
+});
+
+test("se va la escena y en el mismo cuadro llega algo abajo: igual no se corre", () => {
+  const { z, s, recortar, leer } = chat(2000);
+  const lugar = leer(100);
+  z.clientHeight = 550;
+  recortar();
+  z.scrollHeight = 2040;
+  alScroll(z, s);
+  seguir(z, s);
+  assert.equal(z.scrollTop, lugar);
+  assert.equal(s.pegado, false);
+});
+
+test("la escena se va animada, de a poco: no se lo arrastra ni se lo da por vuelto", () => {
+  const { z, s, recortar, leer } = chat(2000);
+  const lugar = leer(100);
+  for (let alto = 403; alto <= 640; alto += 3) {
+    const antes = z.clientHeight;
+    z.clientHeight = alto;
+    recortar();
+    alScroll(z, s);
+    seguir(z, s);
+    anclarFondo(z, s, antes);
+    assert.equal(z.scrollTop, lugar, `con la zona en ${alto}`);
+    assert.equal(s.pegado, false);
+  }
+});
+
+test("si el final se le arrima solo, le queda un margen para bajar", () => {
+  const { z, s, leer } = chat(2000);
+  const lugar = leer(100);
+  z.clientHeight = 498;
+  seguir(z, s);
+  assert.equal(z.scrollTop, lugar);
+  assert.equal(s.pegado, false);
+  z.scrollTop = z.scrollHeight;
+  assert.ok(z.scrollTop > lugar);
+  alScroll(z, s);
+  assert.equal(s.pegado, true);
+});
+
+test("al volver abajo se saca el piso y sigue el fondo", () => {
+  const { z, s, recortar, leer } = chat(2000);
+  leer(200);
+  z.scrollHeight = 1700;
+  recortar();
+  seguir(z, s);
+  z.scrollTop = z.scrollHeight;
+  alScroll(z, s);
+  assert.equal(s.pegado, true);
+  assert.equal(z.scrollHeight, 1700);
+  assert.equal(z.scrollTop, 1300);
+});
+
+test("si falta más de una pantalla es otra conversación: no queda un hueco", () => {
+  const { z, s, recortar, leer } = chat(3000);
+  leer(200);
+  z.scrollHeight = 900;
+  recortar();
+  seguir(z, s);
+  assert.equal(z.scrollHeight, 900);
+});
