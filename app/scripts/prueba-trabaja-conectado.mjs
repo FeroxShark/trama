@@ -101,7 +101,8 @@ async function abrirApp({ idioma = "es", tam = "1514 842", escala = "1.25", esce
       if (v) return v;
       await espera(50);
     }
-    throw new Error(`no llegó: ${que}`);
+    await foto("falla").catch(() => {});
+    throw new Error(`no llegó: ${que} · ${await en(() => JSON.stringify({ lt: document.querySelector(".compo .lt")?.outerHTML.slice(0, 600), msgs: document.querySelector(".conv")?.innerText.slice(-600), ls: Object.keys(localStorage) }))}`);
   };
   await cdp("Page.enable");
   await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("trama.guias", JSON.stringify({ off: true, vistas: {} }))` });
@@ -269,6 +270,14 @@ async function correrVista({ idioma, celu, grabarGif = false }) {
     // 3. Persistencia al reabrir el chat (recarga de la ventana).
     if (idioma === "es") {
       await a.cdp("Page.reload");
+      await espera(800);
+      // El chat queda dentro de un proyecto plegado de la barra: se despliegan hasta encontrarlo.
+      await a.hasta("chat en el menú del proyecto", () => {
+        const elegir = [...document.querySelectorAll("button, [role='menuitem'], [role='button']")].find((x) => /^\s*escena completa/i.test(x.textContent ?? ""));
+        if (elegir) return elegir.click(), true;
+        [...document.querySelectorAll("button")].find((x) => /^fe\s*(ferox|demo-tienda)/i.test(x.textContent ?? ""))?.click();
+        return false;
+      });
       await a.hasta("listo tras recargar", () => document.querySelector('.lt[data-estado="termino"] .lt-medallon'));
       await espera(300);
       const tras = await a.medir();
@@ -324,6 +333,8 @@ async function correrVista({ idioma, celu, grabarGif = false }) {
 
       // Sin foco: ninguna animación infinita corriendo.
       await a.cdp("Emulation.setFocusEmulationEnabled", { enabled: false });
+      // Sin ventana a la vista, apagar el foco emulado no dispara `blur`: se manda el que mandaría el sistema.
+      await a.en(() => window.dispatchEvent(new Event("blur")));
       await espera(300);
       const sinFoco = await a.en(() => ({
         marca: document.documentElement.hasAttribute("data-sin-foco"),
