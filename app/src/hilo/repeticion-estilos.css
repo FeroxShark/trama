@@ -64,6 +64,10 @@
   animation: rep-entra var(--t-smooth);
 }
 
+.rep[data-bajo] {
+  height: min(24rem, 100%);
+}
+
 /* Arriba: la barra por tramos, con su nombre si entran, y la cruz. */
 .rep-cab {
   display: flex;
@@ -576,6 +580,9 @@
   }
   .rep {
     height: min(31rem, 100%);
+  }
+  .rep[data-bajo] {
+    height: min(27rem, 100%);
   }
   .rep-pie {
     flex-direction: column;

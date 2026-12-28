@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Herramienta } from "../src/datos/contrato.ts";
-import { antesYAhora, cuentasDePruebas, hayRepeticion, MAX_MOMENTOS, momentosDe, duraciones, primeraOracion, TOTAL_MS, type Actividad, type Cierre } from "../src/hilo/repeticion-logica.ts";
+import { antesYAhora, cuentasDePruebas, hayRepeticion, lineasCambiadas, MAX_MOMENTOS, momentosDe, duraciones, primeraOracion, TOTAL_MS, type Actividad, type Cierre } from "../src/hilo/repeticion-logica.ts";
 
 let id = 0;
 const paso = (nombre: string, entrada: Record<string, unknown>, texto = "ok", error = false, imagenes?: { tipo: string; datos: string }[]): Herramienta => ({
@@ -123,4 +123,31 @@ test("antes y ahora: sólo con dos miradas distintas a una imagen del mismo nomb
 test("la primera oración de la respuesta, sin marcas", () => {
   assert.equal(primeraOracion("## Resumen:\n\n- **Listo** el `botón`. Falta probar."), "Listo el botón.");
   assert.equal(primeraOracion(""), "");
+});
+
+test("líneas puestas y sacadas: sólo si la edición llegó entera", () => {
+  const editar = (entrada: Record<string, unknown>, nombre = "Edit") => lineasCambiadas(paso(nombre, { file_path: "/p/a.ts", ...entrada }));
+  assert.deepEqual(editar({ old_string: "x\ny\nz", new_string: "x\ny2\ny3\nz" }), { mas: 2, menos: 1 });
+  assert.deepEqual(editar({ edits: [{ old_string: "a", new_string: "b" }, { old_string: "", new_string: "c\nd" }] }, "MultiEdit"), { mas: 3, menos: 1 });
+  assert.equal(editar({ content: "uno\ndos" }, "Write"), null, "escribir entero: no se sabe qué sacó");
+  assert.equal(editar({ old_string: "a", new_string: "b", replace_all: true }), null);
+  assert.equal(editar({ old_string: "a".repeat(2000), new_string: "b" }), null, "llegó recortada");
+  assert.equal(lineasCambiadas({ ...cambiar("/p/a.ts"), cortado: true }), null);
+});
+
+test("un archivo por ficha; si de una edición no se sabe, ese archivo no lleva cifras", () => {
+  const ms = momentosDe([cambiar("/p/a.ts"), cambiar("/p/a.ts"), cambiar("/p/b.ts"), paso("Write", { file_path: "/p/b.ts", content: "x" })]);
+  assert.deepEqual((ms[0] as Actividad).fichas, [{ nombre: "a.ts", mas: 2, menos: 2 }, { nombre: "b.ts" }]);
+  assert.equal((ms[0] as Actividad).n, 2);
+});
+
+test("lo mirado lleva su imagen, y «cómo quedó» sólo la que miró después del último cambio", () => {
+  const antes = momentosDe([foto("/c/caja.png", "AAA"), cambiar("/p/a.ts")]);
+  assert.deepEqual((antes[0] as Actividad).fichas, [{ nombre: "caja.png", imagen: { tipo: "image/png", datos: "AAA" } }]);
+  assert.equal((antes.at(-1) as Cierre).imagen, undefined);
+  const despues = momentosDe([cambiar("/p/a.ts"), foto("/c/caja.png", "BBB")]);
+  assert.deepEqual((despues.at(-1) as Cierre).imagen, { nombre: "caja.png", imagen: { tipo: "image/png", datos: "BBB" } });
+  assert.equal((momentosDe([foto("/c/caja.png", "AAA")]).at(-1) as Cierre).imagen, undefined, "sin cambios no hay cómo quedó");
+  const pendiente = momentosDe([cambiar("/p/a.ts"), foto("/c/caja.png", "")]);
+  assert.equal((pendiente.at(-1) as Cierre).imagen, undefined, "sin datos, sólo el nombre");
 });

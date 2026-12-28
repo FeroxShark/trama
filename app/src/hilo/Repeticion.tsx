@@ -373,6 +373,14 @@ function Narra({ m, modelo, quieta, parada }: { m: Momento; modelo: string | nul
   );
 }
 
+/** Si nada del turno pide lugar (ni imágenes, ni más de dos filas de papeles, ni más de tres de tildes), la tarjeta es más baja. */
+function bajo(m: Momento): boolean {
+  if (m.tipo === "comparo") return false;
+  if (m.tipo === "quedo") return !m.imagen;
+  if (m.tipo === "probo") return !m.cuentas || m.cuentas.pasaron + m.cuentas.fallaron <= 12 || m.cuentas.pasaron + m.cuentas.fallaron > TILDES;
+  return m.fichas ? m.fichas.length <= 6 && !m.fichas.some((f) => f.imagen) : m.cosas.length <= 4;
+}
+
 const frenar = (e: SyntheticEvent) => e.stopPropagation();
 
 /** Un botón redondo de la fila de abajo (o la cruz): sólo el ícono, con su nombre para quien lo escucha. */
@@ -445,6 +453,7 @@ function Capa({ datos, alCerrar }: { datos: Datos; alCerrar: () => void }) {
         ref={caja}
         className="rep"
         data-donde={k + 1}
+        data-bajo={momentos.every(bajo) ? "" : undefined}
         data-pausa={pausa ? "" : undefined}
         role="dialog"
         aria-modal="true"
