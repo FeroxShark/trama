@@ -465,7 +465,7 @@ function Capa({ datos, alCerrar }: { datos: Datos; alCerrar: () => void }) {
                       <i ref={i === k ? barra : undefined} />
                     </span>
                     {conNombres ? (
-                      <span className="rep-nombre-tramo">
+                      <span className="rep-nombre-tramo" data-largo={x.tipo === "comparo" ? "" : undefined}>
                         <I size={13} strokeWidth={2.2} />
                         {nombre}
                       </span>

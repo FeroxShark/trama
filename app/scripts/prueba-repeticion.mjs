@@ -155,7 +155,7 @@ const leer = () => {
   const d = document.querySelector(".rep");
   if (!d) return null;
   const e = d.querySelector(".rep-escena");
-  const textos = [...d.querySelectorAll("p, li, small, figcaption, .rep-donde, .rep-cual span, .rep-nombre-tramo, .rep-cifra span")].filter((x) => !x.closest(".rep-vuela"));
+  const textos = [...d.querySelectorAll("p, li, small, figcaption, .rep-donde, .rep-cual span, .rep-nombre-tramo, .rep-cifra span")].filter((x) => !x.closest(".rep-vuela") && !x.classList.contains("rep-oculto"));
   const narra = d.querySelector(".rep-narra");
   const logo = d.querySelector(".rep-logo .lt-logo");
   const cuenta = (s) => e.querySelectorAll(s).length;
@@ -174,7 +174,8 @@ const leer = () => {
     tildes: cuenta(".rep-tildes svg"),
     grande: e.querySelector(".rep-grande")?.hasAttribute("data-mal") ?? null,
     cortados: textos.filter((x) => x.clientWidth && (x.scrollWidth > x.clientWidth + 1 || getComputedStyle(x).textOverflow === "ellipsis")).map((x) => x.textContent),
-    afuera: e.scrollHeight - e.clientHeight,
+    // Por el lugar de cada parte (`offsetTop` no cuenta los vuelos, que son `transform`).
+    afuera: e.lastElementChild.offsetTop + e.lastElementChild.offsetHeight - e.firstElementChild.offsetTop - e.clientHeight,
     alto: Math.round(d.getBoundingClientRect().height),
     dentro: d.getBoundingClientRect().left >= 0 && d.getBoundingClientRect().right <= innerWidth && d.getBoundingClientRect().bottom <= innerHeight,
     foco: d.contains(document.activeElement),

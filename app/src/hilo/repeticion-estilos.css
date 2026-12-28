@@ -122,9 +122,14 @@
 .rep-nombre-tramo svg {
   flex: none;
 }
-/* Tramo angosto: queda el nombre solo. */
-@container (max-width: 5.75rem) {
+/* Tramo angosto: queda el nombre solo («Antes/ahora», que es largo, antes que los demás). */
+@container (max-width: 4rem) {
   .rep-nombre-tramo svg {
+    display: none;
+  }
+}
+@container (max-width: 5.75rem) {
+  .rep-nombre-tramo[data-largo] svg {
     display: none;
   }
 }
@@ -134,10 +139,9 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* El cuadro: lo del momento, centrado. */
+/* El cuadro: lo del momento, centrado. Sin recortar: los papeles salen del logo, que está fuera de él. */
 .rep-escena {
   display: flex;
-  overflow: auto;
   min-height: 0;
   flex: 1;
   flex-direction: column;
@@ -612,6 +616,13 @@ div.rep-vuela .rep-borde {
   .rep-narra {
     min-height: 2.75rem;
     flex: none;
+  }
+}
+
+/* Pantalla muy baja (el celular acostado): el cuadro se desplaza. */
+@media (max-height: 34rem) {
+  .rep-escena {
+    overflow: auto;
   }
 }
 
