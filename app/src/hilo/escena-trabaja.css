@@ -1056,12 +1056,23 @@ div.lt-pieza > .lt-como > span {
     display: none;
   }
 }
+/* Si el nombre no entra al lado de la frase, baja de renglón; ahí se recorta él. La frase nunca. */
 .lt-post-sub {
-  overflow: hidden;
+  display: flex;
   min-width: 0;
+  flex-wrap: wrap;
+  column-gap: var(--esp-1);
   color: var(--texto-3);
   font-size: var(--letra-5);
   line-height: 1.35;
+}
+.lt-post-sub > span {
+  min-width: 0;
+}
+.lt-post .lt-post-que {
+  overflow: hidden;
+  cursor: pointer;
+  pointer-events: auto;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

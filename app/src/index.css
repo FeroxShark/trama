@@ -7402,15 +7402,19 @@ button.mcx-main:hover {
   flex-shrink: 0;
 }
 
-/* En el celular el panel de conectores se desplaza por dentro: debajo de la caja, lo que sobraba quedaba cortado. */
-@media (max-width: 35rem) {
-  .mcp-panel {
-    min-height: 0;
-    overflow-y: auto;
-  }
-  .mcp-panel > * {
-    flex-shrink: 0;
-  }
+/* El panel de conectores mide lo que queda debajo de la caja y se desplaza por dentro: lo que sobraba quedaba fuera de la pantalla. */
+.hilo > .caja-zona:has(> .mcp-panel) {
+  display: flex;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+}
+.mcp-panel {
+  min-height: 0;
+  overflow-y: auto;
+}
+.mcp-panel > * {
+  flex-shrink: 0;
 }
 
 /* Un mensaje de otra sesión o de otro chat: su texto a la vista, debajo de la etiqueta. */

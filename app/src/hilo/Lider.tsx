@@ -2355,6 +2355,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             deEntrada={deEntrada}
             alDetalle={puedeDetalleEscena ? () => setDetalleEscena((v) => !v) : undefined}
             detalleAbierto={detalleEscena}
+            recogida={mcpAbierto}
           />
         ) : null}
         <Techo

@@ -627,6 +627,20 @@ function subSigueDe(d: Trabajando): string {
   return t("trabaja.noEsperes");
 }
 
+/** Debajo de «Falta N»: la frase va siempre entera; el nombre del trabajo es un dato, va aparte y es lo que se recorta. */
+function SubSigue({ d, alTocar }: { d: Trabajando; alTocar: () => void }) {
+  if (d.sigueCuando || !d.que) return <p className="lt-post-sub">{subSigueDe(d)}</p>;
+  return (
+    <p className="lt-post-sub">
+      <span>{t("trabaja.noEsperes")} ·</span>
+      {/* Recibe el mouse para mostrar su globo: tocarlo pliega, como el resto del panel. */}
+      <span className="lt-post-que" title={d.que} onClick={alTocar}>
+        {d.que}
+      </span>
+    </p>
+  );
+}
+
 /** Lo que va debajo del título en cada estado mientras trabaja. Sin datos, nada: el logo y el título solos. */
 function Escena({ d, m }: { d: Trabajando; m: Medidas }) {
   switch (d.estado) {
@@ -791,6 +805,7 @@ function PanelPost({
   modelo,
   angosto,
   conTeclado,
+  fija,
   plegado,
   morph,
   alternar,
@@ -800,6 +815,8 @@ function PanelPost({
   modelo: string;
   angosto: boolean;
   conTeclado: boolean;
+  /** Plegada a la fuerza (teclado o panel abierto): no se toca. */
+  fija: boolean;
   plegado: boolean;
   morph: boolean;
   alternar: () => void;
@@ -813,7 +830,7 @@ function PanelPost({
   const pregunta = d.estado === "esperando" ? juntar(d.renglones) || d.que || "" : "";
   const titulo = d.estado === "termino" ? t("trabaja.listoTodo") : d.estado === "sigue" ? tituloSigueDe(d) : t("trabaja.esperando");
   const resumenVoz = d.estado === "termino" ? [titulo, ...hechos].join(". ") : d.estado === "sigue" ? `${titulo}. ${subSigueDe(d)}` : [titulo, pregunta].filter(Boolean).join(": ");
-  const sePliega = !conTeclado;
+  const sePliega = !fija;
 
   if (plegado) {
     return (
@@ -888,7 +905,7 @@ function PanelPost({
               ))}
             </ul>
           ) : null}
-          {d.estado === "sigue" ? <p className="lt-post-sub">{subSigueDe(d)}</p> : null}
+          {d.estado === "sigue" ? <SubSigue d={d} alTocar={alternar} /> : null}
           {d.estado === "esperando" && (pregunta || d.opciones?.length) ? (
             <div className="lt-dec" data-con-ops={d.opciones?.length ? "" : undefined}>
               {pregunta ? <p className="lt-dec-preg">{pregunta}</p> : null}
@@ -921,6 +938,8 @@ type Props = {
   /** Abre o cierra el detalle del techo (pasos, comando entero, tokens, Parar) cuando no hay workers ni fondo propios. */
   alDetalle?: () => void;
   detalleAbierto?: boolean;
+  /** Hay un panel abierto junto a la caja (conectores): la escena queda en su renglón para no sacarle alto. */
+  recogida?: boolean;
 };
 
 /** `datos` en null: no hay turno y el panel no está. Al aparecer y al irse crece y se pliega para arriba: la caja no se mueve. */
@@ -949,7 +968,7 @@ export function LogoTrabaja({ datos, ...p }: Omit<Props, "datos"> & { datos: Tra
 const PLIEGUE_S = 0.2;
 const SUAVE: [number, number, number, number] = [0.2, 0, 0, 1];
 
-function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetalle, detalleAbierto = false }: Props) {
+function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetalle, detalleAbierto = false, recogida = false }: Props) {
   useIdioma();
   const id = useId();
   const angosto = useAngosto();
@@ -966,7 +985,7 @@ function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetal
   const [plegadoPost, setPlegadoPost] = useState(false);
   const [abierto, setAbierto] = useState(false);
   const [cola, setCola] = useState(() => colaInicial(datos, performance.now()));
-  const [fase, setFase] = useState<Fase>(() => faseInicial(datos.estado, leerPlegada() || conTeclado, deEntrada));
+  const [fase, setFase] = useState<Fase>(() => faseInicial(datos.estado, leerPlegada() || conTeclado || recogida, deEntrada));
   const [vuelo, setVuelo] = useState<Vuelo | null>(null);
   const vioTrabajar = useRef(esTrabajando(datos.estado));
 
@@ -983,8 +1002,9 @@ function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetal
   const filas = filasDe(talle, abierto, entran);
   const m: Medidas = { angosto, px, lh, tam: talle.logo * px, filas, alto: filas * lh };
 
-  const plegada = elegida || conTeclado;
-  const sePliega = !conTeclado;
+  const fija = conTeclado || recogida;
+  const plegada = elegida || fija;
+  const sePliega = !fija;
   const alternar = () => {
     guardarPlegada(!elegida);
     setElegida(!elegida);
@@ -1062,7 +1082,7 @@ function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetal
   }, [post, plegada]);
 
   // Plegada por elección o por el teclado, o en un estado post-turno, el logo vuelve a la caja.
-  const sinEscena = elegida || conTeclado;
+  const sinEscena = elegida || fija;
   useEffect(() => setFase((f) => alCambiar(f, post, sinEscena)), [post, sinEscena]);
 
   // Cada tramo del viaje. Depende sólo de la fase, así volver a correrlo no lo deja a mitad de camino.
@@ -1122,7 +1142,8 @@ function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetal
           modelo={modelo}
           angosto={angosto}
           conTeclado={conTeclado}
-          plegado={plegadoPost || conTeclado}
+          fija={fija}
+          plegado={plegadoPost || fija}
           morph={vioTrabajar.current && !deEntrada}
           alternar={() => setPlegadoPost((v) => !v)}
           alElegirOpcion={alElegirOpcion}
