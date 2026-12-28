@@ -9,7 +9,7 @@ import { motion } from "motion/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { t as tr } from "../i18n";
 import { soloCierra } from "../toque-afuera";
-import { esAngosto, useAtrasMenu } from "../angosto";
+import { esAngosto, esTactil, useAtrasMenu } from "../angosto";
 import { filtrarItemsMenu } from "./menu-logica";
 
 export type ItemMenu = {
@@ -113,7 +113,10 @@ export function Menu({ x, y, items, nivel, alCerrar, alVolver, ancla, buscable, 
     setFiltro("");
   }, [x, y, nivel]);
 
-  useAncla(ancla, caja, () => cerrar.current());
+  // Con el teclado del celular abierto la lista de atrás puede correrse sola: escribiendo en el buscador, no cierra.
+  useAncla(ancla, caja, () => {
+    if (!campo.current || document.activeElement !== campo.current) cerrar.current();
+  });
   useAtrasMenu(() => cerrar.current());
   useEffect(() => {
     if (!esAngosto()) return;
@@ -125,7 +128,8 @@ export function Menu({ x, y, items, nivel, alCerrar, alVolver, ancla, buscable, 
     return () => mira.disconnect();
   }, []);
 
-  // Afuera, ventana sin foco o cambiar de tamaño: se cierra.
+  // Afuera, ventana sin foco o cambiar de tamaño: se cierra. En el celular, si sólo cambia el alto es el teclado
+  // (tocar el buscador lo abre): el menú se acomoda en lo que queda a la vista.
   useEffect(() => {
     const afuera = (e: Event) => {
       if (caja.current?.contains(e.target as Node)) return;
@@ -133,13 +137,19 @@ export function Menu({ x, y, items, nivel, alCerrar, alVolver, ancla, buscable, 
       cerrar.current();
     };
     const fuera = () => cerrar.current();
+    const ancho = innerWidth;
+    const tamano = () => {
+      const el = caja.current;
+      if (!el || !esTactil() || innerWidth !== ancho) return fuera();
+      setPos((p) => ({ ...p, top: Math.max(MARGEN, Math.min(p.top, innerHeight - el.offsetHeight - MARGEN)) }));
+    };
     document.addEventListener("pointerdown", afuera, true);
     window.addEventListener("blur", fuera);
-    window.addEventListener("resize", fuera);
+    window.addEventListener("resize", tamano);
     return () => {
       document.removeEventListener("pointerdown", afuera, true);
       window.removeEventListener("blur", fuera);
-      window.removeEventListener("resize", fuera);
+      window.removeEventListener("resize", tamano);
     };
   }, []);
 

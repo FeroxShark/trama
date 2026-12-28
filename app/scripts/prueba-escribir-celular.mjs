@@ -287,6 +287,46 @@ try {
     ok(foco, `${captura}: la caja está y toma el foco`);
     if (foco) await escribir(captura, ["composición"]);
   }
+  // --- 3. «Mover a proyecto…»: tocar su buscador abre el teclado (la ventana mide menos) y el menú sigue ahí, entero a la vista ---
+  consulta = { fixtures: "1", idioma: "es", plataforma: "win32", captura: "mover-menu" };
+  await cdp("Page.navigate", { url: `http://127.0.0.1:${servidor.address().port}/` });
+  const BUSCA = ".cmenu .cmenu-buscar";
+  ok(await hasta((sel) => !!document.querySelector(sel), BUSCA, BUSCA), "mover a proyecto: el menú tiene buscador");
+  await espera(400);
+  const menu = () => en((sel) => {
+    const r = document.querySelector(".cmenu")?.getBoundingClientRect();
+    return r ? { foco: document.activeElement === document.querySelector(sel), entra: r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth, caja: [r.left, r.top, r.right, r.bottom].map(Math.round), ventana: [innerWidth, innerHeight] } : null;
+  }, BUSCA);
+  await tocar(BUSCA);
+  await pantalla(460);
+  await espera(300);
+  const abierto = await menu();
+  ok(abierto?.foco && abierto.entra, `mover a proyecto: con el teclado abierto el menú sigue y entra entero (${JSON.stringify(abierto)})`);
+  if (abierto) {
+    await escribir("mover a proyecto", ["composición"]);
+    if (process.env.CAPTURA) writeFileSync(process.env.CAPTURA, Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+    await pantalla(800);
+    await espera(300);
+    ok((await menu())?.entra, "mover a proyecto: al bajar el teclado el menú sigue");
+    await cdp("Emulation.setDeviceMetricsOverride", { width: 800, height: 412, deviceScaleFactor: 2, mobile: true });
+    await espera(300);
+    ok(!(await menu()), "mover a proyecto: girar el teléfono lo cierra");
+  }
+  // Abierto con el dedo cerca del borde derecho, el segundo nivel es más ancho que el primero: no se sale.
+  await pantalla(800);
+  await espera(300);
+  await en(() => {
+    const el = [...document.querySelectorAll("[data-lider]")].find((e) => e.getClientRects().length);
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 395, clientY: r.top + 10 }));
+  });
+  ok(await hasta(() => !!document.querySelector('.cmenu [data-accion="mover"]'), "el menú de la fila"), "mover a proyecto: el menú de la fila ofrece moverlo");
+  await espera(250);
+  await tocar('.cmenu [data-accion="mover"]');
+  await hasta((sel) => !!document.querySelector(sel), BUSCA, BUSCA);
+  await espera(250);
+  const borde = await menu();
+  ok(borde?.entra && borde.caja[2] <= 412 - 7, `mover a proyecto: contra el borde derecho no se sale (${JSON.stringify(borde)})`);
   servidor.closeAllConnections();
   servidor.close();
   s.close();

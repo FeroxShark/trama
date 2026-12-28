@@ -5030,8 +5030,10 @@ summary.sis-div-t:hover,
   position: fixed;
   z-index: 60;
   display: flex;
+  /* El ancho sale de lo que dice, no de lo que queda a la derecha: si no, al correrse crecía y se salía de la pantalla. */
+  width: max-content;
   min-width: 12.5rem;
-  max-width: 20rem;
+  max-width: min(20rem, calc(100vw - 1rem));
   max-height: min(23.75rem, 70vh);
   flex-direction: column;
   gap: 1px;
