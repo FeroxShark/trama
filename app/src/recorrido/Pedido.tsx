@@ -46,7 +46,13 @@ export function Pedido({ chats, proyectos, contestados, abierta, cerrable, elegi
   const posibles = chats.filter((l) => l.origen === "app" && !l.caido);
 
   const solo = elegirDestino({ texto, lideres: chats, proyectos, elegidoAMano: null });
-  const sinChats = () => elegirDestino({ texto, lideres: [], proyectos, elegidoAMano: null });
+  // El proyecto de un chat nuevo: el que nombra el texto; si no nombra ninguno pero sí un chat abierto, el de ese chat.
+  const sinChats = (): Destino & { tipo: "nuevo" } => {
+    const d = elegirDestino({ texto, lideres: [], proyectos, elegidoAMano: null }) as Destino & { tipo: "nuevo" };
+    if (d.proyecto !== null || solo.tipo !== "chat") return d;
+    const slug = chats.find((l) => l.id === solo.sid)?.proyecto;
+    return { tipo: "nuevo", proyecto: proyectos.find((p) => p.slug === slug)?.ruta ?? null };
+  };
   const destino: Destino =
     elegido?.camino === "chat"
       ? { tipo: "chat", sid: elegido.sid }
@@ -56,7 +62,7 @@ export function Pedido({ chats, proyectos, contestados, abierta, cerrable, elegi
           : sinChats()
         : solo;
   const aChat = destino.tipo === "chat" ? (posibles.find((l) => l.id === destino.sid) ?? null) : null;
-  const nuevo = destino.tipo === "nuevo" ? destino : (sinChats() as { tipo: "nuevo"; proyecto: string | null });
+  const nuevo = destino.tipo === "nuevo" ? destino : sinChats();
   const proyecto = nuevo.proyecto === null ? null : (proyectos.find((p) => p.ruta === nuevo.proyecto) ?? null);
   const hayTexto = respuestaPropia(texto) !== null;
   const nombreProyecto = proyecto ? proyecto.titulo || proyecto.nombre : null;

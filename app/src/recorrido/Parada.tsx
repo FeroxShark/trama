@@ -33,7 +33,7 @@ export function Parada({ paso, nombre, srcDe, alAbrirFoto, inerte, children }: {
             return (
               <figure key={f.foto.ruta}>
                 {r ? <figcaption>{r}</figcaption> : null}
-                <button type="button" className="rc-foto" aria-label={t("recorrido.agrandar", { cual: alt })} onClick={(e) => alAbrirFoto(galeria, i, e.currentTarget)}>
+                <button type="button" className="rc-foto" data-ancha={f.foto.ancho > f.foto.alto * 1.2 ? "" : undefined} aria-label={t("recorrido.agrandar", { cual: alt })} onClick={(e) => alAbrirFoto(galeria, i, e.currentTarget)}>
                   <img src={f.src} alt={alt} draggable={false} />
                   <span className="rc-foto-mas" aria-hidden="true">
                     <Maximize2 size={16} strokeWidth={2} />
