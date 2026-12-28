@@ -12,6 +12,9 @@ import type { FotoGaleria } from "../hilo/visor-zoom";
 import { idioma, locale, t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { MarcaModelo } from "../ui/MarcaModelo";
+import { ponerBorrador, leerBorrador } from "../hilo/borradores";
+import type { Archivo } from "../hilo/adjuntos";
+import type { Imagen } from "../../electron/imagenes";
 import type { Destino, ProyectoDestino } from "./destino";
 import { Ficha } from "./Ficha";
 import { Girando } from "./Girando";
@@ -19,7 +22,7 @@ import { sumarPasos } from "./logica";
 import { Parada } from "./Parada";
 import type { Paso, Recorrido as Datos } from "./pasos";
 import { nombreDe, Pedido, type Elegido, type Vista } from "./Pedido";
-import { Respuesta, type SrcDe } from "./Respuesta";
+import { claveOtro, Respuesta, type SrcDe } from "./Respuesta";
 import "./pantalla.css";
 
 /** Lo que dura «Deshacer» antes de que la respuesta salga. */
@@ -30,14 +33,21 @@ export type PropsRecorrido = Datos & {
   proyectos: readonly ProyectoDestino[];
   /** Los bytes de una foto como `src` (data URL o similar); `null` si no están. */
   srcDe: SrcDe;
-  alResponder: (paso: Paso, texto: string) => void;
-  alPedir: (destino: Destino, texto: string) => void;
+  /** Rechazan si no salió: el texto vuelve a su caja y se dice. */
+  alResponder: (paso: Paso, texto: string) => void | Promise<void>;
+  alPedir: (destino: Destino, texto: string, adjuntos: readonly (Imagen | Archivo)[]) => void | Promise<void>;
+  /** Lo que se está viendo: el paso actual y el que sigue (lo caro se lee sólo para ésos). */
+  alVer?: (pasos: readonly Paso[]) => void;
+  /** Lo contestado (`null`: se deshizo o no salió). */
+  alDicho?: (id: string, texto: string | null) => void;
+  /** Por qué un paso no se contesta desde acá, o `null`. */
+  soloAbrir?: (id: string) => string | null;
   alAbrir: (sid: string) => void;
   alSaltear: () => void;
   /** Cómo se llama una máquina en la cabecera (`null`: esta). */
   maquinaDe?: (maquina: string | null) => string | null;
-  /** Lo que la caja del pedido muestra junto al micrófono (modelo, adjuntar). */
-  herramientas?: ReactNode;
+  /** Lo que la caja del pedido muestra junto al micrófono (el modelo de adonde va). */
+  herramientas?: (destino: Destino) => ReactNode;
   /** Arrancar en un estado dado (capturas y pruebas). */
   inicial?: { paso?: number | "fin"; contestados?: Record<string, string>; abierto?: boolean; vista?: Vista };
 };
@@ -89,7 +99,16 @@ export function Recorrido(props: PropsRecorrido) {
     cola.current = null;
     clearTimeout(c.reloj);
     setPendiente(null);
-    vivos.current.alResponder(c.paso, c.texto);
+    void new Promise<void>((ok) => ok(vivos.current.alResponder(c.paso, c.texto))).catch((e: unknown) => noSalio(c.paso.id, c.texto, e));
+  };
+  const noSalio = (id: string, texto: string, e: unknown) => {
+    if (!leerBorrador(claveOtro(id)).texto.trim()) ponerBorrador(claveOtro(id), { texto });
+    anotar(id, null);
+    setAviso(t("recorrido.noSalio", { motivo: e instanceof Error ? e.message : String(e) }));
+  };
+  const anotar = (id: string, texto: string | null) => {
+    setDichos(({ [id]: _, ...resto }) => (texto === null ? resto : { ...resto, [id]: texto }));
+    vivos.current.alDicho?.(id, texto);
   };
   useEffect(() => () => soltar(), []);
 
@@ -122,7 +141,7 @@ export function Recorrido(props: PropsRecorrido) {
     if (!paso) return;
     soltar();
     const este = paso;
-    setDichos((d) => ({ ...d, [este.id]: texto }));
+    anotar(este.id, texto);
     setPendiente(este.id);
     cola.current = {
       paso: este,
@@ -139,7 +158,7 @@ export function Recorrido(props: PropsRecorrido) {
     cola.current = null;
     clearTimeout(c.reloj);
     setPendiente(null);
-    setDichos(({ [c.paso.id]: _, ...resto }) => resto);
+    anotar(c.paso.id, null);
   };
 
   const saltear = () => {
@@ -261,7 +280,12 @@ export function Recorrido(props: PropsRecorrido) {
     return () => clearTimeout(id);
   }, [aviso]);
 
+  useEffect(() => {
+    if (paso) vivos.current.alVer?.(pasos.slice(n, n + 2));
+  }, [paso?.id, paso?.ts, pasos[n + 1]?.id]);
+
   const chat = paso ? chats.find((l) => l.id === paso.id) : undefined;
+  const solo = paso ? (props.soloAbrir?.(paso.id) ?? null) : null;
   const nombre = paso ? nombreDe(paso.titulo) : "";
   const maquina = paso ? (props.maquinaDe ? props.maquinaDe(paso.maquina) : paso.maquina) : null;
   const estado = paso ? (paso.tipo === "fallo" ? t("recorrido.estado.fallo") : paso.tipo === "termino" ? t("recorrido.estado.termino") : t("recorrido.estado.pregunta")) : "";
@@ -389,6 +413,8 @@ export function Recorrido(props: PropsRecorrido) {
               paso={paso}
               nombre={nombre}
               srcDe={srcDe}
+              soloAbrir={solo}
+              alAbrir={() => props.alAbrir(paso.id)}
               dicho={dichos[paso.id] ?? null}
               deshacible={pendiente === paso.id}
               elegidas={elegidas[paso.id] ?? []}
@@ -419,8 +445,8 @@ export function Recorrido(props: PropsRecorrido) {
           alVista={setVista}
           alAbrir={abrirPedido}
           alAviso={setAviso}
-          alMandar={(destino, texto) => {
-            props.alPedir(destino, texto);
+          alMandar={async (destino, texto, adjuntos) => {
+            await props.alPedir(destino, texto, adjuntos);
             const l = destino.tipo === "chat" ? chats.find((x) => x.id === destino.sid) : null;
             const p = destino.tipo === "nuevo" ? proyectos.find((x) => x.ruta === destino.proyecto) : null;
             setAviso(l ? t("recorrido.mandado", { chat: nombreDe(l.nombre) }) : p ? t("recorrido.empezado", { proyecto: p.titulo || p.nombre }) : t("recorrido.empezadoCasa"));
@@ -428,7 +454,34 @@ export function Recorrido(props: PropsRecorrido) {
           }}
         />
       </div>
-      {foto ? <Galeria inicial={foto.lista[foto.i]} lista={foto.lista} desde={foto.desde} alCerrar={() => setFoto(null)} /> : null}
+      {foto ? (
+        <Galeria
+          inicial={foto.lista[foto.i]}
+          lista={foto.lista}
+          desde={foto.desde}
+          alCerrar={() => setFoto(null)}
+          pie={
+            paso && !solo && !paso.varias && paso.opciones.length && !(paso.id in dichos) ? (
+              <div className="rc-visor-ops" role="group" aria-label={paso.pregunta ?? nombre}>
+                {paso.pregunta ? <p>{paso.pregunta}</p> : null}
+                {paso.opciones.map((o) => (
+                  <button
+                    key={o.id}
+                    type="button"
+                    data-op={o.id}
+                    onClick={() => {
+                      setFoto(null);
+                      contestar(o.etiqueta);
+                    }}
+                  >
+                    {o.etiqueta}
+                  </button>
+                ))}
+              </div>
+            ) : null
+          }
+        />
+      ) : null}
     </div>
   );
 }

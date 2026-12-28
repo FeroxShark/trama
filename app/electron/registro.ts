@@ -1,6 +1,7 @@
 // Los proyectos del registry (`~/.config/proyectos/registry.json`, `.projects[]`).
 // Aparte y sin imports locales: lo usan pa.ts y statusline.ts, y statusline ya
 // importa pa (si pa importara statusline, el ciclo deja PA_STATE sin definir).
+import { ALIAS_DEFECTO } from "./proyecto-texto.ts";
 import { readFile, realpath, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -21,9 +22,7 @@ export const real = (p: string) => realpath(p).catch(() => path.resolve(p));
 
 /** Un proyecto del registry: `nombre` es lo que entiende `pa <proyecto>` (vía `proyecto-ruta`), `slug` lo que devuelve `pa --hilos`. */
 /** Alias fijos que Trama reconoce para proyectos conocidos (ej. shark para asistente-voz). */
-export const ALIAS_DEFECTO: Record<string, string[]> = {
-  "asistente-voz": ["shark"],
-};
+export { ALIAS_DEFECTO };
 
 export type Proyecto = {
   nombre: string;

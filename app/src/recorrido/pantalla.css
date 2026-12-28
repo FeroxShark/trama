@@ -309,3 +309,16 @@
   .rc-muestra { padding: 0; }
   .rc-muestra > * { border-radius: 0; box-shadow: none; }
 }
+
+/* --- lo de los chats de verdad: no se contesta desde acá, el clip y los adjuntos, y contestar desde la imagen agrandada --- */
+.rc-solo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.rc .rc-solo p { flex: 1 1 14rem; color: var(--apagado); }
+.rc-caja .adj-tira { flex-basis: 100%; }
+.rc-caja[data-adjuntos] { flex-wrap: wrap; }
+.rc-compo[data-abierta="no"] .rc-caja .adj-tira { display: none; }
+.rc-clip { display: flex; align-items: center; align-self: center; }
+.visor-img-pie { position: absolute; left: 0; right: 0; bottom: 4.5rem; z-index: 3; display: flex; justify-content: center; padding: 0 1rem; pointer-events: none; }
+.rc-visor-ops { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem; max-width: 40rem; padding: 0.625rem 0.75rem; border-radius: var(--radio-panel); background: var(--isla-base); box-shadow: var(--isla-luz); pointer-events: auto; }
+.rc-visor-ops p { flex-basis: 100%; margin: 0; text-align: center; overflow-wrap: anywhere; }
+.rc-visor-ops button { min-height: 2.75rem; padding: 0.5rem 1.125rem; border: 0; border-radius: 999px; background: var(--control-realce); color: var(--texto); font: inherit; font-weight: 600; cursor: pointer; }
+.rc-visor-ops button:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }

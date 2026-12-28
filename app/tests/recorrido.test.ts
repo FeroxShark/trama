@@ -171,9 +171,15 @@ const CHATS = [
 const dest = (texto: string, o: { lideres?: Lider[]; elegidoAMano?: Destino | null } = {}) =>
   elegirDestino({ texto, lideres: o.lideres ?? CHATS, proyectos: PROYECTOS, elegidoAMano: o.elegidoAMano ?? null });
 
-test("destino: nombra un chat abierto (por su nombre entero o una palabra de su título)", () => {
+test("destino: nombra un chat abierto (por su nombre entero o dos palabras de su título)", () => {
   assert.deepEqual(dest("seguí con las luces del living, que pruebe otra vez"), { tipo: "chat", sid: "sid-luces" });
   assert.deepEqual(dest("Caja nueva de la lista: sumale el total"), { tipo: "chat", sid: "sid-caja" });
+  assert.deepEqual(dest("en la lista falta la caja"), { tipo: "chat", sid: "sid-caja" });
+});
+
+test("destino: una sola palabra común del título no alcanza para mandar a un chat abierto", () => {
+  assert.deepEqual(dest("sumale el total a la lista"), { tipo: "nuevo", proyecto: null });
+  assert.deepEqual(dest("prendé las luces"), { tipo: "nuevo", proyecto: null });
 });
 
 test("destino: nombra un proyecto y no un chat, va a un chat nuevo en ese proyecto", () => {

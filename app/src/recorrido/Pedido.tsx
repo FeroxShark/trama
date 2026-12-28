@@ -2,10 +2,16 @@
 // chat abierto (ficha llena, del color de su proyecto) o uno nuevo (hoja punteada con «+»). El elegido de entrada sale de
 // `elegirDestino`; lo tocado a mano gana.
 import { ArrowUp, Check, ChevronLeft, ChevronUp, CircleCheck, CircleX, Hand, Plus, X } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { esTactil } from "../angosto";
 import type { Lider } from "../datos/contrato";
+import { TiraAdjuntos, useAdjuntar, useSubidas } from "../hilo/Adjuntar";
+import { agregarAdjuntos, archivosDeDatos, escucharAdjuntos, esArchivo, leerAdjuntos, quitarAdjunto, urlDe, vaciarAdjuntos, type Archivo } from "../hilo/adjuntos";
+import { leerBorrador } from "../hilo/borradores";
 import { Dictar } from "../hilo/Dictar";
+import { subidas, tareaDeCaja } from "../hilo/subidas";
+import type { Imagen } from "../../electron/imagenes";
+import { esVentana } from "../puente";
 import { t } from "../i18n";
 import { elegirDestino, type Destino, type ProyectoDestino } from "./destino";
 import { Ficha } from "./Ficha";
@@ -29,11 +35,12 @@ type Props = {
   cerrable: boolean;
   elegido: Elegido;
   vista: Vista;
-  herramientas?: ReactNode;
+  herramientas?: (destino: Destino) => ReactNode;
   alElegido: (e: Elegido) => void;
   alVista: (v: Vista) => void;
   alAbrir: (si: boolean) => void;
-  alMandar: (destino: Destino, texto: string) => void;
+  /** Rechaza si no salió. */
+  alMandar: (destino: Destino, texto: string, adjuntos: readonly (Imagen | Archivo)[]) => Promise<void>;
   alAviso: (m: string | null) => void;
 };
 
@@ -75,11 +82,36 @@ export function Pedido({ chats, proyectos, contestados, abierta, cerrable, elegi
     if (abierta) el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
   }, [texto, abierta]);
 
+  // El clip, el mismo de la caja del chat: sus adjuntos viven con la clave de esta caja.
+  const adjuntos = useSyncExternalStore((f) => escucharAdjuntos(CLAVE_PEDIDO, f), () => leerAdjuntos(CLAVE_PEDIDO), () => leerAdjuntos(CLAVE_PEDIDO));
+  const subiendo = useSubidas(CLAVE_PEDIDO).length > 0;
+  const adjuntar = (fs: readonly File[]) => {
+    if (!fs.length) return;
+    alAbrir(true);
+    const maquina = aChat?.maquina;
+    const tarea = { ...tareaDeCaja(CLAVE_PEDIDO, maquina), entregar: (ok: Parameters<typeof agregarAdjuntos>[1]) => void agregarAdjuntos(CLAVE_PEDIDO, ok), repetido: (nombre: string) => alAviso(t("adjunto.repetido", { nombre })) };
+    void subidas.subir(CLAVE_PEDIDO, fs, tarea, esVentana() ? {} : { copia: { maquina } });
+  };
+  const clip = useAdjuntar({ alElegir: adjuntar });
+
+  const [mandando, setMandando] = useState(false);
   const mandar = () => {
     const limpio = respuestaPropia(texto);
-    if (!limpio) return;
-    setTexto("");
-    alMandar(destino, limpio);
+    if (!limpio || mandando) return;
+    if (subiendo) return alAviso(t("recorrido.subiendo"));
+    setMandando(true);
+    // El texto y los adjuntos se van recién cuando salió.
+    alMandar(destino, limpio, adjuntos).then(
+      () => {
+        setMandando(false);
+        if (leerBorrador(CLAVE_PEDIDO).texto.trim() === limpio) setTexto("");
+        vaciarAdjuntos(CLAVE_PEDIDO);
+      },
+      (e: unknown) => {
+        setMandando(false);
+        alAviso(t("recorrido.noSalio", { motivo: e instanceof Error ? e.message : String(e) }));
+      },
+    );
   };
   const elegirChat = (sid: string) => {
     alElegido({ camino: "chat", sid });
@@ -229,7 +261,13 @@ export function Pedido({ chats, proyectos, contestados, abierta, cerrable, elegi
           </div>
         </div>
       ) : null}
-      <div className="rc-caja">
+      <div className="rc-caja" data-adjuntos={adjuntos.length || subiendo ? "" : undefined}>
+        {abierta ? (
+          <TiraAdjuntos clave={CLAVE_PEDIDO} fichas={adjuntos.map((a) => ({ id: a.id, nombre: esArchivo(a) ? a.nombre : t("adjunto.imagen"), vista: esArchivo(a) ? null : urlDe(a) }))} alQuitar={(id) => quitarAdjunto(CLAVE_PEDIDO, id)} />
+        ) : null}
+        {clip.piezas}
+        {clip.menu}
+        {abierta ? <span className="rc-clip">{clip.boton(18, 1.9)}</span> : null}
         <button type="button" className="rc-pedir" data-ac="pedir" onClick={() => (alAbrir(true), requestAnimationFrame(() => caja.current?.focus({ preventScroll: true })))}>
           <Plus size={19} aria-hidden />
           <span>{hayTexto ? t("recorrido.seguirPedido") : t("recorrido.pedirNuevo")}</span>
@@ -242,6 +280,12 @@ export function Pedido({ chats, proyectos, contestados, abierta, cerrable, elegi
           aria-label={t("recorrido.quePedir")}
           placeholder={t("recorrido.pedi")}
           onChange={(e) => setTexto(e.target.value)}
+          onPaste={(e) => {
+            const fs = archivosDeDatos(e.clipboardData);
+            if (!fs.length) return;
+            if (!e.clipboardData.types.includes("text/plain")) e.preventDefault();
+            adjuntar(fs);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !esTactil()) {
               e.preventDefault();
@@ -250,7 +294,7 @@ export function Pedido({ chats, proyectos, contestados, abierta, cerrable, elegi
           }}
         />
         <div className="rc-der" data-texto={hayTexto ? "" : undefined}>
-          {abierta ? herramientas : null}
+          {abierta ? herramientas?.(destino) : null}
           {/* Con la caja cerrada, el micrófono la abre y graba en el mismo toque. */}
           <span className="rc-mic" onClickCapture={() => alAbrir(true)}>
             <Dictar clave={CLAVE_PEDIDO} alError={alAviso} alNota={alAviso} alListo={() => caja.current?.focus({ preventScroll: true })} />

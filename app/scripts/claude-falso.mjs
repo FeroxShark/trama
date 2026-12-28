@@ -27,6 +27,7 @@
 // modo: can_use_tool con requires_user_interaction; allow con `answers` → tool_result "The user answered: …"
 // y contesta "respuestas: <answers en JSON>"; deny → "sin respuesta: <message>".
 // Como el real, un mensaje que llega con esa pregunta abierta se absorbe recién cuando se contesta (o se la suelta).
+// "una pregunta sola" pregunta una sola cosa (el color, de una opción).
 // "tres preguntas" pregunta igual, pero en una tanda de tres, todas de una sola opción. Con "en un rato", pregunta recién a los 4 s.
 // TRAMA_FALSO_MCP=<mcp-trama.js>: el mensaje que llega con la nota de las preguntas abiertas (electron/preguntas-chat.ts) lo mira este
 //   «líder»: por cada pregunta de la nota de la que el mensaje nombra una opción entera, llama a contestar_pregunta por ese MCP de verdad.
@@ -417,9 +418,9 @@ async function turno(crudo) {
     return contestar(mid, `Terminó el turno largo (${k} pasos).`);
   }
   if (anotado !== null) return contestar(mid, `anotado: ${anotado}`);
-  if (/preguntame|tres preguntas/.test(texto)) {
+  if (/preguntame|tres preguntas|una pregunta sola/.test(texto)) {
     const una = (question, header, ...ops) => ({ question, header, multiSelect: false, options: ops.map((label) => ({ label, description: "" })) });
-    const input = /tres preguntas/.test(texto) ? { questions: [una("¿Qué base usamos?", "Base", "Postgres", "SQLite"), una("¿Lo publico hoy?", "Salida", "Publicar ya", "Esperar al lunes"), una("¿Qué idioma va primero?", "Idioma", "Español", "Inglés")] } : {
+    const input = /una pregunta sola/.test(texto) ? { questions: [una("¿De qué color va el botón de pagar?", "Color", "Azul", "Negro")] } : /tres preguntas/.test(texto) ? { questions: [una("¿Qué base usamos?", "Base", "Postgres", "SQLite"), una("¿Lo publico hoy?", "Salida", "Publicar ya", "Esperar al lunes"), una("¿Qué idioma va primero?", "Idioma", "Español", "Inglés")] } : {
       questions: [
         { question: "¿Qué color?", header: "Color", multiSelect: false, options: [{ label: "Rojo", description: "El rojo" }, { label: "Azul", description: "El azul" }] },
         { question: "¿Qué frutas?", header: "Frutas", multiSelect: true, options: [{ label: "Manzana", description: "" }, { label: "Pera", description: "" }, { label: "Ciruela", description: "" }] },

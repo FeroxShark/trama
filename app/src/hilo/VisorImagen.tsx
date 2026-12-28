@@ -2,7 +2,7 @@
 // largas, llenando el ancho: `encuadre`, visor-zoom.ts) sobre una tira con la anterior y la siguiente. El dedo pasa, pellizca, agranda
 // con dos toques y cierra tirando; con mouse, se arrastra, el doble clic alterna y Ctrl + rueda agranda (visor-gestos.ts). Girar sólo
 // cambia cómo se ve: copiar y guardar usan el original.
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowRight, Check, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, ImageIcon, Link2, Maximize, RotateCcw, RotateCw, Scan, Share2, SquareArrowOutUpRight, ZoomIn, ZoomOut } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { abribleConSistema } from "../../electron/archivo-ruta";
@@ -128,10 +128,10 @@ type Paso = { n: number; total: number; anterior: (() => void) | null; siguiente
 /** Lo que hay en el chat más arriba de lo cargado se le pide al hilo (Lider.tsx escucha `trama:anteriores`). */
 const hayMasArriba = (chat: Element | null) => !!chat?.querySelector(":scope > .conv-mas");
 
-type PropsGaleria = { inicial: FotoGaleria; lista?: readonly FotoGaleria[]; desde?: HTMLElement | null; alCerrar: () => void };
+type PropsGaleria = { inicial: FotoGaleria; lista?: readonly FotoGaleria[]; desde?: HTMLElement | null; alCerrar: () => void; /** Algo que se hace con la foto a la vista, abajo (el Recorrido contesta desde acá). */ pie?: ReactNode };
 
 /** La galería abierta: qué foto se mira, pasar a las otras y, si se llega a la primera cargada, traer las de más arriba. */
-export function Galeria({ inicial, lista, desde, alCerrar }: PropsGaleria) {
+export function Galeria({ inicial, lista, desde, alCerrar, pie }: PropsGaleria) {
   // El foco vuelve a la miniatura tocada; si se abrió desde la caja de escribir, se queda en la caja.
   const [enCampo] = useState(() => typeof document !== "undefined" && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName ?? ""));
   const [s, setS] = useState<Juntadas>(() => ({ fotos: lista ? [...lista] : [inicial], clave: inicial.clave, chat: null, desde: desde ?? null }));
@@ -187,14 +187,14 @@ export function Galeria({ inicial, lista, desde, alCerrar }: PropsGaleria) {
           buscando,
         }
       : null;
-  return <VisorImagen fotos={s.fotos} i={i} paso={paso} alCerrar={alCerrar} devolver={() => (enCampo ? null : s.desde)} />;
+  return <VisorImagen fotos={s.fotos} i={i} paso={paso} alCerrar={alCerrar} devolver={() => (enCampo ? null : s.desde)} pie={pie} />;
 }
 
 // --- La foto ------------------------------------------------------------------------------------------------------------
 
 const EXTENSION = (src: string) => /^data:image\/([a-z+]+)/.exec(src)?.[1]?.replace("jpeg", "jpg").replace("svg+xml", "svg") ?? "png";
 
-function VisorImagen({ fotos, i, paso, alCerrar, devolver }: { fotos: readonly FotoGaleria[]; i: number; paso: Paso | null; alCerrar: () => void; devolver: () => HTMLElement | null }) {
+function VisorImagen({ fotos, i, paso, alCerrar, devolver, pie }: { fotos: readonly FotoGaleria[]; i: number; paso: Paso | null; alCerrar: () => void; devolver: () => HTMLElement | null; pie?: ReactNode }) {
   const quieto = !!useReducedMotion();
   useIdioma();
   const caja = useRef<HTMLDivElement>(null);
@@ -406,6 +406,7 @@ function VisorImagen({ fotos, i, paso, alCerrar, devolver }: { fotos: readonly F
                 menu(e.clientX, e.clientY);
               }}
             >
+              {pie ? <div className="visor-img-pie" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>{pie}</div> : null}
               <div ref={areaEl} className="visor-img-area" aria-hidden="true" />
               <div ref={tira} className="visor-img-tira">
                 {hojas.map(({ f, lugar }) => {

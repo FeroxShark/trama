@@ -1,5 +1,6 @@
 // Adónde va un pedido nuevo: a un chat abierto si el texto lo nombra sin dudas; si no, a un chat nuevo en el proyecto que se entiende
-// (la regla de carpeta-auto.ts, en versión simple). Lo elegido a mano gana siempre. Puro: sin React ni Node. Lo prueba tests/recorrido.test.ts.
+// (la regla de carpeta-auto.ts). Lo elegido a mano gana siempre. Puro: sin React ni Node. Lo prueba tests/recorrido.test.ts.
+import { proyectoEnTexto } from "../../electron/proyecto-texto.ts";
 import type { Lider } from "../datos/contrato.ts";
 import { sinAcentos } from "./pasos.ts";
 
@@ -33,8 +34,9 @@ const frase = (t: string, s: string): boolean => new RegExp(`(?<![a-z0-9])${esca
 const palabrasDe = (s: string): Set<string> => new Set(sinAcentos(s).split(/[^a-z0-9]+/).filter((p) => p.length >= 4 && !VACIAS.has(p)));
 
 /**
- * El chat que el texto nombra sin dudas: uno solo cuyo nombre entero aparece; si no hay ninguno, uno solo que comparte una palabra de
- * su título. Dos o más, o ninguno: `null` (ambiguo o nada).
+ * El chat que el texto nombra sin dudas: uno solo cuyo nombre entero aparece; si no hay ninguno, uno solo del que aparecen dos o más
+ * palabras del título. Una sola palabra suelta del título no alcanza: es común que caiga en un pedido de otra cosa. Dos chats que
+ * cumplen, o ninguno: `null`.
  */
 function chatNombrado(texto: string, chats: readonly Lider[]): Lider | null {
   const t = sinAcentos(texto);
@@ -44,32 +46,14 @@ function chatNombrado(texto: string, chats: readonly Lider[]): Lider | null {
   });
   if (enteros.length) return enteros.length === 1 ? enteros[0] : null;
   const dichas = palabrasDe(t);
-  const por = chats.filter((l) => [...palabrasDe(l.nombre)].some((p) => dichas.has(p)));
+  const por = chats.filter((l) => [...palabrasDe(l.nombre)].filter((p) => dichas.has(p)).length >= 2);
   return por.length === 1 ? por[0] : null;
 }
 
-/** Los nombres con que se puede nombrar un proyecto: el suyo, el slug, el de su carpeta, el título del registry y sus alias. */
-const nombresDe = (p: ProyectoDestino): string[] => {
-  const base = p.ruta.split(/[\\/]/).filter(Boolean).pop() ?? "";
-  return [...new Set([p.nombre, p.slug, base, p.titulo ?? "", ...(p.alias ?? [])].map((n) => sinAcentos(n.trim())))].filter((n) => n.length >= 2);
-};
-
-/**
- * El proyecto que nombra el texto: el que aparece primero (y, a igual lugar, el nombre más largo), como palabra entera. Sin ninguno, `null`.
- */
+/** El proyecto que nombra el texto, con la misma regla que la carpeta «Auto» de un chat nuevo (electron/carpeta-auto.ts). */
 export function proyectoQueNombra(texto: string, proyectos: readonly ProyectoDestino[]): ProyectoDestino | null {
-  const t = sinAcentos(texto);
-  let mejor: { p: ProyectoDestino; i: number; largo: number } | null = null;
-  for (const p of proyectos) {
-    for (const n of nombresDe(p)) {
-      const re = new RegExp(`(?<![a-z0-9])${escapar(n)}(?![a-z0-9])`, "g");
-      for (const m of t.matchAll(re)) {
-        if (m.index === undefined) continue;
-        if (!mejor || m.index < mejor.i || (m.index === mejor.i && n.length > mejor.largo)) mejor = { p, i: m.index, largo: n.length };
-      }
-    }
-  }
-  return mejor?.p ?? null;
+  const slug = proyectoEnTexto(texto, proyectos.map((p) => ({ ...p, alias: p.alias ? [...p.alias] : [] })), "");
+  return proyectos.find((p) => p.slug === slug) ?? null;
 }
 
 /** Adónde va el pedido nuevo: un chat abierto que el texto nombra sin dudas, o un chat nuevo en el proyecto que se entiende. */

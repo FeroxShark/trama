@@ -9,6 +9,8 @@ import { parsearCambios, versionNormal, type Entrada } from "../../electron/nove
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { hayQueVer, verQueCambio } from "../novedades/control";
+import { ponerSola, useRecorridoEstado } from "../recorrido/control";
+import { Interruptor } from "../ui/componentes";
 import { Vinetas } from "../ui/Vinetas";
 import type { FilaDato } from "./AjustesEditar";
 import "./novedades-ajustes.css";
@@ -26,6 +28,7 @@ export function Novedades({ Dato }: { Dato: FilaDato }) {
     };
   }, [id]);
 
+  const { sola } = useRecorridoEstado();
   const [hay, setHay] = useState(false);
   useEffect(() => {
     let vivo = true;
@@ -44,6 +47,9 @@ export function Novedades({ Dato }: { Dato: FilaDato }) {
           </button>
         </Dato>
       ) : null}
+      <Dato nombre="recorrido.solaNombre" que="recorrido.solaQue">
+        <Interruptor activo={sola} alCambiar={ponerSola} aria-label={t("recorrido.solaNombre")} />
+      </Dato>
       <Dato nombre="nov.titulo" que="nov.tituloQue">
         {lista && lista.entradas.length > 0 ? t(lista.entradas.length === 1 ? "nov.versiones1" : "nov.versiones", { n: lista.entradas.length }) : lista === null ? t("ajustes.locMirando") : null}
       </Dato>

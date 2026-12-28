@@ -1,0 +1,17 @@
+/* La puerta al Recorrido en la barra (botón en la computadora, tarjeta en el celular) y su lugar en el centro. */
+.rc-entrada { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; padding: 0.25rem 0.5rem 0.5rem; }
+.rc-entrada button, .rc-tarjeta button { display: inline-flex; align-items: center; gap: 0.4375rem; border: 0; font: inherit; color: var(--texto); cursor: pointer; }
+.rc-entrada button { min-height: 2rem; padding: 0.25rem 0.75rem; border-radius: 999px; background: var(--control-realce); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rc-entrada button[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--acento); }
+.rc-entrada small, .rc-tarjeta small { color: var(--apagado); font-size: 0.875rem; }
+.rc-entrada :focus-visible, .rc-tarjeta :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.rc-tarjeta { display: flex; align-items: center; gap: 0.75rem; margin: 0.25rem 0.5rem 0.75rem; padding: 0.875rem 0.875rem 0.875rem 1rem; border-radius: 1.25rem; background: var(--vidrio); box-shadow: var(--luz-panel); }
+.rc-tarjeta > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rc-tarjeta b { display: block; font-size: 1.125rem; font-weight: 600; line-height: 1.3; }
+.rc-tarjeta small { display: block; }
+.rc-tarjeta button { flex: none; min-width: 2.75rem; min-height: 2.75rem; padding: 0.5rem 0.875rem; border-radius: 0.875rem; background: var(--control-realce); font-weight: 600; }
+.hilo.rc-centro { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0; overflow: hidden; }
+.rc-centro > .rc { flex: 1; min-height: 0; }
+.app[data-recorrido] .hilo:not(.rc-centro), .app[data-recorrido] > .panel, .app[data-recorrido] .ctx-boton { display: none; }
+.rc-hoja-celular { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--fondo); }
+.rc-hoja-celular > .rc { flex: 1; min-height: 0; }

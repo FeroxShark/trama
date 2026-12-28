@@ -25,11 +25,14 @@ type Props = {
   alContestar: (texto: string) => void;
   alDeshacer: () => void;
   alAviso: (m: string | null) => void;
+  /** Por qué no se contesta desde acá (se abre el chat); `null`: se contesta. */
+  soloAbrir?: string | null;
+  alAbrir?: () => void;
 };
 
 export const claveOtro = (id: string) => `recorrido:otro:${id}`;
 
-export function Respuesta({ paso, nombre, srcDe, dicho, deshacible, elegidas, alElegir, alContestar, alDeshacer, alAviso }: Props) {
+export function Respuesta({ paso, nombre, srcDe, dicho, deshacible, elegidas, alElegir, alContestar, alDeshacer, alAviso, soloAbrir, alAbrir }: Props) {
   const clave = claveOtro(paso.id);
   const [propia, setPropia] = useBorrador(clave);
   const caja = useRef<HTMLTextAreaElement>(null);
@@ -69,6 +72,19 @@ export function Respuesta({ paso, nombre, srcDe, dicho, deshacible, elegidas, al
               {t("recorrido.deshacer")}
             </button>
           ) : null}
+        </div>
+      </div>
+    );
+
+  if (soloAbrir)
+    return (
+      <div className="rc-resp">
+        {paso.pregunta ? <p className="rc-preg">{paso.pregunta}</p> : null}
+        <div className="rc-solo">
+          <p>{soloAbrir}</p>
+          <button type="button" className="rc-boton" data-ac="abrirSolo" onClick={alAbrir}>
+            {t("recorrido.abrirChat")}
+          </button>
         </div>
       </div>
     );

@@ -135,7 +135,7 @@ export function Muestra() {
           inicial={inicial}
           srcDe={(f) => (angosto ? IMAGENES_CEL[f.ruta] : undefined) ?? IMAGENES[f.ruta] ?? null}
           maquinaDe={() => "PC"}
-          herramientas={<MarcaModelo modelo="claude-opus-5-6" effort="high" tam="compacto" tip={false} />}
+          herramientas={() => <MarcaModelo modelo="claude-opus-5-6" effort="high" tam="compacto" tip={false} />}
         />
       </main>
       <aside aria-hidden="true" />

@@ -23,6 +23,7 @@ import {
   startTransition,
   useSyncExternalStore,
 } from "react";
+import { createPortal } from "react-dom";
 import { flushSync } from "react-dom";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { Ellipsis, BarChart3, ChevronDown, Gauge, GitBranch, History, Layers, LoaderCircle, Moon, Target, Lock, LockOpen, MessageSquare, PanelRight, Plus, Search, Settings, SquareKanban, Bug, type LucideIcon, ListFilter, X } from "lucide-react";
@@ -166,6 +167,11 @@ import { useProgramados } from "../programados";
 import { sinPospuestas } from "../programados-logica";
 import { AvisosRiel } from "./AvisosRiel";
 import { alPedirChat, entrarQueCambio } from "../novedades/control";
+import { cerrarRecorrido, useRecorridoEstado, verChat } from "../recorrido/control";
+import { EntradaRecorrido } from "../recorrido/Entrada";
+import { entrarRecorrido } from "../recorrido/entrar";
+import { pasosNuevos } from "../recorrido/nuevos";
+import type { PedidoNuevo } from "../recorrido/Pantalla";
 import { ColaSudoHost } from "../hilo/ColaSudo";
 import { es } from "../atajos";
 import { abrirSalir } from "../paneles/Salir";
@@ -210,6 +216,7 @@ import "../hilo/flujo/flujo.css";
 // El panel de contexto va en un chunk aparte: se carga al abrirlo.
 // La vista del hilo (chat del líder, worker, subagente) va en un chunk aparte.
 const Vista = lazy(() => traer("Vista", () => import("../hilo/Vista")).then((m) => ({ default: m.Vista })));
+const PantallaRecorrido = lazy(() => traer("Recorrido", () => import("../recorrido/Pantalla")).then((m) => ({ default: m.PantallaRecorrido })));
 const CompartirHoja = lazy(() => traer("CompartirHoja", () => import("../compartir/CompartirHoja")));
 const PanelContexto = lazy(() => traer("PanelContexto", () => import("../paneles/PanelContexto")).then((m) => ({ default: m.PanelContexto })));
 const PanelMision = lazy(() => traer("PanelMision", () => import("../paneles/PanelMision")).then((m) => ({ default: m.PanelMision })));
@@ -1159,6 +1166,8 @@ export function Barra() {
 
   // Angosto: abrir algo saca la lista de adelante (también si ya era lo abierto).
   const alFrente = useCallback(() => {
+    // Ir a un chat o a un panel saca el Recorrido del medio.
+    cerrarRecorrido();
     if (esAngosto()) setAbierta(false);
   }, []);
 
@@ -1481,6 +1490,17 @@ export function Barra() {
     },
     [ultimo],
   );
+  /** «Pedir algo nuevo» del Recorrido: un chat nuevo en su proyecto (sin uno, que lo decida el main por el texto), sin irse de la pantalla. */
+  const pedirNuevo = useCallback(async ({ texto, modelo, effort, proyecto, imagenes }: PedidoNuevo) => {
+    const e = { texto, modelo, effort, ...(imagenes.length ? { imagenes } : {}), ...(proyecto ? { carpeta: proyecto.ruta } : { auto: true }) };
+    const sid = await fuente.liderNuevo(e);
+    if (proyecto) {
+      setNombres((n) => ({ ...n, proyectos: { ...n.proyectos, [sid]: proyecto.slug } }));
+      fuente.guardarProyecto(sid, proyecto.slug);
+    }
+    setFantasmas((m) => new Map(m).set(sid, fantasma(sid, e, proyecto?.slug ?? GENERAL)));
+    enviado(sid, texto, 0);
+  }, []);
   // Los líderes a los que Iniciar les puede escribir: los de la app (uno de terminal no se toca; uno caído se retoma antes).
   const lideresTablero = useMemo<LiderDe[]>(
     () =>
@@ -2101,6 +2121,11 @@ export function Barra() {
 
   const hiloActivo = activa ? (todos.find((h) => h.id === activa) ?? null) : null;
   const liderActivo = sidActivo ? (arbol.lideres.get(sidActivo) ?? fantasmas.get(sidActivo) ?? null) : null;
+  const recorrido = useRecorridoEstado();
+  const lideresRecorrido = useMemo(() => [...arbol.lideres.values()], [arbol]);
+  // Un chat abierto está visto: no vuelve a salir en el Recorrido.
+  useEffect(() => verChat(liderActivo), [sidActivo, liderActivo?.espera?.desde]);
+  const volverDelRecorrido = useAtras(angosto && recorrido.abierto, cerrarRecorrido, "recorrido");
   // Posponer la conversación que está abierta la saca de la barra: la vista se suelta (vuelve a su hora, con un aviso).
   useEffect(() => {
     if (sidActivo && pospuestos.some((p) => p.sid === sidActivo)) setActiva(null);
@@ -2874,6 +2899,12 @@ export function Barra() {
   useEffect(() => {
     if (cargado) void entrarQueCambio(() => hayPedido.current);
   }, [cargado]);
+  // El Recorrido se abre solo al entrar, sólo en la computadora y con la pantalla libre.
+  const librePara = useRef({ lideres: lideresRecorrido, libre: false });
+  librePara.current = { lideres: lideresRecorrido, libre: !angosto && !panel && (!activa || activa === LIDER_NUEVO) };
+  useEffect(() => {
+    if (cargado) entrarRecorrido(() => ({ nuevos: pasosNuevos(librePara.current.lideres, recorrido.vistos).nuevos.map((p) => p.id), libre: librePara.current.libre }));
+  }, [cargado]);
   // En el celular quedan el Tablero, «Más» y Ajustes (y Privado cuando tiene algo para decir); lo demás va al menú de «Más».
   const enMas: [CualPanel, string][] = angosto
     ? [
@@ -3055,6 +3086,7 @@ export function Barra() {
     </div>
   </div>
 
+  {MODO.captura ? null : <EntradaRecorrido lideres={lideresRecorrido} celular={angosto} />}
   <motion.div
     ref={ponerRefLista}
     layoutScroll
@@ -3239,8 +3271,15 @@ export function Barra() {
 
   </div>
   );
+  const pantallaRecorrido = (
+    <Suspense fallback={<div className="rc rc-espera" />}>
+      <PantallaRecorrido lideres={lideresRecorrido} alAbrir={abrirLider} alNuevo={pedirNuevo} alSalir={angosto ? volverDelRecorrido : cerrarRecorrido} />
+    </Suspense>
+  );
   const centroEl = (
     <Fragment>
+        {recorrido.abierto && !angosto ? <main className="hilo rc-centro">{pantallaRecorrido}</main> : null}
+        {recorrido.abierto && angosto ? createPortal(<div className="rc-hoja-celular">{pantallaRecorrido}</div>, document.body) : null}
         <Suspense fallback={null}>
           <Vista
             h={hiloActivo}
@@ -3364,6 +3403,7 @@ export function Barra() {
         data-acople={acoplado ? "" : undefined}
         data-oculta={abiertaVista ? undefined : ""}
         data-panel={panel ?? undefined}
+        data-recorrido={recorrido.abierto && !angosto ? "" : undefined}
         data-vista={angosto ? activa ?? "" : undefined}
         data-consumo={tapa ? "solo" : undefined}
         data-mision={misionAdelante ? "" : undefined}
