@@ -76,7 +76,7 @@
   left: 0;
   color: var(--texto);
   content: attr(data-l);
-  animation: lt-brillo 2.1s calc(var(--i) * 0.07s) infinite both;
+  animation: lt-brillo 2.1s calc(var(--i) * 0.07s) steps(12) infinite both;
 }
 @keyframes lt-brillo {
   0%,
@@ -144,7 +144,7 @@
 }
 .lt-sw[data-sale] {
   pointer-events: none;
-  animation: lt-sale 0.18s ease-in both;
+  animation: lt-sale 0.18s cubic-bezier(0.4, 0, 1, 1) both;
 }
 .lt-cuerpo > .lt-sw[data-sale] {
   position: absolute;
@@ -241,18 +241,27 @@
 }
 /* Escribe: los rayos se estiran uno atrás del otro. Piensa: una vuelta lenta. Sin rayos, se mueve entero. */
 .lt-logo[data-mov="escribe"] .lt-rayo {
-  animation: lt-rayo 0.82s calc(var(--i) * -0.205s) cubic-bezier(0.4, 0, 0.3, 1) infinite alternate;
+  animation: lt-rayo 0.82s calc(var(--i) * -0.205s) steps(6) infinite alternate;
 }
 @keyframes lt-rayo {
-  from {
+  0% {
     transform: scale(0.52);
   }
-  to {
+  25% {
+    transform: scale(0.64);
+  }
+  50% {
+    transform: scale(0.96);
+  }
+  75% {
+    transform: scale(1.11);
+  }
+  100% {
     transform: scale(1.14);
   }
 }
 .lt-logo[data-mov="piensa"] .lt-rayo {
-  animation: lt-vuelta 1.8s calc(var(--i) * 0.15s - 1.8s) linear infinite;
+  animation: lt-vuelta 1.8s calc(var(--i) * 0.15s - 1.8s) steps(9) infinite;
 }
 @keyframes lt-vuelta {
   0%,
@@ -261,6 +270,7 @@
     transform: scale(0.72);
   }
   18% {
+    animation-timing-function: steps(22);
     opacity: 1;
     transform: scale(1.08);
   }
@@ -270,7 +280,7 @@
   }
 }
 .lt-logo[data-mov="escribe"] .lt-entero {
-  animation: lt-estrella 0.9s cubic-bezier(0.5, 0, 0.2, 1) infinite;
+  animation: lt-estrella 0.9s steps(12) infinite;
 }
 @keyframes lt-estrella {
   0% {
@@ -284,14 +294,27 @@
   }
 }
 .lt-logo[data-mov="piensa"] .lt-entero {
-  animation: lt-late 1.8s ease-in-out infinite alternate;
+  animation: lt-late 1.8s steps(9) infinite alternate;
 }
 @keyframes lt-late {
-  from {
+  0% {
     opacity: 0.7;
     transform: scale(0.72);
   }
-  to {
+  25% {
+    opacity: 0.74;
+    transform: scale(0.76);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(0.89);
+  }
+  75% {
+    opacity: 0.96;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 1;
     transform: scale(1.06);
   }
 }
@@ -309,10 +332,14 @@
   background: var(--fondo);
   content: "";
   inset: 19%;
-  transform: scale(0);
-  transition: transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+  opacity: 0;
+  transform: scale(0.5);
+  transition:
+    transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.2s;
 }
 .lt-cara[data-hay]::before {
+  opacity: 1;
   transform: none;
 }
 .lt-cara > span {
@@ -341,7 +368,7 @@
   transform-origin: 12px 12px;
 }
 .lt-ojo-p {
-  animation: lt-parpadeo 2.6s 0.9s infinite;
+  animation: lt-parpadeo 2.6s 0.9s steps(3) infinite;
 }
 @keyframes lt-parpadeo {
   0%,
@@ -354,13 +381,22 @@
   }
 }
 .lt-ojo-n {
-  animation: lt-recorre 0.5s ease-in-out infinite alternate;
+  animation: lt-recorre 0.5s steps(3) infinite alternate;
 }
 @keyframes lt-recorre {
-  from {
+  0% {
     transform: translateX(-3.6px);
   }
-  to {
+  25% {
+    transform: translateX(-2.7px);
+  }
+  50% {
+    transform: none;
+  }
+  75% {
+    transform: translateX(2.7px);
+  }
+  100% {
     transform: translateX(3.6px);
   }
 }

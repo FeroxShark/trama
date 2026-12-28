@@ -22,6 +22,13 @@ const PERMITIDAS: Record<string, string> = {
   "index.css:ultra-pixeles": "el panel del esfuerzo con ultracode, abierto: en escalones y se pausa sin foco ([data-sin-foco])",
   "index.css:avz-va": "barra de avance sin porcentaje, mientras dura algo que se pidió; se pausa sin foco",
   "hilo/debate.css:dbt-parpadeo": "el cursor del debate mientras llega texto: sólo opacidad, la lleva el compositor (sin foco, pausarla no bajó ningún número: #2440)",
+  "hilo/escena-trabaja.css:lt-brillo": "la luz del título, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
+  "hilo/escena-trabaja.css:lt-rayo": "los rayos del logo al escribir, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
+  "hilo/escena-trabaja.css:lt-vuelta": "los rayos del logo al pensar, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
+  "hilo/escena-trabaja.css:lt-estrella": "el logo entero al escribir, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
+  "hilo/escena-trabaja.css:lt-late": "el logo entero al pensar, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
+  "hilo/escena-trabaja.css:lt-parpadeo": "el ojo al leer, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
+  "hilo/escena-trabaja.css:lt-recorre": "la pupila al leer, sólo mientras el modelo trabaja: en escalones (hasta 30 por segundo) y quieta sin foco",
   "paneles/ramas-tarjetas.css:pn-gira": "aplicando ramas, mientras dura lo pedido",
   "paneles/contexto-panel.css:cp-au-gira": "revisando la auditoría, mientras dura lo pedido",
   "paneles/paneles.css:pn-brillo": "un panel cargando",
@@ -57,6 +64,18 @@ test("ultracode: sus animaciones infinitas van en escalones (hasta 30 por segund
     assert.ok(Number(pasos) / Number(seg) <= 30, `${x.trim()}: ${Number(pasos) / Number(seg)} pasos/s`);
   }
   assert.match(css, /\[data-sin-foco\] \.cm-lleno\[data-ultra\]::before\s*\{\s*animation-play-state: paused;/);
+});
+
+test("el logo que sale a trabajar: sus animaciones infinitas van en escalones (hasta 30 por segundo)", () => {
+  const css = readFileSync(path.join(src, "hilo/escena-trabaja.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const infinitas = [...css.matchAll(/animation\s*:\s*(lt-[\w-]+) ([\d.]+)s[^;]*?steps\((\d+)\)[^;]*infinite[^;]*;/g)];
+  assert.equal(infinitas.length, [...css.matchAll(/\binfinite\b/g)].length, "todas con steps()");
+  // El tramo que se mueve más corto de cada una, en % de su duración (los quietos no pintan).
+  const tramos: Record<string, number> = { "lt-brillo": 20, "lt-rayo": 25, "lt-vuelta": 18, "lt-estrella": 45, "lt-late": 25, "lt-parpadeo": 4, "lt-recorre": 25 };
+  for (const [, nombre, seg, pasos] of infinitas) {
+    const porSegundo = Number(pasos) / ((Number(seg) * tramos[nombre]) / 100);
+    assert.ok(porSegundo <= 30, `${nombre}: ${porSegundo} pasos/s`);
+  }
 });
 
 test("el techo de la caja gira con latido.ts, no con CSS", () => {
