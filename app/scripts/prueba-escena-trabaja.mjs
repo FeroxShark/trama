@@ -7,6 +7,7 @@
 //   npm run build && python3 ../motor/scripts/guardia_pruebas.py -- node scripts/prueba-escena-trabaja.mjs
 //   VISTA=pc|celu: una sola (se pueden correr las dos a la vez); FOTOS=<carpeta>: además deja cada estado desplegado, plegado y con
 //   «Ver más» (quietos, con «reducir movimiento»).
+import { execFileSync } from "node:child_process";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { cerrarElectron, lanzarElectron } from "./electron-aislado.mjs";
@@ -132,8 +133,8 @@ async function abrir(idioma = "es") {
       await espera(30);
     }
   };
-  const foto = async (nombre) => writeFileSync(path.join(fotos, `${nombre}.png`), Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
-  return { cargar, en, hasta, medida, quieto, tocar, poner, asentado, foto, cerrar: async () => (ws.close(), await cerrarElectron(app)) };
+  const foto = async (nombre) => writeFileSync(path.resolve(fotos, `${nombre}.png`), Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+  return { cargar, cdp, en, hasta, medida, quieto, tocar, poner, asentado, foto, cerrar: async () => (ws.close(), await cerrarElectron(app)) };
 }
 
 /** Cuántas veces cambia de sentido un alto que se anima: crecer una sola vez son 0 bajadas. */
@@ -390,7 +391,7 @@ async function probarVivo(vista, idioma) {
   const q = `${vista}, vivo, ${idioma}:`;
   const f = falsos(idioma);
   const a = await abrir(idioma);
-  const { en } = a;
+  const { en, cdp } = a;
   const nombre = (n) => fotos && a.foto(`${vista}-${idioma}-${n}`);
   try {
     await a.medida(v.tam, v.escala, celu);
@@ -498,6 +499,42 @@ async function probarVivo(vista, idioma) {
     await a.asentado();
     ok(true, `${q} delegando dice en qué anda cada worker`);
     await nombre("vivo-delegando");
+
+    // El chat de un worker que corre: la misma escena abajo, con el logo de su modelo.
+    const u = new URL(await en(() => location.href));
+    u.searchParams.set("captura", "worker-vista-vivo");
+    u.searchParams.delete("variante");
+    await en(() => (window.__vieja = true));
+    await cdp("Page.navigate", { url: u.href });
+    await a.hasta("el chat del worker", () => !window.__vieja && !!document.querySelector(".lt-worker"));
+    const corre = f.corre(70);
+    await en((paso) => (window.__workerVivo = (id) => ({ id, sello: "1", t: 1, paso })), corre.paso);
+    await a.hasta("la escena en el chat del worker", () => document.querySelector('.lt-worker .lt[data-estado="corriendo"] .lt-su'));
+    await espera(700);
+    ok(!(await en(() => document.documentElement.scrollWidth > innerWidth)), `${q} el chat del worker muestra la escena`);
+    await nombre("worker-chat");
+
+    // El recorrido del celular en movimiento, para el GIF.
+    if (fotos && celu && idioma === "es") {
+      await a.cargar("pensando");
+      await a.hasta("la escena", () => document.querySelector(".lt-panel"));
+      await en(() => ((window.__vistas = {}), (window.__workerVivo = (x) => window.__vistas[x] ?? null)));
+      await dar(W1, f.escribe(80));
+      await sigue(f.workers);
+      await esta("escribiendo");
+      const cuadros = path.join(carpetaTemporal("trama-gif-"), "c");
+      mkdirSync(cuadros);
+      const inicio = Date.now();
+      let n = 0;
+      let dado = 0;
+      while (Date.now() - inicio < 11000) {
+        const seg = (Date.now() - inicio) / 1000;
+        if (seg > 1 && dado === 0) await dar(W1, f.corre(81)), (dado = 1);
+        if (seg > 6 && dado === 1) await dar(W1, f.mira(82)), (dado = 2);
+        await a.foto(path.join(cuadros, String(n++).padStart(4, "0")));
+      }
+      execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(n / 11), "-i", path.join(cuadros, "%04d.png"), "-vf", "crop=iw:ih*0.34:0:ih*0.66,scale=412:-1:flags=lanczos,fps=10,split[a][b];[a]palettegen[p];[b][p]paletteuse", path.join(fotos, "celu-vivo.gif")]);
+    }
   } finally {
     await a.cerrar();
   }
