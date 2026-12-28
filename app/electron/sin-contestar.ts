@@ -77,16 +77,16 @@ function ocultarCodigo(s: string): string {
 
 const PEDIDOS = [
   /(?:^|(?<=[\s`]))![ \t]+\S/g,
-  /(?<![\p{L}\p{N}_])(?:cont[eé]stame|contest[aá]me|dime|dec[ií]me|confirm[aá]me|eleg[ií]|pas[aá]me|pásame|respond[eé]me|respóndeme|avis[aá]me|avísame|mand[aá]me|mándame|envi[aá]me|envíame|indic[aá]me|mostr[aá]me|confirmá|aprobá|corré|ejecutá|necesito que|me falta que|esper(?:o|a|ando) (?:tu|que me)|quedo a la espera de tu)(?![\p{L}\p{N}_])/giu,
-  /\b(?:please(?!\s+(?:note|be aware)\b)|let me know|i need you to|awaiting your|waiting for your|can you|could you|would you|you need to)\b/gi,
+  /(?<![\p{L}\p{N}_])(?:cont[eé]stame|contest[aá]me|dime|dec[ií]me|escrib[ií]me|confirm[aá]me|eleg[ií]|pas[aá]me|pásame|respond[eé]me|respóndeme|avis[aá]me|avísame|mand[aá]me|mándame|envi[aá]me|envíame|indic[aá]me|mostr[aá]me|confirmá|aprobá|corré|ejecutá|necesito que|me falta que|esper(?:o|a|ando) (?:tu|que me)|quedo a la espera de tu)(?![\p{L}\p{N}_])/giu,
+  /\b(?:please(?!\s+(?:note|be aware)\b)|let me know|i need you to|awaiting your|waiting for your|write me|text me|can you|could you|would you|you need to)\b/gi,
   /(?:^|(?<=[.!?;,\n:]))[ \t*#>\d.)-]*(?:elige|responde|contesta|confirma|aprueba|ejecuta|confirm|reply|respond|answer|choose|pick|approve|run|execute|send me|tell me|share|paste|provide|decide)\b(?!\s*(?::|(?:was|is|has|completed|finished|passed|sent)\b))/gi,
 ];
 // Una negación se limita a su cláusula: «no hace falta que contestes, pero decime…» sí pide algo.
-const NEGACION = /\b(?:no (?:hace falta|es necesario|necesit(?:o|[aá]s?)|ten[eé]s que|tienes que|te pido|esper[oó])|no (?:me )?(?:contestes|respondas|confirmes|apruebes|corras|ejecutes|mandes|envíes)|(?:you )?(?:don't|do not|don’t) (?:need|have) to|i (?:don't|do not|don’t) need you to|no need (?:for you )?to|no (?:reply|response|confirmation|approval) (?:is )?(?:needed|required|necessary)|(?:please )?(?:don't|do not|don’t) (?:reply|respond|confirm|approve|run|answer|send|execute))\b[^.!?;\n,]*?(?=\s+(?:pero|sino|but|however)\b|[.!?;\n,]|$)/gi;
+const NEGACION = /\b(?:no (?:hace falta|es necesario|necesit(?:o|[aá]s?)|ten[eé]s que|tienes que|te pido|esper[oó])|no (?:me )?(?:contestes|respondas|confirmes|apruebes|corras|ejecutes|mandes|envíes)|no (?:necesito|hace falta|hay que) (?:nada|que hagas|hacer nada|respuesta|confirmaci[oó]n)|no hagas nada|(?:you )?(?:don't|do not|don’t) (?:need|have) to|i (?:don't|do not|don’t) need you to|no need (?:for you )?to|no (?:reply|response|confirmation|approval) (?:is )?(?:needed|required|necessary)|no action needed|nothing (?:else )?(?:to do|is needed)|(?:please )?(?:don't|do not|don’t) (?:reply|respond|confirm|approve|run|answer|send|execute))\b[^.!?;\n,]*?(?=\s+(?:pero|sino|but|however)\b|[.!?;\n,]|$)/gi;
 
-/** Busca el último indicio de que el dueño tiene algo que responder o hacer. */
-function pedidoEn(md: string): { indice: number; largo: number; visible: string } | null {
-  const visible = md
+/** Saca código, enlaces, citas y marcas: lo que no es texto visible del dueño. */
+function hacerVisible(md: string): string {
+  return md
     .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^ {0,3}\1[ \t]*$|(?![\s\S]))/gm, ocultarCodigo)
     .replace(/(?:^|\n\n)(?: {4}|\t)[^\n]*(?:\n(?: {4}|\t)[^\n]*)*/g, ocultarCodigo)
     .replace(/(`+)([\s\S]*?)\1/g, ocultarCodigo)
@@ -96,15 +96,56 @@ function pedidoEn(md: string): { indice: number; largo: number; visible: string 
     .replace(/«[^»]*»|"[^"]*"|“[^”]*”/g, ocultar)
     .replace(/<\/?[a-zA-Z][^>]*>/g, ocultar)
     .replace(/\*\*|__|~~/g, ocultar);
+}
+
+/** Busca el último indicio de que el dueño tiene algo que responder o hacer. */
+function pedidoEnVisible(visible: string): { indice: number; largo: number } | null {
   const pregunta = visible.lastIndexOf("?");
   const afirmativo = visible.replace(NEGACION, ocultar);
   const pedido = PEDIDOS.flatMap((p) => [...afirmativo.matchAll(p)]).sort((a, b) => a.index - b.index).at(-1);
-  if (pedido && pedido.index > pregunta) return { indice: pedido.index, largo: pedido[0].length, visible };
-  return pregunta >= 0 ? { indice: pregunta, largo: 1, visible } : null;
+  if (pedido && pedido.index > pregunta) return { indice: pedido.index, largo: pedido[0].length };
+  return pregunta >= 0 ? { indice: pregunta, largo: 1 } : null;
 }
 
+function pedidoEn(md: string): { indice: number; largo: number; visible: string } | null {
+  const visible = hacerVisible(md);
+  const p = pedidoEnVisible(visible);
+  return p ? { ...p, visible } : null;
+}
+
+/** Una pregunta respondida en la frase siguiente («¿Por qué pasaba? Porque…») no pide nada. */
+const AUTO_RESPUESTA = /(?:^|[.!?;\n]\s*)[¿]?[^.!?\n]*\?\s*(?=(?:porque|es que|ya que|la raz[oó]n|resulta que|se debe|por eso|s[ií],|no,|fue |era |hubo |qued[oó] |lo hice|se (?:cort|ca[ií]|romp|arregl|recuper|resolv|solucion)|ya (?:se |lo |est|qued|termin|hice|seg)|because|since|the reason|actually|yes,|no,))/gi;
+/** «Si querés, después puedo…» es una oferta, no un pedido; si pide algo («Si querés, decime…»), se conserva. */
+const OPCIONAL = /(?:^|[.!?;\n]\s*)(?:si quer[eé]s|si quieres|si te interesa|si lo necesit[aá]s|if you want|if you'?d like|if you prefer)\b[^\n.!?]*(?:[.!?]|$)/gi;
+/** Cuánto del cierre del mensaje se mira para decidir si pide algo. */
+const COLA_TAM = 700;
+
+/** El final del último mensaje, sin preguntas que se contestan solas ni ofertas opcionales. */
+export function finalParaPedido(md: string): string {
+  const letras = [...hacerVisible(md)];
+  let inicio = Math.max(0, letras.length - COLA_TAM);
+  if (inicio > 0) {
+    const ventana = letras.slice(inicio, inicio + 250);
+    const salto = ventana.indexOf("\n");
+    const punto = ventana.findIndex((c, i) => /[.!?]/.test(c) && /\s/.test(ventana[i + 1] ?? ""));
+    const corte = salto >= 0 ? salto + 1 : punto >= 0 ? punto + 1 : 0;
+    inicio += corte;
+  }
+  return letras
+    .slice(inicio)
+    .join("")
+    .replace(AUTO_RESPUESTA, ocultar)
+    .replace(OPCIONAL, (clause) => (pedidoEnVisible(clause) ? clause : ocultar(clause)));
+}
+
+/** ¿El final del último mensaje le pide algo al dueño? Se mira el cierre, no el mensaje entero. */
 export function pideRespuesta(md: string): boolean {
-  return pedidoEn(md) !== null;
+  return pedidoEnVisible(finalParaPedido(md)) !== null;
+}
+
+/** "pregunta": su cierre pide algo; "listo": terminó y no necesita respuesta. */
+export function motivoDeTexto(md: string): "pregunta" | "listo" {
+  return pideRespuesta(md) ? "pregunta" : "listo";
 }
 
 /** El final habitual si incluye el pedido; si quedó atrás, el fragmento donde se lo hizo. */
@@ -131,6 +172,7 @@ const nombreDePanel = (s: string) => [...s.replace(/[\x00-\x1f\x7f]+/g, " ").tri
 type MensajeFondo = {
   rol?: string;
   texto?: string;
+  ts?: string | null;
   origen?: string | null;
   cierres?: string[];
   det?: { nombre: string; entrada: Record<string, unknown>; resultado?: { texto: string; error?: boolean } | null }[];
@@ -161,6 +203,74 @@ export function fondoAbierto(mensajes: readonly MensajeFondo[]): boolean {
     for (const id of m.cierres ?? []) abiertas.delete(id);
   }
   return abiertas.size > 0;
+}
+
+/** Por qué espera un líder y cómo retoma solo (espejo de los tipos de src/datos/contrato.ts). */
+export type MotivoEspera = "pide" | "pregunta" | "corto" | "listo";
+export type SigueSolo = { que: "fondo" | "hora"; cuando?: number };
+
+/** `M H * * *` o `M H D M *`, en hora local: lo único que se puede saber con certeza de un `CronCreate`. */
+const CRON_NUM = /^\s*(\d{1,2})\s+(\d{1,2})\s+(\*|\d{1,2})\s+(\*|\d{1,2})\s+\*\s*$/;
+
+function proximaDeCron(expr: string, desde: number): number | null {
+  const m = CRON_NUM.exec(expr);
+  if (!m) return null;
+  const min = Number(m[1]);
+  const hora = Number(m[2]);
+  const dia = m[3] === "*" ? null : Number(m[3]);
+  const mes = m[4] === "*" ? null : Number(m[4]);
+  if (min > 59 || hora > 23 || (dia !== null && (dia < 1 || dia > 31)) || (mes !== null && (mes < 1 || mes > 12))) return null;
+  const base = new Date(desde);
+  for (let i = 0; i <= 32; i++) {
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i, hora, min, 0, 0);
+    const t = d.getTime();
+    if (t <= desde || (dia !== null && d.getDate() !== dia) || (mes !== null && d.getMonth() + 1 !== mes)) continue;
+    return t;
+  }
+  return null;
+}
+
+function fechaDe(x: unknown): number | null {
+  if (typeof x !== "string" && typeof x !== "number") return null;
+  const t = typeof x === "number" ? x : Date.parse(x);
+  return Number.isFinite(t) ? t : null;
+}
+
+/**
+ * Próxima tarea programada con hora conocida (`CronCreate`, `ScheduleWakeup`), o `null` si no se puede saber con certeza.
+ * Los `CronDelete` que salieron bien descartan su tarea; los resultados con error no cuentan.
+ */
+export function proximaHora(mensajes: readonly MensajeFondo[], ahora: number): number | null {
+  const borrados = new Set<string>();
+  const programadas: { id: string | null; cuando: number }[] = [];
+  for (const m of mensajes) {
+    for (const h of m.det ?? []) {
+      const r = h.resultado;
+      if (!r || r.error) continue;
+      if (h.nombre === "CronDelete") {
+        const id = h.entrada.id ?? h.entrada.cron_id;
+        if (typeof id === "string") borrados.add(id.trim());
+        continue;
+      }
+      if (h.nombre === "CronCreate") {
+        const expr = h.entrada.cron ?? h.entrada.expresion;
+        if (typeof expr !== "string") continue;
+        const cuando = proximaDeCron(expr, ahora);
+        if (cuando !== null) programadas.push({ id: typeof h.entrada.id === "string" ? h.entrada.id.trim() : null, cuando });
+        continue;
+      }
+      if (h.nombre !== "ScheduleWakeup") continue;
+      const explicita = fechaDe(h.entrada.at ?? h.entrada.when ?? h.entrada.fecha ?? h.entrada.wakeAt);
+      const ms = typeof h.entrada.delayMs === "number" ? h.entrada.delayMs : typeof h.entrada.delay_ms === "number" ? h.entrada.delay_ms : null;
+      const seg = typeof h.entrada.delaySeconds === "number" ? h.entrada.delaySeconds : typeof h.entrada.delay_seconds === "number" ? h.entrada.delay_seconds : typeof h.entrada.segundos === "number" ? h.entrada.segundos : null;
+      const retraso = [ms, typeof seg === "number" ? seg * 1000 : null].find((x) => typeof x === "number" && Number.isFinite(x) && x >= 0);
+      const llamada = fechaDe(m.ts);
+      const cuando = explicita ?? (typeof retraso === "number" && llamada !== null ? llamada + retraso : null);
+      if (cuando !== null) programadas.push({ id: null, cuando });
+    }
+  }
+  const futuras = programadas.filter((p) => (!p.id || !borrados.has(p.id)) && p.cuando > ahora && p.cuando - ahora <= 30 * 86_400_000);
+  return futuras.length ? Math.min(...futuras.map((p) => p.cuando)) : null;
 }
 
 /** Lo que hace falta saber de un líder en el momento de avisar. */

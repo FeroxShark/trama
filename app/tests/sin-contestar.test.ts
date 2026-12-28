@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
-  CONFIG_SIN_CONTESTAR, configSinContestar, crearSinContestar, direccionPanel, enviarAlPanel, finalDe, fondoAbierto, mirarLider, origenDe,
-  pideRespuesta, textoPlano, VENCIDO_MS, type Aviso, type ConfigSinContestar, type DepsSinContestar, type Fuentes, type Mirado,
+  CONFIG_SIN_CONTESTAR, configSinContestar, crearSinContestar, direccionPanel, enviarAlPanel, finalDe, fondoAbierto, mirarLider, motivoDeTexto, origenDe,
+  pideRespuesta, proximaHora, textoPlano, VENCIDO_MS, type Aviso, type ConfigSinContestar, type DepsSinContestar, type Fuentes, type Mirado,
 } from "../electron/sin-contestar.ts";
 import { tareasDeFondo } from "../src/hilo/fondo-logica.ts";
 
@@ -121,6 +121,94 @@ test("detecta pedidos en español e inglés, fuera de texto citado o código", (
     ["No need to reply, but please send the file.", true],
   ];
   for (const [texto, esperado] of casos) assert.equal(pideRespuesta(texto), esperado, texto);
+});
+
+/** Finales reales del último mensaje: qué motivo deja el turno terminado (sin models). */
+const FINALES: [string, "listo" | "pregunta"][] = [
+  // Terminó y no necesita nada: queda en pausa hasta que el dueño pida algo más.
+  ["No tenés que hacer nada.", "listo"],
+  ["Ya quedó listo. No hace falta que contestes.", "listo"],
+  ["Cuando termine te cuento.", "listo"],
+  ["Te aviso cuando esté.", "listo"],
+  ["¿Por qué pasaba? Porque el archivo era viejo.", "listo"],
+  ["¿Por qué falló? Es que el puerto estaba ocupado.", "listo"],
+  ["¿Qué pasó? Se cortó la conexión y ya se recuperó.", "listo"],
+  ["¿Seguimos? Ya seguí solo y terminé.", "listo"],
+  ["Si querés, después puedo agregar más pruebas.", "listo"],
+  ["Listo. Si querés, puedo pulir los textos otro día.", "listo"],
+  ["If you want, I can polish the copy later.", "listo"],
+  ["Todo terminado, sin cambios pendientes.", "listo"],
+  ["No necesito respuesta, quedó resuelto.", "listo"],
+  ["No hagas nada, ya arreglé el enlace.", "listo"],
+  ["El servidor contesta con éxito, confirmado.", "listo"],
+  ["Terminé de revisar: no hay errores.", "listo"],
+  ["Por ahora nada más. Que sigas bien.", "listo"],
+  ["Ya está, no dejé nada pendiente.", "listo"],
+  ["The task is done. No action needed.", "listo"],
+  ["All checks passed. Nothing to do.", "listo"],
+  ["I'll let you know when it's ready.", "listo"],
+  ["No need to reply.", "listo"],
+  ["No response is required.", "listo"],
+  ["Done — everything is committed and verified.", "listo"],
+  ["It failed because the port was busy; I'll retry later.", "listo"],
+  ["Please note that the report is ready.", "listo"],
+  ["¡Listo! Ya subí la versión.", "listo"],
+  // Le pide algo al dueño: responder, elegir o correr un comando.
+  ["¿Con cuál te quedás?", "pregunta"],
+  ["Decime A, B o C.", "pregunta"],
+  ["Corré: ! comando", "pregunta"],
+  ["Cuando vuelva, escribime listo.", "pregunta"],
+  ["¿Publico la versión?", "pregunta"],
+  ["¿Querés que lo integre?", "pregunta"],
+  ["Elegí una opción.", "pregunta"],
+  ["Confirmá el cambio antes de seguir.", "pregunta"],
+  ["Necesito que me pases la clave.", "pregunta"],
+  ["Mandame el archivo cuando lo tengas.", "pregunta"],
+  ["¿Sigo con el siguiente paso?", "pregunta"],
+  ["¿Aviso al equipo o espero?", "pregunta"],
+  ["¿Cuál preferís?", "pregunta"],
+  ["¿Qué hago con los archivos viejos?", "pregunta"],
+  ["No hace falta que contestes, pero decime el color.", "pregunta"],
+  ["Si querés, decime cuál de las dos usamos.", "pregunta"],
+  ["Please confirm the date.", "pregunta"],
+  ["Should we proceed?", "pregunta"],
+  ["Let me know which one you prefer.", "pregunta"],
+  ["Run `! pa --integrar`.", "pregunta"],
+  ["Reply with A, B or C.", "pregunta"],
+  ["Please choose a name for the branch.", "pregunta"],
+  ["I need you to approve the deploy.", "pregunta"],
+  ["Waiting for your answer.", "pregunta"],
+  ["Pick one and let me know.", "pregunta"],
+  ["Write me the name of the project.", "pregunta"],
+  ["Tell me if I should keep going.", "pregunta"],
+];
+
+test("el final del último mensaje clasifica entre listo y pregunta (español e inglés)", () => {
+  for (const [final, esperado] of FINALES) {
+    assert.equal(motivoDeTexto(final), esperado, final);
+    assert.equal(pideRespuesta(final), esperado === "pregunta", final);
+  }
+});
+
+test("proximaHora: sólo tareas programadas con hora segura, y ninguna si se borró o se duda", () => {
+  const ahora = Date.parse("2026-12-27T10:00:00Z");
+  const det = (nombre: string, entrada: Record<string, unknown>, error = false) => [{ nombre, entrada, resultado: { texto: "", error } }];
+  const wake = { rol: "assistant", ts: "2026-12-27T10:00:00Z", det: det("ScheduleWakeup", { delayMs: 3_600_000 }) };
+  assert.equal(proximaHora([wake], ahora), ahora + 3_600_000);
+  const cron = { rol: "assistant", det: det("CronCreate", { id: "c1", cron: "30 9 * * *" }) };
+  const base = new Date(ahora);
+  let proximo9 = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 9, 30, 0, 0).getTime();
+  if (proximo9 <= ahora) proximo9 = new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1, 9, 30, 0, 0).getTime();
+  assert.equal(proximaHora([cron], ahora), proximo9);
+  // Un CronDelete válido la descarta; un resultado con error no cuenta.
+  const borro = { rol: "assistant", det: det("CronDelete", { id: "c1" }) };
+  assert.equal(proximaHora([cron, borro], ahora), null);
+  const fallo = { rol: "assistant", det: det("ScheduleWakeup", { delayMs: 60_000 }, true) };
+  assert.equal(proximaHora([fallo], ahora), null);
+  // Expresiones que no se pueden saber con certeza, o ya vencidas: no se manda nada.
+  for (const entrada of [{ cron: "*/15 * * * *" }, { cron: "0 9 * * MON" }, { delaySeconds: 60 }]) {
+    assert.equal(proximaHora([{ rol: "assistant", ts: new Date(ahora - 120_000).toISOString(), det: det("ScheduleWakeup", entrada) }], ahora), null);
+  }
 });
 
 test("un turno terminado sin pedido se descarta al vencer el plazo", async () => {
