@@ -25,7 +25,7 @@ const abrirDeLaBarra = (a, titulo) =>
     (t) => {
       const elegir = [...document.querySelectorAll("button, [role='menuitem'], [role='button']")].find((x) => x.textContent?.toLowerCase().includes(t));
       if (elegir) return elegir.click(), true;
-      [...document.querySelectorAll("button")].find((x) => /^fe\s*(ferox|demo-tienda)/i.test(x.textContent ?? ""))?.click();
+      [...document.querySelectorAll("button")].find((x) => /^fe/i.test(x.textContent ?? ""))?.click();
       return false;
     },
     titulo,

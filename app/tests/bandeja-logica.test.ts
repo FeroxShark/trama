@@ -34,7 +34,7 @@ test("punto 2: la cola va DENTRO del bloque del compositor, arriba del campo; en
   const techo = v.indexOf("<Techo");
   const bandeja = v.indexOf("<Bandeja ");
   const caja = v.indexOf('<div className="caja pozo" data-arrastra');
-  assert.ok(v.lastIndexOf('<div className="compo">', techo) > 0, "todo adentro del mismo bloque");
+  assert.ok(v.lastIndexOf('<div className="compo"', techo) > 0, "todo adentro del mismo bloque");
   assert.ok(techo > 0 && bandeja > techo && caja > bandeja, "el mensaje en espera va entre lo que corre y la caja");
   assert.match(v.slice(bandeja, v.indexOf("/>", bandeja)), /\bdentro\b/, "se monta como parte del bloque");
   assert.equal(v.indexOf("<Bandeja ", bandeja + 1), -1, "hay una sola");

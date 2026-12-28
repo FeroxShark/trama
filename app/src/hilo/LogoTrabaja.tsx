@@ -63,7 +63,7 @@ const EMPRESA = { anthropic: "anthropic", openai: "openai", google: "google", ag
 
 const quieto = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Los px de 1rem (la letra elegida cambia el tamaño de todo). */
-const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+const rem = () => (typeof getComputedStyle === "function" && parseFloat(getComputedStyle(document.documentElement).fontSize)) || 16;
 const conVar = (v: Record<string, string | number>) => v as CSSProperties;
 
 /** Todo en px: `px` es 1 rem, `alto` lo que mide lo de abajo del título. */
@@ -926,7 +926,7 @@ function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetal
   const lh = talle.lh * px;
   const entran = useSyncExternalStore(
     alCambiarVentana,
-    useCallback(() => renglonesQueEntran(innerHeight, lh), [lh]),
+    useCallback(() => renglonesQueEntran(typeof innerHeight === "number" ? innerHeight : 900, lh), [lh]),
   );
   const filas = filasDe(talle, abierto, entran);
   const m: Medidas = { angosto, px, lh, tam: talle.logo * px, filas, alto: filas * lh };
