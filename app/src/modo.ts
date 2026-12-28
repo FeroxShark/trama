@@ -373,6 +373,8 @@ const CAPTURAS = [
   "acople-tablero",
   "acople-angosto",
   "acople-angosto-cajon",
+  // El Recorrido (src/recorrido) con datos inventados: `HILOS_VARIANTE=respuesta` (escribiendo en Otro) | `destino` (los dos caminos abiertos) | `al-dia`.
+  "recorrido",
 ] as const;
 
 export type Captura = (typeof CAPTURAS)[number];

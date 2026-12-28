@@ -18,6 +18,7 @@ import { traer } from "./perezoso";
 // La pantalla de B0 queda detrás de `HILOS_GUION=b0` para volver a medir el motor pelado.
 // Va en un chunk aparte: el import() sólo corre cuando se renderiza (sólo con MODO.guion === "b0").
 const Bench = lazy(() => traer("Bench", () => import("./Bench")).then((m) => ({ default: m.Bench })));
+const RecorridoMuestra = lazy(() => traer("RecorridoMuestra", () => import("./recorrido/muestra")).then((m) => ({ default: m.Muestra })));
 const AcopleDemo = lazy(() => traer("AcopleDemo", () => import("./barra/AcopleDemo")).then((m) => ({ default: m.AcopleDemo })));
 
 export function App() {
@@ -38,6 +39,13 @@ export function App() {
     return (
       <Suspense fallback={null}>
         <AcopleDemo movido={MODO.captura === "acople-demo-movido"} />
+      </Suspense>
+    );
+  // El Recorrido todavía no se abre solo en ningún lado: sólo la captura, con datos inventados.
+  if (MODO.captura === "recorrido")
+    return (
+      <Suspense fallback={null}>
+        <RecorridoMuestra />
       </Suspense>
     );
   return (

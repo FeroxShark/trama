@@ -81,6 +81,7 @@ const VARIANTES = {
   "lider-avisos": ["seguir-con", "seguir-con-todos", "seguir-con-nadie"],
   "lider-plan": ["revisar"],
   "lider-preguntas": ["contestada", "terminada"],
+  recorrido: ["respuesta", "destino", "al-dia"],
   "lider-cola": ["uno", "largo", "fallo", "camino", "aviso", "muchos"],
   "lider-comandos": ["agy"],
   "lider-mcp": ["mcp-vacio"],
