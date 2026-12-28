@@ -1057,7 +1057,9 @@ const hilosDeCaptura = (): RespuestaHilos => {
           : HILOS;
 };
 const lideresBase = (): RespuestaLideres => {
-  const r = lideresDeCaptura();
+  let r = lideresDeCaptura();
+  // `prueba-reposo` con `HILOS_VARIANTE=fondo-estados-gestos`: al chat abierto se le suman cinco que trabajan, para medir la lista con sus logos en marcha.
+  if (GESTOS && MODO.captura === "lider-trabajando") r = { ...r, lideres: [...r.lideres, ...LIDERES_GESTOS.filter((l) => HACE_GESTOS[l.id])] };
   return DOS_MAQUINAS ? { ...r, lideres: lideresEnDos(r.lideres) } : r;
 };
 const lideresDeCaptura = (): RespuestaLideres =>
