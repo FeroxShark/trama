@@ -119,7 +119,7 @@ test("ningún chat de Calientes se repite en la isla, ni sus sueltos", () => {
 
 test("respeta el filtro de estado: con «te necesita» sólo quedan los que esperan", () => {
   const { lideres, hilos } = frios();
-  const e = L("e", { proyecto: "atlas", espera: { motivo: "listo", desde: AHORA - MIN } });
+  const e = L("e", { proyecto: "atlas", espera: { motivo: "pregunta", desde: AHORA - MIN } });
   const arbol = arbolDe([...lideres, e], [...hilos, W("e0", e, "listo", AHORA - 4 * 3600)]);
   const solo = filtrarResumen(arbol, "necesita", { resueltos: new Set(), integrar: new Set() });
   assert.deepEqual(claves(entradasPlanas(solo.carpetas)), ["e"]);

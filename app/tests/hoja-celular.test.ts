@@ -38,8 +38,8 @@ test("si llega otro pedido, el que se mira no cambia; si se fue, el primero", ()
 });
 
 test("el número de la flecha cuenta los otros chats con algo sin contestar", () => {
-  const ls = [{ id: "yo", pide: true }, { id: "a", pide: true }, { id: "b", espera: { motivo: "pide" as const, desde: 1 } }, { id: "c", espera: { motivo: "listo" as const, desde: 1 } }, { id: "d" }] as Parameters<typeof otrosEsperan>[0];
-  assert.equal(otrosEsperan(ls, "yo"), 2);
+  const ls = [{ id: "yo", pide: true }, { id: "a", pide: true }, { id: "b", espera: { motivo: "pide" as const, desde: 1 } }, { id: "c", espera: { motivo: "listo" as const, desde: 1 } }, { id: "d" }, { id: "e", espera: { motivo: "corto" as const, desde: 1 } }] as Parameters<typeof otrosEsperan>[0];
+  assert.equal(otrosEsperan(ls, "yo"), 3);
 });
 
 const comando = "set -e\nnpm test\nnpm run build";

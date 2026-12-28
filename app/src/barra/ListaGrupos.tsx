@@ -273,7 +273,8 @@ const Vivo = memo(function Vivo({ c, elegida, plegada, mueve, workerAbierto, cur
 });
 
 /**
- * El chat en la computadora (boceto A): un renglón con estado, título y lo que le queda de caché. Con qué modelo y esfuerzo habla va en el
+ * El chat en la computadora (boceto A): un renglón con estado, título y lo que le queda de caché; el que necesita una respuesta lo dice en un
+ * segundo renglón. Con qué modelo y esfuerzo habla va en el
  * segundo renglón sólo del abierto; en los demás, en el globo (mouse y teclado) y para el lector de pantalla.
  */
 function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; titulo: string; elegida: boolean; pintor: ReturnType<typeof pintorEstado>; celu: ReactNode; alAbrir: (id: string) => void }) {
@@ -303,6 +304,8 @@ function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; t
     currentTarget.dataset.tip = ayuda();
   };
   const Icono = ICONO_ESTADO[c.estado];
+  // «Necesita tu respuesta» va debajo del título: al lado se lo comía, justo en el chat que hay que reconocer.
+  const abajo = c.estado === "espera";
   return (
     <button type="button" className="cal-abrir" data-renglon="" data-lider={l.id} aria-current={elegida ? "true" : undefined} data-tip={ayuda()} onPointerEnter={alEntrar} onFocus={alEntrar} onClick={() => alAbrir(l.id)}>
       <span className="cal-cuerpo">
@@ -316,21 +319,21 @@ function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; t
             <span className="cal-est" data-estado="corre" data-compactando>{tr("hace.compactando")}</span>
           ) : pintor ? (
             <span className="cal-est" data-estado={c.estado}><Reloj pintor={pintor} /></span>
-          ) : palabra ? (
+          ) : palabra && !abajo ? (
             <span className={corre ? "sr-only" : "cal-est"} data-estado={c.estado}>{tr(palabra)}</span>
           ) : null}
           {celu}
           <EtiquetaMaquina maquina={l.maquina} size={14} soloOtra />
-          {elegida ? null : <Queda modelo={l.modelo} vence={l.cache_vence} />}
+          {elegida && !abajo ? null : <Queda modelo={l.modelo} vence={l.cache_vence} />}
         </span>
-        {elegida ? (
+        {elegida || abajo ? (
           <span className="cal-r2">
-            {marca ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" tip={false} /> : null}
-            <Queda modelo={l.modelo} vence={l.cache_vence} />
+            {abajo ? <span className="cal-est" data-estado="espera">{tr(PALABRA_ESTADO.espera)}</span> : null}
+            {marca && elegida ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" tip={false} /> : null}
+            {abajo ? null : <Queda modelo={l.modelo} vence={l.cache_vence} />}
           </span>
-        ) : modelo ? (
-          <span className="sr-only">{modelo}</span>
         ) : null}
+        {modelo && !elegida ? <span className="sr-only">{modelo}</span> : null}
       </span>
     </button>
   );

@@ -60,13 +60,14 @@ test("el chat que compacta lo dice con su palabra en la lista, y al terminar la 
   assert.doesNotMatch(pinta(), PALABRA);
 });
 
-test("la tarjeta del chat en el celular (Calientes) también lo dice, salvo que te espere", () => {
+test("la tarjeta del chat en el celular (Calientes) también lo dice, salvo que necesite algo, se haya cortado o haya terminado", () => {
   cambiarIdioma("es");
   const tarjeta = (estado: string) => renderToStaticMarkup(h(Estado, { sid: lider.id, estado: estado as never, pintor: null }));
   assert.doesNotMatch(tarjeta("corre"), /Compactando/);
   marcas[lider.id] = Math.floor(Date.now() / 1000);
   assert.match(tarjeta("corre"), /Compactando/);
-  assert.doesNotMatch(tarjeta("espera"), /Compactando/);
+  for (const e of ["espera", "corto", "listo"]) assert.doesNotMatch(tarjeta(e), /Compactando/, e);
+  assert.match(tarjeta("sigue"), /Compactando/);
   delete marcas[lider.id];
 });
 

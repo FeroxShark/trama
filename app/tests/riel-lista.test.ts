@@ -64,7 +64,7 @@ const escena = () => {
     carpeta("shell", [rama(null, [decide])]),
     carpeta("canto", [rama(lider("c"), [fallo])]),
     carpeta("quieto", [rama(lider("q", { actividad: AHORA - 90000 }))]),
-    carpeta("pregunta", [rama(lider("p", { espera: "turno" } as Partial<Lider>))]),
+    carpeta("pregunta", [rama(lider("p", { espera: { motivo: "pregunta", desde: 1 } }))]),
   ];
   return { carpetas, fallo, decide, corre, integra };
 };
@@ -84,6 +84,23 @@ test("cada proyecto dice su estado: falló antes que pide, pide antes que corre,
   assert.equal(de("pregunta").detalle, "lider p");
   assert.equal(de("quieto").desde, AHORA - 90000);
   assert.deepEqual(["fallo", "pide", "corre", "quieto"].map((e) => grupoDe(e as "fallo")), ["necesita", "necesita", "corriendo", "quieto"]);
+});
+
+test("«Te necesita» cuenta lo que pregunta y lo que se cortó; un chat que terminó o que sigue solo no suma", () => {
+  const con = (id: string, p: Partial<Lider>) => carpeta(id, [rama(lider(id, p))]);
+  const carpetas = [
+    con("pide", { espera: { motivo: "pide", desde: 1 }, ocupado: true }),
+    con("pregunta", { espera: { motivo: "pregunta", desde: 1 } }),
+    con("vista", { pide: true }),
+    con("corto", { espera: { motivo: "corto", desde: 1 } }),
+    con("listo", { espera: { motivo: "listo", desde: 1 } }),
+    con("sigue", { espera: { motivo: "listo", desde: 1 }, sigueSolo: { que: "fondo" } }),
+    con("retomo", { espera: { motivo: "corto", desde: 1 }, ocupado: true }),
+  ];
+  const ctx = { integrar: new Set<string>() };
+  assert.equal(contarResumen(carpetas, ctx).necesita, 4);
+  assert.deepEqual(filtrarResumen(arbol(carpetas), "necesita", ctx).carpetas.map((c) => c.proyecto), ["pide", "pregunta", "vista", "corto"]);
+  assert.deepEqual(fichasRiel(carpetas, ctx).filter((f) => f.estado === "pide").map((f) => f.proyecto), ["pide", "pregunta", "vista", "corto"], "el globito «?» de cada proyecto");
 });
 
 test("buscando se apagan los proyectos sin resultados", () => {
@@ -340,7 +357,7 @@ test("lista única: se abre el que tiene el chat seleccionado (líder o worker, 
 test("lista única: se abre con algo que te necesita o algo corriendo", () => {
   assert.equal(abre(carpeta("atlas", [rama(null, [item("decision")])])), true);
   assert.equal(abre(carpeta("atlas", [rama(null, [item("murio")])])), true);
-  assert.equal(abre(carpeta("atlas", [rama(lider("p", { espera: "turno" } as Partial<Lider>))])), true);
+  assert.equal(abre(carpeta("atlas", [rama(lider("p", { espera: { motivo: "pregunta", desde: 1 } }))])), true);
   assert.equal(abre(carpeta("atlas", [rama(null, [item("trabajando")])])), true);
   assert.equal(abre(carpeta("atlas", [rama(lider("s", { ocupado: true }))])), true);
 });

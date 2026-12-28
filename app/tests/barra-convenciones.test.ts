@@ -1,5 +1,5 @@
 // Las señales de la barra que no se pueden volver a perder (src/barra/CONVENCIONES.md): el rayito con su tiempo en un hilo caliente, las
-// coronas del líder, ningún ✓ en un líder y el punto que late en lo que corre. Se prueban sobre el render de las filas, con datos inventados.
+// coronas del líder, el ✓ de un líder sólo con «Terminó» y el punto que late en lo que corre. Se prueban sobre el render de las filas, con datos inventados.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
@@ -53,6 +53,7 @@ const { cambiarIdioma } = await import("../src/i18n/index.ts");
 const { es } = await import("../src/i18n/es.ts");
 const { en } = await import("../src/i18n/en.ts");
 const { Fila, FilaLider, PliegueTerminados } = await import("../src/barra/Fila.tsx");
+const { pintorSigue } = await import("../src/barra/Espera.tsx");
 const { Carpeta, accionesFiltro, cabecerasDeLista, despliegueDeLista } = await import("../src/barra/Barra.tsx");
 const { filasVisibles } = await import("../src/barra/arbol.ts");
 const { fichasRiel, leerAperturas } = await import("../src/barra/riel-lista-logica.ts");
@@ -229,17 +230,42 @@ test("las coronas: cada estado del líder la lleva, con el suyo", () => {
   assert.match(pintaLider(lider({ caido: "cerro", vivo: false })), />Cerrado</);
 });
 
-test("el líder que te espera: corona en ámbar y la palabra, aunque pida permiso o haya terminado el turno", () => {
-  for (const motivo of ["listo", "pide"] as const) {
-    const html = pintaLider(lider({ ...CALIENTE, espera: { motivo, desde: AHORA - 60 } }), 0, "decision");
-    assert.match(html, /lucide-crown/);
-    assert.match(html, /class="corona"[^>]*data-at="decision"/);
-    assert.match(html, />te espera</);
-    assert.match(html, /class="cache"/, "te espera y le queda caché: es cuando más importa");
+test("el líder quieto dice por qué, con ícono y palabra: sólo lo que necesita una respuesta va en ámbar", () => {
+  const casos = [
+    [{ espera: { motivo: "pide", desde: 1 } }, "decision", "hand", "Necesita tu respuesta"],
+    [{ espera: { motivo: "pregunta", desde: 1 } }, "decision", "hand", "Necesita tu respuesta"],
+    [{ espera: { motivo: "corto", desde: 1 } }, "fallo", "circle-alert", "Se cortó"],
+    [{ espera: { motivo: "listo", desde: 1 } }, null, "check", "Terminó"],
+    [{ sigueSolo: { que: "fondo" } }, null, "clock", null],
+  ] as const;
+  for (const [p, at, icono, palabra] of casos) {
+    const html = pintaLider(lider({ ...CALIENTE, ...p }), 0, at);
+    assert.match(html, /lucide-crown/, "la corona se queda: sigue siendo un líder");
+    assert.equal(/class="corona"[^>]*data-at="decision"/.test(html), at === "decision", icono);
+    assert.match(html, new RegExp(`lucide-${icono}\\b`), icono);
+    // La palabra del que sigue solo la escribe el reloj, con la hora: se prueba abajo.
+    if (palabra) assert.match(html, new RegExp(palabra));
+    else assert.match(html, /class="pal" data-estado="sigue"/);
+    assert.match(html, /class="cache"/, "le queda caché: es cuando más importa");
+  }
+  assert.doesNotMatch(pintaLider(lider({ espera: { motivo: "listo", desde: 1 } }), 2), /Terminó/, "con workers en marcha todavía no terminó");
+});
+
+test("el que sigue solo dice a qué hora, con el día si es otro; sin hora o ya pasada, sólo que sigue", () => {
+  const a = new Date(2026, 11, 27, 22, 0).getTime();
+  const dice = (cuando?: number) => pintorSigue(cuando)(a / 1000);
+  assert.deepEqual(dice(new Date(2026, 11, 27, 23, 52).getTime()), { texto: "Sigue 23:52", en: 112 * 60 });
+  assert.deepEqual(dice(new Date(2026, 11, 28, 9, 0).getTime()), { texto: "Sigue lun 09:00", en: 120 * 60 }, "a medianoche pierde el día");
+  assert.deepEqual([dice(), dice(a - 1000)].map((p) => [p.texto, p.en]), [["Sigue solo", Infinity], ["Sigue solo", Infinity]]);
+  cambiarIdioma("en");
+  try {
+    assert.deepEqual([dice().texto, dice(new Date(2026, 11, 27, 23, 52).getTime()).texto], ["Will continue", "Resumes 23:52"]);
+  } finally {
+    cambiarIdioma("es");
   }
 });
 
-test("ningún ✓ en un líder, en ningún estado, ni en su pliegue de terminados", () => {
+test("el ✓ de un líder sólo sale con «Terminó»: ni quieto, ni corriendo, ni cerrado, ni en su pliegue de terminados", () => {
   const estados = [
     pintaLider(lider()),
     pintaLider(lider(CALIENTE)),
@@ -247,7 +273,8 @@ test("ningún ✓ en un líder, en ningún estado, ni en su pliegue de terminado
     pintaLider(lider(), 3),
     pintaLider(lider({ caido: "murio", vivo: false })),
     pintaLider(lider({ caido: "cerro", vivo: false })),
-    pintaLider(lider({ espera: { motivo: "listo", desde: AHORA - 60 } }), 0, "decision"),
+    pintaLider(lider({ espera: { motivo: "pregunta", desde: AHORA - 60 } }), 0, "decision"),
+    pintaLider(lider({ espera: { motivo: "listo", desde: AHORA - 60 } }), 2),
     pintaLider(lider({ subagentes: 2 })),
   ];
   for (const html of estados) assert.ok(!conPalomita(html), html);

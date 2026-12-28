@@ -404,7 +404,8 @@
   .gl .cal-abrir[data-renglon] .cal-r2 {
     padding-left: calc(1rem + var(--esp-1-5));
   }
-  .gl .cal-abrir[data-renglon] .cal-r2 .cal-queda {
+  .gl .cal-abrir[data-renglon] .cal-r2 .cal-queda,
+  .gl .cal-abrir[data-renglon] .cal-r2 > .cal-est + .marca-modelo {
     margin-left: auto;
   }
   .gl .cal-abrir[data-renglon] .cal-r2 .marca-modelo > :not(.mm-logo, .mm-nombre, .mm-palabra) {

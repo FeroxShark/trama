@@ -14,7 +14,7 @@ const item = (estado: Estado, p: Partial<Hilo> = {}): Item => ({ h: hilo(estado,
 const lider = (id: string, p: Partial<Lider> = {}): Lider => ({ id, titulo: `lider ${id}`, actividad: AHORA - 3600, ocupado: false, modelo: "claude-opus-5-5", ...p }) as Lider;
 const rama = (l: Lider | null, vivas: Item[] = [], viejas: Item[] = []): Rama => ({ clave: l?.id ?? `s${n++}`, tipo: l ? "lider" : "sueltas", lider: l, vivas, viejas }) as Rama;
 const carpeta = (proyecto: string, ramas: Rama[], p: Partial<Carpeta> = {}): Carpeta => ({ proyecto, ramas, espera: [], dormidos: [], cuenta: ramas.length, ...p }) as Carpeta;
-const ESPERA = { tipo: "pide", desde: 1 } as unknown as Lider["espera"];
+const ESPERA: Lider["espera"] = { motivo: "pide", desde: 1 };
 const ctx = { ahora: AHORA };
 const de = (cs: Carpeta[], extras: string[] = [], activas: Rama[] = []) => fichasBandeja({ carpetas: cs, activas }, ctx, extras);
 
@@ -23,6 +23,11 @@ test("un líder que espera al dueño pone el proyecto en «necesita» y cuenta c
   assert.equal(f.estado, "necesita");
   assert.equal(f.esperan, 2);
   assert.equal(f.chats, 3);
+});
+
+test("un chat que terminó no espera al dueño; uno que preguntó o se cortó, sí", () => {
+  const con = (motivo: NonNullable<Lider["espera"]>["motivo"]) => de([carpeta("atlas", [rama(lider("a", { espera: { motivo, desde: 1 } }))])])[0];
+  assert.deepEqual((["pide", "pregunta", "corto", "listo"] as const).map((m) => [con(m).estado, con(m).esperan]), [["necesita", 1], ["necesita", 1], ["necesita", 1], ["quieto", 0]]);
 });
 
 test("un worker que falló o pide decidir también espera al dueño", () => {
@@ -83,12 +88,16 @@ test("los proyectos sin chats en la barra van al final como quietos, sin repetir
   assert.equal(fs[1].chats, 0);
 });
 
-test("el orden puesto a mano manda en la bandeja: lo listado primero y en su orden, el home primero, el resto como siempre", () => {
+test("el orden puesto a mano manda en la bandeja, salvo lo que no avanza sin el dueño, que va arriba de todo", () => {
   const cs = [carpeta("atlas", [rama(lider("a"))]), carpeta("boreal", [rama(lider("b", { espera: ESPERA }))]), carpeta("cobre", [rama(lider("c"))]), carpeta("general", [rama(lider("g"))])];
   const sin = fichasBandeja({ carpetas: cs }, ctx).map((f) => f.proyecto);
   assert.equal(sin[0], "boreal", "sin orden a mano, lo que te necesita va primero");
   const con = fichasBandeja({ carpetas: cs }, ctx, [], ["cobre", "atlas"]).map((f) => f.proyecto);
-  assert.deepEqual(con, ["general", "cobre", "atlas", "boreal"]);
+  assert.deepEqual(con, ["boreal", "general", "cobre", "atlas"]);
+  const urgen = [...cs, carpeta("delta", [rama(lider("d", { espera: { motivo: "corto", desde: 1 } }))]), carpeta("eco", [rama(lider("e", { espera: { motivo: "listo", desde: 1 } }))])];
+  assert.deepEqual(fichasBandeja({ carpetas: urgen }, ctx, [], ["cobre", "delta", "boreal"]).map((f) => f.proyecto).slice(0, 4), ["delta", "boreal", "general", "cobre"], "entre los que urgen, también manda lo puesto a mano");
+  const falla = [carpeta("atlas", [rama(lider("a"), [item("murio")])]), carpeta("cobre", [rama(lider("c"))])];
+  assert.deepEqual(fichasBandeja({ carpetas: falla }, ctx, [], ["cobre", "atlas"]).map((f) => f.proyecto), ["cobre", "atlas"], "un worker que falló no pasa por arriba del orden a mano");
   assert.deepEqual(fichasBandeja({ carpetas: cs }, ctx, [], []).map((f) => f.proyecto), sin, "una lista vacía deja el orden de siempre");
 });
 

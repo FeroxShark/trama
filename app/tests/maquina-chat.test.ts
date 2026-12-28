@@ -47,7 +47,7 @@ renderToStaticMarkup(h(() => (useMaquinas(), null)));
 suscribir1 = false;
 cambiarIdioma("es");
 const { EtiquetaMaquina, IconoMaquina, MaquinaMigas } = await import("../src/barra/Maquina.tsx");
-const { cuerpoEspera } = await import("../src/barra/useEspera.ts");
+const { cuerpoEspera, textoBandeja } = await import("../src/barra/useEspera.ts");
 
 const PC = { id: "pc", nombre: "PC" };
 const LAPTOP = { id: "laptop", nombre: "Laptop" };
@@ -115,6 +115,13 @@ test("el color elegido tiñe el ícono y nunca va sin el nombre", () => {
 test("el aviso de un chat que espera nombra la máquina sólo si es otra", () => {
   assert.equal(cuerpoEspera("pide", "Laptop"), "Laptop: Pide un permiso o una respuesta");
   assert.equal(cuerpoEspera("pide", undefined), "Pide un permiso o una respuesta");
+});
+
+test("la bandeja separa los chats que te necesitan de los que terminaron, y el aviso dice cuál de las dos cosas es", () => {
+  assert.equal(textoBandeja(2, 1, 0), "2 chats te necesitan · 1 chat terminó");
+  assert.equal(textoBandeja(0, 3, 0), "3 chats terminaron");
+  assert.equal(textoBandeja(0, 0, 0), "");
+  assert.equal(new Set((["pide", "pregunta", "corto", "listo"] as const).map((m) => cuerpoEspera(m, undefined))).size, 4);
 });
 
 test("lo guardado sirve para el primer dibujo: los nombres están y las otras, conectando; lo roto se descarta", () => {

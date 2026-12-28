@@ -85,12 +85,13 @@ test("aRiel: lo ya resuelto se queda plegado", () => {
   assert.equal(a.carpetas[0].ramas[0].vivas.length, 0);
 });
 
-test("atencionCarpeta: falló gana a pide; un líder que espera pide; nada, null", () => {
+test("atencionCarpeta: falló gana a pide; un líder que pregunta o se cortó pide; uno que terminó o nada, null", () => {
   const fallo = item(hilo({ proyecto: "p", estado: "murio" }));
   const pide = item(hilo({ proyecto: "p", estado: "decision" }));
   assert.equal(atencionCarpeta(carpeta("p", [rama("a", null, [pide, fallo])])), "fallo");
   assert.equal(atencionCarpeta(carpeta("p", [rama("a", null, [pide])])), "decision");
-  assert.equal(atencionCarpeta(carpeta("p", [rama("a", lider("a", "p", { espera: { motivo: "listo", desde: AHORA } } as Partial<Lider>))])), "decision");
+  const con = (motivo: NonNullable<Lider["espera"]>["motivo"]) => atencionCarpeta(carpeta("p", [rama("a", lider("a", "p", { espera: { motivo, desde: AHORA } } as Partial<Lider>))]));
+  assert.deepEqual([con("pide"), con("pregunta"), con("corto"), con("listo")], ["decision", "decision", "decision", null]);
   assert.equal(atencionCarpeta(carpeta("p", [rama("a", lider("a", "p"))])), null);
 });
 

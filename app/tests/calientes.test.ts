@@ -72,7 +72,42 @@ test("entra quien espera, quien corre y quien tiene el caché tibio; el resto no
   ];
   const out = calientesDe(arbolDe(lideres).carpetas, AHORA);
   assert.deepEqual(new Set(ids(out)), new Set(["espera", "corre", "tibia"]));
-  assert.deepEqual(Object.fromEntries(out.map((c) => [c.lider.id, c.estado])), { espera: "espera", corre: "corre", tibia: "tibia" });
+  assert.deepEqual(Object.fromEntries(out.map((c) => [c.lider.id, c.estado])), { espera: "listo", corre: "corre", tibia: "tibia" });
+});
+
+test("los seis estados mezclados salen por urgencia; adentro de los tres primeros, el que está así hace más va primero", () => {
+  const ms = (min: number) => (AHORA - min * MIN) * 1000;
+  const lideres = [
+    L("tibia", { cache_vence: AHORA + 12 * MIN }),
+    L("fondo", { sigueSolo: { que: "fondo" }, espera: { motivo: "listo", desde: ms(90) } }),
+    L("hora2", { sigueSolo: { que: "hora", cuando: ms(-300) } }),
+    L("hora1", { sigueSolo: { que: "hora", cuando: ms(-20) } }),
+    L("corre", { ocupado: true }),
+    L("listo2", { espera: { motivo: "listo", desde: ms(2) } }),
+    L("listo1", { espera: { motivo: "listo", desde: ms(50) } }),
+    L("corto2", { espera: { motivo: "corto", desde: ms(3) } }),
+    L("corto1", { espera: { motivo: "corto", desde: ms(40) }, sigueSolo: { que: "fondo" } }),
+    L("pide2", { espera: { motivo: "pide", desde: ms(1) }, ocupado: true }),
+    L("pide1", { espera: { motivo: "pregunta", desde: ms(8) } }),
+    L("reciente", { modelo: "gemini-4-neon", actividad: AHORA - 4 * MIN }),
+  ];
+  const out = calientesDe(arbolDe(lideres).carpetas, AHORA);
+  assert.deepEqual(ids(out), ["pide1", "pide2", "corto1", "corto2", "listo1", "listo2", "corre", "hora1", "hora2", "fondo", "tibia", "reciente"]);
+  assert.deepEqual(out.map((c) => c.estado), ["espera", "espera", "corto", "corto", "listo", "listo", "corre", "sigue", "sigue", "sigue", "tibia", "reciente"]);
+});
+
+test("terminó con un worker en marcha no es «Terminó»: corre; una pregunta o un corte mandan igual", () => {
+  const con = (motivo: NonNullable<Lider["espera"]>["motivo"], mas: Partial<Lider> = {}) => estadoCaliente(L("a", { espera: { motivo, desde: 1 }, ...mas }), 1, AHORA);
+  assert.deepEqual([con("pide"), con("pregunta"), con("corto"), con("listo"), con("listo", { sigueSolo: { que: "fondo" } })], ["espera", "espera", "corto", "corre", "corre"]);
+});
+
+test("al abrir uno que terminó pasa a tibio; una pregunta vista y sin contestar lo sigue diciendo mientras esté caliente", () => {
+  const tibia = { cache_vence: AHORA + 10 * MIN };
+  assert.equal(estadoCaliente(L("a", { ...tibia, espera: { motivo: "listo", desde: 1 } }), 0, AHORA), "listo");
+  assert.equal(estadoCaliente(L("a", tibia), 0, AHORA), "tibia");
+  assert.equal(estadoCaliente(L("a", { ...tibia, pide: true }), 0, AHORA), "espera");
+  assert.equal(estadoCaliente(L("a", { pide: true }), 0, AHORA), null, "fría, la avisa el encabezado de su proyecto");
+  assert.equal(estadoCaliente(L("a", { pide: true, ocupado: true }), 0, AHORA), "corre", "la contestó escribiendo: ya responde");
 });
 
 test("orden: los que esperan, después los que corren, después los tibios con el que se enfría antes primero", () => {
@@ -81,7 +116,7 @@ test("orden: los que esperan, después los que corren, después los tibios con e
     L("c1", { ocupado: true, actividad: AHORA - 5 * MIN }),
     L("t1", { cache_vence: AHORA + 12 * MIN }),
     L("e1", { espera: { motivo: "pide", desde: AHORA - 3 * MIN } }),
-    L("e0", { espera: { motivo: "listo", desde: AHORA - 9 * MIN } }),
+    L("e0", { espera: { motivo: "pregunta", desde: AHORA - 9 * MIN } }),
     L("c2", { ocupado: true, actividad: AHORA - MIN }),
   ];
   assert.deepEqual(ids(calientesDe(arbolDe(lideres).carpetas, AHORA)), ["e0", "e1", "c2", "c1", "t1", "t2"]);
@@ -92,10 +127,11 @@ test("empate: orden estable por id", () => {
   assert.deepEqual(ids(calientesDe(arbolDe(lideres).carpetas, AHORA)), ["a", "b"]);
 });
 
-test("estadoCaliente: te espera gana a corre y corre gana a tibia; sin proceso o ocupado no espera", () => {
+test("estadoCaliente: lo que pide gana a corre y corre gana a tibia; sin proceso no espera", () => {
   const tibia = { cache_vence: AHORA + 10 * MIN };
-  assert.equal(estadoCaliente(L("a", { ...tibia, espera: { motivo: "listo", desde: 1 } }), 2, AHORA), "espera");
-  assert.equal(estadoCaliente(L("a", { ...tibia, espera: { motivo: "pide", desde: 1 }, ocupado: true }), 0, AHORA), "corre");
+  assert.equal(estadoCaliente(L("a", { ...tibia, espera: { motivo: "pregunta", desde: 1 } }), 2, AHORA), "espera");
+  assert.equal(estadoCaliente(L("a", { ...tibia, espera: { motivo: "pide", desde: 1 }, ocupado: true }), 0, AHORA), "espera", "un permiso frena el turno por la mitad");
+  assert.equal(estadoCaliente(L("a", { ...tibia, espera: { motivo: "pregunta", desde: 1 }, ocupado: true }), 0, AHORA), "corre");
   assert.equal(estadoCaliente(L("a", { ...tibia, subagentes: 1 }), 0, AHORA), "corre");
   assert.equal(estadoCaliente(L("a", tibia), 1, AHORA), "corre");
   assert.equal(estadoCaliente(L("a", tibia), 0, AHORA), "tibia");
@@ -122,7 +158,7 @@ test("sin vencimiento, las cuatro vistas cuentan la actividad de los últimos 60
     assert.equal(estadoCaliente(caido, 0, AHORA), null);
     assert.equal(proximoVencimiento([caido], AHORA), null);
     assert.equal(estadoCaliente({ ...l, ocupado: true }, 0, AHORA), "corre");
-    assert.equal(estadoCaliente({ ...l, espera: { motivo: "listo", desde: 1 } }, 0, AHORA), "espera");
+    assert.equal(estadoCaliente({ ...l, espera: { motivo: "listo", desde: 1 } }, 0, AHORA), "listo");
     assert.equal(estadoCaliente({ ...l, actividad: AHORA - 61 * MIN, cache_vence: AHORA + MIN }, 0, AHORA), null);
   }
 });
@@ -187,7 +223,7 @@ test("respeta el filtro de proyecto de la bandeja y los contadores de estado", (
   assert.deepEqual(ids(calientesDe(filtrarArbol(arbol, "cauce").carpetas, AHORA)), ["c"]);
   assert.deepEqual(ids(calientesDe(filtrarArbol(arbol, null).carpetas, AHORA)).sort(), ["a", "c"]);
   // Filtrando por «te necesita» sólo quedan los que esperan.
-  const e = L("e", { proyecto: "atlas", espera: { motivo: "listo", desde: AHORA - MIN } });
+  const e = L("e", { proyecto: "atlas", espera: { motivo: "pregunta", desde: AHORA - MIN } });
   const solo = filtrarResumen(arbolDe([a, e], [W("a0", a, "listo", AHORA - 3 * 3600)]), "necesita", { resueltos: new Set(), integrar: new Set() });
   assert.deepEqual(ids(calientesDe(solo.carpetas, AHORA)), ["e"]);
 });
