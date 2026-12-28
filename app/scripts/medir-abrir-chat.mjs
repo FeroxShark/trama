@@ -51,7 +51,11 @@ const una = (conViaje) => en(`new Promise((res) => requestAnimationFrame(() => s
   requestAnimationFrame((cuadro) => {
     // Este aviso va en la cola después del de \`prepararViaje\`: corre cuando el cuadro ya se armó y, si hubo, la copia ya salió.
     setTimeout(() => (trabajo = toque + performance.now() - cuadro), 0);
-    requestAnimationFrame(() => setTimeout(() => res({ ms: performance.now() - t0, pintado, trabajo, viaja: !!document.querySelector(".lch-vuela") }), 0));
+    requestAnimationFrame(() => {
+      const ms = performance.now() - t0;
+      const viaja = !!document.querySelector(".lch-vuela");
+      setTimeout(() => res({ ms, pintado, trabajo, viaja }), 0);
+    });
   });
 }, 0)))`);
 const tandas = { "sin viaje": { con: false, ms: [], pintado: [], trabajo: [], viajo: 0 }, "con viaje": { con: true, ms: [], pintado: [], trabajo: [], viajo: 0 } };
