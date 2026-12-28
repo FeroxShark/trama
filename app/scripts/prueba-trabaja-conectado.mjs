@@ -563,13 +563,13 @@ async function correrCelularDeVerdad() {
     soltar(2);
     await espera(1500);
     await celu.cdp("Page.setWebLifecycleState", { state: "active" });
-    x = await celu.ver((x) => x.estado === "corriendo" && x.que.includes("sleep 30"));
+    x = await celu.ver((x) => x.estado === "corriendo" && x.que.includes("Medir de nuevo"));
     ok(x.ok, `${tag}: al volver de segundo plano se pone al día, y un «sleep» es correr, no pedir respuesta (${x.estado} · ${x.que})`);
 
     // Entrar de cero mientras sólo espera al reloj.
     await celu.ir();
     await abrir();
-    x = await celu.ver((x) => x.estado === "corriendo" && x.que.includes("sleep 30"));
+    x = await celu.ver((x) => x.estado === "corriendo" && x.que.includes("Medir de nuevo"));
     ok(x.ok && !quieta(x), `${tag}: al entrar mientras espera, se ve el comando en curso (${x.estado} · ${x.que})`);
     await reposo();
     await celu.foto("celu-corriendo");

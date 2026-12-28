@@ -205,4 +205,4 @@ export function mmss(ms: number): string {
  *  Todos arrancan juntos y la diferencia va en los valores: con un `animation-delay` por rayo, Chromium recalculaba estilos 57 veces
  *  por segundo en vez de 13 (scripts/prueba-reposo.mjs). */
 export const ondaDeRayo = (i: number): Record<string, number> =>
-  Object.fromEntries([0, 1, 2, 3].map((k) => [`--o${k}`, +((1 - Math.cos(2 * Math.PI * (i / RAYOS.length + k / 4))) / 2).toFixed(3)]));
+  Object.fromEntries(["--o0", "--o1", "--o2", "--o3"].map((o, k) => [o, +((1 - Math.cos(2 * Math.PI * (i / RAYOS.length + k / 4))) / 2).toFixed(3)]));
