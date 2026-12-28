@@ -16,7 +16,7 @@ const raiz = path.resolve(import.meta.dirname, "..");
 const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
 if (fotos) mkdirSync(fotos, { recursive: true });
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
-const TRABAJA = ["pensando", "leyendo", "escribiendo", "corriendo", "buscando", "mirando", "delegando", "esperando"];
+const TRABAJA = ["pensando", "leyendo", "escribiendo", "corriendo", "buscando", "mirando", "delegando"];
 const VISTAS = {
   pc: { tam: [1514, 842], escala: 1.25, tope: 170, filas: [5, 14] },
   celu: { tam: [412, 915], escala: 2, tope: 112, filas: [3, 8] },
@@ -185,8 +185,8 @@ async function probar(vista, combo) {
       entraron += await en(() => +(document.querySelector(".lt").dataset.estado === "pensando"));
     }
     ok(entraron === 6, `${q} con estados que cambian antes del mínimo, entra siempre el último (${entraron} de 6)`);
-    await a.poner("esperando");
-    await a.hasta("esperando", () => document.querySelector(".lt").dataset.estado === "esperando");
+    await a.poner("delegando");
+    await a.hasta("delegando", () => document.querySelector(".lt").dataset.estado === "delegando");
 
     const partes = await en(() => ({
       enChat: document.querySelectorAll(".conv [class^='lt']").length,
@@ -257,17 +257,35 @@ async function probar(vista, combo) {
     await a.tocar("[data-lt-plegar]");
     await a.hasta("desplegada", () => document.querySelector('.lt:not([data-plegada])[data-fase="fuera"]'));
 
-    // --- Al terminar: se despide y se pliega una sola vez ---
+    // --- Al terminar (Dirección A): el logo vuelve a la caja y queda «Listo, ya está todo» fijo, plegable a un renglón ---
     await a.asentado();
     await en(() => window.__grabar());
     await a.poner("termino");
-    await a.hasta("el final", () => document.querySelector('.lt[data-plegada][data-fase="casa"]') && !document.querySelector(".lt-cuerpo"));
+    await a.hasta("el final", () => document.querySelector('.lt[data-estado="termino"][data-fase="casa"] .lt-medallon'));
     await a.asentado();
     cuadros = await en(() => window.__cortar());
-    const fin = await en(() => ({ texto: document.querySelector(".lt-t").innerText.replace(/\s+/g, " "), logo: getComputedStyle(document.querySelector(".caja .mm-logo")).opacity }));
-    ok(pasos(cuadros.map((c) => c.escena), 1) === 0 && cuadros.at(-1).escena <= 44, `${q} al terminar se pliega una sola vez, de ${cuadros[0].escena} a ${cuadros.at(-1).escena} px`);
-    ok(unicos([quieta, ...cuadros].map((c) => c.caja)).length === 1 && cuadros.every((c) => c.alFondo), `${q} sin mover la caja y con el chat pegado al final`);
-    ok(/^Terminó Cambió 6 líneas, corrió 1 comando y volvieron 2 workers$/.test(fin.texto) && fin.logo === "1", `${q} queda «${fin.texto}» y el logo volvió a la caja`);
+    const fin = await en(() => ({
+      alto: window.__medir().escena,
+      texto: document.querySelector(".lt-post-tit")?.textContent ?? "",
+      hechos: document.querySelectorAll(".lt-hechos li").length,
+      logo: getComputedStyle(document.querySelector(".caja .mm-logo")).opacity,
+    }));
+    ok(unicos([quieta, ...cuadros].map((c) => c.caja)).length === 1 && cuadros.every((c) => c.alFondo), `${q} al terminar no mueve la caja y el chat sigue pegado al final`);
+    ok(fin.texto === "Listo, ya está todo" && fin.hechos >= 2 && fin.logo === "1" && fin.alto <= v.tope, `${q} queda «${fin.texto}» (${fin.hechos} hechos, ${fin.alto} px) y el logo volvió a la caja`);
+    await a.tocar("[data-lt-plegar]");
+    await a.hasta("listo plegado", () => document.querySelector('.lt[data-estado="termino"][data-plegada]'));
+    ok((await en(() => window.__medir().escena)) <= 44, `${q} «Listo, ya está todo» se pliega a un renglón`);
+    // --- Sigue solo y Necesita tu respuesta ---
+    await a.poner("sigue");
+    await a.hasta("sigue", () => document.querySelector('.lt[data-estado="sigue"] .lt-post-tit'));
+    await a.asentado();
+    const sigue = await en(() => ({ alto: window.__medir().escena, tit: document.querySelector(".lt-post-tit")?.textContent ?? "" }));
+    ok(sigue.tit === "Falta 1, sigo solo" && sigue.alto <= v.tope, `${q} sigue solo: «${sigue.tit}» (${sigue.alto} px)`);
+    await a.poner("esperando");
+    await a.hasta("esperando", () => document.querySelector('.lt[data-estado="esperando"] .lt-post-tit'));
+    await a.asentado();
+    const nec = await en(() => ({ alto: window.__medir().escena, tit: document.querySelector(".lt-post-tit")?.textContent ?? "", ops: document.querySelectorAll(".lt-dec-op").length }));
+    ok(nec.tit === "Necesita tu respuesta" && nec.ops === 2 && nec.alto <= v.tope, `${q} necesita respuesta: «${nec.tit}» (${nec.ops} botones, ${nec.alto} px)`);
     await a.poner(null);
     await a.hasta("sin escena", () => !document.querySelector(".lt-panel"));
     ok((await en(() => window.__medir())).caja === quieta.caja, `${q} sin turno la escena no está y la caja sigue en su lugar`);

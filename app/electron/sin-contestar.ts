@@ -149,7 +149,7 @@ export function motivoDeTexto(md: string): "pregunta" | "listo" {
 }
 
 /** El final habitual si incluye el pedido; si quedó atrás, el fragmento donde se lo hizo. */
-function textoDePedido(md: string): string {
+export function textoDePedido(md: string): string {
   const pedido = pedidoEn(md);
   if (!pedido) return "";
   const { indice, largo, visible } = pedido;

@@ -18,6 +18,7 @@ import { avanzar, mismo, sinNovedades, ultimaLinea, type Paralela, type Paso, ty
 import { lineaDeTiempo, paralelasDe, type LineaTiempo } from "./linea-tiempo";
 import { crearEspejo, type AvisoCola, type Encolado } from "./cola";
 import { HERRAMIENTA_PREGUNTAS } from "./preguntas-logica";
+import { aplicarTrabajo, sinTrabajo, type MemoriaTrabajo } from "./trabajando";
 
 /** El indicador: el mismo objeto mientras no cambie (la fila se suscribe sólo a esto). */
 export type Indicador = {
@@ -103,6 +104,10 @@ export type EnCurso = {
   resultados: Record<string, NonNullable<Herramienta["resultado"]>>;
   /** Cómo cerró el último turno (`null`: está en curso o todavía no hubo). */
   fin: FinTurno | null;
+  /** Cuándo terminó el último turno (epoch ms), para «Listo, ya está todo» y «hace X». */
+  finMs: number | null;
+  /** Lo que el modelo escribió y la salida de sus comandos en el turno (se vuelve a `sinTrabajo` en cada turno). */
+  trabajo: MemoriaTrabajo;
 };
 
 export type Pedido = Omit<Extract<EventoLider, { tipo: "permiso" }>, "tipo">;
@@ -131,6 +136,8 @@ const VACIO: EnCurso = {
   salida: null,
   resultados: {},
   fin: null,
+  finMs: null,
+  trabajo: sinTrabajo,
 };
 
 const estados = new Map<string, EnCurso>();
@@ -229,7 +236,7 @@ function alCola(a: AvisoCola) {
 /** Lo que hace el turno "vivo" a la vista: si nada de esto llega en 2 min, la tarjeta dice "Sin novedades" (`sinNovedades`). */
 const hayNovedad = (e: EnCurso, ev: EventoLider) => {
   if (ev.tipo === "tokens") return (ev.nuevo ? e.tok.previos + e.tok.actual + ev.salida : e.tok.previos + ev.salida) !== e.ind.salida;
-  return ev.tipo === "parcial" || ev.tipo === "pensamiento" || ev.tipo === "mensaje" || ev.tipo === "resultado" || (ev.tipo === "hace" && ev.hace !== e.ind.hace);
+  return ev.tipo === "parcial" || ev.tipo === "pensamiento" || ev.tipo === "mensaje" || ev.tipo === "resultado" || ev.tipo === "escribe" || ev.tipo === "salida" || (ev.tipo === "hace" && ev.hace !== e.ind.hace);
 };
 
 /**
@@ -250,6 +257,9 @@ function cambiarPor(sid: string, ev: EventoLider) {
   cambiar(sid, (antes) => {
     const e = hayNovedad(antes, ev) ? { ...antes, novedad: Date.now() } : antes;
     switch (ev.tipo) {
+      case "escribe":
+      case "salida":
+        return { ...e, trabajo: aplicarTrabajo(e.trabajo, ev) };
       case "parcial":
         return { ...e, parcial: e.parcial + ev.texto };
       case "pensamiento":
@@ -360,20 +370,21 @@ function cambiarPor(sid: string, ev: EventoLider) {
         // Parar termina el turno con un error que no es error.
         let avisos = sinReintento(e.avisos);
         if (ev.error && !e.parando) avisos = sumarAviso(avisos, { clase: "error", texto: ev.error, codigo: null });
-        return conInd({ ...e, parcial: "", pensando: "", avisos, parando: false, fines: e.fines + 1, pide: sueltas(e.pide), directos: 0, fin: cierre(e, !!ev.error), salida: null }, { hace: null });
+        return conInd({ ...e, parcial: "", pensando: "", avisos, parando: false, fines: e.fines + 1, pide: sueltas(e.pide), directos: 0, fin: cierre(e, !!ev.error), finMs: Date.now(), salida: null }, { hace: null });
       }
       case "estado": {
         const desde = ev.ocupado ? (e.desde ?? ahora()) : null;
         // Un turno que arranca (también el que sale solo de la cola o retoma la vista) deja atrás cómo cerró el anterior
         // y muestra «pidiendo» desde el primer instante hasta que llegue el primer paso del stream.
         const hace = ev.ocupado ? (e.ind.hace ?? { que: "pidiendo" as const, nombre: null, detalle: null }) : null;
-        const x = { ...e, ocupado: ev.ocupado, desde, parando: ev.ocupado && e.parando, ...(ev.ocupado && !e.ocupado ? { fin: null, novedad: Date.now() } : {}) };
+        const arranca = ev.ocupado && !e.ocupado;
+        const x = { ...e, ocupado: ev.ocupado, desde, parando: ev.ocupado && e.parando, ...(arranca ? { fin: null, finMs: null, trabajo: sinTrabajo, novedad: Date.now() } : {}) };
         return conInd(x, ev.ocupado ? { hace, desde } : { hace: null, desde: null });
       }
       case "salio": {
         let avisos = sinReintento(e.avisos);
         if (ev.error !== null) avisos = sumarAviso(avisos, { clase: "salio", codigo: ev.codigo, texto: ev.error || null });
-        return conInd({ ...e, ocupado: false, desde: null, parcial: "", pensando: "", avisos, fines: e.fines + 1, pide: sueltas(e.pide), directos: 0, fin: cierre(e, ev.error !== null), salida: null }, { hace: null, desde: null });
+        return conInd({ ...e, ocupado: false, desde: null, parcial: "", pensando: "", avisos, fines: e.fines + 1, pide: sueltas(e.pide), directos: 0, fin: cierre(e, ev.error !== null), finMs: Date.now(), salida: null }, { hace: null, desde: null });
       }
       default:
         return e;
@@ -526,7 +537,7 @@ export function enviado(sid: string, texto: string, base: number, imagenes?: Men
     const tanda = (primero ? [yo, ...e.tanda] : [...e.tanda, yo]).map((m, i) => ({ ...m, i }));
     const turno = primero ? 0 : tanda.length - 1;
     const desde = e.desde ?? ahora();
-    const x = { ...e, base: primero ? base : e.base, baseSabida: primero || e.baseSabida, tanda, turno, avisos: [], tok: { previos: 0, actual: 0 }, ocupado: true, desde, novedad: Date.now(), salida: null, resultados: Object.fromEntries(Object.entries(e.resultados).filter(([, r]) => r.chat)), fin: null };
+    const x = { ...e, base: primero ? base : e.base, baseSabida: primero || e.baseSabida, tanda, turno, avisos: [], tok: { previos: 0, actual: 0 }, ocupado: true, desde, novedad: Date.now(), salida: null, resultados: Object.fromEntries(Object.entries(e.resultados).filter(([, r]) => r.chat)), fin: null, finMs: null, trabajo: sinTrabajo };
     return conInd(x, { hace: { que: "pidiendo", nombre: null, detalle: null }, desde, salida: 0 });
   });
 }

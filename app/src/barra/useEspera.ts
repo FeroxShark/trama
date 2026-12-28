@@ -6,10 +6,11 @@ import { SID_REPASO } from "../aviso-repaso";
 import { suscribirAvisos, terminadosSinVer } from "../avisos-worker";
 import type { EsperaLider, Lider } from "../datos/contrato";
 import { fuente } from "../datos/fuente";
-import { esperan, necesitan, porAvisar, avisarEspera } from "../espera";
+import { avisarEspera, esperan, esTerminoTodo, necesitan, porAvisar } from "../espera";
 import { t } from "../i18n";
 import { maquinasAhora, otraMaquina } from "../maquinas";
 import { pedirItem } from "../paneles/tablero-abrir";
+import { esVentana } from "../puente";
 import { AYUDA_ESPERA } from "./Espera";
 
 const TITULO = typeof document === "undefined" ? "trama" : document.title || "trama";
@@ -27,13 +28,32 @@ export const cuerpoEspera = (motivo: EsperaLider["motivo"], otra: string | undef
   return otra ? t("espera.enMaquina", { maquina: otra, que }) : que;
 };
 
+/** Título y cuerpo de la notificación: con `terminoTodo` dice «Listo, ya está todo» y el nombre del chat. */
+export function avisoDeEspera(l: Lider, otra: string | undefined, workersVivos?: ReadonlyMap<string, number>): { titulo: string; cuerpo: string } {
+  const nombre = l.nombre || t("lider.sesionJefe");
+  if (esTerminoTodo(l, workersVivos)) {
+    return { titulo: t("trabaja.listoTodo"), cuerpo: otra ? t("espera.enMaquina", { maquina: otra, que: nombre }) : nombre };
+  }
+  return { titulo: nombre, cuerpo: cuerpoEspera(l.espera!.motivo, otra) };
+}
+
+/** Notificación del navegador (el celular); sin permiso o sin API, nada. */
+function notificarWeb(titulo: string, cuerpo: string, etiqueta: string) {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  try {
+    new Notification(titulo, { body: cuerpo, tag: etiqueta, silent: true });
+  } catch {
+    // Algunos navegadores móviles sólo la aceptan desde el service worker.
+  }
+}
+
 const enfocada = () => typeof document !== "undefined" && document.hasFocus();
 
 /**
  * `lideres`: la lista que se ve; `sid`: la conversación abierta (o null). El usuario "la tiene a la vista" si está abierta y la
  * ventana tiene el foco: ahí el líder deja de esperar (`fuente.liderVisto`) y no se avisa.
  */
-export function useEspera(lideres: readonly Lider[], sid: string | null) {
+export function useEspera(lideres: readonly Lider[], sid: string | null, workersVivos?: ReadonlyMap<string, number>) {
   const ya = useRef(new Map<string, number>());
   const primera = useRef(true);
   const idioma = t("espera.uno");
@@ -41,17 +61,18 @@ export function useEspera(lideres: readonly Lider[], sid: string | null) {
 
   // Título, bandeja y notificación, con cada lista nueva.
   useEffect(() => {
-    const quienes = esperan(lideres);
+    const quienes = esperan(lideres, workersVivos);
     const n = quienes.length;
     const hay = n + terminados;
     if (typeof document !== "undefined") document.title = hay > 0 ? `(${hay}) ${TITULO}` : TITULO;
-    void fuente.esperaEstado({ n: hay, texto: textoBandeja(necesitan(quienes).length, n - necesitan(quienes).length, terminados) });
-    for (const l of porAvisar(lideres, ya.current, { avisar: avisarEspera(), enfocada: enfocada(), primera: primera.current })) {
-      const nombre = l.nombre || t("lider.sesionJefe");
-      fuente.esperaNotificar({ sid: l.id, titulo: nombre, cuerpo: cuerpoEspera(l.espera!.motivo, otraMaquina(maquinasAhora(), l.maquina)?.nombre) });
+    void fuente.esperaEstado({ n: hay, texto: textoBandeja(necesitan(quienes, workersVivos).length, n - necesitan(quienes, workersVivos).length, terminados) });
+    for (const l of porAvisar(lideres, ya.current, { avisar: avisarEspera(), enfocada: enfocada(), primera: primera.current, workersVivos })) {
+      const { titulo, cuerpo } = avisoDeEspera(l, otraMaquina(maquinasAhora(), l.maquina)?.nombre, workersVivos);
+      if (esVentana()) fuente.esperaNotificar({ sid: l.id, titulo, cuerpo });
+      else notificarWeb(titulo, cuerpo, `espera:${l.id}:${l.espera!.desde}`);
     }
     if (lideres.length > 0) primera.current = false;
-  }, [lideres, idioma, terminados]);
+  }, [lideres, idioma, terminados, workersVivos]);
 
   // El usuario mira esa conversación: deja de esperar.
   useEffect(() => {

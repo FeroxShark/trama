@@ -7,13 +7,16 @@
 // cambia sólo al aparecer, plegarse o tocar «Ver más». Sin foco se frenan las que no terminan (escena-trabaja.css, con
 // `data-sin-foco` de src/barra/latido.ts) y con «reducir movimiento» cada estado aparece terminado y quieto. La lógica sin DOM
 // está en ./logo-trabaja-logica.ts.
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Brain, Check, ChevronDown, Eye, Hand, Image, Pencil, Play, Search, Users, X, type LucideIcon } from "lucide-react";
+import { Brain, Check, ChevronDown, Eye, Hand, Image, Pencil, Play, RefreshCw, Search, Users, X, type LucideIcon } from "lucide-react";
 import { useAngosto } from "../angosto";
-import { idioma, t } from "../i18n";
+import { latir } from "../barra/latido";
+import { Reloj as RelojTiempo } from "../barra/piezas";
+import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
+import { aLaHora, pintorHace } from "../tiempo";
 import { fabricanteDe } from "../ui/marca-modelo";
 import { Logo } from "./Logos";
 import { ImagenLocal } from "./Imagenes";
@@ -28,9 +31,10 @@ import {
   corridaAlLeer,
   cuentas,
   curva,
-  DESPEDIDA,
   enPalabras,
+  esTrabajando,
   falta,
+  faseInicial,
   filasDe,
   hayMas,
   MINIMO_MS,
@@ -160,7 +164,15 @@ const Ojo = () => (
 
 const ICONO = { correr: Play, lupa: Search, mano: Hand, lapiz: Pencil, check: Check } as const;
 /** El ícono del renglón cuando la escena está plegada (el logo está en la caja). */
-const ICONO_ESTADO: Record<EstadoTrabajo, LucideIcon> = { pensando: Brain, leyendo: Eye, escribiendo: Pencil, corriendo: Play, buscando: Search, mirando: Image, delegando: Users, esperando: Hand, termino: Check };
+const ICONO_ESTADO: Record<EstadoTrabajo, LucideIcon> = { pensando: Brain, leyendo: Eye, escribiendo: Pencil, corriendo: Play, buscando: Search, mirando: Image, delegando: Users, sigue: RefreshCw, esperando: Hand, termino: Check };
+
+/** Flechas que giran con el latido compartido (`latido.ts`, cero animaciones CSS infinitas; quietas sin foco o con movimiento reducido). */
+function IconoSigue({ size = 16, className }: { size?: number; className?: string }) {
+  useEffect(() => {
+    latir();
+  }, []);
+  return <RefreshCw className={className ? `${className} gira` : "gira"} size={size} strokeWidth={2.2} aria-hidden="true" />;
+}
 
 /** El centro del logo se abre y muestra qué está haciendo. */
 function CaraDelLogo({ cara }: { cara: Cara }) {
@@ -554,21 +566,23 @@ function Delegando({ d, m }: { d: Trabajando; m: Medidas }) {
             </span>
           ) : null}
           <b>{w.nombre}</b>
-          <span className="lt-como">
-            {w.fallo ? (
-              <>
-                <X data-fallo="" strokeWidth={2.4} aria-hidden="true" />
-                <span>{w.paso ? `${t("trabaja.fallo")}: ${w.paso}` : t("trabaja.fallo")}</span>
-              </>
-            ) : w.volvio ? (
-              <>
-                <Check strokeWidth={2} aria-hidden="true" />
-                <span>{w.paso ?? t("trabaja.volvio")}</span>
-              </>
-            ) : (
-              <span key={w.paso ?? ""}>{w.paso ?? " "}</span>
-            )}
-          </span>
+          {w.fallo || w.volvio || w.paso ? (
+            <span className="lt-como">
+              {w.fallo ? (
+                <>
+                  <X data-fallo="" strokeWidth={2.4} aria-hidden="true" />
+                  <span>{w.paso ? `${t("trabaja.fallo")}: ${w.paso}` : t("trabaja.fallo")}</span>
+                </>
+              ) : w.volvio ? (
+                <>
+                  <Check strokeWidth={2} aria-hidden="true" />
+                  <span>{w.paso ?? t("trabaja.volvio")}</span>
+                </>
+              ) : (
+                <span key={w.paso ?? ""}>{w.paso}</span>
+              )}
+            </span>
+          ) : null}
         </div>
       ))}
       {/* El que volvió deja un punto donde estaba. */}
@@ -590,16 +604,29 @@ function textoCuenta(c: Cuenta): string {
   return uno ? t("trabaja.volvioWorker") : t("trabaja.volvieronWorkers", { n: c.n });
 }
 
-function resumenDe(d: Trabajando): string {
-  const partes = cuentas(d.resumen).map(textoCuenta);
-  if (!partes.length) return "";
-  const s = new Intl.ListFormat(idioma(), { type: "conjunction" }).format(partes);
-  return s.charAt(0).toUpperCase() + s.slice(1);
+const mayus = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : "");
+
+/** Los 1 a 3 renglones de lo hecho en «Listo, ya está todo»: lista de tareas del modelo o resumen de hechos; sin datos, vacío. */
+function hechosDe(d: Trabajando, max: number): string[] {
+  if (d.hechos?.length) return d.hechos.slice(0, max);
+  return cuentas(d.resumen).map((c) => mayus(textoCuenta(c))).slice(0, max);
 }
 
 const juntar = (rs: readonly RenglonTrabajo[]) => rs.map((r) => r.texto).join(" ").trim();
 
-/** Lo que va debajo del título en cada estado. Sin datos, nada: el logo y el título solos. */
+function tituloSigueDe(d: Trabajando): string {
+  if (d.pendientes === 1) return t("trabaja.faltaUno");
+  if (d.pendientes && d.pendientes > 1) return t("trabaja.faltanN", { n: d.pendientes });
+  return t("trabaja.sigue");
+}
+
+function subSigueDe(d: Trabajando): string {
+  if (d.sigueCuando) return t("trabaja.noEsperesQue", { que: t("trabaja.retomaA", { hora: aLaHora(Math.floor(d.sigueCuando / 1000)) }) });
+  if (d.que) return t("trabaja.noEsperesQue", { que: d.que });
+  return t("trabaja.noEsperes");
+}
+
+/** Lo que va debajo del título en cada estado mientras trabaja. Sin datos, nada: el logo y el título solos. */
 function Escena({ d, m }: { d: Trabajando; m: Medidas }) {
   switch (d.estado) {
     case "pensando": {
@@ -639,15 +666,8 @@ function Escena({ d, m }: { d: Trabajando; m: Medidas }) {
     }
     case "delegando":
       return <Delegando d={d} m={m} />;
-    case "esperando": {
-      const texto = juntar(d.renglones);
-      return texto ? <p className="lt-preg">{texto}</p> : null;
-    }
-    // Mientras el logo se despide; después queda en el renglón (`Titulo`).
-    case "termino": {
-      const s = resumenDe(d);
-      return s ? <p className="lt-preg">{s}</p> : null;
-    }
+    default:
+      return null;
   }
 }
 
@@ -659,19 +679,22 @@ const VERBO = {
   buscando: "trabaja.buscando",
   mirando: "trabaja.mirando",
   delegando: "trabaja.delegando",
+  sigue: "trabaja.sigue",
   esperando: "trabaja.esperando",
-  termino: "trabaja.termino",
+  termino: "trabaja.listoTodo",
 } as const;
 
-/** Plegado lleva ícono y, si hay lugar, lo que se pregunta o lo que hizo: es todo lo que se ve. */
+/** Plegado lleva ícono y, si hay lugar, lo que hace o el avance de la lista de tareas (si el modelo llevó una). */
 function Titulo({ d, plegado }: { d: Trabajando; plegado: boolean }) {
-  const verbo = t(VERBO[d.estado]);
-  const brilla = d.estado !== "esperando" && d.estado !== "termino";
+  const verbo = d.estado === "sigue" ? tituloSigueDe(d) : t(VERBO[d.estado]);
+  const brilla = esTrabajando(d.estado);
   const I = ICONO_ESTADO[d.estado];
-  const que = d.que ?? (!plegado ? null : d.estado === "termino" ? resumenDe(d) : d.estado === "esperando" ? juntar(d.renglones) : null);
+  const cuentaTareas = d.tareas && d.tareas.total > 0 ? t("trabaja.tareas", { hechas: d.tareas.hechas, total: d.tareas.total }) : null;
+  const baseQue = d.estado === "termino" ? hechosDe(d, 1)[0] ?? null : d.estado === "esperando" ? (juntar(d.renglones) || d.que) : d.que;
+  const que = [cuentaTareas, baseQue].filter(Boolean).join(" · ") || null;
   return (
     <div className="lt-t" data-estado={d.estado}>
-      {plegado ? <I className="lt-ic" strokeWidth={2} aria-hidden="true" /> : null}
+      {plegado ? d.estado === "sigue" ? <IconoSigue className="lt-ic" size={16} /> : <I className="lt-ic" strokeWidth={2} aria-hidden="true" /> : null}
       <b>
         {brilla
           ? [...verbo].map((l, i) => (
@@ -686,8 +709,8 @@ function Titulo({ d, plegado }: { d: Trabajando; plegado: boolean }) {
   );
 }
 
-/** El tiempo de esta escena; sólo actualiza su texto, una vez por segundo. */
-function Reloj({ desde }: { desde: number }) {
+/** El tiempo de esta escena mientras trabaja; sólo actualiza su texto, una vez por segundo. */
+function RelojEscena({ desde }: { desde: number }) {
   const [ahora, setAhora] = useState(() => Date.now());
   useEffect(() => {
     setAhora(Date.now());
@@ -697,9 +720,143 @@ function Reloj({ desde }: { desde: number }) {
   return <time className="lt-reloj">{mmss(ahora - desde)}</time>;
 }
 
+/** Los tres estados después de contestar (Dirección A): «Listo, ya está todo», «Falta N, sigo solo» y «Necesita tu respuesta». */
+function PanelPost({
+  d,
+  modelo,
+  angosto,
+  conTeclado,
+  plegado,
+  morph,
+  alternar,
+  alElegirOpcion,
+}: {
+  d: Trabajando;
+  modelo: string;
+  angosto: boolean;
+  conTeclado: boolean;
+  plegado: boolean;
+  morph: boolean;
+  alternar: () => void;
+  alElegirOpcion?: (id: string) => void;
+}) {
+  const id = useId();
+  const quieta = !!useReducedMotion();
+  const pliegue = { duration: quieta ? 0 : PLIEGUE_S, ease: SUAVE };
+  const pintorFin = useMemo(() => (d.estado === "termino" ? pintorHace(Math.floor(d.desde / 1000)) : null), [d.estado, d.desde]);
+  const hechos = d.estado === "termino" ? hechosDe(d, angosto ? 2 : 3) : [];
+  const pregunta = d.estado === "esperando" ? juntar(d.renglones) || d.que || "" : "";
+  const titulo = d.estado === "termino" ? t("trabaja.listoTodo") : d.estado === "sigue" ? tituloSigueDe(d) : t("trabaja.esperando");
+  const resumenVoz = d.estado === "termino" ? [titulo, ...hechos].join(". ") : d.estado === "sigue" ? `${titulo}. ${subSigueDe(d)}` : [titulo, pregunta].filter(Boolean).join(": ");
+  const sePliega = !conTeclado;
+
+  if (plegado) {
+    return (
+      <div className="lt lt-es-post" data-estado={d.estado} data-fase="casa" data-plegada="">
+        <span className="lt-oculto" role="status">
+          {resumenVoz}
+        </span>
+        <div className="lt-cab" style={{ height: `${conTeclado ? CON_TECLADO : angosto ? TALLE.celu.plegada : TALLE.pc.plegada}rem` }}>
+          {sePliega ? <button type="button" className="lt-plegar" data-lt-plegar="" aria-expanded={false} aria-label={t("trabaja.ahora", { que: titulo })} onClick={alternar} /> : null}
+          <div className="lt-tit">
+            <Titulo d={d} plegado />
+          </div>
+          {pintorFin ? <RelojTiempo className="lt-reloj" pintor={pintorFin} /> : null}
+          {sePliega ? <ChevronDown className="lt-chev" size={15} strokeWidth={2} aria-hidden="true" /> : null}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <motion.div
+      className="lt lt-es-post"
+      data-estado={d.estado}
+      data-fase="casa"
+      initial={quieta ? false : { opacity: 0.92 }}
+      animate={{ opacity: 1 }}
+      transition={pliegue}
+    >
+      <span className="lt-oculto" role="status">
+        {resumenVoz}
+      </span>
+      <div className="lt-post" id={id}>
+        {sePliega ? <button type="button" className="lt-post-plegar" data-lt-plegar="" aria-expanded={true} aria-controls={id} aria-label={t("trabaja.plegar")} onClick={alternar} /> : null}
+        <div className="lt-emb" data-morph={d.estado === "termino" && morph && !quieta ? "" : undefined} aria-hidden="true">
+          {d.estado === "termino" ? (
+            <>
+              {morph && !quieta ? <LogoVivo modelo={modelo} mov="quieto" /> : null}
+              <span className="lt-medallon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+              </span>
+            </>
+          ) : (
+            <>
+              <LogoVivo modelo={modelo} mov="quieto" />
+              <span className="lt-emb-cara" data-k={d.estado === "sigue" ? "sigue" : "mano"}>
+                {d.estado === "sigue" ? <IconoSigue size={14} /> : <Hand size={14} strokeWidth={2.2} />}
+              </span>
+            </>
+          )}
+        </div>
+        <div className="lt-post-cuerpo">
+          <div className="lt-post-top">
+            {d.estado === "sigue" ? <IconoSigue size={16} className="lt-est-ic" /> : d.estado === "esperando" ? <Hand className="lt-est-ic" size={16} strokeWidth={2.2} aria-hidden="true" /> : null}
+            <p className={d.estado === "termino" ? "lt-post-tit lt-post-tit-ok" : "lt-post-tit"}>{titulo}</p>
+            <span className="lt-post-der">
+              {!angosto && d.estado === "termino" ? <span className="lt-pill" data-k="ok">{t("trabaja.yaPodesSeguir")}</span> : null}
+              {!angosto && d.estado === "sigue" ? <span className="lt-pill" data-k="sigue">{t("trabaja.enMarcha")}</span> : null}
+              {!angosto && d.estado === "esperando" && d.tareas && d.tareas.hechas > 0 ? <span className="lt-pill" data-k="aviso">{t("trabaja.hechasFalta", { hechas: d.tareas.hechas })}</span> : null}
+              {pintorFin ? <RelojTiempo className="lt-reloj" pintor={pintorFin} /> : null}
+              {sePliega ? <ChevronDown className="lt-chev" size={15} strokeWidth={2} aria-hidden="true" /> : null}
+            </span>
+          </div>
+          {d.estado === "termino" && hechos.length > 0 ? (
+            <ul className="lt-hechos">
+              {hechos.map((linea, i) => (
+                <li key={i}>
+                  <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                  <span>{linea}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {d.estado === "sigue" ? <p className="lt-post-sub">{subSigueDe(d)}</p> : null}
+          {d.estado === "esperando" && (pregunta || d.opciones?.length) ? (
+            <div className="lt-dec" data-con-ops={d.opciones?.length ? "" : undefined}>
+              {pregunta ? <p className="lt-dec-preg">{pregunta}</p> : null}
+              {d.opciones?.length ? (
+                <div className="lt-dec-ops" role="group" aria-label={t("trabaja.opciones")}>
+                  {d.opciones.map((o) => (
+                    <button key={o.id} type="button" className="lt-dec-op" data-rec={o.recomendada ? "" : undefined} onClick={() => alElegirOpcion?.(o.id)}>
+                      {o.texto}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
 // ---------- el componente ----------
 
-type Props = { datos: Trabajando; modelo: string; casa: RefObject<HTMLElement | null> };
+type Props = {
+  datos: Trabajando;
+  modelo: string;
+  casa: RefObject<HTMLElement | null>;
+  /** Ya estaba trabajando o terminado al entrar al chat: aparece de una, sin volar desde la caja ni repetir la transformación. */
+  deEntrada?: boolean;
+  alElegirOpcion?: (id: string) => void;
+  /** Abre o cierra el detalle del techo (pasos, comando entero, tokens, Parar) cuando no hay workers ni fondo propios. */
+  alDetalle?: () => void;
+  detalleAbierto?: boolean;
+};
 
 /** `datos` en null: no hay turno y el panel no está. Al aparecer y al irse crece y se pliega para arriba: la caja no se mueve. */
 export function LogoTrabaja({ datos, ...p }: Omit<Props, "datos"> & { datos: Trabajando | null }) {
@@ -712,7 +869,7 @@ export function LogoTrabaja({ datos, ...p }: Omit<Props, "datos"> & { datos: Tra
           key="escena"
           className="lt-panel"
           aria-label={t("trabaja.region")}
-          initial={quieta ? false : { height: 0, opacity: 0, overflow: "hidden" }}
+          initial={quieta || p.deEntrada ? false : { height: 0, opacity: 0, overflow: "hidden" }}
           animate={{ height: "auto", opacity: 1, transitionEnd: { overflow: "visible" } }}
           exit={quieta ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0, overflow: "hidden" }}
           transition={{ duration: quieta ? 0 : PLIEGUE_S, ease: SUAVE }}
@@ -727,7 +884,7 @@ export function LogoTrabaja({ datos, ...p }: Omit<Props, "datos"> & { datos: Tra
 const PLIEGUE_S = 0.2;
 const SUAVE: [number, number, number, number] = [0.2, 0, 0, 1];
 
-function Panel({ datos, modelo, casa }: Props) {
+function Panel({ datos, modelo, casa, deEntrada = false, alElegirOpcion, alDetalle, detalleAbierto = false }: Props) {
   useIdioma();
   const id = useId();
   const angosto = useAngosto();
@@ -741,15 +898,16 @@ function Panel({ datos, modelo, casa }: Props) {
   const parada = useRef<Parada>({ x: 0, y: 0, s: 1 });
   const paseo = useRef<{ clave: string; desde: number } | null>(null);
   const [elegida, setElegida] = useState(leerPlegada);
+  const [plegadoPost, setPlegadoPost] = useState(false);
   const [abierto, setAbierto] = useState(false);
   const [cola, setCola] = useState(() => colaInicial(datos, performance.now()));
-  const [fase, setFase] = useState<Fase>("casa");
+  const [fase, setFase] = useState<Fase>(() => faseInicial(datos.estado, leerPlegada() || conTeclado, deEntrada));
   const [vuelo, setVuelo] = useState<Vuelo | null>(null);
-  const [caraFin, setCaraFin] = useState(false);
+  const vioTrabajar = useRef(esTrabajando(datos.estado));
 
   const d = cola.visible;
   const clave = claveEscena(d);
-  const termino = d.estado === "termino";
+  const post = !esTrabajando(d.estado);
   const talle = TALLE[angosto ? "celu" : "pc"];
   const px = rem();
   const lh = talle.lh * px;
@@ -760,15 +918,18 @@ function Panel({ datos, modelo, casa }: Props) {
   const filas = filasDe(talle, abierto, entran);
   const m: Medidas = { angosto, px, lh, tam: talle.logo * px, filas, alto: filas * lh };
 
-  // Terminado, el logo se despide con la escena puesta y, al volver a la caja, queda el renglón.
-  const despedida = termino && fase !== "casa" && fase !== "vuelve";
-  const plegada = elegida || conTeclado || (termino && !despedida);
-  /** Terminado o con el teclado abierto no hay nada que desplegar. */
-  const sePliega = !termino && !conTeclado;
+  const plegada = elegida || conTeclado;
+  const sePliega = !conTeclado;
   const alternar = () => {
     guardarPlegada(!elegida);
     setElegida(!elegida);
   };
+
+  if (esTrabajando(d.estado)) vioTrabajar.current = true;
+  // Al entrar a un estado post-turno nuevo, vuelve desplegado.
+  useEffect(() => {
+    if (post) setPlegadoPost(false);
+  }, [post, d.estado, d.clave]);
 
   // El mínimo en pantalla se cuenta desde que la escena se dibujó, no desde que se pidió.
   useLayoutEffect(() => void (cola.entro = performance.now()), [clave]);
@@ -788,16 +949,16 @@ function Panel({ datos, modelo, casa }: Props) {
   }, [cola.anterior]);
   // «Ver más» dura lo que el turno.
   useEffect(() => {
-    if (termino) setAbierto(false);
-  }, [termino]);
+    if (post) setAbierto(false);
+  }, [post]);
 
   // Dónde va el logo: se calcula con lo que ya se dibujó. El viaje entre paradas lo hacen las transiciones del CSS.
-  const medidas = `${m.lh}:${m.tam}:${filas}:${angosto}:${plegada}`;
+  const medidas = `${m.lh}:${m.tam}:${filas}:${angosto}:${plegada}:${post}`;
   useLayoutEffect(() => {
     const r = raiz.current;
     const c = cuerpo.current;
     const escena = c?.querySelector<HTMLElement>(":scope > .lt-sw:not([data-sale])");
-    if (plegada || !r || !c || !escena) return;
+    if (post || plegada || !r || !c || !escena) return;
     const plan = planear(r, escena, c, d, m);
     parada.current = plan.fin;
     r.style.setProperty("--lt-viaje", `${plan.viaje}ms`);
@@ -830,19 +991,18 @@ function Panel({ datos, modelo, casa }: Props) {
 
   // La primera parada se pone sin transición: el logo no cruza la escena desde la esquina. Al volver a desplegar, igual.
   useEffect(() => {
-    if (plegada) return raiz.current?.removeAttribute("data-listo");
+    if (post || plegada) return raiz.current?.removeAttribute("data-listo");
     const espera = window.setTimeout(() => raiz.current?.setAttribute("data-listo", ""), 30);
     return () => window.clearTimeout(espera);
-  }, [plegada]);
+  }, [post, plegada]);
 
-  // Plegada por elección o por el teclado, el logo se queda en la caja; terminado, lo que la pliega es su propia vuelta.
+  // Plegada por elección o por el teclado, o en un estado post-turno, el logo vuelve a la caja.
   const sinEscena = elegida || conTeclado;
-  useEffect(() => setFase((f) => alCambiar(f, termino, sinEscena)), [termino, sinEscena]);
+  useEffect(() => setFase((f) => alCambiar(f, post, sinEscena)), [post, sinEscena]);
 
   // Cada tramo del viaje. Depende sólo de la fase, así volver a correrlo no lo deja a mitad de camino.
   useEffect(() => {
     setVuelo(null);
-    setCaraFin(false);
     if (fase === "casa" || fase === "fuera") return;
     const seguir = () => setFase(alLlegar);
     /** Dónde para el logo con el panel ya desplegado: mientras crece o se pliega, lo que no se mueve es el borde de abajo. */
@@ -856,24 +1016,11 @@ function Panel({ datos, modelo, casa }: Props) {
       setFase(fase === "sale" ? "fuera" : "casa");
       return;
     }
-    const ids: number[] = [];
-    const luego = (ms: number, f: () => void) => ids.push(window.setTimeout(f, ms));
-    if (fase === "despide") {
-      luego(DESPEDIDA.check, () => setCaraFin(true));
-      luego(DESPEDIDA.salto, () => {
-        const s = parada.current.s;
-        as.current?.animate([{ transform: `scale(${s})` }, { transform: `scale(${s * 1.16})`, offset: 0.35 }, { transform: `scale(${s})` }], { duration: 380 });
-      });
-      luego(DESPEDIDA.sinCheck, () => setCaraFin(false));
-      luego(DESPEDIDA.sale, seguir);
-    } else {
-      const ida = fase === "sale";
-      const puntas = [lugarDeCasa(casa.current), lugarDeEscena()];
-      const [de, a] = ida ? puntas : puntas.reverse();
-      if (de && a) setVuelo({ de, a, ms: ida ? VUELO_IDA_MS : VUELO_VUELTA_MS });
-      else seguir();
-    }
-    return () => ids.forEach((espera) => window.clearTimeout(espera));
+    const ida = fase === "sale";
+    const puntas = [lugarDeCasa(casa.current), lugarDeEscena()];
+    const [de, a] = ida ? puntas : puntas.reverse();
+    if (de && a) setVuelo({ de, a, ms: ida ? VUELO_IDA_MS : VUELO_VUELTA_MS });
+    else seguir();
   }, [fase]);
 
   // El logo de la caja se apaga mientras anda afuera (sólo opacidad: la caja no se mueve). Sin dependencias: si la caja lo redibujó, se vuelve a apagar.
@@ -902,11 +1049,28 @@ function Panel({ datos, modelo, casa }: Props) {
     antes.current = vueltos;
   }, [vueltos]);
 
-  const escenas = cola.anterior && claveEscena(cola.anterior) !== clave ? [cola.anterior, d] : [d];
+  if (post) {
+    return (
+      <>
+        <PanelPost
+          d={d}
+          modelo={modelo}
+          angosto={angosto}
+          conTeclado={conTeclado}
+          plegado={plegadoPost || conTeclado}
+          morph={vioTrabajar.current && !deEntrada}
+          alternar={() => setPlegadoPost((v) => !v)}
+          alElegirOpcion={alElegirOpcion}
+        />
+        {vuelo ? <Viajero vuelo={vuelo} modelo={modelo} tam={m.tam} alLlegar={() => setFase(alLlegar)} /> : null}
+      </>
+    );
+  }
+
+  const escenas = cola.anterior && esTrabajando(cola.anterior.estado) && claveEscena(cola.anterior) !== clave ? [cola.anterior, d] : [d];
   const pliegue = { duration: quieta ? 0 : PLIEGUE_S, ease: SUAVE };
-  const hayReloj = d.estado !== "esperando" && !termino;
   const trabajando = fase === "fuera" || fase === "despide";
-  const cara: Cara = !trabajando ? null : termino ? (caraFin ? "check" : null) : caraDe(d);
+  const cara: Cara = !trabajando ? null : caraDe(d);
   const dicho = [t(VERBO[d.estado]), d.que].filter(Boolean).join(" ");
   const estilo = conVar({ "--lt-cab": `${talle.cab}rem`, "--lt-lh": `${talle.lh}rem`, "--lt-tam": `${talle.logo}rem`, "--lt-filas": filas });
   return (
@@ -916,21 +1080,26 @@ function Panel({ datos, modelo, casa }: Props) {
       </span>
       {/* El alto del renglón y el de la escena van con el mismo reloj: la suma sólo crece o sólo baja. */}
       <motion.div className="lt-cab" initial={false} animate={{ height: (!plegada ? talle.cab : conTeclado ? CON_TECLADO : talle.plegada) * px }} transition={pliegue}>
-        {/* Todo el renglón se toca; «Ver más» queda por encima. */}
+        {/* Todo el renglón se toca; «Ver más» y «Detalle» quedan por encima. */}
         {sePliega ? <button type="button" className="lt-plegar" data-lt-plegar="" aria-expanded={!plegada} aria-controls={plegada ? undefined : id} aria-label={t("trabaja.ahora", { que: dicho })} onClick={alternar} /> : null}
-        <div className="lt-tit" aria-hidden={termino ? undefined : true}>
+        <div className="lt-tit" aria-hidden="true">
           {escenas.map((e) => (
             <div key={claveEscena(e)} className="lt-sw" data-sale={e !== d ? "" : undefined}>
               <Titulo d={e} plegado={plegada} />
             </div>
           ))}
         </div>
-        {!plegada && !termino && (abierto || hayMas(d, talle)) ? (
+        {!plegada && (abierto || hayMas(d, talle)) ? (
           <button type="button" className="lt-mas" data-lt-mas="" aria-expanded={abierto} aria-controls={id} onClick={() => setAbierto((v) => !v)}>
             {t(abierto ? "trabaja.verMenos" : "trabaja.verMas")}
           </button>
         ) : null}
-        {hayReloj ? <Reloj desde={d.desde} /> : null}
+        {alDetalle ? (
+          <button type="button" className="lt-mas" data-lt-detalle="" aria-expanded={detalleAbierto} onClick={alDetalle}>
+            {t(detalleAbierto ? "trabaja.ocultarDetalle" : "trabaja.detalle")}
+          </button>
+        ) : null}
+        <RelojEscena desde={d.desde} />
         {sePliega ? <ChevronDown className="lt-chev" size={15} strokeWidth={2} aria-hidden="true" /> : null}
       </motion.div>
       <AnimatePresence initial={false}>

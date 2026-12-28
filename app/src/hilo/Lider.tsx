@@ -37,7 +37,13 @@ import { Leyendo } from "./Leyendo";
 import { PanelMcp } from "./PanelMcp";
 import { Programar } from "./Programar";
 import { MODO } from "../modo";
+import { LogoTrabaja } from "./LogoTrabaja";
+import { esTrabajando } from "./logo-trabaja-logica";
 import { TrabajaMuestra } from "./logo-trabaja-muestra";
+import { armarTrabajando, ultimoTurnoDe } from "./trabajando";
+import { tareasDeFondo } from "./fondo-logica";
+import { tandaDeWorkers } from "./estado-chat-logica";
+import { armarTecho } from "./techo-logica";
 import { esTactil, useAngosto } from "../angosto";
 import { pintorCache } from "../tiempo";
 import { cacheAplica, cacheSinTtlDe } from "../../electron/cache";
@@ -135,7 +141,7 @@ import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll
 import { useCompactando } from "./compactando";
 import { useSeguir } from "./useSeguir";
 import { useChatEscritorio } from "./rueda-chat";
-import { cola, comandosAgy, comandosClaude, confirmar, contestado, correrBase, enCurso, enviado, escuchar, estilosClaude, fallo, mensajesVistos, parando, ponerEstilos, ponerPedidosAlDia, ponerModo, suscribir, suscribirComandos, suscribirEstilos, type FinTurno, type Pedido } from "./vivo";
+import { cola, comandoCrudo, comandosAgy, comandosClaude, confirmar, contestado, correrBase, enCurso, enviado, escuchar, estilosClaude, fallo, mensajesVistos, paralelasDelTurno, parando, ponerEstilos, ponerPedidosAlDia, ponerModo, suscribir, suscribirComandos, suscribirEstilos, type FinTurno, type Pedido } from "./vivo";
 import { ASPECTO, esModo, MODO_DEFAULT, siguienteModo, type Modo } from "./modos";
 import { directo, ESTILOS_FABRICA, menuEn, moverSel, parsearComando, reemplazar, type Sugerencia, type Valores } from "./comandos";
 import { esVentana, main, mensaje } from "../puente";
@@ -222,8 +228,10 @@ const NO_TRAE: Record<Exclude<MotivoTraer, "trabajando">, "lider.noTraer" | "lid
   sinCarpeta: "lider.noCarpeta",
 };
 
-/** El logo que sale a trabajar (LogoTrabaja.tsx), por ahora sólo con los datos inventados de su captura. */
-const CON_ESCENA = MODO.captura === "lider-trabaja";
+/** Captura `lider-trabaja`: usa los datos inventados de `TrabajaMuestra`; el resto de los chats conecta la escena real. */
+const CAPTURA_ESCENA = MODO.captura === "lider-trabaja";
+/** Capturas que prueban el techo solo (`lider-techo`) o el razonamiento en el techo (`lider-gemini`): sin la escena encima. */
+const SIN_ESCENA = MODO.captura === "lider-techo" || MODO.captura === "lider-gemini";
 const borradorLargo = MODO.captura === "lider-trabajando" && MODO.variante === "borrador-largo";
 const lineasBorrador = [
   "Revisá el flujo de inicio a fin.",
@@ -1976,10 +1984,99 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     [preguntaCache, l?.modelo, modelo, tablaModelos, configModelos, vivoCtx.ventanas],
   );
 
-  // El turno que falló queda en la conversación, con su error; lo que hace ahora, en el techo de la caja (Techo.tsx).
+  // El turno que falló queda en la conversación, con su error; lo que hace ahora, en la escena y el techo de la caja.
   const actividad = errorEnTarjeta ? <HaceChat sid={sid} piensa={piensa} modelo={modeloDe(l?.modelo) ?? modelo} effort={effortsDe(l?.modelo ?? modelo).length ? (l?.effort ?? effort) : null} error={<Avisos avisos={avisos.filter(cuentaFallo)} {...propsAvisos} />} /> : null;
   const sinDetalle = ocupado && !pasando && !errorEnTarjeta && !l?.caido && (app ? !vivo.ind.hace : compacta === null);
   const desdePedido = useMemo(() => sinDetalle ? items.findLast((x) => x.tipo === "yo")?.ts : null, [sinDetalle, items]);
+  const compoRef = useRef<HTMLDivElement>(null);
+  const casaLogo = useMemo(
+    () => ({
+      get current() {
+        return compoRef.current?.querySelector<HTMLElement>(".caja .marca-modelo .mm-logo") ?? null;
+      },
+    }),
+    [],
+  );
+  const corridasTecho = conCabecera ? corridas : SIN_CORRIDAS;
+  const fondoEscena = useMemo(() => (l && !l.caido ? tareasDeFondo(mensajes) : []), [l, mensajes]);
+  const tandaEscena = useMemo(() => tandaDeWorkers(corridasTecho, Math.floor(Date.now() / 1000)), [corridasTecho]);
+  const turnoUltimo = useMemo(() => ultimoTurnoDe(mensajes), [mensajes]);
+  const trabajaVivo = app && ocupado && !pasando && !compactandoAhora && !errorEnTarjeta && !l?.caido;
+  const esperaPaso = trabajaVivo && vivo.ind.hace?.que === "herramienta" ? vivo.ind.hace : null;
+  const comandoPaso = esperaPaso?.nombre === "Bash" ? (comandoCrudo(sid) ?? esperaPaso.detalle ?? null) : null;
+  const techoEscena = useMemo(
+    () =>
+      armarTecho({
+        paso: trabajaVivo ? { herramienta: esperaPaso?.nombre ?? null, comando: comandoPaso } : null,
+        paralelas: trabajaVivo ? paralelasDelTurno(sid) : undefined,
+        corridas: corridasTecho,
+        tanda: tandaEscena,
+        fondo: fondoEscena,
+      }),
+    [trabajaVivo, esperaPaso?.nombre, comandoPaso, sid, vivo.tanda, vivo.turno, corridasTecho, tandaEscena, fondoEscena],
+  );
+  const conTarjetaPregunta = Boolean(preguntas.length > 0 || vivo.pide.some((p) => !p.preguntas?.length));
+  const finTurnoMs = vivo.finMs ?? (turnoUltimo.huboRespuesta ? (turnoUltimo.ultimoTs ?? l?.espera?.desde ?? null) : null);
+  const datosTrabajando = useMemo(() => {
+    if (CAPTURA_ESCENA || SIN_ESCENA || !app || !l || l.caido || remota || pasando || compactandoAhora || errorEnTarjeta) return null;
+    const enMarcha = ocupado;
+    const desdeMs = enMarcha ? ((vivo.desde ?? desdePedido ?? Math.floor(Date.now() / 1000)) * 1000) : null;
+    return armarTrabajando({
+      ahora: Date.now(),
+      desde: desdeMs,
+      fin: enMarcha ? null : finTurnoMs,
+      hace: enMarcha ? vivo.ind.hace : null,
+      memoria: vivo.trabajo,
+      pasos: turnoUltimo.pasos,
+      pedido: vivo.pide[0] ?? null,
+      techo: techoEscena,
+      corridas: corridasTecho,
+      pensando: piensa ? vivo.pensando : null,
+      espera: l.espera ?? null,
+      sigueSolo: l.sigueSolo ?? null,
+      fondo: fondoEscena,
+      cola: encolados.length + camino.length,
+      ultimoTexto: turnoUltimo.ultimoTexto || null,
+      tuvoError: vivo.fin?.estado === "error" || turnoUltimo.tuvoError,
+      tuvoParado: vivo.fin?.estado === "parado",
+      conTarjetaPregunta,
+    });
+  }, [
+    app,
+    l,
+    remota,
+    pasando,
+    compactandoAhora,
+    errorEnTarjeta,
+    ocupado,
+    vivo.desde,
+    desdePedido,
+    finTurnoMs,
+    vivo.ind.hace,
+    vivo.trabajo,
+    vivo.pide,
+    vivo.pensando,
+    vivo.fin?.estado,
+    turnoUltimo,
+    techoEscena,
+    corridasTecho,
+    piensa,
+    fondoEscena,
+    encolados.length,
+    camino.length,
+    conTarjetaPregunta,
+  ]);
+  // Si el chat se vio quieto antes de que apareciera la escena, el logo vuela desde la caja; si ya estaba trabajando o terminado al entrar, aparece de una.
+  const vioQuieto = useRef<string | null>(null);
+  if (sid && pag !== null && !ocupado && !datosTrabajando) vioQuieto.current = sid;
+  const deEntrada = vioQuieto.current !== sid;
+  const [detalleEscena, setDetalleEscena] = useState(false);
+  useEffect(() => {
+    setDetalleEscena(false);
+  }, [sid, ocupado]);
+  const escenaTrabajando = Boolean(datosTrabajando && esTrabajando(datosTrabajando.estado));
+  const escenaSigue = Boolean(datosTrabajando && datosTrabajando.estado === "sigue");
+  const puedeDetalleEscena = escenaTrabajando && techoEscena.workers.length === 0 && techoEscena.fondo.length === 0;
 
   const alMedio = !l && !items.length && !partio;
   // La cabecera de la vista ya lleva el anillo de contexto y el «⚡» de este líder (flujo/ResumenLiderCab): acá no se repiten.
@@ -2245,15 +2342,27 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             return a.tipo === "texto" || (a.tipo === "modo" && !!a.resto);
           }}
         >
-        {(cuposCaja, frenarEnvio) => <div className="compo">
+        {(cuposCaja, frenarEnvio) => <div className="compo" ref={compoRef}>
         {/* Un solo bloque: lo que hace, lo que corre, lo que espera para salir y la caja. Sin nada de lo primero queda la caja sola. */}
-        {CON_ESCENA && sid ? <TrabajaMuestra sid={sid} /> : null}
+        {CAPTURA_ESCENA && sid ? (
+          <TrabajaMuestra sid={sid} />
+        ) : datosTrabajando ? (
+          <LogoTrabaja
+            key={sid}
+            datos={datosTrabajando}
+            modelo={modeloDe(l?.modelo) ?? modelo}
+            casa={casaLogo}
+            deEntrada={deEntrada}
+            alDetalle={puedeDetalleEscena ? () => setDetalleEscena((v) => !v) : undefined}
+            detalleAbierto={detalleEscena}
+          />
+        ) : null}
         <Techo
           key={l?.id ?? "nuevo"}
           sid={sid}
           app={app}
           l={l}
-          corridas={conCabecera ? corridas : SIN_CORRIDAS}
+          corridas={corridasTecho}
           mensajes={mensajes}
           paso={errorEnTarjeta || (preguntaVisible && !pasando && vivo.ind.hace?.que !== "compactando") ? null : pasando ? "pasando" : sinDetalle ? { desde: vivo.desde ?? desdePedido ?? null } : app && sid ? "vivo" : compacta !== null ? { compacta } : null}
           modelo={modeloDe(l?.modelo) ?? modelo}
@@ -2261,7 +2370,9 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           piensa={piensa}
           alParar={app && ocupado ? parar : null}
           alAbrirHilo={alAbrirHilo}
-          escena={CON_ESCENA}
+          escena={CAPTURA_ESCENA || escenaTrabajando}
+          escenaSigue={escenaSigue}
+          detalleAbierto={detalleEscena && puedeDetalleEscena}
         />
         {l && (puede || !remota) ? <Bandeja key={`cola-${l.id}`} sid={l.id} dentro ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
         {puede ? (

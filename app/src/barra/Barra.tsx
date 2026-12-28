@@ -2245,7 +2245,12 @@ export function Barra() {
   }, [listosPa, listosLideres, activa, hiloActivo, liderActivo, subActivo]);
   // La carpeta de lo que se está viendo (un líder, o un worker: la de su líder si cuelga de uno): se marca su marco.
   // "Te espera": título, bandeja y notificación; apagarlo al mirar esa conversación; la notificación abre la conversación.
-  useEspera(lideresVistos, sidActivo);
+  const workersPorJefe = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const w of trabajadores) if (w.jefe_id) m.set(w.jefe_id, (m.get(w.jefe_id) ?? 0) + 1);
+    return m;
+  }, [trabajadores]);
+  useEspera(lideresVistos, sidActivo, workersPorJefe);
   useAlAbrirEspera(abrirLider);
   useAvisosWorkers();
   useAvisoRepaso();

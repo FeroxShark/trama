@@ -321,6 +321,101 @@ async function turno(crudo) {
   }
   if (/pensá/.test(texto)) return contestar(mid, `eco: ${texto}`, undefined, ms, RAZONA);
   if (/novela/.test(texto)) return contestar(mid, NOVELA, NOVELA.match(/\s*\S+/g), msToken);
+  if (/escena completa/.test(texto)) {
+    const paso = Number(process.env.TRAMA_FALSO_ESCENA_MS ?? 650);
+    // 1. Pensando (con thinking_delta).
+    const uso = { input_tokens: 3, cache_creation_input_tokens: 400, cache_read_input_tokens: 61_000, output_tokens: 1 };
+    out({ type: "stream_event", parent_tool_use_id: null, event: { type: "message_start", message: { id: `${mid}a`, usage: uso } } });
+    out({ type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } } });
+    for (const w of "Primero miro dónde se guarda hoy el carrito para no perderlo al volver.".match(/\s*\S+/g)) {
+      await espera(20);
+      out({ type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: w } } });
+    }
+    await espera(paso);
+    out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}a`, model: modelo, role: "assistant", content: [{ type: "thinking", thinking: "Primero miro dónde se guarda hoy el carrito para no perderlo al volver.", signature: "firma-falsa" }] } });
+    // Lista de tareas inicial (0 de 3).
+    const todo0 = { todos: [{ content: "Carrito guardado al volver", status: "in_progress" }, { content: "Botón de pagar arreglado", status: "pending" }, { content: "Probado en el celular sin fallas", status: "pending" }] };
+    out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}td0`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: `td0_${n}`, name: "TodoWrite", input: todo0 }] } });
+    out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: `td0_${n}`, content: "ok" }] } });
+    // 2. Leyendo carrito.ts.
+    const rId = `rd_${n}`;
+    out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}r`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: rId, name: "Read", input: { file_path: "/srv/demo-tienda/src/carrito.ts" } }] } });
+    await espera(Math.round(paso * 0.4));
+    out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: rId, content: "1\texport function abrirCarrito() {\n2\t  const carrito = []\n3\t  dibujar(carrito)\n4\t  return carrito\n5\t}" }] } });
+    await espera(paso);
+    // 3. Escribiendo carrito.ts en pedazos (input_json_delta).
+    const eId = `ed_${n}`;
+    const editInput = {
+      file_path: "/srv/demo-tienda/src/carrito.ts",
+      old_string: "export function abrirCarrito() {\n  const carrito = []\n  dibujar(carrito)\n  return carrito\n}",
+      new_string: "export function abrirCarrito() {\n  const carrito = leerGuardado() ?? []\n  dibujar(carrito)\n  guardar(carrito)\n  return carrito\n}",
+    };
+    const editJson = JSON.stringify(editInput);
+    out({ type: "stream_event", parent_tool_use_id: null, event: { type: "message_start", message: { id: `${mid}e`, usage: uso } } });
+    out({ type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: eId, name: "Edit", input: {} } } });
+    for (let i = 0; i < editJson.length; i += 28) {
+      await espera(35);
+      out({ type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: editJson.slice(i, i + 28) } } });
+    }
+    out({ type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_stop", index: 0 } });
+    out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}e`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: eId, name: "Edit", input: editInput }] } });
+    out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: eId, content: "ok" }] } });
+    await espera(paso);
+    // Avance de tareas: 2 de 3 listas.
+    const todo2 = { todos: [{ content: "Carrito guardado al volver", status: "completed" }, { content: "Botón de pagar arreglado", status: "completed" }, { content: "Probado en el celular sin fallas", status: "in_progress" }] };
+    out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}td2`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: `td2_${n}`, name: "TodoWrite", input: todo2 }] } });
+    out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: `td2_${n}`, content: "ok" }] } });
+    // 4. Corriendo pruebas.
+    const bId = `bs_${n}`;
+    out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}b`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: bId, name: "Bash", input: { command: "npm test -- carrito", description: "Probar el carrito" } }] } });
+    await espera(Math.round(paso * 0.4));
+    out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: bId, content: "abre vacío la primera vez\nguarda lo que agregaste\nvuelve con lo mismo al otro día\n8 pruebas, todas bien" }] } });
+    await espera(paso);
+    // 5. Delegando.
+    const dId = `dg_${n}`;
+    out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}d`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: dId, name: "Agent", input: { description: "Probar en el celular", prompt: "Probar carrito en 412px" } }] } });
+    await espera(paso);
+    out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: dId, content: "Pasó en 412 px sin fallas." }] } });
+    // 3 de 3 listas.
+    const todo3 = { todos: [{ content: "Carrito guardado al volver", status: "completed" }, { content: "Botón de pagar arreglado", status: "completed" }, { content: "Probado en el celular sin fallas", status: "completed" }] };
+    out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}td3`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: `td3_${n}`, name: "TodoWrite", input: todo3 }] } });
+    out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: `td3_${n}`, content: "ok" }] } });
+    return contestar(mid, "La prueba en el celular pasó sin fallas. Quedó todo listo.");
+  }
+  if (/dejá de fondo/.test(texto)) {
+    const todo2 = { todos: [{ content: "Carrito guardado al volver", status: "completed" }, { content: "Botón de pagar arreglado", status: "completed" }, { content: "Probar en el celular", status: "in_progress" }] };
+    out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}tf`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: `tf_${n}`, name: "TodoWrite", input: todo2 }] } });
+    out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: `tf_${n}`, content: "ok" }] } });
+    const bgId = `bg_${n}`;
+    out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}bg`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: bgId, name: "Bash", input: { command: "npm run test:celular", description: "Probando en el celular", run_in_background: true } }] } });
+    out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: bgId, content: `Command running in background with ID: bg${n}. Output is being written to: /tmp/bg${n}.output` }] } });
+    return contestar(mid, "Ya quedó el guardado y el botón de pagar. Te dejo corriendo la prueba en el celular.");
+  }
+  if (/preguntá al final/.test(texto)) {
+    const todo3 = { todos: [{ content: "Carrito guardado al volver", status: "completed" }, { content: "Botón de pagar arreglado", status: "completed" }, { content: "Probado en el celular sin fallas", status: "completed" }] };
+    out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}tp`, model: modelo, role: "assistant", content: [{ type: "tool_use", id: `tp_${n}`, name: "TodoWrite", input: todo3 }] } });
+    out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: `tp_${n}`, content: "ok" }] } });
+    return contestar(mid, "Quedaron las tres cosas hechas. Antes de subirlo, ¿publico los cambios del carrito ahora o preferís esperar?");
+  }
+  if (/turno lento/.test(texto)) {
+    const durMs = Number(process.env.TRAMA_FALSO_LENTO_MS ?? 8000);
+    const fin = Date.now() + durMs;
+    let k = 0;
+    while (Date.now() < fin && !cortado) {
+      const id = `tl_${n}_${++k}`;
+      const esEdit = k % 2 === 1;
+      if (esEdit) {
+        const inp = { file_path: "/srv/demo-tienda/src/carrito.ts", old_string: `const paso = ${k - 1}`, new_string: `const paso = ${k}` };
+        out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}l${k}`, model: modelo, role: "assistant", content: [{ type: "tool_use", id, name: "Edit", input: inp }] } });
+      } else {
+        out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}l${k}`, model: modelo, role: "assistant", content: [{ type: "tool_use", id, name: "Bash", input: { command: `npm test -- paso-${k}`, description: `Paso ${k}` } }] } });
+      }
+      await espera(Math.min(1200, Math.max(100, fin - Date.now())));
+      if (cortado) break;
+      out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: `paso ${k} ok` }] } });
+    }
+    return contestar(mid, `Terminó el turno largo (${k} pasos).`);
+  }
   if (anotado !== null) return contestar(mid, `anotado: ${anotado}`);
   if (/preguntame|tres preguntas/.test(texto)) {
     const una = (question, header, ...ops) => ({ question, header, multiSelect: false, options: ops.map((label) => ({ label, description: "" })) });

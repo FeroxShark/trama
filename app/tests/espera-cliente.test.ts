@@ -55,3 +55,15 @@ test("listo no suma a los que te necesitan, pero avisa igual; lo de antes de abr
   const vieja = lider("a", { espera: { motivo: "pide", desde: Date.now() - 3_600_000 } });
   assert.deepEqual(porAvisar([vieja], new Map(), AFUERA), []);
 });
+
+test("listo con workers vivos no avisa hasta que terminan todos (terminoTodo), y una sola vez por turno", () => {
+  const listo = lider("a", { espera: { motivo: "listo", desde: 25 } });
+  const ya = new Map<string, number>();
+  const conWorker = new Map([["a", 1]]);
+  assert.deepEqual(esperan([listo], conWorker), []);
+  assert.deepEqual(porAvisar([listo], ya, { ...AFUERA, workersVivos: conWorker }), []);
+  // Terminó el worker: ahora sí es terminoTodo y avisa una sola vez.
+  const sinWorker = new Map<string, number>();
+  assert.deepEqual(porAvisar([listo], ya, { ...AFUERA, workersVivos: sinWorker }).map((l) => l.id), ["a"]);
+  assert.deepEqual(porAvisar([listo], ya, { ...AFUERA, workersVivos: sinWorker }), []);
+});

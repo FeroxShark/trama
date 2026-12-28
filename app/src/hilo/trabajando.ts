@@ -1,18 +1,19 @@
 // Arma la escena de «el logo sale a trabajar» (trabajando-tipos.ts) con los eventos del motor (`EventoTrabajo`) y lo que la ventana ya
 // sabe del turno. Puro y sin React: lo prueba tests/trabajando.test.ts. Las reglas de qué es cada herramienta son las de la tarjeta
 // (actividad-logica.ts) y los workers llegan ya contados una vez (`armarTecho`).
-import type { Hilo, HaceLider, Herramienta, Pregunta } from "../datos/contrato.ts";
+import type { EsperaLider, Hilo, HaceLider, Herramienta, Mensaje, Pregunta, SigueSolo } from "../datos/contrato.ts";
+import { terminoTodo } from "../../electron/espera.ts";
+import { pideRespuesta, textoDePedido } from "../../electron/sin-contestar.ts";
 import type { EventoTrabajo as DelMotor } from "../../electron/trabajo-tipos.ts";
 import { clasificarPedido, delegaPa, dominio, iconoDe, limpiarComando, nombreArchivo, ocultarSecretos, recortarDetalle } from "./actividad-logica.ts";
+import type { TareaFondo } from "./fondo-logica.ts";
 import type { Techo } from "./techo-logica.ts";
-import { TOPE_LARGO, TOPE_RENGLONES, type EstadoTrabajo, type EventoTrabajo, type RenglonTrabajo, type Trabajando, type WorkerTrabajo } from "./trabajando-tipos.ts";
+import { TOPE_LARGO, TOPE_RENGLONES, type EstadoTrabajo, type EventoTrabajo, type OpcionTrabajo, type RenglonTrabajo, type Trabajando, type WorkerTrabajo } from "./trabajando-tipos.ts";
 
 // El motor declara los eventos por su cuenta (no puede importar de src/): si se desparejan, esto no compila.
 type Cierto<T extends true> = T;
 export type Espejo = Cierto<[EventoTrabajo] extends [DelMotor] ? ([DelMotor] extends [EventoTrabajo] ? true : false) : false>;
 
-/** Cuánto queda la escena de «terminó» antes de irse. */
-export const RECIEN_MS = 6000;
 const SALIDAS_MAX = 8;
 const ESCRITOS_MAX = 500;
 
@@ -71,6 +72,92 @@ function renglonesDe(e: Escribe): { renglones: RenglonTrabajo[]; punta: number |
   return { renglones: todos.slice(desde, desde + TOPE_RENGLONES), punta: punta === null ? null : punta - desde };
 }
 
+export type TareasTurno = { hechas: number; total: number; completadas: string[] };
+
+const limpiaTarea = (s: unknown): string => (typeof s === "string" ? ocultarSecretos(s.replace(/\s+/g, " ").trim()).slice(0, 140) : "");
+
+/** La lista de tareas que el modelo llevó en este turno (`TodoWrite` o `TaskCreate`/`TaskUpdate`); `null` si no llevó ninguna. */
+export function tareasDelTurno(pasos: readonly Herramienta[]): TareasTurno | null {
+  let todos: { texto: string; hecha: boolean }[] | null = null;
+  const creadas = new Map<string, { texto: string; hecha: boolean }>();
+  let seq = 0;
+  for (const p of pasos) {
+    if (p.nombre === "TodoWrite" && Array.isArray(p.entrada.todos)) {
+      const lista: { texto: string; hecha: boolean }[] = [];
+      for (const item of p.entrada.todos as Record<string, unknown>[]) {
+        const txt = limpiaTarea(item?.content);
+        if (!txt) continue;
+        lista.push({ texto: txt, hecha: item?.status === "completed" });
+      }
+      todos = lista;
+    } else if (p.nombre === "TaskCreate") {
+      const txt = limpiaTarea(p.entrada.subject ?? p.entrada.description);
+      if (!txt) continue;
+      const m = p.resultado?.texto ? /\btask\s*#?([\w-]+)/i.exec(p.resultado.texto) : null;
+      const id = m?.[1] ?? String(++seq);
+      creadas.set(id, { texto: txt, hecha: false });
+    } else if (p.nombre === "TaskUpdate") {
+      const id = typeof p.entrada.taskId === "string" || typeof p.entrada.taskId === "number" ? String(p.entrada.taskId) : "";
+      if (!id) continue;
+      if (p.entrada.status === "deleted") {
+        creadas.delete(id);
+        continue;
+      }
+      const prev = creadas.get(id);
+      const txt = limpiaTarea(p.entrada.subject) || prev?.texto || "";
+      if (!txt) continue;
+      creadas.set(id, { texto: txt, hecha: p.entrada.status === "completed" ? true : p.entrada.status ? false : (prev?.hecha ?? false) });
+    }
+  }
+  const lista = todos ?? (creadas.size ? [...creadas.values()] : null);
+  if (!lista?.length) return null;
+  const completadas = lista.filter((x) => x.hecha).map((x) => x.texto);
+  return { hechas: completadas.length, total: lista.length, completadas };
+}
+
+export type UltimoTurno = {
+  pasos: Herramienta[];
+  ultimoTexto: string;
+  ultimoTs: number | null;
+  tuvoError: boolean;
+  huboRespuesta: boolean;
+};
+
+const esPedidoReal = (m: Mensaje) => m.rol === "user" && !m.meta && !m.aviso && !m.remitente && m.origen !== "task-notification";
+
+/** Las herramientas, el último texto y la hora del último turno del chat (sirve en vivo y al reabrir el chat o Trama). */
+export function ultimoTurnoDe(mensajes: readonly Mensaje[]): UltimoTurno {
+  let desde = -1;
+  for (let i = mensajes.length - 1; i >= 0; i--) {
+    if (esPedidoReal(mensajes[i]!)) {
+      desde = i;
+      break;
+    }
+  }
+  const pasos: Herramienta[] = [];
+  let ultimoTexto = "";
+  let ultimoTs: number | null = null;
+  let tuvoError = false;
+  let huboRespuesta = false;
+  for (let i = desde + 1; i < mensajes.length; i++) {
+    const m = mensajes[i]!;
+    if (m.rol !== "assistant") continue;
+    huboRespuesta = true;
+    if (m.det?.length) pasos.push(...m.det);
+    if (m.texto.trim()) {
+      ultimoTexto = m.texto;
+      tuvoError = m.error != null;
+    } else if (m.error != null) {
+      tuvoError = true;
+    }
+    if (m.ts) {
+      const t = Date.parse(m.ts);
+      if (Number.isFinite(t)) ultimoTs = t;
+    }
+  }
+  return { pasos, ultimoTexto, ultimoTs, tuvoError, huboRespuesta };
+}
+
 export type PedidoTrabajo = { herramienta: string; detalle: string | null; plan: string | null; preguntas: Pregunta[] | null; suelta?: boolean };
 
 export type DatosTrabajando = {
@@ -88,6 +175,23 @@ export type DatosTrabajando = {
   /** Lo que da `armarTecho`: cada worker una sola vez. */
   techo: Pick<Techo, "workers" | "cerrados">;
   corridas: readonly Hilo[];
+  /** El razonamiento que va llegando: se pasa sólo si hoy ya se ve en el chat. */
+  pensando?: string | null;
+  /** Por qué espera según el motor (`Lider.espera`). */
+  espera?: EsperaLider | null;
+  /** Sigue solo tras contestar (`Lider.sigueSolo`: fondo u hora programada). */
+  sigueSolo?: SigueSolo | null;
+  /** Tareas de fondo vivas que no son espera de workers (`armarTecho().fondo`). */
+  fondo?: readonly TareaFondo[];
+  /** Mensajes en cola esperando salir. */
+  cola?: number;
+  /** El último texto del asistente en ese turno (para detectar pregunta en texto plano). */
+  ultimoTexto?: string | null;
+  /** El último turno terminó con error o lo paró la persona. */
+  tuvoError?: boolean;
+  tuvoParado?: boolean;
+  /** Ya hay una tarjeta de pregunta o permiso a la vista sobre la caja: no se duplica. */
+  conTarjetaPregunta?: boolean;
 };
 
 function workersDe(techo: DatosTrabajando["techo"], corridas: readonly Hilo[]): WorkerTrabajo[] {
@@ -145,7 +249,7 @@ function resumenDe(d: DatosTrabajando, workers: number): NonNullable<Trabajando[
   return { lineas: sabidas ? lineas : 0, archivos: archivos.size, comandos, workers };
 }
 
-type Escena = Pick<Trabajando, "estado" | "que" | "renglones" | "punta" | "paginas" | "imagen"> & { id: string };
+type Escena = Pick<Trabajando, "estado" | "que" | "renglones" | "punta" | "paginas" | "imagen" | "opciones"> & { id: string };
 
 const escena = (estado: EstadoTrabajo, que: string | null = null, mas: Partial<Escena> = {}): Escena => ({ estado, que, renglones: [], punta: null, paginas: [], imagen: null, id: que ?? "", ...mas });
 
@@ -171,6 +275,15 @@ function esLaDeAhora(p: Herramienta | undefined, hace: Extract<HaceLider, { que:
   return comun(suyo) === comun(hace.detalle);
 }
 
+/** Los renglones leídos por `Read`, si ya llegó su resultado y no es de claves. */
+function renglonesLeidos(p: Herramienta | undefined): RenglonTrabajo[] {
+  const t = p?.resultado && !p.resultado.error ? p.resultado.texto : "";
+  if (!t || t === "••••") return [];
+  return partir(t)
+    .slice(0, TOPE_RENGLONES)
+    .map((l) => ({ k: "igual", texto: ocultarSecretos(l).slice(0, TOPE_LARGO) }));
+}
+
 function deLaHerramienta(hace: Extract<HaceLider, { que: "herramienta" }>, d: DatosTrabajando): Escena {
   const ultima = d.pasos.at(-1);
   const esta = esLaDeAhora(ultima, hace) ? ultima : undefined;
@@ -186,7 +299,7 @@ function deLaHerramienta(hace: Extract<HaceLider, { que: "herramienta" }>, d: Da
       return escena("escribiendo", que, { id: suyo.id, ...renglonesDe(suyo) });
     }
     case "leer":
-      return detalle && ES_IMAGEN.test(detalle) ? escena("mirando", archivo, { imagen: detalle }) : escena("leyendo", archivo);
+      return detalle && ES_IMAGEN.test(detalle) ? escena("mirando", archivo, { imagen: detalle }) : escena("leyendo", archivo, { renglones: renglonesLeidos(esta) });
     case "buscar":
       return escena("buscando", detalle ? corto(detalle) : null);
     case "web":
@@ -205,21 +318,105 @@ function deLaHerramienta(hace: Extract<HaceLider, { que: "herramienta" }>, d: Da
   }
 }
 
-/** La escena de ahora, o `null` sin turno en marcha ni recién terminado. */
+/** Opciones reales de una pregunta simple de `AskUserQuestion`; nunca se inventan. */
+function opcionesDePedido(p: PedidoTrabajo): OpcionTrabajo[] | undefined {
+  if (p.preguntas?.length !== 1) return undefined;
+  const q = p.preguntas[0]!;
+  if (q.multiSelect || !q.options.length) return undefined;
+  return q.options.map((o, i) => ({ id: o.label, texto: ocultarSecretos(o.label), ...(i === 0 ? { recomendada: true } : {}) }));
+}
+
+/** La escena de ahora, o `null` sin turno en marcha ni estado post-turno que mostrar. */
 export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
   const enMarcha = d.desde !== null;
-  if (!enMarcha && (d.fin === null || d.ahora - d.fin >= RECIEN_MS)) return null;
   const workers = workersDe(d.techo, d.corridas);
-  if (!enMarcha)
-    return { clave: `termino:${d.fin}`, estado: "termino", que: null, desde: d.fin!, renglones: [], punta: null, paginas: [], imagen: null, workers, resumen: resumenDe(d, workers.length) };
+  const tareas = tareasDelTurno(d.pasos);
+  const tareasResumen = tareas ? { hechas: tareas.hechas, total: tareas.total } : null;
+
+  if (!enMarcha) {
+    if (d.tuvoError || d.tuvoParado || d.espera?.motivo === "corto") return null;
+    const pideEnTexto = Boolean(d.ultimoTexto && pideRespuesta(d.ultimoTexto));
+    const necesita = d.espera?.motivo === "pregunta" || d.espera?.motivo === "pide" || pideEnTexto;
+    if (necesita) {
+      if (d.conTarjetaPregunta) return null;
+      const preg = d.ultimoTexto ? ocultarSecretos(textoDePedido(d.ultimoTexto)).slice(0, TOPE_LARGO) : "";
+      return {
+        clave: `esperando:${preg}`,
+        estado: "esperando",
+        que: null,
+        desde: d.espera?.desde ?? d.fin ?? d.ahora,
+        renglones: preg ? [{ k: "salida", texto: preg }] : [],
+        punta: null,
+        paginas: [],
+        imagen: null,
+        workers,
+        resumen: null,
+        ...(tareasResumen ? { tareas: tareasResumen } : {}),
+      };
+    }
+
+    const nWorkers = d.techo.workers.length;
+    const nFondo = (d.fondo ?? []).length;
+    const nSolo = d.sigueSolo && !(d.sigueSolo.que === "fondo" && (nFondo > 0 || nWorkers > 0)) ? 1 : 0;
+    const pendientes = nWorkers + nFondo + nSolo;
+    if (pendientes > 0) {
+      const queCrudo = nFondo > 0 ? d.fondo![0]!.que : nWorkers > 0 ? d.techo.workers[0]!.nombre || d.techo.workers[0]!.numero : null;
+      const que = queCrudo ? corto(queCrudo) : null;
+      const sigueCuando = d.sigueSolo?.que === "hora" && typeof d.sigueSolo.cuando === "number" ? d.sigueSolo.cuando : null;
+      return {
+        clave: `sigue:${pendientes}:${que ?? sigueCuando ?? ""}`,
+        estado: "sigue",
+        que,
+        desde: d.fin ?? d.ahora,
+        renglones: [],
+        punta: null,
+        paginas: [],
+        imagen: null,
+        workers,
+        resumen: null,
+        pendientes,
+        ...(sigueCuando !== null ? { sigueCuando } : {}),
+        ...(tareasResumen ? { tareas: tareasResumen } : {}),
+      };
+    }
+
+    if (d.fin === null) return null;
+    const esperaEfectiva: EsperaLider = d.espera ?? { motivo: "listo", desde: d.fin };
+    if (!terminoTodo({ espera: esperaEfectiva, sigueSolo: d.sigueSolo ?? undefined, workers: nWorkers, cola: d.cola ?? 0 })) return null;
+    // Charla corta sin trabajo (sin herramientas ni workers en el turno): no sale el panel de «Listo, ya está todo».
+    if (!d.pasos.length && !d.techo.cerrados.length) return null;
+    const hechos = tareas?.completadas.length ? tareas.completadas.slice(0, 3) : undefined;
+    return {
+      clave: `termino:${d.fin}`,
+      estado: "termino",
+      que: null,
+      desde: d.fin,
+      renglones: [],
+      punta: null,
+      paginas: [],
+      imagen: null,
+      workers,
+      resumen: resumenDe(d, workers.length),
+      ...(tareasResumen ? { tareas: tareasResumen } : {}),
+      ...(hechos ? { hechos } : {}),
+    };
+  }
 
   let x: Escena;
   if (d.pedido && !d.pedido.suelta) {
+    if (d.conTarjetaPregunta) return null;
     const p = clasificarPedido(d.pedido);
-    x = escena("esperando", p.detalle ? corto(p.detalle) : null);
+    const preg = d.pedido.preguntas?.[0]?.question ? ocultarSecretos(d.pedido.preguntas[0].question).slice(0, TOPE_LARGO) : "";
+    const opciones = opcionesDePedido(d.pedido);
+    x = escena("esperando", p.detalle ? corto(p.detalle) : null, {
+      ...(preg ? { renglones: [{ k: "salida", texto: preg }] } : {}),
+      ...(opciones ? { opciones } : {}),
+    });
   } else if (d.hace?.que === "herramienta") x = deLaHerramienta(d.hace, d);
   else if (d.hace?.que === "escribiendo") x = escena("escribiendo");
-  else {
+  else if (d.hace?.que === "pensando" && d.pensando?.trim()) {
+    x = escena("pensando", null, { renglones: [{ k: "salida", texto: ocultarSecretos(d.pensando.trim()).slice(-TOPE_LARGO) }], id: "piensa" });
+  } else {
     // Pensando: lo que dejó el último comando o búsqueda sigue a la vista.
     const ultima = d.pasos.at(-1);
     const dejo = loQueDejo(ultima, d.memoria);
@@ -227,5 +424,5 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
     x = escena("pensando", que, { ...dejo, id: "" });
   }
   const { id, ...resto } = x;
-  return { ...resto, clave: `${x.estado}:${id}`, desde: d.desde!, workers, resumen: null };
+  return { ...resto, clave: `${x.estado}:${id}`, desde: d.desde!, workers, resumen: null, ...(tareasResumen ? { tareas: tareasResumen } : {}) };
 }

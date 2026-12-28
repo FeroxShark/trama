@@ -1,6 +1,6 @@
 // La lógica de «el logo sale a trabajar» (src/hilo/LogoTrabaja.tsx), sin React ni DOM: la cola de escenas, el viaje del logo
 // desde la caja y de vuelta, cuánto mide el panel, qué renglones entran en la ventana y la geometría de los hilos. La prueba `tests/logo-trabaja.test.ts`.
-import type { RenglonTrabajo, Trabajando } from "./trabajando-tipos.ts";
+import type { EstadoTrabajo, RenglonTrabajo, Trabajando } from "./trabajando-tipos.ts";
 
 /** Cada escena está en pantalla al menos esto, aunque el motor cambie diez veces en dos segundos (ms). */
 export const MINIMO_MS = 400;
@@ -74,13 +74,18 @@ export const olvidarAnterior = (c: Cola): Cola => (c.anterior ? { ...c, anterior
 
 // ---------- el viaje del logo ----------
 
+/** Estados donde el logo sale a trabajar en la escena (código, ojo, salida, hilos). */
+export const esTrabajando = (e: EstadoTrabajo): boolean => e !== "termino" && e !== "sigue" && e !== "esperando";
+
 /** `casa`: en la caja · `sale`: volando hacia la escena · `fuera`: trabajando · `despide`: marca que terminó · `vuelve`: volando a la caja. */
 export type Fase = "casa" | "sale" | "fuera" | "despide" | "vuelve";
 
-/** El turno terminó, volvió a haber trabajo o la escena se plegó (sin escena, el logo está en la caja): a qué fase pasa el logo. */
-export function alCambiar(f: Fase, termino: boolean, plegada = false): Fase {
-  if (plegada) return f === "fuera" || f === "despide" ? "vuelve" : f === "sale" ? "casa" : f;
-  if (termino) return f === "fuera" ? "despide" : f === "sale" ? "casa" : f;
+/** Al entrar a un chat que ya está trabajando (sin plegar), la escena aparece de una sin volar desde la caja. */
+export const faseInicial = (estado: EstadoTrabajo, plegada: boolean, deEntrada: boolean): Fase => (deEntrada && !plegada && esTrabajando(estado) ? "fuera" : "casa");
+
+/** El turno terminó, quedó en espera/sigue solo, volvió a haber trabajo o la escena se plegó: a qué fase pasa el logo. */
+export function alCambiar(f: Fase, enCasa: boolean, plegada = false): Fase {
+  if (plegada || enCasa) return f === "fuera" || f === "despide" ? "vuelve" : f === "sale" ? "casa" : f;
   return f === "casa" || f === "vuelve" ? "sale" : "fuera";
 }
 

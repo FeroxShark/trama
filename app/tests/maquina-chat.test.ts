@@ -47,7 +47,7 @@ renderToStaticMarkup(h(() => (useMaquinas(), null)));
 suscribir1 = false;
 cambiarIdioma("es");
 const { EtiquetaMaquina, IconoMaquina, MaquinaMigas } = await import("../src/barra/Maquina.tsx");
-const { cuerpoEspera, textoBandeja } = await import("../src/barra/useEspera.ts");
+const { avisoDeEspera, cuerpoEspera, textoBandeja } = await import("../src/barra/useEspera.ts");
 
 const PC = { id: "pc", nombre: "PC" };
 const LAPTOP = { id: "laptop", nombre: "Laptop" };
@@ -112,9 +112,12 @@ test("el color elegido tiñe el ícono y nunca va sin el nombre", () => {
   assert.doesNotMatch(renderToStaticMarkup(h(EtiquetaMaquina, { maquina: undefined })), /--maq/);
 });
 
-test("el aviso de un chat que espera nombra la máquina sólo si es otra", () => {
+test("el aviso de un chat que espera nombra la máquina sólo si es otra, y con terminoTodo dice Listo, ya está todo", () => {
   assert.equal(cuerpoEspera("pide", "Laptop"), "Laptop: Pide un permiso o una respuesta");
   assert.equal(cuerpoEspera("pide", undefined), "Pide un permiso o una respuesta");
+  const listo = { id: "s1", nombre: "carrito nuevo", vivo: true, ocupado: false, espera: { motivo: "listo" as const, desde: 10 } } as never;
+  assert.deepEqual(avisoDeEspera(listo, undefined), { titulo: "Listo, ya está todo", cuerpo: "carrito nuevo" });
+  assert.deepEqual(avisoDeEspera(listo, "Laptop"), { titulo: "Listo, ya está todo", cuerpo: "Laptop: carrito nuevo" });
 });
 
 test("la bandeja separa los chats que te necesitan de los que terminaron, y el aviso dice cuál de las dos cosas es", () => {

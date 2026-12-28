@@ -15,7 +15,7 @@ import { avanzarConv, convNueva, parsearLinea } from "../electron/lider-arma.ts"
 import { ocultarSecretos, ocultarSecretosCortado, reglaDeMain as reglaDeAntes } from "../electron/ocultar-secretos.ts";
 import { crearCanal } from "../electron/remoto.ts";
 import { TOPE_LARGO, TOPE_RENGLONES } from "../src/hilo/trabajando-tipos.ts";
-import { aplicarTrabajo, armarTrabajando, RECIEN_MS, sinTrabajo, type DatosTrabajando, type MemoriaTrabajo } from "../src/hilo/trabajando.ts";
+import { aplicarTrabajo, armarTrabajando, sinTrabajo, tareasDelTurno, ultimoTurnoDe, type DatosTrabajando, type MemoriaTrabajo } from "../src/hilo/trabajando.ts";
 
 type Escribe = Extract<EventoTrabajo, { tipo: "escribe" }>;
 
@@ -182,10 +182,97 @@ const escena = (x: Partial<DatosTrabajando>) => armarTrabajando({ ...base, ...x 
 const memoria = (...e: EventoTrabajo[]): MemoriaTrabajo => e.reduce(aplicarTrabajo, sinTrabajo);
 const escribe = (nuevo: string[], mas: Partial<Escribe> = {}): Escribe => ({ tipo: "escribe", id: "t1", herramienta: "Edit", archivo: "/p/src/a.ts", viejo: [], nuevo, entero: false, ...mas });
 
-test("sin turno en marcha ni recién terminado, null", () => {
+test("sin turno en marcha: termino sale sólo con terminoTodo y trabajo hecho; charla corta sin herramientas ni workers da null", () => {
   assert.equal(armarTrabajando({ ...base, desde: null }), null);
-  assert.equal(armarTrabajando({ ...base, desde: null, fin: base.ahora - RECIEN_MS }), null);
-  assert.equal(escena({ desde: null, fin: base.ahora - 1 }).estado, "termino");
+  // Sin herramientas ni workers (charla corta): no sale el panel de «Listo, ya está todo».
+  assert.equal(armarTrabajando({ ...base, desde: null, fin: base.ahora - 1 }), null);
+  // Con trabajo hecho en el turno (herramienta) y nada pendiente: sale «termino» y queda fijo (sin vencerse por tiempo).
+  const paso = [det("p1", "Bash", { command: "npm test" })];
+  const listo = escena({ desde: null, fin: base.ahora - 7_200_000, pasos: paso });
+  assert.equal(listo.estado, "termino");
+  assert.equal(listo.desde, base.ahora - 7_200_000);
+  // Con cola, error o parado: no sale «termino».
+  assert.equal(armarTrabajando({ ...base, desde: null, fin: base.ahora - 1, pasos: paso, cola: 1 }), null);
+  assert.equal(armarTrabajando({ ...base, desde: null, fin: base.ahora - 1, pasos: paso, tuvoError: true }), null);
+  assert.equal(armarTrabajando({ ...base, desde: null, fin: base.ahora - 1, pasos: paso, tuvoParado: true }), null);
+});
+
+test("contestó y sigue solo (workers, fondo o programado) → estado sigue; pregunta en texto → esperando sin duplicar tarjeta", () => {
+  const fila = (n: string) => ({ id: n, numero: n, nombre: `parte ${n}`, estado: "corre" as const, motivo: null, sigue: null, desde: 1, tarea: null, conocido: true });
+  const conWorkers = escena({ desde: null, fin: 9000, techo: { workers: [fila("1"), fila("2")], cerrados: [] } });
+  assert.equal(conWorkers.estado, "sigue");
+  assert.equal(conWorkers.pendientes, 2);
+  assert.equal(conWorkers.que, "parte 1");
+
+  const conFondo = escena({ desde: null, fin: 9000, fondo: [{ id: "b1", que: "Probar en celular", comando: "npm test", desde: 8000, salida: "/tmp/b1.output" }], sigueSolo: { que: "fondo" } });
+  assert.equal(conFondo.estado, "sigue");
+  assert.equal(conFondo.pendientes, 1, "no cuenta doble fondo y sigueSolo:fondo");
+  assert.equal(conFondo.que, "Probar en celular");
+
+  const conHora = escena({ desde: null, fin: 9000, sigueSolo: { que: "hora", cuando: 99_000 } });
+  assert.equal(conHora.estado, "sigue");
+  assert.equal(conHora.pendientes, 1);
+  assert.equal(conHora.sigueCuando, 99_000);
+
+  const pregunta = escena({ desde: null, fin: 9000, ultimoTexto: "Quedó hecho. ¿Publico los cambios ahora?", espera: { motivo: "pregunta", desde: 9000 } });
+  assert.equal(pregunta.estado, "esperando");
+  assert.match(pregunta.renglones[0]!.texto, /Publico los cambios ahora/);
+  assert.equal(pregunta.opciones, undefined, "no inventa botones si no hay opciones reales");
+  // Si ya hay tarjeta de pregunta a la vista, no se duplica.
+  assert.equal(armarTrabajando({ ...base, desde: null, fin: 9000, ultimoTexto: "¿Publico?", conTarjetaPregunta: true }), null);
+});
+
+test("lista de tareas del turno (TodoWrite y TaskCreate/TaskUpdate): suma avance y alimenta los renglones hechos", () => {
+  const pasosTodo = [
+    det("t1", "TodoWrite", {
+      todos: [
+        { content: "Guardar el carrito", status: "completed" },
+        { content: "Arreglar el botón de pagar", status: "completed" },
+        { content: "Probar en el celular", status: "in_progress" },
+      ],
+    }),
+  ];
+  assert.deepEqual(tareasDelTurno(pasosTodo), { hechas: 2, total: 3, completadas: ["Guardar el carrito", "Arreglar el botón de pagar"] });
+  const vivo = escena({ hace: hace("Bash", "npm test"), pasos: pasosTodo });
+  assert.deepEqual(vivo.tareas, { hechas: 2, total: 3 });
+
+  const pasosTask = [
+    det("c1", "TaskCreate", { subject: "Subir cambios" }, { resultado: { texto: "Task #1 created", error: false } }),
+    det("c2", "TaskCreate", { subject: "Correr pruebas" }, { resultado: { texto: "Task #2 created", error: false } }),
+    det("u1", "TaskUpdate", { taskId: "1", status: "completed" }),
+  ];
+  assert.deepEqual(tareasDelTurno(pasosTask), { hechas: 1, total: 2, completadas: ["Subir cambios"] });
+  // Sin lista de tareas no se inventa ningún número.
+  assert.equal(tareasDelTurno([det("b1", "Bash", { command: "ls" })]), null);
+  assert.equal(escena({ hace: hace("Bash", "ls") }).tareas, undefined);
+
+  const fin = escena({ desde: null, fin: 9000, pasos: pasosTodo });
+  assert.deepEqual(fin.hechos, ["Guardar el carrito", "Arreglar el botón de pagar"]);
+});
+
+test("ultimoTurnoDe saca las herramientas, el texto y la hora del último turno (para sobrevivir a reabrir el chat)", () => {
+  const ms = [
+    { i: 0, rol: "user" as const, texto: "viejo", herramientas: [], ts: "2026-12-28T01:00:00Z", modelo: null },
+    { i: 1, rol: "assistant" as const, texto: "hecho viejo", herramientas: ["Bash"], det: [det("v1", "Bash", { command: "ls" })], ts: "2026-12-28T01:01:00Z", modelo: "m" },
+    { i: 2, rol: "user" as const, texto: "nuevo", herramientas: [], ts: "2026-12-28T02:00:00Z", modelo: null },
+    { i: 3, rol: "assistant" as const, texto: "Listo.", herramientas: ["Edit"], det: [det("n1", "Edit", { file_path: "/p/a.ts", old_string: "a", new_string: "b" })], ts: "2026-12-28T02:05:00Z", modelo: "m" },
+  ];
+  const u = ultimoTurnoDe(ms);
+  assert.equal(u.pasos.length, 1);
+  assert.equal(u.pasos[0]!.id, "n1");
+  assert.equal(u.ultimoTexto, "Listo.");
+  assert.equal(u.ultimoTs, Date.parse("2026-12-28T02:05:00Z"));
+  assert.equal(u.huboRespuesta, true);
+});
+
+test("pensando muestra lo que piensa sólo si el chat lo muestra hoy; Read muestra sus renglones tapados", () => {
+  const conPiensa = escena({ hace: { que: "pensando", nombre: null, detalle: null }, pensando: "Miro el archivo del carrito." });
+  assert.deepEqual(conPiensa.renglones, [{ k: "salida", texto: "Miro el archivo del carrito." }]);
+  const sinPiensa = escena({ hace: { que: "pensando", nombre: null, detalle: null }, pensando: null });
+  assert.deepEqual(sinPiensa.renglones, []);
+  const lee = escena({ hace: hace("Read", "/p/a.ts"), pasos: [det("r1", "Read", { file_path: "/p/a.ts" }, { resultado: { texto: "1\tconst x = 1\n2\tpassword = \"hunter2x\"", error: false } })] });
+  assert.equal(lee.renglones.length, 2);
+  sinSecretos(lee);
 });
 
 test("escribiendo: lo que sale, lo que entra y dónde va el logo", () => {
@@ -258,7 +345,8 @@ test("un worker se cuenta una sola vez, y al terminar las cuentas salen de hecho
     det("d", "Bash", { command: "ls" }),
     det("e", "Bash", { command: "ls" }, { resultado: null }),
   ];
-  const fin = escena({ desde: null, fin: 9000, pasos, techo });
+  const techoCerrado = { workers: [], cerrados: [fila("1", "termino"), fila("2", "fallo")] };
+  const fin = escena({ desde: null, fin: 9000, pasos, techo: techoCerrado });
   assert.deepEqual([fin.resumen, fin.clave], [{ lineas: 4, archivos: 1, comandos: 1, workers: 2 }, "termino:9000"]);
   // Un archivo recortado del que no se sabe cuánto cambió: no se dice ningún número de líneas.
   const cortado = [det("z", "Write", { file_path: "/p/z", content: "x" }, { cortado: true })];

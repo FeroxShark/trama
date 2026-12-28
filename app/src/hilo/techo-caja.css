@@ -17,6 +17,19 @@
   border-radius: calc(var(--r-xl) + var(--marco));
   background: var(--sup-1);
   content: "";
+  transition: background-color var(--t-smooth), border-color var(--t-smooth);
+}
+.compo:has(> .lt-panel > .lt[data-estado="termino"])::before {
+  border-color: var(--ajustes-ok-borde);
+  background: color-mix(in srgb, var(--ok) 10%, var(--sup-1));
+}
+.compo:has(> .lt-panel > .lt[data-estado="sigue"])::before {
+  border-color: var(--ajustes-acento-borde);
+  background: color-mix(in srgb, var(--acento) 9%, var(--sup-1));
+}
+.compo:has(> .lt-panel > .lt[data-estado="esperando"])::before {
+  border-color: var(--decision-borde);
+  background: color-mix(in srgb, var(--aviso) 10%, var(--sup-1));
 }
 .compo:not(:has(> .caja))::before {
   bottom: 0;

@@ -10,7 +10,9 @@ import {
   corridaAlLeer,
   cuentas,
   enPalabras,
+  esTrabajando,
   falta,
+  faseInicial,
   filasDe,
   hayMas,
   MINIMO_MS,
@@ -87,20 +89,26 @@ test("cola: más datos de la misma escena entran en el acto; si vuelve la visibl
   assert.equal(avanzar(c, 900).visible, con);
 });
 
-test("vuelta a la caja: al terminar se despide, vuela y queda en casa; con trabajo nuevo sale otra vez", () => {
+test("vuelta a la caja: al terminar vuelve a la caja; al entrar a un chat ya trabajando aparece afuera sin volar", () => {
   let f: Fase = alCambiar("casa", false);
   assert.equal(f, "sale");
   f = alLlegar(f);
   assert.equal(f, "fuera");
   f = alCambiar(f, true);
-  assert.equal(f, "despide");
-  f = alLlegar(f);
   assert.equal(f, "vuelve");
   assert.equal(alLlegar(f), "casa");
   assert.equal(alCambiar("vuelve", false), "sale", "lo agarran en el aire");
   assert.equal(alCambiar("despide", false), "fuera", "todavía no se había ido");
   assert.equal(alCambiar("casa", true), "casa", "un chat que ya había terminado no lo hace salir");
   assert.equal(alCambiar("sale", true), "casa");
+  assert.equal(faseInicial("escribiendo", false, true), "fuera");
+  assert.equal(faseInicial("escribiendo", false, false), "casa");
+  assert.equal(faseInicial("escribiendo", true, true), "casa");
+  assert.equal(faseInicial("termino", false, true), "casa");
+  assert.equal(esTrabajando("escribiendo"), true);
+  assert.equal(esTrabajando("sigue"), false);
+  assert.equal(esTrabajando("esperando"), false);
+  assert.equal(esTrabajando("termino"), false);
 });
 
 test("plegada (o con el teclado abierto) el logo se queda en la caja, y al desplegarla sale otra vez", () => {

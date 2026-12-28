@@ -645,3 +645,23 @@ test("traído de la terminal con el chat subido a leer, el turno no esconde la c
   // Con el total de la cola, como antes, no quedaba nada de lo leído.
   assert.equal(mensajesVistos(vista, { ...enCurso("traido"), base: cola.total }).length, 1);
 });
+
+test("memoria de trabajo (escribe/salida): se guarda por chat, anota finMs y vuelve a sinTrabajo en cada turno nuevo", () => {
+  const a = "trab-a";
+  const b = "trab-b";
+  empezar(a);
+  emitir({ sid: a, e: { tipo: "escribe", id: "e1", herramienta: "Write", archivo: "/p/a.ts", viejo: [], nuevo: ["const x = 1;"], entero: true } });
+  emitir({ sid: a, e: { tipo: "salida", id: "c1", lineas: ["8 passed"], error: false } });
+  assert.equal(enCurso(a).trabajo.escribe?.archivo, "/p/a.ts");
+  assert.equal(enCurso(a).trabajo.salidas.length, 1);
+  // Otro chat no comparte la memoria de trabajo.
+  assert.equal(enCurso(b).trabajo.escribe, null);
+  assert.equal(enCurso(b).trabajo.salidas.length, 0);
+  // Al terminar queda finMs; al empezar un turno nuevo vuelve a sinTrabajo.
+  terminar(a);
+  assert.equal(typeof enCurso(a).finMs, "number");
+  empezar(a);
+  assert.equal(enCurso(a).trabajo.escribe, null);
+  assert.equal(enCurso(a).trabajo.salidas.length, 0);
+  assert.equal(enCurso(a).finMs, null);
+});

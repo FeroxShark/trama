@@ -46,6 +46,10 @@ type Props = {
   alAbrirHilo?: (id: string) => void;
   /** Arriba está la escena de lo que hace el líder (LogoTrabaja.tsx): la línea no lo repite. */
   escena?: boolean;
+  /** Arriba está el panel «Falta N, sigo solo»: la pieza de workers/fondo sigue acá sin repetir el número. */
+  escenaSigue?: boolean;
+  /** La persona pidió abrir el detalle desde la escena cuando no hay workers ni tareas de fondo. */
+  detalleAbierto?: boolean;
 };
 
 /** Abierto se queda abierto al volver a ese chat (en esta sesión). */
@@ -82,15 +86,17 @@ export const Techo = memo(function Techo(p: Props) {
   // Lo que queda por mirar adentro: una figura sola (compactando, pasando la posta) no tiene nada más.
   const seAbre = datos.workers.length > 0 || datos.fondo.length > 0 || (datos.ahora && !figura && !sinDetalle);
   const propia = viva && datos.ahora ? soloPropias(viva, datos.paralelas) : null;
+  const mostrar = Boolean(linea || (p.detalleAbierto && seAbre));
+  const abiertoAhora = (abierto || !!p.detalleAbierto) && seAbre;
   return (
     <AnimatePresence initial={false}>
-      {linea ? (
+      {mostrar ? (
         <motion.section
           key="techo"
           className="techo"
           aria-label={t("techo.region")}
           data-guia="fondo"
-          data-abierto={abierto && seAbre ? "" : undefined}
+          data-abierto={abiertoAhora ? "" : undefined}
           data-estado={propia?.quieto != null ? "quieto" : undefined}
           data-t={propia?.act.tipo}
           initial={quieto ? false : { height: 0, opacity: 0, overflow: "hidden" }}
@@ -98,15 +104,18 @@ export const Techo = memo(function Techo(p: Props) {
           exit={quieto ? { opacity: 0, transition: { duration: 0 } } : { height: 0, opacity: 0, overflow: "hidden" }}
           transition={{ duration: quieto ? 0 : 0.18, ease: [0.2, 0, 0, 1] }}
         >
-          <Linea
-            datos={datos}
-            fallaron={tanda.fallaron}
-            linea={linea}
-            cabeza={figura ?? (propia ? <Actividad {...propia} parte="linea" /> : sinDetalle && datos.ahora ? <SinDetalle desde={sinDetalle.desde} /> : null)}
-            figura={!!figura}
-            abrir={seAbre ? { abierto, id, alternar } : null}
-          />
-          {abierto && seAbre ? (
+          {linea ? (
+            <Linea
+              datos={datos}
+              fallaron={tanda.fallaron}
+              linea={linea}
+              sinNumero={!!p.escenaSigue}
+              cabeza={figura ?? (propia ? <Actividad {...propia} parte="linea" /> : sinDetalle && datos.ahora ? <SinDetalle desde={sinDetalle.desde} /> : null)}
+              figura={!!figura}
+              abrir={seAbre ? { abierto: abiertoAhora, id, alternar } : null}
+            />
+          ) : null}
+          {abiertoAhora ? (
             <div className="techo-cuerpo" id={id}>
               <Detalle {...p} datos={datos} tanda={tanda} propia={propia} figura={!!figura} sinDetalle={sinDetalle} />
             </div>
@@ -144,13 +153,22 @@ function SinDetalle({ desde }: { desde: number | null }) {
 const masWorkers = (n: number) => t(n === 1 ? "techo.masWorker1" : "techo.masWorkers", { n });
 
 /** La línea: cerrada, lo más importante, cuánto más hay y desde cuándo; abierta, sólo el título, porque lo demás está abajo (salvo una figura, que abajo no está). */
-function Linea({ datos, fallaron, linea, cabeza, figura, abrir }: { datos: Datos; fallaron: number; linea: NonNullable<ReturnType<typeof lineaTecho>>; cabeza: ReactNode; figura: boolean; abrir: { abierto: boolean; id: string; alternar: () => void } | null }) {
+function Linea({ datos, fallaron, linea, sinNumero, cabeza, figura, abrir }: { datos: Datos; fallaron: number; linea: NonNullable<ReturnType<typeof lineaTecho>>; sinNumero: boolean; cabeza: ReactNode; figura: boolean; abrir: { abierto: boolean; id: string; alternar: () => void } | null }) {
   const { workers, fondo } = datos;
   const w = workers[0];
   const f = fondo[0];
   const desde = linea.principal === "workers" ? (workers.reduce<number | null>((a, x) => (x.desde !== null && (a === null || x.desde < a) ? x.desde : a), null)) : linea.principal === "fondo" && f?.desde ? f.desde / 1000 : null;
   const pintor = useMemo(() => (desde !== null ? pintorDura(desde) : null), [desde]);
-  const titulo = linea.principal === "workers" ? cuantos(workers.length) : fondo.length > 1 ? t("fondo.cuantas", { n: fondo.length }) : t("techo.enFondo");
+  const titulo =
+    linea.principal === "workers"
+      ? sinNumero
+        ? t("techo.workers")
+        : cuantos(workers.length)
+      : sinNumero
+        ? t("techo.deFondo")
+        : fondo.length > 1
+          ? t("fondo.cuantas", { n: fondo.length })
+          : t("techo.enFondo");
   const detalle = linea.principal === "workers" ? (w ? nombreDe(w) : "") : (f?.que ?? "");
   const cerrada = (
     <>

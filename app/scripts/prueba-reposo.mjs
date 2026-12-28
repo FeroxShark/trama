@@ -184,7 +184,7 @@ try {
   await espera(2500);
   const escena = await en(() => ({
     tarjeta: document.querySelector(".techo")?.dataset.t ?? null,
-    reloj: document.querySelector(".techo .tv-tiempo")?.textContent ?? "",
+    reloj: document.querySelector(".lt-reloj")?.textContent || document.querySelector(".techo .tv-tiempo")?.textContent || "",
     fondo: !!document.querySelector(".techo .gira-arco"),
     // Las filas que corren: en Calientes, el chat (anillo a la vista y la palabra «Corriendo», que en el renglón queda para el
     // lector de pantalla) y, en la lista de abajo, la onda y la lanzadera de un worker.
@@ -206,7 +206,7 @@ try {
     console.log(`${cond ? "ok   " : "FALLA"} ${que}`);
     if (!cond) codigo = 1;
   };
-  ok(escena.tarjeta === "comando" && /^\d+ s$/.test(escena.reloj), `la tarjeta de un comando con su reloj: ${escena.tarjeta} «${escena.reloj}»`);
+  ok(escena.tarjeta === "comando" && /^(?:\d+ s|\d+:\d{2})$/.test(escena.reloj), `la tarjeta de un comando con su reloj: ${escena.tarjeta} «${escena.reloj}»`);
   ok(escena.fondo, "la línea de la caja con su señal que gira");
   ok(escena.corren > 0, `${escena.corren} filas de la barra con algo corriendo`);
   ok(escena.infinitas.length === 0, `ninguna animación CSS infinita colada: ${JSON.stringify(escena.infinitas)}`);
@@ -292,7 +292,7 @@ try {
     ok(r.estilo_s <= t.estilo, `${modo}: ${r.estilo_s} recalcs de estilo/s (techo ${t.estilo})`);
     ok(v.pasa, `${modo}: ${v.mensaje}`);
   }
-  const reloj = await en(() => document.querySelector(".techo .tv-tiempo")?.textContent ?? "");
+  const reloj = await en(() => document.querySelector(".lt-reloj")?.textContent || document.querySelector(".techo .tv-tiempo")?.textContent || "");
   ok(reloj !== escena.reloj, `el reloj de la tarjeta avanzó: «${escena.reloj}» → «${reloj}»`);
   // Sin nada animado el compositor suelta todas las piezas y deja de componer a 60 Hz.
   if (process.env.TECHOS !== "0") {

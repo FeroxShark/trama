@@ -5,7 +5,7 @@ import { MODO } from "../modo";
 import { LogoTrabaja } from "./LogoTrabaja";
 import type { EstadoTrabajo, RenglonTrabajo, Trabajando } from "./trabajando-tipos";
 
-const ESTADOS: EstadoTrabajo[] = ["pensando", "leyendo", "escribiendo", "corriendo", "buscando", "mirando", "delegando", "esperando", "termino"];
+const ESTADOS: EstadoTrabajo[] = ["pensando", "leyendo", "escribiendo", "corriendo", "buscando", "mirando", "delegando", "sigue", "esperando", "termino"];
 
 const igual = (texto: string): RenglonTrabajo => ({ k: "igual", texto });
 const mas = (texto: string): RenglonTrabajo => ({ k: "mas", texto });
@@ -53,8 +53,23 @@ const DATOS: Record<EstadoTrabajo, Partial<Trabajando>> = {
       { id: "w2", nombre: "Revisar los textos", modelo: "claude-opus-5-5", paso: "dos frases más claras", volvio: true, fallo: false },
     ],
   },
-  esperando: { renglones: [salida("salida")("¿Cuántos días guardo el carrito?")] },
-  termino: { resumen: { lineas: 6, archivos: 1, comandos: 1, workers: 2 } },
+  sigue: {
+    que: "probando en el celular",
+    pendientes: 1,
+    tareas: { hechas: 2, total: 3 },
+  },
+  esperando: {
+    renglones: [salida("salida")("¿Publico los cambios ahora?")],
+    tareas: { hechas: 3, total: 3 },
+    opciones: [
+      { id: "si", texto: "Sí, publicar", recomendada: true },
+      { id: "no", texto: "Esperar" },
+    ],
+  },
+  termino: {
+    hechos: ["Carrito guardado al volver", "Botón de pagar arreglado", "Probado en el celular sin fallas"],
+    resumen: { lineas: 6, archivos: 1, comandos: 1, workers: 2 },
+  },
 };
 const SEGUNDOS: Partial<Record<EstadoTrabajo, number>> = { pensando: 1, leyendo: 5, escribiendo: 11, corriendo: 23, buscando: 34, mirando: 47, delegando: 55 };
 
