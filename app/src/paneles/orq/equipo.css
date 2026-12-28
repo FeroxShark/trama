@@ -773,9 +773,18 @@
     border-left: 2px solid var(--borde-6);
     border-bottom-left-radius: var(--r-md);
   }
+  /* La tilde va en la esquina: al lado del nombre no entra y, al bajar de renglón, empujaba todo el dibujo. */
   .orq-estilo {
-    flex-wrap: wrap;
+    position: relative;
     font-size: var(--letra-5);
+  }
+  .orq-estilo svg {
+    position: absolute;
+    top: var(--esp-1);
+    right: var(--esp-1);
+    width: 0.6875rem;
+    height: 0.6875rem;
+    stroke-width: 3;
   }
 }
 
