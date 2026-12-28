@@ -30,6 +30,8 @@ export type Item =
       orden?: Paso[];
       /** Lo que contestó: el último texto del turno (`null` si todavía no dijo nada). */
       texto: string | null;
+      /** El modelo que lo hizo (el del último mensaje que lo dice); falta si el transcript no lo trae. */
+      modelo?: string;
       /**
        * Los textos del modelo que cerraron un mensaje sin herramientas y después el turno siguió (un hook de fin de turno lo hizo seguir): el
        * resumen de antes de la continuación. Un turno que oculta el trabajo (`razon`) los pinta como mensajes propios; sin esto quedaban
@@ -203,6 +205,7 @@ export function turnos(mensajes: Mensaje[], transcript: string | null = null): I
       hasta: epoch(tanda[tanda.length - 1].ts),
       pensado: tanda.map((x) => x.pensado).filter(Boolean).join("\n\n") || null,
       pensamientos: tanda.map((x) => x.pensado?.trim() ?? "").filter(Boolean),
+      ...modeloDeTanda(tanda),
       ...dejadosDe(tanda),
       ...perdidaDeTanda(tanda),
       ...(tanda[tanda.length - 1].uuid ? { punto: { uuid: tanda[tanda.length - 1].uuid!, n: tanda[tanda.length - 1].i + 1, antes: tanda[tanda.length - 1].i, ...(tanda[tanda.length - 1].previa ? { previa: true as const } : {}) } } : {}),
@@ -211,6 +214,11 @@ export function turnos(mensajes: Mensaje[], transcript: string | null = null): I
   }
   return items;
 }
+
+const modeloDeTanda = (tanda: Mensaje[]): { modelo?: string } => {
+  const modelo = tanda.findLast((x) => x.modelo)?.modelo;
+  return modelo ? { modelo } : {};
+};
 
 const perdidaDeTanda = (tanda: Mensaje[]): { perdida?: PerdidaCache } => {
   const perdida = tanda.find((x) => x.cachePerdida)?.cachePerdida;

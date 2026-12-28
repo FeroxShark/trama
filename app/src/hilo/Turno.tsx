@@ -320,7 +320,7 @@ function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin, trab
             estado={estado}
             sinTextos={intercalado || !!trabajoPrevio}
             abrirInicial={abrirPensando}
-            repetir={enCurso || vivo ? undefined : { pasos: [...pasosPrevios, ...(turno.orden ?? turno.pasos)], respuesta: turno.texto, ultimo: esElUltimo }}
+            repetir={enCurso || vivo ? undefined : { pasos: [...pasosPrevios, ...(turno.orden ?? turno.pasos)], respuesta: turno.texto, modelo: turno.modelo, ultimo: esElUltimo }}
           />
         ) : null;
         const ultTxt = textos.length - 1;
@@ -366,7 +366,7 @@ function Lineal({ t: turno, vivo, enCurso = false, semilla, razon = false, fin, 
       clave={turno.key}
       fin={fin}
       estado={razon ? (enCurso ? "vivo" : "fin") : undefined}
-      repetir={enCurso || vivo ? undefined : { pasos: turno.pasos, respuesta: turno.texto, ultimo }}
+      repetir={enCurso || vivo ? undefined : { pasos: turno.pasos, respuesta: turno.texto, modelo: turno.modelo, ultimo }}
     />
   ) : null;
   return (
@@ -483,7 +483,7 @@ function Intercalado({ t: turno, vivo, enCurso = false, semilla, razon = false, 
               clave={`${turno.key}:${i}`}
               fin={i === ultimoGrupo ? fin : undefined}
               estado={estado}
-              repetir={i === ultimoGrupo && !enCurso && !vivo ? { pasos: orden, respuesta: turno.texto, ultimo: esElUltimo } : undefined}
+              repetir={i === ultimoGrupo && !enCurso && !vivo ? { pasos: orden, respuesta: turno.texto, modelo: turno.modelo, ultimo: esElUltimo } : undefined}
             />
           ) : null}
         </Fragment>

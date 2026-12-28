@@ -6737,6 +6737,10 @@ export const en = {
   "lch.ayudante1": "With 1 helper",
   "lch.ayudantesN": "With {n} helpers",
   // La repetición de un turno (hilo/Repeticion.tsx).
+  "rep.c.web": "Web",
+  "rep.c.comparo": "Before/after",
+  "rep.c.quedo": "Result",
+  "rep.lineas": "{mas} lines added, {menos} removed",
   "rep.boton": "See how it did it",
   "rep.corto": "Watch",
   "rep.cerrar": "Close",

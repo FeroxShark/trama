@@ -347,7 +347,7 @@ async function turno(crudo) {
     process.stderr.write("Error: socket hang up\n");
     process.exit(1);
   }
-  if (/escena repetici[oó]n/.test(texto)) {
+  if (/escena repetici[oó]n|repaso (corto|fallado)/.test(texto)) {
     // Un turno largo de mentira para la repetición (scripts/prueba-repeticion.mjs): leer, mirar, buscar, cambiar, probar y volver a mirar.
     let k = 0;
     const usar = async (name, input, content) => {
@@ -359,11 +359,26 @@ async function turno(crudo) {
     };
     const foto = (grande) => [{ type: "image", source: { type: "base64", media_type: "image/png", data: capturaFalsa(grande) } }];
     const d = "/srv/demo-tienda";
+    const probar = (pasaron, fallaron) => `> demo-tienda@1.0.0 test\n> node --test\n\nℹ tests ${pasaron + fallaron}\nℹ suites 0\nℹ pass ${pasaron}\nℹ fail ${fallaron}\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 810`;
+    const lineas = (n, x) => Array.from({ length: n }, (_, i) => `${x} ${i}`).join("\n");
+    if (/repaso corto/.test(texto)) {
+      // Tres momentos y el final, como el boceto: la barra lleva los nombres.
+      for (const f of ["chat.ts", "caja.css", "dictado.ts", "boton.css", "textos.ts", "celu.css"]) await usar("Read", { file_path: `${d}/src/${f}` }, "1\texport {}");
+      await usar("Edit", { file_path: `${d}/src/boton.css`, old_string: lineas(3, "antes"), new_string: lineas(12, "ahora") }, "ok");
+      await usar("Edit", { file_path: `${d}/src/celu.css`, old_string: "a", new_string: "b" }, "ok");
+      await usar("Bash", { command: "npm test", description: "Probar la tienda" }, probar(12, 0));
+      return contestar(mid, "Agrandé el botón de enviar y las 12 pruebas pasaron.");
+    }
+    if (/repaso fallado/.test(texto)) {
+      for (let i = 1; i <= 14; i++) await usar("Read", { file_path: `${d}/src/pantalla-${i}.tsx` }, "1\texport {}");
+      await usar("Bash", { command: "npm test", description: "Probar la tienda" }, probar(30, 2));
+      return contestar(mid, "Quedan 2 pruebas en rojo.");
+    }
     for (const f of ["chat.ts", "caja.css", "dictado.ts", "boton.css", "textos.ts", "celu.css", "envio.ts"]) await usar("Read", { file_path: `${d}/src/${f}` }, "1\texport {}");
     await usar("Read", { file_path: `${d}/capturas/caja.png` }, foto(false));
     await usar("Grep", { pattern: "enviar" }, "src/chat.ts");
     for (const f of ["boton.css", "celu.css"]) await usar("Edit", { file_path: `${d}/src/${f}`, old_string: "a", new_string: "b" }, "ok");
-    await usar("Bash", { command: "npm test", description: "Probar la tienda" }, "> demo-tienda@1.0.0 test\n> node --test\n\nℹ tests 12\nℹ suites 0\nℹ pass 12\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 810");
+    await usar("Bash", { command: "npm test", description: "Probar la tienda" }, probar(12, 0));
     await usar("Read", { file_path: `${d}/capturas/caja.png` }, foto(true));
     return contestar(mid, "Agrandé el botón de enviar y las 12 pruebas pasaron. Falta que lo mires en tu teléfono.");
   }

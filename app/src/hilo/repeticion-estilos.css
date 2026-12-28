@@ -1,5 +1,5 @@
 /* La repetición de un turno (Repeticion.tsx): el botón chico y la tarjeta que se abre encima del chat. Sólo se anima transform y
-   opacity, con las dos puntas escritas. */
+   opacity, con las dos puntas escritas (los vuelos de los papeles los hace Repeticion.tsx). */
 
 .rep-fila {
   display: flex;
@@ -47,12 +47,15 @@
   animation: rep-aparece var(--t-smooth);
 }
 .rep {
+  --rep-tilde: 3.125rem;
+  position: relative;
   display: flex;
+  overflow: hidden;
   width: min(30rem, 100%);
-  height: min(27rem, 100%);
+  height: min(28rem, 100%);
   flex-direction: column;
   gap: var(--esp-2);
-  padding: var(--esp-3) var(--esp-4) var(--esp-4);
+  padding: var(--esp-3);
   border: 1px solid var(--borde-3);
   border-radius: var(--r-xl);
   background: var(--vidrio-opaco);
@@ -60,39 +63,78 @@
   color: var(--texto-2);
   animation: rep-entra var(--t-smooth);
 }
-.rep-segs {
+
+/* Arriba: la barra por tramos, con su nombre si entran, y la cruz. */
+.rep-cab {
   display: flex;
   flex: none;
-  gap: var(--esp-1);
+  align-items: center;
+  gap: var(--esp-2);
+}
+.rep-tramos {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--esp-1-5);
+  padding-left: var(--esp-1);
+}
+.rep-segs {
+  display: grid;
+  gap: var(--esp-1-5);
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
 }
 .rep-seg {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  gap: var(--esp-1-5);
+  color: var(--texto-5);
+  font-size: var(--letra-3);
+}
+.rep-barra {
   overflow: hidden;
-  height: 0.1875rem;
-  flex: 1;
+  height: 0.25rem;
   border-radius: var(--r-cap);
   background: var(--capa-track);
 }
-.rep-seg i {
+.rep-barra i {
   display: block;
   height: 100%;
-  background: var(--acento);
+  background: var(--texto-1);
   transform: scaleX(0);
   transform-origin: left;
 }
 .rep-seg[data-estado="visto"] i {
   transform: none;
 }
-.rep-cab {
+.rep-seg[data-estado] {
+  color: var(--texto-1);
+  font-weight: 600;
+}
+.rep-nombre-tramo {
   display: flex;
-  flex: none;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--esp-1);
+  white-space: nowrap;
+}
+.rep-nombre-tramo svg {
+  flex: none;
+}
+/* Tramo angosto: queda el nombre solo. */
+@container (max-width: 5.75rem) {
+  .rep-nombre-tramo svg {
+    display: none;
+  }
 }
 .rep-donde {
   color: var(--texto-5);
   font-size: var(--letra-4);
   font-variant-numeric: tabular-nums;
 }
+
+/* El cuadro: lo del momento, centrado. */
 .rep-escena {
   display: flex;
   overflow: auto;
@@ -102,6 +144,7 @@
   align-items: center;
   gap: var(--esp-2-5);
   text-align: center;
+  cursor: pointer;
 }
 .rep-escena > * {
   flex: none;
@@ -112,76 +155,159 @@
 .rep-escena > :last-child {
   margin-bottom: auto;
 }
-.rep-escena > * {
-  animation: rep-entra var(--t-smooth) backwards;
-}
-.rep-tit {
-  display: flex;
-  align-items: center;
-  gap: var(--esp-2);
-  margin: 0;
-  color: var(--texto-1);
-  font-size: var(--letra-7);
-  font-weight: 600;
-}
-.rep-cifra {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-.rep-cifra b {
-  color: var(--texto-1);
-  font-size: 2.75rem;
-  font-weight: 600;
-  line-height: 1.1;
-}
-.rep-cifra span {
-  font-size: var(--letra-5);
-}
-.rep-cosas,
+.rep-papeles,
 .rep-totales {
-  display: flex;
   max-width: 100%;
   margin: 0;
   padding: 0;
   list-style: none;
-  gap: var(--esp-1-5);
 }
-.rep-cosas li {
+.rep-papel small {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--texto-2);
+  font-size: var(--letra-3);
+  line-height: 1.25;
   overflow-wrap: anywhere;
-  animation: rep-entra 0.24s backwards;
 }
-.rep-cosas[data-forma="fichas"] {
+.rep-papeles[data-forma="fichas"] {
+  display: flex;
+  max-width: 19rem;
   flex-wrap: wrap;
   justify-content: center;
+  gap: var(--esp-2-5);
 }
-.rep-cosas[data-forma="fichas"] li {
-  padding: var(--esp-1) var(--esp-2-5);
-  border: 1px solid var(--borde-3);
-  border-radius: var(--r-sm);
+.rep-papeles[data-forma="fichas"] li {
+  display: flex;
+  width: 5.75rem;
+  min-height: 5.25rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  padding: var(--esp-1-5) var(--esp-1);
+  border-radius: var(--r-lg);
   background: var(--capa-card);
+  color: var(--texto-1);
+}
+.rep-papeles[data-forma="fichas"] .rep-mas,
+.rep-papeles[data-forma="imagenes"] .rep-mas {
+  color: var(--texto-5);
   font-size: var(--letra-4);
 }
-.rep-cosas[data-forma="renglones"] {
-  flex-direction: column;
-  font-size: var(--letra-5);
-  line-height: 1.35;
-}
-.rep-cosas .rep-mas {
-  color: var(--texto-5);
-}
-.rep-tildes {
+.rep-lineas {
   display: flex;
-  max-width: 18rem;
-  flex-wrap: wrap;
+  gap: var(--esp-1-5);
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+}
+.rep-lineas b {
+  font-weight: 600;
+}
+.rep-lineas [data-signo="mas"] {
+  color: var(--ok);
+}
+.rep-lineas [data-signo="menos"] {
+  color: var(--fallo-texto);
+}
+.rep-papeles[data-forma="renglones"] {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: var(--esp-1-5);
+  text-align: left;
+}
+.rep-papeles[data-forma="renglones"] li {
+  display: flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: var(--esp-2-5);
+  padding: var(--esp-1-5) var(--esp-3);
+  border-radius: var(--r-md);
+  background: var(--capa-card);
+  color: var(--texto-1);
+}
+.rep-papeles[data-forma="renglones"] svg {
+  flex: none;
+}
+.rep-papeles[data-forma="renglones"] small {
+  font-size: var(--letra-4);
+}
+.rep-papeles[data-forma="imagenes"] {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--esp-2-5);
+}
+.rep-papeles[data-forma="imagenes"][data-n="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rep-papeles[data-forma="imagenes"] li {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  gap: var(--esp-1);
+  gap: var(--esp-1-5);
+}
+.rep-papeles img,
+.rep-final img,
+.rep-lado img {
+  max-width: 100%;
+  max-height: 7rem;
+  border: 1px solid var(--borde-3);
+  border-radius: var(--r-md);
+  object-fit: contain;
+}
+.rep-papeles[data-n="1"] img {
+  max-height: 14rem;
+}
+.rep-sin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-1-5);
+  font-size: var(--letra-4);
+  overflow-wrap: anywhere;
+}
+
+/* Probó. */
+.rep-tildes {
+  display: grid;
+  grid-auto-rows: var(--rep-tilde);
+  justify-content: center;
+  gap: var(--esp-2-5);
+}
+.rep-tildes[data-muchas] {
+  --rep-tilde: 2.5rem;
+  gap: var(--esp-1-5);
+}
+.rep-tildes > span {
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-lg);
+  background: var(--capa-card);
   color: var(--ok);
 }
 .rep-tildes svg {
   animation: rep-brota 0.24s backwards;
+}
+.rep-tildes[data-muchas] svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.rep-grande {
+  display: grid;
+  width: 6.5rem;
+  height: 6.5rem;
+  place-items: center;
+  border-radius: var(--r-xl);
+  background: var(--capa-card);
+  color: var(--ok);
+}
+.rep-tildes > [data-mal],
+.rep-grande[data-mal] {
+  color: var(--fallo-texto);
 }
 .rep-aviso {
   display: flex;
@@ -197,35 +323,49 @@
   color: var(--texto-5);
   font-size: var(--letra-4);
 }
-.rep-nombre {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
 
 /* Antes y ahora. */
 .rep-cortina {
+  --rep-forma: 1;
   position: relative;
   overflow: hidden;
-  width: 100%;
-  height: 11rem;
+  width: min(100%, calc(14rem * var(--rep-forma)));
+  aspect-ratio: var(--rep-forma);
   border: 1px solid var(--borde-3);
-  border-radius: var(--r-sm);
+  border-radius: var(--r-md);
 }
 .rep-cortina img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
 }
-.rep-corte {
+.rep-corte,
+.rep-borde {
   position: absolute;
   overflow: hidden;
   inset: 0;
-  border-left: 2px solid var(--acento);
+}
+.rep-corte {
   background: var(--vidrio-opaco);
-  animation: rep-corre 0.8s cubic-bezier(0.6, 0, 0.2, 1) 0.45s backwards;
+  animation: rep-corre 0.8s cubic-bezier(0.6, 0, 0.2, 1) 0.6s backwards;
 }
 .rep-corte img {
-  animation: rep-contra 0.8s cubic-bezier(0.6, 0, 0.2, 1) 0.45s backwards;
+  animation: rep-contra 0.8s cubic-bezier(0.6, 0, 0.2, 1) 0.6s backwards;
+}
+/* La línea viaja con el borde de «ahora» y queda a la izquierda, marcando que ya se barrió todo. */
+.rep-borde {
+  animation: rep-corre 0.8s cubic-bezier(0.6, 0, 0.2, 1) 0.6s backwards;
+  pointer-events: none;
+}
+.rep-borde i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0.1875rem;
+  background: var(--ok);
+  animation: rep-aparece 0.1s 0.6s backwards;
 }
 .rep-cual {
   display: grid;
@@ -238,92 +378,209 @@
   grid-area: 1 / 1;
 }
 .rep-cual [data-cual="antes"] {
-  opacity: 0;
-  animation: rep-hasta 0.2s linear 0.85s backwards;
+  animation: rep-hasta 0.2s 1s both;
 }
 .rep-cual [data-cual="ahora"] {
-  animation: rep-aparece 0.2s linear 0.85s backwards;
+  animation: rep-aparece 0.2s 1s backwards;
 }
 .rep-lado {
   display: flex;
   width: 100%;
+  justify-content: center;
   gap: var(--esp-2);
 }
 .rep-lado figure {
+  display: flex;
   min-width: 0;
   flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-1);
   margin: 0;
 }
 .rep-lado img {
-  width: 100%;
-  max-height: 11rem;
-  object-fit: contain;
+  max-height: 14rem;
 }
 .rep-lado figcaption {
-  color: var(--texto-1);
-  font-size: var(--letra-5);
+  font-size: var(--letra-4);
   font-weight: 600;
 }
 
-/* Cómo quedó. */
+/* Así quedó. */
 .rep-totales {
+  display: flex;
   flex-wrap: wrap;
   justify-content: center;
+  gap: var(--esp-1-5);
 }
 .rep-totales li {
   display: flex;
   align-items: center;
   gap: var(--esp-1-5);
-  padding: var(--esp-1) var(--esp-2-5);
-  border: 1px solid var(--borde-3);
+  padding: var(--esp-1-5) var(--esp-2-5);
   border-radius: var(--r-cap);
+  background: var(--capa-card);
+  color: var(--texto-1);
   font-size: var(--letra-4);
-  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  animation: rep-entra 0.24s backwards;
 }
-.rep-totales li[data-mal] {
-  border-color: var(--fallo-borde);
+.rep-totales [data-estado="bien"] {
+  color: var(--ok);
+}
+.rep-totales [data-estado="mal"] {
   color: var(--fallo-texto);
+}
+.rep-final img {
+  max-height: 10rem;
 }
 .rep-dijo {
   max-width: 100%;
-  overflow-wrap: anywhere;
+  animation: rep-entra var(--t-smooth) 0.16s backwards;
 }
 .rep-dijo span {
   color: var(--texto-5);
   font-size: var(--letra-4);
 }
 .rep-dijo p {
-  margin: var(--esp-1) 0 0;
-  color: var(--texto-1);
-  font-size: var(--letra-6);
+  margin: var(--esp-0-5) 0 0;
+  font-size: var(--letra-5);
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
+/* Las copias que vuelven al logo cuando cambia el momento. */
+.rep-vuela {
+  position: absolute;
+  overflow: hidden;
+  margin: 0;
+  list-style: none;
+  pointer-events: none;
+}
+.rep-vuela,
+.rep-vuela * {
+  animation: none !important;
+}
+li.rep-vuela {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  border-radius: var(--r-lg);
+  background: var(--capa-card);
+  color: var(--texto-1);
+  text-align: center;
+}
+li.rep-vuela small {
+  font-size: var(--letra-3);
+}
+li.rep-vuela img {
+  max-width: 100%;
+  min-height: 0;
+  flex: 1;
+  object-fit: contain;
+}
+span.rep-vuela {
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-lg);
+  background: var(--capa-card);
+  color: var(--ok);
+}
+div.rep-vuela img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+div.rep-vuela .rep-borde {
+  display: none;
+}
+
+/* Abajo: el logo con su cuenta y los controles. */
 .rep-pie {
   display: flex;
   flex: none;
+  align-items: center;
   justify-content: space-between;
+  gap: var(--esp-2);
+}
+.rep-narra {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: var(--esp-3);
+  padding-left: var(--esp-1);
+}
+.rep-logo {
+  --lt-tam: 2.5rem;
+  position: relative;
+  flex: none;
+  width: var(--lt-tam);
+  height: var(--lt-tam);
+}
+.rep-logo .lt-cara::before {
+  background: var(--vidrio-opaco);
+}
+.rep-marca {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ok);
+  color: var(--vidrio-opaco);
+  animation: rep-brota 0.36s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+.rep-marca[data-estado="mal"] {
+  background: var(--fallo-texto);
+}
+.rep-marca[data-estado="parado"] {
+  background: var(--texto-5);
+}
+.rep-cifra {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--esp-2);
+  margin: 0;
+  font-size: var(--letra-5);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  animation: rep-entra 0.24s backwards;
+}
+.rep-cifra:not([data-numero]) {
+  color: var(--texto-1);
+  font-weight: 600;
+}
+.rep-cifra b {
+  min-width: 1.2em;
+  color: var(--texto-1);
+  font-size: 1.625rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+.rep-ctls {
+  display: flex;
+  flex: none;
+  justify-content: center;
   gap: var(--esp-2);
 }
 .rep-ctl {
   display: inline-flex;
-  min-width: 2.25rem;
-  min-height: var(--alto-boton);
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
   align-items: center;
   justify-content: center;
-  gap: var(--esp-1-5);
-  padding: 0 var(--esp-2-5);
-  border: 1px solid var(--borde-3);
-  border-radius: var(--r-cap);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
   background: var(--capa-card);
   color: var(--texto-1);
   cursor: pointer;
-  font: inherit;
-  font-size: var(--letra-5);
-  font-weight: 600;
-}
-.rep-pie .rep-ctl {
-  flex: 1;
 }
 .rep-ctl:disabled {
   cursor: default;
@@ -338,16 +595,23 @@
   white-space: nowrap;
 }
 
-/* En el celular sube desde abajo, a lo ancho, y los botones miden para el dedo. */
+/* En el celular sube desde abajo, a lo ancho, y los controles van en su fila. */
 @media (max-width: 35rem) {
   .rep-velo {
     align-items: flex-end;
     padding: var(--esp-2);
     padding-bottom: calc(var(--esp-2) + env(safe-area-inset-bottom));
   }
-  .rep-ctl {
-    min-width: 2.75rem;
+  .rep {
+    height: min(31rem, 100%);
+  }
+  .rep-pie {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .rep-narra {
     min-height: 2.75rem;
+    flex: none;
   }
 }
 

@@ -146,13 +146,13 @@ function useEnFaseAlVolver() {
   }, []);
 }
 
-type Mov = "quieto" | "lento" | "piensa" | "lee" | "escribe" | "corre" | "busca" | "delega";
+export type Mov = "quieto" | "lento" | "piensa" | "lee" | "escribe" | "corre" | "busca" | "delega";
 const MOV: Partial<Record<EstadoTrabajo, Mov>> = { pensando: "piensa", leyendo: "lee", mirando: "lee", escribiendo: "escribe", corriendo: "corre", buscando: "busca", delegando: "delega" };
 const movDe = (e: EstadoTrabajo): Mov => MOV[e] ?? "quieto";
 
 /** El logo de la empresa del modelo (el de `Logo`, sin redibujarlo). El de Claude va partido en rayos, con una copia recortada por
  *  rayo y otra para el centro; los demás se mueven enteros. */
-function LogoVivo({ modelo, mov }: { modelo: string | null; mov: Mov }) {
+export function LogoVivo({ modelo, mov }: { modelo: string | null; mov: Mov }) {
   const fab = fabricanteDe(modelo);
   const logo = <Logo empresa={EMPRESA[fab]} />;
   return (
@@ -175,7 +175,7 @@ function LogoVivo({ modelo, mov }: { modelo: string | null; mov: Mov }) {
   );
 }
 
-type Cara = "ojo" | "correr" | "lupa" | "mano" | "lapiz" | "check" | null;
+export type Cara = "ojo" | "correr" | "lupa" | "mano" | "lapiz" | "check" | null;
 
 function caraDe(d: Trabajando): Cara {
   switch (d.estado) {
@@ -218,7 +218,7 @@ function IconoSigue({ size = 16, className }: { size?: number; className?: strin
 }
 
 /** El centro del logo se abre y muestra qué está haciendo. */
-function CaraDelLogo({ cara }: { cara: Cara }) {
+export function CaraDelLogo({ cara }: { cara: Cara }) {
   const I = cara && cara !== "ojo" ? ICONO[cara] : null;
   return (
     <span className="lt-cara" data-hay={cara ? "" : undefined} data-cara={cara ?? undefined}>

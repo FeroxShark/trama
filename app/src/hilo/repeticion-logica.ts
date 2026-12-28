@@ -5,6 +5,7 @@ import type { Herramienta } from "../datos/contrato.ts";
 import { dichoDe, delegaPa, nombreArchivo, ocultarSecretos, recortarDetalle } from "./actividad-logica.ts";
 import { esEspera } from "./accion-tipo.ts";
 import { correPruebas, NO_ES_FALLA } from "./reacciones-logica.ts";
+import { CORTE, diffLineas } from "./herramientas.ts";
 import type { Dicho } from "./trabajando-tipos.ts";
 
 export const MAX_MOMENTOS = 8;
@@ -19,11 +20,16 @@ export type Imagen = { tipo: string; datos: string };
 
 export type Cuentas = { pasaron: number; fallaron: number };
 
+/** Un archivo leído, mirado o cambiado, como se dibuja. `mas`/`menos` sólo si se saben enteros; `imagen`, sólo si la miró. */
+export type Ficha = { nombre: string; mas?: number; menos?: number; imagen?: Imagen };
+
 export type Actividad = {
   tipo: Clase;
   /** Archivos distintos (leer, mirar, cambiar) o llamadas (el resto). En `probo`, corridas. */
   n: number;
   cosas: Dicho[];
+  /** Sólo `leyo`, `miro` y `cambio`: uno por archivo distinto. */
+  fichas?: Ficha[];
   /** Comandos que terminaron con error (`corrio`). */
   fallos: number;
   /** Sólo `probo`: la última corrida. `cuentas` en null: la salida no dice cuántas. */
@@ -45,6 +51,8 @@ export type Cierre = {
   pruebas: { cuentas: Cuentas | null; fallo: boolean } | null;
   /** Pasos que terminaron con error, de cualquier clase. */
   fallos: number;
+  /** Cómo se veía al final: la última imagen que miró después del último cambio. */
+  imagen?: { nombre: string; imagen: Imagen };
 };
 
 export type Momento = Actividad | Comparacion | Cierre;
@@ -166,6 +174,60 @@ function cosaDe({ clase, p }: Suelto): Dicho | null {
   return dichoDe(p.nombre, p.entrada);
 }
 
+// ---------- lo que se dibuja de cada archivo ----------
+
+/** La imagen que devolvió el paso, si sus datos están. */
+function imagenDe(p: Herramienta): Imagen | null {
+  const img = p.resultado?.imagenes?.[0];
+  return img && !img.pendiente && img.datos ? { tipo: img.tipo, datos: img.datos } : null;
+}
+
+/** Un texto de la entrada que llegó entero: cortado (en el chat o en la copia del disco) no se puede contar. */
+const entero = (v: unknown): v is string => typeof v === "string" && v.length < CORTE && v.length !== 500;
+
+/** Cuántas líneas puso y sacó esa edición; `null` si no se sabe (escritura entera, recortada, «reemplazar todo» u otra herramienta). */
+export function lineasCambiadas(p: Herramienta): { mas: number; menos: number } | null {
+  if (p.cortado || (p.nombre !== "Edit" && p.nombre !== "MultiEdit")) return null;
+  const cambios = Array.isArray(p.entrada.edits) ? (p.entrada.edits as Record<string, unknown>[]) : [p.entrada];
+  let mas = 0;
+  let menos = 0;
+  for (const c of cambios) {
+    if (c.replace_all || !entero(c.old_string) || !entero(c.new_string)) return null;
+    for (const l of diffLineas(c.old_string, c.new_string)) {
+      if (l.tipo === "+") mas++;
+      else if (l.tipo === "-") menos++;
+    }
+  }
+  return mas || menos ? { mas, menos } : null;
+}
+
+function fichasDe(clase: Clase, de: Suelto[]): Ficha[] {
+  const porRuta = new Map<string, { ficha: Ficha; sinCifras: boolean }>();
+  for (const { p } of de) {
+    const ruta = rutaDe(p);
+    const k = ruta || p.id || p.nombre;
+    const x = porRuta.get(k) ?? { ficha: { nombre: ruta ? recortarDetalle(ocultarSecretos(nombreArchivo(ruta)), 40) : "" }, sinCifras: false };
+    porRuta.set(k, x);
+    if (clase === "miro") x.ficha.imagen = imagenDe(p) ?? x.ficha.imagen;
+    if (clase !== "cambio") continue;
+    const c = lineasCambiadas(p);
+    if (!c) x.sinCifras = true;
+    else Object.assign(x.ficha, { mas: (x.ficha.mas ?? 0) + c.mas, menos: (x.ficha.menos ?? 0) + c.menos });
+  }
+  return [...porRuta.values()].map(({ ficha, sinCifras }) => (sinCifras ? { nombre: ficha.nombre } : ficha));
+}
+
+/** La última imagen que miró después del último cambio; sin cambios no hay «cómo quedó» que mostrar. */
+function comoQuedo(xs: Suelto[]): Cierre["imagen"] {
+  const cambio = xs.map((s) => s.clase).lastIndexOf("cambio");
+  if (cambio < 0) return undefined;
+  for (const { clase, p } of xs.slice(cambio + 1).reverse()) {
+    const imagen = clase === "miro" ? imagenDe(p) : null;
+    if (imagen) return { nombre: ocultarSecretos(nombreArchivo(rutaDe(p))), imagen };
+  }
+  return undefined;
+}
+
 const clave = (d: Dicho) => ("d" in d ? d.d : `${d.c}:${JSON.stringify(d.v ?? {})}`);
 
 function momentoDe(clase: Clase, de: Suelto[]): Actividad {
@@ -175,8 +237,9 @@ function momentoDe(clase: Clase, de: Suelto[]): Actividad {
     if (c) cosas.set(clave(c), c);
   }
   const porArchivo = clase === "leyo" || clase === "cambio" || clase === "miro";
-  const n = porArchivo ? new Set(de.map((s) => rutaDe(s.p) || s.p.id || s.p.nombre)).size : de.length;
-  const a: Actividad = { tipo: clase, n, cosas: [...cosas.values()], fallos: de.filter((s) => s.p.resultado!.error).length };
+  const fichas = porArchivo ? fichasDe(clase, de) : null;
+  const a: Actividad = { tipo: clase, n: fichas ? fichas.length : de.length, cosas: [...cosas.values()], fallos: de.filter((s) => s.p.resultado!.error).length };
+  if (fichas) a.fichas = fichas;
   if (clase !== "probo") return a;
   const mal = (s: Suelto) => s.p.resultado!.error || !!cuentasDePruebas(s.p.resultado!.texto, comandoDe(s.p))?.fallaron;
   const ultima = de.at(-1)!;
@@ -262,6 +325,8 @@ export function momentosDe(pasos: readonly Herramienta[], { respuesta = "", para
     pruebas: probadas ? { cuentas: probadas.cuentas ?? null, fallo: !!probadas.fallo } : null,
     fallos: pasos.filter((p) => ocurrio(p) && p.resultado!.error).length,
   };
+  const imagen = comoQuedo(xs);
+  if (imagen) cierre.imagen = imagen;
   return [...actos, ...(par ? [par] : []), cierre];
 }
 

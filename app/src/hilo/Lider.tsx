@@ -2393,7 +2393,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             detalleAbierto={detalleEscena}
             recogida={mcpAbierto}
             alAbrirWorker={alAbrirHilo}
-            repetir={<BotonRepeticion pasos={turnoUltimo.pasos} respuesta={turnoUltimo.ultimoTexto} />}
+            repetir={<BotonRepeticion pasos={turnoUltimo.pasos} respuesta={turnoUltimo.ultimoTexto} modelo={mensajes.findLast((m) => m.rol === "assistant" && m.modelo)?.modelo ?? modeloDe(l?.modelo) ?? modelo} />}
           />
           </SidDelChat.Provider>
           </CarpetaDelChat.Provider>

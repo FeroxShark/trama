@@ -61,7 +61,7 @@ export type PropsHilo = {
   sinTextos?: boolean;
   abrirInicial?: boolean;
   /** Con el turno terminado, lo que se puede volver a ver: sus pasos enteros (no sólo los de este hilo). `ultimo`: el botón se ve sin abrir la lista. */
-  repetir?: { pasos: Paso[]; respuesta: string | null; ultimo: boolean };
+  repetir?: { pasos: Paso[]; respuesta: string | null; modelo?: string; ultimo: boolean };
 };
 
 /** Los nudos que ya se vieron en esta sesión: al volver a un chat no se repite ninguna animación. */
@@ -389,7 +389,7 @@ export const HiloPasos = memo(function HiloPasos({ pasos, pens = [], corre, vivo
           <ChevronRight className="hp-fl" size={13} strokeWidth={2} aria-hidden="true" />
         </button>
         {repetir && !corre ? (
-          <BotonRepeticion enRenglon pasos={detallesDe(repetir.pasos)} respuesta={repetir.respuesta ?? ""} parado={parado} visible={repetir.ultimo || abierto} />
+          <BotonRepeticion enRenglon pasos={detallesDe(repetir.pasos)} respuesta={repetir.respuesta ?? ""} parado={parado} modelo={repetir.modelo} visible={repetir.ultimo || abierto} />
         ) : null}
         </div>
         {/* La lista se arma recién al abrir: una página puede traer cientos de pasos. */}
@@ -446,6 +446,7 @@ function igual(a: PropsHilo, b: PropsHilo): boolean {
     !a.repetir === !b.repetir &&
     a.repetir?.ultimo === b.repetir?.ultimo &&
     a.repetir?.respuesta === b.repetir?.respuesta &&
+    a.repetir?.modelo === b.repetir?.modelo &&
     (!a.repetir || firma(a.repetir.pasos) === firma(b.repetir!.pasos)) &&
     a.corre === b.corre &&
     !a.vivo === !b.vivo &&

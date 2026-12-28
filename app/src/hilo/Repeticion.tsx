@@ -1,10 +1,10 @@
 // La repetición de un turno terminado: «Ver cómo lo hizo» abre encima del chat (que no se mueve) los momentos que salen de sus pasos
 // (./repeticion-logica.ts). Nunca arranca sola; se pausa, se adelanta y se cierra con el dedo o con el teclado. Avanza con una sola
 // animación (la barra del momento): sin abrirla no hay timers. Con movimiento reducido son cuadros fijos con «Siguiente».
-import { useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type Ref, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "motion/react";
-import { Check, ChevronLeft, ChevronRight, Eye, FlaskConical, Globe, Image, Pause, Pencil, Play, RotateCcw, Search, Square, Terminal, Users, Wrench, X, type LucideIcon } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Eye, FileText, FlaskConical, Globe, Image, Pause, Pencil, Play, RotateCcw, Search, Square, Terminal, Users, Wrench, X, type LucideIcon } from "lucide-react";
 import type { Herramienta } from "../datos/contrato";
 import { useFoco } from "../foco";
 import { useAngosto } from "../angosto";
@@ -12,14 +12,21 @@ import { t, type Clave } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { decir } from "./actividad-logica";
 import { urlDe } from "./adjuntos";
-import { hayRepeticion, MAX_COSAS, momentosDe, duraciones, type Actividad, type Cierre, type Clase, type Comparacion, type Momento } from "./repeticion-logica";
+import { arco } from "./manos-logica";
+import { CaraDelLogo, LogoVivo, type Cara, type Mov } from "./LogoTrabaja";
+import { hayRepeticion, MAX_COSAS, momentosDe, duraciones, type Actividad, type Cierre, type Clase, type Comparacion, type Ficha, type Imagen, type Momento } from "./repeticion-logica";
 import "./repeticion-estilos.css";
 
 const ICONOS: Record<Clase, LucideIcon> = { leyo: Eye, miro: Image, busco: Search, web: Globe, cambio: Pencil, probo: FlaskConical, corrio: Terminal, delego: Users, otro: Wrench };
-/** Cuántas tildes se dibujan como mucho, una por prueba que pasó. */
+/** Cuántas tildes se dibujan como mucho, una por prueba; con más, una sola grande. */
 const TILDES = 24;
+/** Cuántos papeles de archivo e imágenes entran en el cuadro. */
+const MAX_PAPELES = 9;
+const MAX_IMAGENES = 4;
+/** Con hasta tantos momentos, cada tramo de la barra lleva su nombre. */
+const MAX_NOMBRES = 4;
 
-type Datos = { pasos: readonly Herramienta[]; respuesta?: string; parado?: boolean };
+type Datos = { pasos: readonly Herramienta[]; respuesta?: string; parado?: boolean; modelo?: string | null };
 
 const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const tx = (clave: string) => (t as (k: Clave) => string)(clave as Clave);
@@ -37,110 +44,160 @@ function enPalabras(m: Momento): string {
   return `${tx(`rep.${m.tipo}`)}: ${m.n} ${rotulo(m.tipo, m.n)}`;
 }
 
-function Titulo({ icono: I, children }: { icono: LucideIcon; children: string }) {
-  return (
-    <h3 className="rep-tit">
-      <I size={16} strokeWidth={2.2} aria-hidden="true" />
-      {children}
-    </h3>
-  );
+/** El ícono y el nombre corto de un tramo de la barra. */
+function tramoDe(m: Momento): [LucideIcon, string] {
+  if (m.tipo === "comparo") return [Image, t("rep.c.comparo")];
+  if (m.tipo === "quedo") return [m.parado ? Square : Check, t("rep.c.quedo")];
+  return [ICONOS[m.tipo], m.tipo === "web" ? t("rep.c.web") : tx(`rep.${m.tipo}`)];
 }
 
-const Cifra = ({ n, de }: { n: number; de: string }) => (
-  <p className="rep-cifra">
-    <b>{n}</b>
-    <span>{de}</span>
+const Aviso = ({ children }: { children: string }) => (
+  <p className="rep-aviso">
+    <X size={14} strokeWidth={3} aria-hidden="true" />
+    {children}
   </p>
 );
 
-function Cosas({ m }: { m: Actividad }) {
-  const archivos = m.tipo === "leyo" || m.tipo === "cambio" || m.tipo === "miro";
-  const van = m.cosas.slice(0, MAX_COSAS);
-  const mas = m.cosas.length - van.length;
-  if (!van.length) return null;
+/** Los escalones de 80 ms con que salen y se prenden las cosas. */
+const escalon = (i: number) => ({ animationDelay: `${Math.min(i, 8) * 80}ms` });
+
+/** La imagen de verdad; si no abre, su nombre. */
+function Vista({ imagen, nombre, alt }: { imagen: Imagen; nombre: string; alt?: string }) {
+  const [rota, setRota] = useState(false);
+  if (rota)
+    return (
+      <span className="rep-sin">
+        <Image size={28} strokeWidth={1.6} aria-hidden="true" />
+        {nombre}
+      </span>
+    );
+  return <img src={urlDe(imagen)} alt={alt ?? nombre} onError={() => setRota(true)} />;
+}
+
+/** Los archivos leídos, mirados o cambiados: un papel cada uno, en grilla; con muchos, los que entran y «y N más». */
+function Papeles({ fichas, clase }: { fichas: readonly Ficha[]; clase: Clase }) {
+  const miradas = clase === "miro" && fichas.some((f) => f.imagen);
+  const tope = miradas ? MAX_IMAGENES : MAX_PAPELES;
+  const van = fichas.slice(0, fichas.length > tope ? tope - 1 : tope);
+  const mas = fichas.length - van.length;
+  const I = clase === "miro" ? Image : FileText;
   return (
-    <ul className="rep-cosas" data-forma={archivos ? "fichas" : "renglones"}>
-      {van.map((c, i) => (
-        <li key={i} style={{ animationDelay: `${i * 80}ms` }}>
-          {archivos ? decir(c, "v") : mayuscula(decir(c, "v"))}
+    <ul className="rep-papeles" data-forma={miradas ? "imagenes" : "fichas"} data-n={van.length + (mas ? 1 : 0)}>
+      {van.map((f, i) => (
+        <li key={i} className="rep-papel" data-vuela="">
+          {miradas && f.imagen ? <Vista imagen={f.imagen} nombre={f.nombre} /> : <I size={30} strokeWidth={1.6} aria-hidden="true" />}
+          {f.nombre ? <small>{f.nombre}</small> : null}
+          {f.mas !== undefined ? (
+            <span className="rep-lineas" aria-label={t("rep.lineas", { mas: f.mas, menos: f.menos ?? 0 })}>
+              <b data-signo="mas" aria-hidden="true">{`+${f.mas}`}</b>
+              <b data-signo="menos" aria-hidden="true">{`−${f.menos ?? 0}`}</b>
+            </span>
+          ) : null}
         </li>
       ))}
-      {mas > 0 ? <li className="rep-mas" style={{ animationDelay: `${van.length * 80}ms` }}>{t("rep.mas", { n: mas })}</li> : null}
+      {mas > 0 ? (
+        <li className="rep-papel rep-mas" data-vuela="">
+          {t("rep.mas", { n: mas })}
+        </li>
+      ) : null}
     </ul>
   );
 }
 
-function Activo({ m }: { m: Actividad }) {
-  if (m.tipo === "probo") {
-    const c = m.cuentas;
-    return (
-      <>
-        <Titulo icono={ICONOS.probo}>{t("rep.probo")}</Titulo>
-        {c ? <Cifra n={c.pasaron} de={rotulo("bien", c.pasaron)} /> : null}
-        {c && c.pasaron ? (
-          <span className="rep-tildes" aria-hidden="true">
-            {Array.from({ length: Math.min(TILDES, c.pasaron) }, (_, i) => (
-              <Check key={i} size={14} strokeWidth={3} style={{ animationDelay: `${Math.min(i, 8) * 80}ms` }} />
-            ))}
-          </span>
-        ) : null}
-        {m.fallo || c?.fallaron ? (
-          <p className="rep-aviso">
-            <X size={14} strokeWidth={3} aria-hidden="true" />
-            {c?.fallaron ? `${c.fallaron} ${rotulo("mal", c.fallaron)}` : t("rep.fallo")}
-          </p>
-        ) : null}
-        {m.antesFallo ? <p className="rep-nota">{t("rep.antesFallo")}</p> : null}
-        {m.n > 1 ? <p className="rep-nota">{t("rep.veces", { n: m.n })}</p> : null}
-      </>
-    );
-  }
+/** Lo que no son archivos (búsquedas, comandos, encargos): un papel por renglón. */
+function Renglones({ m }: { m: Actividad }) {
+  const van = m.cosas.slice(0, MAX_COSAS);
+  const mas = m.cosas.length - van.length;
+  const I = ICONOS[m.tipo];
+  return (
+    <ul className="rep-papeles" data-forma="renglones">
+      {van.map((c, i) => (
+        <li key={i} className="rep-papel" data-vuela="">
+          <I size={18} strokeWidth={1.8} aria-hidden="true" />
+          <small>{mayuscula(decir(c, "v"))}</small>
+        </li>
+      ))}
+      {mas > 0 ? (
+        <li className="rep-papel rep-mas" data-vuela="">
+          {t("rep.mas", { n: mas })}
+        </li>
+      ) : null}
+    </ul>
+  );
+}
+
+/** Una tilde por prueba, prendiéndose por tandas; con muchas (o sin saber cuántas), una sola grande. */
+function Pruebas({ m }: { m: Actividad }) {
+  const c = m.cuentas;
+  const total = c ? c.pasaron + c.fallaron : 0;
+  const mal = m.fallo || !!c?.fallaron;
+  const columnas = total > 12 ? 6 : Math.min(4, total);
   return (
     <>
-      <Titulo icono={ICONOS[m.tipo]}>{tx(`rep.${m.tipo}`)}</Titulo>
-      <Cifra n={m.n} de={rotulo(m.tipo, m.n)} />
-      <Cosas m={m} />
-      {m.fallos ? (
-        <p className="rep-aviso">
-          <X size={14} strokeWidth={3} aria-hidden="true" />
-          {m.fallos === 1 ? t("rep.error1") : t("rep.errores", { n: m.fallos })}
-        </p>
-      ) : null}
+      {c && total <= TILDES ? (
+        <span className="rep-tildes" style={{ gridTemplateColumns: `repeat(${columnas}, var(--rep-tilde))` }} data-muchas={total > 12 ? "" : undefined} aria-hidden="true">
+          {Array.from({ length: total }, (_, i) => (
+            <span key={i} className="rep-papel" data-mal={i >= c.pasaron ? "" : undefined}>
+              {i < c.pasaron ? <Check size={24} strokeWidth={3} style={escalon(Math.floor(i / columnas))} /> : <X size={24} strokeWidth={3} style={escalon(Math.floor(i / columnas))} />}
+            </span>
+          ))}
+        </span>
+      ) : (
+        <span className="rep-papel rep-grande" data-mal={mal ? "" : undefined} data-vuela="" aria-hidden="true">
+          {mal ? <X size={52} strokeWidth={2.6} /> : c ? <Check size={52} strokeWidth={2.6} /> : <FlaskConical size={48} strokeWidth={1.6} />}
+        </span>
+      )}
+      {mal ? <Aviso>{c?.fallaron ? `${c.fallaron} ${rotulo("mal", c.fallaron)}` : t("rep.fallo")}</Aviso> : null}
+      {m.antesFallo ? <p className="rep-nota">{t("rep.antesFallo")}</p> : null}
+      {m.n > 1 ? <p className="rep-nota">{t("rep.veces", { n: m.n })}</p> : null}
     </>
   );
 }
 
-/** La cortina: «ahora» entra desde la derecha y lo de adentro va al revés, así la imagen no se mueve. */
-function Comparar({ m, quieta }: { m: Comparacion; quieta: boolean }) {
+function Activo({ m }: { m: Actividad }) {
+  if (m.tipo === "probo") return <Pruebas m={m} />;
   return (
     <>
-      <Titulo icono={Image}>{t("rep.comparo")}</Titulo>
-      {quieta ? (
-        <div className="rep-lado">
-          <figure>
-            <img src={urlDe(m.antes)} alt={`${t("rep.antes")}: ${m.nombre}`} />
-            <figcaption>{t("rep.antes")}</figcaption>
+      {m.fichas ? <Papeles fichas={m.fichas} clase={m.tipo} /> : <Renglones m={m} />}
+      {m.fallos ? <Aviso>{m.fallos === 1 ? t("rep.error1") : t("rep.errores", { n: m.fallos })}</Aviso> : null}
+    </>
+  );
+}
+
+/** La cortina: «ahora» entra desde la derecha y lo de adentro va al revés, así la imagen no se mueve; una línea marca el barrido. */
+function Comparar({ m, quieta }: { m: Comparacion; quieta: boolean }) {
+  // El marco toma la forma de la imagen: así la línea barre la imagen y no los costados vacíos.
+  const [forma, setForma] = useState<number | null>(null);
+  const alCargar = (e: SyntheticEvent<HTMLImageElement>) => {
+    const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+    if (w && h) setForma(Math.max(0.5, Math.min(2.4, w / h)));
+  };
+  if (quieta)
+    return (
+      <div className="rep-lado">
+        {(["antes", "ahora"] as const).map((k) => (
+          <figure key={k}>
+            <Vista imagen={m[k]} nombre={m.nombre} alt={`${t(`rep.${k}`)}: ${m.nombre}`} />
+            <figcaption>{t(`rep.${k}`)}</figcaption>
           </figure>
-          <figure>
-            <img src={urlDe(m.ahora)} alt={`${t("rep.ahora")}: ${m.nombre}`} />
-            <figcaption>{t("rep.ahora")}</figcaption>
-          </figure>
-        </div>
-      ) : (
-        <>
-          <div className="rep-cortina">
-            <img src={urlDe(m.antes)} alt={`${t("rep.antes")}: ${m.nombre}`} />
-            <span className="rep-corte">
-              <img src={urlDe(m.ahora)} alt={`${t("rep.ahora")}: ${m.nombre}`} />
-            </span>
-          </div>
-          <p className="rep-cual" aria-hidden="true">
-            <span data-cual="antes">{t("rep.antes")}</span>
-            <span data-cual="ahora">{t("rep.ahora")}</span>
-          </p>
-        </>
-      )}
-      <p className="rep-nota rep-nombre">{m.nombre}</p>
+        ))}
+      </div>
+    );
+  return (
+    <>
+      <div className="rep-cortina rep-papel" data-vuela="" style={forma ? ({ "--rep-forma": forma } as CSSProperties) : undefined}>
+        <img src={urlDe(m.antes)} alt={`${t("rep.antes")}: ${m.nombre}`} onLoad={alCargar} />
+        <span className="rep-corte">
+          <img src={urlDe(m.ahora)} alt={`${t("rep.ahora")}: ${m.nombre}`} />
+        </span>
+        <span className="rep-borde" aria-hidden="true">
+          <i />
+        </span>
+      </div>
+      <p className="rep-cual" aria-hidden="true">
+        <span data-cual="antes">{t("rep.antes")}</span>
+        <span data-cual="ahora">{t("rep.ahora")}</span>
+      </p>
     </>
   );
 }
@@ -149,7 +206,6 @@ function Quedo({ m }: { m: Cierre }) {
   const p = m.pruebas;
   return (
     <>
-      <Titulo icono={m.parado ? Square : Check}>{t("rep.quedo")}</Titulo>
       <ul className="rep-totales">
         {m.leidos ? (
           <li>
@@ -164,7 +220,7 @@ function Quedo({ m }: { m: Cierre }) {
           </li>
         ) : null}
         {p ? (
-          <li data-mal={p.fallo ? "" : undefined}>
+          <li data-estado={p.fallo ? "mal" : p.cuentas ? "bien" : undefined}>
             {p.fallo ? <X size={15} aria-hidden="true" /> : <FlaskConical size={15} aria-hidden="true" />}
             {p.cuentas
               ? [`${p.cuentas.pasaron} ${rotulo("bien", p.cuentas.pasaron)}`, p.cuentas.fallaron ? `${p.cuentas.fallaron} ${rotulo("mal", p.cuentas.fallaron)}` : ""].filter(Boolean).join(", ")
@@ -174,18 +230,17 @@ function Quedo({ m }: { m: Cierre }) {
           </li>
         ) : null}
         {m.fallos ? (
-          <li data-mal="">
+          <li data-estado="mal">
             <X size={15} aria-hidden="true" />
             {m.fallos === 1 ? t("rep.error1") : t("rep.errores", { n: m.fallos })}
           </li>
         ) : null}
-        {m.parado ? (
-          <li>
-            <Square size={13} aria-hidden="true" />
-            {t("rep.parado")}
-          </li>
-        ) : null}
       </ul>
+      {m.imagen ? (
+        <div className="rep-final rep-papel" data-vuela="">
+          <Vista imagen={m.imagen.imagen} nombre={m.imagen.nombre} />
+        </div>
+      ) : null}
       {m.texto ? (
         <div className="rep-dijo">
           <span>{t("rep.contesto")}</span>
@@ -196,7 +251,133 @@ function Quedo({ m }: { m: Cierre }) {
   );
 }
 
+// ---------- los papeles salen del logo y vuelven a él ----------
+
+const centro = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+/** De `de` a `a` (desplazamientos desde su lugar) en arco, achicándose del lado del logo: un solo `transform`. */
+const enArco = (de: { x: number; y: number }, a: { x: number; y: number }, escala: (u: number) => number) =>
+  arco(de, a).map(({ x, y, u }) => ({ transform: `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${escala(u).toFixed(3)})` }));
+
+/** El cuadro de un momento. Al entrar, sus papeles salen del logo uno por uno; al irse, unas copias vuelven a él. */
+function Escena({ quieta, primera, tipo, alTocar, children }: { quieta: boolean; primera: boolean; tipo: Momento["tipo"]; alTocar: () => void; children: ReactNode }) {
+  const caja = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const escena = caja.current;
+    const tarjeta = escena?.closest<HTMLElement>(".rep");
+    const logo = tarjeta?.querySelector(".rep-logo");
+    if (quieta || !escena || !tarjeta || !logo || typeof escena.animate !== "function") return;
+    const desde = centro(logo.getBoundingClientRect());
+    escena.querySelectorAll<HTMLElement>("[data-vuela]").forEach((n, i) => {
+      const c = centro(n.getBoundingClientRect());
+      const o = { duration: 380, delay: (primera ? 0 : 160) + Math.min(i, 8) * 80, fill: "backwards" as const };
+      n.animate(enArco({ x: desde.x - c.x, y: desde.y - c.y }, { x: 0, y: 0 }, (u) => 0.15 + 0.85 * u), { ...o, easing: "cubic-bezier(.3,.7,.3,1)" });
+      n.animate([{ opacity: 0 }, { opacity: 1 }], { ...o, duration: 180 });
+    });
+    return () => {
+      // Todavía están en la página: se copian donde están y vuelan de vuelta.
+      const base = tarjeta.getBoundingClientRect();
+      const hasta = centro(logo.getBoundingClientRect());
+      for (const n of escena.querySelectorAll<HTMLElement>(".rep-papel")) {
+        const r = n.getBoundingClientRect();
+        const c = centro(r);
+        const copia = n.cloneNode(true) as HTMLElement;
+        copia.classList.add("rep-vuela");
+        copia.setAttribute("aria-hidden", "true");
+        Object.assign(copia.style, { left: `${r.left - base.left - tarjeta.clientLeft}px`, top: `${r.top - base.top - tarjeta.clientTop}px`, width: `${r.width}px`, height: `${r.height}px` });
+        tarjeta.append(copia);
+        const a = copia.animate(enArco({ x: 0, y: 0 }, { x: hasta.x - c.x, y: hasta.y - c.y }, (u) => 1 - 0.85 * u * u), { duration: 260, fill: "forwards", easing: "linear" });
+        copia.animate([{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], { duration: 260, fill: "forwards" });
+        a.onfinish = () => copia.remove();
+      }
+    };
+  }, []);
+  return (
+    <div ref={caja} className="rep-escena" data-tipo={tipo} onClick={alTocar}>
+      {children}
+    </div>
+  );
+}
+
+// ---------- abajo: el logo y la cuenta ----------
+
+const GESTO: Partial<Record<Momento["tipo"], [Mov, Cara]>> = {
+  leyo: ["lee", "ojo"],
+  miro: ["lee", "ojo"],
+  comparo: ["lee", "ojo"],
+  busco: ["busca", "lupa"],
+  web: ["busca", "lupa"],
+  cambio: ["escribe", "lapiz"],
+  probo: ["corre", "correr"],
+  corrio: ["corre", "correr"],
+  delego: ["delega", null],
+  otro: ["piensa", null],
+};
+
+/** El número sube mientras salen las cosas. */
+function Sube({ n, quieta }: { n: number; quieta: boolean }) {
+  const [v, setV] = useState(quieta ? n : Math.min(1, n));
+  useEffect(() => {
+    if (quieta || n <= 1) return setV(n);
+    const salto = Math.ceil(n / 8);
+    let i = 1;
+    const reloj = window.setInterval(() => {
+      i = Math.min(n, i + salto);
+      setV(i);
+      if (i >= n) window.clearInterval(reloj);
+    }, Math.min(80, Math.floor(480 / n) + 20));
+    return () => window.clearInterval(reloj);
+  }, [n, quieta]);
+  return <b aria-hidden="true">{v}</b>;
+}
+
+/** El logo del modelo que hizo el turno, con el gesto del momento (al final, la tilde), y al lado la cuenta. */
+function Narra({ m, modelo, quieta, parada }: { m: Momento; modelo: string | null; quieta: boolean; parada: boolean }) {
+  const [mov, cara] = GESTO[m.tipo] ?? ["quieto", null];
+  const fin = m.tipo === "quedo" ? (m.parado ? "parado" : m.pruebas?.fallo ? "mal" : "bien") : null;
+  const Marca = fin === "parado" ? Square : fin === "mal" ? X : Check;
+  const n = m.tipo === "quedo" || m.tipo === "comparo" ? 0 : m.tipo === "probo" ? (m.cuentas?.pasaron ?? 0) : m.n;
+  const texto =
+    m.tipo === "quedo"
+      ? t(m.parado ? "rep.parado" : "rep.quedo")
+      : m.tipo === "comparo"
+        ? m.nombre
+        : m.tipo === "probo"
+          ? m.cuentas
+            ? rotulo("bien", n)
+            : t(m.fallo ? "rep.pruebaFallo" : "rep.probo")
+          : rotulo(m.tipo, n);
+  return (
+    <div className="rep-narra">
+      <span className="rep-logo">
+        {fin ? (
+          <span className="rep-marca" data-estado={fin} aria-hidden="true">
+            <Marca size={fin === "parado" ? 14 : 22} strokeWidth={3} />
+          </span>
+        ) : (
+          <>
+            <LogoVivo modelo={modelo} mov={quieta || parada ? "quieto" : mov} />
+            <CaraDelLogo cara={cara} />
+          </>
+        )}
+      </span>
+      <p key={`${m.tipo}-${texto}`} className="rep-cifra" data-numero={n ? "" : undefined}>
+        {n ? <Sube n={n} quieta={quieta} /> : null}
+        {n ? <span className="rep-oculto">{n}</span> : null} <span>{texto}</span>
+      </p>
+    </div>
+  );
+}
+
 const frenar = (e: SyntheticEvent) => e.stopPropagation();
+
+/** Un botón redondo de la fila de abajo (o la cruz): sólo el ícono, con su nombre para quien lo escucha. */
+function Control({ nombre, icono: I, ...resto }: { nombre: string; icono: LucideIcon } & ButtonHTMLAttributes<HTMLButtonElement> & { ref?: Ref<HTMLButtonElement> }) {
+  return (
+    <button type="button" className="rep-ctl" aria-label={nombre} data-tip={nombre} {...resto}>
+      <I size={18} aria-hidden="true" />
+    </button>
+  );
+}
 
 function Capa({ datos, alCerrar }: { datos: Datos; alCerrar: () => void }) {
   useIdioma();
@@ -204,14 +385,18 @@ function Capa({ datos, alCerrar }: { datos: Datos; alCerrar: () => void }) {
   // Una foto al abrir: si el chat sigue, lo que se está mirando no cambia debajo.
   const [momentos] = useState(() => momentosDe(datos.pasos, datos));
   const [ms] = useState(() => duraciones(momentos));
+  const [modelo] = useState(() => datos.modelo ?? null);
   const [k, setK] = useState(0);
   const [pausa, setPausa] = useState(false);
   const caja = useRef<HTMLDivElement>(null);
   const barra = useRef<HTMLElement>(null);
   const principal = useRef<HTMLButtonElement>(null);
   const reloj = useRef<Animation | null>(null);
+  const movido = useRef(false);
   const ultimo = momentos.length - 1;
   const fin = k >= ultimo;
+  const conNombres = momentos.length <= MAX_NOMBRES;
+  if (k) movido.current = true;
   const ir = (n: number) => setK(Math.max(0, Math.min(ultimo, n)));
 
   useFoco(caja, { alCerrar, enfocar: false });
@@ -254,6 +439,8 @@ function Capa({ datos, alCerrar }: { datos: Datos; alCerrar: () => void }) {
       <div
         ref={caja}
         className="rep"
+        data-donde={k + 1}
+        data-pausa={pausa ? "" : undefined}
         role="dialog"
         aria-modal="true"
         aria-label={t("rep.boton")}
@@ -267,50 +454,55 @@ function Capa({ datos, alCerrar }: { datos: Datos; alCerrar: () => void }) {
           e.preventDefault();
         }}
       >
-        <div className="rep-segs" aria-hidden="true">
-          {momentos.map((_, i) => (
-            <span key={i} className="rep-seg" data-estado={i < k || (i === k && (fin || quieta)) ? "visto" : i === k ? "ahora" : undefined}>
-              <i ref={i === k ? barra : undefined} />
-            </span>
-          ))}
-        </div>
         <div className="rep-cab">
-          <span className="rep-donde">{t("rep.de", { i: k + 1, n: momentos.length })}</span>
-          <button type="button" className="rep-ctl" aria-label={t("rep.cerrar")} data-tip={t("rep.cerrar")} onClick={alCerrar}>
-            <X size={18} aria-hidden="true" />
-          </button>
+          <div className="rep-tramos">
+            <div className="rep-segs" aria-hidden="true">
+              {momentos.map((x, i) => {
+                const [I, nombre] = tramoDe(x);
+                return (
+                  <span key={i} className="rep-seg" data-estado={i < k || (i === k && (fin || quieta)) ? "visto" : i === k ? "ahora" : undefined}>
+                    <span className="rep-barra">
+                      <i ref={i === k ? barra : undefined} />
+                    </span>
+                    {conNombres ? (
+                      <span className="rep-nombre-tramo">
+                        <I size={13} strokeWidth={2.2} />
+                        {nombre}
+                      </span>
+                    ) : null}
+                  </span>
+                );
+              })}
+            </div>
+            {conNombres ? null : <span className="rep-donde">{t("rep.de", { i: k + 1, n: momentos.length })}</span>}
+          </div>
+          <Control nombre={t("rep.cerrar")} icono={X} onClick={alCerrar} />
         </div>
         {/* Un toque en el cuadro adelanta; con el teclado están los botones y las flechas. */}
-        <div key={k} className="rep-escena" data-tipo={m.tipo} onClick={() => ir(k + 1)}>
+        <Escena key={k} quieta={quieta} primera={!movido.current} tipo={m.tipo} alTocar={() => ir(k + 1)}>
           {m.tipo === "comparo" ? <Comparar m={m} quieta={quieta} /> : m.tipo === "quedo" ? <Quedo m={m} /> : <Activo m={m} />}
-        </div>
+        </Escena>
         <span className="rep-oculto" role="status">
           {enPalabras(m)}
         </span>
         <div className="rep-pie">
-          <button type="button" className="rep-ctl" disabled={k === 0} onClick={() => ir(k - 1)}>
-            <ChevronLeft size={16} aria-hidden="true" />
-            {t("rep.anterior")}
-          </button>
-          {quieta ? null : (
-            <button
-              ref={principal}
-              type="button"
-              className="rep-ctl"
-              onClick={() => {
-                if (!fin) return setPausa((p) => !p);
-                setPausa(false);
-                setK(0);
-              }}
-            >
-              {fin ? <RotateCcw size={16} aria-hidden="true" /> : pausa ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
-              {fin ? t("rep.otraVez") : pausa ? t("rep.seguir") : t("rep.pausar")}
-            </button>
-          )}
-          <button ref={quieta ? principal : undefined} type="button" className="rep-ctl" onClick={() => (fin ? alCerrar() : ir(k + 1))}>
-            {fin ? t("rep.cerrar") : t("rep.siguiente")}
-            {fin ? <X size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
-          </button>
+          <Narra m={m} modelo={modelo} quieta={quieta} parada={pausa} />
+          <div className="rep-ctls">
+            <Control nombre={t("rep.anterior")} icono={ChevronLeft} disabled={k === 0} onClick={() => ir(k - 1)} />
+            {quieta ? null : (
+              <Control
+                ref={principal}
+                nombre={fin ? t("rep.otraVez") : pausa ? t("rep.seguir") : t("rep.pausar")}
+                icono={fin ? RotateCcw : pausa ? Play : Pause}
+                onClick={() => {
+                  if (!fin) return setPausa((p) => !p);
+                  setPausa(false);
+                  setK(0);
+                }}
+              />
+            )}
+            <Control ref={quieta ? principal : undefined} nombre={fin ? t("rep.cerrar") : t("rep.siguiente")} icono={fin ? Check : ChevronRight} onClick={() => (fin ? alCerrar() : ir(k + 1))} />
+          </div>
         </div>
       </div>
     </div>,

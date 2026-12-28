@@ -155,12 +155,24 @@ const leer = () => {
   const d = document.querySelector(".rep");
   if (!d) return null;
   const e = d.querySelector(".rep-escena");
-  const textos = [...d.querySelectorAll("h3, p, li, button, figcaption, span.rep-donde, .rep-cual span")];
+  const textos = [...d.querySelectorAll("p, li, small, figcaption, .rep-donde, .rep-cual span, .rep-nombre-tramo, .rep-cifra span")].filter((x) => !x.closest(".rep-vuela"));
+  const narra = d.querySelector(".rep-narra");
+  const logo = d.querySelector(".rep-logo .lt-logo");
+  const cuenta = (s) => e.querySelectorAll(s).length;
   return {
-    donde: d.querySelector(".rep-donde").textContent,
+    donde: `${d.dataset.donde}`,
     tipo: e.dataset.tipo,
-    texto: e.innerText.replace(/\s+/g, " ").trim(),
-    botones: [...d.querySelectorAll(".rep-pie button")].map((b) => b.textContent.trim()),
+    texto: `${e.innerText} ${narra.innerText}`.replace(/\s+/g, " ").trim(),
+    botones: [...d.querySelectorAll(".rep-pie button")].map((b) => b.getAttribute("aria-label")),
+    medidas: [...d.querySelectorAll("button")].map((b) => Math.min(b.offsetWidth, b.offsetHeight)),
+    nombres: [...d.querySelectorAll(".rep-nombre-tramo")].map((x) => x.textContent),
+    logo: logo ? { mov: logo.dataset.mov, rayos: logo.hasAttribute("data-rayos"), cara: d.querySelector(".rep-logo .lt-cara")?.dataset.cara ?? null } : null,
+    marca: d.querySelector(".rep-marca")?.dataset.estado ?? null,
+    papeles: cuenta("li.rep-papel"),
+    imagenes: [...e.querySelectorAll("img")].filter((i) => i.complete && i.naturalWidth > 0).length,
+    lineas: [...e.querySelectorAll(".rep-lineas")].map((x) => x.textContent),
+    tildes: cuenta(".rep-tildes svg"),
+    grande: e.querySelector(".rep-grande")?.hasAttribute("data-mal") ?? null,
     cortados: textos.filter((x) => x.clientWidth && (x.scrollWidth > x.clientWidth + 1 || getComputedStyle(x).textOverflow === "ellipsis")).map((x) => x.textContent),
     afuera: e.scrollHeight - e.clientHeight,
     alto: Math.round(d.getBoundingClientRect().height),
@@ -176,7 +188,7 @@ const chat = () => {
   return { caja: r(".compo > .caja"), panel: r(".compo > .lt-panel"), arriba: document.querySelector(".conv-zona")?.scrollTop };
 };
 const tocar = (sel, texto) =>
-  [...document.querySelectorAll(sel)].find((b) => !texto || b.textContent.includes(texto))?.click() ?? null;
+  [...document.querySelectorAll(sel)].find((b) => !texto || (b.getAttribute("aria-label") ?? b.textContent).includes(texto))?.click() ?? null;
 
 async function vista({ idioma, celu }) {
   const tag = `${celu ? "celu" : "pc"}-${idioma}`;
@@ -230,6 +242,12 @@ async function vista({ idioma, celu }) {
     ok(momentos.every((m) => m.foco), `${tag}: el foco queda adentro`);
     const durante = await a.en(chat);
     ok(JSON.stringify(durante) === JSON.stringify(antes), `${tag}: el chat y la caja no se movieron ${JSON.stringify(antes)} ${JSON.stringify(durante)}`);
+    const uno = (t) => momentos.find((m) => m.tipo === t);
+    ok(momentos.slice(0, -1).every((m) => m.logo?.rayos) && momentos.map((m) => m.logo?.mov ?? m.marca).join() === "lee,lee,busca,escribe,corre,lee,lee,bien", `${tag}: el logo del modelo del turno hace cada gesto y termina en tilde (${momentos.map((m) => m.logo?.mov ?? m.marca)})`);
+    ok(uno("leyo").papeles === 7 && uno("miro").imagenes === 1, `${tag}: un papel por archivo y la imagen de verdad (${uno("leyo").papeles}, ${uno("miro").imagenes})`);
+    ok(uno("cambio").lineas.join() === "+1−1,+1−1" && uno("probo").tildes === 12, `${tag}: líneas puestas y sacadas, y una tilde por prueba (${uno("cambio").lineas}, ${uno("probo").tildes})`);
+    ok(uno("quedo").imagenes === 1 && !momentos[0].nombres.length, `${tag}: cómo quedó lleva la imagen; con ${momentos.length} momentos la barra no lleva nombres`);
+    ok(momentos.every((m) => m.medidas.every((x) => x >= 44)), `${tag}: controles y cruz de 44 px (${momentos[0].medidas})`);
     const fin = await a.en(leer);
     ok(fin.botones.includes(otra), `${tag}: al final se puede ver otra vez (${fin.botones})`);
 
@@ -241,7 +259,7 @@ async function vista({ idioma, celu }) {
     ok((await a.en(leer)).donde === quieta.donde, `${tag}: en pausa no avanza (${quieta.donde})`);
     await a.en(tocar, ".rep-escena");
     const sig = await a.en(leer);
-    ok(sig.donde !== quieta.donde && sig.botones.includes(seguir), `${tag}: un toque en el cuadro adelanta y sigue en pausa (${sig.donde})`);
+    ok(sig.donde !== quieta.donde && sig.botones.includes(seguir) && (sig.logo?.mov ?? "quieto") === "quieto", `${tag}: un toque en el cuadro adelanta y sigue en pausa (${sig.donde})`);
     await a.en(tocar, ".rep-pie button", siguiente);
     await a.en(tocar, ".rep-pie button", seguir);
     await a.en(tocar, ".rep-cab button");
@@ -255,7 +273,7 @@ async function vista({ idioma, celu }) {
     await a.tecla("ArrowRight");
     await a.tecla("ArrowLeft");
     const k = await a.en(leer);
-    ok(/^2 /.test(k.donde), `${tag}: las flechas adelantan y vuelven (${k.donde})`);
+    ok(k.donde === "2", `${tag}: las flechas adelantan y vuelven (${k.donde})`);
     for (let i = 0; i < 8; i++) await a.tecla("Tab");
     ok((await a.en(leer)).foco, `${tag}: Tab no se sale`);
     await a.tecla("Escape");
@@ -303,6 +321,54 @@ async function vista({ idioma, celu }) {
   }
 }
 
+/** El turno corto (la barra con nombres, como el boceto) y el que falló (muchos archivos y muchas pruebas). */
+async function cortos({ ancho, alto, celu }) {
+  const tag = `${celu ? "celu" : "pc"}${ancho}`;
+  const a = await abrirApp({ tam: `${ancho} ${alto}`, escala: "1" });
+  try {
+    await a.medida([ancho, alto], 1, celu);
+    await espera(300);
+    for (const [pedido, nombre] of [["repaso corto", "corto"], ["repaso fallado", "fallado"]]) {
+      await a.nuevoChat();
+      await a.mandar(pedido);
+      await a.hasta("la despedida", () => document.querySelector(".compo .lt[data-estado='termino'] .rep-boton"));
+      await espera(800);
+      await a.en(tocar, ".compo .lt .rep-boton");
+      const momentos = [];
+      let ultimo = "";
+      const t0 = Date.now();
+      while (Date.now() - t0 < 16_000) {
+        const v = await a.en(leer);
+        if (v && v.donde !== ultimo) {
+          ultimo = v.donde;
+          await espera(1100);
+          momentos.push((await a.en(leer)) ?? v);
+          await a.foto(`${tag}-${nombre}-${momentos.length}-${v.tipo}`);
+        }
+        if (v?.tipo === "quedo") break;
+        await espera(60);
+      }
+      for (const m of momentos) console.log(`      ${m.donde} · ${m.tipo} · ${m.texto}`);
+      ok(momentos.every((m) => !m.cortados.length && m.dentro && m.afuera <= 1), `${tag} ${nombre}: nada cortado ni afuera ${JSON.stringify(momentos.flatMap((m) => m.cortados))} (${momentos.map((m) => m.afuera)})`);
+      const uno = (t) => momentos.find((m) => m.tipo === t);
+      if (nombre === "corto") {
+        ok(momentos[0].nombres.join() === "Leyó,Cambió,Probó,Quedó", `${tag}: la barra lleva los nombres (${momentos[0].nombres})`);
+        ok(uno("cambio").lineas.join() === "+12−3,+1−1", `${tag}: ${uno("cambio").lineas}`);
+      } else {
+        ok(uno("leyo").papeles === 9 && uno("leyo").texto.includes("y 6 más"), `${tag}: con muchos archivos, 8 y «y 6 más» (${uno("leyo").papeles})`);
+        ok(uno("probo").grande === true && uno("probo").texto.includes("2 pruebas mal") && uno("quedo").marca === "mal", `${tag}: lo que falló se ve con cruz y palabra (${uno("quedo").marca})`);
+      }
+      await a.tecla("Escape");
+      await espera(200);
+    }
+  } finally {
+    await a.cerrar();
+  }
+}
+
 for (const celu of [false, true]) for (const idioma of ["es", "en"]) await vista({ idioma, celu });
+await cortos({ ancho: 1514, alto: 842, celu: false });
+await cortos({ ancho: 412, alto: 915, celu: true });
+await cortos({ ancho: 360, alto: 740, celu: true });
 console.log(fallas ? `${fallas} fallas` : "todo bien");
 process.exit(fallas ? 1 : 0);
