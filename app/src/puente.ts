@@ -117,6 +117,8 @@ export type Main = {
     soltar(): Promise<void>;
     alCambiar(fn: (c: unknown) => void): Soltar;
   };
+  /** Lo que hace ahora un worker (electron/worker-vivo.ts), sin validar; `null` si no hay. */
+  workerVivo?(id: string): Promise<unknown>;
   /** Los pasos de un worker (electron/pasos-worker.ts): lo que contesta va sin validar (`vistaDe`, `cambioDe`). */
   pasos: {
     mirar(id: string, adelantar?: boolean): Promise<unknown>;

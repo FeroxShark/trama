@@ -262,6 +262,8 @@ function textoDe(c: unknown): { texto: string; imagenes: number } {
  */
 export class ColaDeLineas {
   bytes = 0;
+  /** Cuánto se lee como mucho de una vez: con más por leer, se salta al final (desde el renglón entero siguiente). 0, sin tope. */
+  maximo = 0;
   private ino = 0;
   private huella: Buffer = Buffer.alloc(0);
 
@@ -287,6 +289,10 @@ export class ColaDeLineas {
       let pos = this.bytes;
       let resto: Buffer = Buffer.alloc(0);
       let saltando = false;
+      if (this.maximo && size - pos > this.maximo) {
+        pos = this.bytes = size - this.maximo;
+        saltando = true;
+      }
       while (pos < size) {
         const n = Math.min(PEDAZO, size - pos);
         const trozo = Buffer.allocUnsafe(n);
@@ -358,6 +364,8 @@ export type OpcionesArmador = {
   carpetaSub?: string | null;
   /** El transcript de un subagente: sus líneas son todas `isSidechain`, y no hay tarea ni subagentes adentro. */
   subagente?: boolean;
+  /** Sólo el final: cuántos bytes se leen como mucho de una vez (`ColaDeLineas.maximo`). */
+  maximo?: number;
 };
 
 const vacio = (): Encabezado => ({
@@ -408,6 +416,7 @@ export class ArmadorPasos {
     this.ruta = ruta;
     this.carpetaSub = o.subagente ? null : (o.carpetaSub ?? null);
     this.subagente = o.subagente === true;
+    this.cola.maximo = o.maximo ?? 0;
   }
 
   private reiniciar(): void {

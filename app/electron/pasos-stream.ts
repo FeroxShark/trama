@@ -204,6 +204,8 @@ export type OpcionesStream = {
   inicio: number | null;
   /** De dónde sacar la hora de "ahora" y la del archivo; los tests lo fijan. */
   ahora?: () => number;
+  /** Sólo el final: cuántos bytes se leen como mucho de una vez (`ColaDeLineas.maximo`). */
+  maximo?: number;
 };
 
 export class ArmadorStream {
@@ -237,6 +239,7 @@ export class ArmadorStream {
     this.inicio = o.inicio;
     this.cursor = o.inicio;
     this.ahora = o.ahora ?? Date.now;
+    this.cola.maximo = o.maximo ?? 0;
   }
 
   /** Los bytes del stream que representa lo armado. */

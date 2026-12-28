@@ -1,0 +1,154 @@
+// El último paso de un worker que corre, para verlo en vivo en la escena del chat («Falta N, sigo solo» y el chat del worker). Sale de
+// lo mismo que su vista de pasos (`ArmadorPasos` del transcript o `ArmadorStream` del `.stream.jsonl`), pero leyendo sólo el final y
+// con tope. No hay watches ni relojes: lee cuando se lo piden, así que sin una escena a la vista no se toca ningún archivo.
+// El tapado es el del líder (trabajo-stream.ts): de un archivo de claves no sale contenido y del resto los secretos van tapados. Sólo
+// acepta ids de worker: un chat privado no es un worker y no se puede pedir por acá.
+import { readdir, readFile, stat } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { clavesMovidas } from "./archivos-secretos.ts";
+import { comandoDeClaves, herramientaDeClaves } from "./claves-herramienta.ts";
+import { sidDeWorker, transcriptDe } from "./consumo.ts";
+import { ocultarSecretos, ocultarSecretosCortado } from "./ocultar-secretos.ts";
+import { ArmadorStream } from "./pasos-stream.ts";
+import { ArmadorPasos, type Paso } from "./pasos.ts";
+import { colaDeTexto, paginasDe, renglonesDeSalida } from "./trabajo-stream.ts";
+import { TOPE_RENGLONES } from "./trabajo-tipos.ts";
+import type { PasoVivo, VistaWorkerVivo } from "./worker-vivo-tipos.ts";
+
+/** Lo que se lee como mucho de una vez, desde el final. */
+export const MAXIMO_BYTES = 1024 * 1024;
+/** De cuántos workers se recuerda lo leído, y cuánto después de la última vez que se los pidió. */
+export const RECORDADOS = 8;
+export const OLVIDO_MS = 60_000;
+/** Lo que dura un dato de `.hilo` o un comando a la vista. */
+const DETALLE_MAX = 600;
+const ID = /^\d{8}-\d{6}-\d+$/;
+
+type Abierto = { armador: ArmadorPasos | ArmadorStream; cwd: string; usado: number };
+
+const recortada = (s: string) => ocultarSecretos(s.slice(0, DETALLE_MAX));
+
+/** El principio de un archivo leído, tapado con las mismas reglas de varios renglones que la salida. */
+function leido(texto: string): string {
+  const primeros = texto.split("\n", TOPE_RENGLONES).join("\n");
+  return colaDeTexto(primeros).join("\n");
+}
+
+/** El paso que la escena sabe dibujar, ya tapado; `null` si lo que hizo no es una herramienta (pensó o escribió texto). */
+export function pasoVivo(p: Paso, cwd: string, movidas: readonly string[] = clavesMovidas()): PasoVivo | null {
+  const d = p.detalle;
+  const error = p.estado === "fallo";
+  const listo = p.estado !== "corriendo";
+  const base = (nombre: string, detalle: string | null, entrada: Record<string, string>): PasoVivo => ({ id: p.id, nombre, detalle, entrada, resultado: listo ? { texto: "", error } : null, evento: null });
+  const conRuta = (nombre: string, ruta: string) => {
+    const secreto = herramientaDeClaves(nombre, { file_path: ruta }, { cwd });
+    const vista = ocultarSecretosCortado(ruta);
+    return { secreto, ...base(nombre, vista, { file_path: vista }) };
+  };
+  switch (d.clase) {
+    case "leer": {
+      const { secreto, ...paso } = conRuta("Read", d.ruta);
+      // De una imagen de claves ni la ruta: la escena la abriría.
+      if (secreto) return { ...paso, detalle: null, entrada: {} };
+      if (paso.resultado && !error && d.texto) paso.resultado.texto = leido(d.texto.t);
+      return paso;
+    }
+    case "editar":
+    case "escribir": {
+      const nombre = d.clase === "editar" ? "Edit" : "Write";
+      const { secreto, ...paso } = conRuta(nombre, d.ruta);
+      const ver = !secreto && !error;
+      const cambio = d.clase === "editar" ? d.cambios.at(-1) : null;
+      const viejo = ver && cambio ? colaDeTexto(cambio.viejo.t) : [];
+      const nuevo = !ver ? [] : colaDeTexto(d.clase === "editar" ? (cambio?.nuevo.t ?? "") : d.contenido.t);
+      return { ...paso, evento: { tipo: "escribe", id: p.id, herramienta: nombre, archivo: paso.detalle, viejo, nuevo, entero: true } };
+    }
+    case "correr": {
+      const secreto = comandoDeClaves(d.comando.t, movidas, cwd);
+      const comando = recortada(d.comando.t);
+      const desc = d.descripcion ? recortada(d.descripcion) : "";
+      const salida = !secreto && d.salida ? renglonesDeSalida(d.salida.t) : [];
+      return {
+        ...base("Bash", comando, { command: comando, ...(desc ? { description: desc } : {}) }),
+        evento: listo ? { tipo: "salida", id: p.id, lineas: salida, error } : null,
+      };
+    }
+    case "buscar": {
+      const nombre = /web.?search/i.test(d.herramienta) ? "WebSearch" : /fetch/i.test(d.herramienta) ? "WebFetch" : /glob/i.test(d.herramienta) ? "Glob" : "Grep";
+      const patron = recortada(d.patron);
+      const clave = nombre === "WebSearch" ? "query" : nombre === "WebFetch" ? "url" : "pattern";
+      const paginas = nombre === "WebSearch" && d.texto ? paginasDe(d.texto.t) : [];
+      return { ...base(nombre, patron, { [clave]: patron }), evento: paginas.length ? { tipo: "salida", id: p.id, lineas: paginas, error } : null };
+    }
+    case "delegar": {
+      const desc = recortada(d.descripcion);
+      return base("Agent", desc, { description: desc });
+    }
+    case "otro":
+      return base(d.nombre, null, {});
+    default:
+      return null;
+  }
+}
+
+export function crearWorkerVivo(o: { proyectos: string; paState: string; ahora?: () => number; maximo?: number }) {
+  const ahora = o.ahora ?? Date.now;
+  const maximo = o.maximo ?? MAXIMO_BYTES;
+  const abiertos = new Map<string, Abierto>();
+  let cola: Promise<unknown> = Promise.resolve();
+
+  /** `<paState>/<proyecto>/<id><ext>`, del primer proyecto que lo tenga. */
+  async function archivoDe(id: string, ext: string): Promise<string | null> {
+    for (const c of await readdir(o.paState).catch(() => [] as string[])) {
+      const f = path.join(o.paState, c, id + ext);
+      if (await stat(f).then((x) => x.isFile(), () => false)) return f;
+    }
+    return null;
+  }
+
+  /** Lo que dice su `.hilo`: dónde trabaja (para lo relativo) y cuándo arrancó. */
+  async function datosDe(id: string): Promise<{ cwd: string; inicio: number | null }> {
+    const f = await archivoDe(id, ".hilo");
+    const texto = f ? await readFile(f, "utf8").catch(() => "") : "";
+    const inicio = Number(/^inicio=(\d+)/m.exec(texto)?.[1]);
+    return { cwd: /^ruta_trabajo=(.+)$/m.exec(texto)?.[1] || os.homedir(), inicio: inicio > 0 ? inicio * 1000 : null };
+  }
+
+  async function abrir(id: string): Promise<Abierto | null> {
+    const sid = await sidDeWorker(o.paState, id);
+    const transcript = sid ? await transcriptDe(o.proyectos, sid) : null;
+    const stream = transcript ? null : await archivoDe(id, ".stream.jsonl");
+    if (!transcript && !stream) return null;
+    const { cwd, inicio } = await datosDe(id);
+    const armador = transcript ? new ArmadorPasos(transcript, { maximo }) : new ArmadorStream(stream!, { inicio, maximo });
+    return { armador, cwd, usado: ahora() };
+  }
+
+  async function leerUno(id: string): Promise<VistaWorkerVivo | null> {
+    const t = ahora();
+    for (const [k, a] of abiertos) if (t - a.usado > OLVIDO_MS) abiertos.delete(k);
+    const a = abiertos.get(id) ?? (await abrir(id));
+    if (!a) return null;
+    a.usado = t;
+    abiertos.delete(id);
+    abiertos.set(id, a);
+    if (abiertos.size > RECORDADOS) abiertos.delete(abiertos.keys().next().value!);
+    await a.armador.leer();
+    const p = a.armador.pasos.findLast((x) => x.detalle.clase !== "pensar" && x.detalle.clase !== "texto");
+    const paso = p ? pasoVivo(p, a.cwd) : null;
+    return { id, sello: p ? `${p.id}:${p.estado}:${p.v}` : "", t: p?.t ?? 0, paso };
+  }
+
+  return {
+    /** Lo último que hizo el worker `id`; `null` si el id no es de un worker o no dejó nada que leer. */
+    leer(id: unknown): Promise<VistaWorkerVivo | null> {
+      if (typeof id !== "string" || !ID.test(id)) return Promise.resolve(null);
+      const r = cola.then(() => leerUno(id));
+      cola = r.catch(() => null);
+      return r.catch(() => null);
+    },
+    /** De quién se guarda algo leído (para las pruebas). */
+    recordados: (): string[] => [...abiertos.keys()],
+  };
+}

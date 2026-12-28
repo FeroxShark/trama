@@ -50,6 +50,7 @@ import { tokensDeUso } from "./uso-contexto.ts";
 import { crearSubagentes } from "./subagentes.js";
 import { crearConsumo, TRANSCRIPTS } from "./consumo.ts";
 import { crearPasos } from "./pasos-worker.ts";
+import { crearWorkerVivo } from "./worker-vivo.ts";
 import { crearArranque } from "./arranque.ts";
 import { fijarAlmacenAgy, resolverBinario, resolverClaude } from "./binario.ts";
 import { crearHistorial } from "./historial.ts";
@@ -444,6 +445,8 @@ const pasos = crearPasos({
   // Un worker de otro motor (sin transcript) escribió líneas en su stream: la vista relee su hilo, como con un evento de `pa`.
   alStream: (id) => enviar("eventos:ids", [id]),
 });
+/** Lo que hace ahora un worker, para la escena del chat: sólo lee cuando se lo piden (worker-vivo.ts). */
+const workerVivo = crearWorkerVivo({ proyectos: TRANSCRIPTS, paState: PA_STATE });
 /**
  * El registro histórico de en qué se van los tokens (historial.ts): se indexa solo, de fondo,
  * como mucho una vez por hora. Con fixtures, bench o captura no corre (`HILOS_HISTORIAL=0` lo apaga).
@@ -2856,6 +2859,7 @@ export function armarNucleo() {
   // `adelantar`: sólo dejarlo leído (el puntero sobre su fila), sin pasar a mirarlo.
   manejar("pasos:mirar", (e, id: unknown, adelantar?: unknown) => (adelantar === true ? pasos.adelantar(id) : pasos.mirar(quien(e), id)));
   manejar("pasos:soltar", (e) => pasos.soltar(quien(e)));
+  manejar("worker:vivo", (_e, id: unknown) => workerVivo.leer(id));
 
   // Sólo los campos que hacen falta: el resto del hilo no cruza.
   manejar("pa:cerrar", (_e, h: Cerrable) =>

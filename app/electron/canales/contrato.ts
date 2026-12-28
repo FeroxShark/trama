@@ -72,6 +72,7 @@ export const CANALES = [
   ["pasos:mirar", "invoke"],
   ["pasos:soltar", "invoke"],
   ["pasos:cambio", "on"],
+  ["worker:vivo", "invoke"],
   ["pa:cerrar", "invoke"],
   ["pa:hilo", "invoke"],
   ["pa:parar", "invoke"],
