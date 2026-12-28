@@ -2473,7 +2473,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             {errorDictado ? <div className="dic-flota" role="alert">{errorDictado}</div> : null}
             <div ref={barra} className="barra-c">
               {clip.boton(18, 1.75)}
-              {avisoDictado ? <span className="dic-aviso" data-vacia={texto ? undefined : ""} role="status">{avisoDictado}</span> : null}
+              {avisoDictado ? <span className="dic-aviso" role="status">{avisoDictado}</span> : null}
             <textarea
               id={id}
               ref={caja}
@@ -2484,7 +2484,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               // Con el dedo, enfocar abre el teclado y tapa lo que se vino a leer: se toca la caja.
               autoFocus={!MODO.captura && !esTactil()}
               // Que esté dormido se dice acá, donde se le escribe: un cartel arriba de la conversación tapaba los mensajes.
-              placeholder={avisoDictado && !texto ? avisoDictado : guia === "nada" ? "" : guias.current[guia]}
+              placeholder={guia === "nada" ? "" : guias.current[guia]}
               onChange={(e) => escribir(e.target.value, e.target.selectionStart)}
               // El cursor se mueve con las flechas o el mouse, sin tecla que cambie el texto: el menú sigue al token.
               onSelect={(e) => {
