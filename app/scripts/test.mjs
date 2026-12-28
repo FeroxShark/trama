@@ -46,6 +46,24 @@ if (process.argv[2] === "--vigilar") {
 const raiz = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 // `npm run test:paridad` = `node scripts/test.mjs --paridad`: los archivos de tests/paridad, con la misma casa y el mismo aislamiento.
 const paridad = process.argv.includes("--paridad");
+// `--parte=i/n` (1 <= i <= n): reparte los archivos ya ordenados como `trabajos` (primero LARGOS), de a uno por turno (posición % n).
+const argParte = process.argv.slice(2).find((a) => a === "--parte" || a.startsWith("--parte="));
+let parteSuite;
+if (argParte !== undefined) {
+  const valor = argParte.startsWith("--parte=") ? argParte.slice("--parte=".length) : "";
+  const m = /^(\d+)\/(\d+)$/.exec(valor);
+  const i = m ? Number(m[1]) : 0;
+  const n = m ? Number(m[2]) : 0;
+  if (paridad) {
+    process.stderr.write("test.mjs: --parte no se puede usar con --paridad\n");
+    process.exit(2);
+  }
+  if (!m || n < 1 || i < 1 || i > n) {
+    process.stderr.write(`test.mjs: --parte inválido (${valor || "vacío"}); usá --parte=i/n con 1 <= i <= n\n`);
+    process.exit(2);
+  }
+  parteSuite = { i, n };
+}
 const dir = path.resolve(raiz, process.env.TRAMA_TEST_DIR || (paridad ? "tests/paridad" : "tests"));
 // TRAMA_TEST_SOLO=<archivo.test.ts,...> corre sólo esos archivos (lo usa `npm run check:changed`). Una ruta o un nombre suelto en
 // argv (`node scripts/test.mjs tests/rutas.test.ts`) vale lo mismo: se suma a TRAMA_TEST_SOLO. Un argumento que parece archivo
@@ -67,14 +85,22 @@ if (faltan.length) {
   process.stderr.write(`test.mjs: no hay ${faltan.length > 1 ? "estos archivos" : "ese archivo"} en ${path.relative(raiz, dir) || "."}: ${faltan.join(", ")}${paridad ? "" : " (los de tests/paridad se piden con --paridad)"}\n`);
   process.exit(2);
 }
-const archivos = enCarpeta
+// Los de más de ~40 s, de mayor a menor. Es sólo el orden: uno que falte o ya no exista no cambia qué corre.
+const LARGOS = ["paridad", "destructive-guard", "pa-fases", "pa-orquestacion", "reglas-worker", "encierro-lector", "reparto-agresivo", "hooks-mjs", "lectura-permitida", "reparto-aa", "grok-motor", "cli-pa-punta", "hooks-frenan", "pa-autocompact", "reparto-entra"];
+const puesto = (f) => {
+  const i = LARGOS.indexOf(path.basename(f, ".test.ts"));
+  return i < 0 ? LARGOS.length : i;
+};
+const ordenados = enCarpeta
   .filter((f) => !solo || solo.has(f))
   .sort()
-  .map((f) => path.relative(raiz, path.join(dir, f)));
+  .map((f) => path.relative(raiz, path.join(dir, f)))
+  .toSorted((a, b) => puesto(a) - puesto(b));
+const archivos = parteSuite ? ordenados.filter((_, idx) => idx % parteSuite.n === parteSuite.i - 1) : ordenados;
 
-// Una batería entera pide turno en la máquina (electron/turno.ts); unos pocos archivos sueltos no esperan a nadie, ni ellos ni lo que lancen.
-const PESADA = !process.env.TRAMA_TEST_DIR && (paridad ? !solo : archivos.length > 8);
-if (PESADA) await turnoOSalir(`${paridad ? "test:paridad" : "npm test"} (${archivos.length} archivos) en ${path.basename(path.dirname(raiz))}`);
+// Una batería entera (o una parte suya con --parte) pide turno en la máquina (electron/turno.ts); unos pocos archivos sueltos no esperan a nadie, ni ellos ni lo que lancen.
+const PESADA = !process.env.TRAMA_TEST_DIR && (paridad ? !solo : Boolean(parteSuite) || archivos.length > 8);
+if (PESADA) await turnoOSalir(`${paridad ? "test:paridad" : parteSuite ? `npm test (parte ${parteSuite.i}/${parteSuite.n})` : "npm test"} (${archivos.length} archivos) en ${path.basename(path.dirname(raiz))}`);
 
 // pa, reparto, tablero y cuentas corren por defecto el port de TS compilado (dist-electron/cli/*.js): un dist-electron viejo hace
 // fallar las pruebas con lo que el código ya tiene. Se recompila antes (≈3 s), sólo si algo quedó viejo y con el candado de
@@ -188,7 +214,7 @@ const PARALELO = Math.max(1, Number(env.TRAMA_TEST_PARALELO) || paraleloPorMemor
 // `paridad.test.ts` concentra >1200 casos en un solo archivo: repartirlo en 16 partes (con la 0 primero, que trae el caso de 30 s)
 // evita que quede un único proceso corriendo minutos solo, y deja que los 4 obreros terminen parejos sin sobrecargar la máquina.
 const PARTES_PARIDAD = 16;
-const extra = process.argv.slice(2).filter((a) => a !== "--paridad" && !esRutaDeTest(a));
+const extra = process.argv.slice(2).filter((a) => a !== "--paridad" && a !== "--parte" && !a.startsWith("--parte=") && !esRutaDeTest(a));
 
 /** Linux: los pids cuyo entorno cumple `coincide` (los hijos heredan la marca; un zombie no tiene entorno). */
 function marcados(coincide) {
@@ -422,14 +448,8 @@ function correr({ archivo, parte, etiqueta }) {
   });
 }
 
-// Los de más de ~40 s, de mayor a menor. Es sólo el orden: uno que falte o ya no exista no cambia qué corre.
-const LARGOS = ["paridad", "destructive-guard", "pa-fases", "pa-orquestacion", "reglas-worker", "encierro-lector", "reparto-agresivo", "hooks-mjs", "lectura-permitida", "reparto-aa", "grok-motor", "cli-pa-punta", "hooks-frenan", "pa-autocompact", "reparto-entra"];
-const puesto = (f) => {
-  const i = LARGOS.indexOf(path.basename(f, ".test.ts"));
-  return i < 0 ? LARGOS.length : i;
-};
 const repartirParidad = paridad && !process.env.TRAMA_TEST_DIR && !env.TRAMA_PARIDAD_PARTE && !env.TRAMA_PARIDAD_SOLO && !env.TRAMA_PARIDAD_HERRAMIENTA && PARALELO > 1;
-const trabajos = archivos.toSorted((a, b) => puesto(a) - puesto(b)).flatMap((archivo) =>
+const trabajos = archivos.flatMap((archivo) =>
   repartirParidad && path.basename(archivo) === "paridad.test.ts"
     ? Array.from({ length: PARTES_PARIDAD }, (_, i) => ({ archivo, parte: `${i}/${PARTES_PARIDAD}`, etiqueta: `${archivo} (${i + 1}/${PARTES_PARIDAD})` }))
     : [{ archivo, parte: undefined, etiqueta: archivo }],

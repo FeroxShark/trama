@@ -95,3 +95,41 @@ test("privado-sesion recibe HILOS_CLAUDE y su permiso, sin permiso ajeno", () =>
   assert.equal(r.codigo, 0, r.salida);
   assert.match(r.salida, /2\/2 archivos sin fallas/);
 });
+
+test("--parte=i/n reparte la lista entera sin repetidos ni faltantes y no se cuela a node --test", (t) => {
+  const dir = carpetaTemporal("trama-parte-");
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // Incluye dos de LARGOS para verificar que se reparten de a uno por turno tras ordenar por puesto.
+  const nombres = ["a.test.ts", "b.test.ts", "c.test.ts", "d.test.ts", "pa-fases.test.ts", "destructive-guard.test.ts", "z.test.ts"];
+  for (const n of nombres) {
+    writeFileSync(
+      path.join(dir, n),
+      `import { test } from "node:test";
+test(${JSON.stringify(n)}, () => { console.log("CORRIO:" + ${JSON.stringify(n)}); });
+`,
+    );
+  }
+  const vistos: string[] = [];
+  const porParte: string[][] = [];
+  for (let i = 1; i <= 3; i++) {
+    const r = runner([`--parte=${i}/3`], { TRAMA_TEST_DIR: dir });
+    assert.equal(r.codigo, 0, r.salida);
+    const propios = [...r.salida.matchAll(/^CORRIO:(.+)$/gm)].map((m) => m[1]);
+    porParte.push(propios);
+    vistos.push(...propios);
+  }
+  // Los dos largos quedan en partes distintas (puesto 0 → parte 1, puesto 1 → parte 2).
+  assert.ok(porParte[0].includes("destructive-guard.test.ts"));
+  assert.ok(porParte[1].includes("pa-fases.test.ts"));
+  assert.equal(vistos.length, nombres.length);
+  assert.deepEqual([...new Set(vistos)].sort(), [...nombres].sort());
+});
+
+test("--parte inválido o junto con --paridad sale con 2 y sin correr nada", () => {
+  for (const args of [["--parte=0/3"], ["--parte=4/3"], ["--parte=x"], ["--parte"], ["--parte=1/3", "--paridad"]]) {
+    const r = runner(args);
+    assert.equal(r.codigo, 2, `args=${args.join(" ")} salida=${r.salida}`);
+    assert.match(r.salida, /--parte/);
+    assert.doesNotMatch(r.salida, /marca-|archivos sin fallas/);
+  }
+});

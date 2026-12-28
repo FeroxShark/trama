@@ -29,10 +29,6 @@ jobs:
       - name: app - vite build
         working-directory: app
         run: npx vite build
-      - name: app - tests
-        working-directory: app
-        timeout-minutes: 15
-        run: npm test
       - name: app - build de electron (dist-electron)
         working-directory: app
         run: npx tsc -p tsconfig.electron.json
@@ -82,6 +78,27 @@ jobs:
       - name: windows - tests
         working-directory: windows
         run: npm test
+
+  # Las pruebas de app en tres partes en paralelo, así no superan el tope de 15 min de un solo job.
+  linux-pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: app - dependencias
+        working-directory: app
+        run: npm ci
+      - name: app - tests (parte ${{ matrix.parte }} de 3)
+        working-directory: app
+        timeout-minutes: 15
+        run: npm test -- --parte=${{ matrix.parte }}/3
 
   # Los textos cortados: todas las pantallas en dos idiomas, dos letras y tres anchos. Aparte y en cuatro, así no alarga a `linux`.
   textos-cortados:
