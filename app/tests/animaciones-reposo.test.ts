@@ -73,7 +73,7 @@ test("el logo que sale a trabajar: sus animaciones infinitas van en escalones (h
   const infinitas = [...css.matchAll(/animation\s*:\s*(lt-[\w-]+) ([\d.]+)s[^;]*?steps\((\d+)\)[^;]*infinite[^;]*;/g)];
   assert.equal(infinitas.length, [...css.matchAll(/\binfinite\b/g)].length, "todas con steps()");
   // El tramo que se mueve más corto de cada una, en % de su duración (los quietos no pintan).
-  const tramos: Record<string, number> = { "lt-rayo": 50, "lt-vuelta": 100, "lt-barre": 100, "lt-ronda": 25, "lt-teclea": 100, "lt-reparte": 50, "lt-late": 100, "lt-parpadeo": 4, "lt-recorre": 25 };
+  const tramos: Record<string, number> = { "lt-rayo": 25, "lt-vuelta": 100, "lt-barre": 100, "lt-ronda": 25, "lt-teclea": 100, "lt-reparte": 50, "lt-late": 100, "lt-parpadeo": 4, "lt-recorre": 25 };
   for (const [, nombre, seg, pasos] of infinitas) {
     const porSegundo = Number(pasos) / ((Number(seg) * tramos[nombre]) / 100);
     assert.ok(porSegundo <= 30, `${nombre}: ${porSegundo} pasos/s`);

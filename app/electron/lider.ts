@@ -91,6 +91,7 @@ import { asegurarLocal, destinoLocal, localDe } from "./locales.js";
 import { barrerEtiqueta, nuevaEtiqueta, VARIABLE } from "./huerfanos.js";
 import { arranqueDe } from "./local.js";
 import { Trabajo } from "./trabajo-stream.js";
+import { crearFotos, QUIETA, type FotoTurno } from "./foto-turno.js";
 import type { EventoTrabajo } from "./trabajo-tipos.js";
 import { armarContexto, prefacioDsh, prefacioGemini } from "./contexto-local.ts";
 import { settingsLider } from "./apagados.ts";
@@ -351,6 +352,8 @@ export function alEvento(fn: typeof oyente) {
   oyente = fn;
 }
 
+const fotos = crearFotos();
+
 /**
  * Cada cuánto sale el texto que va llegando (`parcial`): el primer delta sale ya y los que caen
  * antes de esto se juntan en un solo evento. Uno por token es mucho para el IPC y, por la
@@ -376,6 +379,7 @@ function soltar(sid: string) {
 
 /** Lo que pasa en un líder, a quien escucha: los `parcial` y `pensamiento` juntados, lo demás tal cual y en orden. */
 function alEv(sid: string, e: EventoLider) {
+  fotos.anotar(sid, e);
   if (e.tipo !== "parcial" && e.tipo !== "pensamiento") {
     // Lo que se venía juntando sale antes: el mensaje entero nunca llega antes que su texto.
     soltar(sid);
@@ -2750,6 +2754,15 @@ export async function cambiarModo(sid: string, m: unknown): Promise<void> {
 
 /** Los pedidos sin contestar de un líder (una vista recargada no los vio llegar). */
 export const pendientes = (sid: string): EventoPedido[] => [...preguntasChat.sueltas(sid), ...[...(procs.get(sid)?.pedidos.values() ?? [])].map((q) => q.ev)];
+
+/**
+ * Por dónde va el turno de `sid`, para quien llega tarde (electron/foto-turno.ts). `null`: no se sabe todavía (se está mandando
+ * un mensaje y el turno no arrancó), así la vista no da por quieto lo que está por trabajar.
+ */
+export function foto(sid: string): FotoTurno | null {
+  if (procs.get(sid)?.ocupado) return fotos.foto(sid);
+  return mandando.has(sid) ? null : QUIETA;
+}
 
 const resultadoDePregunta = (id: string, chat: EstadoPregunta): EventoLider => ({ tipo: "resultado", id, texto: textoDeEstado(chat), error: false, ...(chat.ts ? { ts: chat.ts } : {}), chat });
 

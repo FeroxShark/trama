@@ -331,10 +331,13 @@ function deLaHerramienta(hace: Extract<HaceLider, { que: "herramienta" }>, d: Da
     }
     case "delegar":
       return escena("delegando", corto((nombre === "Bash" && detalle ? delegaPa(detalle) : detalle) ?? ""), { dicho });
+    // Esperar a un worker, a una tarea o al reloj es seguir trabajando: «Necesita tu respuesta» es sólo de un pedido real (`d.pedido`).
     case "esperar":
-      return escena("esperando", null, { dicho: "d" in dicho ? dicho : { c: "workers" } });
+      return /--esperar/.test(detalle ?? "")
+        ? escena("delegando", null, { dicho: "d" in dicho ? dicho : { c: "workers" } })
+        : escena("corriendo", detalle ? corto(limpiarComando(detalle)) : null, { dicho, ...loQueDejo(esta, d.memoria) });
     case "permiso":
-      return escena("esperando");
+      return escena("pensando");
     default: {
       const captura = ES_CAPTURA.test(nombre) || !!esta?.resultado?.imagenes?.length;
       return escena(captura ? "mirando" : "corriendo", corto(detalle ?? nombre.replace(/^mcp__/, "")), { dicho });
@@ -447,6 +450,14 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
   else if (d.hace?.que === "pensando" && d.pensando?.trim()) {
     x = escena("pensando", null, { renglones: [{ k: "salida", texto: ocultarSecretos(d.pensando.trim()).slice(-TOPE_LARGO) }], id: "piensa" });
   } else {
+    // Recién leyó una imagen: la está mirando mientras piensa, no desaparece con el resultado del Read.
+    const ultima = d.pasos.at(-1);
+    const ruta = ultima?.nombre === "Read" && !ultima.resultado?.error ? texto(ultima.entrada.file_path) : "";
+    if (ES_IMAGEN.test(ruta)) {
+      const f = corto(nombreArchivo(ruta));
+      const { id, ...mira } = escena("mirando", f, { imagen: ruta, dicho: { c: "mirar", v: { f } } });
+      return { ...mira, clave: `${mira.estado}:${id}`, desde: d.desde!, workers, resumen: null, ...(tareasResumen ? { tareas: tareasResumen } : {}) };
+    }
     x = escena("pensando", null, { recien: loUltimo(d.pasos), id: "" });
   }
   const { id, ...resto } = x;

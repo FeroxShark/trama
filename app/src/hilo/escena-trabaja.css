@@ -293,8 +293,7 @@
 }
 /* Cada acción tiene su gesto. `.lt-giro` mueve el logo entero (sirve para el de cualquier empresa); los rayos, sólo el de Claude;
    `.lt-entero`, sólo los que van de una pieza. Todo en escalones, sólo transform y opacity, y quieto sin foco.
-   Todos los escalones duran 0,08 s y los retrasos son múltiplos: el logo y sus rayos cambian juntos, 12 veces por segundo. Con tiempos
-   que no coinciden, cada rayo pide su propio cuadro y la ventana repinta sin parar (60 por segundo; lo mide prueba-reposo). */
+   Todos los escalones duran 0,08 s: el logo y sus rayos cambian juntos, 12 veces por segundo. */
 .lt-logo[data-mov="piensa"] .lt-giro {
   animation: lt-vuelta 5.76s steps(72) infinite;
 }
@@ -358,29 +357,31 @@
     transform: scale(1.18) rotate(30deg);
   }
 }
-/* Los rayos se abren y cierran en onda, uno atrás del otro. */
+/* Los rayos se abren y cierran en onda. La onda va en `--o0` a `--o3` (`ondaDeRayo`), nunca en `animation-delay`. */
 .lt-logo:is([data-mov="piensa"], [data-mov="escribe"], [data-mov="corre"], [data-mov="delega"]) .lt-rayo {
-  animation: lt-rayo 0.96s calc(var(--i) * -0.08s) steps(6) infinite;
+  animation: lt-rayo 0.96s steps(3) infinite;
 }
-.lt-logo[data-mov="escribe"] .lt-rayo {
+.lt-logo:is([data-mov="escribe"], [data-mov="corre"]) .lt-rayo {
   animation-duration: 0.64s;
-  animation-delay: calc(var(--i) * -0.16s);
-  animation-timing-function: steps(4);
-}
-.lt-logo[data-mov="corre"] .lt-rayo {
-  animation-duration: 0.8s;
-  animation-delay: calc(var(--i) * -0.08s);
-  animation-timing-function: steps(5);
+  animation-timing-function: steps(2);
 }
 @keyframes lt-rayo {
   0%,
   100% {
-    opacity: 0.4;
-    transform: scale(0.5);
+    opacity: calc(0.4 + 0.6 * var(--o0));
+    transform: scale(calc(0.5 + 0.66 * var(--o0)));
+  }
+  25% {
+    opacity: calc(0.4 + 0.6 * var(--o1));
+    transform: scale(calc(0.5 + 0.66 * var(--o1)));
   }
   50% {
-    opacity: 1;
-    transform: scale(1.16);
+    opacity: calc(0.4 + 0.6 * var(--o2));
+    transform: scale(calc(0.5 + 0.66 * var(--o2)));
+  }
+  75% {
+    opacity: calc(0.4 + 0.6 * var(--o3));
+    transform: scale(calc(0.5 + 0.66 * var(--o3)));
   }
 }
 .lt-logo:is([data-mov="piensa"], [data-mov="delega"]) .lt-entero {

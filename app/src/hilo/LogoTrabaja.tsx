@@ -44,6 +44,7 @@ import {
   primerRenglon,
   puntaDe,
   puntosDeCurva,
+  ondaDeRayo,
   RAYOS,
   recibir,
   renglonesQueEntran,
@@ -123,7 +124,7 @@ function LogoVivo({ modelo, mov }: { modelo: string | null; mov: Mov }) {
       {fab === "anthropic" ? (
         <>
           {RAYOS.map((recorte, i) => (
-            <span key={i} className="lt-rayo" style={{ ...conVar({ "--i": i }), clipPath: recorte }}>
+            <span key={i} className="lt-rayo" style={{ ...conVar(ondaDeRayo(i)), clipPath: recorte }}>
               {logo}
             </span>
           ))}

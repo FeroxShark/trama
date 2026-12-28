@@ -200,3 +200,9 @@ export function mmss(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
+
+/** La onda de los rayos: cuánto está abierto cada uno (0 a 1) en los cuatro momentos de la vuelta (`--o0` a `--o3`, los usa `lt-rayo`).
+ *  Todos arrancan juntos y la diferencia va en los valores: con un `animation-delay` por rayo, Chromium recalculaba estilos 57 veces
+ *  por segundo en vez de 13 (scripts/prueba-reposo.mjs). */
+export const ondaDeRayo = (i: number): Record<string, number> =>
+  Object.fromEntries([0, 1, 2, 3].map((k) => [`--o${k}`, +((1 - Math.cos(2 * Math.PI * (i / RAYOS.length + k / 4))) / 2).toFixed(3)]));

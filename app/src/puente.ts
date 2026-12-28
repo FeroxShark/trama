@@ -200,6 +200,8 @@ export type Main = {
     permiso(x: { sid: string; id: string; ok: boolean; mensaje?: string; respuestas?: Record<string, string> }): Promise<void>;
     /** Los pedidos sin contestar de un líder (una vista recargada no los vio llegar), sin validar. */
     pendientes(sid: string): Promise<unknown>;
+    /** Por dónde va el turno en curso (electron/foto-turno.ts), sin validar. */
+    foto(sid: string): Promise<unknown>;
     /** Los slash commands que dijo la última sesión, sin validar. */
     comandos(): Promise<unknown>;
     /** Los output styles (`{ actual, lista }`) que dijo la última sesión, sin validar. */

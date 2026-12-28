@@ -3137,6 +3137,7 @@ export function armarNucleo() {
     cola.encolar(sid, item);
   });
   manejar("lider:pendientes", (_e, sid: string) => lider.pendientes(String(sid)));
+  manejar("lider:foto", (_e, sid: string) => lider.foto(String(sid)));
   manejar("lider:comandos", () => lider.comandosConocidos());
   manejar("lider:estilos", () => lider.estilosConocidos());
   manejar("lider:estilo", (_e, x: { sid: string; estilo: string }) => lider.ponerEstilo(String(x?.sid ?? ""), x?.estilo));

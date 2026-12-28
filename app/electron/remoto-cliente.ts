@@ -128,6 +128,7 @@ export function cliente(cfg: ConfigCliente, preload: (require: (m: string) => un
     "lider:conversacion",
     "lider:marcas",
     "lider:pendientes",
+    "lider:foto",
     "modelos:config",
     "modelos:leer",
     "nombres:leer",

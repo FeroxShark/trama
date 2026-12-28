@@ -182,6 +182,7 @@ const puente = {
     extras: (x: unknown): Promise<unknown> => invocar("lider:extras", x),
     permiso: (x: unknown): Promise<void> => invocar("lider:permiso", x),
     pendientes: (sid: string): Promise<unknown> => invocar("lider:pendientes", sid),
+    foto: (sid: string): Promise<unknown> => invocar("lider:foto", sid),
     comandos: (): Promise<unknown> => invocar("lider:comandos"),
     estilos: (): Promise<unknown> => invocar("lider:estilos"),
     estilo: (x: unknown): Promise<unknown> => invocar("lider:estilo", x),

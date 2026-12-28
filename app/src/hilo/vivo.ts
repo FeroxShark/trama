@@ -183,7 +183,46 @@ const msj = (e: EnCurso, m: Omit<Mensaje, "i">): Mensaje => ({ ...m, i: e.tanda.
 const vueltasPedidos = new Map<string, number>();
 const MUEVE_PEDIDOS = new Set<EventoLider["tipo"]>(["permiso", "permisoFuera", "fin", "salio"]);
 
+/** Cuántas veces cambió cada parte del turno por acá: de una foto pedida antes de un cambio, esa parte ya es vieja. */
+type Marcas = { turno: number; hace: number; trabajo: number };
+const marcas = new Map<string, Marcas>();
+const marcar = (sid: string, que: keyof Marcas) => {
+  const m = marcaDe(sid);
+  marcas.set(sid, { ...m, [que]: m[que] + 1 });
+};
+const marcaDe = (sid: string): Marcas => marcas.get(sid) ?? { turno: 0, hace: 0, trabajo: 0 };
+const MARCA: Partial<Record<EventoLider["tipo"], keyof Marcas>> = { estado: "turno", fin: "turno", salio: "turno", hace: "hace", escribe: "trabajo", salida: "trabajo" };
+
+/**
+ * Por dónde va el turno según el motor (`lider:foto`). Los avisos que no llegaron (se entró a mitad de un turno, se recargó la página,
+ * el celular la durmió, se cortó otra máquina) se reponen con esto y de ahí sigue en vivo. Lo que el stream movió mientras la foto
+ * viajaba le gana. Un motor viejo no la tiene: queda como estaba.
+ */
+export async function ponerFoto(sid: string): Promise<void> {
+  if (!sid) return;
+  const antes = marcaDe(sid);
+  const f = await fuente.liderFoto(sid).catch(() => null);
+  const ya = marcaDe(sid);
+  if (!f || ya.turno !== antes.turno) return;
+  cambiar(sid, (e) => {
+    if (!f.ocupado) {
+      // Terminó mientras no se oía: se cierra como con su `fin`. Quien nunca lo vio trabajar no tiene nada que corregir.
+      if (!e.ocupado) return e;
+      return conInd({ ...e, ocupado: false, desde: null, parcial: "", pensando: "", parando: false, fines: e.fines + 1, pide: sueltas(e.pide), directos: 0, fin: cierre(e, false), finMs: Date.now(), salida: null }, { hace: null, desde: null });
+    }
+    const desde = f.desde ?? e.desde ?? ahora();
+    const dicho = ya.hace === antes.hace && f.hace ? f.hace : e.ind.hace;
+    const hace: HaceLider = dicho && !(e.ind.hace && JSON.stringify(dicho) === JSON.stringify(e.ind.hace)) ? dicho : (e.ind.hace ?? { que: "pidiendo", nombre: null, detalle: null });
+    const trabajo = ya.trabajo === antes.trabajo && f.trabajo.length ? f.trabajo.reduce(aplicarTrabajo, sinTrabajo) : e.trabajo;
+    // Se había visto quieto y arrancó sin que se oyera: la tanda es de antes, se relee el transcript y va entero.
+    const perdido = e.ocupado === false ? { tanda: [], turno: 0, base: 0, baseSabida: false, parcial: "", pensando: "", fin: null, finMs: null, fines: e.fines + 1 } : {};
+    return conInd({ ...e, ...perdido, ocupado: true, desde, trabajo, novedad: e.novedad || Date.now() }, { hace, desde });
+  });
+}
+
 function alEvento(sid: string, ev: EventoLider) {
+  const marca = MARCA[ev.tipo];
+  if (marca) marcar(sid, marca);
   if (MUEVE_PEDIDOS.has(ev.tipo)) vueltasPedidos.set(sid, (vueltasPedidos.get(sid) ?? 0) + 1);
   cambiarPor(sid, ev);
 }
@@ -211,6 +250,8 @@ export async function ponerPedidosAlDia(sid: string): Promise<void> {
 /** Volvió la conexión con el motor: lo que cambió mientras tanto puede no haber llegado. */
 const alVolver = () => {
   for (const sid of rehidratados) void ponerPedidosAlDia(sid).catch(() => {});
+  // La foto, sólo de los chats a la vista: los demás la piden al entrar.
+  for (const [sid, s] of oyentes) if (s.size) void ponerFoto(sid);
   leerColas();
 };
 
@@ -510,6 +551,8 @@ export function suscribir(sid: string, fn: () => void) {
     main?.conexion?.alCambiar((ok) => ok === true && alVolver());
     // Otra máquina que vuelve (su motor se reinició o estuvo sin red) no repite lo que avisó mientras no estaba.
     main?.maquinas?.alCambiar?.(alVolver);
+    // Android congela la pestaña: al volver, lo que se ve se pone al día solo (aunque la conexión parezca sana).
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && alVolver());
     leerColas();
   }
   if (sid && !rehidratados.has(sid)) {
@@ -519,6 +562,7 @@ export function suscribir(sid: string, fn: () => void) {
   let s = oyentes.get(sid);
   if (!s) oyentes.set(sid, (s = new Set()));
   s.add(fn);
+  void ponerFoto(sid);
   return () => void s.delete(fn);
 }
 
@@ -531,6 +575,7 @@ export const escuchar = () => suscribir("", () => {});
  * va primero.
  */
 export function enviado(sid: string, texto: string, base: number, imagenes?: Mensaje["imagenes"], aviso?: true, remitente?: Mensaje["remitente"]) {
+  marcar(sid, "turno");
   cambiar(sid, (e) => {
     const yo: Mensaje = { i: 0, rol: "user", texto, herramientas: [], ts: new Date().toISOString(), modelo: null, ...(imagenes?.length ? { imagenes } : {}), ...(aviso ? { aviso } : {}), ...(remitente ? { remitente } : {}) };
     const primero = e.tanda.length === 0 || !e.tanda.some((m) => m.rol === "user");
@@ -572,6 +617,7 @@ export function falloDirecto(sid: string) {
 
 /** El envío falló: se saca lo último que mandó el usuario. */
 export function fallo(sid: string) {
+  marcar(sid, "turno");
   cambiar(sid, (e) => {
     const k = e.tanda.map((m) => m.rol).lastIndexOf("user");
     return conInd({ ...e, tanda: k < 0 ? e.tanda : e.tanda.slice(0, k), turno: 0, ocupado: false, desde: null }, { hace: null, desde: null });

@@ -87,6 +87,7 @@ const RELEER: ReadonlySet<string> = new Set([
   "lider:conversacion",
   "lider:marcas",
   "lider:pendientes",
+  "lider:foto",
   "memoria:buscar",
   "modelos:config",
   "modelos:leer",

@@ -141,7 +141,7 @@ import { anotarScroll, faltaLlegar, guardarAncla, restaurarScroll, retomarScroll
 import { useCompactando } from "./compactando";
 import { useSeguir } from "./useSeguir";
 import { useChatEscritorio } from "./rueda-chat";
-import { cola, comandoCrudo, comandosAgy, comandosClaude, confirmar, contestado, correrBase, enCurso, enviado, escuchar, estilosClaude, fallo, mensajesVistos, paralelasDelTurno, parando, ponerEstilos, ponerPedidosAlDia, ponerModo, suscribir, suscribirComandos, suscribirEstilos, type FinTurno, type Pedido } from "./vivo";
+import { cola, comandoCrudo, comandosAgy, comandosClaude, confirmar, contestado, correrBase, enCurso, enviado, escuchar, estilosClaude, fallo, mensajesVistos, paralelasDelTurno, parando, ponerEstilos, ponerFoto, ponerPedidosAlDia, ponerModo, suscribir, suscribirComandos, suscribirEstilos, type FinTurno, type Pedido } from "./vivo";
 import { ASPECTO, esModo, MODO_DEFAULT, siguienteModo, type Modo } from "./modos";
 import { directo, ESTILOS_FABRICA, menuEn, moverSel, parsearComando, reemplazar, type Sugerencia, type Valores } from "./comandos";
 import { esVentana, main, mensaje } from "../puente";
@@ -334,6 +334,11 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const [volver, setVolver] = useState<Punto | null>(null);
   const puede = ((app || ajeno) && !l?.caido) || (!!l && !!volver);
   const ocupado = app ? (vivo.ocupado ?? l?.ocupado ?? false) : !!l?.ocupado;
+  // La lista dice otra cosa que el stream (un aviso de turno que no llegó): se le pregunta al motor cómo va.
+  useEffect(() => {
+    const visto = enCurso(sid).ocupado;
+    if (app && l && visto !== null && visto !== l.ocupado) void ponerFoto(sid);
+  }, [sid, app, l?.ocupado]);
   // Lo que gastó cada subagente que lanzó con la herramienta Agent: las burbujas de esas llamadas lo muestran. Se relee al terminar el turno.
   const gastoSub = useGastoSubagentes(sid || null, ocupado);
   const ctxGasto = useMemo(() => contextoGasto(sid || null, gastoSub), [sid, gastoSub]);
@@ -2350,6 +2355,10 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
         {CAPTURA_ESCENA && sid ? (
           <TrabajaMuestra sid={sid} />
         ) : datosTrabajando ? (
+          /* La escena está fuera de la conversación: sin esto, la imagen de un chat de otra máquina se buscaba en ésta. */
+          <MaquinaDelChat.Provider value={l?.maquina ?? (sid && sid.includes(":") ? sid.slice(0, sid.indexOf(":")) : null)}>
+          <CarpetaDelChat.Provider value={l?.cwd ?? null}>
+          <SidDelChat.Provider value={sid || null}>
           <LogoTrabaja
             key={sid}
             datos={datosTrabajando}
@@ -2360,6 +2369,9 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             detalleAbierto={detalleEscena}
             recogida={mcpAbierto}
           />
+          </SidDelChat.Provider>
+          </CarpetaDelChat.Provider>
+          </MaquinaDelChat.Provider>
         ) : null}
         <Techo
           key={l?.id ?? "nuevo"}

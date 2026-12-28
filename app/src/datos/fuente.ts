@@ -1,5 +1,6 @@
 // De dónde saca los datos la app: de `pa` por el main (`window.hilos`) o, en
 // bench y capturas (o con HILOS_FIXTURES=1), de los fixtures. La UI no se entera.
+import type { FotoTurno } from "../../electron/foto-turno";
 import { subirPorPartes, type Control } from "./subir-por-partes";
 import { conEstado } from "./fixtures-estado";
 import type { CierreVisto } from "../../electron/cierre-chats";
@@ -241,6 +242,8 @@ export interface Fuente {
   /** Contestar un pedido de permiso (el plan de ExitPlanMode, o una herramienta fuera de bypass). */
   liderPermiso(sid: string, id: string, ok: boolean, mensaje?: string, respuestas?: Record<string, string>): Promise<void>;
   /** Los pedidos sin contestar de un líder de la app (para una vista recargada). */
+  /** Por dónde va el turno en curso, para quien llega tarde; `null`: no se sabe. */
+  liderFoto(sid: string): Promise<FotoTurno | null>;
   liderPendientes(sid: string): Promise<Extract<EventoLider, { tipo: "permiso" }>[]>;
   /** Los slash commands que dijo la última sesión (el menú de "/"). */
   liderComandos(): Promise<ComandoClaude[]>;
@@ -2989,6 +2992,9 @@ const fija: Fuente = {
     if (id === "f-preguntas" || id === "f-preguntas-b") emitir(sid, { tipo: "estado", ocupado: false, vivo: true });
     if (ok && id === "f-plan") emitir(sid, { tipo: "modo", modo: "bypassPermissions" });
   },
+  async liderFoto() {
+    return null;
+  },
   async liderPendientes(sid) {
     if (MODO.captura === "lista-celular") return pendientesCelular(sid);
     if (MODO.boceto) return sid === CHAT_BOCETO ? [{ tipo: "permiso" as const, id: "f-boceto", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: PREGUNTA_BOCETO, tool_use_id: "toolu_b1" }] : [];
@@ -4029,6 +4035,12 @@ const conPa = (m: NonNullable<typeof main>): Fuente => ({
     await m.lider.permiso({ sid, id, ok, mensaje: msj, respuestas }).catch((e) => {
       throw new Error(mensaje(e));
     });
+  },
+  async liderFoto(sid) {
+    const f = (await m.lider.foto(sid)) as Partial<FotoTurno> | null;
+    if (!f || typeof f.ocupado !== "boolean") return null;
+    const trabajo = Array.isArray(f.trabajo) ? f.trabajo.filter((x) => (x?.tipo === "escribe" || x?.tipo === "salida") && typeof x.id === "string") : [];
+    return { ocupado: f.ocupado, desde: typeof f.desde === "number" ? f.desde : null, hace: typeof f.hace?.que === "string" ? f.hace : null, trabajo };
   },
   async liderPendientes(sid) {
     const l = await m.lider.pendientes(sid);

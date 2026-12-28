@@ -319,12 +319,18 @@ test("cada herramienta con su estado", () => {
     [hace("WebFetch", "https://www.ejemplo.org/x"), "leyendo", "ejemplo.org"],
     [hace("Agent", "revisar"), "delegando", "revisar"],
     [hace("Bash", 'pa trama "arreglar"'), "delegando", "trama · arreglar"],
-    [hace("Bash", "pa --esperar trama --id A"), "esperando", null],
+    // Esperar no es «Necesita tu respuesta»: el turno sigue en marcha y nadie pidió nada.
+    [hace("Bash", "pa --esperar trama --id A"), "delegando", null],
+    [hace("Bash", "sleep 30; ping -c 3 pc"), "corriendo", "sleep 30; ping -c 3 pc"],
+    [hace("TaskOutput", "a1"), "corriendo", "a1"],
+    [hace("AskUserQuestion", null), "pensando", null],
   ];
   for (const [h, estado, que] of casos) {
     const x = escena({ hace: h });
     assert.deepEqual([x.estado, x.que], [estado, que], JSON.stringify(h));
   }
+  const mirada = escena({ hace: { que: "pidiendo", nombre: null, detalle: null }, pasos: [det("i1", "Read", { file_path: "/p/captura.png" })] });
+  assert.deepEqual([mirada.estado, mirada.que, mirada.imagen], ["mirando", "captura.png", "/p/captura.png"], "sigue a la vista mientras piensa");
   const foto = escena({ hace: hace("Read", "/p/captura.png") });
   assert.deepEqual([foto.estado, foto.imagen], ["mirando", "/p/captura.png"]);
   const web = escena({ hace: hace("WebSearch", "x"), memoria: memoria({ tipo: "salida", id: "w", lineas: paginasDe(BUSQUEDA), error: false }), pasos: [det("w", "WebSearch", { query: "x" })] });
