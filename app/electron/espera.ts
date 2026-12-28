@@ -84,6 +84,14 @@ export function crearEspera(
     tocados.add(sid);
     recuperadas.delete(sid);
   }
+  /** Pone en el líder de la lectura lo que se sabe de él; una hora ya pasada no se manda. */
+  function anotar(l: { espera?: EsperaLider; sigueSolo?: SigueSolo }, e: Estado) {
+    if (e.espera) l.espera = e.espera;
+    else if (l.espera) delete l.espera;
+    const s = e.sigueSolo;
+    if (s && (s.cuando === undefined || s.cuando > ahora())) l.sigueSolo = s;
+    else if (l.sigueSolo) delete l.sigueSolo;
+  }
   /** Deja atrás lo del turno anterior. */
   function limpiar(e: Estado) {
     e.vez++;
@@ -118,12 +126,6 @@ export function crearEspera(
      */
     aplicar<L extends { id: string } & Visto & { espera?: EsperaLider; sigueSolo?: SigueSolo }>(lideres: L[], conCola: ReadonlySet<string> = new Set(), quietas: ReadonlySet<string> = new Set()): void {
       const vistos = new Set<string>();
-      const anotar = (l: L, e: Estado) => {
-        if (e.espera) l.espera = e.espera;
-        else delete l.espera;
-        if (e.sigueSolo && !(e.sigueSolo.cuando !== undefined && e.sigueSolo.cuando <= ahora())) l.sigueSolo = e.sigueSolo;
-        else delete l.sigueSolo;
-      };
       for (const l of lideres) {
         vistos.add(l.id);
         const antes = estados.get(l.id);
@@ -133,9 +135,9 @@ export function crearEspera(
           continue;
         }
         const pide = l.vivo && l.pide === true;
-        const e = antes ?? nuevo(l.ocupado);
-        estados.set(l.id, e);
-        if (l.ocupado) tocar(l.id);
+        const e = antes ?? nuevo(false);
+        if (!antes) estados.set(l.id, e);
+        if (l.ocupado && !e.ocupado) tocar(l.id);
         if (!l.vivo) {
           limpiar(e);
         } else if (pide) {
@@ -154,7 +156,7 @@ export function crearEspera(
           if (conCola.has(l.id)) limpiar(e);
           else terminar(l.id, e);
         }
-        const vieja = recuperadas.get(l.id);
+        const vieja = recuperadas.size ? recuperadas.get(l.id) : undefined;
         if (vieja && l.vivo && !l.ocupado && !pide && !conCola.has(l.id)) {
           e.espera = vieja;
           recuperadas.delete(l.id);

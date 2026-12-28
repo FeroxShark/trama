@@ -177,13 +177,13 @@ test("cola: con el líder frenado en una pregunta lo de la persona sale sin espe
   cola.vaciar("a");
 });
 
-test("«Te necesita»: un turno que termina con la pregunta abierta vuelve a esperar aunque ya se la haya visto", () => {
+test("«Te necesita»: un turno que termina con la pregunta abierta vuelve a esperar aunque ya se haya escrito otra cosa", () => {
   const e = crearEspera(() => 1);
   const l = (ocupado: boolean, pide: boolean) => ({ id: "s", vivo: true, ocupado, pide }) as { id: string; vivo: boolean; ocupado: boolean; pide: boolean; espera?: unknown };
   const ver = (ocupado: boolean, pide: boolean) => { const x = l(ocupado, pide); e.aplicar([x as never]); return x.espera as { motivo: string } | undefined; };
   ver(true, false);
   assert.equal(ver(true, true)?.motivo, "pide");
-  e.visto("s");
+  e.contestado("s");
   assert.equal(ver(true, true), undefined);
   assert.equal(ver(false, true)?.motivo, "pide");
 });
