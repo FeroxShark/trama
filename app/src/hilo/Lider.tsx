@@ -941,6 +941,13 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     const t = setTimeout(() => recargar(true), SOLTAR_MS);
     return () => clearTimeout(t);
   }, [vivo.fines, recargar]);
+  useEffect(() => {
+    if (!vivo.releer) return;
+    recargar();
+    // El motor avisa al mandar: el transcript puede tardar un instante en tener el pedido.
+    const t = setTimeout(() => recargar(), SOLTAR_MS);
+    return () => clearTimeout(t);
+  }, [vivo.releer, recargar]);
 
   const anterior = useCallback(() => {
     const z = zona.current;

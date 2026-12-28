@@ -466,11 +466,11 @@ async function abrirCelular(url, tmp, fotos) {
   const escena = () =>
     en(() => {
       const lt = document.querySelector(".compo .lt");
-      const img = lt?.querySelector(".lt-sw:not([data-sale]) .lt-foto img");
+      const img = lt?.querySelector(".lt-cuerpo .lt-sw:not([data-sale]) .lt-foto img");
       return {
         estado: lt?.dataset.estado ?? null,
-        que: lt?.querySelector(".lt-que")?.textContent ?? "",
-        cuerpo: lt?.querySelector(".lt-sw:not([data-sale])")?.textContent ?? "",
+        que: lt?.querySelector(".lt-tit .lt-sw:not([data-sale]) .lt-que, .lt-tit > .lt-t .lt-que")?.textContent ?? lt?.querySelector(".lt-que")?.textContent ?? "",
+        cuerpo: lt?.querySelector(".lt-cuerpo .lt-sw:not([data-sale])")?.textContent ?? "",
         imagen: !!img && img.complete && img.naturalWidth > 0,
       };
     });
@@ -505,6 +505,8 @@ async function correrCelularDeVerdad() {
   try {
     celu = await abrirCelular(`http://127.0.0.1:${puerto}/`, tmp, fotos2);
     if (!celu) return console.log("      (sin Chrome: el celular por red no se prueba)");
+    /** Las capturas, con el cambio de escena ya terminado. */
+    const reposo = () => espera(900);
     const quieta = (x) => ["esperando", "termino", "sigue", null].includes(x.estado);
 
     await pc.nuevoChat();
@@ -527,6 +529,9 @@ async function correrCelularDeVerdad() {
     await pc.mandar("ahora un turno por etapas");
     let x = await celu.ver((x) => x.estado === "leyendo" && x.cuerpo.includes("abrirCarrito"));
     ok(x.ok, `${tag}: después de una pregunta, el pedido nuevo muestra lo que lee (${x.estado} · ${x.que})`);
+    ok(await celu.llega(() => [...document.querySelectorAll(".conv .yo, .conv [data-rol='user'], .conv")].some((x) => x.textContent.includes("ahora un turno por etapas"))), `${tag}: el pedido mandado desde la PC aparece en el chat del celular`);
+    ok(!(await celu.escena()).que.includes("3/3"), `${tag}: la escena no arrastra las tareas del turno anterior`);
+    await reposo();
     await celu.foto("celu-leyendo");
 
     // (c) Entrar a mitad: la página se recarga mientras escribe un archivo.
@@ -536,6 +541,7 @@ async function correrCelularDeVerdad() {
     ok(await abrir(), `${tag}: recargada a mitad del turno, vuelve al chat`);
     x = await celu.ver((x) => x.estado === "escribiendo" && x.cuerpo.includes("calcularEnvio"));
     ok(x.ok, `${tag}: al entrar a mitad se ve el código que está escribiendo (${x.estado} · ${x.que})`);
+    await reposo();
     await celu.foto("celu-escribiendo");
 
     // Pasar por otro chat (uno nuevo) y volver.
@@ -565,6 +571,7 @@ async function correrCelularDeVerdad() {
     await abrir();
     x = await celu.ver((x) => x.estado === "corriendo" && x.que.includes("sleep 30"));
     ok(x.ok && !quieta(x), `${tag}: al entrar mientras espera, se ve el comando en curso (${x.estado} · ${x.que})`);
+    await reposo();
     await celu.foto("celu-corriendo");
 
     // La imagen que mira, en vivo y al entrar.
@@ -575,6 +582,7 @@ async function correrCelularDeVerdad() {
     await abrir();
     x = await celu.ver((x) => x.estado === "mirando" && x.imagen);
     ok(x.ok, `${tag}: al entrar mientras la mira, también se ve (${x.estado} · ${x.que})`);
+    await reposo();
     await celu.foto("celu-imagen");
 
     // Termina con el celular congelado: al volver no queda «trabajando».

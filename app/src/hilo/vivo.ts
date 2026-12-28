@@ -88,6 +88,8 @@ export type EnCurso = {
   parando: boolean;
   /** Sube con cada `fin`: la vista relee el transcript. */
   fines: number;
+  /** Sube cuando arranca un turno que se mandó desde otro lado: su pedido está sólo en el transcript y la vista lo relee. */
+  releer: number;
   /** Sube con cada `puntos`: la foto de «después» de un turno quedó lista y la vista relee los puntos de control. */
   puntos: number;
   /** El modo de permisos que dijo el stream (o el que se pidió, mientras llega); `null`: el de la lista. */
@@ -128,6 +130,7 @@ const VACIO: EnCurso = {
   avisos: [],
   parando: false,
   fines: 0,
+  releer: 0,
   puntos: 0,
   modo: null,
   pide: [],
@@ -215,8 +218,10 @@ export async function ponerFoto(sid: string): Promise<void> {
     const hace: HaceLider = dicho && !(e.ind.hace && JSON.stringify(dicho) === JSON.stringify(e.ind.hace)) ? dicho : (e.ind.hace ?? { que: "pidiendo", nombre: null, detalle: null });
     const trabajo = ya.trabajo === antes.trabajo && f.trabajo.length ? f.trabajo.reduce(aplicarTrabajo, sinTrabajo) : e.trabajo;
     // Se había visto quieto y arrancó sin que se oyera: la tanda es de antes, se relee el transcript y va entero.
-    const perdido = e.ocupado === false ? { tanda: [], turno: 0, base: 0, baseSabida: false, parcial: "", pensando: "", fin: null, finMs: null, fines: e.fines + 1 } : {};
-    return conInd({ ...e, ...perdido, ocupado: true, desde, trabajo, novedad: e.novedad || Date.now() }, { hace, desde });
+    const perdido = e.ocupado === false ? { tanda: [], turno: 0, parcial: "", pensando: "", fin: null, finMs: null, releer: e.releer + 1 } : {};
+    // Se entró con el turno ya andando: lo que se haya leído del transcript no dice dónde empieza.
+    const sinBase = e.ocupado === null ? { baseSabida: false } : {};
+    return conInd({ ...e, ...sinBase, ...perdido, ocupado: true, desde, trabajo, novedad: e.novedad || Date.now() }, { hace, desde });
   });
 }
 
@@ -419,7 +424,7 @@ function cambiarPor(sid: string, ev: EventoLider) {
         // y muestra «pidiendo» desde el primer instante hasta que llegue el primer paso del stream.
         const hace = ev.ocupado ? (e.ind.hace ?? { que: "pidiendo" as const, nombre: null, detalle: null }) : null;
         const arranca = ev.ocupado && !e.ocupado;
-        const x = { ...e, ocupado: ev.ocupado, desde, parando: ev.ocupado && e.parando, ...(arranca ? { fin: null, finMs: null, trabajo: sinTrabajo, novedad: Date.now() } : {}) };
+        const x = { ...e, ...(arranca && e.ocupado === false ? { releer: e.releer + 1 } : {}), ocupado: ev.ocupado, desde, parando: ev.ocupado && e.parando, ...(arranca ? { fin: null, finMs: null, trabajo: sinTrabajo, novedad: Date.now() } : {}) };
         return conInd(x, ev.ocupado ? { hace, desde } : { hace: null, desde: null });
       }
       case "salio": {
@@ -474,7 +479,12 @@ export function mensajesVistos(pag: { mensajes: Mensaje[]; total: number } | nul
   // Un turno que ya corría al abrir la vista no sabe dónde empieza: va todo el transcript leído (es de antes de lo que llega por el
   // stream, porque mientras responde no se relee) y la tanda detrás. Cortarlo en 0 escondía toda la conversación.
   const corta = !!v.ocupado && v.baseSabida !== false;
-  const desde = corta ? v.base : total;
+  let desde = corta ? v.base : total;
+  // El turno se mandó desde otro lado (la PC, otro celular, la cola de otra máquina): su pedido está sólo en el transcript.
+  if (corta && v.tanda[0]?.rol !== "user") {
+    const pedido = ms.findLast((m) => m.i >= v.base && m.rol === "user");
+    if (pedido) desde = pedido.i + 1;
+  }
   const previos = pegarResultados(corta ? ms.filter((m) => m.i < desde) : ms, v.resultados);
   const extra: Mensaje[] = cubierto ? [] : v.tanda.map((m) => ({ ...m, i: desde + m.i }));
   if (v.parcial || v.pensando)
@@ -656,7 +666,12 @@ export function correrBase(sid: string, delta: number, total: number) {
  */
 export function confirmar(sid: string, total: number, forzar = false, ms: readonly Mensaje[] = []) {
   const e = estados.get(sid);
-  if (!e || (!e.tanda.length && !Object.keys(e.resultados).length)) return;
+  // Quieto y sin nada suelto: se anota hasta dónde llega, para saber dónde empieza un turno que arranque desde otro lado.
+  if (!e?.ocupado && !e?.tanda.length && !Object.keys(e?.resultados ?? {}).length) {
+    if (!e || e.base !== total || !e.baseSabida) cambiar(sid, (x) => ({ ...x, base: total, baseSabida: true }));
+    return;
+  }
+  if (!e) return;
   if (e.ocupado) {
     const k = e.turno;
     if (!k || (!forzar && total < e.base + k)) return;
