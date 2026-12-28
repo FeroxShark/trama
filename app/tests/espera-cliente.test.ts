@@ -50,7 +50,7 @@ test("avisa a cada uno de los que esperan a la vez", () => {
 
 test("listo no suma a los que te necesitan, pero avisa igual; lo de antes de abrir la ventana no avisa", () => {
   const listo = lider("a", { espera: { motivo: "listo", desde: 10 } });
-  assert.deepEqual(esperan([listo]), []);
+  assert.deepEqual(necesitan([listo]), []);
   assert.deepEqual(porAvisar([listo], new Map(), AFUERA).map((l) => l.id), ["a"]);
   const vieja = lider("a", { espera: { motivo: "pide", desde: Date.now() - 3_600_000 } });
   assert.deepEqual(porAvisar([vieja], new Map(), AFUERA), []);
