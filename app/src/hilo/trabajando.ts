@@ -10,6 +10,7 @@ import type { PasoVivo } from "../../electron/worker-vivo-tipos.ts";
 import type { TareaFondo } from "./fondo-logica.ts";
 import type { Techo } from "./techo-logica.ts";
 import { golpeDe } from "./reacciones-logica.ts";
+import { loQueTrajo } from "./equipo-logica.ts";
 import { TOPE_LARGO, TOPE_RENGLONES, type EstadoTrabajo, type EventoTrabajo, type OpcionTrabajo, type RenglonTrabajo, type Trabajando, type WorkerTrabajo } from "./trabajando-tipos.ts";
 
 // El motor declara los eventos por su cuenta (no puede importar de src/): si se desparejan, esto no compila.
@@ -197,12 +198,14 @@ export type DatosTrabajando = {
 };
 
 function workersDe(techo: DatosTrabajando["techo"], corridas: readonly Hilo[]): WorkerTrabajo[] {
-  const modelos = new Map(corridas.map((h) => [h.id, h.modelo]));
+  const porId = new Map(corridas.map((h) => [h.id, h]));
   const vistos = new Map<string, WorkerTrabajo>();
   for (const f of [...techo.workers, ...techo.cerrados]) {
     if (vistos.has(f.numero)) continue;
     const volvio = f.estado === "termino" || f.estado === "fallo" || f.estado === "falta" || f.estado === "frenado";
-    vistos.set(f.numero, { id: f.id, nombre: ocultarSecretos(f.nombre || f.numero), modelo: modelos.get(f.id) || null, paso: null, volvio, fallo: f.estado === "fallo" });
+    const h = porId.get(f.id);
+    const trajo = volvio ? loQueTrajo(h?.resultado) : null;
+    vistos.set(f.numero, { id: f.id, nombre: ocultarSecretos(f.nombre || f.numero), modelo: h?.modelo || null, paso: null, volvio, fallo: f.estado === "fallo", ...(trajo ? { trajo } : {}), ...(h?.inicio ? { desde: h.inicio } : {}) });
   }
   return [...vistos.values()];
 }

@@ -7,7 +7,7 @@
 // cambia sólo al aparecer, plegarse o tocar «Ver más». Sin foco se frenan las que no terminan (escena-trabaja.css, con
 // `data-sin-foco` de src/barra/latido.ts) y con «reducir movimiento» cada estado aparece terminado y quieto. La lógica sin DOM
 // está en ./logo-trabaja-logica.ts.
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
+import { Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Brain, Check, ChevronDown, ChevronsRight, Eye, Hand, Hourglass, Image, Mic, Pencil, Play, RefreshCw, Search, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
@@ -22,6 +22,8 @@ import { Logo } from "./Logos";
 import { ImagenLocal } from "./Imagenes";
 import { MaquinaDelChat, SidDelChat } from "./maquina-chat";
 import { escenaDeWorker } from "./trabajando";
+import { aPedir, claveAyudante, enOrden, hayEquipo, piezasEquipo, puedeVolar, vivoAun, VUELTA_MS } from "./equipo-logica";
+import { modeloCorto } from "../barra/ficha";
 import { useWorkerVivo } from "./useWorkerVivo";
 import {
   alCambiar,
@@ -595,83 +597,146 @@ function Buscando({ d, m }: { d: Trabajando; m: Medidas }) {
   );
 }
 
-const Otros = ({ n, y, paso }: { n: number; y: number; paso: number }) => (
+const Otros = ({ n, y, paso, texto }: { n: number; y: number; paso: number; texto?: string }) => (
   <p className="lt-pieza lt-otros" style={conVar({ "--t": "0ms", "--y": `${y}px`, "--alto": `${paso}px` })}>
-    {t("trabaja.otros", { n })}
+    {texto ?? t("trabaja.otros", { n })}
   </p>
 );
 
-/** El logo chico de un worker: sale del grande por su hilo, trabaja en la punta y vuelve con lo que encontró. */
-function Hijo({ w, k, de, a }: { w: WorkerTrabajo; k: number; de: Punto; a: Punto }) {
-  const n = useRef<HTMLSpanElement>(null);
-  const volvio = w.volvio || w.fallo;
-  // Si ya había vuelto al aparecer, no viaja.
-  const llego = useRef(volvio);
+/** Los que ya salieron del logo: volver a un chat o a la escena no repite el vuelo. */
+const salieron = new Set<string>();
+
+/** El camino del logo chico entre el grande y su lugar, con su tamaño: un solo `transform`, en arco. */
+function volar(n: HTMLElement, de: Punto, a: Punto, o: { espera: number; vuelta?: boolean }) {
+  const ps = puntosDeCurva(de, a);
+  const cuadros = ps.map((p, k) => {
+    const u = k / (ps.length - 1);
+    return { transform: `translate(${p.x}px,${p.y}px) scale(${Math.round((0.35 + 0.65 * u) * 100) / 100})`, opacity: k ? 1 : 0 };
+  });
+  if (o.vuelta) cuadros.reverse();
+  // Sin `forwards`: al llegar manda el estilo, así el lugar puede cambiar («Ver más») sin volver a volar.
+  return n.animate(cuadros, { duration: VUELO_AYUDANTE_MS, delay: o.espera, fill: "backwards", easing: "ease-in-out" });
+}
+
+const VUELO_AYUDANTE_MS = 620;
+const NEGADO: Keyframe[] = [0, -4, 4, -3, 2, 0].map((x) => ({ transform: `translateX(${x}px)` }));
+
+/** Un ayudante: su logo sale del grande, trabaja en su lugar y vuelve con lo que trajo; el que falla se queda. */
+function Hijo({ w, mov, de, a, vuela, espera }: { w: WorkerTrabajo; mov: Mov; de: Punto; a: Punto; vuela: boolean; espera: number }) {
+  const puesto = useRef<HTMLSpanElement>(null);
+  const viaje = useRef<HTMLSpanElement>(null);
+  const volvio = w.volvio && !w.fallo;
+  const termino = volvio || w.fallo;
+  const [vuelve, setVuelve] = useState(false);
+  const antes = useRef(termino);
   useLayoutEffect(() => {
-    if (!n.current || quieto() || llego.current) return;
-    const an = viajar(n.current, de, a, { espera: 460 + k * 200, queda: true });
+    salieron.add(claveAyudante(w.id));
+    if (!vuela || quieto() || !puesto.current) return;
+    const an = volar(puesto.current, de, a, { espera });
     return () => an.cancel();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [de.x, a.x, a.y]);
+  }, []);
+  // Sólo si se lo ve terminar: el que ya había terminado al aparecer está puesto.
   useLayoutEffect(() => {
-    if (!volvio || llego.current || !n.current || quieto()) return void (llego.current = volvio);
-    llego.current = true;
-    const an = viajar(n.current, de, a, { espera: 0, vuelta: true });
-    return () => an.cancel();
+    if (termino === antes.current) return;
+    antes.current = termino;
+    if (!termino || quieto()) return;
+    if (volvio) setVuelve(true);
+    else puesto.current?.firstElementChild?.animate?.(NEGADO, { duration: 420 });
+  }, [termino, volvio]);
+  useLayoutEffect(() => {
+    if (!vuelve || !viaje.current) return;
+    const an = volar(viaje.current, de, a, { espera: 0, vuelta: true });
+    // El reloj, por si la animación no avisa (ventana oculta): el logo nunca se queda en el aire.
+    const red = window.setTimeout(() => setVuelve(false), VUELO_AYUDANTE_MS);
+    return () => {
+      window.clearTimeout(red);
+      an.cancel();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [volvio]);
+  }, [vuelve]);
+  const lugar = { transform: `translate(${a.x}px,${a.y}px)` };
   return (
-    <span ref={n} className="lt-hijo" aria-hidden="true" style={{ transform: `translate(${a.x}px,${a.y}px)`, opacity: volvio ? 0 : 1 }}>
-      <span>
-        <LogoVivo modelo={w.modelo} mov={volvio ? "quieto" : "piensa"} />
+    <>
+      <span ref={puesto} className="lt-hijo" data-volvio={volvio ? "" : undefined} aria-hidden="true" style={lugar}>
+        <span>
+          <LogoVivo modelo={w.modelo} mov={termino ? "quieto" : mov} />
+        </span>
+        {termino ? <i className="lt-marca" data-fallo={w.fallo ? "" : undefined}>{w.fallo ? <X strokeWidth={3} /> : <Check strokeWidth={3} />}</i> : null}
       </span>
-    </span>
+      {vuelve ? (
+        <span ref={viaje} className="lt-hijo lt-vuelve" aria-hidden="true" style={{ transform: `translate(${de.x}px,${de.y}px) scale(.35)`, opacity: 0 }}>
+          <span>
+            <LogoVivo modelo={w.modelo} mov="quieto" />
+          </span>
+        </span>
+      ) : null}
+    </>
   );
 }
 
-/** En la PC, los hilos con el logo de cada worker en la punta; en el celular, un renglón por worker: su logo, el nombre y cómo va. */
-function Delegando({ d, m }: { d: Trabajando; m: Medidas }) {
-  const { ver: n, otros, paso: renglones } = piezas(d.workers.length, m.filas, m.angosto);
+/** El renglón de un ayudante: su nombre y qué hace; sin pasos, su modelo; al terminar, lo que trajo. */
+function Ayudante({ w, hace, estilo, vuela }: { w: WorkerTrabajo; hace: string | null; estilo: CSSProperties; vuela: boolean }) {
+  const termino = w.volvio || w.fallo;
+  // La frase de la vuelta entra cuando el logo ya llegó; la que ya estaba, de una.
+  const [alAparecer] = useState(termino);
+  const trajo = w.trajo ?? w.paso;
+  const texto = w.fallo ? (trajo ? `${t("trabaja.e.fallo")}: ${trajo}` : t("trabaja.e.fallo")) : w.volvio ? (trajo ?? t("trabaja.e.volvio")) : (hace ?? modeloCorto(w.modelo));
+  return (
+    <div className="lt-pieza lt-ayudante" data-ayudante={w.id} data-volvio={termino ? "" : undefined} data-puesto={vuela ? undefined : ""} data-recien={termino && !alAparecer ? "" : undefined} style={estilo}>
+      <b title={w.nombre}>{w.nombre}</b>
+      {texto ? (
+        <span className="lt-como">
+          {w.fallo ? <X data-fallo="" strokeWidth={2.4} aria-hidden="true" /> : w.volvio ? <Check strokeWidth={2} aria-hidden="true" /> : null}
+          <span key={texto} title={texto}>
+            {texto}
+          </span>
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * El equipo sale del logo: en la PC, un hilo por ayudante con su logo en la punta; en el celular, un renglón por ayudante. Lo que
+ * hace cada uno se pide (`worker:vivo`) sólo para los que están a la vista y siguen vivos; la escena que se está yendo no pide.
+ */
+function Delegando({ d, m, activo, abiertoMs }: { d: Trabajando; m: Medidas; activo: boolean; abiertoMs: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { ver: n, otros, paso: renglones } = piezasEquipo(d.workers.length, m.filas, m.angosto);
   const ws = d.workers.slice(0, n);
+  const vivo = useWorkerVivo(aPedir(ws), null, activo, ref);
+  // Se decide una vez por ayudante, cuando aparece.
+  const vuelos = useRef(new Map<string, { vuela: boolean; espera: number }>());
+  let nuevos = 0;
+  for (const w of ws) {
+    const k = claveAyudante(w.id);
+    if (vuelos.current.has(k)) continue;
+    const vuela = puedeVolar(w, abiertoMs, salieron);
+    vuelos.current.set(k, { vuela, espera: vuela ? Math.min(360, nuevos++ * 130) : 0 });
+  }
   if (!n) return null;
   const paso = renglones * m.lh;
   const ys = alturas(n + (otros ? 1 : 0), paso, m.alto);
   const de = { x: m.tam / 2 + 0.25 * m.px, y: m.alto / 2 };
-  const x1 = puntaDeHilo(m);
+  // En el celular el logo va al principio de su renglón (`--lt-col` y medio logo chico).
+  const x = m.angosto ? m.tam + 1.1875 * m.px : puntaDeHilo(m);
   return (
-    <div className="lt-red">
-      {m.angosto ? null : <Hilos ancho={x1} alto={m.alto} ds={ws.map((_, k) => curva(de, { x: x1, y: ys[k]! }))} />}
-      {ws.map((w, k) => (
-        <div key={w.id} className="lt-pieza" data-volvio={w.volvio || w.fallo ? "" : undefined} style={conVar({ "--t": `${m.angosto ? k * 120 : 700 + k * 200}ms`, "--y": `${ys[k]!}px`, "--alto": `${paso}px` })}>
-          {m.angosto ? (
-            <span className="lt-mini" aria-hidden="true">
-              <LogoVivo modelo={w.modelo} mov="quieto" />
-            </span>
-          ) : null}
-          <b>{w.nombre}</b>
-          {w.fallo || w.volvio || w.paso ? (
-            <span className="lt-como">
-              {w.fallo ? (
-                <>
-                  <X data-fallo="" strokeWidth={2.4} aria-hidden="true" />
-                  <span>{w.paso ? `${t("trabaja.fallo")}: ${w.paso}` : t("trabaja.fallo")}</span>
-                </>
-              ) : w.volvio ? (
-                <>
-                  <Check strokeWidth={2} aria-hidden="true" />
-                  <span>{w.paso ?? t("trabaja.volvio")}</span>
-                </>
-              ) : (
-                <span key={w.paso ?? ""}>{w.paso}</span>
-              )}
-            </span>
-          ) : null}
-        </div>
-      ))}
-      {/* El que volvió deja un punto donde estaba. */}
-      {m.angosto ? null : ws.map((w, k) => (w.volvio || w.fallo ? <i key={`f${w.id}`} className="lt-punto lt-punto-fijo" style={{ ...conVar({ "--t": "560ms" }), transform: `translate(${x1}px,${ys[k]}px)` }} /> : null))}
-      {m.angosto ? null : ws.map((w, k) => <Hijo key={w.id} w={w} k={k} de={de} a={{ x: x1, y: ys[k]! }} />)}
-      {otros ? <Otros n={otros} y={ys[n]!} paso={paso} /> : null}
+    <div className="lt-red" ref={ref} data-equipo="">
+      {m.angosto ? null : <Hilos ancho={x} alto={m.alto} ds={ws.map((_, k) => curva(de, { x, y: ys[k]! }))} />}
+      {ws.map((w, k) => {
+        const v = vivo.vistas.get(w.id)?.paso;
+        const escena = v && !w.volvio && !w.fallo ? escenaDeWorker(v) : null;
+        const vuelo = vuelos.current.get(claveAyudante(w.id))!;
+        const hace = escena ? fraseDe(escena) : w.paso;
+        return (
+          <Fragment key={claveAyudante(w.id)}>
+            <Ayudante w={w} hace={hace} vuela={vuelo.vuela} estilo={conVar({ "--t": `${vuelo.vuela ? vuelo.espera + 420 : 0}ms`, "--y": `${ys[k]!}px`, "--alto": `${paso}px` })} />
+            <Hijo w={w} mov={escena ? movDe(escena.estado) : "quieto"} de={de} a={{ x, y: ys[k]! }} vuela={vuelo.vuela} espera={vuelo.espera} />
+          </Fragment>
+        );
+      })}
+      {otros ? <Otros n={otros} y={ys[n]!} paso={paso} texto={t("trabaja.e.otros", { n: otros })} /> : null}
     </div>
   );
 }
@@ -747,7 +812,7 @@ function tituloDe(d: Trabajando): { verbo: string; resto: string | null } {
 const comandoDe = (d: Trabajando) => (d.estado === "corriendo" ? d.que : null);
 
 /** Lo que va debajo del título en cada estado mientras trabaja. */
-function Escena({ d, m, conFallo = false }: { d: Trabajando; m: Medidas; conFallo?: boolean }) {
+function Escena({ d, m, conFallo = false, activo, abiertoMs }: { d: Trabajando; m: Medidas; conFallo?: boolean; activo: boolean; abiertoMs: number }) {
   switch (d.estado) {
     case "pensando": {
       const texto = juntar(d.renglones);
@@ -791,7 +856,7 @@ function Escena({ d, m, conFallo = false }: { d: Trabajando; m: Medidas; conFall
       );
     }
     case "delegando":
-      return d.workers.length ? <Delegando d={d} m={m} /> : <EnPalabras frase={fraseDe(d)} />;
+      return d.workers.length ? <Delegando d={d} m={m} activo={activo} abiertoMs={abiertoMs} /> : <EnPalabras frase={fraseDe(d)} />;
     case "esperando":
       return <EnPalabras frase={juntar(d.renglones) || (d.dicho ? decir(d.dicho) : t("trabaja.pregunta"))} />;
     default:
@@ -1092,15 +1157,27 @@ const SUAVE: [number, number, number, number] = [0.2, 0, 0, 1];
 const fraseDe = (d: Pick<Trabajando, "estado" | "que" | "dicho">) => (d.dicho ? decir(d.dicho) : [t(VERBO[d.estado]), d.que].filter(Boolean).join(" "));
 
 /**
- * Lo que se dibuja: lo del líder, o, mientras él espera, lo que hace ahora su worker más activo (o su tarea de fondo) con las mismas
- * piezas. Sin nada que leer, queda lo del líder. `activo`: la escena está desplegada; si no, no se pide nada.
+ * Lo que se dibuja: lo del líder; con ayudantes, el equipo en su orden; o, con el líder sin turno y uno solo trabajando (o una
+ * tarea de fondo), lo que hace ahora con las mismas piezas. `activo`: la escena está desplegada; si no, no se pide nada.
  */
 function useConWorkers(datos: Trabajando, activo: boolean, ref: RefObject<Element | null>): Trabajando {
   const sid = useContext(SidDelChat);
   const sigue = datos.estado === "sigue";
-  const corriendo = datos.workers.filter((w) => !w.volvio && !w.fallo);
-  const fondo = sigue && !corriendo.length && datos.fondoSalida && sid ? { id: sid, salida: datos.fondoSalida.salida, comando: datos.fondoSalida.comando } : null;
-  const hayQueVer = sigue ? corriendo.length > 0 || !!fondo : datos.estado === "delegando" && corriendo.length > 0;
+  const corriendo = datos.workers.filter(vivoAun);
+  const varios = sigue && hayEquipo(datos.workers);
+  // Al pasar de dos a uno, el que terminó vuelve al logo y recién después aparece el código del que queda.
+  const [habia, setHabia] = useState(varios);
+  if (varios && !habia) setHabia(true);
+  if (!sigue && habia) setHabia(false);
+  useEffect(() => {
+    if (!habia || varios) return;
+    const espera = window.setTimeout(() => setHabia(false), VUELTA_MS);
+    return () => window.clearTimeout(espera);
+  }, [habia, varios]);
+  const equipo = sigue && (varios || habia);
+  const fondo = sigue && !equipo && !corriendo.length && datos.fondoSalida && sid ? { id: sid, salida: datos.fondoSalida.salida, comando: datos.fondoSalida.comando } : null;
+  const hayQueVer = sigue && !equipo && (corriendo.length > 0 || !!fondo);
+  // Lo de cada uno en el equipo lo pide `Delegando`, sólo para los que están a la vista.
   const vivo = useWorkerVivo(
     corriendo.map((w) => w.id),
     fondo,
@@ -1108,15 +1185,10 @@ function useConWorkers(datos: Trabajando, activo: boolean, ref: RefObject<Elemen
     ref,
   );
   return useMemo(() => {
+    // La misma clave mientras haya equipo: la escena no vuelve a entrar en cada paso del líder.
+    if (equipo) return { ...datos, estado: "delegando", clave: "equipo", que: null, dicho: null, resumen: null, faltan: true, workers: enOrden(datos.workers) };
+    if (datos.estado === "delegando" && datos.workers.length) return { ...datos, clave: "equipo", workers: enOrden(datos.workers) };
     if (!hayQueVer) return datos;
-    if (!sigue)
-      return {
-        ...datos,
-        workers: datos.workers.map((w) => {
-          const v = vivo.vistas.get(w.id);
-          return v?.paso && !w.volvio && !w.fallo ? { ...w, paso: fraseDe(escenaDeWorker(v.paso)) } : w;
-        }),
-      };
     // Plegada no se pide nada y queda el renglón; desplegada y sin nada que leer, lo de siempre.
     if (activo && vivo.leido && !vivo.elegido) return datos;
     const id = vivo.elegido?.id;
@@ -1132,7 +1204,7 @@ function useConWorkers(datos: Trabajando, activo: boolean, ref: RefObject<Elemen
       pendientes: datos.pendientes,
       vivo: { id: w?.id ?? null, nombre: w?.nombre ?? datos.fondoSalida?.que ?? "", modelo: w?.modelo ?? null },
     };
-  }, [datos, vivo, activo, hayQueVer]);
+  }, [datos, vivo, activo, hayQueVer, equipo]);
 }
 
 function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alElegirOpcion, alAbrirWorker, alDetalle, detalleAbierto = false, recogida = false, senales = null, nivel, seccion }: Props & { seccion: RefObject<HTMLElement | null> }) {
@@ -1155,6 +1227,8 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   const fija = conTeclado || recogida;
   // En «Falta N» plegada a mano (el post) no se cambia por la escena del worker: queda su renglón.
   const enPost = delLider.estado === "sigue" && (fija || plegadoPost);
+  // Los ayudantes que ya estaban al abrir el chat aparecen puestos.
+  const [abiertoMs] = useState(() => (delLider.workers.forEach((w) => salieron.add(claveAyudante(w.id))), Date.now()));
   const conWorkers = useConWorkers(delLider, !elegida && !fija && !plegadoPost, seccion);
   const datos = enPost ? delLider : conWorkers;
   const [cola, setCola] = useState(() => colaInicial(datos, performance.now()));
@@ -1176,14 +1250,15 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   );
   const plegada = elegida || fija;
   // La escena de un worker y los estados de después del turno no reaccionan.
-  const oye = post || d.vivo ? null : senales;
+  const oye = post || d.vivo || d.faltan ? null : senales;
   useUmbrales(oye?.novedad ?? 0);
   const golpe = delLider.golpe ?? null;
   const rea = oye ? reaccion(d.estado, golpe, oye, Date.now()) : SIN_REACCION;
   const mira = rea.nota?.tipo === "escucha";
   const todas = filasDe(talle, abierto, entran);
-  // El renglón de la reacción sale de la escena: el panel mide lo mismo.
-  const filas = rea.nota && !plegada ? todas - 1 : todas;
+  // El renglón de la reacción sale de la escena: el panel mide lo mismo. Con el equipo va en el título, que nadie quede afuera.
+  const equipo = d.estado === "delegando" && d.workers.length > 0;
+  const filas = rea.nota && !plegada && !equipo ? todas - 1 : todas;
   const m: Medidas = { angosto, px, lh, tam: talle.logo * px, filas, alto: filas * lh };
 
   const sePliega = !fija;
@@ -1378,11 +1453,11 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   const pliegue = { duration: quieta ? 0 : PLIEGUE_S, ease: SUAVE };
   const trabajando = fase === "fuera" || fase === "despide";
   const cara: Cara = !trabajando ? null : mira ? "ojo" : caraDe(d);
-  const tituloVivo = d.vivo ? tituloSigueDe(d) : null;
+  const tituloVivo = d.vivo || d.faltan ? tituloSigueDe(d) : null;
   const nota = rea.nota ? textoNota(rea.nota) : null;
   const paso = fraseDe(d);
   // Plegada no hay renglón de abajo: la reacción va en el del título.
-  const enTitulo = plegada && nota ? nota : null;
+  const enTitulo = (plegada || equipo) && nota ? nota : null;
   const dicho = tituloVivo ?? (rea.titulo ? t(`trabaja.r.${rea.titulo}`) : [t(VERBO[d.estado]), d.que].filter(Boolean).join(" "));
   const titulos = enTitulo ? (
     <div className="lt-tit" aria-hidden="true">
@@ -1410,7 +1485,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   );
   const estilo = conVar({ "--lt-cab": `${talle.cab}rem`, "--lt-lh": `${talle.lh}rem`, "--lt-tam": `${talle.logo}rem`, "--lt-filas": todas });
   return (
-    <div className="lt" ref={raiz} style={estilo} data-estado={d.estado} data-fase={fase} data-abierto={abierto ? "" : undefined} data-plegada={plegada ? "" : undefined} data-vivo={d.vivo ? "" : undefined} data-nota={nota && !plegada ? "" : undefined} data-reaccion={rea.titulo ?? undefined} data-mira={mira ? "" : undefined}>
+    <div className="lt" ref={raiz} style={estilo} data-estado={d.estado} data-fase={fase} data-abierto={abierto ? "" : undefined} data-plegada={plegada ? "" : undefined} data-vivo={d.vivo ? "" : undefined} data-nota={nota && !plegada && !equipo ? "" : undefined} data-reaccion={rea.titulo ?? undefined} data-mira={mira ? "" : undefined}>
       <span className="lt-oculto" role="status">
         {nota ? `${dicho}. ${nota.titulo}: ${nota.detalle}` : dicho}
       </span>
@@ -1477,10 +1552,10 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
             <div className="lt-cuerpo" ref={cuerpo}>
               {escenas.map((e) => (
                 <div key={claveEscena(e)} className="lt-sw" data-estado={e.estado} data-sale={e !== d ? "" : undefined} inert={e !== d}>
-                  <Escena d={e} m={m} conFallo={rea.nota?.tipo === "fallo"} />
+                  <Escena d={e} m={m} conFallo={rea.nota?.tipo === "fallo"} activo={e === d} abiertoMs={abiertoMs} />
                 </div>
               ))}
-              {nota
+              {nota && !equipo
                 ? (() => {
                     const I = iconoNota(rea.nota!);
                     return (
@@ -1504,7 +1579,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
               <span className="lt-as-caja">
                 <span ref={reacciona} className="lt-reacciona">
                   <span ref={voz} className="lt-voz">
-                    <LogoVivo modelo={modelo} mov={trabajando && !mira && rea.titulo !== "trabado" ? movDe(d.estado) : "quieto"} />
+                    <LogoVivo modelo={modelo} mov={trabajando && !mira && !d.faltan && rea.titulo !== "trabado" ? movDe(d.estado) : "quieto"} />
                     <CaraDelLogo cara={cara} />
                   </span>
                 </span>

@@ -6460,6 +6460,11 @@ export const es: { [K in keyof typeof en]: string } = {
   "trabaja.r.terminal": "si lo mandás, va cuando pare la terminal",
   "trabaja.r.trabada": "si lo mandás, espera: hay uno sin salir",
   "trabaja.r.rapido": "va rápido",
+
+  // El equipo que sale del logo (hilo/equipo-logica.ts).
+  "trabaja.e.volvio": "Volvió",
+  "trabaja.e.fallo": "Falló",
+  "trabaja.e.otros": "y {n} más",
   "trabaja.region": "Lo que hace ahora",
   "trabaja.abrirWorker": "Abrir el chat de {nombre}",
   "trabaja.ahora": "Qué está haciendo: {que}",

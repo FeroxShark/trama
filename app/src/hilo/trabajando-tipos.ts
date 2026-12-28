@@ -7,7 +7,18 @@ export type EstadoTrabajo = "pensando" | "leyendo" | "escribiendo" | "corriendo"
 /** Un renglón de la escena: igual, sacado, agregado, o de la salida de un comando (bien, mal o neutro). */
 export type RenglonTrabajo = { k: "igual" | "menos" | "mas" | "bien" | "mal" | "salida"; texto: string };
 
-export type WorkerTrabajo = { id: string; nombre: string; modelo: string | null; paso: string | null; volvio: boolean; fallo: boolean };
+export type WorkerTrabajo = {
+  id: string;
+  nombre: string;
+  modelo: string | null;
+  paso: string | null;
+  volvio: boolean;
+  fallo: boolean;
+  /** Al terminar: la frase de lo que trajo (equipo-logica.ts, `loQueTrajo`). */
+  trajo?: string;
+  /** Cuándo arrancó (epoch s), si se sabe: el que ya estaba al abrir el chat no sale volando. */
+  desde?: number;
+};
 
 /** Una opción real de una pregunta (nunca inventada). */
 export type OpcionTrabajo = { id: string; texto: string; recomendada?: boolean };
@@ -51,6 +62,8 @@ export type Trabajando = {
   pendientes?: number;
   /** En `sigue` sin workers: la tarea de fondo cuya salida se puede mostrar (dónde escribe y su comando, para el tapado). */
   fondoSalida?: { salida: string; comando: string | null; que: string } | null;
+  /** El líder ya cerró su turno y lo que se ve es el equipo: el título sigue siendo «Falta N, sigo solo». */
+  faltan?: boolean;
   /** La escena es la de lo que hace ahora otro (un worker o una tarea de fondo) mientras el líder espera: de quién. `id` en null,
    *  no tiene chat que abrir. */
   vivo?: { id: string | null; nombre: string; modelo: string | null } | null;

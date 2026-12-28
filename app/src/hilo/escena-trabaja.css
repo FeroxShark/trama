@@ -1028,11 +1028,37 @@ div.lt-pieza > .lt-como > span {
   color: var(--inactivo);
   font-size: var(--letra-4);
 }
-.lt-mini {
-  position: relative;
-  width: 0.875rem;
-  height: 0.875rem;
-  flex: none;
+/* El equipo: el que ya estaba no entra; la frase de la vuelta espera al logo. */
+.lt-ayudante[data-puesto] {
+  animation: none;
+}
+div.lt-ayudante[data-recien] > .lt-como > * {
+  animation: lt-entra 0.26s 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* El que volvió deja su silueta y la marca; el que falló se queda entero. */
+.lt-hijo[data-volvio] > span {
+  opacity: 0.35;
+}
+.lt-marca {
+  position: absolute;
+  top: 0.125rem;
+  left: 0.125rem;
+  display: flex;
+  width: 0.75rem;
+  height: 0.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--ok);
+  color: var(--sup-1);
+  animation: lt-aparece 0.2s both;
+}
+.lt-marca[data-fallo] {
+  background: var(--critico);
+}
+.lt-marca svg {
+  width: 0.5rem;
+  height: 0.5rem;
 }
 
 /* ---------- pensar, mirar, preguntar, terminar ---------- */
@@ -1530,6 +1556,22 @@ div.lt-pieza > .lt-como > span {
     align-items: center;
     justify-content: flex-start;
     gap: var(--esp-2);
+  }
+  /* El logo de cada ayudante va al principio de su renglón. */
+  .lt-ayudante {
+    padding-left: 1.375rem;
+  }
+  .lt-hijo > span {
+    top: -0.4375rem;
+    left: -0.4375rem;
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+  .lt-marca {
+    top: 0;
+    left: 0;
+    width: 0.625rem;
+    height: 0.625rem;
   }
   .lt-pieza b {
     flex: 0 1 auto;

@@ -406,6 +406,8 @@ async function probarVivo(vista, idioma) {
       window.__workerVivo = (x) => (window.__pedidas++, typeof x === "string" ? (window.__vistas[x] ?? null) : (window.__vistas.fondo ?? null));
     });
     ok((await en(() => window.__pedidas)) === 0, `${q} mientras el líder trabaja no se le pide nada a ningún worker`);
+    // Con un solo worker trabajando se ve su código; con dos, el equipo (`probarEquipo`).
+    const uno = f.workers.slice(0, 1);
     const sigue = (workers, mas = {}) => a.poner("sigue", { con: { workers, pendientes: 4, que: null, tareas: undefined, ...mas } });
     const dar = (id, x) => en((id, x) => (window.__vistas[id] = x), id, x);
     const esta = (estado, que) => a.hasta(que ?? estado, (e) => document.querySelector(`.lt[data-vivo][data-estado="${e}"] .lt-cuerpo > .lt-sw:not([data-sale])`) !== null, estado);
@@ -419,7 +421,7 @@ async function probarVivo(vista, idioma) {
       }));
 
     await dar(W1, f.escribe(10));
-    await sigue(f.workers);
+    await sigue(uno);
     await esta("escribiendo");
     await a.asentado();
     let m = await en(() => window.__medir());
@@ -452,12 +454,8 @@ async function probarVivo(vista, idioma) {
     ok(true, `${q} se ve la imagen que mira`);
     await nombre("vivo-mira");
 
-    await dar(W2, f.otro(50));
-    await a.hasta("el otro worker", (n) => document.querySelector(".lt-quien-n")?.textContent === n, f.workers[1].nombre);
-    await a.asentado();
-    ok((await en(() => window.__medir())).escena === trabajando.escena, `${q} pasa al otro worker cuando hace algo nuevo, sin cambiar de alto`);
     await a.tocar("button[data-lt-worker]");
-    ok((await en(() => window.__abrio)) === W2, `${q} tocar su nombre abre su chat`);
+    ok((await en(() => window.__abrio)) === W1, `${q} tocar su nombre abre su chat`);
 
     // Con la escena fuera de la vista o plegada no se pide nada.
     const pedidasEn = async (ms) => {
@@ -487,7 +485,7 @@ async function probarVivo(vista, idioma) {
     ok((await en(() => document.querySelector("button[data-lt-worker]"))) === false || true, `${q} sin workers se ve la salida de la tarea de fondo`);
     await nombre("vivo-fondo");
     await en(() => (window.__vistas = {}));
-    await sigue(f.workers);
+    await sigue(uno);
     await a.hasta("lo de siempre", () => document.querySelector(".lt-post") && !document.querySelector(".lt[data-vivo]"));
     ok(true, `${q} sin nada que leer queda como antes`);
 
@@ -520,7 +518,7 @@ async function probarVivo(vista, idioma) {
       await a.hasta("la escena", () => document.querySelector(".lt-panel"));
       await en(() => ((window.__vistas = {}), (window.__workerVivo = (x) => window.__vistas[x] ?? null)));
       await dar(W1, f.escribe(80));
-      await sigue(f.workers);
+      await sigue(uno);
       await esta("escribiendo");
       const cuadros = path.join(carpetaTemporal("trama-gif-"), "c");
       mkdirSync(cuadros);
@@ -535,6 +533,190 @@ async function probarVivo(vista, idioma) {
       }
       execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(n / 11), "-i", path.join(cuadros, "%04d.png"), "-vf", "crop=iw:ih*0.34:0:ih*0.66,scale=412:-1:flags=lanczos,fps=10,split[a][b];[a]palettegen[p];[b][p]paletteuse", path.join(fotos, "celu-vivo.gif")]);
     }
+  } finally {
+    await a.cerrar();
+  }
+}
+
+// --- El equipo que sale del logo (equipo-logica.ts): 1, 3 y 8 ayudantes, sus vuelos y a quién se le pide `worker:vivo` ---
+const AYUDANTES = {
+  es: ["Escribir el dictado", "Revisar los textos", "Probar en el celular", "Cola de avisos", "Fotos del tablero", "Copias de seguridad", "Botón de enviar", "Textos de ajustes"],
+  en: ["Write the dictation", "Check the wording", "Test on the phone", "Notice queue", "Board photos", "Backups", "Send button", "Settings wording"],
+};
+const HACEN = {
+  es: ["Correr las pruebas del dictado", "Leer los textos", "Probar en el celular"],
+  en: ["Run the dictation tests", "Read the wording", "Test on the phone"],
+};
+const MODELOS = ["claude-opus-5-6", "gemini-4-argon", "codex:gpt-6.3-astra"];
+const TRAJO = { es: "Listo: el dictado anda", en: "Done: dictation works" };
+const ayudante = (idioma, i, mas = {}) => ({ id: `20261228-10000${i}-${100 + i}`, nombre: AYUDANTES[idioma][i], modelo: MODELOS[i % 3], paso: null, volvio: false, fallo: false, ...mas });
+
+async function probarEquipo(vista, idioma) {
+  const v = { ...VISTAS[vista], ...(process.env.ESCALA ? { escala: Number(process.env.ESCALA) } : {}) };
+  const celu = vista === "celu";
+  const q = `${vista}, equipo, ${idioma}:`;
+  const es = idioma === "es";
+  const a = await abrir(idioma);
+  const { en } = a;
+  const nombre = (n) => fotos && a.foto(`${vista}-${idioma}-${n}`);
+  const equipo = (n, desde = () => Math.floor(Date.now() / 1000)) => Array.from({ length: n }, (_, i) => ayudante(idioma, i, { desde: desde() }));
+  const delegando = (workers) => a.poner("delegando", { con: { workers } });
+  const sigue = (workers) => a.poner("sigue", { con: { workers, pendientes: workers.filter((w) => !w.volvio && !w.fallo).length, que: null, tareas: undefined } });
+  const filas = () =>
+    en(() =>
+      [...document.querySelectorAll(".lt-cuerpo > .lt-sw:not([data-sale]) .lt-ayudante")].map((n) => ({ nombre: n.querySelector("b").textContent, hace: n.querySelector(".lt-como")?.textContent ?? "", icono: !!n.querySelector(".lt-como svg") })),
+    );
+  const otros = () => en(() => document.querySelector(".lt-cuerpo > .lt-sw:not([data-sale]) .lt-otros")?.textContent ?? null);
+  /** Las llamadas a `worker:vivo` de los próximos `ms`, por worker. */
+  const pedidas = async (ms = 2700) => {
+    await espera(1300);
+    await en(() => (window.__pedidas = []));
+    await espera(ms);
+    return [...new Set(await en(() => window.__pedidas))].sort();
+  };
+  const volando = () => en(() => document.querySelector(".lt-panel").getAnimations({ subtree: true }).filter((x) => x.effect?.target?.classList?.contains("lt-hijo") && x.playState === "running").length);
+  /** Carga el chat trabajando, sin ayudantes, y deja puesto el que contesta `worker:vivo`. */
+  const empezar = async () => {
+    await a.cargar("pensando");
+    await a.hasta("el logo afuera", () => document.querySelector('.lt[data-fase="fuera"]'));
+    await a.asentado();
+    await en((hacen) => {
+      window.__pedidas = [];
+      window.__workerVivo = (id) => {
+        window.__pedidas.push(id);
+        const i = Number(id.split("-")[1]) % 10;
+        // El cuarto no tiene pasos: queda su nombre y su modelo.
+        if (i === 3) return { id, sello: "0", t: 1, paso: null };
+        return { id, sello: "1", t: 1, paso: { id: `p${i}`, nombre: "Bash", detalle: "npm test", entrada: { command: "npm test", description: hacen[i % 3] }, resultado: null, evento: null } };
+      };
+    }, HACEN[idioma]);
+  };
+  try {
+    await a.medida(v.tam, v.escala, celu);
+    await a.quieto(false);
+    for (const n of [1, 3, 8]) {
+      await empezar();
+      const base = await en(() => window.__medir());
+      const ws = equipo(n);
+      await delegando(ws);
+      await a.hasta("el equipo", () => document.querySelector("[data-equipo] .lt-hijo"));
+      const vuelos = await volando();
+      await a.hasta("en qué anda", (t) => document.querySelector("[data-equipo]").textContent.includes(t), HACEN[idioma][0]);
+      await espera(1100);
+      const ve = n === 8 ? 2 : n;
+      const f = await filas();
+      ok(vuelos === ve, `${q} con ${n}, sale volando del logo cada uno que se ve (${vuelos})`);
+      ok((await volando()) === 0, `${q} con ${n}, el vuelo termina`);
+      ok(f.length === ve && f.every((x, i) => x.nombre === ws[i].nombre && x.hace.includes(HACEN[idioma][i % 3])), `${q} con ${n}, se ve quién hace qué: ${f.map((x) => `${x.nombre} → ${x.hace}`).join(" / ")}`);
+      ok((await otros()) === (n === 8 ? (es ? "y 6 más" : "and 6 more") : null), `${q} con ${n}, los que no entran se cuentan (${await otros()})`);
+      const p = await pedidas();
+      ok(p.join() === ws.slice(0, ve).map((w) => w.id).join(), `${q} con ${n}, worker:vivo sólo para los ${ve} a la vista (${p.length})`);
+      const m = await en(() => window.__medir());
+      ok(m.escena === base.escena && m.caja === base.caja && !(await en(() => document.documentElement.scrollWidth > innerWidth)), `${q} con ${n}, mismo alto (${m.escena} px), la caja quieta y nada se sale`);
+      await nombre(`equipo-${n}`);
+    }
+
+    // Abierta, los ocho; el que no tiene pasos dice su modelo.
+    await a.tocar("[data-lt-mas]");
+    await a.hasta("los ocho", () => document.querySelectorAll("[data-equipo] .lt-ayudante").length === 8);
+    await a.asentado();
+    const todos = await pedidas();
+    ok(todos.length === 8, `${q} con «Ver más» se piden los 8 que se ven (${todos.length})`);
+    const cuarto = (await filas())[3];
+    ok(cuarto.hace === "Opus 5.6", `${q} sin pasos, su nombre y su modelo («${cuarto.hace}»)`);
+    await nombre("equipo-8-abierto");
+
+    // Plegada o fuera de la vista, ni una llamada.
+    await en(() => (document.querySelector(".compo").style.display = "none"));
+    ok((await pedidas()).length === 0, `${q} con el chat fuera de la vista no se llama a worker:vivo`);
+    await en(() => (document.querySelector(".compo").style.display = ""));
+    await a.tocar('[data-lt-plegar][aria-expanded="true"]');
+    await a.asentado();
+    ok((await pedidas()).length === 0, `${q} plegada no se llama a worker:vivo`);
+    await a.tocar('[data-lt-plegar][aria-expanded="false"]');
+    await a.hasta("desplegada", () => document.querySelector("[data-equipo]"));
+
+    // Volver al chat: los que ya estaban aparecen puestos, sin vuelo.
+    await empezar();
+    const ws = equipo(3);
+    await delegando(ws);
+    await a.hasta("el equipo", () => document.querySelector("[data-equipo]"));
+    await espera(1100);
+    await a.poner(null);
+    await a.hasta("sin escena", () => !document.querySelector(".lt-panel"));
+    await delegando(ws);
+    await a.hasta("el equipo otra vez", () => document.querySelector("[data-equipo] .lt-hijo"));
+    ok((await volando()) === 0, `${q} volver al chat no repite los vuelos`);
+
+    // Con el líder sin turno: «Faltan 3», el equipo; vuelve uno, falla otro.
+    await empezar();
+    const base = await en(() => window.__medir());
+    const tres = equipo(3);
+    await sigue(tres);
+    await a.hasta("el equipo sin turno", () => document.querySelector("[data-equipo] .lt-hijo"));
+    await a.hasta("en qué anda", (t) => document.querySelector("[data-equipo]").textContent.includes(t), HACEN[idioma][0]);
+    await espera(1100);
+    const titulo = () => en(() => document.querySelector(".lt-cab .lt-tit").textContent);
+    ok(/3/.test(await titulo()), `${q} sin turno, el equipo con su título («${await titulo()}»)`);
+    await nombre("equipo-falta-3");
+    const volvio = [{ ...tres[0], volvio: true, trajo: TRAJO[idioma] }, tres[1], tres[2]];
+    await sigue(volvio);
+    await a.hasta("vuelve al logo", () => document.querySelector("[data-equipo] .lt-vuelve"));
+    await espera(1100);
+    let f = await filas();
+    ok(f[0].hace === TRAJO[idioma] && f[0].icono, `${q} el que termina deja lo que trajo, con ícono («${f[0].hace}»)`);
+    await nombre("equipo-vuelve");
+    // De dos a uno: el que termina vuelve y recién después va el código del que queda.
+    const uno = [volvio[0], { ...tres[1], volvio: true, fallo: true }, tres[2]];
+    await en(() => window.__grabar());
+    await sigue(uno);
+    await espera(400);
+    f = await filas();
+    ok(f.length === 3 && /(Falló|Failed)/.test(f[1].hace) && f[1].icono, `${q} el que falla se queda, con palabra e ícono («${f[1]?.hace}»)`);
+    await nombre("equipo-falla");
+    await a.hasta("el código del que queda", () => document.querySelector(".lt[data-vivo]"));
+    await a.asentado();
+    const cuadros = await en(() => window.__cortar());
+    ok(new Set(cuadros.map((c) => c.escena)).size === 1 && cuadros[0].escena === base.escena && new Set(cuadros.map((c) => c.caja)).size === 1, `${q} de dos a uno, el alto no cambia en ${cuadros.length} cuadros`);
+
+    // Sin frase, «Volvió».
+    await empezar();
+    const dos = equipo(2);
+    await delegando(dos);
+    await a.hasta("el equipo", () => document.querySelector("[data-equipo]"));
+    await delegando([{ ...dos[0], volvio: true }, dos[1]]);
+    await a.hasta("volvió", (t) => document.querySelector("[data-equipo] .lt-ayudante .lt-como")?.textContent === t, es ? "Volvió" : "Back");
+    ok(true, `${q} sin resultado, «${es ? "Volvió" : "Back"}»`);
+
+    // Quieto con «reducir movimiento».
+    await a.quieto(true);
+    await empezar();
+    await delegando(equipo(3));
+    await a.hasta("el equipo", () => document.querySelector("[data-equipo] .lt-hijo"));
+    ok((await volando()) === 0 && (await en(() => document.querySelector(".lt-panel").getAnimations({ subtree: true }).filter((x) => x.playState === "running").length)) === 0, `${q} con «reducir movimiento» aparecen puestos y nada se mueve`);
+    await a.quieto(false);
+
+    // El recorrido en movimiento, para el GIF.
+    if (fotos && es) {
+      await empezar();
+      const cuadros = path.join(carpetaTemporal("trama-gif-"), "c");
+      mkdirSync(cuadros);
+      const tres = equipo(3);
+      const pasosGif = [
+        [1, () => delegando(tres)],
+        [4.5, () => delegando([{ ...tres[0], volvio: true, trajo: TRAJO.es }, tres[1], tres[2]])],
+        [7, () => delegando([{ ...tres[0], volvio: true, trajo: TRAJO.es }, { ...tres[1], volvio: true, trajo: "3 frases más claras" }, { ...tres[2], volvio: true, fallo: true, trajo: "el celu no contestó" }])],
+      ];
+      const inicio = Date.now();
+      let n = 0;
+      while (Date.now() - inicio < 9500) {
+        if (pasosGif.length && (Date.now() - inicio) / 1000 > pasosGif[0][0]) await pasosGif.shift()[1]();
+        await a.foto(path.join(cuadros, String(n++).padStart(4, "0")));
+      }
+      execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(n / 9.5), "-i", path.join(cuadros, "%04d.png"), "-vf", `crop=iw:ih*${celu ? 0.3 : 0.4}:0:ih*${celu ? 0.7 : 0.6},scale=${celu ? 412 : 900}:-1:flags=lanczos,fps=12,split[a][b];[a]palettegen[p];[b][p]paletteuse`, path.join(fotos, `${vista}-equipo.gif`)]);
+    }
+  } catch (e) {
+    ok(false, `${q} ${e.stack?.split("\n").slice(0, 3).join(" ")}`);
   } finally {
     await a.cerrar();
   }
@@ -713,8 +895,9 @@ async function probarVida(vista, idioma) {
 
 const vistas = process.env.VISTA ? [process.env.VISTA] : Object.keys(VISTAS);
 for (const vista of vistas)
-  for (const combo of process.env.COMBO ? [process.env.COMBO] : ["solo", "junto", "vivo", "vida"]) {
-    if (combo === "vida") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarVida(vista, idioma);
+  for (const combo of process.env.COMBO ? [process.env.COMBO] : ["solo", "junto", "vivo", "equipo", "vida"]) {
+    if (combo === "equipo") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarEquipo(vista, idioma);
+    else if (combo === "vida") for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarVida(vista, idioma);
     else if (combo !== "vivo") await probar(vista, combo);
     else for (const idioma of fotos ? ["es", "en"] : ["es"]) await probarVivo(vista, idioma);
   }

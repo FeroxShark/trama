@@ -6474,6 +6474,11 @@ export const en = {
   "trabaja.r.terminal": "send it and it goes after the terminal",
   "trabaja.r.trabada": "send it and it waits: one hasn't gone out",
   "trabaja.r.rapido": "going fast",
+
+  // El equipo que sale del logo (hilo/equipo-logica.ts).
+  "trabaja.e.volvio": "Back",
+  "trabaja.e.fallo": "Failed",
+  "trabaja.e.otros": "and {n} more",
   "trabaja.region": "What it's doing now",
   "trabaja.abrirWorker": "Open {nombre}'s chat",
   "trabaja.ahora": "What it's doing: {que}",
