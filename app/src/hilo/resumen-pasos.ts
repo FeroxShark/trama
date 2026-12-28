@@ -51,6 +51,15 @@ export function contar(usos: Uso[]): Conteo {
   return c;
 }
 
+/** Como `resumenPasos`, con las skills aparte («cargó una skill») en vez de contarlas como «otras». */
+export function resumenConSkills(usos: Uso[]): string {
+  const otros = usos.filter((u) => u.nombre !== "Skill");
+  const n = usos.length - otros.length;
+  const skills = n === 0 ? "" : n === 1 ? t("resumen.skill1") : t("resumen.skills", { n });
+  const s = [resumenPasos(otros), skills].filter(Boolean).join(", ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
 /** El resumen en palabras, o "" si no hubo ninguna llamada. */
 export function resumenPasos(usos: Uso[]): string {
   const c = contar(usos);

@@ -6676,4 +6676,18 @@ export const en = {
   "recorrido.fallo": "Your message didn't reach {chat}.",
   "recorrido.solaNombre": "Open “What happened” on start",
   "recorrido.solaQue": "On the computer, when there's something new and you have no chat open and nothing typed. On the phone it never opens by itself.",
+  // El hilo de pasos de un turno (src/hilo/HiloPasos.tsx).
+  "pasos.uno": "1 step",
+  "pasos.n": "{n} steps",
+  "pasos.en": "{p} in {d}",
+  "pasos.antes": "{p} earlier",
+  "pasos.verlos": "tap to see all",
+  "pasos.menos": "show only the latest",
+  "pasos.nuevos1": "1 new step",
+  "pasos.nuevos": "{n} new steps",
+  "pasos.termino": "Finished",
+  "pasos.fallo": "Failed",
+  "pasos.fallaron1": "1 failed",
+  "pasos.fallaron": "{n} failed",
+  "pasos.lista": "Steps of this turn",
 } as const;

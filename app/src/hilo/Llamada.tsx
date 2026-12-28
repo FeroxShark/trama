@@ -79,10 +79,10 @@ export const estadoLlamada = (todos: Uso[], vivo: boolean): "corriendo" | "ok" |
   todos.some((x) => x.det?.resultado?.error) ? "error" : todos.every((x) => x.det?.resultado) ? "ok" : vivo ? "corriendo" : null;
 
 /** Una línea por grupo de llamadas iguales y seguidas. `estado`: el turno es de un motor que deja ver su trabajo (`vivo`: sigue corriendo). */
-export const Llamada = memo(function Llamada({ g, estado }: { g: Grupo; estado?: "vivo" | "fin" }) {
+export const Llamada = memo(function Llamada({ g, estado, abiertaDeEntrada = false }: { g: Grupo; estado?: "vivo" | "fin"; abiertaDeEntrada?: boolean }) {
   useIdioma();
   const { uso: u, todos } = g;
-  const [abierta, setAbierta] = useState(() => abiertaAlMontar(u));
+  const [abierta, setAbierta] = useState(() => abiertaDeEntrada || abiertaAlMontar(u));
   // Una llamada Agent de un líder: lo que gastó el subagente que lanzó (si ya se leyó su transcript), por el `tool_use_id`.
   const gastos = useContext(GastoSubagentesCtx);
   const gasto = (u.nombre === "Agent" || u.nombre === "Task") && todos.length === 1 && u.det?.id ? (gastos?.porLlamada.get(u.det.id) ?? null) : null;

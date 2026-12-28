@@ -111,18 +111,19 @@ test("turno que sólo corre herramientas y pregunta: durante el turno y al recar
   enviado(sid, "Tengo un problema con Tailscale en el celular", 0);
   emitir({ sid, e: { tipo: "estado", ocupado: true, vivo: true } });
 
-  // 9 comandos sin texto intermedio: todavía sin preguntar, el chat ya muestra «Ran 9 commands» (nunca queda vacío).
+  // 9 comandos sin texto intermedio: todavía sin preguntar, el chat ya muestra el hilo, con los últimos 4 y «5 steps earlier» (nunca queda vacío).
   const cmds = Array.from({ length: 9 }, (_, k) => ({ nombre: "Bash", entrada: { command: `cmd-${k}` }, id: `b${k}` }));
   emitir({ sid, e: { tipo: "mensaje", mid: "m1", texto: "", herramientas: cmds.map((c) => `Bash: ${c.entrada.command}`), modelo: "claude-opus-5-5", det: cmds } });
   for (const c of cmds) emitir({ sid, e: { tipo: "resultado", id: c.id, texto: "ok", error: false } });
   const antesDePreguntar = pintarTurno(mensajesVistos(pag, enCurso(sid)), true);
-  assert.match(antesDePreguntar, /Ran 9 commands/);
+  assert.match(antesDePreguntar, /5 steps earlier/);
+  assert.equal((antesDePreguntar.match(/class="hp-paso"/g) ?? []).length, 4);
 
   // Llama a AskUserQuestion (abierta): no suma a «Ran 9 commands» ni aparece todavía duplicada en el hilo.
   emitir({ sid, e: { tipo: "mensaje", mid: "m2", texto: "", herramientas: ["AskUserQuestion"], modelo: "claude-opus-5-5", det: [{ nombre: "AskUserQuestion", entrada: { questions: QS }, id: "tq1" }] } });
   emitir({ sid, e: { tipo: "permiso", id: "p1", herramienta: "AskUserQuestion", detalle: null, plan: null, preguntas: QS, tool_use_id: "tq1" } });
   const abierta = pintarTurno(mensajesVistos(pag, enCurso(sid)), true);
-  assert.match(abierta, /Ran 9 commands/);
+  assert.match(abierta, /5 steps earlier/);
   assert.doesNotMatch(abierta, /used 1 more tool|data-pregunta-hilo/);
 
   // El dueño contesta la 1ª con texto libre y la 2ª eligiendo dos opciones: queda en el hilo AL INSTANTE, durante el turno.

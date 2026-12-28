@@ -6662,4 +6662,18 @@ export const es: { [K in keyof typeof en]: string } = {
   "recorrido.fallo": "No le llegó tu mensaje a {chat}.",
   "recorrido.solaNombre": "Abrir «Lo que pasó» al entrar",
   "recorrido.solaQue": "En la computadora, si hay algo nuevo y no tenés un chat abierto ni algo escrito. En el celular nunca se abre solo.",
+  // El hilo de pasos de un turno (src/hilo/HiloPasos.tsx).
+  "pasos.uno": "1 paso",
+  "pasos.n": "{n} pasos",
+  "pasos.en": "{p} en {d}",
+  "pasos.antes": "{p} antes",
+  "pasos.verlos": "tocá para ver todos",
+  "pasos.menos": "ver sólo los últimos",
+  "pasos.nuevos1": "1 paso nuevo",
+  "pasos.nuevos": "{n} pasos nuevos",
+  "pasos.termino": "Terminó",
+  "pasos.fallo": "Falló",
+  "pasos.fallaron1": "1 falló",
+  "pasos.fallaron": "{n} fallaron",
+  "pasos.lista": "Pasos del turno",
 };

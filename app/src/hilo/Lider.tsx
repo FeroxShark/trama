@@ -229,7 +229,7 @@ const NO_TRAE: Record<Exclude<MotivoTraer, "trabajando">, "lider.noTraer" | "lid
 };
 
 /** Captura `lider-trabaja`: usa los datos inventados de `TrabajaMuestra`; el resto de los chats conecta la escena real. */
-const CAPTURA_ESCENA = MODO.captura === "lider-trabaja";
+const CAPTURA_ESCENA = MODO.captura === "lider-trabaja" || (MODO.captura === "lider-pasos" && !/terminado|abierto/.test(MODO.variante ?? ""));
 /** Capturas que prueban el techo solo (`lider-techo`) o el razonamiento en el techo (`lider-gemini`): sin la escena encima. */
 const SIN_ESCENA = MODO.captura === "lider-techo" || MODO.captura === "lider-gemini";
 const borradorLargo = MODO.captura === "lider-trabajando" && MODO.variante === "borrador-largo";

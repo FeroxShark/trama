@@ -52,7 +52,7 @@ function miraLoSuyo(selector: string): boolean {
 }
 
 // Reglas del celular que todavía terminan en etiqueta (sólo pesan con pantalla angosta). No sumar otras.
-const PENDIENTES = [".app .hilo:has(> .migas-chat) .conv > .trabajo > summary", ".app .hilo > .migas:has(.cab-lider) .ruta b"];
+const PENDIENTES = [".app .hilo > .migas:has(.cab-lider) .ruta b"];
 
 /** Los selectores completos de una regla, con el anidado de CSS resuelto. */
 function selectores(r: Rule): string[] {

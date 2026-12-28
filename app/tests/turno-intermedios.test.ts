@@ -107,7 +107,7 @@ test("el trabajo se pliega en un botón por turno y se muestra al terminar", () 
 test("un solo texto (la respuesta): una línea de resumen seguida de la respuesta", () => {
   const html = pintar([yo(0, "x", 1), el(1, "", ["Read: a"], 2), el(2, "Listo.", [], 3)]);
   assert.equal((html.match(/data-linea-pasos=/g) ?? []).length, 1);
-  assert.match(html, /Leyó un archivo.*2 s.*Listo\./);
+  assert.match(html, /1 paso en 2 s.*Leyó un archivo.*Listo\./);
 });
 
 test("la tarjeta de skill conserva su lugar y el resumen junta ambos tramos del turno", () => {
@@ -119,8 +119,8 @@ test("la tarjeta de skill conserva su lugar y el resumen junta ambos tramos del 
     el(5, "Corregido.", ["Edit: indice"], 140),
   ]);
   assert.equal((html.match(/data-linea-pasos=/g) ?? []).length, 2);
-  assert.match(html, /Primero leo el log\..*<aside>revisar<\/aside>.*Leyó 2 archivos, cargó una skill.*20 s.*Listo\./);
-  assert.match(html, /Editó un archivo.*10 s.*Corregido\./);
+  assert.match(html, /Primero leo el log\..*<aside>revisar<\/aside>.*3 pasos en 20 s.*Leyó 2 archivos, cargó una skill.*Listo\./);
+  assert.match(html, /1 paso en 10 s.*Editó un archivo.*Corregido\./);
 });
 
 test("un turno en curso partido por una skill conserva los textos sin adelantar el resumen", () => {
@@ -134,7 +134,7 @@ test("un turno parado pliega los pasos con el estado y la duración del cierre",
   cambiarIdioma("es");
   const html = pintarChat(dos.slice(0, 3), { fin: { estado: "parado", dura: 23 } });
   assert.equal((html.match(/data-linea-pasos=/g) ?? []).length, 1);
-  assert.match(html, /aria-expanded="false"[^>]*>.*Parado · Corrió un comando, leyó un archivo, buscó una vez.*· 23 s/);
+  assert.match(html, /aria-expanded="false"[^>]*>.*Parado · 3 pasos en 23 s.*Corrió un comando, leyó un archivo, buscó una vez/);
   assert.doesNotMatch(html, /<ul/);
 });
 

@@ -248,8 +248,8 @@
     background: var(--pieza-propia);
     box-shadow: inset 0 0 0 1px var(--pieza-propia-filo);
   }
-  /* El renglón de pasos: una cápsula del ancho de lo que dice; abierto, una pieza a todo el ancho. */
-  .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) .conv > .trabajo {
+  /* El renglón de pasos terminado: una pieza del ancho de lo que dice; abierto, a todo el ancho. Mientras corre es un hilo suelto. */
+  .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) .conv > .trabajo:not([data-corre]) {
     max-width: 100%;
     align-self: flex-start;
     padding: 0 var(--esp-3) 0 var(--esp-2);
@@ -257,15 +257,9 @@
     border-radius: var(--r-lg);
     background: var(--pieza);
   }
-  .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) .conv > .trabajo:is([open], :has(> ul)) {
+  .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) .conv > .trabajo:not([data-corre]):has(> ul) {
     align-self: stretch;
     padding-bottom: var(--esp-2);
-  }
-  .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) .conv > .trabajo > button[data-linea-pasos] {
-    margin-block: 0;
-  }
-  .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) .conv > .trabajo > summary:where(.trabajo-res) {
-    min-height: var(--blanco-dedo, 2.75rem);
   }
   /* Lo que se desplaza no se corta pegado a la cabecera ni a lo de abajo: queda un respiro entre las piezas fijas y el chat. */
   .app .hilo:is(:has(> .migas-chat), :where([data-fondo]) *) > .conv-zona {

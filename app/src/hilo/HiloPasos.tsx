@@ -1,0 +1,382 @@
+// Los pasos de un turno como un hilo que sale de la escena del logo. Mientras el turno corre, cada paso que termina sube por el hilo,
+// prende un nudo y dice en palabras qué hizo (el comando se ve al tocarlo); quedan los últimos 4 y los anteriores se juntan en
+// «N pasos antes». Terminado, queda un renglón con los nudos y el resumen, que al tocarlo abre la lista entera. Se anima sólo lo que
+// termina mientras se lo mira (./hilo-pasos-logica.ts) y, si la persona subió a leer, nada se junta hasta que vuelva abajo.
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import { ArrowDown, Check, ChevronRight, Square, X } from "lucide-react";
+import { Reloj } from "../barra/piezas";
+import { t } from "../i18n";
+import { useIdioma } from "../i18n/react";
+import { MODO } from "../modo";
+import { duracionFina, pintorDura } from "../tiempo";
+import { decir } from "./actividad-logica";
+import { PensamientosGrupo } from "./Actividad";
+import { tiposDe } from "./accion-tipo";
+import {
+  corteDe,
+  cuantos,
+  dichoDeUso,
+  fallados,
+  nudosDe,
+  nuevosDesde,
+  seAnima,
+  vista,
+  yaVolvio,
+  type Nudo,
+} from "./hilo-pasos-logica";
+import { IconoAccion, IconoLlamada } from "./IconoAccion";
+import { Miniaturas } from "./Imagenes";
+import { Llamada } from "./Llamada";
+import { resumenConSkills } from "./resumen-pasos";
+import { alScroll, anotar, bajar, seguidor, seguir } from "./seguir";
+import { Tierno } from "./Tierno";
+import type { Paso } from "./turnos";
+import "./hilo-pasos.css";
+
+/** Cómo terminó el último turno. */
+export type FinVisto = { estado: "listo" | "parado"; dura: number | null };
+
+export type PropsHilo = {
+  pasos: Paso[];
+  /** Pensamientos que van dentro de la lista. */
+  pens?: string[];
+  /** El turno corre y esto es lo último que hace: se ve el hilo. */
+  corre: boolean;
+  /** Sin escena arriba que lo diga (una terminal, el chat de un worker viejo): un renglón con el reloj y el paso en curso. */
+  vivo?: boolean;
+  /** El chat de un worker: un paso seguido por otro también terminó, traiga o no resultado. */
+  porOrden?: boolean;
+  desde?: number | null;
+  dura?: number | null;
+  semilla: string;
+  /** Con la frase tierna delante del reloj. */
+  tierno?: boolean;
+  /** Para identificar los pasos que no traen id. */
+  clave: string;
+  fin?: FinVisto;
+  estado?: "vivo" | "fin";
+  /** El texto de cada tanda ya está en la conversación: no se repite en la lista. */
+  sinTextos?: boolean;
+  abrirInicial?: boolean;
+};
+
+/** Los nudos que ya se vieron en esta sesión: al volver a un chat no se repite ninguna animación. */
+const vistos = new Set<string>();
+
+const sinMovimiento = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const cuentaPasos = (n: number) => (n === 1 ? t("pasos.uno") : t("pasos.n", { n }));
+const mayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** ¿La persona subió a leer? Mira la conversación que contiene al hilo (sólo mientras `activo`). */
+function useLeyendo(ref: RefObject<HTMLElement | null>, activo: boolean): boolean {
+  const [leyendo, setLeyendo] = useState(false);
+  useEffect(() => {
+    const z = activo ? ref.current?.closest<HTMLElement>(".conv-zona") : null;
+    if (!z) return;
+    const s = seguidor();
+    anotar(z, s);
+    setLeyendo(!s.pegado);
+    const mover = () => {
+      alScroll(z, s);
+      setLeyendo(!s.pegado);
+    };
+    z.addEventListener("scroll", mover, { passive: true });
+    return () => z.removeEventListener("scroll", mover);
+  }, [ref, activo]);
+  return activo && leyendo;
+}
+
+/** Un nudo del hilo: ícono del tipo, la frase y, al tocarlo, todo lo de la llamada. */
+function Fila({ nudo, montado, mirando, estado, abierta: deEntrada }: { nudo: Nudo; montado: boolean; mirando: boolean; estado?: "vivo" | "fin"; abierta: boolean }) {
+  const [nuevo, setNuevo] = useState(() => seAnima(nudo.id, { montado, mirando, vistos }) && !sinMovimiento());
+  const [abierta, setAbierta] = useState(deEntrada);
+  useEffect(() => void vistos.add(nudo.id), [nudo.id]);
+  const { uso, todos } = nudo.g;
+  const frase = mayuscula(decir(dichoDeUso(uso), "v"));
+  const imagenes = todos.flatMap((u) => u.det?.resultado?.imagenes ?? []);
+  return (
+    <li className="hp-paso" data-id={nudo.id} data-nuevo={nuevo ? "" : undefined} data-fallo={nudo.fallo ? "" : undefined} onAnimationEnd={(e) => e.animationName === "hp-sale" && setNuevo(false)}>
+      {nuevo ? <span className="hp-chispa" aria-hidden="true" /> : null}
+      <div className="hp-fila">
+        <button type="button" className="hp-b" aria-expanded={abierta} onClick={() => setAbierta((a) => !a)}>
+          <span className="hp-nudo" aria-hidden="true">
+            <IconoLlamada u={uso} />
+            {nudo.fallo ? (
+              <span className="hp-cruz">
+                <X size={9} strokeWidth={3.2} />
+              </span>
+            ) : null}
+          </span>
+          <span className="hp-frase">
+            {frase}
+            {todos.length > 1 ? <span className="hp-veces"> ×{todos.length}</span> : null}
+            {nudo.fallo ? <span className="hp-falla">{t("pasos.fallo")}</span> : null}
+          </span>
+          <ChevronRight className="hp-fl" size={12} strokeWidth={2} aria-hidden="true" />
+        </button>
+        {!abierta && imagenes.length ? <Miniaturas imagenes={imagenes.slice(0, 1)} /> : null}
+      </div>
+      {abierta ? (
+        <div className="hp-det">
+          <Llamada g={nudo.g} estado={estado} abiertaDeEntrada />
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+/** El renglón de un turno sin escena: la frase tierna o «Trabajando», el reloj y lo que está en vuelo. */
+function Vivo({ desde, semilla, tierno, detalle, abierto, alTocar }: { desde: number | null; semilla: string; tierno: boolean; detalle: string; abierto: boolean; alTocar?: () => void }) {
+  const reloj = useMemo(() => (desde !== null ? pintorDura(desde) : null), [desde]);
+  return (
+    <button type="button" className="hp-vivo trabajo-res" data-linea-pasos="" aria-expanded={abierto} onClick={alTocar} disabled={!alTocar}>
+      <span className="hp-nudo" aria-hidden="true">
+        <span className="hp-punto" />
+      </span>
+      <span className="hp-vivo-t">
+        {tierno ? <Tierno semilla={semilla} limpia /> : <span>{t("estado.trabajando")}</span>}
+        {reloj ? (
+          <span aria-live="off">
+            {" "}
+            · <Reloj pintor={reloj} />
+          </span>
+        ) : null}
+        {detalle ? (
+          <span className="hp-detalle" title={detalle}>
+            {" "}
+            · {detalle}
+          </span>
+        ) : null}
+      </span>
+    </button>
+  );
+}
+
+export const HiloPasos = memo(function HiloPasos({ pasos, pens = [], corre, vivo = false, porOrden = false, desde = null, dura = null, semilla, tierno = false, clave, fin, estado, sinTextos = false, abrirInicial = false }: PropsHilo) {
+  useIdioma();
+  const captura = MODO.captura === "herramientas" || MODO.captura === "herramientas-resultados" || (MODO.captura === "lider-pasos" && !!MODO.variante?.includes("abierto"));
+  const [abierto, setAbierto] = useState(abrirInicial || captura);
+  const [junto, setJunto] = useState(false);
+  const raiz = useRef<HTMLDivElement>(null);
+  const corrio = useRef(false);
+  corrio.current ||= corre;
+  const leyendo = useLeyendo(raiz, corrio.current);
+  // Terminó mientras la persona leía más arriba: el hilo se junta recién cuando vuelve abajo.
+  const enHilo = corre || (corrio.current && leyendo);
+  const nudos = nudosDe(pasos, { clave, corre, porOrden });
+  const total = cuantos(nudos);
+
+  const quieto = useRef<{ desde: number; habia: number } | null>(null);
+  if (!leyendo) quieto.current = null;
+  else quieto.current ??= { desde: corteDe(nudos.length), habia: total };
+  const { antes, visibles } = vista(nudos, quieto.current?.desde ?? null);
+
+  const montado = useRef(false);
+  useEffect(() => void (montado.current = true), []);
+  const mirando = !leyendo && (typeof document === "undefined" || document.visibilityState !== "hidden");
+
+  useEffect(() => {
+    if (enHilo || !corrio.current) return;
+    corrio.current = false;
+    if (mirando) setJunto(true);
+  }, [enHilo, mirando]);
+
+  // Lo que ya estaba se corre a su lugar nuevo (sólo transform). Se mide desde abajo, que es lo que queda fijo pegado al fondo.
+  const lugares = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const caja = raiz.current;
+    const antesDe = lugares.current;
+    const ahora = new Map<string, number>();
+    if (caja && enHilo && !abierto) {
+      const fondo = caja.getBoundingClientRect().bottom;
+      for (const li of caja.querySelectorAll<HTMLElement>(".hp-lista > li")) {
+        const lejos = fondo - li.getBoundingClientRect().bottom;
+        ahora.set(li.dataset.id!, lejos);
+        const habia = antesDe.get(li.dataset.id!);
+        if (habia !== undefined && !leyendo && Math.abs(lejos - habia) > 1 && !sinMovimiento())
+          li.animate?.([{ transform: `translateY(${lejos - habia}px)` }, { transform: "none" }], { duration: 240, easing: "cubic-bezier(.22,1,.36,1)" });
+      }
+    }
+    lugares.current = ahora;
+  }, [enHilo, abierto, leyendo, visibles.at(-1)?.id, visibles.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // La lista entera tiene su scroll: si el turno corre, sigue el último paso hasta que la persona suba.
+  const lista = useRef<HTMLUListElement>(null);
+  const seg = useRef(seguidor()).current;
+  const abrio = useRef(false);
+  useLayoutEffect(() => {
+    const u = lista.current;
+    if (!u) return void (abrio.current = false);
+    if (!abrio.current) {
+      abrio.current = true;
+      if (corre) bajar(u, seg);
+      else seg.pegado = false;
+    } else if (corre) seguir(u, seg);
+  });
+
+  // «N pasos nuevos»: flota al pie de la conversación mientras se lee más arriba.
+  const nuevos = nuevosDesde(nudos, quieto.current?.habia ?? null);
+  const hayAviso = leyendo && (nuevos > 0 || !corre);
+  const [pie, setPie] = useState<{ en: HTMLElement; abajo: number; zona: HTMLElement } | null>(null);
+  useLayoutEffect(() => {
+    const zona = hayAviso ? raiz.current?.closest<HTMLElement>(".conv-zona") : null;
+    const en = zona?.parentElement;
+    setPie(zona && en ? { en, zona, abajo: en.getBoundingClientRect().bottom - zona.getBoundingClientRect().bottom } : null);
+  }, [hayAviso, nuevos]);
+
+  const usos = pasos.flatMap((p) => p.usos);
+  const enVuelo = vivo && corre ? usos.filter((u) => !yaVolvio(u)) : [];
+  const actual = enVuelo.at(-1);
+  const detalle = actual && !nudos.some((n) => n.g.todos.includes(actual)) ? mayuscula(decir(dichoDeUso(actual))) : "";
+
+  const hay = nudos.length > 0 || pens.length > 0 || (vivo && corre) || (!corre && pasos.length > 0);
+  if (!hay) return <div ref={raiz} className="hp-vacio" hidden />;
+
+  const todos = (
+    <ul ref={lista} className="hp-lista hp-todo" aria-label={t("pasos.lista")} onScroll={(e) => alScroll(e.currentTarget, seg)}>
+      {pens.length ? (
+        <li className="hp-pens">
+          <PensamientosGrupo items={pens} />
+        </li>
+      ) : null}
+      {nudos.map((n) => (
+        <FilaConTexto key={n.id} texto={sinTextos ? "" : n.texto}>
+          <Fila nudo={n} montado={montado.current} mirando={mirando} estado={estado} abierta={MODO.captura === "herramientas-resultados"} />
+        </FilaConTexto>
+      ))}
+    </ul>
+  );
+
+  let cuerpo: ReactNode;
+  if (enHilo) {
+    cuerpo = (
+      <>
+        {antes.length ? (
+          <button type="button" className="hp-antes" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)}>
+            <span className="hp-puntos" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+            <span>
+              <b>{t("pasos.antes", { p: cuentaPasos(cuantos(antes)) })}</b>
+              <span className="hp-pista"> · {t(abierto ? "pasos.menos" : "pasos.verlos")}</span>
+            </span>
+          </button>
+        ) : null}
+        {abierto ? (
+          todos
+        ) : (
+          <ol className="hp-lista" aria-label={t("pasos.lista")}>
+            {visibles.map((n) => (
+              <Fila key={n.id} nudo={n} montado={montado.current} mirando={mirando} estado={estado} abierta={false} />
+            ))}
+          </ol>
+        )}
+        {vivo && corre ? (
+          <Vivo desde={desde} semilla={semilla} tierno={tierno} detalle={detalle} abierto={abierto} alTocar={nudos.length || pens.length ? () => setAbierto((a) => !a) : undefined} />
+        ) : null}
+        <span className="hp-cola" aria-hidden="true" />
+      </>
+    );
+  } else {
+    const resumen = resumenConSkills(usos);
+    const malos = fallados(nudos);
+    const tardo = fin?.dura ?? dura;
+    const solo = tardo !== null ? t("turno.trabajo", { d: duracionFina(tardo) }) : t("turno.trabajoSolo");
+    const titulo = total ? (tardo !== null ? t("pasos.en", { p: cuentaPasos(total), d: duracionFina(tardo) }) : cuentaPasos(total)) : pens.length && !pasos.length ? t("turno.penso") : solo;
+    const parado = fin?.estado === "parado";
+    cuerpo = (
+      <>
+        <button type="button" className="hp-fin trabajo-res" data-linea-pasos="" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)}>
+          <span className="hp-nudos" aria-hidden="true">
+            {tiposDe(usos).map((k) => (
+              <span key={k} className="hp-nudo">
+                <IconoAccion tipo={k} />
+              </span>
+            ))}
+            <span className="hp-nudo hp-marca" data-parado={parado ? "" : undefined}>
+              {parado ? <Square size={9} strokeWidth={3} /> : <Check size={12} strokeWidth={3} />}
+            </span>
+          </span>
+          <span className="hp-fin-t">
+            <span className="hp-tit">{parado ? `${t("hz.f.parado")} · ${titulo}` : titulo}</span>
+            {resumen || malos ? (
+              <span className="hp-res">
+                {resumen}
+                {malos ? (
+                  <span className="hp-falla">
+                    <X size={11} strokeWidth={3} aria-hidden="true" />
+                    {malos === 1 ? t("pasos.fallaron1") : t("pasos.fallaron", { n: malos })}
+                  </span>
+                ) : null}
+              </span>
+            ) : null}
+          </span>
+          <ChevronRight className="hp-fl" size={13} strokeWidth={2} aria-hidden="true" />
+        </button>
+        {/* La lista se arma recién al abrir: una página puede traer cientos de pasos. */}
+        {abierto ? todos : null}
+      </>
+    );
+  }
+
+  return (
+    <div ref={raiz} className="trabajo hp" data-corre={enHilo ? "" : undefined} data-junta={junto && !enHilo ? "" : undefined} data-fin={fin?.estado}>
+      {cuerpo}
+      {pie
+        ? createPortal(
+            <button
+              type="button"
+              className="hp-nuevos"
+              style={{ bottom: `calc(${pie.abajo}px + var(--esp-2))` }}
+              onClick={() => {
+                pie.zona.scrollTop = pie.zona.scrollHeight;
+              }}
+            >
+              {!corre ? t("pasos.termino") : nuevos === 1 ? t("pasos.nuevos1") : t("pasos.nuevos", { n: nuevos })}
+              <ArrowDown size={13} strokeWidth={2.4} aria-hidden="true" />
+            </button>,
+            pie.en,
+          )
+        : null}
+    </div>
+  );
+}, igual);
+
+/** El texto que el modelo dijo antes de una tanda va arriba de su primer paso, sólo en la lista entera. */
+function FilaConTexto({ texto, children }: { texto: string; children: ReactNode }) {
+  if (!texto) return <>{children}</>;
+  return (
+    <>
+      <li className="hp-dijo">
+        <span className="paso">{texto.split("\n")[0]!.slice(0, 240)}</span>
+      </li>
+      {children}
+    </>
+  );
+}
+
+/** El chat se repinta con cada pedazo que llega: el hilo sólo si cambió algo suyo. */
+function firma(pasos: Paso[]): string {
+  return pasos.map((p) => `${p.texto.length}:${p.usos.map((u) => `${u.det?.id ?? u.resumen}${u.det?.resultado ? (u.det.resultado.error ? "!" : "+") : ""}`).join(",")}`).join("|");
+}
+
+function igual(a: PropsHilo, b: PropsHilo): boolean {
+  return (
+    a.corre === b.corre &&
+    !a.vivo === !b.vivo &&
+    a.desde === b.desde &&
+    a.dura === b.dura &&
+    a.semilla === b.semilla &&
+    a.tierno === b.tierno &&
+    a.clave === b.clave &&
+    a.estado === b.estado &&
+    a.fin?.estado === b.fin?.estado &&
+    a.fin?.dura === b.fin?.dura &&
+    a.sinTextos === b.sinTextos &&
+    (a.pens?.length ?? 0) === (b.pens?.length ?? 0) &&
+    firma(a.pasos) === firma(b.pasos)
+  );
+}

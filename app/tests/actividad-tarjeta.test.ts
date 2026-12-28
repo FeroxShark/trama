@@ -249,8 +249,8 @@ test("dos turnos del líder: un resumen por turno, con duración y conversación
   ].map((m, i) => ({ ...m, rol: m.rol as "user" | "assistant", i, ts: new Date(i * 10000).toISOString(), modelo: null })));
   const html = renderToStaticMarkup(ms.map((m) => m.tipo === "turno" ? h(Turno, { key: m.key, t: m, vivo: false, enCurso: false }) : m.tipo === "yo" ? m.texto : null));
   assert.equal((html.match(/data-linea-pasos=""[^>]*aria-expanded="false"/g) ?? []).length, 2);
-  assert.match(sinMarcas(html), /Primer pedido.*Primero reviso.*Ahora pruebo.*Corrió un comando, leyó un archivo.*30 s.*Primera respuesta/);
-  assert.match(sinMarcas(html), /Segundo pedido.*Buscó una vez.*20 s.*Segunda respuesta/);
+  assert.match(sinMarcas(html), /Primer pedido.*Primero reviso.*Ahora pruebo.*2 pasos en 30 s.*Corrió un comando, leyó un archivo.*Primera respuesta/);
+  assert.match(sinMarcas(html), /Segundo pedido.*1 paso en 20 s.*Buscó una vez.*Segunda respuesta/);
   assert.doesNotMatch(html, /<ul|npm test|a\.ts/);
 });
 

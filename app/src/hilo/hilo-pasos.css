@@ -1,0 +1,415 @@
+/* El hilo de pasos (HiloPasos.tsx). Sólo se mueve transform u opacity, una vez por paso; lo puesto es el estado final, así con
+   «reducir movimiento» queda completo y quieto. El eje del hilo cae sobre la columna del logo de la escena, que está debajo. */
+.hp {
+  --hp-eje: 1.4375rem;
+  --hp-nudo: 1.75rem;
+  --hp-hilo: var(--borde-4);
+  --hp-curva: cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  color: var(--texto);
+}
+/* La cola sale del cuadro del hilo hasta la escena: sin esto `content-visibility` la recorta. */
+.conv > .trabajo.hp[data-corre] {
+  content-visibility: visible;
+}
+.hp-lista {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hp-paso,
+.hp-antes,
+.hp-vivo {
+  position: relative;
+}
+/* El tramo de hilo de cada paso, detrás del nudo. */
+.hp-paso::before,
+.hp-antes::before,
+.hp-vivo::before,
+.hp-cola {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--hp-eje) - 1px);
+  width: 2px;
+  background: var(--hp-hilo);
+  transform-origin: 50% 100%;
+}
+/* Arranca en el centro del primer nudo… */
+.hp > .hp-lista:first-child > .hp-paso:first-child::before,
+.hp-todo > .hp-paso:first-child::before,
+.hp-antes::before,
+.hp > .hp-vivo:first-child::before {
+  top: 1.25rem;
+}
+/* …y, sin nada que siga, termina en el del último. */
+.hp-todo > .hp-paso:last-child::before {
+  bottom: auto;
+  height: 1.25rem;
+}
+.hp-todo > .hp-paso:only-child::before {
+  display: none;
+}
+.hp-cola {
+  display: none;
+}
+/* La cola hasta la escena: sólo si el hilo es lo último de la conversación. */
+.conv > .hp[data-corre]:last-child > .hp-cola {
+  display: block;
+  top: 100%;
+  bottom: auto;
+  height: var(--esp-8);
+  pointer-events: none;
+}
+
+.hp-fila {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.hp-b,
+.hp-antes,
+.hp-vivo,
+.hp-fin {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: var(--esp-3);
+  padding: var(--esp-1) var(--esp-1) var(--esp-1) calc(var(--hp-eje) - var(--hp-nudo) / 2);
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--letra-5);
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+.hp-b {
+  flex: 1;
+}
+.hp button:focus-visible,
+.hp-nuevos:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.hp-vivo:disabled {
+  cursor: default;
+}
+.hp-nudo {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: var(--hp-nudo);
+  height: var(--hp-nudo);
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--borde-4);
+  border-radius: 50%;
+  background: var(--sup-1);
+}
+.hp-nudo svg.acc-i {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.hp-paso[data-fallo] .hp-b > .hp-nudo {
+  border-color: var(--fallo-borde);
+}
+.hp-cruz {
+  position: absolute;
+  right: -0.25rem;
+  bottom: -0.25rem;
+  display: grid;
+  width: 0.875rem;
+  height: 0.875rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--fallo-relleno);
+  color: var(--fallo-sobre);
+}
+.hp-frase,
+.hp-fin-t,
+.hp-vivo-t {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow-wrap: anywhere;
+}
+.hp-veces {
+  color: var(--texto-6);
+  font-variant-numeric: tabular-nums;
+}
+.hp-falla {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--esp-0-5);
+  margin-left: var(--esp-2);
+  color: var(--fallo-texto);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hp-fl {
+  flex: none;
+  color: var(--texto-6);
+  opacity: 0;
+  transition: transform var(--t-snappy), opacity var(--t-snappy);
+}
+.hp-b:hover > .hp-fl,
+.hp-b:focus-visible > .hp-fl,
+.hp-b[aria-expanded="true"] > .hp-fl,
+.hp-fin > .hp-fl {
+  opacity: 1;
+}
+.hp [aria-expanded="true"] > .hp-fl {
+  transform: rotate(90deg);
+}
+@media (pointer: coarse) {
+  .hp-fl {
+    opacity: 1;
+  }
+  .hp-b,
+  .hp-antes,
+  .hp-vivo,
+  .hp-fin {
+    min-height: var(--blanco-dedo, 2.75rem);
+  }
+}
+.hp-fila > .minis {
+  flex: none;
+  margin: 0;
+}
+.hp-fila > .minis .miniatura {
+  width: 3rem;
+  height: 2.25rem;
+}
+.hp-det {
+  position: relative;
+  min-width: 0;
+  margin-left: calc(var(--hp-eje) + var(--hp-nudo) / 2 + var(--esp-1));
+  padding-bottom: var(--esp-2);
+  color: var(--texto-6);
+  font-size: var(--letra-4);
+}
+
+/* «N pasos antes»: tres puntos sobre el hilo. */
+.hp-antes {
+  color: var(--texto-5);
+}
+.hp-antes b {
+  color: var(--texto-2);
+  font-weight: 600;
+}
+.hp-pista {
+  color: var(--texto-6);
+}
+.hp-puntos {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: var(--hp-nudo);
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.hp-puntos i {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--texto-5);
+}
+
+/* Sin escena arriba: el reloj y lo que está en vuelo, en el nudo de abajo. */
+.hp-vivo {
+  color: var(--texto-4);
+  font-variant-numeric: tabular-nums;
+}
+.hp-punto {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--acento);
+}
+
+/* La lista entera: su propio scroll. */
+.hp-todo {
+  max-height: 20rem;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+.hp-todo > li {
+  flex: none;
+}
+.hp-dijo,
+.hp-pens {
+  position: relative;
+  padding: var(--esp-1) 0 var(--esp-1) calc(var(--hp-eje) + var(--hp-nudo) / 2 + var(--esp-3));
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+}
+
+/* Terminado: el hilo acostado con sus nudos y el resumen en palabras. */
+.hp-fin {
+  min-height: 2.875rem;
+  padding-left: var(--esp-1);
+}
+.hp-nudos {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.hp-nudos .hp-nudo {
+  --hp-nudo: 1.5rem;
+}
+.hp-nudos .hp-nudo + .hp-nudo {
+  margin-left: 0.5rem;
+}
+.hp-nudos .hp-nudo + .hp-nudo::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 1px);
+  right: 100%;
+  width: calc(0.5rem + 2px);
+  height: 2px;
+  background: var(--hp-hilo);
+}
+.hp-nudos .hp-marca {
+  border: 2px solid var(--ok);
+  color: var(--ok);
+}
+.hp-nudos .hp-marca[data-parado] {
+  border-color: var(--borde-4);
+  color: var(--texto-3);
+}
+.hp-fin-t {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.hp-tit {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.hp-res {
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+}
+.hp-fin:hover .hp-res {
+  color: var(--texto-3);
+}
+
+/* «N pasos nuevos», al pie de la conversación mientras se lee más arriba. */
+.hp-nuevos {
+  position: absolute;
+  left: 50%;
+  z-index: 5;
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: 0 var(--esp-4);
+  border: 1px solid var(--borde-4);
+  border-radius: var(--r-cap);
+  background: var(--sup-2);
+  color: var(--texto);
+  font: inherit;
+  font-size: var(--letra-5);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  translate: -50% 0;
+  animation: hp-aparece 0.2s var(--hp-curva, ease-out);
+}
+@media (pointer: coarse) {
+  .hp-nuevos {
+    min-height: var(--blanco-dedo, 2.75rem);
+  }
+}
+
+/* ---------- un paso que termina mientras se lo mira: la chispa sube, prende el nudo y sale el texto ---------- */
+.hp-chispa {
+  position: absolute;
+  top: 1rem;
+  left: calc(var(--hp-eje) - 0.25rem);
+  z-index: 2;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--acento);
+  opacity: 0;
+  pointer-events: none;
+  animation: hp-chispa 0.26s cubic-bezier(0.4, 0, 0.6, 1);
+}
+.hp-paso[data-nuevo]::before {
+  animation: hp-sube 0.24s var(--hp-curva);
+}
+.hp-paso[data-nuevo] .hp-b > .hp-nudo {
+  animation: hp-prende 0.22s var(--hp-curva) 0.18s backwards;
+}
+.hp-paso[data-nuevo] .hp-frase {
+  animation: hp-sale 0.26s var(--hp-curva) 0.24s backwards;
+}
+.hp[data-junta] > .hp-fin {
+  animation: hp-aparece 0.24s var(--hp-curva, ease-out);
+}
+@keyframes hp-chispa {
+  from {
+    opacity: 1;
+    transform: translateY(2.75rem);
+  }
+  80% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: none;
+  }
+}
+@keyframes hp-sube {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes hp-prende {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+@keyframes hp-sale {
+  from {
+    opacity: 0;
+    transform: translateX(-0.5rem);
+  }
+}
+@keyframes hp-aparece {
+  from {
+    opacity: 0;
+    transform: translateY(0.375rem);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hp *,
+  .hp *::before,
+  .hp-nuevos {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+@media (max-width: 40rem) {
+  .hp {
+    --hp-eje: 1rem;
+  }
+  .hp-pista {
+    display: block;
+  }
+}

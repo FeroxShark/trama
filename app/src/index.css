@@ -1974,7 +1974,10 @@ html[data-titulo-nativo] #root::after {
   content-visibility: visible;
 }
 .conv > .trabajo {
-  contain-intrinsic-block-size: auto 1.25rem;
+  contain-intrinsic-block-size: auto 2.875rem;
+}
+.trabajo .paso {
+  color: var(--texto-4);
 }
 /* Un turno con textos entre las herramientas (src/hilo/Turno.tsx, Intercalado): el grupo de herramientas queda pegado al texto que lo
    anunció ("Ahora miro X") y el texto que sigue se separa un poco más del grupo. */
@@ -2008,44 +2011,6 @@ html[data-titulo-nativo] #root::after {
 .encolado-t > span {
   min-width: 0;
   flex: 1;
-}
-.trabajo summary {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--esp-1-5);
-  border-radius: var(--radio-2);
-  color: var(--texto-6);
-  font-size: var(--letra-4);
-  list-style: none;
-  cursor: pointer;
-  user-select: none;
-}
-.trabajo summary:hover {
-  color: var(--texto-3);
-}
-.trabajo summary::-webkit-details-marker {
-  display: none;
-}
-.trabajo summary svg {
-  transition: transform 0.15s ease-out;
-}
-.trabajo[open] summary svg {
-  transform: rotate(90deg);
-}
-.trabajo ul {
-  display: flex;
-  flex-direction: column;
-  gap: var(--esp-1);
-  margin: var(--esp-2) 0 0 var(--esp-1);
-  padding: 0 0 0 var(--esp-3);
-  border-left: 1px solid var(--borde-3);
-  color: var(--texto-6);
-  font-size: var(--letra-4);
-  list-style: none;
-  animation: entra 0.16s ease-out;
-  /* Una ventana, no la conversación entera: adentro se scrollea y, si trabaja, sigue su último paso. */
-  max-height: 20rem;
-  overflow: hidden auto;
 }
 @keyframes entra {
   from {
@@ -2124,24 +2089,6 @@ html[data-titulo-nativo] #root::after {
   overflow-wrap: anywhere;
   scrollbar-width: thin;
   animation: entra 0.16s ease-out;
-}
-/* Cerrado y trabajando: el paso en curso, en una línea pegada al "Trabajando 52 s" de arriba. */
-.trabajo-paso {
-  display: flex;
-  min-width: 0;
-  margin: -1rem 0 0 var(--esp-4);
-  font-size: var(--letra-4);
-}
-.trabajo-paso-l {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--esp-1-5);
-  animation: entra 0.16s ease-out;
-}
-.trabajo-paso-s {
-  flex: none;
-  color: var(--texto-7);
 }
 .el {
   color: var(--texto-3);
@@ -3071,20 +3018,6 @@ ol[data-cifras][data-cifras] {
 :is(.yo, .el, .pregunta, .term) a[href]:hover {
   text-decoration-color: currentcolor;
 }
-.trabajo li {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: 1px;
-}
-.trabajo .paso {
-  color: var(--texto-4);
-}
-.trabajo .herr {
-  font-family: var(--font-mono);
-  font-size: var(--letra-3);
-  color: var(--texto-7);
-}
 .caja-error {
   padding: var(--esp-2) var(--esp-1) 0;
   color: var(--rojo);
@@ -3811,8 +3744,7 @@ ol[data-cifras][data-cifras] {
   }
 }
 /* El tiempo no se achica: la que se corta con "…" es la frase. */
-.l2 .tierno + span,
-.trabajo summary .tierno + span {
+.l2 .tierno + span {
   flex: none;
 }
 /* El indicador del chat con la frase: abajo, más chico, lo concreto (la herramienta que corre). */
@@ -6459,11 +6391,9 @@ html[data-act] .riel-logo .riel-marca {
     position: absolute;
     inset: -0.8125rem;
   }
-  .trabajo summary,
   .meta .ctx {
     position: relative;
   }
-  .trabajo summary::after,
   .meta .ctx::after {
     content: "";
     position: absolute;

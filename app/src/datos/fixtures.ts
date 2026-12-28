@@ -918,6 +918,47 @@ export function renglonesDeCaptura(): RenglonChat[] {
   ];
 }
 
+/**
+ * Captura `lider-pasos`: un pedido y un turno de `HILOS_VARIANTE=<n>` pasos (5 de fábrica), uno por mensaje, sin texto en el medio.
+ * Con `terminado`, además, la respuesta; uno de cada veintitrés falla.
+ */
+export function charlaPasos(sid: string, variante: string | null | undefined): Mensaje[] {
+  const l = LIDERES.lideres.find((x) => x.id === sid);
+  if (!l) return [];
+  const partes = (variante ?? "").split("-");
+  const n = Number(partes.find((x) => /^\d+$/.test(x))) || 5;
+  const terminado = partes.includes("terminado") || partes.includes("abierto");
+  const ts = (s: number) => new Date((l.actividad - s) * 1000).toISOString();
+  const raiz = "/Users/ana/Proyectos/cauce";
+  const tipos: [string, Record<string, unknown>, string][] = [
+    ["Grep", { pattern: "seguirAlFondo" }, "3 coincidencias"],
+    ["Read", { file_path: `${raiz}/src/hilo/dictado-chat.ts` }, "41  alto = caja.scrollHeight"],
+    ["Edit", { file_path: `${raiz}/src/index.css`, old_string: "height: 3rem", new_string: "height: auto" }, "ok"],
+    ["Bash", { command: "npm test", description: "Probar el dictado en el ancho del celular" }, "42 passed"],
+    ["WebFetch", { url: "https://developer.mozilla.org/es/docs/Web/CSS/field-sizing" }, "field-sizing"],
+    ["Bash", { command: "git status --short" }, " M src/index.css"],
+    ["Write", { file_path: `${raiz}/docs/notas-del-dictado.md`, content: "# Notas\n" }, "ok"],
+  ];
+  const pasos = Array.from({ length: n }, (_, i): Mensaje => {
+    const [nombre, entrada, texto] = tipos[i % tipos.length]!;
+    const error = i % 23 === 3 && n > 3;
+    return {
+      i: i + 1,
+      rol: "assistant",
+      texto: "",
+      herramientas: [nombre],
+      det: [{ nombre, entrada, id: `toolu_paso_${i}`, resultado: { texto: error ? "FAILED test_la_caja_crece" : texto, error } }],
+      ts: ts(70 - (60 * i) / n),
+      modelo: l.modelo,
+    };
+  });
+  return [
+    { i: 0, rol: "user", texto: "Cuando dicto, la caja no crece. El último renglón queda tapado.", herramientas: [], ts: ts(75), modelo: null },
+    ...pasos,
+    ...(terminado ? [{ i: n + 1, rol: "assistant" as const, texto: "Listo. La caja ahora crece mientras dictás y el último renglón queda a la vista.", herramientas: [], ts: ts(1), modelo: l.modelo }] : []),
+  ];
+}
+
 /** El chat de un líder que va contando lo que encuentra entre herramienta y herramienta (captura `lider-intermedios`). */
 export function charlaIntermedios(sid: string): Mensaje[] {
   const l = LIDERES.lideres.find((x) => x.id === sid);

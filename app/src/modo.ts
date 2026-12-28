@@ -192,6 +192,9 @@ const CAPTURAS = [
   "lider-pensando",
   // Un turno del líder con textos intermedios entre las herramientas: cada texto queda en la conversación, en orden (el modo celular se mira con TAM chico).
   "lider-intermedios",
+  // El hilo de pasos de un turno (src/hilo/HiloPasos.tsx): `HILOS_VARIANTE=<cuántos>` (5 de fábrica) corriendo, con la escena
+  // debajo; con `-terminado` el turno cerrado (un renglón) y con `-abierto` la lista entera.
+  "lider-pasos",
   // Lo que se integró de los workers, entre los mensajes: tres juntos, uno solo y uno revertido; `HILOS_VARIANTE=abierto` abre los juntos.
   "lider-registro",
   // Mensajes en cola: la solapa arriba de la caja. `HILOS_VARIANTE=`: tres (default) | uno | largo (un mensaje, comando de 3 m) | largo-tres | fallo | camino | aviso | visor (la imagen ampliada) | muchos.
