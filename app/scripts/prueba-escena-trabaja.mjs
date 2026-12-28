@@ -542,7 +542,8 @@ async function probarVivo(vista, idioma) {
 
 // --- Las reacciones (reacciones-logica.ts): nada tapa ni mueve la caja, el panel mide lo mismo y cada una se mueve una sola vez ---
 async function probarVida(vista, idioma) {
-  const v = VISTAS[vista];
+  // ESCALA=1: las capturas al tamaño real.
+  const v = { ...VISTAS[vista], ...(process.env.ESCALA ? { escala: Number(process.env.ESCALA) } : {}) };
   const celu = vista === "celu";
   const q = `${vista}, reacciones, ${idioma}:`;
   const a = await abrir(idioma);
@@ -659,6 +660,33 @@ async function probarVida(vista, idioma) {
     x = await ver();
     ok(x.anims.length === 0 && x.nota !== null, `${q} con movimiento reducido se dice y no se mueve`);
     await a.quieto(false);
+
+    // El recorrido del celular en movimiento, para el GIF: cada reacción entrando una vez.
+    if (fotos && celu && es) {
+      await a.cargar("pensando");
+      await a.hasta("el logo afuera", () => document.querySelector('.lt[data-fase="fuera"]'));
+      await poner("corriendo");
+      await a.asentado();
+      const escribe = { como: "escribe", canal: "turno", trabada: false };
+      const guion = [
+        [0.6, () => poner("corriendo", { con: { golpe: golpe("fallo", "g-f") } })],
+        [2.4, () => poner("corriendo", { con: { golpe: golpe("pasa", "g-p") } })],
+        [4.0, () => poner("escribiendo", { senales: senales({ ritmo: 130 }) })],
+        [5.8, () => poner("corriendo", { senales: senales({ novedad: Date.now() - 45_000 }) })],
+        [7.2, () => poner("corriendo", { senales: senales({ novedad: Date.now() - 130_000 }) })],
+        [9.0, () => poner("corriendo", { senales: senales({ escucha: escribe }) })],
+        [10.6, () => poner("corriendo", { senales: senales({ escucha: { ...escribe, como: "habla" } }), nivel: 0.11 })],
+      ];
+      const cuadros = path.join(carpetaTemporal("trama-gif-"), "c");
+      mkdirSync(cuadros);
+      const inicio = Date.now();
+      let n = 0;
+      while (Date.now() - inicio < 12_500) {
+        if (guion.length && (Date.now() - inicio) / 1000 >= guion[0][0]) await guion.shift()[1]();
+        await a.foto(path.join(cuadros, String(n++).padStart(4, "0")));
+      }
+      execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(n / 12.5), "-i", path.join(cuadros, "%04d.png"), "-vf", "crop=iw:ih*0.34:0:ih*0.66,scale=412:-1:flags=lanczos,fps=15,split[a][b];[a]palettegen[p];[b][p]paletteuse", path.join(fotos, "celu-vida.gif")]);
+    }
 
     // El chat de un worker: la falla y la vuelta salen de sus pasos.
     const u = new URL(await en(() => location.href));
