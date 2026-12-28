@@ -57,6 +57,7 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { crc32, deflateSync } from "node:zlib";
 
 const args = process.argv.slice(2);
 // El aviso de versión nueva (electron/actualizacion.ts) pregunta esto; no cuenta como arranque.
@@ -205,6 +206,32 @@ const msToken = Number(process.env.TRAMA_FALSO_TOKEN_MS ?? 4);
 /** Lo que razona "pensá": un delta por palabra. */
 const RAZONA = "Ana pide algo corto. Pienso en cómo contestarlo y lo respondo sin vueltas.".match(/\s*\S+/g);
 
+/** Una captura inventada de 206×140: la pantalla de una tienda con el botón chico (antes) o grande (ahora). */
+function capturaFalsa(grande) {
+  const [w, h] = [206, 140];
+  const filas = Buffer.alloc((w * 3 + 1) * h);
+  const boton = grande ? [20, 96, 186, 126] : [132, 104, 186, 120];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const en = (x0, y0, x1, y1) => x >= x0 && x < x1 && y >= y0 && y < y1;
+      const c = en(...boton) ? [143, 181, 240] : en(20, 20, 130, 30) ? [220, 222, 229] : en(20, 44, 186, 52) || en(20, 62, 160, 70) ? [90, 90, 100] : [31, 31, 35];
+      filas.set(c, y * (w * 3 + 1) + 1 + x * 3);
+    }
+  const trozo = (tipo, datos) => {
+    const cuerpo = Buffer.concat([Buffer.from(tipo), datos]);
+    const b = Buffer.alloc(cuerpo.length + 8);
+    b.writeUInt32BE(datos.length, 0);
+    cuerpo.copy(b, 4);
+    b.writeUInt32BE(crc32(cuerpo), cuerpo.length + 4);
+    return b;
+  };
+  const cab = Buffer.alloc(13);
+  cab.writeUInt32BE(w, 0);
+  cab.writeUInt32BE(h, 4);
+  cab.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), trozo("IHDR", cab), trozo("IDAT", deflateSync(filas)), trozo("IEND", Buffer.alloc(0))]).toString("base64");
+}
+
 let compactado = false;
 async function contestar(mid, resp, trozos = [resp.slice(0, 3), resp.slice(3, 8), resp.slice(8)], pausa = ms, razona = null) {
   // El peso de la conversación (B16, el anillo de contexto): crece con cada mensaje (o el fijado por TRAMA_FALSO_CONTEXTO).
@@ -319,6 +346,26 @@ async function turno(crudo) {
     await espera(ms);
     process.stderr.write("Error: socket hang up\n");
     process.exit(1);
+  }
+  if (/escena repetici[oó]n/.test(texto)) {
+    // Un turno largo de mentira para la repetición (scripts/prueba-repeticion.mjs): leer, mirar, buscar, cambiar, probar y volver a mirar.
+    let k = 0;
+    const usar = async (name, input, content) => {
+      const id = `rp${k++}_${n}`;
+      out({ type: "assistant", parent_tool_use_id: null, message: { id: `${mid}${id}`, model: modelo, role: "assistant", content: [{ type: "tool_use", id, name, input }] } });
+      await espera(40);
+      out({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content }] } });
+      await espera(40);
+    };
+    const foto = (grande) => [{ type: "image", source: { type: "base64", media_type: "image/png", data: capturaFalsa(grande) } }];
+    const d = "/srv/demo-tienda";
+    for (const f of ["chat.ts", "caja.css", "dictado.ts", "boton.css", "textos.ts", "celu.css", "envio.ts"]) await usar("Read", { file_path: `${d}/src/${f}` }, "1\texport {}");
+    await usar("Read", { file_path: `${d}/capturas/caja.png` }, foto(false));
+    await usar("Grep", { pattern: "enviar" }, "src/chat.ts");
+    for (const f of ["boton.css", "celu.css"]) await usar("Edit", { file_path: `${d}/src/${f}`, old_string: "a", new_string: "b" }, "ok");
+    await usar("Bash", { command: "npm test", description: "Probar la tienda" }, "> demo-tienda@1.0.0 test\n> node --test\n\nℹ tests 12\nℹ suites 0\nℹ pass 12\nℹ fail 0\nℹ cancelled 0\nℹ skipped 0\nℹ todo 0\nℹ duration_ms 810");
+    await usar("Read", { file_path: `${d}/capturas/caja.png` }, foto(true));
+    return contestar(mid, "Agrandé el botón de enviar y las 12 pruebas pasaron. Falta que lo mires en tu teléfono.");
   }
   if (/pensá/.test(texto)) return contestar(mid, `eco: ${texto}`, undefined, ms, RAZONA);
   if (/novela/.test(texto)) return contestar(mid, NOVELA, NOVELA.match(/\s*\S+/g), msToken);
