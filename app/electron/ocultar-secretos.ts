@@ -8,7 +8,7 @@ const OCULTO = "••••";
 // posición del renglón.
 const CUENTA = "(?<=(?:^|[^a-z])(?:max|min|num|total|input|output|prompt|completion)[-_]?token)s";
 const ES_CUENTA = `${CUENTA}["'\`]?\\]?(?:\\s*:\\s*(?:int|number))?(?:\\s*[:=]\\s*|\\s+)["'\`]?\\d[\\d_]*(?![\\w.-])`;
-const NOMBRE_SECRETO = `(?:(?:api|access|private|secret)[-_]?key|token(?!${ES_CUENTA})|secret|passw(?:or)?d|passwd|pass(?<![a-z]pass)(?![a-z_-])|pwd(?<=[a-z0-9][_-]pwd)(?![a-z])|auth(?!or(?!i[sz])|page|sep)(?:orization)?|bearer|credential|cookie)`;
+const NOMBRE_SECRETO = `(?:(?:api|access|private|secret)[-_]?key|token(?!${ES_CUENTA})|secret|p(?:ass(?:w(?:or)?d|(?<![a-z]pass)(?![a-z_-]))|wd(?<=[a-z0-9][_-]pwd)(?![a-z]))|auth(?!or(?!i[sz])|page|sep)(?:orization)?|bearer|credential|cookie)`;
 const FORMA_CLAVE = /\b(?:sk-ant-|sk-|pk-|rk-|gh[pousr]_|github_pat_|xox[abprs]-|glpat-|AKIA|AIza|nvapi-)[A-Za-z0-9_-]{10,}|\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g;
 // Lo que puede haber entre el nombre y el valor. El tipo (`const token: string = "x"`) va primero; con uno que no es de los comunes el
 // valor tiene que venir entre comillas (`password: hunter2=x` no es un tipo). `==` y `=>` piden comillas: `x => x.id` no asigna nada.
@@ -31,7 +31,9 @@ const CADENA = `"(?:[^"\\\\\\r\\n]|\\\\.)*"|'(?:[^'\\\\\\r\\n]|\\\\.)*'|\`(?:[^\
  * Sin comillas. Un `=` o `>` suelto es parte del operador: sin esto, `:= "abc` tapaba el `=` y dejaba el valor. Una barra invertida
  * (menos la que escapa una comilla) y una comilla invertida seguida de texto son parte del valor.
  */
-const SUELTO = "(?![=>]+(?:\\s|[\"'`]|$))(?:[^\\s&\"'`\\\\\\],;}]|\\\\(?![\"'`\\\\])|(?<=[^\\s=:])`(?=\\w))+";
+const LISO = "[^\\s&\"'`\\\\\\],;}]";
+const RARO = "(?:\\\\(?![\"'`\\\\])|(?<=[^\\s=:])`(?=\\w))";
+const SUELTO = `(?![=>]+(?:\\s|[\"'\`]|$))(?:${LISO}|${RARO})${LISO}*(?:${RARO}${LISO}*)*`;
 // Empiezan en el nombre y no en el principio de la palabra (lo de adelante queda igual): con `\b[\w.-]*` un renglón minificado tardaba decenas de ms.
 const RE_ASIGNACION = new RegExp(`(${CON_NOMBRE})(\\s*(?:${ASIGNA}|[=:])\\s*)((?:(?:bearer|basic)\\s+)?(?:${CADENA}|${SUELTO}))`, "gi");
 // En castellano `clave:` es prosa: sólo cuenta con las formas de asignar.
@@ -85,11 +87,16 @@ const RUTA_DE_GREP = /^(?:(?:[A-Za-z]:|\.{0,2})[\\/][^:\n="'`]*|[^\s:="'`]*)(?::
 const RUTA_DE_CONTEXTO = /^[^\s:="'`]*?\.[A-Za-z]\w{0,7}-\d+-/;
 const RUTA_SIN_NUMERO = /^[^\s:="'`]*\.(?:env|ya?ml|json|toml|ini|conf|cfg|properties|txt|md|sh|py|rb|go|rs|java|php|[cm]?[jt]sx?):(?=\s*["']?[\w.-]+["']?\s*[:=])/;
 
+const PUEDE_HABER_RUTA = /:\d+:|-\d+-|\.[A-Za-z]+:/;
+
 /** Cuánto ocupa la ruta que grep puso adelante del renglón (0 si no hay). */
 function rutaDeGrep(s: string): number {
+  // Sin `=` ni `:` no hay asignación que confundir, y sin lo que exigen las tres formas no se prueba ninguna.
+  if (!asigna(s) || !PUEDE_HABER_RUTA.test(s)) return 0;
   const numerada = RUTA_DE_GREP.exec(s)?.[0];
   // `password:12:…` no es una ruta: tiene que parecer un archivo.
-  if (numerada && /[./\\]/.test(numerada)) return numerada.length;
+  // Con espacios y una bandera es un comando (`./entrar --password x db.local:22:`), no una ruta.
+  if (numerada && /[./\\]/.test(numerada) && !/\s-/.test(numerada)) return numerada.length;
   return (RUTA_DE_CONTEXTO.exec(s) ?? RUTA_SIN_NUMERO.exec(s))?.[0].length ?? 0;
 }
 
@@ -173,7 +180,7 @@ function taparTextos(s: string): string {
 export function ocultarSecretos(s: string): string {
   if (!PINTA.test(s)) return reglasComunes(s);
   const n = rutaDeGrep(s);
-  return reglasComunes(s.slice(0, n) + porNombre(s.slice(n)));
+  return reglasComunes(n ? s.slice(0, n) + porNombre(s.slice(n)) : porNombre(s));
 }
 
 // Cada regla, sólo si el renglón tiene lo que ella exige: es más barato preguntarlo que probarla en cada posición.
@@ -215,7 +222,7 @@ const PEM_EN_LINEA = /-----BEGIN [A-Z ]*PRIVATE KEY[\s\S]*?(?:-----END [A-Z ]*PR
  */
 export function ocultarSecretosCortado(s: string): string {
   const n = PINTA.test(s) ? rutaDeGrep(s) : 0;
-  return n ? s.slice(0, n).replace(FORMA_CLAVE, OCULTO) + cortado(s.slice(n)) : cortado(s);
+  return n ? reglasComunes(s.slice(0, n)) + cortado(s.slice(n)) : cortado(s);
 }
 
 function cortado(s: string): string {
@@ -227,7 +234,7 @@ function cortado(s: string): string {
     if (abierto.includes("-")) abierto = abierto.replace(RE_BANDERA_SIN_CERRAR, `$1$2$3$4${OCULTO}`);
   }
   return (
-    ocultarSecretos(abierto)
+    reglasComunes(PINTA.test(abierto) ? porNombre(abierto) : abierto)
       // Un puerto al final (`http://localhost:5173`) no es una contraseña.
       .replace(/(:\/\/(?!\[)[^/\s:@]*:)(?!••••)(?!\d{1,5}["'`)\]}>.,;]*$)[^@\s/]+$/, `$1${OCULTO}`)
       .replace(/\b(bearer|basic)\s+(?!••••)[A-Za-z0-9._~+/=-]+$/i, `$1 ${OCULTO}`)

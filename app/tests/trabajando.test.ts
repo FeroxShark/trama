@@ -643,6 +643,11 @@ test("la salida de grep: la ruta se ve y el valor no, aunque el archivo se llame
   }
   // Lo que se parece a una ruta con renglón pero es el valor, se sigue tapando.
   for (const l of ["password: hunter.x:12:y", "API_KEY=a.hunter:2:x", "spring.datasource.password:hunter2x", "postgres://ana:12345-hunter@db"]) sinVer(ocultarSecretosCortado(l));
+  // Un comando que empieza por una ruta no es la salida de grep, aunque termine en `algo.tal:22:`.
+  for (const l of ["./login.sh --password hunter2x db.local:22:", "/opt/run --token hunter2x srv.lan:3306:x"]) {
+    sinVer(ocultarSecretos(l));
+    sinVer(ocultarSecretosCortado(l));
+  }
   // Con el renglón que anuncia el valor detrás de la ruta, el de abajo también.
   sinVer(colaDeTexto("conf/auth.yaml:12:password:\n  hunter2x"));
 });
