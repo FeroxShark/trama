@@ -49,7 +49,10 @@ export function prepararViaje(fila: HTMLElement) {
   requestAnimationFrame(() => {
     const dentro = document.querySelector<HTMLElement>(DENTRO);
     const a = cajaDe(dentro);
-    if (a) volar(copia, de, a, [dentro, hueco]);
+    if (!a) return;
+    // En este cuadro sólo se mide y se tapa el destino; la copia se arma después de que el chat se pintó, para no atrasarlo.
+    dentro!.style.opacity = "0";
+    setTimeout(() => volar(copia, de, a, [dentro, hueco]), 0);
   });
 }
 
