@@ -18,6 +18,7 @@
 import { anotar as anotarSalud } from "./salud-eventos.ts";
 import { avisoDeRemoto, esperaCupo, jefeLocal, motivoDe, resultadoEnAviso, tareaCorta, textoParaLider, vivo, type AvisoWorker, type FilaWorker } from "./avisos-worker.ts";
 import { workersRemotosActivos } from "./cli/pa/async.ts";
+import { FALTA_RECUERDA_S, FALTA_VENCE_S } from "./cli/pa/falta.ts";
 import type { Env } from "./cli/pa/entorno.ts";
 import type { AvisoRemoto } from "./workers-remotos.ts";
 
@@ -30,6 +31,10 @@ export type FilaHilo = FilaWorker & {
   murio_en?: number | null;
   /** La hora en que `pa` lo vio terminar (el `fin=` del `.hilo`): cuenta la espera de cupo, que `duracion_s` no trae. */
   fin?: number | null;
+  /** Frenó con FALTA y otra corrida de su cadena ya la contestó. */
+  falta_contestada?: boolean;
+  /** `falta-info` que nadie contestó a tiempo: ya no pide. */
+  falta_vencida?: boolean;
 };
 
 export type EstadoEntrada = "retenido" | "pendiente" | "encolado" | "entregado" | "descartado";
@@ -186,6 +191,8 @@ export function crearAvisosPendientes(d: Deps) {
     // Si no está en la lista no se sabe (puede ser una lectura parcial): se queda hasta que venza.
     if (!f) return false;
     if (f.archivado || CERRADOS.has(f.estado)) return true;
+    if (e.aviso.faltaInfo && f.falta_contestada) return true;
+    if (e.aviso.sigueEsperando !== undefined) return f.estado !== "falta-info" || f.falta_vencida === true;
     if (e.aviso.tipo === "colgado") return f.estado !== "colgado";
     return vivo(f);
   }
@@ -256,6 +263,42 @@ export function crearAvisosPendientes(d: Deps) {
     registrar,
     liberar,
     importarRemotos,
+
+    /**
+     * El único recordatorio de un worker que sigue en `falta-info` a los `FALTA_RECUERDA_S`: a su líder, si tiene proceso, y
+     * cuando el primer aviso ya salió. Queda anotado como otra entrada (`<worker>:recordatorio`), así no se repite ni al reiniciar.
+     */
+    recordar(lista: readonly FilaHilo[]) {
+      let cambio = false;
+      for (const h of lista) {
+        if (h.estado !== "falta-info" || h.falta_vencida || h.archivado) continue;
+        const fin = h.fin ?? (h.inicio == null || h.duracion_s == null ? null : h.inicio + h.duracion_s);
+        const espera = fin === null ? 0 : Math.floor(ahora() / 1000) - fin;
+        if (espera < FALTA_RECUERDA_S || espera >= FALTA_VENCE_S) continue;
+        const propio = jefeLocal(h);
+        const jefe = propio ? (d.vigente?.(propio, h.id) ?? propio) : "";
+        if (!jefe || !d.proceso(jefe)) continue;
+        const clave = `${h.id}:recordatorio`;
+        if (entradas.some((e) => e.worker === h.id && (e.clave === clave || (e.estado !== "entregado" && e.estado !== "descartado")))) continue;
+        const aviso: AvisoWorker = {
+          tipo: "fin",
+          clave,
+          id: h.id,
+          proyecto: h.proyecto,
+          tarea: h.titulo || tareaCorta(h.tarea),
+          modelo: h.modelo ?? "",
+          jefe_id: jefe,
+          jefe: h.jefe ?? null,
+          motivo: "",
+          faltaInfo: true,
+          sigueEsperando: Math.floor(espera / 60),
+          ts: ahora(),
+        };
+        entradas.push({ clave, jefe_id: jefe, worker: h.id, aviso, estado: "pendiente", ts: aviso.ts });
+        cambio = true;
+      }
+      if (cambio) guardar();
+    },
     /** Lo que quedó guardado de la vez anterior. Lo que no se entiende se ignora. */
     cargar(json: string | null) {
       try {

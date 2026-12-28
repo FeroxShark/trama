@@ -139,6 +139,11 @@ export function estadoVisto(h: Hilo, optimista?: Estado): Estado {
   return e === "decision" && deLider(h) ? "listo" : e;
 }
 
+/** Frenó por falta de información y nadie le contestó a tiempo: ya no pide nada. */
+export const faltaVencida = (it: Item) => it.estado === "falta-info" && it.h.falta_vencida === true;
+/** Frenó por falta de información y todavía espera respuesta. */
+export const esperaInfo = (it: Item) => it.estado === "falta-info" && !it.h.falta_vencida;
+
 /** Trabajando, trabado o en cola. */
 export const activo = (it: Item) => it.estado === "trabajando" || it.estado === "colgado" || it.h.en_cola;
 /** Terminó bien y dejó commits en una rama: nadie los integró ni los descartó. */
@@ -167,7 +172,7 @@ export function seOculta(it: Item, conLider: boolean, ahora?: number): boolean {
  * falló y sigue pidiendo atención lo vuelve a subir `aRiel`. Una rama con commits sin integrar no ocupa la
  * barra: la lista el panel de Ramas.
  */
-export const aLaVista = (it: Item, conLider: boolean): boolean => activo(it) || it.estado === "decision" || it.estado === "falta-info" || (!conLider && it.h.estado === "decision");
+export const aLaVista = (it: Item, conLider: boolean): boolean => activo(it) || it.estado === "decision" || esperaInfo(it) || (!conLider && it.h.estado === "decision");
 
 /**
  * Lo que pide atención en la lista (rediseño 0.4): un worker que falló (no lo frenó a propósito `pa --parar`) o que pide una

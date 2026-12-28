@@ -1,7 +1,7 @@
 // Lo que mantiene la lista sin ruido: qué fallos ya se fueron, qué se queda quieto bajo el mouse, cuándo se pliegan los workers
 // de un chat y la fila «Archivados (N)» de cada carpeta. Puro, sin DOM: lo prueba `tests/lista-logica.test.ts`.
 import { GENERAL, type ChatHistorial, type Lider } from "../datos/contrato.ts";
-import { esFallo, fin, normal, type Arbol, type Item, type Rama } from "./arbol.ts";
+import { esFallo, fin, normal, type Arbol, type Item, type Rama, esperaInfo } from "./arbol.ts";
 import { OTRAS } from "./claude-code.ts";
 import { falloEnLista, type Transicion } from "./fallos-vista.ts";
 
@@ -45,7 +45,7 @@ export function resumenWorkers(items: readonly Item[], ahora: number, resueltos?
     if (it.estado === "trabajando" && !it.h.en_cola) out.corriendo++;
     if (resueltos?.has(it.h.id)) continue;
     if (esFallo(it, ahora)) out.fallaron++;
-    else if (it.estado === "decision" || it.estado === "falta-info") out.esperan++;
+    else if (it.estado === "decision" || esperaInfo(it)) out.esperan++;
   }
   return out;
 }

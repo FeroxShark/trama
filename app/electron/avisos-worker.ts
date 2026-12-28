@@ -5,6 +5,7 @@
 // `rc`). Sin Electron, sin disco ni reloj propio: lo de afuera (leer el `.err`, los cupos, entregar) se inyecta, y lo prueba
 // tests/avisos-worker.test.ts con workers falsos.
 
+import { FALTA_VENCE_S } from "./cli/pa/falta.ts";
 import { decisionParaLiderDe } from "./cli/pa/decision-bloque.ts";
 import { tituloTarea } from "./titulo-tarea.ts";
 import type { AvisoRemoto } from "./workers-remotos.ts";
@@ -71,6 +72,8 @@ export type AvisoWorker = {
   decisionTexto?: string;
   /** `fin`: frenó porque le faltó información (FALTA en su resultado; estado `falta-info`): no «terminó», dejó algo que el líder tiene que dar. */
   faltaInfo?: boolean;
+  /** El recordatorio de un `faltaInfo` sin contestar: hace cuántos minutos que espera (avisos-pendientes.ts). */
+  sigueEsperando?: number;
   /** `fin`: terminó sin el bloque RESULTADO, pero con commits y el repo limpio (el trabajo está). */
   sinResumen?: boolean;
   /** `fin`: su resultado compacto (`compactarResultado`: RESULTADO, VERIFICACION, DECISION y SIGUE, ≤ 1500 caracteres); `recortado`: se cortó. */
@@ -444,7 +447,8 @@ const hora = (epochS: number, ahoraMs: number) => {
 
 /** Cómo terminó un worker, en una oración sin su nombre: «terminó…» o «falló: …». */
 function comoTermino(a: AvisoWorker): string {
-  if (a.tipo === "fin" && a.faltaInfo) return "frenó: le falta información.";
+  // Las dos empiezan igual: la vista reconoce el estado por ese principio (`DICHO`).
+  if (a.tipo === "fin" && a.faltaInfo) return `frenó: le falta información.${a.sigueEsperando === undefined ? "" : ` Sigue esperando hace ${a.sigueEsperando} min.`}`;
   if (a.tipo === "fin") return `terminó${a.decision ? " pidiendo una decisión" : a.sinResumen ? " sin resumen" : ""}.`;
   if (a.tipo === "colgado") return `falló: parece colgado, sin actividad hace ${a.minutos ?? 15} min.`;
   if (a.tipo === "cupo") {
@@ -662,7 +666,8 @@ function detalleDe(a: AvisoWorker, sangria: string, yaExplicado?: AvisoWorker): 
   if (a.leer && a.tipo === "fin") extra.push(`¿Sirvió? \`pa --bien ${a.id} si|no|parcial\``);
   // Frenó por falta de información: lo resuelve el líder que lo lanzó, no el dueño (no entra al tablero: `faltaParaLider`, ganchos.ts).
   // El texto largo va una sola vez por aviso: los demás con FALTA de la tanda lo referencian en una línea.
-  if (a.tipo === "fin" && a.faltaInfo) {
+  if (a.tipo === "fin" && a.sigueEsperando !== undefined) extra.push(...salidasDeFalta(a));
+  else if (a.tipo === "fin" && a.faltaInfo) {
     const como = a.maquina ? seguirEnRemoto(a) : `\`pa ${a.proyecto || "<proyecto>"} --async --seguir --id ${a.id} "<la respuesta>"\``;
     // Uno de otra máquina no se explica con las instrucciones de uno de acá, ni al revés.
     const igual = yaExplicado && !yaExplicado.maquina === !a.maquina;
@@ -673,6 +678,17 @@ function detalleDe(a: AvisoWorker, sangria: string, yaExplicado?: AvisoWorker): 
     extra.push("Decisión (no entró al tablero) — te toca a vos: resolvela o, si es de la persona, preguntásela.");
   }
   return extra.map((l) => sangria + l);
+}
+
+/** El recordatorio: las tres salidas de un worker que sigue esperando lo que le falta. */
+function salidasDeFalta(a: Pick<AvisoWorker, "id" | "proyecto">): string[] {
+  return [
+    "Nadie le contestó. Tres salidas:",
+    `- contestale y sigue el mismo worker: \`pa ${a.proyecto || "<proyecto>"} --async --seguir --id ${a.id} "<la respuesta>"\`;`,
+    "- relanzalo de otra forma;",
+    `- cerralo: \`pa --archivar ${a.id}\`.`,
+    `Si no hacés nada, a las ${FALTA_VENCE_S / 3600} h de frenar deja de pedir (el resultado y la rama quedan).`,
+  ];
 }
 
 /**
@@ -700,7 +716,7 @@ function textoTerminados(a: AvisoWorker): string {
     let explicado: AvisoWorker | undefined;
     const cuerpo = lineas.flatMap((l) => {
       const det = detalleDe(l, "    ", explicado);
-      if (!explicado && l.tipo === "fin" && l.faltaInfo) explicado = l;
+      if (!explicado && l.tipo === "fin" && l.faltaInfo && l.sigueEsperando === undefined) explicado = l;
       return [`- «${l.tarea || l.id}» (${l.id}): ${comoTermino(l)}`, ...det];
     });
     const revisar = lineas.every((l) => l.resumen) ? "Lo que falte, con `pa --hilo <id>`." : "Revisá cada uno con `pa --hilo <id>`.";

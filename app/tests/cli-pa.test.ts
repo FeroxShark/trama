@@ -252,6 +252,79 @@ test("--hilos: un resultado con FALTA (no vacía ni «nada») queda en falta-inf
   assert.equal(est.get(casos[2]![0]), "decision", "FALTA vacía no cuenta");
 });
 
+type FilaFalta = { id: string; estado: string; falta_contestada?: boolean; falta_vencida?: boolean };
+/** Una carpeta de corridas inventadas y su lectura con `--hilos`. */
+function sandboxFalta() {
+  const { env, estado } = sandbox({ TZ: "UTC" });
+  const dia = new Date().toISOString().slice(0, 10).replaceAll("-", "");
+  const dir = path.join(estado, "demo");
+  mkdirSync(dir, { recursive: true });
+  const ahora = Math.floor(Date.now() / 1000);
+  const conFalta = "RESULTADO: frené.\nARCHIVOS: ninguno\nDECISION: nada\nFALTA: necesito el nombre de la cuenta.\n";
+  const sinFalta = "RESULTADO: listo.\nARCHIVOS: a.ts\nDECISION: nada\n";
+  const corrida = (n: number, o: { falta?: boolean; sid?: string; origen?: string; rama?: string; hace?: number; enCola?: boolean } = {}) => {
+    const id = `${dia}-000${500 + n}-55${n}`;
+    const fin = ahora - (o.hace ?? 60);
+    const campos = `proyecto=demo\nrama=${o.rama ?? ""}\norigen=${o.origen ?? ""}\n`;
+    writeFileSync(path.join(dir, `${id}.hilo`), `inicio=${fin - 60}\ntarea=t\n${campos}${o.enCola ? "" : `fin=${fin}\n`}`);
+    // la que se bajó de la cola no llegó a arrancar: ni `.corrida` ni resultado
+    if (o.enCola) return id;
+    writeFileSync(path.join(dir, `${id}.corrida`), campos);
+    if (o.sid) writeFileSync(path.join(dir, `${id}.sid`), o.sid);
+    writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ type: "result", is_error: false, result: o.falta ? conFalta : sinFalta, duration_ms: 1000 }));
+    writeFileSync(path.join(dir, `${id}.listo`), "salida=x\nrc=0\n");
+    return id;
+  };
+  const leer = async () => {
+    const r = await pa(["--hilos", "--json"], env, { globales: { hilos: (a, x) => cmdHilos(x, a) } });
+    assert.equal(r.rc, 0, r.e);
+    return new Map((JSON.parse(r.o) as { hilos: FilaFalta[] }).hilos.map((h) => [h.id, h]));
+  };
+  return { corrida, leer };
+}
+
+test("--hilos: una FALTA contestada con --seguir y después con --seguir-con (otra sesión) deja de ser falta-info", async () => {
+  const { corrida, leer } = sandboxFalta();
+  const cadena = { origen: "20260101-000000-1", rama: "pa/demo/20260101-000000-1" };
+  const primera = corrida(1, { falta: true, sid: "s-uno", ...cadena });
+  const seguida = corrida(2, { falta: true, sid: "s-uno", ...cadena });
+  const relevo = corrida(3, { sid: "s-dos", ...cadena });
+  const hs = await leer();
+  for (const id of [primera, seguida]) {
+    assert.equal(hs.get(id)!.estado, "listo", id);
+    assert.equal(hs.get(id)!.falta_contestada, true);
+  }
+  assert.equal(hs.get(relevo)!.estado, "listo");
+});
+
+test("--hilos: cada lazo de la cadena alcanza por separado (sesión, origen de ésta, rama); una lectura no tiene rama", async () => {
+  const { corrida, leer } = sandboxFalta();
+  const porSid = corrida(1, { falta: true, sid: "s-lectura" });
+  corrida(2, { sid: "s-lectura" });
+  const porNacida = corrida(3, { falta: true, sid: "s-a" });
+  corrida(4, { sid: "s-b", origen: porNacida });
+  const porRama = corrida(5, { falta: true, sid: "s-c", rama: "pa/demo/x" });
+  corrida(6, { sid: "s-d", rama: "pa/demo/x" });
+  const sola = corrida(7, { falta: true, sid: "s-e" });
+  const hs = await leer();
+  for (const id of [porSid, porNacida, porRama]) assert.equal(hs.get(id)!.falta_contestada, true, id);
+  assert.equal(hs.get(sola)!.estado, "falta-info", "vacíos (rama, origen) no arman cadena, y una anterior no cuenta");
+});
+
+test("--hilos: una que se bajó de la cola sin arrancar no contesta", async () => {
+  const { corrida, leer } = sandboxFalta();
+  const falta = corrida(1, { falta: true, sid: "s", origen: "20260101-000000-1" });
+  corrida(2, { enCola: true, origen: "20260101-000000-1" });
+  assert.equal((await leer()).get(falta)!.estado, "falta-info");
+});
+
+test("--hilos: sin respuesta, vence a las 2 h (ni a los 19 ni a los 21 minutos) y sigue en falta-info", async () => {
+  const { corrida, leer } = sandboxFalta();
+  const ids = [19 * 60, 21 * 60, 2 * 3600 + 60].map((hace, i) => corrida(i + 1, { falta: true, sid: `s-${i}`, hace }));
+  const hs = await leer();
+  assert.deepEqual(ids.map((id) => [hs.get(id)!.estado, hs.get(id)!.falta_vencida ?? false]), [["falta-info", false], ["falta-info", false], ["falta-info", true]]);
+});
+
 test("--hilos: `verificacion` del .hilo sale tal cual, y sin ella la clave no aparece", async () => {
   const { env, estado } = sandbox({ TZ: "UTC" });
   const dia = new Date().toISOString().slice(0, 10).replaceAll("-", "");

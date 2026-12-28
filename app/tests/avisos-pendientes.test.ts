@@ -3,7 +3,7 @@
 // o si dos workers terminan juntos, y un aviso sólo cuenta como entregado cuando se le mandó de verdad.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { crearAvisosWorker, MARCA_AVISO_TRAMA, type AvisoWorker } from "../electron/avisos-worker.ts";
+import { avisoDeTexto, crearAvisosWorker, MARCA_AVISO_TRAMA, textoParaLider, type AvisoWorker } from "../electron/avisos-worker.ts";
 import { crearAvisosPendientes, type FilaHilo } from "../electron/avisos-pendientes.ts";
 import { crearCola } from "../electron/cola.ts";
 
@@ -532,4 +532,39 @@ test("Trama se cae a mitad de mirar lo que terminó: los que faltaban se avisan 
   const t = arrancar(disco, lider, reloj);
   await t.leer(filas);
   assert.deepEqual(t.estados(), { "w1:fin": "pendiente", "w2:fin": "pendiente" });
+});
+
+test("falta-info sin contestar: un solo recordatorio a los 20 min, que no se repite al reiniciar", async () => {
+  const disco = nuevoDisco();
+  const lider = { proc: true, enTurno: false, mandarFalla: false };
+  const reloj = { ms: (T0 + 19 * 60) * 1000 };
+  const filas = [lista("w-falta", "falta-info", T0 - 60, 60, { fin: T0 })];
+  const recordatorios = (a: ReturnType<typeof arrancar>) => a.avisos.entradas(JEFE).filter((e) => e.clave === "w-falta:recordatorio");
+  let t = arrancar(disco, lider, reloj);
+  t.avisos.recordar(filas);
+  assert.equal(recordatorios(t).length, 0, "a los 19 min todavía no");
+  reloj.ms = (T0 + 21 * 60) * 1000;
+  t.avisos.recordar(filas);
+  t.avisos.recordar(filas);
+  assert.equal(recordatorios(t).length, 1);
+  const texto = textoParaLider(recordatorios(t)[0]!.aviso);
+  for (const trozo of ["frenó: le falta información. Sigue esperando hace 21 min.", "--async --seguir --id w-falta", "relanzalo de otra forma", "pa --archivar w-falta"]) assert.ok(texto.includes(trozo), trozo);
+  assert.deepEqual(avisoDeTexto(texto)!.trabajos.map((x) => [x.id, x.estado]), [["w-falta", "faltaInfo"]]);
+  t = arrancar(disco, lider, reloj);
+  t.avisos.recordar(filas);
+  assert.equal(recordatorios(t).length, 1, "tras reiniciar es el mismo");
+});
+
+test("falta-info: sin proceso del líder, vencida, contestada o archivada no hay recordatorio", () => {
+  const lider = { proc: false, enTurno: false, mandarFalla: false };
+  const reloj = { ms: (T0 + 21 * 60) * 1000 };
+  const t = arrancar(nuevoDisco(), lider, reloj);
+  t.avisos.recordar([lista("w-a", "falta-info", T0 - 60, 60, { fin: T0 })]);
+  lider.proc = true;
+  t.avisos.recordar([
+    lista("w-b", "listo", T0 - 60, 60, { fin: T0, falta_contestada: true }),
+    lista("w-c", "falta-info", T0 - 60, 60, { fin: T0, archivado: true }),
+    lista("w-d", "falta-info", T0 - 2 * 3600, 60, { fin: T0 + 21 * 60 - (2 * 3600 + 60), falta_vencida: true }),
+  ]);
+  assert.equal(t.avisos.entradas(JEFE).length, 0);
 });

@@ -3,13 +3,13 @@
 // deja de estar en `vivas` y `viejas`. Puro: lo prueba `tests/sin-terminar.test.ts`.
 import { tituloTarea } from "../../electron/titulo-tarea.ts";
 import type { Hilo } from "../datos/contrato.ts";
-import { activo, atencionItem, dejoRama, fin, noTermino, type Arbol, type Carpeta, type Item, type Rama } from "./arbol.ts";
+import { activo, atencionItem, dejoRama, esperaInfo, faltaVencida, fin, noTermino, type Arbol, type Carpeta, type Item, type Rama } from "./arbol.ts";
 
 /** Lo que espera una respuesta de la persona: nunca se pliega ni se junta. */
-export const pideRespuesta = (it: Item): boolean => it.estado === "decision" || it.estado === "falta-info" || it.h.estado === "decision";
+export const pideRespuesta = (it: Item): boolean => it.estado === "decision" || esperaInfo(it) || it.h.estado === "decision";
 
-/** No terminó: murió, lo pararon o entregó fallado. Una rama vieja con commits que se ofrece para integrar no entra. */
-export const noTerminado = (it: Item): boolean => !activo(it) && !pideRespuesta(it) && (it.estado === "murio" || (noTermino(it) && !dejoRama(it)));
+/** No terminó: murió, lo pararon, entregó fallado o frenó y nadie le contestó. Una rama vieja con commits que se ofrece para integrar no entra. */
+export const noTerminado = (it: Item): boolean => !activo(it) && !pideRespuesta(it) && (it.estado === "murio" || faltaVencida(it) || (noTermino(it) && !dejoRama(it)));
 
 export type Apartado = { arbol: Arbol; porProyecto: ReadonlyMap<string, Item[]>; porLider: ReadonlyMap<string, Item[]> };
 
@@ -23,7 +23,7 @@ export function apartar(a: Arbol, resueltos?: ReadonlySet<string>): Apartado {
   const carpetas = a.carpetas.map((c): Carpeta => {
     const ver = (r: Rama): Rama => {
       const lider = r.tipo === "lider" && r.lider && !r.lider.caido ? r.lider.id : null;
-      const sale = lider ? (it: Item) => !pideRespuesta(it) && atencionItem(it, resueltos) === "fallo" : noTerminado;
+      const sale = lider ? (it: Item) => !pideRespuesta(it) && (faltaVencida(it) || atencionItem(it, resueltos) === "fallo") : noTerminado;
       const fuera = [...r.vivas, ...r.viejas].filter(sale);
       if (!fuera.length) return r;
       if (lider) porLider.set(lider, fuera.sort(ultimoPrimero));

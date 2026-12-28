@@ -8,6 +8,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "estado.trabajando": "Trabajando",
   "estado.decision": "Te necesita",
   "estado.faltaInfo": "Le falta info",
+  "estado.sinRespuesta": "Frenó: nadie le contestó",
   "estado.termino": "Terminó",
   "estado.noTermino": "No terminó",
   "estado.trabado": "Trabado",

@@ -15,6 +15,7 @@ import { carpetasDeProyecto, corridaEnCola, esArchivo, leerCampo, listar, nombre
 import type { Pa } from "./entorno.ts";
 import { leerEspera } from "./espera-cupo.ts";
 import { decisionEsNada } from "./decision-nada.ts";
+import { FALTA_VENCE_S } from "./falta.ts";
 import { CacheHilos, firmaDe, type DeTranscript } from "./hilos-cache.ts";
 import { carpetaProyectosClaude } from "./worktrees.ts";
 import { leerSalida, leerSalidaOPrimera } from "./resultado-lanzar.ts";
@@ -491,12 +492,7 @@ class Hilos {
       const g = await git(["rev-list", "--count", `HEAD..${rama}`], { cwd: ppal, env: this.pa.env });
       if (g.codigo === 0) commits = g.salida.replace(/\n+$/, "");
     }
-    let sid = leerLinea(path.join(d, `${id}.sid`)) ?? "";
-    if (!sid) {
-      const x = contenido(path.join(d, `${id}.json`));
-      const m = x === null ? null : /"session_id":"([A-Za-z0-9._-]+)"/.exec(x);
-      if (m) sid = m[1]!;
-    }
+    const sid = sidDe(d, id);
     let trans = "";
     if (/^[A-Za-z0-9._-]+$/.test(sid)) {
       this.transcripts ??= indiceTranscripts(this.pa);
@@ -553,6 +549,51 @@ function leerLinea(f: string): string | null {
   return l === "" && t.length === 0 ? null : l;
 }
 
+// ---------------------------------------------------------------- cadenas de corridas
+
+type Eslabon = { id: string; sid: string; origen: string; rama: string };
+
+/**
+ * ¿A esta corrida de la carpeta `dir` (un proyecto) la sigue otra de su cadena que llegó a arrancar (tiene `.corrida`)? Misma cadena:
+ * la misma sesión, el mismo `origen`, nacida de ésta o la misma rama. Lee cada `.corrida` una sola vez y sólo las posteriores a lo
+ * que se le pregunta.
+ */
+function indiceCadenas(dir: string): (yo: Eslabon) => boolean {
+  // de la más nueva a la más vieja: lo primero que entra en cada índice es lo último de esa clave
+  const ids = listar(dir, (x) => x.endsWith(".corrida"))
+    .map((x) => x.slice(0, -".corrida".length))
+    .filter((x) => ID_RE.test(x))
+    .sort()
+    .reverse();
+  let leidas = 0;
+  const sids = new Map<string, string>();
+  const origenes = new Map<string, string>();
+  const ramas = new Map<string, string>();
+  const anotar = (m: Map<string, string>, k: string, id: string) => k && !m.has(k) && m.set(k, id);
+  return (yo) => {
+    while (leidas < ids.length && ids[leidas]! > yo.id) {
+      const id = ids[leidas++]!;
+      const x = path.join(dir, `${id}.`);
+      const C = campos(leerOpt(`${x}corrida`) ?? "");
+      const H = campos(leerOpt(`${x}hilo`) ?? "");
+      anotar(sids, sidDe(dir, id), id);
+      anotar(origenes, noVacio(H.origen) ?? C.origen ?? "", id);
+      anotar(ramas, noVacio(C.rama) ?? H.rama ?? "", id);
+    }
+    const despues = (m: Map<string, string>, k: string) => k !== "" && (m.get(k) ?? "") > yo.id;
+    return despues(sids, yo.sid) || despues(origenes, yo.origen) || despues(origenes, yo.id) || despues(ramas, yo.rama);
+  };
+}
+
+/** La sesión de una corrida: su `.sid` o, si no, la que dice su `.json`. */
+function sidDe(d: string, id: string): string {
+  const sid = leerLinea(path.join(d, `${id}.sid`)) ?? "";
+  if (sid) return sid;
+  const x = contenido(path.join(d, `${id}.json`));
+  const m = x === null ? null : /"session_id":"([A-Za-z0-9._-]+)"/.exec(x);
+  return m ? m[1]! : "";
+}
+
 // ---------------------------------------------------------------- el armado del jq
 
 /** Un hilo: el objeto de la salida (con las claves en el orden del jq). */
@@ -562,7 +603,7 @@ function leerLinea(f: string): string | null {
  */
 export const mismaCarpeta = (a: string, b: string, plat: Plataforma): boolean => claveRuta(a, plat) === claveRuta(b, plat);
 
-function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: number, ultSid: Map<string, string>, plat: Plataforma): J {
+function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: number, ultSid: Map<string, string>, plat: Plataforma, seguida: (dir: string, yo: Eslabon) => boolean): J {
   const hp = leerOpt(path.join(h.dir, `${h.id}.hilo`));
   const cp = leerOpt(path.join(h.dir, `${h.id}.corrida`));
   const H = hp ? campos(hp) : {};
@@ -617,6 +658,12 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
   // La que la sigue todavía hace cola: mientras viva, ésta no se muestra ni se relanza; si murió, hay que volver a relanzar ésta.
   const relevada = espera?.esperando === true && !!espera.relevo && pidCorridaVivo(`${h.dir}/${espera.relevo}.pid`, plat) !== null;
   const esperaCupo = espera?.esperando === true && !relevada;
+  const fin = num(H.fin);
+  // FALTA: contestada si otra corrida de su cadena arrancó después; si no, vence a las `FALTA_VENCE_S` de haber terminado.
+  const falta = h.vivo === "" && Jo !== null && !fallo && hayFalta(comoString(result ?? ""));
+  const contestada = falta && seguida(h.dir, { id: h.id, sid: h.sid, origen: noVacio(H.origen) ?? C.origen ?? "", rama: noVacio(C.rama) ?? H.rama ?? "" });
+  const termino = fin ?? mtimes.get(`${h.dir}/${h.id}.json`) ?? ini;
+  const vencida = falta && !contestada && termino !== null && ahora - termino >= FALTA_VENCE_S;
   let estado: string;
   if (h.vivo !== "") estado = esperaCupo ? "trabajando" : h.vivo;
   else if (relevada || noVacio(H.archivado) !== null) estado = "archivado";
@@ -626,12 +673,12 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
   else if (esperaCupo) estado = "trabajando";
   else if (Jo === null) estado = "murio";
   else if (fallo) estado = "entregado";
-  else if (hayFalta(comoString(result ?? "")) && (reciente || (noVacio(H.lanzo) ?? "jefe") !== "jefe")) estado = "falta-info";
+  // vencida sigue siendo `falta-info` mientras tenga su `.listo`: pasado el día no puede volverse un «Terminó»
+  else if (falta && !contestada && (reciente || (vencida && h.listo) || (noVacio(H.lanzo) ?? "jefe") !== "jefe")) estado = "falta-info";
   else if (noVacio(dec) !== null && dnada !== "1" && (reciente || (noVacio(H.lanzo) ?? "jefe") !== "jefe")) estado = "decision";
   else if (reciente) estado = "listo";
   else estado = "entregado";
   // Cuándo murió: exacta si pa la vio terminar (`fin=`); si no, lo último que se movió de lo suyo, y sin nada de eso, el inicio.
-  const fin = num(H.fin);
   let murioEn: number | null = null;
   if (estado === "murio") {
     if (fin !== null) murioEn = fin;
@@ -667,6 +714,9 @@ function armar(h: Hecho, mtimes: Map<string, number>, ahora: number, offs: numbe
     // sólo en las de jefe remoto: la clave no aparece en las locales (mismo contrato que antes)
     ...(remoto.jefe_maquina ? { jefe_maquina: remoto.jefe_maquina } : {}),
     estado,
+    // sólo en las que frenaron con FALTA: ya la contestó otra corrida, o nadie lo hizo y dejó de pedir
+    ...(contestada ? { falta_contestada: true } : {}),
+    ...(estado === "falta-info" && vencida ? { falta_vencida: true } : {}),
     // la que espera cupo está en cola, para todo el que lea la lista: ni corre, ni terminó, ni falló
     en_cola: h.enCola || (esperaCupo && estado === "trabajando"),
     // y sólo en ellas: cuándo vuelve (epoch s), si queda un `pa` esperando (si no, la relanza Trama) y qué vez es
@@ -752,8 +802,14 @@ export async function cmdHilos(pa: Pa, args: string[]): Promise<number> {
   // la consulta de un worker no escribe nada en el estado
   if (!pa.env.PA_WORKER) H.cache.guardar();
   // Un chat que siguió en uno limpio le dejó sus workers (jefe-vigente.ts). Los de un jefe de otra máquina los resuelve la suya.
+  const cadenas = new Map<string, ReturnType<typeof indiceCadenas>>();
+  const seguida = (dir: string, yo: Eslabon) => {
+    let de = cadenas.get(dir);
+    if (!de) cadenas.set(dir, (de = indiceCadenas(dir)));
+    return de(yo);
+  };
   const hilos = hechos.map((h) => {
-    const f = armar(h, mtimes, H.now, offs, ultSid, pa.plat);
+    const f = armar(h, mtimes, H.now, offs, ultSid, pa.plat, seguida);
     return typeof f.jefe_id === "string" && !f.jefe_maquina ? { ...f, jefe_id: jefeDePa(pa, f.jefe_id, h.id) } : f;
   });
   hilos.sort((a, b) => ((a.id as string) < (b.id as string) ? -1 : (a.id as string) > (b.id as string) ? 1 : 0));

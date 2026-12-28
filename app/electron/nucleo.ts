@@ -813,6 +813,7 @@ const retomarW = crearRetomarWorkers<FilaEspera & SeguibleTrasCupo>({
 async function revisarAvisosLideres(lista: readonly FilaHilo[]) {
   await leerAvisos();
   await avisosL.descubrir(lista);
+  avisosL.recordar(lista);
   avisosL.soltarHuerfanos();
   avisosL.entregar();
 }
@@ -2348,7 +2349,8 @@ export function armarNucleo() {
     const d = "datos" in l ? (l.datos as { version?: unknown; hilos?: unknown }) : null;
     if (d?.version === 1 && Array.isArray(d.hilos)) {
       memoriaAlCerrar(d.hilos);
-      hayVivos = d.hilos.some(vivoEnPa);
+      // Uno que espera que le contesten también se relee: ahí salen su recordatorio y su vencimiento.
+      hayVivos = d.hilos.some((h) => vivoEnPa(h) || (h.estado === "falta-info" && !h.falta_vencida));
       ultimosHilos = d.hilos;
       if (!sinHistorial) retomarW.mirar(d.hilos as (FilaEspera & SeguibleTrasCupo)[]);
     }

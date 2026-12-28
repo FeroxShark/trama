@@ -9,6 +9,7 @@ export const en = {
   "estado.trabajando": "Working",
   "estado.decision": "Needs you",
   "estado.faltaInfo": "Needs info",
+  "estado.sinRespuesta": "Stopped: no one answered",
   "estado.termino": "Done",
   "estado.noTermino": "Didn't finish",
   "estado.trabado": "Stuck",

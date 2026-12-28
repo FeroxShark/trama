@@ -5,7 +5,7 @@ import { ChevronDown, CircleSlash, CircleX } from "lucide-react";
 import { t as tr } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { Girando } from "../ui/Girando";
-import type { Item } from "./arbol";
+import { faltaVencida, type Item } from "./arbol";
 import { Worker } from "./Calientes";
 import { Glifo, glifoDe } from "./Glifo";
 import { textoEstado, tipoDe } from "./piezas";
@@ -84,9 +84,13 @@ export function Fallidos({ sid }: { sid: string }) {
 function FallidosDe({ items }: { items: readonly Item[] }) {
   const [abierto, alternar] = useAbre(items);
   const n = items.length;
+  // Con alguno que frenó sin respuesta, «fallaron» no es la palabra: «no terminaron».
+  const sinRespuesta = items.some(faltaVencida);
+  const clave = sinRespuesta ? (n === 1 ? "plegado.no1" : "plegado.noN") : n === 1 ? "plegado.fallo1" : "plegado.falloN";
+  const Icono = sinRespuesta ? CircleSlash : CircleX;
   return (
     <div className="st st-lider">
-      <Renglon abierto={abierto} alTocar={alternar} icono={<CircleX size={14} strokeWidth={2} />} texto={tr(n === 1 ? "plegado.fallo1" : "plegado.falloN", { n })} />
+      <Renglon abierto={abierto} alTocar={alternar} icono={<Icono size={14} strokeWidth={2} />} texto={tr(clave, { n })} />
       {abierto ? <Corridas items={items} /> : null}
     </div>
   );

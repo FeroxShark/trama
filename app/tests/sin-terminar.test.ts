@@ -7,6 +7,7 @@ import { aRiel, atencionCarpeta } from "../src/barra/riel-logica.ts";
 import { workerVivo } from "../src/barra/activas.ts";
 import { armarGrupos } from "../src/barra/grupos-logica.ts";
 import { apartar, juntar } from "../src/barra/sin-terminar.ts";
+import { resumenWorkers } from "../src/barra/lista-logica.ts";
 import type { Estado, Hilo, Lider } from "../src/datos/contrato.ts";
 
 const T0 = Math.floor(Date.now() / 1000);
@@ -83,4 +84,20 @@ test("un proyecto que sólo tiene cosas sin terminar igual aparece, para poder q
 
 test("lo que espera cupo no cuenta como trabajando", () => {
   assert.equal(workerVivo({ estado: cupo.estado, en_cola: cupo.h.en_cola, espera_cupo: cupo.h.espera_cupo }), false);
+});
+
+test("frenó sin respuesta: vencida se pliega con las que no terminaron, dice por qué y no cuenta; antes, queda a la vista", () => {
+  const vence = item("vencida", "falta-info", { origen: "app", falta_vencida: true });
+  const suya = item("vencida-suya", "falta-info", { jefe_id: "L", falta_vencida: true });
+  const espera = item("espera", "falta-info", { origen: "app" });
+  const ramas: Rama[] = [
+    { clave: "lider:L", tipo: "lider", lider, vivas: [suya], viejas: [] },
+    { clave: "sinjefe:atlas", tipo: "sinjefe", lider: null, vivas: [vence, espera], viejas: [] },
+  ];
+  const r = apartar({ activas: [], carpetas: [{ proyecto: "atlas", ramas, espera: [], dormidos: [], cuenta: 0 }], cerrados: [], lideres: new Map(), aCargo: new Set(["L"]), decididas: new Map() });
+  assert.deepEqual(r.porProyecto.get("atlas")?.map((i) => i.h.id), ["vencida"]);
+  assert.deepEqual(r.porLider.get("L")?.map((i) => i.h.id), ["vencida-suya"]);
+  assert.deepEqual(r.arbol.carpetas[0]!.ramas[1]!.vivas.map((i) => i.h.id), ["espera"]);
+  assert.equal(resumenWorkers([vence, suya, espera], T0).esperan, 1);
+  assert.equal(textoEstado(vence.h, vence.estado), "Frenó: nadie le contestó");
 });

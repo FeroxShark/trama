@@ -67,7 +67,10 @@ const NO_ARRANCO = tipo("fallo", "estado.noArranco");
 /** Entregó, pero con código de salida ≠ 0 o `is_error` (B149): palabra «No terminó» y glifo de fallo, no «Terminó». */
 const NO_TERMINO = tipo("fallo", "estado.noTermino");
 
-type ParaTipo = Pick<Hilo, "frenado_en"> & Partial<Pick<Hilo, "fallo">> & Partial<Pick<Hilo, "en_cola" | "sin_arrancar" | "espera_cupo">>;
+/** Frenó por falta de información y nadie le contestó a tiempo: apagado, ya no pide. */
+const SIN_RESPUESTA = tipo("frenado", "estado.sinRespuesta");
+
+type ParaTipo = Pick<Hilo, "frenado_en"> & Partial<Pick<Hilo, "fallo" | "falta_vencida">> & Partial<Pick<Hilo, "en_cola" | "sin_arrancar" | "espera_cupo">>;
 
 /** Lo cortó el límite de Claude y sigue solo a esa hora: en espera, con la hora (pasada, espera lugar); nunca «falló». */
 const esperaCupo = (vuelve: number) => ({
@@ -81,6 +84,8 @@ const esperaCupo = (vuelve: number) => ({
 export const tipoDe = (h: ParaTipo, estado: Estado) =>
   estado === "trabajando" && typeof h.espera_cupo === "number"
     ? esperaCupo(h.espera_cupo)
+    : estado === "falta-info" && h.falta_vencida
+    ? SIN_RESPUESTA
     : estado === "entregado" && h.fallo
     ? NO_TERMINO
     : estado === "murio" ? (h.frenado_en != null ? FRENADO : h.sin_arrancar ? NO_ARRANCO : TIPO[estado]) : estado === "trabajando" && h.en_cola ? COLA : TIPO[estado];
