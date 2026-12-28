@@ -29,19 +29,18 @@ export const pintorSigue =
   };
 
 /**
- * `corta`: la cabecera angosta (el celular) no tiene lugar para «Necesita tu respuesta»: se ve «Te necesita» y el largo queda para el
- * lector de pantalla, dentro del mismo chip.
+ * En la cabecera del chat va la forma corta («Te necesita»): la fila de arriba no tiene lugar para «Necesita tu respuesta». El largo
+ * queda para el lector de pantalla, dentro del mismo chip.
  */
-export const ChipEspera = memo(function ChipEspera({ espera, className, corta = false }: { espera: EsperaLider; className?: string; corta?: boolean }) {
+export const ChipEspera = memo(function ChipEspera({ espera, className }: { espera: EsperaLider; className?: string }) {
   useIdioma();
   const estado = espera.motivo === "corto" || espera.motivo === "listo" ? espera.motivo : "espera";
   const Icono = ICONO_ESTADO[estado];
-  const acortar = corta && estado === "espera";
   return (
     <span className={className ? `te-espera ${className}` : "te-espera"} data-espera={estado} data-tip={t(AYUDA_ESPERA[espera.motivo])}>
       <i />
       <Icono className="cab-ico" size={14} strokeWidth={2} aria-hidden />
-      {acortar ? (
+      {estado === "espera" ? (
         <>
           <span className="te-espera-t" aria-hidden>{t("calientes.pideCorto")}</span>
           <span className="te-espera-solo-lector">{t(PALABRA_ESTADO[estado])}</span>
