@@ -465,39 +465,7 @@
 .rep-vuela * {
   animation: none !important;
 }
-li.rep-vuela {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--esp-1-5);
-  border-radius: var(--r-lg);
-  background: var(--capa-card);
-  color: var(--texto-1);
-  text-align: center;
-}
-li.rep-vuela small {
-  font-size: var(--letra-3);
-}
-li.rep-vuela img {
-  max-width: 100%;
-  min-height: 0;
-  flex: 1;
-  object-fit: contain;
-}
-span.rep-vuela {
-  display: grid;
-  place-items: center;
-  border-radius: var(--r-lg);
-  background: var(--capa-card);
-  color: var(--ok);
-}
-div.rep-vuela img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-div.rep-vuela .rep-borde {
+.rep-vuela .rep-borde {
   display: none;
 }
 

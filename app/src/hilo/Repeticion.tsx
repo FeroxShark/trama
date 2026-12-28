@@ -280,7 +280,12 @@ function Escena({ quieta, primera, tipo, alTocar, children }: { quieta: boolean;
       for (const n of escena.querySelectorAll<HTMLElement>(".rep-papel")) {
         const r = n.getBoundingClientRect();
         const c = centro(r);
-        const copia = n.cloneNode(true) as HTMLElement;
+        // Dentro de una copia de su lista (vacía), para que se vea igual que donde estaba.
+        const copia = n.parentElement === escena ? (n.cloneNode(true) as HTMLElement) : (n.parentElement!.cloneNode(false) as HTMLElement);
+        if (n.parentElement !== escena) {
+          copia.append(n.cloneNode(true));
+          Object.assign(copia.style, { display: "grid", gridTemplateColumns: "100%", gridTemplateRows: "100%", maxWidth: "none", padding: "0" });
+        }
         copia.classList.add("rep-vuela");
         copia.setAttribute("aria-hidden", "true");
         Object.assign(copia.style, { left: `${r.left - base.left - tarjeta.clientLeft}px`, top: `${r.top - base.top - tarjeta.clientTop}px`, width: `${r.width}px`, height: `${r.height}px` });
