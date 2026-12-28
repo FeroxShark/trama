@@ -15,6 +15,7 @@ import { main } from "../puente";
 import { enElCuadro } from "../cuadro";
 import { sinReintento, sumarAviso, type AvisoVisto } from "./avisos";
 import { avanzar, mismo, sinNovedades, ultimaLinea, type Paralela, type Paso, type Salida } from "./actividad-logica";
+import { medirRitmo } from "./reacciones-logica";
 import { lineaDeTiempo, paralelasDe, type LineaTiempo } from "./linea-tiempo";
 import { crearEspejo, type AvisoCola, type Encolado } from "./cola";
 import { HERRAMIENTA_PREGUNTAS } from "./preguntas-logica";
@@ -100,6 +101,9 @@ export type EnCurso = {
   directos: number;
   /** Cuándo (ms) llegó lo último del turno: salida, tokens, texto o un paso nuevo. De acá sale "Sin novedades". */
   novedad: number;
+  /** Cuándo (ms) empezó el mensaje que corre y los tokens por segundo del último que se pudo medir. */
+  tokDesde: number;
+  ritmo: number | null;
   /** La última línea de lo que devolvió el último comando (`null`: todavía no volvió; se borra al empezar otra herramienta). */
   salida: Salida | null;
   /** Resultados que llegaron para llamadas que ya estaban en el transcript (p. ej. tras recargar la ventana a mitad de turno). */
@@ -136,6 +140,8 @@ const VACIO: EnCurso = {
   pide: [],
   directos: 0,
   novedad: 0,
+  tokDesde: 0,
+  ritmo: null,
   salida: null,
   resultados: {},
   fin: null,
@@ -382,7 +388,8 @@ function cambiarPor(sid: string, ev: EventoLider) {
       case "tokens": {
         // `nuevo`: empezó otro mensaje; si no, es el total (acumulado) del que corre.
         const tok = ev.nuevo ? { previos: e.tok.previos + e.tok.actual, actual: ev.salida } : { ...e.tok, actual: ev.salida };
-        return conInd({ ...e, tok }, { salida: tok.previos + tok.actual });
+        const medida = ev.nuevo ? { tokDesde: Date.now() } : { ritmo: medirRitmo(e.tokDesde, ev.salida, Date.now()) };
+        return conInd({ ...e, tok, ...medida }, { salida: tok.previos + tok.actual });
       }
       case "aviso":
         return { ...e, avisos: sumarAviso(e.avisos, ev.aviso) };
@@ -422,7 +429,7 @@ function cambiarPor(sid: string, ev: EventoLider) {
         // y muestra «pidiendo» desde el primer instante hasta que llegue el primer paso del stream.
         const hace = ev.ocupado ? (e.ind.hace ?? { que: "pidiendo" as const, nombre: null, detalle: null }) : null;
         const arranca = ev.ocupado && !e.ocupado;
-        const x = { ...e, ...(arranca && e.baseSabida ? { releer: e.releer + 1 } : {}), ocupado: ev.ocupado, desde, parando: ev.ocupado && e.parando, ...(arranca ? { fin: null, finMs: null, trabajo: sinTrabajo, novedad: Date.now() } : {}) };
+        const x = { ...e, ...(arranca && e.baseSabida ? { releer: e.releer + 1 } : {}), ocupado: ev.ocupado, desde, parando: ev.ocupado && e.parando, ...(arranca ? { fin: null, finMs: null, trabajo: sinTrabajo, novedad: Date.now(), tokDesde: 0, ritmo: null } : {}) };
         return conInd(x, ev.ocupado ? { hace, desde } : { hace: null, desde: null });
       }
       case "salio": {
@@ -590,7 +597,7 @@ export function enviado(sid: string, texto: string, base: number, imagenes?: Men
     const tanda = (primero ? [yo, ...e.tanda] : [...e.tanda, yo]).map((m, i) => ({ ...m, i }));
     const turno = primero ? 0 : tanda.length - 1;
     const desde = e.desde ?? ahora();
-    const x = { ...e, base: primero ? base : e.base, baseSabida: primero || e.baseSabida, tanda, turno, avisos: [], tok: { previos: 0, actual: 0 }, ocupado: true, desde, novedad: Date.now(), salida: null, resultados: Object.fromEntries(Object.entries(e.resultados).filter(([, r]) => r.chat)), fin: null, finMs: null, trabajo: sinTrabajo };
+    const x = { ...e, base: primero ? base : e.base, baseSabida: primero || e.baseSabida, tanda, turno, avisos: [], tok: { previos: 0, actual: 0 }, ocupado: true, desde, novedad: Date.now(), tokDesde: 0, ritmo: null, salida: null, resultados: Object.fromEntries(Object.entries(e.resultados).filter(([, r]) => r.chat)), fin: null, finMs: null, trabajo: sinTrabajo };
     return conInd(x, { hace: { que: "pidiendo", nombre: null, detalle: null }, desde, salida: 0 });
   });
 }

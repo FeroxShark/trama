@@ -15,6 +15,9 @@ export type OpcionTrabajo = { id: string; texto: string; recomendada?: boolean }
 /** Algo que se hace, en palabras: la descripción que escribió el modelo (`d`) o una frase de `trabaja.f.<c>` que traduce la vista. */
 export type Dicho = { d: string } | { c: string; v?: Record<string, string> };
 
+/** Un paso que falló, o que falló y ahora salió (reacciones-logica.ts). `prueba`: el comando era de verdad una prueba. */
+export type Golpe = { id: string; tipo: "fallo" | "pasa"; prueba: boolean; que: Dicho };
+
 export type Trabajando = {
   /** Cambia cuando empieza otra cosa: la escena nueva entra y la anterior se va. */
   clave: string;
@@ -53,6 +56,8 @@ export type Trabajando = {
   vivo?: { id: string | null; nombre: string; modelo: string | null } | null;
   /** En `sigue` por hora programada o cupo: cuándo retoma (epoch ms). */
   sigueCuando?: number | null;
+  /** Trabajando: el paso que falló y sigue sin salir, o el que por fin salió. */
+  golpe?: Golpe | null;
   /** En `esperando`: opciones reales de la pregunta (nunca se inventan). */
   opciones?: OpcionTrabajo[];
 };

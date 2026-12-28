@@ -68,8 +68,20 @@ export const segundosDe = (clave: string): number => {
   return d?.g ? (ahora() - d.desde) / 1000 : 0;
 };
 
+/** El volumen de lo que se está oyendo en `clave` (RMS), o `null` si no graba o no se puede saber. */
+export const nivelVoz = (clave: string): number | null => dictados.get(clave)?.g?.nivel() ?? null;
+
+/** Para quien sólo quiere saber si se está dictando: no cuenta como botón montado. */
+const enFases = new Set<() => void>();
+export function escucharFases(f: () => void): () => void {
+  enFases.add(f);
+  return () => void enFases.delete(f);
+}
+const avisarFases = () => enFases.forEach((f) => f());
+
 function fase(d: Dictado, f: Fase) {
   d.fase = f;
+  avisarFases();
   a(d.clave, (o) => o.pintar());
 }
 
@@ -79,6 +91,7 @@ function quitar(d: Dictado) {
   d.partes.forEach((p) => borrar(p.id));
   if (vigente(d)) dictados.delete(d.clave);
   a(d.clave, (o) => o.pintar());
+  avisarFases();
 }
 
 const falloDe = (d: Dictado) => d.partes.find((p) => p.fallo)?.fallo ?? tr("dictado.pendiente");

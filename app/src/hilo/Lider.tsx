@@ -38,6 +38,9 @@ import { PanelMcp } from "./PanelMcp";
 import { Programar } from "./Programar";
 import { MODO } from "../modo";
 import { LogoTrabaja } from "./LogoTrabaja";
+import { escucharFases, faseDe, nivelVoz } from "./dictado-chat";
+import { canalDe } from "./bandeja-logica";
+import type { Senales } from "./reacciones-logica";
 import { esTrabajando } from "./logo-trabaja-logica";
 import { TrabajaMuestra } from "./logo-trabaja-muestra";
 import { armarTrabajando, ultimoTurnoDe } from "./trabajando";
@@ -2081,6 +2084,16 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     camino.length,
     conTarjetaPregunta,
   ]);
+  // Lo que la escena escucha además del turno: si llega algo, a qué ritmo y si la persona está escribiendo o hablando.
+  const hablando = useSyncExternalStore(escucharFases, () => faseDe(clave)) === "grabando";
+  const escribiendoYo = (texto.trim() !== "" && !texto.trimStart().startsWith("/")) || adjuntos.length > 0;
+  const comoHabla = !puede ? null : hablando ? "habla" : escribiendoYo ? "escribe" : null;
+  const canalMio = canalDe({ ocupado, ajeno, directo: puedeDirecto });
+  const senales = useMemo(
+    (): Senales => ({ novedad: vivo.ind.hace?.que === "compactando" ? 0 : vivo.novedad, ritmo: vivo.ritmo, escucha: comoHabla ? { como: comoHabla, canal: canalMio, trabada: !!errorCola } : null }),
+    [vivo.ind.hace?.que, vivo.novedad, vivo.ritmo, comoHabla, canalMio, errorCola],
+  );
+  const nivel = useCallback(() => nivelVoz(clave), [clave]);
   // Si el chat se vio quieto antes de que apareciera la escena, el logo vuela desde la caja; si ya estaba trabajando o terminado al entrar, aparece de una.
   const vioQuieto = useRef<string | null>(null);
   if (sid && pag !== null && !ocupado && !datosTrabajando) vioQuieto.current = sid;
@@ -2369,6 +2382,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           <LogoTrabaja
             key={sid}
             datos={datosTrabajando}
+            senales={senales}
+            nivel={nivel}
             modelo={modeloDe(l?.modelo) ?? modelo}
             casa={casaLogo}
             deEntrada={deEntrada}

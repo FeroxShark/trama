@@ -10,7 +10,7 @@
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Brain, Check, ChevronDown, Eye, Hand, Image, Pencil, Play, RefreshCw, Search, Users, X, type LucideIcon } from "lucide-react";
+import { Brain, Check, ChevronDown, ChevronsRight, Eye, Hand, Hourglass, Image, Mic, Pencil, Play, RefreshCw, Search, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
 import { useAngosto } from "../angosto";
 import { latir } from "../barra/latido";
 import { Reloj as RelojTiempo } from "../barra/piezas";
@@ -61,7 +61,8 @@ import {
   type Fase,
   type Punto,
 } from "./logo-trabaja-logica";
-import { decir } from "./actividad-logica";
+import { decir, SIN_NOVEDADES_MS } from "./actividad-logica";
+import { escalaVoz, ESPERA_MS, reaccion, SIN_REACCION, type Reaccion, type Senales } from "./reacciones-logica";
 import type { EstadoTrabajo, RenglonTrabajo, Trabajando, WorkerTrabajo } from "./trabajando-tipos";
 import "./escena-trabaja.css";
 
@@ -263,11 +264,13 @@ function dentro(n: HTMLElement, raiz: HTMLElement): Punto {
 const CADA_LECTURA = 340;
 
 /** El plan del logo para la escena `d`, en px desde la esquina de `raiz`. */
-function planear(raiz: HTMLElement, escena: HTMLElement, cuerpo: HTMLElement, d: Trabajando, m: Medidas): Plan {
+function planear(raiz: HTMLElement, escena: HTMLElement, cuerpo: HTMLElement, d: Trabajando, m: Medidas, mira: boolean): Plan {
   const o = dentro(cuerpo, raiz);
   const r = m.tam / 2;
   const en = (x: number, y: number, s = 1): Parada => ({ x: o.x + x, y: o.y + y, s });
   const n = d.renglones.length;
+  // La persona escribe o habla: baja a mirarla, al lado de la caja.
+  if (mira) return { fin: en(r * 0.8, m.alto + m.lh - r * 0.8, 0.8), viaje: 420 };
   // Entre los dos primeros renglones, al lado del texto.
   const quietoArriba: Plan = { fin: en(r, m.lh), viaje: 420 };
   if (d.estado === "leyendo" && n) {
@@ -300,6 +303,68 @@ function planear(raiz: HTMLElement, escena: HTMLElement, cuerpo: HTMLElement, d:
   }
   return quietoArriba;
 }
+
+// ---------- reacciones ----------
+
+/** Lo ya reaccionado: volver a un chat no lo repite. */
+const yaVisto = new Set<string>();
+
+const SACUDIDA: Keyframe[] = [
+  { transform: "none" },
+  { transform: "translateX(-11px) rotate(-22deg) scale(.82)" },
+  { transform: "translateX(9px) rotate(16deg) scale(.82)" },
+  { transform: "translateX(-6px) rotate(-10deg) scale(.86)" },
+  { transform: "translateY(5px) scale(.86)", offset: 0.75 },
+  { transform: "none" },
+];
+const FESTEJO: Keyframe[] = [
+  { transform: "none" },
+  { transform: "translateY(3px) scale(1.14,.86)", offset: 0.14 },
+  { transform: "translateY(-18px) scale(.94,1.1) rotate(160deg)", offset: 0.48 },
+  { transform: "translateY(2px) scale(1.12,.9) rotate(360deg)", offset: 0.76 },
+  { transform: "rotate(360deg)" },
+];
+const ENVION: Keyframe[] = [{ transform: "none" }, { transform: "translateX(5px) scale(1.2,.84)", offset: 0.35 }, { transform: "none" }];
+
+/** Vuelve a dibujar justo cuando la falta de novedades pasa a ser espera y cuando pasa a ser traba. Un reloj por cada umbral. */
+function useUmbrales(novedad: number) {
+  const [, setVez] = useState(0);
+  useEffect(() => {
+    if (!novedad) return;
+    const relojes = [ESPERA_MS, SIN_NOVEDADES_MS].map((u) => novedad + u - Date.now()).filter((ms) => ms > 0).map((ms) => window.setTimeout(() => setVez((v) => v + 1), ms + 20));
+    return () => relojes.forEach((r) => window.clearTimeout(r));
+  }, [novedad]);
+}
+
+/** «Trabado · nada nuevo hace 2:10»: la palabra, el ícono y el tiempo que corre. */
+function TituloQuieto({ tipo, desde, que, plegado }: { tipo: "esperando" | "trabado"; desde: number; que: string; plegado: boolean }) {
+  const [ahora, setAhora] = useState(() => Date.now());
+  useEffect(() => {
+    const i = window.setInterval(() => setAhora(Date.now()), 1000);
+    return () => window.clearInterval(i);
+  }, []);
+  const I = tipo === "trabado" ? TriangleAlert : Hourglass;
+  const tiempo = mmss(ahora - desde);
+  return (
+    <div className="lt-t" data-estado={tipo}>
+      {plegado || tipo === "trabado" ? <I className="lt-ic" strokeWidth={2} aria-hidden="true" /> : null}
+      <b>{t(`trabaja.r.${tipo}`)}</b>
+      <span className="lt-que">{tipo === "trabado" ? t("trabaja.r.sinNada", { t: tiempo }) : t("trabaja.r.esperandoQue", { t: tiempo, que })}</span>
+    </div>
+  );
+}
+
+type Nota = NonNullable<Reaccion["nota"]>;
+
+/** El título y lo que sigue de un renglón de reacción. */
+function textoNota(n: Nota): { titulo: string; detalle: string } {
+  if (n.tipo === "escucha") return { titulo: t(n.como === "habla" ? "trabaja.r.escucha" : "trabaja.r.mira"), detalle: t(n.trabada ? "trabaja.r.trabada" : n.canal === "fin" ? "trabaja.r.fin" : n.canal === "terminal" ? "trabaja.r.terminal" : "trabaja.r.turno") };
+  const clave = n.tipo === "fallo" ? (n.prueba ? "trabaja.r.falloPrueba" : "trabaja.r.fallo") : n.prueba ? "trabaja.r.pasaPrueba" : "trabaja.r.pasa";
+  return { titulo: t(clave), detalle: decir(n.que) };
+}
+
+const claveNota = (n: Nota) => (n.tipo === "escucha" ? `escucha:${n.como}` : `${n.tipo}:${n.id}`);
+const iconoNota = (n: Nota): LucideIcon => (n.tipo !== "escucha" ? (n.tipo === "fallo" ? X : Check) : n.como === "habla" ? Mic : Eye);
 
 // ---------- piezas de las escenas ----------
 
@@ -682,7 +747,7 @@ function tituloDe(d: Trabajando): { verbo: string; resto: string | null } {
 const comandoDe = (d: Trabajando) => (d.estado === "corriendo" ? d.que : null);
 
 /** Lo que va debajo del título en cada estado mientras trabaja. */
-function Escena({ d, m }: { d: Trabajando; m: Medidas }) {
+function Escena({ d, m, conFallo = false }: { d: Trabajando; m: Medidas; conFallo?: boolean }) {
   switch (d.estado) {
     case "pensando": {
       const texto = juntar(d.renglones);
@@ -695,7 +760,7 @@ function Escena({ d, m }: { d: Trabajando; m: Medidas }) {
           </div>
         );
       const r = d.recien;
-      if (!r) return <EnPalabras frase={t("trabaja.viendo")} />;
+      if (!r || (r.fallo && conFallo)) return <EnPalabras frase={t("trabaja.viendo")} />;
       const clave = r.fallo ? "trabaja.recienMal" : "d" in r.dicho ? "trabaja.loUltimo" : "trabaja.recien";
       return <EnPalabras frase={t(clave, { x: decir(r.dicho, r.fallo ? "e" : "v") })} />;
     }
@@ -990,6 +1055,10 @@ type Props = {
   detalleAbierto?: boolean;
   /** Hay un panel abierto junto a la caja (conectores): la escena queda en su renglón para no sacarle alto. */
   recogida?: boolean;
+  /** Lo que escucha además del turno (reacciones-logica.ts); sin esto no reacciona. */
+  senales?: Senales | null;
+  /** El volumen del micrófono mientras se dicta. */
+  nivel?: () => number | null;
 };
 
 /** `datos` en null: no hay turno y el panel no está. Al aparecer y al irse crece y se pliega para arriba: la caja no se mueve. */
@@ -1066,7 +1135,7 @@ function useConWorkers(datos: Trabajando, activo: boolean, ref: RefObject<Elemen
   }, [datos, vivo, activo, hayQueVer]);
 }
 
-function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alElegirOpcion, alAbrirWorker, alDetalle, detalleAbierto = false, recogida = false, seccion }: Props & { seccion: RefObject<HTMLElement | null> }) {
+function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alElegirOpcion, alAbrirWorker, alDetalle, detalleAbierto = false, recogida = false, senales = null, nivel, seccion }: Props & { seccion: RefObject<HTMLElement | null> }) {
   useIdioma();
   const id = useId();
   const maquina = useContext(MaquinaDelChat);
@@ -1105,10 +1174,18 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
     alCambiarVentana,
     useCallback(() => renglonesQueEntran(typeof innerHeight === "number" ? innerHeight : 900, lh), [lh]),
   );
-  const filas = filasDe(talle, abierto, entran);
+  const plegada = elegida || fija;
+  // La escena de un worker y los estados de después del turno no reaccionan.
+  const oye = post || d.vivo ? null : senales;
+  useUmbrales(oye?.novedad ?? 0);
+  const golpe = delLider.golpe ?? null;
+  const rea = oye ? reaccion(d.estado, golpe, oye, Date.now()) : SIN_REACCION;
+  const mira = rea.nota?.tipo === "escucha";
+  const todas = filasDe(talle, abierto, entran);
+  // El renglón de la reacción sale de la escena: el panel mide lo mismo.
+  const filas = rea.nota && !plegada ? todas - 1 : todas;
   const m: Medidas = { angosto, px, lh, tam: talle.logo * px, filas, alto: filas * lh };
 
-  const plegada = elegida || fija;
   const sePliega = !fija;
   const alternar = () => {
     guardarPlegada(!elegida);
@@ -1143,13 +1220,13 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   }, [post]);
 
   // Dónde va el logo: se calcula con lo que ya se dibujó. El viaje entre paradas lo hacen las transiciones del CSS.
-  const medidas = `${m.lh}:${m.tam}:${filas}:${angosto}:${plegada}:${post}`;
+  const medidas = `${m.lh}:${m.tam}:${filas}:${angosto}:${plegada}:${post}:${mira}`;
   useLayoutEffect(() => {
     const r = raiz.current;
     const c = cuerpo.current;
     const escena = c?.querySelector<HTMLElement>(":scope > .lt-sw:not([data-sale])");
     if (post || plegada || !r || !c || !escena) return;
-    const plan = planear(r, escena, c, d, m);
+    const plan = planear(r, escena, c, d, m, mira);
     parada.current = plan.fin;
     r.style.setProperty("--lt-viaje", `${plan.viaje}ms`);
     ax.current!.style.transform = `translateX(${plan.fin.x}px)`;
@@ -1201,7 +1278,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
       const r = raiz.current?.parentElement?.getBoundingClientRect();
       if (!r) return null;
       const p = parada.current;
-      return { x: r.left + p.x, y: r.bottom - ((talle.cab + talle.pie) * m.px + m.alto) + p.y, lado: m.tam * p.s };
+      return { x: r.left + p.x, y: r.bottom - ((talle.cab + talle.pie) * m.px + todas * m.lh) + p.y, lado: m.tam * p.s };
     };
     if (quieto()) {
       setFase(fase === "sale" ? "fuera" : "casa");
@@ -1236,6 +1313,37 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
     [],
   );
 
+  // Las reacciones mueven al logo donde esté: en la escena o, plegada, en la caja. Una vez cada una.
+  const reacciona = useRef<HTMLSpanElement>(null);
+  const voz = useRef<HTMLSpanElement>(null);
+  const logoDeAhora = (dentro: HTMLElement | null) => (plegada ? casa.current : dentro);
+  const golpeNuevo = oye && golpe ? `${golpe.tipo}:${golpe.id}` : null;
+  useEffect(() => {
+    if (!golpeNuevo || yaVisto.has(golpeNuevo)) return;
+    yaVisto.add(golpeNuevo);
+    if (!quieto()) logoDeAhora(reacciona.current)?.animate?.(golpeNuevo.startsWith("fallo") ? SACUDIDA : FESTEJO, { duration: golpeNuevo.startsWith("fallo") ? 900 : 800, easing: "ease-in-out" });
+  }, [golpeNuevo]);
+  const iba = useRef(rea.rapido);
+  useEffect(() => {
+    if (rea.rapido && !iba.current && !quieto()) logoDeAhora(reacciona.current)?.animate?.(ENVION, { duration: 500 });
+    iba.current = rea.rapido;
+  }, [rea.rapido]);
+  // Late con la voz: se lee el volumen sólo mientras se graba con la escena trabajando.
+  const late = rea.nota?.tipo === "escucha" && rea.nota.como === "habla";
+  useEffect(() => {
+    if (!late || !nivel || quieta) return;
+    const n = logoDeAhora(voz.current);
+    if (!n) return;
+    const reloj = window.setInterval(() => {
+      const v = nivel();
+      n.style.transform = v === null || !document.hasFocus() ? "" : `scale(${escalaVoz(v)})`;
+    }, 110);
+    return () => {
+      window.clearInterval(reloj);
+      n.style.transform = "";
+    };
+  }, [late, nivel, quieta, plegada]);
+
   // Un worker que vuelve: el logo grande lo recibe con un golpecito.
   const vueltos = d.workers.filter((w) => w.volvio || w.fallo).length;
   const antes = useRef(vueltos);
@@ -1269,10 +1377,29 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   const escenas = cola.anterior && esTrabajando(cola.anterior.estado) && claveEscena(cola.anterior) !== clave ? [cola.anterior, d] : [d];
   const pliegue = { duration: quieta ? 0 : PLIEGUE_S, ease: SUAVE };
   const trabajando = fase === "fuera" || fase === "despide";
-  const cara: Cara = !trabajando ? null : caraDe(d);
+  const cara: Cara = !trabajando ? null : mira ? "ojo" : caraDe(d);
   const tituloVivo = d.vivo ? tituloSigueDe(d) : null;
-  const dicho = tituloVivo ?? [t(VERBO[d.estado]), d.que].filter(Boolean).join(" ");
-  const titulos = (
+  const nota = rea.nota ? textoNota(rea.nota) : null;
+  const paso = d.dicho ? decir(d.dicho) : t(VERBO[d.estado]);
+  // Plegada no hay renglón de abajo: la reacción va en el del título.
+  const enTitulo = plegada && nota ? nota : null;
+  const dicho = tituloVivo ?? (rea.titulo ? t(`trabaja.r.${rea.titulo}`) : [t(VERBO[d.estado]), d.que].filter(Boolean).join(" "));
+  const titulos = enTitulo ? (
+    <div className="lt-tit" aria-hidden="true">
+      <div className="lt-t" data-estado="nota" data-nota={rea.nota!.tipo}>
+        {(() => {
+          const I = iconoNota(rea.nota!);
+          return <I className="lt-ic" strokeWidth={2.2} aria-hidden="true" />;
+        })()}
+        <b>{enTitulo.titulo}</b>
+        <span className="lt-que">{enTitulo.detalle}</span>
+      </div>
+    </div>
+  ) : rea.titulo ? (
+    <div className="lt-tit" aria-hidden="true">
+      <TituloQuieto tipo={rea.titulo} desde={oye!.novedad} que={paso} plegado={plegada} />
+    </div>
+  ) : (
     <div className="lt-tit" aria-hidden="true">
       {escenas.map((e) => (
         <div key={claveEscena(e)} className="lt-sw" data-sale={e !== d ? "" : undefined}>
@@ -1283,9 +1410,9 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
   );
   const estilo = conVar({ "--lt-cab": `${talle.cab}rem`, "--lt-lh": `${talle.lh}rem`, "--lt-tam": `${talle.logo}rem`, "--lt-filas": filas });
   return (
-    <div className="lt" ref={raiz} style={estilo} data-estado={d.estado} data-fase={fase} data-abierto={abierto ? "" : undefined} data-plegada={plegada ? "" : undefined} data-vivo={d.vivo ? "" : undefined}>
+    <div className="lt" ref={raiz} style={estilo} data-estado={d.estado} data-fase={fase} data-abierto={abierto ? "" : undefined} data-plegada={plegada ? "" : undefined} data-vivo={d.vivo ? "" : undefined} data-nota={nota && !plegada ? "" : undefined} data-reaccion={rea.titulo ?? undefined}>
       <span className="lt-oculto" role="status">
-        {dicho}
+        {nota ? `${dicho}. ${nota.titulo}: ${nota.detalle}` : dicho}
       </span>
       {/* El alto del renglón y el de la escena van con el mismo reloj: la suma sólo crece o sólo baja. */}
       <motion.div className="lt-cab" initial={false} animate={{ height: (!plegada ? (d.vivo ? talle.vivoCab : talle.cab) : conTeclado ? CON_TECLADO : talle.plegada) * px }} transition={pliegue}>
@@ -1310,6 +1437,12 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
           <button type="button" className="lt-mas" data-lt-detalle="" aria-expanded={detalleAbierto} onClick={alDetalle}>
             {t(detalleAbierto ? "trabaja.ocultarDetalle" : "trabaja.detalle")}
           </button>
+        ) : null}
+        {rea.rapido && !(plegada && angosto) ? (
+          <span className="lt-rapido">
+            <ChevronsRight size={14} strokeWidth={2.4} aria-hidden="true" />
+            {t("trabaja.r.rapido")}
+          </span>
         ) : null}
         <RelojEscena desde={d.desde} />
         {sePliega ? <ChevronDown className="lt-chev" size={15} strokeWidth={2} aria-hidden="true" /> : null}
@@ -1344,9 +1477,21 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
             <div className="lt-cuerpo" ref={cuerpo}>
               {escenas.map((e) => (
                 <div key={claveEscena(e)} className="lt-sw" data-estado={e.estado} data-sale={e !== d ? "" : undefined} inert={e !== d}>
-                  <Escena d={e} m={m} />
+                  <Escena d={e} m={m} conFallo={rea.nota?.tipo === "fallo"} />
                 </div>
               ))}
+              {nota
+                ? (() => {
+                    const I = iconoNota(rea.nota!);
+                    return (
+                      <p key={claveNota(rea.nota!)} className="lt-nota" data-tipo={rea.nota!.tipo} aria-hidden="true">
+                        <I strokeWidth={2.4} />
+                        <b>{nota.titulo}</b>
+                        <span>{nota.detalle}</span>
+                      </p>
+                    );
+                  })()
+                : null}
             </div>
             </MaquinaDelChat.Provider>
           </motion.div>
@@ -1357,8 +1502,12 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
           <span ref={ay} className="lt-ay">
             <span ref={as} className="lt-as">
               <span className="lt-as-caja">
-                <LogoVivo modelo={modelo} mov={trabajando ? movDe(d.estado) : "quieto"} />
-                <CaraDelLogo cara={cara} />
+                <span ref={reacciona} className="lt-reacciona">
+                  <span ref={voz} className="lt-voz">
+                    <LogoVivo modelo={modelo} mov={trabajando && !mira && rea.titulo !== "trabado" ? movDe(d.estado) : "quieto"} />
+                    <CaraDelLogo cara={cara} />
+                  </span>
+                </span>
               </span>
             </span>
           </span>

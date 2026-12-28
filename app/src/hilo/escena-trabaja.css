@@ -562,6 +562,83 @@ button.lt-quien-n:focus-visible {
   }
 }
 
+/* ---------- reacciones ---------- */
+.lt-reacciona,
+.lt-voz {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.lt-reacciona {
+  transition: transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Trabado: se queda caído, sin gesto. */
+.lt[data-reaccion="trabado"] .lt-reacciona {
+  transform: translateY(12%) rotate(-14deg);
+}
+.lt-voz {
+  transition: transform 0.11s linear;
+}
+[data-estado="trabado"] > .lt-ic,
+[data-estado="nota"][data-nota="fallo"] > .lt-ic {
+  color: var(--critico);
+}
+[data-estado="nota"][data-nota="pasa"] > .lt-ic {
+  color: var(--ok);
+}
+.lt-rapido {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--esp-0-5);
+  color: var(--texto-4);
+  font-size: var(--letra-4);
+  animation: lt-aparece 0.2s both;
+}
+/* El renglón de abajo sale del alto de la escena: el panel y la caja no se mueven. */
+.lt[data-nota] .lt-cuerpo > .lt-sw {
+  bottom: var(--lt-lh);
+}
+.lt[data-nota] .lt-mira > p {
+  -webkit-line-clamp: calc(var(--lt-filas) - 1);
+  line-clamp: calc(var(--lt-filas) - 1);
+}
+.lt .lt-nota {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: var(--lt-col);
+  display: flex;
+  height: var(--lt-lh);
+  align-items: center;
+  gap: var(--esp-2);
+  font-size: var(--letra-5);
+  white-space: nowrap;
+  animation: lt-entra 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.lt-nota svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  color: var(--acento);
+}
+.lt-nota[data-tipo="fallo"] svg {
+  color: var(--critico);
+}
+.lt-nota[data-tipo="pasa"] svg {
+  color: var(--ok);
+}
+.lt-nota b {
+  flex: none;
+  font-weight: 600;
+}
+.lt-nota span {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--apagado);
+  text-overflow: ellipsis;
+}
+
 /* ---------- renglones de código ---------- */
 .lt-rg {
   overflow: hidden;
@@ -1415,7 +1492,7 @@ div.lt-pieza > .lt-como > span {
     gap: var(--esp-2);
   }
   /* Lo que se pregunta y lo que hizo no están en otro lado con la escena plegada: en dos renglones cortos antes que cortados. */
-  .lt[data-plegada] .lt-t:is([data-estado="termino"], [data-estado="esperando"]) > .lt-que {
+  .lt[data-plegada] .lt-t:is([data-estado="termino"], [data-estado="esperando"], [data-estado="nota"]) > .lt-que {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;

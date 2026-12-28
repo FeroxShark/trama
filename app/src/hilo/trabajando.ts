@@ -9,6 +9,7 @@ import { clasificarPedido, delegaPa, dichoDe, dominio, iconoDe, limpiarComando, 
 import type { PasoVivo } from "../../electron/worker-vivo-tipos.ts";
 import type { TareaFondo } from "./fondo-logica.ts";
 import type { Techo } from "./techo-logica.ts";
+import { golpeDe } from "./reacciones-logica.ts";
 import { TOPE_LARGO, TOPE_RENGLONES, type EstadoTrabajo, type EventoTrabajo, type OpcionTrabajo, type RenglonTrabajo, type Trabajando, type WorkerTrabajo } from "./trabajando-tipos.ts";
 
 // El motor declara los eventos por su cuenta (no puede importar de src/): si se desparejan, esto no compila.
@@ -477,5 +478,6 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
     else x = escena("pensando", null, { recien: loUltimo(d.pasos), id: "" });
   }
   const { id, ...resto } = x;
-  return { ...resto, clave: `${x.estado}:${id}`, desde: d.desde!, workers, resumen: null, ...(tareasResumen ? { tareas: tareasResumen } : {}) };
+  const golpe = golpeDe(d.pasos);
+  return { ...resto, clave: `${x.estado}:${id}`, desde: d.desde!, workers, resumen: null, ...(tareasResumen ? { tareas: tareasResumen } : {}), ...(golpe ? { golpe } : {}) };
 }
