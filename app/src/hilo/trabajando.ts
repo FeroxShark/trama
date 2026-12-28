@@ -205,7 +205,7 @@ function workersDe(techo: DatosTrabajando["techo"], corridas: readonly Hilo[]): 
     const volvio = f.estado === "termino" || f.estado === "fallo" || f.estado === "falta" || f.estado === "frenado";
     const h = porId.get(f.id);
     const trajo = volvio ? loQueTrajo(h?.resultado) : null;
-    vistos.set(f.numero, { id: f.id, nombre: ocultarSecretos(f.nombre || f.numero), modelo: h?.modelo || null, paso: null, volvio, fallo: f.estado === "fallo", ...(trajo ? { trajo } : {}), ...(h?.inicio ? { desde: h.inicio } : {}) });
+    vistos.set(f.numero, { id: f.id, nombre: ocultarSecretos(f.nombre || f.numero), modelo: h?.modelo || null, paso: null, volvio, fallo: f.estado === "fallo", ...(f.estado === "falta" ? { falta: true } : {}), ...(trajo ? { trajo } : {}), ...(h?.inicio ? { desde: h.inicio } : {}) });
   }
   return [...vistos.values()];
 }

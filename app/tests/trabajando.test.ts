@@ -942,3 +942,9 @@ test("la descripción va tapada como el comando, y un comando sin salida nunca q
   assert.ok(!JSON.stringify(dichoDeComando(`grep ${clave} a.txt`)).includes(clave));
   assert.deepEqual(escena({ hace: hace("Bash", null) }).dicho, { c: "comando" });
 });
+
+test("un ayudante que frenó por un dato llega marcado; uno que terminó, no", () => {
+  const fila = (n: string, estado: "falta" | "termino") => ({ id: n, numero: n, nombre: `parte ${n}`, estado, motivo: null, sigue: null, desde: 1, tarea: null, conocido: true });
+  const x = escena({ desde: null, fin: 9000, sigueSolo: { que: "hora", cuando: 99_000 }, techo: { workers: [], cerrados: [fila("1", "falta"), fila("2", "termino")] } });
+  assert.deepEqual(x.workers.map((w) => [w.volvio, w.fallo, !!w.falta]), [[true, false, true], [true, false, false]]);
+});

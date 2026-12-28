@@ -10,7 +10,7 @@
 import { Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Brain, Check, ChevronDown, ChevronsRight, Eye, Hand, Hourglass, Image, Mic, Pencil, Play, RefreshCw, Search, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
+import { Brain, Check, ChevronDown, ChevronsRight, CircleHelp, Eye, Hand, Hourglass, Image, Mic, Pencil, Play, RefreshCw, Search, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
 import { useAngosto } from "../angosto";
 import { latir } from "../barra/latido";
 import { Reloj as RelojTiempo } from "../barra/piezas";
@@ -116,6 +116,30 @@ function guardarPlegada(si: boolean) {
 
 // ---------- el logo ----------
 
+/**
+ * Los gestos van en la fase del reloj del documento: así sus escalones de 80 ms caen en el mismo cuadro y varios logos a la vez
+ * cuestan lo que uno (medido con tres ayudantes: de 19 a 15 recálculos de estilo por segundo). Lo frenado no se toca: ponerle hora
+ * de arranque lo echaría a andar.
+ */
+function enFase(anims: readonly Animation[]) {
+  for (const a of anims) if ("animationName" in a && a.playState === "running" && a.effect?.getComputedTiming().iterations === Infinity) a.startTime = 0;
+}
+const alArrancar = (e: { target: EventTarget }) => enFase((e.target as Element).getAnimations?.() ?? []);
+/** Al volver el foco, lo que estaba frenado retoma corrido del resto: se acomoda en el cuadro siguiente. */
+function useEnFaseAlVolver() {
+  useEffect(() => {
+    let cuadro = 0;
+    const acomodar = () => {
+      cuadro = requestAnimationFrame(() => enFase(document.getAnimations?.().filter((a) => (a.effect as KeyframeEffect | null)?.target?.closest(".lt-logo")) ?? []));
+    };
+    window.addEventListener("focus", acomodar);
+    return () => {
+      window.removeEventListener("focus", acomodar);
+      cancelAnimationFrame(cuadro);
+    };
+  }, []);
+}
+
 type Mov = "quieto" | "piensa" | "lee" | "escribe" | "corre" | "busca" | "delega";
 const MOV: Partial<Record<EstadoTrabajo, Mov>> = { pensando: "piensa", leyendo: "lee", mirando: "lee", escribiendo: "escribe", corriendo: "corre", buscando: "busca", delegando: "delega" };
 const movDe = (e: EstadoTrabajo): Mov => MOV[e] ?? "quieto";
@@ -126,7 +150,7 @@ function LogoVivo({ modelo, mov }: { modelo: string | null; mov: Mov }) {
   const fab = fabricanteDe(modelo);
   const logo = <Logo empresa={EMPRESA[fab]} />;
   return (
-    <span className="lt-logo" data-mov={mov} data-rayos={fab === "anthropic" ? "" : undefined} aria-hidden="true">
+    <span className="lt-logo" data-mov={mov} data-rayos={fab === "anthropic" ? "" : undefined} aria-hidden="true" onAnimationStart={alArrancar}>
       <span className="lt-giro">
       {fab === "anthropic" ? (
         <>
@@ -625,8 +649,9 @@ const NEGADO: Keyframe[] = [0, -4, 4, -3, 2, 0].map((x) => ({ transform: `transl
 function Hijo({ w, mov, de, a, vuela, espera }: { w: WorkerTrabajo; mov: Mov; de: Punto; a: Punto; vuela: boolean; espera: number }) {
   const puesto = useRef<HTMLSpanElement>(null);
   const viaje = useRef<HTMLSpanElement>(null);
-  const volvio = w.volvio && !w.fallo;
-  const termino = volvio || w.fallo;
+  const falta = !!w.falta && !w.fallo;
+  const volvio = w.volvio && !w.fallo && !falta;
+  const termino = volvio || falta || w.fallo;
   const [vuelve, setVuelve] = useState(false);
   const antes = useRef(termino);
   useLayoutEffect(() => {
@@ -642,7 +667,7 @@ function Hijo({ w, mov, de, a, vuela, espera }: { w: WorkerTrabajo; mov: Mov; de
     antes.current = termino;
     if (!termino || quieto()) return;
     if (volvio) setVuelve(true);
-    else puesto.current?.firstElementChild?.animate?.(NEGADO, { duration: 420 });
+    else if (w.fallo) puesto.current?.firstElementChild?.animate?.(NEGADO, { duration: 420 });
   }, [termino, volvio]);
   useLayoutEffect(() => {
     if (!vuelve || !viaje.current) return;
@@ -662,7 +687,11 @@ function Hijo({ w, mov, de, a, vuela, espera }: { w: WorkerTrabajo; mov: Mov; de
         <span>
           <LogoVivo modelo={w.modelo} mov={termino ? "quieto" : mov} />
         </span>
-        {termino ? <i className="lt-marca" data-fallo={w.fallo ? "" : undefined}>{w.fallo ? <X strokeWidth={3} /> : <Check strokeWidth={3} />}</i> : null}
+        {termino ? (
+          <i className="lt-marca" data-fallo={w.fallo ? "" : undefined} data-falta={falta ? "" : undefined}>
+            {w.fallo ? <X strokeWidth={3} /> : falta ? <CircleHelp strokeWidth={3} /> : <Check strokeWidth={3} />}
+          </i>
+        ) : null}
       </span>
       {vuelve ? (
         <span ref={viaje} className="lt-hijo lt-vuelve" aria-hidden="true" style={{ transform: `translate(${de.x}px,${de.y}px) scale(.35)`, opacity: 0 }}>
@@ -681,13 +710,16 @@ function Ayudante({ w, hace, estilo, vuela }: { w: WorkerTrabajo; hace: string |
   // La frase de la vuelta entra cuando el logo ya llegó; la que ya estaba, de una.
   const [alAparecer] = useState(termino);
   const trajo = w.trajo ?? w.paso;
-  const texto = w.fallo ? (trajo ? `${t("trabaja.e.fallo")}: ${trajo}` : t("trabaja.e.fallo")) : w.volvio ? (trajo ?? t("trabaja.e.volvio")) : (hace ?? modeloCorto(w.modelo));
+  const falta = !!w.falta && !w.fallo;
+  // El que falló o frenó lo dice siempre con su palabra, y después lo que dejó dicho.
+  const palabra = w.fallo ? t("trabaja.e.fallo") : falta ? t("trabaja.e.falta") : null;
+  const texto = palabra ? (trajo ? `${palabra}: ${trajo}` : palabra) : w.volvio ? (trajo ?? t("trabaja.e.volvio")) : (hace ?? modeloCorto(w.modelo));
   return (
-    <div className="lt-pieza lt-ayudante" data-ayudante={w.id} data-volvio={termino ? "" : undefined} data-puesto={vuela ? undefined : ""} data-recien={w.volvio && !w.fallo && !alAparecer ? "" : undefined} style={estilo}>
+    <div className="lt-pieza lt-ayudante" data-ayudante={w.id} data-volvio={termino ? "" : undefined} data-puesto={vuela ? undefined : ""} data-recien={w.volvio && !w.fallo && !falta && !alAparecer ? "" : undefined} style={estilo}>
       <b title={w.nombre}>{w.nombre}</b>
       {texto ? (
         <span className="lt-como">
-          {w.fallo ? <X data-fallo="" strokeWidth={2.4} aria-hidden="true" /> : w.volvio ? <Check strokeWidth={2} aria-hidden="true" /> : null}
+          {w.fallo ? <X data-fallo="" strokeWidth={2.4} aria-hidden="true" /> : falta ? <CircleHelp data-falta="" strokeWidth={2.2} aria-hidden="true" /> : w.volvio ? <Check strokeWidth={2} aria-hidden="true" /> : null}
           <span key={texto} title={texto}>
             {texto}
           </span>
@@ -1131,6 +1163,7 @@ export function LogoTrabaja({ datos, ...p }: Omit<Props, "datos"> & { datos: Tra
   useIdioma();
   const quieta = !!useReducedMotion();
   const seccion = useRef<HTMLElement>(null);
+  useEnFaseAlVolver();
   return (
     <AnimatePresence initial={false}>
       {datos ? (

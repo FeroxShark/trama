@@ -1010,6 +1010,9 @@ div.lt-pieza > .lt-como > span {
 .lt-como svg[data-fallo] {
   color: var(--critico);
 }
+.lt-como svg[data-falta] {
+  color: var(--decision-texto);
+}
 .lt-hijo {
   position: absolute;
   top: 0;
@@ -1055,6 +1058,10 @@ div.lt-ayudante[data-recien] > .lt-como > * {
 }
 .lt-marca[data-fallo] {
   background: var(--critico);
+}
+.lt-marca[data-falta] {
+  background: var(--decision-relleno);
+  color: var(--decision-sobre);
 }
 .lt-marca svg {
   width: 0.5rem;
@@ -1558,7 +1565,8 @@ div.lt-ayudante[data-recien] > .lt-como > * {
     gap: var(--esp-2);
   }
   /* El logo de cada ayudante va al principio de su renglón. */
-  .lt-ayudante {
+  .lt-ayudante,
+  [data-equipo] > .lt-otros {
     padding-left: 1.375rem;
   }
   .lt-hijo > span {

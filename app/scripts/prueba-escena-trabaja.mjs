@@ -681,6 +681,17 @@ async function probarEquipo(vista, idioma) {
     const cuadros = await en(() => window.__cortar());
     ok(new Set(cuadros.map((c) => c.escena)).size === 1 && cuadros[0].escena === base.escena && new Set(cuadros.map((c) => c.caja)).size === 1, `${q} de dos a uno, el alto no cambia en ${cuadros.length} cuadros`);
 
+    // Frenado porque le falta un dato: se queda, con su palabra y su ícono; nunca «Volvió».
+    await empezar();
+    const par = equipo(3);
+    await delegando(par);
+    await a.hasta("el equipo", () => document.querySelector("[data-equipo]"));
+    await delegando([{ ...par[0], volvio: true, falta: true }, par[1], par[2]]);
+    await espera(1100);
+    f = await filas();
+    ok(f[0].hace === (es ? "Le falta un dato" : "Needs an answer") && f[0].icono && (await en(() => !!document.querySelector("[data-equipo] .lt-marca[data-falta]") && !document.querySelector("[data-equipo] .lt-vuelve"))), `${q} el que frenó por un dato lo dice, con ícono («${f[0].hace}»)`);
+    await nombre("equipo-dato");
+
     // Sin frase, «Volvió».
     await empezar();
     const dos = equipo(2);

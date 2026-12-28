@@ -14,6 +14,8 @@ export type WorkerTrabajo = {
   paso: string | null;
   volvio: boolean;
   fallo: boolean;
+  /** Frenó porque le falta un dato (`falta-info`): se queda en su lugar, como el que falló. */
+  falta?: boolean;
   /** Al terminar: la frase de lo que trajo (equipo-logica.ts, `loQueTrajo`). */
   trajo?: string;
   /** Cuándo arrancó (epoch s), si se sabe: el que ya estaba al abrir el chat no sale volando. */
