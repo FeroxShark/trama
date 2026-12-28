@@ -726,7 +726,7 @@ function Cuerpo({ h, estado, settle, alCerrar, alRetomar, alPasar, alAbrirHilo, 
             ) : (
               <Fragment key={x.key}>
                 <Marca k={x.key} />
-                <Turno t={partida && i === ultimoTurno ? { ...x, texto: partida.antes || null } : x} vivo={enVivo && i === ultimoTurno} semilla={h.id} />
+                <Turno t={partida && i === ultimoTurno ? { ...x, texto: partida.antes || null } : x} vivo={enVivo && i === ultimoTurno} ultimo={i === ultimoTurno} semilla={h.id} />
               </Fragment>
             ),
           )}

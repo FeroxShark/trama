@@ -96,6 +96,8 @@ type PropsTurno = {
    * sus pensamientos y herramientas, en orden, los muestra la tarjeta de abajo y no un bloque acá (el trabajo sigue ahí, cerrado).
    */
   razon?: boolean;
+  /** Es el último turno del chat: su repetición se ofrece a la vista, sin abrir la lista. */
+  ultimo?: boolean;
   /** Acaba de terminar (un líder de la app): la tarjeta de actividad se plegó a esta línea, con cómo terminó y cuánto tardó. */
   fin?: FinVisto;
 };
@@ -106,7 +108,8 @@ export type { FinVisto };
  * `turnos()` arma objetos nuevos en cada pasada (con el stream, una por frame):
  * se compara lo que se pinta para que sólo se repinte el turno que cambió.
  */
-const igual = ({ t: a, vivo: va, enCurso: ca, razon: ra, fin: fa, trabajoPrevio: ta }: PropsTurno, { t: b, vivo: vb, enCurso: cb, razon: rb, fin: fb, trabajoPrevio: tb }: PropsTurno) =>
+const igual = ({ t: a, vivo: va, enCurso: ca, razon: ra, fin: fa, trabajoPrevio: ta, ultimo: ua }: PropsTurno, { t: b, vivo: vb, enCurso: cb, razon: rb, fin: fb, trabajoPrevio: tb, ultimo: ub }: PropsTurno) =>
+  ua === ub &&
   va === vb &&
   ta === tb &&
   fa?.estado === fb?.estado &&
@@ -243,7 +246,7 @@ export function partesDeTurno(turno: TramoTurno, tienePendiente?: (lugar: string
 }
 
 /** El chat conserva los textos intermedios, deja cada pregunta contestada en su lugar y pliega las herramientas de cada tramo en una línea. */
-function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin, trabajoPrevio }: PropsTurno) {
+function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin, trabajoPrevio, ultimo: esElUltimo = false }: PropsTurno) {
   useIdioma();
   const lugares = useLugaresPregunta();
   const tierno = useTiernos();
@@ -316,6 +319,7 @@ function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin, trab
             estado={estado}
             sinTextos={intercalado || !!trabajoPrevio}
             abrirInicial={abrirPensando}
+            repetir={enCurso || vivo ? undefined : { pasos: [...pasosPrevios, ...(turno.orden ?? turno.pasos)], respuesta: turno.texto, ultimo: esElUltimo }}
           />
         ) : null;
         const ultTxt = textos.length - 1;
@@ -336,7 +340,7 @@ function TurnoLider({ t: turno, vivo, enCurso, semilla, razon = false, fin, trab
 }
 
 /** Un turno con un solo texto: el trabajo colapsado ("Trabajó 12 m") y lo que contestó. */
-function Lineal({ t: turno, vivo, enCurso = false, semilla, razon = false, fin }: PropsTurno) {
+function Lineal({ t: turno, vivo, enCurso = false, semilla, razon = false, fin, ultimo = false }: PropsTurno) {
   useIdioma();
   const tierno = useTiernos() && !razon;
   const corre = (vivo || enCurso) && turno.desde !== null;
@@ -361,6 +365,7 @@ function Lineal({ t: turno, vivo, enCurso = false, semilla, razon = false, fin }
       clave={turno.key}
       fin={fin}
       estado={razon ? (enCurso ? "vivo" : "fin") : undefined}
+      repetir={enCurso || vivo ? undefined : { pasos: turno.pasos, respuesta: turno.texto, ultimo }}
     />
   ) : null;
   return (
@@ -440,7 +445,7 @@ export function CuerpoTexto({
  * después), en orden, y las herramientas de entre uno y otro, plegadas en su grupo. Cada texto y cada grupo es hijo directo de la
  * conversación: la lista larga no pinta ni mide lo que no se ve (`content-visibility`, src/index.css).
  */
-function Intercalado({ t: turno, vivo, enCurso = false, semilla, razon = false, fin }: PropsTurno) {
+function Intercalado({ t: turno, vivo, enCurso = false, semilla, razon = false, fin, ultimo: esElUltimo = false }: PropsTurno) {
   useIdioma();
   const orden = turno.orden as Paso[];
   const tierno = useTiernos() && !razon;
@@ -477,6 +482,7 @@ function Intercalado({ t: turno, vivo, enCurso = false, semilla, razon = false, 
               clave={`${turno.key}:${i}`}
               fin={i === ultimoGrupo ? fin : undefined}
               estado={estado}
+              repetir={i === ultimoGrupo && !enCurso && !vivo ? { pasos: orden, respuesta: turno.texto, ultimo: esElUltimo } : undefined}
             />
           ) : null}
         </Fragment>

@@ -39,6 +39,7 @@ import { Programar } from "./Programar";
 import { MODO } from "../modo";
 import { LogoTrabaja } from "./LogoTrabaja";
 import { anunciarEnvio } from "./manos";
+import { BotonRepeticion } from "./Repeticion";
 import { escucharFases, faseDe, nivelVoz } from "./dictado-chat";
 import { canalDe } from "./bandeja-logica";
 import type { Senales } from "./reacciones-logica";
@@ -2392,6 +2393,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
             detalleAbierto={detalleEscena}
             recogida={mcpAbierto}
             alAbrirWorker={alAbrirHilo}
+            repetir={<BotonRepeticion pasos={turnoUltimo.pasos} respuesta={turnoUltimo.ultimoTexto} />}
           />
           </SidDelChat.Provider>
           </CarpetaDelChat.Provider>
@@ -2891,7 +2893,7 @@ const Mensajes = memo(function Mensajes({ items, registro, ultimoTurno, ultimoLi
             <Marca k={x.key} />
             {x.perdida ? <CachePerdida p={x.perdida} /> : null}
             {/* El líder de la app tiene su línea en HaceChat. El de terminal usa la del turno. */}
-            <Turno t={x} vivo={!app && i === enCurso && !pasando} enCurso={i === enCurso} razon={razon} trabajoPrevio={trabajoPrevio.get(x.key)} fin={i === ultimoTurno && i > ultimoPedido && fin && fin.estado !== "error" ? { estado: fin.estado, dura: fin.dura } : undefined} />
+            <Turno t={x} vivo={!app && i === enCurso && !pasando} enCurso={i === enCurso} razon={razon} trabajoPrevio={trabajoPrevio.get(x.key)} ultimo={i === ultimoTurno} fin={i === ultimoTurno && i > ultimoPedido && fin && fin.estado !== "error" ? { estado: fin.estado, dura: fin.dura } : undefined} />
             {app && i !== enCurso ? <PuntoDelTurno sid={sid} puntos={puntos} desde={x.desde} ocupado={ocupado} alVolver={alVolverPunto} /> : null}
             {x.texto && i !== enCurso ? <AccionesMensaje texto={sinNotaCompactar(x.texto)} punto={x.punto} propio={false} acciones={acciones} /> : null}
             {/* Lo que este turno dejó en el tablero para la persona (`tablero agregar` que devolvió su id). */}

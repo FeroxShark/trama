@@ -27,6 +27,7 @@ import {
 } from "./hilo-pasos-logica";
 import { IconoAccion, IconoLlamada } from "./IconoAccion";
 import { Miniaturas } from "./Imagenes";
+import { BotonRepeticion } from "./Repeticion";
 import { Llamada } from "./Llamada";
 import { fraseCorta, resumenConSkills } from "./resumen-pasos";
 import { alScroll, anotar, bajar, seguidor, seguir } from "./seguir";
@@ -59,6 +60,8 @@ export type PropsHilo = {
   /** El texto de cada tanda ya está en la conversación: no se repite en la lista. */
   sinTextos?: boolean;
   abrirInicial?: boolean;
+  /** Con el turno terminado, lo que se puede volver a ver: sus pasos enteros (no sólo los de este hilo). `ultimo`: el botón se ve sin abrir la lista. */
+  repetir?: { pasos: Paso[]; respuesta: string | null; ultimo: boolean };
 };
 
 /** Los nudos que ya se vieron en esta sesión: al volver a un chat no se repite ninguna animación. */
@@ -225,7 +228,7 @@ function Vivo({ desde, semilla, tierno, detalle, abierto, alTocar }: { desde: nu
   );
 }
 
-export const HiloPasos = memo(function HiloPasos({ pasos, pens = [], corre, vivo = false, porOrden = false, desde = null, dura = null, semilla, tierno = false, clave, fin, estado, sinTextos = false, abrirInicial = false }: PropsHilo) {
+export const HiloPasos = memo(function HiloPasos({ pasos, pens = [], corre, vivo = false, porOrden = false, desde = null, dura = null, semilla, tierno = false, clave, fin, estado, sinTextos = false, abrirInicial = false, repetir }: PropsHilo) {
   useIdioma();
   const captura = MODO.captura === "herramientas" || MODO.captura === "herramientas-resultados" || (MODO.captura === "lider-pasos" && !!MODO.variante?.includes("abierto"));
   const [abierto, setAbierto] = useState(abrirInicial || captura);
@@ -386,6 +389,9 @@ export const HiloPasos = memo(function HiloPasos({ pasos, pens = [], corre, vivo
         </button>
         {/* La lista se arma recién al abrir: una página puede traer cientos de pasos. */}
         {abierto ? todos : null}
+        {repetir && !corre ? (
+          <BotonRepeticion pasos={detallesDe(repetir.pasos)} respuesta={repetir.respuesta ?? ""} parado={parado} visible={repetir.ultimo || abierto} />
+        ) : null}
       </>
     );
   }
@@ -413,6 +419,8 @@ export const HiloPasos = memo(function HiloPasos({ pasos, pens = [], corre, vivo
   );
 }, igual);
 
+const detallesDe = (pasos: Paso[]) => pasos.flatMap((p) => p.usos.flatMap((u) => (u.det ? [u.det] : [])));
+
 /** El texto que el modelo dijo antes de una tanda va arriba de su primer paso, sólo en la lista entera. */
 function FilaConTexto({ texto, children }: { texto: string; children: ReactNode }) {
   if (!texto) return <>{children}</>;
@@ -433,6 +441,10 @@ function firma(pasos: Paso[]): string {
 
 function igual(a: PropsHilo, b: PropsHilo): boolean {
   return (
+    !a.repetir === !b.repetir &&
+    a.repetir?.ultimo === b.repetir?.ultimo &&
+    a.repetir?.respuesta === b.repetir?.respuesta &&
+    (!a.repetir || firma(a.repetir.pasos) === firma(b.repetir!.pasos)) &&
     a.corre === b.corre &&
     !a.vivo === !b.vivo &&
     a.desde === b.desde &&

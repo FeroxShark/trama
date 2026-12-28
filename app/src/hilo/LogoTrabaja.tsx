@@ -7,7 +7,7 @@
 // cambia sólo al aparecer, plegarse o tocar «Ver más». Sin foco se frenan las que no terminan (escena-trabaja.css, con
 // `data-sin-foco` de src/barra/latido.ts) y con «reducir movimiento» cada estado aparece terminado y quieto. La lógica sin DOM
 // está en ./logo-trabaja-logica.ts.
-import { Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
+import { Fragment, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Brain, Check, ChevronDown, ChevronsRight, CircleHelp, Eye, Hand, Hourglass, Image, Mic, Pencil, Play, RefreshCw, Search, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
@@ -1028,6 +1028,7 @@ function PanelPost({
   morph,
   alternar,
   alElegirOpcion,
+  repetir,
 }: {
   d: Trabajando;
   modelo: string;
@@ -1039,6 +1040,7 @@ function PanelPost({
   morph: boolean;
   alternar: () => void;
   alElegirOpcion?: (id: string) => void;
+  repetir?: ReactNode;
 }) {
   const id = useId();
   const quieta = !!useReducedMotion();
@@ -1123,6 +1125,7 @@ function PanelPost({
               ))}
             </ul>
           ) : null}
+          {d.estado === "termino" ? repetir : null}
           {d.estado === "sigue" ? <SubSigue d={d} alTocar={alternar} /> : null}
           {d.estado === "esperando" && (pregunta || d.opciones?.length) ? (
             <div className="lt-dec" data-con-ops={d.opciones?.length ? "" : undefined}>
@@ -1309,6 +1312,8 @@ type Props = {
   cajaOcupada?: boolean;
   /** Abre el chat del worker que se está viendo. */
   alAbrirWorker?: (id: string) => void;
+  /** El botón para volver a ver el turno terminado (./Repeticion.tsx). */
+  repetir?: ReactNode;
   /** Abre o cierra el detalle del techo (pasos, comando entero, tokens, Parar) cuando no hay workers ni fondo propios. */
   alDetalle?: () => void;
   detalleAbierto?: boolean;
@@ -1402,7 +1407,7 @@ function useConWorkers(datos: Trabajando, activo: boolean, ref: RefObject<Elemen
   }, [datos, vivo, activo, hayQueVer, equipo]);
 }
 
-function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alElegirOpcion, preguntaPanel = null, cajaOcupada = false, alAbrirWorker, alDetalle, detalleAbierto = false, recogida = false, senales = null, nivel, seccion }: Props & { seccion: RefObject<HTMLElement | null> }) {
+function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alElegirOpcion, preguntaPanel = null, cajaOcupada = false, alAbrirWorker, alDetalle, detalleAbierto = false, recogida = false, senales = null, nivel, repetir, seccion }: Props & { seccion: RefObject<HTMLElement | null> }) {
   useIdioma();
   const id = useId();
   const maquina = useContext(MaquinaDelChat);
@@ -1782,6 +1787,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
           morph={vioTrabajar.current && !deEntrada}
           alternar={() => setPlegadoPost((v) => !v)}
           alElegirOpcion={alElegirOpcion}
+          repetir={repetir}
         />
         {vuelo ? <Viajero vuelo={vuelo} modelo={modelo} tam={m.tam} alLlegar={() => setFase(alLlegar)} /> : null}
       </>

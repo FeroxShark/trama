@@ -1,0 +1,412 @@
+/* La repetición de un turno (Repeticion.tsx): el botón chico y la tarjeta que se abre encima del chat. Sólo se anima transform y
+   opacity, con las dos puntas escritas. */
+
+.rep-fila {
+  display: flex;
+  pointer-events: auto;
+}
+.rep-boton {
+  position: relative;
+  display: inline-flex;
+  height: var(--alto-chip);
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: 0 var(--esp-2-5);
+  border: 1px solid var(--borde-3);
+  border-radius: var(--r-cap);
+  background: none;
+  color: var(--texto-2);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--letra-4);
+  font-weight: 600;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+/* Chico a la vista, grande para el dedo. */
+.rep-boton::after {
+  content: "";
+  position: absolute;
+  inset: -0.5rem 0;
+}
+.rep-boton:focus-visible,
+.rep-ctl:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: 1px;
+}
+
+.rep-velo {
+  position: fixed;
+  z-index: 180;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--esp-4);
+  background: var(--velo);
+  animation: rep-aparece var(--t-smooth);
+}
+.rep {
+  display: flex;
+  width: min(30rem, 100%);
+  height: min(27rem, 100%);
+  flex-direction: column;
+  gap: var(--esp-2);
+  padding: var(--esp-3) var(--esp-4) var(--esp-4);
+  border: 1px solid var(--borde-3);
+  border-radius: var(--r-xl);
+  background: var(--vidrio-opaco);
+  box-shadow: 0 1.5rem 3rem var(--sombra);
+  color: var(--texto-2);
+  animation: rep-entra var(--t-smooth);
+}
+.rep-segs {
+  display: flex;
+  flex: none;
+  gap: var(--esp-1);
+}
+.rep-seg {
+  overflow: hidden;
+  height: 0.1875rem;
+  flex: 1;
+  border-radius: var(--r-cap);
+  background: var(--capa-track);
+}
+.rep-seg i {
+  display: block;
+  height: 100%;
+  background: var(--acento);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+.rep-seg[data-estado="visto"] i {
+  transform: none;
+}
+.rep-cab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+}
+.rep-donde {
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+  font-variant-numeric: tabular-nums;
+}
+.rep-escena {
+  display: flex;
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--esp-2-5);
+  text-align: center;
+}
+.rep-escena > * {
+  flex: none;
+}
+.rep-escena > :first-child {
+  margin-top: auto;
+}
+.rep-escena > :last-child {
+  margin-bottom: auto;
+}
+.rep-escena > * {
+  animation: rep-entra var(--t-smooth) backwards;
+}
+.rep-tit {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-2);
+  margin: 0;
+  color: var(--texto-1);
+  font-size: var(--letra-7);
+  font-weight: 600;
+}
+.rep-cifra {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.rep-cifra b {
+  color: var(--texto-1);
+  font-size: 2.75rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.rep-cifra span {
+  font-size: var(--letra-5);
+}
+.rep-cosas,
+.rep-totales {
+  display: flex;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  gap: var(--esp-1-5);
+}
+.rep-cosas li {
+  overflow-wrap: anywhere;
+  animation: rep-entra 0.24s backwards;
+}
+.rep-cosas[data-forma="fichas"] {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.rep-cosas[data-forma="fichas"] li {
+  padding: var(--esp-1) var(--esp-2-5);
+  border: 1px solid var(--borde-3);
+  border-radius: var(--r-sm);
+  background: var(--capa-card);
+  font-size: var(--letra-4);
+}
+.rep-cosas[data-forma="renglones"] {
+  flex-direction: column;
+  font-size: var(--letra-5);
+  line-height: 1.35;
+}
+.rep-cosas .rep-mas {
+  color: var(--texto-5);
+}
+.rep-tildes {
+  display: flex;
+  max-width: 18rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--esp-1);
+  color: var(--ok);
+}
+.rep-tildes svg {
+  animation: rep-brota 0.24s backwards;
+}
+.rep-aviso {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  margin: 0;
+  color: var(--fallo-texto);
+  font-size: var(--letra-5);
+  font-weight: 600;
+}
+.rep-nota {
+  margin: 0;
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+}
+.rep-nombre {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+/* Antes y ahora. */
+.rep-cortina {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 11rem;
+  border: 1px solid var(--borde-3);
+  border-radius: var(--r-sm);
+}
+.rep-cortina img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.rep-corte {
+  position: absolute;
+  overflow: hidden;
+  inset: 0;
+  border-left: 2px solid var(--acento);
+  background: var(--vidrio-opaco);
+  animation: rep-corre 0.8s cubic-bezier(0.6, 0, 0.2, 1) 0.6s backwards;
+}
+.rep-corte img {
+  animation: rep-contra 0.8s cubic-bezier(0.6, 0, 0.2, 1) 0.6s backwards;
+}
+.rep-cual {
+  display: grid;
+  margin: 0;
+  color: var(--texto-1);
+  font-size: var(--letra-5);
+  font-weight: 600;
+}
+.rep-cual span {
+  grid-area: 1 / 1;
+}
+.rep-cual [data-cual="antes"] {
+  opacity: 0;
+  animation: rep-hasta 0.2s linear 1s backwards;
+}
+.rep-cual [data-cual="ahora"] {
+  animation: rep-aparece 0.2s linear 1s backwards;
+}
+.rep-lado {
+  display: flex;
+  width: 100%;
+  gap: var(--esp-2);
+}
+.rep-lado figure {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+}
+.rep-lado img {
+  width: 100%;
+  max-height: 11rem;
+  object-fit: contain;
+}
+.rep-lado figcaption {
+  color: var(--texto-1);
+  font-size: var(--letra-5);
+  font-weight: 600;
+}
+
+/* Cómo quedó. */
+.rep-totales {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.rep-totales li {
+  display: flex;
+  align-items: center;
+  gap: var(--esp-1-5);
+  padding: var(--esp-1) var(--esp-2-5);
+  border: 1px solid var(--borde-3);
+  border-radius: var(--r-cap);
+  font-size: var(--letra-4);
+  font-weight: 600;
+}
+.rep-totales li[data-mal] {
+  border-color: var(--fallo-borde);
+  color: var(--fallo-texto);
+}
+.rep-dijo {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.rep-dijo span {
+  color: var(--texto-5);
+  font-size: var(--letra-4);
+}
+.rep-dijo p {
+  margin: var(--esp-1) 0 0;
+  color: var(--texto-1);
+  font-size: var(--letra-6);
+  line-height: 1.4;
+}
+
+.rep-pie {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  gap: var(--esp-2);
+}
+.rep-ctl {
+  display: inline-flex;
+  min-width: 2.25rem;
+  min-height: var(--alto-boton);
+  align-items: center;
+  justify-content: center;
+  gap: var(--esp-1-5);
+  padding: 0 var(--esp-2-5);
+  border: 1px solid var(--borde-3);
+  border-radius: var(--r-cap);
+  background: var(--capa-card);
+  color: var(--texto-1);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--letra-5);
+  font-weight: 600;
+}
+.rep-pie .rep-ctl {
+  flex: 1;
+}
+.rep-ctl:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+.rep-oculto {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* En el celular sube desde abajo, a lo ancho, y los botones miden para el dedo. */
+@media (max-width: 35rem) {
+  .rep-velo {
+    align-items: flex-end;
+    padding: var(--esp-2);
+    padding-bottom: calc(var(--esp-2) + env(safe-area-inset-bottom));
+  }
+  .rep-ctl {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rep-velo,
+  .rep-velo * {
+    animation: none !important;
+  }
+}
+
+@keyframes rep-aparece {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes rep-hasta {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes rep-entra {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes rep-brota {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes rep-corre {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes rep-contra {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
