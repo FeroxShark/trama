@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.10
 
 - **Al entrar, Trama te cuenta qué pasó mientras no estabas.** Muestra de a uno los chats que terminaron, se cortaron o te preguntan, con sus imágenes, y les contestás ahí mismo. En la computadora se abre sola, y podés apagarlo en Ajustes. En el celular es una tarjeta arriba de la lista.
 
