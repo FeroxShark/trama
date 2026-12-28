@@ -170,7 +170,7 @@ test("los topes de alto, también con la letra 15 (1 rem = 18,46 px)", () => {
 
 test("«Ver más» está sólo si hay algo más que mostrar", () => {
   const con = (n: number) => datos("corriendo", "x", { renglones: renglones(n, "bien") });
-  assert.deepEqual([hayMas(con(5), TALLE.pc), hayMas(con(6), TALLE.pc), hayMas(con(5), TALLE.celu)], [false, true, true]);
+  assert.deepEqual([hayMas(con(4), TALLE.pc), hayMas(con(5), TALLE.pc), hayMas(con(3), TALLE.celu)], [false, true, true]);
   assert.equal(hayMas(datos("pensando", "x", { renglones: renglones(30) }), TALLE.pc), false);
 });
 
