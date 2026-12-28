@@ -34,7 +34,8 @@ const cdp = (method, params = {}) => new Promise((r) => { pend.set(++n, r); ws.s
 const en = async (js) => (await cdp("Runtime.evaluate", { expression: js, awaitPromise: true, returnByValue: true })).result?.result?.value;
 await espera(3000);
 await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
-const una = (conViaje) => en(`new Promise((res) => {
+// El toque se da justo después de un cuadro: así todos arrancan en la misma fase de la pantalla y la medición no baila 16 ms.
+const una = (conViaje) => en(`new Promise((res) => requestAnimationFrame(() => setTimeout(() => {
   const fila = document.querySelector('.lista [data-lider="s-act-e4"]');
   const hueco = ${conViaje} ? null : fila.querySelector(".lch");
   const t0 = performance.now();
@@ -42,7 +43,7 @@ const una = (conViaje) => en(`new Promise((res) => {
   fila.click();
   hueco?.classList.add("lch");
   requestAnimationFrame(() => requestAnimationFrame(() => res({ ms: performance.now() - t0, viaja: !!document.querySelector(".lch-vuela") })));
-})`);
+}, 0)))`);
 const tandas = { "sin viaje": { con: false, ms: [], viajo: 0 }, "con viaje": { con: true, ms: [], viajo: 0 } };
 // Los primeros toques no cuentan: pagan lo que todavía está frío. El orden se invierte en cada vuelta, para que ninguna quede siempre primera.
 for (let i = -2; i < TOQUES; i++) {
