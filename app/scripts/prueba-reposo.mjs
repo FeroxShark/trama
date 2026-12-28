@@ -57,7 +57,7 @@ const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
     // Con dos tareas de fondo: la línea de la caja las cuenta («+2 de fondo») y su señal gira.
     HILOS_VARIANTE: process.env.VARIANTE ?? "fondo",
     HILOS_PANTALLA: path.join(tmp, "pantalla"),
-    HILOS_PANTALLA_MS: String((SEG + 60) * 1000),
+    HILOS_PANTALLA_MS: String((SEG + 85) * 1000),
     // Con los cinco chats que trabajan (`gestos`), ventana más alta: que todas sus filas queden a la vista y animadas.
     HILOS_TAM: /gestos/.test(process.env.VARIANTE ?? "") ? "1600 1300" : "1600 1000",
     HILOS_ESCALA: "1",

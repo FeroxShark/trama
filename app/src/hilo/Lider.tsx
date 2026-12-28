@@ -363,7 +363,6 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
     () => contextoDe(sid),
   );
   const [error, setError] = useState<string | null>(null);
-  const [focoCaja, setFocoCaja] = useState(false);
   const borrador = leerBorrador(clave);
   const [texto, setTexto] = useState(() => (MODO.captura && MODO.captura !== "lider-trabaja" && MODO.variante === "escribiendo" ? "Mostralo siempre, con el logo" : (textoCaptura() ?? borrador.texto)));
   // Dónde está el cursor en la caja: el menú de "/" mira el token que tiene al lado.
@@ -2086,7 +2085,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   const hablando = faseDictado === "grabando";
   const dictando = faseDictado === "pidiendo" || faseDictado === "grabando" || faseDictado === "transcribiendo";
   const escribiendoYo = (texto.trim() !== "" && !texto.trimStart().startsWith("/")) || adjuntos.length > 0;
-  const cajaOcupadaCelular = angosto && (focoCaja || escribiendoYo || dictando);
+  const cajaOcupadaCelular = angosto && (escribiendoYo || dictando);
   const comoHabla = !puede ? null : hablando ? "habla" : escribiendoYo ? "escribe" : null;
   const canalMio = canalDe({ ocupado, ajeno, directo: puedeDirecto });
   const senales = useMemo(
@@ -2533,14 +2532,10 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
               }}
               // Esc (o salir de la caja) cierra el menú; volver a la caja lo abre de nuevo.
               onFocus={() => {
-                setFocoCaja(true);
                 setSinMenu(false);
                 if (angosto && l) cerrarEstado(l.id);
               }}
-              onBlur={() => {
-                setFocoCaja(false);
-                setSinMenu(true);
-              }}
+              onBlur={() => setSinMenu(true)}
               onKeyDown={(e) => {
                 if (!e.nativeEvent.isComposing && e.key === "Enter") {
                   const s = menu[Math.min(sel, menu.length - 1)];

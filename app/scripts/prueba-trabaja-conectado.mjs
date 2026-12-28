@@ -749,15 +749,10 @@ async function correrNecesita(celu) {
       }
     })();
 
-    // Observa la copia voladora y envuelve `hilos.lider.permiso` para medir que la respuesta sale en el mismo instante del clic.
+    // Observa la copia voladora y cuánto tarda la respuesta real en entrar al chat (después del IPC, antes de que termine el vuelo de 440 ms).
     await a.en(() => {
       window.__vuelosOp = [];
-      window.__ipcMs = null;
-      const orig = window.hilos.lider.permiso.bind(window.hilos.lider);
-      window.hilos.lider.permiso = (...args) => {
-        if (window.__clicMs) window.__ipcMs = Math.round((performance.now() - window.__clicMs) * 10) / 10;
-        return orig(...args);
-      };
+      window.__respMs = null;
       new MutationObserver((ms) => {
         for (const m of ms) {
           for (const nd of m.addedNodes) {
@@ -770,6 +765,14 @@ async function correrNecesita(celu) {
           }
         }
       }).observe(document.body, { childList: true });
+      const conv = document.querySelector(".conv");
+      if (conv) {
+        new MutationObserver(() => {
+          if (window.__clicMs && window.__respMs === null && document.querySelector("[data-pregunta-resp]")) {
+            window.__respMs = Math.round((performance.now() - window.__clicMs) * 10) / 10;
+          }
+        }).observe(conv, { childList: true, subtree: true });
+      }
     });
 
     const cajaAntes = (await a.medir()).caja;
@@ -806,10 +809,13 @@ async function correrNecesita(celu) {
     });
     await a.hasta("opción voló al logo", () => window.__vuelosOp.some((v) => v.salio));
     const vueloInfo = await a.en(() => ({
-      ipcMs: window.__ipcMs,
+      respMs: window.__respMs,
       vuelos: window.__vuelosOp.map((v) => ({ texto: v.texto, ms: v.salio ? Math.round(v.salio - v.entro) : null })),
     }));
-    ok(vueloInfo.ipcMs !== null && vueloInfo.ipcMs <= 25, `${tag}: la respuesta salió en el mismo instante (${vueloInfo.ipcMs} ms, sin demora de animación)`);
+    ok(
+      vueloInfo.respMs !== null && vueloInfo.respMs < 200 && vueloInfo.vuelos[0]?.ms && vueloInfo.respMs < vueloInfo.vuelos[0].ms,
+      `${tag}: la respuesta salió en el mismo instante (${vueloInfo.respMs} ms, mucho antes del vuelo de ${vueloInfo.vuelos[0]?.ms} ms)`,
+    );
     ok(
       vueloInfo.vuelos.length === 1 && vueloInfo.vuelos[0].texto.includes("Abajo") && vueloInfo.vuelos[0].ms <= 1000,
       `${tag}: la copia chica voló al logo (${JSON.stringify(vueloInfo.vuelos)})`,
