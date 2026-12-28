@@ -712,7 +712,10 @@ async function conFotos(tarea) {
     await dormir(10);
   }
   const r = await p;
-  await dormir(300);
+  // El recorrido de novedades aparece solo en una casa nueva y taparía la foto.
+  await dormir(600);
+  await win.en(() => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Salir")?.click());
+  await dormir(600);
   await foto("cargado");
   return r;
 }
