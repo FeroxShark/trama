@@ -163,7 +163,7 @@ const PEDIDO = ".rc-tx";
   ok(await v.hasta(`document.querySelector(".rc-compo").dataset.abierta === "si"`), "«Pedir algo nuevo» abre la caja");
   ok((await v.en(`document.querySelector(".rc-compo").dataset.va`)) === "nuevo", "sin texto: chat nuevo");
   await v.tocar(PEDIDO);
-  await v.escribir("que el carrito recuerde lo que dejaste");
+  await v.escribir("que el carrito nuevo recuerde lo que dejaste");
   ok((await v.en(`document.querySelector(".rc-compo").dataset.va + " " + document.querySelector("[data-camino=chat] b").textContent`)) === "chat carrito nuevo", "nombra un chat abierto: va a ése");
   await v.tocar("[data-camino=nuevo]");
   ok((await v.en(`document.querySelector(".rc-compo").dataset.va`)) === "nuevo", "un toque lo cambia a chat nuevo");
@@ -180,7 +180,7 @@ const PEDIDO = ".rc-tx";
   ok((await v.en(`document.querySelector(".rc").dataset.vista`)) === "chico", "Esc cierra la lista de destinos");
   await v.tocar(PEDIDO);
   await v.tecla("Enter");
-  ok(JSON.stringify((await v.registro()).pedidos) === JSON.stringify([[{ tipo: "nuevo", proyecto: "/proyectos/ideas" }, "que el carrito recuerde lo que dejaste"]]), "el pedido sale con el destino elegido");
+  ok(JSON.stringify((await v.registro()).pedidos) === JSON.stringify([[{ tipo: "nuevo", proyecto: "/proyectos/ideas" }, "que el carrito nuevo recuerde lo que dejaste"]]), "el pedido sale con el destino elegido");
 
   await v.tocar("[data-ac=abrir]");
   ok(JSON.stringify((await v.registro()).abiertos) === `["alfa"]`, "«Abrir el chat» avisa cuál");
