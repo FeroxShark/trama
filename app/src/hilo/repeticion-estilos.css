@@ -410,3 +410,18 @@
     transform: none;
   }
 }
+
+/* Junto al renglón de pasos terminados: a la derecha, sin sumarle alto. */
+.hp-fin-fila {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--esp-2);
+}
+.hp-fin-fila > .hp-fin {
+  min-width: 0;
+  flex: 1;
+}
+.hp-fin-fila > .rep-fila {
+  flex: none;
+}

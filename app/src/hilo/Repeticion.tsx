@@ -7,6 +7,7 @@ import { useReducedMotion } from "motion/react";
 import { Check, ChevronLeft, ChevronRight, Eye, FlaskConical, Globe, Image, Pause, Pencil, Play, RotateCcw, Search, Square, Terminal, Users, Wrench, X, type LucideIcon } from "lucide-react";
 import type { Herramienta } from "../datos/contrato";
 import { useFoco } from "../foco";
+import { useAngosto } from "../angosto";
 import { t, type Clave } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { decir } from "./actividad-logica";
@@ -318,8 +319,9 @@ function Capa({ datos, alCerrar }: { datos: Datos; alCerrar: () => void }) {
 }
 
 /** El botón chico y, al tocarlo, la repetición. Sin pasos no hay nada. `visible`: en un turno viejo sólo se ofrece con su lista abierta. */
-export function BotonRepeticion({ visible = true, ...datos }: Datos & { visible?: boolean }) {
+export function BotonRepeticion({ visible = true, enRenglon = false, ...datos }: Datos & { visible?: boolean; enRenglon?: boolean }) {
   useIdioma();
+  const angosto = useAngosto();
   const [abierta, setAbierta] = useState(false);
   if ((!visible && !abierta) || !hayRepeticion(datos.pasos)) return null;
   return (
@@ -328,13 +330,15 @@ export function BotonRepeticion({ visible = true, ...datos }: Datos & { visible?
         type="button"
         className="rep-boton"
         aria-haspopup="dialog"
+        aria-label={t("rep.boton")}
         onClick={(e) => {
           e.stopPropagation();
           setAbierta(true);
         }}
       >
         <RotateCcw size={13} strokeWidth={2.4} aria-hidden="true" />
-        {t("rep.boton")}
+        {/* Al lado del renglón de pasos, en el celular no entra la frase entera. */}
+        {enRenglon && angosto ? t("rep.corto") : t("rep.boton")}
       </button>
       {abierta ? <Capa datos={datos} alCerrar={() => setAbierta(false)} /> : null}
     </div>

@@ -6724,6 +6724,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "lch.ayudantesN": "Con {n} ayudantes",
   // La repetición de un turno (hilo/Repeticion.tsx).
   "rep.boton": "Ver cómo lo hizo",
+  "rep.corto": "Ver",
   "rep.cerrar": "Cerrar",
   "rep.anterior": "Anterior",
   "rep.siguiente": "Siguiente",

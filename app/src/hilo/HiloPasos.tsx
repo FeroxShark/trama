@@ -362,6 +362,7 @@ export const HiloPasos = memo(function HiloPasos({ pasos, pens = [], corre, vivo
     const parado = fin?.estado === "parado";
     cuerpo = (
       <>
+        <div className="hp-fin-fila">
         <button type="button" className="hp-fin trabajo-res" data-linea-pasos="" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)}>
           <span className="hp-nudos" aria-hidden="true">
             {tiposDe(usos).map((k) => (
@@ -387,11 +388,12 @@ export const HiloPasos = memo(function HiloPasos({ pasos, pens = [], corre, vivo
           </span>
           <ChevronRight className="hp-fl" size={13} strokeWidth={2} aria-hidden="true" />
         </button>
+        {repetir && !corre ? (
+          <BotonRepeticion enRenglon pasos={detallesDe(repetir.pasos)} respuesta={repetir.respuesta ?? ""} parado={parado} visible={repetir.ultimo || abierto} />
+        ) : null}
+        </div>
         {/* La lista se arma recién al abrir: una página puede traer cientos de pasos. */}
         {abierto ? todos : null}
-        {repetir && !corre ? (
-          <BotonRepeticion pasos={detallesDe(repetir.pasos)} respuesta={repetir.respuesta ?? ""} parado={parado} visible={repetir.ultimo || abierto} />
-        ) : null}
       </>
     );
   }
