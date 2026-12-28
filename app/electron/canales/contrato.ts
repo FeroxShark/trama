@@ -184,6 +184,8 @@ export const CANALES = [
   ["modelos:compacta", "invoke"],
   ["modelos:guardar", "invoke"],
   ["modelos:cambiar", "invoke"],
+  ["orquestacion:estado", "invoke"],
+  ["orquestacion:reglas", "invoke"],
   ["modelos:sondear", "invoke"],
   ["modelos:bajar", "invoke"],
   ["modelos:cancelarBajada", "invoke"],

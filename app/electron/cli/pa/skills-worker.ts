@@ -11,10 +11,11 @@ import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync } 
 import path from "node:path";
 import { leerApagadosTrama } from "../../apagados.ts";
 import { archivoPresets, leerPresets } from "../../presets.ts";
-import { type PresetSkills, presetsFabrica, resolverPreset } from "../../presets-tipos.ts";
+import { type PresetSkills, presetsFabrica, resolverPreset, skillsFueraPorModo } from "../../presets-tipos.ts";
 import { configTrama } from "../../rutas.ts";
 import { nombreBien, PREFIJO_CLAUDEAI } from "../../skills-nombres.ts";
 import type { Pa } from "./entorno.ts";
+import { Modelos } from "./modelos.ts";
 
 /**
  * Una skill (o un `/comando` propio, que se lista igual). `clave`: el nombre de su carpeta, con el que se prende y se apaga. `alias`: el
@@ -244,6 +245,13 @@ function reglasDe(claude: string): string {
   }
 }
 
+/** Las que este worker no carga por la forma de repartir elegida; con un preset pedido manda el preset, y lo nombrado va igual. */
+export function fueraPorModo(pa: Pa, preset: string | undefined, pedidas: readonly string[]): string[] {
+  if (preset) return [];
+  const modo = new Modelos(pa.env, { out: () => {}, err: () => {} }, pa.home, pa.plat).modoOrq();
+  return skillsFueraPorModo(modo).filter((n) => !pedidas.includes(n));
+}
+
 /** El `--settings` del worker con sus skills recortadas. Si el worker no carga ninguna (`usa` en false) queda como estaba. */
 export function ajustarSkills(pa: Pa, claude: string, c: CorridaSkills, usa: boolean, settings: string): string {
   if (!usa) return settings;
@@ -268,6 +276,7 @@ export function ajustarSkills(pa: Pa, claude: string, c: CorridaSkills, usa: boo
     Object.assign(overrides, a.skillOverrides);
     s.enabledPlugins = { ...a.enabledPlugins, ...objeto(s.enabledPlugins) };
   }
+  for (const n of fueraPorModo(pa, c.preset, pedidas)) overrides[n] = "off";
   if (Object.keys(overrides).length) s.skillOverrides = overrides;
   else delete s.skillOverrides;
   return JSON.stringify(s);

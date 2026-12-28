@@ -14,6 +14,7 @@ import type { EstadoLocales, ResultadoProbar } from "../electron/locales";
 import type { ResultadoDeteccion } from "../electron/locales-deteccion";
 import type { EstadoVram, ResultadoLiberar } from "../electron/vram";
 import type { EventoLider, Statusline } from "./datos/contrato";
+import type { CambioReglas, EstadoOrquestacion } from "../electron/reglas-lider-tipos";
 import type { DatosPasar, RamaBrief } from "../electron/asistente";
 import type { PuentePrivado } from "./privado/tipos.ts";
 import { textoMain } from "./i18n";
@@ -624,6 +625,8 @@ export type Main = {
   compactando: { leer(): Promise<unknown>; alCambiar(fn: (c: unknown) => void): Soltar };
   /** Los subagentes de cada sesión con proceso (electron/subagentes.ts): sesión → lista, sin validar; y el informe entero de uno. */
   subagentes: { leer(): Promise<unknown>; informe(sid: string, id: string): Promise<string | null>; alCambiar(fn: (x: unknown) => void): Soltar };
+  /** Cómo reparten los líderes (pantalla «Modelos», electron/reglas-lider.ts): `estado` sólo lee; `guardarReglas` sólo desde la PC. */
+  orquestacion: { estado(): Promise<EstadoOrquestacion>; guardarReglas(cambio: CambioReglas): Promise<EstadoOrquestacion> };
   /** El orquestador de fondo (electron/orquestador.ts): encargos recientes, lanzar o retomar uno y cambios en vivo. */
   orquestador: { listar(liderSid?: string): Promise<unknown>; encargar(x: unknown): Promise<unknown>; alCambiar(fn: (lista: unknown) => void): Soltar };
   pintado(): void;

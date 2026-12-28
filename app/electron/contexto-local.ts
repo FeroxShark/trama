@@ -12,7 +12,9 @@ import { importaAgents, resolverImports, sinImportAgents } from "./instrucciones
 import { CHARS_POR_TOKEN, tokensAprox } from "./contexto-sesion.ts";
 import { secretoEn } from "./cli/pa/motores/privacidad.ts";
 import type { OrquestacionEstilo } from "./modelos-tipos.ts";
-import { LINEA_AVANCES, LINEA_ORQUESTADOR, lineaDelegar, lineaCache, lineaChat, lineaTerminalAgentes, TERMINAL_AGENTES_DEFAULT } from "./terminal-agentes.ts";
+import { skillsFueraPorModo } from "./presets-tipos.ts";
+import type { ReglasLinea } from "./reglas-lider-tipos.ts";
+import { LINEA_ORQUESTADOR, lineaAvancesDe, lineaCacheDe, lineaDelegar, lineaChat, lineaPropias, lineaTerminalAgentes, TERMINAL_AGENTES_DEFAULT } from "./terminal-agentes.ts";
 
 /** Los encabezados que no le tocan a un local: él no delega (no hay `pa`) ni elige workers. */
 export const ENCABEZADOS_FUERA = /^(jefe|modelos)\b/i;
@@ -382,6 +384,8 @@ type EntradaPrefacio = {
   orquestador?: boolean;
   /** `orquestacion` de modelos.json: cómo reparte (ver `lineaDelegar`). Sin nada elegido, el prefacio de siempre. */
   orquestacion?: OrquestacionEstilo;
+  /** Lo que la persona cambió o agregó de las reglas (reglas-lider.ts). */
+  reglas?: ReglasLinea;
   plat?: string;
 };
 
@@ -395,22 +399,26 @@ async function armarPrefacio(prompt: string, x: EntradaPrefacio, leeAgentsNativo
   const skill = await skillOrquestar(x.home, x.env);
   const reparto = lineaDelegar(x.orquestacion);
   // Con una forma de repartir elegida, el prompt no puede además mandar a delegar siempre: eso lo dice la línea.
-  const propio = reparto.elegida ? prompt.replace(MANDATO_DELEGAR, MANDATO_NEUTRO).replace(MANDATO_NO_TOCAR, "") : prompt;
+  let propio = reparto.elegida ? prompt.replace(MANDATO_DELEGAR, MANDATO_NEUTRO).replace(MANDATO_NO_TOCAR, "") : prompt;
+  // Con la forma propia (o ninguna) no se le manda leer la skill de reparto de Trama. La de la persona, si la tiene, sí.
+  if (skill === SKILL_GENERICA && skillsFueraPorModo(x.orquestacion?.modo).length) propio = propio.split("\n").filter((l) => !l.startsWith("Si tenés el skill")).join("\n");
   const base = skill === SKILL_GENERICA ? propio : propio.replaceAll(SKILL_GENERICA, skill);
   const conPa = x.pa && path.isAbsolute(x.pa) ? `${base}\nSi un comando dice "pa: command not found", \`pa\` está en \`${x.pa}\`: llamalo con esa ruta.` : base;
   // Las reglas de Trama para todo líder que no es Claude: formato del chat, cuidado de caché, avances (por defecto), modo orquestador (si está) y PowerShell en Windows.
   // La guía de `lineaCache` es de la skill genérica: si la persona tiene la suya, se nombra esa (como en el resto del prompt).
+  // La skill de la persona reemplaza a la genérica en lo de Trama, nunca dentro de lo que escribió ella.
+  const deTrama = (l: string | null) => (l ?? "").replaceAll(SKILL_GENERICA, skill);
   const reglas = [
-    lineaChat(plat),
-    lineaCache(plat),
-    reparto.elegida ? reparto.linea : "",
-    x.avances !== false ? LINEA_AVANCES : "",
-    x.orquestador === true && reparto.orquestador ? LINEA_ORQUESTADOR : "",
+    deTrama(lineaChat(plat)),
+    deTrama(lineaCacheDe(plat, x.reglas)),
+    reparto.elegida ? deTrama(reparto.linea) : "",
+    x.avances !== false ? lineaAvancesDe(plat, x.reglas) : "",
+    x.orquestador === true && reparto.orquestador ? deTrama(LINEA_ORQUESTADOR) : "",
+    lineaPropias(plat, x.reglas),
     lineaTerminalAgentes(plat, TERMINAL_AGENTES_DEFAULT),
   ]
     .filter(Boolean)
-    .join(" ")
-    .replaceAll(SKILL_GENERICA, skill);
+    .join(" ");
   const instrucciones = `${conPa}\n\n${reglas}`;
   return {
     texto: c?.texto ? `${instrucciones}\n\n${c.texto}` : instrucciones,

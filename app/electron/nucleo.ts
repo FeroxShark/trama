@@ -72,6 +72,8 @@ import { cerrarNovedades, leerNovedades } from "./novedades.js";
 import { aplicarLimpieza, pasadaSemanal, programarPasadas, TOPE_FONDO_MS, ultimaDe, verLimpieza } from "./limpieza-pa.js";
 import { accionRama, arreglarDatos, briefRamas, enCola, ejecutar, lanzarRama, lanzarTareaMd, leerAjustes, leerMedicion, pasarALider, relanzarWorker, retomarDatos, seguirConWorker, seguirTrasCupo, type SeguibleTrasCupo, tareaMdEnCurso, type AccionRama, type TipoTareaMd } from "./paneles.js";
 import { guardarRouting, type Cambio } from "./routing.js";
+import { detectarOrquestacion } from "./orquestacion-detectar.js";
+import { guardarReglas, reglasActuales, type EstadoOrquestacion } from "./reglas-lider.js";
 import { argvAuditar, datosAgentsMd, guardarLecciones, leccionesPendientes, leerLecciones, textoPoda } from "./orquestacion.ts";
 import { aplicarUnificar, estadoMd, guardarAgents, leerAgents, planUnificar } from "./unificar-md.ts";
 import { listarProyectos, logoProyecto, renombrarProyecto } from "./proyectos-alias.ts";
@@ -2629,6 +2631,18 @@ export function armarNucleo() {
   };
   manejar("modelos:leer", async (e) => ({ ...(await leerModelos()), ...grokParaWorkers(), soloPc: tailnet(e) }));
   manejar("modelos:efectivo", () => efectivoDePa(ejecutar));
+  // La orquestación de la pantalla «Modelos»: lo que la persona ya tiene en Claude Code (sólo nombres) y las reglas de sus líderes.
+  const estadoOrquestacion = async (e: Origen): Promise<EstadoOrquestacion> => {
+    const plat = plataformaActual();
+    return { detectada: await detectarOrquestacion({ home: os.homedir(), plat }), reglas: reglasActuales(plat), soloPc: tailnet(e) };
+  };
+  manejar("orquestacion:estado", estadoOrquestacion);
+  // Lo que se escribe entra en el prompt de sistema de los líderes: como `modelos:guardar`, sólo desde la PC.
+  manejar("orquestacion:reglas", async (e, cambio: unknown) => {
+    if (tailnet(e)) throw errorT("main.modelosSoloPc");
+    await guardarReglas(cambio);
+    return estadoOrquestacion(e);
+  });
   // Cuándo compacta de verdad un líder con ese modelo y tope: se lo pregunta a Claude Code, sin mandarle nada al modelo, y queda guardado (compacta-real.ts).
   manejar("modelos:compacta", (_e, pedidos: unknown) =>
     medirCompacta(pedidosCompacta(pedidos), {

@@ -11,6 +11,7 @@
 // Node puro: `plat` se inyecta para usar `path.posix` o `path.win32`; los tests pasan un `fs` falso con rutas de Windows.
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { frontmatter } from "./conectores-claude.ts";
+import type { SeñalOrquestacion } from "./reglas-lider-tipos.ts";
 import { caminoDe, type Plataforma } from "./rutas.ts";
 
 /** Tope de bytes que se leen de un archivo; más grande se saltea. */
@@ -19,7 +20,8 @@ export const LIMITE_LECTURA = 256 * 1024;
 const LIMITE_ENTRADAS = 500;
 
 export type TipoSenal = "agentes" | "skill" | "hook" | "texto";
-export type Senal = { tipo: TipoSenal; nombre: string; donde: "global" | "proyecto" };
+export type { SeñalOrquestacion };
+export type Senal = SeñalOrquestacion;
 export type Orquestacion = { hay: boolean; señales: Senal[] };
 
 /** Lo que el detector necesita del disco. Por defecto, el de verdad; los tests pasan uno falso. */

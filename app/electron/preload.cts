@@ -478,6 +478,11 @@ const puente = {
     informe: (sid: string, id: string): Promise<string | null> => invocar("subagentes:informe", sid, id),
     alCambiar: oir("subagentes:cambio"),
   },
+  /** Cómo reparten los líderes (pantalla «Modelos»): lo que la persona ya tiene en Claude Code y las reglas (electron/reglas-lider.ts). */
+  orquestacion: {
+    estado: (): Promise<unknown> => invocar("orquestacion:estado"),
+    guardarReglas: (cambio: unknown): Promise<unknown> => invocar("orquestacion:reglas", cambio),
+  },
   /** El orquestador de fondo (electron/orquestador.ts): encargos recientes, lanzar o retomar uno y cambios en vivo. */
   orquestador: {
     listar: (liderSid?: string): Promise<unknown> => invocar("orquestador:listar", liderSid),

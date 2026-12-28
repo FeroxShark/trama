@@ -266,6 +266,16 @@ export async function asegurarEvitarEntrenan(ruta = rutaModelos(), hay: () => bo
   ).catch(() => {});
 }
 
+/** Prende o apaga `avances_vivo` sin tocar lo demás (lo cambia la pantalla de reglas del líder). Prendido no se escribe. */
+export async function ponerAvancesVivoGuardado(activo: boolean, ruta = rutaModelos()): Promise<void> {
+  await reescribir(ruta, (obj) => {
+    if (activo && obj?.avances_vivo === undefined) return null;
+    const o: Record<string, unknown> = { version: 1, ...obj, avances_vivo: false };
+    if (activo) delete o.avances_vivo;
+    return o;
+  });
+}
+
 async function reescribir(ruta: string, fn: (obj: Record<string, unknown> | null) => Record<string, unknown> | null): Promise<void> {
   // Todo leer → unir → escribir va en fila por archivo: dos guardados seguidos se aplican uno tras otro (el segundo ve lo del primero).
   // La clave se saca sin esperar: con un `realpath` asíncrono el orden de la fila dependía de cuál terminaba primero, y en Windows el

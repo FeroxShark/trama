@@ -378,3 +378,32 @@ test("los dos interruptores de chats largos: sólo se escribe lo que cambia lo d
   const deVuelta = escrito(cambiados, { compactarQuieto: true, chatLimpio: false });
   assert.deepEqual([deVuelta.compactar_quieto, deVuelta.chat_limpio], [undefined, undefined]);
 });
+
+test("orquestación: sin elegir no agrega claves; lo elegido va y vuelve", async () => {
+  const m = await import("../src/paneles/modelos-borrador.ts");
+  const { leerConfig, unir, validarConfig } = await import("../electron/modelos-tipos.ts");
+  const e = estado();
+  const b = borradorDe(e);
+  assert.equal(configDe(b)!.orquestacion, undefined);
+  assert.deepEqual(m.orqVista(b), { modo: "trama", estilo: "equilibrado", cuando: "grande", cuandoTexto: "", ayudantes: 3, tocado: false });
+  // Escribir lo de siempre no ensucia.
+  assert.equal(sucio(e, m.ponerModoOrq(m.ponerEstiloOrq(b, "equilibrado"), "trama")), false);
+
+  let x = m.ponerEstiloOrq(b, "equipo");
+  assert.deepEqual(m.orqVista(x), { modo: "trama", estilo: "equipo", cuando: "siempre", cuandoTexto: "", ayudantes: 5, tocado: false });
+  x = m.ponerCuandoOrq(x, "texto");
+  assert.equal(m.orqVista(x).cuando, "texto", "el campo se muestra antes de escribir");
+  x = m.ponerAyudantesOrq(m.ponerCuandoOrq(x, "texto", "de noche\nal 100% "), 99);
+  assert.deepEqual(m.orqVista(x), { modo: "trama", estilo: "equipo", cuando: "texto", cuandoTexto: "de noche al 100 ", ayudantes: 8, tocado: true });
+  assert.equal(sucio(e, x), true);
+  const guardado = leerConfig(unir(null, validarConfig(configDe(x))));
+  assert.deepEqual(guardado.orquestacion, { activo: false, modo: "trama", estilo: "equipo", cuando: "texto", cuando_texto: "de noche al 100", ayudantes: 8 });
+  const e2 = estado(guardado);
+  assert.equal(sucio(e2, borradorDe(e2)), false);
+  assert.deepEqual(m.orqVista(borradorDe(e2)), { ...m.orqVista(x), cuandoTexto: "de noche al 100" });
+  // Elegir un estilo limpia lo cambiado a mano; poner lo que ya trae el estilo tampoco se guarda.
+  const limpio = m.ponerEstiloOrq(borradorDe(e2), "solo");
+  assert.deepEqual(configDe(limpio)!.orquestacion, { activo: false, modo: "trama", estilo: "solo" });
+  assert.deepEqual(configDe(m.ponerAyudantesOrq(m.ponerCuandoOrq(limpio, "pedido"), 1))!.orquestacion, configDe(limpio)!.orquestacion);
+  assert.equal(configDe(m.ponerModoOrq(b, "propia"))!.orquestacion!.modo, "propia");
+});

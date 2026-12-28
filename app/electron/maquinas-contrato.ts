@@ -206,6 +206,9 @@ export const RUTAS: Readonly<Record<string, Ruta>> = {
   "modelos:compacta": "local",
   "modelos:guardar": "local",
   "modelos:cambiar": "local",
+  // La orquestación y las reglas de los líderes: lo de esta máquina.
+  "orquestacion:estado": "local",
+  "orquestacion:reglas": "local",
   "modelos:sondear": "local",
   "modelos:bajar": "local",
   "modelos:cancelarBajada": "local",

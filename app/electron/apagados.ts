@@ -150,12 +150,12 @@ export function sumarFragmento(s: Record<string, unknown>, f: unknown): Record<s
  * Claude Code se queda sólo con el último `--settings` (probado en vivo: con dos, corren los hooks del segundo y el primero se
  * pierde), así que no pueden ir separados. Con algo apagado va a un archivo y no al argv (en Windows `claude.cmd` corta en 8191
  * caracteres y el registro admite cientos de nombres); el nombre sale del contenido, así dos líderes con hooks distintos no se pisan.
- * `soloNombre`: las skills que van sin descripción (skills-lider.ts); una apagada sigue apagada.
+ * `soloNombre`: las skills que van sin descripción (skills-lider.ts); una apagada sigue apagada. `fuera`: las que este líder no carga.
  * Sin nada apagado ni recortado devuelve `hooks` tal cual (o nada).
  */
-export function settingsLider(hooks: string | undefined, dir = configTrama(), soloNombre: readonly string[] = []): string | undefined {
+export function settingsLider(hooks: string | undefined, dir = configTrama(), soloNombre: readonly string[] = [], fuera: readonly string[] = []): string | undefined {
   const f = fragmentoClaude(leerApagadosTrama(dir));
-  if (!f && !soloNombre.length) return hooks;
+  if (!f && !soloNombre.length && !fuera.length) return hooks;
   let s: Record<string, unknown> = {};
   try {
     const h = hooks ? JSON.parse(hooks) : null;
@@ -165,6 +165,7 @@ export function settingsLider(hooks: string | undefined, dir = configTrama(), so
   }
   if (f) sumarFragmento(s, f);
   if (soloNombre.length) s.skillOverrides = { ...Object.fromEntries(soloNombre.map((n) => [n, "name-only"])), ...(s.skillOverrides as object | undefined) };
+  if (fuera.length) s.skillOverrides = { ...(s.skillOverrides as object | undefined), ...Object.fromEntries(fuera.map((n) => [n, "off"])) };
   const texto = JSON.stringify(s) + "\n";
   const ruta = path.join(dir, `settings-lider-${createHash("sha1").update(texto).digest("hex").slice(0, 12)}.json`);
   try {

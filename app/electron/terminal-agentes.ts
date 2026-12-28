@@ -4,6 +4,7 @@
 
 /** `powershell` (default): Claude Code usa su herramienta PowerShell. `gitbash`: la de siempre, con bash. */
 import { orquestacionEfectiva, type CuandoOrq, type OrquestacionEstilo } from "./modelos-tipos.ts";
+import type { ReglasLinea } from "./reglas-lider-tipos.ts";
 
 export type TerminalAgentes = "powershell" | "gitbash";
 export const TERMINAL_AGENTES_DEFAULT: TerminalAgentes = "powershell";
@@ -95,17 +96,35 @@ export function lineaDelegar(cfg?: OrquestacionEstilo | null): { linea: string; 
 }
 
 /**
- * El recordatorio de las reglas de Trama que se re-inyecta tras `/compact` (Gemini, ChatGPT): delegar con `pa`, formato del chat y,
- * si corresponden, avances y modo orquestador. Un bloque de una sola línea, sin `%` (en Windows puede pasar por cmd.exe).
+ * Lo que escribió la persona, apto para la línea: en Windows puede pasar por cmd.exe (`claude.cmd`), que no admite comillas dobles ni `%`.
+ * Los saltos de línea ya vienen sacados (reglas-lider.ts).
  */
-export const recordatorioLiderPostCompact = (plat: string, opts?: { avances?: boolean; orquestador?: boolean; orquestacion?: OrquestacionEstilo }): string => {
+const segura = (plat: string, s: string): string => (plat === "win32" ? s.replaceAll('"', "'").replaceAll("%", "％") : s);
+
+/** La regla de caché: la de fábrica, la que escribió la persona o ninguna si la apagó. */
+export const lineaCacheDe = (plat: string, r?: ReglasLinea): string | null =>
+  r?.cache.activa === false ? null : r?.cache.texto ? segura(plat, r.cache.texto) : lineaCache(plat);
+
+/** El texto de avances (si va o no lo decide `avances_vivo`). */
+export const lineaAvancesDe = (plat: string, r?: ReglasLinea): string => (r?.avances ? segura(plat, r.avances) : LINEA_AVANCES);
+
+/** Las reglas que agregó la persona, o `null` sin ninguna prendida. */
+export const lineaPropias = (plat: string, r?: ReglasLinea): string | null =>
+  r?.propias.length ? segura(plat, `Reglas propias de la persona: ${r.propias.map((t) => (/[.!?…:;]$/.test(t) ? t : `${t}.`)).join(" ")}`) : null;
+
+/**
+ * El recordatorio de las reglas de Trama que se re-inyecta tras `/compact` (Gemini, ChatGPT): delegar con `pa`, formato del chat y,
+ * si corresponden, avances, modo orquestador y las reglas propias. Un bloque de una sola línea, sin `%` (en Windows puede pasar por cmd.exe).
+ */
+export const recordatorioLiderPostCompact = (plat: string, opts?: { avances?: boolean; orquestador?: boolean; orquestacion?: OrquestacionEstilo; reglas?: ReglasLinea }): string => {
   const d = lineaDelegar(opts?.orquestacion);
   return [
     "Recordatorio de Trama (seguí valiendo tras compactar):",
     d.linea,
     lineaChat(plat),
-    opts?.avances ? LINEA_AVANCES : null,
+    opts?.avances ? lineaAvancesDe(plat, opts.reglas) : null,
     opts?.orquestador && d.orquestador ? LINEA_ORQUESTADOR : null,
+    lineaPropias(plat, opts?.reglas),
   ]
     .filter(Boolean)
     .join(" ");
@@ -113,17 +132,23 @@ export const recordatorioLiderPostCompact = (plat: string, opts?: { avances?: bo
 
 /**
  * El agregado al prompt de sistema de un líder de Claude: lo del chat, cómo ahorrar cupo y, en Windows con PowerShell, la línea de la terminal.
- * Con `extra` (sólo en líderes que lo piden) suma delegar con `pa` (según `orquestacion`, ver `lineaDelegar`), avances y/o modo orquestador. Sin `extra`, lo de siempre, idéntico.
+ * Con `extra` (sólo en líderes que lo piden) suma delegar con `pa` (según `orquestacion`, ver `lineaDelegar`), avances y/o modo orquestador.
+ * `reglas`: lo que la persona cambió o agregó (reglas-lider.ts). Sin nada de eso, lo de siempre, byte por byte.
  */
-export const lineaSistemaLider = (plat: string, terminal: TerminalAgentes, extra?: { avances?: boolean; delegar?: boolean; orquestador?: boolean; orquestacion?: OrquestacionEstilo }): string => {
-  if (extra === undefined) return [lineaChat(plat), lineaCache(plat), lineaTerminalAgentes(plat, terminal)].filter(Boolean).join(" ");
-  const d = lineaDelegar(extra.orquestacion);
+export const lineaSistemaLider = (
+  plat: string,
+  terminal: TerminalAgentes,
+  extra?: { avances?: boolean; delegar?: boolean; orquestador?: boolean; orquestacion?: OrquestacionEstilo },
+  reglas?: ReglasLinea,
+): string => {
+  const d = extra ? lineaDelegar(extra.orquestacion) : null;
   return [
     lineaChat(plat),
-    lineaCache(plat),
-    extra.delegar ? d.linea : null,
-    extra.avances ? LINEA_AVANCES : null,
-    extra.orquestador && d.orquestador ? LINEA_ORQUESTADOR : null,
+    lineaCacheDe(plat, reglas),
+    extra?.delegar ? d!.linea : null,
+    extra?.avances ? lineaAvancesDe(plat, reglas) : null,
+    extra?.orquestador && d!.orquestador ? LINEA_ORQUESTADOR : null,
+    lineaPropias(plat, reglas),
     lineaTerminalAgentes(plat, terminal),
   ]
     .filter(Boolean)

@@ -35,6 +35,7 @@ import { cargarTextosNota, consumirNotaParaDevolver, idiomaDeEstado, textosNotaC
 import { ESTADO } from "./estado.ts";
 import { colaDeHablado, empiezaConSobre, renglonHablado } from "./mensaje-lider.ts";
 import { recordatorioLiderPostCompact } from "./terminal-agentes.ts";
+import { reglasParaLinea } from "./reglas-lider.ts";
 import { hijoEnGrupo, matarArbol, matarArbolAlSalir } from "./procesos.ts";
 import { textoT } from "./errores.ts";
 import { textoSinArranque } from "./falta-programa.ts";
@@ -519,6 +520,9 @@ async function conDirectos(v: Vuelta, tr: Traductor): Promise<{ v: Vuelta; tr: T
   return { v, tr };
 }
 
+/** Las reglas propias y cambiadas, leídas al abrir el líder (el puente es un proceso por chat). */
+const REGLAS = reglasParaLinea();
+
 async function turno(m: Mensaje) {
   ocupado = true;
   interrumpido = false;
@@ -550,7 +554,7 @@ async function turno(m: Mensaje) {
       }
     }
     const orquestacion = orquestacionGuardada();
-    const recordatorio = recordatorioLiderPostCompact(process.platform, { avances: avancesVivoGuardado(), orquestador: orquestacion.activo, orquestacion });
+    const recordatorio = recordatorioLiderPostCompact(process.platform, { avances: avancesVivoGuardado(), orquestador: orquestacion.activo, orquestacion, reglas: REGLAS });
     textoAgy = [enc, recordatorio, texto].filter(Boolean).join("\n\n");
   }
   const tr = new Traductor({ sid, modelo, compactar, contextoPrevio: lado.contexto, pensamiento: razonamiento });

@@ -5,7 +5,15 @@
 import type { EstadoModelos } from "../../electron/modelos-config";
 import {
   AGY,
+  AYUDANTES_MAX,
+  AYUDANTES_MIN,
   claveDestrabo,
+  CUANDO_TEXTO_MAX,
+  orquestacionEfectiva,
+  type CuandoOrq,
+  type EstiloOrq,
+  type ModoOrq,
+  type OrquestacionEstilo,
   CUPO_MAX,
   CUPO_MIN,
   DESTRABAR_MODELOS,
@@ -59,7 +67,7 @@ import { defDe, effortDeModelo, TABLA } from "../hilo/modelos";
 export { DESTRABAR_MODELOS };
 export { AGY, CUPO_MAX, CUPO_MIN, EXCLUIR_MAX, FAMILIAS, GEMINI, GOOGLE_CODIGO_FABRICA, PERFILES, SIN_CUPO, TIPOS, TOPE_FABRICA, URL_OLLAMA };
 export { TOPE_VIVOS_DEFECTO, TOPE_VIVOS_UI_MAX };
-export type { Eleccion, Local, Perfil, SinCupo, Tipo };
+export type { CuandoOrq, Eleccion, EstiloOrq, Local, ModoOrq, Perfil, SinCupo, Tipo };
 
 /** Los topes van como texto mientras se escriben; el resto es la config tal cual. */
 export type Borrador = {
@@ -99,7 +107,8 @@ export type Borrador = {
   /** Muestra avances cortos mientras se trabaja; prendido por defecto. */
   avancesVivo: boolean;
   /** Modo líder liviano + orquestador, con sus defaults explícitos para el borrador. */
-  orquestacion: { activo: boolean; modelo?: Eleccion; revisionPrevia: boolean; presetContexto: PresetContextoOrq };
+  /** `modo`, `estilo`, `cuando`, `cuandoTexto` y `ayudantes` (cómo reparte un líder): sólo lo elegido; sin nada no se escribe. */
+  orquestacion: { activo: boolean; modelo?: Eleccion; revisionPrevia: boolean; presetContexto: PresetContextoOrq; modo?: ModoOrq; estilo?: EstiloOrq; cuando?: CuandoOrq; cuandoTexto?: string; ayudantes?: number };
   /** Cierre ordenado cuando se acaba el cupo (`cierre` del archivo): sólo lo que se tocó; lo demás vale `CIERRE_DEFECTO`. Sin campos la clave no se escribe. */
   cierre: Partial<AjustesCierre>;
   /** Memoria compartida (`memoria_compartida` del archivo): sólo los motores apagados (`false`); los que faltan reciben la memoria y la ficha del tablero. */
@@ -124,6 +133,24 @@ export type Borrador = {
   /** El plan elegido a mano por proveedor (`claude`, `google`, `openai`); lo que no está vale lo detectado. Sin entradas la clave no se escribe. */
   planes: Record<string, string>;
 };
+
+/** Las claves de estilo del archivo, con el nombre que usa el borrador; las que no están, no están. */
+const estiloBorrador = (o: OrquestacionEstilo | undefined): Pick<Borrador["orquestacion"], "modo" | "estilo" | "cuando" | "cuandoTexto" | "ayudantes"> => ({
+  ...(o?.modo ? { modo: o.modo } : {}),
+  ...(o?.estilo ? { estilo: o.estilo } : {}),
+  ...(o?.cuando ? { cuando: o.cuando } : {}),
+  ...(o?.cuando_texto ? { cuandoTexto: o.cuando_texto } : {}),
+  ...(o?.ayudantes ? { ayudantes: o.ayudantes } : {}),
+});
+
+/** Y de vuelta, como van al archivo. Un texto en blanco es «sin texto». */
+const estiloConfig = (o: Borrador["orquestacion"]): OrquestacionEstilo => ({
+  ...(o.modo ? { modo: o.modo } : {}),
+  ...(o.estilo ? { estilo: o.estilo } : {}),
+  ...(o.cuando ? { cuando: o.cuando } : {}),
+  ...(o.cuandoTexto?.trim() ? { cuando_texto: o.cuandoTexto } : {}),
+  ...(o.ayudantes !== undefined ? { ayudantes: o.ayudantes } : {}),
+});
 
 export const borradorDe = (e: EstadoModelos): Borrador => ({
   ...(e.config.lider ? { lider: { ...e.config.lider } } : {}),
@@ -153,6 +180,7 @@ export const borradorDe = (e: EstadoModelos): Borrador => ({
     ...(e.config.orquestacion?.modelo ? { modelo: { ...e.config.orquestacion.modelo } } : {}),
     revisionPrevia: e.config.orquestacion?.revision_previa ?? true,
     presetContexto: e.config.orquestacion?.preset_contexto ?? "equilibrado",
+    ...estiloBorrador(e.config.orquestacion),
   },
   cierre: { ...(e.config.cierre ?? {}) },
   memoriaCompartida: { ...(e.config.memoria_compartida ?? {}) },
@@ -222,13 +250,14 @@ export function configDe(b: Borrador): ConfigModelos | null {
     ...(Object.keys(b.advisor).length ? { advisor: { ...b.advisor } } : {}),
     ...(Object.keys(b.advisorOrquestador).length ? { advisor_orquestador: { ...b.advisorOrquestador } } : {}),
     ...(b.avancesVivo === false ? { avances_vivo: false } : {}),
-    ...(b.orquestacion.activo || b.orquestacion.modelo || b.orquestacion.revisionPrevia === false || b.orquestacion.presetContexto !== "equilibrado"
+    ...(b.orquestacion.activo || b.orquestacion.modelo || b.orquestacion.revisionPrevia === false || b.orquestacion.presetContexto !== "equilibrado" || Object.keys(estiloConfig(b.orquestacion)).length
       ? {
           orquestacion: {
             activo: b.orquestacion.activo,
             ...(b.orquestacion.modelo ? { modelo: { ...b.orquestacion.modelo } } : {}),
             ...(b.orquestacion.revisionPrevia === false ? { revision_previa: false } : {}),
             ...(b.orquestacion.presetContexto !== "equilibrado" ? { preset_contexto: b.orquestacion.presetContexto } : {}),
+            ...estiloConfig(b.orquestacion),
           },
         }
       : {}),
@@ -270,6 +299,8 @@ const huella = (c: ConfigModelos) =>
     Object.entries(c.advisor_orquestador ?? {}).sort(([a], [z]) => (a < z ? -1 : 1)),
     c.avances_vivo ?? true,
     [c.orquestacion?.activo ?? false, c.orquestacion?.modelo ?? null, c.orquestacion?.revision_previa ?? true, c.orquestacion?.preset_contexto ?? "equilibrado"],
+    // «trama» y «equilibrado» escritos son lo mismo que no decir nada.
+    [c.orquestacion?.modo ?? "trama", c.orquestacion?.estilo ?? "equilibrado", c.orquestacion?.cuando ?? null, c.orquestacion?.cuando_texto?.trim() ?? null, c.orquestacion?.ayudantes ?? null],
     Object.entries(c.cierre ?? {}).sort(([a], [z]) => (a < z ? -1 : 1)),
     MOTORES_MEMORIA.map((m) => c.memoria_compartida?.[m] !== false),
     c.tope_vivos ?? TOPE_VIVOS_DEFECTO,
@@ -377,6 +408,46 @@ export function elegirEffortOrquestador(b: Borrador, effort: string): Borrador {
 }
 export const ponerRevisionPrevia = (b: Borrador, revisionPrevia: boolean): Borrador => ({ ...b, orquestacion: { ...b.orquestacion, revisionPrevia } });
 export const ponerPresetContextoOrq = (b: Borrador, presetContexto: PresetContextoOrq): Borrador => ({ ...b, orquestacion: { ...b.orquestacion, presetContexto } });
+
+// Cómo reparte un líder. Lo que coincide con lo que trae el estilo no se guarda.
+export const ponerModoOrq = (b: Borrador, modo: ModoOrq): Borrador => ({ ...b, orquestacion: { ...b.orquestacion, modo } });
+
+/** Elegir un estilo vuelve a la forma de Trama y saca lo que se había cambiado a mano. */
+export function ponerEstiloOrq(b: Borrador, estilo: EstiloOrq): Borrador {
+  const { cuando: _c, cuandoTexto: _t, ayudantes: _a, ...resto } = b.orquestacion;
+  return { ...b, orquestacion: { ...resto, modo: "trama", estilo } };
+}
+
+/** `texto`: lo que se escribe con `cuando` en «texto»; se le sacan los saltos de línea y el `%` (no pasan por cmd.exe). */
+export function ponerCuandoOrq(b: Borrador, cuando: CuandoOrq, texto?: string): Borrador {
+  const { cuando: _, ...resto } = b.orquestacion;
+  const deEstilo = orquestacionEfectiva({ estilo: resto.estilo }).cuando;
+  return {
+    ...b,
+    orquestacion: {
+      ...resto,
+      ...(cuando === deEstilo ? {} : { cuando }),
+      ...(texto === undefined ? {} : { cuandoTexto: texto.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").replaceAll("%", "").slice(0, CUANDO_TEXTO_MAX) }),
+    },
+  };
+}
+
+export function ponerAyudantesOrq(b: Borrador, n: number): Borrador {
+  if (!Number.isFinite(n)) return b;
+  const v = Math.max(AYUDANTES_MIN, Math.min(AYUDANTES_MAX, Math.round(n)));
+  const { ayudantes: _, ...resto } = b.orquestacion;
+  return { ...b, orquestacion: { ...resto, ...(v === orquestacionEfectiva({ estilo: resto.estilo }).ayudantes ? {} : { ayudantes: v }) } };
+}
+
+/** Lo que muestra la pantalla: los valores que rigen. `tocado`: hay algo distinto de lo que trae el estilo. */
+export function orqVista(b: Borrador): { modo: ModoOrq; estilo: EstiloOrq; cuando: CuandoOrq; cuandoTexto: string; ayudantes: number; tocado: boolean } {
+  const o = b.orquestacion;
+  const { modo, estilo, ayudantes } = orquestacionEfectiva(estiloConfig(o));
+  const deEstilo = orquestacionEfectiva({ estilo });
+  // `cuando` y su texto salen de lo elegido: con «texto» todavía sin escribir, la pantalla tiene que mostrar el campo.
+  const cuando = o.cuando ?? deEstilo.cuando;
+  return { modo, estilo, cuando, cuandoTexto: o.cuandoTexto ?? "", ayudantes, tocado: cuando !== deEstilo.cuando || ayudantes !== deEstilo.ayudantes };
+}
 
 export function elegirWorker(b: Borrador, tipo: Tipo, id: string): Borrador {
   const workers = { ...b.workers };

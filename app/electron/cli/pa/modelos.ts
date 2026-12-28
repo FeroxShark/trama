@@ -268,6 +268,12 @@ export class Modelos {
     return ayudantesValidos(n) ? n : null;
   }
 
+  /** `orquestacion.modo` de modelos.json, sin validar. */
+  modoOrq(): unknown {
+    const o = this.conf()?.orquestacion;
+    return esObjeto(o) ? o.modo : undefined;
+  }
+
   /** `memoria_compartida.<motor>` de modelos.json: ¿va la memoria y el CLAUDE.md del dueño a ese motor? Sin la clave (o sin archivo) vale true. */
   memoriaCompartida(motor: string): boolean {
     const m = this.conf()?.memoria_compartida;

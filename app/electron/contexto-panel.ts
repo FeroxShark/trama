@@ -23,6 +23,7 @@ import { ventanaSub, type GastoSubagentes } from "./subagentes-gasto.ts";
 import { carpetaDeSubagentes, crearGastos } from "./subagentes-gasto-disco.ts";
 import type { Subagentes } from "./subagentes.ts";
 import { aplicarApagadosLideres, claseDeLider, contextoVivo, transcriptDe as transcriptDeLider } from "./lider.ts";
+import { reglasParaLinea } from "./reglas-lider.ts";
 import { memoriaCompartidaGuardada, topeDeLider, orquestacionGuardada } from "./modelos-config.ts";
 import { PA_STATE } from "./pa.ts";
 import { buscarSkills, catalogoSkills, DIAS_USOS, usosDeHistorial, type SkillCatalogo, type UsosCatalogo } from "./skills-catalogo.ts";
@@ -67,7 +68,7 @@ async function desgloseDeOtroMotor(sid: string, l: { clase: string; modelo: stri
   const previo = ultimoPrefacio.get(sid);
   let partes = !fresco && previo && previo.llave === llave && Date.now() - previo.en < VIGENCIA_PREFACIO_MS ? previo.partes : null;
   if (!partes) {
-    partes = await partesDePrefacio({ home, cwd, motor, modelo: l.modelo.replace(/^(?:codex|dsh|opencode):/, ""), ctx: ctx ?? undefined, compartir, pa: resolverPa(process.env, home), env: process.env, puede, orquestacion: orquestacionGuardada() });
+    partes = await partesDePrefacio({ home, cwd, motor, modelo: l.modelo.replace(/^(?:codex|dsh|opencode):/, ""), ctx: ctx ?? undefined, compartir, pa: resolverPa(process.env, home), env: process.env, puede, orquestacion: orquestacionGuardada(), reglas: reglasParaLinea() });
     ultimoPrefacio.set(sid, { llave, en: Date.now(), partes });
     if (ultimoPrefacio.size > TOPE) ultimoPrefacio.delete(ultimoPrefacio.keys().next().value as string);
   }

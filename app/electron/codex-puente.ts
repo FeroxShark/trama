@@ -38,6 +38,7 @@ import { textoSinArranque } from "./falta-programa.ts";
 import { murioPorMemoria, unidadPropia } from "./scope.ts";
 import { SESIONES } from "./sesiones.ts";
 import { recordatorioLiderPostCompact } from "./terminal-agentes.ts";
+import { reglasParaLinea } from "./reglas-lider.ts";
 
 const CODEX = resolverCodex(process.env, os.homedir());
 /** Cuánto de lo hablado se repite si hay que empezar una conversación nueva (caracteres). */
@@ -368,6 +369,9 @@ function escribir(o: Record<string, any>) {
     anotar({ type: o.type, message: o.message });
 }
 
+/** Las reglas propias y cambiadas, leídas al abrir el líder (el puente es un proceso por chat). */
+const REGLAS = reglasParaLinea();
+
 /** Recordatorio de las reglas de Trama que se re-inyecta tras compactar o abrir una sesión nueva de respaldo. */
 function recordatorioPostCompact(): string {
   const orquestacion = orquestacionGuardada();
@@ -375,6 +379,7 @@ function recordatorioPostCompact(): string {
     avances: avancesVivoGuardado(),
     orquestador: orquestacion.activo,
     orquestacion,
+    reglas: REGLAS,
   });
 }
 

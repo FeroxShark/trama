@@ -32,7 +32,7 @@ import type { Llamada as LlamadaPa, Motores } from "./politica.ts";
 import { bajarPrioridad, conBajaPrioridad } from "./prioridad.ts";
 import { escribirAgyJson, escribirCodexJson, escribirGrokJson, latir, pasosDeCodex } from "./motores/salida.ts";
 import { type MotorSkills, sincronizarSkills, sincronizarSkillsParaMotor, skillsClaude } from "./skills-motores.ts";
-import { skillsPedidas } from "./skills-worker.ts";
+import { fueraPorModo, skillsPedidas } from "./skills-worker.ts";
 import { registrarParaMotor, scriptMcpTrama } from "../../mcp-trama-registro.ts";
 
 /** Los motores que corren por acá (ollama es el claude de siempre contra el servidor local; ver lanzar.ts). */
@@ -271,7 +271,9 @@ export const ejecutarOtro: NonNullable<OpcionesLanzar["ejecutar"]> = async (l, o
   const fe = openSync(ll.stderr, "w");
   // Las skills de Claude que el motor no carga solo: se enlazan (sin las apagadas en Trama) antes de lanzarlo. Si falla, no frena la corrida.
   const motor = motorSkillsDe(c.motor, c.modelo);
-  const res = motor ? presetDe(pa, c) : null;
+  // Sin preset, un worker de interfaz las lleva todas: con la forma de repartir propia (o ninguna), todas menos la de Trama.
+  const fuera = motor && usaSkillsPorTipo(c, pa) ? fueraPorModo(pa, c.preset, skillsPedidas(configClaudeDe(pa, c), c)) : [];
+  const res = motor ? (presetDe(pa, c) ?? (fuera.length ? { nombre: "sin-trama", preset: { modo: "apagar" as const, skills: fuera } } : null)) : null;
   // con un preset que filtra, codex y opencode van con su config aislada: la carpeta global de skills no se toca
   const aislar = motor && motor !== "agy" && res && res.preset.modo !== "todo" ? motor : null;
   if (motor === "agy" && c.preset && res) writeSync(fe, `pa: preset '${res.nombre}' no se aísla por proceso en agy (usa apagados.json global).\n`);

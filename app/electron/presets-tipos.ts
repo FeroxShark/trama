@@ -25,6 +25,12 @@ export const PRESETS_NOMBRES_FABRICA = ["minimo", "codigo", "diseno", "orquestad
 const SKILLS_CODIGO = ["ui-ux-pro-max", "taste-skill", "design-taste-frontend", "frontend-design", "frontend-design:frontend-design", "stageshow", "diseno", "trama-orquestar"];
 const SKILLS_DISENO = ["ui-ux-pro-max", "taste-skill", "design-taste-frontend", "frontend-design", "frontend-design:frontend-design", "stageshow", "diseno"];
 
+/** La skill de reparto de Trama. */
+export const SKILL_ORQUESTAR = "trama-orquestar";
+
+/** Las skills que no van por defecto en un líder ni en sus workers: con la forma de repartir propia (o ninguna), la de Trama. */
+export const skillsFueraPorModo = (modo: unknown): string[] => (modo === "propia" || modo === "ninguna" ? [SKILL_ORQUESTAR] : []);
+
 /** Los defaults de fábrica (copia nueva cada vez: nadie puede mutar el objeto compartido). */
 export function presetsFabrica(): ConfigPresets {
   return {

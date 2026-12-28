@@ -2,7 +2,7 @@
 // `--settings` y el argv que salen para cada uno.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { prologo } from "../electron/cli/pa/entorno.ts";
@@ -224,7 +224,6 @@ test("al retomar: el .hilo guarda las nombradas y la vuelta manda exactamente lo
   const sin = lanzar({ ts: "2", tipo: "debug" });
   escribirHilo(sin.l);
   assert.doesNotMatch(readFileSync(path.join(sin.l.dir, "2.hilo"), "utf8"), /^skills=/m);
-  assert.ok(raiz);
 });
 
 test("lo apagado en Trama sigue apagado y un preset pedido manda", (t) => {
@@ -244,4 +243,19 @@ test("lo apagado en Trama sigue apagado y un preset pedido manda", (t) => {
   p.por_tipo.frontend = "mio";
   escribir(path.join(cfg, "presets.json"), JSON.stringify(p));
   assert.equal(lanzar({ tipo: "frontend" }).over["pulido-raro"], "off", "uno que eligió la persona, sí");
+});
+
+test("con la forma de repartir propia o ninguna, un worker sin preset pedido no carga la skill de Trama", (t) => {
+  const { lanzar, claude, cfg } = armar(t);
+  skill(path.join(claude, "skills", "trama-orquestar"), "Repartir en workers");
+  escribir(path.join(claude, "CLAUDE.md"), "- Para repartir usar la skill `trama-orquestar`.\n");
+  assert.equal(lanzar({ tipo: "frontend" }).over["trama-orquestar"], undefined);
+  for (const modo of ["propia", "ninguna"]) {
+    // `pa` lee modelos.json una vez por proceso: acá cada lanzamiento lo vuelve a abrir.
+    escribir(path.join(cfg, "modelos.json"), JSON.stringify({ version: 1, orquestacion: { modo } }));
+    assert.equal(lanzar({ tipo: "frontend" }).over["trama-orquestar"], "off", modo);
+    assert.equal(lanzar({ tipo: "frontend", tareaJefe: "usá la skill `trama-orquestar`" }).over["trama-orquestar"], undefined, "nombrada va igual");
+    assert.equal(lanzar({ tipo: "frontend", preset: "todo" }).over["trama-orquestar"], undefined, "un preset pedido manda");
+  }
+  assert.ok(existsSync(path.join(claude, "skills", "trama-orquestar", "SKILL.md")), "el archivo no se toca");
 });
