@@ -24,6 +24,7 @@ import {
   avanzar,
   claveEscena,
   colaInicial,
+  CON_TECLADO,
   corridaAlLeer,
   cuentas,
   curva,
@@ -32,10 +33,10 @@ import {
   falta,
   filasDe,
   hayMas,
+  MINIMO_MS,
   mmss,
   olvidarAnterior,
-  pasoDePieza,
-  piezasALaVista,
+  piezas,
   primerRenglon,
   puntaDe,
   puntosDeCurva,
@@ -457,10 +458,10 @@ const Hilos = ({ ancho, alto, ds }: { ancho: number; alto: number; ds: string[] 
 const puntaDeHilo = (m: Medidas) => 8.5 * m.px;
 
 function Buscando({ d, m }: { d: Trabajando; m: Medidas }) {
-  const n = piezasALaVista(d.paginas.length, m.filas, m.angosto);
+  const { ver: n, otros, paso: renglones } = piezas(d.paginas.length, m.filas, m.angosto);
   const ps = d.paginas.slice(0, n);
-  const paso = pasoDePieza(m.filas, m.angosto) * m.lh;
-  const ys = alturas(d.paginas.length > n && m.filas > TALLE[m.angosto ? "celu" : "pc"].cerrado ? n + 1 : n, paso, m.alto);
+  const paso = renglones * m.lh;
+  const ys = alturas(n + (otros ? 1 : 0), paso, m.alto);
   const de = { x: m.tam + 0.375 * m.px, y: m.alto / 2 };
   const x1 = puntaDeHilo(m);
   const puntos = useRef<(HTMLElement | null)[]>([]);
@@ -494,7 +495,7 @@ function Buscando({ d, m }: { d: Trabajando; m: Medidas }) {
       ))}
       {m.angosto ? null : ps.map((_, k) => <i key={`v${k}`} className="lt-punto" ref={(x) => void (puntos.current[k] = x)} />)}
       {m.angosto ? null : ps.map((_, k) => <i key={`f${k}`} className="lt-punto lt-punto-fijo" style={{ ...conVar({ "--t": `${860 + k * 300}ms` }), transform: `translate(${x1}px,${ys[k]}px)` }} />)}
-      {ys.length > n ? <Otros n={d.paginas.length - n} y={ys[n]!} paso={paso} /> : null}
+      {otros ? <Otros n={otros} y={ys[n]!} paso={paso} /> : null}
     </div>
   );
 }
@@ -535,11 +536,11 @@ function Hijo({ w, k, de, a }: { w: WorkerTrabajo; k: number; de: Punto; a: Punt
 
 /** En la PC, los hilos con el logo de cada worker en la punta; en el celular, un renglón por worker: su logo, el nombre y cómo va. */
 function Delegando({ d, m }: { d: Trabajando; m: Medidas }) {
-  const n = piezasALaVista(d.workers.length, m.filas, m.angosto);
+  const { ver: n, otros, paso: renglones } = piezas(d.workers.length, m.filas, m.angosto);
   const ws = d.workers.slice(0, n);
   if (!n) return null;
-  const paso = pasoDePieza(m.filas, m.angosto) * m.lh;
-  const ys = alturas(d.workers.length > n && m.filas > TALLE[m.angosto ? "celu" : "pc"].cerrado ? n + 1 : n, paso, m.alto);
+  const paso = renglones * m.lh;
+  const ys = alturas(n + (otros ? 1 : 0), paso, m.alto);
   const de = { x: m.tam / 2 + 0.25 * m.px, y: m.alto / 2 };
   const x1 = puntaDeHilo(m);
   return (
@@ -570,8 +571,10 @@ function Delegando({ d, m }: { d: Trabajando; m: Medidas }) {
           </span>
         </div>
       ))}
+      {/* El que volvió deja un punto donde estaba. */}
+      {m.angosto ? null : ws.map((w, k) => (w.volvio || w.fallo ? <i key={`f${w.id}`} className="lt-punto lt-punto-fijo" style={{ ...conVar({ "--t": "560ms" }), transform: `translate(${x1}px,${ys[k]}px)` }} /> : null))}
       {m.angosto ? null : ws.map((w, k) => <Hijo key={w.id} w={w} k={k} de={de} a={{ x: x1, y: ys[k]! }} />)}
-      {ys.length > n ? <Otros n={d.workers.length - n} y={ys[n]!} paso={paso} /> : null}
+      {otros ? <Otros n={otros} y={ys[n]!} paso={paso} /> : null}
     </div>
   );
 }
@@ -773,7 +776,9 @@ function Panel({ datos, modelo, casa }: Props) {
   useEffect(() => {
     const ms = falta(cola, performance.now());
     if (ms === null) return;
-    const espera = window.setTimeout(() => setCola((c) => avanzar(c, performance.now())), ms);
+    // Un timer corta los decimales y puede sonar un instante antes del mínimo: vale como cumplido, o la escena nueva no entraría nunca.
+    const cumplido = cola.entro + MINIMO_MS;
+    const espera = window.setTimeout(() => setCola((c) => avanzar(c, Math.max(performance.now(), cumplido))), ms);
     return () => window.clearTimeout(espera);
   }, [cola]);
   useEffect(() => {
@@ -898,17 +903,19 @@ function Panel({ datos, modelo, casa }: Props) {
   }, [vueltos]);
 
   const escenas = cola.anterior && claveEscena(cola.anterior) !== clave ? [cola.anterior, d] : [d];
+  const pliegue = { duration: quieta ? 0 : PLIEGUE_S, ease: SUAVE };
   const hayReloj = d.estado !== "esperando" && !termino;
   const trabajando = fase === "fuera" || fase === "despide";
   const cara: Cara = !trabajando ? null : termino ? (caraFin ? "check" : null) : caraDe(d);
   const dicho = [t(VERBO[d.estado]), d.que].filter(Boolean).join(" ");
-  const estilo = conVar({ "--lt-cab": `${talle.cab}rem`, "--lt-pie": `${talle.pie}rem`, "--lt-lh": `${talle.lh}rem`, "--lt-tam": `${talle.logo}rem`, "--lt-filas": filas });
+  const estilo = conVar({ "--lt-cab": `${talle.cab}rem`, "--lt-lh": `${talle.lh}rem`, "--lt-tam": `${talle.logo}rem`, "--lt-filas": filas });
   return (
     <div className="lt" ref={raiz} style={estilo} data-estado={d.estado} data-fase={fase} data-abierto={abierto ? "" : undefined} data-plegada={plegada ? "" : undefined}>
       <span className="lt-oculto" role="status">
         {dicho}
       </span>
-      <div className="lt-cab">
+      {/* El alto del renglón y el de la escena van con el mismo reloj: la suma sólo crece o sólo baja. */}
+      <motion.div className="lt-cab" initial={false} animate={{ height: (!plegada ? talle.cab : conTeclado ? CON_TECLADO : talle.plegada) * px }} transition={pliegue}>
         {/* Todo el renglón se toca; «Ver más» queda por encima. */}
         {sePliega ? <button type="button" className="lt-plegar" data-lt-plegar="" aria-expanded={!plegada} aria-controls={plegada ? undefined : id} aria-label={t("trabaja.ahora", { que: dicho })} onClick={alternar} /> : null}
         <div className="lt-tit" aria-hidden={termino ? undefined : true}>
@@ -925,7 +932,7 @@ function Panel({ datos, modelo, casa }: Props) {
         ) : null}
         {hayReloj ? <Reloj desde={d.desde} /> : null}
         {sePliega ? <ChevronDown className="lt-chev" size={15} strokeWidth={2} aria-hidden="true" /> : null}
-      </div>
+      </motion.div>
       <AnimatePresence initial={false}>
         {plegada ? null : (
           <motion.div
@@ -935,7 +942,7 @@ function Panel({ datos, modelo, casa }: Props) {
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: m.alto + talle.pie * px, opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: quieta ? 0 : PLIEGUE_S, ease: SUAVE }}
+            transition={pliegue}
           >
             <div className="lt-cuerpo" ref={cuerpo}>
               {escenas.map((e) => (

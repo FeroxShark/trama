@@ -1,7 +1,7 @@
 /* «El logo sale a trabajar» (src/hilo/LogoTrabaja.tsx): la parte de arriba de la pieza de la caja (techo-caja.css pone el marco y el
    fondo). Adentro, lo que se mueve es transform u opacity; el alto cambia sólo al aparecer, plegarse o tocar «Ver más». Lo que ya está
    puesto es el estado final: las animaciones sólo dicen de dónde vienen, así con «reducir movimiento» queda completo y quieto.
-   Las medidas (`--lt-cab`, `--lt-pie`, `--lt-lh`, `--lt-tam`) las pone el componente: `TALLE` en logo-trabaja-logica.ts. */
+   Las medidas (`--lt-cab`, `--lt-lh`, `--lt-tam`) las pone el componente: `TALLE` en logo-trabaja-logica.ts. */
 
 .lt {
   --lt-viaje: 420ms;
@@ -31,14 +31,8 @@
 .lt-cab {
   position: relative;
   display: flex;
-  height: var(--lt-cab);
   align-items: center;
   gap: var(--esp-3);
-  transition: height 0.2s cubic-bezier(0.2, 0, 0, 1);
-}
-/* Plegada es otro renglón del techo: el mismo alto. */
-.lt[data-plegada] > .lt-cab {
-  height: 2.5rem;
 }
 .lt-plegar {
   position: absolute;
@@ -719,12 +713,12 @@
 .lt-pieza b {
   font-size: var(--letra-6);
   font-weight: 500;
-  line-height: 1.125rem;
+  line-height: 1.0625rem;
 }
 .lt-como {
   color: var(--inactivo);
   font-size: var(--letra-4);
-  line-height: 0.9375rem;
+  line-height: 0.875rem;
 }
 .lt-punto {
   position: absolute;
@@ -867,11 +861,21 @@ div.lt-pieza > .lt-como > span {
   .lt-cab {
     gap: var(--esp-2);
   }
+  /* Lo que se pregunta y lo que hizo no están en otro lado con la escena plegada: en dos renglones cortos antes que cortados. */
+  .lt[data-plegada] .lt-t:is([data-estado="termino"], [data-estado="esperando"]) > .lt-que {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    font-size: var(--letra-5);
+    line-height: 1.2;
+    white-space: normal;
+  }
+  .lt-foto {
+    height: min(100%, 6.5rem);
+  }
   .lt-plegar {
     border-radius: calc(var(--blanco-dedo, 2.75rem) / 2 + var(--esp-1) + 1px) calc(var(--blanco-dedo, 2.75rem) / 2 + var(--esp-1) + 1px) var(--r-sm) var(--r-sm);
-  }
-  .lt[data-plegada] > .lt-cab {
-    height: 2.75rem;
   }
   .lt-cara::before {
     background: var(--cel-tarjeta, var(--sup-1));
@@ -917,13 +921,6 @@ div.lt-pieza > .lt-como > span {
     height: var(--lt-cab);
   }
 }
-/* El celular con el teclado abierto: un solo renglón, bajo. */
-@media (max-width: 35rem) and (max-height: 40rem) {
-  .lt[data-plegada] > .lt-cab {
-    height: 2.25rem;
-  }
-}
-
 /* Sin foco de la ventana, quieto (src/barra/latido.ts marca `data-sin-foco`): una animación que no termina compone en cada vblank. */
 [data-sin-foco] :is(.lt-rayo, .lt-entero, .lt-ojo-p, .lt-ojo-n) {
   animation-play-state: paused !important;

@@ -9,12 +9,15 @@ export const SALIDA_MS = 240;
 
 // ---------- el tamaño del panel ----------
 
-/** Lo que mide la escena arriba de la caja, en rem: el renglón del título, el aire de abajo, cada renglón y el logo. Con la letra
+/** Lo que mide la escena arriba de la caja, en rem: el renglón del título, el aire de abajo, cada renglón y el logo; `plegada`,
+ *  el renglón solo (el mismo alto que la línea del techo). Con la letra
  *  de fábrica son 147 px en la PC (el tope es 170) y 96 en el celular (112); con letra 15, 170 y 111. */
 export const TALLE = {
-  pc: { cab: 2.125, pie: 0.5, lh: 1.3125, logo: 2, cerrado: 5, abierto: 14 },
-  celu: { cab: 2.25, pie: 0.375, lh: 1.125, logo: 1.5, cerrado: 3, abierto: 8 },
+  pc: { cab: 2.125, pie: 0.5, lh: 1.3125, logo: 2, plegada: 2.5, cerrado: 5, abierto: 14 },
+  celu: { cab: 2.25, pie: 0.375, lh: 1.125, logo: 1.5, plegada: 2.75, cerrado: 3, abierto: 8 },
 } as const;
+/** Plegada porque el teclado del celular está abierto: no se toca, va más baja (rem). */
+export const CON_TECLADO = 2.25;
 export type Talle = (typeof TALLE)[keyof typeof TALLE];
 
 /** La parte de la ventana que puede ocupar la escena con «Ver más», como el techo abierto. */
@@ -24,13 +27,17 @@ export const renglonesQueEntran = (altoVentana: number, lh: number) => Math.floo
 /** Cuántos renglones mide la escena. No depende del estado: el chat no sube ni baja con cada paso. */
 export const filasDe = (t: Talle, abierto: boolean, entran = Infinity): number => (abierto ? Math.max(t.cerrado, Math.min(t.abierto, entran)) : t.cerrado);
 
-/** Un worker o una página ocupa un renglón en el celular; en la PC, dos cortos (el nombre y cómo va). */
-export const pasoDePieza = (filas: number, angosto: boolean): number => (angosto ? 1 : filas === TALLE.pc.cerrado ? TALLE.pc.cerrado / 3 : 1.75);
+/** Cuántos workers o páginas entran: en el celular, uno por renglón; en la PC, de a dos renglones cortos (el nombre y cómo va). */
+const entranPiezas = (filas: number, angosto: boolean) => (angosto ? filas : filas === TALLE.pc.cerrado ? 3 : Math.floor(filas / 1.75));
 
-/** Cuántas piezas se muestran de `n`: si no entran todas, la última deja su lugar a «N más». */
-export function piezasALaVista(n: number, filas: number, angosto: boolean): number {
-  const entran = Math.floor(filas / pasoDePieza(filas, angosto) + 0.01);
-  return n <= entran ? n : filas === (angosto ? TALLE.celu : TALLE.pc).cerrado ? entran : entran - 1;
+/** Qué se muestra de `n` workers o páginas: cuántos, si va un «N más» al final (abierta y sin que entren todos) y cuántos renglones ocupa
+ *  cada uno. Con lugar de sobra se separan un poco. */
+export function piezas(n: number, filas: number, angosto: boolean): { ver: number; otros: number; paso: number } {
+  const entran = entranPiezas(filas, angosto);
+  const abierta = filas > (angosto ? TALLE.celu : TALLE.pc).cerrado;
+  const ver = n <= entran ? n : abierta ? entran - 1 : entran;
+  const lugares = Math.min(n, entran);
+  return { ver, otros: abierta ? n - ver : 0, paso: angosto ? 1 : Math.min(2.5, filas / Math.max(1, lugares)) };
 }
 
 // ---------- la cola de escenas ----------

@@ -1,0 +1,337 @@
+#!/usr/bin/env node
+// Prueba de punta a punta de la escena del logo que trabaja arriba de la caja (src/hilo/LogoTrabaja.tsx, CDP, sin ventana, datos
+// inventados: `lider-trabaja`). En la PC y en el celular, sola y junto a dos workers, una tarea de fondo y un mensaje en espera:
+// la caja no se corre ni un píxel, el alto es el mismo en todos los estados y no pasa del tope, crece y se pliega una sola vez, el
+// chat sigue abajo (o quieto si el lector subió), plegarla se recuerda y con el teclado del celular abierto queda en un renglón.
+// Lo que cambia se mira en cada cuadro, no sólo al final.
+//   npm run build && python3 ../motor/scripts/guardia_pruebas.py -- node scripts/prueba-escena-trabaja.mjs
+//   VISTA=pc|celu: una sola (se pueden correr las dos a la vez); FOTOS=<carpeta>: además deja cada estado desplegado, plegado y con
+//   «Ver más» (quietos, con «reducir movimiento»).
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { cerrarElectron, lanzarElectron } from "./electron-aislado.mjs";
+import { carpetaTemporal } from "./temporales.mjs";
+
+const raiz = path.resolve(import.meta.dirname, "..");
+const fotos = process.env.FOTOS ? path.resolve(process.env.FOTOS) : null;
+if (fotos) mkdirSync(fotos, { recursive: true });
+const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+const TRABAJA = ["pensando", "leyendo", "escribiendo", "corriendo", "buscando", "mirando", "delegando", "esperando"];
+const VISTAS = {
+  pc: { tam: [1514, 842], escala: 1.25, tope: 170, filas: [5, 14] },
+  celu: { tam: [412, 915], escala: 2, tope: 112, filas: [3, 8] },
+};
+let fallas = 0;
+const ok = (cond, que) => {
+  console.log(`${cond ? "ok   " : "FALLA"} ${que}`);
+  if (!cond) fallas++;
+};
+
+async function abrir() {
+  const tmp = realpathSync(carpetaTemporal("trama-escena-"));
+  mkdirSync(path.join(tmp, "estado"));
+  const puerto = 9300 + Math.floor(Math.random() * 600);
+  const app = lanzarElectron([raiz, `--remote-debugging-port=${puerto}`], {
+    env: { ...process.env, HOME: tmp, XDG_CONFIG_HOME: path.join(tmp, "c"), XDG_DATA_HOME: path.join(tmp, "d"), XDG_STATE_HOME: path.join(tmp, "s"), HILOS_PRUEBA: "200", HILOS_IDIOMA: "es", HILOS_FIXTURES: "1", HILOS_CAPTURA: "lider-trabaja", HILOS_VARIANTE: "pensando", HILOS_CAPTURA_MS: "200000", HILOS_STATE: path.join(tmp, "estado"), HILOS_PRUEBA_PERFIL: path.join(tmp, "perfil"), HILOS_AGY: "/nonexistent/agy" },
+    stdio: "ignore",
+  });
+  let url = null;
+  for (let i = 0; i < 300 && !url; i++) {
+    try {
+      const ts = await (await fetch(`http://127.0.0.1:${puerto}/json/list`)).json();
+      url = ts.find((t) => t.type === "page" && /^(file|https?):/.test(t.url))?.webSocketDebuggerUrl ?? null;
+    } catch {}
+    if (!url) await espera(100);
+  }
+  if (!url) throw new Error("la app no abrió");
+  const ws = new WebSocket(url);
+  await new Promise((r) => ws.addEventListener("open", r, { once: true }));
+  let n = 0;
+  const pend = new Map();
+  ws.addEventListener("message", (e) => {
+    const m = JSON.parse(e.data);
+    pend.get(m.id)?.(m);
+    pend.delete(m.id);
+  });
+  const cdp = (method, params = {}) => new Promise((r) => (pend.set(++n, r), ws.send(JSON.stringify({ id: n, method, params }))));
+  const en = async (fn, ...args) => {
+    // Un nodo no viaja: alcanza con saber que está.
+    const r = await cdp("Runtime.evaluate", { expression: `Promise.resolve((${fn})(...${JSON.stringify(args)})).then((x) => (x instanceof Node ? true : x))`, awaitPromise: true, returnByValue: true });
+    if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description ?? "error en la página");
+    return r.result?.result?.value;
+  };
+  const hasta = async (que, fn, ...args) => {
+    for (let i = 0; i < 200; i++) {
+      const v = await en(fn, ...args).catch(() => null);
+      if (v) return v;
+      await espera(40);
+    }
+    throw new Error(`no llegó: ${que}`);
+  };
+  await cdp("Page.enable");
+  await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("trama.guias", JSON.stringify({ off: true, vistas: {} }))` });
+  await cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+  const medida = async ([width, height], escala, mobile) => {
+    await cdp("Emulation.setTouchEmulationEnabled", mobile ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
+    await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: escala, mobile });
+  };
+  const quieto = (si) => cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: si ? "reduce" : "no-preference" }] });
+
+  /** Carga la captura con el chat ya dibujado; la escena aparece medio segundo después. */
+  async function cargar(variante) {
+    const u = new URL(await en(() => location.href));
+    u.searchParams.set("captura", "lider-trabaja");
+    u.searchParams.set("variante", variante);
+    await en(() => (window.__vieja = true));
+    await cdp("Page.navigate", { url: u.href });
+    await hasta("el chat", () => !window.__vieja && !!window.__trabaja && !!document.querySelector(".compo > .caja"));
+    // Lo de esta prueba, adentro de la página: qué mide cada parte ahora y en cada cuadro.
+    await en(() => {
+      document.querySelector(".app").classList.remove("pointer-events-none"); // una captura no se toca
+      const r1 = (n) => Math.round(n * 10) / 10;
+      window.__medir = () => {
+        const alto = (s) => r1(document.querySelector(s)?.getBoundingClientRect().height ?? 0);
+        const c = document.querySelector(".compo > .caja").getBoundingClientRect();
+        const z = document.querySelector(".conv-zona");
+        return { escena: alto(".compo > .lt-panel"), techo: alto(".compo > .techo"), cola: alto(".compo > .band-marco"), caja: [c.left, c.top, c.width, c.height].map(r1).join(), alFondo: z.scrollHeight - z.scrollTop - z.clientHeight < 8, primero: r1(z.querySelector(".conv").getBoundingClientRect().top) };
+      };
+      window.__grabar = () => {
+        const cuadros = [];
+        let sigue = true;
+        const cuadro = () => (cuadros.push(window.__medir()), sigue && requestAnimationFrame(cuadro));
+        requestAnimationFrame(cuadro);
+        window.__cortar = () => ((sigue = false), cuadros);
+      };
+    });
+  }
+  const tocar = async (sel) => {
+    const p = await en((sel) => {
+      const r = document.querySelector(sel).getBoundingClientRect();
+      return { x: r.left + Math.min(60, r.width / 2), y: r.top + r.height / 2 };
+    }, sel);
+    for (const type of ["mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, ...p, button: "left", clickCount: 1 });
+  };
+  const poner = (e, o) => en((e, o) => window.__trabaja(e, o), e, o ?? {});
+  /** Sin nada creciendo ni plegándose. */
+  const asentado = async () => {
+    let antes = "";
+    for (let i = 0, iguales = 0; i < 100 && iguales < 4; i++) {
+      const m = JSON.stringify(await en(() => window.__medir()));
+      iguales = m === antes ? iguales + 1 : 0;
+      antes = m;
+      await espera(30);
+    }
+  };
+  const foto = async (nombre) => writeFileSync(path.join(fotos, `${nombre}.png`), Buffer.from((await cdp("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
+  return { cargar, en, hasta, medida, quieto, tocar, poner, asentado, foto, cerrar: async () => (ws.close(), await cerrarElectron(app)) };
+}
+
+/** Cuántas veces cambia de sentido un alto que se anima: crecer una sola vez son 0 bajadas. */
+const pasos = (xs, signo) => xs.slice(1).filter((x, i) => Math.sign(x - xs[i]) === signo).length;
+const unicos = (xs) => [...new Set(xs)];
+
+async function probar(vista, combo) {
+  const v = VISTAS[vista];
+  const celu = vista === "celu";
+  const q = `${vista}, ${combo}:`;
+  const junto = combo === "junto" ? "-junto" : "";
+  const a = await abrir();
+  const { en } = a;
+  try {
+    await a.medida(v.tam, v.escala, celu);
+    await a.quieto(false);
+    await a.cargar(`pensando${junto}`);
+    if (junto) await a.hasta("la cola y el techo", () => document.querySelector(".compo > .techo") && document.querySelector(".compo > .band-marco"));
+    const quieta = await en(() => window.__medir());
+    await en(() => window.__grabar());
+    await a.hasta("la escena", () => document.querySelector(".lt-panel"));
+    await a.hasta("el logo afuera", () => document.querySelector('.lt[data-fase="fuera"]'));
+
+    // --- Al empezar: crece una vez, para arriba ---
+    let cuadros = await en(() => window.__cortar());
+    ok(pasos(cuadros.map((c) => c.escena), -1) === 0 && cuadros.at(-1).escena > 0, `${q} al empezar crece una sola vez, hasta ${cuadros.at(-1).escena} px`);
+    ok(unicos([quieta, ...cuadros].map((c) => c.caja)).length === 1, `${q} la caja no se mueve mientras crece (${quieta.caja})`);
+    ok(cuadros.every((c) => c.alFondo), `${q} el chat sigue pegado al final en los ${cuadros.length} cuadros`);
+
+    // --- Todos los estados, con el movimiento puesto ---
+    await en(() => window.__grabar());
+    for (const e of TRABAJA) {
+      await a.poner(e);
+      await a.hasta(e, (e) => document.querySelector(".lt").dataset.estado === e, e);
+      await espera(430);
+    }
+    cuadros = await en(() => window.__cortar());
+    const altos = unicos(cuadros.map((c) => c.escena));
+    ok(altos.length === 1, `${q} el alto es el mismo en los ${TRABAJA.length} estados y entre uno y otro (${altos.join(", ")} px, ${cuadros.length} cuadros)`);
+    ok(altos[0] <= v.tope, `${q} mide ${altos[0]} px, el tope es ${v.tope}`);
+    ok(unicos([quieta, ...cuadros].map((c) => c.caja)).length === 1, `${q} la caja no se mueve entre estados`);
+    ok(unicos(cuadros.map((c) => `${c.techo},${c.cola}`)).length === 1, `${q} lo de abajo tampoco cambia (techo ${cuadros[0].techo}, cola ${cuadros[0].cola})`);
+
+    // Más rápido que el mínimo en pantalla: la última entra igual.
+    let entraron = 0;
+    for (let i = 0; i < 6; i++) {
+      await en((i) => (window.__trabaja("leyendo", { clave: `r${i}` }), new Promise((r) => setTimeout(() => (window.__trabaja("pensando", { clave: `r${i}` }), r()), 37 * i))), i);
+      await espera(460);
+      entraron += await en(() => +(document.querySelector(".lt").dataset.estado === "pensando"));
+    }
+    ok(entraron === 6, `${q} con estados que cambian antes del mínimo, entra siempre el último (${entraron} de 6)`);
+    await a.poner("esperando");
+    await a.hasta("esperando", () => document.querySelector(".lt").dataset.estado === "esperando");
+
+    const partes = await en(() => ({
+      enChat: document.querySelectorAll(".conv [class^='lt']").length,
+      orden: [...document.querySelector(".compo").children].map((n) => n.classList[0]).join(" "),
+      linea: document.querySelector(".compo > .techo .techo-linea")?.textContent ?? null,
+      desborda: document.documentElement.scrollWidth > innerWidth,
+      logo: document.querySelector(".lt-as-caja").offsetWidth,
+      titulo: parseFloat(getComputedStyle(document.querySelector(".lt-t")).fontSize),
+    }));
+    ok(partes.enChat === 0 && partes.orden === (junto ? "lt-panel techo band-marco caja" : "lt-panel caja"), `${q} es una sola pieza con la caja y nada queda en el chat (${partes.orden})`);
+    ok(junto ? /^Esperando 2 workers/.test(partes.linea) && /\+1 de fondo/.test(partes.linea) : partes.linea === null, `${q} la línea del techo no repite el paso propio (${partes.linea ?? "no está"})`);
+    ok(!partes.desborda && (celu ? partes.logo === 24 && partes.titulo === 15 : partes.logo === 32), `${q} logo de ${partes.logo} px, título de ${partes.titulo} px, sin desborde`);
+
+    if (junto) {
+      await a.tocar(".techo-linea");
+      const abierto = await a.hasta("el techo abierto", () => {
+        const n = document.querySelector(".techo-cuerpo");
+        return n && { workers: [...n.querySelectorAll(".techo-f-n")].map((x) => x.textContent), parar: n.querySelectorAll(".techo-parar").length, cola: document.querySelector(".band-marco").textContent };
+      });
+      ok(["Buscador de mapas", "Textos en inglés"].every((w) => abierto.workers.some((x) => x.includes(w))) && abierto.workers.length >= 4 && abierto.parar >= 3, `${q} el techo abre como siempre: ${abierto.workers.join(" / ")}, ${abierto.parar} Parar`);
+      ok(/mirá también los audios/.test(abierto.cola), `${q} el mensaje en espera sigue ahí`);
+      ok((await en(() => window.__medir())).escena === altos[0], `${q} con el techo abierto la escena mide lo mismo`);
+      await a.tocar(".techo-linea");
+    }
+
+    // --- «Ver más»: el mismo alto en todos los estados hasta «Ver menos» ---
+    await a.poner("escribiendo");
+    await a.hasta("«Ver más»", () => document.querySelector("[data-lt-mas]"));
+    await a.tocar("[data-lt-mas]");
+    await a.asentado();
+    const mas = [];
+    for (const e of ["escribiendo", "pensando", "corriendo", "delegando"]) {
+      await a.poner(e);
+      await a.hasta(e, (e) => document.querySelector(".lt").dataset.estado === e, e);
+      mas.push(await en(() => `${window.__medir().escena}|${Math.round(document.querySelector(".lt-cuerpo").offsetHeight / parseFloat(getComputedStyle(document.querySelector(".lt-cuerpo")).lineHeight))}|${!!document.querySelector("[data-lt-mas]")}|${window.__medir().caja === "" ? "" : window.__medir().caja}`));
+      await espera(420);
+    }
+    ok(unicos(mas).length === 1 && mas[0].split("|")[1] === String(v.filas[1]) && mas[0].endsWith(quieta.caja), `${q} «Ver más» muestra ${mas[0].split("|")[1]} renglones y no cambia entre estados (${mas[0].split("|")[0]} px)`);
+    await a.tocar("[data-lt-mas]");
+    await a.asentado();
+
+    // --- El lector subió: lo que lee no se mueve ---
+    await en(() => {
+      const z = document.querySelector(".conv-zona");
+      z.scrollTop = Math.max(0, z.scrollTop - 120);
+    });
+    await espera(120);
+    await en(() => window.__grabar());
+    // --- Plegar: un renglón con ícono, palabra y nombre; se recuerda ---
+    await a.poner("leyendo");
+    await a.hasta("leyendo", () => document.querySelector(".lt").dataset.estado === "leyendo");
+    await a.tocar("[data-lt-plegar]");
+    await a.hasta("plegada", () => document.querySelector(".lt[data-plegada]") && !document.querySelector(".lt-cuerpo"));
+    await a.asentado();
+    cuadros = await en(() => window.__cortar());
+    ok(unicos(cuadros.map((c) => c.primero)).length === 1, `${q} con el lector arriba, plegar no le mueve el chat`);
+    ok(unicos([quieta, ...cuadros].map((c) => c.caja)).length === 1, `${q} plegar no mueve la caja`);
+    const plegada = await en(() => {
+      const b = document.querySelector("[data-lt-plegar]");
+      return { alto: window.__medir().escena, texto: document.querySelector(".lt-t").innerText.replace(/\s+/g, " "), icono: !!document.querySelector(".lt-t > svg"), abierta: b.getAttribute("aria-expanded"), nombre: b.getAttribute("aria-label"), logoEnCasa: getComputedStyle(document.querySelector(".caja .mm-logo")).opacity };
+    });
+    ok(plegada.alto <= 44 && plegada.icono && plegada.texto === "Leyendo carrito.ts", `${q} plegada es un renglón de ${plegada.alto} px con ícono: «${plegada.texto}»`);
+    ok(plegada.abierta === "false" && plegada.nombre === "Qué está haciendo: Leyendo carrito.ts", `${q} se anuncia plegada, con nombre: «${plegada.nombre}»`);
+    await a.cargar(`leyendo${junto}`);
+    await a.hasta("la escena", () => document.querySelector(".lt-panel .lt"));
+    await a.asentado();
+    ok(await en(() => !!document.querySelector(".lt[data-plegada]") && !document.querySelector(".lt-cuerpo")), `${q} al volver a abrir sigue plegada`);
+    await a.tocar("[data-lt-plegar]");
+    await a.hasta("desplegada", () => document.querySelector('.lt:not([data-plegada])[data-fase="fuera"]'));
+
+    // --- Al terminar: se despide y se pliega una sola vez ---
+    await a.asentado();
+    await en(() => window.__grabar());
+    await a.poner("termino");
+    await a.hasta("el final", () => document.querySelector('.lt[data-plegada][data-fase="casa"]') && !document.querySelector(".lt-cuerpo"));
+    await a.asentado();
+    cuadros = await en(() => window.__cortar());
+    const fin = await en(() => ({ texto: document.querySelector(".lt-t").innerText.replace(/\s+/g, " "), logo: getComputedStyle(document.querySelector(".caja .mm-logo")).opacity }));
+    ok(pasos(cuadros.map((c) => c.escena), 1) === 0 && cuadros.at(-1).escena <= 44, `${q} al terminar se pliega una sola vez, de ${cuadros[0].escena} a ${cuadros.at(-1).escena} px`);
+    ok(unicos([quieta, ...cuadros].map((c) => c.caja)).length === 1 && cuadros.every((c) => c.alFondo), `${q} sin mover la caja y con el chat pegado al final`);
+    ok(/^Terminó Cambió 6 líneas, corrió 1 comando y volvieron 2 workers$/.test(fin.texto) && fin.logo === "1", `${q} queda «${fin.texto}» y el logo volvió a la caja`);
+    await a.poner(null);
+    await a.hasta("sin escena", () => !document.querySelector(".lt-panel"));
+    ok((await en(() => window.__medir())).caja === quieta.caja, `${q} sin turno la escena no está y la caja sigue en su lugar`);
+
+    if (celu) {
+      // --- El teclado del celular ---
+      await a.poner("corriendo");
+      await a.hasta("la escena", () => document.querySelector('.lt[data-fase="fuera"]'));
+      await a.medida([412, 460], v.escala, true);
+      await a.hasta("un renglón", () => document.querySelector(".lt[data-plegada]") && !document.querySelector(".lt-cuerpo"));
+      await a.asentado();
+      const t = await en(() => ({ alto: window.__medir().escena, texto: document.querySelector(".lt-t").innerText.replace(/\s+/g, " "), icono: !!document.querySelector(".lt-t > svg"), caja: document.querySelector(".compo > .caja").getBoundingClientRect().bottom, boton: !!document.querySelector("[data-lt-plegar]") }));
+      ok(t.alto <= 44 && t.icono && t.texto === "Corriendo las pruebas" && t.caja <= 460 && !t.boton, `${q} con el teclado abierto es un renglón de ${t.alto} px («${t.texto}») y la caja entra entera`);
+      await a.medida(v.tam, v.escala, true);
+      await a.hasta("la escena otra vez", () => document.querySelector(".lt-cuerpo"));
+      ok(true, `${q} al cerrar el teclado vuelve sola`);
+    }
+
+    // --- Quieto ---
+    await a.quieto(true);
+    await a.cargar(`delegando${junto}`);
+    await a.hasta("la escena", () => document.querySelector('.lt[data-fase="fuera"] .lt-red'));
+    const corren = await en(() => ({ viaja: !!document.querySelector(".lt-viaja"), n: document.querySelector(".lt-panel").getAnimations({ subtree: true }).filter((x) => x.playState === "running").length }));
+    ok(!corren.viaja && corren.n === 0, `${q} con «reducir movimiento», el logo ya está en su lugar y nada se mueve`);
+
+    if (fotos) await sacar(a, vista, combo, v);
+  } catch (e) {
+    ok(false, `${q} ${e.stack?.split("\n").slice(0, 3).join(" ")}`);
+  } finally {
+    await a.cerrar();
+  }
+}
+
+/** Los nueve estados desplegados, plegados y con «Ver más». Quietos: la foto es la escena terminada. */
+async function sacar(a, vista, combo, v) {
+  for (const modo of ["desplegado", "mas", "plegado"]) {
+    await a.poner("escribiendo");
+    await a.hasta("escribiendo", () => document.querySelector(".lt").dataset.estado === "escribiendo");
+    await a.asentado();
+    if (modo !== "desplegado") await a.tocar(modo === "mas" ? "[data-lt-mas]" : "[data-lt-plegar]");
+    for (const e of TRABAJA) {
+      await a.poner(e);
+      await a.hasta(e, (e) => document.querySelector(".lt").dataset.estado === e, e);
+      await a.asentado();
+      await a.foto(`${vista}-${combo}-${modo}-${e}`);
+    }
+    if (modo === "mas") await a.poner("escribiendo"), await a.hasta("«Ver menos»", () => document.querySelector("[data-lt-mas]")), await a.tocar("[data-lt-mas]");
+  }
+  await a.poner("termino");
+  await a.hasta("el final", () => document.querySelector(".lt").dataset.estado === "termino");
+  await a.asentado();
+  await a.foto(`${vista}-${combo}-plegado-termino`);
+  if (vista === "celu") {
+    await a.medida([412, 460], v.escala, true);
+    for (const e of ["termino", ...TRABAJA]) {
+      await a.poner(e);
+      await a.hasta(e, (e) => document.querySelector(".lt").dataset.estado === e, e);
+      await a.asentado();
+      await a.foto(`teclado-${combo}-${e}`);
+    }
+    await a.medida(v.tam, v.escala, true);
+  }
+  // Terminado y todavía desplegado es la despedida del logo: dura menos de un segundo y sólo existe con movimiento.
+  await a.quieto(false);
+  await a.en(() => localStorage.removeItem("trama.escena-plegada"));
+  await a.cargar(`corriendo${combo === "junto" ? "-junto" : ""}`);
+  await a.hasta("el logo afuera", () => document.querySelector('.lt[data-fase="fuera"]'));
+  await a.poner("termino");
+  await a.hasta("la despedida", () => document.querySelector('.lt-cara[data-cara="check"]'));
+  await espera(250);
+  await a.foto(`${vista}-${combo}-desplegado-termino`);
+}
+
+const vistas = process.env.VISTA ? [process.env.VISTA] : Object.keys(VISTAS);
+for (const vista of vistas) for (const combo of process.env.COMBO ? [process.env.COMBO] : ["solo", "junto"]) await probar(vista, combo);
+console.log(fallas ? `${fallas} falla(s)` : "todo ok");
+process.exit(fallas ? 1 : 0);

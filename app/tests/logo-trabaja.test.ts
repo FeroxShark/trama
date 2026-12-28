@@ -16,7 +16,7 @@ import {
   MINIMO_MS,
   mmss,
   olvidarAnterior,
-  piezasALaVista,
+  piezas,
   primerRenglon,
   puntaDe,
   puntosDeCurva,
@@ -167,10 +167,15 @@ test("«Ver más» está sólo si hay algo más que mostrar", () => {
 });
 
 test("workers y páginas: tres cerrada, hasta ocho abierta; si no entran, la última dice cuántos más", () => {
-  assert.deepEqual([2, 3, 9].map((n) => piezasALaVista(n, 5, false)), [2, 3, 3]);
-  assert.deepEqual([2, 3, 9].map((n) => piezasALaVista(n, 3, true)), [2, 3, 3]);
-  assert.deepEqual([8, 9].map((n) => piezasALaVista(n, 14, false)), [8, 7]);
-  assert.deepEqual([8, 9].map((n) => piezasALaVista(n, 8, true)), [8, 7]);
+  const ver = (n: number, filas: number, angosto: boolean) => [piezas(n, filas, angosto).ver, piezas(n, filas, angosto).otros];
+  assert.deepEqual([2, 3, 9].map((n) => ver(n, 5, false)), [[2, 0], [3, 0], [3, 0]], "cerrada, «Ver más» dice que hay más");
+  assert.deepEqual([2, 3, 9].map((n) => ver(n, 3, true)), [[2, 0], [3, 0], [3, 0]]);
+  assert.deepEqual([8, 9].map((n) => ver(n, 14, false)), [[8, 0], [7, 2]]);
+  assert.deepEqual([8, 9].map((n) => ver(n, 8, true)), [[8, 0], [7, 2]]);
+  for (const n of [1, 2, 3, 8, 20]) for (const filas of [5, 9, 14]) {
+    const p = piezas(n, filas, false);
+    assert.ok(p.paso * (p.ver + (p.otros ? 1 : 0)) <= filas + 0.01, `${n} en ${filas}: no se salen`);
+  }
   assert.deepEqual(alturas(3, 35, 105), [17.5, 52.5, 87.5]);
   assert.deepEqual(alturas(1, 35, 105), [52.5]);
 });
