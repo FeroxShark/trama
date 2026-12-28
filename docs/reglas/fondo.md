@@ -24,7 +24,7 @@ estados (`TALLE`: 147 px en la PC y 96 en el celular con la letra de fábrica; t
 al plegarla tocando el título (se recuerda por dispositivo, `trama.escena-plegada`) y con «Ver más» (14 renglones, 8 en el celular, hasta «Ver menos»). Con el teclado del celular abierto
 es un renglón. Con la escena, `Techo` recibe `escena` y su línea no repite el paso propio (abierto, la parte «Ahora» sigue, y su lista
   cede el alto de la escena para no empujar la caja). La luz de la palabra es una animación web (`lt-luz`): como CSS infinita recalculaba estilo
-  por cada letra. Sin foco de la ventana no hay recorridos: cada cambio aparece terminado. Capturas: `lider-trabaja` (variantes en `src/modo.ts`; con `junto`, workers, fondo y cola). La prueba: `scripts/prueba-escena-trabaja.mjs`.
+  por cada letra. Sin foco de la ventana no hay recorridos: cada cambio aparece terminado. Con el panel de conectores abierto la escena queda en su renglón (`recogida`) y el panel mide lo que queda, con scroll propio. En «Falta N», la frase fija va entera y sólo se recorta el nombre del trabajo. Capturas: `lider-trabaja` (variantes en `src/modo.ts`; con `junto`, workers, fondo y cola). La prueba: `scripts/prueba-escena-trabaja.mjs`.
 - **Después del turno** (`armarTrabajando`, `src/hilo/trabajando.ts`): «Listo, ya está todo» (sólo con `terminoTodo`, `electron/espera.ts`, y si el
   turno usó herramientas o workers) queda fijo hasta que se escriba o el chat vuelva a trabajar, también al reabrir Trama; si algo sigue,
   «Falta N, sigo solo»; si preguntó en texto, «Necesita tu respuesta», con botones sólo si la pregunta trae opciones reales. Con la
