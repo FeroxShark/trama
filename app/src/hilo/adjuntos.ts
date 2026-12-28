@@ -6,6 +6,7 @@
 // topes de electron/imagenes.ts, que el main vuelve a validar).
 // Lo que no es imagen de la API (.md, .pdf, código, un SVG…) es un archivo: el
 // main lo guarda al adjuntarlo (electron/archivos.ts) y el mensaje lleva su ruta.
+import { esAnimada } from "../imagen-animada.ts";
 import { esHeic } from "./adjuntar-logica.ts";
 import { huboCambio } from "./cambios.ts";
 import { acotarImagenes, ARCHIVO_MAX, BASE64_MAX, escala, IMAGENES_MAX, LADO_MAX, TIPOS_IMAGEN, type Imagen } from "../../electron/imagenes.ts";
@@ -159,6 +160,8 @@ export async function prepararImagen(f: Blob, redibujar = false): Promise<Imagen
   }
   try {
     if (!redibujar && Math.max(bm.width, bm.height) <= LADO_MAX && largoBase64(f.size) <= BASE64_MAX) return { tipo: f.type, datos: await base64(f) };
+    // Un GIF o WebP animado no se redibuja: el canvas sólo tiene un cuadro. Si no entra tal cual, lo decide `prepararAdjunto`.
+    if (await esAnimadaArchivo(f)) throw new ErrorAdjunto();
     let { ancho, alto } = escala(bm.width, bm.height);
     for (let vuelta = 0; vuelta < 6; vuelta++) {
       const c = document.createElement("canvas");
@@ -190,10 +193,20 @@ export async function prepararAdjunto(f: File, guardar: (nombre: string, datos: 
     return prepararImagen(f, true).catch(() => {
       throw new ErrorAdjunto(null, f.name || "HEIC");
     });
-  if (esImagen(f.type)) return prepararImagen(f);
-  if (f.size > ARCHIVO_MAX) throw new ErrorAdjunto(f.name);
+  if (esImagen(f.type) && !(await esAnimadaArchivo(f))) return prepararImagen(f);
   const nombre = f.name || "archivo";
-  return { nombre, ruta: await guardar(nombre, new Uint8Array(await f.arrayBuffer())) };
+  // Una animada que no entra como imagen va como archivo: se manda entera, con sus cuadros y su .gif.
+  const comoArchivo = async (): Promise<Archivo> => {
+    if (f.size > ARCHIVO_MAX) throw new ErrorAdjunto(f.name);
+    return { nombre, ruta: await guardar(nombre, new Uint8Array(await f.arrayBuffer())) };
+  };
+  if (!esImagen(f.type)) return comoArchivo();
+  return prepararImagen(f).catch(comoArchivo);
+}
+
+/** ¿El archivo es un GIF o WebP animado? Mira sólo el comienzo. */
+async function esAnimadaArchivo(f: Blob): Promise<boolean> {
+  return esAnimada(f.type, new Uint8Array(await f.slice(0, 32).arrayBuffer()));
 }
 
 /** Los archivos de un pegado o de algo soltado (el texto sigue su camino). */

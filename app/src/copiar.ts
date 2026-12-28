@@ -2,6 +2,7 @@
 // ventana anda, pero por la tailnet la página llega por http pelado (docs/remoto.md) y no está.
 // Ahí queda el camino viejo: un campo fuera de la vista, seleccionado, y `execCommand("copy")`.
 import { t, type ClaveSola } from "./i18n";
+import { esAnimadaDatos, extensionAnimada } from "./imagen-animada";
 
 /** `true` si se copió. */
 export async function copiar(texto: string): Promise<boolean> {
@@ -95,8 +96,30 @@ export async function imagenAPngBlob(v: { mime: string; datos: string }, el?: HT
   });
 }
 
+/** Lo que pasó al compartir: `compartido`, `cancelado` por la persona, o `no` si el navegador no deja (y hay que bajarla). */
+export type ResultadoCompartir = "compartido" | "cancelado" | "no";
+
+/**
+ * Comparte un GIF o WebP animado con su archivo original (`navigator.share`, si el navegador deja compartir archivos).
+ * Nunca manda un cuadro quieto.
+ */
+export async function compartirAnimada(v: { mime: string; datos: string }): Promise<ResultadoCompartir> {
+  if (typeof navigator === "undefined" || typeof navigator.share !== "function" || typeof navigator.canShare !== "function") return "no";
+  try {
+    const bytes = Uint8Array.from(atob(v.datos), (c) => c.charCodeAt(0));
+    const archivo = new File([bytes], `imagen.${extensionAnimada(v.mime)}`, { type: v.mime.split(";")[0].trim() });
+    if (!navigator.canShare({ files: [archivo] })) return "no";
+    await navigator.share({ files: [archivo] });
+    return "compartido";
+  } catch (e) {
+    return (e as Error)?.name === "AbortError" ? "cancelado" : "no";
+  }
+}
+
 /** Copia una imagen al portapapeles como `image/png` y muestra el aviso «Copiada». */
 export async function copiarImagen(v: { mime: string; datos: string }, el?: HTMLImageElement | null): Promise<boolean> {
+  // Un GIF o WebP animado no se copia como cuadro quieto: `compartirAnimada` o Descargar.
+  if (esAnimadaDatos(v)) return false;
   let ok = false;
   try {
     const seguro = typeof window === "undefined" || window.isSecureContext !== false;

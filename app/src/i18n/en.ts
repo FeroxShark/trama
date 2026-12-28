@@ -2657,6 +2657,7 @@ export const en = {
   "visor.acercar": "Zoom in (+)",
   "visor.porcentaje": "{n}%",
   "visor.copiarImagen": "Copy image",
+  "visor.compartir": "Share",
   "visor.copiarRuta": "Copy path",
   "visor.copiada": "Copied",
   "visor.buscando": "Looking for earlier photos…",

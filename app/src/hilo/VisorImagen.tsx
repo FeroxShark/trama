@@ -3,11 +3,12 @@
 // con dos toques y cierra tirando; con mouse, se arrastra, el doble clic alterna y Ctrl + rueda agranda (visor-gestos.ts). Girar sólo
 // cambia cómo se ve: copiar y guardar usan el original.
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowRight, Check, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, ImageIcon, Link2, Maximize, RotateCcw, RotateCw, Scan, SquareArrowOutUpRight, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowDown, ArrowRight, Check, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, ImageIcon, Link2, Maximize, RotateCcw, RotateCw, Scan, Share2, SquareArrowOutUpRight, ZoomIn, ZoomOut } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { abribleConSistema } from "../../electron/archivo-ruta";
 import { nombreDe } from "../../electron/imagen-ruta";
-import { copiarConAviso, copiarImagen } from "../copiar";
+import { compartirAnimada, copiarConAviso, copiarImagen } from "../copiar";
+import { esAnimadaDatos } from "../imagen-animada";
 import { fuente } from "../datos/fuente";
 import { t } from "../i18n";
 import { useIdioma } from "../i18n/react";
@@ -297,7 +298,11 @@ function VisorImagen({ fotos, i, paso, alCerrar, devolver }: { fotos: readonly F
 
   const icono = { size: 18, strokeWidth: 2, "aria-hidden": true } as const;
   const acciones: Accion[] = [
-    ...(usable && src.startsWith("data:") ? [{ clave: "copiar", texto: t("visor.copiarImagen"), icono: <Copy {...icono} />, alElegir: () => void copiarImagen(bytes()!, imagenes.current.get(clave) ?? null) }] : []),
+    // Un GIF o WebP animado no se copia (el portapapeles sólo lleva un cuadro): se comparte el original, o queda Descargar.
+    ...(usable && src.startsWith("data:") && !(bytes() && esAnimadaDatos(bytes()!)) ? [{ clave: "copiar", texto: t("visor.copiarImagen"), icono: <Copy {...icono} />, alElegir: () => void copiarImagen(bytes()!, imagenes.current.get(clave) ?? null) }] : []),
+    ...(usable && src.startsWith("data:") && bytes() && esAnimadaDatos(bytes()!) && typeof navigator !== "undefined" && typeof navigator.share === "function"
+      ? [{ clave: "compartir", texto: t("visor.compartir"), icono: <Share2 {...icono} />, alElegir: () => void compartirAnimada(bytes()!).then((r) => r === "no" && guardar()) }]
+      : []),
     ...(usable
       ? [
           {
