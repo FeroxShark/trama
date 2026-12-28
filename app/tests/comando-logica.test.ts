@@ -7,7 +7,7 @@ import type { HaceLider, Herramienta } from "../src/datos/contrato.ts";
 import { gestoDe, recibirGesto, retencionInicial, avanzarGesto, faltaGesto } from "../src/barra/gesto-logica.ts";
 import { decir } from "../src/hilo/actividad-logica.ts";
 import { esArchivoDeClaves, queHaceComando, taparRenglones } from "../src/hilo/comando-logica.ts";
-import { MINIMO_MS } from "../src/hilo/logo-trabaja-logica.ts";
+import { avanzar, colaInicial, MINIMO_MS, recibir } from "../src/hilo/logo-trabaja-logica.ts";
 import { aplicarTrabajo, armarTrabajando, escenaDeWorker, sinTrabajo, type DatosTrabajando } from "../src/hilo/trabajando.ts";
 import { TOPE_LARGO, TOPE_RENGLONES } from "../src/hilo/trabajando-tipos.ts";
 import { cambiarIdioma } from "../src/i18n/index.ts";
@@ -424,4 +424,51 @@ test("escena del worker y gesto de la lista de chats usan queHaceComando", () =>
   // Con movimiento reducido entra al instante.
   const sinRet = recibirGesto(retencionInicial(de("sed -n '1,10p' a.ts"), 0), de("rg 'x' src/"), 50, true);
   assert.equal(sinRet.visible.gesto, "busca");
+});
+
+test("escena del worker: cat > brief <<'E' seguido de cd ~ && pa trama --async es repartir", () => {
+  cambiarIdioma("es");
+  const cmd = "cat > /tmp/b.md <<'E'\nObjetivo: probar\nE\ncd ~ && pa trama --async \"probar la escena\"";
+  const w = escenaDeWorker({ id: "w3", nombre: "Bash", detalle: cmd, entrada: { command: cmd }, resultado: null, evento: null });
+  assert.equal(w.estado, "delegando");
+  assert.equal(w.que, "trama · probar la escena");
+});
+
+test("escena retenida: tres comandos seguidos pasan al último; te necesita, terminó y un error entran al instante", () => {
+  cambiarIdioma("es");
+  const de = (id: string, cmd: string, mas: Partial<DatosTrabajando> = {}, error = false) =>
+    armarTrabajando({
+      ...base,
+      hace: hace("Bash", cmd),
+      pasos: [det(id, "Bash", { command: cmd }, { resultado: { texto: error ? "falló" : "", error } })],
+      ...mas,
+    })!;
+  const lee = de("r1", "sed -n '1,5p' a.ts");
+  const escribe = de("r2", "cat > b.ts <<'E'\nx\nE");
+  const reparte = de("r3", "cat > /tmp/b.md <<'E'\nx\nE\ncd ~ && pa trama --async \"seguir\"");
+
+  let c = recibir(colaInicial(lee, 0), escribe, 100);
+  c = recibir(c, reparte, 200);
+  assert.equal(c.visible.estado, "leyendo");
+  c = avanzar(c, MINIMO_MS);
+  assert.equal(c.visible.estado, "delegando");
+  assert.equal(c.pendiente, null);
+
+  const parado = { desde: null, fin: 5000, hace: null };
+  const necesita = de("r4", "ls", { ...parado, ultimoTexto: "¿Sigo con la segunda parte?" });
+  assert.equal(necesita.estado, "esperando");
+  assert.equal(recibir(colaInicial(lee, 0), necesita, 50).visible.estado, "esperando");
+
+  const termino = de("r5", "ls", { ...parado, resumen: { segundos: 4, archivos: [], comandos: 1 } } as Partial<DatosTrabajando>);
+  assert.equal(recibir(colaInicial(lee, 0), { ...termino, estado: "termino", clave: "termino:r5" }, 50).visible.estado, "termino");
+
+  const mal = de("r6", "npm test", { hace: { que: "pidiendo", nombre: null, detalle: null } }, true);
+  assert.equal(recibir(colaInicial(lee, 0), mal, 50).visible.clave, mal.clave);
+
+  // En la lista, «te necesita», «terminó» y un turno cortado no corren: quedan quietos y entran en el acto.
+  const g = gestoDe({ estado: "corre", hace: hace("Bash", "ls"), compactando: false, ayudantes: 0 });
+  for (const estado of ["espera", "listo", "corto"] as const) {
+    const q = gestoDe({ estado, hace: null, compactando: false, ayudantes: 0 });
+    assert.equal(recibirGesto(retencionInicial(g, 0), q, 50).visible.gesto, "quieto", estado);
+  }
 });
