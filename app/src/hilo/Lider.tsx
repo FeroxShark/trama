@@ -222,6 +222,8 @@ const NO_TRAE: Record<Exclude<MotivoTraer, "trabajando">, "lider.noTraer" | "lid
   sinCarpeta: "lider.noCarpeta",
 };
 
+/** El logo que sale a trabajar (LogoTrabaja.tsx), por ahora sólo con los datos inventados de su captura. */
+const CON_ESCENA = MODO.captura === "lider-trabaja";
 const borradorLargo = MODO.captura === "lider-trabajando" && MODO.variante === "borrador-largo";
 const lineasBorrador = [
   "Revisá el flujo de inicio a fin.",
@@ -2099,7 +2101,6 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           <PreguntasEnLugar lugar="final" />
           <Avisos avisos={errorEnTarjeta ? avisos.filter((a) => !cuentaFallo(a)) : avisos} {...propsAvisos} />
           {errorEnTarjeta ? actividad : null}
-          {MODO.captura === "lider-trabaja" ? <TrabajaMuestra /> : null}
           {actualizando && pag ? (
             <div className="conv-actualizando" role="status">
               {tr("vista.actualizando")}
@@ -2245,7 +2246,8 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           }}
         >
         {(cuposCaja, frenarEnvio) => <div className="compo">
-        {/* Un solo bloque: lo que corre, lo que espera para salir y la caja. Sin nada de lo primero queda la caja sola. */}
+        {/* Un solo bloque: lo que hace, lo que corre, lo que espera para salir y la caja. Sin nada de lo primero queda la caja sola. */}
+        {CON_ESCENA && sid ? <TrabajaMuestra sid={sid} /> : null}
         <Techo
           key={l?.id ?? "nuevo"}
           sid={sid}
@@ -2259,6 +2261,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
           piensa={piensa}
           alParar={app && ocupado ? parar : null}
           alAbrirHilo={alAbrirHilo}
+          escena={CON_ESCENA}
         />
         {l && (puede || !remota) ? <Bandeja key={`cola-${l.id}`} sid={l.id} dentro ajeno={ajeno} directo={puedeDirecto} ocupado={ocupado} ind={vivo.ind} parando={vivo.parando} alParar={app ? parar : null} alAbrirHilo={alAbrirHilo} integrar={integrar} alError={setError} /> : null}
         {puede ? (

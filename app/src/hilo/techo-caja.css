@@ -1,4 +1,4 @@
-/* El bloque de la caja de escribir (Techo.tsx): arriba lo que corre, en el medio el mensaje en espera (solapa-cola.css) y abajo la caja, con un solo
+/* El bloque de la caja de escribir (Techo.tsx): arriba lo que hace el líder (escena-trabaja.css) y lo que corre, en el medio el mensaje en espera (solapa-cola.css) y abajo la caja, con un solo
    borde de afuera y radios concéntricos. El marco se dibuja por afuera de la caja (`--marco`): al aparecer crece para arriba y a los costados, y la
    caja no se mueve ni cambia de tamaño. Sin techo ni cola no hay marco. */
 .compo {
@@ -7,10 +7,10 @@
   position: relative;
   min-width: 0;
 }
-.compo > :is(.techo, .band-marco, .caja) {
+.compo > :is(.lt-panel, .techo, .band-marco, .caja) {
   position: relative;
 }
-.compo:has(> .techo, > .band-marco)::before {
+.compo:has(> .lt-panel, > .techo, > .band-marco)::before {
   position: absolute;
   inset: 0 calc(var(--marco) * -1) calc(var(--marco) * -1);
   border: 1px solid var(--borde-3);
@@ -362,8 +362,12 @@ span.techo-f-b {
   border-radius: 0;
   background: none;
 }
-.compo > .techo + .band-marco .band {
+.compo > :is(.lt-panel, .techo) + .band-marco .band,
+.compo > .lt-panel + .techo {
   border-top: 1px solid var(--borde-2);
+}
+.compo > .lt-panel + .techo > .techo-linea {
+  border-radius: var(--r-sm);
 }
 
 /* --- Angosto: en la línea manda qué pasa y cuánto más hay (el detalle está al abrir); los títulos van arriba de sus filas --- */
@@ -412,7 +416,7 @@ span.techo-f-b {
   }
 }
 @media (max-width: 35rem) {
-  .compo:has(> .techo, > .band-marco)::before {
+  .compo:has(> .lt-panel, > .techo, > .band-marco)::before {
     border-color: var(--pieza-filo, var(--borde-3));
     border-radius: calc(var(--blanco-dedo, 2.75rem) / 2 + var(--esp-1) + 1px + var(--marco));
     background: var(--pieza, var(--sup-1));
@@ -459,7 +463,7 @@ span.techo-f-b {
     overscroll-behavior: contain;
     scrollbar-width: thin;
   }
-  .compo > .caja {
+  .compo > :is(.lt-panel, .caja) {
     flex: none;
   }
 }

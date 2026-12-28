@@ -1038,6 +1038,8 @@ const hilosDeCaptura = (): RespuestaHilos => {
       ? HILOS_TERMINADOS
       : MODO.captura === "lider-estado"
       ? { ...HILOS, hilos: conEstado(HILOS.hilos, MODO.variante) }
+      : MODO.captura === "lider-trabaja"
+      ? { ...HILOS, hilos: conEstado(HILOS.hilos, vTecho() === "nada" ? "vacio" : "techo") }
       : MODO.captura === "lider-techo"
       ? { ...HILOS, hilos: conEstado(HILOS.hilos, MODO.variante === "una" ? "uno" : /^(?:tres|espera)/.test(MODO.variante ?? "") ? "techo" : "vacio") }
       : MODO.captura === "worker-en-cola"
@@ -1207,7 +1209,7 @@ const charlas = new Map<string, Mensaje[]>();
 const uuidFijo = (sid: string, i: number) => `00000000-0000-4000-9000-${sid.slice(-8)}${String(i).padStart(4, "0")}`;
 const charla = (sid: string) => {
   let c = charlas.get(sid);
-  if (!c) charlas.set(sid, (c = MODO.boceto ? charlaBoceto() : MODO.captura === "lista-celular" ? charlaDeLaLista() : MODO.real ? charlaReal([265, 193, 331].map((tono) => imagenFija(960, 600, tono))) : MODO.captura === "lider-sistema" ? MODO.variante?.startsWith("remitente") ? charlaRemitente() : charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "lider-preguntas" && MODO.variante === "contestada" ? charlaPreguntaContestada() : MODO.captura === "lider-preguntas" && MODO.variante === "terminada" ? charlaPreguntaTerminada() : MODO.captura === "mision" && MISION_LLENA && !MODO.real ? charlaMision(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-techo" ? charlaTecho(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "turno" ? charlaLarga(sid, 90) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-larga" ? charlaRespuestaLarga(sid) : MODO.captura === "lider-listas" ? charlaListas(sid, MODO.variante === "numeros") : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-registro" ? charlaRegistro(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : MODO.variante === "paginada" ? charlaLarga(sid, 900) : charlaFormato(sid, MODO.variante === "pegado")) : MODO.captura === "lider-celular" ? charlaCelular(sid) : MODO.captura === "lider-limpio" ? charlaLimpio(sid, MODO.variante) : charlaLider(sid)));
+  if (!c) charlas.set(sid, (c = MODO.boceto ? charlaBoceto() : MODO.captura === "lista-celular" ? charlaDeLaLista() : MODO.real ? charlaReal([265, 193, 331].map((tono) => imagenFija(960, 600, tono))) : MODO.captura === "lider-sistema" ? MODO.variante?.startsWith("remitente") ? charlaRemitente() : charlaSistema(sid, MODO.variante === "ocho") : MODO.captura === "lider-nota-compactar" ? charlaNotaCompactar(sid) : MODO.captura === "lider-tablero-dejado" ? charlaDejado(sid) : MODO.captura === "lider-avisos" ? charlaLimite(sid) : MODO.captura === "lider-cambio-motor" ? charlaCambio(sid) : MODO.captura === "lider-imagenes" ? charlaImagenes(sid) : MODO.captura === "lider-preguntas" && MODO.variante === "contestada" ? charlaPreguntaContestada() : MODO.captura === "lider-preguntas" && MODO.variante === "terminada" ? charlaPreguntaTerminada() : MODO.captura === "mision" && MISION_LLENA && !MODO.real ? charlaMision(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "fondo" ? charlaConFondo(sid) : MODO.captura === "lider-techo" || (MODO.captura === "lider-trabaja" && vTecho() !== "nada") ? charlaTecho(sid) : MODO.captura === "lider-trabajando" && MODO.variante === "turno" ? charlaLarga(sid, 90) : MODO.captura === "lider-editar" ? charlaEditar(sid) : MODO.captura === "lider-revision" ? charlaRevision(sid) : MODO.captura === "lider-tabla" ? charlaTabla(sid) : MODO.captura === "lider-larga" ? charlaRespuestaLarga(sid) : MODO.captura === "lider-listas" ? charlaListas(sid, MODO.variante === "numeros") : MODO.captura === "lider-pensando" && MODO.variante !== "vivo" ? charlaPensando(sid) : MODO.captura === "lider-intermedios" ? charlaIntermedios(sid) : MODO.captura === "lider-registro" ? charlaRegistro(sid) : MODO.captura === "lider-formato" ? (MODO.variante === "larga" ? charlaLarga(sid) : MODO.variante === "paginada" ? charlaLarga(sid, 900) : charlaFormato(sid, MODO.variante === "pegado")) : MODO.captura === "lider-celular" ? charlaCelular(sid) : MODO.captura === "lider-limpio" ? charlaLimpio(sid, MODO.variante) : charlaLider(sid)));
   return c;
 };
 // La conversación larga de las pruebas (`scripts/prueba-scroll-lideres.mjs`) recibe mensajes nuevos mientras otra está abierta.
@@ -1424,13 +1426,16 @@ function mensajeFondo(c: Mensaje[]): Mensaje {
   };
 }
 
+/** La variante del techo. En `lider-trabaja` (la escena del logo) no hay nada más, o con `junto`, de todo. */
+const vTecho = () => (MODO.captura === "lider-trabaja" ? (MODO.variante?.split("-").includes("junto") ? "espera" : "nada") : (MODO.variante ?? "tres"));
+
 /** La espera del primer worker de fixtures-estado.ts: sola no es otra cosa más (src/hilo/techo-logica.ts). */
 const ESPERA_TECHO = "pa --esperar atlas --id 20261221-225901-364241";
 const charlaTecho = (sid: string): Mensaje[] => {
   const c = charlaLider(sid);
   const m = mensajeFondo(c);
   const espera = { ...m.det![0]!, entrada: { command: ESPERA_TECHO, description: "Esperar el buscador de mapas", run_in_background: true } };
-  const v = MODO.variante ?? "tres";
+  const v = vTecho();
   const det = v === "nada" ? [] : v === "una" ? [espera] : v === "fondo" ? [m.det![0]!] : [espera, { ...m.det![1]!, entrada: { command: "npm test", description: "Corre todos los tests", run_in_background: true }, resultado: { ...m.det![0]!.resultado!, texto: m.det![0]!.resultado!.texto.replaceAll("b1", "b3") } }];
   const texto = v === "nada" ? "Listo: el buscador ya encuentra las calles con tilde." : "Dejé el buscador de mapas en otro chat y sigo con lo mío.";
   return [...c, { ...m, texto, herramientas: det.map(() => "Bash"), det }].map((x, i) => ({ ...x, i }));
@@ -1917,10 +1922,10 @@ function escenaCola(sid: string, ev: (e: EventoLider) => void) {
   void Promise.resolve(c.cargar(JSON.stringify({ version: 1, colas: { [sid]: lista }, ...(errores ? { errores } : {}) }))).then(contar);
 }
 
-/** Captura `lider-techo`: el paso del líder y, con `espera`, un mensaje en la cola. */
+/** Capturas `lider-techo` y `lider-trabaja`: el paso del líder y, con `espera`, un mensaje en la cola. */
 export function escenaTecho(sid: string) {
-  const v = MODO.variante ?? "tres";
-  if (v === "nada" || v === "fondo") return;
+  const v = vTecho();
+  if ((v === "nada" && MODO.captura === "lider-techo") || v === "fondo") return;
   const ev = (e: EventoLider) => (escenaEmitida.push([sid, e]), emitir(sid, e));
   ev({ tipo: "estado", ocupado: true, vivo: true });
   ev({ tipo: "tokens", salida: 1280, nuevo: true });

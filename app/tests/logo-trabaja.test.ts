@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   alCambiar,
   alLlegar,
+  alturas,
   avanzar,
   claveEscena,
   colaInicial,
@@ -15,14 +16,18 @@ import {
   MINIMO_MS,
   mmss,
   olvidarAnterior,
+  piezasALaVista,
   primerRenglon,
   puntaDe,
   puntosDeCurva,
   RAYOS,
   recibir,
+  renglonesQueEntran,
   separarNumero,
+  TALLE,
   type Cola,
   type Fase,
+  type Talle,
 } from "../src/hilo/logo-trabaja-logica.ts";
 import type { EstadoTrabajo, RenglonTrabajo, Trabajando } from "../src/hilo/trabajando-tipos.ts";
 
@@ -98,6 +103,15 @@ test("vuelta a la caja: al terminar se despide, vuela y queda en casa; con traba
   assert.equal(alCambiar("sale", true), "casa");
 });
 
+test("plegada (o con el teclado abierto) el logo se queda en la caja, y al desplegarla sale otra vez", () => {
+  assert.equal(alCambiar("fuera", false, true), "vuelve");
+  assert.equal(alCambiar("despide", true, true), "vuelve");
+  assert.equal(alCambiar("sale", false, true), "casa");
+  assert.equal(alCambiar("casa", false, true), "casa", "un trabajo nuevo no lo hace salir");
+  assert.equal(alCambiar("casa", true, true), "casa");
+  assert.equal(alCambiar("casa", false, false), "sale");
+});
+
 test("la ventana de renglones: sin punta van los últimos; con punta, la deja adentro", () => {
   assert.equal(primerRenglon(16, 6, null), 10);
   assert.equal(primerRenglon(16, 6, 2), 0);
@@ -130,14 +144,35 @@ test("las palabras conservan la sangría y los espacios", () => {
   assert.equal(p.palabras.length, 3);
 });
 
-test("«Ver más»: 6 renglones, hasta 14 y sin hueco si hay menos", () => {
+test("el alto no depende del estado: 5 renglones en la PC y 3 en el celular; con «Ver más», 14 y 8", () => {
+  assert.deepEqual([filasDe(TALLE.pc, false), filasDe(TALLE.celu, false)], [5, 3]);
+  assert.deepEqual([filasDe(TALLE.pc, true), filasDe(TALLE.celu, true)], [14, 8]);
+  assert.equal(filasDe(TALLE.pc, true, 9), 9, "en una ventana baja, los que entran");
+  assert.equal(filasDe(TALLE.pc, true, 2), 5, "nunca menos que cerrada");
+  assert.equal(renglonesQueEntran(841, 21), 16);
+});
+
+test("los topes de alto, también con la letra 15 (1 rem = 18,46 px)", () => {
+  const alto = (t: Talle, rem: number) => (t.cab + t.pie + t.lh * t.cerrado) * rem;
+  for (const rem of [16, (15 / 13) * 16]) {
+    assert.ok(alto(TALLE.pc, rem) <= 170, `PC: ${alto(TALLE.pc, rem)}`);
+    assert.ok(alto(TALLE.celu, rem) <= 112, `celular: ${alto(TALLE.celu, rem)}`);
+  }
+});
+
+test("«Ver más» está sólo si hay algo más que mostrar", () => {
   const con = (n: number) => datos("corriendo", "x", { renglones: renglones(n, "bien") });
-  assert.equal(hayMas(con(6)), false);
-  assert.equal(filasDe(con(6), true), 6);
-  assert.equal(filasDe(con(9), false), 6);
-  assert.equal(filasDe(con(9), true), 9);
-  assert.equal(filasDe(con(40), true), 14);
-  assert.equal(filasDe(datos("pensando", "x", { renglones: renglones(30) }), true), 6);
+  assert.deepEqual([hayMas(con(5), TALLE.pc), hayMas(con(6), TALLE.pc), hayMas(con(5), TALLE.celu)], [false, true, true]);
+  assert.equal(hayMas(datos("pensando", "x", { renglones: renglones(30) }), TALLE.pc), false);
+});
+
+test("workers y páginas: tres cerrada, hasta ocho abierta; si no entran, la última dice cuántos más", () => {
+  assert.deepEqual([2, 3, 9].map((n) => piezasALaVista(n, 5, false)), [2, 3, 3]);
+  assert.deepEqual([2, 3, 9].map((n) => piezasALaVista(n, 3, true)), [2, 3, 3]);
+  assert.deepEqual([8, 9].map((n) => piezasALaVista(n, 14, false)), [8, 7]);
+  assert.deepEqual([8, 9].map((n) => piezasALaVista(n, 8, true)), [8, 7]);
+  assert.deepEqual(alturas(3, 35, 105), [17.5, 52.5, 87.5]);
+  assert.deepEqual(alturas(1, 35, 105), [52.5]);
 });
 
 test("el resumen sólo cuenta lo que pasó", () => {

@@ -1,13 +1,37 @@
 // La lógica de «el logo sale a trabajar» (src/hilo/LogoTrabaja.tsx), sin React ni DOM: la cola de escenas, el viaje del logo
-// desde la caja y de vuelta, qué renglones entran en la ventana y la geometría de los hilos. La prueba `tests/logo-trabaja.test.ts`.
+// desde la caja y de vuelta, cuánto mide el panel, qué renglones entran en la ventana y la geometría de los hilos. La prueba `tests/logo-trabaja.test.ts`.
 import type { RenglonTrabajo, Trabajando } from "./trabajando-tipos.ts";
 
 /** Cada escena está en pantalla al menos esto, aunque el motor cambie diez veces en dos segundos (ms). */
 export const MINIMO_MS = 400;
 /** Lo que tarda en irse la escena anterior (ms). */
 export const SALIDA_MS = 240;
-export const FILAS_CERRADO = 6;
-export const FILAS_ABIERTO = 14;
+
+// ---------- el tamaño del panel ----------
+
+/** Lo que mide la escena arriba de la caja, en rem: el renglón del título, el aire de abajo, cada renglón y el logo. Con la letra
+ *  de fábrica son 147 px en la PC (el tope es 170) y 96 en el celular (112); con letra 15, 170 y 111. */
+export const TALLE = {
+  pc: { cab: 2.125, pie: 0.5, lh: 1.3125, logo: 2, cerrado: 5, abierto: 14 },
+  celu: { cab: 2.25, pie: 0.375, lh: 1.125, logo: 1.5, cerrado: 3, abierto: 8 },
+} as const;
+export type Talle = (typeof TALLE)[keyof typeof TALLE];
+
+/** La parte de la ventana que puede ocupar la escena con «Ver más», como el techo abierto. */
+const PARTE = 0.42;
+export const renglonesQueEntran = (altoVentana: number, lh: number) => Math.floor((altoVentana * PARTE) / lh);
+
+/** Cuántos renglones mide la escena. No depende del estado: el chat no sube ni baja con cada paso. */
+export const filasDe = (t: Talle, abierto: boolean, entran = Infinity): number => (abierto ? Math.max(t.cerrado, Math.min(t.abierto, entran)) : t.cerrado);
+
+/** Un worker o una página ocupa un renglón en el celular; en la PC, dos cortos (el nombre y cómo va). */
+export const pasoDePieza = (filas: number, angosto: boolean): number => (angosto ? 1 : filas === TALLE.pc.cerrado ? TALLE.pc.cerrado / 3 : 1.75);
+
+/** Cuántas piezas se muestran de `n`: si no entran todas, la última deja su lugar a «N más». */
+export function piezasALaVista(n: number, filas: number, angosto: boolean): number {
+  const entran = Math.floor(filas / pasoDePieza(filas, angosto) + 0.01);
+  return n <= entran ? n : filas === (angosto ? TALLE.celu : TALLE.pc).cerrado ? entran : entran - 1;
+}
 
 // ---------- la cola de escenas ----------
 
@@ -46,8 +70,9 @@ export const olvidarAnterior = (c: Cola): Cola => (c.anterior ? { ...c, anterior
 /** `casa`: en la caja · `sale`: volando hacia la escena · `fuera`: trabajando · `despide`: marca que terminó · `vuelve`: volando a la caja. */
 export type Fase = "casa" | "sale" | "fuera" | "despide" | "vuelve";
 
-/** El turno terminó (o volvió a haber trabajo): a qué fase pasa el logo. */
-export function alCambiar(f: Fase, termino: boolean): Fase {
+/** El turno terminó, volvió a haber trabajo o la escena se plegó (sin escena, el logo está en la caja): a qué fase pasa el logo. */
+export function alCambiar(f: Fase, termino: boolean, plegada = false): Fase {
+  if (plegada) return f === "fuera" || f === "despide" ? "vuelve" : f === "sale" ? "casa" : f;
   if (termino) return f === "fuera" ? "despide" : f === "sale" ? "casa" : f;
   return f === "casa" || f === "vuelve" ? "sale" : "fuera";
 }
@@ -57,8 +82,8 @@ export const alLlegar = (f: Fase): Fase => (f === "sale" ? "fuera" : f === "desp
 
 /** La despedida: se abre el check, da un saltito y arranca para la caja (ms desde que terminó). */
 export const DESPEDIDA = { check: 120, salto: 260, sinCheck: 820, sale: 900 } as const;
-export const VUELO_IDA_MS = 620;
-export const VUELO_VUELTA_MS = 760;
+export const VUELO_IDA_MS = 420;
+export const VUELO_VUELTA_MS = 460;
 
 // ---------- los renglones ----------
 
@@ -90,17 +115,9 @@ export function enPalabras(texto: string): { sangria: string; palabras: string[]
   return { sangria, palabras: texto.slice(sangria.length).match(/\S+\s*/g) ?? [] };
 }
 
-/** Cuántos renglones mide la escena: seis; con «Ver más», hasta catorce, sin dejar hueco si hay menos. */
-export function filasDe(d: Trabajando, abierto: boolean): number {
-  if (!abierto || !hayMas(d)) return FILAS_CERRADO;
-  // Una página ocupa 60 px y un worker 56, contra 28 de un renglón; se muestran hasta seis.
-  const n = d.estado === "buscando" ? Math.ceil((Math.min(6, d.paginas.length) * 60) / 28) : d.estado === "delegando" ? Math.min(6, d.workers.length) * 2 : d.renglones.length;
-  return Math.min(FILAS_ABIERTO, Math.max(FILAS_CERRADO, n));
-}
-
 /** Si esta escena tiene algo más que mostrar con «Ver más». */
-export function hayMas(d: Trabajando): boolean {
-  if (d.estado === "leyendo" || d.estado === "escribiendo" || d.estado === "corriendo") return d.renglones.length > FILAS_CERRADO;
+export function hayMas(d: Trabajando, t: Talle): boolean {
+  if (d.estado === "leyendo" || d.estado === "escribiendo" || d.estado === "corriendo") return d.renglones.length > t.cerrado;
   if (d.estado === "buscando") return d.paginas.length > 3;
   if (d.estado === "delegando") return d.workers.length > 3;
   return false;
@@ -133,8 +150,8 @@ export function puntosDeCurva(a: Punto, b: Punto, n = 12): Punto[] {
   });
 }
 
-/** Las alturas de `n` puntas de hilo (dos van bien separadas; más, parejas). */
-export const alturas = (n: number, paso: number, primera: number): number[] => Array.from({ length: n }, (_, i) => primera + i * paso);
+/** El centro de cada una de `n` piezas de alto `paso`, juntas en el medio de `alto`. */
+export const alturas = (n: number, paso: number, alto: number): number[] => Array.from({ length: n }, (_, i) => (alto - n * paso) / 2 + paso * (i + 0.5));
 
 // ---------- el logo partido en rayos ----------
 

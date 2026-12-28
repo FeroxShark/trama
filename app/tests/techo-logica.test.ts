@@ -92,3 +92,12 @@ test("sin nada corriendo no hay línea, aunque haya workers terminados o un mens
 test("leer la salida de una tarea de fondo es esa tarea, no otra cosa", () => {
   assert.deepEqual(cuenta(armar({ paso: { herramienta: "TaskOutput", comando: null }, fondo: [tarea("b1", "npm test")] })), [false, 0, 1]);
 });
+
+test("con la escena arriba, la línea no repite lo que hace el líder", () => {
+  const paso = bash("npm test");
+  const f = tarea("b1", "npm run build");
+  assert.equal(lineaTecho(armar({ paso }), true), null);
+  assert.deepEqual(lineaTecho(armar({ paso, corridas: [hilo(1), hilo(2)], fondo: [f] }), true), { principal: "workers", masWorkers: 0, masFondo: 1 });
+  assert.deepEqual(lineaTecho(armar({ paso, fondo: [f] }), true), { principal: "fondo", masWorkers: 0, masFondo: 0 });
+  assert.equal(lineaTecho(armar({ paso, corridas: [hilo(1)] }))?.principal, "ahora");
+});

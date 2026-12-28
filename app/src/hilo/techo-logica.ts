@@ -131,9 +131,10 @@ export function armarTecho(o: { paso: PasoTecho | null; paralelas?: readonly Par
 /** Lo que dice la línea cerrada: lo más importante y cuánto más hay de cada cosa. `null`: no corre nada y la línea no está. */
 export type LineaTecho = { principal: "ahora" | "workers" | "fondo"; masWorkers: number; masFondo: number };
 
-/** Primero lo que hace el líder; si sólo espera, a quién; si ya terminó, lo que dejó de fondo. */
-export function lineaTecho(t: Pick<Techo, "ahora" | "workers" | "fondo">): LineaTecho | null {
-  if (t.ahora) return { principal: "ahora", masWorkers: t.workers.length, masFondo: t.fondo.length };
+/** Primero lo que hace el líder; si sólo espera, a quién; si ya terminó, lo que dejó de fondo. Con la escena arriba (LogoTrabaja.tsx),
+ *  lo que hace el líder ya está dicho: la línea habla del resto, y sin resto no está. */
+export function lineaTecho(t: Pick<Techo, "ahora" | "workers" | "fondo">, conEscena = false): LineaTecho | null {
+  if (t.ahora && !conEscena) return { principal: "ahora", masWorkers: t.workers.length, masFondo: t.fondo.length };
   if (t.workers.length) return { principal: "workers", masWorkers: 0, masFondo: t.fondo.length };
   return t.fondo.length ? { principal: "fondo", masWorkers: 0, masFondo: 0 } : null;
 }

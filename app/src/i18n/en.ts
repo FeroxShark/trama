@@ -6379,6 +6379,8 @@ export const en = {
   "qc.e.pc.fotos": "Nursery photos",
   "qc.e.pc.precios": "Pot prices",
   "qc.e.pc.hecho": "Done in this chat",
+  "trabaja.region": "What it's doing now",
+  "trabaja.ahora": "What it's doing: {que}",
   "trabaja.pensando": "Thinking",
   "trabaja.leyendo": "Reading",
   "trabaja.escribiendo": "Writing",

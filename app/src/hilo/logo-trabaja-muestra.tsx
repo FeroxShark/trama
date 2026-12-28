@@ -1,5 +1,6 @@
 // Datos inventados para la captura `lider-trabaja` (src/modo.ts): un solo trabajo, el del boceto aprobado, en cada estado.
 import { useEffect, useMemo, useState } from "react";
+import { escenaTecho } from "../datos/fuente";
 import { MODO } from "../modo";
 import { LogoTrabaja } from "./LogoTrabaja";
 import type { EstadoTrabajo, RenglonTrabajo, Trabajando } from "./trabajando-tipos";
@@ -57,10 +58,21 @@ const DATOS: Record<EstadoTrabajo, Partial<Trabajando>> = {
 };
 const SEGUNDOS: Partial<Record<EstadoTrabajo, number>> = { pensando: 1, leyendo: 5, escribiendo: 11, corriendo: 23, buscando: 34, mirando: 47, delegando: 55 };
 
-function armar(estado: EstadoTrabajo, vacio: boolean, clave: string): Trabajando {
-  const base: Trabajando = { clave, estado, que: null, desde: Date.now() - (SEGUNDOS[estado] ?? 0) * 1000, renglones: [], punta: null, paginas: [], imagen: null, workers: [], resumen: null };
+const MUCHOS: Partial<Record<EstadoTrabajo, Partial<Trabajando>>> = {
+  buscando: { paginas: Array.from({ length: 10 }, (_, i) => ({ titulo: `Resultado ${i + 1}: cuánto dura lo que se guarda en el navegador y cuándo se borra solo`, sitio: "developer.mozilla.org" })) },
+  delegando: {
+    que: "a diez workers",
+    workers: Array.from({ length: 10 }, (_, i) => ({ id: `m${i}`, nombre: `Probar la tienda en el teléfono número ${i + 1} con conexión lenta`, modelo: i % 2 ? "claude-opus-5-5" : "gemini-4-argon", paso: "cierra y vuelve a entrar con el carrito lleno", volvio: i === 1, fallo: i === 2 })),
+  },
+};
+
+export type OpcionesMuestra = { vacio?: boolean; muchos?: boolean; clave?: string };
+
+function armar(estado: EstadoTrabajo, o: OpcionesMuestra = {}): Trabajando {
+  const seg = SEGUNDOS[estado] ?? 0;
+  const base: Trabajando = { clave: o.clave ?? "a", estado, que: null, desde: Date.now() - seg * 1000, renglones: [], punta: null, paginas: [], imagen: null, workers: [], resumen: null };
   const d = DATOS[estado];
-  return vacio ? { ...base, que: d.que ?? null } : { ...base, ...d };
+  return o.vacio ? { ...base, que: d.que ?? null } : { ...base, ...d, ...(o.muchos ? MUCHOS[estado] : null) };
 }
 
 /** El logo del selector de modelos de la caja: de ahí sale y ahí vuelve. */
@@ -70,26 +82,28 @@ const casa = {
   },
 };
 
-export function TrabajaMuestra() {
+const tocar = (sel: string) => document.querySelector<HTMLButtonElement>(sel)?.click();
+
+export function TrabajaMuestra({ sid }: { sid: string }) {
   const partes = useMemo(() => (MODO.variante ?? "").split("-"), []);
   const final = ESTADOS.find((e) => partes.includes(e)) ?? "escribiendo";
-  const vacio = partes.includes("vacio");
   const modelo = partes.includes("gemini") ? "gemini-4-argon" : partes.includes("gpt") ? "codex:gpt-6.2-sol" : "claude-opus-5-5";
-  // En la app el trabajo empieza con el chat ya dibujado. Montada en el mismo instante que el chat, los mensajes todavía miden
-  // de mentira (`content-visibility`) y el seguidor del fondo puede creer que el lector subió.
-  const [lista, setLista] = useState(false);
+  // Como en la app: el chat ya está dibujado y el trabajo empieza después, así se ve crecer el panel.
+  const [datos, setDatos] = useState<Trabajando | null>(null);
   useEffect(() => {
-    const id = window.setTimeout(() => setLista(true), 500);
-    return () => window.clearTimeout(id);
-  }, []);
-  const [datos, setDatos] = useState(() => armar(partes.includes("vuelve") ? "escribiendo" : partes.includes("rafaga") ? "pensando" : final, vacio, "a"));
-  useEffect(() => {
-    if (!lista) return;
+    escenaTecho(sid);
+    const o = { vacio: partes.includes("vacio"), muchos: partes.includes("muchos") };
     const ids: number[] = [];
-    if (partes.includes("vuelve")) ids.push(window.setTimeout(() => setDatos(armar(final, vacio, "b")), 900));
-    if (partes.includes("rafaga")) for (let i = 1; i <= 10; i++) ids.push(window.setTimeout(() => setDatos(armar(i === 10 ? final : ESTADOS[i % 7]!, vacio, `r${i}`)), i * 200));
-    if (partes.includes("abierto")) ids.push(window.setTimeout(() => document.querySelector<HTMLButtonElement>("[data-lt-mas]")?.click(), 100));
+    const luego = (ms: number, f: () => void) => ids.push(window.setTimeout(f, ms));
+    const poner = (ms: number, e: EstadoTrabajo, clave: string) => luego(500 + ms, () => setDatos(armar(e, { ...o, clave })));
+    poner(0, partes.includes("vuelve") ? "escribiendo" : partes.includes("rafaga") ? "pensando" : final, "a");
+    if (partes.includes("vuelve")) poner(900, final, "b");
+    if (partes.includes("rafaga")) for (let i = 1; i <= 10; i++) poner(i * 200, i === 10 ? final : ESTADOS[i % 7]!, `r${i}`);
+    if (partes.includes("abierto")) luego(700, () => tocar("[data-lt-mas]"));
+    if (partes.includes("plegado")) luego(700, () => tocar('[data-lt-plegar][aria-expanded="true"]'));
+    // scripts/prueba-escena-trabaja.mjs maneja el turno desde acá.
+    (globalThis as { __trabaja?: (e: EstadoTrabajo | null, o?: OpcionesMuestra) => void }).__trabaja = (e, o) => setDatos(e && armar(e, { clave: e, ...o }));
     return () => ids.forEach((id) => window.clearTimeout(id));
-  }, [partes, final, vacio, lista]);
-  return !lista ? null : <LogoTrabaja datos={datos} modelo={modelo} casa={casa} />;
+  }, [partes, final, sid]);
+  return <LogoTrabaja datos={datos} modelo={modelo} casa={casa} />;
 }

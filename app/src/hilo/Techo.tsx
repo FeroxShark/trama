@@ -44,6 +44,8 @@ type Props = {
   piensa: boolean;
   alParar: (() => void) | null;
   alAbrirHilo?: (id: string) => void;
+  /** Arriba está la escena de lo que hace el líder (LogoTrabaja.tsx): la línea no lo repite. */
+  escena?: boolean;
 };
 
 /** Abierto se queda abierto al volver a ese chat (en esta sesión). */
@@ -70,7 +72,8 @@ export const Techo = memo(function Techo(p: Props) {
   const trabaja = !!(figura || sinDetalle || viva);
   const juntas = espera?.paralelas;
   const datos = useMemo(() => armarTecho({ paso: trabaja ? { herramienta, comando } : null, paralelas: juntas, corridas, tanda, fondo }), [trabaja, herramienta, comando, juntas, corridas, tanda, fondo]);
-  const linea = lineaTecho(datos);
+  // Compactar o pasar la posta no lo cuenta la escena: eso lo sigue diciendo la línea.
+  const linea = lineaTecho(datos, !!p.escena && !figura);
   const [abierto, setAbierto] = useState(() => EN_CAPTURA || (sid !== null && ABIERTOS.has(sid)));
   const alternar = () => {
     if (sid) abierto ? ABIERTOS.delete(sid) : ABIERTOS.add(sid);

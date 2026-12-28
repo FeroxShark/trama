@@ -6365,6 +6365,8 @@ export const es: { [K in keyof typeof en]: string } = {
   "qc.e.pc.fotos": "Fotos del vivero",
   "qc.e.pc.precios": "Precios de las macetas",
   "qc.e.pc.hecho": "Hecho en este chat",
+  "trabaja.region": "Lo que hace ahora",
+  "trabaja.ahora": "Qué está haciendo: {que}",
   "trabaja.pensando": "Pensando",
   "trabaja.leyendo": "Leyendo",
   "trabaja.escribiendo": "Escribiendo",
