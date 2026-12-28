@@ -297,7 +297,7 @@ try {
   // Sin nada animado el compositor suelta todas las piezas y deja de componer a 60 Hz.
   if (process.env.TECHOS !== "0") {
     await en(() => {
-      for (const c of ["recorre-canto", "gira-arco", "gira", "lanzadera", "onda", "late", "halo", "brillo", "fulgor", "pliega", "posta", "parpadea"]) {
+      for (const c of ["recorre-canto", "gira-arco", "gira", "lanzadera", "onda", "late", "halo", "brillo", "fulgor", "pliega", "posta", "parpadea", "gm-piensa", "gm-lee", "gm-escribe", "gm-corre", "gm-busca", "gm-reparte"]) {
         for (const n of [...document.getElementsByClassName(c)]) n.classList.remove(c);
       }
     });
