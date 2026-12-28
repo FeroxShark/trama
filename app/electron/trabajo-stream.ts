@@ -2,9 +2,10 @@
 // el archivo se va leyendo de los `input_json_delta` a medio llegar; los puentes (Gemini, Codex, dsh, opencode, Grok) lo mandan entero.
 // De un archivo de claves no sale contenido; del resto, con los secretos tapados. Nada de acá se guarda ni se registra: un chat privado
 // no pasa por este archivo (la frontera de `privado/` no lo deja importarlo).
-import { realpathSync } from "node:fs";
-import { clavesMovidas, esSecreto } from "./archivos-secretos.ts";
-import { ocultarSecretosCortado } from "./ocultar-secretos.ts";
+import { clavesMovidas } from "./archivos-secretos.ts";
+import { comandoDeClaves, herramientaDeClaves, rutaDeClaves } from "./claves-herramienta.ts";
+import { marcarDeClaves, reglaDeClaves } from "./lider-arma.ts";
+import { comillas, ocultarSecretosCortado, valorAbajo } from "./ocultar-secretos.ts";
 import { TOPE_LARGO, TOPE_RENGLONES, type EventoTrabajo } from "./trabajo-tipos.ts";
 
 /** Como mucho 8 eventos parciales por segundo. */
@@ -16,6 +17,10 @@ const MARGEN = 1000;
 const RUTA_MAX = 4096;
 /** Cuántas herramientas sin resultado y cuántos archivos terminados se recuerdan. */
 const MEMORIA_IDS = 256;
+
+// El parser de la ventana (`mensaje` y `resultado`) usa la misma regla; no la puede importar él (la frontera de `privado/`).
+reglaDeClaves(herramientaDeClaves);
+export { comandoDeClaves, rutaDeClaves };
 
 const ESCRIBEN = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 const COMANDOS = new Set(["Bash", "PowerShell"]);
@@ -36,6 +41,8 @@ export class Cola {
   private actual = "";
   /** Adentro de una clave privada (`-----BEGIN … PRIVATE KEY`): sus renglones van tapados aunque el BEGIN ya no se vea. */
   private pem = false;
+  /** El renglón de arriba anunció un valor (`""`) o lo dejó abierto (su comilla): lo que sigue va tapado. */
+  private abierto: string | null = null;
 
   meter(texto: string): void {
     let desde = 0;
@@ -53,7 +60,20 @@ export class Cola {
   }
 
   private tapado(): string {
-    return this.pem && !INICIO_PEM.test(this.actual) ? "••••" : this.actual;
+    const oculto = (this.pem && !INICIO_PEM.test(this.actual)) || (this.abierto !== null && this.actual.trim() !== "");
+    return oculto ? "••••" : this.actual;
+  }
+
+  private seguirValor(): void {
+    const s = this.actual.trim();
+    if (this.abierto) {
+      if (comillas(s, this.abierto) % 2) this.abierto = null;
+    } else if (this.abierto === "") {
+      // En blanco o sólo el paréntesis: el valor todavía no vino.
+      if (s === "" || s === "(") return;
+      const c = /^["'`]/.exec(s)?.[0];
+      this.abierto = c && comillas(s, c) % 2 ? c : null;
+    } else this.abierto = valorAbajo(this.actual);
   }
 
   private cerrar(): void {
@@ -61,6 +81,7 @@ export class Cola {
     if (this.lineas.length > TOPE_RENGLONES) this.lineas.shift();
     if (INICIO_PEM.test(this.actual)) this.pem = true;
     if (FIN_PEM.test(this.actual)) this.pem = false;
+    this.seguirValor();
     this.actual = "";
   }
 
@@ -90,8 +111,8 @@ function desdeUltimos(texto: string, n: number, fin = texto.length): number {
 /** La cola de un texto entero: sólo recorre sus últimos renglones. */
 export function colaDeTexto(texto: string): string[] {
   const cola = new Cola();
-  // Uno más: el último salto no abre un renglón.
-  cola.meter(texto.slice(desdeUltimos(texto, TOPE_RENGLONES + 1)));
+  // Dos más: el último salto no abre un renglón, y el primero puede necesitar el de arriba (`API_KEY =`).
+  cola.meter(texto.slice(desdeUltimos(texto, TOPE_RENGLONES + 2)));
   return cola.renglones();
 }
 
@@ -218,23 +239,6 @@ export class LectorEntrada {
   }
 }
 
-/** ¿De esa ruta no se muestra el contenido? Codex junta varias con coma. Un enlace se mira también por adónde lleva. */
-export function rutaDeClaves(ruta: string, movidas: readonly string[] = clavesMovidas()): boolean {
-  return ruta.split(", ").some((r) => {
-    if (esSecreto(r, movidas)) return true;
-    try {
-      return esSecreto(realpathSync(r), movidas);
-    } catch {
-      return false;
-    }
-  });
-}
-
-/** ¿El comando nombra un archivo de claves? Entonces su salida no se manda. De más antes que de menos. */
-export function comandoDeClaves(comando: string, movidas: readonly string[] = clavesMovidas()): boolean {
-  return comando.split(/[\s;&|<>()=`"']+/).some((p) => p !== "" && !p.startsWith("-") && esSecreto(p.replace(/[*?]+$/, ""), movidas));
-}
-
 const ANSI = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?)/g;
 
 /** Los últimos renglones de la salida de un comando, tapados. */
@@ -243,7 +247,7 @@ export function renglonesDeSalida(texto: string): string[] {
   while (fin > 0 && /\s/.test(texto[fin - 1]!)) fin--;
   if (!fin) return [];
   const cola = new Cola();
-  cola.meter(texto.slice(desdeUltimos(texto, RENGLONES_SALIDA, fin), fin).replace(ANSI, ""));
+  cola.meter(texto.slice(desdeUltimos(texto, RENGLONES_SALIDA + 1, fin), fin).replace(ANSI, ""));
   return cola.renglones().slice(-RENGLONES_SALIDA);
 }
 
@@ -283,8 +287,10 @@ export class Trabajo {
   private ultimo = 0;
   private ahora: () => number;
   private movidas: () => readonly string[];
+  private cwd: string | undefined;
 
-  constructor(opciones: { ahora?: () => number; movidas?: () => readonly string[] } = {}) {
+  constructor(opciones: { ahora?: () => number; movidas?: () => readonly string[]; cwd?: string } = {}) {
+    this.cwd = opciones.cwd;
     this.ahora = opciones.ahora ?? Date.now;
     this.movidas = opciones.movidas ?? (() => clavesMovidas());
   }
@@ -343,7 +349,7 @@ export class Trabajo {
 
   private evento(b: Bloque, entero: boolean): EventoTrabajo {
     const ruta = b.lector.ruta;
-    if (ruta !== null) b.secreto ??= rutaDeClaves(ruta, this.movidas());
+    if (ruta !== null) b.secreto ??= rutaDeClaves(ruta, this.movidas(), this.cwd);
     const ver = b.secreto === false;
     return {
       tipo: "escribe",
@@ -375,12 +381,16 @@ export class Trabajo {
     if (b?.type !== "tool_use" || typeof b.id !== "string") return [];
     const x = b.input ?? {};
     if (b.name === "WebSearch") this.recordar(b.id, { clase: "pagina" });
-    if (COMANDOS.has(b.name)) this.recordar(b.id, { clase: "comando", secreto: comandoDeClaves(String(x.command ?? ""), this.movidas()) });
+    if (COMANDOS.has(b.name)) {
+      const secreto = comandoDeClaves(String(x.command ?? ""), this.movidas(), this.cwd);
+      if (secreto) marcarDeClaves(b.id);
+      this.recordar(b.id, { clase: "comando", secreto });
+    }
     if (!ESCRIBEN.has(b.name) || this.enteros.has(b.id)) return [];
     for (const [i, bloque] of this.bloques) if (bloque.id === b.id) this.bloques.delete(i);
     this.terminado(b.id);
     const ruta = typeof x.file_path === "string" ? x.file_path : typeof x.notebook_path === "string" ? x.notebook_path : null;
-    const ver = ruta !== null && !rutaDeClaves(ruta, this.movidas());
+    const ver = ruta !== null && !rutaDeClaves(ruta, this.movidas(), this.cwd);
     const cambio = Array.isArray(x.edits) ? (x.edits[x.edits.length - 1] ?? {}) : x;
     const cola = (s: unknown): string[] => (ver && typeof s === "string" ? colaDeTexto(s) : []);
     return [

@@ -113,6 +113,12 @@ export type OpcionesRemoto = {
 
 /** Lo que llevan estado entero: del que se perdió varios, sólo le sirve el último. */
 const ESTADOS = new Set(["statusline:cambio", "hilos:cambio", "salud:cambio", "auto:cambio", "claude:version", "agy:version", "codex:version", "tablero:cambio", "pendientes:cambio", "nombres:orden", "nombres:cambio", "reinicio:cambio", "maquinas:cambio", "pc:cambio"]);
+/** Si el aviso es lo que un chat está escribiendo (trabajo-stream.ts): su sid, y si es el archivo entero. */
+function escrituraDe(canal: string, dato: unknown): { sid: string; entero: boolean } | null {
+  const x = canal === "lider:evento" ? (dato as { sid?: unknown; e?: { tipo?: unknown; entero?: unknown } } | null) : null;
+  return x && typeof x.sid === "string" && x.e?.tipo === "escribe" ? { sid: x.sid, entero: x.e.entero === true } : null;
+}
+
 /** Cuánto de lo avisado se guarda para quien se reconecta. */
 const COLA_MAX = 5000;
 /** Lo más grande que cabe en un mensaje: todas las imágenes, o un adjunto en base64. */
@@ -245,6 +251,15 @@ export function crearCanal(o: OpcionesCanal) {
     if (ESTADOS.has(canal)) {
       // El último estado propio no lo pisa uno junto: un motor par que vuelve tiene que recibir el propio.
       const k = cola.findIndex((x) => x.canal === canal && !!x.junto === !!e.junto);
+      if (k >= 0) cola.splice(k, 1);
+    }
+    // De lo que se está escribiendo sólo sirve lo último: cada parcial reemplaza al anterior de ese chat, y el entero también.
+    const escribe = escrituraDe(canal, dato);
+    if (escribe) {
+      const k = cola.findLastIndex((x) => {
+        const otro = escrituraDe(x.canal, x.dato);
+        return !!otro && !otro.entero && otro.sid === escribe.sid;
+      });
       if (k >= 0) cola.splice(k, 1);
     }
     cola.push(e);

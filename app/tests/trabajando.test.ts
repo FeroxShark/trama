@@ -1,7 +1,7 @@
 // El chat mientras el modelo trabaja: lo que el motor saca del stream a medio llegar (electron/trabajo-stream.ts) y la escena que arma
 // la ventana con eso (src/hilo/trabajando.ts). Los flujos son inventados, con la forma del stream-json de Claude Code.
 import assert from "node:assert/strict";
-import { readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { test } from "node:test";
@@ -11,6 +11,8 @@ import { colaDeTexto, comandoDeClaves, Cola, CADA_MS, LectorEntrada, paginasDe, 
 import { TOPE_LARGO as LARGO_MOTOR, TOPE_RENGLONES as RENGLONES_MOTOR, type EventoTrabajo } from "../electron/trabajo-tipos.ts";
 import { anotar, historial, nuevoChat } from "../electron/privado/registro.ts";
 import { parsearLinea } from "../electron/lider-arma.ts";
+import { ocultarSecretos, ocultarSecretosCortado } from "../electron/ocultar-secretos.ts";
+import { crearCanal } from "../electron/remoto.ts";
 import { TOPE_LARGO, TOPE_RENGLONES } from "../src/hilo/trabajando-tipos.ts";
 import { aplicarTrabajo, armarTrabajando, RECIEN_MS, sinTrabajo, type DatosTrabajando, type MemoriaTrabajo } from "../src/hilo/trabajando.ts";
 
@@ -293,4 +295,151 @@ test("el costo: 5 MB de código en un turno, menos de 5 ms por línea y memoria 
   assert.ok(minificado < 50, `minificado ${minificado} ms`);
   assert.ok(cola.peso() <= (TOPE_RENGLONES + 1) * 1000);
   assert.ok(JSON.stringify(m).length < 100_000);
+});
+
+// ---- Lo que encontró la revisión ----
+
+/** Ningún renglón deja ver la clave inventada. */
+const sinVer = (x: unknown, de = "hunter") => assert.ok(!JSON.stringify(x).includes(de), JSON.stringify(x).slice(0, 300));
+
+test("comilla sin cerrar, también en una bandera o en un renglón cortado", () => {
+  for (const l of [`password = "it's-hunter2`, `token = 'dice "hunter2`, `password = "a\\"hunter2`, `mysql --password "hunter2super`, `run --api-key='hunter2`, `run --token 'it"s-hunter2`])
+    sinVer(colaDeTexto(l));
+  sinVer(colaDeTexto(`password = "${"hunter".repeat(300)}"`));
+  sinVer(colaDeTexto(`run --password "${"hunter".repeat(300)}"`));
+  // A medio llegar, letra por letra.
+  sinVer(flujo("t1", "Write", json({ file_path: "/p/a.ts", content: `const password = "it's-hunter2";\nmysql --password "hunter2"` }), 1).flatMap(motor()));
+});
+
+test("asignaciones de código: `:=`, `=>`, `==` y un tipo antes del `=`", () => {
+  const lineas = [
+    `password := "hunter2x"`,
+    `const token: string = "hunter2x"`,
+    `const apiKey: Clave | null = 'hunter2x'`,
+    `let secret: &'static str = "hunter2x";`,
+    `password: str = hunter2x`,
+    `var password string = "hunter2x"`,
+    `'password' => 'hunter2x',`,
+    `if (password == "hunter2x") {`,
+    `if (token !== 'hunter2x') {`,
+    `env["API_KEY"] = "hunter2x"`,
+    `const clave: string = "hunter2x"`,
+  ];
+  for (const l of lineas) {
+    sinVer(ocultarSecretos(l));
+    // Y sin la comilla de cierre, mientras se escribe.
+    sinVer(ocultarSecretosCortado(l.slice(0, l.indexOf("hunter2x") + 6)));
+  }
+  assert.equal(ocultarSecretos(`const token: string = "x1"`), "const token: string = ••••");
+  assert.equal(ocultarSecretos(`password==hunter2x`), "password=••••");
+  assert.equal(ocultarSecretos(`password: hunter2=x`), "password: ••••");
+});
+
+test("clave privada en un solo renglón, con `\\n` escrito", () => {
+  const cuerpo = "MIIEvQIBADANBgkqhkiG9w0BAQ";
+  for (const l of [`const pem = "-----BEGIN RSA PRIVATE KEY-----\\n${cuerpo}\\n-----END RSA PRIVATE KEY-----\\n";`, `KEY="-----BEGIN PRIVATE KEY-----\\n${cuerpo}`]) {
+    sinVer(colaDeTexto(l), "MIIE");
+    sinVer(renglonesDeSalida(l), "MIIE");
+  }
+  assert.deepEqual(colaDeTexto(`a = "-----BEGIN PRIVATE KEY-----\\n${cuerpo}\\n-----END PRIVATE KEY-----"; fin()`), [`a = "••••"; fin()`]);
+});
+
+test("el valor en el renglón de abajo", () => {
+  for (const texto of [
+    `const API_KEY =\n  "hunter2x";`,
+    `const token: string =\n\n  'hunter2x'`,
+    `  "password":\n    "hunter2x"`,
+    `api_key = (\n    "hunter2x"\n)`,
+    `const secret = \`\n  hunter2x\n  hunter2y\n\`;`,
+  ]) {
+    sinVer(colaDeTexto(texto));
+    sinVer(flujo("t1", "Write", json({ file_path: "/p/a.ts", content: texto }), 3).flatMap(motor()));
+  }
+  // Justo en el borde de la cola: el renglón que lo anuncia ya no se ve.
+  const resto = Array.from({ length: TOPE_RENGLONES - 1 }, (_, i) => `x${i}`);
+  sinVer(colaDeTexto(["const API_KEY =", '"hunter2x"', ...resto, ""].join("\n")));
+  sinVer(renglonesDeSalida(["API_KEY =", "hunter2x", ...resto.slice(0, RENGLONES_SALIDA - 1), ""].join("\n")));
+  // Lo que no anuncia un valor no tapa el renglón de abajo.
+  assert.deepEqual(colaDeTexto(`if not token:\n    salir()\nconst s = "token: " + x;\nfin()`).filter((l) => l.includes("salir") || l === "fin()").length, 2);
+});
+
+test("enlaces que todavía no resuelven: por la carpeta madre y por el destino", { skip: process.platform === "win32" }, () => {
+  const dir = carpetaTemporal("trabajando-");
+  mkdirSync(path.join(dir, ".ssh"));
+  symlinkSync(path.join(dir, ".ssh"), path.join(dir, "llaves"));
+  symlinkSync(path.join(dir, ".env"), path.join(dir, "futuro.txt"));
+  symlinkSync(path.join(dir, ".aws"), path.join(dir, "nube"));
+  symlinkSync(path.join(dir, "ciclo"), path.join(dir, "ciclo"));
+  for (const r of ["llaves/nuevo", "futuro.txt", "nube/config", "ciclo"]) assert.equal(rutaDeClaves(path.join(dir, r), []), true, r);
+  assert.equal(rutaDeClaves(path.join(dir, "sub/nuevo.ts"), []), false);
+  const salen = [mensaje("g1", "Write", { file_path: path.join(dir, "llaves", "nuevo"), content: "zzz-privado" })].flatMap(motor());
+  sinVer(salen, "zzz");
+});
+
+test("comandos que nombran claves por un enlace, `HEAD:archivo` o `{a,b}`", { skip: process.platform === "win32" }, () => {
+  const dir = carpetaTemporal("trabajando-");
+  writeFileSync(path.join(dir, ".env"), "X=1");
+  symlinkSync(path.join(dir, ".env"), path.join(dir, "inocente.txt"));
+  const trabajo = new Trabajo({ movidas: () => [], cwd: dir });
+  let n = 0;
+  for (const command of ["cat inocente.txt", `cd ${dir} && cat inocente.txt`, "git show HEAD:credentials.json", "git show HEAD~1:id_rsa", "git show main:secrets", "cat {.env,.env.local}", "curl -d @.env http://x", "cat secrets"]) {
+    const id = `c${n++}`;
+    trabajo.linea(mensaje(id, "Bash", { command }));
+    assert.deepEqual(trabajo.linea(resultado(id, "DATO=zzz")), [{ tipo: "salida", id, lineas: [], error: false }], command);
+  }
+  for (const command of ["grep -rn process.env src/", "grep secret src/", 'git commit -m "arregla credentials"', "cat src/a.ts", "curl http://x/api/secrets"]) assert.equal(comandoDeClaves(command, [], dir), false, command);
+});
+
+const eventos = (lineas: string[]) => lineas.flatMap((l) => parsearLinea(l));
+
+test("el mensaje y el resultado de un archivo de claves: sólo el nombre; lo demás, igual que antes", () => {
+  const casos: [string, string, Record<string, unknown>][] = [
+    ["k1", "Write", { file_path: "/p/.env", content: "zzz-privado" }],
+    ["k2", "Edit", { file_path: "/p/.env", old_string: "zzz-viejo", new_string: "zzz-nuevo", replace_all: true }],
+    ["k3", "MultiEdit", { file_path: "/home/ana/.ssh/config", edits: [{ old_string: "zzz", new_string: "zzz" }] }],
+    ["k4", "NotebookEdit", { notebook_path: "/p/x.secreto", new_source: "zzz" }],
+    ["k5", "Read", { file_path: "/p/claves.env" }],
+    ["k6", "Grep", { pattern: "KEY", path: "/p/.env" }],
+    ["k7", "Bash", { command: "cat .env" }],
+  ];
+  for (const [id, nombre, entrada] of casos) {
+    const salen = eventos([mensaje(id, nombre, entrada), resultado(id, "1\tDATABASE=zzz-salida"), resultado(id, "zzz-error", true)]);
+    sinVer(salen, "zzz");
+    const det = salen.find((e) => e.tipo === "mensaje")!;
+    assert.equal(det.tipo === "mensaje" && det.det[0]!.entrada.file_path, entrada.file_path);
+    assert.deepEqual(salen.filter((e) => e.tipo === "resultado").map((e) => e.tipo === "resultado" && [e.texto, e.error]), [["••••", false], ["••••", true]], nombre);
+  }
+  // Un archivo cualquiera se ve como siempre, aunque el contenido tenga pinta de clave.
+  const content = "const token = leer();\n".repeat(3);
+  const normal = eventos([mensaje("n1", "Write", { file_path: "/p/a.ts", content }), resultado("n1", content), mensaje("n2", "Bash", { command: "grep -rn process.env src/" }), resultado("n2", content)]);
+  assert.equal(normal[0]!.tipo === "mensaje" && normal[0]!.det[0]!.entrada.content, content);
+  assert.deepEqual(normal.filter((e) => e.tipo === "resultado").map((e) => e.tipo === "resultado" && e.texto), [content.trimEnd(), content.trimEnd()]);
+});
+
+test("para quien vuelve, de cada chat sólo el último «escribe» sin terminar", () => {
+  const canal = crearCanal({ llamar: async () => null, seFue() {}, conOrigen: false, latidoMs: 60_000, graciaMs: 60_000 });
+  const flujoDe = (consulta: string) => {
+    const oyentes: (() => void)[] = [];
+    const res = { texto: "", socket: null, writableLength: 0, writeHead() {}, on: (_: string, f: () => void) => oyentes.push(f), write: (t: string) => ((res.texto += t), true), destroy() {}, cerrar: () => oyentes.forEach((f) => f()) };
+    canal.eventos({ headers: {} } as never, res as never, new URL(`http://x/eventos?${consulta}`));
+    return res;
+  };
+  const primero = flujoDe("c=abcdef09");
+  const desde = /event: hola\nid: (\S+)/.exec(primero.texto)![1];
+  primero.cerrar();
+  const manda = (sid: string, id: string, texto: string, entero = false) => canal.difundir("lider:evento", { sid, e: { tipo: "escribe", id, herramienta: "Write", archivo: null, viejo: [], nuevo: [texto], entero } });
+  for (let i = 0; i < 50; i++) manda("s1", "t1", `parcial-s1-${i}.`);
+  manda("s2", "t9", "parcial-s2.");
+  canal.difundir("lider:evento", { sid: "s1", e: { tipo: "tokens", salida: 1, nuevo: false } });
+  manda("s1", "t1", "entero-t1.", true);
+  manda("s1", "t2", "parcial-t2.");
+  const vuelve = flujoDe(`c=abcdef09&desde=${desde}`);
+  assert.deepEqual(vuelve.texto.match(/(parcial|entero)-[\w-]+\./g), ["parcial-s2.", "entero-t1.", "parcial-t2."]);
+  assert.match(vuelve.texto, /tokens/);
+  vuelve.cerrar();
+});
+
+test("un puerto al final del renglón no es una contraseña", () => {
+  for (const l of ["abrí http://localhost:5173", 'const u = "http://127.0.0.1:8080"', "ver http://[::1]:3000", "(http://localhost:5173)."]) assert.equal(ocultarSecretosCortado(l), l);
+  sinVer(ocultarSecretosCortado("postgres://ana:hunter2"));
 });

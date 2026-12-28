@@ -850,7 +850,26 @@ export type Det = {
   resultado?: { texto: string; error: boolean; imagenes?: Imagen[]; ts?: string | null; chat?: EstadoPregunta } | null;
 };
 
-/** Un `tool_use` → nombre y entrada con los textos recortados (como `pa --hilo`). */
+/**
+ * ¿Esa llamada escribe o lee un archivo de claves? La regla es `herramientaDeClaves` (claves-herramienta.ts) y la enchufa
+ * trabajo-stream.ts: este archivo lo carga también `privado/`, que no puede importar de `cli/`.
+ */
+let esDeClaves: (nombre: string, entrada: Record<string, unknown>) => boolean = () => false;
+export function reglaDeClaves(regla: typeof esDeClaves): void {
+  esDeClaves = regla;
+}
+/** Las llamadas que dieron que sí: de su resultado no sale nada. Va por delante de él, en el stream y en el transcript. */
+const idsDeClaves = new Set<string>();
+const IDS_DE_CLAVES_MAX = 5000;
+/** También la enchufa trabajo-stream.ts, que sabe la carpeta del líder (un comando con un enlace relativo). */
+export function marcarDeClaves(id: string): void {
+  idsDeClaves.add(id);
+  if (idsDeClaves.size > IDS_DE_CLAVES_MAX) idsDeClaves.delete(idsDeClaves.values().next().value!);
+}
+/** Los campos de una entrada que llevan el contenido del archivo. */
+const CONTENIDO = new Set(["content", "old_string", "new_string", "new_source", "edits"]);
+
+/** Un `tool_use` → nombre y entrada con los textos recortados (como `pa --hilo`). De un archivo de claves, sin contenido. */
 export function detDe(b: any): Det {
   const entrada: Record<string, unknown> = {};
   let cortado = false;
@@ -865,7 +884,12 @@ export function detDe(b: any): Det {
   };
   const inp = b?.input && typeof b.input === "object" && !Array.isArray(b.input) ? b.input : {};
   // Una pregunta va entera: es conversación, y su texto es la clave con la que se encuentra su respuesta.
-  for (const [k, v] of Object.entries(inp)) entrada[k] = b?.name === HERRAMIENTA_PREGUNTAS ? v : recorta(v);
+  const secreto = esDeClaves(String(b?.name ?? "?"), inp);
+  if (secreto && str(b.id)) marcarDeClaves(b.id);
+  for (const [k, v] of Object.entries(inp)) {
+    if (secreto && CONTENIDO.has(k)) continue;
+    entrada[k] = b?.name === HERRAMIENTA_PREGUNTAS ? v : recorta(v);
+  }
   return { nombre: String(b?.name ?? "?"), entrada, ...(cortado ? { cortado } : {}), id: str(b?.id) };
 }
 
@@ -900,6 +924,7 @@ function resultadosDe(c: unknown): { id: string; texto: string; error: boolean; 
   return c
     .filter((b: any) => b?.type === "tool_result" && typeof b.tool_use_id === "string")
     .map((b: any) => {
+      if (idsDeClaves.has(b.tool_use_id)) return { id: b.tool_use_id, texto: "••••", error: b.is_error === true };
       const imagenes = imagenesDeContenido(b.content).filter((i) => i.datos.length <= BASE64_MAX).slice(0, IMAGENES_RESULTADO);
       return { id: b.tool_use_id, texto: colaDe(b.content), error: b.is_error === true, ...(imagenes.length ? { imagenes } : {}) };
     });
