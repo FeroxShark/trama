@@ -160,6 +160,7 @@ async function abrirApp({ idioma = "es", tam = "1514 842", escala = "1.25", esce
         preg: document.querySelector(".lt-dec-preg")?.textContent?.trim() ?? "",
         ops: document.querySelectorAll(".lt-dec-op").length,
         medallon: !!document.querySelector(".lt-medallon"),
+        cortado: [...document.querySelectorAll(".lt-post-tit")].some((x) => x.scrollWidth > x.clientWidth + 1),
         logoOp: document.querySelector(".caja .mm-logo") ? getComputedStyle(document.querySelector(".caja .mm-logo")).opacity : null,
       };
     });
@@ -251,7 +252,7 @@ async function correrVista({ idioma, celu, grabarGif = false }) {
     ok(cajas.size === 1, `${tag}: la caja no se movió ni un píxel (${[...cajas].join(" | ")})`);
     ok(alFondoSiempre, `${tag}: el chat pegado al final siguió al final`);
     const esperadoListo = idioma === "es" ? "Listo, ya está todo" : "All done";
-    ok(fin.estado === "termino" && fin.medallon && fin.titulo === esperadoListo, `${tag}: terminó con tilde y «${fin.titulo}»`);
+    ok(fin.estado === "termino" && fin.medallon && fin.titulo === esperadoListo && !fin.cortado, `${tag}: terminó con tilde y «${fin.titulo}»`);
     ok(fin.hechos.length === (celu ? 2 : 3), `${tag}: muestra ${fin.hechos.length} hechos de la lista (${fin.hechos.join(" / ")})`);
     ok(fin.logoOp === "1", `${tag}: el logo volvió a la caja`);
     const tope = celu ? 112 : 170;
@@ -292,7 +293,7 @@ async function correrVista({ idioma, celu, grabarGif = false }) {
     await espera(350);
     const sig = await a.medir();
     const esperadoSigue = idioma === "es" ? "Falta 1, sigo solo" : "1 left, on my own";
-    ok(sig.titulo === esperadoSigue && sig.escena <= tope, `${tag}: sigue solo «${sig.titulo}» (${sig.escena} px, sub: «${sig.sub}»)`);
+    ok(sig.titulo === esperadoSigue && !sig.cortado && sig.escena <= tope, `${tag}: sigue solo «${sig.titulo}» (${sig.escena} px, sub: «${sig.sub}»)`);
     await a.foto(`${tag}-sigue`);
 
     // 5. Momento 4: Terminó y necesita tu respuesta (pregunta en texto, sin botones inventados).
@@ -302,7 +303,7 @@ async function correrVista({ idioma, celu, grabarGif = false }) {
     await espera(350);
     const nec = await a.medir();
     const esperadoNec = idioma === "es" ? "Necesita tu respuesta" : "Needs your reply";
-    ok(nec.titulo === esperadoNec && /publico/i.test(nec.preg) && nec.ops === 0 && nec.escena <= tope, `${tag}: necesita respuesta «${nec.titulo}» (${nec.ops} botones, ${nec.escena} px)`);
+    ok(nec.titulo === esperadoNec && !nec.cortado && /publico/i.test(nec.preg) && nec.ops === 0 && nec.escena <= tope, `${tag}: necesita respuesta «${nec.titulo}» (${nec.ops} botones, ${nec.escena} px)`);
     await a.foto(`${tag}-necesita`);
 
     // 6. Entrar a un chat ya trabajando (sin volar desde la caja) + sin foco quieto + reducir movimiento.
@@ -334,7 +335,10 @@ async function correrVista({ idioma, celu, grabarGif = false }) {
       // Sin foco: ninguna animación infinita corriendo.
       await a.cdp("Emulation.setFocusEmulationEnabled", { enabled: false });
       // Sin ventana a la vista, apagar el foco emulado no dispara `blur`: se manda el que mandaría el sistema.
-      await a.en(() => window.dispatchEvent(new Event("blur")));
+      await a.en(() => {
+        document.hasFocus = () => false;
+        window.dispatchEvent(new Event("blur"));
+      });
       await espera(300);
       const sinFoco = await a.en(() => ({
         marca: document.documentElement.hasAttribute("data-sin-foco"),
@@ -342,6 +346,10 @@ async function correrVista({ idioma, celu, grabarGif = false }) {
       }));
       ok(sinFoco.marca && sinFoco.corren === 0, `${tag}: sin foco no corre ninguna animación infinita (${JSON.stringify(sinFoco)})`);
       await a.cdp("Emulation.setFocusEmulationEnabled", { enabled: true });
+      await a.en(() => {
+        delete document.hasFocus;
+        window.dispatchEvent(new Event("focus"));
+      });
 
       // Reducir movimiento: nada animado.
       await a.quieto(true);

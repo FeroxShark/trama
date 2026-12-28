@@ -691,7 +691,6 @@ function Titulo({ d, plegado }: { d: Trabajando; plegado: boolean }) {
   const I = ICONO_ESTADO[d.estado];
   const cuentaTareas = d.tareas && d.tareas.total > 0 ? t("trabaja.tareas", { hechas: d.tareas.hechas, total: d.tareas.total }) : null;
   const baseQue = d.estado === "termino" ? hechosDe(d, 1)[0] ?? null : d.estado === "esperando" ? (juntar(d.renglones) || d.que) : d.que;
-  const que = [cuentaTareas, baseQue].filter(Boolean).join(" · ") || null;
   return (
     <div className="lt-t" data-estado={d.estado}>
       {plegado ? d.estado === "sigue" ? <IconoSigue className="lt-ic" size={16} /> : <I className="lt-ic" strokeWidth={2} aria-hidden="true" /> : null}
@@ -704,7 +703,21 @@ function Titulo({ d, plegado }: { d: Trabajando; plegado: boolean }) {
             ))
           : verbo}
       </b>
-      {que ? <span className="lt-que">{que}</span> : null}
+      {cuentaTareas || baseQue ? (
+        <span className="lt-que">
+          {cuentaTareas ? (
+            <>
+              {/* En una columna angosta la cuenta va corta, para que no se la coman los puntos suspensivos. */}
+              <span className="lt-n-largo">{cuentaTareas}</span>
+              <span className="lt-n-corto">
+                {d.tareas!.hechas}/{d.tareas!.total}
+              </span>
+              {baseQue ? " · " : null}
+            </>
+          ) : null}
+          {baseQue}
+        </span>
+      ) : null}
     </div>
   );
 }

@@ -57,6 +57,24 @@
   min-width: 0;
   flex: 1;
   grid-template-columns: minmax(0, 1fr);
+  container: lt-tit / inline-size;
+}
+.lt-n-corto {
+  display: none;
+}
+/* Con «Ver más» y «Detalle» en una columna angosta no queda lugar: antes nada que un número cortado. */
+@container lt-tit (max-width: 10rem) {
+  .lt:not([data-plegada]) .lt-que {
+    display: none;
+  }
+}
+@container lt-tit (max-width: 18rem) {
+  .lt-n-largo {
+    display: none;
+  }
+  .lt-n-corto {
+    display: inline;
+  }
 }
 .lt-tit > .lt-sw {
   min-width: 0;
@@ -969,6 +987,7 @@ div.lt-pieza > .lt-como > span {
   flex: 1;
   flex-direction: column;
   gap: var(--esp-1-5);
+  container: lt-post / inline-size;
 }
 .lt-post-top {
   display: flex;
@@ -1034,6 +1053,18 @@ div.lt-pieza > .lt-como > span {
 }
 :root[data-tema="claro"] .lt-pill[data-k="ok"] {
   color: var(--texto-1);
+}
+/* La columna del chat puede ser angosta también en la PC (con el flujo al lado): el título va entero y la pastilla sobra. */
+@container lt-post (max-width: 24rem) {
+  .lt-post-tit,
+  .lt-post-tit-ok {
+    overflow: visible;
+    font-size: var(--letra-6);
+    white-space: normal;
+  }
+  .lt-pill {
+    display: none;
+  }
 }
 .lt-post-sub {
   overflow: hidden;
