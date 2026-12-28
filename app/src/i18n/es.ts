@@ -6494,7 +6494,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "recorrido.subiendo": "Esperá a que termine de subir el adjunto.",
   "recorrido.boton": "Lo que pasó · {n}",
   "recorrido.botonAria": "Lo que pasó: {n} sin ver",
-  "recorrido.tarjeta.una": "Pasó algo.",
+  "recorrido.tarjeta.una": "Hay una novedad.",
   "recorrido.tarjeta.varias": "Pasaron {n} cosas.",
   "recorrido.tarjeta.en": "En {quienes}.",
   "recorrido.tarjeta.ver": "Ver",

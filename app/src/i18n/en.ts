@@ -6508,7 +6508,7 @@ export const en = {
   "recorrido.subiendo": "Wait until the attachment finishes uploading.",
   "recorrido.boton": "What happened · {n}",
   "recorrido.botonAria": "What happened: {n} unseen",
-  "recorrido.tarjeta.una": "Something happened.",
+  "recorrido.tarjeta.una": "There is something new.",
   "recorrido.tarjeta.varias": "{n} things happened.",
   "recorrido.tarjeta.en": "In {quienes}.",
   "recorrido.tarjeta.ver": "View",
