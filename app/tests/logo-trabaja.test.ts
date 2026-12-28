@@ -16,6 +16,7 @@ import {
   filasDe,
   hayMas,
   MINIMO_MS,
+  pasoPalabra,
   mmss,
   olvidarAnterior,
   piezas,
@@ -44,7 +45,7 @@ test("cola: una escena que ya cumplió el mínimo se cambia en el acto y la ante
   assert.equal(olvidarAnterior(c).anterior, null);
 });
 
-test("cola: antes de los 400 ms espera, se queda con la última y saltea las del medio", () => {
+test("cola: antes del mínimo espera, se queda con la última y saltea las del medio", () => {
   let c = colaInicial(datos("pensando"), 0);
   c = recibir(c, datos("leyendo"), 100);
   c = recibir(c, datos("escribiendo"), 250);
@@ -58,7 +59,7 @@ test("cola: antes de los 400 ms espera, se queda con la última y saltea las del
   assert.equal(falta(c, MINIMO_MS), null);
 });
 
-test("cola: diez estados en 2 segundos nunca muestran una escena menos de 400 ms y terminan en el último", () => {
+test("cola: diez estados en 2 segundos nunca muestran una escena menos del mínimo y terminan en el último", () => {
   const estados: EstadoTrabajo[] = ["pensando", "leyendo", "escribiendo", "corriendo", "buscando", "mirando", "delegando", "pensando", "leyendo", "esperando"];
   let c: Cola = colaInicial(datos("pensando", "k0"), 0);
   const entradas = [0];
@@ -203,4 +204,13 @@ test("el reloj, los hilos y los rayos", () => {
   assert.deepEqual([ps[0], ps.at(-1), ps.length], [{ x: 0, y: 10 }, { x: 100, y: 60 }, 13]);
   assert.equal(RAYOS.length, 12);
   assert.ok(RAYOS.every((r) => r.startsWith("polygon(50% 50%, ")));
+});
+
+test("pulidos: la escena dura lo suficiente para leerse y las palabras largas no tardan más de 900 ms en aparecer", () => {
+  assert.equal(MINIMO_MS, 700);
+  assert.equal(pasoPalabra(3), 90);
+  assert.equal(pasoPalabra(10), 90);
+  assert.equal(pasoPalabra(45), 20);
+  assert.ok(pasoPalabra(200) * 200 <= 900);
+  assert.equal(pasoPalabra(0), 90);
 });

@@ -48,6 +48,7 @@ import {
   puntaDe,
   puntosDeCurva,
   ondaDeRayo,
+  pasoPalabra,
   RAYOS,
   recibir,
   renglonesQueEntran,
@@ -259,7 +260,7 @@ function dentro(n: HTMLElement, raiz: HTMLElement): Punto {
   return { x, y };
 }
 
-const CADA_LECTURA = 250;
+const CADA_LECTURA = 340;
 
 /** El plan del logo para la escena `d`, en px desde la esquina de `raiz`. */
 function planear(raiz: HTMLElement, escena: HTMLElement, cuerpo: HTMLElement, d: Trabajando, m: Medidas): Plan {
@@ -308,10 +309,11 @@ function Palabras({ texto, desde = 0 }: { texto: string; desde?: number }) {
   const ws = texto.match(/\S+\s*/g) ?? [];
   const ya = previas.current;
   useEffect(() => void (previas.current = ws.length));
+  const paso = `${pasoPalabra(ws.length - ya)}ms`;
   return (
     <>
       {ws.map((w, i) => (
-        <span key={i} className="lt-pal" style={conVar({ "--i": Math.max(0, i - ya) + desde })}>
+        <span key={i} className="lt-pal" style={conVar({ "--i": Math.max(0, i - ya) + desde, "--paso": paso })}>
           {w}
         </span>
       ))}
@@ -374,11 +376,12 @@ function Escrito({ texto }: { texto: string }) {
   const previas = useRef(0);
   const ya = previas.current;
   useEffect(() => void (previas.current = palabras.length));
+  const paso = `${pasoPalabra(palabras.length - ya)}ms`;
   return (
     <>
       {sangria}
       {palabras.map((p, i) => (
-        <span key={i} className="lt-tp" style={conVar({ "--i": Math.max(0, i - ya) })}>
+        <span key={i} className="lt-tp" style={conVar({ "--i": Math.max(0, i - ya), "--paso": paso })}>
           {p}
         </span>
       ))}
@@ -1209,6 +1212,13 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
     const [de, a] = ida ? puntas : puntas.reverse();
     if (de && a) setVuelo({ de, a, ms: ida ? VUELO_IDA_MS : VUELO_VUELTA_MS });
     else seguir();
+  }, [fase]);
+
+  // Al aterrizar, el logo de la caja lo acusa: crece un poco y vuelve.
+  const venia = useRef(fase);
+  useEffect(() => {
+    if (venia.current === "vuelve" && fase === "casa" && !quieto()) casa.current?.animate?.([{ transform: "scale(1)" }, { transform: "scale(1.18)", offset: 0.5 }, { transform: "scale(1)" }], { duration: 220 });
+    venia.current = fase;
   }, [fase]);
 
   // El logo de la caja se apaga mientras anda afuera (sólo opacidad: la caja no se mueve). Sin dependencias: si la caja lo redibujó, se vuelve a apagar.

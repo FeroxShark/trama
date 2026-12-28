@@ -3,9 +3,11 @@
 import type { EstadoTrabajo, RenglonTrabajo, Trabajando } from "./trabajando-tipos.ts";
 
 /** Cada escena está en pantalla al menos esto, aunque el motor cambie diez veces en dos segundos (ms). */
-export const MINIMO_MS = 400;
+export const MINIMO_MS = 700;
 /** Lo que tarda en irse la escena anterior (ms). */
 export const SALIDA_MS = 240;
+/** Cuánto separa una palabra de la siguiente al entrar (ms): 90, menos si son muchas; las `n` nunca tardan más de 900 en aparecer. */
+export const pasoPalabra = (n: number): number => Math.min(90, 900 / Math.max(1, n));
 
 // ---------- el tamaño del panel ----------
 

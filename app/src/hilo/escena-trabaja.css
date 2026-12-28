@@ -250,7 +250,7 @@ button.lt-quien-n:focus-visible {
   inset: 0;
 }
 .lt-sw {
-  animation: lt-entra 0.26s 0.05s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: lt-entra 0.26s 0.14s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .lt-sw[data-sale] {
   pointer-events: none;
@@ -260,6 +260,10 @@ button.lt-quien-n:focus-visible {
   from {
     opacity: 0;
     transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 @keyframes lt-sale {
@@ -271,12 +275,16 @@ button.lt-quien-n:focus-visible {
 .lt-pal {
   display: inline-block;
   white-space: pre-wrap;
-  animation: lt-pal 0.3s calc(var(--i) * 90ms) cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: lt-pal 0.3s calc(var(--i) * var(--paso, 90ms)) cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 @keyframes lt-pal {
   from {
     opacity: 0;
     transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -357,62 +365,80 @@ button.lt-quien-n:focus-visible {
   animation: lt-vuelta 5.76s steps(72) infinite;
 }
 .lt-logo[data-mov="lee"] .lt-giro {
-  animation: lt-barre 0.8s steps(10) infinite alternate;
+  animation: lt-barre 1.6s steps(5) infinite;
 }
 .lt-logo[data-mov="corre"] .lt-giro {
   animation: lt-vuelta 1.6s steps(20) infinite;
 }
 .lt-logo[data-mov="busca"] .lt-giro {
-  animation: lt-ronda 1.6s steps(5) infinite;
+  animation: lt-ronda 2s steps(5) infinite;
 }
 .lt-logo[data-mov="escribe"] .lt-giro {
-  animation: lt-teclea 0.48s steps(6) infinite alternate;
+  animation: lt-teclea 0.96s steps(3) infinite;
 }
 .lt-logo[data-mov="delega"] .lt-giro {
-  animation: lt-reparte 0.96s steps(6) infinite;
+  animation: lt-reparte 0.96s steps(3) infinite;
 }
 @keyframes lt-vuelta {
   to {
     transform: rotate(360deg);
   }
 }
+/* Cada gesto empieza y termina derecho: al pasar de uno a otro el logo no salta. */
 @keyframes lt-barre {
-  from {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+  25% {
     transform: translateX(-12%) rotate(-32deg);
   }
-  to {
+  75% {
     transform: translateX(12%) rotate(32deg);
   }
 }
 @keyframes lt-ronda {
   0%,
   100% {
+    transform: none;
+  }
+  20% {
     transform: translate(0, -16%);
   }
-  25% {
+  40% {
     transform: translate(16%, 0) rotate(20deg);
   }
-  50% {
+  60% {
     transform: translate(0, 16%);
   }
-  75% {
+  80% {
     transform: translate(-16%, 0) rotate(-20deg);
   }
 }
 @keyframes lt-teclea {
-  from {
+  0%,
+  50%,
+  100% {
+    transform: none;
+  }
+  25% {
     transform: translateY(-10%) rotate(-14deg);
   }
-  to {
+  75% {
     transform: translateY(10%) rotate(14deg);
   }
 }
 @keyframes lt-reparte {
   0%,
+  50%,
   100% {
+    transform: none;
+  }
+  25% {
     transform: scale(0.7);
   }
-  50% {
+  75% {
     transform: scale(1.18) rotate(30deg);
   }
 }
@@ -560,6 +586,10 @@ button.lt-quien-n:focus-visible {
     opacity: 0;
     transform: translateY(8px);
   }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 .lt-num {
   flex: none;
@@ -679,7 +709,7 @@ button.lt-quien-n:focus-visible {
 .lt-tp {
   display: inline-block;
   white-space: pre;
-  animation: lt-tp 0.15s calc(0.2s + var(--i) * 90ms) both;
+  animation: lt-tp 0.15s calc(0.62s + var(--i) * var(--paso, 90ms)) both;
 }
 @keyframes lt-tp {
   from {

@@ -169,7 +169,7 @@ async function probar(vista, combo) {
     for (const e of TRABAJA) {
       await a.poner(e);
       await a.hasta(e, (e) => document.querySelector(".lt").dataset.estado === e, e);
-      await espera(430);
+      await espera(730);
     }
     cuadros = await en(() => window.__cortar());
     const altos = unicos(cuadros.map((c) => c.escena));
@@ -182,7 +182,7 @@ async function probar(vista, combo) {
     let entraron = 0;
     for (let i = 0; i < 6; i++) {
       await en((i) => (window.__trabaja("leyendo", { clave: `r${i}` }), new Promise((r) => setTimeout(() => (window.__trabaja("pensando", { clave: `r${i}` }), r()), 37 * i))), i);
-      await espera(460);
+      await espera(760);
       entraron += await en(() => +(document.querySelector(".lt").dataset.estado === "pensando"));
     }
     ok(entraron === 6, `${q} con estados que cambian antes del mínimo, entra siempre el último (${entraron} de 6)`);
