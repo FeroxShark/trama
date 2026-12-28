@@ -3,7 +3,7 @@
 import type { EstadoTrabajo, RenglonTrabajo, Trabajando } from "./trabajando-tipos.ts";
 
 /** Cada escena está en pantalla al menos esto, aunque el motor cambie diez veces en dos segundos (ms). */
-export const MINIMO_MS = 700;
+export const MINIMO_MS = 900;
 /** Lo que tarda en irse la escena anterior (ms). */
 export const SALIDA_MS = 240;
 /** Cuánto separa una palabra de la siguiente al entrar (ms): 90, menos si son muchas; las `n` nunca tardan más de 900 en aparecer. */
@@ -61,10 +61,17 @@ export const colaInicial = (d: Trabajando, ahora: number): Cola => ({ visible: d
 
 const pasarA = (c: Cola, d: Trabajando, ahora: number): Cola => ({ visible: d, entro: ahora, pendiente: null, anterior: c.visible });
 
-/** Llegan datos nuevos. De la misma escena, entran en el acto; de otra, esperan a que la visible cumpla el mínimo. */
-export function recibir(c: Cola, d: Trabajando, ahora: number): Cola {
+/** «Te necesita», «terminó» o un error nuevo entran al instante, sin esperar al mínimo. */
+const esInmediato = (c: Cola, d: Trabajando): boolean =>
+  d.estado === "esperando" ||
+  d.estado === "termino" ||
+  (d.golpe?.tipo === "fallo" && d.golpe.id !== c.visible.golpe?.id) ||
+  d.renglones.some((r) => r.k === "mal");
+
+/** Llegan datos nuevos. De la misma escena, entran en el acto; «te necesita», «terminó», un error o con movimiento reducido también; de otra, esperan a que la visible cumpla el mínimo. */
+export function recibir(c: Cola, d: Trabajando, ahora: number, sinRetener = false): Cola {
   if (claveEscena(d) === claveEscena(c.visible)) return d === c.visible && !c.pendiente ? c : { ...c, visible: d, pendiente: null };
-  if (ahora - c.entro >= MINIMO_MS) return pasarA(c, d, ahora);
+  if (sinRetener || esInmediato(c, d) || ahora - c.entro >= MINIMO_MS) return pasarA(c, d, ahora);
   return { ...c, pendiente: d };
 }
 

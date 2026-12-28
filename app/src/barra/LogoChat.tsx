@@ -9,7 +9,8 @@ import { decir } from "../hilo/actividad-logica";
 import { t, type Clave } from "../i18n";
 import { fabricanteDe } from "../ui/marca-modelo";
 import type { Caliente } from "./calientes-logica";
-import { gestoDe, type Frase, type Gesto, type GestoChat } from "./gesto-logica";
+import { avanzarGesto, faltaGesto, gestoDe, recibirGesto, retencionInicial, type Frase, type Gesto, type GestoChat } from "./gesto-logica";
+import { MINIMO_MS } from "../hilo/logo-trabaja-logica";
 import { latir } from "./latido";
 import { resumenWorkers } from "./lista-logica";
 import "./logo-chat.css";
@@ -22,6 +23,7 @@ export const textoFrase = (f: Frase): string => ("clave" in f ? tx(f.clave, f.n 
 
 const SIN = () => {};
 const nada = () => null;
+const sinMovimiento = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** El gesto y la frase de un chat de la lista. Sólo escucha al chat si corre: de ahí llega lo que hace (y, al entrar, su foto `lider:foto`). */
 export function useGesto(c: Pick<Caliente, "lider" | "estado" | "workers">): GestoChat {
@@ -34,7 +36,18 @@ export function useGesto(c: Pick<Caliente, "lider" | "estado" | "workers">): Ges
   );
   const compactando = useCompactando(l.id) !== null;
   const ayudantes = corre ? resumenWorkers(c.workers, Math.floor(Date.now() / 1000)).corriendo + (l.subagentes ?? 0) : 0;
-  return useMemo(() => gestoDe({ estado: c.estado, hace, compactando, ayudantes }), [c.estado, hace, compactando, ayudantes]);
+  const crudo = useMemo(() => gestoDe({ estado: c.estado, hace, compactando, ayudantes }), [c.estado, hace, compactando, ayudantes]);
+  const [ret, setRet] = useState(() => retencionInicial(crudo, performance.now()));
+  useEffect(() => setRet((r) => recibirGesto(r, crudo, performance.now(), sinMovimiento())), [crudo]);
+  useEffect(() => {
+    if (!corre || sinMovimiento()) return;
+    const ms = faltaGesto(ret, performance.now());
+    if (ms === null) return;
+    const cumplido = ret.entro + MINIMO_MS;
+    const espera = window.setTimeout(() => setRet((r) => avanzarGesto(r, Math.max(performance.now(), cumplido))), ms);
+    return () => window.clearTimeout(espera);
+  }, [ret, corre]);
+  return corre ? ret.visible : crudo;
 }
 
 /** Lo que la fila agrega a su globo y a lo que lee el lector: la frase, o nada. */

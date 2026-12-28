@@ -76,7 +76,8 @@ export function pasoVivo(p: Paso, cwd: string, movidas: readonly string[] = clav
     }
     case "correr": {
       const secreto = comandoDeClaves(d.comando.t, movidas, cwd);
-      const comando = recortada(d.comando.t);
+      // Si el comando toca un archivo de claves, no viaja el cuerpo de un heredoc (sólo el primer renglón tapado).
+      const comando = recortada(secreto ? d.comando.t.split("\n", 1)[0]! : d.comando.t);
       const desc = d.descripcion ? recortada(d.descripcion) : "";
       const salida = !secreto && d.salida ? renglonesDeSalida(d.salida.t) : [];
       return {

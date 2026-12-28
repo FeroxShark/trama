@@ -3,6 +3,8 @@
 // dice lo de siempre. Las frases y los íconos salen de las mismas funciones que la escena de adentro del chat, así dicen lo mismo.
 import type { HaceLider } from "../datos/contrato.ts";
 import { dichoDe, iconoDe } from "../hilo/actividad-logica.ts";
+import { dichoDeAccion, queHaceComando } from "../hilo/comando-logica.ts";
+import { MINIMO_MS } from "../hilo/logo-trabaja-logica.ts";
 import { entradaDe } from "../hilo/trabajando.ts";
 import type { Dicho } from "../hilo/trabajando-tipos.ts";
 import type { EstadoCaliente } from "./calientes-logica.ts";
@@ -30,7 +32,17 @@ export function gestoDe(x: { estado: EstadoCaliente; hace: HaceLider | null; com
   if (h.que === "escribiendo") return { gesto: "escribe", frase: { clave: "lch.respondiendo" } };
   if (h.que !== "herramienta") return { gesto: "piensa", frase: { clave: "lch.pensando" } };
   const dicho = () => dichoDe(h.nombre, entradaDe(h, undefined));
-  switch (iconoDe(h)) {
+  const icono = iconoDe(h);
+  if ((h.nombre === "Bash" || h.nombre === "PowerShell") && icono !== "esperar") {
+    const r = queHaceComando(h.detalle ?? "");
+    const f = dichoDeAccion(r, dicho());
+    if (r.que === "delega") return reparte(x.ayudantes, f);
+    if (r.que === "escribe") return { gesto: "escribe", frase: f };
+    if (r.que === "lee") return { gesto: "lee", frase: f };
+    if (r.que === "busca") return { gesto: "busca", frase: f };
+    return { gesto: "corre", frase: f };
+  }
+  switch (icono) {
     case "editar":
     case "escribir":
       return { gesto: "escribe", frase: dicho() };
@@ -52,3 +64,20 @@ export function gestoDe(x: { estado: EstadoCaliente; hace: HaceLider | null; com
       return { gesto: "corre", frase: dicho() };
   }
 }
+
+/** Retención mínima de un gesto en la lista de chats: igual que la escena (`MINIMO_MS`), nunca arma fila ni retiene al dejar de correr. */
+export type RetencionGesto = { visible: GestoChat; entro: number; pendiente: GestoChat | null };
+
+export const retencionInicial = (g: GestoChat, ahora: number): RetencionGesto => ({ visible: g, entro: ahora, pendiente: null });
+
+export function recibirGesto(r: RetencionGesto, g: GestoChat, ahora: number, sinRetener = false): RetencionGesto {
+  if (g.gesto === r.visible.gesto) return g === r.visible && !r.pendiente ? r : { ...r, visible: g, pendiente: null };
+  // Dejar de correr (`quieto`), arrancar desde quieto o con movimiento reducido: entra al instante.
+  if (sinRetener || g.gesto === "quieto" || r.visible.gesto === "quieto" || ahora - r.entro >= MINIMO_MS) return { visible: g, entro: ahora, pendiente: null };
+  return { ...r, pendiente: g };
+}
+
+export const faltaGesto = (r: RetencionGesto, ahora: number): number | null => (r.pendiente ? Math.max(0, MINIMO_MS - (ahora - r.entro)) : null);
+
+export const avanzarGesto = (r: RetencionGesto, ahora: number): RetencionGesto =>
+  r.pendiente && ahora - r.entro >= MINIMO_MS ? { visible: r.pendiente, entro: ahora, pendiente: null } : r;

@@ -1501,15 +1501,16 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
 
   // El mínimo en pantalla se cuenta desde que la escena se dibujó, no desde que se pidió.
   useLayoutEffect(() => void (cola.entro = performance.now()), [clave]);
-  useEffect(() => setCola((c) => recibir(c, datos, performance.now())), [datos]);
+  useEffect(() => setCola((c) => recibir(c, datos, performance.now(), quieta)), [datos, quieta]);
   useEffect(() => {
+    if (quieta) return;
     const ms = falta(cola, performance.now());
     if (ms === null) return;
     // Un timer corta los decimales y puede sonar un instante antes del mínimo: vale como cumplido, o la escena nueva no entraría nunca.
     const cumplido = cola.entro + MINIMO_MS;
     const espera = window.setTimeout(() => setCola((c) => avanzar(c, Math.max(performance.now(), cumplido))), ms);
     return () => window.clearTimeout(espera);
-  }, [cola]);
+  }, [cola, quieta]);
   useEffect(() => {
     if (!cola.anterior) return;
     const espera = window.setTimeout(() => setCola(olvidarAnterior), quieto() ? 0 : SALIDA_MS);

@@ -60,7 +60,7 @@ test("cola: antes del mínimo espera, se queda con la última y saltea las del m
 });
 
 test("cola: diez estados en 2 segundos nunca muestran una escena menos del mínimo y terminan en el último", () => {
-  const estados: EstadoTrabajo[] = ["pensando", "leyendo", "escribiendo", "corriendo", "buscando", "mirando", "delegando", "pensando", "leyendo", "esperando"];
+  const estados: EstadoTrabajo[] = ["pensando", "leyendo", "escribiendo", "corriendo", "buscando", "mirando", "delegando", "pensando", "leyendo", "corriendo"];
   let c: Cola = colaInicial(datos("pensando", "k0"), 0);
   const entradas = [0];
   const paso = (t: number, d?: Trabajando) => {
@@ -76,6 +76,18 @@ test("cola: diez estados en 2 segundos nunca muestran una escena menos del míni
   assert.equal(c.visible.clave, "k10");
   assert.ok(entradas.length < estados.length, "se saltean las del medio");
   entradas.slice(1).forEach((t, i) => assert.ok(t - entradas[i]! >= MINIMO_MS, `${t - entradas[i]!} ms`));
+});
+
+test("cola: «te necesita», «terminó», un error nuevo y movimiento reducido entran al instante", () => {
+  const c0 = colaInicial(datos("leyendo", "k0"), 0);
+  assert.equal(recibir(c0, datos("esperando", "e1"), 50).visible.estado, "esperando");
+  assert.equal(recibir(c0, datos("termino", "t1"), 50).visible.estado, "termino");
+  const fallo = datos("pensando", "p1", { golpe: { id: "g1", tipo: "fallo", prueba: true, que: { c: "pruebas" } } });
+  assert.equal(recibir(c0, fallo, 50).visible.clave, "p1");
+  const salidaMal = datos("corriendo", "c1", { renglones: [{ k: "mal", texto: "error" }] });
+  assert.equal(recibir(c0, salidaMal, 50).visible.clave, "c1");
+  // Con movimiento reducido no se retiene nada.
+  assert.equal(recibir(c0, datos("escribiendo", "w1"), 50, true).visible.estado, "escribiendo");
 });
 
 test("cola: más datos de la misma escena entran en el acto; si vuelve la visible, lo pendiente se descarta", () => {
@@ -207,7 +219,7 @@ test("el reloj, los hilos y los rayos", () => {
 });
 
 test("pulidos: la escena dura lo suficiente para leerse y las palabras largas no tardan más de 900 ms en aparecer", () => {
-  assert.equal(MINIMO_MS, 700);
+  assert.equal(MINIMO_MS, 900);
   assert.equal(pasoPalabra(3), 90);
   assert.equal(pasoPalabra(10), 90);
   assert.equal(pasoPalabra(45), 20);

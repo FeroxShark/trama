@@ -5,7 +5,9 @@ import type { EsperaLider, Hilo, HaceLider, Herramienta, Mensaje, Pregunta, Sigu
 import { terminoTodo } from "../../electron/espera.ts";
 import { pideRespuesta, textoDePedido } from "../../electron/sin-contestar.ts";
 import type { EventoTrabajo as DelMotor } from "../../electron/trabajo-tipos.ts";
+import { esEspera } from "./accion-tipo.ts";
 import { clasificarPedido, delegaPa, dichoDe, dominio, iconoDe, limpiarComando, nombreArchivo, ocultarSecretos, recortarDetalle } from "./actividad-logica.ts";
+import { dichoDeAccion, esArchivoDeClaves, queHaceComando, taparRenglones } from "./comando-logica.ts";
 import type { PasoVivo } from "../../electron/worker-vivo-tipos.ts";
 import type { TareaFondo } from "./fondo-logica.ts";
 import type { Techo } from "./techo-logica.ts";
@@ -305,13 +307,56 @@ export function entradaDe(hace: Extract<HaceLider, { que: "herramienta" }>, esta
   return { ...(d ? { [clave]: d } : {}), ...(desc ? { description: desc } : {}) };
 }
 
+/** Escena de un comando `Bash` / `PowerShell` según lo que hace de verdad (`comando-logica.ts`). */
+function escenaDeComando(cmd: string, esta: Herramienta | undefined, d: DatosTrabajando, dichoBase: ReturnType<typeof dichoDe>): Escena {
+  const r = queHaceComando(cmd);
+  const dicho = dichoDeAccion(r, dichoBase);
+  const archivo = r.archivo ? corto(nombreArchivo(r.archivo)) : null;
+  const idBase = esta?.id ?? "";
+  switch (r.que) {
+    case "delega":
+      return escena("delegando", corto(r.dato ?? ""), { dicho, ...(idBase ? { id: idBase } : {}) });
+    case "escribe": {
+      const secreto = esArchivoDeClaves(r.archivo) || esta?.resultado?.texto === "••••";
+      const renglones: RenglonTrabajo[] = !secreto && r.renglones.length ? taparRenglones(r.renglones).map((t) => ({ k: "mas", texto: t })) : [];
+      const cambia = !secreto && r.renglones.length > 0 && r.renglones.length < TOPE_RENGLONES ? r.renglones.length : null;
+      return escena("escribiendo", archivo, { id: idBase || (archivo ?? ""), dicho, renglones, cambia });
+    }
+    case "lee": {
+      const secreto = esArchivoDeClaves(r.archivo) || esta?.resultado?.texto === "••••";
+      const sal = esta?.id ? d.memoria.salidas.find((x) => x.id === esta.id) : undefined;
+      const renglones: RenglonTrabajo[] = secreto
+        ? []
+        : sal
+          ? sal.error
+            ? []
+            : sal.lineas.slice(-TOPE_RENGLONES).map((l) => ({ k: "igual", texto: ocultarSecretos(l).slice(0, TOPE_LARGO) }))
+          : renglonesLeidos(esta);
+      return escena("leyendo", archivo, { id: idBase || (archivo ?? corto(limpiarComando(cmd)) ?? ""), dicho, renglones });
+    }
+    case "busca": {
+      const que = r.dato ? corto(r.dato) : archivo;
+      return escena("buscando", que, { id: idBase || (que ?? corto(limpiarComando(cmd)) ?? ""), dicho });
+    }
+    default: {
+      const cmdCorto = cmd ? corto(limpiarComando(cmd)) : null;
+      return escena("corriendo", cmdCorto, { dicho, ...loQueDejo(esta, d.memoria) });
+    }
+  }
+}
+
 function deLaHerramienta(hace: Extract<HaceLider, { que: "herramienta" }>, d: DatosTrabajando): Escena {
   const ultima = d.pasos.at(-1);
   const esta = esLaDeAhora(ultima, hace) ? ultima : undefined;
   const { nombre, detalle } = hace;
   const archivo = detalle ? corto(nombreArchivo(detalle)) : null;
   const dicho = dichoDe(nombre, entradaDe(hace, esta));
-  switch (iconoDe(hace)) {
+  const icono = iconoDe(hace);
+  if (COMANDOS.has(nombre) && icono !== "esperar") {
+    const cmd = texto(esta?.entrada.command) || (detalle ?? "");
+    return escenaDeComando(cmd, esta, d, dicho);
+  }
+  switch (icono) {
     case "editar":
     case "escribir": {
       const e = d.memoria.escribe;
@@ -494,12 +539,15 @@ export function armarTrabajando(d: DatosTrabajando): Trabajando | null {
     x = escena("pensando", null, { renglones: [{ k: "salida", texto: ocultarSecretos(d.pensando.trim()).slice(-TOPE_LARGO) }], id: "piensa" });
   } else {
     const ultima = d.pasos.at(-1);
-    // Un Read dura un instante: el archivo o la imagen recién leídos siguen a la vista mientras el modelo los piensa.
+    // Un Read o un comando de leer, buscar o escribir dura un instante: sigue a la vista mientras el modelo lo piensa.
+    const cmdUlt = ultima && COMANDOS.has(ultima.nombre) && ultima.resultado && !ultima.resultado.error ? texto(ultima.entrada.command) : "";
+    const accUlt = cmdUlt && !esEspera(ultima!.nombre, cmdUlt) ? queHaceComando(cmdUlt) : null;
     const ruta = ultima?.nombre === "Read" && ultima.resultado && !ultima.resultado.error ? texto(ultima.entrada.file_path) : "";
     const f = (ruta && corto(nombreArchivo(ruta))) || "";
     const leidos = ruta && !ES_IMAGEN.test(ruta) ? renglonesLeidos(ultima) : [];
     if (ES_IMAGEN.test(ruta)) x = escena("mirando", f, { imagen: ruta, dicho: { c: "mirar", v: { f } } });
     else if (leidos.length) x = escena("leyendo", f, { renglones: leidos, dicho: dichoDe("Read", ultima!.entrada) });
+    else if (accUlt && (accUlt.que === "lee" || accUlt.que === "busca" || accUlt.que === "escribe")) x = escenaDeComando(cmdUlt, ultima, d, dichoDe(ultima!.nombre, ultima!.entrada));
     else x = escena("pensando", null, { recien: loUltimo(d.pasos), id: "" });
   }
   const { id, ...resto } = x;
