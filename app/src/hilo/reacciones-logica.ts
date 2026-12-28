@@ -91,6 +91,9 @@ export function esPrueba(comando: string): boolean {
   return ts.length > 0 && resultadoConfiable(comando) && ts.every((t) => esCorredor(t.texto));
 }
 
+/** Cuántas de las órdenes del comando son corredores de pruebas, haya o no otras cosas alrededor (con un heredoc no se sabe: 0). */
+export const correPruebas = (comando: string): number => (comando.includes("<<") ? 0 : principales(tramos(comando)).filter((t) => esCorredor(t.texto)).length);
+
 // ---------- falló y después salió ----------
 
 export type PasoHecho = { id?: string | null; nombre: string; entrada: Record<string, unknown>; resultado?: { texto: string; error?: boolean } | null };
@@ -99,7 +102,7 @@ export type Golpes = { abiertos: readonly { k: string; golpe: Golpe }[]; pasa: G
 export const SIN_GOLPES: Golpes = { abiertos: [], pasa: null, vistos: [] };
 
 /** No falló: no lo dejaron correr, lo cortaron o se canceló porque falló otro. */
-const NO_ES_FALLA = /doesn't want to proceed|tool use was rejected|Request interrupted by user|Sibling tool call errored|Cancelled: parallel tool call/i;
+export const NO_ES_FALLA = /doesn't want to proceed|tool use was rejected|Request interrupted by user|Sibling tool call errored|Cancelled: parallel tool call/i;
 
 const COMANDOS = new Set(["Bash", "PowerShell"]);
 
