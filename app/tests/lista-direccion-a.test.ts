@@ -169,7 +169,7 @@ test("ListaGrupos: muestra tarjeta viva con árbol de workers, «Anteriores N» 
   assert.match(html, /class="gl-anteriores"/);
   assert.match(html, /class="gl-corte"[^>]*><span>Anteriores<\/span><span class="gl-corte-n">2<\/span>/);
   assert.match(html, /class="gl-resto"/);
-  assert.match(html, /class="gl-glifo" data-estado="listo"[^>]*>.*lucide-check/);
+  assert.match(html, /class="lch-marca gl-glifo" data-estado="listo"[^>]*>.*lucide-check/);
   assert.match(html, /class="cal-est" data-estado="listo">Terminó</);
 });
 

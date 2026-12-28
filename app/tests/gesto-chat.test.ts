@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { HaceLider } from "../src/datos/contrato.ts";
 import { gestoDe } from "../src/barra/gesto-logica.ts";
-import { cuadrosDeViaje } from "../src/barra/vuelo-logo.ts";
+import { cuadrosDeViaje } from "../src/barra/vuelo-logica.ts";
 
 const de = (hace: HaceLider | null, mas: Partial<Parameters<typeof gestoDe>[0]> = {}) => gestoDe({ estado: "corre", hace, compactando: false, ayudantes: 0, ...mas });
 const usa = (nombre: string, detalle: string) => de({ que: "herramienta", nombre, detalle });
