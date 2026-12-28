@@ -93,16 +93,19 @@ async function abrir() {
       }
       document.querySelector(".app").classList.remove("pointer-events-none"); // una captura no se toca
       const r1 = (n) => Math.round(n * 10) / 10;
-      // `leyendo`: dónde está el último mensaje. El borde de arriba del chat no sirve: lo de más arriba se mide recién al verse (`content-visibility`).
+      // `leyendo`: dónde está lo primero que se ve al empezar a grabar. Ni el borde del chat ni el último mensaje sirven: lo que está
+      // fuera de la vista se mide recién al verse (`content-visibility`) y corre a lo que viene después.
       window.__medir = () => {
         const alto = (s) => r1(document.querySelector(s)?.getBoundingClientRect().height ?? 0);
         const c = document.querySelector(".compo > .caja").getBoundingClientRect();
         const z = document.querySelector(".conv-zona");
-        return { escena: alto(".compo > .lt-panel"), techo: alto(".compo > .techo"), cola: alto(".compo > .band-marco"), caja: [c.left, c.top, c.width, c.height].map(r1).join(), alFondo: z.scrollHeight - z.scrollTop - z.clientHeight < 8, leyendo: r1([...z.querySelectorAll(".conv > .el")].at(-1).getBoundingClientRect().top) };
+        return { escena: alto(".compo > .lt-panel"), techo: alto(".compo > .techo"), cola: alto(".compo > .band-marco"), caja: [c.left, c.top, c.width, c.height].map(r1).join(), alFondo: z.scrollHeight - z.scrollTop - z.clientHeight < 8, leyendo: window.__visto ? r1(window.__visto.getBoundingClientRect().top) : null };
       };
       window.__grabar = () => {
         const cuadros = [];
         let sigue = true;
+        const z = document.querySelector(".conv-zona");
+        window.__visto = [...z.querySelectorAll(".conv > :is(.el, .yo)")].find((n) => n.getBoundingClientRect().top >= z.getBoundingClientRect().top);
         // Después de cada cuadro, no antes: el chat se acomoda (ResizeObserver) entre el requestAnimationFrame y la pintada.
         const { port1, port2 } = new MessageChannel();
         port1.onmessage = () => (cuadros.push(window.__medir()), sigue && requestAnimationFrame(() => port2.postMessage(0)));
@@ -239,7 +242,7 @@ async function probar(vista, combo) {
     await a.hasta("plegada", () => document.querySelector(".lt[data-plegada]") && !document.querySelector(".lt-cuerpo"));
     await a.asentado();
     cuadros = await en(() => window.__cortar());
-    ok(unicos(cuadros.map((c) => c.leyendo)).length === 1 && !cuadros.some((c) => c.alFondo), `${q} con el lector arriba, plegar no le mueve el chat (${unicos(cuadros.map((c) => `${c.leyendo}${c.alFondo ? " al final" : ""}`)).join(", ")})`);
+    ok(cuadros[0].leyendo !== null && unicos(cuadros.map((c) => c.leyendo)).length === 1 && !cuadros.some((c) => c.alFondo), `${q} con el lector arriba, plegar no le mueve el chat (${unicos(cuadros.map((c) => `${c.leyendo}${c.alFondo ? " al final" : ""}`)).join(", ")})`);
     ok(unicos([quieta, ...cuadros].map((c) => c.caja)).length === 1, `${q} plegar no mueve la caja`);
     const plegada = await en(() => {
       const b = document.querySelector("[data-lt-plegar]");
