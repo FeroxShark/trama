@@ -161,7 +161,64 @@ export type AutocompactConfig = { defecto: TopeCompactar; por_modelo: Record<str
 /** Un modelo y, si es de Claude, su esfuerzo. */
 export type Eleccion = { modelo: string; effort?: string };
 /** Modo líder conversacional + orquestador potente con revisión previa (`orquestacion` de modelos.json). */
-export type ConfigOrquestacion = { activo: boolean; modelo?: Eleccion; revision_previa?: boolean; preset_contexto?: PresetContextoOrq };
+export type ConfigOrquestacion = { activo: boolean; modelo?: Eleccion; revision_previa?: boolean; preset_contexto?: PresetContextoOrq } & OrquestacionEstilo;
+
+/**
+ * Cómo reparte el trabajo un líder (claves de `orquestacion`, todas opcionales; sin ninguna, lo de siempre). `modo`: la forma de Trama, la propia
+ * de la persona o ninguna. `estilo`, `cuando` (con `cuando_texto` si es «texto») y `ayudantes` (cuántos workers a la vez) sólo pesan en «trama».
+ */
+export const MODOS_ORQ = ["trama", "propia", "ninguna"] as const;
+export const ESTILOS_ORQ = ["solo", "equilibrado", "equipo"] as const;
+export const CUANDOS_ORQ = ["pedido", "grande", "siempre", "texto"] as const;
+export type ModoOrq = (typeof MODOS_ORQ)[number];
+export type EstiloOrq = (typeof ESTILOS_ORQ)[number];
+export type CuandoOrq = (typeof CUANDOS_ORQ)[number];
+export type OrquestacionEstilo = { modo?: ModoOrq; estilo?: EstiloOrq; cuando?: CuandoOrq; cuando_texto?: string; ayudantes?: number };
+export const CAMPOS_ORQ_ESTILO = ["modo", "estilo", "cuando", "cuando_texto", "ayudantes"] as const;
+export const CUANDO_TEXTO_MAX = 300;
+export const AYUDANTES_MIN = 1;
+export const AYUDANTES_MAX = 8;
+export const esModoOrq = (x: unknown): x is ModoOrq => (MODOS_ORQ as readonly unknown[]).includes(x);
+export const esEstiloOrq = (x: unknown): x is EstiloOrq => (ESTILOS_ORQ as readonly unknown[]).includes(x);
+export const esCuandoOrq = (x: unknown): x is CuandoOrq => (CUANDOS_ORQ as readonly unknown[]).includes(x);
+export const ayudantesValidos = (x: unknown): x is number => typeof x === "number" && Number.isInteger(x) && x >= AYUDANTES_MIN && x <= AYUDANTES_MAX;
+/** Una línea, sin `%` ni caracteres de control (en Windows puede pasar por cmd.exe), hasta `CUANDO_TEXTO_MAX` y con algo escrito. */
+export const cuandoTextoValido = (x: unknown): x is string => typeof x === "string" && x.trim() !== "" && x.length <= CUANDO_TEXTO_MAX && !/[%\p{Cc}\u2028\u2029]/u.test(x);
+
+/** Lo que vale cada estilo si no se dice otra cosa. */
+const DE_ESTILO: Record<EstiloOrq, { cuando: CuandoOrq; ayudantes: number }> = {
+  solo: { cuando: "pedido", ayudantes: 1 },
+  equilibrado: { cuando: "grande", ayudantes: 3 },
+  equipo: { cuando: "siempre", ayudantes: 5 },
+};
+
+/**
+ * Lo que rige de verdad: lo escrito y, para lo que falte o no valga, el default (el de `cuando` y `ayudantes` depende del estilo). La usan
+ * también la ventana («Volver a como venía»). «texto» sin texto válido cae al `cuando` del estilo.
+ */
+export function orquestacionEfectiva(cfg?: OrquestacionEstilo | null): Required<OrquestacionEstilo> {
+  const estilo = esEstiloOrq(cfg?.estilo) ? cfg.estilo : "equilibrado";
+  const texto = cuandoTextoValido(cfg?.cuando_texto) ? cfg.cuando_texto.trim() : "";
+  const cuando = esCuandoOrq(cfg?.cuando) && (cfg.cuando !== "texto" || texto) ? cfg.cuando : DE_ESTILO[estilo].cuando;
+  return {
+    modo: esModoOrq(cfg?.modo) ? cfg.modo : "trama",
+    estilo,
+    cuando,
+    cuando_texto: texto,
+    ayudantes: ayudantesValidos(cfg?.ayudantes) ? cfg.ayudantes : DE_ESTILO[estilo].ayudantes,
+  };
+}
+
+/** Las claves de estilo que valen de un objeto cualquiera; lo que no vale no está (así cae al default). */
+function estiloDe(o: Record<string, unknown>): OrquestacionEstilo {
+  return {
+    ...(esModoOrq(o.modo) ? { modo: o.modo } : {}),
+    ...(esEstiloOrq(o.estilo) ? { estilo: o.estilo } : {}),
+    ...(esCuandoOrq(o.cuando) ? { cuando: o.cuando } : {}),
+    ...(cuandoTextoValido(o.cuando_texto) ? { cuando_texto: o.cuando_texto.trim() } : {}),
+    ...(ayudantesValidos(o.ayudantes) ? { ayudantes: o.ayudantes } : {}),
+  };
+}
 /** Un modelo servido por Ollama: `id` es `ollama:<modelo>` y es lo que se elige en los selectores. */
 export type Local = { id: string; nombre: string; url: string; modelo: string };
 /** Los motores de líder que no son Claude y reciben (o no) la memoria del dueño: la clave de cada uno en `memoria_compartida`. */
@@ -427,7 +484,7 @@ export function leerConfig(j: Record<string, unknown>): ConfigModelos {
     if (m) orq.modelo = m;
     if (typeof o.revision_previa === "boolean") orq.revision_previa = o.revision_previa;
     if (esPresetContextoOrq(o.preset_contexto)) orq.preset_contexto = o.preset_contexto;
-    c.orquestacion = orq;
+    c.orquestacion = Object.assign(orq, estiloDe(o));
   }
   if (esObj(j.cierre)) {
     const ci: Partial<AjustesCierre> = {};
@@ -595,7 +652,7 @@ export function validarConfig(x: unknown): ConfigModelos {
   if (x.orquestacion !== undefined && x.orquestacion !== null) {
     if (!esObj(x.orquestacion)) throw errorT("main.modelosForma");
     const o = x.orquestacion;
-    const raroo = Object.keys(o).find((k) => !["activo", "modelo", "revision_previa", "preset_contexto"].includes(k));
+    const raroo = Object.keys(o).find((k) => !["activo", "modelo", "revision_previa", "preset_contexto", ...CAMPOS_ORQ_ESTILO].includes(k));
     if (raroo !== undefined) throw errorT("main.modelosCampo", { campo: `orquestacion.${raroo.slice(0, 30)}` });
     if (o.activo !== undefined && typeof o.activo !== "boolean") throw errorT("main.modelosForma");
     const orq: ConfigOrquestacion = { activo: o.activo === true };
@@ -608,7 +665,14 @@ export function validarConfig(x: unknown): ConfigModelos {
       if (!esPresetContextoOrq(o.preset_contexto)) throw errorT("main.modelosForma");
       orq.preset_contexto = o.preset_contexto;
     }
-    c.orquestacion = orq;
+    const estilo = estiloDe(o);
+    // Lo que se manda a guardar y no vale se rechaza (un `cuando_texto` vacío es «sin texto»); lo ya escrito en el archivo, en cambio, cae al default.
+    for (const k of CAMPOS_ORQ_ESTILO) {
+      const v = o[k];
+      if (v === undefined || v === null || (k === "cuando_texto" && typeof v === "string" && !v.trim())) continue;
+      if (estilo[k] === undefined) throw errorT("main.modelosForma");
+    }
+    c.orquestacion = Object.assign(orq, estilo);
   }
   if (x.memoria_compartida !== undefined && x.memoria_compartida !== null) {
     if (!esObj(x.memoria_compartida)) throw errorT("main.modelosForma");
@@ -811,13 +875,17 @@ export function unir(antes: Record<string, unknown> | null, c: ConfigModelos): R
   // `orquestacion`: se escribe si está activo o tiene config no-default; si no, la clave sale.
   if (c.orquestacion) {
     const o = c.orquestacion;
-    const tiene = o.activo || !!o.modelo || o.revision_previa === false || (!!o.preset_contexto && o.preset_contexto !== "equilibrado");
+    const estilo = estiloDe(o);
+    // Lo que Trama no conoce de adentro se queda; lo conocido sale de la config (lo que ya no está, se saca).
+    const wOrq: Record<string, unknown> = esObj(base.orquestacion) ? { ...base.orquestacion } : {};
+    for (const k of ["activo", "modelo", "revision_previa", "preset_contexto", ...CAMPOS_ORQ_ESTILO]) delete wOrq[k];
+    const tiene = o.activo || !!o.modelo || o.revision_previa === false || (!!o.preset_contexto && o.preset_contexto !== "equilibrado") || Object.keys(estilo).length > 0 || Object.keys(wOrq).length > 0;
     if (tiene) {
-      const wOrq: Record<string, unknown> = { activo: o.activo };
+      wOrq.activo = o.activo;
       if (o.modelo) wOrq.modelo = sobre(esObj(base.orquestacion) ? base.orquestacion.modelo : undefined, { ...o.modelo }, ["effort"]);
       if (o.revision_previa === false) wOrq.revision_previa = false;
       if (o.preset_contexto && o.preset_contexto !== "equilibrado") wOrq.preset_contexto = o.preset_contexto;
-      base.orquestacion = wOrq;
+      base.orquestacion = Object.assign(wOrq, estilo);
     } else {
       delete base.orquestacion;
     }

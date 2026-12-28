@@ -7,6 +7,7 @@
 // principal todavía no lo leyó, así que un archivo roto avisa una vez por cada consulta hasta la primera lectura «de verdad»
 // (`cargar(false)`). Las consultas de acá llaman `cargar(true)` (las del bash van siempre dentro de `$(…)`).
 import { CLAVE_ENTRENAN, filtrado } from "../../opencode-entrenan.ts";
+import { ayudantesValidos } from "../../modelos-tipos.ts";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { configTrama, homeDe, plataformaActual, type Plataforma } from "../../rutas.ts";
@@ -258,6 +259,13 @@ export class Modelos {
     if (v === null || v === undefined) return { modelo: "", effort: "", clave: k };
     if (!esObjeto(v)) return null;
     return { modelo: typeof v.modelo === "string" ? v.modelo : "", effort: typeof v.effort === "string" ? v.effort : "", clave: k };
+  }
+
+  /** `orquestacion.ayudantes` de modelos.json (entero 1..8): el tope de puestos por proyecto si no vino `PA_PUESTOS`; null sin la clave o si no vale. */
+  ayudantes(): number | null {
+    const o = this.conf()?.orquestacion;
+    const n = esObjeto(o) ? o.ayudantes : undefined;
+    return ayudantesValidos(n) ? n : null;
   }
 
   /** `memoria_compartida.<motor>` de modelos.json: ¿va la memoria y el CLAUDE.md del dueño a ese motor? Sin la clave (o sin archivo) vale true. */

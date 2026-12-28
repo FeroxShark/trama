@@ -11,7 +11,8 @@ import { shellDe } from "./procesos.ts";
 import { importaAgents, resolverImports, sinImportAgents } from "./instrucciones-md.ts";
 import { CHARS_POR_TOKEN, tokensAprox } from "./contexto-sesion.ts";
 import { secretoEn } from "./cli/pa/motores/privacidad.ts";
-import { LINEA_AVANCES, LINEA_ORQUESTADOR, lineaCache, lineaChat, lineaTerminalAgentes, TERMINAL_AGENTES_DEFAULT } from "./terminal-agentes.ts";
+import type { OrquestacionEstilo } from "./modelos-tipos.ts";
+import { LINEA_AVANCES, LINEA_ORQUESTADOR, lineaDelegar, lineaCache, lineaChat, lineaTerminalAgentes, TERMINAL_AGENTES_DEFAULT } from "./terminal-agentes.ts";
 
 /** Los encabezados que no le tocan a un local: él no delega (no hay `pa`) ni elige workers. */
 export const ENCABEZADOS_FUERA = /^(jefe|modelos)\b/i;
@@ -314,6 +315,11 @@ export async function armarContexto(x: {
   return { texto: bloques.length ? `# Contexto ${deDueno()} (cargado al arrancar este líder)\n\n${bloques.join("\n\n")}` : "", partes, tokens: total - libre };
 }
 
+/** Lo del prompt que manda a delegar, y cómo queda cuando la persona eligió otra cosa (`orquestacion`). */
+const MANDATO_DELEGAR = "coordinás y delegás el trabajo de código, pruebas o interfaz a workers con `pa` o la herramienta MCP lanzar_worker (que los corre en worktrees propios).";
+const MANDATO_NEUTRO = "para repartir trabajo tenés workers con `pa` o la herramienta MCP lanzar_worker (que los corre en worktrees propios); cuándo usarlos lo dice la regla de reparto de más abajo.";
+const MANDATO_NO_TOCAR = " No toques vos el código de un proyecto: delegá.";
+
 /**
  * Lo que se le dice a un líder de Gemini antes de su primer mensaje (agy no lee CLAUDE.md ni sabe de `pa`): quién es, que
  * delega con `pa` y los CLAUDE.md de la persona tal cual (con la sección del jefe). El skill de orquestación lo ve solo
@@ -321,12 +327,12 @@ export async function armarContexto(x: {
  */
 export const PROMPT_GEMINI = [
   "Sos un líder de Trama (una app para manejar workers de `pa` y chatear con sus líderes) y corrés como Gemini dentro de `agy`, no como Claude.",
-  "Sos un líder de Trama (aunque tu sesión esté abierta dentro de un proyecto): coordinás y delegás el trabajo de código, pruebas o interfaz a workers con `pa` o la herramienta MCP lanzar_worker (que los corre en worktrees propios). `pa` está en el PATH de tu herramienta de comandos (`pa --help` explica cómo se usa).",
+  `Sos un líder de Trama (aunque tu sesión esté abierta dentro de un proyecto): ${MANDATO_DELEGAR} \`pa\` está en el PATH de tu herramienta de comandos (\`pa --help\` explica cómo se usa).`,
   "Cómo delegar, en corto (esto vale aunque no tengas ningún skill):",
   "- `pa <proyecto> --tipo <tipo> \"<tarea>\"` lanza un worker adentro del proyecto y espera su resultado (RESULTADO / ARCHIVOS / DECISION). Tipos: mecanico, lectura, codigo-acotado, codigo-multi, frontend, diseno, debug. Sin `-m`, `pa` elige el modelo según el tipo.",
   "- Varias tareas a la vez, o una larga: `pa <proyecto> --async --tipo <tipo> \"<tarea>\"` imprime el id; después `pa --esperar <proyecto> --id <id>` (o `pa --esperar-todos`) trae el resultado.",
   "- `<proyecto>` es uno de los que muestra `pa --proyectos`. Si no está, no inventes el nombre: si sabés cuál es su carpeta, anotala con `pa --proyecto-alta \"<carpeta>\"`; si no, preguntásela a la persona.",
-  "- Lo que hace un worker queda en una rama: no está en main hasta `pa <proyecto> --integrar <id>`. No toques vos el código de un proyecto: delegá.",
+  `- Lo que hace un worker queda en una rama: no está en main hasta \`pa <proyecto> --integrar <id>\`.${MANDATO_NO_TOCAR}`,
   "Antes de forzar un modelo con `-m`, mirá `reparto --resumen` (los modelos habilitados con su id para `-m`, inteligencia, costo, si son gratis, cuánto cupo les queda y cuándo se reinicia): `reparto` ya prefiere los planes que se reinician pronto con cupo de sobra, y los gratis cuando el cupo escasea. Lo normal es no pasar `-m`.",
   "Cuidá el cupo semanal de las suscripciones que la persona tenga (los workers gastan de ellas; no des por hecho cuáles son, `reparto` ya elige entre las que hay): `pa --plan ver` muestra el ritmo de la semana y los avisos. Si dice que no va a trabajar uno o más días (\"mañana no estoy\", \"me voy hasta el viernes\"), corré `pa --plan ausente <AAAA-MM-DD>[,..]` (también `hoy`, `manana`, `A..B`); si quiere gastar más o ahorrar, `pa --plan gastar` o `pa --plan ahorrar` (sólo hoy; con una fecha o `reinicio`, hasta ahí); `pa --plan borrar` lo deshace y todo vence solo. Después contale en una frase qué cambió (el ritmo antes y después que imprime el comando) y qué harán los workers (más suscripción hoy, o más modelos gratis).",
   "Si tenés el skill `trama-orquestar` (`~/.claude/skills/trama-orquestar/SKILL.md`), leelo con view_file antes de delegar algo más que lo básico: dice qué modelo y `--tipo` conviene, cómo integrar y cómo seguir a un worker.",
@@ -374,6 +380,8 @@ type EntradaPrefacio = {
   compartir?: boolean;
   avances?: boolean;
   orquestador?: boolean;
+  /** `orquestacion` de modelos.json: cómo reparte (ver `lineaDelegar`). Sin nada elegido, el prefacio de siempre. */
+  orquestacion?: OrquestacionEstilo;
   plat?: string;
 };
 
@@ -385,15 +393,19 @@ async function armarPrefacio(prompt: string, x: EntradaPrefacio, leeAgentsNativo
   const plat = x.plat ?? process.platform;
   const c = await armarContexto({ home: x.home, cwd: x.cwd, ctx: 80000, perfil: "gemini", compartir: x.compartir, env: x.env, deps: x.deps, leeAgentsNativo, plat: x.plat, puede: x.puede }).catch(() => null);
   const skill = await skillOrquestar(x.home, x.env);
-  const base = skill === SKILL_GENERICA ? prompt : prompt.replaceAll(SKILL_GENERICA, skill);
+  const reparto = lineaDelegar(x.orquestacion);
+  // Con una forma de repartir elegida, el prompt no puede además mandar a delegar siempre: eso lo dice la línea.
+  const propio = reparto.elegida ? prompt.replace(MANDATO_DELEGAR, MANDATO_NEUTRO).replace(MANDATO_NO_TOCAR, "") : prompt;
+  const base = skill === SKILL_GENERICA ? propio : propio.replaceAll(SKILL_GENERICA, skill);
   const conPa = x.pa && path.isAbsolute(x.pa) ? `${base}\nSi un comando dice "pa: command not found", \`pa\` está en \`${x.pa}\`: llamalo con esa ruta.` : base;
   // Las reglas de Trama para todo líder que no es Claude: formato del chat, cuidado de caché, avances (por defecto), modo orquestador (si está) y PowerShell en Windows.
   // La guía de `lineaCache` es de la skill genérica: si la persona tiene la suya, se nombra esa (como en el resto del prompt).
   const reglas = [
     lineaChat(plat),
     lineaCache(plat),
+    reparto.elegida ? reparto.linea : "",
     x.avances !== false ? LINEA_AVANCES : "",
-    x.orquestador === true ? LINEA_ORQUESTADOR : "",
+    x.orquestador === true && reparto.orquestador ? LINEA_ORQUESTADOR : "",
     lineaTerminalAgentes(plat, TERMINAL_AGENTES_DEFAULT),
   ]
     .filter(Boolean)

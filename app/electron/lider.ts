@@ -690,14 +690,15 @@ async function extraDe(modelo: string, cwd: string | undefined): Promise<Extra> 
     return { ollama: { url: o.url, modelo: o.modelo } };
   }
   const avances = avancesVivoGuardado();
-  const orquestador = orquestacionGuardada().activo;
+  const orquestacion = orquestacionGuardada();
+  const orquestador = orquestacion.activo;
   const plat = plataformaActual();
-  if (clase === "gemini") return { prefacio: await prefacioGemini({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("gemini"), pa: resolverPa(process.env, HOME), env: process.env, avances, orquestador, plat }).catch((e) => (silencio("contexto-gemini")(e), "")) };
+  if (clase === "gemini") return { prefacio: await prefacioGemini({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("gemini"), pa: resolverPa(process.env, HOME), env: process.env, avances, orquestador, orquestacion, plat }).catch((e) => (silencio("contexto-gemini")(e), "")) };
   if (clase === "dsh") {
     // Un `dsh:` mal armado no se lanza (dsh-puente lo rechazaría igual, pero acá el error llega a la UI). dsh tampoco lee CLAUDE.md: mismo prefacio que Gemini.
     const d = parsearModelo(modelo);
     if (!d) throw errorT("main.dshModelo", { v: modelo.slice(0, 80) });
-    const prefacio = await prefacioDsh({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("dsh"), pa: resolverPa(process.env, HOME), env: process.env, motor: "dsh", modelo: `${d.proveedor}/${d.modelo}`, avances, orquestador, plat }).catch((e) => (silencio("contexto-dsh")(e), ""));
+    const prefacio = await prefacioDsh({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("dsh"), pa: resolverPa(process.env, HOME), env: process.env, motor: "dsh", modelo: `${d.proveedor}/${d.modelo}`, avances, orquestador, orquestacion, plat }).catch((e) => (silencio("contexto-dsh")(e), ""));
     // Un Ollama en otra máquina: la URL del local de `modelos.json` que sirve ese modelo (sin él, dsh usa el de siempre, 127.0.0.1).
     const url = d.proveedor === "ollama" ? localDeModelo(d.modelo)?.url : undefined;
     return { prefacio, ...(url ? { dshUrl: `${url.replace(/\/+$/, "")}/v1` } : {}) };
@@ -705,15 +706,15 @@ async function extraDe(modelo: string, cwd: string | undefined): Promise<Extra> 
   if (clase === "opencode") {
     // Mismo puente que dsh (dsh-puente.ts, con `opencode acp` por detrás); opencode tampoco lee CLAUDE.md de Trama: el prefacio va por el entorno.
     if (!parsearOpencode(modelo)) throw errorT("main.opencodeModelo", { v: modelo.slice(0, 80) });
-    return { prefacio: await prefacioDsh({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("opencode"), pa: resolverPa(process.env, HOME), env: process.env, motor: "opencode", modelo: modelo.replace(/^opencode:/, ""), avances, orquestador, plat }).catch((e) => (silencio("contexto-opencode")(e), "")) };
+    return { prefacio: await prefacioDsh({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("opencode"), pa: resolverPa(process.env, HOME), env: process.env, motor: "opencode", modelo: modelo.replace(/^opencode:/, ""), avances, orquestador, orquestacion, plat }).catch((e) => (silencio("contexto-opencode")(e), "")) };
   }
   // Grok (el puente ACP de dsh-puente.ts, con `grok agent stdio`): sólo los modelos propios; los de otras compañías se cobran aparte.
   if (clase === "grok") {
     if (!parsearGrok(modelo)) throw errorT("main.grokModelo", { v: modelo.slice(0, 80) });
-    return { prefacio: await prefacioDsh({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("grok"), pa: resolverPa(process.env, HOME), env: process.env, motor: "grok", modelo: modelo.replace(/^grok:/, ""), avances, orquestador, plat }).catch((e) => (silencio("contexto-grok")(e), "")) };
+    return { prefacio: await prefacioDsh({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("grok"), pa: resolverPa(process.env, HOME), env: process.env, motor: "grok", modelo: modelo.replace(/^grok:/, ""), avances, orquestador, orquestacion, plat }).catch((e) => (silencio("contexto-grok")(e), "")) };
   }
   // ChatGPT (codex-puente.ts): codex lee AGENTS.md pero no los CLAUDE.md de la persona: el mismo prefacio que dsh, con lo de codex.
-  if (clase === "codex") return { prefacio: await prefacioDsh({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("codex"), pa: resolverPa(process.env, HOME), env: process.env, motor: "codex", modelo: modelo.replace(/^codex:/, ""), avances, orquestador, plat }).catch((e) => (silencio("contexto-codex")(e), "")) };
+  if (clase === "codex") return { prefacio: await prefacioDsh({ home: HOME, cwd, compartir: memoriaCompartidaGuardada("codex"), pa: resolverPa(process.env, HOME), env: process.env, motor: "codex", modelo: modelo.replace(/^codex:/, ""), avances, orquestador, orquestacion, plat }).catch((e) => (silencio("contexto-codex")(e), "")) };
   return {};
 }
 
@@ -908,9 +909,10 @@ function lanzar(g: Guardado, resume: boolean, local?: Local, extra: Extra = {}):
     mkdirSync(path.dirname(prefacioArchivo), { recursive: true, mode: 0o700 });
     writeFileSync(prefacioArchivo, prefacioPuente, { mode: 0o600 });
   }
+  const orquestacion = orquestacionGuardada();
   const lineaSistema =
     !local && !extra.ollama
-      ? lineaSistemaLider(plat, terminal, { delegar: true, avances: avancesVivoGuardado(), orquestador: orquestacionGuardada().activo })
+      ? lineaSistemaLider(plat, terminal, { delegar: true, avances: avancesVivoGuardado(), orquestador: orquestacion.activo, orquestacion })
       : lineaSistemaLider(plat, terminal);
   const bin = clase === "gemini" ? "agy" : clase === "dsh" ? "dsh" : clase === "opencode" ? "opencode" : clase === "codex" ? "codex" : clase === "grok" ? "grok" : path.basename(CLAUDE).replace(/\.(exe|cmd|bat)$/i, "");
   // En su propio scope de systemd (Linux, scope.ts): si el sistema mata por falta de memoria, cae este chat y no el motor con todos.

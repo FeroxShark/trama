@@ -370,9 +370,11 @@ function escribir(o: Record<string, any>) {
 
 /** Recordatorio de las reglas de Trama que se re-inyecta tras compactar o abrir una sesión nueva de respaldo. */
 function recordatorioPostCompact(): string {
+  const orquestacion = orquestacionGuardada();
   return recordatorioLiderPostCompact(process.platform, {
     avances: avancesVivoGuardado(),
-    orquestador: orquestacionGuardada().activo,
+    orquestador: orquestacion.activo,
+    orquestacion,
   });
 }
 

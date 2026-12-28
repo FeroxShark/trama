@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { caminoDe, carpetaApp, carpetaBin, configTrama, estadoPa, homeDe, plataformaActual, type Plataforma } from "../../rutas.ts";
 import { campos, listarPares } from "../base/proc.ts";
 import { planPaDeClaude } from "../../credenciales-claude.ts";
+import { Modelos } from "./modelos.ts";
 
 export type Env = Record<string, string | undefined>;
 export type Io = { out: (s: string) => void; err: (s: string) => void };
@@ -296,7 +297,8 @@ export function prologo(argv: string[], env: Env, io: Io, plat: Plataforma = pla
   else if (ac && /^[0-9]+$/.test(ac) && Number(ac) >= 100000 && Number(ac) <= 1000000) autocompact = Number(ac);
   else if (ac) io.err(`pa: PA_AUTOCOMPACT='${ac}' no va (tokens, entre 100000 y 1000000, o nativo); lo ignoro y sigo con modelos.json.\n`);
 
-  const puestos = v(env, "PA_PUESTOS", "3");
+  // Sin PA_PUESTOS, los «ayudantes» elegidos en modelos.json; sin la clave, 3. Los avisos del archivo los da quien lo carga de verdad.
+  const puestos = v(env, "PA_PUESTOS") || String(new Modelos(env, { out: () => {}, err: () => {} }, home, plat).ayudantes() ?? 3);
   if (!/^[1-9][0-9]*$/.test(puestos)) {
     io.err(`pa: PA_PUESTOS tiene que ser un número >= 1 (vino '${puestos}').\n`);
     salir(2);

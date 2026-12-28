@@ -549,7 +549,8 @@ async function turno(m: Mensaje) {
           : dev.nota;
       }
     }
-    const recordatorio = recordatorioLiderPostCompact(process.platform, { avances: avancesVivoGuardado(), orquestador: orquestacionGuardada().activo });
+    const orquestacion = orquestacionGuardada();
+    const recordatorio = recordatorioLiderPostCompact(process.platform, { avances: avancesVivoGuardado(), orquestador: orquestacion.activo, orquestacion });
     textoAgy = [enc, recordatorio, texto].filter(Boolean).join("\n\n");
   }
   const tr = new Traductor({ sid, modelo, compactar, contextoPrevio: lado.contexto, pensamiento: razonamiento });

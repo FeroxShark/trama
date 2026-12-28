@@ -29,7 +29,7 @@ import {
 import { CIERRE_DEFECTO, type AjustesCierre } from "./valida-ajustes.ts";
 import { asesorDe, envDeSettings, motivoAdvisor, type AdvisorConfig, type FamiliaAdvisor, type MotivoAdvisor } from "./advisor.ts";
 import { entornoLider } from "./lider-arma.ts";
-import { destrabarActivo, leerConfig, memoriaCompartidaDe, NOTA_PCT_DEFECTO, NOTA_TAREA_PCT_DEFECTO, unir, urlOllama, validarConfig, TIPOS, type ConfigModelos, type ConfigOrquestacion, type Eleccion, type MotorMemoria, type Tipo } from "./modelos-tipos.ts";
+import { CAMPOS_ORQ_ESTILO, destrabarActivo, leerConfig, memoriaCompartidaDe, NOTA_PCT_DEFECTO, NOTA_TAREA_PCT_DEFECTO, unir, urlOllama, validarConfig, TIPOS, type ConfigModelos, type ConfigOrquestacion, type Eleccion, type MotorMemoria, type Tipo } from "./modelos-tipos.ts";
 
 import { leerCambios, mismoValor, ponerCampo, valorDe, valorValido } from "./modelos-celular.ts";
 
@@ -609,6 +609,8 @@ export function orquestacionGuardada(): ConfigOrquestacion {
     ...(o?.modelo ? { modelo: o.modelo } : {}),
     revision_previa: o?.revision_previa ?? true,
     preset_contexto: o?.preset_contexto ?? "equilibrado",
+    // Las de cómo repartir van sólo si están escritas: sin ellas, el líder recibe lo de siempre.
+    ...Object.fromEntries(CAMPOS_ORQ_ESTILO.flatMap((k) => (o?.[k] === undefined ? [] : [[k, o[k]]]))),
   };
 }
 

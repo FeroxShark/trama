@@ -3,6 +3,8 @@
 // líder recibe en el prompt de sistema. Fuera de Windows no cambia nada. Sin efectos al importar: lo prueba tests/terminal-agentes.test.ts.
 
 /** `powershell` (default): Claude Code usa su herramienta PowerShell. `gitbash`: la de siempre, con bash. */
+import { orquestacionEfectiva, type CuandoOrq, type OrquestacionEstilo } from "./modelos-tipos.ts";
+
 export type TerminalAgentes = "powershell" | "gitbash";
 export const TERMINAL_AGENTES_DEFAULT: TerminalAgentes = "powershell";
 export const esTerminalAgentes = (x: unknown): x is TerminalAgentes => x === "powershell" || x === "gitbash";
@@ -60,33 +62,68 @@ export const LINEA_AVANCES =
 export const LINEA_ORQUESTADOR =
   "Modo orquestador activo: para tareas no triviales de un proyecto, prepará un encargo acotado (objetivo, restricciones textuales y verificación) y delegalo con encargar_orquestador en vez de abrir workers directo; si vuelve en estado consulta con observaciones u opciones, trasladáselo a la persona y retomá el mismo id con su decisión.";
 
+/** Con `modo: "propia"`: Trama no dice cómo repartir. */
+export const LINEA_PROPIA =
+  "Sos líder de Trama. La persona usa su propia forma de repartir el trabajo: seguí sus reglas (sus instrucciones, CLAUDE.md, AGENTS.md o skills) sobre cuándo, cómo y con qué repartir.";
+
+/** Con `modo: "ninguna"` o `estilo: "solo"`. */
+export const LINEA_SOLO = "Sos líder de Trama. Hacé vos el trabajo en este chat: no lances workers salvo que la persona te lo pida.";
+
+const CUANDO: Record<Exclude<CuandoOrq, "texto">, string> = {
+  pedido: "hacé vos el trabajo en este chat y repartilo sólo cuando la persona te lo pida",
+  grande: "repartí cuando el trabajo sea grande (varios archivos, partes que pueden ir en paralelo o pruebas largas); lo chico hacelo vos",
+  siempre:
+    "repartí todo cambio de código, pruebas o interfaz, aunque la sesión esté abierta en la carpeta del proyecto; reservá tus ediciones directas para respuestas rápidas o ajustes triviales de 1 archivo",
+};
+
+/**
+ * La línea de delegar que sale de `orquestacion`. `propia`: hay algo elegido distinto de lo de siempre (los prefacios sacan entonces su propio
+ * mandato de delegar). `orquestador`: si además puede ir `LINEA_ORQUESTADOR`. Sin nada elegido, `LINEA_DELEGAR` tal cual.
+ */
+export function lineaDelegar(cfg?: OrquestacionEstilo | null): { linea: string; elegida: boolean; orquestador: boolean } {
+  const o = orquestacionEfectiva(cfg);
+  if (o.modo === "propia") return { linea: LINEA_PROPIA, elegida: true, orquestador: false };
+  if (o.modo === "ninguna" || o.estilo === "solo") return { linea: LINEA_SOLO, elegida: true, orquestador: false };
+  if (o.estilo === "equilibrado" && cfg?.cuando === undefined && cfg?.ayudantes === undefined) return { linea: LINEA_DELEGAR, elegida: false, orquestador: true };
+  // Las comillas dobles no pasan por cmd.exe (`claude.cmd` en Windows): van simples.
+  const cuando = o.cuando === "texto" ? `la persona decidió así cuándo repartir: «${o.cuando_texto.replaceAll('"', "'")}»` : CUANDO[o.cuando];
+  return {
+    linea: `Sos líder de Trama: ${cuando}. Para repartir usá workers de pa (con la herramienta MCP lanzar_worker o pa <proyecto> --async --tipo <tipo>), hasta ${o.ayudantes} a la vez, sobre archivos disjuntos, e integrá sus ramas al terminar.`,
+    elegida: true,
+    orquestador: true,
+  };
+}
+
 /**
  * El recordatorio de las reglas de Trama que se re-inyecta tras `/compact` (Gemini, ChatGPT): delegar con `pa`, formato del chat y,
  * si corresponden, avances y modo orquestador. Un bloque de una sola línea, sin `%` (en Windows puede pasar por cmd.exe).
  */
-export const recordatorioLiderPostCompact = (plat: string, opts?: { avances?: boolean; orquestador?: boolean }): string =>
-  [
+export const recordatorioLiderPostCompact = (plat: string, opts?: { avances?: boolean; orquestador?: boolean; orquestacion?: OrquestacionEstilo }): string => {
+  const d = lineaDelegar(opts?.orquestacion);
+  return [
     "Recordatorio de Trama (seguí valiendo tras compactar):",
-    LINEA_DELEGAR,
+    d.linea,
     lineaChat(plat),
     opts?.avances ? LINEA_AVANCES : null,
-    opts?.orquestador ? LINEA_ORQUESTADOR : null,
+    opts?.orquestador && d.orquestador ? LINEA_ORQUESTADOR : null,
   ]
     .filter(Boolean)
     .join(" ");
+};
 
 /**
  * El agregado al prompt de sistema de un líder de Claude: lo del chat, cómo ahorrar cupo y, en Windows con PowerShell, la línea de la terminal.
- * Con `extra` (sólo en líderes que lo piden) suma delegar con `pa`, avances y/o modo orquestador. Sin `extra`, lo de siempre, idéntico.
+ * Con `extra` (sólo en líderes que lo piden) suma delegar con `pa` (según `orquestacion`, ver `lineaDelegar`), avances y/o modo orquestador. Sin `extra`, lo de siempre, idéntico.
  */
-export const lineaSistemaLider = (plat: string, terminal: TerminalAgentes, extra?: { avances?: boolean; delegar?: boolean; orquestador?: boolean }): string => {
+export const lineaSistemaLider = (plat: string, terminal: TerminalAgentes, extra?: { avances?: boolean; delegar?: boolean; orquestador?: boolean; orquestacion?: OrquestacionEstilo }): string => {
   if (extra === undefined) return [lineaChat(plat), lineaCache(plat), lineaTerminalAgentes(plat, terminal)].filter(Boolean).join(" ");
+  const d = lineaDelegar(extra.orquestacion);
   return [
     lineaChat(plat),
     lineaCache(plat),
-    extra.delegar ? LINEA_DELEGAR : null,
+    extra.delegar ? d.linea : null,
     extra.avances ? LINEA_AVANCES : null,
-    extra.orquestador ? LINEA_ORQUESTADOR : null,
+    extra.orquestador && d.orquestador ? LINEA_ORQUESTADOR : null,
     lineaTerminalAgentes(plat, terminal),
   ]
     .filter(Boolean)
