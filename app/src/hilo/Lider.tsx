@@ -345,7 +345,7 @@ export function ChatLider({ l, corridas = SIN_CORRIDAS, alCreado, alNuevo, lider
   );
   const [error, setError] = useState<string | null>(null);
   const borrador = leerBorrador(clave);
-  const [texto, setTexto] = useState(() => (MODO.captura && MODO.variante === "escribiendo" ? "Mostralo siempre, con el logo" : (textoCaptura() ?? borrador.texto)));
+  const [texto, setTexto] = useState(() => (MODO.captura && MODO.captura !== "lider-trabaja" && MODO.variante === "escribiendo" ? "Mostralo siempre, con el logo" : (textoCaptura() ?? borrador.texto)));
   // Dónde está el cursor en la caja: el menú de "/" mira el token que tiene al lado.
   const [caret, setCaret] = useState(() => texto.length);
   const [errorCaja, setErrorCaja] = useState<string | null>(borrador.error);

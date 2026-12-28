@@ -55,6 +55,7 @@
   color: var(--inactivo);
 }
 .lt-listo {
+  display: inline-block;
   width: 1.25rem;
   height: 1.25rem;
   margin-right: 0.5rem;

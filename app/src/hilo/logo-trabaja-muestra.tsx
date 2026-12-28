@@ -75,13 +75,21 @@ export function TrabajaMuestra() {
   const final = ESTADOS.find((e) => partes.includes(e)) ?? "escribiendo";
   const vacio = partes.includes("vacio");
   const modelo = partes.includes("gemini") ? "gemini-4-argon" : partes.includes("gpt") ? "codex:gpt-6.2-sol" : "claude-opus-5-5";
+  // En la app el trabajo empieza con el chat ya dibujado. Montada en el mismo instante que el chat, los mensajes todavía miden
+  // de mentira (`content-visibility`) y el seguidor del fondo puede creer que el lector subió.
+  const [lista, setLista] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setLista(true), 500);
+    return () => window.clearTimeout(id);
+  }, []);
   const [datos, setDatos] = useState(() => armar(partes.includes("vuelve") ? "escribiendo" : partes.includes("rafaga") ? "pensando" : final, vacio, "a"));
   useEffect(() => {
+    if (!lista) return;
     const ids: number[] = [];
     if (partes.includes("vuelve")) ids.push(window.setTimeout(() => setDatos(armar(final, vacio, "b")), 900));
     if (partes.includes("rafaga")) for (let i = 1; i <= 10; i++) ids.push(window.setTimeout(() => setDatos(armar(i === 10 ? final : ESTADOS[i % 7]!, vacio, `r${i}`)), i * 200));
     if (partes.includes("abierto")) ids.push(window.setTimeout(() => document.querySelector<HTMLButtonElement>("[data-lt-mas]")?.click(), 100));
     return () => ids.forEach((id) => window.clearTimeout(id));
-  }, [partes, final, vacio]);
-  return <LogoTrabaja datos={datos} modelo={modelo} casa={casa} />;
+  }, [partes, final, vacio, lista]);
+  return !lista ? null : <LogoTrabaja datos={datos} modelo={modelo} casa={casa} />;
 }
