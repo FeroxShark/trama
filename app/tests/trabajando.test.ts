@@ -747,6 +747,8 @@ test("las salvedades son sólo esas, con el nombre entero y el valor entero", ()
   for (const l of ["author: hunter2x", "authPage = hunter2x", 'authSep: "hunter2x"']) assert.equal(ocultarSecretos(l), l);
   for (const l of [
     "max_tokens=4096\\hunter",
+    "max_tokens: '4096;hunter'",
+    'max_tokens:"4096}hunter"',
     "max_tokens: 4096)hunter",
     "max_tokens: hunter2x",
     "my.max_tokens = hunter2x",

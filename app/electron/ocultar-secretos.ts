@@ -207,7 +207,7 @@ export function reglaDeMain(s: string, tapa: (tapado: string) => string = () => 
 // y un tipo (`token: string`). Se le esconde el nombre (con `_`, del mismo largo) sólo para que no lo tome. El número o el tipo tienen
 // que ser todo el valor que ella habría tomado: en `token: any|loquesea` no hay salvedad.
 const FIN_DE_VALOR = "[)>|]*(?:$|(?=[\\s,;\\]}&\"']))";
-const SALVEDAD = new RegExp(`(?<![\\w.-])(?:author|authPage|authSep|max_tokens(?=["']?(?:\\s*:\\s*int)?\\s*[:=]\\s*["']?\\d[\\d_]*${FIN_DE_VALOR}))(?![\\w.-])`, "g");
+const SALVEDAD = new RegExp(`(?<![\\w.-])(?:author|authPage|authSep|max_tokens(?=["']?(?:\\s*:\\s*int)?\\s*[:=]\\s*(?:"\\d[\\d_]*"|'\\d[\\d_]*'|\\d[\\d_]*${FIN_DE_VALOR})))(?![\\w.-])`, "g");
 const SALVEDAD_TIPO = new RegExp(`(?<![\\w.-])[\\w.-]+(?=["']?\\s*:\\s*(?:string|str|String|number|boolean|bool|int|bytes|any|unknown|never|null|undefined|None)(?:\\[\\])?${FIN_DE_VALOR})`, "g");
 const guion = (t: string) => "_".repeat(t.length);
 /** Sin `=`, `:`, una bandera ni `bearer`/`basic`, la regla de antes no tiene de dónde agarrarse (las formas las mira la nueva). */
