@@ -28,15 +28,27 @@ export const pintorSigue =
     return { texto: t("calientes.sigueA", { h: cuandoFuturoCorto(cuando! / 1000, a) }), en: Math.max(1, Math.min(falta, medianoche)) };
   };
 
-export const ChipEspera = memo(function ChipEspera({ espera, className }: { espera: EsperaLider; className?: string }) {
+/**
+ * `corta`: la cabecera angosta (el celular) no tiene lugar para «Necesita tu respuesta»: se ve «Te necesita» y el largo queda para el
+ * lector de pantalla, dentro del mismo chip.
+ */
+export const ChipEspera = memo(function ChipEspera({ espera, className, corta = false }: { espera: EsperaLider; className?: string; corta?: boolean }) {
   useIdioma();
   const estado = espera.motivo === "corto" || espera.motivo === "listo" ? espera.motivo : "espera";
   const Icono = ICONO_ESTADO[estado];
+  const acortar = corta && estado === "espera";
   return (
     <span className={className ? `te-espera ${className}` : "te-espera"} data-espera={estado} data-tip={t(AYUDA_ESPERA[espera.motivo])}>
       <i />
       <Icono className="cab-ico" size={14} strokeWidth={2} aria-hidden />
-      <span className="te-espera-t">{t(PALABRA_ESTADO[estado])}</span>
+      {acortar ? (
+        <>
+          <span className="te-espera-t" aria-hidden>{t("calientes.pideCorto")}</span>
+          <span className="te-espera-solo-lector">{t(PALABRA_ESTADO[estado])}</span>
+        </>
+      ) : (
+        <span className="te-espera-t">{t(PALABRA_ESTADO[estado])}</span>
+      )}
     </span>
   );
 });

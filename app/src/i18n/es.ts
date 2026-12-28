@@ -105,6 +105,7 @@ export const es: { [K in keyof typeof en]: string } = {
   "calientes.aria": "Chats que necesitan tu respuesta, terminaron, corren, siguen solos, tienen el caché tibio o usaste hace poco",
   "calientes.tip": "Acá aparecen los chats que necesitan tu respuesta, los que se cortaron, los que terminaron, los que corren, los que siguen solos y los que tienen el caché tibio. Si el motor no indica cuándo vence, el chat queda acá una hora desde la última actividad.",
   "calientes.pide": "Necesita tu respuesta",
+  "calientes.pideCorto": "Te necesita",
   "calientes.corto": "Se cortó",
   "calientes.listo": "Terminó",
   "calientes.sigue": "Sigue solo",

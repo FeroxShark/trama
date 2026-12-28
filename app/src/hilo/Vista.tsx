@@ -246,9 +246,9 @@ export function Vista({
         </span>
       )
     ) : null;
-  const estadoLider = lider ? (
+  const estadoLider = (corta = false) => lider ? (
     <>
-      {lider.espera && !lider.ocupado && !lider.caido ? <ChipEspera espera={lider.espera} /> : null}
+      {lider.espera && !lider.ocupado && !lider.caido ? <ChipEspera espera={lider.espera} corta={corta} /> : null}
       <PildoraTrabajando l={lider} />
     </>
   ) : null;
@@ -325,7 +325,7 @@ export function Vista({
               <b className="ruta-tit" title={lider?.nombre || undefined}>{lider ? lider.nombre || tr("lider.sesionJefe") : tr("lider.nuevo")}</b>
               {lider ? (
                 <span className="ruta-sub cab-lider">
-                  {angosto ? estadoLider : null}
+                  {angosto ? estadoLider(true) : null}
                   <span className="cab-proy" title={nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}>{nombreCarpeta(lider.proyecto, MODO.usuario, tr("barra.home"), titulos[lider.proyecto])}</span>
                   <MaquinaMigas maquina={lider.maquina} />
                   <CabeceraModelo modelo={lider.modelo} titulo={lider.titulo} effort={lider.effort ?? null} niveles={effortsDe(lider.modelo)} />
@@ -335,7 +335,7 @@ export function Vista({
               )}
             </div>
             {lider ? <ResumenLiderCab lider={lider} soloAnillo={angosto} /> : null}
-            {angosto ? null : estadoLider}
+            {angosto ? null : estadoLider()}
             {lider && !angosto ? <BotonEstado sid={lider.id} /> : null}
             {lider?.origen === "app" && !angosto && !lider.caido ? <BotonDormir sid={lider.id} /> : null}
             {flujo?.disponible && !(angosto && lider) ? (

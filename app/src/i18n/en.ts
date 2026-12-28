@@ -108,6 +108,7 @@ export const en = {
   "calientes.aria": "Chats that need your answer, are done, running, will continue on their own, warm or recently active",
   "calientes.tip": "Chats that need your answer, stopped, are done, running, will continue on their own or have a warm cache appear here. When the engine gives no cache expiry, chats stay here for an hour after their last activity.",
   "calientes.pide": "Needs your answer",
+  "calientes.pideCorto": "Needs you",
   "calientes.corto": "Stopped",
   "calientes.listo": "Done",
   "calientes.sigue": "Will continue",

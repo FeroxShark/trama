@@ -699,6 +699,15 @@ img.logo-carpeta {
   min-width: 0.75rem;
   overflow: hidden;
 }
+/* El largo de «Necesita tu respuesta» cuando el chip muestra la forma corta: sólo lo lee el lector de pantalla. */
+.te-espera-solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .te-espera i {
   flex: none;
   width: 0.375rem;
