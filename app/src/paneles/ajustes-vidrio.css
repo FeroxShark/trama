@@ -706,6 +706,7 @@
 }
 .aj-raiz .wk-nombre {
   font-size: var(--letra-5);
+  white-space: normal;
   font-weight: 500;
 }
 .aj-raiz .wk-meta:empty {

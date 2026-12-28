@@ -377,6 +377,11 @@
     box-shadow: inset 0 0 0 1px var(--contorno-isla);
     font-size: var(--letra-5);
   }
+  /* El alto de arriba es el de un renglón: el área de varios crece con su texto o su ejemplo. */
+  .pn-ajustes .aj-raiz textarea.pn-campo {
+    height: auto;
+    min-height: 4.75rem;
+  }
   .pn-ajustes .aj-raiz .pn-campo:focus-visible {
     box-shadow: inset 0 0 0 1.5px var(--acento);
   }

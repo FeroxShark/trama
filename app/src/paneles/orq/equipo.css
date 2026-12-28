@@ -348,11 +348,16 @@
 .orq-tarea-cab {
   display: flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--esp-2);
   margin-bottom: var(--esp-1);
 }
+/* Con la letra grande, la palabra más larga baja entera debajo del logo en vez de partirse. */
 .orq-tarea-tipo {
+  min-width: min-content;
+  flex: 1 1 min-content;
+  overflow-wrap: normal;
   color: var(--apagado);
   font-size: var(--letra-5);
   line-height: 1.25;
