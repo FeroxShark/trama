@@ -12,7 +12,7 @@ import { useIdioma } from "../i18n/react";
 import { decir } from "./actividad-logica";
 import { urlDe } from "./adjuntos";
 import { hayRepeticion, MAX_COSAS, momentosDe, duraciones, type Actividad, type Cierre, type Clase, type Comparacion, type Momento } from "./repeticion-logica";
-import "./repeticion.css";
+import "./repeticion-estilos.css";
 
 const ICONOS: Record<Clase, LucideIcon> = { leyo: Eye, miro: Image, busco: Search, web: Globe, cambio: Pencil, probo: FlaskConical, corrio: Terminal, delego: Users, otro: Wrench };
 /** Cuántas tildes se dibujan como mucho, una por prueba que pasó. */
