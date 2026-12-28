@@ -552,6 +552,7 @@ test("con nombre de clave, se tapan todos los textos entre comillas de lo que qu
     `{\\"password\\":\\"hunter2x\\"}`,
     `"cuerpo": "{\\"api_key\\": \\"hunter2x\\", \\"x\\": 1}"`,
     `<password>hunter2x</password>`,
+    `# the users' password = prefijo + 'hunter2x'`,
     `  <db.password type="x">hunter2x`,
   ]) {
     sinVer(ocultarSecretosCortado(l));

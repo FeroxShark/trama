@@ -33,8 +33,28 @@ const BANDERA = `(^|\\s)(--?[\\w-]*(?:${NOMBRE_SECRETO}|clave)[\\w-]*)(\\s+)`;
 const RE_BANDERA = new RegExp(`${BANDERA}(?:${CADENA}|(?!--)[^\\s"'\`&;|]+)`, "gi");
 /** Un tipo a secas después de `:` (`token: string`) no es un valor. */
 const SOLO_TIPO = /^(?:string|str|String|number|boolean|bool|int|bytes|any|unknown|never|null|undefined|None)(?:\[\])?[)|>]*$/;
-/** El primer nombre de secreto al que se le asigna algo: de ahí al final del renglón, todo texto entre comillas se tapa. */
-const RE_NOMBRE_ASIGNA = new RegExp(`(?:${CON_NOMBRE}\\s*(?:${ASIGNA}|[=:])|clave[\\w.-]*${CIERRE}\\s*(?:${ASIGNA}|=))`, "i");
+/** Sin ninguna de estas letras no hay nombre de clave en el renglón, y las reglas por nombre ni se prueban (la mayoría del código). */
+const PINTA = /key|token|secret|passw|auth|bearer|credential|cookie|clave/i;
+const PALABRA = /[\w.-]+/g;
+const ES_NOMBRE = new RegExp(NOMBRE_SECRETO, "i");
+const ES_CLAVE = /clave/i;
+
+/**
+ * Dónde termina la asignación a la primera palabra que pinta de clave (`de` y, para «clave», `deClave`: con la marca `y`), o -1. Palabra
+ * por palabra y no con una sola expresión: en un renglón minificado sin asignaciones, ésa volvía a recorrer el resto por cada nombre.
+ */
+function asignacion(s: string, de: RegExp, deClave: RegExp): number {
+  PALABRA.lastIndex = 0;
+  for (let m = PALABRA.exec(s); m; m = PALABRA.exec(s)) {
+    const re = ES_NOMBRE.test(m[0]) ? de : ES_CLAVE.test(m[0]) ? deClave : null;
+    if (!re) continue;
+    re.lastIndex = PALABRA.lastIndex;
+    if (re.test(s)) return re.lastIndex;
+  }
+  return -1;
+}
+const ASIGNA_ACA = new RegExp(`${CIERRE}\\s*(?:${ASIGNA}|[=:])`, "iy");
+const ASIGNA_CLAVE_ACA = new RegExp(`${CIERRE}\\s*(?:${ASIGNA}|=)`, "iy");
 /** `Authorization: <tipo> <credencial>`, con cualquier tipo. */
 const RE_AUTORIZACION = /(authorization(?:\\*["'`])?\]?\s*[:=]\s*(?:\\*["'`])?[A-Za-z][\w.-]*[ \t]+)(?!••••)[A-Za-z0-9._~+/=-]+/gi;
 /** Una etiqueta XML con nombre de secreto. */
@@ -46,6 +66,8 @@ const RE_ETIQUETA_ABIERTA = new RegExp(`^(\\s*${ETIQUETA})(?!\\s*$)(?!•••�
 const COMILLAS = `"'\``;
 const LETRA = /\p{L}/u;
 
+const empiezaComentario = (s: string, i: number) => (s[i] === "#" || (s[i] === "/" && s[i + 1] === "/")) && (i === 0 || /\s/.test(s[i - 1]!));
+
 /** La comilla que ya venía abierta en `desde` (el nombre está adentro de un texto: `-H "token: x"`), o `""`. */
 function comillaDeAfuera(s: string, desde: number): string {
   let q = "";
@@ -55,6 +77,8 @@ function comillaDeAfuera(s: string, desde: number): string {
     else if (q) {
       if (c === q) q = "";
     } else if (COMILLAS.includes(c) && !(c === "'" && LETRA.test(s[i - 1] ?? "") && LETRA.test(s[i + 1] ?? ""))) q = c;
+    // En un comentario no hay texto que venga abierto (`# the users' password`).
+    else if (empiezaComentario(s, i)) return "";
   }
   return q;
 }
@@ -94,7 +118,7 @@ function textos(s: string, desde: number): { tramos: [number, number][]; abierta
       abre = c;
       ini = i + 1;
       cuenta = !comentario && !(c === "'" && (s[i - 1] === "&" || s[i - 1] === "<"));
-    } else if ((c === "#" || (c === "/" && s[i + 1] === "/")) && (i === 0 || /\s/.test(s[i - 1]!))) comentario = true;
+    } else if (empiezaComentario(s, i)) comentario = true;
   }
   if (abre) tramos.push([ini, s.length]);
   return { tramos, abierta: abre && cuenta ? abre : null };
@@ -102,9 +126,9 @@ function textos(s: string, desde: number): { tramos: [number, number][]; abierta
 
 /** Tapa todos los textos entre comillas que siguen a un nombre de secreto (`?? "x"`, `"a" + "b"`, `b"x"`, `"""x"""`, `X("x")`). */
 function taparTextos(s: string): string {
-  const m = RE_NOMBRE_ASIGNA.exec(s);
-  if (!m) return s;
-  const { tramos } = textos(s, m.index + m[0].length);
+  const fin = asignacion(s, ASIGNA_ACA, ASIGNA_CLAVE_ACA);
+  if (fin < 0) return s;
+  const { tramos } = textos(s, fin);
   let out = "";
   let desde = 0;
   for (const [a, b] of tramos) {
@@ -117,12 +141,15 @@ function taparTextos(s: string): string {
 
 /** Enmascara claves, tokens y credenciales antes de mostrarlos en la línea de estado, su tooltip o sus pasos. */
 export function ocultarSecretos(s: string): string {
-  return taparTextos(s)
-    .replace(RE_ETIQUETA, `$1${OCULTO}`)
-    .replace(RE_AUTORIZACION, `$1${OCULTO}`)
-    .replace(RE_ASIGNACION, (m, k: string, sep: string, v: string) => (sep.trim() === ":" && SOLO_TIPO.test(v) ? m : `${k}${sep}${OCULTO}`))
-    .replace(RE_CLAVE_ENV, (_m, k: string, sep: string) => `${k}${sep}${OCULTO}`)
-    .replace(RE_BANDERA, `$1$2$3${OCULTO}`)
+  const porNombre = PINTA.test(s)
+    ? taparTextos(s)
+        .replace(RE_ETIQUETA, `$1${OCULTO}`)
+        .replace(RE_AUTORIZACION, `$1${OCULTO}`)
+        .replace(RE_ASIGNACION, (m, k: string, sep: string, v: string) => (sep.trim() === ":" && SOLO_TIPO.test(v) ? m : `${k}${sep}${OCULTO}`))
+        .replace(RE_CLAVE_ENV, (_m, k: string, sep: string) => `${k}${sep}${OCULTO}`)
+        .replace(RE_BANDERA, `$1$2$3${OCULTO}`)
+    : s;
+  return porNombre
     .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, (_m, k: string) => `${k} ${OCULTO}`)
     .replace(/(:\/\/[^/\s:@]*:)[^@\s/]+@/g, `$1${OCULTO}@`)
     .replace(FORMA_CLAVE, OCULTO);
@@ -144,7 +171,10 @@ const PEM_EN_LINEA = /-----BEGIN [A-Z ]*PRIVATE KEY[\s\S]*?(?:-----END [A-Z ]*PR
  */
 export function ocultarSecretosCortado(s: string): string {
   // Lo sin cerrar primero: después, las reglas comunes podrían tomar el tipo o el operador como si fuera el valor.
-  const abierto = s.replace(PEM_EN_LINEA, OCULTO).replace(RE_ETIQUETA_ABIERTA, `$1${OCULTO}`).replace(RE_SIN_CERRAR, `$1$2${OCULTO}`).replace(RE_BANDERA_SIN_CERRAR, `$1$2$3$4${OCULTO}`);
+  const sinPem = s.replace(PEM_EN_LINEA, OCULTO);
+  const abierto = PINTA.test(sinPem)
+    ? sinPem.replace(RE_ETIQUETA_ABIERTA, `$1${OCULTO}`).replace(RE_SIN_CERRAR, `$1$2${OCULTO}`).replace(RE_BANDERA_SIN_CERRAR, `$1$2$3$4${OCULTO}`)
+    : sinPem;
   return (
     ocultarSecretos(abierto)
       // Un puerto al final (`http://localhost:5173`) no es una contraseña.
@@ -155,13 +185,13 @@ export function ocultarSecretosCortado(s: string): string {
 }
 
 // El valor puede venir en el renglón de abajo. Una clave con `:` sola cuenta si abre el renglón (YAML, JSON): `if not token:` no.
-const CLAVE_DE_RENGLON = `^\\s*(?:-\\s+)?["'\`]?[\\w.-]*(?:${NOMBRE_SECRETO}|clave)[\\w.-]*["'\`]?\\s*:`;
-const PIDE = new RegExp(
-  `(?:(?:(?:${CON_NOMBRE}|clave[\\w.-]*${CIERRE})\\s*(?::\\s*${TIPO}\\s*=|${ASIGNA}|=)|^\\s*(?:-\\s+)?["'\`]?[\\w.-]*${NOMBRE_SECRETO}[\\w.-]*["'\`]?\\s*:)\\s*(?:\\(\\s*)?(?:(?://|#|/\\*).*)?|^\\s*${ETIQUETA}\\s*)$`,
-  "i",
-);
+const HASTA_EL_FINAL = "\\s*(?:\\(\\s*)?(?:(?://|#|/\\*).*)?$";
+const PIDE_ACA = new RegExp(`${CIERRE}\\s*(?::\\s*${TIPO}\\s*=|${ASIGNA}|=)${HASTA_EL_FINAL}`, "iy");
+const PIDE_SOLA = new RegExp(`["'\`]?\\s*:${HASTA_EL_FINAL}`, "y");
 /** Un bloque de YAML (`token: |`): el valor es todo lo de abajo con más sangría. */
-const BLOQUE = new RegExp(`${CLAVE_DE_RENGLON}\\s*[|>][+-]?\\d?\\s*(?:#.*)?$`, "i");
+const BLOQUE = /["'`]?\s*:\s*[|>][+-]?\d?\s*(?:#.*)?$/y;
+const PRIMERA = /^\s*(?:-\s+)?["'`]?([\w.-]+)/;
+const ETIQUETA_SOLA = new RegExp(`^\\s*${ETIQUETA}\\s*$`, "i");
 
 /** Cuántas veces aparece la comilla sin escapar. */
 export function comillas(s: string, c: string): number {
@@ -179,9 +209,17 @@ export function comillas(s: string, c: string): number {
  * comilla si el valor empezó y no cerró, o `null` si no deja nada.
  */
 export function valorAbajo(renglon: string): string | null {
+  if (!PINTA.test(renglon)) return null;
   const s = renglon.trimEnd();
-  if (BLOQUE.test(s)) return "|";
-  if (PIDE.test(s)) return "";
-  const m = RE_NOMBRE_ASIGNA.exec(s);
-  return m ? textos(s, m.index + m[0].length).abierta : null;
+  const primera = PRIMERA.exec(s);
+  if (primera) {
+    const [todo, palabra] = primera as unknown as [string, string];
+    const nombre = ES_NOMBRE.test(palabra);
+    BLOQUE.lastIndex = PIDE_SOLA.lastIndex = todo.length;
+    if ((nombre || ES_CLAVE.test(palabra)) && BLOQUE.test(s)) return "|";
+    if (nombre && PIDE_SOLA.test(s)) return "";
+  }
+  if (asignacion(s, PIDE_ACA, PIDE_ACA) >= 0 || ETIQUETA_SOLA.test(s)) return "";
+  const fin = asignacion(s, ASIGNA_ACA, ASIGNA_CLAVE_ACA);
+  return fin < 0 ? null : textos(s, fin).abierta;
 }
