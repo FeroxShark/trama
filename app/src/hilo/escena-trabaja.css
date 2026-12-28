@@ -260,7 +260,7 @@
   opacity: 0;
 }
 .lt-viaja {
-  --lt-tam: 2.25rem;
+  --lt-tam: 2rem;
   position: fixed;
   z-index: 60;
   top: 0;
@@ -1316,7 +1316,7 @@ div.lt-pieza > .lt-como > span {
     --lt-letra: var(--letra-5);
   }
   .lt-viaja {
-    --lt-tam: 1.75rem;
+    --lt-tam: 1.5rem;
   }
   .lt-t {
     font-size: 0.9375rem;
