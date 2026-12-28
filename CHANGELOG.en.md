@@ -16,6 +16,7 @@
 - **The logo also pays attention to you.** If you type, it looks at you. If you talk, it beats with your voice. What you send goes in after the step it's on.
 - **In the list, each chat's logo shows what it's doing,** with a short phrase: “Writing”, “Reading”, “With 2 helpers”.
 - **On your phone, when you open a chat the logo travels from the list to its place,** and goes back when you leave. Opening it takes no longer.
+- **When it finishes, you can see how it did it:** a button replays in a few seconds what it read, what it changed, what it tested and how it ended. It never starts on its own, and you can pause it, skip ahead or close it.
 
 ## 0.4.12
 

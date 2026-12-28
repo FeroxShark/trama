@@ -16,6 +16,7 @@
 - **El logo también te presta atención.** Si escribís, te mira. Si le hablás, late con tu voz. Lo que mandes entra después del paso que está haciendo.
 - **En la lista, el logo de cada chat muestra lo que está haciendo,** con una frase corta: «Escribiendo», «Leyendo», «Con 2 ayudantes».
 - **En el celular, al abrir un chat el logo viaja desde la lista hasta su lugar,** y vuelve cuando salís. Abrirlo no tarda más.
+- **Cuando termina, podés ver cómo lo hizo:** un botón repite en pocos segundos qué leyó, qué cambió, qué probó y cómo quedó. No arranca solo, y se puede pausar, adelantar o cerrar.
 
 ## 0.4.12
 
