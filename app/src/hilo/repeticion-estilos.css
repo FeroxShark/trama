@@ -297,7 +297,8 @@
   background: var(--capa-card);
   color: var(--ok);
 }
-.rep-tildes svg {
+.rep-tildes i {
+  display: flex;
   animation: rep-brota 0.24s backwards;
 }
 .rep-tildes[data-muchas] svg {
@@ -457,12 +458,9 @@
   overflow-wrap: anywhere;
 }
 
-/* Las copias que vuelven al logo cuando cambia el momento. */
+/* La copia del cuadro que vuelve al logo cuando cambia el momento. */
 .rep-vuela {
   position: absolute;
-  overflow: hidden;
-  margin: 0;
-  list-style: none;
   pointer-events: none;
 }
 .rep-vuela,
@@ -495,6 +493,15 @@
   flex: none;
   width: var(--lt-tam);
   height: var(--lt-tam);
+}
+.rep-gesto {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+/* El ojo, quieto: su parpadeo y la pupila son dibujos que el compositor no mueve. */
+.rep-logo :is(.lt-ojo-p, .lt-ojo-n) {
+  animation: none;
 }
 .rep-logo .lt-cara::before {
   background: var(--vidrio-opaco);

@@ -12,6 +12,7 @@ import { t, type Clave } from "../i18n";
 import { useIdioma } from "../i18n/react";
 import { decir } from "./actividad-logica";
 import { urlDe } from "./adjuntos";
+import { latir } from "../barra/latido";
 import { arco } from "./manos-logica";
 import { CaraDelLogo, LogoVivo, type Cara, type Mov } from "./LogoTrabaja";
 import { hayRepeticion, MAX_COSAS, momentosDe, duraciones, type Actividad, type Cierre, type Clase, type Comparacion, type Ficha, type Imagen, type Momento } from "./repeticion-logica";
@@ -138,7 +139,8 @@ function Pruebas({ m }: { m: Actividad }) {
         <span className="rep-tildes" style={{ gridTemplateColumns: `repeat(${columnas}, var(--rep-tilde))` }} data-muchas={total > 12 ? "" : undefined} aria-hidden="true">
           {Array.from({ length: total }, (_, i) => (
             <span key={i} className="rep-papel" data-mal={i >= c.pasaron ? "" : undefined}>
-              {i < c.pasaron ? <Check size={24} strokeWidth={3} style={escalon(Math.floor(i / columnas))} /> : <X size={24} strokeWidth={3} style={escalon(Math.floor(i / columnas))} />}
+              {/* Se prende el envoltorio y no el `svg`, que el compositor no mueve. */}
+              <i style={escalon(Math.floor(i / columnas))}>{i < c.pasaron ? <Check size={24} strokeWidth={3} /> : <X size={24} strokeWidth={3} />}</i>
             </span>
           ))}
         </span>
@@ -254,11 +256,14 @@ function Quedo({ m }: { m: Cierre }) {
 // ---------- los papeles salen del logo y vuelven a él ----------
 
 const centro = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-/** De `de` a `a` (desplazamientos desde su lugar) en arco, achicándose del lado del logo: un solo `transform`. */
-const enArco = (de: { x: number; y: number }, a: { x: number; y: number }, escala: (u: number) => number) =>
-  arco(de, a).map(({ x, y, u }) => ({ transform: `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${escala(u).toFixed(3)})` }));
+/**
+ * De `de` a `a` (desplazamientos desde su lugar) en arco, achicándose del lado del logo. Forma y opacidad van en la misma
+ * animación: cada una que arranca le cuesta un recálculo al hilo principal.
+ */
+const enArco = (de: { x: number; y: number }, a: { x: number; y: number }, escala: (u: number) => number, opacidad: (u: number) => number) =>
+  arco(de, a).map(({ x, y, u }) => ({ transform: `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${escala(u).toFixed(3)})`, opacity: +opacidad(u).toFixed(2) }));
 
-/** El cuadro de un momento. Al entrar, sus papeles salen del logo uno por uno; al irse, unas copias vuelven a él. */
+/** El cuadro de un momento. Al entrar, sus papeles salen del logo uno por uno; al irse, el cuadro vuelve entero a él. */
 function Escena({ quieta, primera, tipo, alTocar, children }: { quieta: boolean; primera: boolean; tipo: Momento["tipo"]; alTocar: () => void; children: ReactNode }) {
   const caja = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -266,34 +271,29 @@ function Escena({ quieta, primera, tipo, alTocar, children }: { quieta: boolean;
     const tarjeta = escena?.closest<HTMLElement>(".rep");
     const logo = tarjeta?.querySelector(".rep-logo");
     if (quieta || !escena || !tarjeta || !logo || typeof escena.animate !== "function") return;
+    // Primero se mide todo y después se escribe: intercalados, cada papel costaba un recálculo de estilo.
     const desde = centro(logo.getBoundingClientRect());
-    escena.querySelectorAll<HTMLElement>("[data-vuela]").forEach((n, i) => {
-      const c = centro(n.getBoundingClientRect());
-      const o = { duration: 380, delay: (primera ? 0 : 160) + Math.min(i, 8) * 80, fill: "backwards" as const };
-      n.animate(enArco({ x: desde.x - c.x, y: desde.y - c.y }, { x: 0, y: 0 }, (u) => 0.15 + 0.85 * u), { ...o, easing: "cubic-bezier(.3,.7,.3,1)" });
-      n.animate([{ opacity: 0 }, { opacity: 1 }], { ...o, duration: 180 });
+    const entran = [...escena.querySelectorAll<HTMLElement>("[data-vuela]")].map((n) => ({ n, c: centro(n.getBoundingClientRect()) }));
+    entran.forEach(({ n, c }, i) => {
+      const vuelo = enArco({ x: desde.x - c.x, y: desde.y - c.y }, { x: 0, y: 0 }, (u) => 0.15 + 0.85 * u, (u) => Math.min(1, u * 2.5));
+      n.animate(vuelo, { duration: 380, delay: (primera ? 0 : 160) + Math.min(i, 8) * 80, fill: "backwards", easing: "cubic-bezier(.3,.7,.3,1)" });
     });
     return () => {
-      // Todavía están en la página: se copian donde están y vuelan de vuelta.
+      // Todavía está en la página: una copia del cuadro, donde está, vuela entera de vuelta. Una sola animación: con una por
+      // papel, cada cambio de momento le costaba al hilo principal una docena de recálculos.
+      if (!escena.querySelector(".rep-papel")) return;
       const base = tarjeta.getBoundingClientRect();
+      const borde = { x: tarjeta.clientLeft, y: tarjeta.clientTop };
+      const r = escena.getBoundingClientRect();
       const hasta = centro(logo.getBoundingClientRect());
-      for (const n of escena.querySelectorAll<HTMLElement>(".rep-papel")) {
-        const r = n.getBoundingClientRect();
-        const c = centro(r);
-        // Dentro de una copia de su lista (vacía), para que se vea igual que donde estaba.
-        const copia = n.parentElement === escena ? (n.cloneNode(true) as HTMLElement) : (n.parentElement!.cloneNode(false) as HTMLElement);
-        if (n.parentElement !== escena) {
-          copia.append(n.cloneNode(true));
-          Object.assign(copia.style, { display: "grid", gridTemplateColumns: "100%", gridTemplateRows: "100%", maxWidth: "none", padding: "0" });
-        }
-        copia.classList.add("rep-vuela");
-        copia.setAttribute("aria-hidden", "true");
-        Object.assign(copia.style, { left: `${r.left - base.left - tarjeta.clientLeft}px`, top: `${r.top - base.top - tarjeta.clientTop}px`, width: `${r.width}px`, height: `${r.height}px` });
-        tarjeta.append(copia);
-        const a = copia.animate(enArco({ x: 0, y: 0 }, { x: hasta.x - c.x, y: hasta.y - c.y }, (u) => 1 - 0.85 * u * u), { duration: 260, fill: "forwards", easing: "linear" });
-        copia.animate([{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], { duration: 260, fill: "forwards" });
-        a.onfinish = () => copia.remove();
-      }
+      const copia = escena.cloneNode(true) as HTMLElement;
+      copia.classList.add("rep-vuela");
+      copia.setAttribute("aria-hidden", "true");
+      Object.assign(copia.style, { left: `${r.left - base.left - borde.x}px`, top: `${r.top - base.top - borde.y}px`, width: `${r.width}px`, height: `${r.height}px` });
+      tarjeta.append(copia);
+      const c = centro(r);
+      const vuelta = enArco({ x: 0, y: 0 }, { x: hasta.x - c.x, y: hasta.y - c.y }, (u) => 1 - 0.95 * u, (u) => Math.min(1, (1 - u) * 1.6));
+      copia.animate(vuelta, { duration: 280, fill: "forwards", easing: "cubic-bezier(.5,0,.8,.6)" }).onfinish = () => copia.remove();
     };
   }, []);
   return (
@@ -323,13 +323,13 @@ function Sube({ n, quieta }: { n: number; quieta: boolean }) {
   const [v, setV] = useState(quieta ? n : Math.min(1, n));
   useEffect(() => {
     if (quieta || n <= 1) return setV(n);
-    const salto = Math.ceil(n / 8);
+    const salto = Math.ceil(n / 3);
     let i = 1;
     const reloj = window.setInterval(() => {
       i = Math.min(n, i + salto);
       setV(i);
       if (i >= n) window.clearInterval(reloj);
-    }, Math.min(80, Math.floor(480 / n) + 20));
+    }, 120);
     return () => window.clearInterval(reloj);
   }, [n, quieta]);
   return <b aria-hidden="true">{v}</b>;
@@ -341,6 +341,11 @@ function Narra({ m, modelo, quieta, parada }: { m: Momento; modelo: string | nul
   const fin = m.tipo === "quedo" ? (m.parado ? "parado" : m.pruebas?.fallo ? "mal" : "bien") : null;
   const Marca = fin === "parado" ? Square : fin === "mal" ? X : Check;
   const n = m.tipo === "quedo" || m.tipo === "comparo" ? 0 : m.tipo === "probo" ? (m.cuentas?.pasaron ?? 0) : m.n;
+  // El gesto lo mueve el compositor (`gm-*`, como en la lista de chats): no le cuesta nada al hilo principal.
+  const gesto = quieta || parada || mov === "quieto" ? null : mov === "delega" ? "reparte" : mov;
+  useEffect(() => {
+    if (gesto) latir();
+  }, [gesto]);
   const texto =
     m.tipo === "quedo"
       ? t(m.parado ? "rep.parado" : "rep.quedo")
@@ -360,7 +365,9 @@ function Narra({ m, modelo, quieta, parada }: { m: Momento; modelo: string | nul
           </span>
         ) : (
           <>
-            <LogoVivo modelo={modelo} mov={quieta || parada ? "quieto" : mov} />
+            <span className={gesto ? `rep-gesto gm-${gesto}` : "rep-gesto"}>
+              <LogoVivo modelo={modelo} mov="quieto" />
+            </span>
             <CaraDelLogo cara={cara} />
           </>
         )}
