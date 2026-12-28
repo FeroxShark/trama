@@ -31,8 +31,7 @@ export const nombreCorto = (id: string, locales: Local[]): string => soloNombre(
 export function etiquetaEsfuerzo(e: Eleccion): string {
   const effort = e.effort ?? partirEsfuerzo(e.modelo).effort;
   if (!effort) return "";
-  const o = effortsDeMenu(esClaude(e.modelo) ? e.modelo : partirEsfuerzo(e.modelo).base).find((x) => x.id === effort);
-  return o?.desc ? o.nombre : effort;
+  return effort;
 }
 
 export function Hoja({ titulo, debajo, cerrar, pie, children }: { titulo: string; debajo?: ReactNode; cerrar: () => void; pie?: ReactNode; children: ReactNode }) {
@@ -55,6 +54,13 @@ export function Hoja({ titulo, debajo, cerrar, pie, children }: { titulo: string
         salir();
       }}
       onClick={(e) => e.target === e.currentTarget && salir()}
+      // Esc cierra la hoja y nada más: que no llegue a los atajos de la app (que saldrían de Ajustes).
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopPropagation();
+        salir();
+      }}
     >
       <div className="orq-hoja-caja">
         <header className="orq-hoja-cab">
