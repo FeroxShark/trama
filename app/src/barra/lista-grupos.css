@@ -450,8 +450,6 @@
   }
   .gl-glifo {
     display: grid;
-    width: 1rem;
-    flex: none;
     place-items: center;
     color: var(--texto-3);
   }
@@ -488,9 +486,14 @@
   .gl .cal-abrir[data-renglon][aria-current="true"] :is(.cal-queda, .cal-r2) {
     color: var(--texto-2);
   }
-  /* El segundo renglón del abierto arranca debajo del título; con modelo, esfuerzo, máquina y el caché a la derecha. */
+  /* El logo del chat a la izquierda (LogoChat.tsx) y los dos renglones al lado: la frase o la palabra, y en el abierto modelo y caché. */
+  .gl .cal-isla > .cal-abrir[data-renglon] {
+    align-items: center;
+    gap: var(--esp-2);
+  }
   .gl .cal-abrir[data-renglon] .cal-r2 {
-    padding-left: calc(1rem + var(--esp-1-5));
+    gap: var(--esp-1-5);
+    padding-left: 0;
   }
   .gl .cal-abrir[data-renglon] .cal-r2 .cal-queda,
   .gl .cal-abrir[data-renglon] .cal-r2 > .cal-est + .marca-modelo {

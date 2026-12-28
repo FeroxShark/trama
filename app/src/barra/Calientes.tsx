@@ -24,7 +24,9 @@ import type { Item } from "./arbol";
 import { quedan, type Caliente, type EstadoCaliente, type Suelto } from "./calientes-logica";
 import { ICONO_ESTADO, PALABRA_ESTADO, pintorSigue } from "./Espera";
 import { EtiquetaMaquina } from "./Maquina";
-import { MarcaProyecto } from "./MarcaProyecto";
+import { Dibujito } from "./Dibujito";
+import { FraseChat, LogoChat, useGesto } from "./LogoChat";
+import { prepararViaje } from "./vuelo-logo";
 import { resumenWorkers } from "./lista-logica";
 import { ayudaWorker, DetalleWorker, MotivoCola } from "./DetalleWorker";
 import { Reloj, tipoDe } from "./piezas";
@@ -240,6 +242,7 @@ type PropsIsla = {
 const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cursor, alPlegar, alAbrirLider, alAbrirWorker }: PropsIsla) {
   useIdioma();
   const l = c.lider;
+  const g = useGesto(c);
   const titulo = l.nombre || tr("lider.sesionJefe");
   const pintor = useMemo(() => pintorEstado(c.estado, l.actividad, l.sigueSolo?.cuando), [c.estado, l.actividad, l.sigueSolo?.cuando]);
   const enMarcha = c.estado === "corre";
@@ -251,18 +254,18 @@ const Isla = memo(function Isla({ c, nombre, elegida, plegada, workerAbierto, cu
   return (
     <li className={enMarcha ? "cal-isla recorre-canto" : "cal-isla"} data-en-marcha={enMarcha || undefined} data-estado={c.estado}>
       <Calor vence={vence} ttl={l.cache_ttl_s} forma="brasa" />
-      <button type="button" className="cal-abrir" data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={() => alAbrirLider(l.id)}>
+      <button type="button" className="cal-abrir" data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={(e) => (prepararViaje(e.currentTarget), alAbrirLider(l.id))}>
         <span className="cal-logo-aro">
           <Calor vence={vence} ttl={l.cache_ttl_s} forma="aro" />
-          <MarcaProyecto proyecto={c.proyecto} nombre={nombre} />
+          <LogoChat sid={l.id} modelo={l.modelo} estado={c.estado} gesto={g.gesto} marca={g.gesto === "quieto" ? null : <Dibujito g={g} />} />
         </span>
         <span className="cal-cuerpo">
           <span className="cal-r1">
             <span className="cal-tit-chat" data-titulo="" title={titulo}>{titulo}</span>
-            <Estado sid={l.id} estado={c.estado} pintor={pintor} />
+            {g.frase ? <span className="sr-only"><Estado sid={l.id} estado={c.estado} pintor={pintor} /></span> : <Estado sid={l.id} estado={c.estado} pintor={pintor} />}
           </span>
           <span className="cal-r2">
-            <ProyectoModelo nombre={nombre} modelo={l.modelo} effort={l.effort} />
+            {g.frase ? <FraseChat frase={g.frase} /> : <ProyectoModelo nombre={nombre} modelo={l.modelo} effort={l.effort} />}
             {l.remota ? (
               <span className="celular" role="img" aria-label={tr("lider.celular")} data-tip={tr("lider.celular")}>
                 <IcCelular size={14} strokeWidth={1.8} aria-hidden />

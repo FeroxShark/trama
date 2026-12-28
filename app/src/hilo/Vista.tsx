@@ -17,6 +17,7 @@ import { otrosEsperan } from "./hoja-celular-logica";
 import { Filos } from "./Filos";
 import { effortsDe } from "./modelos";
 import { PildoraTrabajando } from "./PildoraTrabajando";
+import { LogoCabecera } from "./LogoCabecera";
 import "./cabecera-composer.css";
 import { IconoMaquina, MaquinaMigas } from "../barra/Maquina";
 import { arrancando, nombreCarpeta } from "../barra/arbol";
@@ -251,6 +252,7 @@ export function Vista({
     <>
       {lider.espera && !lider.ocupado && !lider.caido ? <ChipEspera espera={lider.espera} /> : null}
       <PildoraTrabajando l={lider} />
+      <LogoCabecera l={lider} />
     </>
   ) : null;
 

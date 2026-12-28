@@ -45,7 +45,30 @@ type Pieza = {
   pose: (p: number) => Keyframe;
   /** Un giro parejo: con dos poses (principio y fin) alcanza, sin muestrear. */
   lineal?: boolean;
+  /** Menos escalones que el resto (los gestos van cada 80 ms, como la escena del chat). */
+  pasos?: number;
 };
+
+/** Los gestos del logo de un chat en la lista (LogoChat.tsx): los mismos que en la escena del chat (escena-trabaja.css), una pieza por logo. */
+const onda = (p: number) => Math.sin(2 * Math.PI * p);
+const n2 = (x: number) => +x.toFixed(2);
+const PASOS_GESTO = 12.5;
+const gesto = (nombre: string, ms: number, pose: (p: number) => string, lineal = false): Pieza => ({
+  clase: `gm-${nombre}`,
+  vivas: de(`gm-${nombre}`),
+  ms,
+  pasos: PASOS_GESTO,
+  lineal,
+  pose: (p) => ({ transform: pose(p) }),
+});
+const GESTOS: Pieza[] = [
+  gesto("piensa", 5760, (p) => `rotate(${p * 360}deg)`, true),
+  gesto("corre", 1600, (p) => `rotate(${p * 360}deg)`, true),
+  gesto("lee", 1600, (p) => `translateX(${n2(12 * onda(p))}%) rotate(${n2(32 * onda(p))}deg)`),
+  gesto("escribe", 960, (p) => `translateY(${n2(10 * onda(p))}%) rotate(${n2(14 * onda(p))}deg)`),
+  gesto("busca", 1600, (p) => `translate(${n2(16 * onda(p))}%, ${n2(10 * onda(2 * p))}%) rotate(${n2(20 * onda(p))}deg)`),
+  gesto("reparte", 960, (p) => `scale(${n2(1 + 0.18 * onda(p))}) rotate(${n2(30 * Math.max(0, onda(p)))}deg)`),
+];
 
 const PIEZAS: Pieza[] = [
   {
@@ -68,6 +91,7 @@ const PIEZAS: Pieza[] = [
       return { transform: `translateY(${(-100 + 400 * suave(la)).toFixed(1)}%)`, opacity: la < 1 ? "1" : "0" };
     },
   },
+  ...GESTOS,
 ];
 
 const quieto = matchMedia("(prefers-reduced-motion: reduce)");
@@ -126,7 +150,7 @@ function cuadros(p: Pieza, pasos: number): { keyframes: Keyframe[]; easing: stri
   return { keyframes, easing: "linear" };
 }
 
-type Viva = { animacion: Animation; pasos: number; enPausa: boolean };
+type Viva = { animacion: Animation; clase: string; pasos: number; enPausa: boolean };
 const registro = new Map<HTMLElement, Viva>();
 let barrido = 0;
 /** Arranca el timer de latido.ts si no está andando: sin foco, las piezas las mueve él. */
@@ -172,14 +196,16 @@ export function sincronizarCompositor(): boolean {
     for (const pieza of PIEZAS) for (const n of pieza.vivas) if (visible(n)) vivas.add(n);
   }
   for (const n of [...registro.keys()]) if (!vivas.has(n)) soltar(n);
-  const pasos = pasosCompositor(enBateria);
+  const maximos = pasosCompositor(enBateria);
   const aMano = !enfocada();
   const ahora = performance.now();
   for (const pieza of PIEZAS) {
+    const pasos = Math.min(maximos, pieza.pasos ?? maximos);
     for (const n of pieza.vivas) {
       if (!vivas.has(n) || typeof n.animate !== "function") continue;
       const hay = registro.get(n);
-      if (hay && hay.pasos === pasos) {
+      // La misma pieza puede cambiar de gesto sin desmontarse: con otra clase, otra animación.
+      if (hay && hay.pasos === pasos && hay.clase === pieza.clase) {
         if (!MODO.quieto && hay.enPausa !== aMano) ritmo(hay, aMano, ahora);
         continue;
       }
@@ -197,7 +223,7 @@ export function sincronizarCompositor(): boolean {
         animacion.pause();
         animacion.currentTime = 0;
       }
-      const viva: Viva = { animacion, pasos, enPausa: false };
+      const viva: Viva = { animacion, clase: pieza.clase, pasos, enPausa: false };
       if (!MODO.quieto) ritmo(viva, aMano, ahora);
       registro.set(n, viva);
     }

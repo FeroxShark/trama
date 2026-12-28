@@ -1,0 +1,102 @@
+/* El logo de cada chat en la lista (LogoChat.tsx). Los gestos los mueve latido-compositor.ts; acá sólo las medidas y lo que entra una vez. */
+.lch {
+  position: relative;
+  display: grid;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+  place-items: center;
+}
+.lch-logo {
+  display: block;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--texto);
+}
+.lch-logo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.lch .lch-marca {
+  position: absolute;
+  right: -0.125rem;
+  bottom: -0.125rem;
+  display: grid;
+  width: 0.875rem;
+  height: 0.875rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--sup-1);
+}
+.lch-marca svg {
+  width: 0.6875rem;
+  height: 0.6875rem;
+}
+.lch-frase {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lch-marca[data-nuevo] {
+  animation: lch-brota 0.32s ease-out both;
+}
+.lch-frase[data-nuevo] {
+  animation: lch-entra 0.24s ease-out both;
+}
+@keyframes lch-brota {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes lch-entra {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lch-marca[data-nuevo],
+  .lch-frase[data-nuevo] {
+    animation: none;
+  }
+}
+
+/* El logo que viaja entre la fila y el chat (vuelo-logo.ts), sólo en el celular. */
+.lch-vuela {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  left: 0;
+  display: block;
+  color: var(--texto);
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+.lch-vuela svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Con el teclado del celular abierto, el logo que trabaja sube a la cabecera (LogoCabecera.tsx). */
+.lch-cabecera {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+.lch-cabecera .lch-marca {
+  background: var(--fondo);
+}

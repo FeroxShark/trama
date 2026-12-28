@@ -830,7 +830,18 @@
     box-shadow: inset 0 0 0 1px var(--acento);
   }
   .riel[data-celular] .gl .cal-isla > .cal-abrir {
-    padding: var(--esp-3) var(--esp-4);
+    display: flex;
+    align-items: center;
+    gap: var(--esp-2);
+    padding: var(--esp-3) var(--esp-3);
+  }
+  .riel[data-celular] .gl .cal-abrir > .cal-cuerpo {
+    min-width: 0;
+    flex: 1;
+  }
+  /* El logo grande de la izquierda ya dice de qué empresa es: el chico del modelo sobra. */
+  .riel[data-celular] .gl .cal-abrir .marca-modelo > .mm-logo {
+    display: none;
   }
   /* Un chat viejo no lleva caja: título en peso normal y fecha a la derecha; abajo, máquina y «Para integrar» si corresponde. */
   .riel[data-celular] .gl .lp-fila {

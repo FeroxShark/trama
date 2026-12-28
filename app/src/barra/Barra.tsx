@@ -61,6 +61,7 @@ import { tableroFijo } from "../datos/fixtures-tablero";
 import { validar } from "../datos/tablero";
 import { muestraTocada } from "../datos/tocado";
 import { useEsperan } from "./esperan";
+import { useViajeDeVuelta } from "./vuelo-logo";
 import { resueltosDe } from "./atencion-vigente";
 import { MODO } from "../modo";
 import { apariencia, LETRA_DEF } from "../tipografia";
@@ -1680,6 +1681,7 @@ export function Barra() {
     setAbierta(true);
   }, []);
   const volverALista = useAtras(angosto && !abierta, aLista);
+  useViajeDeVuelta(angosto && abierta, activa?.startsWith(LIDER) ? activa.slice(LIDER.length) : null);
   // Arrastrar el borde: mientras dura se escribe directo en el DOM (ni un
   // render de React por movimiento); el estado se asienta al soltar.
   const arrastrar = (e: PunteroReact<HTMLDivElement>) => {

@@ -287,7 +287,7 @@ function renglonesLeidos(p: Herramienta | undefined): RenglonTrabajo[] {
 }
 
 /** La entrada de la llamada de ahora: la de su mensaje si ya llegó; si no, lo que se sabe por el indicador. */
-function entradaDe(hace: Extract<HaceLider, { que: "herramienta" }>, esta: Herramienta | undefined): Record<string, unknown> {
+export function entradaDe(hace: Extract<HaceLider, { que: "herramienta" }>, esta: Herramienta | undefined): Record<string, unknown> {
   if (esta) return esta.entrada;
   const d = hace.detalle ?? undefined;
   const n = hace.nombre;

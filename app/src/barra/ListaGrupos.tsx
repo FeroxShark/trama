@@ -16,6 +16,10 @@ import { cacheAplica } from "../../electron/cache";
 import { pintorEdad } from "../tiempo";
 import type { Item, Rama } from "./arbol";
 import { CARPETAS } from "./arrastre";
+import { Dibujito } from "./Dibujito";
+import { dichoDeGesto, FraseChat, LogoChat, useGesto } from "./LogoChat";
+import type { GestoChat } from "./gesto-logica";
+import { prepararViaje } from "./vuelo-logo";
 import { callaCompactando, Estado, pintorEstado, Queda, textoQueda, Worker, Workers } from "./Calientes";
 import type { Caliente } from "./calientes-logica";
 import { OTRAS } from "./claude-code";
@@ -256,6 +260,7 @@ const Vivo = memo(function Vivo({ c, elegida, plegada, mueve, workerAbierto, cur
   const angosto = useAngosto();
   const l = c.lider;
   const titulo = l.nombre || tr("lider.sesionJefe");
+  const g = useGesto(c);
   const pintor = useMemo(() => pintorEstado(c.estado, l.actividad, l.sigueSolo?.cuando), [c.estado, l.actividad, l.sigueSolo?.cuando]);
   const celu = l.remota ? (
     <span className="celular" role="img" aria-label={tr("lider.celular")} data-tip={tr("lider.celular")}>
@@ -265,14 +270,16 @@ const Vivo = memo(function Vivo({ c, elegida, plegada, mueve, workerAbierto, cur
   return (
     <li className="cal-isla" data-estado={c.estado} data-mueve={mueve ? l.id : undefined} data-grupo={mueve ? `caliente:${c.proyecto}` : undefined}>
       {angosto ? (
-        <button type="button" className="cal-abrir" data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={() => alAbrirLider(l.id)}>
+        <button type="button" className="cal-abrir" data-lider={l.id} aria-current={elegida ? "true" : undefined} onClick={(e) => (prepararViaje(e.currentTarget), alAbrirLider(l.id))}>
+          <LogoChat sid={l.id} modelo={l.modelo} estado={c.estado} gesto={g.gesto} marca={g.gesto === "quieto" ? null : <Dibujito g={g} />} />
           <span className="cal-cuerpo">
             <span className="cal-r1">
               <span className="cal-tit-chat" data-titulo="" title={titulo}>{titulo}</span>
-              <Estado sid={l.id} estado={c.estado} pintor={pintor} />
+              {/* Con la frase abajo, «Corriendo» queda para el lector: el logo y la frase ya lo dicen. */}
+              {g.frase ? <span className="sr-only"><Estado sid={l.id} estado={c.estado} pintor={pintor} /></span> : <Estado sid={l.id} estado={c.estado} pintor={pintor} />}
             </span>
             <span className="cal-r2">
-              {l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" /> : null}
+              {g.frase ? <FraseChat frase={g.frase} /> : l.modelo?.trim() ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" /> : null}
               {celu}
               <EtiquetaMaquina maquina={l.maquina} size={14} />
               <Queda modelo={l.modelo} vence={l.cache_vence} />
@@ -280,7 +287,7 @@ const Vivo = memo(function Vivo({ c, elegida, plegada, mueve, workerAbierto, cur
           </span>
         </button>
       ) : (
-        <Renglon c={c} titulo={titulo} elegida={elegida} pintor={pintor} celu={celu} alAbrir={alAbrirLider} />
+        <Renglon c={c} g={g} titulo={titulo} elegida={elegida} pintor={pintor} celu={celu} alAbrir={alAbrirLider} />
       )}
       <Workers titulo={titulo} workers={c.workers} plegada={plegada} alPlegar={() => alPlegar(l.id)} workerAbierto={workerAbierto} cursor={cursor} alAbrirWorker={alAbrirWorker} />
       <Fallidos sid={l.id} />
@@ -289,11 +296,11 @@ const Vivo = memo(function Vivo({ c, elegida, plegada, mueve, workerAbierto, cur
 });
 
 /**
- * El chat en la computadora (boceto A): un renglón con estado, título y lo que le queda de caché; el que necesita una respuesta lo dice en un
- * segundo renglón. Con qué modelo y esfuerzo habla va en el
- * segundo renglón sólo del abierto; en los demás, en el globo (mouse y teclado) y para el lector de pantalla.
+ * El chat en la computadora: el logo del modelo (con su dibujito: el gesto mientras trabaja, el ícono del estado si no), el título y, abajo,
+ * la frase de lo que hace o la palabra del estado. Dos renglones siempre, así la fila no cambia de alto al pasar de un estado a otro.
+ * Con qué modelo y esfuerzo habla va escrito sólo en el abierto; en los demás, en el globo (mouse y teclado) y para el lector de pantalla.
  */
-function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; titulo: string; elegida: boolean; pintor: ReturnType<typeof pintorEstado>; celu: ReactNode; alAbrir: (id: string) => void }) {
+function Renglon({ c, g, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; g: GestoChat; titulo: string; elegida: boolean; pintor: ReturnType<typeof pintorEstado>; celu: ReactNode; alAbrir: (id: string) => void }) {
   const l = c.lider;
   const maquinas = useMaquinas();
   const corre = c.estado === "corre";
@@ -303,7 +310,7 @@ function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; t
   const marca = marcaModelo(l.modelo, l.effort);
   const modelo = marca ? [marca.nombre, marca.esfuerzo].filter(Boolean).join(" · ") : null;
   const palabra = c.estado === "reciente" ? null : PALABRA_ESTADO[c.estado];
-  // Compactando: las hojas en el lugar del anillo y la palabra a la vista, como la tarjeta. Si necesita algo, se cortó o terminó, manda eso.
+  // Compactando: las hojas y la palabra a la vista, como la tarjeta. Si necesita algo, se cortó o terminó, manda eso.
   const compacta = useCompactando(l.id) !== null && !callaCompactando(c.estado);
   // El globo se arma al entrar, así el tiempo que dice es el de ahora.
   const ayuda = () => {
@@ -311,6 +318,7 @@ function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; t
     return [
       titulo,
       compacta ? tr("hace.compactando") : c.estado === "sigue" ? pintor!(Date.now() / 1000).texto : palabra ? tr(palabra) : null,
+      compacta ? null : dichoDeGesto(g),
       modelo,
       l.maquina ? tr("maquina.de", { maquina: nombreMaquina(maquinas, l.maquina) }) : null,
       queda > 0 ? `${tr("calientes.cache")}: ${textoQueda(queda)}` : null,
@@ -320,36 +328,35 @@ function Renglon({ c, titulo, elegida, pintor, celu, alAbrir }: { c: Caliente; t
     currentTarget.dataset.tip = ayuda();
   };
   const Icono = ICONO_ESTADO[c.estado];
-  // «Necesita tu respuesta» va debajo del título: al lado se lo comía, justo en el chat que hay que reconocer.
-  const abajo = c.estado === "espera";
+  const dibujo = compacta ? <Hojas chica /> : g.gesto !== "quieto" ? <Dibujito g={g} /> : corre ? <Girando size={11} strokeWidth={2.4} /> : <Icono size={11} strokeWidth={2.4} />;
+  const frase = !compacta && g.frase;
   return (
     <button type="button" className="cal-abrir" data-renglon="" data-lider={l.id} aria-current={elegida ? "true" : undefined} data-tip={ayuda()} onPointerEnter={alEntrar} onFocus={alEntrar} onClick={() => alAbrir(l.id)}>
+      <LogoChat sid={l.id} modelo={l.modelo} estado={c.estado} gesto={g.gesto} marca={dibujo} />
       <span className="cal-cuerpo">
         <span className="cal-r1">
-          <span className="gl-glifo" data-estado={c.estado} aria-hidden="true">
-            {compacta ? <Hojas chica /> : corre ? <Girando size={14} strokeWidth={2} /> : <Icono size={14} strokeWidth={2} />}
-          </span>
           <span className="cal-tit-chat" data-titulo="">{titulo}</span>
-          {/* En el chat abierto se dice también «Corriendo» a la vista; en los demás lo dice el anillo (y la palabra queda para el lector). */}
-          {compacta ? (
-            <span className="cal-est" data-estado="corre" data-compactando>{tr("hace.compactando")}</span>
-          ) : pintor ? (
-            <span className="cal-est" data-estado={c.estado}><Reloj pintor={pintor} /></span>
-          ) : palabra && !abajo ? (
-            <span className={corre && !elegida ? "sr-only" : "cal-est"} data-estado={c.estado}>{tr(palabra)}</span>
-          ) : null}
           {celu}
           {elegida ? null : <EtiquetaMaquina maquina={l.maquina} size={14} soloOtra />}
-          {elegida && !abajo ? null : <Queda modelo={l.modelo} vence={l.cache_vence} />}
+          {elegida ? null : <Queda modelo={l.modelo} vence={l.cache_vence} />}
         </span>
-        {elegida || abajo ? (
-          <span className="cal-r2">
-            {abajo ? <span className="cal-est" data-estado="espera">{tr(PALABRA_ESTADO.espera)}</span> : null}
-            {marca && elegida ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" tip={false} /> : null}
-            {elegida ? <EtiquetaMaquina maquina={l.maquina} size={13} /> : null}
-            {abajo ? null : <Queda modelo={l.modelo} vence={l.cache_vence} />}
-          </span>
-        ) : null}
+        <span className="cal-r2">
+          {compacta ? (
+            <span className="cal-est" data-estado="corre" data-compactando>{tr("hace.compactando")}</span>
+          ) : frase ? (
+            <>
+              <span className="sr-only" data-estado={c.estado}>{palabra ? tr(palabra) : null}</span>
+              <FraseChat frase={frase} />
+            </>
+          ) : pintor ? (
+            <span className="cal-est" data-estado={c.estado}><Reloj pintor={pintor} /></span>
+          ) : palabra ? (
+            <span className="cal-est" data-estado={c.estado}>{tr(palabra)}</span>
+          ) : null}
+          {marca && elegida ? <MarcaModelo modelo={l.modelo} effort={l.effort} tam="compacto" tip={false} /> : null}
+          {elegida ? <EtiquetaMaquina maquina={l.maquina} size={13} /> : null}
+          {elegida ? <Queda modelo={l.modelo} vence={l.cache_vence} /> : null}
+        </span>
         {modelo && !elegida ? <span className="sr-only">{modelo}</span> : null}
       </span>
     </button>

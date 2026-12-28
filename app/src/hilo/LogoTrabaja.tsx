@@ -80,7 +80,7 @@ type Medidas = { angosto: boolean; px: number; lh: number; tam: number; filas: n
 /** El celular con el teclado abierto (la misma consulta que celular-chat.css): no hay lugar para la escena. */
 const TECLADO = "(max-width: 35rem) and (max-height: 40rem)";
 const teclado = typeof matchMedia === "function" ? matchMedia(TECLADO) : null;
-function useTeclado() {
+export function useTeclado() {
   return useSyncExternalStore(
     (f) => {
       teclado?.addEventListener("change", f);

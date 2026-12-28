@@ -7,7 +7,7 @@ import { BYTES_Q8_0, estimar, kvBytesPorToken, OPCIONES_DEFECTO, type Opciones }
 import type { EstadoLocales, LocalInfo } from "../../electron/locales";
 import type { EstadoVram, ResultadoLiberar } from "../../electron/vram";
 import { MODO } from "../modo";
-import type { EsperaLider, Herramienta, Hilo, Lider, Mensaje, RespuestaHilo, RespuestaHilos, RespuestaLideres, Uso } from "./contrato";
+import type { EsperaLider, HaceLider, Herramienta, Hilo, Lider, Mensaje, RespuestaHilo, RespuestaHilos, RespuestaLideres, Uso } from "./contrato";
 
 const AHORA = Math.floor(Date.now() / 1000);
 const MIN = 60;
@@ -615,6 +615,29 @@ export const LIDERES_ESTADOS: Lider[] = [
   deActivas("e10", "Carteles de la feria", "apuntes", { origen: "app", actividad: AHORA - 3 * HORA }),
   deActivas("e11", "Ordenar los libros por autor", "libros", { origen: "app", actividad: AHORA - 5 * HORA, pide: true }),
 ];
+/**
+ * `HILOS_VARIANTE=estados-gestos`: además, chats haciendo cosas distintas, para ver el logo de cada uno en la lista (LogoChat.tsx). Nombres inventados.
+ */
+const haciendo = (id: string, nombre: string, proyecto: string, modelo: string): Lider =>
+  deActivas(id, nombre, proyecto, { origen: "app", effort: "high", modelo, actividad: AHORA - 30, cache_vence: AHORA + 55 * MIN + COLCHON, ocupado: true });
+export const GESTOS = MODO.variante?.includes("gestos") === true;
+export const LIDERES_GESTOS: Lider[] = [
+  haciendo("g1", "Botón de enviar", "recetas", "claude-opus-5-5"),
+  haciendo("g2", "Pruebas del celular", "recetas", "codex:gpt-6.2-sol"),
+  haciendo("g3", "Textos de ajustes", "recetas", "claude-sonnet-5-5"),
+  haciendo("g4", "Precios de las semillas", "recetas", "claude-fable-5-2"),
+  ...LIDERES_ESTADOS,
+];
+const conHerramienta = (nombre: string, detalle: string): HaceLider => ({ que: "herramienta", nombre, detalle });
+/** Lo que está haciendo cada uno (lo que en la app trae `lider:foto`). */
+export const HACE_GESTOS: Record<string, HaceLider> = {
+  "s-act-g1": conHerramienta("Edit", "/casa/recetas/boton.css"),
+  "s-act-g2": conHerramienta("Bash", "npm test"),
+  "s-act-g3": conHerramienta("Read", "/casa/recetas/textos.ts"),
+  "s-act-g4": conHerramienta("WebSearch", "precio de semillas de tomate"),
+  "s-act-e4": { que: "pensando", nombre: null, detalle: null },
+};
+
 export const HILOS_ESTADOS: RespuestaHilos = {
   version: 1,
   hilos: [hilo({ id: "20261227-100101-96001", jefe: "Mapa de las paradas del colectivo", jefe_id: "s-act-e7", proyecto: "taller", tarea: "Bajar los recorridos", titulo: "Bajar los recorridos", estado: "trabajando", effort: "high", inicio: AHORA - 3 * MIN, puesto: "1" })],
