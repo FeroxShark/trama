@@ -198,11 +198,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* El corte con puntos va en el texto de adentro: así el botón puede crecer para el dedo (al final). */
 button.lt-quien-n {
+  overflow: visible;
   cursor: pointer;
   text-decoration: underline;
   text-decoration-color: var(--borde-3);
   text-underline-offset: 0.2em;
+}
+button.lt-quien-n > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 button.lt-quien-n:focus-visible {
   outline: 2px solid var(--acento);
@@ -1434,8 +1441,17 @@ div.lt-pieza > .lt-como > span {
     inset: 0 0 -0.5rem;
     content: "";
   }
+  /* Con el nombre del worker abajo, el renglón es más bajo: lo que falta sale para arriba, al aire entre el chat y la caja. */
+  .lt[data-vivo]:not([data-plegada]) .lt-plegar::after {
+    inset: -0.625rem 0 -0.5rem;
+  }
   .lt-cab > .lt-mas {
     height: var(--lt-cab);
+  }
+  button.lt-quien-n::after {
+    position: absolute;
+    inset: 0 0 -1.75rem;
+    content: "";
   }
 }
 /* Sin foco de la ventana, quieto (src/barra/latido.ts marca `data-sin-foco`): una animación que no termina compone en cada vblank. */

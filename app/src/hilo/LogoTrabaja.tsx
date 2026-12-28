@@ -1319,7 +1319,7 @@ function Panel({ datos: delLider, modelo: delChat, casa, deEntrada = false, alEl
               <div className="lt-quien" style={{ height: `${talle.quien}rem` }}>
                 {d.vivo.id && alAbrirWorker ? (
                   <button type="button" className="lt-quien-n" data-lt-worker="" title={d.vivo.nombre} aria-label={t("trabaja.abrirWorker", { nombre: d.vivo.nombre })} onClick={() => alAbrirWorker(d.vivo!.id!)}>
-                    {d.vivo.nombre}
+                    <span>{d.vivo.nombre}</span>
                   </button>
                 ) : (
                   <span className="lt-quien-n" title={d.vivo.nombre}>
