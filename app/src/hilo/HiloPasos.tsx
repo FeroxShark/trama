@@ -28,7 +28,7 @@ import {
 import { IconoAccion, IconoLlamada } from "./IconoAccion";
 import { Miniaturas } from "./Imagenes";
 import { Llamada } from "./Llamada";
-import { resumenConSkills } from "./resumen-pasos";
+import { fraseCorta, resumenConSkills } from "./resumen-pasos";
 import { alScroll, anotar, bajar, seguidor, seguir } from "./seguir";
 import { Tierno } from "./Tierno";
 import type { Paso } from "./turnos";
@@ -88,6 +88,76 @@ function useLeyendo(ref: RefObject<HTMLElement | null>, activo: boolean): boolea
     return () => z.removeEventListener("scroll", mover, { capture: true });
   }, [ref, activo]);
   return activo && leyendo;
+}
+
+/** Cuánto tarda en irse la fila que se junta, y en correrse las demás (ms). */
+const SALIDA = 110;
+const CORRIDA = 220;
+
+/** Las piezas que se corren: las filas a la vista y «N pasos antes». `lejos`: a cuánto están del borde de abajo del hilo. */
+type Foto = Map<string, { el: HTMLElement; lejos: number }>;
+
+function fotografiar(caja: HTMLElement | null): Foto | null {
+  if (!caja) return null;
+  const fondo = caja.getBoundingClientRect().bottom;
+  return new Map([...caja.querySelectorAll<HTMLElement>(":scope > .hp-antes, :scope > .hp-lista > li")].map((el) => [el.dataset.id ?? "antes", { el, lejos: fondo - el.getBoundingClientRect().bottom }]));
+}
+
+function mover(caja: HTMLElement, habia: Foto) {
+  if (typeof caja.animate !== "function") return;
+  // Si todavía se estaban corriendo, la foto ya trae dónde iban: se corta y se sigue desde ahí.
+  for (const { el } of habia.values()) for (const a of el.getAnimations()) if (a.id === "hp-corre") a.cancel();
+  const hay = fotografiar(caja)!;
+  const seVan = [...habia].filter(([id]) => !hay.has(id));
+  const espera = seVan.length ? SALIDA : 0;
+  caja.style.setProperty("--hp-espera", `${espera}ms`);
+  for (const [, { el, lejos }] of seVan) {
+    const velo = el.cloneNode(true) as HTMLElement;
+    velo.className = "hp-va";
+    velo.removeAttribute("data-nuevo");
+    velo.setAttribute("aria-hidden", "true");
+    velo.inert = true;
+    velo.style.bottom = `${lejos}px`;
+    caja.append(velo);
+    velo.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SALIDA, fill: "forwards" }).onfinish = () => velo.remove();
+  }
+  for (const [id, { el, lejos }] of hay) {
+    const antes = habia.get(id);
+    if (!antes) {
+      // «N pasos antes» aparece en el lugar de la que se juntó: después de que se fue. Un paso nuevo entra por sus animaciones.
+      if (id === "antes") el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: CORRIDA, delay: espera, fill: "backwards", id: "hp-corre" });
+    } else if (Math.abs(lejos - antes.lejos) > 1) {
+      el.animate([{ transform: `translateY(${lejos - antes.lejos}px)` }, { transform: "none" }], { duration: CORRIDA, delay: espera, easing: "cubic-bezier(.22,1,.36,1)", fill: "backwards", id: "hp-corre" });
+    }
+  }
+}
+
+/** El resumen con sus cantidades si entra en un renglón; si no, la frase corta (en el celular, siempre: hilo-pasos.css). */
+function Resumen({ todo, corto }: { todo: string; corto: string }) {
+  const mide = useRef<HTMLSpanElement>(null);
+  const [largo, setLargo] = useState(false);
+  useLayoutEffect(() => {
+    const regla = mide.current;
+    const caja = regla?.parentElement;
+    if (!regla || !caja) return;
+    const medir = () => caja.clientWidth && setLargo(regla.firstElementChild!.getBoundingClientRect().width > caja.clientWidth + 1);
+    medir();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(medir);
+    ro.observe(caja);
+    return () => ro.disconnect();
+  }, [todo]);
+  return (
+    <>
+      <span className="hp-res" data-largo={largo ? "" : undefined}>
+        <span className="hp-res-todo">{todo}</span>
+        <span className="hp-res-corto">{corto}</span>
+      </span>
+      <span ref={mide} className="hp-res hp-mide" aria-hidden="true">
+        <span>{todo}</span>
+      </span>
+    </>
+  );
 }
 
 /** Un nudo del hilo: ícono del tipo, la frase y, al tocarlo, todo lo de la llamada. */
@@ -188,24 +258,18 @@ export const HiloPasos = memo(function HiloPasos({ pasos, pens = [], corre, vivo
     if (mirando) setJunto(true);
   }, [enHilo, mirando]);
 
-  // Lo que ya estaba se corre a su lugar nuevo (sólo transform). Se mide desde abajo, que es lo que queda fijo pegado al fondo.
-  const lugares = useRef(new Map<string, number>());
+  // Las filas que quedan van de donde estaban a su lugar nuevo, y la que se junta se desvanece antes de que otra ocupe su lugar.
+  const filas = enHilo && !abierto ? `${antes.length ? "antes" : ""}|${visibles.map((n) => n.id).join()}` : "";
+  const ultimas = useRef("");
+  const leia = useRef(false);
+  // Dónde está cada fila se mira justo antes de cambiar el DOM: guardado del cambio anterior quedaría viejo (la escena o la cola
+  // cambian de alto sin que el hilo se repinte) y la fila saldría de un lugar donde no estaba.
+  const foto = filas !== ultimas.current && filas && ultimas.current && !leyendo && !leia.current && mirando && !sinMovimiento() ? fotografiar(raiz.current) : null;
   useLayoutEffect(() => {
-    const caja = raiz.current;
-    const antesDe = lugares.current;
-    const ahora = new Map<string, number>();
-    if (caja && enHilo && !abierto) {
-      const fondo = caja.getBoundingClientRect().bottom;
-      for (const li of caja.querySelectorAll<HTMLElement>(".hp-lista > li")) {
-        const lejos = fondo - li.getBoundingClientRect().bottom;
-        ahora.set(li.dataset.id!, lejos);
-        const habia = antesDe.get(li.dataset.id!);
-        if (habia !== undefined && !leyendo && Math.abs(lejos - habia) > 1 && !sinMovimiento())
-          li.animate?.([{ transform: `translateY(${lejos - habia}px)` }, { transform: "none" }], { duration: 240, easing: "cubic-bezier(.22,1,.36,1)" });
-      }
-    }
-    lugares.current = ahora;
-  }, [enHilo, abierto, leyendo, visibles.at(-1)?.id, visibles.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    ultimas.current = filas;
+    leia.current = leyendo;
+    if (foto && raiz.current) mover(raiz.current, foto);
+  }, [filas, leyendo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // La lista entera tiene su scroll: si el turno corre, sigue el último paso hasta que la persona suba.
   const lista = useRef<HTMLUListElement>(null);
@@ -307,18 +371,16 @@ export const HiloPasos = memo(function HiloPasos({ pasos, pens = [], corre, vivo
             </span>
           </span>
           <span className="hp-fin-t">
-            <span className="hp-tit">{parado ? `${t("hz.f.parado")} · ${titulo}` : titulo}</span>
-            {resumen || malos ? (
-              <span className="hp-res">
-                {resumen}
-                {malos ? (
-                  <span className="hp-falla">
-                    <X size={11} strokeWidth={3} aria-hidden="true" />
-                    {malos === 1 ? t("pasos.fallaron1") : t("pasos.fallaron", { n: malos })}
-                  </span>
-                ) : null}
-              </span>
-            ) : null}
+            <span className="hp-cab">
+              <span className="hp-tit">{parado ? `${t("hz.f.parado")} · ${titulo}` : titulo}</span>
+              {malos ? (
+                <span className="hp-falla">
+                  <X size={11} strokeWidth={3} aria-hidden="true" />
+                  {malos === 1 ? t("pasos.fallaron1") : t("pasos.fallaron", { n: malos })}
+                </span>
+              ) : null}
+            </span>
+            {resumen ? <Resumen todo={resumen} corto={fraseCorta(usos)} /> : null}
           </span>
           <ChevronRight className="hp-fl" size={13} strokeWidth={2} aria-hidden="true" />
         </button>

@@ -80,12 +80,12 @@ async function abrir(idioma, variante) {
   };
   /** Un paso que llega y termina, por los mismos oyentes que el stream. */
   let k = 0;
-  const paso = () =>
-    en((k) => {
+  const paso = (dicho = null) =>
+    en((k, dicho) => {
       const id = `toolu_prueba_${k}`;
-      window.__turno({ tipo: "mensaje", mid: `prueba-${k}`, texto: "", herramientas: ["Bash"], modelo: "claude-opus-5-5", det: [{ nombre: "Bash", entrada: { command: "npm run cosa", description: `Probar la parte número ${k} del dictado` }, id }] });
+      window.__turno({ tipo: "mensaje", mid: `prueba-${k}`, texto: "", herramientas: ["Bash"], modelo: "claude-opus-5-5", det: [{ nombre: "Bash", entrada: { command: "npm run cosa", description: dicho ?? `Probar la parte número ${k} del dictado` }, id }] });
       window.__turno({ tipo: "resultado", id, texto: "listo", error: false });
-    }, ++k);
+    }, ++k, dicho);
   const estado = () =>
     en(() => {
       const hp = [...document.querySelectorAll(".conv .hp")].at(-1);
@@ -103,10 +103,70 @@ async function abrir(idioma, variante) {
         fin: Math.round(hp.querySelector(".hp-fin")?.getBoundingClientRect().height ?? 0),
       };
     });
+  /**
+   * Un paso que entra, cuadro por cuadro: dónde está cada fila (y «N pasos antes») en cada requestAnimationFrame y cuánto se ve.
+   * `larga`: la frase del paso ocupa dos renglones en el celular.
+   */
+  const pelicula = async (larga = false) => {
+    await en(() => {
+      const hp = [...document.querySelectorAll(".conv .hp")].at(-1);
+      const opacidad = (e) => {
+        let o = 1;
+        for (; e && e !== hp; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+        return o;
+      };
+      const mirar = () =>
+        [...hp.querySelectorAll(".hp-antes, .hp-paso, .hp-va")].map((e) => {
+          const r = (e.querySelector(".hp-fila") ?? e).getBoundingClientRect();
+          const id = e.dataset.id ?? "antes";
+          const pie = document.querySelector(".conv-zona").getBoundingClientRect().bottom;
+          return { id, va: e.classList.contains("hp-va"), top: r.top - pie, bottom: r.bottom - pie, op: opacidad(e.querySelector(".hp-frase") ?? e.querySelector("b") ?? e) };
+        });
+      window.__cuadros = [mirar()];
+      let t0 = null;
+      window.__filmar = new Promise((listo) => {
+        const tic = (t) => {
+          t0 ??= t;
+          window.__cuadros.push(mirar());
+          if (t - t0 < 1000) requestAnimationFrame(tic);
+          else listo();
+        };
+        requestAnimationFrame(tic);
+      });
+    });
+    await paso(larga ? "Probar otra vez que el dictado del celular no tape el último renglón de la caja" : null);
+    return en(async () => (await window.__filmar, window.__cuadros));
+  };
+  /** Lo que está mal en esos cuadros: una fila que se pasa de su lugar, que pisa a otra o a «N pasos antes», o una que se va de golpe. */
+  const revisar = (cuadros) => {
+    const mal = [];
+    const [primero, fin] = [cuadros[0], cuadros.at(-1)];
+    const filas = (c) => c.filter((f) => !f.va && f.id !== "antes");
+    for (const f of filas(primero)) {
+      if (filas(fin).some((x) => x.id === f.id)) continue;
+      const velos = cuadros.flatMap((c) => c.filter((x) => x.va && x.id === f.id).map((x) => x.op));
+      if (!velos.some((o) => o > 0.05 && o < 0.95)) mal.push(`la que se va (${f.id}) no se desvanece`);
+    }
+    cuadros.forEach((c, i) => {
+      const antes = c.find((f) => f.id === "antes");
+      const vistas = c.filter((f) => f.id !== "antes" && f.op > 0.15);
+      for (const f of vistas) {
+        const final = fin.find((x) => x.id === f.id && !x.va);
+        if (!f.va && final && f.top < final.top - 1.5) mal.push(`cuadro ${i}: ${f.id} está ${Math.round(final.top - f.top)} px más arriba que su lugar`);
+        if (antes && antes.op > 0.15 && f.top < antes.bottom - 1.5) mal.push(`cuadro ${i}: ${f.id} pisa «N pasos antes» por ${Math.round(antes.bottom - f.top)} px`);
+      }
+      const enOrden = vistas.toSorted((a, b) => a.top - b.top);
+      for (let j = 1; j < enOrden.length; j++) {
+        const pisa = enOrden[j - 1].bottom - enOrden[j].top;
+        if (pisa > 1.5) mal.push(`cuadro ${i}: ${enOrden[j].id} pisa a ${enOrden[j - 1].id} por ${Math.round(pisa)} px`);
+      }
+    });
+    return [...new Set(mal)];
+  };
   /** Ningún texto del hilo se sale de su caja ni lleva «…». */
   const cortados = () =>
-    en(() => [...document.querySelectorAll(".conv .hp :is(.hp-frase, .hp-tit, .hp-res, .hp-antes b, .hp-pista)")].filter((e) => e.getClientRects().length && (e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 || getComputedStyle(e).textOverflow === "ellipsis")).map((e) => e.textContent));
-  return { cdp, en, hasta, medida, quieto, cargar, paso, estado, cortados, cerrar: async () => (ws.close(), await cerrarElectron(app)) };
+    en(() => [...document.querySelectorAll(".conv .hp :is(.hp-frase, .hp-tit, .hp-res:not(.hp-mide), .hp-antes b, .hp-pista)")].filter((e) => e.getClientRects().length && (e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 || getComputedStyle(e).textOverflow === "ellipsis")).map((e) => e.textContent));
+  return { cdp, en, hasta, medida, quieto, cargar, paso, estado, pelicula, revisar, cortados, cerrar: async () => (ws.close(), await cerrarElectron(app)) };
 }
 
 const VISTAS = { celu: [[412, 915], 2, true], pc: [[1920, 1080], 1, false] };
@@ -124,6 +184,26 @@ try {
     await espera(900);
     e = await app.estado();
     ok(e.filas === 4 && e.antes === "2 pasos antes" && !e.anims && !e.nuevas && e.falta < 8, `${vista}: termina quieto, abajo y con 4 (${JSON.stringify(e)})`);
+
+    // Cuadro por cuadro: cada fila va de donde estaba a su lugar, sin pasarse ni pisar texto. Un chat corto y uno con historia
+    // arriba; con «N pasos antes» ya puesto y cuando aparece recién; una frase de un renglón y una de dos.
+    for (const [que, variante, historia, largas] of [["corto", "5", 0, [false, false]], ["largo", "5", 1500, [false, true, false]], ["sin plegados", "4", 1500, [false, false]]]) {
+      await app.cargar(variante);
+      if (historia)
+        await app.en((px) => {
+          document.querySelector(".conv").style.paddingTop = `${px}px`;
+          const z = document.querySelector(".conv-zona");
+          z.scrollTop = z.scrollHeight;
+        }, historia);
+      await espera(200);
+      for (const larga of largas) {
+        const cuadros = await app.pelicula(larga);
+        const mal = app.revisar(cuadros);
+        ok(!mal.length, `${vista}, chat ${que}${larga ? ", frase de dos renglones" : ""}: en ${cuadros.length} cuadros cada fila va derecho a su lugar${mal.length ? ` — ${mal.slice(0, 4).join("; ")} (${mal.length} en total)` : ""}`);
+        await espera(200);
+      }
+    }
+    await app.cargar("5");
 
     // Leyendo más arriba: con historia larga arriba, nada se mueve.
     await app.en(() => {
@@ -178,12 +258,18 @@ try {
       await app.en(() => document.querySelector(".hp-nuevos")?.click());
       await espera(600);
       e = await app.estado();
-      ok(e.fin > 0 && e.fin <= (vista === "pc" ? 56 : 130) && !e.filas && !e.pildora && !e.anims && e.falta < 8, `${vista}: de ${lejos} px, al volver queda un renglón de ${e.fin} px, abajo (falta ${e.falta}${e.fin ? "" : ` ${JSON.stringify(e)}`})`);
+      ok(e.fin > 0 && e.fin <= 56 && !e.filas && !e.pildora && !e.anims && e.falta < 8, `${vista}: de ${lejos} px, al volver queda un renglón de ${e.fin} px, abajo (falta ${e.falta}${e.fin ? "" : ` ${JSON.stringify(e)}`})`);
     }
 
     await app.cargar("60-terminado");
     e = await app.estado();
     ok(e.fin > 0 && !e.anims, `${vista}: un turno recargado aparece quieto`);
+    const junto = await app.en(() => {
+      const b = document.querySelector(".conv .hp-fin");
+      const res = [...b.querySelector(".hp-res:not(.hp-mide)").children].find((x) => x.getClientRects().length);
+      return { alto: Math.round(b.closest(".hp").getBoundingClientRect().height), renglones: res.getClientRects().length, frase: res.textContent, nudos: [...b.querySelectorAll(".hp-nudo")].filter((x) => x.getClientRects().length).length, falla: b.querySelector(".hp-cab .hp-falla")?.textContent };
+    });
+    ok(junto.alto <= 56 && junto.renglones === 1 && junto.falla === "3 fallaron" && (vista === "pc" || (junto.nudos === 1 && !/\d/.test(junto.frase))), `${vista}: junto son dos renglones (${JSON.stringify(junto)})`);
     ok(!(await app.cortados()).length, `${vista}: ningún texto cortado en el renglón`);
     await app.en(() => document.querySelector(".hp-fin").click());
     await espera(200);
@@ -192,6 +278,12 @@ try {
     ok(e.filas >= 40 && alto <= 420 && !e.nuevas && !e.infinitas, `${vista}: abierto muestra la lista entera (${e.filas} nudos) con scroll propio (${alto} px) ${JSON.stringify(e)}`);
     ok(!(await app.cortados()).length, `${vista}: ningún texto cortado en la lista`);
   }
+
+  // Un teléfono más angosto: el renglón junto sigue en dos renglones.
+  await app.medida([360, 780], 2, true);
+  await app.cargar("60-terminado");
+  const angosto = await app.en(() => Math.round(document.querySelector(".conv .hp").getBoundingClientRect().height));
+  ok(angosto <= 56 && !(await app.cortados()).length, `celu de 360 px: el renglón junto mide ${angosto} px`);
 
   await app.medida(...VISTAS.celu);
   await app.quieto(true);

@@ -13,7 +13,7 @@ export type Zona = { scrollTop: number; readonly scrollHeight: number; readonly 
  * `alto`: cuánto medía el contenido esa vez (para saber si estaba al final antes de que creciera).
  * `agarrado`: el usuario tiene la barra de desplazamiento apretada (rueda-chat.ts): no se le mueve nada.
  */
-export type Seguidor = { pegado: boolean; top: number; alto: number; agarrado?: boolean; vista?: number; leyendo?: boolean; piso?: Piso; sostenido?: boolean };
+export type Seguidor = { pegado: boolean; top: number; alto: number; agarrado?: boolean; vista?: number; leyendo?: boolean; piso?: Piso; sostenido?: boolean; anclaje?: (pegado: boolean) => void };
 
 /**
  * Lo de adentro, para dejarle un piso: `poner` le da `px` más de alto que ahora y `sacar` lo devuelve a su medida. Sólo lo tiene el
@@ -40,6 +40,14 @@ export const noLlena = (z: Zona, margen: number) => !escondida(z) && z.scrollHei
 
 /** Lo mismo para lo guardado: falta llegar a donde se había dejado, y la zona está a la vista para ponerlo ahí. */
 export const aLaVista = (z: Zona) => !escondida(z);
+
+/**
+ * Pegado al fondo, el anclaje de scroll del navegador va apagado: si algo se achica arriba y abajo crece lo mismo (termina un turno y
+ * llega la hora), lo de adentro no cambia de alto pero el navegador subiría el chat, y eso se leería como que la persona subió.
+ */
+function marcar(s: Seguidor) {
+  s.anclaje?.(s.pegado);
+}
 
 function medir(z: Zona, s: Seguidor) {
   s.top = z.scrollTop;
@@ -96,6 +104,7 @@ export function bajar(z: Zona, s: Seguidor) {
   medir(z, s);
   s.pegado = true;
   s.leyendo = false;
+  marcar(s);
 }
 
 /**
@@ -124,6 +133,7 @@ export function seguir(z: Zona, s: Seguidor) {
     s.pegado = false;
     s.top = z.scrollTop;
     s.alto = z.scrollHeight;
+    marcar(s);
     return;
   }
   bajar(z, s);
@@ -144,6 +154,7 @@ export function alScroll(z: Zona, s: Seguidor) {
   // Suelto y sin llegar al final de ahora, pero sí al de antes de que creciera: volvió al fondo.
   else if (!s.pegado && z.scrollTop > s.top && s.alto - z.scrollTop - z.clientHeight < UMBRAL) s.pegado = true;
   medir(z, s);
+  marcar(s);
 }
 
 /** Se movió el scroll a propósito (al anteponer una página): no es el usuario subiendo. */
@@ -153,6 +164,7 @@ export function anotar(z: Zona, s: Seguidor) {
   s.pegado = lejos(z) < UMBRAL;
   s.leyendo = lejos(z) >= UMBRAL_ANCLA;
   if (s.pegado) soltar(s);
+  marcar(s);
 }
 
 /** A menos de esto del final (px: un par de renglones) el último mensaje todavía se estaba viendo: no se lo tapa al achicarse la zona. */

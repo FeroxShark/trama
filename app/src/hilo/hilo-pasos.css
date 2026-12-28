@@ -75,6 +75,13 @@
   pointer-events: none;
 }
 
+/* La fila que se junta en «N pasos antes», mientras se desvanece en el lugar donde estaba. */
+.hp-va {
+  position: absolute;
+  right: 0;
+  left: 0;
+  pointer-events: none;
+}
 .hp-fila {
   display: flex;
   min-width: 0;
@@ -298,9 +305,20 @@
   color: var(--texto-3);
 }
 .hp-fin-t {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
+}
+.hp-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--esp-2);
+}
+.hp-cab > .hp-falla {
+  margin-left: 0;
+  font-size: var(--letra-4);
 }
 .hp-tit {
   font-weight: 600;
@@ -312,6 +330,22 @@
 }
 .hp-fin:hover .hp-res {
   color: var(--texto-3);
+}
+.hp-res-corto,
+.hp-res[data-largo] > .hp-res-todo {
+  display: none;
+}
+.hp-res[data-largo] > .hp-res-corto {
+  display: inline;
+}
+/* La regla con la que se mide si las cantidades entran en un renglón: no ocupa ni se ve. */
+.hp-mide {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
 }
 
 /* «N pasos nuevos», al pie de la conversación mientras se lee más arriba. */
@@ -354,16 +388,16 @@
   background: var(--acento);
   opacity: 0;
   pointer-events: none;
-  animation: hp-chispa 0.26s cubic-bezier(0.4, 0, 0.6, 1);
+  animation: hp-chispa 0.26s cubic-bezier(0.4, 0, 0.6, 1) var(--hp-espera, 0s);
 }
 .hp-paso[data-nuevo]::before {
-  animation: hp-sube 0.24s var(--hp-curva);
+  animation: hp-sube 0.24s var(--hp-curva) var(--hp-espera, 0s) backwards;
 }
 .hp-paso[data-nuevo] .hp-b > .hp-nudo {
-  animation: hp-prende 0.22s var(--hp-curva) 0.18s backwards;
+  animation: hp-prende 0.22s var(--hp-curva) calc(var(--hp-espera, 0s) + 0.18s) backwards;
 }
 .hp-paso[data-nuevo] .hp-frase {
-  animation: hp-sale 0.26s var(--hp-curva) 0.24s backwards;
+  animation: hp-sale 0.26s var(--hp-curva) calc(var(--hp-espera, 0s) + 0.24s) backwards;
 }
 .hp[data-junta] > .hp-fin {
   animation: hp-aparece 0.24s var(--hp-curva, ease-out);
@@ -422,21 +456,32 @@
   .hp-pista::before {
     content: none;
   }
-  /* En el teléfono los nudos acostados se aprietan: el resumen necesita el ancho. */
+  /* En el teléfono el renglón junto es el tilde, el título y la frase corta; las cantidades, al abrirlo. */
+  .hp-nudos .hp-nudo:not(.hp-marca) {
+    display: none;
+  }
   .hp-nudos .hp-nudo {
     --hp-nudo: 1.25rem;
   }
   .hp-nudos .hp-nudo + .hp-nudo {
-    margin-left: 0.25rem;
+    margin-left: 0;
   }
   .hp-nudos .hp-nudo + .hp-nudo::before {
-    width: calc(0.25rem + 2px);
+    content: none;
   }
   .hp-fin {
     gap: var(--esp-2);
   }
-  .hp-res .hp-falla {
-    display: flex;
-    margin-left: 0;
+  .hp-fin[aria-expanded="false"] .hp-res-todo {
+    display: none;
+  }
+  .hp-fin[aria-expanded="false"] .hp-res-corto {
+    display: inline;
+  }
+  .hp-fin[aria-expanded="true"] .hp-res-todo {
+    display: inline;
+  }
+  .hp-fin[aria-expanded="true"] .hp-res-corto {
+    display: none;
   }
 }

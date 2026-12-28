@@ -79,3 +79,34 @@ export function resumenPasos(usos: Uso[]): string {
   const s = partes.join(", ");
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+
+/** Lo más largo que puede ser la frase corta: lo que entra en un renglón del celular. */
+export const LARGO_CORTO = 42;
+
+/**
+ * Lo mismo que `resumenPasos` pero sin cantidades, para el renglón del celular: "Buscó, leyó, editó y corrió comandos". Si no entra
+ * en un renglón, se queda con las primeras y cierra con "y más".
+ */
+export function fraseCorta(usos: Uso[]): string {
+  const c = contar(usos.filter((u) => u.nombre !== "Skill"));
+  const partes = [
+    c.busquedas && t("pasos.corto.busco"),
+    c.leidos && t("pasos.corto.leyo"),
+    c.editados && t("pasos.corto.edito"),
+    c.comandos && t("pasos.corto.corrio"),
+    c.web && t("pasos.corto.web"),
+    c.delegadas && t("pasos.corto.delego"),
+    (c.fondoListas || c.fondoVivas) && t("pasos.corto.fondo"),
+    c.otras && t("pasos.corto.otras"),
+    usos.some((u) => u.nombre === "Skill") && t("pasos.corto.skill"),
+  ].filter((p): p is string => !!p);
+  const unir = (n: number) => {
+    const van = partes.slice(0, n);
+    if (n < partes.length) return t("pasos.corto.mas", { p: van.join(", ") });
+    return van.length > 1 ? t("pasos.corto.y", { p: van.slice(0, -1).join(", "), u: van.at(-1)! }) : (van[0] ?? "");
+  };
+  let n = partes.length;
+  while (n > 1 && unir(n).length > LARGO_CORTO) n--;
+  const s = unir(n);
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}

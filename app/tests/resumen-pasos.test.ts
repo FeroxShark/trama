@@ -2,7 +2,7 @@
 // y las tareas de fondo aparte con las que cortaron.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { contar, enFondo, resumenPasos } from "../src/hilo/resumen-pasos.ts";
+import { contar, enFondo, fraseCorta, LARGO_CORTO, resumenPasos } from "../src/hilo/resumen-pasos.ts";
 import { cambiarIdioma } from "../src/i18n/index.ts";
 import type { Uso } from "../src/hilo/herramientas.ts";
 
@@ -51,4 +51,20 @@ test("las tareas de fondo van aparte, con las cortadas", () => {
   cambiarIdioma("es");
   assert.equal(resumenPasos([uso("Bash", {}, ok), fondo(mal), fondo(ok)]), "Corrió un comando, terminó 2 tareas de fondo (1 cortada)");
   cambiarIdioma("en");
+});
+
+test("la frase corta del celular: las acciones sin cantidades, en un renglón, en es y en", () => {
+  const muchos = [uso("Grep"), uso("Read"), uso("Read"), uso("Edit"), uso("Bash"), uso("WebFetch"), uso("Agent"), uso("Skill")];
+  cambiarIdioma("es");
+  assert.equal(fraseCorta([uso("Grep"), uso("Read"), uso("Edit"), uso("Bash")]), "Buscó, leyó, editó y corrió comandos");
+  assert.equal(fraseCorta([uso("Bash"), uso("Bash")]), "Corrió comandos");
+  assert.equal(fraseCorta([]), "");
+  const es = fraseCorta(muchos);
+  assert.match(es, /^Buscó, leyó.* y más$/);
+  assert.ok(es.length <= LARGO_CORTO, es);
+  cambiarIdioma("en");
+  assert.equal(fraseCorta([uso("Grep"), uso("Read"), uso("Edit")]), "Searched, read and edited");
+  const en = fraseCorta(muchos);
+  assert.match(en, /^Searched, read.* and more$/);
+  assert.ok(en.length <= LARGO_CORTO && !/\d/.test(en + es), en);
 });
