@@ -12,6 +12,10 @@ export const DISCO_REMOTAS_MAX = 200 * 1024 * 1024;
 export type GuardadaEnDisco = { mtime: number; tipo: string; datos: string };
 
 const EXTENSION = ".img";
+/** El resto de una escritura cortada (se apagó a mitad). Sólo con la forma de los propios: nada más se toca. */
+const RESTO = /^[0-9a-f]{64}\.img\.[0-9a-f-]{36}\.tmp$/;
+/** Recién pasado este rato es un resto: antes puede estar escribiéndose. */
+const RESTO_VIEJO_MS = 60 * 60 * 1000;
 
 export function crearDiscoImagenes(dir: string, opciones: { maxBytes?: number } = {}) {
   const maxBytes = opciones.maxBytes ?? DISCO_REMOTAS_MAX;
@@ -21,7 +25,12 @@ export function crearDiscoImagenes(dir: string, opciones: { maxBytes?: number } 
   const enCola = (tarea: () => Promise<unknown>): Promise<void> => (cola = cola.then(tarea).catch(() => {})) as Promise<void>;
 
   async function podar() {
-    const nombres = (await readdir(dir)).filter((n) => n.endsWith(EXTENSION));
+    const hay = await readdir(dir);
+    for (const n of hay.filter((x) => RESTO.test(x))) {
+      const s = await stat(path.join(dir, n)).catch(() => null);
+      if (s && Date.now() - s.mtimeMs > RESTO_VIEJO_MS) await rm(path.join(dir, n), { force: true });
+    }
+    const nombres = hay.filter((n) => n.endsWith(EXTENSION));
     const todos = (
       await Promise.all(nombres.map((n) => stat(path.join(dir, n)).then((s) => ({ n, peso: s.size, usado: s.mtimeMs }), () => null)))
     ).filter((x) => x !== null);

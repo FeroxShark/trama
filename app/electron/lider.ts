@@ -3294,6 +3294,8 @@ export type PedidoConversacion = {
 };
 
 const MAX_MEDIDAS_PAGINA = 24;
+/** Cuánto espera la página las medidas: son para que el texto no salte, nunca para frenarlo. */
+const ESPERA_MEDIDAS_MS = 150;
 
 function esChatDeLider(sid: string, delHistorial?: (sid: string) => Promise<boolean>): () => Promise<boolean> {
   let memo: Promise<boolean> | null = null;
@@ -3331,15 +3333,18 @@ export async function conversacionLider(x: PedidoConversacion, extra?: { zona?: 
   }
   if (!rutas.size) return { ...pag, mensajes };
   const puesta = extra?.zona ? esChatDeLider(x.sid, extra.delHistorial) : undefined;
-  const pares = await Promise.all([...rutas].map(async (r) => [r, await leerMedidaImagen(r, { zona: extra?.zona, puesta })] as const));
   const medidas: Record<string, [number, number]> = {};
-  let hay = false;
-  for (const [r, med] of pares) {
-    if (!med) continue;
-    medidas[r] = med;
-    hay = true;
-  }
-  return hay ? { ...pag, mensajes, medidas } : { ...pag, mensajes };
+  const todas = Promise.all(
+    [...rutas].map(async (r) => {
+      const med = await leerMedidaImagen(r, { zona: extra?.zona, puesta });
+      if (med) medidas[r] = med;
+    }),
+  );
+  let reloj: NodeJS.Timeout | undefined;
+  await Promise.race([todas, new Promise<void>((ok) => (reloj = setTimeout(ok, ESPERA_MEDIDAS_MS)))]);
+  clearTimeout(reloj);
+  // Copia: lo que llegue después ya no es de esta página.
+  return Object.keys(medidas).length ? { ...pag, mensajes, medidas: { ...medidas } } : { ...pag, mensajes };
 }
 
 /** Sólo las imágenes en base64 de una página del líder, para entregarlas después de pintar el texto. */

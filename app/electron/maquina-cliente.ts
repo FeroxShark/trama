@@ -69,6 +69,42 @@ const noLlego = (e: unknown) => ["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", 
 /** Errores de un socket keep-alive que el otro lado ya había cerrado antes de leer el pedido nuevo. */
 const socketViejo = (e: unknown) => ["ECONNRESET", "EPIPE", "ERR_SOCKET_CLOSED", "ECONNABORTED"].includes((e as NodeJS.ErrnoException)?.code ?? "");
 
+/**
+ * Lecturas que se pueden pedir dos veces sin efecto: las únicas que van por una conexión reusada y se reintentan si el
+ * otro lado ya la había cerrado. Cortada una conexión, no se sabe si el pedido llegó a hacerse: lo que escribe
+ * (`pa:lanzar`, `tablero:agregar`) va siempre por una conexión nueva y no se repite.
+ */
+const RELEER: ReadonlySet<string> = new Set([
+  CANAL_SALUDO,
+  "ajustes:leer",
+  "compactando:leer",
+  "contexto:desglose",
+  "contexto:subagentes",
+  "hilos:leer",
+  "imagen:leer",
+  "leidos:leer",
+  "lider:colas",
+  "lider:conversacion",
+  "lider:marcas",
+  "lider:pendientes",
+  "memoria:buscar",
+  "modelos:config",
+  "modelos:leer",
+  "nombres:leer",
+  "pa:hilo",
+  "pendientes:leer",
+  "preferencias:leer",
+  "programados:leer",
+  "proyectos:carpetas",
+  "proyectos:lista",
+  "salud:eventos",
+  "sesion:leer",
+  "statusline:leer",
+  "subagentes:leer",
+  "tablero:esperan",
+  "tablero:leer",
+]);
+
 /** Los bytes de un adjunto no entran en JSON: van en base64 y el motor los vuelve a armar (remoto.ts, `$bin`). */
 function binarios(this: Record<string, unknown>, k: string, v: unknown) {
   const o = this[k];
@@ -127,13 +163,14 @@ export function armarClienteMaquina(o: OpcionesMaquina): ClienteMaquina {
         return mal(e);
       }
       let empezo = false;
+      const reusa = !reintento && RELEER.has(canal);
       const req = http.request(
         {
           host: o.ip,
           port: o.puerto,
           path: "/rpc",
           method: "POST",
-          agent: agenteRpc,
+          agent: reusa ? agenteRpc : false,
           headers: cabeceras({ "content-type": "application/json", "accept-encoding": "gzip", "content-length": Buffer.byteLength(cuerpo) }),
         },
         (res) => {
@@ -185,7 +222,7 @@ export function armarClienteMaquina(o: OpcionesMaquina): ClienteMaquina {
       enVuelo.add(req);
       req.on("error", (e) => {
         enVuelo.delete(req);
-        if (!reintento && !empezo && req.reusedSocket && !cerrado && socketViejo(e)) {
+        if (reusa && !empezo && req.reusedSocket && !cerrado && socketViejo(e)) {
           return void pedirUna(canal, args, true).then(ok, mal);
         }
         mal(e);

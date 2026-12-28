@@ -100,7 +100,7 @@ export function crearImagenesPuestas(leer: (sid: string) => Promise<readonly Men
       enVuelo.set(sid, tarea);
       void tarea.finally(() => {
         if (enVuelo.get(sid) === tarea) enVuelo.delete(sid);
-      });
+      }).catch(() => {});
       cargando = tarea;
     }
     const todas = await cargando;

@@ -67,41 +67,40 @@ const CLAVES_DE_CUENTA: Record<string, string[]> = {
   opencode: ["data/opencode/auth.json"],
 };
 
-let cacheCuentas: { clave: string; lista: { proveedor: string; dir: string }[] } | null = null;
+/** Lo leído de `cuentas.json`, para no releerlo en cada pedido. La ruta real de cada carpeta NO se guarda: puede pasar a ser un enlace. */
+let cacheCuentas: { f: string; firma: string; declaradas: { proveedor: string; dir: string }[] } | null = null;
+
+function cuentasDeclaradas(o: { env: Env; home: string }): { proveedor: string; dir: string }[] {
+  const f = path.resolve(o.env.TRAMA_CUENTAS || path.join(o.env.TRAMA_CUENTAS_HOME || o.home, ".config", "trama", "cuentas.json"));
+  try {
+    const s = statSync(f, { bigint: true });
+    const firma = `${o.home}\0${s.ino}\0${s.mtimeNs}\0${s.size}`;
+    if (cacheCuentas?.f === f && cacheCuentas.firma === firma) return cacheCuentas.declaradas;
+    const j = JSON.parse(readFileSync(f, "utf8")) as { cuentas?: { id?: unknown; proveedor?: unknown; dir?: unknown }[] };
+    const declaradas = (j.cuentas ?? []).flatMap((c) => {
+      const dir = typeof c?.dir === "string" && c.dir ? c.dir.replace(/^~(?=[\\/]|$)/, () => o.home) : typeof c?.id === "string" && c.id ? path.join(path.dirname(f), "cuentas", c.id) : "";
+      return dir ? [{ proveedor: String(c?.proveedor), dir: path.resolve(dir) }] : [];
+    });
+    cacheCuentas = { f, firma, declaradas };
+    return declaradas;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    // No se pudo leer (a medio escribir, sin permiso): nada se guarda, y vale lo último que sí se leyó de ese archivo.
+    return cacheCuentas?.f === f ? cacheCuentas.declaradas : [];
+  }
+}
 
 /** Las cuentas agregadas (cuentas.json) con su carpeta: con su ruta y, si es un enlace, también con la real. */
 export function carpetasDeCuentas(o: { env: Env; home: string }): { proveedor: string; dir: string }[] {
-  const f = path.resolve(o.env.TRAMA_CUENTAS || path.join(o.env.TRAMA_CUENTAS_HOME || o.home, ".config", "trama", "cuentas.json"));
-  let firma: string;
-  try {
-    const s = statSync(f, { bigint: true });
-    firma = `${f}\0${o.home}\0${s.ino}\0${s.mtimeNs}\0${s.size}`;
-  } catch {
-    firma = `${f}\0${o.home}\0sin`;
-    if (cacheCuentas?.clave === firma) return cacheCuentas.lista;
-    cacheCuentas = { clave: firma, lista: [] };
-    return [];
-  }
-  if (cacheCuentas?.clave === firma) return cacheCuentas.lista;
-  try {
-    const j = JSON.parse(readFileSync(f, "utf8")) as { cuentas?: { id?: unknown; proveedor?: unknown; dir?: unknown }[] };
-    const lista = (j.cuentas ?? []).flatMap((c) => {
-      const dir = typeof c?.dir === "string" && c.dir ? c.dir.replace(/^~(?=[\\/]|$)/, () => o.home) : typeof c?.id === "string" && c.id ? path.join(path.dirname(f), "cuentas", c.id) : "";
-      if (!dir) return [];
-      const carpetas = new Set([path.resolve(dir)]);
-      try {
-        carpetas.add(realpathSync(path.resolve(dir)));
-      } catch {
-        /* todavía no existe */
-      }
-      return [...carpetas].map((d) => ({ proveedor: String(c?.proveedor), dir: d }));
-    });
-    cacheCuentas = { clave: firma, lista };
-    return lista;
-  } catch {
-    cacheCuentas = { clave: firma, lista: [] };
-    return [];
-  }
+  return cuentasDeclaradas(o).flatMap(({ proveedor, dir }) => {
+    const carpetas = new Set([dir]);
+    try {
+      carpetas.add(realpathSync(dir));
+    } catch {
+      /* todavía no existe */
+    }
+    return [...carpetas].map((d) => ({ proveedor, dir: d }));
+  });
 }
 
 /** Las claves de las cuentas agregadas: las que tienen `dir` propio quedan fuera de la carpeta de Trama. */
