@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- **Al entrar, Trama te cuenta qué pasó mientras no estabas.** Muestra de a uno los chats que terminaron, se cortaron o te preguntan, con sus imágenes, y les contestás ahí mismo. En la computadora se abre sola, y podés apagarlo en Ajustes. En el celular es una tarjeta arriba de la lista.
+
 ## 0.4.9
 
 - **Mientras el modelo trabaja, su logo sale de la caja de escribir y muestra qué está haciendo:** pensar, leer, escribir código, correr comandos o repartir tareas. Las claves que aparezcan ahí van tapadas.

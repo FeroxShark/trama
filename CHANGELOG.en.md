@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- **When you come back, Trama tells you what happened while you were away.** It shows, one by one, the chats that finished, stopped or are asking you something, with their images, and you reply right there. On a computer it opens by itself, and you can turn that off in Settings. On your phone it's a card at the top of the list.
+
 ## 0.4.9
 
 - **While the model works, its logo steps out of the text box and shows what it's doing:** thinking, reading, writing code, running commands or handing out tasks. Any keys that show up there are covered.
