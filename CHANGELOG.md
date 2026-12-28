@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.4.14
 
 - **Cuando reparte el trabajo, del logo sale un equipo.** Cada ayudante vuela a su lugar con el logo de su modelo, ves qué hace y vuelve con lo que trajo. Si uno falla o le falta un dato, lo dice.
 - **Todo va de un lugar a otro.** Tu mensaje viaja de la caja al logo, la imagen que mira le llega a la mano y el archivo que escribe se va a la lista de pasos.

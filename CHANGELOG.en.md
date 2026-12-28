@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.4.14
 
 - **When it hands out work, a team comes out of the logo.** Each helper flies to its place with its own model's logo, you see what it's doing and it comes back with what it found. If one fails or is missing something, it says so.
 - **Everything goes from one place to another.** Your message travels from the box to the logo, the image it looks at reaches its hand and the file it writes goes to the list of steps.
