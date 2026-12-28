@@ -169,12 +169,14 @@ function textoDePedido(md: string): string {
 
 const nombreDePanel = (s: string) => [...s.replace(/[\x00-\x1f\x7f]+/g, " ").trim()].slice(0, TOPE_NOMBRE).join("").trim();
 
-type MensajeFondo = {
+export type MensajeFondo = {
   rol?: string;
   texto?: string;
   ts?: string | null;
   origen?: string | null;
   cierres?: string[];
+  /** Mensaje de error de la API (`isApiErrorMessage`): su código. */
+  error?: unknown;
   det?: { nombre: string; entrada: Record<string, unknown>; resultado?: { texto: string; error?: boolean } | null }[];
 };
 // Las mismas formas que lee `tareasDeFondo` (src/hilo/fondo-logica.ts), que el motor no puede importar: un test los compara.
@@ -236,41 +238,40 @@ function fechaDe(x: unknown): number | null {
   return Number.isFinite(t) ? t : null;
 }
 
+/** El id que devuelve `CronCreate` en su resultado («Scheduled recurring job abc123 …»): con ése se lo borra. */
+const ID_CRON = /\b(?:job|task) ([0-9a-f]{4,})\b/i;
+/** Claude Code vence solo lo recurrente a los 30 días. */
+const TOPE_PROGRAMADA_MS = 30 * 86_400_000;
+
 /**
  * Próxima tarea programada con hora conocida (`CronCreate`, `ScheduleWakeup`), o `null` si no se puede saber con certeza.
- * Los `CronDelete` que salieron bien descartan su tarea; los resultados con error no cuentan.
+ * Cada `ScheduleWakeup` reemplaza al anterior (`stop` lo corta), un cron de una sola vez no se repite y `CronDelete` lo saca.
  */
 export function proximaHora(mensajes: readonly MensajeFondo[], ahora: number): number | null {
-  const borrados = new Set<string>();
-  const programadas: { id: string | null; cuando: number }[] = [];
+  let despertar: number | null = null;
+  const crones = new Map<string, number>();
+  let sinId = 0;
   for (const m of mensajes) {
+    const llamada = fechaDe(m.ts);
     for (const h of m.det ?? []) {
       const r = h.resultado;
       if (!r || r.error) continue;
       if (h.nombre === "CronDelete") {
-        const id = h.entrada.id ?? h.entrada.cron_id;
-        if (typeof id === "string") borrados.add(id.trim());
-        continue;
+        if (typeof h.entrada.id === "string") crones.delete(h.entrada.id.trim());
+      } else if (h.nombre === "CronCreate") {
+        const expr = h.entrada.cron;
+        const unaVez = h.entrada.recurring === false;
+        if (typeof expr !== "string" || llamada === null || ahora - llamada > TOPE_PROGRAMADA_MS) continue;
+        const cuando = proximaDeCron(expr, unaVez ? llamada : ahora);
+        if (cuando !== null) crones.set(ID_CRON.exec(r.texto)?.[1] ?? `sin-id-${sinId++}`, cuando);
+      } else if (h.nombre === "ScheduleWakeup") {
+        const seg = h.entrada.delaySeconds;
+        despertar = h.entrada.stop !== true && typeof seg === "number" && seg >= 0 && llamada !== null ? llamada + seg * 1000 : null;
       }
-      if (h.nombre === "CronCreate") {
-        const expr = h.entrada.cron ?? h.entrada.expresion;
-        if (typeof expr !== "string") continue;
-        const cuando = proximaDeCron(expr, ahora);
-        if (cuando !== null) programadas.push({ id: typeof h.entrada.id === "string" ? h.entrada.id.trim() : null, cuando });
-        continue;
-      }
-      if (h.nombre !== "ScheduleWakeup") continue;
-      const explicita = fechaDe(h.entrada.at ?? h.entrada.when ?? h.entrada.fecha ?? h.entrada.wakeAt);
-      const ms = typeof h.entrada.delayMs === "number" ? h.entrada.delayMs : typeof h.entrada.delay_ms === "number" ? h.entrada.delay_ms : null;
-      const seg = typeof h.entrada.delaySeconds === "number" ? h.entrada.delaySeconds : typeof h.entrada.delay_seconds === "number" ? h.entrada.delay_seconds : typeof h.entrada.segundos === "number" ? h.entrada.segundos : null;
-      const retraso = [ms, typeof seg === "number" ? seg * 1000 : null].find((x) => typeof x === "number" && Number.isFinite(x) && x >= 0);
-      const llamada = fechaDe(m.ts);
-      const cuando = explicita ?? (typeof retraso === "number" && llamada !== null ? llamada + retraso : null);
-      if (cuando !== null) programadas.push({ id: null, cuando });
     }
   }
-  const futuras = programadas.filter((p) => (!p.id || !borrados.has(p.id)) && p.cuando > ahora && p.cuando - ahora <= 30 * 86_400_000);
-  return futuras.length ? Math.min(...futuras.map((p) => p.cuando)) : null;
+  const futuras = [...crones.values(), ...(despertar === null ? [] : [despertar])].filter((t) => t > ahora && t - ahora <= TOPE_PROGRAMADA_MS);
+  return futuras.length ? Math.min(...futuras) : null;
 }
 
 /** Lo que hace falta saber de un líder en el momento de avisar. */

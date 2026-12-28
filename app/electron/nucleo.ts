@@ -109,7 +109,7 @@ import { limpiarRemitente, sacarRotulo } from "./mensaje-lider.ts";
 import { loEscribio, mensajeDeRespuesta, notaDePreguntas, opcionesDe, Rechazo, type Dicho } from "./preguntas-chat.js";
 import { crearLecturaCola } from "./cola-lectura.ts";
 import { respaldarCola } from "./cola-respaldo.ts";
-import { crearEspera } from "./espera.js";
+import { clasificarFin, crearEspera, type Clasificacion } from "./espera.js";
 import { crearSinContestar, enviarAlPanel, fondoAbierto, mirarLider, pideRespuesta, origenDe, type Fuentes } from "./sin-contestar.ts";
 import { crearAvisosWorker, REVISAR_MS, tareaCorta, vivo } from "./avisos-worker.js";
 import { crearAvisosPendientes, type FilaHilo } from "./avisos-pendientes.js";
@@ -968,15 +968,49 @@ function tsDelUso(s: Statusline): number {
   return u && "ts" in u ? Math.max(u.ts, ...(u.suscripciones ?? []).map((x) => x.ts)) : 0;
 }
 
+/** El error con que terminó el último turno de cada líder; lo que paró el dueño no cuenta. */
+const errorDeFin = new Map<string, string>();
+const paradosPorElDueno = new Set<string>();
+/** Por qué quedó quieto un líder: se lee una vez por turno terminado (espera.ts), nunca en cada sondeo. */
+async function clasificarQuieto(sid: string): Promise<Clasificacion> {
+  const mensajes = await FUENTES_SIN_CONTESTAR.mensajes(sid);
+  const cierre = cierreChats.de(sid);
+  return clasificarFin({
+    mensajes,
+    errorFin: errorDeFin.get(sid) ?? null,
+    preguntaAbierta: lider.preguntasChat.haySueltas(sid) || lider.preguntasChat.delTablero(sid).length > 0,
+    conProceso: lider.seleccionDe(sid) !== null,
+    subagentes: await subagentes.corriendo(sid),
+    retomaCupo: cierre?.retomar && cierre.vuelve && (cierre.fase === "cerrando" || cierre.fase === "cerrado") ? cierre.vuelve * 1000 : null,
+    ahora: Date.now(),
+  });
+}
 /** Qué líderes esperan al usuario (espera.ts): se deriva de cada lectura, sin reloj propio. */
-const espera = crearEspera();
-/** Anota `espera` en cada líder de la lectura; lo que tiene algo en cola no espera (sale solo al terminar). */
+const espera = crearEspera(Date.now, { clasificar: clasificarQuieto, alCambiar: () => void avisarSl() });
+/** Anota `espera` y `sigueSolo` en cada líder de la lectura; lo que tiene algo en cola no espera (sale solo al terminar). */
 function marcarEspera(s: Statusline) {
   espera.aplicar(s.lideres.lideres, new Set(cola.todas().filter((a) => a.lista.length > 0).map((a) => a.sid)), new Set(compactandoQuieto.keys()));
 }
-/** El usuario abrió esa conversación o le escribió: deja de esperar (y las vistas se enteran). */
+/** El usuario abrió esa conversación: se apaga `listo` (y las vistas se enteran). */
 function verEspera(sid: string) {
   if (espera.visto(sid)) void avisarSl();
+}
+/** El usuario escribió o contestó: ya no espera nada. */
+function contestarEspera(sid: string) {
+  if (espera.contestado(sid)) void avisarSl();
+}
+/** Cuánto para atrás se recupera al arrancar, y cuánto se deja entre chat y chat. */
+const RECUPERAR_S = 48 * 3600;
+const RECUPERAR_CADA_MS = 250;
+/** Tras reiniciar: `pide`, `pregunta` y `corto` de los chats vivos y usados hace poco, de a uno y sin frenar el arranque. */
+async function recuperarEsperas() {
+  const desde = Date.now() / 1000 - RECUPERAR_S;
+  for (const g of await lider.lideresApp()) {
+    if (g.rol === "analista" || g.ultimo < desde || lider.seleccionDe(g.sid) === null) continue;
+    await new Promise((ok) => setTimeout(ok, RECUPERAR_CADA_MS).unref());
+    const c = await clasificarQuieto(g.sid).catch(() => null);
+    if (c && espera.recuperar(g.sid, c, g.ultimo * 1000)) void avisarSl();
+  }
 }
 
 /** Los procesos de las sesiones vivas: si a uno lo matan, nadie avisa (vigia.ts). */
@@ -2189,7 +2223,9 @@ export function armarNucleo() {
     .catch(silencio("lider"))
     .then(contextoReanudar)
     .then((ctx) => lider.reanudarDormidos(150, ctx))
-    .catch(silencio("lider"));
+    .catch(silencio("lider"))
+    .then(recuperarEsperas)
+    .catch(silencio("espera"));
   // Las carpetas donde ya trabajan líderes (nuevos, retomados, traídos de Claude Code) quedan como proyectos, sin pasos manuales.
   void lider.anotarProyectosDeLideres().catch(silencio("proyectos"));
   // Los reportes anónimos que llegaron: sólo con la clave de lectura del dueño (en cualquier otra Trama no hace nada). Cada 15 min.
@@ -2849,6 +2885,10 @@ export function armarNucleo() {
     // Un turno que termina con una pregunta todavía abierta es una pregunta sin contestar.
     const abiertas = e.tipo === "fin" ? lider.preguntasChat.sueltas(sid).flatMap((p) => (p.preguntas ?? []).filter((q) => !p.contestadas?.[q.question]).map((q) => q.question)) : [];
     if (e.tipo === "fin") abiertas.length ? sinContestar.pregunto(sid, abiertas.join(" ")) : sinContestar.termino(sid);
+    if (e.tipo === "fin") {
+      if (paradosPorElDueno.delete(sid) || e.error === null) errorDeFin.delete(sid);
+      else errorDeFin.set(sid, e.error);
+    }
     if (e.tipo === "permiso" && !e.suelta) sinContestar.pregunto(sid, e.preguntas?.map((q) => q.question).join(" ") ?? null);
     if (e.tipo === "permisoFuera" || (e.tipo === "estado" && e.ocupado)) sinContestar.cancelar(sid);
     if (e.tipo === "fin") {
@@ -2937,14 +2977,14 @@ export function armarNucleo() {
   manejar("lider:mandar", (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; empezar?: unknown; preguntas?: unknown; clave?: unknown }) => unaVez(x, async () => {
     sinContestar.cancelar(String(x?.sid));
     escribioPersona(String(x?.sid));
-    verEspera(String(x?.sid));
+    contestarEspera(String(x?.sid));
     const nota = await notaDeChat(String(x?.sid), String(x?.texto ?? ""), escribioEnChat(x));
     return lider.mandar({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, empezar: x?.empezar, ...nota });
   }));
   // "Mandar ya" (lo que la cola hace por defecto, sin agrupar): a mitad de un turno (`lider.mandarDirecto`); sin turno en curso es un `mandar` normal.
   manejar("lider:mandarYa", (_e, x: { sid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; preguntas?: unknown; clave?: unknown }) => unaVez(x, async () => {
     escribioPersona(String(x?.sid));
-    verEspera(String(x?.sid));
+    contestarEspera(String(x?.sid));
     const nota = await notaDeChat(String(x?.sid), String(x?.texto ?? ""), escribioEnChat(x));
     return lider.mandarDirecto({ sid: x?.sid, texto: x?.texto, imagenes: x?.imagenes, modelo: x?.modelo, effort: x?.effort, ...nota });
   }));
@@ -2952,7 +2992,7 @@ export function armarNucleo() {
   manejar("lider:rebobinar", (_e, x: { sid: string; uuid: string; texto: string; imagenes?: unknown; modelo: string; effort: string; previa?: boolean; clave?: unknown }) => unaVez(x, async () => {
     sinContestar.cancelar(String(x?.sid));
     escribioPersona(String(x?.sid));
-    verEspera(String(x?.sid));
+    contestarEspera(String(x?.sid));
     // Las preguntas hechas después de ese mensaje dejan de estar en la conversación: no quedan abiertas.
     if (lider.preguntasChat.haySueltas(String(x?.sid))) {
       const ms = (await lider.conversacionLider({ sid: String(x?.sid), n: 500 })).mensajes;
@@ -2991,7 +3031,7 @@ export function armarNucleo() {
     const sel = await lider.seleccionGuardadaDe(sid);
     if (!sel) throw errorT("main.mcpLiderDesconocido", { v: sid.slice(0, 40) });
     const { item } = lider.paraCola({ sid, texto, modelo: sel.modelo, effort: sel.effort || "medium" });
-    verEspera(sid);
+    contestarEspera(sid);
     await leerCola();
     cola.encolar(sid, item);
   });
@@ -3062,6 +3102,7 @@ export function armarNucleo() {
   manejar("vram:leer", () => leerVram());
   manejar("vram:liberar", (_e, x: unknown) => liberarVram(x));
   manejar("lider:parar", (_e, sid: string) => {
+    paradosPorElDueno.add(String(sid));
     cierreChats.paro(String(sid));
     return lider.parar(String(sid));
   });
@@ -3154,7 +3195,7 @@ export function armarNucleo() {
     const { sid, item } = lider.paraCola(x ?? {});
     const [dicho] = escribioEnChat(x);
     escribioPersona(sid);
-    verEspera(sid);
+    contestarEspera(sid);
     await leerCola();
     cola.encolar(sid, { ...item, ...(dicho ? { persona: dicho.ts } : {}) });
   }));

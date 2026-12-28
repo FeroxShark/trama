@@ -190,25 +190,28 @@ test("el final del último mensaje clasifica entre listo y pregunta (español e 
   }
 });
 
-test("proximaHora: sólo tareas programadas con hora segura, y ninguna si se borró o se duda", () => {
-  const ahora = Date.parse("2026-12-27T10:00:00Z");
-  const det = (nombre: string, entrada: Record<string, unknown>, error = false) => [{ nombre, entrada, resultado: { texto: "", error } }];
-  const wake = { rol: "assistant", ts: "2026-12-27T10:00:00Z", det: det("ScheduleWakeup", { delayMs: 3_600_000 }) };
+test("proximaHora: sólo tareas programadas con hora segura, y ninguna si se borró, ya salió o se duda", () => {
+  const ahora = new Date(2026, 11, 27, 10, 0).getTime();
+  const msg = (nombre: string, entrada: Record<string, unknown>, o: { texto?: string; error?: boolean; hace?: number } = {}) => ({
+    rol: "assistant",
+    ts: new Date(ahora - (o.hace ?? 0)).toISOString(),
+    det: [{ nombre, entrada, resultado: { texto: o.texto ?? "", error: o.error ?? false } }],
+  });
+  const wake = msg("ScheduleWakeup", { delaySeconds: 3600 });
   assert.equal(proximaHora([wake], ahora), ahora + 3_600_000);
-  const cron = { rol: "assistant", det: det("CronCreate", { id: "c1", cron: "30 9 * * *" }) };
-  const base = new Date(ahora);
-  let proximo9 = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 9, 30, 0, 0).getTime();
-  if (proximo9 <= ahora) proximo9 = new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1, 9, 30, 0, 0).getTime();
-  assert.equal(proximaHora([cron], ahora), proximo9);
-  // Un CronDelete válido la descarta; un resultado con error no cuenta.
-  const borro = { rol: "assistant", det: det("CronDelete", { id: "c1" }) };
-  assert.equal(proximaHora([cron, borro], ahora), null);
-  const fallo = { rol: "assistant", det: det("ScheduleWakeup", { delayMs: 60_000 }, true) };
-  assert.equal(proximaHora([fallo], ahora), null);
+  // El despertar nuevo reemplaza al anterior, y `stop` lo corta.
+  assert.equal(proximaHora([wake, msg("ScheduleWakeup", { delaySeconds: 7200 })], ahora), ahora + 7_200_000);
+  assert.equal(proximaHora([wake, msg("ScheduleWakeup", { stop: true })], ahora), null);
+  const cron = msg("CronCreate", { cron: "30 9 * * *" }, { texto: "Scheduled recurring job e549e6ac (30 9 * * *). Next run: Dec 28." });
+  assert.equal(proximaHora([cron], ahora), new Date(2026, 11, 28, 9, 30).getTime());
+  assert.equal(proximaHora([cron, msg("CronDelete", { id: "e549e6ac" })], ahora), null);
+  assert.equal(proximaHora([msg("ScheduleWakeup", { delaySeconds: 60 }, { error: true })], ahora), null);
+  // De una sola vez y ya salió: no vuelve mañana.
+  assert.equal(proximaHora([msg("CronCreate", { cron: "30 9 27 12 *", recurring: false }, { hace: 3_600_000 })], ahora), null);
+  assert.equal(proximaHora([msg("CronCreate", { cron: "30 9 * * *", recurring: false }, { hace: 3_600_000 })], ahora), null);
   // Expresiones que no se pueden saber con certeza, o ya vencidas: no se manda nada.
-  for (const entrada of [{ cron: "*/15 * * * *" }, { cron: "0 9 * * MON" }, { delaySeconds: 60 }]) {
-    assert.equal(proximaHora([{ rol: "assistant", ts: new Date(ahora - 120_000).toISOString(), det: det("ScheduleWakeup", entrada) }], ahora), null);
-  }
+  for (const cron of ["*/15 * * * *", "0 9 * * MON", "13,43 * * * *"]) assert.equal(proximaHora([msg("CronCreate", { cron })], ahora), null, cron);
+  assert.equal(proximaHora([msg("ScheduleWakeup", { delaySeconds: 60 }, { hace: 120_000 })], ahora), null);
 });
 
 test("un turno terminado sin pedido se descarta al vencer el plazo", async () => {

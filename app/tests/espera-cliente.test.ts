@@ -9,7 +9,7 @@ const espera = (desde: number, motivo: "pide" | "listo" = "listo") => ({ motivo,
 const AFUERA = { avisar: true, enfocada: false, primera: false };
 
 test("esperan: sólo los vivos con espera, no los caídos", () => {
-  const ls = [lider("a", { espera: espera(1) }), lider("b"), lider("c", { espera: espera(2), vivo: false }), lider("d", { espera: espera(3), caido: "murio" })];
+  const ls = [lider("a", { espera: espera(1, "pide") }), lider("b"), lider("c", { espera: espera(2, "pide"), vivo: false }), lider("d", { espera: espera(3, "pide"), caido: "murio" })];
   assert.deepEqual(esperan(ls).map((l) => l.id), ["a"]);
 });
 
@@ -36,4 +36,12 @@ test("avisa a cada uno de los que esperan a la vez", () => {
   const ya = new Map<string, number>();
   const ls = [lider("a", { espera: espera(1) }), lider("b", { espera: espera(2, "pide") })];
   assert.deepEqual(porAvisar(ls, ya, AFUERA).map((l) => l.id), ["a", "b"]);
+});
+
+test("listo no suma a los que te necesitan, pero avisa igual; lo de antes de abrir la ventana no avisa", () => {
+  const listo = lider("a", { espera: { motivo: "listo", desde: 10 } });
+  assert.deepEqual(esperan([listo]), []);
+  assert.deepEqual(porAvisar([listo], new Map(), AFUERA).map((l) => l.id), ["a"]);
+  const vieja = lider("a", { espera: { motivo: "pide", desde: Date.now() - 3_600_000 } });
+  assert.deepEqual(porAvisar([vieja], new Map(), AFUERA), []);
 });

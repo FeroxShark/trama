@@ -26,8 +26,14 @@ export function alCambiarAvisarEspera(f: () => void): () => void {
 /** Hasta que la vista nombre los motivos nuevos, el texto de la notificación sigue con los dos de siempre. */
 export type LiderAvisable = Lider & { espera: { motivo: "pide" | "listo"; desde: number } };
 
-/** Los que esperan al usuario, en el orden de la lista. */
-export const esperan = (ls: readonly Lider[]): LiderAvisable[] => ls.filter((l) => l.espera && l.vivo && !l.caido) as LiderAvisable[];
+const conEspera = (ls: readonly Lider[]): LiderAvisable[] => ls.filter((l) => l.espera && l.vivo && !l.caido) as LiderAvisable[];
+/** Los que necesitan al usuario, en el orden de la lista (`listo` no lo necesita: no suma al título ni a la bandeja). */
+export const esperan = (ls: readonly Lider[]): LiderAvisable[] => conEspera(ls).filter((l) => (l.espera.motivo as string) !== "listo");
+
+/** Cuándo se abrió esta ventana. */
+const ABIERTA_MS = Date.now();
+/** Un turno anterior a la ventana (lo recuperado tras reiniciar) no es una novedad. El piso descarta relojes de prueba. */
+const DE_ANTES = (desde: number) => desde > 1e12 && desde < ABIERTA_MS;
 
 /**
  * A cuáles avisar con una notificación ahora: una por líder y por turno (`ya` guarda el `desde` del último aviso de cada
@@ -37,12 +43,12 @@ export const esperan = (ls: readonly Lider[]): LiderAvisable[] => ls.filter((l) 
 export function porAvisar(ls: readonly Lider[], ya: Map<string, number>, o: { avisar: boolean; enfocada: boolean; primera: boolean }): LiderAvisable[] {
   const salen: LiderAvisable[] = [];
   const siguen = new Set<string>();
-  for (const l of esperan(ls)) {
+  for (const l of conEspera(ls)) {
     siguen.add(l.id);
     const desde = l.espera!.desde;
     if (ya.get(l.id) === desde) continue;
     ya.set(l.id, desde);
-    if (o.avisar && !o.enfocada && !o.primera) salen.push(l);
+    if (o.avisar && !o.enfocada && !o.primera && !DE_ANTES(desde)) salen.push(l);
   }
   for (const id of [...ya.keys()]) if (!siguen.has(id)) ya.delete(id);
   return salen;
