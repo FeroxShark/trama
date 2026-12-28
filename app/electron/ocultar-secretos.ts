@@ -1,7 +1,12 @@
 // Cómo se tapan claves, tokens y credenciales antes de mostrarlos. Puro y sin imports: lo usan la ventana (la línea de estado,
 // actividad-logica.ts; la escena de trabajo, trabajando.ts) y el main antes de mandar lo que escribe el modelo (trabajo-stream.ts).
 
+// Que no se muestre nada que ya se tapaba sale de cómo está armado: la regla anterior (`reglaDeMain`) y las nuevas corren cada una
+// sobre el renglón original, sin mover nada de lugar (cada carácter tapado pasa a ser un `•`), y queda tapado lo que tape cualquiera.
+
 const OCULTO = "••••";
+/** Tapa sin cambiar el largo: así se pueden juntar dos tapados del mismo renglón. */
+const tachar = (t: string) => "•".repeat(t.length);
 // Una cuenta (`max_tokens: 4096`) no es un valor: sólo en plural, con ese prefijo y con un número (`admin_token` e `input_token` se
 // tapan). `author`, `authPage` y `authSep` no son claves. `pass` cuenta suelta o detrás de `_` (`DB_PASS`, no `compass`); `pwd`, sólo
 // con algo adelante (`DB_PWD`, no `PWD`). Las excepciones se miran después de hallar la palabra: por delante se probaban en cada
@@ -26,7 +31,7 @@ const CIERRE = "(?:\\\\*[\"'`])?\\]?";
 /** El nombre, lo que le sigue en la misma palabra y lo que cierra la clave. */
 const CON_NOMBRE = `${NOMBRE_SECRETO}[\\w.-]*${CIERRE}`;
 /** Una cadena entre comillas, con sus escapes (o la que ya se tapó sin cerrar). */
-const CADENA = `"(?:[^"\\\\\\r\\n]|\\\\.)*"|'(?:[^'\\\\\\r\\n]|\\\\.)*'|\`(?:[^\`\\\\\\r\\n]|\\\\.)*\`|["'\`]••••`;
+const CADENA = `"(?:[^"\\\\\\r\\n]|\\\\.)*"|'(?:[^'\\\\\\r\\n]|\\\\.)*'|\`(?:[^\`\\\\\\r\\n]|\\\\.)*\`|["'\`]•+`;
 /**
  * Sin comillas. Un `=` o `>` suelto es parte del operador: sin esto, `:= "abc` tapaba el `=` y dejaba el valor. Una barra invertida
  * (menos la que escapa una comilla) y una comilla invertida seguida de texto son parte del valor.
@@ -73,12 +78,12 @@ function asignacion(s: string, de: RegExp, deClave: RegExp): number {
 const ASIGNA_ACA = new RegExp(`${CIERRE}\\s*(?:${ASIGNA}|[=:])`, "iy");
 const ASIGNA_CLAVE_ACA = new RegExp(`${CIERRE}\\s*(?:${ASIGNA}|=)`, "iy");
 /** `Authorization: <tipo> <credencial>`, con cualquier tipo. */
-const RE_AUTORIZACION = /(authorization(?:\\*["'`])?\]?\s*[:=]\s*(?:\\*["'`])?[A-Za-z][\w.-]*[ \t]+)(?!••••)[A-Za-z0-9._~+/=-]+/gi;
+const RE_AUTORIZACION = /(authorization(?:\\*["'`])?\]?\s*[:=]\s*(?:\\*["'`])?[A-Za-z][\w.-]*[ \t]+)(?!•)[A-Za-z0-9._~+/=-]+/gi;
 /** Una etiqueta XML con nombre de secreto. */
 const ETIQUETA = `<[\\w.:-]*?(?:${NOMBRE_SECRETO}|clave)[\\w.:-]*(?:\\s[^<>\\n]{0,200})?>`;
 const RE_ETIQUETA = new RegExp(`(${ETIQUETA})[^<\\n]+(?=</)`, "gi");
 /** La misma sin cerrar todavía, abriendo el renglón (`Array<Token>` en código no cuenta). */
-const RE_ETIQUETA_ABIERTA = new RegExp(`^(\\s*${ETIQUETA})(?!\\s*$)(?!••••)[^<\\n]+(?:</?[\\w.:-]*)?$`, "i");
+const RE_ETIQUETA_ABIERTA = new RegExp(`^(\\s*${ETIQUETA})(?!\\s*$)(?!•)[^<\\n]+(?:</?[\\w.:-]*)?$`, "i");
 
 // La salida de `grep -rn` o `rg` trae adelante `ruta:renglón:` (o `ruta-renglón-` en el contexto, o `ruta:` sin número). Esa parte no
 // es una asignación aunque el archivo se llame `auth.yaml`: se aparta y las reglas miran lo que sigue.
@@ -91,8 +96,13 @@ const PUEDE_HABER_RUTA = /:\d+:|-\d+-|\.[A-Za-z]+:/;
 
 /** Cuánto ocupa la ruta que grep puso adelante del renglón (0 si no hay). */
 function rutaDeGrep(s: string): number {
-  // Sin `=` ni `:` no hay asignación que confundir, y sin lo que exigen las tres formas no se prueba ninguna.
-  if (!asigna(s) || !PUEDE_HABER_RUTA.test(s)) return 0;
+  // Sin `=` ni `:` no hay asignación que confundir.
+  return asigna(s) ? largoDeRuta(s) : 0;
+}
+
+function largoDeRuta(s: string): number {
+  // Sin lo que exigen las tres formas no se prueba ninguna.
+  if (!PUEDE_HABER_RUTA.test(s)) return 0;
   const numerada = RUTA_DE_GREP.exec(s)?.[0];
   // `password:12:…` no es una ruta: tiene que parecer un archivo.
   // Con espacios y una bandera es un comando (`./entrar --password x db.local:22:`), no una ruta.
@@ -170,14 +180,69 @@ function taparTextos(s: string): string {
   let desde = 0;
   for (const [a, b] of tramos) {
     if (a === b) continue;
-    out += s.slice(desde, a) + OCULTO;
+    out += s.slice(desde, a) + tachar(s.slice(a, b));
     desde = b;
   }
   return out + s.slice(desde);
 }
 
+// La regla que tapaba antes de las nuevas, con sus expresiones tal cual. No se toca: lo que ella tapa no se muestra nunca.
+const NOMBRE_DE_MAIN = "(?:(?:api|access|private|secret)[-_]?key|token|secret|passw(?:or)?d|passwd|auth(?:orization)?|bearer|credential|cookie)";
+const MAIN_ASIGNACION = new RegExp(`(\\b[\\w.-]*${NOMBRE_DE_MAIN}[\\w.-]*["']?)(\\s*[=:]\\s*)((?:(?:bearer|basic)\\s+)?(?:"[^"\\r\\n]*"|'[^'\\r\\n]*'|[^\\s&"'\\],;}]+))`, "gi");
+const MAIN_CLAVE_ENV = /(\b[\w.-]*clave[\w.-]*["']?)(\s*=\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s&"'\],;}]+)/gi;
+const MAIN_BANDERA = new RegExp(`(^|\\s)(--?[\\w-]*(?:${NOMBRE_DE_MAIN}|clave)[\\w-]*)(\\s+)(?:"[^"\\r\\n]*"|'[^'\\r\\n]*'|(?!--)[^\\s"'&;|]+)`, "gi");
+
+/** `tapa` recibe lo que se tapa: por defecto da `••••`, como siempre; con `tachar` conserva el largo. */
+export function reglaDeMain(s: string, tapa: (tapado: string) => string = () => OCULTO): string {
+  return s
+    .replace(MAIN_ASIGNACION, (m, k: string, sep: string) => `${k}${sep}${tapa(m.slice(k.length + sep.length))}`)
+    .replace(MAIN_CLAVE_ENV, (m, k: string, sep: string) => `${k}${sep}${tapa(m.slice(k.length + sep.length))}`)
+    .replace(MAIN_BANDERA, (m, a: string, b: string, c: string) => `${a}${b}${c}${tapa(m.slice(a.length + b.length + c.length))}`)
+    .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, (m, k: string) => `${k} ${tapa(m.slice(k.length + 1))}`)
+    .replace(/(:\/\/[^/\s:@]+:)[^@\s/]+@/g, (m, k: string) => `${k}${tapa(m.slice(k.length, -1))}@`)
+    .replace(FORMA_CLAVE, tapa);
+}
+
+// Las únicas salvedades a la regla de antes, por nombre exacto y entero: `author`, `authPage`, `authSep`, `max_tokens` con un número
+// y un tipo (`token: string`). Se le esconde el nombre (con `_`, del mismo largo) sólo para que no lo tome. El número o el tipo tienen
+// que ser todo el valor que ella habría tomado: en `token: any|loquesea` no hay salvedad.
+const FIN_DE_VALOR = "[)>|]*(?:$|(?=[\\s,;\\]}&\"']))";
+const SALVEDAD = new RegExp(`(?<![\\w.-])(?:author|authPage|authSep|max_tokens(?=["']?(?:\\s*:\\s*int)?\\s*[:=]\\s*["']?\\d[\\d_]*${FIN_DE_VALOR}))(?![\\w.-])`, "g");
+const SALVEDAD_TIPO = new RegExp(`(?<![\\w.-])[\\w.-]+(?=["']?\\s*:\\s*(?:string|str|String|number|boolean|bool|int|bytes|any|unknown|never|null|undefined|None)(?:\\[\\])?${FIN_DE_VALOR})`, "g");
+const guion = (t: string) => "_".repeat(t.length);
+/** Sin `=`, `:`, una bandera ni `bearer`/`basic`, la regla de antes no tiene de dónde agarrarse (las formas las mira la nueva). */
+const PUEDE_MAIN = /[=:]|(?:^|\s)-|(?:bearer|basic)\s/i;
+
+function segunMain(s: string): string {
+  if (!PINTA.test(s) || !PUEDE_MAIN.test(s)) return s;
+  return reglaDeMain(s.replace(SALVEDAD, guion).replace(SALVEDAD_TIPO, guion), tachar);
+}
+
+/** Junta lo que tapó cada una sobre `s` y deja `••••` por cada tramo. */
+function juntar(s: string, a: string, b: string): string {
+  if (a === s && b === s) return s;
+  if (!s.includes("•")) {
+    if (a === s || a === b || !a.includes("•")) return b.replace(/•+/g, OCULTO);
+  }
+  let out = "";
+  let desde = 0;
+  let tapando = false;
+  for (let i = 0; i < s.length; i++) {
+    const tapado = s[i] !== "•" && (a[i] === "•" || b[i] === "•");
+    if (tapado === tapando) continue;
+    if (tapado) out += s.slice(desde, i) + OCULTO;
+    desde = i;
+    tapando = tapado;
+  }
+  return tapando ? out : out + s.slice(desde);
+}
+
 /** Enmascara claves, tokens y credenciales antes de mostrarlos en la línea de estado, su tooltip o sus pasos. */
 export function ocultarSecretos(s: string): string {
+  return juntar(s, segunMain(s), nuevas(s));
+}
+
+function nuevas(s: string): string {
   if (!PINTA.test(s)) return reglasComunes(s);
   const n = rutaDeGrep(s);
   return reglasComunes(n ? s.slice(0, n) + porNombre(s.slice(n)) : porNombre(s));
@@ -189,27 +254,27 @@ const asigna = (s: string) => s.includes("=") || s.includes(":");
 /** Lo que se tapa por el nombre que tiene al lado. */
 function porNombre(s: string): string {
   let t = s;
-  if (t.includes("<")) t = t.replace(RE_ETIQUETA, `$1${OCULTO}`);
+  if (t.includes("<")) t = t.replace(RE_ETIQUETA, tras);
   if (asigna(t)) {
     t = taparTextos(t);
-    if (ES_AUTORIZACION.test(t)) t = t.replace(RE_AUTORIZACION, `$1${OCULTO}`);
-    t = t.replace(RE_ASIGNACION, (m, k: string, sep: string, v: string) => (sep.trim() === ":" && SOLO_TIPO.test(v) ? m : `${k}${sep}${OCULTO}`));
-    if (ES_CLAVE.test(t)) t = t.replace(RE_CLAVE_ENV, (_m, k: string, sep: string) => `${k}${sep}${OCULTO}`);
+    if (ES_AUTORIZACION.test(t)) t = t.replace(RE_AUTORIZACION, tras);
+    t = t.replace(RE_ASIGNACION, (m, k: string, sep: string, v: string) => (sep.trim() === ":" && SOLO_TIPO.test(v) ? m : `${k}${sep}${tachar(v)}`));
+    if (ES_CLAVE.test(t)) t = t.replace(RE_CLAVE_ENV, (m, k: string, sep: string) => `${k}${sep}${tachar(m.slice(k.length + sep.length))}`);
   }
-  return t.includes("-") ? t.replace(RE_BANDERA, `$1$2$3${OCULTO}`) : t;
+  return t.includes("-") ? t.replace(RE_BANDERA, (m, a: string, b: string, c: string) => `${a}${b}${c}${tachar(m.slice(a.length + b.length + c.length))}`) : t;
 }
 
 function reglasComunes(s: string): string {
   return s
-    .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, (_m, k: string) => `${k} ${OCULTO}`)
-    .replace(/(:\/\/[^/\s:@]*:)[^@\s/]+@/g, `$1${OCULTO}@`)
-    .replace(FORMA_CLAVE, OCULTO);
+    .replace(/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, (m, k: string) => `${k} ${tachar(m.slice(k.length + 1))}`)
+    .replace(/(:\/\/[^/\s:@]*:)[^@\s/]+@/g, (m, k: string) => `${k}${tachar(m.slice(k.length, -1))}@`)
+    .replace(FORMA_CLAVE, tachar);
 }
 
 /** Las formas de una clave que todavía no llegó al largo que pide `FORMA_CLAVE`, al final de un renglón. */
 const CLAVE_A_MEDIAS = /\b(?:sk-|pk-|rk-|gh[pousr]_|github_pat_|xox[abprs]-|glpat-|AKIA|AIza|nvapi-|eyJ)[A-Za-z0-9_.-]*$/;
 /** De la comilla que abrió (grupo `n`) al final del renglón sin que vuelva a aparecer: la otra comilla es parte del valor. */
-const sinCerrar = (n: number) => `(["'\`])(?!••••)(?:\\\\.|(?!\\${n})[^\\\\])+\\\\?$`;
+const sinCerrar = (n: number) => `(["'\`])(?!•)(?:\\\\.|(?!\\${n})[^\\\\])+\\\\?$`;
 /** Un valor con nombre de secreto, o el de una bandera, cuya comilla todavía no cerró (se está escribiendo, o el renglón se recortó). */
 const RE_SIN_CERRAR = new RegExp(`((?:${CON_NOMBRE}|clave[\\w.-]*["'\`]?\\]?)\\s*(?:${ASIGNA}|[=:])\\s*(?:(?:bearer|basic)\\s+)?)${sinCerrar(2)}`, "i");
 const RE_BANDERA_SIN_CERRAR = new RegExp(`${BANDERA}${sinCerrar(4)}`, "i");
@@ -221,25 +286,38 @@ const PEM_EN_LINEA = /-----BEGIN [A-Z ]*PRIVATE KEY[\s\S]*?(?:-----END [A-Z ]*PR
  * comilla sin cerrar, la clave privada en un renglón, la contraseña de una URL antes de la `@` y lo que sigue a `bearer`/`basic`.
  */
 export function ocultarSecretosCortado(s: string): string {
-  const n = PINTA.test(s) ? rutaDeGrep(s) : 0;
-  return n ? reglasComunes(s.slice(0, n)) + cortado(s.slice(n)) : cortado(s);
+  return juntar(s, segunMain(s), cortadas(s));
 }
 
-function cortado(s: string): string {
+/** Un prefijo que queda (`$1`) y el resto tapado. */
+const tras = (m: string, k: string) => k + tachar(m.slice(k.length));
+
+function cortadas(s: string): string {
+  const n = PINTA.test(s) ? rutaDeGrep(s) : 0;
+  return n ? reglasComunes(s.slice(0, n)) + abiertas(s.slice(n)) : abiertas(s);
+}
+
+function abiertas(s: string): string {
   // Lo sin cerrar primero: después, las reglas comunes podrían tomar el tipo o el operador como si fuera el valor.
-  let abierto = s.replace(PEM_EN_LINEA, OCULTO);
+  let abierto = s.replace(PEM_EN_LINEA, tachar);
   if (PINTA.test(abierto)) {
-    if (abierto.includes("<")) abierto = abierto.replace(RE_ETIQUETA_ABIERTA, `$1${OCULTO}`);
-    if (asigna(abierto)) abierto = abierto.replace(RE_SIN_CERRAR, `$1$2${OCULTO}`);
-    if (abierto.includes("-")) abierto = abierto.replace(RE_BANDERA_SIN_CERRAR, `$1$2$3$4${OCULTO}`);
+    if (abierto.includes("<")) abierto = abierto.replace(RE_ETIQUETA_ABIERTA, tras);
+    if (asigna(abierto)) abierto = abierto.replace(RE_SIN_CERRAR, (m, k: string) => `${k}${m[k.length]}${tachar(m.slice(k.length + 1))}`);
+    if (abierto.includes("-")) abierto = abierto.replace(RE_BANDERA_SIN_CERRAR, (m, a: string, b: string, c: string) => `${a}${b}${c}${m[a.length + b.length + c.length]}${tachar(m.slice(a.length + b.length + c.length + 1))}`);
   }
   return (
     reglasComunes(PINTA.test(abierto) ? porNombre(abierto) : abierto)
       // Un puerto al final (`http://localhost:5173`) no es una contraseña.
-      .replace(/(:\/\/(?!\[)[^/\s:@]*:)(?!••••)(?!\d{1,5}["'`)\]}>.,;]*$)[^@\s/]+$/, `$1${OCULTO}`)
-      .replace(/\b(bearer|basic)\s+(?!••••)[A-Za-z0-9._~+/=-]+$/i, `$1 ${OCULTO}`)
-      .replace(CLAVE_A_MEDIAS, OCULTO)
+      .replace(/(:\/\/(?!\[)[^/\s:@]*:)(?!•)(?!\d{1,5}["'`)\]}>.,;]*$)[^@\s/]+$/, tras)
+      .replace(/\b(bearer|basic)\s+(?!•)[A-Za-z0-9._~+/=-]+$/i, (m, k: string) => `${k} ${tachar(m.slice(k.length + 1))}`)
+      .replace(CLAVE_A_MEDIAS, tachar)
   );
+}
+
+/** El renglón sin lo que grep le puso adelante (ruta y número, o el número solo): la sangría de un bloque se mide desde ahí. */
+export function sinRutaDeGrep(s: string): string {
+  const n = /^\d+[:-]/.exec(s)?.[0].length ?? largoDeRuta(s);
+  return n ? s.slice(n) : s;
 }
 
 // El valor puede venir en el renglón de abajo. Una clave con `:` sola cuenta si abre el renglón (YAML, JSON): `if not token:` no.
@@ -270,7 +348,7 @@ export function comillas(s: string, c: string): number {
  */
 export function valorAbajo(renglon: string): string | null {
   if (!PINTA.test(renglon)) return null;
-  const s = renglon.slice(rutaDeGrep(renglon)).trimEnd();
+  const s = sinRutaDeGrep(renglon).trimEnd();
   const primera = PRIMERA.exec(s);
   if (primera) {
     const [todo, palabra] = primera as unknown as [string, string];

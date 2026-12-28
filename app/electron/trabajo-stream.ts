@@ -5,7 +5,7 @@
 import { clavesMovidas } from "./archivos-secretos.ts";
 import { comandoDeClaves, herramientaDeClaves, rutaDeClaves } from "./claves-herramienta.ts";
 import { marcarDeClaves, reglaDeClaves } from "./lider-arma.ts";
-import { comillas, ocultarSecretosCortado, valorAbajo } from "./ocultar-secretos.ts";
+import { comillas, ocultarSecretosCortado, sinRutaDeGrep, valorAbajo } from "./ocultar-secretos.ts";
 import { TOPE_LARGO, TOPE_RENGLONES, type EventoTrabajo } from "./trabajo-tipos.ts";
 
 /** Como mucho 8 eventos parciales por segundo. */
@@ -35,7 +35,10 @@ function mostrable(renglon: string): string {
   return s.slice(0, alto >= 0xd800 && alto <= 0xdbff ? TOPE_LARGO - 1 : TOPE_LARGO);
 }
 
-const sangria = (renglon: string) => renglon.length - renglon.trimStart().length;
+const sangria = (renglon: string) => {
+  const s = sinRutaDeGrep(renglon);
+  return s.length - s.trimStart().length;
+};
 
 /** Los últimos renglones de un texto que llega de a pedazos. Memoria con tope: `TOPE_RENGLONES` de `MARGEN` caracteres. */
 export class Cola {
@@ -73,7 +76,8 @@ export class Cola {
   }
 
   private seguirValor(): void {
-    const s = this.actual.trim();
+    // Con un valor pendiente, lo que cuenta es el contenido: sin la ruta que pone grep.
+    const s = (this.bloque === null && this.abierto === null ? this.actual : sinRutaDeGrep(this.actual)).trim();
     if (this.bloque !== null) {
       if (s === "" || this.enBloque()) return;
       this.bloque = null;

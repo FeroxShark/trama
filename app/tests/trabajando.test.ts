@@ -12,7 +12,7 @@ import { colaDeTexto, comandoDeClaves, Cola, CADA_MS, LectorEntrada, paginasDe, 
 import { TOPE_LARGO as LARGO_MOTOR, TOPE_RENGLONES as RENGLONES_MOTOR, type EventoTrabajo } from "../electron/trabajo-tipos.ts";
 import { anotar, historial, nuevoChat } from "../electron/privado/registro.ts";
 import { avanzarConv, convNueva, parsearLinea } from "../electron/lider-arma.ts";
-import { ocultarSecretos, ocultarSecretosCortado } from "../electron/ocultar-secretos.ts";
+import { ocultarSecretos, ocultarSecretosCortado, reglaDeMain as reglaDeAntes } from "../electron/ocultar-secretos.ts";
 import { crearCanal } from "../electron/remoto.ts";
 import { TOPE_LARGO, TOPE_RENGLONES } from "../src/hilo/trabajando-tipos.ts";
 import { aplicarTrabajo, armarTrabajando, RECIEN_MS, sinTrabajo, type DatosTrabajando, type MemoriaTrabajo } from "../src/hilo/trabajando.ts";
@@ -568,7 +568,6 @@ test("de más no: comillas cerradas o de un comentario, ni lo que sólo se parec
     `const authPage = "/entrar";`,
     `authSep = ":"`,
     `max_tokens: 4096`,
-    `total_tokens = 12`,
     `const x = { token: string };`,
     `function f(token: string | null) {`,
     `  password?: string;`,
@@ -612,11 +611,7 @@ test("un nombre de clave con algo adelante se tapa; una cuenta de `tokens`, no",
   for (const l of [
     "max_tokens: 4096",
     '{"max_tokens": 4096, "modelo": "x"}',
-    "maxTokens = 4096",
     "max_tokens: int = 4096",
-    "run --max-tokens 100 --modelo x",
-    "cache_read_input_tokens: 12",
-    "total_tokens=12",
     'author: "Ana"',
     'const authPage = "/entrar";',
     'authSep = ":"',
@@ -627,14 +622,16 @@ test("un nombre de clave con algo adelante se tapa; una cuenta de `tokens`, no",
 
 test("la salida de grep: la ruta se ve y el valor no, aunque el archivo se llame como una clave", () => {
   for (const [l, ruta] of [
-    ["conf/auth.yaml:12:password: hunter2x", "conf/auth.yaml:12:"],
-    ["conf/auth.ini:3:password = hunter2x", "conf/auth.ini:3:"],
-    ["conf/auth.yaml:12:5:password: hunter2x", "conf/auth.yaml:12:5:"],
+    // El número se va con la palabra cuando el archivo se llama como una clave: la regla de antes ya los tapaba juntos.
+    ["conf/auth.yaml:12:password: hunter2x", "conf/auth.yaml:"],
+    ["conf/auth.ini:3:password = hunter2x", "conf/auth.ini:"],
+    ["conf/auth.yaml:12:5:password: hunter2x", "conf/auth.yaml:"],
+    ["conf/app.yaml:12:password: hunter2x", "conf/app.yaml:12:"],
     ["conf/token.cfg-11-password: hunter2x", "conf/token.cfg-11-"],
     ["conf/auth.yaml:password: hunter2x", "conf/auth.yaml:"],
     ["auth.ini:password = hunter2x", "auth.ini:"],
     [".env:3:DB_PASS=hunter2x", ".env:3:"],
-    ["C:\\Users\\Ana Paz\\secretos\\auth.yaml:7:token: hunter2x", "C:\\Users\\Ana Paz\\secretos\\auth.yaml:7:"],
+    ["C:\\Users\\Ana Paz\\secretos\\auth.yaml:7:token: hunter2x", "C:\\Users\\Ana Paz\\secretos\\auth.yaml:"],
   ] as const) {
     for (const salen of [ocultarSecretos(l), ocultarSecretosCortado(l), colaDeTexto(l)[0]!]) {
       sinVer(salen);
@@ -713,4 +710,105 @@ test("todo lo que tapaba la regla de main lo tapa también ésta", () => {
   }
   assert.ok(tapaba > 3000, `${tapaba}`);
   assert.deepEqual([escapan.length, escapan.slice(0, 25)], [0, []]);
+});
+
+// ---- Lo que encontró la cuarta revisión: nada de lo que tapaba main puede quedar a la vista ----
+
+test("los tres casos: ruta con nombre de clave, dos barras y `PASS:` antes de otro nombre", () => {
+  for (const l of [
+    "secrets.env:3:STRIPE=hunter2x",
+    "telegram.bot.token:123456789:AAEhunter2x",
+    "app.secret-1-prod=hunter2x",
+    "password=ab\\\\hunter2x",
+    '"Server=db;Password=ab\\\\hunter2x;"',
+    "PASS: token: hunter2x",
+  ])
+    for (const salen of [ocultarSecretos(l), ocultarSecretosCortado(l), colaDeTexto(l)[0]!]) sinVer(salen);
+});
+
+test("`grep -A` sobre un bloque de YAML: la sangría se mide sin la ruta", () => {
+  for (const [antes, abajo] of [
+    ["conf/auth.yaml:12:token: |", "conf/auth.yaml-13-"],
+    ["conf/app.yaml:12:token: |", "conf/app.yaml-13-"],
+    ["12:token: |", "13-"],
+    ["conf/app.yaml:12:  secret: >-", "conf/app.yaml-13-"],
+  ] as const) {
+    const sangria = antes.endsWith(">-") ? "  " : "";
+    const salen = colaDeTexto([antes, `${abajo}${sangria}  hunter2x`, abajo, `${abajo}${sangria}  hunter3x`, `${abajo}${sangria}otra: 1`].join("\n"));
+    sinVer(salen);
+    // El bloque terminó: ese renglón ya no va tapado entero (en `auth.yaml` el `1` lo tapa la regla de siempre).
+    assert.ok(salen.at(-1)!.includes("otra: "), salen.join(" | "));
+  }
+  // El valor en el renglón de abajo, con un comentario en el medio y la ruta adelante.
+  sinVer(colaDeTexto('conf/app.yaml:12:password:\nconf/app.yaml-13-  # nota\nconf/app.yaml-14-  "hunter2x"'));
+});
+
+test("las salvedades son sólo esas, con el nombre entero y el valor entero", () => {
+  for (const l of ["author: hunter2x", "authPage = hunter2x", 'authSep: "hunter2x"']) assert.equal(ocultarSecretos(l), l);
+  for (const l of [
+    "max_tokens=4096\\hunter",
+    "max_tokens: 4096)hunter",
+    "max_tokens: hunter2x",
+    "my.max_tokens = hunter2x",
+    "token: any|hunter2x",
+    "password: string)hunter2x",
+    "password: null>hunter2x",
+    "password: str=hunter2x",
+    "author: token=hunter2x",
+    "commit_author=hunter2x",
+    "run --author hunter2x",
+  ])
+    for (const salen of [ocultarSecretos(l), ocultarSecretosCortado(l)]) assert.ok(!salen.includes("hunter"), `${l} → ${salen}`);
+});
+
+test("propiedad: en 20.000 renglones armados al azar, lo que la regla de main tapa no se ve", () => {
+  const t = performance.now();
+  // Azar con semilla fija (mulberry32): cada corrida arma los mismos renglones.
+  let semilla = 20261228;
+  const azar = () => {
+    let x = (semilla = (semilla + 0x6d2b79f5) | 0);
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  const uno = <T,>(lista: readonly T[]) => lista[Math.floor(azar() * lista.length)]!;
+  const veces = (n: number, lista: readonly string[]) => Array.from({ length: Math.floor(azar() * (n + 1)) }, () => uno(lista)).join("");
+  // Sin `author`, `authPage`, `authSep`, `max_tokens` ni los tipos: son las salvedades.
+  const nombres = [
+    "token", "TOKEN", "ADMIN_TOKEN", "adminToken", "x-admin-token", "password", "PASSWORD", "passwd", "secret", "SECRET_KEY", "api_key", "apiKey",
+    "private-key", "auth", "authorization", "Authorization", "bearer", "basic", "credential", "cookie", "clave", "mi_clave", "PASS", "DB_PASS", "DB_PWD",
+    "PWD", "STRIPE", "nombre", "app.secret-1-prod", "telegram.bot.token", "total_tokens", "maxTokens",
+  ];
+  const separadores = ["=", " = ", ": ", ":", " : ", "=>", " => ", ":=", " == ", " ", '": "', "': '", '"] = "', ": string = ", "=\\", " -> ", "  =  ", "\t", ">"];
+  const comillasSueltas = ["", "", "", '"', "'", "`", '\\"', '"""', 'b"', 'f("'];
+  const trozos = ["\\", "\\\\", "`", "$", "=", ">", "|", "(", ")", "{", "}", ",", ";", "&", ":", "123:", ".", "-", "_", "/", "@", "#", "[", "]", " ", "=>", "abc", '"', "'"];
+  const rutas = ["", "", "", "conf/auth.yaml:12:", "conf/app.yaml:3:", "secrets.env:3:", "a/b.token-4-", "auth.ini:", "telegram.bot.token:", "C:\\x y\\secret.ini:7:", "12:", "./ver.sh --password x a.b:22:"];
+  const prefijos = ["", "", "export ", "  ", "- ", "# ", "// ", "const ", 'curl -H "', "PASS: ", "token: ", "$ ", "> ", "--", "run --", '{"', 'env["', "postgres://ana:", "?a=1&"];
+  const colas = ["", "", "", " x", ",", ";", '"', "'", " // c", "\\", "}", " && make", "@db", "`", ")"];
+  const renglon = () => {
+    const nombre = uno(nombres);
+    const comilla = uno(comillasSueltas);
+    const valor = `${veces(3, trozos)}hunter${veces(3, trozos)}zorro${veces(1, trozos)}`;
+    const otro = azar() < 0.15 ? `${uno(nombres)}${uno(separadores)}` : "";
+    return `${uno(rutas)}${uno(prefijos)}${nombre}${uno(separadores)}${otro}${comilla}${valor}${comilla.replace(/^[bf]\(?/, "")}${uno(colas)}`;
+  };
+  let tapados = 0;
+  for (let i = 0; i < 20_000; i++) {
+    const l = renglon();
+    const deMain = reglaDeMain(l);
+    // La copia que tiene el módulo es la misma regla.
+    assert.equal(reglaDeAntes(l), deMain, JSON.stringify(l));
+    for (const marca of ["hunter", "zorro"]) {
+      if (deMain.includes(marca)) continue;
+      tapados++;
+      for (const ocultar of [ocultarSecretos, ocultarSecretosCortado]) {
+        const salen = ocultar(l);
+        if (salen.includes(marca)) assert.fail(`${ocultar.name}: ${JSON.stringify(l)}  main: ${JSON.stringify(deMain)}  ahora: ${JSON.stringify(salen)}`);
+      }
+    }
+  }
+  const ms = performance.now() - t;
+  console.log(`  propiedad: ${tapados} valores que main tapaba, en ${ms.toFixed(0)} ms`);
+  assert.ok(tapados > 4000, `${tapados}`);
+  assert.ok(ms < 5000, `${ms} ms`);
 });
