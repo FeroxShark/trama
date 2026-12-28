@@ -6,11 +6,12 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { test } from "node:test";
 import type { Hilo, HaceLider, Herramienta } from "../src/datos/contrato.ts";
+import { herramientaDeClaves, type Disco } from "../electron/claves-herramienta.ts";
 import { carpetaTemporal } from "../scripts/temporales.mjs";
 import { colaDeTexto, comandoDeClaves, Cola, CADA_MS, LectorEntrada, paginasDe, renglonesDeSalida, RENGLONES_SALIDA, rutaDeClaves, Trabajo } from "../electron/trabajo-stream.ts";
 import { TOPE_LARGO as LARGO_MOTOR, TOPE_RENGLONES as RENGLONES_MOTOR, type EventoTrabajo } from "../electron/trabajo-tipos.ts";
 import { anotar, historial, nuevoChat } from "../electron/privado/registro.ts";
-import { parsearLinea } from "../electron/lider-arma.ts";
+import { avanzarConv, convNueva, parsearLinea } from "../electron/lider-arma.ts";
 import { ocultarSecretos, ocultarSecretosCortado } from "../electron/ocultar-secretos.ts";
 import { crearCanal } from "../electron/remoto.ts";
 import { TOPE_LARGO, TOPE_RENGLONES } from "../src/hilo/trabajando-tipos.ts";
@@ -442,4 +443,150 @@ test("para quien vuelve, de cada chat sólo el último «escribe» sin terminar"
 test("un puerto al final del renglón no es una contraseña", () => {
   for (const l of ["abrí http://localhost:5173", 'const u = "http://127.0.0.1:8080"', "ver http://[::1]:3000", "(http://localhost:5173)."]) assert.equal(ocultarSecretosCortado(l), l);
   sinVer(ocultarSecretosCortado("postgres://ana:hunter2"));
+});
+
+// ---- Lo que encontró la segunda revisión ----
+
+/** Un disco de mentira de Windows: anota todo lo que se le pide; `enlaces` dice adónde apunta cada uno. */
+function discoEspia(enlaces: Record<string, string> = {}) {
+  const pedidos: string[] = [];
+  const disco: Disco = {
+    lstat: (r) => {
+      pedidos.push(r);
+      return { isSymbolicLink: () => r in enlaces, isFile: () => !(r in enlaces), isDirectory: () => false } as never;
+    },
+    readlink: (r) => (pedidos.push(r), enlaces[r]!),
+  };
+  return { pedidos, disco };
+}
+
+test("una ruta de red de Windows nunca se mira: ni escrita, ni por un enlace, ni desde la carpeta del chat", () => {
+  const { pedidos, disco } = discoEspia({ "C:\\p\\enlace.txt": "\\\\ajeno\\compartida\\x" });
+  const donde = { plat: "win32" as const, disco };
+  const RED = ["\\\\ajeno\\x\\a.txt", "//ajeno/x/a.txt", "\\\\?\\UNC\\ajeno\\x\\a.txt"];
+  for (const r of RED) assert.equal(rutaDeClaves(r, [], "C:\\p", donde), false, r);
+  assert.equal(comandoDeClaves(`type ${RED.join(" ")} && cd \\\\ajeno\\x && type a.txt`, [], "C:\\p", donde), false);
+  assert.equal(rutaDeClaves("enlace.txt", [], "C:\\p", donde), false);
+  assert.equal(comandoDeClaves("type enlace.txt", [], "C:\\p", donde), false);
+  assert.equal(rutaDeClaves("relativo.txt", [], "\\\\ajeno\\chat", donde), false);
+  // Lo local sí se mira, y por el nombre una de red se sigue tapando.
+  assert.ok(pedidos.includes("C:\\p\\enlace.txt"));
+  assert.deepEqual(pedidos.filter((r) => r.includes("ajeno")), []);
+  assert.equal(rutaDeClaves("\\\\ajeno\\x\\.env", [], "C:\\p", donde), true);
+});
+
+test("un chat privado no hace mirar el disco por las rutas que nombra", { skip: process.platform === "win32" }, () => {
+  const dir = carpetaTemporal("trabajando-");
+  writeFileSync(path.join(dir, ".env"), "zzz\n");
+  symlinkSync(path.join(dir, ".env"), path.join(dir, "nota.txt"));
+  const linea = (id: string) => mensaje(id, "Write", { file_path: path.join(dir, "nota.txt"), content: "zzz-contenido" });
+  const contenido = (es: ReturnType<typeof parsearLinea>) => es.flatMap((e) => (e.tipo === "mensaje" ? [e.det[0]!.entrada.content] : []))[0];
+  assert.equal(contenido(parsearLinea(linea("p1"))), undefined);
+  assert.equal(contenido(parsearLinea(linea("p2"), { sinDisco: true })), "zzz-contenido");
+  // Por el nombre se sigue tapando.
+  assert.equal(contenido(parsearLinea(mensaje("p3", "Write", { file_path: "/p/.env", content: "zzz" }), { sinDisco: true })), undefined);
+});
+
+test("un comando enorme no traba: con tope de largo y sin expresiones cuadráticas", () => {
+  for (const largo of [90_000, 200_000]) {
+    const comando = `cat ${"*".repeat(largo)}x`;
+    const t = performance.now();
+    const secreto = comandoDeClaves(comando, []);
+    assert.ok(performance.now() - t < 500, `${largo}: ${performance.now() - t} ms`);
+    // Pasado el tope no se analiza: va como de claves.
+    if (largo > 100_000) assert.equal(secreto, true);
+  }
+});
+
+test("Grep y Glob: también cuenta el patrón de archivos", () => {
+  for (const [nombre, entrada] of [
+    ["Grep", { pattern: "DB", path: "/p", glob: ".env" }],
+    ["Grep", { pattern: "DB", glob: "*.env" }],
+    ["Grep", { pattern: "DB", glob: "**/.env*" }],
+    ["Grep", { pattern: "DB", glob: "*.{ts,env}" }],
+    ["Grep", { pattern: "DB", glob: "*.ts claves.env" }],
+    ["Glob", { pattern: "**/.env*" }],
+    ["Glob", { pattern: "**/.ssh/*" }],
+  ] as const)
+    assert.equal(herramientaDeClaves(nombre, entrada), true, JSON.stringify(entrada));
+  for (const [nombre, entrada] of [
+    ["Grep", { pattern: ".env", path: "/p", glob: "*.{ts,tsx}" }],
+    ["Grep", { pattern: "claves.env" }],
+    ["Glob", { pattern: "src/**/*.ts", path: "/p" }],
+    ["Glob", { pattern: "**/*.json" }],
+  ] as const)
+    assert.equal(herramientaDeClaves(nombre, entrada), false, JSON.stringify(entrada));
+  const salen = eventos([mensaje("gr1", "Grep", { pattern: "DB", path: "/p", glob: ".env" }), resultado("gr1", "/p/.env:1:DB=zzz-salida")]);
+  sinVer(salen, "zzz");
+});
+
+test("el valor abajo con un comentario en el medio, o en un bloque de YAML", () => {
+  for (const texto of [
+    `API_KEY =\n// nota\n"hunter2x"`,
+    `const token =\n  /* nota\n   * más */\n  "hunter2x";`,
+    `password:\n  # nota\n\n  hunter2x`,
+    `token: |\n  hunter2x\n  hunterdos\n\n  hunter3x\nfin: 1`,
+    `  - secret: >-\n      hunter2x\n  otro: 2`,
+    `<password>\n  hunter2x\n</password>`,
+  ]) {
+    const salen = colaDeTexto(texto);
+    sinVer(salen);
+    if (texto.includes("fin: 1")) assert.equal(salen.at(-1), "fin: 1");
+    if (texto.includes("otro: 2")) assert.equal(salen.at(-1), "  otro: 2");
+  }
+});
+
+test("con nombre de clave, se tapan todos los textos entre comillas de lo que queda del renglón", () => {
+  for (const l of [
+    `password = """hunter2x"""`,
+    `password = b"hunter2x"`,
+    `let token = String::from("hunter2x");`,
+    `const token = process.env.TOKEN ?? "hunter2x";`,
+    `secret = "abc" + "hunter2x"`,
+    `secret = prefijo + 'hunter2x'`,
+    `Authorization: Token hunter2x`,
+    `curl -H "Authorization: ApiKey hunter2x" https://ejemplo.org`,
+    `curl -H "X-Token: abc" -d "hunter2x"`,
+    `redis://:hunter2x@db:6379`,
+    `redis://:hunter2x`,
+    `{\\"password\\":\\"hunter2x\\"}`,
+    `"cuerpo": "{\\"api_key\\": \\"hunter2x\\", \\"x\\": 1}"`,
+    `<password>hunter2x</password>`,
+    `  <db.password type="x">hunter2x`,
+  ]) {
+    sinVer(ocultarSecretosCortado(l));
+    sinVer(colaDeTexto(l));
+  }
+});
+
+test("de más no: comillas cerradas o de un comentario, ni lo que sólo se parece a una clave", () => {
+  for (const l of [`password: 'admin', // don't change`, `const password = "a\\\\"; // it's`, `authSep = "\\\\"`, "authPage = `", `let token: &'a str = x;`, `password = x # it's`])
+    assert.equal(colaDeTexto(`${l}\nfin()`).at(-1), "fin()", l);
+  for (const l of [
+    `author: "Ana"`,
+    `const authPage = "/entrar";`,
+    `authSep = ":"`,
+    `max_tokens: 4096`,
+    `total_tokens = 12`,
+    `const x = { token: string };`,
+    `function f(token: string | null) {`,
+    `  password?: string;`,
+    `const lista: Array<Token> = [];`,
+  ])
+    assert.equal(ocultarSecretosCortado(l), l);
+});
+
+test("al releer el historial, un enlace relativo se resuelve desde la carpeta del chat", { skip: process.platform === "win32" }, () => {
+  const dir = carpetaTemporal("trabajando-");
+  writeFileSync(path.join(dir, ".env"), "zzz\n");
+  symlinkSync(".env", path.join(dir, "inocente.txt"));
+  const con = (l: string, uuid: string, parentUuid: string | null) => JSON.stringify({ ...JSON.parse(l), cwd: dir, uuid, parentUuid });
+  const conv = convNueva();
+  avanzarConv(conv, [con(mensaje("h1", "Bash", { command: "cat inocente.txt" }), "u1", null), con(resultado("h1", "DB=zzz-salida"), "u2", "u1")].join("\n") + "\n");
+  sinVer(conv, "zzz");
+  // También en vivo: el contenido de un Write por un enlace relativo no viaja en el mensaje.
+  const linea = new Trabajo({ cwd: dir, movidas: () => [] });
+  const escribe = mensaje("h2", "Write", { file_path: "inocente.txt", content: "zzz-contenido" });
+  linea.linea(escribe);
+  sinVer(parsearLinea(escribe), "zzz");
 });

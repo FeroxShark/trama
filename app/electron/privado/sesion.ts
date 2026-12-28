@@ -457,7 +457,8 @@ export function crearPrivado(deps: Deps) {
     function recibir(linea: string): void {
       let eventos: Evento[];
       try {
-        eventos = parsearLinea(linea);
+        // Un chat privado no hace mirar el disco por las rutas que nombra.
+        eventos = parsearLinea(linea, { sinDisco: true });
       } catch {
         fallo("lanzar");
         return;

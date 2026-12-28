@@ -35,6 +35,8 @@ function mostrable(renglon: string): string {
   return s.slice(0, alto >= 0xd800 && alto <= 0xdbff ? TOPE_LARGO - 1 : TOPE_LARGO);
 }
 
+const sangria = (renglon: string) => renglon.length - renglon.trimStart().length;
+
 /** Los últimos renglones de un texto que llega de a pedazos. Memoria con tope: `TOPE_RENGLONES` de `MARGEN` caracteres. */
 export class Cola {
   private lineas: string[] = [];
@@ -43,6 +45,8 @@ export class Cola {
   private pem = false;
   /** El renglón de arriba anunció un valor (`""`) o lo dejó abierto (su comilla): lo que sigue va tapado. */
   private abierto: string | null = null;
+  /** La sangría del renglón que abrió un bloque de YAML (`token: |`): lo de abajo con más sangría va tapado. */
+  private bloque: number | null = null;
 
   meter(texto: string): void {
     let desde = 0;
@@ -60,20 +64,32 @@ export class Cola {
   }
 
   private tapado(): string {
-    const oculto = (this.pem && !INICIO_PEM.test(this.actual)) || (this.abierto !== null && this.actual.trim() !== "");
+    const oculto = (this.pem && !INICIO_PEM.test(this.actual)) || (this.actual.trim() !== "" && (this.abierto !== null || this.enBloque()));
     return oculto ? "••••" : this.actual;
+  }
+
+  private enBloque(): boolean {
+    return this.bloque !== null && sangria(this.actual) > this.bloque;
   }
 
   private seguirValor(): void {
     const s = this.actual.trim();
+    if (this.bloque !== null) {
+      if (s === "" || this.enBloque()) return;
+      this.bloque = null;
+    }
     if (this.abierto) {
       if (comillas(s, this.abierto) % 2) this.abierto = null;
     } else if (this.abierto === "") {
-      // En blanco o sólo el paréntesis: el valor todavía no vino.
-      if (s === "" || s === "(") return;
+      // En blanco, un comentario o sólo el paréntesis: el valor todavía no vino.
+      if (s === "" || s === "(" || /^(?:\/\/|#|\/\*|\*|<!--)/.test(s)) return;
       const c = /^["'`]/.exec(s)?.[0];
       this.abierto = c && comillas(s, c) % 2 ? c : null;
-    } else this.abierto = valorAbajo(this.actual);
+    } else {
+      const queda = valorAbajo(this.actual);
+      if (queda === "|") this.bloque = sangria(this.actual);
+      else this.abierto = queda;
+    }
   }
 
   private cerrar(): void {
@@ -391,6 +407,8 @@ export class Trabajo {
     this.terminado(b.id);
     const ruta = typeof x.file_path === "string" ? x.file_path : typeof x.notebook_path === "string" ? x.notebook_path : null;
     const ver = ruta !== null && !rutaDeClaves(ruta, this.movidas(), this.cwd);
+    // El mensaje entero no sabe la carpeta del chat: con esto tampoco lleva el contenido por un enlace relativo.
+    if (ruta !== null && !ver) marcarDeClaves(b.id);
     const cambio = Array.isArray(x.edits) ? (x.edits[x.edits.length - 1] ?? {}) : x;
     const cola = (s: unknown): string[] => (ver && typeof s === "string" ? colaDeTexto(s) : []);
     return [

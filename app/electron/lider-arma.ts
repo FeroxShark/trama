@@ -854,7 +854,8 @@ export type Det = {
  * ¿Esa llamada escribe o lee un archivo de claves? La regla es `herramientaDeClaves` (claves-herramienta.ts) y la enchufa
  * trabajo-stream.ts: este archivo lo carga también `privado/`, que no puede importar de `cli/`.
  */
-let esDeClaves: (nombre: string, entrada: Record<string, unknown>) => boolean = () => false;
+type DondeSeMira = { cwd?: string; disco?: null };
+let esDeClaves: (nombre: string, entrada: Record<string, unknown>, donde?: DondeSeMira) => boolean = () => false;
 export function reglaDeClaves(regla: typeof esDeClaves): void {
   esDeClaves = regla;
 }
@@ -870,7 +871,7 @@ export function marcarDeClaves(id: string): void {
 const CONTENIDO = new Set(["content", "old_string", "new_string", "new_source", "edits"]);
 
 /** Un `tool_use` → nombre y entrada con los textos recortados (como `pa --hilo`). De un archivo de claves, sin contenido. */
-export function detDe(b: any): Det {
+export function detDe(b: any, donde?: DondeSeMira): Det {
   const entrada: Record<string, unknown> = {};
   let cortado = false;
   const recorta = (v: unknown): unknown => {
@@ -884,7 +885,7 @@ export function detDe(b: any): Det {
   };
   const inp = b?.input && typeof b.input === "object" && !Array.isArray(b.input) ? b.input : {};
   // Una pregunta va entera: es conversación, y su texto es la clave con la que se encuentra su respuesta.
-  const secreto = esDeClaves(String(b?.name ?? "?"), inp);
+  const secreto = idsDeClaves.has(b?.id) || esDeClaves(String(b?.name ?? "?"), inp, donde);
   if (secreto && str(b.id)) marcarDeClaves(b.id);
   for (const [k, v] of Object.entries(inp)) {
     if (secreto && CONTENIDO.has(k)) continue;
@@ -936,7 +937,7 @@ function resultadosDe(c: unknown): { id: string; texto: string; error: boolean; 
  * se muestra, como en `pa --hilo` (`isSidechain`). Ejemplos en
  * `tests/fixtures/stream-*.jsonl`.
  */
-export function parsearLinea(linea: string): Evento[] {
+export function parsearLinea(linea: string, { sinDisco = false }: { sinDisco?: boolean } = {}): Evento[] {
   let o: any;
   try {
     o = JSON.parse(linea);
@@ -972,7 +973,7 @@ export function parsearLinea(linea: string): Evento[] {
         texto,
         herramientas,
         modelo: typeof o.message?.model === "string" ? o.message.model : null,
-        det: usos.map(detDe),
+        det: usos.map((b) => detDe(b, sinDisco ? { disco: null } : typeof o.cwd === "string" ? { cwd: o.cwd } : undefined)),
         ...(pensado ? { pensado } : {}),
       },
     ];
@@ -1476,7 +1477,8 @@ export function sumarAConv(est: EstadoConv, o: any): void {
     if (o.message?.usage && o.message?.model !== "<synthetic>") est.compactada = false;
     const bs: any[] = Array.isArray(c) ? c : [];
     const usos = bs.filter((b) => b?.type === "tool_use");
-    const det = usos.map(detDe);
+    // La carpeta del chat en ese momento: desde ahí valen los enlaces relativos.
+    const det = usos.map((b) => detDe(b, typeof o.cwd === "string" ? { cwd: o.cwd } : undefined));
     for (const d of det) if (d.id) porId.set(d.id, d);
     m = {
       rol: "assistant",
