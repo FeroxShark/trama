@@ -133,6 +133,8 @@ test("dos motores: filas de ambos, eventos de allá, su conversación se lee, su
   const conv = await pedir("pa:hilo", { id: "dell:20261003-100000-11111", n: 5 });
   assert.deepEqual(conv, await pedir("pa:hilo", { id: "20261003-100000-11111", n: 5 }));
   assert.match(readFileSync(DELL.PA_FALSO_LOG, "utf8"), /--hilo 20261003-100000-11111/);
+  // Por dónde va un chat de allá (entrar a mitad de un turno): se le pregunta a su motor, con su id.
+  assert.deepEqual(await pedir("lider:foto", "dell:s-falso-lider"), { ocupado: false, desde: null, hace: null, trabajo: [] });
 
   // El Dell se muere: sus filas se van y queda la lista de acá, como hoy. Lo de allá dice que no hay conexión.
   dell.p.kill("SIGKILL");
