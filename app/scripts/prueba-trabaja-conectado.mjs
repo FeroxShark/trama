@@ -194,7 +194,7 @@ async function abrirApp({ idioma = "es", tam = "1514 842", escala = "1.25", esce
 
 async function correrVista({ idioma, celu, grabarGif = false }) {
   const tag = `${celu ? "celu" : "pc"}-${idioma}`;
-  let a = await abrirApp({ idioma, tam: celu ? "412 915" : "1514 842", escala: celu ? "2" : "1.25", escenaMs: grabarGif ? 1100 : 850 });
+  let a = await abrirApp({ idioma, tam: celu ? "412 915" : "1514 842", escala: celu ? "2" : "1.25", escenaMs: 1800 });
   const framesDir = grabarGif ? path.join(a.tmp, "gif-frames") : null;
   if (framesDir) mkdirSync(framesDir, { recursive: true });
   let frameN = 0;
@@ -227,24 +227,27 @@ async function correrVista({ idioma, celu, grabarGif = false }) {
     const cajas = new Set([cajaInicial]);
     let alFondoSiempre = true;
     const fotosEstados = new Set();
+    // La captura sale con el estado ya asentado (ni a mitad de vuelo ni con el título anterior yéndose).
+    let estadoDesde = { estado: null, t: 0 };
 
     grabando = grabarGif;
     await a.mandar("escena completa");
 
     // Observar cada estado real mientras corre el turno.
     const t0 = Date.now();
-    while (Date.now() - t0 < 25_000) {
+    while (Date.now() - t0 < 40_000) {
       const m = await a.medir();
       if (m.caja) cajas.add(m.caja);
       if (!m.alFondo) alFondoSiempre = false;
       if (m.estado) {
         vistos.add(m.estado);
+        if (m.estado !== estadoDesde.estado) estadoDesde = { estado: m.estado, t: Date.now() };
         if (m.estado !== "termino" && m.estado !== "sigue" && m.estado !== "esperando" && m.escena > 0) {
           altosTrabajando.add(m.escena);
         }
-        if (!fotosEstados.has(m.estado) && (m.estado === "termino" ? m.medallon : m.escena > 40)) {
+        if (!fotosEstados.has(m.estado) && (m.estado === "termino" ? m.medallon : m.escena > 40 && Date.now() - estadoDesde.t >= 700)) {
           fotosEstados.add(m.estado);
-          if (m.estado === "termino") await espera(450);
+          if (m.estado === "termino") await espera(700);
           await a.foto(`${tag}-${m.estado === "termino" ? "listo" : m.estado}`);
         }
       }
